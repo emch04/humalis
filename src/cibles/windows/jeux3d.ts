@@ -11,6 +11,7 @@ import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
 import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
+import { hlslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from '../commun/suit-soleil.js';
 import { CASES_EAU, hlslEau } from '../commun/eau.js';
 import { hlslRayons } from '../commun/rayons.js';
 import { UNITES_LIEUX, versReflets } from '../commun/reflets.js';
@@ -729,6 +730,7 @@ public sealed class SondesHumalis : IDisposable
     private readonly ID3D11ShaderResourceView[] vues;
     private readonly ID3D11Buffer cb;
     private double heureChargee = double.NaN;
+    private SuiviSoleilHumalis? suivi; // @suitsoleil
 
     private SondesHumalis(float[] origine, float pas, int[] taille, List<ushort[]> heures, ID3D11Texture3D[] textures, ID3D11ShaderResourceView[] vues, ID3D11Buffer cb)
     {
@@ -736,7 +738,8 @@ public sealed class SondesHumalis : IDisposable
     }
 
     /// <summary>Les sondes d'un fichier .hlum ; null s'il est illisible.</summary>
-    public static SondesHumalis? Lire(byte[] o, ID3D11Device appareil, ID3D11DeviceContext ctx)
+    public static SondesHumalis? Lire(byte[] o, ID3D11Device appareil, ID3D11DeviceContext ctx) // @!suitsoleil
+    public static SondesHumalis? Lire(byte[] o, ID3D11Device appareil, ID3D11DeviceContext ctx, bool suit) // @suitsoleil
     {
         if (o.Length < 12 || o[0] != 0x48 || o[1] != 0x4C || o[2] != 0x55 || o[3] != 0x4D) return null;
         var longueur = BitConverter.ToInt32(o, 8);
@@ -760,7 +763,10 @@ public sealed class SondesHumalis : IDisposable
         var vues = new ID3D11ShaderResourceView[4];
         for (var k = 0; k < 4; k++)
         {
-            textures[k] = appareil.CreateTexture3D(new Texture3DDescription(k < 3 ? Format.R16G16B16A16_Float : Format.R8G8B8A8_UNorm, (uint)taille[0], (uint)taille[1], (uint)taille[2], 1, BindFlags.ShaderResource));
+            textures[k] = appareil.CreateTexture3D(new Texture3DDescription(k < 3 ? Format.R16G16B16A16_Float : Format.R8G8B8A8_UNorm, (uint)taille[0], (uint)taille[1], (uint)taille[2], 1, BindFlags.ShaderResource)); // @!suitsoleil
+            // « qui suit le soleil » (R3d) : au niveau 11_0, le noyau de calcul écrit aussi ces textures.
+            var ecrire = suit && k < 3 && r.TryGetProperty("suit", out _) && appareil.FeatureLevel >= FeatureLevel.Level_11_0; // @suitsoleil
+            textures[k] = appareil.CreateTexture3D(new Texture3DDescription(k < 3 ? Format.R16G16B16A16_Float : Format.R8G8B8A8_UNorm, (uint)taille[0], (uint)taille[1], (uint)taille[2], 1, ecrire ? BindFlags.ShaderResource | BindFlags.UnorderedAccess : BindFlags.ShaderResource)); // @suitsoleil
             vues[k] = appareil.CreateShaderResourceView(textures[k]);
         }
         var cielVie = new byte[nb * 4];
@@ -770,6 +776,32 @@ public sealed class SondesHumalis : IDisposable
         ctx.UpdateSubresource<float>(new[] { org[0], org[1], org[2], (float)r.GetProperty("pas").GetDouble(), taille[0], taille[1], taille[2], 0f }, cb);
         var s = new SondesHumalis(org, (float)r.GetProperty("pas").GetDouble(), taille, heures, textures, vues, cb);
         s.ChargerCouleurs(heures[0], ctx);
+        // @suitsoleil:debut
+        if (suit && r.TryGetProperty("suit", out var lu) && appareil.FeatureLevel >= FeatureLevel.Level_11_0)
+        {
+            var nn = lu.GetProperty("noeuds").GetInt32();
+            var nt = lu.GetProperty("triangles").GetInt32();
+            var echelles = lu.GetProperty("echelles").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
+            var q = p + nb * 4;
+            if (o.Length >= q + nn * 32 + nt * 60 && echelles.Length == 24)
+            {
+                var noeuds = new byte[Math.Max(32, nn * 32)];
+                Buffer.BlockCopy(o, q, noeuds, 0, nn * 32);
+                q += nn * 32;
+                var geometrie = new float[nt * 15 + nb];
+                Buffer.BlockCopy(o, q, geometrie, 0, nt * 60);
+                for (var k = 0; k < nb; k++) geometrie[nt * 15 + k] = cielVie[k * 4 + 1] > 127 ? 1 : 0;
+                var ponctuelles = new List<float>();
+                if (lu.TryGetProperty("ponctuelles", out var pl))
+                    foreach (var l in pl.EnumerateArray().Take(${PONCTUELLES_SUIT}))
+                    {
+                        var c = l.GetProperty("couleur").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
+                        ponctuelles.AddRange(new[] { (float)l.GetProperty("x").GetDouble(), (float)l.GetProperty("y").GetDouble(), (float)l.GetProperty("z").GetDouble(), (float)l.GetProperty("portee").GetDouble(), c[0], c[1], c[2], 0f });
+                    }
+                s.suivi = SuiviSoleilHumalis.Creer(appareil, noeuds, geometrie, nt, echelles, ponctuelles.ToArray(), textures.Take(3).ToArray(), org, s.pas, taille);
+            }
+        }
+        // @suitsoleil:fin
         return s;
     }
 
@@ -793,26 +825,43 @@ public sealed class SondesHumalis : IDisposable
     }
 
     /// <summary>Les sondes d'une heure : la plus proche des heures cuites, ou le mélange des deux qui l'encadrent.</summary>
-    public void Heure(double h, ID3D11DeviceContext ctx)
+    public ushort[] Melange(double h)
     {
-        if (heures.Count < 2) return;
-        if (!double.IsNaN(heureChargee) && Math.Abs(heureChargee - h) < 1.0 / 60.0) return;
-        heureChargee = h;
+        if (heures.Count < 2) return heures[0];
         var x = ((h % 24) + 24) % 24;
         var pasH = 24.0 / heures.Count;
         var i = (int)(x / pasH) % heures.Count;
         var t = (float)((x - i * pasH) / pasH);
         var a = heures[i];
         var b = heures[(i + 1) % heures.Count];
-        if (t == 0) { ChargerCouleurs(a, ctx); return; }
+        if (t == 0) return a;
         var r = new ushort[a.Length];
         for (var k = 0; k < a.Length; k++)
         {
             var va = (float)BitConverter.UInt16BitsToHalf(a[k]);
             r[k] = BitConverter.HalfToUInt16Bits((Half)(va + ((float)BitConverter.UInt16BitsToHalf(b[k]) - va) * t));
         }
-        ChargerCouleurs(r, ctx);
+        return r;
     }
+
+    public void Heure(double h, ID3D11DeviceContext ctx)
+    {
+        if (heures.Count < 2) return;
+        if (suivi is not null) return; // @suitsoleil
+        if (!double.IsNaN(heureChargee) && Math.Abs(heureChargee - h) < 1.0 / 60.0) return;
+        heureChargee = h;
+        ChargerCouleurs(Melange(h), ctx);
+    }
+    // @suitsoleil:debut
+
+    /// <summary>Chaque image, avant le dessin : la carte refait une tranche de sondes.</summary>
+    public void Suivre(ID3D11DeviceContext ctx, double h, double[] dirSoleil, float[] couleurSoleil, float nuages)
+    {
+        if (suivi is null) return;
+        for (var k = 0; k < 4; k++) ctx.PSSetShaderResource((uint)(${UNITES_SONDES[0]} + k), null!);
+        suivi.Pas(ctx, h, dirSoleil, couleurSoleil, nuages, Melange);
+    }
+    // @suitsoleil:fin
 
     /// <summary>Les textures (t${UNITES_SONDES[0]} à t${UNITES_SONDES[3]}) et la place de la grille (b5), pour les pixels de la scène.</summary>
     public void Lier(ID3D11DeviceContext c)
@@ -826,8 +875,133 @@ public sealed class SondesHumalis : IDisposable
         foreach (var v in vues) v.Dispose();
         foreach (var t in textures) t.Dispose();
         cb.Dispose();
+        suivi?.Dispose(); // @suitsoleil
     }
 }
+// @suitsoleil:debut
+/// <summary>
+/// « lumiere indirecte qui suit le soleil » (palier R3, R3d) : au niveau 11_0, le noyau de calcul (écrit une fois,
+/// traduit en HLSL cs_5_0) refait une tranche de sondes par image dans la grille de la carte, puis la recopie dans les
+/// textures 3D. Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites (choix C2) ; aux niveaux
+/// 10_x, ou si le noyau ne se compile pas, les heures cuites seules. Quand l'heure ne change plus et que la grille a fait
+/// ses tours, le noyau se tait.
+/// </summary>
+public sealed class SuiviSoleilHumalis : IDisposable
+{
+    private readonly ID3D11ComputeShader calcul, copie;
+    private readonly ID3D11Buffer reglages, noeuds, geometrie, etat;
+    private readonly ID3D11ShaderResourceView vueNoeuds, vueGeometrie;
+    private readonly ID3D11UnorderedAccessView vueEtat;
+    private readonly ID3D11UnorderedAccessView[] vuesTextures;
+    private readonly int triangles, total;
+    private readonly float[] echelles, ponctuelles, origine;
+    private readonly float pas;
+    private readonly int[] taille;
+    private double heure = double.NaN;
+    private int debut, restant, image;
+
+    private SuiviSoleilHumalis(ID3D11ComputeShader calcul, ID3D11ComputeShader copie, ID3D11Buffer reglages, ID3D11Buffer noeuds, ID3D11Buffer geometrie, ID3D11Buffer etat, ID3D11ShaderResourceView vueNoeuds, ID3D11ShaderResourceView vueGeometrie, ID3D11UnorderedAccessView vueEtat, ID3D11UnorderedAccessView[] vuesTextures, int triangles, float[] echelles, float[] ponctuelles, float[] origine, float pas, int[] taille)
+    {
+        this.calcul = calcul; this.copie = copie; this.reglages = reglages; this.noeuds = noeuds; this.geometrie = geometrie; this.etat = etat;
+        this.vueNoeuds = vueNoeuds; this.vueGeometrie = vueGeometrie; this.vueEtat = vueEtat; this.vuesTextures = vuesTextures;
+        this.triangles = triangles; this.echelles = echelles; this.ponctuelles = ponctuelles; this.origine = origine; this.pas = pas; this.taille = taille;
+        total = taille[0] * taille[1] * taille[2];
+    }
+
+    /// <summary>Le suivi, ou null si le noyau ne se compile pas (la lumière suit alors les heures cuites).</summary>
+    public static SuiviSoleilHumalis? Creer(ID3D11Device appareil, byte[] noeuds, float[] geometrie, int triangles, float[] echelles, float[] ponctuelles, ID3D11Texture3D[] textures, float[] origine, float pas, int[] taille)
+    {
+        try
+        {
+            const string source = ${JSON.stringify(hlslSuitSoleil())};
+            var calcul = appareil.CreateComputeShader(Compiler.Compile(source, "suitSoleil", "suit-soleil", "cs_5_0").Span);
+            var copie = appareil.CreateComputeShader(Compiler.Compile(source, "copieSondes", "suit-soleil", "cs_5_0").Span);
+            var total = taille[0] * taille[1] * taille[2];
+            var bNoeuds = appareil.CreateBuffer(noeuds, new BufferDescription((uint)noeuds.Length, BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, ResourceOptionFlags.BufferStructured, 32));
+            var geo = geometrie.Length == 0 ? new float[] { 0 } : geometrie;
+            var bGeometrie = appareil.CreateBuffer(geo, new BufferDescription((uint)(geo.Length * 4), BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, ResourceOptionFlags.BufferStructured, 4));
+            var bEtat = appareil.CreateBuffer(new BufferDescription((uint)(total * 48), BindFlags.UnorderedAccess, ResourceUsage.Default, CpuAccessFlags.None, ResourceOptionFlags.BufferStructured, 4));
+            var bReglages = appareil.CreateBuffer(new BufferDescription(${REGLAGES_SUIT} * 16, BindFlags.ConstantBuffer));
+            return new SuiviSoleilHumalis(calcul, copie, bReglages, bNoeuds, bGeometrie, bEtat, appareil.CreateShaderResourceView(bNoeuds), appareil.CreateShaderResourceView(bGeometrie), appareil.CreateUnorderedAccessView(bEtat), textures.Select(t => appareil.CreateUnorderedAccessView(t)).ToArray(), triangles, echelles, ponctuelles, origine, pas, taille);
+        }
+        catch (Exception e)
+        {
+            System.Diagnostics.Debug.WriteLine("Humalis : le noyau de la lumière qui suit le soleil ne se compile pas (" + e.Message + ") ; elle suit les heures cuites.");
+            return null;
+        }
+    }
+
+    private void EcrireReglages(ID3D11DeviceContext ctx, int debutTranche, int nombre, double h, double[] dirSoleil, float[] couleurSoleil, float nuages)
+    {
+        // Le même rangement que reglagesSuitSoleil (src/cibles/commun/suit-soleil.ts).
+        var x = ((h % 24) + 24) % 24;
+        var i = (int)x % 24;
+        var t = (float)(x - Math.Floor(x));
+        var echelle = echelles[i] + (echelles[(i + 1) % 24] - echelles[i]) * t;
+        var v = new float[${REGLAGES_SUIT} * 4];
+        new[] { origine[0], origine[1], origine[2], pas, taille[0], taille[1], taille[2], (float)total }.CopyTo(v, 0);
+        new[] { -(float)dirSoleil[0], -(float)dirSoleil[1], -(float)dirSoleil[2], nuages, couleurSoleil[0], couleurSoleil[1], couleurSoleil[2], echelle }.CopyTo(v, 8);
+        new[] { debutTranche, nombre, ${BUDGET_SUIT.ordinateur.rayons}f, image % 4096, ${BUDGET_SUIT.garde}f, ponctuelles.Length / 8, triangles, 0f }.CopyTo(v, 16);
+        ponctuelles.CopyTo(v, 24);
+        ctx.UpdateSubresource<float>(v, reglages);
+    }
+
+    private void Lancer(ID3D11DeviceContext ctx, ID3D11ComputeShader p, int nombre)
+    {
+        ctx.CSSetShader(p);
+        ctx.Dispatch((uint)((nombre + ${GROUPE_SUIT - 1}) / ${GROUPE_SUIT}), 1, 1);
+    }
+
+    public void Pas(ID3D11DeviceContext ctx, double h, double[] dirSoleil, float[] couleurSoleil, float nuages, Func<double, ushort[]> melange)
+    {
+        var recopier = false;
+        if (double.IsNaN(heure) || Math.Abs(h - heure) > 1)
+        {
+            // Les heures cuites dans la grille de la carte, puis recopiées dans les textures.
+            var d = melange(h);
+            var f = new float[total * 12];
+            for (var k = 0; k < f.Length; k++) f[k] = (float)BitConverter.UInt16BitsToHalf(d[k]);
+            ctx.UpdateSubresource<float>(f, etat);
+            recopier = true;
+        }
+        if (double.IsNaN(heure) || Math.Abs(h - heure) >= 1.0 / 60.0)
+        {
+            heure = h;
+            restant = ${BUDGET_SUIT.tours} * total;
+        }
+        if (restant <= 0 && !recopier) return;
+        ctx.CSSetConstantBuffer(0, reglages);
+        ctx.CSSetShaderResource(0, vueNoeuds);
+        ctx.CSSetShaderResource(1, vueGeometrie);
+        ctx.CSSetUnorderedAccessView(0, vueEtat);
+        for (var k = 0; k < 3; k++) ctx.CSSetUnorderedAccessView((uint)(k + 1), vuesTextures[k]);
+        if (recopier)
+        {
+            EcrireReglages(ctx, 0, total, h, dirSoleil, couleurSoleil, nuages);
+            Lancer(ctx, copie, total);
+        }
+        if (restant > 0)
+        {
+            var nombre = Math.Min(${BUDGET_SUIT.ordinateur.sondes}, total - debut);
+            EcrireReglages(ctx, debut, nombre, h, dirSoleil, couleurSoleil, nuages);
+            Lancer(ctx, calcul, nombre);
+            Lancer(ctx, copie, nombre);
+            debut = (debut + nombre) % total;
+            restant -= nombre;
+            image++;
+        }
+        // Les textures redeviennent lisibles par les pixels : plus aucune vue d'écriture liée.
+        for (var k = 0; k < 4; k++) ctx.CSSetUnorderedAccessView((uint)k, null!);
+        ctx.CSSetShader(null!);
+    }
+
+    public void Dispose()
+    {
+        foreach (var d in new IDisposable[] { calcul, copie, reglages, noeuds, geometrie, etat, vueNoeuds, vueGeometrie, vueEtat }) d.Dispose();
+        foreach (var u in vuesTextures) u.Dispose();
+    }
+}
+// @suitsoleil:fin
 // @indirecte:fin
 public sealed record Contexte3dHumalis(ID3D11Device Appareil, ID3D11DeviceContext Contexte, float[] VueProjection, float[] Modele, float[] Camera, double Temps, IReadOnlyDictionary<string, double> Reglages); // @!realiste
 public sealed record Contexte3dHumalis(ID3D11Device Appareil, ID3D11DeviceContext Contexte, float[] VueProjection, float[] Modele, float[] Camera, double Temps, IReadOnlyDictionary<string, double> Reglages, bool Lineaire = false); // @realiste
@@ -1474,6 +1648,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     /// <summary>La lumière indirecte (palier R3) : la ressource .hlum, et les sondes, faites avec la carte graphique.</summary> // @indirecte
     public string? Indirecte { get; init; } // @indirecte
     private SondesHumalis? sondes; // @indirecte
+    public bool SuitSoleil { get; init; } // @suitsoleil
     // @eau:debut
     private readonly Dictionary<bool, (ID3D11VertexShader Vs, ID3D11PixelShader Ps, ID3D11InputLayout Disposition)> nuanceursEau = new();
     private ID3D11Buffer? sommetsEau, indicesEau, cbEau;
@@ -1634,7 +1809,8 @@ public sealed class Scene3dHumalis : FrameworkElement
             {
                 try
                 {
-                    sondes = SondesHumalis.Lire(File.ReadAllBytes(adresseSondes.LocalPath), appareil, ctx!);
+                    sondes = SondesHumalis.Lire(File.ReadAllBytes(adresseSondes.LocalPath), appareil, ctx!); // @!suitsoleil
+                    sondes = SondesHumalis.Lire(File.ReadAllBytes(adresseSondes.LocalPath), appareil, ctx!, SuitSoleil); // @suitsoleil
                     var sourceInd = ${JSON.stringify(versIndirecte(HLSL, 'hlsl'))}; // @!realiste
                     var sourceInd = realiste is not null ? ${JSON.stringify(versIndirecte(HLSL_HD, 'hlsl'))} : ${JSON.stringify(versIndirecte(HLSL, 'hlsl'))}; // @realiste
                     if (sondes is not null) { ps.Dispose(); ps = appareil.CreatePixelShader(Compiler.Compile(sourceInd, "pixelsHumalis", "humalis", "ps_" + profil).Span); }
@@ -2179,9 +2355,11 @@ public sealed class Scene3dHumalis : FrameworkElement
 
     // @reflets:debut
     /// <summary>Les deux lieux les plus proches de la caméra (le plus petit d'abord), pour les pixels de la scène (t10, t15, b8).</summary>
+    /// <summary>Vrai pendant la capture d'un lieu : sa carte, cible du dessin, ne doit pas être lue en même temps.</summary>
+    private bool enCaptureLieux;
     private void LierLieux(ID3D11DeviceContext c, double[] o)
     {
-        var proches = lieuxActifs.OrderBy(a => Math.Sqrt(Math.Pow(a.C[0] - o[0], 2) + Math.Pow(a.C[1] - o[1], 2) + Math.Pow(a.C[2] - o[2], 2))).Take(2).OrderBy(a => a.D[0] * a.D[1] * a.D[2]).ToList();
+        var proches = (enCaptureLieux ? new List<(float[] C, float[] D, ID3D11ShaderResourceView Srv)>() : lieuxActifs).OrderBy(a => Math.Sqrt(Math.Pow(a.C[0] - o[0], 2) + Math.Pow(a.C[1] - o[1], 2) + Math.Pow(a.C[2] - o[2], 2))).Take(2).OrderBy(a => a.D[0] * a.D[1] * a.D[2]).ToList();
         var v = new float[16];
         for (var k = 0; k < proches.Count; k++)
         {
@@ -2898,6 +3076,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             ca = new[] { col[0] * fa, col[1] * fa, col[2] * fa };
         }
         else ca = cielPhys is not null ? cielPhys.Value.Ambiante : pano is not null ? pano.Value.Ambiante : new[] { 0.15f, 0.15f, 0.15f };
+        if (cielForme?.Heure is double hSuivi) sondes?.Suivre(ctx!, hSuivi, dir, new[] { cs[0] * force, cs[1] * force, cs[2] * force }, (float)Math.Max(0, Math.Min(1, cielForme.Nuages))); // @suitsoleil
 
         var temps = pas / 60f;
         // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
@@ -3527,7 +3706,9 @@ public sealed class Scene3dHumalis : FrameworkElement
                             c.PSSetShaderResource(2, (pano?.Fond ?? cubeVideSrv)!);
                             c.Draw(3, 0);
                         }
+                        enCaptureLieux = true;
                         PasseCouleur(vpFace, oeilLieu, false);
+                        enCaptureLieux = false;
                     }
                     c.OMSetRenderTargets(Array.Empty<ID3D11RenderTargetView>(), null);
                     c.GenerateMips(carte.Srv);

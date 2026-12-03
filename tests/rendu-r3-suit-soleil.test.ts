@@ -354,3 +354,30 @@ describe('R3d — 8. Android : le noyau GLSL ES 3.10 dans le contexte de dessin'
     expect(s).not.toMatch(/@suitsoleil|@!suitsoleil/);
   });
 });
+
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+
+describe('R3d — 9. Windows : le noyau cs_5_0 au niveau 11_0', () => {
+  const src10 = (ligne: string) => programme('page "patio" :', '>variable moment = 17', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>ciel avec heure moment', `>>${ligne}`, '>>plan a 0, 0, 0 de 12 par 12');
+  const windows = (ligne: string) => genererProjetWindows(compiler(src10(ligne)).application!, { nom: 'patio', source: 'patio.humalis' }).fichiers;
+  const cs = (f: Map<string, string | Uint8Array>) => f.get('Humalis/Jeux3D.cs') as string;
+  const texte = (f: Map<string, string | Uint8Array>) => [...f.values()].filter((v): v is string => typeof v === 'string').join('\n');
+
+  it('« lumiere indirecte » seule : ni noyau ni suivi', () => {
+    const f = windows('lumiere indirecte');
+    expect(cs(f)).toMatch(/class SondesHumalis/);
+    expect(cs(f)).not.toMatch(/SuiviSoleilHumalis|cs_5_0|@suitsoleil/);
+    expect(texte(f)).not.toMatch(/SuitSoleil = true/);
+  });
+
+  it('« qui suit le soleil » : la page le dit, le moteur compile le noyau et le lance avant le dessin', () => {
+    const f = windows('lumiere indirecte qui suit le soleil');
+    expect(texte(f)).toMatch(/SuitSoleil = true/);
+    const s = cs(f);
+    expect(s).toMatch(/public sealed class SuiviSoleilHumalis/);
+    expect(s).toMatch(/Compiler\.Compile\(source, "suitSoleil", "suit-soleil", "cs_5_0"\)/);
+    expect(s).toMatch(/BindFlags\.ShaderResource \| BindFlags\.UnorderedAccess/);
+    expect(s).toMatch(/sondes\?\.Suivre\(ctx!, hSuivi/);
+    expect(s).not.toMatch(/@suitsoleil|@!suitsoleil/);
+  });
+});
