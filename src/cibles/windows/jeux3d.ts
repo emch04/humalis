@@ -10,6 +10,7 @@
 import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, MATIERE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_MATIERE, TAILLE_OMBRE, remplacerUnique, remplacerTout } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
+import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Formatage des nombres propre à HLSL et C#. */
@@ -706,6 +707,121 @@ public sealed class Terrain3dHumalis
 }
 
 /// <summary>Ce que reçoit un dessin écrit à la main, à chaque image : de quoi dessiner dans la passe de la scène.</summary>
+// @indirecte:debut
+/// <summary>
+/// La lumière indirecte cuite (.hlum, palier R3) : la grille de sondes dans quatre textures 3D (rouge, vert, bleu en
+/// demi-flottants, puis part de ciel et vie), et les heures cuites mêlées quand l'heure du ciel change.
+/// </summary>
+public sealed class SondesHumalis : IDisposable
+{
+    private readonly float[] origine;
+    private readonly float pas;
+    private readonly int[] taille;
+    private readonly List<ushort[]> heures;
+    private readonly ID3D11Texture3D[] textures;
+    private readonly ID3D11ShaderResourceView[] vues;
+    private readonly ID3D11Buffer cb;
+    private double heureChargee = double.NaN;
+
+    private SondesHumalis(float[] origine, float pas, int[] taille, List<ushort[]> heures, ID3D11Texture3D[] textures, ID3D11ShaderResourceView[] vues, ID3D11Buffer cb)
+    {
+        this.origine = origine; this.pas = pas; this.taille = taille; this.heures = heures; this.textures = textures; this.vues = vues; this.cb = cb;
+    }
+
+    /// <summary>Les sondes d'un fichier .hlum ; null s'il est illisible.</summary>
+    public static SondesHumalis? Lire(byte[] o, ID3D11Device appareil, ID3D11DeviceContext ctx)
+    {
+        if (o.Length < 12 || o[0] != 0x48 || o[1] != 0x4C || o[2] != 0x55 || o[3] != 0x4D) return null;
+        var longueur = BitConverter.ToInt32(o, 8);
+        using var doc = System.Text.Json.JsonDocument.Parse(new ReadOnlyMemory<byte>(o, 12, longueur));
+        var r = doc.RootElement;
+        var org = r.GetProperty("origine").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
+        var taille = r.GetProperty("n").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+        var nb = r.GetProperty("sondes").GetInt32();
+        var lues = r.GetProperty("heures").GetArrayLength();
+        var p = 12 + longueur;
+        if (o.Length < p + lues * nb * 24 + nb * 4) return null;
+        var heures = new List<ushort[]>();
+        for (var h = 0; h < lues; h++)
+        {
+            var d = new ushort[nb * 12];
+            Buffer.BlockCopy(o, p, d, 0, nb * 24);
+            p += nb * 24;
+            heures.Add(d);
+        }
+        var textures = new ID3D11Texture3D[4];
+        var vues = new ID3D11ShaderResourceView[4];
+        for (var k = 0; k < 4; k++)
+        {
+            textures[k] = appareil.CreateTexture3D(new Texture3DDescription(k < 3 ? Format.R16G16B16A16_Float : Format.R8G8B8A8_UNorm, (uint)taille[0], (uint)taille[1], (uint)taille[2], 1, BindFlags.ShaderResource));
+            vues[k] = appareil.CreateShaderResourceView(textures[k]);
+        }
+        var cielVie = new byte[nb * 4];
+        Buffer.BlockCopy(o, p, cielVie, 0, nb * 4);
+        Envoyer(ctx, textures[3], cielVie, taille[0] * 4, taille[0] * taille[1] * 4);
+        var cb = appareil.CreateBuffer(new BufferDescription(32, BindFlags.ConstantBuffer));
+        ctx.UpdateSubresource<float>(new[] { org[0], org[1], org[2], (float)r.GetProperty("pas").GetDouble(), taille[0], taille[1], taille[2], 0f }, cb);
+        var s = new SondesHumalis(org, (float)r.GetProperty("pas").GetDouble(), taille, heures, textures, vues, cb);
+        s.ChargerCouleurs(heures[0], ctx);
+        return s;
+    }
+
+    private static void Envoyer<T>(ID3D11DeviceContext ctx, ID3D11Texture3D t, T[] donnees, int ligne, int tranche) where T : unmanaged
+    {
+        var poignee = System.Runtime.InteropServices.GCHandle.Alloc(donnees, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try { ctx.UpdateSubresource(t, 0, null, poignee.AddrOfPinnedObject(), (uint)ligne, (uint)tranche); }
+        finally { poignee.Free(); }
+    }
+
+    /// <summary>Les trois textures de couleur depuis 12 demi-flottants par sonde (a, bx, by, bz en rouge, vert, bleu).</summary>
+    private void ChargerCouleurs(ushort[] d, ID3D11DeviceContext ctx)
+    {
+        var nb = taille[0] * taille[1] * taille[2];
+        for (var c = 0; c < 3; c++)
+        {
+            var canal = new ushort[nb * 4];
+            for (var k = 0; k < nb; k++) for (var q = 0; q < 4; q++) canal[k * 4 + q] = d[k * 12 + c * 4 + q];
+            Envoyer(ctx, textures[c], canal, taille[0] * 8, taille[0] * taille[1] * 8);
+        }
+    }
+
+    /// <summary>Les sondes d'une heure : la plus proche des heures cuites, ou le mélange des deux qui l'encadrent.</summary>
+    public void Heure(double h, ID3D11DeviceContext ctx)
+    {
+        if (heures.Count < 2) return;
+        if (!double.IsNaN(heureChargee) && Math.Abs(heureChargee - h) < 1.0 / 60.0) return;
+        heureChargee = h;
+        var x = ((h % 24) + 24) % 24;
+        var pasH = 24.0 / heures.Count;
+        var i = (int)(x / pasH) % heures.Count;
+        var t = (float)((x - i * pasH) / pasH);
+        var a = heures[i];
+        var b = heures[(i + 1) % heures.Count];
+        if (t == 0) { ChargerCouleurs(a, ctx); return; }
+        var r = new ushort[a.Length];
+        for (var k = 0; k < a.Length; k++)
+        {
+            var va = (float)BitConverter.UInt16BitsToHalf(a[k]);
+            r[k] = BitConverter.HalfToUInt16Bits((Half)(va + ((float)BitConverter.UInt16BitsToHalf(b[k]) - va) * t));
+        }
+        ChargerCouleurs(r, ctx);
+    }
+
+    /// <summary>Les textures (t${UNITES_SONDES[0]} à t${UNITES_SONDES[3]}) et la place de la grille (b5), pour les pixels de la scène.</summary>
+    public void Lier(ID3D11DeviceContext c)
+    {
+        for (var k = 0; k < 4; k++) c.PSSetShaderResource((uint)(${UNITES_SONDES[0]} + k), vues[k]);
+        c.PSSetConstantBuffer(5, cb);
+    }
+
+    public void Dispose()
+    {
+        foreach (var v in vues) v.Dispose();
+        foreach (var t in textures) t.Dispose();
+        cb.Dispose();
+    }
+}
+// @indirecte:fin
 public sealed record Contexte3dHumalis(ID3D11Device Appareil, ID3D11DeviceContext Contexte, float[] VueProjection, float[] Modele, float[] Camera, double Temps, IReadOnlyDictionary<string, double> Reglages); // @!realiste
 public sealed record Contexte3dHumalis(ID3D11Device Appareil, ID3D11DeviceContext Contexte, float[] VueProjection, float[] Modele, float[] Camera, double Temps, IReadOnlyDictionary<string, double> Reglages, bool Lineaire = false); // @realiste
 
@@ -1338,6 +1454,9 @@ public sealed class Scene3dHumalis : FrameworkElement
     private readonly ReglagesRealisteHumalis? realiste;
     private ChaineRealisteHumalis? chaine;
     // @realiste:fin
+    /// <summary>La lumière indirecte (palier R3) : la ressource .hlum, et les sondes, faites avec la carte graphique.</summary> // @indirecte
+    public string? Indirecte { get; init; } // @indirecte
+    private SondesHumalis? sondes; // @indirecte
     private readonly Dictionary<string, (ID3D11ShaderResourceView Fond, ID3D11ShaderResourceView Reflets, float[] Horizon, float[] Ambiante)?> ciels = new();
     private readonly Dictionary<string, Dessin3dHumalis?> dessins = new();
     private int pas;
@@ -1468,6 +1587,24 @@ public sealed class Scene3dHumalis : FrameworkElement
             vsPeau = appareil.CreateVertexShader(codeVsPeau.Span);
             vsInstances = appareil.CreateVertexShader(codeVsInstances.Span);
             ps = appareil.CreatePixelShader(Compiler.Compile(source, "pixelsHumalis", "humalis", "ps_" + profil).Span);
+            // @indirecte:debut
+            // La lumière indirecte (palier R3) : les sondes dans quatre textures 3D, et le nuanceur de pixels qui les lit.
+            if (Indirecte is string nomSondes && Medias.Adresse(nomSondes) is Uri adresseSondes)
+            {
+                try
+                {
+                    sondes = SondesHumalis.Lire(File.ReadAllBytes(adresseSondes.LocalPath), appareil, ctx!);
+                    var sourceInd = ${JSON.stringify(versIndirecte(HLSL, 'hlsl'))}; // @!realiste
+                    var sourceInd = realiste is not null ? ${JSON.stringify(versIndirecte(HLSL_HD, 'hlsl'))} : ${JSON.stringify(versIndirecte(HLSL, 'hlsl'))}; // @realiste
+                    if (sondes is not null) { ps.Dispose(); ps = appareil.CreatePixelShader(Compiler.Compile(sourceInd, "pixelsHumalis", "humalis", "ps_" + profil).Span); }
+                }
+                catch (Exception e)
+                {
+                    sondes = null;
+                    System.Diagnostics.Debug.WriteLine("Humalis : la lumière indirecte ne se charge pas : " + e.Message);
+                }
+            }
+            // @indirecte:fin
             vsCiel = appareil.CreateVertexShader(Compiler.Compile(source, "cielSommets", "humalis", "vs_" + profil).Span);
             psCiel = appareil.CreatePixelShader(Compiler.Compile(source, "cielPixels", "humalis", "ps_" + profil).Span);
             vsCopie = appareil.CreateVertexShader(Compiler.Compile(source, "copieSommets", "humalis", "vs_" + profil).Span);
@@ -2004,6 +2141,15 @@ public sealed class Scene3dHumalis : FrameworkElement
             vsMatierePeau = appareil.CreateVertexShader(codeVsPeau.Span);
             vsMatiereInstances = appareil.CreateVertexShader(codeVsInstances.Span);
             psMatiere = appareil.CreatePixelShader(Compiler.Compile(source, "pixelsHumalis", "humalis", "ps_" + profil).Span);
+            // @indirecte:debut
+            if (sondes is not null)
+            {
+                var sourceInd = ${JSON.stringify(versIndirecte(HLSL_MATIERE, 'hlsl'))}; // @!realiste
+                var sourceInd = realiste is not null ? ${JSON.stringify(versIndirecte(HLSL_MATIERE_HD, 'hlsl'))} : ${JSON.stringify(versIndirecte(HLSL_MATIERE, 'hlsl'))}; // @realiste
+                psMatiere.Dispose();
+                psMatiere = appareil.CreatePixelShader(Compiler.Compile(sourceInd, "pixelsHumalis", "humalis", "ps_" + profil).Span);
+            }
+            // @indirecte:fin
             vsOmbreDecoupe = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsDecoupe", "humalis", "vs_" + profil).Span);
             vsOmbreDecoupePeau = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsPeauDecoupe", "humalis", "vs_" + profil).Span);
             vsOmbreDecoupeInstances = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsInstancesDecoupe", "humalis", "vs_" + profil).Span);
@@ -2465,6 +2611,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         var lumieres = liste.Where(f => f.Genre == "lum").Take(${LUMIERES_MAX}).ToList();
         var ambiante = liste.FirstOrDefault(f => f.Genre == "amb");
 
+        sondes?.Heure(cielForme?.Heure ?? 12, ctx!); // @indirecte
         var cielPhys = cielForme?.Heure is double heure ? M3.EtatCielPhysique(heure) : ((double[] VersSoleil, double[] DirLumiere, float[] CouleurSoleil, float ForceSoleil, float[] Ambiante, float[] Horizon)?)null;
         var pano = cielForme?.CielImage is string ciNom ? CielDe(ciNom) : null;
 
@@ -2725,6 +2872,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         lum[12] = (float)dir[0]; lum[13] = (float)dir[1]; lum[14] = (float)dir[2];
         lum[16] = cs[0] * force; lum[17] = cs[1] * force; lum[18] = cs[2] * force;
         lum[20] = ca[0]; lum[21] = ca[1]; lum[22] = ca[2];
+        if (sondes is not null && ambiante is null) { lum[20] = 0; lum[21] = 0; lum[22] = 0; } // @indirecte
         for (var k = 0; k < lumieres.Count; k++)
         {
             var li = lumieres[k];
@@ -2771,6 +2919,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             c.PSSetSampler(1, echantillonOmbre);
             c.PSSetShaderResource(1, (cascades is not null ? ombreSrv : ombreVideSrv)!);
             c.PSSetShaderResource(2, (pano?.Reflets ?? cubeVideSrv)!);
+            sondes?.Lier(c); // @indirecte
             c.RSSetState(principale ? raster : rasterDecoupe);
             lum[0] = (float)o[0]; lum[1] = (float)o[1]; lum[2] = (float)o[2];
             if (!principale) { lum[basePostOmbres + 4] = 0; lum[basePostOmbres + 5] = 0; }
@@ -3239,6 +3388,8 @@ public sealed class Scene3dHumalis : FrameworkElement
         vuesDessus.Clear();
         foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, vsInstances, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances, disposition, dispositionPeau, dispositionInstances, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, rasterDecoupe, rasterTerrainDecoupe, vsCopie, psCopie, avecProfondeur, sansProfondeur, vsMatiere, vsMatierePeau, vsMatiereInstances, vsOmbreDecoupe, vsOmbreDecoupePeau, vsOmbreDecoupeInstances, psMatiere, psOmbreDecoupe, dispositionMatiere, dispositionMatierePeau, dispositionMatiereInstances, cbMatiere, melange, profondeurLecture, rasterSansDos, rasterSansFace, rasterSansDosDecoupe, rasterSansFaceDecoupe, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
         chaine?.Dispose(); // @realiste
+        sondes?.Dispose(); // @indirecte
+        sondes = null; // @indirecte
         chaine = null; // @realiste
         appareil = null;
         cible = null;

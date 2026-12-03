@@ -3,6 +3,7 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import { nomLumiereScene as nomDeLaCopieLumiere } from '../../ri/lumiere/hlum.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
 import { placeBandeauMesures } from '../commun/mesures-scene.js';
@@ -565,7 +566,7 @@ export class GenerateurBloc implements HoteActions {
       const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
       // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
       const physique = n.physique ? `, physique: () => new MondePhysiqueHumalis(), gravite: () => ${n.gravite ? this.x.enNombre(n.gravite) : '9.81'}` : '';
-      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d}${physique}${avecMesures ? ', mesurer: true' : ''}${n.realiste ? `, realiste: ${realisteCsRI(n.realiste)}` : ''})`;
+      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d}${physique}${avecMesures ? ', mesurer: true' : ''}${n.realiste ? `, realiste: ${realisteCsRI(n.realiste)}` : ''})${n.indirecte ? ` { Indirecte = ${chaineCs(nomDeLaCopieLumiere(n.id))} }` : ''}`;
     }
     const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
     const touche = this.touchesScene.get(n.id);
