@@ -1083,11 +1083,20 @@ void hc_notifier(int i) {
   hcs_notifier(i, o, n);
 }
 
+/* La clé publique hybride (ECDSA P-256 et ML-DSA-65) fait près de 3 ko de texte : copiée sur le tas, pas sur la pile. */
 void hc_mettre_a_jour(HValeur adresse, HValeur cle) {
-  char a[512], c[1024], raison[200];
+  char a[512], raison[200];
   hc_texte_c(adresse, a, sizeof a, "l'adresse du micrologiciel");
-  hc_texte_c(cle, c, sizeof c, "la clé publique");
-  if (hcs_mettre_a_jour(a, c, raison, sizeof raison)) h_erreur("la mise à jour depuis « %s » n'a pas eu lieu : %s", a, raison);
+  if (cle.genre != H_TEXTE) h_erreur("la clé publique est un texte.");
+  HTexte *t = h_t(cle);
+  if (t->octets > 8192) h_erreur("la clé publique fait au plus 8192 octets.");
+  char *c = malloc(t->octets + 1);
+  if (!c) h_erreur("la mémoire manque pour lire la clé publique.");
+  memcpy(c, t->car, t->octets);
+  c[t->octets] = 0;
+  int r = hcs_mettre_a_jour(a, c, raison, sizeof raison);
+  free(c);
+  if (r) h_erreur("la mise à jour depuis « %s » n'a pas eu lieu : %s", a, raison);
 }
 
 void hc_valider_mise_a_jour(void) { hcs_valider_mise_a_jour(); }

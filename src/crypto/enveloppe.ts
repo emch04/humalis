@@ -17,7 +17,7 @@
  *
  * Politiques : `classique` (algorithmes classiques seuls), `transition` (le nouveau format est écrit ; l'ancien format
  * reste lu jusqu'à une date de fin, seulement avec les clés marquées anciennes), `hybride` (un algorithme classique et
- * un post-quantique, tous deux exigés : refusée tant que le registre n'a pas d'algorithme post-quantique).
+ * un post-quantique, tous deux exigés : ES256 et ML-DSA-65).
  *
  * Aucune primitive n'est écrite ici : node:crypto (OpenSSL) signe et vérifie.
  */
@@ -33,9 +33,15 @@ const LONGUEUR_MAX = 1024 * 1024;
 export type Politique = 'classique' | 'transition' | 'hybride';
 export const POLITIQUES: readonly Politique[] = ['classique', 'transition', 'hybride'];
 
-/** Le registre fermé des algorithmes : tout ce qui n'y est pas est refusé. ML-DSA-65 y entrera avec les clés hybrides. */
+/**
+ * Le registre fermé des algorithmes : tout ce qui n'y est pas est refusé.
+ * - ES256 : ECDSA P-256 sur SHA-256, signature r‖s de 64 octets ;
+ * - ML-DSA-65 : FIPS 204, niveau 3, signature de 3 309 octets ; ML-DSA pur, contexte vide, comme la RFC 9964 (ML-DSA
+ *   dans JOSE et COSE) : la séparation des domaines est déjà dans ce qui est signé (étiquette et usage).
+ */
 export const ALGORITHMES: Readonly<Record<string, { famille: 'classique' | 'post-quantique'; longueur: number }>> = Object.freeze({
   ES256: Object.freeze({ famille: 'classique' as const, longueur: 64 }),
+  'ML-DSA-65': Object.freeze({ famille: 'post-quantique' as const, longueur: 3309 }),
 });
 
 const MISES_EN_OEUVRE: Record<string, { controler(cle: KeyObject): void; signer(entree: Buffer, cle: KeyObject): Buffer; verifier(entree: Buffer, cle: KeyObject, signature: Buffer): boolean }> = {
@@ -45,6 +51,13 @@ const MISES_EN_OEUVRE: Record<string, { controler(cle: KeyObject): void; signer(
     },
     signer: (entree, cle) => sign('sha256', entree, { key: cle, dsaEncoding: 'ieee-p1363' }),
     verifier: (entree, cle, signature) => signature.length === 64 && verify('sha256', entree, { key: cle, dsaEncoding: 'ieee-p1363' }, signature),
+  },
+  'ML-DSA-65': {
+    controler(cle) {
+      if (cle.asymmetricKeyType !== 'ml-dsa-65') throw new Error('ML-DSA-65 demande une clé ML-DSA-65.');
+    },
+    signer: (entree, cle) => sign(null, entree, cle),
+    verifier: (entree, cle, signature) => signature.length === 3309 && verify(null, entree, cle, signature),
   },
 };
 
@@ -112,7 +125,7 @@ export function creerEnveloppe(reglages: ReglagesEnveloppe): Enveloppe {
   if (new Set(algorithmes).size !== algorithmes.length) throw new Error('un algorithme est donné deux fois.');
   const familles = algorithmes.map((alg) => ALGORITHMES[alg]!.famille);
   if (politique === 'hybride' && !(familles.includes('classique') && familles.includes('post-quantique'))) {
-    throw new Error("la politique « hybride » demande un algorithme classique et un algorithme post-quantique ; cette version n'a pas encore d'algorithme post-quantique.");
+    throw new Error('la politique « hybride » demande un algorithme classique (ES256) et un algorithme post-quantique (ML-DSA-65).');
   }
   if (politique !== 'hybride' && familles.includes('post-quantique')) throw new Error(`la politique « ${politique} » ne prend que des algorithmes classiques.`);
   let fin = Number.NaN;

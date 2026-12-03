@@ -13,6 +13,7 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import { GenerateurC, avecCarte, bibliothequesDeclarees, fichiersC, messageVisible, chaineC, type RosEnCours } from '../c/projet.js';
 import { HUMALIS_C, HUMALIS_H, HUMALIS_CARTE_H } from '../c/execution.js';
 import { CARTE_SIMULEE_C } from './simulee.js';
+import { fichiersMldsa, VERSION_MLDSA_NATIVE } from '../../embarque/mise-a-jour-carte.js';
 import { CARTE_ESP32_C } from './esp32.js';
 import { produireInterfacesRos, produirePontMessages } from './messages-ros.js';
 import { CARTE_ROS2_C, fichiersPaquetRos, nomPaquetRos } from './ros2.js';
@@ -492,15 +493,18 @@ export function genererMicrologiciel(application: Application, options: { nom: s
   const natifs = fichiersC(application);
   const sources = [...natifs.keys()].filter((f) => f.endsWith('.c'));
   const bibliotheques = bibliothequesDeclarees(application);
+  // La mise à jour hybride : la vérification ML-DSA-65 (mldsa-native, avec sa licence) entre dans le projet.
+  const mldsa = avecMiseAJour(m) ? fichiersMldsa((message) => console.error(message)) : new Map<string, string>();
   if (options.simulee) {
     return new Map([
       ...natifs,
+      ...mldsa,
       ['programme.c', code],
       ['humalis.h', HUMALIS_H],
       ['humalis-carte.h', HUMALIS_CARTE_H],
       ['humalis.c', HUMALIS_C],
       ['carte-simulee.c', CARTE_SIMULEE_C],
-      ['Makefile', makefileSimule(options.source, [...natifs.keys()], bibliotheques)],
+      ['Makefile', makefileSimule(options.source, [...natifs.keys()], bibliotheques, mldsa.size > 0)],
       ['LISEZMOI.md', lisezmoiSimule(options.nom, options.source, carte, rapport)],
     ]);
   }
@@ -531,7 +535,8 @@ export function genererMicrologiciel(application: Application, options: { nom: s
     ['CMakeLists.txt', `# Produit par Humalis depuis ${options.source} : le projet ESP-IDF du micrologiciel.\n# MINIMAL_BUILD : seuls les composants dont le micrologiciel se sert sont construits.\ncmake_minimum_required(VERSION 3.22)\n${m.ros ? reglagesMicroRos(options.microRos) : ''}include($ENV{IDF_PATH}/tools/cmake/project.cmake)\nidf_build_set_property(MINIMAL_BUILD ON)\nproject(${nom})\n`],
     ['sdkconfig.defaults', sdkconfig(m, carte)],
     ...[...natifs].map(([nom, contenu]): [string, string] => [`main/${nom}`, contenu]),
-    ['main/CMakeLists.txt', cmakeMain(m, sources, liens)],
+    ...[...mldsa].map(([nom, contenu]): [string, string] => [`main/${nom}`, contenu]),
+    ['main/CMakeLists.txt', cmakeMain(m, [...sources, ...(mldsa.size ? ['hm-mldsa.c'] : [])], liens)],
     ...(partitions(m) ? [['partitions.csv', partitions(m)!] as [string, string]] : []),
     // Les composants du registre d'Espressif : le client MQTT (la messagerie), micro-ROS (les nœuds ROS 2).
     ...(m.messagerie || m.ros || paquets.length ? [['main/idf_component.yml', manifesteComposants(m, paquets, options.microRos)] as [string, string]] : []),
@@ -627,7 +632,10 @@ function sdkconfig(m: MicrologicielRI, carte: Carte): string {
   ].join('\n');
 }
 
-function makefileSimule(source: string, natifs: string[], bibliotheques: string[]): string {
+function makefileSimule(source: string, natifs: string[], bibliotheques: string[], mldsa = false): string {
+  // La mise à jour : hm-mldsa.c (mldsa-native) vérifie ML-DSA-65 comme sur la carte.
+  if (mldsa) natifs = [...natifs, 'hm-mldsa.c'];
+  const ota = mldsa ? ' -DHC_AVEC_OTA' : '';
   return `# Produit par Humalis depuis ${source} : le micrologiciel sur la carte simulée.
 #   make                         compile
 #   ./micrologiciel scenario.txt lance, avec un scénario (les entrées et la fin)
@@ -635,7 +643,7 @@ CC ?= cc
 CFLAGS ?= -O2 -std=c11 -Wall -pthread
 
 micrologiciel: programme.c humalis.c humalis.h humalis-carte.h carte-simulee.c${natifs.map((f) => ` ${f}`).join('')}
-\t$(CC) $(CFLAGS) -DH_CARTE -DH_CARTE_SIMULEE -o micrologiciel programme.c humalis.c carte-simulee.c${natifs.filter((f) => f.endsWith('.c')).map((f) => ` ${f}`).join('')} -lm${bibliotheques.filter((b) => b !== 'm').map((b) => ` -l${b}`).join('')}
+\t$(CC) $(CFLAGS) -DH_CARTE -DH_CARTE_SIMULEE${ota} -I. -o micrologiciel programme.c humalis.c carte-simulee.c${natifs.filter((f) => f.endsWith('.c')).map((f) => ` ${f}`).join('')} -lm${bibliotheques.filter((b) => b !== 'm').map((b) => ` -l${b}`).join('')}
 
 clean:
 \trm -f micrologiciel
@@ -698,16 +706,7 @@ function noteConnectee(m: MicrologicielRI): string {
     );
   }
   if (m.messagerie) l.push('**La messagerie** emploie le client MQTT d\'Espressif (`main/idf_component.yml`, version 1.x) : la première construction le télécharge depuis le registre d\'Espressif.', '');
-  if (avecMiseAJour(m)) {
-    l.push(
-      '**La mise à jour à distance** : le serveur sert le micrologiciel suivi de sa signature. Une fois, `humalis signer cles <dossier>`',
-      '(la clé publique va dans le fichier Humalis, la clé privée reste hors du dépôt) ; à chaque version,',
-      '`humalis signer build/<nom>.bin --cle <dossier>/cle-privee.pem`, puis déposez le `.signe.bin` sur le serveur. La carte',
-      'vérifie la signature avant d\'écrire quoi que ce soit, et revient à l\'ancienne version si la nouvelle n\'appelle pas',
-      '« valider la mise a jour ».',
-      '',
-    );
-  }
+  if (avecMiseAJour(m)) l.push(...lisezmoiMiseAJour());
   if (m.ros) {
     l.push(
       '**Les nœuds ROS 2** passent par micro-ROS : la carte parle à un agent par sa liaison série UART0, à 115 200 bauds.',
@@ -738,6 +737,57 @@ function noteConnectee(m: MicrologicielRI): string {
     );
   }
   return l.length ? `\n${l.join('\n')}` : '';
+}
+
+/** La mise à jour signée en hybride, l'anti-retour, et ce que Secure Boot, le chiffrement de la flash et les eFuses ajoutent. */
+function lisezmoiMiseAJour(): string[] {
+  return [
+    '## La mise à jour à distance, signée en hybride',
+    '',
+    'Le fichier que la carte télécharge porte deux signatures, ECDSA P-256 et ML-DSA-65 (FIPS 204, post-quantique) : la',
+    'carte n\'installe que si **les deux** tiennent. Si l\'une tombe un jour (un ordinateur quantique pour ECDSA, une faille',
+    'pour ML-DSA), l\'autre protège encore.',
+    '',
+    '```sh',
+    'humalis signer cles cles-station                                # une fois',
+    'humalis signer build/<nom>.bin --cle cles-station --version 2   # à chaque version',
+    '```',
+    '',
+    '- `cles-station/cle-publique.pem` contient les deux clés publiques : son texte va dans « signee par ». Les deux clés',
+    '  privées (`cle-privee.pem`, `cle-privee-ml-dsa.pem`) restent hors du dépôt.',
+    '- `--version` : un entier qui monte à chaque version. La carte refuse un numéro plus petit que le sien (une ancienne',
+    '  version, même bien signée, qu\'un serveur ou un réseau lui resservirait), et ne réinstalle pas le même.',
+    '- La carte lit l\'en-tête d\'abord (format, algorithmes, clés, longueur, numéro) et refuse sans rien écrire ; puis le',
+    '  micrologiciel arrive en flux dans la partition libre, et rien n\'est installé tant que les deux signatures ne',
+    '  tiennent pas. Ce qu\'elle accepte vient de la clé écrite dans le programme, jamais du fichier.',
+    '- Le numéro n\'est retenu (dans la flash, NVS) que lorsque la nouvelle version a démarré et appelé « valider la mise a',
+    '  jour » : si elle échoue, la carte revient à l\'ancienne et la même version peut être réessayée.',
+    `- La vérification ML-DSA-65 vient de mldsa-native ${VERSION_MLDSA_NATIVE} (\`main/mldsa-native/\`, licence Apache-2.0, ISC ou MIT :`,
+    '  voir `main/mldsa-native/LICENSE`) : environ 10 ko de tas pendant la vérification, rendus ensuite. Le journal donne le',
+    '  temps de chaque empreinte et de chaque vérification, le tas et la pile. Donnez à la tâche qui met à jour au moins',
+    '  16 ko de pile (« memoire 16 kilooctets ») : le client HTTPS et TLS en prennent la plus grande part, ML-DSA environ 2 ko.',
+    '- Une clé ECDSA seule dans « signee par » : l\'ancien format (un projet pas encore passé à l\'hybride). Une carte qui a',
+    '  déjà reçu une mise à jour hybride le refuse.',
+    '',
+    '**Les cartes déjà livrées** (avant le format hybride) ne savent vérifier que l\'ancien format, ECDSA seul. Elles passent',
+    'à l\'hybride par **une dernière mise à jour classique** : construisez le micrologiciel dont « signee par » contient les',
+    'deux clés (`humalis signer cles` complète un ancien dossier sans toucher à sa clé ECDSA), signez-le avec',
+    '`humalis signer build/<nom>.bin --cle cles-station --classique`, et servez-le une fois. Ensuite, chaque mise à jour est',
+    'hybride, et la carte refuse l\'ancien format. Cette dernière mise à jour classique ne vaut que tant que la signature',
+    'classique est sûre : faites-la tôt, et fixez-vous une date après laquelle plus rien n\'est signé en classique.',
+    '',
+    '**Ce que la flash (NVS) ne protège pas.** L\'anti-retour de Humalis arrête une ancienne version servie à distance. Il',
+    'n\'arrête pas quelqu\'un qui tient la carte : il peut effacer la NVS, ou écrire un autre micrologiciel par le port série.',
+    'ESP-IDF a trois protections matérielles de plus, que Humalis **n\'active pas de lui-même**, car chacune écrit dans les',
+    'eFuses de la puce : c\'est **irréversible** (essayez d\'abord sur une carte de rechange).',
+    '',
+    '| Protection (`idf.py menuconfig`) | Ce qu\'elle protège | Ce qu\'elle ne protège pas |',
+    '|---|---|---|',
+    '| Secure Boot v2 (« Security features » → « Enable hardware Secure Boot in bootloader ») | Le chargeur de démarrage ne lance qu\'un micrologiciel signé par votre clé (RSA-3072 sur l\'ESP32-S3) : un micrologiciel étranger écrit par le port série ne démarre pas. | Le retour à une ancienne version signée ; la lecture de la flash ; et sa signature RSA est classique, pas post-quantique. |',
+    '| Chiffrement de la flash (« Enable flash encryption on boot », et « NVS encryption ») | La lecture du micrologiciel, de la NVS et des variables « en secret » par quelqu\'un qui lit la puce de flash. | Le lancement d\'un autre micrologiciel (le rôle de Secure Boot) ; le retour à une ancienne version. |',
+    '| Anti-retour matériel (« Bootloader config » → « Enable app anti-rollback support », `CONFIG_BOOTLOADER_APP_SECURE_VERSION`) | Le chargeur refuse un micrologiciel dont le numéro de sécurité est plus petit que celui des eFuses, même écrit par le port série. | Rien sans Secure Boot (un chargeur étranger l\'ignore). Le compteur n\'a que 16 positions sur l\'ESP32-S3 : montez-le pour une faille corrigée, pas à chaque version (ce numéro est distinct de `--version`). |',
+    '',
+  ];
 }
 
 function lisezmoiEsp(nom: string, source: string, carte: Carte, rapport: string, m: MicrologicielRI): string {

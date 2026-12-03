@@ -32,8 +32,13 @@ function compilerAvecPaquets(source: string) {
 function simulerProjet(source: string, scenario: string) {
   const r = compilerAvecPaquets(source);
   const dossier = mkdtempSync(join(racine, 'p-'));
-  for (const [chemin, contenu] of genererMicrologiciel(r.application!, { nom: 'essai', source: 'essai.humalis', simulee: true })) writeFileSync(join(dossier, chemin), contenu);
-  const cc = spawnSync(process.env.CC || 'cc', ['-O1', '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', '-lm'], { cwd: dossier, encoding: 'utf8' });
+  const produits = genererMicrologiciel(r.application!, { nom: 'essai', source: 'essai.humalis', simulee: true });
+  for (const [chemin, contenu] of produits) {
+    mkdirSync(join(dossier, chemin, '..'), { recursive: true });
+    writeFileSync(join(dossier, chemin), contenu);
+  }
+  const maj = produits.has('hm-mldsa.c') ? ['-DHC_AVEC_OTA', '-I.', 'hm-mldsa.c'] : [];
+  const cc = spawnSync(process.env.CC || 'cc', ['-O1', '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...maj, '-lm'], { cwd: dossier, encoding: 'utf8' });
   expect(cc.stderr).not.toMatch(/warning|error/);
   writeFileSync(join(dossier, 'scenario.txt'), scenario);
   return spawnSync(join(dossier, 'micrologiciel'), ['scenario.txt'], { cwd: dossier, encoding: 'utf8', timeout: 30_000 });

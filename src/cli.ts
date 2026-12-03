@@ -81,7 +81,8 @@ const AIDE = `Utilisation :
   humalis lancer <micrologiciel.humalis> [--scenario <fichier>]
   humalis editer <jeu.humalis> [--port <nombre>] [--sans-ouvrir]
   humalis signer cles <dossier>
-  humalis signer <micrologiciel.bin> --cle <cle-privee.pem> [--sortie <fichier>]
+  humalis signer <micrologiciel.bin> --cle <dossier-des-cles> --version <numéro> [--sortie <fichier>]
+  humalis signer <micrologiciel.bin> --cle <dossier-des-cles> --classique [--sortie <fichier>]
   humalis profiler <programme.humalis> [-- <arguments du programme>…]
   humalis profiler <jeu.humalis> --cible web [--duree <secondes>]
   humalis tester [<dossier-ou-fichier.test.humalis>] [--detail]
@@ -1283,7 +1284,7 @@ function compileCarte(application: Application, chemin: string, sortie: string, 
       return 0;
     }
     const compilateur = process.env.CC || 'cc';
-    const fini = spawnSync(compilateur, ['-O2', '-std=c11', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), '-lm', ...bibliothequesDeclarees(application).map((b) => `-l${b}`)], { cwd: sortie, encoding: 'utf8' });
+    const fini = spawnSync(compilateur, ['-O2', '-std=c11', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), ...optionsMiseAJour(fichiers), '-lm', ...bibliothequesDeclarees(application).map((b) => `-l${b}`)], { cwd: sortie, encoding: 'utf8' });
     if (fini.error || fini.status !== 0) {
       console.error(fini.error ? `Le compilateur C « ${compilateur} » est introuvable : le code est écrit ; construisez-le avec make dans « ${sortie} ».` : `${fini.stderr}\nLe compilateur C a refusé le code produit : c'est un défaut de Humalis, pas de votre micrologiciel.`);
       return 1;
@@ -1341,27 +1342,65 @@ function compileRos2(application: Application, chemin: string, sortie: string, s
 }
 
 /**
- * « humalis signer cles dossier » crée la paire de clés ; « humalis signer station.bin --cle cle-privee.pem » écrit
- * station.signe.bin, le fichier que la carte télécharge et vérifie avant de l'installer.
+ * « humalis signer cles dossier » crée les deux paires de clés (ECDSA P-256 et ML-DSA-65), ou complète un dossier d'avant
+ * PQ1 ; « humalis signer station.bin --cle dossier --version 3 » écrit station.signe.bin au format hybride (HMUP), le
+ * fichier que la carte télécharge et vérifie avant de l'installer. « --classique » : l'ancien format (ECDSA seul), pour la
+ * dernière mise à jour des cartes déjà livrées, vers un micrologiciel qui connaît le format hybride.
  */
 async function signer(args: string[]): Promise<number> {
-  const { creerClesDeSignature, signerMicrologiciel } = await import('./embarque/signature.js');
+  const { creerClesDeSignature, signerMicrologiciel, signerMicrologicielHybride } = await import('./embarque/signature.js');
   try {
     if (args[0] === 'cles') {
       if (args.length !== 2) { console.error(AIDE); return 2; }
-      const { privee, publique } = creerClesDeSignature(resolve(args[1]!));
-      console.log(`Clé privée : ${privee} (gardez-la hors du dépôt : elle signe les mises à jour)`);
-      console.log(`Clé publique : ${publique} (à écrire dans « mettre a jour depuis … signee par … »)`);
+      const { privee, priveeMlDsa, publique, completee } = creerClesDeSignature(resolve(args[1]!));
+      if (completee) console.log(`Dossier complété : la clé ECDSA P-256 reste (${privee}) ; la clé ML-DSA-65 s'ajoute.`);
+      else console.log(`Clé privée ECDSA P-256 : ${privee}`);
+      console.log(`Clé privée ML-DSA-65 : ${priveeMlDsa}`);
+      console.log('(gardez les clés privées hors du dépôt : elles signent les mises à jour)');
+      console.log(`Clé publique : ${publique} (les deux clés, à écrire dans « mettre a jour depuis … signee par … »)`);
       return 0;
     }
     const fichier = args[0];
-    const cle = args.indexOf('--cle');
-    const sortie = args.indexOf('--sortie');
-    const permis = new Set([0, cle, cle + 1, ...(sortie > 0 ? [sortie, sortie + 1] : [])]);
-    if (!fichier || cle < 1 || !args[cle + 1] || (sortie > 0 && !args[sortie + 1]) || args.some((_, i) => !permis.has(i))) { console.error(AIDE); return 2; }
-    const destination = sortie > 0 ? args[sortie + 1]! : fichier.replace(/(\.bin)?$/, '.signe.bin');
-    writeFileSync(destination, signerMicrologiciel(readFileSync(fichier), readFileSync(args[cle + 1]!, 'utf8')));
-    console.log(`Micrologiciel signé : ${destination}`);
+    const indice = (option: string) => args.indexOf(option);
+    const cle = indice('--cle');
+    const sortie = indice('--sortie');
+    const version = indice('--version');
+    const classique = indice('--classique');
+    const permis = new Set([0, cle, cle + 1, ...(sortie > 0 ? [sortie, sortie + 1] : []), ...(version > 0 ? [version, version + 1] : []), ...(classique > 0 ? [classique] : [])]);
+    const mal = !fichier || fichier.startsWith('--') || cle < 1 || !args[cle + 1] || (sortie > 0 && !args[sortie + 1]) || args.some((_, i) => !permis.has(i));
+    if (mal || (classique > 0) === (version > 0)) {
+      if (!mal && version < 0 && classique < 0) console.error('Donnez le numéro de version (--version 3) : la carte refuse un numéro plus petit que le sien, ou égal.');
+      if (!mal && version > 0 && classique > 0) console.error('« --classique » n\'a pas de numéro de version : l\'ancien format n\'en porte pas.');
+      console.error(AIDE);
+      return 2;
+    }
+    const numero = version > 0 ? args[version + 1]! : '';
+    if (version > 0 && (!/^[1-9][0-9]{0,9}$/.test(numero) || Number(numero) > 0xffffffff)) {
+      console.error('Le numéro de version est un entier, au moins 1 (par exemple --version 3).');
+      return 2;
+    }
+    // --cle : le dossier des clés, ou sa clé privée ECDSA (cle-privee.pem) ; la clé ML-DSA-65 est à côté.
+    const chemin = resolve(args[cle + 1]!);
+    const dossier = existsSync(chemin) && statSync(chemin).isDirectory() ? chemin : dirname(chemin);
+    const privee = dossier === chemin ? join(dossier, 'cle-privee.pem') : chemin;
+    const destination = sortie > 0 ? args[sortie + 1]! : fichier!.replace(/(\.bin)?$/, '.signe.bin');
+    if (!existsSync(privee)) {
+      console.error(`Erreur : la clé « ${privee} » est introuvable (« humalis signer cles <dossier> » crée les clés).`);
+      return 1;
+    }
+    if (classique > 0) {
+      writeFileSync(destination, signerMicrologiciel(readFileSync(fichier!), readFileSync(privee, 'utf8')));
+      console.error('Format classique (ECDSA seul) : seulement pour les cartes déjà livrées, une dernière fois, vers un micrologiciel qui connaît le format hybride, et tant que la signature classique est sûre.');
+      console.log(`Micrologiciel signé (classique) : ${destination}`);
+      return 0;
+    }
+    const priveeMlDsa = join(dossier, 'cle-privee-ml-dsa.pem');
+    if (!existsSync(priveeMlDsa)) {
+      console.error(`Erreur : « ${priveeMlDsa} » manque : « humalis signer cles ${dossier} » ajoute la clé ML-DSA-65 sans toucher à la clé ECDSA ; « --classique » signe encore à l'ancienne pour les cartes déjà livrées.`);
+      return 1;
+    }
+    writeFileSync(destination, signerMicrologicielHybride(readFileSync(fichier!), { privee: readFileSync(privee, 'utf8'), priveeMlDsa: readFileSync(priveeMlDsa, 'utf8'), version: Number(numero) }));
+    console.log(`Micrologiciel signé (ECDSA P-256 et ML-DSA-65, version ${numero}) : ${destination}`);
     return 0;
   } catch (erreur) {
     console.error(`Erreur : ${(erreur as Error).message}`);
@@ -1401,7 +1440,7 @@ function lancerMicrologiciel(chemin: string, scenario: string | undefined): numb
       writeFileSync(destination, contenu);
     }
     const compilateur = process.env.CC || 'cc';
-    const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), '-lm', ...bibliothequesDeclarees(resultat.application).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
+    const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), ...optionsMiseAJour(fichiers), '-lm', ...bibliothequesDeclarees(resultat.application).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
     if (cc.error || cc.status !== 0) {
       console.error(cc.error ? `Le compilateur C « ${compilateur} » est introuvable : la carte simulée demande un compilateur C.` : `${cc.stderr}\nLe compilateur C a refusé le code produit : c'est un défaut de Humalis.`);
       return 1;
@@ -1490,6 +1529,11 @@ function compileProgramme(application: Application, chemin: string, sortie: stri
 /** Les fichiers C apportés par « utiliser code c ». */
 function sourcesNatives(fichiers: Map<string, string>): string[] {
   return [...fichiers.keys()].filter((f) => f.startsWith('natif/') && f.endsWith('.c'));
+}
+
+/** La mise à jour hybride sur la carte simulée : la vérification ML-DSA-65 (hm-mldsa.c, mldsa-native) quand elle est là. */
+function optionsMiseAJour(fichiers: Map<string, string>): string[] {
+  return fichiers.has('hm-mldsa.c') ? ['-DHC_AVEC_OTA', '-I.', 'hm-mldsa.c'] : [];
 }
 
 /**

@@ -8206,7 +8206,7 @@ tache mesure toutes les 1 minute :
 
 tache mise_a_jour toutes les 6 heures, priorite basse, memoire 16 kilooctets :
     essayer :
-        mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYgpAskDCCfeFmwtarscArniUSlau NRx1atBehcDn12ba4e7NeqVxP14hIfDf7KA7t6xscrql11Dh9wLIgtwZaw== -----END PUBLIC KEY-----"
+        mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE… -----END PUBLIC KEY----- -----BEGIN PUBLIC KEY----- MIIHsjALBglghkgBZQMEAxIDggehAA… -----END PUBLIC KEY-----"
     si erreur :
         afficher "Mise à jour refusée : {raison}"
 
@@ -8235,17 +8235,29 @@ micrologiciel pour "esp32-s3" :
   profondément ; elle redémarre au réveil, avec ses variables mémorisées et `gardee pendant le sommeil`
   (un nombre ou un booléen). `sommeil leger autorise` l'endort seule entre deux tours de ses tâches.
 - **La mise à jour** : `mettre a jour depuis "https://…" signee par "…"` télécharge le micrologiciel suivant,
-  vérifie sa signature avant d'écrire quoi que ce soit, l'installe et redémarre. La nouvelle version appelle
+  vérifie ses deux signatures avant de l'installer, l'installe et redémarre. La nouvelle version appelle
   `valider la mise a jour` une fois qu'elle a fait ses preuves ; sinon, la carte revient à l'ancienne.
 
 ```sh
 humalis signer cles cles-station
-humalis signer station-esp32/build/station.bin --cle cles-station/cle-privee.pem
+humalis signer station-esp32/build/station.bin --cle cles-station --version 2
 ```
 
-La première commande crée la paire de clés (la clé publique va dans `signee par`, la clé privée reste hors du
-dépôt) ; la seconde écrit `station.signe.bin`, à déposer sur le serveur. Sur la carte simulée, le scénario fait
-vivre le serveur (un fichier signé de cette machine, vérifié avec `openssl`), le réseau et le téléphone :
+La première commande crée les deux paires de clés, ECDSA P-256 et ML-DSA-65 (post-quantique). Le texte de
+`cle-publique.pem` (les deux clés publiques, abrégées dans l'exemple) va dans `signee par` ; les clés privées
+restent hors du dépôt. La seconde écrit `station.signe.bin`, à déposer sur le serveur : il porte les deux
+signatures, et la carte n'installe que si **les deux** tiennent. `--version` est un entier qui monte à chaque
+version : la carte refuse un numéro plus petit que le sien (une ancienne version qu'on lui resservirait), et ne
+réinstalle pas le même. Le numéro n'est retenu qu'une fois la nouvelle version validée.
+
+Une carte livrée avant ce format ne connaît que l'ancien (ECDSA seul). Elle passe à l'hybride par une dernière
+mise à jour classique : `humalis signer cles` complète son dossier sans toucher à la clé ECDSA, puis
+`humalis signer … --classique` signe, à l'ancienne, le micrologiciel qui connaît les deux clés. Ensuite, la carte
+refuse l'ancien format. Faites-la tant que la signature classique est sûre. Le LISEZMOI du projet produit dit aussi
+ce que Secure Boot, le chiffrement de la flash et l'anti-retour par eFuse ajoutent (irréversibles).
+
+Sur la carte simulée, le scénario fait vivre le serveur (un fichier signé de cette machine : ECDSA vérifiée avec
+`openssl`, ML-DSA-65 comme sur la carte), le réseau et le téléphone :
 
 ```
 0 ms : serveur "https://maj.exemple/station.signe.bin" sert "station.signe.bin"
@@ -8257,7 +8269,7 @@ fin a 36 secondes
 ```
 
 Le projet ESP-IDF emploie NimBLE, le client MQTT d'Espressif (téléchargé de son registre à la première
-construction), PSA pour la signature et une table de partitions sur 4 Mo (deux emplacements quand la carte se
+construction), la PSA pour ECDSA, mldsa-native pour ML-DSA-65 et une table de partitions sur 4 Mo (deux emplacements quand la carte se
 met à jour). Une variable `en secret` est chiffrée dans la flash quand le chiffrement de la flash est activé.
 L'exemple complet est `exemples/station-de-mesure.humalis` : un BME280, un PMS5003, le réglage par Bluetooth,
 la publication à l'intervalle reçu, la mise à jour sur demande.

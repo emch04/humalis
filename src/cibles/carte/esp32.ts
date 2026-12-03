@@ -13,6 +13,7 @@
  * Écrit avec String.raw : le C s'écrit tel quel.
  */
 import { NOEUDS_RCLC_C } from './ros2.js';
+import { HMUP_C } from '../../embarque/mise-a-jour-carte.js';
 
 export const CARTE_ESP32_C = String.raw`/*
  * carte-esp32.c : la carte d'un micrologiciel Humalis, pour l'ESP32 et l'ESP32-S3 (ESP-IDF).
@@ -22,6 +23,7 @@ export const CARTE_ESP32_C = String.raw`/*
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_log.h"
@@ -763,63 +765,40 @@ void hcs_notifier(int i, const uint8_t *octets, size_t n) {
 }
 
 #ifdef HC_AVEC_OTA
-/* La clé publique en PEM (« -----BEGIN PUBLIC KEY----- ») : son point P-256 non compressé (65 octets, 0x04 X Y). */
-static bool hcs_point_public(const char *pem, uint8_t point[65]) {
-  static const char *alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  uint8_t der[160];
-  size_t n = 0;
-  uint32_t acc = 0;
-  int bits = 0;
-  const char *debut = strstr(pem, "-----BEGIN PUBLIC KEY-----");
-  if (!debut) return false;
-  for (const char *p = debut + 26; *p && *p != '-'; p++) {
-    const char *k = strchr(alphabet, *p);
-    if (!k || !*p) continue;
-    acc = (acc << 6) | (uint32_t)(k - alphabet);
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      if (n < sizeof der) der[n++] = (uint8_t)(acc >> bits);
-    }
+/* L'empreinte SHA-256 par la PSA (pour les identifiants des clés). */
+static bool hcs_sha256(const uint8_t *octets, size_t n, uint8_t empreinte[32]) {
+  size_t k = 0;
+  return psa_hash_compute(PSA_ALG_SHA_256, octets, n, empreinte, 32, &k) == PSA_SUCCESS && k == 32;
+}
+${HMUP_C}
+
+/* Lit exactement n octets du serveur. */
+static bool hcs_lire_tout(esp_http_client_handle_t client, uint8_t *o, size_t n) {
+  size_t lu = 0;
+  while (lu < n) {
+    int k = esp_http_client_read(client, (char *)o + lu, (int)(n - lu));
+    if (k <= 0) return false;
+    lu += (size_t)k;
   }
-  /* Un SubjectPublicKeyInfo P-256 fait 91 octets ; le point en est la fin. */
-  if (n != 91 || der[26] != 0x04) return false;
-  memcpy(point, der + 26, 65);
   return true;
 }
-#endif
 
-int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place) {
-#ifdef HC_AVEC_OTA
-  uint8_t point[65];
-  if (!hcs_point_public(cle, point)) { snprintf(raison, place, "la clé publique n'est pas une clé P-256 en PEM."); return 1; }
-  if (psa_crypto_init() != PSA_SUCCESS) { snprintf(raison, place, "la cryptographie ne démarre pas."); return 1; }
-  psa_key_attributes_t a = PSA_KEY_ATTRIBUTES_INIT;
-  psa_set_key_type(&a, PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
-  psa_set_key_bits(&a, 256);
-  psa_set_key_usage_flags(&a, PSA_KEY_USAGE_VERIFY_HASH);
-  psa_set_key_algorithm(&a, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
-  mbedtls_svc_key_id_t id;
-  if (psa_import_key(&a, point, sizeof point, &id) != PSA_SUCCESS) { snprintf(raison, place, "la clé publique est refusée."); return 1; }
-  esp_http_client_config_t hc = { .url = adresse, .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 15000 };
-  esp_http_client_handle_t client = esp_http_client_init(&hc);
-  int resultat = 1;
-  if (esp_http_client_open(client, 0) != ESP_OK) { snprintf(raison, place, "le serveur ne répond pas."); goto fin; }
-  int64_t longueur = esp_http_client_fetch_headers(client);
-  if (esp_http_client_get_status_code(client) != 200 || longueur <= 64) { snprintf(raison, place, "le serveur répond %d (longueur %lld).", esp_http_client_get_status_code(client), (long long)longueur); goto fin; }
+/* Le format classique (avant PQ1, une clé ECDSA seule) : le micrologiciel, puis sa signature (64 octets, r‖s). */
+static int hcs_maj_classique(esp_http_client_handle_t client, int64_t longueur, mbedtls_svc_key_id_t id, char *raison, size_t place) {
+  if (longueur <= 64) { snprintf(raison, place, "le fichier est trop court (%lld octets).", (long long)longueur); return 1; }
   const esp_partition_t *partition = esp_ota_get_next_update_partition(NULL);
   esp_ota_handle_t ota;
-  if (!partition || esp_ota_begin(partition, OTA_SIZE_UNKNOWN, &ota) != ESP_OK) { snprintf(raison, place, "pas de place pour une nouvelle version (table des partitions)."); goto fin; }
-  /* Le fichier : le micrologiciel, puis sa signature (64 octets : r et s, ECDSA P-256 sur SHA-256). */
+  if (!partition || esp_ota_begin(partition, OTA_SIZE_UNKNOWN, &ota) != ESP_OK) { snprintf(raison, place, "pas de place pour une nouvelle version (table des partitions)."); return 1; }
+  uint8_t signature[64], *tampon = malloc(1024);
+  if (!tampon) { esp_ota_abort(ota); snprintf(raison, place, "la mémoire manque pour la mise à jour."); return 1; }
   psa_hash_operation_t h = PSA_HASH_OPERATION_INIT;
   psa_hash_setup(&h, PSA_ALG_SHA_256);
-  uint8_t signature[64], tampon[1024];
   int64_t corps = longueur - 64, lu = 0;
   bool ok = true;
   while (lu < longueur && ok) {
-    int k = esp_http_client_read(client, (char *)tampon, sizeof tampon);
+    int k = esp_http_client_read(client, (char *)tampon, 1024);
     if (k <= 0) { ok = false; break; }
-    for (int j = 0; j < k; j++, lu++) if (lu >= corps) signature[lu - corps] = tampon[j];
+    for (int j = 0; j < k; j++, lu++) if (lu >= corps && lu < longueur) signature[lu - corps] = tampon[j];
     int64_t utile = corps - (lu - k);
     if (utile > k) utile = k;
     if (utile > 0) {
@@ -830,19 +809,132 @@ int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t
   uint8_t empreinte[32];
   size_t n = 0;
   psa_hash_finish(&h, empreinte, sizeof empreinte, &n);
-  if (!ok || lu != longueur) { esp_ota_abort(ota); snprintf(raison, place, "le téléchargement s'est arrêté."); goto fin; }
+  free(tampon);
+  if (!ok || lu != longueur) { esp_ota_abort(ota); snprintf(raison, place, "le téléchargement s'est arrêté."); return 1; }
   if (psa_verify_hash(id, PSA_ALG_ECDSA(PSA_ALG_SHA_256), empreinte, sizeof empreinte, signature, sizeof signature) != PSA_SUCCESS) {
     esp_ota_abort(ota);
     snprintf(raison, place, "la signature ne correspond pas : le micrologiciel est refusé.");
-    goto fin;
+    return 1;
   }
-  if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(partition) != ESP_OK) { snprintf(raison, place, "la nouvelle version n'a pas pu être installée."); goto fin; }
+  if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(partition) != ESP_OK) { snprintf(raison, place, "la nouvelle version n'a pas pu être installée."); return 1; }
   printf("Mise à jour installée et signature vérifiée : la carte redémarre.\n");
   fflush(stdout);
   esp_restart();
+  return 0;
+}
+
+/* Le format hybride (HMUP) : l'en-tête d'abord (format, algorithmes, clés, longueur, anti-retour), puis le
+ * micrologiciel en flux, écrit dans la partition libre et ajouté aux deux empreintes (SHA-256 pour ECDSA, SHAKE256
+ * pour ML-DSA), puis les deux signatures. Rien n'est installé tant que les deux ne tiennent pas. */
+static int hcs_maj_hybride(esp_http_client_handle_t client, int64_t longueur, const HmCles *c, mbedtls_svc_key_id_t id, char *raison, size_t place) {
+  uint8_t entete[HM_ENTETE] = {0};
+  uint32_t version = 0, taille = 0;
+  if (longueur >= 6 && !hcs_lire_tout(client, entete, longueur < HM_ENTETE ? (size_t)longueur : HM_ENTETE)) { snprintf(raison, place, "le téléchargement s'est arrêté."); return 1; }
+  if (hm_lire_entete(entete, longueur, c, hm_version_gardee(), &version, &taille, raison, place)) return 1;
+  const esp_partition_t *partition = esp_ota_get_next_update_partition(NULL);
+  if (!partition || taille > partition->size) { snprintf(raison, place, "pas de place pour cette version (%lu octets) dans la table des partitions.", (unsigned long)taille); return 1; }
+  esp_ota_handle_t ota;
+  if (esp_ota_begin(partition, taille, &ota) != ESP_OK) { snprintf(raison, place, "pas de place pour une nouvelle version (table des partitions)."); return 1; }
+  psa_hash_operation_t h = PSA_HASH_OPERATION_INIT;
+  HmMldsa *pq = hm_debut_mldsa(c, entete);
+  /* Les signatures et le tampon de téléchargement sur le tas : la pile de la tâche garde de la place pour TLS. */
+  uint8_t *signatures = malloc(HM_SIG_EC + HM_SIG_PQ + 1024), *tampon = signatures ? signatures + HM_SIG_EC + HM_SIG_PQ : NULL;
+  if (!pq || !signatures || psa_hash_setup(&h, PSA_ALG_SHA_256) != PSA_SUCCESS) {
+    hm_mldsa_abandonner(pq);
+    free(signatures);
+    esp_ota_abort(ota);
+    snprintf(raison, place, "la mémoire manque pour vérifier la mise à jour.");
+    return 1;
+  }
+  psa_hash_update(&h, HM_ETIQUETTE, sizeof HM_ETIQUETTE);
+  psa_hash_update(&h, entete, HM_ENTETE);
+  /* La mesure (journal) : le temps de chaque empreinte et de chaque vérification, le tas et la pile. */
+  int64_t t_sha = 0, t_shake = 0, t0;
+  uint32_t reste = taille;
+  bool ok = true;
+  while (reste > 0 && ok) {
+    int k = esp_http_client_read(client, (char *)tampon, reste < 1024 ? (int)reste : 1024);
+    if (k <= 0) { ok = false; break; }
+    t0 = esp_timer_get_time();
+    psa_hash_update(&h, tampon, (size_t)k);
+    t_sha += esp_timer_get_time() - t0;
+    t0 = esp_timer_get_time();
+    hm_mldsa_ajouter(pq, tampon, (size_t)k);
+    t_shake += esp_timer_get_time() - t0;
+    if (esp_ota_write(ota, tampon, (size_t)k) != ESP_OK) ok = false;
+    reste -= (uint32_t)k;
+  }
+  if (ok) ok = hcs_lire_tout(client, signatures, HM_SIG_EC + HM_SIG_PQ);
+  uint8_t empreinte[32];
+  size_t n = 0;
+  if (psa_hash_finish(&h, empreinte, sizeof empreinte, &n) != PSA_SUCCESS) ok = false;
+  if (!ok) {
+    hm_mldsa_abandonner(pq);
+    free(signatures);
+    esp_ota_abort(ota);
+    snprintf(raison, place, "le téléchargement s'est arrêté.");
+    return 1;
+  }
+  t0 = esp_timer_get_time();
+  bool ec = psa_verify_hash(id, PSA_ALG_ECDSA(PSA_ALG_SHA_256), empreinte, sizeof empreinte, signatures, HM_SIG_EC) == PSA_SUCCESS;
+  int64_t t_ec = esp_timer_get_time() - t0;
+  if (!ec) {
+    hm_mldsa_abandonner(pq);
+    free(signatures);
+    esp_ota_abort(ota);
+    snprintf(raison, place, "la signature ECDSA ne correspond pas : le micrologiciel est refusé.");
+    return 1;
+  }
+  t0 = esp_timer_get_time();
+  int verdict = hm_mldsa_finir(pq, signatures + HM_SIG_EC, c->pq + 22);
+  int64_t t_pq = esp_timer_get_time() - t0;
+  free(signatures);
+  ESP_LOGI("Humalis", "mise à jour %lu (%lu octets) : SHA-256 %lld µs, SHAKE256 %lld µs, ECDSA %lld µs, ML-DSA-65 %lld µs ; tas de ML-DSA %u octets au plus ; pile libre au plus bas %u octets",
+           (unsigned long)version, (unsigned long)taille, (long long)t_sha, (long long)t_shake, (long long)t_ec, (long long)t_pq, (unsigned)hm_mldsa_tas_max(), (unsigned)uxTaskGetStackHighWaterMark(NULL));
+  if (verdict != 0) {
+    esp_ota_abort(ota);
+    snprintf(raison, place, "la signature ML-DSA-65 ne correspond pas : le micrologiciel est refusé.");
+    return 1;
+  }
+  if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(partition) != ESP_OK) { snprintf(raison, place, "la nouvelle version n'a pas pu être installée."); return 1; }
+  hm_noter_attente(version, (uint32_t)partition->address);
+  printf("Mise à jour %lu installée, signatures ECDSA et ML-DSA-65 vérifiées : la carte redémarre.\n", (unsigned long)version);
+  fflush(stdout);
+  esp_restart();
+  return 0;
+}
+#endif
+
+int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place) {
+#ifdef HC_AVEC_OTA
+  if (psa_crypto_init() != PSA_SUCCESS) { snprintf(raison, place, "la cryptographie ne démarre pas."); return 1; }
+  HmCles *c = malloc(sizeof *c);
+  if (!c) { snprintf(raison, place, "la mémoire manque pour lire la clé publique."); return 1; }
+  if (hm_lire_cles(cle, c, raison, place)) { free(c); return 1; }
+  /* Aucune rétrogradation : une carte qui a reçu une mise à jour hybride n'en accepte plus de classique. */
+  if (!c->hybride && hm_hybride_deja()) {
+    free(c);
+    snprintf(raison, place, "cette carte a déjà reçu une mise à jour hybride : elle n'accepte plus une clé ECDSA seule.");
+    return 1;
+  }
+  psa_key_attributes_t a = PSA_KEY_ATTRIBUTES_INIT;
+  psa_set_key_type(&a, PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
+  psa_set_key_bits(&a, 256);
+  psa_set_key_usage_flags(&a, PSA_KEY_USAGE_VERIFY_HASH);
+  psa_set_key_algorithm(&a, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+  mbedtls_svc_key_id_t id;
+  if (psa_import_key(&a, c->ec + 26, 65, &id) != PSA_SUCCESS) { free(c); snprintf(raison, place, "la clé publique est refusée."); return 1; }
+  esp_http_client_config_t hc = { .url = adresse, .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 15000 };
+  esp_http_client_handle_t client = esp_http_client_init(&hc);
+  int resultat = 1;
+  if (esp_http_client_open(client, 0) != ESP_OK) { snprintf(raison, place, "le serveur ne répond pas."); goto fin; }
+  int64_t longueur = esp_http_client_fetch_headers(client);
+  if (esp_http_client_get_status_code(client) != 200 || longueur <= 0) { snprintf(raison, place, "le serveur répond %d (longueur %lld).", esp_http_client_get_status_code(client), (long long)longueur); goto fin; }
+  resultat = c->hybride ? hcs_maj_hybride(client, longueur, c, id, raison, place) : hcs_maj_classique(client, longueur, id, raison, place);
 fin:
   esp_http_client_cleanup(client);
   psa_destroy_key(id);
+  free(c);
   return resultat;
 #else
   (void)adresse; (void)cle;
@@ -851,9 +943,12 @@ fin:
 #endif
 }
 
+/* La nouvelle version a fait ses preuves : elle reste, et son numéro devient celui que la carte garde (anti-retour). */
 void hcs_valider_mise_a_jour(void) {
 #ifdef HC_AVEC_OTA
   esp_ota_mark_app_valid_cancel_rollback();
+  const esp_partition_t *courante = esp_ota_get_running_partition();
+  hm_valider(courante ? (uint32_t)courante->address : 0);
 #endif
 }
 

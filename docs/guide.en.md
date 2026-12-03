@@ -8165,7 +8165,7 @@ tache mesure toutes les 1 minute :
 
 tache mise_a_jour toutes les 6 heures, priorite basse, memoire 16 kilooctets :
     essayer :
-        mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYgpAskDCCfeFmwtarscArniUSlau NRx1atBehcDn12ba4e7NeqVxP14hIfDf7KA7t6xscrql11Dh9wLIgtwZaw== -----END PUBLIC KEY-----"
+        mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE… -----END PUBLIC KEY----- -----BEGIN PUBLIC KEY----- MIIHsjALBglghkgBZQMEAxIDggehAA… -----END PUBLIC KEY-----"
     si erreur :
         afficher "Mise à jour refusée : {raison}"
 
@@ -8193,18 +8193,30 @@ micrologiciel pour "esp32-s3" :
 - **Sleep**: `dormir 10 minutes` or `dormir jusqu'a ce que bouton descende` puts the board in deep sleep; it
   restarts on wake-up, with its stored variables and those `gardee pendant le sommeil` (a number or a
   boolean). `sommeil leger autorise` lets it doze between two rounds of its tasks.
-- **Updates**: `mettre a jour depuis "https://…" signee par "…"` downloads the next firmware, checks its
-  signature before writing anything, installs it and restarts. The new version calls
+- **Updates**: `mettre a jour depuis "https://…" signee par "…"` downloads the next firmware, checks both
+  its signatures before installing it, installs it and restarts. The new version calls
   `valider la mise a jour` once it has proved itself; otherwise the board goes back to the previous one.
 
 ```sh
 humalis signer cles cles-station
-humalis signer station-esp32/build/station.bin --cle cles-station/cle-privee.pem
+humalis signer station-esp32/build/station.bin --cle cles-station --version 2
 ```
 
-The first command creates the key pair (the public key goes into `signee par`, the private key stays out of
-the repository); the second writes `station.signe.bin`, to put on the server. On the simulated board, the
-scenario drives the server (a signed file on this machine, checked with `openssl`), the network and the phone:
+The first command creates both key pairs, ECDSA P-256 and ML-DSA-65 (post-quantum). The text of
+`cle-publique.pem` (both public keys, shortened in the example) goes into `signee par`; the private keys stay
+out of the repository. The second writes `station.signe.bin`, to put on the server: it carries both signatures,
+and the board installs only if **both** hold. `--version` is an integer that rises with each version: the board
+refuses a number lower than its own (an old version served again) and does not reinstall the same one. The
+number is kept only once the new version has validated itself.
+
+A board shipped before this format knows only the old one (ECDSA alone). It moves to hybrid through one last
+classic update: `humalis signer cles` completes its folder without touching the ECDSA key, then
+`humalis signer … --classique` signs, the old way, the firmware that knows both keys. From then on the board
+refuses the old format. Do it while the classic signature is still safe. The generated project's LISEZMOI also
+explains what Secure Boot, flash encryption and eFuse anti-rollback add (all irreversible).
+
+On the simulated board, the scenario drives the server (a signed file on this machine: ECDSA checked with
+`openssl`, ML-DSA-65 as on the board), the network and the phone:
 
 ```
 0 ms : serveur "https://maj.exemple/station.signe.bin" sert "station.signe.bin"
@@ -8216,7 +8228,7 @@ fin a 36 secondes
 ```
 
 The ESP-IDF project uses NimBLE, Espressif's MQTT client (downloaded from its registry on the first build),
-PSA for the signature and a 4 MB partition table (two slots when the board updates itself). An `en secret`
+PSA for ECDSA, mldsa-native for ML-DSA-65 and a 4 MB partition table (two slots when the board updates itself). An `en secret`
 variable is encrypted in flash when flash encryption is enabled. The complete example is
 `exemples/station-de-mesure.humalis`: a BME280, a PMS5003, set-up over Bluetooth, publishing at the
 interval received, updating on request.
