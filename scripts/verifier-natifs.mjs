@@ -210,6 +210,10 @@ for (const [rang, programme] of liste.entries()) {
     if (production.status === 1 && /ne contient aucune page/.test(sortie) && !/^Erreur/m.test(sortie)) {
       bilan.sansPage++;
       console.log(`· ${programme} : aucune page, rien à compiler.`);
+    } else if (production.status === 1 && /^Ce fichier est un micrologiciel \(ligne \d+\)/m.test(sortie) && !/^Erreur/m.test(sortie)) {
+      // Un micrologiciel se compile avec --cible carte (essais ESP-IDF et QEMU), pas en application.
+      bilan.sansPage++;
+      console.log(`· ${programme} : micrologiciel d’une carte, rien à compiler en application.`);
     } else if (attendu && production.status === 1 && sortie.includes(attendu.indice)) {
       bilan.refuses++;
       console.log(`— ${programme} : refusé exprès, ${attendu.raison}.`);

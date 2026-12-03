@@ -839,7 +839,7 @@ export const CODES: Record<string, string> = {
   "receveur-seul": "HUM-0720",
   "droit-service-seul": "HUM-1451",
   "service-double": "HUM-0721",
-  "service-sans-adresse": "HUM-1599",
+  "service-sans-adresse": "HUM-1627",
   "route-double-services": "HUM-0722",
   "donnee-double-services": "HUM-0723",
   "aucun-gardien": "HUM-0724",
