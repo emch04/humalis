@@ -1247,7 +1247,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       continue;
     }
     const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : info.genre === 'etalonnage' ? '.hlut' : '');
-    const fichier = ressources.get(copie) ?? ressources.get(chemin) ?? (info.genre === 'modele' || info.genre === 'terrain' || info.genre === 'morceau' || info.genre === 'navigation' || info.genre === 'etalonnage' ? copie.replace(/[^A-Za-z0-9._-]/g, '_') : undefined);
+    const fichier = ressources.get(copie) ?? ressources.get(chemin) ?? (info.genre === 'modele' || info.genre === 'terrain' || info.genre === 'morceau' || info.genre === 'navigation' || info.genre === 'etalonnage' || info.genre === 'lumiere' ? copie.replace(/[^A-Za-z0-9._-]/g, '_') : undefined);
     if (fichier && info.contenu !== undefined) fichiers.set(`app/src/main/assets/${fichier}`, contenuBinaire(info.contenu));
   }
 

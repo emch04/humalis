@@ -262,3 +262,99 @@ describe('R3 — 7. La cuisson des sondes', () => {
     }
   });
 });
+
+import { ecrireHlum, lireHlum, melangerHeures, HEURES_CUITES } from '../src/ri/lumiere/hlum.js';
+import { chargerLumiere3d, nomLumiereScene } from '../src/ri/lumiere/index.js';
+import { compiler } from '../src/compilateur.js';
+import { programme } from './analyse/aide.js';
+
+describe('R3 — 8. Le fichier .hlum', () => {
+  const grille = { origine: [-1, 0, 2] as [number, number, number], pas: 0.75, n: [2, 1, 2] as [number, number, number] };
+  const sh = Float32Array.from({ length: 4 * 12 }, (_, i) => (i % 5) * 0.37 - 0.4);
+  const ciel = Float32Array.from([0, 0.25, 0.5, 1]);
+  const vie = Uint8Array.from([1, 0, 1, 1]);
+
+  it('écrit puis relu : la grille, les sondes à la précision d’un demi-flottant, la part de ciel et la vie', () => {
+    const lu = lireHlum(ecrireHlum({ grille, heures: [{ heure: 17.5, sh }], ciel, vie }));
+    expect(lu.grille).toEqual(grille);
+    expect(lu.heures.map((h) => h.heure)).toEqual([17.5]);
+    lu.heures[0]!.sh.forEach((v, i) => expect(v).toBeCloseTo(sh[i]!, 2));
+    lu.ciel.forEach((v, i) => expect(v).toBeCloseTo(ciel[i]!, 2));
+    expect([...lu.vie]).toEqual([1, 0, 1, 1]);
+  });
+
+  it('douze heures cuites (toutes les deux heures), mêlées à l’affichage : la plus proche à l’heure ronde, la moyenne entre deux', () => {
+    expect(HEURES_CUITES).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22]);
+    const heures = HEURES_CUITES.map((heure) => ({ heure, sh: new Float32Array(48).fill(heure) }));
+    const lu = lireHlum(ecrireHlum({ grille, heures, ciel, vie }));
+    expect(melangerHeures(lu.heures, 14)[0]).toBe(14);
+    expect(melangerHeures(lu.heures, 15)[0]).toBe(15);
+    // Après 22 h, vers minuit (le tour du cadran).
+    expect(melangerHeures(lu.heures, 23)[0]).toBe(11);
+    expect(melangerHeures(lu.heures, 24)[0]).toBe(0);
+  });
+
+  it('un fichier qui n’est pas un .hlum est refusé clairement', () => {
+    expect(() => lireHlum(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))).toThrow(/n’est pas une lumière indirecte cuite/);
+  });
+});
+
+describe('R3 — 9. La lumière indirecte d’un programme', () => {
+  const src = (lignes: string[], avant: string[] = []) =>
+    programme(
+      'page "patio" :',
+      ...avant.map((l) => `>${l}`),
+      '>titre "Patio"',
+      '>variable caisse = fiche avec x 0 et y 0 et z 0',
+      '>scene 3d "patio" de 960 par 540 avec description "Un patio" :',
+      '>>camera a 0, 2, 8 regardant 0, 1, 0',
+      '>>lumiere du soleil venant de -0,4, -1, -0,3 avec intensite 3 et ombres',
+      '>>plan a 0, 0, 0 de 12 par 12',
+      '>>cube a -3, 1, 0 de 1 par 2 par 6 avec couleur "#c0392b"',
+      '>>cube a caisse.x, 0,5, caisse.z de 1 par 1 par 1',
+      ...lignes.map((l) => `>>${l}`),
+    );
+  const app = (s: string) => {
+    const r = compiler(s);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    return r.application!;
+  };
+
+  it('une scène sans « lumiere indirecte » n’a rien à cuire', () => {
+    expect(chargerLumiere3d(app(src([])), new Map(), { rayons: 16, passages: 1 }).medias.size).toBe(0);
+  });
+
+  it('« lumiere indirecte » : un .hlum pour la scène, une heure, la grille couvre les formes immobiles', () => {
+    const r = chargerLumiere3d(app(src(['lumiere indirecte', 'ciel avec heure 17,5'])), new Map(), { rayons: 16, passages: 1 });
+    expect([...r.medias.keys()]).toEqual([nomLumiereScene('scene-patio')]);
+    const info = r.medias.get(nomLumiereScene('scene-patio'))!;
+    expect(info.genre).toBe('lumiere');
+    const lu = lireHlum(Uint8Array.from(atob(info.contenu!), (c) => c.charCodeAt(0)));
+    expect(lu.heures.map((h) => h.heure)).toEqual([17.5]);
+    expect(lu.grille.origine[0]).toBeLessThanOrEqual(-6);
+    expect(lu.grille.origine[0] + (lu.grille.n[0] - 1) * lu.grille.pas).toBeGreaterThanOrEqual(6);
+    // La caisse bouge (sa place est une fiche jamais changée… mais changée ici) : avertissement seulement si elle change.
+    expect(r.erreurs).toEqual([]);
+  });
+
+  it('une heure qui change : douze heures cuites (choix C1) ; une forme qui bouge est dite dans un avertissement', () => {
+    const s = src(['lumiere indirecte', 'ciel avec heure moment'], ['variable moment = 17']);
+    const avecChangement = s.replace('>titre "Patio"', '>titre "Patio"').replace(/\n$/, '') + '\n    a chaque image :\n        changer moment par moment + ecart\n        changer caisse.x par caisse.x + ecart\n';
+    const r = chargerLumiere3d(app(avecChangement), new Map(), { rayons: 16, passages: 1 });
+    const lu = lireHlum(Uint8Array.from(atob(r.medias.get(nomLumiereScene('scene-patio'))!.contenu!), (c) => c.charCodeAt(0)));
+    expect(lu.heures.map((h) => h.heure)).toEqual(HEURES_CUITES);
+    expect(r.avertissements.map((a) => a.message)).toEqual([expect.stringContaining('change pendant la partie : la lumière indirecte')]);
+  });
+
+  it('le mur rouge teinte la lumière près de lui (comparé au même mur en gris)', () => {
+    const rapport = (s: string) => {
+      const r = chargerLumiere3d(app(s), new Map(), { rayons: 64, passages: 2 });
+      const lu = lireHlum(Uint8Array.from(atob(r.medias.get(nomLumiereScene('scene-patio'))!.contenu!), (c) => c.charCodeAt(0)));
+      const pres = lireSonde(lu.heures[0]!.sh, lu.grille, -2.2, 0.6, 0, -1, 0, 0);
+      return pres[0]! / pres[2]!;
+    };
+    const rouge = rapport(src(['lumiere indirecte', 'ciel avec heure 13']));
+    const gris = rapport(src(['lumiere indirecte', 'ciel avec heure 13']).replace('"#c0392b"', '"#cccccc"'));
+    expect(rouge).toBeGreaterThan(gris * 1.1);
+  });
+});
