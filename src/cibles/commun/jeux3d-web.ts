@@ -19,6 +19,7 @@ import { filtrerMesures } from './mesures-scene.js';
 import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD, GLSL_PIXELS_R1_HD, filtrerRealiste } from './rendu-realiste.js';
 import { UNITES_SONDES, filtrerAccroche, versIndirecte } from './lumiere-indirecte.js';
 import { wgslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from './suit-soleil.js';
+import { versEcran } from './reflets-ecran.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { CASES_EAU, GLSL_EAU_PIXELS, GLSL_EAU_PIXELS_HD, GLSL_EAU_SOMMETS } from './eau.js';
 import { GLSL_RAYONS_PIXELS, glslRayonsComposition } from './rayons.js';
@@ -1991,6 +1992,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
   const passeCouleur = (vp, oeil, principale) => {
     const prets = new Set();
     let progActif = null;
+    if (principale && m.lieux && m.lieux.ecran) m.chaine.sortiesEcran(true); // @reflets // @realiste
     const utiliserFormes = (prog) => {
       if (progActif === prog) return prog.u;
       progActif = prog;
@@ -2237,6 +2239,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
       }
     }
     gl.bindVertexArray(null);
+    if (principale && m.lieux && m.lieux.ecran) m.chaine.sortiesEcran(false); // @reflets // @realiste
     // Les dessins écrits à la main (« utiliser dessin 3d … ») : après les formes, dans la même passe.
     for (const f of liste) {
       if (f.g !== 'natif') continue;
@@ -2534,8 +2537,16 @@ function activerLieux(m) {
   const hd = false; // @!realiste
   const ind = Boolean(m.sondes);
   const lierOs = (p) => { const i = gl.getUniformBlockIndex(p, 'OsHumalis'); if (i !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, i, 0); };
-  const pixels = ind ? (hd ? ${chaine('§PIXELS_HD_IND_REFL§')} : ${chaine('§PIXELS_IND_REFL§')}) : (hd ? ${chaine('§PIXELS_HD_REFL§')} : ${chaine('§PIXELS_REFL§')});
-  const pixelsR1 = ind ? (hd ? ${chaine('§PIXELS_R1_HD_IND_REFL§')} : ${chaine('§PIXELS_R1_IND_REFL§')}) : (hd ? ${chaine('§PIXELS_R1_HD_REFL§')} : ${chaine('§PIXELS_R1_REFL§')});
+  const pixels = ind ? (hd ? ${chaine('§PIXELS_HD_IND_REFL§')} : ${chaine('§PIXELS_IND_REFL§')}) : (hd ? ${chaine('§PIXELS_HD_REFL§')} : ${chaine('§PIXELS_REFL§')}); // @!realiste
+  const pixelsR1 = ind ? (hd ? ${chaine('§PIXELS_R1_HD_IND_REFL§')} : ${chaine('§PIXELS_R1_IND_REFL§')}) : (hd ? ${chaine('§PIXELS_R1_HD_REFL§')} : ${chaine('§PIXELS_R1_REFL§')}); // @!realiste
+  // @realiste:debut
+  // Avec le rendu réaliste, sur ordinateur : les reflets à l'écran (choix C4) ; les programmes écrivent aussi le terme
+  // et le poids du reflet.
+  const ecran = hd && !globalThis.matchMedia?.('(pointer: coarse)').matches;
+  const pixels = ecran ? (ind ? ${chaine('§PIXELS_HD_IND_REFL_ECRAN§')} : ${chaine('§PIXELS_HD_REFL_ECRAN§')}) : ind ? (hd ? ${chaine('§PIXELS_HD_IND_REFL§')} : ${chaine('§PIXELS_IND_REFL§')}) : (hd ? ${chaine('§PIXELS_HD_REFL§')} : ${chaine('§PIXELS_REFL§')});
+  const pixelsR1 = ecran ? (ind ? ${chaine('§PIXELS_R1_HD_IND_REFL_ECRAN§')} : ${chaine('§PIXELS_R1_HD_REFL_ECRAN§')}) : ind ? (hd ? ${chaine('§PIXELS_R1_HD_IND_REFL§')} : ${chaine('§PIXELS_R1_IND_REFL§')}) : (hd ? ${chaine('§PIXELS_R1_HD_REFL§')} : ${chaine('§PIXELS_R1_REFL§')});
+  if (ecran) m.chaine.activerEcran();
+  // @realiste:fin
   m.formes = programme(gl, ${chaine('§SOMMETS§')}, pixels);
   m.formesPeau = programme(gl, ${chaine('§SOMMETS_PEAU§')}, pixels);
   m.formesInst = programme(gl, ${chaine('§SOMMETS_INSTANCES§')}, pixels);
@@ -2562,6 +2573,7 @@ function activerLieux(m) {
   const fbo = gl.createFramebuffer();
   let actifs = [];
   const s = {};
+  s.ecran = ecran; // @realiste
   /** Capture les lieux qui le demandent ; vrai si une carte a été refaite (l'appelant rétablit ses textures). */
   s.capturer = (lieux, heure, pas, ciel, passe) => {
     actifs = lieux.map((f) => ({ c: [nombre(f.x), nombre(f.y), nombre(f.z)], d: [Math.max(0.05, nombre(f.l, 1) / 2), Math.max(0.05, nombre(f.h, 1) / 2), Math.max(0.05, nombre(f.p, 1) / 2)] }));
@@ -3264,7 +3276,11 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_IND_REFL§'), JSON.stringify(versReflets(versIndirecte(GLSL_PIXELS, 'glsl'), 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_R1_IND_REFL§'), JSON.stringify(versReflets(versIndirecte(GLSL_PIXELS_R1, 'glsl'), 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_HD_IND_REFL§'), JSON.stringify(versReflets(versIndirecte(GLSL_PIXELS_HD, 'glsl'), 'glsl')))
-  .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND_REFL§'), JSON.stringify(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl')));
+  .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND_REFL§'), JSON.stringify(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_HD_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(GLSL_PIXELS_HD, 'glsl'), 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_R1_HD_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_HD, 'glsl'), 'glsl'), 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl'), 'glsl')));
 
 export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false);
 /** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */

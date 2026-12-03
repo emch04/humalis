@@ -415,7 +415,7 @@ document.title = ${traduit('Page introuvable')};
     const enteteChemins = avecChemins ? `import { chargerNavigation, retirerNavigation } from './chemins.js';\n` : '';
     const piedChemins = avecChemins ? `\ndefinirNavigation({ charger: chargerNavigation, retirer: retirerNavigation });\n` : '';
     fichiers.set('src/humalis/jeux3d.js', enteteKtx2 + enteteChemins + jeux3dJs(avecMesures, avecRealiste, emploieLaLumiereIndirecte(application), emploieLEau(application), emploieLesRayons(application), emploieLesReflets(application), emploieLeSuiviDuSoleil(application)) + piedKtx2 + piedChemins);
-    if (avecRealiste) fichiers.set('src/humalis/realiste.js', realisteJs(avecMesures));
+    if (avecRealiste) fichiers.set('src/humalis/realiste.js', realisteJs(avecMesures, emploieLesReflets(application)));
     if (avecKtx2) {
       fichiers.set('src/humalis/textures-ktx2.js', TEXTURES_WEB_JS);
       for (const [c, octets] of options.basisWeb ?? []) fichiers.set(c, contenuBinaire(octets.toString('base64')));
