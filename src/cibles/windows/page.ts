@@ -554,6 +554,10 @@ export class GenerateurBloc implements HoteActions {
         m.couleurLueur ? `CouleurLueur: ${this.x.enTexte(m.couleurLueur)}` : '',
         m.transparence ? `Transparence: ${this.x.enNombre(m.transparence)}` : '',
         m.decoupe ? 'Decoupe: true' : '',
+        m.vernis ? `Vernis: ${this.x.enNombre(m.vernis)}` : '',
+        m.velours ? `Velours: ${this.x.enNombre(m.velours)}` : '',
+        m.translucidite ? `Translucidite: ${this.x.enNombre(m.translucidite)}` : '',
+        m.refraction ? `Refraction: ${this.x.enNombre(m.refraction)}` : '',
       ].filter(Boolean).join(', ')})`);
       this.dansScene3d = true;
       let lignes3d: string[];
@@ -567,7 +571,9 @@ export class GenerateurBloc implements HoteActions {
       const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
       // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
       const physique = n.physique ? `, physique: () => new MondePhysiqueHumalis(), gravite: () => ${n.gravite ? this.x.enNombre(n.gravite) : '9.81'}` : '';
-      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d}${physique}${avecMesures ? ', mesurer: true' : ''}${n.realiste ? `, realiste: ${realisteCsRI(n.realiste)}` : ''})${n.indirecte || n.corps.some((x) => (x as { type?: string; genre?: string }).type === 'forme' && (x as { genre?: string }).genre === 'reflets') ? ` { ${[...(n.indirecte ? [`Indirecte = ${chaineCs(nomDeLaCopieLumiere(n.id))}`] : []), ...(n.indirecte?.suitLeSoleil ? ['SuitSoleil = true'] : []), ...(n.corps.some((x) => (x as { type?: string; genre?: string }).type === 'forme' && (x as { genre?: string }).genre === 'reflets') ? ['Lieux = true'] : [])].join(', ')} }` : ''}`;
+      // Les réglages de la scène hors constructeur : lumière indirecte (R3), lieux de reflets (R3), vent (R4d).
+      const initialiseur = [...(n.indirecte ? [`Indirecte = ${chaineCs(nomDeLaCopieLumiere(n.id))}`] : []), ...(n.indirecte?.suitLeSoleil ? ['SuitSoleil = true'] : []), ...(n.corps.some((x) => (x as { type?: string; genre?: string }).type === 'forme' && (x as { genre?: string }).genre === 'reflets') ? ['Lieux = true'] : []), ...(n.vent ? [`Vent = new[] { ${n.vent.x}f, ${n.vent.z}f, ${n.vent.force}f }`] : [])];
+      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d}${physique}${avecMesures ? ', mesurer: true' : ''}${n.realiste ? `, realiste: ${realisteCsRI(n.realiste)}` : ''})${initialiseur.length ? ` { ${initialiseur.join(', ')} }` : ''}`;
     }
     const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
     const touche = this.touchesScene.get(n.id);
@@ -632,6 +638,7 @@ export class GenerateurBloc implements HoteActions {
       ['Ombres', f.ombres ? 'true' : undefined],
       ['PorteeOmbres', n(f.porteeOmbres)],
       ['SansOmbre', f.sansOmbre ? 'true' : undefined],
+      ['Feuillage', f.feuillage ? 'true' : undefined],
       ['Heure', n(f.heure)],
       ['Nuages', n(f.nuages)],
       ['CielImage', f.genre === 'ciel' && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hciel`) : undefined],

@@ -1889,6 +1889,10 @@ export class GenerateurPage implements HotePage {
         m.couleurLueur ? `couleurLueur: ${this.valeurs.texte(m.couleurLueur)}` : '',
         m.transparence ? `transparence: ${this.valeurs.nombre(m.transparence)}` : '',
         m.decoupe ? 'decoupe: true' : '',
+        m.vernis ? `vernis: ${this.valeurs.nombre(m.vernis)}` : '',
+        m.velours ? `velours: ${this.valeurs.nombre(m.velours)}` : '',
+        m.translucidite ? `translucidite: ${this.valeurs.nombre(m.translucidite)}` : '',
+        m.refraction ? `refraction: ${this.valeurs.nombre(m.refraction)}` : '',
       ].filter(Boolean).join(', ')})`);
       const avecBandeau = Boolean(noeud.bandeauMesures || this.app.mesurer);
       const avecMesures = Boolean(avecBandeau || noeud.mesurer);
@@ -1907,6 +1911,8 @@ export class GenerateurPage implements HotePage {
         ...(noeud.indirecte ? [`indirecte: ${chaineSwift(this.app.ressource(nomLumiereScene(noeud.id)))}`] : []),
         ...(noeud.indirecte?.suitLeSoleil ? ['suitSoleil: true'] : []),
         ...(noeud.corps.some((n) => (n as FormeRI).type === 'forme' && (n as FormeRI).genre === 'reflets') ? ['lieux: true'] : []),
+        // Palier R4d : le vent de la scène (direction x, z et force).
+        ...(noeud.vent ? [`vent: SIMD3<Float>(${noeud.vent.x}, ${noeud.vent.z}, ${noeud.vent.force})`] : []),
         `materiaux: { [${materiaux.length ? materiaux.join(', ') : ':'}] }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique: { MondePhysiqueHumalis() }', `gravite: { ${noeud.gravite ? this.valeurs.nombre(noeud.gravite) : '9.81'} }`] : []),
@@ -2085,6 +2091,7 @@ export class GenerateurPage implements HotePage {
       ['ombres', f.ombres ? 'true' : undefined],
       ['porteeOmbres', n(f.porteeOmbres)],
       ['sansOmbre', f.sansOmbre ? 'true' : undefined],
+      ['feuillage', f.feuillage ? 'true' : undefined],
       ['heure', n(f.heure)],
       ['nuages', n(f.nuages)],
       ['cielImage', f.genre === 'ciel' && f.fichier !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hciel`)) : undefined],

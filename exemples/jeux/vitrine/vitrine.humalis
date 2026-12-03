@@ -1,0 +1,28 @@
+# La vitrine (palier R4 du rendu réaliste) : les matières fines et le vent.
+# - une voiture vernie : la couche brillante reflète le ciel par-dessus la peinture rouge ;
+# - une boule de verre qui tord le fond (réfraction) ;
+# - un fauteuil de velours, au bord doux ;
+# - une haie de feuilles que le soleil traverse (translucidité) ;
+# - des sapins qui plient au vent, et un bassin dont les vagues suivent le vent.
+page "vitrine" :
+    variable arbres = [fiche avec x -7 et y 0 et z -5, fiche avec x -4 et y 0 et z -7, fiche avec x 6 et y 0 et z -6, fiche avec x 8 et y 0 et z -3]
+    materiau "carrosserie" avec couleur "#b0141c" et metal 0,6 et rugosite 0,4 et vernis 1
+    materiau "verre" avec couleur "#ffffff" et rugosite 0 et transparence 1 et refraction 1,5
+    materiau "fauteuil" avec couleur "#3b1f5c" et velours 0,8
+    materiau "feuille" avec couleur "#5f8f3a" et translucidite 0,6
+    titre "La vitrine"
+    scene 3d "vitrine" de 960 par 540 avec description "Une voiture vernie, une boule de verre, un fauteuil de velours, une haie que le soleil traverse, des sapins au vent et un bassin" :
+        camera a 0, 2,6, 10 regardant 0, 1, 0 avec champ de vision 55 degres
+        lumiere du soleil venant de 0,5, -0,8, -0,6 avec intensite 3 et ombres sur 40 metres
+        ciel avec heure 16 et nuages 0,2
+        vent venant de 1, 0, 0,3 avec force 0,5
+        plan a 0, 0, 0 de 40 par 40 avec couleur "#d9cbb3"
+        cube a -2,5, 0,6, 0 de 3,4 par 1,2 par 1,6 avec materiau "carrosserie"
+        cube a -2,5, 1,4, 0 de 2 par 0,6 par 1,4 avec materiau "carrosserie"
+        sphere a 1,2, 0,9, 1,5 de rayon 0,9 avec materiau "verre"
+        cube a 1,2, 0,9, -1,5 de 0,3 par 1,8 par 0,3 avec couleur "#2e86de"
+        cube a 4, 0,45, 0,5 de 1,4 par 0,9 par 1,2 avec materiau "fauteuil"
+        cube a 4, 1,2, -0,05 de 1,4 par 0,9 par 0,2 avec materiau "fauteuil"
+        cube a 0, 1, -4 de 8 par 2 par 0,15 avec materiau "feuille"
+        modeles "sapin.glb" selon arbres avec feuillage
+        eau a 0, 0,05, 5,5 de 10 par 3 avec couleur "#2f6f73" et vagues 0,15

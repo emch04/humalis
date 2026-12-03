@@ -1739,6 +1739,9 @@ class AnalysePage {
       case 'LumiereIndirecte':
         this.jeux.ligneIndirecte(instruction.ligne);
         return;
+      case 'Vent':
+        this.jeux.ligneVent(instruction.ligne);
+        return;
       case 'FormeScene':
         this.jeux.forme(instruction);
         if (instruction.corps) this.sousBloc(instruction.corps, 'vue', place);

@@ -10,6 +10,9 @@ import { glslSuitSoleil, glslCopieSondes, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLE
 import { CASES_EAU, GLSL_EAU_PIXELS, GLSL_EAU_PIXELS_HD, GLSL_EAU_SOMMETS } from '../commun/eau.js';
 import { GLSL_RAYONS_PIXELS, glslRayonsComposition } from '../commun/rayons.js';
 import { UNITES_LIEUX, versReflets } from '../commun/reflets.js';
+import { RUGOSITE_VERNIS, TAILLE_MATIERE_FINE, remplacementsFines } from '../commun/matieres-fines.js';
+import { remplacementsVent } from '../commun/vent.js';
+import { GLSL_EAU_PIXELS_HD_VENT, GLSL_EAU_PIXELS_VENT, GLSL_EAU_SOMMETS_VENT } from '../commun/eau.js';
 import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_COPIE_PIXELS, GLSL_COPIE_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_PIXELS_DECOUPE, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_DECOUPE, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE, GLSL_OMBRE_SOMMETS_PEAU, GLSL_OMBRE_SOMMETS_PEAU_DECOUPE, GLSL_PIXELS, GLSL_PIXELS_R1, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_INSTANCES_R1, GLSL_SOMMETS_PEAU, GLSL_SOMMETS_PEAU_R1, GLSL_SOMMETS_R1, LUMIERES_MAX, OS_MAX, TAILLE_MATIERE, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
@@ -362,6 +365,7 @@ data class Forme3dJeu(
     val ph: Int = -1, val k: Int = 0, val masse: Double = 0.0, val rebond: Double = 0.0, val frottement: Double = 0.5,
     val roues: Int = 0, val rayonRoues: Double = 0.35, val st: Boolean = false, val q: FloatArray? = null,
     val ombres: Boolean = false, val porteeOmbres: Double? = null, val sansOmbre: Boolean = false,
+    val feuillage: Boolean = false, // @vent
     val heure: Double? = null, val nuages: Double = 0.0, val cielImage: String? = null,
     val debut: Double = 0.0, val fin: Double = 0.0,
     val fondu: Double? = null, val melange1: String? = null, val melange2: String? = null,
@@ -667,6 +671,10 @@ data class Materiau3dJeu(
     val couleurLueur: String? = null,
     val transparence: Double? = null,
     val decoupe: Boolean = false,
+    val vernis: Double? = null, // @fines
+    val velours: Double? = null, // @fines
+    val translucidite: Double? = null, // @fines
+    val refraction: Double? = null, // @fines
 )
 
 /** Ce que reçoit un dessin écrit à la main, à chaque image, sur le fil du dessin (le contexte OpenGL ES est le sien). */
@@ -860,7 +868,8 @@ fun boite3d(f: Any?): Boite3d? {
 
 // ─── Les modèles (.hmod) ───
 class Modele3dHumalis(octets: ByteArray) {
-    class Primitive(val P: FloatArray, val N: FloatArray, val U: FloatArray, val I: IntArray, val J: FloatArray?, val W: FloatArray?, val materiau: Int, val U2: FloatArray? = null)
+    class Primitive(val P: FloatArray, val N: FloatArray, val U: FloatArray, val I: IntArray, val J: FloatArray?, val W: FloatArray?, val materiau: Int, val U2: FloatArray? = null) // @!vent
+    class Primitive(val P: FloatArray, val N: FloatArray, val U: FloatArray, val I: IntArray, val J: FloatArray?, val W: FloatArray?, val materiau: Int, val U2: FloatArray? = null, val PL: FloatArray? = null) // @vent
     /** Ce que le palier R1 lit en plus dans un matériau (.hmod version 2) ; null pour un matériau qui n'en a aucun. */
     class MatiereModele(val lueur: FloatArray?, val forceLueur: Float, val textureLueur: Int?, val occlusion: Int?, val forceOcclusion: Float, val alpha: String?, val seuil: Float, val doubleFace: Boolean, val transformations: Map<String, FloatArray>, val uv2: List<String>)
     class Noeud(val enfants: IntArray, val m: FloatArray?, val t: FloatArray, val r: FloatArray, val s: FloatArray, val maillage: Int?, val peau: Int?)
@@ -870,6 +879,7 @@ class Modele3dHumalis(octets: ByteArray) {
     val primitives: List<List<Primitive>>
     val materiaux: List<Materiau>
     val matieres: List<MatiereModele?>
+    val fines: List<FloatArray?> // @fines
     val images: List<ByteArray>
     val noeuds: List<Noeud>
     val racines: IntArray
@@ -877,6 +887,7 @@ class Modele3dHumalis(octets: ByteArray) {
     val pistes: List<Piste>
     val centreBoite: FloatArray
     val rayonBoite: Float
+    val boiteY: FloatArray // @vent
 
     init {
         val b = ByteBuffer.wrap(octets).order(ByteOrder.LITTLE_ENDIAN)
@@ -889,7 +900,8 @@ class Modele3dHumalis(octets: ByteArray) {
         fun d(a: org.json.JSONArray?, defaut: FloatArray) = if (a == null) defaut else FloatArray(a.length()) { a.getDouble(it).toFloat() }
         val ms = json.getJSONArray("maillages")
         primitives = (0 until ms.length()).map { i -> val l = ms.getJSONArray(i); (0 until l.length()).map { k -> val p = l.getJSONObject(k)
-            Primitive(f(p.optJSONArray("positions")), f(p.optJSONArray("normales")), f(p.optJSONArray("uvs")), e(p.optJSONArray("indices")), p.optJSONArray("articulations")?.let { f(it) }, p.optJSONArray("poids")?.let { f(it) }, p.optInt("materiau", -1), p.optJSONArray("uvs2")?.let { f(it) }) } }
+            Primitive(f(p.optJSONArray("positions")), f(p.optJSONArray("normales")), f(p.optJSONArray("uvs")), e(p.optJSONArray("indices")), p.optJSONArray("articulations")?.let { f(it) }, p.optJSONArray("poids")?.let { f(it) }, p.optInt("materiau", -1), p.optJSONArray("uvs2")?.let { f(it) }) } } // @!vent
+            Primitive(f(p.optJSONArray("positions")), f(p.optJSONArray("normales")), f(p.optJSONArray("uvs")), e(p.optJSONArray("indices")), p.optJSONArray("articulations")?.let { f(it) }, p.optJSONArray("poids")?.let { f(it) }, p.optInt("materiau", -1), p.optJSONArray("uvs2")?.let { f(it) }, p.optJSONArray("plie")?.let { f(it) }) } } // @vent
         val mats = json.getJSONArray("materiaux")
         materiaux = (0 until mats.length()).map { val m = mats.getJSONObject(it); Materiau(d(m.optJSONArray("couleur"), floatArrayOf(1f, 1f, 1f, 1f)), m.optDouble("metal", 1.0).toFloat(), m.optDouble("rugosite", 1.0).toFloat(), if (m.has("texture")) m.getInt("texture") else null, if (m.has("relief")) m.getInt("relief") else null, if (m.has("carteRugosite")) m.getInt("carteRugosite") else null) }
         val champsMatiere = listOf("lueur", "textureLueur", "occlusion", "alpha", "doubleFace", "transformations", "uv2")
@@ -902,6 +914,15 @@ class Modele3dHumalis(octets: ByteArray) {
                 MatiereModele(m.optJSONArray("lueur")?.let { a -> d(a, floatArrayOf(0f, 0f, 0f)) }, m.optDouble("forceLueur", 1.0).toFloat(), if (m.has("textureLueur")) m.getInt("textureLueur") else null, if (m.has("occlusion")) m.getInt("occlusion") else null, m.optDouble("forceOcclusion", 1.0).toFloat(), if (m.has("alpha")) m.getString("alpha") else null, m.optDouble("seuil", 0.5).toFloat(), m.optBoolean("doubleFace", false), transformations, (0 until (u2?.length() ?: 0)).map { k -> u2!!.getString(k) })
             }
         }
+        // @fines:debut
+        fines = (0 until mats.length()).map { val m = mats.getJSONObject(it)
+            if (!m.has("vernis") && !m.has("velours") && !m.has("translucidite") && !m.has("refraction")) null else {
+                val teinte = d(m.optJSONArray("couleurVelours"), floatArrayOf(0f, 0f, 0f))
+                // f2.z : la transmission du modèle (palier R4c), que le moteur lit pour en faire un transparent.
+                finesDe(m.optDouble("vernis", 0.0).toFloat(), m.optDouble("rugositeVernis", ${RUGOSITE_VERNIS}).toFloat(), teinte, m.optDouble("rugositeVelours", m.optDouble("rugosite", 0.5)).toFloat(), m.optDouble("translucidite", 0.0).toFloat(), m.optDouble("epaisseur", 0.1).toFloat(), m.optDouble("refraction", 1.5).toFloat()).also { it[10] = m.optDouble("transparence", 0.0).toFloat() }
+            }
+        }
+        // @fines:fin
         val ims = json.getJSONArray("images")
         images = (0 until ims.length()).map { val im = ims.getJSONObject(it); octets.copyOfRange(debut + im.getInt("debut"), debut + im.getInt("debut") + im.getInt("longueur")) }
         val ns = json.getJSONArray("noeuds")
@@ -925,9 +946,11 @@ class Modele3dHumalis(octets: ByteArray) {
             centreBoite = floatArrayOf(((mn0 + mx0) * 0.5).toFloat(), ((mn1 + mx1) * 0.5).toFloat(), ((mn2 + mx2) * 0.5).toFloat())
             val dx = mx0 - mn0; val dy = mx1 - mn1; val dz = mx2 - mn2
             rayonBoite = max(0.25, sqrt(dx * dx + dy * dy + dz * dz) * 0.5).toFloat()
+            boiteY = floatArrayOf(mn1.toFloat(), mx1.toFloat()) // @vent
         } else {
             centreBoite = floatArrayOf(0f, 0f, 0f)
             rayonBoite = 1f
+            boiteY = floatArrayOf(0f, 1f) // @vent
         }
     }
 
@@ -1118,17 +1141,32 @@ private class Geometrie(val P: FloatArray, val N: FloatArray, val U: FloatArray,
 /** La matière d'un dessin : les ${TAILLE_MATIERE} vec4 du programme « matière » (même ordre que nuanceurs.ts), son mode d'alpha (0 opaque, 1 découpe, 2 mélange), ses faces et ses images. */
 class Matiere3dHumalis(val valeurs: FloatArray, val mode: Int, val doubleFace: Boolean, val texture: Int?, val lueur: Int?, val occlusion: Int?) {
     val decoupe: Boolean get() = valeurs[46] > 0f
+    val fine: Boolean get() = valeurs.size > ${TAILLE_MATIERE * 4} // @fines
+    val refringent: Boolean get() = mode == 2 && valeurs.size > ${TAILLE_MATIERE * 4} && valeurs[60] > 1f // @fines
 }
 private val TEXTURES_MATIERE = listOf("texture", "relief", "carteRugosite", "textureLueur", "occlusion")
-private fun remplirMatiere(rep: Float, transformations: Map<String, FloatArray>, uv2: List<String>, lueur: FloatArray, aTexLueur: Boolean, forceOcclusion: Float, mode: Int, seuil: Float, alpha: Float): FloatArray {
-    val v = FloatArray(${TAILLE_MATIERE * 4})
+private fun remplirMatiere(rep: Float, transformations: Map<String, FloatArray>, uv2: List<String>, lueur: FloatArray, aTexLueur: Boolean, forceOcclusion: Float, mode: Int, seuil: Float, alpha: Float): FloatArray { // @!fines
+private fun remplirMatiere(rep: Float, transformations: Map<String, FloatArray>, uv2: List<String>, lueur: FloatArray, aTexLueur: Boolean, forceOcclusion: Float, mode: Int, seuil: Float, alpha: Float, fines: FloatArray? = null): FloatArray { // @fines
+    val v = FloatArray(${TAILLE_MATIERE * 4}) // @!fines
+    val v = FloatArray(if (fines != null) ${TAILLE_MATIERE_FINE * 4} else ${TAILLE_MATIERE * 4}) // @fines
     TEXTURES_MATIERE.forEachIndexed { k, nom ->
         val t = transformations[nom]?.takeIf { it.size == 6 } ?: floatArrayOf(rep, 0f, 0f, 0f, rep, 0f)
         floatArrayOf(t[0], t[1], t[2], if (uv2.contains(nom)) 1f else 0f, t[3], t[4], t[5], 0f).copyInto(v, k * 8)
     }
     floatArrayOf(lueur[0], lueur[1], lueur[2], if (aTexLueur) 1f else 0f, forceOcclusion, mode.toFloat(), seuil, alpha).copyInto(v, 40)
+    fines?.copyInto(v, ${TAILLE_MATIERE * 4}) // @fines
     return v
 }
+// @fines:debut
+/** Les matières fines (palier R4) : les quatre vec4 de plus (12 à 15) — vernis (force, rugosité), velours (teinte, rugosité), translucidité (force, épaisseur), réfraction (indice, épaisseur). */
+private fun finesDe(vernis: Float, rugositeVernis: Float, teinte: FloatArray, rugositeVelours: Float, translucidite: Float, epaisseur: Float, refraction: Float): FloatArray =
+    floatArrayOf(vernis, rugositeVernis, 0f, 0f, teinte[0], teinte[1], teinte[2], rugositeVelours, translucidite, epaisseur, 0f, 0f, refraction, epaisseur, 0f, 0f)
+/** Les remplacements de la variante « fines » (les mêmes que ceux vérifiés à la compilation de Humalis). */
+private val FINES_GLSL: Array<Pair<String, String>> = arrayOf(${remplacementsFines('glsl').map((r) => `${texteKt(r.avant)} to ${texteKt(r.apres)}`).join(', ')})
+private fun finesGlsl(source: String): String = FINES_GLSL.fold(source) { s, (avant, apres) -> s.replace(avant, apres) }
+// @fines:fin
+/** Les remplacements de la variante « vent » des programmes de sommets (les mêmes que ceux vérifiés à la compilation de Humalis). */ // @vent
+private val VENT_GLSL: Array<Pair<String, String>> = arrayOf(${remplacementsVent('glsl').map((r) => `${texteKt(r.avant)} to ${texteKt(r.apres)}`).join(', ')}) // @vent
 /** Les UV des programmes « matière » : les deux jeux à la suite (u, v, u2, v2) ; le second reprend le premier s'il manque. */
 private fun uv4De(U: FloatArray, U2: FloatArray?): FloatArray {
     val n = U.size / 2
@@ -1238,6 +1276,53 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var ombrePeauDecoupe = 0
     private var ombreInstDecoupe = 0
     private val lieuxR1 = HashMap<String, Int>()
+    private val sourcesProgrammes = HashMap<Int, Pair<String, String>>() // @sources
+    // @vent:debut
+    // Le vent (palier R4d, phrase 72) : la scène en a (direction x, z, force) ; les modèles « avec feuillage » plient,
+    // leurs ombres aussi (C18). Les programmes « vent » sont tirés des programmes choisis pour la scène, au premier besoin.
+    var vent: FloatArray? = null
+    private var tempsVent = 0f
+    private val progVent = HashMap<Int, Int>()
+    private val programmesVent = HashSet<Int>()
+    private val lieuxVent = HashMap<Int, HashMap<String, Int>>()
+    private val plieLies = HashSet<Int>()
+    private fun programmeVent(prog: Int): Int = progVent.getOrPut(prog) {
+        val (sommets, pixels) = sourcesProgrammes.getValue(prog)
+        programme(VENT_GLSL.fold(sommets) { t, (avant, apres) -> t.replace(avant, apres) }, pixels).also { programmesVent.add(it) }
+    }
+    /** Le programme d'un dessin (genre 1 : formes ou instances ; 0 : peau, qui ne plie pas) : sa variante « vent » si la forme a du feuillage. */
+    private fun ventSi(f: Forme3dJeu, genre: Int, prog: Int): Int = if (genre != 0 && f.feuillage && vent != null) programmeVent(prog) else prog
+    private fun lieuxSelon(prog: Int, cache: HashMap<String, Int>): HashMap<String, Int> = if (prog in programmesVent) lieuxVent.getOrPut(prog) { HashMap() } else cache
+    /** Les réglages du vent d'un modèle : direction et force ; temps, boîte et peinture ; place et échelle (une instance prend les siennes). */
+    private fun poserVent(lieuDe: (String) -> Int, modele: Modele3dHumalis, p: Modele3dHumalis.Primitive, place: FloatArray?, echelle: Float) {
+        val v = vent ?: return
+        GLES30.glUniform4f(lieuDe("uVent"), v[0], v[1], v[2], 0f)
+        GLES30.glUniform4f(lieuDe("uVent2"), tempsVent, modele.boiteY[0], modele.boiteY[1], if (p.PL != null) 1f else 0f)
+        GLES30.glUniform4f(lieuDe("uVent3"), place?.get(0) ?: 0f, place?.get(1) ?: 0f, place?.get(2) ?: 0f, echelle)
+    }
+    /** La peinture de ce qui plie (le rouge des sommets, peint dans Blender), attachée au tampon au premier besoin (attribut 9). */
+    private fun lierPlie(t: IntArray, p: Modele3dHumalis.Primitive) {
+        val pl = p.PL ?: return
+        if (!plieLies.add(t[0])) return
+        GLES30.glBindVertexArray(t[0])
+        val b = IntArray(1); GLES30.glGenBuffers(1, b, 0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, b[0])
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, max(4, pl.size * 4), tamponF(pl), GLES30.GL_STATIC_DRAW)
+        GLES30.glEnableVertexAttribArray(9)
+        GLES30.glVertexAttribPointer(9, 1, GLES30.GL_FLOAT, false, 0, 0)
+        GLES30.glBindVertexArray(0)
+    }
+    // @vent:fin
+    // @fines:debut
+    // Les matières fines (palier R4) : les programmes « matière » choisis pour la scène, dans leur variante « fines ».
+    private var formesR1Fin = 0
+    private var formesPeauR1Fin = 0
+    private var formesInstR1Fin = 0
+    private var finesSource: Pair<String, String>? = null
+    private val lieuxR1Fin = HashMap<String, Int>()
+    private val lieuxPeauR1Fin = HashMap<String, Int>()
+    private val lieuxInstR1Fin = HashMap<String, Int>()
+    // @fines:fin
     private val lieuxPeauR1 = HashMap<String, Int>()
     private val lieuxInstR1 = HashMap<String, Int>()
     private val lieuxOmbreR1 = HashMap<String, Int>()
@@ -1316,9 +1401,31 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var copieEau: CibleEau? = null
     private var eauProg = 0
     private var eauProgHd = 0
+    private var eauProgVent = 0 // @vent
+    private var eauProgHdVent = 0 // @vent
     private var grilleEau = 0
     private var grilleEauN = 0
     private var copieEcranEau = 0
+    // @fines:debut
+    // La réfraction (palier R4c, choix C12) : la scène opaque, déjà dessinée hors écran (ou dans la chaîne du rendu
+    // réaliste), recopiée pour les verres. Au premier tour, la scène est encore à l'écran : les verres gardent le mélange.
+    private var refractionVue = false
+    private var copieRefraction: CibleEau? = null
+    private fun copierFondRefraction(): CibleEau? {
+        val source = IntArray(1); GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, source, 0)
+        if (source[0] == 0) return null
+        val vue = IntArray(4); GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, vue, 0)
+        val l = vue[2]; val h = vue[3]
+        val copie = cibleEauDe(copieRefraction, l, h, chaine != null).also { copieRefraction = it } // @realiste
+        val copie = cibleEauDe(copieRefraction, l, h, false).also { copieRefraction = it } // @!realiste
+        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, source[0])
+        GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, copie.fbo)
+        GLES30.glBlitFramebuffer(vue[0], vue[1], vue[0] + l, vue[1] + h, 0, 0, l, h, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_NEAREST)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, source[0])
+        GLES30.glViewport(vue[0], vue[1], l, h)
+        return copie
+    }
+    // @fines:fin
     // @eau:fin
     // @rayons:debut
     private var rayonsFbo = 0
@@ -1591,7 +1698,11 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         GLES30.glViewport(vue[0], vue[1], l, h)
         if (hd && eauProgHd == 0) eauProgHd = programme(${texteKt(GLSL_EAU_SOMMETS)}, ${texteKt(GLSL_EAU_PIXELS_HD)})
         if (!hd && eauProg == 0) eauProg = programme(${texteKt(GLSL_EAU_SOMMETS)}, ${texteKt(GLSL_EAU_PIXELS)})
-        val prog = if (hd) eauProgHd else eauProg
+        val prog = if (hd) eauProgHd else eauProg // @!vent
+        // Le vent (palier R4d, choix C16) : les vagues suivent sa direction, leur hauteur × (0,5 + force). // @vent
+        if (vent != null && hd && eauProgHdVent == 0) eauProgHdVent = programme(${texteKt(GLSL_EAU_SOMMETS_VENT)}, ${texteKt(GLSL_EAU_PIXELS_HD_VENT)}) // @vent
+        if (vent != null && !hd && eauProgVent == 0) eauProgVent = programme(${texteKt(GLSL_EAU_SOMMETS_VENT)}, ${texteKt(GLSL_EAU_PIXELS_VENT)}) // @vent
+        val prog = if (vent != null) (if (hd) eauProgHdVent else eauProgVent) else (if (hd) eauProgHd else eauProg) // @vent
         if (grilleEau == 0) {
             val n = ${CASES_EAU}
             val sommets = FloatArray((n + 1) * (n + 1) * 2)
@@ -1645,7 +1756,10 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         for (e in eaux) {
             GLES30.glUniform3f(u("uPlace"), e.x.toFloat(), e.y.toFloat(), e.z.toFloat())
             GLES30.glUniform2f(u("uTaille"), max(0.01, e.l).toFloat(), max(0.01, e.p).toFloat())
-            GLES30.glUniform1f(u("uForce"), max(0.0, min(1.0, e.vagues ?: 0.2)).toFloat())
+            GLES30.glUniform1f(u("uForce"), max(0.0, min(1.0, e.vagues ?: 0.2)).toFloat()) // @!vent
+            val vv = vent // @vent
+            GLES30.glUniform1f(u("uForce"), max(0.0, min(1.0, e.vagues ?: 0.2)).toFloat() * (if (vv != null) 0.5f + vv[2] else 1f)) // @vent
+            if (vv != null) { val a = kotlin.math.atan2(vv[1].toDouble(), vv[0].toDouble()) - kotlin.math.atan2(0.6, 0.8); GLES30.glUniform2f(u("uVentEau"), cos(a).toFloat(), sin(a).toFloat()) } // @vent
             val c = lineaire(e.couleur, floatArrayOf(0.03f, 0.16f, 0.17f))
             GLES30.glUniform3f(u("uCouleurEau"), c[0], c[1], c[2])
             GLES30.glDrawElements(GLES30.GL_TRIANGLES, grilleEauN, GLES30.GL_UNSIGNED_INT, 0)
@@ -1709,6 +1823,20 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         }
     }
     private fun lieuOmbre(prog: Int, nom: String) = lieuxOmbreR1.getOrPut("$prog/$nom") { GLES30.glGetUniformLocation(prog, nom) }
+    // @fines:debut
+    /** Les programmes « fins », refaits si la scène a changé ceux de la matière (lieux de reflets, sondes, nouveau contexte). */
+    private fun preparerFines() {
+        preparerMatiere()
+        val src = sourcesProgrammes[formesR1]
+        if (formesR1Fin != 0 && src === finesSource) return
+        fun fin(p: Int): Int { val (sommets, pixels) = sourcesProgrammes.getValue(p); return programme(sommets, finesGlsl(pixels)) }
+        formesR1Fin = fin(formesR1); formesPeauR1Fin = fin(formesPeauR1); formesInstR1Fin = fin(formesInstR1)
+        finesSource = src
+        lieuxR1Fin.clear(); lieuxPeauR1Fin.clear(); lieuxInstR1Fin.clear()
+        val idxBloc = GLES30.glGetUniformBlockIndex(formesPeauR1Fin, "OsHumalis")
+        if (idxBloc != GLES30.GL_INVALID_INDEX) GLES30.glUniformBlockBinding(formesPeauR1Fin, idxBloc, 0)
+    }
+    // @fines:fin
 
     /** Un cube, une sphère ou un plan avec les deux jeux d'UV (programmes « matière »). */
     private fun geometrieR1(genre: String): IntArray? = geometriesR1[genre] ?: run {
@@ -1718,26 +1846,36 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
 
     /** La matière d'un matériau écrit à la main (lueur, transparence, découpe) ; null s'il n'en a aucune. */
     private fun matiereMain(mat: Materiau3dJeu?, couleur: FloatArray, zone: String): Matiere3dHumalis? {
-        if (mat == null || (mat.lueur == null && mat.transparence == null && !mat.decoupe)) return null
-        preparerMatiere()
+        if (mat == null || (mat.lueur == null && mat.transparence == null && !mat.decoupe)) return null // @!fines
+        val fine = mat != null && (mat.vernis != null || mat.velours != null || mat.translucidite != null || mat.refraction != null) // @fines
+        if (mat == null || (mat.lueur == null && mat.transparence == null && !mat.decoupe && !fine)) return null // @fines
+        preparerMatiere() // @!fines
+        if (fine) preparerFines() else preparerMatiere() // @fines
         val force = max(0.0, mat.lueur ?: 0.0).toFloat()
         val lumiere = if (mat.couleurLueur != null) lineaire(mat.couleurLueur, couleur) else couleur
         val transparence = max(0.0, min(1.0, mat.transparence ?: 0.0)).toFloat()
         val mode = if (mat.transparence != null) 2 else if (mat.decoupe) 1 else 0
         val tex = mat.texture?.let { nom -> texture(nom, { Appli.contexte.assets.open(nom).use { s -> s.readBytes() } }, blanc, zone) }
-        return Matiere3dHumalis(remplirMatiere(max(0.0001, mat.repetition).toFloat(), emptyMap(), emptyList(), floatArrayOf(lumiere[0] * force, lumiere[1] * force, lumiere[2] * force), false, 0f, mode, if (mat.decoupe) 0.5f else 0f, 1f - transparence), mode, true, tex, null, null)
+        return Matiere3dHumalis(remplirMatiere(max(0.0001, mat.repetition).toFloat(), emptyMap(), emptyList(), floatArrayOf(lumiere[0] * force, lumiere[1] * force, lumiere[2] * force), false, 0f, mode, if (mat.decoupe) 0.5f else 0f, 1f - transparence), mode, true, tex, null, null) // @!fines
+        val fines = if (fine) finesDe(min(1.0, max(0.0, mat.vernis ?: 0.0)).toFloat(), ${RUGOSITE_VERNIS}f, FloatArray(3) { couleur[it] * min(1.0, max(0.0, mat.velours ?: 0.0)).toFloat() }, (mat.rugosite ?: 0.5).toFloat(), min(1.0, max(0.0, mat.translucidite ?: 0.0)).toFloat(), 0.1f, (mat.refraction ?: 1.5).toFloat()) else null // @fines
+        return Matiere3dHumalis(remplirMatiere(max(0.0001, mat.repetition).toFloat(), emptyMap(), emptyList(), floatArrayOf(lumiere[0] * force, lumiere[1] * force, lumiere[2] * force), false, 0f, mode, if (mat.decoupe) 0.5f else 0f, 1f - transparence, fines), mode, true, tex, null, null) // @fines
     }
 
     /** La matière d'un matériau de modèle (.hmod version 2) ; null s'il n'en a aucune. */
     private fun matiereModele(modele: Modele3dHumalis, nom: String, indice: Int, zone: String): Matiere3dHumalis? {
-        val mm = modele.matieres.getOrNull(indice) ?: return null
+        val mm = modele.matieres.getOrNull(indice) ?: return null // @!fines
+        val fines = modele.fines.getOrNull(indice) // @fines
+        val mm = modele.matieres.getOrNull(indice) ?: (if (fines != null) Modele3dHumalis.MatiereModele(null, 1f, null, null, 1f, null, 0.5f, false, emptyMap(), emptyList()) else return null) // @fines
         val base = modele.materiaux.getOrNull(indice) ?: return null
-        preparerMatiere()
+        preparerMatiere() // @!fines
+        if (fines != null) preparerFines() else preparerMatiere() // @fines
         fun image(cle: String, idx: Int?): Int? = idx?.let { i -> texture("$nom#$cle$i", { modele.images.getOrNull(i) }, blanc, zone) }
-        val mode = if (mm.alpha == "melange") 2 else if (mm.alpha == "decoupe") 1 else 0
+        val mode = if (mm.alpha == "melange") 2 else if (mm.alpha == "decoupe") 1 else 0 // @!fines
+        val mode = if (mm.alpha == "melange" || (fines != null && fines[10] > 0f)) 2 else if (mm.alpha == "decoupe") 1 else 0 // @fines
         val l = mm.lueur ?: floatArrayOf(0f, 0f, 0f)
         val aTexLueur = mm.lueur != null && mm.textureLueur != null
-        val valeurs = remplirMatiere(1f, mm.transformations, mm.uv2, floatArrayOf(l[0] * mm.forceLueur, l[1] * mm.forceLueur, l[2] * mm.forceLueur), aTexLueur, if (mm.occlusion != null) mm.forceOcclusion else 0f, mode, if (mode == 1) mm.seuil else 0f, if (base.couleur.size > 3) base.couleur[3] else 1f)
+        val valeurs = remplirMatiere(1f, mm.transformations, mm.uv2, floatArrayOf(l[0] * mm.forceLueur, l[1] * mm.forceLueur, l[2] * mm.forceLueur), aTexLueur, if (mm.occlusion != null) mm.forceOcclusion else 0f, mode, if (mode == 1) mm.seuil else 0f, if (base.couleur.size > 3) base.couleur[3] else 1f) // @!fines
+        val valeurs = remplirMatiere(1f, mm.transformations, mm.uv2, floatArrayOf(l[0] * mm.forceLueur, l[1] * mm.forceLueur, l[2] * mm.forceLueur), aTexLueur, if (mm.occlusion != null) mm.forceOcclusion else 0f, mode, if (mode == 1) mm.seuil else 0f, (if (base.couleur.size > 3) base.couleur[3] else 1f) * (1f - (fines?.get(10) ?: 0f)), fines) // @fines
         return Matiere3dHumalis(valeurs, mode, mm.doubleFace, image("image", base.texture), if (aTexLueur) image("lueur", mm.textureLueur) else null, image("occlusion", mm.occlusion))
     }
 
@@ -1755,6 +1893,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         GLES30.glAttachShader(p, etape(GLES30.GL_VERTEX_SHADER, sommets))
         GLES30.glAttachShader(p, etape(GLES30.GL_FRAGMENT_SHADER, pixels))
         GLES30.glLinkProgram(p)
+        sourcesProgrammes[p] = sommets to pixels // @sources
         return p
     }
     private fun lieu(prog: Int, cache: HashMap<String, Int>, nom: String) = cache.getOrPut(nom) { GLES30.glGetUniformLocation(prog, nom) }
@@ -2421,6 +2560,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        sourcesProgrammes.clear() // @sources
         formes = programme(${texteKt(GLSL_SOMMETS)}, ${texteKt(GLSL_PIXELS)}) // @!realiste
         formesPeau = programme(${texteKt(GLSL_SOMMETS_PEAU)}, ${texteKt(GLSL_PIXELS)}) // @!realiste
         formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, ${texteKt(GLSL_PIXELS)}) // @!realiste
@@ -2465,6 +2605,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         copieProg = programme(${texteKt(GLSL_COPIE_SOMMETS)}, if (hd) ${texteKt(GLSL_COPIE_PIXELS_HD)} else ${texteKt(GLSL_COPIE_PIXELS)}) // @realiste
         vuesDessusGl.clear()
         cibleEau = null; copieEau = null; eauProg = 0; eauProgHd = 0; grilleEau = 0; copieEcranEau = 0 // @eau
+        eauProgVent = 0; eauProgHdVent = 0 // @vent // @eau
+        copieRefraction = null // @fines // @eau
         rayonsFbo = 0; rayonsTex = 0; rayonsL = 0; rayonsH = 0; rayonsProg = 0; rayonsCompo = 0; rayonsCompoHd = 0 // @rayons
         cartesLieux.clear(); fboLieux = 0; profondeurLieux = 0 // @reflets
         ombreProg = programme(${texteKt(GLSL_OMBRE_SOMMETS)}, ${texteKt(GLSL_OMBRE_PIXELS)})
@@ -2481,6 +2623,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         }
         formesR1 = 0; formesPeauR1 = 0; formesInstR1 = 0; ombreDecoupe = 0; ombrePeauDecoupe = 0; ombreInstDecoupe = 0
         lieuxR1.clear(); lieuxPeauR1.clear(); lieuxInstR1.clear(); lieuxOmbreR1.clear(); geometriesR1.clear()
+        formesR1Fin = 0; formesPeauR1Fin = 0; formesInstR1Fin = 0; finesSource = null // @fines
+        progVent.clear(); programmesVent.clear(); lieuxVent.clear(); plieLies.clear() // @vent
         lieux.clear(); lieuxPeau.clear(); lieuxInst.clear(); geometries.clear(); tampons.clear(); vboParVao.clear(); lotsInstances.clear(); textures.clear(); ciels.clear(); dessins.clear(); tuilesTerrains.clear()
         ombreFbo = 0; ombreTex = 0
         val exts = GLES30.glGetString(GLES30.GL_EXTENSIONS) ?: ""
@@ -2604,6 +2748,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         cielForme?.heure?.let { h -> sondes?.suivre(h, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), max(0.0, min(1.0, cielForme.nuages)).toFloat()) } // @suitsoleil
         if (tNoyau != 0L) noterR3("indirecte", tNoyau) // @r3mesures // @suitsoleil
         val temps = pas / 60f
+        tempsVent = temps // @vent
         // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
         val dtAnim = if (dernierPasAnim < 0) 0f else max(0f, (pas - dernierPasAnim) / 60f)
         dernierPasAnim = pas
@@ -2682,12 +2827,29 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                     }
                     val prog = when (genre) { 1 -> ombrePeauDecoupe; 2 -> ombreInstDecoupe; else -> ombreDecoupe }
                     activerOmbre(prog)
-                    GLES30.glUniform4fv(lieuOmbre(prog, "uMatiere"), ${TAILLE_MATIERE}, mt.valeurs, 0)
+                    GLES30.glUniform4fv(lieuOmbre(prog, "uMatiere"), ${TAILLE_MATIERE}, mt.valeurs, 0) // @!fines
+                    GLES30.glUniform4fv(lieuOmbre(prog, "uMatiere"), mt.valeurs.size / 4, mt.valeurs, 0) // @fines
                     GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
                     GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, mt.texture ?: blanc)
                     GLES30.glUniform1i(lieuOmbre(prog, "uTexture"), 0)
                     return lieuOmbre(prog, "uModele")
                 }
+                // @vent:debut
+                /** Le programme d'ombre « vent » d'un modèle avec feuillage (choix C18 : les ombres plient aussi). Rend le lieu de uModele. */
+                fun activerOmbreVent(mt: Matiere3dHumalis?, genre: Int, modele: Modele3dHumalis, p: Modele3dHumalis.Primitive, place: FloatArray?, echelle: Float): Int {
+                    val decoupe = mt != null && mt.decoupe
+                    val prog = programmeVent(if (decoupe) (if (genre == 2) ombreInstDecoupe else ombreDecoupe) else (if (genre == 2) ombreInstProg else ombreProg))
+                    activerOmbre(prog)
+                    if (decoupe) {
+                        GLES30.glUniform4fv(lieuOmbre(prog, "uMatiere"), mt!!.valeurs.size / 4, mt.valeurs, 0)
+                        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, mt.texture ?: blanc)
+                        GLES30.glUniform1i(lieuOmbre(prog, "uTexture"), 0)
+                    }
+                    poserVent({ lieuOmbre(prog, it) }, modele, p, place, echelle)
+                    return lieuOmbre(prog, "uModele")
+                }
+                // @vent:fin
                 liste.forEachIndexed { idx, f ->
                     if (f.sansOmbre) return@forEachIndexed
                     val position = floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat())
@@ -2724,7 +2886,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                                     envoyerOs(modele, peau!!, mondes)
                                     GLES30.glUniformMatrix4fv(uMod, 1, false, racine, 0)
                                 } else {
-                                    val uMod = activerOmbreMatiere(mt, 0)
+                                    val uMod = activerOmbreMatiere(mt, 0) // @!vent
+                                    val uMod = if (f.feuillage && vent != null) activerOmbreVent(mt, 0, modele, p, position, e).also { lierPlie(t, p) } else activerOmbreMatiere(mt, 0) // @vent
                                     GLES30.glUniformMatrix4fv(uMod, 1, false, multiplier(racine, mondes[i]), 0)
                                 }
                                 GLES30.glBindVertexArray(t[0])
@@ -2741,10 +2904,12 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                                 mod.primitives.getOrNull(maillage)?.forEachIndexed { kk, p ->
                                     val mt = matiereModele(mod, nomMod, p.materiau, f.proprietaireZone)
                                     if (mt?.mode == 2) return@forEachIndexed
-                                    val uMod = activerOmbreMatiere(mt, 2)
+                                    val uMod = activerOmbreMatiere(mt, 2) // @!vent
+                                    val uMod = if (f.feuillage && vent != null) activerOmbreVent(mt, 2, mod, p, null, 1f) else activerOmbreMatiere(mt, 2) // @vent
                                     GLES30.glUniformMatrix4fv(uMod, 1, false, mondes[i], 0)
                                     val cle = "$nomMod#$maillage#$kk#inst" + (if (mt != null) "#r1" else "")
                                     val t = tampons.getOrPut(cle) { tampon(p.P, p.N, if (mt != null) uv4De(p.U, p.U2) else p.U, p.I) }
+                                    if (f.feuillage && vent != null) lierPlie(t, p) // @vent
                                     lierVboInstances(t[0], gpu.vbo)
                                     GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0, gpu.nb)
                                     appelsMesures++; trianglesMesures += (t[1] / 3) * gpu.nb // @mesures
@@ -2781,8 +2946,10 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         }
 
         val rayonsBrouillard = brouillard?.rayons == true && cascades != null // @eau
-        val cibleScene = if ((eaux.isNotEmpty() || rayonsBrouillard) && chaine == null) cibleEauDe(cibleEau, surfL, surfH, false).also { cibleEau = it } else null // @eau // @realiste
-        val cibleScene = if (eaux.isNotEmpty() || rayonsBrouillard) cibleEauDe(cibleEau, surfL, surfH, false).also { cibleEau = it } else null // @eau // @!realiste
+        val cibleScene = if ((eaux.isNotEmpty() || rayonsBrouillard) && chaine == null) cibleEauDe(cibleEau, surfL, surfH, false).also { cibleEau = it } else null // @!fines // @eau // @realiste
+        val cibleScene = if (eaux.isNotEmpty() || rayonsBrouillard) cibleEauDe(cibleEau, surfL, surfH, false).also { cibleEau = it } else null // @!fines // @eau // @!realiste
+        val cibleScene = if ((eaux.isNotEmpty() || rayonsBrouillard || refractionVue) && chaine == null) cibleEauDe(cibleEau, surfL, surfH, false).also { cibleEau = it } else null // @fines // @eau // @realiste
+        val cibleScene = if (eaux.isNotEmpty() || rayonsBrouillard || refractionVue) cibleEauDe(cibleEau, surfL, surfH, false).also { cibleEau = it } else null // @fines // @eau // @!realiste
         if (cibleScene != null) { GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, cibleScene.fbo); GLES30.glViewport(0, 0, surfL, surfH) } // @eau
         val fondRVB = fond?.let { JeuHumalis.couleur(it) }
         GLES30.glClearColor(fondRVB?.red ?: 0f, fondRVB?.green ?: 0f, fondRVB?.blue ?: 0f, if (fondRVB != null || ciel || cielForme != null) 1f else 0f)
@@ -2873,14 +3040,20 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                     GLES30.glUniform1i(lieu(prog, cache, "uReliefPente"), 6)
                     GLES30.glUniform1i(lieu(prog, cache, "uCarteRugositePente"), 7)
                     // Les programmes « matière » (R1) : l'image de la lueur (unité 8) et l'occlusion cuite (unité 9).
-                    if (cache === lieuxR1 || cache === lieuxPeauR1 || cache === lieuxInstR1) {
+                    if (cache === lieuxR1 || cache === lieuxPeauR1 || cache === lieuxInstR1) { // @!fines
+                    if (cache === lieuxR1 || cache === lieuxPeauR1 || cache === lieuxInstR1 || cache === lieuxR1Fin || cache === lieuxPeauR1Fin || cache === lieuxInstR1Fin) { // @fines
                         GLES30.glUniform1i(lieu(prog, cache, "uTextureLueur"), 8)
                         GLES30.glUniform1i(lieu(prog, cache, "uOcclusion"), 9)
                     }
                 }
             }
+            var fondRefraction: CibleEau? = null // @fines // @eau
             fun lierMatiere(prog: Int, cache: HashMap<String, Int>, mt: Matiere3dHumalis) {
-                GLES30.glUniform4fv(lieu(prog, cache, "uMatiere"), ${TAILLE_MATIERE}, mt.valeurs, 0)
+                // La réfraction (palier R4c) : la taille de la copie de la scène, son espace, et les axes de la caméra (tirés de la vue-projection). // @fines // @eau
+                val fond = fondRefraction // @fines // @eau
+                if (fond != null && mt.refringent) { val dx = sqrt(vp[0] * vp[0] + vp[4] * vp[4] + vp[8] * vp[8]); val hy = sqrt(vp[1] * vp[1] + vp[5] * vp[5] + vp[9] * vp[9]); floatArrayOf(fond.l.toFloat(), fond.h.toFloat(), if (fond.hd) 1f else 0f, 1f, vp[0] / dx, vp[4] / dx, vp[8] / dx, 0f, vp[1] / hy, vp[5] / hy, vp[9] / hy, 0f).copyInto(mt.valeurs, ${TAILLE_MATIERE * 4 + 16}); GLES30.glActiveTexture(GLES30.GL_TEXTURE7); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fond.couleur); GLES30.glUniform1i(lieu(prog, cache, "uFondRefraction"), 7); GLES30.glActiveTexture(GLES30.GL_TEXTURE0) } // @fines // @eau
+                GLES30.glUniform4fv(lieu(prog, cache, "uMatiere"), ${TAILLE_MATIERE}, mt.valeurs, 0) // @!fines
+                GLES30.glUniform4fv(lieu(prog, cache, "uMatiere"), mt.valeurs.size / 4, mt.valeurs, 0) // @fines
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE8)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, mt.lueur ?: blanc)
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE9)
@@ -2888,7 +3061,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             }
             // Les transparents de cette passe (palier R1) : dessinés après les opaques, triés ; vide sans transparence.
-            class Transparent(val distance: Double, val doubleFace: Boolean, val dessiner: () -> Unit)
+            class Transparent(val distance: Double, val doubleFace: Boolean, val dessiner: () -> Unit) // @!fines
+            class Transparent(val distance: Double, val doubleFace: Boolean, val dessiner: () -> Unit, val rf: Boolean = false) // @fines
             val transparents = ArrayList<Transparent>()
             fun distanceA(p: DoubleArray) = sqrt((p[0] - o[0]) * (p[0] - o[0]) + (p[1] - o[1]) * (p[1] - o[1]) + (p[2] - o[2]) * (p[2] - o[2]))
             class PenteReglage(val couleur: FloatArray, val metal: Double, val rugosite: Double, val tex: Int?, val relief: Int?, val carteRug: Int?, val repetition: Double)
@@ -2933,6 +3107,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.relief ?: normaleNeutre)
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE7)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.carteRug ?: blanc)
+                val fondT = fondRefraction; if (fondT != null && mt != null && mt.refringent) GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fondT.couleur) // @fines // @eau
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
                 GLES30.glBindVertexArray(g[0])
                 GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
@@ -2957,8 +3132,10 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                     val mt = matiereMain(mat, couleur, zProp)
                     val placement = depuisTRS(position, rotation, FloatArray(3) { taille[it] * e })
                     val gm = if (mt != null) geometrieR1(f.genre) ?: g else g
-                    val dessiner = { if (mt != null) tracer(formesR1, lieuxR1, gm, placement, couleur, mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0, null, mt) else tracer(formes, lieux, gm, placement, couleur, mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0) }
-                    if (mt?.mode == 2) transparents.add(Transparent(distanceA(doubleArrayOf(f.x, f.y, f.z)), true, dessiner)) else dessiner()
+                    val dessiner = { if (mt != null) tracer(formesR1, lieuxR1, gm, placement, couleur, mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0, null, mt) else tracer(formes, lieux, gm, placement, couleur, mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0) } // @!fines
+                    val dessiner = { if (mt != null) tracer(if (mt.fine) formesR1Fin else formesR1, if (mt.fine) lieuxR1Fin else lieuxR1, gm, placement, couleur, mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0, null, mt) else tracer(formes, lieux, gm, placement, couleur, mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0) } // @fines
+                    if (mt?.mode == 2) transparents.add(Transparent(distanceA(doubleArrayOf(f.x, f.y, f.z)), true, dessiner)) else dessiner() // @!fines
+                    if (mt?.mode == 2) transparents.add(Transparent(distanceA(doubleArrayOf(f.x, f.y, f.z)), true, dessiner, mt.refringent)) else dessiner() // @fines
                 } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
                     val info = posesParForme[idx] ?: return@forEachIndexed
                     val (nom, modele, mondes) = info
@@ -2983,11 +3160,19 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                             val osPose = if (estPeau) mondes else null
                             val dessiner = {
                                 if (osPose != null) envoyerOs(modele, peau!!, osPose)
-                                val prog = if (estPeau) (if (mt != null) formesPeauR1 else formesPeau) else (if (mt != null) formesR1 else formes)
-                                val cache = if (estPeau) (if (mt != null) lieuxPeauR1 else lieuxPeau) else (if (mt != null) lieuxR1 else lieux)
+                                val prog = if (estPeau) (if (mt != null) formesPeauR1 else formesPeau) else (if (mt != null) formesR1 else formes) // @!vent // @!fines
+                                val prog = if (estPeau) (if (mt != null) (if (mt.fine) formesPeauR1Fin else formesPeauR1) else formesPeau) else (if (mt != null) (if (mt.fine) formesR1Fin else formesR1) else formes) // @!vent // @fines
+                                val prog = ventSi(f, if (estPeau) 0 else 1, if (estPeau) (if (mt != null) formesPeauR1 else formesPeau) else (if (mt != null) formesR1 else formes)) // @vent // @!fines
+                                val prog = ventSi(f, if (estPeau) 0 else 1, if (estPeau) (if (mt != null) (if (mt.fine) formesPeauR1Fin else formesPeauR1) else formesPeau) else (if (mt != null) (if (mt.fine) formesR1Fin else formesR1) else formes)) // @vent // @fines
+                                val cache = if (estPeau) (if (mt != null) lieuxPeauR1 else lieuxPeau) else (if (mt != null) lieuxR1 else lieux) // @!vent // @!fines
+                                val cache = if (estPeau) (if (mt != null) (if (mt.fine) lieuxPeauR1Fin else lieuxPeauR1) else lieuxPeau) else (if (mt != null) (if (mt.fine) lieuxR1Fin else lieuxR1) else lieux) // @!vent // @fines
+                                val cache = lieuxSelon(prog, if (estPeau) (if (mt != null) lieuxPeauR1 else lieuxPeau) else (if (mt != null) lieuxR1 else lieux)) // @vent // @!fines
+                                val cache = lieuxSelon(prog, if (estPeau) (if (mt != null) (if (mt.fine) lieuxPeauR1Fin else lieuxPeauR1) else lieuxPeau) else (if (mt != null) (if (mt.fine) lieuxR1Fin else lieuxR1) else lieux)) // @vent // @fines
+                                if (prog in programmesVent) { GLES30.glUseProgram(prog); poserVent({ lieu(prog, cache, it) }, modele, p, position, e); lierPlie(t, p) } // @vent
                                 tracer(prog, cache, t, placement, c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre, relief, carteRug, 1.0, null, mt)
                             }
-                            if (mt?.mode == 2) transparents.add(Transparent(distanceA(centrePlace(placement, p.P)), mt!!.doubleFace, dessiner)) else dessiner()
+                            if (mt?.mode == 2) transparents.add(Transparent(distanceA(centrePlace(placement, p.P)), mt!!.doubleFace, dessiner)) else dessiner() // @!fines
+                            if (mt?.mode == 2) transparents.add(Transparent(distanceA(centrePlace(placement, p.P)), mt!!.doubleFace, dessiner, mt.refringent)) else dessiner() // @fines
                         }
                     }
                 } else if (f.genre == "mods") {
@@ -2998,8 +3183,14 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                             val maillage = noeud.maillage ?: return@forEachIndexed
                             mod.primitives.getOrNull(maillage)?.forEachIndexed { k, p ->
                                 val mt = matiereModele(mod, nomMod, p.materiau, zProp)
-                                val progI = if (mt != null) formesInstR1 else formesInst
-                                val cacheI = if (mt != null) lieuxInstR1 else lieuxInst
+                                val progI = if (mt != null) formesInstR1 else formesInst // @!vent // @!fines
+                                val progI = if (mt != null) (if (mt.fine) formesInstR1Fin else formesInstR1) else formesInst // @!vent // @fines
+                                val progI = ventSi(f, 1, if (mt != null) formesInstR1 else formesInst) // @vent // @!fines
+                                val progI = ventSi(f, 1, if (mt != null) (if (mt.fine) formesInstR1Fin else formesInstR1) else formesInst) // @vent // @fines
+                                val cacheI = if (mt != null) lieuxInstR1 else lieuxInst // @!vent // @!fines
+                                val cacheI = if (mt != null) (if (mt.fine) lieuxInstR1Fin else lieuxInstR1) else lieuxInst // @!vent // @fines
+                                val cacheI = lieuxSelon(progI, if (mt != null) lieuxInstR1 else lieuxInst) // @vent // @!fines
+                                val cacheI = lieuxSelon(progI, if (mt != null) (if (mt.fine) lieuxInstR1Fin else lieuxInstR1) else lieuxInst) // @vent // @fines
                                 val cle = "$nomMod#$maillage#$k#inst" + (if (mt != null) "#r1" else "")
                                 val t = tampons.getOrPut(cle) { tampon(p.P, p.N, if (mt != null) uv4De(p.U, p.U2) else p.U, p.I) }
                                 acquerirRessourceGl(zProp, "tampon", cle)
@@ -3014,6 +3205,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                                 val vbo = gpu.vbo
                                 val dessiner = {
                                     activerFormes(progI, cacheI)
+                                    if (progI in programmesVent) { poserVent({ lieu(progI, cacheI, it) }, mod, p, null, 1f); lierPlie(t, p) } // @vent
                                     GLES30.glUniformMatrix4fv(lieu(progI, cacheI, "uModele"), 1, false, monde, 0)
                                     GLES30.glUniformMatrix3fv(lieu(progI, cacheI, "uNormales"), 1, false, normalesDe(monde), 0)
                                     GLES30.glUniform4f(lieu(progI, cacheI, "uCouleur"), c[0], c[1], c[2], 1f)
@@ -3033,7 +3225,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                                     appelsMesures++; trianglesMesures += (t[1] / 3) * nb // @mesures
                                 }
                                 // Un lot transparent est trié d'un bloc, à la place de sa forme.
-                                if (mt?.mode == 2) transparents.add(Transparent(distanceA(doubleArrayOf(f.x, f.y, f.z)), mt!!.doubleFace, dessiner)) else dessiner()
+                                if (mt?.mode == 2) transparents.add(Transparent(distanceA(doubleArrayOf(f.x, f.y, f.z)), mt!!.doubleFace, dessiner)) else dessiner() // @!fines
+                                if (mt?.mode == 2) transparents.add(Transparent(distanceA(doubleArrayOf(f.x, f.y, f.z)), mt!!.doubleFace, dessiner, mt.refringent)) else dessiner() // @fines
                             }
                         }
                     }
@@ -3088,6 +3281,9 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             // proche, mélangés, sans écrire la profondeur ; une face double dessine son dos avant sa face.
             if (transparents.isNotEmpty()) {
                 transparents.sortByDescending { it.distance }
+                // La réfraction (palier R4c) : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines // @eau
+                if (transparents.any { it.rf }) refractionVue = true // @fines // @eau
+                if (principale && transparents.any { it.rf }) fondRefraction = copierFondRefraction() // @fines // @eau
                 progActif = 0
                 GLES30.glEnable(GLES30.GL_DEPTH_TEST)
                 GLES30.glEnable(GLES30.GL_BLEND)
@@ -3323,6 +3519,7 @@ fun Scene3dHumalis(
     indirecte: String? = null, // @indirecte
     suitSoleil: Boolean = false, // @suitsoleil
     lieux: Boolean = false, // @reflets
+    vent: FloatArray? = null, // @vent
     materiaux: () -> Map<String, Materiau3dJeu> = { emptyMap() },
     physique: (() -> MondePhysique3d)? = null,
     gravite: () -> Double = { 9.81 },
@@ -3334,6 +3531,7 @@ fun Scene3dHumalis(
     moteur.indirecte = indirecte // @indirecte
     moteur.suitSoleil = suitSoleil // @suitsoleil
     moteur.lieuxReflets = lieux // @reflets
+    moteur.vent = vent // @vent
     // La physique (niveau 4) : le monde de la scène, lu sur le fil de l'interface comme la partie.
     val monde = remember(id) { physique?.invoke() }
     DisposableEffect(moteur) {

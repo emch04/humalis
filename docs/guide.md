@@ -1846,6 +1846,49 @@ page "patio" :
   « R3 · eau 0,1 · rayons 0,2 · indirecte 0,4 ms · capture 0,6 ms ». La capture d'un lieu de reflets est à part, car
   elle ne revient pas à chaque image. Avec `rendu realiste`, la ligne « Réaliste » donne aussi les reflets à l'écran.
 
+### Les jeux : les matières fines et le vent
+
+- Quatre réglages de `materiau` donnent les matières qu'on voit dans les vitrines :
+  - `et vernis 1` : une seconde couche brillante (une carrosserie, un meuble laqué), de 0 à 1 ; elle reflète le ciel,
+    les lieux de reflets et la lumière indirecte, et assourdit un peu la couleur du dessous ;
+  - `et transparence 1 et refraction 1,5` : le verre ou l'eau tord ce qu'on voit derrière ; l'indice va de 1 à 3 (eau
+    1,33, verre 1,5, diamant 2,4) et demande la transparence ;
+  - `et velours 0,8` : la lueur douce au bord des tissus, de 0 à 1, teintée de la couleur du matériau ;
+  - `et translucidite 0,5` : la lumière qui traverse une feuille, la peau ou la cire, de 0 à 1.
+- Un modèle exporté de Blender les apporte aussi : la couche « Coat » (vernis), « Transmission » et l'indice (verre),
+  « Sheen » (velours), la transmission diffuse (translucidité) ; l'épaisseur du volume teinte ce qui traverse.
+- `vent venant de 1, 0, 0,3 avec force 0,4`, une ligne par scène 3d : le vent plie les modèles `avec feuillage`
+  (`modeles "sapin.glb" selon arbres avec feuillage`, `modele "buisson.glb" a 2, 0, 1 avec feuillage`) et oriente les
+  vagues de l'eau. La direction est ramenée sur le sol ; la force va de 0 (calme) à 2 (tempête). Le pied d'un modèle
+  ne bouge pas, sa cime bouge le plus ; des couleurs de sommet peintes dans Blender (le rouge) règlent ce qui plie.
+  Les ombres plient avec lui.
+- La translucidité est approchée : la lumière enveloppe la forme et ressort vers la caméra, atténuée par l'épaisseur ;
+  il n'y a pas de vraie diffusion sous la surface (le flou de la peau). Le vernis garde une rugosité fine (0,03) ;
+  celle d'un modèle de Blender vient de sa couche « Coat ». La réfraction lit la scène déjà dessinée, décalée à
+  l'écran : un verre ne voit pas un autre verre derrière lui (il le voit simplement mêlé), ce qui sort de l'image est
+  remplacé par son bord, et une vue de dessus garde le simple mélange de la transparence.
+- Sans ces réglages, un matériau garde son rendu et son coût ; une application qui n'en emploie aucun produit le même
+  code qu'avant.
+
+```humalis
+page "vitrine" :
+    variable arbres = [fiche avec x -6 et y 0 et z -4, fiche avec x 6 et y 0 et z -5]
+    materiau "carrosserie" avec couleur "#b0141c" et metal 0,6 et rugosite 0,4 et vernis 1
+    materiau "verre" avec couleur "#ffffff" et rugosite 0 et transparence 1 et refraction 1,5
+    materiau "fauteuil" avec couleur "#3b1f5c" et velours 0,8
+    materiau "feuille" avec couleur "#5f8f3a" et translucidite 0,5
+    titre "Vitrine"
+    scene 3d "vitrine" de 960 par 540 avec description "Une voiture vernie, un verre, un fauteuil de velours et des sapins au vent" :
+        camera a 0, 2,5, 9 regardant 0, 1, 0
+        lumiere du soleil venant de 0,6, -1, 0,4 avec intensite 3 et ombres sur 40 metres
+        vent venant de 1, 0, 0,3 avec force 0,4
+        plan a 0, 0, 0 de 30 par 30 avec couleur "#d9cbb3"
+        cube a -2, 0,6, 0 de 3 par 1,2 par 1,6 avec materiau "carrosserie"
+        sphere a 1,5, 0,8, 1 de rayon 0,8 avec materiau "verre"
+        cube a 3,5, 0,5, -1 de 1,2 par 1 par 1,2 avec materiau "fauteuil"
+        modeles "sapin.glb" selon arbres avec feuillage
+```
+
 ### Les jeux : la physique
 
 Dans une scène 3d, des corps qui tombent, se heurtent, roulent et rebondissent, une voiture sur ses roues, un
