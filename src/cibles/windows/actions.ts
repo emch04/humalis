@@ -15,6 +15,8 @@ import type { ExpressionsCs, Lieu } from './valeurs.js';
 /** Ce que les actions demandent au code qui les écrit (une page, un composant, une fonction). */
 export interface HoteActions {
   x: ExpressionsCs;
+  /** Dans une fonction qui rend un nombre entier : « rendre » donne un long (src/cibles/commun/entiers-natifs.ts). */
+  retourEntier?: { ou: string; ouRien: boolean };
   refuser(quoi: string): void;
   /** Les variables dont la page montre l'état de requête (« produits est en chargement »). */
   etatsRequetes: Set<string>;
@@ -224,7 +226,8 @@ export class EcrivainActions {
         return;
       }
       case 'rendre':
-        e.ligne(`return ${this.x.lue(a.valeur)};`);
+        const entier = this.hote.retourEntier;
+        e.ligne(`return ${entier ? this.x.versEntier(a.valeur, entier.ou, entier.ouRien) : this.x.lue(a.valeur)};`);
         return;
       case 'produire':
         e.ligne(`yield return ${this.x.lue(a.valeur)};`);

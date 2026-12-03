@@ -1,3 +1,4 @@
+import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { utilisePersistance, utiliseXml } from '../../ri/actions.js';
 import { PERSISTANCE_KT } from './persistance.js';
 import { XML_KT } from './xml.js';
@@ -32,7 +33,7 @@ import { MESSAGES, versionDe } from '../../i18n/messages.js';
 import { simplifier } from '../../analyse/elements.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Action, Application, Ecran, SourceRI, ThemeRI } from '../../ri/types.js';
-import { listesChangeesSurPlace, sousActions } from '../../ri/actions.js';
+import { finitToujours, listesChangeesSurPlace, nomsChanges, sousActions } from '../../ri/actions.js';
 import { contenuBinaire } from '../binaire.js';
 import { cheminsDesPages } from '../web/projet.js';
 import { COULEURS_CSS } from '../web/styles.js';
@@ -749,6 +750,9 @@ function moduleAppareil(application: Application, options: OptionsAndroid, appar
 /** L'identifiant de l'application : celui donné par --identifiant, sinon « local.humalis.<nom> ». */
 export const identifiantDe = (nom: string, donne?: string): string => identifiantAndroid(donne ?? `local.humalis.${simplifier(nom) || 'application'}`);
 
+/** Le type Kotlin d'un paramètre « nombre entier » (src/cibles/commun/entiers-natifs.ts). */
+const TYPES_ENTIERS_KOTLIN = { entier: 'Long', entierOuRien: 'Long?', listeEntiers: 'List<Long>' } as const;
+
 export function genererProjetAndroid(complete: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   // Le téléphone n'a que ses pages ; celles de la montre et de la télévision vont dans leur module.
   const application = pourAppareil(complete, options.appareil);
@@ -796,7 +800,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   const ressources = new Map<string, string>();
   const icones = new Set<string>();
   const partages = new Map(application.partages.map((p) => [p.nom, `Partage.${nomKotlin(p.nom)}`]));
-  const fonctions = new Map(application.fonctions.map((f) => [f.nom, f.parametres.length]));
+  const fonctions = fonctionsConnues(application);
   // Le CSS commun (facultatif), puis les feuilles « sur application », puis celles « sur android ».
   // Un style natif (.kt, .swift, .xaml) n'est pas du CSS : il n'est pas traduit.
   const feuilles = application.fichiersStyle.filter((f) => langueDuStyle(f.chemin) === 'css').flatMap((f) => {
@@ -881,7 +885,12 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     }
     for (const f of application.fonctions) {
       const enPlace = listesChangeesSurPlace(f.parametres.map((p) => p.nom), f.corps);
-      const portee: Portee = { variables: new Map([...partages, ...f.parametres.map((p) => [p.nom, nomKotlin(p.nom)] as [string, string])]), champs: new Map(), fonctions, etatsRequetes: new Set(), enPlace };
+      const changes = nomsChanges(f.corps);
+      // « (nombre entier) » : un Long (Long?, List<Long>) dans la signature, converti par celui qui appelle ; un
+      // paramètre que la fonction change reste souple.
+      const natifs = signatureNative(f);
+      const typeParametre = (nom: string) => { const genre = natifs.get(nom); return genre ? TYPES_ENTIERS_KOTLIN[genre] : 'Any?'; };
+      const portee: Portee = { variables: new Map([...partages, ...f.parametres.map((p) => [p.nom, nomKotlin(p.nom)] as [string, string])]), champs: new Map(), fonctions, etatsRequetes: new Set(), enPlace, entiers: entiersDuCorps(natifs) };
       const valeurs = new Valeurs(portee, (quoi) => refuser(f.ligne, `${quoi} ne se traduit pas en Kotlin`));
       // Une fonction qui attend (niveau 5) : « suspend », et la tâche en cours en dernier paramètre.
       valeurs.tache = f.attend ? 'tacheHumalis' : undefined;
@@ -893,6 +902,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
         allerAncre: () => undefined,
         clesChamps: new Map(),
         refuser: (m) => refuser(f.ligne, `${m} dans une fonction`),
+        retourEntier: retourEntier(f),
       });
       const corps = new EcrivainKotlin();
       corps.indenter(() => actions.ecrire(corps, f.corps, { fonction: true }));
@@ -900,25 +910,24 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       if (/\b(Serveur|Session|portee|nav|confirmer)\b/.test(texte)) refuser(f.ligne, `la fonction « ${f.nom} » appelle le serveur ou change de page ; une fonction calcule seulement une valeur`);
       if (f.suite) {
         // Une suite paresseuse : « sequence { yield(…) } », calculée à la demande.
-        e.ligne(`fun ${nomKotlin(f.nom)}(${f.parametres.map((p) => `${nomKotlin(p.nom)}: Any?`).join(', ')}): Sequence<Any?> = sequence {`);
-        for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`    entierHumalis(${nomKotlin(p.nom)}, ${chaineKotlin(`la fonction « ${f.nom} » (${p.nom})`)})`);
+        e.ligne(`fun ${nomKotlin(f.nom)}(${f.parametres.map((p) => `${nomKotlin(p.nom)}: ${typeParametre(p.nom)}`).join(', ')}): Sequence<Any?> = sequence {`);
         for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`    bornesHumalis(${nomKotlin(p.nom)}, ${p.type.bornes.min}.0, ${p.type.bornes.max}.0, ${chaineKotlin(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
-        const changes = nomsChanges(f.corps);
         for (const p of f.parametres) if (changes.has(p.nom)) e.ligne(`    var ${nomKotlin(p.nom)} = ${enPlace.has(p.nom) ? `copieListe(${nomKotlin(p.nom)})` : nomKotlin(p.nom)}`);
         e.ligne(texte.trimEnd());
         e.ligne('}');
         e.ligne();
         continue;
       }
-      e.ligne(`${f.attend ? 'suspend ' : ''}fun ${nomKotlin(f.nom)}(${[...f.parametres.map((p) => `${nomKotlin(p.nom)}: Any?`), ...(avecTaches ? ['tacheHumalis: TacheHumalis? = null'] : f.attend ? ['tacheHumalis: Any? = null'] : [])].join(', ')}): Any? {`);
-      // « (nombre entier) » : vérifié à l'entrée.
-      for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`    entierHumalis(${nomKotlin(p.nom)}, ${chaineKotlin(`la fonction « ${f.nom} » (${p.nom})`)})`);
+      const rendLong = rendEntierNatif(f);
+      e.ligne(`${f.attend ? 'suspend ' : ''}fun ${nomKotlin(f.nom)}(${[...f.parametres.map((p) => `${nomKotlin(p.nom)}: ${typeParametre(p.nom)}`), ...(avecTaches ? ['tacheHumalis: TacheHumalis? = null'] : f.attend ? ['tacheHumalis: Any? = null'] : [])].join(', ')}): ${rendLong ? 'Long' : 'Any?'} {`);
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`    bornesHumalis(${nomKotlin(p.nom)}, ${p.type.bornes.min}.0, ${p.type.bornes.max}.0, ${chaineKotlin(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
       // Un paramètre que la fonction change devient une variable locale ; une liste changée sur place, une copie à elle.
-      const changes = nomsChanges(f.corps);
       for (const p of f.parametres) if (changes.has(p.nom)) e.ligne(`    var ${nomKotlin(p.nom)} = ${enPlace.has(p.nom) ? `copieListe(${nomKotlin(p.nom)})` : nomKotlin(p.nom)}`);
       e.ligne(texte.trimEnd());
-      if (f.corps.at(-1)?.type !== 'rendre') e.ligne('    return null');
+      // Une fonction qui rend un Long et dont un chemin finit sans « rendre » : l'erreur le dit (jamais « null »).
+      if (rendLong) {
+        if (!finitToujours(f.corps)) e.ligne(`    throw IllegalStateException(${chaineKotlin(`la fonction « ${f.nom} » doit rendre un nombre entier ; elle a fini sans rien rendre.`)})`);
+      } else if (f.corps.at(-1)?.type !== 'rendre') e.ligne('    return null');
       e.ligne('}');
       e.ligne();
     }
@@ -1300,14 +1309,4 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   fichiers.set(MARQUE_ANDROID, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('LISEZMOI.md', lisezmoi(nom, identifiant, serveur) + lisezmoiFormes(application) + (avecSon3d ? lisezmoiSon3d('ses sources sont téléchargées une fois à la compilation, vérifiées par leur empreinte SHA-256 et compilées par CMake dans la bibliothèque `sonhumalis`, avec leur licence.') : '') + (modules.length ? `\n## La montre et la télévision\n\n${modules.map((m) => (m === 'montre' ? '- `montre/` : l\'application Wear OS (Compose for Wear OS), pour Wear OS 3 et plus.' : '- `tele/` : l\'application Android TV (Compose for TV), menée à la télécommande.')).join('\n')}\n\n\`gradle assembleDebug\` construit les ${modules.length + 1} applications ; chacune s'installe sur son appareil.\n` : ''));
   return { fichiers, diagnostics };
-}
-
-/** Les noms qu'une suite d'actions change (« changer », « ajouter », « retirer ») : un paramètre changé devient une variable. */
-function nomsChanges(actions: Action[], noms = new Set<string>()): Set<string> {
-  for (const a of actions) {
-    if (a.type === 'affectation') noms.add(a.nom);
-    if (a.type === 'ajout' || a.type === 'retrait') noms.add(a.liste);
-    for (const liste of sousActions(a)) nomsChanges(liste, noms);
-  }
-  return noms;
 }

@@ -518,7 +518,7 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
     contextes: ['tournure'],
     cibles: partout('un nombre vérifié sans virgule'),
     couvre: [],
-    description: 'Un type de paramètre ou de retour : « (nombre entier) », « rend nombre entier ». Un nombre à virgule écrit tel quel est refusé à la compilation ; sinon, il est vérifié à l’exécution. Sur iPhone, iPad et Mac, c’est un vrai Int : « + », « - », « * » entre entiers restent exacts.',
+    description: 'Un type de paramètre ou de retour : « (nombre entier) », « rend nombre entier ». Un nombre à virgule écrit tel quel est refusé à la compilation ; sinon, il est vérifié à l’exécution. Sur iPhone, iPad, Mac, Android et Windows, c’est un vrai entier de 64 bits (Int, Long, long) : « + », « - », « * », « quotient » et « reste » entre entiers restent exacts.',
     exemple: 'fonction suivant avec rang (nombre entier) rend nombre entier :\n    rendre rang + 1\n\nprogramme :\n    afficher suivant(3)',
     statut: 'supporte',
     etape: 9,

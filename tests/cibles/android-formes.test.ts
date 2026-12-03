@@ -185,7 +185,7 @@ describe('cible Android — les formes d’application spéciales', () => {
     expect(f.get('app/src/main/res/values/formes.xml')).toContain('<item>Voir $produit</item>');
     const formes = kt(f, 'Formes');
     expect(formes).toContain('suspend fun commandeVocale1(nav: NavHostController) {');
-    expect(formes).toContain('Voix.dire("Votre solde est de ${formaterNombre(nombre(Partage.solde))} €")');
+    expect(formes).toContain('Voix.dire("Votre solde est de ${formaterNombre(Partage.solde)} €")');
     expect(formes).toContain('suspend fun commandeVocale2(nav: NavHostController, produit: Any?) {');
     expect(formes).toContain('val produit = intent.getStringExtra("produit") ?: ""');
     expect(kt(f, 'Voix')).toContain('TextToSpeech');

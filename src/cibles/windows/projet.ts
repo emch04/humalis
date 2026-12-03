@@ -1,3 +1,4 @@
+import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { FICHIER_ICONE_WINDOWS } from './icone.js';
 import { utilisePersistance, utiliseXml } from '../../ri/actions.js';
 import { PAQUET_RUNTIME_SON_WINDOWS, PAQUET_SON_WINDOWS, son3dCs } from './son3d.js';
@@ -215,7 +216,7 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
   e.ligne();
   e.ligne('public static class Fonctions');
   e.ligne('{');
-  const fonctions = new Map(application.fonctions.map((f) => [f.nom, f.parametres.length]));
+  const fonctions = fonctionsConnues(application);
   // Dans un projet qui lance des tâches, chaque fonction reçoit la tâche en cours en dernier (Taches.cs).
   const avecTaches = utiliseTaches(application);
   e.indenter(() => {
@@ -228,24 +229,28 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
       const variables = new Map(partages);
       for (const p of f.parametres) variables.set(p.nom, { lire: nomCs(p.nom), locale: nomCs(p.nom) });
       const enPlace = listesChangeesSurPlace(f.parametres.map((p) => p.nom), f.corps);
-      const x = new ExpressionsCs({ variables, champs: new Map(), fonctions, enPlace }, (quoi) => refuser(quoi));
+      // « (nombre entier) » : un long (long?) dans la signature, converti par celui qui appelle ; une liste d'entiers
+      // reste une Liste (de long) ; un paramètre que la fonction change reste souple.
+      const natifs = signatureNative(f);
+      const typeParametre = (nom: string) => ({ entier: 'long', entierOuRien: 'long?' } as Record<string, string>)[natifs.get(nom) ?? ''] ?? 'object?';
+      const x = new ExpressionsCs({ variables, champs: new Map(), fonctions, enPlace, entiers: entiersDuCorps(natifs) }, (quoi) => refuser(quoi));
       // Une fonction qui attend (niveau 5) : « async Task<object?> », et la tâche en cours en dernier paramètre.
       x.tache = f.attend ? 'tacheHumalis' : undefined;
-      const actions = new EcrivainActions({ x, refuser, etatsRequetes: new Set(), fenetres: new Set(), dansUnePage: false });
+      const actions = new EcrivainActions({ x, refuser, etatsRequetes: new Set(), fenetres: new Set(), dansUnePage: false, retourEntier: retourEntier(f) });
       e.ligne(`/// <summary>« fonction ${commentaireCs(f.nom)} » (ligne ${f.ligne}).</summary>`);
-      const retourCs = f.suite ? 'IEnumerable<object?>' : f.attend ? 'async Task<object?>' : 'object?';
-      e.ligne(`public static ${retourCs} ${nomMethode(f.nom)}(${[...f.parametres.map((p) => `object? ${nomCs(p.nom)}`), ...(f.suite ? [] : avecTaches ? ['TacheHumalis? tacheHumalis = null'] : f.attend ? ['object? tacheHumalis = null'] : [])].join(', ')})`);
+      const rendLong = rendEntierNatif(f);
+      const retourCs = f.suite ? 'IEnumerable<object?>' : f.attend ? 'async Task<object?>' : rendLong ? 'long' : 'object?';
+      e.ligne(`public static ${retourCs} ${nomMethode(f.nom)}(${[...f.parametres.map((p) => `${typeParametre(p.nom)} ${nomCs(p.nom)}`), ...(f.suite ? [] : avecTaches ? ['TacheHumalis? tacheHumalis = null'] : f.attend ? ['object? tacheHumalis = null'] : [])].join(', ')})`);
       e.ligne('{');
       e.indenter(() => {
         ligne = f.ligne;
         // Une liste reçue que la fonction change sur place est d'abord recopiée : celle de l'appelant ne bouge pas.
         for (const p of f.parametres) if (enPlace.has(p.nom)) e.ligne(`${nomCs(p.nom)} = V.Copie(${nomCs(p.nom)});`);
-        // « (nombre entier) » : vérifié à l'entrée.
-        for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`V.Entier(${nomCs(p.nom)}, ${chaineCs(`la fonction « ${f.nom} » (${p.nom})`)});`);
         for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`V.Bornes(${nomCs(p.nom)}, ${p.type.bornes.min}d, ${p.type.bornes.max}d, ${chaineCs(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)});`);
         actions.ecrire(e, f.corps);
         if (f.suite) e.ligne('yield break;');
-        else if (!finitToujours(f.corps)) e.ligne('return null;');
+        // Une fonction qui rend un long et dont un chemin finit sans « rendre » : l'erreur le dit (jamais « null »).
+        else if (!finitToujours(f.corps)) e.ligne(rendLong ? `throw new InvalidOperationException(${chaineCs(`la fonction « ${f.nom} » doit rendre un nombre entier ; elle a fini sans rien rendre.`)});` : 'return null;');
       });
       e.ligne('}');
       e.ligne();
@@ -294,7 +299,7 @@ function partagesCs(application: Application, partages: Map<string, Lieu>): stri
   e.ligne();
   e.ligne('public static class Partage');
   e.ligne('{');
-  const x = new ExpressionsCs({ variables: partages, champs: new Map(), fonctions: new Map(application.fonctions.map((f) => [f.nom, f.parametres.length])) }, () => {});
+  const x = new ExpressionsCs({ variables: partages, champs: new Map(), fonctions: fonctionsConnues(application) }, () => {});
   e.indenter(() => {
     for (const p of application.partages) {
       const depart = p.facultatif ? '(object?)null' : x.expr(p.initiale);
@@ -542,7 +547,7 @@ export function genererProjetWindows(application: Application, options: OptionsW
   const ctx: ContexteWindows = {
     partages,
     ...(options.mesurer ? { mesurer: true } : {}),
-    fonctions: new Map(application.fonctions.map((f) => [f.nom, f.parametres.length])),
+    fonctions: fonctionsConnues(application),
     composants: new Map(application.composants.map((c) => [c.nom, c])),
     natifs,
     stylesNatifs,

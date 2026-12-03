@@ -503,12 +503,21 @@ export class Valeurs {
       }
       case 'generaliste':
         return this.generaliste(valeur, attendu);
-      case 'operationNombre':
+      case 'operationNombre': {
+        // « quotient » et « reste » entre deux nombres entiers : des Int exacts, comme en Kotlin et en C#.
+        if (valeur.operation !== 'racine' && valeur.diviseur) {
+          const a = this.expr(valeur.valeur);
+          const b = this.expr(valeur.diviseur);
+          const entier = (e: Expr) => !e.opt && ((e.type.genre === 'nombre' && e.type.entier === true) || /^-?\d+$/.test(e.code.trim()));
+          const unVrai = (e: Expr) => e.type.genre === 'nombre' && e.type.entier === true;
+          if (entier(a) && entier(b) && (unVrai(a) || unVrai(b))) return { code: this.outil(`${valeur.operation}EntierHumalis`, `${a.code}, ${b.code}`), type: { genre: 'nombre', entier: true }, opt: false };
+        }
         return {
           code: valeur.operation === 'racine' ? this.outil('racineHumalis', this.nombre(valeur.valeur)) : this.outil(`${valeur.operation}Humalis`, `${this.nombre(valeur.valeur)}, ${this.nombre(valeur.diviseur!)}`),
           type: NOMBRE,
           opt: false,
         };
+      }
       case 'operationTexte': {
         const texte = this.texte(valeur.valeur);
         // En caractères Unicode, comme les autres cibles et les limites « texte de … caracteres ».
@@ -834,7 +843,8 @@ export class Valeurs {
     }
     if (p.pluriel) return `accorder(${this.versOpt(e, NOMBRE)}, ${chaineSwift(p.pluriel)}${en})`;
     if (p.format === 'date') return `formaterDate(${this.versOpt(e, TEXTE)}${en})`;
-    if (p.format === 'nombre') return `formaterNombre(${this.versOpt(e, NOMBRE)}${en})`;
+    // Un nombre entier (Int) s'écrit chiffre à chiffre, même au-delà de 2⁵³.
+    if (p.format === 'nombre') return `formaterNombre(${e.type.genre === 'nombre' && e.type.entier && !e.opt ? e.code : this.versOpt(e, NOMBRE)}${en})`;
     if (p.format === 'depuis') return `formaterDepuis(${this.versOpt(e, TEXTE)})`;
     if (p.format === 'Ko' || p.format === 'Mo') return `formaterTaille(${this.versOpt(e, NOMBRE)}, ${chaineSwift(p.format)}${en})`;
     if (p.format) return `formaterArgent(${this.versOpt(e, NOMBRE)}, .${p.format}${en})`;

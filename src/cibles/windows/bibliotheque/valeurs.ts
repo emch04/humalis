@@ -82,6 +82,8 @@ ${DECIMAUX_OCTETS_CS}
         null => false,
         bool b => b,
         double d => d != 0 && !double.IsNaN(d),
+        long l => l != 0,
+        int i => i != 0,
         string s => s.Length > 0,
         ICollection c => c.Count > 0,
         _ => true,
@@ -114,6 +116,27 @@ ${DECIMAUX_OCTETS_CS}
     public static object? Moins(object? a, object? b) => N(a) - N(b);
     public static object? Fois(object? a, object? b) => N(a) * N(b);
     public static object? Divise(object? a, object? b) => N(b) == 0 ? 0d : N(a) / N(b);
+
+    /// <summary>« + », « - », « * » entre nombres entiers (long) : exacts, et une erreur qui le dit au-delà du plus grand long.</summary>
+    public static long PlusEntier(long a, long b) { try { return checked(a + b); } catch (OverflowException) { throw Depassement("+"); } }
+    public static long MoinsEntier(long a, long b) { try { return checked(a - b); } catch (OverflowException) { throw Depassement("-"); } }
+    public static long FoisEntier(long a, long b) { try { return checked(a * b); } catch (OverflowException) { throw Depassement("*"); } }
+    static OverflowException Depassement(string operation) => new($"« {operation} » : le résultat dépasse le plus grand nombre entier (9 223 372 036 854 775 807).");
+
+    /// <summary>« quotient de a par b » entre nombres entiers : la division entière, arrondie vers zéro, exacte.</summary>
+    public static long QuotientEntier(long a, long b)
+    {
+        if (b == 0) throw new DivideByZeroException($"« quotient de {a} par 0 » : on ne divise pas par zéro.");
+        if (a == long.MinValue && b == -1) throw Depassement("quotient");
+        return a / b;
+    }
+
+    /// <summary>« reste de a par b » entre nombres entiers : le signe suit celui de a.</summary>
+    public static long ResteEntier(long a, long b)
+    {
+        if (b == 0) throw new DivideByZeroException($"« reste de {a} par 0 » : on ne divise pas par zéro.");
+        return b == -1 ? 0 : a % b;
+    }
 
     public static double Arrondi(object? v, int chiffres = 0) => Math.Round(N(v), chiffres, MidpointRounding.AwayFromZero);
 
@@ -158,6 +181,8 @@ ${DECIMAUX_OCTETS_CS}
         }
         if (a is Fiche || b is Fiche) return false;
         if (a is bool || b is bool) return B(a) == B(b);
+        // Deux nombres entiers : égaux chiffre à chiffre, même au-delà de 2⁵³.
+        if (a is long ea && b is long eb) return ea == eb;
         if (a is double || a is int || a is long || b is double || b is int || b is long) return EstNombre(a) && EstNombre(b) && N(a) == N(b);
         if (a is string || b is string) return T(a) == T(b);
         return Equals(a, b);
@@ -168,6 +193,7 @@ ${DECIMAUX_OCTETS_CS}
     /// <summary>Négatif, zéro ou positif : des nombres comparés comme des nombres, des textes dans l'ordre du français.</summary>
     public static int Comparer(object? a, object? b)
     {
+        if (a is long ea && b is long eb) return ea.CompareTo(eb);
         if ((a is double || a is null) && (b is double || b is null)) return N(a).CompareTo(N(b));
         if (EstNombre(a) && EstNombre(b)) return N(a).CompareTo(N(b));
         return string.Compare(T(a), T(b), Fr, CompareOptions.None);
@@ -557,12 +583,21 @@ ${DECIMAUX_OCTETS_CS}
         if (n < min || n > max) throw new ArgumentException($"{ou} un nombre entre {min} et {max} ; {Extrait(v)} n'y est pas.");
     }
 
-    /// <summary>« (nombre entier) » : vérifié à l'entrée d'une fonction.</summary>
-    public static void Entier(object? v, string ou)
+    /// <summary>Une valeur passée à un « (nombre entier) » ou rendue par « rend nombre entier » : un long ; une virgule est une erreur qui dit où.</summary>
+    public static long Entier(object? v, string ou)
     {
+        if (v is long l) return l;
+        if (v is int i) return i;
         var n = N(v);
-        if (n != Math.Floor(n) || double.IsInfinity(n)) throw new ArgumentException($"{ou} attend un nombre entier ; {Extrait(v)} n'en est pas un.");
+        if (n != Math.Floor(n) || double.IsInfinity(n) || Math.Abs(n) >= 9.2e18) throw new ArgumentException($"{ou} attend un nombre entier ; {Extrait(v)} n'en est pas un.");
+        return (long)n;
     }
+
+    /// <summary>« (nombre entier ou rien) » : rien reste rien.</summary>
+    public static long? EntierOuRien(object? v, string ou) => v is null ? null : Entier(v, ou);
+
+    /// <summary>« (liste de nombres entiers) » : une liste dont chaque élément est un long.</summary>
+    public static Liste ListeEntiers(object? v, string ou) => new(L(v).Select(e => (object?)Entier(e, ou)));
 
     /// <summary>« ensemble de l » : chaque valeur une fois, dans l'ordre où elle apparaît.</summary>
     public static Liste EnsembleDe(object? l)
@@ -1123,6 +1158,8 @@ ${DECIMAUX_OCTETS_CS}
 
     public static string Nombre(object? v)
     {
+        // Un nombre entier (long) : chaque chiffre exact, même au-delà de 2⁵³ (9 007 199 254 740 993).
+        if (v is long l) return l.ToString("#,##0", Langues.Culture);
         var d = N(v);
         return double.IsFinite(d) ? (Math.Abs(d) < 0.0005 ? 0.0 : d).ToString("#,##0.###", Langues.Culture) : "";
     }

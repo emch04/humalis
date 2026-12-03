@@ -9,6 +9,7 @@
  * charge », puis sa vue. Ce qui agit (tuile, partage, fichier, commande vocale, bouton) devient une fonction
  * Kotlin, écrite avec les mêmes actions que les pages.
  */
+import type { FonctionsConnues } from '../commun/entiers-natifs.js';
 import { simplifier } from '../../analyse/elements.js';
 import type { Action, Application, Ecran, NoeudVue, Valeur } from '../../ri/types.js';
 import { FORMES_LUCIDE } from '../icones-donnees.js';
@@ -33,7 +34,7 @@ export interface ContexteFormes {
   paquet: string;
   /** Les variables partagées : leur nom Humalis → `Partage.x`. */
   partages: Map<string, string>;
-  fonctions: ReadonlyMap<string, number>;
+  fonctions: FonctionsConnues;
   /** La route Kotlin d'une page, avec ses paramètres (expressions Kotlin) ; rien si elle n'existe pas ici. */
   route(page: string, parametres?: string[]): string | undefined;
   /** Les paramètres d'adresse d'une page. */
