@@ -1,11 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
-import { dossierDEssai } from './aide-installation.js';
+import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
 
 /**
  * Chaque magasin du serveur produit (sessions, jetons fermés, envois, liens de mot de passe, tâches, coffre,
@@ -29,18 +28,16 @@ describe('les magasins du serveur sur une vraie base SQLite', () => {
       writeFileSync(join(dossier, chemin), contenu);
     }
     writeFileSync(join(dossier, 'magasins.mjs'), SCENARIO);
-    // Les modules d'un autre essai de vrai serveur, s'ils sont déjà là ; sinon, ceux du projet produit.
-    const voisins = join(tmpdir(), 'humalis-attaques-groupes', 'node_modules');
-    if (!existsSync(join(dossier, 'node_modules'))) {
-      if (existsSync(join(voisins, 'typescript'))) symlinkSync(voisins, join(dossier, 'node_modules'));
-      else execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: dossier, stdio: 'pipe' });
-    }
+    // Les paquets du projet produit, à ses versions épinglées. Un ancien lien vers les modules d'un autre essai (des
+    // packs plus anciens, qui laissaient passer du code écrit pour eux seuls) est retiré.
+    const modules = join(dossier, 'node_modules');
+    if (existsSync(modules) && lstatSync(modules).isSymbolicLink()) rmSync(modules);
+    installerSiBesoin(dossier);
     try {
       execFileSync('npx', ['tsc'], { cwd: dossier, stdio: 'pipe', encoding: 'utf8' });
     } catch (erreur) {
-      // Seuls les modules des e-mails (le pack et SMTP) peuvent manquer aux modules empruntés : toute autre faute de types arrête l'essai.
-      const fautes = String((erreur as { stdout?: unknown }).stdout ?? erreur).split('\n').filter((l) => l.includes('error TS'));
-      expect(fautes.filter((l) => !l.includes("'@astratra/notify'") && !l.includes("'nodemailer'"))).toEqual([]);
+      // Toute faute de types arrête l'essai.
+      expect(String((erreur as { stdout?: unknown }).stdout ?? erreur).split('\n').filter((l) => l.includes('error TS'))).toEqual([]);
     }
     try {
       sortie = execFileSync('node', ['magasins.mjs'], { cwd: dossier, encoding: 'utf8', stdio: 'pipe' });

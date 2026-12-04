@@ -84,7 +84,7 @@ WEBAUTHN_ANDROID_APP=
 
 /** src/humalis/securite.ts */
 export const SECURITE = String.raw`import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
-import { createFieldCipher, createWebauthnService, hashRecoveryCode, type WebauthnStore } from '@astratra/security';
+import { createFieldCipher, createWebauthnService, fieldKeyIdOf, hashRecoveryCode, type WebauthnStore } from '@astratra/security';
 import type { SaasUser, UsersStore } from '@astratra/saas-kit';
 import type { Request, RequestHandler, Response } from 'express';
 import type { PoolPostgres } from './stockage.js';
@@ -125,6 +125,10 @@ export interface MagasinDouble {
   enregistrerCodes(compte: string, empreintes: string[]): Promise<void>;
   consommerCode(compte: string, empreinte: string): Promise<boolean>;
   compterCodes(compte: string): Promise<number>;
+  /** Tous les secrets chiffrés, pour les réécrire après un changement d'ENCRYPTION_KEY. */
+  secrets(): Promise<{ compte: string; secret: string }[]>;
+  /** Remplace le secret seulement s'il est encore celui qu'on a lu : un secret changé entre-temps n'est pas écrasé. */
+  remplacerSecret(compte: string, ancien: string, nouveau: string): Promise<boolean>;
 }
 export type MagasinCles = WebauthnStore & {
   retirer(compte: string, id: string): Promise<boolean>;
@@ -183,6 +187,15 @@ export function creerMagasinSecuriteMemoire(): MagasinSecurite {
       },
       async compterCodes(compte) {
         return codes.get(compte)?.size ?? 0;
+      },
+      async secrets() {
+        return [...lignes].map(([compte, l]) => ({ compte, secret: l.secret }));
+      },
+      async remplacerSecret(compte, ancien, nouveau) {
+        const l = lignes.get(compte);
+        if (!l || l.secret !== ancien) return false;
+        l.secret = nouveau;
+        return true;
       },
     },
     cles: {
@@ -288,6 +301,12 @@ export function creerMagasinSecuritePostgres(pool: PoolPostgres): MagasinSecurit
       async compterCodes(compte) {
         return Number((await q('SELECT count(*)::int AS n FROM humalis_double_auth_codes WHERE compte = $1', [compte])).rows[0]!.n);
       },
+      async secrets() {
+        return (await q('SELECT compte, secret FROM humalis_double_auth')).rows.map((l) => ({ compte: String(l.compte), secret: String(l.secret) }));
+      },
+      async remplacerSecret(compte, ancien, nouveau) {
+        return (await q('UPDATE humalis_double_auth SET secret = $3 WHERE compte = $1 AND secret = $2 RETURNING compte', [compte, ancien, nouveau])).rows.length === 1;
+      },
     },
     cles: {
       async getCredentialsForUser(compte) {
@@ -367,6 +386,72 @@ const codeDeSecours = () => {
   return brut.slice(0, 4) + '-' + brut.slice(4);
 };
 
+const deriverCle = (info: string, source: Buffer) => Buffer.from(hkdfSync('sha256', source, 'humalis', info, 32));
+const listeEnv = (texte: string | undefined) => (texte ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+
+/** Une clé de 32 octets, en base64 ou en hexadécimal ; null sinon. */
+function octetsDeCle(texte: string): Buffer | null {
+  const base64 = Buffer.from(texte, 'base64');
+  if (base64.length === 32) return base64;
+  const hex = Buffer.from(texte, 'hex');
+  return hex.length === 32 ? hex : null;
+}
+
+/**
+ * Les clés de la double authentification, dérivées d'ENCRYPTION_KEY, et pendant un changement de clé des anciennes
+ * (HUMALIS_COFFRE_ANCIENNES_CLES) ; null si ENCRYPTION_KEY manque ou est révoquée : tout reste fermé. La première
+ * chiffre, toutes relisent (createFieldCipher du pack). Une clé révoquée (HUMALIS_COFFRE_CLES_REVOQUEES, l'identifiant
+ * que le journal du coffre donne) n'entre pas : ce qu'elle a chiffré n'est plus lu.
+ */
+export function coffreDouble(env: Record<string, string | undefined> = process.env) {
+  const courante = octetsDeCle((env.ENCRYPTION_KEY ?? '').trim());
+  if (!courante) return null;
+  const revoquees = new Set(listeEnv(env.HUMALIS_COFFRE_CLES_REVOQUEES));
+  if (revoquees.has(fieldKeyIdOf(courante))) return null;
+  const vues = new Set<string>();
+  const cles = [courante, ...listeEnv(env.HUMALIS_COFFRE_ANCIENNES_CLES).map(octetsDeCle)].filter((octets): octets is Buffer => {
+    if (!octets) return false;
+    const id = fieldKeyIdOf(octets);
+    if (revoquees.has(id) || vues.has(id)) return false;
+    vues.add(id);
+    return true;
+  });
+  return {
+    chiffre: createFieldCipher({ keys: cles.map((octets) => ({ key: deriverCle('double-authentification', octets) })) }),
+    /** Les clés des empreintes des codes de secours, la courante d'abord : un code donné avant le changement passe encore. */
+    secours: cles.map((octets) => deriverCle('codes-de-secours', octets).toString('hex')),
+    anciennes: cles.length > 1,
+  };
+}
+
+const pluriel = (n: number, un: string, plusieurs: string) => n + ' ' + (n > 1 ? plusieurs : un);
+
+/**
+ * Au démarrage : réécrit avec la clé courante chaque secret qu'une ancienne clé a chiffré. Un secret qu'aucune clé ne
+ * lit (clé retirée trop tôt, ou révoquée) reste tel quel et se compte ; un secret changé entre-temps n'est pas écrasé.
+ */
+export async function reecrireSecretsDouble(magasin: MagasinSecurite, env: Record<string, string | undefined> = process.env): Promise<{ reecrits: number; illisibles: number }> {
+  const bilan = { reecrits: 0, illisibles: 0 };
+  const ouvert = coffreDouble(env);
+  if (!ouvert) return bilan;
+  if (listeEnv(env.HUMALIS_COFFRE_ANCIENNES_CLES).some((cle) => !octetsDeCle(cle))) console.warn('La double authentification : une clé de HUMALIS_COFFRE_ANCIENNES_CLES ne fait pas 32 octets (base64 ou hexadécimal) ; elle est ignorée.');
+  for (const { compte, secret } of await magasin.double.secrets()) {
+    let nouveau: string;
+    try {
+      if (!ouvert.chiffre.needsReencrypt(secret)) continue;
+      nouveau = ouvert.chiffre.reencrypt(secret);
+    } catch {
+      bilan.illisibles += 1;
+      continue;
+    }
+    if (await magasin.double.remplacerSecret(compte, secret, nouveau)) bilan.reecrits += 1;
+  }
+  if (bilan.reecrits > 0) console.log('La double authentification : ' + pluriel(bilan.reecrits, 'secret réécrit', 'secrets réécrits') + ' avec la clé courante.');
+  if (bilan.illisibles > 0) console.warn('La double authentification : ' + pluriel(bilan.illisibles, 'secret illisible', 'secrets illisibles') + " : ni ENCRYPTION_KEY ni HUMALIS_COFFRE_ANCIENNES_CLES ne les lisent (clé retirée ou révoquée). Ces comptes ne peuvent plus donner leur code : remets l'ancienne clé dans HUMALIS_COFFRE_ANCIENNES_CLES si elle n'a pas fui.");
+  if (ouvert.anciennes) console.log("La double authentification : les codes de secours donnés avant le changement de clé restent valables tant que HUMALIS_COFFRE_ANCIENNES_CLES est là ; ensuite, chacun en refait depuis son compte (son code à six chiffres suffit).");
+  return bilan;
+}
+
 class Refus extends Error {
   constructor(readonly statut: number, message: string, readonly plus: Record<string, unknown> = {}) {
     super(message);
@@ -392,22 +477,21 @@ export function creerSecurite({
   env?: Record<string, string | undefined>;
   horloge?: () => number;
 }) {
-  const deriver = (info: string, source: Buffer) => Buffer.from(hkdfSync('sha256', source, 'humalis', info, 32));
-  const cleEtape = deriver('etape-double-authentification', Buffer.from(jwtSecret));
+  const cleEtape = deriverCle('etape-double-authentification', Buffer.from(jwtSecret));
 
-  /** La clé de chiffrement, dérivée pour cet usage ; null si ENCRYPTION_KEY manque : tout reste fermé. */
-  const coffre = () => {
-    const brut = (env.ENCRYPTION_KEY ?? '').trim();
-    const base64 = Buffer.from(brut, 'base64');
-    const hex = Buffer.from(brut, 'hex');
-    const octets = base64.length === 32 ? base64 : hex.length === 32 ? hex : null;
-    if (!octets) return null;
-    return { chiffre: createFieldCipher({ key: deriver('double-authentification', octets) }), secours: deriver('codes-de-secours', octets).toString('hex') };
-  };
+  /** Les clés, relues à chaque fois (un changement du .env sert au redémarrage) ; fermé sans ENCRYPTION_KEY. */
   const coffreOuvert = () => {
-    const ouvert = coffre();
+    const ouvert = coffreDouble(env);
     if (!ouvert) throw new Refus(503, "la double authentification n'est pas réglée sur ce serveur (ENCRYPTION_KEY)");
     return ouvert;
+  };
+  /** Le secret en clair ; un secret dont la clé a été retirée ou révoquée n'est pas lu, et ce n'est pas une erreur de la personne. */
+  const lireSecret = (ouvert: NonNullable<ReturnType<typeof coffreDouble>>, secret: string) => {
+    try {
+      return Buffer.from(ouvert.chiffre.decrypt(secret), 'hex');
+    } catch {
+      throw new Refus(503, "le secret de ce compte n'est plus lisible sur ce serveur : la clé qui l'a chiffré a été retirée ou révoquée (HUMALIS_COFFRE_ANCIENNES_CLES)");
+    }
   };
 
   const signer = (texte: string) => createHmac('sha256', cleEtape).update(texte).digest('base64url');
@@ -450,13 +534,20 @@ export function creerSecurite({
     if (ligne.bloqueJusqua > horloge()) throw new Refus(429, 'trop de codes incorrects : réessayez dans quelques minutes');
     const texte = typeof code === 'string' ? code.replace(/\s/g, '') : '';
     if (CODE_SECOURS.test(texte)) {
-      if (await magasin.double.consommerCode(id, hashRecoveryCode(texte, ouvert.secours))) {
-        await magasin.double.remettre(id);
-        return;
+      // Un code donné avant un changement de clé : son empreinte vient d'une ancienne clé, encore listée.
+      for (const secours of ouvert.secours) {
+        if (await magasin.double.consommerCode(id, hashRecoveryCode(texte, secours))) {
+          await magasin.double.remettre(id);
+          return;
+        }
       }
     } else if (CODE_TOTP.test(texte)) {
-      const pas = pasDuCode(Buffer.from(ouvert.chiffre.decrypt(ligne.secret), 'hex'), texte, horloge());
-      if (pas !== null && (await magasin.double.consommerPas(id, pas))) return;
+      const pas = pasDuCode(lireSecret(ouvert, ligne.secret), texte, horloge());
+      if (pas !== null && (await magasin.double.consommerPas(id, pas))) {
+        // Le secret d'une ancienne clé est réécrit avec la courante.
+        if (ouvert.chiffre.needsReencrypt(ligne.secret)) await magasin.double.remplacerSecret(id, ligne.secret, ouvert.chiffre.reencrypt(ligne.secret));
+        return;
+      }
     }
     await magasin.double.echec(id, horloge() + BLOCAGE);
     throw new Refus(401, 'ce code est incorrect');
@@ -556,12 +647,12 @@ export function creerSecurite({
       if (ligne.actif) throw new Refus(409, 'la double authentification est déjà active sur ce compte');
       if (ligne.bloqueJusqua > horloge()) throw new Refus(429, 'trop de codes incorrects : réessayez dans quelques minutes');
       const code = (req.body as { code?: unknown } | undefined)?.code;
-      const pas = typeof code === 'string' && CODE_TOTP.test(code.trim()) ? pasDuCode(Buffer.from(ouvert.chiffre.decrypt(ligne.secret), 'hex'), code.trim(), horloge()) : null;
+      const pas = typeof code === 'string' && CODE_TOTP.test(code.trim()) ? pasDuCode(lireSecret(ouvert, ligne.secret), code.trim(), horloge()) : null;
       if (pas === null) {
         await magasin.double.echec(id, horloge() + BLOCAGE);
         throw new Refus(401, 'ce code est incorrect');
       }
-      const { codes, empreintes } = genererCodes(ouvert.secours);
+      const { codes, empreintes } = genererCodes(ouvert.secours[0]!);
       await magasin.double.activer(id, pas, empreintes);
       res.json({ codesSecours: codes });
     }),
@@ -570,7 +661,7 @@ export function creerSecurite({
       const ouvert = coffreOuvert();
       const id = moiDe(req);
       await verifierPourCompte(id, (req.body as { code?: unknown } | undefined)?.code);
-      const { codes, empreintes } = genererCodes(ouvert.secours);
+      const { codes, empreintes } = genererCodes(ouvert.secours[0]!);
       await magasin.double.enregistrerCodes(id, empreintes);
       res.json({ codesSecours: codes });
     }),
@@ -700,6 +791,52 @@ export function testsSecurite(serveur: ServeurRI, stockages: string): string {
     const ligne = await magasin.double.lire(String(entree.id));
     expect(JSON.stringify(ligne)).not.toContain(activation.body.secret);
     expect(JSON.stringify(ligne)).not.toContain(decoder(activation.body.secret).toString('hex'));
+  });
+
+  it('ENCRYPTION_KEY change sans coupure : le secret se réécrit au premier code, les codes de secours d\\'avant passent tant que l\\'ancienne clé est listée, une clé révoquée est refusée', async () => {
+    const ancienne = process.env.ENCRYPTION_KEY!;
+    const { app, entree, maintenant, magasin, entrer, codeIci, codesSecours } = await activer();
+    const avant = (await magasin.double.lire(String(entree.id)))!.secret;
+    try {
+      process.env.ENCRYPTION_KEY = Buffer.alloc(32, 10).toString('base64');
+      process.env.HUMALIS_COFFRE_ANCIENNES_CLES = ancienne;
+      maintenant.v += 30000;
+      expect((await entrer(codeIci())).status).toBe(200);
+      const apres = (await magasin.double.lire(String(entree.id)))!.secret;
+      expect(apres.split('.')[1]).not.toBe(avant.split('.')[1]);
+      expect((await entrer(codesSecours[0])).status).toBe(200);
+      // Révoquée : ce qu'elle a fait n'est plus accepté, même encore listée.
+      process.env.HUMALIS_COFFRE_CLES_REVOQUEES = fieldKeyIdOf(ancienne);
+      expect((await entrer(codesSecours[1])).status).toBe(401);
+      // Retirée : le secret, déjà réécrit, reste lu.
+      delete process.env.HUMALIS_COFFRE_ANCIENNES_CLES;
+      delete process.env.HUMALIS_COFFRE_CLES_REVOQUEES;
+      maintenant.v += 30000;
+      expect((await entrer(codeIci())).status).toBe(200);
+      void app;
+    } finally {
+      process.env.ENCRYPTION_KEY = ancienne;
+      delete process.env.HUMALIS_COFFRE_ANCIENNES_CLES;
+      delete process.env.HUMALIS_COFFRE_CLES_REVOQUEES;
+    }
+  });
+
+  it('un secret dont la clé a été retirée n\\'est pas lu : 503, sans compter d\\'erreur contre la personne', async () => {
+    const ancienne = process.env.ENCRYPTION_KEY!;
+    const { maintenant, entrer, codeIci } = await activer();
+    try {
+      process.env.ENCRYPTION_KEY = Buffer.alloc(32, 11).toString('base64');
+      maintenant.v += 30000;
+      for (let i = 0; i < 6; i++) {
+        const refus = await entrer(codeIci());
+        expect(refus.status).toBe(503);
+        expect(refus.body.erreur).toContain('HUMALIS_COFFRE_ANCIENNES_CLES');
+      }
+      process.env.ENCRYPTION_KEY = ancienne;
+      expect((await entrer(codeIci())).status).toBe(200);
+    } finally {
+      process.env.ENCRYPTION_KEY = ancienne;
+    }
   });`);
   }
   if (serveur.connexionCleAcces) {
@@ -721,12 +858,12 @@ export function testsSecurite(serveur: ServeurRI, stockages: string): string {
 import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createMemoryUsersStore, type UsersStore } from '@astratra/saas-kit';
-import { hashPassword } from '@astratra/security';
+import { fieldKeyIdOf, hashPassword } from '@astratra/security';
 import { creerServeur } from '../src/serveur.js';
 import { creerMagasinSecuriteMemoire, codeDuPas, enBase32 } from '../src/humalis/securite.js';
 import { creerStockageMemoire } from '../src/humalis/stockage.js';
 
-void codeDuPas; void enBase32;
+void codeDuPas; void enBase32; void fieldKeyIdOf;
 const MOT_DE_PASSE = 'Essai-Solide-2026!';
 process.env.ENCRYPTION_KEY = Buffer.alloc(32, 9).toString('base64');
 
@@ -751,6 +888,22 @@ ${stockages}
   const connexion = await request(app).post('/auth/login').send({ email: 'awa@exemple.cd', password: MOT_DE_PASSE }).expect(200);
   return { app, magasin, maintenant, entree: { Authorization: \`Bearer \${connexion.body.data.token}\`, id: String(compte?.id) } as Record<string, string> };
 }
+
+/** Un compte dont la double authentification est active ; entrer(code) se connecte en deux étapes. */
+async function activer() {
+  const prepare = await preparer();
+  const { app, entree, maintenant } = prepare;
+  const activation = await request(app).post('/auth/double/activer').set(entree).send({ motDePasse: MOT_DE_PASSE }).expect(200);
+  const secret = decoder(activation.body.secret);
+  const codeIci = () => codeDuPas(secret, Math.floor(maintenant.v / 30000));
+  const confirme = await request(app).post('/auth/double/confirmer').set(entree).send({ code: codeIci() }).expect(200);
+  const entrer = async (code: string) => {
+    const { jeton } = (await request(app).post('/auth/login').send({ email: 'awa@exemple.cd', password: MOT_DE_PASSE }).expect(200)).body.data;
+    return request(app).post('/auth/double/verifier').send({ jeton, code });
+  };
+  return { ...prepare, codeIci, entrer, codesSecours: confirme.body.codesSecours as string[] };
+}
+void activer;
 
 describe('la sécurité des comptes', () => {
 ${blocs.join('\n\n')}

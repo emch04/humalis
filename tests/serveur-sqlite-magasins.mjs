@@ -68,6 +68,12 @@ await sec.double.enregistrerCodes('u1', ['x', 'y']); assert.equal(await sec.doub
 for (let i = 0; i < 6; i++) await sec.double.echec('u1', 99999);
 assert.ok((await sec.double.lire('u1')).bloqueJusqua === 99999);
 await sec.double.remettre('u1'); assert.equal((await sec.double.lire('u1')).bloqueJusqua, 0);
+// Un changement d'ENCRYPTION_KEY : tous les secrets se relisent, et un secret se remplace seulement s'il n'a pas changé.
+assert.deepEqual((await sec.double.secrets()).filter((l) => l.compte === 'u1'), [{ compte: 'u1', secret: 'secret' }]);
+assert.equal(await sec.double.remplacerSecret('u1', 'pas-le-bon', 'nouveau'), false);
+assert.equal(await sec.double.remplacerSecret('u1', 'secret', 'nouveau'), true);
+assert.deepEqual(await sec.double.lire('u1'), { secret: 'nouveau', actif: true, dernierPas: 11, echecs: 0, bloqueJusqua: 0 });
+assert.equal(await sec.double.remplacerSecret('absent', 'secret', 'nouveau'), false);
 await sec.double.retirer('u1'); assert.equal(await sec.double.lire('u1'), null); assert.equal(await sec.double.compterCodes('u1'), 0);
 ok('double authentification');
 await sec.cles.saveCredential('u1', { credentialID: 'k1', publicKey: 'pk', counter: 0 });
