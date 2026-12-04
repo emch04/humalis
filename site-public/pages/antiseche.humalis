@@ -1194,10 +1194,6 @@ page "antiseche" a l'adresse "/antiseche" :
                         humalis compile mots.humalis --cible programme --sortie mots
                         node mots/programme.mjs texte.txt
                         humalis lancer mots.humalis -- texte.txt
-                bloc avec style "aide-entree" :
-                    texte "Produire le site en React" en anglais "Build the site with React" avec style "aide-besoin"
-                    code terminal :
-                        humalis compile mon-projet.humalis --cible web --moteur react --sortie mon-site
         bloc avec ancre "pieges" et style "aide-section" :
             soustitre "Les pièges" en anglais "Common traps"
             bloc avec style "aide-entrees" :
