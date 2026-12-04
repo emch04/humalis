@@ -132,6 +132,12 @@ describe('cible Android — les formes d’application spéciales', () => {
     const tele = 'tele/src/main/java/local/humalis/essai/tele';
     expect(f.get(`${tele}/PageSalon.kt`)).toContain('"Télé"');
     expect(f.get(`${tele}/MainActivity.kt`)).toContain('CadreTele { ApplicationHumalis() }');
+    // Essai du 4 déc. sur Android TV (API 34) : les marges de sécurité étaient blanches autour d'une page sombre (le thème
+    // clair par défaut de Compose for TV). Elles prennent maintenant le fond de l'application, dans les deux modes.
+    const cadre = f.get(`${tele}/CadreTele.kt`)!;
+    expect(cadre).toContain('ThemeHumalis {');
+    expect(cadre).toContain('.background(MaterialTheme.colorScheme.background)');
+    expect(cadre).not.toContain('androidx.tv.material3.MaterialTheme');
     expect(f.get('tele/build.gradle.kts')).toContain('androidx.tv:tv-material:');
     expect(f.get('tele/src/main/AndroidManifest.xml')).toContain('android.intent.category.LEANBACK_LAUNCHER');
     expect(f.get('tele/src/main/AndroidManifest.xml')).toContain('android:banner="@drawable/banniere_tele"');
