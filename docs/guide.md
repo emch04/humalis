@@ -4960,6 +4960,8 @@ et `HUMALIS_APNS_CLE`, `HUMALIS_APNS_CLE_ID`, `HUMALIS_APNS_EQUIPE` et
 les notifications passent par Firebase Cloud Messaging : compile l'application avec
 `--firebase google-services.json` (téléchargé depuis la console Firebase), et donne au
 serveur `HUMALIS_FCM_COMPTE`, le fichier JSON du compte de service (tel quel ou en base 64).
+Un compte garde vingt appareils (`HUMALIS_APPAREILS_MAX`) : au-delà, le plus ancien cède sa
+place. Les envois partent par petits lots.
 
 Avec `et boutons "Accepter" et "Refuser"` (trois au plus), la notification porte ses
 boutons : sur l'iPhone, une catégorie `humalis.boutons.Accepter|Refuser` ; sur Android, un

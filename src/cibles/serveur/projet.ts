@@ -500,6 +500,8 @@ HUMALIS_APNS_SUJET=
 HUMALIS_APNS_HOTE=
 # Android : le fichier JSON du compte de service Firebase (tel quel ou en base 64).
 HUMALIS_FCM_COMPTE=
+# Le nombre d'appareils qu'un compte garde pour ses notifications (20 par défaut) : au-delà, le plus ancien cède sa place.
+HUMALIS_APPAREILS_MAX=
 `;
 
 /** « connexion apple » : les identifiants publics donnés par Apple (pas des secrets). */

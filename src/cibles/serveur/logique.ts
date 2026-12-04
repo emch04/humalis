@@ -337,8 +337,40 @@ async function envoyerFCM(jeton: string, contenu: object): Promise<number> {
 /** Un champ de fiche écrit dans le texte d'une notification (« {alerte.texte} ») : rien plutôt que « undefined », une liste en « a, b » (comme dans humalis/logique.ts). */
 export const enTexte = (valeur: unknown): string => (valeur === null || valeur === undefined ? '' : Array.isArray(valeur) ? valeur.map((v) => (v === null || v === undefined ? '' : String(v))).filter(Boolean).join(', ') : String(valeur));
 
+/**
+ * Un compte garde au plus ce nombre d'appareils (HUMALIS_APPAREILS_MAX, vingt par défaut) : au-delà, le plus ancien cède
+ * sa place. Sans plafond, un seul compte en inscrivait des milliers, et chaque notification ouvrait autant de connexions
+ * sortantes, toutes en même temps (revue de sécurité de la 4.0.0, R400-Z10-5).
+ */
+const APPAREILS_MAX = ((n) => (Number.isSafeInteger(n) && n >= 1 ? n : 20))(Number(process.env.HUMALIS_APPAREILS_MAX));
+/** Les envois vers les services de notification partent par petits lots, quel que soit le nombre de destinataires. */
+const ENVOIS_ENSEMBLE = 8;
+let envoisEnCours = 0;
+const envoisEnAttente: (() => void)[] = [];
+async function aSonTour<T>(envoyer: () => Promise<T>): Promise<T> {
+  // Une place libérée passe directement au suivant de la file : jamais plus de ENVOIS_ENSEMBLE envois à la fois.
+  if (envoisEnCours >= ENVOIS_ENSEMBLE) await new Promise<void>((place) => envoisEnAttente.push(place));
+  else envoisEnCours++;
+  try {
+    return await envoyer();
+  } finally {
+    const suivant = envoisEnAttente.shift();
+    if (suivant) suivant();
+    else envoisEnCours--;
+  }
+}
+
 export function creerNotifications({ usersStore, appareils }: { usersStore: UsersStore; appareils: Stockage }) {
-  const envoyerA = async (appareil: Enregistrement, n: Notification): Promise<void> => {
+  /** Les appareils d'un compte, du plus ancien au plus récent ; ceux d'avant le plafond n'ont pas de date : les plus anciens. */
+  const appareilsDe = async (compte: string): Promise<Enregistrement[]> =>
+    (await appareils.lister({ egal: { compte } })).map((appareil, rang) => ({ appareil, rang })).sort((a, b) => Number(a.appareil.le ?? 0) - Number(b.appareil.le ?? 0) || a.rang - b.rang).map(({ appareil }) => appareil);
+  /** Après une inscription : au-delà du plafond, les plus anciens appareils du compte sont oubliés. */
+  const garderLesDerniers = async (compte: string): Promise<void> => {
+    const tous = await appareilsDe(compte);
+    for (const ancien of tous.slice(0, Math.max(0, tous.length - APPAREILS_MAX))) await appareils.supprimer(ancien.id);
+  };
+
+  const envoyerA = (appareil: Enregistrement, n: Notification): Promise<void> => aSonTour(async () => {
     try {
       if (appareil.genre === 'apple') {
         const statut = await envoyerApple(String(appareil.cle), n);
@@ -365,10 +397,10 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
       if (statut === 404 || statut === 410) await appareils.supprimer(appareil.id);
       else console.error('Une notification n\'est pas partie :', erreur instanceof Error ? erreur.message : erreur);
     }
-  };
+  });
 
   const aUnCompte = async (compte: string, n: Notification): Promise<void> => {
-    await Promise.all((await appareils.lister({ egal: { compte } })).map((a) => envoyerA(a, n)));
+    await Promise.all((await appareilsDe(compte)).slice(-APPAREILS_MAX).map((a) => envoyerA(a, n)));
   };
 
   /** Les comptes de ces rôles ; avec un groupe, seulement ceux de ce groupe. */
@@ -383,7 +415,7 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
 
   /** « mettre a jour activite » : le jeton de l'activité sur l'iPhone, un message de données sur Android. */
   const activiteAUnCompte = async (compte: string, nom: string): Promise<void> => {
-    await Promise.all((await appareils.lister({ egal: { compte } })).map(async (a) => {
+    await Promise.all((await appareilsDe(compte)).slice(-APPAREILS_MAX).map((a) => aSonTour(async () => {
       try {
         if (a.genre === 'activite' && a.nom === nom) {
           const statut = await envoyerActiviteApple(String(a.cle), nom);
@@ -396,7 +428,7 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
       } catch (erreur) {
         console.error('Une activité en direct n\'a pas été mise à jour :', erreur instanceof Error ? erreur.message : erreur);
       }
-    }));
+    })));
   };
 
   return {
@@ -416,7 +448,10 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
           return;
         }
         for (const ancien of await appareils.lister({ egal: { cle: corps.apple } })) await appareils.supprimer(ancien.id);
-        if (corps.fin !== true) await appareils.creer({ genre: 'activite', cle: corps.apple, nom: corps.nom, compte });
+        if (corps.fin !== true) {
+          await appareils.creer({ genre: 'activite', cle: corps.apple, nom: corps.nom, compte, le: Date.now() });
+          await garderLesDerniers(compte);
+        }
         res.status(corps.fin === true ? 200 : 201).json({ inscrit: corps.fin !== true });
       } catch (erreur) {
         next(erreur);
@@ -444,7 +479,8 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
           return;
         }
         for (const ancien of await appareils.lister({ egal: { cle: fiche.cle as string } })) await appareils.supprimer(ancien.id);
-        await appareils.creer({ ...fiche, compte });
+        await appareils.creer({ ...fiche, compte, le: Date.now() });
+        await garderLesDerniers(compte);
         res.status(201).json({ inscrit: true });
       } catch (erreur) {
         next(erreur);

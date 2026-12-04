@@ -59,6 +59,7 @@ serveur "comptoir" :
         seul admin peut modifier commande
         quand commande est cree :
             envoyer notification aux gerant avec titre "Nouvelle commande" et texte "{commande.nom}"
+            envoyer notification a commande.compte avec titre "Commande reçue" et texte "{commande.nom}"
     route "bons" :
         seul admin peut lire bon
         seul admin peut modifier bon
