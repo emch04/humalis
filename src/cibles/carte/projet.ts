@@ -34,13 +34,13 @@ interface Ecrit {
 }
 
 /** La place de la zone commune : les textes écrits, leur table, les files des canaux et des événements. */
-function zoneCommune(code: string, canaux: number, evenements: boolean): number {
+function zoneCommune(code: string, canaux: number, evenements: number): number {
   // Les noms des champs de fiches passent aussi par h_texte dans l’exécution C.
   const textes = [...code.matchAll(/(?:h_texte\(|\{ \.nom = )"((?:[^"\\]|\\.)*)"/g)].map((m) => Buffer.byteLength(m[1]!.replace(/\\[0-7]{3}/g, 'x').replace(/\\./g, 'x'), 'utf8'));
   let places = 256;
   while (places < textes.length * 2) places *= 2;
   const puissance = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(n, 16)));
-  return 4096 + 2 * places * 16 + textes.reduce((s, n) => s + puissance(n + 64), 0) + canaux * 2048 + (evenements ? 1024 : 0);
+  return 4096 + 2 * places * 16 + textes.reduce((s, n) => s + puissance(n + 64), 0) + canaux * 2048 + (evenements ? 1024 + 8 * evenements : 0);
 }
 
 function ecrireProgramme(application: Application, source: string, carte: Carte): Ecrit {
@@ -229,7 +229,7 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
     reserver('hc_pile_evenements', MEMOIRE.pileEvenements);
     memoire.push({ nom: 'les interruptions et les minuteries', zone: zoneEvenements, pile: MEMOIRE.pileEvenements });
   }
-  const commune = zoneCommune(ecrit, m.variables.filter((v) => v.sorte === 'canal').length, m.evenements.length > 0);
+  const commune = zoneCommune(ecrit, m.variables.filter((v) => v.sorte === 'canal').length, m.evenements.length);
   reserver('hc_zone_commune', commune);
   memoire.push({ nom: 'la zone commune (textes écrits, canaux)', zone: commune, pile: 0 });
   l.push('');

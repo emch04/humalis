@@ -108,7 +108,7 @@ describe.skipIf(!ccPresent)('R400-Z5-1 : un nombre qui n’en est pas un (NaN, i
       '>se connecter au wifi "Atelier" avec "cle"',
     );
     const pieges = Buffer.from([0x20, 0xff, 0xfe, 0xc3, 0x41, 0xe2, 0x82, 0x20, 0xf4, 0x90, 0x80, 0x80, 0xc0, 0xaf, 0xed, 0xa0, 0x80, 0x41, 0xf0]).toString('latin1');
-    const scenario = Buffer.from([`100 ms : messagerie station/commandes recoit "${pieges}"`, `200 ms : bluetooth ecrit nom = "${pieges}"`, 'fin a 1500 ms', ''].join('\n'), 'latin1').toString('latin1');
+    const scenario = Buffer.from([`100 ms : messagerie station/commandes recoit "${pieges}"`, `200 ms : bluetooth ecrit nom = "${pieges}"`, 'fin a 1500 ms', ''].join('\n'), 'latin1');
     const r = simuler(source, scenario);
     expect(r.stderr).not.toMatch(/AddressSanitizer|runtime error/);
     expect(r.stdout).toContain('messagerie → station/echo');

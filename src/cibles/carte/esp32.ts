@@ -1055,8 +1055,8 @@ static void hcs_interruption(void *p) {
 }
 
 static void hcs_minuterie(void *p) {
-  int e = (int)(intptr_t)p;
-  xQueueSend(hcs_evenements, &e, 0);
+  /* Un tour qui attend encore n'en ajoute pas un second : la file garde sa place pour les messages et les appels. */
+  hc_deposer_une_fois((int)(intptr_t)p);
 }
 
 void hcs_activer_evenements(const HMicrologiciel *m, void *file) {

@@ -335,7 +335,10 @@ bool hcs_ros_publier_champs(int publication);
 void hc_ros_recevoir(int recevoir, const double *valeurs, const double *liste, size_t nombre_liste);
 /** Rend faux si la valeur est refusée (NaN ou infini). */
 bool hc_ros_regler_parametre(int parametre, double valeur);
-void hc_ros_appeler(int service);
+/** Rend faux si l'appel n'a pas pu être mis dans la file des événements. */
+bool hc_ros_appeler(int service);
+/** Un événement au plus une fois dans la file (un message reçu, un appel, une minuterie) : rend faux si elle est pleine. */
+bool hc_deposer_une_fois(int evenement);
 /* Niveau 5, la carte : ses nœuds lancés, un message publié, l'état changé, la réponse d'un service, les moteurs arrêtés. */
 void hcs_ros_lancer(const HMicrologiciel *m);
 void hcs_ros_publier(int publication, const double *valeurs, const double *liste, size_t nombre_liste);
@@ -1202,8 +1205,7 @@ void hc_ros_signaler_reception(int r) {
   hcs_verrouiller();
   if (r < HC_RECEVOIRS) hc_ros_dernier[r] = hcs_maintenant();
   hcs_deverrouiller();
-  int e = hc_m->ros->recevoirs[r].evenement;
-  if (hc_file_evenements) hcs_deposer(hc_file_evenements, &e);
+  hc_deposer_une_fois(hc_m->ros->recevoirs[r].evenement);
 }
 
 bool hc_ros_regler_parametre(int p, double valeur) {
@@ -1219,9 +1221,22 @@ bool hc_ros_regler_parametre(int p, double valeur) {
   return true;
 }
 
-void hc_ros_appeler(int s) {
-  int e = hc_m->ros->services[s].evenement;
-  if (hc_file_evenements) hcs_deposer(hc_file_evenements, &e);
+bool hc_ros_appeler(int s) { return hc_deposer_une_fois(hc_m->ros->services[s].evenement); }
+
+/* Un message reçu, un appel de service ou une minuterie n'entre qu'une fois dans la file des événements : tant que son
+ * bloc n'a pas commencé, un nouveau message ne l'y remet pas (le bloc lira les dernières valeurs). Un flot de messages
+ * ne remplit donc plus la file, et l'appel d'un service (l'arrêt d'urgence) y trouve toujours sa place. Les
+ * interruptions, elles, s'empilent : un codeur compte chaque front. */
+#define HC_EN_ATTENTE 1024
+static bool hc_en_attente[HC_EN_ATTENTE];
+
+bool hc_deposer_une_fois(int e) {
+  if (!hc_file_evenements) return false;
+  if (e < 0 || e >= HC_EN_ATTENTE) return hcs_deposer(hc_file_evenements, &e);
+  if (__atomic_exchange_n(&hc_en_attente[e], true, __ATOMIC_ACQ_REL)) return true;
+  if (hcs_deposer(hc_file_evenements, &e)) return true;
+  __atomic_store_n(&hc_en_attente[e], false, __ATOMIC_RELEASE);
+  return false;
 }
 
 bool hc_ros_aucune(int r, int64_t microsecondes) {
@@ -1378,6 +1393,7 @@ static void hc_corps_evenements(void *argument) {
   for (;;) {
     int i;
     hcs_prendre(hc_file_evenements, &i);
+    if (i >= 0 && i < HC_EN_ATTENTE) __atomic_store_n(&hc_en_attente[i], false, __ATOMIC_RELEASE);
     const HEvenementCarte *e = &hc_m->evenements[i];
     hc_qui = e->description;
     hc_tache = NULL;
@@ -1399,12 +1415,14 @@ int hc_lancer(HMicrologiciel *m) {
   hc_relire_memorisees();
   /* La file des événements existe dès le démarrage : le Wi-Fi s'y annonce. */
   if (m->nombre_evenements) {
-    size_t place = hcs_place_file(16, sizeof(int));
+    /* Une place par événement (chacun n'y entre qu'une fois, sauf les interruptions), et 16 pour leurs rafales. */
+    size_t places = 16 + (size_t)m->nombre_evenements;
+    size_t place = hcs_place_file(places, sizeof(int));
     HZone *avant = hz_courante;
     hz_courante = &hz_commune;
     void *memoire = hz_allouer(place);
     hz_courante = avant;
-    hc_file_evenements = hcs_file(memoire, 16, sizeof(int));
+    hc_file_evenements = hcs_file(memoire, places, sizeof(int));
   }
   if (m->nom_bluetooth) hcs_bluetooth(m);
   /* Le démarrage : le bloc « micrologiciel », une fois. */

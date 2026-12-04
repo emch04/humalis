@@ -255,7 +255,12 @@ static void hr_service(const void *requete, void *reponse, void *contexte) {
   pthread_mutex_lock(&hr_attente_verrou);
   hr_repondu[s] = false;
   pthread_mutex_unlock(&hr_attente_verrou);
-  hc_ros_appeler(s);
+  /* La file pleine : « échec » tout de suite, plutôt qu'au bout de 5 s. */
+  if (!hc_ros_appeler(s)) {
+    hr_reponses[s].success = false;
+    rosidl_runtime_c__String__assign(&hr_reponses[s].message, "la file des événements est pleine : l'appel n'a pas été pris");
+    return;
+  }
   pthread_mutex_unlock(&hr_rcl);
   struct timespec limite;
   clock_gettime(CLOCK_REALTIME, &limite);
@@ -743,7 +748,8 @@ static void *hr_minuterie(void *p) {
   for (;;) {
     reveil += periode;
     hr_jusqua(reveil);
-    if (!hcs_deposer(hr_file_evenements, &i)) fprintf(stderr, "Minuterie : la file des événements est pleine, un tour est sauté.\n");
+    /* Une minuterie dont le tour précédent attend encore n'en ajoute pas un second (hc_deposer_une_fois). */
+    if (!hc_deposer_une_fois(i)) fprintf(stderr, "Minuterie : la file des événements est pleine, un tour est sauté.\n");
   }
   return NULL;
 }
