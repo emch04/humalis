@@ -87,15 +87,16 @@ beforeAll(() => {
 afterAll(() => rmSync(dossier, { recursive: true, force: true }));
 
 describe('R400-Z6-1 : une chaîne de fichiers « utiliser fichier » ne bloque pas le serveur de langage', () => {
-  it('le vrai serveur (humalis editeur --stdio) répond vite sur le premier fichier d’une chaîne de 400', async () => {
+  it('le vrai serveur (humalis editeur --stdio) répond vite sur le premier fichier d’une chaîne de 600', async () => {
     const ici = join(dossier, 'serveur');
     mkdirSync(ici);
-    chaine(ici, 400);
-    // Avant la correction : environ 27 s sur un Mac récent, à chaque frappe et à chaque survol.
-    const resultat = await diagnosticsDuServeur(ici, join(ici, nom('f', 0)), 30_000);
+    chaine(ici, 600);
+    // Avant la correction : environ 27 s pour 400 fichiers, une minute pour 600, à chaque frappe et à chaque survol ;
+    // après : 2 s sans autre charge, une dizaine sous la charge de la suite complète.
+    const resultat = await diagnosticsDuServeur(ici, join(ici, nom('f', 0)), 40_000);
     expect(resultat).not.toBe('bloque');
-    expect((resultat as { ms: number }).ms).toBeLessThan(6_000);
-  }, 40_000);
+    expect((resultat as { ms: number }).ms).toBeLessThan(20_000);
+  }, 60_000);
 
   it('chaque fichier de la chaîne n’est lu qu’un petit nombre de fois (diagnostics et index de l’éditeur)', () => {
     const ici = join(dossier, 'lectures');
