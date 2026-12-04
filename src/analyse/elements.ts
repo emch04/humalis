@@ -150,7 +150,9 @@ export class ElementsPage {
         : undefined;
 
     if (noeud.nom !== undefined) {
-      const deja = this.elements.find((e) => e.nom === noeud.nom);
+      // Un bouton écrit par Humalis (la barre d'une réunion) et un élément de la page peuvent porter le même nom : leurs
+      // clics ne se mêlent pas. Un champ, lu par son nom n'importe où, reste unique.
+      const deja = this.elements.find((e) => e.nom === noeud.nom && (noeud.element === 'champ' || e.noeud.element === 'champ' || Boolean(e.noeud.interne) === Boolean(noeud.interne)));
       if (deja) {
         diagnostics.push({
           gravite: 'erreur',

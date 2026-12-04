@@ -415,7 +415,25 @@ function discussionDansLaPage(flux: FluxTokens): Instruction[] {
     { type: 'Requete', adresse: `discussions_${s}_conversations`, donnees: [], resultat: `hd_${s}_conversations`, direct: true, ligne: debut.ligne },
     lecture(`discussions_${s}_vue`, reference(choisie(s), debut.ligne), `hd_${s}_vue`, debut.ligne),
   ], debut.ligne, quoi);
-  return phrases(vueDiscussion(s, avecPieces), debut.ligne);
+  return interne(phrases(vueDiscussion(s, avecPieces), debut.ligne));
+}
+
+/**
+ * Les éléments et les clics que Humalis écrit lui-même dans une page (la barre d'une réunion, l'entrée « Rejoindre »,
+ * une discussion, la sonnerie d'un appel) sont internes : un clic écrit par la personne ne les vise jamais, et leurs
+ * clics ne visent qu'eux. Sans cela, le bouton « Lever la main » d'une page faisait lever la main… au bouton de même
+ * nom de la barre, et le sien ne faisait rien.
+ */
+function interne(liste: Instruction[]): Instruction[] {
+  const marquer = (noeud: unknown): void => {
+    if (Array.isArray(noeud)) return noeud.forEach(marquer);
+    if (noeud === null || typeof noeud !== 'object') return;
+    const i = noeud as { type?: string; interne?: true; alors?: unknown; sinon?: unknown; corps?: unknown };
+    if (i.type === 'Element' || i.type === 'Evenement') i.interne = true;
+    for (const enfants of [i.alors, i.sinon, i.corps]) if (Array.isArray(enfants)) marquer(enfants);
+  };
+  marquer(liste);
+  return liste;
 }
 
 /** Le ton des boutons de la barre : une icône, avec son nom pour les lecteurs d'écran. */
@@ -445,7 +463,7 @@ function reunionDansLaPage(flux: FluxTokens): Instruction[] {
   etat.reunion ??= debut.ligne;
   const entree = phrases(`si hd_reunion_salle n'est pas egal a "${nom}" :\n    bouton "Rejoindre" avec icone "video"\n    quand l'utilisateur clique sur "Rejoindre" :\n        rejoindre reunion "${nom}"\nsinon :\n    bouton icone "raccrocher" avec nom "Quitter la réunion"\n    quand l'utilisateur clique sur "Quitter la réunion" :\n        quitter reunion`, debut.ligne);
   (entree[0] as Instruction & { sinon: Instruction[] }).sinon.unshift(imageReunion(debut.ligne));
-  return [...entree, ...phrases(barreConditionnelle(nom), debut.ligne)];
+  return interne([...entree, ...phrases(barreConditionnelle(nom), debut.ligne)]);
 }
 
 const barreConditionnelle = (nom: string) => `si hd_reunion_salle est egal a "${nom}" :\n${barreDeReunion().split('\n').map((l) => `    ${l}`).join('\n')}`;
@@ -731,7 +749,7 @@ function finirProgramme(programme: Programme): Programme {
 function sonnerie(page: Page, ligne: number): void {
   const ecoute = JSON.stringify(page.corps).includes('"adresse":"appels"') && JSON.stringify(page.corps).includes('"resultat":"hd_appel_entrant"');
   if (ecoute) return;
-  const vue = phrases(`si hd_appel_entrant n'est pas rien :
+  const vue = interne(phrases(`si hd_appel_entrant n'est pas rien :
     si hd_appel_entrant.id n'est pas vide :
         bloc :
             texte "Appel de {hd_appel_entrant.auteur_nom}"
@@ -741,7 +759,7 @@ function sonnerie(page: Page, ligne: number): void {
                     decrocher
                 bouton icone "raccrocher" avec nom "Refuser l’appel"
                 quand l'utilisateur clique sur "Refuser l’appel" :
-                    refuser appel`, ligne);
+                    refuser appel`, ligne));
   const lue: Requete = lecture('appels', texte('entrant', ligne), 'hd_appel_entrant', ligne);
   const chargement = page.corps.find((i): i is Evenement => i.type === 'Evenement' && i.genre === 'chargement');
   if (chargement) chargement.corps = [lue, ...chargement.corps];

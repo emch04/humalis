@@ -5325,7 +5325,11 @@ class AnalysePage {
     return resolution;
   }
 
-  private cible(instruction: Evenement | Action, texte: string, parmi?: ElementRecense[]): void {
+  private cible(instruction: Evenement | Action, texte: string, parmiDemandes?: ElementRecense[]): void {
+    // Un clic écrit par Humalis (la barre d'une réunion) ne vise que ses éléments ; un clic ou une action de la page,
+    // jamais ceux-là.
+    const interne = instruction.type === 'Evenement' && instruction.interne === true;
+    const parmi = (parmiDemandes ?? this.elements.elements).filter((e) => Boolean(e.noeud.interne) === interne);
     let resolution = this.elements.resoudre(texte, undefined, parmi);
     // Deux éléments de même nom, l'un dans « si », l'autre dans « sinon » : ils ne coexistent jamais ;
     // l'événement vise celui de sa propre branche.
