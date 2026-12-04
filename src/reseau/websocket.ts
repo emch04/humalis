@@ -95,7 +95,7 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
     return Buffer.concat([entete, donnees]);
   };
   const ecrire = (code: number, donnees: Buffer) => {
-    if (fini || socket.destroyed) return;
+    if (fini || fermeEnvoye || socket.destroyed || socket.writableEnded) return;
     if (socket.writableLength > EN_ATTENTE_MAX) {
       terminer();
       return;
@@ -110,21 +110,25 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
     ecoute.fin();
   };
   const fermer = (code = 1000, raison = '') => {
-    if (fini) return;
-    if (!fermeEnvoye) {
-      fermeEnvoye = true;
-      const corps = Buffer.alloc(2 + Buffer.byteLength(raison));
-      corps.writeUInt16BE(code, 0);
-      corps.write(raison, 2);
-      ecrire(0x8, corps);
-    }
+    if (fini || fermeEnvoye) return;
+    const corps = Buffer.alloc(2 + Buffer.byteLength(raison));
+    corps.writeUInt16BE(code, 0);
+    corps.write(raison, 2);
+    ecrire(0x8, corps);
+    fermeEnvoye = true;
+    tampon = Buffer.alloc(0);
+    enAttente = [];
+    octetsEnAttente = 0;
+    morceaux = [];
+    taille = 0;
+    enCours = false;
     socket.end();
     // L'autre côté ne répond pas à la fermeture : coupée au bout de 5 secondes.
     setTimeout(terminer, 5000).unref();
   };
 
   const lire = () => {
-    while (!fini) {
+    while (!fini && !fermeEnvoye) {
       if (tampon.length < 2) {
         besoin = 2;
         return;
@@ -169,8 +173,8 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
         if (!finale || longueur > 125) return fermer(1002, 'trame de contrôle invalide');
         if (code === 0x8) {
           if (!fermeEnvoye) {
-            fermeEnvoye = true;
             ecrire(0x8, donnees.length >= 2 ? donnees.subarray(0, 2) : Buffer.alloc(0));
+            fermeEnvoye = true;
           }
           socket.end();
           return terminer();
@@ -205,6 +209,11 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
   };
 
   socket.on('data', (morceau: Buffer) => {
+    if (fini || fermeEnvoye) {
+      octetsEnAttente += morceau.length;
+      if (octetsEnAttente > 256) terminer();
+      return;
+    }
     enAttente.push(morceau);
     octetsEnAttente += morceau.length;
     if (tampon.length + octetsEnAttente > TAILLE_MAX_WEBSOCKET + 14 + EN_ATTENTE_MAX) return terminer();

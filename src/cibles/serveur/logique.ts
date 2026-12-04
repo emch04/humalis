@@ -1098,6 +1098,7 @@ ${[...gardes, ...gardesSalons].join('\n')}
         const evenement = evenementsWebsocket[nom]!;
         let suite: Promise<void> = Promise.resolve();
         let enAttente = 0;
+        let coupe = false;
         const envoisWs: EnvoisWs = {
           client: (texte) => client.envoyer(texte),
           tous: (texte) => { for (const autre of clients) autre.envoyer(texte); },
@@ -1105,10 +1106,13 @@ ${[...gardes, ...gardesSalons].join('\n')}
         // Les événements d'un même client se jouent dans l'ordre ; un client qui en envoie plus que le serveur n'en
         // traite (cent en attente) est fermé (1008).
         const jouer = (quand: 'arrivee' | 'message' | 'depart', texte?: string) => {
-          if (++enAttente > 100) {
+          if (quand === 'message' && coupe) return;
+          if (enAttente >= 100 && quand === 'message') {
+            coupe = true;
             client.fermer(1008, 'trop de messages');
             return;
           }
+          enAttente++;
           suite = suite.then(async () => {
             const travail = nouveauTravail();
             await transaction((s) => {
@@ -1121,6 +1125,7 @@ ${[...gardes, ...gardesSalons].join('\n')}
         const client = accepterWebsocket(req, socket, tete, {
           message: (texte) => jouer('message', texte),
           fin: () => {
+            coupe = true;
             clients.delete(client);
             jouer('depart');
           },
