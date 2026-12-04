@@ -908,6 +908,10 @@ static int hcs_maj_hybride(esp_http_client_handle_t client, int64_t longueur, co
 int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place) {
 #ifdef HC_AVEC_OTA
   if (psa_crypto_init() != PSA_SUCCESS) { snprintf(raison, place, "la cryptographie ne démarre pas."); return 1; }
+#ifdef HM_VERSION_TEXTE
+  /* Le repère de la version (que « humalis signer » relit dans le binaire), et le plancher de l'anti-retour. */
+  ESP_LOGI("Humalis", "%s (anti-retour : %lu)", HM_VERSION_TEXTE, (unsigned long)hm_version_gardee());
+#endif
   HmCles *c = malloc(sizeof *c);
   if (!c) { snprintf(raison, place, "la mémoire manque pour lire la clé publique."); return 1; }
   if (hm_lire_cles(cle, c, raison, place)) { free(c); return 1; }

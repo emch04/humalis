@@ -8582,15 +8582,17 @@ micrologiciel pour "esp32-s3" :
 
 ```sh
 humalis signer cles cles-station
+humalis compile station.humalis --cible carte --sortie station-esp32 --version 2
 humalis signer station-esp32/build/station.bin --cle cles-station --version 2
 ```
 
 The first command creates both key pairs, ECDSA P-256 and ML-DSA-65 (post-quantum). The text of
 `cle-publique.pem` (both public keys, shortened in the example) goes into `signee par`; the private keys stay
-out of the repository. The second writes `station.signe.bin`, to put on the server: it carries both signatures,
-and the board installs only if **both** hold. `--version` is an integer that rises with each version: the board
-refuses a number lower than its own (an old version served again) and does not reinstall the same one. The
-number is kept only once the new version has validated itself.
+out of the repository. The last one writes `station.signe.bin`, to put on the server: it carries both signatures,
+and the board installs only if **both** hold. `--version` is an integer that rises with each version, the same
+when compiling and when signing: the board refuses a number lower than its own (an old version served again)
+and does not reinstall the same one, right from the factory. A higher number is kept only once the new version
+has validated itself.
 
 A board shipped before this format knows only the old one (ECDSA alone). It moves to hybrid through one last
 classic update: `humalis signer cles` completes its folder without touching the ECDSA key, then

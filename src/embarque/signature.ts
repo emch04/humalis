@@ -27,8 +27,20 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { REPERE_VERSION } from './mise-a-jour-carte.js';
 
 const LONGUEUR_SIGNATURE = 64;
+
+/**
+ * Le numéro qu'un micrologiciel porte (« humalis compile … --version 3 »), lu dans le binaire ; undefined s'il n'en
+ * porte pas. La carte s'en sert comme plancher de l'anti-retour : le fichier signé doit porter le même numéro.
+ */
+export function versionDuMicrologiciel(micrologiciel: Buffer): number | undefined {
+  const i = micrologiciel.indexOf(REPERE_VERSION, 0, 'latin1');
+  if (i < 0) return undefined;
+  const m = /^[1-9][0-9]{0,9}/.exec(micrologiciel.subarray(i + REPERE_VERSION.length, i + REPERE_VERSION.length + 11).toString('latin1'));
+  return m ? Number(m[0]) : undefined;
+}
 export const ETIQUETTE_MICROLOGICIEL = 'humalis-micrologiciel';
 export const VERSION_HMUP = 1;
 export const LONGUEUR_ENTETE_HMUP = 16 + 15 * 2;
