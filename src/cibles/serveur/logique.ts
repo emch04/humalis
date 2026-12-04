@@ -7,6 +7,7 @@ import { lieuNote } from '../commun/noter.js';
  * qu'elle a écrit. Les e-mails et notifications partent seulement après la validation.
  */
 import type { FiltreServeurRI, InstructionServeurRI, ServeurRI, TestServeurRI, ValeurServeurRI } from '../../ri/types.js';
+import { porteDesLimites } from './bornes.js';
 import { simplifier } from '../../analyse/elements.js';
 import { schemaChamp as schemaDe } from './schema-champ.js';
 import { camel, pascal } from '../web/noms.js';
@@ -482,6 +483,18 @@ class Ecriture {
     return par && this.groupeImpose?.champ === par ? [`${chaine(camel(par))}: ${this.groupeImpose.variable}[${chaine(camel(par))}]`] : [] as string[];
   }
 
+  /**
+   * Ce que le serveur écrit lui-même (« changer », « creer » dans une action, une tâche, un message reçu) garde les
+   * limites du champ, comme une écriture venue d'une page : « entre 0 et 500 », « entier », « de 1 a 10 caracteres »,
+   * « parmi … », et les limites par défaut. Sans cela, un montant négatif envoyé à une action faisait monter un champ
+   * au-dessus de son plafond (revue de sécurité de la 4.0.0, R400-Z10-1). Un refus annule toute l'action.
+   */
+  private limites(donnee: string, champ: string, valeur: string): string {
+    const cible = this.serveur.donnees.find((d) => d.nom === donnee)?.champs.find((c) => c.nom === champ);
+    if (!cible || !porteDesLimites(cible.type)) return '';
+    return `garderLimites(${chaine(cible.nom)}, ${valeur}${cible.bornes ? `, ${JSON.stringify(cible.bornes)}` : ''});`;
+  }
+
   lignes(liste: InstructionServeurRI[], retrait: string): string {
     return liste.map((i) => this.instruction(i, retrait)).join('\n');
   }
@@ -539,7 +552,7 @@ class Ecriture {
       // Une valeur déjà là ne s'écrit pas : une tâche qui repasse chaque heure n'écrit que ce qui change.
       case 'changer': {
         const nouvelle = `nouvelle_${camel(i.champ)}`;
-        return `${r}{\n${r}  if (!${fiche(i.fiche)}) throw new Refus(${chaine(`« ${i.fiche} » n'existe pas : rien à changer (vérifiez d'abord « si ${i.fiche} est rien »).`)});\n${r}  const ${nouvelle} = ${valeur(i.valeur)};\n${r}  if (${fiche(i.fiche)}[${chaine(camel(i.champ))}] !== ${nouvelle}) {\n${r}    Object.assign(${fiche(i.fiche)}, await s.${camel(i.donnee)}.modifier(${fiche(i.fiche)}.id, { ${chaine(camel(i.champ))}: ${nouvelle} }));\n${r}    noter(travail, ${chaine(i.donnee)}${this.groupeDe(i.donnee, fiche(i.fiche))});\n${r}  }\n${r}}`;
+        return `${r}{\n${r}  if (!${fiche(i.fiche)}) throw new Refus(${chaine(`« ${i.fiche} » n'existe pas : rien à changer (vérifiez d'abord « si ${i.fiche} est rien »).`)});\n${r}  const ${nouvelle} = ${valeur(i.valeur)};\n${r}  ${this.limites(i.donnee, i.champ, nouvelle)}\n${r}  if (${fiche(i.fiche)}[${chaine(camel(i.champ))}] !== ${nouvelle}) {\n${r}    Object.assign(${fiche(i.fiche)}, await s.${camel(i.donnee)}.modifier(${fiche(i.fiche)}.id, { ${chaine(camel(i.champ))}: ${nouvelle} }));\n${r}    noter(travail, ${chaine(i.donnee)}${this.groupeDe(i.donnee, fiche(i.fiche))});\n${r}  }\n${r}}`;
       }
       case 'supprimer':
         return `${r}await s.${camel(i.donnee)}.supprimer(${fiche(i.fiche)}.id);\n${r}noter(travail, ${chaine(i.donnee)}${this.groupeDe(i.donnee, fiche(i.fiche))});`;
@@ -556,7 +569,8 @@ class Ecriture {
         const envoyees = i.valeurs.map((v) => `[${chaine(camel(v.champ))}]: ${valeur(v.valeur)}`);
         if (!i.verifier && !aCompleter(liee)) {
           const valeurs = `{ ${[...envoyees, ...groupe].join(', ')} }`;
-          return `${r}await s.${camel(i.donnee)}.creer(${valeurs});\n${r}noter(travail, ${chaine(i.donnee)}${liee.par ? `, (${valeurs} as Record<string, unknown>)[${chaine(camel(liee.par))}]` : ''});`;
+          const cree = `cree_${camel(i.donnee)}`;
+          return `${r}{\n${r}  const ${cree}: Record<string, unknown> = ${valeurs};\n${i.valeurs.map((v) => `${r}  ${this.limites(i.donnee, v.champ, `${cree}[${chaine(camel(v.champ))}]`)}\n`).join('')}${r}  await s.${camel(i.donnee)}.creer(${cree});\n${r}  noter(travail, ${chaine(i.donnee)}${liee.par ? `, ${cree}[${chaine(camel(liee.par))}]` : ''});\n${r}}`;
         }
 
         const lignes = [`${r}{`];
@@ -575,6 +589,7 @@ class Ecriture {
           );
         }
         lignes.push(`${r}  const valeurs: Record<string, unknown> = { ${[...(i.verifier ? ['...verifie.valeur'] : envoyees), ...groupe].join(', ')} };`);
+        if (!i.verifier) for (const v of i.valeurs) lignes.push(`${r}  ${this.limites(i.donnee, v.champ, `valeurs[${chaine(camel(v.champ))}]`)}`);
         // Les calculs ne citent que les fiches que la personne peut lire, dans le groupe de la fiche créée.
         if (aCompleter(liee)) {
           const groupeCree = liee.par !== undefined && liee.par !== 'compte' ? `valeurs[${chaine(camel(liee.par))}] as string | undefined` : undefined;
@@ -1286,9 +1301,20 @@ HUMALIS_WEBSOCKET_MAX=
 /** src/humalis/logique.ts */
 export const LOGIQUE = String.raw`import type pg from 'pg';
 import { journalMemoire, type Stockage } from './stockage.js';
+import { horsBornes, type Bornes } from './verifier.js';
 
 /** Produit par Humalis : ce qui s'exécute sur le serveur, en transaction, et les tâches planifiées. */
 export class Refus extends Error {}
+
+/**
+ * Ce que le serveur écrit lui-même (« changer », « creer ») garde les limites du champ, comme une écriture venue d'une
+ * page : un nombre fini, dans ses bornes, entier s'il doit l'être ; un texte et une liste de la bonne taille.
+ */
+export function garderLimites(champ: string, valeur: unknown, bornes?: Bornes): void {
+  if (typeof valeur === 'number' && !Number.isFinite(valeur)) throw new Refus('le champ « ' + champ + ' » doit être un nombre');
+  const faute = horsBornes(valeur, bornes);
+  if (faute) throw new Refus('le champ « ' + champ + ' » ' + faute);
+}
 
 export interface Travail {
   ecrites: Map<string, Set<string>>;

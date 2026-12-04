@@ -4720,6 +4720,10 @@ page "accueil" :
     titre "Accueil"
 ```
 
+The server checks the type of a received value, not its sign: a `nombre` can be negative or
+fractional. Refuse it in the action (`si montant est inferieur a 0 :`), or give limits to the
+field it changes (`total : nombre au moins 0`): an action never takes a field outside its limits.
+
 After `ou`, several conditions follow with `et`: `statut est "ouverte" et total est superieur a
 100`. Write `est`, `est superieur a`, `est inferieur a` or `est different de`. A calculation is a
 `somme`, `moyenne`, `minimum`, `maximum` or `nombre`.
@@ -5360,7 +5364,9 @@ serveur "boutique" :
   rule for a status someone is allowed to change.
 - `de 5 elements au plus`: the number of items in a list.
 
-These limits apply on creation and on change, for everyone, admins included. A refused value
+These limits apply on creation and on change, for everyone, admins included, and to what the
+server itself writes in an action or a task (`changer`, `creer`): a value outside its limits
+stops the action, which writes nothing. A refused value
 gets a 400 answer and a sentence saying why, which the page shows. On every target (web,
 static, desktop, Apple, Android, Windows), the page checks the same limits before sending and
 shows the same sentence without waiting for the server, even offline; the server remains the

@@ -4705,6 +4705,11 @@ page "accueil" :
     titre "Accueil"
 ```
 
+Le serveur vérifie le type d'une valeur reçue, pas son signe : un `nombre` peut être négatif
+ou à virgule. Refuse-le dans l'action (`si montant est inferieur a 0 :`), ou donne ses limites
+au champ qu'elle change (`total : nombre au moins 0`) : une action ne fait jamais sortir un
+champ de ses limites.
+
 Après `ou`, plusieurs conditions se suivent avec `et` : `statut est "ouverte" et total est
 superieur a 100`. On écrit `est`, `est superieur a`, `est inferieur a` ou `est different de`.
 Un calcul est une `somme`, une `moyenne`, un `minimum`, un `maximum` ou un `nombre`.
@@ -5358,7 +5363,9 @@ serveur "boutique" :
   bonne règle pour un statut que quelqu'un peut modifier.
 - `de 5 elements au plus` : le nombre d'éléments d'une liste.
 
-Ces limites valent à la création et à la modification, pour tout le monde, admin compris.
+Ces limites valent à la création et à la modification, pour tout le monde, admin compris,
+et pour ce que le serveur écrit lui-même dans une action ou une tâche (`changer`, `creer`) :
+une valeur hors limites arrête l'action, qui n'écrit rien.
 Une valeur refusée reçoit une réponse 400 et une phrase qui dit pourquoi (« le champ « prix »
 doit être entre 0 et 10000 »), que la page affiche. Sur toutes les cibles (web, statique, bureau,
 Apple, Android, Windows), la page vérifie ces mêmes limites avant d'envoyer et montre la même

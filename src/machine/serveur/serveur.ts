@@ -11,6 +11,7 @@ import { camel } from '../../cibles/web/noms.js';
 import { simplifier } from '../../analyse/elements.js';
 import { CSP_DOCUMENTATION, cheminDocumentationApi, genererOpenApi, pageDocumentation } from '../../cibles/serveur/openapi.js';
 import { champsFiges } from '../../cibles/serveur/regles.js';
+import { horsBornes, porteDesLimites } from '../../cibles/serveur/bornes.js';
 import { COMPTE_SUPPRIME } from '../../cibles/serveur/suppression.js';
 import { slugTempsReel } from '../../parser/temps-reel.js';
 import { Refus, Stockage, Transactions, agreger, contient, enTexte, estVide, lireFiltres, resumer, schemaDe, verifierEnvoi, type Enregistrement, type Filtres, type ReglesEnvoi, type Schema } from './base.js';
@@ -267,6 +268,18 @@ export class ServeurMemoire {
   private stock(donnee: string): Stockage {
     return this.stockages.get(donnee)!;
   }
+  /**
+   * Ce que le serveur écrit lui-même (« changer », « creer ») garde les limites du champ, comme une écriture venue
+   * d'une page : la même règle que le serveur produit (garderLimites, revue de sécurité de la 4.0.0, R400-Z10-1).
+   */
+  private garderLimites(donnee: string, champ: string, valeur: unknown): void {
+    const cible = this.donnee(donnee).champs.find((c) => c.nom === champ);
+    if (!cible || !porteDesLimites(cible.type)) return;
+    if (typeof valeur === 'number' && !Number.isFinite(valeur)) throw new Refus(`le champ « ${cible.nom} » doit être un nombre`);
+    const faute = horsBornes(valeur, cible.bornes);
+    if (faute) throw new Refus(`le champ « ${cible.nom} » ${faute}`);
+  }
+
   private donnee(nom: string): Donnee {
     return this.serveur.donnees.find((d) => d.nom === nom)!;
   }
@@ -670,6 +683,7 @@ export class ServeurMemoire {
         const fiche = e.fiches.get(i.fiche);
         if (!fiche) throw new Refus(`« ${i.fiche} » n'existe pas : rien à changer (vérifiez d'abord « si ${i.fiche} est rien »).`);
         const nouvelle = this.valeur(i.valeur, e);
+        this.garderLimites(i.donnee, i.champ, nouvelle);
         // Une valeur déjà là ne s'écrit pas : une tâche qui repasse chaque heure n'écrit que ce qui change.
         if (fiche[camel(i.champ)] === nouvelle) return;
         const modifiee = this.stock(i.donnee).modifier(fiche.id, { [camel(i.champ)]: nouvelle });
@@ -702,7 +716,7 @@ export class ServeurMemoire {
           const verifie = verifierEnvoi(schemaComplet, envoyees, true, { nonVides, duSite, bornes, parDefaut, adresseDuSite: this.options.adresse });
           if ('erreur' in verifie) throw new Refus(verifie.erreur);
           envoyees = verifie.valeur;
-        }
+        } else for (const v of i.valeurs) this.garderLimites(i.donnee, v.champ, envoyees[camel(v.champ)]);
         const valeurs = { ...envoyees, ...groupe };
         // Les calculs de la fiche créée ne citent que des fiches permises (revue Codex : un devis de la boutique A
         // était calculé avec le tarif d'une boutique B).

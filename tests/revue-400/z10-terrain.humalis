@@ -1,0 +1,104 @@
+quand une erreur arrive :
+    jeton secret depuis l'environnement "ERREURS_CLE"
+    envoyer requete vers l'environnement "ERREURS_ADRESSE" avec message = erreur.message et pile = erreur.pile et page = erreur.page
+
+serveur "comptoir" :
+    roles gerant et client
+    emails
+    invitations vers "bienvenue"
+    inscription libre comme client vers "confirmation"
+    connexion par cle d'acces
+    double authentification
+    quand une erreur arrive :
+        jeton secret depuis l'environnement "ERREURS_CLE"
+        envoyer requete vers l'environnement "ERREURS_ADRESSE" avec message = erreur.message et pile = erreur.pile
+    donnee produit :
+        nom : texte de 1 a 80 caracteres
+        prix : nombre entre 0 et 10000
+        stock : nombre entier au moins 0
+    donnee commande par compte :
+        nom : texte
+        telephone : texte
+        statut : texte au depart "ouverte"
+        total : nombre
+    donnee bon :
+        code : texte
+        restant : nombre entier au moins 0
+        valeur : nombre entre 0 et 500
+    donnee journal :
+        nom : texte
+    donnee etiquette :
+        nom : texte de 1 a 10 caracteres
+    donnee note par compte :
+        texte : texte
+    document "recu" de commande :
+        titre "Reçu"
+        texte "Client : {commande.nom}"
+        texte "Total : {commande.total} euros"
+    fidelite par telephone de commande :
+        1 tampon par commande livree
+        apres 5 tampons, recompense "Un café offert"
+    route "produits" :
+        tout le monde peut lire produit
+        seul admin peut modifier produit
+        en cache pendant 5 minutes
+        connecte peut faire "reserver" sur produit avec quantite : nombre :
+            si quantite est superieur a produit.stock :
+                refuser "Plus assez de stock"
+            changer produit.stock par produit.stock - quantite
+        connecte peut faire "etiqueter" sur produit :
+            creer etiquette avec nom produit.nom
+    route "etiquettes" :
+        seul admin peut lire etiquette
+    route "notes" :
+        connecte peut lire et creer note
+        connecte peut faire "allonger" sur note avec ajout : texte :
+            changer note.texte par "{note.texte}{ajout}"
+    route "commandes" :
+        connecte peut lire et creer commande
+        seul admin peut modifier commande
+        quand commande est cree :
+            envoyer notification aux gerant avec titre "Nouvelle commande" et texte "{commande.nom}"
+    route "bons" :
+        seul admin peut lire bon
+        seul admin peut modifier bon
+        connecte peut faire "utiliser" sur bon :
+            si bon.restant est inferieur a 1 :
+                refuser "Bon épuisé"
+            changer bon.restant par bon.restant - 1
+            creer journal avec nom "bon"
+        connecte peut faire "depenser" sur bon avec montant : nombre :
+            si montant est superieur a bon.valeur :
+                refuser "Pas assez sur ce bon"
+            changer bon.valeur par bon.valeur - montant
+            creer journal avec nom "depense"
+    route "journaux" :
+        seul admin peut lire journal
+    toutes les heures :
+        creer journal avec nom "tache"
+
+page "accueil" a l'adresse "/" :
+    titre "Comptoir"
+    variable commandes = []
+    quand la page se charge :
+        envoyer requete vers "commandes" dans commandes
+    bouton "Activer"
+    quand l'utilisateur clique sur "Activer" :
+        activer notifications
+    bouton "Ajouter une clé"
+    quand l'utilisateur clique sur "Ajouter une clé" :
+        ajouter cle d'acces
+    pour chaque c dans commandes :
+        texte c.nom
+        bouton "Bon" avec nom "bon"
+        quand l'utilisateur clique sur "bon" :
+            telecharger bon de commande de c
+        bouton "Reçu" avec nom "recu"
+        quand l'utilisateur clique sur "recu" :
+            telecharger document "recu" de c
+
+page "bienvenue" :
+    titre "Bienvenue"
+
+page "confirmation" :
+    titre "Confirmation"
