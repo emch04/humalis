@@ -279,6 +279,20 @@ describe('performance — 3. ce qui est déjà connu s’affiche tout de suite (
     vi.unstubAllGlobals();
   });
 
+  it('une action (« faire ») oublie la liste de sa route, et toutes les lectures repassent par le serveur (essai du 4 déc. par le relais)', async () => {
+    const options: RequestInit[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => (options.push(init), reponse([])));
+    const lectures = await charger<Lectures>(LECTURES_TS);
+    lectures.garder('/api/produits', [5], '[5]');
+    lectures.garder('/api/mouvements', [], '[]');
+    lectures.oublier('/api/produits/faire/reserver/7', 'PATCH');
+    expect(lectures.lectureGardee('/api/produits', [])).toEqual([]);
+    await lectures.lireEnCommun('/api/produits', '/api/produits', {});
+    await lectures.lireEnCommun('/api/mouvements', '/api/mouvements', {});
+    expect(options.map((o) => o.cache)).toEqual(['no-cache', 'no-cache']);
+    vi.unstubAllGlobals();
+  });
+
   it('les transformations du modèle tiennent : formulaires (avecEchecs) et sources', () => {
     const avecFormulaire = web(
       programme(...SERVEUR, 'page "a" :', '>titre "A"', '>variable nom = "Awa"', '>formulaire "f" :', '>>champ "Nom"', '>>bouton "Commander"', '>quand le formulaire "f" est soumis :', '>>envoyer requete vers "commandes" avec nom'),

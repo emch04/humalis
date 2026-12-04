@@ -97,9 +97,13 @@ export function garder(adresse: string, valeur: unknown, texte: string): void {
 /** Un envoi réussi (POST, PATCH, DELETE) : les lectures de sa route sont oubliées, et relues au serveur. */
 export function oublier(adresse: string, methode: string): void {
   const chemin = adresse.split('?')[0];
-  // « /api/photos/12 » modifié ou supprimé : c'est la route « /api/photos » qui a changé.
-  const route = methode === 'POST' ? chemin : chemin.replace(/\\/[^/]*$/, '');
+  // « /api/photos/12 » modifié ou supprimé : c'est la route « /api/photos » qui a changé. Une action
+  // (« /api/produits/faire/reserver/7 ») change sa route (/api/produits), et peut en changer d'autres : une fiche
+  // créée ailleurs, un autre service prévenu. Toutes les lectures repassent alors par le serveur.
+  const action = chemin.indexOf('/faire/');
+  const route = action > 0 ? chemin.slice(0, action) : methode === 'POST' ? chemin : chemin.replace(/\\/[^/]*$/, '');
   envois.set(route, Date.now());
+  if (action > 0) envois.set('', Date.now());
   for (const cle of [...gardees.keys()]) if (deLaRoute(cle, route)) gardees.delete(cle);
   for (const cle of [...textes.keys()]) if (deLaRoute(cle, route)) textes.delete(cle);
   for (const cle of [...enCours.keys()]) if (deLaRoute(cle, route)) enCours.delete(cle);

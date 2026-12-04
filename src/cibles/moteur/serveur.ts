@@ -181,9 +181,13 @@ function garder(adresse, valeur, texte) {
 }
 function oublier(adresse, methode) {
   const chemin = adresse.split('?')[0];
-  const route = methode === 'POST' ? chemin : chemin.replace(/\/[^/]*$/, '');
+  // Une action (« /api/produits/faire/reserver/7 ») change sa route (/api/produits), et peut en changer d'autres :
+  // une fiche créée ailleurs, un autre service prévenu. Toutes les lectures repassent alors par le serveur.
+  const action = chemin.indexOf('/faire/');
+  const route = action > 0 ? chemin.slice(0, action) : methode === 'POST' ? chemin : chemin.replace(/\/[^/]*$/, '');
   for (const [connue, quand] of envois) if (Date.now() - quand >= FRAICHEUR) envois.delete(connue);
   envois.set(route, Date.now());
+  if (action > 0) envois.set('', Date.now());
   for (const cle of [...gardees.keys()]) if (deLaRoute(cle, route)) gardees.delete(cle);
   for (const cle of [...textes.keys()]) if (deLaRoute(cle, route)) textes.delete(cle);
   for (const cle of [...enCours.keys()]) if (deLaRoute(cle, route)) enCours.delete(cle);
