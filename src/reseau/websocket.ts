@@ -14,6 +14,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 
 export const TAILLE_MAX_WEBSOCKET = 64 * 1024;
+export const FRAGMENTS_MAX_WEBSOCKET = 128;
 const EN_ATTENTE_MAX = 1024 * 1024;
 const BATTEMENT = 30_000;
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -84,6 +85,7 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
   let besoin = 2;
   let morceaux: Buffer[] = [];
   let taille = 0;
+  let fragments = 0;
   let enCours = false;
   let fini = false;
   let fermeEnvoye = false;
@@ -121,6 +123,7 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
     octetsEnAttente = 0;
     morceaux = [];
     taille = 0;
+    fragments = 0;
     enCours = false;
     socket.end();
     // L'autre côté ne répond pas à la fermeture : coupée au bout de 5 secondes.
@@ -190,14 +193,17 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
         enCours = true;
         morceaux = [];
         taille = 0;
+        fragments = 1;
       } else if (code === 0x0) {
         if (!enCours) return fermer(1002, 'suite sans début');
+        if (++fragments > FRAGMENTS_MAX_WEBSOCKET) return fermer(1009, 'trop de fragments');
       } else return fermer(1002, 'code inconnu');
       taille += donnees.length;
       if (taille > TAILLE_MAX_WEBSOCKET) return fermer(1009, 'message trop grand');
-      morceaux.push(donnees);
+      if (donnees.length > 0) morceaux.push(donnees);
       if (!finale) continue;
       enCours = false;
+      fragments = 0;
       let texte: string;
       try {
         texte = decodeur.decode(Buffer.concat(morceaux));
