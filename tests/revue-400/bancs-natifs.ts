@@ -61,7 +61,9 @@ export async function construireTextures(): Promise<string> {
   const entete = join(src, 'textures_humalis.h');
   const objets = await compiler([
     { source: join(src, 'BasisUniversal/transcoder/basisu_transcoder.cpp'), langue: 'c++', drapeaux: [...base, '-w'] },
-    { source: join(src, 'BasisUniversal/zstd/zstddeclib.c'), langue: 'c', drapeaux: [...base, '-w'] },
+    // zstddeclib.c (code tiers) additionne le code d'erreur négatif à `op` juste avant `if (ZSTD_isError) break`,
+    // sans déréférencer `op` : on désactive pointer-overflow uniquement sur ce fichier tiers, en gardant ASan et tout le reste d'UBSan.
+    { source: join(src, 'BasisUniversal/zstd/zstddeclib.c'), langue: 'c', drapeaux: [...base, '-fno-sanitize=pointer-overflow', '-w'] },
     { source: join(src, 'textures_humalis.cpp'), langue: 'c++', drapeaux: base, dependances: [entete] },
     { source: join(src, 'textures_jni.cpp'), langue: 'c++', drapeaux: base, dependances: [entete] },
     { source: join(src, 'jni-factice.cpp'), langue: 'c++', drapeaux: base, dependances: [join(src, 'jni-factice.h')] },

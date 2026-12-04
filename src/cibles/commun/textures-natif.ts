@@ -158,6 +158,13 @@ uint32_t lireU32(const unsigned char *p) {
   return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
 }
 
+uint64_t lireU64(const unsigned char *p) {
+  return uint64_t(lireU32(p)) | (uint64_t(lireU32(p + 4)) << 32);
+}
+
+constexpr uint32_t MAX_DIMENSION = 16384;
+constexpr uint64_t MAX_SORTIE = 256ull * 1024 * 1024;
+
 #ifdef HUMALIS_AVEC_BASIS
 void preparerBasis() {
   static std::once_flag fait;
@@ -187,18 +194,34 @@ int ht_transcoder_ktx2(const unsigned char *octets, int longueur, int formatCibl
   const uint32_t vkFormat = lireU32(octets + 12);
   const uint32_t largeur = lireU32(octets + 20);
   const uint32_t hauteur = lireU32(octets + 24);
+  const uint32_t nbNiveauxEntete = lireU32(octets + 40);
   const uint32_t supercomp = lireU32(octets + 44);
-  const uint32_t nivOffset = lireU32(octets + 80);
-  const uint32_t nivLongueur = lireU32(octets + 88);
-  if (largeur == 0 || hauteur == 0) return 0;
+  if (largeur == 0 || hauteur == 0 || largeur > MAX_DIMENSION || hauteur > MAX_DIMENSION) return 0;
+  if (nbNiveauxEntete > 16) return 0;
+
+  const uint64_t tailleFichier = uint64_t(longueur);
+  const uint32_t nbIndex = nbNiveauxEntete > 0 ? nbNiveauxEntete : 1;
+  if (80ull + uint64_t(nbIndex) * 24ull > tailleFichier) return 0;
+  auto dansFichier = [&](uint64_t off, uint64_t len) { return off <= tailleFichier && len <= tailleFichier - off; };
+  // Pré-valider DFD, KVD, SGD et chaque entrée d'index de niveau sans débordement (Basis Universal additionne en 32/64 bits).
+  if (!dansFichier(lireU32(octets + 48), lireU32(octets + 52))) return 0;
+  if (!dansFichier(lireU32(octets + 56), lireU32(octets + 60))) return 0;
+  if (!dansFichier(lireU64(octets + 64), lireU64(octets + 72))) return 0;
+  for (uint32_t m = 0; m < nbIndex; m++) {
+    const unsigned char *entree = octets + 80 + size_t(m) * 24;
+    if (!dansFichier(lireU64(entree), lireU64(entree + 8)) || lireU64(entree + 16) > MAX_SORTIE) return 0;
+  }
+
+  const uint64_t nivOffset = lireU64(octets + 80);
+  const uint64_t nivLongueur = lireU64(octets + 88);
 
   // KTX2 RGBA8 non supercompressé : copie directe.
-  if ((vkFormat == 37 || vkFormat == 43) && supercomp == 0 && nivOffset + nivLongueur <= uint32_t(longueur)) {
-    const uint32_t attendu = largeur * hauteur * 4;
-    if (nivLongueur < attendu) return 0;
-    auto *buf = static_cast<unsigned char *>(std::malloc(attendu));
+  if ((vkFormat == 37 || vkFormat == 43) && supercomp == 0) {
+    const uint64_t attendu = uint64_t(largeur) * uint64_t(hauteur) * 4ull;
+    if (attendu == 0 || attendu > MAX_SORTIE || nivLongueur < attendu) return 0;
+    auto *buf = static_cast<unsigned char *>(std::malloc(size_t(attendu)));
     if (!buf) return 0;
-    std::memcpy(buf, octets + nivOffset, attendu);
+    std::memcpy(buf, octets + nivOffset, size_t(attendu));
     sortie->largeur = int(largeur);
     sortie->hauteur = int(hauteur);
     sortie->format = 0;
@@ -221,29 +244,48 @@ int ht_transcoder_ktx2(const unsigned char *octets, int longueur, int formatCibl
   const uint32_t nbNiveauxBrut = ktx.get_levels();
   const uint32_t nbNiveaux = nbNiveauxBrut > 16 ? 16 : (nbNiveauxBrut > 0 ? nbNiveauxBrut : 1);
   basist::ktx2_image_level_info infos[16];
+  const auto &indexNiveaux = ktx.get_level_index();
   for (uint32_t mip = 0; mip < nbNiveaux; mip++) {
     if (!ktx.get_image_level_info(infos[mip], mip, 0, 0)) return 0;
+    if (infos[mip].m_orig_width == 0 || infos[mip].m_orig_height == 0 || infos[mip].m_orig_width > MAX_DIMENSION || infos[mip].m_orig_height > MAX_DIMENSION) return 0;
+    if (ktx.is_uastc() && mip < indexNiveaux.size()) {
+      const uint64_t minBrut = uint64_t(infos[mip].m_total_blocks) * 16ull;
+      const uint64_t tailleDispo = supercomp == 0 ? indexNiveaux[mip].m_byte_length : indexNiveaux[mip].m_uncompressed_byte_length;
+      if (tailleDispo < minBrut) return 0;
+      if (supercomp == 0 && ((indexNiveaux[mip].m_byte_offset & 3ull) != 0)) return 0;
+    }
   }
 
   int choisi = formatCible;
   basist::transcoder_texture_format tf = versFormatBasis(choisi);
 
   auto transcoder = [&](basist::transcoder_texture_format f, int code) -> bool {
-    const uint32_t parBloc = basist::basis_get_bytes_per_block_or_pixel(f);
-    uint32_t tailleTotale = 0;
+    const uint64_t parBloc = basist::basis_get_bytes_per_block_or_pixel(f);
+    if (parBloc == 0) return false;
+    uint64_t tailleTotale = 0;
     uint32_t nbBlocsMip[16];
-    uint32_t decalages[16];
-    uint32_t tailles[16];
+    uint64_t decalages[16];
+    uint64_t tailles[16];
     for (uint32_t mip = 0; mip < nbNiveaux; mip++) {
-      const uint32_t nbBlocs = (f == basist::transcoder_texture_format::cTFRGBA32)
-        ? (infos[mip].m_orig_width * infos[mip].m_orig_height)
-        : infos[mip].m_total_blocks;
-      nbBlocsMip[mip] = nbBlocs;
+      uint64_t nbBlocs = 0;
+      if (f == basist::transcoder_texture_format::cTFRGBA32) {
+        nbBlocs = uint64_t(infos[mip].m_orig_width) * uint64_t(infos[mip].m_orig_height);
+      } else {
+        const uint64_t bx = (uint64_t(infos[mip].m_orig_width) + 3ull) / 4ull;
+        const uint64_t by = (uint64_t(infos[mip].m_orig_height) + 3ull) / 4ull;
+        nbBlocs = bx * by;
+        if (infos[mip].m_total_blocks != nbBlocs) return false;
+      }
+      if (nbBlocs == 0 || nbBlocs > UINT32_MAX || nbBlocs > MAX_SORTIE / parBloc) return false;
+      const uint64_t tailleMip = nbBlocs * parBloc;
+      if (tailleMip > MAX_SORTIE - tailleTotale) return false;
+      nbBlocsMip[mip] = uint32_t(nbBlocs);
       decalages[mip] = tailleTotale;
-      tailles[mip] = nbBlocs * parBloc;
-      tailleTotale += tailles[mip];
+      tailles[mip] = tailleMip;
+      tailleTotale += tailleMip;
     }
-    auto *buf = static_cast<unsigned char *>(std::malloc(tailleTotale));
+    if (tailleTotale == 0 || tailleTotale > MAX_SORTIE) return false;
+    auto *buf = static_cast<unsigned char *>(std::malloc(size_t(tailleTotale)));
     if (!buf) return false;
     for (uint32_t mip = 0; mip < nbNiveaux; mip++) {
       if (!ktx.transcode_image_level(mip, 0, 0, buf + decalages[mip], nbBlocsMip[mip], f)) {
