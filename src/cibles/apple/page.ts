@@ -1695,7 +1695,7 @@ export class GenerateurPage implements HotePage {
           ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}, choisi: ${lien}, indice: ${saisie?.indice !== undefined ? chaineSwift(saisie.indice) : '"Choisissez…"'})`
           : sorte === 'date' || sorte === 'heure'
             ? `BoiteHumalis(${s}) { ChampDateHumalis(libelle: ${libelle}, texte: ${lien}, genre: .${sorte}).labelsHidden().itemHumalis(StyleHumalis.plein) }.itemHumalis(${s})`
-            : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''})`;
+            : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : sorte === 'code' ? ', lignes: 12, code: true' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''})`;
       e.bloc(`BoiteHumalis(${lu!.code}) {`, () => {
         // Sur le web, la case vient avant son libellé, la saisie après.
         if (sorte !== 'case') e.ligne(libelleLu);
@@ -1717,7 +1717,8 @@ export class GenerateurPage implements HotePage {
         e.ligne(`ListeHumalis(libelle: ${libelle}, valeurs: ${valeurs}, choisi: ${lien}${obligatoire}${indice})`);
         break;
       case 'texteLong':
-        e.ligne(`TexteLongHumalis(libelle: ${libelle}, texte: ${lien}${obligatoire}${indice})`);
+      case 'code':
+        e.ligne(`TexteLongHumalis(libelle: ${libelle}, texte: ${lien}${obligatoire}${indice}${sorte === 'code' ? ', code: true' : ''})`);
         break;
       case 'date':
       case 'heure':

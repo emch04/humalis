@@ -3173,6 +3173,7 @@ const SORTES_CHAMP: [string[], SorteChamp][] = [
   [['motdepasse'], 'motDePasse'],
   [['texte', 'long'], 'texteLong'],
   [['textelong'], 'texteLong'],
+  [['code'], 'code'],
   [['adresse', 'web'], 'adresseWeb'],
   [['adresseweb'], 'adresseWeb'],
   [['email'], 'email'],

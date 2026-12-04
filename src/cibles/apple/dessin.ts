@@ -1120,6 +1120,7 @@ struct SaisieDessineeHumalis: View {
     var clavier: ClavierHumalis = .texte
     var secret = false
     var nouveau = false
+    var code = false
 
     /** Le gris du texte indicatif d'un navigateur. */
     private var invite: Text? { indice.map { Text(verbatim: $0).foregroundStyle(Color(white: 0.46)) } }
@@ -1132,6 +1133,7 @@ struct SaisieDessineeHumalis: View {
                 #endif
         } else if lignes > 1 {
             TextField("", text: $texte, prompt: invite, axis: .vertical).lineLimit(lignes, reservesSpace: true)
+                .modifier(ZoneDeCodeHumalis(actif: code, texte: $texte))
         } else {
             TextField("", text: $texte, prompt: invite).clavierHumalis(clavier)
         }

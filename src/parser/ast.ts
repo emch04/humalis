@@ -1760,6 +1760,8 @@ export type SorteChamp =
   | 'heure'
   | 'motDePasse'
   | 'texteLong'
+  /** « champ code » : plusieurs lignes, chasse fixe, Tab écrit quatre espaces. */
+  | 'code'
   | 'adresseWeb'
   | 'case'
   | 'choix'

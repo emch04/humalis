@@ -1186,7 +1186,8 @@ export class GenerateurPage implements HoteActions {
       ...suivies.filter((s) => s.pause === undefined).map((s) => `portee.launch { ${s.fonction.nom}() }`),
       ...(suivies.some((s) => s.pause !== undefined) ? [`frappes${majuscule(v)}++`] : []),
     ];
-    const changer = `{ ${v} = it${apres.map((a) => `; ${a}`).join('')} }`;
+    // « champ code » : une tabulation tapée (clavier branché) devient quatre espaces.
+    const changer = `{ ${v} = it${sorte === 'code' ? '.replace("\\t", "    ")' : ''}${apres.map((a) => `; ${a}`).join('')} }`;
     const desactive = noeud.desactive === true ? 'enabled = false, ' : noeud.desactive ? `enabled = !(${this.valeurs.b(noeud.desactive)}), ` : '';
     const libelle = this.valeurs.t(noeud.contenu);
     const m = modificateurs(noeud.options, 'champ', this.css(noeud.classes, 'autre'));
@@ -1230,8 +1231,10 @@ export class GenerateurPage implements HoteActions {
           `label = { Text(${libelle}) }`,
           ...(indice ? [`placeholder = { Text(${indice}) }`] : sorte === 'date' ? ['placeholder = { Text("AAAA-MM-JJ") }'] : sorte === 'heure' ? ['placeholder = { Text("HH:MM") }'] : []),
           ...(clavier ? [`keyboardOptions = KeyboardOptions(keyboardType = ${clavier})`] : []),
+          // « champ code » : chasse fixe, ni correction ni majuscule.
+          ...(sorte === 'code' ? ['keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)', 'textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace)'] : []),
           ...(sorte === 'motDePasse' ? ['visualTransformation = PasswordVisualTransformation()'] : []),
-          sorte === 'texteLong' ? 'minLines = 3' : 'singleLine = true',
+          sorte === 'texteLong' ? 'minLines = 3' : sorte === 'code' ? 'minLines = 8' : 'singleLine = true',
         ];
         e.ligne(`OutlinedTextField(${v}, ${changer}, ${desactive}${reglages.join(', ')}, modifier = Modifier.fillMaxWidth()${m})`);
       }
@@ -1603,6 +1606,7 @@ export const IMPORTS = [
   'androidx.compose.ui.semantics.*',
   'androidx.compose.ui.text.font.FontFamily',
   'androidx.compose.ui.text.font.FontWeight',
+  'androidx.compose.ui.text.input.KeyboardCapitalization',
   'androidx.compose.ui.text.input.KeyboardType',
   'androidx.compose.ui.text.input.PasswordVisualTransformation',
   'androidx.compose.ui.text.style.TextAlign',

@@ -695,6 +695,49 @@ public static class UI
     /// Un champ : son libellé au-dessus, et la saisie qui convient à sa sorte. La valeur vit dans un Signal :
     /// la page la lit, « vider champ » ou « avec valeur » l'écrivent.
     /// </summary>
+    /// « champ code » : chasse fixe, sans vérification d'orthographe ; Tab écrit quatre espaces, Maj+Tab en retire
+    /// jusqu'à quatre au début de la ligne, Échap puis Tab laisse Tab passer au contrôle suivant.
+    static void ZoneDeCode(TextBox t)
+    {
+        t.AcceptsReturn = true;
+        t.TextWrapping = TextWrapping.NoWrap;
+        t.MinHeight = 240;
+        t.VerticalContentAlignment = VerticalAlignment.Top;
+        t.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+        t.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        t.FontFamily = new FontFamily("Cascadia Mono, Consolas, Courier New");
+        SpellCheck.SetIsEnabled(t, false);
+        var sortie = false;
+        t.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) { sortie = true; return; }
+            if (e.Key != Key.Tab || (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
+            {
+                if (e.Key != Key.LeftShift && e.Key != Key.RightShift) sortie = false;
+                return;
+            }
+            if (sortie) { sortie = false; return; }
+            e.Handled = true;
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+            {
+                var curseur = t.CaretIndex;
+                var debutLigne = curseur == 0 ? 0 : t.Text.LastIndexOf('\n', curseur - 1) + 1;
+                var retire = 0;
+                while (retire < 4 && debutLigne + retire < t.Text.Length && t.Text[debutLigne + retire] == ' ') retire++;
+                if (retire == 0) return;
+                t.Text = t.Text.Remove(debutLigne, retire);
+                t.CaretIndex = Math.Max(debutLigne, curseur - retire);
+            }
+            else
+            {
+                var debut = t.SelectionStart;
+                t.SelectedText = "    ";
+                t.CaretIndex = debut + 4;
+            }
+        };
+        t.LostKeyboardFocus += (_, _) => sortie = false;
+    }
+
     public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null)
     {
         if (depart is not null)
@@ -777,6 +820,7 @@ public static class UI
             {
                 var t = new TextBox();
                 if (sorte == "texteLong") { t.AcceptsReturn = true; t.TextWrapping = TextWrapping.Wrap; t.MinHeight = 96; t.VerticalContentAlignment = VerticalAlignment.Top; }
+                if (sorte == "code") ZoneDeCode(t);
                 if (sorte == "nombre")
                 {
                     t.TextChanged += (_, _) => valeur.Ecrire(V.EstNombre(t.Text) ? V.LireNombre(t.Text) : t.Text.Trim().Length == 0 ? null : valeur.Valeur);
@@ -794,7 +838,7 @@ public static class UI
         AutomationProperties.SetAutomationId(saisie, id);
         AutomationProperties.SetName(saisie, libelle);
         if (desactive is not null) new Effet(() => saisie.IsEnabled = !desactive());
-        if (entree is not null && sorte != "texteLong")
+        if (entree is not null && sorte != "texteLong" && sorte != "code")
             saisie.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; entree(); } };
         if (sorte == "case") return saisie;
         var pile = new PileHumalis { Ecart = 0 };

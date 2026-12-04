@@ -98,17 +98,47 @@ struct MotDePasseHumalis: View {
     }
 }
 
+/**
+ * « champ code » : chasse fixe, ni correction ni majuscule ; une tabulation tapée devient quatre espaces, et les
+ * guillemets typographiques que le clavier pose (“ ” ‘ ’) redeviennent droits, comme le code les attend.
+ */
+struct ZoneDeCodeHumalis: ViewModifier {
+    let actif: Bool
+    @Binding var texte: String
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if actif {
+            content
+                .font(.system(.body, design: .monospaced))
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .onChange(of: texte) { _, nouveau in
+                    let propre = nouveau.replacingOccurrences(of: "\t", with: "    ")
+                        .replacingOccurrences(of: "“", with: "\"").replacingOccurrences(of: "”", with: "\"")
+                        .replacingOccurrences(of: "‘", with: "'").replacingOccurrences(of: "’", with: "'")
+                    if propre != nouveau { texte = propre }
+                }
+        } else {
+            content
+        }
+    }
+}
+
 struct TexteLongHumalis: View {
     let libelle: String
     @Binding var texte: String
     var obligatoire = false
     var indice: String? = nil
+    var code = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             LibelleHumalis(libelle: libelle, obligatoire: obligatoire)
             TextEditor(text: $texte)
-                .frame(minHeight: 96)
+                .modifier(ZoneDeCodeHumalis(actif: code, texte: $texte))
+                .frame(minHeight: code ? 240 : 96)
                 .overlay(alignment: .topLeading) {
                     if texte.isEmpty, let indice {
                         Text(verbatim: indice).foregroundStyle(.secondary).padding(8).allowsHitTesting(false)

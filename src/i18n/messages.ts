@@ -102,6 +102,7 @@ export const MESSAGES: Versions[] = [
   { fr: 'Vue de dessus', en: 'Top view' },
   { fr: 'Copié', en: 'Copied' },
   { fr: 'Copier', en: 'Copy' },
+  { fr: 'Tab : quatre espaces. Échap puis Tab : quitter le champ.', en: 'Tab: four spaces. Escape then Tab: leave the field.' },
   { fr: 'Copie impossible.', en: 'Could not copy.' },
   { fr: 'Lien copié : il ne reste qu’à le coller.', en: 'Link copied: paste it wherever you like.' },
   { fr: 'Texte copié : il ne reste qu’à le coller.', en: 'Text copied: paste it wherever you like.' },

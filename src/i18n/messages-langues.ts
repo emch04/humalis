@@ -11,6 +11,12 @@
 export type AutresLangues = { es: string; pt: string; sw: string; ln: string };
 
 export const AUTRES_LANGUES: Record<string, AutresLangues> = {
+  'Tab : quatre espaces. Échap puis Tab : quitter le champ.': {
+    es: 'Tab: cuatro espacios. Esc y después Tab: salir del campo.',
+    pt: 'Tab: quatro espaços. Esc e depois Tab: sair do campo.',
+    sw: 'Tab: nafasi nne. Esc kisha Tab: kutoka kwenye sehemu hii.',
+    ln: 'Tab: bisika minei. Esc sima Tab: kobima na esika oyo.',
+  },
   'Réessayer': { es: 'Reintentar', pt: 'Tentar novamente', sw: 'Jaribu tena', ln: 'Meka lisusu' },
   "Le serveur n'a pas répondu. Réessayez dans un instant.": {
     es: 'El servidor no ha respondido. Inténtelo de nuevo en un momento.',

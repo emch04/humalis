@@ -37,7 +37,7 @@ import { colorerCodeHumalis } from '../commun/colorerCode.js';
 import { chercherIcone } from '../../vocabulaire/icones.js';
 import { messageEnCode, messageEnLangues } from '../../i18n/messages.js';
 import { simplifier } from '../../analyse/elements.js';
-import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite } from '../commun/liens-et-champs.js';
+import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite, AIDE_ZONE_DE_CODE } from '../commun/liens-et-champs.js';
 import type { Action, ComposantHumalis, Ecran, Gestionnaire, NoeudVue, Valeur, ImageRI, ArgumentsPage, Etat } from '../../ri/types.js';
 import type { EntreeParDessus } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
@@ -1429,7 +1429,7 @@ ${this.avecPlanificateur(corps.texte())}}
           ? { js: messageEnCode(saisie.indiceLangues, chaine), initial: env ? saisie.indice : false }
           : saisie.indice;
     // « avec valeur … » : le HTML de départ montre déjà la valeur ; modele() la reprend sans la perdre.
-    const depart = env && saisie?.valeur && sorte !== 'case' && sorte !== 'choix' && sorte !== 'liste' && sorte !== 'texteLong' ? departDuChamp(this.initial(saisie.valeur, env), sorte) : undefined;
+    const depart = env && saisie?.valeur && sorte !== 'case' && sorte !== 'choix' && sorte !== 'liste' && sorte !== 'texteLong' && sorte !== 'code' ? departDuChamp(this.initial(saisie.valeur, env), sorte) : undefined;
     const options = (liste: [string, Attr | undefined][]): [string, Attr | undefined][] => [
       ...liste,
       ['value', typeof depart === 'string' && depart !== '' ? depart : undefined],
@@ -1464,6 +1464,9 @@ ${this.avecPlanificateur(corps.texte())}}
       }
       case 'texteLong':
         return el('label', [['class', 'humalis-champ']], [...libelle, el('textarea', options(this.communM(noeud, [['rows', '4']])), [], [`modele(@, ${boite});`])]);
+      case 'code':
+        // « champ code » : chasse fixe (CSS), ni correction ni majuscule ; Tab, Maj+Tab et Échap (activerZoneDeCode).
+        return el('label', [['class', 'humalis-champ']], [...libelle, el('textarea', options(this.communM(noeud, [['rows', '12'], ['data-humalis-code', 'true'], ['spellcheck', 'false'], ['autocorrect', 'off'], ['autocapitalize', 'off'], ['title', this.messageAttr(AIDE_ZONE_DE_CODE, env)]])), [], [`modele(@, ${boite});`, 'activerZoneDeCode(@);'])]);
       default: {
         const genre = this.genreChamp(noeud) ?? TYPES_SAISIE[sorte];
         return el('label', [['class', 'humalis-champ']], [...libelle, el('input', options([...this.communM(noeud), ['type', genre?.type], ['autocomplete', genre?.autocomplete]]), [], [`modele(@, ${boite});`, ...(genre?.type === 'password' ? ['activerMotDePasse(@);'] : [])])]);
@@ -1595,7 +1598,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS]);
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
-const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
+const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_SERVEUR = ['serveur', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];

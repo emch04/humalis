@@ -936,6 +936,7 @@ export type SorteSaisie =
   | 'heure'
   | 'motDePasse'
   | 'texteLong'
+  | 'code'
   | 'adresseWeb'
   | 'case'
   | 'choix'

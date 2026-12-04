@@ -18,7 +18,7 @@ import { marquerPositionsSures, positionSure } from '../../ri/positions.js';
 import { colorerCodeHumalis } from '../commun/colorerCode.js';
 import { attributsFrappe } from '../commun/mouvement.js';
 import { repereSource } from '../commun/reperes.js';
-import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite } from '../commun/liens-et-champs.js';
+import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite, AIDE_ZONE_DE_CODE } from '../commun/liens-et-champs.js';
 import { arbreWidget, arbreComposite, initiales, type AideWidget, type AideComposite, type Enfant } from './widgets.js';
 import { iconeHtml, etoilesHtml } from './html-elements.js';
 import { appelGraphique, htmlGraphique } from './graphique.js';
@@ -1464,8 +1464,11 @@ ${prise}${code}}
         const premiere = `creer('option', { value: '', selected: ${variable} === '' }, ${saisie?.indiceLangues ? messageEnCode(saisie.indiceLangues, chaine) : chaine(saisie?.indice ?? 'Choisissez…')})`;
         return `creer('label', { class: 'humalis-champ' }, ${libelle}, creer('select', ${objet(liste)}, ${premiere}, ...${parmi}.map((valeur) => creer('option', { value: valeur, selected: ${variable} === valeur }, valeur))))`;
       }
-      case 'texteLong': {
-        const liste = options(commun([['rows', '4']]));
+      case 'texteLong':
+      case 'code': {
+        const code = sorte === 'code';
+        const aide = this.site.langues && messageEnLangues(AIDE_ZONE_DE_CODE, this.site.langues.map((l) => l.code));
+        const liste = options(commun(code ? [['rows', '12'], ["'data-humalis-code'", "'true'"], ['spellcheck', "'false'"], ['autocorrect', "'off'"], ['autocapitalize', "'off'"], ['title', aide ? messageEnCode(aide, chaine) : chaine(AIDE_ZONE_DE_CODE)]] : [['rows', '4']]));
         liste.push(['value', variable], ['oninput', lu]);
         return `creer('label', { class: 'humalis-champ' }, ${libelle}, creer('textarea', ${objet(liste)}))`;
       }
@@ -1946,6 +1949,8 @@ ${prise}${code}}
       }
       case 'texteLong':
         return `<label class="humalis-champ">${libelle}<textarea${attributs(options([['rows', '4'], ...base]))}>${typeof depart === 'string' ? echapperTexte(depart) : ''}</textarea></label>`;
+      case 'code':
+        return `<label class="humalis-champ">${libelle}<textarea${attributs(options([['rows', '12'], ['data-humalis-code', 'true'], ['spellcheck', 'false'], ['autocorrect', 'off'], ['autocapitalize', 'off'], ['title', AIDE_ZONE_DE_CODE], ...base]))}>${typeof depart === 'string' ? echapperTexte(depart) : ''}</textarea></label>`;
       default: {
         const genre = this.genreChamp(noeud) ?? TYPES_SAISIE[sorte];
         const liste = options([...base, ['type', genre?.type], ['autocomplete', genre?.autocomplete], ['value', typeof depart === 'string' && depart !== '' ? depart : undefined]]);
