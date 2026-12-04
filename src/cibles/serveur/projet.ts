@@ -2407,6 +2407,9 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
       patterns: motifsDuPareFeu,
     },
     securityAudit: { log: journalDeSecurite },
+    // Le résumé des comptes du pack (GET /dashboard/summary : leur nombre, par rôle) : aucun programme ne le demande,
+    // la route n'est pas montée. (Lu à partir de @astratra/saas-kit 2.3.0, qui la réserve de toute façon aux admins.)
+    dashboard: false,
     // Les limites par adresse : un établissement entier peut sortir par une seule adresse.
 ${serveur.projet ? `    // Une requête signée par un autre service du projet ne compte pas dans les limites : elle vient d'une seule adresse.
     apiRateLimit: {

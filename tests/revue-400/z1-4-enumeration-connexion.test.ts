@@ -20,9 +20,9 @@ describe('R400-Z1-4 : le temps d’un refus de connexion ne dit pas si l’adres
     expect(r.reponsesIdentiques).toBe(true);
   });
 
-  // ATTEND LE PACK DES COMPTES : pour une adresse inconnue, sa route de connexion ne calcule aucune empreinte, et le
-  // serveur produit n'est pas appelé (verifyPassword ne reçoit qu'un compte trouvé). « it.fails » : cet essai échoue
-  // tant que le pack n'est pas corrigé ; le jour où il l'est, vitest le signale, et « .fails » se retire.
+  // ATTEND @astratra/saas-kit 2.3.0 (corrigé dans le dépôt du pack, pas encore publié). « it.fails » : l'essai échoue
+  // tant que le serveur produit installe la 2.2.0 ; quand la version épinglée passera à la 2.3.0, vitest le signalera,
+  // et « .fails » se retire.
   it.fails('un refus prend le même temps pour un compte ouvert et pour une adresse inconnue (attend le pack des comptes)', () => {
     // Une marge large (trois fois, plus cinq millisecondes) : sur 2781f568, l'écart est de vingt à trente fois.
     expect(r.ouvert as number).toBeLessThan((r.inconnu as number) * 3 + 5);

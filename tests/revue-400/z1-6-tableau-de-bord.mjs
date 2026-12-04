@@ -16,7 +16,7 @@ try {
   // Le compte ordinaire lit le résumé des comptes.
   const lu = await A.requete(S.base, 'GET', '/dashboard/summary', client.entetes);
   r.statut = lu.s;
-  r.lu = lu.j?.data ?? null;
+  r.lu = lu.s === 200 ? (lu.j?.data ?? null) : null;
   r.anonyme = (await A.requete(S.base, 'GET', '/dashboard/summary')).s;
 } catch (erreur) {
   r.erreur = String(erreur?.stack ?? erreur);
