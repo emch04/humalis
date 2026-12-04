@@ -8069,6 +8069,10 @@ the database: give the server a database of its own.
    and the apps (`--serveur`) talk only to it: one address, one cookie, no CORS. You can use the relay
    of your choice: the path table is in `entree/LISEZMOI.md`. Its `/sante` answers 200 when every
    service answers ready.
+   It does not do HTTPS: put the relay that does (Caddy, nginx) in front of it, and then set
+   `HUMALIS_RELAIS=1` and `HUMALIS_ECOUTE=127.0.0.1` in `entree/.env` too. It finds the visitor's
+   address in what that relay wrote and gives it alone to the services, whose limits then count
+   each visitor.
 
 A message that could not leave waits in the outbox and leaves again (2 s, 4 s, 8 s… up to an hour):
 it is never lost. After seven days of failures, each new failure is an error in the log. In

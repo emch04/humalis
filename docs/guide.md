@@ -8111,6 +8111,10 @@ lui-même sont repris. La sauvegarde prend toutes les tables de la base : donne 
    Les pages, le web et les applications (`--serveur`) ne parlent qu'à lui : une adresse, un cookie,
    pas de CORS. Tu peux prendre le relais de ton choix : la table des chemins est dans
    `entree/LISEZMOI.md`. Son `/sante` répond 200 quand chaque service répond prêt.
+   Il ne fait pas le HTTPS : place devant lui le relais qui le fait (Caddy, nginx), et règle alors
+   `HUMALIS_RELAIS=1` et `HUMALIS_ECOUTE=127.0.0.1` dans `entree/.env` aussi. Il retrouve l'adresse du
+   visiteur dans ce que ce relais a écrit et la donne seule aux services, dont les limites comptent
+   ainsi chaque visiteur.
 
 Un message qui n'a pas pu partir attend dans la boîte d'envoi et repart (2 s, 4 s, 8 s… jusqu'à une
 heure) : il n'est jamais perdu. Après sept jours d'échecs, chaque nouvel échec est une erreur du

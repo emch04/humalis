@@ -74,7 +74,21 @@ for (const [nom, adresse] of Object.entries(ADRESSES)) {
   }
 }
 
-const DERRIERE_UN_RELAIS = Number(process.env.HUMALIS_RELAIS) > 0;
+// HUMALIS_RELAIS : le nombre de relais placés devant celui-ci (nginx, Caddy : 1) ; sans lui, aucun.
+const RELAIS_DEVANT = Number.isInteger(Number(process.env.HUMALIS_RELAIS)) && Number(process.env.HUMALIS_RELAIS) > 0 ? Number(process.env.HUMALIS_RELAIS) : 0;
+const DERRIERE_UN_RELAIS = RELAIS_DEVANT > 0;
+
+/**
+ * L'adresse du visiteur, que ce relais est seul à dire aux services. Sans relais devant lui : l'adresse de la connexion,
+ * quoi que la requête écrive. Derrière des relais déclarés : chacun a ajouté à X-Forwarded-For l'adresse de celui qui
+ * lui parlait ; le visiteur est celle qu'a écrite le plus lointain. Ce qui est écrit avant (par le visiteur lui-même)
+ * ne compte jamais.
+ */
+const visiteur = (req) => {
+  const chaine = String(req.headers['x-forwarded-for'] ?? '').split(',').map((a) => a.trim()).filter(Boolean);
+  chaine.push(req.socket.remoteAddress ?? '');
+  return chaine[Math.max(0, chaine.length - 1 - RELAIS_DEVANT)];
+};
 
 /** Les services documentés (« documentation de l'api ») : leur adresse ici, et leur nom. */
 const DOCUMENTATION = ${JSON.stringify(documentes.map((d) => ({ adresse: d.adresse, service: d.nom })), null, 2)};
@@ -109,8 +123,10 @@ const PROPRES_A_LA_CONNEXION = new Set(['connection', 'keep-alive', 'proxy-conne
 const entetes = (req, cible) => {
   const sortie = {};
   for (const [nom, valeur] of Object.entries(req.headers)) if (!PROPRES_A_LA_CONNEXION.has(nom)) sortie[nom] = valeur;
-  const adresse = req.socket.remoteAddress ?? '';
-  sortie['x-forwarded-for'] = req.headers['x-forwarded-for'] ? req.headers['x-forwarded-for'] + ', ' + adresse : adresse;
+  // Une seule adresse, celle du visiteur : chaque service (HUMALIS_RELAIS=1) la lit telle quelle. La chaîne entière
+  // lui faisait prendre le relais placé devant celui-ci pour le visiteur : tous partageaient alors les mêmes limites,
+  // et dix mots de passe faux d'un seul fermaient la connexion à tout le monde (revue de sécurité de la 4.0.0, R400-Z10-2).
+  sortie['x-forwarded-for'] = visiteur(req);
   // Le protocole et l'hôte d'origine : écrits par ce relais ; repris de la requête seulement derrière un relais
   // déclaré (HUMALIS_RELAIS), le seul à pouvoir les dire.
   sortie['x-forwarded-proto'] = (DERRIERE_UN_RELAIS && req.headers['x-forwarded-proto']) || (req.socket.encrypted ? 'https' : 'http');
@@ -247,6 +263,9 @@ HUMALIS_ENTREE_SITE=
 # Le port du relais (8080 par défaut), et l'adresse d'écoute (127.0.0.1 derrière un autre relais).
 PORT=
 HUMALIS_ECOUTE=
+# Le nombre de relais placés devant celui-ci (nginx ou Caddy pour le HTTPS : 1). Il lit alors dans leurs en-têtes
+# l'adresse du visiteur, le protocole et l'hôte. Sans relais devant lui, laisse vide : rien de la requête n'est cru.
+HUMALIS_RELAIS=
 `,
   );
   fichiers.set(
@@ -261,7 +280,7 @@ cp .env.exemple .env      # puis l'adresse de chaque service
 npm start                 # http://localhost:8080
 \`\`\`
 
-Derrière ce relais, règle \`HUMALIS_RELAIS=1\` dans chaque service : leurs limites comptent alors chaque visiteur, pas le relais. Et ferme les services au reste du monde (\`HUMALIS_ECOUTE=127.0.0.1\`, ou un réseau privé) : un service joignable directement croirait l'adresse d'origine écrite par n'importe qui. Si un autre relais (nginx) est placé devant celui-ci, règle aussi \`HUMALIS_RELAIS=1\` ici.
+Derrière ce relais, règle \`HUMALIS_RELAIS=1\` dans chaque service : leurs limites comptent alors chaque visiteur, pas le relais. Et ferme les services au reste du monde (\`HUMALIS_ECOUTE=127.0.0.1\`, ou un réseau privé) : un service joignable directement croirait l'adresse d'origine écrite par n'importe qui. Si un autre relais (nginx, Caddy, pour le HTTPS) est placé devant celui-ci, règle aussi \`HUMALIS_RELAIS=1\` ici (le nombre de relais devant lui), et ferme-le de même (\`HUMALIS_ECOUTE=127.0.0.1\`) : il retrouve l'adresse du visiteur dans ce que ce relais a écrit, et la donne seule aux services, qui gardent \`HUMALIS_RELAIS=1\`.
 
 ## La table des chemins
 
