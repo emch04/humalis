@@ -467,6 +467,25 @@ page "cart" :
     bouton "Pay in three instalments" avec desactive
 ```
 
+`avec enfonce si …` (pressed) makes a two-state button, pressed while the
+condition is true: screen readers announce whether it is pressed. Without `si`,
+it stays pressed.
+
+```humalis
+page "editor" :
+    variable bold = faux
+    titre "Editor"
+    bouton "B" avec description "Bold" et enfonce si bold
+    quand l'utilisateur clique sur "B" :
+        changer bold par non bold
+```
+
+On the web, the static site and the desktop app, the button carries
+`aria-pressed` and an outline while pressed (CSS styles it with
+`[aria-pressed="true"]`). On Apple it carries the "selected" trait and a light
+background; on Android the "selected" trait; on Windows, Narrator reads its
+state and the button takes the accent style.
+
 The condition stops at the next `et`, which starts the next option. To combine
 two conditions, put them in a `calcul` first, then simply write `desactive si`
 followed by its name:
@@ -549,6 +568,24 @@ field type in the browser. The kinds: `email`, `telephone`, `nombre` (number),
 `date`, `heure` (time), `mot de passe` (password), `texte long` (long text),
 `adresse web` (URL). The options: `obligatoire` (required), `indice "…"` (the
 grey hint of an empty field), and for a number `minimum` and `maximum`.
+
+`champ code` is a code area: monospaced, no autocorrect or automatic capitals,
+lines kept as typed. Tab writes four spaces (Humalis indentation), Shift+Tab
+removes up to four at the start of the line, and Escape then Tab leaves the
+field: the keyboard is never trapped. Screen readers read these instructions.
+
+```humalis
+page "workshop" :
+    titre "Workshop"
+    formulaire "query" :
+        champ code "Query" avec valeur "select all"
+        bouton "Run"
+    quand le formulaire "query" est soumis :
+        afficher "Query sent"
+```
+
+On Apple, Android and Windows it is a monospaced text area without autocorrect;
+a tab typed on a keyboard becomes four spaces.
 
 `avec desactive` shows a field that cannot be filled in. With `si`, it follows
 a condition, like a button. Every kind of field accepts it, as do choices,
@@ -1298,6 +1335,38 @@ lets a page read the address of another site shown in a frame: `change d'adresse
 never happens there, and compilation says so with a warning. On the static site,
 the frame goes back to its starting address when the page redraws after an
 event.
+
+### A document from the program: `vue document`
+
+`vue document` (document view) shows a document written by the program (HTML)
+in an isolated frame: an email preview, rich content from an API, a letter
+before printing.
+
+```humalis
+page "letter" :
+    variable template = "<h1>Hello</h1><p>Your order has shipped.</p>"
+    titre "Email preview"
+    champ texte long "Template" avec valeur template
+    quand l'utilisateur arrete d'ecrire dans "Template" :
+        changer template par champ "Template"
+    vue document template avec description "Email preview" et hauteur ecran
+```
+
+- Always: no network (only `data:` images, fonts and sounds, and the document's
+  own styles), no form submission, no new window, no access to the page, its
+  cookies or its storage.
+- No scripts by default. `avec scripts` lets the document's own scripts run,
+  still without network. The site then gets a relay page,
+  `humalis/apercu.html`, with its own content policy in `_headers`.
+- When the text changes, the frame shows a new document.
+- `description` is required; `hauteur ecran` and `nom` work as for `vue web`.
+
+| Target | What the document view becomes |
+|---|---|
+| Web, static site, desktop | an isolated frame (`sandbox`), the policy at the top of the document |
+| iPhone, iPad and Mac | `WKWebView` with no kept storage or navigation, JavaScript only `avec scripts` |
+| Android | `WebView` with no network (`blockNetworkLoads`) or files, JavaScript only `avec scripts` |
+| Windows | not yet: compilation stops and gives the line |
 
 ---
 
@@ -3683,6 +3752,7 @@ Actions are written inside an event.
 | `changer x par …` | changes a variable |
 | `changer x par champ "Label"` | reads a field's current value into a variable |
 | `vider champ "Label"` | empties the field, after sending it for example |
+| `remplir champ "Label" avec …` | writes a value into the field |
 | `changer texte de "name" par "…"` | changes an element's text |
 | `ajouter … à list`, `retirer … de list` | changes a list |
 | `ajouter champ "Label" à list` | adds a field's current value to a list |
@@ -3720,6 +3790,25 @@ page "tasks" :
     texte "Latest added: {latest}"
     pour chaque task dans tasks :
         texte task
+```
+
+`remplir champ "Label" avec …` (fill field) writes a value into a field,
+converted like `avec valeur` (a number, a `YYYY-MM-DD` date, `vrai` or `faux` for
+a checkbox). The person is not typing: `quand l'utilisateur ecrit dans` and
+`arrete d'ecrire dans` do not fire.
+
+```humalis
+page "delivery" :
+    variable usual = "12 Lilac Street, Lyon"
+    titre "Delivery"
+    formulaire "delivery" :
+        champ "Address" avec obligatoire
+        bouton "Confirm"
+    bouton "My usual address"
+    quand l'utilisateur clique sur "My usual address" :
+        remplir champ "Address" avec usual
+    quand le formulaire "delivery" est soumis :
+        afficher reussite "Address saved"
 ```
 
 ---
@@ -3978,6 +4067,96 @@ emptied.
 The value follows the kind of field: a number is written as is, a date as
 `YYYY-MM-DD`, and a checkbox expects `vrai` or `faux`. A field inside
 `pour chaque` takes no starting value.
+
+### The anti-bot check
+
+A form open to everyone (contact, issue report, newsletter sign-up) also gets
+submissions from bots. `verification humaine` (human check), inside the form,
+shows an anti-bot check. The program names no service: whoever deploys picks
+the provider.
+
+```humalis
+source "contact" :
+    adresse "https://api.exemple.fr"
+    erreur dans "erreur"
+    donnee message :
+        texte : texte
+        jeton : texte
+    route "messages" :
+        creer un message
+
+page "contact" :
+    titre "Write to us"
+    formulaire "message" :
+        champ texte long "Message" avec obligatoire
+        verification humaine
+        bouton "Send"
+    quand le formulaire "message" est soumis :
+        essayer :
+            envoyer requete vers "messages" de la source "contact" avec texte = champ "Message" et jeton = verification humaine
+            afficher reussite "Message sent"
+        si erreur :
+            afficher erreur "Sending failed: {raison}"
+```
+
+- Until the check is done, the form is not sent: a message says so.
+- In an action, `verification humaine` gives the token to send. After each
+  submission, successful or not, the check is reset: a token is used once.
+- The check follows the page language. A page has only one.
+
+The provider is set at compile time, in the command's environment:
+
+```
+HUMALIS_VERIFICATION_SCRIPT=https://…   # the address of the provider's script
+HUMALIS_VERIFICATION_CLE=…              # its public key
+HUMALIS_VERIFICATION_ORIGINES=          # optional: other script origins it loads
+```
+
+Humalis uses the interface the main providers share: a common object set by
+their script, with `render(element, { sitekey, callback })` and `reset`. The
+content policy (`_headers`) accepts the provider's script only on the pages that
+have the check. Each provider gives test keys that always pass, for trying it
+locally. Without settings, compilation warns, and the check says the form cannot
+be sent. On the static site, a page that redraws (after a click) asks for the
+check again.
+
+Towards a Humalis server, the create rule asks for it, and the server checks the
+token with the Astratra security pack:
+
+```humalis
+serveur "home" :
+    donnee message :
+        texte : texte
+    route "messages" :
+        tout le monde peut creer message avec verification humaine
+        tout le monde peut lire message
+        seul admin peut modifier message
+
+page "contact" :
+    titre "Write to us"
+    formulaire "message" :
+        champ texte long "texte" avec obligatoire
+        verification humaine
+        bouton "Send"
+    quand le formulaire "message" est soumis :
+        envoyer requete vers "messages" avec champ "texte"
+        afficher reussite "Message sent"
+```
+
+- The page attaches the token itself (`x-human-token` header): you do not write
+  it in the request. A page that sends to this route without the check is
+  refused at compile time.
+- The server checks the provider's answer, the site name, the token's age, and
+  that it is used once. It is set in its `.env`: `HUMALIS_VERIFICATION_ADRESSE`
+  (the provider's verification address), `HUMALIS_VERIFICATION_SECRET` and
+  `HUMALIS_VERIFICATION_DOMAINES` (your site names, comma-separated). Without all
+  three, these creations are refused.
+- A token sent in a field to a route that does not check it: compilation warns,
+  with the line.
+- Each server instance keeps the tokens it has seen: with several instances, one
+  token could be used once on each.
+- The check does not exist on Apple, Android, Windows or the desktop app: it is a
+  website's check.
 
 ---
 
@@ -5991,6 +6170,28 @@ Pen;2
 Humalis knows the columns: `p.pricce` would be refused at compile time. This
 data is read-only; a page cannot change it.
 
+### A text file
+
+`utiliser texte` (use text) reads a text file at compile time, as it is: line
+breaks, quotes and braces included (`{…}` are not read as variables). Its value
+is read-only text.
+
+```humalis
+utiliser texte "terms" depuis "./terms.txt"
+
+page "terms" :
+    titre "Terms of sale"
+    texte terms
+```
+
+```text terms.txt
+Orders ship within 48 hours.
+An item can be returned within thirty days.
+```
+
+The file is at most 1 MB, next to the Humalis file. Pages read it; a program
+reads its files with `lire le fichier`.
+
 ---
 
 ## 25. Choosing and uploading a file
@@ -6462,6 +6663,48 @@ outside its folder, or an image, is refused at compile time.
 A package's version is pinned in a `package.json` next to the module (or higher up, up to the
 Humalis file's folder): `{ "dependencies": { "cobe": "0.6.3" } }`. Without a written version, npm
 would take the latest, which may no longer work: the command says so.
+
+### A JavaScript library
+
+To call a JavaScript library that computes without drawing (turning Markdown into
+HTML, reading a file format, a rules engine), declare its functions with
+`utiliser bibliotheque … depuis web`, like a C library:
+
+```humalis
+utiliser bibliotheque "marque" depuis web "marked" :
+    fonction en_html avec texte (texte) rend texte depuis "parse"
+
+page "notes" :
+    variable rendered = ""
+    titre "Notes"
+    champ code "Note"
+    bouton "Preview"
+    vue document rendered avec description "Note preview"
+    quand l'utilisateur clique sur "Preview" :
+        essayer :
+            changer rendered par en_html(champ "Note")
+        si erreur :
+            afficher erreur "Preview failed: {raison}"
+```
+
+- The address, after `depuis web`: `"/tools/x.js"` (a file the site serves: put it
+  in the generated project's `public/`), `"./tools/x.js"` (a file next to the
+  program, copied into the site) or a package name (`"marked"`, added to the
+  project; pin its version in a `package.json` next to the Humalis file). Never
+  another site's address.
+- The library is loaded on the first call, once; a site address is never bundled
+  with the pages. A failed load is retried on the next call.
+- Types: `texte`, `nombre` (`nombre entier`), `booleen`, `liste de …`, declared
+  `type`s, and `ou rien`. A record is sent with its field names. What the
+  function returns is checked on arrival; a mismatch, an unreachable library or
+  an exception lands in `si erreur :`, with `raison`.
+- The call waits: write it in an event or a function, and keep its result in a
+  variable.
+- Web, static site (site address only) and desktop. Apple, Android, Windows, the
+  server, the program and the machine (`humalis lancer`) refuse it with the line.
+- The compiler is called this way in a browser: `dist/navigateur.js` exports
+  `compilerEnDocument(source)`, which returns `{ document, messages }` (the
+  generated site as a single document, and the messages with their line).
 
 ### A hand-written native view
 

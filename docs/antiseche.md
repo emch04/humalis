@@ -308,6 +308,26 @@ changer nom par champ "Nom"
 vider champ "Nom"
 ```
 
+### Écrire une valeur dans un champ | Write a value into a field
+```humalis action
+remplir champ "Nom" avec "Camille"
+```
+
+### Une zone de code | A code area
+```humalis page
+champ code "Requête"
+```
+
+### Un bouton enfoncé | A pressed button
+```humalis page
+bouton "Gras" avec enfonce
+```
+
+### Un document du programme, isolé | A document from the program, isolated
+```humalis page
+vue document "<p>Bonjour</p>" avec description "Aperçu"
+```
+
 ## La mise en page et les styles | Layout and styles | mise-en-page
 
 ### Ranger côte à côte, l'un sous l'autre | Side by side, one below the other

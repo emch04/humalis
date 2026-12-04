@@ -461,6 +461,25 @@ page "panier" :
     bouton "Paiement en trois fois" avec desactive
 ```
 
+`avec enfonce si …` fait d'un bouton un bouton à deux états, enfoncé quand la
+condition est vraie : les lecteurs d'écran annoncent s'il est enfoncé ou non.
+Sans `si`, il reste enfoncé.
+
+```humalis
+page "editeur" :
+    variable gras = faux
+    titre "Éditeur"
+    bouton "G" avec description "Gras" et enfonce si gras
+    quand l'utilisateur clique sur "G" :
+        changer gras par non gras
+```
+
+Sur le web, le site statique et le bureau, le bouton porte `aria-pressed` et un
+contour quand il est enfoncé (le CSS le règle avec `[aria-pressed="true"]`). Sur
+Apple, il porte le trait « sélectionné » et un fond léger ; sur Android, le
+trait « sélectionné » ; sur Windows, le Narrateur lit son état et le bouton prend
+le style d'accent.
+
 De la même façon, `avec style "…" si …` donne un style seulement quand la
 condition est vraie, et le retire dès qu'elle est fausse. La condition s'arrête
 au prochain `et`. Cela marche sur le web, le site statique et l'application de
@@ -542,6 +561,25 @@ page "inscription" :
 Chaque cible choisit la bonne saisie : le bon clavier sur un téléphone, le bon
 type de champ dans le navigateur. Les options : `obligatoire`, `indice "…"` (le
 texte gris d'un champ vide), et pour un nombre `minimum` et `maximum`.
+
+`champ code` est une zone de code : chasse fixe, ni correction ni majuscule
+automatique, les lignes gardées telles quelles. Tab écrit quatre espaces
+(l'indentation de Humalis), Maj+Tab en retire jusqu'à quatre au début de la
+ligne, et Échap puis Tab sort du champ : le clavier n'est jamais piégé. Ce mode
+d'emploi est lu par les lecteurs d'écran.
+
+```humalis
+page "atelier" :
+    titre "Atelier"
+    formulaire "requete" :
+        champ code "Requête" avec valeur "selectionner tout"
+        bouton "Lancer"
+    quand le formulaire "requete" est soumis :
+        afficher "Requête lancée"
+```
+
+Sur Apple, Android et Windows, c'est une zone de texte à chasse fixe, sans
+correction ; une tabulation tapée sur un clavier devient quatre espaces.
 
 `avec desactive` montre un champ qu'on ne peut pas remplir. Avec `si`, il suit
 une condition, comme un bouton. Toutes les sortes de champ l'acceptent, ainsi
@@ -1267,6 +1305,39 @@ navigateur ne laisse pas non plus lire l'adresse d'un autre site affiché dans u
 cadre : `change d'adresse` n'y arrive jamais, et la compilation le dit par un
 avertissement. Sur le site statique, le cadre revient à son adresse de départ
 quand la page se redessine après un événement.
+
+### Un document du programme : `vue document`
+
+`vue document` montre un document écrit par le programme (du HTML) dans un
+cadre isolé : l'aperçu d'un courriel, un contenu riche venu d'une API, une
+lettre avant impression.
+
+```humalis
+page "lettre" :
+    variable modele = "<h1>Bonjour</h1><p>Votre commande est partie.</p>"
+    titre "Aperçu du courriel"
+    champ texte long "Modèle" avec valeur modele
+    quand l'utilisateur arrete d'ecrire dans "Modèle" :
+        changer modele par champ "Modèle"
+    vue document modele avec description "Aperçu du courriel" et hauteur ecran
+```
+
+- Toujours : ni réseau (seules les images, polices et sons en `data:` et les
+  styles du document), ni formulaire envoyé, ni fenêtre ouverte, ni accès à la
+  page, à ses cookies ou à sa mémoire.
+- Par défaut, pas de scripts. `avec scripts` laisse tourner ceux du document,
+  toujours sans réseau. Le site produit alors une page relais,
+  `humalis/apercu.html`, avec sa propre politique de contenu dans `_headers`.
+- Quand le texte change, le cadre affiche un nouveau document.
+- `description` est obligatoire ; `hauteur ecran` et `nom` se règlent comme pour
+  `vue web`.
+
+| Cible | Ce que devient la vue document |
+|---|---|
+| Web, site statique, bureau | un cadre isolé (`sandbox`), la politique en tête du document |
+| iPhone, iPad et Mac | `WKWebView` sans stockage gardé ni navigation, JavaScript seulement `avec scripts` |
+| Android | `WebView` sans réseau (`blockNetworkLoads`) ni fichiers, JavaScript seulement `avec scripts` |
+| Windows | pas encore : la compilation s'arrête et donne la ligne |
 
 ---
 
@@ -3676,6 +3747,7 @@ Les actions s'écrivent dans un événement.
 | `changer x par …` | change une variable |
 | `changer x par champ "Libellé"` | prend la valeur actuelle d'un champ |
 | `vider champ "Libellé"` | remet le champ à vide, après un envoi par exemple |
+| `remplir champ "Libellé" avec …` | écrit une valeur dans le champ |
 | `changer texte de "nom" par "…"` | change le texte d'un élément |
 | `ajouter … à liste`, `retirer … de liste` | modifie une liste |
 | `ajouter champ "Libellé" à liste` | ajoute la valeur actuelle d'un champ |
@@ -3713,6 +3785,25 @@ page "taches" :
     texte "Dernière ajoutée : {dernier}"
     pour chaque t dans taches :
         texte t
+```
+
+`remplir champ "Libellé" avec …` écrit une valeur dans un champ, convertie
+comme `avec valeur` (un nombre, une date `AAAA-MM-JJ`, `vrai` ou `faux` pour une
+case). Ce n'est pas la personne qui écrit : `quand l'utilisateur ecrit dans` et
+`arrete d'ecrire dans` ne partent pas.
+
+```humalis
+page "livraison" :
+    variable habituelle = "12 rue des Lilas, Lyon"
+    titre "Livraison"
+    formulaire "livraison" :
+        champ "Adresse" avec obligatoire
+        bouton "Valider"
+    bouton "Mon adresse habituelle"
+    quand l'utilisateur clique sur "Mon adresse habituelle" :
+        remplir champ "Adresse" avec habituelle
+    quand le formulaire "livraison" est soumis :
+        afficher reussite "Adresse enregistrée"
 ```
 
 ---
@@ -3965,6 +4056,98 @@ du formulaire, le champ reprend sa valeur de départ au lieu d'être vidé.
 La valeur suit la sorte du champ : un nombre s'écrit tel quel, une date au format
 `AAAA-MM-JJ`, et une case à cocher attend `vrai` ou `faux`. Un champ placé dans
 `pour chaque` ne prend pas de valeur de départ.
+
+### La vérification anti-robots
+
+Un formulaire ouvert à tous (contact, signalement, inscription à une lettre)
+reçoit aussi des envois de robots. `verification humaine`, dans le formulaire,
+montre un contrôle anti-robots. Le programme ne nomme aucun service : celui qui
+déploie choisit le fournisseur.
+
+```humalis
+source "contact" :
+    adresse "https://api.exemple.fr"
+    erreur dans "erreur"
+    donnee message :
+        texte : texte
+        jeton : texte
+    route "messages" :
+        creer un message
+
+page "contact" :
+    titre "Nous écrire"
+    formulaire "message" :
+        champ texte long "Message" avec obligatoire
+        verification humaine
+        bouton "Envoyer"
+    quand le formulaire "message" est soumis :
+        essayer :
+            envoyer requete vers "messages" de la source "contact" avec texte = champ "Message" et jeton = verification humaine
+            afficher reussite "Message envoyé"
+        si erreur :
+            afficher erreur "L'envoi a échoué : {raison}"
+```
+
+- Tant que le contrôle n'est pas fait, le formulaire ne part pas : un message le dit.
+- Dans une action, `verification humaine` donne le jeton à envoyer. Après chaque
+  envoi, réussi ou non, le contrôle est remis à zéro : un jeton ne sert qu'une fois.
+- Le contrôle suit la langue de la page. Une page en a un seul.
+
+Le fournisseur se règle au moment de compiler, dans l'environnement de la
+commande :
+
+```
+HUMALIS_VERIFICATION_SCRIPT=https://…   # l'adresse du script du fournisseur
+HUMALIS_VERIFICATION_CLE=…              # sa clé publique
+HUMALIS_VERIFICATION_ORIGINES=          # facultatif : d'autres origines de scripts qu'il charge
+```
+
+Humalis emploie l'interface que partagent les principaux fournisseurs : un objet
+commun posé par leur script, avec `render(élément, { sitekey, callback })` et
+`reset`. La politique de contenu (`_headers`) n'accepte le script du fournisseur
+que sur les pages qui ont le contrôle. Chaque fournisseur donne des clés d'essai
+qui passent toujours, pour essayer en local. Sans réglage, la compilation
+prévient, et le contrôle dit que le formulaire ne peut pas partir. Sur le site
+statique, une page qui se redessine (après un clic) redemande le contrôle.
+
+Vers un serveur Humalis, la règle de création le demande, et le serveur vérifie
+le jeton par le pack de sécurité d'Astratra :
+
+```humalis
+serveur "accueil" :
+    donnee message :
+        texte : texte
+    route "messages" :
+        tout le monde peut creer message avec verification humaine
+        tout le monde peut lire message
+        seul admin peut modifier message
+
+page "contact" :
+    titre "Nous écrire"
+    formulaire "message" :
+        champ texte long "texte" avec obligatoire
+        verification humaine
+        bouton "Envoyer"
+    quand le formulaire "message" est soumis :
+        envoyer requete vers "messages" avec champ "texte"
+        afficher reussite "Message envoyé"
+```
+
+- La page joint le jeton d'elle-même (en-tête `x-human-token`) : on ne l'écrit
+  pas dans l'envoi. Une page qui envoie vers cette route sans le contrôle est
+  refusée à la compilation.
+- Le serveur vérifie la réponse du fournisseur, le nom du site, l'âge du jeton,
+  et qu'il ne sert qu'une fois. Il se règle dans son `.env` :
+  `HUMALIS_VERIFICATION_ADRESSE` (l'adresse de vérification du fournisseur),
+  `HUMALIS_VERIFICATION_SECRET` et `HUMALIS_VERIFICATION_DOMAINES` (les noms de
+  vos sites, séparés par des virgules). Sans les trois, ces créations sont
+  refusées.
+- Un jeton envoyé dans un champ vers une route qui ne le vérifie pas : la
+  compilation prévient, avec la ligne.
+- Les jetons déjà vus sont gardés par chaque exemplaire du serveur : avec
+  plusieurs exemplaires, un même jeton pourrait servir une fois sur chacun.
+- Le contrôle n'existe pas sur Apple, Android, Windows ni le bureau : c'est
+  celui d'un site.
 
 ---
 
@@ -5994,6 +6177,28 @@ Stylo;2
 Humalis connaît les colonnes : `p.prixx` serait refusé à la compilation. Ces
 données se lisent seulement ; on ne peut pas les changer depuis une page.
 
+### Un fichier texte
+
+`utiliser texte` lit un fichier texte à la compilation, tel quel : sauts de
+ligne, guillemets et accolades compris (les `{…}` n'y sont pas lus comme des
+variables). Sa valeur est un texte qui se lit seulement.
+
+```humalis
+utiliser texte "conditions" depuis "./conditions.txt"
+
+page "conditions" :
+    titre "Conditions de vente"
+    texte conditions
+```
+
+```text conditions.txt
+Les commandes partent sous 48 heures.
+Un article se retourne pendant trente jours.
+```
+
+Le fichier pèse 1 Mo au plus, à côté du fichier Humalis. Les pages le lisent ;
+un programme lit ses fichiers avec `lire le fichier`.
+
 ---
 
 ## 25. Choisir et envoyer un fichier
@@ -6464,6 +6669,50 @@ Ils sont recopiés avec lui. Un fichier hors de son dossier, ou une image, est r
 La version d'un paquet se fixe dans un `package.json` à côté du module (ou plus haut, jusqu'au
 dossier du fichier Humalis) : `{ "dependencies": { "cobe": "0.6.3" } }`. Sans version écrite, npm
 prendrait la dernière, qui peut ne plus marcher : la commande le dit.
+
+### Une bibliothèque JavaScript
+
+Pour appeler une bibliothèque JavaScript qui calcule sans dessiner (transformer
+du Markdown, lire un format de fichier, un moteur de règles), déclarez ses
+fonctions avec `utiliser bibliotheque … depuis web`, comme une bibliothèque C :
+
+```humalis
+utiliser bibliotheque "marque" depuis web "marked" :
+    fonction en_html avec texte (texte) rend texte depuis "parse"
+
+page "notes" :
+    variable rendu = ""
+    titre "Notes"
+    champ code "Note"
+    bouton "Aperçu"
+    vue document rendu avec description "Aperçu de la note"
+    quand l'utilisateur clique sur "Aperçu" :
+        essayer :
+            changer rendu par en_html(champ "Note")
+        si erreur :
+            afficher erreur "Aperçu impossible : {raison}"
+```
+
+- L'adresse, après `depuis web` : `"/outils/x.js"` (un fichier que le site sert :
+  déposez-le dans `public/` du projet produit), `"./outils/x.js"` (un fichier à
+  côté du programme, recopié dans le site) ou un nom de paquet (`"marked"`,
+  ajouté au projet ; sa version se fixe dans un `package.json` à côté du fichier
+  Humalis). Jamais l'adresse d'un autre site.
+- La bibliothèque est chargée au premier appel, une seule fois ; une adresse du
+  site n'est jamais regroupée avec les pages. Un chargement raté se retente au
+  prochain appel.
+- Types : `texte`, `nombre` (`nombre entier`), `booleen`, `liste de …`, les
+  `type` déclarés, et `ou rien`. Une fiche part avec les noms de ses champs. Ce
+  que la fonction rend est vérifié à l'arrivée ; un écart, une bibliothèque
+  injoignable ou une exception arrivent dans `si erreur :`, avec `raison`.
+- L'appel attend : il s'écrit dans un événement ou une fonction, et son résultat
+  se garde dans une variable.
+- Web, site statique (adresse du site seulement) et bureau. Apple, Android,
+  Windows, le serveur, le programme et la machine (`humalis lancer`) la refusent
+  avec la ligne.
+- Le compilateur s'appelle ainsi dans un navigateur : `dist/navigateur.js`
+  exporte `compilerEnDocument(source)`, qui rend `{ document, messages }` (le
+  site produit en un seul document, et les messages avec leur ligne).
 
 ### Une vue native écrite à la main
 

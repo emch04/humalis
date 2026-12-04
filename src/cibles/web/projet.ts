@@ -154,6 +154,7 @@ export function verifierPourLeWeb(application: Application): Diagnostic[] {
 const STYLES_FORMULAIRES = `
 .humalis-formulaire { margin: 1rem 0; }
 .humalis-champ textarea, .humalis-champ select { font: inherit; padding: 0.5rem; border: 1px solid #8a8a90; border-radius: 0.375rem; }
+button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
 .humalis-champ textarea[data-humalis-code] { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.9375em; line-height: 1.5; tab-size: 4; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
 .humalis-case { display: flex; align-items: center; gap: 0.5rem; margin: 0.75rem 0; }
 .humalis-choix { border: none; padding: 0; margin: 0.75rem 0; }

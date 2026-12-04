@@ -1608,3 +1608,59 @@ et son paquet d'interfaces.
 
 L'exemple [nuanceur.humalis](../exemples/portes-natives/nuanceur.humalis) appelle le même calcul
 en WGSL, Metal et GLSL avec un corps de repli en Humalis.
+
+## Un petit éditeur : zone de code, bibliothèque web, aperçu isolé
+
+`champ code` est une zone de code ; `utiliser bibliotheque … depuis web` appelle une bibliothèque JavaScript chargée
+au premier appel ; `vue document` montre le résultat dans un cadre isolé ; `remplir champ … avec` remet un modèle ;
+`avec enfonce si` montre le bouton choisi. Un fichier texte voisin se lit avec `utiliser texte "nom" depuis "./…"`.
+
+```humalis
+utiliser bibliotheque "marque" depuis web "marked" :
+    fonction en_html avec texte (texte) rend texte depuis "parse"
+
+page "notes" :
+    variable rendu = ""
+    variable modele = "# Titre"
+    variable scripts_permis = faux
+    titre "Notes"
+    champ code "Note" avec valeur modele
+    bouton "Aperçu"
+    bouton "Modèle"
+    bouton "Scripts" avec enfonce si scripts_permis
+    vue document rendu avec description "Aperçu de la note"
+    quand l'utilisateur clique sur "Aperçu" :
+        essayer :
+            changer rendu par en_html(champ "Note")
+        si erreur :
+            afficher erreur "Aperçu impossible : {raison}"
+    quand l'utilisateur clique sur "Modèle" :
+        remplir champ "Note" avec modele
+    quand l'utilisateur clique sur "Scripts" :
+        changer scripts_permis par non scripts_permis
+```
+
+## Un formulaire gardé contre les robots
+
+`verification humaine` montre le contrôle anti-robots du fournisseur choisi au déploiement ; le serveur Humalis le
+vérifie sur la règle de création qui le demande.
+
+```humalis
+serveur "accueil" :
+    donnee message :
+        texte : texte
+    route "messages" :
+        tout le monde peut creer message avec verification humaine
+        tout le monde peut lire message
+        seul admin peut modifier message
+
+page "contact" :
+    titre "Nous écrire"
+    formulaire "message" :
+        champ texte long "texte" avec obligatoire
+        verification humaine
+        bouton "Envoyer"
+    quand le formulaire "message" est soumis :
+        envoyer requete vers "messages" avec champ "texte"
+        afficher reussite "Message envoyé"
+```
