@@ -555,7 +555,8 @@ function pasUnAncienProjet(sortie: string): boolean {
  * normale (seulement avec --diagnostics-port).
  */
 function avecInspecteur(html: string, port: string): string {
-  const balise = `<script src="http://localhost:${port}/inspecteur.js"></script>`;
+  // « crossorigin » : le navigateur envoie l'origine de la page, que le panneau exige (revue de sécurité 4.0.0, R400-Z6-7).
+  const balise = `<script crossorigin src="http://localhost:${port}/inspecteur.js"></script>`;
   return /<meta charset="utf-8">/i.test(html) ? html.replace(/(<meta charset="utf-8">)/i, `$1\n    ${balise}`) : html.replace('<head>', `<head>\n    ${balise}`);
 }
 
