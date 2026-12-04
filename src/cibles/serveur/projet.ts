@@ -4001,6 +4001,17 @@ ${lignes.join('\n')}
                 return;
               }
             }` : ''}
+            // L'identifiant de l'adresse part dans le chemin de l'API, avec la clé : « .. » ou « . » (écrits tels quels ou
+            // encodés, « %2e%2e ») y désigneraient une autre adresse que celle de la route, et une barre encodée aussi.
+            for (const morceau of req.path.split('/')) {
+              let lu = '..';
+              try { lu = decodeURIComponent(morceau); }
+              catch { /* Un encodage illisible : refusé comme « .. ». */ }
+              if (lu === '.' || lu === '..' || /[\\/\\\\]/.test(lu)) {
+                res.status(400).json({ erreur: "Cette adresse n'est pas permise." });
+                return;
+              }
+            }
             url.pathname = url.pathname.replace(/\\/+$/, '') + req.path;
             for (const [cle, valeur] of Object.entries(req.query)) if (typeof valeur === 'string') url.searchParams.set(cle, valeur);
             const entetes = new Headers({ accept: 'application/json', ...config.entetes });

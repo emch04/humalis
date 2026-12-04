@@ -132,9 +132,50 @@ export const egalHumalis = (a: unknown, b: unknown): boolean => {
   return true;
 };
 
-/** « vers "https://api.x.org/manga?title={titre}" » : chaque valeur encodée, l'hôte reste celui écrit. */
-export const adresseHumalis = (morceaux: ({ texte: string } | { valeur: unknown })[]): string =>
-  morceaux.map((m) => ('texte' in m ? m.texte : encodeURIComponent(m.valeur === null || m.valeur === undefined ? '' : Array.isArray(m.valeur) ? m.valeur.join(',') : String(m.valeur)))).join('');
+/**
+ * « vers "https://api.x.org/manga?title={titre}" » : chaque valeur encodée, l'hôte reste celui écrit.
+ * Dans le chemin (avant « ? »), un morceau fait d'une valeur ne peut être ni « . », ni « .. », ni vide, et une valeur
+ * n'y porte pas de barre : l'encodage ne change pas « .. », et « /objets/../detail » serait appelé comme « /detail »,
+ * une autre adresse que celle du programme (revue de sécurité de la 4.0.0). « Refuser » : l'erreur à lever (le refus d'une action, sur le serveur).
+ */
+export const adresseHumalis = (morceaux: ({ texte: string } | { valeur: unknown })[], Refuser: new (message: string) => Error = Error): string => {
+  let adresse = '';
+  let dansLeChemin = true;
+  let morceau = '';
+  let avecValeur = false;
+  const fermer = () => {
+    if (avecValeur && (morceau === '' || morceau === '.' || morceau === '..')) {
+      throw new Refuser('API externe : une valeur ' + (morceau === '' ? 'vide' : '« ' + morceau + ' »') + ' ne peut pas servir de morceau d’adresse.');
+    }
+    morceau = '';
+    avecValeur = false;
+  };
+  for (const m of morceaux) {
+    if ('texte' in m) {
+      for (const c of m.texte) {
+        if (!dansLeChemin) continue;
+        if (c === '?' || c === '#') {
+          fermer();
+          dansLeChemin = false;
+        } else if (c === '/') fermer();
+        else morceau += c;
+      }
+      adresse += m.texte;
+    } else {
+      const brut = m.valeur === null || m.valeur === undefined ? '' : Array.isArray(m.valeur) ? m.valeur.join(',') : String(m.valeur);
+      // Une barre, même encodée (« %2F »), qu'une API décoderait avant de lire son chemin : « ..%2Fprive ».
+      if (dansLeChemin && /[/\\]/.test(brut)) throw new Refuser('API externe : une valeur avec une barre ne peut pas servir de morceau d’adresse.');
+      const texte = encodeURIComponent(brut);
+      if (dansLeChemin) {
+        morceau += texte;
+        avecValeur = true;
+      }
+      adresse += texte;
+    }
+  }
+  if (dansLeChemin) fermer();
+  return adresse;
+};
 
 /** Le code recopié dans le projet produit (src/humalis/valeurs.ts) : chaque fonction garde sa signature. */
 export function codeValeursServeur(): string {
@@ -152,7 +193,7 @@ export const premierHumalis: (liste: unknown) => unknown = ${premierHumalis.toSt
 export const premiersHumalis: (nombre: number, liste: unknown) => unknown[] = ${premiersHumalis.toString()};
 export const compteHumalis: (liste: unknown) => number = ${compteHumalis.toString()};
 export const egalHumalis: (a: unknown, b: unknown) => boolean = ${egalHumalis.toString()};
-export const adresseHumalis: (morceaux: ({ texte: string } | { valeur: unknown })[]) => string = ${adresseHumalis.toString()};
+export const adresseHumalis: (morceaux: ({ texte: string } | { valeur: unknown })[], Refuser?: new (message: string) => Error) => string = ${adresseHumalis.toString()};
 export const intervalleHumalis: (debut: unknown, fin: unknown) => number[] = ${intervalleHumalis.toString()};
 export const avantHumalis: (valeur: unknown, repere: unknown) => string = ${avantHumalis.toString()};
 export const elementHumalis: (position: unknown, liste: unknown) => unknown = ${elementHumalis.toString()};
