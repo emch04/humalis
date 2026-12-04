@@ -9,7 +9,9 @@
  * Sur le web : sans scripts, un cadre `srcdoc` sans aucun droit ; la politique du site s'y ajoute à celle du document.
  * Avec scripts, un `srcdoc` hériterait de la politique du site, qui refuse les scripts écrits dans une page : le cadre
  * ouvre la page relais (`humalis/apercu.html`, sa propre politique dans `_headers`) et lui envoie le document par un
- * message ; elle ne l'accepte que de la page qui la contient, une seule fois. La politique du document isolé est aussi
+ * message ; elle ne l'accepte que de la page qui la contient, une seule fois, et seulement quand elle n'a aucune
+ * origine (dans le bac à sable du site) : un autre site qui l'encadre ne lui fait rien écrire à l'origine du site, même
+ * chez un hébergeur qui ne lit pas `_headers`. La politique du document isolé est aussi
  * écrite en tête du document lui-même : chez un hébergeur qui ne lit pas `_headers`, le réseau reste coupé.
  */
 import type { Application } from '../../ri/types.js';
@@ -47,6 +49,9 @@ export const RELAIS_APERCU_HTML = `<!doctype html>
      cadre, une seule fois ; ce fichier est servi avec sa propre politique de contenu (ni réseau ni formulaire). -->
 <script>
 addEventListener('message', function recevoir(evenement) {
+  // Seulement dans le cadre isolé du site, qui n'a aucune origine (bac à sable sans « allow-same-origin ») : encadrée
+  // par un autre site ou ouverte seule, cette page a l'origine du site, et n'écrit rien de ce qu'on lui envoie.
+  if (self.origin !== 'null' || parent === self) return;
   if (evenement.source !== parent || typeof evenement.data !== 'string') return;
   removeEventListener('message', recevoir);
   document.open();
