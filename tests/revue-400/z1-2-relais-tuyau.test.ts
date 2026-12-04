@@ -28,4 +28,23 @@ describe('R400-Z1-2 : une demande WebSocket ne fait pas du relais « entree » u
     expect(r.parLeRelais).toBe(404);
     expect(r.adresseHorsTable).toBeNull();
   });
+
+  it('le service n’a pas répondu « 101 » : sa réponse revient, puis le relais ferme la connexion', () => {
+    expect(r.premiereReponse).toBe(200);
+    expect(r.tuyau).toEqual([]);
+    expect(r.fermeeParLeRelais).toBe(true);
+  });
+
+  it('les autres écritures de la demande (en-têtes, casse, autre route, autre service) n’ouvrent aucun tuyau non plus', () => {
+    const variantes = r.variantes as Record<string, { premiereReponse: number | null; suite: number[]; fermeeParLeRelais: boolean }>;
+    expect(Object.keys(variantes)).toHaveLength(5);
+    for (const [nom, v] of Object.entries(variantes)) {
+      expect(v.suite, nom).toEqual([]);
+      expect(v.fermeeParLeRelais, nom).toBe(true);
+    }
+  });
+
+  it('le relais sert toujours les requêtes ordinaires', () => {
+    expect(r.lectureOrdinaire).toBe(200);
+  });
 });
