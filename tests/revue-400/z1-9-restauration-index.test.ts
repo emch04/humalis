@@ -19,6 +19,11 @@ const GENRES = [
   ['mariadb', process.env.HUMALIS_ESSAI_MARIADB, 4],
 ] as const;
 
+// Sans aucune base, le fichier reste un essai sauté (et non un fichier vide, que vitest compte comme un échec).
+describe.skipIf(GENRES.some(([, adresse]) => adresse))('R400-Z1-9 : sans base réelle', () => {
+  it.skip('demande HUMALIS_ESSAI_POSTGRES (ou _MYSQL, _MARIADB)', () => {});
+});
+
 describe.each(GENRES.filter(([, adresse]) => adresse))('R400-Z1-9 : une sauvegarde modifiée n’ajoute pas un index de son choix (%s)', (genre, _adresse, nombre) => {
   let r: Releve;
 

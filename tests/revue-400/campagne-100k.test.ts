@@ -143,7 +143,7 @@ describe('Campagnes de fuzzing intensif (100 000 entrées par lecteur)', () => {
   it.each(CAMPAGNES_100K)('%s', async (nom, lire, exemples, nombre) => {
     const bilan = await fuzzer(lire, exemples, { nombre, graine: 20261204, msParEntree: 300 });
     expect(bilan.defauts, `${nom} : ${bilan.defauts.length} défaut(s)\n${resumerDefauts(bilan)}`).toEqual([]);
-  }, 120_000);
+  }, 300_000); // près d’une minute seul ; plus du double quand toute la suite tourne en même temps
 
   it('fichiers structurés : PNG CRC valides, glTF JSON incohérents, JPEG Huffman choisis', () => {
     const t = hasard(999);
