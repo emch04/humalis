@@ -5186,7 +5186,9 @@ hébergeur, `NODE_EXTRA_CA_CERTS=/chemin/ca.pem`. Redis ne garde que des copies 
 tarde (plus de 500 ms, `HUMALIS_CACHE_DELAI`), le serveur continue et relit la base, puis le
 reprend dès qu'il revient. Un vidage qui n'a pas pu se faire arrête le cache jusqu'à ce que toutes
 les copies d'avant soient abandonnées, comme à chaque démarrage. Configure Redis avec une mémoire
-bornée (`maxmemory` et `allkeys-lru`).
+bornée (`maxmemory` et `allkeys-lru`). Qui écrit dans Redis décide du cache et des limites :
+ferme-le (mot de passe, `rediss://`, réseau privé). Plusieurs applications peuvent partager un
+Redis : chacune y a ses clés et ses annonces.
 
 #### Beaucoup de monde derrière une même adresse
 

@@ -2656,7 +2656,7 @@ const sql = (pool ?? sqlite ?? mysql) as unknown as pg.Pool | null;
 
 ${avecModuleCache(serveur) ? `// HUMALIS_CACHE_ADRESSE : Redis (ou Valkey) garde le cache et porte les annonces de tous les exemplaires.
 try {
-  const genreCache = await cacheHumalis.brancher(process.env.HUMALIS_CACHE_ADRESSE?.trim() || undefined, ${JSON.stringify(simplifier(serveur.nom))}, process.env.DATABASE_URL ?? process.env.HUMALIS_BASE ?? '');
+  const genreCache = await cacheHumalis.brancher(process.env.HUMALIS_CACHE_ADRESSE?.trim() || undefined, ${JSON.stringify(simplifier(serveur.nom))}, process.env.DATABASE_URL?.trim() || '', process.env.HUMALIS_BASE?.trim() || '', jwtSecret);
   if (genreCache === 'memoire') console.log('Cache : en mémoire de ce serveur (HUMALIS_CACHE_ADRESSE pour le partager).');
   else if (cacheHumalis.pret()) console.log('Cache : Redis, partagé par tous les exemplaires.');
 } catch (erreur) {

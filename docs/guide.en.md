@@ -5188,7 +5188,9 @@ carries the `en direct` announcements and the request limits. For a host's own a
 `NODE_EXTRA_CA_CERTS=/path/ca.pem`. Redis only keeps copies: if it goes down or is slow (over
 500 ms, `HUMALIS_CACHE_DELAI`), the server carries on reading the database, then uses it again as
 soon as it is back. An emptying that could not be done stops the cache until every earlier copy is
-dropped, as at each start. Give Redis bounded memory (`maxmemory` and `allkeys-lru`).
+dropped, as at each start. Give Redis bounded memory (`maxmemory` and `allkeys-lru`). Whoever
+writes to Redis decides the cache and the limits: close it (password, `rediss://`, private
+network). Several applications can share one Redis: each has its own keys and announcements.
 
 #### Many people behind one address
 

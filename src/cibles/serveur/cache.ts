@@ -20,7 +20,9 @@
  */
 
 /** src/humalis/cache.ts */
-export const CACHE = String.raw`import type { Request, RequestHandler, Response } from 'express';
+export const CACHE = String.raw`import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
+import type { Request, RequestHandler, Response } from 'express';
 
 /** Un lot de commandes Redis, jouées ensemble (MULTI … EXEC). */
 type Lot = { set(cle: string, valeur: string, options: { PX: number; NX: true }): Lot; incr(cle: string): Lot; pTTL(cle: string): Lot; exec(): Promise<unknown[]> };
@@ -76,12 +78,21 @@ let abonne: Client | null = null;
 let epoqueEnRetard = false;
 /** Redis a dépassé son délai : il est mis de côté jusqu'à cet instant. */
 let ecarteJusqua = 0;
+/** Les abonnements, par nom de canal tel que le serveur le dit ; son nom dans Redis (nomDansRedis) porte le préfixe. */
 const abonnements = new Map<string, ((message: string) => void)[]>();
+const RETARD = '\u0000retard';
 const cleGeneration = (espace: string): string => PREFIXE + 'g:' + espace;
 const cleEpoque = (): string => PREFIXE + 'epoque';
 const cleCopie = (espace: string, cle: string): string => PREFIXE + 'v:' + espace + ':' + cle;
 /** Le canal où un exemplaire dit qu'un de ses vidages a raté : chacun cesse alors de lire le cache. */
 const canalRetard = (): string => PREFIXE + 'retard';
+/**
+ * Le canal d'une annonce dans Redis : propre à ce serveur et à sa base, comme les clés. Un canal commun à tous faisait
+ * entendre à une application les écritures d'une autre qui partage le même Redis : ses pages « en direct » étaient
+ * prévenues, son cache vidé (revue de sécurité de la 4.0.0, R400-Z10-4).
+ */
+const canalDe = (canal: string): string => PREFIXE + 'canal:' + canal;
+const nomDansRedis = (canal: string): string => (canal === RETARD ? canalRetard() : canalDe(canal));
 const redisPret = (): boolean => client !== null && client.isReady && Date.now() >= ecarteJusqua;
 
 /** Une commande Redis bornée dans le temps : au-delà, elle échoue, et Redis est mis de côté cinq secondes. */
@@ -215,13 +226,19 @@ let annonceur: ((cle: string) => void) | null = null;
 export const cacheHumalis = {
   /**
    * Au démarrage : avec une adresse, Redis ; sinon, la mémoire de ce serveur. « base » (DATABASE_URL) sépare les clés
-   * de deux bases. Chaque démarrage abandonne les copies d'avant : un nouveau programme, ou une base restaurée, ne
-   * relit jamais une réponse d'avant.
+   * de deux bases ; sans elle, « fichier » (HUMALIS_BASE) et « secret » (la clé des sessions) le font. Chaque
+   * démarrage abandonne les copies d'avant : un nouveau programme, ou une base restaurée, ne relit jamais une réponse
+   * d'avant.
    */
-  async brancher(adresse: string | undefined, serveur: string, base: string): Promise<'memoire' | 'redis'> {
+  async brancher(adresse: string | undefined, serveur: string, base: string, fichier = '', secret = ''): Promise<'memoire' | 'redis'> {
     if (!adresse) return 'memoire';
     if (!/^rediss?:\/\//i.test(adresse)) throw new Error('HUMALIS_CACHE_ADRESSE doit commencer par redis:// ou rediss:// (chiffré).');
-    PREFIXE = 'humalis:' + serveur + ':' + lieuDeLaBase(base) + ':';
+    // Une base sans adresse (un fichier SQLite, ou la mémoire) ne dit pas à qui elle est : deux applications ont
+    // souvent le même chemin (« donnees/base.sqlite »), sur deux machines ou dans deux conteneurs. Le chemin entier et
+    // l'empreinte de la clé des sessions les séparent : sinon elles partageaient leurs copies, et l'une servait les
+    // réponses de l'autre (revue de sécurité de la 4.0.0, R400-Z10-4).
+    const lieu = base ? lieuDeLaBase(base) : 'local:' + (fichier ? resolve(fichier) : 'memoire') + ':' + createHash('sha256').update('humalis-cache\u0000' + secret).digest('hex').slice(0, 16);
+    PREFIXE = 'humalis:' + serveur + ':' + lieu + ':';
     const { createClient } = await import('redis');
     const reconnecter = (essais: number): number => Math.min(200 * 2 ** essais, 5000);
     // Sans file d'attente : quand Redis manque, une commande échoue tout de suite et la lecture repasse par la base.
@@ -229,7 +246,7 @@ export const cacheHumalis = {
     // Une nouvelle époque dès que Redis répond : les copies d'avant ce démarrage ne servent plus.
     reparer();
     // Un autre exemplaire n'a pas pu vider un espace : plus aucune lecture du cache ici non plus, jusqu'à une nouvelle époque.
-    abonnements.set(canalRetard(), [() => reparer()]);
+    abonnements.set(RETARD, [() => reparer()]);
     let signale = false;
     client.on('error', (erreur) => {
       if (signale) return;
@@ -247,7 +264,7 @@ export const cacheHumalis = {
     abonne = client.duplicate();
     abonne.on('error', () => undefined);
     abonne.on('ready', () => {
-      for (const [canal, faire] of abonnements) void abonne!.subscribe(canal, (message) => { for (const f of faire) f(message); }).catch(() => undefined);
+      for (const [canal, faire] of abonnements) void abonne!.subscribe(nomDansRedis(canal), (message) => { for (const f of faire) f(message); }).catch(() => undefined);
     });
     await attendre(abonne.connect());
     return 'redis';
@@ -259,7 +276,7 @@ export const cacheHumalis = {
   /** Une annonce à tous les exemplaires, par Redis. */
   async publier(canal: string, message: string): Promise<void> {
     if (!redisPret()) throw new Error('Redis absent');
-    await borne(client!.publish(canal, message));
+    await borne(client!.publish(canalDe(canal), message));
   },
 
   /** Les annonces reçues par Redis (branchées avant ou après le démarrage). */
@@ -267,7 +284,7 @@ export const cacheHumalis = {
     const liste = abonnements.get(canal) ?? [];
     liste.push(faire);
     abonnements.set(canal, liste);
-    if (abonne?.isReady && liste.length === 1) void abonne.subscribe(canal, (message) => { for (const f of abonnements.get(canal) ?? []) f(message); }).catch(() => undefined);
+    if (abonne?.isReady && liste.length === 1) void abonne.subscribe(nomDansRedis(canal), (message) => { for (const f of abonnements.get(canal) ?? []) f(message); }).catch(() => undefined);
   },
 
   /** Les annonces du serveur (« direct.annonce ») : un vidage fait à la main prévient aussi les autres exemplaires. */
