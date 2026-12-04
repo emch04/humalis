@@ -60,10 +60,15 @@ export function estDemandeWebsocket(req: IncomingMessage): boolean {
 export function origineAcceptee(req: IncomingMessage, permises: readonly string[] = [], derriereUnRelais = false): boolean {
   const origine = req.headers.origin;
   if (origine === undefined) return true;
+  if (permises.includes(origine)) return true;
   const transmis = derriereUnRelais ? String(req.headers['x-forwarded-host'] ?? '').split(',').at(-1)!.trim() : '';
+  const protoTransmis = derriereUnRelais ? String(req.headers['x-forwarded-proto'] ?? '').split(',').at(-1)!.trim().toLowerCase() : '';
+  const enHttps = protoTransmis === 'https' || Boolean((req.socket as { encrypted?: boolean } | undefined)?.encrypted);
   try {
-    const { host } = new URL(origine);
-    return host === req.headers.host || (transmis !== '' && host === transmis) || permises.includes(origine);
+    const { protocol, host } = new URL(origine);
+    if (protocol !== 'http:' && protocol !== 'https:') return false;
+    if (enHttps && protocol !== 'https:') return false;
+    return host === req.headers.host || (transmis !== '' && host === transmis);
   } catch {
     return false;
   }
