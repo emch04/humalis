@@ -312,3 +312,16 @@ export async function baseNeuve(genre, dossier) {
     },
   };
 }
+
+/** Le code à six chiffres d'une application d'authentification (TOTP, SHA-1, 30 secondes), pour le secret en base 32. */
+export function codeTotp(secret, quand = Date.now()) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const c of secret.replace(/=+$/, '')) bits += alphabet.indexOf(c).toString(2).padStart(5, '0');
+  const cle = Buffer.from(bits.match(/.{8}/g).map((o) => parseInt(o, 2)));
+  const compteur = Buffer.alloc(8);
+  compteur.writeBigUInt64BE(BigInt(Math.floor(quand / 30000)));
+  const h = createHmac('sha1', cle).update(compteur).digest();
+  const debut = h[19] & 15;
+  return String((h.readUInt32BE(debut) & 0x7fffffff) % 1e6).padStart(6, '0');
+}
