@@ -1144,7 +1144,8 @@ ${codeSalons(serveur, annonce)}      /** Le serveur HTTP reçoit les demandes de
           if (!clients && !salonConnu) return refuserWebsocket(socket, 404, "ce websocket n'existe pas");
           if (!estDemandeWebsocket(req)) return refuserWebsocket(socket, 400, 'une demande WebSocket (version 13) est attendue');
           if (!origineAcceptee(req, originesWebsocket, Number(process.env.HUMALIS_RELAIS) > 0)) return refuserWebsocket(socket, 403, "une page d'un autre site ne peut pas ouvrir ce websocket");
-          if (clients && clients.size >= maximumWebsocket) return refuserWebsocket(socket, 503, 'trop de connexions : réessayez plus tard');
+          const actives = salonConnu ? (connexionsSalons.get(salon) ?? 0) : clients!.size;
+          if (actives >= maximumWebsocket) return refuserWebsocket(socket, 503, 'trop de connexions : réessayez plus tard');
           const res = new ReponseHttpWs(req);
           res.assignSocket(socket as Socket);
           // Un refus ferme la connexion : elle ne resservira pas pour une autre demande.
@@ -1174,7 +1175,7 @@ ${codeSalons(serveur, annonce)}      /** Le serveur HTTP reçoit les demandes de
  */
 export function codeSalons(serveur: ServeurRI, annonce: string | undefined): string {
   const salons = serveur.salons ?? [];
-  if (!salons.length) return '      const nomsDesSalons = new Set<string>();\n      const ouvrirSalon = (_nom: string, _req: DemandeWs, socket: Duplex, _tete: Buffer, _compte: string | null) => { socket.destroy(); };\n';
+  if (!salons.length) return '      const nomsDesSalons = new Set<string>();\n      const connexionsSalons = new Map<string, number>();\n      const ouvrirSalon = (_nom: string, _req: DemandeWs, socket: Duplex, _tete: Buffer, _compte: string | null) => { socket.destroy(); };\n';
   const blocs = salons.map((x) => {
     const ecrire = (corps: InstructionServeurRI[]) => new Ecriture(serveur, undefined, false, annonce).lignes(corps, '            ');
     const branches = [
@@ -1222,9 +1223,23 @@ ${regles.join('\n')}
         journal: (message: string) => journaliserErreur(new Error(message), 'salons'),
         salonsMax: Number(process.env.HUMALIS_SALONS_MAX ?? 1000),
       });
+      const connexionsSalons = new Map<string, number>();
       const ouvrirSalon = (nom: string, req: DemandeWs, socket: Duplex, tete: Buffer, compte: string | null) => {
+        connexionsSalons.set(nom, (connexionsSalons.get(nom) ?? 0) + 1);
         let ecoute: EcouteSalon | undefined;
-        const connexion = accepterWebsocket(req, socket, tete, { message: (texte) => ecoute?.message(texte), fin: () => ecoute?.fin() });
+        let compteDefait = false;
+        const connexion = accepterWebsocket(req, socket, tete, {
+          message: (texte) => ecoute?.message(texte),
+          fin: () => {
+            if (!compteDefait) {
+              compteDefait = true;
+              const reste = (connexionsSalons.get(nom) ?? 1) - 1;
+              if (reste <= 0) connexionsSalons.delete(nom);
+              else connexionsSalons.set(nom, reste);
+            }
+            ecoute?.fin();
+          },
+        });
         ecoute = sallesDuJeu.accueillir(nom, connexion, compte);
       };
 `;

@@ -362,7 +362,7 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
       switch (m.t) {
         case 'etat': {
           if (taille > TAILLE_ETAT + 32) throw new Fermee(1009, 'état trop grand');
-          const n = await crochets.compter(`${this.connexion.id}:etat`);
+          const n = await crochets.compter(`${j.id}:etat`);
           if (n > 6 * this.regles.cadence) throw new Fermee(1008, "trop d'états par seconde");
           if (n > 2 * this.regles.cadence) return;
           if (!estFiche(m.d) || !valeurSaine(m.d)) throw new Fermee(1008, 'un état est une fiche');
@@ -377,7 +377,7 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
         }
         case 'ev': {
           if (taille > TAILLE_EVENEMENT + 64) throw new Fermee(1009, 'événement trop grand');
-          if (await crochets.compter(`${this.connexion.id}:ev`) > EVENEMENTS_PAR_SECONDE) throw new Fermee(1008, "trop d'événements par seconde");
+          if (await crochets.compter(`${j.id}:ev`) > EVENEMENTS_PAR_SECONDE) throw new Fermee(1008, "trop d'événements par seconde");
           const nom = m.n;
           if (typeof nom !== 'string' || !this.regles.evenementsClients.includes(nom)) throw new Fermee(1008, 'événement inconnu');
           const s = m.s;
@@ -455,6 +455,7 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
       const salon = lue ? salons.get(lue.i) : undefined;
       const j = lue ? salon?.joueurs.get(lue.j) : undefined;
       if (!lue || !salon || !j || lue.s !== this.regles.nom || salon.regles.nom !== this.regles.nom || (lue.c ?? null) !== this.compte || j.compte !== this.compte) this.refuser('jeton');
+      if (await crochets.compter(`${j.id}:reprise`) > 5) throw new Fermee(1008, 'trop de reprises par seconde');
       clearTimeout(j.grace);
       j.grace = undefined;
       // Une ancienne connexion encore ouverte : remplacée.
