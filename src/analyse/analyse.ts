@@ -5390,11 +5390,10 @@ class AnalysePage {
     }
     // Hors des deux branches, l'événement ou l'action vise les deux : un seul des deux est affiché à la fois.
     if ('erreur' in resolution && resolution.erreur === 'ambigu' && this.elements.exclusifs(resolution.candidats)) resolution = { ids: resolution.candidats };
-    // « montrer "message" », « cacher "message" » : un formulaire se vise aussi par son nom.
-    const formulaire =
-      instruction.type === 'Action' && (instruction.action === 'montrer' || instruction.action === 'cacher')
-        ? this.elements.formulaires.find((f) => f.nom === texte)
-        : undefined;
+    // « montrer "message" », « cacher "message" » : un formulaire ou un bloc nommé se vise aussi par son nom.
+    const estVisibilite = instruction.type === 'Action' && (instruction.action === 'montrer' || instruction.action === 'cacher');
+    const formulaire = estVisibilite ? this.elements.formulaires.find((f) => f.nom === texte) : undefined;
+    const bloc = estVisibilite ? this.blocsNommes.get(texte) : undefined;
     // « montrer "Détails" » : une fenêtre se vise par son titre ou son nom.
     const fenetre = instruction.type === 'Action' ? this.fenetreVisee(instruction, texte) : undefined;
     if (fenetre !== undefined) {
@@ -5403,6 +5402,8 @@ class AnalysePage {
       this.resultat.cibles.set(instruction, resolution.ids);
     } else if (formulaire) {
       this.resultat.cibles.set(instruction, [formulaire.id]);
+    } else if (bloc) {
+      this.resultat.cibles.set(instruction, [bloc.id]);
     } else if (resolution.erreur === 'inconnu') {
       this.erreur(`aucun élément « ${texte} » dans la page « ${this.page.nom} ».${proposerNom(texte, (parmi ?? this.elements.elements).flatMap((e) => [e.nom, e.libelle].filter((nom): nom is string => nom !== undefined)))}`, instruction.ligne);
     } else {

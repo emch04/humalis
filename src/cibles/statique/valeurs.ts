@@ -334,6 +334,7 @@ export function contenuJs(valeur: Valeur, contexte: ContexteJs): string {
   const type = typeDe(valeur, contexteTypes(contexte));
   if (type.genre === 'liste') return `${x}.join(', ')`;
   if (type.genre === 'booleen') return `(${x} ? 'vrai' : 'faux')`;
+  if (type.genre === 'nombre') return `formaterNombre(${x})`;
   return x;
 }
 
@@ -702,6 +703,7 @@ export function texteDe(valeur: Valeur, env: Environnement, champs: Map<string, 
   const type = typeDe(valeur, { types: env.types, champs });
   if (type.genre === 'liste' && Array.isArray(v)) return v.join(', ');
   if (typeof v === 'boolean') return v ? 'vrai' : 'faux';
+  if (type.genre === 'nombre' && typeof v === 'number') return formaterNombre(v);
   return String(v);
 }
 

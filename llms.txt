@@ -902,6 +902,11 @@ serveur "boutique" :
 - HUM-0374 Une invitation ou un mot de passe oublié sans sa page : est suivi de la page qu'ouvre le lien
 - HUM-0375 Un lien par e-mail sans service d’e-mails : envoie un lien par e-mail
 - HUM-0376 Le lien ouvre une page qui n’existe pas : cette page n'existe pas
+- HUM-1700 Le lien d’e-mail vers une adresse en http:// : il ne voyage qu’en https://
+- HUM-1701 Le lien d’e-mail vers une adresse avec « # » : écrivez l'adresse sans « # »
+- HUM-1702 Le lien d’e-mail vers une adresse mal écrite : ce n’est pas une adresse valable
+- HUM-1703 Le lien d’e-mail vers une adresse qui contient des identifiants : écrivez l'adresse sans identifiants
+- HUM-1704 L’inscription libre vers une adresse : ouvre une page de l’application
 - HUM-0377 Le lien ouvre une page qui attend une valeur : attend une valeur dans son adresse
 - HUM-0378 Les comptes ouverts à tout le monde : les comptes se réservent à un rôle
 - HUM-0378 Inviter ou modifier des comptes sans rôle : les comptes se réservent à un rôle

@@ -212,7 +212,7 @@ export class GenerateurMoteur extends GenerateurPage {
   }
 
   /** « l'ordre de taches change » : appelé après chaque déplacement. */
-  protected override enregistrer(gestionnaire: Gestionnaire, parametres: Parametre[]): void {
+  protected override enregistrer(gestionnaire: Gestionnaire, parametres: Parametre[], champsBoucle: string[] = []): void {
     // « quand un evenement "tour" arrive » : une fonction, inscrite auprès du salon tant que la page est ouverte.
     if (gestionnaire.declencheur === 'evenementSalon') {
       this.parcourirActions(gestionnaire.actions);
@@ -232,7 +232,7 @@ export class GenerateurMoteur extends GenerateurPage {
       return;
     }
     if (gestionnaire.declencheur !== 'ordre') {
-      super.enregistrer(gestionnaire, parametres);
+      super.enregistrer(gestionnaire, parametres, champsBoucle);
       return;
     }
     this.parcourirActions(gestionnaire.actions);
@@ -763,6 +763,7 @@ export class GenerateurMoteur extends GenerateurPage {
       e.repere(etat.ligne).ligne(`const ${nomJs(etat.nom)} = signal(${this.moteur.donnees?.has(cle) ? `adresse.donnees[${chaine(cle)}] ?? ${initiale}` : initiale});`);
     }
     for (const [id, variable] of this.contexte.champs) {
+      if (this.champsDeBoucle.has(id)) continue;
       e.ligne(`const ${variable.replace(/\.v$/, '')} = signal(${this.contexte.sortes?.get(id) === 'case' ? 'false' : "''"});`);
     }
     // « avec valeur … » : la dernière valeur de départ posée dans le champ (l'effet plus bas la pose).
@@ -1070,15 +1071,19 @@ ${this.avecPlanificateur(corps.texte())}}
         }
         break;
       }
-      case 'repetition':
+      case 'repetition': {
+        const locaux: M[] = (this.champsParRepetition.get(noeud) ?? []).map((id) => ({
+          locale: { nom: this.boiteDuChamp(id), js: `signal(${this.contexte.sortes?.get(id) === 'case' ? 'false' : "''"})` },
+        }));
         if (noeud.deplacement && noeud.liste.type === 'variable') {
           const surOrdre = this.ordresDe().get(noeud.liste.nom);
-          const lignes: MChaque = { ...this.chaqueM(noeud.liste, noeud.variable, (dedans) => [el('div', [['role', 'listitem'], ['data-deplacable', 'true']], this.groupe(noeud.corps, dedans))], env), ...(noeud.animation ? { animation: true } : {}) };
+          const lignes: MChaque = { ...this.chaqueM(noeud.liste, noeud.variable, (dedans) => [...locaux, el('div', [['role', 'listitem'], ['data-deplacable', 'true']], this.groupe(noeud.corps, dedans))], env), ...(noeud.animation ? { animation: true } : {}) };
           sortie.push(el('div', [['role', 'list'], ['class', 'humalis-liste-deplacable']], [lignes], [`listeDeplacable(@, ${nomJs(noeud.liste.nom)}${surOrdre ? `, ${surOrdre}` : ''});`]));
           break;
         }
-        sortie.push({ ...this.chaqueM(noeud.liste, noeud.variable, (dedans) => this.groupe(noeud.corps, dedans), env), ...(noeud.animation ? { animation: true } : {}) });
+        sortie.push({ ...this.chaqueM(noeud.liste, noeud.variable, (dedans) => [...locaux, ...this.groupe(noeud.corps, dedans)], env), ...(noeud.animation ? { animation: true } : {}) });
         break;
+      }
       case 'widget':
         if (noeud.genre === 'fichier') {
           const f = noeud.fichier!;
@@ -1238,7 +1243,9 @@ ${this.avecPlanificateur(corps.texte())}}
     // « glisse vers … sur "x" » : les gestes se branchent sur le bloc, une fois dessiné.
     const gestes = noeud.id !== undefined ? this.gestesDesBlocs.get(noeud.id) : undefined;
     const liaisonGestes = gestes ? [`glisserHumalis(@, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} });`] : [];
-    sortie.push(el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', this.classesDuBlocM(noeud, env)], ['id', noeud.ancre]], enfants, liaisonGestes));
+    const noeudBloc = el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', this.classesDuBlocM(noeud, env)], ['id', noeud.ancre]], enfants, liaisonGestes);
+    if (noeud.id !== undefined) this.enVisibilite(noeud.id, [noeudBloc], env, sortie);
+    else sortie.push(noeudBloc);
     const bas = noeud.id !== undefined ? this.basDesBlocs.get(noeud.id) : undefined;
     if (!bas) return;
     const fonction = bas.fonction;

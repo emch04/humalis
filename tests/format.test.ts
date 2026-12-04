@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { formaterNombre, formaterDate } from '../src/cibles/format.js';
 import { programme } from './analyse/aide.js';
 
@@ -75,5 +76,18 @@ describe('format français — ce que produit chaque cible', () => {
     expect(fichiers.get('index.html')).toContain('Total\u00a0: 28 000 FC');
     expect(fichiers.get('humalis/humalis.js')).toContain('function formaterNombre(');
     expect([...fichiers.values()].join('\n')).toContain('${formaterNombre(total)}');
+  });
+
+  it('texte prix seul (sans guillemets) est aussi formaté en français (HTML initial et JS)', () => {
+    const src = programme('page "prix" :', '>variable prix = 1500.5', '>variable libelle = "1500.5"', '>texte prix', '>texte libelle');
+    const { application: app, diagnostics } = compiler(src);
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const moteur = genererProjetMoteur(app!, { nom: 'prix', source: 'prix.humalis' });
+    expect(moteur.get('index.html')).toContain('1\u202f500,5');
+    expect(moteur.get('index.html')).toContain('>1500.5<');
+    expect(moteur.get('src/couches/prix.js')).toContain('formaterNombre(prix.v)');
+    expect(moteur.get('src/couches/prix.js')).not.toContain('formaterNombre(libelle.v)');
+    const statique = genererProjetStatique(app!, { nom: 'prix', source: 'prix.humalis' });
+    expect(statique.get('index.html')).toContain('1\u202f500,5');
   });
 });

@@ -622,8 +622,9 @@ peut creer avis` du serveur qui refuse un visiteur.
 ## Inviter, retrouver un mot de passe, envoyer un e-mail
 
 Le serveur envoie des e-mails avec `emails`. `invitations vers …` et
-`mot de passe oublie vers …` disent quelle page ouvre le lien reçu ; `comptes` est
-la liste des comptes de la connexion.
+`mot de passe oublie vers …` disent quelle page ouvre le lien reçu (ou, pour un
+serveur partagé entre plusieurs applications, une adresse complète en `https://`) ;
+`comptes` est la liste des comptes de la connexion.
 
 ```humalis
 serveur "boutique" :
