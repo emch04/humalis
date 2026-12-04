@@ -2499,9 +2499,9 @@ ${avecJournal(serveur) ? "      // « journal … » : chaque ligne écrite pend
       app.use(compresser);
 ${serveur.documentationApi ? `      // « documentation de l'api${serveur.documentationApi.pour === 'admin' ? ' pour admin' : ''} » : la description OpenAPI et sa page de lecture (HTML sans script).
       const routeDocumentation = express.Router();
-      routeDocumentation.get('/openapi.json', ...acces.${serveur.documentationApi.pour === 'admin' ? 'seulAdmin' : 'toutLeMonde'}, (_req, res) => { res.json(DESCRIPTION_API); });
+      routeDocumentation.get('/openapi.json', ...acces.${serveur.documentationApi.pour === 'admin' ? 'seulAdmin' : 'toutLeMonde'}, (_req, res) => {${serveur.documentationApi.pour === 'admin' ? " res.set('Cache-Control', 'private, no-store');" : ''} res.json(DESCRIPTION_API); });
       routeDocumentation.get('/documentation', ...acces.${serveur.documentationApi.pour === 'admin' ? 'seulAdmin' : 'toutLeMonde'}, (_req, res) => {
-        res.set('Content-Security-Policy', ${JSON.stringify(CSP_DOCUMENTATION)}).type('html').send(PAGE_DOCUMENTATION);
+        ${serveur.documentationApi.pour === 'admin' ? "res.set('Cache-Control', 'private, no-store');\n        " : ''}res.set('Content-Security-Policy', ${JSON.stringify(CSP_DOCUMENTATION)}).type('html').send(PAGE_DOCUMENTATION);
       });
       app.use(routeDocumentation);
 ` : ''}${google}${avecSecurite(serveur) ? codeRoutesSecurite(serveur) : ''}

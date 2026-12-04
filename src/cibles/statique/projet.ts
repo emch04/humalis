@@ -1453,6 +1453,8 @@ export const SESSION_JS = `
       const raison = corps?.erreur ?? "le compte n'a pas été supprimé";
       return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.');
     }
+    globalThis.dispatchEvent?.(new CustomEvent('humalis:compte-supprime'));
+    globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
     await relireSession();
     return true;
   }
@@ -1492,6 +1494,7 @@ export const SESSION_JS = `
   }
 
   async function seDeconnecter() {
+    globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
     try {
       await fetch(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
     } catch {

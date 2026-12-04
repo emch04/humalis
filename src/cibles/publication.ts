@@ -89,6 +89,9 @@ export const INSCRIPTION_HORS_LIGNE = `// Produit par Humalis : « hors ligne »
 if ('serviceWorker' in navigator && document.currentScript) {
   const travailleur = new URL('hors-ligne.js', document.currentScript.src);
   addEventListener('load', () => navigator.serviceWorker.register(travailleur).catch(() => undefined));
+  const purger = () => navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'humalis:deconnexion' })).catch(() => undefined);
+  addEventListener('humalis:deconnexion', purger);
+  addEventListener('humalis:compte-supprime', purger);
 }
 `;
 
@@ -102,11 +105,16 @@ export function travailleurHorsLigne(version: string, pages: string[], messageHo
   return String.raw`// Produit par Humalis : « hors ligne » du bloc site. Réécrit à chaque compilation.
 const CACHE = 'humalis-hors-ligne-@VERSION@';
 const PAGES = @PAGES@;
-const IGNORES = /^\/(api|auth|__machine|@vite|@id|@fs|src|node_modules)(\/|$)/;
+const IGNORES = /^\/(api|auth|users|settings|dashboard|notifications|documentation|openapi\.json|paiements|humalis|sante|pret|__machine|@vite|@id|@fs|src|node_modules)(\/|$)/;
 const FICHIERS = /\.(js|mjs|css|svg|png|jpe?g|webp|avif|gif|ico|woff2?|webmanifest|json)$/i;
 const portee = new URL(self.registration.scope);
 const adresse = (p) => new URL(p, portee).href;
 const HORS_LIGNE = @MESSAGE@;
+const estSensible = (demande, reponse) => {
+  const cache = (reponse.headers.get('cache-control') ?? '').toLowerCase();
+  const varieCookie = /\bcookie\b/i.test(reponse.headers.get('vary') ?? '');
+  return /\b(no-store|private)\b/.test(cache) || reponse.headers.has('set-cookie') || varieCookie || demande.headers.has('authorization');
+};
 
 self.addEventListener('install', (evenement) => {
   evenement.waitUntil((async () => {
@@ -114,7 +122,7 @@ self.addEventListener('install', (evenement) => {
     for (const page of PAGES) {
       try {
         const reponse = await fetch(adresse(page), { cache: 'no-cache' });
-        if (!reponse.ok) continue;
+        if (!reponse.ok || estSensible(new Request(adresse(page)), reponse)) continue;
         await cache.put(adresse(page), reponse.clone());
         const html = await reponse.text();
         for (const [, lien] of html.matchAll(/(?:src|href)="([^"#]+)"/g)) {
@@ -142,7 +150,7 @@ self.addEventListener('activate', (evenement) => {
 self.addEventListener('fetch', (evenement) => {
   const demande = evenement.request;
   const lien = new URL(demande.url);
-  if (demande.method !== 'GET' || lien.origin !== portee.origin || IGNORES.test(lien.pathname)) return;
+  if (demande.method !== 'GET' || lien.origin !== portee.origin || IGNORES.test(lien.pathname) || demande.headers.has('authorization')) return;
   evenement.respondWith((async () => {
     const cache = await caches.open(CACHE);
     if (/\/assets\/.+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/i.test(lien.pathname)) {
@@ -151,13 +159,26 @@ self.addEventListener('fetch', (evenement) => {
     }
     try {
       const reponse = await fetch(demande);
-      if (reponse.ok && reponse.type === 'basic') cache.put(demande, reponse.clone());
+      if (reponse.ok && reponse.type === 'basic' && !estSensible(demande, reponse)) cache.put(demande, reponse.clone());
+      else if (estSensible(demande, reponse)) await cache.delete(demande);
       return reponse;
     } catch {
       const garde = await cache.match(demande, { ignoreSearch: demande.mode === 'navigate' });
       if (garde) return garde;
       if (demande.mode === 'navigate') return new Response(HORS_LIGNE, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
       return Response.error();
+    }
+  })());
+});
+
+self.addEventListener('message', (evenement) => {
+  if (evenement.data?.type !== 'humalis:deconnexion') return;
+  evenement.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    const publiques = new Set(PAGES.map((p) => adresse(p)));
+    for (const req of await cache.keys()) {
+      const u = new URL(req.url);
+      if (!publiques.has(u.href) && !FICHIERS.test(u.pathname)) await cache.delete(req);
     }
   })());
 });
