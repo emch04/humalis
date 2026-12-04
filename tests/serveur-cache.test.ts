@@ -76,6 +76,12 @@ r.notesA1 = await appel('GET', '/api/notes', a);
 r.notesB1 = await appel('GET', '/api/notes', b);
 r.notesA2 = await appel('GET', '/api/notes', a);
 r.notesB2 = await appel('GET', '/api/notes', b);
+// Une copie gardée juste après une écriture sert encore une fois l'annonce groupée partie (100 ms plus tard) : un
+// serveur seul ne revide pas son propre cache en recevant sa propre annonce (essai instable sous charge, 3 déc.).
+await appel('POST', '/api/notes', a, { texte: 'encore de A' });
+r.notesA3 = await appel('GET', '/api/notes', a);
+await new Promise((suite) => setTimeout(suite, 300));
+r.notesA4 = await appel('GET', '/api/notes', a);
 r.meteo1 = await appel('GET', '/api/passerelle/meteo/previsions');
 r.meteo2 = await appel('GET', '/api/passerelle/meteo/previsions', a);
 r.appelsApresDeux = appelsMeteo;
@@ -191,6 +197,12 @@ describe('« en cache pendant » sur un vrai serveur produit, en mémoire', () =
     expect(r.notesA2).toMatchObject({ garde: true, corps: [{ texte: 'de A' }] });
     expect(r.notesB2).toMatchObject({ garde: true, corps: [{ texte: 'de B' }] });
     expect((r.notesA2.corps as unknown[]).length).toBe(1);
+  });
+
+  it('une copie gardée juste après une écriture sert encore après l’annonce groupée : le serveur ne revide pas son cache en s’entendant lui-même', () => {
+    expect(r.notesA3.garde).toBe(false);
+    expect(r.notesA4).toMatchObject({ statut: 200, garde: true });
+    expect((r.notesA4.corps as { texte: string }[]).map((n) => n.texte).sort()).toEqual(['de A', 'encore de A']);
   });
 
   it('la passerelle d’une source en cache n’appelle l’API extérieure qu’une fois pour tout le monde', () => {

@@ -3335,9 +3335,15 @@ function ecrire(res: Response, texte: string): void {
 /** Ce qui suit les annonces : le cache se vide (ici tout de suite, puis à la réception chez chacun). */
 const suiveurs: { local: (cle: string) => void; distant: (cle: string) => void }[] = [];
 
+/** Les pages ouvertes ici qui lisent cette donnée « en direct » : elles relisent la route. */
+function prevenirLesPages(cle: string): void {
+  for (const res of ecoutes.get(cle) ?? []) ecrire(res, 'data: change\n\n');
+}
+
+/** Une annonce reçue d'un autre exemplaire (Redis, PostgreSQL, la base) : le cache d'ici suit, et les pages relisent. */
 function diffuser(cle: string): void {
   for (const suiveur of suiveurs) suiveur.distant(cle);
-  for (const res of ecoutes.get(cle) ?? []) ecrire(res, 'data: change\n\n');
+  prevenirLesPages(cle);
 }
 
 /** HUMALIS_CACHE_ADRESSE : Redis porte les annonces à tous les exemplaires ; s'il manque, la base reprend. */
@@ -3348,13 +3354,16 @@ function publier(): void {
   const cles = [...enAttente];
   enAttente.clear();
   for (const cle of cles) {
-    if (relais?.pret()) relais.publier(CANAL, cle).catch(() => (pool ? pool.query('SELECT pg_notify($1, $2)', [CANAL, cle]).catch(() => diffuser(cle)) : diffuser(cle)));
-    else if (pool) pool.query('SELECT pg_notify($1, $2)', [CANAL, cle]).catch(() => diffuser(cle));
+    // Une annonce faite ici et livrée ici sans relais ne repasse pas par le cache : il a déjà été vidé (avant la réponse
+    // d'une route, ou par « annoncer »). Le revider 100 ms plus tard faisait perdre la copie gardée entre-temps, selon
+    // la charge de la machine (essai instable, 3 déc.).
+    if (relais?.pret()) relais.publier(CANAL, cle).catch(() => (pool ? pool.query('SELECT pg_notify($1, $2)', [CANAL, cle]).catch(() => prevenirLesPages(cle)) : prevenirLesPages(cle)));
+    else if (pool) pool.query('SELECT pg_notify($1, $2)', [CANAL, cle]).catch(() => prevenirLesPages(cle));
     else if (sonde) {
       // Ici tout de suite ; les autres exemplaires l'apprennent par la base, à leur prochain coup d'œil.
-      diffuser(cle);
+      prevenirLesPages(cle);
       sonde.publier(cle).catch(() => undefined);
-    } else diffuser(cle);
+    } else prevenirLesPages(cle);
   }
 }
 
