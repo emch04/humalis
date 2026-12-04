@@ -20,12 +20,12 @@ import { racine } from './aide-carte-z5.js';
 // l'anti-retour retient 4. (Le chien de garde des tâches ne se déclenche pas sous QEMU, même pour un tour bloqué :
 // un redémarrage pendant un téléchargement lent reste à essayer sur une vraie carte.)
 //
-//   HUMALIS_ESP_IDF=/Volumes/MacSSD/outils/esp-idf IDF_TOOLS_PATH=/Volumes/MacSSD/outils/espressif \
+//   HUMALIS_ESP_IDF=<dossier d'ESP-IDF> IDF_TOOLS_PATH=<dossier des outils d'Espressif> \
 //     npx vitest run tests/revue-400/carte-z5-qemu.test.ts
 
 const idf = process.env.HUMALIS_ESP_IDF || process.env.IDF_PATH;
-const outils = process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif';
-const qemu = Boolean(idf) && existsSync(join(outils, 'tools', 'qemu-xtensa')) && existsSync(join(idf ?? '', 'tools', 'idf.py'));
+const outils = process.env.IDF_TOOLS_PATH ?? '';
+const qemu = Boolean(idf) && Boolean(outils) && existsSync(join(outils, 'tools', 'qemu-xtensa')) && existsSync(join(idf ?? '', 'tools', 'idf.py'));
 
 const ESSAI_RESEAU_C = String.raw`/* Essai seulement : le réseau émulé de QEMU (open_eth), monté avant le lancement du micrologiciel. */
 #include <stdbool.h>
