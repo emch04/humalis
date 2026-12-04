@@ -2091,6 +2091,7 @@ serveur "boutique" :
 - HUM-1342 Publier sans messagerie : « publier » envoie à la messagerie : déclarez-la
 - HUM-1343 Notifier ce qui n'est pas une caractéristique : prévient le téléphone qui écoute une caractéristique Bluetooth
 - HUM-1344 Notifier une caractéristique qui ne prévient pas : n'est pas « en notification »
+- HUM-1699 Un secret montré par Bluetooth : le Bluetooth ne le montre pas
 - HUM-1345 Se réveiller par une sortie : la carte se réveille par une entrée
 - HUM-1346 Une broche qui ne réveille pas la carte : ne réveille pas l'
 - HUM-1347 Un bloc du nœud sans deux-points : il manque les deux-points à la fin de la ligne : noeud
