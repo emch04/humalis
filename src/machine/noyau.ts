@@ -12,7 +12,6 @@ import type { Application } from '../ri/types.js';
 import { pourLaCible } from '../ri/plateforme.js';
 import { lireDossiersMedias, mediasLocaux, type InfoMedia } from '../ri/medias.js';
 import { dimensionsImage } from '../image/entete.js';
-import { verifierNomsPourLeWeb } from '../cibles/sources.js';
 import { verifierFormesPourLaCible } from '../cibles/formes.js';
 import { verifierAppareilPourLaCible } from '../cibles/appareil.js';
 import { cheminsDesPages } from '../cibles/web/projet.js';
@@ -81,9 +80,10 @@ export function compilerPourLaMachine(entree: EntreeMachine): ResultatMachine {
   const application = pourLaCible(resultat.application, 'web');
 
   // Ce que le moteur et le web refusent, plus ce que la machine ne sait pas faire : dit, avec sa ligne.
-  const refus: Diagnostic[] = [...verifierPourLeMoteur(application), ...verifierNomsPourLeWeb(application), ...verifierFormesPourLaCible(application, 'web'), ...verifierAppareilPourLaCible(application, 'web')];
-  for (const c of application.composantsReact) {
-    refus.push(erreur(`le composant « ${c.nom} » vient d'un fichier externe (npm) : la machine ne lance que du Humalis, sans installation. Utilisez « humalis developper » pour ce projet.`, c.ligne));
+  const refus: Diagnostic[] = [...verifierPourLeMoteur(application), ...verifierFormesPourLaCible(application, 'web'), ...verifierAppareilPourLaCible(application, 'web')];
+  for (const c of application.composantsExternes) {
+    // Une vue native seule est déjà refusée pour le web (verifierAppareilPourLaCible).
+    if (c.chemin !== undefined) refus.push(erreur(`le module « ${c.nom} » vient d'un fichier JavaScript (npm) : la machine ne lance que du Humalis, sans installation. Utilisez « humalis developper » pour ce projet.`, c.ligne));
   }
   if (application.serveurs.length > 1 && !application.serveurs[0].projet) {
     // L'analyse laisse les pages de ces anciens projets compiler avec un avertissement.

@@ -6,7 +6,7 @@ const MOTEUR_XML = String.raw`
     contenu: (string | ElementXmlHumalis)[];
   }; */
   const profondeurMaxXmlHumalis = 256;
-  // Une copie superficielle d’état React garde la même liste de contenu et donc la même ascendance.
+  // Une copie superficielle de l’état garde la même liste de contenu et donc la même ascendance.
   const parentsXmlHumalis = new WeakMap/*ts <ElementXmlHumalis['contenu'], ElementXmlHumalis> */();
   // Les caractères de NameStartChar puis de NameChar, selon XML 1.0.
   const debutNomXmlHumalis = ':A-Z_a-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}';

@@ -18,7 +18,7 @@ import { attributs, echapperTexte } from '../statique/html.js';
 import { Environnement, conditionJs, contenuJs, evaluer, expressionJs, nomJs, verifier } from '../statique/valeurs.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { camel, chaine, pascal } from '../web/noms.js';
-import { premiereValeur, titreEtDescription } from '../web/ecran.js';
+import { premiereValeur, titreEtDescription } from '../web/titres.js';
 import { ficheAvec } from '../web/valeurs.js';
 import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { positionSure } from '../../ri/positions.js';
@@ -158,7 +158,7 @@ function html(liste: M[]): string {
 /** Ce que le moteur ajoute au contexte du site. */
 export interface ContexteMoteur extends ContexteSite {
   /** Les modules JavaScript et les composants d'autres frameworks : nom → chemin d'import depuis src/couches. */
-  externes: Map<string, { chemin: string; sorte: 'module' | 'react' | 'vue' | 'svelte' | 'web'; balise?: string }>;
+  externes: Map<string, { chemin: string }>;
   /** Ce que le compilateur a lu sur le serveur : « page:variable » → valeur. */
   donnees?: Map<string, unknown>;
   /** La description du site dans chaque langue, en JavaScript, quand une page n'a pas de texte à elle. */
@@ -1235,7 +1235,7 @@ ${this.avecPlanificateur(corps.texte())}}
     const props = noeud.proprietes.map((p) => `${camel(p.nom)}: ${expressionJs(p.valeur, this.contexte)}`).join(', ');
     if (externe) {
       this.imports.add(noeud.nom);
-      sortie.push(el('div', [], [], [`${ADAPTATEURS[externe.sorte]}(@, () => import(${chaine(externe.chemin)}), () => ({ ${props} })${externe.balise ? `, ${chaine(externe.balise)}` : ''});`]));
+      sortie.push(el('div', [], [], [`monterModule(@, () => import(${chaine(externe.chemin)}), () => ({ ${props} }));`]));
       return;
     }
     const composant = this.moteur.composants.get(noeud.nom);
@@ -1590,12 +1590,10 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
 export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS]);
 
-export const ADAPTATEURS = { module: 'monterModule', react: 'monterReact', vue: 'monterVue', svelte: 'monterSvelte', web: 'monterWeb' } as const;
-
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
 const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
-const NOMS_ADAPT = ['monterModule', 'monterReact', 'monterVue', 'monterSvelte', 'monterWeb'];
+const NOMS_ADAPT = ['monterModule'];
 const NOMS_SERVEUR = ['serveur', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];
 
 const utilise = (nom: string, code: string) => new RegExp(`(?<![.\\w$])${nom}\\b(?=\\s*[(.{},\\)\\];]|$)`, 'm').test(code);

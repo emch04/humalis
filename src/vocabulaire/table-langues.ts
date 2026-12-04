@@ -52,7 +52,7 @@ export const ENTREES_LANGUES: readonly EntreeVocabulaire[] = [
     concept: 'structure.langues',
     contextes: ['declaration'],
     cibles: ecran(
-      'src/humalis/langue.tsx : LANGUES, t(), useLangue(), <html lang>',
+      'src/humalis/outils.js : t(), langue(), changerLangue(), <html lang>',
       'humalis.js : t(), langue(), changerLangue() ; le HTML de départ dans la première langue',
     ),
     couvre: ['html:lang', 'i18n', 'navigator.languages'],

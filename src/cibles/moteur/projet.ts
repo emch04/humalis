@@ -47,8 +47,8 @@ import { CARTE_JS, NOMS_CARTE } from '../commun/gpu-web.js';
 import { LIGNES_NAVIGATEUR_JS, lignesViteJs } from '../commun/lignes-web.js';
 import { GenerateurMoteur, NOMS_RESERVES, type ContexteMoteur } from './page.js';
 import { outilsJs, navigationJs } from './outils.js';
-import { adaptateursJs, baliseDe, paquetsDesExternes, sorteDe } from './adaptateurs.js';
-import { versionsDesModules } from '../web/composants-react.js';
+import { adaptateursJs } from './adaptateurs.js';
+import { dependancesDesModules, versionsDesModules } from '../web/modules.js';
 import { serveurJs } from './serveur.js';
 import { APPAREIL_JS, utiliseAppareil } from '../commun/appareil-web.js';
 import { REUNION_CSS, REUNION_JS, VERSION_LIVEKIT_WEB, utiliseReunion } from './temps-reel.js';
@@ -67,7 +67,7 @@ export interface OptionsMoteur {
   /** Transcodeur WebAssembly Basis Universal (public/humalis/basis_transcoder.js/.wasm), fourni par la CLI si disponible. */
   basisWeb?: ReadonlyMap<string, Buffer>;
   adresse?: string;
-  /** Les modules et composants externes : leur nom de fichier et leur contenu. */
+  /** Les modules JavaScript (« utiliser module ») : leur nom de fichier et leur contenu. */
   externes?: Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>;
   /** Le mode développement : les fichiers du projet ; chaque élément porte alors son fichier et sa ligne. */
   sources?: readonly string[];
@@ -96,12 +96,12 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
   const fichiers = new Map<string, string>();
   const chemins = cheminsDesPages(application);
   const externes: ContexteMoteur['externes'] = new Map();
-  for (const c of application.composantsReact) {
+  for (const c of application.composantsExternes) {
     if (c.chemin === undefined) continue; // sans fichier pour le web : refusé avant (verifierAppareilPourLaCible)
     const lu = options.externes?.get(c.chemin);
-    if (!lu) throw new Error(`le composant « ${c.nom} » (${c.chemin}) n'a pas été lu`);
+    if (!lu) throw new Error(`le module « ${c.nom} » (${c.chemin}) n'a pas été lu`);
     fichiers.set(`src/externes/${lu.nom}`, lu.contenu);
-    externes.set(c.nom, { chemin: `../externes/${lu.nom}`, sorte: sorteDe(c.module === true, lu.nom, lu.contenu), balise: baliseDe(lu.contenu) });
+    externes.set(c.nom, { chemin: `../externes/${lu.nom}` });
   }
   const contexte: ContexteMoteur = {
     partages: application.partages,
@@ -387,7 +387,7 @@ document.title = ${traduit('Page introuvable')};
     `${site.length ? "import './site.js';\n" : ''}${navigationJs(routesDeBase, { partages: application.partages.length > 0, session, langues: application.langues !== undefined, pages: pagesTable, ...besoinsNavigation, ...(languesAdresse.length ? { languesAdresse } : {}) })}`,
   );
   if (site.length) fichiers.set('src/humalis/site.js', `// Produit par Humalis : ce qui vaut pour tout le site.\n${site.join('\n')}\n`);
-  if (application.composantsReact.length > 0) fichiers.set('src/humalis/adaptateurs.js', adaptateursJs(externes));
+  if (application.composantsExternes.length > 0) fichiers.set('src/humalis/adaptateurs.js', adaptateursJs());
   if (usage.qr) fichiers.set('public/humalis/qrcode.js', QRCODE_GENERATOR);
   if (usage.carte) {
     fichiers.set('public/humalis/leaflet.js', LEAFLET_JS);
@@ -499,8 +499,7 @@ document.title = ${traduit('Page introuvable')};
   }
 
   const lus = [...(options.externes?.values() ?? [])].map((e) => e.contenu);
-  const sortes = new Set([...externes.values()].map((e) => e.sorte));
-  const paquets = paquetsDesExternes(lus, sortes, versionsDesModules(options.externes?.values() ?? []));
+  const paquets = dependancesDesModules(lus, versionsDesModules(options.externes?.values() ?? []));
   const dependances = {
     ...paquets.dependances,
     ...(utiliseReunion(application) ? { 'livekit-client': VERSION_LIVEKIT_WEB } : {}),
@@ -516,12 +515,12 @@ document.title = ${traduit('Page introuvable')};
     ...(Object.keys(dependances).length ? { dependencies: dependances } : {}),
     devDependencies: { vite: VERSIONS.vite, ...paquets.dependancesDev },
   }, null, 2) + '\n');
-  fichiers.set('vite.config.js', viteConfig(entrees, routes.filter((r) => r.chemin !== '/'), application.serveurs.length > 0, sortes, application.serveurs.some((x) => x.projet), application.salons !== undefined));
+  fichiers.set('vite.config.js', viteConfig(entrees, routes.filter((r) => r.chemin !== '/'), application.serveurs.length > 0, application.serveurs.some((x) => x.projet), application.salons !== undefined));
   // Les lignes Humalis : les cartes de sources pour Vite, la table du site construit, et le script qui rend les piles d'erreurs.
   fichiers.set('humalis-vite.js', lignesViteJs());
   fichiers.set('public/humalis/lignes.js', LIGNES_NAVIGATEUR_JS);
   for (const [nom, contenu] of fichiers) if (nom.endsWith('.html')) fichiers.set(nom, contenu.replace('</head>', '<script src="/humalis/lignes.js"></script></head>'));
-  fichiers.set('LISEZMOI.md', `# ${options.nom}\n\nSite produit par Humalis depuis \`${options.source}\`, avec son moteur de rendu, sans React.\n\n\`\`\`sh\nnpm install\nnpm run dev\nnpm run build\nnpm run preview\n\`\`\`\n\nChaque page est un fichier HTML déjà écrit ; un petit script la reprend.\n`);
+  fichiers.set('LISEZMOI.md', `# ${options.nom}\n\nSite produit par Humalis depuis \`${options.source}\`, avec son moteur de rendu.\n\n\`\`\`sh\nnpm install\nnpm run dev\nnpm run build\nnpm run preview\n\`\`\`\n\nChaque page est un fichier HTML déjà écrit ; un petit script la reprend.\n`);
   if (application.formes?.erreurArrive) {
     fichiers.set('public/humalis/capture-erreurs.js', codeCaptureNavigateur(captureClient(application.formes), '1.0.0', "(window.humalisServeur ?? '')"));
     for (const [nom, contenu] of fichiers) if (nom.endsWith('.html')) fichiers.set(nom, contenu.replace('</head>', '<script src="/humalis/capture-erreurs.js"></script></head>'));
@@ -599,13 +598,12 @@ ${balises.map((b) => `    ${b}\n`).join('')}${feuilles.map((f) => `    <link rel
 `;
 }
 
-function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, sortes: Set<string>, enServices = false, salons = false): string {
-  const react = sortes.has('react');
+function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, enServices = false, salons = false): string {
   const reecritures = adresses.map((r) => `  [/^${r.chemin.replace(/\//g, '\\/').replace(/:[A-Za-z0-9_]+/g, '[^/]+')}\\/?$/, ${chaine(`${r.fichier}index.html`)}],`);
   return `import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { humalisLignes } from './humalis-vite.js';
-${react ? "import react from '@vitejs/plugin-react';\n" : ''}${sortes.has('vue') ? "import vue from '@vitejs/plugin-vue';\n" : ''}${sortes.has('svelte') ? "import { svelte } from '@sveltejs/vite-plugin-svelte';\n" : ''}
+
 const entrees = {
 ${entrees.map(([cle, f]) => `  ${chaine(cle)}: resolve(import.meta.dirname, ${chaine(f)}),`).join('\n')}
 };
@@ -629,7 +627,7 @@ const reecrire = (requete, _reponse, suite) => {
 ${serveur ? `\n// L'adresse du serveur Humalis : HUMALIS_SERVEUR, sinon ${enServices ? 'le relais « entree » des services (port 8080)' : 'le port 3000'}.\nconst cible = process.env.HUMALIS_SERVEUR ?? '${enServices ? 'http://localhost:8080' : 'http://localhost:3000'}';\nconst proxy = { '/api': cible, '/auth': cible${salons ? ", '/humalis/salons': { target: cible, ws: true }" : ''} };\n` : ''}
 export default defineConfig({
   appType: 'mpa',
-  plugins: [${['humalisLignes()', react ? 'react()' : '', sortes.has('vue') ? 'vue()' : '', sortes.has('svelte') ? 'svelte()' : ''].filter(Boolean).concat("{ name: 'humalis-adresses', configureServer: (s) => void s.middlewares.use(reecrire), configurePreviewServer: (s) => void s.middlewares.use(reecrire) }").join(', ')}],
+  plugins: [humalisLignes(), { name: 'humalis-adresses', configureServer: (s) => void s.middlewares.use(reecrire), configurePreviewServer: (s) => void s.middlewares.use(reecrire) }],
   build: { rollupOptions: { input: entrees } },${serveur ? '\n  server: { proxy },\n  preview: { proxy },' : ''}
 });
 `;

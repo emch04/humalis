@@ -29,20 +29,6 @@ export function attributSourceHtml(repere: string): string {
 }
 
 /**
- * L'attribut en JSX. Une chaîne JSX entre guillemets lit les entités HTML
- * (« &amp; ») et ne connaît pas l'échappement : dès qu'un caractère
- * pourrait gêner, la valeur devient une expression JavaScript.
- */
-export function attributSourceJsx(repere: string): string {
-  return /^[\w./:@ -]*$/u.test(repere) ? ` data-humalis-source="${repere}"` : ` data-humalis-source={${JSON.stringify(repere)}}`;
-}
-
-/** Ajoute l'attribut juste après le nom de la balise ouvrante (`<h1 …`, `<Lien …`) ; un fragment (`<>`) reste tel quel. */
-export function marquerBalise(balise: string, attribut: string): string {
-  return balise.replace(/^<[A-Za-z][\w.]*/, (debut) => debut + attribut);
-}
-
-/**
  * L'aide du mode développement : la touche Alt (Option sur Mac) tenue, le
  * survol d'un élément montre son repère dans une petite étiquette près du
  * curseur. Du JavaScript simple, servi par « humalis developper » avec le

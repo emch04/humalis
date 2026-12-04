@@ -65,7 +65,7 @@ function verifierPourLeNavigateur(application: Application): Diagnostic[] {
  */
 export function verifierComposantsSansWeb(application: Application, cible: string): Diagnostic[] {
   if (!['web', 'statique', 'desktop'].includes(cible)) return [];
-  return application.composantsReact
+  return application.composantsExternes
     .filter((c) => c.chemin === undefined)
     .map((c) => ({
       gravite: 'erreur' as const,

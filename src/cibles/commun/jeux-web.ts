@@ -9,7 +9,7 @@
 import type { NoeudVue, Test, Valeur } from '../../ri/types.js';
 import type { FormeRI, SceneRI, ValeurJeuRI, ActionSonRI, ActionPhysiqueRI } from '../../ri/jeux.js';
 import { camel } from '../web/noms.js';
-import { EPAISSEUR_LIGNE, emploieLesJeux, repereNonLu } from '../../ri/jeux.js';
+import { EPAISSEUR_LIGNE, repereNonLu } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import { FORMULES_SON_JS } from './son3d.js';
 import type { CarteTuilesRI } from '../../ri/tuiles.js';
@@ -1329,11 +1329,3 @@ export function cartesJs(cartes: Record<string, CarteTuilesRI> | undefined, raci
   return `// Produit par Humalis : les cartes de Tiled des jeux, lues à la compilation.\nexport const CARTES = ${JSON.stringify(avecAdresses)};\n`;
 }
 
-/** Vrai si une page ou un composant emploie une phrase des jeux. */
-export function utiliseLesJeux(application: { ecrans: { vue: NoeudVue[]; gestionnaires: import('../../ri/types.js').Gestionnaire[] }[]; composants: { vue: NoeudVue[]; gestionnaires: import('../../ri/types.js').Gestionnaire[] }[]; fonctions?: unknown[] }): boolean {
-  // Les jeux et la carte graphique (src/ri/gpu.ts) : tous deux produits par le moteur Humalis.
-  return [...application.ecrans, ...application.composants].some((e) => emploieLesJeux(e)) || /"type":"(parallele|gpu)"/.test(JSON.stringify([application.ecrans, application.composants, application.fonctions ?? []]));
-}
-
-/** Les jeux demandent le moteur Humalis (ou une application native) : ni React, ni le site statique. */
-export const REFUS_JEUX_REACT = 'les jeux (scène, « a chaque image », sons) et la carte graphique sont produits par le moteur Humalis : retirez « --moteur react » (ou « "moteur": "react" » de humalis.projet.json), ou compilez pour Apple, Android ou Windows.';

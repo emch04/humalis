@@ -1,4 +1,4 @@
-/** Deux interactions du navigateur, produites en JavaScript sans React. */
+/** Deux interactions du navigateur, produites en JavaScript. */
 
 /** `humalis/deplacement.js` : déplacement des enfants directs d'une liste. */
 export const DEPLACEMENT_JS = String.raw`// Produit par Humalis : déplacer les lignes d'une liste.

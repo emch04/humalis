@@ -224,7 +224,7 @@ export function construireRepresentation(
     ...(programme.barreLaterale ? { barreLaterale: programme.barreLaterale } : {}),
     ...(programme.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}),
     ...(programme.dessins3d?.length ? { dessins3d: programme.dessins3d.map(({ type: _type, ...d }) => d) } : {}),
-    composantsReact: programme.composantsReact.map((c) => ({ nom: c.nom, ...(c.chemin !== undefined ? { chemin: c.chemin } : {}), ligne: c.ligne, ...(c.module ? { module: true as const } : {}), ...(c.apple !== undefined ? { apple: c.apple } : {}), ...(c.android !== undefined ? { android: c.android } : {}), ...(c.windows !== undefined ? { windows: c.windows } : {}) })),
+    composantsExternes: programme.composantsExternes.map((c) => ({ nom: c.nom, ...(c.chemin !== undefined ? { chemin: c.chemin } : {}), ligne: c.ligne, ...(c.module ? { module: true as const } : {}), ...(c.apple !== undefined ? { apple: c.apple } : {}), ...(c.android !== undefined ? { android: c.android } : {}), ...(c.windows !== undefined ? { windows: c.windows } : {}) })),
     fonctions: [...analyse.fonctions.values()].map(({ definition, retour, appels, types }) => ({
       nom: definition.nom,
       // Le type écrit (« avec a (point) ») passe avant celui des appels.

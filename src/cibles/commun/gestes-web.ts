@@ -1,5 +1,5 @@
 /**
- * Les gestes sur le web, communs au moteur, au statique et à React : glisser sur un bloc (« glisse vers la gauche
+ * Les gestes sur le web, communs au moteur et au statique : glisser sur un bloc (« glisse vers la gauche
  * sur "x" ») et zoomer sur une image (« image … et zoom »). Chaque fonction se branche une fois par élément ; un
  * nouvel appel ne fait que mettre à jour les gestes (le dessin suivant d'une page).
  * `appeler` : comment le moteur de rendu lance une action (« executer(faire) » redessine la page après).

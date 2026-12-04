@@ -1,6 +1,6 @@
 /**
  * Les fonctions de l'appareil sur le web, avec les API du navigateur. Le même fichier sert
- * au moteur de Humalis et à React. Aucune simulation : si le navigateur ne sait pas faire,
+ * au moteur de Humalis. Aucune simulation : si le navigateur ne sait pas faire,
  * la personne le lit, et la suite ne s'exécute pas.
  */
 import type { Application } from '../../ri/types.js';
@@ -9,21 +9,6 @@ const MOTIF = /"type":"(prisePhoto|enregistrerAudio|enregistrerVideo|recadrerPho
 const texte = (a: Application) => JSON.stringify([a.ecrans, a.composants, a.disposition, a.partages]);
 
 export const utiliseAppareil = (application: Application) => MOTIF.test(texte(application));
-export const utiliseFileEnvois = (application: Application) => /"enAttente":true|"horsLigne":true/.test(texte(application));
-
-/** src/humalis/appareil.d.ts (React) */
-export const APPAREIL_TYPES = `export const appareil: {
-  prendrePhoto(): Promise<File | null>;
-  enregistrerMedia(media: 'audio' | 'video'): Promise<File | null>;
-  recadrerPhoto(fichier: File): Promise<File | null>;
-  scannerCode(): Promise<string | null>;
-  position(): Promise<{ latitude: number; longitude: number; precision: number } | null>;
-  verifierIdentite(): Promise<boolean>;
-  vibrer(): void;
-  signature(cadre: HTMLElement, surChange: (valeur: string) => void): HTMLElement;
-  envoyerHorsLigne(methode: 'POST' | 'PATCH' | 'DELETE', adresse: string, corps?: unknown): Promise<void>;
-};
-`;
 
 /** Le module partagé : du JavaScript sans dépendance. */
 export const APPAREIL_JS = String.raw`// Produit par Humalis : les fonctions de l'appareil, avec les API du navigateur.

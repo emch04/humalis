@@ -242,8 +242,8 @@ const echapperRegex = (texte: string) => texte.replace(/[.*+?^${}()|[\]\\]/g, '\
 /**
  * Avec des langues : les messages fixes d'un fichier produit passent par
  * `t()`. Sont reconnus, pour chaque message : le texte entre apostrophes ou
- * entre guillemets, l'attribut JSX (`aria-label="Précédent"`), le texte
- * JSX (`>Page introuvable<`, ou seul sur sa ligne) et le gabarit
+ * entre guillemets, l'attribut (`aria-label="Précédent"`), le texte
+ * d'un élément (`>Page introuvable<`, ou seul sur sa ligne) et le gabarit
  * (`` `Note : ${nombre} sur ${maximum}` ``).
  *
  * Dans une page (`partout` faux), où les textes de la personne côtoient ceux
@@ -266,11 +266,11 @@ export function traduireMessages(code: string, codes: string[], options: { impor
     }
     const simple = apostrophes(message.fr);
     const double = JSON.stringify(message.fr);
-    // aria-label="Précédent" (JSX) : l'attribut devient une expression.
+    // aria-label="Précédent" : l'attribut devient une expression.
     resultat = resultat.replace(new RegExp(`=${echapperRegex(double)}(?=[\\s/>])`, 'g'), `={${traduit}}`);
     // 'aria-label': 'Diminuer' (le site statique).
     resultat = resultat.split(`'aria-label': ${simple}`).join(`'aria-label': ${traduit}`);
-    // Le texte d'un <summary> que la page écrit elle-même (la transcription d'un son), en JSX et dans le site statique.
+    // Le texte d'un <summary> que la page écrit elle-même (la transcription d'un son).
     if (message.page && !options.partout) {
       resultat = resultat.split(`<summary>${message.fr}</summary>`).join(`<summary>{${traduit}}</summary>`);
       // Le site statique l'écrit sur plusieurs lignes : creer('summary', {  },\n 'Lire la transcription',
@@ -278,7 +278,7 @@ export function traduireMessages(code: string, codes: string[], options: { impor
     }
     if (!options.partout) continue;
     resultat = resultat
-      // >Page introuvable< ou « Réessayer » seul sur sa ligne : le texte JSX devient une expression.
+      // >Page introuvable< ou « Réessayer » seul sur sa ligne : le texte devient une expression.
       .replace(new RegExp(`>${echapperRegex(message.fr)}<`, 'g'), `>{${traduit}}<`)
       .replace(new RegExp(`^(\\s+)${echapperRegex(message.fr)}$`, 'gm'), `$1{${traduit}}`)
       .split(simple)
@@ -295,40 +295,6 @@ export function traduireMessages(code: string, codes: string[], options: { impor
   const imports = [...resultat.matchAll(/^import [^\n]*\n/gm)];
   const fin = imports.length > 0 ? imports[imports.length - 1].index! + imports[imports.length - 1][0].length : 0;
   return resultat.slice(0, fin) + ligne + resultat.slice(fin);
-}
-
-/** Le chemin relatif d'un fichier vers un autre du même projet (« src/pages/A.tsx » → « ../humalis/langue »). */
-function relatif(depuis: string, vers: string): string {
-  const dossier = depuis.split('/').slice(0, -1);
-  const cible = vers.split('/');
-  let commun = 0;
-  while (commun < dossier.length && dossier[commun] === cible[commun]) commun++;
-  const remonter = dossier.length - commun;
-  return (remonter === 0 ? './' : '../'.repeat(remonter)) + cible.slice(commun).join('/');
-}
-
-/**
- * Les messages intégrés d'un projet web ou bureau, en plusieurs
- * langues. `outils` est le dossier de Humalis (« src/humalis/ » ou
- * « humalis/ ») ; ses fichiers et la page introuvable sont traduits partout,
- * les pages et les composants seulement dans leurs attributs.
- */
-export function messagesDuProjet(fichiers: Map<string, string>, codes: string[], outils: string, introuvable: string): void {
-  const langue = `${outils}langue`;
-  // Les graphiques : les nombres suivent la langue, avant que les messages soient traduits.
-  const adapter = (nom: string, adaptation: (code: string) => string) => {
-    if (fichiers.has(`${outils}${nom}`)) fichiers.set(`${outils}${nom}`, adaptation(fichiers.get(`${outils}${nom}`)!));
-  };
-  adapter('graphique.tsx', graphiqueEnLangues);
-  adapter('graphique-geometrie.js', geometrieEnLangues);
-  adapter('graphique-geometrie.d.ts', declarationsGeometrieEnLangues);
-  for (const [chemin, contenu] of fichiers) {
-    if (!/\.tsx?$/.test(chemin) || chemin === `${langue}.tsx`) continue;
-    const partout = chemin.startsWith(outils) || chemin === introuvable;
-    fichiers.set(chemin, traduireMessages(contenu, codes, { importer: relatif(chemin, langue), partout }));
-  }
-  // La taille d'un fichier choisi : après les messages, t est alors importé.
-  adapter('choix-fichier.tsx', (code) => choixFichierEnLangues(code, codes));
 }
 
 /** Les messages intégrés d'un site statique : humalis.js partout, les scripts des pages dans leurs attributs (t est pris à humalis). */
@@ -379,37 +345,16 @@ export function geometrieEnLangues(code: string): string {
     .replace(/^(\s*)function calculerGraphique\(config, lignes, formater, largeur\) \{\n/m, `$&$1  REGION_GRAPHIQUE = (${JSON.stringify(regionsDesNombres())})[config.langue] || 'fr-FR';\n`);
 }
 
-/** Les types de la géométrie avec des langues : la figure sait dans quelle langue écrire ses nombres. */
-export function declarationsGeometrieEnLangues(code: string): string {
-  return code.replace('  proportions?: readonly [number, number];\n', '  proportions?: readonly [number, number];\n  /** « fr » ou « en » : la langue des nombres de la figure. */\n  langue?: string;\n');
-}
-
-/**
- * Le composant graphique avec des langues : les montants et
- * les nombres suivent la langue courante, et le composant se redessine quand
- * elle change (même si la page n'écrit aucun texte à versions).
- */
-export function graphiqueEnLangues(code: string): string {
-  return code
-    .replace('formaterArgent(valeur, devise) : formaterNombre(valeur)', 'formaterArgent(valeur, devise, langueActuelle()) : formaterNombre(valeur, langueActuelle())')
-    .split('calculerGraphique(config,')
-    .join('calculerGraphique({ ...config, langue: langueActuelle() },')
-    .replace("import { formaterArgent, formaterNombre } from './outils';", "import { formaterArgent, formaterNombre } from './outils';\nimport { langueActuelle, useLangue } from './langue';")
-    .replace(/^(export default function Graphique\([^\n]*\{\n)/m, '$1  useLangue();\n');
-}
-
 /**
  * Le choix d'un fichier avec des langues : la taille s'écrit « 8,2 Mo » en
  * français, « 8.2 MB » en anglais ; les noms de types se lisent à l'usage (une
- * propriété qui lit la langue courante) ; le composant suit la langue.
+ * propriété qui lit la langue courante).
  */
 export function choixFichierEnLangues(code: string, codes: string[] = ['fr', 'en']): string {
   return code
     .split("toLocaleString('fr-FR'")
     .join(`toLocaleString(t({ ${codes.map((c) => `${c}: '${REGIONS_LANGUES[c]?.nombre ?? 'fr-FR'}'`).join(', ')} })`)
-    .replace(/^  (\w+): (t\(\{[^\n]*\}\)),$/gm, (ligne, nom: string, valeur: string) => (['images', 'audio', 'videos', 'pdf', 'documents'].includes(nom) ? `  get ${nom}() {\n    return ${valeur};\n  },` : ligne))
-    .replace("import { t } from './langue';", "import { t, useLangue } from './langue';")
-    .replace(/^(export default function ChoixFichier\([^\n]*\{\n)/m, '$1  useLangue();\n');
+    .replace(/^  (\w+): (t\(\{[^\n]*\}\)),$/gm, (ligne, nom: string, valeur: string) => (['images', 'audio', 'videos', 'pdf', 'documents'].includes(nom) ? `  get ${nom}() {\n    return ${valeur};\n  },` : ligne));
 }
 
 /**

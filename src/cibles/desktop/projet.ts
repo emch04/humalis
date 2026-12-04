@@ -1,9 +1,9 @@
 import type { Application, Etat } from '../../ri/types.js';
-import { copiesDesDossiers, copiesDesMedias, type InfoMedia } from '../../ri/medias.js';
+import type { InfoMedia } from '../../ri/medias.js';
 import { simplifier } from '../../analyse/elements.js';
 import { chaine } from '../web/noms.js';
-import { genererProjetWeb, adressesDeRequetes, MEMOIRE, MARQUE, VERSIONS } from '../web/projet.js';
-import { genererProjetMoteur, verifierPourLeMoteur, MARQUE_MOTEUR } from '../moteur/projet.js';
+import { adressesDeRequetes, MARQUE, VERSIONS } from '../web/projet.js';
+import { genererProjetMoteur, MARQUE_MOTEUR } from '../moteur/projet.js';
 import { utiliseReunion } from '../moteur/temps-reel.js';
 import { formesDuBureau, applicationAvecFormes, brancherLesCouches, associationsDeFichiers, scriptNsis, codeFormesPrincipal, lisezmoiFormes, PONT_FORMES, type FormesBureau } from './formes.js';
 import { CHEMIN_RELAIS_ERREURS, captureClient, codeCaptureNode, estRelayee, requetesCapture } from '../capture-erreurs.js';
@@ -16,8 +16,8 @@ export interface OptionsDesktop {
   source: string;
   /** Le contenu de chaque fichier de « utiliser style "…" », lu par la commande. */
   fichiersStyle?: Map<string, string>;
-  /** Pour chaque « utiliser composant … depuis "chemin" » : le fichier React lu par la commande. */
-  composantsReact?: Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>;
+  /** Pour chaque « utiliser module … depuis "chemin" » : le fichier JavaScript lu par la commande. */
+  modules?: Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>;
   /** Les fichiers de police du thème, lus par la commande, en base 64. */
   polices?: Map<string, string>;
   /** Les fichiers locaux du programme (images), lus par la commande : leur taille et leurs dimensions. */
@@ -26,24 +26,8 @@ export interface OptionsDesktop {
   images?: Map<string, string>;
   /** L'adresse du serveur écrite dans l'application (« --serveur »), sinon http://localhost:3000. */
   serveur?: string;
-  /** « humalis » : les pages du moteur Humalis, quand il sait tout faire (le défaut de la commande) ; sinon celles de React. */
-  moteur?: 'humalis' | 'react';
   /** Option « --mesurer » : active le bandeau et les compteurs partout sans toucher au fichier. */
   mesurer?: boolean;
-}
-
-/**
- * Les pages viennent du moteur Humalis (sans React) quand il sait tout faire : pas de composant React.
- * « memorisee en secret » est gardé dans le coffre de l'ordinateur par le moteur comme par React.
- */
-export function bureauSurLeMoteur(application: Application, options: OptionsDesktop): boolean {
-  // La commande demande le moteur par défaut ; appelée directement, la fonction garde React.
-  if (options.moteur !== 'humalis') return false;
-  const etats: Etat[] = [...application.partages, ...application.ecrans.flatMap((e) => e.etat), ...application.composants.flatMap((c) => c.etat)];
-  // Un module JavaScript (« utiliser module ») se monte dans le moteur ; un composant React, Vue ou Svelte demande React.
-  if (application.composantsReact.some((c) => c.module !== true)) return false;
-  // Le seul refus du moteur sur le web, « memorisee en secret », n'en est pas un sur le bureau : il a un coffre.
-  return !verifierPourLeMoteur(application).some((d) => d.gravite === 'erreur' && !d.message.startsWith('« memorisee en secret »'));
 }
 
 /**
@@ -81,38 +65,21 @@ export const SERVEUR_PAR_DEFAUT = 'http://localhost:3000';
  * (décision D1), et le processus principal qui les ouvre dans une fenêtre.
  */
 export function genererProjetDesktop(application: Application, options: OptionsDesktop): Map<string, string> {
-  const moteur = bureauSurLeMoteur(application, options);
   // Les formes spéciales (barre du système, fichiers ouverts, démarrage, menu clic droit) : des pages de plus pour le moteur.
   const formes = formesDuBureau(application);
   const avecFormes = applicationAvecFormes(application, formes);
-  const web = moteur
-    ? genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.composantsReact?.size ? { externes: options.composantsReact } : {}), ...(options.mesurer ? { mesurer: true } : {}), adresse: 'http://localhost' })
-    : genererProjetWeb(application, { ...options, adresse: 'http://localhost' });
+  const web = genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.modules?.size ? { externes: options.modules } : {}), ...(options.mesurer ? { mesurer: true } : {}), adresse: 'http://localhost' });
   const fichiers = new Map<string, string>();
-  if (moteur) {
-    // Les pages du moteur : une page HTML par adresse, son script, ses outils ; rien de React.
-    // Les en-têtes de l'hébergeur (public/_headers) n'ont pas de sens dans l'application : sa politique de contenu est posée
-    // par le processus principal.
-    for (const [chemin, contenu] of web) if (!['package.json', '.gitignore', 'LISEZMOI.md', MARQUE_MOTEUR, 'public/_headers'].includes(chemin)) fichiers.set(chemin, contenu);
-    fichiers.set(MARQUE, web.get(MARQUE_MOTEUR) ?? '');
-    brancherLesCouches(fichiers, formes);
-  } else {
-    // Les pages et leurs outils, à l'octet près ; pas de prérendu (décision D3).
-    for (const [chemin, contenu] of web) {
-      if (chemin.startsWith('src/') || [MARQUE, 'index.html', 'vite.config.ts', 'tsconfig.json'].includes(chemin)) {
-        fichiers.set(chemin, contenu);
-      }
-    }
-    // Les images, les sons et les vidéos à côté du programme, et les dossiers de « utiliser dossier » : Vite les sert depuis public/.
-    for (const copies of [copiesDesMedias(options.medias, 'public/images/'), copiesDesMedias(options.medias, 'public/audio/', 'audio'), copiesDesMedias(options.medias, 'public/video/', 'video'), copiesDesMedias(options.medias, 'public/modeles/', 'modele'), copiesDesMedias(options.medias, 'public/ciels/', 'ciel'), copiesDesMedias(options.medias, 'public/etalonnages/', 'etalonnage'), copiesDesMedias(options.medias, 'public/terrains/', 'terrain'), copiesDesMedias(options.medias, 'public/morceaux/', 'morceau'), copiesDesMedias(options.medias, 'public/navigation/', 'navigation'), copiesDesMedias(options.medias, 'public/lumiere/', 'lumiere'), copiesDesDossiers(options.medias, 'public/')]) {
-      for (const [chemin, contenu] of copies) fichiers.set(chemin, contenu);
-    }
-  }
+  // Les pages du moteur : une page HTML par adresse, son script, ses outils. Les en-têtes de l'hébergeur
+  // (public/_headers) n'ont pas de sens dans l'application : sa politique de contenu est posée par le processus principal.
+  for (const [chemin, contenu] of web) if (!['package.json', '.gitignore', 'LISEZMOI.md', MARQUE_MOTEUR, 'public/_headers'].includes(chemin)) fichiers.set(chemin, contenu);
+  fichiers.set(MARQUE, web.get(MARQUE_MOTEUR) ?? '');
+  brancherLesCouches(fichiers, formes);
+
 
   const etats: Etat[] = [...application.partages, ...application.ecrans.flatMap((e) => e.etat), ...application.composants.flatMap((c) => c.etat)];
   const secret = etats.some((e) => e.memorisee && e.secret);
   // « memorisee en secret », refusé sur le web, est gardé dans le coffre de l'ordinateur (décision D6).
-  if (secret && !moteur) fichiers.set('src/humalis/memoire.ts', memoireAvecCoffre());
   // Les clés d'accès : Touch ID (Secure Enclave) sur Mac, Windows Hello sur Windows, par le processus principal (cles.ts).
   const cles = /"quoi":"(connexionCle|ajoutCle)"/.test(JSON.stringify([application.ecrans, application.composants]));
   if (cles) {
@@ -131,16 +98,14 @@ export function genererProjetDesktop(application: Application, options: OptionsD
   const actionsMedias = JSON.stringify([application.ecrans, application.composants]);
   const captureAudio = /"type":"enregistrerAudio"|"type":"enregistrerVideo"/.test(actionsMedias);
   const captureVideo = /"type":"enregistrerVideo"/.test(actionsMedias);
-  fichiers.set('package.json', packageJson(slug, options, misesAJour, moteur, formes, application.site?.adresse, captureAudio, captureVideo, utiliseReunion(application), cles, application.site?.version));
+  fichiers.set('package.json', packageJson(slug, options, misesAJour, formes, application.site?.adresse, captureAudio, captureVideo, utiliseReunion(application), cles, application.site?.version));
   const menusWindows = scriptNsis(formes, slug);
   if (menusWindows) fichiers.set('build/menus.nsh', menusWindows);
-  // Les bibliothèques des éléments d'écran (icônes, code QR) : Vite les emballe, comme React.
-  const extras = Object.fromEntries(
-    Object.entries((JSON.parse(web.get('package.json')!).dependencies ?? {}) as Record<string, string>).filter(([nom]) => !['react', 'react-dom', 'react-router'].includes(nom)),
-  );
-  // Les types de ces bibliothèques (ceux de Leaflet), pour `tsc`.
+  // Les bibliothèques des éléments d'écran (icônes, code QR, carte) : Vite les emballe.
+  const extras = (JSON.parse(web.get('package.json')!).dependencies ?? {}) as Record<string, string>;
+  // Les types de ces bibliothèques (ceux de Leaflet).
   const types = Object.fromEntries(
-    Object.entries((JSON.parse(web.get('package.json')!).devDependencies ?? {}) as Record<string, string>).filter(([nom]) => nom.startsWith('@types/') && !['@types/react', '@types/react-dom'].includes(nom)),
+    Object.entries((JSON.parse(web.get('package.json')!).devDependencies ?? {}) as Record<string, string>).filter(([nom]) => nom.startsWith('@types/')),
   );
   if (Object.keys(extras).length > 0) {
     const paquet = JSON.parse(fichiers.get('package.json')!);
@@ -164,7 +129,6 @@ export function genererProjetDesktop(application: Application, options: OptionsD
       formes,
       slug,
       misesAJour: misesAJour !== undefined,
-      pagesParAdresse: moteur,
       ...mediasDuProgramme(application),
       captureAudio,
       captureVideo,
@@ -234,7 +198,7 @@ export function adressesDuServeur(application: Application): { relais: string[];
   return { relais, origines };
 }
 
-function packageJson(slug: string, options: OptionsDesktop, misesAJour?: string, moteur = false, formes?: FormesBureau, adresseSite?: string, captureAudio = false, captureVideo = false, reunion = false, cles = false, version = '1.0.0'): string {
+function packageJson(slug: string, options: OptionsDesktop, misesAJour?: string, formes?: FormesBureau, adresseSite?: string, captureAudio = false, captureVideo = false, reunion = false, cles = false, version = '1.0.0'): string {
   // Les clés d'accès : le gardien Swift (Mac) est compilé avant l'application.
   const natif = cles ? 'node electron/natif/construire.mjs && ' : '';
   const associations = formes ? associationsDeFichiers(formes) : [];
@@ -256,7 +220,7 @@ function packageJson(slug: string, options: OptionsDesktop, misesAJour?: string,
         scripts: {
           dev: 'vite',
           // Le moteur Humalis : du JavaScript, rien à vérifier pour tsc côté pages.
-          build: natif + (moteur ? 'tsc -p tsconfig.electron.json && vite build' : 'tsc --noEmit && tsc -p tsconfig.electron.json && vite build'),
+          build: natif + 'tsc -p tsconfig.electron.json && vite build',
           start: 'npm run build && electron .',
           // Rien n'est envoyé nulle part : les installateurs restent dans paquets/.
           paquet: 'npm run build && electron-builder --publish never',
@@ -269,20 +233,7 @@ function packageJson(slug: string, options: OptionsDesktop, misesAJour?: string,
         ...(misesAJour ? { dependencies: { 'electron-updater': VERSIONS_DESKTOP.electronUpdater } } : {}),
         // Tout sert à construire : Vite emballe les pages, et le processus
         // principal n'utilise qu'Electron et Node (décision D8).
-        devDependencies: moteur
-          ? { electron: VERSIONS_DESKTOP.electron, 'electron-builder': VERSIONS_DESKTOP.electronBuilder, typescript: VERSIONS.typescript, vite: VERSIONS.vite }
-          : {
-              '@types/react': VERSIONS.typesReact,
-              '@types/react-dom': VERSIONS.typesReactDom,
-              '@vitejs/plugin-react': VERSIONS.pluginReact,
-              electron: VERSIONS_DESKTOP.electron,
-              'electron-builder': VERSIONS_DESKTOP.electronBuilder,
-              react: VERSIONS.react,
-              'react-dom': VERSIONS.reactDom,
-              'react-router': VERSIONS.reactRouter,
-              typescript: VERSIONS.typescript,
-              vite: VERSIONS.vite,
-            },
+        devDependencies: { electron: VERSIONS_DESKTOP.electron, 'electron-builder': VERSIONS_DESKTOP.electronBuilder, typescript: VERSIONS.typescript, vite: VERSIONS.vite },
         build: {
           appId: `com.humalis.${slug}`,
           productName: options.nom,
@@ -365,8 +316,6 @@ interface OptionsPrincipal {
   vueWeb: boolean;
   captureAudio: boolean;
   captureVideo: boolean;
-  /** Les pages du moteur : /panier est servi par panier/index.html, une adresse inconnue par 404.html. */
-  pagesParAdresse?: boolean;
 }
 
 /** Ce que la politique de contenu doit laisser passer en plus, d'après ce que les pages emploient (plan des médias). */
@@ -492,11 +441,11 @@ async function servir(requete: Request): Promise<Response> {
   const dedans = demande.startsWith(SITE + sep);
   let fichier: string | undefined;
   if (dedans && existsSync(demande) && statSync(demande).isFile()) fichier = demande;
-${o.pagesParAdresse ? `  else if (extname(url.pathname) === '') {
+  else if (extname(url.pathname) === '') {
     // Une page par adresse : /panier est servi par panier/index.html ; une adresse inconnue, par 404.html.
     const page = demande === SITE ? join(SITE, 'index.html') : join(demande, 'index.html');
     fichier = (demande === SITE || dedans) && existsSync(page) ? page : join(SITE, '404.html');
-  }` : "  else if (extname(url.pathname) === '') fichier = join(SITE, 'index.html');"}
+  }
   if (!fichier) return new Response('', { status: 404 });
   const reponse = await net.fetch(pathToFileURL(fichier).toString());
   const entetes = new Headers(reponse.headers);
@@ -806,77 +755,6 @@ contextBridge.exposeInMainWorld('humalisCoffre', {
   ecrire: (cle: string, valeur: string): Promise<boolean> => ipcRenderer.invoke('humalis:coffre:ecrire', cle, valeur),
 });
 `;
-
-/** src/humalis/memoire.ts : celui du web, plus le coffre de l'ordinateur. */
-function memoireAvecCoffre(): string {
-  const web = MEMOIRE.replace("import { useCallback, useState } from 'react';", "import { useCallback, useEffect, useRef, useState } from 'react';");
-  return `${web}
-/** Le pont vers le coffre de l'ordinateur, posé par electron/pont.cts. */
-declare global {
-  interface Window {
-    humalisCoffre?: {
-      lire(cle: string): Promise<string | null>;
-      ecrire(cle: string, valeur: string): Promise<boolean>;
-    };
-  }
-}
-
-/**
- * Une variable « memorisee en secret » : gardée chiffrée dans le coffre de
- * l'ordinateur (le trousseau sur Mac), par le processus principal. Elle
- * commence à sa valeur de départ, prend celle du coffre dès qu'elle est
- * lue, et chaque changement y est gardé ensuite.
- */
-export function useMemoriseSecret<T>(cle: string, initiale: T): [T, (valeur: T) => void] {
-  const [valeur, setValeurLue] = useState<T>(initiale);
-  const lue = useRef(false);
-  // Une valeur changée avant que le coffre ait répondu l'emporte sur celle qui était gardée.
-  const changee = useRef(false);
-  const derniere = useRef(valeur);
-  derniere.current = valeur;
-  const setValeur = useCallback(
-    (nouvelle: T) => {
-      changee.current = true;
-      derniere.current = nouvelle;
-      // L'écriture part tout de suite ; avant que le coffre ait répondu, sa réponse l'enverra.
-      if (lue.current) {
-        window.humalisCoffre?.ecrire(cle, JSON.stringify(nouvelle)).catch(() => {
-          // Le coffre refuse : la valeur reste en mémoire.
-        });
-      }
-      setValeurLue(nouvelle);
-    },
-    [cle],
-  );
-
-  useEffect(() => {
-    let active = true;
-    window.humalisCoffre
-      ?.lire(cle)
-      .then((gardee) => {
-        if (active && gardee !== null && !changee.current) setValeurLue(JSON.parse(gardee) as T);
-      })
-      .catch(() => {
-        // Rien de gardé, ou illisible : la valeur de départ reste.
-      })
-      .finally(() => {
-        if (!active) return;
-        lue.current = true;
-        if (changee.current) {
-          window.humalisCoffre?.ecrire(cle, JSON.stringify(derniere.current)).catch(() => {
-            // Le coffre refuse : la valeur reste en mémoire.
-          });
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [cle]);
-
-  return [valeur, setValeur];
-}
-`;
-}
 
 function lisezmoi(options: OptionsDesktop, slug: string, misesAJour?: string, explicite = false): string {
   return `# ${options.nom}

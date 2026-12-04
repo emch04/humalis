@@ -330,8 +330,8 @@ ${contenu.map((l) => `      ${l}\n`).join('')}    </main>
 
 /**
  * Ce que la cible statique ne sait pas faire (décision T9) : un secret
- * (comme sur le web), un composant React (un site statique n'a pas React),
- * un composant qui garde son propre état.
+ * (comme sur le web), un module JavaScript (un site statique n'est pas
+ * construit), un composant qui garde son propre état.
  */
 export function verifierPourLeStatique(application: Application): Diagnostic[] {
   const diagnostics: Diagnostic[] = [...verifierPourLeWeb(application)];
@@ -388,13 +388,12 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
       });
     }
   }
-  for (const c of application.composantsReact) {
+  // Une vue native seule est déjà refusée (verifierComposantsSansWeb) ; un module demande une construction.
+  for (const c of application.composantsExternes.filter((c) => c.module)) {
     diagnostics.push({
       gravite: 'erreur',
       ligne: c.ligne,
-      message: c.module
-        ? `le module « ${c.nom} » ne peut pas être utilisé sur la cible statique : un site statique n'est pas construit (ni Vite ni npm), donc le module et ses paquets ne seraient pas emballés, et la page redessine ses éléments sans le garder. Compile pour le web (« --cible web », ou « --moteur humalis » sans React), ou écris ce bloc en Humalis.`
-        : `le composant React « ${c.nom} » ne peut pas être utilisé sur la cible statique : un site statique n'a pas React. Écris-le en Humalis (composant "${c.nom}" :), ou compile pour le web.`,
+      message: `le module « ${c.nom} » ne peut pas être utilisé sur la cible statique : un site statique n'est pas construit (ni Vite ni npm), donc le module et ses paquets ne seraient pas emballés, et la page redessine ses éléments sans le garder. Compile pour le web (« --cible web »), ou écris ce bloc en Humalis.`,
     });
   }
   // « avec deplacement » : pas encore écrit en JavaScript clair pour le site statique.

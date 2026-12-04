@@ -1,6 +1,6 @@
 /**
  * Les actions Humalis, en Swift : ce qui se passe quand l'utilisateur agit.
- * Contrairement à React, une variable SwiftUI est à jour dès qu'on l'écrit :
+ * Une variable SwiftUI est à jour dès qu'on l'écrit :
  * les actions s'écrivent donc simplement, l'une après l'autre.
  */
 import { ecrireNoyau } from '../commun/gpu.js';

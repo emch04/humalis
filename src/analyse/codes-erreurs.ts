@@ -141,7 +141,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» est attendu après «…»", "HUM-0138"],
   ["en haut du fichier, une variable est partagée entre les pages : ajoutez «…» (variable panier = … avec partagee).", "HUM-0139"],
   ["une variable partagée se déclare en haut du fichier, hors des pages.", "HUM-0140"],
-  ["le composant «…» n'est pas déclaré. Ajoutez en haut du fichier : utiliser composant \"…\" depuis \"…\", ou écrivez-le avec composant \"…\" :", "HUM-0141"],
+  ["le composant «…» n'est pas déclaré. Écrivez-le en haut du fichier avec composant \"…\" :, ou ajoutez utiliser module \"…\" depuis \"…\" pour un module JavaScript.", "HUM-0141"],
   ["un composant ne peut pas être créé dans un événement. Placez-le dans la page, puis utilisez montrer \"…\" pour le faire apparaître.", "HUM-0142"],
   ["«…» n'est pas un paramètre du composant «…». Paramètres : nom.", "HUM-0143"],
   ["«…» ne s'utilise qu'au début d'un composant (composant \"…\" :).", "HUM-0144"],
@@ -1656,6 +1656,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la force du vent va de 0 (calme) à 0 (tempête) : 0 n’en est pas une.", "HUM-1674"],
   ["«…» s’écrit dans une scène 0d : scene 0d \"…\" de 0 par 0 avec description \"…\" : puis vent venant de 0, 0, 0 avec force 0", "HUM-1675"],
   ["le vent ne plie rien : ajoutez «…» à un modèle (modeles \"…\" selon arbres avec feuillage), ou de l’eau, dont il oriente les vagues.", "HUM-1676"],
+  ["«…» ne prend plus de fichier JavaScript. Pour une bibliothèque JavaScript, écrivez «…» : le module reçoit l'élément où dessiner et marche sur le web et le bureau. Pour une vue écrite à la main dans la langue d'une plateforme, écrivez «…», «…» ou «…».", "HUM-1677"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1879,6 +1880,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« supprimer » ne s'utilise que dans un événement", "HUM-0077"],
   ["« recharger » ne s'utilise que dans un événement", "HUM-0077"],
   ["on ne peut ajouter ou retirer que dans une liste", "HUM-0085"],
+  ["n'est pas déclaré. Écrivez-le en haut du fichier", "HUM-0141"],
   ["le nombre de tampons doit être un entier positif", "HUM-0158"],
   ["pas de « confirmer » dans le bouton d’un message", "HUM-0555"],
   ["après « confirmer … avec », on nomme les boutons", "HUM-0560"],
@@ -1955,7 +1957,6 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« le salon est connecte » se lit dans une page", "HUM-1546"],
   ["« rendu realiste » ne va que dans une scène 3d", "HUM-1582"],
   ["« vibrer » ne s'utilise que dans un événement", "HUM-0077"],
-  ["n'est pas déclaré. Ajoutez en haut du fichier", "HUM-0141"],
   ["« au defilement » suit le nom d’une animation", "HUM-0282"],
   ["un camembert ne montre pas de valeur négative", "HUM-0367"],
   ["on écrit : changer compte de c avec telephone", "HUM-0379"],
@@ -2432,6 +2433,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["la lueur d’un matériau est positive", "HUM-1549"],
   ["un terrain ne prend pas le matériau", "HUM-1553"],
   ["d’un décor s’écrit entre guillemets", "HUM-1554"],
+  ["ne prend plus de fichier JavaScript", "HUM-1677"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
   ["ne s'utilise que dans un événement", "HUM-0077"],

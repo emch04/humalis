@@ -260,7 +260,7 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
       'useQuandChange(valeur, …) : un effet sur la valeur du champ (src/humalis/temps.ts)',
       "element.addEventListener('input', …)",
     ),
-    couvre: ['react:onChange', 'html:input'],
+    couvre: ['dom:input', 'html:input'],
     description: '« quand l’utilisateur ecrit dans "recherche" : » : à chaque changement de ce qui est tapé dans le champ (frappe, collage, effacement).',
     exemple: PAGE('    variable lettres = 0\n    champ "recherche"\n    quand l\'utilisateur ecrit dans "recherche" :\n        changer lettres par lettres + 1\n    texte "{lettres} frappes"'),
   }),
@@ -297,7 +297,7 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     variantes: ['glisses'],
     categorie: 'evenement',
     concept: 'evenement.glisse',
-    cibles: ecran('le composant Glisser autour du bloc (src/humalis/gestes.tsx) : pointerdown et pointerup', 'glisserHumalis(bloc, …) dans humalis.js : pointerdown et pointerup'),
+    cibles: ecran('glisserHumalis(bloc, …) dans src/humalis/outils.js : pointerdown et pointerup', 'glisserHumalis(bloc, …) dans humalis.js : pointerdown et pointerup'),
     couvre: ['dom:pointerdown', 'dom:pointerup'],
     description:
       '« quand l’utilisateur glisse vers la gauche sur "livre" : » : un geste d’un doigt (ou de la souris, bouton tenu) d’au moins 50 points sur le bloc nommé, plus long dans son sens que dans l’autre. Les sens : gauche, droite, haut, bas ; un seul événement par sens et par bloc. Un geste n’est pas un clic. Tant qu’une image « zoom » est agrandie, glisser la déplace au lieu de tourner la page.',

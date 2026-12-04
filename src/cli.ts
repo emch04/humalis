@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { utiliseTaches, REFUS_TACHES_REACT } from './cibles/web/taches.js';
 import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
 import { genererProgrammeC, verifierPourC, bibliothequesC, bibliothequesDeclarees, verifierBibliothequesHorsC, OPTIONS_WASM, LANCER_WASM } from './cibles/c/projet.js';
 import { genererMicrologiciel, verifierPourCarte, verifierPaquetsCarte, rapportMemoire } from './cibles/carte/projet.js';
@@ -11,23 +10,22 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { paquetsSansVersion, versionsDesModules } from './cibles/web/composants-react.js';
+import { paquetsSansVersion, versionsDesModules } from './cibles/web/modules.js';
 import { activerReperes, appliquerLignesHumalis } from './cibles/lignes-humalis.js';
 import { compilerProjet, situer } from './fichiers.js';
 import type { Diagnostic } from './analyse/erreurs.js';
 import { appliquerExigence, resumerQualite } from './analyse/diagnosticsQualite.js';
 import { prevenirDesTuiles } from './analyse/carte.js';
 import { verifierVueWebPourLaCible } from './cibles/commun/vue-web.js';
-import { cheminsDesPages, genererProjetWeb, genererComposantsWeb, verifierPourLeWeb, adressesDeRequetes, MARQUE } from './cibles/web/projet.js';
+import { cheminsDesPages, verifierPourLeWeb, adressesDeRequetes, MARQUE } from './cibles/web/projet.js';
 import { genererProjetServeur, MARQUE_SERVEUR, politiqueDuDossier } from './cibles/serveur/projet.js';
 import { fichiersEntree } from './cibles/serveur/entree.js';
 import { simplifier } from './analyse/elements.js';
 import { rapportJson } from './analyse/json.js';
-import { verifierSourcesPourLaCible, verifierNavigationPourLaCible, verifierFichiersPourLaCible, verifierNomsPourLeWeb, verifierAdresseParLangue } from './cibles/sources.js';
+import { verifierSourcesPourLaCible, verifierNavigationPourLaCible, verifierFichiersPourLaCible, verifierAdresseParLangue } from './cibles/sources.js';
 import { genererProjetMoteur, verifierPourLeMoteur, MARQUE_MOTEUR } from './cibles/moteur/projet.js';
 import { lecturesPermises, lireLesDonnees, type ReglageLecture } from './cibles/moteur/lecture-construction.js';
 import { genererProjetStatique, verifierPourLeStatique, MARQUE_STATIQUE } from './cibles/statique/projet.js';
-import { utiliseLesJeux, REFUS_JEUX_REACT } from './cibles/commun/jeux-web.js';
 import { chargerCartesTuiles } from './ri/tuiles.js';
 import { chargerModeles3d } from './ri/modeles.js';
 import { emploieLaPhysique, sourcesDeJoltTexte } from './cibles/commun/physique-natif.js';
@@ -43,7 +41,7 @@ import { compresserTexturesApplication } from './ri/compression-textures.js';
 import { lireEnteteKtx2 } from './medias/ktx2.js';
 import { emploieDesTexturesKtx2, sourcesDeBasisTexte } from './cibles/commun/textures-natif.js';
 import { transcodeurBasisWebSiPresent } from './cibles/commun/textures-web.js';
-import { genererProjetDesktop, adresseDesMisesAJour, bureauSurLeMoteur, MARQUE_DESKTOP, SERVEUR_PAR_DEFAUT } from './cibles/desktop/projet.js';
+import { genererProjetDesktop, adresseDesMisesAJour, MARQUE_DESKTOP, SERVEUR_PAR_DEFAUT } from './cibles/desktop/projet.js';
 import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
@@ -89,7 +87,6 @@ const AIDE = `Utilisation :
   humalis verifier-magasin <fichier.humalis> --cible apple|android|windows|web
   humalis verifier <fichier.humalis> [--exigeant] [--ri] [--cible <cible>] [--json]
   humalis compile <fichier.humalis> --cible web --sortie <dossier> [--adresse https://…] [--exigeant] [--compresser-textures] [--mesurer]
-  humalis compile <fichier.humalis> --cible web --composants <dossier>
   humalis compile <fichier.humalis> --cible desktop --sortie <dossier> [--serveur https://…] [--mesurer]
   humalis compile <fichier.humalis> --cible apple --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--equipe ABCDE12345] [--mesurer]
   humalis compile <fichier.humalis> --cible android --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--empreinte AA:BB:…] [--firebase google-services.json] [--mesurer]
@@ -99,7 +96,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible c --sortie <dossier> [--sans-construire] [--wasm]
   humalis compile <fichier.humalis> --cible carte --sortie <dossier> [--simulee] [--sans-construire]
   humalis compile <fichier.humalis> --cible ros2 --sortie <dossier> [--sans-construire]
-  humalis compile <fichier.humalis> --cible web [--moteur humalis|react] --sortie <dossier> [--adresse https://…] [--lire-serveur https://…]
+  humalis compile <fichier.humalis> --cible web --sortie <dossier> [--lire-serveur https://…]
   humalis compile <fichier.humalis> --cible statique --sortie <dossier> [--adresse https://…]
   humalis packs [--verifier <dossier>]
   humalis editeur --stdio
@@ -134,8 +131,6 @@ compile   produit un projet complet pour la cible choisie : web (un site
           et Mac), android (Kotlin et Jetpack Compose), windows (C# et WPF
           natif, Windows 10 et 11), desktop (Electron, la cible Linux),
           ou serveur (Node + packs Astratra).
-          Avec --composants, seulement les pages web et leurs outils, à
-          déposer dans un projet existant.
 packs     compare les packs Astratra du compilateur à leur dernière version
           sur npm. Avec --verifier, dit si un projet déjà produit est en retard.
 editeur   le serveur de langage Humalis (LSP), sur l'entrée et la sortie
@@ -360,8 +355,11 @@ async function verifierPourUneCible(chemin: string, cible: string, arguments_: s
 function compile(arguments_: string[]): number | Promise<number> {
   const [chemin] = arguments_;
   const cible = option(arguments_, 'cible');
-  const composants = option(arguments_, 'composants');
-  const sortie = composants ?? option(arguments_, 'sortie');
+  if (option(arguments_, 'composants') !== undefined) {
+    console.error('L\'option --composants n\'existe plus : Humalis ne produit plus de pages à déposer dans un autre projet. Écrivez --sortie <dossier> pour produire le site complet.');
+    return 2;
+  }
+  const sortie = option(arguments_, 'sortie');
   if (!chemin || !sortie) {
     console.error(AIDE);
     return 2;
@@ -379,6 +377,8 @@ function compile(arguments_: string[]): number | Promise<number> {
     );
     return 2;
   }
+
+  if ((cible === 'web' || cible === 'desktop') && !moteurAccepte(option(arguments_, 'moteur'), moteurDuProjet(chemin))) return 2;
 
   const source = lire(chemin);
   if (source === undefined) return 2;
@@ -442,7 +442,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
 
   // Les formes d'application spéciales (widget, tuile, clavier…) : refusées là où elles ne sont pas encore écrites.
-  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible, option(arguments_, 'moteur') ?? moteurDuProjet(chemin)), ...verifierSalonsPourLaCible(application, cible, option(arguments_, 'moteur') ?? moteurDuProjet(chemin))];
+  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible), ...verifierSalonsPourLaCible(application, cible)];
   if (formes.length > 0) afficherDiagnostics(formes);
   if (formes.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
@@ -462,7 +462,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   if (cible === 'c') return compileC(application, chemin, sortie, arguments_.includes('--sans-construire'), arguments_.includes('--wasm'));
   if (cible === 'serveur') return compileServeur(application, chemin, sortie, resultat.textesSources, option(arguments_, 'service'));
   if (cible === 'statique') return compileStatique(application, chemin, sortie, option(arguments_, 'adresse'));
-  if (cible === 'desktop') return compileDesktop(application, chemin, sortie, option(arguments_, 'serveur'), option(arguments_, 'moteur') ?? moteurDuProjet(chemin));
+  if (cible === 'desktop') return compileDesktop(application, chemin, sortie, option(arguments_, 'serveur'));
   if (cible === 'apple') return compileApple(application, chemin, sortie, arguments_);
   if (cible === 'android') return compileAndroid(application, chemin, sortie, arguments_);
   if (cible === 'windows') return compileWindows(application, chemin, sortie, arguments_);
@@ -475,107 +475,46 @@ function compile(arguments_: string[]): number | Promise<number> {
     return 1;
   }
 
-  // Le moteur de Humalis est le défaut : le site sans React. « --moteur react » garde React.
-  const demande = option(arguments_, 'moteur') ?? moteurDuProjet(chemin);
-  if (demande !== undefined && demande !== 'humalis' && demande !== 'react') {
-    console.error(`Le moteur « ${demande} » n'existe pas. Moteurs disponibles : humalis (par défaut), react.`);
-    return 2;
-  }
-  let moteur = demande;
-  if (moteur === undefined) {
-    const refusMoteur = verifierPourLeMoteur(application).filter((d) => d.gravite === 'erreur');
-    if (composants !== undefined) moteur = 'react';
-    // Le moteur et React portent la même marque : seul un dossier sans le moteur a été produit avec React.
-    else if (!controleMagasin && existsSync(join(sortie, MARQUE)) && !existsSync(join(sortie, 'src', 'humalis', 'moteur.js'))) {
-      // Un dossier déjà produit avec React le reste : rien n'est mélangé.
-      moteur = 'react';
-      console.error(`Note : « ${sortie} » a été produit avec React ; il le reste. Pour passer au moteur Humalis, videz le dossier ou écrivez --moteur humalis dans un dossier neuf.`);
-    } else if (refusMoteur.length > 0) {
-      moteur = 'react';
-      console.error(`Note : ce programme utilise ce que le moteur Humalis ne sait pas encore faire ; il est produit avec React.\n${refusMoteur.map((d) => `  - ${d.message}`).join('\n')}`);
-    } else moteur = 'humalis';
-  }
-  if (moteur === 'react' && utiliseTaches(application)) {
-    console.error(`Erreur : ${REFUS_TACHES_REACT}`);
-    return 1;
-  }
-  if (moteur === 'react' && utiliseLesJeux(application)) {
-    console.error(`Erreur : ${REFUS_JEUX_REACT}`);
-    return 1;
-  }
-  if (moteur === 'react') console.error(AVERTISSEMENT_REACT);
-  // « --composants » écrit des composants React pour un projet React : le moteur n'a pas de sens ici.
-  if (moteur === 'humalis' && composants === undefined) return compileMoteur(application, chemin, sortie, option(arguments_, 'adresse'), option(arguments_, 'diagnostics-port'), option(arguments_, 'lire-serveur'));
+  return compileMoteur(application, chemin, sortie, option(arguments_, 'adresse'), option(arguments_, 'diagnostics-port'), option(arguments_, 'lire-serveur'));
+}
 
-  // Ne jamais écraser un travail fait à la main : un dossier non vide doit
-  // porter la marque d'un projet produit par Humalis.
-  if (existsSync(sortie) && readdirSync(sortie).length > 0 && !existsSync(join(sortie, MARQUE))) {
-    console.error(
-      `Le dossier « ${sortie} » n'est pas vide et n'a pas été produit par Humalis : rien n'a été écrit. Choisissez un dossier vide.`,
-    );
-    return 1;
+/**
+ * « --moteur » et « "moteur" » de humalis.projet.json : seul « humalis » reste accepté, sans effet (des scripts et des
+ * projets l'écrivent déjà). Faux après avoir dit pourquoi.
+ */
+function moteurAccepte(demande: string | undefined, duProjet: string | undefined): boolean {
+  for (const [valeur, ou] of [[demande, '--moteur'], [duProjet, 'humalis.projet.json']] as const) {
+    if (valeur === undefined || valeur === 'humalis') continue;
+    const retirer = ou === '--moteur' ? `Retirez --moteur ${valeur}.` : `Retirez « "moteur": "${valeur}" » de humalis.projet.json.`;
+    console.error(valeur === 'react'
+      ? `React a été retiré de Humalis : le site et l'application de bureau sont produits par le moteur Humalis. ${retirer}`
+      : `Le moteur « ${valeur} » n'existe pas : le site et l'application de bureau sont produits par le moteur Humalis. ${retirer}`);
+    return false;
   }
+  return true;
+}
 
-  // --adresse remplace celle du bloc « site » (on prévisualise sans écrire l'adresse de production).
-  let adresse = option(arguments_, 'adresse') ?? application.site?.adresse;
-  // Le plan du site et robots.txt viennent du bloc « site » : sans lui, --adresse ne sert qu'au prérendu.
-  if (option(arguments_, 'adresse') !== undefined && !application.site && composants === undefined) {
-    const message = 'sans bloc « site : », --adresse sert au prérendu et aux aperçus, mais aucun plan du site (sitemap.xml) ni robots.txt n\'est écrit. Ajoutez « site : » avec son nom pour les avoir.';
-    direCommande('Avertissement : ' + message, 'avertissement', message, 0);
+/**
+ * Un dossier produit par une ancienne version de Humalis, avec React : ses pages (src/pages/*.tsx) resteraient à côté
+ * de celles du moteur. Il n'est ni repris ni effacé.
+ */
+function ancienProjetReact(sortie: string): boolean {
+  if (controleMagasin || !existsSync(join(sortie, MARQUE))) return false;
+  const pages = join(sortie, 'src', 'pages');
+  if (existsSync(pages) && statSync(pages).isDirectory() && readdirSync(pages).some((f) => f.endsWith('.tsx'))) return true;
+  try {
+    const paquet = JSON.parse(readFileSync(join(sortie, 'package.json'), 'utf8')) as { dependencies?: Record<string, unknown>; devDependencies?: Record<string, unknown> };
+    return ['react', 'react-dom'].some((nom) => nom in (paquet.dependencies ?? {}) || nom in (paquet.devDependencies ?? {}));
+  } catch {
+    return false;
   }
-  if (adresse === undefined && composants === undefined) {
-    adresse = 'http://localhost';
-    const message = 'sans --adresse, le prérendu et le plan du site utilisent http://localhost.';
-    direCommande('Avertissement : ' + message, 'avertissement', message, 0, 'publication');
-    if (refusExigeant) {
-      console.error('\nLe programme a des erreurs : rien n\'a été écrit.');
-      return 1;
-    }
-  }
+}
 
-  // Les fichiers de « utiliser style "…" », cherchés à côté du fichier Humalis.
-  const fichiersStyle = lireFichiersStyle(application, chemin);
-  if (!fichiersStyle) return 1;
-
-  const nomsPris = verifierNomsPourLeWeb(application);
-  if (nomsPris.length > 0) {
-    afficherDiagnostics(nomsPris);
-    console.error('\nLe programme a des erreurs : rien n\'a été écrit.');
-    return 1;
-  }
-  const composantsReact = lireComposantsReact(application, chemin);
-  if (!composantsReact) return 1;
-
-  const nom = basename(chemin).replace(/\.humalis$/, '');
-  const polices = lirePolices(application, chemin);
-  if (!polices) return 1;
-  const images = lireImagesDuSite(application, chemin);
-  if (!images) return 1;
-  const medias = lireMedias(application, chemin);
-  if (!medias) return 1;
-  // --diagnostics-port n'est passé que par « humalis developper » : le mode développement, où chaque
-  // élément porte son fichier et sa ligne Humalis (data-humalis-source). Jamais dans une compilation normale.
-  const portDiagnostics = option(arguments_, 'diagnostics-port');
-  const optionsWeb = {
-    nom, adresse: adresse ?? 'http://localhost', source: basename(chemin), fichiersStyle, composantsReact, polices, images, medias,
-    ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}),
-  };
-  const fichiers = composants
-    ? genererComposantsWeb(application, optionsWeb)
-    : genererProjetWeb(application, optionsWeb);
-  if (portDiagnostics !== undefined && fichiers.has('index.html')) {
-    const index = fichiers.get('index.html')!;
-    fichiers.set('index.html', avecInspecteur(index, portDiagnostics).replace('</body>', `<script type="module" src="http://localhost:${portDiagnostics}/diagnostics.js"></script></body>`));
-  }
-  ecrire(sortie, fichiers);
-
-  if (composants) {
-    console.error(`Pages React écrites dans « ${sortie} » (${fichiers.size} fichiers). Mode d'emploi : ${join(sortie, 'LISEZMOI.md')}`);
-  } else {
-    console.error(`Projet web écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
-    console.error(`Pour le lancer : cd ${sortie} && npm install && npm run dev`);
-  }
-  return 0;
+/** Faux après avoir dit pourquoi : le dossier vient d'une ancienne version de Humalis (voir ancienProjetReact). */
+function pasUnAncienProjet(sortie: string): boolean {
+  if (!ancienProjetReact(sortie)) return true;
+  console.error(`Le dossier « ${sortie} » a été produit par une ancienne version de Humalis, avec React : rien n'a été écrit, pour ne rien mélanger. Videz-le, ou choisissez un dossier neuf.`);
+  return false;
 }
 
 /**
@@ -849,34 +788,34 @@ function lirePolices(application: Application, chemin: string): Map<string, stri
 }
 
 /**
- * Les fichiers React de « utiliser composant … depuis "…" », cherchés à côté
+ * Les fichiers JavaScript de « utiliser module … depuis "…" », cherchés à côté
  * du fichier Humalis, avec ou sans leur extension.
  */
-function lireComposantsReact(application: Application, chemin: string, extensions = ['', '.tsx', '.ts', '.jsx', '.js']): Map<string, { nom: string; contenu: string; versions?: Record<string, string> }> | undefined {
-  const composantsReact = new Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>();
-  for (const composant of application.composantsReact) {
-    if (composant.chemin === undefined) continue; // sans fichier pour le web : refusé avant
-    const base = join(dirname(chemin), composant.chemin);
-    const trouve = extensions.map((ext) => base + ext).find((c) => existsSync(c) && !statSync(c).isDirectory());
+function lireModules(application: Application, chemin: string): Map<string, { nom: string; contenu: string; versions?: Record<string, string> }> | undefined {
+  const modules = new Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>();
+  for (const module of application.composantsExternes) {
+    if (module.chemin === undefined) continue; // une vue native seulement : refusée avant pour le web
+    const base = join(dirname(chemin), module.chemin);
+    const trouve = ['', '.js', '.ts'].map((ext) => base + ext).find((c) => existsSync(c) && !statSync(c).isDirectory());
     if (!trouve) {
       console.error(
-        `Erreur, ${position(composant.ligne)} : le fichier du composant « ${composant.nom} » est introuvable (${composant.chemin}, cherché à côté de ${basename(chemin)}, avec ou sans .tsx, .ts, .jsx, .js).`,
+        `Erreur, ${position(module.ligne)} : le fichier du module « ${module.nom} » est introuvable (${module.chemin}, cherché à côté de ${basename(chemin)}, avec ou sans .js, .ts).`,
       );
       return undefined;
     }
     const versions = versionsPresDuModule(trouve, dirname(chemin));
-    composantsReact.set(composant.chemin, { nom: basename(trouve), contenu: readFileSync(trouve, 'utf8'), ...(versions ? { versions } : {}) });
+    modules.set(module.chemin, { nom: basename(trouve), contenu: readFileSync(trouve, 'utf8'), ...(versions ? { versions } : {}) });
   }
   // Un paquet importé sans version fixée partirait en « latest » : une version majeure suivante peut tout changer.
-  const versions = versionsDesModules(composantsReact.values());
-  for (const [cle, fichier] of composantsReact) {
+  const versions = versionsDesModules(modules.values());
+  for (const [cle, fichier] of modules) {
     const libres = paquetsSansVersion([fichier.contenu], versions);
     if (libres.length === 0) continue;
-    const composant = application.composantsReact.find((c) => c.chemin === cle);
+    const composant = application.composantsExternes.find((c) => c.chemin === cle);
     const message = `le module « ${composant?.nom ?? cle} » importe ${libres.map((p) => `« ${p} »`).join(', ')} sans version fixée : npm installerait la dernière, qui peut ne plus marcher. Écrivez la version dans un package.json à côté du module (« "dependencies": { "${libres[0]}": "1.2.3" } »).`;
     direCommande(`Avertissement, ${position(composant?.ligne ?? 1)} : ${message}`, 'avertissement', message, composant?.ligne ?? 1);
   }
-  return composantsReact;
+  return modules;
 }
 
 /**
@@ -904,7 +843,7 @@ function versionsPresDuModule(fichier: string, racine: string): Record<string, s
   }
 }
 
-function compileDesktop(application: Application, chemin: string, sortie: string, serveur: string | undefined, moteurDemande?: string): number {
+function compileDesktop(application: Application, chemin: string, sortie: string, serveur: string | undefined): number {
   if (application.ecrans.length === 0) {
     console.error(`Le fichier ${basename(chemin)} ne contient aucune page : rien n'a été écrit.`);
     return 1;
@@ -913,7 +852,14 @@ function compileDesktop(application: Application, chemin: string, sortie: string
     console.error(`L'adresse du serveur « ${serveur} » doit commencer par http:// ou https:// (par exemple --serveur https://mon-serveur.cd).`);
     return 2;
   }
-  if (!dossierLibre(sortie, MARQUE_DESKTOP)) return 1;
+  // Ce que le moteur ne sait pas faire arrête la compilation ; « memorisee en secret » est gardé dans le coffre de l'ordinateur.
+  const refus = verifierPourLeMoteur(application).filter((d) => !(d.gravite === 'erreur' && d.message.startsWith('« memorisee en secret »')));
+  afficherDiagnostics(refus);
+  if (refus.some((d) => d.gravite === 'erreur')) {
+    console.error('\nLe programme ne peut pas être produit pour le bureau : rien n\'a été écrit.');
+    return 1;
+  }
+  if (!dossierLibre(sortie, MARQUE_DESKTOP) || !pasUnAncienProjet(sortie)) return 1;
   // L'application est une origine sûre (humalis://) : le moteur bloque une adresse http:// (sauf sur cet ordinateur).
   const enClair = [...application.ecrans, ...application.composants]
     .flatMap((e) => adressesDeRequetes(e))
@@ -931,14 +877,8 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   // Les fichiers de « utiliser style "…" », cherchés à côté du fichier Humalis.
   const fichiersStyle = lireFichiersStyle(application, chemin);
   if (!fichiersStyle) return 1;
-  const nomsPris = verifierNomsPourLeWeb(application);
-  if (nomsPris.length > 0) {
-    afficherDiagnostics(nomsPris);
-    console.error('\nLe programme a des erreurs : rien n\'a été écrit.');
-    return 1;
-  }
-  const composantsReact = lireComposantsReact(application, chemin);
-  if (!composantsReact) return 1;
+  const modules = lireModules(application, chemin);
+  if (!modules) return 1;
   const nom = basename(chemin).replace(/\.humalis$/, '');
   const polices = lirePolices(application, chemin);
   if (!polices) return 1;
@@ -946,32 +886,14 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   if (!images) return 1;
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
-  // Le moteur Humalis est le défaut : l'application de bureau sans React. « --moteur react » garde React.
-  const options = { nom, source: basename(chemin), fichiersStyle, composantsReact, serveur, polices, images, medias, moteur: moteurDemande === 'react' ? ('react' as const) : ('humalis' as const), ...(mesurerCommande ? { mesurer: true } : {}) };
-  const surLeMoteur = bureauSurLeMoteur(application, options);
-  if (!surLeMoteur && utiliseTaches(application)) {
-    console.error(`Erreur : ${REFUS_TACHES_REACT}`);
-    return 1;
-  }
-  if (!surLeMoteur && utiliseLesJeux(application)) {
-    console.error(`Erreur : ${REFUS_JEUX_REACT}`);
-    return 1;
-  }
-  // Les formes spéciales : la limite du Finder, et ce qui demande le moteur Humalis.
-  const formesBureau = verifierFormesBureau(application, surLeMoteur);
-  if (formesBureau.length > 0) afficherDiagnostics(formesBureau);
-  if (formesBureau.some((d) => d.gravite === 'erreur')) {
-    console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
-    return 1;
-  }
-  if (!surLeMoteur && moteurDemande !== 'react') console.error('Note : ce programme emploie ce que le moteur Humalis ne sait pas encore faire (un composant React, Vue ou Svelte…) : l\'application de bureau est produite avec React.');
-  if (!surLeMoteur) console.error(AVERTISSEMENT_REACT);
+  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...(mesurerCommande ? { mesurer: true } : {}) };
+  // Les formes spéciales : la limite du Finder.
+  afficherDiagnostics(verifierFormesBureau(application));
   const fichiers = genererProjetDesktop(application, options);
   ecrire(sortie, fichiers);
-  console.error(`Projet desktop (Electron) écrit dans « ${sortie} » avec ${surLeMoteur ? 'le moteur Humalis' : 'React'} (${fichiers.size} fichiers).`);
+  console.error(`Projet desktop (Electron) écrit dans « ${sortie} » avec le moteur Humalis (${fichiers.size} fichiers).`);
   // Les requêtes passent par le relais du processus principal (décision D5).
-  const pages = [...fichiers].filter(([f]) => f.startsWith('src/pages/') || f.startsWith('src/composants/'));
-  if (pages.some(([, code]) => /\buse(Serveur|Utilisateur)\(\)/.test(code))) {
+  if ([...application.ecrans, ...application.composants].some((e) => adressesDeRequetes(e).some((a) => a.startsWith('/')))) {
     console.error(`Les requêtes vers le serveur partent de l'application vers ${serveur ?? SERVEUR_PAR_DEFAUT} ; HUMALIS_SERVEUR la remplace au lancement.`);
   }
   // Une application installée qui ne se met pas à jour garde son moteur d'origine, et ses failles avec.
@@ -982,7 +904,6 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   return 0;
 }
 
-/** « "moteur": "humalis" » dans le humalis.projet.json à côté du fichier. */
 /** « lireServeur » et « lireSources » du humalis.projet.json, ou --lire-serveur : rien par défaut. */
 function reglageDeLecture(chemin: string, adresse: string | undefined): ReglageLecture | undefined {
   let lu: { lireServeur?: unknown; lireSources?: unknown } = {};
@@ -996,6 +917,7 @@ function reglageDeLecture(chemin: string, adresse: string | undefined): ReglageL
   return serveur !== undefined || sources.length > 0 ? { ...(serveur !== undefined ? { adresse: serveur } : {}), sources } : undefined;
 }
 
+/** « "moteur" » dans le humalis.projet.json à côté du fichier. */
 function moteurDuProjet(chemin: string): string | undefined {
   try {
     const manifeste = JSON.parse(readFileSync(join(dirname(chemin), 'humalis.projet.json'), 'utf8')) as { moteur?: unknown };
@@ -1016,10 +938,10 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
     console.error('\nLe programme ne peut pas encore être produit avec le moteur Humalis : rien n\'a été écrit.');
     return 1;
   }
-  if (!dossierLibre(sortie, MARQUE_MOTEUR)) return 1;
+  if (!dossierLibre(sortie, MARQUE_MOTEUR) || !pasUnAncienProjet(sortie)) return 1;
   const fichiersStyle = lireFichiersStyle(application, chemin);
   if (!fichiersStyle) return 1;
-  const externes = lireComposantsReact(application, chemin, ['', '.tsx', '.ts', '.jsx', '.js', '.vue', '.svelte']);
+  const externes = lireModules(application, chemin);
   if (!externes) return 1;
   const polices = lirePolices(application, chemin);
   if (!polices) return 1;
@@ -1072,7 +994,7 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
   const natifs = new Map<string, { nom: string; contenu: string }>();
-  for (const c of application.composantsReact) {
+  for (const c of application.composantsExternes) {
     if (c.apple === undefined) continue;
     const fichier = join(dirname(chemin), c.apple);
     if (!existsSync(fichier) || statSync(fichier).isDirectory()) {
@@ -1141,7 +1063,7 @@ function sourcesBasisSiBesoin(application: Application, medias: Map<string, Info
 /** Les vues écrites à la main pour une plateforme (« sur windows "Carte.cs" »), cherchées à côté du fichier Humalis. */
 function lireNatifs(application: Application, chemin: string, plateforme: 'apple' | 'android' | 'windows', langue: string): Map<string, { nom: string; contenu: string }> | undefined {
   const natifs = new Map<string, { nom: string; contenu: string }>();
-  for (const c of application.composantsReact) {
+  for (const c of application.composantsExternes) {
     const relatif = c[plateforme];
     if (relatif === undefined) continue;
     const fichier = join(dirname(chemin), relatif);
@@ -1584,7 +1506,7 @@ function compileStatique(application: Application, chemin: string, sortie: strin
     console.error(`Le fichier ${basename(chemin)} ne contient aucune page : rien n'a été écrit.`);
     return 1;
   }
-  // Ce qu'un site statique ne sait pas faire (React, secret…) : décision T9.
+  // Ce qu'un site statique ne sait pas faire (module, secret…) : décision T9.
   const pourLeStatique = [...verifierAdresseParLangue(application, 'statique'), ...verifierPourLeStatique(application), ...verifierSourcesPourLaCible(application, 'statique'), ...verifierNavigationPourLaCible(application, 'statique'), ...verifierFichiersPourLaCible(application, 'statique')];
   afficherDiagnostics(pourLeStatique);
   if (pourLeStatique.some((d) => d.gravite === 'erreur')) {
@@ -1772,8 +1694,6 @@ function packs(arguments_: string[]): number {
   return 0;
 }
 
-/** Dit qu'un projet produit avec React devra passer au moteur Humalis : React sera retiré d'une prochaine version. */
-const AVERTISSEMENT_REACT = 'Avertissement : React sera retiré dans une prochaine version de Humalis ; le moteur Humalis est le défaut.';
 
 function principal(tous: string[]): number | Promise<number> {
   // « --json » (verifier et compile) : la sortie standard ne porte que le rapport ; le code de sortie ne change pas.

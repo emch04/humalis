@@ -156,7 +156,7 @@ export const TACHES_JS = `
 
 `;
 
-/** Le programme lance des tâches ou ouvre des canaux : le moteur Humalis les fait, React ne les fait pas. */
+/** Le programme lance des tâches ou ouvre des canaux. */
 export function utiliseTaches(application: unknown): boolean {
   const TYPES = new Set(['lancementTache', 'finDeTache', 'canal', 'canalVide', 'tacheLancee', 'reception']);
   const parcourir = (noeud: unknown): boolean => {
@@ -167,5 +167,3 @@ export function utiliseTaches(application: unknown): boolean {
   };
   return parcourir(application);
 }
-
-export const REFUS_TACHES_REACT = 'les tâches et les canaux (« lancer tache », « canal ») se font avec le moteur Humalis, pas avec React : retirez --moteur react.';

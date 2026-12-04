@@ -19,48 +19,6 @@ import * as moteurGraphique from './moteur.js';
 
 export { GEOMETRIE_JS, HTML_GRAPHIQUE_JS } from './textes.js';
 
-/** Les types de `graphique-geometrie.js`, pour le web et le desktop (TypeScript). */
-export const DECLARATIONS_GEOMETRIE = `// Produit par Humalis : les types de graphique-geometrie.js.
-
-export type Role = 'axe' | 'grille' | 'graduation' | 'etiquette' | 'courbe' | 'barre' | 'repere' | 'part';
-
-export type Forme =
-  | { type: 'ligne'; x1: number; y1: number; x2: number; y2: number; role: Role; couleur?: undefined; titre?: undefined }
-  | { type: 'texte'; x: number; y: number; texte: string; ancre: 'start' | 'middle' | 'end'; role: Role; couleur?: undefined; titre?: undefined }
-  | { type: 'rect'; x: number; y: number; largeur: number; hauteur: number; couleur: string; role: Role; titre?: string }
-  | { type: 'cercle'; x: number; y: number; r: number; couleur: string; role: Role; titre?: string }
-  | { type: 'chemin'; d: string; couleur: string; role: Role; titre?: string };
-
-export interface ConfigGraphique {
-  genre: 'courbe' | 'barres' | 'camembert';
-  /** Le champ des libellés, dans une liste de fiches ou de données. */
-  etiquette?: string;
-  /** Les libellés d'une liste de nombres. */
-  etiquettes?: readonly unknown[];
-  /** L'en-tête de la colonne des libellés, dans la table de données. */
-  nomEtiquettes?: string;
-  series: readonly { nom: string; valeur?: string; couleur?: string }[];
-  proportions?: readonly [number, number];
-}
-
-export interface Graphe {
-  largeur: number;
-  hauteur: number;
-  taille: number;
-  /** Rien à dessiner : la liste est vide, ou ses valeurs manquent ou valent zéro. */
-  vide: boolean;
-  formes: Forme[];
-  legende: { nom: string; couleur: string; repere: 'rond' | 'carre' | 'triangle' | 'losange' }[];
-  table: { entetes: string[]; lignes: string[][] };
-}
-
-export const PALETTE_GRAPHIQUE: readonly string[];
-
-export function calculerGraphique(config: ConfigGraphique, lignes: readonly unknown[] | null | undefined, formater: (valeur: number) => string, largeur: number): Graphe;
-
-export function repere(forme: string, x: number, y: number, couleur: string, titre?: string): Forme;
-`;
-
 // ─── Les mêmes types, pour le compilateur ───────────────────────────────
 
 export type Role = 'axe' | 'grille' | 'graduation' | 'etiquette' | 'courbe' | 'barre' | 'repere' | 'part';

@@ -162,11 +162,11 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     const ici = dossier(chemin);
     if (k > 0) {
       decaler(programme, decalage, typesRos);
-      // Les chemins CSS et React d'un fichier utilisé partent de son dossier : on les ramène au dossier principal.
+      // Les chemins CSS et JavaScript d'un fichier utilisé partent de son dossier : on les ramène au dossier principal.
       for (const f of programme.fichiersStyle) f.chemin = relatif(base, joindre(ici, f.chemin));
       for (const f of programme.fichiersIcones ?? []) f.chemin = relatif(base, joindre(ici, f.chemin));
       for (const d of programme.dossiersMedias ?? []) d.chemin = relatif(base, joindre(ici, d.chemin));
-      for (const c of programme.composantsReact) {
+      for (const c of programme.composantsExternes) {
         if (c.chemin !== undefined) c.chemin = relatif(base, joindre(ici, c.chemin));
         if (c.apple !== undefined) c.apple = relatif(base, joindre(ici, c.apple));
         if (c.android !== undefined) c.android = relatif(base, joindre(ici, c.android));
@@ -440,7 +440,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     dossiersMedias: [...(premier.dossiersMedias ?? [])],
     donneesFichiers: [...premier.donneesFichiers],
     partages: [...premier.partages],
-    composantsReact: [...premier.composantsReact],
+    composantsExternes: [...premier.composantsExternes],
     paquetsSwift: [...(premier.paquetsSwift ?? [])],
     paquetsAndroid: [...(premier.paquetsAndroid ?? [])],
     paquetsWindows: [...(premier.paquetsWindows ?? [])],
@@ -546,12 +546,12 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     tout.ongletsApplication ??= p.ongletsApplication;
     tout.barreLaterale ??= p.barreLaterale;
     tout.barreSurOngletsSeulement ??= p.barreSurOngletsSeulement;
-    // Un composant (Humalis ou React) n'a qu'une définition dans toute l'application.
-    for (const composant of [...p.composants, ...p.composantsReact]) {
-      const deja = [...tout.composants, ...tout.composantsReact].find((x) => x.nom === composant.nom);
+    // Un composant (Humalis, module JavaScript ou vue native) n'a qu'une définition dans toute l'application.
+    for (const composant of [...p.composants, ...p.composantsExternes]) {
+      const deja = [...tout.composants, ...tout.composantsExternes].find((x) => x.nom === composant.nom);
       if (deja) {
         diagnostics.push({ gravite: 'erreur', message: `le composant « ${composant.nom} » est déjà défini (ligne ${deja.ligne}).`, ligne: composant.ligne });
-      } else if (composant.type === 'ComposantReact') tout.composantsReact.push(composant);
+      } else if (composant.type === 'ComposantExterne') tout.composantsExternes.push(composant);
       else tout.composants.push(composant);
     }
   }

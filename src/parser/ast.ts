@@ -30,8 +30,8 @@ export interface Programme {
   donneesFichiers: { nom: string; chemin: string; ligne: number }[];
   /** Les variables déclarées en haut du fichier (« avec partagee »). */
   partages: DeclarationVariable[];
-  /** Les « utiliser composant "Carte" depuis "./Carte" » : des composants React. */
-  composantsReact: ComposantReact[];
+  /** Les « utiliser module … depuis … » (JavaScript) et « utiliser composant … sur apple … » (vues natives). */
+  composantsExternes: ComposantExterne[];
   /** « paquet swift "https://…" version "1.2" » : une bibliothèque Swift, pour les vues écrites à la main. */
   paquetsSwift?: { adresse: string; version: string; produit?: string; ligne: number }[];
   /** « paquet android "groupe:nom" version "1.2" » : une bibliothèque Gradle, pour les vues Kotlin écrites à la main. */
@@ -912,13 +912,13 @@ export type InstructionServeur =
   | { type: 'ViderCache'; cible: string; ligne: number }
   | { type: 'NotificationServeur'; envoi: EnvoiNotification; ligne: number };
 
-export interface ComposantReact {
-  type: 'ComposantReact';
+export interface ComposantExterne {
+  type: 'ComposantExterne';
   nom: string;
-  /** « depuis "./Carte" » : le fichier JavaScript (ou React, pour les anciens projets) du web. Absent : le composant n'est que natif. */
+  /** « depuis "./carte.js" » : le fichier JavaScript d'un module, pour le web et le bureau. Absent : le composant n'est que natif. */
   chemin?: string;
   ligne: number;
-  /** « utiliser module » : du JavaScript simple, `(element, proprietes) => nettoyage`, sans React. */
+  /** « utiliser module » : du JavaScript simple, `(element, proprietes) => nettoyage`, sans framework. */
   module?: true;
   /** « sur apple "Carte.swift" » : la vue SwiftUI écrite à la main, pour la cible Apple. */
   apple?: string;

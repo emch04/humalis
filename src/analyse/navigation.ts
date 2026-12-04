@@ -123,9 +123,9 @@ export function analyserNavigation(programme: Programme, diagnostics: Diagnostic
     }
   }
 
-  // Une page devient un composant React nommé comme elle (« bac_a_sable » → BacASable) :
+  // Une page prend un nom de composant tiré du sien (« bac_a_sable » → BacASable) :
   // un composant du même nom serait caché par la page qui l'affiche.
-  const composants = new Map([...programme.composants, ...programme.composantsReact].flatMap((c): [string, string][] => [[c.nom, c.nom], [pascal(c.nom), c.nom]]));
+  const composants = new Map([...programme.composants, ...programme.composantsExternes].flatMap((c): [string, string][] => [[c.nom, c.nom], [pascal(c.nom), c.nom]]));
   for (const page of programme.pages) {
     const produit = pascal(page.nom);
     const composant = composants.get(produit);

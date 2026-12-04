@@ -3,7 +3,7 @@ import { PERSISTANCE_JS } from '../commun/persistance-js.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 /**
  * Le texte, le JSON et les dictionnaires (Humalis généraliste), en JavaScript : la même traduction pour le moteur,
- * le site statique, React et le programme en ligne de commande, et les mêmes règles pour le HTML de départ.
+ * le site statique et le programme en ligne de commande, et les mêmes règles pour le HTML de départ.
  *
  * Un dictionnaire est un objet JavaScript ordinaire (il s'écrit tel quel en JSON). Ses clés sont des textes ; une
  * clé est écrite avec `Object.defineProperty`, pour qu'une clé « __proto__ » reste une clé comme une autre.
@@ -1079,7 +1079,7 @@ function OUTILS_EVALUES(): Record<string, unknown> {
   return outilsEvalues;
 }
 
-/** Les mêmes outils, en TypeScript, pour la cible React (src/humalis/outils.ts) : écrits seulement s'ils servent. */
+/** Les mêmes outils, en TypeScript, pour le serveur produit : écrits seulement s'ils servent. */
 export function generalisteTs(cle = "humalis:application"): string {
   return `${(DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + PERSISTANCE_JS
     .replace("'humalis:jeu:'", JSON.stringify(cle + ':jeu:'))

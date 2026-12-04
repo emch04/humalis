@@ -6,7 +6,7 @@ import { XML_SWIFT } from './xml.js';
 /**
  * La cible Apple : un programme Humalis devient un projet Xcode en SwiftUI,
  * une seule application native pour iPhone, iPad et Mac, sans navigateur
- * embarqué. Comme la cible web écrit du React, celle-ci écrit du Swift lisible.
+ * embarqué. Comme la cible web écrit du JavaScript lisible, celle-ci écrit du Swift lisible.
  */
 import { PAQUET_JOLT, PHYSIQUE_SWIFT, paquetJolt } from './physique.js';
 import { PAQUET_SON, paquetSon, son3dSwift } from './son3d.js';
@@ -123,7 +123,7 @@ function verifier(application: Application): Diagnostic[] {
     }
   };
   parcourir([application.ecrans, application.disposition]);
-  for (const c of application.composantsReact) {
+  for (const c of application.composantsExternes) {
     if (!utilises.has(c.nom) && c.apple === undefined) continue;
     if (c.apple === undefined) refuser(c.ligne, `${c.module ? `« utiliser module » (${c.nom}) charge une bibliothèque JavaScript, et` : `le composant « ${c.nom} »`} n'a pas de vue Swift pour la cible Apple : ajoutez « sur apple "./natif/${c.nom}.swift" » à sa ligne « utiliser ${c.module ? 'module' : 'composant'} », ou écrivez-le en Humalis (« composant "${c.nom}" : »).`);
   }
@@ -1168,7 +1168,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
     pages,
     cle,
     composants: new Map(application.composants.map((c) => [c.nom, c.parametres])),
-    natifs: new Set(application.composantsReact.filter((c) => c.apple !== undefined).map((c) => c.nom)),
+    natifs: new Set(application.composantsExternes.filter((c) => c.apple !== undefined).map((c) => c.nom)),
     typesNatifs: typesDesNatifs(options.natifs),
     ressource(chemin) {
       const fichier = chemin.replace(/[^A-Za-z0-9._-]/g, '_');

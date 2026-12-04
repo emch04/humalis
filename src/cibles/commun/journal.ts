@@ -20,7 +20,6 @@ import { chaineKotlin } from '../android/noms.js';
 import { chaineCs } from '../windows/noms.js';
 import type { NiveauJournal } from '../../parser/ast.js';
 
-
 /** Le vocabulaire du motif, commun aussi au moteur C sans bibliothèque d'expressions régulières. */
 export const MOTS_SECRETS = [
   'mot_de_passe', 'mot_depasse', 'motde_passe', 'motdepasse', 'password', 'passwd',
@@ -55,14 +54,6 @@ function sansSecretsJournal(valeur${type}, profondeur = 0)${type} {
   return valeur;
 }`;
 }
-
-/** La console React garde les objets dépliables sous forme de copies masquées. */
-export const JOURNAL_REACT_TS = `${masqueJournalJs(true)}
-
-export function valeurJournalHumalis(libelle: string, valeur: unknown): unknown {
-  return estSecretJournal(libelle) ? '${SECRET_MASQUE}' : sansSecretsJournal(valeur);
-}
-`;
 
 /** Le JavaScript commun (programme, navigateur) : la mise en forme d'un événement, sans la sortie. */
 export const JOURNAL_COMMUN_JS = `const NIVEAUX_JOURNAL = { detail: 0, information: 1, avertissement: 2, erreur: 3 };
