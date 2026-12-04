@@ -1496,7 +1496,11 @@ export const SESSION_JS = `
   async function seDeconnecter() {
     globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
     try {
-      await fetch(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
+      let reponse = await fetch(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
+      if (reponse.status === 401) {
+        const rafraichi = await fetch(ADRESSE_SERVEUR + '/auth/refresh', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
+        if (rafraichi.ok) await fetch(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
+      }
     } catch {
       afficherMessage("Le serveur n'a pas répondu. Réessayez dans un instant.", 'erreur');
     }

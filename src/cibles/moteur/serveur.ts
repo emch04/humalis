@@ -341,7 +341,7 @@ function tracee() { try { return localStorage.getItem(TRACE) === '1'; } catch { 
 class SessionFinie extends Error { constructor(message, expiree, dejaDite) { super(message); this.expiree = expiree; this.dejaDite = dejaDite; } }
 const client = createSessionClient({
   request: async (_chemin, lancer) => { const reponse = await lancer(); if (reponse.status === 401) throw Object.assign(new Error('401'), { status: 401 }); return reponse; },
-  refresh: async () => { const reponse = await fetch(BASE + '/auth/refresh', { method: 'POST', credentials: 'same-origin' }); if (!reponse.ok) throw Object.assign(new Error(PAS_DE_REPONSE), { status: reponse.status }); },
+  refresh: async () => { const jeton = csrf(); const reponse = await fetch(BASE + '/auth/refresh', { method: 'POST', credentials: 'same-origin', ...(jeton ? { headers: { 'x-csrf-token': decodeURIComponent(jeton) } } : {}) }); if (!reponse.ok) throw Object.assign(new Error(PAS_DE_REPONSE), { status: reponse.status }); },
 });
 let derniereFin = 0;
 function finDeSession() {
