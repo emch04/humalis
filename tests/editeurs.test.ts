@@ -57,6 +57,13 @@ describe('les extensions des autres éditeurs suivent le vocabulaire', () => {
     expect(lire('editeur/visual-studio/Humalis.VisualStudio/HumalisServeur.cs')).toContain('editeur --stdio');
   });
 
+  it('le réglage Helix nomme les requêtes de coloration qui existent (essai du 4 déc. : « queries/humalis/ » n’existait pas)', () => {
+    const reglage = lire('editeur/helix/languages.toml');
+    expect(reglage).toContain('tree-sitter-humalis/queries/helix/highlights.scm');
+    expect(reglage).not.toContain('copier queries/humalis/');
+    expect(lire('editeur/tree-sitter-humalis/queries/helix/highlights.scm').length).toBeGreaterThan(0);
+  });
+
   it('les numéros de version des extensions se suivent', () => {
     const zed = /^version = "([^"]+)"/m.exec(lire('editeur/zed/extension.toml'))?.[1];
     expect(/^version = "([^"]+)"/m.exec(lire('editeur/zed/Cargo.toml'))?.[1]).toBe(zed);

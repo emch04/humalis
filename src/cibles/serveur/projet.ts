@@ -2324,7 +2324,8 @@ ${serveur.projet ? codeCreationServices(serveur, hybride) : ''}
 ${serveur.captureErreurs ? '  brancherErreursProcessus();\n' : ''}
   const renouvellement = creerRenouvellement(session);
   // Le pare-feu : « strict » (par défaut) lit aussi les textes envoyés ; « adresses » ne lit que l'adresse pour les motifs d'affichage.
-  const reglagePareFeu = (process.env.HUMALIS_PARE_FEU ?? 'strict').trim().toLowerCase();
+  // Vide (le .env.exemple copié tel quel) : le réglage par défaut, sans avertissement.
+  const reglagePareFeu = (process.env.HUMALIS_PARE_FEU?.trim() || 'strict').toLowerCase();
   if (reglagePareFeu !== 'strict' && reglagePareFeu !== 'adresses') console.warn('HUMALIS_PARE_FEU vaut « ' + reglagePareFeu + ' » : seuls « strict » et « adresses » sont connus ; le pare-feu reste strict.');
   const corpsLibre = reglagePareFeu === 'adresses';
   const motifsDuPareFeu: RegExp[] = [

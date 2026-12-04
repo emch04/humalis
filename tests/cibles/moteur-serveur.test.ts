@@ -273,6 +273,30 @@ describe('serveur du moteur', () => {
     expect(fetch.mock.calls[2][1].cache).toBe('no-cache');
   });
 
+  it('après une action (« faire »), la liste de sa route et toutes les autres lectures sont relues au serveur (essai du 4 déc. par le relais)', async () => {
+    vi.stubGlobal('__messages', messages);
+    vi.stubGlobal('document', { cookie: '' });
+    vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => {} });
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(reponse([{ stock: 5 }], 200, { 'Cache-Control': 'public, max-age=30' }))
+      .mockResolvedValueOnce(reponse([], 200, { 'Cache-Control': 'public, max-age=30' }))
+      .mockResolvedValueOnce(reponse({ id: '7' }))
+      .mockResolvedValueOnce(reponse([{ stock: 3 }]))
+      .mockResolvedValueOnce(reponse([{ produit: '7' }]));
+    vi.stubGlobal('fetch', fetch);
+    const { serveur } = await charger(serveurJs({ application, session: false, sessionDuServeur: false }));
+    await serveur.lire('/api/produits', []);
+    await serveur.lire('/api/mouvements', []);
+    // « faire "reserver" sur p » : PATCH /api/produits/faire/reserver/7. La liste /api/produits a changé, et l'action
+    // a pu changer d'autres routes (un mouvement créé, un autre service prévenu) : aucune lecture ne vient du cache.
+    await serveur.modifier('/api/produits/faire/reserver', '7', {});
+    expect(fetch.mock.calls[2][0]).toContain('/api/produits/faire/reserver/7');
+    expect(await serveur.lire('/api/produits', [])).toEqual([{ stock: 3 }]);
+    await serveur.lire('/api/mouvements', []);
+    expect(fetch.mock.calls[3][1].cache).toBe('no-cache');
+    expect(fetch.mock.calls[4][1].cache).toBe('no-cache');
+  });
+
   it('applique le jeton public et le remplacement PUT d’une source', async () => {
     vi.stubGlobal('__messages', messages);
     vi.stubGlobal('document', { cookie: 'astratra_csrf=csrf' });

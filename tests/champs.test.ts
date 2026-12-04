@@ -3,6 +3,7 @@ import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from './aide-qualite.js';
 import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { elementsJs } from '../src/cibles/statique/elements-js.js';
 import { programme, erreurs, avertissements } from './analyse/aide.js';
 
 const corps = (...lignes: string[]) => analyserSyntaxe(analyser(programme('page "a" :', ...lignes))).pages[0].corps;
@@ -249,6 +250,17 @@ describe('champs — cible web', () => {
       '<textarea data-humalis="champ_presentation" rows={4} value={champPresentation} onChange={(evenement) => setChampPresentation(evenement.target.value)} />',
     );
     expect(tout).toContain('<input data-humalis="champ_site" type="url" autoComplete="url" value={champSite}');
+  });
+
+  it('l’œil du mot de passe ne s’ajoute pas au nom du champ (essai du 4 déc. : « mot de passe Afficher le mot de passe »)', () => {
+    // Le bouton est dans l'étiquette : le nom du champ est repris de l'étiquette, sans le bouton ni l'astérisque.
+    const fichiers = genererProjetWeb(compiler(programme('page "a" :', '>titre "A"', '>formulaire "f" :', '>>champ mot de passe "Mot de passe"', '>>bouton "Ok"')).application!, { nom: 'a', source: 'a.humalis', moteur: 'react' } as never);
+    const composant = [...fichiers].find(([chemin]) => chemin.endsWith('mot-de-passe.tsx'))![1];
+    expect(composant).toContain("copie.querySelectorAll('button, input, select, textarea, [aria-hidden=\"true\"]')");
+    expect(composant).toContain("champ.current.setAttribute('aria-label', nom)");
+    const moteur = elementsJs({ icones: [], avatar: false, etoiles: false, qr: false, carrousel: false, motDePasse: true, carte: false });
+    expect(moteur).toContain("copie.querySelectorAll('button, input, select, textarea, [aria-hidden=\"true\"]')");
+    expect(moteur).toContain("champ.setAttribute('aria-label', nom)");
   });
 
   it('écrit la case, le choix et la liste déroulante', () => {

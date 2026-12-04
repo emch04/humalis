@@ -655,29 +655,27 @@ fun CadreMontre(contenu: @Composable () -> Unit) {
 }
 `;
 
-const CADRE_TELE_KT = String.raw`// Produit par Humalis : le cadre de l'application de la télévision (Compose for TV).
+const CADRE_TELE_KT = String.raw`// Produit par Humalis : le cadre de l'application de la télévision.
 package PAQUET
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
 
 /**
- * Les marges de sécurité d'un téléviseur (48 sur 27 points) ; la télécommande passe d'un élément à l'autre
- * avec les flèches, et « OK » le touche, comme un doigt.
+ * Les marges de sécurité d'un téléviseur (48 sur 27 points), peintes du fond de l'application (clair ou sombre, comme
+ * elle) ; la télécommande passe d'un élément à l'autre avec les flèches, et « OK » le touche, comme un doigt.
  */
 @Composable
 fun CadreTele(contenu: @Composable () -> Unit) {
-    MaterialTheme {
-        Surface(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp)) {
-                contenu()
-            }
+    ThemeHumalis {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 48.dp, vertical = 27.dp)) {
+            contenu()
         }
     }
 }
@@ -731,6 +729,13 @@ function moduleAppareil(application: Application, options: OptionsAndroid, appar
   });
   if (appareil === 'montre') {
     ecrire(`${appareil}/src/main/res/values/themes.xml`, (t) => t.replace('android:Theme.Material.Light.NoActionBar', 'android:Theme.DeviceDefault.NoActionBar'));
+    // L'écran d'une montre est toujours noir (le cadre Wear OS), même quand le système n'est pas « en mode sombre » :
+    // le thème clair du téléphone y écrivait un texte presque noir, illisible (essai sur Wear OS 5, 4 déc.).
+    ecrire(`${code}/Theme.kt`, (t) => {
+      const avant = '        val systeme = isSystemInDarkTheme()\n        dernierSombre = when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }';
+      if (!t.includes(avant)) throw new Error('Theme.kt de la montre : la lecture du mode a changé');
+      return t.replace(avant, "        // L'écran de la montre est toujours noir : le texte et les couleurs sont ceux du mode sombre.\n        dernierSombre = true");
+    });
     ecrire(`${code}/MainActivity.kt`, (t) =>
       t
         .replace('import androidx.navigation.compose.NavHost\n', 'import androidx.wear.compose.navigation.SwipeDismissableNavHost\n')

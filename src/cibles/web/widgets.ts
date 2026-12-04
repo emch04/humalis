@@ -509,13 +509,24 @@ export default function Carrousel({ children, automatique, visibles = 1, descrip
 `;
 
 /** Un champ mot de passe et son œil : le bouton montre ou cache ce qui est tapé, sans quitter le champ. */
-const MOT_DE_PASSE_TSX = `import { useState, type InputHTMLAttributes } from 'react';
+const MOT_DE_PASSE_TSX = `import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react';
 
 export default function MotDePasse(proprietes: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
   const [visible, setVisible] = useState(false);
+  const champ = useRef<HTMLInputElement>(null);
+  // L'œil est dans l'étiquette : son nom (« Afficher le mot de passe ») entrerait dans celui du champ. Le champ reprend
+  // le texte de son étiquette, sans le bouton ni l'astérisque.
+  useEffect(() => {
+    const etiquette = champ.current?.closest('label');
+    if (!champ.current || !etiquette || proprietes['aria-label'] !== undefined) return;
+    const copie = etiquette.cloneNode(true) as HTMLElement;
+    for (const autre of copie.querySelectorAll('button, input, select, textarea, [aria-hidden="true"]')) autre.remove();
+    const nom = copie.textContent?.trim();
+    if (nom) champ.current.setAttribute('aria-label', nom);
+  }, [proprietes['aria-label']]);
   return (
     <span className="humalis-mot-de-passe">
-      <input {...proprietes} type={visible ? 'text' : 'password'} />
+      <input ref={champ} {...proprietes} type={visible ? 'text' : 'password'} />
       <button
         type="button"
         className="humalis-mot-de-passe-oeil"
