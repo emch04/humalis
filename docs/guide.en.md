@@ -1443,7 +1443,7 @@ milliseconds, everything rises a little and fades out.
 - One opening per app. For a light and a dark image: `si theme est sombre :` inside
   the opening.
 - "Reduce motion": a simple fade, 0.6 second at most.
-- Played on iPhone, iPad, Mac and the web (once per session); not yet on Android or
+- Played on iPhone, iPad and Mac; not yet on the web, the desktop app, Android or
   Windows, and the compiler says so.
 
 ### Games: the scene
@@ -1542,8 +1542,7 @@ page "jeu" :
   the person's first gesture. Formats: .wav, .mp3, .m4a, .aac (.ogg does not play on
   iPhone).
 - Games are produced for the web and the desktop (Humalis engine), iPhone, iPad and
-  Mac, Android and Windows. The static site and `--moteur react` refuse them with a
-  clear sentence. The [breakout example](../exemples/jeux/casse-briques.humalis) plays a
+  Mac, Android and Windows. The static site refuses them with a clear sentence. The [breakout example](../exemples/jeux/casse-briques.humalis) plays a
   whole game; `npm run essai:jeux` plays it in Chromium.
 
 ### Games: the camera, tiles and movement
@@ -2279,7 +2278,7 @@ server instance: with several instances, keep each player on the same one. `huma
 
 Who it is for: cooperative games, races or arenas between friends, slow games. Not a millisecond-precise competitive
 shooter, nor a world of hundreds of players. Produced for web and desktop (Humalis engine), Apple
-(URLSessionWebSocketTask), Android (OkHttp) and Windows (ClientWebSocket); the static site and `--moteur react` refuse
+(URLSessionWebSocketTask), Android (OkHttp) and Windows (ClientWebSocket); the static site refuses
 it. The [arena example](../exemples/jeux/salon/salon.humalis) brings up to four players together;
 `npm run essai:salons` plays it in three Chromium windows connected to the real server target.
 
@@ -5861,8 +5860,8 @@ the service is not set up. To try it at home: `livekit-server --dev` gives
 **On each target.** The web (Humalis engine), desktop, Apple (iPhone, iPad, Mac),
 Android and Windows (x64 and ARM64) have everything: chats, calls, meetings and
 screen sharing. On Windows, sharing shows the whole main screen; on iPhone, it
-shows the app. Static pages and `--moteur react` refuse
-these phrases at compile time and name the target to use.
+shows the app. Static pages refuse these phrases at compile time and name the
+target to use.
 
 ---
 
@@ -6430,22 +6429,6 @@ page "shop" :
 
 `parametre` declares a value the component receives.
 
-### Reusing a React component
-
-A component from an older React project is used like a Humalis component (web and
-desktop):
-
-```humalis
-utiliser composant "Carte" depuis "./composants/Carte"
-
-page "home" :
-    titre "Home"
-    Carte avec titre "School supplies"
-```
-
-The file can be `.tsx`, `.ts`, `.jsx` or `.js`. The packages it imports are added to
-the generated project automatically: you only need to run `npm install`.
-
 ### A JavaScript module
 
 To use a JavaScript library (Three.js for 3D, GSAP…), write a module. It
@@ -6475,9 +6458,6 @@ a property changes, it is restarted. If it can update itself, it returns
 A package's version is pinned in a `package.json` next to the module (or higher up, up to the
 Humalis file's folder): `{ "dependencies": { "cobe": "0.6.3" } }`. Without a written version, npm
 would take the latest, which may no longer work: the command says so.
-
-For an older React project, `humalis compile … --composants <folder>` generates
-components to import into it.
 
 ### A hand-written native view
 
@@ -6810,7 +6790,6 @@ texte "…" est absent` (a text is not shown).
 | `humalis profiler <program.humalis> [-- <arguments>]` | runs the program under Node's profiler and says where the time goes, in Humalis lines |
 | `humalis compile <file> --cible c --sortie <folder>` | the same program in C (`programme.c`), compiled by the machine's C compiler; `--wasm`: in WebAssembly; `--sans-construire`: the code only |
 | `humalis compile <file> --cible <target> --sortie <folder>` | generates a target's project |
-| `humalis compile <file> --cible web --composants <folder>` | generates React components to import elsewhere |
 | `humalis compile <file> --cible serveur --sortie <folder> --service <name>` | in a project in services, produces only that service |
 | `humalis verifier <file>` | shows errors and warnings |
 | `humalis verifier <file> --exigeant` | treats accessibility, translation and publication warnings as errors (before going live) |
@@ -7268,8 +7247,8 @@ target, the compiler says so clearly instead of producing something wrong.
 | `essayer` | yes | no | yes | yes | yes | yes |
 | Keyboard shortcuts | yes | yes | yes | yes | yes (keyboard attached) | yes |
 | Hand-written native view | no | no | no | yes (Swift, `sur apple`) | yes (Kotlin, `sur android`) | yes (C#, `sur windows`) |
-| React components (older projects) | yes | no | yes | no | no | no |
-| The Humalis engine (the default) | yes | no | yes (except a React component) | no | no | no |
+| JavaScript modules (`utiliser module`) | yes | no | yes | no | no | no |
+| The Humalis engine | yes | no | yes | no | no | no |
 | Charts, maps, audio, video, files | yes | yes | yes | yes | yes | yes |
 | Several languages | yes | yes | yes | yes | yes | yes |
 | Photo, scanner, Face ID, vibration, signature, offline | yes (vibration: Android) | no | no | yes | yes | no |
@@ -7428,17 +7407,15 @@ humalis compile site.humalis --cible web --sortie site
 
 Each page is an HTML file already written by the compiler, which a small script
 picks up without rebuilding it. When a variable changes, only what reads it
-changes. The site can also be produced with React: write `--moteur react`, or once for a project in
-`humalis.projet.json`: `"moteur": "react"`; `humalis developper` and
-`humalis tester` use it too. A program that uses what the engine cannot do yet is
-produced with React: the compiler says why.
+changes. `humalis developper` and `humalis tester` use it too. What the engine cannot
+do yet is reported at compile time, with its line.
 
-The desktop app also takes the engine's pages, one per address. It switches to
-React only for a React component. A value `memorisee en secret` is kept in the
-computer's vault by the engine.
+The desktop app also takes the engine's pages, one per address. A value
+`memorisee en secret` is kept in the computer's vault by the engine.
 
-Modules (`utiliser module`), components (React, Vue, Svelte) and Web Components
-work the same way: the file is loaded only by the pages that use it. Anything shown after
+A module (`utiliser module`) is loaded only by the pages that use it. It can mount
+whatever it wants in the element it receives: a drawing, a library, a custom browser
+element. Anything shown after
 loading (data from the server, a component) is not in the initial HTML.
 
 A click made before the page is ready is not lost: it is replayed as soon as the

@@ -94,7 +94,7 @@ Avec l'accord du mainteneur, et après validation de chaque phrase, le langage a
 - les défauts corrigés en chemin : `outils.js` ne lit plus `document` au chargement ; Swift n'ajoute plus un
   `return` inutile après le dernier ; un paramètre changé devient une variable en Swift et en Kotlin.
 
-Ces ajouts marchent sur toutes les cibles : web (moteur Humalis, site statique, React), Apple (Swift), Android
+Ces ajouts marchent sur toutes les cibles : web (moteur Humalis, site statique), Apple (Swift), Android
 (Kotlin), Windows (C#) et le serveur. Ce qui a été vérifié pour de vrai :
 
 - `npm test` : 18 essais nouveaux (dont l'exécution réelle du tri fusion produit, sur le moteur et le site
@@ -104,8 +104,7 @@ Ces ajouts marchent sur toutes les cibles : web (moteur Humalis, site statique, 
 - le même exemple ouvert dans un navigateur avec `humalis lancer` : les boutons « Trier » et « Mettre 20 en
   premier » marchent, sans erreur dans la console.
 
-Pas vérifié : les applications natives n'ont pas été **lancées** avec ces phrases (compilées seulement) ; la
-cible React n'a pas été construite par Vite avec elles (le code produit est vérifié par les essais).
+Pas vérifié : les applications natives n'ont pas été **lancées** avec ces phrases (compilées seulement).
 
 ## Résultats
 
@@ -207,7 +206,7 @@ reçue par `tri_standard` est un paramètre sans type, et c'est la vérification
 - **Pourquoi NaN et -0 gardent l'ancien tri** : avec `x - y`, NaN rend un comparateur incohérent et -0 vaut 0
   (l'ordre d'arrivée reste), alors qu'un tableau typé range NaN à la fin et -0 avant 0. Un texte (`"10"`), `rien`
   ou un trou de la liste ne sont pas des nombres : ancien tri aussi.
-- **Partout** : le moteur Humalis, le site statique (et le HTML calculé à la compilation), React ; la même phrase
+- **Partout** : le moteur Humalis, le site statique (et le HTML calculé à la compilation) ; la même phrase
   sur Apple, Android et Windows n'a pas changé.
 - **Essayé** : 21 listes à pièges (entiers, grands entiers, virgules, infinis, NaN, -0, textes, `rien`, vrai/faux,
   mélanges, 2 000 nombres au hasard), dans les deux sens, comparées élément par élément (`Object.is`) au tri d'avant.

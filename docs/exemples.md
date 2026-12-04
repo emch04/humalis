@@ -438,15 +438,15 @@ page "panier" :
 `avec memorisee en secret` est refusé sur le web : le navigateur n'a pas
 de coffre sûr pour un secret. La connexion passera par les packs Astratra.
 
-## Composants : React et Humalis
+## Composants et modules
 
-Un composant React existant s'utilise depuis Humalis (`utiliser
-composant`) ; un composant s'écrit aussi en Humalis (`composant "…" :`,
-avec ses paramètres). Dans une page, un nom qui commence par une
-majuscule est un composant ; ses propriétés suivent `avec`.
+Un composant s'écrit en Humalis (`composant "…" :`, avec ses
+paramètres) ; une bibliothèque JavaScript s'utilise par un module
+(`utiliser module`). Dans une page, un nom qui commence par une
+majuscule est un composant ou un module ; ses propriétés suivent `avec`.
 
 ```humalis
-utiliser composant "Carte" depuis "./composants/Carte"
+utiliser module "Carte" depuis "./modules/carte.js"
 
 composant "Fiche" :
     parametre nom
@@ -460,8 +460,9 @@ page "accueil" :
     Fiche avec nom "Livre" et prix 12
 ```
 
-Le fichier React est cherché à côté du fichier Humalis et recopié dans le
-projet produit. Il exporte son composant par défaut.
+Le module est cherché à côté du fichier Humalis et recopié dans le
+projet produit. Il exporte par défaut une fonction qui reçoit l'élément
+où dessiner et ses propriétés, et rend de quoi nettoyer.
 
 ## Requêtes
 
@@ -836,9 +837,9 @@ humalis compile boutique.humalis --cible statique --sortie boutique-site
 ```
 
 Une variable `partagee` passe d'une page à l'autre le temps de la visite ;
-`memorisee` la garde au retour du visiteur. Un composant React (`utiliser
-composant … depuis`) est refusé : un site statique n'a pas React. Écris-le
-en Humalis (`composant "…" :`).
+`memorisee` la garde au retour du visiteur. Un module JavaScript (`utiliser
+module`) est refusé : un site statique n'est pas construit. Écris-le en
+Humalis (`composant "…" :`).
 
 ## Un projet en plusieurs fichiers
 
