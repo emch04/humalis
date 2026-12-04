@@ -2,11 +2,54 @@ import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { dimensionsImage } from '../../image/entete.js';
 
 export const FICHIER_ICONE_WINDOWS = 'icone.ico';
+const DIMENSION_MAX_ICONE = 8192;
+
+interface EnTetePng {
+  largeur: number;
+  hauteur: number;
+  profondeur: number;
+  couleur: number;
+  entrelace: number;
+  palette?: Buffer;
+  transparence?: Buffer;
+  donnees: Buffer[];
+}
+
+function lireMorceauxPng(octets: Buffer): EnTetePng | undefined {
+  if (octets.length < 33 || octets.readUInt32BE(0) !== 0x89504e47 || octets.readUInt32BE(4) !== 0x0d0a1a0a) return undefined;
+  let largeur = 0, hauteur = 0, profondeur = 0, couleur = 0, entrelace = 0;
+  let ihdrVu = false, iendVu = false;
+  let palette: Buffer | undefined, transparence: Buffer | undefined;
+  const donnees: Buffer[] = [];
+  for (let i = 8; i < octets.length;) {
+    if (i + 12 > octets.length) return undefined;
+    const longueur = octets.readUInt32BE(i);
+    if (longueur > octets.length - i - 12) return undefined;
+    const type = octets.toString('latin1', i + 4, i + 8);
+    const contenu = octets.subarray(i + 8, i + 8 + longueur);
+    if (type === 'IHDR') {
+      if (ihdrVu || longueur < 13 || contenu[10] !== 0 || contenu[11] !== 0) return undefined;
+      largeur = contenu.readUInt32BE(0);
+      hauteur = contenu.readUInt32BE(4);
+      profondeur = contenu[8]!;
+      couleur = contenu[9]!;
+      entrelace = contenu[12]!;
+      ihdrVu = true;
+    } else if (type === 'PLTE') palette = contenu;
+    else if (type === 'tRNS') transparence = contenu;
+    else if (type === 'IDAT') donnees.push(contenu);
+    else if (type === 'IEND') { iendVu = true; break; }
+    i += 12 + longueur;
+  }
+  if (!ihdrVu || !iendVu || donnees.length === 0) return undefined;
+  return { largeur, hauteur, profondeur, couleur, entrelace, ...(palette ? { palette } : {}), ...(transparence ? { transparence } : {}), donnees };
+}
 
 function pngRgba256(octets: Buffer): boolean {
   const dimensions = dimensionsImage(octets);
-  return dimensions?.format === 'png' && dimensions.largeur === 256 && dimensions.hauteur === 256
-    && octets.length >= 33 && octets[24] === 8 && octets[25] === 6;
+  if (dimensions?.format !== 'png' || dimensions.largeur !== 256 || dimensions.hauteur !== 256) return false;
+  const png = lireMorceauxPng(octets);
+  return png !== undefined && png.profondeur === 8 && png.couleur === 6 && png.entrelace === 0;
 }
 
 /** Un ICO admet plusieurs tailles, avec 0 pour 256 dans son répertoire. */
@@ -41,32 +84,19 @@ export function formatIconeWindows(fichier: string, octets: Buffer): 'ico' | 'pn
 
 /** Un PNG lu en RGBA 8 bits : non entrelacé, 8 ou 16 bits par composante, gris, RVB, palette (8 bits), avec ou sans alpha. */
 function decoderPngRgba(octets: Buffer): { largeur: number; hauteur: number; rgba: Uint8Array } | undefined {
-  if (octets.length < 33 || octets.readUInt32BE(0) !== 0x89504e47) return undefined;
-  let largeur = 0, hauteur = 0, profondeur = 0, couleur = 0, entrelace = 0;
-  let palette: Buffer | undefined, transparence: Buffer | undefined;
-  const donnees: Buffer[] = [];
-  for (let i = 8; i + 8 <= octets.length;) {
-    const longueur = octets.readUInt32BE(i);
-    const type = octets.toString('latin1', i + 4, i + 8);
-    const contenu = octets.subarray(i + 8, i + 8 + longueur);
-    if (type === 'IHDR') {
-      largeur = contenu.readUInt32BE(0); hauteur = contenu.readUInt32BE(4);
-      profondeur = contenu[8]!; couleur = contenu[9]!; entrelace = contenu[12]!;
-    } else if (type === 'PLTE') palette = contenu;
-    else if (type === 'tRNS') transparence = contenu;
-    else if (type === 'IDAT') donnees.push(contenu);
-    else if (type === 'IEND') break;
-    i += 12 + longueur;
-  }
+  const png = lireMorceauxPng(octets);
+  if (!png) return undefined;
+  const { largeur, hauteur, profondeur, couleur, entrelace, palette, transparence, donnees } = png;
   const composantes = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number>)[couleur];
-  if (!composantes || entrelace !== 0 || largeur === 0 || hauteur === 0) return undefined;
+  if (!composantes || entrelace !== 0 || largeur === 0 || hauteur === 0 || largeur > DIMENSION_MAX_ICONE || hauteur > DIMENSION_MAX_ICONE) return undefined;
   if (!(profondeur === 8 || (profondeur === 16 && couleur !== 3))) return undefined;
-  if (couleur === 3 && !palette) return undefined;
-  let brut: Buffer;
-  try { brut = inflateSync(Buffer.concat(donnees)); } catch { return undefined; }
+  if (couleur === 3 && (!palette || palette.length < 3 || palette.length % 3 !== 0)) return undefined;
   const pas = composantes * (profondeur / 8);
   const ligne = largeur * pas;
-  if (brut.length < hauteur * (ligne + 1)) return undefined;
+  const attendu = hauteur * (ligne + 1);
+  let brut: Buffer;
+  try { brut = inflateSync(Buffer.concat(donnees), { maxOutputLength: attendu }); } catch { return undefined; }
+  if (brut.length !== attendu) return undefined;
   const lignes = new Uint8Array(hauteur * ligne);
   for (let y = 0; y < hauteur; y++) {
     const filtre = brut[y * (ligne + 1)]!;
