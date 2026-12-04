@@ -10,7 +10,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { paquetsSansVersion, versionsDesModules } from './cibles/web/modules.js';
+import { importsRelatifs, paquetsSansVersion, versionsDesModules, type ModuleLu } from './cibles/web/modules.js';
 import { activerReperes, appliquerLignesHumalis } from './cibles/lignes-humalis.js';
 import { compilerProjet, situer } from './fichiers.js';
 import type { Diagnostic } from './analyse/erreurs.js';
@@ -791,8 +791,8 @@ function lirePolices(application: Application, chemin: string): Map<string, stri
  * Les fichiers JavaScript de « utiliser module … depuis "…" », cherchés à côté
  * du fichier Humalis, avec ou sans leur extension.
  */
-function lireModules(application: Application, chemin: string): Map<string, { nom: string; contenu: string; versions?: Record<string, string> }> | undefined {
-  const modules = new Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>();
+function lireModules(application: Application, chemin: string): Map<string, ModuleLu> | undefined {
+  const modules = new Map<string, ModuleLu>();
   for (const module of application.composantsExternes) {
     if (module.chemin === undefined) continue; // une vue native seulement : refusée avant pour le web
     const base = join(dirname(chemin), module.chemin);
@@ -804,18 +804,63 @@ function lireModules(application: Application, chemin: string): Map<string, { no
       return undefined;
     }
     const versions = versionsPresDuModule(trouve, dirname(chemin));
-    modules.set(module.chemin, { nom: basename(trouve), contenu: readFileSync(trouve, 'utf8'), ...(versions ? { versions } : {}) });
+    const contenu = readFileSync(trouve, 'utf8');
+    const voisins = lireVoisins(trouve, contenu);
+    if (typeof voisins === 'string') {
+      console.error(`Erreur, ${position(module.ligne)} : le module « ${module.nom} » ${voisins}`);
+      return undefined;
+    }
+    modules.set(module.chemin, { nom: basename(trouve), contenu, ...(versions ? { versions } : {}), ...(voisins.size ? { voisins } : {}) });
   }
   // Un paquet importé sans version fixée partirait en « latest » : une version majeure suivante peut tout changer.
   const versions = versionsDesModules(modules.values());
   for (const [cle, fichier] of modules) {
-    const libres = paquetsSansVersion([fichier.contenu], versions);
+    const libres = paquetsSansVersion([fichier.contenu, ...(fichier.voisins?.values() ?? [])], versions);
     if (libres.length === 0) continue;
     const composant = application.composantsExternes.find((c) => c.chemin === cle);
     const message = `le module « ${composant?.nom ?? cle} » importe ${libres.map((p) => `« ${p} »`).join(', ')} sans version fixée : npm installerait la dernière, qui peut ne plus marcher. Écrivez la version dans un package.json à côté du module (« "dependencies": { "${libres[0]}": "1.2.3" } »).`;
     direCommande(`Avertissement, ${position(composant?.ligne ?? 1)} : ${message}`, 'avertissement', message, composant?.ligne ?? 1);
   }
   return modules;
+}
+
+/** Les fichiers qu'un module peut importer à côté de lui : du code, du style, des données. */
+const EXTENSIONS_VOISINS = ['.js', '.mjs', '.ts', '.css', '.json'];
+
+/**
+ * Les fichiers voisins qu'importe un module (« import './x.js' »), et les leurs, lus une fois chacun : chemin depuis le
+ * dossier du module → contenu. Rien ne sort de ce dossier. Une phrase d'erreur (sans majuscule) si l'un manque, sort
+ * du dossier, ou n'est pas du texte.
+ */
+function lireVoisins(module: string, code: string): Map<string, string> | string {
+  const racine = dirname(resolve(module));
+  const voisins = new Map<string, string>();
+  const aLire: { depuis: string; code: string }[] = [{ depuis: resolve(module), code }];
+  while (aLire.length > 0) {
+    const { depuis, code: texte } = aLire.shift()!;
+    for (const specificateur of importsRelatifs(texte)) {
+      const base = resolve(dirname(depuis), specificateur);
+      const relatif = relative(racine, base);
+      if (relatif === '' || relatif.startsWith('..') || isAbsolute(relatif)) {
+        return `importe « ${specificateur} », hors du dossier du module : placez ce fichier à côté du module, ou dans un de ses sous-dossiers.`;
+      }
+      const candidats = [base, ...EXTENSIONS_VOISINS.map((e) => base + e), join(base, 'index.js')];
+      const trouve = candidats.find((c) => existsSync(c) && !statSync(c).isDirectory());
+      if (!trouve) return `importe « ${specificateur} », introuvable (cherché à côté de ${basename(depuis)}, avec ou sans ${EXTENSIONS_VOISINS.join(', ')}).`;
+      if (!EXTENSIONS_VOISINS.some((e) => trouve.endsWith(e))) {
+        return `importe « ${specificateur} », qui n'est pas du code, du style ni des données (${EXTENSIONS_VOISINS.join(', ')}) : une image ou une police se place dans public/ et se charge par son adresse (« /logo.png »).`;
+      }
+      // Un lien symbolique ne fait pas sortir du dossier non plus.
+      const reel = relative(realpathSync(racine), realpathSync(trouve));
+      if (reel.startsWith('..') || isAbsolute(reel)) return `importe « ${specificateur} », un lien vers un fichier hors du dossier du module : copiez ce fichier à côté du module.`;
+      const cle = relative(racine, trouve).split(sep).join('/');
+      if (cle === basename(module) || voisins.has(cle)) continue;
+      const contenu = readFileSync(trouve, 'utf8');
+      voisins.set(cle, contenu);
+      if (!trouve.endsWith('.css') && !trouve.endsWith('.json')) aLire.push({ depuis: trouve, code: contenu });
+    }
+  }
+  return voisins;
 }
 
 /**

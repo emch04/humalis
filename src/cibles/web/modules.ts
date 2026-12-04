@@ -22,22 +22,36 @@ function nomDuPaquet(specificateur: string): string | undefined {
   return specificateur.startsWith('@') ? parties.slice(0, 2).join('/') : parties[0];
 }
 
-/** Les paquets importés par un fichier JavaScript ou TypeScript. */
-export function paquetsImportes(code: string): string[] {
+/**
+ * Un module lu par la commande : son nom de fichier, son code, les versions de son package.json, et ses fichiers
+ * voisins (chemin depuis le dossier du module → contenu), recopiés à côté de lui.
+ */
+export interface ModuleLu {
+  nom: string;
+  contenu: string;
+  versions?: Record<string, string>;
+  voisins?: Map<string, string>;
+}
+
+/** Tout ce qu'importe un fichier JavaScript ou TypeScript (imports statiques, nus, dynamiques, require). */
+function specificateurs(code: string): string[] {
   const motifs = [
     /^\s*(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]/gm,
     /^\s*import\s*['"]([^'"]+)['"]/gm,
     /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g,
     /\brequire\(\s*['"]([^'"]+)['"]\s*\)/g,
   ];
-  const trouves = new Set<string>();
-  for (const motif of motifs) {
-    for (const m of code.matchAll(motif)) {
-      const nom = nomDuPaquet(m[1]);
-      if (nom) trouves.add(nom);
-    }
-  }
-  return [...trouves].sort();
+  return motifs.flatMap((motif) => [...code.matchAll(motif)].map((m) => m[1]));
+}
+
+/** Les paquets importés par un fichier JavaScript ou TypeScript. */
+export function paquetsImportes(code: string): string[] {
+  return [...new Set(specificateurs(code).flatMap((s) => nomDuPaquet(s) ?? []))].sort();
+}
+
+/** Les fichiers voisins qu'importe un module (« ./x.js », « ../y.js »), à recopier avec lui. */
+export function importsRelatifs(code: string): string[] {
+  return [...new Set(specificateurs(code).filter((s) => s.startsWith('./') || s.startsWith('../')))].sort();
 }
 
 /** Ce qu'il faut ajouter au package.json pour ces modules ; `versions` : celles des package.json des modules. */

@@ -4,6 +4,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { chaine } from '../web/noms.js';
 import { adressesDeRequetes, MARQUE, VERSIONS } from '../web/projet.js';
 import { genererProjetMoteur, MARQUE_MOTEUR } from '../moteur/projet.js';
+import type { ModuleLu } from '../web/modules.js';
 import { utiliseReunion } from '../moteur/temps-reel.js';
 import { formesDuBureau, applicationAvecFormes, brancherLesCouches, associationsDeFichiers, scriptNsis, codeFormesPrincipal, lisezmoiFormes, PONT_FORMES, type FormesBureau } from './formes.js';
 import { CHEMIN_RELAIS_ERREURS, captureClient, codeCaptureNode, estRelayee, requetesCapture } from '../capture-erreurs.js';
@@ -17,7 +18,7 @@ export interface OptionsDesktop {
   /** Le contenu de chaque fichier de « utiliser style "…" », lu par la commande. */
   fichiersStyle?: Map<string, string>;
   /** Pour chaque « utiliser module … depuis "chemin" » : le fichier JavaScript lu par la commande. */
-  modules?: Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>;
+  modules?: Map<string, ModuleLu>;
   /** Les fichiers de police du thème, lus par la commande, en base 64. */
   polices?: Map<string, string>;
   /** Les fichiers locaux du programme (images), lus par la commande : leur taille et leurs dimensions. */

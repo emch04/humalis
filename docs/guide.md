@@ -6457,6 +6457,10 @@ Le module est chargé à part, et ses paquets sont ajoutés au projet. Quand une
 propriété change, il est relancé. S'il sait se mettre à jour lui-même, il rend
 `{ mettreAJour(proprietes) { … }, detruire() { … } }`.
 
+Le module peut importer ses propres fichiers (`import './mon-badge.js'`) : du code (`.js`,
+`.mjs`, `.ts`), du style (`.css`) ou des données (`.json`), à côté de lui ou dans ses sous-dossiers.
+Ils sont recopiés avec lui. Un fichier hors de son dossier, ou une image, est refusé à la compilation.
+
 La version d'un paquet se fixe dans un `package.json` à côté du module (ou plus haut, jusqu'au
 dossier du fichier Humalis) : `{ "dependencies": { "cobe": "0.6.3" } }`. Sans version écrite, npm
 prendrait la dernière, qui peut ne plus marcher : la commande le dit.

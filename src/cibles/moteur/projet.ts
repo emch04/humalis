@@ -48,7 +48,7 @@ import { LIGNES_NAVIGATEUR_JS, lignesViteJs } from '../commun/lignes-web.js';
 import { GenerateurMoteur, NOMS_RESERVES, type ContexteMoteur } from './page.js';
 import { outilsJs, navigationJs } from './outils.js';
 import { adaptateursJs } from './adaptateurs.js';
-import { dependancesDesModules, versionsDesModules } from '../web/modules.js';
+import { dependancesDesModules, versionsDesModules, type ModuleLu } from '../web/modules.js';
 import { serveurJs } from './serveur.js';
 import { APPAREIL_JS, utiliseAppareil } from '../commun/appareil-web.js';
 import { REUNION_CSS, REUNION_JS, VERSION_LIVEKIT_WEB, utiliseReunion } from './temps-reel.js';
@@ -68,7 +68,7 @@ export interface OptionsMoteur {
   basisWeb?: ReadonlyMap<string, Buffer>;
   adresse?: string;
   /** Les modules JavaScript (« utiliser module ») : leur nom de fichier et leur contenu. */
-  externes?: Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>;
+  externes?: Map<string, ModuleLu>;
   /** Le mode développement : les fichiers du projet ; chaque élément porte alors son fichier et sa ligne. */
   sources?: readonly string[];
   /** Ce que le compilateur a lu sur le serveur (voir lecture-construction.ts). */
@@ -100,7 +100,13 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
     if (c.chemin === undefined) continue; // sans fichier pour le web : refusé avant (verifierAppareilPourLaCible)
     const lu = options.externes?.get(c.chemin);
     if (!lu) throw new Error(`le module « ${c.nom} » (${c.chemin}) n'a pas été lu`);
-    fichiers.set(`src/externes/${lu.nom}`, lu.contenu);
+    const ecrire = (chemin: string, contenu: string) => {
+      const deja = fichiers.get(chemin);
+      if (deja !== undefined && deja !== contenu) throw new Error(`deux modules veulent écrire « src/externes/${chemin.slice('src/externes/'.length)} » avec des contenus différents : renommez l'un des deux fichiers`);
+      fichiers.set(chemin, contenu);
+    };
+    ecrire(`src/externes/${lu.nom}`, lu.contenu);
+    for (const [voisin, contenu] of lu.voisins ?? []) ecrire(`src/externes/${voisin}`, contenu);
     externes.set(c.nom, { chemin: `../externes/${lu.nom}` });
   }
   const contexte: ContexteMoteur = {
@@ -509,7 +515,7 @@ document.title = ${traduit('Page introuvable')};
     }
   }
 
-  const lus = [...(options.externes?.values() ?? [])].map((e) => e.contenu);
+  const lus = [...(options.externes?.values() ?? [])].flatMap((e) => [e.contenu, ...(e.voisins?.values() ?? [])]);
   const paquets = dependancesDesModules(lus, versionsDesModules(options.externes?.values() ?? []));
   const dependances = {
     ...paquets.dependances,
