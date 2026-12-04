@@ -95,7 +95,7 @@ const ANNEAU_OCTETS = 256 * 1024;
 const EN_ATTENTE = 200;
 const LETTRES = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Les champs que le serveur donne lui-même : jamais pris dans l'état d'un client. */
-const RESERVES = new Set(['id', 'latence', 'connecte']);
+const RESERVES = new Set(['id', 'compte', 'latence', 'connecte', '__proto__', 'constructor', 'prototype']);
 
 const REFUS = {
   plein: { fermeture: 4001, raison: 'le salon est plein' },
@@ -117,6 +117,8 @@ interface Joueur {
   latence: number;
   /** Le dernier numéro d'événement reçu de ce client. */
   recu: number;
+  /** Le numéro d'événement du salon à l'arrivée de ce joueur : rien d'antérieur ne lui est rejoué. */
+  depuis: number;
   ping?: number;
   grace?: ReturnType<typeof setTimeout>;
   parti?: true;
@@ -365,7 +367,9 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
           if (n > 2 * this.regles.cadence) return;
           if (!estFiche(m.d) || !valeurSaine(m.d)) throw new Fermee(1008, 'un état est une fiche');
           const etat: Record<string, unknown> = {};
-          for (const [cle, valeur] of Object.entries(m.d)) if (!RESERVES.has(cle)) etat[cle] = valeur;
+          for (const [cle, valeur] of Object.entries(m.d)) {
+            if (!RESERVES.has(cle)) Object.defineProperty(etat, cle, { value: valeur, enumerable: true, writable: true, configurable: true });
+          }
           j.etat = etat;
           j.nom = typeof etat.nom === 'string' && etat.nom.trim() !== '' && etat.nom.length <= 40 ? etat.nom : `Joueur ${j.numero}`;
           salon.change = true;
@@ -427,13 +431,13 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
       const occupes = new Set([...salon.joueurs.values()].map((x) => x.numero));
       let numero = 1;
       while (occupes.has(numero)) numero++;
-      const j: Joueur = { id: randomUUID(), numero, nom: `Joueur ${numero}`, compte: this.compte, connexion: this.connexion, session: this, etat: {}, latence: 0, recu: 0 };
+      const depuis = salon.s;
+      const j: Joueur = { id: randomUUID(), numero, nom: `Joueur ${numero}`, compte: this.compte, connexion: this.connexion, session: this, etat: {}, latence: 0, recu: 0, depuis };
       // La place est prise tout de suite (deux entrées en même temps ne dépassent pas le maximum).
       salon.joueurs.set(j.id, j);
       this.joueur = j;
       this.salon = salon;
       const jeton = await crochets.signer({ s: this.regles.nom, i: salon.id, j: j.id, c: this.compte });
-      const depuis = salon.s;
       const erreur = await jouer(salon, 'rejoint', { joueur: { id: j.id, nom: j.nom, compte: j.compte } }, undefined, () => {
         envoyerA(j, { t: 'entre', id: j.id, nom: j.nom, code: salon.code, jeton, cadence: this.regles.cadence, s: depuis });
       });
@@ -463,7 +467,7 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
       j.session = this;
       this.joueur = j;
       this.salon = salon;
-      const recu = estFiche(reprise) && typeof reprise.recu === 'number' ? reprise.recu : 0;
+      const recu = estFiche(reprise) && typeof reprise.recu === 'number' && Number.isFinite(reprise.recu) ? Math.max(j.depuis, reprise.recu) : j.depuis;
       envoyerA(j, { t: 'entre', id: j.id, nom: j.nom, code: salon.code, jeton: reprise && estFiche(reprise) ? reprise.jeton : '', cadence: this.regles.cadence, s: salon.s, a: j.recu });
       for (const e of salon.anneau) if (e.s > recu && e.de !== j.id) envoyerA(j, e.texte);
       salon.change = true;

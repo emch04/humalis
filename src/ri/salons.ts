@@ -16,6 +16,7 @@ export function salonsDuServeur(serveur: Serveur, pages: readonly Page[]): Salon
   if (!serveur.salons?.length) return undefined;
   const sansErreur = () => undefined;
   const clients = evenementsDesClients(pages);
+  const interceptes = new Set((serveur.blocsSalons ?? []).filter((b) => b.quand === 'evenement' && b.evenement).map((b) => b.evenement!));
   return serveur.salons.map((salon) => {
     const blocs = (serveur.blocsSalons ?? []).filter((b) => b.salon === salon.nom);
     const corps = (quand: 'rejoint' | 'quitte' | 'pas') => {
@@ -23,6 +24,7 @@ export function salonsDuServeur(serveur: Serveur, pages: readonly Page[]): Salon
       return bloc ? traduireBlocSalon(bloc, serveur, sansErreur) : [];
     };
     const evenementsServeur = blocs.filter((b) => b.quand === 'evenement').map((b) => ({ nom: b.evenement!, corps: traduireBlocSalon(b, serveur, sansErreur) }));
+    const duServeur = new Set(evenementsServeur.map((e) => e.nom));
     const pas = corps('pas');
     return {
       nom: salon.nom,
@@ -34,7 +36,7 @@ export function salonsDuServeur(serveur: Serveur, pages: readonly Page[]): Salon
       pas,
       ...(toucheLesDonnees(pas) ? { pasEcrit: true as const } : {}),
       evenementsServeur,
-      evenementsClients: clients,
+      evenementsClients: clients.filter((nom) => !interceptes.has(nom) || duServeur.has(nom)),
       ligne: salon.ligne,
     };
   });
