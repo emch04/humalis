@@ -100,6 +100,19 @@ vim.lsp.buf.format({ bufnr = tampon, timeout_ms = 10000 })
 local apres = vim.api.nvim_buf_get_lines(tampon, 0, -1, false)
 verifier('mise en forme', vim.deep_equal(avant, apres), apres[ligneTitre + 1])
 
+-- Complétion après un point : les champs et les méthodes d'un type (ajoutés en fin de fichier, puis retirés).
+local fin = vim.api.nvim_buf_line_count(tampon)
+vim.api.nvim_buf_set_lines(tampon, fin, fin, false, {
+  '', 'type compte :', '    titulaire : texte', '    solde : nombre', '',
+  '    fonction deposer avec montant (nombre) :', '        changer solde par solde + montant', '',
+  'programme :', '    variable mien = compte avec titulaire "Camille" et solde 10', '    afficher mien.',
+})
+local apresPoint = demander('textDocument/completion', { textDocument = document, position = { line = fin + 10, character = 18 }, context = { triggerKind = 2, triggerCharacter = '.' } })
+local champs = {}
+for _, element in ipairs(apresPoint and (apresPoint.items or apresPoint) or {}) do champs[element.label] = true end
+verifier('complétion après un point', champs['deposer'] and champs['solde'] and champs['titulaire'], table.concat(vim.tbl_keys(champs), ', '))
+vim.api.nvim_buf_set_lines(tampon, fin, -1, false, {})
+
 for _, ligne in ipairs(resultats) do print(ligne) end
 print(string.format('%d vérifications, %d ratée(s), Neovim %s', #resultats, echecs, tostring(vim.version())))
 vim.cmd('bwipeout!')

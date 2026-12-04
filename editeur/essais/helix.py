@@ -8,7 +8,7 @@ Construit la grammaire dans une configuration à part, vérifie
 « hx --health humalis », puis ouvre une copie de exemples/boutique.humalis
 dont un guillemet a été retiré : la coloration, l'erreur (espace d), le
 survol (espace k), le plan (espace s), la déclaration (g d), la complétion
-et la mise en forme (:format), chacune lue sur l'écran. Il faut « hx » et
+(dont après un point, dans un second fichier) et la mise en forme (:format), chacune lue sur l'écran. Il faut « hx » et
 « humalis » dans le PATH (et HELIX_RUNTIME si besoin).
 """
 import os
@@ -106,6 +106,22 @@ with Terminal(['hx', fichier], env={'XDG_CONFIG_HOME': travail}) as t:
     t.touches(':format\r', 2)
     t.touches(':write\r', 1)
     verifier('enregistré', t.attendre('written', 5), t.ecran().splitlines()[-1].strip())
+    t.touches(':quit!\r', 0.5)
+
+# Complétion après un point : les champs et les méthodes d'un type, dans un second fichier.
+comptes = os.path.join(travail, 'comptes.humalis')
+with open(comptes, 'w', encoding='utf-8') as f:
+    f.write('type compte :\n    titulaire : texte\n    solde : nombre\n\n    fonction deposer avec montant (nombre) :\n'
+            '        changer solde par solde + montant\n\nprogramme :\n    variable mien = compte avec titulaire "Camille" et solde 10\n'
+            '    afficher mien\n')
+with Terminal(['hx', comptes], env={'XDG_CONFIG_HOME': travail}) as t:
+    t.attendre('NOR')
+    t.lire(3)
+    t.touches(':goto 10\r')
+    t.touches('A')
+    t.touches('.', 1)
+    verifier('complétion après un point', t.attendre(lambda e: 'deposer' in e and 'solde' in e and 'titulaire' in e, 10))
+    t.touches('\x1b', 0.4)
     t.touches(':quit!\r', 0.5)
 
 with open(fichier, encoding='utf-8') as f:
