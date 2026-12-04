@@ -825,6 +825,17 @@ function installer() {
   };
   document.addEventListener('pointerover', preparer, { passive: true });
   document.addEventListener('focusin', preparer);
+  // Dans l'application de bureau (humalis://), naviguer dans le cadre principal déclenche will-navigate (sans noreferrer ni fenêtre externe depuis un sous-cadre).
+  if (location.protocol === 'humalis:') {
+    document.addEventListener('click', (evenement) => {
+      const lien = evenement.target instanceof Element ? evenement.target.closest('a[target="_blank"]') : null;
+      if (!lien || !/^(https?|mailto|tel):/i.test(lien.href ?? '')) return;
+      evenement.preventDefault();
+      // Horschrono du clic pour ne pas bloquer l'attente de navigation tout en passant par will-navigate du cadre principal.
+      const cible = lien.href;
+      setTimeout(() => location.assign(cible), 0);
+    });
+  }
   ${options.session ? `addEventListener('humalis:deconnexion', () => {
     if (optionsOuvertes?.reservee) document.querySelector('main')?.setAttribute('hidden', '');
   });

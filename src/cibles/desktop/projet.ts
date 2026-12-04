@@ -402,6 +402,15 @@ const relayee = (chemin: string) => RELAIS.some((r) => chemin === r || chemin.st
  * l'en-tête x-csrf-token, comme le fait la page web : le serveur le vérifie.
  */
 async function relayer(requete: Request, url: URL): Promise<Response> {
+  const origine = requete.headers.get('origin');
+  const provenance = requete.headers.get('referer');
+  const site = requete.headers.get('sec-fetch-site');
+  // Seules les pages de l'application (jamais un sous-cadre « vue web » ni « vue document » sans origine) accèdent au relais.
+  const autorisee =
+    (site === null || site === 'same-origin') &&
+    (origine === null || origine === ORIGINE) &&
+    (provenance === null || (provenance.startsWith(\`\${ORIGINE}/\`) && !provenance.startsWith(\`\${ORIGINE}/humalis/apercu.html\`)));
+  if (!autorisee) return new Response('', { status: 403 });
   const entetes = new Headers();
   // x-humalis-envoi : la clé d'un envoi gardé hors ligne ; sans elle, un envoi renvoyé après une coupure
   // était fait deux fois (deux commandes).
@@ -530,9 +539,24 @@ app.on('web-contents-created', (_evenement, contenu) => {
     evenement.preventDefault();
     if (adresseExterne(adresse)) void shell.openExternal(adresse);
   });
-  // Pas de nouvelle fenêtre : un lien https, mailto ou tel s'ouvre dans le système.
-  contenu.setWindowOpenHandler(({ url }) => {
-    if (adresseExterne(url)) void shell.openExternal(url);
+  // Tout sous-cadre (vue web, vue document et cadres imbriqués) ne navigue jamais vers http:, file:, ni les routes du serveur.
+  contenu.on('will-frame-navigate', (details) => {
+    if (details.isMainFrame) return;
+    const adresse = details.url;
+    if (adresse === 'about:blank' || adresse === 'about:srcdoc') return;
+    if (adresse === \`\${ORIGINE}/humalis/apercu.html\` && details.frame?.parent === contenu.mainFrame) return;
+    try {
+      if (new URL(adresse).protocol === 'https:') return;
+    } catch {
+      // Adresse invalide : refusée ci-dessous.
+    }
+    details.preventDefault();
+  });
+  // Pas de nouvelle fenêtre : un lien https, mailto ou tel issu de l'application s'ouvre dans le système ;
+  // un cadre externe (« vue web » ou « vue document ») ne peut pas ouvrir d'application ni d'onglet.
+  contenu.setWindowOpenHandler(({ url, referrer }) => {
+    const deLApplication = referrer?.url?.startsWith(\`\${ORIGINE}/\`) && !referrer.url.startsWith(\`\${ORIGINE}/humalis/apercu.html\`);
+    if (deLApplication && adresseExterne(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
   contenu.on('will-attach-webview', (evenement) => evenement.preventDefault());
