@@ -85,6 +85,9 @@ export function compilerPourLaMachine(entree: EntreeMachine): ResultatMachine {
     // Une vue native seule est déjà refusée pour le web (verifierAppareilPourLaCible).
     if (c.chemin !== undefined) refus.push(erreur(`le module « ${c.nom} » vient d'un fichier JavaScript (npm) : la machine ne lance que du Humalis, sans installation. Utilisez « humalis developper » pour ce projet.`, c.ligne));
   }
+  for (const f of application.fonctions) {
+    if (f.externe?.web !== undefined) refus.push(erreur(`la fonction « ${f.nom} » vient de la bibliothèque web « ${f.externe.bibliotheque} » (${f.externe.web}) : la machine ne lance que du Humalis, sans installation. Utilisez « humalis developper » pour ce projet.`, f.ligne));
+  }
   if (application.serveurs.length > 1 && !application.serveurs[0].projet) {
     // L'analyse laisse les pages de ces anciens projets compiler avec un avertissement.
     // Au lancement, il faut savoir quel serveur garde les comptes avant d'ouvrir les routes.

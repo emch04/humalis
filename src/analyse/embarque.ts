@@ -559,7 +559,7 @@ function verifierCourt(corps: readonly object[], ou: string, fonctions: Map<stri
       const f = fonctions.get(n.nom as string);
       if (f && !vues.has(f.nom)) {
         vues.add(f.nom);
-        if (f.externe) return refuser(`la fonction C « ${f.nom} »`, l);
+        if (f.externe) return refuser(f.externe.web !== undefined ? `la fonction « ${f.nom} » de la bibliothèque web « ${f.externe.bibliotheque} »` : `la fonction C « ${f.nom} »`, l);
         verifierCourt(f.corps, ou, fonctions, sortes, (msg) => erreur(msg.replace(/ réserve de la mémoire/, ` (dans la fonction « ${f.nom} », ligne ${f.ligne}) réserve de la mémoire`), l), vues, l);
       }
     }

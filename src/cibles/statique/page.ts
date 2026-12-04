@@ -1,4 +1,5 @@
 import { valeursQuiAttendent } from '../../ri/actions.js';
+import { chargerDuSiteJs, fonctionBibliothequeJs } from '../commun/bibliotheques-web.js';
 import { appelNoyauNatifJs } from '../commun/calcul-natif.js';
 import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangues, messageEnLangues, type MessageEnLangues } from '../../i18n/messages.js';
 /**
@@ -717,6 +718,8 @@ ${prise}${code}}
   protected calculNatifWeb = true;
 
   fonctionGlobale(f: FonctionRI): string {
+    // « utiliser bibliotheque … depuis web » : la fonction charge la bibliothèque et vérifie ce qu'elle rend.
+    if (f.externe?.web !== undefined) return fonctionBibliothequeJs(f, nomJs, this.chargerBibliotheque(f.externe.web));
     const e = new Ecrivain();
     for (const p of f.parametres) this.contexte.types.set(p.nom, p.type);
     const enPlaceAvant = this.contexte.enPlace;
@@ -749,6 +752,11 @@ ${prise}${code}}
     this.contexte.enPlace = enPlaceAvant;
     this.dansFonctionGlobale = dansFonctionAvant;
     return e.texte();
+  }
+
+  /** Le chargement d'une bibliothèque web : le site statique ne charge qu'une adresse du site (vérifié avant). */
+  protected chargerBibliotheque(adresse: string): string {
+    return chargerDuSiteJs(adresse);
   }
 
   /** La valeur donnée à une liste changée sur place : recopiée, sauf si elle est toute neuve (ou déjà recopiée en la lisant). */

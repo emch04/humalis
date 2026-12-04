@@ -628,7 +628,8 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   }
   // Une fonction qui en appelle une qui attend attend à son tour (son appel est attendu) : connu avant les pages, qui ne l'appellent que dans un événement.
   for (const info of fonctions.values()) {
-    if (info.definition.calculNatif) resultat.fonctionsQuiAttendent.add(info.definition.nom);
+    // Le calcul sur la carte graphique, et une bibliothèque web (chargée au premier appel) : l'appel attend.
+    if (info.definition.calculNatif || info.definition.externe?.web !== undefined) resultat.fonctionsQuiAttendent.add(info.definition.nom);
   }
   const appelees = new Map([...fonctions.values()].map((info) => [info.definition.nom, nomsAppeles(info.definition.corps)]));
   for (let change = true; change; ) {
@@ -3517,7 +3518,8 @@ class AnalysePage {
     const info = this.fonctions.get(appel.nom);
     // Une fonction qui attend (un canal, une tâche, une durée) : appelée dans un événement, jamais dans ce que la page affiche.
     if (info && this.contexteActuel === 'vue' && !this.dansProgramme && !this.fonctionOuverte && this.resultat.fonctionsQuiAttendent.has(appel.nom)) {
-      this.erreur(`« ${appel.nom} » attend (un canal, une tâche ou une durée) : appelez-la dans un événement, et gardez son résultat dans une variable que la page affiche.`, appel.ligne);
+      if (info.definition.externe?.web !== undefined) this.erreur(`« ${appel.nom} » vient de la bibliothèque web « ${info.definition.externe.bibliotheque} », qui se charge pendant qu'on l'attend : appelez-la dans un événement, et gardez son résultat dans une variable que la page affiche.`, appel.ligne);
+      else this.erreur(`« ${appel.nom} » attend (un canal, une tâche ou une durée) : appelez-la dans un événement, et gardez son résultat dans une variable que la page affiche.`, appel.ligne);
     }
     // Une fonction sans nom donnée à une fonction qui l'attend reçoit les types que celle-ci déclare.
     const types = appel.arguments.map((a, i) => {

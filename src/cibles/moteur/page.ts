@@ -10,6 +10,7 @@
  * générateur en hérite, et ne change que la façon de lire et d'écrire une
  * variable (`compteur.v`) et la façon de dessiner.
  */
+import { chargerDuSiteJs, genreAdresse } from '../commun/bibliotheques-web.js';
 import { GenerateurPage, type ContexteSite, type Element, type Fonction, type Parametre, COMPOSITES, BALISES_BLOC, estRepliable, attributsRaccourci, alt, texteLitteral, classesDuBloc, contientRequete, arrete, modifiees } from '../statique/page.js';
 import { arbreComposite, arbreWidget, initiales, type Attr, type Enfant } from '../statique/widgets.js';
 import { iconeHtml, etoilesHtml } from '../statique/html-elements.js';
@@ -159,6 +160,8 @@ function html(liste: M[]): string {
 export interface ContexteMoteur extends ContexteSite {
   /** Les modules JavaScript et les composants d'autres frameworks : nom → chemin d'import depuis src/couches. */
   externes: Map<string, { chemin: string }>;
+  /** « utiliser bibliotheque … depuis web "./x.js" » : l'adresse écrite → chemin d'import depuis src/humalis. */
+  bibliothequesVoisines?: Map<string, string>;
   /** Ce que le compilateur a lu sur le serveur : « page:variable » → valeur. */
   donnees?: Map<string, unknown>;
   /** La description du site dans chaque langue, en JavaScript, quand une page n'a pas de texte à elle. */
@@ -312,6 +315,16 @@ export class GenerateurMoteur extends GenerateurPage {
     for (const n of noms) this.hors().add(n);
     f();
     this.horsBoites = avant;
+  }
+
+  /** Une bibliothèque web : une adresse du site (jamais regroupée), un paquet ou un fichier voisin (regroupés par Vite). */
+  protected override chargerBibliotheque(adresse: string): string {
+    const genre = genreAdresse(adresse);
+    if (genre === 'site') return chargerDuSiteJs(adresse);
+    if (genre === 'paquet') return `() => import(${chaine(adresse)})`;
+    const chemin = this.moteur.bibliothequesVoisines?.get(adresse);
+    if (!chemin) throw new Error(`la bibliothèque « ${adresse} » n'a pas été lue`);
+    return `() => import(${chaine(chemin)})`;
   }
 
   override fonctionGlobale(f: import('../../ri/types.js').FonctionRI): string {

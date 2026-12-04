@@ -140,10 +140,15 @@ export interface DefinitionFonction {
   corps: Instruction[];
   /** Les nuanceurs d'une fonction, par plateforme. */
   calculNatif?: import('./calcul-natif.js').CalculNatif;
-  /** « utiliser bibliotheque "m" : fonction … depuis "cbrt" » : une fonction C, sans corps (pour C et carte). */
+  /**
+   * « utiliser bibliotheque "m" : fonction … depuis "cbrt" » : une fonction C, sans corps (pour C et carte).
+   * Avec `web` : « utiliser bibliotheque "compilateur" depuis web "/navigateur.js" : » : une fonction d'une bibliothèque
+   * JavaScript, chargée par la page au premier appel (web, site statique, bureau) ; `web` est son adresse.
+   */
   externe?: { symbole: string } & (
-    | { bibliotheque: string; fichier?: never }
-    | { bibliotheque?: never; fichier: SourceC }
+    | { bibliotheque: string; fichier?: never; web?: never }
+    | { bibliotheque?: never; fichier: SourceC; web?: never }
+    | { bibliotheque: string; web: string; fichier?: never }
   );
   ligne: number;
 }

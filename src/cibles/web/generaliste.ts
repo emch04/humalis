@@ -1,4 +1,5 @@
 import { XML_JS, XML_TS } from '../commun/xml-js.js';
+import { BIBLIOTHEQUES_WEB_JS } from '../commun/bibliotheques-web.js';
 import { PERSISTANCE_JS } from '../commun/persistance-js.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 /**
@@ -126,7 +127,7 @@ const OUTILS = {
 } as const satisfies Record<OperationOutilCommun, string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
-export const NOMS_GENERALISTE = [...NOMS_TACHES, ...Object.values(OUTILS), 'egauxHumalis', 'ajouterUniqueHumalis', 'sansCleHumalis', 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
+export const NOMS_GENERALISTE = [...NOMS_TACHES, ...Object.values(OUTILS), 'egauxHumalis', 'ajouterUniqueHumalis', 'sansCleHumalis', 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis', 'bibliothequeHumalis'];
 
 /** Égalité par contenu : listes, listes imbriquées, dictionnaires, fiches, et dedans les décimaux exacts et les octets. */
 export function egauxHumalis(a: unknown, b: unknown): boolean {
@@ -1044,7 +1045,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
 `;
 
 /** Les outils, puis les tâches et les canaux (niveau 5 ; ni le serveur ni le HTML de départ ne les lancent). */
-export const GENERALISTE_JS = DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + PERSISTANCE_JS + TACHES_JS + XML_JS;
+export const GENERALISTE_JS = DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + PERSISTANCE_JS + TACHES_JS + XML_JS + BIBLIOTHEQUES_WEB_JS;
 
 /** La même opération, calculée tout de suite (le serveur en mémoire de « humalis lancer ») : une erreur est levée. */
 export function appliquerGeneraliste(operation: Generaliste['operation'], args: unknown[]): unknown {

@@ -2,6 +2,7 @@
  * Le projet produit par le moteur : une page HTML par adresse, écrite par le
  * compilateur, un petit script par couche, et Vite pour assembler le tout.
  */
+import { genreAdresse } from '../commun/bibliotheques-web.js';
 import { entetesDuSite, noteEntetes, peutEcrireLesEntetes } from '../commun/entetes-site.js';
 import { avecLangueDeRendu } from '../statique/valeurs.js';
 import { TRAVAILLEUR_NOTIFICATIONS } from '../serveur/logique.js';
@@ -109,8 +110,23 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
     for (const [voisin, contenu] of lu.voisins ?? []) ecrire(`src/externes/${voisin}`, contenu);
     externes.set(c.nom, { chemin: `../externes/${lu.nom}` });
   }
+  // « utiliser bibliotheque … depuis web "./outils/x.js" » : le fichier, recopié à côté des modules, regroupé par Vite.
+  const bibliothequesVoisines = new Map<string, string>();
+  for (const f of application.fonctions) {
+    const adresse = f.externe?.web;
+    if (adresse === undefined || genreAdresse(adresse) !== 'voisin' || bibliothequesVoisines.has(adresse)) continue;
+    const lu = options.externes?.get(adresse);
+    if (!lu) throw new Error(`la bibliothèque « ${f.externe!.bibliotheque} » (${adresse}) n'a pas été lue`);
+    const chemin = `src/externes/${lu.nom}`;
+    const deja = fichiers.get(chemin);
+    if (deja !== undefined && deja !== lu.contenu) throw new Error(`deux fichiers veulent écrire « ${chemin} » avec des contenus différents : renommez l'un des deux`);
+    fichiers.set(chemin, lu.contenu);
+    for (const [voisin, contenu] of lu.voisins ?? []) fichiers.set(`src/externes/${voisin}`, contenu);
+    bibliothequesVoisines.set(adresse, `../externes/${lu.nom}`);
+  }
   const contexte: ContexteMoteur = {
     partages: application.partages,
+    ...(bibliothequesVoisines.size ? { bibliothequesVoisines } : {}),
     cle: `humalis:${simplifier(options.nom) || 'application'}`,
     fichiers: chemins,
     chemins,
@@ -516,6 +532,8 @@ document.title = ${traduit('Page introuvable')};
   }
 
   const lus = [...(options.externes?.values() ?? [])].flatMap((e) => [e.contenu, ...(e.voisins?.values() ?? [])]);
+  // « utiliser bibliotheque … depuis web "marked" » : le paquet est ajouté au projet, comme ceux des modules.
+  for (const f of application.fonctions) if (f.externe?.web !== undefined && genreAdresse(f.externe.web) === 'paquet') lus.push(`import '${f.externe.web}';`);
   const paquets = dependancesDesModules(lus, versionsDesModules(options.externes?.values() ?? []));
   const dependances = {
     ...paquets.dependances,
