@@ -2428,7 +2428,11 @@ ${serveur.projet ? `    // Une requête signée par un autre service du projet n
     roles: { adminRoles: ['admin'], ownerRoles: ['admin'] },
     // Un compte invité, ou une inscription pas encore confirmée, n'ouvre aucune session par mot de passe.
     verifyPassword: async (utilisateur, motDePasse) =>
-      typeof utilisateur.passwordHash === 'string' && (utilisateur as { invitation?: unknown }).invitation !== true && verifyPasswordHash(motDePasse, utilisateur.passwordHash),
+      typeof utilisateur.passwordHash === 'string' && (utilisateur as { invitation?: unknown }).invitation !== true && (await verifyPasswordHash(motDePasse, utilisateur.passwordHash))${serveur.doubleAuthentification ? `
+      // « double authentification » : la route de connexion du pack n'ouvre jamais, par le seul mot de passe, la session
+      // d'un compte qui a le code, quelle que soit la façon dont la requête est écrite. La garde placée devant
+      // /auth/login donne l'étape du code ; la session s'ouvre par /auth/double/verifier (revue de sécurité de la 4.0.0).
+      && !(await securite.aLeCode(String(utilisateur.id)))` : ''},
     notify: async () => {},
     // Un jeton fermé (déconnexion, compte retiré) le reste sur tous les exemplaires du serveur, et après un redémarrage.
     revocationStore: revocations,${comptes ? `
