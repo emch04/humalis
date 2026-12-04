@@ -538,12 +538,13 @@ HValeur h_en_json(HValeur valeur) { return h_json(valeur, true); }
 typedef struct { const unsigned char *s; size_t n, i; HValeur source; } HLecteurJson;
 
 H_SANS_RETOUR static void h_json_refuse(HLecteurJson *j) {
-  if (j->i >= j->n) h_erreur("« lire json » : ce texte n'est pas du JSON valide (Unexpected end of JSON input).");
+  if (j->i >= j->n) h_erreur("« lire json » : ce texte n'est pas du JSON valide (fin inattendue).");
   size_t k = j->i;
   uint32_t c = h_utf8_lire(j->s, j->n, &k);
-  char car[5] = { 0 };
-  h_utf8_ecrire(c, car);
-  h_erreur("« lire json » : ce texte n'est pas du JSON valide (Unexpected token '%s', \"%s\" is not valid JSON).", car, h_extrait(j->source));
+  char car[8] = { 0 };
+  if (c < 0x20 || c == 0x7f) snprintf(car, sizeof car, "\\x%02X", (unsigned)c);
+  else h_utf8_ecrire(c, car);
+  h_erreur("« lire json » : ce texte n'est pas du JSON valide (caractère « %s » inattendu dans \"%s\").", car, h_extrait(j->source));
 }
 
 static void h_json_espaces(HLecteurJson *j) {
@@ -724,6 +725,9 @@ static HValeur h_json_valeur(HLecteurJson *j, int _profondeur) {
 
 HValeur h_lire_json(HValeur texte) {
   HValeur t = h_ou_vide(texte);
+  if (!h_utf8_valide((const unsigned char *)h_t(t)->car, h_t(t)->octets)) {
+    h_erreur("« lire json » : ce texte n'est pas du JSON valide (encodage UTF-8 invalide).");
+  }
   HLecteurJson j = { (const unsigned char *)h_t(t)->car, h_t(t)->octets, 0, t };
   HValeur v = h_json_valeur(&j, 0);
   h_json_espaces(&j);
