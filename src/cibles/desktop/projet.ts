@@ -291,6 +291,9 @@ function packageJson(slug: string, options: OptionsDesktop, misesAJour?: string,
           mac: { target: ['dmg', 'zip'], category: 'public.app-category.productivity', ...(captureAudio || captureVideo || reunion ? { extendInfo: { ...(captureAudio || reunion ? { NSMicrophoneUsageDescription: reunion ? 'Le micro sert pendant les réunions et les appels, et pour enregistrer à votre demande.' : 'Enregistrer un audio à votre demande.' } : {}), ...(captureVideo || reunion ? { NSCameraUsageDescription: reunion ? 'La caméra sert pendant les réunions et les appels, et pour filmer à votre demande.' : 'Enregistrer une vidéo à votre demande.' } : {}) } } : {}) },
           win: { target: [{ target: 'nsis', arch: ['x64'] }] },
           linux: { target: deb ? ['AppImage', 'deb'] : ['AppImage'], category: 'Utility', ...(deb ? { maintainer: options.nom } : {}) },
+          // L'AppImage : l'outil au programme de démarrage statique (FUSE 3). Celui par défaut (appimage-12.0.1) réclame
+          // « libz.so » en arm64 et libfuse2 en x64, absents d'un Ubuntu 24.04 ordinaire : l'application ne démarrait pas.
+          toolsets: { appimage: '1.0.3' },
           // « quand on ouvre un fichier » : « Ouvrir avec » sur Mac, Windows et Linux.
           ...(associations.length > 0 ? { fileAssociations: associations } : {}),
           // « menu clic droit » : les clés de l'Explorateur, posées par l'installateur (build/menus.nsh).

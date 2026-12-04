@@ -2247,6 +2247,23 @@ export function Session({ children }: { children: ReactNode }) {
     }
   }
 
+  // Le service worker actif : register() rend la main dès que l'installation commence, et s'abonner avant est refusé
+  // (« no active Service Worker » dans Chromium au premier clic).
+  async function travailleurActif(enregistrement: ServiceWorkerRegistration): Promise<ServiceWorkerRegistration> {
+    const enCours = enregistrement.active ? null : enregistrement.installing ?? enregistrement.waiting;
+    if (enCours) await new Promise<void>((fini) => {
+      const voir = () => {
+        if (enCours.state === 'activated' || enCours.state === 'redundant') {
+          enCours.removeEventListener('statechange', voir);
+          fini();
+        }
+      };
+      enCours.addEventListener('statechange', voir);
+      voir();
+    });
+    return enregistrement;
+  }
+
   async function activerNotifications(dansUnEssai = false): Promise<boolean> {
     const dire = (texte: string): boolean => {
       if (dansUnEssai) throw new Error(texte);
@@ -2257,10 +2274,15 @@ export function Session({ children }: { children: ReactNode }) {
     if ((await Notification.requestPermission()) !== 'granted') return dire('Les notifications sont refusées sur cet appareil.');
     const { cle } = (await (await fetch(BASE + '/auth/appareils/cle')).json()) as { cle: string | null };
     if (!cle) return dire("Les notifications ne sont pas réglées sur ce serveur.");
-    const travailleur = await navigator.serviceWorker.register('/humalis/notifications.js');
     const brut = atob(cle.replace(/-/g, '+').replace(/_/g, '/'));
     const applicationServerKey = Uint8Array.from(brut, (c) => c.charCodeAt(0));
-    const abonnement = await travailleur.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+    let abonnement: PushSubscription;
+    try {
+      const travailleur = await travailleurActif(await navigator.serviceWorker.register('/humalis/notifications.js'));
+      abonnement = await travailleur.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+    } catch {
+      return dire("Cet appareil n'a pas pu s'abonner aux notifications.");
+    }
     return envoyerAuCompte('/auth/appareils', { web: abonnement.toJSON() }, dansUnEssai, "Cet appareil n'a pas été inscrit.");
   }
 

@@ -1,21 +1,23 @@
 // La revue de sécurité de la 3.0.0 (17 novembre 2026), sur trois services produits et lancés pour de vrai :
 //   node serveur-attaques-revue-300.mjs <dossier du projet produit> [port de départ]
+// Sans port de départ, le système choisit des ports libres (tests/aide-ports.ts).
 // BASE=mongodb://…/{nom}?… : une base par service (sinon, tout reste en mémoire). La dernière ligne écrite est un
 // relevé JSON : ce que chaque essai a obtenu.
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { connect } from 'node:net';
+import { attendrePret, portsLibres } from './aide-ports.ts';
 // L'enveloppe du compilateur : le même format que la signature entre services du code produit (agilité, PQ0).
 import { creerEnveloppe, entreeSignee } from '../src/crypto/enveloppe.ts';
 
 const racine = process.argv[2];
-const depart = Number(process.argv[3] ?? 4711);
+const libres = process.argv[3] ? Array.from({ length: 6 }, (_, i) => Number(process.argv[3]) + i) : await portsLibres(6);
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const b64 = (t) => Buffer.from(t).toString('base64');
 const paire = () => generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const clesDesServices = { comptes: paire(), catalogue: paire(), commandes: paire() };
-const ports = { comptes: depart, catalogue: depart + 1, commandes: depart + 2, catalogueLimite: depart + 3, comptesLimite: depart + 4 };
-const portEntree = depart + 5;
+const ports = { comptes: libres[0], catalogue: libres[1], commandes: libres[2], catalogueLimite: libres[3], comptesLimite: libres[4] };
+const portEntree = libres[5];
 const MOT_DE_PASSE = 'Essai-Solide-2026!';
 const commun = {
   // Les attaques de la revue 3.0.0 visent l'enveloppe classique (ES256) : politique « classique », qui existe toujours.
@@ -60,6 +62,8 @@ const dossierDe = (nom) => racine + '/' + nom.replace(/Limite$/, '');
 const baseDe = (nom) => (process.env.BASE ? { DATABASE_URL: process.env.BASE.replace('{nom}', 'revue300_' + nom.toLowerCase() + (process.env.SUFFIXE ?? '')) } : {});
 const enfants = [];
 const journaux = {};
+/** Chaque processus lancé écrit « prêt » quand il écoute : un port pris l'arrête, et l'essai échoue aussitôt. */
+const prets = [];
 // Comme « npm start » : NODE_ENV n'est pas réglé (vitest le règle à « test »).
 const { NODE_ENV: _sansNodeEnv, ...environnement } = process.env;
 for (const nom of Object.keys(ports)) {
@@ -68,6 +72,7 @@ for (const nom of Object.keys(ports)) {
   e.stdout.on('data', (d) => (journaux[nom] += d));
   e.stderr.on('data', (d) => (journaux[nom] += d));
   enfants.push(e);
+  prets.push(attendrePret(e, nom));
 }
 // Le relais « entree », devant le second service des comptes.
 {
@@ -76,12 +81,16 @@ for (const nom of Object.keys(ports)) {
   e.stdout.on('data', (d) => (journaux.entree += d));
   e.stderr.on('data', (d) => (journaux.entree += d));
   enfants.push(e);
+  prets.push(attendrePret(e, 'le relais « entree »'));
 }
+const tousPrets = Promise.all(prets);
+tousPrets.catch(() => undefined);
 const url = (nom, chemin) => 'http://127.0.0.1:' + ports[nom] + chemin;
 const pause = (ms) => new Promise((p) => setTimeout(p, ms));
 const json = { 'content-type': 'application/json' };
 const r = {};
 try {
+  await tousPrets;
   for (const nom of Object.keys(ports)) {
     // Jusqu'à une minute : quand beaucoup d'essais tournent ensemble, un serveur met plus de temps à démarrer.
     for (let i = 0; i < 400; i++) {

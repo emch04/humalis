@@ -19,15 +19,15 @@ import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
  */
 const POSTGRES = process.env.HUMALIS_ESSAI_POSTGRES;
 const suffixe = `_${process.pid}_${Date.now()}`;
-const depart = 7400 + (process.pid % 150) * 10;
 
 type Gestes = Record<string, unknown> & { reunion?: Record<string, unknown>; salonGardes?: Record<string, number> };
 type Releve = { production?: Record<string, boolean>; service: Gestes; relais: Gestes; erreur?: string };
 
-function jouer(dossier: string, port: number, env: Record<string, string> = {}): Releve {
+/** Le scénario demande ses ports au système et attend la ligne « prêt » de chaque processus (tests/aide-ports.ts). */
+function jouer(dossier: string, env: Record<string, string> = {}): Releve {
   let sortie: string;
   try {
-    sortie = execFileSync('node', [new URL('./serveur-temps-reel-production.mjs', import.meta.url).pathname, dossier, String(port)], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, ...env }, timeout: 240_000 });
+    sortie = execFileSync('node', [new URL('./serveur-temps-reel-production.mjs', import.meta.url).pathname, dossier], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, ...env }, timeout: 240_000 });
   } catch (erreur) {
     const releve = JSON.parse(String((erreur as { stdout?: unknown }).stdout ?? '').trim().split('\n').at(-1) || '{}') as Releve;
     throw new Error(String(releve.erreur ?? (erreur as { stderr?: unknown }).stderr ?? erreur));
@@ -103,7 +103,7 @@ describe.each([['en mémoire', false], ...(POSTGRES ? [['sur PostgreSQL', true] 
     if (!existsSync(join(dossier, 'notes', 'node_modules'))) symlinkSync(join(dossier, 'comptes', 'node_modules'), join(dossier, 'notes', 'node_modules'));
     for (const s of serveurs) execFileSync('npm', ['run', 'build', '--silent'], { cwd: join(dossier, s.nom), stdio: 'pipe' });
     if (surPostgres) bases(dossier, 'creer');
-    r = jouer(dossier, depart + (surPostgres ? 5 : 0), surPostgres ? { BASE: POSTGRES!.replace(/\/[^/?]*(\?|$)/, '/{nom}$1'), SUFFIXE: suffixe } : {});
+    r = jouer(dossier, surPostgres ? { BASE: POSTGRES!.replace(/\/[^/?]*(\?|$)/, '/{nom}$1'), SUFFIXE: suffixe } : {});
   }, 900_000);
 
   afterAll(() => {

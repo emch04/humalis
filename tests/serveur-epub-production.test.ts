@@ -63,9 +63,9 @@ describe('l’attaque EPUB contre un serveur produit lancé par « npm start » 
       'plafond.epub': epubPiege({ paquet: balisesOuvertes('item', 300_000) }),
     };
     for (const [nom, octets] of Object.entries(fichiers)) writeFileSync(join(livres, nom), octets);
-    const port = 7300 + (process.pid % 90);
+    // Sans port : le script en demande un libre au système, et attend la ligne « prêt » de son propre serveur.
     try {
-      r = JSON.parse(execFileSync('node', [new URL('./serveur-epub-production.mjs', import.meta.url).pathname, dossier, livres, String(port)], { encoding: 'utf8', stdio: 'pipe', timeout: 600_000 }).trim().split('\n').at(-1)!) as Releve;
+      r = JSON.parse(execFileSync('node', [new URL('./serveur-epub-production.mjs', import.meta.url).pathname, dossier, livres], { encoding: 'utf8', stdio: 'pipe', timeout: 600_000 }).trim().split('\n').at(-1)!) as Releve;
     } catch (erreur) {
       const releve = JSON.parse(String((erreur as { stdout?: unknown }).stdout ?? '').trim().split('\n').at(-1) || '{}') as Releve;
       throw new Error(String(releve.erreur ?? (erreur as { stderr?: unknown }).stderr ?? erreur));

@@ -132,7 +132,7 @@ function texteJs(parties: PartiesTexte, contexte: ContexteJs, langue?: string): 
     if (formater) return `\${${formater(chemin(p.variable, contexte))}}`;
     const type = contexte.types.get(p.variable);
     // Un vrai ou faux s'écrit en français, comme sur les autres cibles.
-    if (type?.genre === 'booleen') return `\${${chemin(p.variable, contexte)} ? 'vrai' : 'faux'}`;
+    if (type?.genre === 'booleen' || p.booleen) return `\${${chemin(p.variable, contexte)} ? 'vrai' : 'faux'}`;
     return type?.genre === 'liste' ? `\${${chemin(p.variable, contexte)}.join(', ')}` : `\${${chemin(p.variable, contexte)}}`;
   });
   return `\`${morceaux.join('')}\``;
@@ -496,7 +496,7 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
           if (p.expression) return v === null || v === undefined ? '' : String(v);
           if (p.variable.includes('.') && env.lire(p.variable.split('.')[0]) === null) return '';
           // Un vrai ou faux en français, comme le script (même type lu).
-          if (env.types.get(p.variable)?.genre === 'booleen' && typeof v === 'boolean') return v ? 'vrai' : 'faux';
+          if ((env.types.get(p.variable)?.genre === 'booleen' || p.booleen) && typeof v === 'boolean') return v ? 'vrai' : 'faux';
           return env.types.get(p.variable)?.genre === 'liste' && Array.isArray(v) ? v.join(', ') : String(v);
         })
         .join('');

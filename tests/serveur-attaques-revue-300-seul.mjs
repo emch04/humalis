@@ -1,13 +1,15 @@
 // La revue de sécurité de la 3.0.0 (17 novembre 2026), sur un serveur produit et lancé pour de vrai :
 //   node serveur-attaques-revue-300-seul.mjs <dossier du serveur produit> [port de départ]
+// Sans port de départ, le système choisit des ports libres (tests/aide-ports.ts).
 // DATABASE_URL (ou HUMALIS_BASE) choisit la base ; sans elle, tout reste en mémoire. La dernière ligne écrite est un
 // relevé JSON : ce que chaque essai a obtenu.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
+import { attendrePret, portsLibres } from './aide-ports.ts';
 
 const dossier = process.argv[2];
-const depart = Number(process.argv[3] ?? 4811);
+const [portServeur, portTemoin] = process.argv[3] ? [Number(process.argv[3]), Number(process.argv[3]) + 1] : await portsLibres(2);
 const MOT_DE_PASSE = 'Essai-Solide-2026!';
 const SECRET_SMTP = 'Secret-Du-Serveur-Envoi-2026';
 const pause = (ms) => new Promise((p) => setTimeout(p, ms));
@@ -60,13 +62,17 @@ const faux = createServer((socket) => {
       else socket.write('250 bien\r\n');
     }
   });
-}).listen(depart + 2, '127.0.0.1');
+}).listen(0, '127.0.0.1');
+await new Promise((pret) => faux.once('listening', pret));
+const portFaux = faux.address().port;
 
 // Comme « npm start » : NODE_ENV n'est pas réglé (vitest le règle à « test »).
 const { NODE_ENV: _sansNodeEnv, ...environnement } = process.env;
 const commun = { JWT_SECRET: 'x'.repeat(40), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: MOT_DE_PASSE };
 const enfants = [];
 const journaux = [];
+/** Chaque serveur lancé écrit « prêt » quand il écoute : un port pris l'arrête, et l'essai échoue aussitôt. */
+const prets = new Map();
 const lancer = (port, env) => {
   const e = spawn('node', ['dist/src/demarrer.js'], { cwd: dossier, env: { ...environnement, ...commun, ...env, PORT: String(port) } });
   const journal = { texte: '' };
@@ -74,9 +80,13 @@ const lancer = (port, env) => {
   e.stderr.on('data', (d) => (journal.texte += d));
   enfants.push(e);
   journaux.push(journal);
+  const ecoute = attendrePret(e, 'le serveur du port ' + port);
+  ecoute.catch(() => undefined);
+  prets.set('http://127.0.0.1:' + port, ecoute);
   return 'http://127.0.0.1:' + port;
 };
 const pret = async (base) => {
+  await prets.get(base);
   // Jusqu'à une minute : quand beaucoup d'essais tournent ensemble, un serveur met plus de temps à démarrer.
   for (let i = 0; i < 400; i++) {
     if (await fetch(base + '/sante').then((x) => x.ok, () => false)) return;
@@ -89,7 +99,7 @@ const connecter = async (base) => ({ ...json, authorization: 'Bearer ' + (await 
 const r = {};
 try {
   // Le serveur : ses e-mails partent vers un serveur d'envoi lointain, avec un identifiant et un mot de passe du .env.
-  const base = lancer(depart, {
+  const base = lancer(portServeur, {
     HUMALIS_LIMITE_API: '100000',
     ENCRYPTION_KEY: randomBytes(32).toString('base64'),
     HUMALIS_ADRESSE_SITE: 'https://site.essai.test',
@@ -100,7 +110,7 @@ try {
     HUMALIS_EMAILS_MOT_DE_PASSE: SECRET_SMTP,
   });
   // Le témoin des limites : un serveur seul, lancé de la même façon, limite bien les requêtes venues de cette machine.
-  const limite = lancer(depart + 1, { HUMALIS_LIMITE_API: '5', DATABASE_URL: '', HUMALIS_BASE: '' });
+  const limite = lancer(portTemoin, { HUMALIS_LIMITE_API: '5', DATABASE_URL: '', HUMALIS_BASE: '' });
   await pret(base);
   await pret(limite);
   const A = await connecter(base);
@@ -120,7 +130,7 @@ try {
     const regler = (cle, value) => fetch(base + '/auth/cles/' + cle, { method: 'PUT', headers: A, body: JSON.stringify({ value }) }).then((x) => x.status);
     r.coffreLu = JSON.stringify(await (await fetch(base + '/auth/cles', { headers: A })).json()).includes(SECRET_SMTP);
     r.changerHote = await regler('HUMALIS_EMAILS_HOTE', '127.0.0.1');
-    r.changerPort = await regler('HUMALIS_EMAILS_PORT', String(depart + 2));
+    r.changerPort = await regler('HUMALIS_EMAILS_PORT', String(portFaux));
     await fetch(base + '/auth/forgot-password', { method: 'POST', headers: json, body: JSON.stringify({ email: 'admin@essai.test' }) });
     for (let i = 0; i < 40 && presentes.length === 0; i++) await pause(150);
     r.motDePasseSmtpPresente = presentes.some((p) => p.includes(SECRET_SMTP));

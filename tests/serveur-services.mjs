@@ -1,4 +1,5 @@
 // Trois services produits, lancés pour de vrai, qui se parlent : node serveur-services.mjs <dossier du projet produit> [port de départ].
+// Sans port de départ, le système choisit des ports libres.
 // ENTREE=1 : tout passe par le relais « entree », une seule adresse.
 import { execFileSync, spawn } from 'node:child_process';
 import { createPrivateKey, generateKeyPairSync, sign as signer } from 'node:crypto';
@@ -7,6 +8,7 @@ import { createServer } from 'node:https';
 import assert from 'node:assert/strict';
 // L'identifiant d'une clé et l'entrée étiquetée : les mêmes que la signature entre services du code produit.
 import { entreeSignee, idDeCle } from '../src/crypto/enveloppe.ts';
+import { attendrePret, portsLibres } from './aide-ports.ts';
 const racine = process.argv[2];
 // COMPOSITE=1 : le projet est produit avec les packs de sécurité qui font les jetons composites (C4) ; la clé des jetons
 // est un JWK ML-DSA-65-ES256, et le jeton reste côté serveur.
@@ -30,9 +32,12 @@ const publiques = (c) => b64(c.ec.publicKey) + ',' + b64(c.ml.publicKey);
 // la politique par défaut d'un projet neuf.
 const ancienneDeCommandes = paire();
 const revoqueeDeCommandes = paire();
-const depart = Number(process.argv[3] ?? 4611);
-const ports = { comptes: depart, catalogue: depart + 1, commandes: depart + 2 };
-const portEntree = depart + 3;
+// Sans port de départ, le système choisit des ports libres (tests/aide-ports.ts) : services, relais, suivi, démarrages.
+const libres = process.argv[3] ? Array.from({ length: 10 }, (_, i) => Number(process.argv[3]) + i) : await portsLibres(6);
+const ports = { comptes: libres[0], catalogue: libres[1], commandes: libres[2] };
+const portEntree = libres[3];
+const portSuivi = libres[4];
+const portDemarrages = process.argv[3] ? libres[9] : libres[5];
 // Un faux système de suivi des erreurs, en HTTPS, avec un certificat fait pour l'essai (que le service des comptes accepte).
 const tls = racine + '/tls';
 mkdirSync(tls, { recursive: true });
@@ -45,7 +50,7 @@ const suivi = createServer({ key: readFileSync(tls + '/cle.pem'), cert: readFile
     rapports.push({ chemin: req.url, entetes: req.headers, corps });
     res.end('{}');
   });
-}).listen(depart + 4, '127.0.0.1');
+}).listen(portSuivi, '127.0.0.1');
 const commun = {
   // Chaque service a sa paire de clés : sa clé privée dans son .env, sa clé publique chez les autres.
   ...Object.fromEntries(Object.entries(clesDesServices).map(([nom, cle]) => ['HUMALIS_SERVICE_' + nom.toUpperCase() + '_CLE', publiques(cle)])),
@@ -56,7 +61,7 @@ const commun = {
 };
 const env = {
   comptes: {
-    JWT_SECRET: 'j'.repeat(40), HUMALIS_COMPTES_CLE_PRIVEE: COMPOSITE ? jwk64(clesComposites.privateJwk) : b64(privateKey), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: 'Essai-Solide-2026!', ERREURS_ADRESSE: 'https://127.0.0.1:' + (depart + 4) + '/envoi', ERREURS_CLE: 'cle-de-suivi', NODE_EXTRA_CA_CERTS: tls + '/certificat.pem',
+    JWT_SECRET: 'j'.repeat(40), HUMALIS_COMPTES_CLE_PRIVEE: COMPOSITE ? jwk64(clesComposites.privateJwk) : b64(privateKey), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: 'Essai-Solide-2026!', ERREURS_ADRESSE: 'https://127.0.0.1:' + (portSuivi) + '/envoi', ERREURS_CLE: 'cle-de-suivi', NODE_EXTRA_CA_CERTS: tls + '/certificat.pem',
     // Avec les jetons composites, tout le projet est hybride (les sessions se lisent chez « comptes ») ; la transition
     // est éprouvée par le passage classique.
     ...(COMPOSITE ? {} : { HUMALIS_SERVICE_COMMANDES_CLE: b64(clesDesServices.commandes.ec.publicKey), HUMALIS_SECURITE_POLITIQUE: 'transition', HUMALIS_SECURITE_TRANSITION_JUSQUA: '2099-01-01' }),
@@ -72,12 +77,15 @@ const env = {
 };
 const enfants = [];
 const journaux = {};
+/** Chaque processus lancé écrit « prêt » quand il écoute : un port pris l'arrête, et l'essai échoue aussitôt. */
+const prets = [];
 for (const nom of Object.keys(ports)) {
   const e = spawn('node', ['dist/src/demarrer.js'], { cwd: racine + '/' + nom, env: { ...process.env, ...commun, ...env[nom], HUMALIS_SERVICE_CLE_PRIVEE: privees(clesDesServices[nom]), PORT: String(ports[nom]), ...(process.env.BASE?.startsWith('/') ? { HUMALIS_BASE: process.env.BASE + '/' + nom + '.sqlite' } : process.env.BASE ? { DATABASE_URL: process.env.BASE.replace('{nom}', 'services_' + nom) } : {}) } });
   journaux[nom] = '';
   e.stdout.on('data', (d) => (journaux[nom] += d));
   e.stderr.on('data', (d) => (journaux[nom] += d));
   enfants.push(e);
+  prets.push(attendrePret(e, nom));
 }
 if (process.env.ENTREE) {
   const e = spawn('node', ['entree.mjs'], { cwd: racine + '/entree', env: { ...process.env, ...commun, PORT: String(portEntree) } });
@@ -85,9 +93,13 @@ if (process.env.ENTREE) {
   e.stdout.on('data', (d) => (journaux.entree += d));
   e.stderr.on('data', (d) => (journaux.entree += d));
   enfants.push(e);
+  prets.push(attendrePret(e, 'le relais « entree »'));
 }
+const tousPrets = Promise.all(prets);
+tousPrets.catch(() => undefined);
 const url = (nom, chemin) => (process.env.ENTREE ? 'http://127.0.0.1:' + portEntree : 'http://127.0.0.1:' + ports[nom]) + chemin;
 const attendre = async () => {
+  await tousPrets;
   for (const nom of Object.keys(ports)) {
     // Jusqu'à une minute : quand beaucoup d'essais tournent ensemble, un serveur met plus de temps à démarrer.
     for (let i = 0; i < 400; i++) {
@@ -316,7 +328,7 @@ try {
   // la politique hybride (celle par défaut) sans la clé ML-DSA de ce service, une transition sans date de fin.
   // « attendu » : le service démarre normalement ; il est arrêté dès que cette ligne apparaît dans son journal.
   const demarrer = (plus, attendu) => new Promise((resoudre) => {
-    const e = spawn('node', ['dist/src/demarrer.js'], { cwd: racine + '/commandes', env: { ...process.env, ...commun, HUMALIS_SERVICE_CLE_PRIVEE: privees(clesDesServices.commandes), PORT: String(depart + 9), ...plus } });
+    const e = spawn('node', ['dist/src/demarrer.js'], { cwd: racine + '/commandes', env: { ...process.env, ...commun, HUMALIS_SERVICE_CLE_PRIVEE: privees(clesDesServices.commandes), PORT: String(portDemarrages), ...plus } });
     let sortie = '';
     const lire = (d) => {
       sortie += d;

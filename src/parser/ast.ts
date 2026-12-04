@@ -1863,6 +1863,8 @@ export interface Bloc {
 export interface Element {
   type: 'Element';
   element: NomElement;
+  /** Écrit par Humalis lui-même (la barre d'une réunion, la sonnerie d'un appel) : son nom ne se mêle pas à ceux de la page. */
+  interne?: true;
   contenu: Expression;
   styles: Style[];
   /** Niveau explicite d'un sous-titre, entre 2 et 6. */
@@ -2091,6 +2093,8 @@ export type GenreEvenement =
 
 export interface Evenement {
   type: 'Evenement';
+  /** Écrit par Humalis lui-même : il ne vise que des éléments internes, et un clic de la page ne vise jamais ceux-ci. */
+  interne?: true;
   /** « menu de l'application "Fichier" » : le menu et le titre de la commande. */
   menuApplication?: string;
   titreCommande?: string;

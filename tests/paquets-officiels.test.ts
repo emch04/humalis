@@ -125,7 +125,9 @@ describe('@humalis/validation — compilation, exécution, C et encapsulation', 
       'tel1=true',
       'tel0=false',
       'mdp1=true',
-      'bilan=false|Ajoutez au moins une majuscule.',
+      // Le champ vrai ou faux d'une fiche s'écrit en français dans un texte (4 déc. 2026) ; un appel de fonction écrit
+      // dans un texte (« {est_non_vide(…)} », plus haut) donne encore « true » : pas encore traité.
+      'bilan=faux|Ajoutez au moins une majuscule.',
     ]);
   });
 

@@ -401,7 +401,7 @@ function texteTS(parties: PartiesTexte, contexte: Contexte, langue?: string): st
     const type = contexte.types.get(p.variable);
     if (type?.genre === 'liste') return `\${${chemin}.join(', ')}`;
     // Un vrai ou faux s'écrit en français, comme sur les autres cibles.
-    if (type?.genre === 'booleen') return `\${${chemin} ? 'vrai' : 'faux'}`;
+    if (type?.genre === 'booleen' || p.booleen) return `\${${chemin} ? 'vrai' : 'faux'}`;
     // Une valeur peut-être absente (« reglage?.boutique », une variable « = rien ») : rien, plutôt que « undefined ».
     return chemin.includes('?.') || contexte.facultatives?.has(premier) ? `\${${chemin} ?? ''}` : `\${${chemin}}`;
   });
