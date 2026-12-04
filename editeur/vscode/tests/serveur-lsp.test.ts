@@ -56,7 +56,7 @@ describe('ServeurLangage', () => {
     const { demander } = demarrer();
     const { result } = demander('initialize', { processId: null, rootUri: null, capabilities: {} });
     expect(result.capabilities).toMatchObject({
-      textDocumentSync: 1,
+      textDocumentSync: 2,
       hoverProvider: true,
       definitionProvider: true,
       documentSymbolProvider: true,
@@ -195,5 +195,31 @@ describe('ServeurLangage', () => {
     const { notifier, code } = demarrer();
     notifier('exit');
     expect(code()).toBe(1);
+  });
+
+  it('applique les changements incrémentaux (range + text) dans textDocument/didChange', () => {
+    const { recus, demander, notifier } = demarrer();
+    expect(demander('initialize', {}).result.capabilities.textDocumentSync).toBe(2);
+    ouvrir(notifier, URI, 'page "accueil" :\n    titre "Bonjour"\n    texte "Ok"\n');
+    // Remplace "Ok" par "Salut" (ligne 2, col 11..13) puis supprime le guillemet fermant (col 16..17)
+    notifier('textDocument/didChange', {
+      textDocument: { uri: URI, version: 2 },
+      contentChanges: [
+        { range: { start: { line: 2, character: 11 }, end: { line: 2, character: 13 } }, text: 'Salut' },
+        { range: { start: { line: 2, character: 16 }, end: { line: 2, character: 17 } }, text: '' },
+      ],
+    });
+    const diag = recus.filter((m) => m.method === 'textDocument/publishDiagnostics').at(-1)!;
+    expect(diag.params.diagnostics).toHaveLength(1);
+    expect(diag.params.diagnostics[0].message).toContain('guillemet manquant');
+    // Répare le guillemet de façon incrémentale
+    notifier('textDocument/didChange', {
+      textDocument: { uri: URI, version: 3 },
+      contentChanges: [
+        { range: { start: { line: 2, character: 16 }, end: { line: 2, character: 16 } }, text: '"' },
+      ],
+    });
+    const repar = recus.filter((m) => m.method === 'textDocument/publishDiagnostics').at(-1)!;
+    expect(repar.params.diagnostics).toEqual([]);
   });
 });

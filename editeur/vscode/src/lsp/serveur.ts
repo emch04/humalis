@@ -75,6 +75,28 @@ const GENRES_SYMBOLE: Record<GenreSymboleDocument, number> = {
   role: 11,
 };
 
+const offsetDe = (texte: string, pos: PositionLsp): number => {
+  let ligne = 0;
+  let i = 0;
+  while (ligne < pos.line && i < texte.length) {
+    if (texte.charCodeAt(i++) === 10) ligne++;
+  }
+  return Math.min(texte.length, i + Math.max(0, pos.character));
+};
+
+const appliquerChangements = (source: string, changements: { range?: { start: PositionLsp; end: PositionLsp }; text: string }[]): string => {
+  let resultat = source;
+  for (const c of changements) {
+    if (!c.range) {
+      resultat = c.text.replace(/\r\n?/g, '\n');
+    } else {
+      const debut = offsetDe(resultat, c.range.start);
+      const fin = offsetDe(resultat, c.range.end);
+      resultat = resultat.slice(0, debut) + c.text.replace(/\r\n?/g, '\n') + resultat.slice(fin);
+    }
+  }
+  return resultat;
+};
 const cheminDe = (uri: string): string | undefined => {
   try {
     return uri.startsWith('file:') ? fileURLToPath(uri) : undefined;
@@ -178,7 +200,7 @@ export class ServeurLangage {
         this.symbolesAPlat = capacites?.documentSymbol !== undefined && capacites.documentSymbol.hierarchicalDocumentSymbolSupport !== true;
         return {
           capabilities: {
-            textDocumentSync: 1,
+            textDocumentSync: 2,
             hoverProvider: true,
             definitionProvider: true,
             referencesProvider: true,
@@ -210,8 +232,11 @@ export class ServeurLangage {
         this.publier(params.textDocument.uri);
         return undefined;
       case 'textDocument/didChange': {
-        const changements = params.contentChanges as { text: string }[];
-        if (changements.length > 0) this.garder(params.textDocument.uri, changements[changements.length - 1].text);
+        const changements = params.contentChanges as { range?: { start: PositionLsp; end: PositionLsp }; text: string }[];
+        if (changements.length > 0) {
+          const actuel = this.documents.get(params.textDocument.uri) ?? '';
+          this.garder(params.textDocument.uri, appliquerChangements(actuel, changements));
+        }
         this.publier(params.textDocument.uri);
         return undefined;
       }

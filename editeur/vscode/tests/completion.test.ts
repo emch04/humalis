@@ -217,6 +217,21 @@ describe('completer : les valeurs', () => {
     const c = completerA(source);
     expect(libelles(c)).toEqual(['nom', 'prix', 'id']);
   });
+
+  it('après « p. » : déduit le type de p (boucle sur route, fiche, paramètre) et ne propose que ses champs', () => {
+    const deuxDonnees =
+      'serveur "s" :\n    donnée produit :\n        nom : texte\n        prix : nombre\n    donnée client :\n        email : texte\n        ville : texte\n    route "produits" :\n        tout le monde peut lire produit\n\n';
+    const boucle =
+      deuxDonnees +
+      'page "a" :\n    variable produits = []\n    quand la page se charge :\n        envoyer requete vers "produits" dans produits\n    pour chaque p dans produits :\n        texte p.‸';
+    expect(libelles(completerA(boucle))).toEqual(['nom', 'prix', 'id']);
+
+    const ficheLit = deuxDonnees + 'page "a" :\n    variable c = fiche avec pseudo "a" et score 10\n    texte c.‸';
+    expect(libelles(completerA(ficheLit))).toEqual(['pseudo', 'score']);
+
+    const paramFn = deuxDonnees + 'fonction afficherClient avec u (client) :\n    afficher u.‸';
+    expect(libelles(completerA(paramFn))).toEqual(['email', 'ville', 'id']);
+  });
 });
 
 describe('completer : la table', () => {
