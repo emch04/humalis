@@ -149,6 +149,9 @@ function decoderPng(octets: Uint8Array, fichier: string): ImageLineaire {
     const fin = debut + longueur;
     if (fin + 4 > octets.byteLength) break;
     if (nom === 'IHDR') {
+      if (longueur < 13 || octets[debut + 10] !== 0 || octets[debut + 11] !== 0) {
+        throw new Error(`« ${fichier} » : en-tête IHDR PNG invalide.`);
+      }
       largeur = vue.getUint32(debut, false);
       hauteur = vue.getUint32(debut + 4, false);
       profondeur = octets[debut + 8]!;
@@ -173,6 +176,9 @@ function decoderPng(octets: Uint8Array, fichier: string): ImageLineaire {
     throw new Error(`« ${fichier} » fait ${largeur}×${hauteur} pixels : un ciel mesure au plus ${LARGEUR_MAX_CIEL}×${HAUTEUR_MAX_CIEL} pixels.`);
   }
 
+  if (typeCouleur === 3 && (!palette || palette.length < 3)) {
+    throw new Error(`« ${fichier} » : image PNG indexée sans palette valide.`);
+  }
   const compresse = new Uint8Array(idats.reduce((s, c) => s + c.byteLength, 0));
   let off = 0;
   for (const c of idats) {
@@ -182,12 +188,18 @@ function decoderPng(octets: Uint8Array, fichier: string): ImageLineaire {
   const octetsParCanal = profondeur / 8;
   const bpp = canaux * octetsParCanal;
   const stride = largeur * bpp;
-  const brut = decompresserPng(compresse, hauteur * (1 + stride), fichier);
-  if (brut.byteLength < hauteur * (1 + stride)) throw new Error(`« ${fichier} » : données PNG tronquées.`);
+  const attendu = hauteur * (1 + stride);
+  // Taux maximal théorique DEFLATE ≈ 1032:1 (RFC 1951) : évite d'allouer >1 Go pour un flux piégé minuscule.
+  if (attendu > Math.max(8192, compresse.byteLength * 1100)) {
+    throw new Error(`« ${fichier} » : données PNG tronquées.`);
+  }
+  const brut = decompresserPng(compresse, attendu, fichier);
+  if (brut.byteLength < attendu) throw new Error(`« ${fichier} » : données PNG tronquées.`);
 
   const decomp = new Uint8Array(hauteur * stride);
   for (let y = 0; y < hauteur; y++) {
     const filtre = brut[y * (1 + stride)]!;
+    if (filtre > 4) throw new Error(`« ${fichier} » : filtre PNG inconnu (${filtre}).`);
     const srcBase = y * (1 + stride) + 1;
     const dstBase = y * stride;
     for (let i = 0; i < stride; i++) {
@@ -246,12 +258,18 @@ const ZIGZAG = [
 
 interface TableHuffman {
   codes: Map<number, number>;
-  longueurs: number[];
+  longueurMin: number;
 }
 
 /** Les dimensions maximales d'un ciel panoramique (HDR, PNG, JPEG) : une image équirectangulaire de 16 K. */
 const LARGEUR_MAX_CIEL = 16384;
 const HAUTEUR_MAX_CIEL = 8192;
+const COS_IDCT = Float64Array.from({ length: 64 }, (_, idx) => {
+  const x = idx & 7;
+  const u = idx >> 3;
+  const cu = u === 0 ? 1 / Math.SQRT2 : 1;
+  return cu * Math.cos(((2 * x + 1) * u * Math.PI) / 16) * 0.5;
+});
 
 /** Les données PNG décompressées, jamais plus que l'image n'en demande : une bombe de décompression est refusée. */
 function decompresserPng(compresse: Uint8Array, attendu: number, fichier: string): Buffer {
@@ -267,46 +285,36 @@ function decompresserPng(compresse: Uint8Array, attendu: number, fichier: string
 
 function construireHuffman(comptes: Uint8Array, symboles: Uint8Array): TableHuffman {
   const codes = new Map<number, number>();
-  const longueurs: number[] = [];
+  let longueurMin = 17;
   let code = 0;
   let k = 0;
   for (let len = 1; len <= 16; len++) {
     const n = comptes[len - 1]!;
+    if (n > 0 && len < longueurMin) longueurMin = len;
     for (let i = 0; i < n; i++) {
       codes.set((len << 16) | code, symboles[k++]!);
       code++;
     }
     code <<= 1;
-    longueurs.push(n);
   }
-  return { codes, longueurs };
+  return { codes, longueurMin: longueurMin <= 16 ? longueurMin : 1 };
 }
 
-function idct8x8(bloc: Float32Array): Float32Array {
-  const temp = new Float32Array(64);
-  const sortie = new Float32Array(64);
-  const invSqrt2 = 1 / Math.SQRT2;
+function idct8x8(bloc: Float32Array, temp: Float32Array, sortie: Float32Array): void {
   for (let y = 0; y < 8; y++) {
     for (let x = 0; x < 8; x++) {
       let somme = 0;
-      for (let u = 0; u < 8; u++) {
-        const cu = u === 0 ? invSqrt2 : 1;
-        somme += cu * bloc[y * 8 + u]! * Math.cos(((2 * x + 1) * u * Math.PI) / 16);
-      }
-      temp[y * 8 + x] = somme * 0.5;
+      for (let u = 0; u < 8; u++) somme += bloc[y * 8 + u]! * COS_IDCT[u * 8 + x]!;
+      temp[y * 8 + x] = somme;
     }
   }
   for (let x = 0; x < 8; x++) {
     for (let y = 0; y < 8; y++) {
       let somme = 0;
-      for (let v = 0; v < 8; v++) {
-        const cv = v === 0 ? invSqrt2 : 1;
-        somme += cv * temp[v * 8 + x]! * Math.cos(((2 * y + 1) * v * Math.PI) / 16);
-      }
-      sortie[y * 8 + x] = Math.max(0, Math.min(255, somme * 0.5 + 128));
+      for (let v = 0; v < 8; v++) somme += temp[v * 8 + x]! * COS_IDCT[v * 8 + y]!;
+      sortie[y * 8 + x] = Math.max(0, Math.min(255, somme + 128));
     }
   }
-  return sortie;
 }
 
 function decoderJpeg(octets: Uint8Array, fichier: string): ImageLineaire {
@@ -335,6 +343,7 @@ function decoderJpeg(octets: Uint8Array, fichier: string): ImageLineaire {
     if (marqueur === 0x01 || (marqueur >= 0xd0 && marqueur <= 0xd7)) continue;
     if (pos + 2 > octets.byteLength) break;
     const len = (octets[pos]! << 8) | octets[pos + 1]!;
+    if (len < 2) throw new Error(`« ${fichier} » : longueur de marqueur JPEG invalide.`);
     const fin = pos + len;
     if (fin > octets.byteLength) break;
 
@@ -344,6 +353,7 @@ function decoderJpeg(octets: Uint8Array, fichier: string): ImageLineaire {
         const info = octets[p++]!;
         const prec = info >> 4;
         const id = info & 15;
+        if (id > 3 || p + (prec ? 128 : 64) > fin) throw new Error(`« ${fichier} » : table de quantification JPEG invalide.`);
         const table = new Uint16Array(64);
         for (let i = 0; i < 64; i++) table[i] = prec ? (octets[p++]! << 8) | octets[p++]! : octets[p++]!;
         dqt[id] = table;
@@ -351,6 +361,7 @@ function decoderJpeg(octets: Uint8Array, fichier: string): ImageLineaire {
     } else if (marqueur === 0xc4) {
       let p = pos + 2;
       while (p < fin) {
+        if (p + 17 > fin) throw new Error(`« ${fichier} » : table Huffman JPEG tronquée.`);
         const info = octets[p++]!;
         const classe = info >> 4;
         const id = info & 15;
@@ -358,6 +369,7 @@ function decoderJpeg(octets: Uint8Array, fichier: string): ImageLineaire {
         p += 16;
         let total = 0;
         for (const c of comptes) total += c;
+        if (classe > 1 || id > 3 || total > 256 || p + total > fin) throw new Error(`« ${fichier} » : table Huffman JPEG invalide.`);
         const symboles = octets.subarray(p, p + total);
         p += total;
         const table = construireHuffman(comptes, symboles);
@@ -365,10 +377,12 @@ function decoderJpeg(octets: Uint8Array, fichier: string): ImageLineaire {
         else huffAc[id] = table;
       }
     } else if (marqueur === 0xdd) {
+      if (len < 4) throw new Error(`« ${fichier} » : marqueur DRI JPEG invalide.`);
       intervalleRedemarrage = (octets[pos + 2]! << 8) | octets[pos + 3]!;
     } else if (marqueur === 0xc2) {
       throw new Error(`« ${fichier} » est un JPEG progressif : enregistrez-le en JPEG standard (baseline), en .png ou en .hdr.`);
     } else if (marqueur === 0xc0) {
+      if (len < 8 || composantes.length > 0) throw new Error(`« ${fichier} » : en-tête d’image JPEG invalide.`);
       hauteur = (octets[pos + 3]! << 8) | octets[pos + 4]!;
       largeur = (octets[pos + 5]! << 8) | octets[pos + 6]!;
       const nComp = octets[pos + 7]!;
@@ -382,13 +396,15 @@ function decoderJpeg(octets: Uint8Array, fichier: string): ImageLineaire {
         const ech = octets[p++]!;
         const qt = octets[p++]!;
         // Un facteur nul rendait la largeur d'un bloc nulle : la conversion bouclait sans fin.
-        if (ech >> 4 < 1 || ech >> 4 > 4 || (ech & 15) < 1 || (ech & 15) > 4) {
+        if (ech >> 4 < 1 || ech >> 4 > 4 || (ech & 15) < 1 || (ech & 15) > 4 || qt > 3) {
           throw new Error(`« ${fichier} » : facteur d’échantillonnage JPEG invalide (${ech >> 4}×${ech & 15}, de 1 à 4 attendu).`);
         }
         composantes.push({ id, h: ech >> 4, v: ech & 15, qt, dc: 0, ac: 0, pred: 0 });
       }
     } else if (marqueur === 0xda) {
+      if (len < 3) throw new Error(`« ${fichier} » : marqueur SOS JPEG invalide.`);
       const nComp = octets[pos + 2]!;
+      if (nComp < 1 || nComp > 4 || pos + 3 + 2 * nComp > fin) throw new Error(`« ${fichier} » : marqueur SOS JPEG tronqué.`);
       let p = pos + 3;
       for (let i = 0; i < nComp; i++) {
         const id = octets[p++]!;
@@ -450,11 +466,30 @@ function decoderJpeg(octets: Uint8Array, fichier: string): ImageLineaire {
 
   const maxH = Math.max(...composantes.map((c) => c.h));
   const maxV = Math.max(...composantes.map((c) => c.v));
+  const sommeHv = composantes.reduce((s, c) => s + c.h * c.v, 0);
+  if (sommeHv > 16 || composantes.some((c) => maxH % c.h !== 0 || maxV % c.v !== 0)) {
+    throw new Error(`« ${fichier} » : échantillonnage JPEG incohérent.`);
+  }
   const mcuL = maxH * 8;
   const mcuH = maxV * 8;
   const nbMcuX = Math.ceil(largeur / mcuL);
   const nbMcuY = Math.ceil(hauteur / mcuH);
+  let minBitsMcu = 0;
+  for (const comp of composantes) {
+    const qt = dqt[comp.qt];
+    const dcT = huffDc[comp.dc];
+    const acT = huffAc[comp.ac];
+    if (!qt || !dcT || !acT) throw new Error(`« ${fichier} » : tables JPEG manquantes.`);
+    minBitsMcu += comp.h * comp.v * (dcT.longueurMin + acT.longueurMin);
+  }
+  // Chaque bloc 8×8 consomme au moins minBitsMcu/(h*v) bits : évite d'allouer >1 Go sur un flux trop court.
+  if (nbMcuX * nbMcuY * minBitsMcu > (octets.byteLength - debutFlux) * 8) {
+    throw new Error(`« ${fichier} » : image JPEG tronquée (les données s’arrêtent avant la fin de l’image).`);
+  }
   const plans = composantes.map(() => new Float32Array(largeur * hauteur));
+  const zz = new Float32Array(64);
+  const idctTemp = new Float32Array(64);
+  const bloc = new Float32Array(64);
   let compteMcu = 0;
 
   for (let my = 0; my < nbMcuY; my++) {
@@ -466,16 +501,15 @@ function decoderJpeg(octets: Uint8Array, fichier: string): ImageLineaire {
       compteMcu++;
       for (let ci = 0; ci < composantes.length; ci++) {
         const comp = composantes[ci]!;
-        const qt = dqt[comp.qt];
-        const dcT = huffDc[comp.dc];
-        const acT = huffAc[comp.ac];
-        if (!qt || !dcT || !acT) throw new Error(`« ${fichier} » : tables JPEG manquantes.`);
+        const qt = dqt[comp.qt]!;
+        const dcT = huffDc[comp.dc]!;
+        const acT = huffAc[comp.ac]!;
         const plan = plans[ci]!;
         const echX = maxH / comp.h;
         const echY = maxV / comp.v;
         for (let by = 0; by < comp.v; by++) {
           for (let bx = 0; bx < comp.h; bx++) {
-            const zz = new Float32Array(64);
+            zz.fill(0);
             const tDc = lireSymbole(dcT);
             comp.pred += etendre(lireBits(tDc), tDc);
             zz[0] = comp.pred * qt[0]!;
@@ -490,7 +524,7 @@ function decoderJpeg(octets: Uint8Array, fichier: string): ImageLineaire {
               if (taille > 0) zz[ZIGZAG[idx]!] = etendre(lireBits(taille), taille) * qt[idx]!;
               idx++;
             }
-            const bloc = idct8x8(zz);
+            idct8x8(zz, idctTemp, bloc);
             for (let py = 0; py < 8; py++) {
               for (let px = 0; px < 8; px++) {
                 const v = bloc[py * 8 + px]!;

@@ -379,8 +379,10 @@ export function lireHterr(octets: Uint8Array, nom = 'terrain.hterr'): DonneesHte
     throw new Error(`« ${nom} » n’est pas un terrain converti par Humalis (signature HTER absente).`);
   }
   const longueurJson = vue.getUint32(8, true);
+  if (longueurJson === 0 || longueurJson > octets.byteLength - 12) {
+    throw new Error(`« ${nom} » : en-tête .hterr tronqué.`);
+  }
   const debut = 12 + longueurJson;
-  if (debut > octets.byteLength) throw new Error(`« ${nom} » : en-tête .hterr tronqué.`);
   let json: {
     colonnes: number;
     lignes: number;
@@ -398,16 +400,28 @@ export function lireHterr(octets: Uint8Array, nom = 'terrain.hterr'): DonneesHte
   } catch {
     throw new Error(`« ${nom} » : l’en-tête JSON du .hterr ne se lit pas.`);
   }
-  if (!json || typeof json !== 'object') throw new Error(`« ${nom} » : l’en-tête JSON du .hterr ne se lit pas.`);
+  if (!json || typeof json !== 'object' || Array.isArray(json)) {
+    throw new Error(`« ${nom} » : l’en-tête JSON du .hterr ne se lit pas.`);
+  }
+  if (!Number.isInteger(json.colonnes) || !Number.isInteger(json.lignes) ||
+      json.colonnes < 2 || json.colonnes > 8192 || json.lignes < 2 || json.lignes > 8192) {
+    throw new Error(`« ${nom} » : dimensions de terrain invalides (${String(json.colonnes)}×${String(json.lignes)}).`);
+  }
   const lireF32 = (plage: unknown): Float32Array => {
     const [off, count] = Array.isArray(plage) ? plage : [];
-    if (!Number.isSafeInteger(off) || !Number.isSafeInteger(count) || off < 0 || count < 0 || debut + off + count * 4 > octets.byteLength) {
+    if (!Number.isSafeInteger(off) || !Number.isSafeInteger(count) || off < 0 || count < 0 ||
+        off > octets.byteLength - debut || count * 4 > octets.byteLength - debut - off) {
       throw new Error(`« ${nom} » : une plage de valeurs du .hterr sort du fichier.`);
     }
     const out = new Float32Array(count);
     for (let i = 0; i < count; i++) out[i] = vue.getFloat32(debut + off + i * 4, true);
     return out;
   };
+  const hauteurs = lireF32(json.hauteurs);
+  const normales = lireF32(json.normales);
+  if (hauteurs.length < json.colonnes * json.lignes || normales.length < json.colonnes * json.lignes * 3) {
+    throw new Error(`« ${nom} » : grille de hauteurs ou normales du .hterr incomplète.`);
+  }
   return {
     colonnes: json.colonnes,
     lignes: json.lignes,
@@ -415,10 +429,10 @@ export function lireHterr(octets: Uint8Array, nom = 'terrain.hterr'): DonneesHte
     largeurDefaut: json.largeurDefaut,
     profondeurDefaut: json.profondeurDefaut,
     hauteurDefaut: json.hauteurDefaut,
-    origineDefaut: json.origineDefaut,
-    tailleTuile: json.tailleTuile ?? TAILLE_TUILE_DEFAUT,
-    hauteurs: lireF32(json.hauteurs),
-    normales: lireF32(json.normales),
+    origineDefaut: Array.isArray(json.origineDefaut) && json.origineDefaut.length >= 3 ? json.origineDefaut : [0, 0, 0],
+    tailleTuile: Math.min(512, Math.max(4, json.tailleTuile ?? TAILLE_TUILE_DEFAUT)),
+    hauteurs,
+    normales,
   };
 }
 
