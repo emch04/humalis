@@ -665,7 +665,7 @@ export interface Calcul {
 export type GenreElement = 'titre' | 'soustitre' | 'texte' | 'image' | 'bouton' | 'lien' | 'champ';
 
 /** Les éléments d'écran d'une ligne (plan 2026-10-30, chapitre 5). */
-export type GenreWidget = 'reunion' | 'icone' | 'badge' | 'avatar' | 'progression' | 'chargement' | 'etoiles' | 'compteur' | 'qr' | 'fichier' | 'audio' | 'video' | 'selecteurLangue' | 'signature' | 'vueWeb' | 'vueDocument';
+export type GenreWidget = 'reunion' | 'icone' | 'badge' | 'avatar' | 'progression' | 'chargement' | 'etoiles' | 'compteur' | 'qr' | 'fichier' | 'audio' | 'video' | 'selecteurLangue' | 'signature' | 'vueWeb' | 'vueDocument' | 'verificationHumaine';
 
 /**
  * Un texte écrit en clair dans chaque langue du site, la langue de base en
@@ -1383,6 +1383,8 @@ export type Valeur =
   | { type: 'erreurRequete'; variable: string }
   /** « mouvement est reduit » : la personne a demandé de réduire les animations. */
   | { type: 'mouvementReduit' }
+  /** « verification humaine » dans une action : le jeton du contrôle anti-robots de la page. */
+  | { type: 'jetonVerification' }
   | { type: 'themeSombre' }
   /** « theme est automatique » : le thème suit celui du système. */
   | { type: 'themeAutomatique' }

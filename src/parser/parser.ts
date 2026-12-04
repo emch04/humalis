@@ -2855,6 +2855,12 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     flux.avancer();
     return analyserElement(flux, { element: 'selecteurLangue', ligne: ligneEcran });
   }
+  // « verification humaine » en tête de ligne, seule ou suivie de « avec » : le contrôle anti-robots d'un formulaire.
+  if (estLeMot(flux.actuel(), 'verification') && estLeMot(flux.regarder(1), 'humaine') && (['FIN_LIGNE', 'FIN_FICHIER', 'DEDENT'].includes(flux.regarder(2).type) || estLeMot(flux.regarder(2), 'avec'))) {
+    flux.avancer();
+    flux.avancer();
+    return analyserElement(flux, { element: 'verificationHumaine', ligne: ligneEcran });
+  }
   const elementEcran = lireElementEcran(flux);
   if (elementEcran) return analyserElement(flux, { element: elementEcran, ligne: ligneEcran });
 
@@ -3327,7 +3333,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   }
   // « chargement » seul est un indicateur sans texte.
   let contenu: Expression = iconeSeule !== undefined ? { type: 'Chaine', parties: [], ligne: debut.ligne } :
-    (debut.valeur === 'chargement' && !commenceUneValeur(flux.actuel())) || debut.valeur === 'selecteurLangue'
+    (debut.valeur === 'chargement' && !commenceUneValeur(flux.actuel())) || debut.valeur === 'selecteurLangue' || debut.valeur === 'verificationHumaine'
       ? { type: 'Chaine', parties: [], ligne: debut.ligne }
       : analyserExpression(flux);
 
@@ -5155,6 +5161,13 @@ function analyserValeur(flux: FluxTokens): Expression {
   if (flux.verifier('MOT_CLE', 'rien')) {
     flux.avancer();
     return { type: 'Rien', ligne: token.ligne };
+  }
+
+  // « jeton = verification humaine » : le jeton du contrôle anti-robots de la page (« verification » seul reste un nom).
+  if (estLeMot(token, 'verification') && estLeMot(flux.regarder(1), 'humaine')) {
+    flux.avancer();
+    flux.avancer();
+    return { type: 'JetonVerification', ligne: token.ligne };
   }
 
   if (flux.verifier('PONCTUATION', '[')) {

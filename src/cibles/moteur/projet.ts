@@ -4,6 +4,7 @@
  */
 import { genreAdresse } from '../commun/bibliotheques-web.js';
 import { CHEMIN_RELAIS, RELAIS_APERCU_HTML, vuesDocument } from '../commun/vue-document.js';
+import { verificationDesEntetes, type ReglageVerification } from '../commun/verification-humaine.js';
 import { entetesDuSite, noteEntetes, peutEcrireLesEntetes } from '../commun/entetes-site.js';
 import { avecLangueDeRendu } from '../statique/valeurs.js';
 import { TRAVAILLEUR_NOTIFICATIONS } from '../serveur/logique.js';
@@ -71,6 +72,8 @@ export interface OptionsMoteur {
   adresse?: string;
   /** Les modules JavaScript (« utiliser module ») : leur nom de fichier et leur contenu. */
   externes?: Map<string, ModuleLu>;
+  /** « verification humaine » : le fournisseur choisi au déploiement, lu par la commande (HUMALIS_VERIFICATION_…). */
+  verification?: ReglageVerification;
   /** Le mode développement : les fichiers du projet ; chaque élément porte alors son fichier et sa ligne. */
   sources?: readonly string[];
   /** Ce que le compilateur a lu sur le serveur (voir lecture-construction.ts). */
@@ -128,6 +131,7 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
   const contexte: ContexteMoteur = {
     partages: application.partages,
     ...(bibliothequesVoisines.size ? { bibliothequesVoisines } : {}),
+    ...(options.verification ? { verification: options.verification } : {}),
     cle: `humalis:${simplifier(options.nom) || 'application'}`,
     fichiers: chemins,
     chemins,
@@ -570,7 +574,7 @@ document.title = ${traduit('Page introuvable')};
   }
   // « vue document … avec scripts » : la page relais, avec sa propre politique (ajoutée à _headers).
   if (vuesDocument(application).scripts) fichiers.set(`public/${CHEMIN_RELAIS}`, RELAIS_APERCU_HTML);
-  if (peutEcrireLesEntetes()) fichiers.set('public/_headers', entetesDuSite(fichiers, { apple: application.serveurs.some((x) => x.connexionApple) }));
+  if (peutEcrireLesEntetes()) fichiers.set('public/_headers', entetesDuSite(fichiers, { apple: application.serveurs.some((x) => x.connexionApple), ...verificationDesEntetes(fichiers, options.verification) }));
   return fichiers;
 }
 

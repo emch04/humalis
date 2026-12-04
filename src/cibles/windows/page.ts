@@ -874,7 +874,7 @@ export class GenerateurBloc implements HoteActions {
   private widget(n: Extract<NoeudVue, { type: 'widget' }>): string | undefined {
     if (!GLYPHES_WIDGETS.has(n.genre)) {
       // « vue web » : WebView2 n'est pas encore produit pour Windows (son moteur et son dossier de session à installer).
-      this.refuser(`« ${n.genre === 'selecteurLangue' ? 'selecteur de langue' : n.genre === 'vueWeb' ? 'vue web' : n.genre === 'vueDocument' ? 'vue document' : n.genre} »`);
+      this.refuser(`« ${n.genre === 'selecteurLangue' ? 'selecteur de langue' : n.genre === 'vueWeb' ? 'vue web' : n.genre === 'vueDocument' ? 'vue document' : n.genre === 'verificationHumaine' ? 'verification humaine' : n.genre} »`);
       return undefined;
     }
     let code: string;

@@ -42,6 +42,7 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
     case 'themeAutomatique':
       return { genre: 'booleen' };
     case 'erreurRequete':
+    case 'jetonVerification':
       return { genre: 'texte' };
     case 'liste':
       return { genre: 'liste', de: valeur.elements[0] ? typeDe(valeur.elements[0], contexte) : { genre: 'inconnu' } };

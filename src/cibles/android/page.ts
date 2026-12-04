@@ -1327,6 +1327,8 @@ export class GenerateurPage implements HoteActions {
         e.ligne(`VueWebHumalis(adresse = ${this.valeurs.t(contenu)}, description = ${nom}, modifier = Modifier.fillMaxWidth()${taille}${autres}${suivi})`);
         return;
       }
+      case 'verificationHumaine':
+        return this.refuser('« verification humaine » : le contrôle anti-robots est celui d’un site, il n’existe pas dans une application Android');
       case 'vueDocument': {
         // WebView sans réseau (VueWeb.kt) : une hauteur fixe, ou celle de l'écran (« hauteur ecran »).
         const ecranEntier = noeud.options.some((o) => o.nom === 'hauteur' && o.valeur === 'ecran');

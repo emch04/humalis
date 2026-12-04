@@ -11,7 +11,8 @@
  * JavaScript et sa valeur de départ.
  */
 import type { NoeudVue, Reglages, GenreWidget, LangueRI } from '../../ri/types.js';
-import { messageEnCode } from '../../i18n/messages.js';
+import { messageEnCode, messageEnLangues } from '../../i18n/messages.js';
+import { TEXTES_VERIFICATION, type ReglageVerification } from '../commun/verification-humaine.js';
 import { NOM_DU_CHOIX } from '../../i18n/messages-langues.js';
 import { chaine } from '../web/noms.js';
 
@@ -70,6 +71,8 @@ export interface AideWidget {
   id: string;
   /** Les langues du site, pour le sélecteur de langue. */
   langues?: LangueRI[];
+  /** « verification humaine » : le fournisseur choisi au déploiement (rien : pas réglé). */
+  verification?: ReglageVerification;
   /** « vue document » : l'adresse de la page relais (« humalis/apercu.html » sur le site statique, « /humalis/… » ailleurs). */
   relais?: string;
   /** Un audio : sa source et ses textes (fixes, ou calculés par le script). */
@@ -184,6 +187,22 @@ export function arbreWidget(genre: GenreWidget, a: AideWidget): Enfant {
         ]),
         n('a', [['class', 'humalis-vue-web-lien'], ['href', adresse], ['target', '_blank'], ['rel', 'noopener noreferrer']], { texte: 'Ouvrir le site' }),
       );
+    }
+    case 'verificationHumaine': {
+      // Le contrôle anti-robots : rendu par le script du fournisseur (commun/verification-humaine.ts).
+      const message = (fr: string): string | { js: string; initial: string } => {
+        const versions = a.langues && messageEnLangues(fr, a.langues.map((l) => l.code));
+        return versions ? { js: messageEnCode(versions, chaine), initial: fr } : fr;
+      };
+      const nonReglee = message(TEXTES_VERIFICATION.nonReglee);
+      return n('div', [
+        ['class', cls('humalis-verification', a.classes)],
+        ['data-humalis-verification', 'oui'],
+        ['role', 'group'],
+        ['aria-label', TEXTES_VERIFICATION.nom],
+        ...(a.verification ? ([['data-script', a.verification.script], ['data-cle', a.verification.cle]] as [string, Attr][]) : []),
+        ['data-indisponible', message(TEXTES_VERIFICATION.indisponible)],
+      ], ...(a.verification ? [] : [n('p', [['class', 'humalis-verification-message']], typeof nonReglee === 'string' ? { texte: nonReglee } : nonReglee)]));
     }
     case 'vueDocument': {
       // Un document écrit par le programme, dans un cadre isolé que le script bâtit (commun/vue-document.ts).

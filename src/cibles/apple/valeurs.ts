@@ -536,6 +536,9 @@ export class Valeurs {
         return { code: `${this.etatRequete(valeur.variable)}.statut == .${valeur.etat}`, type: BOOLEEN, opt: false };
       case 'erreurRequete':
         return { code: `${this.etatRequete(valeur.variable)}.message`, type: TEXTE, opt: false };
+      // « verification humaine » : refusée sur Apple avec sa ligne (le contrôle d'un site) ; un texte vide ici.
+      case 'jetonVerification':
+        return { code: '""', type: TEXTE, opt: false };
       case 'mouvementReduit':
         this.portee.besoins.add('mouvementReduit');
         return { code: 'mouvementReduit', type: BOOLEEN, opt: false };

@@ -784,6 +784,9 @@ class AnalysePage {
   private ligneNomUtilisateur?: number;
   /** Le formulaire dont on analyse le bloc, s'il y en a un. */
   private formulaireOuvert?: Formulaire;
+  /** « verification humaine » : la ligne du contrôle de la page (un seul), et les lignes où son jeton est lu. */
+  private verificationHumaine?: number;
+  private readonly jetonsVerification: number[] = [];
   /** Les formulaires déjà vus (nom → ligne), et l'événement « est soumis » de chacun (identifiant → ligne). */
   private readonly formulairesVus = new Map<string, number>();
   private readonly soumissions = new Map<string, number>();
@@ -1094,6 +1097,10 @@ class AnalysePage {
       if (valeur) this.typeDe(valeur);
     }
     this.verifierEtatsRequetes();
+    // « jeton = verification humaine » : le jeton vient du contrôle de cette page.
+    if (this.verificationHumaine === undefined) {
+      for (const ligne of new Set(this.jetonsVerification)) this.erreur('« verification humaine » lit le jeton du contrôle anti-robots : ajoutez « verification humaine » dans un formulaire de cette page.', ligne);
+    }
     verifierDefilementsDeLaPage(this.defilements, this.signaler());
     verifierPrioritairesDeLaPage(this.prioritaires, this.signaler());
     this.finInteractions();
@@ -2399,6 +2406,11 @@ class AnalysePage {
     if (element.element === 'video') verifierVideo(element, this.signaler());
     if (element.element === 'vueWeb') verifierVueWeb(element, this.signaler());
     if (element.element === 'vueDocument') verifierVueDocument(element, this.signaler());
+    if (element.element === 'verificationHumaine') {
+      if (!this.formulaireOuvert) this.erreur('« verification humaine » se place dans un formulaire, avant son bouton : le formulaire ne part qu’une fois le contrôle fait.', element.ligne);
+      if (this.verificationHumaine !== undefined) this.erreur(`une seule « verification humaine » par page (la première est ligne ${this.verificationHumaine}).`, element.ligne);
+      else this.verificationHumaine = element.ligne;
+    }
     if (element.element === 'marqueur') verifierMarqueur(element, this.pileBlocs.some((b) => b.genre === 'carte'), this.signaler());
     this.optionsDeChamp(element);
     // « avec raccourci "controle+k" » : la touche clique le bouton ou le lien, ou met le focus dans le champ.
@@ -3443,6 +3455,9 @@ class AnalysePage {
       case 'ThemeSombre':
       case 'ThemeAutomatique':
         return BOOLEEN;
+      case 'JetonVerification':
+        this.jetonsVerification.push(expression.ligne);
+        return TEXTE;
       case 'ValeurSalon':
         return this.valeurSalon(expression);
       case 'ValeurJeu':

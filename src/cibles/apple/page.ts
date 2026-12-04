@@ -1832,6 +1832,8 @@ export class GenerateurPage implements HotePage {
         return;
       case 'fichier':
         return this.ecrireFichier(e, noeud, id);
+      case 'verificationHumaine':
+        return this.refuser(noeud.ligne, '« verification humaine » n’existe pas dans une application Apple : le contrôle anti-robots est celui d’un site');
       case 'vueDocument':
         // WKWebView sans réseau ni stockage gardé (Humalis/VueWeb.swift) : le document écrit par le programme.
         e.ligne(`VueDocumentHumalis(contenu: ${this.valeurs.enTexte(noeud.contenu)}, description: ${r.description !== undefined ? chaineSwift(r.description) : '"Aperçu"'}, scripts: ${r.scripts ? 'true' : 'false'})`);

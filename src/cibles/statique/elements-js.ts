@@ -5,6 +5,7 @@
  */
 import { FORMES_LUCIDE } from '../icones-donnees.js';
 import { VUE_DOCUMENT_JS, VUES_DOCUMENT_STATIQUE_JS } from '../commun/vue-document.js';
+import { VERIFICATION_HUMAINE_JS, VERIFICATIONS_STATIQUE_JS } from '../commun/verification-humaine.js';
 
 export interface UsageElements {
   /** Les noms Lucide des icônes que le script dessine. */
@@ -19,6 +20,8 @@ export interface UsageElements {
   zoneCode?: boolean;
   /** « vue document » : le cadre isolé, bâti par le script. */
   vueDocument?: boolean;
+  /** « verification humaine » : le contrôle du fournisseur, et le jeton. */
+  verification?: boolean;
 }
 
 /** Ce que les scripts et le HTML des pages utilisent. */
@@ -37,12 +40,13 @@ export function usageElements(textes: string[]): UsageElements {
     carte: /\bcarteLieux\(/.test(tout),
     zoneCode: /data-humalis-code/.test(tout),
     vueDocument: /data-humalis-vue-document/.test(tout),
+    verification: /data-humalis-verification/.test(tout),
   };
 }
 
 /** Les noms que `humalis.js` exporte en plus, selon l'usage. */
 export function exportsElements(u: UsageElements): string[] {
-  return [...(u.icones.length > 0 ? ['icone'] : []), ...(u.avatar ? ['avatar'] : []), ...(u.etoiles ? ['etoiles'] : []), ...(u.qr ? ['codeQr'] : []), ...(u.carte ? ['carteLieux'] : [])];
+  return [...(u.icones.length > 0 ? ['icone'] : []), ...(u.avatar ? ['avatar'] : []), ...(u.etoiles ? ['etoiles'] : []), ...(u.qr ? ['codeQr'] : []), ...(u.carte ? ['carteLieux'] : []), ...(u.verification ? ['jetonVerificationHumaine', 'verificationHumaineFaite', 'reinitialiserVerificationHumaine'] : [])];
 }
 
 /**
@@ -73,6 +77,15 @@ export const ZONE_DE_CODE_JS = `function activerZoneDeCode(zone) {
 
 export function elementsJs(u: UsageElements): string {
   const parties: string[] = [];
+  if (u.verification) {
+    parties.push(`
+  // ─── La vérification anti-robots : le fournisseur choisi au déploiement ──
+
+${VERIFICATION_HUMAINE_JS.replace(/^/gm, '  ')}
+
+${VERIFICATIONS_STATIQUE_JS.replace(/^/gm, '  ')}
+`);
+  }
   if (u.vueDocument) {
     parties.push(`
   // ─── Les vues document : un document du programme, dans un cadre isolé ──

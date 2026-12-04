@@ -42,11 +42,13 @@ function empreintes(fichiers: Map<string, unknown>): string[] {
 export interface OptionsEntetes {
   /** « connexion apple » : la page charge le script d'Apple. */
   apple?: boolean;
+  /** « verification humaine » : ces pages acceptent aussi les scripts du fournisseur choisi (ces origines). */
+  verification?: { chemins: string[]; origines: string[] };
 }
 
 /** La politique de contenu d'un site produit. */
-export function politiqueDeContenu(fichiers: Map<string, unknown>, options: OptionsEntetes = {}): string {
-  const scripts = ["'self'", ...(options.apple ? ['https://appleid.cdn-apple.com'] : []), ...empreintes(fichiers)];
+export function politiqueDeContenu(fichiers: Map<string, unknown>, options: OptionsEntetes = {}, autresScripts: string[] = []): string {
+  const scripts = ["'self'", ...autresScripts, ...(options.apple ? ['https://appleid.cdn-apple.com'] : []), ...empreintes(fichiers)];
   return [
     "default-src 'self'",
     `script-src ${scripts.join(' ')}`,
@@ -74,7 +76,10 @@ export function entetesDuSite(fichiers: Map<string, unknown>, options: OptionsEn
     '  X-Content-Type-Options: nosniff',
     '  Referrer-Policy: strict-origin-when-cross-origin',
     '',
-  ].join('\n') + ([...fichiers.keys()].some(estRelais) ? entetesRelais() : '');
+  ].join('\n')
+    // Les pages du contrôle anti-robots : la même politique, plus le script du fournisseur choisi.
+    + (options.verification?.chemins ?? []).map((chemin) => `${chemin}\n  ! Content-Security-Policy\n  Content-Security-Policy: ${politiqueDeContenu(fichiers, options, options.verification!.origines)}\n`).join('')
+    + ([...fichiers.keys()].some(estRelais) ? entetesRelais() : '');
 }
 
 /** Ce que le LISEZMOI du site dit de ce fichier. */

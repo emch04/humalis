@@ -15,6 +15,7 @@ import { CLE_THEME } from '../web/theme.js';
 import { chaine } from '../web/noms.js';
 import { adresseDuLienJs, imageDuSiteJs } from '../commun/liens-et-champs.js';
 import type { LangueRI } from '../../ri/types.js';
+import { NOMS_VERIFICATION } from '../commun/verification-humaine.js';
 
 export interface BesoinsOutils {
   usage: UsageElements;
@@ -48,6 +49,7 @@ export function outilsJs(b: BesoinsOutils): string {
     ...(usage.motDePasse ? ['activerMotDePasse'] : []),
     ...(usage.zoneCode ? ['activerZoneDeCode'] : []),
     ...(usage.vueDocument ? ['activerVueDocument'] : []),
+    ...(usage.verification ? NOMS_VERIFICATION : []),
     ...(langues ? ['t', 'langue', 'changerLangue', 'relireLangue'] : []),
     ...(theme !== undefined ? ['definirTheme'] : []),
   ];

@@ -12,6 +12,14 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { importsRelatifs, paquetsSansVersion, versionsDesModules, type ModuleLu } from './cibles/web/modules.js';
 import { genreAdresse, verifierBibliothequesWeb } from './cibles/commun/bibliotheques-web.js';
+import { lireReglageVerification, verifierVerificationHumaine, type ReglageVerification } from './cibles/commun/verification-humaine.js';
+
+/** « verification humaine » : le fournisseur choisi au déploiement, lu une fois dans l'environnement de la commande. */
+let reglageVerificationLu: { valeur: ReglageVerification | undefined } | undefined;
+function reglageVerification(): ReglageVerification | undefined {
+  reglageVerificationLu ??= { valeur: lireReglageVerification(process.env) };
+  return reglageVerificationLu.valeur;
+}
 import { activerReperes, appliquerLignesHumalis } from './cibles/lignes-humalis.js';
 import { compilerProjet, situer } from './fichiers.js';
 import type { Diagnostic } from './analyse/erreurs.js';
@@ -424,6 +432,21 @@ function compile(arguments_: string[]): number | Promise<number> {
   const bibliothequesWeb = verifierBibliothequesWeb(application, cible);
   afficherDiagnostics(bibliothequesWeb);
   if (bibliothequesWeb.length > 0) {
+    console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
+    return 1;
+  }
+
+  // « verification humaine » : le contrôle anti-robots d'un site ; le fournisseur est lu dans l'environnement.
+  let reglage: ReglageVerification | undefined;
+  try {
+    reglage = reglageVerification();
+  } catch (erreur) {
+    console.error(`Erreur : ${(erreur as Error).message}`);
+    return 1;
+  }
+  const verifications = verifierVerificationHumaine(application, cible, reglage);
+  afficherDiagnostics(verifications);
+  if (verifications.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
     return 1;
   }
@@ -1047,7 +1070,7 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
     console.error(`Lu à la construction : ${donnees.size} sur ${lectures.length}.`);
   }
   const basisWeb = !controleMagasin && emploieDesTexturesKtx2(application, medias) ? transcodeurBasisWebSiPresent((m) => console.error(m)) : undefined;
-  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
   // « humalis developper » : l'aide au survol et le panneau des erreurs, dans chaque page.
   if (portDiagnostics !== undefined) {
     for (const [nom, contenu] of fichiers) {
@@ -1609,7 +1632,7 @@ function compileStatique(application: Application, chemin: string, sortie: strin
   if (!images) return 1;
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
-  const fichiers = genererProjetStatique(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, ...(adresse ? { adresse } : {}) });
+  const fichiers = genererProjetStatique(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, ...(adresse ? { adresse } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
   ecrire(sortie, fichiers);
   console.error(`Site statique écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le voir : ouvrez ${join(sortie, 'index.html')} dans un navigateur, ou servez le dossier (voir LISEZMOI.md).`);

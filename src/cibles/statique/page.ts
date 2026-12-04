@@ -1,4 +1,5 @@
 import { valeursQuiAttendent } from '../../ri/actions.js';
+import { TEXTES_VERIFICATION, type ReglageVerification } from '../commun/verification-humaine.js';
 import { CHEMIN_RELAIS } from '../commun/vue-document.js';
 import { chargerDuSiteJs, fonctionBibliothequeJs } from '../commun/bibliotheques-web.js';
 import { appelNoyauNatifJs } from '../commun/calcul-natif.js';
@@ -68,6 +69,8 @@ export interface ContexteSite {
   langues?: LangueRI[];
   /** Le mode développement : les fichiers du projet ; chaque élément porte son repère (data-humalis-source). */
   reperes?: readonly string[];
+  /** « verification humaine » : le fournisseur choisi au déploiement (HUMALIS_VERIFICATION_…). */
+  verification?: ReglageVerification;
 }
 
 export interface PageStatique {
@@ -157,7 +160,7 @@ export class GenerateurPage {
   /** Le libellé de chaque champ dans les autres langues (« Nom » en anglais « Name »), pour ses messages. */
   protected readonly libellesLangues = new Map<string, Map<string, string>>();
   /** Chaque formulaire : son nom, ses champs, et l'appel de sa soumission s'il en a une. */
-  protected readonly formulaires = new Map<string, { nom: string; champs: string[]; soumission?: string }>();
+  protected readonly formulaires = new Map<string, { nom: string; champs: string[]; soumission?: string; verification?: boolean }>();
   /** Pour un champ ou un bouton placé dans un formulaire : ce formulaire. */
   protected readonly formulaireDe = new Map<string, string>();
   /** Pendant l'écriture d'une soumission qui envoie : la variable du compte des échecs du serveur. */
@@ -265,6 +268,13 @@ export class GenerateurPage {
           // « avec raccourci » : la touche clique le bouton ou le lien, ou met le focus dans le champ.
           if (noeud.raccourci !== undefined) {
             this.raccourcis.push(`[${chaine(noeud.raccourci)}, () => ${noeud.genre === 'champ' ? 'focaliser' : 'cliquer'}(${chaine(noeud.id)})]`);
+          }
+          break;
+        case 'widget':
+          // « verification humaine » : le formulaire ne part qu'avec le jeton du contrôle.
+          if (noeud.genre === 'verificationHumaine' && formulaire !== undefined) {
+            const f = this.formulaires.get(formulaire);
+            if (f) f.verification = true;
           }
           break;
         case 'formulaire':
@@ -651,11 +661,24 @@ ${prise}${code}}
           });
         }
       }
+      // « verification humaine » : sans jeton, le formulaire ne part pas ; après l'envoi, réussi ou non, le contrôle
+      // est remis à zéro (un jeton ne sert qu'une fois).
+      if (formulaire.verification) {
+        e.bloc('if (!verificationHumaineFaite()) {', () => {
+          e.ligne(`afficherMessage(${messageEnCode(messageEnLangues(TEXTES_VERIFICATION.aFaire, (this.site.langues ?? [{ code: 'fr' }]).map((l) => l.code)) ?? [{ code: 'fr', texte: TEXTES_VERIFICATION.aFaire }], chaine)}, 'erreur');`);
+          e.ligne("document.querySelector('[data-humalis-verification]')?.focus?.();");
+          e.ligne('return;');
+        });
+      }
       if (contientEnvoi(fonction.actions)) {
         this.echecs = this.nomsPris.has('echecs') ? 'echecsAvantEnvoi' : 'echecs';
         e.ligne(`const ${this.echecs} = serveur.echecs();`);
       }
-      this.ecrireActions(e, fonction.actions, locales, modifiees(fonction.actions));
+      if (formulaire.verification) {
+        e.ligne('try {');
+        e.indenter(() => this.ecrireActions(e, fonction.actions, locales, modifiees(fonction.actions)));
+        e.bloc('} finally {', () => e.ligne('reinitialiserVerificationHumaine();'), '}');
+      } else this.ecrireActions(e, fonction.actions, locales, modifiees(fonction.actions));
       this.echecs = undefined;
       for (const id of formulaire.champs) {
         const variable = this.contexte.champs.get(id);
@@ -1730,6 +1753,7 @@ ${prise}${code}}
       ...(this.site.langues ? { langues: this.site.langues } : {}),
       ...(noeud.genre === 'audio' || noeud.genre === 'video' ? { audio: this.audioDe(noeud, env) } : {}),
       ...(noeud.genre === 'vueDocument' ? { relais: this.cheminRelais } : {}),
+      ...(noeud.genre === 'verificationHumaine' && this.site.verification ? { verification: this.site.verification } : {}),
       id: noeud.id,
     };
   }

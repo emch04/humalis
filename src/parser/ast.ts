@@ -1751,7 +1751,9 @@ export type NomElement =
   /** « vue web "https://…" » : la page d'un autre site, dans l'application. */
   | 'vueWeb'
   /** « vue document modele » : un document écrit par le programme, dans un cadre isolé. */
-  | 'vueDocument';
+  | 'vueDocument'
+  /** « verification humaine » : le contrôle anti-robots d'un formulaire, du fournisseur choisi au déploiement. */
+  | 'verificationHumaine';
 
 /**
  * La sorte d'un champ : « champ email "…" », « case a cocher "…" »,
@@ -2179,6 +2181,7 @@ export type Expression =
   | OperationTexte
   | Remplacement
   | MouvementReduit
+  | JetonVerification
   | ThemeSombre
   | ThemeAutomatique
   | Rien
@@ -2470,6 +2473,12 @@ export interface LitteralFiche {
 /** « rien » : pas encore de valeur (un produit pas encore lu sur le serveur). */
 export interface Rien {
   type: 'Rien';
+  ligne: number;
+}
+
+/** « jeton = verification humaine » : le jeton que le contrôle anti-robots de la page a donné (vide sans contrôle fait). */
+export interface JetonVerification {
+  type: 'JetonVerification';
   ligne: number;
 }
 

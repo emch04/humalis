@@ -4,6 +4,7 @@ import { CARTE_JS } from '../commun/gpu-web.js';
  * un site en HTML, CSS et JavaScript écrit en clair, sans framework ni
  * construction, qu'on dépose tel quel chez un hébergeur.
  */
+import { verificationDesEntetes, type ReglageVerification } from '../commun/verification-humaine.js';
 import { CHEMIN_RELAIS, RELAIS_APERCU_HTML, vuesDocument } from '../commun/vue-document.js';
 import { GENERALISTE_JS, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { camel } from '../web/noms.js';
@@ -58,6 +59,8 @@ export interface OptionsStatique {
   nom: string;
   /** Le fichier Humalis d'origine, cité dans les fichiers produits. */
   source: string;
+  /** « verification humaine » : le fournisseur choisi au déploiement, lu par la commande (HUMALIS_VERIFICATION_…). */
+  verification?: ReglageVerification;
   /** Le contenu de chaque fichier de « utiliser style "…" », lu par la commande. */
   fichiersStyle?: Map<string, string>;
   /** Les fichiers de police du thème, lus par la commande, en base 64. */
@@ -98,6 +101,7 @@ export function genererProjetStatique(application: Application, options: Options
   const pagesFichiers = fichiersDesPages(application);
   const site: ContexteSite = {
     partages: application.partages,
+    ...(options.verification ? { verification: options.verification } : {}),
     cle: `humalis:${simplifier(options.nom) || 'application'}`,
     fichiers: pagesFichiers,
     composants: new Map(application.composants.map((c) => [c.nom, c])),
@@ -227,7 +231,7 @@ ${fonctions.join('\n')}`,
   }
   // « vue document … avec scripts » : la page relais, avec sa propre politique (ajoutée à _headers).
   if (vuesDocument(application).scripts) fichiers.set(CHEMIN_RELAIS, RELAIS_APERCU_HTML);
-  if (peutEcrireLesEntetes()) fichiers.set('_headers', entetesDuSite(fichiers));
+  if (peutEcrireLesEntetes()) fichiers.set('_headers', entetesDuSite(fichiers, verificationDesEntetes(fichiers, options.verification)));
   return fichiers;
 }
 
@@ -895,7 +899,7 @@ ${
     reglerMinuteries();
 ${interactions.bas ? '    observerLeBas();\n' : ''}
 ${interactions.fenetres ? '    const retour = ouvrirLesFenetres(repere);\n' : ''}
-${elements?.carrousel ? '    activerCarrousels();\n' : ''}${elements?.motDePasse ? '    activerMotsDePasse();\n' : ''}${elements?.zoneCode ? '    activerZonesDeCode();\n' : ''}${elements?.vueDocument ? '    activerVuesDocument();\n' : ''}    if (repere) document.querySelectorAll(selecteur)[rang]?.focus();
+${elements?.carrousel ? '    activerCarrousels();\n' : ''}${elements?.motDePasse ? '    activerMotsDePasse();\n' : ''}${elements?.zoneCode ? '    activerZonesDeCode();\n' : ''}${elements?.vueDocument ? '    activerVuesDocument();\n' : ''}${elements?.verification ? '    activerVerificationsHumaines();\n' : ''}    if (repere) document.querySelectorAll(selecteur)[rang]?.focus();
 ${interactions.fenetres ? '    // Une fenêtre fermée rend le focus à ce qui l’avait ouverte.\n    if (retour && (!document.activeElement || document.activeElement === document.body)) retour.focus();\n' : ''}
     // L'onglet suit le premier titre affiché, même calculé (« titre plat.nom »).
     const titre = document.querySelector('main h1')?.textContent?.trim();
