@@ -965,7 +965,12 @@ export function renouvellementEnCookie(dureeMs: number): RequestHandler {
     const finir = res.end.bind(res) as (...valeurs: unknown[]) => typeof res;
     res.end = ((...valeurs: unknown[]) => {
       const fermee = sortie ? res.statusCode < 300 : renouveler && res.statusCode === 401;
-      if (fermee && !res.headersSent) clearSessionCookie(res, reglages);
+      if (!res.headersSent) {
+        if (fermee) clearSessionCookie(res, reglages);
+        // Efface le cache HTTP du navigateur à la déconnexion, à la suppression ou au changement de session :
+        // sur poste partagé, une lecture « private, max-age=… » (dont les fichiers immuables) ne survit pas à la session.
+        if (fermee || (parCookie && !renouveler && res.statusCode < 300)) res.setHeader('Clear-Site-Data', '"cache"');
+      }
       return finir(...valeurs);
     }) as typeof res.end;
     next();

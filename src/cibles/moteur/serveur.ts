@@ -71,6 +71,19 @@ const LECTURES = String.raw`
 const MAXIMUM = 60, FRAICHEUR = 330000;
 const CLE = 'humalis:lectures', TAILLE_UNE = 200000, TAILLE_TOUTES = 1000000;
 const gardees = new Map(), textes = new Map(), enCours = new Map(), envois = new Map();
+let epoqueLectures = 0;
+/** Vide les réponses gardées pour ce compte ou cette visite (déconnexion, expiration, changement de compte). */
+function oublierSessionLectures() {
+  epoqueLectures++;
+  gardees.clear();
+  textes.clear();
+  enCours.clear();
+  envois.clear();
+  try { sessionStorage.removeItem(CLE); } catch { /* Le stockage peut être interdit. */ }
+  globalThis.dispatchEvent?.(new CustomEvent('humalis:cache-session-vide'));
+}
+globalThis.addEventListener?.('humalis:deconnexion', oublierSessionLectures);
+globalThis.addEventListener?.('humalis:compte-supprime', oublierSessionLectures);
 try {
   const stockees = JSON.parse(sessionStorage.getItem(CLE) ?? '{}');
   for (const [adresse, texte] of Object.entries(stockees)) { gardees.set(adresse, JSON.parse(texte)); textes.set(adresse, texte); }
@@ -289,13 +302,14 @@ async function appelerSource(adresse, options, actuelle, appel) {
       const garde = cacheDesSources.valeurs.get(cle);
       if (garde && garde.fin > Date.now()) return extraire(garde.valeur, source, appel, actuelle);
     }
+    const epoque = epoqueLectures;
     let attente = lecture && !appel.contourner ? cacheDesSources.enCours.get(cle) : undefined;
     if (!attente) {
       attente = executerSource(url, options, entetes, source, lecture);
       if (lecture) {
         cacheDesSources.enCours.set(cle, attente);
         void attente.then(
-          (valeur) => { cacheDesSources.enCours.delete(cle); if (source.cache > 0) cacheDesSources.garder(cle, valeur, Date.now() + source.cache * 1000); },
+          (valeur) => { cacheDesSources.enCours.delete(cle); if (source.cache > 0 && (!source.session || epoque === epoqueLectures)) cacheDesSources.garder(cle, valeur, Date.now() + source.cache * 1000); },
           () => cacheDesSources.enCours.delete(cle),
         );
       }
@@ -312,6 +326,10 @@ async function appelerSource(adresse, options, actuelle, appel) {
     return actuelle;
   }
 }
+globalThis.addEventListener?.('humalis:cache-session-vide', () => {
+  for (const cle of [...cacheDesSources.valeurs.keys()]) if (cle.startsWith('session ')) cacheDesSources.valeurs.delete(cle);
+  for (const cle of [...cacheDesSources.enCours.keys()]) if (cle.startsWith('session ')) cacheDesSources.enCours.delete(cle);
+});
 `;
 
 const RENOUVELLEMENT = String.raw`
@@ -330,6 +348,7 @@ function finDeSession() {
   const dejaDite = Date.now() - derniereFin < 3000, expiree = tracee();
   if (expiree) { tracer(false); derniereFin = Date.now(); }
   personne.v = null; pret.v = true;
+  oublierSessionLectures();
   return new SessionFinie(expiree || dejaDite ? EXPIREE : DEMANDEE, expiree, dejaDite);
 }
 async function avecSession(lancer) {
@@ -371,6 +390,7 @@ async function appeler(adresse, options, actuelle) {
     const entetes = new Headers(options.headers);
     if (options.method !== 'GET') ajouterCsrf(entetes);
     const lecture = options.method === 'GET';
+    const epoque = epoqueLectures;
     const envoi = { ...options, headers: entetes, credentials: 'same-origin' };
     const lancer = () => lecture ? lireEnCommun(adresse, BASE + adresse, envoi) : fetch(BASE + adresse, envoi);
     const reponse = await ${renouveler ? 'avecSession(lancer)' : 'lancer()'};
@@ -385,7 +405,7 @@ async function appeler(adresse, options, actuelle) {
     if (texte === '') return actuelle;
     const valeur = JSON.parse(texte);
     if (Array.isArray(actuelle) && !Array.isArray(valeur)) return actuelle;
-    if (lecture && seGarde(reponse)) garder(adresse, valeur, texte);
+    if (lecture && seGarde(reponse) && epoque === epoqueLectures) garder(adresse, valeur, texte);
     return valeur;
   } catch (erreur) {
     echecs++; derniereRaison = raisonDe(erreur);
@@ -453,6 +473,7 @@ function refuser(texte, dansUnEssai) {
   dire(texte, 'erreur'); return false;
 }
 export async function relireSession() {
+  const avant = personne.v?.id ?? null;
   try {
     const lancer = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH });
     const reponse = await LIRE_SESSION;
@@ -462,6 +483,7 @@ export async function relireSession() {
     personne.v = null;
     if (MESSAGE_EXPIRATION) dire(erreur.message, 'avertissement');
   }
+  if ((personne.v?.id ?? null) !== avant) oublierSessionLectures();
   globalThis.dispatchEvent?.(new CustomEvent('humalis:session', { detail: personne.v?.id ?? null }));
   if (TRACER_SESSION && personne.v) tracer(true);
   pret.v = true;
