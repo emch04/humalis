@@ -468,7 +468,7 @@ describe.skipIf(!ccPresent)('la commande « humalis compile --cible c »', () =>
 // Le débogueur (essai du 4 déc.) : lldb s'arrêtait sur programme.c, jamais sur le fichier Humalis.
 const lldbPresent = process.platform === 'darwin' && spawnSync('lldb', ['--version'], { encoding: 'utf8' }).status === 0;
 describe.skipIf(!ccPresent || !lldbPresent)('la cible C dans le débogueur (lldb)', () => {
-  it('un point d’arrêt sur une ligne Humalis, les variables sous leur nom, le pas à pas d’une ligne Humalis à la suivante', () => {
+  it('un point d’arrêt sur une ligne Humalis, les variables sous leur nom, le pas à pas d’une ligne Humalis à la suivante', (contexte) => {
     const source = [
       'fonction doubler avec n (nombre) rend nombre :',
       '    variable resultat = n * 2',
@@ -490,6 +490,13 @@ describe.skipIf(!ccPresent || !lldbPresent)('la cible C dans le débogueur (lldb
     expect(make.status).toBe(0);
     const lldb = spawnSync('lldb', ['-b', '-o', 'breakpoint set --file calcul.humalis --line 7', '-o', 'run', '-o', 'frame variable prix', '-o', 'thread step-in', '-o', 'frame variable n', '-o', 'thread step-out', '-o', 'next', '-o', 'kill', './programme-debogue'], { cwd: join(dossier, 'c'), encoding: 'utf8', timeout: 60_000 });
     const sortie = lldb.stdout;
+    // Sans le mode développeur de macOS, lancer un programme sous lldb demande une autorisation (valable quelques heures) :
+    // expirée, ou l'écran verrouillé, lldb attend une fenêtre de mot de passe que personne ne voit, jusqu'au délai. Ce
+    // blocage AVANT le lancement du programme vient de la machine, pas de la cible C : l'essai est sauté, raison écrite.
+    // Un blocage APRÈS le lancement reste un échec.
+    if ((lldb.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT' && !/Process \d+ launched/.test(sortie ?? '')) {
+      contexte.skip('lldb attend l’autorisation de débogage de macOS (mode développeur désactivé, autorisation expirée ou écran verrouillé) : rien n’a été lancé');
+    }
     expect(sortie).toMatch(/Breakpoint 1: where = programme-debogue`programme_humalis \+ \d+ at calcul\.humalis:7/);
     expect(sortie).toMatch(/stop reason = breakpoint 1\.1[\s\S]*calcul\.humalis:7/);
     expect(sortie).toContain('(double) prix = 21');
