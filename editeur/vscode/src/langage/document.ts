@@ -23,6 +23,12 @@ export interface DocumentLu {
 
 /** Au plus autant de lignes vidées : au-delà, le fichier est trop abîmé pour être lu. */
 const ESSAIS_MAX = 50;
+/**
+ * Au plus autant de caractères relus en tout, toutes relectures comprises (la première a toujours lieu). Sans cette
+ * borne, un fichier piégé de 470 Ko avec cent lignes fautives était relu 50 fois, 11 s à chaque survol, complétion ou
+ * coloration (revue de sécurité 4.0.0, R400-Z6-5). Un fichier ordinaire (moins de 40 Ko) garde ses 50 relectures.
+ */
+const CARACTERES_RELUS_MAX = 2_000_000;
 
 /**
  * Lit le programme d'une source. Une ligne fautive (le lexer ou le parser
@@ -33,8 +39,11 @@ const ESSAIS_MAX = 50;
 export function lireDocument(source: string, aVider: readonly number[] = []): DocumentLu {
   const lignes = source.split('\n');
   const lignesVidees = new Set(aVider);
+  let relus = 0;
   for (let essai = 0; essai < ESSAIS_MAX; essai++) {
     const texte = lignes.map((l, k) => (lignesVidees.has(k + 1) ? '' : l)).join('\n');
+    if (essai > 0 && relus + texte.length > CARACTERES_RELUS_MAX) break;
+    relus += texte.length;
     let fautive: number;
     try {
       return { lignes, programme: analyserSyntaxe(analyser(texte)), lignesVidees };
