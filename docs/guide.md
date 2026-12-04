@@ -5742,6 +5742,10 @@ page "confirmation" :
 - La réponse est la même que l'adresse soit nouvelle ou ait déjà un compte :
   personne ne devine qui est inscrit. Une adresse déjà inscrite reçoit un e-mail qui
   le dit, et son compte ne change pas.
+- Si la même adresse est inscrite une seconde fois avec un autre mot de passe avant
+  d'être confirmée, le serveur ne sait pas qui a choisi lequel : à la confirmation,
+  aucun mot de passe n'est gardé. Avec `mot de passe oublie vers "…"`, la personne reçoit
+  aussitôt le lien pour choisir le sien ; sans, le lien est refusé et elle s'inscrit de nouveau.
 - Le mot de passe doit être solide : au moins 8 caractères, avec une majuscule, une
   minuscule, un chiffre et un signe. Une même adresse IP crée dix comptes par heure
   au plus ; une même adresse e-mail reçoit un lien toutes les dix minutes au plus.

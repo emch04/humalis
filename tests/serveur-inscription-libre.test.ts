@@ -116,7 +116,9 @@ r.invite = await inscrire({ email: 'invite@essai.test', motDePasse: 'Autre-Solid
 r.inviteApres = { statut: 0, corps: await usersStore.findById(String(invite.id)) };
 // La même adresse dix minutes après : la même réponse, sans nouvel e-mail.
 const avantRedite = boite.length;
-r.redite = await inscrire({ email: 'neuf@essai.test', motDePasse: 'Encore-Solide-2026!' });
+// La même personne redemande, avec le même mot de passe. (Avec un autre mot de passe, l'inscription serait disputée et
+// sa confirmation ne garderait aucun mot de passe : tests/revue-400/z1-7-inscription-detournee.test.ts.)
+r.redite = await inscrire({ email: 'neuf@essai.test', motDePasse: secret });
 r.rediteApres = { statut: 0, corps: { emails: boite.length - avantRedite, connexion: (await connexion('neuf@essai.test', 'Encore-Solide-2026!')).statut } };
 
 // La confirmation : un jeton inconnu, puis le bon, puis le même une seconde fois.

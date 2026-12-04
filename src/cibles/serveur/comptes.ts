@@ -376,7 +376,7 @@ const ROLE_SUPPRIME = 'supprime';
 /** Un compte retiré ou supprimé n'existe plus pour personne. */
 const estFerme = (compte: { role?: unknown }) => compte.role === ROLE_RETIRE || compte.role === ROLE_SUPPRIME;
 /** Les champs que le compte garde pour lui (en minuscules) : aucune route ne les rend ni ne les change. */
-const CHAMPS_INTERNES = new Set(['id', 'email', 'role', 'statut', 'password', 'passwordhash', 'invitation', 'inscription', 'googlesubject', 'applesubject', 'tokenversion', 'createdat', 'updatedat']);
+const CHAMPS_INTERNES = new Set(['id', 'email', 'role', 'statut', 'password', 'passwordhash', 'invitation', 'inscription', 'inscriptioncontestee', 'googlesubject', 'applesubject', 'tokenversion', 'createdat', 'updatedat']);
 const ADRESSE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
 const SEPT_JOURS = 7 * 24 * 60 * 60 * 1000;
 const UN_JOUR = 24 * 60 * 60 * 1000;
@@ -385,7 +385,11 @@ const DIX_MINUTES = 10 * 60 * 1000;
 const FAIBLE = 'ce mot de passe est trop faible : au moins 8 caractères, avec une majuscule, une minuscule, un chiffre et un signe';
 
 /** « inscription » : le moment d'une inscription libre pas encore confirmée ; sans lui, une invitation d'un membre. */
-type Compte = SaasUser & { invitation?: boolean; inscription?: number | null; passwordHash?: unknown };
+/**
+ * « inscriptionContestee » : pendant qu'une inscription attendait sa confirmation, l'adresse a été inscrite de nouveau
+ * avec un autre mot de passe. Le lien de confirmation prouve la boîte aux lettres, pas qui a choisi le mot de passe.
+ */
+type Compte = SaasUser & { invitation?: boolean; inscription?: number | null; inscriptionContestee?: boolean | null; passwordHash?: unknown };
 
 /** Une inscription libre en attente de sa confirmation. */
 const enAttente = (compte: Compte | null): boolean => compte !== null && compte.invitation === true && typeof compte.inscription === 'number';
@@ -621,7 +625,9 @@ export function creerComptes({
       const phrase = \`Vous avez demandé à choisir un nouveau mot de passe pour \${nom}. Ouvrez ce lien :\`;
       const fin = "Ce lien est valable une heure et ne sert qu'une fois. Si cette demande ne vient pas de vous, ignorez ce message : rien ne change.";
       const url = lien(pageOublie, token);
-      await emails.envoyer({ a: adresse, sujet: \`Votre mot de passe \${nom}\`, texte: \`Bonjour,\\n\\n\${phrase}\\n\${url}\\n\\n\${fin}\\n\`, html: corpsHtml(phrase, url, fin) });
+      // Sans attendre le serveur d'envoi : la réponse part dans le même temps que l'adresse ait un compte ou non
+      // (« envoyer » ne lève jamais, et écrit lui-même un envoi raté dans le journal).
+      void emails.envoyer({ a: adresse, sujet: \`Votre mot de passe \${nom}\`, texte: \`Bonjour,\\n\\n\${phrase}\\n\${url}\\n\\n\${fin}\\n\`, html: corpsHtml(phrase, url, fin) });
     },
 
     /** POST /auth/invitations : la même réponse si l'adresse a déjà un compte, qui ne change pas. */
@@ -720,15 +726,32 @@ export function creerComptes({
         }
         await menageInscriptions();
         const passwordHash = await hashPassword(corps.motDePasse);
-        // Un seul e-mail toutes les dix minutes pour une même adresse : rien ne change entre-temps.
+        // Une inscription qui attend sa confirmation, redemandée avec un AUTRE mot de passe : deux personnes se disputent
+        // peut-être l'adresse (quelqu'un l'a inscrite avec son propre mot de passe, puis la vraie personne s'inscrit ; ou
+        // l'inverse). Le lien de confirmation prouve la boîte aux lettres, pas qui a choisi le mot de passe gardé :
+        // l'inscription est marquée, et sa confirmation ne gardera aucun mot de passe (voir « confirmer »). Sans cela,
+        // la personne confirmait, avec le lien reçu, un compte dont un autre avait le mot de passe (revue de sécurité
+        // de la 4.0.0). La comparaison se fait dans tous les cas : le temps de réponse ne dit pas si une inscription attend.
+        const attente = (await usersStore.findByEmail(adresse)) as Compte | null;
+        const gardee = enAttente(attente) && typeof attente?.passwordHash === 'string' ? attente.passwordHash : null;
+        const autreMotDePasse = !(await verifyPasswordHash(corps.motDePasse, gardee ?? passwordHash)) && gardee !== null;
+        // Un seul e-mail toutes les dix minutes pour une même adresse : entre-temps rien ne part, et le mot de passe gardé ne change pas.
         if (tropTot(adresse)) {
+          if (autreMotDePasse) {
+            await uneAUne(async () => {
+              const relu = (await usersStore.findByEmail(adresse)) as Compte | null;
+              if (enAttente(relu) && relu) await usersStore.update(String(relu.id), { inscriptionContestee: true } as unknown as Compte);
+            });
+          }
           res.json({ envoye: true });
           return;
         }
         const suite = await uneAUne(async (): Promise<{ jeton: string } | 'existant' | 'rien'> => {
           const existant = (await usersStore.findByEmail(adresse)) as Compte | null;
           if (existant && !enAttente(existant)) return estFerme(existant) || existant.invitation === true ? 'rien' : 'existant';
-          const valeurs = { role: inscription.role, invitation: true, inscription: Date.now(), passwordHash, ...envoi.valeur };
+          // Disputée une fois, disputée jusqu'à la confirmation : une nouvelle demande ne remet pas la marque à zéro.
+          const contestee = existant !== null && (existant.inscriptionContestee === true || autreMotDePasse || existant.passwordHash !== gardee);
+          const valeurs = { role: inscription.role, invitation: true, inscription: Date.now(), inscriptionContestee: contestee, passwordHash, ...envoi.valeur };
           const compte = existant ? await usersStore.update(String(existant.id), valeurs as unknown as Compte) : await usersStore.create({ email: adresse, ...valeurs } as unknown as Compte);
           const id = String(compte?.id);
           // Une nouvelle inscription remplace la précédente : l'ancien lien ne sert plus.
@@ -737,24 +760,24 @@ export function creerComptes({
           await jetons.save({ hash: empreinteConfirmation(jeton), userId: id, expiresAt: Date.now() + UN_JOUR });
           return { jeton };
         });
-        let parti = true;
+        // La réponse part avant l'e-mail : son temps ne dit pas si un e-mail est parti, ni lequel. Un envoi raté est écrit
+        // dans le journal (par « envoyer »), et rend à l'adresse le droit de redemander tout de suite.
+        res.json({ envoye: true });
+        const envoyer = (message: Parameters<Emails['envoyer']>[0]) =>
+          void emails.envoyer(message).then((parti) => {
+            if (!parti) derniersLiens.delete(adresse);
+          });
         if (suite === 'existant') {
           const phrase = \`Quelqu'un a voulu créer un compte chez \${nom} avec votre adresse, mais vous avez déjà un compte : rien n'a changé. Pour vous connecter, ouvrez le site\${pageOublie !== null ? ' ; si vous avez oublié votre mot de passe, choisissez « mot de passe oublié »' : ''} :\`;
           const fin = "Si ce n'est pas vous, ignorez ce message.";
           const site = adresseDuSite() ?? '';
-          parti = await emails.envoyer({ a: adresse, sujet: \`Votre compte \${nom}\`, texte: \`Bonjour,\\n\\n\${phrase}\\n\${site}\\n\\n\${fin}\\n\`, html: corpsHtml(phrase, site, fin) });
+          envoyer({ a: adresse, sujet: \`Votre compte \${nom}\`, texte: \`Bonjour,\\n\\n\${phrase}\\n\${site}\\n\\n\${fin}\\n\`, html: corpsHtml(phrase, site, fin) });
         } else if (suite !== 'rien') {
           const phrase = \`Vous venez de créer un compte chez \${nom}. Ouvrez ce lien pour confirmer votre adresse :\`;
           const fin = "Ce lien est valable 24 heures et ne sert qu'une fois. Si vous n'avez pas créé ce compte, ignorez ce message : il sera effacé.";
           const url = lien(inscription.page, suite.jeton);
-          parti = await emails.envoyer({ a: adresse, sujet: \`Confirmez votre adresse : \${nom}\`, texte: \`Bonjour,\\n\\n\${phrase}\\n\${url}\\n\\n\${fin}\\n\`, html: corpsHtml(phrase, url, fin) });
+          envoyer({ a: adresse, sujet: \`Confirmez votre adresse : \${nom}\`, texte: \`Bonjour,\\n\\n\${phrase}\\n\${url}\\n\\n\${fin}\\n\`, html: corpsHtml(phrase, url, fin) });
         }
-        if (!parti) {
-          derniersLiens.delete(adresse);
-          res.status(502).json({ erreur: "l'e-mail n'est pas parti : réessayez dans un instant" });
-          return;
-        }
-        res.json({ envoye: true });
       } catch (erreur) {
         next(erreur);
       }
@@ -775,17 +798,44 @@ export function creerComptes({
           refus();
           return;
         }
-        const ouvert = await uneAUne(async () => {
+        const ouvert = await uneAUne(async (): Promise<boolean | { adresse: string; jeton: string }> => {
           const compte = (await usersStore.findById(String(lu.userId))) as Compte | null;
           if (!compte || estFerme(compte)) return false;
-          if (enAttente(compte)) await usersStore.update(String(compte.id), { invitation: false, inscription: null } as unknown as Compte);
-          return true;
+          if (!enAttente(compte)) return true;
+          const id = String(compte.id);
+          if (compte.inscriptionContestee !== true) {
+            await usersStore.update(id, { invitation: false, inscription: null, inscriptionContestee: false } as unknown as Compte);
+            return true;
+          }
+          // Une inscription disputée : le lien prouve l'adresse, mais personne ne sait qui a choisi le mot de passe gardé.
+          const adresse = String(compte.email ?? '');
+          derniersLiens.delete(adresse);
+          if (pageOublie === null) {
+            // Sans page pour choisir un mot de passe : rien n'est confirmé, l'inscription repart de zéro.
+            await viderLeCompte(id);
+            return false;
+          }
+          // Le compte s'ouvre sans mot de passe (comme une adresse confirmée par Google ou Apple), et la personne
+          // reçoit dans sa boîte le lien pour choisir le sien.
+          await usersStore.update(id, { invitation: false, inscription: null, inscriptionContestee: false, passwordHash: null } as unknown as Compte);
+          await jetons.deleteForUser(id);
+          const jetonMotDePasse = randomBytes(32).toString('hex');
+          await jetons.save({ hash: empreinte(jetonMotDePasse), userId: id, expiresAt: Date.now() + UNE_HEURE });
+          return { adresse, jeton: jetonMotDePasse };
         });
-        if (!ouvert) {
+        if (ouvert === false) {
           refus();
           return;
         }
-        res.json({ confirme: true });
+        if (ouvert === true) {
+          res.json({ confirme: true });
+          return;
+        }
+        res.json({ confirme: true, motDePasseAChoisir: true });
+        const phrase = \`Votre adresse est confirmée chez \${nom}. Cette adresse a été inscrite plusieurs fois, avec des mots de passe différents : par prudence, aucun n'a été gardé. Ouvrez ce lien pour choisir le vôtre :\`;
+        const fin = "Ce lien est valable une heure et ne sert qu'une fois.";
+        const url = lien(pageOublie as string, ouvert.jeton);
+        void emails.envoyer({ a: ouvert.adresse, sujet: \`Votre mot de passe \${nom}\`, texte: \`Bonjour,\\n\\n\${phrase}\\n\${url}\\n\\n\${fin}\\n\`, html: corpsHtml(phrase, url, fin) });
       } catch (erreur) {
         next(erreur);
       }
