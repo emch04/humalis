@@ -46,7 +46,8 @@ describe.skipIf(!docker || !process.env.HUMALIS_ESSAI_DOCKER)('R400-Z5-4 : l’a
     const construit = spawnSync('docker', ['build', '-t', image, '.'], { cwd: dossier, encoding: 'utf8', timeout: 900_000 });
     expect(construit.status, construit.stdout.slice(-3000) + construit.stderr.slice(-3000)).toBe(0);
     const nom = `${image}-${process.pid}`;
-    spawnSync('docker', ['run', '-d', '--name', nom, image], { encoding: 'utf8' });
+    // Un domaine ROS à part : deux essais lancés ensemble ne se parlent pas (DDS passe d'un conteneur à l'autre).
+    spawnSync('docker', ['run', '-d', '-e', 'ROS_DOMAIN_ID=42', '--name', nom, image], { encoding: 'utf8' });
     try {
       const essai = [
         '. /ws/install/setup.sh',
@@ -58,7 +59,7 @@ describe.skipIf(!docker || !process.env.HUMALIS_ESSAI_DOCKER)('R400-Z5-4 : l’a
         // Témoin, après le flot : l'appel passe.
         'echo "calme: $(timeout 30 ros2 service call /arret_urgence std_srvs/srv/Trigger 2>&1 | grep -o "success=[A-Za-z]*, message=.[^)]*")"',
       ].join('\n');
-      const fini = spawnSync('docker', ['exec', nom, 'bash', '-c', essai], { encoding: 'utf8', timeout: 180_000 });
+      const fini = spawnSync('docker', ['exec', '-e', 'ROS_DOMAIN_ID=42', nom, 'bash', '-c', essai], { encoding: 'utf8', timeout: 180_000 });
       const journal = spawnSync('docker', ['logs', nom], { encoding: 'utf8' });
       writeFileSync(join(racine, 'ros2-flot.txt'), fini.stdout + '\n---\n' + journal.stdout + journal.stderr);
       // Avant la correction : « flot: success=False, message="le service n'a pas répondu en 5 secondes" », et le

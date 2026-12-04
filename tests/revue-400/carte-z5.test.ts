@@ -180,7 +180,8 @@ describe.skipIf(!ccPresent)('R400-Z5-1 : un nombre qui n’en est pas un (NaN, i
     const construit = spawnSync('docker', ['build', '-t', image, '.'], { cwd: dossier, encoding: 'utf8', timeout: 900_000 });
     expect(construit.status, construit.stdout.slice(-3000) + construit.stderr.slice(-3000)).toBe(0);
     const nom = `${image}-${process.pid}`;
-    spawnSync('docker', ['run', '-d', '--name', nom, image], { encoding: 'utf8' });
+    // Un domaine ROS à part : deux essais lancés ensemble ne se parlent pas (DDS passe d'un conteneur à l'autre).
+    spawnSync('docker', ['run', '-d', '-e', 'ROS_DOMAIN_ID=41', '--name', nom, image], { encoding: 'utf8' });
     try {
       const essai = [
         '. /ws/install/setup.sh',
@@ -195,7 +196,7 @@ describe.skipIf(!ccPresent)('R400-Z5-1 : un nombre qui n’en est pas un (NaN, i
         'ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.8}}" >/dev/null & P=$!',
         'sleep 8; echo "odom-apres $(e)"; kill $P; wait $P 2>/dev/null',
       ].join('\n');
-      const fini = spawnSync('docker', ['exec', nom, 'bash', '-c', essai], { encoding: 'utf8', timeout: 180_000 });
+      const fini = spawnSync('docker', ['exec', '-e', 'ROS_DOMAIN_ID=41', nom, 'bash', '-c', essai], { encoding: 'utf8', timeout: 180_000 });
       const sortie = fini.stdout;
       writeFileSync(join(racine, 'ros2-nan.txt'), sortie + '\n---\n' + spawnSync('docker', ['logs', nom], { encoding: 'utf8' }).stdout);
       // Avant la correction : « odom-nan nan », le paramètre NaN est accepté (« Set parameter successful ») et 0.8 passe.
