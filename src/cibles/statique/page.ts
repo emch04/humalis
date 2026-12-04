@@ -987,17 +987,19 @@ ${prise}${code}}
           if (action.mode === 'envoyer') args.push(this.donnees(action.donnees, action.cles, action.source === undefined));
           // « avec id » : l'identifiant de l'élément à lire.
           if (action.mode === 'lireUn') args.push(x(action.donnees[0]));
+          // Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête que lit le serveur.
+          const verification = action.verificationHumaine && action.mode === 'envoyer' ? ", { entetes: { 'x-human-token': jetonVerificationHumaine() } }" : '';
           const appel = `await serveur.${action.mode}(${args.join(', ')}`;
           // La valeur actuelle est gardée si le serveur ne répond pas.
           if (action.resultat !== undefined && this.dansEvenement) {
             // Dans un événement, « la dernière requête gagne » : une réponse lente ne remplace pas une plus récente.
             const n = ++this.dernieres;
             e.ligne(`const derniere${n} = derniereRequete(${chaine(action.resultat)});`);
-            e.ligne(`const reponse${n} = ${appel}, ${nomJs(action.resultat)});`);
+            e.ligne(`const reponse${n} = ${appel}, ${nomJs(action.resultat)}${verification});`);
             e.ligne(`if (!derniere${n}()) return;`);
             e.ligne(`${nomJs(action.resultat)} = reponse${n};`);
-          } else if (action.resultat !== undefined) e.ligne(`${nomJs(action.resultat)} = ${appel}, ${nomJs(action.resultat)});`);
-          else e.ligne(`${appel});`);
+          } else if (action.resultat !== undefined) e.ligne(`${nomJs(action.resultat)} = ${appel}, ${nomJs(action.resultat)}${verification});`);
+          else e.ligne(`${appel}${verification ? `, undefined${verification}` : ''});`);
           // Un envoi refusé arrête la soumission d'un formulaire : ses champs restent remplis.
           // Dans « essayer », un échec arrête le bloc et passe à « si erreur ».
           if (this.essaiEnCours) e.ligne(`if (serveur.echecs() > ${this.essaiEnCours}) return serveur.raison();`);

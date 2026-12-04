@@ -421,7 +421,8 @@ export const serveur = {
   lire: (adresse, actuelle, options) => ${sources ? "options?.source ? appelerSource(adresse, { method: 'GET' }, actuelle, options) : " : ''}appeler(adresse, { method: 'GET' }, actuelle),
   lireUn: (adresse, id, actuelle, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'GET' }, actuelle, options) : " : ''}appeler(adresse + '/' + encodeURIComponent(id), { method: 'GET' }, actuelle),
   envoyer: async (adresse, donnees, actuelle, options) => {
-    const requete = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await preparer(donnees)) };
+    // « options.entetes » : le jeton du contrôle anti-robots, vers une route « avec verification humaine ».
+    const requete = { method: 'POST', headers: { 'Content-Type': 'application/json', ...(options?.entetes ?? {}) }, body: JSON.stringify(await preparer(donnees)) };
     return ${sources ? 'options?.source ? appelerSource(adresse, requete, actuelle, options) : ' : ''}appeler(adresse, requete, actuelle);
   },
   supprimer: (adresse, id, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'DELETE' }, undefined, options) : " : ''}appeler(adresse + '/' + encodeURIComponent(id), { method: 'DELETE' }, undefined),

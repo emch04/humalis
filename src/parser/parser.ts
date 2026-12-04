@@ -2033,6 +2033,14 @@ function analyserRegle(flux: FluxTokens, avecRoles = false): Regle | ActionServe
     flux.avancer();
     return { type: 'Regle', qui, actions, donnee, si: analyserConditionRegle(flux), ligne: debut.ligne };
   }
+  // « … peut creer message avec verification humaine » : la création demande le jeton du contrôle anti-robots.
+  if (estLeMot(flux.actuel(), 'avec') && estLeMot(flux.regarder(1), 'verification') && estLeMot(flux.regarder(2), 'humaine')) {
+    if (!actions.includes('creer')) throw new ErreurSyntaxique(`« avec verification humaine » protège une création : ${mots.join(' ')} peut creer ${donnee} avec verification humaine`, debut.ligne);
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    return { type: 'Regle', qui, actions, donnee, verificationHumaine: true, ligne: debut.ligne };
+  }
   // « par identifiant » : une fiche à la fois, jamais la liste.
   if (!estLeMot(flux.actuel(), 'par')) return { type: 'Regle', qui, actions, donnee, ligne: debut.ligne };
   flux.avancer();

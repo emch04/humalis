@@ -465,6 +465,8 @@ export interface ServeurRI {
     interne?: string;
     /** Qui peut faire chaque action ; null : personne, la porte reste fermée. « lireUn » : la lecture « par identifiant ». */
     droits: Record<'lire' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null> & { lireUn?: QuiPeut };
+    /** « … peut creer … avec verification humaine » : la création demande le jeton du contrôle anti-robots (pack de sécurité). */
+    verificationHumaine?: boolean;
     /** « client peut lire facture si … » : ces règles s'ajoutent aux droits sans condition. */
     conditions?: Partial<Record<'lire' | 'creer' | 'modifier' | 'supprimer', ConditionRegleRI[]>>;
     /** « quand commande est payee : ». */
@@ -1145,6 +1147,8 @@ type ActionSeule =
       adresseEnvironnement?: string;
       /** « … hors ligne » : sans réseau, l'envoi attend le retour de la connexion. */
       enAttente?: boolean;
+      /** Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête x-human-token. */
+      verificationHumaine?: boolean;
       /** Avec des données, la requête envoie ; sans données, elle lit. */
       /** « lireUn » : un seul élément, par l'identifiant donné dans `donnees`. */
       mode: 'lire' | 'envoyer' | 'lireUn';

@@ -507,6 +507,11 @@ export class GenerateurMoteur extends GenerateurPage {
           ];
           args.push(`{ ${options.join(', ')} }`);
         }
+        // Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête que lit le serveur.
+        if (action.verificationHumaine && action.source === undefined && action.mode === 'envoyer') {
+          if (action.resultat === undefined) args.push('undefined');
+          args.push("{ entetes: { 'x-human-token': jetonVerificationHumaine() } }");
+        }
         if (action.resultat !== undefined) {
           const appel = `await serveur.${action.mode}(${args.join(', ')})`;
           if (lecture) {

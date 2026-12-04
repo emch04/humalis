@@ -234,6 +234,8 @@ export interface ResultatAnalyse {
   reglesOperations: Map<Suppression | Modification, RegleSource>;
   /** Les requêtes qui lisent un seul élément par son identifiant (« avec id » d'une page à paramètre). */
   lecturesUn: Set<Requete>;
+  /** Les envois vers une route « avec verification humaine » : la page y joint le jeton du contrôle. */
+  requetesVerifiees: Set<Requete>;
   /** Le format français d'un « {…} » de texte : un nombre, la date d'un champ du serveur (F1), ou une devise (L6). */
   formats: Map<PartieChaine, 'nombre' | 'date' | 'depuis' | 'dateLongue' | 'lettres' | 'FC' | 'EUR' | 'USD' | 'Ko' | 'Mo'>;
   /** « {x en lettres avec majuscule} » : la première lettre du résultat. */
@@ -361,7 +363,7 @@ interface Liens {
   comptes: { invitations: boolean; oublie: boolean; inscription?: boolean };
   /** « fidelite par … de … : » dans le serveur du fichier. */
   fidelite?: Fidelite;
-  routes: Map<string, { adresse: string; donnee: Donnee; droits: Droits }>;
+  routes: Map<string, { adresse: string; donnee: Donnee; droits: Droits; verificationHumaine?: boolean }>;
   /** Plusieurs services : le service de chaque route, et leurs noms. */
   servicesDesRoutes?: Map<string, string>;
   services?: string[];
@@ -509,6 +511,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     unitesAffichees: new Map(),
     mesuresAffichees: new Map(),
     fonctionsQuiAttendent: new Set(),
+    requetesVerifiees: new Set(),
     bouclesDeCanal: new Set(),
     fonctionsLancees: new Set(),
     fermeturesDeCanal: new Set(),
@@ -574,7 +577,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     for (const donnee of serveur.donnees) liens.donnees.set(donnee.nom, donnee);
     for (const route of serveur.routes) {
       const donnee = liens.donnees.get(route.regles[0]?.donnee ?? '');
-      if (donnee) liens.routes.set(adresseNormalisee(route.adresse), { adresse: route.adresse, donnee, droits: droitsDeRoute(route) });
+      if (donnee) liens.routes.set(adresseNormalisee(route.adresse), { adresse: route.adresse, donnee, droits: droitsDeRoute(route), ...(route.regles.some((r) => r.verificationHumaine) ? { verificationHumaine: true } : {}) });
     }
   }
 
@@ -787,6 +790,8 @@ class AnalysePage {
   /** « verification humaine » : la ligne du contrôle de la page (un seul), et les lignes où son jeton est lu. */
   private verificationHumaine?: number;
   private readonly jetonsVerification: number[] = [];
+  /** Les envois vers une route qui exige le contrôle : la page doit l'avoir. */
+  private readonly envoisVerifies: number[] = [];
   /** Les formulaires déjà vus (nom → ligne), et l'événement « est soumis » de chacun (identifiant → ligne). */
   private readonly formulairesVus = new Map<string, number>();
   private readonly soumissions = new Map<string, number>();
@@ -1100,6 +1105,7 @@ class AnalysePage {
     // « jeton = verification humaine » : le jeton vient du contrôle de cette page.
     if (this.verificationHumaine === undefined) {
       for (const ligne of new Set(this.jetonsVerification)) this.erreur('« verification humaine » lit le jeton du contrôle anti-robots : ajoutez « verification humaine » dans un formulaire de cette page.', ligne);
+      for (const ligne of new Set(this.envoisVerifies)) this.erreur('cette route demande la vérification humaine : ajoutez « verification humaine » au formulaire de cette page, avant son bouton.', ligne);
     }
     verifierDefilementsDeLaPage(this.defilements, this.signaler());
     verifierPrioritairesDeLaPage(this.prioritaires, this.signaler());
@@ -5009,7 +5015,19 @@ class AnalysePage {
       return;
     }
 
+    // « avec verification humaine » sur la route : la page joint d'elle-même le jeton du contrôle. Sinon, un jeton
+    // envoyé dans un champ ne serait vérifié par personne.
+    const jeton = requete.donnees.some((d) => d.type === 'JetonVerification');
+    if (envoi && route.verificationHumaine) {
+      this.resultat.requetesVerifiees.add(requete);
+      this.envoisVerifies.push(requete.ligne);
+      if (jeton) this.erreur(`la route « ${route.adresse} » demande la vérification humaine : la page joint le jeton d’elle-même. Retirez « verification humaine » de cet envoi.`, requete.ligne);
+    } else if (envoi && jeton) {
+      this.avertissement(`la route « ${route.adresse} » ne vérifie pas le jeton de « verification humaine » : ajoutez « avec verification humaine » à sa règle de création (… peut creer ${route.donnee.nom} avec verification humaine).`, requete.ligne);
+    }
+
     requete.donnees.forEach((donnee, i) => {
+      if (donnee.type === 'JetonVerification' && route.verificationHumaine) return;
       // « avec nom = client » : le nom donné passe avant celui de la variable.
       const cle = requete.cles?.[i] ?? (donnee.type === 'Champ' ? simplifier(donnee.nom) : donnee.type === 'Reference' ? donnee.nom : undefined);
       if (cle !== undefined) this.verifierChampEnvoye(route, cle, donnee, types[i], requete.ligne);

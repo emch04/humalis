@@ -758,6 +758,8 @@ export interface Regle {
   si?: ConditionRegle;
   /** « seul son auteur peut modifier note » : la règle vaut pour les fiches que la personne a créées. */
   auteur?: boolean;
+  /** « tout le monde peut creer message avec verification humaine » : la création demande le jeton du contrôle anti-robots. */
+  verificationHumaine?: boolean;
   ligne: number;
 }
 

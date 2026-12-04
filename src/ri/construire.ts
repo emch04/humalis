@@ -463,6 +463,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
           adresse: route.adresse,
           donnee: route.regles[0].donnee,
           droits,
+          ...(route.regles.some((r) => r.verificationHumaine) ? { verificationHumaine: true } : {}),
           ...(route.interne ? { interne: route.interne } : {}),
           ...(Object.keys(conditionsDeRoute(route)).length ? { conditions: conditionsRI(route) } : {}),
           ...(route.apresCreation?.notifications?.length ? { notifications: route.apresCreation.notifications.map((n) => traduireNotification(n, serveur.donnees.find((d) => d.nom === route.regles[0].donnee)!, serveur, () => undefined)) } : {}),
@@ -1071,6 +1072,7 @@ class Construction {
             ...(instruction.direct ? { direct: true } : {}),
             ...(instruction.suite ? { suite: this.actions(instruction.suite) } : {}),
             ...(instruction.enAttente ? { enAttente: true } : {}),
+            ...(this.analyse.requetesVerifiees.has(instruction) ? { verificationHumaine: true } : {}),
             // « par 20 » : le morceau demandé, dans les paramètres de l'adresse (« ?limite=21&depuis=40 »).
             ...(instruction.tranche
               ? {

@@ -1360,8 +1360,9 @@ export const SERVEUR_JS = `
     lire: (adresse, actuelle) => appeler(adresse, { method: 'GET' }, actuelle),
     // « avec id dans produit » : un seul élément, par son identifiant.
     lireUn: (adresse, id, actuelle) => appeler(\`\${adresse}/\${encodeURIComponent(id)}\`, { method: 'GET' }, actuelle),
-    envoyer: (adresse, donnees, actuelle) =>
-      appeler(adresse, { method: 'POST', headers: entetes(), body: JSON.stringify(donnees) }, actuelle),
+    // « options.entetes » : le jeton du contrôle anti-robots, vers une route « avec verification humaine ».
+    envoyer: (adresse, donnees, actuelle, options) =>
+      appeler(adresse, { method: 'POST', headers: { ...entetes(), ...(options?.entetes ?? {}) }, body: JSON.stringify(donnees) }, actuelle),
     // « supprimer p de … » et « modifier p dans … » : la donnée est désignée par son identifiant.
     supprimer: (adresse, id) => appeler(\`\${adresse}/\${encodeURIComponent(id)}\`, { method: 'DELETE', headers: entetes() }, undefined),
     modifier: (adresse, id, donnees) =>
