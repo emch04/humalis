@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -42,7 +43,7 @@ let binSwift: string;
 
 describe('R400-Z3-4 — ReDoS O(n²) et contournement DOCTYPE dans XML natifs (Apple / Android / Windows)', () => {
   beforeAll(() => {
-    const baseTmp = '/Volumes/MacSSD/Dev/humalis-revue-z3/.revue/tmp';
+    const baseTmp = tmpdir();
     mkdirSync(baseTmp, { recursive: true });
     dossier = mkdtempSync(join(baseTmp, 'xml-redos-'));
     const srcSwift = join(dossier, 'xml.swift');

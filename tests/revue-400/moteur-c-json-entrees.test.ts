@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -164,7 +165,7 @@ let binaire: string;
 
 describe('R400-Z3-2 — Validation UTF-8, erreurs en français et fuzzing 100k du lecteur JSON C', () => {
   beforeAll(() => {
-    const baseTmp = '/Volumes/MacSSD/Dev/humalis-revue-z3/.revue/tmp';
+    const baseTmp = tmpdir();
     mkdirSync(baseTmp, { recursive: true });
     dossier = mkdtempSync(join(baseTmp, 'c-json-entrees-'));
     writeFileSync(join(dossier, 'humalis.h'), HUMALIS_H);

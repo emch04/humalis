@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { convertirHscene } from '../../src/ri/hscene.js';
 import { listerFichiers } from '../../src/machine/lancer.js';
 
-const CLI = '/Volumes/MacSSD/Dev/humalis-revue-z3/dist/cli.js';
+const CLI = fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
 
 function pngAvecMarqueur(marqueur: string, gris = false): Buffer {
   const crcBloc = (type: string, data: Buffer) => {
@@ -85,7 +87,7 @@ describe('R400-Z3-10 — Chaîne des chemins et liens symboliques de ressources 
   let hors: string;
 
   beforeAll(() => {
-    const baseTmp = '/Volumes/MacSSD/Dev/humalis-revue-z3/.revue/tmp';
+    const baseTmp = tmpdir();
     mkdirSync(baseTmp, { recursive: true });
     tmp = mkdtempSync(join(baseTmp, 'chaine-ressources-'));
     hors = join(tmp, 'hors-du-projet');

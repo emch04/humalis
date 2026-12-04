@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -202,7 +203,7 @@ const { extraireArchiveHumalis } = new Function(
 
 describe('Moteur C XML/Archives et archives JS — fuzzing ASan/UBSan et extraction sûre', () => {
   beforeAll(() => {
-    const baseTmp = '/Volumes/MacSSD/Dev/humalis-revue-z3/.revue/tmp';
+    const baseTmp = tmpdir();
     mkdirSync(baseTmp, { recursive: true });
     dossier = mkdtempSync(join(baseTmp, 'c-xml-zip-'));
     writeFileSync(join(dossier, 'humalis.h'), HUMALIS_H);

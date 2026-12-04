@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,7 +8,6 @@ import { REALISTE_SWIFT_SOURCE } from '../../src/cibles/apple/rendu-realiste.js'
 import { JEUX3D_JS } from '../../src/cibles/commun/jeux3d-web.js';
 import { REALISTE_JS_SOURCE } from '../../src/cibles/commun/rendu-realiste-web.js';
 
-const SWIFTC = '/Volumes/MacSSD/Dev/humalis-revue-z3/.revue/tmp/swiftc-direct';
 
 function binaireFormat(magic: string, json: unknown, corps: Uint8Array = new Uint8Array(0)): Uint8Array {
   let texte = JSON.stringify(json);
@@ -155,13 +155,14 @@ let binSwift: string;
 
 describe('R400-Z3-5 — Lecteurs d’exécution 3D (.hmod, .hterr, .hciel, .hscene, .hlut)', () => {
   beforeAll(() => {
-    const baseTmp = '/Volumes/MacSSD/Dev/humalis-revue-z3/.revue/tmp';
+    const baseTmp = tmpdir();
     mkdirSync(baseTmp, { recursive: true });
     dossier = mkdtempSync(join(baseTmp, 'lecteurs-3d-'));
     const src = join(dossier, 'lecteurs.swift');
     binSwift = join(dossier, 'lecteurs-swift');
     writeFileSync(src, extraireSwiftLecteurs());
-    const r = spawnSync(SWIFTC, ['-O', src, '-o', binSwift], { encoding: 'utf8' });
+    // swiftc de Xcode, son cache de modules dans le dossier temporaire (pas dans le dossier personnel).
+    const r = spawnSync('xcrun', ['swiftc', '-module-cache-path', join(tmpdir(), 'swift-modcache'), '-O', src, '-o', binSwift], { encoding: 'utf8' });
     expect(r.status, r.stderr).toBe(0);
   }, 60_000);
 
