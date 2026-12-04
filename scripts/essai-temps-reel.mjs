@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Vérifie en vrai le temps réel avec le vrai serveur produit par Humalis : deux fenêtres (navigateur, moteur
-// et React ; puis Electron) qui se voient en direct, sans recharger. Le serveur reste ouvert si on passe
+// puis Electron) qui se voient en direct, sans recharger. Le serveur reste ouvert si on passe
 // --garder : les appareils (iPhone, Android, Windows) peuvent alors s'y brancher.
 //
 // Lancer : npm run build && node scripts/essai-temps-reel.mjs [dossier-de-travail] [--port 4991] [--garder]
@@ -64,9 +64,9 @@ async function deuxFenetres(nom, a, b) {
 
 const navigateur = await chromium.launch();
 try {
-  for (const moteur of ['humalis', 'react']) {
+  for (const moteur of ['humalis']) {
     const web = join(travail, `web-${moteur}`);
-    compiler('web', web, '--moteur', moteur);
+    compiler('web', web);
     installer(web);
     execFileSync('npx', ['vite', 'build', '--logLevel', 'error'], { cwd: web, stdio: 'inherit' });
     const adresse = await lancer(join(web, 'node_modules', '.bin', 'vite'), ['preview', '--port', '0', '--strictPort', 'false'], { cwd: web, env: { ...process.env, HUMALIS_SERVEUR: base } }, (m) => m.match(/http:\/\/localhost:\d+/)?.[0]);

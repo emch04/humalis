@@ -1,5 +1,5 @@
 // Le banc de mesure du moteur de rendu : le poids du JavaScript vraiment chargé et le temps
-// des mises à jour, pour le même programme avec React, la cible statique et le moteur.
+// des mises à jour, pour le même programme avec la cible statique et le moteur.
 //
 // Lancer : npm run build && node scripts/mesure-moteur.mjs [dossier-de-travail]
 // Il faut Playwright (npm i --no-save playwright). Le processeur est ralenti 4 fois, pour imiter un téléphone moyen.
@@ -17,14 +17,14 @@ const racine = process.cwd();
 const { chromium } = createRequire(import.meta.url)('playwright');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
 
-if (!existsSync(join(travail, 'node_modules/react-router'))) {
+if (!existsSync(join(travail, 'node_modules/vite'))) {
   writeFileSync(join(travail, 'package.json'), '{"private":true}');
-  execFileSync('npm', ['i', 'vite@8.3.4', '@vitejs/plugin-react@6.1.2', 'react@19.3.1', 'react-dom@19.3.1', 'react-router@8.4.0', 'typescript@7.0.2', '--no-audit', '--no-fund', '--silent'], { cwd: travail, stdio: 'inherit' });
+  execFileSync('npm', ['i', 'vite@8.3.4', '--no-audit', '--no-fund', '--silent'], { cwd: travail, stdio: 'inherit' });
 }
 
 function produire(fichier, nom, sorte) {
   const dossier = join(travail, `${nom}-${sorte}`);
-  const cible = sorte === 'statique' ? ['--cible', 'statique'] : sorte === 'react' ? ['--cible', 'web', '--moteur', 'react', '--adresse', 'https://exemple.test'] : ['--cible', 'web', '--moteur', 'humalis'];
+  const cible = sorte === 'statique' ? ['--cible', 'statique'] : ['--cible', 'web'];
   execFileSync('node', [join(racine, 'dist/cli.js'), 'compile', join(racine, fichier), ...cible, '--sortie', dossier], { stdio: 'ignore' });
   if (sorte === 'statique') return dossier;
   execFileSync('npx', ['vite', 'build', '--logLevel', 'silent'], { cwd: dossier, stdio: 'inherit' });
@@ -97,13 +97,13 @@ const ko = (n) => `${(n / 1000).toFixed(1)} Ko`;
 const ms = (n) => `${n.toFixed(1)} ms`;
 const lignes = [];
 for (const [fichier, nom] of [['exemples/boutique.humalis', 'boutique'], ['exemples/interactions.humalis', 'interactions'], ['exemples/boutique-complete.humalis', 'boutique-complete']]) {
-  for (const sorte of ['react', 'statique', 'moteur']) {
+  for (const sorte of ['statique', 'moteur']) {
     if (sorte === 'statique' && nom === 'boutique-complete') continue;
     const d = await poids(produire(fichier, nom, sorte)).catch((e) => ({ erreur: String(e).slice(0, 80) }));
     lignes.push(`${nom.padEnd(18)} ${sorte.padEnd(9)} ${d.erreur ?? `${ko(d.gz).padStart(10)} compressé, ${ko(d.brut)} brut, ${d.fichiers} fichiers`}`);
   }
 }
-for (const sorte of ['react', 'statique', 'moteur']) {
+for (const sorte of ['statique', 'moteur']) {
   const t = await temps(produire('essais/moteur/mesure.humalis', 'mesure', sorte));
   lignes.push(`5 000 lignes, processeur ÷4, ${sorte.padEnd(9)} clic ${ms(t.clic)}, ajouter ${ms(t.ajouter)}, inverser ${ms(t.inverser)}`);
 }

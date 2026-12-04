@@ -23,7 +23,7 @@ const verifier = (condition, message) => {
 const source = 'exemples/boutique-complete.humalis';
 
 execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'serveur', '--sortie', serveur], { stdio: 'inherit' });
-execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'web', '--moteur', process.env.HUMALIS_MOTEUR ?? 'react', '--sortie', web, '--adresse', 'https://boutique.exemple.cd'], { stdio: 'inherit' });
+execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'web', '--sortie', web, '--adresse', 'https://boutique.exemple.cd'], { stdio: 'inherit' });
 execFileSync('npx', ['-y', 'npm@11', 'install', '--no-audit', '--no-fund'], { cwd: serveur, stdio: 'inherit' });
 execFileSync('npm', ['run', 'build'], { cwd: serveur, stdio: 'inherit' });
 execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: web, stdio: 'inherit' });
@@ -50,7 +50,7 @@ const adresseWeb = await lancer(join(web, 'node_modules', '.bin', 'vite'), ['pre
   env: { ...process.env, HUMALIS_SERVEUR: `http://127.0.0.1:${port}` },
 }, (m) => m.match(/http:\/\/localhost:\d+/)?.[0]);
 
-const { chromium } = createRequire(process.env.HUMALIS_MOTEUR ? import.meta.url : join(web, 'package.json'))('playwright');
+const { chromium } = createRequire(import.meta.url)('playwright');
 const navigateur = await chromium.launch();
 try {
   const page = await navigateur.newPage();

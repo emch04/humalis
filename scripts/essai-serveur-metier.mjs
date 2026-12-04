@@ -35,8 +35,8 @@ try {
   verifier(false, `les tests produits avec le serveur passent\n${String(erreur.stdout).slice(-1800)}`);
 }
 
-// Les pages aussi : le site React passe par tsc, le moteur par Vite.
-for (const [nom, options] of [['site-react', ['--moteur', 'react']], ['site-moteur', ['--moteur', 'humalis']]]) {
+// Les pages aussi : le site du moteur passe par Vite.
+for (const [nom, options] of [['site-moteur', []]]) {
   const dossier = join(travail, nom);
   execFileSync('node', ['dist/cli.js', 'compile', 'essais/serveur/metier.humalis', '--cible', 'web', ...options, '--sortie', dossier], { stdio: ['ignore', 'ignore', 'inherit'] });
   execFileSync('npm', ['install', '--no-audit', '--no-fund', '--silent'], { cwd: dossier, stdio: 'inherit' });
@@ -446,7 +446,7 @@ try {
   // ─── Dans un vrai navigateur, sur les deux sortes de site ──────────
   const navigateur = await chromium.launch();
   try {
-    for (const nom of ['site-moteur', 'site-react']) {
+    for (const nom of ['site-moteur']) {
       const dossier = join(travail, nom);
       const adresse = await new Promise((ok, echec) => {
         const p = spawn(join(dossier, 'node_modules', '.bin', 'vite'), ['preview', '--port', '0', '--strictPort', 'false'], { cwd: dossier, env: { ...process.env, HUMALIS_SERVEUR: A } });

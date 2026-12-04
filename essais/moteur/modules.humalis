@@ -1,7 +1,6 @@
-# Essai des adaptateurs : un module simple, React, un Web Component.
+# Essai des modules : un module simple, et un module qui monte un Web Component.
 utiliser module "Compteur3D" depuis "./modules/Compteur3D"
-utiliser composant "Salut" depuis "./modules/Salut"
-utiliser composant "MonBadge" depuis "./modules/mon-badge"
+utiliser module "MonBadge" depuis "./modules/badge.js"
 
 page "accueil" :
     variable n = 1
@@ -12,10 +11,8 @@ page "accueil" :
     texte "Valeur : {n}"
     Compteur3D avec valeur n
     MonBadge avec etiquette n
-    lien "Page React" vers "reactive"
+    lien "Autre page" vers "autre"
 
-page "reactive" :
-    variable nom = "Léa"
-    titre "Avec React"
-    Salut avec nom nom
+page "autre" :
+    titre "Une autre page"
     lien "Retour" vers "accueil"

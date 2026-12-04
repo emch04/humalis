@@ -33,7 +33,7 @@ const REFUS_EXPRES = [
     programme: 'exemples/vitrine.humalis',
     cibles: ['apple', 'android', 'windows'],
     indice: 'le composant « Carte » n\'a pas de vue',
-    raison: 'son composant React « Carte » n’a pas de vue native',
+    raison: 'son module JavaScript « Carte » n’a pas de vue native',
   },
   {
     programme: 'exemples/applications/terrain.humalis',

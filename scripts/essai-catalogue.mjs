@@ -1,7 +1,6 @@
 // Vérifie en vrai une page à paramètre : exemples/catalogue.humalis, une liste
 // de produits et une page par produit à l'adresse /produit/<son identifiant>.
-// On compile le serveur et la page (React, ou le moteur de rendu avec
-// HUMALIS_MOTEUR=humalis), on démarre le serveur (deux produits créés par
+// On compile le serveur et la page (le moteur de rendu de Humalis), on démarre le serveur (deux produits créés par
 // l'admin ; un visiteur ne peut pas en créer) et la page (avec son relais),
 // puis, dans Chromium :
 // - le catalogue liste les produits, chaque lien mène à /produit/<id> ;
@@ -23,7 +22,6 @@ const travail = resolve(process.argv[2] ?? process.env.HUMALIS_TRAVAIL ?? join(t
 rmSync(travail, { recursive: true, force: true });
 const web = join(travail, 'web');
 const serveur = join(travail, 'serveur');
-const moteur = process.env.HUMALIS_MOTEUR;
 const problemes = [];
 const verifier = (condition, message) => {
   if (!condition) problemes.push(message);
@@ -33,9 +31,9 @@ const source = 'exemples/catalogue.humalis';
 const EMAIL = 'admin@boutique.test';
 const MOT_DE_PASSE = 'Admin-Solide-2026!';
 
-// 1. Les deux projets : compilés, installés, vérifiés par tsc, construits (prérendu compris pour React).
+// 1. Les deux projets : compilés, installés, vérifiés par tsc, construits.
 execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'serveur', '--sortie', serveur], { stdio: 'inherit' });
-execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'web', '--moteur', moteur ?? 'react', '--sortie', web, '--adresse', 'https://catalogue.exemple.test'], { stdio: 'inherit' });
+execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'web', '--sortie', web, '--adresse', 'https://catalogue.exemple.test'], { stdio: 'inherit' });
 for (const dossier of [serveur, web]) {
   execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: dossier, stdio: 'inherit' });
   execFileSync('npm', ['run', 'build'], { cwd: dossier, stdio: 'inherit' });

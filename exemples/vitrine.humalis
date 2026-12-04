@@ -1,4 +1,4 @@
-utiliser composant "Carte" depuis "./composants/Carte"
+utiliser module "Carte" depuis "./modules/carte.js"
 
 composant "Fiche" :
     parametre nom
@@ -9,7 +9,7 @@ composant "Fiche" :
 page "accueil" :
     variable prix_minimum = 2
     titre "Notre vitrine"
-    texte "Une carte React écrite à la main, et des fiches écrites en Humalis."
+    texte "Une carte écrite à la main en JavaScript, et des fiches écrites en Humalis."
     Carte avec titre "Fournitures scolaires" et prix prix_minimum
     Fiche avec nom "Livre" et prix 12
     Fiche avec nom "Stylo" et prix 2

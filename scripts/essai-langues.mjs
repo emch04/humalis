@@ -63,7 +63,7 @@ async function servir(dossier) {
 
 function compiler(cible, exemple = 'deux-langues') {
   const dossier = join(travail, exemple === 'deux-langues' ? cible : `${exemple}-${cible}`);
-  execFileSync('node', ['dist/cli.js', 'compile', `exemples/${exemple}.humalis`, '--cible', cible, ...(cible === 'web' ? ['--moteur', process.env.HUMALIS_MOTEUR ?? 'react'] : []), '--sortie', dossier], { stdio: 'inherit' });
+  execFileSync('node', ['dist/cli.js', 'compile', `exemples/${exemple}.humalis`, '--cible', cible, '--sortie', dossier], { stdio: 'inherit' });
   return dossier;
 }
 
@@ -159,20 +159,6 @@ async function scenario(nom, adresse, navigateur) {
     verifier((await titre(page)) === 'Bienvenue chez Boutique Démo', `${nom} : sans JavaScript, la page se lit dans la langue de base`);
     verifier((await langueHtml(page)) === 'fr', `${nom} : sans JavaScript, <html lang="fr">`);
     await page.context().close();
-  } else if (!process.env.HUMALIS_MOTEUR) {
-    // Le prérendu de React est un navigateur automatisé (navigator.webdriver) : il écrit les pages
-    // dans la langue de base, quelle que soit sa langue et même avec un choix gardé. (Le moteur de
-    // rendu n'a pas ce prérendu par navigateur : la règle ne le concerne pas.)
-    const contexte = await navigateur.newContext({ locale: 'en-GB' });
-    await contexte.addInitScript(() => {
-      Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => true });
-      localStorage.setItem('humalis-langue', 'en');
-    });
-    page = await contexte.newPage();
-    await page.goto(adresse);
-    await page.waitForLoadState('networkidle');
-    verifier((await titre(page)) === 'Bienvenue chez Boutique Démo' && (await langueHtml(page)) === 'fr', `${nom} : un navigateur automatisé (le prérendu) voit la langue de base, même réglé et gardé en anglais`);
-    await contexte.close();
   }
   verifier(erreurs.length === 0, `${nom} : aucune erreur dans la console${erreurs.length ? ` (${erreurs.join(' | ')})` : ''}`);
 }
