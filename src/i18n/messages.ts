@@ -81,7 +81,10 @@ export const MESSAGES: Versions[] = [
   // Le choix et l'envoi d'un fichier.
   { fr: 'Ce fichier', en: 'This file' },
   { fr: '${sujet} est trop gros : ${ecrireTaille(fichier.size)}, le maximum est ${ecrireTaille(maximum)}.', en: '${sujet} is too large: ${ecrireTaille(fichier.size)}, the maximum is ${ecrireTaille(maximum)}.' },
-  { fr: "${sujet} n'est pas ${familles.map((f) => REFUS_DE_TYPE[f.nom]).join(' ni ')}.", en: "${sujet} is not ${familles.map((f) => REFUS_DE_TYPE[f.nom]).join(' or ')}." },
+  { fr: "${sujet} n'est pas ${familles.map(refusDe).join(' ni ')}.", en: "${sujet} is not ${familles.map(refusDe).join(' or ')}." },
+  // « un fichier .cbz ou .cbr » : le refus d'une famille d'extensions (« accepte ".cbz", ".cbr" »).
+  { fr: 'un fichier ', en: 'a file ' },
+  { fr: ' ou $1', en: ' or $1' },
   { fr: 'une image', en: 'an image' },
   { fr: 'un son', en: 'a sound' },
   { fr: 'une vidéo', en: 'a video' },

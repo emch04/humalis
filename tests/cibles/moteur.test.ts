@@ -438,3 +438,38 @@ page "equipe" reservee a admin sinon vers "accueil" :
     expect(compiler(source).diagnostics.some((d) => d.message.includes('existe déjà'))).toBe(true);
   });
 });
+
+// Défaut trouvé par l'essai réel du moteur (exemples/en-meme-temps.humalis) : « Prêt. » faisait importer la fonction
+// « t » des traductions, que le fichier des outils n'exporte pas dans un site en une langue : le site ne s'assemblait pas.
+describe('le moteur : un mot accentué dans un texte n’importe rien', () => {
+  it('« Prêt. », « Fêté », « Noël, » ne font pas importer t ni noel', () => {
+    const fichiers = projet(['page "accueil" :', '    variable etat = "Prêt."', '    texte etat', '    texte "Fêté (Noël, été)"'].join('\n'));
+    const couche = fichiers.get('src/couches/accueil.js') ?? '';
+    const imports = couche.split('\n').filter((l) => l.startsWith('import'));
+    expect(imports.join('\n')).not.toMatch(/\bt\b(?! from)/);
+    for (const ligne of imports) expect(ligne).not.toMatch(/[{,]\s*t\s*[,}]/);
+  });
+});
+
+// Défaut trouvé par l'essai réel des langues : le refus d'un type de fichier restait en français dans un site en
+// anglais (la table des messages attendait le texte de l'ancien générateur, pas celui du moteur).
+describe('le moteur : le refus d’un type de fichier suit la langue', () => {
+  const fichierJs = (accepte: string) => {
+    const fichiers = projet(['langues :', '    francais', '    anglais', '    espagnol', '', 'page "profil" :', '    selecteur de langue', '    titre "Profil"', '    variable photo = rien', `    fichier "Choisir" dans photo accepte ${accepte} avec maximum 1 Ko`].join('\n'));
+    return fichiers.get('src/humalis/fichier.js') ?? '';
+  };
+  it('une famille (images) : chaque langue a sa phrase, plus rien en français seul', () => {
+    const code = fichierJs('images');
+    expect(code).toContain("refus.push(t({ fr: `${sujet} n'est pas ${familles.map(refusDe).join(' ni ')}.`");
+    expect(code).not.toContain("refus.push(`");
+    expect(code).toContain("${sujet} is not ${familles.map(refusDe).join(' or ')}.");
+    expect(code).toContain("${sujet} no es ${familles.map(refusDe).join(' ni ')}.");
+    expect(code).toMatch(/get images\(\)/);
+  });
+  it('des extensions (« accepte ".cbz", ".cbr" ») : « a file .cbz or .cbr » en anglais', () => {
+    const code = fichierJs('".cbz", ".cbr"');
+    expect(code).not.toMatch(/'un fichier ' \+/);
+    expect(code).toMatch(/en: 'a file '/);
+    expect(code).toMatch(/en: ' or \$1'/);
+  });
+});

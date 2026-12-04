@@ -1596,7 +1596,8 @@ const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir',
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_SERVEUR = ['serveur', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];
 
-const utilise = (nom: string, code: string) => new RegExp(`(?<![.\\w$])${nom}\\b(?=\\s*[(.{},\\)\\];]|$)`, 'm').test(code);
+// Une lettre accentuée est une lettre : « Prêt. » n'appelle pas « t ».
+const utilise = (nom: string, code: string) => new RegExp(`(?<![.\\p{L}\\p{N}_$])${nom}(?![\\p{L}\\p{N}_$])(?=\\s*[(.{},\\)\\];]|$)`, 'mu').test(code);
 
 function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partages: string[]): string {
   const prendre = (noms: string[]) => noms.filter((n) => utilise(n, code));
@@ -1606,7 +1607,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     return new RegExp(`\\b${nom}\\(`).test(code) ? [nom, `$g${nom}`] : [];
   });
   // Appelée (« remise(… ») ou passée comme valeur (« appliquer(remise, … »).
-  const fonctions = [...(moteur.fonctionsGlobales ?? [])].filter((n) => new RegExp(`(?<![.\\w$])${n}(?=\\s*[(,)])`).test(code));
+  const fonctions = [...(moteur.fonctionsGlobales ?? [])].filter((n) => new RegExp(`(?<![.\\p{L}\\p{N}_$])${n}(?=\\s*[(,)])`, 'u').test(code));
   return (
     ligne(['gabarit', ...prendre(NOMS_MOTEUR.filter((n) => n !== 'gabarit'))], `${dossier}/moteur.js`) +
     ligne(prendre(NOMS_OUTILS), `${dossier}/outils.js`) +

@@ -225,6 +225,9 @@ const pagesDe = (d, prefixe = '/') => readdirSync(d, { withFileTypes: true }).fl
 });
 for (const f of readdirSync('exemples').filter((n) => n.endsWith('.humalis')).map((n) => n.replace('.humalis', ''))) {
   if (['boutique-serveur'].includes(f)) continue;
+  // Un programme ou un micrologiciel (sans page) n'a pas de site : ses propres essais le lancent.
+  const texteSource = readFileSync(`exemples/${f}.humalis`, 'utf8');
+  if (!/^page "/m.test(texteSource) && !/^utiliser fichier /m.test(texteSource)) continue;
   let dist;
   try {
     dist = compiler(`exemples/${f}.humalis`, `ex-${f}`);
