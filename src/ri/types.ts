@@ -665,7 +665,7 @@ export interface Calcul {
 export type GenreElement = 'titre' | 'soustitre' | 'texte' | 'image' | 'bouton' | 'lien' | 'champ';
 
 /** Les éléments d'écran d'une ligne (plan 2026-10-30, chapitre 5). */
-export type GenreWidget = 'reunion' | 'icone' | 'badge' | 'avatar' | 'progression' | 'chargement' | 'etoiles' | 'compteur' | 'qr' | 'fichier' | 'audio' | 'video' | 'selecteurLangue' | 'signature' | 'vueWeb';
+export type GenreWidget = 'reunion' | 'icone' | 'badge' | 'avatar' | 'progression' | 'chargement' | 'etoiles' | 'compteur' | 'qr' | 'fichier' | 'audio' | 'video' | 'selecteurLangue' | 'signature' | 'vueWeb' | 'vueDocument';
 
 /**
  * Un texte écrit en clair dans chaque langue du site, la langue de base en
@@ -699,6 +699,8 @@ export interface Reglages {
   /** Secondes entre deux diapositives. */
   automatique?: number;
   visibles?: number;
+  /** « vue document … avec scripts » : les scripts du document tournent (toujours sans réseau ni accès à la page). */
+  scripts?: boolean;
 }
 
 /** Le choix d'un fichier (plan des médias, 4.3) : la variable, les types acceptés et la taille maximale. */

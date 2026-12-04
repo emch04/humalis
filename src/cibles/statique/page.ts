@@ -1,4 +1,5 @@
 import { valeursQuiAttendent } from '../../ri/actions.js';
+import { CHEMIN_RELAIS } from '../commun/vue-document.js';
 import { chargerDuSiteJs, fonctionBibliothequeJs } from '../commun/bibliotheques-web.js';
 import { appelNoyauNatifJs } from '../commun/calcul-natif.js';
 import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangues, messageEnLangues, type MessageEnLangues } from '../../i18n/messages.js';
@@ -1728,9 +1729,13 @@ ${prise}${code}}
       ...(noeud.contenu.type === 'variable' ? { variable: this.lu(noeud.contenu.nom) } : {}),
       ...(this.site.langues ? { langues: this.site.langues } : {}),
       ...(noeud.genre === 'audio' || noeud.genre === 'video' ? { audio: this.audioDe(noeud, env) } : {}),
+      ...(noeud.genre === 'vueDocument' ? { relais: this.cheminRelais } : {}),
       id: noeud.id,
     };
   }
+
+  /** La page relais des « vue document … avec scripts » : à côté des pages du site statique (toutes au même niveau). */
+  protected cheminRelais = CHEMIN_RELAIS;
 
   /** Un audio : un fichier local est copié dans audio/ ; les textes sont fixes ou calculés par le script. */
   protected audioDe(noeud: Extract<NoeudVue, { type: 'widget' }>, env: Environnement): NonNullable<AideWidget['audio']> {

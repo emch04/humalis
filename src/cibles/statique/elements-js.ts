@@ -4,6 +4,7 @@
  * `humalis/humalis.js` seulement quand une page s'en sert.
  */
 import { FORMES_LUCIDE } from '../icones-donnees.js';
+import { VUE_DOCUMENT_JS, VUES_DOCUMENT_STATIQUE_JS } from '../commun/vue-document.js';
 
 export interface UsageElements {
   /** Les noms Lucide des icônes que le script dessine. */
@@ -16,6 +17,8 @@ export interface UsageElements {
   carte: boolean;
   /** « champ code » : Tab, Maj+Tab et Échap dans la zone de code. */
   zoneCode?: boolean;
+  /** « vue document » : le cadre isolé, bâti par le script. */
+  vueDocument?: boolean;
 }
 
 /** Ce que les scripts et le HTML des pages utilisent. */
@@ -33,6 +36,7 @@ export function usageElements(textes: string[]): UsageElements {
     motDePasse: /\btype(="|: ')password\b/.test(tout),
     carte: /\bcarteLieux\(/.test(tout),
     zoneCode: /data-humalis-code/.test(tout),
+    vueDocument: /data-humalis-vue-document/.test(tout),
   };
 }
 
@@ -69,6 +73,15 @@ export const ZONE_DE_CODE_JS = `function activerZoneDeCode(zone) {
 
 export function elementsJs(u: UsageElements): string {
   const parties: string[] = [];
+  if (u.vueDocument) {
+    parties.push(`
+  // ─── Les vues document : un document du programme, dans un cadre isolé ──
+
+${VUE_DOCUMENT_JS.replace(/^/gm, '  ')}
+
+${VUES_DOCUMENT_STATIQUE_JS.replace(/^/gm, '  ')}
+`);
+  }
   if (u.zoneCode) {
     parties.push(`
   // ─── Les zones de code : Tab écrit quatre espaces, Échap puis Tab sort ──

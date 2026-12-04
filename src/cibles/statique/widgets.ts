@@ -70,6 +70,8 @@ export interface AideWidget {
   id: string;
   /** Les langues du site, pour le sélecteur de langue. */
   langues?: LangueRI[];
+  /** « vue document » : l'adresse de la page relais (« humalis/apercu.html » sur le site statique, « /humalis/… » ailleurs). */
+  relais?: string;
   /** Un audio : sa source et ses textes (fixes, ou calculés par le script). */
   audio?: { source: Attr; description?: Attr; transcription?: { js: string; initial: string } };
 }
@@ -182,6 +184,18 @@ export function arbreWidget(genre: GenreWidget, a: AideWidget): Enfant {
         ]),
         n('a', [['class', 'humalis-vue-web-lien'], ['href', adresse], ['target', '_blank'], ['rel', 'noopener noreferrer']], { texte: 'Ouvrir le site' }),
       );
+    }
+    case 'vueDocument': {
+      // Un document écrit par le programme, dans un cadre isolé que le script bâtit (commun/vue-document.ts).
+      const contenu: Attr = a.litteral !== undefined ? a.litteral : { js: `String(${a.valeur.js} ?? '')`, initial: typeof a.valeur.initial === 'string' ? a.valeur.initial : '' };
+      return n('div', [
+        ['class', cls('humalis-vue-document', a.classes)],
+        ['data-humalis-vue-document', 'oui'],
+        ...(a.reglages.scripts ? ([['data-scripts', 'oui']] as [string, Attr][]) : []),
+        ['data-titre', description ?? 'Aperçu'],
+        ...(a.reglages.scripts && a.relais ? ([['data-relais', a.relais]] as [string, Attr][]) : []),
+        ['data-document', contenu],
+      ]);
     }
     case 'selecteurLangue': {
       // Chaque langue écrite dans sa langue ; le HTML de départ choisit la première, le script la langue courante.

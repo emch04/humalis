@@ -4,6 +4,7 @@ import { CARTE_JS } from '../commun/gpu-web.js';
  * un site en HTML, CSS et JavaScript écrit en clair, sans framework ni
  * construction, qu'on dépose tel quel chez un hébergeur.
  */
+import { CHEMIN_RELAIS, RELAIS_APERCU_HTML, vuesDocument } from '../commun/vue-document.js';
 import { GENERALISTE_JS, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { camel } from '../web/noms.js';
 import { gestesJs } from '../commun/gestes-web.js';
@@ -224,6 +225,8 @@ ${fonctions.join('\n')}`,
     const pages = application.ecrans.filter((e) => e.nom !== 'introuvable').map((e) => (pagesFichiers.get(e.nom) ?? '').replace(/index\.html$/, '')).filter((p) => !p.includes(':'));
     for (const [nom, contenu] of fichiersHorsLigne(application.site, fichiers, [...new Set(pages)], '', application.langues?.[0]?.code)) fichiers.set(nom, contenu);
   }
+  // « vue document … avec scripts » : la page relais, avec sa propre politique (ajoutée à _headers).
+  if (vuesDocument(application).scripts) fichiers.set(CHEMIN_RELAIS, RELAIS_APERCU_HTML);
   if (peutEcrireLesEntetes()) fichiers.set('_headers', entetesDuSite(fichiers));
   return fichiers;
 }
@@ -892,7 +895,7 @@ ${
     reglerMinuteries();
 ${interactions.bas ? '    observerLeBas();\n' : ''}
 ${interactions.fenetres ? '    const retour = ouvrirLesFenetres(repere);\n' : ''}
-${elements?.carrousel ? '    activerCarrousels();\n' : ''}${elements?.motDePasse ? '    activerMotsDePasse();\n' : ''}${elements?.zoneCode ? '    activerZonesDeCode();\n' : ''}    if (repere) document.querySelectorAll(selecteur)[rang]?.focus();
+${elements?.carrousel ? '    activerCarrousels();\n' : ''}${elements?.motDePasse ? '    activerMotsDePasse();\n' : ''}${elements?.zoneCode ? '    activerZonesDeCode();\n' : ''}${elements?.vueDocument ? '    activerVuesDocument();\n' : ''}    if (repere) document.querySelectorAll(selecteur)[rang]?.focus();
 ${interactions.fenetres ? '    // Une fenêtre fermée rend le focus à ce qui l’avait ouverte.\n    if (retour && (!document.activeElement || document.activeElement === document.body)) retour.focus();\n' : ''}
     // L'onglet suit le premier titre affiché, même calculé (« titre plat.nom »).
     const titre = document.querySelector('main h1')?.textContent?.trim();

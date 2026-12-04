@@ -1749,7 +1749,9 @@ export type NomElement =
   | 'selecteurLangue'
   | 'signature'
   /** « vue web "https://…" » : la page d'un autre site, dans l'application. */
-  | 'vueWeb';
+  | 'vueWeb'
+  /** « vue document modele » : un document écrit par le programme, dans un cadre isolé. */
+  | 'vueDocument';
 
 /**
  * La sorte d'un champ : « champ email "…" », « case a cocher "…" »,

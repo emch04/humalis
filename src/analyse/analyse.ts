@@ -97,7 +97,7 @@ import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnAperc
 import { verifierCarte, verifierMarqueur } from './carte.js';
 import { JeuxDeLaPage, MOUVEMENTS, sceneDuTest, TYPE_POINT } from './jeux.js';
 import { normaliserCarteGraphique, verifierBoucleCarteGraphique, verifierCarteGraphique, type HoteNoyau } from './gpu.js';
-import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierVueWeb, verifierPrioritairesDeLaPage, verifierGraphique, verifierDossiersMedias } from './medias.js';
+import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierVueWeb, verifierVueDocument, verifierPrioritairesDeLaPage, verifierGraphique, verifierDossiersMedias } from './medias.js';
 import { DEVISES } from '../cibles/format.js';
 import { COULEURS_CSS } from '../cibles/web/styles.js';
 import { analyserServeur, droitsDeRoute, adresseNormalisee, type Droits } from './serveur.js';
@@ -2398,6 +2398,7 @@ class AnalysePage {
     if (element.element === 'audio') verifierAudio(element, this.signaler());
     if (element.element === 'video') verifierVideo(element, this.signaler());
     if (element.element === 'vueWeb') verifierVueWeb(element, this.signaler());
+    if (element.element === 'vueDocument') verifierVueDocument(element, this.signaler());
     if (element.element === 'marqueur') verifierMarqueur(element, this.pileBlocs.some((b) => b.genre === 'carte'), this.signaler());
     this.optionsDeChamp(element);
     // « avec raccourci "controle+k" » : la touche clique le bouton ou le lien, ou met le focus dans le champ.

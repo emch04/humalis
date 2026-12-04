@@ -150,6 +150,15 @@ export function verifierVueWeb(element: Element, s: Signaler): void {
   if (estConnu(type) && type.genre !== 'texte') s.erreur(`l’adresse d’une vue web est un texte (ici, ${decrireType(type)}) : vue web "https://…" ou vue web chapitre.`, ligne);
 }
 
+/** « vue document modele avec description "…" » : un texte (le document), et une description pour les lecteurs d'écran. */
+export function verifierVueDocument(element: Element, s: Signaler): void {
+  const { styles, ligne, contenu } = element;
+  if (!reglage(styles, 'description')) s.erreur('décrivez l’aperçu pour les personnes qui ne le voient pas : « vue document modele avec description "Aperçu du courriel" ».', ligne);
+  if (texteSimple(contenu) !== undefined) return;
+  const type = s.typeDe(contenu);
+  if (estConnu(type) && type.genre !== 'texte') s.erreur(`le contenu d’une vue document est un texte, le document à montrer (ici, ${decrireType(type)}) : vue document modele.`, ligne);
+}
+
 export function verifierAudio(element: Element, s: Signaler): void {
   const { styles, ligne } = element;
   const description = reglage(styles, 'description');

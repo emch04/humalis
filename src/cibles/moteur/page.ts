@@ -11,6 +11,7 @@
  * variable (`compteur.v`) et la façon de dessiner.
  */
 import { chargerDuSiteJs, genreAdresse } from '../commun/bibliotheques-web.js';
+import { CHEMIN_RELAIS } from '../commun/vue-document.js';
 import { GenerateurPage, type ContexteSite, type Element, type Fonction, type Parametre, COMPOSITES, BALISES_BLOC, estRepliable, attributsRaccourci, alt, texteLitteral, classesDuBloc, contientRequete, arrete, modifiees } from '../statique/page.js';
 import { arbreComposite, arbreWidget, initiales, type Attr, type Enfant } from '../statique/widgets.js';
 import { iconeHtml, etoilesHtml } from '../statique/html-elements.js';
@@ -326,6 +327,9 @@ export class GenerateurMoteur extends GenerateurPage {
     if (!chemin) throw new Error(`la bibliothèque « ${adresse} » n'a pas été lue`);
     return `() => import(${chaine(chemin)})`;
   }
+
+  /** Les pages du moteur ont des adresses imbriquées (« /produit/12 ») : la page relais part de la racine. */
+  protected override cheminRelais = `/${CHEMIN_RELAIS}`;
 
   override fonctionGlobale(f: import('../../ri/types.js').FonctionRI): string {
     let code = '';
@@ -1522,7 +1526,9 @@ ${this.avecPlanificateur(corps.texte())}}
       const attrs: [string, Attr][] = enfant.attrs.map(([nom, v]) => [nom, nom === 'aria-label' && typeof v === 'string' ? this.messageAttr(v, env) : !env && typeof v === 'object' ? { js: v.js, initial: false } : v]);
       const fixees = attrs.filter(([, v]) => v !== false).map(([nom, v]): [string, Attr] => [nom, nom === 'src' && typeof v === 'string' && /^(audio|images)\//.test(v) ? `/${v}` : v]);
       const carrousel = enfant.attrs.some(([nom]) => nom === 'data-humalis-carrousel');
-      return [{ tag: enfant.tag, attrs: fixees, enfants: enfant.enfants.flatMap((c) => this.enfantM(c, env)), ...(carrousel ? { liaisons: ['activerCarrousel(@);'] } : {}) }];
+      // « vue document » : le cadre isolé est bâti (et rebâti à chaque document) par activerVueDocument.
+      const vueDocument = enfant.attrs.some(([nom]) => nom === 'data-humalis-vue-document');
+      return [{ tag: enfant.tag, attrs: fixees, enfants: enfant.enfants.flatMap((c) => this.enfantM(c, env)), ...(carrousel ? { liaisons: ['activerCarrousel(@);'] } : vueDocument ? { liaisons: ['activerVueDocument(@);'] } : {}) }];
     }
     if ('texte' in enfant) return [this.messageM(enfant.texte, env)];
     if ('js' in enfant) return [{ js: enfant.js, initial: env ? enfant.initial : '' }];
@@ -1618,7 +1624,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS]);
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
-const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
+const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_SERVEUR = ['serveur', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];

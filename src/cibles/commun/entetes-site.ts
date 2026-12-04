@@ -1,3 +1,4 @@
+import { CHEMIN_RELAIS, entetesRelais } from './vue-document.js';
 /**
  * Le module crypto de Node, pris à l'appel (Node 24 : process.getBuiltinModule) et non importé : le même code est
  * regroupé dans le compilateur pour navigateur (dist/navigateur.js, le bac à sable du site), où aucun module de Node
@@ -6,6 +7,9 @@
 function cryptoDeNode(): typeof import('node:crypto') | undefined {
   return (globalThis as { process?: { getBuiltinModule?: (nom: string) => unknown } }).process?.getBuiltinModule?.('node:crypto') as typeof import('node:crypto') | undefined;
 }
+
+/** La page relais des « vue document … avec scripts », à la racine du site (statique) ou dans public/ (moteur). */
+const estRelais = (nom: string): boolean => nom === CHEMIN_RELAIS || nom === `public/${CHEMIN_RELAIS}`;
 
 /** Les empreintes des scripts se calculent ici : « _headers » peut être écrit. */
 export const peutEcrireLesEntetes = (): boolean => cryptoDeNode() !== undefined;
@@ -26,7 +30,8 @@ function empreintes(fichiers: Map<string, unknown>): string[] {
   if (!crypto) throw new Error('les empreintes des scripts demandent le module crypto de Node');
   const trouvees = new Set<string>();
   for (const [nom, contenu] of fichiers) {
-    if (!nom.endsWith('.html') || typeof contenu !== 'string') continue;
+    // La page relais d'une « vue document » a sa propre politique (entetesRelais).
+    if (!nom.endsWith('.html') || typeof contenu !== 'string' || estRelais(nom)) continue;
     for (const [, code] of contenu.matchAll(SCRIPT_EN_LIGNE)) {
       if (code.trim() !== '') trouvees.add(`'sha256-${crypto.createHash('sha256').update(code).digest('base64')}'`);
     }
@@ -69,7 +74,7 @@ export function entetesDuSite(fichiers: Map<string, unknown>, options: OptionsEn
     '  X-Content-Type-Options: nosniff',
     '  Referrer-Policy: strict-origin-when-cross-origin',
     '',
-  ].join('\n');
+  ].join('\n') + ([...fichiers.keys()].some(estRelais) ? entetesRelais() : '');
 }
 
 /** Ce que le LISEZMOI du site dit de ce fichier. */

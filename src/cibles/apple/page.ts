@@ -1832,6 +1832,11 @@ export class GenerateurPage implements HotePage {
         return;
       case 'fichier':
         return this.ecrireFichier(e, noeud, id);
+      case 'vueDocument':
+        // WKWebView sans réseau ni stockage gardé (Humalis/VueWeb.swift) : le document écrit par le programme.
+        e.ligne(`VueDocumentHumalis(contenu: ${this.valeurs.enTexte(noeud.contenu)}, description: ${r.description !== undefined ? chaineSwift(r.description) : '"Aperçu"'}, scripts: ${r.scripts ? 'true' : 'false'})`);
+        this.modifieurs(e, noeud.options, 'bloc', [id]);
+        return;
       case 'vueWeb': {
         // WKWebView, avec le magasin de données par défaut (Humalis/VueWeb.swift) ; la page reçoit les adresses visitées.
         const suivis = this.adressesVueWeb.get(noeud.id) ?? [];

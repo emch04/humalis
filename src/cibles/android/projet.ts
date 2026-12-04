@@ -1114,7 +1114,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     qr: /\bQrHumalis\(/.test(codePages),
     lecteurs: /\b(LecteurHumalis|VideoHumalis)\(/.test(codePages),
     cartes: /\bCarteHumalis\(/.test(codePages),
-    vueWeb: /\bVueWebHumalis\(/.test(codePages),
+    vueWeb: /\b(VueWebHumalis|VueDocumentHumalis)\(/.test(codePages),
   };
   // « enregistrer audio dans … », « scanner document dans … », « recadrer … » : voir captures.ts.
   const captures = besoinsCaptures(codePages);

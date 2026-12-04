@@ -1327,6 +1327,15 @@ export class GenerateurPage implements HoteActions {
         e.ligne(`VueWebHumalis(adresse = ${this.valeurs.t(contenu)}, description = ${nom}, modifier = Modifier.fillMaxWidth()${taille}${autres}${suivi})`);
         return;
       }
+      case 'vueDocument': {
+        // WebView sans réseau (VueWeb.kt) : une hauteur fixe, ou celle de l'écran (« hauteur ecran »).
+        const ecranEntier = noeud.options.some((o) => o.nom === 'hauteur' && o.valeur === 'ecran');
+        const autres = modificateurs(noeud.options.filter((o) => o.nom !== 'hauteur'), 'bloc', this.css(noeud.classes, 'autre'));
+        const taille = ecranEntier ? '.height(LocalConfiguration.current.screenHeightDp.dp)' : '.height(480.dp)';
+        const nom = noeud.reglages.description ? this.enLangues(noeud.reglages.description, noeud.reglages.descriptionLangues) : '"Aperçu"';
+        e.ligne(`VueDocumentHumalis(contenu = ${this.valeurs.t(contenu)}, description = ${nom}, scripts = ${noeud.reglages.scripts ? 'true' : 'false'}, modifier = Modifier.fillMaxWidth()${taille}${autres})`);
+        return;
+      }
       case 'audio':
       case 'video': {
         const ecrit = contenu.type === 'texte' && contenu.parties.every((p) => 'texte' in p) ? contenu.parties.map((p) => ('texte' in p ? p.texte : '')).join('') : undefined;

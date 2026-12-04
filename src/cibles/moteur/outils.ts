@@ -47,6 +47,7 @@ export function outilsJs(b: BesoinsOutils): string {
     ...(usage.carrousel ? ['activerCarrousel'] : []),
     ...(usage.motDePasse ? ['activerMotDePasse'] : []),
     ...(usage.zoneCode ? ['activerZoneDeCode'] : []),
+    ...(usage.vueDocument ? ['activerVueDocument'] : []),
     ...(langues ? ['t', 'langue', 'changerLangue', 'relireLangue'] : []),
     ...(theme !== undefined ? ['definirTheme'] : []),
   ];

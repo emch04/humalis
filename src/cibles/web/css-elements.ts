@@ -7,6 +7,7 @@
  */
 
 import { CARTE_CSS } from './carte.js';
+import { CSS_VUE_DOCUMENT } from '../commun/vue-document.js';
 
 const BASE: Record<string, string> = {
   carte: CARTE_CSS,
@@ -64,6 +65,7 @@ button.humalis-etoile { cursor: pointer; }
 .humalis-fichier-erreur[hidden] { display: none; }`,
   qr: `.humalis-qr { display: inline-block; padding: 0.75rem; background: #ffffff; border-radius: 0.5rem; line-height: 0; }
 .humalis-qr svg { display: block; }`,
+  'vue-document': CSS_VUE_DOCUMENT,
   'vue-web': `.humalis-vue-web { display: flex; flex-direction: column; gap: 0.5rem; margin: 1rem 0; min-height: 24rem; }
 .humalis-vue-web-cadre { flex: 1; width: 100%; min-height: 24rem; border: 1px solid rgb(138 138 144 / 0.5); border-radius: 0.5rem; background: #ffffff; }
 .humalis-vue-web-lien { align-self: flex-start; }`,

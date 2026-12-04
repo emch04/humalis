@@ -3,6 +3,7 @@
  * compilateur, un petit script par couche, et Vite pour assembler le tout.
  */
 import { genreAdresse } from '../commun/bibliotheques-web.js';
+import { CHEMIN_RELAIS, RELAIS_APERCU_HTML, vuesDocument } from '../commun/vue-document.js';
 import { entetesDuSite, noteEntetes, peutEcrireLesEntetes } from '../commun/entetes-site.js';
 import { avecLangueDeRendu } from '../statique/valeurs.js';
 import { TRAVAILLEUR_NOTIFICATIONS } from '../serveur/logique.js';
@@ -567,6 +568,8 @@ document.title = ${traduit('Page introuvable')};
     const pages = routes.filter((r) => !r.chemin.includes(':')).map((r) => r.fichier.replace(/^\//, ''));
     for (const [nom, contenu] of fichiersHorsLigne(application.site, fichiers, [...new Set(pages)], 'public/', application.langues?.[0]?.code)) fichiers.set(nom, contenu);
   }
+  // « vue document … avec scripts » : la page relais, avec sa propre politique (ajoutée à _headers).
+  if (vuesDocument(application).scripts) fichiers.set(`public/${CHEMIN_RELAIS}`, RELAIS_APERCU_HTML);
   if (peutEcrireLesEntetes()) fichiers.set('public/_headers', entetesDuSite(fichiers, { apple: application.serveurs.some((x) => x.connexionApple) }));
   return fichiers;
 }

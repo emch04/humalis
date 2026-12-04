@@ -1,4 +1,5 @@
 import type { Application, Etat } from '../../ri/types.js';
+import { POLITIQUE_RELAIS } from '../commun/vue-document.js';
 import type { InfoMedia } from '../../ri/medias.js';
 import { simplifier } from '../../analyse/elements.js';
 import { chaine } from '../web/noms.js';
@@ -380,6 +381,8 @@ const CSP = [
   "form-action 'none'",
   "frame-ancestors 'none'",
 ].join('; ');
+/** La page relais d'une « vue document … avec scripts » : les scripts écrits dans le document, rien d'autre. */
+const CSP_APERCU = ${JSON.stringify(POLITIQUE_RELAIS)};
 
 // Le protocole se déclare avant que l'application soit prête.
 protocol.registerSchemesAsPrivileged([
@@ -453,7 +456,8 @@ async function servir(requete: Request): Promise<Response> {
   if (!fichier) return new Response('', { status: 404 });
   const reponse = await net.fetch(pathToFileURL(fichier).toString());
   const entetes = new Headers(reponse.headers);
-  if (fichier.endsWith('.html')) entetes.set('Content-Security-Policy', CSP);
+  if (fichier.endsWith(join('humalis', 'apercu.html'))) entetes.set('Content-Security-Policy', CSP_APERCU);
+  else if (fichier.endsWith('.html')) entetes.set('Content-Security-Policy', CSP);
   return new Response(reponse.body, { status: reponse.status, headers: entetes });
 }
 ${o.secret ? COFFRE : ''}${o.reunion ? CHOIX_ECRAN : ''}${o.misesAJour ? MISES_A_JOUR : ''}${codeFormesPrincipal(f, o.slug)}

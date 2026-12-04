@@ -45,6 +45,12 @@ export function lireElementEcran(flux: FluxTokens): NomElement | undefined {
     flux.avancer();
     return 'vueWeb';
   }
+  // « vue document modele » : un document écrit par le programme (« vue » et « document » seuls restent des noms).
+  if (estLeMot(actuel, 'vue') && estLeMot(flux.regarder(1), 'document') && commenceUneValeur(flux.regarder(2))) {
+    flux.avancer();
+    flux.avancer();
+    return 'vueDocument';
+  }
   const nom = ELEMENTS_ECRAN.find((n) => estLeMot(actuel, n));
   if (!nom) return undefined;
   const suivant = flux.regarder(1);
