@@ -158,6 +158,13 @@ uint32_t lireU32(const unsigned char *p) {
   return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
 }
 
+uint64_t lireU64(const unsigned char *p) {
+  return uint64_t(lireU32(p)) | (uint64_t(lireU32(p + 4)) << 32);
+}
+
+constexpr uint32_t MAX_DIMENSION = 16384;
+constexpr uint64_t MAX_SORTIE = 256ull * 1024 * 1024;
+
 #ifdef HUMALIS_AVEC_BASIS
 void preparerBasis() {
   static std::once_flag fait;
@@ -187,18 +194,34 @@ int ht_transcoder_ktx2(const unsigned char *octets, int longueur, int formatCibl
   const uint32_t vkFormat = lireU32(octets + 12);
   const uint32_t largeur = lireU32(octets + 20);
   const uint32_t hauteur = lireU32(octets + 24);
+  const uint32_t nbNiveauxEntete = lireU32(octets + 40);
   const uint32_t supercomp = lireU32(octets + 44);
-  const uint32_t nivOffset = lireU32(octets + 80);
-  const uint32_t nivLongueur = lireU32(octets + 88);
-  if (largeur == 0 || hauteur == 0) return 0;
+  if (largeur == 0 || hauteur == 0 || largeur > MAX_DIMENSION || hauteur > MAX_DIMENSION) return 0;
+  if (nbNiveauxEntete > 16) return 0;
+
+  const uint64_t tailleFichier = uint64_t(longueur);
+  const uint32_t nbIndex = nbNiveauxEntete > 0 ? nbNiveauxEntete : 1;
+  if (80ull + uint64_t(nbIndex) * 24ull > tailleFichier) return 0;
+  auto dansFichier = [&](uint64_t off, uint64_t len) { return off <= tailleFichier && len <= tailleFichier - off; };
+  // Pré-valider DFD, KVD, SGD et chaque entrée d'index de niveau sans débordement (Basis Universal additionne en 32/64 bits).
+  if (!dansFichier(lireU32(octets + 48), lireU32(octets + 52))) return 0;
+  if (!dansFichier(lireU32(octets + 56), lireU32(octets + 60))) return 0;
+  if (!dansFichier(lireU64(octets + 64), lireU64(octets + 72))) return 0;
+  for (uint32_t m = 0; m < nbIndex; m++) {
+    const unsigned char *entree = octets + 80 + size_t(m) * 24;
+    if (!dansFichier(lireU64(entree), lireU64(entree + 8)) || lireU64(entree + 16) > MAX_SORTIE) return 0;
+  }
+
+  const uint64_t nivOffset = lireU64(octets + 80);
+  const uint64_t nivLongueur = lireU64(octets + 88);
 
   // KTX2 RGBA8 non supercompressé : copie directe.
-  if ((vkFormat == 37 || vkFormat == 43) && supercomp == 0 && nivOffset + nivLongueur <= uint32_t(longueur)) {
-    const uint32_t attendu = largeur * hauteur * 4;
-    if (nivLongueur < attendu) return 0;
-    auto *buf = static_cast<unsigned char *>(std::malloc(attendu));
+  if ((vkFormat == 37 || vkFormat == 43) && supercomp == 0) {
+    const uint64_t attendu = uint64_t(largeur) * uint64_t(hauteur) * 4ull;
+    if (attendu == 0 || attendu > MAX_SORTIE || nivLongueur < attendu) return 0;
+    auto *buf = static_cast<unsigned char *>(std::malloc(size_t(attendu)));
     if (!buf) return 0;
-    std::memcpy(buf, octets + nivOffset, attendu);
+    std::memcpy(buf, octets + nivOffset, size_t(attendu));
     sortie->largeur = int(largeur);
     sortie->hauteur = int(hauteur);
     sortie->format = 0;
@@ -216,37 +239,65 @@ int ht_transcoder_ktx2(const unsigned char *octets, int longueur, int formatCibl
   preparerBasis();
   basist::ktx2_transcoder ktx;
   if (!ktx.init(octets, uint32_t(longueur))) return 0;
+  // La couche ne demande que des formats SDR (RGBA8, ASTC, BC7, ETC2, BC3) et les schémas gérés par Basis
+  // (0=aucun, 1=BasisLZ pour ETC1S, 2=Zstandard pour UASTC) : évite les assert() internes de Basis Universal.
+  if (ktx.is_hdr() || (!ktx.is_etc1s() && !ktx.is_uastc())) return 0;
+  if (ktx.is_uastc() && supercomp != 0 && supercomp != 2) return 0;
+  if (ktx.is_etc1s() && supercomp != 1) return 0;
   if (!ktx.start_transcoding()) return 0;
 
   const uint32_t nbNiveauxBrut = ktx.get_levels();
   const uint32_t nbNiveaux = nbNiveauxBrut > 16 ? 16 : (nbNiveauxBrut > 0 ? nbNiveauxBrut : 1);
   basist::ktx2_image_level_info infos[16];
+  const auto &indexNiveaux = ktx.get_level_index();
   for (uint32_t mip = 0; mip < nbNiveaux; mip++) {
     if (!ktx.get_image_level_info(infos[mip], mip, 0, 0)) return 0;
+    if (infos[mip].m_orig_width == 0 || infos[mip].m_orig_height == 0 || infos[mip].m_orig_width > MAX_DIMENSION || infos[mip].m_orig_height > MAX_DIMENSION) return 0;
+    if (ktx.is_uastc() && mip < indexNiveaux.size()) {
+      const uint64_t minBrut = uint64_t(infos[mip].m_total_blocks) * 16ull;
+      const uint64_t tailleDispo = supercomp == 0 ? indexNiveaux[mip].m_byte_length : indexNiveaux[mip].m_uncompressed_byte_length;
+      if (tailleDispo < minBrut) return 0;
+      if (supercomp == 0 && ((indexNiveaux[mip].m_byte_offset & 3ull) != 0 || indexNiveaux[mip].m_uncompressed_byte_length != indexNiveaux[mip].m_byte_length)) return 0;
+    }
   }
 
   int choisi = formatCible;
   basist::transcoder_texture_format tf = versFormatBasis(choisi);
 
   auto transcoder = [&](basist::transcoder_texture_format f, int code) -> bool {
-    const uint32_t parBloc = basist::basis_get_bytes_per_block_or_pixel(f);
-    uint32_t tailleTotale = 0;
+    const uint64_t parBloc = basist::basis_get_bytes_per_block_or_pixel(f);
+    if (parBloc == 0) return false;
+    uint64_t tailleTotale = 0;
     uint32_t nbBlocsMip[16];
-    uint32_t decalages[16];
-    uint32_t tailles[16];
+    uint64_t decalages[16];
+    uint64_t tailles[16];
     for (uint32_t mip = 0; mip < nbNiveaux; mip++) {
-      const uint32_t nbBlocs = (f == basist::transcoder_texture_format::cTFRGBA32)
-        ? (infos[mip].m_orig_width * infos[mip].m_orig_height)
-        : infos[mip].m_total_blocks;
-      nbBlocsMip[mip] = nbBlocs;
+      uint64_t nbBlocs = 0;
+      if (f == basist::transcoder_texture_format::cTFRGBA32) {
+        nbBlocs = uint64_t(infos[mip].m_orig_width) * uint64_t(infos[mip].m_orig_height);
+      } else {
+        const uint64_t bx = (uint64_t(infos[mip].m_orig_width) + 3ull) / 4ull;
+        const uint64_t by = (uint64_t(infos[mip].m_orig_height) + 3ull) / 4ull;
+        nbBlocs = bx * by;
+        if (infos[mip].m_total_blocks != nbBlocs) return false;
+      }
+      if (nbBlocs == 0 || nbBlocs > UINT32_MAX || nbBlocs > MAX_SORTIE / parBloc) return false;
+      const uint64_t tailleMip = nbBlocs * parBloc;
+      if (tailleMip > MAX_SORTIE - tailleTotale) return false;
+      nbBlocsMip[mip] = uint32_t(nbBlocs);
       decalages[mip] = tailleTotale;
-      tailles[mip] = nbBlocs * parBloc;
-      tailleTotale += tailles[mip];
+      tailles[mip] = tailleMip;
+      tailleTotale += tailleMip;
     }
-    auto *buf = static_cast<unsigned char *>(std::malloc(tailleTotale));
+    if (tailleTotale == 0 || tailleTotale > MAX_SORTIE) return false;
+    auto *buf = static_cast<unsigned char *>(std::malloc(size_t(tailleTotale)));
     if (!buf) return false;
+    // Un état neuf par tentative : si un niveau échoue en Zstandard, m_def_state de Basis Universal garderait
+    // l'indice du niveau précédent avec un tampon redimensionné, faisant planter le repli RGBA8.
+    basist::ktx2_transcoder_state etat;
+    etat.clear();
     for (uint32_t mip = 0; mip < nbNiveaux; mip++) {
-      if (!ktx.transcode_image_level(mip, 0, 0, buf + decalages[mip], nbBlocsMip[mip], f)) {
+      if (!ktx.transcode_image_level(mip, 0, 0, buf + decalages[mip], nbBlocsMip[mip], f, 0, 0, 0, -1, -1, &etat)) {
         std::free(buf);
         return false;
       }
@@ -288,12 +339,18 @@ export const TEXTURES_JNI_CPP = String.raw`// Produit par Humalis : transcodeur 
 
 namespace {
 jbyteArray transcoder(JNIEnv *env, jclass, jbyteArray entree, jint formatCible, jintArray infos) {
+  if (!entree || !infos) return nullptr;
   jsize len = env->GetArrayLength(entree);
+  if (len <= 0) return nullptr;
   jbyte *src = env->GetByteArrayElements(entree, nullptr);
+  if (!src) return nullptr;
   HTTextureDecodee res{};
   int ok = ht_transcoder_ktx2(reinterpret_cast<const unsigned char *>(src), int(len), int(formatCible), &res);
   env->ReleaseByteArrayElements(entree, src, JNI_ABORT);
-  if (!ok || !res.donnees) return nullptr;
+  if (!ok || !res.donnees || res.tailleOctets <= 0) {
+    ht_liberer_texture(&res);
+    return nullptr;
+  }
   jint meta[68] = {};
   meta[0] = res.largeur;
   meta[1] = res.hauteur;
@@ -306,8 +363,12 @@ jbyteArray transcoder(JNIEnv *env, jclass, jbyteArray entree, jint formatCible, 
     meta[4 + m * 4 + 3] = res.taillesNiveaux[m];
   }
   const jsize nbInfos = env->GetArrayLength(infos);
-  env->SetIntArrayRegion(infos, 0, nbInfos < 68 ? nbInfos : 68, meta);
+  if (nbInfos > 0) env->SetIntArrayRegion(infos, 0, nbInfos < 68 ? nbInfos : 68, meta);
   jbyteArray out = env->NewByteArray(res.tailleOctets);
+  if (!out) {
+    ht_liberer_texture(&res);
+    return nullptr;
+  }
   env->SetByteArrayRegion(out, 0, res.tailleOctets, reinterpret_cast<const jbyte *>(res.donnees));
   ht_liberer_texture(&res);
   return out;
@@ -340,6 +401,8 @@ if(EXISTS "\${CMAKE_CURRENT_SOURCE_DIR}/BasisUniversal/transcoder/basisu_transco
 endif()
 add_library(textureshumalis SHARED \${SOURCES})
 target_include_directories(textureshumalis PRIVATE \${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_options(textureshumalis PRIVATE -O2)
+target_compile_definitions(textureshumalis PRIVATE NDEBUG)
 `;
 
 /** CMakeLists.txt de Windows pour compiler textures_humalis.dll (Basis Universal → BC7). */

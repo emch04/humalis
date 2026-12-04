@@ -1392,7 +1392,7 @@ let package = Package(
             path: "Sources/${paquetBasis}",
             exclude: [${avecSourcesBasis ? '"BasisUniversal/LICENSE", "BasisUniversal/zstd/LICENSE"' : ''}],
             publicHeadersPath: "include",
-            cxxSettings: [.headerSearchPath(".")${defs}]
+            cxxSettings: [.headerSearchPath("."), .define("NDEBUG", .when(configuration: .release))${defs}]
         ),
     ],
     cxxLanguageStandard: .cxx17
