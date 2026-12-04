@@ -6486,6 +6486,10 @@ Chaque page est alors écrite d'avance dans chaque langue, avec les liens qui
 relient ses versions pour les moteurs de recherche. La page arrive déjà dans sa
 langue, sans attendre un script. Cela marche sur le site web.
 
+Ces liens entre versions demandent l'adresse complète du site : donnez-la à la
+publication (`humalis compile … --adresse https://…`, ou `adresse "https://…"`
+dans le bloc `site`). Sans elle, ils ne s'écrivent pas et la commande le dit.
+
 Cette option s'écrit seulement sur la forme en une ligne : `langues : francais,
 anglais avec adresse par langue`.
 

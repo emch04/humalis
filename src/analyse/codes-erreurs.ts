@@ -1677,6 +1677,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["cette route demande la vérification humaine : ajoutez «…» au formulaire de cette page, avant son bouton.", "HUM-1695"],
   ["la route «…» demande la vérification humaine : la page joint le jeton d’elle-même. Retirez «…» de cet envoi.", "HUM-1696"],
   ["la route «…» ne vérifie pas le jeton de «…» : ajoutez «…» à sa règle de création (… peut creer message avec verification humaine).", "HUM-1697"],
+  ["sans --adresse, les pages de chaque langue ne se nomment pas entre elles pour les moteurs de recherche (liens hreflang) : ces liens demandent l'adresse complète du site. Ajoutez «…» à la commande, ou «…» dans le bloc «…».", "HUM-1698"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2819,6 +2820,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["il manque la force des vagues", "HUM-1638"],
   ["on écrit « rayons du soleil »", "HUM-1641"],
   ["ajoutez « et transparence N »", "HUM-1667"],
+  ["ne se nomment pas entre elles", "HUM-1698"],
   ["un multiple de 4 est attendu", "HUM-0025"],
   ["n'existe pas dans ce serveur", "HUM-0036"],
   ["n'est pas une couleur connue", "HUM-0044"],
