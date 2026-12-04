@@ -1273,6 +1273,16 @@ ${regles.join('\n')}
         compter: async (cle: string) => (await compteursSalons.increment(cle)).totalHits,
         journal: (message: string) => journaliserErreur(new Error(message), 'salons'),
         salonsMax: Number(process.env.HUMALIS_SALONS_MAX ?? 1000),
+        relais: {
+          publier: (message: string) => { if (cacheHumalis.pret()) void cacheHumalis.publier('salons', message).catch(() => undefined); },
+          abonner: (faire: (message: string) => void) => cacheHumalis.abonner('salons', faire),
+          garderCode: (code: string, info: { id: string; nom: string; prive: boolean }) => cacheHumalis.garderBrut('salon:' + code, JSON.stringify(info), 86400),
+          lireCode: async (code: string) => {
+            const lu = await cacheHumalis.lireBrut('salon:' + code);
+            if (!lu) return null;
+            try { return JSON.parse(lu) as { id: string; nom: string; prive: boolean }; } catch { return null; }
+          },
+        },
       });
       const connexionsSalons = new Map<string, number>();
       const ouvrirSalon = (nom: string, req: DemandeWs, socket: Duplex, tete: Buffer, compte: string | null) => {

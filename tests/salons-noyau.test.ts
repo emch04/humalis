@@ -433,3 +433,41 @@ describe('le pas du salon', () => {
     salons.fermer();
   });
 });
+
+describe('multi-exemplaires avec relais (Redis)', () => {
+  it('deux joueurs connectés à deux exemplaires différents d’un même salon se voient et échangent leurs événements', async () => {
+    const abonnes: Array<(m: string) => void> = [];
+    const codes = new Map<string, { id: string; nom: string; prive: boolean }>();
+    const relais = {
+      publier: (m: string) => { for (const f of abonnes) f(m); },
+      abonner: (f: (m: string) => void) => { abonnes.push(f); },
+      garderCode: (c: string, info: { id: string; nom: string; prive: boolean }) => { codes.set(c, info); },
+      lireCode: (c: string) => codes.get(c) ?? null,
+    };
+    const s1 = creerSalons([REGLES], { ...crochets(), relais } as any);
+    const s2 = creerSalons([REGLES], { ...crochets(), relais } as any);
+
+    const a = await entrer(s1, { mode: 'ouvert' });
+    const b = await entrer(s2, { mode: 'ouvert' });
+    await a.envoyer({ t: 'etat', d: { x: 10, nom: 'Alice' } });
+    await b.envoyer({ t: 'etat', d: { x: 20, nom: 'Bob' } });
+    await a.envoyer({ t: 'ev', s: 1, n: 'coucou', d: { force: 3 } });
+    await attendre(120);
+
+    const etatsPourB = dernier(b.client, 'etats');
+    expect(etatsPourB?.j.some((j: any) => j.nom === 'Alice' && j.d.x === 10)).toBe(true);
+    const etatsPourA = dernier(a.client, 'etats');
+    expect(etatsPourA?.j.some((j: any) => j.nom === 'Bob' && j.d.x === 20)).toBe(true);
+    expect(dernier(b.client, 'ev')?.n).toBe('coucou');
+
+    // Salon privé par code entre deux exemplaires
+    const c1 = await entrer(s1, { mode: 'creer' });
+    const codePrive = dernier(c1.client, 'entre')!.code;
+    const c2 = await entrer(s2, { mode: 'code', code: codePrive });
+    expect(c2.client.ferme).toBeUndefined();
+    expect(dernier(c2.client, 'entre')?.code).toBe(codePrive);
+
+    s1.fermer();
+    s2.fermer();
+  });
+});
