@@ -731,6 +731,13 @@ function moduleAppareil(application: Application, options: OptionsAndroid, appar
   });
   if (appareil === 'montre') {
     ecrire(`${appareil}/src/main/res/values/themes.xml`, (t) => t.replace('android:Theme.Material.Light.NoActionBar', 'android:Theme.DeviceDefault.NoActionBar'));
+    // L'écran d'une montre est toujours noir (le cadre Wear OS), même quand le système n'est pas « en mode sombre » :
+    // le thème clair du téléphone y écrivait un texte presque noir, illisible (essai sur Wear OS 5, 4 déc.).
+    ecrire(`${code}/Theme.kt`, (t) => {
+      const avant = '        val systeme = isSystemInDarkTheme()\n        dernierSombre = when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }';
+      if (!t.includes(avant)) throw new Error('Theme.kt de la montre : la lecture du mode a changé');
+      return t.replace(avant, "        // L'écran de la montre est toujours noir : le texte et les couleurs sont ceux du mode sombre.\n        dernierSombre = true");
+    });
     ecrire(`${code}/MainActivity.kt`, (t) =>
       t
         .replace('import androidx.navigation.compose.NavHost\n', 'import androidx.wear.compose.navigation.SwipeDismissableNavHost\n')

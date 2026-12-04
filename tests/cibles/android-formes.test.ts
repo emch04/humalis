@@ -119,6 +119,12 @@ describe('cible Android — les formes d’application spéciales', () => {
     expect(f.get(`${montre}/MainActivity.kt`)).toContain('SwipeDismissableNavHost(nav, ');
     expect(f.get(`${montre}/MainActivity.kt`)).toContain('setContent { CadreMontre { ApplicationHumalis() } }');
     expect(f.get(`${montre}/CadreMontre.kt`)).toContain('TimeText');
+    // Essai du 4 déc. sur Wear OS 5 : le système n'est pas « en mode sombre », mais l'écran de la montre est toujours noir ;
+    // le thème clair du téléphone y écrivait un texte presque noir, illisible. La montre est toujours sombre.
+    const theme = f.get(`${montre}/Theme.kt`)!;
+    expect(theme).toContain('dernierSombre = true');
+    expect(theme).not.toContain('isSystemInDarkTheme()');
+    expect(f.get(`${CODE}/Theme.kt`)).toContain('isSystemInDarkTheme()');
     expect(f.get('montre/build.gradle.kts')).toContain('applicationId = "local.humalis.essai"');
     expect(f.get('montre/build.gradle.kts')).toContain('androidx.wear.compose:compose-material3:');
     expect(f.get('montre/build.gradle.kts')).toContain('minSdk = 30');
