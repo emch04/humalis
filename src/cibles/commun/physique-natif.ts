@@ -689,6 +689,7 @@ HPMonde *hp_monde_creer(void) {
 }
 void hp_monde_fermer(HPMonde *m) {
   VERROU;
+  if (!m) return;
   mondes().erase(std::remove(mondes().begin(), mondes().end(), m), mondes().end());
   delete m;
 }
@@ -728,21 +729,24 @@ void hp_terrain(const char *cle, const float *hauteurs, int nombreHauteurs, int 
 }
 void hp_lecture_debut(HPMonde *m, double gravite) {
   VERROU;
+  if (!m) return;
   m->gravite = std::isfinite(gravite) ? gravite : 9.81;
   m->lecture.clear();
 }
 int hp_lecture_forme(HPMonde *m, int cle, int genre, int role, double x, double y, double z, double rx, double ry, double rz, double l, double h, double p, double r, double e, double masse, double rebond, double frottement, int roues, double rayonRoues, const char *modele) {
   VERROU;
+  if (!m) return -1;
   m->lecture.push_back(Forme{cle, genre, role, x, y, z, rx, ry, rz, l, h, p, r, e, masse, rebond, frottement, rayonRoues, roues, modele ? modele : ""});
   return int(m->lecture.size()) - 1;
 }
 void hp_lecture_fin(HPMonde *m) {
   VERROU;
+  if (!m) return;
   m->finLecture();
 }
 int hp_orientation(HPMonde *m, int forme, double *q) {
   VERROU;
-  if (forme < 0 || size_t(forme) >= m->corpsDeLaLecture.size()) return 0;
+  if (!m || !q || forme < 0 || size_t(forme) >= m->corpsDeLaLecture.size()) return 0;
   Corps *c = m->corpsDeLaLecture[size_t(forme)];
   if (!c || c->role != 1 || c->perso) return 0;
   Quat r = m->rotation(*c);
@@ -751,6 +755,7 @@ int hp_orientation(HPMonde *m, int forme, double *q) {
 }
 void hp_camera(HPMonde *m, double cx, double cy, double cz, double ox, double oy, double oz, double *sortie) {
   VERROU;
+  if (!m || !sortie) return;
   double cible[3] = {cx, cy, cz}, oeil[3] = {ox, oy, oz};
   m->camera(cible, oeil, sortie);
 }
@@ -760,6 +765,7 @@ void hp_avancer(void) {
 }
 int hp_corps(double x, double y, double z, double *etat) {
   VERROU;
+  if (!etat) return 0;
   Trouve t = trouver(x, y, z, true);
   if (!t.c) return 0;
   t.monde->lire(*t.c, etat);
@@ -809,6 +815,7 @@ double hp_vitesse(double x, double y, double z) {
 }
 void hp_rayon(double x, double y, double z, double dx, double dy, double dz, double longueur, double *sortie) {
   VERROU;
+  if (!sortie) return;
   double l = std::max(0.0, std::isfinite(longueur) ? longueur : 0);
   double n = std::sqrt(dx * dx + dy * dy + dz * dz);
   if (n < 1e-12) n = 1;
@@ -865,45 +872,62 @@ HPMonde *monde(jlong m) { return reinterpret_cast<HPMonde *>(m); }
 jlong mondeCreer(JNIEnv *, jclass) { return reinterpret_cast<jlong>(hp_monde_creer()); }
 void mondeFermer(JNIEnv *, jclass, jlong m) { hp_monde_fermer(monde(m)); }
 void modele(JNIEnv *env, jclass, jstring cle, jfloatArray points, jintArray indices) {
+  if (!cle || !points || !indices) return;
   const char *c = env->GetStringUTFChars(cle, nullptr);
+  if (!c) return;
+  const jsize np = env->GetArrayLength(points);
+  const jsize ni = env->GetArrayLength(indices);
   jfloat *p = env->GetFloatArrayElements(points, nullptr);
+  if (!p) { env->ReleaseStringUTFChars(cle, c); return; }
   jint *i = env->GetIntArrayElements(indices, nullptr);
-  hp_modele(c, p, env->GetArrayLength(points) / 3, reinterpret_cast<const unsigned int *>(i), env->GetArrayLength(indices));
+  if (!i) { env->ReleaseFloatArrayElements(points, p, JNI_ABORT); env->ReleaseStringUTFChars(cle, c); return; }
+  hp_modele(c, p, int(np) / 3, reinterpret_cast<const unsigned int *>(i), int(ni));
   env->ReleaseIntArrayElements(indices, i, JNI_ABORT);
   env->ReleaseFloatArrayElements(points, p, JNI_ABORT);
   env->ReleaseStringUTFChars(cle, c);
 }
 void terrain(JNIEnv *env, jclass, jstring cle, jfloatArray hauteurs, jint colonnes, jint lignes) {
+  if (!cle || !hauteurs) return;
   const char *c = env->GetStringUTFChars(cle, nullptr);
+  if (!c) return;
+  const jsize nh = env->GetArrayLength(hauteurs);
   jfloat *h = env->GetFloatArrayElements(hauteurs, nullptr);
-  hp_terrain(c, h, env->GetArrayLength(hauteurs), int(colonnes), int(lignes));
+  if (!h) { env->ReleaseStringUTFChars(cle, c); return; }
+  hp_terrain(c, h, int(nh), int(colonnes), int(lignes));
   env->ReleaseFloatArrayElements(hauteurs, h, JNI_ABORT);
   env->ReleaseStringUTFChars(cle, c);
 }
 void lectureDebut(JNIEnv *, jclass, jlong m, jdouble gravite) { hp_lecture_debut(monde(m), gravite); }
 jint lectureForme(JNIEnv *env, jclass, jlong m, jint cle, jint genre, jint role, jdoubleArray nombres, jint roues, jstring modele) {
+  if (!m || !nombres || env->GetArrayLength(nombres) < 15) return -1;
   jdouble n[15] = {0};
   env->GetDoubleArrayRegion(nombres, 0, 15, n);
-  const char *c = env->GetStringUTFChars(modele, nullptr);
+  if (env->ExceptionCheck()) return -1;
+  const char *c = modele ? env->GetStringUTFChars(modele, nullptr) : nullptr;
+  if (modele && !c) return -1;
   jint r = hp_lecture_forme(monde(m), cle, genre, role, n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[9], n[10], n[11], n[12], n[13], roues, n[14], c);
-  env->ReleaseStringUTFChars(modele, c);
+  if (c) env->ReleaseStringUTFChars(modele, c);
   return r;
 }
 void lectureFin(JNIEnv *, jclass, jlong m) { hp_lecture_fin(monde(m)); }
 jboolean orientation(JNIEnv *env, jclass, jlong m, jint forme, jdoubleArray q) {
+  if (!m || !q || env->GetArrayLength(q) < 4) return JNI_FALSE;
   jdouble r[4] = {0, 0, 0, 1};
   int ok = hp_orientation(monde(m), forme, r);
   env->SetDoubleArrayRegion(q, 0, 4, r);
   return ok ? JNI_TRUE : JNI_FALSE;
 }
 void camera(JNIEnv *env, jclass, jlong m, jdoubleArray entree, jdoubleArray sortie) {
-  jdouble e[6], s[3];
+  if (!m || !entree || !sortie || env->GetArrayLength(entree) < 6 || env->GetArrayLength(sortie) < 3) return;
+  jdouble e[6] = {0}, s[3] = {0};
   env->GetDoubleArrayRegion(entree, 0, 6, e);
+  if (env->ExceptionCheck()) return;
   hp_camera(monde(m), e[0], e[1], e[2], e[3], e[4], e[5], s);
   env->SetDoubleArrayRegion(sortie, 0, 3, s);
 }
 void avancer(JNIEnv *, jclass) { hp_avancer(); }
 jboolean corps(JNIEnv *env, jclass, jdouble x, jdouble y, jdouble z, jdoubleArray etat) {
+  if (!etat || env->GetArrayLength(etat) < 8) return JNI_FALSE;
   jdouble e[8] = {0};
   int ok = hp_corps(x, y, z, e);
   env->SetDoubleArrayRegion(etat, 0, 8, e);
@@ -915,15 +939,18 @@ void conduire(JNIEnv *, jclass, jdouble x, jdouble y, jdouble z, jdouble a, jdou
 void deplacer(JNIEnv *, jclass, jdouble x, jdouble y, jdouble z, jdouble a, jdouble b, jdouble c) { hp_deplacer(x, y, z, a, b, c); }
 jdouble vitesse(JNIEnv *, jclass, jdouble x, jdouble y, jdouble z) { return hp_vitesse(x, y, z); }
 void rayon(JNIEnv *env, jclass, jdouble x, jdouble y, jdouble z, jdouble dx, jdouble dy, jdouble dz, jdouble l, jdoubleArray sortie) {
-  jdouble s[5];
+  if (!sortie || env->GetArrayLength(sortie) < 5) return;
+  jdouble s[5] = {0};
   hp_rayon(x, y, z, dx, dy, dz, l, s);
   env->SetDoubleArrayRegion(sortie, 0, 5, s);
 }
 jint contact(JNIEnv *, jclass, jdouble ax, jdouble ay, jdouble az, jdouble bx, jdouble by, jdouble bz) { return hp_contact(ax, ay, az, bx, by, bz); }
 jboolean occlusion(JNIEnv *, jclass, jdouble ax, jdouble ay, jdouble az, jdouble bx, jdouble by, jdouble bz) { return hp_occlusion(ax, ay, az, bx, by, bz) ? JNI_TRUE : JNI_FALSE; }
 void zonesNonChargees(JNIEnv *env, jclass, jlong m, jdoubleArray spheres) {
-  int n = spheres ? env->GetArrayLength(spheres) / 4 : 0;
+  if (!m) return;
+  int n = spheres ? int(env->GetArrayLength(spheres)) / 4 : 0;
   jdouble *s = n > 0 ? env->GetDoubleArrayElements(spheres, nullptr) : nullptr;
+  if (n > 0 && !s) return;
   hp_zones_non_chargees(monde(m), s, n);
   if (s) env->ReleaseDoubleArrayElements(spheres, s, JNI_ABORT);
 }

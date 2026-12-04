@@ -7,6 +7,7 @@
 //   banc-son jni <chemin> [ms]            le lien JNI
 //   banc-son lot <liste> <c|jni> [ms]     chaque chemin de la liste
 //   banc-son nan <chemin>                 paramètres NaN / Inf sur les réglages et l'arrêt
+//   banc-son jni-invalide <cas>           appels JNI nuls ou OOM
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -117,7 +118,34 @@ int main(int argc, char **argv) {
   std::string mode = argv[1];
   if (mode == "fichier" || mode == "jni") jouer(lire(argv[2]), mode == "jni", argc > 3 ? std::atoi(argv[3]) : 150);
   else if (mode == "nan") eprouverNonFinis(lire(argv[2]));
-  else if (mode == "lot" && argc >= 4) {
+  else if (mode == "jni-invalide") {
+    JNIEnv *env = jf_env();
+    auto ouvrir = reinterpret_cast<jboolean (*)(JNIEnv *, jclass)>(jf_methode("ouvrir"));
+    auto fermer = reinterpret_cast<void (*)(JNIEnv *, jclass)>(jf_methode("fermer"));
+    auto connu = reinterpret_cast<jboolean (*)(JNIEnv *, jclass, jstring)>(jf_methode("connu"));
+    auto donnees = reinterpret_cast<jboolean (*)(JNIEnv *, jclass, jstring, jbyteArray)>(jf_methode("donnees"));
+    auto src = reinterpret_cast<jint (*)(JNIEnv *, jclass, jstring)>(jf_methode("source"));
+    auto ponctuel = reinterpret_cast<void (*)(JNIEnv *, jclass, jstring, jdouble, jdouble, jdouble, jdouble, jdouble)>(jf_methode("ponctuel"));
+    ouvrir(env, nullptr);
+    std::string cas = argv[2];
+    unsigned char b[4] = {1, 2, 3, 4};
+    if (cas == "connu-nul") (void)connu(env, nullptr, nullptr);
+    else if (cas == "donnees-nom-nul") (void)donnees(env, nullptr, nullptr, jf_tableau_octets(b, 4));
+    else if (cas == "donnees-octets-nuls") (void)donnees(env, nullptr, jf_chaine("a.wav"), nullptr);
+    else if (cas == "source-nul") (void)src(env, nullptr, nullptr);
+    else if (cas == "ponctuel-nul") ponctuel(env, nullptr, nullptr, 0, 0, 0, 1, 1000);
+    else if (cas == "valide") {
+      (void)connu(env, nullptr, jf_chaine("a.wav"));
+      (void)jf_exception();
+      (void)donnees(env, nullptr, jf_chaine("a.wav"), jf_tableau_octets(b, 4));
+      (void)jf_exception();
+      (void)src(env, nullptr, jf_chaine("a.wav"));
+      (void)jf_exception();
+      ponctuel(env, nullptr, jf_chaine("a.wav"), 0, 0, 0, 1, 1000);
+    } else return 2;
+    (void)jf_exception();
+    fermer(env, nullptr);
+  } else if (mode == "lot" && argc >= 4) {
     std::ifstream liste(argv[2]);
     std::string chemin;
     bool jni = std::string(argv[3]) == "jni";

@@ -4,6 +4,7 @@
 // Le scénario est un texte de mots séparés par des blancs :
 //   modele <cle> <nombrePoints> <x y z …> <nombreIndices> <i …>      la couche C, comme Physique.swift
 //   modele-invalide <nul|negatif-points|negatif-indices|points-nuls|indices-nuls>  appels C invalides
+//   jni-invalide <cas>                                              appels JNI nuls, trop courts ou OOM
 //   modele-jni <cle> <nombreFlottants> <f …> <nombreEntiers> <i …>  le lien JNI, comme Physique.kt
 //   terrain <cle> <colonnes> <lignes> <n> <h …>                     la couche C (n hauteurs réellement données)
 //   terrain-jni <cle> <colonnes> <lignes> <n> <h …>                 le lien JNI (un FloatArray de n hauteurs)
@@ -94,6 +95,55 @@ int main(int argc, char **argv) {
       else if (cas == "points-nuls") hp_modele("m", nullptr, 3, idx, 3);
       else if (cas == "indices-nuls") hp_modele("m", p, 3, nullptr, 3);
       else return 2;
+    } else if (commande == "jni-invalide") {
+      std::string cas = mot();
+      auto modele = methode<void (*)(JNIEnv *, jclass, jstring, jfloatArray, jintArray)>("modele");
+      auto terrain = methode<void (*)(JNIEnv *, jclass, jstring, jfloatArray, jint, jint)>("terrain");
+      auto lectureDebut = methode<void (*)(JNIEnv *, jclass, jlong, jdouble)>("lectureDebut");
+      auto lectureForme = methode<jint (*)(JNIEnv *, jclass, jlong, jint, jint, jint, jdoubleArray, jint, jstring)>("lectureForme");
+      auto lectureFin = methode<void (*)(JNIEnv *, jclass, jlong)>("lectureFin");
+      auto orientation = methode<jboolean (*)(JNIEnv *, jclass, jlong, jint, jdoubleArray)>("orientation");
+      auto camera = methode<void (*)(JNIEnv *, jclass, jlong, jdoubleArray, jdoubleArray)>("camera");
+      auto corps = methode<jboolean (*)(JNIEnv *, jclass, jdouble, jdouble, jdouble, jdoubleArray)>("corps");
+      auto rayon = methode<void (*)(JNIEnv *, jclass, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdoubleArray)>("rayon");
+      auto zones = methode<void (*)(JNIEnv *, jclass, jlong, jdoubleArray)>("zonesNonChargees");
+      auto fermer = methode<void (*)(JNIEnv *, jclass, jlong)>("mondeFermer");
+      jlong m = reinterpret_cast<jlong>(monde);
+      float p[9] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+      int idx[3] = {0, 1, 2};
+      double d15[15] = {0};
+      double d2[2] = {0};
+      if (cas == "modele-cle-nulle") modele(env, nullptr, nullptr, jf_tableau_float(p, 9), jf_tableau_int(idx, 3));
+      else if (cas == "modele-points-nuls") modele(env, nullptr, jf_chaine("m"), nullptr, jf_tableau_int(idx, 3));
+      else if (cas == "modele-indices-nuls") modele(env, nullptr, jf_chaine("m"), jf_tableau_float(p, 9), nullptr);
+      else if (cas == "modele-valide") modele(env, nullptr, jf_chaine("m"), jf_tableau_float(p, 9), jf_tableau_int(idx, 3));
+      else if (cas == "terrain-cle-nulle") terrain(env, nullptr, nullptr, jf_tableau_float(p, 4), 2, 2);
+      else if (cas == "terrain-hauteurs-nulles") terrain(env, nullptr, jf_chaine("t"), nullptr, 2, 2);
+      else if (cas == "terrain-valide") terrain(env, nullptr, jf_chaine("t"), jf_tableau_float(p, 4), 2, 2);
+      else if (cas == "forme-modele-nul") lectureForme(env, nullptr, m, 1, 0, 1, jf_tableau_double(d15, 15), 0, nullptr);
+      else if (cas == "forme-nombres-nuls") lectureForme(env, nullptr, m, 1, 0, 1, nullptr, 0, jf_chaine(""));
+      else if (cas == "forme-nombres-courts") lectureForme(env, nullptr, m, 1, 0, 1, jf_tableau_double(d2, 2), 0, jf_chaine(""));
+      else if (cas == "forme-valide") lectureForme(env, nullptr, m, 1, 0, 1, jf_tableau_double(d15, 15), 0, jf_chaine(""));
+      else if (cas == "orientation-nulle") orientation(env, nullptr, m, 0, nullptr);
+      else if (cas == "orientation-courte") orientation(env, nullptr, m, 0, jf_tableau_double(d2, 2));
+      else if (cas == "camera-nulle") camera(env, nullptr, m, nullptr, nullptr);
+      else if (cas == "camera-courte") camera(env, nullptr, m, jf_tableau_double(d2, 2), jf_tableau_double(d2, 2));
+      else if (cas == "corps-nul") corps(env, nullptr, 0, 0, 0, nullptr);
+      else if (cas == "corps-court") corps(env, nullptr, 0, 0, 0, jf_tableau_double(d2, 2));
+      else if (cas == "rayon-nul") rayon(env, nullptr, 0, 0, 0, 0, -1, 0, 10, nullptr);
+      else if (cas == "rayon-court") rayon(env, nullptr, 0, 0, 0, 0, -1, 0, 10, jf_tableau_double(d2, 2));
+      else if (cas == "monde-nul") {
+        lectureDebut(env, nullptr, 0, 9.81);
+        lectureForme(env, nullptr, 0, 1, 0, 1, jf_tableau_double(d15, 15), 0, jf_chaine(""));
+        lectureFin(env, nullptr, 0);
+        orientation(env, nullptr, 0, 0, jf_tableau_double(d15, 4));
+        camera(env, nullptr, 0, jf_tableau_double(d15, 6), jf_tableau_double(d15, 3));
+        zones(env, nullptr, 0, nullptr);
+        fermer(env, nullptr, 0);
+      } else if (cas == "zones-valide") {
+        zones(env, nullptr, m, jf_tableau_double(d15, 4));
+      } else return 2;
+      (void)jf_exception();
     } else if (commande == "modele-jni") {
       std::string cle = mot();
       long nf = entier();

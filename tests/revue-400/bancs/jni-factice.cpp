@@ -81,11 +81,15 @@ jsize GetArrayLength(JNIEnv *, jarray t) {
   return jsize(objet(t, "GetArrayLength")->nombre);
 }
 
-/** Get<Type>ArrayElements : une copie de la taille exacte du tableau. */
+/** Get<Type>ArrayElements : une copie de la taille exacte du tableau (ou nul si JF_OOM_ARRAY est défini). */
 void *elements(jarray t, const char *fonction, jboolean *copie) {
   sansException(fonction);
   Objet *o = objet(t, fonction);
-  void *p = std::malloc(o->octets.size());
+  if (std::getenv("JF_OOM_ARRAY")) {
+    exceptionEnAttente = true;  // OutOfMemoryError
+    return nullptr;
+  }
+  void *p = std::malloc(o->octets.size() ? o->octets.size() : 1);
   if (!p) return nullptr;
   if (!o->octets.empty()) std::memcpy(p, o->octets.data(), o->octets.size());
   copies()[p] = o;
@@ -153,6 +157,10 @@ jbyteArray NewByteArray(JNIEnv *, jsize n) {
 const char *GetStringUTFChars(JNIEnv *, jstring s, jboolean *copie) {
   sansException("GetStringUTFChars");
   Objet *o = objet(s, "GetStringUTFChars");
+  if (std::getenv("JF_OOM_STRING")) {
+    exceptionEnAttente = true;  // OutOfMemoryError
+    return nullptr;
+  }
   char *p = static_cast<char *>(std::malloc(o->texte.size() + 1));
   std::memcpy(p, o->texte.c_str(), o->texte.size() + 1);
   if (copie) *copie = JNI_TRUE;
@@ -160,6 +168,7 @@ const char *GetStringUTFChars(JNIEnv *, jstring s, jboolean *copie) {
 }
 void ReleaseStringUTFChars(JNIEnv *, jstring s, const char *p) {
   objet(s, "ReleaseStringUTFChars");
+  if (!p) faute("ReleaseStringUTFChars", "pointeur nul");
   std::free(const_cast<char *>(p));
 }
 jboolean ExceptionCheck(JNIEnv *) { return exceptionEnAttente ? JNI_TRUE : JNI_FALSE; }

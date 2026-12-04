@@ -8,6 +8,7 @@
 //   banc-textures jni <chemin.ktx2> <format>                le lien JNI
 //   banc-textures lot <liste> <format> <c|jni>              chaque chemin de la liste, l'un après l'autre
 //   banc-textures decompresser <entree.ktx2> <sortie.ktx2>  la même texture sans la supercompression Zstandard
+//   banc-textures jni-invalide <cas> <chemin.ktx2>          appels JNI nuls, trop courts ou OOM
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -147,7 +148,21 @@ int main(int argc, char **argv) {
   if (JNI_OnLoad(jf_vm(), nullptr) != JNI_VERSION_1_6) return 2;
   if (mode == "fichier") parC(lire(argv[2]), std::atoi(argv[3]));
   else if (mode == "jni") parJni(lire(argv[2]), std::atoi(argv[3]));
-  else if (mode == "lot" && argc >= 5) {
+  else if (mode == "jni-invalide") {
+    auto transcoder = reinterpret_cast<jbyteArray (*)(JNIEnv *, jclass, jbyteArray, jint, jintArray)>(jf_methode("transcoder"));
+    if (!transcoder) return 2;
+    std::string cas = argv[2];
+    std::vector<unsigned char> octets = lire(argv[3]);
+    int z[68] = {0};
+    jbyteArray r = nullptr;
+    if (cas == "entree-nulle") r = transcoder(jf_env(), nullptr, nullptr, 0, jf_tableau_int(z, 68));
+    else if (cas == "infos-nulles") r = transcoder(jf_env(), nullptr, jf_tableau_octets(octets.data(), octets.size()), 0, nullptr);
+    else if (cas == "infos-court") r = transcoder(jf_env(), nullptr, jf_tableau_octets(octets.data(), octets.size()), 0, jf_tableau_int(z, 2));
+    else if (cas == "valide") r = transcoder(jf_env(), nullptr, jf_tableau_octets(octets.data(), octets.size()), 0, jf_tableau_int(z, 68));
+    else return 2;
+    (void)jf_exception();
+    std::printf("%s\n", r ? "transcodee" : "refusee");
+  } else if (mode == "lot" && argc >= 5) {
     std::ifstream liste(argv[2]);
     std::string chemin;
     bool jni = std::string(argv[4]) == "jni";

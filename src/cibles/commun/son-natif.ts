@@ -394,6 +394,7 @@ void hs_acoustique(double duree, double humide) {
 
 /** Le lien JNI d'Android : la classe Kotlin SonNatif (son chemin remplace CLASSE_SON_HUMALIS). */
 export const SON_JNI_C = String.raw`// Produit par Humalis : le son 3d des jeux, vu depuis Kotlin (JNI).
+#include <stddef.h>
 #include <jni.h>
 #include "son_humalis.h"
 
@@ -401,35 +402,57 @@ static jboolean ouvrir(JNIEnv *env, jclass c) { (void)env; (void)c; return hs_ou
 static void fermer(JNIEnv *env, jclass c) { (void)env; (void)c; hs_fermer(); }
 static void mettreEnPause(JNIEnv *env, jclass c, jboolean p) { (void)env; (void)c; hs_pause(p ? 1 : 0); }
 static jboolean connu(JNIEnv *env, jclass c, jstring nom) {
-  const char *n = (*env)->GetStringUTFChars(env, nom, NULL);
-  int r = hs_connu(n);
+  const char *n;
+  int r;
   (void)c;
+  if (!nom) return JNI_FALSE;
+  n = (*env)->GetStringUTFChars(env, nom, NULL);
+  if (!n) return JNI_FALSE;
+  r = hs_connu(n);
   (*env)->ReleaseStringUTFChars(env, nom, n);
   return r ? JNI_TRUE : JNI_FALSE;
 }
 static jboolean donnees(JNIEnv *env, jclass c, jstring nom, jbyteArray octets) {
-  const char *n = (*env)->GetStringUTFChars(env, nom, NULL);
-  jsize taille = (*env)->GetArrayLength(env, octets);
-  jbyte *o = (*env)->GetByteArrayElements(env, octets, NULL);
-  int r = hs_donnees(n, o, (int)taille);
+  const char *n;
+  jsize taille;
+  jbyte *o;
+  int r;
   (void)c;
+  if (!nom || !octets) return JNI_FALSE;
+  taille = (*env)->GetArrayLength(env, octets);
+  if (taille <= 0) return JNI_FALSE;
+  n = (*env)->GetStringUTFChars(env, nom, NULL);
+  if (!n) return JNI_FALSE;
+  o = (*env)->GetByteArrayElements(env, octets, NULL);
+  if (!o) {
+    (*env)->ReleaseStringUTFChars(env, nom, n);
+    return JNI_FALSE;
+  }
+  r = hs_donnees(n, o, (int)taille);
   (*env)->ReleaseByteArrayElements(env, octets, o, JNI_ABORT);
   (*env)->ReleaseStringUTFChars(env, nom, n);
   return r ? JNI_TRUE : JNI_FALSE;
 }
 static void ecouteur(JNIEnv *env, jclass c, jdouble x, jdouble y, jdouble z, jdouble ax, jdouble ay, jdouble az) { (void)env; (void)c; hs_ecouteur(x, y, z, ax, ay, az); }
 static jint source(JNIEnv *env, jclass c, jstring nom) {
-  const char *n = (*env)->GetStringUTFChars(env, nom, NULL);
-  int r = hs_source(n);
+  const char *n;
+  int r;
   (void)c;
+  if (!nom) return -1;
+  n = (*env)->GetStringUTFChars(env, nom, NULL);
+  if (!n) return -1;
+  r = hs_source(n);
   (*env)->ReleaseStringUTFChars(env, nom, n);
   return (jint)r;
 }
 static void regler(JNIEnv *env, jclass c, jint s, jdouble x, jdouble y, jdouble z, jdouble g, jdouble h, jdouble k) { (void)env; (void)c; hs_regler((int)s, x, y, z, g, h, k); }
 static void arreter(JNIEnv *env, jclass c, jint s, jdouble f) { (void)env; (void)c; hs_arreter((int)s, f); }
 static void ponctuel(JNIEnv *env, jclass c, jstring nom, jdouble x, jdouble y, jdouble z, jdouble g, jdouble k) {
-  const char *n = (*env)->GetStringUTFChars(env, nom, NULL);
+  const char *n;
   (void)c;
+  if (!nom) return;
+  n = (*env)->GetStringUTFChars(env, nom, NULL);
+  if (!n) return;
   hs_ponctuel(n, x, y, z, g, k);
   (*env)->ReleaseStringUTFChars(env, nom, n);
 }

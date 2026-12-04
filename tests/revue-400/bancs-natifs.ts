@@ -92,8 +92,7 @@ export async function construireSon(): Promise<string> {
   const entete = join(src, 'son_humalis.h');
   const objets = await compiler([
     { source: join(src, 'son_humalis.c'), langue: 'c', drapeaux: [...base, '-DMA_ENABLE_ONLY_SPECIFIC_BACKENDS', '-DMA_ENABLE_NULL', '-w'], dependances: [entete] },
-    // Le stdint.h d'Android (bionic) apporte NULL, que son_jni.c emploie ; celui de macOS non.
-    { source: join(src, 'son_jni.c'), langue: 'c', drapeaux: [...base, '-include', 'stddef.h'], dependances: [entete] },
+    { source: join(src, 'son_jni.c'), langue: 'c', drapeaux: base, dependances: [entete] },
     { source: join(src, 'jni-factice.cpp'), langue: 'c++', drapeaux: base, dependances: [join(src, 'jni-factice.h')] },
     { source: join(src, 'banc-son.cpp'), langue: 'c++', drapeaux: base, dependances: [entete, join(src, 'jni-factice.h')] },
   ], PARALLELES);

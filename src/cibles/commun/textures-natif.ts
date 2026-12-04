@@ -339,12 +339,18 @@ export const TEXTURES_JNI_CPP = String.raw`// Produit par Humalis : transcodeur 
 
 namespace {
 jbyteArray transcoder(JNIEnv *env, jclass, jbyteArray entree, jint formatCible, jintArray infos) {
+  if (!entree || !infos) return nullptr;
   jsize len = env->GetArrayLength(entree);
+  if (len <= 0) return nullptr;
   jbyte *src = env->GetByteArrayElements(entree, nullptr);
+  if (!src) return nullptr;
   HTTextureDecodee res{};
   int ok = ht_transcoder_ktx2(reinterpret_cast<const unsigned char *>(src), int(len), int(formatCible), &res);
   env->ReleaseByteArrayElements(entree, src, JNI_ABORT);
-  if (!ok || !res.donnees) return nullptr;
+  if (!ok || !res.donnees || res.tailleOctets <= 0) {
+    ht_liberer_texture(&res);
+    return nullptr;
+  }
   jint meta[68] = {};
   meta[0] = res.largeur;
   meta[1] = res.hauteur;
@@ -357,8 +363,12 @@ jbyteArray transcoder(JNIEnv *env, jclass, jbyteArray entree, jint formatCible, 
     meta[4 + m * 4 + 3] = res.taillesNiveaux[m];
   }
   const jsize nbInfos = env->GetArrayLength(infos);
-  env->SetIntArrayRegion(infos, 0, nbInfos < 68 ? nbInfos : 68, meta);
+  if (nbInfos > 0) env->SetIntArrayRegion(infos, 0, nbInfos < 68 ? nbInfos : 68, meta);
   jbyteArray out = env->NewByteArray(res.tailleOctets);
+  if (!out) {
+    ht_liberer_texture(&res);
+    return nullptr;
+  }
   env->SetByteArrayRegion(out, 0, res.tailleOctets, reinterpret_cast<const jbyte *>(res.donnees));
   ht_liberer_texture(&res);
   return out;
