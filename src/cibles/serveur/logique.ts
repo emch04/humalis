@@ -1464,10 +1464,16 @@ export function periodeDe(frequence: Frequence, maintenant: Date): string | null
   return minutes >= prevu && minutes < prevu + 60 ? jour : null;
 }
 
+/**
+ * Une période ne se prend que si elle est plus récente que celle gardée (les périodes s'écrivent année, mois, jour,
+ * heure : leur ordre de texte est celui du temps). « Différente » ne suffisait pas : deux exemplaires qui ne sont pas
+ * d'accord sur l'heure (deux fuseaux, deux horloges) se reprenaient la tâche à tour de rôle, et elle tournait à chaque
+ * minute (revue de sécurité de la 4.0.0, R400-Z10-7). Une période rendue après un échec vaut « » : toute autre la reprend.
+ */
 export function reclamerMemoire(): Reclamer {
   const faites = new Map<string, string>();
   const prendre = async (nom: string, periode: string) => {
-    if (faites.get(nom) === periode) return false;
+    if ((faites.get(nom) ?? '') >= periode) return false;
     faites.set(nom, periode);
     return true;
   };
@@ -1483,7 +1489,7 @@ export function reclamerPostgres(pool: pg.Pool): Reclamer {
   let prete: Promise<unknown> | undefined;
   const prendre = async (nom: string, periode: string) => {
     await (prete ??= pool.query('CREATE TABLE IF NOT EXISTS humalis_taches (nom TEXT PRIMARY KEY, periode TEXT NOT NULL)'));
-    const { rowCount } = await pool.query('INSERT INTO humalis_taches (nom, periode) VALUES ($1, $2) ON CONFLICT (nom) DO UPDATE SET periode = EXCLUDED.periode WHERE humalis_taches.periode <> EXCLUDED.periode', [nom, periode]);
+    const { rowCount } = await pool.query('INSERT INTO humalis_taches (nom, periode) VALUES ($1, $2) ON CONFLICT (nom) DO UPDATE SET periode = EXCLUDED.periode WHERE humalis_taches.periode < EXCLUDED.periode', [nom, periode]);
     return (rowCount ?? 0) > 0;
   };
   return Object.assign(prendre, {
