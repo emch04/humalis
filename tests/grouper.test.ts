@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -24,13 +23,6 @@ describe('grouper', () => {
   it('le champ doit exister, la liste doit être une liste de fiches', () => {
     expect(erreurs(programme('page "a" :', '>titre "A"', '>variable produits = [fiche avec nom "Pagne" et categorie "Tissus"]', '>calcul r = grouper produits par rayon', '>texte "{r}"'))[0]).toMatch(/« rayon » n'est pas un champ des éléments/);
     expect(erreurs(programme('page "a" :', '>titre "A"', '>variable notes = [12, 15]', '>calcul r = grouper notes par note', '>texte "{r}"'))[0]).toMatch(/« grouper » range une liste de fiches/);
-  });
-
-  it('web : l’outil grouper, dans l’ordre d’apparition', () => {
-    const fichiers = genererProjetWeb(compiler(CATALOGUE).application!, { nom: 'c', adresse: 'https://c.cd', source: 'c.humalis' });
-    expect(fichiers.get('src/pages/Catalogue.tsx')).toContain('const rayons = grouper(produits, (element) => element.categorie);');
-    expect(fichiers.get('src/pages/Catalogue.tsx')).toContain("import { grouper } from '../humalis/outils';");
-    expect(fichiers.get('src/humalis/outils.ts')).toContain('export function grouper<');
   });
 
   it('site statique : le HTML de départ est déjà groupé', () => {

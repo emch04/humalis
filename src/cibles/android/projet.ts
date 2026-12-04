@@ -119,7 +119,7 @@ function verifier(application: Application): Diagnostic[] {
     }
   };
   parcourir([application.ecrans, application.disposition]);
-  for (const c of application.composantsReact) {
+  for (const c of application.composantsExternes) {
     // Une vue Kotlin écrite à la main (« sur android "….kt" ») n'est pas encore branchée ; sans elle, rien à montrer.
     if (!utilises.has(c.nom)) continue;
     if (c.android === undefined) d.push({ gravite: 'erreur', ligne: c.ligne, message: `le composant « ${c.nom} » n'a pas de vue Kotlin pour Android, qui n'exécute pas de JavaScript : ajoutez « sur android "./natif/${c.nom}.kt" » à sa ligne « utiliser ${c.module ? 'module' : 'composant'} », ou écrivez-le en Humalis (« composant "${c.nom}" : »).` });
@@ -784,7 +784,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
 
   // Les vues et les styles écrits à la main en Kotlin : lus ici, recopiés dans le paquet de l'application.
   const natifs = new Map<string, VueNatifKt>();
-  for (const c of application.composantsReact) {
+  for (const c of application.composantsExternes) {
     const fichier = c.android !== undefined ? options.natifs?.get(c.nom) : undefined;
     if (!fichier) continue;
     const vue = lireVueNatifKt(c.nom, fichier.contenu);
@@ -830,7 +830,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     partagesHorsLigne: new Set(application.partages.filter((p) => p.horsLigne).map((p) => p.nom)),
     fonctions,
     composants: new Map(application.composants.map((c) => [c.nom, c.parametres])),
-    composantsReact: new Set(application.composantsReact.map((c) => c.nom)),
+    composantsExternes: new Set(application.composantsExternes.map((c) => c.nom)),
     ...(natifs.size ? { natifs } : {}),
     ...(stylesNatifs.size ? { stylesNatifs } : {}),
     ...(options.mesurer ? { mesurer: true } : {}),

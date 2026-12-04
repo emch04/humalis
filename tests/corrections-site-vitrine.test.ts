@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { cssEcran } from '../src/cibles/web/css-ecran.js';
-import { dependancesDesComposantsReact, paquetsSansVersion, versionsDesModules } from '../src/cibles/web/composants-react.js';
+import { dependancesDesModules, paquetsSansVersion, versionsDesModules } from '../src/cibles/web/modules.js';
 import { programme } from './analyse/aide.js';
 
 // Quatre manques trouvés en écrivant un site vitrine en deux langues, avec un module JavaScript et un en-tête fixe.
@@ -54,7 +53,7 @@ const moteur = (versions?: Record<string, string>) =>
 
 describe('1. la version des paquets d’un module', () => {
   it('le package.json à côté du module fixe la version ; sans lui, la commande le dit', () => {
-    expect(dependancesDesComposantsReact([GLOBE], { cobe: '0.6.3' }).dependances).toEqual({ cobe: '0.6.3' });
+    expect(dependancesDesModules([GLOBE], { cobe: '0.6.3' }).dependances).toEqual({ cobe: '0.6.3' });
     expect(paquetsSansVersion([GLOBE], {})).toEqual(['cobe']);
     expect(paquetsSansVersion([GLOBE], { cobe: '0.6.3' })).toEqual([]);
     // Un paquet que Humalis connaît garde sa version essayée.
@@ -100,11 +99,6 @@ describe('3. le titre et la description des pages anglaises', () => {
 });
 
 describe('4. deux styles par défaut', () => {
-  it('un lien garde sa largeur, mais « align-self: stretch » d’une classe l’étire dans une colonne', () => {
-    const styles = genererProjetWeb(sansErreur(programme('page "accueil" :', '>titre "Accueil"', '>lien "Suite" vers "accueil"')), { nom: 'a' }).get('src/humalis/styles.css')!;
-    expect(styles).toContain(':where(.humalis-page) a:where([data-humalis]) { display: table; align-self: flex-start; justify-self: start;');
-    expect(styles).not.toContain('width: fit-content; margin: 0.75rem 0');
-  });
 
   it('avec un en-tête fixe, la zone qui défile a la hauteur de l’écran et le pied y reste atteignable', () => {
     const css = cssEcran(['<footer className="humalis-pied">', '<header className="humalis-entete humalis-fixe-oui">']);

@@ -141,24 +141,15 @@ export function brancherLesCouches(fichiers: Map<string, string>, formes: Formes
   }
 }
 
-/** Ce que la cible bureau dit des formes : la limite du Finder, et les pages produites avec React. */
-export function verifierFormesBureau(application: Application, surLeMoteur: boolean): Diagnostic[] {
+/** Ce que la cible bureau dit des formes : la limite du Finder. */
+export function verifierFormesBureau(application: Application): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-  const f = application.formes;
-  const menus = f?.menusClicDroit ?? [];
+  const menus = application.formes?.menusClicDroit ?? [];
   if (menus.length > 0) {
     diagnostics.push({
       gravite: 'avertissement',
       ligne: menus[0]!.ligne,
       message: 'sur Mac, le menu clic droit de l’application de bureau ne paraît pas dans le Finder : il y faut une extension Finder, que seule la cible Apple produit. Il est posé sur Windows (Explorateur) et sur Linux (Dolphin, Nemo, et les scripts de Nautilus).',
-    });
-  }
-  const agissantes = [...(f?.fichiersOuverts ?? []), ...menus];
-  if (!surLeMoteur && agissantes.length > 0) {
-    diagnostics.push({
-      gravite: 'erreur',
-      ligne: agissantes[0]!.ligne,
-      message: 'l’ouverture d’un fichier et le menu clic droit ne sont écrits qu’avec le moteur Humalis : ce programme est produit avec React (un composant React ou --moteur react).',
     });
   }
   return diagnostics;

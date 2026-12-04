@@ -29,7 +29,7 @@ describe('les applications complètes de la page Exemples', () => {
       // Les mêmes contrôles que « humalis compile », puis le projet de chaque cible.
       for (const cible of a.cibles) {
         const app = pourLaCible(application!, cible);
-        const refus = [...verifierFormesPourLaCible(app, cible), ...verifierTempsReelPourLaCible(app, cible, undefined), ...(cible === 'apple' ? [] : verifierAppareilPourLaCible(app, cible))];
+        const refus = [...verifierFormesPourLaCible(app, cible), ...verifierTempsReelPourLaCible(app, cible), ...(cible === 'apple' ? [] : verifierAppareilPourLaCible(app, cible))];
         expect(refus.filter((d) => d.gravite === 'erreur').map((d) => d.message), cible).toEqual([]);
         const options = { nom: a.fichier, source: `${a.fichier}.humalis` } as never;
         const produit =

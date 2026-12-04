@@ -47,8 +47,8 @@ import { CARTE_JS, NOMS_CARTE } from '../commun/gpu-web.js';
 import { LIGNES_NAVIGATEUR_JS, lignesViteJs } from '../commun/lignes-web.js';
 import { GenerateurMoteur, NOMS_RESERVES, type ContexteMoteur } from './page.js';
 import { outilsJs, navigationJs } from './outils.js';
-import { adaptateursJs, baliseDe, paquetsDesExternes, sorteDe } from './adaptateurs.js';
-import { versionsDesModules } from '../web/composants-react.js';
+import { adaptateursJs } from './adaptateurs.js';
+import { dependancesDesModules, versionsDesModules, type ModuleLu } from '../web/modules.js';
 import { serveurJs } from './serveur.js';
 import { APPAREIL_JS, utiliseAppareil } from '../commun/appareil-web.js';
 import { REUNION_CSS, REUNION_JS, VERSION_LIVEKIT_WEB, utiliseReunion } from './temps-reel.js';
@@ -67,8 +67,8 @@ export interface OptionsMoteur {
   /** Transcodeur WebAssembly Basis Universal (public/humalis/basis_transcoder.js/.wasm), fourni par la CLI si disponible. */
   basisWeb?: ReadonlyMap<string, Buffer>;
   adresse?: string;
-  /** Les modules et composants externes : leur nom de fichier et leur contenu. */
-  externes?: Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>;
+  /** Les modules JavaScript (« utiliser module ») : leur nom de fichier et leur contenu. */
+  externes?: Map<string, ModuleLu>;
   /** Le mode développement : les fichiers du projet ; chaque élément porte alors son fichier et sa ligne. */
   sources?: readonly string[];
   /** Ce que le compilateur a lu sur le serveur (voir lecture-construction.ts). */
@@ -96,12 +96,18 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
   const fichiers = new Map<string, string>();
   const chemins = cheminsDesPages(application);
   const externes: ContexteMoteur['externes'] = new Map();
-  for (const c of application.composantsReact) {
+  for (const c of application.composantsExternes) {
     if (c.chemin === undefined) continue; // sans fichier pour le web : refusé avant (verifierAppareilPourLaCible)
     const lu = options.externes?.get(c.chemin);
-    if (!lu) throw new Error(`le composant « ${c.nom} » (${c.chemin}) n'a pas été lu`);
-    fichiers.set(`src/externes/${lu.nom}`, lu.contenu);
-    externes.set(c.nom, { chemin: `../externes/${lu.nom}`, sorte: sorteDe(c.module === true, lu.nom, lu.contenu), balise: baliseDe(lu.contenu) });
+    if (!lu) throw new Error(`le module « ${c.nom} » (${c.chemin}) n'a pas été lu`);
+    const ecrire = (chemin: string, contenu: string) => {
+      const deja = fichiers.get(chemin);
+      if (deja !== undefined && deja !== contenu) throw new Error(`deux modules veulent écrire « src/externes/${chemin.slice('src/externes/'.length)} » avec des contenus différents : renommez l'un des deux fichiers`);
+      fichiers.set(chemin, contenu);
+    };
+    ecrire(`src/externes/${lu.nom}`, lu.contenu);
+    for (const [voisin, contenu] of lu.voisins ?? []) ecrire(`src/externes/${voisin}`, contenu);
+    externes.set(c.nom, { chemin: `../externes/${lu.nom}` });
   }
   const contexte: ContexteMoteur = {
     partages: application.partages,
@@ -387,7 +393,7 @@ document.title = ${traduit('Page introuvable')};
     `${site.length ? "import './site.js';\n" : ''}${navigationJs(routesDeBase, { partages: application.partages.length > 0, session, langues: application.langues !== undefined, pages: pagesTable, ...besoinsNavigation, ...(languesAdresse.length ? { languesAdresse } : {}) })}`,
   );
   if (site.length) fichiers.set('src/humalis/site.js', `// Produit par Humalis : ce qui vaut pour tout le site.\n${site.join('\n')}\n`);
-  if (application.composantsReact.length > 0) fichiers.set('src/humalis/adaptateurs.js', adaptateursJs(externes));
+  if (application.composantsExternes.length > 0) fichiers.set('src/humalis/adaptateurs.js', adaptateursJs());
   if (usage.qr) fichiers.set('public/humalis/qrcode.js', QRCODE_GENERATOR);
   if (usage.carte) {
     fichiers.set('public/humalis/leaflet.js', LEAFLET_JS);
@@ -445,10 +451,21 @@ document.title = ${traduit('Page introuvable')};
     }
   }
 
+  // « ouverture pendant … : » : jouée une fois par session, par-dessus la première page ouverte. Elle est écrite dans
+  // chaque page, cachée, hors de la zone que le moteur reprend ; ouverture.js la montre ou la retire avant l'affichage.
+  if (application.ouverture) {
+    const g = new GenerateurMoteur({ ...application.ouverture.ecran, nom: 'ouverture' }, contexte, options.source);
+    g.niveau = 0;
+    const elements = g.htmlDepart(undefined).replaceAll(' loading="lazy"', ' loading="eager"');
+    const ouverture = `<div class="humalis-ouverture" data-duree="${application.ouverture.duree}" aria-hidden="true" hidden><div class="humalis-ouverture-cadre">${elements}</div></div>\n    <script src="/humalis/ouverture.js"></script>`;
+    for (const [n, c] of fichiers) if (n.endsWith('.html')) fichiers.set(n, c.replace('<ul class="humalis-messages" aria-live="polite"></ul>', `<ul class="humalis-messages" aria-live="polite"></ul>\n    ${ouverture}`));
+    fichiers.set('public/humalis/ouverture.js', OUVERTURE_JS);
+  }
+
   const tout = [...fichiers.values()];
   const formulaires = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).match(/"type":"formulaire"|"saisie":/) !== null;
   const blocs = JSON.stringify([...application.ecrans, ...application.composants].map((e: { vue: NoeudVue[] }) => e.vue)).includes('"type":"bloc"');
-  fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + (tout.some((c) => c.includes('humalis-scene')) ? JEUX_CSS + (avecMesures ? MESURES_CSS : '') : '') + cssTheme(application.theme, bascule, options.polices) + '\n::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; }\n');
+  fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + (tout.some((c) => c.includes('humalis-scene')) ? JEUX_CSS + (avecMesures ? MESURES_CSS : '') : '') + cssTheme(application.theme, bascule, options.polices) + (application.ouverture ? OUVERTURE_CSS : '') + '\n@media (prefers-reduced-motion: no-preference) { ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; } }\n');
 
   if (application.site) {
     fichiers.set('public/robots.txt', robotsTxt(application.site, application.site.indexation ? adresse : undefined));
@@ -498,9 +515,8 @@ document.title = ${traduit('Page introuvable')};
     }
   }
 
-  const lus = [...(options.externes?.values() ?? [])].map((e) => e.contenu);
-  const sortes = new Set([...externes.values()].map((e) => e.sorte));
-  const paquets = paquetsDesExternes(lus, sortes, versionsDesModules(options.externes?.values() ?? []));
+  const lus = [...(options.externes?.values() ?? [])].flatMap((e) => [e.contenu, ...(e.voisins?.values() ?? [])]);
+  const paquets = dependancesDesModules(lus, versionsDesModules(options.externes?.values() ?? []));
   const dependances = {
     ...paquets.dependances,
     ...(utiliseReunion(application) ? { 'livekit-client': VERSION_LIVEKIT_WEB } : {}),
@@ -516,12 +532,12 @@ document.title = ${traduit('Page introuvable')};
     ...(Object.keys(dependances).length ? { dependencies: dependances } : {}),
     devDependencies: { vite: VERSIONS.vite, ...paquets.dependancesDev },
   }, null, 2) + '\n');
-  fichiers.set('vite.config.js', viteConfig(entrees, routes.filter((r) => r.chemin !== '/'), application.serveurs.length > 0, sortes, application.serveurs.some((x) => x.projet), application.salons !== undefined));
+  fichiers.set('vite.config.js', viteConfig(entrees, routes.filter((r) => r.chemin !== '/'), application.serveurs.length > 0, application.serveurs.some((x) => x.projet), application.salons !== undefined));
   // Les lignes Humalis : les cartes de sources pour Vite, la table du site construit, et le script qui rend les piles d'erreurs.
   fichiers.set('humalis-vite.js', lignesViteJs());
   fichiers.set('public/humalis/lignes.js', LIGNES_NAVIGATEUR_JS);
   for (const [nom, contenu] of fichiers) if (nom.endsWith('.html')) fichiers.set(nom, contenu.replace('</head>', '<script src="/humalis/lignes.js"></script></head>'));
-  fichiers.set('LISEZMOI.md', `# ${options.nom}\n\nSite produit par Humalis depuis \`${options.source}\`, avec son moteur de rendu, sans React.\n\n\`\`\`sh\nnpm install\nnpm run dev\nnpm run build\nnpm run preview\n\`\`\`\n\nChaque page est un fichier HTML déjà écrit ; un petit script la reprend.\n`);
+  fichiers.set('LISEZMOI.md', `# ${options.nom}\n\nSite produit par Humalis depuis \`${options.source}\`, avec son moteur de rendu.\n\n\`\`\`sh\nnpm install\nnpm run dev\nnpm run build\nnpm run preview\n\`\`\`\n\nChaque page est un fichier HTML déjà écrit ; un petit script la reprend.\n`);
   if (application.formes?.erreurArrive) {
     fichiers.set('public/humalis/capture-erreurs.js', codeCaptureNavigateur(captureClient(application.formes), '1.0.0', "(window.humalisServeur ?? '')"));
     for (const [nom, contenu] of fichiers) if (nom.endsWith('.html')) fichiers.set(nom, contenu.replace('</head>', '<script src="/humalis/capture-erreurs.js"></script></head>'));
@@ -599,13 +615,12 @@ ${balises.map((b) => `    ${b}\n`).join('')}${feuilles.map((f) => `    <link rel
 `;
 }
 
-function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, sortes: Set<string>, enServices = false, salons = false): string {
-  const react = sortes.has('react');
+function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, enServices = false, salons = false): string {
   const reecritures = adresses.map((r) => `  [/^${r.chemin.replace(/\//g, '\\/').replace(/:[A-Za-z0-9_]+/g, '[^/]+')}\\/?$/, ${chaine(`${r.fichier}index.html`)}],`);
   return `import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { humalisLignes } from './humalis-vite.js';
-${react ? "import react from '@vitejs/plugin-react';\n" : ''}${sortes.has('vue') ? "import vue from '@vitejs/plugin-vue';\n" : ''}${sortes.has('svelte') ? "import { svelte } from '@sveltejs/vite-plugin-svelte';\n" : ''}
+
 const entrees = {
 ${entrees.map(([cle, f]) => `  ${chaine(cle)}: resolve(import.meta.dirname, ${chaine(f)}),`).join('\n')}
 };
@@ -629,7 +644,7 @@ const reecrire = (requete, _reponse, suite) => {
 ${serveur ? `\n// L'adresse du serveur Humalis : HUMALIS_SERVEUR, sinon ${enServices ? 'le relais « entree » des services (port 8080)' : 'le port 3000'}.\nconst cible = process.env.HUMALIS_SERVEUR ?? '${enServices ? 'http://localhost:8080' : 'http://localhost:3000'}';\nconst proxy = { '/api': cible, '/auth': cible${salons ? ", '/humalis/salons': { target: cible, ws: true }" : ''} };\n` : ''}
 export default defineConfig({
   appType: 'mpa',
-  plugins: [${['humalisLignes()', react ? 'react()' : '', sortes.has('vue') ? 'vue()' : '', sortes.has('svelte') ? 'svelte()' : ''].filter(Boolean).concat("{ name: 'humalis-adresses', configureServer: (s) => void s.middlewares.use(reecrire), configurePreviewServer: (s) => void s.middlewares.use(reecrire) }").join(', ')}],
+  plugins: [humalisLignes(), { name: 'humalis-adresses', configureServer: (s) => void s.middlewares.use(reecrire), configurePreviewServer: (s) => void s.middlewares.use(reecrire) }],
   build: { rollupOptions: { input: entrees } },${serveur ? '\n  server: { proxy },\n  preview: { proxy },' : ''}
 });
 `;
@@ -641,3 +656,47 @@ export function verifierPourLeMoteur(application: Application): Diagnostic[] {
 }
 
 void pascal;
+
+/**
+ * L'ouverture : un cadre de 62 % du côté le plus court (360 px au plus) où ses éléments se superposent, sur le fond des
+ * pages. Le fondu de sortie ne vit que sous « prefers-reduced-motion: no-preference ».
+ */
+const OUVERTURE_CSS = `
+.humalis-ouverture { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: var(--humalis-page, Canvas); }
+.humalis-ouverture[hidden] { display: none; }
+.humalis-ouverture-cadre { display: grid; width: min(62vmin, 360px); }
+.humalis-ouverture-cadre > * { grid-area: 1 / 1; width: 100%; margin: 0; }
+.humalis-ouverture-cadre img { display: block; width: 100%; height: auto; }
+.humalis-ouverture-sortie { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .humalis-ouverture { transition: opacity 300ms ease-in; }
+  .humalis-ouverture-sortie .humalis-ouverture-cadre { transform: translateY(-24px); transition: transform 300ms ease-in; }
+}
+`;
+
+/**
+ * public/humalis/ouverture.js : lu juste après l'ouverture, avant l'affichage de la page. Jouée une fois par session
+ * (sessionStorage) ; « réduire les animations » l'écourte à 0,6 s. Sans JavaScript, elle reste cachée.
+ */
+const OUVERTURE_JS = `// Produit par Humalis : l'ouverture, jouée une fois par session, par-dessus la première page.
+(function () {
+  var ouverture = document.currentScript && document.currentScript.previousElementSibling;
+  if (!ouverture || !ouverture.classList.contains('humalis-ouverture')) return;
+  var deja = false;
+  try {
+    deja = sessionStorage.getItem('humalis-ouverture') !== null;
+    sessionStorage.setItem('humalis-ouverture', '1');
+  } catch (e) {
+    // Navigation privée sans stockage : jouée à chaque chargement.
+  }
+  if (deja) {
+    ouverture.remove();
+    return;
+  }
+  ouverture.hidden = false;
+  var duree = Number(ouverture.dataset.duree) || 1800;
+  var total = matchMedia('(prefers-reduced-motion: reduce)').matches ? Math.min(duree, 600) : duree;
+  setTimeout(function () { ouverture.classList.add('humalis-ouverture-sortie'); }, Math.max(0, total - 300));
+  setTimeout(function () { ouverture.remove(); }, total);
+})();
+`;

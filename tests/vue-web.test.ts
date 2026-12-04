@@ -96,7 +96,6 @@ describe('vue web — la représentation intermédiaire', () => {
 
 // ─── Les cibles ────────────────────────────────────────────────────────────
 
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
@@ -109,22 +108,13 @@ const fichier = (fichiers: Map<string, string>, fin: string) => [...fichiers.ent
 const tout = (fichiers: Map<string, string>) => [...fichiers.values()].join('\n');
 const VARIABLE = p('>variable chapitre = "https://exemple.org"', '>vue web chapitre avec description "Site de lecture"');
 
-describe('vue web — le web (React)', () => {
-  const code = tout(genererProjetWeb(compile(ABONNEMENT), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' }));
+describe('vue web — le web', () => {
+  const code = tout(genererProjetMoteur(compile(ABONNEMENT), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' }));
   it('un cadre sans droits superflus, nommé par sa description, et le lien « Ouvrir le site »', () => {
-    expect(code).toContain('<iframe src="https://exemple.fr/connexion" title="Page de connexion du service" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerPolicy="strict-origin-when-cross-origin" loading="lazy"');
+    expect(code).toContain('<iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="strict-origin-when-cross-origin" loading="lazy" title="Page de connexion du service" class="humalis-vue-web-cadre" src="https://exemple.fr/connexion"></iframe>');
     expect(code).toContain('href="https://exemple.fr/connexion" target="_blank" rel="noopener noreferrer">Ouvrir le site</a>');
     expect(code).toContain('humalis-vue-web humalis-hauteur-ecran');
     expect(code).toContain('.humalis-vue-web-cadre {');
-  });
-  it('une adresse en variable n’ouvre que du https://', () => {
-    const variable = tout(genererProjetWeb(compile(VARIABLE), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' }));
-    expect(variable).toMatch(/<iframe src=\{\(\(a\) => \(\/\^https:\\\/\\\/\/i\.test\(a\) \? a : 'about:blank'\)\)\(String\(chapitre \?\? ''\)\.trim\(\)\)\}/);
-  });
-  it('la politique de contenu permet le cadre (frame-src https:)', () => {
-    const fichiers = genererProjetWeb(compile(ABONNEMENT), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
-    const entetes = fichier(fichiers, '_headers');
-    if (entetes) expect(entetes).toContain('frame-src https:');
   });
   it('l’événement « change d’adresse » : un avertissement sur les cibles web, pas une erreur', () => {
     for (const cible of ['web', 'statique', 'desktop'] as const) {

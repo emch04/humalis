@@ -20,7 +20,6 @@ export const PACKS: readonly { nom: string; version: string; cible: string }[] =
   { nom: '@astratra/pdf', version: VERSIONS_SERVEUR.pdf, cible: 'serveur' },
   { nom: 'pdfkit', version: VERSIONS_SERVEUR.pdfkit, cible: 'serveur' },
   { nom: '@astratra/loyalty', version: VERSIONS_SERVEUR.loyalty, cible: 'serveur' },
-  { nom: '@astratra/prerender', version: VERSIONS.prerender, cible: 'web' },
   { nom: '@astratra/client', version: VERSIONS.client, cible: 'web' },
 ];
 

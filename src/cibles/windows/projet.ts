@@ -108,7 +108,7 @@ function verifier(application: Application, options: OptionsWindows): { diagnost
   d.push(...avertissementsLiensVersUnFichier(application, 'Windows'));
   const natifs = new Map<string, VueNatifCs>();
   const refuser = (ligne: number, message: string) => d.push({ gravite: 'erreur', ligne, message });
-  for (const c of application.composantsReact) {
+  for (const c of application.composantsExternes) {
     if (c.windows === undefined) {
       refuser(c.ligne, `le composant « ${c.nom} » n'a pas de vue C# pour Windows, qui n'a pas de navigateur : ajoutez « sur windows "./natif/${c.nom}.cs" » à sa ligne « utiliser ${c.module ? 'module' : 'composant'} », ou écrivez-le en Humalis (« composant "${c.nom}" : »).`);
       continue;

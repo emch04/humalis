@@ -75,11 +75,11 @@ export interface AideWidget {
 }
 
 /** Les droits d'une vue web : ses scripts, sa session, ses formulaires et ses fenêtres ; rien d'autre (ni la page qui l'encadre). */
-export const SANDBOX_VUE_WEB = 'allow-scripts allow-same-origin allow-forms allow-popups';
+const SANDBOX_VUE_WEB = 'allow-scripts allow-same-origin allow-forms allow-popups';
 /** Une adresse de vue web venue d'une variable : seule une adresse https:// s'ouvre, sinon une page vide. */
 export const adresseSure = (valeur: unknown): string => (typeof valeur === 'string' && /^https:\/\//i.test(valeur.trim()) ? valeur.trim() : 'about:blank');
 /** La même règle, écrite dans le code produit. */
-export const adresseSureJs = (js: string): string => `((a) => (/^https:\\/\\//i.test(a) ? a : 'about:blank'))(String(${js} ?? '').trim())`;
+const adresseSureJs = (js: string): string => `((a) => (/^https:\\/\\//i.test(a) ? a : 'about:blank'))(String(${js} ?? '').trim())`;
 
 const lucide = (nom: string | undefined) => chercherIcone(nom ?? '')?.lucide ?? 'circle-help';
 

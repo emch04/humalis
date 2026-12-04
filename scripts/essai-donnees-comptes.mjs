@@ -2,7 +2,7 @@
 // le serveur produit sur un vrai PostgreSQL, le site produit dans Chromium (deux appareils),
 // un authentificateur virtuel pour les clés d'accès.
 //
-// Lancer : npm run build && node scripts/essai-donnees-comptes.mjs [dossier-de-travail] [--moteur react]
+// Lancer : npm run build && node scripts/essai-donnees-comptes.mjs [dossier-de-travail]
 import { execFileSync, spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -11,7 +11,6 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { extname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
-const moteur = process.argv.includes('react') ? 'react' : 'humalis';
 const travail = resolve(process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : join(tmpdir(), 'humalis-essai-donnees'));
 mkdirSync(travail, { recursive: true });
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -33,10 +32,9 @@ const tests = execFileSync('npx', ['vitest', 'run'], { cwd: dossierServeur, enco
 verifier(/Tests\s+\d+ passed/.test(tests) && !/failed/.test(tests), `ses tests produits passent (${tests.match(/Tests\s+(\d+) passed/)?.[1]})`);
 execFileSync('npm', ['run', 'build'], { cwd: dossierServeur, stdio: 'ignore' });
 
-const dossierWeb = join(travail, `web-${moteur}`);
-execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'web', '--moteur', moteur, '--sortie', dossierWeb], { stdio: ['ignore', 'ignore', 'inherit'] });
+const dossierWeb = join(travail, 'web');
+execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'web', '--sortie', dossierWeb], { stdio: ['ignore', 'ignore', 'inherit'] });
 if (!existsSync(join(dossierWeb, 'node_modules'))) execFileSync('npm', ['install', '--no-audit', '--no-fund', '--silent'], { cwd: dossierWeb, stdio: 'inherit' });
-if (moteur === 'react') execFileSync('npx', ['tsc', '--noEmit'], { cwd: dossierWeb, stdio: 'inherit' });
 execFileSync('npx', ['vite', 'build', '--logLevel', 'error'], { cwd: dossierWeb, stdio: 'inherit' });
 const dist = join(dossierWeb, 'dist');
 
@@ -69,7 +67,7 @@ const site = createServer((q, w) => {
   }
   let p = join(dist, decodeURIComponent(url.pathname));
   if (existsSync(p) && statSync(p).isDirectory()) p = join(p, 'index.html');
-  if (!existsSync(p)) p = join(dist, moteur === 'react' ? 'index.html' : '404.html');
+  if (!existsSync(p)) p = join(dist, '404.html');
   w.writeHead(200, { 'content-type': TYPES[extname(p)] ?? 'application/octet-stream' });
   w.end(readFileSync(p));
 });
@@ -161,7 +159,7 @@ try {
   await a.page.getByText('Clé à saisir à la main').waitFor({ timeout: 8000 });
   const secret = (await a.page.getByText('Clé à saisir à la main').innerText()).split(' : ')[1].trim();
   verifier(await a.page.locator('dialog svg[role=img] path').count() === 1, 'le code QR est dessiné');
-  await a.page.screenshot({ path: join(travail, `qr-${moteur}.png`) });
+  await a.page.screenshot({ path: join(travail, 'qr.png') });
   await a.page.getByLabel('Code à six chiffres').fill(totp(secret));
   await a.page.getByRole('button', { name: 'Activer' }).click();
   await a.page.getByText('Gardez ces codes').waitFor({ timeout: 8000 });

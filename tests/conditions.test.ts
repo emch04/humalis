@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -42,14 +41,6 @@ describe('conditions combinées — l’analyse', () => {
 });
 
 describe('conditions combinées — ce que produit chaque cible', () => {
-  it('web : && et || avec des parenthèses quand il le faut, includes pour « est dans »', () => {
-    const page = genererProjetWeb(compiler(PAGE).application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' }).get('src/pages/Boutique.tsx')!;
-    expect(page).toContain('{stock > 0 && prix < 20000 && (');
-    expect(page).toContain('{((panier?.length ?? 0) === 0 || stock === 0) && (');
-    expect(page).toContain("{['robes', 'pagnes'].includes(categorie) && (");
-    expect(page).toContain("{(stock === 0 || (prix < 100 && categorie === 'robes')) && (");
-    expect(page).toContain('{stock <= 5 && stock > 0 && (');
-  });
 
   it('site statique : le HTML de départ suit les conditions combinées', () => {
     const html = genererProjetStatique(compiler(PAGE).application!, { nom: 'a', source: 'a.humalis' }).get('index.html')!;

@@ -66,7 +66,7 @@ async function servir(dossier, entetes = {}) {
 
 function compiler(cible) {
   const dossier = join(travail, cible);
-  execFileSync('node', ['dist/cli.js', 'compile', 'exemples/medias.humalis', '--cible', cible, ...(cible === 'web' ? ['--moteur', process.env.HUMALIS_MOTEUR ?? 'react'] : []), '--sortie', dossier, ...(cible === 'web' ? ['--adresse', 'https://lefleuve.cd'] : [])], { stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync('node', ['dist/cli.js', 'compile', 'exemples/medias.humalis', '--cible', cible, '--sortie', dossier, ...(cible === 'web' ? ['--adresse', 'https://lefleuve.cd'] : [])], { stdio: ['ignore', 'ignore', 'inherit'] });
   return dossier;
 }
 
@@ -189,12 +189,12 @@ async function scenarioFichier(navigateur) {
   const api = await lancerApiDeFichiers();
   const dossier = join(travail, 'fichier-web');
   rmSync(dossier, { recursive: true, force: true });
-  execFileSync('node', ['dist/cli.js', 'compile', 'exemples/fichier.humalis', '--cible', 'web', '--moteur', process.env.HUMALIS_MOTEUR ?? 'react', '--sortie', dossier, '--adresse', 'https://boutique.exemple.cd'], { stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync('node', ['dist/cli.js', 'compile', 'exemples/fichier.humalis', '--cible', 'web', '--sortie', dossier, '--adresse', 'https://boutique.exemple.cd'], { stdio: ['ignore', 'ignore', 'inherit'] });
   execFileSync('npm', ['install', '--no-audit', '--no-fund', '--prefer-offline'], { cwd: dossier, stdio: ['ignore', 'ignore', 'inherit'] });
   execFileSync('npm', ['run', 'build'], { cwd: dossier, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, VITE_HUMALIS_SOURCE_BOUTIQUE: api.adresse } });
   verifier(true, 'fichier : le projet produit passe tsc et se construit (prérendu compris)');
   const fichiersProduits = readdirSync(join(dossier, 'src', 'humalis'));
-  verifier(process.env.HUMALIS_MOTEUR ? fichiersProduits.includes('serveur.js') && fichiersProduits.includes('fichier.js') : fichiersProduits.includes('televerser.ts') && fichiersProduits.includes('choix-fichier.tsx'), 'fichier : les deux petits fichiers sont écrits');
+  verifier(fichiersProduits.includes('serveur.js') && fichiersProduits.includes('fichier.js'), 'fichier : les deux petits fichiers sont écrits');
   verifier(!/axios|uppy|dropzone/.test(readFileSync(join(dossier, 'package.json'), 'utf8')), 'fichier : aucune bibliothèque de plus dans package.json');
 
   const site = await servir(join(dossier, 'dist'));

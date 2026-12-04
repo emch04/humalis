@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -34,10 +33,7 @@ describe('constantes', () => {
     expect(erreurs(programme('page "a" :', '>titre "A"', '>variable constante = 1', '>texte "{constante}"'))).toEqual([]);
   });
 
-  it('web : une valeur calculée, pas un état ; statique : déjà écrite dans la page', () => {
-    const page = genererProjetWeb(compiler(BOUTIQUE).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/pages/Aide.tsx')!;
-    expect(page).toContain('const tva = 16;');
-    expect(page).not.toContain('useState(16)');
+  it('statique : la constante est déjà écrite dans la page', () => {
     const html = genererProjetStatique(compiler(BOUTIQUE).application!, { nom: 'b', source: 'b.humalis' }).get('aide.html')!;
     expect(html).toContain('TVA\u00a0: 16 %');
   });

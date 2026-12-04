@@ -52,7 +52,7 @@ const GENRES_COMPLETION: Record<GenreProposition, vscode.CompletionItemKind> = {
 const GENRES_SYMBOLE: Record<GenreSymboleDocument, vscode.SymbolKind> = {
   page: vscode.SymbolKind.Module,
   composant: vscode.SymbolKind.Class,
-  composantReact: vscode.SymbolKind.Class,
+  composantExterne: vscode.SymbolKind.Class,
   serveur: vscode.SymbolKind.Package,
   donnee: vscode.SymbolKind.Struct,
   champ: vscode.SymbolKind.Field,

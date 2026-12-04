@@ -102,7 +102,7 @@ export function requetesCapture(formes: FormesRI | undefined): { requetes: Reque
   return { requetes, erreurs: [...new Set(erreurs)] };
 }
 
-/** Petit module autonome, chargé avant les pages web, React ou statiques. */
+/** Petit module autonome, chargé avant les pages du web (moteur Humalis) ou du site statique. */
 /**
  * `serveur` : l'expression JavaScript de l'adresse du serveur Humalis (le relais des rapports qui portent un secret).
  * Le rapport au relais part en texte brut : le navigateur l'envoie sans requête préalable, même vers une autre origine.

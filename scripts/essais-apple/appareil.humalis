@@ -1,6 +1,6 @@
 # L'essai des fonctions de l'appareil sur Apple.
 paquet swift "https://github.com/apple/swift-collections" version "1.1.0" produit "DequeModule"
-utiliser composant "Compte" depuis "./Compte" sur apple "./Compte.swift"
+utiliser module "Compte" depuis "./compte.js" sur apple "./Compte.swift"
 
 serveur "boutique" :
     donnee produit :

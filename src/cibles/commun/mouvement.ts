@@ -256,17 +256,6 @@ export const OBSERVATEUR_DEFILEMENT = `function observerLeDefilement() {
   reduire.addEventListener('change', suivre);
 }`;
 
-/** src/humalis/mouvement.ts du web et du desktop : le même observateur, typé. */
-export const MOUVEMENT_WEB = `// Produit par Humalis : les animations « au defilement » se jouent quand l'élément entre à l'écran.
-${OBSERVATEUR_DEFILEMENT.replace('function observerLeDefilement() {', 'export function observerLeDefilement(): void {')
-  .replace('(element) =>', '(element: Element) =>')
-  .replace('const etats = new Map();', 'const etats = new Map<string | null, { ecrites: number; fini: boolean }>();')
-  .replace('(pre) =>', '(pre: Element) =>')
-  .replace('code.cloneNode(true);', 'code.cloneNode(true) as HTMLElement;')
-  .replace('const morceaux = [];', 'const morceaux: [Text, string][] = [];')
-  .replace('const noeud = parcours.currentNode;', 'const noeud = parcours.currentNode as Text;')}
-`;
-
 /**
  * La hauteur de l'en-tête fixe ou collé, gardée dans --humalis-hauteur-entete : « entete avec fixe »
  * place la zone qui défile dessous, « hauteur ecran » s'en sert pour remplir l'écran.
@@ -293,24 +282,3 @@ export const SUIVI_ENTETE = `function suivreLaHauteurDeLEntete() {
 
 /** Vrai si une page a besoin de la hauteur de l'en-tête. */
 export const suitLEntete = (codes: string[]): boolean => codes.some((c) => c.includes('humalis-fixe-oui') || c.includes('humalis-hauteur-ecran'));
-
-/** src/humalis/entete.ts du web et du desktop : le même script, typé. */
-export const ENTETE_WEB = `// Produit par Humalis : la hauteur de l'en-tête, pour « entete avec fixe » et « hauteur ecran ».
-${SUIVI_ENTETE.replace('function suivreLaHauteurDeLEntete() {', 'export function suivreLaHauteurDeLEntete(): void {').replace("const entete = () => document.querySelector(", "const entete = () => document.querySelector<HTMLElement>(")}
-`;
-
-/** Le prérendu capture la page après le script : il retire les marques du mouvement (rien de caché sans JavaScript). */
-/**
- * Le nettoyage du HTML prérendu. Les préchargements que Vite ajoute en chargeant une page
- * (« modulepreload » avec as="script", adresse complète) ne servent à rien dans la photo : le
- * script principal les redemande. La feuille de style d'une page chargée en cours de route, elle,
- * reste (sans elle, la page s'affiche nue jusqu'au script) mais à l'adresse du site lui-même :
- * le prérendu réécrirait sinon l'adresse du serveur local en adresse publique (--adresse), qu'un
- * aperçu ou le desktop (style-src 'self') ne peut pas charger. Avec le mouvement, le script marque aussi la page
- * (humalis-js, data-humalis-vu) : le HTML prérendu ne garde aucune de ces marques.
- */
-export const nettoyagePrerendu = (mouvement: boolean) => `  // La photo de chaque page ne garde que ce que le navigateur doit lire au départ.
-  transformHtml: (html, { origin = '' } = {}) => html.replace(/<link rel="modulepreload" as="script"[^>]*>/g, '').split(\`href="\${origin}/assets/\`).join('href="/assets/')${mouvement ? NETTOYAGE_MOUVEMENT : ''},
-`;
-
-const NETTOYAGE_MOUVEMENT = `.replace(/(<html[^>]*class="[^"]*)\\bhumalis-js\\b/, '$1').replace(/ data-humalis-vu=""/g, '').replace(/ data-humalis-tape="[a-z-]*"/g, '').replace(/<code class="humalis-frappe-copie"[\\s\\S]*?<\\/code>/g, '')`;

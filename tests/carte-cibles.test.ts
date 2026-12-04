@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { LEAFLET_JS, LEAFLET_CSS } from '../src/cibles/statique/leaflet-donnees.js';
@@ -22,66 +22,31 @@ const compile = (source: string) => {
   expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   return application!;
 };
-const web = (source: string) => genererProjetWeb(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
+const web = (source: string) => genererProjetMoteur(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
 const statique = (source: string) => genererProjetStatique(compile(source), { nom: 'e', source: 'e.humalis' });
 const desktop = (source: string) => genererProjetDesktop(compile(source), { nom: 'e', source: 'e.humalis' });
 const fichier = (fichiers: Map<string, string>, fin: string) => [...fichiers.entries()].find(([n]) => n.endsWith(fin))?.[1] ?? '';
 
 describe('carte — le web', () => {
   const fichiers = web(MARQUEURS);
-  const page = fichier(fichiers, 'src/pages/P.tsx');
-  it('écrit le composant avec ses lieux : un objet par marqueur, un flatMap par « pour chaque »', () => {
-    expect(page).toContain("import CarteLieux from '../humalis/carte-lieux';");
-    expect(page).toContain('...agences.flatMap((agence) => [');
-    expect(page).toContain('{ nom: String(agence.nom), adresse: String(agence.adresse), latitude: agence.latitude, longitude: agence.longitude },');
+  const page = fichier(fichiers, 'src/couches/p.js');
+  it('dessine la carte avec ses lieux : un objet par marqueur, un flatMap par « pour chaque »', () => {
+    expect(page).toContain("import { carteLieux } from '../humalis/outils.js';");
+    expect(page).toContain("carteLieux('carte_ligne_3', 'Nos deux agences à Kinshasa', {}, [");
+    expect(page).toContain('...agences.v.flatMap((agence) => [');
+    expect(page).toContain('{ nom: agence.nom, adresse: agence.adresse, latitude: agence.latitude, longitude: agence.longitude },');
     expect(page).toContain("{ nom: 'Entrepôt', latitude: -4.3902, longitude: 15.2611 },");
-    expect(page).toContain("nom={'Nos deux agences à Kinshasa'}");
   });
-  it('une position écrit son centre et son zoom', () => {
-    expect(fichier(web(POSITION), 'src/pages/P.tsx')).toMatch(/latitude=\{-4\.325\}\s+longitude=\{15\.3222\}\s+zoom=\{15\}\s+lieux=\{\[\]\}/);
-  });
-  it('un « si » devient un choix dans le tableau des lieux', () => {
-    const code = fichier(web(p('>variable ouvert = vrai', '>carte "Plan" :', '>>si ouvert est vrai :', '>>>marqueur "Ici" avec latitude 1 et longitude 2')), 'src/pages/P.tsx');
-    expect(code).toContain('...(ouvert ? [');
-    expect(code).toContain('] : []),');
-  });
-  it('le composant : Leaflet chargé à l’ouverture, liste toujours écrite, attribution OpenStreetMap, sans animation si réduite', () => {
-    const composant = fichier(fichiers, 'src/humalis/carte-lieux.tsx');
-    expect(composant).toContain("import('leaflet')");
-    expect(composant).toContain('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
-    expect(composant).toContain('les contributeurs d’OpenStreetMap');
-    expect(composant).toContain("zoomInTitle: 'Agrandir'");
-    expect(composant).toContain("zoomOutTitle: 'Réduire'");
-    expect(composant).toContain('prefers-reduced-motion: reduce');
-    expect(composant).toContain('keyboard: true');
-    expect(composant).toContain('Ouvrir dans OpenStreetMap');
-    expect(composant).toContain('<section aria-label={nom}');
-    expect(composant).not.toMatch(/innerHTML|dangerouslySetInnerHTML/);
-    // La politique d'usage d'OpenStreetMap veut un Referer valide : le composant n'en règle pas la politique.
-    expect(composant).not.toContain('referrerPolicy');
-  });
-  it('la liste des lieux est rendue hors de l’effet qui dessine la carte (elle est dans le HTML prérendu)', () => {
-    expect(fichier(fichiers, 'src/humalis/carte-lieux.tsx')).toMatch(/<ul aria-label=[\s\S]*lieux\.map/);
-  });
-  it('leaflet est épinglée à 1.9.4 (avec ses types) seulement quand il y a une carte', () => {
-    const paquet = JSON.parse(fichier(fichiers, 'package.json'));
-    expect(paquet.dependencies.leaflet).toBe('1.9.4');
-    expect(paquet.devDependencies['@types/leaflet']).toBe('1.9.21');
-    const sans = web(SANS_CARTE);
-    expect(fichier(sans, 'package.json')).not.toContain('leaflet');
-    expect([...sans.keys()].some((n) => n.includes('carte-lieux'))).toBe(false);
-    expect(fichier(sans, 'src/humalis/styles.css')).not.toContain('humalis-carte');
+  it('le HTML de départ porte déjà la carte nommée, et Leaflet est recopié sans CDN', () => {
+    const html = fichier(fichiers, 'index.html');
+    expect(html).toContain('<section aria-label="Nos deux agences à Kinshasa" class="humalis-carte">');
+    expect(html).toContain('<script src="/humalis/leaflet.js" defer></script>');
+    for (const [nom, code] of fichiers) if (!nom.includes('leaflet')) expect(code, nom).not.toMatch(/unpkg\.com|cdnjs|jsdelivr/);
   });
   it('le CSS de la carte masque la liste des lieux à l’œil seulement', () => {
     const css = fichier(fichiers, 'src/humalis/styles.css');
     expect(css).toContain('.humalis-carte-lieux { position: absolute; width: 1px');
     expect(css).toContain('.humalis-carte-zone { position: relative; z-index: 0; height: 24rem');
-  });
-  it('un composant écrit en Humalis nommé « Carte » ne se heurte pas au composant de la carte', () => {
-    const fichiersC = web(programme('composant "Carte" :', '>parametre titre', '>texte titre', 'page "p" :', '>Carte avec titre "A"', '>carte "Plan" avec latitude 1 et longitude 2'));
-    const code = fichier(fichiersC, 'src/pages/P.tsx');
-    expect(code).toContain("import CarteLieux from '../humalis/carte-lieux';");
-    expect(code).toContain('<Carte titre="A" />');
   });
 });
 
@@ -133,12 +98,10 @@ describe('carte — le site statique', () => {
 });
 
 describe('carte — le desktop', () => {
-  it('reprend le web : composant, leaflet et ses types dans le package.json, img-src https: pour les tuiles', () => {
+  it('reprend le web : Leaflet recopié, img-src https: pour les tuiles', () => {
     const fichiers = desktop(MARQUEURS);
-    expect(fichier(fichiers, 'src/humalis/carte-lieux.tsx')).toContain("import('leaflet')");
-    const paquet = JSON.parse(fichier(fichiers, 'package.json'));
-    expect(paquet.devDependencies.leaflet).toBe('1.9.4');
-    expect(paquet.devDependencies['@types/leaflet']).toBe('1.9.21');
+    expect(fichier(fichiers, 'index.html')).toContain('<script src="/humalis/leaflet.js" defer></script>');
+    expect(fichier(fichiers, 'src/couches/p.js')).toContain("carteLieux('carte_ligne_3'");
     expect(fichier(fichiers, 'electron/principal.ts')).toContain(`"img-src 'self' data: https:`);
   });
   it('sans carte, rien de plus', () => {
@@ -160,18 +123,12 @@ describe('carte — un programme sans carte produit les mêmes octets', () => {
 describe('carte : les langues (plan qualité, T10)', () => {
   const AVEC = programme('langues :', '>francais', '>anglais', '') + '\n' + MARQUEURS;
   it('avec un bloc « langues », les textes de la carte passent par t()', () => {
-    const composant = fichier(web(AVEC), 'src/humalis/carte-lieux.tsx');
-    expect(composant).toContain("zoomInTitle: t({ fr: 'Agrandir', en: 'Zoom in' })");
-    expect(composant).toContain("zoomOutTitle: t({ fr: 'Réduire', en: 'Zoom out' })");
-    expect(composant).toContain('Open in OpenStreetMap');
-    expect(composant).toContain("import { t } from './langue';");
+    const outils = fichier(web(AVEC), 'src/humalis/outils.js');
+    expect(outils).toContain("zoomInTitle: t({ fr: 'Agrandir', en: 'Zoom in' })");
+    expect(outils).toContain("zoomOutTitle: t({ fr: 'Réduire', en: 'Zoom out' })");
+    expect(outils).toContain('Open in OpenStreetMap');
     const sortieStatique = fichier(statique(AVEC), 'humalis/humalis.js');
     expect(sortieStatique).toContain("zoomInTitle: t({ fr: 'Agrandir', en: 'Zoom in' })");
     expect(sortieStatique).toContain('Places on the map: ${nom}');
-  });
-  it('sans bloc « langues », le code de la carte ne change pas', () => {
-    const composant = fichier(web(MARQUEURS), 'src/humalis/carte-lieux.tsx');
-    expect(composant).toContain("zoomInTitle: 'Agrandir'");
-    expect(composant).not.toContain('t({');
   });
 });

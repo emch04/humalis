@@ -71,29 +71,6 @@ describe('fenêtres et confirmations — la RI et les cibles', () => {
     const boucle = ecran.vue.find((n) => n.type === 'repetition') as any;
     expect(boucle.gestionnaires[0].actions[0]).toMatchObject({ type: 'confirmation', oui: 'Supprimer', non: 'Garder' });
   });
-  it('web : <Fenetre> fermée au départ, la question attendue, le fournisseur seulement s’il sert', () => {
-    const fichiers = web(PRODUITS);
-    const page = fichier(fichiers, 'pages/Produits.tsx');
-    expect(page).toContain("'fenetre_details_du_produit': false");
-    expect(page).toContain(
-      `<Fenetre ouverte={visibilite['fenetre_details_du_produit']} fermer={() => setVisibilite((v) => ({ ...v, 'fenetre_details_du_produit': false }))} titre="Détails du produit" description="Tout sur la robe">`,
-    );
-    expect(page).toContain("if (await confirmer(`Supprimer ${nom} ?`, { oui: 'Supprimer', non: 'Garder' })) {");
-    expect(page).toContain('} else {');
-    expect(page).toMatch(/async function quandCliqueSupprimer\(nom: string\)/);
-    expect(page).toContain("import { confirmer } from '../humalis/confirmation';");
-    expect(page).toContain("import { Fenetre } from '../humalis/fenetre';");
-    const fenetre = fichier(fichiers, 'humalis/fenetre.tsx');
-    expect(fenetre).toContain('element.showModal()');
-    expect(fenetre).toContain('aria-label="Fermer"');
-    const question = fichier(fichiers, 'humalis/confirmation.ts');
-    expect(question).toContain("fenetre.setAttribute('role', 'alertdialog');");
-    expect(question).toContain('non.focus();');
-    const css = fichier(fichiers, 'styles.css');
-    expect(css).toContain('.humalis-fenetre::backdrop');
-    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\n {2}\.humalis-fenetre\[open\]/);
-    expect(fichier(web(p('>titre "a"')), 'humalis/confirmation.ts')).toBe('');
-  });
   it('statique : un <dialog> fermé dans le HTML de départ, humalis.fenetre et humalis.confirmer', () => {
     const fichiers = statique(PRODUITS);
     const html = fichier(fichiers, 'index.html');

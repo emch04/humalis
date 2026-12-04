@@ -19,7 +19,7 @@ fichier .humalis → lexer → parser → analyse → représentation intermédi
 | Extension VS Code (erreurs, coloration, survol, complétion, saut à la déclaration, serveur LSP) | faite ; serveur LSP essayé en vrai, l'extension reste à essayer dans VS Code |
 | Cible web (moteur de rendu Humalis, une page HTML par adresse) | faite, vérifiée dans un navigateur |
 | Commande `humalis compile` | faite (cibles web, statique, apple, android, windows, desktop, serveur) |
-| Interop React (pages dans un projet React, composants React dans Humalis) | faite, vérifiée dans un navigateur |
+| Modules JavaScript (`utiliser module`) dans les pages | faits, vérifiés dans un navigateur |
 | Cible serveur (Node + packs Astratra) | faite, démarrée et testée |
 | Lien écran ↔ serveur (vérifié à la compilation) | fait, vérifié dans un navigateur |
 | Connexion depuis une page (packs Astratra) | faite, vérifiée dans un navigateur |
@@ -39,14 +39,11 @@ node dist/cli.js compile exemples/boutique.humalis --cible web --sortie ../bouti
 cd ../boutique-web && npm install && npm run dev
 ```
 
-Pour utiliser des pages Humalis dans un projet React existant :
-`node dist/cli.js compile exemples/boutique.humalis --cible web --composants <dossier>` écrit seulement les pages et leurs outils, avec un `LISEZMOI.md` qui explique comment les brancher (`HumalisRacine`). `npm run essai:react-hote` le vérifie avec un vrai projet React écrit à la main (`essais/react-hote/`).
-
 Pour le serveur : `node dist/cli.js compile exemples/boutique-serveur.humalis --cible serveur --sortie ../boutique-serveur`, puis `npm install`, `npm test` (les règles d'accès) et `npm start` dans ce dossier (voir son LISEZMOI). `npm run essai:serveur` vérifie tout, en vrai.
 
 `exemples/boutique-complete.humalis` réunit les pages et le serveur : `npm run essai:lien` démarre les deux et vérifie dans Chromium que la page affiche les produits du serveur.
 
-Pour un site statique, sans React ni construction : `node dist/cli.js compile exemples/boutique.humalis --cible statique --sortie ../boutique-site`, puis ouvrez `index.html` ou déposez le dossier chez un hébergeur. `npm run essai:statique` le vérifie dans Chromium (avec `-- --avec-serveur`, la connexion contre le vrai serveur).
+Pour un site statique, sans construction : `node dist/cli.js compile exemples/boutique.humalis --cible statique --sortie ../boutique-site`, puis ouvrez `index.html` ou déposez le dossier chez un hébergeur. `npm run essai:statique` le vérifie dans Chromium (avec `-- --avec-serveur`, la connexion contre le vrai serveur).
 `exemples/inscription.humalis` montre un formulaire complet (`formulaire "…" :`, chaque sorte de champ, case à cocher, choix, liste déroulante, champs obligatoires) : `npm run essai:formulaire` le pilote dans Chromium, sur le web avec son serveur et sur le mobile.
 
 `npm run essai:moteur`, `npm run essai:moteur-comptes` et `npm run essai:moteur-direct` vérifient le moteur de rendu dans Chromium (`npm run mesure:moteur` mesure son poids et sa vitesse). Les autres essais tournent aussi sur le moteur avec `HUMALIS_MOTEUR=humalis` devant la commande.
@@ -95,7 +92,7 @@ Les essais sur PostgreSQL tournent ici quand `HUMALIS_ESSAI_POSTGRES` donne un s
 - Android : le SDK dans `ANDROID_HOME`, et Gradle dans `GRADLE`, sinon dans le `PATH`, sinon le plus récent du cache de Gradle (`$GRADLE_USER_HOME/wrapper/dists`, celui qu'Android Studio télécharge) ;
 - Windows : le SDK .NET 10 dans `DOTNET`, sinon dans le `PATH`, sinon `~/.dotnet/dotnet`.
 
-Un outil absent arrête le script avec le code 2 : rien n'a été vérifié. Pour chaque programme, il dit s'il est compilé, sans page (rien à compiler), refusé exprès ou en échec. Les refus voulus du compilateur (un composant React n'a pas de vue native, une action qui n'existe pas sur une plateforme) sont écrits dans `REFUS_EXPRES`, en tête de `scripts/verifier-natifs.mjs`, avec leur raison : tout autre refus est un échec. Les avertissements des compilateurs Swift, Kotlin et C# sont affichés sans faire échouer.
+Un outil absent arrête le script avec le code 2 : rien n'a été vérifié. Pour chaque programme, il dit s'il est compilé, sans page (rien à compiler), refusé exprès ou en échec. Les refus voulus du compilateur (un module JavaScript n'a pas de vue native, une action qui n'existe pas sur une plateforme) sont écrits dans `REFUS_EXPRES`, en tête de `scripts/verifier-natifs.mjs`, avec leur raison : tout autre refus est un échec. Les avertissements des compilateurs Swift, Kotlin et C# sont affichés sans faire échouer.
 
 ## Organisation
 
@@ -105,9 +102,9 @@ Un outil absent arrête le script avec le code 2 : rien n'a été vérifié. Pou
 | `src/parser/` | le parser : arbre (`ast.ts`), erreurs, lecture des mots |
 | `src/analyse/` | l'analyse : portées, éléments visés, types simples |
 | `src/ri/` | la représentation intermédiaire, neutre, que liront les cibles |
-| `src/cibles/web/` | la cible web : chaque écran devient un composant React |
+| `src/cibles/web/` | les briques du web que partagent le moteur, le site statique et les applications : adresses des pages, styles, thème, valeurs |
 | `src/cibles/statique/` | la cible statique : chaque écran devient une page HTML et son script |
-| `src/cibles/moteur/` | le moteur de rendu sans React, le défaut de `--cible web` (`--moteur react` garde React) : HTML écrit, reprise, mises à jour fines |
+| `src/cibles/moteur/` | le moteur de rendu de `--cible web` et du bureau : HTML écrit, reprise, mises à jour fines |
 | `src/cibles/apple/` | la cible Apple : chaque écran devient une vue SwiftUI, le tout dans un projet Xcode |
 | `src/cibles/android/` | la cible Android : Kotlin et Jetpack Compose, dans un projet Gradle |
 | `src/cibles/windows/` | la cible Windows : C# et WPF, dans un projet .NET |
@@ -125,7 +122,7 @@ Un outil absent arrête le script avec le code 2 : rien n'a été vérifié. Pou
 
 ## Prochaines étapes
 
-Le cœur, la cible web et le partage de données entre pages sont faits ; l'interop React (étape 2) et le serveur Node + Astratra (étape 3) et le lien écran ↔ serveur (étape 4) aussi, avec la connexion. La cible desktop Electron (étape 6) aussi tourne en application Mac : `npm run essai:desktop` la lance et la pilote, sur un Mac comme sous Linux.
+Le cœur, la cible web et le partage de données entre pages sont faits ; les modules JavaScript et le serveur Node + Astratra (étape 3) et le lien écran ↔ serveur (étape 4) aussi, avec la connexion. La cible desktop Electron (étape 6) aussi tourne en application Mac : `npm run essai:desktop` la lance et la pilote, sur un Mac comme sous Linux.
 
 ### Tests Humalis
 

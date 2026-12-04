@@ -1,7 +1,6 @@
 // Vérifie en vrai la connexion depuis une page : exemples/avis.humalis, où tout
 // le monde lit les avis et seule une personne connectée en publie.
-// On compile le serveur et la page (React, ou le moteur de rendu avec
-// HUMALIS_MOTEUR=humalis), on les démarre (la page avec son relais vers le
+// On compile le serveur et la page (le moteur de rendu de Humalis), on les démarre (la page avec son relais vers le
 // serveur), puis, dans Chromium :
 // - un visiteur ne voit pas le formulaire d'avis, et le serveur le refuse (401) ;
 // - un mauvais mot de passe est refusé, sans exécuter la suite de l'événement ;
@@ -25,7 +24,6 @@ const travail = resolve(process.argv[2] ?? process.env.HUMALIS_TRAVAIL ?? join(t
 rmSync(travail, { recursive: true, force: true });
 const web = join(travail, 'web');
 const serveur = join(travail, 'serveur');
-const moteur = process.env.HUMALIS_MOTEUR;
 const problemes = [];
 const verifier = (condition, message) => {
   if (!condition) problemes.push(message);
@@ -36,9 +34,9 @@ const EMAIL = 'admin@avis.test';
 const MOT_DE_PASSE = 'Admin-Solide-2026!';
 const COMMENTAIRE = 'Livraison rapide, très bon livre.';
 
-// 1. Les deux projets : compilés, installés, vérifiés par tsc, construits (prérendu compris pour React).
+// 1. Les deux projets : compilés, installés, vérifiés par tsc, construits.
 execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'serveur', '--sortie', serveur], { stdio: 'inherit' });
-execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'web', '--moteur', moteur ?? 'react', '--sortie', web, '--adresse', 'https://avis.exemple.test'], { stdio: 'inherit' });
+execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'web', '--sortie', web, '--adresse', 'https://avis.exemple.test'], { stdio: 'inherit' });
 for (const dossier of [serveur, web]) {
   execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: dossier, stdio: 'inherit' });
   execFileSync('npm', ['run', 'build'], { cwd: dossier, stdio: 'inherit' });

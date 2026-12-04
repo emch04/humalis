@@ -14,7 +14,7 @@ import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import { PLACES_ECRAN, type PlaceEcran } from '../../parser/ast-jeux.js';
 import { placeBandeauMesures } from '../commun/mesures-scene.js';
 import { Ecrivain } from '../web/ecrivain.js';
-import { titreEtDescription } from '../web/ecran.js';
+import { titreEtDescription } from '../web/titres.js';
 import { EcrivainActions, type HotePage } from './actions.js';
 import { nomIcone } from './icones.js';
 import { chaineSwift, cleJson, nomComposant, nomPage, nomSwift } from './noms.js';
@@ -1294,7 +1294,7 @@ export class GenerateurPage implements HotePage {
       return;
     }
     const parametres = this.app.composants.get(noeud.nom);
-    // Un composant React sans vue Swift : déjà refusé par la vérification du programme.
+    // Un module JavaScript sans vue Swift : déjà refusé par la vérification du programme.
     if (!parametres) return;
     // Les arguments dans l'ordre de la déclaration : c'est l'ordre des paramètres en Swift.
     const args = parametres.flatMap((p) => {

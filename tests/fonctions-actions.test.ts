@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -27,13 +26,6 @@ const BOUTIQUE = programme(
 describe('fonctions d’actions', () => {
   it('en haut du fichier ou dans une page, appelées dans un événement', () => {
     expect(erreurs(BOUTIQUE)).toEqual([]);
-  });
-
-  it('web : le corps est écrit à la place de l’appel, dans l’événement', () => {
-    const page = genererProjetWeb(compiler(BOUTIQUE).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/pages/Boutique.tsx')!;
-    expect(page).toContain('setPanier([]);');
-    expect(page).toContain("afficherMessage('Panier vidé', 'info');");
-    expect(page).toMatch(/const nom\w* = 'Awa';/);
   });
 
   it('site statique : le script fait de même', () => {

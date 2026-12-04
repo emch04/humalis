@@ -256,29 +256,6 @@ const message = (p, texte) => p.getByText(texte).first().waitFor({ timeout: 5000
   dehors.close();
 }
 
-// ─── Vue et Svelte, par le même contrat ─────────────────────────────────────
-{
-  const serveur = await servir(construire('essais/moteur/frameworks.humalis', 'frameworks'), (_q, w) => json(w, 404, {}));
-  const page = await navigateur.newPage();
-  const erreurs = [];
-  page.on('pageerror', (e) => erreurs.push(String(e)));
-  await page.goto(`${serveur.url}/`);
-  await bouton(page, 'Vue Léa 0').click();
-  await bouton(page, 'Vue Léa 1').waitFor({ timeout: 8000 });
-  verifier(true, 'vue : le composant marche, avec son propre état');
-  await bouton(page, 'Svelte Léa 0').click();
-  await bouton(page, 'Svelte Léa 1').waitFor({ timeout: 8000 });
-  verifier(true, 'svelte : le composant marche, avec son propre état');
-  await bouton(page, 'Changer').click();
-  await bouton(page, 'Vue Rey 1').waitFor({ timeout: 5000 });
-  verifier(true, 'vue : une propriété changée arrive sans perdre son état');
-  await bouton(page, 'Svelte Rey 0').waitFor({ timeout: 5000 });
-  verifier(true, 'svelte : une propriété changée arrive (le composant repart de zéro)');
-  verifier(erreurs.length === 0, `frameworks : aucune erreur ${erreurs.join(' | ').slice(0, 300)}`);
-  await page.close();
-  serveur.fermer();
-}
-
 // ─── Le vrai serveur produit par Humalis, avec les vrais packs ──────────────
 {
   const dossierServeur = join(travail, 'vrai-serveur');

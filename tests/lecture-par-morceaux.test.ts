@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
@@ -120,7 +119,7 @@ describe('les phrases', () => {
     const texte = source(page);
     expect(erreurs(texte)).toEqual([]);
     for (const cible of [genererProjetApple, genererProjetAndroid, genererProjetWindows]) expect(cible(application(texte), options).diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    expect(() => [genererProjetMoteur, genererProjetStatique, genererProjetWeb].map((cible) => cible(application(texte), options))).not.toThrow();
+    expect(() => [genererProjetMoteur, genererProjetStatique].map((cible) => cible(application(texte), options))).not.toThrow();
   });
 
   it('relire le premier morceau (après une recherche, un tri) remet la suite à zéro : la même phrase, dans un événement', () => {
@@ -181,7 +180,7 @@ describe('chaque cible demande le morceau au serveur', () => {
   });
 
   it('site statique et web d’origine : de même', () => {
-    for (const fichiers of [genererProjetStatique(application(), options), genererProjetWeb(application(), options)]) {
+    for (const fichiers of [genererProjetStatique(application(), options), genererProjetMoteur(application(), options)]) {
       const texte = tout(fichiers);
       expect(texte).toContain('`/api/produits?limite=${encodeURIComponent(21)}`');
       expect(texte).toMatch(/`\/api\/produits\?limite=\$\{encodeURIComponent\(21\)\}&depuis=\$\{encodeURIComponent\([^)]*hdDepuisProduits[^)]*\)\}`/);

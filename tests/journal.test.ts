@@ -10,8 +10,6 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stripTypeScriptTypes } from 'node:module';
-import { genererEcran } from '../src/cibles/web/ecran.js';
-import { outils } from '../src/cibles/web/projet.js';
 import { compiler } from '../src/compilateur.js';
 import { JOURNAL_NAVIGATEUR_JS } from '../src/cibles/commun/journal.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
@@ -251,36 +249,6 @@ describe('le journal des fiches dans les applications', () => {
     expect(lignes[0]).toContain('cleApi: «masqué»');
     expect(lignes[0]).toContain('visible');
     expect(lignes[0]).not.toContain('trace-');
-  });
-
-  it('React remet une copie masquée à la console et laisse la valeur originale intacte', () => {
-    const code = genererEcran(application(FICHE_PAGE).ecrans[0]!, new Map()).code;
-    const appel = code.split('\n').find((l) => l.includes('console.info('))!;
-    const utilitaires = stripTypeScriptTypes(outils([code]), { mode: 'transform' })
-      .replace(/^export /gm, '');
-    const accesLus = [{ etiquette: 'visible', cleApi: 'trace-factice', autre: { 'JÉTON': 'trace-interne' } }];
-    const sorties: unknown[][] = [];
-    new Function('accesLus', 'console', utilitaires + '\n' + appel)(accesLus, { info: (...args: unknown[]) => sorties.push(args) });
-    expect(JSON.stringify(sorties)).toContain('visible');
-    expect(JSON.stringify(sorties)).toContain('«masqué»');
-    expect(JSON.stringify(sorties)).not.toContain('trace-');
-    expect(accesLus[0]!.cleApi).toBe('trace-factice');
-  });
-
-  it('React masque un libellé secret sans appeler la fonction correspondante', () => {
-    const source = 'fonction trace_jeton rend texte :\n    rendre "trace-factice"\n\n' +
-      PAGE.replace('avec total', 'avec trace_jeton()');
-    const app = application(source);
-    const code = genererEcran(app.ecrans[0]!, new Map(), {
-      partages: [], cle: 'essai', modulesComposants: new Map(), donnees: [], fonctions: ['trace_jeton'],
-    }).code;
-    const appel = code.split('\n').find((l) => l.includes('console.info('))!;
-    const utilitaires = stripTypeScriptTypes(outils([code]), { mode: 'transform' }).replace(/^export /gm, '');
-    const lignes: unknown[][] = [];
-    let appels = 0;
-    new Function('traceJeton', 'console', utilitaires + '\n' + appel)(() => { appels++; }, { info: (...args: unknown[]) => lignes.push(args) });
-    expect(appels).toBe(0);
-    expect(JSON.stringify(lignes)).toContain('«masqué»');
   });
 
   it.each([

@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -31,15 +30,6 @@ describe('la négation', () => {
 
   it('« utilisateur n\'est pas connecte » se lit aussi', () => {
     expect(erreurs(programme('source "api" :', '>adresse "https://api.exemple.cd"', '>session astratra', '', 'page "a" :', '>titre "A"', '>si utilisateur n\'est pas connecte :', '>>texte "Bonjour, visiteur"'))).toEqual([]);
-  });
-
-  it('web : l\'opérateur contraire quand il existe, sinon « ! »', () => {
-    const page = genererProjetWeb(compiler(PAGE).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/pages/Boutique.tsx')!;
-    expect(page).toContain('{!((panier?.length ?? 0) === 0) && (');
-    expect(page).toContain('{stock !== 0 && (');
-    expect(page).toContain('{!(choix == null) && (');
-    expect(page).toContain("{!(['pagnes', 'wax'].includes(categorie)) && (");
-    expect(page).toContain('{stock <= 5 && (');
   });
 
   it('site statique : le HTML de départ suit la négation', () => {

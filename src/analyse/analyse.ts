@@ -383,7 +383,7 @@ interface Liens {
 
 /** Ce que l'analyse sait des composants déclarés dans le fichier. */
 interface Composants {
-  react: Set<string>;
+  externes: Set<string>;
   /** Nom du composant Humalis → ses paramètres. */
   humalis: Map<string, string[]>;
   /** Les dessins 3d écrits à la main (« utiliser dessin 3d "Ocean" … »). */
@@ -581,7 +581,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   liens.sources = indexerSources(programme.sources, liens.donnees);
 
   const composants: Composants = {
-    react: new Set(programme.composantsReact.map((c) => c.nom)),
+    externes: new Set(programme.composantsExternes.map((c) => c.nom)),
     humalis: new Map(programme.composants.map((c) => [c.nom, c.parametres.map((p) => p.nom)])),
     dessins3d: new Set((programme.dessins3d ?? []).map((d) => d.nom)),
   };
@@ -667,7 +667,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
       const suggestion = definition.nom.charAt(0).toUpperCase() + definition.nom.slice(1);
       resultat.diagnostics.push({
         gravite: 'erreur',
-        message: `le nom d'un composant commence par une majuscule, comme en React : « ${suggestion} ».`,
+        message: `le nom d'un composant commence par une majuscule : « ${suggestion} ».`,
         ligne: definition.ligne,
       });
     }
@@ -828,7 +828,7 @@ class AnalysePage {
     private readonly resultat: ResultatAnalyse,
     private readonly classesDefinies?: Set<string>,
     private readonly partages: Symbole[] = [],
-    private readonly composants: Composants = { react: new Set(), humalis: new Map() },
+    private readonly composants: Composants = { externes: new Set(), humalis: new Map() },
     private readonly parametres: Parametre[] = [],
     private readonly liens: Liens = { sources: new Map(), routes: new Map(), donnees: new Map(), comptes: { invitations: false, oublie: false } },
     private readonly fonctions: Map<string, InfoFonction> = new Map(),
@@ -2833,9 +2833,9 @@ class AnalysePage {
           );
         }
       }
-    } else if (!this.composants.react.has(usage.nom)) {
+    } else if (!this.composants.externes.has(usage.nom)) {
       this.erreur(
-        `le composant « ${usage.nom} » n'est pas déclaré. Ajoutez en haut du fichier : utiliser composant "${usage.nom}" depuis "…", ou écrivez-le avec composant "${usage.nom}" :`,
+        `le composant « ${usage.nom} » n'est pas déclaré. Écrivez-le en haut du fichier avec composant "${usage.nom}" :, ou ajoutez utiliser module "${usage.nom}" depuis "…" pour un module JavaScript.`,
         usage.ligne,
       );
     }

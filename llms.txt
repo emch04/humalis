@@ -632,7 +632,7 @@ serveur "boutique" :
 - HUM-0138 Un mot après « memorisee en » qui n’est pas « secret » : est attendu après « memorisee en »
 - HUM-0139 Une variable en haut du fichier sans « avec partagee » : ajoutez « avec partagee »
 - HUM-0140 Une variable partagée déclarée dans une page : se déclare en haut du fichier
-- HUM-0141 Un composant qui n’est déclaré nulle part : n'est pas déclaré. Ajoutez en haut du fichier
+- HUM-0141 Un composant qui n’est déclaré nulle part : n'est pas déclaré. Écrivez-le en haut du fichier
 - HUM-0142 Un composant créé dans un événement : un composant ne peut pas être créé dans un événement
 - HUM-0143 Une propriété qui n’est pas un paramètre du composant : n'est pas un paramètre du composant
 - HUM-0144 « parametre » en dehors d’un composant : ne s'utilise qu'au début d'un composant
@@ -1147,6 +1147,7 @@ serveur "boutique" :
 - HUM-0588 Deux boucles déplaçables pour une liste : a déjà une boucle avec deplacement
 - HUM-0589 Un champ dans une liste déplaçable : un champ dans une liste qu’on déplace
 - HUM-0590 Un ordre que personne ne change : personne ne déplace rien dans
+- HUM-1677 Un composant écrit en JavaScript : ne prend plus de fichier JavaScript
 - HUM-0591 Une vue écrite à la main pour une plateforme inconnue : une vue écrite à la main se donne pour
 - HUM-0592 Le fichier natif n’est pas dans la bonne langue : la vue s'écrit en
 - HUM-0593 La même plateforme donnée deux fois : est donné deux fois

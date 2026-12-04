@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { lireApiExterne } from '../src/cibles/serveur/api-externe.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
@@ -167,7 +167,7 @@ describe('pour chaque n de … a … dans une page', () => {
   it('chaque cible parcourt les entiers', () => {
     const { application } = compiler(source);
     const tout = (f: Map<string, string>) => [...f.values()].join('\n');
-    expect(tout(genererProjetWeb(application!, { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' }))).toContain('Array.from({ length: Math.max(0, Math.min(10000,');
+    expect(tout(genererProjetMoteur(application!, { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' }))).toContain('Array.from({ length: Math.max(0, Math.min(10000,');
     expect(tout(genererProjetApple(application!, { nom: 'e', source: 'e.humalis' }).fichiers)).toMatch(/intervalle\(1, /);
     expect(tout(genererProjetAndroid(application!, { nom: 'e', source: 'e.humalis', identifiant: 'cd.e' } as never).fichiers)).toMatch(/intervalle\(1\.0?, /);
     expect(tout(genererProjetWindows(application!, { nom: 'e', source: 'e.humalis' } as never).fichiers)).toContain('V.Intervalle(');

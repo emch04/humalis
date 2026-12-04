@@ -25,7 +25,7 @@ const verifier = (condition, message) => {
 
 function construire(nom) {
   const dossier = join(travail, nom);
-  execFileSync('node', ['dist/cli.js', 'compile', `exemples/${nom}.humalis`, '--cible', 'web', '--moteur', process.env.HUMALIS_MOTEUR ?? 'react', '--sortie', dossier, '--adresse', `https://${nom}.exemple.cd`], { stdio: 'inherit' });
+  execFileSync('node', ['dist/cli.js', 'compile', `exemples/${nom}.humalis`, '--cible', 'web', '--sortie', dossier, '--adresse', `https://${nom}.exemple.cd`], { stdio: 'inherit' });
   execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: dossier, stdio: 'inherit' });
   execFileSync('npm', ['run', 'build'], { cwd: dossier, stdio: 'inherit' });
   return dossier;
@@ -48,7 +48,7 @@ async function servir(dossier) {
 
 async function essayer(nom, scenario) {
   const dossier = construire(nom);
-  const { chromium } = createRequire(process.env.HUMALIS_MOTEUR ? import.meta.url : join(dossier, 'package.json'))('playwright');
+  const { chromium } = createRequire(import.meta.url)('playwright');
   const { adresse, arreter } = await servir(dossier);
   const navigateur = await chromium.launch();
   try {
@@ -92,7 +92,7 @@ await essayer('boutique', {
     await page.getByRole('button', { name: 'Ajouter' }).nth(2).click();
     verifier((await compteur.textContent()) === 'Articles dans le panier\u00a0: 2', 'boutique : deux clics sur « Ajouter » donnent 2 articles');
     await page.screenshot({ path: join(travail, 'captures', 'boutique-1280.png'), fullPage: true });
-    // React Router change l'adresse, puis affiche la page un instant après :
+    // La navigation change l'adresse, puis affiche la page un instant après :
     // on attend l'affichage (5 secondes au plus) avant de vérifier.
     await page.getByRole('button', { name: 'Voir le panier' }).click();
     await page.waitForURL('**/panier');
@@ -127,13 +127,11 @@ await essayer('connexion', {
 
 await essayer('vitrine', {
   async sansJavaScript(page) {
-    // Le moteur n'écrit pas à l'avance ce que rend un composant React : il apparaît au chargement.
-    if (!process.env.HUMALIS_MOTEUR) verifier(await page.getByText('Fournitures scolaires').isVisible(), 'vitrine sans JavaScript : la carte React est déjà dans la page');
   },
   async avecJavaScript(page) {
-    // Étape 2, sens 2 : un composant React écrit à la main, et un composant écrit en Humalis.
+    // Un module JavaScript écrit à la main, et un composant écrit en Humalis.
     const carte = page.locator('[data-carte]');
-    verifier((await carte.count()) === 1, 'vitrine : le composant React « Carte » s\'affiche');
+    verifier((await carte.count()) === 1, 'vitrine : le module JavaScript « Carte » s\'affiche');
     verifier((await carte.textContent()) === 'Fournitures scolairesÀ partir de 2 €', `vitrine : la carte reçoit ses propriétés, dont une variable (${await carte.textContent()})`);
     const textes = await page.locator('main p').allTextContents();
     verifier(textes.includes('Livre') && textes.includes('12 €') && textes.includes('Stylo') && textes.includes('2 €'), 'vitrine : les deux fiches Humalis s\'affichent avec leurs paramètres');

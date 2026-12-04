@@ -80,21 +80,6 @@ describe('copier et partager — la RI', () => {
 });
 
 describe('copier et partager — les cibles', () => {
-  it('web : copier et partager de src/humalis/presse-papier.ts, l’adresse complète de la page', () => {
-    const fichiers = web(BILLET);
-    const page = fichier(fichiers, 'pages/Billet.tsx');
-    expect(page).toContain('async function quandCliqueCopierLeCode() {\n    await copier(code, afficherMessage);');
-    expect(page).toContain("await copier(formaterNombre(prix), afficherMessage, 'Prix copié');");
-    expect(page).toContain('await copier(`${code} à ${formaterNombre(prix)} FC`);');
-    expect(page).toContain("await partager({ texte: `Regarde ce billet : ${code}`, titre: 'Mon billet', adresse: adresseAbsolue(`/produit/${encodeURIComponent(String(code))}`) }, afficherMessage);");
-    expect(page).toContain("await partager({ texte: 'Boutique Démo', adresse: 'https://boutique.exemple.fr' }, afficherMessage);");
-    expect(page).toContain("import { copier, partager, adresseAbsolue } from '../humalis/presse-papier';");
-    const outil = fichier(fichiers, 'humalis/presse-papier.ts');
-    expect(outil).toContain('navigator.clipboard.writeText(texte)');
-    expect(outil).toContain("document.execCommand('copy')");
-    expect(outil).toContain("erreur.name === 'AbortError'");
-    expect(outil).toContain('Lien copié');
-  });
   it('statique : les mêmes outils dans humalis.js, seulement s’ils servent', () => {
     const fichiers = statique(BILLET);
     const page = fichier(fichiers, 'pages/billet.js');

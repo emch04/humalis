@@ -193,11 +193,10 @@ describe('le temps réel : les cibles', () => {
     expect(reunion).toContain('setRecordingAlwaysPreparedMode(false)');
   });
 
-  it('les pages statiques et React refusent clairement', () => {
-    expect(verifierTempsReelPourLaCible(application, 'statique', undefined)[0]!.message).toContain('--cible web');
-    expect(verifierTempsReelPourLaCible(application, 'web', 'react')[0]!.message).toContain('--moteur react');
-    expect(verifierTempsReelPourLaCible(application, 'web', 'humalis')).toEqual([]);
-    expect(verifierTempsReelPourLaCible(application, 'apple', undefined)).toEqual([]);
-    expect(verifierTempsReelPourLaCible(application, 'android', undefined)).toEqual([]);
+  it('les pages statiques refusent clairement', () => {
+    expect(verifierTempsReelPourLaCible(application, 'statique')[0]!.message).toContain('--cible web');
+    expect(verifierTempsReelPourLaCible(application, 'web')).toEqual([]);
+    expect(verifierTempsReelPourLaCible(application, 'apple')).toEqual([]);
+    expect(verifierTempsReelPourLaCible(application, 'android')).toEqual([]);
   });
 });

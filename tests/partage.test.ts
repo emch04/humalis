@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb, verifierPourLeWeb } from '../src/cibles/web/projet.js';
+import { verifierPourLeWeb } from '../src/cibles/web/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
 const boutique = programme(
@@ -72,29 +72,6 @@ describe('partage — analyse', () => {
 
 describe('partage — cible web', () => {
   const { application } = compiler(boutique);
-  const fichiers = genererProjetWeb(application!, { nom: 'boutique', adresse: 'http://localhost', source: 'boutique.humalis' });
-
-  it('produit un contexte React pour les variables partagées', () => {
-    const partage = fichiers.get('src/humalis/partage.tsx')!;
-    expect(partage).toContain('const [panier, setPanier] = useState<string[]>([]);');
-    expect(partage).toContain('export function usePartage()');
-    expect(fichiers.get('src/main.tsx')).toContain('<Partage>');
-  });
-
-  it('fait lire le panier partagé par les deux pages', () => {
-    expect(fichiers.get('src/pages/Boutique.tsx')).toContain('const { panier, setPanier } = usePartage();');
-    expect(fichiers.get('src/pages/Boutique.tsx')).toContain('setPanier([...panier, \'Livre\']);');
-    expect(fichiers.get('src/pages/Panier.tsx')).toContain('const { panier } = usePartage();');
-    expect(fichiers.get('src/pages/Panier.tsx')).not.toContain('useState<string[]>([])');
-  });
-
-  it('mémorise dans le navigateur avec « memorisee »', () => {
-    const { application: a } = compiler('variable panier = [] avec partagee et memorisee\npage "p" :\n    variable visites = 0 avec memorisee\n    texte "{visites}"\n    texte "{panier}"');
-    const f = genererProjetWeb(a!, { nom: 'essai', adresse: 'http://localhost', source: 'essai.humalis' });
-    expect(f.get('src/humalis/partage.tsx')).toContain("useMemorise<any[]>('humalis:essai:partage:panier', [])");
-    expect(f.get('src/pages/P.tsx')).toContain("const [visites, setVisites] = useMemorise('humalis:essai:p:visites', 0);");
-    expect(f.get('src/humalis/memoire.ts')).toContain('localStorage');
-  });
 
   it('refuse « memorisee en secret » sur le web', () => {
     const { application: a } = compiler('page "p" :\n    variable jeton = "" avec memorisee en secret\n    texte jeton');

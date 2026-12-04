@@ -31,12 +31,6 @@ export function camel(nom: string): string {
   return RESERVES.has(resultat) ? `${resultat}_` : resultat;
 }
 
-/** « panier » → « setPanier ». */
-export const setter = (nom: string) => setterDe(camel(nom));
-
-/** Le setter d'une variable déjà nommée en TypeScript : « champEmail » → « setChampEmail ». */
-export const setterDe = (variable: string) => `set${majuscule(variable)}`;
-
 /** Une chaîne JavaScript entre apostrophes, échappée. */
 export function chaine(texte: string): string {
   return `'${texte.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;

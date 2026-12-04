@@ -1411,8 +1411,8 @@ plus) : des images découpées dans un même cadre se recomposent exactement. Le
 - Une seule ouverture par application. Pour une image claire et une sombre :
   `si theme est sombre :` dans l'ouverture.
 - « Réduire les animations » : un simple fondu, 0,6 seconde au plus.
-- Jouée sur iPhone, iPad, Mac et le web (une fois par session) ; pas encore sur
-  Android ni Windows, et le compilateur le dit.
+- Jouée sur iPhone, iPad, Mac, le web et le bureau (une fois par session) ; pas
+  encore sur Android ni Windows, et le compilateur le dit.
 
 ### Les jeux : la scène
 
@@ -1510,8 +1510,7 @@ page "jeu" :
   le premier geste de la personne. Formats : .wav, .mp3, .m4a, .aac (le .ogg ne se lit
   pas sur iPhone).
 - Les jeux sont produits pour le web et le bureau (moteur Humalis), iPhone, iPad et
-  Mac, Android et Windows. Le site statique et `--moteur react` les refusent avec une
-  phrase claire. L'[exemple du casse-briques](../exemples/jeux/casse-briques.humalis)
+  Mac, Android et Windows. Le site statique les refuse avec une phrase claire. L'[exemple du casse-briques](../exemples/jeux/casse-briques.humalis)
   joue une partie entière ; `npm run essai:jeux` le joue dans Chromium.
 
 ### Les jeux : la caméra, les tuiles et le mouvement
@@ -2258,8 +2257,8 @@ joueur sur le même. `humalis lancer` sert les salons en mémoire.
 
 Pour qui : les jeux coopératifs, les courses ou arènes entre amis, les jeux lents. Pas un jeu de tir compétitif à la
 milliseconde ni un monde de centaines de joueurs. Produit pour le web et le bureau (moteur Humalis), Apple
-(URLSessionWebSocketTask), Android (OkHttp) et Windows (ClientWebSocket) ; le site statique et `--moteur react` le
-refusent. L'[exemple de l'arène](../exemples/jeux/salon/salon.humalis) réunit jusqu'à quatre joueurs ;
+(URLSessionWebSocketTask), Android (OkHttp) et Windows (ClientWebSocket) ; le site statique le
+refuse. L'[exemple de l'arène](../exemples/jeux/salon/salon.humalis) réunit jusqu'à quatre joueurs ;
 `npm run essai:salons` le joue dans trois fenêtres Chromium reliées au vrai serveur produit.
 
 ## 9. Les variables et les calculs
@@ -5862,8 +5861,8 @@ que le service n'est pas réglé. Pour essayer chez toi :
 **Sur chaque cible.** Le web (moteur Humalis), le bureau, Apple (iPhone, iPad,
 Mac), Android et Windows (x64 et ARM64) ont tout : discussions, appels, réunions
 et partage d'écran. Sur Windows, le partage montre l'écran principal en entier ;
-sur iPhone, il montre l'application. Les pages statiques et `--moteur react`
-refusent ces phrases à la compilation, avec la cible à prendre.
+sur iPhone, il montre l'application. Les pages statiques refusent ces phrases à la
+compilation, avec la cible à prendre.
 
 ---
 
@@ -6432,22 +6431,6 @@ page "boutique" :
     Fiche avec nom "Stylo" et prix 2
 ```
 
-### Reprendre un composant React
-
-Un composant d'un ancien projet React s'utilise comme un composant Humalis (web et
-desktop) :
-
-```humalis
-utiliser composant "Carte" depuis "./composants/Carte"
-
-page "accueil" :
-    titre "Accueil"
-    Carte avec titre "Fournitures scolaires"
-```
-
-Le fichier peut être en `.tsx`, `.ts`, `.jsx` ou `.js`. Les paquets qu'il
-importe sont ajoutés tout seuls au projet produit : il suffit de lancer `npm install`.
-
 ### Un module JavaScript
 
 Pour utiliser une bibliothèque JavaScript (Three.js pour la 3D, GSAP…), écris un
@@ -6473,6 +6456,10 @@ export default function Scene3D(element, proprietes) {
 Le module est chargé à part, et ses paquets sont ajoutés au projet. Quand une
 propriété change, il est relancé. S'il sait se mettre à jour lui-même, il rend
 `{ mettreAJour(proprietes) { … }, detruire() { … } }`.
+
+Le module peut importer ses propres fichiers (`import './mon-badge.js'`) : du code (`.js`,
+`.mjs`, `.ts`), du style (`.css`) ou des données (`.json`), à côté de lui ou dans ses sous-dossiers.
+Ils sont recopiés avec lui. Un fichier hors de son dossier, ou une image, est refusé à la compilation.
 
 La version d'un paquet se fixe dans un `package.json` à côté du module (ou plus haut, jusqu'au
 dossier du fichier Humalis) : `{ "dependencies": { "cobe": "0.6.3" } }`. Sans version écrite, npm
@@ -6546,9 +6533,6 @@ Les bibliothèques de ces vues s'ajoutent en haut du fichier : `paquet swift "ht
 version "1.2"` pour Apple (voir plus haut), `paquet windows "Humanizer.Core" version
 "2.14.1"` pour Windows (NuGet), `paquet android "io.coil-kt:coil-compose" version "2.7.0"`
 pour Android (Gradle).
-
-Pour un ancien projet React, `humalis compile … --composants <dossier>` produit des
-composants à y importer.
 
 ### Les formes propres aux applications
 
@@ -6812,7 +6796,6 @@ Les autres étapes : `remplir champ "email" avec "…"`, `aller vers "panier"`,
 | `humalis developper` | lance le site et le recompile à chaque enregistrement |
 | `humalis lancer <fichier>` | fait tourner un fichier tout de suite, en mémoire, avec tous ses services, sans rien installer |
 | `humalis compile <fichier> --cible <cible> --sortie <dossier>` | produit le projet d'une cible |
-| `humalis compile <fichier> --cible web --composants <dossier>` | produit des composants React à importer ailleurs |
 | `humalis compile <fichier> --cible programme --sortie <dossier>` | produit un programme en ligne de commande (`programme.mjs`), depuis le bloc `programme :` |
 | `humalis profiler <programme.humalis> [-- <arguments>]` | lance le programme sous le profileur de Node et dit où part le temps, en lignes Humalis |
 | `humalis compile <fichier> --cible c --sortie <dossier>` | le même programme en C (`programme.c`), compilé par le compilateur C de la machine ; `--wasm` : en WebAssembly ; `--sans-construire` : le code seul |
@@ -7311,8 +7294,8 @@ chose de faux.
 | `essayer` | oui | non | oui | oui | oui | oui |
 | Raccourcis clavier | oui | oui | oui | oui | oui (clavier branché) | oui |
 | Vue native écrite à la main | non | non | non | oui (Swift, `sur apple`) | oui (Kotlin, `sur android`) | oui (C#, `sur windows`) |
-| Composants React (anciens projets) | oui | non | oui | non | non | non |
-| Le moteur Humalis (par défaut) | oui | non | oui (sauf composant React) | non | non | non |
+| Modules JavaScript (`utiliser module`) | oui | non | oui | non | non | non |
+| Le moteur Humalis | oui | non | oui | non | non | non |
 | Graphiques, cartes, audio, vidéo, fichiers | oui | oui | oui | oui | oui | oui |
 | Plusieurs langues | oui | oui | oui | oui | oui | oui |
 | Photo, scanner, Face ID, vibration, signature, hors ligne | oui (vibration : Android) | non | non | oui | oui | non |
@@ -7473,18 +7456,15 @@ humalis compile site.humalis --cible web --sortie site
 
 Chaque page est un fichier HTML déjà écrit par le compilateur, qu'un petit
 script reprend sans le reconstruire. Quand une variable change, seul ce qui la
-lit change. Le site peut aussi être produit en React : écris `--moteur react`, ou une fois pour un projet
-dans `humalis.projet.json` : `"moteur": "react"` ; `humalis developper` et
-`humalis tester` s'en servent aussi. Un programme qui emploie ce que le moteur ne sait pas
-encore faire est produit en React : la compilation dit pourquoi.
+lit change. `humalis developper` et `humalis tester` s'en servent aussi. Ce que le
+moteur ne sait pas encore faire est dit à la compilation, avec sa ligne.
 
-L'application de bureau prend aussi les pages du moteur, une par adresse. Elle
-passe en React seulement pour un composant React. Une valeur `memorisee en secret`
-est gardée dans le coffre de l'ordinateur par le moteur.
+L'application de bureau prend aussi les pages du moteur, une par adresse. Une valeur
+`memorisee en secret` est gardée dans le coffre de l'ordinateur par le moteur.
 
-Les modules (`utiliser module`), les composants (React, Vue, Svelte) et les Web
-Components marchent de la même façon : le fichier n'est chargé que par les pages qui s'en
-servent. Tout ce qui s'affiche après le chargement (ce qui vient du serveur,
+Un module (`utiliser module`) n'est chargé que par les pages qui s'en servent. Il
+peut monter ce qu'il veut dans l'élément qu'il reçoit : un dessin, une bibliothèque, un
+élément personnalisé du navigateur. Tout ce qui s'affiche après le chargement (ce qui vient du serveur,
 un composant) n'est pas dans le HTML de départ.
 
 Un clic fait avant que la page soit prête n'est pas perdu : il est rejoué dès

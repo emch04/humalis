@@ -1,5 +1,5 @@
 /**
- * Ce que le web et le bureau partagent, quel que soit le rendu (moteur Humalis ou React) :
+ * Ce que le web et le bureau (moteur Humalis) partagent :
  * la base de l'appareil (IndexedDB, chiffrée avec une clé WebCrypto non extractible), la file
  * hors ligne, la synchronisation, WebAuthn et l'écran du code à six chiffres.
  * Du JavaScript en clair, sans dépendance : il est écrit tel quel dans le projet produit.

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { verifierPourLeStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
@@ -37,14 +37,14 @@ describe('connexion avec Google', () => {
   });
 
   it('web : la fenêtre de Google, la page de retour, et la raison d’un refus rendue à « si erreur »', () => {
-    const fichiers = genererProjetWeb(compiler(source()).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });
-    const page = fichiers.get('src/pages/Connexion.tsx')!;
+    const fichiers = genererProjetMoteur(compiler(source()).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });
+    const page = fichiers.get('src/couches/connexion.js')!;
     expect(page).toContain('await utilisateur.seConnecterAvecGoogle(true)');
-    expect(page).not.toContain('serveur.');
-    const session = fichiers.get('src/humalis/session.tsx')!;
-    expect(session).toContain('async function seConnecterAvecGoogle(dansUnEssai = false)');
-    expect(session).toContain("redirect_uri: window.location.origin + '/auth-google.html'");
-    expect(session).toContain("new BroadcastChannel('humalis-google')");
+    expect(page).toContain('const raison = $raison1;');
+    const serveur = fichiers.get('src/humalis/serveur.js')!;
+    expect(serveur).toContain('async function seConnecterAvecGoogle(dansUnEssai = false)');
+    expect(serveur).toContain("redirect_uri: window.location.origin + '/auth-google.html'");
+    expect(serveur).toContain("new BroadcastChannel('humalis-google')");
     expect(fichiers.get('public/auth-google.html')).toContain("canal.postMessage({ idToken: reponse.get('id_token'), etat: reponse.get('state') })");
   });
 

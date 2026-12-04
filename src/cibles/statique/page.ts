@@ -28,7 +28,7 @@ import { nomDeLaCopie, estFichierLocal, type InfoMedia } from '../../ri/medias.j
 import { simplifier } from '../../analyse/elements.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { pascal, camel, chaine } from '../web/noms.js';
-import { titreEtDescription } from '../web/ecran.js';
+import { titreEtDescription } from '../web/titres.js';
 import { ficheAvec, typeDe } from '../web/valeurs.js';
 import { adresseAvecParametres } from '../web/lectures.js';
 import { echapperTexte, attributs } from './html.js';

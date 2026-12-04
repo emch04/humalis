@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -21,7 +21,7 @@ describe('menu vertical', () => {
   });
 
   it('web et statique : une colonne qui ne passe pas à la ligne', () => {
-    const web = genererProjetWeb(compiler(source('menu vertical avec style "sommaire" :')).application!, { nom: 'a', adresse: 'https://a.fr', source: 'a.humalis' });
+    const web = genererProjetMoteur(compiler(source('menu vertical avec style "sommaire" :')).application!, { nom: 'a', adresse: 'https://a.fr', source: 'a.humalis' });
     expect([...web.values()].join('\n')).toContain('humalis-menu-vertical');
     expect(web.get('src/humalis/styles.css')).toMatch(/\.humalis-menu-vertical \{[^}]*flex-direction: column;[^}]*flex-wrap: nowrap;/);
     const statique = [...genererProjetStatique(compiler(source('menu vertical :')).application!, { nom: 'a', source: 'a.humalis' }).values()].join('\n');

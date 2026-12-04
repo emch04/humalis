@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { compiler } from '../../src/compilateur.js';
-import { genererProjetWeb } from '../../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../../src/cibles/moteur/projet.js';
 import { genererProjetDesktop, VERSIONS_DESKTOP, MARQUE_DESKTOP } from '../../src/cibles/desktop/projet.js';
 import { programme } from '../analyse/aide.js';
 
@@ -11,40 +11,20 @@ const compile = (source: string) => {
   return application!;
 };
 
-/** Les mêmes options que la commande : les composants React sont lus à côté du fichier. */
-const composantsReact = (source: string) => {
+/** Les mêmes options que la commande : les modules JavaScript sont lus à côté du fichier. */
+const modules = (source: string) => {
   const lus = new Map<string, { nom: string; contenu: string }>();
-  for (const [, chemin] of source.matchAll(/utiliser composant "[^"]+" depuis "([^"]+)"/g)) {
-    lus.set(chemin, { nom: `${chemin.split('/').pop()}.tsx`, contenu: readFileSync(`exemples/${chemin}.tsx`, 'utf8') });
+  for (const [, chemin] of source.matchAll(/utiliser module "[^"]+" depuis "([^"]+)"/g)) {
+    lus.set(chemin, { nom: chemin.split('/').pop()!, contenu: readFileSync(`exemples/${chemin}`, 'utf8') });
   }
   return lus;
 };
 const desktop = (source: string, serveur?: string) =>
-  genererProjetDesktop(compile(source), { nom: 'boutique', source: 'boutique.humalis', composantsReact: composantsReact(source), serveur });
+  genererProjetDesktop(compile(source), { nom: 'boutique', source: 'boutique.humalis', modules: modules(source), serveur });
 const exemple = (nom: string, serveur?: string) => desktop(readFileSync(`exemples/${nom}.humalis`, 'utf8'), serveur);
 
 describe('cible desktop — le projet Electron', () => {
   const fichiers = exemple('boutique');
-
-  it('produit un projet Electron complet, avec les pages du web', () => {
-    for (const f of [
-      MARQUE_DESKTOP,
-      'package.json',
-      'index.html',
-      'vite.config.ts',
-      'tsconfig.json',
-      'tsconfig.electron.json',
-      'LISEZMOI.md',
-      '.gitignore',
-      'electron/principal.ts',
-      'src/main.tsx',
-      'src/pages/Boutique.tsx',
-      'src/pages/Panier.tsx',
-      'src/humalis/partage.tsx',
-    ]) {
-      expect(fichiers.has(f), f).toBe(true);
-    }
-  });
 
   it('ne prérend pas (décision D3)', () => {
     expect(fichiers.has('astratra.prerender.config.cjs')).toBe(false);
@@ -58,7 +38,7 @@ describe('cible desktop — le projet Electron', () => {
     expect(paquet.devDependencies.electron).toBe('44.7.2');
     expect(paquet.devDependencies['electron-builder']).toBe('26.17.0');
     expect(paquet.devDependencies.electron).toBe(VERSIONS_DESKTOP.electron);
-    expect(paquet.devDependencies.react).toBe('19.3.1');
+    expect(Object.keys(paquet.devDependencies).filter((nom) => /react/.test(nom))).toEqual([]);
     expect(paquet.devDependencies.vite).toBe('8.3.4');
     expect(paquet.dependencies).toBeUndefined();
     for (const version of Object.values(paquet.devDependencies)) expect(version).toMatch(/^\d+\.\d+\.\d+$/);
@@ -69,7 +49,7 @@ describe('cible desktop — le projet Electron', () => {
     expect(paquet.version).toBe('1.0.0');
     expect(paquet.type).toBe('module');
     expect(paquet.main).toBe('electron/dist/principal.js');
-    expect(paquet.scripts.build).toBe('tsc --noEmit && tsc -p tsconfig.electron.json && vite build');
+    expect(paquet.scripts.build).toBe('tsc -p tsconfig.electron.json && vite build');
     expect(paquet.scripts.start).toBe('npm run build && electron .');
     expect(paquet.scripts.paquet).toBe('npm run build && electron-builder --publish never');
     expect(paquet.scripts['paquet:mac']).toBe('npm run build && electron-builder --mac --publish never');
@@ -122,13 +102,11 @@ describe('cible desktop — les pages sont celles du web, à l’octet près (d�
     it(nom, () => {
       const source = readFileSync(`exemples/${nom}.humalis`, 'utf8');
       const application = compile(source);
-      const options = { nom: 'boutique', source: 'boutique.humalis', composantsReact: composantsReact(source) };
-      const web = genererProjetWeb(application, { ...options, adresse: 'http://localhost' });
+      const options = { nom: 'boutique', source: 'boutique.humalis', modules: modules(source) };
+      const web = genererProjetMoteur(application, { ...options, externes: options.modules, adresse: 'http://localhost' });
       const bureau = genererProjetDesktop(application, options);
       for (const [chemin, contenu] of web) {
-        if (chemin.startsWith('src/') || ['index.html', 'vite.config.ts', 'tsconfig.json'].includes(chemin)) {
-          expect(bureau.get(chemin), chemin).toBe(contenu);
-        }
+        if (chemin.startsWith('src/') || chemin.endsWith('.html') || chemin === 'vite.config.js') expect(bureau.get(chemin), chemin).toBe(contenu);
       }
       expect([...bureau.keys()].filter((c) => c.startsWith('src/'))).toEqual([...web.keys()].filter((c) => c.startsWith('src/')));
     });
@@ -261,17 +239,15 @@ describe('cible desktop — le relais vers le serveur (décision D5)', () => {
 describe('cible desktop — ce qui est mémorisé (décision D6)', () => {
   it('garde « memorisee » dans le stockage de la page, comme le web', () => {
     const fichiers = desktop(programme('page "accueil" :', '>variable nombre = 0 avec memorisee', '>texte "{nombre}"'));
-    expect(fichiers.get('src/humalis/memoire.ts')).toContain('localStorage.getItem(cle)');
-    expect(fichiers.get('src/humalis/memoire.ts')).not.toContain('useMemoriseSecret');
+    expect(fichiers.get('src/couches/accueil.js')).toContain('lireMemoire(');
+    expect(fichiers.get('src/couches/accueil.js')).not.toContain('memoriserSecret(');
     expect(fichiers.has('electron/pont.cts')).toBe(false);
   });
 
   it('garde un secret chiffré par safeStorage, à travers un pont étroit', () => {
     const fichiers = desktop(programme('page "accueil" :', '>variable jeton = "" avec memorisee en secret', '>texte "ok"'));
-    expect(fichiers.get('src/pages/Accueil.tsx')).toContain('useMemoriseSecret(');
-    const memoire = fichiers.get('src/humalis/memoire.ts')!;
-    expect(memoire).toContain('export function useMemoriseSecret<T>(');
-    expect(memoire).toContain('window.humalisCoffre');
+    expect(fichiers.get('src/couches/accueil.js')).toContain("memoriserSecret('humalis:boutique:accueil:jeton', jeton);");
+    expect(fichiers.get('src/humalis/outils.js')).toContain('window.humalisCoffre');
 
     const pont = fichiers.get('electron/pont.cts')!;
     expect(pont).toContain("const { contextBridge, ipcRenderer } = require('electron');");
@@ -292,9 +268,9 @@ describe('cible desktop — ce qui est mémorisé (décision D6)', () => {
     const fichiers = desktop(
       programme('variable panier = [] avec partagee et memorisee', '', 'page "accueil" :', '>variable jeton = "" avec memorisee en secret', '>texte "ok"'),
     );
-    const memoire = fichiers.get('src/humalis/memoire.ts')!;
-    expect(memoire).toContain('export function useMemorise<T>(');
-    expect(memoire).toContain('export function useMemoriseSecret<T>(');
+    const tout = [...fichiers.values()].join('\n');
+    expect(tout).toContain('lireMemoire(');
+    expect(tout).toContain('memoriserSecret(');
   });
 });
 

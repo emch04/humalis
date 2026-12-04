@@ -4,9 +4,8 @@ import type { IconeDessinee } from '../icones-svg.js';
  * Les icônes de Humalis (plan 2026-10-30-mise-en-page-et-elements, 5.1) :
  * des noms français, d'une liste fermée, qui désignent chacun une icône de
  * Lucide (https://lucide.dev, licence ISC). Le compilateur ne dépend pas
- * de Lucide : il ne connaît que cette table de noms. Le code produit
- * utilise `lucide-react` (web, desktop) ;
- * le site statique reçoit les tracés des icônes utilisées
+ * de Lucide : il ne connaît que cette table de noms. Le web, le bureau et
+ * le site statique reçoivent les tracés des icônes utilisées
  * (`src/cibles/icones-donnees.ts`, recopiés de Lucide par
  * `scripts/generer-icones.mjs`).
  *
@@ -217,10 +216,3 @@ export function iconeProche(nom: string): string | undefined {
 
 /** Vrai si le texte contient un émoji ou un symbole graphique (interdits : ce sont des icônes qu'on veut). */
 export const contientUnEmoji = (texte: string): boolean => /\p{Extended_Pictographic}/u.test(texte);
-
-/** Le nom du composant de lucide-react (`shopping-cart` devient `ShoppingCart`). */
-export const composantLucide = (lucide: string): string =>
-  lucide
-    .split('-')
-    .map((m) => m.charAt(0).toUpperCase() + m.slice(1))
-    .join('');

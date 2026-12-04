@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { mediasLocaux, nomDeLaCopie, type InfoMedia } from '../src/ri/medias.js';
@@ -16,7 +16,7 @@ const compile = (source: string) => {
   return application!;
 };
 const MEDIAS = new Map<string, InfoMedia>([['salle.jpg', { octets: 120_000, largeur: 1600, hauteur: 900 }]]);
-const web = (source: string, medias = MEDIAS) => genererProjetWeb(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis', medias });
+const web = (source: string, medias = MEDIAS) => genererProjetMoteur(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis', medias });
 const statique = (source: string, medias = MEDIAS) => genererProjetStatique(compile(source), { nom: 'e', source: 'e.humalis', medias });
 const desktop = (source: string, medias = MEDIAS) => genererProjetDesktop(compile(source), { nom: 'e', source: 'e.humalis', medias });
 const fichier = (fichiers: Map<string, string>, fin: string) => [...fichiers.entries()].find(([n]) => n.endsWith(fin))?.[1] ?? '';
@@ -97,20 +97,8 @@ describe('images — les fichiers locaux', () => {
 const IMAGES = p('>image "salle.jpg" avec description "Le fleuve au coucher du soleil" et prioritaire', '>image "filigrane.svg" avec decoratif', ...PLATS);
 
 describe('images — web et desktop', () => {
-  it('chargement différé, décodage à part, dimensions lues, priorité, alt décoratif, proportions', () => {
-    const page = fichier(web(IMAGES), 'pages/P.tsx');
-    expect(page).toContain('<img src="/images/salle.jpg" alt="Le fleuve au coucher du soleil" width={1600} height={900} fetchPriority="high" decoding="async"');
-    expect(page).toContain('<img src="/images/filigrane.svg" alt="" aria-hidden="true" loading="lazy" decoding="async"');
-    expect(page).toContain('<img src={imageDuSite(plat.photo)} alt={`${plat.nom}`} loading="lazy" decoding="async"');
-    expect(page).toContain('className="humalis-ajustement-remplir" style={{ aspectRatio: \'4 / 3\' }}');
-    expect(page).not.toMatch(/alt="photo|alt="salle/);
-  });
-  it('le CSS réserve la place (hauteur automatique) et donne l’ajustement', () => {
-    const css = fichier(web(IMAGES), 'styles.css');
-    expect(css).toContain('.humalis-ajustement-remplir { object-fit: cover;');
-  });
   it('desktop : les mêmes images', () => {
-    expect(fichier(desktop(IMAGES), 'pages/P.tsx')).toContain('<img src="/images/salle.jpg" alt="Le fleuve au coucher du soleil" width={1600} height={900}');
+    expect(fichier(desktop(IMAGES), 'index.html')).toMatch(/<img src="\/images\/salle\.jpg" alt="Le fleuve au coucher du soleil" width="1600" height="900"/);
   });
 });
 

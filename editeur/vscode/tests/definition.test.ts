@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { definir, fichierComposantReact } from '../src/langage/definition.js';
+import { definir, fichierComposantExterne } from '../src/langage/definition.js';
 import { col, exemple, indexDe } from './aide-langage.js';
 
 const BOUTIQUE = exemple('boutique.humalis');
@@ -53,7 +53,7 @@ describe('definir : pages, composants, serveur', () => {
     expect(definir(index, 32, col(BOUTIQUE, 32, '"boutique"', 1))).toMatchObject({ ligne: 3 });
   });
 
-  it('mène d’un composant placé à sa définition, écrite en Humalis ou en React', () => {
+  it('mène d’un composant placé à sa définition, écrite en Humalis ou dans un module JavaScript', () => {
     const index = indexDe(VITRINE);
     expect(definir(index, 14, col(VITRINE, 14, 'Fiche', 1))).toMatchObject({ ligne: 3, colonne: col(VITRINE, 3, '"Fiche"') });
     expect(definir(index, 13, col(VITRINE, 13, 'Carte'))).toMatchObject({ ligne: 1, colonne: col(VITRINE, 1, '"Carte"') });
@@ -143,21 +143,21 @@ describe('definir : dans un bloc de mise en page (section, ligne…)', () => {
   });
 });
 
-describe('definir : un composant React', () => {
-  const SOURCE = 'utiliser composant "Scene" depuis "./composants/Scene"\n\npage "a" :\n    Scene\n';
+describe('definir : un module JavaScript', () => {
+  const SOURCE = 'utiliser module "Scene" depuis "./modules/scene"\n\npage "a" :\n    Scene\n';
   const CHEMIN = '/projet/site.humalis';
 
-  it('ouvre le fichier .jsx depuis le chemin écrit après « depuis »', () => {
-    const lieu = definir(indexDe(SOURCE, CHEMIN), 1, col(SOURCE, 1, './composants', 2), (c) => c === '/projet/composants/Scene.jsx');
-    expect(lieu).toMatchObject({ fichier: '/projet/composants/Scene.jsx', ligne: 1 });
+  it('ouvre le fichier .js depuis le chemin écrit après « depuis »', () => {
+    const lieu = definir(indexDe(SOURCE, CHEMIN), 1, col(SOURCE, 1, './modules', 2), (c) => c === '/projet/modules/scene.js');
+    expect(lieu).toMatchObject({ fichier: '/projet/modules/scene.js', ligne: 1 });
   });
 
-  it('préfère .tsx à .jsx, comme le compilateur', () => {
-    const present = new Set(['/projet/Scene.jsx', '/projet/Scene.tsx']);
-    expect(fichierComposantReact(CHEMIN, './Scene', (c) => present.has(c))).toBe('/projet/Scene.tsx');
+  it('préfère .js à .ts, comme le compilateur', () => {
+    const present = new Set(['/projet/scene.ts', '/projet/scene.js']);
+    expect(fichierComposantExterne(CHEMIN, './scene', (c) => present.has(c))).toBe('/projet/scene.js');
   });
 
   it('ne mène nulle part si le fichier n’existe pas', () => {
-    expect(definir(indexDe(SOURCE, CHEMIN), 1, col(SOURCE, 1, './composants', 2), () => false)).toBeUndefined();
+    expect(definir(indexDe(SOURCE, CHEMIN), 1, col(SOURCE, 1, './modules', 2), () => false)).toBeUndefined();
   });
 });

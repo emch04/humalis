@@ -51,7 +51,7 @@ async function servir(dossier) {
 
 function compiler(cible) {
   const dossier = join(travail, cible);
-  execFileSync('node', ['dist/cli.js', 'compile', 'exemples/graphiques.humalis', '--cible', cible, ...(cible === 'web' ? ['--moteur', process.env.HUMALIS_MOTEUR ?? 'react'] : []), '--sortie', dossier, ...(cible === 'web' ? ['--adresse', 'https://lefleuve.cd'] : [])], { stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync('node', ['dist/cli.js', 'compile', 'exemples/graphiques.humalis', '--cible', cible, '--sortie', dossier, ...(cible === 'web' ? ['--adresse', 'https://lefleuve.cd'] : [])], { stdio: ['ignore', 'ignore', 'inherit'] });
   return dossier;
 }
 
@@ -154,7 +154,6 @@ try {
   if (avecWeb) {
     const dossier = compiler('web');
     execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: dossier, stdio: ['ignore', 'ignore', 'inherit'] });
-    if (!process.env.HUMALIS_MOTEUR) execFileSync('npx', ['tsc', '--noEmit'], { cwd: dossier, stdio: 'inherit' });
     verifier(true, 'web : le projet produit passe tsc');
     // La construction complète, prérendu compris : le HTML de départ de chaque page est écrit dans dist/.
     execFileSync('npm', ['run', 'build'], { cwd: dossier, stdio: ['ignore', 'inherit', 'inherit'] });

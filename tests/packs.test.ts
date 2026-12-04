@@ -16,7 +16,6 @@ describe('les packs Astratra du compilateur', () => {
       '@astratra/pdf',
       'pdfkit',
       '@astratra/loyalty',
-      '@astratra/prerender',
       '@astratra/client',
     ]);
     for (const pack of PACKS) expect(pack.version).toMatch(/^\d+\.\d+\.\d+$/);
@@ -56,7 +55,7 @@ describe('etatDesPacks', () => {
     const security = etat.find((l) => l.nom === '@astratra/security')!;
     expect(security.genre).toBe('grand_changement');
     expect(security.conseil).toContain('un plan');
-    expect(etat.find((l) => l.nom === '@astratra/prerender')!.genre).toBe('a_jour');
+    expect(etat.find((l) => l.nom === '@astratra/client')!.genre).toBe('a_jour');
   });
 
   it('dit quand npm ne répond pas', () => {

@@ -673,6 +673,7 @@ export const CODES: Record<string, string> = {
   "deplacement-en-double": "HUM-0588",
   "deplacement-avec-champ": "HUM-0589",
   "ordre-sans-deplacement": "HUM-0590",
+  "composant-javascript": "HUM-1677",
   "natif-plateforme-inconnue": "HUM-0591",
   "natif-mauvaise-extension": "HUM-0592",
   "natif-plateforme-deux-fois": "HUM-0593",

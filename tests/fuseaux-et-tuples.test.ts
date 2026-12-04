@@ -184,28 +184,3 @@ it('un champ de donnée peut annoncer un tuple et garder ses deux types', async 
     expect(JSON.parse(String(lieux.corps))).toMatchObject([{ coordonnees: { element1: 3, element2: 'nord' } }]);
   } finally { machine.arreter(); }
 });
-
-it('partage la valeur initiale à décomposer dans les vues Swift et React', async () => {
-  const { compiler } = await import('../src/compilateur.js');
-  const { genererProjetApple } = await import('../src/cibles/apple/projet.js');
-  const { genererProjetWeb } = await import('../src/cibles/web/projet.js');
-  const source = programme(
-    'fonction paire avec entree (nombre) rend (nombre, texte) :',
-    '>rendre (entree, "nord")',
-    'page "agenda" :',
-    '>variable (position, direction) = paire(3)',
-    '>texte "{position} {direction}"',
-    '>texte "{fuseau horaire}"',
-  );
-  expect(erreursDe(source)).toEqual([]);
-  const application = compiler(source).application!;
-  const options = { nom: 'agenda', source: 'agenda.humalis', adresse: 'https://exemple.test' };
-  const swift = genererProjetApple(application, options);
-  expect(swift.diagnostics).toEqual([]);
-  const codeSwift = swift.fichiers.get('Agenda/Pages/PageAgenda.swift')!;
-  expect(codeSwift.match(/paire\(entree: 3\)/g)).toHaveLength(1);
-  expect(codeSwift).toMatch(/let position: Double = humalisTuple\d+\.element1/);
-  const codeReact = genererProjetWeb(application, options).get('src/pages/Agenda.tsx')!;
-  expect(codeReact).toContain('useState(() => paire(3))');
-  expect(codeReact).toContain('fuseauHoraireHumalis()');
-});

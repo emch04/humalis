@@ -57,9 +57,9 @@ export interface Application {
   cartesTuiles?: Record<string, import('./tuiles.js').CarteTuilesRI>;
   /** Les variables partagées entre les pages (« avec partagee »). */
   partages: Etat[];
-  /** Les composants React utilisés (« utiliser composant … depuis … »). */
+  /** Les modules JavaScript (« utiliser module … depuis … ») et les vues natives (« utiliser composant … sur … »). */
   /** « utiliser composant » et « utiliser module » : le fichier du web (« depuis ») et les vues natives écrites à la main. */
-  composantsReact: { nom: string; /** Absent : le composant n'a que des vues natives. */ chemin?: string; ligne: number; module?: true; /** « sur apple "Carte.swift" ». */ apple?: string; /** « sur android "Carte.kt" ». */ android?: string; /** « sur windows "Carte.cs" ». */ windows?: string }[];
+  composantsExternes: { nom: string; /** Absent : le composant n'a que des vues natives. */ chemin?: string; ligne: number; module?: true; /** « sur apple "Carte.swift" ». */ apple?: string; /** « sur android "Carte.kt" ». */ android?: string; /** « sur windows "Carte.cs" ». */ windows?: string }[];
   /** « paquet swift "https://…" version "1.2" ». */
   paquetsSwift?: { adresse: string; version: string; produit?: string; ligne: number }[];
   /** « paquet android "groupe:nom" version "1.2" ». */

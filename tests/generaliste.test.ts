@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique, LISTES_JS } from '../src/cibles/statique/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
@@ -220,12 +219,6 @@ describe('Humalis généraliste — les autres cibles', () => {
     const code = [...genererProjetServeur(r.application!.serveurs[0], { nom: 'mots', source: 'mots.humalis' }).values()].join('\n');
     expect(code).toContain('decouperHumalis(joindreHumalis(');
     expect(code).toContain('export function decouperHumalis(texte?: any, separateur?: any): any');
-  });
-
-  it('React : les outils sont écrits et importés', () => {
-    const fichiers = genererProjetWeb(application(), { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' });
-    expect(fichiers.get('src/humalis/fonctions.ts')).toMatch(/import \{[^}]*dictionnaireHumalis[^}]*\} from '\.\/outils';/);
-    expect(fichiers.get('src/humalis/outils.ts')).toContain('export function enJsonHumalis(valeur?: any): any');
   });
 
   it('Apple : un dictionnaire est une valeur souple, changée sur place', () => {

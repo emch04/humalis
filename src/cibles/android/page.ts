@@ -38,8 +38,8 @@ export interface ContexteAndroid {
   partagesHorsLigne: Set<string>;
   fonctions: FonctionsConnues;
   composants: Map<string, { nom: string; type: unknown }[]>;
-  /** Les composants React : refusés une fois par la vérification du projet. */
-  composantsReact: Set<string>;
+  /** Les modules JavaScript sans vue Kotlin : refusés une fois par la vérification du projet. */
+  composantsExternes: Set<string>;
   /** Les vues Kotlin écrites à la main (« sur android "Carte.kt" »), lues dans leur fichier. */
   natifs?: Map<string, VueNatifKt>;
   /** Les styles écrits en Kotlin (« utiliser style "android.kt" sur android ») : Carte → « carte » (fun Modifier.carte()). */
@@ -660,8 +660,8 @@ export class GenerateurPage implements HoteActions {
         const natif = this.app.natifs?.get(noeud.nom);
         if (natif) return this.ecrireVueKotlin(e, noeud, natif);
         const parametres = this.app.composants.get(noeud.nom);
-        // Un composant React est déjà refusé, une fois, par la vérification du projet.
-        if (!parametres) return this.app.composantsReact.has(noeud.nom) ? undefined : this.refuser(`le composant « ${noeud.nom} », inconnu ici,`);
+        // Un module JavaScript sans vue Kotlin est déjà refusé, une fois, par la vérification du projet.
+        if (!parametres) return this.app.composantsExternes.has(noeud.nom) ? undefined : this.refuser(`le composant « ${noeud.nom} », inconnu ici,`);
         const args = noeud.proprietes.map((p) => `${nomKotlin(p.nom)} = ${this.valeurs.x(p.valeur)}`);
         e.ligne(`${nomComposant(noeud.nom)}(${['nav', ...args].join(', ')})`);
         return;

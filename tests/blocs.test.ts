@@ -227,28 +227,6 @@ describe('blocs — ce que produit chaque cible', () => {
   );
   const application = () => compiler(source).application!;
 
-  it('web : section et div, avec leurs classes ; la base de mise en page dans styles.css', async () => {
-    const { genererProjetWeb } = await import('../src/cibles/web/projet.js');
-    const fichiers = genererProjetWeb(application(), { nom: 'resto', adresse: 'https://resto.exemple.cd', source: 'resto.humalis' });
-    const page = fichiers.get('src/pages/Carte.tsx')!;
-    expect(page).toContain('<section className="humalis-section carte">');
-    expect(page).toContain('<h1 data-humalis="titre_nos_plats">Nos plats</h1>');
-    expect(page).toContain('<div className="humalis-grille">');
-    expect(page).toContain('<div className="humalis-bloc humalis-fond-vert fiche">');
-    expect(page).toContain('<div className="humalis-ligne">');
-    expect(page).toContain('<div className="humalis-colonne">');
-    expect(page).toContain('</section>');
-    const styles = fichiers.get('src/humalis/styles.css')!;
-    expect(styles).toContain('.humalis-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }');
-    expect(styles).toContain('.humalis-grille { display: grid;');
-  });
-
-  it('web : sans bloc, styles.css ne change pas', async () => {
-    const { genererProjetWeb } = await import('../src/cibles/web/projet.js');
-    const fichiers = genererProjetWeb(compiler(programme('page "a" :', '>texte "x"')).application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' });
-    expect(fichiers.get('src/humalis/styles.css')).not.toContain('humalis-ligne');
-  });
-
   it('site statique : le même HTML que le web, écrit d’avance', async () => {
     const { genererProjetStatique } = await import('../src/cibles/statique/projet.js');
     const fichiers = genererProjetStatique(application(), { nom: 'resto', source: 'resto.humalis' });

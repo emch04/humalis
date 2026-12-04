@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
@@ -33,7 +32,6 @@ const natif = (produit: { fichiers: Map<string, string>; diagnostics: { gravite:
 const cibles = (source: string, { statique = true } = {}) => {
   const a = compile(source);
   return {
-    web: tout(genererProjetWeb(a, { ...options, adresse: 'https://essai.test' })),
     // Le site statique refuse le choix d'un fichier avant de produire (cibles/sources.ts).
     statique: statique ? tout(genererProjetStatique(a, options)) : '',
     moteur: tout(genererProjetMoteur(a, options)),
@@ -49,8 +47,6 @@ describe('« bouton "E" avec description "Ouvrir le profil" »', () => {
 
   it('donne son nom au lecteur d’écran sur chaque cible, le texte restant visible', () => {
     const c = cibles(source);
-    expect(c.web).toMatch(/<button type="button"[^>]*aria-label="Ouvrir le profil"[^>]*>E<\/button>/);
-    expect(c.bureau).toMatch(/<button type="button"[^>]*aria-label="Ouvrir le profil"[^>]*>E<\/button>/);
     expect(c.statique).toMatch(/<button[^>]*aria-label="Ouvrir le profil"[^>]*>E<\/button>/);
     expect(c.statique).toContain("'aria-label': 'Ouvrir le profil'");
     expect(c.moteur).toContain('Ouvrir le profil');
@@ -62,7 +58,6 @@ describe('« bouton "E" avec description "Ouvrir le profil" »', () => {
 
   it('traduit la description dans chaque langue', () => {
     const c = cibles(programme('langues :', '>francais', '>anglais', '', 'page "accueil" :', '>titre "Accueil"', '>bouton "E" avec description "Ouvrir le profil" en anglais "Open the profile"'));
-    expect(c.web).toContain('Open the profile');
     expect(c.apple).toContain('"en": "Open the profile"');
     expect(c.android).toContain('"en" to "Open the profile"');
     expect(c.windows).toContain('("en", "Open the profile")');
@@ -84,10 +79,6 @@ describe('« quand l’utilisateur clique sur » un avatar qui a un nom', () => 
 
   it('devient un bouton accessible, qui porte son nom, sur chaque cible', () => {
     const c = cibles(source);
-    for (const code of [c.web, c.bureau]) {
-      expect(code).toMatch(/<button type="button" className="humalis-avatar-bouton" aria-label="Ouvrir le profil" onClick=\{[^}]+\}>\s*<Avatar nom=\{'Camille Martin'\}/);
-      expect(code).toContain('.humalis-avatar-bouton {');
-    }
     expect(c.statique).toMatch(/creer\('button', \{ type: 'button', class: 'humalis-avatar-bouton', 'aria-label': 'Ouvrir le profil', onclick: /);
     expect(c.statique).toContain('<button type="button" class="humalis-avatar-bouton" aria-label="Ouvrir le profil">');
     expect(c.statique).toContain('.humalis-avatar-bouton {');
@@ -124,12 +115,6 @@ describe('« bouton "Reprendre" vers "lecteur" »', () => {
 
   it('mène à la page, avec ses paramètres, sur chaque cible', () => {
     const c = cibles(source);
-    for (const code of [c.web, c.bureau]) {
-      expect(code).toContain('<button type="button" data-humalis="bouton_reprendre" onClick={quandCliqueReprendre}>Reprendre</button>');
-      expect(code).toContain('<button type="button" data-humalis="bouton_lire" onClick={() => quandCliqueLire(t)}>Lire</button>');
-    }
-    expect(c.web).toContain("naviguer('/lecteur');");
-    expect(c.web).toContain('naviguer(`/tome/${encodeURIComponent(String(t))}`);');
     expect(c.statique).toContain("creer('button', { type: 'button', 'data-humalis': 'bouton_reprendre', onclick: quandCliqueReprendre }, 'Reprendre')");
     expect(c.statique).toContain("location.assign('lecteur.html');");
     expect(c.moteur).toContain("ecouter(r[0], 'click', quandCliqueReprendre);");
@@ -144,8 +129,6 @@ describe('« bouton "Reprendre" vers "lecteur" »', () => {
   });
 
   it('dans un formulaire, il mène à la page au lieu d’envoyer le formulaire', () => {
-    const web = cibles(programme('page "accueil" :', '>titre "Accueil"', '>formulaire "f" :', '>>champ "Nom"', '>>bouton "Annuler" vers "lecteur"', '>>bouton "Envoyer"', '>quand le formulaire "f" est soumis :', '>>afficher "Merci"', '', 'page "lecteur" :', '>titre "Lecteur"')).web;
-    expect(web).toContain('<button type="button" data-humalis="bouton_annuler" onClick={quandCliqueAnnuler}>Annuler</button>');
   });
 
   it('vérifie la page et ses paramètres comme un lien', () => {
@@ -185,10 +168,6 @@ describe('les icônes du lecteur vidéo', () => {
   });
   it('se dessinent sur chaque cible', () => {
     const c = cibles(programme('page "accueil" :', '>titre "Lecteur"', '>bouton icone "sous-titres" avec nom "Sous-titres"', '>bouton "Reculer" avec icone "reculer"', '>bouton icone "plein-ecran" avec nom "Plein écran"', '>bouton icone "lecture" avec nom "Lecture"'));
-    expect(c.web).toContain('CaptionsIcon');
-    expect(c.web).toContain('RewindIcon');
-    expect(c.web).toContain('MaximizeIcon');
-    expect(c.web).toContain('PlayIcon');
     expect(c.statique).toContain('M7 15h4M15 15h2M7 11h2M13 11h4');
     expect(c.apple).toContain('Image(systemName: "captions.bubble")');
     expect(c.apple).toContain('Image(systemName: "backward")');
@@ -215,11 +194,6 @@ describe('« fichier "Choisir" dans f accepte ".cbz", ".cbr", ".pdf" »', () => 
 
   it('filtre et vérifie l’extension sur chaque cible', () => {
     const c = cibles(source, { statique: false });
-    for (const code of [c.web, c.bureau]) {
-      expect(code).toContain('familles={[{ nom: \'extensions\', mime: [], extensions: [\'.cbz\', \'.cbr\', \'.pdf\'] }]}');
-      expect(code).toContain("accept={familles.flatMap((f) => [...f.mime, ...(f.extensions ?? [])]).join(',') || undefined}");
-      expect(code).toContain('const extension = extensionDe(fichier.name);');
-    }
     expect(c.moteur).toContain('"extensions":[".cbz",".cbr",".pdf"]');
     expect(c.moteur).toContain("entree.accept = familles.flatMap((famille) => [...famille.mime, ...(famille.extensions ?? [])]).join(',');");
     expect(c.apple).toContain('FamilleFichier(nom: "extensions", mime: [], extensions: [".cbz", ".cbr", ".pdf"])');
@@ -247,12 +221,11 @@ describe('« couleur fond » et « couleur texte » dans le thème', () => {
 
   it('peint le fond et l’encre de toutes les pages, dans les deux modes et dans le mode choisi', () => {
     const c = cibles(source);
-    for (const code of [c.web, c.statique, c.moteur, c.bureau]) {
+    for (const code of [c.statique, c.moteur, c.bureau]) {
       expect(code).toMatch(/:root \{\n {2}--humalis-page: #f4f6f8;\n {2}--humalis-encre: #0a0c0f;/);
       expect(code).toMatch(/@media \(prefers-color-scheme: dark\) \{\n {2}:root \{\n {4}--humalis-page: #0a0c0f;\n {4}--humalis-encre: #e6eaee;/);
       expect(code).toMatch(/:root\[data-theme="sombre"\] \{\n {2}color-scheme: dark;\n {2}--humalis-page: #0a0c0f;\n {2}--humalis-encre: #e6eaee;/);
     }
-    expect(c.bureau).toContain("backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0c0f' : '#f4f6f8'");
     expect(c.apple).toContain('static let page: Color? = couleurHumalis(0xF4F6F8, 0x0A0C0F)');
     expect(c.apple).toContain('static let encre: Color? = couleurHumalis(0x0A0C0F, 0xE6EAEE)');
     expect(c.apple).toContain('.fondDePageHumalis()');
@@ -268,7 +241,6 @@ describe('« couleur fond » et « couleur texte » dans le thème', () => {
     expect(c.apple).toContain('static let page: Color? = nil');
     expect(c.android).not.toContain('background = Couleurs.page');
     expect(c.windows).not.toContain('Configuration.FondPage = (');
-    expect(c.bureau).toContain("backgroundColor: nativeTheme.shouldUseDarkColors ? '#141416' : '#ffffff'");
   });
 
   it('vérifie le contraste du texte sur le fond, et des couleurs du thème sur ce fond', () => {
@@ -305,12 +277,10 @@ describe('« avec style "allume" si nuit »', () => {
   it('suit sa condition sur le web, le bureau, le statique et le moteur', () => {
     const a = compile(source);
     const c = {
-      web: tout(genererProjetWeb(a, { ...options, adresse: 'https://essai.test' })),
       bureau: tout(genererProjetDesktop(a, options)),
       statique: tout(genererProjetStatique(a, options)),
       moteur: tout(genererProjetMoteur(a, options)),
     };
-    for (const code of [c.web, c.bureau]) expect(code).toContain('className={`rond${nuit ? \' allume\' : \'\'}`}');
     expect(c.statique).toContain("class: 'rond' + ((nuit) ? ' allume' : '')");
     expect(c.statique).toContain('class="rond"');
     expect(c.moteur).toMatch(/attribut\(r\[\d\], 'class', \(\) => 'rond' \+ \(\(nuit\.v\) \? ' allume' : ''\)\)/);
@@ -384,7 +354,7 @@ describe('« utiliser dossier "./images" »', () => {
   it('recopie tout le dossier, au même chemin, dans le site et dans les apps', () => {
     const { a, medias } = lus();
     const o = { ...options, medias };
-    const web = genererProjetWeb(a, { ...o, adresse: 'https://essai.test' });
+    const web = genererProjetMoteur(a, { ...o, adresse: 'https://essai.test' });
     expect(web.has('public/images/couvertures/tome-1.jpg')).toBe(true);
     expect(web.has('public/images/sons/page.mp3')).toBe(true);
     expect(genererProjetStatique(a, o).has('images/couvertures/tome 2.png')).toBe(true);

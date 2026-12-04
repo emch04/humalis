@@ -1,4 +1,4 @@
-/** Le transport du moteur : le texte produit reste du JavaScript sans React. */
+/** Le transport du moteur : le texte produit reste du JavaScript lisible. */
 import { camel } from '../web/noms.js';
 import { codeAvantEnvoi, limitesDesRoutes } from '../serveur/bornes.js';
 import type { Application } from '../../ri/types.js';

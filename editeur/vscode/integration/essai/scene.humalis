@@ -1,4 +1,4 @@
-utiliser composant "Scene3D" depuis "./composants/Scene3D"
+utiliser module "Scene3D" depuis "./modules/scene3d.js"
 
 page "accueil" :
     titre "Essai"

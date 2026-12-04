@@ -330,12 +330,6 @@ describe('cible statique — composants écrits en Humalis', () => {
 describe('cible statique — ce qui est refusé', () => {
   const messages = (source: string) => verifierPourLeStatique(compile(source)).map((d) => `${d.gravite} ${d.ligne} : ${d.message}`);
 
-  it('refuse les composants React', () => {
-    const resultat = messages(readFileSync('exemples/vitrine.humalis', 'utf8'));
-    expect(resultat).toHaveLength(1);
-    expect(resultat[0]).toMatch(/^erreur 1 : le composant React « Carte » ne peut pas être utilisé sur la cible statique/);
-  });
-
   it('refuse un module avec une raison claire et ce qu’il faut faire', () => {
     const resultat = messages('utiliser module "Scene3D" depuis "./modules/Scene3D"\n\npage "accueil" :\n    Scene3D avec couleur "#c1e928"\n');
     expect(resultat).toHaveLength(1);

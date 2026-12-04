@@ -1328,11 +1328,6 @@ node mots/programme.mjs texte.txt
 humalis lancer mots.humalis -- texte.txt
 ```
 
-### Produire le site en React | Build the site with React
-```terminal
-humalis compile mon-projet.humalis --cible web --moteur react --sortie mon-site
-```
-
 ## Les pièges | Common traps | pieges
 
 ### Une comparaison a besoin de `est` | A comparison needs `est`

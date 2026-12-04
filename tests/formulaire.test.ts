@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from './aide-qualite.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { programme, erreurs, avertissements } from './analyse/aide.js';
 
 // Huit lignes : la page commence ligne 9.
@@ -38,7 +38,7 @@ const contact = (...evenement: string[]) =>
 const projetWeb = (source: string) => {
   const { application, diagnostics } = compiler(source);
   expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-  return genererProjetWeb(application!, { nom: 'contact', adresse: 'https://contact.exemple.cd', source: 'contact.humalis' });
+  return genererProjetMoteur(application!, { nom: 'contact', adresse: 'https://contact.exemple.cd', source: 'contact.humalis' });
 };
 
 describe('formulaire — parser', () => {
@@ -179,23 +179,6 @@ describe('formulaire — analyse', () => {
     expect(avertissements(source)).toEqual([]);
   });
 
-  it('montre et cache un formulaire par son nom', () => {
-    const source = programme(
-      'page "contact" :',
-      '>bouton "Écrire"',
-      '>formulaire "message" :',
-      '>>champ "email"',
-      '>quand le formulaire "message" est soumis :',
-      '>>cacher "message"',
-      '>quand l\'utilisateur clique sur "Écrire" :',
-      '>>montrer "message"',
-    );
-    expect(erreurs(source)).toEqual([]);
-    const page = projetWeb(source).get('src/pages/Contact.tsx')!;
-    expect(page).toContain("useState<Record<string, boolean>>({ 'formulaire_message': false })");
-    expect(page).toContain("{visibilite['formulaire_message'] && (");
-  });
-
   it('vise les champs et le bouton du formulaire depuis la page', () => {
     const source = contact('>quand l\'utilisateur clique sur "Envoyer" :', '>>si champ "email" est vide :', '>>>afficher erreur "Email requis"');
     expect(erreurs(source)).toEqual([]);
@@ -203,121 +186,15 @@ describe('formulaire — analyse', () => {
 });
 
 describe('formulaire — cible web', () => {
-  const page = projetWeb(contact()).get('src/pages/Contact.tsx')!;
+  const fichiers = projetWeb(contact());
+  const page = fichiers.get('index.html')!;
 
   it('produit une vraie balise <form> envoyée par Entrée ou par le bouton', () => {
-    expect(page).toContain(
-      '<form data-humalis="formulaire_message" className="humalis-formulaire" noValidate onSubmit={(evenement) => { evenement.preventDefault(); void quandSoumisMessage(); }}>',
-    );
+    expect(page).toContain('<form data-humalis="formulaire_message" class="humalis-formulaire" novalidate="true"');
     expect(page).toContain('<button type="submit" data-humalis="bouton_envoyer">Envoyer</button>');
     expect(page).toContain('</form>');
+    expect(fichiers.get('src/couches/contact.js')).toContain('soumettre(');
   });
 
-  it('vide les champs après un envoi réussi, et s’arrête après un échec', () => {
-    expect(page).toContain(
-      [
-        '  async function quandSoumisMessage() {',
-        '    const echecs = serveur.echecs();',
-        "    await serveur.envoyer('/api/messages', { email: champEmail, contenu: champContenu });",
-        '    if (serveur.echecs() > echecs) return;',
-        "    afficherMessage('Merci\u202f!', 'info');",
-        "    setChampEmail('');",
-        "    setChampContenu('');",
-        '  }',
-      ].join('\n'),
-    );
-    const serveur = projetWeb(contact()).get('src/humalis/serveur.ts')!;
-    expect(serveur).toContain('echecs: () => echecs.current');
-    expect(serveur).toContain('echecs.current += 1;');
-  });
-
-  it('vide les champs tout de suite quand il n’y a pas de requête', () => {
-    const simple = projetWeb(contact('>quand le formulaire "message" est soumis :', '>>afficher "Merci"')).get('src/pages/Contact.tsx')!;
-    expect(simple).toContain("  function quandSoumisMessage() {\n    afficherMessage('Merci', 'info');\n    setChampEmail('');\n    setChampContenu('');\n  }");
-    expect(simple).not.toContain('echecs');
-  });
-
-  it('ne vide rien après une connexion refusée (« se connecter » sort de l’événement)', () => {
-    const source = programme(
-      'serveur "avis" :',
-      '>donnee avis :',
-      '>>commentaire : texte',
-      '>route "avis" :',
-      '>>tout le monde peut lire avis',
-      '>>connecte peut creer avis',
-      'page "connexion" :',
-      '>formulaire "connexion" :',
-      '>>champ email "Email"',
-      '>>champ mot de passe "Mot de passe"',
-      '>>bouton "Se connecter"',
-      '>quand le formulaire "connexion" est soumis :',
-      '>>se connecter avec champ "Email" et champ "Mot de passe"',
-      '>>afficher "Bienvenue"',
-    );
-    const code = projetWeb(source).get('src/pages/Connexion.tsx')!;
-    expect(code).toContain(
-      "    if (!(await utilisateur.seConnecter(champEmail, champMotDePasse))) return;\n    afficherMessage('Bienvenue', 'info');\n    setChampEmail('');\n",
-    );
-    // Les champs de « se connecter » gardent leur rôle pour le navigateur.
-    expect(code).toContain('type="email" autoComplete="username"');
-    expect(code).toContain('<MotDePasse data-humalis="champ_mot_de_passe" autoComplete="current-password"');
-  });
-
-  it('garde « type="button" » pour un bouton qui a son propre clic', () => {
-    const source = contact('>quand l\'utilisateur clique sur "Envoyer" :', '>>afficher "Clic"');
-    const code = projetWeb(source).get('src/pages/Contact.tsx')!;
-    expect(code).toContain('<button type="button" data-humalis="bouton_envoyer" onClick={quandCliqueEnvoyer}>Envoyer</button>');
-    expect(code).toContain('onSubmit={(evenement) => evenement.preventDefault()}');
-  });
-
-  it('passe la variable de la boucle à la soumission', () => {
-    const source = programme(
-      'page "avis" :',
-      '>variable sujets = ["A", "B"]',
-      '>pour chaque sujet dans sujets :',
-      '>>formulaire "avis" :',
-      '>>>champ "note"',
-      '>>quand le formulaire "avis" est soumis :',
-      '>>>afficher "Merci pour {sujet}"',
-    );
-    const code = projetWeb(source).get('src/pages/Avis.tsx')!;
-    expect(code).toContain('void quandSoumisAvis(sujet); }}>');
-    expect(code).toContain('function quandSoumisAvis(sujet: string) {');
-  });
-
-  it('le premier envoi d’un visiteur qui n’a encore rien lu repart une fois avec le jeton CSRF que la réponse vient de poser', async () => {
-    // Trouvé par essai:formulaire : une page publique qui ne lit rien avant d'envoyer n'a pas encore
-    // le cookie astratra_csrf ; le serveur refuse (403) et pose le cookie dans cette même réponse.
-    const serveur = projetWeb(contact()).get('src/humalis/serveur.ts')!;
-    expect(serveur).toContain('await envoyer(BASE + adresse, envoi)');
-    const source = serveur.match(/async function envoyer\([\s\S]*?\n}\n/)![0];
-    // Les types ne sont que dans la signature : on la remplace pour exécuter la fonction telle quelle.
-    const js = source.replace(/^async function envoyer\(.*\{$/m, 'async function envoyer(adresse, envoi) {');
-    expect(js).not.toMatch(/: (string|Promise|RequestInit)/);
-    const essayer = async (cookieApres: string, statut: number, avecJeton: boolean) => {
-      const document = { cookie: '' };
-      const recus: (string | null)[] = [];
-      const fetch = async (_adresse: string, envoi: { headers: Headers }) => {
-        recus.push(envoi.headers.get('x-csrf-token'));
-        document.cookie = cookieApres;
-        return { status: recus.length === 1 ? statut : 201 };
-      };
-      const envoyer = new Function('fetch', 'document', `${js}; return envoyer;`)(fetch, document);
-      const headers = new Headers(avecJeton ? { 'x-csrf-token': 'ancien' } : {});
-      const reponse = await envoyer('/api/messages', { method: 'POST', headers, body: '{}' });
-      return { recus, statut: reponse.status };
-    };
-    expect(await essayer('astratra_csrf=abc%3D', 403, false)).toEqual({ recus: [null, 'abc='], statut: 201 });
-    // Un vrai refus (jeton déjà envoyé, autre statut, aucun cookie posé) n'est jamais renvoyé.
-    expect(await essayer('astratra_csrf=abc', 403, true)).toEqual({ recus: ['ancien'], statut: 403 });
-    expect(await essayer('astratra_csrf=abc', 400, false)).toEqual({ recus: [null], statut: 400 });
-    expect(await essayer('', 403, false)).toEqual({ recus: [null], statut: 403 });
-  });
-
-  it('ajoute les styles des formulaires seulement quand il y en a', () => {
-    expect(projetWeb(contact()).get('src/humalis/styles.css')).toContain('.humalis-formulaire');
-    const sans = projetWeb(programme('page "a" :', '>champ "email"')).get('src/humalis/styles.css')!;
-    expect(sans).not.toContain('.humalis-formulaire');
-  });
 });
 

@@ -20,7 +20,7 @@ export type GenreSymbole =
   | 'fonction'
   | 'page'
   | 'composant'
-  | 'composantReact'
+  | 'composantExterne'
   | 'serveur'
   | 'donnee'
   | 'champDonnee'
@@ -179,7 +179,7 @@ function recenserFichier(index: Index, { chemin, doc }: FichierProjet, ouvert: b
   };
 
   for (const d of programme.partages) ajouter('partagee', d.nom, d.ligne, false, 1);
-  for (const c of programme.composantsReact) ajouter('composantReact', c.nom, c.ligne, true);
+  for (const c of programme.composantsExternes) ajouter('composantExterne', c.nom, c.ligne, true);
   for (const c of programme.composants) {
     ajouter('composant', c.nom, c.ligne, true);
     if (ouvert) for (const p of c.parametres) ajouter('parametreComposant', p.nom, p.ligne, false, 1, { entete: c.ligne });

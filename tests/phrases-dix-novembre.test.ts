@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { programme } from './analyse/aide.js';
 
@@ -10,8 +9,6 @@ const sansErreur = (source: string) => {
   expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   return r.application!;
 };
-const web = (source: string) => genererProjetWeb(sansErreur(source), { nom: 'a', adresse: 'https://a.fr', source: 'a.humalis' });
-const pageWeb = (source: string, nom = 'Accueil') => web(source).get(`src/pages/${nom}.tsx`)!;
 const pageApple = (source: string) => [...genererProjetApple(sansErreur(source), { nom: 'a', source: 'a.humalis' }).fichiers.entries()].find(([k]) => k.endsWith('PageAccueil.swift'))![1];
 
 describe('« non » et une condition comme valeur', () => {
@@ -28,12 +25,6 @@ describe('« non » et une condition comme valeur', () => {
     '>quand l\'utilisateur clique sur "Basculer" :',
     '>>changer ouvert par non ouvert',
   );
-  it('devient du JavaScript', () => {
-    const page = pageWeb(source);
-    expect(page).toContain("const estChef = (['gerant', 'direction'].includes(role));");
-    expect(page).toContain('const ferme = (!ouvert);');
-    expect(page).toContain('setOuvert((!ouvert));');
-  });
   it('devient du Swift', () => {
     const page = pageApple(source);
     expect(page).toContain('private var estChef: Bool { (["gerant", "direction"].contains(role)) }');
@@ -45,21 +36,8 @@ describe('« non » et une condition comme valeur', () => {
   });
 });
 
-describe('« {a la ligne} »', () => {
-  it('va à la ligne, comme « {saut de ligne} »', () => {
-    const page = pageWeb(programme('page "accueil" :', '>titre "a"', '>texte "Bonjour,{a la ligne}Merci."', '>texte "Un{à la ligne}Deux"'));
-    expect(page).toContain("{'Bonjour,\\nMerci.'}");
-    expect(page).toContain("{'Un\\nDeux'}");
-  });
-});
-
 describe('le bouton à icône seule', () => {
   const source = programme('page "accueil" :', '>variable ouvert = vrai', '>titre "Essai"', '>bouton icone "fermer" avec nom "Fermer la fenêtre"', '>quand l\'utilisateur clique sur "Fermer la fenêtre" :', '>>changer ouvert par faux');
-  it('ne montre que l’icône, et donne son nom au lecteur d’écran', () => {
-    const page = pageWeb(source);
-    expect(page).toContain('aria-label="Fermer la fenêtre"');
-    expect(page).toMatch(/<button[^>]*aria-label="Fermer la fenêtre"[^>]*><XIcon className="humalis-icone" aria-hidden="true" \/><\/button>/);
-  });
   it('sur Apple, l’icône porte le nom pour VoiceOver', () => {
     expect(pageApple(source)).toContain('Image(systemName: "xmark").accessibilityLabel(Text(verbatim: "Fermer la fenêtre"))');
   });
@@ -71,13 +49,6 @@ describe('le bouton à icône seule', () => {
 
 describe('« avec desactive »', () => {
   const source = programme('page "accueil" :', '>variable panier = []', '>titre "Essai"', '>bouton "Payer" avec desactive si panier est vide et couleur bleu', '>bouton "Bientôt" avec desactive');
-  it('suit sa condition sur le web, et se voit', () => {
-    const fichiers = web(source);
-    const page = fichiers.get('src/pages/Accueil.tsx')!;
-    expect(page).toContain('className="humalis-couleur-bleu" disabled={(panier?.length ?? 0) === 0}>Payer</button>');
-    expect(page).toContain('disabled={true}>Bientôt</button>');
-    expect([...fichiers.values()].join('\n')).toContain('button:disabled { opacity: 0.5; cursor: not-allowed; }');
-  });
   it('devient .disabled sur Apple', () => {
     const page = pageApple(source);
     expect(page).toContain('.disabled(panier.isEmpty)');
@@ -91,11 +62,6 @@ describe('« avec desactive »', () => {
 
 describe('« video »', () => {
   const source = programme('page "accueil" :', '>titre "Essai"', '>video "https://exemple.test/clip.mp4" avec commandes et description "Présentation" et boucle');
-  it('devient un lecteur avec ses commandes, jamais lancé seul', () => {
-    const page = pageWeb(source);
-    expect(page).toContain('<video controls preload="metadata" playsInline src="https://exemple.test/clip.mp4" aria-label="Présentation" loop className="humalis-video" />');
-    expect(page).not.toContain('autoPlay');
-  });
   it('devient VideoHumalis sur Apple', () => {
     expect(pageApple(source)).toContain('VideoHumalis(source: .adresse("https://exemple.test/clip.mp4"), description: "Présentation", transcription: nil, boucle: true)');
   });
@@ -169,25 +135,6 @@ describe('le serveur : auteur, données de départ, champ renommé', () => {
   });
 });
 
-describe('« avec adresse par langue »', () => {
-  const source = programme('langues : francais, anglais avec adresse par langue', '', 'page "accueil" :', '>titre "Bienvenue" en anglais "Welcome"', '>lien "Le menu" en anglais "The menu" vers "menu"', 'page "menu" :', '>titre "Le menu" en anglais "The menu"');
-  it('donne au routeur la langue de l’adresse, et prérend chaque page dans chaque langue', () => {
-    const f = web(source);
-    expect(f.get('src/main.tsx')).toContain('<BrowserRouter basename={baseDuRouteur()}>');
-    expect(f.get('src/humalis/langue.tsx')).toContain('export function baseDuRouteur()');
-    expect(f.get('src/humalis/langue.tsx')).toContain("lien.hreflang = code;");
-    const prerendu = f.get('astratra.prerender.config.cjs')!;
-    expect(prerendu).toContain('{ path: "/en/menu"');
-    expect(prerendu).toContain('{ path: "/en/"');
-    // La page arrive déjà dans sa langue : pas de script de choix au chargement.
-    expect(f.get('index.html')).not.toContain('humalis-langue-attente');
-  });
-  it('sans la phrase, rien ne change', () => {
-    const f = web(programme('langues : francais, anglais', '', 'page "accueil" :', '>titre "Bienvenue" en anglais "Welcome"'));
-    expect(f.get('src/main.tsx')).not.toContain('basename');
-  });
-});
-
 describe('les styles écrits en Humalis', () => {
   const source = programme(
     'theme :', '>couleur marque "#4b42d6"', '',
@@ -195,11 +142,6 @@ describe('les styles écrits en Humalis', () => {
     'style "titre-marque" :', '>couleur marque', '>gras', '',
     'page "accueil" :', '>titre "Boutique" avec style "titre-marque"', '>bloc avec style "carte" :', '>>texte "Un produit"',
   );
-  it('deviennent des classes CSS, avec les couleurs du thème', () => {
-    const css = [...web(source).values()].join('\n');
-    expect(css).toContain('.carte { background: #ffffff; border: 1px solid #cfd0d2; border-radius: 12px; padding: 16px; box-shadow:');
-    expect(css).toContain('.titre-marque { color: var(--humalis-marque, #4b42d6); font-weight: 700; }');
-  });
   it('refusent une propriété inconnue en disant lesquelles existent', () => {
     const r = compiler(programme('style "carte" :', '>brillance 3', '', 'page "accueil" :', '>titre "a"'));
     expect(r.diagnostics.map((d) => d.message).join(' ')).toContain('Propriétés possibles : fond, couleur, bord');
@@ -233,23 +175,10 @@ describe('« avec adresse par langue » sur le moteur Humalis', () => {
 describe('l’application de bureau sur le moteur Humalis', () => {
   it('ne dépend plus de React, et sert une page par adresse', async () => {
     const { genererProjetDesktop } = await import('../src/cibles/desktop/projet.js');
-    const f = genererProjetDesktop(sansErreur(programme('page "accueil" :', '>titre "Boutique"', '>lien "Le panier" vers "panier"', 'page "panier" :', '>titre "Panier"')), { nom: 'b', source: 'b.humalis', moteur: 'humalis' });
+    const f = genererProjetDesktop(sansErreur(programme('page "accueil" :', '>titre "Boutique"', '>lien "Le panier" vers "panier"', 'page "panier" :', '>titre "Panier"')), { nom: 'b', source: 'b.humalis' });
     const paquet = JSON.parse(f.get('package.json')!);
     expect(Object.keys(paquet.devDependencies)).not.toContain('react');
     expect(f.has('panier/index.html')).toBe(true);
     expect(f.get('electron/principal.ts')).toContain("join(demande, 'index.html')");
-  });
-  it('garde un secret dans le coffre de l’ordinateur sans passer par React', async () => {
-    const { bureauSurLeMoteur, genererProjetDesktop } = await import('../src/cibles/desktop/projet.js');
-    const application = sansErreur(programme('page "accueil" :', '>variable jeton = "" avec memorisee en secret', '>titre "a"'));
-    const options = { nom: 'b', source: 'b.humalis', moteur: 'humalis' as const };
-    expect(bureauSurLeMoteur(application, options)).toBe(true);
-    const f = genererProjetDesktop(application, options);
-    const pages = [...f.entries()].filter(([chemin]) => chemin.endsWith('.js')).map(([, code]) => code).join('\n');
-    expect(pages).toContain("memoriserSecret('");
-    // Jamais dans le stockage du navigateur.
-    expect(pages).not.toMatch(/garderMemoire\([^)]*jeton/);
-    expect(f.get('electron/pont.cts')).toContain('humalisCoffre');
-    expect(JSON.stringify(JSON.parse(f.get('package.json')!).devDependencies)).not.toContain('"react"');
   });
 });

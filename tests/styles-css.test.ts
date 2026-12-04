@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 
 const source = [
   'style :',
@@ -71,24 +70,6 @@ describe('CSS — analyse', () => {
 
   it('ne vérifie pas les classes quand un fichier CSS séparé est utilisé', () => {
     expect(compiler(source).diagnostics).toEqual([]);
-  });
-});
-
-describe('CSS — cible web', () => {
-  const application = compiler(source).application!;
-  const fichiers = genererProjetWeb(application, { nom: 'a', adresse: 'http://localhost', source: 'a.humalis', fichiersStyle: new Map([['./theme.css', '.principal { color: blue; }']]) });
-
-  it('met les classes sur les éléments, après les styles nommés', () => {
-    expect(fichiers.get('src/pages/Accueil.tsx')).toContain('className="grand-titre"');
-    expect(fichiers.get('src/pages/Accueil.tsx')).toContain('className="humalis-fond-vert principal large"');
-  });
-
-  it('recopie le CSS tel quel et le charge après les styles de Humalis', () => {
-    expect(fichiers.get('src/styles/style.css')).toContain('#menu > a:hover { color: red; }');
-    expect(fichiers.get('src/styles/theme.css')).toBe('.principal { color: blue; }');
-    const main = fichiers.get('src/main.tsx')!;
-    expect(main.indexOf("import './humalis/styles.css';")).toBeLessThan(main.indexOf("import './styles/style.css';"));
-    expect(main).toContain("import './styles/theme.css';");
   });
 });
 

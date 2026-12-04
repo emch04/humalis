@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 
@@ -20,7 +19,7 @@ const tout = (fichiers: Map<string, string>) => [...fichiers.values()].join('\n'
 const cibles = (source: string) => {
   const a = compile(source);
   return {
-    web: tout(genererProjetWeb(a, { ...options, adresse: 'https://essai.test' })),
+    web: tout(genererProjetMoteur(a, { ...options, adresse: 'https://essai.test' })),
     statique: tout(genererProjetStatique(a, options)),
     moteur: tout(genererProjetMoteur(a, options)),
   };

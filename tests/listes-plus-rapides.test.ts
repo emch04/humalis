@@ -6,7 +6,6 @@ import { spawnSync } from 'node:child_process';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique, LISTES_JS } from '../src/cibles/statique/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { trierNombres } from '../src/cibles/web/valeurs.js';
 import { programme } from './analyse/aide.js';
 
@@ -173,11 +172,6 @@ describe('les positions sûres, lues sans vérification', () => {
     expect(page).toContain('elementHumalis(i, ');
   });
 
-  it('React : les fonctions lisent directement une position sûre (en TypeScript)', () => {
-    const fonctions = genererProjetWeb(application(PRODUITS), { nom: 'a' }).get('src/humalis/fonctions.ts')!;
-    expect(corpsDe(fonctions, 'produit')).toContain('u[j - 1]');
-    expect(corpsDe(fonctions, 'borneFixe')).toContain('elementHumalis(i, l)');
-  });
 });
 
 // ─── Piste 1 : trier des nombres avec un tableau typé ───────────────────────
@@ -250,13 +244,6 @@ describe('trier une liste de nombres avec un tableau typé', () => {
     expect(page).toContain('x.prix - y.prix');
   });
 
-  it('React : l’outil est écrit dans humalis/outils.ts et importé', () => {
-    const projet = genererProjetWeb(application(TRIS), { nom: 'a' });
-    expect(projet.get('src/humalis/outils.ts')).toContain('export function trierNombresHumalis<T = any>(liste: T[], decroissant = false): T[]');
-    expect(projet.get('src/humalis/fonctions.ts')).toContain('trierNombresHumalis');
-    expect(projet.get('src/humalis/fonctions.ts')).toMatch(/import \{[^}]*trierNombresHumalis[^}]*\} from '\.\/outils';/);
-  });
-
   for (const [cible, fonctionsDe] of cibles) {
     it(`${cible} : exactement le même résultat que le tri d'avant, NaN, -0 et textes compris`, () => {
       const { croissant, decroissant } = executer(fonctionsDe(TRIS));
@@ -287,45 +274,3 @@ describe('trier une liste de nombres avec un tableau typé', () => {
 });
 
 // ─── React : le TypeScript produit passe en mode strict (le projet React est en « strict: true ») ──────────
-
-describe('React : les listes lues par position passent TypeScript strict', () => {
-  it('une liste de type inconnu (paramètre d’une fonction jamais appelée) et une liste vide qui se remplit', () => {
-    const source = programme(
-      'fonction plus_petit_d_abord avec l :',
-      '>variable source = l',
-      '>variable n = nombre de source',
-      '>si n est superieur ou egal a 2 et element 2 de source est inferieur a element 1 de source :',
-      '>>variable premier = element 1 de source',
-      '>>changer element 1 de source par element 2 de source',
-      '>>changer element 2 de source par premier',
-      '>rendre trier source',
-      '',
-      'fonction pairs_jusqua avec limite :',
-      '>variable trouves = []',
-      '>pour chaque n de 1 a limite :',
-      '>>si reste de n par 2 est egal a 0 :',
-      '>>>ajouter n à trouves',
-      '>retirer 2 de trouves',
-      '>rendre trouves',
-      '',
-      'page "accueil" :',
-      '>titre "Accueil"',
-    );
-    const projet = genererProjetWeb(application(source), { nom: 'a' });
-    const fonctions = projet.get('src/humalis/fonctions.ts')!;
-    expect(fonctions).toContain('let trouves: number[] = [];');
-    expect(projet.get('src/humalis/outils.ts')).toContain('export function elementHumalis<T = any>(position: number, liste: T[]): T {');
-    const dossier = mkdtempSync(join(tmpdir(), 'humalis-strict-'));
-    try {
-      writeFileSync(join(dossier, 'fonctions.ts'), fonctions);
-      writeFileSync(join(dossier, 'outils.ts'), projet.get('src/humalis/outils.ts')!);
-      const tsc = join(process.cwd(), 'node_modules', '.bin', 'tsc');
-      const options = ['--ignoreConfig', '--noEmit', '--strict', '--target', 'es2022', '--module', 'esnext', '--moduleResolution', 'bundler', '--lib', 'es2022,dom'];
-      const r = spawnSync(tsc, [...options, join(dossier, 'fonctions.ts')], { encoding: 'utf8' });
-      expect(r.stdout + r.stderr).toBe('');
-      expect(r.status).toBe(0);
-    } finally {
-      rmSync(dossier, { recursive: true, force: true });
-    }
-  }, 60_000);
-});

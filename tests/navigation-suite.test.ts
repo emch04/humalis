@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { verifierNavigationPourLaCible } from '../src/cibles/sources.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -10,7 +10,7 @@ import { programme, erreurs } from './analyse/aide.js';
 // (plan 2026-10-30-donnees-et-navigation, partie B, tâche 7).
 
 const lire = (...lignes: string[]) => analyserSyntaxe(analyser(programme(...lignes)));
-const web = (source: string) => genererProjetWeb(compiler(source).application!, { nom: 'site', adresse: 'http://localhost', source: 's.humalis' });
+const web = (source: string) => genererProjetMoteur(compiler(source).application!, { nom: 'site', adresse: 'http://localhost', source: 's.humalis' });
 const ADMIN = [
   'page "accueil" :',
   '>titre "Accueil"',
@@ -84,28 +84,6 @@ describe('sous-pages — analyse', () => {
   });
 });
 
-describe('sous-pages — web', () => {
-  const fichiers = web(programme(...ADMIN));
-  it('écrit des routes imbriquées, avec l\'index et l\'Outlet', () => {
-    const main = fichiers.get('src/main.tsx')!;
-    expect(main).toMatch(/<Route path="\/admin" element=\{<Admin \/>\}>/);
-    expect(main).toMatch(/<Route path="commandes" element=\{<Commandes \/>\} \/>/);
-    expect(main).toMatch(/<Route index element=\{<Tableau \/>\} \/>/);
-    const admin = fichiers.get('src/pages/Admin.tsx')!;
-    expect(admin).toContain('<Outlet />');
-    expect(admin).toContain("import { Outlet, useOutlet } from 'react-router';");
-  });
-
-  it('donne à une sous-page sans adresse celle de son parent suivie de son nom', () => {
-    expect(fichiers.get('src/pages/Admin.tsx')).toContain('to="/admin/commandes"');
-  });
-
-  it('une garde sur le parent enveloppe les enfants', () => {
-    const session = ['source "api" :', '>adresse "https://api.exemple.cd"', '>session astratra', ''];
-    const main = web(programme(...session, 'page "accueil" :', '>titre "A"', 'page "connexion" :', '>titre "K"', 'page "admin" reservee a connecte :', '>sous page', 'page "c" dans "admin" :', '>titre "C"')).get('src/main.tsx')!;
-    expect(main).toMatch(/<Route element=\{<Reservee qui="connecte" sinon="\/connexion" \/>\}>\s+<Route path="\/admin" element=\{<Admin \/>\}>\s+<Route path="c" element=\{<C \/>\} \/>/);
-  });
-});
 
 const CATALOGUE = [
   'page "catalogue" avec filtre categorie et filtre tri nombre :',
@@ -164,36 +142,17 @@ describe('filtres d\'adresse — parseur et analyse', () => {
 
 describe('filtres d\'adresse — web', () => {
   const fichiers = web(programme(...CATALOGUE));
-  const page = fichiers.get('src/pages/Catalogue.tsx')!;
+  const page = fichiers.get('src/couches/catalogue.js')!;
   it('lit les filtres dans la requête de l\'adresse', () => {
-    expect(page).toContain('const [filtresAdresse, setFiltresAdresse] = useSearchParams();');
-    expect(page).toContain("const categorie = lireFiltre(filtresAdresse, 'categorie');");
-    expect(page).toContain("const tri = lireFiltreNombre(filtresAdresse, 'tri');");
-    expect(page).toContain('categorie == null');
+    expect(page).toContain("const categorie = filtre('categorie', false);");
+    expect(page).toContain("const tri = filtre('tri', true);");
   });
 
   it('« changer » change l\'adresse', () => {
-    expect(page).toContain("changerFiltre(setFiltresAdresse, 'categorie', 'maillots');");
-    expect(page).toContain("changerFiltre(setFiltresAdresse, 'tri', 2);");
+    expect(page).toContain("changerFiltre('categorie', 'maillots');");
+    expect(page).toContain("changerFiltre('tri', 2);");
   });
 
-  it('les liens et redirections donnent les filtres dans la requête', () => {
-    expect(page).toContain('<Lien to={`/catalogue${adresseAvecFiltres({ categorie: \'costumes\' })}`} filtres={["categorie", "tri"]}');
-    const accueil = fichiers.get('src/pages/Accueil.tsx')!;
-    expect(accueil).toContain("adresseAvecFiltres({ categorie: 'costumes', tri: 3 })");
-    expect(accueil).toContain("naviguer(`/catalogue${adresseAvecFiltres({ categorie: 'robes' })}`);");
-  });
-
-  it('écrit les aides de navigation et le défilement', () => {
-    expect(fichiers.get('src/humalis/navigation.tsx')).toContain('export function changerFiltre');
-    expect(fichiers.get('src/main.tsx')).toContain('<Defilement />');
-  });
-
-  it('remet en haut la fenêtre et la racine, si le CSS du site en fait la zone qui défile', () => {
-    const navigation = fichiers.get('src/humalis/navigation.tsx')!;
-    expect(navigation).toContain('window.scrollTo(0, 0);');
-    expect(navigation).toContain("document.getElementById('racine')?.scrollTo(0, 0);");
-  });
 });
 
 describe('ancres', () => {
@@ -231,14 +190,6 @@ describe('ancres', () => {
     expect(erreurs(programme('page "a" :', '>texte "x" avec ancre "à voir"')).join('\n')).toMatch(/n'est pas valable/);
   });
 
-  it('produit des id, des liens avec #, et le composant de défilement', () => {
-    const fichiers = web(programme(...CARTE));
-    const carte = fichiers.get('src/pages/Carte.tsx')!;
-    expect(carte).toContain('<Lien to="#desserts"');
-    expect(carte).toContain('<section className="humalis-section" id="desserts">');
-    expect(fichiers.get('src/pages/Accueil.tsx')).toContain('<Lien to="/carte#desserts"');
-    expect(fichiers.get('src/main.tsx')).toContain('<Defilement />');
-  });
 });
 
 describe('revenir et liens externes', () => {
@@ -279,40 +230,10 @@ describe('revenir et liens externes', () => {
     expect(erreurs(programme('page "a" :', '>bouton "x" avec nouvel onglet')).join('\n')).toMatch(/s'applique à un lien/);
   });
 
-  it('produit des liens externes sûrs sur le web', () => {
-    const accueil = web(programme(...EXTERNES)).get('src/pages/Accueil.tsx')!;
-    expect(accueil).toContain('<a href="https://wa.me/243000" target="_blank" rel="noopener noreferrer"');
-    expect(accueil).toContain('<a href="mailto:rey@exemple.cd" ');
-    expect(accueil).toContain('<a href="tel:+243000" ');
-    expect(accueil).toContain('revenirEnArriere(naviguer, location.key);');
-    expect(accueil).toContain("revenirEnArriere(naviguer, location.key, '/');");
-  });
-
-  it('vérifie le schéma d\'une adresse reçue au moment d\'y aller', () => {
-    const f = web(programme('page "a" :', '>variable url = "https://wa.me/1"', '>bouton "x"', '>quand l\'utilisateur clique sur "x" :', '>>rediriger vers url'));
-    expect(f.get('src/pages/A.tsx')).toContain('allerVers(naviguer, String(url), afficherMessage);');
-    const nav = f.get('src/humalis/navigation.tsx')!;
-    expect(nav).toContain("const SCHEMAS = ['http', 'https', 'mailto', 'tel'];");
-    expect(nav).toContain('Adresse refusée');
-  });
 });
 
 describe('lien actif et menu', () => {
   const MENU = ['page "accueil" :', '>menu :', '>>lien "Accueil" vers "accueil"', '>>lien "Carte" vers "carte"', 'page "carte" :', '>titre "Carte"'];
-
-  it('« menu » est un bloc qui devient un <nav> sur le web', () => {
-    const accueil = web(programme(...MENU)).get('src/pages/Accueil.tsx')!;
-    expect(accueil).toContain('<nav className="humalis-menu">');
-    expect(accueil).toContain('</nav>');
-  });
-
-  it('un lien vers une page est un <Lien> qui marque la page courante', () => {
-    const fichiers = web(programme(...MENU));
-    expect(fichiers.get('src/pages/Accueil.tsx')).toContain("import { Lien } from '../humalis/navigation';");
-    const nav = fichiers.get('src/humalis/navigation.tsx')!;
-    expect(nav).toContain("'humalis-actif'");
-    expect(nav).toContain("aria-current={actif ? 'page' : undefined}");
-  });
 
   it('« menu » reste un nom de variable possible', () => {
     expect(erreurs(programme('page "a" :', '>variable menu = 1', '>texte "{menu}"'))).toEqual([]);

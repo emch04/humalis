@@ -58,7 +58,7 @@ import type {
   Test,
   Page,
   OptionsVariable,
-  ComposantReact,
+  ComposantExterne,
   Dessin3d,
   DefinitionComposant,
   Serveur,
@@ -174,7 +174,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
   let barreDessinee: Programme['barreDessinee'];
   const donneesFichiers: Programme['donneesFichiers'] = [];
   const partages: DeclarationVariable[] = [];
-  const composantsReact: ComposantReact[] = [];
+  const composantsExternes: ComposantExterne[] = [];
   const dessins3d: Dessin3d[] = [];
   let paquetsSwift: NonNullable<Programme['paquetsSwift']> | undefined;
   let formes: Programme['formes'];
@@ -580,21 +580,27 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
     }
 
     // « utiliser composant » : une vue écrite à la main dans la langue de chaque plateforme (« sur apple "….swift"
-    // et sur android "….kt" et sur windows "….cs" ») ; « depuis "…" » donne en plus son fichier pour le web.
-    // « utiliser module » : du JavaScript simple, sans framework.
+    // et sur android "….kt" et sur windows "….cs" »). « utiliser module » : du JavaScript simple, sans framework,
+    // pour le web et le bureau, qui peut avoir aussi ses vues natives.
     if (flux.verifier('MOT_CLE', 'utiliser') && (estLeMot(flux.regarder(1), 'composant') || estLeMot(flux.regarder(1), 'module'))) {
       const debut = flux.avancer();
       const estModule = estLeMot(flux.avancer(), 'module');
-      const genre = estModule ? 'module' : 'composant';
-      const fichier = estModule ? 'fichier JavaScript' : 'fichier React';
-      const nom = flux.attendre('CHAINE', undefined, `le nom du ${genre} entre guillemets`).valeur;
+      const nom = flux.attendre('CHAINE', undefined, `le nom du ${estModule ? 'module' : 'composant'} entre guillemets`).valeur;
       let chemin: string | undefined;
-      if (estModule || !estLeMot(flux.actuel(), 'sur')) {
-        if (!estLeMot(flux.actuel(), 'depuis')) {
-          flux.attendre('IDENTIFIANT', 'depuis', estModule ? `« depuis » suivi du chemin du ${fichier}` : '« sur apple », « sur android » ou « sur windows » suivi du fichier natif (ou « depuis » suivi du fichier du web)');
-        }
+      if (!estModule && estLeMot(flux.actuel(), 'depuis') && flux.regarder(1).type === 'CHAINE') {
+        // L'ancienne forme JavaScript : un composant d'un autre framework n'a plus de place dans la page.
+        const fichierJs = flux.regarder(1).valeur;
+        throw new ErreurSyntaxique(
+          `« utiliser composant » ne prend plus de fichier JavaScript. Pour une bibliothèque JavaScript, écrivez « utiliser module "${nom}" depuis "${fichierJs}" » : le module reçoit l'élément où dessiner et marche sur le web et le bureau. Pour une vue écrite à la main dans la langue d'une plateforme, écrivez « utiliser composant "${nom}" sur apple "….swift" », « sur android "….kt" » ou « sur windows "….cs" ».`,
+          debut.ligne,
+        );
+      }
+      if (estModule) {
+        if (!estLeMot(flux.actuel(), 'depuis')) flux.attendre('IDENTIFIANT', 'depuis', '« depuis » suivi du chemin du fichier JavaScript');
         flux.avancer();
-        chemin = flux.attendre('CHAINE', undefined, `le chemin du ${fichier} entre guillemets`).valeur;
+        chemin = flux.attendre('CHAINE', undefined, 'le chemin du fichier JavaScript entre guillemets').valeur;
+      } else if (!estLeMot(flux.actuel(), 'sur')) {
+        flux.attendre('IDENTIFIANT', 'sur', '« sur apple », « sur android » ou « sur windows » suivi du fichier natif');
       }
       // « sur apple "Carte.swift" et sur android "Carte.kt" et sur windows "Carte.cs" » : la vue écrite à la main,
       // dans la langue de chaque plateforme.
@@ -614,7 +620,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
         if (!fichierNatif.toLowerCase().endsWith(extension)) throw new ErreurSyntaxique(`« ${fichierNatif} » : sur ${plateforme}, la vue s'écrit en ${langue}, dans un fichier ${extension}.`, jeton.ligne);
         natifs[plateforme] = fichierNatif;
       }
-      composantsReact.push({ type: 'ComposantReact', nom, ...(chemin !== undefined ? { chemin } : {}), ligne: debut.ligne, ...(estModule ? { module: true as const } : {}), ...natifs });
+      composantsExternes.push({ type: 'ComposantExterne', nom, ...(chemin !== undefined ? { chemin } : {}), ligne: debut.ligne, ...(estModule ? { module: true as const } : {}), ...natifs });
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -752,7 +758,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(paquetsCarte ? { paquetsCarte } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(paquetsCarte ? { paquetsCarte } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsExternes, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les méthodes des types deviennent des fonctions du haut du fichier (src/parser/methodes.ts), avant le dépliage des actions.
   if (!garderLesMethodes) deplierMethodes(programme);
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).

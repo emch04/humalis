@@ -18,8 +18,8 @@ export function chargerPlaywright(autres = []) {
 
 // Un node_modules déjà installé (NODE_PATH…) ne peut servir à un projet produit que
 // s'il contient chacune de ses bibliothèques, à la version exacte écrite dans son
-// package.json. Sinon (un node_modules fait pour Playwright seul, un React Router
-// d'une autre version, pas de @types/react…), tsc ou Vite échouent loin de la vraie
+// package.json. Sinon (un node_modules fait pour Playwright seul, une dépendance
+// d'une autre version…), tsc ou Vite échouent loin de la vraie
 // cause : mieux vaut alors lancer npm install.
 
 /** Les bibliothèques que `build:sans-prerendu` n'utilise pas. */

@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
@@ -109,8 +108,4 @@ describe('le manifeste d’un site qui s’installe (défauts trouvés le 1er d�
     expect(manifeste).toMatchObject({ name: 'Le Comptoir', short_name: 'Le Comptoir', description: 'Une cuisine de saison.', theme_color: '#4b42d6', background_color: '#f4f6f8' });
   });
 
-  it('la cible web écrit aussi le manifeste d’un site hors ligne sans logo', () => {
-    const fichiers = genererProjetWeb(application(SITE), { nom: 'comptoir', source: 'comptoir.humalis', adresse: 'https://exemple.fr' });
-    expect(fichiers.has('public/manifest.webmanifest')).toBe(true);
-  });
 });

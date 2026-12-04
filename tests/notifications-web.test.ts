@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { stripTypeScriptTypes } from 'node:module';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 
 /**
  * « activer notifications » sur le web (vérifications des notifications de bout en bout, 4 déc. 2026). Dans Chromium,
@@ -10,7 +9,7 @@ import { genererProjetWeb } from '../src/cibles/web/projet.js';
  * rend la main dès que l'installation commence ; s'abonner avant que le worker soit actif est refusé (le second clic
  * marchait, le worker étant devenu actif entre-temps). Et l'échec ne donnait aucun message à la personne.
  *
- * Ici, la vraie fonction produite (moteur Humalis et moteur React) tourne face à un faux navigateur qui fait comme
+ * Ici, la vraie fonction produite (moteur Humalis) tourne face à un faux navigateur qui fait comme
  * Chromium : le worker s'active 30 ms après l'enregistrement, et l'abonnement est refusé tant qu'il n'est pas actif.
  */
 const SOURCE = [
@@ -119,15 +118,4 @@ describe('« activer notifications » sur le web : l’abonnement attend que le 
     expect(resultat).toBe(true);
   });
 
-  it('moteur React : de même', async () => {
-    const fichiers = genererProjetWeb(application(), { nom: 'essai', source: 'essai.humalis', moteur: 'react' } as Parameters<typeof genererProjetWeb>[1]);
-    const brut = [...fichiers.entries()].find(([, contenu]) => /async function activerNotifications\b/.test(contenu));
-    expect(brut, 'activerNotifications dans le projet React').toBeDefined();
-    const code = brut![1];
-    const outils = /async function travailleurActif\b/.test(code) ? ['travailleurActif'] : [];
-    const { resultat, messages, journal } = await jouer(code, outils);
-    expect(messages).toEqual([]);
-    expect(journal).toEqual(['enregistré /humalis/notifications.js', 'abonné', expect.stringMatching(/^inscrit \{"web":/)]);
-    expect(resultat).toBe(true);
-  });
 });

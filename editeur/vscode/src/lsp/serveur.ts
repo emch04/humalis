@@ -60,7 +60,7 @@ const GENRES_COMPLETION: Record<GenreProposition, number> = {
 const GENRES_SYMBOLE: Record<GenreSymboleDocument, number> = {
   page: 2,
   composant: 5,
-  composantReact: 5,
+  composantExterne: 5,
   serveur: 4,
   donnee: 23,
   champ: 8,

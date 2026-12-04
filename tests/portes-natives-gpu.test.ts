@@ -2,7 +2,6 @@ import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { compilerProjet } from '../src/fichiers.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
@@ -36,18 +35,6 @@ const options = { nom: 'calcul', source: 'calcul.humalis' };
 const texte = (f: Map<string, string>) => [...f.values()].join('\n');
 
 describe('les noyaux écrits à la main', () => {
-  it('emploie le WGSL sur le site Humalis et dans le projet React', () => {
-    const resultat = compiler(declaration() + page);
-    expect(resultat.diagnostics).toEqual([]);
-    const app = resultat.application!;
-    for (const projet of [genererProjetMoteur(app, options), genererProjetWeb(app, { ...options, adresse: 'https://exemple.invalid' })]) {
-      const code = texte(projet);
-      expect(code).toContain(web);
-      expect(code).toContain('noyauNatifHumalis(');
-      expect(code).not.toContain('carré apple');
-      expect(code).toContain('await calculer(');
-    }
-  });
 
   it('emploie le Metal et le GLSL sur les projets nommés', () => {
     const resultat = compiler(declaration() + page);

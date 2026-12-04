@@ -133,7 +133,7 @@ jobs:
         run: npm run verifier:serveurs
 
   # Les applications natives : chaque programme du dépôt est produit pour la cible, puis compilé par les
-  # outils de la plateforme. Un refus voulu du compilateur (un composant React n'a pas de vue native) est
+  # outils de la plateforme. Un refus voulu du compilateur (un module JavaScript n'a pas de vue native) est
   # écrit dans scripts/verifier-natifs.mjs ; tout autre refus, et toute erreur de compilation, échoue.
   apple:
     name: Applications Apple (${{ matrix.configuration }})

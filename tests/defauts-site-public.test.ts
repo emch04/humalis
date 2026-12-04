@@ -1,12 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs, avertissements } from './analyse/aide.js';
 
 // Les défauts trouvés en construisant le site public de Humalis.
 
-const web = (source: string) => genererProjetWeb(compiler(source).application!, { nom: 'site', adresse: 'http://localhost', source: 's.humalis' });
 const statique = (source: string) => genererProjetStatique(compiler(source).application!, { nom: 'site', source: 's.humalis' });
 
 describe('les ancres de l’en-tête et du pied', () => {
@@ -35,7 +33,7 @@ describe('les ancres de l’en-tête et du pied', () => {
 
 describe('une page et un composant qui auraient le même nom produit', () => {
   it('refuse une page « bac_a_sable » et un composant « BacASable »', () => {
-    const e = erreurs(programme('utiliser composant "BacASable" depuis "./composants/BacASable"', '', 'page "bac_a_sable" :', '>titre "Bac"', '>BacASable')).join('\n');
+    const e = erreurs(programme('utiliser module "BacASable" depuis "./modules/bac-a-sable.js"', '', 'page "bac_a_sable" :', '>titre "Bac"', '>BacASable')).join('\n');
     expect(e).toMatch(/la page « bac_a_sable » et le composant « BacASable » auraient le même nom dans le code produit \(BacASable\)/);
   });
 
@@ -75,13 +73,6 @@ describe('la description d’une page écrite dans des branches de langue', () =
     expect(avertissements(SITE).join('\n')).not.toMatch(/n'a pas de description/);
   });
 
-  it('web : le titre et la description suivent la langue', () => {
-    const page = web(SITE).get('src/pages/Accueil.tsx')!;
-    expect(page).toContain("en: 'Seasonal dishes, natural wines and a terrace in the old town.'");
-    expect(page).toContain("fr: 'Des plats de saison, des vins nature et une terrasse en vieille ville.'");
-    expect(page).toContain("en: 'Welcome to the bistro'");
-  });
-
   it('statique : le HTML de départ porte la description de la langue de base', () => {
     const html = statique(SITE).get('index.html')!;
     expect(html).toContain('<meta name="description" content="Des plats de saison, des vins nature et une terrasse en vieille ville.">');
@@ -105,11 +96,3 @@ describe('statique : le bouton « Copier » d’un bloc de code', () => {
   });
 });
 
-describe('web : une adresse terminée par /index.html', () => {
-  it('est lue comme le dossier, avant le routeur', () => {
-    const main = web(programme('page "accueil" :', '>titre "Accueil"')).get('src/main.tsx')!;
-    expect(main).toMatch(/\/index\\\.html\$/);
-    expect(main).toContain('history.replaceState');
-    expect(main.indexOf('history.replaceState')).toBeLessThan(main.indexOf('createRoot('));
-  });
-});

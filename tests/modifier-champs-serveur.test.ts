@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { programme } from './analyse/aide.js';
 import { installerSiBesoin } from './aide-installation.js';
 
@@ -172,20 +171,17 @@ describe('modifier un champ que le serveur décide à la création', () => {
 });
 
 describe('le code produit : tsc, puis un vrai serveur', () => {
-  let tscSite = '';
   let tscServeur = '';
   let r: Record<string, { statut: number; corps: Record<string, unknown> }> & { relue: Record<string, unknown> };
 
   beforeAll(() => {
     const { application } = compile(SOURCE);
-    tscSite = construire('site', genererProjetWeb(application!, { nom: 'b', source: 'b.humalis', adresse: 'https://b.cd' })).erreurs;
     const serveur = construire('serveur', genererProjetServeur(application!.serveurs[0], { nom: 'b', source: 'b.humalis' }), { 'essai.mjs': SCENARIO });
     tscServeur = serveur.erreurs;
     r = JSON.parse(execFileSync('node', ['essai.mjs'], { cwd: serveur.dossier, encoding: 'utf8', stdio: 'pipe' }));
   }, 300_000);
 
-  it('tsc passe sur le site et sur le serveur', () => {
-    expect(tscSite).toBe('');
+  it('tsc passe sur le serveur', () => {
     expect(tscServeur).toBe('');
   });
 

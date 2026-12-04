@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from './aide-qualite.js';
 import { compilerProjet } from './aide-qualite.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -70,16 +69,6 @@ describe('fonctions — ce que produit chaque cible', () => {
     ]);
   });
 
-  it('web : des fonctions TypeScript dans humalis/fonctions.ts, importées par la page', () => {
-    const fichiers = genererProjetWeb(application(), { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' });
-    const fonctions = fichiers.get('src/humalis/fonctions.ts')!;
-    expect(fonctions).toContain('export function prixTtc(montant: number): number {\n  return montant * 1.16;\n}');
-    expect(fonctions).toContain('export function remise(prix: number, taux: number): number {\n  if (taux > 50) {\n    return prix;\n  }\n  return prix - ((prix * taux) / 100);\n}');
-    const page = fichiers.get('src/pages/Panier.tsx')!;
-    expect(page).toContain("import { prixTtc, remise } from '../humalis/fonctions';");
-    expect(page).toContain('remise(prixTtc(prix), 10)');
-  });
-
   it('site statique : fonctions.js chargé avant la page, et le HTML de départ déjà calculé', () => {
     const fichiers = genererProjetStatique(application(), { nom: 'a', source: 'a.humalis' });
     expect(fichiers.get('fonctions.js')).toContain('function prixTtc(montant) {\n  return montant * 1.16;\n}');
@@ -89,8 +78,4 @@ describe('fonctions — ce que produit chaque cible', () => {
     expect(html).toContain('À payer\u00a0: 20 880 FC');
   });
 
-  it('sans fonction, aucun fichier de plus', () => {
-    const fichiers = genererProjetWeb(compiler(programme('page "a" :', '>texte "x"')).application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' });
-    expect(fichiers.has('src/humalis/fonctions.ts')).toBe(false);
-  });
 });

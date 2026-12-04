@@ -340,3 +340,135 @@ describe('serveur du moteur', () => {
     expect(fetch.mock.calls.find((appel) => appel[0] === 'https://boutique.exemple/auth/login')?.[1].headers.get('x-csrf-token')).toBe('abc');
   });
 });
+
+/**
+ * Le renouvellement de session du moteur, face à un double fidèle du pack @astratra/client : un seul renouvellement
+ * pour plusieurs requêtes refusées en même temps, la requête relancée une fois, et seul un refus (400, 401, 403)
+ * du renouvellement ferme la session.
+ */
+describe('serveur du moteur — le renouvellement de session', () => {
+  const doubleDuPack = 'data:text/javascript,' + encodeURIComponent(`export class SessionExpiredError extends Error {}
+export function createSessionClient({ request, refresh }) {
+  let enCours = null;
+  return {
+    async call(chemin, lancer) {
+      try {
+        return await request(chemin, lancer);
+      } catch (erreur) {
+        if (erreur.status !== 401) throw erreur;
+        enCours ??= Promise.resolve().then(refresh).finally(() => { enCours = null; });
+        try {
+          await enCours;
+        } catch (refus) {
+          if (![400, 401, 403].includes(refus.status)) throw refus;
+          throw new SessionExpiredError();
+        }
+        return request(chemin, lancer);
+      }
+    },
+  };
+}`);
+  const sansSource = compiler('page "accueil" :\n    titre "Bonjour"\n').application!;
+  let stockage: Map<string, string>;
+  const chargerAvecLePack = async () => {
+    vi.stubGlobal('__messages', messages);
+    vi.stubGlobal('document', { cookie: '' });
+    vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => {} });
+    stockage = new Map();
+    vi.stubGlobal('localStorage', { getItem: (c: string) => stockage.get(c) ?? null, setItem: (c: string, v: string) => void stockage.set(c, v), removeItem: (c: string) => void stockage.delete(c) });
+    const code = serveurJs({ application: sansSource, session: true, sessionDuServeur: true }).replace("'@astratra/client'", JSON.stringify(doubleDuPack));
+    return charger(code);
+  };
+
+  it('plusieurs requêtes refusées en même temps : un seul renouvellement, puis chacune relancée une fois', async () => {
+    const { serveur } = await chargerAvecLePack();
+    let valide = false;
+    const fetch = vi.fn(async (adresse: string) => {
+      if (adresse === '/auth/refresh') {
+        valide = true;
+        return new Response(null, { status: 204 });
+      }
+      return valide ? reponse([adresse]) : reponse({}, 401);
+    });
+    vi.stubGlobal('fetch', fetch);
+    const lues = await Promise.all([serveur.lire('/api/a', []), serveur.lire('/api/b', []), serveur.lire('/api/c', [])]);
+    expect(lues).toEqual([['/api/a'], ['/api/b'], ['/api/c']]);
+    expect(fetch.mock.calls.filter(([adresse]) => adresse === '/auth/refresh')).toHaveLength(1);
+    expect(fetch.mock.calls.find(([adresse]) => adresse === '/auth/refresh')![1]).toEqual({ method: 'POST', credentials: 'same-origin' });
+    expect(messages).toEqual([]);
+  });
+
+  it('session expirée : le message clair une seule fois, la personne oubliée, la trace effacée', async () => {
+    const { serveur, utilisateur } = await chargerAvecLePack();
+    stockage.set('humalis.session', '1');
+    vi.stubGlobal('fetch', async () => reponse({}, 401));
+    await Promise.all([serveur.lire('/api/a', []), serveur.lire('/api/b', [])]);
+    expect(messages.map(([texte]) => texte)).toEqual(['Votre session a expiré. Connectez-vous de nouveau.']);
+    expect(utilisateur.connecte).toBe(false);
+    expect(stockage.size).toBe(0);
+  });
+
+  it('un visiteur qui ne s’est jamais connecté : « connectez-vous », pas « expirée »', async () => {
+    const { serveur } = await chargerAvecLePack();
+    vi.stubGlobal('fetch', async () => reponse({}, 401));
+    await serveur.lire('/api/a', []);
+    expect(messages.map(([texte]) => texte)).toEqual(['Connectez-vous pour continuer.']);
+  });
+
+  it('une coupure du réseau pendant le renouvellement ne ferme pas la session', async () => {
+    const { serveur } = await chargerAvecLePack();
+    stockage.set('humalis.session', '1');
+    vi.stubGlobal('fetch', async (adresse: string) => {
+      if (adresse === '/auth/refresh') throw new TypeError('réseau coupé');
+      return reponse({}, 401);
+    });
+    await serveur.lire('/api/a', []);
+    expect(messages.map(([texte]) => texte)).toEqual(["Le serveur n'a pas répondu. Réessayez dans un instant."]);
+    expect(stockage.get('humalis.session')).toBe('1');
+  });
+
+  it('une limite atteinte (429) ne ferme pas la session non plus, et ne montre pas un mot technique', async () => {
+    const { serveur } = await chargerAvecLePack();
+    stockage.set('humalis.session', '1');
+    vi.stubGlobal('fetch', async (adresse: string) => reponse({}, adresse === '/auth/refresh' ? 429 : 401));
+    await serveur.lire('/api/a', []);
+    expect(messages.map(([texte]) => texte)).toEqual(["Le serveur n'a pas répondu. Réessayez dans un instant."]);
+    expect(stockage.get('humalis.session')).toBe('1');
+  });
+});
+
+describe('serveur du moteur — les lectures gardées', () => {
+  const sansSource = compiler('page "accueil" :\n    titre "Bonjour"\n').application!;
+  const chargerSansSession = async () => {
+    vi.stubGlobal('__messages', messages);
+    vi.stubGlobal('document', { cookie: 'astratra_csrf=jeton' });
+    const onglet = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', { getItem: (c: string) => onglet.get(c) ?? null, setItem: (c: string, v: string) => void onglet.set(c, v) });
+    return { module: await charger(serveurJs({ application: sansSource, session: false, sessionDuServeur: false })), onglet };
+  };
+
+  it('seule une lecture publique (max-age) est gardée : jamais celle d’une route réservée (no-store)', async () => {
+    const { module, onglet } = await chargerSansSession();
+    vi.stubGlobal('fetch', async (adresse: string) =>
+      adresse === '/api/produits'
+        ? reponse([{ id: 1 }], 200, { 'Cache-Control': 'public, max-age=30' })
+        : reponse([{ id: 'secret' }], 200, { 'Cache-Control': 'private, no-store' }),
+    );
+    expect(await module.serveur.lire('/api/produits', [])).toEqual([{ id: 1 }]);
+    expect(await module.serveur.lire('/api/commandes', [])).toEqual([{ id: 'secret' }]);
+    expect(module.lectureGardee('/api/produits', [])).toEqual([{ id: 1 }]);
+    expect(module.lectureGardee('/api/commandes', [])).toEqual([]);
+    expect([...onglet.values()].join()).not.toContain('secret');
+  });
+
+  it('un envoi vers une route oublie ses lectures gardées', async () => {
+    const { module } = await chargerSansSession();
+    vi.stubGlobal('fetch', async (_adresse: string, init: RequestInit) =>
+      init.method === 'GET' || init.method === undefined ? reponse([{ id: 1 }], 200, { 'Cache-Control': 'public, max-age=30' }) : reponse({ id: 2 }, 201),
+    );
+    await module.serveur.lire('/api/produits', []);
+    expect(module.lectureGardee('/api/produits', [])).toEqual([{ id: 1 }]);
+    await module.serveur.envoyer('/api/produits', { nom: 'x' });
+    expect(module.lectureGardee('/api/produits', [])).toEqual([]);
+  });
+});

@@ -1,4 +1,4 @@
-// Vérifie dans un vrai Chromium les fonctions de l'appareil sur le web, moteur et React.
+// Vérifie dans un vrai Chromium les fonctions de l'appareil sur le web (moteur Humalis).
 // Caméra, biométrie et capteur de position sont simulés par le navigateur d'essai : un vrai téléphone reste à essayer.
 //
 // Lancer : npm run build && node scripts/essai-web-appareil.mjs [dossier-de-travail]
@@ -20,7 +20,7 @@ const serveur = join(travail, 'serveur');
 execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'serveur', '--sortie', serveur], { stdio: ['ignore', 'ignore', 'inherit'] });
 execFileSync('npx', ['-y', 'npm@11', 'install', '--no-audit', '--no-fund', '--silent'], { cwd: serveur, stdio: 'inherit' });
 execFileSync('npm', ['run', 'build'], { cwd: serveur, stdio: 'ignore' });
-for (const [nom, options] of [['react', ['--moteur', 'react']], ['moteur', ['--moteur', 'humalis']]]) {
+for (const [nom, options] of [['moteur', []]]) {
   execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'web', ...options, '--sortie', join(travail, nom)], { stdio: ['ignore', 'ignore', 'inherit'] });
   execFileSync('npm', ['install', '--no-audit', '--no-fund', '--silent'], { cwd: join(travail, nom), stdio: 'inherit' });
   execFileSync('npm', ['run', 'build'], { cwd: join(travail, nom), stdio: 'inherit' });
@@ -42,12 +42,12 @@ const lancer = (commande, args, options, trouve) => new Promise((ok, echec) => {
 });
 const navigateur = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 try {
-  await lancer('node', ['dist/src/demarrer.js'], { cwd: serveur, env: { ...process.env, JWT_SECRET: randomBytes(32).toString('hex'), HUMALIS_ADMIN_EMAIL: EMAIL, HUMALIS_ADMIN_MOT_DE_PASSE: MOT, PORT: String(port), NODE_ENV: 'development', HUMALIS_LIMITE_API: '100000', HUMALIS_LIMITE_CONNEXION: '1000' } }, () => true);
+  await lancer('node', ['dist/src/demarrer.js'], { cwd: serveur, env: { ...process.env, JWT_SECRET: randomBytes(32).toString('hex'), HUMALIS_ADMIN_EMAIL: EMAIL, HUMALIS_ADMIN_MOT_DE_PASSE: MOT, PORT: String(port), NODE_ENV: 'development', HUMALIS_LIMITE_API: '100000', HUMALIS_LIMITE_CONNEXION: '1000' } }, (m) => m.includes(' prêt : '));
   const jeton = (await (await fetch(`${A}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: EMAIL, password: MOT }) })).json()).data.token;
   const taches = async () => (await (await fetch(`${A}/api/taches`, { headers: { authorization: `Bearer ${jeton}` } })).json());
   const combien = async (nom) => (await taches()).filter((t) => t.nom === nom).length;
 
-  for (const nom of ['moteur', 'react']) {
+  for (const nom of ['moteur']) {
     const dossier = join(travail, nom);
     const adresse = await lancer(join(dossier, 'node_modules', '.bin', 'vite'), ['preview', '--port', '0', '--strictPort', 'false'], { cwd: dossier, env: { ...process.env, HUMALIS_SERVEUR: A } }, (m) => m.match(/http:\/\/localhost:\d+/)?.[0]);
     const contexte = await navigateur.newContext({ locale: 'fr-FR', geolocation: { latitude: 48.85, longitude: 2.35, accuracy: 12 }, permissions: ['geolocation', 'camera'] });

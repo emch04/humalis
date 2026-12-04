@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { CssExact } from '../src/cibles/apple/css-exact.js';
 import { styles } from '../src/cibles/web/projet.js';
 import type { NoeudVue } from '../src/ri/types.js';
@@ -8,7 +8,7 @@ import type { NoeudVue } from '../src/ri/types.js';
 const css = (source: string): string => {
   const { application, diagnostics } = compiler(source);
   expect(diagnostics.filter((d) => d.severite === 'erreur')).toEqual([]);
-  return genererProjetWeb(application!, { nom: 'a' }).get('src/humalis/styles.css')!;
+  return genererProjetMoteur(application!, { nom: 'a' }).get('src/humalis/styles.css')!;
 };
 const PAGE = 'page "accueil" :\n    titre "Accueil"\n    lien "Suite" vers "accueil"\n';
 const bloc = (regle: string, css: string) => new RegExp(`(^|\\n)${regle.replace(/[.]/g, '\\.')} \\{([^}]*)\\}`).exec(css)?.[2] ?? '';

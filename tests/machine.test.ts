@@ -133,8 +133,8 @@ describe('la machine : compilation en mémoire', () => {
     expect(page.corps).toContain('Le programme a des erreurs');
   });
 
-  it('refuse un composant externe (npm) en le disant', async () => {
-    const { resultat } = await lancerMachine('utiliser composant "Carte" depuis "./Carte.tsx"\npage "a" :\n    titre "A"\n');
+  it('refuse un module JavaScript (npm) en le disant', async () => {
+    const { resultat } = await lancerMachine('utiliser module "Carte" depuis "./carte.js"\npage "a" :\n    titre "A"\n');
     expect(resultat.ok).toBe(false);
     expect(resultat.diagnostics.map((d) => d.message).join('\n')).toMatch(/npm/);
   });

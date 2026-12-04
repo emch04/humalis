@@ -100,7 +100,7 @@ export interface EntreeVocabulaire {
   cibles: Readonly<Record<Cible, Traduction | null>>;
   /** Disponible dans un programme en ligne de commande. */
   programme?: true;
-  /** Ce que l'entrée couvre dans les sources : « html:button », « react:onClick ». */
+  /** Ce que l'entrée couvre dans les sources : « html:button », « dom:click ». */
   couvre: readonly string[];
   /** Une phrase pour la documentation, compréhensible par un débutant. */
   description: string;

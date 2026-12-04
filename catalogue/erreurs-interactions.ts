@@ -579,6 +579,12 @@ export const ENTREES_ERREURS_INTERACTIONS: readonly EntreeErreur[] = [
     page('variable taches = ["Pain"]', 'pour chaque t dans taches avec deplacement :', '    texte t', 'quand l\'ordre de taches change :', '    afficher "Enregistré"'),
     'personne ne déplace rien dans'),
   // --- Les vues écrites à la main et leurs bibliothèques (Swift, Kotlin, C#) ---
+  e('composant-javascript', 'grammaire', 'Un composant écrit en JavaScript',
+    'Les pages du web et du bureau sont dessinées par le moteur Humalis. Une bibliothèque JavaScript y entre par un module : il reçoit l’élément où dessiner et ses propriétés. « utiliser composant » ne sert qu’aux vues écrites à la main en Swift, en Kotlin ou en C#.',
+    'Écris « utiliser module » à la place de « utiliser composant », avec le même fichier ; ou donne la vue de chaque plateforme avec « sur apple », « sur android », « sur windows ».',
+    ['utiliser composant "Carte" depuis "./modules/Carte.js"', page()].join('\n'),
+    ['utiliser module "Carte" depuis "./modules/Carte.js"', page()].join('\n'),
+    'ne prend plus de fichier JavaScript'),
   e('natif-plateforme-inconnue', 'grammaire', 'Une vue écrite à la main pour une plateforme inconnue',
     'Quand Humalis ne sait pas encore dessiner quelque chose, on l’écrit dans la langue de la plateforme : Swift pour apple, Kotlin pour android, C# pour windows. Il n’y a pas d’autre plateforme native.',
     'Écris « sur apple », « sur android » ou « sur windows », suivi du fichier.',

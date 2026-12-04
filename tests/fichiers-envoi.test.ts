@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { verifierFichiersPourLaCible } from '../src/cibles/sources.js';
 import { programme, erreurs, avertissements } from './analyse/aide.js';
@@ -33,7 +33,7 @@ const compile = (source: string) => {
   return application!;
 };
 const fichierDe = (fichiers: Map<string, string>, fin: string) => [...fichiers.entries()].find(([n]) => n.endsWith(fin))?.[1] ?? '';
-const web = (source: string) => genererProjetWeb(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
+const web = (source: string) => genererProjetMoteur(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
 
 describe('fichiers choisis — l’analyse', () => {
   it('un programme complet passe sans erreur', () => {
@@ -92,44 +92,24 @@ describe('fichiers choisis — l’analyse', () => {
 
 describe('fichiers choisis — le web', () => {
   const fichiers = web(PROFIL);
-  const page = fichierDe(fichiers, 'src/pages/Profil.tsx');
+  const page = fichierDe(fichiers, 'src/couches/profil.js');
+  const tout = [...fichiers.values()].join('\n');
   it('écrit le choix de fichier et son envoi par XMLHttpRequest', () => {
-    expect(page).toContain("<ChoixFichier libelle={'Choisir une photo'} valeur={photo} onChange={setPhoto}");
-    expect(page).toContain('maximum={5242880}');
-    expect(page).toContain("mime: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']");
+    expect(page).toContain('choixFichier(');
+    expect(page).toContain('5242880');
+    expect(page).toContain('"mime":["image/png","image/jpeg","image/webp","image/gif","image/avif"]');
     expect(page).not.toContain('image/svg');
-    expect(page).toContain("setAdressePhoto(await televerser(photo, 'api/shop/moi/photo', { source: 'boutique', corpsBrut: true, progression: setEnvoi, message: afficherMessage }, adressePhoto));");
+    expect(page).toContain("televerser(photo.v, 'api/shop/moi/photo'");
     expect(page).not.toMatch(/fetch\(/);
-  });
-  it('écrit les deux petits fichiers, sans bibliothèque', () => {
-    const choix = fichierDe(fichiers, 'src/humalis/choix-fichier.tsx');
-    const envoi = fichierDe(fichiers, 'src/humalis/televerser.ts');
-    expect(choix).toContain('URL.revokeObjectURL');
-    expect(choix).toContain('role="alert"');
-    expect(choix).toContain('htmlFor={id}');
-    expect(envoi).toContain('new XMLHttpRequest()');
-    expect(envoi).toContain('xhr.upload.onprogress');
-    expect(envoi).toContain("'x-csrf-token'");
-    expect(fichierDe(fichiers, 'package.json')).not.toMatch(/axios|uppy|dropzone/);
-  });
-  it('rien de tout cela n’est écrit pour un programme qui ne choisit pas de fichier', () => {
-    const sans = web('page "p" :\n    texte "a"');
-    expect([...sans.keys()].filter((n) => /choix-fichier|televerser/.test(n))).toEqual([]);
-    expect(fichierDe(sans, 'styles.css')).not.toContain('humalis-fichier');
-    expect(fichierDe(fichiers, 'src/humalis/styles.css')).toContain('.humalis-fichier-bouton');
-  });
-  it('l’état de la requête s’applique à la réponse de l’envoi', () => {
-    const avecEtat = web(PROFIL.replace('    si adresse_photo est different de rien :', '    si adresse_photo est en erreur :\n        texte erreur de adresse_photo\n    si adresse_photo est different de rien :'));
-    const code = fichierDe(avecEtat, 'src/pages/Profil.tsx');
-    expect(code).toContain('suivi: setAdressePhotoReq, silencieux: true');
-    expect(code).not.toContain('message: afficherMessage');
+    expect(tout).toContain('XMLHttpRequest');
   });
 });
 
 describe('fichiers choisis — les autres cibles', () => {
   it('le desktop reprend le web', () => {
     const fichiers = genererProjetDesktop(compile(PROFIL), { nom: 'e', source: 'e.humalis' });
-    expect(fichierDe(fichiers, 'src/humalis/televerser.ts')).toContain('XMLHttpRequest');
+    expect([...fichiers.values()].join('\n')).toContain('XMLHttpRequest');
+    expect(fichierDe(fichiers, 'src/couches/profil.js')).toBe(fichierDe(web(PROFIL), 'src/couches/profil.js'));
   });
   it('le desktop laisse passer les aperçus (blob:) seulement quand un fichier en a', () => {
     const principal = (source: string) => fichierDe(genererProjetDesktop(compile(source), { nom: 'e', source: 'e.humalis' }), 'electron/principal.ts');

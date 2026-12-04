@@ -104,38 +104,6 @@ export function formaterDepuis(valeur: string | null | undefined): string {
   return dire(Math.floor(minutes / 525600), 'an');
 }
 
-/** Les fonctions de format, en TypeScript, pour humalis/outils.ts (web, desktop). */
-export const FORMAT_TS = `/** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien pour une valeur absente. */
-export function formaterNombre(valeur: number | null | undefined): string {
-  return typeof valeur === 'number' ? (Math.abs(valeur) < 0.0005 ? 0 : valeur).toLocaleString('fr-FR') : '';
-}
-
-/** « 2026-11-07 » → « 7 novembre 2026 » ; un texte qui n'est pas une date reste tel quel. */
-export function formaterDate(valeur: string | null | undefined): string {
-  if (!valeur) return '';
-  // Le jour seul, à minuit sur l'appareil : pas de décalage de fuseau horaire.
-  const date = new Date(\`\${valeur.slice(0, 10)}T00:00:00\`);
-  return Number.isNaN(date.getTime()) ? valeur : date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-}
-
-/** 15000, « FC » → « 15 000 FC » ; 12.5, « EUR » → « 12,50 € » ; 12.5, « USD » → « 12,50 $ ». */
-export function formaterArgent(valeur: number | null | undefined, devise: 'FC' | 'EUR' | 'USD'): string {
-  if (typeof valeur !== 'number') return '';
-  if (devise === 'EUR') return valeur.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
-  if (devise === 'USD') return \`\${valeur.toLocaleString('fr-FR', { minimumFractionDigits: Number.isInteger(valeur) ? 0 : 2, maximumFractionDigits: 2 }).replace(/\\u202f/g, '\\u00a0')} $\`;
-  return \`\${valeur.toLocaleString('fr-FR')} FC\`;
-}
-
-/** 1, « article » → « 1 article » ; 3 → « 3 articles » ; 2, « journal » → « 2 journaux ». */
-export function accorder(nombre: number | null | undefined, mot: string): string {
-  if (typeof nombre !== 'number') return '';
-  // En français, le pluriel commence à 2.
-  if (Math.abs(nombre) < 2) return \`\${nombre.toLocaleString('fr-FR')} \${mot}\`;
-  const pluriel = /[sxz]$/.test(mot) ? mot : /al$/.test(mot) ? \`\${mot.slice(0, -2)}aux\` : /(eau|au|eu)$/.test(mot) ? \`\${mot}x\` : \`\${mot}s\`;
-  return \`\${nombre.toLocaleString('fr-FR')} \${pluriel}\`;
-}
-`;
-
 /** Les fonctions de format, en JavaScript, pour humalis/humalis.js (site statique). */
 export const FORMAT_JS = `  /** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien pour une valeur absente. */
   function formaterNombre(valeur) {
@@ -178,7 +146,7 @@ export const FORMAT_JS = `  /** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien
  */
 
 /** Les fonctions de format avec la langue, en TypeScript, pour humalis/outils.ts (web, desktop). */
-export const FORMAT_TS_LANGUES = `/** Les réglages régionaux des nombres de chaque langue (le lingala suit l'usage français de Kinshasa). */
+const FORMAT_TS_LANGUES = `/** Les réglages régionaux des nombres de chaque langue (le lingala suit l'usage français de Kinshasa). */
 const REGIONS: Record<string, string> = { fr: 'fr-FR', en: 'en-US', es: 'es-ES', pt: 'pt-PT', sw: 'sw', ln: 'fr-FR' };
 const region = (langue: string) => REGIONS[langue] ?? REGIONS.fr;
 
@@ -258,7 +226,7 @@ export const FORMAT_JS_LANGUES = FORMAT_TS_LANGUES.replace(/^export /gm, '')
 const UNITES_TAILLE = "langue === 'fr' || langue === 'ln' ? unite : unite === 'Mo' ? 'MB' : 'KB'";
 
 /** « {photo.taille en Mo} » : écrit dans humalis/outils.ts seulement si une page s'en sert. */
-export const TAILLE_TS = `/** 1572864 octets, « Mo » → « 1,5 Mo » ; en anglais « 1.5 MB ». Rien pour une valeur absente. */
+const TAILLE_TS = `/** 1572864 octets, « Mo » → « 1,5 Mo » ; en anglais « 1.5 MB ». Rien pour une valeur absente. */
 export function formaterTaille(octets: number | null | undefined, unite: 'Ko' | 'Mo', langue = 'fr'): string {
   if (typeof octets !== 'number') return '';
   const valeur = unite === 'Mo' ? octets / 1048576 : octets / 1024;
@@ -277,7 +245,7 @@ export const TAILLE_JS = TAILLE_TS.replace(/^export /gm, '')
   .replace(/^/gm, '  ');
 
 /** Les dates (« aujourd'hui », « plus 3 jours », « {x depuis} ») : écrites dans humalis/outils.ts seulement si une page s'en sert. */
-export const DATES_TS = `/** La date du jour sur l'appareil, « 2026-10-30 » (sans décalage de fuseau horaire). */
+const DATES_TS = `/** La date du jour sur l'appareil, « 2026-10-30 » (sans décalage de fuseau horaire). */
 export function dateDuJour(): string {
   const d = new Date();
   return \`\${d.getFullYear()}-\${String(d.getMonth() + 1).padStart(2, '0')}-\${String(d.getDate()).padStart(2, '0')}\`;
@@ -469,5 +437,4 @@ export function initialesDe(texte: string | null | undefined, langue = 'fr'): st
 /** Ces quatre fonctions, recopiées telles quelles dans les projets produits ; la langue est facultative (le français). */
 const FORMES_TEXTE = { formaterDateLongue, formaterEnLettres, avecMajuscule, initialesDe };
 export const NOMS_FORMES_TEXTE = Object.keys(FORMES_TEXTE);
-export const FORMES_TEXTE_TS = Object.entries(FORMES_TEXTE).map(([nom, f]) => `export const ${nom}: (valeur: any, langue?: string) => string = ${f.toString()};`).join('\n') + '\n';
 export const FORMES_TEXTE_JS = Object.entries(FORMES_TEXTE).map(([nom, f]) => `  const ${nom} = ${f.toString()};`).join('\n') + '\n';

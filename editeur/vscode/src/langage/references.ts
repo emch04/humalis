@@ -105,7 +105,7 @@ const POURQUOI_PAS: Partial<Record<GenreSymbole, string>> = {
   route: 'renommer une route change l’adresse que les applications déjà installées appellent : faites-le à la main',
   serveur: 'le nom du serveur est aussi celui de son projet produit : changez-le à la main',
   element: 'un élément se désigne par son texte ou par « avec nom » : changez-le à la main, là où il est écrit',
-  composantReact: 'ce composant vient d’un fichier écrit hors de Humalis : renommez-le dans ce fichier',
+  composantExterne: 'ce composant vient d’un fichier écrit hors de Humalis : renommez-le dans ce fichier',
   methode: 'une méthode se renomme à la main : dans le bloc du type, puis à chaque appel (x.methode())',
   champType: 'un champ d’un type se renomme à la main : dans le type, puis à chaque lecture (x.champ)',
   type: 'un type se renomme à la main, là où il est déclaré et écrit',

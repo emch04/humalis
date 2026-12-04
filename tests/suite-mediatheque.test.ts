@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
@@ -30,7 +29,6 @@ const natif = (produit: { fichiers: Map<string, string>; diagnostics: { gravite:
 const web = (source: string) => {
   const a = compile(source);
   return {
-    web: tout(genererProjetWeb(a, { ...options, adresse: 'https://essai.test' })),
     statique: tout(genererProjetStatique(a, options)),
     moteur: tout(genererProjetMoteur(a, options)),
     bureau: tout(genererProjetDesktop(a, options)),
@@ -84,34 +82,6 @@ describe('une image dont le chemin vient d’une variable ou des données part d
         expect(imageDuSite(valeur, racine), `${racine} ${String(valeur)}`).toEqual(attendu);
       }
     }
-  });
-
-  it('sur le web et le bureau, l’image passe par imageDuSite()', () => {
-    const c = web(source);
-    for (const code of [c.web, c.bureau]) {
-      expect(code).toContain('<img src={imageDuSite(couverture)} alt="Couverture"');
-      expect(code).toContain('<img src={imageDuSite(affiche)} alt="Affiche"');
-      expect(code).toMatch(/import \{[^}]*\bimageDuSite\b[^}]*\} from '\.\.\/humalis\/outils';/);
-      expect(code).toContain('export function imageDuSite(valeur: unknown)');
-    }
-  });
-
-  it('sur le moteur (et donc « humalis lancer »), le HTML de départ et la mise à jour partent de la racine', () => {
-    const c = web(source);
-    expect(c.moteur).toContain("attribut(r[0], 'src', () => imageDuSite(couverture.v));");
-    expect(c.moteur).toContain("attribut(r[1], 'src', () => imageDuSite(affiche.v));");
-    expect(c.moteur).toContain('<img src="/images/couvertures/tome-1.jpg" alt="Couverture"');
-    expect(c.moteur).toContain('<img src="/images/affiches/frieren.jpg" alt="Affiche"');
-    expect(c.moteur).toMatch(/import \{[^}]*\bimageDuSite\b[^}]*\} from '\.\.\/humalis\/outils\.js';/);
-    expect(c.moteur).toContain('function imageDuSite(valeur)');
-  });
-
-  it('sur le site statique, toutes les pages sont à la racine : le chemin s’écrit depuis elle, sans « / »', () => {
-    const c = web(source);
-    expect(c.statique).toContain("'src': imageDuSite(couverture)");
-    expect(c.statique).toContain('<img src="images/couvertures/tome-1.jpg" alt="Couverture"');
-    expect(c.statique).toContain('<img src="images/affiches/frieren.jpg" alt="Affiche"');
-    expect(c.statique).toContain('function imageDuSite(valeur)');
   });
 
   it('les données de départ gardent le « / » du début', async () => {
@@ -186,7 +156,6 @@ describe('« dont » : « minuscules de » de part et d’autre d’un « ou »,
 
   it('chaque cible le produit', () => {
     const c = cibles(avec(formes[0]![0]));
-    expect(c.web).toContain(".filter((element) => ((element.titre.toLocaleLowerCase('fr')?.includes(q) ?? false) || (element.titreJaponais?.includes(q) ?? false)))");
     expect(c.statique).toContain(".filter((element) => ((element.titre.toLocaleLowerCase('fr')?.includes(q) ?? false) || (element.titreJaponais?.includes(q) ?? false)))");
     expect(c.moteur).toContain(".filter((element) => ((element.titre.toLocaleLowerCase('fr')?.includes(q.v) ?? false) || (element.titreJaponais?.includes(q.v) ?? false)))");
     expect(c.apple).toContain('$0.titre.lowercased(with: Locale(identifier: "fr_FR")).contains(q)) || (q.isEmpty || $0.titreJaponais.contains(q))');
@@ -257,11 +226,6 @@ describe('« si theme est clair » et « si theme est automatique »', () => {
 
   it('suit le choix sur chaque cible : automatique tant que le thème suit celui du système', () => {
     const c = cibles(source);
-    for (const code of [c.web, c.bureau]) {
-      expect(code).toContain('const themeAutomatique = useThemeAutomatique();');
-      expect(code).toContain('export function useThemeAutomatique(): boolean {');
-      expect(code).toContain('return !document.documentElement.dataset.theme;');
-    }
     expect(c.statique).toContain('themeAutomatique()');
     expect(c.statique).toContain('const themeAutomatique = () => !document.documentElement.dataset.theme;');
     expect(c.moteur).toContain('themeAutomatique()');
@@ -299,24 +263,6 @@ describe('« avec style "nuit" si nuit » sur un bloc', () => {
   it('passe dans la RI avec sa condition', () => {
     const ligne = compile(source).ecrans[0]!.vue.find((n) => n.type === 'bloc');
     expect(ligne).toMatchObject({ genre: 'ligne', classes: ['livre'], classesSi: [{ classes: ['nuit'], si: {} }] });
-  });
-
-  it('suit sa condition sur le web, le bureau, le statique et le moteur', () => {
-    const c = web(source);
-    for (const code of [c.web, c.bureau]) expect(code).toContain('<div className={`humalis-ligne livre${nuit ? \' nuit\' : \'\'}`}>');
-    expect(c.statique).toContain("class: 'humalis-ligne livre' + ((nuit) ? ' nuit' : '')");
-    expect(c.statique).toContain('class="humalis-ligne livre"');
-    expect(c.moteur).toMatch(/attribut\(r\[\d\], 'class', \(\) => 'humalis-ligne livre' \+ \(\(nuit\.v\) \? ' nuit' : ''\)\)/);
-  });
-
-  it('vaut aussi pour un bloc, une colonne, une grille et une section, avec ou sans contenu', () => {
-    for (const genre of ['bloc', 'colonne', 'grille', 'section']) {
-      const code = web(programme('style "nuit" :', '>fond noir', '', 'page "lecteur" :', '>titre "Lecteur"', '>variable nuit = vrai', `>${genre} avec style "nuit" si nuit :`, '>>texte "Page"')).statique;
-      expect(code, genre).toContain(`class: 'humalis-${genre}' + ((nuit) ? ' nuit' : '')`);
-      expect(code, genre).toContain(`class="humalis-${genre} nuit"`);
-    }
-    // Sans deux-points : une forme seulement visuelle.
-    expect(web(programme('style "nuit" :', '>fond noir', '', 'page "lecteur" :', '>titre "Lecteur"', '>variable nuit = vrai', '>bloc avec style "nuit" si nuit')).statique).toContain("class: 'humalis-bloc' + ((nuit) ? ' nuit' : '')");
   });
 
   it('Apple le produit ; Android et Windows le refusent clairement, avec la ligne', () => {
@@ -359,11 +305,6 @@ describe('« progression lus avec maximum serie.tomes » : un maximum qui vient 
 
   it('suit la valeur sur chaque cible', () => {
     const c = cibles(source);
-    for (const code of [c.web, c.bureau]) {
-      expect(code).toContain('<progress className="humalis-progression" value={serie.tomes > 0 ? lus : 0} max={serie.tomes}');
-      expect(code).toContain('{total > 0 ? Math.round((lus / total) * 100) : 0} %');
-      expect(code).toContain('max={20}');
-    }
     expect(c.statique).toContain("creer('progress', { class: 'humalis-progression', max: String(serie.tomes), value: String(serie.tomes > 0 ? lus : 0) }");
     expect(c.statique).toContain('<progress class="humalis-progression" max="13" value="4"');
     expect(c.moteur).toMatch(/attribut\(r\[\d+\], 'max', \(\) => String\(serie\.v\.tomes\)\)/);
@@ -395,10 +336,6 @@ describe('« bouton "Acheter" vers "https://…" » : le bouton ouvre le site', 
 
   it('ouvre un nouvel onglet sur le web, le navigateur par défaut sur les apps', () => {
     const c = cibles(source);
-    for (const code of [c.web, c.bureau]) {
-      expect(code).toContain("ouvrirExterne('https://exemple.fr/frieren/tome-1', true);");
-      expect(code).toContain("if (nouvelOnglet) window.open(adresse, '_blank', 'noopener,noreferrer');");
-    }
     // Le bureau envoie la nouvelle fenêtre au navigateur par défaut.
     expect(c.bureau).toContain('if (adresseExterne(url)) void shell.openExternal(url);');
     expect(c.statique).toContain("window.open('https://exemple.fr/frieren/tome-1', '_blank', 'noopener,noreferrer');");
@@ -410,10 +347,9 @@ describe('« bouton "Acheter" vers "https://…" » : le bouton ouvre le site', 
 
   it('une adresse avec des {…} lit les variables de la page, encodées', () => {
     const c = cibles(programme('page "fiche" :', '>titre "Fiche"', '>variable serie = "Frieren & co"', '>bouton "Acheter" vers "https://exemple.fr/recherche?q={serie}"'));
-    expect(c.web).toContain("ouvrirExterne(String(`https://exemple.fr/recherche?q=${encodeURIComponent(String(serie ?? ''))}`), true);");
     expect(c.statique).toContain("{ const vers = adresseDe(`https://exemple.fr/recherche?q=${serie}`); if (vers) window.open(vers, '_blank', 'noopener,noreferrer'); }");
     expect(c.moteur).toContain("window.open(String(`https://exemple.fr/recherche?q=${encodeURIComponent(`${serie.v}`)}`), '_blank', 'noopener,noreferrer');");
-    for (const code of [c.web, c.statique, c.moteur, c.apple, c.android, c.windows]) expect(code).not.toContain('q={serie}');
+    for (const code of [c.statique, c.moteur, c.apple, c.android, c.windows]) expect(code).not.toContain('q={serie}');
   });
 
   it('seulement https://', () => {

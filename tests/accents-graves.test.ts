@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 
 // Le code dans une phrase entre accents graves, comme dans toutes les documentations :
 // « Écris `titre "Bonjour"` » revient à « Écris {code "titre "Bonjour""} » (décision du mainteneur).
@@ -32,7 +32,11 @@ describe('le code entre accents graves', () => {
     const avecCode = compiler('langues :\n    francais\n    anglais\n\npage "a" :\n    titre "A" en anglais "A"\n    texte "Écris {code "titre "Bonjour""}." en anglais "Write {code "titre "Hello""}."\n');
     expect(avecAccents.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const options = { nom: 'a', source: 'a.humalis', adresse: 'https://exemple.test' };
-    expect(genererProjetWeb(avecAccents.application!, options).get('src/pages/A.tsx')).toBe(genererProjetWeb(avecCode.application!, options).get('src/pages/A.tsx'));
+    const avecAccentsProduit = genererProjetMoteur(avecAccents.application!, options);
+    const avecCodeProduit = genererProjetMoteur(avecCode.application!, options);
+    expect(avecAccentsProduit.get('index.html')).toContain('<code');
+    expect(avecAccentsProduit.get('index.html')).toBe(avecCodeProduit.get('index.html'));
+    expect(avecAccentsProduit.get('src/couches/a.js')).toBe(avecCodeProduit.get('src/couches/a.js'));
   });
 });
 

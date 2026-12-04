@@ -31,7 +31,6 @@
     "typecheck": "tsc --noEmit",
     "essai:web": "node scripts/essai-web.mjs",
     "essai:editeur": "node scripts/essai-editeur.mjs",
-    "essai:react-hote": "node scripts/essai-react-hote.mjs",
     "essai:serveur": "node scripts/essai-serveur.mjs",
     "essai:lien": "node scripts/essai-lien.mjs",
     "essai:windows": "node scripts/essai-windows.mjs",

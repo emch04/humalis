@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { stripTypeScriptTypes } from 'node:module';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur, VERSIONS_SERVEUR } from '../src/cibles/serveur/projet.js';
-import { genererProjetWeb, VERSIONS } from '../src/cibles/web/projet.js';
+import { VERSIONS } from '../src/cibles/web/projet.js';
 import { programme } from './analyse/aide.js';
 
 // Les packs @astratra branchés sur ce que Humalis produit : tout s'active par variables d'environnement.
@@ -48,7 +48,6 @@ const application = (source: string) => {
   return resultat.application!;
 };
 const serveurDe = (source: string) => genererProjetServeur(application(source).serveurs[0], { nom: 'boutique', source: 'boutique.humalis' });
-const webDe = (source: string) => genererProjetWeb(application(source), { nom: 'boutique', source: 'boutique.humalis' });
 
 /** Exécute un fichier produit sans dépendance : ses types retirés, chargé comme un module. */
 async function executer<T>(code: string): Promise<T> {
@@ -212,155 +211,4 @@ describe('la borne absolue de la session', () => {
   });
 });
 
-describe('le site produit', () => {
-  it('une application avec serveur n’a pas de surveillance intégrée', () => {
-    const fichiers = webDe(VITRINE);
-    expect(JSON.parse(fichiers.get('package.json')!).dependencies['@astratra/centrale']).toBeUndefined();
-    expect(fichiers.has('src/humalis/centrale.ts')).toBe(false);
-    expect(fichiers.get('src/main.tsx')).not.toContain('centrale');
-  });
-
-  it('un site statique n’a ni surveillance ni renouvellement : aucune dépendance en plus', () => {
-    const fichiers = webDe(STATIQUE);
-    const dependances = JSON.parse(fichiers.get('package.json')!).dependencies;
-    expect(dependances['@astratra/centrale']).toBeUndefined();
-    expect(dependances['@astratra/client']).toBeUndefined();
-    expect(fichiers.has('src/humalis/centrale.ts')).toBe(false);
-    expect(fichiers.has('src/humalis/renouveler.ts')).toBe(false);
-    expect(fichiers.get('src/main.tsx')).not.toContain('centrale');
-    expect(fichiers.get('LISEZMOI.md')).not.toContain('VITE_CENTRALE');
-  });
-
-  it('un site sans session n’a pas le renouvellement, et dit « connectez-vous » sur un 401', () => {
-    const fichiers = webDe(VITRINE);
-    expect(fichiers.has('src/humalis/renouveler.ts')).toBe(false);
-    expect(JSON.parse(fichiers.get('package.json')!).dependencies['@astratra/client']).toBeUndefined();
-    expect(fichiers.get('src/humalis/serveur.ts')).toContain("if (reponse.status === 401) throw new Error('Connectez-vous pour continuer.');");
-  });
-
-  it('un site avec une session passe chaque appel par le renouvellement', () => {
-    const fichiers = webDe(ADMIN);
-    expect(JSON.parse(fichiers.get('package.json')!).dependencies['@astratra/client']).toBe(VERSIONS.client);
-    const serveur = fichiers.get('src/humalis/serveur.ts')!;
-    expect(serveur).toContain('const reponse = await avecSession(() => (lecture ?');
-    const session = fichiers.get('src/humalis/session.tsx')!;
-    expect(session).toContain("avecSession(() => fetch(BASE + '/auth/me'");
-    expect(session).toContain('surFinDeSession(');
-    // Aucun jeton dans la page : le cookie HttpOnly fait tout.
-    expect(fichiers.get('src/humalis/renouveler.ts')).not.toContain('refreshToken');
-    // La garde d'une page réservée renvoie vers la connexion dès que la session tombe.
-    expect(fichiers.get('src/humalis/reservee.tsx')).toContain('<Navigate to={sinon} replace');
-  });
-});
-
-/** Le double du pack @astratra/client, pour exécuter renouveler.ts ici : vol unique, relecture une fois, seul un refus ferme. */
-const DOUBLE_DU_PACK = `
-class SessionExpiredError extends Error {}
-function createSessionClient({ request, refresh }) {
-  let enCours = null;
-  return {
-    async call(chemin, init) {
-      try {
-        return await request(chemin, init);
-      } catch (erreur) {
-        if (erreur.status !== 401) throw erreur;
-        enCours ??= Promise.resolve().then(refresh).finally(() => { enCours = null; });
-        try {
-          await enCours;
-        } catch (refus) {
-          if (![400, 401, 403].includes(refus.status)) throw refus;
-          throw new SessionExpiredError();
-        }
-        return request(chemin, init);
-      }
-    },
-  };
-}
-`;
-
-describe('le renouvellement dans la page', () => {
-  interface Module {
-    avecSession: (lancer: () => Promise<Response>) => Promise<Response>;
-    tracer: (oui: boolean) => void;
-    surFinDeSession: (rappel: () => void) => () => void;
-    SessionFinie: new (...a: unknown[]) => Error & { expiree: boolean; dejaDite: boolean };
-  }
-  let stockage: Map<string, string>;
-
-  const charger = async (): Promise<Module> => {
-    const code = webDe(ADMIN)
-      .get('src/humalis/renouveler.ts')!
-      .replace("import { createSessionClient, SessionExpiredError } from '@astratra/client';", DOUBLE_DU_PACK)
-      .replace("import.meta.env.VITE_HUMALIS_SERVEUR ?? ''", "''");
-    return executer<Module>(code);
-  };
-
-  beforeEach(() => {
-    stockage = new Map();
-    vi.stubGlobal('localStorage', { getItem: (c: string) => stockage.get(c) ?? null, setItem: (c: string, v: string) => stockage.set(c, v), removeItem: (c: string) => stockage.delete(c) });
-  });
-
-  it('renouvelle puis relance une fois ; plusieurs requêtes refusées, un seul renouvellement', async () => {
-    const { avecSession } = await charger();
-    let valide = false;
-    const renouvellements = vi.fn(async () => {
-      valide = true;
-      return new Response('{}', { status: 200 });
-    });
-    vi.stubGlobal('fetch', renouvellements);
-    const lancer = async () => new Response(valide ? 'ok' : '', { status: valide ? 200 : 401 });
-    const reponses = await Promise.all([avecSession(lancer), avecSession(lancer), avecSession(lancer)]);
-    expect(reponses.map((r) => r.status)).toEqual([200, 200, 200]);
-    expect(renouvellements).toHaveBeenCalledTimes(1);
-    expect(renouvellements).toHaveBeenCalledWith('/auth/refresh', { method: 'POST', credentials: 'same-origin' });
-  });
-
-  it('session expirée : le message clair une seule fois, la page prévenue, la trace effacée', async () => {
-    const { avecSession, tracer, surFinDeSession, SessionFinie } = await charger();
-    tracer(true);
-    vi.stubGlobal('fetch', async () => new Response('', { status: 401 }));
-    const prevenue = vi.fn();
-    surFinDeSession(prevenue);
-    const lancer = async () => new Response('', { status: 401 });
-    const erreurs = await Promise.all([avecSession(lancer).catch((e) => e), avecSession(lancer).catch((e) => e)]);
-    expect(erreurs[0]).toBeInstanceOf(SessionFinie);
-    expect(erreurs[0].message).toBe('Votre session a expiré. Connectez-vous de nouveau.');
-    expect(erreurs[0].expiree).toBe(true);
-    // La seconde requête du même instant ne répète pas le message.
-    expect(erreurs[1].dejaDite).toBe(true);
-    expect(prevenue).toHaveBeenCalled();
-    expect(stockage.size).toBe(0);
-  });
-
-  it('un visiteur qui ne s’est jamais connecté : « connectez-vous », pas « expirée »', async () => {
-    const { avecSession } = await charger();
-    vi.stubGlobal('fetch', async () => new Response('', { status: 401 }));
-    const erreur = await avecSession(async () => new Response('', { status: 401 })).catch((e) => e);
-    expect(erreur.message).toBe('Connectez-vous pour continuer.');
-    expect(erreur.expiree).toBe(false);
-  });
-
-  it('une coupure du réseau ne ferme pas la session', async () => {
-    const { avecSession, tracer, surFinDeSession, SessionFinie } = await charger();
-    tracer(true);
-    vi.stubGlobal('fetch', async () => {
-      throw new TypeError('réseau coupé');
-    });
-    const prevenue = vi.fn();
-    surFinDeSession(prevenue);
-    const erreur = await avecSession(async () => new Response('', { status: 401 })).catch((e) => e);
-    expect(erreur).not.toBeInstanceOf(SessionFinie);
-    expect(prevenue).not.toHaveBeenCalled();
-    expect(stockage.size).toBe(1);
-  });
-
-  it('une limite atteinte (429) ne ferme pas la session non plus, et ne montre pas un mot technique', async () => {
-    const { avecSession, tracer, SessionFinie } = await charger();
-    tracer(true);
-    vi.stubGlobal('fetch', async () => new Response('', { status: 429 }));
-    const erreur = await avecSession(async () => new Response('', { status: 401 })).catch((e) => e);
-    expect(erreur).not.toBeInstanceOf(SessionFinie);
-    expect(erreur.message).toBe("Le serveur n'a pas répondu.");
-  });
-});
 

@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -69,12 +68,6 @@ const BOUTIQUE = programme(
 );
 
 describe('comparaisons en français courant — les cibles', () => {
-  it('web : >, < et !==', () => {
-    const page = genererProjetWeb(compiler(BOUTIQUE).application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' }).get('src/pages/Boutique.tsx')!;
-    expect(page).toContain('stock > 2');
-    expect(page).toContain('stock !== 0');
-    expect(page).toContain('stock < 1');
-  });
 
   it('site statique : le HTML de départ est déjà juste', () => {
     const html = genererProjetStatique(compiler(BOUTIQUE).application!, { nom: 'a', source: 'a.humalis' }).get('index.html')!;

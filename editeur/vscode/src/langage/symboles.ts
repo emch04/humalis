@@ -11,7 +11,7 @@ import type { Index, Symbole } from './portees.js';
 export type GenreSymboleDocument =
   | 'page'
   | 'composant'
-  | 'composantReact'
+  | 'composantExterne'
   | 'serveur'
   | 'donnee'
   | 'champ'
@@ -68,7 +68,7 @@ export function symbolesDuDocument(index: Index): SymboleDocument[] {
   const de = (genre: Symbole['genre']) => ici.filter((s) => s.genre === genre);
   const resultat: SymboleDocument[] = [
     ...de('partagee').map((s) => vers(s, 'variable', [], false)),
-    ...de('composantReact').map((s) => vers(s, 'composantReact', [], false)),
+    ...de('composantExterne').map((s) => vers(s, 'composantExterne', [], false)),
     ...de('composant').map((c) =>
       vers(
         c,

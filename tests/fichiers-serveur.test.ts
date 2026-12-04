@@ -3,7 +3,6 @@ import { compiler } from '../src/compilateur.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import type { Action } from '../src/ri/types.js';
@@ -217,9 +216,6 @@ describe('le lecteur : « t.fichier.pages » et l’adresse d’une page', () =>
     const a = compile(LECTEUR);
     const options = { nom: 'essai', source: 'essai.humalis' };
     const tout = (fichiers: Map<string, string>) => [...fichiers.values()].join('\n');
-    const web = tout(genererProjetWeb(a, { ...options, adresse: 'https://essai.test' }));
-    expect(web).toContain('fichier: { nom: string; type: string; taille: number; pages: number; adresse: string }');
-    expect(web).toMatch(/\/pages\//);
     expect(tout(genererProjetMoteur(a, options))).toMatch(/\.pages/);
     expect(tout(genererProjetDesktop(a, options))).toMatch(/\.pages/);
     for (const produit of [genererProjetApple(a, options), genererProjetAndroid(a, options), genererProjetWindows(a, options)]) {
@@ -230,20 +226,14 @@ describe('le lecteur : « t.fichier.pages » et l’adresse d’une page', () =>
 });
 
 describe('les cibles', () => {
-  it('web, moteur et bureau envoient le fichier et les champs au serveur du projet', () => {
+  it('le moteur et le bureau envoient le fichier et les champs au serveur du projet', () => {
     const a = compile(MEDIAS);
     const tout = (fichiers: Map<string, string>) => [...fichiers.values()].join('\n');
     const options = { nom: 'essai', source: 'essai.humalis' };
-    const web = tout(genererProjetWeb(a, { ...options, adresse: 'https://essai.test' }));
-    expect(web).toContain(`televerser(choisi, '/api/tomes', { champ: 'fichier', champs: { 'serie': 'Frieren', 'numero': 1 }`);
-    expect(web).toContain('SERVEUR_DU_PROJET');
-    // Sans source déclarée, l'envoi ne lit rien de sources.ts, qui n'est pas écrit.
-    expect(web).not.toContain("from './sources'");
-    expect(web).toContain('fichier: { nom: string; type: string; taille: number; pages: number; adresse: string }');
     const moteur = tout(genererProjetMoteur(a, options));
     expect(moteur).toMatch(/televerser\(.*, ["']\/api\/tomes["'], \{ champ: ["']fichier["'], champs: \{ ["']serie["']: ["']Frieren["'], ["']numero["']: 1 \}/);
     const bureau = tout(genererProjetDesktop(a, options));
-    expect(bureau).toContain(`televerser(choisi, '/api/tomes'`);
+    expect(bureau).toMatch(/televerser\(.*, ["']\/api\/tomes["']/);
   });
 
   it('Apple envoie au serveur du projet (tests/apple-envoi-fichier.test.ts)', () => {

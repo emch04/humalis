@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
@@ -81,7 +81,7 @@ describe('mouvement précis — l’analyse', () => {
 });
 
 describe('mouvement précis — le web', () => {
-  const fichiers = genererProjetWeb(compile(PRECIS), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
+  const fichiers = genererProjetMoteur(compile(PRECIS), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
   const css = tout(fichiers);
   it('les classes du délai, de la distance et du ressort sont posées', () => {
     expect(css).toContain('humalis-delai-100ms');

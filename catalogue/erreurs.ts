@@ -2365,7 +2365,7 @@ page "accueil" :
 `),
     'se déclare en haut du fichier'),
   e('composant-inconnu', 'sens', 'Un composant qui n’est déclaré nulle part',
-    'Un mot qui commence par une majuscule, en tête de ligne, est un composant. Humalis doit savoir d’où il vient : d’un fichier React (« utiliser composant ») ou d’un composant écrit en Humalis (« composant "…" : »).',
+    'Un mot qui commence par une majuscule, en tête de ligne, est un composant. Humalis doit savoir d’où il vient : d’un composant écrit en Humalis (« composant "…" : »), d’un module JavaScript (« utiliser module ») ou d’une vue écrite à la main (« utiliser composant … sur apple … »).',
     'Déclare le composant en haut du fichier, ou corrige son nom.',
     p(`
 page "accueil" :
@@ -2379,7 +2379,7 @@ composant "Fiche" :
 page "accueil" :
     Fiche avec nom "Livre"
 `),
-    'n\'est pas déclaré. Ajoutez en haut du fichier'),
+    'n\'est pas déclaré. Écrivez-le en haut du fichier'),
   e('composant-dans-evenement', 'sens', 'Un composant créé dans un événement',
     'Comme un élément, un composant fait partie de la page : il ne peut pas apparaître seulement quand l’utilisateur clique.',
     'Place le composant dans la page. Pour le montrer plus tard, donne-lui un nom et utilise montrer.',
@@ -4730,7 +4730,7 @@ page "accueil" :
 `),
     "n'existe dans aucune page"),
   e("page-composant-meme-nom", "sens", "Une page et un composant qui auraient le même nom",
-    "Une page devient un composant React nommé comme elle : la page « bac_a_sable » s’appelle BacASable dans le code produit. Un composant du même nom serait caché par la page qui l’affiche.",
+    "Dans le code produit, une page prend un nom de composant tiré du sien : la page « bac_a_sable » s’appelle BacASable. Un composant du même nom serait caché par la page qui l’affiche.",
     "Renomme le composant (ou la page).",
     p(`
 composant "Carte" :

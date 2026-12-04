@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { MESSAGES, geometrieEnLangues, messageEnLangues } from '../src/i18n/messages.js';
 import { programme } from './analyse/aide.js';
@@ -140,36 +140,6 @@ describe('langues des options — le code produit', () => {
   };
   const OPTIONS = { nom: 'rey', adresse: 'http://localhost', source: 'fleuve.humalis' };
 
-  it('le web écrit t({ fr, en }) pour chaque texte d’option', () => {
-    const page = genererProjetWeb(application(), OPTIONS).get('src/pages/Accueil.tsx')!;
-    for (const attendu of [
-      "description={t({ fr: 'Les ventes montent.', en: 'Sales go up.' })}",
-      "nom: t({ fr: 'Ventes', en: 'Sales' })",
-      "nom: t({ fr: 'Achats', en: 'Purchases' })",
-      "etiquettes={[t({ fr: 'Lun', en: 'Mon' }), t({ fr: 'Mar', en: 'Tue' })]}",
-      "aria-label={t({ fr: 'Un extrait', en: 'An excerpt' })}",
-      "<summary>{t({ fr: 'Lire la transcription', en: 'Read the transcript' })}</summary><p>{t({ fr: 'Bonjour', en: 'Hello' })}</p>",
-      "alt={t({ fr: 'Notre logo', en: 'Our logo' })}",
-      "aria-label={t({ fr: 'Favori', en: 'Favourite' })}",
-      "placeholder={t({ fr: 'Votre nom', en: 'Your name' })}",
-      '<option value="">{t({ fr: \'Choisir\', en: \'Pick\' })}</option>',
-      "titre={t({ fr: 'Graphique en courbe', en: 'Line chart' })}",
-      "nomEtiquettes={t({ fr: 'Libellé', en: 'Label' })}",
-      "nom: t({ fr: 'Valeur', en: 'Value' })",
-    ]) {
-      expect(page).toContain(attendu);
-    }
-    // Le titre de l’onglet porte le nom du site, dans la langue.
-    expect(page).toContain("t({ fr: ' | Le Fleuve', en: ' | The River' })");
-    expect(page).toContain("t({ fr: 'Cuisine du fleuve, tous les soirs.', en: 'River cooking, every evening.' })");
-  });
-
-  it('le nom d’un fichier son ne se traduit jamais', () => {
-    const page = genererProjetWeb(application(), OPTIONS).get('src/pages/Accueil.tsx')!;
-    expect(page).toContain('src="/audio/extrait.wav"');
-    expect(page).not.toContain("t({ fr: 'extrait.wav'");
-  });
-
   it('le site statique écrit les mêmes versions, dont le titre du graphique et la transcription', () => {
     const fichiers = genererProjetStatique(application(), { nom: 'rey', source: 'fleuve.humalis' });
     const page = fichiers.get('pages/accueil.js')!;
@@ -191,41 +161,6 @@ describe('langues des options — le code produit', () => {
     expect(graphique).toContain("humalis.t({ fr: 'Aucune donnée à afficher.', en: 'No data to display.' })");
     expect(graphique).toContain('humalis.formaterArgent(valeur, devise, humalis.langue())');
     expect(graphique).toContain('REGION_GRAPHIQUE');
-  });
-
-  it('le web traduit le graphique et le choix de fichier (messages, tailles, types)', () => {
-    const source = `${PROGRAMME}    variable photo = rien\n    fichier "Choisir une photo" en anglais "Choose a photo" dans photo accepte images avec maximum 5 Mo\n`;
-    const r = compiler(source);
-    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const fichiers = genererProjetWeb(r.application!, OPTIONS);
-    const page = fichiers.get('src/pages/Accueil.tsx')!;
-    expect(page).toContain("libelle={t({ fr: 'Choisir une photo', en: 'Choose a photo' })}");
-    const graphique = fichiers.get('src/humalis/graphique.tsx')!;
-    expect(graphique).toContain("{t({ fr: 'Voir les données', en: 'View the data' })}");
-    expect(graphique).toContain("{t({ fr: 'Les données du graphique', en: 'The chart data' })}");
-    expect(graphique).toContain("{t({ fr: 'Aucune donnée à afficher.', en: 'No data to display.' })}");
-    expect(graphique).toContain('formaterArgent(valeur, devise, langueActuelle())');
-    const geometrie = fichiers.get('src/humalis/graphique-geometrie.js')!;
-    expect(geometrie).toContain(`REGION_GRAPHIQUE = ({"fr":"fr-FR","en":"en-US","es":"es-ES","pt":"pt-PT","sw":"sw","ln":"fr-FR"})[config.langue] || 'fr-FR';`);
-    expect(geometrie).not.toContain("toLocaleString('fr-FR'");
-    expect(fichiers.get('src/humalis/graphique-geometrie.d.ts')).toContain('langue?: string;');
-    const choix = fichiers.get('src/humalis/choix-fichier.tsx')!;
-    expect(choix).toContain("t({ fr: ' Mo', en: ' MB' })");
-    expect(choix).toContain("toLocaleString(t({ fr: 'fr-FR', en: 'en-US' })");
-    expect(choix).toContain("get images() {\n    return t({ fr: 'une image', en: 'an image' });");
-    expect(choix).toContain('is too large: ${ecrireTaille(fichier.size)}, the maximum is ${ecrireTaille(maximum)}.');
-    expect(choix).toContain('useLangue();');
-  });
-
-  it('l’envoi d’un fichier traduit ses messages', () => {
-    const source = `${PROGRAMME}    variable photo = rien\n    variable envoi = 0\n    fichier "Choisir une photo" en anglais "Choose a photo" dans photo accepte images\n    bouton "Envoyer" en anglais "Send"\n    quand l'utilisateur clique sur "Envoyer" :\n        envoyer fichier photo vers "api/photos" de la source "boutique" en corps brut suivi dans envoi\n`;
-    // Les langues doivent rester en haut du fichier : la source vient après.
-    const ordonne = source.replace('page "accueil" :', 'source "boutique" :\n    adresse "http://localhost:3000"\n    route "api/photos" :\n        creer photo\n    donnee photo :\n        fichier : texte\n\npage "accueil" :');
-    const r = compiler(ordonne);
-    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const televerser = genererProjetWeb(r.application!, OPTIONS).get('src/humalis/televerser.ts')!;
-    expect(televerser).toContain("t({ fr: 'Ce fichier est trop gros pour le serveur.', en: 'This file is too large for the server.' })");
-    expect(televerser).toContain("t({ fr: 'Choisissez d\\'abord un fichier.', en: 'Choose a file first.' })");
   });
 
   it('chaque message ajouté est en deux langues différentes, et la table sait les retrouver', () => {
@@ -252,13 +187,12 @@ describe('langues des options — sans bloc « langues », le code produit ne ch
   it('ni t(), ni useLangue, ni langueActuelle dans aucun fichier produit', () => {
     const r = compiler(SANS);
     expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const web = genererProjetWeb(r.application!, { nom: 'rey', adresse: 'http://localhost', source: 'fleuve.humalis' });
+    const web = genererProjetMoteur(r.application!, { nom: 'rey', adresse: 'http://localhost', source: 'fleuve.humalis' });
     const statique = genererProjetStatique(r.application!, { nom: 'rey', source: 'fleuve.humalis' });
     for (const fichiers of [web, statique]) {
       const traces = [...fichiers.entries()].filter(([, c]) => /\bt\(\{|useLangue|langueActuelle|REGION_GRAPHIQUE|humalis\.langue/.test(c)).map(([n]) => n);
       expect(traces).toEqual([]);
     }
-    expect(web.get('src/humalis/graphique.tsx')).toContain('<summary>Voir les données</summary>');
-    expect(web.get('src/humalis/graphique-geometrie.js')).toContain("toLocaleString('fr-FR'");
+    expect([...web.values()].join('\n')).toContain("toLocaleString('fr-FR'");
   });
 });

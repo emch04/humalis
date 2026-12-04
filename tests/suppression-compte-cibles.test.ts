@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { pourLaCible } from '../src/ri/plateforme.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
@@ -52,7 +51,7 @@ const fonction = (code: string, debut: string, longueur = 1600) => {
 
 const CIBLES = {
   moteur: (avec: boolean) => tout(genererProjetMoteur(application(avec), options)),
-  react: (avec: boolean) => tout(genererProjetWeb(application(avec), { ...options, adresse: 'https://carnet.test' })),
+  react: (avec: boolean) => tout(genererProjetMoteur(application(avec), { ...options, adresse: 'https://carnet.test' })),
   statique: (avec: boolean) => tout(genererProjetStatique(application(avec), options)),
   apple: (avec: boolean) => natif(genererProjetApple(pourLaCible(application(avec), 'apple'), options)),
   android: (avec: boolean) => natif(genererProjetAndroid(pourLaCible(application(avec), 'android'), options)),
@@ -70,19 +69,6 @@ describe('« supprimer mon compte » sur les six cibles', () => {
     expect(f).toContain("globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));");
     expect(f).toContain('await relireSession();');
     expect(CIBLES.moteur(false)).toContain('await utilisateur.supprimerMonCompte(undefined, true)');
-  });
-
-  it('React : l’appel, puis la même fin de session que « se deconnecter »', () => {
-    const code = CIBLES.react(true);
-    expect(code).toContain('await utilisateur.supprimerMonCompte(String(champMotDePasse), true)');
-    expect(code).toContain('supprimerMonCompte(motDePasse?: string, dansUnEssai?: boolean): Promise<boolean>;');
-    const f = fonction(code, 'async function supprimerMonCompte(');
-    expect(f).toContain("fetch(BASE + '/auth/suppression-compte'");
-    expect(f).toContain('JSON.stringify(motDePasse === undefined ? {} : { motDePasse })');
-    expect(f).toContain("corps?.erreur ?? \"le compte n'a pas été supprimé\"");
-    expect(f).toContain("window.dispatchEvent(new CustomEvent('humalis:deconnexion'));");
-    expect(f).toContain('await relire();');
-    expect(CIBLES.react(false)).toContain('await utilisateur.supprimerMonCompte(undefined, true)');
   });
 
   it('statique : l’appel, puis la même fin de session que « se deconnecter »', () => {
