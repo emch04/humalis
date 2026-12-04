@@ -1,0 +1,21 @@
+theme :
+    couleur marque "#be185d"
+    mode clair
+
+style :
+    body { background: #fdf2f6; }
+    .carte { max-width: 480px; margin: 2.5rem auto; padding: 2rem; background: #fff; border-radius: 1.25rem; box-shadow: 0 12px 32px rgb(190 24 93 / 0.10); }
+    .carte input, .carte textarea { width: 100%; padding: 0.7rem 0.8rem; border: 1px solid #e7d3dc; border-radius: 0.6rem; font: inherit; box-sizing: border-box; }
+    .carte button { width: 100%; margin-top: 0.5rem; padding: 0.8rem; border: 0; border-radius: 0.6rem; font-weight: 700; }
+
+page "contact" :
+    bloc avec style "carte" :
+        titre "Nous écrire" avec couleur marque
+        texte "Réponse sous 24 heures."
+        formulaire "message" :
+            champ "Nom" avec obligatoire
+            champ email "Email" avec obligatoire
+            champ texte long "Message"
+            bouton "Envoyer" avec fond marque et texte blanc
+    quand le formulaire "message" est soumis :
+        afficher reussite "Message envoyé"

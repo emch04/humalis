@@ -733,6 +733,8 @@ export class GenerateurMoteur extends GenerateurPage {
             this.avecHors(['raison'], () => this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modif));
           });
         }
+        // Dans la soumission d'un formulaire, comme sur le site statique : après un échec, les champs restent remplis.
+        if (this.echecs) e.ligne(`if (${raison} !== undefined) return;`);
         return true;
       }
       default:

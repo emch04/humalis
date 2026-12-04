@@ -1,9 +1,7 @@
 # Site public de Humalis : le fichier principal. Il porte le site, les traductions, le thème et les
 # langues, puis rassemble les autres fichiers : l'en-tête et le pied (commun/), une page par fichier
-# (pages/). Les classes CSS donnent la mise en page ; seul l'éditeur du bac à sable utilise React.
+# (pages/). Les classes CSS donnent la mise en page.
 utiliser style "./site.css"
-utiliser composant "EditeurHumalis" depuis "./composants/EditeurHumalis"
-utiliser composant "FormulaireSignalement" depuis "./composants/FormulaireSignalement"
 utiliser fichier "./commun/entete.humalis"
 utiliser fichier "./commun/pied.humalis"
 utiliser fichier "./pages/accueil.humalis"

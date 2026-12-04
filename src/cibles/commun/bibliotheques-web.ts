@@ -130,8 +130,11 @@ export function fonctionBibliothequeJs(f: FonctionRI, nomJs: (nom: string) => st
 `;
 }
 
-/** Le chargement d'une adresse du site : jamais regroupé par l'assembleur (Vite), lu tel quel par le navigateur. */
-export const chargerDuSiteJs = (adresse: string): string => `() => { const adresse = ${JSON.stringify(adresse)}; return import(/* @vite-ignore */ adresse); }`;
+/**
+ * Le chargement d'une adresse du site : jamais regroupé par l'assembleur (Vite), lu tel quel par le navigateur. L'adresse
+ * est rendue complète (avec l'origine du site) : le serveur de développement laisse ainsi un fichier de public/ tel quel.
+ */
+export const chargerDuSiteJs = (adresse: string): string => `() => { const adresse = new URL(${JSON.stringify(adresse)}, location.href).href; return import(/* @vite-ignore */ adresse); }`;
 
 /** L'outil des pages : charge une bibliothèque une fois, appelle sa fonction, vérifie ce qu'elle rend. */
 export const BIBLIOTHEQUES_WEB_JS = `

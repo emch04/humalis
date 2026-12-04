@@ -862,7 +862,7 @@ ${tablePages}
     addEventListener('pagehide', () => {
       page.garder?.();
       // Plus rien ne tourne quand on quitte la page.
-      for (const annuler of [...minuteries]) annuler();
+      for (const annuler of [...minuteriesEnCours]) annuler();
       for (const m of page.minuteries ?? []) m.annuler = undefined;
     });
 ${

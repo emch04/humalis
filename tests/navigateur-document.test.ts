@@ -62,6 +62,12 @@ describe('compilerEnDocument', () => {
     expect(document).toContain('<\\/script><script>alert(1)<\\/script>');
   });
 
+  it('quitter l’aperçu n’appelle pas une minuterie inconnue (minuteriesEnCours)', () => {
+    const { document } = compilerEnDocument('page "a" :\n    titre "A"\n');
+    expect(document).not.toContain('[...minuteries]');
+    expect(document).toContain('[...minuteriesEnCours]');
+  });
+
   it('un programme vide ou une erreur de syntaxe donne un message, jamais une exception', () => {
     expect(() => compilerEnDocument('')).not.toThrow();
     const { messages } = compilerEnDocument('page "a"\n');

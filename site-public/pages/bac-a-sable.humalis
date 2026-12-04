@@ -1,19 +1,109 @@
-# Le bac à sable : l'éditeur (composant React EditeurHumalis) et la suite.
+# Le bac à sable : on écrit du Humalis à gauche, le site produit apparaît à droite, les messages du compilateur
+# dessous. Le compilateur tourne dans le navigateur : il est chargé au premier appel depuis le site lui-même
+# (/navigateur.js, déposé avec le site à la publication), et l'aperçu s'affiche dans un cadre isolé.
+
+utiliser bibliotheque "compilateur" depuis web "/navigateur.js" :
+    fonction compiler_en_document avec source (texte) rend compilation depuis "compilerEnDocument"
+
+type message_compilateur :
+    ligne : nombre
+    texte : texte
+    erreur : booleen
+
+type compilation :
+    document : texte
+    messages : liste de message_compilateur
+
+utiliser texte "code_boutique" depuis "../exemples-bac/boutique.humalis"
+utiliser texte "code_compteur" depuis "../exemples-bac/compteur.humalis"
+utiliser texte "code_formulaire" depuis "../exemples-bac/formulaire.humalis"
+utiliser texte "code_restaurant" depuis "../exemples-bac/restaurant.humalis"
+utiliser texte "code_taches" depuis "../exemples-bac/taches.humalis"
+utiliser texte "code_bilingue" depuis "../exemples-bac/bilingue.humalis"
+
 
 page "bac_a_sable" a l'adresse "/bac-a-sable" avec filtre exemple :
     apercu :
         titre "Bac à sable" en anglais "Playground"
         description "Essaie Humalis dans ton navigateur : écris du code en français et vois le site apparaître au fil de la frappe." en anglais "Try Humalis in your browser: write code in French and watch the site appear as you type."
+    variable exemples_bac = [fiche avec id "boutique" et nom "Boutique" et nom_anglais "Shop" et code code_boutique, fiche avec id "compteur" et nom "Compteur" et nom_anglais "Counter" et code code_compteur, fiche avec id "formulaire" et nom "Formulaire" et nom_anglais "Form" et code code_formulaire, fiche avec id "restaurant" et nom "Restaurant" et nom_anglais "Restaurant" et code code_restaurant, fiche avec id "taches" et nom "Tâches" et nom_anglais "To-do list" et code code_taches, fiche avec id "bilingue" et nom "Bilingue" et nom_anglais "Bilingual" et code code_bilingue]
+    variable choisi = "boutique"
+    variable etat = "chargement"
+    variable resultat = compilation avec document "" et messages []
     ligne avec style "bac-entete" et animation montee :
         colonne avec style "bac-entete-texte" :
             texte "Rien à installer" en anglais "Nothing to install" avec style "eyebrow"
             titre "Bac à {accent "sable."}" en anglais "{accent "Playground."}" avec style "install-titre"
             texte "Écris du Humalis à gauche : le site apparaît à droite, au fil de la frappe. Choisis un exemple pour partir de quelque chose, ou efface tout et commence par une phrase." en anglais "Write Humalis on the left: the site appears on the right as you type. Pick an example to start from something, or clear everything and begin with one sentence." avec style "hero-intro"
         colonne avec style "bac-astuces" et animation montee au defilement et en cascade :
-            texte "Tab ajoute quatre espaces : c’est l’indentation de Humalis." en anglais "Tab adds four spaces: that is Humalis indentation." avec style "bac-astuce"
+            texte "Tab ajoute quatre espaces : c’est l’indentation de Humalis. Échap puis Tab sort de l’éditeur." en anglais "Tab adds four spaces: that is Humalis indentation. Escape then Tab leaves the editor." avec style "bac-astuce"
             texte "Les erreurs s’affichent sous l’éditeur, en français, avec la ligne." en anglais "Errors show below the editor, with the line number." avec style "bac-astuce"
             texte "Tout reste dans ton navigateur : ton code n’est envoyé nulle part." en anglais "Everything stays in your browser: your code is sent nowhere." avec style "bac-astuce"
-    EditeurHumalis avec exemple exemple
+    bloc avec style "bac" :
+        ligne avec style "bac-exemples" :
+            texte "Exemples" en anglais "Examples" avec style "bac-exemples-titre"
+            si langue est anglais :
+                pour chaque e dans exemples_bac :
+                    bouton e.nom_anglais avec nom "example" et enfonce si e.id est egal a choisi et style "bac-exemple"
+                    quand l'utilisateur clique sur "example" :
+                        changer choisi par e.id
+                        remplir champ "Ton code Humalis" avec e.code
+                        essayer :
+                            changer resultat par compiler_en_document(e.code)
+                            changer etat par "pret"
+                        si erreur :
+                            changer etat par "indisponible"
+            sinon :
+                pour chaque e dans exemples_bac :
+                    bouton e.nom avec nom "exemple" et enfonce si e.id est egal a choisi et style "bac-exemple"
+                    quand l'utilisateur clique sur "exemple" :
+                        changer choisi par e.id
+                        remplir champ "Ton code Humalis" avec e.code
+                        essayer :
+                            changer resultat par compiler_en_document(e.code)
+                            changer etat par "pret"
+                        si erreur :
+                            changer etat par "indisponible"
+        grille avec style "bac-panneaux" :
+            colonne avec style "bac-panneau bac-editeur" :
+                champ code "Ton code Humalis" en anglais "Your Humalis code" avec valeur code_boutique et style "bac-source"
+            colonne avec style "bac-panneau bac-resultat" :
+                texte "Aperçu" en anglais "Preview" avec style "bac-etiquette"
+                si etat est egal a "chargement" :
+                    texte "Chargement du compilateur…" en anglais "Loading the compiler…" avec style "bac-vide"
+                si etat est egal a "indisponible" :
+                    texte "Le compilateur n’a pas pu être chargé. Vérifie ta connexion, puis recharge la page." en anglais "The compiler could not be loaded. Check your connection, then reload the page." avec style "bac-vide"
+                si etat est egal a "pret" :
+                    si resultat.document est vide :
+                        texte "Corrige le code pour voir le résultat." en anglais "Fix the code to see the result." avec style "bac-vide"
+                    sinon :
+                        vue document resultat.document avec scripts et description "Aperçu du site produit par Humalis" en anglais "Preview of the site produced by Humalis" et style "bac-cadre"
+        colonne avec style "bac-messages" :
+            texte "Messages du compilateur" en anglais "Compiler messages" avec style "bac-etiquette"
+            si etat est egal a "pret" et resultat.messages est vide :
+                texte "Aucune erreur." en anglais "No errors." avec style "bac-ok" et annonce
+            pour chaque m dans resultat.messages :
+                si m.ligne est superieur a 0 :
+                    texte "Ligne {m.ligne} : {m.texte}" en anglais "Line {m.ligne}: {m.texte}" avec style "bac-message" et style "bac-erreur" si m.erreur et annonce
+                sinon :
+                    texte m.texte avec style "bac-message" et style "bac-erreur" si m.erreur et annonce
+    quand la page se charge :
+        si exemple n'est pas rien :
+            pour chaque e dans exemples_bac :
+                si e.id est egal a exemple :
+                    changer choisi par e.id
+                    remplir champ "Ton code Humalis" avec e.code
+        essayer :
+            changer resultat par compiler_en_document(champ "Ton code Humalis")
+            changer etat par "pret"
+        si erreur :
+            changer etat par "indisponible"
+    quand l'utilisateur arrete d'ecrire dans "Ton code Humalis" apres 250 millisecondes :
+        essayer :
+            changer resultat par compiler_en_document(champ "Ton code Humalis")
+            changer etat par "pret"
+        si erreur :
+            changer etat par "indisponible"
     bloc avec style "install-section" :
         colonne avec style "section-heading" :
             soustitre "Et maintenant ?" en anglais "What next?"
