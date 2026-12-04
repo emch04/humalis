@@ -48,7 +48,6 @@ internal class ElementXmlHumalis(val nom: String) {
 
 internal object XmlHumalis {
     private const val profondeurMaximale = 256
-    private val balisesSpeciales = Regex("""(?s)<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<!DOCTYPE""")
     private const val debutNom = """:A-Z_a-z\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{02FF}\x{0370}-\x{037D}\x{037F}-\x{1FFF}\x{200C}-\x{200D}\x{2070}-\x{218F}\x{2C00}-\x{2FEF}\x{3001}-\x{D7FF}\x{F900}-\x{FDCF}\x{FDF0}-\x{FFFD}\x{10000}-\x{EFFFF}"""
     private val nomValide = Regex("""[$debutNom][$debutNom.0-9\x{00B7}\x{0300}-\x{036F}\x{203F}-\x{2040}-]*""")
 
@@ -74,12 +73,49 @@ internal object XmlHumalis {
         if (!nomValide.matches(nom)) throw erreur(ligne, "nom XML invalide « $nom »")
     }
 
+    private fun verifierSansDoctype(texte: String, ligne: Double) {
+        var i = 0
+        while (i < texte.length) {
+            val debut = texte.indexOf('<', i)
+            if (debut < 0) return
+            if (texte.startsWith("<!--", debut)) {
+                val fin = texte.indexOf("-->", debut + 4)
+                if (fin < 0) return
+                i = fin + 3
+            } else if (texte.startsWith("<![CDATA[", debut)) {
+                val fin = texte.indexOf("]]>", debut + 9)
+                if (fin < 0) return
+                i = fin + 3
+            } else if (texte.startsWith("<?", debut)) {
+                val fin = texte.indexOf("?>", debut + 2)
+                if (fin < 0) return
+                i = fin + 2
+            } else if (texte.startsWith("<!DOCTYPE", debut)) {
+                throw erreur(ligne, "DOCTYPE est interdit en XML")
+            } else {
+                var j = debut + 1
+                var guillemet: Char = '\u0000'
+                while (j < texte.length) {
+                    val c = texte[j]
+                    if (guillemet != '\u0000') {
+                        if (c == guillemet) guillemet = '\u0000'
+                    } else if (c == '"' || c == '\'') {
+                        guillemet = c
+                    } else if (c == '>') {
+                        j++
+                        break
+                    }
+                    j++
+                }
+                i = j
+            }
+        }
+    }
+
     fun lire(valeur: Any?, ligne: Double): ElementXmlHumalis {
         val texte = chaine(valeur, ligne)
         verifierTexte(texte, ligne)
-        if (balisesSpeciales.findAll(texte).any { it.value == "<!DOCTYPE" }) {
-            throw erreur(ligne, "DOCTYPE est interdit en XML")
-        }
+        verifierSansDoctype(texte, ligne)
         val pile = ArrayList<ElementXmlHumalis>()
         var racine: ElementXmlHumalis? = null
         try {

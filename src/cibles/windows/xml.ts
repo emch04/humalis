@@ -50,7 +50,6 @@ internal sealed class ElementXmlHumalis(string nom)
 internal static class XmlHumalis
 {
     private const int ProfondeurMaximale = 256;
-    private static readonly Regex BalisesSpeciales = new(@"<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<!DOCTYPE", RegexOptions.Singleline);
 
     private static ErreurHumalis Erreur(double ligne, string raison) => new($"ligne {ligne} : {raison}.");
     private static ElementXmlHumalis Element(object? valeur, double ligne) =>
@@ -70,13 +69,68 @@ internal static class XmlHumalis
         catch (XmlException) { throw Erreur(ligne, $"nom XML invalide « {nom} »"); }
     }
 
+    private static void VerifierSansDoctype(string texte, double ligne)
+    {
+        int i = 0;
+        while (i < texte.Length)
+        {
+            int debut = texte.IndexOf('<', i);
+            if (debut < 0) return;
+            var suite = texte.AsSpan(debut);
+            if (suite.StartsWith("<!--"))
+            {
+                int fin = texte.IndexOf("-->", debut + 4, StringComparison.Ordinal);
+                if (fin < 0) return;
+                i = fin + 3;
+            }
+            else if (suite.StartsWith("<![CDATA["))
+            {
+                int fin = texte.IndexOf("]]>", debut + 9, StringComparison.Ordinal);
+                if (fin < 0) return;
+                i = fin + 3;
+            }
+            else if (suite.StartsWith("<?"))
+            {
+                int fin = texte.IndexOf("?>", debut + 2, StringComparison.Ordinal);
+                if (fin < 0) return;
+                i = fin + 2;
+            }
+            else if (suite.StartsWith("<!DOCTYPE"))
+            {
+                throw Erreur(ligne, "DOCTYPE est interdit en XML");
+            }
+            else
+            {
+                int j = debut + 1;
+                char guillemet = '\0';
+                while (j < texte.Length)
+                {
+                    char c = texte[j];
+                    if (guillemet != '\0')
+                    {
+                        if (c == guillemet) guillemet = '\0';
+                    }
+                    else if (c == '"' || c == '\'')
+                    {
+                        guillemet = c;
+                    }
+                    else if (c == '>')
+                    {
+                        j++;
+                        break;
+                    }
+                    j++;
+                }
+                i = j;
+            }
+        }
+    }
+
     internal static ElementXmlHumalis Lire(object? valeur, double ligne)
     {
         string texte = Chaine(valeur, ligne);
         VerifierTexte(texte, ligne);
-        foreach (var balise in BalisesSpeciales.EnumerateMatches(texte))
-            if (texte.AsSpan(balise.Index, balise.Length).SequenceEqual("<!DOCTYPE"))
-                throw Erreur(ligne, "DOCTYPE est interdit en XML");
+        VerifierSansDoctype(texte, ligne);
 
         if (texte.StartsWith('\uFEFF')) texte = texte[1..];
         // XmlTextReader permet de lire les noms littéraux, y compris les préfixes sans déclaration.

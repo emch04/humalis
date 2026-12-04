@@ -118,7 +118,6 @@ private final class LectureXmlHumalis: NSObject, XMLParserDelegate {
 
 enum XmlHumalis {
     fileprivate static let profondeurMaximale = 256
-    private static let balisesSpeciales = try! NSRegularExpression(pattern: #"(?s)<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<!DOCTYPE"#)
     private static let encodage = try! NSRegularExpression(pattern: #"^(\uFEFF?<\?xml[\t\r\n ][^?]*?[\t\r\n ]encoding[\t\r\n ]*=[\t\r\n ]*)(["'])([A-Za-z][A-Za-z0-9._-]*)\2"#)
     private static let debutNom = ":A-Z_a-z\u{00C0}-\u{00D6}\u{00D8}-\u{00F6}\u{00F8}-\u{02FF}\u{0370}-\u{037D}\u{037F}-\u{1FFF}\u{200C}-\u{200D}\u{2070}-\u{218F}\u{2C00}-\u{2FEF}\u{3001}-\u{D7FF}\u{F900}-\u{FDCF}\u{FDF0}-\u{FFFD}\u{10000}-\u{EFFFF}"
     private static let nomValide = try! NSRegularExpression(pattern: "\\A[\(debutNom)][\(debutNom).0-9\u{00B7}\u{0300}-\u{036F}\u{203F}-\u{2040}-]*\\z")
@@ -147,14 +146,49 @@ enum XmlHumalis {
         }
     }
 
-    static func lire(_ texte: String, _ ligne: Int) throws -> ElementXmlHumalis {
-        try verifierTexte(texte, ligne)
-        let plage = NSRange(texte.startIndex..., in: texte)
-        for balise in balisesSpeciales.matches(in: texte, range: plage) {
-            if let partie = Range(balise.range, in: texte), texte[partie] == "<!DOCTYPE" {
+    private static func verifierSansDoctype(_ texte: String, _ ligne: Int) throws {
+        var i = texte.startIndex
+        while i < texte.endIndex {
+            guard let debut = texte[i...].firstIndex(of: "<") else { return }
+            let suite = texte[debut...]
+            if suite.hasPrefix("<!--") {
+                let depart = texte.index(debut, offsetBy: 4)
+                guard let fin = texte.range(of: "-->", range: depart..<texte.endIndex) else { return }
+                i = fin.upperBound
+            } else if suite.hasPrefix("<![CDATA[") {
+                let depart = texte.index(debut, offsetBy: 9)
+                guard let fin = texte.range(of: "]]>", range: depart..<texte.endIndex) else { return }
+                i = fin.upperBound
+            } else if suite.hasPrefix("<?") {
+                let depart = texte.index(debut, offsetBy: 2)
+                guard let fin = texte.range(of: "?>", range: depart..<texte.endIndex) else { return }
+                i = fin.upperBound
+            } else if suite.hasPrefix("<!DOCTYPE") {
                 throw erreur(ligne, "DOCTYPE est interdit en XML")
+            } else {
+                var j = texte.index(after: debut)
+                var guillemet: Character? = nil
+                while j < texte.endIndex {
+                    let c = texte[j]
+                    if let g = guillemet {
+                        if c == g { guillemet = nil }
+                    } else if c == "\"" || c == "'" {
+                        guillemet = c
+                    } else if c == ">" {
+                        j = texte.index(after: j)
+                        break
+                    }
+                    j = texte.index(after: j)
+                }
+                i = j
             }
         }
+    }
+
+    static func lire(_ texte: String, _ ligne: Int) throws -> ElementXmlHumalis {
+        try verifierTexte(texte, ligne)
+        try verifierSansDoctype(texte, ligne)
+        let plage = NSRange(texte.startIndex..., in: texte)
         // Le texte Humalis est déjà décodé. La déclaration ne doit pas recoder ses octets UTF-8.
         let utf8 = encodage.stringByReplacingMatches(in: texte, range: plage, withTemplate: "$1$2UTF-8$2")
         let parser = XMLParser(data: Data(utf8.utf8))
