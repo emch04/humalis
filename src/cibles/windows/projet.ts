@@ -791,12 +791,12 @@ internal static class InitTexturesKtx2Humalis
         public int Hauteur;
         public int Format;
         public int TailleOctets;
-        public IntPtr Donnees;
         public int Niveaux;
         public Int16Bloc LargeursNiveaux;
         public Int16Bloc HauteursNiveaux;
         public Int16Bloc DecalagesNiveaux;
         public Int16Bloc TaillesNiveaux;
+        public IntPtr Donnees;
     }
 
     [DllImport("textures_humalis", CallingConvention = CallingConvention.Cdecl)]
@@ -811,7 +811,11 @@ internal static class InitTexturesKtx2Humalis
         {
             try
             {
-                if (ht_transcoder_ktx2(octets, octets.Length, formatCible, out var res) != 1 || res.Donnees == IntPtr.Zero || res.TailleOctets <= 0) return null;
+                if (ht_transcoder_ktx2(octets, octets.Length, formatCible, out var res) != 1 || res.Donnees == IntPtr.Zero || res.TailleOctets <= 0)
+                {
+                    if (res.Donnees != IntPtr.Zero) ht_liberer_texture(ref res);
+                    return null;
+                }
                 var copie = new byte[res.TailleOctets];
                 Marshal.Copy(res.Donnees, copie, 0, res.TailleOctets);
                 var nbNiv = Math.Min(16, Math.Max(1, res.Niveaux));
