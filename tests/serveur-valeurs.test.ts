@@ -8,6 +8,7 @@ import { compiler } from '../src/compilateur.js';
 import { compilerProjet } from '../src/fichiers.js';
 import { champApiExterne, lireApiExterne, listeApiExterne } from '../src/cibles/serveur/api-externe.js';
 import * as valeurs from '../src/cibles/serveur/valeurs-serveur.js';
+import { horsBornes, type Bornes } from '../src/cibles/serveur/bornes.js';
 import { codeTaches } from '../src/cibles/serveur/logique.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { verifierEnvoi } from '../src/machine/serveur/base.js';
@@ -221,10 +222,12 @@ describe('les valeurs des pages sur le serveur — le code produit', () => {
       lancer = () => t.travail({ ecrites: new Map(), apres: [] }, { serie });
     };
     const enTexte = valeurs.texteHumalis;
+    // La garde du serveur produit (src/humalis/logique.ts) : ce qu'une tâche écrit garde les limites du champ.
+    const garderLimites = (champ: string, valeur: unknown, bornes?: Bornes) => { const faute = horsBornes(valeur, bornes); if (faute) throw new Error(`le champ « ${champ} » ${faute}`); };
     const estVide = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
     const contient = (a: unknown, b: unknown) => (Array.isArray(a) ? a.includes(b) : enTexte(a).includes(enTexte(b)));
-    const noms = ['reclamerTache', 'lancerTaches', 'transaction', 'lireApiExterne', 'listeApiExterne', 'champApiExterne', 'Refus', 'noter', 'verifierEnvoi', 'enTexte', 'estVide', 'contient', ...Object.keys(valeurs).filter((k) => k !== 'codeValeursServeur')];
-    const fonctions = [true, lancerTaches, undefined, lireApiExterne, listeApiExterne, champApiExterne, Error, () => undefined, verifierEnvoi, enTexte, estVide, contient, ...Object.entries(valeurs).filter(([k]) => k !== 'codeValeursServeur').map(([, f]) => f)];
+    const noms = ['reclamerTache', 'lancerTaches', 'transaction', 'lireApiExterne', 'listeApiExterne', 'champApiExterne', 'Refus', 'noter', 'verifierEnvoi', 'garderLimites', 'enTexte', 'estVide', 'contient', ...Object.keys(valeurs).filter((k) => k !== 'codeValeursServeur')];
+    const fonctions = [true, lancerTaches, undefined, lireApiExterne, listeApiExterne, champApiExterne, Error, () => undefined, verifierEnvoi, garderLimites, enTexte, estVide, contient, ...Object.entries(valeurs).filter(([k]) => k !== 'codeValeursServeur').map(([, f]) => f)];
     new Function(...noms, stripTypeScriptTypes(corps))(...fonctions);
     api([]);
     await lancer();

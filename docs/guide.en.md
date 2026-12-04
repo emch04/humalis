@@ -4720,6 +4720,10 @@ page "accueil" :
     titre "Accueil"
 ```
 
+The server checks the type of a received value, not its sign: a `nombre` can be negative or
+fractional. Refuse it in the action (`si montant est inferieur a 0 :`), or give limits to the
+field it changes (`total : nombre au moins 0`): an action never takes a field outside its limits.
+
 After `ou`, several conditions follow with `et`: `statut est "ouverte" et total est superieur a
 100`. Write `est`, `est superieur a`, `est inferieur a` or `est different de`. A calculation is a
 `somme`, `moyenne`, `minimum`, `maximum` or `nombre`.
@@ -4962,6 +4966,8 @@ In a page, after a gesture: `activer notifications`. The web needs `HUMALIS_VAPI
 for the sandbox). Android goes through Firebase Cloud Messaging: compile the app with
 `--firebase google-services.json` (downloaded from the Firebase console), and give the server
 `HUMALIS_FCM_COMPTE`, the service account's JSON file (as is or in base 64).
+An account keeps twenty devices (`HUMALIS_APPAREILS_MAX`): beyond that, the oldest gives way.
+Notifications leave in small batches.
 
 With `et boutons "Accepter" et "Refuser"` (three at most), the notification carries its
 buttons: on iPhone, a `humalis.boutons.Accepter|Refuser` category; on Android, a data
@@ -5184,7 +5190,9 @@ carries the `en direct` announcements and the request limits. For a host's own a
 `NODE_EXTRA_CA_CERTS=/path/ca.pem`. Redis only keeps copies: if it goes down or is slow (over
 500 ms, `HUMALIS_CACHE_DELAI`), the server carries on reading the database, then uses it again as
 soon as it is back. An emptying that could not be done stops the cache until every earlier copy is
-dropped, as at each start. Give Redis bounded memory (`maxmemory` and `allkeys-lru`).
+dropped, as at each start. Give Redis bounded memory (`maxmemory` and `allkeys-lru`). Whoever
+writes to Redis decides the cache and the limits: close it (password, `rediss://`, private
+network). Several applications can share one Redis: each has its own keys and announcements.
 
 #### Many people behind one address
 
@@ -5360,7 +5368,9 @@ serveur "boutique" :
   rule for a status someone is allowed to change.
 - `de 5 elements au plus`: the number of items in a list.
 
-These limits apply on creation and on change, for everyone, admins included. A refused value
+These limits apply on creation and on change, for everyone, admins included, and to what the
+server itself writes in an action or a task (`changer`, `creer`): a value outside its limits
+stops the action, which writes nothing. A refused value
 gets a 400 answer and a sentence saying why, which the page shows. On every target (web,
 static, desktop, Apple, Android, Windows), the page checks the same limits before sending and
 shows the same sentence without waiting for the server, even offline; the server remains the
@@ -8063,6 +8073,10 @@ the database: give the server a database of its own.
    and the apps (`--serveur`) talk only to it: one address, one cookie, no CORS. You can use the relay
    of your choice: the path table is in `entree/LISEZMOI.md`. Its `/sante` answers 200 when every
    service answers ready.
+   It does not do HTTPS: put the relay that does (Caddy, nginx) in front of it, and then set
+   `HUMALIS_RELAIS=1` and `HUMALIS_ECOUTE=127.0.0.1` in `entree/.env` too. It finds the visitor's
+   address in what that relay wrote and gives it alone to the services, whose limits then count
+   each visitor.
 
 A message that could not leave waits in the outbox and leaves again (2 s, 4 s, 8 s… up to an hour):
 it is never lost. After seven days of failures, each new failure is an error in the log. In

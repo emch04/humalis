@@ -1,0 +1,16 @@
+serveur "vitrine" :
+    donnee produit :
+        nom : texte
+        prix : nombre
+    route "produits" :
+        tout le monde peut lire produit
+        seul admin peut modifier produit
+        en cache pendant 5 minutes
+
+page "accueil" :
+    titre "Vitrine"
+    variable produits = []
+    quand la page se charge :
+        envoyer requete vers "produits" dans produits en direct
+    pour chaque p dans produits :
+        texte p.nom

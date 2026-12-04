@@ -4705,6 +4705,11 @@ page "accueil" :
     titre "Accueil"
 ```
 
+Le serveur vérifie le type d'une valeur reçue, pas son signe : un `nombre` peut être négatif
+ou à virgule. Refuse-le dans l'action (`si montant est inferieur a 0 :`), ou donne ses limites
+au champ qu'elle change (`total : nombre au moins 0`) : une action ne fait jamais sortir un
+champ de ses limites.
+
 Après `ou`, plusieurs conditions se suivent avec `et` : `statut est "ouverte" et total est
 superieur a 100`. On écrit `est`, `est superieur a`, `est inferieur a` ou `est different de`.
 Un calcul est une `somme`, une `moyenne`, un `minimum`, un `maximum` ou un `nombre`.
@@ -4955,6 +4960,8 @@ et `HUMALIS_APNS_CLE`, `HUMALIS_APNS_CLE_ID`, `HUMALIS_APNS_EQUIPE` et
 les notifications passent par Firebase Cloud Messaging : compile l'application avec
 `--firebase google-services.json` (téléchargé depuis la console Firebase), et donne au
 serveur `HUMALIS_FCM_COMPTE`, le fichier JSON du compte de service (tel quel ou en base 64).
+Un compte garde vingt appareils (`HUMALIS_APPAREILS_MAX`) : au-delà, le plus ancien cède sa
+place. Les envois partent par petits lots.
 
 Avec `et boutons "Accepter" et "Refuser"` (trois au plus), la notification porte ses
 boutons : sur l'iPhone, une catégorie `humalis.boutons.Accepter|Refuser` ; sur Android, un
@@ -5181,7 +5188,9 @@ hébergeur, `NODE_EXTRA_CA_CERTS=/chemin/ca.pem`. Redis ne garde que des copies 
 tarde (plus de 500 ms, `HUMALIS_CACHE_DELAI`), le serveur continue et relit la base, puis le
 reprend dès qu'il revient. Un vidage qui n'a pas pu se faire arrête le cache jusqu'à ce que toutes
 les copies d'avant soient abandonnées, comme à chaque démarrage. Configure Redis avec une mémoire
-bornée (`maxmemory` et `allkeys-lru`).
+bornée (`maxmemory` et `allkeys-lru`). Qui écrit dans Redis décide du cache et des limites :
+ferme-le (mot de passe, `rediss://`, réseau privé). Plusieurs applications peuvent partager un
+Redis : chacune y a ses clés et ses annonces.
 
 #### Beaucoup de monde derrière une même adresse
 
@@ -5358,7 +5367,9 @@ serveur "boutique" :
   bonne règle pour un statut que quelqu'un peut modifier.
 - `de 5 elements au plus` : le nombre d'éléments d'une liste.
 
-Ces limites valent à la création et à la modification, pour tout le monde, admin compris.
+Ces limites valent à la création et à la modification, pour tout le monde, admin compris,
+et pour ce que le serveur écrit lui-même dans une action ou une tâche (`changer`, `creer`) :
+une valeur hors limites arrête l'action, qui n'écrit rien.
 Une valeur refusée reçoit une réponse 400 et une phrase qui dit pourquoi (« le champ « prix »
 doit être entre 0 et 10000 »), que la page affiche. Sur toutes les cibles (web, statique, bureau,
 Apple, Android, Windows), la page vérifie ces mêmes limites avant d'envoyer et montre la même
@@ -8104,6 +8115,10 @@ lui-même sont repris. La sauvegarde prend toutes les tables de la base : donne 
    Les pages, le web et les applications (`--serveur`) ne parlent qu'à lui : une adresse, un cookie,
    pas de CORS. Tu peux prendre le relais de ton choix : la table des chemins est dans
    `entree/LISEZMOI.md`. Son `/sante` répond 200 quand chaque service répond prêt.
+   Il ne fait pas le HTTPS : place devant lui le relais qui le fait (Caddy, nginx), et règle alors
+   `HUMALIS_RELAIS=1` et `HUMALIS_ECOUTE=127.0.0.1` dans `entree/.env` aussi. Il retrouve l'adresse du
+   visiteur dans ce que ce relais a écrit et la donne seule aux services, dont les limites comptent
+   ainsi chaque visiteur.
 
 Un message qui n'a pas pu partir attend dans la boîte d'envoi et repart (2 s, 4 s, 8 s… jusqu'à une
 heure) : il n'est jamais perdu. Après sept jours d'échecs, chaque nouvel échec est une erreur du

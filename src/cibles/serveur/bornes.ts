@@ -21,6 +21,13 @@ export interface Bornes {
   elementsMax?: number;
 }
 
+/**
+ * Les types dont la valeur a des limites quand le serveur l'écrit lui-même (« changer », « creer » dans une action) :
+ * un texte (pas une image), un nombre, et leurs listes.
+ */
+export const porteDesLimites = (type: import('../../ri/types.js').TypeChamp): boolean =>
+  (type.genre === 'texte' && !type.image) || type.genre === 'nombre' || (type.genre === 'liste' && porteDesLimites(type.de));
+
 /** Sans rien écrire : un texte de 10 000 caractères au plus, une liste de 1 000 éléments au plus. */
 const TEXTE_PAR_DEFAUT = 10000;
 const LISTE_PAR_DEFAUT = 1000;

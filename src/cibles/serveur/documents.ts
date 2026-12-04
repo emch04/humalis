@@ -616,10 +616,10 @@ export function reclamerDocuments(base: BaseDocuments): import('./logique.js').R
   const collection = base.collection<{ _id: string; periode: string }>('humalis_taches');
   const prendre = async (nom: string, periode: string) => {
     try {
-      const r = await collection.updateOne({ _id: nom, periode: { $ne: periode } }, { $set: { periode } }, { upsert: true });
+      const r = await collection.updateOne({ _id: nom, periode: { $lt: periode } }, { $set: { periode } }, { upsert: true });
       return r.modifiedCount + r.upsertedCount > 0;
     } catch (erreur) {
-      // La période est déjà prise : la fiche ne répond pas au filtre, et l'ajout bute sur son identifiant.
+      // La période est déjà prise (ou une plus récente l'est) : la fiche ne répond pas au filtre, et l'ajout bute sur son identifiant.
       if (enDouble(erreur)) return false;
       throw erreur;
     }

@@ -7,6 +7,7 @@ import { lieuNote } from '../commun/noter.js';
  * qu'elle a écrit. Les e-mails et notifications partent seulement après la validation.
  */
 import type { FiltreServeurRI, InstructionServeurRI, ServeurRI, TestServeurRI, ValeurServeurRI } from '../../ri/types.js';
+import { porteDesLimites } from './bornes.js';
 import { simplifier } from '../../analyse/elements.js';
 import { schemaChamp as schemaDe } from './schema-champ.js';
 import { camel, pascal } from '../web/noms.js';
@@ -336,8 +337,40 @@ async function envoyerFCM(jeton: string, contenu: object): Promise<number> {
 /** Un champ de fiche écrit dans le texte d'une notification (« {alerte.texte} ») : rien plutôt que « undefined », une liste en « a, b » (comme dans humalis/logique.ts). */
 export const enTexte = (valeur: unknown): string => (valeur === null || valeur === undefined ? '' : Array.isArray(valeur) ? valeur.map((v) => (v === null || v === undefined ? '' : String(v))).filter(Boolean).join(', ') : String(valeur));
 
+/**
+ * Un compte garde au plus ce nombre d'appareils (HUMALIS_APPAREILS_MAX, vingt par défaut) : au-delà, le plus ancien cède
+ * sa place. Sans plafond, un seul compte en inscrivait des milliers, et chaque notification ouvrait autant de connexions
+ * sortantes, toutes en même temps (revue de sécurité de la 4.0.0, R400-Z10-5).
+ */
+const APPAREILS_MAX = ((n) => (Number.isSafeInteger(n) && n >= 1 ? n : 20))(Number(process.env.HUMALIS_APPAREILS_MAX));
+/** Les envois vers les services de notification partent par petits lots, quel que soit le nombre de destinataires. */
+const ENVOIS_ENSEMBLE = 8;
+let envoisEnCours = 0;
+const envoisEnAttente: (() => void)[] = [];
+async function aSonTour<T>(envoyer: () => Promise<T>): Promise<T> {
+  // Une place libérée passe directement au suivant de la file : jamais plus de ENVOIS_ENSEMBLE envois à la fois.
+  if (envoisEnCours >= ENVOIS_ENSEMBLE) await new Promise<void>((place) => envoisEnAttente.push(place));
+  else envoisEnCours++;
+  try {
+    return await envoyer();
+  } finally {
+    const suivant = envoisEnAttente.shift();
+    if (suivant) suivant();
+    else envoisEnCours--;
+  }
+}
+
 export function creerNotifications({ usersStore, appareils }: { usersStore: UsersStore; appareils: Stockage }) {
-  const envoyerA = async (appareil: Enregistrement, n: Notification): Promise<void> => {
+  /** Les appareils d'un compte, du plus ancien au plus récent ; ceux d'avant le plafond n'ont pas de date : les plus anciens. */
+  const appareilsDe = async (compte: string): Promise<Enregistrement[]> =>
+    (await appareils.lister({ egal: { compte } })).map((appareil, rang) => ({ appareil, rang })).sort((a, b) => Number(a.appareil.le ?? 0) - Number(b.appareil.le ?? 0) || a.rang - b.rang).map(({ appareil }) => appareil);
+  /** Après une inscription : au-delà du plafond, les plus anciens appareils du compte sont oubliés. */
+  const garderLesDerniers = async (compte: string): Promise<void> => {
+    const tous = await appareilsDe(compte);
+    for (const ancien of tous.slice(0, Math.max(0, tous.length - APPAREILS_MAX))) await appareils.supprimer(ancien.id);
+  };
+
+  const envoyerA = (appareil: Enregistrement, n: Notification): Promise<void> => aSonTour(async () => {
     try {
       if (appareil.genre === 'apple') {
         const statut = await envoyerApple(String(appareil.cle), n);
@@ -364,10 +397,10 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
       if (statut === 404 || statut === 410) await appareils.supprimer(appareil.id);
       else console.error('Une notification n\'est pas partie :', erreur instanceof Error ? erreur.message : erreur);
     }
-  };
+  });
 
   const aUnCompte = async (compte: string, n: Notification): Promise<void> => {
-    await Promise.all((await appareils.lister({ egal: { compte } })).map((a) => envoyerA(a, n)));
+    await Promise.all((await appareilsDe(compte)).slice(-APPAREILS_MAX).map((a) => envoyerA(a, n)));
   };
 
   /** Les comptes de ces rôles ; avec un groupe, seulement ceux de ce groupe. */
@@ -382,7 +415,7 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
 
   /** « mettre a jour activite » : le jeton de l'activité sur l'iPhone, un message de données sur Android. */
   const activiteAUnCompte = async (compte: string, nom: string): Promise<void> => {
-    await Promise.all((await appareils.lister({ egal: { compte } })).map(async (a) => {
+    await Promise.all((await appareilsDe(compte)).slice(-APPAREILS_MAX).map((a) => aSonTour(async () => {
       try {
         if (a.genre === 'activite' && a.nom === nom) {
           const statut = await envoyerActiviteApple(String(a.cle), nom);
@@ -395,7 +428,7 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
       } catch (erreur) {
         console.error('Une activité en direct n\'a pas été mise à jour :', erreur instanceof Error ? erreur.message : erreur);
       }
-    }));
+    })));
   };
 
   return {
@@ -415,7 +448,10 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
           return;
         }
         for (const ancien of await appareils.lister({ egal: { cle: corps.apple } })) await appareils.supprimer(ancien.id);
-        if (corps.fin !== true) await appareils.creer({ genre: 'activite', cle: corps.apple, nom: corps.nom, compte });
+        if (corps.fin !== true) {
+          await appareils.creer({ genre: 'activite', cle: corps.apple, nom: corps.nom, compte, le: Date.now() });
+          await garderLesDerniers(compte);
+        }
         res.status(corps.fin === true ? 200 : 201).json({ inscrit: corps.fin !== true });
       } catch (erreur) {
         next(erreur);
@@ -443,7 +479,8 @@ export function creerNotifications({ usersStore, appareils }: { usersStore: User
           return;
         }
         for (const ancien of await appareils.lister({ egal: { cle: fiche.cle as string } })) await appareils.supprimer(ancien.id);
-        await appareils.creer({ ...fiche, compte });
+        await appareils.creer({ ...fiche, compte, le: Date.now() });
+        await garderLesDerniers(compte);
         res.status(201).json({ inscrit: true });
       } catch (erreur) {
         next(erreur);
@@ -480,6 +517,18 @@ class Ecriture {
   private egalDuGroupe(donnee: string): string[] {
     const par = this.serveur.donnees.find((d) => d.nom === donnee)?.par;
     return par && this.groupeImpose?.champ === par ? [`${chaine(camel(par))}: ${this.groupeImpose.variable}[${chaine(camel(par))}]`] : [] as string[];
+  }
+
+  /**
+   * Ce que le serveur écrit lui-même (« changer », « creer » dans une action, une tâche, un message reçu) garde les
+   * limites du champ, comme une écriture venue d'une page : « entre 0 et 500 », « entier », « de 1 a 10 caracteres »,
+   * « parmi … », et les limites par défaut. Sans cela, un montant négatif envoyé à une action faisait monter un champ
+   * au-dessus de son plafond (revue de sécurité de la 4.0.0, R400-Z10-1). Un refus annule toute l'action.
+   */
+  private limites(donnee: string, champ: string, valeur: string): string {
+    const cible = this.serveur.donnees.find((d) => d.nom === donnee)?.champs.find((c) => c.nom === champ);
+    if (!cible || !porteDesLimites(cible.type)) return '';
+    return `garderLimites(${chaine(cible.nom)}, ${valeur}${cible.bornes ? `, ${JSON.stringify(cible.bornes)}` : ''});`;
   }
 
   lignes(liste: InstructionServeurRI[], retrait: string): string {
@@ -539,7 +588,7 @@ class Ecriture {
       // Une valeur déjà là ne s'écrit pas : une tâche qui repasse chaque heure n'écrit que ce qui change.
       case 'changer': {
         const nouvelle = `nouvelle_${camel(i.champ)}`;
-        return `${r}{\n${r}  if (!${fiche(i.fiche)}) throw new Refus(${chaine(`« ${i.fiche} » n'existe pas : rien à changer (vérifiez d'abord « si ${i.fiche} est rien »).`)});\n${r}  const ${nouvelle} = ${valeur(i.valeur)};\n${r}  if (${fiche(i.fiche)}[${chaine(camel(i.champ))}] !== ${nouvelle}) {\n${r}    Object.assign(${fiche(i.fiche)}, await s.${camel(i.donnee)}.modifier(${fiche(i.fiche)}.id, { ${chaine(camel(i.champ))}: ${nouvelle} }));\n${r}    noter(travail, ${chaine(i.donnee)}${this.groupeDe(i.donnee, fiche(i.fiche))});\n${r}  }\n${r}}`;
+        return `${r}{\n${r}  if (!${fiche(i.fiche)}) throw new Refus(${chaine(`« ${i.fiche} » n'existe pas : rien à changer (vérifiez d'abord « si ${i.fiche} est rien »).`)});\n${r}  const ${nouvelle} = ${valeur(i.valeur)};\n${r}  ${this.limites(i.donnee, i.champ, nouvelle)}\n${r}  if (${fiche(i.fiche)}[${chaine(camel(i.champ))}] !== ${nouvelle}) {\n${r}    Object.assign(${fiche(i.fiche)}, await s.${camel(i.donnee)}.modifier(${fiche(i.fiche)}.id, { ${chaine(camel(i.champ))}: ${nouvelle} }));\n${r}    noter(travail, ${chaine(i.donnee)}${this.groupeDe(i.donnee, fiche(i.fiche))});\n${r}  }\n${r}}`;
       }
       case 'supprimer':
         return `${r}await s.${camel(i.donnee)}.supprimer(${fiche(i.fiche)}.id);\n${r}noter(travail, ${chaine(i.donnee)}${this.groupeDe(i.donnee, fiche(i.fiche))});`;
@@ -556,7 +605,8 @@ class Ecriture {
         const envoyees = i.valeurs.map((v) => `[${chaine(camel(v.champ))}]: ${valeur(v.valeur)}`);
         if (!i.verifier && !aCompleter(liee)) {
           const valeurs = `{ ${[...envoyees, ...groupe].join(', ')} }`;
-          return `${r}await s.${camel(i.donnee)}.creer(${valeurs});\n${r}noter(travail, ${chaine(i.donnee)}${liee.par ? `, (${valeurs} as Record<string, unknown>)[${chaine(camel(liee.par))}]` : ''});`;
+          const cree = `cree_${camel(i.donnee)}`;
+          return `${r}{\n${r}  const ${cree}: Record<string, unknown> = ${valeurs};\n${i.valeurs.map((v) => `${r}  ${this.limites(i.donnee, v.champ, `${cree}[${chaine(camel(v.champ))}]`)}\n`).join('')}${r}  await s.${camel(i.donnee)}.creer(${cree});\n${r}  noter(travail, ${chaine(i.donnee)}${liee.par ? `, ${cree}[${chaine(camel(liee.par))}]` : ''});\n${r}}`;
         }
 
         const lignes = [`${r}{`];
@@ -575,6 +625,7 @@ class Ecriture {
           );
         }
         lignes.push(`${r}  const valeurs: Record<string, unknown> = { ${[...(i.verifier ? ['...verifie.valeur'] : envoyees), ...groupe].join(', ')} };`);
+        if (!i.verifier) for (const v of i.valeurs) lignes.push(`${r}  ${this.limites(i.donnee, v.champ, `valeurs[${chaine(camel(v.champ))}]`)}`);
         // Les calculs ne citent que les fiches que la personne peut lire, dans le groupe de la fiche créée.
         if (aCompleter(liee)) {
           const groupeCree = liee.par !== undefined && liee.par !== 'compte' ? `valeurs[${chaine(camel(liee.par))}] as string | undefined` : undefined;
@@ -1286,9 +1337,20 @@ HUMALIS_WEBSOCKET_MAX=
 /** src/humalis/logique.ts */
 export const LOGIQUE = String.raw`import type pg from 'pg';
 import { journalMemoire, type Stockage } from './stockage.js';
+import { horsBornes, type Bornes } from './verifier.js';
 
 /** Produit par Humalis : ce qui s'exécute sur le serveur, en transaction, et les tâches planifiées. */
 export class Refus extends Error {}
+
+/**
+ * Ce que le serveur écrit lui-même (« changer », « creer ») garde les limites du champ, comme une écriture venue d'une
+ * page : un nombre fini, dans ses bornes, entier s'il doit l'être ; un texte et une liste de la bonne taille.
+ */
+export function garderLimites(champ: string, valeur: unknown, bornes?: Bornes): void {
+  if (typeof valeur === 'number' && !Number.isFinite(valeur)) throw new Refus('le champ « ' + champ + ' » doit être un nombre');
+  const faute = horsBornes(valeur, bornes);
+  if (faute) throw new Refus('le champ « ' + champ + ' » ' + faute);
+}
 
 export interface Travail {
   ecrites: Map<string, Set<string>>;
@@ -1402,10 +1464,16 @@ export function periodeDe(frequence: Frequence, maintenant: Date): string | null
   return minutes >= prevu && minutes < prevu + 60 ? jour : null;
 }
 
+/**
+ * Une période ne se prend que si elle est plus récente que celle gardée (les périodes s'écrivent année, mois, jour,
+ * heure : leur ordre de texte est celui du temps). « Différente » ne suffisait pas : deux exemplaires qui ne sont pas
+ * d'accord sur l'heure (deux fuseaux, deux horloges) se reprenaient la tâche à tour de rôle, et elle tournait à chaque
+ * minute (revue de sécurité de la 4.0.0, R400-Z10-7). Une période rendue après un échec vaut « » : toute autre la reprend.
+ */
 export function reclamerMemoire(): Reclamer {
   const faites = new Map<string, string>();
   const prendre = async (nom: string, periode: string) => {
-    if (faites.get(nom) === periode) return false;
+    if ((faites.get(nom) ?? '') >= periode) return false;
     faites.set(nom, periode);
     return true;
   };
@@ -1421,7 +1489,7 @@ export function reclamerPostgres(pool: pg.Pool): Reclamer {
   let prete: Promise<unknown> | undefined;
   const prendre = async (nom: string, periode: string) => {
     await (prete ??= pool.query('CREATE TABLE IF NOT EXISTS humalis_taches (nom TEXT PRIMARY KEY, periode TEXT NOT NULL)'));
-    const { rowCount } = await pool.query('INSERT INTO humalis_taches (nom, periode) VALUES ($1, $2) ON CONFLICT (nom) DO UPDATE SET periode = EXCLUDED.periode WHERE humalis_taches.periode <> EXCLUDED.periode', [nom, periode]);
+    const { rowCount } = await pool.query('INSERT INTO humalis_taches (nom, periode) VALUES ($1, $2) ON CONFLICT (nom) DO UPDATE SET periode = EXCLUDED.periode WHERE humalis_taches.periode < EXCLUDED.periode', [nom, periode]);
     return (rowCount ?? 0) > 0;
   };
   return Object.assign(prendre, {
