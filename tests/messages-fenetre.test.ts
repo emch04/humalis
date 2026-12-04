@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 
 /**
  * Un message (« afficher erreur … ») donné pendant qu'une fenêtre est ouverte. La fenêtre est un dialog modal :
@@ -49,10 +48,4 @@ describe('les messages au-dessus d’une fenêtre ouverte', () => {
     expect(code).toContain("matches(':modal')");
   });
 
-  it('web (React) : la pile des messages passe dans la fenêtre ouverte par un portail', () => {
-    const code = tout(genererProjetWeb(application(), { nom: 'a', adresse: 'https://exemple.test', source: 'a.humalis' }));
-    expect(code).toContain("import { createPortal } from 'react-dom';");
-    expect(code).toContain("matches(':modal')");
-    expect(code).toContain('createPortal(pile, fenetre)');
-  });
 });

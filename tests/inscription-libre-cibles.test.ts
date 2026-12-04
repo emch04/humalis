@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { pourLaCible } from '../src/ri/plateforme.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
@@ -78,19 +77,6 @@ describe('« creer mon compte » et « confirmer mon adresse » sur les six cibl
     expect(confirmer).toContain("'/auth/confirmation', { jeton }");
     expect(confirmer).toContain('window.history.replaceState(');
     expect(tout(genererProjetMoteur(application(false), options))).toContain('await utilisateur.creerMonCompte(String(champEmail.v), String(champMotDePasse.v), undefined, true)');
-  });
-
-  it('React : le même appel, et le jeton lu dans l’adresse', () => {
-    const code = tout(genererProjetWeb(application(), { ...options, adresse: 'https://boutique.test' }));
-    expect(code).toContain('await utilisateur.creerMonCompte(String(champEmail), String(champMotDePasse), { "nom": champNom }, true)');
-    expect(code).toContain('await utilisateur.confirmerMonAdresse(true)');
-    expect(code).toContain('creerMonCompte(email: string, motDePasse: string, champs?: Record<string, unknown>, dansUnEssai?: boolean): Promise<boolean>;');
-    expect(code).toContain('confirmerMonAdresse(dansUnEssai?: boolean): Promise<boolean>;');
-    const creer = fonction(code, 'async function creerMonCompte(');
-    expect(creer).toContain("'/auth/inscription', { email, motDePasse, champs }");
-    const confirmer = fonction(code, 'async function confirmerMonAdresse(');
-    expect(confirmer).toContain("new URLSearchParams(window.location.hash.slice(1)).get('jeton')");
-    expect(confirmer).toContain("'/auth/confirmation', { jeton }");
   });
 
   it('statique : le même appel, et le jeton lu dans l’adresse', () => {

@@ -49,15 +49,6 @@ describe('défilement infini', () => {
     expect(avertissements(sansBouton)[0]).toMatch(/sans bouton « Voir plus »/);
     expect(avertissements(p('>section avec nom "liste" :', '>>texte "a"', '>quand l\'utilisateur arrive en bas de "liste" :', '>>afficher "a"'))[0]).toMatch(/rien ne grandit/);
   });
-  it('web : la sentinelle observée et le vrai bouton, retirés quand la condition est fausse', () => {
-    const fichiers = web(CATALOGUE);
-    const page = fichier(fichiers, 'pages/Catalogue.tsx');
-    expect(page).toContain('const voirPlusCatalogue = useVoirPlus(quandArriveEnBasCatalogue, ilReste);');
-    expect(page).toContain('{ilReste && (');
-    expect(page).toContain('<div ref={voirPlusCatalogue.sentinelle} className="humalis-sentinelle" aria-hidden="true" />');
-    expect(page).toContain('<button type="button" className="humalis-voir-plus" disabled={voirPlusCatalogue.enCours} aria-busy={voirPlusCatalogue.enCours} onClick={() => void voirPlusCatalogue.charger()}>Voir plus de produits</button>');
-    expect(fichier(fichiers, 'humalis/voir-plus.ts')).toContain("rootMargin: '400px'");
-  });
   it('statique : la sentinelle et le bouton dans le HTML de départ, observés par humalis.js', () => {
     const fichiers = statique(CATALOGUE);
     expect(fichier(fichiers, 'index.html')).toContain('<button type="button" class="humalis-voir-plus" data-humalis="bloc_catalogue-voir-plus">Voir plus de produits</button>');
@@ -82,18 +73,6 @@ describe('glisser-déposer (réordonner une liste)', () => {
     const ecran = compiler(TACHES).application!.ecrans[0];
     expect((ecran.vue.find((n) => n.type === 'repetition') as any).deplacement).toBe(true);
     expect(ecran.gestionnaires[0]).toMatchObject({ declencheur: 'ordre', variable: 'taches' });
-  });
-  it('web : useDeplacement, chaque élément focalisable, l’annonce pour le lecteur d’écran', () => {
-    const fichiers = web(TACHES);
-    const page = fichier(fichiers, 'pages/Taches.tsx');
-    expect(page).toContain('const deplacementTaches = useDeplacement(taches, setTaches, (element) => String(element), quandOrdreChangeTaches);');
-    expect(page).toContain('<div role="list" className="humalis-liste-deplacable">');
-    expect(page).toContain('<div role="listitem" {...deplacementTaches.element(indexT)} key={indexT}>');
-    expect(page).toContain('<p className="humalis-annonce-cachee" aria-live="assertive">{deplacementTaches.annonce}</p>');
-    const deplacer = fichier(fichiers, 'humalis/deplacer.ts');
-    expect(deplacer).toContain("evenement.key === 'ArrowUp'");
-    expect(deplacer).toContain('setPointerCapture');
-    expect(fichier(fichiers, 'styles.css')).toContain('.humalis-deplacable');
   });
   it('statique : refusé avec la raison', () => {
     expect(verifierPourLeStatique(compile(TACHES))[0].message).toMatch(/ne peut pas encore être produit pour le site statique/);

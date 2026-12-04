@@ -7,7 +7,6 @@ import { compilerProjet } from '../src/fichiers.js';
 import { genererEssais, genererProgramme } from '../src/cibles/programme/projet.js';
 import { genererProgrammeC, verifierPourC } from '../src/cibles/c/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
@@ -296,16 +295,13 @@ describe('@humalis/interface — compilation multi-cibles avec les trois paquets
     '>EtatVide avec titre_vide "Aucune alerte" et message "Tout est en ordre."',
   );
 
-  it('compile sans erreur sur web (moteur et React), statique, Apple, Android et Windows', () => {
+  it('compile sans erreur sur le web (moteur), statique, Apple, Android et Windows', () => {
     const r = compilerDepuisRacine(APPLICATION);
     expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.fichier ?? 'essai'}:${d.ligne} : ${d.message}`)).toEqual([]);
     const app = r.application!;
 
     const moteur = genererProjetMoteur(app, { nom: 'tableau', source: 'essai.humalis' });
     expect(moteur.size).toBeGreaterThan(0);
-
-    const webReact = genererProjetWeb(app, { nom: 'tableau', adresse: 'https://exemple.fr', source: 'essai.humalis' });
-    expect(webReact.size).toBeGreaterThan(0);
 
     const statique = genererProjetStatique(app, { nom: 'tableau', source: 'essai.humalis' });
     expect(statique.get('index.html')).toContain('Tableau de bord');

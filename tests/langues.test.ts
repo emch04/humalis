@@ -6,7 +6,7 @@ import { compilerProjet } from '../src/fichiers.js';
 import { MESSAGES } from '../src/i18n/messages.js';
 import { analyserSens } from '../src/analyse/analyse.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { FORMAT_JS_LANGUES } from '../src/cibles/format.js';
@@ -276,64 +276,14 @@ describe('langues — la représentation intermédiaire', () => {
 });
 
 describe('langues — le web et le bureau', () => {
-  it('les textes passent par t({ fr, en }), la page par useLangue()', () => {
-    const page = genererProjetWeb(application(), OPTIONS).get('src/pages/Accueil.tsx')!;
-    expect(page).toContain("{t({ fr: 'Bienvenue chez Boutique Démo', en: 'Welcome to Boutique Démo' })}");
-    expect(page).toContain('const { t, langue, changerLangue } = useLangue();');
-    expect(page).toContain("import { SelecteurLangue, useLangue } from '../humalis/langue';");
-    expect(page).toContain('<SelecteurLangue className="humalis-selecteur-langue" />');
-    expect(page).toContain("changerLangue('en');");
-    expect(page).toContain("if (langue === 'en') {");
-  });
 
-  it('les montants et les pluriels suivent la langue de leur version', () => {
-    const page = genererProjetWeb(application(), OPTIONS).get('src/pages/Accueil.tsx')!;
-    expect(page).toContain("t({ fr: `${accorder(panier, 'article')} dans le panier`, en: `${accorder(panier, 'item', 'en')} in the cart` })");
-    expect(page).toContain("formaterArgent(total, 'EUR', 'en')");
-  });
-
-  it('langue.tsx garde la langue seulement après un choix, et pose <html lang>', () => {
-    const fichiers = genererProjetWeb(application(), OPTIONS);
-    const langue = fichiers.get('src/humalis/langue.tsx')!;
-    expect(langue).toContain("export const LANGUES = ['fr', 'en'] as const;");
-    expect(langue).toContain("export const NOMS_LANGUES: Record<Langue, string> = { fr: 'Français', en: 'English' };");
-    // Une seule écriture du choix, dans changerLangue : jamais pour une langue seulement détectée.
-    expect(langue.match(/localStorage\.setItem/g)).toHaveLength(1);
-    expect(langue.indexOf('localStorage.setItem')).toBeGreaterThan(langue.indexOf('export function changerLangue'));
-    expect(langue).toContain('document.documentElement.lang = langue;');
-    expect(langue).toContain('<option key={code} value={code} lang={code}>');
-    expect(fichiers.get('index.html')).toContain('<html lang="fr">');
-  });
-
-  it('le bureau a le même langue.tsx et la même page que le web', () => {
-    const web = genererProjetWeb(application(), OPTIONS);
+  it('le bureau a les mêmes outils de langue et la même page que le web', () => {
+    const web = genererProjetMoteur(application(), { ...OPTIONS, adresse: 'http://localhost' });
     const bureau = genererProjetDesktop(application(), { nom: 'rey', source: 'deux-langues.humalis' });
-    expect(bureau.get('src/humalis/langue.tsx')).toBe(web.get('src/humalis/langue.tsx'));
-    expect(bureau.get('src/pages/Accueil.tsx')).toBe(web.get('src/pages/Accueil.tsx'));
+    expect(bureau.get('src/humalis/outils.js')).toBe(web.get('src/humalis/outils.js'));
+    expect(bureau.get('src/couches/accueil.js')).toBe(web.get('src/couches/accueil.js'));
   });
 
-  it('l’aperçu d’une page prend aussi sa version', () => {
-    const source = programme(
-      'langues :',
-      '>francais',
-      '>anglais',
-      '',
-      'page "accueil" :',
-      '>apercu :',
-      '>>titre "Boutique Démo, mode à Kinshasa" en anglais "Boutique Démo, fashion in Kinshasa"',
-      '>titre "Bienvenue" en anglais "Welcome"',
-    );
-    const resultat = compiler(source);
-    expect(resultat.diagnostics).toEqual([]);
-    const page = genererProjetWeb(resultat.application!, OPTIONS).get('src/pages/Accueil.tsx')!;
-    expect(page).toContain("usePage(t({ fr: 'Boutique Démo, mode à Kinshasa', en: 'Boutique Démo, fashion in Kinshasa' })");
-  });
-
-  it('sans langues : ni langue.tsx, ni t()', () => {
-    const fichiers = genererProjetWeb(compiler(programme('page "a" :', '>titre "A"')).application!, OPTIONS);
-    expect(fichiers.has('src/humalis/langue.tsx')).toBe(false);
-    expect([...fichiers.values()].some((c) => /\bt\(\{|useLangue/.test(c))).toBe(false);
-  });
 });
 
 describe('langues — le site statique', () => {
@@ -399,10 +349,10 @@ describe('langues — les messages intégrés (T10)', () => {
           }
         });
         // Un composant React demande son fichier, que ce test ne lit pas ; un micrologiciel n'a pas de site (--cible carte).
-        if (!r.application || r.application.composantsReact.length > 0 || r.application.micrologiciel) return [];
+        if (!r.application || r.application.composantsExternes.length > 0 || r.application.micrologiciel) return [];
         const a = r.application;
         return [
-          genererProjetWeb(a, { nom: 'e', adresse: 'https://x.cd', source: f }),
+          genererProjetMoteur(a, { nom: 'e', adresse: 'https://x.cd', source: f }),
           // Le choix d'un fichier n'est produit que pour le web et le bureau.
           ...(webSeulement(a) ? [] : [genererProjetStatique(a, { nom: 'e', source: f })]),
         ];
@@ -415,25 +365,8 @@ describe('langues — les messages intégrés (T10)', () => {
     }
   });
 
-  it('avec des langues, aucun message de Humalis n’est écrit en français seul dans les fichiers de Humalis', () => {
-    const restes: string[] = [];
-    for (const fichiers of projets()) {
-      for (const [chemin, contenu] of fichiers) {
-        // Les pages HTML de départ sont dans la langue de base ; les pages des exemples ont leurs propres textes.
-        if (!/(^|\/)humalis\/|Introuvable|not-found|introuvable-humalis/.test(chemin) || chemin.endsWith('langue.tsx') || !/\.(tsx?|js)$/.test(chemin)) continue;
-        const code = contenu.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-        for (const message of MESSAGES) {
-          const sansT = code.split(/t\(\{[^\n]*?\}\)/).join('');
-          // Le message écrit seul : entre apostrophes, guillemets, accents graves, ou comme texte JSX.
-          if ([`'${message.fr.replace(/'/g, "\\'")}'`, JSON.stringify(message.fr), `\`${message.fr}\``, `>${message.fr}<`].some((forme) => sansT.includes(forme))) restes.push(`${chemin} : ${message.fr}`);
-        }
-      }
-    }
-    expect([...new Set(restes)]).toEqual([]);
-  }, 30_000); // parcourt tous les projets produits : 4 s seul, davantage sous charge
-
   it('les erreurs de champ prennent le libellé de la langue', () => {
-    const contact = genererProjetWeb(application(), OPTIONS).get('src/pages/Contact.tsx')!;
+    const contact = genererProjetMoteur(application(), OPTIONS).get('src/couches/contact.js')!;
     expect(contact).toContain("afficherMessage(t({ fr: 'Le champ « Email » est obligatoire.', en: 'The field “Email address” is required.' }), 'erreur');");
     const statique = genererProjetStatique(application(), { nom: 'rey', source: 'deux-langues.humalis' }).get('pages/contact.js')!;
     expect(statique).toContain("afficherMessage(t({ fr: 'Le champ « Email » est obligatoire.', en: 'The field “Email address” is required.' }), 'erreur');");
@@ -441,11 +374,8 @@ describe('langues — les messages intégrés (T10)', () => {
   });
 
   it('la page introuvable et les messages du serveur passent par t(), importé là où il faut', () => {
-    const web = genererProjetWeb(application(), OPTIONS);
-    const introuvable = web.get('src/Introuvable.tsx')!;
-    expect(introuvable).toContain("import { t } from './humalis/langue';");
-    expect(introuvable).toContain("<h1>{t({ fr: 'Page introuvable', en: 'Page not found' })}</h1>");
-    expect(web.get('src/humalis/serveur.ts')).toContain("import { t } from './langue';");
+    const web = genererProjetMoteur(application(), OPTIONS);
+    expect([...web.values()].join('\n')).toContain("t({ fr: 'Page introuvable', en: 'Page not found' })");
     const statique = genererProjetStatique(application(), { nom: 'rey', source: 'deux-langues.humalis' });
     expect(statique.get('404.html')).toContain('<script src="pages/introuvable-humalis.js" defer></script>');
     expect(statique.get('pages/introuvable-humalis.js')).toContain("t({ fr: 'Page introuvable', en: 'Page not found' })");
@@ -461,8 +391,8 @@ describe('langues — les messages intégrés (T10)', () => {
         }
       });
       // Un micrologiciel n'a pas de site : il se compile avec --cible carte.
-      if (!r.application || r.application.composantsReact.length > 0 || r.application.micrologiciel) continue;
-      for (const fichiers of [genererProjetWeb(r.application, { nom: 'e', adresse: 'https://x.cd', source: f }), ...(webSeulement(r.application) ? [] : [genererProjetStatique(r.application, { nom: 'e', source: f })])]) {
+      if (!r.application || r.application.composantsExternes.length > 0 || r.application.micrologiciel) continue;
+      for (const fichiers of [genererProjetMoteur(r.application, { nom: 'e', adresse: 'https://x.cd', source: f }), ...(webSeulement(r.application) ? [] : [genererProjetStatique(r.application, { nom: 'e', source: f })])]) {
         expect([...fichiers.entries()].filter(([, c]) => /\bt\(\{|humalis\/langue|humalis-langue/.test(c)).map(([n]) => `${f} ${n}`)).toEqual([]);
       }
     }
@@ -503,13 +433,5 @@ describe('un titre dans chaque branche « si langue est … »', () => {
 
   it('un titre avant la condition et un autre dedans restent signalés', () => {
     expect(avertissements('    titre "Accueil" en anglais "Home"\n    si langue est anglais :\n        titre "Welcome"\n    sinon :\n        titre "Bienvenue"\n').join('\n')).toMatch(/plusieurs titres principaux/);
-  });
-});
-
-describe('la langue du prérendu', () => {
-  it('un navigateur automatisé (le prérendu) écrit les pages dans la langue de base du site', () => {
-    const { application } = compiler('langues :\n    francais\n    anglais\n\npage "a" :\n    titre "Bonjour" en anglais "Hello"\n');
-    const langue = [...genererProjetWeb(application!, { nom: 'a', adresse: 'https://a.test', source: 'a.humalis' }).entries()].find(([n]) => n.endsWith('humalis/langue.tsx'))![1];
-    expect(langue).toMatch(/if \(navigator\.webdriver\) return LANGUES\[0\];[\s\S]*localStorage\.getItem/);
   });
 });

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { mouvementHorsBloc } from '../src/cibles/commun/mouvement.js';
@@ -15,7 +15,7 @@ const compile = (source: string) => {
   expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   return application!;
 };
-const web = (source: string) => genererProjetWeb(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
+const web = (source: string) => genererProjetMoteur(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
 const statique = (source: string) => genererProjetStatique(compile(source), { nom: 'e', source: 'e.humalis' });
 const desktop = (source: string) => genererProjetDesktop(compile(source), { nom: 'e', source: 'e.humalis' });
 const fichier = (fichiers: Map<string, string>, fin: string) => [...fichiers.entries()].find(([n]) => n.endsWith(fin))?.[1] ?? '';
@@ -81,67 +81,10 @@ describe('mouvement — l’analyse', () => {
 });
 
 describe('mouvement — web et desktop', () => {
-  it('pose les classes, et le CSS du mouvement n’existe que dans « prefers-reduced-motion: no-preference »', () => {
-    const fichiers = web(ANIME);
-    const page = fichier(fichiers, 'pages/P.tsx');
-    expect(page).toContain('className="humalis-animation-apparition"');
-    expect(page).toContain('humalis-animation-montee humalis-animation-defilement humalis-delai-courte humalis-duree-longue');
-    expect(page).toContain('humalis-transition-douce humalis-effet-agrandi');
-    const css = fichier(fichiers, 'styles.css');
-    expect(css).toContain('@media (prefers-reduced-motion: no-preference)');
-    expect(css).toContain('@keyframes humalis-montee');
-    expect(css).toContain('.humalis-js .humalis-animation-defilement:not([data-humalis-vu]) { opacity: 0; }');
-    expect(css).toContain('.humalis-animation-defilement:not([data-humalis-vu]) { animation: none; }');
-    expect(mouvementHorsBloc(css)).toEqual([]);
-  });
-  it('l’observateur du défilement n’est écrit que si une page s’en sert', () => {
-    const avec = web(ANIME);
-    expect(avec.get('src/humalis/mouvement.ts')).toContain('IntersectionObserver');
-    expect(avec.get('src/humalis/mouvement.ts')).toContain("matchMedia('(prefers-reduced-motion: reduce)')");
-    expect(avec.get('src/main.tsx')).toContain("import { observerLeDefilement } from './humalis/mouvement';");
-    const sans = web(p('>titre "a" avec animation apparition'));
-    expect(sans.has('src/humalis/mouvement.ts')).toBe(false);
-    expect(sans.get('src/main.tsx')).not.toContain('mouvement');
-  });
-  it('le prérendu retire les marques posées par le script (rien de caché sans JavaScript)', () => {
-    const config = fichier(web(ANIME), 'prerender.config.cjs');
-    expect(config).toContain('transformHtml');
-    expect(config).toContain('humalis-js');
-  });
-  it('le prérendu retire les préchargements ajoutés en cours de route (avec ou sans mouvement)', async () => {
-    for (const projet of [web(ANIME), web(p('>titre "a"'))]) {
-      const config = fichier(projet, 'prerender.config.cjs');
-      const module = { exports: {} as { transformHtml?: (html: string) => string } };
-      new Function('module', config)(module);
-      const html = '<head><link rel="modulepreload" crossorigin="" href="/assets/page.js"><link rel="modulepreload" as="script" crossorigin="" href="https://exemple.test/assets/Accueil.js"></head>';
-      expect(module.exports.transformHtml!(html)).toBe('<head><link rel="modulepreload" crossorigin="" href="/assets/page.js"></head>');
-    }
-  });
-  it('le prérendu garde la feuille de style d’une page chargée en cours de route, mais à une adresse du site lui-même', () => {
-    // Vite l'ajoute avec l'adresse complète du serveur de prérendu ; sans ce nettoyage, le prérendu
-    // la réécrit vers l'adresse publique (--adresse) : un aperçu ou le desktop (style-src 'self') la perdrait.
-    for (const projet of [web(ANIME), web(p('>titre "a"'))]) {
-      const config = fichier(projet, 'prerender.config.cjs');
-      const module = { exports: {} as { transformHtml?: (html: string, contexte?: { origin: string }) => string } };
-      new Function('module', config)(module);
-      const html = '<head><link rel="stylesheet" crossorigin="" href="/assets/index.css"><link rel="stylesheet" crossorigin="" href="http://localhost:4173/assets/Accueil.css"><link rel="canonical" href="http://localhost:4173/"></head>';
-      expect(module.exports.transformHtml!(html, { origin: 'http://localhost:4173' })).toBe('<head><link rel="stylesheet" crossorigin="" href="/assets/index.css"><link rel="stylesheet" crossorigin="" href="/assets/Accueil.css"><link rel="canonical" href="http://localhost:4173/"></head>');
-    }
-  });
-  it('un programme sans mouvement n’a aucune règle de mouvement', () => {
-    const css = fichier(web(p('>titre "a"', '>bloc avec ombre legere :', '>>texte "b"')), 'styles.css');
-    expect(css).not.toContain('prefers-reduced-motion');
-    expect(css).not.toMatch(/animation|transition|@keyframes/);
-  });
   it('le desktop reprend le web', () => {
     const fichiers = desktop(ANIME);
     expect(fichier(fichiers, 'styles.css')).toContain('@keyframes humalis-apparition');
     expect(mouvementHorsBloc(fichier(fichiers, 'styles.css'))).toEqual([]);
-  });
-  it('les éléments d’écran existants rangent aussi leur mouvement dans le bloc', () => {
-    const css = fichier(web(p('>chargement', '>deroulant "Détails" :', '>>texte "a"', '>carrousel :', '>>texte "a"', '>>texte "b"')), 'styles.css');
-    expect(css).toContain('humalis-tourne');
-    expect(mouvementHorsBloc(css)).toEqual([]);
   });
 });
 
@@ -176,16 +119,6 @@ describe('les apparitions en cascade', () => {
 
   it('est refusé sur un simple élément', () => {
     expect(erreurs(p('>titre "a" avec animation montee au defilement et en cascade')).join('\n')).toMatch(/cascade.*bloc/);
-  });
-
-  it('web : les enfants du bloc apparaissent l’un après l’autre, sans mouvement si on le demande', () => {
-    const fichiers = web(source);
-    const code = [...fichiers.values()].join('\n');
-    expect(code).toContain('humalis-animation-cascade');
-    const css = fichiers.get('src/humalis/styles.css')!;
-    expect(css).toContain('.humalis-animation-cascade.humalis-animation-montee > *');
-    expect(css).toContain('.humalis-animation-cascade > :nth-child(2) { --humalis-delai: 80ms; }');
-    expect(mouvementHorsBloc(css)).toEqual([]);
   });
 
 });

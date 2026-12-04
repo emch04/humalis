@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stripTypeScriptTypes } from 'node:module';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { verifierFormesPourLaCible } from '../src/cibles/formes.js';
@@ -30,13 +29,10 @@ page "accueil" :
     expect(resultat.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     expect(resultat.application?.serveurs[0]?.captureErreurs).toMatchObject([{ type: 'requete' }]);
   });
-  it('branche la capture sur les trois sorties navigateur', () => {
+  it('branche la capture sur les deux sorties navigateur', () => {
     const app = compiler(SOURCE).application!;
     expect(verifierFormesPourLaCible(app, 'web').filter((d) => d.gravite === 'erreur')).toEqual([]);
     const options = { nom: 'Essai', source: 'essai.humalis' };
-    const web = genererProjetWeb(app, options);
-    expect(web.get('src/main.tsx')).toContain("import './humalis/capture-erreurs'");
-    expect(web.get('src/humalis/capture-erreurs.ts')).toContain('window.onerror');
     const statique = genererProjetStatique(app, options);
     expect(statique.get('index.html')).toContain('capture-erreurs.js');
     const moteur = genererProjetMoteur(app, options);
@@ -175,7 +171,6 @@ describe('capture avec une clé secrète', () => {
     const application = compiler(AVEC_CLE).application!;
     const options = { nom: 'Essai', source: 'essai.humalis' };
     const projets = {
-      web: genererProjetWeb(application, options),
       moteur: genererProjetMoteur(application, options),
       statique: genererProjetStatique(application, options),
       android: genererProjetAndroid(application, options).fichiers,
@@ -188,7 +183,6 @@ describe('capture avec une clé secrète', () => {
       expect(tout, cible).not.toMatch(/ERREURS_CLE|ERREURS_ADRESSE|X-Cle/);
       expect(tout, cible).toContain('/humalis/erreurs');
     }
-    expect(projets.web.get('src/humalis/capture-erreurs.ts')).toContain(`fetch((import.meta.env.VITE_HUMALIS_SERVEUR ?? '') + "/humalis/erreurs", { method: 'POST', credentials: 'omit', headers: { 'content-type': 'text/plain' }`);
     expect(projets.moteur.get('src/humalis/moteur.js')).toContain("window.humalisServeur ??= import.meta.env.VITE_HUMALIS_SERVEUR ?? '';");
     expect([...projets.apple.values()].find((x) => x.includes('enum CaptureErreurs'))).toContain('let adresseServeur = Serveur.base');
     expect([...projets.apple.values()].find((x) => x.includes('enum CaptureErreurs'))).toContain('URL(string: adresseServeur + "/humalis/erreurs")');

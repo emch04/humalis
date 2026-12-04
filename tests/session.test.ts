@@ -1,31 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
 const avis = readFileSync('exemples/avis.humalis', 'utf8');
 const web = () => {
   const { application } = compiler(avis);
-  return genererProjetWeb(application!, { nom: 'avis', adresse: 'https://avis.exemple.cd', source: 'avis.humalis' });
+  return genererProjetMoteur(application!, { nom: 'avis', adresse: 'https://avis.exemple.cd', source: 'avis.humalis' });
 };
 
 const SERVEUR = ['serveur "club" :', '>donnee membre :', '>>nom : texte', '>route "membres" :', '>>tout le monde peut lire membre'];
-
-describe('session — rien ne s’affiche avant de savoir qui est connecté', () => {
-  it('la session dit quand elle a lu /auth/me (web)', () => {
-    expect(web().get('src/humalis/session.tsx')).toContain('pret: boolean;');
-    expect(web().get('src/humalis/session.tsx')).toContain('setPret(true);');
-    const { application } = compiler(avis);
-  });
-
-  it('une condition sur la session attend la réponse du serveur', () => {
-    const page = web().get('src/pages/Avis.tsx')!;
-    expect(page).toContain('{utilisateur.pret && (utilisateur.connecte ? (');
-    expect(page).not.toMatch(/\{utilisateur\.connecte \? \(/);
-  });
-});
 
 describe('session — le nom « utilisateur »', () => {
   it('refuse une variable « utilisateur » dans une page qui lit la session', () => {

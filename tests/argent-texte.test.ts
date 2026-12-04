@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { formaterArgent, accorder } from '../src/cibles/format.js';
 import { programme, erreurs } from './analyse/aide.js';
@@ -69,20 +68,6 @@ describe('argent, pluriels et texte — l’analyse', () => {
 });
 
 describe('argent, pluriels et texte — ce que produit chaque cible', () => {
-  it('web : les outils d’argent et de pluriel, et des méthodes de texte lisibles', () => {
-    const fichiers = genererProjetWeb(compiler(BOUTIQUE).application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' });
-    const page = fichiers.get('src/pages/Boutique.tsx')!;
-    expect(page).toContain("${formaterArgent(prix, 'FC')} ou ${formaterArgent(prixEuros, 'EUR')}, ${accorder(n, 'article')}");
-    expect(page).toContain("import { accorder, formaterArgent, formaterNombre } from '../humalis/outils';");
-    expect(page).toContain("const cri = nom.toLocaleUpperCase('fr');");
-    expect(page).toContain("const discret = nom.toLocaleLowerCase('fr');");
-    // En caractères Unicode, comme toutes les cibles : « 😀 » vaut 1.
-    expect(page).toContain('const taille = Array.from(nom).length;');
-    expect(page).toContain("const poli = nom.replaceAll('Awa', 'Madame');");
-    expect(page).toContain("nom.startsWith('Awa')");
-    expect(page).toContain("nom.endsWith('Mbuyi')");
-    expect(fichiers.get('src/humalis/outils.ts')).toContain('export function accorder(');
-  });
 
   it('site statique : le HTML de départ est déjà écrit en français', () => {
     const html = genererProjetStatique(compiler(BOUTIQUE).application!, { nom: 'a', source: 'a.humalis' }).get('index.html')!;

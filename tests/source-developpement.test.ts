@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { compilerProjet } from '../src/fichiers.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
-import { repereSource, attributSourceHtml, attributSourceJsx, AIDE_REPERES } from '../src/cibles/commun/reperes.js';
+import { repereSource, attributSourceHtml, AIDE_REPERES } from '../src/cibles/commun/reperes.js';
 import { programme } from './analyse/aide.js';
 
 // « humalis developper » : chaque élément porte son fichier Humalis et sa ligne
@@ -46,52 +45,9 @@ describe('repère d’un élément : son fichier et sa ligne dans ce fichier', (
     expect(repereSource(0, ['site.humalis'])).toBeUndefined();
   });
 
-  it('échappe le repère en HTML et en JSX', () => {
+  it('échappe le repère en HTML', () => {
     const nom = 'pages/"a" & <b> {c}\\.humalis:3';
     expect(attributSourceHtml(nom)).toBe(' data-humalis-source="pages/&quot;a&quot; &amp; &lt;b&gt; {c}\\.humalis:3"');
-    // En JSX, une chaîne entre guillemets lit les entités HTML : une expression JavaScript, toujours sûre.
-    expect(attributSourceJsx(nom)).toBe(` data-humalis-source={${JSON.stringify(nom)}}`);
-    expect(attributSourceJsx('pages/accueil.humalis:3')).toBe(' data-humalis-source="pages/accueil.humalis:3"');
-  });
-});
-
-describe('web : data-humalis-source avec le mode développement', () => {
-  it('chaque élément visible porte son fichier et sa ligne', () => {
-    const { application, fichiers } = projet();
-    const web = genererProjetWeb(application, { nom: 'site', adresse: 'http://localhost', source: 'site.humalis', sources: fichiers });
-    const contact = web.get('src/pages/Contact.tsx')!;
-    expect(contact).toMatch(/<h1 data-humalis-source="site\.humalis:4"[^>]*>Contact<\/h1>/);
-    expect(contact).toMatch(/<Lien data-humalis-source="site\.humalis:5"/);
-    const accueil = web.get('src/pages/Accueil.tsx')!;
-    expect(accueil).toMatch(/<h1 data-humalis-source="pages\/accueil\.humalis:2"[^>]*>Bienvenue<\/h1>/);
-    expect(accueil).toMatch(/<section data-humalis-source="pages\/accueil\.humalis:3"/);
-    expect(accueil).toMatch(/<p data-humalis-source="pages\/accueil\.humalis:4"[^>]*>Bonjour<\/p>/);
-    expect(accueil).toMatch(/<button data-humalis-source="pages\/accueil\.humalis:5"/);
-    expect(accueil).toMatch(/<form data-humalis-source="pages\/accueil\.humalis:6"/);
-    expect(accueil).toMatch(/<label data-humalis-source="pages\/accueil\.humalis:7"/);
-    expect(accueil).toMatch(/<img data-humalis-source="pages\/accueil\.humalis:8"/);
-    expect(accueil).not.toContain('1000002');
-  });
-
-  it('échappe un nom de fichier qui a des guillemets ou des accolades', () => {
-    const { application, fichiers } = projet();
-    const nom = `pages/"a" & {b}.humalis`;
-    const web = genererProjetWeb(application, { nom: 'site', adresse: 'http://localhost', source: 'site.humalis', sources: [fichiers[0], nom] });
-    expect(web.get('src/pages/Accueil.tsx')).toContain(`<h1 data-humalis-source={${JSON.stringify(`${nom}:2`)}}`);
-  });
-
-  it('sans le mode, le code produit est identique et ne porte aucun repère', () => {
-    const { application } = projet();
-    const options = { nom: 'site', adresse: 'http://localhost', source: 'site.humalis' };
-    const sans = genererProjetWeb(application, options);
-    expect(genererProjetWeb(projet().application, { ...options })).toEqual(sans);
-    expect(tout(sans)).not.toContain('data-humalis-source');
-    expect(tout(sans)).not.toContain('humalis-repere');
-    const avec = genererProjetWeb(projet().application, { ...options, sources: projet().fichiers });
-    expect([...avec.keys()]).toEqual([...sans.keys()]);
-    for (const [chemin, contenu] of sans) {
-      expect(avec.get(chemin)!.replace(/ data-humalis-source=(?:"[^"]*"|\{"[^"]*"\})/g, '')).toBe(contenu);
-    }
   });
 });
 

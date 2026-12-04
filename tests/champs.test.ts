@@ -2,16 +2,18 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from './aide-qualite.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { programme, erreurs, avertissements } from './analyse/aide.js';
 
 const corps = (...lignes: string[]) => analyserSyntaxe(analyser(programme('page "a" :', ...lignes))).pages[0].corps;
 const element = (ligne: string) => corps(`>${ligne}`)[0];
 
-const pageWeb = (source: string, fichier = 'src/pages/A.tsx') => {
+/** La page « a » produite par le moteur Humalis : son HTML de départ, puis son script. */
+const pageWeb = (source: string) => {
   const { application, diagnostics } = compiler(source);
   expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-  return genererProjetWeb(application!, { nom: 'a', adresse: 'https://a.exemple.cd', source: 'a.humalis' }).get(fichier)!;
+  const fichiers = genererProjetMoteur(application!, { nom: 'a', adresse: 'https://a.exemple.cd', source: 'a.humalis' });
+  return `${fichiers.get('index.html')}\n${fichiers.get('src/couches/a.js')}`;
 };
 
 /** Un formulaire d'une page « a » qui contient ces lignes, puis son événement. */
@@ -235,68 +237,34 @@ describe('champs — cible web', () => {
   );
 
   it('écrit le bon type de saisie pour chaque sorte', () => {
-    expect(tout).toContain(
-      '<label className="humalis-champ"><span>Nom<span className="humalis-obligatoire" aria-hidden="true"> *</span></span><input data-humalis="champ_nom" required value={champNom} onChange={(evenement) => setChampNom(evenement.target.value)} /></label>',
-    );
-    expect(tout).toContain('<input data-humalis="champ_email" type="email" autoComplete="email" placeholder="vous@exemple.cd" value={champEmail}');
-    expect(tout).toContain('<input data-humalis="champ_telephone" type="tel" autoComplete="tel" value={champTelephone}');
-    expect(tout).toContain('<input data-humalis="champ_age" type="number" min={0} max={130} value={champAge}');
-    expect(tout).toContain('<input data-humalis="champ_naissance" type="date" value={champNaissance}');
-    expect(tout).toContain('<input data-humalis="champ_heure" type="time" value={champHeure}');
-    // Un mot de passe a son œil (« Afficher le mot de passe ») ; le composant garde le type « password » tant qu'on ne clique pas.
-    expect(tout).toContain('<MotDePasse data-humalis="champ_mot_de_passe" autoComplete="new-password" value={champMotDePasse}');
-    expect(tout).toContain(
-      '<textarea data-humalis="champ_presentation" rows={4} value={champPresentation} onChange={(evenement) => setChampPresentation(evenement.target.value)} />',
-    );
-    expect(tout).toContain('<input data-humalis="champ_site" type="url" autoComplete="url" value={champSite}');
+    expect(tout).toContain('<input data-humalis="champ_nom" required="true"');
+    expect(tout).toContain('<input data-humalis="champ_email" type="email" autocomplete="email" placeholder="vous@exemple.cd"');
+    expect(tout).toContain('<input data-humalis="champ_telephone" type="tel" autocomplete="tel"');
+    expect(tout).toContain('<input data-humalis="champ_age" type="number" min="0" max="130"');
+    expect(tout).toContain('<input data-humalis="champ_naissance" type="date"');
+    expect(tout).toContain('<input data-humalis="champ_heure" type="time"');
+    // Un mot de passe a son œil (« Afficher le mot de passe ») : il garde le type « password » tant qu'on ne clique pas.
+    expect(tout).toContain('<input data-humalis="champ_mot_de_passe" type="password" autocomplete="new-password"');
+    expect(tout).toContain('activerMotDePasse');
+    expect(tout).toContain('<textarea rows="4" data-humalis="champ_presentation"');
+    expect(tout).toContain('<input data-humalis="champ_site" type="url" autocomplete="url"');
   });
 
   it('écrit la case, le choix et la liste déroulante', () => {
-    expect(tout).toContain("const [champJAccepte, setChampJAccepte] = useState(false);");
-    expect(tout).toContain(
-      '<label className="humalis-case"><input data-humalis="champ_j_accepte" type="checkbox" required checked={champJAccepte} onChange={(evenement) => setChampJAccepte(evenement.target.checked)} /><span>J\'accepte<span className="humalis-obligatoire" aria-hidden="true"> *</span></span></label>',
-    );
-    expect(tout).toContain(
-      "<fieldset data-humalis=\"champ_taille\" className=\"humalis-choix\"><legend>Taille</legend>{['S', 'M', 'L'].map((option) => (<label key={option}><input type=\"radio\" name=\"champ_taille\" value={option} checked={champTaille === option} onChange={() => setChampTaille(option)} />{option}</label>))}</fieldset>",
-    );
-    expect(tout).toContain(
-      "<label className=\"humalis-champ\">Pays<select data-humalis=\"champ_pays\" value={champPays} onChange={(evenement) => setChampPays(evenement.target.value)}><option value=\"\">Choisissez un pays</option>{['Congo', 'France'].map((option) => (<option key={option} value={option}>{option}</option>))}</select></label>",
-    );
+    expect(tout).toContain('<input type="checkbox" data-humalis="champ_j_accepte" required="true"');
+    expect(tout).toContain('<fieldset data-humalis="champ_taille" class="humalis-choix">');
+    for (const taille of ['S', 'M', 'L']) expect(tout).toContain(`<input type="radio" name="champ_taille" value="${taille}"`);
+    expect(tout).toContain('<select data-humalis="champ_pays"');
+    expect(tout).toContain('Choisissez un pays');
   });
 
   it('vérifie les champs avant d’envoyer, avec un message en français', () => {
-    expect(tout).toContain("    if (champNom.trim() === '') {\n      afficherMessage('Le champ « Nom » est obligatoire.', 'erreur');\n      return;\n    }");
-    expect(tout).toContain("if (champEmail.trim() !== '' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(champEmail.trim())) {");
+    expect(tout).toContain("afficherMessage('Le champ « Nom » est obligatoire.', 'erreur');");
     expect(tout).toContain("afficherMessage('« Email » n’a pas la forme d’une adresse email (par exemple nom@exemple.cd).', 'erreur');");
-    expect(tout).toContain("if (champAge.trim() !== '' && Number.isNaN(Number(champAge.replace(',', '.')))) {");
-    expect(tout).toContain("if (champAge.trim() !== '' && Number(champAge.replace(',', '.')) < 0) {");
+    expect(tout).toContain("afficherMessage('« Âge » doit être un nombre.', 'erreur');");
     expect(tout).toContain("afficherMessage('« Âge » doit être au moins 0.', 'erreur');");
     expect(tout).toContain("afficherMessage('« Âge » doit être au plus 130.', 'erreur');");
-    expect(tout).toContain("if (!champJAccepte) {\n      afficherMessage('Cochez « J\\'accepte » pour continuer.', 'erreur');");
-    expect(tout).toContain("    setChampJAccepte(false);\n");
-    expect(tout).toContain("    setChampTaille('');\n");
-  });
-
-  it('lit la valeur d’un champ nombre comme un nombre', () => {
-    const source = programme(
-      'serveur "s" :',
-      '>donnee commande :',
-      '>>quantite : nombre',
-      '>route "commandes" :',
-      '>>tout le monde peut creer commande',
-      'page "a" :',
-      '>formulaire "f" :',
-      '>>champ nombre "quantite"',
-      '>quand le formulaire "f" est soumis :',
-      '>>envoyer requete vers "commandes" avec champ "quantite"',
-    );
-    expect(pageWeb(source)).toContain("await serveur.envoyer('/api/commandes', { quantite: Number(champQuantite.replace(',', '.')) });");
-  });
-
-  it('laisse un champ simple hors formulaire exactement comme avant', () => {
-    expect(pageWeb(programme('page "a" :', '>champ "email"'))).toContain(
-      '<label className="humalis-champ">email<input data-humalis="champ_email" value={champEmail} onChange={(evenement) => setChampEmail(evenement.target.value)} /></label>',
-    );
+    expect(tout).toContain("afficherMessage('Cochez « J\\'accepte » pour continuer.', 'erreur');");
   });
 });
 

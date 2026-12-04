@@ -225,29 +225,3 @@ it('un chargement direct dans une variable de scène se retrouve dans le dessin'
   await contexte.charger();
   expect(new Script(camel(cache.nom)).runInContext(contexte)).toEqual({ rayon: 27 });
 });
-
-it('React et le bureau produisent le stockage et le chargement rattrapable', async () => {
-  const { genererProjetWeb } = await import('../src/cibles/web/projet.js');
-  const { genererProjetDesktop } = await import('../src/cibles/desktop/projet.js');
-  const { parseSync } = await import('rolldown/utils');
-  const application = applicationDe(`page "aventure" :
-    ${etat}
-    titre "Aventure"
-    quand la page se charge :
-        essayer :
-            charger la partie "départ" dans etat
-        si erreur :
-            sauvegarder etat dans la partie "départ"
-`);
-  const options = { nom: 'aventure', source: 'aventure.humalis' };
-  const react = genererProjetWeb(application, options);
-  const page = react.get('src/pages/Aventure.tsx')!;
-  expect(page).toContain('lirePartieHumalis');
-  expect(page).not.toContain('await (async');
-  expect(parseSync('Aventure.tsx', page).errors).toEqual([]);
-  const bureau = genererProjetDesktop(application, { ...options, moteur: 'humalis' });
-  const outils = bureau.get('src/humalis/outils.js')!;
-  expect(outils).toContain('humalis:aventure:jeu:');
-  expect(outils).toContain('globalThis.localStorage');
-  expect([...bureau].some(([nom, script]) => nom.endsWith('.js') && script.includes('lirePartieHumalis') && script.includes('départ'))).toBe(true);
-});

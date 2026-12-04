@@ -10,7 +10,7 @@ const compile = (source: string) => {
   expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   return pourLaCible(application!, 'desktop');
 };
-const bureau = (source: string) => genererProjetDesktop(compile(source), { nom: 'formes', source: 'formes.humalis', moteur: 'humalis' });
+const bureau = (source: string) => genererProjetDesktop(compile(source), { nom: 'formes', source: 'formes.humalis' });
 
 const ACCUEIL = `
 page "accueil" :
@@ -141,13 +141,6 @@ ${ACCUEIL}`);
       expect(principal).toContain('`data:${type};base64,${octets.toString(\'base64\')}`');
     });
 
-    it('est refusé clairement quand les pages sont produites avec React', () => {
-      const app = compile(`quand on ouvre un fichier ".csv" :
-    afficher "x"
-${ACCUEIL}`);
-      expect(verifierFormesBureau(app, false).map((d) => d.gravite)).toEqual(['erreur']);
-      expect(verifierFormesBureau(app, true)).toEqual([]);
-    });
   });
 
   describe('lancer au démarrage de l’ordinateur', () => {
@@ -212,7 +205,7 @@ ${ACCUEIL}`;
 
     it('Mac : la limite du Finder est dite', () => {
       const app = compile(source);
-      const [d] = verifierFormesBureau(app, true);
+      const [d] = verifierFormesBureau(app);
       expect(d!.gravite).toBe('avertissement');
       expect(d!.message).toContain('Finder');
     });

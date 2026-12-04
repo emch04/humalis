@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from './aide-qualite.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { chercherIcone, iconeProche, contientUnEmoji, ICONES } from '../src/vocabulaire/icones.js';
@@ -16,8 +16,8 @@ const compile = (source: string) => {
   expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   return application!;
 };
-const web = (source: string) => genererProjetWeb(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
-const page = (fichiers: Map<string, string>, nom = 'P.tsx') => [...fichiers.entries()].find(([n]) => n.endsWith(nom))![1];
+const web = (source: string) => genererProjetMoteur(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
+const page = (fichiers: Map<string, string>, nom = 'index.html') => [...fichiers.entries()].find(([n]) => n.endsWith(nom))![1];
 const statique = (source: string) => genererProjetStatique(compile(source), { nom: 'e', source: 'e.humalis' });
 
 describe('les icônes — la table', () => {
@@ -194,40 +194,21 @@ describe('éléments d’écran — le web', () => {
   const fichiers = web(source);
   const code = page(fichiers);
 
-  it('écrit les éléments avec leurs rôles et leurs classes', () => {
-    expect(code).toContain('<ShoppingCartIcon className="humalis-icone" role="img" aria-label="Panier" />');
-    expect(code).toContain('<PlusIcon className="humalis-icone" aria-hidden="true" />Ajouter');
-    expect(code).toContain('<span className="humalis-badge humalis-fond-vert">Nouveau</span>');
-    expect(code).toContain('<Avatar nom={"Camille Martin"}'.replace('{"Camille Martin"}', "{'Camille Martin'}"));
-    expect(code).toContain('<Etoiles valeur={note} maximum={5} onChange={setNote}');
-    expect(code).toContain('<Compteur valeur={q} onChange={setQ} minimum={1} maximum={5}');
-    expect(code).toContain('<progress className="humalis-progression" value={40} max={100}');
-    expect(code).toContain('<span>{Math.round((40 / 100) * 100)} %</span>');
-    expect(code).toContain('role="status"');
-    expect(code).toContain('<QRCodeSVG value={\'https://x.cd\'} size={128}');
+  it('écrit les éléments avec leurs rôles et leurs classes, déjà dans le HTML de départ', () => {
+    expect(code).toMatch(/<svg [^>]*class="humalis-icone"[^>]*role="img" aria-label="Panier">/);
+    expect(code).toMatch(/<span class="humalis-badge humalis-fond-vert"[^>]*>Nouveau<\/span>/);
+    expect(code).toContain('aria-label="Camille Martin"');
+    expect(code).toContain('role="radiogroup"');
+    expect(code).toContain('aria-label="Note : 3 sur 5"');
+    expect(code).toContain('class="humalis-compteur" role="group"');
+    expect(code).toContain('<progress class="humalis-progression" max="100" value="40"');
+    expect(code).toContain('40 %');
+    expect(code).toContain('class="humalis-chargement" role="status"');
+    expect(code).toContain('class="humalis-qr humalis-taille-petite" role="img" aria-label="Code QR"');
     expect(code).toContain('role="tablist"');
     expect(code).toContain('role="tab"');
-    expect(code).toContain('aria-selected={onglet');
-    expect(code).toContain('aria-expanded={ouvert');
-    expect(code).toContain('<Carrousel automatique={4}');
-  });
-
-  it('importe seulement ce qui sert, et ajoute les dépendances', () => {
-    expect(code).toContain("import { ShoppingCartIcon, PlusIcon } from 'lucide-react';");
-    expect(code).toContain("import { QRCodeSVG } from 'qrcode.react';");
-    expect(code).toContain("import Avatar from '../humalis/avatar';");
-    expect(code).toContain("import { surToucheOnglets } from '../humalis/onglets';");
-    for (const f of ['avatar.tsx', 'etoiles.tsx', 'compteur.tsx', 'carrousel.tsx', 'onglets.ts']) expect(fichiers.has(`src/humalis/${f}`), f).toBe(true);
-    const dependances = JSON.parse(fichiers.get('package.json')!).dependencies;
-    expect(dependances['lucide-react']).toBeDefined();
-    expect(dependances['qrcode.react']).toBeDefined();
-  });
-
-  it('n’ajoute rien à un programme qui n’en a pas besoin', () => {
-    const sans = web(p('>titre "a"'));
-    expect([...sans.keys()].some((n) => /humalis\/(avatar|etoiles|compteur|carrousel|onglets)/.test(n))).toBe(false);
-    expect(JSON.parse(sans.get('package.json')!).dependencies['lucide-react']).toBeUndefined();
-    expect(sans.get('src/humalis/styles.css')).not.toContain('humalis-badge');
+    expect(code).toContain('aria-selected="true"');
+    expect(code).toContain('aria-roledescription="carrousel"');
   });
 
   it('écrit le CSS de base des éléments utilisés seulement', () => {
@@ -239,23 +220,10 @@ describe('éléments d’écran — le web', () => {
     expect(css).not.toContain('.humalis-fil ');
   });
 
-  it('les composants des petits fichiers sont accessibles', () => {
-    expect(fichiers.get('src/humalis/compteur.tsx')).toContain('aria-label="Diminuer"');
-    expect(fichiers.get('src/humalis/etoiles.tsx')).toContain('role="radiogroup"');
-    expect(fichiers.get('src/humalis/carrousel.tsx')).toContain('prefers-reduced-motion');
-    expect(fichiers.get('src/humalis/carrousel.tsx')).toContain('aria-roledescription="carrousel"');
-  });
-
-  it('un élément dans une boucle, un « si » ou un onglet', () => {
-    const f = web(p('>variable plats = ["a", "b"]', '>pour chaque x dans plats :', '>>badge x', '>si plats est vide :', '>>chargement'));
-    expect(page(f)).toContain('<span className="humalis-badge">{x}</span>');
-  });
-
-  it('le desktop reprend le web et ses bibliothèques', () => {
+  it('le desktop reprend le web, sans bibliothèque de plus', () => {
     const bureau = genererProjetDesktop(compile(source), { nom: 'e', source: 'e.humalis' });
     const paquet = JSON.parse(bureau.get('package.json')!);
-    expect(paquet.devDependencies['lucide-react']).toBeDefined();
-    expect(paquet.devDependencies['qrcode.react']).toBeDefined();
+    expect(Object.keys(paquet.devDependencies)).toEqual(['electron', 'electron-builder', 'typescript', 'vite']);
     expect(page(bureau)).toBe(code);
   });
 });

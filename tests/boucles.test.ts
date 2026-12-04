@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -75,36 +74,6 @@ describe('boucles et choix — l’analyse', () => {
 });
 
 describe('boucles et choix — ce que produit chaque cible', () => {
-  it('web : while, for, break, continue, et une suite de if pour selon', () => {
-    const fichiers = genererProjetWeb(compiler(JEU).application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' });
-    const fonctions = fichiers.get('src/humalis/fonctions.ts')!;
-    expect(fonctions).toContain('  while (n < fin) {\n    n = n + 1;');
-    const page = fichiers.get('src/pages/Jeu.tsx')!;
-    expect(page).toContain('for (let humalisFois = 0; humalisFois < 3; humalisFois++) {');
-    expect(page).toContain('      continue;');
-    expect(page).toContain('      break;');
-    expect(page).toContain("if (jour === 'samedi' || jour === 'dimanche') {");
-    expect(page).toContain("} else if (jour === 'lundi') {");
-    expect(page).toContain('} else {');
-  });
-
-  it('web : une variable changée dans une boucle est lue dans sa copie à jour (React ne change l’état qu’au prochain affichage)', () => {
-    const source = programme(
-      'page "a" :',
-      '>variable etoiles = []',
-      '>variable vues = 0',
-      '>bouton "Go"',
-      '>quand l\'utilisateur clique sur "Go" :',
-      '>>repeter 3 fois :',
-      '>>>ajouter "★" à etoiles',
-      '>>pour chaque e dans etoiles :',
-      '>>>changer vues par vues + 1',
-    );
-    const page = genererProjetWeb(compiler(source).application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' }).get('src/pages/A.tsx')!;
-    expect(page).toContain('    let etoilesMaj = etoiles;\n    let vuesMaj = vues;');
-    expect(page).toContain("      etoilesMaj = [...etoilesMaj, '★'];\n      setEtoiles(etoilesMaj);");
-    expect(page).toContain('    for (const e of etoilesMaj) {\n      vuesMaj = vuesMaj + 1;\n      setVues(vuesMaj);');
-  });
 
   it('site statique : le même JavaScript, et le HTML de départ calcule la fonction', () => {
     const fichiers = genererProjetStatique(compiler(JEU).application!, { nom: 'a', source: 'a.humalis' });

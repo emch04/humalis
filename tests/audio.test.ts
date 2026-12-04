@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { mediasLocaux, type InfoMedia } from '../src/ri/medias.js';
@@ -16,7 +16,7 @@ const compile = (source: string) => {
   return application!;
 };
 const MEDIAS = new Map<string, InfoMedia>([['extrait.mp3', { octets: 12, genre: 'audio', contenu: 'AAEC' }]]);
-const web = (source: string) => genererProjetWeb(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis', medias: MEDIAS });
+const web = (source: string) => genererProjetMoteur(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis', medias: MEDIAS });
 const statique = (source: string) => genererProjetStatique(compile(source), { nom: 'e', source: 'e.humalis', medias: MEDIAS });
 const desktop = (source: string) => genererProjetDesktop(compile(source), { nom: 'e', source: 'e.humalis', medias: MEDIAS });
 const fichier = (fichiers: Map<string, string>, fin: string) => [...fichiers.entries()].find(([n]) => n.endsWith(fin))?.[1] ?? '';
@@ -89,26 +89,15 @@ describe('audio — les fichiers locaux', () => {
 
 describe('audio — le web', () => {
   const fichiers = web(SIMPLE);
-  const page = fichier(fichiers, 'src/pages/P.tsx');
+  const page = fichier(fichiers, 'index.html');
   it('écrit un lecteur natif qui ne démarre jamais seul', () => {
-    expect(page).toContain(`<audio controls preload="none" src="/audio/extrait.mp3" aria-label="Extrait de la chanson Le Fleuve, 30 secondes" className="humalis-audio" />`);
+    expect(page).toContain(`<audio controls="true" preload="none" src="/audio/extrait.mp3" aria-label="Extrait de la chanson Le Fleuve, 30 secondes" class="humalis-audio"></audio>`);
     for (const code of [...fichiers.values()]) expect(code).not.toMatch(/autoplay/i);
     expect(page).not.toMatch(/\.play\(/);
   });
   it('recopie le fichier local dans public/audio/', () => {
     expect(fichiers.has('public/audio/extrait.mp3')).toBe(true);
     expect(fichiers.has('public/images/extrait.mp3')).toBe(false);
-  });
-  it('la transcription est un bloc déroulant natif ; la boucle, l’attribut loop', () => {
-    const code = fichier(web(COMPLET), 'src/pages/P.tsx');
-    expect(code).toContain('loop');
-    expect(code).toContain('<details className="humalis-audio-transcription"><summary>Lire la transcription</summary><p>Bonjour et bienvenue au Fleuve.</p></details>');
-    expect(code).toContain('src={piste.fichier}');
-    expect(code).toContain('aria-label={`${piste.titre}`}');
-  });
-  it('le CSS du lecteur n’est écrit que s’il sert', () => {
-    expect(fichier(fichiers, 'src/humalis/styles.css')).toContain('.humalis-audio');
-    expect(fichier(web('page "p" :\n    texte "a"'), 'src/humalis/styles.css')).not.toContain('humalis-audio');
   });
   it('aucune dépendance de plus', () => {
     expect(fichier(fichiers, 'package.json')).not.toMatch(/audio|howler|wavesurfer/i);
@@ -129,7 +118,7 @@ describe('audio — le site statique', () => {
 describe('audio — le desktop', () => {
   it('reprend le web et ouvre media-src pour les sons', () => {
     const fichiers = desktop(SIMPLE);
-    expect(fichier(fichiers, 'src/pages/P.tsx')).toContain('<audio controls preload="none"');
+    expect(fichier(fichiers, 'index.html')).toContain('<audio controls="true" preload="none"');
     expect(fichier(fichiers, 'electron/principal.ts')).toContain(`"media-src 'self' blob: https:"`);
     expect(fichier(desktop('page "p" :\n    texte "a"'), 'electron/principal.ts')).not.toContain('media-src');
   });

@@ -71,14 +71,14 @@ describe('plusieurs fichiers — « utiliser fichier "…" »', () => {
     expect(r.fichiers).toEqual(['boutique.humalis', 'pages/panier.humalis', 'commun.humalis']);
   });
 
-  it('recopie les chemins CSS et React d’un fichier utilisé à partir du fichier principal', () => {
+  it('recopie les chemins CSS et JavaScript d’un fichier utilisé à partir du fichier principal', () => {
     const r = compilerProjet(
       'app/boutique.humalis',
       disque({
         'app/boutique.humalis': programme('utiliser fichier "./pages/vitrine.humalis"', '', 'page "boutique" :', '>texte "Bonjour"'),
         'app/pages/vitrine.humalis': programme(
           'utiliser style "./vitrine.css"',
-          'utiliser composant "Carte" depuis "../composants/Carte"',
+          'utiliser module "Carte" depuis "../modules/carte.js"',
           '',
           'page "vitrine" :',
           '>Carte avec titre "Bienvenue"',
@@ -87,7 +87,7 @@ describe('plusieurs fichiers — « utiliser fichier "…" »', () => {
     );
     expect(messages(r)).toEqual([]);
     expect(r.application!.fichiersStyle.map((f) => f.chemin)).toEqual(['pages/vitrine.css']);
-    expect(r.application!.composantsReact.map((c) => c.chemin)).toEqual(['composants/Carte']);
+    expect(r.application!.composantsExternes.map((c) => c.chemin)).toEqual(['modules/carte.js']);
   });
 
   it('n’utilise un fichier qu’une fois, même demandé deux fois', () => {
@@ -181,7 +181,7 @@ describe('plusieurs fichiers — « utiliser fichier "…" »', () => {
   });
 });
 
-import { genererProjetWeb, nomsDesStyles } from '../src/cibles/web/projet.js';
+import { nomsDesStyles } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 
 describe('plusieurs fichiers — les fichiers de style', () => {
@@ -200,9 +200,6 @@ describe('plusieurs fichiers — les fichiers de style', () => {
     );
     expect(messages(r)).toEqual([]);
     const fichiersStyle = new Map([['style.css', '/* a */'], ['pages/style.css', '/* b */']]);
-    const web = genererProjetWeb(r.application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis', fichiersStyle });
-    expect(web.get('src/styles/style.css')).toContain('.a { color: red; }');
-    expect([...web.keys()].filter((f) => f.startsWith('src/styles/')).sort()).toEqual(['src/styles/2-style.css', 'src/styles/pages-style.css', 'src/styles/style.css']);
     const statique = genererProjetStatique(r.application!, { nom: 'a', source: 'a.humalis', fichiersStyle });
     expect(statique.get('styles/style.css')).toContain('.a { color: red; }');
     expect(statique.get('styles/pages-style.css')).toBe('/* b */');

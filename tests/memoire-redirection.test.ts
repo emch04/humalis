@@ -6,7 +6,6 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme } from './analyse/aide.js';
 
@@ -79,12 +78,3 @@ describe('non vide et variable = rien', () => {
   });
 });
 
-describe('l\'écriture part du changement, sur chaque cible', () => {
-  const avecSecret = programme('page "accueil" :', '>titre "A"', '>variable compte = 1 avec memorisee', '>variable jeton = "x" avec memorisee en secret', '>bouton "Go"', '>quand l\'utilisateur clique sur "Go" :', '>>changer compte par 2', '>>changer jeton par "y"');
-
-  it('web : le setter écrit avant de changer la valeur, sans effet', () => {
-    const memoire = genererProjetWeb(compiler(SOURCE).application!, { nom: 'e', source: 'e.humalis', adresse: 'https://e.cd' }).get('src/humalis/memoire.ts')!;
-    expect(memoire.indexOf('localStorage.setItem')).toBeLessThan(memoire.indexOf('setValeur(nouvelle)'));
-    expect(memoire).not.toContain('useEffect');
-  });
-});

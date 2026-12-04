@@ -2,9 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { stripTypeScriptTypes } from 'node:module';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
-import { LECTURES_TS, PRECHARGEMENT } from '../src/cibles/web/lectures.js';
 import { programme, erreurs } from './analyse/aide.js';
 
 // « Les serveurs doivent servir ce qui est demandé ; certaines choses déjà en avance, d'autres en arrière-plan » (le mainteneur).
@@ -65,7 +63,6 @@ const application = (texte: string) => {
   expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   return application!;
 };
-const web = (texte: string) => genererProjetWeb(application(texte), options);
 const serveur = () => genererProjetServeur(application(fiche()).serveurs[0], { nom: 'boutique', source: 'b.humalis' });
 
 /** Un module TypeScript produit, exécuté tel quel (ses imports de types disparaissent). */
@@ -187,172 +184,7 @@ describe('performance — 2. le cache HTTP des lectures', () => {
   });
 });
 
-describe('performance — 3. ce qui est déjà connu s’affiche tout de suite (web)', () => {
-  type Lectures = {
-    lectureGardee<T>(adresse: string, initiale: T): T;
-    garder(adresse: string, valeur: unknown, texte: string): void;
-    oublier(adresse: string, methode: string): void;
-    seGarde(reponse: Response): boolean;
-    lireEnCommun(adresse: string, url: string, options: RequestInit): Promise<Response>;
-    prelire(adresse: string): void;
-  };
-  function fauxStockage(depart: Record<string, string> = {}) {
-    const valeurs = new Map(Object.entries(depart));
-    return { getItem: (cle: string) => valeurs.get(cle) ?? null, setItem: (cle: string, valeur: string) => void valeurs.set(cle, valeur), valeurs };
-  }
-  const reponse = (corps: unknown, cache = 'public, max-age=30') => new Response(JSON.stringify(corps), { headers: { 'Cache-Control': cache } });
-
-  it('la page part de la dernière réponse, puis relit le serveur', () => {
-    const page = web(fiche()).get('src/pages/Produit.tsx')!;
-    expect(page).toContain("import { lectureGardee } from '../humalis/lectures';");
-    expect(page).toContain("const [produit, setProduit] = useState<Produit | null>(() => lectureGardee(`/api/produits/${encodeURIComponent(id)}`, null));");
-    expect(page).toContain("setProduit(await serveur.lireUn('/api/produits', id, produit));");
-  });
-
-  it('garde la réponse d’une lecture publique, la rend, et la range dans l’onglet', async () => {
-    const stockage = fauxStockage();
-    vi.stubGlobal('sessionStorage', stockage);
-    const lectures = await charger<Lectures>(LECTURES_TS);
-    expect(lectures.lectureGardee('/api/produits', [])).toEqual([]);
-    lectures.garder('/api/produits', [{ id: '1' }], '[{"id":"1"}]');
-    expect(lectures.lectureGardee('/api/produits', [])).toEqual([{ id: '1' }]);
-    // Une liste attendue reste une liste.
-    lectures.garder('/api/reglages', { erreur: 'x' }, '{"erreur":"x"}');
-    expect(lectures.lectureGardee('/api/reglages', [])).toEqual([]);
-    expect(JSON.parse(stockage.valeurs.get('humalis:lectures')!)['/api/produits']).toBe('[{"id":"1"}]');
-    // Au rechargement de l'onglet, elle est retrouvée.
-    const relue = await charger<Lectures>(LECTURES_TS);
-    expect(relue.lectureGardee('/api/produits', [])).toEqual([{ id: '1' }]);
-    vi.unstubAllGlobals();
-  });
-
-  it('une réponse de plus de 200 000 caractères (des photos) reste en mémoire, pas dans l’onglet', async () => {
-    const stockage = fauxStockage();
-    vi.stubGlobal('sessionStorage', stockage);
-    const lectures = await charger<Lectures>(LECTURES_TS);
-    const photos = 'x'.repeat(250_000);
-    lectures.garder('/api/photos', [photos], JSON.stringify([photos]));
-    expect(lectures.lectureGardee('/api/photos', [])).toEqual([photos]);
-    expect(JSON.parse(stockage.valeurs.get('humalis:lectures')!)).toEqual({});
-    vi.unstubAllGlobals();
-  });
-
-  it('seule une lecture publique est gardée : jamais celle d’une route réservée', async () => {
-    const lectures = await charger<Lectures>(LECTURES_TS);
-    expect(lectures.seGarde(reponse([], 'public, max-age=30, stale-while-revalidate=300'))).toBe(true);
-    // La première lecture d'un visiteur pose son cookie CSRF : gardée par son navigateur seulement.
-    expect(lectures.seGarde(reponse([], 'private, max-age=30, stale-while-revalidate=300'))).toBe(true);
-    expect(lectures.seGarde(reponse([], 'private, no-store'))).toBe(false);
-    expect(lectures.seGarde(reponse([], 'no-store'))).toBe(false);
-    expect(lectures.seGarde(new Response('[]'))).toBe(false);
-    const serveurTs = web(fiche()).get('src/humalis/serveur.ts')!;
-    expect(serveurTs).toContain('if (lecture && seGarde(reponse)) garder(adresse, valeur, texte);');
-  });
-
-  it('deux lectures de la même adresse en même temps ne font qu’un appel', async () => {
-    const appels: string[] = [];
-    vi.stubGlobal('fetch', async (url: string) => (appels.push(url), reponse([{ id: '1' }])));
-    const lectures = await charger<Lectures>(LECTURES_TS);
-    const [a, b] = await Promise.all([lectures.lireEnCommun('/api/produits', '/api/produits', {}), lectures.lireEnCommun('/api/produits', '/api/produits', {})]);
-    expect(await a.json()).toEqual([{ id: '1' }]);
-    expect(await b.json()).toEqual([{ id: '1' }]);
-    expect(appels).toEqual(['/api/produits']);
-    vi.unstubAllGlobals();
-  });
-
-  it('un envoi vers une route oublie ses lectures, qui passent ensuite par le serveur (pas le cache du navigateur)', async () => {
-    const options: RequestInit[] = [];
-    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => (options.push(init), reponse([])));
-    const lectures = await charger<Lectures>(LECTURES_TS);
-    lectures.garder('/api/photos?produit=a', [1], '[1]');
-    lectures.garder('/api/photos/12', { id: '12' }, '{"id":"12"}');
-    lectures.garder('/api/produits', [2], '[2]');
-    lectures.oublier('/api/photos/12', 'PATCH');
-    expect(lectures.lectureGardee('/api/photos?produit=a', [])).toEqual([]);
-    expect(lectures.lectureGardee('/api/photos/12', null)).toBeNull();
-    expect(lectures.lectureGardee('/api/produits', [])).toEqual([2]);
-    await lectures.lireEnCommun('/api/photos?produit=a', '/api/photos?produit=a', {});
-    await lectures.lireEnCommun('/api/produits', '/api/produits', {});
-    expect(options.map((o) => o.cache)).toEqual(['no-cache', undefined]);
-    // Le modèle du serveur appelle « oublier » après chaque envoi réussi.
-    expect(web(fiche()).get('src/humalis/serveur.ts')).toContain("if (!lecture) oublier(adresse, options.method ?? 'POST');");
-    vi.unstubAllGlobals();
-  });
-
-  it('les transformations du modèle tiennent : formulaires (avecEchecs) et sources', () => {
-    const avecFormulaire = web(
-      programme(...SERVEUR, 'page "a" :', '>titre "A"', '>variable nom = "Awa"', '>formulaire "f" :', '>>champ "Nom"', '>>bouton "Commander"', '>quand le formulaire "f" est soumis :', '>>envoyer requete vers "commandes" avec nom'),
-    ).get('src/humalis/serveur.ts')!;
-    expect(avecFormulaire).toContain('echecs: () => echecs.current');
-    expect(avecFormulaire).toContain("import { seGarde, garder, lireEnCommun, oublier } from './lectures';");
-    // Un seul « catch » compte les échecs : celui des requêtes, pas un autre ajouté par le cache.
-    expect(avecFormulaire.match(/echecs\.current \+= 1/g)).toHaveLength(1);
-  });
-
-});
-
-describe('performance — 4. charger en avance la page qu’un lien ouvre', () => {
-  const fichiers = web(fiche());
-
-  it('le lien prépare la page : visible, son code ; survolé, touché ou atteint au clavier, ses données', () => {
-    const navigation = fichiers.get('src/humalis/navigation.tsx')!;
-    expect(navigation).toContain("import { observerLien, precharger } from './prechargement';");
-    expect(navigation).toContain('useEffect(() => (lien.current ? observerLien(lien.current, vers) : undefined), [vers]);');
-    for (const evenement of ['onPointerEnter', 'onPointerDown', 'onFocus']) expect(navigation).toContain(`${evenement}={(evenement) => {\n        precharger(vers, true);`);
-  });
-
-  it('main.tsx fait connaître les pages, leur code et leurs lectures publiques (jamais une route réservée)', () => {
-    const main = fichiers.get('src/main.tsx')!;
-    expect(main).toContain("import { connaitreLesPages } from './humalis/prechargement';");
-    expect(main).toContain('Produit: ["/api/produits/:id","/api/photos?produit=:id"],');
-    expect(main).toContain('Accueil: ["/api/produits"],');
-    expect(main).not.toContain('/api/commandes');
-    expect(main).toContain('connaitreLesPages(adresses.map(([nom, chemin, parent]) => ({ chemin, parent, charger: chargeurs[nom], lectures: lectures[nom] ?? [] })));');
-  });
-
-  it('precharger charge le morceau une seule fois et prépare les lectures avec le paramètre du lien', async () => {
-    const preparees: string[] = [];
-    const chargements: string[] = [];
-    // Un matchPath réduit à « /produit/:id », et un prelire qui note.
-    (globalThis as Record<string, unknown>).__essai = {
-      matchPath: ({ path }: { path: string }, chemin: string) => {
-        const motif = new RegExp(`^${path.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`);
-        const trouve = motif.exec(chemin);
-        return trouve ? { params: Object.fromEntries(Object.entries(trouve.groups ?? {}).map(([k, v]) => [k, decodeURIComponent(v)])) } : null;
-      },
-      prelire: (adresse: string) => preparees.push(adresse),
-    };
-    const module = await charger<{ connaitreLesPages(l: unknown[]): void; precharger(a: string, d: boolean): void }>(PRECHARGEMENT, [
-      ["import { matchPath } from 'react-router';", 'const { matchPath } = globalThis.__essai;'],
-      ["import { prelire } from './lectures';", 'const { prelire } = globalThis.__essai;'],
-    ]);
-    module.connaitreLesPages([
-      { chemin: '/produit/:id', parent: false, charger: async () => chargements.push('Produit'), lectures: ['/api/produits/:id', '/api/photos?produit=:id'] },
-      { chemin: '/', parent: false, charger: async () => chargements.push('Accueil'), lectures: ['/api/produits'] },
-    ]);
-    module.precharger('/produit/maillot%20bleu', false);
-    module.precharger('/produit/maillot%20bleu?taille=M', true);
-    expect(chargements).toEqual(['Produit']);
-    expect(preparees).toEqual(['/api/produits/maillot%20bleu', '/api/photos?produit=maillot%20bleu']);
-  });
-});
-
 describe('performance — 5. ne pas tout télécharger', () => {
-  it('« calcul … = photos dont produit est egal a id » : la lecture ne demande que les photos du produit', () => {
-    const page = web(fiche()).get('src/pages/Produit.tsx')!;
-    expect(page).toContain('setPhotos(await serveur.lire(`/api/photos?produit=${encodeURIComponent(id)}`, photos));');
-    // Le filtre de la page reste : le même résultat, même avec un serveur qui ignorerait la demande.
-    expect(page).toContain('photos.filter((element) => element.produit === id)');
-  });
-
-  it('pas de filtre déduit si la liste sert ailleurs, ou si la valeur n’est pas un paramètre de la page', () => {
-    const ailleurs = web(fiche('>calcul ses_photos = photos dont produit est egal a id', '>calcul toutes = nombre de photos')).get('src/pages/Produit.tsx')!;
-    expect(ailleurs).toContain("setPhotos(await serveur.lire('/api/photos', photos));");
-    const variable = web(
-      fiche('>variable choisi = ""', '>calcul ses_photos = photos dont produit est egal a choisi'),
-    ).get('src/pages/Produit.tsx')!;
-    expect(variable).toContain("setPhotos(await serveur.lire('/api/photos', photos));");
-  });
 
   it('le serveur filtre par les champs de la donnée, ignore les autres clés, et découpe avec limite et depuis', async () => {
     const fichiers = serveur();

@@ -92,22 +92,6 @@ describe('minuteries — la RI', () => {
 });
 
 describe('minuteries — les cibles', () => {
-  it('web : useMinuterie pour la page, planifier pour un clic, nettoyés à la sortie', () => {
-    const fichiers = web(PAGE);
-    const page = fichier(fichiers, 'pages/P.tsx');
-    expect(page).toContain("afficherMessage('Bienvenue', 'info');\n  }, 3000);");
-    expect(page).toContain('useMinuterie((arreter) => {');
-    expect(page).toContain('}, 1000, { repete: true, actif: actif });');
-    expect(page).toContain('actuel.current.compte = actuel.current.compte - 1;');
-    expect(page).toContain('if (actuel.current.compte === 0) {\n      arreter();\n      return;');
-    expect(page).toContain('planifier(() => {');
-    expect(page).toContain('}, 2000);');
-    expect(page).toContain('const planifier = usePlanifier();');
-    const temps = fichier(fichiers, 'humalis/temps.ts');
-    expect(temps).toContain('document.hidden');
-    expect(temps).toContain('clearInterval(minuterie);');
-    expect(temps).not.toContain('AppState');
-  });
   it('statique : planifier et les minuteries de la page, redessinées à chaque tour', () => {
     const fichiers = statique(PAGE);
     const page = fichier(fichiers, 'pages/p.js');

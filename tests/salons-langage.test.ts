@@ -202,13 +202,12 @@ describe('les salons : ce que le langage refuse', () => {
 });
 
 describe('les salons et les cibles', () => {
-  it('le site statique et --moteur react refusent un salon avec une phrase claire', () => {
+  it('le site statique refuse un salon avec une phrase claire', () => {
     const { application } = compiler(SOURCE);
-    expect(verifierSalonsPourLaCible(application!, 'statique', undefined)[0]!.message).toContain('le salon « circuit »');
-    expect(verifierSalonsPourLaCible(application!, 'web', 'react')[0]!.message).toContain('retirez --moteur react');
-    expect(verifierSalonsPourLaCible(application!, 'programme', undefined)[0]!.message).toContain('le salon « circuit »');
-    expect(verifierSalonsPourLaCible(application!, 'web', undefined)).toEqual([]);
-    for (const cible of ['desktop', 'apple', 'android', 'windows', 'serveur']) expect(verifierSalonsPourLaCible(application!, cible, undefined)).toEqual([]);
+    expect(verifierSalonsPourLaCible(application!, 'statique')[0]!.message).toContain('le salon « circuit »');
+    expect(verifierSalonsPourLaCible(application!, 'programme')[0]!.message).toContain('le salon « circuit »');
+    expect(verifierSalonsPourLaCible(application!, 'web')).toEqual([]);
+    for (const cible of ['desktop', 'apple', 'android', 'windows', 'serveur']) expect(verifierSalonsPourLaCible(application!, cible)).toEqual([]);
   });
 });
 

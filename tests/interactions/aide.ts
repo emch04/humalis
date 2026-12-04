@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 import { analyser } from '../../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../../src/parser/parser.js';
 import { compiler } from '../../src/compilateur.js';
-import { genererProjetWeb } from '../../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../../src/cibles/statique/projet.js';
 import { genererProjetDesktop } from '../../src/cibles/desktop/projet.js';
 import { programme } from '../analyse/aide.js';
@@ -22,8 +22,9 @@ export const compile = (source: string) => {
   expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   return application!;
 };
-export const web = (source: string) => genererProjetWeb(compile(source), { nom: 'e', source: 'e.humalis' });
+/** Le site du moteur Humalis. */
+export const web = (source: string) => genererProjetMoteur(compile(source), { nom: 'e', source: 'e.humalis' });
 export const statique = (source: string) => genererProjetStatique(compile(source), { nom: 'e', source: 'e.humalis' });
 export const desktop = (source: string) => genererProjetDesktop(compile(source), { nom: 'e', source: 'e.humalis' });
-/** Le fichier dont le nom finit par `fin` (« pages/P.tsx », « p.js »). */
+/** Le fichier dont le nom finit par `fin` (« couches/p.js », « pages/p.js »). */
 export const fichier = (fichiers: Map<string, string>, fin: string) => [...fichiers.entries()].find(([n]) => n.endsWith(fin))?.[1] ?? '';

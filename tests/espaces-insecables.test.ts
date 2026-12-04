@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
@@ -29,16 +28,9 @@ describe('les espaces insécables du français', () => {
     expect(espacerEnFrancais('Déjà espacé !')).toBe(`Déjà espacé${FINE}!`);
   });
 
-  it('dans les textes affichés de chaque cible : web, moteur, statique, Apple', () => {
+  it('dans les textes affichés de chaque cible : moteur, statique, Apple', () => {
     const source = programme('page "p" :', '>titre "Bonjour !"', '>variable nom = "Léa"', '>texte "Prix : 12 € ; merci {nom} !"', '>texte "Le code `a ; b` reste"', '>bouton "Envoyer ?"', '>quand l\'utilisateur clique sur "Envoyer ?" :', '>>afficher "Merci !"');
     const app = application(source);
-    const web = genererProjetWeb(app, OPTIONS).get('src/pages/P.tsx')!;
-    expect(web).toContain(`Bonjour${FINE}!`);
-    expect(web).toContain(`Prix${INSECABLE}: 12 €${FINE}; merci `);
-    expect(web).toContain(`\${nom}${FINE}!`);
-    expect(web).toContain(`Envoyer${FINE}?`);
-    expect(web).toContain(`Merci${FINE}!`);
-    expect(web).toContain('a ; b');
     for (const [nom, sortie] of [
       ['moteur', tout(genererProjetMoteur(app, OPTIONS as never))],
       ['statique', tout(genererProjetStatique(app, OPTIONS as never))],
@@ -52,49 +44,4 @@ describe('les espaces insécables du français', () => {
     expect(/Merci( |\\u\{202[fF]\})!/.test(apple)).toBe(true);
   });
 
-  it('une valeur envoyée au serveur ou comparée reste telle qu’écrite', () => {
-    const source = programme(
-      'serveur "s" :',
-      '>donnee avis :',
-      '>>note : texte',
-      '>route "avis" :',
-      '>>tout le monde peut creer avis',
-      '>>seul admin peut lire avis',
-      '',
-      'page "p" :',
-      '>titre "P"',
-      '>variable choix = "Oui !"',
-      '>bouton "Noter"',
-      '>quand l\'utilisateur clique sur "Noter" :',
-      '>>si choix est egal a "Oui !" :',
-      '>>>envoyer requete vers "avis" avec note = "Super !"',
-    );
-    const web = genererProjetWeb(application(source), OPTIONS).get('src/pages/P.tsx')!;
-    expect(web).toContain("'Super !'");
-    expect(web).toContain("'Oui !'");
-    expect(web).not.toContain(`Super${FINE}`);
-  });
-
-  it('seulement en français : l’anglais d’un site bilingue reste tel quel', () => {
-    const source = programme(
-      'langues : francais, anglais',
-      '',
-      'page "p" :',
-      '>titre "Bonjour !" en anglais "Hello!"',
-      '>si langue est anglais :',
-      '>>texte "Really?" sans traduction',
-      '>sinon :',
-      '>>texte "Vraiment?" sans traduction',
-    );
-    const web = tout(genererProjetWeb(application(source), OPTIONS));
-    expect(web).toContain(`Bonjour${FINE}!`);
-    expect(web).toContain('Hello!');
-    expect(web).toContain('Really?');
-    expect(web).toContain(`Vraiment${FINE}?`);
-    // Un site dont la langue de base est l'anglais : seule la version française change.
-    const anglais = programme('langues : anglais, francais', '', 'page "p" :', '>titre "Hello: welcome!" en francais "Bonjour : bienvenue !"');
-    const sortie = tout(genererProjetWeb(application(anglais), OPTIONS));
-    expect(sortie).toContain('Hello: welcome!');
-    expect(sortie).toContain(`Bonjour${INSECABLE}: bienvenue${FINE}!`);
-  });
 });

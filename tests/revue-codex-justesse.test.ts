@@ -5,7 +5,7 @@ import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { LOGIQUE } from '../src/cibles/serveur/logique.js';
 import { SYNCHRO, tablesSynchro } from '../src/cibles/serveur/synchro.js';
 import { SYNCHRO_SQLITE } from '../src/cibles/serveur/sqlite.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
@@ -39,7 +39,7 @@ describe('la revue Codex : justesse', () => {
     const source = 'page "a" :\n    variable x = -2.5\n    titre "A"\n    texte "{arrondi de x}"\n';
     const { application, diagnostics } = compiler(source);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const web = [...genererProjetWeb(application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' }).values()].join('\n');
+    const web = [...genererProjetMoteur(application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' }).values()].join('\n');
     const expression = /\(\(n\) => Math\.sign\(n\) \* Math\.round\(Math\.abs\(n\) \* 1\) \/ 1\)/.exec(web)?.[0];
     expect(expression).toBeDefined();
     const arrondir = new Function('v', `return ${expression}(v);`) as (v: number) => number;
@@ -50,7 +50,7 @@ describe('la revue Codex : justesse', () => {
   it('troisième passe : « longueur » compte les caractères Unicode partout (« 😀 » vaut 1)', () => {
     const source = 'page "a" :\n    variable mot = "😀é"\n    variable taille = longueur de mot\n    titre "A"\n    texte "{taille}"\n';
     const { application } = compiler(source);
-    const web = [...genererProjetWeb(application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' }).values()].join('\n');
+    const web = [...genererProjetMoteur(application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' }).values()].join('\n');
     expect(web).toContain('Array.from(');
     expect(Array.from('😀é').length).toBe(2);
     const apple = [...genererProjetApple(application!, { nom: 'a', source: 'a.humalis' }).fichiers.values()].join('\n');

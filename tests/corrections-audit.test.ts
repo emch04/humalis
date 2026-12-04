@@ -180,7 +180,7 @@ describe('les cibles natives', () => {
 
   it('bureau : un module JavaScript passe par le moteur Humalis', () => {
     const app = application(programme('utiliser module "Horloge" depuis "./horloge.js"', '', 'page "accueil" :', '>titre "A"', '>Horloge'));
-    const fichiers = genererProjetDesktop(app, { nom: 'a', source: 'a.humalis', moteur: 'humalis', composantsReact: new Map([['./horloge.js', { nom: 'horloge.js', contenu: 'export default function monter(el) { el.textContent = "12:00"; }' }]]) });
+    const fichiers = genererProjetDesktop(app, { nom: 'a', source: 'a.humalis', modules: new Map([['./horloge.js', { nom: 'horloge.js', contenu: 'export default function monter(el) { el.textContent = "12:00"; }' }]]) });
     expect([...fichiers.keys()].some((k) => k.endsWith('externes/horloge.js'))).toBe(true);
     expect(fichiers.get('package.json') ?? '').not.toContain('"react"');
   });

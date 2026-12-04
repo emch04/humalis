@@ -7,7 +7,6 @@ import { compiler } from '../src/compilateur.js';
 import { compilerProjet } from '../src/fichiers.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique, LISTES_JS } from '../src/cibles/statique/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
@@ -198,31 +197,6 @@ describe('le programme en ligne de commande', () => {
 
 describe('niveau 1 — les autres cibles', () => {
   const exemple = () => application(readFileSync(new URL('../exemples/fonctions-et-types.humalis', import.meta.url), 'utf8'));
-
-  it('React : chaque valeur reçue a son type TypeScript, et la fonction passée par son nom est importée', () => {
-    const fichiers = genererProjetWeb(exemple(), { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' });
-    const page = [...fichiers].filter(([nom]) => nom.endsWith('.tsx') && nom.includes('pages/')).map(([, code]) => code).join('\n');
-    expect(page).toContain('((somme: number, t: number) => somme + t)');
-    expect(page).toMatch(/import \{[^}]*remiseFidelite[^}]*\} from '\.\.\/humalis\/fonctions';/);
-    expect(fichiers.get('src/humalis/fonctions.ts')).toContain('export function appliquer(regle: ((...valeurs: any[]) => any), montant: number): number {');
-    expect(fichiers.get('src/humalis/outils.ts')).toContain('export function appelerHumalis(nom?: any, fonction?: any, ...valeurs: any[]): any');
-  });
-
-  it('React : les fonctions passent TypeScript strict', () => {
-    const fichiers = genererProjetWeb(application(), { nom: 'a' });
-    const dossier = mkdtempSync(join(tmpdir(), 'humalis-strict-n1-'));
-    try {
-      writeFileSync(join(dossier, 'fonctions.ts'), fichiers.get('src/humalis/fonctions.ts')!);
-      writeFileSync(join(dossier, 'outils.ts'), fichiers.get('src/humalis/outils.ts')!);
-      const tsc = join(process.cwd(), 'node_modules', '.bin', 'tsc');
-      const options = ['--ignoreConfig', '--noEmit', '--strict', '--target', 'es2022', '--module', 'esnext', '--moduleResolution', 'bundler', '--lib', 'es2022,dom'];
-      const r = spawnSync(tsc, [...options, join(dossier, 'fonctions.ts')], { encoding: 'utf8' });
-      expect(r.stdout + r.stderr).toBe('');
-      expect(r.status).toBe(0);
-    } finally {
-      rmSync(dossier, { recursive: true, force: true });
-    }
-  }, 60_000);
 
   it('Apple : une fonction qui peut refuser est « throws » ; « try » dans « essayer », « try! » dans un calcul', () => {
     const { fichiers, diagnostics } = genererProjetApple(exemple(), { nom: 'a', source: 'a.humalis' });

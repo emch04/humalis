@@ -68,20 +68,6 @@ describe('raccourcis — les cibles', () => {
       ['entree', ['champ_recherche']],
     ]);
   });
-  it('web : un seul écouteur (useRaccourcis), aria-keyshortcuts et title sur l’élément', () => {
-    const fichiers = web(PAGE);
-    const page = fichier(fichiers, 'pages/P.tsx');
-    expect(page).toContain("['/', () => focaliser('champ_recherche')],");
-    expect(page).toContain("['controle+maj+a', () => cliquer('bouton_ajouter')],");
-    expect(page).toContain("['controle+k', quandAppuieControleK],");
-    expect(page).toContain("['entree', quandAppuieEntree, 'champ_recherche'],");
-    expect(page).toContain('aria-keyshortcuts="Control+Shift+A Meta+Shift+A" title="Ajouter (Ctrl+Maj+A)"');
-    expect(page).toContain("import { useRaccourcis, cliquer, focaliser } from '../humalis/clavier';");
-    const clavier = fichier(fichiers, 'humalis/clavier.ts');
-    expect(clavier).toContain('evenement.ctrlKey || evenement.metaKey');
-    expect(clavier).toContain('if (evenement.repeat || evenement.isComposing) return;');
-    expect(clavier).toContain("document.querySelector('dialog[open]')");
-  });
   it('statique : l’écouteur de humalis.js, les mêmes attributs dans le HTML de départ', () => {
     const fichiers = statique(PAGE);
     const page = fichier(fichiers, 'pages/p.js');

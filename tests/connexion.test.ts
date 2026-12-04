@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb, genererComposantsWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { programme, erreurs, avertissements } from './analyse/aide.js';
 
 // Six lignes : la page commence ligne 7.
@@ -164,60 +164,22 @@ describe('connexion — représentation intermédiaire', () => {
   });
 });
 
-describe('connexion — cible web', () => {
-  const source = connexion(
-    '>>afficher "Bienvenue"',
-    '>bouton "Sortir"',
-    '>quand l\'utilisateur clique sur "Sortir" :',
-    '>>se deconnecter',
-    '>si utilisateur est connecte :',
-    '>>texte "Connecté"',
-    '>si utilisateur est admin :',
-    '>>texte "Admin"',
-  );
-  const options = { nom: 'avis', adresse: 'http://localhost', source: 'avis.humalis' };
-  const fichiers = genererProjetWeb(compiler(source).application!, options);
-  const page = fichiers.get('src/pages/Connexion.tsx')!;
-  const session = fichiers.get('src/humalis/session.tsx')!;
-
-  it('le champ du mot de passe est un champ caché, celui de l’email un champ email', () => {
-    expect(page).toContain('<MotDePasse data-humalis="champ_mot_de_passe" autoComplete="current-password"');
-    expect(fichiers.get('src/humalis/mot-de-passe.tsx')).toContain("type={visible ? 'text' : 'password'}");
-    expect(fichiers.get('src/humalis/mot-de-passe.tsx')).toContain("aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}");
-    expect(page).toContain('<input data-humalis="champ_email" type="email" autoComplete="username"');
-  });
-
-  it('se connecte par le fournisseur de session, efface le mot de passe, et s’arrête en cas d’échec', () => {
-    expect(page).toContain("import { useUtilisateur } from '../humalis/session';");
-    expect(page).toContain('const utilisateur = useUtilisateur();');
-    expect(page).toContain("setChampMotDePasse('');\n    if (!(await utilisateur.seConnecter(champEmail, champMotDePasse))) return;\n    afficherMessage('Bienvenue', 'info');");
-    expect(page).toContain('await utilisateur.seDeconnecter();');
-    expect(page).toContain('{utilisateur.pret && utilisateur.connecte && (');
-    expect(page).toContain('{utilisateur.pret && utilisateur.admin && (');
-  });
+describe('connexion — le site du moteur', () => {
+  const source = connexion('>>afficher "Bienvenue"', '>bouton "Sortir"', '>quand l\'utilisateur clique sur "Sortir" :', '>>se deconnecter');
+  const fichiers = genererProjetMoteur(compiler(source).application!, { nom: 'avis', adresse: 'http://localhost', source: 'avis.humalis' });
+  const serveur = fichiers.get('src/humalis/serveur.js')!;
 
   it('la session vient de /auth/me, la connexion de /auth/login, la déconnexion de /auth/logout', () => {
-    expect(session).toContain("'/auth/me'");
-    expect(session).toContain("'/auth/login'");
-    expect(session).toContain("'/auth/logout'");
-    expect(session).toContain("'x-csrf-token'");
-    expect(session).toContain('Email ou mot de passe incorrect.');
-    // Le jeton de la réponse n'est jamais gardé : la session est le cookie HttpOnly du pack.
-    expect(session).not.toMatch(/localStorage|sessionStorage|\.token\b|console\./);
+    expect(serveur).toContain('/auth/me');
+    expect(serveur).toContain('/auth/login');
+    expect(serveur).toContain('/auth/logout');
+    expect(serveur).toContain('x-csrf-token');
+    expect(serveur).toContain('Email ou mot de passe incorrect.');
   });
 
-  it('place le fournisseur autour des pages', () => {
-    expect(fichiers.get('src/main.tsx')).toContain('<Session>');
-    expect(genererComposantsWeb(compiler(source).application!, options).get('humalis/racine.tsx')).toContain('<Session>');
-  });
-
-  it('neutralise /auth/me pendant le prérendu', () => {
-    expect(fichiers.get('astratra.prerender.config.cjs')).toContain('"**/auth/me"');
-  });
-
-  it('n’ajoute rien à une application sans connexion', () => {
-    const sans = genererProjetWeb(compiler(programme(...SERVEUR, 'page "a" :', '>texte "Bonjour"')).application!, options);
-    expect(sans.has('src/humalis/session.tsx')).toBe(false);
-    expect(sans.get('src/main.tsx')).not.toContain('Session');
+  it('le jeton de la réponse n’est jamais gardé : la session est le cookie HttpOnly du pack', () => {
+    expect(serveur).not.toMatch(/\.token\b/);
+    // Le navigateur ne garde qu'une trace « une session a été ouverte » (pour dire « expirée » plutôt que « connectez-vous »).
+    for (const [, cle] of serveur.matchAll(/localStorage\.setItem\((\w+)/g)) expect(cle).toBe('TRACE');
   });
 });

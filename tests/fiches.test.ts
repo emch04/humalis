@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -48,23 +47,6 @@ describe('fiches — l’analyse', () => {
 });
 
 describe('fiches — ce que produit chaque cible', () => {
-  it('web : des objets typés, et un changement de champ qui recopie la fiche', () => {
-    const page = genererProjetWeb(compiler(PROFIL).application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' }).get('src/pages/Profil.tsx')!;
-    expect(page).toContain(
-      // Une fiche seule : TypeScript déduit son type de la valeur de départ.
-      "useState({ nom: 'Awa', ville: 'Kinshasa', adresse: { rue: 'Av. du Fleuve', numero: 12 } })",
-    );
-    expect(page).toContain("useState<{ nom: string; prix: number }[]>([{ nom: 'Livre', prix: 12500 }, { nom: 'Stylo', prix: 1500 }])");
-    // Deux changements dans le même événement : une copie à jour, pour qu'ils s'ajoutent.
-    expect(page).toContain("let clientMaj = client;\n    clientMaj = { ...clientMaj, ville: 'Goma' };\n    setClient(clientMaj);");
-    expect(page).toContain('clientMaj = { ...clientMaj, adresse: { ...clientMaj.adresse, numero: 7 } };\n    setClient(clientMaj);');
-  });
-
-  it('web : un seul changement de champ garde la forme fonctionnelle de React', () => {
-    const source = programme('page "a" :', '>variable livre = fiche avec nom "A" et prix 1', '>bouton "Go"', '>quand l\'utilisateur clique sur "Go" :', '>>changer livre.prix par 2');
-    const page = genererProjetWeb(compiler(source).application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' }).get('src/pages/A.tsx')!;
-    expect(page).toContain('setLivre((livre) => ({ ...livre, prix: 2 }));');
-  });
 
   it('site statique : des objets JavaScript, et le HTML de départ lit les champs', () => {
     const fichiers = genererProjetStatique(compiler(PROFIL).application!, { nom: 'a', source: 'a.humalis' });

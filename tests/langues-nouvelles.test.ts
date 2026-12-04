@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { MESSAGES, verificationsDuChamp, versionDe } from '../src/i18n/messages.js';
@@ -50,28 +49,6 @@ describe('les messages de Humalis en espagnol, portugais, swahili et lingala', (
     ]);
   });
 
-  it('un site en français et en espagnol : accepté, et ses messages sont traduits', () => {
-    const source = programme(
-      'langues : francais, espagnol',
-      '',
-      'page "accueil" :',
-      '>selecteur de langue',
-      '>titre "Bienvenue" en espagnol "Bienvenido"',
-      '>formulaire "f" :',
-      '>>champ "Nom" en espagnol "Nombre" avec obligatoire',
-      '>>bouton "Envoyer" en espagnol "Enviar"',
-      '>quand le formulaire "f" est soumis :',
-      '>>afficher "Merci" en espagnol "Gracias"',
-    );
-    const fichiers = genererProjetWeb(application(source), OPTIONS);
-    const tout = [...fichiers.values()].join('\n');
-    expect(tout).toContain("t({ fr: 'Réessayer', es: 'Reintentar' })");
-    expect(tout).toContain("es: 'El campo «Nombre» es obligatorio.'");
-    expect(fichiers.get('src/humalis/langue.tsx')).toContain("es: 'Idioma'");
-    // Aucune clé d'une langue que le site n'a pas : le TypeScript produit la refuserait.
-    expect(tout).not.toMatch(/t\(\{[^}]*\ben: /);
-    expect(tout).toContain('<html lang="fr"');
-  });
 });
 
 describe('« en date longue », « en lettres », « avec majuscule », « initiales de » suivent la langue', () => {
@@ -108,7 +85,7 @@ describe('« en date longue », « en lettres », « avec majuscule », « initi
     expect(o.accorder(3, 'opção', 'pt')).toBe('3 opções');
   });
 
-  it('la version de chaque langue appelle la fonction dans sa langue : web, moteur, Apple', () => {
+  it('la version de chaque langue appelle la fonction dans sa langue : moteur, Apple', () => {
     const source = programme(
       'langues : francais, espagnol',
       '',
@@ -119,9 +96,6 @@ describe('« en date longue », « en lettres », « avec majuscule », « initi
       '>texte "{n en lettres}, {jour en date longue avec majuscule}" en espagnol "{n en lettres}, {jour en date longue avec majuscule}"',
     );
     const app = application(source);
-    const web = genererProjetWeb(app, OPTIONS).get('src/pages/Accueil.tsx')!;
-    expect(web).toContain("es: `${formaterEnLettres(n, 'es')}, ${avecMajuscule(formaterDateLongue(jour, 'es'), 'es')}`");
-    expect(web).toContain('fr: `${formaterEnLettres(n)}, ${avecMajuscule(formaterDateLongue(jour))}`');
     const moteur = [...genererProjetMoteur(app, OPTIONS as never).values()].join('\n');
     expect(moteur).toContain("formaterEnLettres(n.v, 'es')");
     const apple = [...genererProjetApple(app, OPTIONS as never).fichiers.values()].join('\n');

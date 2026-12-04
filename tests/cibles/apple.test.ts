@@ -121,11 +121,6 @@ describe('cible Apple — ce qui n\'existe pas ici est dit clairement', () => {
     expect(erreurs[0].message).toContain('sur apple "./natif/Scene.swift"');
   });
 
-  it('un composant React est refusé, avec la marche à suivre', () => {
-    const { diagnostics } = produire(`utiliser composant "Carte" depuis "./Carte.tsx"\npage "accueil" :\n    Carte\n`);
-    expect(diagnostics.some((d) => d.gravite === 'erreur' && d.message.includes('sur apple'))).toBe(true);
-  });
-
   it('le CSS est signalé sans bloquer', () => {
     const { diagnostics } = produire(`style :\n    .a { color: red; }\npage "accueil" :\n    titre "a"\n`);
     expect(diagnostics.some((d) => d.gravite === 'avertissement' && d.message.includes('CSS'))).toBe(true);
@@ -258,8 +253,8 @@ describe('cible Apple — iPad, Mac et porte de sortie', () => {
   });
 
   it('« sur apple » : la vue Swift écrite à la main est appelée et recopiée', () => {
-    const source = `utiliser composant "Carte" depuis "./Carte" sur apple "./Carte.swift"\npage "a" :\n    Carte avec titre "x"\n`;
-    expect(compile(source).composantsReact[0].apple).toBe('./Carte.swift');
+    const source = `utiliser module "Carte" depuis "./carte.js" sur apple "./Carte.swift"\npage "a" :\n    Carte avec titre "x"\n`;
+    expect(compile(source).composantsExternes[0].apple).toBe('./Carte.swift');
     const f = projet(source, { natifs: new Map([['Carte', { nom: 'Carte.swift', contenu: 'struct Carte {}' }]]) });
     expect(f.get('Essai/Natif/Carte.swift')).toBe('struct Carte {}');
     expect(f.get('Essai/Pages/PageA.swift')).toContain('Carte(titre: "x")');
@@ -614,7 +609,7 @@ describe('Apple : modules, vues Swift et listes vides', () => {
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   });
   it('une valeur donnée à une vue Swift prend le type écrit dans la vue', () => {
-    const source = `utiliser composant "Anneau" depuis "./Anneau" sur apple "./Anneau.swift"\npage "a" :\n    variable taux = "72"\n    titre "A"\n    Anneau avec valeur taux\n`;
+    const source = `utiliser module "Anneau" depuis "./anneau.js" sur apple "./Anneau.swift"\npage "a" :\n    variable taux = "72"\n    titre "A"\n    Anneau avec valeur taux\n`;
     const f = projet(source, { natifs: new Map([['Anneau', { nom: 'Anneau.swift', contenu: 'struct Anneau: View {\n    var valeur: Double = 0\n    var body: some View { EmptyView() }\n}' }]]) });
     const page = [...f.entries()].find(([k]) => k.endsWith('PageA.swift'))![1];
     expect(page).toMatch(/Anneau\(valeur: [^)]*nombreDe|Anneau\(valeur: [^)]*Double/);

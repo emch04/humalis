@@ -15,7 +15,6 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 
 const page = 'page "accueil" :\n    titre "Bienvenue"\n';
 const base = 'site :\n    nom "Course en vallée"\n';
@@ -152,11 +151,11 @@ describe('version et numéro de publication', () => {
     expect(genererProjetWindows(application(''), options).fichiers.get('publier.ps1')).toContain('[Parameter(Mandatory = $true)][string]$Version');
   });
   it('produit la version web et bureau et conserve les versions par défaut', () => {
-    for (const [generer, defaut] of [[genererProjetMoteur, '0.1.0'], [genererProjetWeb, '1.0.0'], [genererProjetDesktop, '1.0.0']] as const) {
+    for (const [generer, defaut] of [[genererProjetMoteur, '0.1.0'], [genererProjetDesktop, '1.0.0']] as const) {
       expect(JSON.parse(generer(application(versions), options).get('package.json')!).version).toBe('2.3.4');
       expect(JSON.parse(generer(application(''), options).get('package.json')!).version).toBe(defaut);
     }
-    for (const generer of [genererProjetMoteur, genererProjetWeb, genererProjetStatique]) {
+    for (const generer of [genererProjetMoteur, genererProjetStatique]) {
       const fichiers = generer(application(versions + '    hors ligne\n'), options);
       expect(JSON.parse(fichierSeTerminantPar(fichiers, 'manifest.webmanifest')!)).toMatchObject({ version: '2.3.4' });
       const sansVersion = generer(application('    hors ligne\n'), options);

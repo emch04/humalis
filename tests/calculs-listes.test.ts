@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -42,18 +41,6 @@ describe('calculs — l’analyse', () => {
 });
 
 describe('calculs — ce que produit chaque cible', () => {
-  it('web : des fonctions de Math et des tableaux, lisibles', () => {
-    const page = genererProjetWeb(compiler(NOTES).application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' }).get('src/pages/Notes.tsx')!;
-    // Une liste vide vaut 0, comme sur les autres cibles (revue 5).
-    expect(page).toContain('((l) => (l.length ? l.reduce((somme, n) => somme + n, 0) / l.length : 0))(notes)');
-    expect(page).toContain('((l) => (l.length ? Math.max(...l) : 0))(notes)');
-    expect(page).toContain('((l) => (l.length ? Math.min(...l) : 0))(notes)');
-    expect(page).toContain('panier.map((element) => element.prix).reduce((somme, n) => somme + n, 0)');
-    // La moitié s'éloigne de zéro sur toutes les cibles (-2,5 → -3), comme Swift, Kotlin et C#.
-    expect(page).toContain('((n) => Math.sign(n) * Math.round(Math.abs(n) * 10) / 10)(moyenneNotes)');
-    expect(page).toContain('((n) => Math.sign(n) * Math.round(Math.abs(n) * 1) / 1)(moyenneNotes)');
-    expect(page).toContain('setTirage(1 + Math.floor(Math.random() * (6 - 1 + 1)));');
-  });
 
   it('site statique : le HTML de départ est déjà calculé', () => {
     const html = genererProjetStatique(compiler(NOTES).application!, { nom: 'a', source: 'a.humalis' }).get('index.html')!;

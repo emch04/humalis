@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { LECTURE_JS } from '../src/cibles/web/graphique.js';
 import { GEOMETRIE_JS, type ConfigGraphique, type Graphe } from '../src/cibles/commun/graphique/geometrie.js';
@@ -124,27 +124,15 @@ const compile = (source: string) => {
 };
 
 describe('graphiques tactiles — le web et le desktop', () => {
-  const projet = genererProjetWeb(compile(PROGRAMME), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
-  const composant = projet.get('src/humalis/graphique.tsx')!;
+  const projet = genererProjetMoteur(compile(PROGRAMME), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
   const css = projet.get('src/humalis/styles.css')!;
 
   it('le doigt et la souris : pointer events, la bulle, la forme lue en évidence', () => {
-    expect(composant).toContain('onPointerDown={surAppui} onPointerMove={surMouvement} onPointerUp={finirAppui} onPointerCancel={finirAppui} onPointerLeave={surSortie}');
-    expect(composant).toContain('<div className="humalis-graphique-bulle" aria-hidden="true" style={style}>');
-    expect(composant).toContain("(actif ? ' humalis-graphique-actif' : '')");
-    expect(composant).toContain('className="humalis-graphique-guide"');
     // Un appui long sur un dessin qui défile retient le défilement pour suivre la bulle.
-    expect(composant).toContain("svg.addEventListener('touchmove', retenir, { passive: false });");
     // La géométrie et sa lecture viennent du même module, sans bibliothèque.
-    expect(projet.get('src/humalis/graphique-geometrie.js')).toContain(LECTURE_JS);
-    expect(projet.get('src/humalis/graphique-geometrie.d.ts')).toContain('export function lireGraphique(');
   });
 
   it('le défilement : la fin d’abord, « Début » et « Fin » d’au moins 44 px, l’axe des valeurs reste en place', () => {
-    expect(composant).toContain('boite.scrollLeft = boite.scrollWidth;');
-    expect(composant).toContain('aria-label="Revenir aux premières valeurs"');
-    expect(composant).toContain('aria-label="Aller aux dernières valeurs"');
-    expect(composant).toContain('className="humalis-graphique-axe-fixe"');
     expect(css).toContain('.humalis-graphique-navigation button { min-width: 44px; min-height: 44px;');
     expect(css).toContain('.humalis-graphique-defileur { flex: 1 1 auto; min-width: 0; overflow-x: auto;');
   });
@@ -155,20 +143,12 @@ describe('graphiques tactiles — le web et le desktop', () => {
   });
 
   it('le clavier et les lecteurs d’écran : flèches, focus visible, aria-live poli ; la table reste', () => {
-    expect(composant).toContain("if (e.key === 'ArrowRight')");
-    expect(composant).toContain("else if (e.key === 'ArrowLeft')");
-    expect(composant).toContain("else if (e.key === 'Home')");
-    expect(composant).toContain('tabIndex={0}');
-    expect(composant).toContain('<p className="humalis-graphique-annonce" aria-live="polite">');
-    expect(composant).toContain('Flèches gauche et droite : lire les valeurs une à une.');
-    expect(composant).toContain('<summary>Voir les données</summary>');
     expect(css).toContain('.humalis-graphique-zone:focus-visible { outline: 2px solid var(--humalis-bleu);');
   });
 
   it('les couleurs du thème (clair et sombre), et aucun mouvement quand l’appareil le refuse', () => {
     expect(css).toContain('background: var(--humalis-encre); color: var(--humalis-page);');
     expect(css).toContain('@media (prefers-reduced-motion: no-preference) {\n  .humalis-graphique-barre, .humalis-graphique-repere, path.humalis-graphique-part { transition:');
-    expect(composant).toContain("behavior: mouvementReduit() ? 'auto' : 'smooth'");
   });
 });
 

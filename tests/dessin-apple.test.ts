@@ -6,7 +6,6 @@ import type { Application, NoeudVue } from '../src/ri/types.js';
 import { connaitreIconesDessinees, chercherIcone } from '../src/vocabulaire/icones.js';
 import { formaterEnLettres, formaterDateLongue, avecMajuscule, initialesDe, FORMES_TEXTE_JS } from '../src/cibles/format.js';
 import { iconeHtml } from '../src/cibles/statique/html-elements.js';
-import { composantIcone, fichiersDesElements } from '../src/cibles/web/widgets.js';
 
 const bloc = (classes: string[], corps: NoeudVue[] = []): NoeudVue => ({ type: 'bloc', genre: 'bloc', options: [], classes, corps, ligne: 1 });
 const DESSIN = { largeur: 1440, hauteur: 900 };
@@ -93,15 +92,6 @@ describe('les icônes du projet sur le web', () => {
     expect(iconeHtml(chercherIcone('grand')!.lucide, 'x')).toContain('viewBox="0 0 48 48"');
     connaitreIconesDessinees([]);
     expect(chercherIcone('cloche')!.lucide).not.toBe('projet-cloche');
-  });
-  it('produisent leur composant React', () => {
-    connaitreIconesDessinees(dessins);
-    const c = composantIcone('cloche');
-    expect(c).toBe('ProjetClocheIcon');
-    const f = fichiersDesElements([`<${c} className="x" />`]).get('icones-projet.tsx')!;
-    expect(f).toContain('export function ProjetClocheIcon');
-    expect(f).not.toContain('ProjetGrandIcon');
-    connaitreIconesDessinees([]);
   });
 });
 

@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
@@ -16,7 +15,7 @@ const sansErreur = (source: string) => {
 };
 const messages = (source: string) => compiler(source).diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message).join('\n');
 const fichier = (fichiers: Map<string, string>, fin: string) => [...fichiers.entries()].find(([n]) => n.endsWith(fin))?.[1] ?? '';
-const web = (source: string) => genererProjetWeb(sansErreur(source), { nom: 'a', adresse: 'https://a.fr', source: 'a.humalis' });
+const web = (source: string) => genererProjetMoteur(sansErreur(source), { nom: 'a', adresse: 'https://a.fr', source: 'a.humalis' });
 const moteur = (source: string) => genererProjetMoteur(sansErreur(source), { nom: 'a', source: 'a.humalis' });
 const statique = (source: string) => genererProjetStatique(sansErreur(source), { nom: 'a', source: 'a.humalis' });
 const pageApple = (source: string) => fichier(genererProjetApple(sansErreur(source), { nom: 'a', source: 'a.humalis' }).fichiers, 'PageAccueil.swift');
@@ -74,16 +73,6 @@ describe('« lien "…" vers variable » : l’adresse est filtrée', () => {
 });
 
 describe('« lien "…" vers variable » : le rendu', () => {
-  it('web : LienAdresse décide à l’affichage (page du site ou adresse externe)', () => {
-    const fichiers = web(LIENS);
-    const page = fichier(fichiers, 'pages/Accueil.tsx');
-    expect(page).toContain('<LienAdresse adresse={site} data-humalis="lien_notre_site">Notre site</LienAdresse>');
-    expect(page).toContain('<LienAdresse adresse={reglage.boutique} target="_blank" rel="noopener noreferrer" data-humalis="lien_boutique">Boutique</LienAdresse>');
-    expect(page).toContain("import { LienAdresse } from '../humalis/navigation';");
-    const navigation = fichier(fichiers, 'humalis/navigation.tsx');
-    expect(navigation).toContain('export function LienAdresse(');
-    expect(navigation).toContain("['http', 'https', 'mailto', 'tel'].includes(schema)");
-  });
   it('moteur : l’attribut href suit la variable', () => {
     const fichiers = moteur(LIENS);
     const couche = fichier(fichiers, 'couches/accueil.js');
@@ -95,12 +84,6 @@ describe('« lien "…" vers variable » : le rendu', () => {
     expect(html).toContain('<a href="https://exemple.fr" data-humalis="lien_notre_site"');
     expect(html).toContain('<a href="/contact" data-humalis="lien_aide"');
     expect(html).toContain('<a href="https://exemple.fr/boutique" target="_blank" rel="noopener noreferrer" data-humalis="lien_boutique"');
-  });
-  it('bureau : le même lien que le moteur, ou que React', () => {
-    const surMoteur = genererProjetDesktop(sansErreur(LIENS), { nom: 'a', source: 'a.humalis', moteur: 'humalis' });
-    expect([...surMoteur.values()].join('\n')).toContain('adresseDuLien(site.v)');
-    const surReact = genererProjetDesktop(sansErreur(LIENS), { nom: 'a', source: 'a.humalis' });
-    expect([...surReact.values()].join('\n')).toContain('<LienAdresse adresse={site}');
   });
   it('statique : l’adresse en HTML de départ, puis dans le script', () => {
     const fichiers = statique(LIENS);
@@ -149,23 +132,6 @@ describe('« champ "…" avec valeur … » : l’analyse', () => {
 });
 
 describe('« champ "…" avec valeur … » : le rendu', () => {
-  it('web : l’état part de la valeur, la suit tant que le champ n’a pas changé, et y revient après l’envoi', () => {
-    const page = fichier(web(CHAMPS), 'pages/Accueil.tsx');
-    expect(page).toContain("import { useEffect, useState, useRef } from 'react';");
-    expect(page).toContain("const [champNom, setChampNom] = useState(String(nom ?? ''));");
-    expect(page).toContain("const [champVille, setChampVille] = useState('Lyon');");
-    expect(page).toContain("const [champJour, setChampJour] = useState(String(jour ?? '').slice(0, 10));");
-    expect(page).toContain('const [champActif, setChampActif] = useState(Boolean(actif));');
-    expect(page).toContain('setChampNom((actuelle) => (actuelle === suiviNom.current ? departNom : actuelle));');
-    expect(page).toContain('}, [departNom]);');
-    expect(page).toContain('setChampNom(departNom);');
-  });
-  it('web : une valeur qui lit un calcul est posée par l’effet', () => {
-    const source = programme('page "accueil" :', '>variable prenom = "Camille"', '>calcul salut = "Bonjour {prenom}"', '>titre "a"', '>champ "Message" avec valeur salut');
-    const page = fichier(web(source), 'pages/Accueil.tsx');
-    expect(page).toContain("const [champMessage, setChampMessage] = useState('');");
-    expect(page).toContain("const suiviMessage = useRef('');");
-  });
   it('moteur : un effet remplit la boîte du champ tant qu’elle n’a pas changé', () => {
     const fichiers = moteur(CHAMPS);
     const couche = fichier(fichiers, 'couches/accueil.js');

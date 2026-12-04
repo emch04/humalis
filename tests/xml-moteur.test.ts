@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { appliquerGeneraliste, generalisteTs } from '../src/cibles/web/generaliste.js';
 
 type Outils = { [nom: string]: (...arguments_: any[]) => any };
@@ -164,14 +163,6 @@ describe('L’assemblage du XML dans une page', () => {
     expect(html).toContain('Première feuille');
     expect(html).toContain('Départ');
     expect(() => new Function(fichiers.get('humalis/humalis.js')!)).not.toThrow();
-  });
-
-  it('produit deux mises à jour successives de l’état React', () => {
-    const fichiers = genererProjetWeb(application(), options);
-    const page = [...fichiers].filter(([nom]) => nom.endsWith('.tsx') && nom.includes('Catalogue')).map(([, contenu]) => contenu).join('\n');
-    expect(page).toMatch(/racineMaj = \{ \.\.\.ajouterXmlHumalis\(creerXmlHumalis\('article', 'Deuxième feuille'.*racineMaj, 14\) \}/);
-    expect(page).toMatch(/racineMaj = \{ \.\.\.ajouterXmlHumalis\(creerXmlHumalis\('article', 'Troisième feuille'.*racineMaj, 15\) \}/);
-    expect(page.match(/setRacine\(racineMaj\)/g)).toHaveLength(2);
   });
 
   it('réécrit le signal pour que le moteur actualise le document visible', () => {

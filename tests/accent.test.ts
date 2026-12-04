@@ -22,7 +22,7 @@ const application = (code: string) => {
 };
 
 describe('accent dans les cibles', async () => {
-  const { genererProjetWeb } = await import('../src/cibles/web/projet.js');
+  const { genererProjetMoteur } = await import('../src/cibles/moteur/projet.js');
   const { genererProjetDesktop } = await import('../src/cibles/desktop/projet.js');
   const { genererProjetStatique } = await import('../src/cibles/statique/projet.js');
   const options = { nom: 'a', adresse: 'https://exemple.test', source: 'a.humalis' };
@@ -35,11 +35,10 @@ describe('accent dans les cibles', async () => {
 
   it('écrit les spans sur le web, le bureau et le statique', () => {
     const a = application(page('Un {accent "mot"} utile'));
-    const web = genererProjetWeb(a, options);
+    const web = genererProjetMoteur(a, options);
     const bureau = genererProjetDesktop(a, { nom: 'a', source: 'a.humalis' });
-    const tsx = web.get('src/pages/Accueil.tsx')!;
-    expect(tsx).toContain('<span className="humalis-accent">');
-    expect(bureau.get('src/pages/Accueil.tsx')).toBe(tsx);
+    expect(web.get('index.html')).toContain('Un <span class="humalis-accent">mot</span> utile');
+    expect(bureau.get('index.html')).toBe(web.get('index.html'));
     expect([...web.values()].join('\n')).toContain('.humalis-accent { color: var(--humalis-marque, currentColor); }');
     const statique = genererProjetStatique(a, { nom: 'a', source: 'a.humalis' });
     expect(statique.get('index.html')).toContain('<span class="humalis-accent">mot</span>');
@@ -49,7 +48,7 @@ describe('accent dans les cibles', async () => {
   it('choisit les bons accents par langue', () => {
     const code = source(['langues :', '    francais', '    anglais', '', 'page "accueil" :', '    titre "Un {accent "mot"}" en anglais "One {accent "word"}"']);
     const a = application(code);
-    expect(genererProjetWeb(a, options).get('src/pages/Accueil.tsx')).toContain("langue === 'en'");
+    expect(genererProjetMoteur(a, options).get('src/couches/accueil.js')).toContain("langue() === 'en' ? ['One ', creer('span', { class: 'humalis-accent' }, 'word')]");
     expect(genererProjetStatique(a, { nom: 'a', source: 'a.humalis' }).get('index.html')).toContain('<span class="humalis-accent">mot</span>');
     expect([...genererProjetStatique(a, { nom: 'a', source: 'a.humalis' }).values()].join('\n')).toContain("langue() === 'en'");
   });
@@ -59,10 +58,4 @@ describe('accent dans les cibles', async () => {
     expect(resultat.diagnostics.map((d) => d.message).join('\n')).toMatch(/accent s’emploie seulement/);
   });
 
-  it('garde le code sans accent identique', () => {
-    const code = source(['page "accueil" :', '    titre "Accueil"']);
-    const fichiers = genererProjetWeb(application(code), options);
-    expect(fichiers.get('src/pages/Accueil.tsx')).toContain('>Accueil</h1>');
-    expect([...fichiers.values()].join('\n')).not.toContain('humalis-accent');
-  });
 });

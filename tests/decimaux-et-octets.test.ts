@@ -189,28 +189,6 @@ it('calcule les décimaux et les octets dans une tâche du serveur', async () =>
   } finally { machine.arreter(); }
 });
 
-it('affiche les valeurs exactes dans le HTML statique et les calcule dans React', async () => {
-  const { genererProjetStatique } = await import('../src/cibles/statique/projet.js');
-  const { genererProjetWeb } = await import('../src/cibles/web/projet.js');
-  const source = programme(
-    'page "atelier" :',
-    '>variable prix (decimal) = 0,10 + 0,20',
-    '>variable etiquette (octets) = octets de "été"',
-    '>texte "{prix en euros}"',
-    '>texte "{texte de etiquette}"',
-  );
-  expect(erreursDe(source)).toEqual([]);
-  const application = compiler(source).application!;
-  const options = { nom: 'atelier', source: 'atelier.humalis', adresse: 'https://exemple.test' };
-  const statique = genererProjetStatique(application, options);
-  expect(statique.get('index.html')).toContain('0,30\u00a0€');
-  expect(statique.get('index.html')).toContain('>été<');
-  const react = genererProjetWeb(application, options);
-  expect(react.get('src/pages/Atelier.tsx')).toContain('additionDecimaleHumalis(');
-  expect(react.get('src/pages/Atelier.tsx')).toContain('texteDesOctetsHumalis(');
-  expect(react.get('src/humalis/outils.ts')).toContain('function divisionDecimaleHumalis(');
-});
-
 it('range les deux types déclarés sur le serveur et relit leur valeur exacte', async () => {
   const { Machine } = await import('../src/machine/machine.js');
   const machine = new Machine({ adresse: () => 'http://localhost:5173', journal: () => undefined });
@@ -395,7 +373,6 @@ it('trie et agrège une liste décimale et compare les octets dans une tâche du
 it('génère le même texte pour un message d’octets et un message de liste sur le web', async () => {
   const { genererProjetStatique } = await import('../src/cibles/statique/projet.js');
   const { genererProjetMoteur } = await import('../src/cibles/moteur/projet.js');
-  const { genererProjetWeb } = await import('../src/cibles/web/projet.js');
   const source = programme(
     'page "atelier" :',
     '>bouton "Voir"',
@@ -408,8 +385,7 @@ it('génère le même texte pour un message d’octets et un message de liste su
   const options = { nom: 'atelier', source: 'atelier.humalis', adresse: 'https://exemple.test' };
   const statique = genererProjetStatique(application, options);
   const moteur = genererProjetMoteur(application, options);
-  const web = genererProjetWeb(application, options);
-  for (const [fichiers, chemin] of [[statique, 'humalis/humalis.js'], [moteur, 'src/humalis/outils.js'], [web, 'src/humalis/messages.tsx']] as const) {
+  for (const [fichiers, chemin] of [[statique, 'humalis/humalis.js'], [moteur, 'src/humalis/outils.js']] as const) {
     const code = fichiers.get(chemin)!;
     const conversion = code.match(/const contenu = (Array\.isArray\(texte\).+);/)?.[1];
     // Évalue la mise en texte émise dans chaque projet sans ouvrir d'interface.

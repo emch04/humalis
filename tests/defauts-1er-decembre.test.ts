@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb, styles } from '../src/cibles/web/projet.js';
+import { styles } from '../src/cibles/web/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { lireCible } from '../src/analyse/navigation.js';
 import { prefixesEnPremier } from '../src/cibles/web/prefixes-css.js';
@@ -70,7 +70,7 @@ describe('1. le flou de « fond translucide » survit à la compression du CSS',
     );
     const application = sansErreur(source).application!;
     const fichiersStyle = new Map([['./site.css', '.barre { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }\n']]);
-    const web = genererProjetWeb(application, { nom: 'essai', source: 'essai.humalis', fichiersStyle } as never);
+    const web = genererProjetMoteur(application, { nom: 'essai', source: 'essai.humalis', fichiersStyle } as never);
     const moteur = genererProjetMoteur(application, { nom: 'essai', source: 'essai.humalis', fichiersStyle } as never);
     for (const [nom, fichiers] of [['web', web], ['moteur', moteur]] as const) {
       const enLigne = fichiers.get('src/styles/style.css')!;
@@ -109,7 +109,7 @@ describe('2. un lien vers un fichier du site reste un lien vers ce fichier', () 
 
   it('le lien produit garde l’adresse telle quelle', () => {
     const application = sansErreur(SITE).application!;
-    const web = [...genererProjetWeb(application, { nom: 'essai', source: 'essai.humalis' } as never).values()].join('\n');
+    const web = [...genererProjetMoteur(application, { nom: 'essai', source: 'essai.humalis' } as never).values()].join('\n');
     expect(web).toContain('href="/images/logo.svg"');
     expect(web).toContain('href="/documents/presse-2026.pdf"');
     expect(web).not.toContain('images_logo_svg');

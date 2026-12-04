@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { stripTypeScriptTypes } from 'node:module';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { verifierPourLeStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
@@ -41,34 +41,6 @@ describe('page de profil : mot de passe et photo', () => {
     expect(erreurs(source())).toEqual([]);
   });
 
-  it('« fichier … avec icone "photo" » : l’icône seule, le libellé gardé pour les lecteurs d’écran', () => {
-    const avecIcone = source().replace('accepte images avec maximum 5 Mo', 'accepte images avec maximum 5 Mo et icone "photo"');
-    expect(erreurs(avecIcone)).toEqual([]);
-    const fichiers = genererProjetWeb(compiler(avecIcone).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });
-    const page = fichiers.get('src/pages/Profil.tsx')!;
-    expect(page).toContain('icone={<CameraIcon className="humalis-icone" aria-hidden="true" />}');
-    expect(page).toContain("import { CameraIcon } from 'lucide-react';");
-    expect(fichiers.get('src/humalis/choix-fichier.tsx')).toContain('<span className="humalis-fichier-libelle">{libelle}</span>');
-    expect(() => erreurs(source().replace('avec maximum 5 Mo', 'avec maximum 5 Mo et icone "appareil-volant"'))).not.toThrow();
-    expect(erreurs(source().replace('avec maximum 5 Mo', 'avec maximum 5 Mo et icone "fusee-rose"')).join('\n')).toMatch(/l'icône « fusee-rose » n'existe pas/);
-  });
-
-  it('« est rien » et « est vide » ne plantent pas sur un champ absent d’une fiche reçue', () => {
-    const programme2 = source().replace('    bouton "Enregistrer la photo"', '    si photo est rien :\n        texte "Aucune photo"\n    bouton "Enregistrer la photo"');
-    const page = genererProjetWeb(compiler(programme2).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/pages/Profil.tsx')!;
-    expect(page).toContain('photo == null');
-    expect(page).not.toContain('=== null');
-  });
-
-  it('« avec indice "{profil.nom}" » : la valeur actuelle en gris dans le champ', () => {
-    const programme2 = source().replace('>>champ mot de passe "Mot de passe actuel" avec obligatoire', '>>champ mot de passe "Mot de passe actuel" avec obligatoire').replace('    variable nom = "Rey"', '    variable nom = "Rey"\n    champ "Prénom" avec indice "{nom}"');
-    expect(erreurs(programme2)).toEqual([]);
-    const page = genererProjetWeb(compiler(programme2).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/pages/Profil.tsx')!;
-    expect(page).toContain('placeholder={`${nom}`}');
-    expect(page).not.toContain('{nom}"');
-    expect(erreurs(source().replace('    variable nom = "Rey"', '    variable nom = "Rey"\n    champ "Prénom" avec indice "{nom_inconnu}"')).join('\n')).toMatch(/nom_inconnu/);
-  });
-
   it('un champ image refuse un choix qui accepte autre chose que des images', () => {
     expect(erreurs(source().replace('accepte images', 'accepte pdf')).join('\n')).toMatch(/est une image : le choix de « photo » doit accepter seulement des images/);
   });
@@ -80,19 +52,6 @@ describe('page de profil : mot de passe et photo', () => {
   it('« changer le mot de passe » demande un serveur', () => {
     const sansServeur = programme('page "p" :', '>bouton "Changer"', '>quand l\'utilisateur clique sur "Changer" :', '>>changer le mot de passe avec "a" et "b"');
     expect(erreurs(sansServeur).join('\n')).toMatch(/« changer le mot de passe » demande un serveur/);
-  });
-
-  it('web : la session appelle /auth/mot-de-passe, et une image choisie est réduite avant l’envoi', () => {
-    const fichiers = genererProjetWeb(compiler(source()).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });
-    const page = fichiers.get('src/pages/Profil.tsx')!;
-    expect(page).toContain('await utilisateur.changerMotDePasse(String(champMotDePasseActuel), String(champNouveauMotDePasse), true)');
-    expect(page).toContain('const utilisateur = useUtilisateur();');
-    expect(fichiers.get('src/humalis/session.tsx')).toContain("fetch(BASE + '/auth/mot-de-passe'");
-    const serveur = fichiers.get('src/humalis/serveur.ts')!;
-    expect(serveur).toContain('async function reduireImage(fichier: File): Promise<string>');
-    expect(serveur).toContain('JSON.stringify(await preparer(donnees))');
-    // Un élément lu par son identifiant qui n'existe plus : pas de faux « le serveur n'a pas répondu ».
-    expect(serveur).toContain("if (reponse.status === 404 && options.method === 'GET') return actuelle;");
   });
 
   it('serveur : la route vérifie l’actuel et la force du nouveau ; le champ image a son schéma', () => {
@@ -135,16 +94,8 @@ describe('page de profil : mot de passe et photo', () => {
 describe('les clés envoyées au serveur du programme', () => {
   it('« avec prix_avant = 0 » envoie prixAvant, le nom du champ côté serveur', () => {
     const prog = programme('serveur "b" :', '>donnee produit :', '>>nom : texte', '>>prix_avant : nombre', '>route "produits" :', '>>tout le monde peut lire produit', '>>tout le monde peut creer produit', '', 'page "p" :', '>titre "P"', '>bouton "Créer"', '>quand l\'utilisateur clique sur "Créer" :', '>>envoyer requete vers "produits" avec nom = "Rey" et prix_avant = 0');
-    const page = genererProjetWeb(compiler(prog).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/pages/P.tsx')!;
+    const page = genererProjetMoteur(compiler(prog).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/couches/p.js')!;
     expect(page).toContain("{ nom: 'Rey', prixAvant: 0 }");
-  });
-});
-
-describe('ajouter une valeur lue d’une fiche peut-être absente', () => {
-  it('« ajouter produit.id à favoris » n’ajoute que si la valeur existe (TypeScript accepte la liste)', () => {
-    const prog = programme('variable favoris = [] avec partagee', '', 'page "p" :', '>variable produit = rien', '>titre "P"', '>si produit est different de rien :', '>>bouton "Aimer"', '>>quand l\'utilisateur clique sur "Aimer" :', '>>>ajouter produit.id à favoris', '>>>retirer produit.id de favoris');
-    const page = genererProjetWeb(compiler(prog).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/pages/P.tsx')!;
-    expect(page).toMatch(/\.\.\.\[produit\?\.id\]\.filter\(\(v\) => v != null\)/);
   });
 });
 

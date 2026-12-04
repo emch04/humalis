@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { GEOMETRIE_JS } from '../src/cibles/commun/graphique/geometrie.js';
@@ -19,36 +19,19 @@ const compile = (source: string) => {
   expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   return application!;
 };
-const web = (source: string) => genererProjetWeb(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
+const web = (source: string) => genererProjetMoteur(compile(source), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
 const statique = (source: string) => genererProjetStatique(compile(source), { nom: 'e', source: 'e.humalis' });
 const desktop = (source: string) => genererProjetDesktop(compile(source), { nom: 'e', source: 'e.humalis' });
 const fichier = (fichiers: Map<string, string>, fin: string) => [...fichiers.entries()].find(([n]) => n.endsWith(fin))?.[1] ?? '';
 
 describe('graphiques — le web', () => {
   const projet = web(VENTES);
-  const page = fichier(projet, 'pages/Ventes.tsx');
+  const page = fichier(projet, 'couches/ventes.js');
 
-  it('la page écrit <Graphique> avec ses données, ses champs, sa devise et sa description', () => {
-    expect(page).toContain(
-      '<Graphique genre="courbe" donnees={ventes} etiquette="mois" nomEtiquettes="Mois" series={[{ nom: \'Montant\', valeur: \'montant\' }]} devise="FC" titre="Graphique en courbe" description="Les ventes passent de 120 000 FC en janvier à 150 000 FC en mars." />',
-    );
-    expect(page).toContain("import Graphique from '../humalis/graphique';");
-  });
-
-  it('le composant : figure, role="img", title, desc, la table « Voir les données », aucune bibliothèque', () => {
-    const composant = projet.get('src/humalis/graphique.tsx')!;
-    expect(composant).toContain('<figure className={classes}>');
-    expect(composant).toContain('role="img" aria-labelledby={id + \'-nom \' + id + \'-desc\'}');
-    expect(composant).toContain('<title id={id + \'-nom\'}>{titre}</title>');
-    expect(composant).toContain('<desc id={id + \'-desc\'}>{description}</desc>');
-    expect(composant).toContain('<summary>Voir les données</summary>');
-    expect(composant).toContain('<th key={i} scope="col">{entete}</th>');
-    const imports = [...composant.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
-    expect(imports).toEqual(['react', './graphique-geometrie', './outils']);
-    expect(projet.get('src/humalis/graphique-geometrie.js')).toContain(GEOMETRIE_JS);
-    expect(projet.get('src/humalis/graphique-geometrie.d.ts')).toContain('export function calculerGraphique');
-    expect(JSON.parse(projet.get('package.json')!).dependencies).not.toHaveProperty('recharts');
-    expect(projet.get('src/humalis/outils.ts')).toContain('export function formaterArgent');
+  it('la page dessine le graphique avec ses données, ses champs, sa devise et sa description', () => {
+    expect(page).toContain("import { humalisGraphique } from '../humalis/graphique.js';");
+    expect(page).toContain("humalisGraphique.dessiner({ id: 'graphique-4', genre: 'courbe', etiquette: 'mois', nomEtiquettes: 'Mois', series: [{ nom: 'Montant', valeur: 'montant' }], devise: 'FC', titre: 'Graphique en courbe', description: 'Les ventes passent de 120 000 FC en janvier à 150 000 FC en mars.'");
+    expect(fichier(projet, 'index.html')).toContain('<figure class="humalis-graphique" data-humalis="graphique-4">');
   });
 
   it('le CSS : la version étroite sous 34rem (requête de conteneur), une couleur de série par couleur', () => {
@@ -66,7 +49,8 @@ describe('graphiques — le web', () => {
 
   it('le desktop reprend le web', () => {
     const projetDesktop = desktop(VENTES);
-    expect(fichier(projetDesktop, 'humalis/graphique.tsx')).toBe(projet.get('src/humalis/graphique.tsx'));
+    expect(fichier(projetDesktop, 'src/humalis/graphique.js')).toBe(projet.get('src/humalis/graphique.js'));
+    expect(fichier(projetDesktop, 'src/couches/ventes.js')).toBe(page);
   });
 });
 

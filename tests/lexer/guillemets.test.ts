@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { analyser } from '../../src/lexer/lexer.js';
 import { compiler } from '../../src/compilateur.js';
-import { genererProjetWeb } from '../../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../../src/cibles/statique/projet.js';
 
 // Manque n° 3 du site public : un guillemet dans un texte s'écrit \" ; tout autre antislash reste tel quel.
@@ -23,7 +23,7 @@ describe('les guillemets dans un texte', () => {
 
   it('le guillemet arrive tel quel dans le web et le statique', () => {
     const { application } = compiler('page "a" :\n    titre "Le mot \\"page\\""\n');
-    const web = [...genererProjetWeb(application!, { nom: 'a', adresse: 'https://a.fr', source: 'a.humalis' }).values()].join('\n');
+    const web = [...genererProjetMoteur(application!, { nom: 'a', adresse: 'https://a.fr', source: 'a.humalis' }).values()].join('\n');
     expect(web).toContain('Le mot "page"');
     const statique = genererProjetStatique(application!, { nom: 'a', source: 'a.humalis' }).get('index.html')!;
     expect(statique).toMatch(/Le mot (&quot;|")page(&quot;|")/);

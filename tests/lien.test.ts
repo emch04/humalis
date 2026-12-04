@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { programme, erreurs, avertissements } from './analyse/aide.js';
 
 const SERVEUR = [
@@ -105,48 +105,21 @@ describe('lien — analyse', () => {
   });
 });
 
-describe('lien — cible web', () => {
+describe('lien — le site du moteur', () => {
   const source = page('>pour chaque p dans produits :', '>>texte p.nom', '>>texte "{p.prix} €"');
-  const fichiers = genererProjetWeb(compiler(source).application!, { nom: 'boutique', adresse: 'http://localhost', source: 'b.humalis' });
-  const boutique = fichiers.get('src/pages/Boutique.tsx')!;
-
-  it('type la liste avec l’interface de la donnée', () => {
-    expect(boutique).toContain("import type { Produit } from '../humalis/donnees';");
-    expect(boutique).toContain("useState<Produit[]>(() => lectureGardee('/api/produits', []))");
-    expect(fichiers.get('src/humalis/donnees.ts')).toContain('export interface Produit {');
-  });
+  const fichiers = genererProjetMoteur(compiler(source).application!, { nom: 'boutique', adresse: 'http://localhost', source: 'b.humalis' });
+  const boutique = fichiers.get('src/couches/boutique.js')!;
 
   it('lit les champs et appelle la vraie adresse du serveur', () => {
-    expect(boutique).toContain('<p data-humalis="texte_ligne_20">{p.nom}</p>');
-    expect(boutique).toContain("{`${formaterNombre(p.prix)} €`}");
-    expect(boutique).toContain("setProduits(await serveur.lire('/api/produits', produits));");
+    expect(boutique).toContain('texte(r[0], () => p.v.nom);');
+    expect(boutique).toContain('texte(r[1], () => `${formaterNombre(p.v.prix)} €`);');
+    expect(boutique).toContain("produits.v = await serveur.lire('/api/produits', produits.v);");
   });
 
   it('relaie /api et /auth vers le serveur en développement', () => {
-    const vite = fichiers.get('vite.config.ts')!;
+    const vite = fichiers.get('vite.config.js')!;
     expect(vite).toContain("'/api': cible");
     expect(vite).toContain("'/auth': cible");
     expect(vite).toContain('preview: { proxy }');
-  });
-
-  it('envoie le jeton CSRF du pack', () => {
-    expect(fichiers.get('src/humalis/serveur.ts')).toContain("'x-csrf-token'");
-    expect(fichiers.get('src/humalis/serveur.ts')).toContain('astratra_csrf');
-    expect(fichiers.get('src/humalis/serveur.ts')).toContain('Array.isArray(actuelle) && !Array.isArray(valeur)');
-  });
-
-  it('une page qui porte le nom de sa donnée ne cache pas l’interface', () => {
-    const source = programme(...SERVEUR, 'page "avis" :', '>variable avis = []', '>quand la page se charge :', '>>envoyer requete vers "avis" dans avis');
-    const code = genererProjetWeb(compiler(source).application!, { nom: 'avis', adresse: 'http://localhost', source: 'a.humalis' }).get('src/pages/Avis.tsx')!;
-    expect(code).toContain("import type { Avis } from '../humalis/donnees';");
-    expect(code).toContain('export default function PageAvis() {');
-    expect(code).toContain("useState<Avis[]>(() => lectureGardee('/api/avis', []))");
-  });
-
-  it('n’importe pas une interface que la page n’utilise pas, même si elle porte son nom', () => {
-    const source = programme(...SERVEUR, 'page "avis" :', '>texte "Bonjour"');
-    const code = genererProjetWeb(compiler(source).application!, { nom: 'avis', adresse: 'http://localhost', source: 'a.humalis' }).get('src/pages/Avis.tsx')!;
-    expect(code).not.toContain('donnees');
-    expect(code).toContain('export default function Avis() {');
   });
 });

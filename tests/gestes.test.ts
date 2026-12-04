@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
@@ -54,14 +53,6 @@ describe('le parser et l’analyse', () => {
 });
 
 describe('chaque cible', () => {
-  it('le web (React) : le composant Glisser autour du bloc, le zoom sur l’image', () => {
-    const fichiers = genererProjetWeb(application(), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
-    const code = tout(fichiers);
-    expect(code).toMatch(/<Glisser gauche=\{quandGlisseGaucheLivre\} droite=\{quandGlisseDroiteLivre\}>/);
-    expect(code).toContain('ref={(img) => { zoomHumalis(img); }}');
-    expect(code).toContain("import { Glisser, zoomHumalis } from '../humalis/gestes';");
-    expect([...fichiers.keys()].some((k) => k.endsWith('humalis/gestes.tsx'))).toBe(true);
-  });
   it('le moteur : les gestes branchés sur le bloc et l’image dessinés', () => {
     const code = tout(genererProjetMoteur(application(), { nom: 'e', source: 'e.humalis' }));
     expect(code).toMatch(/glisserHumalis\(@?[^)]*\{ gauche: quandGlisseGaucheLivre, droite: quandGlisseDroiteLivre \}/);

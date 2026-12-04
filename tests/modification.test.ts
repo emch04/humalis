@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from './aide-qualite.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { programme, erreurs, avertissements } from './analyse/aide.js';
 
 // Sept lignes : la page commence ligne 8.
@@ -34,7 +34,7 @@ const gestion = (...actions: string[]) =>
 const projet = (source: string) => {
   const { application, diagnostics } = compiler(source);
   expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-  return genererProjetWeb(application!, { nom: 'boutique', adresse: 'https://boutique.exemple.cd', source: 'boutique.humalis' });
+  return genererProjetMoteur(application!, { nom: 'boutique', adresse: 'https://boutique.exemple.cd', source: 'boutique.humalis' });
 };
 
 describe('modifier et supprimer — parser', () => {
@@ -130,20 +130,19 @@ describe('modifier et supprimer — analyse', () => {
 });
 
 describe('modifier et supprimer — cibles', () => {
-  const page = projet(gestion('modifier p dans "produits" avec prix = p.prix - 1', 'supprimer p de "produits"', 'envoyer requete vers "produits" dans produits')).get('src/pages/Gestion.tsx')!;
+  const page = projet(gestion('modifier p dans "produits" avec prix = p.prix - 1', 'supprimer p de "produits"', 'envoyer requete vers "produits" dans produits')).get('src/couches/gestion.js')!;
 
   it('appelle le serveur avec l’identifiant de la donnée', () => {
-    expect(page).toContain('async function quandCliqueChanger(p: Produit) {');
-    expect(page).toContain("await serveur.modifier('/api/produits', p.id, { prix: p.prix - 1 });");
-    expect(page).toContain("await serveur.supprimer('/api/produits', p.id);");
+    expect(page).toContain('async function quandCliqueChanger(p) {');
+    expect(page).toMatch(/await serveur\.modifier\('\/api\/produits', p(\.v)?\.id, \{ prix: p(\.v)?\.prix - 1 \}\);/);
+    expect(page).toMatch(/await serveur\.supprimer\('\/api\/produits', p(\.v)?\.id\);/);
   });
 
   it('le serveur produit envoie PATCH et DELETE, avec le jeton CSRF', () => {
-    const serveur = projet(gestion('supprimer p de "produits"')).get('src/humalis/serveur.ts')!;
+    const serveur = projet(gestion('supprimer p de "produits"')).get('src/humalis/serveur.js')!;
     expect(serveur).toContain("method: 'DELETE'");
     expect(serveur).toContain("method: 'PATCH'");
-    expect(serveur).toContain('`${adresse}/${encodeURIComponent(id)}`');
-    expect(serveur).toContain('supprimer(adresse: string, id: string): Promise<unknown>;');
+    expect(serveur).toContain("adresse + '/' + encodeURIComponent(id)");
   });
 
 });

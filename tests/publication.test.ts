@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { BINAIRE } from '../src/cibles/binaire.js';
 import { dimensionsImage } from '../src/image/entete.js';
@@ -137,7 +137,7 @@ describe('publication — l’analyse', () => {
 });
 
 describe('publication — le site web', () => {
-  const fichiers = genererProjetWeb(compiler(BOUTIQUE).application!, {
+  const fichiers = genererProjetMoteur(compiler(BOUTIQUE).application!, {
     nom: 'boutique', adresse: 'https://boutique.exemple.fr', source: 'b.humalis',
     images: new Map([['./logo.svg', btoa('<svg xmlns="http://www.w3.org/2000/svg"/>')], ['./partage/boutique.png', 'iVBORw0KGgo=']]),
   });
@@ -147,22 +147,6 @@ describe('publication — le site web', () => {
     expect(index).toContain('<link rel="icon" type="image/svg+xml" href="/logo.svg" />');
     expect(index).toContain('<meta property="og:site_name" content="Boutique Démo" />');
     expect(index).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
-  });
-
-  it('chaque page pose son aperçu : titre complété du nom du site, image absolue, canonique', () => {
-    const page = fichiers.get('src/pages/APropos.tsx')!;
-    expect(page).toContain("usePage('Qui sommes-nous | Boutique Démo', 'Boutique Démo, une boutique de Kinshasa : maillots, pagnes & mode.', { adresse: 'https://boutique.exemple.fr/a_propos', image: 'https://boutique.exemple.fr/partage/boutique.png' });");
-    const outil = fichiers.get('src/humalis/page.ts')!;
-    expect(outil).toContain("meta('property', 'og:title', titre)");
-    expect(outil).toContain("'twitter:card'");
-    expect(outil).toContain("rel = 'canonical'");
-  });
-
-  it('une page « indexation non » porte noindex et sort du prérendu et du plan du site', () => {
-    expect(fichiers.get('src/pages/Panier.tsx')).toContain('noindex: true');
-    const config = fichiers.get('astratra.prerender.config.cjs')!;
-    expect(config).not.toContain('/panier');
-    expect(config).toContain('siteUrl: "https://boutique.exemple.fr"');
   });
 
   it('robots.txt, manifest et fichiers du projet recopiés', () => {
@@ -177,19 +161,6 @@ describe('publication — le site web', () => {
     expect(fichiers.get('public/partage/boutique.png')!.startsWith(BINAIRE)).toBe(true);
   });
 
-  it('sans bloc « site », rien ne change', () => {
-    const avant = genererProjetWeb(compiler(programme('page "a" :', '>titre "A"')).application!, { nom: 'a', adresse: 'http://localhost', source: 'a.humalis' });
-    expect(avant.get('index.html')).not.toContain('og:');
-    expect(avant.has('public/robots.txt')).toBe(false);
-    expect(avant.get('src/pages/A.tsx')).toContain("usePage('A', 'A');");
-  });
-
-  it('« indexation non » du site ferme tout aux moteurs', () => {
-    const ferme = genererProjetWeb(compiler(programme('site :', '>nom "R"', '>indexation non', '', 'page "a" :', '>titre "A"')).application!, { nom: 'a', adresse: 'https://r.cd', source: 'a.humalis' });
-    expect(ferme.get('public/robots.txt')).toBe('User-agent: *\nDisallow: /\n');
-    expect(ferme.get('astratra.prerender.config.cjs')).toContain('sitemap: false');
-    expect(ferme.get('src/pages/A.tsx')).toContain('noindex: true');
-  });
 });
 
 describe('publication — le site statique', () => {

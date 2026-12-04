@@ -3,7 +3,7 @@ import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
 import { compilerProjet } from '../src/fichiers.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { encreSur, contraste, normaliserCouleur, lireCouleur } from '../src/analyse/couleurs.js';
 import { programme, erreurs, avertissements } from './analyse/aide.js';
@@ -32,7 +32,7 @@ const compile = (source: string) => {
   return application!;
 };
 const polices = new Map([['./playfair.woff2', 'QUJD']]);
-const web = (source: string) => genererProjetWeb(compile(source), { nom: 'essai', adresse: 'https://exemple.cd', source: 'essai.humalis', polices });
+const web = (source: string) => genererProjetMoteur(compile(source), { nom: 'essai', adresse: 'https://exemple.cd', source: 'essai.humalis', polices });
 
 describe('les couleurs', () => {
   it('lit #rgb et #rrggbb', () => {
@@ -151,12 +151,6 @@ describe('le thème — le web', () => {
     expect(css).toContain('.humalis-couleur-marque, .humalis-texte-marque { color: var(--humalis-marque); }');
   });
 
-  it('met les couleurs du thème en classes dans la page', () => {
-    const page = [...fichiers.entries()].find(([n]) => n.endsWith('Accueil.tsx'))![1];
-    expect(page).toContain('humalis-couleur-marque');
-    expect(page).toContain('humalis-fond-marque humalis-texte-sable');
-  });
-
   it('intègre la police du fichier dans le CSS, sans appel réseau', () => {
     expect(css).toContain("font-family: 'Playfair Display';");
     expect(css).toContain('url(data:font/woff2;base64,QUJD)');
@@ -169,38 +163,6 @@ describe('le thème — le web', () => {
     expect(css).toContain('.humalis-page { max-width: 72rem; }');
   });
 
-  it('écrit les règles data-theme et le script de <head> quand la page change le thème', () => {
-    expect(css).toContain(':root[data-theme="sombre"] {\n  color-scheme: dark;');
-    expect(css).toContain(':root[data-theme="clair"] {');
-    expect(fichiers.get('index.html')).toContain("localStorage.getItem('humalis-theme')");
-    expect(fichiers.get('src/humalis/theme.ts')).toContain('export function definirTheme');
-    const page = [...fichiers.entries()].find(([n]) => n.endsWith('Accueil.tsx'))![1];
-    expect(page).toContain("definirTheme('sombre');");
-    expect(page).toContain("import { definirTheme } from '../humalis/theme';");
-  });
-
-  it('n’écrit rien de tout cela sans thème', () => {
-    const sans = web(programme('page "p" :', '>titre "a"'));
-    expect(sans.has('src/humalis/theme.ts')).toBe(false);
-    expect(sans.get('index.html')).not.toContain('humalis-theme');
-    expect(sans.get('src/humalis/styles.css')).not.toContain('data-theme');
-  });
-
-  it('le mode fixé par le projet est écrit sur <html>', () => {
-    const sombre = web(programme('theme :', '>mode sombre', '', 'page "p" :', '>titre "a"'));
-    expect(sombre.get('index.html')).toContain('<html lang="fr" data-theme="sombre">');
-    expect(sombre.get('src/humalis/styles.css')).toContain(':root[data-theme="sombre"]');
-  });
-
-  it('redéfinit une couleur de base', () => {
-    const css2 = web(programme('theme :', '>couleur bleu clair "#112233" sombre "#8899aa"', '', 'page "p" :', '>titre "a" avec couleur bleu')).get('src/humalis/styles.css')!;
-    expect(css2).toContain('--humalis-bleu: #112233;');
-    expect(css2.match(/\.humalis-couleur-bleu,/g)).toHaveLength(1);
-  });
-
-  it('exige que le fichier de police ait été lu', () => {
-    expect(() => genererProjetWeb(compile(THEME + PAGE), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' })).toThrow('n\'a pas été lu');
-  });
 });
 
 describe('le thème — le site statique', () => {
@@ -224,7 +186,7 @@ describe('le thème — changé depuis l’en-tête commun', () => {
 
   it('le web et le statique reçoivent l’outil', () => {
     const application = compile(source);
-    expect(genererProjetWeb(application, { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' }).has('src/humalis/theme.ts')).toBe(true);
+    expect([...genererProjetMoteur(application, { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' }).values()].join('\n')).toContain('definirTheme');
     expect(genererProjetStatique(application, { nom: 'e', source: 'e.humalis' }).get('humalis/humalis.js')).toContain('function definirTheme(theme)');
   });
 });
@@ -236,15 +198,6 @@ describe('basculer theme', () => {
   it('est accepté, et seulement dans un événement', () => {
     expect(erreurs(source)).toEqual([]);
     expect(erreurs(programme('page "p" :', '>titre "a"', '>basculer theme')).join('\n')).toMatch(/événement/);
-  });
-
-  it('web : appelle definirTheme(\'bascule\'), qui choisit l’inverse du thème affiché', () => {
-    const fichiers = genererProjetWeb(compiler(source).application!, { nom: 'a', adresse: 'https://a.fr', source: 'a.humalis' });
-    const page = [...fichiers.entries()].find(([n]) => n.endsWith('P.tsx'))![1];
-    expect(page).toContain("definirTheme('bascule');");
-    const theme = fichiers.get('src/humalis/theme.ts')!;
-    expect(theme).toContain("'bascule'");
-    expect(theme).toContain('prefers-color-scheme: dark');
   });
 
   it('statique : la bascule', () => {
@@ -272,15 +225,6 @@ describe('si theme est sombre', () => {
 
   it('une variable nommée theme se compare toujours comme avant', () => {
     expect(erreurs(programme('page "p" :', '>titre "a"', '>variable theme = "x"', '>si theme est egal a "x" :', '>>texte "ok"'))).toEqual([]);
-  });
-
-  it('web : un crochet suivi en direct', () => {
-    const fichiers = genererProjetWeb(compiler(source).application!, { nom: 'a', adresse: 'https://a.fr', source: 'a.humalis' });
-    const page = [...fichiers.entries()].find(([n]) => n.endsWith('P.tsx'))![1];
-    expect(page).toContain('const themeSombre = useThemeSombre();');
-    expect(page).toContain('themeSombre');
-    expect(page).toContain('!themeSombre');
-    expect(fichiers.get('src/humalis/temps.ts')).toContain('export function useThemeSombre');
   });
 
   it('statique : themeSombre(), relu à chaque dessin', () => {

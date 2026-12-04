@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
-import { cheminsDesPages, genererProjetWeb } from '../src/cibles/web/projet.js';
+import { cheminsDesPages } from '../src/cibles/web/projet.js';
 import { verifierPourLeStatique } from '../src/cibles/statique/projet.js';
 import { programme } from './analyse/aide.js';
 
@@ -157,15 +157,6 @@ describe('les e-mails et les comptes — le serveur produit', () => {
 });
 
 describe('les e-mails et les comptes — les pages', () => {
-  it('web : les phrases appellent la session, le jeton vient du fragment', () => {
-    const fichiers = genererProjetWeb(application(), { nom: 'b', source: 'b.humalis', adresse: 'https://b.cd' });
-    expect(fichiers.get('src/pages/Equipe.tsx')).toContain("if (!(await utilisateur.inviter(String(champAdresse), 'admin'))) return;");
-    expect(fichiers.get('src/pages/Oublie.tsx')).toContain('if (!(await utilisateur.demanderLienMotDePasse(String(champEmail)))) return;');
-    expect(fichiers.get('src/pages/Bienvenue.tsx')).toContain('if (!(await utilisateur.choisirMotDePasse(String(champNouveau)))) return;');
-    const session = fichiers.get('src/humalis/session.tsx')!;
-    expect(session).toContain("new URLSearchParams(window.location.hash.slice(1)).get('jeton')");
-    expect(session).toContain("window.history.replaceState(null, '', window.location.pathname + window.location.search);");
-  });
 
   it('statique : les trois phrases sont refusées à la compilation', () => {
     const messages = verifierPourLeStatique(application()).map((d) => d.message).join('\n');

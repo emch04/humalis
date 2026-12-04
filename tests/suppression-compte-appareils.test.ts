@@ -3,7 +3,6 @@ import { compiler } from '../src/compilateur.js';
 import { pourLaCible } from '../src/ri/plateforme.js';
 import { DONNEES_LOCALES_JS } from '../src/cibles/commun/donnees-comptes-web.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
@@ -83,12 +82,10 @@ describe('le web et le bureau : la base du compte supprimé quitte le navigateur
     expect(effacees).toEqual([]);
   });
 
-  it('le moteur et React annoncent le compte supprimé avant de fermer la session', () => {
+  it('le moteur annonce le compte supprimé avant de fermer la session', () => {
     const moteur = tout(genererProjetMoteur(application(), options));
     expect(moteur).toContain("globalThis.dispatchEvent?.(new CustomEvent('humalis:compte-supprime', { detail: personne.v?.id ?? null }));");
-    const react = tout(genererProjetWeb(application(), { ...options, adresse: 'https://carnet.test' }));
-    expect(react).toContain("window.dispatchEvent(new CustomEvent('humalis:compte-supprime', { detail: derniere.current?.id ?? null }));");
-    for (const code of [moteur, react]) expect(code.indexOf("'humalis:compte-supprime'")).toBeLessThan(code.lastIndexOf("new CustomEvent('humalis:deconnexion')"));
+    for (const code of [moteur]) expect(code.indexOf("'humalis:compte-supprime'")).toBeLessThan(code.lastIndexOf("new CustomEvent('humalis:deconnexion')"));
   });
 });
 

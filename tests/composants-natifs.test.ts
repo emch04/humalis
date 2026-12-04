@@ -32,19 +32,19 @@ const windows = (source: string, natifs = new Map([['Carte', { nom: 'Carte.cs', 
 
 describe('« utiliser composant … sur apple / android / windows » : une vue native, sans React', () => {
   it('lit une vue pour chaque plateforme, sans « depuis »', () => {
-    const [c] = syntaxe('utiliser composant "Carte" sur apple "./natif/Carte.swift" et sur android "./natif/Carte.kt" et sur windows "./natif/Carte.cs"\npage "a" :\n    titre "A"').composantsReact;
+    const [c] = syntaxe('utiliser composant "Carte" sur apple "./natif/Carte.swift" et sur android "./natif/Carte.kt" et sur windows "./natif/Carte.cs"\npage "a" :\n    titre "A"').composantsExternes;
     expect(c).toMatchObject({ nom: 'Carte', apple: './natif/Carte.swift', android: './natif/Carte.kt', windows: './natif/Carte.cs' });
     expect(c!.chemin).toBeUndefined();
   });
 
   it('garde « depuis » pour le web, suivi des vues natives', () => {
-    const [c] = syntaxe('utiliser module "Scene" depuis "./scene.js" sur windows "./Scene.cs"\npage "a" :\n    titre "A"').composantsReact;
+    const [c] = syntaxe('utiliser module "Scene" depuis "./scene.js" sur windows "./Scene.cs"\npage "a" :\n    titre "A"').composantsExternes;
     expect(c).toMatchObject({ nom: 'Scene', chemin: './scene.js', module: true, windows: './Scene.cs' });
   });
 
   it('les chemins passent dans la représentation du programme', () => {
     const app = compile('utiliser composant "Carte" sur android "./Carte.kt" et sur windows "./Carte.cs"\npage "a" :\n    titre "A"');
-    expect(app.composantsReact[0]).toEqual({ nom: 'Carte', ligne: 1, android: './Carte.kt', windows: './Carte.cs' });
+    expect(app.composantsExternes[0]).toEqual({ nom: 'Carte', ligne: 1, android: './Carte.kt', windows: './Carte.cs' });
   });
 
   it('refuse une plateforme inconnue, une mauvaise extension et une plateforme donnée deux fois', () => {

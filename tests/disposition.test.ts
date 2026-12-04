@@ -3,7 +3,6 @@ import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from './aide-qualite.js';
 import { compilerProjet } from './aide-qualite.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { pourLaCible } from '../src/ri/plateforme.js';
@@ -111,28 +110,7 @@ describe('en-tête et pied communs — la représentation intermédiaire', () =>
 });
 
 describe('en-tête et pied communs — le web', () => {
-  const fichiers = genererProjetWeb(compile(SOURCE), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
-
-  it('monte l’en-tête et le pied une fois, dans des routes de disposition', () => {
-    const main = fichiers.get('src/main.tsx')!;
-    expect(main).toContain("import Disposition from './Disposition';");
-    expect(main).toContain('<Route element={<Disposition />}>');
-    // Une page sans en-tête ni pied n'est dans aucune disposition.
-    expect(main).toMatch(/<\/Route>\s*<Route path="\/connexion"/);
-    expect(main).toContain('<Route element={<Disposition pied={false} />}>');
-    expect(main).toMatch(/<Disposition \/>[\s\S]*path="\/carte"/);
-  });
-
-  it('écrit Disposition.tsx avec les classes du bloc', () => {
-    const d = fichiers.get('src/Disposition.tsx')!;
-    expect(d).toContain('<header className="humalis-entete humalis-colle-haut">');
-    expect(d).toContain('<footer className="humalis-pied">');
-    expect(d).toContain('<Outlet />');
-    // Un lien de l'en-tête est un <Lien> : il se marque actif sur sa page.
-    expect(fichiers.get('src/composants/EnteteSite.tsx')).toContain('<Lien to="/carte"');
-    expect(fichiers.get('src/humalis/navigation.tsx')).toContain('export function Lien');
-    expect(fichiers.get('src/composants/PiedSite.tsx')).toContain('Ouvert de mardi à dimanche');
-  });
+  const fichiers = genererProjetMoteur(compile(SOURCE), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
 
   it('écrit le CSS de l’en-tête et du pied', () => {
     const css = fichiers.get('src/humalis/styles.css')!;
@@ -141,11 +119,6 @@ describe('en-tête et pied communs — le web', () => {
     expect(css).toContain('.humalis-colle-haut { position: sticky; top: 0;');
   });
 
-  it('ne change rien sans en-tête ni pied', () => {
-    const sans = genererProjetWeb(compile('page "p" :\n    titre "a"'), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
-    expect(sans.has('src/Disposition.tsx')).toBe(false);
-    expect(sans.get('src/main.tsx')).not.toContain('Disposition');
-  });
 });
 
 describe('en-tête et pied communs — le site statique', () => {

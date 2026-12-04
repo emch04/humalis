@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { verifierPourLeMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { erreurs } from './analyse/aide.js';
@@ -111,12 +111,9 @@ describe('ouverture — Apple', () => {
 });
 
 describe('ouverture — le web', () => {
-  const fichiers = genererProjetWeb(compile(SOURCE), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
-  const code = tout(fichiers);
-  it('un composant Ouverture, posé une fois par session au-dessus des pages', () => {
-    expect(code).toContain('<Ouverture duree={1800}');
-    expect(code).toContain('sessionStorage');
-    expect(code).toContain('humalis-ouverture');
+  it('le moteur Humalis ne la joue pas encore, et le compilateur le dit', () => {
+    const avertissements = verifierPourLeMoteur(compile(SOURCE)).filter((d) => d.gravite === 'avertissement').map((d) => d.message);
+    expect(avertissements).toContain('« ouverture » n’est pas encore jouée sur le web ni sur le bureau : le site s’ouvre directement sur sa première page.');
   });
 });
 

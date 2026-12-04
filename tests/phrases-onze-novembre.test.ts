@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
@@ -19,11 +18,9 @@ const messages = (source: string) => compiler(source).diagnostics.filter((d) => 
 const trouver = (fichiers: Map<string, string>, fin: string) => [...fichiers.entries()].find(([k]) => k.endsWith(fin))![1];
 const tout = (fichiers: Map<string, string>) => [...fichiers.values()].join('\n');
 
-const web = (source: string) => genererProjetWeb(sansErreur(source), { nom: 'a', adresse: 'https://a.fr', source: 'a.humalis' });
 const moteur = (source: string) => genererProjetMoteur(sansErreur(source), { nom: 'a', source: 'a.humalis' });
 const statique = (source: string) => genererProjetStatique(sansErreur(source), { nom: 'a', source: 'a.humalis' });
-const bureauReact = (source: string) => genererProjetDesktop(sansErreur(source), { nom: 'a', source: 'a.humalis' });
-const bureauMoteur = (source: string) => genererProjetDesktop(sansErreur(source), { nom: 'a', source: 'a.humalis', moteur: 'humalis' });
+const bureauMoteur = (source: string) => genererProjetDesktop(sansErreur(source), { nom: 'a', source: 'a.humalis' });
 const apple = (source: string) => trouver(genererProjetApple(sansErreur(source), { nom: 'a', source: 'a.humalis' }).fichiers, 'PageAccueil.swift');
 
 describe('« si actif : » : une valeur vrai ou faux seule', () => {
@@ -67,19 +64,6 @@ describe('« si actif : » : une valeur vrai ou faux seule', () => {
     expect(dedans?.type === 'Condition' && dedans.test).toMatchObject({ gauche: { type: 'AccesChamp' }, operateur: 'vrai' });
   });
 
-  it('devient du JavaScript sur le web (React)', () => {
-    const page = trouver(web(source), 'src/pages/Accueil.tsx');
-    expect(page).toContain('const tout = (actif && pret);');
-    expect(page).toContain('const ouvert = ((actif || pret));');
-    expect(page).toContain('{actif ? (');
-    expect(page).toContain('{actif && pret && (');
-    expect(page).toContain('{(actif || (nom?.length ?? 0) === 0) && (');
-    expect(page).toContain('{!actif && pret && (');
-    expect(page).toContain('{t.faite === true && (');
-    expect(page).toContain('className="humalis-couleur-bleu" onClick={quandCliqueGo} disabled={actif}>Go</button>');
-    expect(page).toContain('while (actifMaj) {');
-  });
-
   it('suit la valeur sur le moteur Humalis', () => {
     const code = tout(moteur(source));
     expect(code).toContain('const tout = calcul(() => (actif.v && pret.v));');
@@ -94,8 +78,6 @@ describe('« si actif : » : une valeur vrai ou faux seule', () => {
     expect(code).toContain('return (actif && pret);');
     expect(code).toContain('...(actif && pret');
     expect(code).toContain("disabled: actif");
-    const bureau = trouver(bureauReact(source), 'src/pages/Accueil.tsx');
-    expect(bureau).toContain('{actif && pret && (');
     expect(tout(bureauMoteur(source))).toContain('() => actif.v && pret.v ? 0 : -1');
   });
 
@@ -146,21 +128,6 @@ describe('« avec desactive » sur un champ', () => {
     '>>changer verrou par non verrou',
   );
 
-  it('suit sa condition sur le web (React), pour chaque sorte de champ', () => {
-    const fichiers = web(source);
-    const page = trouver(fichiers, 'src/pages/Accueil.tsx');
-    expect(page).toContain('<input data-humalis="champ_nom" disabled={true} value={champNom}');
-    expect(page).toContain('<input data-humalis="champ_ville" disabled={verrou} value={champVille}');
-    expect(page).toContain('type="email" autoComplete="email" disabled={verrou}');
-    expect(page).toContain('type="number" disabled={verrou}');
-    expect(page).toContain('<MotDePasse data-humalis="champ_secret" autoComplete="new-password" disabled={verrou}');
-    expect(page).toContain('<textarea data-humalis="champ_note" rows={4} disabled={verrou}');
-    expect(page).toContain('type="checkbox" disabled={verrou} checked={champAccord}');
-    expect(page).toContain('<fieldset data-humalis="champ_taille" className="humalis-choix" disabled={verrou}>');
-    expect(page).toContain('<select data-humalis="champ_pays" disabled={verrou} value={champPays}');
-    expect(tout(fichiers)).toContain(':is(input, select, textarea, fieldset):disabled { opacity: 0.5; cursor: not-allowed; }');
-  });
-
   it('suit sa condition sur le moteur Humalis, dès le HTML de départ', () => {
     const fichiers = moteur(source);
     const code = tout(fichiers);
@@ -186,7 +153,6 @@ describe('« avec desactive » sur un champ', () => {
   });
 
   it('suit sa condition sur le bureau', () => {
-    expect(trouver(bureauReact(source), 'src/pages/Accueil.tsx')).toContain('<input data-humalis="champ_ville" disabled={verrou}');
     expect(tout(bureauMoteur(source))).toMatch(/attribut\(r\[\d+\], 'disabled', \(\) => verrou\.v\);/);
   });
 

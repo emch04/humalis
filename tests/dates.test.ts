@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { decalerDate, joursEntre, formaterDepuis } from '../src/cibles/format.js';
 import { programme, erreurs } from './analyse/aide.js';
@@ -46,15 +45,6 @@ describe('les dates — l’analyse', () => {
 });
 
 describe('les dates — les cibles', () => {
-  it('web : des outils lisibles, et la date écrite en français', () => {
-    const fichiers = genererProjetWeb(compiler(LIVRAISON).application!, { nom: 'l', adresse: 'https://l.cd', source: 'l.humalis' });
-    const page = fichiers.get('src/pages/Livraison.tsx')!;
-    expect(page).toContain('const livraison = decalerDate(dateDuJour(), 3, \'jours\');');
-    expect(page).toContain('const attente = joursEntre(jour, livraison);');
-    expect(page).toContain('${formaterDate(livraison)}');
-    expect(page).toContain('${formaterDepuis(commande)}');
-    expect(fichiers.get('src/humalis/outils.ts')).toContain('export function dateDuJour(');
-  });
 
   it('site statique : le HTML de départ ne fige pas une date fausse', () => {
     const fichiers = genererProjetStatique(compiler(LIVRAISON).application!, { nom: 'l', source: 'l.humalis' });

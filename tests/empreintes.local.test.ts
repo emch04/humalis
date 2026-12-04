@@ -3,7 +3,7 @@ import { it } from 'vitest';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { compilerProjet } from '../src/fichiers.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 
@@ -25,7 +25,7 @@ it.runIf(process.env.SORTIE_EMPREINTES)('empreintes', () => {
     }
     const a = r.application;
     const gens: [string, () => Map<string, string>][] = [
-      ['web', () => genererProjetWeb(a, { nom: 'e', adresse: 'https://x.cd', source: f })],
+      ['web', () => genererProjetMoteur(a, { nom: 'e', adresse: 'https://x.cd', source: f })],
       ['statique', () => genererProjetStatique(a, { nom: 'e', source: f })],
       ['desktop', () => genererProjetDesktop(a, { nom: 'e', source: f })],
     ];

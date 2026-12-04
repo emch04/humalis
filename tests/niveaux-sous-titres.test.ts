@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 
 // Le niveau automatique : un « soustitre » sans « avec niveau » descend d'un niveau dans un bloc
@@ -8,7 +8,7 @@ import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 const web = (source: string) => {
   const { application, diagnostics } = compiler(source);
   expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-  return genererProjetWeb(application!, { nom: 'a', adresse: 'https://a.test', source: 'a.humalis' }).get('src/pages/Accueil.tsx')!;
+  return genererProjetMoteur(application!, { nom: 'a', adresse: 'https://a.test', source: 'a.humalis' }).get('index.html')!;
 };
 const carte = 'page "accueil" :\n    titre "Accueil"\n    section :\n        soustitre "Nos pages"\n        grille :\n            bloc :\n                soustitre "Exemples"\n                texte "Six applications."\n';
 

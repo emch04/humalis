@@ -7,7 +7,6 @@ import { compiler } from '../src/compilateur.js';
 import { genererProgrammeC, verifierPourC, bibliothequesC } from '../src/cibles/c/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { egalHumalis } from '../src/cibles/serveur/valeurs-serveur.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
@@ -104,18 +103,6 @@ describe('égalité par valeur (listes, dictionnaires, fiches)', () => {
     const tout = [...fichiers.values()].join('\n');
     expect(tout).toContain('egauxHumalis(');
     expect(tout).toContain('function egauxHumalis(');
-  });
-
-  it('Web (React/TS) : importe et emploie egauxHumalis pour listes et fiches', () => {
-    const r = compiler(APP_EGALITE);
-    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const fichiers = genererProjetWeb(r.application!, { nom: 'egalite', adresse: 'http://localhost', source: 'egalite.humalis' });
-    const page = [...fichiers.entries()].find(([k]) => k.endsWith('/Egalite.tsx'))?.[1] ?? '';
-    const fonctions = [...fichiers.entries()].find(([k]) => k.endsWith('/fonctions.ts'))?.[1] ?? '';
-    const outils = [...fichiers.entries()].find(([k]) => k.endsWith('/outils.ts'))?.[1] ?? '';
-    expect(page).toContain('egauxHumalis(');
-    expect(fonctions).toContain('egauxHumalis(');
-    expect(outils).toContain('export function egauxHumalis(');
   });
 
   it('Serveur : egalHumalis compare listes, dictionnaires et fiches par contenu sans toucher aux octets', () => {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { mouvementHorsBloc } from '../src/cibles/commun/mouvement.js';
 
@@ -22,18 +21,6 @@ describe('l\'animation de frappe d\'un bloc de code', () => {
     expect(bloc(page('    code terminal :\n        npm install'))).not.toHaveProperty('frappe');
   });
 
-  it('marque le bloc sur le web, avec le script et le CSS sous « réduire les animations »', () => {
-    const projet = genererProjetWeb(application(page('    code humalis avec animation frappe :\n        titre "Bonjour"')), options);
-    const ecran = projet.get('src/pages/Accueil.tsx')!;
-    expect(ecran).toContain('humalis-animation-frappe');
-    expect(ecran).toContain('data-humalis-frappe="chargement"');
-    expect(projet.get('src/humalis/mouvement.ts')).toContain('humalis-frappe-copie');
-    expect(projet.get('src/main.tsx')).toContain('observerLeDefilement();');
-    const css = projet.get('src/humalis/styles.css')!;
-    expect(css).toContain('.humalis-frappe-copie');
-    expect(mouvementHorsBloc(css)).toEqual([]);
-  });
-
   it('marque le bloc sur le statique, au départ comme au redessin', () => {
     const projet = genererProjetStatique(application(page('    code avec animation frappe au defilement :\n        npm install')), options);
     expect(projet.get('index.html')).toContain('data-humalis-frappe="defilement"');
@@ -41,10 +28,6 @@ describe('l\'animation de frappe d\'un bloc de code', () => {
     expect(projet.get('humalis/humalis.js')).toContain('humalis-frappe-copie');
   });
 
-  it('un bloc sans animation ne charge pas le script', () => {
-    const projet = genererProjetWeb(application(page('    code humalis :\n        titre "Bonjour"')), options);
-    expect(projet.has('src/humalis/mouvement.ts')).toBe(false);
-  });
 });
 
 describe('le script de la frappe', () => {

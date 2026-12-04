@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetStatique, LISTES_JS } from '../src/cibles/statique/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
@@ -214,13 +213,6 @@ describe('listes par position et calculs sur les nombres — exécutés pour de 
 });
 
 describe('listes par position et calculs sur les nombres — les autres cibles', () => {
-  it('React : les outils sont écrits et importés', () => {
-    const fichiers = genererProjetWeb(application(), { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' });
-    const fonctions = fichiers.get('src/humalis/fonctions.ts')!;
-    expect(fonctions).toContain("import { elementHumalis, avecElementHumalis, listeHumalis, racineHumalis, resteHumalis, quotientHumalis } from './outils';");
-    expect(fonctions).toMatch(/for \(let i = 1, i\$fin = Math\.floor\(n\); i <= i\$fin; i\+\+\)/);
-    expect(fichiers.get('src/humalis/outils.ts')).toContain('export function elementHumalis<T = any>(position: number, liste: T[]): T {');
-  });
 
   // L'exemple du dépôt appelle ses fonctions avec des listes de nombres : les listes y sont typées ([Double]).
   const exemple = () => compiler(readFileSync(new URL('../exemples/listes-et-nombres.humalis', import.meta.url), 'utf8')).application!;

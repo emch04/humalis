@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
 import { genererProgrammeC, verifierPourC, bibliothequesC } from '../src/cibles/c/projet.js';
-import { genererProjetWeb, verifierPourLeWeb } from '../src/cibles/web/projet.js';
+import { verifierPourLeWeb } from '../src/cibles/web/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
@@ -208,21 +208,6 @@ describe('« en parallele » sur web, Swift, Kotlin et C#', () => {
     '>>variable grands = filtrer nombres avec est_premier en parallele',
     '>>changer total par nombre de grands + element 1 de carres',
   );
-
-  it('Web : exécute en séquentiel avec un avertissement du compilateur', () => {
-    const r = compiler(appParallele);
-    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const diags = verifierPourLeWeb(r.application!);
-    expect(diags.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const avertissements = diags.filter((d) => d.gravite === 'avertissement');
-    expect(avertissements.length).toBeGreaterThan(0);
-    expect(avertissements[0]!.message).toContain('en parallele');
-    expect(avertissements[0]!.message).toContain('séquentiel');
-    const fichiers = genererProjetWeb(r.application!, { nom: 'calcul', adresse: 'http://localhost', source: 'calcul.humalis' });
-    const page = [...fichiers.entries()].find(([k]) => k.endsWith('/Calcul.tsx'))?.[1] ?? '';
-    expect(page).toContain('transformerHumalis(');
-    expect(page).toContain('filtrerHumalis(');
-  });
 
   it('Swift : utilise DispatchQueue.concurrentPerform', () => {
     const r = compiler(appParallele);

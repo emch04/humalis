@@ -59,20 +59,6 @@ describe('recherche pendant la frappe — la RI', () => {
 });
 
 describe('recherche pendant la frappe — les cibles', () => {
-  it('web : un effet sur la valeur, Entrée sans attendre, la dernière requête gagne, la région vivante', () => {
-    const fichiers = web(CATALOGUE);
-    const page = fichier(fichiers, 'pages/Catalogue.tsx');
-    expect(page).toContain('useQuandChange(champRecherche, () => {');
-    expect(page).toContain('const pauseRecherche = useQuandPause(champRecherche, 500, async () => {');
-    expect(page).toContain('onKeyDown={pauseRecherche.entree}');
-    expect(page).toContain("const derniere1 = derniereRequete('resultats');");
-    expect(page).toContain('if (!derniere1()) return;');
-    expect(page).toContain('resultatsMaj = reponse1;');
-    expect(page).toContain('setResultats(resultatsMaj);');
-    expect(page).toContain('const derniereRequete = useDerniere();');
-    expect(page).toMatch(/<p data-humalis="[^"]+" aria-live="polite" aria-atomic="true">/);
-    expect(fichier(fichiers, 'humalis/temps.ts')).toContain('export function useDerniere()');
-  });
   it('statique : les écouteurs de frappe et de pause, la région vivante dans le HTML de départ', () => {
     const fichiers = statique(CATALOGUE);
     const page = fichier(fichiers, 'pages/catalogue.js');

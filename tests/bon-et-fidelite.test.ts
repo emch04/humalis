@@ -6,7 +6,6 @@ import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { verifierPourLeStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -97,22 +96,6 @@ describe('la phrase et son sens', () => {
 
 describe('ce qui est produit selon la cible', () => {
   const application = compiler(complet).application!;
-
-  it('web : l’événement télécharge, et la raison d’un refus arrive à « si erreur »', () => {
-    const fichiers = genererProjetWeb(application, { nom: 'm', adresse: 'https://m.test', source: 'm.humalis' });
-    const ecran = fichiers.get('src/pages/Commandes.tsx')!;
-    expect(ecran).toContain("await serveur.telecharger('/api/commandes', c.id);");
-    expect(ecran).toContain('if (serveur.echecs() > echecsEssai) return serveur.raison();');
-    expect(ecran).toContain("await serveur.lireUn('/api/fidelite', c.telephone, carteMaj)");
-    const serveur = fichiers.get('src/humalis/serveur.ts')!;
-    expect(serveur).toContain('await avecSession(() => fetch(`${BASE}${adresse}/${encodeURIComponent(id)}/bon`');
-    expect(serveur).toContain('URL.createObjectURL(await reponse.blob())');
-  });
-
-  it('web : sans la phrase, le client n’a pas ce code', () => {
-    const sans = compiler(programme(...SERVEUR, '', 'page "a" :', '>titre "A"')).application!;
-    expect(genererProjetWeb(sans, { nom: 'm', adresse: 'https://m.test', source: 'm.humalis' }).get('src/humalis/serveur.ts')).not.toContain('telecharger');
-  });
 
   it('site statique : refusé clairement', () => {
     expect(verifierPourLeStatique(application).map((d) => d.message).join('\n')).toMatch(/telecharger bon/);

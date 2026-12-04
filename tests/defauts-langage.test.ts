@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
+
+const moteur = (source: string) => genererProjetMoteur(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
@@ -21,42 +23,17 @@ describe('défauts trouvés avec Boutique Démo', () => {
       '>>>changer replie par vrai',
     );
     expect(erreurs(source)).toEqual([]);
-    const page = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/pages/P.tsx')!;
+    const page = moteur(source).get('src/couches/p.js')!;
     // Deux boutons, deux gestionnaires distincts.
-    expect(page.match(/onClick=\{/g)?.length).toBe(2);
+    expect(page).toContain("ecouter(r[0], 'click', quandCliqueSeDeconnecter);");
+    expect(page).toContain("ecouter(r[0], 'click', quandCliqueSeDeconnecter2);");
+    expect(page).toContain('replie.v = false;');
+    expect(page).toContain('replie.v = true;');
   });
 
   it('deux boutons de même nom au même niveau restent signalés', () => {
     const source = programme('page "p" :', '>titre "P"', '>bouton "Ok"', '>bouton "Ok"', '>quand l\'utilisateur clique sur "Ok" :', '>>afficher "a"');
     expect(erreurs(source).join('\n')).toMatch(/deux éléments s'appellent « Ok »/);
-  });
-
-  it('« champ "…" » se lit partout où une valeur est attendue : comparaison, « avec clé = », calcul', () => {
-    const source = programme(
-      'serveur "s" :',
-      '>donnee alerte :',
-      '>>telephone : texte',
-      '>route "alertes" :',
-      '>>tout le monde peut creer alerte',
-      '>>seul admin peut lire alerte',
-      '>>seul admin peut modifier alerte',
-      '',
-      'page "p" :',
-      '>titre "P"',
-      '>formulaire "f" :',
-      '>>champ "Téléphone" avec obligatoire',
-      '>>champ "Confirme" avec obligatoire',
-      '>>bouton "Envoyer"',
-      '>quand le formulaire "f" est soumis :',
-      '>>si champ "Téléphone" est different de champ "Confirme" :',
-      '>>>afficher erreur "Les deux numéros diffèrent."',
-      '>>sinon :',
-      '>>>envoyer requete vers "alertes" avec telephone = champ "Téléphone"',
-    );
-    expect(erreurs(source)).toEqual([]);
-    const page = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/pages/P.tsx')!;
-    expect(page).toContain('champTelephone !== champConfirme');
-    expect(page).toContain('{ telephone: champTelephone }');
   });
 
   it('« arrondi de (a - b) » : la parenthèse ouvre la valeur, ce n’est pas une fonction « arrondi »', () => {
@@ -111,19 +88,15 @@ describe('défauts trouvés avec Boutique Démo', () => {
     expect(erreurs(source)).toEqual([]);
   });
 
-  it('un titre dans « si » et un autre dans « sinon » : l’onglet suit la même condition', () => {
-    const source = programme('site :', '>nom "Boutique Démo"', '>description "Les maillots et la mode masculine, commandés sur WhatsApp et payés à la livraison."', '', 'page "boutique" avec filtre recherche :', '>si recherche est rien :', '>>titre "La boutique"', '>sinon :', '>>titre "Recherche : {recherche}"');
-    expect(erreurs(source)).toEqual([]);
-    const page = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/pages/Boutique.tsx')!;
-    expect(page).toMatch(/\(recherche == null \? 'La boutique \| Boutique Démo' : /);
-  });
-
   it('« page "mentions-legales" » a l’adresse /mentions-legales (les traits d’union restent)', () => {
     const source = programme('page "accueil" :', '>titre "Accueil"', '>lien "Mentions" vers "mentions-legales"', '', 'page "mentions-legales" :', '>titre "Mentions légales"');
     expect(erreurs(source)).toEqual([]);
-    const fichiers = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });
-    expect(fichiers.get('src/pages/Accueil.tsx')).toContain('to="/mentions-legales"');
-    expect([...fichiers.values()].join('\n')).not.toContain('/mentions_legales');
+    const fichiers = moteur(source);
+    expect(fichiers.get('index.html')).toContain('<a href="/mentions-legales"');
+    expect(fichiers.has('mentions-legales/index.html')).toBe(true);
+    // Le nom du fichier du script peut garder « _ » ; l'adresse, jamais.
+    expect(fichiers.get('src/humalis/navigation.js')).toContain('"mentions-legales":"/mentions-legales"');
+    expect(fichiers.get('src/humalis/navigation.js')).not.toContain('"/mentions_legales"');
   });
 
   it('une valeur peut-être absente dans un texte à trous s’écrit vide, pas « undefined »', () => {
@@ -150,9 +123,10 @@ describe('défauts trouvés avec Boutique Démo', () => {
       '>>>afficher "{reglage.boutique}"',
     );
     expect(erreurs(source)).toEqual([]);
-    const page = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/pages/P.tsx')!;
-    expect(page).toContain("${reglage?.boutique ?? ''}");
-    expect(page).not.toMatch(/\$\{reglage\?\.boutique\}/);
+    const page = moteur(source).get('src/couches/p.js')!;
+    expect(page).toContain("attribut(r[1], 'placeholder', () => `${reglage()?.boutique ?? ''}`);");
+    expect(page).toContain("afficherMessage(`${reglage()?.boutique ?? ''}`, 'info');");
+    expect(page).not.toMatch(/\$\{reglage\(\)\?\.boutique\}/);
   });
 
   it('« si erreur » reçoit la raison du refus du serveur, pas toujours « Le serveur n’a pas répondu »', async () => {
@@ -173,78 +147,17 @@ describe('défauts trouvés avec Boutique Démo', () => {
       '>>si erreur :',
       '>>>afficher erreur "{raison}"',
     );
-    const fichiers = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });
-    expect(fichiers.get('src/pages/P.tsx')).toContain('return serveur.raison();');
-    const serveur = fichiers.get('src/humalis/serveur.ts')!;
+    const fichiers = moteur(source);
+    expect(fichiers.get('src/couches/p.js')).toContain('return serveur.raison();');
+    const serveur = fichiers.get('src/humalis/serveur.js')!;
     expect(serveur).toContain("corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.'");
     expect(serveur).toContain('raison: () => derniereRaison,');
-  });
-
-  it('« texte … avec decoratif » n’est pas relu, et le logo de l’en-tête se charge tout de suite', () => {
-    const source = programme('entete :', '>image "logo.svg" avec description "Boutique Démo"', '>texte "Store" avec decoratif', '', 'page "p" :', '>titre "P"');
-    const fichiers = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });
-    const entete = fichiers.get('src/composants/EnteteSite.tsx')!;
-    expect(entete).toMatch(/<p [^>]*aria-hidden="true">Store<\/p>/);
-    expect(entete).not.toContain('loading="lazy"');
-  });
-
-  it('un « calcul » dans un bloc s’écrit entre accolades dans le JSX (il ne s’affiche plus en texte)', () => {
-    const source = programme('variable favoris = [] avec partagee', '', 'entete :', '>ligne :', '>>calcul combien = nombre de favoris', '>>texte "{combien}"', '', 'page "p" :', '>titre "P"');
-    expect(erreurs(source)).toEqual([]);
-    const entete = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/composants/EnteteSite.tsx')!;
-    expect(entete).toMatch(/<div className="humalis-ligne">\s*\{\(\(\) => \{/);
-    expect(entete).toContain('})()}');
-  });
-
-  it('une application dont toutes les pages sont réservées se construit sans prérendu', () => {
-    const source = programme('serveur "s" :', '>donnee d :', '>>nom : texte', '>route "d" :', '>>seul admin peut lire d', '>>seul admin peut modifier d', '', 'page "a" reservee a admin sinon vers "c" :', '>titre "A"', '', 'page "c" a l\'adresse "/c" :', '>apercu :', '>>indexation non', '>titre "C"');
-    const fichiers = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });
-    expect(fichiers.has('astratra.prerender.config.cjs')).toBe(false);
-    expect(JSON.parse(fichiers.get('package.json')!).scripts.build).toBe('tsc --noEmit && vite build');
-  });
-
-  it('une date reste au format français dans un composant et une fois copiée dans une fiche', () => {
-    const source = programme(
-      'serveur "s" :',
-      '>donnee commande :',
-      '>>nom : texte',
-      '>>jour : date',
-      '>route "commandes" :',
-      '>>seul admin peut lire commande',
-      '>>seul admin peut modifier commande',
-      '',
-      'composant "CarteCommande" :',
-      '>parametre commande',
-      '>texte "Le {commande.jour}, {commande.nom}"',
-      '',
-      'page "p" :',
-      '>titre "P"',
-      '>variable commandes = []',
-      '>variable copies = []',
-      '>quand la page se charge :',
-      '>>envoyer requete vers "commandes" dans commandes',
-      '>>pour chaque c dans commandes :',
-      '>>>ajouter fiche avec jour c.jour et nom c.nom à copies',
-      '>pour chaque c dans commandes :',
-      '>>CarteCommande avec commande c',
-      '>pour chaque x dans copies :',
-      '>>texte "{x.jour}, {x.nom}"',
-    );
-    expect(erreurs(source)).toEqual([]);
-    const fichiers = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });
-    const tout = [...fichiers.values()].join('\n');
-    expect(tout).toContain('formaterDate(commande');
-    expect(tout).not.toContain('formaterDate(commande.nom');
-    expect(tout).not.toContain('formaterDate(commande?.nom');
-    expect(fichiers.get('src/pages/P.tsx')).toContain('formaterDate(x.jour)');
-    expect(fichiers.get('src/pages/P.tsx')).not.toContain('formaterDate(x.nom)');
   });
 
   it('une fonction du haut du fichier se lit dans le pied', () => {
     const source = 'fonction double avec x :\n    rendre x * 2\n\npied :\n    calcul d = double(2)\n    texte "{d}"\n\npage "p" :\n    titre "P"\n';
     expect(erreurs(source)).toEqual([]);
-    const fichiers = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });
-    expect([...fichiers.values()].join('\n')).toContain("import { double } from '../humalis/fonctions';");
+    expect(moteur(source).get('src/humalis/composants.js')).toContain("import { double } from './fonctions.js';");
   });
 
   it('somme de panier.prix marche sur une liste vide au départ', () => {
@@ -259,17 +172,6 @@ describe('défauts trouvés avec Boutique Démo', () => {
       '>>ajouter fiche avec prix 3 à panier',
     );
     expect(erreurs(source)).toEqual([]);
-  });
-
-  it('un carrousel porte sa description (web) ; seule l\'image d\'une diapositive prend toute la largeur', () => {
-    const source = programme('page "p" :', '>titre "P"', '>carrousel avec description "Vitrine" :', '>>image "a.jpg" avec description "A"');
-    expect(erreurs(source)).toEqual([]);
-    const application = compiler(source).application!;
-    const web = genererProjetWeb(application, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });
-    expect([...web.values()].join('\n')).toContain('description="Vitrine"');
-    const css = [...web].filter(([nom]) => nom.endsWith('.css')).map(([, contenu]) => contenu).join('\n');
-    expect(css).toContain('.humalis-carrousel-piste > img, .humalis-carrousel-piste > figure img { width: 100%; }');
-    expect(css).not.toContain('.humalis-carrousel-piste img {');
   });
 
   it('un mot de passe a son œil sur le site statique', () => {
