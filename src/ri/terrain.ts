@@ -405,7 +405,7 @@ export function lireHterr(octets: Uint8Array, nom = 'terrain.hterr'): DonneesHte
   }
   if (!Number.isInteger(json.colonnes) || !Number.isInteger(json.lignes) ||
       json.colonnes < 2 || json.colonnes > 8192 || json.lignes < 2 || json.lignes > 8192) {
-    throw new Error(`« ${nom} » : dimensions de terrain invalides (${String(json.colonnes)}×${String(json.lignes)}).`);
+    throw new Error(`« ${nom} » : dimensions de terrain invalides.`);
   }
   const lireF32 = (plage: unknown): Float32Array => {
     const [off, count] = Array.isArray(plage) ? plage : [];
