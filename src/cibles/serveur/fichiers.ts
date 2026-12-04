@@ -73,7 +73,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { createInflateRaw, inflateRawSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { createInflateRaw, inflateRaw as inflateRawRappel } from 'node:zlib';
+
+const gonflerBrut = promisify(inflateRawRappel);
 import type { RequestHandler, Response } from 'express';
 import { debutDesDonnees, EXTENSIONS_ARCHIVES, indexerArchive, TYPES_DES_PAGES, type PageArchive } from './archives.js';
 import type { Schema } from './verifier.js';
@@ -272,8 +275,8 @@ async function indexerSurLeDisque(chemin: string, extension: string): Promise<Pa
       const { bytesRead } = await fichier.read(octets, 0, longueur, debut);
       return octets.subarray(0, bytesRead);
     };
-    // Seuls de petits textes (le paquet d'un EPUB, ses pages XHTML) sont décompressés ici, 4 Mo au plus chacun.
-    const decompresser = async (octets: Uint8Array, maximum: number) => new Uint8Array(inflateRawSync(octets, { maxOutputLength: Math.max(1, maximum) }));
+    // Seuls de petits textes (le paquet d'un EPUB, ses pages XHTML) sont décompressés ici, 4 Mo au plus chacun, hors du fil principal.
+    const decompresser = async (octets: Uint8Array, maximum: number) => new Uint8Array(await gonflerBrut(octets, { maxOutputLength: Math.max(1, maximum) }));
     return await indexerArchive(lire, size, extension, decompresser);
   } finally {
     await fichier.close();
