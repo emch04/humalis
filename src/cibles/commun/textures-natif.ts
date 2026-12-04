@@ -239,6 +239,11 @@ int ht_transcoder_ktx2(const unsigned char *octets, int longueur, int formatCibl
   preparerBasis();
   basist::ktx2_transcoder ktx;
   if (!ktx.init(octets, uint32_t(longueur))) return 0;
+  // La couche ne demande que des formats SDR (RGBA8, ASTC, BC7, ETC2, BC3) et les schémas gérés par Basis
+  // (0=aucun, 1=BasisLZ pour ETC1S, 2=Zstandard pour UASTC) : évite les assert() internes de Basis Universal.
+  if (ktx.is_hdr() || (!ktx.is_etc1s() && !ktx.is_uastc())) return 0;
+  if (ktx.is_uastc() && supercomp != 0 && supercomp != 2) return 0;
+  if (ktx.is_etc1s() && supercomp != 1) return 0;
   if (!ktx.start_transcoding()) return 0;
 
   const uint32_t nbNiveauxBrut = ktx.get_levels();
@@ -252,7 +257,7 @@ int ht_transcoder_ktx2(const unsigned char *octets, int longueur, int formatCibl
       const uint64_t minBrut = uint64_t(infos[mip].m_total_blocks) * 16ull;
       const uint64_t tailleDispo = supercomp == 0 ? indexNiveaux[mip].m_byte_length : indexNiveaux[mip].m_uncompressed_byte_length;
       if (tailleDispo < minBrut) return 0;
-      if (supercomp == 0 && ((indexNiveaux[mip].m_byte_offset & 3ull) != 0)) return 0;
+      if (supercomp == 0 && ((indexNiveaux[mip].m_byte_offset & 3ull) != 0 || indexNiveaux[mip].m_uncompressed_byte_length != indexNiveaux[mip].m_byte_length)) return 0;
     }
   }
 
@@ -287,8 +292,12 @@ int ht_transcoder_ktx2(const unsigned char *octets, int longueur, int formatCibl
     if (tailleTotale == 0 || tailleTotale > MAX_SORTIE) return false;
     auto *buf = static_cast<unsigned char *>(std::malloc(size_t(tailleTotale)));
     if (!buf) return false;
+    // Un état neuf par tentative : si un niveau échoue en Zstandard, m_def_state de Basis Universal garderait
+    // l'indice du niveau précédent avec un tampon redimensionné, faisant planter le repli RGBA8.
+    basist::ktx2_transcoder_state etat;
+    etat.clear();
     for (uint32_t mip = 0; mip < nbNiveaux; mip++) {
-      if (!ktx.transcode_image_level(mip, 0, 0, buf + decalages[mip], nbBlocsMip[mip], f)) {
+      if (!ktx.transcode_image_level(mip, 0, 0, buf + decalages[mip], nbBlocsMip[mip], f, 0, 0, 0, -1, -1, &etat)) {
         std::free(buf);
         return false;
       }
@@ -382,6 +391,8 @@ if(EXISTS "\${CMAKE_CURRENT_SOURCE_DIR}/BasisUniversal/transcoder/basisu_transco
 endif()
 add_library(textureshumalis SHARED \${SOURCES})
 target_include_directories(textureshumalis PRIVATE \${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_options(textureshumalis PRIVATE -O2)
+target_compile_definitions(textureshumalis PRIVATE NDEBUG)
 `;
 
 /** CMakeLists.txt de Windows pour compiler textures_humalis.dll (Basis Universal → BC7). */

@@ -17,6 +17,7 @@ import { construireTextures } from './bancs-natifs.js';
 
 const pret = clang() !== null && inclureJni() !== null;
 let banc = '';
+let bancDebug = '';
 let dossier = '';
 const echantillons: string[] = [];
 
@@ -57,6 +58,7 @@ function sain(r: Resultat & { enCause?: string }): void {
 describe.skipIf(!pret)('revue 4.0.0 — textures KTX2 natives sous AddressSanitizer', () => {
   beforeAll(async () => {
     banc = await construireTextures();
+    bancDebug = await construireTextures({ ndebug: false });
     dossier = join(dossierConstruction(), `textures-essais-${process.pid}`);
     mkdirSync(dossier, { recursive: true });
     // Deux .ktx2 UASTC supercompressés par Zstandard, tirés de l'archive épinglée de Basis Universal, et leurs
@@ -212,5 +214,28 @@ describe.skipIf(!pret)('revue 4.0.0 — textures KTX2 natives sous AddressSaniti
       }
       for (const format of [1, 3]) sain(lot(chemins, format, 'c'));
     }, 600_000);
+
+    it('même sans NDEBUG (mode mise au point), une texture UASTC HDR ou un niveau Zstandard abîmé au repli RGBA8 ne déclenche pas d’assert', () => {
+      const hdr = echantillons.find((c) => c.endsWith('/desk.ktx2'))!;
+      for (const format of [0, 1, 2]) {
+        const r = lancer(bancDebug, ['fichier', hdr, String(format)]);
+        expect(faute(r.sortie), rapport(r)).toBeNull();
+        expect(r.code, rapport(r)).toBe(0);
+        expect(r.sortie, rapport(r)).toContain('refusee');
+      }
+      // Corrompre le niveau 1 (après que le niveau 0 a réussi en Zstandard) et demander ASTC/BC7 pour forcer le repli RGBA8.
+      const source = echantillons.find((c) => c.endsWith('/kodim23.ktx2'))!;
+      const abime = new Uint8Array(readFileSync(source));
+      const v = new DataView(abime.buffer);
+      const offNiv1 = Number(v.getBigUint64(80 + 24, true));
+      abime[offNiv1 + 4] ^= 0xff;
+      const chemin = fichier('uastc-zstd-niveau1-abime.ktx2', abime);
+      for (const format of [1, 2]) {
+        const r = lancer(bancDebug, ['fichier', chemin, String(format)]);
+        expect(faute(r.sortie), rapport(r)).toBeNull();
+        expect(r.code, rapport(r)).toBe(0);
+        expect(r.sortie, rapport(r)).toContain('refusee');
+      }
+    });
   });
 });

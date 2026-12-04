@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PHYSIQUE_CPP, PHYSIQUE_H, PHYSIQUE_JNI_CPP, sourcesDeJolt } from '../../src/cibles/commun/physique-natif.js';
 import { SON_C, SON_H, SON_JNI_C, sourcesDeMiniaudio } from '../../src/cibles/commun/son-natif.js';
-import { TEXTURES_CPP, TEXTURES_H, TEXTURES_JNI_CPP, sourcesDeBasis } from '../../src/cibles/commun/textures-natif.js';
+import { CMAKE_TEXTURES_ANDROID, TEXTURES_CPP, TEXTURES_H, TEXTURES_JNI_CPP, sourcesDeBasis } from '../../src/cibles/commun/textures-natif.js';
 import { BANCS, SANITISEURS, compiler, dossierConstruction, ecrire, ecrireSources, inclureJni, lier, type Unite } from './aide-natif.js';
 
 /** Au plus quatre compilations à la fois : d'autres travaux tournent sur la machine. */
@@ -44,19 +44,19 @@ export async function construirePhysique(): Promise<string> {
 }
 
 /** Le banc des textures : textures_humalis.cpp avec Basis Universal et Zstandard, textures_jni.cpp. */
-export async function construireTextures(): Promise<string> {
+export async function construireTextures(options: { ndebug?: boolean } = {}): Promise<string> {
   const jni = inclureJni();
   if (!jni) throw new Error('jni.h introuvable (NDK d’Android ou JDK)');
-  const src = join(dossierConstruction(), 'textures');
+  const ndebug = options.ndebug ?? /\bNDEBUG\b/.test(CMAKE_TEXTURES_ANDROID);
+  const src = join(dossierConstruction(), ndebug ? 'textures' : 'textures-debug');
   ecrireSources(src, sourcesDeBasis());
   ecrire(join(src, 'textures_humalis.h'), TEXTURES_H);
   ecrire(join(src, 'textures_humalis.cpp'), TEXTURES_CPP);
   ecrire(join(src, 'textures_jni.cpp'), TEXTURES_JNI_CPP);
   ecrire(join(src, 'banc-textures.cpp'), readFileSync(join(BANCS, 'banc-textures.cpp')));
   bancsCommuns(src);
-  // Les mêmes définitions que le CMakeLists.txt produit pour Android et Windows, en version publiée (NDEBUG : sans
-  // lui, les assert() de Basis Universal arrêtent le programme, voir le rapport).
-  const basis = ['-DNDEBUG', '-DHUMALIS_AVEC_BASIS=1', '-DBASISD_SUPPORT_KTX2=1', '-DBASISD_SUPPORT_KTX2_ZSTD=1', '-DBASISU_SUPPORT_SSE=0'];
+  // Les mêmes définitions que le CMakeLists.txt d'Android (y compris NDEBUG s'il y figure).
+  const basis = [...(ndebug ? ['-DNDEBUG'] : []), '-DHUMALIS_AVEC_BASIS=1', '-DBASISD_SUPPORT_KTX2=1', '-DBASISD_SUPPORT_KTX2_ZSTD=1', '-DBASISU_SUPPORT_SSE=0'];
   const base = [...SANITISEURS, '-O1', ...basis, '-I', src, '-I', jni];
   const entete = join(src, 'textures_humalis.h');
   const objets = await compiler([
