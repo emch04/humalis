@@ -238,6 +238,8 @@ export interface ResultatAnalyse {
   formats: Map<PartieChaine, 'nombre' | 'date' | 'depuis' | 'dateLongue' | 'lettres' | 'FC' | 'EUR' | 'USD' | 'Ko' | 'Mo'>;
   /** « {x en lettres avec majuscule} » : la première lettre du résultat. */
   majuscules: Set<PartieChaine>;
+  /** Un « {…} » vrai ou faux (même le champ d'une fiche lue sur le serveur) : il s'écrit « vrai » ou « faux ». */
+  booleensAffiches: Set<PartieChaine>;
   /** « {n article} » : le mot à accorder (décision L6). */
   pluriels: Map<PartieChaine, string>;
   /** « {prix en FC} » : le chemin de la valeur (« prix »), quand il diffère du texte entre accolades. */
@@ -483,6 +485,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     champsDesEnvois: new Map(),
     formats: new Map(),
     majuscules: new Set(),
+    booleensAffiches: new Set(),
     pluriels: new Map(),
     chemins: new Map(),
     expressions: new Map(),
@@ -4648,6 +4651,7 @@ class AnalysePage {
       }
       // Le format français (décision F1) : les nombres, les champs « date » du serveur, et les dates du programme.
       if (type.genre === 'nombre') this.resultat.formats.set(partie, 'nombre');
+      if (type.genre === 'booleen') this.resultat.booleensAffiches.add(partie);
       if (type.genre === 'nombre' && type.unite) this.resultat.unitesAffichees.set(partie, symboleDe(type.unite));
       else if (champs.length === 1 && this.estChampDate(racine, champs[0])) this.resultat.formats.set(partie, 'date');
       else if (champs.length === 1 && this.portees.chercher(racine)?.type.genre === 'fiche' && type.genre === 'texte') {
