@@ -132,6 +132,7 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
     let texte: string | undefined;
     while (position + 8 <= octets.byteLength) {
       const longueur = vue.getUint32(position, true);
+      if (longueur > octets.byteLength - position - 8) throw new Error(`« ${fichier} » : morceau .glb tronqué.`);
       const genre = vue.getUint32(position + 4, true);
       const morceau = octets.subarray(position + 8, position + 8 + longueur);
       if (genre === 0x4e4f534a) texte = new TextDecoder().decode(morceau);
@@ -163,7 +164,13 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
       if (i !== 0 || !bin) throw new Error(`le tampon ${i} de « ${fichier} » n'a pas de données.`);
       return bin;
     }
-    if (uri.startsWith('data:')) return Uint8Array.from(Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64'));
+    if (uri.startsWith('data:')) {
+      const virgule = uri.indexOf(',');
+      if (virgule < 0 || !uri.slice(0, virgule).includes(';base64')) {
+        throw new Error(`le tampon ${i} de « ${fichier} » a une adresse data: mal formée.`);
+      }
+      return Uint8Array.from(Buffer.from(uri.slice(virgule + 1), 'base64'));
+    }
     const chemin = cheminDeRessource(dossier, uri, fichier, true);
     const lu = lire(chemin);
     if (!lu) throw new Error(`le fichier « ${chemin} » de « ${fichier} » est introuvable.`);
@@ -175,19 +182,23 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
 /** Les nombres d'un accesseur : `n` éléments de `taille` composantes, en nombres (les entiers normalisés ramenés à 0 … 1 ou -1 … 1). */
 /** Les nombres qu'un accesseur peut annoncer (64 M : bien au-delà d'un modèle de jeu, bien en deçà de la mémoire). */
 const MAX_VALEURS_ACCESSEUR = 64 * 1024 * 1024;
+/** Sans tampon sous-jacent (accesseur virtuel nul ou clairsemé), limite stricte pour bloquer les bombes JSON. */
+const MAX_VALEURS_SANS_TAMPON = 65_536;
 
 function accesseur(json: Json, tampons: Uint8Array[], index: number, fichier: string): { valeurs: number[]; n: number; taille: number } {
   const a = ((json.accessors as Json[] | undefined) ?? [])[index];
   if (!a) throw new Error(`« ${fichier} » nomme un accesseur ${index} qui n'existe pas.`);
   const n = Number(a.count);
-  const taille = TAILLES[String(a.type)] ?? 1;
+  const taille = TAILLES[String(a.type)];
+  if (!taille) throw new Error(`« ${fichier} » : un accesseur a un type d’élément inconnu (${JSON.stringify(a.type ?? null)}).`);
   const genre = Number(a.componentType);
   const octets = OCTETS[genre];
   if (!octets) throw new Error(`« ${fichier} » : un accesseur a un type de nombres inconnu (${JSON.stringify(a.componentType ?? null)}).`);
   // Le nombre d'éléments est vérifié avant toute allocation : un accesseur qui annonce des centaines de millions de
   // matrices demandait des gigaoctets avant de découvrir que son tampon n'en a pas.
-  if (!Number.isSafeInteger(n) || n < 0 || n * taille > MAX_VALEURS_ACCESSEUR) {
-    throw new Error(`« ${fichier} » : un accesseur annonce ${JSON.stringify(a.count ?? null)} éléments (un entier, au plus ${MAX_VALEURS_ACCESSEUR / taille} pour ce type).`);
+  const plafond = a.bufferView === undefined ? MAX_VALEURS_SANS_TAMPON : MAX_VALEURS_ACCESSEUR;
+  if (!Number.isSafeInteger(n) || n < 0 || n * taille > plafond) {
+    throw new Error(`« ${fichier} » : un accesseur annonce ${JSON.stringify(a.count ?? null)} éléments (un entier, au plus ${Math.floor(plafond / taille)} ${a.bufferView === undefined ? 'sans tampon' : 'pour ce type'}).`);
   }
   const normalise = a.normalized === true;
   /** La vue d'un tampon, vérifiée : « combien » éléments de « largeur » octets, au pas donné, tiennent dans la vue. */
@@ -309,14 +320,26 @@ function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uin
     let morceau: Uint8Array;
     let type = String(im.mimeType ?? '');
     if (im.bufferView !== undefined) {
-      const bv = ((json.bufferViews as Json[]) ?? [])[Number(im.bufferView)]!;
-      const t = tampons[Number(bv.buffer)]!;
-      morceau = t.subarray(Number(bv.byteOffset) || 0, (Number(bv.byteOffset) || 0) + Number(bv.byteLength));
+      const vues = (json.bufferViews as Json[] | undefined) ?? [];
+      const bv = vues[Number(im.bufferView)];
+      const t = bv ? tampons[Number(bv.buffer)] : undefined;
+      if (!bv || !t) throw new Error(`« ${fichier} » : une image nomme une vue ou un tampon qui n'existe pas.`);
+      const off = Number(bv.byteOffset ?? 0);
+      const len = Number(bv.byteLength);
+      if (!Number.isSafeInteger(off) || !Number.isSafeInteger(len) || off < 0 || len <= 0 || off + len > t.byteLength) {
+        throw new Error(`« ${fichier} » : une image déborde de son tampon.`);
+      }
+      morceau = t.subarray(off, off + len);
     } else {
       const uri = String(im.uri ?? '');
       if (uri.startsWith('data:')) {
-        type ||= uri.slice(5, uri.indexOf(';'));
-        morceau = Uint8Array.from(Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64'));
+        const virgule = uri.indexOf(',');
+        const entete = virgule >= 0 ? uri.slice(5, virgule) : '';
+        if (virgule < 0 || !entete.includes(';base64')) {
+          throw new Error(`une image de « ${fichier} » a une adresse data: mal formée.`);
+        }
+        type ||= entete.slice(0, entete.indexOf(';'));
+        morceau = Uint8Array.from(Buffer.from(uri.slice(virgule + 1), 'base64'));
       } else {
         const chemin = cheminDeRessource(dossier, uri, fichier, true);
         const lu = lire(chemin);
@@ -453,7 +476,10 @@ function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uin
       // modèle « avec feuillage ».
       if (options.feuillage && attributs.COLOR_0 !== undefined) {
         const couleurs = acc(attributs.COLOR_0).valeurs;
-        const largeur = Math.max(1, Math.round(couleurs.length / n));
+        const largeur = Math.round(couleurs.length / n);
+        if ((largeur !== 3 && largeur !== 4) || couleurs.length !== n * largeur) {
+          throw new Error(`« ${fichier} » : les couleurs de sommet (COLOR_0) ne correspondent pas aux ${n} sommets.`);
+        }
         primitive.plie = flottants(Array.from({ length: n }, (_, i) => couleurs[i * largeur]!));
         plie = true;
       }
@@ -462,21 +488,55 @@ function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uin
   );
 
   const noeudsGltf = (json.nodes as Json[] | undefined) ?? [];
-  const noeuds = noeudsGltf.map((nd, i) => ({
-    nom: String(nd.name ?? `nœud ${i + 1}`),
-    enfants: (nd.children as number[] | undefined) ?? [],
-    ...(nd.matrix ? { m: nd.matrix as number[] } : { t: (nd.translation as number[] | undefined) ?? [0, 0, 0], r: (nd.rotation as number[] | undefined) ?? [0, 0, 0, 1], s: (nd.scale as number[] | undefined) ?? [1, 1, 1] }),
-    ...(nd.mesh !== undefined ? { maillage: Number(nd.mesh) } : {}),
-    ...(nd.skin !== undefined ? { peau: Number(nd.skin) } : {}),
-  }));
+  const nbPeaux = ((json.skins as Json[] | undefined) ?? []).length;
+  const noeuds = noeudsGltf.map((nd, i) => {
+    const enfants = (nd.children as number[] | undefined) ?? [];
+    for (const e of enfants) {
+      if (!Number.isInteger(e) || e < 0 || e >= noeudsGltf.length) {
+        throw new Error(`« ${fichier} » : le nœud ${i} désigne un enfant ${String(e)} hors limites.`);
+      }
+    }
+    if (nd.mesh !== undefined) {
+      const m = Number(nd.mesh);
+      if (!Number.isInteger(m) || m < 0 || m >= maillages.length) {
+        throw new Error(`« ${fichier} » : le nœud ${i} désigne un maillage ${String(nd.mesh)} hors limites.`);
+      }
+    }
+    if (nd.skin !== undefined) {
+      const s = Number(nd.skin);
+      if (!Number.isInteger(s) || s < 0 || s >= nbPeaux) {
+        throw new Error(`« ${fichier} » : le nœud ${i} désigne une peau ${String(nd.skin)} hors limites.`);
+      }
+    }
+    return {
+      nom: String(nd.name ?? `nœud ${i + 1}`),
+      enfants,
+      ...(nd.matrix ? { m: nd.matrix as number[] } : { t: (nd.translation as number[] | undefined) ?? [0, 0, 0], r: (nd.rotation as number[] | undefined) ?? [0, 0, 0, 1], s: (nd.scale as number[] | undefined) ?? [1, 1, 1] }),
+      ...(nd.mesh !== undefined ? { maillage: Number(nd.mesh) } : {}),
+      ...(nd.skin !== undefined ? { peau: Number(nd.skin) } : {}),
+    };
+  });
   const scenes = (json.scenes as Json[] | undefined) ?? [];
   const racines = (scenes[Number(json.scene ?? 0)]?.nodes as number[] | undefined) ?? noeudsGltf.map((_, i) => i).filter((i) => !noeudsGltf.some((nd) => ((nd.children as number[] | undefined) ?? []).includes(i)));
+  for (const r of racines) {
+    if (!Number.isInteger(r) || r < 0 || r >= noeuds.length) {
+      throw new Error(`« ${fichier} » : une racine de scène désigne un nœud ${String(r)} hors limites.`);
+    }
+  }
   const peaux = ((json.skins as Json[] | undefined) ?? []).map((sk) => {
     const articulations = (sk.joints as number[]) ?? [];
     if (articulations.length > OS_MAX_PEAU) {
       throw new Error(`une peau de « ${fichier} » a ${articulations.length} os : Humalis en accepte jusqu’à ${OS_MAX_PEAU} par peau.`);
     }
+    for (const a of articulations) {
+      if (!Number.isInteger(a) || a < 0 || a >= noeuds.length) {
+        throw new Error(`une peau de « ${fichier} » nomme un nœud d’articulation ${String(a)} hors limites.`);
+      }
+    }
     const inverses = sk.inverseBindMatrices !== undefined ? acc(Number(sk.inverseBindMatrices)).valeurs : articulations.flatMap(() => IDENTITE);
+    if (inverses.length !== articulations.length * 16) {
+      throw new Error(`« ${fichier} » : les matrices inverses d'une peau ne correspondent pas à ses ${articulations.length} articulations.`);
+    }
     return { articulations, inverses: flottants(inverses) };
   });
   const animations = ((json.animations as Json[] | undefined) ?? []).map((an, ia) => {
@@ -486,46 +546,82 @@ function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uin
       const cible = c.target as Json;
       const chemin = { translation: 't', rotation: 'r', scale: 's' }[String(cible.path)];
       if (!chemin || cible.node === undefined) return []; // Les poids des formes clés viendront plus tard.
-      const e = echantillons[Number(c.sampler)]!;
+      const noeudCible = Number(cible.node);
+      if (!Number.isInteger(noeudCible) || noeudCible < 0 || noeudCible >= noeuds.length) {
+        throw new Error(`« ${fichier} » : une animation cible le nœud ${String(cible.node)} hors limites.`);
+      }
+      const e = echantillons[Number(c.sampler)];
+      if (!e) throw new Error(`« ${fichier} » : une animation nomme un échantillonneur inexistant.`);
       const temps = acc(Number(e.input)).valeurs;
       let valeurs = acc(Number(e.output)).valeurs;
       const largeur = chemin === 'r' ? 4 : 3;
       // Une courbe cubique : la valeur du milieu de chaque triplet (tangente, valeur, tangente), puis une ligne droite.
-      if (e.interpolation === 'CUBICSPLINE') valeurs = temps.flatMap((_, k) => valeurs.slice((k * 3 + 1) * largeur, (k * 3 + 2) * largeur));
+      if (e.interpolation === 'CUBICSPLINE') {
+        if (valeurs.length !== temps.length * 3 * largeur) {
+          throw new Error(`« ${fichier} » : une courbe d'animation cubique a une taille incohérente.`);
+        }
+        valeurs = temps.flatMap((_, k) => valeurs.slice((k * 3 + 1) * largeur, (k * 3 + 2) * largeur));
+      } else if (valeurs.length !== temps.length * largeur) {
+        throw new Error(`« ${fichier} » : les valeurs d'une animation ne correspondent pas au nombre de clés.`);
+      }
       duree = Math.max(duree, temps[temps.length - 1] ?? 0);
-      return [{ noeud: Number(cible.node), chemin, temps: flottants(temps), valeurs: flottants(valeurs), ...(e.interpolation === 'STEP' ? { marche: true } : {}) }];
+      return [{ noeud: noeudCible, chemin, temps: flottants(temps), valeurs: flottants(valeurs), ...(e.interpolation === 'STEP' ? { marche: true } : {}) }];
     });
     return { nom: String(an.name ?? `animation ${ia + 1}`), duree, canaux };
   });
 
-  // La boîte du modèle au repos : chaque sommet, placé par son nœud.
+  // La boîte du modèle au repos : parcours itératif avec détection des cycles et des nœuds partagés (DAG).
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
-  const visiter = (i: number, parent: Vec) => {
-    const nd = noeuds[i]!;
-    const local = 'm' in nd ? nd.m : depuisTRS(nd.t, nd.r, nd.s);
-    const monde = multiplier(parent, local);
-    if (nd.maillage !== undefined) {
-      const mesh = ((json.meshes as Json[])[nd.maillage]!.primitives as Json[]) ?? [];
-      for (const p of mesh) {
-        const a = (p.attributes as Record<string, number>).POSITION;
-        if (a === undefined) continue;
-        const acs = ((json.accessors as Json[]) ?? [])[a]!;
-        const amin = acs.min as number[] | undefined;
-        const amax = acs.max as number[] | undefined;
-        const coins = amin && amax ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [k & 1 ? amax[0]! : amin[0]!, k & 2 ? amax[1]! : amin[1]!, k & 4 ? amax[2]! : amin[2]!]) : [];
-        for (const coin of coins) {
-          const q = appliquer(monde, coin);
-          for (let j = 0; j < 3; j++) {
-            min[j] = Math.min(min[j]!, q[j]!);
-            max[j] = Math.max(max[j]!, q[j]!);
+  const etatNoeud = new Uint8Array(noeuds.length);
+  const pileNoeuds: ({ idx: number; parent: Vec; sortie: false } | { idx: number; sortie: true })[] = [];
+  for (const r of racines) {
+    if (etatNoeud[r] !== 0) {
+      throw new Error(`« ${fichier} » : la hiérarchie des nœuds forme un graphe non arborescent (racine ${r} répétée).`);
+    }
+    pileNoeuds.push({ idx: r, parent: IDENTITE, sortie: false });
+    while (pileNoeuds.length > 0) {
+      const courant = pileNoeuds.pop()!;
+      if (courant.sortie) {
+        etatNoeud[courant.idx] = 2;
+        continue;
+      }
+      if (etatNoeud[courant.idx] === 1) {
+        throw new Error(`« ${fichier} » : la hiérarchie des nœuds forme une boucle.`);
+      }
+      if (etatNoeud[courant.idx] === 2) {
+        throw new Error(`« ${fichier} » : la hiérarchie des nœuds forme un graphe non arborescent (un nœud a plusieurs parents).`);
+      }
+      etatNoeud[courant.idx] = 1;
+      pileNoeuds.push({ idx: courant.idx, sortie: true });
+      const nd = noeuds[courant.idx]!;
+      const local = 'm' in nd ? nd.m : depuisTRS(nd.t, nd.r, nd.s);
+      const monde = multiplier(courant.parent, local);
+      if (nd.maillage !== undefined) {
+        const mesh = ((json.meshes as Json[])[nd.maillage]!.primitives as Json[]) ?? [];
+        for (const p of mesh) {
+          const a = (p.attributes as Record<string, number>).POSITION;
+          if (a === undefined) continue;
+          const acs = ((json.accessors as Json[]) ?? [])[a]!;
+          const amin = acs.min as number[] | undefined;
+          const amax = acs.max as number[] | undefined;
+          const coins = amin && amax ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [k & 1 ? amax[0]! : amin[0]!, k & 2 ? amax[1]! : amin[1]!, k & 4 ? amax[2]! : amin[2]!]) : [];
+          for (const coin of coins) {
+            const q = appliquer(monde, coin);
+            for (let j = 0; j < 3; j++) {
+              min[j] = Math.min(min[j]!, q[j]!);
+              max[j] = Math.max(max[j]!, q[j]!);
+            }
           }
         }
       }
+      for (const e of nd.enfants) {
+        if (etatNoeud[e] === 1) throw new Error(`« ${fichier} » : la hiérarchie des nœuds forme une boucle.`);
+        if (etatNoeud[e] === 2) throw new Error(`« ${fichier} » : la hiérarchie des nœuds forme un graphe non arborescent (un nœud a plusieurs parents).`);
+        pileNoeuds.push({ idx: e, parent: monde, sortie: false });
+      }
     }
-    for (const e of nd.enfants) visiter(e, monde);
-  };
-  for (const r of racines) visiter(r, IDENTITE);
+  }
   const boite = Number.isFinite(min[0]) ? { min, max } : { min: [0, 0, 0], max: [0, 0, 0] };
 
   const version = materiauxR4.some(Boolean) || plie ? 3 : materiauxR1.some(Boolean) ? 2 : 1;
