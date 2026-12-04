@@ -78,4 +78,16 @@ describe('le pare-feu du serveur produit et le SQL', () => {
     const relus = new Function(`return ${MOTIFS_SQL_CODE};`)() as RegExp[];
     expect(relus.map(String)).toEqual(MOTIFS_SQL.map(String));
   });
+
+  it('HUMALIS_PARE_FEU vide (le .env.exemple copié tel quel) vaut « strict », sans avertissement (essai du 4 déc.)', () => {
+    const source = 'serveur "s" :\n    donnee avis :\n        texte : texte\n    route "avis" :\n        tout le monde peut creer avis\n        seul admin peut lire avis\n';
+    const fichiers = genererProjetServeur(compiler(source).application!.serveurs[0], { nom: 'b', source: 'b.humalis' } as never);
+    expect(fichiers.get('.env.exemple')).toContain('\nHUMALIS_PARE_FEU=\n');
+    const ligne = fichiers.get('src/serveur.ts')!.split('\n').find((l) => l.includes('const reglagePareFeu'))!;
+    const reglage = (valeur: string | undefined) => new Function('process', `${ligne.trim()} return reglagePareFeu;`)({ env: { HUMALIS_PARE_FEU: valeur } });
+    expect(reglage('')).toBe('strict');
+    expect(reglage('  ')).toBe('strict');
+    expect(reglage(undefined)).toBe('strict');
+    expect(reglage(' Adresses ')).toBe('adresses');
+  });
 });
