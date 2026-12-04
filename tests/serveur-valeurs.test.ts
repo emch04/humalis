@@ -398,6 +398,46 @@ describe('une notification écrite hors du service des comptes', () => {
   });
 });
 
+// Vérifications des notifications web de bout en bout (4 déc. 2026) : un serveur dont la seule écriture qui
+// notifie est « quand alerte est cree : envoyer notification … "{alerte.texte}" » ne se construisait pas
+// (« Cannot find name 'enTexte' ») : l'outil n'était importé qu'avec la logique ou les e-mails du serveur.
+describe('une notification après une création, dans un serveur sans autre logique', () => {
+  const source = programme(
+    'serveur "alertes" :',
+    '>donnee alerte :',
+    '>>texte : texte',
+    '>route "alertes" :',
+    '>>connecte peut lire alerte',
+    '>>seul admin peut creer alerte',
+    '>>quand alerte est cree :',
+    '>>>envoyer notification aux admin avec titre "Alerte" et texte "{alerte.texte}"',
+    '',
+    'page "accueil" :',
+    '>titre "Alertes"',
+  );
+
+  it('le projet produit se construit (TypeScript strict)', () => {
+    const { application, diagnostics } = compiler(source);
+    expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    const dossier = dossierDEssai('humalis-serveur-notification-seule');
+    rmSync(join(dossier, 'src'), { recursive: true, force: true });
+    const fichiers = genererProjetServeur(application!.serveurs[0], { nom: 'alertes', source: 'alertes.humalis' });
+    expect(fichiers.get('src/serveur.ts')).toContain('enTexte(');
+    for (const [chemin, contenu] of fichiers) {
+      mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
+      writeFileSync(join(dossier, chemin), contenu);
+    }
+    installerSiBesoin(dossier);
+    let sortie = '';
+    try {
+      execFileSync('npx', ['tsc', '--noEmit'], { cwd: dossier, stdio: 'pipe', encoding: 'utf8' });
+    } catch (erreur) {
+      sortie = String((erreur as { stdout?: unknown }).stdout ?? erreur);
+    }
+    expect(sortie).toBe('');
+  }, 240_000);
+});
+
 describe('HUMALIS_BASE', () => {
   it('refuse au démarrage une adresse de base, qui va dans DATABASE_URL', () => {
     const { application } = compiler(programme('serveur "s" :', '>donnee note :', '>>texte : texte', '>route "notes" :', '>>tout le monde peut lire note', '', 'page "accueil" :', '>titre "a"'));
