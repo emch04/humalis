@@ -6485,6 +6485,10 @@ Each page is then written ahead of time in each language, with the links that
 connect its versions for search engines. The page arrives already in its
 language, without waiting for a script. This works on the website.
 
+These links between versions need the full address of the site: give it when
+publishing (`humalis compile … --adresse https://…`, or `adresse "https://…"`
+in the `site` block). Without it, they are not written and the command says so.
+
 This option is only written on the one-line form: `langues : anglais, francais
 avec adresse par langue`.
 

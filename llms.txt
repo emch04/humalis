@@ -1332,6 +1332,7 @@ serveur "boutique" :
 - HUM-0806 « change d’adresse » sur une cible où la vue web est un cadre : un navigateur ne laisse pas lire l'adresse d'un autre site
 - HUM-0762 « en direct » sur le site statique : ici, la liste est lue une fois
 - HUM-0763 Un site compilé sans son adresse : sans --adresse, le prérendu
+- HUM-1698 Des adresses par langue sans l’adresse du site : ne se nomment pas entre elles
 - HUM-0764 Un fichier de style introuvable : le fichier de style
 - HUM-0765 Une image introuvable : l'image «
 - HUM-0766 Une vidéo introuvable : la vidéo «

@@ -112,6 +112,8 @@ export interface Application {
   stylesHumalis?: { nom: string; declarations: [string, string][] }[];
   /** « avec adresse par langue » : la langue se lit dans l'adresse (/en/accueil), une page par langue pour les moteurs de recherche. */
   adresseParLangue?: boolean;
+  /** La ligne de « avec adresse par langue », pour situer ce que la commande en dit (« --adresse » manquant). */
+  ligneAdresseParLangue?: number;
   /** « entete : » et « pied : » : communs à toutes les pages qui ne s'en passent pas. */
   disposition?: { entete?: DispositionRI; pied?: DispositionRI; barre?: DispositionRI };
   /** « ouverture pendant … : » : son écran, joué une fois au lancement, et sa durée en millisecondes. */

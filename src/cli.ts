@@ -1053,8 +1053,19 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
   if (!externes) return 1;
   const polices = lirePolices(application, chemin);
   if (!polices) return 1;
+  // « avec adresse par langue » sans adresse publique : les liens hreflang, qui demandent des adresses complètes, ne
+  // s'écrivent pas (en développement, ils ne servent à rien : rien à dire).
+  if (application.adresseParLangue && !(adresse ?? application.site?.adresse) && portDiagnostics === undefined) {
+    const ligne = application.ligneAdresseParLangue ?? 0;
+    const message = 'sans --adresse, les pages de chaque langue ne se nomment pas entre elles pour les moteurs de recherche (liens hreflang) : ces liens demandent l\'adresse complète du site. Ajoutez « --adresse https://… » à la commande, ou « adresse "https://…" » dans le bloc « site ».';
+    direCommande(`Avertissement, ${position(ligne)} : ${message}`, 'avertissement', message, ligne, 'publication');
+  }
   const images = lireImagesDuSite(application, chemin);
   if (!images) return 1;
+  if (refusExigeant) {
+    console.error('\nLe programme a des erreurs : rien n\'a été écrit.');
+    return 1;
+  }
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
   const nom = basename(chemin).replace(/\.humalis$/, '');

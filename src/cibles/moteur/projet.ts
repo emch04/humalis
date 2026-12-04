@@ -326,9 +326,11 @@ enregistrer(import.meta.url, [${couches.map((c, i) => `[${chaine(c.id)}, c${i}${
     });
     for (const r of routesDeBase) routes.push({ chemin: `/${code}${r.chemin === '/' ? '' : r.chemin}`, fichier: `/${code}${r.fichier}` });
   }
-  // Chaque page annonce ses autres langues aux moteurs de recherche (hreflang).
-  if (languesAdresse.length && application.langues) {
-    const racine = (adresse ?? '').replace(/\/+$/, '');
+  // Chaque page annonce ses autres langues aux moteurs de recherche (hreflang), en adresses complètes : les moteurs
+  // de recherche ignorent un lien hreflang relatif, et Vite lirait « /carte » comme un fichier à copier (EISDIR sur le
+  // dossier carte/). Sans l'adresse publique, comme le plan du site, ils ne s'écrivent pas : la commande le dit.
+  if (languesAdresse.length && application.langues && adresse) {
+    const racine = adresse.replace(/\/+$/, '');
     for (const [chemin, ecran] of parAdresse) {
       if (ecran.nom === 'introuvable' || chemin.includes(':')) continue;
       const versions = application.langues.map((l, i) => ({ code: l.code, chemin: i === 0 ? chemin : `/${l.code}${chemin === '/' ? '/' : chemin}` }));

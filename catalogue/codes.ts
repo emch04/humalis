@@ -858,6 +858,7 @@ export const CODES: Record<string, string> = {
   "commande-vue-web-adresse": "HUM-0806",
   "commande-direct-statique": "HUM-0762",
   "commande-sans-adresse": "HUM-0763",
+  "commande-langues-sans-adresse": "HUM-1698",
   "commande-style-introuvable": "HUM-0764",
   "commande-image-introuvable": "HUM-0765",
   "commande-video-introuvable": "HUM-0766",
