@@ -465,8 +465,10 @@ public sealed class Hscene3dHumalis
     {
         if (octets.Length < 12 || octets[0] != 0x48 || octets[1] != 0x53 || octets[2] != 0x43 || octets[3] != 0x4E) return null; // "HSCN"
         var longueur = BitConverter.ToInt32(octets, 8);
-        if (longueur <= 0 || 12 + longueur > octets.Length) return null;
-        using var doc = JsonDocument.Parse(octets.AsMemory(12, longueur));
+        if (longueur <= 0 || longueur > octets.Length - 12) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(octets.AsMemory(12, longueur));
         if (!doc.RootElement.TryGetProperty("formes", out var tab) || tab.ValueKind != JsonValueKind.Array) return null;
         var outFormes = new List<Forme3dJeu>();
         foreach (var o in tab.EnumerateArray())
@@ -516,6 +518,8 @@ public sealed class Hscene3dHumalis
             });
         }
         return new Hscene3dHumalis(outFormes);
+        }
+        catch { return null; }
     }
 }
 
@@ -576,30 +580,36 @@ public sealed class Terrain3dHumalis
     {
         if (octets.Length < 12 || octets[0] != 'H' || octets[1] != 'T' || octets[2] != 'E' || octets[3] != 'R') return null;
         var longueur = BitConverter.ToInt32(octets, 8);
-        if (longueur <= 0 || 12 + longueur > octets.Length) return null;
-        using var doc = JsonDocument.Parse(new ReadOnlyMemory<byte>(octets, 12, longueur));
-        var json = doc.RootElement;
-        var debut = 12 + longueur;
-        float[] F(string cle)
+        if (longueur <= 0 || longueur > octets.Length - 12) return null;
+        try
         {
-            if (!json.TryGetProperty(cle, out var a) || a.ValueKind != JsonValueKind.Array || a.GetArrayLength() < 2) return Array.Empty<float>();
-            var off = debut + a[0].GetInt32();
-            var cnt = a[1].GetInt32();
-            if (off < 0 || cnt < 0 || off + cnt * 4 > octets.Length) return Array.Empty<float>();
-            var r = new float[cnt];
-            Buffer.BlockCopy(octets, off, r, 0, cnt * 4);
-            return r;
+            using var doc = JsonDocument.Parse(new ReadOnlyMemory<byte>(octets, 12, longueur));
+            var json = doc.RootElement;
+            var debut = 12 + longueur;
+            var invalide = false;
+            float[] F(string cle)
+            {
+                if (!json.TryGetProperty(cle, out var a) || a.ValueKind != JsonValueKind.Array || a.GetArrayLength() < 2) { invalide = true; return Array.Empty<float>(); }
+                var rel = a[0].GetInt32();
+                var cnt = a[1].GetInt32();
+                if (rel < 0 || cnt < 0 || rel > octets.Length - debut || (long)cnt * 4L > (long)(octets.Length - debut - rel)) { invalide = true; return Array.Empty<float>(); }
+                var off = debut + rel;
+                var r = new float[cnt];
+                Buffer.BlockCopy(octets, off, r, 0, cnt * 4);
+                return r;
+            }
+            var cols = json.TryGetProperty("colonnes", out var ec) ? ec.GetInt32() : 0;
+            var ligs = json.TryGetProperty("lignes", out var el) ? el.GetInt32() : 0;
+            var h = F("hauteurs");
+            var norm = F("normales");
+            if (invalide || cols < 2 || cols > 8192 || ligs < 2 || ligs > 8192 || h.Length < cols * ligs || norm.Length < cols * ligs * 3) return null;
+            var ld = json.TryGetProperty("largeurDefaut", out var eld) ? eld.GetDouble() : 100d;
+            var pd = json.TryGetProperty("profondeurDefaut", out var epd) ? epd.GetDouble() : 100d;
+            var hd = json.TryGetProperty("hauteurDefaut", out var ehd) ? ehd.GetDouble() : 20d;
+            var tt = Math.Clamp(json.TryGetProperty("tailleTuile", out var ett) ? ett.GetInt32() : 16, 4, 512);
+            return new Terrain3dHumalis(cols, ligs, h, norm, ld, pd, hd, tt);
         }
-        var cols = json.TryGetProperty("colonnes", out var ec) ? ec.GetInt32() : 0;
-        var ligs = json.TryGetProperty("lignes", out var el) ? el.GetInt32() : 0;
-        var h = F("hauteurs");
-        var norm = F("normales");
-        if (cols < 2 || ligs < 2 || h.Length < cols * ligs || norm.Length < cols * ligs * 3) return null;
-        var ld = json.TryGetProperty("largeurDefaut", out var eld) ? eld.GetDouble() : 100d;
-        var pd = json.TryGetProperty("profondeurDefaut", out var epd) ? epd.GetDouble() : 100d;
-        var hd = json.TryGetProperty("hauteurDefaut", out var ehd) ? ehd.GetDouble() : 20d;
-        var tt = json.TryGetProperty("tailleTuile", out var ett) ? ett.GetInt32() : 16;
-        return new Terrain3dHumalis(cols, ligs, h, norm, ld, pd, hd, tt);
+        catch { return null; }
     }
 
     public double HauteurLocale(double u, double v)
@@ -1260,24 +1270,37 @@ public sealed class Modele3dHumalis
     {
         if (octets.Length < 12 || octets[0] != 'H' || octets[1] != 'M' || octets[2] != 'O' || octets[3] != 'D') throw new ErreurHumalis("ce n’est pas un modèle converti par Humalis.");
         var longueur = BitConverter.ToInt32(octets, 8);
+        if (longueur <= 0 || longueur > octets.Length - 12) throw new ErreurHumalis("en-tête de modèle HMOD tronqué.");
         using var doc = JsonDocument.Parse(new ReadOnlyMemory<byte>(octets, 12, longueur));
         var json = doc.RootElement;
         var debut = 12 + longueur;
-        float[] F(JsonElement a) { if (a.ValueKind != JsonValueKind.Array) return Array.Empty<float>(); var o = debut + a[0].GetInt32(); var n = a[1].GetInt32(); var r = new float[n]; Buffer.BlockCopy(octets, o, r, 0, n * 4); return r; }
-        uint[] Ent(JsonElement a) { var o = debut + a[0].GetInt32(); var n = a[1].GetInt32(); var r = new uint[n]; Buffer.BlockCopy(octets, o, r, 0, n * 4); return r; }
+        int Bornes(int rel, int n, long tailleElt)
+        {
+            if (rel < 0 || n < 0 || rel > octets.Length - debut || (long)n * tailleElt > (long)(octets.Length - debut - rel))
+                throw new ErreurHumalis("tranche binaire HMOD hors limites.");
+            return debut + rel;
+        }
+        float[] F(JsonElement a) { if (a.ValueKind != JsonValueKind.Array) return Array.Empty<float>(); if (a.GetArrayLength() < 2) throw new ErreurHumalis("tranche flottante HMOD invalide."); var n = a[1].GetInt32(); var o = Bornes(a[0].GetInt32(), n, 4L); var r = new float[n]; Buffer.BlockCopy(octets, o, r, 0, n * 4); return r; }
+        uint[] Ent(JsonElement a) { if (a.ValueKind != JsonValueKind.Array || a.GetArrayLength() < 2) throw new ErreurHumalis("tranche entière HMOD invalide."); var n = a[1].GetInt32(); var o = Bornes(a[0].GetInt32(), n, 4L); var r = new uint[n]; Buffer.BlockCopy(octets, o, r, 0, n * 4); return r; }
         float[] D(JsonElement e, string nom, float[] defaut) => e.TryGetProperty(nom, out var a) ? a.EnumerateArray().Select(x => (float)x.GetDouble()).ToArray() : defaut;
         foreach (var l in json.GetProperty("maillages").EnumerateArray())
             Primitives.Add(l.EnumerateArray().Select(p => new Primitive(F(p.GetProperty("positions")), F(p.GetProperty("normales")), F(p.GetProperty("uvs")), Ent(p.GetProperty("indices")), p.TryGetProperty("articulations", out var j) ? F(j) : null, p.TryGetProperty("poids", out var w) ? F(w) : null, p.TryGetProperty("materiau", out var m) ? m.GetInt32() : -1, p.TryGetProperty("uvs2", out var u2) ? F(u2) : null)).ToList()); // @!vent
             Primitives.Add(l.EnumerateArray().Select(p => new Primitive(F(p.GetProperty("positions")), F(p.GetProperty("normales")), F(p.GetProperty("uvs")), Ent(p.GetProperty("indices")), p.TryGetProperty("articulations", out var j) ? F(j) : null, p.TryGetProperty("poids", out var w) ? F(w) : null, p.TryGetProperty("materiau", out var m) ? m.GetInt32() : -1, p.TryGetProperty("uvs2", out var u2) ? F(u2) : null, p.TryGetProperty("plie", out var pl) ? F(pl) : null)).ToList()); // @vent
         foreach (var m in json.GetProperty("materiaux").EnumerateArray())
-            Materiaux.Add(new Materiau(D(m, "couleur", new float[] { 1, 1, 1, 1 }), m.TryGetProperty("metal", out var me) ? (float)me.GetDouble() : 1, m.TryGetProperty("rugosite", out var ru) ? (float)ru.GetDouble() : 1, m.TryGetProperty("texture", out var t) ? t.GetInt32() : null, m.TryGetProperty("relief", out var rl) ? rl.GetInt32() : null, m.TryGetProperty("carteRugosite", out var rg) ? rg.GetInt32() : null));
+        {
+            var coul = D(m, "couleur", new float[] { 1, 1, 1, 1 });
+            if (coul.Length < 4) throw new ErreurHumalis("couleur HMOD invalide.");
+            Materiaux.Add(new Materiau(coul, m.TryGetProperty("metal", out var me) ? (float)me.GetDouble() : 1, m.TryGetProperty("rugosite", out var ru) ? (float)ru.GetDouble() : 1, m.TryGetProperty("texture", out var t) ? t.GetInt32() : null, m.TryGetProperty("relief", out var rl) ? rl.GetInt32() : null, m.TryGetProperty("carteRugosite", out var rg) ? rg.GetInt32() : null));
+        }
         // @fines:debut
         foreach (var m in json.GetProperty("materiaux").EnumerateArray())
         {
             if (!m.TryGetProperty("vernis", out _) && !m.TryGetProperty("velours", out _) && !m.TryGetProperty("translucidite", out _) && !m.TryGetProperty("refraction", out _)) { Fines.Add(null); continue; }
             float N(string cle, double defaut) => m.TryGetProperty(cle, out var x) ? (float)x.GetDouble() : (float)defaut;
+            var teinte = D(m, "couleurVelours", new float[] { 0, 0, 0 });
+            if (teinte.Length < 3) throw new ErreurHumalis("couleurVelours HMOD invalide.");
             // f2.z : la transmission du modèle (palier R4c), que le moteur lit pour en faire un transparent.
-            var fin = Matiere3dHumalis.FinesDe(N("vernis", 0), N("rugositeVernis", ${RUGOSITE_VERNIS}), D(m, "couleurVelours", new float[] { 0, 0, 0 }), N("rugositeVelours", N("rugosite", 0.5)), N("translucidite", 0), N("epaisseur", 0.1), N("refraction", 1.5));
+            var fin = Matiere3dHumalis.FinesDe(N("vernis", 0), N("rugositeVernis", ${RUGOSITE_VERNIS}), teinte, N("rugositeVelours", N("rugosite", 0.5)), N("translucidite", 0), N("epaisseur", 0.1), N("refraction", 1.5));
             fin[10] = N("transparence", 0);
             Fines.Add(fin);
         }
@@ -1301,10 +1324,43 @@ public sealed class Modele3dHumalis
                 m.TryGetProperty("uv2", out var uv2) ? uv2.EnumerateArray().Select(x => x.GetString() ?? "").ToList() : new List<string>()));
         }
         foreach (var im in json.GetProperty("images").EnumerateArray())
-            Images.Add(octets.AsSpan(debut + im.GetProperty("debut").GetInt32(), im.GetProperty("longueur").GetInt32()).ToArray());
+        {
+            var relIm = im.GetProperty("debut").GetInt32();
+            var lenIm = im.GetProperty("longueur").GetInt32();
+            var absIm = Bornes(relIm, lenIm, 1L);
+            Images.Add(octets.AsSpan(absIm, lenIm).ToArray());
+        }
         foreach (var n in json.GetProperty("noeuds").EnumerateArray())
-            Noeuds.Add(new Noeud(n.TryGetProperty("enfants", out var e) ? e.EnumerateArray().Select(x => x.GetInt32()).ToArray() : Array.Empty<int>(), n.TryGetProperty("m", out _) ? D(n, "m", M3.Identite) : null, D(n, "t", new float[3]), D(n, "r", new float[] { 0, 0, 0, 1 }), D(n, "s", new float[] { 1, 1, 1 }), n.TryGetProperty("maillage", out var ma) ? ma.GetInt32() : null, n.TryGetProperty("peau", out var pe) ? pe.GetInt32() : null));
+        {
+            var matN = n.TryGetProperty("m", out _) ? D(n, "m", M3.Identite) : null;
+            var tN = D(n, "t", new float[3]);
+            var rN = D(n, "r", new float[] { 0, 0, 0, 1 });
+            var sN = D(n, "s", new float[] { 1, 1, 1 });
+            if ((matN is not null && matN.Length < 16) || tN.Length < 3 || rN.Length < 4 || sN.Length < 3) throw new ErreurHumalis("nœud HMOD invalide.");
+            Noeuds.Add(new Noeud(n.TryGetProperty("enfants", out var e) ? e.EnumerateArray().Select(x => x.GetInt32()).ToArray() : Array.Empty<int>(), matN, tN, rN, sN, n.TryGetProperty("maillage", out var ma) ? ma.GetInt32() : null, n.TryGetProperty("peau", out var pe) ? pe.GetInt32() : null));
+        }
         Racines = json.GetProperty("racines").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+        var etatNoeud = new byte[Noeuds.Count];
+        var pile = new Stack<(int Idx, bool Sortie)>();
+        foreach (var r in Racines)
+        {
+            if (r < 0 || r >= Noeuds.Count) throw new ErreurHumalis("racine de nœud HMOD invalide.");
+            if (etatNoeud[r] == 0) pile.Push((r, false));
+            while (pile.Count > 0)
+            {
+                var (idx, sortie) = pile.Pop();
+                if (sortie) { etatNoeud[idx] = 2; continue; }
+                if (etatNoeud[idx] == 1) throw new ErreurHumalis("hiérarchie de nœuds HMOD cyclique.");
+                if (etatNoeud[idx] != 0) continue;
+                etatNoeud[idx] = 1;
+                pile.Push((idx, true));
+                foreach (var enf in Noeuds[idx].Enfants)
+                {
+                    if (enf < 0 || enf >= Noeuds.Count || etatNoeud[enf] == 1) throw new ErreurHumalis("lien de nœud HMOD invalide.");
+                    if (etatNoeud[enf] == 0) pile.Push((enf, false));
+                }
+            }
+        }
         foreach (var p in json.GetProperty("peaux").EnumerateArray())
             Peaux.Add((p.GetProperty("articulations").EnumerateArray().Select(x => x.GetInt32()).ToArray(), F(p.GetProperty("inverses"))));
         foreach (var a in json.GetProperty("animations").EnumerateArray())
@@ -1330,8 +1386,9 @@ public sealed class Modele3dHumalis
         for (var i = 0; i < Noeuds.Count; i++)
         {
             var noeud = Noeuds[i];
-            if (noeud.Maillage is not int maillage || maillage >= Primitives.Count) continue;
+            if (noeud.Maillage is not int maillage || maillage < 0 || maillage >= Primitives.Count) continue;
             var m = noeud.Peau is not null ? M3.Identite : mondes[i];
+            if (m.Length < 16) continue;
             foreach (var p in Primitives[maillage])
             {
                 var debut = (uint)(points.Count / 3);
@@ -1397,7 +1454,7 @@ public sealed class Modele3dHumalis
             else t = Math.Min(piste.Duree, Math.Max(0f, tempsLocal));
             foreach (var c in piste.Canaux)
             {
-                if (c.Noeud >= locaux.Length || locaux[c.Noeud].M is not null || c.T.Length == 0) continue;
+                if (c.Noeud < 0 || c.Noeud >= locaux.Length || locaux[c.Noeud].M is not null || c.T.Length == 0) continue;
                 var k = c.Chemin == "r" ? 4 : 3;
                 int i = 0, j = 0;
                 var frac = 0f;
@@ -1409,6 +1466,7 @@ public sealed class Modele3dHumalis
                     j = Math.Min(i + 1, c.T.Length - 1);
                     frac = c.T[j] > c.T[i] && !c.Marche ? Math.Min(1f, Math.Max(0f, (t - c.T[i]) / (c.T[j] - c.T[i]))) : 0f;
                 }
+                if (j * k + k > c.V.Length || i * k + k > c.V.Length) continue;
                 var vA = c.V.AsSpan(i * k, k).ToArray();
                 var vB = c.V.AsSpan(j * k, k).ToArray();
                 if (k == 4) locaux[c.Noeud].R = SlerpQuat(vA, vB, frac);
@@ -1445,13 +1503,20 @@ public sealed class Modele3dHumalis
     {
         var mondes = new float[Noeuds.Count][];
         for (var i = 0; i < mondes.Length; i++) mondes[i] = M3.Identite;
-        void Visiter(int i, float[] parent)
+        var visites = new bool[Noeuds.Count];
+        var pile = new Stack<(int Idx, float[] Parent)>();
+        foreach (var r in Racines) if (r >= 0 && r < Noeuds.Count) pile.Push((r, M3.Identite));
+        while (pile.Count > 0)
         {
+            var (i, parent) = pile.Pop();
+            if (visites[i]) continue;
+            visites[i] = true;
             var l = locaux[i];
-            mondes[i] = M3.Multiplier(parent, l.M ?? M3.TRS(l.T, l.R, l.S));
-            foreach (var e in Noeuds[i].Enfants) Visiter(e, mondes[i]);
+            var m = M3.Multiplier(parent, l.M ?? M3.TRS(l.T, l.R, l.S));
+            mondes[i] = m;
+            foreach (var e in Noeuds[i].Enfants)
+                if (e >= 0 && e < Noeuds.Count && !visites[e]) pile.Push((e, m));
         }
-        foreach (var r in Racines) Visiter(r, M3.Identite);
         return mondes;
     }
 
@@ -2983,15 +3048,37 @@ public sealed class Scene3dHumalis : FrameworkElement
                 if (octets.Length >= 12 && System.Text.Encoding.ASCII.GetString(octets, 0, 4) == "HCIE")
                 {
                     var len = BitConverter.ToInt32(octets, 8);
+                    if (len <= 0 || len > octets.Length - 12) throw new ErreurHumalis("en-tête HCIE tronqué.");
                     using var doc = JsonDocument.Parse(octets.AsMemory(12, len));
                     var r = doc.RootElement;
                     var debut = 12 + len;
-                    byte[] Slice(JsonElement el) { var o = el[0].GetInt32(); var n = el[1].GetInt32(); var buf = new byte[n]; Array.Copy(octets, debut + o, buf, 0, n); return buf; }
-                    var fondTex = CreerCube(new[] { Slice(r.GetProperty("fond")) }, r.GetProperty("tailleFond").GetInt32());
+                    var tf = r.GetProperty("tailleFond").GetInt32();
+                    var tr = r.GetProperty("tailleReflets").GetInt32();
+                    if (tf < 1 || tf > 4096 || tr < 1 || tr > 4096) throw new ErreurHumalis("dimension de ciel HCIE invalide.");
+                    byte[] Slice(JsonElement el)
+                    {
+                        if (el.ValueKind != JsonValueKind.Array || el.GetArrayLength() < 2) throw new ErreurHumalis("tranche HCIE invalide.");
+                        var o = el[0].GetInt32();
+                        var n = el[1].GetInt32();
+                        if (o < 0 || n < 0 || o > octets.Length - debut || n > octets.Length - debut - o) throw new ErreurHumalis("tranche HCIE hors limites.");
+                        var buf = new byte[n];
+                        Array.Copy(octets, debut + o, buf, 0, n);
+                        return buf;
+                    }
+                    var fondData = Slice(r.GetProperty("fond"));
+                    if ((long)fondData.Length < 6L * tf * tf * 4L) throw new ErreurHumalis("carte de ciel HCIE tronquée.");
+                    var fondTex = CreerCube(new[] { fondData }, tf);
                     var refArr = r.GetProperty("reflets").EnumerateArray().Select(Slice).ToArray();
-                    var refTex = CreerCube(refArr, r.GetProperty("tailleReflets").GetInt32());
+                    if (refArr.Length == 0 || refArr.Length > 16) throw new ErreurHumalis("reflets HCIE invalides.");
+                    for (var mip = 0; mip < refArr.Length; mip++)
+                    {
+                        var tm = Math.Max(1, tr >> mip);
+                        if ((long)refArr[mip].Length < 6L * tm * tm * 4L) throw new ErreurHumalis("mip de reflets HCIE tronqué.");
+                    }
+                    var refTex = CreerCube(refArr, tr);
                     var hor = r.GetProperty("horizon").EnumerateArray().Select(v => (float)v.GetDouble()).ToArray();
                     var amb = r.GetProperty("ambiante").EnumerateArray().Select(v => (float)v.GetDouble()).ToArray();
+                    if (hor.Length < 3 || amb.Length < 3) throw new ErreurHumalis("couleurs HCIE invalides.");
                     res = (fondTex, refTex, hor, amb);
                 }
             }

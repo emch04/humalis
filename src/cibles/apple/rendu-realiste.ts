@@ -334,7 +334,7 @@ final class DureesRealisteHumalis: @unchecked Sendable {
             if let url = Bundle.main.url(forResource: nom, withExtension: nil), let donnees = try? Data(contentsOf: url), donnees.count >= 12,
                donnees.prefix(4) == Data([0x48, 0x4C, 0x55, 0x54]) {
                 let taille = Int(donnees.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self).littleEndian })
-                if donnees.count >= 12 + taille * taille * taille * 4 {
+                if taille >= 2 && taille <= 256 && donnees.count - 12 >= taille * taille * taille * 4 {
                     var texels = [UInt8](donnees[12..<(12 + taille * taille * taille * 4)])
                     etalonnage = table(taille, &texels)
                     tailleEtalonnage = Double(taille)

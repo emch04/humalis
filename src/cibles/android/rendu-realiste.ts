@@ -162,7 +162,7 @@ ${Object.entries(GLSL_REALISTE).map(([nom, src]) => `            "${nom}" to ${t
             val o = lire(nom)
             if (o != null && o.size >= 12 && o[0] == 0x48.toByte() && o[1] == 0x4C.toByte() && o[2] == 0x55.toByte() && o[3] == 0x54.toByte()) {
                 val taille = ByteBuffer.wrap(o, 8, 4).order(ByteOrder.LITTLE_ENDIAN).int
-                if (o.size >= 12 + taille * taille * taille * 4) {
+                if (taille in 2..256 && o.size - 12 >= taille * taille * taille * 4) {
                     table(taille, o, 12)
                     tailleEtalonnage = taille.toFloat()
                     etalonnageLu = true

@@ -160,8 +160,11 @@ export function chaineRealiste(gl, reglages, programme, redessiner) {
         const vue = new DataView(buf);
         if (buf.byteLength < 12 || vue.getUint32(0) !== 0x484c5554) throw new Error('ce n’est pas un .hlut');
         const taille = vue.getUint32(8, true);
+        if (taille < 2 || taille > 256) throw new Error('la dimension de la table d’étalonnage est invalide.');
+        const attendu = taille * taille * taille * 4;
+        if (buf.byteLength - 12 < attendu) throw new Error('la table d’étalonnage est tronquée.');
         gl.deleteTexture(etalonnage.tex);
-        etalonnage = { tex: tableEnTexture(taille, new Uint8Array(buf, 12, taille * taille * taille * 4)), taille, pret: true };
+        etalonnage = { tex: tableEnTexture(taille, new Uint8Array(buf, 12, attendu)), taille, pret: true };
         redessiner();
       })
       .catch((e) => console.warn('Humalis : la table d’étalonnage « ' + reglages.etalonnage + ' » ne se lit pas : ' + e.message));

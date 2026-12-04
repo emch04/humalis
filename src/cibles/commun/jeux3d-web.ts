@@ -57,6 +57,42 @@ export function jeuZoneChargee(nom) {
 }
 
 // ─── Décodage hors fil principal via Web Worker (.hmod, .hterr, .hscene) ───
+function verifierEnteteBinaire(octets, magicAttendu, nomFormat, adresse) {
+  if (!(octets instanceof ArrayBuffer) || octets.byteLength < 12) {
+    throw new Error('« ' + adresse + ' » ne se lit pas : fichier ' + nomFormat + ' incomplet.');
+  }
+  const vue = new DataView(octets);
+  if (vue.getUint32(0, false) !== magicAttendu) {
+    throw new Error('« ' + adresse + ' » n’est pas un fichier ' + nomFormat + ' converti par Humalis.');
+  }
+  const longueur = vue.getUint32(8, true);
+  if (longueur <= 0 || longueur > octets.byteLength - 12) {
+    throw new Error('« ' + adresse + ' » ne se lit pas : en-tête ' + nomFormat + ' tronqué.');
+  }
+  let json;
+  try {
+    json = JSON.parse(new TextDecoder().decode(new Uint8Array(octets, 12, longueur)));
+  } catch {
+    throw new Error('« ' + adresse + ' » ne se lit pas : métadonnées ' + nomFormat + ' invalides.');
+  }
+  if (!json || typeof json !== 'object' || Array.isArray(json)) {
+    throw new Error('« ' + adresse + ' » ne se lit pas : structure ' + nomFormat + ' invalide.');
+  }
+  return { json, debut: 12 + longueur };
+}
+
+function trancheBinaire(TypeTab, tailleElt, octets, debut, paire, adresse) {
+  if (!Array.isArray(paire) || paire.length < 2) {
+    throw new Error('« ' + adresse + ' » ne se lit pas : table binaire invalide.');
+  }
+  const o = paire[0];
+  const n = paire[1];
+  if (!Number.isInteger(o) || !Number.isInteger(n) || o < 0 || n < 0 || o > octets.byteLength - debut || n * tailleElt > octets.byteLength - debut - o || (debut + o) % tailleElt !== 0) {
+    throw new Error('« ' + adresse + ' » ne se lit pas : tranche binaire hors limites.');
+  }
+  return new TypeTab(octets, debut + o, n);
+}
+
 let workerDecodage = null;
 let workerId = 0;
 const workerPromesses = new Map();
@@ -65,26 +101,19 @@ const SOURCE_WORKER_DECODAGE =
   '  var d = e.data;' +
   '  try {' +
   '    var buf = d.octets;' +
+  '    if (!(buf instanceof ArrayBuffer) || buf.byteLength < 12) throw new Error("fichier binaire incomplet");' +
   '    var vue = new DataView(buf);' +
   '    var magic = vue.getUint32(0, false);' +
-  '    if (d.genre === "hscene") {' +
-  '      if (magic !== 0x4853434e) throw new Error("en-tête HSCN invalide");' +
-  '      var len = vue.getUint32(8, true);' +
-  '      var json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, len)));' +
-  '      self.postMessage({ id: d.id, json: json });' +
-  '    } else if (d.genre === "hmod") {' +
-  '      if (magic !== 0x484d4f44) throw new Error("en-tête HMOD invalide");' +
-  '      var lenM = vue.getUint32(8, true);' +
-  '      var jsonM = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, lenM)));' +
-  '      self.postMessage({ id: d.id, json: jsonM, octets: buf }, [buf]);' +
-  '    } else if (d.genre === "hterr") {' +
-  '      if (magic !== 0x48544552) throw new Error("en-tête HTER invalide");' +
-  '      var lenT = vue.getUint32(8, true);' +
-  '      var jsonT = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, lenT)));' +
-  '      self.postMessage({ id: d.id, json: jsonT, octets: buf }, [buf]);' +
-  '    }' +
+  '    var magics = { hscene: 0x4853434e, hmod: 0x484d4f44, hterr: 0x48544552 };' +
+  '    var attendu = magics[d.genre];' +
+  '    if (!attendu || magic !== attendu) throw new Error("en-tête binaire invalide");' +
+  '    var len = vue.getUint32(8, true);' +
+  '    if (len <= 0 || len > buf.byteLength - 12) throw new Error("en-tête binaire tronqué");' +
+  '    var json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, len)));' +
+  '    if (d.genre === "hscene") self.postMessage({ id: d.id, json: json });' +
+  '    else self.postMessage({ id: d.id, json: json, octets: buf }, [buf]);' +
   '  } catch (err) {' +
-  '    self.postMessage({ id: d.id, erreur: err && err.message ? err.message : String(err) });' +
+  '    self.postMessage({ id: d.id, erreur: err && err.message ? err.message : "fichier binaire invalide" });' +
   '  }' +
   '};';
 
@@ -120,9 +149,11 @@ function decoderEnArrierePlan(genre, octets, adresse) {
   if (!w) {
     return Promise.resolve().then(() => {
       if (genre === 'hscene') return { json: lireHscene(octets, adresse) };
-      const vue = new DataView(octets);
-      const len = vue.getUint32(8, true);
-      return { json: JSON.parse(new TextDecoder().decode(new Uint8Array(octets, 12, len))), octets };
+      const magics = { hmod: [0x484d4f44, 'HMOD'], hterr: [0x48544552, 'HTER'] };
+      const info = magics[genre];
+      if (!info) throw new Error('« ' + adresse + ' » ne se lit pas : format inconnu.');
+      const { json } = verifierEnteteBinaire(octets, info[0], info[1], adresse);
+      return { json, octets };
     });
   }
   return new Promise((resoudre, rejeter) => {
@@ -134,41 +165,86 @@ function decoderEnArrierePlan(genre, octets, adresse) {
 
 /** Un morceau de scène converti (.hscene, HSCN v1, src/ri/hscene.ts). */
 function lireHscene(octets, adresse) {
-  const vue = new DataView(octets);
-  if (vue.getUint32(0, false) !== 0x4853434e) throw new Error('« ' + adresse + ' » n’est pas un morceau HSCN converti par Humalis.');
-  const longueur = vue.getUint32(8, true);
-  return JSON.parse(new TextDecoder().decode(new Uint8Array(octets, 12, longueur)));
+  return verifierEnteteBinaire(octets, 0x4853434e, 'HSCN', adresse).json;
 }
 
-function construireHmodDepuisJson(json, octets) {
+function construireHmodDepuisJson(json, octets, adresse = 'modèle') {
   const vue = new DataView(octets);
-  const debut = 12 + vue.getUint32(8, true);
-  const f = ([o, n]) => new Float32Array(octets, debut + o, n);
-  const e = ([o, n]) => new Uint32Array(octets, debut + o, n);
+  const longueur = vue.getUint32(8, true);
+  if (!json || typeof json !== 'object' || Array.isArray(json) || octets.byteLength < 12 || longueur <= 0 || longueur > octets.byteLength - 12) {
+    throw new Error('« ' + adresse + ' » ne se lit pas : modèle binaire invalide.');
+  }
+  const debut = 12 + longueur;
+  const f = (paire) => trancheBinaire(Float32Array, 4, octets, debut, paire, adresse);
+  const e = (paire) => trancheBinaire(Uint32Array, 4, octets, debut, paire, adresse);
+  const maillages = Array.isArray(json.maillages) ? json.maillages : [];
+  const peauxBrut = Array.isArray(json.peaux) ? json.peaux : [];
+  const anims = Array.isArray(json.animations) ? json.animations : [];
+  const imgs = Array.isArray(json.images) ? json.images : [];
+  const noeuds = Array.isArray(json.noeuds) ? json.noeuds : [];
+  const racines = Array.isArray(json.racines) ? json.racines : [];
+  for (const r of racines) {
+    if (!Number.isInteger(r) || r < 0 || r >= noeuds.length) throw new Error('« ' + adresse + ' » ne se lit pas : racine de nœud invalide.');
+  }
+  const etat = new Uint8Array(noeuds.length);
+  const pile = [];
+  for (const r of racines) {
+    if (etat[r] === 0) pile.push([r, false]);
+    while (pile.length > 0) {
+      const [idx, sortie] = pile.pop();
+      if (sortie) { etat[idx] = 2; continue; }
+      if (etat[idx] === 1) throw new Error('« ' + adresse + ' » ne se lit pas : hiérarchie de nœuds cyclique.');
+      if (etat[idx] !== 0) continue;
+      etat[idx] = 1;
+      pile.push([idx, true]);
+      const enfants = Array.isArray(noeuds[idx]?.enfants) ? noeuds[idx].enfants : [];
+      for (const enf of enfants) {
+        if (!Number.isInteger(enf) || enf < 0 || enf >= noeuds.length || etat[enf] === 1) {
+          throw new Error('« ' + adresse + ' » ne se lit pas : lien de nœud invalide.');
+        }
+        if (etat[enf] === 0) pile.push([enf, false]);
+      }
+    }
+  }
   return {
     ...json,
-    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null }))), // @!vent
-    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null, PL: p.plie ? f(p.plie) : null }))), // @vent
-    inverses: json.peaux.map((s) => f(s.inverses)),
-    pistes: json.animations.map((a) => ({ ...a, canaux: a.canaux.map((c) => ({ ...c, T: f(c.temps), V: f(c.valeurs) })) })),
-    blobs: typeof Blob === 'undefined' ? [] : json.images.map((im) => new Blob([new Uint8Array(octets, debut + im.debut, im.longueur)], { type: im.type })),
+    noeuds,
+    racines,
+    primitives: maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null }))), // @!vent
+    primitives: maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null, PL: p.plie ? f(p.plie) : null }))), // @vent
+    inverses: peauxBrut.map((s) => f(s.inverses)),
+    pistes: anims.map((a) => ({ ...a, canaux: (Array.isArray(a.canaux) ? a.canaux : []).map((c) => ({ ...c, T: f(c.temps), V: f(c.valeurs) })) })),
+    blobs: typeof Blob === 'undefined' ? [] : imgs.map((im) => new Blob([trancheBinaire(Uint8Array, 1, octets, debut, [im?.debut, im?.longueur], adresse)], { type: im?.type || 'application/octet-stream' })),
   };
 }
 
-function construireHterrDepuisJson(json, octets) {
+function construireHterrDepuisJson(json, octets, adresse = 'terrain') {
   const vue = new DataView(octets);
-  const debut = 12 + vue.getUint32(8, true);
-  const f32 = ([o, n]) => new Float32Array(octets, debut + o, n);
+  const longueur = vue.getUint32(8, true);
+  if (!json || typeof json !== 'object' || Array.isArray(json) || octets.byteLength < 12 || longueur <= 0 || longueur > octets.byteLength - 12) {
+    throw new Error('« ' + adresse + ' » ne se lit pas : terrain binaire invalide.');
+  }
+  const debut = 12 + longueur;
+  const cols = json.colonnes;
+  const ligs = json.lignes;
+  if (!Number.isInteger(cols) || !Number.isInteger(ligs) || cols < 2 || cols > 8192 || ligs < 2 || ligs > 8192) {
+    throw new Error('« ' + adresse + ' » ne se lit pas : dimensions de terrain invalides.');
+  }
+  const hauteurs = trancheBinaire(Float32Array, 4, octets, debut, json.hauteurs, adresse);
+  const normales = trancheBinaire(Float32Array, 4, octets, debut, json.normales, adresse);
+  if (hauteurs.length < cols * ligs || normales.length < cols * ligs * 3) {
+    throw new Error('« ' + adresse + ' » ne se lit pas : grille de terrain incomplète.');
+  }
   return {
-    colonnes: json.colonnes,
-    lignes: json.lignes,
+    colonnes: cols,
+    lignes: ligs,
     largeurDefaut: json.largeurDefaut,
     profondeurDefaut: json.profondeurDefaut,
     hauteurDefaut: json.hauteurDefaut,
-    origineDefaut: json.origineDefaut ?? [0, 0, 0],
-    tailleTuile: json.tailleTuile ?? 16,
-    hauteurs: f32(json.hauteurs),
-    normales: f32(json.normales),
+    origineDefaut: Array.isArray(json.origineDefaut) && json.origineDefaut.length >= 3 ? json.origineDefaut : [0, 0, 0],
+    tailleTuile: Math.min(512, Math.max(4, json.tailleTuile ?? 16)),
+    hauteurs,
+    normales,
   };
 }
 
@@ -378,36 +454,35 @@ const geometriePlan = () => ({ p: [-0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 0, -0.5, -0.5
 // ─── Les modèles (.hmod, src/ri/modeles.ts) ───
 /** Un modèle converti : ses listes de nombres lues en place, ses animations, ses images en Blob. */
 function lireHmod(octets, adresse) {
-  const vue = new DataView(octets);
-  if (vue.getUint32(0, false) !== 0x484d4f44) throw new Error('« ' + adresse + ' » n’est pas un modèle converti par Humalis.');
-  const longueur = vue.getUint32(8, true);
-  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(octets, 12, longueur)));
-  const debut = 12 + longueur;
-  const f = ([o, n]) => new Float32Array(octets, debut + o, n);
-  const e = ([o, n]) => new Uint32Array(octets, debut + o, n);
-  return {
-    ...json,
-    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null }))), // @!vent
-    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null, PL: p.plie ? f(p.plie) : null }))), // @vent
-    inverses: json.peaux.map((s) => f(s.inverses)),
-    pistes: json.animations.map((a) => ({ ...a, canaux: a.canaux.map((c) => ({ ...c, T: f(c.temps), V: f(c.valeurs) })) })),
-    blobs: typeof Blob === 'undefined' ? [] : json.images.map((im) => new Blob([new Uint8Array(octets, debut + im.debut, im.longueur)], { type: im.type })),
-  };
+  const { json } = verifierEnteteBinaire(octets, 0x484d4f44, 'HMOD', adresse);
+  return construireHmodDepuisJson(json, octets, adresse);
 }
 const modeles = new Map();
 /** Un ciel panoramique converti (.hciel, src/ri/ciels.ts) : fond cube + reflets préfiltrés + horizon + ambiante. */
 function lireHciel(octets, adresse) {
-  const vue = new DataView(octets);
-  if (vue.getUint32(0, false) !== 0x48434945) throw new Error('« ' + adresse + ' » n’est pas un ciel converti par Humalis.');
-  const longueur = vue.getUint32(8, true);
-  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(octets, 12, longueur)));
-  const debut = 12 + longueur;
-  const tranche = ([o, n]) => new Uint8Array(octets, debut + o, n);
+  const { json, debut } = verifierEnteteBinaire(octets, 0x48434945, 'HCIE', adresse);
+  if (!Number.isInteger(json.tailleFond) || json.tailleFond < 1 || json.tailleFond > 4096 ||
+      !Number.isInteger(json.tailleReflets) || json.tailleReflets < 1 || json.tailleReflets > 4096 ||
+      !Array.isArray(json.reflets) || json.reflets.length === 0 || json.reflets.length > 16 ||
+      !Array.isArray(json.horizon) || json.horizon.length < 3 ||
+      !Array.isArray(json.ambiante) || json.ambiante.length < 3) {
+    throw new Error('« ' + adresse + ' » ne se lit pas : ciel invalide.');
+  }
+  const tranche = (paire) => trancheBinaire(Uint8Array, 1, octets, debut, paire, adresse);
+  const fond = tranche(json.fond);
+  const pasFond = json.tailleFond * json.tailleFond * 4;
+  if (fond.byteLength < 6 * pasFond) throw new Error('« ' + adresse + ' » ne se lit pas : carte de ciel tronquée.');
+  const reflets = json.reflets.map((paire, mip) => {
+    const tab = tranche(paire);
+    const t = Math.max(1, json.tailleReflets >> mip);
+    if (tab.byteLength < 6 * t * t * 4) throw new Error('« ' + adresse + ' » ne se lit pas : reflets de ciel tronqués.');
+    return tab;
+  });
   return {
     tailleFond: json.tailleFond,
-    fond: tranche(json.fond),
+    fond,
     tailleReflets: json.tailleReflets,
-    reflets: json.reflets.map(tranche),
+    reflets,
     horizon: json.horizon,
     ambiante: json.ambiante,
   };
@@ -431,23 +506,8 @@ function cielDe(adresse, redessiner) {
 }
 /** Un terrain converti à la compilation (.hterr, src/ri/terrain.ts) : grille de hauteurs + normales précalculées. */
 function lireHterr(octets, adresse) {
-  const vue = new DataView(octets);
-  if (vue.getUint32(0, false) !== 0x48544552) throw new Error('« ' + adresse + ' » n’est pas un terrain converti par Humalis.');
-  const longueur = vue.getUint32(8, true);
-  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(octets, 12, longueur)));
-  const debut = 12 + longueur;
-  const f32 = ([o, n]) => new Float32Array(octets, debut + o, n);
-  return {
-    colonnes: json.colonnes,
-    lignes: json.lignes,
-    largeurDefaut: json.largeurDefaut,
-    profondeurDefaut: json.profondeurDefaut,
-    hauteurDefaut: json.hauteurDefaut,
-    origineDefaut: json.origineDefaut ?? [0, 0, 0],
-    tailleTuile: json.tailleTuile ?? 16,
-    hauteurs: f32(json.hauteurs),
-    normales: f32(json.normales),
-  };
+  const { json } = verifierEnteteBinaire(octets, 0x48544552, 'HTER', adresse);
+  return construireHterrDepuisJson(json, octets, adresse);
 }
 const terrainsCaches = new Map();
 const placementsTerrains = new Map();
@@ -650,13 +710,24 @@ function melangerPoses(pose1, pose2, facteur) {
 
 /** Matrices mondes de tous les nœuds à partir des poses locales. */
 function matricesMondes(m, locaux) {
-  const mondes = new Array(m.noeuds.length);
-  const visiter = (i, parent) => {
+  const mondes = new Array(m.noeuds.length).fill(identite());
+  const visites = new Uint8Array(m.noeuds.length);
+  const pile = [];
+  for (const r of m.racines) {
+    if (Number.isInteger(r) && r >= 0 && r < m.noeuds.length) pile.push([r, identite()]);
+  }
+  while (pile.length > 0) {
+    const [i, parent] = pile.pop();
+    if (visites[i]) continue;
+    visites[i] = 1;
     const l = locaux[i];
-    mondes[i] = multiplier(parent, l.m ?? depuisTRS(l.t, l.r, l.s));
-    for (const e of m.noeuds[i].enfants) visiter(e, mondes[i]);
-  };
-  for (const r of m.racines) visiter(r, identite());
+    const mat = multiplier(parent, l.m ?? depuisTRS(l.t, l.r, l.s));
+    mondes[i] = mat;
+    const enfants = m.noeuds[i]?.enfants ?? [];
+    for (const e of enfants) {
+      if (Number.isInteger(e) && e >= 0 && e < m.noeuds.length && !visites[e]) pile.push([e, mat]);
+    }
+  }
   return mondes;
 }
 
