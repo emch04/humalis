@@ -883,7 +883,7 @@ export function plafonner(
  * renouvellement dans un autre cookie HttpOnly, limité à /auth. Le navigateur ne le voit jamais ;
  * le téléphone, qui n'a pas de cookie sûr, le garde dans son coffre.
  */
-const SESSIONS = `import { clearSessionCookie, createRefreshTokenService, parseCookieHeader, setSessionCookie, type RefreshTokenService } from '@astratra/security';
+const SESSIONS = `import { clearSessionCookie, createCsrfMiddleware, createRefreshTokenService, DEFAULT_SESSION_COOKIE_NAME, parseCookieHeader, setSessionCookie, type RefreshTokenService } from '@astratra/security';
 import type { RequestHandler } from 'express';
 import { creerMagasinMemoire, plafonner, type MagasinRenouvellements } from './renouvellements.js';
 
@@ -938,8 +938,9 @@ const CHEMINS = new Set(['/auth/login', '/auth/refresh', '/auth/logout', '/auth/
  * disparaît de la réponse. Seul un téléphone (x-humalis-mobile) le reçoit en JSON à la connexion ;
  * un jeton venu d'un cookie ne ressort jamais en JSON, quel que soit l'en-tête : une page piégée ne peut pas le lire.
  */
-export function renouvellementEnCookie(dureeMs: number): RequestHandler {
+export function renouvellementEnCookie(dureeMs: number, renouvellement?: RefreshTokenService): RequestHandler {
   const reglages = { ...COOKIE, maxAgeMs: dureeMs };
+  const csrf = createCsrfMiddleware() as unknown as RequestHandler;
   return (req, res, next) => {
     if (req.method !== 'POST' || !CHEMINS.has(req.path)) {
       next();
@@ -947,28 +948,63 @@ export function renouvellementEnCookie(dureeMs: number): RequestHandler {
     }
     const recu = parseCookieHeader(req.headers.cookie)[COOKIE.name];
     // Lus tout de suite : plus loin, les routeurs du pack raccourcissent req.path.
-    const renouveler = req.path === '/auth/refresh';
+    const chemin = req.path;
+    const renouveler = chemin === '/auth/refresh';
     // Déconnecté, ou compte supprimé : la session s'en va de la même façon.
-    const sortie = req.path === '/auth/logout' || req.path === '/auth/suppression-compte';
-    if (renouveler && recu) {
-      req.body = { refreshToken: recu };
-      (req as unknown as { _body: boolean })._body = true;
-      // Le corps envoyé ne compte pas : sans Content-Type, le lecteur JSON d'Express passe son chemin. Sinon il
-      // remplaçait ce corps (« Content-Type: application/json » et rien dedans, ou un autre jeton) et la session
-      // se perdait ; le jeton du cookie l'emporte toujours.
-      delete req.headers['content-type'];
+    const sortie = chemin === '/auth/logout' || chemin === '/auth/suppression-compte';
+    const poursuivre = () => {
+      if (renouveler && recu) {
+        req.body = { refreshToken: recu };
+        (req as unknown as { _body: boolean })._body = true;
+        // Le corps envoyé ne compte pas : sans Content-Type, le lecteur JSON d'Express passe son chemin. Sinon il
+        // remplaçait ce corps (« Content-Type: application/json » et rien dedans, ou un autre jeton) et la session
+        // se perdait ; le jeton du cookie l'emporte toujours.
+        delete req.headers['content-type'];
+      }
+      const parCookie = renouveler ? Boolean(recu) : req.headers['x-humalis-mobile'] !== '1';
+      const repondre = res.json.bind(res);
+      res.json = ((corps: unknown) => {
+        // Si le cookie d'accès (15 min) a expiré alors que humalis_renouvellement (3 j) vit encore,
+        // POST /auth/logout avec CSRF valide révoque quand même la famille et ferme les cookies.
+        if (chemin === '/auth/logout' && recu && renouvellement && res.statusCode === 401) {
+          void (async () => {
+            try {
+              const suivant = await renouvellement.rotate(recu);
+              await renouvellement.revokeFamily(suivant.familyId);
+              clearSessionCookie(res, { name: DEFAULT_SESSION_COOKIE_NAME, path: '/' });
+              res.status(200);
+              return repondre({ success: true });
+            } catch {
+              clearSessionCookie(res, reglages);
+              clearSessionCookie(res, { name: DEFAULT_SESSION_COOKIE_NAME, path: '/' });
+              return repondre(corps);
+            }
+          })();
+          return res;
+        }
+        return repondre(parCookie ? sansJeton(corps, (jeton) => setSessionCookie(res, jeton, reglages)) : corps);
+      }) as typeof res.json;
+      // Déconnecté, ou renouvellement refusé : le cookie s'en va, juste avant que les en-têtes partent.
+      const finir = res.end.bind(res) as (...valeurs: unknown[]) => typeof res;
+      res.end = ((...valeurs: unknown[]) => {
+        const fermee = sortie ? res.statusCode < 300 : renouveler && res.statusCode === 401;
+        if (!res.headersSent) {
+          if (fermee) clearSessionCookie(res, reglages);
+          // Efface le cache HTTP du navigateur à la déconnexion, à la suppression ou au changement de session :
+          // sur poste partagé, une lecture « private, max-age=… » (dont les fichiers immuables) ne survit pas à la session.
+          if (fermee || (parCookie && !renouveler && res.statusCode < 300)) res.setHeader('Clear-Site-Data', '"cache"');
+        }
+        return finir(...valeurs);
+      }) as typeof res.end;
+      next();
+    };
+    // Toute requête authentifiée par le cookie humalis_renouvellement (/auth/refresh ou /auth/logout après
+    // expiration du jeton d'accès) doit passer la vérification CSRF ; un client mobile en JSON sans cookie n'en a pas besoin.
+    if ((renouveler || chemin === '/auth/logout') && recu) {
+      csrf(req, res, poursuivre);
+      return;
     }
-    const parCookie = renouveler ? Boolean(recu) : req.headers['x-humalis-mobile'] !== '1';
-    const repondre = res.json.bind(res);
-    res.json = ((corps: unknown) => repondre(parCookie ? sansJeton(corps, (jeton) => setSessionCookie(res, jeton, reglages)) : corps)) as typeof res.json;
-    // Déconnecté, ou renouvellement refusé : le cookie s'en va, juste avant que les en-têtes partent.
-    const finir = res.end.bind(res) as (...valeurs: unknown[]) => typeof res;
-    res.end = ((...valeurs: unknown[]) => {
-      const fermee = sortie ? res.statusCode < 300 : renouveler && res.statusCode === 401;
-      if (fermee && !res.headersSent) clearSessionCookie(res, reglages);
-      return finir(...valeurs);
-    }) as typeof res.end;
-    next();
+    poursuivre();
   };
 }
 
@@ -2494,9 +2530,9 @@ ${avecJournal(serveur) ? "      // « journal … » : chaque ligne écrite pend
       app.use(compresser);
 ${serveur.documentationApi ? `      // « documentation de l'api${serveur.documentationApi.pour === 'admin' ? ' pour admin' : ''} » : la description OpenAPI et sa page de lecture (HTML sans script).
       const routeDocumentation = express.Router();
-      routeDocumentation.get('/openapi.json', ...acces.${serveur.documentationApi.pour === 'admin' ? 'seulAdmin' : 'toutLeMonde'}, (_req, res) => { res.json(DESCRIPTION_API); });
+      routeDocumentation.get('/openapi.json', ...acces.${serveur.documentationApi.pour === 'admin' ? 'seulAdmin' : 'toutLeMonde'}, (_req, res) => {${serveur.documentationApi.pour === 'admin' ? " res.set('Cache-Control', 'private, no-store');" : ''} res.json(DESCRIPTION_API); });
       routeDocumentation.get('/documentation', ...acces.${serveur.documentationApi.pour === 'admin' ? 'seulAdmin' : 'toutLeMonde'}, (_req, res) => {
-        res.set('Content-Security-Policy', ${JSON.stringify(CSP_DOCUMENTATION)}).type('html').send(PAGE_DOCUMENTATION);
+        ${serveur.documentationApi.pour === 'admin' ? "res.set('Cache-Control', 'private, no-store');\n        " : ''}res.set('Content-Security-Policy', ${JSON.stringify(CSP_DOCUMENTATION)}).type('html').send(PAGE_DOCUMENTATION);
       });
       app.use(routeDocumentation);
 ` : ''}${google}${avecSecurite(serveur) ? codeRoutesSecurite(serveur) : ''}
@@ -2541,7 +2577,7 @@ ${serveur.captureErreurs ? "      app.use((erreur: unknown, req: express.Request
     next();
   });
 ${CODE_SANTE}${avecPaiements(serveur) ? "  avant.post('/paiements/webhook', ...paiements.webhook);\n" : ''}${serveur.relaisErreurs?.length ? "  // Les rapports d'erreur des pages et des applications : ce serveur y ajoute la clé et l'adresse du .env.\n  avant.post('/humalis/erreurs', ...relaisErreurs);\n" : ''}${serveur.projet ? codeAvantServices(serveur, hybride) : ''}${codeAvantSecurite(serveur)}${codeAvantSynchro(serveur, adresseApi)}${comptes ? "\n  avant.post('/auth/reset-password', express.json({ limit: '16kb' }), refuserMotDePasseFaible);" : ''}
-  ${avecWebsockets(serveur) ? `const application = avant.use(renouvellementEnCookie(session.dureeMs)).use(serveur as unknown as express.Application);\n${BRANCHER_WEBSOCKETS}  return application;` : 'return avant.use(renouvellementEnCookie(session.dureeMs)).use(serveur as unknown as express.Application);'}
+  ${avecWebsockets(serveur) ? `const application = avant.use(renouvellementEnCookie(session.dureeMs, renouvellement)).use(serveur as unknown as express.Application);\n${BRANCHER_WEBSOCKETS}  return application;` : 'return avant.use(renouvellementEnCookie(session.dureeMs, renouvellement)).use(serveur as unknown as express.Application);'}
 }
 `;
 }
@@ -2963,7 +2999,8 @@ function cookieDe(reponse: request.Response): string | undefined {
 }
 const connecter = (app: never, email = 'admin@exemple.cd', entetes: Record<string, string> = {}) =>
   request(app).post('/auth/login').set(entetes).send({ email, password: MOT_DE_PASSE }).expect(200);
-const renouveler = (app: never, cookie: string) => request(app).post('/auth/refresh').set('cookie', cookie);
+const CSRF_TEST = 'csrf-session-essai-stable';
+const renouveler = (app: never, cookie: string) => request(app).post('/auth/refresh').set('cookie', \`\${cookie}; astratra_csrf=\${CSRF_TEST}\`).set('x-csrf-token', CSRF_TEST);
 
 beforeAll(async () => {
   usersStore = createMemoryUsersStore() as UsersStore;
@@ -2984,6 +3021,9 @@ describe('la session', () => {
     expect(ligne).toContain('HttpOnly');
     expect(ligne).toContain('Path=/auth');
     expect(ligne).toContain('Max-Age=' + 3 * 86_400);
+    // Le CSRF : sans x-csrf-token, un renouvellement par cookie est refusé (403) sans brûler le jeton.
+    const appSansCsrf = leServeur();
+    await request(appSansCsrf).post('/auth/refresh').set('cookie', cookieDe(await connecter(appSansCsrf))!).expect(403);
     // Une page piégée qui se fait passer pour un téléphone n'y gagne rien : un jeton venu d'un cookie ne ressort jamais.
     const piege = await renouveler(leServeur(), cookieDe(reponse)!).set('x-humalis-mobile', '1');
     expect(piege.body.data?.refreshToken).toBeUndefined();

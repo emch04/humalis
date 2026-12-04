@@ -397,7 +397,8 @@ export class GenerateurMoteur extends GenerateurPage {
           const page = texteLitteral(action.ecran);
           // « bouton "Acheter" vers "https://…" » : le site s'ouvre dans un nouvel onglet (https vérifié à la compilation).
           if (action.nouvelOnglet) {
-            e.ligne(`window.open(${page !== undefined ? chaine(page) : `String(${this.adresseEncodee(action.ecran)})`}, '_blank', 'noopener,noreferrer');`);
+            const cibleJs = page !== undefined ? chaine(page) : `String(${this.adresseEncodee(action.ecran)})`;
+            e.ligne(`if (location.protocol === 'humalis:') naviguer(${cibleJs}); else window.open(${cibleJs}, '_blank', 'noopener,noreferrer');`);
             break;
           }
           if (page === undefined) {

@@ -857,7 +857,7 @@ ${tablePages}
       if (!evenement.persisted) return;
       page.relire?.();
       actualiser();
-    });
+${session ? "      if (page.session) {\n        document.querySelector('main')?.setAttribute('hidden', '');\n        relireSession().finally(() => {\n          document.querySelector('main')?.removeAttribute('hidden');\n          actualiser();\n        });\n      }\n" : ''}    });
     if (page.raccourcis) document.addEventListener('keydown', ecouterLesRaccourcis);
     addEventListener('pagehide', () => {
       page.garder?.();
@@ -1395,7 +1395,7 @@ export const SESSION_JS = `
 
   async function relireSession() {
     try {
-      const reponse = await fetch(ADRESSE_SERVEUR + '/auth/me', { credentials: 'same-origin' });
+      const reponse = await fetch(ADRESSE_SERVEUR + '/auth/me', { credentials: 'same-origin', cache: 'no-store' });
       const corps = reponse.ok ? await reponse.json() : null;
       utilisateur.personne = corps?.data?.id !== undefined ? corps.data : null;
     } catch {
@@ -1453,6 +1453,8 @@ export const SESSION_JS = `
       const raison = corps?.erreur ?? "le compte n'a pas été supprimé";
       return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.');
     }
+    globalThis.dispatchEvent?.(new CustomEvent('humalis:compte-supprime'));
+    globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
     await relireSession();
     return true;
   }
@@ -1492,8 +1494,13 @@ export const SESSION_JS = `
   }
 
   async function seDeconnecter() {
+    globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
     try {
-      await fetch(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
+      let reponse = await fetch(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
+      if (reponse.status === 401) {
+        const rafraichi = await fetch(ADRESSE_SERVEUR + '/auth/refresh', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
+        if (rafraichi.ok) await fetch(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
+      }
     } catch {
       afficherMessage("Le serveur n'a pas répondu. Réessayez dans un instant.", 'erreur');
     }
