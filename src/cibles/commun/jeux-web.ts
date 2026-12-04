@@ -1086,7 +1086,8 @@ export const jeuxJs = (avecMesures = false): string => filtrerMesures(JEUX_JS_SO
  */
 const CSS_PAR_DESSUS = [
   '.humalis-scene-cadre { position: relative; container-type: inline-size; }',
-  `.humalis-par-dessus { position: absolute; inset: 0; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: ${ESPACE_PAR_DESSUS}px; padding: max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-top)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-right)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-bottom)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-left)); pointer-events: none; }`,
+  `.humalis-par-dessus { position: absolute; inset: 0; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: ${ESPACE_PAR_DESSUS}px; padding: max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-top)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-right)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-bottom)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-left)); pointer-events: none; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 8px rgba(0, 0, 0, 0.55); }`,
+  '.humalis-par-dessus button, .humalis-par-dessus a { text-shadow: none; }',
   `.humalis-place { display: flex; flex-direction: column; gap: ${ESPACE_PAR_DESSUS}px; min-width: 0; min-height: 0; }`,
   '.humalis-place * { pointer-events: auto; }',
   '.humalis-place > * { margin: 0; max-width: 100%; }',
