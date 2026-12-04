@@ -1355,6 +1355,8 @@ page "letter" :
 - Always: no network (only `data:` images, fonts and sounds, and the document's
   own styles), no form submission, no new window, no access to the page, its
   cookies or its storage.
+- A link in the document leads nowhere, not even an anchor (`#bottom`): the
+  frame never leaves the document, and nothing is sent to another site.
 - No scripts by default. `avec scripts` lets the document's own scripts run,
   still without network. The site then gets a relay page,
   `humalis/apercu.html`, with its own content policy in `_headers`.

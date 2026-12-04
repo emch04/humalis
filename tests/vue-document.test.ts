@@ -58,7 +58,12 @@ describe('vue document : le web, le site statique et le bureau', () => {
     expect(tout).toContain('activerVueDocument(');
     const relais = fichiers.get('public/humalis/apercu.html')!;
     expect(relais).toContain("evenement.source !== parent");
-    expect(relais).toContain('document.write');
+    // Le relais n'écrit jamais le document dans sa page : il le montre dans un cadre intérieur, qu'il garde, et
+    // seulement quand il n'a aucune origine (revue 4.0.0, R400-Z7-1 et R400-Z7-2).
+    expect(relais).not.toContain('document.write');
+    expect(relais).toContain("self.origin !== 'null'");
+    expect(relais).toContain("cadre.setAttribute('sandbox', 'allow-scripts')");
+    expect(relais).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'`);
     const entetes = fichiers.get('public/_headers')!;
     expect(entetes).toMatch(/\/humalis\/apercu\.html\n {2}! Content-Security-Policy\n {2}Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'/);
     expect(entetes).toMatch(/\/humalis\/apercu\n {2}! Content-Security-Policy/);
@@ -75,7 +80,7 @@ describe('vue document : le web, le site statique et le bureau', () => {
   it('le site statique et le bureau aussi', () => {
     const application = compiler(exemple('avec scripts et description "Aperçu"')).application!;
     const statique = genererProjetStatique(application, options);
-    expect(statique.get('humalis/apercu.html')).toContain('document.write');
+    expect(statique.get('humalis/apercu.html')).toContain('cadre.srcdoc = evenement.data');
     expect(statique.get('_headers')).toMatch(/\/humalis\/apercu\.html\n {2}! Content-Security-Policy/);
     expect([...statique.values()].join('\n')).toContain('activerVuesDocument()');
     const bureau = genererProjetDesktop(application, options);
@@ -111,9 +116,17 @@ describe('vue document : le web, le site statique et le bureau', () => {
     observe!();
     const sansScripts = cadres[2] as { attributs: Record<string, string>; srcdoc: string };
     expect(sansScripts.attributs.sandbox).toBe('');
-    expect(sansScripts.srcdoc.startsWith('<meta http-equiv="Content-Security-Policy"')).toBe(true);
-    expect(sansScripts.srcdoc).toContain("default-src 'none'");
+    // Le cadre de garde : sa politique, puis le document dans un cadre intérieur sans aucun droit, la politique en tête.
+    expect(sansScripts.srcdoc.startsWith('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'')).toBe(true);
+    expect(sansScripts.srcdoc).toContain('<iframe sandbox="" referrerpolicy="no-referrer" title="Aperçu" srcdoc="<meta http-equiv=&quot;Content-Security-Policy&quot; content=&quot;default-src \'none\'');
+    expect(sansScripts.srcdoc).toContain('&lt;p&gt;Deux&lt;/p&gt;'.replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
     expect(sansScripts.srcdoc).not.toContain('script-src');
+    // Un document ne sort pas de l'attribut qui le porte.
+    conteneur.attributs['data-document'] = '"></iframe><script>alert(1)</script>&quot;';
+    observe!();
+    const hostile = (cadres[3] as { srcdoc: string }).srcdoc;
+    expect(hostile).toContain('&quot;></iframe><script>alert(1)</script>&amp;quot;');
+    expect(hostile.match(/<iframe /g)).toHaveLength(1);
   });
 
   it('la politique coupe le réseau, les formulaires et le changement d\'adresse de base', () => {

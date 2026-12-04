@@ -13,6 +13,12 @@
  * origine (dans le bac à sable du site) : un autre site qui l'encadre ne lui fait rien écrire à l'origine du site, même
  * chez un hébergeur qui ne lit pas `_headers`. La politique du document isolé est aussi
  * écrite en tête du document lui-même : chez un hébergeur qui ne lit pas `_headers`, le réseau reste coupé.
+ *
+ * Le document n'est jamais le contenu direct du cadre posé dans la page : un cadre peut toujours se mener lui-même
+ * ailleurs (un lien cliqué, `location.href`, `<meta refresh>`), et aucune politique ne retient un document de partir.
+ * Il est donc montré dans un second cadre, à l'intérieur d'un cadre de garde (un `srcdoc` sans scripts, ou la page
+ * relais) : la politique de la garde (`default-src 'none'`) interdit à ce cadre intérieur d'ouvrir autre chose que le
+ * document. Un lien vers un autre site ne mène nulle part, et rien ne part.
  */
 import type { Application } from '../../ri/types.js';
 
@@ -36,13 +42,21 @@ export const POLITIQUE_RELAIS = `${POLITIQUE_DOCUMENT_ISOLE(true)}; frame-ancest
 /** Le chemin de la page relais dans le site produit. */
 export const CHEMIN_RELAIS = 'humalis/apercu.html';
 
-/** La page relais : elle reçoit le document de la page qui la contient, une seule fois, et l'écrit. */
+/** Le style d'un cadre de garde : le cadre intérieur occupe toute la place. */
+const STYLE_GARDE = 'html, body { height: 100%; margin: 0; } iframe { display: block; width: 100%; height: 100%; border: 0; }';
+
+/**
+ * La page relais : elle reçoit le document de la page qui la contient, une seule fois, et le montre dans un cadre
+ * intérieur, que sa politique (écrite ici aussi, pour un hébergeur qui ne lit pas `_headers`) empêche de naviguer.
+ */
 export const RELAIS_APERCU_HTML = `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${POLITIQUE_DOCUMENT_ISOLE(true)}">
 <meta name="robots" content="noindex">
 <title>Aperçu</title>
+<style>${STYLE_GARDE}</style>
 </head>
 <body>
 <!-- Produit par Humalis : l'aperçu d'une « vue document … avec scripts ». Le document arrive de la page qui contient ce
@@ -54,9 +68,13 @@ addEventListener('message', function recevoir(evenement) {
   if (self.origin !== 'null' || parent === self) return;
   if (evenement.source !== parent || typeof evenement.data !== 'string') return;
   removeEventListener('message', recevoir);
-  document.open();
-  document.write(evenement.data);
-  document.close();
+  // Le document va dans un cadre intérieur : la politique de cette page lui interdit d'ouvrir autre chose.
+  var cadre = document.createElement('iframe');
+  cadre.setAttribute('sandbox', 'allow-scripts');
+  cadre.setAttribute('referrerpolicy', 'no-referrer');
+  cadre.setAttribute('title', document.title);
+  cadre.srcdoc = evenement.data;
+  document.body.replaceChildren(cadre);
 });
 </script>
 </body>
@@ -87,6 +105,17 @@ export const VUE_DOCUMENT_JS = `function documentIsoleHumalis(html, scripts) {
   return debut ? debut[0] + politique + html.slice(debut[0].length) : politique + html;
 }
 
+/**
+ * Le cadre de garde d'un document sans scripts : le document est dans un cadre intérieur, que la politique de la garde
+ * empêche de naviguer (un lien cliqué ne mène nulle part).
+ */
+function gardeDocumentHumalis(contenu, titre) {
+  const attribut = (texte) => texte.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + ${JSON.stringify(POLITIQUE_DOCUMENT_ISOLE(false))} + '">'
+    + '<style>' + ${JSON.stringify(STYLE_GARDE)} + '</style>'
+    + '<iframe sandbox="" referrerpolicy="no-referrer" title="' + attribut(titre) + '" srcdoc="' + attribut(contenu) + '"></iframe>';
+}
+
 function activerVueDocument(conteneur) {
   if (conteneur.hasAttribute('data-humalis-vue-document-actif')) return;
   conteneur.setAttribute('data-humalis-vue-document-actif', '');
@@ -108,7 +137,7 @@ function activerVueDocument(conteneur) {
       cadre.addEventListener('load', () => cadre.contentWindow?.postMessage(contenu, '*'), { once: true });
       cadre.setAttribute('src', conteneur.getAttribute('data-relais') || '/${CHEMIN_RELAIS}');
     } else {
-      cadre.srcdoc = contenu;
+      cadre.srcdoc = gardeDocumentHumalis(contenu, conteneur.getAttribute('data-titre') ?? '');
     }
     conteneur.replaceChildren(cadre);
   };

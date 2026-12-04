@@ -1325,6 +1325,8 @@ page "lettre" :
 - Toujours : ni réseau (seules les images, polices et sons en `data:` et les
   styles du document), ni formulaire envoyé, ni fenêtre ouverte, ni accès à la
   page, à ses cookies ou à sa mémoire.
+- Un lien du document ne mène nulle part, même une ancre (`#bas`) : le cadre ne
+  quitte jamais le document, et rien ne part vers un autre site.
 - Par défaut, pas de scripts. `avec scripts` laisse tourner ceux du document,
   toujours sans réseau. Le site produit alors une page relais,
   `humalis/apercu.html`, avec sa propre politique de contenu dans `_headers`.
