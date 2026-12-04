@@ -1,0 +1,11 @@
+page "jeu" :
+    titre "Balle"
+    variable balle = fiche avec x 100 et y 100 et vx 120
+    variable images = 0
+    scene "terrain" de 400 par 300 avec description "Une balle qui avance" et fond "#101820" :
+        cercle a balle.x, balle.y de rayon 10 avec couleur "#ffd23f"
+    a chaque image :
+        changer images par images + 1
+        changer balle.x par balle.x + balle.vx * ecart
+        si balle.x est superieur a 390 :
+            changer balle.x par 10
