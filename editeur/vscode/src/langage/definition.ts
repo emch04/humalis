@@ -68,10 +68,10 @@ const existeSurLeDisque: Existe = (chemin) => {
   }
 };
 
-/** Le fichier d'un « utiliser composant … depuis "chemin" », dans le même ordre que le compilateur. */
-export function fichierComposantReact(depuis: string, chemin: string, existe: Existe = existeSurLeDisque): string | undefined {
+/** Le fichier d'un « utiliser module … depuis "chemin" », dans le même ordre que le compilateur. */
+export function fichierComposantExterne(depuis: string, chemin: string, existe: Existe = existeSurLeDisque): string | undefined {
   const base = resolve(dirname(depuis), chemin);
-  return ['', '.tsx', '.ts', '.jsx', '.js'].map((ext) => base + ext).find(existe);
+  return ['', '.js', '.ts'].map((ext) => base + ext).find(existe);
 }
 
 const motDe = (j: Token | undefined) => (j === undefined ? '' : normaliser(texteJeton(j)));
@@ -106,7 +106,7 @@ export function symboleA(index: Index, ligne: number, colonne: number, existe: E
       return { fichier: resolve(dirname(chemin), valeur), ligne: 1, colonne: 1, fin: 1 };
     }
     if (precedent === 'depuis' && premier === 'utiliser' && chemin !== undefined) {
-      const fichier = fichierComposantReact(chemin, valeur, existe);
+      const fichier = fichierComposantExterne(chemin, valeur, existe);
       return fichier === undefined ? undefined : { fichier, ligne: 1, colonne: 1, fin: 1 };
     }
     const routeVisee =
@@ -141,7 +141,7 @@ export function symboleA(index: Index, ligne: number, colonne: number, existe: E
     if (variable) return variable;
   }
   if (avant.length === 0 || index.composantsPlaces.get(ligne)?.has(nom)) {
-    const composant = index.symboles.find((s) => (s.genre === 'composant' || s.genre === 'composantReact') && s.nom === nom);
+    const composant = index.symboles.find((s) => (s.genre === 'composant' || s.genre === 'composantExterne') && s.nom === nom);
     if (composant && (avant.length === 0 || premierMot(ligneTexte) !== 'utiliser')) return composant;
   }
   return undefined;

@@ -141,7 +141,7 @@ const GENRES: Record<GenreSymbole, string> = {
   fonction: 'fonction',
   page: 'page',
   composant: 'composant écrit en Humalis',
-  composantReact: 'composant React',
+  composantExterne: 'module JavaScript ou vue native',
   serveur: 'serveur',
   donnee: 'donnée du serveur',
   champDonnee: 'champ',

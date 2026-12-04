@@ -332,8 +332,8 @@ export function completer(index: Index, ligne: number, colonne: number): Complet
         const racine = enteteRacine(lignes, chaine);
         const dansComposant = racine !== undefined && premierMot(lignes[racine - 1]) === 'composant';
         const composants = index.symboles
-          .filter((s) => s.genre === 'composant' || s.genre === 'composantReact')
-          .map((s) => nom(s, 'composant', s.nom, s.genre === 'composant' ? 'composant Humalis' : 'composant React'));
+          .filter((s) => s.genre === 'composant' || s.genre === 'composantExterne')
+          .map((s) => nom(s, 'composant', s.nom, s.genre === 'composant' ? 'composant Humalis' : 'module JavaScript ou vue native'));
         return resultat(
           uniques([
             ...motsEnTete(false),

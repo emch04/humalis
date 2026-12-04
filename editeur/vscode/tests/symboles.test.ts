@@ -19,9 +19,9 @@ describe('symbolesDuDocument', () => {
     ]);
   });
 
-  it('donne les composants, Humalis et React, et les variables partagées', () => {
+  it('donne les composants, Humalis et modules JavaScript, et les variables partagées', () => {
     expect(plan(symbolesDuDocument(indexDe(VITRINE)))).toEqual([
-      'composantReact Carte',
+      'composantExterne Carte',
       ['composant Fiche', ['parametre nom', 'parametre prix']],
       ['page accueil', ['variable prix_minimum']],
     ]);
