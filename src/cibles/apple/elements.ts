@@ -98,17 +98,47 @@ struct MotDePasseHumalis: View {
     }
 }
 
+/**
+ * « champ code » : chasse fixe, ni correction ni majuscule ; une tabulation tapée devient quatre espaces, et les
+ * guillemets typographiques que le clavier pose (“ ” ‘ ’) redeviennent droits, comme le code les attend.
+ */
+struct ZoneDeCodeHumalis: ViewModifier {
+    let actif: Bool
+    @Binding var texte: String
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if actif {
+            content
+                .font(.system(.body, design: .monospaced))
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .onChange(of: texte) { _, nouveau in
+                    let propre = nouveau.replacingOccurrences(of: "\t", with: "    ")
+                        .replacingOccurrences(of: "“", with: "\"").replacingOccurrences(of: "”", with: "\"")
+                        .replacingOccurrences(of: "‘", with: "'").replacingOccurrences(of: "’", with: "'")
+                    if propre != nouveau { texte = propre }
+                }
+        } else {
+            content
+        }
+    }
+}
+
 struct TexteLongHumalis: View {
     let libelle: String
     @Binding var texte: String
     var obligatoire = false
     var indice: String? = nil
+    var code = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             LibelleHumalis(libelle: libelle, obligatoire: obligatoire)
             TextEditor(text: $texte)
-                .frame(minHeight: 96)
+                .modifier(ZoneDeCodeHumalis(actif: code, texte: $texte))
+                .frame(minHeight: code ? 240 : 96)
                 .overlay(alignment: .topLeading) {
                     if texte.isEmpty, let indice {
                         Text(verbatim: indice).foregroundStyle(.secondary).padding(8).allowsHitTesting(false)
@@ -1543,6 +1573,87 @@ private struct CadreWebHumalis: NSViewRepresentable {
 }
 #endif
 #endif
+
+/** Le document avec sa politique en tête (après « <!doctype … » s'il y en a un) : rien ne se charge ni ne part. */
+func documentIsoleHumalis(_ html: String, scripts: Bool) -> String {
+    let politique = "<meta http-equiv=\"Content-Security-Policy\" content=\"" + (scripts ? "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'" : "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'") + "\">"
+    if let debut = html.range(of: #"^\s*<!doctype[^>]*>"#, options: [.regularExpression, .caseInsensitive]) {
+        return String(html[debut]) + politique + String(html[debut.upperBound...])
+    }
+    return politique + html
+}
+
+/**
+ * « vue document modele » : un document écrit par le programme. Ni réseau (la politique en tête du document), ni
+ * stockage gardé, ni navigation ; ses scripts seulement « avec scripts ».
+ */
+struct VueDocumentHumalis: View {
+    let contenu: String
+    let description: String
+    var scripts = false
+
+    var body: some View {
+        Group {
+            #if os(iOS) || os(macOS)
+            CadreDocumentHumalis(document: documentIsoleHumalis(contenu, scripts: scripts), scripts: scripts)
+            #else
+            Text(verbatim: description).foregroundStyle(.secondary)
+            #endif
+        }
+        .frame(maxWidth: .infinity, minHeight: 320)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(description)
+    }
+}
+
+#if os(iOS) || os(macOS)
+/** Seul le document lui-même se charge (about:blank) : un lien ou un script ne mène nulle part ailleurs. */
+@MainActor
+final class GardeDocumentHumalis: NSObject, WKNavigationDelegate {
+    var charge: String?
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        let adresse = navigationAction.request.url?.absoluteString ?? "about:blank"
+        return adresse == "about:blank" ? .allow : .cancel
+    }
+}
+
+@MainActor
+private func nouvelleVueDocumentHumalis(_ garde: GardeDocumentHumalis, scripts: Bool) -> WKWebView {
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
+    let preferences = WKWebpagePreferences()
+    preferences.allowsContentJavaScript = scripts
+    configuration.defaultWebpagePreferences = preferences
+    let vue = WKWebView(frame: .zero, configuration: configuration)
+    vue.navigationDelegate = garde
+    return vue
+}
+
+@MainActor
+private func chargerDocumentHumalis(_ vue: WKWebView, _ document: String, _ garde: GardeDocumentHumalis) {
+    guard garde.charge != document else { return }
+    garde.charge = document
+    vue.loadHTMLString(document, baseURL: nil)
+}
+
+#if os(iOS)
+private struct CadreDocumentHumalis: UIViewRepresentable {
+    let document: String
+    let scripts: Bool
+    func makeCoordinator() -> GardeDocumentHumalis { GardeDocumentHumalis() }
+    func makeUIView(context: Context) -> WKWebView { nouvelleVueDocumentHumalis(context.coordinator, scripts: scripts) }
+    func updateUIView(_ vue: WKWebView, context: Context) { chargerDocumentHumalis(vue, document, context.coordinator) }
+}
+#else
+private struct CadreDocumentHumalis: NSViewRepresentable {
+    let document: String
+    let scripts: Bool
+    func makeCoordinator() -> GardeDocumentHumalis { GardeDocumentHumalis() }
+    func makeNSView(context: Context) -> WKWebView { nouvelleVueDocumentHumalis(context.coordinator, scripts: scripts) }
+    func updateNSView(_ vue: WKWebView, context: Context) { chargerDocumentHumalis(vue, document, context.coordinator) }
+}
+#endif
+#endif
 `;
 
 /** Les fichiers d'aide dont les pages ont besoin, d'après leur code. */
@@ -1670,7 +1781,7 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
   if (emploie(/\bQrHumalis\b/)) fichiers.set('Humalis/Qr.swift', QR);
   if (emploie(/\bLecteurHumalis\b/)) fichiers.set('Humalis/Audio.swift', AUDIO);
   if (emploie(/\bVideoHumalis\b/)) fichiers.set('Humalis/Video.swift', VIDEO);
-  if (emploie(/\bVueWebHumalis\b/)) fichiers.set('Humalis/VueWeb.swift', VUE_WEB);
+  if (emploie(/\b(VueWebHumalis|VueDocumentHumalis)\b/)) fichiers.set('Humalis/VueWeb.swift', VUE_WEB);
   if (emploie(/\bGraphiqueHumalis\b/)) fichiers.set('Humalis/Graphiques.swift', GRAPHIQUES);
   if (emploie(/\bCarteHumalis\b/)) fichiers.set('Humalis/Cartes.swift', CARTES);
   if (emploie(/\.(gesteHumalis|zoomHumalis)\(/)) fichiers.set('Humalis/Gestes.swift', GESTES);

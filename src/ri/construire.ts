@@ -463,6 +463,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
           adresse: route.adresse,
           donnee: route.regles[0].donnee,
           droits,
+          ...(route.regles.some((r) => r.verificationHumaine) ? { verificationHumaine: true } : {}),
           ...(route.interne ? { interne: route.interne } : {}),
           ...(Object.keys(conditionsDeRoute(route)).length ? { conditions: conditionsRI(route) } : {}),
           ...(route.apresCreation?.notifications?.length ? { notifications: route.apresCreation.notifications.map((n) => traduireNotification(n, serveur.donnees.find((d) => d.nom === route.regles[0].donnee)!, serveur, () => undefined)) } : {}),
@@ -544,9 +545,9 @@ function etatDe(declaration: DeclarationVariable, analyse: ResultatAnalyse): Eta
 }
 
 /** Les éléments d'écran d'une ligne. */
-const WIDGETS = new Set(['reunion', 'icone', 'badge', 'avatar', 'progression', 'chargement', 'etoiles', 'compteur', 'qr', 'signature', 'fichier', 'audio', 'video', 'selecteurLangue', 'vueWeb']);
+const WIDGETS = new Set(['reunion', 'icone', 'badge', 'avatar', 'progression', 'chargement', 'etoiles', 'compteur', 'qr', 'signature', 'fichier', 'audio', 'video', 'selecteurLangue', 'vueWeb', 'vueDocument', 'verificationHumaine']);
 /** Les options qui ne sont pas des styles (elles ne font pas de classe CSS). */
-const REGLAGES = new Set(['icone', 'seule', 'commandes', 'description', 'decoratif', 'photo', 'modifiable', 'ouvert', 'plusieurs', 'pourcentage', 'automatique', 'visibles', 'transcription', 'boucle']);
+const REGLAGES = new Set(['icone', 'seule', 'commandes', 'description', 'decoratif', 'photo', 'modifiable', 'ouvert', 'plusieurs', 'pourcentage', 'automatique', 'visibles', 'transcription', 'boucle', 'scripts']);
 
 class Construction {
   /** Les états cachés des onglets et des blocs dépliables, ajoutés à l'état de l'écran. */
@@ -878,6 +879,7 @@ class Construction {
       ...(element.raccourci !== undefined ? { raccourci: touchesDe(element.raccourci) } : {}),
       ...(element.annonce ? { annonce: true } : {}),
       ...(element.desactive ? { desactive: element.desactive === true ? true : testDe(element.desactive, this.analyse) } : {}),
+      ...(element.enfonce ? { enfonce: element.enfonce === true ? true : testDe(element.enfonce, this.analyse) } : {}),
       ...(element.stylesSi?.length ? { classesSi: element.stylesSi.map((s) => ({ classes: s.classes, si: testDe(s.si, this.analyse) })) } : {}),
       ligne: element.ligne,
     };
@@ -1070,6 +1072,7 @@ class Construction {
             ...(instruction.direct ? { direct: true } : {}),
             ...(instruction.suite ? { suite: this.actions(instruction.suite) } : {}),
             ...(instruction.enAttente ? { enAttente: true } : {}),
+            ...(this.analyse.requetesVerifiees.has(instruction) ? { verificationHumaine: true } : {}),
             // « par 20 » : le morceau demandé, dans les paramètres de l'adresse (« ?limite=21&depuis=40 »).
             ...(instruction.tranche
               ? {
@@ -1574,6 +1577,10 @@ class Construction {
         const champ = this.valeur(action.arguments[0]);
         return { type: 'viderChamp', id: champ.type === 'champ' ? champ.id : '' };
       }
+      case 'remplirChamp': {
+        const champ = this.valeur(action.arguments[0]);
+        return { type: 'remplirChamp', id: champ.type === 'champ' ? champ.id : '', valeur: this.valeur(action.arguments[1]) };
+      }
       case 'changerTheme': {
         const texte = this.valeur(action.arguments[0]);
         const valeur = texte.type === 'texte' && 'texte' in texte.parties[0] ? texte.parties[0].texte : 'automatique';
@@ -1843,6 +1850,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'erreurRequete', variable: expression.variable };
     case 'MouvementReduit':
       return { type: 'mouvementReduit' };
+    case 'JetonVerification':
+      return { type: 'jetonVerification' };
     case 'ThemeSombre':
       return { type: 'themeSombre' };
     case 'ThemeAutomatique':

@@ -465,6 +465,8 @@ export interface ServeurRI {
     interne?: string;
     /** Qui peut faire chaque action ; null : personne, la porte reste fermée. « lireUn » : la lecture « par identifiant ». */
     droits: Record<'lire' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null> & { lireUn?: QuiPeut };
+    /** « … peut creer … avec verification humaine » : la création demande le jeton du contrôle anti-robots (pack de sécurité). */
+    verificationHumaine?: boolean;
     /** « client peut lire facture si … » : ces règles s'ajoutent aux droits sans condition. */
     conditions?: Partial<Record<'lire' | 'creer' | 'modifier' | 'supprimer', ConditionRegleRI[]>>;
     /** « quand commande est payee : ». */
@@ -665,7 +667,7 @@ export interface Calcul {
 export type GenreElement = 'titre' | 'soustitre' | 'texte' | 'image' | 'bouton' | 'lien' | 'champ';
 
 /** Les éléments d'écran d'une ligne (plan 2026-10-30, chapitre 5). */
-export type GenreWidget = 'reunion' | 'icone' | 'badge' | 'avatar' | 'progression' | 'chargement' | 'etoiles' | 'compteur' | 'qr' | 'fichier' | 'audio' | 'video' | 'selecteurLangue' | 'signature' | 'vueWeb';
+export type GenreWidget = 'reunion' | 'icone' | 'badge' | 'avatar' | 'progression' | 'chargement' | 'etoiles' | 'compteur' | 'qr' | 'fichier' | 'audio' | 'video' | 'selecteurLangue' | 'signature' | 'vueWeb' | 'vueDocument' | 'verificationHumaine';
 
 /**
  * Un texte écrit en clair dans chaque langue du site, la langue de base en
@@ -699,6 +701,8 @@ export interface Reglages {
   /** Secondes entre deux diapositives. */
   automatique?: number;
   visibles?: number;
+  /** « vue document … avec scripts » : les scripts du document tournent (toujours sans réseau ni accès à la page). */
+  scripts?: boolean;
 }
 
 /** Le choix d'un fichier (plan des médias, 4.3) : la variable, les types acceptés et la taille maximale. */
@@ -803,6 +807,8 @@ export type NoeudVue =
       annonce?: boolean;
       /** « avec desactive [si …] » : visible, mais on ne peut pas cliquer ; `true` : toujours. */
       desactive?: Test | true;
+      /** « avec enfonce [si …] » : un bouton à deux états (aria-pressed, trait « sélectionné ») ; `true` : toujours. */
+      enfonce?: Test | true;
       /** « avec style "allume" si nuit » : des classes de plus, seulement quand la condition est vraie. */
       classesSi?: { classes: string[]; si: Test }[];
       ligne: number;
@@ -936,6 +942,7 @@ export type SorteSaisie =
   | 'heure'
   | 'motDePasse'
   | 'texteLong'
+  | 'code'
   | 'adresseWeb'
   | 'case'
   | 'choix'
@@ -1074,6 +1081,8 @@ type ActionSeule =
   | { type: 'changerTexte'; ids: string[]; texte: Valeur }
   /** « vider champ "Message" » : le champ revient à vide. */
   | { type: 'viderChamp'; id: string }
+  /** « remplir champ "Adresse" avec habituelle » : le champ prend cette valeur. */
+  | { type: 'remplirChamp'; id: string; valeur: Valeur }
   /** « changer theme par sombre » : le choix du visiteur, gardé par son appareil. */
   | { type: 'theme'; valeur: 'clair' | 'sombre' | 'automatique' | 'bascule' }
   /** « changer langue par anglais » : le choix de la personne, gardé par son appareil. */
@@ -1138,6 +1147,8 @@ type ActionSeule =
       adresseEnvironnement?: string;
       /** « … hors ligne » : sans réseau, l'envoi attend le retour de la connexion. */
       enAttente?: boolean;
+      /** Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête x-human-token. */
+      verificationHumaine?: boolean;
       /** Avec des données, la requête envoie ; sans données, elle lit. */
       /** « lireUn » : un seul élément, par l'identifiant donné dans `donnees`. */
       mode: 'lire' | 'envoyer' | 'lireUn';
@@ -1376,6 +1387,8 @@ export type Valeur =
   | { type: 'erreurRequete'; variable: string }
   /** « mouvement est reduit » : la personne a demandé de réduire les animations. */
   | { type: 'mouvementReduit' }
+  /** « verification humaine » dans une action : le jeton du contrôle anti-robots de la page. */
+  | { type: 'jetonVerification' }
   | { type: 'themeSombre' }
   /** « theme est automatique » : le thème suit celui du système. */
   | { type: 'themeAutomatique' }

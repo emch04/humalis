@@ -1,0 +1,19 @@
+theme :
+    couleur marque "#4338ca"
+    mode clair
+
+style :
+    body { background: #eef0fb; }
+    .carte { max-width: 360px; margin: 3rem auto; padding: 2rem; background: #fff; border-radius: 1.25rem; text-align: center; box-shadow: 0 12px 32px rgb(67 56 202 / 0.12); }
+    .nombre { font-size: 4rem; font-weight: 800; margin: 0.5rem 0; color: #4338ca; }
+    .cliquer { padding: 0.8rem 2rem; border: 0; border-radius: 999px; font-weight: 700; }
+
+page "compteur" :
+    variable clics = 0
+    bloc avec style "carte" :
+        titre "Compteur"
+        texte "{clics}" avec style "nombre"
+        texte "clics jusqu'ici"
+        bouton "Cliquer" avec fond marque et texte blanc et style "cliquer"
+    quand l'utilisateur clique sur "Cliquer" :
+        changer clics par clics + 1

@@ -11,6 +11,15 @@ import { tmpdir } from 'node:os';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { importsRelatifs, paquetsSansVersion, versionsDesModules, type ModuleLu } from './cibles/web/modules.js';
+import { genreAdresse, verifierBibliothequesWeb } from './cibles/commun/bibliotheques-web.js';
+import { lireReglageVerification, verifierVerificationHumaine, type ReglageVerification } from './cibles/commun/verification-humaine.js';
+
+/** « verification humaine » : le fournisseur choisi au déploiement, lu une fois dans l'environnement de la commande. */
+let reglageVerificationLu: { valeur: ReglageVerification | undefined } | undefined;
+function reglageVerification(): ReglageVerification | undefined {
+  reglageVerificationLu ??= { valeur: lireReglageVerification(process.env) };
+  return reglageVerificationLu.valeur;
+}
 import { activerReperes, appliquerLignesHumalis } from './cibles/lignes-humalis.js';
 import { compilerProjet, situer } from './fichiers.js';
 import type { Diagnostic } from './analyse/erreurs.js';
@@ -419,6 +428,29 @@ function compile(arguments_: string[]): number | Promise<number> {
   afficherDiagnostics(paquetsCarte);
   if (paquetsCarte.length) return 1;
 
+  // « utiliser bibliotheque … depuis web » : du JavaScript, que seules les pages (web, statique, bureau) chargent.
+  const bibliothequesWeb = verifierBibliothequesWeb(application, cible);
+  afficherDiagnostics(bibliothequesWeb);
+  if (bibliothequesWeb.length > 0) {
+    console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
+    return 1;
+  }
+
+  // « verification humaine » : le contrôle anti-robots d'un site ; le fournisseur est lu dans l'environnement.
+  let reglage: ReglageVerification | undefined;
+  try {
+    reglage = reglageVerification();
+  } catch (erreur) {
+    console.error(`Erreur : ${(erreur as Error).message}`);
+    return 1;
+  }
+  const verifications = verifierVerificationHumaine(application, cible, reglage);
+  afficherDiagnostics(verifications);
+  if (verifications.some((d) => d.gravite === 'erreur')) {
+    console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
+    return 1;
+  }
+
   // Un micrologiciel tourne sur une carte : la cible carte, seulement.
   if (application.micrologiciel && cible !== 'carte' && !(cible === 'ros2' && application.micrologiciel.carte === 'ros2')) {
     console.error(`Ce fichier est un micrologiciel (ligne ${application.micrologiciel.ligne}) : compilez-le avec --cible carte (un projet ESP-IDF), ou --cible carte --simulee pour l'essayer sur cette machine.`);
@@ -812,12 +844,43 @@ function lireModules(application: Application, chemin: string): Map<string, Modu
     }
     modules.set(module.chemin, { nom: basename(trouve), contenu, ...(versions ? { versions } : {}), ...(voisins.size ? { voisins } : {}) });
   }
+  // « utiliser bibliotheque … depuis web » : un fichier voisin est lu comme un module ; un paquet prend la version du
+  // package.json le plus proche du fichier Humalis (l'entrée sert aux dépendances du projet produit).
+  for (const f of application.fonctions) {
+    const adresse = f.externe?.web;
+    if (adresse === undefined || modules.has(adresse)) continue;
+    if (genreAdresse(adresse) === 'paquet') {
+      const versions = versionsPresDuModule(chemin, dirname(chemin));
+      modules.set(adresse, { nom: `paquet-${adresse.replace(/[^A-Za-z0-9.-]+/g, '-')}.js`, contenu: `import '${adresse}';`, ...(versions ? { versions } : {}) });
+      continue;
+    }
+    if (genreAdresse(adresse) !== 'voisin') continue;
+    const trouve = join(dirname(chemin), adresse);
+    if (!existsSync(trouve) || statSync(trouve).isDirectory()) {
+      console.error(`Erreur, ${position(f.ligne)} : le fichier de la bibliothèque « ${f.externe!.bibliotheque} » est introuvable (${adresse}, cherché à côté de ${basename(chemin)}).`);
+      return undefined;
+    }
+    const contenu = readFileSync(trouve, 'utf8');
+    const voisins = lireVoisins(trouve, contenu);
+    if (typeof voisins === 'string') {
+      console.error(`Erreur, ${position(f.ligne)} : la bibliothèque « ${f.externe!.bibliotheque} » ${voisins}`);
+      return undefined;
+    }
+    const versions = versionsPresDuModule(trouve, dirname(chemin));
+    modules.set(adresse, { nom: basename(trouve), contenu, ...(versions ? { versions } : {}), ...(voisins.size ? { voisins } : {}) });
+  }
   // Un paquet importé sans version fixée partirait en « latest » : une version majeure suivante peut tout changer.
   const versions = versionsDesModules(modules.values());
   for (const [cle, fichier] of modules) {
     const libres = paquetsSansVersion([fichier.contenu, ...(fichier.voisins?.values() ?? [])], versions);
     if (libres.length === 0) continue;
     const composant = application.composantsExternes.find((c) => c.chemin === cle);
+    const bibliotheque = application.fonctions.find((f) => f.externe?.web === cle);
+    if (bibliotheque) {
+      const message = `la bibliothèque « ${bibliotheque.externe!.bibliotheque} » ${libres.map((p) => `« ${p} »`).join(', ')} n'a pas de version fixée : npm installerait la dernière, qui peut ne plus marcher. Écrivez la version dans un package.json à côté du fichier Humalis (« "dependencies": { "${libres[0]}": "1.2.3" } »).`;
+      direCommande(`Avertissement, ${position(bibliotheque.ligne)} : ${message}`, 'avertissement', message, bibliotheque.ligne);
+      continue;
+    }
     const message = `le module « ${composant?.nom ?? cle} » importe ${libres.map((p) => `« ${p} »`).join(', ')} sans version fixée : npm installerait la dernière, qui peut ne plus marcher. Écrivez la version dans un package.json à côté du module (« "dependencies": { "${libres[0]}": "1.2.3" } »).`;
     direCommande(`Avertissement, ${position(composant?.ligne ?? 1)} : ${message}`, 'avertissement', message, composant?.ligne ?? 1);
   }
@@ -1007,7 +1070,7 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
     console.error(`Lu à la construction : ${donnees.size} sur ${lectures.length}.`);
   }
   const basisWeb = !controleMagasin && emploieDesTexturesKtx2(application, medias) ? transcodeurBasisWebSiPresent((m) => console.error(m)) : undefined;
-  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
   // « humalis developper » : l'aide au survol et le panneau des erreurs, dans chaque page.
   if (portDiagnostics !== undefined) {
     for (const [nom, contenu] of fichiers) {
@@ -1569,7 +1632,7 @@ function compileStatique(application: Application, chemin: string, sortie: strin
   if (!images) return 1;
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
-  const fichiers = genererProjetStatique(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, ...(adresse ? { adresse } : {}) });
+  const fichiers = genererProjetStatique(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, ...(adresse ? { adresse } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
   ecrire(sortie, fichiers);
   console.error(`Site statique écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le voir : ouvrez ${join(sortie, 'index.html')} dans un navigateur, ou servez le dossier (voir LISEZMOI.md).`);

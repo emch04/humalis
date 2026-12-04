@@ -4,6 +4,9 @@
  * `humalis/humalis.js` seulement quand une page s'en sert.
  */
 import { FORMES_LUCIDE } from '../icones-donnees.js';
+import { VUE_DOCUMENT_JS, VUES_DOCUMENT_STATIQUE_JS } from '../commun/vue-document.js';
+import { VERIFICATION_HUMAINE_JS, VERIFICATIONS_STATIQUE_JS } from '../commun/verification-humaine.js';
+import { BIBLIOTHEQUES_WEB_JS } from '../commun/bibliotheques-web.js';
 
 export interface UsageElements {
   /** Les noms Lucide des icônes que le script dessine. */
@@ -14,6 +17,14 @@ export interface UsageElements {
   carrousel: boolean;
   motDePasse: boolean;
   carte: boolean;
+  /** « champ code » : Tab, Maj+Tab et Échap dans la zone de code. */
+  zoneCode?: boolean;
+  /** « vue document » : le cadre isolé, bâti par le script. */
+  vueDocument?: boolean;
+  /** « verification humaine » : le contrôle du fournisseur, et le jeton. */
+  verification?: boolean;
+  /** « utiliser bibliotheque … depuis web » : le chargement et la vérification des valeurs. */
+  bibliotheque?: boolean;
 }
 
 /** Ce que les scripts et le HTML des pages utilisent. */
@@ -30,16 +41,76 @@ export function usageElements(textes: string[]): UsageElements {
     carrousel: /data-humalis-carrousel/.test(tout),
     motDePasse: /\btype(="|: ')password\b/.test(tout),
     carte: /\bcarteLieux\(/.test(tout),
+    zoneCode: /data-humalis-code/.test(tout),
+    vueDocument: /data-humalis-vue-document/.test(tout),
+    verification: /data-humalis-verification/.test(tout),
+    bibliotheque: /\bbibliothequeHumalis\(/.test(tout),
   };
 }
 
 /** Les noms que `humalis.js` exporte en plus, selon l'usage. */
 export function exportsElements(u: UsageElements): string[] {
-  return [...(u.icones.length > 0 ? ['icone'] : []), ...(u.avatar ? ['avatar'] : []), ...(u.etoiles ? ['etoiles'] : []), ...(u.qr ? ['codeQr'] : []), ...(u.carte ? ['carteLieux'] : [])];
+  return [...(u.icones.length > 0 ? ['icone'] : []), ...(u.avatar ? ['avatar'] : []), ...(u.etoiles ? ['etoiles'] : []), ...(u.qr ? ['codeQr'] : []), ...(u.carte ? ['carteLieux'] : []), ...(u.verification ? ['jetonVerificationHumaine', 'verificationHumaineFaite', 'reinitialiserVerificationHumaine'] : []), ...(u.bibliotheque ? ['bibliothequeHumalis'] : [])];
 }
+
+/**
+ * « champ code » : Tab écrit quatre espaces (l'indentation de Humalis), Maj+Tab en retire jusqu'à quatre au début
+ * de la ligne. Échap, puis Tab, laisse Tab faire son travail : le clavier n'est jamais piégé dans la zone.
+ */
+export const ZONE_DE_CODE_JS = `function activerZoneDeCode(zone) {
+  if (zone.hasAttribute('data-humalis-code-actif')) return;
+  zone.setAttribute('data-humalis-code-actif', '');
+  let sortie = false;
+  zone.addEventListener('keydown', (evenement) => {
+    if (evenement.key === 'Escape') { sortie = true; return; }
+    if (evenement.key !== 'Tab' || evenement.ctrlKey || evenement.metaKey || evenement.altKey) { if (evenement.key !== 'Shift') sortie = false; return; }
+    if (sortie) { sortie = false; return; }
+    evenement.preventDefault();
+    if (evenement.shiftKey) {
+      const ligne = zone.value.lastIndexOf('\\n', zone.selectionStart - 1) + 1;
+      const retire = /^ {1,4}/.exec(zone.value.slice(ligne))?.[0].length ?? 0;
+      if (retire === 0) return;
+      zone.setRangeText('', ligne, ligne + retire, 'preserve');
+    } else {
+      zone.setRangeText('    ', zone.selectionStart, zone.selectionEnd, 'end');
+    }
+    zone.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  zone.addEventListener('blur', () => { sortie = false; });
+}`;
 
 export function elementsJs(u: UsageElements): string {
   const parties: string[] = [];
+  if (u.bibliotheque) parties.push(BIBLIOTHEQUES_WEB_JS);
+  if (u.verification) {
+    parties.push(`
+  // ─── La vérification anti-robots : le fournisseur choisi au déploiement ──
+
+${VERIFICATION_HUMAINE_JS.replace(/^/gm, '  ')}
+
+${VERIFICATIONS_STATIQUE_JS.replace(/^/gm, '  ')}
+`);
+  }
+  if (u.vueDocument) {
+    parties.push(`
+  // ─── Les vues document : un document du programme, dans un cadre isolé ──
+
+${VUE_DOCUMENT_JS.replace(/^/gm, '  ')}
+
+${VUES_DOCUMENT_STATIQUE_JS.replace(/^/gm, '  ')}
+`);
+  }
+  if (u.zoneCode) {
+    parties.push(`
+  // ─── Les zones de code : Tab écrit quatre espaces, Échap puis Tab sort ──
+
+${ZONE_DE_CODE_JS.replace(/^/gm, '  ')}
+
+  function activerZonesDeCode() {
+    for (const zone of document.querySelectorAll('textarea[data-humalis-code]')) activerZoneDeCode(zone);
+  }
+`);
+  }
   if (u.icones.length > 0) {
     const formes = u.icones.map((nom) => `    ${JSON.stringify(nom)}: ${JSON.stringify(FORMES_LUCIDE[nom] ?? FORMES_LUCIDE['circle-help'])},`).join('\n');
     parties.push(`

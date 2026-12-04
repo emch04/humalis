@@ -2028,7 +2028,7 @@ process.exitCode = wasi.start(instance);
 
 /** Les bibliothèques nommées dans le programme, dans l'ordre de déclaration. */
 export function bibliothequesDeclarees(application: Application): string[] {
-  return [...new Set(application.fonctions.flatMap((f) => f.externe?.bibliotheque ?? []))];
+  return [...new Set(application.fonctions.flatMap((f) => (f.externe?.web === undefined ? f.externe?.bibliotheque ?? [] : [])))];
 }
 
 /** Les bibliothèques C à lier (-lm, puis celles de « utiliser bibliotheque »). */
@@ -2051,7 +2051,7 @@ export function fichiersC(application: Application): Map<string, string> {
 /** « utiliser bibliotheque » sur une autre cible que C : refusé, avec la ligne de chaque fonction C. */
 export function verifierBibliothequesHorsC(application: Application, cible: string): Diagnostic[] {
   return application.fonctions
-    .filter((f) => f.externe)
+    .filter((f) => f.externe && f.externe.web === undefined)
     .map((f) => f.externe?.fichier
       ? { gravite: 'erreur' as const, ligne: f.ligne, message: `la fonction « ${f.nom} » vient de « utiliser code c » : compilez avec --cible c ou --cible carte. La cible ${cible} ne sait pas appeler ce fichier C.` }
       : ({ gravite: 'erreur' as const, ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque C « ${f.externe!.bibliotheque} » (${f.externe!.symbole}) : elle n'existe que dans la cible C. La cible ${cible} ne sait pas appeler du C ; compilez avec --cible c.` }));
@@ -2061,6 +2061,11 @@ export function verifierBibliothequesHorsC(application: Application, cible: stri
 export function verifierPourC(application: Application, source = 'programme.humalis', options: { wasm?: boolean } = {}): Diagnostic[] {
   if (!application.programme) {
     return [{ gravite: 'erreur', ligne: 1, message: 'ce fichier n\'a pas de bloc « programme : » : la cible C produit un programme depuis ce bloc (programme : puis ses actions, décalées).' }];
+  }
+  // « utiliser bibliotheque … depuis web » : du JavaScript, chargé par une page ; un programme C ne le lie pas.
+  const web = application.fonctions.filter((f) => f.externe?.web !== undefined);
+  if (web.length > 0) {
+    return web.map((f) => ({ gravite: 'erreur' as const, ligne: f.ligne, message: `cible C : la fonction « ${f.nom} » vient de la bibliothèque web « ${f.externe!.bibliotheque} » : une bibliothèque JavaScript ne se lie pas à un programme C. Écrivez « utiliser bibliotheque "…" : » sans « depuis web » pour une bibliothèque C.` }));
   }
   const g = new GenerateurC(application, source, Boolean(options.wasm));
   g.generer();

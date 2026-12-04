@@ -1,0 +1,23 @@
+langues :
+    francais
+    anglais
+
+theme :
+    couleur marque "#b45309"
+    mode clair
+
+style :
+    body { background: linear-gradient(160deg, #fff7ed, #fef3c7); min-height: 100vh; }
+    .accueil { max-width: 560px; margin: 0 auto; padding: 3rem 1rem; text-align: center; }
+    .accueil h1 { font-size: 2.8rem; margin: 1.5rem 0 0.5rem; }
+    .accueil select { padding: 0.4rem 0.8rem; border: 1px solid #f3d9b1; border-radius: 999px; background: #fff; font: inherit; }
+    .bonjour { margin-top: 1.5rem; padding: 0.8rem 1.8rem; border: 0; border-radius: 999px; font-weight: 700; }
+
+page "accueil" :
+    bloc avec style "accueil" :
+        selecteur de langue
+        titre "Bienvenue" en anglais "Welcome" avec couleur marque
+        texte "Ce site parle français et anglais." en anglais "This site speaks French and English."
+        bouton "Dire bonjour" en anglais "Say hello" avec fond marque et texte blanc et style "bonjour"
+    quand l'utilisateur clique sur "Dire bonjour" :
+        afficher "Bonjour !" en anglais "Hello!"

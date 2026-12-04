@@ -86,3 +86,6 @@ export function departDuChamp(valeur: unknown, sorte: string | undefined): strin
   const texte = String(valeur ?? '');
   return sorte === 'date' ? texte.slice(0, 10) : texte;
 }
+
+/** « champ code » : le mode d'emploi du clavier, lu par les lecteurs d'écran (et en bulle au survol). */
+export const AIDE_ZONE_DE_CODE = 'Tab : quatre espaces. Échap puis Tab : quitter le champ.';

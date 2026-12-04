@@ -5,6 +5,8 @@
  */
 export { compiler } from './compilateur.js';
 export { genererProjetStatique } from './cibles/statique/projet.js';
+/** Un programme en un seul document, prêt pour un aperçu isolé (le bac à sable du site, « vue document »). */
+export { compilerEnDocument } from './navigateur-document.js';
 
 /**
  * La machine Humalis dans le navigateur : compile un programme, joue son serveur en mémoire et

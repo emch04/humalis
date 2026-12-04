@@ -1,4 +1,7 @@
 import { valeursQuiAttendent } from '../../ri/actions.js';
+import { TEXTES_VERIFICATION, type ReglageVerification } from '../commun/verification-humaine.js';
+import { CHEMIN_RELAIS } from '../commun/vue-document.js';
+import { chargerDuSiteJs, fonctionBibliothequeJs } from '../commun/bibliotheques-web.js';
 import { appelNoyauNatifJs } from '../commun/calcul-natif.js';
 import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangues, messageEnLangues, type MessageEnLangues } from '../../i18n/messages.js';
 /**
@@ -18,7 +21,7 @@ import { marquerPositionsSures, positionSure } from '../../ri/positions.js';
 import { colorerCodeHumalis } from '../commun/colorerCode.js';
 import { attributsFrappe } from '../commun/mouvement.js';
 import { repereSource } from '../commun/reperes.js';
-import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite } from '../commun/liens-et-champs.js';
+import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite, AIDE_ZONE_DE_CODE } from '../commun/liens-et-champs.js';
 import { arbreWidget, arbreComposite, initiales, type AideWidget, type AideComposite, type Enfant } from './widgets.js';
 import { iconeHtml, etoilesHtml } from './html-elements.js';
 import { appelGraphique, htmlGraphique } from './graphique.js';
@@ -66,6 +69,8 @@ export interface ContexteSite {
   langues?: LangueRI[];
   /** Le mode développement : les fichiers du projet ; chaque élément porte son repère (data-humalis-source). */
   reperes?: readonly string[];
+  /** « verification humaine » : le fournisseur choisi au déploiement (HUMALIS_VERIFICATION_…). */
+  verification?: ReglageVerification;
 }
 
 export interface PageStatique {
@@ -155,7 +160,7 @@ export class GenerateurPage {
   /** Le libellé de chaque champ dans les autres langues (« Nom » en anglais « Name »), pour ses messages. */
   protected readonly libellesLangues = new Map<string, Map<string, string>>();
   /** Chaque formulaire : son nom, ses champs, et l'appel de sa soumission s'il en a une. */
-  protected readonly formulaires = new Map<string, { nom: string; champs: string[]; soumission?: string }>();
+  protected readonly formulaires = new Map<string, { nom: string; champs: string[]; soumission?: string; verification?: boolean }>();
   /** Pour un champ ou un bouton placé dans un formulaire : ce formulaire. */
   protected readonly formulaireDe = new Map<string, string>();
   /** Pendant l'écriture d'une soumission qui envoie : la variable du compte des échecs du serveur. */
@@ -263,6 +268,13 @@ export class GenerateurPage {
           // « avec raccourci » : la touche clique le bouton ou le lien, ou met le focus dans le champ.
           if (noeud.raccourci !== undefined) {
             this.raccourcis.push(`[${chaine(noeud.raccourci)}, () => ${noeud.genre === 'champ' ? 'focaliser' : 'cliquer'}(${chaine(noeud.id)})]`);
+          }
+          break;
+        case 'widget':
+          // « verification humaine » : le formulaire ne part qu'avec le jeton du contrôle.
+          if (noeud.genre === 'verificationHumaine' && formulaire !== undefined) {
+            const f = this.formulaires.get(formulaire);
+            if (f) f.verification = true;
           }
           break;
         case 'formulaire':
@@ -649,11 +661,24 @@ ${prise}${code}}
           });
         }
       }
+      // « verification humaine » : sans jeton, le formulaire ne part pas ; après l'envoi, réussi ou non, le contrôle
+      // est remis à zéro (un jeton ne sert qu'une fois).
+      if (formulaire.verification) {
+        e.bloc('if (!verificationHumaineFaite()) {', () => {
+          e.ligne(`afficherMessage(${messageEnCode(messageEnLangues(TEXTES_VERIFICATION.aFaire, (this.site.langues ?? [{ code: 'fr' }]).map((l) => l.code)) ?? [{ code: 'fr', texte: TEXTES_VERIFICATION.aFaire }], chaine)}, 'erreur');`);
+          e.ligne("document.querySelector('[data-humalis-verification]')?.focus?.();");
+          e.ligne('return;');
+        });
+      }
       if (contientEnvoi(fonction.actions)) {
         this.echecs = this.nomsPris.has('echecs') ? 'echecsAvantEnvoi' : 'echecs';
         e.ligne(`const ${this.echecs} = serveur.echecs();`);
       }
-      this.ecrireActions(e, fonction.actions, locales, modifiees(fonction.actions));
+      if (formulaire.verification) {
+        e.ligne('try {');
+        e.indenter(() => this.ecrireActions(e, fonction.actions, locales, modifiees(fonction.actions)));
+        e.bloc('} finally {', () => e.ligne('reinitialiserVerificationHumaine();'), '}');
+      } else this.ecrireActions(e, fonction.actions, locales, modifiees(fonction.actions));
       this.echecs = undefined;
       for (const id of formulaire.champs) {
         const variable = this.contexte.champs.get(id);
@@ -717,6 +742,8 @@ ${prise}${code}}
   protected calculNatifWeb = true;
 
   fonctionGlobale(f: FonctionRI): string {
+    // « utiliser bibliotheque … depuis web » : la fonction charge la bibliothèque et vérifie ce qu'elle rend.
+    if (f.externe?.web !== undefined) return fonctionBibliothequeJs(f, nomJs, this.chargerBibliotheque(f.externe.web));
     const e = new Ecrivain();
     for (const p of f.parametres) this.contexte.types.set(p.nom, p.type);
     const enPlaceAvant = this.contexte.enPlace;
@@ -749,6 +776,11 @@ ${prise}${code}}
     this.contexte.enPlace = enPlaceAvant;
     this.dansFonctionGlobale = dansFonctionAvant;
     return e.texte();
+  }
+
+  /** Le chargement d'une bibliothèque web : le site statique ne charge qu'une adresse du site (vérifié avant). */
+  protected chargerBibliotheque(adresse: string): string {
+    return chargerDuSiteJs(adresse);
   }
 
   /** La valeur donnée à une liste changée sur place : recopiée, sauf si elle est toute neuve (ou déjà recopiée en la lisant). */
@@ -905,6 +937,9 @@ ${prise}${code}}
         case 'viderChamp':
           e.ligne(`${this.contexte.champs.get(action.id)!} = ${this.contexte.sortes?.get(action.id) === 'case' ? 'false' : "''"};`);
           break;
+        case 'remplirChamp':
+          e.ligne(`${this.contexte.champs.get(action.id)!} = ${departDuChampJs(action.valeur, x(action.valeur), this.contexte.sortes?.get(action.id))};`);
+          break;
         case 'theme':
           e.ligne(`definirTheme(${chaine(action.valeur)});`);
           break;
@@ -952,17 +987,19 @@ ${prise}${code}}
           if (action.mode === 'envoyer') args.push(this.donnees(action.donnees, action.cles, action.source === undefined));
           // « avec id » : l'identifiant de l'élément à lire.
           if (action.mode === 'lireUn') args.push(x(action.donnees[0]));
+          // Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête que lit le serveur.
+          const verification = action.verificationHumaine && action.mode === 'envoyer' ? ", { entetes: { 'x-human-token': jetonVerificationHumaine() } }" : '';
           const appel = `await serveur.${action.mode}(${args.join(', ')}`;
           // La valeur actuelle est gardée si le serveur ne répond pas.
           if (action.resultat !== undefined && this.dansEvenement) {
             // Dans un événement, « la dernière requête gagne » : une réponse lente ne remplace pas une plus récente.
             const n = ++this.dernieres;
             e.ligne(`const derniere${n} = derniereRequete(${chaine(action.resultat)});`);
-            e.ligne(`const reponse${n} = ${appel}, ${nomJs(action.resultat)});`);
+            e.ligne(`const reponse${n} = ${appel}, ${nomJs(action.resultat)}${verification});`);
             e.ligne(`if (!derniere${n}()) return;`);
             e.ligne(`${nomJs(action.resultat)} = reponse${n};`);
-          } else if (action.resultat !== undefined) e.ligne(`${nomJs(action.resultat)} = ${appel}, ${nomJs(action.resultat)});`);
-          else e.ligne(`${appel});`);
+          } else if (action.resultat !== undefined) e.ligne(`${nomJs(action.resultat)} = ${appel}, ${nomJs(action.resultat)}${verification});`);
+          else e.ligne(`${appel}${verification ? `, undefined${verification}` : ''});`);
           // Un envoi refusé arrête la soumission d'un formulaire : ses champs restent remplis.
           // Dans « essayer », un échec arrête le bloc et passe à « si erreur ».
           if (this.essaiEnCours) e.ligne(`if (serveur.echecs() > ${this.essaiEnCours}) return serveur.raison();`);
@@ -1383,7 +1420,7 @@ ${prise}${code}}
       case 'bouton': {
         // Le bouton d'un formulaire l'envoie (Entrée aussi) ; un bouton qui a son propre clic garde son clic.
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
-        return `creer('button', ${objet(commun([['type', envoie ? "'submit'" : "'button'"], ...(nomLu !== undefined ? ([['\'aria-label\'', nomLu]] as [string, string][]) : []), ...this.desactiveJs(noeud)]))}, ${contenu})`;
+        return `creer('button', ${objet(commun([['type', envoie ? "'submit'" : "'button'"], ...(nomLu !== undefined ? ([['\'aria-label\'', nomLu]] as [string, string][]) : []), ...this.desactiveJs(noeud), ...this.enfonceJs(noeud)]))}, ${contenu})`;
       }
       case 'lien': {
         // « lien … vers site » : https, http, mailto et tel tels quels ; un autre schéma, sans adresse ; le reste, une page du site.
@@ -1408,6 +1445,16 @@ ${prise}${code}}
       case 'champ':
         return this.champJs(noeud, commun, objet, contenu);
     }
+  }
+
+  /** « avec enfonce [si …] » : aria-pressed ("true" ou "false"), recalculé à chaque rendu. */
+  protected enfonceJs(noeud: Element): [string, string][] {
+    return noeud.enfonce ? [["'aria-pressed'", noeud.enfonce === true ? "'true'" : `String(Boolean(${conditionJs(noeud.enfonce, this.contexte)}))`]] : [];
+  }
+
+  protected enfonceHtml(noeud: Element, env: Environnement | null): [string, string][] {
+    if (!noeud.enfonce) return [];
+    return [['aria-pressed', noeud.enfonce === true || (env && verifier(noeud.enfonce, env, new Map())) ? 'true' : 'false']];
   }
 
   /** « avec desactive [si …] » : l'attribut disabled, recalculé à chaque rendu. */
@@ -1461,8 +1508,11 @@ ${prise}${code}}
         const premiere = `creer('option', { value: '', selected: ${variable} === '' }, ${saisie?.indiceLangues ? messageEnCode(saisie.indiceLangues, chaine) : chaine(saisie?.indice ?? 'Choisissez…')})`;
         return `creer('label', { class: 'humalis-champ' }, ${libelle}, creer('select', ${objet(liste)}, ${premiere}, ...${parmi}.map((valeur) => creer('option', { value: valeur, selected: ${variable} === valeur }, valeur))))`;
       }
-      case 'texteLong': {
-        const liste = options(commun([['rows', '4']]));
+      case 'texteLong':
+      case 'code': {
+        const code = sorte === 'code';
+        const aide = this.site.langues && messageEnLangues(AIDE_ZONE_DE_CODE, this.site.langues.map((l) => l.code));
+        const liste = options(commun(code ? [['rows', '12'], ["'data-humalis-code'", "'true'"], ['spellcheck', "'false'"], ['autocorrect', "'off'"], ['autocapitalize', "'off'"], ['title', aide ? messageEnCode(aide, chaine) : chaine(AIDE_ZONE_DE_CODE)]] : [['rows', '4']]));
         liste.push(['value', variable], ['oninput', lu]);
         return `creer('label', { class: 'humalis-champ' }, ${libelle}, creer('textarea', ${objet(liste)}))`;
       }
@@ -1704,9 +1754,14 @@ ${prise}${code}}
       ...(noeud.contenu.type === 'variable' ? { variable: this.lu(noeud.contenu.nom) } : {}),
       ...(this.site.langues ? { langues: this.site.langues } : {}),
       ...(noeud.genre === 'audio' || noeud.genre === 'video' ? { audio: this.audioDe(noeud, env) } : {}),
+      ...(noeud.genre === 'vueDocument' ? { relais: this.cheminRelais } : {}),
+      ...(noeud.genre === 'verificationHumaine' && this.site.verification ? { verification: this.site.verification } : {}),
       id: noeud.id,
     };
   }
+
+  /** La page relais des « vue document … avec scripts » : à côté des pages du site statique (toutes au même niveau). */
+  protected cheminRelais = CHEMIN_RELAIS;
 
   /** Un audio : un fichier local est copié dans audio/ ; les textes sont fixes ou calculés par le script. */
   protected audioDe(noeud: Extract<NoeudVue, { type: 'widget' }>, env: Environnement): NonNullable<AideWidget['audio']> {
@@ -1943,6 +1998,8 @@ ${prise}${code}}
       }
       case 'texteLong':
         return `<label class="humalis-champ">${libelle}<textarea${attributs(options([['rows', '4'], ...base]))}>${typeof depart === 'string' ? echapperTexte(depart) : ''}</textarea></label>`;
+      case 'code':
+        return `<label class="humalis-champ">${libelle}<textarea${attributs(options([['rows', '12'], ['data-humalis-code', 'true'], ['spellcheck', 'false'], ['autocorrect', 'off'], ['autocapitalize', 'off'], ['title', AIDE_ZONE_DE_CODE], ...base]))}>${typeof depart === 'string' ? echapperTexte(depart) : ''}</textarea></label>`;
       default: {
         const genre = this.genreChamp(noeud) ?? TYPES_SAISIE[sorte];
         const liste = options([...base, ['type', genre?.type], ['autocomplete', genre?.autocomplete], ['value', typeof depart === 'string' && depart !== '' ? depart : undefined]]);
@@ -1987,7 +2044,7 @@ ${prise}${code}}
         return `<p${commun()}>${contenu}</p>`;
       case 'bouton': {
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
-        return `<button${commun([['type', envoie ? 'submit' : 'button'], ...(nomLuHtml !== undefined ? ([['aria-label', nomLuHtml]] as [string, string][]) : []), ...this.desactiveHtml(noeud, env)])}>${contenu}</button>`;
+        return `<button${commun([['type', envoie ? 'submit' : 'button'], ...(nomLuHtml !== undefined ? ([['aria-label', nomLuHtml]] as [string, string][]) : []), ...this.desactiveHtml(noeud, env), ...this.enfonceHtml(noeud, env)])}>${contenu}</button>`;
       }
       case 'lien': {
         // Les mêmes valeurs que le script, calculées à la compilation.

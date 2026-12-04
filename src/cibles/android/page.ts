@@ -1132,7 +1132,9 @@ export class GenerateurPage implements HoteActions {
     const genre = valeur('style') === 'secondaire' || valeur('variante') === 'secondaire' ? 'OutlinedButton' : 'Button';
     // « bouton "E" avec description "Ouvrir le profil" » : TalkBack lit la description au lieu du texte.
     const r = noeud.reglages;
-    const nomLu = r?.description !== undefined ? `.semantics { contentDescription = ${this.enLangues(r.description, r.descriptionLangues)} }` : '';
+    const nomLu = (r?.description !== undefined ? `.semantics { contentDescription = ${this.enLangues(r.description, r.descriptionLangues)} }` : '')
+      // « avec enfonce si … » : TalkBack annonce « sélectionné ».
+      + (noeud.enfonce !== undefined ? `.semantics { selected = ${noeud.enfonce === true ? 'true' : this.valeurs.b(noeud.enfonce)} }` : '');
     e.bloc(`${genre}(onClick = {${action ? ` ${action} ` : ''}}${parametre(desactive)}${parametre(couleurs)}${parametre(forme)}${parametre(bordure)}${parametre(modificateur(modificateurs(options, 'bouton', css) + nomLu))}) {`, () => {
       if (icone) {
         e.ligne(this.icone(icone));
@@ -1186,7 +1188,8 @@ export class GenerateurPage implements HoteActions {
       ...suivies.filter((s) => s.pause === undefined).map((s) => `portee.launch { ${s.fonction.nom}() }`),
       ...(suivies.some((s) => s.pause !== undefined) ? [`frappes${majuscule(v)}++`] : []),
     ];
-    const changer = `{ ${v} = it${apres.map((a) => `; ${a}`).join('')} }`;
+    // « champ code » : une tabulation tapée (clavier branché) devient quatre espaces.
+    const changer = `{ ${v} = it${sorte === 'code' ? '.replace("\\t", "    ")' : ''}${apres.map((a) => `; ${a}`).join('')} }`;
     const desactive = noeud.desactive === true ? 'enabled = false, ' : noeud.desactive ? `enabled = !(${this.valeurs.b(noeud.desactive)}), ` : '';
     const libelle = this.valeurs.t(noeud.contenu);
     const m = modificateurs(noeud.options, 'champ', this.css(noeud.classes, 'autre'));
@@ -1230,8 +1233,10 @@ export class GenerateurPage implements HoteActions {
           `label = { Text(${libelle}) }`,
           ...(indice ? [`placeholder = { Text(${indice}) }`] : sorte === 'date' ? ['placeholder = { Text("AAAA-MM-JJ") }'] : sorte === 'heure' ? ['placeholder = { Text("HH:MM") }'] : []),
           ...(clavier ? [`keyboardOptions = KeyboardOptions(keyboardType = ${clavier})`] : []),
+          // « champ code » : chasse fixe, ni correction ni majuscule.
+          ...(sorte === 'code' ? ['keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)', 'textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace)'] : []),
           ...(sorte === 'motDePasse' ? ['visualTransformation = PasswordVisualTransformation()'] : []),
-          sorte === 'texteLong' ? 'minLines = 3' : 'singleLine = true',
+          sorte === 'texteLong' ? 'minLines = 3' : sorte === 'code' ? 'minLines = 8' : 'singleLine = true',
         ];
         e.ligne(`OutlinedTextField(${v}, ${changer}, ${desactive}${reglages.join(', ')}, modifier = Modifier.fillMaxWidth()${m})`);
       }
@@ -1320,6 +1325,17 @@ export class GenerateurPage implements HoteActions {
         const suivi = appels.length > 0 ? `, quandAdresseChange = { nouvelleAdresse -> portee.launch { ${appels.join('; ')} } }` : '';
         const nom = noeud.reglages.description ? this.enLangues(noeud.reglages.description, noeud.reglages.descriptionLangues) : '"Page web"';
         e.ligne(`VueWebHumalis(adresse = ${this.valeurs.t(contenu)}, description = ${nom}, modifier = Modifier.fillMaxWidth()${taille}${autres}${suivi})`);
+        return;
+      }
+      case 'verificationHumaine':
+        return this.refuser('« verification humaine » : le contrôle anti-robots est celui d’un site, il n’existe pas dans une application Android');
+      case 'vueDocument': {
+        // WebView sans réseau (VueWeb.kt) : une hauteur fixe, ou celle de l'écran (« hauteur ecran »).
+        const ecranEntier = noeud.options.some((o) => o.nom === 'hauteur' && o.valeur === 'ecran');
+        const autres = modificateurs(noeud.options.filter((o) => o.nom !== 'hauteur'), 'bloc', this.css(noeud.classes, 'autre'));
+        const taille = ecranEntier ? '.height(LocalConfiguration.current.screenHeightDp.dp)' : '.height(480.dp)';
+        const nom = noeud.reglages.description ? this.enLangues(noeud.reglages.description, noeud.reglages.descriptionLangues) : '"Aperçu"';
+        e.ligne(`VueDocumentHumalis(contenu = ${this.valeurs.t(contenu)}, description = ${nom}, scripts = ${noeud.reglages.scripts ? 'true' : 'false'}, modifier = Modifier.fillMaxWidth()${taille}${autres})`);
         return;
       }
       case 'audio':
@@ -1603,6 +1619,7 @@ export const IMPORTS = [
   'androidx.compose.ui.semantics.*',
   'androidx.compose.ui.text.font.FontFamily',
   'androidx.compose.ui.text.font.FontWeight',
+  'androidx.compose.ui.text.input.KeyboardCapitalization',
   'androidx.compose.ui.text.input.KeyboardType',
   'androidx.compose.ui.text.input.PasswordVisualTransformation',
   'androidx.compose.ui.text.style.TextAlign',

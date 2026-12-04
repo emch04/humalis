@@ -498,3 +498,13 @@ html[data-theme=clair] .cible-code{color:#5c7a00}
 @media(max-width:900px){.appli-carte{grid-template-columns:1fr}}
 /* Signaler un problème : le titre, le formulaire et la note, au centre de la page. */
 .signaler-intro{display:flex!important;flex-direction:column;align-items:center;text-align:center}.signaler-intro h1,.signaler-intro p{margin-inline:auto!important;text-align:center}.signaler-section{display:flex!important;flex-direction:column;align-items:center;gap:18px;padding-bottom:96px}.signaler-section>*{width:100%;max-width:640px}.signaler-section>p{color:var(--muted);font-size:14px;text-align:center;margin:0}
+/* Le bac à sable écrit en Humalis : la zone de code (champ code), l'aperçu (vue document) et les messages. */
+.bac-editeur label.humalis-champ{display:flex;flex-direction:column;flex:1;margin:0;gap:0;padding:12px 16px 0;font:600 12px/1.4 'JetBrains Mono',ui-monospace,monospace;color:#9ca09a}
+.bac-editeur textarea.bac-source{flex:1;margin:12px -16px 0;width:calc(100% + 32px);box-sizing:border-box;border:0;border-top:1px solid #2a2c2c;border-radius:0;padding:16px;background:#0e0f10;color:#e9ecef;font:14px/1.7 'JetBrains Mono',ui-monospace,monospace;white-space:pre;resize:vertical}
+.bac-resultat .humalis-vue-document{flex:1;margin:0;min-height:540px}
+.bac-resultat .humalis-vue-document-cadre{border:0;border-radius:0;min-height:540px}
+.bac-messages{display:flex;flex-direction:column;padding-bottom:8px}
+.bac-message{margin:0;padding:4px 16px;font-size:14px;color:var(--muted)}
+.bac-messages .bac-message.bac-erreur{color:#ff8a80}
+html[data-theme=clair] .bac-messages .bac-message.bac-erreur{color:#b3261e}
+.signaler .humalis-verification{min-height:65px}

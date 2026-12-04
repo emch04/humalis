@@ -261,6 +261,12 @@ export class EcrivainActions {
         if (champ) e.ligne(`${champ.variable} = ${champ.sorte === 'case' ? 'false' : '""'}`);
         return;
       }
+      case 'remplirChamp': {
+        // « remplir champ … avec … » : comme une valeur de départ (« avec valeur »).
+        const champ = this.v.portee.champs.get(a.id);
+        if (champ) e.ligne(`${champ.variable} = ${champ.sorte === 'case' ? `vrai(${this.v.x(a.valeur)})` : this.v.t(a.valeur)}`);
+        return;
+      }
       case 'navigation':
         return this.navigation(e, a);
       case 'filtre': {

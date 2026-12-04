@@ -11,6 +11,17 @@
 export type AutresLangues = { es: string; pt: string; sw: string; ln: string };
 
 export const AUTRES_LANGUES: Record<string, AutresLangues> = {
+  'Tab : quatre espaces. Échap puis Tab : quitter le champ.': {
+    es: 'Tab: cuatro espacios. Esc y después Tab: salir del campo.',
+    pt: 'Tab: quatro espaços. Esc e depois Tab: sair do campo.',
+    sw: 'Tab: nafasi nne. Esc kisha Tab: kutoka kwenye sehemu hii.',
+    ln: 'Tab: bisika minei. Esc sima Tab: kobima na esika oyo.',
+  },
+  'Vérification anti-robots': { es: 'Verificación antirrobots', pt: 'Verificação anti-robôs', sw: 'Ukaguzi wa kuzuia roboti', ln: 'Botala ete ozali moto' },
+  'La vérification anti-robots n’est pas réglée : ce formulaire ne peut pas partir.': { es: 'La verificación antirrobots no está configurada: este formulario no se puede enviar.', pt: 'A verificação anti-robôs não está configurada: este formulário não pode ser enviado.', sw: 'Ukaguzi wa kuzuia roboti haujawekwa: fomu hii haiwezi kutumwa.', ln: 'Botala ete ozali moto ebongisami te : formulaire oyo ekoki kokende te.' },
+  'Le contrôle anti-robots n’a pas pu se charger. Rechargez la page.': { es: 'No se ha podido cargar la verificación antirrobots. Recargue la página.', pt: 'Não foi possível carregar a verificação anti-robôs. Recarregue a página.', sw: 'Ukaguzi wa kuzuia roboti haukuweza kupakia. Pakia ukurasa upya.', ln: 'Botala ete ozali moto ekoki kofungwama te. Fungola lokasa lisusu.' },
+  'Faites la vérification anti-robots avant d’envoyer le formulaire.': { es: 'Haga la verificación antirrobots antes de enviar el formulario.', pt: 'Faça a verificação anti-robôs antes de enviar o formulário.', sw: 'Kamilisha ukaguzi wa kuzuia roboti kabla ya kutuma fomu.', ln: 'Sala botala ete ozali moto liboso ya kotinda formulaire.' },
+  'enfoncé': { es: 'pulsado', pt: 'premido', sw: 'imebonyezwa', ln: 'ebetami' },
   'Réessayer': { es: 'Reintentar', pt: 'Tentar novamente', sw: 'Jaribu tena', ln: 'Meka lisusu' },
   "Le serveur n'a pas répondu. Réessayez dans un instant.": {
     es: 'El servidor no ha respondido. Inténtelo de nuevo en un momento.',

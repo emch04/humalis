@@ -7,6 +7,8 @@
  */
 
 import { CARTE_CSS } from './carte.js';
+import { CSS_VUE_DOCUMENT } from '../commun/vue-document.js';
+import { CSS_VERIFICATION } from '../commun/verification-humaine.js';
 
 const BASE: Record<string, string> = {
   carte: CARTE_CSS,
@@ -64,6 +66,11 @@ button.humalis-etoile { cursor: pointer; }
 .humalis-fichier-erreur[hidden] { display: none; }`,
   qr: `.humalis-qr { display: inline-block; padding: 0.75rem; background: #ffffff; border-radius: 0.5rem; line-height: 0; }
 .humalis-qr svg { display: block; }`,
+  'vue-document': CSS_VUE_DOCUMENT,
+  // « champ code » et « avec enfonce » : seulement quand une page s'en sert (voir PRESENCES).
+  'zone-de-code': `.humalis-champ textarea[data-humalis-code] { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.9375em; line-height: 1.5; tab-size: 4; white-space: pre; overflow-wrap: normal; overflow-x: auto; }`,
+  'bouton-enfonce': `button[data-humalis][aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }`,
+  verification: CSS_VERIFICATION,
   'vue-web': `.humalis-vue-web { display: flex; flex-direction: column; gap: 0.5rem; margin: 1rem 0; min-height: 24rem; }
 .humalis-vue-web-cadre { flex: 1; width: 100%; min-height: 24rem; border: 1px solid rgb(138 138 144 / 0.5); border-radius: 0.5rem; background: #ffffff; }
 .humalis-vue-web-lien { align-self: flex-start; }`,
@@ -105,9 +112,16 @@ export function cssSautsDeLigne(application: unknown): string {
   return JSON.stringify(application).includes('\\n') ? '\np, h1, h2, h3, h4, h5, h6, .humalis-message { white-space: pre-line; }\n' : '';
 }
 
+/** Les règles qui ne suivent pas une classe « humalis-… » : ce qui, dans le code produit, dit qu'elles servent. */
+const PRESENCES: Record<string, RegExp> = {
+  'zone-de-code': /data-humalis-code/,
+  // « avec enfonce » (pas l'œil d'un mot de passe, qui a ses propres règles).
+  'bouton-enfonce': /aria-pressed="|'aria-pressed': (?:String\(|'true')/,
+};
+
 export function cssElements(codes: string[]): string {
   const regles = Object.entries(BASE)
-    .filter(([nom]) => codes.some((c) => new RegExp(`humalis-${nom}\\b`).test(c) || (nom === 'mot-de-passe' && (c.includes('<MotDePasse') || /\btype(="|: ')password\b/.test(c)))))
+    .filter(([nom]) => codes.some((c) => (PRESENCES[nom] ? PRESENCES[nom].test(c) : new RegExp(`humalis-${nom}\\b`).test(c)) || (nom === 'mot-de-passe' && (c.includes('<MotDePasse') || /\btype(="|: ')password\b/.test(c)))))
     .map(([, css]) => css);
   return regles.length === 0 ? '' : `\n/* Les éléments d'écran utilisés par cette application. */\n${regles.join('\n')}\n`;
 }

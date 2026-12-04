@@ -97,7 +97,7 @@ import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnAperc
 import { verifierCarte, verifierMarqueur } from './carte.js';
 import { JeuxDeLaPage, MOUVEMENTS, sceneDuTest, TYPE_POINT } from './jeux.js';
 import { normaliserCarteGraphique, verifierBoucleCarteGraphique, verifierCarteGraphique, type HoteNoyau } from './gpu.js';
-import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierVueWeb, verifierPrioritairesDeLaPage, verifierGraphique, verifierDossiersMedias } from './medias.js';
+import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierVueWeb, verifierVueDocument, verifierPrioritairesDeLaPage, verifierGraphique, verifierDossiersMedias } from './medias.js';
 import { DEVISES } from '../cibles/format.js';
 import { COULEURS_CSS } from '../cibles/web/styles.js';
 import { analyserServeur, droitsDeRoute, adresseNormalisee, type Droits } from './serveur.js';
@@ -234,6 +234,8 @@ export interface ResultatAnalyse {
   reglesOperations: Map<Suppression | Modification, RegleSource>;
   /** Les requêtes qui lisent un seul élément par son identifiant (« avec id » d'une page à paramètre). */
   lecturesUn: Set<Requete>;
+  /** Les envois vers une route « avec verification humaine » : la page y joint le jeton du contrôle. */
+  requetesVerifiees: Set<Requete>;
   /** Le format français d'un « {…} » de texte : un nombre, la date d'un champ du serveur (F1), ou une devise (L6). */
   formats: Map<PartieChaine, 'nombre' | 'date' | 'depuis' | 'dateLongue' | 'lettres' | 'FC' | 'EUR' | 'USD' | 'Ko' | 'Mo'>;
   /** « {x en lettres avec majuscule} » : la première lettre du résultat. */
@@ -361,7 +363,7 @@ interface Liens {
   comptes: { invitations: boolean; oublie: boolean; inscription?: boolean };
   /** « fidelite par … de … : » dans le serveur du fichier. */
   fidelite?: Fidelite;
-  routes: Map<string, { adresse: string; donnee: Donnee; droits: Droits }>;
+  routes: Map<string, { adresse: string; donnee: Donnee; droits: Droits; verificationHumaine?: boolean }>;
   /** Plusieurs services : le service de chaque route, et leurs noms. */
   servicesDesRoutes?: Map<string, string>;
   services?: string[];
@@ -509,6 +511,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     unitesAffichees: new Map(),
     mesuresAffichees: new Map(),
     fonctionsQuiAttendent: new Set(),
+    requetesVerifiees: new Set(),
     bouclesDeCanal: new Set(),
     fonctionsLancees: new Set(),
     fermeturesDeCanal: new Set(),
@@ -574,7 +577,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     for (const donnee of serveur.donnees) liens.donnees.set(donnee.nom, donnee);
     for (const route of serveur.routes) {
       const donnee = liens.donnees.get(route.regles[0]?.donnee ?? '');
-      if (donnee) liens.routes.set(adresseNormalisee(route.adresse), { adresse: route.adresse, donnee, droits: droitsDeRoute(route) });
+      if (donnee) liens.routes.set(adresseNormalisee(route.adresse), { adresse: route.adresse, donnee, droits: droitsDeRoute(route), ...(route.regles.some((r) => r.verificationHumaine) ? { verificationHumaine: true } : {}) });
     }
   }
 
@@ -628,7 +631,8 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   }
   // Une fonction qui en appelle une qui attend attend à son tour (son appel est attendu) : connu avant les pages, qui ne l'appellent que dans un événement.
   for (const info of fonctions.values()) {
-    if (info.definition.calculNatif) resultat.fonctionsQuiAttendent.add(info.definition.nom);
+    // Le calcul sur la carte graphique, et une bibliothèque web (chargée au premier appel) : l'appel attend.
+    if (info.definition.calculNatif || info.definition.externe?.web !== undefined) resultat.fonctionsQuiAttendent.add(info.definition.nom);
   }
   const appelees = new Map([...fonctions.values()].map((info) => [info.definition.nom, nomsAppeles(info.definition.corps)]));
   for (let change = true; change; ) {
@@ -756,6 +760,7 @@ const NOMS_ACTIONS: Record<string, string> = {
   changerTexte: 'changer texte',
   changerTheme: 'changer theme',
   viderChamp: 'vider champ',
+  remplirChamp: 'remplir champ',
 };
 
 const NOMS_OPERATEURS: Record<string, string> = {
@@ -782,6 +787,11 @@ class AnalysePage {
   private ligneNomUtilisateur?: number;
   /** Le formulaire dont on analyse le bloc, s'il y en a un. */
   private formulaireOuvert?: Formulaire;
+  /** « verification humaine » : la ligne du contrôle de la page (un seul), et les lignes où son jeton est lu. */
+  private verificationHumaine?: number;
+  private readonly jetonsVerification: number[] = [];
+  /** Les envois vers une route qui exige le contrôle : la page doit l'avoir. */
+  private readonly envoisVerifies: number[] = [];
   /** Les formulaires déjà vus (nom → ligne), et l'événement « est soumis » de chacun (identifiant → ligne). */
   private readonly formulairesVus = new Map<string, number>();
   private readonly soumissions = new Map<string, number>();
@@ -1092,6 +1102,11 @@ class AnalysePage {
       if (valeur) this.typeDe(valeur);
     }
     this.verifierEtatsRequetes();
+    // « jeton = verification humaine » : le jeton vient du contrôle de cette page.
+    if (this.verificationHumaine === undefined) {
+      for (const ligne of new Set(this.jetonsVerification)) this.erreur('« verification humaine » lit le jeton du contrôle anti-robots : ajoutez « verification humaine » dans un formulaire de cette page.', ligne);
+      for (const ligne of new Set(this.envoisVerifies)) this.erreur('cette route demande la vérification humaine : ajoutez « verification humaine » au formulaire de cette page, avant son bouton.', ligne);
+    }
     verifierDefilementsDeLaPage(this.defilements, this.signaler());
     verifierPrioritairesDeLaPage(this.prioritaires, this.signaler());
     this.finInteractions();
@@ -2354,6 +2369,10 @@ class AnalysePage {
       if (element.element !== 'bouton' && element.element !== 'champ') this.erreur(`« avec desactive » s'applique à un bouton ou à un champ, pas à un ${element.element}.`, element.ligne);
       if (element.desactive !== true) this.comparaison(element.desactive);
     }
+    if (element.enfonce !== undefined) {
+      if (element.element !== 'bouton') this.erreur(`« avec enfonce » s'applique à un bouton, pas à un ${element.element}.`, element.ligne);
+      if (element.enfonce !== true) this.comparaison(element.enfonce);
+    }
     // « avec style "allume" si nuit » : la condition se vérifie comme celle de « avec desactive si … ».
     for (const { si } of element.stylesSi ?? []) this.comparaison(si);
     // « progression lus avec maximum serie.tomes » : un nombre lu dans une valeur, pour une progression seulement.
@@ -2392,6 +2411,12 @@ class AnalysePage {
     if (element.element === 'audio') verifierAudio(element, this.signaler());
     if (element.element === 'video') verifierVideo(element, this.signaler());
     if (element.element === 'vueWeb') verifierVueWeb(element, this.signaler());
+    if (element.element === 'vueDocument') verifierVueDocument(element, this.signaler());
+    if (element.element === 'verificationHumaine') {
+      if (!this.formulaireOuvert) this.erreur('« verification humaine » se place dans un formulaire, avant son bouton : le formulaire ne part qu’une fois le contrôle fait.', element.ligne);
+      if (this.verificationHumaine !== undefined) this.erreur(`une seule « verification humaine » par page (la première est ligne ${this.verificationHumaine}).`, element.ligne);
+      else this.verificationHumaine = element.ligne;
+    }
     if (element.element === 'marqueur') verifierMarqueur(element, this.pileBlocs.some((b) => b.genre === 'carte'), this.signaler());
     this.optionsDeChamp(element);
     // « avec raccourci "controle+k" » : la touche clique le bouton ou le lien, ou met le focus dans le champ.
@@ -2740,6 +2765,11 @@ class AnalysePage {
 
       case 'viderChamp':
         this.typeDe(action.arguments[0]);
+        return;
+
+      case 'remplirChamp':
+        this.typeDe(action.arguments[0]);
+        this.typeDe(action.arguments[1]);
         return;
 
       case 'changerTheme': {
@@ -3431,6 +3461,9 @@ class AnalysePage {
       case 'ThemeSombre':
       case 'ThemeAutomatique':
         return BOOLEEN;
+      case 'JetonVerification':
+        this.jetonsVerification.push(expression.ligne);
+        return TEXTE;
       case 'ValeurSalon':
         return this.valeurSalon(expression);
       case 'ValeurJeu':
@@ -3507,7 +3540,8 @@ class AnalysePage {
     const info = this.fonctions.get(appel.nom);
     // Une fonction qui attend (un canal, une tâche, une durée) : appelée dans un événement, jamais dans ce que la page affiche.
     if (info && this.contexteActuel === 'vue' && !this.dansProgramme && !this.fonctionOuverte && this.resultat.fonctionsQuiAttendent.has(appel.nom)) {
-      this.erreur(`« ${appel.nom} » attend (un canal, une tâche ou une durée) : appelez-la dans un événement, et gardez son résultat dans une variable que la page affiche.`, appel.ligne);
+      if (info.definition.externe?.web !== undefined) this.erreur(`« ${appel.nom} » vient de la bibliothèque web « ${info.definition.externe.bibliotheque} », qui se charge pendant qu'on l'attend : appelez-la dans un événement, et gardez son résultat dans une variable que la page affiche.`, appel.ligne);
+      else this.erreur(`« ${appel.nom} » attend (un canal, une tâche ou une durée) : appelez-la dans un événement, et gardez son résultat dans une variable que la page affiche.`, appel.ligne);
     }
     // Une fonction sans nom donnée à une fonction qui l'attend reçoit les types que celle-ci déclare.
     const types = appel.arguments.map((a, i) => {
@@ -4981,7 +5015,19 @@ class AnalysePage {
       return;
     }
 
+    // « avec verification humaine » sur la route : la page joint d'elle-même le jeton du contrôle. Sinon, un jeton
+    // envoyé dans un champ ne serait vérifié par personne.
+    const jeton = requete.donnees.some((d) => d.type === 'JetonVerification');
+    if (envoi && route.verificationHumaine) {
+      this.resultat.requetesVerifiees.add(requete);
+      this.envoisVerifies.push(requete.ligne);
+      if (jeton) this.erreur(`la route « ${route.adresse} » demande la vérification humaine : la page joint le jeton d’elle-même. Retirez « verification humaine » de cet envoi.`, requete.ligne);
+    } else if (envoi && jeton) {
+      this.avertissement(`la route « ${route.adresse} » ne vérifie pas le jeton de « verification humaine » : ajoutez « avec verification humaine » à sa règle de création (… peut creer ${route.donnee.nom} avec verification humaine).`, requete.ligne);
+    }
+
     requete.donnees.forEach((donnee, i) => {
+      if (donnee.type === 'JetonVerification' && route.verificationHumaine) return;
       // « avec nom = client » : le nom donné passe avant celui de la variable.
       const cle = requete.cles?.[i] ?? (donnee.type === 'Champ' ? simplifier(donnee.nom) : donnee.type === 'Reference' ? donnee.nom : undefined);
       if (cle !== undefined) this.verifierChampEnvoye(route, cle, donnee, types[i], requete.ligne);

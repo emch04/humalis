@@ -27,7 +27,8 @@ export interface Programme {
   iconesDessinees?: IconeDessinee[];
   /** « barre laterale avec style "x" : » : la barre latérale écrite comme une page. */
   barreDessinee?: Disposition;
-  donneesFichiers: { nom: string; chemin: string; ligne: number }[];
+  /** « utiliser donnees … » (CSV, JSON) ; avec `texte`, « utiliser texte … » : le fichier tel quel, en texte. */
+  donneesFichiers: { nom: string; chemin: string; ligne: number; texte?: true }[];
   /** Les variables déclarées en haut du fichier (« avec partagee »). */
   partages: DeclarationVariable[];
   /** Les « utiliser module … depuis … » (JavaScript) et « utiliser composant … sur apple … » (vues natives). */
@@ -139,10 +140,15 @@ export interface DefinitionFonction {
   corps: Instruction[];
   /** Les nuanceurs d'une fonction, par plateforme. */
   calculNatif?: import('./calcul-natif.js').CalculNatif;
-  /** « utiliser bibliotheque "m" : fonction … depuis "cbrt" » : une fonction C, sans corps (pour C et carte). */
+  /**
+   * « utiliser bibliotheque "m" : fonction … depuis "cbrt" » : une fonction C, sans corps (pour C et carte).
+   * Avec `web` : « utiliser bibliotheque "compilateur" depuis web "/navigateur.js" : » : une fonction d'une bibliothèque
+   * JavaScript, chargée par la page au premier appel (web, site statique, bureau) ; `web` est son adresse.
+   */
   externe?: { symbole: string } & (
-    | { bibliotheque: string; fichier?: never }
-    | { bibliotheque?: never; fichier: SourceC }
+    | { bibliotheque: string; fichier?: never; web?: never }
+    | { bibliotheque?: never; fichier: SourceC; web?: never }
+    | { bibliotheque: string; web: string; fichier?: never }
   );
   ligne: number;
 }
@@ -752,6 +758,8 @@ export interface Regle {
   si?: ConditionRegle;
   /** « seul son auteur peut modifier note » : la règle vaut pour les fiches que la personne a créées. */
   auteur?: boolean;
+  /** « tout le monde peut creer message avec verification humaine » : la création demande le jeton du contrôle anti-robots. */
+  verificationHumaine?: boolean;
   ligne: number;
 }
 
@@ -1743,7 +1751,11 @@ export type NomElement =
   | 'selecteurLangue'
   | 'signature'
   /** « vue web "https://…" » : la page d'un autre site, dans l'application. */
-  | 'vueWeb';
+  | 'vueWeb'
+  /** « vue document modele » : un document écrit par le programme, dans un cadre isolé. */
+  | 'vueDocument'
+  /** « verification humaine » : le contrôle anti-robots d'un formulaire, du fournisseur choisi au déploiement. */
+  | 'verificationHumaine';
 
 /**
  * La sorte d'un champ : « champ email "…" », « case a cocher "…" »,
@@ -1759,6 +1771,8 @@ export type SorteChamp =
   | 'heure'
   | 'motDePasse'
   | 'texteLong'
+  /** « champ code » : plusieurs lignes, chasse fixe, Tab écrit quatre espaces. */
+  | 'code'
   | 'adresseWeb'
   | 'case'
   | 'choix'
@@ -1909,6 +1923,8 @@ export interface Element {
   annonce?: boolean;
   /** « avec desactive » (toujours) ou « avec desactive si panier est vide » : on voit le bouton, on ne peut pas cliquer. */
   desactive?: Test | true;
+  /** « avec enfonce si gras » : un bouton à deux états, enfoncé quand la condition est vraie ; `true` : toujours. */
+  enfonce?: Test | true;
   /** « avec style "allume" si nuit » : des classes qui ne s'appliquent que si la condition est vraie. */
   stylesSi?: { classes: string[]; si: Test }[];
   /** « fichier "Choisir" dans photo accepte images avec maximum 5 Mo » : le choix d'un fichier. */
@@ -1983,6 +1999,7 @@ export type NomAction =
   | 'changerTexte'
   | 'changerTheme'
   | 'viderChamp'
+  | 'remplirChamp'
   | 'afficherErreur';
 
 export interface Action {
@@ -2166,6 +2183,7 @@ export type Expression =
   | OperationTexte
   | Remplacement
   | MouvementReduit
+  | JetonVerification
   | ThemeSombre
   | ThemeAutomatique
   | Rien
@@ -2457,6 +2475,12 @@ export interface LitteralFiche {
 /** « rien » : pas encore de valeur (un produit pas encore lu sur le serveur). */
 export interface Rien {
   type: 'Rien';
+  ligne: number;
+}
+
+/** « jeton = verification humaine » : le jeton que le contrôle anti-robots de la page a donné (vide sans contrôle fait). */
+export interface JetonVerification {
+  type: 'JetonVerification';
   ligne: number;
 }
 

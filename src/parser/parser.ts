@@ -625,6 +625,19 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
       continue;
     }
 
+    // « utiliser texte "conditions" depuis "./conditions.txt" » : un fichier texte lu à la compilation, tel quel.
+    if (flux.verifier('MOT_CLE', 'utiliser') && estLeMot(flux.regarder(1), 'texte') && flux.regarder(2).type === 'CHAINE') {
+      const debut = flux.avancer();
+      flux.avancer();
+      const nom = flux.attendre('CHAINE', undefined, 'le nom du texte entre guillemets').valeur;
+      if (!estLeMot(flux.actuel(), 'depuis')) throw new ErreurSyntaxique('écrivez « depuis » puis le chemin du fichier texte : utiliser texte "conditions" depuis "./conditions.txt".', debut.ligne);
+      flux.avancer();
+      const chemin = flux.attendre('CHAINE', undefined, 'le chemin du fichier texte entre guillemets').valeur;
+      donneesFichiers.push({ nom, chemin, ligne: debut.ligne, texte: true });
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
     if (flux.verifier('MOT_CLE', 'utiliser') && estLeMot(flux.regarder(1), 'donnees')) {
       const debut = flux.avancer();
       flux.avancer();
@@ -2020,6 +2033,14 @@ function analyserRegle(flux: FluxTokens, avecRoles = false): Regle | ActionServe
     flux.avancer();
     return { type: 'Regle', qui, actions, donnee, si: analyserConditionRegle(flux), ligne: debut.ligne };
   }
+  // « … peut creer message avec verification humaine » : la création demande le jeton du contrôle anti-robots.
+  if (estLeMot(flux.actuel(), 'avec') && estLeMot(flux.regarder(1), 'verification') && estLeMot(flux.regarder(2), 'humaine')) {
+    if (!actions.includes('creer')) throw new ErreurSyntaxique(`« avec verification humaine » protège une création : ${mots.join(' ')} peut creer ${donnee} avec verification humaine`, debut.ligne);
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    return { type: 'Regle', qui, actions, donnee, verificationHumaine: true, ligne: debut.ligne };
+  }
   // « par identifiant » : une fiche à la fois, jamais la liste.
   if (!estLeMot(flux.actuel(), 'par')) return { type: 'Regle', qui, actions, donnee, ligne: debut.ligne };
   flux.avancer();
@@ -2768,6 +2789,15 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     return { type: 'Action', action: 'viderChamp', arguments: [analyserOperande(flux)], ligne: debut.ligne };
   }
 
+  // « remplir champ "Adresse" avec habituelle » : écrit une valeur dans un champ (en face de « vider champ »).
+  if (estLeMot(flux.actuel(), 'remplir') && estLeMot(flux.regarder(1), 'champ') && flux.regarder(2).type === 'CHAINE') {
+    const debut = flux.avancer();
+    const champ = analyserOperande(flux);
+    if (!estLeMot(flux.actuel(), 'avec')) throw new ErreurSyntaxique('écrivez « avec » puis la valeur : remplir champ "Adresse" avec habituelle.', debut.ligne);
+    flux.avancer();
+    return { type: 'Action', action: 'remplirChamp', arguments: [champ, analyserExpression(flux)], ligne: debut.ligne };
+  }
+
   // « changer theme par sombre » : le choix clair ou sombre du visiteur.
   if (estChangerTheme(flux)) {
     return analyserChangerTheme(flux);
@@ -2832,6 +2862,12 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     flux.avancer();
     flux.avancer();
     return analyserElement(flux, { element: 'selecteurLangue', ligne: ligneEcran });
+  }
+  // « verification humaine » en tête de ligne, seule ou suivie de « avec » : le contrôle anti-robots d'un formulaire.
+  if (estLeMot(flux.actuel(), 'verification') && estLeMot(flux.regarder(1), 'humaine') && (['FIN_LIGNE', 'FIN_FICHIER', 'DEDENT'].includes(flux.regarder(2).type) || estLeMot(flux.regarder(2), 'avec'))) {
+    flux.avancer();
+    flux.avancer();
+    return analyserElement(flux, { element: 'verificationHumaine', ligne: ligneEcran });
   }
   const elementEcran = lireElementEcran(flux);
   if (elementEcran) return analyserElement(flux, { element: elementEcran, ligne: ligneEcran });
@@ -3151,6 +3187,7 @@ const SORTES_CHAMP: [string[], SorteChamp][] = [
   [['motdepasse'], 'motDePasse'],
   [['texte', 'long'], 'texteLong'],
   [['textelong'], 'texteLong'],
+  [['code'], 'code'],
   [['adresse', 'web'], 'adresseWeb'],
   [['adresseweb'], 'adresseWeb'],
   [['email'], 'email'],
@@ -3304,7 +3341,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   }
   // « chargement » seul est un indicateur sans texte.
   let contenu: Expression = iconeSeule !== undefined ? { type: 'Chaine', parties: [], ligne: debut.ligne } :
-    (debut.valeur === 'chargement' && !commenceUneValeur(flux.actuel())) || debut.valeur === 'selecteurLangue'
+    (debut.valeur === 'chargement' && !commenceUneValeur(flux.actuel())) || debut.valeur === 'selecteurLangue' || debut.valeur === 'verificationHumaine'
       ? { type: 'Chaine', parties: [], ligne: debut.ligne }
       : analyserExpression(flux);
 
@@ -3343,7 +3380,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   let nom: string | undefined;
   let ancre: string | undefined;
   let nouvelOnglet = false;
-  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'maximumValeur' | 'raccourci' | 'annonce' | 'desactive' | 'stylesSi'> = {};
+  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'maximumValeur' | 'raccourci' | 'annonce' | 'desactive' | 'enfonce' | 'stylesSi'> = {};
   let niveau: number | undefined;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -3414,6 +3451,10 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
         // « avec desactive si panier est vide » : la condition s'arrête au prochain « et », qui ouvre une autre option.
         flux.avancer();
         saisie.desactive = flux.accepter('MOT_CLE', 'si') ? analyserTestCombine(flux, () => false) : true;
+      } else if (option === 'enfonce' || option === 'enfoncee' || option === 'enfonces' || option === 'enfoncees') {
+        // « avec enfonce si gras » : un bouton à deux états ; la condition s'arrête au prochain « et ».
+        flux.avancer();
+        saisie.enfonce = flux.accepter('MOT_CLE', 'si') ? analyserTestCombine(flux, () => false) : true;
       } else if (option === 'annonce' || option === 'annonces') {
         // « avec annonce » : un lecteur d'écran lit ce texte quand il change.
         flux.avancer();
@@ -3458,7 +3499,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
 }
 
 /** Les options d'un élément (« couleur bleu », « nom "…" ») : tout autre nom est un paramètre de page. */
-const NOMS_OPTIONS = new Set([...Object.keys(OPTIONS), 'nom', 'desactive', 'style', 'ancre', 'nouvel', 'obligatoire', 'obligatoires', 'indice', 'indices', 'minimum', 'maximum', 'raccourci', 'annonce']);
+const NOMS_OPTIONS = new Set([...Object.keys(OPTIONS), 'nom', 'desactive', 'enfonce', 'style', 'ancre', 'nouvel', 'obligatoire', 'obligatoires', 'indice', 'indices', 'minimum', 'maximum', 'raccourci', 'annonce']);
 
 function estArgumentPage(flux: FluxTokens): boolean {
   const token = flux.actuel();
@@ -5128,6 +5169,13 @@ function analyserValeur(flux: FluxTokens): Expression {
   if (flux.verifier('MOT_CLE', 'rien')) {
     flux.avancer();
     return { type: 'Rien', ligne: token.ligne };
+  }
+
+  // « jeton = verification humaine » : le jeton du contrôle anti-robots de la page (« verification » seul reste un nom).
+  if (estLeMot(token, 'verification') && estLeMot(flux.regarder(1), 'humaine')) {
+    flux.avancer();
+    flux.avancer();
+    return { type: 'JetonVerification', ligne: token.ligne };
   }
 
   if (flux.verifier('PONCTUATION', '[')) {

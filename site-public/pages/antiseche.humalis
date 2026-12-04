@@ -280,6 +280,22 @@ page "antiseche" a l'adresse "/antiseche" :
                     texte "Vider un champ" en anglais "Clear a field" avec style "aide-besoin"
                     code humalis :
                         vider champ "Nom"
+                bloc avec style "aide-entree" :
+                    texte "Écrire une valeur dans un champ" en anglais "Write a value into a field" avec style "aide-besoin"
+                    code humalis :
+                        remplir champ "Nom" avec "Camille"
+                bloc avec style "aide-entree" :
+                    texte "Une zone de code" en anglais "A code area" avec style "aide-besoin"
+                    code humalis :
+                        champ code "Requête"
+                bloc avec style "aide-entree" :
+                    texte "Un bouton enfoncé" en anglais "A pressed button" avec style "aide-besoin"
+                    code humalis :
+                        bouton "Gras" avec enfonce
+                bloc avec style "aide-entree" :
+                    texte "Un document du programme, isolé" en anglais "A document from the program, isolated" avec style "aide-besoin"
+                    code humalis :
+                        vue document "<p>Bonjour</p>" avec description "Aperçu"
         bloc avec ancre "mise-en-page" et style "aide-section" :
             soustitre "La mise en page et les styles" en anglais "Layout and styles"
             bloc avec style "aide-entrees" :

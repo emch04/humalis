@@ -755,7 +755,7 @@ export class CssExact {
       }
       const label: Boite = { champDe: n, tag: 'label', classes: new Set([sorte === 'case' ? 'humalis-case' : 'humalis-champ']), parent, enfants: [], ...(boucle ? { boucle } : {}), branches };
       parent.enfants.push(label);
-      const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...classes].filter((c) => c !== 'humalis-champ')), parent: label, enfants: [], branches: [] };
+      const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...classes].filter((c) => c !== 'humalis-champ')), parent: label, enfants: [], branches: [] };
       label.enfants.push(saisie);
       return saisie;
     }

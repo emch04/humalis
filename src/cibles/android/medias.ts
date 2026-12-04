@@ -769,6 +769,7 @@ package PAQUET
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.material3.MaterialTheme
@@ -828,6 +829,42 @@ fun VueWebHumalis(adresse: String, description: String, modifier: Modifier = Mod
             }
         },
         update = { vue -> if (vue.tag != url) { vue.tag = url; vue.loadUrl(url) } },
+        modifier = modifier.semantics { contentDescription = description },
+    )
+}
+
+/** Le document avec sa politique en tête (après « <!doctype … » s'il y en a un) : rien ne se charge ni ne part. */
+fun documentIsoleHumalis(html: String, scripts: Boolean): String {
+    val politique = "<meta http-equiv=\"Content-Security-Policy\" content=\"" + (if (scripts) "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'" else "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'") + "\">"
+    val debut = Regex("^\\s*<!doctype[^>]*>", RegexOption.IGNORE_CASE).find(html)
+    return if (debut != null) debut.value + politique + html.substring(debut.range.last + 1) else politique + html
+}
+
+/**
+ * « vue document modele » : un document écrit par le programme. Ni réseau (blockNetworkLoads, et la politique en tête
+ * du document), ni fichier, ni stockage, ni navigation ; ses scripts seulement « avec scripts ».
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun VueDocumentHumalis(contenu: String, description: String, scripts: Boolean = false, modifier: Modifier = Modifier) {
+    val document = documentIsoleHumalis(contenu, scripts)
+    AndroidView(
+        factory = { contexte ->
+            WebView(contexte).apply {
+                settings.javaScriptEnabled = scripts
+                settings.blockNetworkLoads = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.domStorageEnabled = false
+                webViewClient = object : WebViewClient() {
+                    // Un lien ou un script du document n'ouvre rien : le document reste à sa place.
+                    override fun shouldOverrideUrlLoading(vue: WebView, demande: WebResourceRequest): Boolean = true
+                }
+                tag = document
+                loadDataWithBaseURL(null, document, "text/html", "utf-8", null)
+            }
+        },
+        update = { vue -> if (vue.tag != document) { vue.tag = document; vue.loadDataWithBaseURL(null, document, "text/html", "utf-8", null) } },
         modifier = modifier.semantics { contentDescription = description },
     )
 }

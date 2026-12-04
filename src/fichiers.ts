@@ -321,29 +321,35 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   }
   for (const donnees of programme.donneesFichiers) {
     const cible = joindre(base, donnees.chemin);
+    const genre = donnees.texte ? 'le fichier texte' : 'le fichier de données';
     if (!donnees.chemin.startsWith('./') && !donnees.chemin.startsWith('../')) {
-      diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `le fichier de données « ${donnees.chemin} » doit avoir un chemin relatif (./…).` });
+      diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `${genre} « ${donnees.chemin} » doit avoir un chemin relatif (./…).` });
       continue;
     }
     if (relatif(base, cible).startsWith('..')) {
-      diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `le fichier de données « ${donnees.chemin} » sort du projet.` });
+      diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `${genre} « ${donnees.chemin} » sort du projet.` });
       continue;
     }
     const contenu = lire(cible);
     if (contenu === undefined) {
-      diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `le fichier de données « ${donnees.chemin} » est introuvable (cherché à côté du fichier Humalis).` });
+      diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `${genre} « ${donnees.chemin} » est introuvable (cherché à côté du fichier Humalis).` });
       continue;
     }
     if (new TextEncoder().encode(contenu).length > 1_048_576) {
-      diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `le fichier de données « ${donnees.chemin} » dépasse 1 Mo : utilisez une source pour des données plus grandes.` });
+      diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `${genre} « ${donnees.chemin} » dépasse 1 Mo : ${donnees.texte ? 'découpez-le en plusieurs fichiers' : 'utilisez une source pour des données plus grandes'}.` });
       continue;
     }
     try {
+      if (donnees.texte) {
+        // Le texte tel quel : une seule partie de texte, jamais lue comme des « {…} ».
+        programme.partages.push({ type: 'Variable', nom: donnees.nom, valeur: { type: 'Chaine', parties: [{ type: 'texte', valeur: contenu.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n') }], ligne: donnees.ligne }, options: { partagee: true }, fichierDonnees: donnees.chemin, ligne: donnees.ligne });
+        continue;
+      }
       const valeur = donnees.chemin.endsWith('.csv') ? lireCsv(contenu) : donnees.chemin.endsWith('.json') ? lireJson(contenu) : undefined;
       if (valeur === undefined) throw new Error('seuls les fichiers .csv et .json sont acceptés.');
       programme.partages.push({ type: 'Variable', nom: donnees.nom, valeur: valeurDonnee(valeur, donnees.ligne), options: { partagee: true }, fichierDonnees: donnees.chemin, ligne: donnees.ligne });
     } catch (erreur) {
-      diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `le fichier de données « ${donnees.chemin} » : ${(erreur as Error).message}` });
+      diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `${genre} « ${donnees.chemin} » : ${(erreur as Error).message}` });
     }
   }
   // « le fichier "requetes/catalogue.graphql" » dans un serveur : un texte du projet, lu tel quel (100 Ko au plus).

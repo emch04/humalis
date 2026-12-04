@@ -10,6 +10,9 @@
  * générateur en hérite, et ne change que la façon de lire et d'écrire une
  * variable (`compteur.v`) et la façon de dessiner.
  */
+import { chargerDuSiteJs, genreAdresse } from '../commun/bibliotheques-web.js';
+import { CHEMIN_RELAIS } from '../commun/vue-document.js';
+import { NOMS_VERIFICATION } from '../commun/verification-humaine.js';
 import { GenerateurPage, type ContexteSite, type Element, type Fonction, type Parametre, COMPOSITES, BALISES_BLOC, estRepliable, attributsRaccourci, alt, texteLitteral, classesDuBloc, contientRequete, arrete, modifiees } from '../statique/page.js';
 import { arbreComposite, arbreWidget, initiales, type Attr, type Enfant } from '../statique/widgets.js';
 import { iconeHtml, etoilesHtml } from '../statique/html-elements.js';
@@ -37,7 +40,7 @@ import { colorerCodeHumalis } from '../commun/colorerCode.js';
 import { chercherIcone } from '../../vocabulaire/icones.js';
 import { messageEnCode, messageEnLangues } from '../../i18n/messages.js';
 import { simplifier } from '../../analyse/elements.js';
-import { adresseDuLien, departDuChamp, imageDuSite } from '../commun/liens-et-champs.js';
+import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite, AIDE_ZONE_DE_CODE } from '../commun/liens-et-champs.js';
 import type { Action, ComposantHumalis, Ecran, Gestionnaire, NoeudVue, Valeur, ImageRI, ArgumentsPage, Etat } from '../../ri/types.js';
 import type { EntreeParDessus } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
@@ -159,6 +162,8 @@ function html(liste: M[]): string {
 export interface ContexteMoteur extends ContexteSite {
   /** Les modules JavaScript et les composants d'autres frameworks : nom → chemin d'import depuis src/couches. */
   externes: Map<string, { chemin: string }>;
+  /** « utiliser bibliotheque … depuis web "./x.js" » : l'adresse écrite → chemin d'import depuis src/humalis. */
+  bibliothequesVoisines?: Map<string, string>;
   /** Ce que le compilateur a lu sur le serveur : « page:variable » → valeur. */
   donnees?: Map<string, unknown>;
   /** La description du site dans chaque langue, en JavaScript, quand une page n'a pas de texte à elle. */
@@ -314,6 +319,19 @@ export class GenerateurMoteur extends GenerateurPage {
     this.horsBoites = avant;
   }
 
+  /** Une bibliothèque web : une adresse du site (jamais regroupée), un paquet ou un fichier voisin (regroupés par Vite). */
+  protected override chargerBibliotheque(adresse: string): string {
+    const genre = genreAdresse(adresse);
+    if (genre === 'site') return chargerDuSiteJs(adresse);
+    if (genre === 'paquet') return `() => import(${chaine(adresse)})`;
+    const chemin = this.moteur.bibliothequesVoisines?.get(adresse);
+    if (!chemin) throw new Error(`la bibliothèque « ${adresse} » n'a pas été lue`);
+    return `() => import(${chaine(chemin)})`;
+  }
+
+  /** Les pages du moteur ont des adresses imbriquées (« /produit/12 ») : la page relais part de la racine. */
+  protected override cheminRelais = `/${CHEMIN_RELAIS}`;
+
   override fonctionGlobale(f: import('../../ri/types.js').FonctionRI): string {
     let code = '';
     this.avecHors(f.parametres.map((p) => p.nom), () => {
@@ -367,6 +385,10 @@ export class GenerateurMoteur extends GenerateurPage {
           break;
         case 'viderChamp':
           e.ligne(`${this.contexte.champs.get(action.id)!} = ${this.contexte.sortes?.get(action.id) === 'case' ? 'false' : "''"};`);
+          break;
+        case 'remplirChamp':
+          // « remplir champ … avec … » : la valeur, écrite comme une valeur de départ (« avec valeur »).
+          e.ligne(`${this.contexte.champs.get(action.id)!} = ${departDuChampJs(action.valeur, x(action.valeur), this.contexte.sortes?.get(action.id))};`);
           break;
         case 'changerTexte':
           for (const id of action.ids) e.ligne(`textes.v = { ...textes.v, ${chaine(id)}: ${x(action.texte)} };`);
@@ -484,6 +506,11 @@ export class GenerateurMoteur extends GenerateurPage {
             ...(suivie ? [`suivi: (etat) => { ${camel(action.resultat!)}Req.v = etat; }`, 'silencieux: true'] : []),
           ];
           args.push(`{ ${options.join(', ')} }`);
+        }
+        // Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête que lit le serveur.
+        if (action.verificationHumaine && action.source === undefined && action.mode === 'envoyer') {
+          if (action.resultat === undefined) args.push('undefined');
+          args.push("{ entetes: { 'x-human-token': jetonVerificationHumaine() } }");
         }
         if (action.resultat !== undefined) {
           const appel = `await serveur.${action.mode}(${args.join(', ')})`;
@@ -706,6 +733,8 @@ export class GenerateurMoteur extends GenerateurPage {
             this.avecHors(['raison'], () => this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modif));
           });
         }
+        // Dans la soumission d'un formulaire, comme sur le site statique : après un échec, les champs restent remplis.
+        if (this.echecs) e.ligne(`if (${raison} !== undefined) return;`);
         return true;
       }
       default:
@@ -1324,7 +1353,7 @@ ${this.avecPlanificateur(corps.texte())}}
         return el('p', this.communM(noeud, [], env), contenu);
       case 'bouton': {
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
-        return el('button', this.communM(noeud, [['type', envoie ? 'submit' : 'button'], ...this.nomLuM(noeud, seule), ...this.desactiveM(noeud, env)], env), contenu);
+        return el('button', this.communM(noeud, [['type', envoie ? 'submit' : 'button'], ...this.nomLuM(noeud, seule), ...this.desactiveM(noeud, env), ...this.enfonceM(noeud, env)], env), contenu);
       }
       case 'lien':
         return el('a', this.communM(noeud, this.attrsLien(noeud, env), env), contenu);
@@ -1368,6 +1397,13 @@ ${this.avecPlanificateur(corps.texte())}}
     if (noeud.desactive === true) return [['disabled', true]];
     if (!noeud.desactive) return [];
     return [['disabled', { js: conditionJs(noeud.desactive, this.contexte), initial: env ? verifier(noeud.desactive, env, new Map()) : false }]];
+  }
+
+  /** « avec enfonce si … » : aria-pressed vaut "true" ou "false", et suit la condition. */
+  private enfonceM(noeud: Element, env: Environnement | null): [string, Attr][] {
+    if (noeud.enfonce === true) return [['aria-pressed', 'true']];
+    if (!noeud.enfonce) return [];
+    return [['aria-pressed', { js: `String(Boolean(${conditionJs(noeud.enfonce, this.contexte)}))`, initial: env ? String(verifier(noeud.enfonce, env, new Map())) : 'false' }]];
   }
 
   private attrsLien(noeud: Element, env: Environnement | null): [string, Attr | undefined][] {
@@ -1425,7 +1461,7 @@ ${this.avecPlanificateur(corps.texte())}}
           ? { js: messageEnCode(saisie.indiceLangues, chaine), initial: env ? saisie.indice : false }
           : saisie.indice;
     // « avec valeur … » : le HTML de départ montre déjà la valeur ; modele() la reprend sans la perdre.
-    const depart = env && saisie?.valeur && sorte !== 'case' && sorte !== 'choix' && sorte !== 'liste' && sorte !== 'texteLong' ? departDuChamp(this.initial(saisie.valeur, env), sorte) : undefined;
+    const depart = env && saisie?.valeur && sorte !== 'case' && sorte !== 'choix' && sorte !== 'liste' && sorte !== 'texteLong' && sorte !== 'code' ? departDuChamp(this.initial(saisie.valeur, env), sorte) : undefined;
     const options = (liste: [string, Attr | undefined][]): [string, Attr | undefined][] => [
       ...liste,
       ['value', typeof depart === 'string' && depart !== '' ? depart : undefined],
@@ -1460,6 +1496,9 @@ ${this.avecPlanificateur(corps.texte())}}
       }
       case 'texteLong':
         return el('label', [['class', 'humalis-champ']], [...libelle, el('textarea', options(this.communM(noeud, [['rows', '4']])), [], [`modele(@, ${boite});`])]);
+      case 'code':
+        // « champ code » : chasse fixe (CSS), ni correction ni majuscule ; Tab, Maj+Tab et Échap (activerZoneDeCode).
+        return el('label', [['class', 'humalis-champ']], [...libelle, el('textarea', options(this.communM(noeud, [['rows', '12'], ['data-humalis-code', 'true'], ['spellcheck', 'false'], ['autocorrect', 'off'], ['autocapitalize', 'off'], ['title', this.messageAttr(AIDE_ZONE_DE_CODE, env)]])), [], [`modele(@, ${boite});`, 'activerZoneDeCode(@);'])]);
       default: {
         const genre = this.genreChamp(noeud) ?? TYPES_SAISIE[sorte];
         return el('label', [['class', 'humalis-champ']], [...libelle, el('input', options([...this.communM(noeud), ['type', genre?.type], ['autocomplete', genre?.autocomplete]]), [], [`modele(@, ${boite});`, ...(genre?.type === 'password' ? ['activerMotDePasse(@);'] : [])])]);
@@ -1495,7 +1534,11 @@ ${this.avecPlanificateur(corps.texte())}}
       const attrs: [string, Attr][] = enfant.attrs.map(([nom, v]) => [nom, nom === 'aria-label' && typeof v === 'string' ? this.messageAttr(v, env) : !env && typeof v === 'object' ? { js: v.js, initial: false } : v]);
       const fixees = attrs.filter(([, v]) => v !== false).map(([nom, v]): [string, Attr] => [nom, nom === 'src' && typeof v === 'string' && /^(audio|images)\//.test(v) ? `/${v}` : v]);
       const carrousel = enfant.attrs.some(([nom]) => nom === 'data-humalis-carrousel');
-      return [{ tag: enfant.tag, attrs: fixees, enfants: enfant.enfants.flatMap((c) => this.enfantM(c, env)), ...(carrousel ? { liaisons: ['activerCarrousel(@);'] } : {}) }];
+      // « vue document » : le cadre isolé est bâti (et rebâti à chaque document) par activerVueDocument.
+      const vueDocument = enfant.attrs.some(([nom]) => nom === 'data-humalis-vue-document');
+      // « verification humaine » : le contrôle du fournisseur est rendu dans le conteneur (activerVerificationHumaine).
+      const verification = enfant.attrs.some(([nom]) => nom === 'data-humalis-verification');
+      return [{ tag: enfant.tag, attrs: fixees, enfants: enfant.enfants.flatMap((c) => this.enfantM(c, env)), ...(carrousel ? { liaisons: ['activerCarrousel(@);'] } : vueDocument ? { liaisons: ['activerVueDocument(@);'] } : verification ? { liaisons: ['activerVerificationHumaine(@);'] } : {}) }];
     }
     if ('texte' in enfant) return [this.messageM(enfant.texte, env)];
     if ('js' in enfant) return [{ js: enfant.js, initial: env ? enfant.initial : '' }];
@@ -1591,7 +1634,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS]);
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
-const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
+const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_SERVEUR = ['serveur', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];

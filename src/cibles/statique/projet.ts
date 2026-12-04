@@ -4,6 +4,8 @@ import { CARTE_JS } from '../commun/gpu-web.js';
  * un site en HTML, CSS et JavaScript écrit en clair, sans framework ni
  * construction, qu'on dépose tel quel chez un hébergeur.
  */
+import { verificationDesEntetes, type ReglageVerification } from '../commun/verification-humaine.js';
+import { CHEMIN_RELAIS, RELAIS_APERCU_HTML, vuesDocument } from '../commun/vue-document.js';
 import { GENERALISTE_JS, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { camel } from '../web/noms.js';
 import { gestesJs } from '../commun/gestes-web.js';
@@ -57,6 +59,8 @@ export interface OptionsStatique {
   nom: string;
   /** Le fichier Humalis d'origine, cité dans les fichiers produits. */
   source: string;
+  /** « verification humaine » : le fournisseur choisi au déploiement, lu par la commande (HUMALIS_VERIFICATION_…). */
+  verification?: ReglageVerification;
   /** Le contenu de chaque fichier de « utiliser style "…" », lu par la commande. */
   fichiersStyle?: Map<string, string>;
   /** Les fichiers de police du thème, lus par la commande, en base 64. */
@@ -97,6 +101,7 @@ export function genererProjetStatique(application: Application, options: Options
   const pagesFichiers = fichiersDesPages(application);
   const site: ContexteSite = {
     partages: application.partages,
+    ...(options.verification ? { verification: options.verification } : {}),
     cle: `humalis:${simplifier(options.nom) || 'application'}`,
     fichiers: pagesFichiers,
     composants: new Map(application.composants.map((c) => [c.nom, c])),
@@ -224,7 +229,9 @@ ${fonctions.join('\n')}`,
     const pages = application.ecrans.filter((e) => e.nom !== 'introuvable').map((e) => (pagesFichiers.get(e.nom) ?? '').replace(/index\.html$/, '')).filter((p) => !p.includes(':'));
     for (const [nom, contenu] of fichiersHorsLigne(application.site, fichiers, [...new Set(pages)], '', application.langues?.[0]?.code)) fichiers.set(nom, contenu);
   }
-  if (peutEcrireLesEntetes()) fichiers.set('_headers', entetesDuSite(fichiers));
+  // « vue document … avec scripts » : la page relais, avec sa propre politique (ajoutée à _headers).
+  if (vuesDocument(application).scripts) fichiers.set(CHEMIN_RELAIS, RELAIS_APERCU_HTML);
+  if (peutEcrireLesEntetes()) fichiers.set('_headers', entetesDuSite(fichiers, verificationDesEntetes(fichiers, options.verification)));
   return fichiers;
 }
 
@@ -855,7 +862,7 @@ ${tablePages}
     addEventListener('pagehide', () => {
       page.garder?.();
       // Plus rien ne tourne quand on quitte la page.
-      for (const annuler of [...minuteries]) annuler();
+      for (const annuler of [...minuteriesEnCours]) annuler();
       for (const m of page.minuteries ?? []) m.annuler = undefined;
     });
 ${
@@ -892,7 +899,7 @@ ${
     reglerMinuteries();
 ${interactions.bas ? '    observerLeBas();\n' : ''}
 ${interactions.fenetres ? '    const retour = ouvrirLesFenetres(repere);\n' : ''}
-${elements?.carrousel ? '    activerCarrousels();\n' : ''}${elements?.motDePasse ? '    activerMotsDePasse();\n' : ''}    if (repere) document.querySelectorAll(selecteur)[rang]?.focus();
+${elements?.carrousel ? '    activerCarrousels();\n' : ''}${elements?.motDePasse ? '    activerMotsDePasse();\n' : ''}${elements?.zoneCode ? '    activerZonesDeCode();\n' : ''}${elements?.vueDocument ? '    activerVuesDocument();\n' : ''}${elements?.verification ? '    activerVerificationsHumaines();\n' : ''}    if (repere) document.querySelectorAll(selecteur)[rang]?.focus();
 ${interactions.fenetres ? '    // Une fenêtre fermée rend le focus à ce qui l’avait ouverte.\n    if (retour && (!document.activeElement || document.activeElement === document.body)) retour.focus();\n' : ''}
     // L'onglet suit le premier titre affiché, même calculé (« titre plat.nom »).
     const titre = document.querySelector('main h1')?.textContent?.trim();
@@ -1353,8 +1360,9 @@ export const SERVEUR_JS = `
     lire: (adresse, actuelle) => appeler(adresse, { method: 'GET' }, actuelle),
     // « avec id dans produit » : un seul élément, par son identifiant.
     lireUn: (adresse, id, actuelle) => appeler(\`\${adresse}/\${encodeURIComponent(id)}\`, { method: 'GET' }, actuelle),
-    envoyer: (adresse, donnees, actuelle) =>
-      appeler(adresse, { method: 'POST', headers: entetes(), body: JSON.stringify(donnees) }, actuelle),
+    // « options.entetes » : le jeton du contrôle anti-robots, vers une route « avec verification humaine ».
+    envoyer: (adresse, donnees, actuelle, options) =>
+      appeler(adresse, { method: 'POST', headers: { ...entetes(), ...(options?.entetes ?? {}) }, body: JSON.stringify(donnees) }, actuelle),
     // « supprimer p de … » et « modifier p dans … » : la donnée est désignée par son identifiant.
     supprimer: (adresse, id) => appeler(\`\${adresse}/\${encodeURIComponent(id)}\`, { method: 'DELETE', headers: entetes() }, undefined),
     modifier: (adresse, id, donnees) =>

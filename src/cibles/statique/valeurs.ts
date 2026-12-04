@@ -304,6 +304,9 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'mouvementReduit':
       // « réduire les animations » du système (humalis.js), relu à chaque dessin.
       return 'mouvementReduit()';
+    case 'jetonVerification':
+      // « verification humaine » : le jeton du contrôle anti-robots (commun/verification-humaine.ts).
+      return 'jetonVerificationHumaine()';
     case 'jeu':
       // Les touches, la manette, le doigt et les collisions (humalis/jeux.js du moteur).
       return valeurJeuJs(valeur, (v) => expressionJs(v, contexte));
@@ -681,6 +684,7 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     case 'themeAutomatique':
       return false;
     case 'erreurRequete':
+    case 'jetonVerification':
       return '';
     case 'rien':
       return null;

@@ -1593,9 +1593,12 @@ export class GenerateurPage implements HotePage {
     const nomLu = r?.description !== undefined
       ? [`.accessibilityLabel(Text(verbatim: ${r.descriptionLangues ? `t([${r.descriptionLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(r.description)}))`]
       : [];
+    // « avec enfonce si … » : VoiceOver annonce « sélectionné », et le bouton prend le fond de la marque.
+    const enfonce = noeud.enfonce === undefined ? undefined : noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce);
     this.modifieurs(e, noeud.options, 'bouton', [
       ...this.desactive(noeud),
       ...nomLu,
+      ...(enfonce !== undefined ? [`.accessibilityAddTraits(${enfonce} ? .isSelected : [])`, `.background(RoundedRectangle(cornerRadius: 8).fill(${enfonce} ? Couleurs.accent.opacity(0.25) : Color.clear))`] : []),
       ...(fond ? ['.buttonStyle(.borderedProminent)', `.tint(Couleurs.${nomSwift(fond)})`, `.foregroundStyle(Couleurs.encre${nomSwift(fond).charAt(0).toUpperCase()}${nomSwift(fond).slice(1)})`] : ['.buttonStyle(.bordered)', '.tint(Couleurs.accent)']),
       ...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []),
       ...raccourci,
@@ -1695,7 +1698,7 @@ export class GenerateurPage implements HotePage {
           ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}, choisi: ${lien}, indice: ${saisie?.indice !== undefined ? chaineSwift(saisie.indice) : '"Choisissez…"'})`
           : sorte === 'date' || sorte === 'heure'
             ? `BoiteHumalis(${s}) { ChampDateHumalis(libelle: ${libelle}, texte: ${lien}, genre: .${sorte}).labelsHidden().itemHumalis(StyleHumalis.plein) }.itemHumalis(${s})`
-            : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''})`;
+            : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : sorte === 'code' ? ', lignes: 12, code: true' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''})`;
       e.bloc(`BoiteHumalis(${lu!.code}) {`, () => {
         // Sur le web, la case vient avant son libellé, la saisie après.
         if (sorte !== 'case') e.ligne(libelleLu);
@@ -1717,7 +1720,8 @@ export class GenerateurPage implements HotePage {
         e.ligne(`ListeHumalis(libelle: ${libelle}, valeurs: ${valeurs}, choisi: ${lien}${obligatoire}${indice})`);
         break;
       case 'texteLong':
-        e.ligne(`TexteLongHumalis(libelle: ${libelle}, texte: ${lien}${obligatoire}${indice})`);
+      case 'code':
+        e.ligne(`TexteLongHumalis(libelle: ${libelle}, texte: ${lien}${obligatoire}${indice}${sorte === 'code' ? ', code: true' : ''})`);
         break;
       case 'date':
       case 'heure':
@@ -1828,6 +1832,13 @@ export class GenerateurPage implements HotePage {
         return;
       case 'fichier':
         return this.ecrireFichier(e, noeud, id);
+      case 'verificationHumaine':
+        return this.refuser(noeud.ligne, '« verification humaine » n’existe pas dans une application Apple : le contrôle anti-robots est celui d’un site');
+      case 'vueDocument':
+        // WKWebView sans réseau ni stockage gardé (Humalis/VueWeb.swift) : le document écrit par le programme.
+        e.ligne(`VueDocumentHumalis(contenu: ${this.valeurs.enTexte(noeud.contenu)}, description: ${r.description !== undefined ? chaineSwift(r.description) : '"Aperçu"'}, scripts: ${r.scripts ? 'true' : 'false'})`);
+        this.modifieurs(e, noeud.options, 'bloc', [id]);
+        return;
       case 'vueWeb': {
         // WKWebView, avec le magasin de données par défaut (Humalis/VueWeb.swift) ; la page reçoit les adresses visitées.
         const suivis = this.adressesVueWeb.get(noeud.id) ?? [];

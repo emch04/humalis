@@ -341,6 +341,9 @@ export class ExpressionsCs {
         return `V.T(Etat(${chaineCs(v.variable)}).Message.Lire())`;
       case 'mouvementReduit':
         return '!SystemParameters.ClientAreaAnimation';
+      // « verification humaine » : refusée sur Windows avec sa ligne (le contrôle d'un site) ; un texte vide ici.
+      case 'jetonVerification':
+        return '""';
       case 'jeu':
         return this.valeurJeu(v);
       // Le multijoueur (Humalis/Salons.cs).

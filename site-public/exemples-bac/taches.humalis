@@ -1,0 +1,29 @@
+theme :
+    couleur marque "#1d4ed8"
+    mode clair
+
+style :
+    body { background: #f1f5fb; }
+    .carte { max-width: 520px; margin: 2.5rem auto; padding: 2rem; background: #fff; border-radius: 1.25rem; box-shadow: 0 12px 32px rgb(29 78 216 / 0.10); }
+    .tache { justify-content: space-between; align-items: center; padding: 0.6rem 0; border-bottom: 1px solid #e5e9f2; }
+    .tache p { margin: 0; }
+    .ajouter { margin-bottom: 1rem; padding: 0.7rem 1.4rem; border: 0; border-radius: 999px; font-weight: 700; }
+
+page "taches" :
+    variable taches = ["Acheter du pain", "Appeler Sam"]
+    variable numero = 0
+    calcul combien = nombre de taches
+    bloc avec style "carte" :
+        titre "Mes tâches" avec couleur marque
+        texte "{combien} tâches à faire"
+        bouton "Ajouter une tâche" avec fond marque et texte blanc et style "ajouter"
+        pour chaque t dans taches :
+            ligne avec style "tache" :
+                texte t
+                bouton "Fait"
+                quand l'utilisateur clique sur "Fait" :
+                    retirer t de taches
+                    afficher reussite "Bravo !"
+    quand l'utilisateur clique sur "Ajouter une tâche" :
+        changer numero par numero + 1
+        ajouter "Tâche n° {numero}" à taches
