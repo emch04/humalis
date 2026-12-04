@@ -96,6 +96,8 @@ export interface Parametre {
 export interface Fonction {
   nom: string;
   parametres: Parametre[];
+  /** Boîtes des champs de la boucle passées en paramètres au gestionnaire. */
+  champs?: string[];
   actions: Action[];
   /** La soumission d'un formulaire : son identifiant (vérifications, puis champs vidés). */
   formulaire?: string;
@@ -233,9 +235,12 @@ export class GenerateurPage {
     return nomJs(nom);
   }
 
+  protected readonly champsDeBoucle = new Set<string>();
+  protected readonly champsParRepetition = new Map<NoeudVue, string[]>();
+
   // ─── Recensement ────────────────────────────────────────────────────────
 
-  protected recenser(noeuds: NoeudVue[], boucles: Parametre[], formulaire?: string): void {
+  protected recenser(noeuds: NoeudVue[], boucles: Parametre[], formulaire?: string, champsBoucle: string[] = []): void {
     for (const noeud of noeuds) {
       switch (noeud.type) {
         case 'element':
@@ -255,6 +260,10 @@ export class GenerateurPage {
               this.departs.set(noeud.id, { depart: this.nomUnique(`depart_${base}`), suivi: this.nomUnique(`suivi_${base}`) });
             }
             if (formulaire !== undefined) this.formulaires.get(formulaire)?.champs.push(noeud.id);
+            if (boucles.length > 0) {
+              this.champsDeBoucle.add(noeud.id);
+              champsBoucle.push(noeud.id);
+            }
           }
           if (formulaire !== undefined && (noeud.genre === 'champ' || noeud.genre === 'bouton')) {
             this.formulaireDe.set(noeud.id, formulaire);
@@ -279,25 +288,29 @@ export class GenerateurPage {
           break;
         case 'formulaire':
           this.formulaires.set(noeud.id, { nom: noeud.nom, champs: [] });
-          this.recenser(noeud.corps, boucles, noeud.id);
+          this.recenser(noeud.corps, boucles, noeud.id, champsBoucle);
           break;
         case 'bloc':
         case 'scene':
-          this.recenser(noeud.corps, boucles, formulaire);
+          this.recenser(noeud.corps, boucles, formulaire, champsBoucle);
           break;
         case 'fenetre':
           this.fenetres.add(noeud.id);
-          this.recenser(noeud.corps, boucles, formulaire);
+          this.recenser(noeud.corps, boucles, formulaire, champsBoucle);
           break;
         case 'condition':
-          this.recenser(noeud.alors, boucles, formulaire);
-          this.recenser(noeud.sinon, boucles, formulaire);
+          this.recenser(noeud.alors, boucles, formulaire, champsBoucle);
+          this.recenser(noeud.sinon, boucles, formulaire, champsBoucle);
           break;
         case 'repetition': {
           this.contexte.types.set(noeud.variable, noeud.typeVariable);
           const dedans = [...boucles, { nom: noeud.variable, type: noeud.typeVariable }];
-          this.recenser(noeud.corps, dedans, formulaire);
-          for (const g of noeud.gestionnaires) this.enregistrer(g, dedans);
+          const champsLocaux = [...champsBoucle];
+          this.recenser(noeud.corps, dedans, formulaire, champsLocaux);
+          const propres = champsLocaux.slice(champsBoucle.length);
+          if (propres.length > 0) this.champsParRepetition.set(noeud, propres);
+          const boites = champsLocaux.map((id) => this.contexte.champs.get(id)!.replace(/\.v$/, ''));
+          for (const g of noeud.gestionnaires) this.enregistrer(g, dedans, boites);
           break;
         }
         case 'locale':
@@ -310,7 +323,7 @@ export class GenerateurPage {
     }
   }
 
-  protected enregistrer(gestionnaire: Gestionnaire, parametres: Parametre[]): void {
+  protected enregistrer(gestionnaire: Gestionnaire, parametres: Parametre[], champsBoucle: string[] = []): void {
     this.parcourirActions(gestionnaire.actions);
     if (gestionnaire.declencheur === 'chargement') {
       this.chargements.push(...gestionnaire.actions);
@@ -364,8 +377,9 @@ export class GenerateurPage {
       const formulaire = this.formulaires.get(id);
       if (!formulaire) return;
       const nom = this.nomUnique(`quandSoumis${pascal(formulaire.nom)}`, false);
-      this.fonctions.push({ nom, parametres, actions: gestionnaire.actions, formulaire: id, ligne: gestionnaire.ligne });
-      formulaire.soumission = parametres.length === 0 ? nom : `() => ${nom}(${parametres.map((p) => this.lu(p.nom)).join(', ')})`;
+      this.fonctions.push({ nom, parametres, ...(champsBoucle.length > 0 ? { champs: champsBoucle } : {}), actions: gestionnaire.actions, formulaire: id, ligne: gestionnaire.ligne });
+      const args = [...parametres.map((p) => this.lu(p.nom)), ...champsBoucle];
+      formulaire.soumission = args.length === 0 ? nom : `() => ${nom}(${args.join(', ')})`;
       return;
     }
 
@@ -373,8 +387,9 @@ export class GenerateurPage {
     const attribut = EVENEMENTS[gestionnaire.declencheur];
     const verbe = gestionnaire.declencheur === 'clic' ? 'Clique' : 'Survole';
     const nom = this.nomUnique(`quand${verbe}${pascal(sansGenre(gestionnaire.cibles[0] ?? ''))}`, false);
-    this.fonctions.push({ nom, parametres, actions: gestionnaire.actions, ligne: gestionnaire.ligne });
-    const appel = parametres.length === 0 ? nom : `${nom}(${parametres.map((p) => this.lu(p.nom)).join(', ')})`;
+    this.fonctions.push({ nom, parametres, ...(champsBoucle.length > 0 ? { champs: champsBoucle } : {}), actions: gestionnaire.actions, ligne: gestionnaire.ligne });
+    const args = [...parametres.map((p) => this.lu(p.nom)), ...champsBoucle];
+    const appel = args.length === 0 ? nom : `${nom}(${args.join(', ')})`;
     for (const id of gestionnaire.cibles) {
       const parAttribut = this.evenements.get(id) ?? new Map<string, string[]>();
       parAttribut.set(attribut, [...(parAttribut.get(attribut) ?? []), appel]);
@@ -638,7 +653,7 @@ ${prise}${code}}
   // ─── Les événements ─────────────────────────────────────────────────────
 
   protected ecrireFonction(e: Ecrivain, fonction: Fonction): void {
-    const parametres = fonction.parametres.map((p) => nomJs(p.nom)).join(', ');
+    const parametres = [...fonction.parametres.map((p) => nomJs(p.nom)), ...(fonction.champs ?? [])].join(', ');
     const asynchrone = contientRequete(fonction.actions) ? 'async ' : '';
     const locales = new Set(fonction.parametres.map((p) => p.nom));
     const formulaire = fonction.formulaire !== undefined ? this.formulaires.get(fonction.formulaire) : undefined;

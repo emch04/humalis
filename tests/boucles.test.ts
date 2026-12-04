@@ -80,4 +80,31 @@ describe('boucles et choix — ce que produit chaque cible', () => {
     expect(fichiers.get('fonctions.js')).toContain('  while (n < fin) {');
     expect(fichiers.get('index.html')).toContain('> 7</p>');
   });
+
+  it('un champ placé dans une boucle a son propre état par copie (moteur)', async () => {
+    const { genererProjetMoteur } = await import('../src/cibles/moteur/projet.js');
+    const src = programme(
+      'page "notes" :',
+      '>titre "Notes"',
+      '>variable items = ["A", "B"]',
+      '>pour chaque item dans items :',
+      '>>texte item',
+      '>>champ "Note"',
+      '>>bouton "Voir"',
+      '>>quand l\'utilisateur clique sur "Voir" :',
+      '>>>afficher champ "Note"',
+    );
+    const fichiers = genererProjetMoteur(compiler(src).application!, { nom: 'notes', source: 'notes.humalis' });
+    const couche = fichiers.get('src/couches/notes.js')!;
+    const avantChaque = couche.slice(0, couche.indexOf('chaque('));
+    const dansChaque = couche.slice(couche.indexOf('chaque('));
+    expect(avantChaque).not.toContain('const champNote = signal(');
+    expect(dansChaque).toContain('const champNote = signal(');
+    expect(couche).toContain('quandCliqueVoir(item.v, champNote)');
+
+    /* Cas négatif : un champ hors boucle reste déclaré à la racine de la couche */
+    const hors = programme('page "hors" :', '>titre "Hors"', '>champ "Nom"', '>pour chaque item dans ["A"] :', '>>texte item');
+    const coucheHors = genererProjetMoteur(compiler(hors).application!, { nom: 'hors', source: 'hors.humalis' }).get('src/couches/hors.js')!;
+    expect(coucheHors.slice(0, coucheHors.indexOf('chaque('))).toContain('const champNom = signal(');
+  });
 });
