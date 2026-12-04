@@ -2151,6 +2151,8 @@ const OUTILS_PAGE = [
   'jetonVerificationHumaine',
   'verificationHumaineFaite',
   'reinitialiserVerificationHumaine',
+  // « utiliser bibliotheque … depuis web » : les fonctions de fonctions.js l'appellent.
+  'bibliothequeHumalis',
 ];
 
 /** Le texte de remplacement d'une image, tiré de son nom de fichier (comme sur le web). */
