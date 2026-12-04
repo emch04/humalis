@@ -151,6 +151,15 @@ ${formes}
         oeil.setAttribute('aria-pressed', String(visible));
       });
       enveloppe.append(champ, oeil);
+      // L'œil est dans l'étiquette : son nom (« Afficher le mot de passe ») entrerait dans celui du champ. Le champ
+      // reprend le texte de son étiquette, sans le bouton ni l'astérisque.
+      const etiquette = champ.closest('label');
+      if (etiquette && !champ.hasAttribute('aria-label')) {
+        const copie = etiquette.cloneNode(true);
+        for (const autre of copie.querySelectorAll('button, input, select, textarea, [aria-hidden="true"]')) autre.remove();
+        const nom = copie.textContent.trim();
+        if (nom) champ.setAttribute('aria-label', nom);
+      }
     }
   }
 `);
