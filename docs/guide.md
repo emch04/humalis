@@ -7181,7 +7181,8 @@ La sortie, les messages d'erreur (avec leur ligne Humalis) et le code de sortie 
 Il n'y a pas de ramasse-miettes : chaque valeur compte ceux qui la tiennent et part dès que plus
 personne ne la tient ; une liste ou un dictionnaire passé à une fonction n'est recopié que si la
 fonction le change ; les valeurs intermédiaires d'une ligne sont libérées d'un coup à sa fin.
-`make verifier` construit le programme avec AddressSanitizer et UBSan. Quand le type d'une valeur est
+`make verifier` construit le programme avec AddressSanitizer et UBSan, `make deboguer` le construit pour lldb ou
+gdb (voir « Déboguer »). Quand le type d'une valeur est
 connu (`nombre`, `booleen`, écrit ou déduit des appels), le C l'écrit en `double` ou en `bool`, sans valeur
 générique : une fonction comme `fib` calcule aussi vite qu'en C écrit à la main (voir `bancs/c`). Un
 `nombre entier` est vérifié sans virgule, et calcule comme en JavaScript (les mêmes résultats au-delà de 2^53).
@@ -7728,6 +7729,18 @@ Avec l’extension Humalis pour les IDE JetBrains, Android Studio s’arrête da
 L’application s’arrête sur la ligne. « Step Over » (F8) avance d’une ligne Humalis à la suivante, « Step Into » (F7) entre dans une fonction Humalis appelée par la ligne, et un pas après la dernière ligne d’un événement laisse l’application continuer jusqu’au prochain point d’arrêt : le pas à pas ne montre jamais le code Kotlin produit. La vue Variables montre les variables sous leur nom (`compte = 3.0`, `panier`, `message = "Bonjour"`, les paramètres d’une fonction) et la pile nomme les lignes Humalis traversées (« quandCliqueAjouter — ligne 20 de boutique.humalis »). Les conditions des points d’arrêt marchent comme d’habitude.
 
 Les lignes qui produisent du code (le corps des événements, des fonctions, des minuteries) portent un point d’arrêt ; une ligne vide ou un commentaire n’en porte pas. La construction « debug » du projet inscrit dans chaque classe une strate « Humalis » (JSR-45), d’après la table `app/humalis-lignes.txt` : c’est elle que lit Android Studio. Elle s’ajoute à celle de Kotlin sans la changer : un point d’arrêt posé dans le code Kotlin produit, même dans une fonction `inline`, s’arrête comme d’habitude, en même temps que ceux du fichier `.humalis`. Une construction Release n’en porte pas.
+
+### Le programme C dans lldb ou gdb
+
+Le C produit par `--cible c` renvoie à ton fichier : chaque ligne qui vient d’une ligne Humalis porte une directive `#line`, et le reste du code produit est caché au débogueur. `make deboguer` construit `programme-debogue`, sans optimisation et avec les informations de débogage :
+
+```sh
+humalis compile calcul.humalis --cible c --sortie calcul-c
+cd calcul-c && make deboguer
+lldb ./programme-debogue
+```
+
+Dans lldb, `b calcul.humalis:7` pose le point d’arrêt et `run` lance le programme. `next` passe à la ligne Humalis suivante, `step` entre dans une fonction Humalis sur sa première ligne, et `frame variable` montre les variables sous leur nom (`prix`, `total`, les paramètres d’une fonction). gdb lit les mêmes informations (`break calcul.humalis:7`, `next`, `step`, `info locals`). Les nombres et les booléens se lisent directement ; une liste ou un texte est une valeur de l’exécution (`HValeur`). Le micrologiciel d’une carte n’a pas encore ces directives.
 
 ---
 

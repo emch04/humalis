@@ -465,6 +465,42 @@ describe.skipIf(!ccPresent)('la commande « humalis compile --cible c »', () =>
   }, 60_000);
 });
 
+// Le débogueur (essai du 4 déc.) : lldb s'arrêtait sur programme.c, jamais sur le fichier Humalis.
+const lldbPresent = process.platform === 'darwin' && spawnSync('lldb', ['--version'], { encoding: 'utf8' }).status === 0;
+describe.skipIf(!ccPresent || !lldbPresent)('la cible C dans le débogueur (lldb)', () => {
+  it('un point d’arrêt sur une ligne Humalis, les variables sous leur nom, le pas à pas d’une ligne Humalis à la suivante', () => {
+    const source = [
+      'fonction doubler avec n (nombre) rend nombre :',
+      '    variable resultat = n * 2',
+      '    rendre resultat',
+      '',
+      'programme :',
+      '    variable prix = 21',
+      '    variable total = doubler(prix)',
+      '    afficher "Total : {total}"',
+    ].join('\n');
+    const r = compiler(source);
+    const dossier = mkdtempSync(join(dossierEssais, 'lldb-'));
+    writeFileSync(join(dossier, 'calcul.humalis'), source);
+    mkdirSync(join(dossier, 'c'));
+    const fichiers = appliquerLignesHumalis(avecReperes(() => genererProgrammeC(r.application!, { nom: 'calcul', source: 'calcul.humalis' })), { fichiers: ['calcul.humalis'], versLesSources: '..', dossierAbsolu: dossier, lire: () => source });
+    for (const [chemin, contenu] of fichiers) writeFileSync(join(dossier, 'c', chemin), contenu);
+    const make = spawnSync('make', ['deboguer'], { cwd: join(dossier, 'c'), encoding: 'utf8' });
+    expect(make.stderr).toBe('');
+    expect(make.status).toBe(0);
+    const lldb = spawnSync('lldb', ['-b', '-o', 'breakpoint set --file calcul.humalis --line 7', '-o', 'run', '-o', 'frame variable prix', '-o', 'thread step-in', '-o', 'frame variable n', '-o', 'thread step-out', '-o', 'next', '-o', 'kill', './programme-debogue'], { cwd: join(dossier, 'c'), encoding: 'utf8', timeout: 60_000 });
+    const sortie = lldb.stdout;
+    expect(sortie).toMatch(/Breakpoint 1: where = programme-debogue`programme_humalis \+ \d+ at calcul\.humalis:7/);
+    expect(sortie).toMatch(/stop reason = breakpoint 1\.1[\s\S]*calcul\.humalis:7/);
+    expect(sortie).toContain('(double) prix = 21');
+    // « step-in » : la première ligne de « doubler », son paramètre lu ; « next » après en être sorti : la ligne Humalis suivante.
+    expect(sortie).toMatch(/stop reason = step in[\s\S]*calcul\.humalis:2/);
+    expect(sortie).toContain('(double) n = 21');
+    expect(sortie).toMatch(/stop reason = step over[\s\S]*calcul\.humalis:8/);
+    expect(sortie).not.toMatch(/at programme\.c:/);
+  }, 120_000);
+});
+
 describe.skipIf(!ccPresent)('la cible C : une fonction jamais appelée (défaut trouvé le 1er décembre)', () => {
   it('se compile sans avertissement, avec -Wall -Wextra', () => {
     const source = programme('fonction inutile avec x (nombre) rend nombre :', '>rendre x * 2', '', 'type compte :', '>solde : nombre', '', '>fonction double rend nombre :', '>>rendre solde * 2', '', 'programme :', '>afficher 1');

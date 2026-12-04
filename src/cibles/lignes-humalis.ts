@@ -15,6 +15,8 @@
  * - Swift : `#sourceLocation(file:line:)`, lu par le compilateur (piles,
  *   `#line`, débogueur) ;
  * - C# : `#line N "fichier"`, lu de la même façon ;
+ * - C : `#line N "fichier"` aussi, le reste des corps caché par `#line 0`
+ *   (lldb, gdb : points d'arrêt et pas à pas sur les lignes Humalis) ;
  * - Kotlin : une table (fichier et ligne produits → ligne Humalis) écrite
  *   dans le projet et lue par la capture des erreurs.
  *
@@ -459,6 +461,48 @@ export function versCSharp(lu: CodeLu, fichiers: readonly string[], chemin: (fic
 }
 
 /**
+ * C : `#line N "fichier"` devant chaque ligne reliée (chaque ligne redit la
+ * sienne), comme en C#. C n'a pas de « #line hidden » : une ligne d'un corps
+ * de fonction sans lien (déclarations du début, fermeture) reçoit `#line 0`
+ * (la ligne 0 de DWARF, « sans source », acceptée par clang et gcc sans
+ * avertissement avec -Wall -Wextra), qui ne vaut que pour elle ; une ligne
+ * du premier niveau (prototype, en-tête de fonction, commentaire) revient à
+ * sa vraie ligne du fichier C écrit. lldb et gdb posent alors un point
+ * d'arrêt sur `calcul.humalis:7`, le pas à pas va d'une ligne Humalis à la
+ * suivante, entre dans une fonction sur sa première ligne Humalis et en
+ * ressort sans montrer le C produit. Rien n'est glissé après une ligne
+ * continuée par « \ ».
+ */
+export function versC(lu: CodeLu, fichiers: readonly string[], chemin: (fichier: string) => string, nomFichierC: string): string {
+  const lignes = lu.code.split('\n');
+  const couvertes = lignesCouvertes(lu.segments);
+  const sortie: string[] = [];
+  // Ce que dit la dernière directive : rien encore, une ligne Humalis ou cachée, ou la vraie ligne du fichier C.
+  let etat: 'aucune' | 'decalee' | 'reelle' = 'aucune';
+  let continuee = false;
+  for (let i = 0; i < lignes.length; i++) {
+    const texte = lignes[i]!;
+    const situe = couvertes[i]! > 0 ? situerLigne(couvertes[i]!, fichiers) : undefined;
+    if (!continuee && texte.trim() !== '') {
+      if (situe) {
+        sortie.push(`#line ${situe.ligne} ${guillemets(chemin(situe.fichier))}`);
+        etat = 'decalee';
+      } else if (/^\s|^\}/.test(texte)) {
+        sortie.push(`#line 0 ${guillemets(nomFichierC)}`);
+        etat = 'decalee';
+      } else if (etat === 'decalee') {
+        // La ligne suivante est la (longueur + 2)-ième du fichier écrit : celle de la directive, plus un.
+        sortie.push(`#line ${sortie.length + 2} ${guillemets(nomFichierC)}`);
+        etat = 'reelle';
+      }
+    }
+    sortie.push(texte);
+    continuee = texte.endsWith('\\');
+  }
+  return sortie.join('\n');
+}
+
+/**
  * Kotlin : rien dans le code (pas de directive de ligne), une table à part.
  * Rend, pour le fichier, les plages [ligne produite de début, ligne de fin,
  * index du fichier Humalis, ligne Humalis].
@@ -480,7 +524,7 @@ export function plagesKotlin(lu: CodeLu, fichiers: readonly string[], index: (fi
 
 // --- Le projet entier -------------------------------------------------------
 
-export type LangageProduit = 'js' | 'ts' | 'swift' | 'csharp' | 'kotlin';
+export type LangageProduit = 'js' | 'ts' | 'swift' | 'csharp' | 'kotlin' | 'c';
 
 export function langageDe(chemin: string): LangageProduit | undefined {
   if (/\.(m|c)?js$/.test(chemin)) return 'js';
@@ -488,6 +532,7 @@ export function langageDe(chemin: string): LangageProduit | undefined {
   if (chemin.endsWith('.swift')) return 'swift';
   if (chemin.endsWith('.cs')) return 'csharp';
   if (chemin.endsWith('.kt')) return 'kotlin';
+  if (chemin.endsWith('.c')) return 'c';
   return undefined;
 }
 
@@ -572,6 +617,11 @@ export function appliquerLignesHumalis(fichiers: Map<string, string>, options: O
       // ses dossiers) ne part plus dans les fichiers Swift, ni donc dans un dépôt public (revue).
       const relatif = (f: string) => depuis('', versSource(f));
       resultat.set(chemin, versSwift(lu, options.fichiers, relatif, suivreSwift));
+    } else if (langage === 'c') {
+      // Le programme C à la racine du dossier produit, compilé de là (Makefile) : un chemin relatif à ce dossier.
+      // Le micrologiciel (main/programme.c) est compilé ailleurs par ESP-IDF : il reste sans directive.
+      const dossier = dossierDe(chemin);
+      resultat.set(chemin, dossier === '' ? versC(lu, options.fichiers, (f) => depuis('', versSource(f)), nomDe(chemin)) : lu.code);
     } else if (langage === 'csharp') {
       // Un chemin relatif au fichier C# : le compilateur le résout, et le projet peut être construit ailleurs (Windows).
       const dossier = dossierDe(chemin);
