@@ -1912,6 +1912,8 @@ export interface Element {
   annonce?: boolean;
   /** « avec desactive » (toujours) ou « avec desactive si panier est vide » : on voit le bouton, on ne peut pas cliquer. */
   desactive?: Test | true;
+  /** « avec enfonce si gras » : un bouton à deux états, enfoncé quand la condition est vraie ; `true` : toujours. */
+  enfonce?: Test | true;
   /** « avec style "allume" si nuit » : des classes qui ne s'appliquent que si la condition est vraie. */
   stylesSi?: { classes: string[]; si: Test }[];
   /** « fichier "Choisir" dans photo accepte images avec maximum 5 Mo » : le choix d'un fichier. */

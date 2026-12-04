@@ -1328,7 +1328,7 @@ ${this.avecPlanificateur(corps.texte())}}
         return el('p', this.communM(noeud, [], env), contenu);
       case 'bouton': {
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
-        return el('button', this.communM(noeud, [['type', envoie ? 'submit' : 'button'], ...this.nomLuM(noeud, seule), ...this.desactiveM(noeud, env)], env), contenu);
+        return el('button', this.communM(noeud, [['type', envoie ? 'submit' : 'button'], ...this.nomLuM(noeud, seule), ...this.desactiveM(noeud, env), ...this.enfonceM(noeud, env)], env), contenu);
       }
       case 'lien':
         return el('a', this.communM(noeud, this.attrsLien(noeud, env), env), contenu);
@@ -1372,6 +1372,13 @@ ${this.avecPlanificateur(corps.texte())}}
     if (noeud.desactive === true) return [['disabled', true]];
     if (!noeud.desactive) return [];
     return [['disabled', { js: conditionJs(noeud.desactive, this.contexte), initial: env ? verifier(noeud.desactive, env, new Map()) : false }]];
+  }
+
+  /** « avec enfonce si … » : aria-pressed vaut "true" ou "false", et suit la condition. */
+  private enfonceM(noeud: Element, env: Environnement | null): [string, Attr][] {
+    if (noeud.enfonce === true) return [['aria-pressed', 'true']];
+    if (!noeud.enfonce) return [];
+    return [['aria-pressed', { js: `String(Boolean(${conditionJs(noeud.enfonce, this.contexte)}))`, initial: env ? String(verifier(noeud.enfonce, env, new Map())) : 'false' }]];
   }
 
   private attrsLien(noeud: Element, env: Environnement | null): [string, Attr | undefined][] {

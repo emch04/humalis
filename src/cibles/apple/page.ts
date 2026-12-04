@@ -1593,9 +1593,12 @@ export class GenerateurPage implements HotePage {
     const nomLu = r?.description !== undefined
       ? [`.accessibilityLabel(Text(verbatim: ${r.descriptionLangues ? `t([${r.descriptionLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(r.description)}))`]
       : [];
+    // « avec enfonce si … » : VoiceOver annonce « sélectionné », et le bouton prend le fond de la marque.
+    const enfonce = noeud.enfonce === undefined ? undefined : noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce);
     this.modifieurs(e, noeud.options, 'bouton', [
       ...this.desactive(noeud),
       ...nomLu,
+      ...(enfonce !== undefined ? [`.accessibilityAddTraits(${enfonce} ? .isSelected : [])`, `.background(RoundedRectangle(cornerRadius: 8).fill(${enfonce} ? Couleurs.accent.opacity(0.25) : Color.clear))`] : []),
       ...(fond ? ['.buttonStyle(.borderedProminent)', `.tint(Couleurs.${nomSwift(fond)})`, `.foregroundStyle(Couleurs.encre${nomSwift(fond).charAt(0).toUpperCase()}${nomSwift(fond).slice(1)})`] : ['.buttonStyle(.bordered)', '.tint(Couleurs.accent)']),
       ...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []),
       ...raccourci,

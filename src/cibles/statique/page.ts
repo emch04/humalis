@@ -1386,7 +1386,7 @@ ${prise}${code}}
       case 'bouton': {
         // Le bouton d'un formulaire l'envoie (Entrée aussi) ; un bouton qui a son propre clic garde son clic.
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
-        return `creer('button', ${objet(commun([['type', envoie ? "'submit'" : "'button'"], ...(nomLu !== undefined ? ([['\'aria-label\'', nomLu]] as [string, string][]) : []), ...this.desactiveJs(noeud)]))}, ${contenu})`;
+        return `creer('button', ${objet(commun([['type', envoie ? "'submit'" : "'button'"], ...(nomLu !== undefined ? ([['\'aria-label\'', nomLu]] as [string, string][]) : []), ...this.desactiveJs(noeud), ...this.enfonceJs(noeud)]))}, ${contenu})`;
       }
       case 'lien': {
         // « lien … vers site » : https, http, mailto et tel tels quels ; un autre schéma, sans adresse ; le reste, une page du site.
@@ -1411,6 +1411,16 @@ ${prise}${code}}
       case 'champ':
         return this.champJs(noeud, commun, objet, contenu);
     }
+  }
+
+  /** « avec enfonce [si …] » : aria-pressed ("true" ou "false"), recalculé à chaque rendu. */
+  protected enfonceJs(noeud: Element): [string, string][] {
+    return noeud.enfonce ? [["'aria-pressed'", noeud.enfonce === true ? "'true'" : `String(Boolean(${conditionJs(noeud.enfonce, this.contexte)}))`]] : [];
+  }
+
+  protected enfonceHtml(noeud: Element, env: Environnement | null): [string, string][] {
+    if (!noeud.enfonce) return [];
+    return [['aria-pressed', noeud.enfonce === true || (env && verifier(noeud.enfonce, env, new Map())) ? 'true' : 'false']];
   }
 
   /** « avec desactive [si …] » : l'attribut disabled, recalculé à chaque rendu. */
@@ -1995,7 +2005,7 @@ ${prise}${code}}
         return `<p${commun()}>${contenu}</p>`;
       case 'bouton': {
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
-        return `<button${commun([['type', envoie ? 'submit' : 'button'], ...(nomLuHtml !== undefined ? ([['aria-label', nomLuHtml]] as [string, string][]) : []), ...this.desactiveHtml(noeud, env)])}>${contenu}</button>`;
+        return `<button${commun([['type', envoie ? 'submit' : 'button'], ...(nomLuHtml !== undefined ? ([['aria-label', nomLuHtml]] as [string, string][]) : []), ...this.desactiveHtml(noeud, env), ...this.enfonceHtml(noeud, env)])}>${contenu}</button>`;
       }
       case 'lien': {
         // Les mêmes valeurs que le script, calculées à la compilation.

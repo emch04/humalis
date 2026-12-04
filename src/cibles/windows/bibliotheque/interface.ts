@@ -493,7 +493,7 @@ public static class UI
     }
 
     /// <summary>Un bouton ; « nom » (« avec description "…" ») est lu par le Narrateur à la place du texte.</summary>
-    public static Button Bouton(Func<string> texte, Func<Task>? clic, string? id = null, Func<bool>? desactive = null, string? icone = null, bool principal = false, Func<string>? nom = null)
+    public static Button Bouton(Func<string> texte, Func<Task>? clic, string? id = null, Func<bool>? desactive = null, string? icone = null, bool principal = false, Func<string>? nom = null, Func<bool>? enfonce = null, string etatEnfonce = "enfoncé")
     {
         var libelle = new TextBlock { TextWrapping = TextWrapping.Wrap };
         new Effet(() => libelle.Text = texte());
@@ -512,6 +512,17 @@ public static class UI
         if (id is not null) AutomationProperties.SetAutomationId(b, id);
         new Effet(() => AutomationProperties.SetName(b, (nom ?? texte)()));
         if (desactive is not null) new Effet(() => b.IsEnabled = !desactive());
+        if (enfonce is not null)
+        {
+            // « avec enfonce si … » : l'état est lu par le Narrateur, et le bouton prend le style d'accent.
+            new Effet(() =>
+            {
+                var oui = enfonce();
+                AutomationProperties.SetItemStatus(b, oui ? etatEnfonce : "");
+                if (oui) b.SetResourceReference(FrameworkElement.StyleProperty, "AccentButtonStyle");
+                else if (!principal) b.ClearValue(FrameworkElement.StyleProperty);
+            });
+        }
         b.Click += (_, _) => Lancer(clic);
         return b;
     }

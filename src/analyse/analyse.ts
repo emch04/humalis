@@ -2355,6 +2355,10 @@ class AnalysePage {
       if (element.element !== 'bouton' && element.element !== 'champ') this.erreur(`« avec desactive » s'applique à un bouton ou à un champ, pas à un ${element.element}.`, element.ligne);
       if (element.desactive !== true) this.comparaison(element.desactive);
     }
+    if (element.enfonce !== undefined) {
+      if (element.element !== 'bouton') this.erreur(`« avec enfonce » s'applique à un bouton, pas à un ${element.element}.`, element.ligne);
+      if (element.enfonce !== true) this.comparaison(element.enfonce);
+    }
     // « avec style "allume" si nuit » : la condition se vérifie comme celle de « avec desactive si … ».
     for (const { si } of element.stylesSi ?? []) this.comparaison(si);
     // « progression lus avec maximum serie.tomes » : un nombre lu dans une valeur, pour une progression seulement.

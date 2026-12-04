@@ -3366,7 +3366,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   let nom: string | undefined;
   let ancre: string | undefined;
   let nouvelOnglet = false;
-  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'maximumValeur' | 'raccourci' | 'annonce' | 'desactive' | 'stylesSi'> = {};
+  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'maximumValeur' | 'raccourci' | 'annonce' | 'desactive' | 'enfonce' | 'stylesSi'> = {};
   let niveau: number | undefined;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -3437,6 +3437,10 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
         // « avec desactive si panier est vide » : la condition s'arrête au prochain « et », qui ouvre une autre option.
         flux.avancer();
         saisie.desactive = flux.accepter('MOT_CLE', 'si') ? analyserTestCombine(flux, () => false) : true;
+      } else if (option === 'enfonce' || option === 'enfoncee' || option === 'enfonces' || option === 'enfoncees') {
+        // « avec enfonce si gras » : un bouton à deux états ; la condition s'arrête au prochain « et ».
+        flux.avancer();
+        saisie.enfonce = flux.accepter('MOT_CLE', 'si') ? analyserTestCombine(flux, () => false) : true;
       } else if (option === 'annonce' || option === 'annonces') {
         // « avec annonce » : un lecteur d'écran lit ce texte quand il change.
         flux.avancer();
@@ -3481,7 +3485,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
 }
 
 /** Les options d'un élément (« couleur bleu », « nom "…" ») : tout autre nom est un paramètre de page. */
-const NOMS_OPTIONS = new Set([...Object.keys(OPTIONS), 'nom', 'desactive', 'style', 'ancre', 'nouvel', 'obligatoire', 'obligatoires', 'indice', 'indices', 'minimum', 'maximum', 'raccourci', 'annonce']);
+const NOMS_OPTIONS = new Set([...Object.keys(OPTIONS), 'nom', 'desactive', 'enfonce', 'style', 'ancre', 'nouvel', 'obligatoire', 'obligatoires', 'indice', 'indices', 'minimum', 'maximum', 'raccourci', 'annonce']);
 
 function estArgumentPage(flux: FluxTokens): boolean {
   const token = flux.actuel();

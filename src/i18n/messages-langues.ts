@@ -17,6 +17,7 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
     sw: 'Tab: nafasi nne. Esc kisha Tab: kutoka kwenye sehemu hii.',
     ln: 'Tab: bisika minei. Esc sima Tab: kobima na esika oyo.',
   },
+  'enfoncé': { es: 'pulsado', pt: 'premido', sw: 'imebonyezwa', ln: 'ebetami' },
   'Réessayer': { es: 'Reintentar', pt: 'Tentar novamente', sw: 'Jaribu tena', ln: 'Meka lisusu' },
   "Le serveur n'a pas répondu. Réessayez dans un instant.": {
     es: 'El servidor no ha respondido. Inténtelo de nuevo en un momento.',

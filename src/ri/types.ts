@@ -803,6 +803,8 @@ export type NoeudVue =
       annonce?: boolean;
       /** « avec desactive [si …] » : visible, mais on ne peut pas cliquer ; `true` : toujours. */
       desactive?: Test | true;
+      /** « avec enfonce [si …] » : un bouton à deux états (aria-pressed, trait « sélectionné ») ; `true` : toujours. */
+      enfonce?: Test | true;
       /** « avec style "allume" si nuit » : des classes de plus, seulement quand la condition est vraie. */
       classesSi?: { classes: string[]; si: Test }[];
       ligne: number;

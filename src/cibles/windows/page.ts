@@ -15,7 +15,7 @@ import { sousActions } from '../../ri/actions.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
 import { GENRES_3D } from '../../analyse/jeux3d.js';
-import { libellesEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
+import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
 import { chaineCs, cleJson, commentaireCs, nomComposant, nomCs, nomMethode, nomPage } from './noms.js';
@@ -810,6 +810,11 @@ export class GenerateurBloc implements HoteActions {
         const r = n.reglages;
         if (r?.description !== undefined) {
           args.push(`nom: () => ${r.descriptionLangues?.length ? `Langues.T(${r.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(r.description)}`);
+        }
+        // « avec enfonce si … » : le Narrateur lit l'état, et le bouton prend le style d'accent quand il est enfoncé.
+        if (n.enfonce !== undefined) {
+          const etat = messageEnLangues('enfoncé', this.ctx.langues ?? ['fr']);
+          args.push(`enfonce: () => ${n.enfonce === true ? 'true' : this.x.condition(n.enfonce)}`, `etatEnfonce: ${etat ? `Langues.T(${etat.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs('enfoncé')}`);
         }
         code = this.styler(`UI.Bouton(${args.join(', ')})`, n.classes, n.options, 'bouton');
         if (survols) code = `UI.AuSurvol(${code}, ${survols})`;

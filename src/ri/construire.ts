@@ -878,6 +878,7 @@ class Construction {
       ...(element.raccourci !== undefined ? { raccourci: touchesDe(element.raccourci) } : {}),
       ...(element.annonce ? { annonce: true } : {}),
       ...(element.desactive ? { desactive: element.desactive === true ? true : testDe(element.desactive, this.analyse) } : {}),
+      ...(element.enfonce ? { enfonce: element.enfonce === true ? true : testDe(element.enfonce, this.analyse) } : {}),
       ...(element.stylesSi?.length ? { classesSi: element.stylesSi.map((s) => ({ classes: s.classes, si: testDe(s.si, this.analyse) })) } : {}),
       ligne: element.ligne,
     };
