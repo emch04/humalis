@@ -857,7 +857,7 @@ ${tablePages}
       if (!evenement.persisted) return;
       page.relire?.();
       actualiser();
-    });
+${session ? "      if (page.session) {\n        document.querySelector('main')?.setAttribute('hidden', '');\n        relireSession().finally(() => {\n          document.querySelector('main')?.removeAttribute('hidden');\n          actualiser();\n        });\n      }\n" : ''}    });
     if (page.raccourcis) document.addEventListener('keydown', ecouterLesRaccourcis);
     addEventListener('pagehide', () => {
       page.garder?.();
@@ -1395,7 +1395,7 @@ export const SESSION_JS = `
 
   async function relireSession() {
     try {
-      const reponse = await fetch(ADRESSE_SERVEUR + '/auth/me', { credentials: 'same-origin' });
+      const reponse = await fetch(ADRESSE_SERVEUR + '/auth/me', { credentials: 'same-origin', cache: 'no-store' });
       const corps = reponse.ok ? await reponse.json() : null;
       utilisateur.personne = corps?.data?.id !== undefined ? corps.data : null;
     } catch {

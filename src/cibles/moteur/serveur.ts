@@ -349,6 +349,7 @@ function finDeSession() {
   if (expiree) { tracer(false); derniereFin = Date.now(); }
   personne.v = null; pret.v = true;
   oublierSessionLectures();
+  globalThis.dispatchEvent?.(new CustomEvent('humalis:session', { detail: null }));
   return new SessionFinie(expiree || dejaDite ? EXPIREE : DEMANDEE, expiree, dejaDite);
 }
 async function avecSession(lancer) {
@@ -475,7 +476,7 @@ function refuser(texte, dansUnEssai) {
 export async function relireSession() {
   const avant = personne.v?.id ?? null;
   try {
-    const lancer = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH });
+    const lancer = () => fetch(BASE_AUTH + '/auth/me', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });
     const reponse = await LIRE_SESSION;
     const corps = reponse.ok ? await reponse.json() : null;
     personne.v = corps?.data?.id !== undefined ? corps.data : null;

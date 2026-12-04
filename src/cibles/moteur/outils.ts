@@ -461,6 +461,7 @@ const PAGES = ${JSON.stringify(Object.fromEntries(options.pages))};
 
 const registre = new Map();
 let actives = [];
+let optionsOuvertes = null;
 let demarre = false;
 let numero = 0;
 let positions = new Map();
@@ -545,6 +546,14 @@ function refuse(options) {
   return permis ? null : r.sinon;` : 'return null;'}
 }
 
+${options.session ? `function verifierGarde(optionsCourantes) {
+  const vers = refuse(optionsCourantes);
+  if (!vers) return false;
+  document.querySelector('main')?.setAttribute('hidden', '');
+  void aller(vers, { remplacer: true, garde: location.pathname + location.search });
+  return true;
+}
+` : ''}
 function devoiler() {
   document.querySelector('main')?.removeAttribute('hidden');
 }
@@ -594,11 +603,12 @@ export function enregistrer(adresse, couches, options) {
   ${options.partages ? 'relirePartages();' : ''}
   ${options.langues ? 'relireLangue();' : ''}
   ${options.session ? `relireSession().then(() => {
+    optionsOuvertes = options;
     const vers = refuse(options);
     if (vers) return aller(vers, { remplacer: true, garde: location.pathname + location.search });
     devoiler();
     chargerLesDonnees(actives);
-  });` : 'devoiler();\n  chargerLesDonnees(actives);'}
+  });` : 'optionsOuvertes = options;\n  devoiler();\n  chargerLesDonnees(actives);'}
   history.scrollRestoration = 'manual';
   history.replaceState({ cle: cleEntree }, '');
   appliquer();
@@ -669,6 +679,7 @@ async function aller(url, { historique = true, remplacer = false, garde } = {}) 
       const gardees = actives.slice(0, commun);
       const nouvelles = couches.slice(commun).map((c, i) => lancerCouche(commun + i, c, trouve.parametres, donneesDe(doc)));
       actives = [...gardees, ...nouvelles];
+      optionsOuvertes = options;
       appliquer();
       chargerLesDonnees(nouvelles);
       devoiler();
@@ -814,7 +825,20 @@ function installer() {
   };
   document.addEventListener('pointerover', preparer, { passive: true });
   document.addEventListener('focusin', preparer);
-  ${options.partages ? "addEventListener('pageshow', (evenement) => {\n    if (evenement.persisted) relirePartages();\n  });" : ''}
+  ${options.session ? `addEventListener('humalis:deconnexion', () => {
+    if (optionsOuvertes?.reservee) document.querySelector('main')?.setAttribute('hidden', '');
+  });
+  addEventListener('humalis:session', () => {
+    verifierGarde(optionsOuvertes);
+  });
+  ` : ''}${options.partages || options.session ? `addEventListener('pageshow', (evenement) => {
+    if (!evenement.persisted) return;
+    ${options.partages ? 'relirePartages();' : ''}
+    ${options.session ? `if (optionsOuvertes?.reservee) document.querySelector('main')?.setAttribute('hidden', '');
+    relireSession().then(() => {
+      if (!refuse(optionsOuvertes)) devoiler();
+    });` : ''}
+  });` : ''}
 }
 `;
 }
