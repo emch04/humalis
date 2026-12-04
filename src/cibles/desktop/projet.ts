@@ -37,10 +37,10 @@ export interface OptionsDesktop {
  * electron-builder publiés avant le 15 octobre 2026.
  */
 export const VERSIONS_DESKTOP = {
-  electron: '44.7.2',
-  electronBuilder: '26.17.0',
-  /** Les mises à jour automatiques : la version publiée avec electron-builder 26.17.0 (même builder-util-runtime). */
-  electronUpdater: '6.8.10',
+  electron: '44.12.1',
+  electronBuilder: '26.18.1',
+  /** Les mises à jour automatiques : la version publiée avec electron-builder 26.18.1 (même builder-util-runtime). */
+  electronUpdater: '6.8.12',
 };
 
 /**
@@ -236,6 +236,9 @@ function packageJson(slug: string, options: OptionsDesktop, misesAJour?: string,
         // Tout sert à construire : Vite emballe les pages, et le processus
         // principal n'utilise qu'Electron et Node (décision D8).
         devDependencies: { electron: VERSIONS_DESKTOP.electron, 'electron-builder': VERSIONS_DESKTOP.electronBuilder, typescript: VERSIONS.typescript, vite: VERSIONS.vite },
+        // electron-builder tire encore tar 7 (extraction d'archives : liens qui sortent du dossier, en-têtes PAX forgés)
+        // et minimatch 9 et 10 (motifs qui explosent) : des versions sans faille connue, l'empaquetage vérifié avec elles.
+        overrides: { tar: '^8.1.2', 'minimatch@>=7.0.0 <11.0.8': '^11.0.10' },
         build: {
           appId: `com.humalis.${slug}`,
           productName: options.nom,

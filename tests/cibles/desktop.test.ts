@@ -35,13 +35,21 @@ describe('cible desktop — le projet Electron', () => {
 
   it('épingle les versions vérifiées, toutes en devDependencies', () => {
     const paquet = JSON.parse(fichiers.get('package.json')!);
-    expect(paquet.devDependencies.electron).toBe('44.7.2');
-    expect(paquet.devDependencies['electron-builder']).toBe('26.17.0');
+    expect(paquet.devDependencies.electron).toBe('44.12.1');
+    expect(paquet.devDependencies['electron-builder']).toBe('26.18.1');
     expect(paquet.devDependencies.electron).toBe(VERSIONS_DESKTOP.electron);
     expect(Object.keys(paquet.devDependencies).filter((nom) => /react/.test(nom))).toEqual([]);
     expect(paquet.devDependencies.vite).toBe('8.3.4');
     expect(paquet.dependencies).toBeUndefined();
     for (const version of Object.values(paquet.devDependencies)) expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it('force des versions de tar et minimatch sans faille connue sous electron-builder (revue 4.0.0, zone 12)', () => {
+    // electron-builder 26.18.1 tire encore tar 7 (extraction d'archives : liens symboliques qui sortent du dossier,
+    // en-têtes PAX forgés) et minimatch 9 et 10 (motifs qui explosent). L'empaquetage a été rejoué pour de vrai avec
+    // ces versions forcées : « npm audit » ne trouve plus rien.
+    const paquet = JSON.parse(fichiers.get('package.json')!);
+    expect(paquet.overrides).toEqual({ tar: '^8.1.2', 'minimatch@>=7.0.0 <11.0.8': '^11.0.10' });
   });
 
   it('lance le processus principal compilé', () => {

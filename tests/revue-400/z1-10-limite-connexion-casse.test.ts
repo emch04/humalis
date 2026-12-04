@@ -20,20 +20,14 @@ describe('R400-Z1-10 : la limite des essais de connexion vaut pour toutes les é
     expect(r.oubliTemoin).toEqual([429, 429, 429]);
   });
 
-  // ATTEND @astratra/saas-kit 2.3.0 (corrigé dans le dépôt du pack, pas encore publié). « it.fails » : l'essai échoue
-  // tant que le serveur produit installe la 2.2.0 ; quand la version épinglée passera à la 2.3.0, vitest le signalera,
-  // et « .fails » se retire.
-  it.fails('« /auth/LOGIN » et « /auth/login/ » n’essaient plus aucun mot de passe une fois la limite atteinte (attend le pack des comptes)', () => {
+  it('« /auth/LOGIN » et « /auth/login/ » n’essaient plus aucun mot de passe une fois la limite atteinte (corrigé dans @astratra/saas-kit 3.0.0)', () => {
     expect(r.majuscules).not.toContain(401);
     expect(r.barreFinale).not.toContain(401);
     expect(r.quaranteEssais).toBe(0);
     expect(r.bonMotDePasse).toBe(429);
   });
 
-  // ATTEND @astratra/saas-kit 2.3.0 (corrigé dans le dépôt du pack, pas encore publié). « it.fails » : l'essai échoue
-  // tant que le serveur produit installe la 2.2.0 ; quand la version épinglée passera à la 2.3.0, vitest le signalera,
-  // et « .fails » se retire.
-  it.fails('« mot de passe oublié » et le lien de mot de passe sont limités de même (attend le pack des comptes)', () => {
+  it('« mot de passe oublié » et le lien de mot de passe sont limités de même (corrigé dans @astratra/saas-kit 3.0.0)', () => {
     expect(r.oubli).not.toContain(200);
     expect(r.lien).not.toContain(400);
   });

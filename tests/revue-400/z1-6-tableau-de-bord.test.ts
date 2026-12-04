@@ -18,10 +18,7 @@ describe('R400-Z1-6 : un compte ordinaire ne lit pas le nombre de comptes par r�
     expect([401, 404]).toContain(r.anonyme);
   });
 
-  // ATTEND @astratra/saas-kit 2.3.0 (corrigé dans le dépôt du pack, pas encore publié). « it.fails » : l'essai échoue
-  // tant que le serveur produit installe la 2.2.0 ; quand la version épinglée passera à la 2.3.0, vitest le signalera,
-  // et « .fails » se retire.
-  it.fails('un compte né de l’inscription libre ne reçoit pas le résumé des comptes (attend le pack des comptes)', () => {
+  it('un compte né de l’inscription libre ne reçoit pas le résumé des comptes (corrigé dans @astratra/saas-kit 3.0.0)', () => {
     expect([403, 404]).toContain(r.statut);
     expect(r.lu).toBeNull();
   });
