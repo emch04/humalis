@@ -9,6 +9,7 @@ import type { Lieu } from './definition.js';
 import type { Index, Symbole } from './portees.js';
 
 export type GenreSymboleDocument =
+  | 'programme'
   | 'page'
   | 'composant'
   | 'composantExterne'
@@ -66,6 +67,19 @@ export function symbolesDuDocument(index: Index): SymboleDocument[] {
     };
   };
   const de = (genre: Symbole['genre']) => ici.filter((s) => s.genre === genre);
+  const blocProgramme = (ligne: number): SymboleDocument => {
+    const fin = finDuBloc(lignes, ligne);
+    const colonne = (lignes[ligne - 1] ?? '').indexOf('programme') + 1;
+    return {
+      nom: 'programme',
+      genre: 'programme',
+      debut: ligne,
+      fin,
+      finColonne: (lignes[fin - 1] ?? '').length + 1,
+      selection: { ...(chemin !== undefined ? { fichier: chemin } : {}), ligne, colonne, fin: colonne + 'programme'.length },
+      enfants: ici.filter((s) => s.genre === 'variable' && s.entete === ligne).map((s) => vers(s, 'variable', [], false)),
+    };
+  };
   const resultat: SymboleDocument[] = [
     ...de('partagee').map((s) => vers(s, 'variable', [], false)),
     ...de('composantExterne').map((s) => vers(s, 'composantExterne', [], false)),
@@ -84,6 +98,8 @@ export function symbolesDuDocument(index: Index): SymboleDocument[] {
           .map((s) => vers(s, 'variable', [], false)),
       ]),
     ),
+    // « programme : » : un bloc sans nom, avec ses options et ses variables.
+    ...(doc.programme?.programme ? [blocProgramme(doc.programme.programme.ligne)] : []),
     // Les fonctions, les types (leurs champs et leurs méthodes) et les rôles : le plan d'un programme sans page.
     ...de('fonction').map((f) => vers(f, 'fonction', ici.filter((s) => s.genre === 'parametreFonction' && s.entete === f.ligne).map((s) => vers(s, 'parametre', [], false)))),
     ...de('role').map((r) => vers(r, 'role')),

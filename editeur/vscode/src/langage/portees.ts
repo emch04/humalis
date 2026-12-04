@@ -122,6 +122,7 @@ function recenserFichier(index: Index, { chemin, doc }: FichierProjet, ouvert: b
    * déclaration est trouvée dans n'importe quel bloc (fenêtre, onglet, « essayer », « selon »…).
    * `racine` : la ligne de la page, du composant ou de la fonction.
    */
+  const optionsEcrites = new Set<string>();
   const visiter = (valeur: unknown, racine: number): void => {
     if (Array.isArray(valeur)) {
       for (const v of valeur) visiter(v, racine);
@@ -138,6 +139,9 @@ function recenserFichier(index: Index, { chemin, doc }: FichierProjet, ouvert: b
         for (const version of n.versions ?? []) for (const partie of version.parties) if (partie.type === 'variable') lire(baseInterpolation(partie.valeur), n.ligne);
         return;
       case 'Variable':
+        // Les options sont dépliées par le compilateur en code qui lit la ligne de commande, tout porté sur la ligne de
+        // la première option : ses variables internes ne sont pas montrées, et chaque option est prise sur sa ligne.
+        if (n.nom.startsWith('humalis_options_') || optionsEcrites.has(n.nom)) break;
         if (ouvert) ajouter(n.calcul ? 'calcul' : 'variable', n.nom, n.ligne, false, 1, { entete: blocDe(n.ligne) });
         break;
       case 'Affectation':
@@ -158,6 +162,7 @@ function recenserFichier(index: Index, { chemin, doc }: FichierProjet, ouvert: b
       case 'Boucle':
         if (ouvert) ajouter('boucle', n.variable, n.ligne, false, 1, { entete: n.ligne });
         break;
+
       case 'Element': {
         const libelle =
           n.contenu.type === 'Chaine' && n.contenu.parties.every((p) => p.type === 'texte')
@@ -209,6 +214,21 @@ function recenserFichier(index: Index, { chemin, doc }: FichierProjet, ouvert: b
     ajouter('fonction', f.nom, f.ligne, false, 1);
     if (ouvert) for (const p of f.parametres) ajouter('parametreFonction', p.nom, p.ligne ?? f.ligne, false, 1, { entete: f.ligne });
     visiter(f.corps, f.ligne);
+  }
+  // « programme : » : ses options (prises sur leurs lignes) et ses variables, comme celles d'une page.
+  if (programme.programme) {
+    const debut = programme.programme.ligne;
+    const marge = indentation(doc.lignes[debut - 1] ?? '');
+    for (let k = debut + 1; k <= doc.lignes.length; k++) {
+      const texte = doc.lignes[k - 1] ?? '';
+      if (texte.trim() === '') continue;
+      if (indentation(texte) <= marge) break;
+      const option = /^\s*option\s+([\p{L}_][\p{L}\p{N}_]*)/u.exec(texte);
+      if (!option) continue;
+      optionsEcrites.add(option[1]!);
+      if (ouvert) ajouter('variable', option[1]!, k, false, 1, { entete: debut });
+    }
+    visiter(programme.programme.corps, debut);
   }
   for (const page of programme.pages) {
     ajouter('page', page.nom, page.ligne, true);

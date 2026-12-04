@@ -36,6 +36,7 @@ function sansPlanter<T>(nom: string, calcul: () => T): T | undefined {
 }
 
 const GENRES_COMPLETION: Record<GenreProposition, vscode.CompletionItemKind> = {
+  fonction: vscode.CompletionItemKind.Method,
   motCle: vscode.CompletionItemKind.Keyword,
   variable: vscode.CompletionItemKind.Variable,
   page: vscode.CompletionItemKind.Module,
@@ -50,6 +51,7 @@ const GENRES_COMPLETION: Record<GenreProposition, vscode.CompletionItemKind> = {
 };
 
 const GENRES_SYMBOLE: Record<GenreSymboleDocument, vscode.SymbolKind> = {
+  programme: vscode.SymbolKind.Module,
   page: vscode.SymbolKind.Module,
   composant: vscode.SymbolKind.Class,
   composantExterne: vscode.SymbolKind.Class,

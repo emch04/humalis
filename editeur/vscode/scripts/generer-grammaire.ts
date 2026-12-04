@@ -96,7 +96,8 @@ const TOURNURES: string[] = [
   `(?<=[ ])${suite('du', 'site')}(?=[ ]*(?:${suite('non', 'vide')}[ ]*)?(?:#.*)?$)`,
   `(?<=[ ])${suite('non', 'vide')}(?=[ ]*(?:#.*)?$)`,
   `(?<=[ ])${suite('calcule')}(?=[ ]+(?:${motversRegex('nombre')}|${motversRegex('somme')})\\b)`,
-  `(?<=[ ])${suite('au', 'plus')}(?=[ ])`,
+  // « nombre au plus 50 », « de 60 au plus » (en fin de ligne), « au plus 5 millisecondes » (une tâche).
+  `(?<=[ ])${suite('au', 'plus')}(?=[ ]|[ ]*(?:#.*)?$)`,
   // Une règle de route.
   `(?<=[ ])${suite('par', 'identifiant')}`,
   `(?<=${motversRegex('peut')}[ ]${motversRegex('lire')}[ ])${motversRegex('comptes')}`,

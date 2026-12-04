@@ -7,6 +7,19 @@ const CATALOGUE = exemple('catalogue.humalis');
 const GESTION = exemple('gestion.humalis');
 const VITRINE = exemple('vitrine.humalis');
 
+describe('definir : le bloc « programme : »', () => {
+  const MOTIFS = exemple('motifs.humalis');
+  const OPTIONS = exemple('options.humalis');
+
+  it('mène d’une variable du programme à sa déclaration', () => {
+    expect(definir(indexDe(MOTIFS), 8, col(MOTIFS, 8, 'ok_chiffres'))).toMatchObject({ ligne: 6, colonne: col(MOTIFS, 6, 'ok_chiffres') });
+  });
+
+  it('mène d’une option à sa déclaration', () => {
+    expect(definir(indexDe(OPTIONS), 7, col(OPTIONS, 7, 'separateur'))).toMatchObject({ ligne: 5, colonne: col(OPTIONS, 5, 'separateur') });
+  });
+});
+
 describe('definir : les variables', () => {
   const index = indexDe(BOUTIQUE);
 

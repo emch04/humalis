@@ -25,7 +25,9 @@ export type GenreProposition =
   | 'donnee'
   | 'champ'
   | 'evenement'
-  | 'parametre';
+  | 'parametre'
+  /** Une méthode d'un type déclaré, après un point (« mien.deposer »). */
+  | 'fonction';
 
 export interface Proposition {
   libelle: string;

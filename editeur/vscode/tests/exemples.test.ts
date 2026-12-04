@@ -23,6 +23,10 @@ describe('grammaire sur les exemples', () => {
           // Les mots d'un texte ou d'un commentaire ne sont pas du vocabulaire.
           const dansTexte = jeton.portees.some((p) => p.startsWith('string.') || p.startsWith('comment.'));
           if (dansTexte) continue;
+          // Une tournure de plusieurs mots (« au plus », « mot de passe oublie ») est coloriée en entier : ses mots ne
+          // sont pas des mots-clés un par un (scripts/generer-grammaire.ts, TOURNURES).
+          const tournure = porteeDe(jeton) === 'support.function.humalis' && /\s/.test(jeton.texte.trim());
+          if (tournure) continue;
           for (const mot of jeton.texte.match(/[\p{L}_][\p{L}0-9_]*/gu) ?? []) {
             const canonique = motsCles.formeCanonique(mot);
             const attendu = canonique

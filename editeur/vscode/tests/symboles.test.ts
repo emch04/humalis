@@ -28,6 +28,15 @@ describe('symbolesDuDocument', () => {
     expect(plan(symbolesDuDocument(indexDe(BOUTIQUE)))[0]).toEqual('variable panier');
   });
 
+  it('donne le bloc « programme : » avec ses options et ses variables', () => {
+    expect(plan(symbolesDuDocument(indexDe(exemple('options.humalis'))))).toEqual([
+      ['programme programme', ['variable fois', 'variable separateur', 'variable majuscules', 'variable ligne']],
+    ]);
+    const [motifs] = symbolesDuDocument(indexDe(exemple('motifs.humalis')));
+    expect(motifs).toMatchObject({ nom: 'programme', genre: 'programme', debut: 4, selection: { ligne: 4, colonne: 1, fin: 10 } });
+    expect(motifs.enfants.map((e) => e.nom)).toContain('ok_chiffres');
+  });
+
   it('couvre tout le bloc, et sélectionne le nom', () => {
     const [, catalogue] = symbolesDuDocument(indexDe(CATALOGUE));
     expect(catalogue).toMatchObject({

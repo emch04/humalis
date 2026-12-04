@@ -41,6 +41,17 @@ describe('grammaire : mots contextuels', () => {
   );
 });
 
+describe('grammaire : la tournure « au plus »', () => {
+  it.each([
+    ['une borne de champ', '    remise : nombre au plus 50'],
+    ['une liste bornée', '    variable mesures = liste de nombres de 60 au plus'],
+    ["l'échéance d'une tâche", 'tache mesure toutes les 100 millisecondes, au plus 5 millisecondes :'],
+  ])('« au plus » est colorié en entier dans %s', async (_cas, ligne) => {
+    const [jetons] = await colorier(ligne);
+    expect(jetons.find((j) => j.texte === 'au plus') && porteeDe(jetons.find((j) => j.texte === 'au plus')!)).toBe(CONTEXTUEL);
+  });
+});
+
 describe('grammaire : accents et accords', () => {
   it.each([
     ['egal', CONTEXTUEL],
