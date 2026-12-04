@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
+import { attendrePret, portLibre } from './aide-ports.js';
 import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
@@ -280,19 +281,21 @@ const REDIS = process.env.HUMALIS_ESSAI_REDIS;
 
 describe.runIf(POSTGRES && REDIS)('avec Redis : deux exemplaires partagent le cache et les limites', () => {
   const lances: ChildProcess[] = [];
-  const port = (i: number) => 4600 + (process.pid % 200) * 2 + i;
 
   async function lancer(i: number, url: string): Promise<string> {
+    // Un port choisi par le système, et la ligne « prêt » de ce serveur-ci : jamais le serveur d'un autre essai.
+    const port = await portLibre();
     const enfant = spawn('node', ['dist/src/demarrer.js'], {
       cwd: dossier,
-      env: { ...process.env, NODE_ENV: 'production', DATABASE_URL: url, HUMALIS_CACHE_ADRESSE: REDIS, HUMALIS_LIMITE_API: '40', PORT: String(port(i)), JWT_SECRET: 'x'.repeat(40), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: 'Essai-Solide-2026!', HUMALIS_ADRESSE_SITE: 'http://127.0.0.1' },
+      env: { ...process.env, NODE_ENV: 'production', DATABASE_URL: url, HUMALIS_CACHE_ADRESSE: REDIS, HUMALIS_LIMITE_API: '40', PORT: String(port), JWT_SECRET: 'x'.repeat(40), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: 'Essai-Solide-2026!', HUMALIS_ADRESSE_SITE: 'http://127.0.0.1' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     lances.push(enfant);
     let sortie = '';
     enfant.stdout!.on('data', (d) => (sortie += d));
     enfant.stderr!.on('data', (d) => (sortie += d));
-    const base = 'http://127.0.0.1:' + port(i);
+    await attendrePret(enfant, 'le serveur ' + i);
+    const base = 'http://127.0.0.1:' + port;
     for (let essai = 0; essai < 100; essai++) {
       if (await fetch(base + '/sante').then((x) => x.ok, () => false)) return base;
       await new Promise((suite) => setTimeout(suite, 200));
@@ -382,18 +385,20 @@ describe.runIf(POSTGRES && REDIS && CONTENEUR)('avec Redis : deux pannes, sur un
     const url = new URL(POSTGRES!);
     url.pathname = '/' + nom;
     const lances: ChildProcess[] = [];
-    const port = (i: number) => 4900 + (process.pid % 40) * 2 + i;
     const lancer = async (i: number) => {
+      // Un port choisi par le système, et la ligne « prêt » de ce serveur-ci : jamais le serveur d'un autre essai.
+      const port = await portLibre();
       const enfant = spawn('node', ['dist/src/demarrer.js'], {
         cwd: dossier,
-        env: { ...process.env, NODE_ENV: 'production', DATABASE_URL: url.href, HUMALIS_CACHE_ADRESSE: REDIS, PORT: String(port(i)), JWT_SECRET: 'x'.repeat(40), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: 'Essai-Solide-2026!', HUMALIS_ADRESSE_SITE: 'http://127.0.0.1' },
+        env: { ...process.env, NODE_ENV: 'production', DATABASE_URL: url.href, HUMALIS_CACHE_ADRESSE: REDIS, PORT: String(port), JWT_SECRET: 'x'.repeat(40), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: 'Essai-Solide-2026!', HUMALIS_ADRESSE_SITE: 'http://127.0.0.1' },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       lances.push(enfant);
       let sortie = '';
       enfant.stdout!.on('data', (d) => (sortie += d));
       enfant.stderr!.on('data', (d) => (sortie += d));
-      const base = 'http://127.0.0.1:' + port(i);
+      await attendrePret(enfant, 'le serveur ' + i);
+      const base = 'http://127.0.0.1:' + port;
       for (let essai = 0; essai < 100; essai++) {
         if (await fetch(base + '/sante').then((x) => x.ok, () => false)) return base;
         await pause(200);

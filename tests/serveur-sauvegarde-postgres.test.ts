@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
+import { attendrePret, portLibre } from './aide-ports.js';
 import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
@@ -59,13 +60,16 @@ describe.skipIf(!ADMIN)('la sauvegarde et la restauration sur un vrai PostgreSQL
     for (const base of Object.values(bases)) psql('postgres', `CREATE DATABASE ${base}`);
 
     // Le vrai serveur, sur la base source : il crée ses tables ; une connexion remplit les sessions.
-    const port = 4400 + (process.pid % 500);
+    // Un port choisi par le système, et la ligne « prêt » de ce serveur-ci : jamais le serveur d'un autre essai.
+    const port = await portLibre();
     const serveur = spawn('node', ['dist/src/demarrer.js'], {
       cwd: dossier,
       stdio: 'pipe',
       env: { ...process.env, DATABASE_URL: adresse(bases.source), PORT: String(port), JWT_SECRET: 'x'.repeat(40), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: 'Essai-Solide-2026!' },
     });
+    const ecoute = attendrePret(serveur, 'le serveur');
     try {
+      await ecoute;
       const base = `http://localhost:${port}`;
       for (let i = 0; i < 60; i++) {
         if (await fetch(base + '/sante').then((r) => r.ok, () => false)) break;
