@@ -2147,6 +2147,10 @@ const OUTILS_PAGE = [
   'garderMemoire',
   'serveur',
   'utilisateur',
+  // « verification humaine » : le formulaire lit le jeton du contrôle, puis le remet à zéro.
+  'jetonVerificationHumaine',
+  'verificationHumaineFaite',
+  'reinitialiserVerificationHumaine',
 ];
 
 /** Le texte de remplacement d'une image, tiré de son nom de fichier (comme sur le web). */
