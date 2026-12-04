@@ -335,6 +335,8 @@ bool hcs_ros_publier_champs(int publication);
 void hc_ros_recevoir(int recevoir, const double *valeurs, const double *liste, size_t nombre_liste);
 /** Rend faux si la valeur est refusée (NaN ou infini). */
 bool hc_ros_regler_parametre(int parametre, double valeur);
+/** Une adresse telle qu'on peut la dire (journal, raison d'un échec) : sans « nom:mot-de-passe@ » ni « ?… » ni « #… ». */
+void hc_adresse_montree(const char *adresse, char *dans, size_t place);
 /** Rend faux si l'appel n'a pas pu être mis dans la file des événements. */
 bool hc_ros_appeler(int service);
 /** Un événement au plus une fois dans la file (un message reçu, un appel, une minuterie) : rend faux si elle est pleine. */
@@ -1115,10 +1117,28 @@ void hc_mettre_a_jour(HValeur adresse, HValeur cle) {
   c[t->octets] = 0;
   int r = hcs_mettre_a_jour(a, c, raison, sizeof raison);
   free(c);
-  if (r) h_erreur("la mise à jour depuis « %s » n'a pas eu lieu : %s", a, raison);
+  if (r) {
+    char montree[512];
+    hc_adresse_montree(a, montree, sizeof montree);
+    h_erreur("la mise à jour depuis « %s » n'a pas eu lieu : %s", montree, raison);
+  }
 }
 
 void hc_valider_mise_a_jour(void) { hcs_valider_mise_a_jour(); }
+
+/* L'adresse d'une mise à jour ou d'une messagerie est souvent gardée « en secret » : elle porte un nom et un mot de
+ * passe (« https://nom:mot@hote/… ») ou un jeton (« ?cle=… »). Une raison d'échec, que le programme affiche, note ou
+ * publie, n'en garde que le schéma, l'hôte et le chemin. */
+void hc_adresse_montree(const char *a, char *dans, size_t place) {
+  if (!place) return;
+  const char *schema = strstr(a, "://");
+  const char *hote = schema ? schema + 3 : a;
+  size_t fin_hote = strcspn(hote, "/?#");
+  const char *debut = hote;
+  for (size_t k = 0; k < fin_hote; k++) if (hote[k] == '@') debut = hote + k + 1;
+  size_t chemin = strcspn(debut, "?#");
+  snprintf(dans, place, "%.*s%.*s", (int)(hote - a), a, (int)chemin, debut);
+}
 
 H_SANS_RETOUR void hc_dormir_profond(HValeur duree_ms) {
   double ms = h_est_nombre(duree_ms) ? h_double(duree_ms) : -1;

@@ -57,3 +57,37 @@ describe('R400-Z5-3 : une variable « en secret » ne se montre pas par Bluetoot
     ))).toEqual([]);
   });
 });
+
+// R400-Z5-5 : l'adresse de la mise à jour (ou de la messagerie), gardée « en secret » parce qu'elle porte un nom et un
+// mot de passe ou un jeton, était recopiée telle quelle dans la raison d'un échec (« la mise à jour depuis
+// « https://depot:jeton@… » n'a pas eu lieu »), que le programme affiche, note ou publie.
+describe.skipIf(!ccPresent)('R400-Z5-5 : une adresse « en secret » ne passe pas dans la raison d’un échec ni dans le journal', { timeout: 120_000 }, () => {
+  const source = programme(
+    'variable adresse_maj = "https://depot:jeton-tres-secret@maj.exemple/s.bin?cle=abc123#x" avec memorisee en secret',
+    'variable adresse_mqtt = "mqtts://station:mot-de-passe-mqtt@messages.exemple:8883" avec memorisee en secret',
+    '',
+    'messagerie adresse_mqtt :',
+    '>quand un message arrive sur "station/commandes" :',
+    '>>afficher message',
+    '',
+    'tache maj toutes les 1 seconde :',
+    '>essayer :',
+    '>>mettre a jour depuis adresse_maj signee par "-----BEGIN PUBLIC KEY----- MFkw -----END PUBLIC KEY-----"',
+    '>si erreur :',
+    '>>afficher "refusée : {raison}"',
+    '>>publier raison sur "station/erreurs"',
+    '',
+    'micrologiciel pour "esp32-s3" :',
+    '>se connecter au wifi "Atelier" avec "cle"',
+  );
+
+  it('la raison et le journal gardent l’adresse sans son nom, son mot de passe ni ses paramètres', () => {
+    const r = simuler(source, 'fin a 1500 ms\n');
+    expect(r.stderr).not.toMatch(/AddressSanitizer|runtime error/);
+    // Avant la correction : « refusée : la mise à jour depuis « https://depot:jeton-tres-secret@maj.exemple/s.bin?cle=abc123#x » … »,
+    // publiée sur station/erreurs, et « messagerie : connectée à mqtts://station:mot-de-passe-mqtt@… ».
+    expect(r.stdout).not.toMatch(/jeton-tres-secret|abc123|mot-de-passe-mqtt|depot:|station:/);
+    expect(r.stdout).toContain('refusée : la mise à jour depuis « https://maj.exemple/s.bin » n\'a pas eu lieu : le serveur ne répond pas.');
+    expect(r.stdout).toContain('messagerie : connectée à mqtts://messages.exemple:8883');
+  });
+});
