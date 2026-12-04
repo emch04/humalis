@@ -1074,6 +1074,8 @@ type ActionSeule =
   | { type: 'changerTexte'; ids: string[]; texte: Valeur }
   /** « vider champ "Message" » : le champ revient à vide. */
   | { type: 'viderChamp'; id: string }
+  /** « remplir champ "Adresse" avec habituelle » : le champ prend cette valeur. */
+  | { type: 'remplirChamp'; id: string; valeur: Valeur }
   /** « changer theme par sombre » : le choix du visiteur, gardé par son appareil. */
   | { type: 'theme'; valeur: 'clair' | 'sombre' | 'automatique' | 'bascule' }
   /** « changer langue par anglais » : le choix de la personne, gardé par son appareil. */

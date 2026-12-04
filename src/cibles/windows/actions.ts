@@ -327,6 +327,12 @@ export class EcrivainActions {
         if (champ) e.ligne(`${champ.signal}.Ecrire(${champ.sorte === 'case' ? 'false' : champ.sorte === 'nombre' ? '(object?)null' : '""'});`);
         return;
       }
+      case 'remplirChamp': {
+        // « remplir champ … avec … » : comme une valeur de départ (« avec valeur »).
+        const champ = this.x.portee.champs.get(a.id);
+        if (champ) e.ligne(`${champ.signal}.Ecrire(${champ.sorte === 'case' ? 'V.B' : champ.sorte === 'nombre' ? 'V.N' : 'V.T'}(${this.x.expr(a.valeur)}));`);
+        return;
+      }
       case 'theme':
         e.ligne(`Apparence.Definir(${chaineCs(a.valeur)});`);
         return;

@@ -27,7 +27,8 @@ export interface Programme {
   iconesDessinees?: IconeDessinee[];
   /** « barre laterale avec style "x" : » : la barre latérale écrite comme une page. */
   barreDessinee?: Disposition;
-  donneesFichiers: { nom: string; chemin: string; ligne: number }[];
+  /** « utiliser donnees … » (CSV, JSON) ; avec `texte`, « utiliser texte … » : le fichier tel quel, en texte. */
+  donneesFichiers: { nom: string; chemin: string; ligne: number; texte?: true }[];
   /** Les variables déclarées en haut du fichier (« avec partagee »). */
   partages: DeclarationVariable[];
   /** Les « utiliser module … depuis … » (JavaScript) et « utiliser composant … sur apple … » (vues natives). */
@@ -1983,6 +1984,7 @@ export type NomAction =
   | 'changerTexte'
   | 'changerTheme'
   | 'viderChamp'
+  | 'remplirChamp'
   | 'afficherErreur';
 
 export interface Action {

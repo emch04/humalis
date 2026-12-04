@@ -1574,6 +1574,10 @@ class Construction {
         const champ = this.valeur(action.arguments[0]);
         return { type: 'viderChamp', id: champ.type === 'champ' ? champ.id : '' };
       }
+      case 'remplirChamp': {
+        const champ = this.valeur(action.arguments[0]);
+        return { type: 'remplirChamp', id: champ.type === 'champ' ? champ.id : '', valeur: this.valeur(action.arguments[1]) };
+      }
       case 'changerTheme': {
         const texte = this.valeur(action.arguments[0]);
         const valeur = texte.type === 'texte' && 'texte' in texte.parties[0] ? texte.parties[0].texte : 'automatique';

@@ -37,7 +37,7 @@ import { colorerCodeHumalis } from '../commun/colorerCode.js';
 import { chercherIcone } from '../../vocabulaire/icones.js';
 import { messageEnCode, messageEnLangues } from '../../i18n/messages.js';
 import { simplifier } from '../../analyse/elements.js';
-import { adresseDuLien, departDuChamp, imageDuSite } from '../commun/liens-et-champs.js';
+import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite } from '../commun/liens-et-champs.js';
 import type { Action, ComposantHumalis, Ecran, Gestionnaire, NoeudVue, Valeur, ImageRI, ArgumentsPage, Etat } from '../../ri/types.js';
 import type { EntreeParDessus } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
@@ -367,6 +367,10 @@ export class GenerateurMoteur extends GenerateurPage {
           break;
         case 'viderChamp':
           e.ligne(`${this.contexte.champs.get(action.id)!} = ${this.contexte.sortes?.get(action.id) === 'case' ? 'false' : "''"};`);
+          break;
+        case 'remplirChamp':
+          // « remplir champ … avec … » : la valeur, écrite comme une valeur de départ (« avec valeur »).
+          e.ligne(`${this.contexte.champs.get(action.id)!} = ${departDuChampJs(action.valeur, x(action.valeur), this.contexte.sortes?.get(action.id))};`);
           break;
         case 'changerTexte':
           for (const id of action.ids) e.ligne(`textes.v = { ...textes.v, ${chaine(id)}: ${x(action.texte)} };`);

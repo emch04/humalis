@@ -905,6 +905,9 @@ ${prise}${code}}
         case 'viderChamp':
           e.ligne(`${this.contexte.champs.get(action.id)!} = ${this.contexte.sortes?.get(action.id) === 'case' ? 'false' : "''"};`);
           break;
+        case 'remplirChamp':
+          e.ligne(`${this.contexte.champs.get(action.id)!} = ${departDuChampJs(action.valeur, x(action.valeur), this.contexte.sortes?.get(action.id))};`);
+          break;
         case 'theme':
           e.ligne(`definirTheme(${chaine(action.valeur)});`);
           break;

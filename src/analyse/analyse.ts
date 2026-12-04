@@ -756,6 +756,7 @@ const NOMS_ACTIONS: Record<string, string> = {
   changerTexte: 'changer texte',
   changerTheme: 'changer theme',
   viderChamp: 'vider champ',
+  remplirChamp: 'remplir champ',
 };
 
 const NOMS_OPERATEURS: Record<string, string> = {
@@ -2740,6 +2741,11 @@ class AnalysePage {
 
       case 'viderChamp':
         this.typeDe(action.arguments[0]);
+        return;
+
+      case 'remplirChamp':
+        this.typeDe(action.arguments[0]);
+        this.typeDe(action.arguments[1]);
         return;
 
       case 'changerTheme': {

@@ -344,6 +344,14 @@ export class EcrivainActions {
         if (champ) e.ligne(`${champ.variable} = ${champ.sorte === 'case' ? 'false' : '""'}`);
         return;
       }
+      case 'remplirChamp': {
+        // « remplir champ … avec … » : comme une valeur de départ (« avec valeur »).
+        const champ = this.v.portee.champs.get(a.id);
+        if (!champ) return;
+        if (champ.sorte === 'case') e.ligne(`${champ.variable} = ${this.v.vers(this.v.expr(a.valeur, { genre: 'booleen' }), { genre: 'booleen' })}`);
+        else e.ligne(`${champ.variable} = ${this.v.enTexte(a.valeur)}`);
+        return;
+      }
       case 'theme':
         e.ligne(`Apparence.commun.definir(.${a.valeur})`);
         return;

@@ -625,6 +625,19 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
       continue;
     }
 
+    // « utiliser texte "conditions" depuis "./conditions.txt" » : un fichier texte lu à la compilation, tel quel.
+    if (flux.verifier('MOT_CLE', 'utiliser') && estLeMot(flux.regarder(1), 'texte') && flux.regarder(2).type === 'CHAINE') {
+      const debut = flux.avancer();
+      flux.avancer();
+      const nom = flux.attendre('CHAINE', undefined, 'le nom du texte entre guillemets').valeur;
+      if (!estLeMot(flux.actuel(), 'depuis')) throw new ErreurSyntaxique('écrivez « depuis » puis le chemin du fichier texte : utiliser texte "conditions" depuis "./conditions.txt".', debut.ligne);
+      flux.avancer();
+      const chemin = flux.attendre('CHAINE', undefined, 'le chemin du fichier texte entre guillemets').valeur;
+      donneesFichiers.push({ nom, chemin, ligne: debut.ligne, texte: true });
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
     if (flux.verifier('MOT_CLE', 'utiliser') && estLeMot(flux.regarder(1), 'donnees')) {
       const debut = flux.avancer();
       flux.avancer();
@@ -2766,6 +2779,15 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   if (estLeMot(flux.actuel(), 'vider') && estLeMot(flux.regarder(1), 'champ') && flux.regarder(2).type === 'CHAINE') {
     const debut = flux.avancer();
     return { type: 'Action', action: 'viderChamp', arguments: [analyserOperande(flux)], ligne: debut.ligne };
+  }
+
+  // « remplir champ "Adresse" avec habituelle » : écrit une valeur dans un champ (en face de « vider champ »).
+  if (estLeMot(flux.actuel(), 'remplir') && estLeMot(flux.regarder(1), 'champ') && flux.regarder(2).type === 'CHAINE') {
+    const debut = flux.avancer();
+    const champ = analyserOperande(flux);
+    if (!estLeMot(flux.actuel(), 'avec')) throw new ErreurSyntaxique('écrivez « avec » puis la valeur : remplir champ "Adresse" avec habituelle.', debut.ligne);
+    flux.avancer();
+    return { type: 'Action', action: 'remplirChamp', arguments: [champ, analyserExpression(flux)], ligne: debut.ligne };
   }
 
   // « changer theme par sombre » : le choix clair ou sombre du visiteur.
