@@ -5706,6 +5706,33 @@ to write the links. Without them,
 `inviter` shows an error that says so. Web and desktop targets; the mobile app
 shows a message pointing to the site, and the static target refuses these phrases.
 
+### A shared server: the link to an address
+
+When several applications include the same server, the link's page does not have
+to exist in each of them: `invitations vers` and `mot de passe oublie vers` also
+accept a full address, the one of the site that welcomes accounts.
+
+```humalis
+serveur "comptes" :
+    emails
+    invitations vers "https://compte.exemple.fr/bienvenue"
+    mot de passe oublie vers "https://compte.exemple.fr/nouveau-mot-de-passe"
+    route "equipe" :
+        seul admin peut lire comptes
+
+page "accueil" :
+    titre "Accueil"
+```
+
+- The link sent is that address followed by the token (`#jeton=…`), as for a page;
+  `HUMALIS_ADRESSE_SITE` is not used for it.
+- The address starts with `https://`: the token never travels in clear text. It is
+  written without `#` (the token is added there) and without credentials
+  (`nom:secret@`).
+- The page that receives the link reads the token and calls `choisir le mot de
+  passe`, like the `bienvenue` page above.
+- `inscription libre … vers` stays a page of the application.
+
 ### Letting anyone create an account
 
 A public shop lets a customer create their own account. In the server,

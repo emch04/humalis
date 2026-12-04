@@ -5706,6 +5706,32 @@ l'hôte ou le port dans le coffre, il y redonne aussi le mot de passe, sinon rie
 bureau ; l'application mobile affiche un message qui renvoie vers le site, et le
 site statique refuse ces phrases.
 
+### Un serveur partagé : le lien vers une adresse
+
+Quand plusieurs applications incluent le même serveur, la page du lien n'a pas à
+exister dans chacune : `invitations vers` et `mot de passe oublie vers` acceptent
+aussi une adresse complète, celle du site qui accueille les comptes.
+
+```humalis
+serveur "comptes" :
+    emails
+    invitations vers "https://compte.exemple.fr/bienvenue"
+    mot de passe oublie vers "https://compte.exemple.fr/nouveau-mot-de-passe"
+    route "equipe" :
+        seul admin peut lire comptes
+
+page "accueil" :
+    titre "Accueil"
+```
+
+- Le lien envoyé est cette adresse suivie du jeton (`#jeton=…`), comme pour une
+  page ; `HUMALIS_ADRESSE_SITE` ne lui sert pas.
+- L'adresse commence par `https://` : le jeton ne voyage jamais en clair. Elle
+  s'écrit sans `#` (le jeton s'y ajoute) et sans identifiants (`nom:secret@`).
+- La page qui reçoit le lien lit le jeton et appelle `choisir le mot de passe`,
+  comme la page `bienvenue` plus haut.
+- `inscription libre … vers` reste une page de l'application.
+
 ### Laisser chacun créer son compte
 
 Une boutique publique laisse un client créer son compte lui-même. Dans le serveur,

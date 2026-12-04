@@ -19,9 +19,12 @@ export const avecComptes = (serveur: ServeurRI) => Boolean(serveur.invitations |
 /** Vrai si le serveur produit a son module d'e-mails : une liste de comptes seule en a besoin aussi, sans jamais rien envoyer. */
 export const avecEmails = (serveur: ServeurRI) => Boolean(serveur.emails) || avecComptes(serveur);
 
-/** Le chemin d'une page, tel que le site le sert ; le nom de la page si la commande n'a pas donné ses chemins. */
+/**
+ * Le chemin d'une page, tel que le site le sert ; le nom de la page si la commande n'a pas donné ses chemins. Une
+ * adresse complète (« invitations vers "https://…" », vérifiée par l'analyse) reste telle quelle.
+ */
 const cheminDe = (page: string | undefined, chemins?: Map<string, string>) =>
-  page === undefined ? 'null' : chaine(chemins?.get(page) ?? `/${page.split('-').map(simplifier).filter(Boolean).join('-')}`);
+  page === undefined ? 'null' : /^https:\/\//i.test(page) ? chaine(page) : chaine(chemins?.get(page) ?? `/${page.split('-').map(simplifier).filter(Boolean).join('-')}`);
 
 /** Un texte d'e-mail en TypeScript : ses morceaux, ceux de la fiche étant relus au moment de l'envoi. */
 function texteEmail(morceaux: MorceauEmail[]): string {
@@ -529,7 +532,10 @@ export function creerComptes({
     const adresse = (env.HUMALIS_ADRESSE_SITE ?? '').trim().replace(/\\/+$/, '');
     return /^https:\\/\\/[^/]|^http:\\/\\/localhost(:\\d+)?$/.test(adresse) ? adresse : null;
   };
-  const lien = (page: string, jeton: string) => \`\${adresseDuSite()}\${page}#jeton=\${jeton}\`;
+  // Une adresse complète (« invitations vers "https://…" ») a déjà son site : HUMALIS_ADRESSE_SITE ne lui sert pas.
+  const adresseComplete = (page: string) => /^https:\\/\\//.test(page);
+  const lienPossible = (page: string | null): page is string => page !== null && (adresseComplete(page) || adresseDuSite() !== null);
+  const lien = (page: string, jeton: string) => \`\${adresseComplete(page) ? '' : adresseDuSite()}\${page}#jeton=\${jeton}\`;
   const corpsHtml = (phrase: string, adresse: string, fin: string) =>
     \`<p>Bonjour,</p><p>\${echapper(phrase)}</p><p><a href="\${echapper(adresse)}">\${echapper(adresse)}</a></p><p>\${echapper(fin)}</p>\`;
 
@@ -621,7 +627,7 @@ export function creerComptes({
     /** Le « send » du mot de passe oublié du pack : il a déjà créé le jeton et gardé son empreinte. */
     async envoyerLienOublie({ user, token }: { user: SaasUser; token: string }): Promise<void> {
       const adresse = String(user.email ?? '');
-      if (pageOublie === null || !adresseDuSite() || !adresse || tropTot(adresse)) return;
+      if (!lienPossible(pageOublie) || !adresse || tropTot(adresse)) return;
       const phrase = \`Vous avez demandé à choisir un nouveau mot de passe pour \${nom}. Ouvrez ce lien :\`;
       const fin = "Ce lien est valable une heure et ne sert qu'une fois. Si cette demande ne vient pas de vous, ignorez ce message : rien ne change.";
       const url = lien(pageOublie, token);
@@ -657,7 +663,7 @@ export function creerComptes({
           res.status(400).json({ erreur: "cette adresse e-mail n'est pas valable" });
           return;
         }
-        if (pageInvitation === null || !emails.pret() || !adresseDuSite()) {
+        if (!lienPossible(pageInvitation) || !emails.pret()) {
           res.status(503).json({ erreur: "les e-mails ne sont pas réglés sur ce serveur (HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR, HUMALIS_ADRESSE_SITE) : l'invitation n'est pas partie" });
           return;
         }

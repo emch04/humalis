@@ -296,6 +296,12 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
       if (serveur.inscriptionLibre?.role === 'admin') erreur(`l’inscription libre ne donne jamais le rôle admin : écrivez un rôle déclaré dans « roles », par exemple « inscription libre comme client vers "${lien.page}" ».`, lien.ligne);
       if (!serveur.emails) erreur(`l’inscription libre envoie un lien de confirmation : ajoutez « emails » dans le serveur "${serveur.nom}".`, lien.ligne);
     } else if (!serveur.emails) erreur(`« ${lien.nom} » envoie un lien par e-mail : ajoutez la ligne « emails » dans le serveur "${serveur.nom}".`, lien.ligne);
+    // Une adresse complète : un serveur partagé entre plusieurs applications envoie ses liens vers un seul site.
+    if (/^[a-z][a-z0-9+.-]*:/i.test(lien.page)) {
+      const refus = adresseDeLienRefusee(lien.nom, lien.page);
+      if (refus) erreur(refus, lien.ligne);
+      continue;
+    }
     const page = pages.find((p) => p.nom === lien.page);
     if (!page) {
       erreur(`« ${lien.nom} vers "${lien.page}" » : cette page n'existe pas.${proposerNom(lien.page, pages.map((p) => p.nom))}`, lien.ligne);
@@ -340,6 +346,26 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
   for (const donnee of serveur.donnees) {
     if (!servies.has(donnee.nom) && !donnee.comptes && !donnee.reponseSeule) avertissement(`aucune route ne donne accès à la donnée « ${donnee.nom} ».`, donnee.ligne);
   }
+}
+
+/**
+ * « invitations vers "https://…" » : le message qui refuse l'adresse, ou rien si elle convient. Le lien porte un jeton
+ * dans son fragment (#jeton=…) : il ne voyage qu'en https://, vers une adresse sans « # » ni identifiants.
+ */
+function adresseDeLienRefusee(nom: string, adresse: string): string | null {
+  const debut = `« ${nom} vers "${adresse}" »`;
+  if (nom === 'inscription libre') return `${debut} : « inscription libre » ouvre une page de l’application, écrivez son nom, par exemple « inscription libre comme client vers "confirmation" ».`;
+  if (!/^https:\/\//i.test(adresse)) return `${debut} : le lien porte un jeton, il ne voyage qu’en https:// : écrivez par exemple « ${nom} vers "https://compte.exemple.fr/bienvenue" ».`;
+  if (adresse.includes('#')) return `${debut} : écrivez l'adresse sans « # » : le jeton du lien s'y ajoute.`;
+  let lue: URL | null = null;
+  try {
+    lue = /\s/.test(adresse) ? null : new URL(adresse);
+  } catch {
+    lue = null;
+  }
+  if (!lue || !lue.hostname || /^https:\/\/\//i.test(adresse)) return `${debut} : ce n’est pas une adresse valable : écrivez une adresse complète, par exemple « https://compte.exemple.fr/bienvenue ».`;
+  if (lue.username || lue.password) return `${debut} : écrivez l'adresse sans identifiants (« nom:secret@ ») : elle part dans un e-mail.`;
+  return null;
 }
 
 /** Une valeur écrite va-t-elle dans ce type de champ ? */

@@ -1291,6 +1291,8 @@ export class ServeurMemoire {
     return ['astratra_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0', 'humalis_renouvellement=; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=0'];
   }
   private lien(page: string | undefined, jeton: string): string {
+    // « invitations vers "https://…" » : une adresse complète garde son site, comme dans le serveur produit.
+    if (page !== undefined && /^https:\/\//i.test(page)) return `${page}#jeton=${jeton}`;
     const chemin = page !== undefined ? (this.options.chemins?.get(page) ?? `/${page}`) : '/';
     return `${this.options.adresse.replace(/\/+$/, '')}${chemin}#jeton=${jeton}`;
   }
