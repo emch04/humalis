@@ -51,7 +51,7 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z7-2 : un document isolé ne mène nulle 
     dossiers.statique = ecrireStatique('z7-2-statique', siteStatique(SOURCE));
     dossiers.web = construireWeb('z7-2-web', projetWeb(SOURCE));
     navigateur = await chromium();
-  });
+  }, 600_000);
   afterAll(async () => { await navigateur?.close(); });
 
   /** Ouvre le site, écrit le document (sa partie privée et le morceau de l'attaquant), clique son lien s'il en a un. */

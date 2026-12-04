@@ -300,8 +300,23 @@ const IMPORTS_FORMES = [
 
 /** Lire un fichier reçu (partage, « Ouvrir avec ») : le copier dans l'application, son nom, son type, son contenu. */
 const LIRE_FICHIERS_KT = String.raw`
+/**
+ * L'adresse d'un fichier reçu d'une autre application ne désigne jamais un fichier de l'application elle-même. Un
+ * chemin « file:// » est refusé : sans permission de stockage, l'application ne lirait par là que ses propres fichiers
+ * (ses variables gardées, sa base, son coffre), et les rendrait à qui les lui désigne. Une adresse « content:// » vers
+ * un fournisseur de l'application (ses fichiers partagés) est refusée de même.
+ */
+fun adresseRecueSure(contexte: Context, adresse: Uri): Boolean {
+    if (!adresse.scheme.equals("content", ignoreCase = true)) return false
+    val autorite = adresse.encodedAuthority?.substringAfterLast('@')?.takeIf { it.isNotEmpty() } ?: return false
+    @Suppress("DEPRECATION")
+    val fournisseur = try { contexte.packageManager.resolveContentProvider(autorite, 0) } catch (e: Exception) { null }
+    return fournisseur?.packageName != contexte.packageName
+}
+
 /** Un fichier reçu d'une autre application : copié dans l'application, car la permission de le lire ne dure pas. */
 fun copierRecu(contexte: Context, adresse: Uri): File? {
+    if (!adresseRecueSure(contexte, adresse)) return null
     val resolveur = contexte.contentResolver
     var nom = adresse.lastPathSegment?.substringAfterLast('/') ?: "fichier"
     try {
@@ -310,7 +325,7 @@ fun copierRecu(contexte: Context, adresse: Uri): File? {
     val dossier = File(contexte.cacheDir, "humalis-recus").apply { mkdirs() }
     val copie = File(dossier, UUID.randomUUID().toString().take(8) + "-" + nom.replace(Regex("[^A-Za-z0-9._-]"), "_"))
     return try {
-        (if (adresse.scheme == "file") File(adresse.path ?: return null).inputStream() else resolveur.openInputStream(adresse) ?: return null).use { entree -> copie.outputStream().use { entree.copyTo(it) } }
+        (resolveur.openInputStream(adresse) ?: return null).use { entree -> copie.outputStream().use { entree.copyTo(it) } }
         copie
     } catch (e: Exception) {
         null
@@ -712,7 +727,6 @@ export function ecrireFormes(ctx: ContexteFormes): SortieFormes {
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
-                <data android:scheme="file" />
 ${[...new Set(connus.flatMap((x) => mimesDe(x)!))].map((m) => `                <data android:mimeType="${m}" />`).join('\n')}
             </intent-filter>`;
       }
@@ -723,7 +737,6 @@ ${[...new Set(connus.flatMap((x) => mimesDe(x)!))].map((m) => `                <
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
-                <data android:scheme="file" />
                 <data android:host="*" />
                 <data android:mimeType="application/octet-stream" />
 ${inconnus.flatMap((x) => [`.*\\\\.${x}`, `.*\\\\..*\\\\.${x}`]).map((p) => `                <data android:pathPattern="${p}" />`).join('\n')}
@@ -742,7 +755,7 @@ ${inconnus.flatMap((x) => [`.*\\\\.${x}`, `.*\\\\..*\\\\.${x}`]).map((p) => `   
       });
     });
     fonctions.ligne();
-    receptions.bloc('if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme in setOf("content", "file")) {', () => {
+    receptions.bloc('if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "content") {', () => {
       receptions.ligne('val adresse = intent.data!!');
       receptions.bloc('portee.launch {', () => {
         receptions.ligne('val fichier = withContext(Dispatchers.IO) { lireFichierOuvert(contexte, adresse) }');

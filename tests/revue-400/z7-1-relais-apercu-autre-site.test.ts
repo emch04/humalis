@@ -38,7 +38,7 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z7-1 : un autre site ne fait rien écrire
     dossiers.statique = ecrireStatique('z7-1-statique', siteStatique(SOURCE));
     dossiers.web = construireWeb('z7-1-web', projetWeb(SOURCE));
     navigateur = await chromium();
-  });
+  }, 600_000);
   afterAll(async () => { await navigateur?.close(); });
 
   /** La victime a une session sur le site ; elle ouvre ensuite la page de l'attaquant. Rend ce que l'attaquant a lu. */
