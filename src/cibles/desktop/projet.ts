@@ -1,5 +1,5 @@
 import type { Application, Etat } from '../../ri/types.js';
-import { POLITIQUE_RELAIS } from '../commun/vue-document.js';
+import { POLITIQUE_RELAIS, vuesDocument } from '../commun/vue-document.js';
 import type { InfoMedia } from '../../ri/medias.js';
 import { simplifier } from '../../analyse/elements.js';
 import { chaine } from '../web/noms.js';
@@ -319,14 +319,16 @@ interface OptionsPrincipal {
   reunion: boolean;
   /** « vue web » : la page d'un autre site, dans un cadre (frame-src https:). */
   vueWeb: boolean;
+  /** « vue document … avec scripts » : la page relais humalis/apercu.html et sa politique. */
+  relaisDocument: boolean;
   captureAudio: boolean;
   captureVideo: boolean;
 }
 
 /** Ce que la politique de contenu doit laisser passer en plus, d'après ce que les pages emploient (plan des médias). */
-function mediasDuProgramme(application: Application): { apercu: boolean; media: boolean; reunion: boolean; vueWeb: boolean } {
+function mediasDuProgramme(application: Application): { apercu: boolean; media: boolean; reunion: boolean; vueWeb: boolean; relaisDocument: boolean } {
   const code = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue));
-  return { apercu: /"familles":\[[^]*?"apercu":true\}/.test(code), media: /"genre":"(audio|video)"/.test(code), reunion: utiliseReunion(application), vueWeb: /"genre":"vueWeb"/.test(code) };
+  return { apercu: /"familles":\[[^]*?"apercu":true\}/.test(code), media: /"genre":"(audio|video)"/.test(code), reunion: utiliseReunion(application), vueWeb: /"genre":"vueWeb"/.test(code), relaisDocument: vuesDocument(application).scripts };
 }
 
 /** Le processus principal : la fenêtre, le menu, le protocole, le relais et, s'il le faut, le coffre. */
@@ -381,9 +383,9 @@ const CSP = [
   "form-action 'none'",
   "frame-ancestors 'none'",
 ].join('; ');
-/** La page relais d'une « vue document … avec scripts » : les scripts écrits dans le document, rien d'autre. */
+${o.relaisDocument ? `/** La page relais d'une « vue document … avec scripts » : les scripts écrits dans le document, rien d'autre. */
 const CSP_APERCU = ${JSON.stringify(POLITIQUE_RELAIS)};
-
+` : ''}
 // Le protocole se déclare avant que l'application soit prête.
 protocol.registerSchemesAsPrivileged([
   { scheme: SCHEMA, privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -456,8 +458,7 @@ async function servir(requete: Request): Promise<Response> {
   if (!fichier) return new Response('', { status: 404 });
   const reponse = await net.fetch(pathToFileURL(fichier).toString());
   const entetes = new Headers(reponse.headers);
-  if (fichier.endsWith(join('humalis', 'apercu.html'))) entetes.set('Content-Security-Policy', CSP_APERCU);
-  else if (fichier.endsWith('.html')) entetes.set('Content-Security-Policy', CSP);
+${o.relaisDocument ? "  if (fichier.endsWith(join('humalis', 'apercu.html'))) entetes.set('Content-Security-Policy', CSP_APERCU);\n  else " : '  '}if (fichier.endsWith('.html')) entetes.set('Content-Security-Policy', CSP);
   return new Response(reponse.body, { status: reponse.status, headers: entetes });
 }
 ${o.secret ? COFFRE : ''}${o.reunion ? CHOIX_ECRAN : ''}${o.misesAJour ? MISES_A_JOUR : ''}${codeFormesPrincipal(f, o.slug)}
