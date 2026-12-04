@@ -799,7 +799,12 @@ export function monterTempsReel(cible: { use(routes: RequestHandler): unknown },
         const moi = voir(req);
         const corps = (req.body ?? {}) as { appele?: unknown; video?: unknown };
         const contact = await compteDe(texteDe(corps.appele));
-        if (!contact?.id) {
+        const groupes = reglages.groupes ?? [];
+        const memeGroupe = groupes.length === 0 || moi.role === 'admin' || (() => {
+          const miens = groupes.filter((g) => typeof moi[g] === 'string' && moi[g] !== '');
+          return miens.length > 0 && miens.every((g) => contact?.[g] === moi[g]);
+        })();
+        if (!contact?.id || !memeGroupe) {
           res.status(404).json({ erreur: 'Cette personne est introuvable.' });
           return;
         }
