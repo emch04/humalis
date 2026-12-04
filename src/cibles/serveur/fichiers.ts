@@ -138,11 +138,13 @@ export function rangementSurDisque(dossier: string): Rangement {
     },
     async lire(cle, plage) {
       const fichier = chemin(cle);
+      let taille = 0;
       try {
-        await stat(fichier);
+        taille = (await stat(fichier)).size;
       } catch {
         return null;
       }
+      if (plage && (plage.debut < 0 || plage.debut > plage.fin || plage.fin >= taille)) return null;
       return createReadStream(fichier, plage ? { start: plage.debut, end: plage.fin } : {});
     },
     async effacer(cle) {
@@ -212,7 +214,7 @@ export function rangementS3(seau: string, env: Record<string, string | undefined
     },
     async lire(cle, plage) {
       const reponse = await client.fetch(adresse(cle), { method: 'GET', headers: plage ? { range: 'bytes=' + plage.debut + '-' + plage.fin } : {} });
-      if (reponse.status === 404) return null;
+      if (reponse.status === 404 || reponse.status === 416) return null;
       if (!reponse.ok || !reponse.body) throw new Error('le stockage S3 a répondu ' + reponse.status);
       return Readable.fromWeb(reponse.body as Parameters<typeof Readable.fromWeb>[0]);
     },
@@ -508,16 +510,26 @@ export async function servirPage(res: Response, rangement: Rangement, valeur: un
     refuser(\`cette page n'existe pas : le fichier a \${archive.length} page\${archive.length > 1 ? 's' : ''}\`);
     return;
   }
-  const [position, compresse, taille, methode, extension] = page;
+  const [position, compresse, taille, methode, extension, finEntree] = page;
+  const tailleMax = Math.min(
+    typeof fichier.taille === 'number' && Number.isSafeInteger(fichier.taille) && fichier.taille >= 0 ? fichier.taille : Infinity,
+    typeof finEntree === 'number' && Number.isSafeInteger(finEntree) && finEntree >= 0 ? finEntree : Infinity,
+  );
   const type = Object.hasOwn(TYPES_DES_PAGES, extension) ? TYPES_DES_PAGES[extension] : undefined;
-  if (![position, compresse, taille].every((x) => Number.isSafeInteger(x) && x >= 0) || (methode !== 0 && methode !== 8) || !type || taille > 50 * 1024 * 1024) {
+  if (![position, compresse, taille].every((x) => Number.isSafeInteger(x) && x >= 0) || (methode !== 0 && methode !== 8) || !type || taille > 50 * 1024 * 1024 || position + 30 > tailleMax) {
     refuser('cette page ne se lit pas');
     return;
   }
   const entete = await debutDuFlux(await rangement.lire(fichier.cle, { debut: position, fin: position + 29 }), 30);
-  const debut = entete ? debutDesDonnees(entete, position) : -1;
-  const flux = debut < 0 || compresse === 0 ? null : await rangement.lire(fichier.cle, { debut, fin: debut + compresse - 1 });
-  if (debut < 0 || (compresse > 0 && !flux)) {
+  const vue = entete && entete.byteLength === 30 ? new DataView(entete.buffer, entete.byteOffset, entete.byteLength) : undefined;
+  const drapeaux = vue ? vue.getUint16(6, true) : 1;
+  const debut = vue && (drapeaux & 0x2041) === 0 && vue.getUint16(8, true) === methode ? debutDesDonnees(entete!, position) : -1;
+  if (debut < 0 || debut + compresse > tailleMax) {
+    refuser('cette page ne se lit pas');
+    return;
+  }
+  const flux = compresse === 0 ? null : await rangement.lire(fichier.cle, { debut, fin: debut + compresse - 1 });
+  if (compresse > 0 && !flux) {
     refuser('cette page ne se lit pas');
     return;
   }

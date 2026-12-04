@@ -4,8 +4,8 @@ import {
   verifierDonneesZip, type PlageZip,
 } from '../commun/archives-lecture.js';
 
-/** Une page : où commence son en-tête local, sa taille compressée, sa taille, sa méthode (0 ou 8), son extension. */
-export type PageArchive = [position: number, compresse: number, taille: number, methode: number, extension: string];
+/** Une page : où commence son en-tête local, sa taille compressée, sa taille, sa méthode (0 ou 8), son extension, et la borne haute de son entrée. */
+export type PageArchive = [position: number, compresse: number, taille: number, methode: number, extension: string, borne?: number];
 /** Les octets [debut, fin] (fin incluse) du fichier. */
 export type LirePlage = (debut: number, fin: number) => Promise<Uint8Array>;
 /** Des données deflate brutes décompressées ; échoue au-delà de « maximum » octets. */
@@ -236,7 +236,15 @@ const creerIndexeur: FabriqueIndexeur = (lireRepertoire, lireDonnees, verifierDo
         // Le paquet ou une page ne se lit pas : l'ordre naturel reste.
       }
     }
-    return ordre.map((entree): PageArchive => [entree.position, entree.compresse, entree.taille, entree.methode, extensionDe(entree.nom)]);
+    const positions = [...new Set(entrees.map((e) => e.position))].sort((a, b) => a - b);
+    const borneApres = new Map([[0, debut]]);
+    borneApres.clear();
+    for (let i = 0; i < positions.length; i++) {
+      const p = positions[i]!;
+      const suivante = i + 1 < positions.length ? positions[i + 1]! : debut;
+      borneApres.set(p, Math.min(debut, suivante));
+    }
+    return ordre.map((entree): PageArchive => [entree.position, entree.compresse, entree.taille, entree.methode, extensionDe(entree.nom), borneApres.get(entree.position) ?? debut]);
   } catch {
     return [];
   }
@@ -261,7 +269,7 @@ export const debutDesDonnees = debutDesDonneesZip;
 export function codeArchives(): string {
   return `// Produit par Humalis : les pages d’un CBZ ou d’un EPUB, lues par plages d’octets.
 ${codeLectureZip(true)}
-export type PageArchive = [position: number, compresse: number, taille: number, methode: number, extension: string];
+export type PageArchive = [position: number, compresse: number, taille: number, methode: number, extension: string, borne?: number];
 export type LirePlage = (debut: number, fin: number) => Promise<Uint8Array>;
 export type Decompresser = (octets: Uint8Array, maximum: number) => Promise<Uint8Array>;
 type IndexerArchive = (lire: LirePlage, taille: number, extension: string, decompresser: Decompresser) => Promise<PageArchive[]>;
