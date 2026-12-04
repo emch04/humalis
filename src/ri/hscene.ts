@@ -143,24 +143,41 @@ const SOLIDES_HSCENE = new Set(['cube', 'sphere', 'plan', 'modele', 'terrain']);
 const EXTENSIONS_GLTF = /\.(glb|gltf)$/i;
 const EXTENSION_PNG = /\.png$/i;
 
-function joindreRelatif(fichierHscene: string, cheminCible: string): string {
-  if (/^([a-z][a-z0-9+.-]*:|\/)/i.test(cheminCible)) return cheminCible;
-  const propre = fichierHscene.replace(/\\/g, '/');
-  const idx = propre.lastIndexOf('/');
-  if (idx <= 0) return cheminCible.replace(/^(\.\/)+/, '');
-  const dossier = propre.slice(0, idx);
-  const parties = `${dossier}/${cheminCible}`.split('/');
+function normaliserSegmentsRelatifs(chemin: string): string[] {
   const pile: string[] = [];
-  for (const p of parties) {
+  for (const p of chemin.split('/')) {
     if (!p || p === '.') continue;
     if (p === '..') {
       if (pile.length > 0 && pile[pile.length - 1] !== '..') pile.pop();
-      else pile.push(p);
+      else pile.push('..');
     } else {
       pile.push(p);
     }
   }
-  return pile.join('/');
+  return pile;
+}
+
+function joindreRelatif(fichierHscene: string, cheminCible: string): string {
+  if (!cheminCible || /[\\\0]/.test(cheminCible) || /^([a-z][a-z0-9+.-]*:|\/)/i.test(cheminCible)) {
+    throw new Error(`« ${fichierHscene} » désigne « ${cheminCible} » : seul un chemin relatif à la ressource, avec des « / », est accepté.`);
+  }
+  const propre = fichierHscene.replace(/\\/g, '/');
+  const idx = propre.lastIndexOf('/');
+  const dossier = idx > 0 ? propre.slice(0, idx) : '';
+  const dossierSegs = dossier ? normaliserSegmentsRelatifs(dossier) : [];
+  const resoluSegs = normaliserSegmentsRelatifs(dossier ? `${dossier}/${cheminCible}` : cheminCible);
+  const resolu = resoluSegs.join('/');
+  const sortProjet = resoluSegs[0] === '..';
+  let commun = 0;
+  while (commun < dossierSegs.length && commun < resoluSegs.length && dossierSegs[commun] === resoluSegs[commun]) commun++;
+  const sortDossier = commun < dossierSegs.length;
+  if (sortProjet && sortDossier) {
+    throw new Error(`« ${fichierHscene} » désigne « ${cheminCible} », hors du dossier du programme et de son propre dossier : une ressource ne lit que les fichiers du programme.`);
+  }
+  if (resoluSegs.some((p) => p.startsWith('.') && p !== '.' && p !== '..')) {
+    throw new Error(`« ${fichierHscene} » désigne « ${cheminCible} », un fichier ou un dossier caché : il ne part pas dans le jeu construit.`);
+  }
+  return resolu;
 }
 
 /** Hachage FNV-1a 32 bits déterministe pour créer des clés de corps physiques propres à chaque .hscene. */

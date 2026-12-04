@@ -6,9 +6,9 @@ import { lireArchiveNode } from '../cibles/commun/archives-node.js';
  */
 import { LIMITE_FICHIERS_MACHINE } from './serveur/fichiers.js';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { lireApiExterne } from '../cibles/serveur/api-externe.js';
 import { Machine } from './machine.js';
 import type { Duplex } from 'node:stream';
@@ -33,9 +33,19 @@ const LIMITE_CORPS = 2_000_000;
 export function listerFichiers(dossier: string): string[] | undefined {
   try {
     if (!statSync(dossier).isDirectory()) return undefined;
+    const racineReelle = realpathSync(dossier);
     return readdirSync(dossier, { recursive: true, encoding: 'utf8' })
       .map((c) => c.replace(/\\/g, '/'))
-      .filter((c) => { try { return statSync(join(dossier, c)).isFile(); } catch { return false; } });
+      .filter((c) => {
+        if (!c || c.split('/').some((m) => m.startsWith('.') || m === '..' || m === '')) return false;
+        try {
+          const complet = join(dossier, c);
+          if (lstatSync(complet).isSymbolicLink()) return false;
+          const reel = relative(racineReelle, realpathSync(complet));
+          if (!reel || reel === '..' || reel.startsWith('..' + sep) || isAbsolute(reel)) return false;
+          return statSync(complet).isFile();
+        } catch { return false; }
+      });
   } catch {
     return undefined;
   }
@@ -49,15 +59,33 @@ function lireFichier(chemin: string): Buffer | undefined {
   }
 }
 
+function lireFichierDansDossier(dossier: string, cheminRelatif: string): Buffer | undefined {
+  if (!cheminRelatif || cheminRelatif.includes('\0') || /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(cheminRelatif) || isAbsolute(cheminRelatif)) return undefined;
+  const propre = cheminRelatif.replace(/\\/g, '/');
+  const racine = resolve(dossier);
+  const cible = resolve(racine, propre);
+  const rel = relative(racine, cible);
+  if (!rel || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel) || rel.split(sep).some((p) => p.startsWith('.'))) return undefined;
+  try {
+    const racineReelle = realpathSync(racine);
+    const cibleReelle = realpathSync(cible);
+    const relReel = relative(racineReelle, cibleReelle);
+    if (!relReel || relReel === '..' || relReel.startsWith('..' + sep) || isAbsolute(relReel)) return undefined;
+    return statSync(cibleReelle).isFile() ? readFileSync(cibleReelle) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Les ressources d'un projet lancé depuis le disque. */
 export function ressourcesDuProjet(dossier: string, dire: (message: string) => void): Ressources {
   return {
-    texte: (c) => lireFichier(join(dossier, c))?.toString('utf8'),
+    texte: (c) => lireFichierDansDossier(dossier, c)?.toString('utf8'),
     octets: (c) => {
-      const octets = lireFichier(join(dossier, c));
+      const octets = lireFichierDansDossier(dossier, c);
       return octets && new Uint8Array(octets.buffer, octets.byteOffset, octets.length);
     },
-    liste: (d) => listerFichiers(join(dossier, d)),
+    liste: (d) => listerFichiers(d === '.' || d === './' ? dossier : join(dossier, d)),
     jeux3d: preparationJeux3d(dire),
   };
 }
@@ -211,9 +239,9 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
     lireArchive: lireArchiveNode,
     ...(options.mesurer ? { mesurer: true } : {}),
     principal: chemin,
-    lire: (autre) => lireFichier(autre)?.toString('utf8'),
+    lire: (autre) => (/[\\/](paquets|node_modules)[\\/]/.test(resolve(autre)) ? lireFichier(autre) : lireFichierDansDossier(dossier, relative(dossier, resolve(autre))))?.toString('utf8'),
     ressources: ressourcesDuProjet(dossier, dire),
-    sourceDe: (relatif) => lireFichier(join(dossier, relatif))?.toString('utf8'),
+    sourceDe: (relatif) => lireFichierDansDossier(dossier, relatif)?.toString('utf8'),
     journal: (m) => dire(`  ${m}`),
   });
 

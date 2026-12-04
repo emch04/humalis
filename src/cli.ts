@@ -8,7 +8,7 @@ import { estFichierLocal, lireDossiersMedias, mediasLocaux, type InfoMedia } fro
 import { dimensionsImage } from './image/entete.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { importsRelatifs, paquetsSansVersion, versionsDesModules, type ModuleLu } from './cibles/web/modules.js';
 import { genreAdresse, verifierBibliothequesWeb } from './cibles/commun/bibliotheques-web.js';
@@ -209,11 +209,57 @@ function position(ligne: number): string {
   return d.fichier === undefined ? `ligne ${d.ligne}` : `${d.fichier}, ligne ${d.ligne}`;
 }
 
+function resoudreFichierProjet(dossierProjet: string, cheminRelatif: string): { ok: true; chemin: string } | { ok: false; motif: 'invalide' | 'sort' | 'cache' | 'lien' | 'absent'; erreur: string } {
+  if (!cheminRelatif || cheminRelatif.includes('\0')) {
+    return { ok: false, motif: 'invalide', erreur: `chemin de ressource invalide (« ${cheminRelatif} »).` };
+  }
+  const propre = cheminRelatif.replace(/\\/g, '/');
+  if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(propre) || isAbsolute(cheminRelatif) || isAbsolute(propre)) {
+    return { ok: false, motif: 'sort', erreur: `« ${cheminRelatif} » sort du dossier du programme : seul un chemin relatif au projet est accepté.` };
+  }
+  const baseAbs = resolve(dossierProjet);
+  const cibleLex = resolve(baseAbs, propre);
+  const relLex = relative(baseAbs, cibleLex);
+  if (!relLex || relLex === '..' || relLex.startsWith('..' + sep) || isAbsolute(relLex)) {
+    return { ok: false, motif: 'sort', erreur: `« ${cheminRelatif} » sort du dossier du programme : une ressource ne lit que les fichiers du projet.` };
+  }
+  if (relLex.split(sep).some((partie) => partie.startsWith('.'))) {
+    return { ok: false, motif: 'cache', erreur: `« ${cheminRelatif} » désigne un fichier ou un dossier caché : il ne part pas dans le jeu construit.` };
+  }
+  if (!existsSync(cibleLex)) return { ok: false, motif: 'absent', erreur: `« ${cheminRelatif} » est introuvable.` };
+  try {
+    const racineReelle = realpathSync(baseAbs);
+    const cibleReelle = realpathSync(cibleLex);
+    const relReel = relative(racineReelle, cibleReelle);
+    if (!relReel || relReel === '..' || relReel.startsWith('..' + sep) || isAbsolute(relReel)) {
+      return { ok: false, motif: 'lien', erreur: `« ${cheminRelatif} » est un lien symbolique vers un fichier hors du dossier du programme.` };
+    }
+    if (!statSync(cibleReelle).isFile()) return { ok: false, motif: 'absent', erreur: `« ${cheminRelatif} » n’est pas un fichier.` };
+    return { ok: true, chemin: cibleReelle };
+  } catch {
+    return { ok: false, motif: 'absent', erreur: `« ${cheminRelatif} » est introuvable.` };
+  }
+}
+
 /** Compile le fichier et ceux qu'il utilise (« utiliser fichier "…" »), lus sur le disque. */
 function compilerLeFichier(chemin: string, source: string, ecrireVerrou = false) {
   cheminPrincipal = chemin;
+  const dossierProjet = dirname(resolve(chemin));
+  let racineReelleProjet: string | undefined;
+  try { racineReelleProjet = realpathSync(dossierProjet); } catch { racineReelleProjet = undefined; }
   const resultat = compilerProjet(chemin, (autre) => {
     try {
+      const cible = resolve(autre);
+      const rel = relative(dossierProjet, cible);
+      const dansProjet = rel !== '' && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel);
+      const estPaquet = /[\\/](paquets|node_modules)[\\/]/.test(cible);
+      if (dansProjet && !estPaquet && racineReelleProjet) {
+        const cibleReelle = realpathSync(cible);
+        const relReel = relative(racineReelleProjet, cibleReelle);
+        if (!relReel || relReel === '..' || relReel.startsWith('..' + sep) || isAbsolute(relReel)) return undefined;
+      } else if (!dansProjet && !estPaquet) {
+        return undefined;
+      }
       return statSync(autre).isFile() ? readFileSync(autre, 'utf8') : undefined;
     } catch {
       return undefined;
@@ -608,14 +654,17 @@ function ecrire(sortie: string, produits: Map<string, string>): void {
 /** Les fichiers de « utiliser style "…" », cherchés à côté du fichier Humalis ; undefined si l'un manque (le message est affiché). */
 function lireFichiersStyle(application: Application, chemin: string): Map<string, string> | undefined {
   const fichiersStyle = new Map<string, string>();
+  const dossierProjet = dirname(chemin);
   for (const style of application.fichiersStyle) {
-    try {
-      fichiersStyle.set(style.chemin, readFileSync(join(dirname(chemin), style.chemin), 'utf8'));
-    } catch {
-      const message = `le fichier de style « ${style.chemin} » est introuvable (il est cherché à côté de ${basename(chemin)}).`;
+    const res = resoudreFichierProjet(dossierProjet, style.chemin);
+    if (!res.ok) {
+      const message = res.motif === 'absent'
+        ? `le fichier de style « ${style.chemin} » est introuvable (il est cherché à côté de ${basename(chemin)}).`
+        : res.erreur;
       direCommande(`Erreur, ${position(style.ligne)} : ${message}`, 'erreur', message, style.ligne);
       return undefined;
     }
+    fichiersStyle.set(style.chemin, readFileSync(res.chemin, 'utf8'));
   }
   return fichiersStyle;
 }
@@ -626,54 +675,64 @@ function lireFichiersStyle(application: Application, chemin: string): Map<string
  */
 function lireMedias(application: Application, chemin: string): Map<string, InfoMedia> | undefined {
   const medias = new Map<string, InfoMedia>();
+  const ici = dirname(chemin);
+  let erreurChemin: { message: string; ligne: number } | undefined;
+  const lireOctetsSur = (c: string, ligne = 0): Buffer | undefined => {
+    const res = resoudreFichierProjet(ici, c);
+    if (!res.ok) {
+      if (res.motif !== 'absent') erreurChemin ??= { message: res.erreur, ligne };
+      return undefined;
+    }
+    try { return readFileSync(res.chemin); } catch { return undefined; }
+  };
+  const lireTexteSur = (c: string): string | undefined => lireOctetsSur(c)?.toString('utf8');
+  const signalerChemin = (): undefined => {
+    if (!erreurChemin) return undefined;
+    direCommande(`Erreur, ${position(erreurChemin.ligne)} : ${erreurChemin.message}`, 'erreur', erreurChemin.message, erreurChemin.ligne);
+    return undefined;
+  };
   // Les cartes de Tiled des jeux : lues d'abord, leurs images de tuiles sont recopiées avec les autres.
-  const tuiles = chargerCartesTuiles(application, (c) => {
-    try { return readFileSync(join(dirname(chemin), c), 'utf8'); } catch { return undefined; }
-  });
+  const tuiles = chargerCartesTuiles(application, lireTexteSur);
+  if (erreurChemin) return signalerChemin();
   if (tuiles.erreurs.length > 0) {
     for (const e of tuiles.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
     return undefined;
   }
   // Les morceaux 3d (.hscene, niveau 5E) : lus et convertis avant les modèles/terrains pour embarquer leurs médias.
-  const morceaux = chargerMorceaux3d(application, (c) => {
-    try { return readFileSync(join(dirname(chemin), c), 'utf8'); } catch { return undefined; }
-  });
+  const morceaux = chargerMorceaux3d(application, lireTexteSur);
+  if (erreurChemin) return signalerChemin();
   if (morceaux.erreurs.length > 0) {
     for (const e of morceaux.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
     return undefined;
   }
   for (const [c, info] of morceaux.medias) medias.set(c, info);
   // Les modèles 3d : convertis à la compilation (src/ri/modeles.ts), recopiés avec les autres médias.
-  const modeles = chargerModeles3d(application, (c) => {
-    try { return readFileSync(join(dirname(chemin), c)); } catch { return undefined; }
-  }, morceaux.modelesSupplementaires);
+  const modeles = chargerModeles3d(application, (c) => lireOctetsSur(c), morceaux.modelesSupplementaires);
+  if (erreurChemin) return signalerChemin();
   if (modeles.erreurs.length > 0) {
     for (const e of modeles.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
     return undefined;
   }
   for (const [c, info] of modeles.medias) medias.set(c, info);
   // Les ciels panoramiques 3d (niveau 5A) : convertis en .hciel à la compilation (src/ri/ciels.ts).
-  const ciels = chargerCiels3d(application, (c) => {
-    try { return readFileSync(join(dirname(chemin), c)); } catch { return undefined; }
-  });
+  const ciels = chargerCiels3d(application, (c) => lireOctetsSur(c));
+  if (erreurChemin) return signalerChemin();
   if (ciels.erreurs.length > 0) {
     for (const e of ciels.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
     return undefined;
   }
   for (const [c, info] of ciels.medias) medias.set(c, info);
   // Les étalonnages (palier R2 du rendu réaliste) : tables .cube converties en .hlut (src/ri/etalonnages.ts).
-  const etalonnages = chargerEtalonnages3d(application, (c) => {
-    try { return readFileSync(join(dirname(chemin), c)); } catch { return undefined; }
-  });
+  const etalonnages = chargerEtalonnages3d(application, (c) => lireOctetsSur(c));
+  if (erreurChemin) return signalerChemin();
   if (etalonnages.erreurs.length > 0) {
     for (const e of etalonnages.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
     return undefined;
   }
   for (const [c, info] of etalonnages.medias) medias.set(c, info);
   // Les terrains 3d (niveau 5C) : images d'altitudes PNG converties en .hterr (src/ri/terrain.ts).
-  const terrains = chargerTerrains3d(application, (c) => {
-    try { return readFileSync(join(dirname(chemin), c)); } catch { return undefined; }
-  }, morceaux.terrainsSupplementaires);
+  const terrains = chargerTerrains3d(application, (c) => lireOctetsSur(c), morceaux.terrainsSupplementaires);
+  if (erreurChemin) return signalerChemin();
   if (terrains.erreurs.length > 0) {
     for (const e of terrains.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
     return undefined;
@@ -701,25 +760,28 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     for (const plateforme of ['web', 'apple', 'android', 'windows'] as const) {
       const fichier = d[plateforme];
       if (fichier === undefined) continue;
-      try {
-        d.contenus[plateforme] = readFileSync(join(dirname(chemin), fichier), 'utf8');
-      } catch {
-        const message = `le fichier du dessin « ${d.nom} » pour ${plateforme} est introuvable (${fichier}, cherché à côté de ${basename(chemin)}).`;
+      const res = resoudreFichierProjet(ici, fichier);
+      if (!res.ok) {
+        const message = res.motif === 'absent'
+          ? `le fichier du dessin « ${d.nom} » pour ${plateforme} est introuvable (${fichier}, cherché à côté de ${basename(chemin)}).`
+          : res.erreur;
         direCommande(`Erreur, ${position(d.ligne)} : ${message}`, 'erreur', message, d.ligne);
         return undefined;
       }
+      d.contenus[plateforme] = readFileSync(res.chemin, 'utf8');
     }
   }
   for (const media of mediasLocaux(application)) {
-    let octets: Buffer;
-    try {
-      octets = readFileSync(join(dirname(chemin), media.chemin));
-    } catch {
+    const res = resoudreFichierProjet(ici, media.chemin);
+    if (!res.ok) {
       const quoi = media.genre === 'audio' ? 'le son' : media.genre === 'video' ? 'la vidéo' : "l'image";
-      const message = `${quoi} « ${media.chemin} » est introuvable (${media.genre === 'audio' ? 'il est cherché' : 'elle est cherchée'} à côté de ${basename(chemin)}).`;
+      const message = res.motif === 'absent'
+        ? `${quoi} « ${media.chemin} » est introuvable (${media.genre === 'audio' ? 'il est cherché' : 'elle est cherchée'} à côté de ${basename(chemin)}).`
+        : res.erreur;
       direCommande(`Erreur, ${position(media.ligne)} : ${message}`, 'erreur', message, media.ligne);
       return undefined;
     }
+    const octets = readFileSync(res.chemin);
     if (media.genre === 'audio' && octets.length > 10 * 1024 * 1024) {
       const message = `le son « ${media.chemin} » pèse ${Math.round(octets.length / (1024 * 1024))} Mo : c'est lourd à télécharger, surtout sur un téléphone.`;
       direCommande(`Avertissement, ${position(media.ligne)} : ${message}`, 'avertissement', message, media.ligne);
@@ -751,10 +813,8 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     }
   }
   // « utiliser dossier "./images" » : tous les médias du dossier, recopiés au même chemin.
-  const ici = dirname(chemin);
-  const dossiers = lireDossiersMedias(application, (d) => listerFichiers(join(ici, d)), (c) => {
-    try { return readFileSync(join(ici, c)); } catch { return undefined; }
-  });
+  const dossiers = lireDossiersMedias(application, (d) => listerFichiers(join(ici, d)), (c) => lireOctetsSur(c));
+  if (erreurChemin) return signalerChemin();
   if (dossiers.erreurs.length > 0) {
     for (const e of dossiers.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
     return undefined;
@@ -771,16 +831,18 @@ function lireImagesDuSite(application: Application, chemin: string): Map<string,
   const images = new Map<string, string>();
   const site = application.site;
   if (!site) return images;
+  const dossierProjet = dirname(chemin);
   for (const [role, fichier] of [['logo', site.logo], ['image', site.image]] as const) {
     if (!fichier || /^https?:\/\//.test(fichier)) continue;
-    let octets: Buffer;
-    try {
-      octets = readFileSync(join(dirname(chemin), fichier));
-    } catch {
-      const message = `le fichier « ${fichier} » (${role} du bloc « site ») est introuvable (il est cherché à côté de ${basename(chemin)}).`;
+    const res = resoudreFichierProjet(dossierProjet, fichier);
+    if (!res.ok) {
+      const message = res.motif === 'absent'
+        ? `le fichier « ${fichier} » (${role} du bloc « site ») est introuvable (il est cherché à côté de ${basename(chemin)}).`
+        : res.erreur;
       direCommande(`Erreur, ${position(site.ligne)} : ${message}`, 'erreur', message, site.ligne);
       return undefined;
     }
+    const octets = readFileSync(res.chemin);
     images.set(fichier, octets.toString('base64'));
     const dimensions = dimensionsImage(octets);
     if (role === 'logo' && dimensions && (dimensions.largeur !== dimensions.hauteur || dimensions.largeur < 512)) {
@@ -806,15 +868,18 @@ function lireImagesDuSite(application: Application, chemin: string): Map<string,
 /** Les fichiers de police du thème (police … depuis "…"), cherchés à côté du fichier Humalis, en base 64. */
 function lirePolices(application: Application, chemin: string): Map<string, string> | undefined {
   const polices = new Map<string, string>();
+  const dossierProjet = dirname(chemin);
   for (const police of application.theme?.polices ?? []) {
     if (!police.fichier) continue;
-    try {
-      polices.set(police.fichier, readFileSync(join(dirname(chemin), police.fichier)).toString('base64'));
-    } catch {
-      const message = `le fichier de police « ${police.fichier} » est introuvable (il est cherché à côté de ${basename(chemin)}).`;
+    const res = resoudreFichierProjet(dossierProjet, police.fichier);
+    if (!res.ok) {
+      const message = res.motif === 'absent'
+        ? `le fichier de police « ${police.fichier} » est introuvable (il est cherché à côté de ${basename(chemin)}).`
+        : res.erreur;
       direCommande('Erreur : ' + message, 'erreur', message);
       return undefined;
     }
+    polices.set(police.fichier, readFileSync(res.chemin).toString('base64'));
   }
   return polices;
 }
@@ -1112,17 +1177,8 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   if (!images) return 1;
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
-  const natifs = new Map<string, { nom: string; contenu: string }>();
-  for (const c of application.composantsExternes) {
-    if (c.apple === undefined) continue;
-    const fichier = join(dirname(chemin), c.apple);
-    if (!existsSync(fichier) || statSync(fichier).isDirectory()) {
-      const message = `le fichier Swift du composant « ${c.nom} » est introuvable (${c.apple}, cherché à côté de ${basename(chemin)}).`;
-      direCommande(`Erreur, ${position(c.ligne)} : ${message}`, 'erreur', message, c.ligne);
-      return 1;
-    }
-    natifs.set(c.nom, { nom: basename(fichier), contenu: readFileSync(fichier, 'utf8') });
-  }
+  const natifs = lireNatifs(application, chemin, 'apple', 'Swift');
+  if (!natifs) return 1;
   const polices = lirePolices(application, chemin);
   if (!polices) return 1;
   const identifiant = option(arguments_, 'identifiant');
@@ -1182,16 +1238,19 @@ function sourcesBasisSiBesoin(application: Application, medias: Map<string, Info
 /** Les vues écrites à la main pour une plateforme (« sur windows "Carte.cs" »), cherchées à côté du fichier Humalis. */
 function lireNatifs(application: Application, chemin: string, plateforme: 'apple' | 'android' | 'windows', langue: string): Map<string, { nom: string; contenu: string }> | undefined {
   const natifs = new Map<string, { nom: string; contenu: string }>();
+  const dossierProjet = dirname(chemin);
   for (const c of application.composantsExternes) {
     const relatif = c[plateforme];
     if (relatif === undefined) continue;
-    const fichier = join(dirname(chemin), relatif);
-    if (!existsSync(fichier) || statSync(fichier).isDirectory()) {
-      const message = `le fichier ${langue} du composant « ${c.nom} » est introuvable (${relatif}, cherché à côté de ${basename(chemin)}).`;
+    const res = resoudreFichierProjet(dossierProjet, relatif);
+    if (!res.ok) {
+      const message = res.motif === 'absent'
+        ? `le fichier ${langue} du composant « ${c.nom} » est introuvable (${relatif}, cherché à côté de ${basename(chemin)}).`
+        : res.erreur;
       direCommande(`Erreur, ${position(c.ligne)} : ${message}`, 'erreur', message, c.ligne);
       return undefined;
     }
-    natifs.set(c.nom, { nom: basename(fichier), contenu: readFileSync(fichier, 'utf8') });
+    natifs.set(c.nom, { nom: basename(res.chemin), contenu: readFileSync(res.chemin, 'utf8') });
   }
   return natifs;
 }
@@ -1215,10 +1274,13 @@ function compileWindows(application: Application, chemin: string, sortie: string
   let icone: string | undefined;
   const site = application.site;
   if (site?.logo && estFichierLocal(site.logo) && (site.version !== undefined || site.numero !== undefined)) {
-    try {
-      icone = iconeWindows(site.logo, readFileSync(join(dirname(chemin), site.logo)))?.toString('base64');
-    } catch {
-      const message = 'le fichier du logo Windows est illisible. Dans « site : », indiquez un fichier local avec « logo "./logo.ico" ».';
+    const resLogo = resoudreFichierProjet(dirname(chemin), site.logo);
+    if (resLogo.ok) {
+      icone = iconeWindows(site.logo, readFileSync(resLogo.chemin))?.toString('base64');
+    } else {
+      const message = resLogo.motif === 'absent'
+        ? 'le fichier du logo Windows est illisible. Dans « site : », indiquez un fichier local avec « logo "./logo.ico" ».'
+        : resLogo.erreur;
       direCommande(`Avertissement, ${position(site.ligne)} : ${message}`, 'avertissement', message, site.ligne);
     }
   }
