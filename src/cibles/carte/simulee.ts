@@ -923,8 +923,8 @@ static void hs_appliquer(const HEntree *e) {
     return;
   }
   if (e->genre == 7) {
-    hs_dire("bluetooth ← %s", hs_m->caracteristiques[e->broche].nom);
-    hc_decoder(e->broche, e->octets, e->nombre);
+    if (hc_decoder(e->broche, e->octets, e->nombre)) hs_dire("bluetooth ← %s", hs_m->caracteristiques[e->broche].nom);
+    else hs_dire("bluetooth ← %s : refusé (pas un nombre fini)", hs_m->caracteristiques[e->broche].nom);
     return;
   }
   if (e->genre >= 2) {

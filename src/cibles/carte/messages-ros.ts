@@ -41,7 +41,7 @@ function adaptateur(message: MessageRos, feuilles: FeuilleRos[]): string {
     const texte = `champs[${i}].texte`;
     if (f.conversion === 'pourcentage') {
       vers.push(`  ${champ} = (float)(hr_nombre(*${variable}) / 100.0);`);
-      depuis.push(`  *${variable} = h_nombre(${champ} * 100.0);`);
+      depuis.push(`  if (isfinite(${champ})) *${variable} = h_nombre(${champ} * 100.0);`);
       return;
     }
     if (f.conversion) {
@@ -91,7 +91,8 @@ function adaptateur(message: MessageRos, feuilles: FeuilleRos[]): string {
         '    liste->nombre = n;', '  }');
     } else {
       vers.push(`  ${champ} = ${affecterNombre(f, `(*${variable})`)};`);
-      depuis.push(`  *${variable} = ${lireNombre(f, champ)};`);
+      // Un nombre NaN ou infini venu du réseau ne change pas la variable (il passerait toutes les bornes du programme).
+      depuis.push(f.type === 'float32' || f.type === 'float64' ? `  if (isfinite(${champ})) *${variable} = ${lireNombre(f, champ)};` : `  *${variable} = ${lireNombre(f, champ)};`);
     }
   });
 
@@ -100,7 +101,7 @@ function adaptateur(message: MessageRos, feuilles: FeuilleRos[]): string {
     const valeurs = noms.map((nom) => positions.has(nom) ? `hr_nombre(*champs[${positions.get(nom)}].variable)` : '0.0');
     vers.push(`  hr_quaternion(&${champ}, ${valeurs.join(', ')});`);
     depuis.push('  {', '    double roulis, tangage, cap;', `    hr_angles(&${champ}, &roulis, &tangage, &cap);`,
-      ...[...positions].map(([nom, i]) => `    *champs[${i}].variable = h_nombre(${nom});`), '  }');
+      ...[...positions].map(([nom, i]) => `    if (isfinite(${nom})) *champs[${i}].variable = h_nombre(${nom});`), '  }');
   }
 
   return [

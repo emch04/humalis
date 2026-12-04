@@ -306,7 +306,8 @@ int hcs_publier(const char *sujet, const char *texte, size_t n);
 void hcs_bluetooth(const HMicrologiciel *m);
 void hcs_notifier(int caracteristique, const uint8_t *octets, size_t n);
 size_t hc_coder(int caracteristique, uint8_t *octets, size_t place);
-void hc_decoder(int caracteristique, const uint8_t *octets, size_t n);
+/** Rend faux si la valeur écrite est refusée (un nombre qui n'en est pas un : NaN, infini, texte illisible). */
+bool hc_decoder(int caracteristique, const uint8_t *octets, size_t n);
 /** La mise à jour : télécharge, vérifie la signature (ECDSA P-256 sur SHA-256), redémarre ; sinon rend la raison. */
 int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place);
 void hcs_valider_mise_a_jour(void);
@@ -332,7 +333,8 @@ bool hc_ros_aucune(int recevoir, int64_t microsecondes);
 void hc_ros_signaler_reception(int recevoir);
 bool hcs_ros_publier_champs(int publication);
 void hc_ros_recevoir(int recevoir, const double *valeurs, const double *liste, size_t nombre_liste);
-void hc_ros_regler_parametre(int parametre, double valeur);
+/** Rend faux si la valeur est refusée (NaN ou infini). */
+bool hc_ros_regler_parametre(int parametre, double valeur);
 void hc_ros_appeler(int service);
 /* Niveau 5, la carte : ses nœuds lancés, un message publié, l'état changé, la réponse d'un service, les moteurs arrêtés. */
 void hcs_ros_lancer(const HMicrologiciel *m);
@@ -1048,7 +1050,27 @@ size_t hc_coder(int i, uint8_t *o, size_t place) {
   }
 }
 
-void hc_decoder(int i, const uint8_t *o, size_t n) {
+/* Un nombre écrit par le téléphone : tout le texte doit se lire (une virgule vaut un point, des espaces ou des octets
+ * nuls autour sont permis) et le nombre doit être fini, comme pour « en nombre de ». NaN et l'infini passeraient
+ * toutes les comparaisons du programme (« si puissance est superieur a 40 » est faux pour NaN). */
+static bool hc_nombre_ecrit(const uint8_t *o, size_t n, double *x) {
+  char t[64];
+  size_t k = 0;
+  while (n > 0 && (o[n - 1] == 0 || o[n - 1] == ' ')) n--;
+  while (k < n && o[k] == ' ') k++;
+  if (n - k == 0 || n - k > sizeof t - 1) return false;
+  for (size_t j = k; j < n; j++) {
+    unsigned char c = o[j];
+    if (!((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == ',' || c == 'e' || c == 'E')) return false;
+    t[j - k] = c == ',' ? '.' : (char)c;
+  }
+  t[n - k] = 0;
+  char *fin = NULL;
+  *x = strtod(t, &fin);
+  return fin && *fin == 0 && fin != t && isfinite(*x);
+}
+
+bool hc_decoder(int i, const uint8_t *o, size_t n) {
   const HCaracteristique *c = &hc_m->caracteristiques[i];
   if (c->texte) {
     hcs_verrouiller();
@@ -1056,25 +1078,19 @@ void hc_decoder(int i, const uint8_t *o, size_t n) {
     hcs_deverrouiller();
     const HMemorisee *m = hc_memorisee(c->texte);
     if (m) hcs_garder(m->nom, o, n < HC_TEXTE_CARTE ? n : HC_TEXTE_CARTE, m->secret);
-    return;
+    return true;
   }
   long u = strlen(c->uuid) == 4 ? hc_uuid(i) : -1;
   double x;
   if ((u == 0x2A21 || u == 0x2A6E || u == 0x2A6F) && n >= 2) x = (double)(int16_t)(o[0] | (o[1] << 8)) / (u == 0x2A21 ? 1.0 : 100.0);
   else if (u == 0x2A19 && n >= 1) x = o[0];
-  else {
-    char t[64];
-    size_t k = n < sizeof t - 1 ? n : sizeof t - 1;
-    memcpy(t, o, k);
-    t[k] = 0;
-    for (size_t j = 0; j < k; j++) if (t[j] == ',') t[j] = '.';
-    x = strtod(t, NULL);
-  }
+  else if (!hc_nombre_ecrit(o, n, &x)) return false;
   HValeur v = c->variable->genre == H_BOOLEEN ? h_booleen(x != 0) : h_nombre(x);
   hcs_verrouiller();
   *c->variable = v;
   hcs_deverrouiller();
   hc_memoriser_si_besoin(c->variable, v);
+  return true;
 }
 
 void hc_notifier(int i) {
@@ -1171,7 +1187,11 @@ void hc_ros_recevoir(int r, const double *valeurs, const double *liste, size_t n
       for (size_t q = 0; q < n; q++) l->elements[q] = h_nombre(liste[q]);
       l->nombre = n;
     } else {
-      *v = x->champs[k].booleen ? h_booleen(valeurs[j++] != 0) : h_nombre(valeurs[j++]);
+      /* Un champ NaN ou infini ne change pas la variable : il passerait toutes les bornes du programme et de la
+       * supervision (« si v est superieur a vitesse_max »). Les listes gardent NaN et l'infini (REP 117 : un laser
+       * les emploie pour « hors de portée » et « mesure invalide »). */
+      double nombre = valeurs[j++];
+      if (isfinite(nombre)) *v = x->champs[k].booleen ? h_booleen(nombre != 0) : h_nombre(nombre);
     }
   }
   hcs_deverrouiller();
@@ -1186,8 +1206,9 @@ void hc_ros_signaler_reception(int r) {
   if (hc_file_evenements) hcs_deposer(hc_file_evenements, &e);
 }
 
-void hc_ros_regler_parametre(int p, double valeur) {
+bool hc_ros_regler_parametre(int p, double valeur) {
   HValeur *v = hc_m->ros->parametres[p].variable;
+  if (!isfinite(valeur)) return false;
   hcs_verrouiller();
   if (v->genre == H_BOOLEEN) v->v.b = valeur != 0;
   else {
@@ -1195,6 +1216,7 @@ void hc_ros_regler_parametre(int p, double valeur) {
     v->v.n = valeur;
   }
   hcs_deverrouiller();
+  return true;
 }
 
 void hc_ros_appeler(int s) {

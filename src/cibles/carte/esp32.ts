@@ -680,8 +680,8 @@ static int hcs_acces(uint16_t connexion, uint16_t attribut, struct ble_gatt_acce
   if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
     uint16_t n = 0;
     if (ble_hs_mbuf_to_flat(ctxt->om, o, sizeof o, &n) != 0) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-    hc_decoder(i, o, n);
-    return 0;
+    /* Un nombre illisible, NaN ou infini : refusé, le téléphone reçoit « valeur non permise ». */
+    return hc_decoder(i, o, n) ? 0 : BLE_ATT_ERR_VALUE_NOT_ALLOWED;
   }
   return BLE_ATT_ERR_UNLIKELY;
 }
