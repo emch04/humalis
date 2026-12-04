@@ -34,8 +34,8 @@ typedef struct {
 typedef struct {
   const char *nom;
   FILE *archive, *source, *sortie;
-  int racine, courant, ligne;
-  char *temporaire;
+  int racine, courant, ligne, temp_parent, temp_dir;
+  char *temporaire, *temp_nom;
   DIR *dossiers[256];
   size_t profondeur;
   HEntreeZip *entrees;
@@ -44,7 +44,28 @@ typedef struct {
 } HZip;
 
 static HZip h_zip_contexte(const char *nom) {
-  return (HZip){ .nom = nom, .racine = -1, .courant = -1, .ligne = h_ligne };
+  return (HZip){ .nom = nom, .racine = -1, .courant = -1, .temp_parent = -1, .temp_dir = -1, .ligne = h_ligne };
+}
+
+static void h_zip_supprimer_arbre(int parent, const char *nom) {
+  int fd = openat(parent, nom, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK);
+  if (fd >= 0) {
+    DIR *d = fdopendir(fd);
+    if (d) {
+      struct dirent *ent;
+      while ((ent = readdir(d)) != NULL) {
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) continue;
+        struct stat st;
+        if (fstatat(fd, ent->d_name, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISDIR(st.st_mode)) {
+          h_zip_supprimer_arbre(fd, ent->d_name);
+        } else {
+          unlinkat(fd, ent->d_name, 0);
+        }
+      }
+      closedir(d);
+    } else close(fd);
+    unlinkat(parent, nom, AT_REMOVEDIR);
+  }
 }
 
 static void h_zip_fermer(HZip *z) {
@@ -52,7 +73,12 @@ static void h_zip_fermer(HZip *z) {
   if (z->source) fclose(z->source);
   if (z->sortie) fclose(z->sortie);
   if (z->courant >= 0) close(z->courant);
+  if (z->temp_dir >= 0) close(z->temp_dir);
   if (z->racine >= 0) close(z->racine);
+  if (z->temp_parent >= 0) {
+    if (z->temp_nom) h_zip_supprimer_arbre(z->temp_parent, z->temp_nom);
+    close(z->temp_parent);
+  }
   while (z->profondeur) closedir(z->dossiers[--z->profondeur]);
   if (z->temporaire) unlink(z->temporaire);
 }
@@ -518,8 +544,122 @@ static void h_zip_verifier_sortie(HZip *z, const HEntreeZip *e) {
   z->courant = -1;
 }
 
+static int h_zip_par_chemin_casse(const void *a, const void *b) {
+  const char *g = (*(const HEntreeZip *const *)a)->chemin;
+  const char *d = (*(const HEntreeZip *const *)b)->chemin;
+  for (; *g && *d; g++, d++) {
+    unsigned char cg = (unsigned char)*g, cd = (unsigned char)*d;
+    if (cg >= 'A' && cg <= 'Z') cg = (unsigned char)(cg - 'A' + 'a');
+    if (cd >= 'A' && cd <= 'Z') cd = (unsigned char)(cd - 'A' + 'a');
+    if (cg != cd) return cg < cd ? -1 : 1;
+  }
+  return *g == *d ? 0 : (*g ? 1 : -1);
+}
+
+static bool h_zip_egal_casse(const char *a, const char *b) {
+  for (; *a && *b; a++, b++) {
+    unsigned char ca = (unsigned char)*a, cb = (unsigned char)*b;
+    if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca - 'A' + 'a');
+    if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb - 'A' + 'a');
+    if (ca != cb) return false;
+  }
+  return *a == *b;
+}
+
+static bool h_zip_est_lien_racine_macos(bool absolu, size_t niveau, const char *partie) {
+#ifdef __APPLE__
+  return absolu && niveau == 0 && (strcmp(partie, "var") == 0 || strcmp(partie, "tmp") == 0 || strcmp(partie, "etc") == 0);
+#else
+  (void)absolu; (void)niveau; (void)partie;
+  return false;
+#endif
+}
+
+static int h_zip_ouvrir_dossier_sur(HZip *z, const char *chemin_brut, bool creer, const char *libelle) {
+  const int lecture = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK;
+  size_t len = strlen(chemin_brut);
+  bool absolu = chemin_brut[0] == '/';
+  char *copie = h_zip_chaine(chemin_brut, len);
+  char *prefixe = h_bloc(len + 4);
+  char *dernier_existant = h_zip_chaine(absolu ? "/" : ".", 1);
+  prefixe[0] = '\0';
+  if (absolu) strcpy(prefixe, "/");
+  char *reste_manquant = NULL;
+  size_t niveau = 0;
+  char *p = copie;
+  while (*p) {
+    while (*p == '/') p++;
+    if (!*p) break;
+    char *sep = strchr(p, '/');
+    if (sep) *sep = '\0';
+    if (strcmp(p, "..") == 0) h_zip_refus(z, libelle, "chemin relatif « .. » interdit pour le dossier de sortie");
+    if (strcmp(p, ".") != 0) {
+      size_t plen = strlen(prefixe);
+      if (plen > 0 && prefixe[plen - 1] != '/') strcat(prefixe, "/");
+      strcat(prefixe, p);
+      struct stat st;
+      if (lstat(prefixe, &st) == 0) {
+        if (S_ISLNK(st.st_mode) && !h_zip_est_lien_racine_macos(absolu, niveau, p)) {
+          h_zip_refus(z, libelle, "lien symbolique interdit dans le chemin de sortie");
+        }
+        if (!S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode)) {
+          h_zip_refus(z, libelle, "un dossier était attendu dans le chemin de sortie");
+        }
+        dernier_existant = h_zip_chaine(prefixe, strlen(prefixe));
+        niveau++;
+      } else if (errno == ENOENT) {
+        if (!creer) return -1;
+        reste_manquant = h_zip_chaine(p, strlen(p));
+        if (sep) {
+          size_t ml = strlen(p), rl = strlen(sep + 1);
+          char *tout = h_bloc(ml + 1 + rl + 1);
+          memcpy(tout, p, ml); tout[ml] = '/'; memcpy(tout + ml + 1, sep + 1, rl + 1);
+          reste_manquant = tout;
+        }
+        break;
+      } else {
+        h_zip_refus(z, libelle, "dossier de sortie invalide ou inaccessible");
+      }
+    }
+    if (!sep) break;
+    p = sep + 1;
+  }
+  int drapeaux = lecture;
+#ifdef __APPLE__
+  if (strcmp(dernier_existant, "/var") == 0 || strcmp(dernier_existant, "/tmp") == 0 || strcmp(dernier_existant, "/etc") == 0) {
+    drapeaux = O_RDONLY | O_DIRECTORY | O_NONBLOCK;
+  }
+#endif
+  int fd = open(dernier_existant, drapeaux);
+  if (fd < 0) h_zip_refus(z, libelle, "dossier de sortie invalide, en conflit ou lien symbolique");
+  if (reste_manquant) {
+    char *r2 = NULL;
+    for (char *partie = strtok_r(reste_manquant, "/", &r2); partie; partie = strtok_r(NULL, "/", &r2)) {
+      if (strcmp(partie, ".") == 0) continue;
+      if (strcmp(partie, "..") == 0) { close(fd); h_zip_refus(z, libelle, "chemin relatif « .. » interdit pour le dossier de sortie"); }
+      if (mkdirat(fd, partie, 0777) < 0 && errno != EEXIST) {
+        close(fd);
+        h_zip_refus(z, libelle, "création du dossier de sortie impossible");
+      }
+      int suivant = openat(fd, partie, lecture);
+      close(fd);
+      if (suivant < 0) h_zip_refus(z, libelle, "dossier de sortie invalide, en conflit ou lien symbolique");
+      fd = suivant;
+    }
+  }
+  return fd;
+}
+
 static void h_zip_conflits_sortie(HZip *z) {
   HEntreeZip **index = h_zip_index(z);
+  HEntreeZip **casse = h_bloc((z->nombre + 1) * sizeof *casse);
+  memcpy(casse, index, z->nombre * sizeof *casse);
+  qsort(casse, z->nombre, sizeof *casse, h_zip_par_chemin_casse);
+  for (size_t i = 1; i < z->nombre; i++) {
+    if (h_zip_egal_casse(casse[i - 1]->chemin, casse[i]->chemin)) {
+      h_zip_refus(z, casse[i]->nom, "nom d’entrée en conflit (casse)");
+    }
+  }
   for (size_t i = 0; i < z->nombre; i++) {
     size_t marque = h_zone();
     HEntreeZip *e = &z->entrees[i];
@@ -527,7 +667,7 @@ static void h_zip_conflits_sortie(HZip *z) {
     HEntreeZip *cle = &prefixe;
     for (char *barre = strchr(prefixe.chemin, '/'); barre; barre = strchr(barre + 1, '/')) {
       *barre = '\0';
-      HEntreeZip **trouve = bsearch(&cle, index, z->nombre, sizeof *index, h_zip_par_chemin);
+      HEntreeZip **trouve = bsearch(&cle, casse, z->nombre, sizeof *casse, h_zip_par_chemin_casse);
       *barre = '/';
       if (trouve && !(*trouve)->dossier) h_zip_refus(z, e->nom, "un dossier de l’entrée est déjà un fichier dans l’archive");
     }
@@ -536,23 +676,46 @@ static void h_zip_conflits_sortie(HZip *z) {
   }
 }
 
-static void h_zip_creer_racine(HZip *z, const char *destination) {
-  const int lecture = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK;
-  z->courant = open(destination[0] == '/' ? "/" : ".", lecture);
-  if (z->courant < 0) h_zip_refus(z, destination, "ouverture du dossier de départ impossible");
-  char *chemin = h_zip_chaine(destination, strlen(destination));
-  char *reste = NULL;
-  for (char *partie = strtok_r(chemin, "/", &reste); partie; partie = strtok_r(NULL, "/", &reste)) {
-    if (mkdirat(z->courant, partie, 0777) < 0 && errno != EEXIST) {
-      h_zip_refus(z, destination, "création du dossier de sortie impossible");
+static void h_zip_ecrire_dans(HZip *z, int racine_fd, bool verifier) {
+  int precedent = z->racine;
+  z->racine = racine_fd;
+  for (size_t i = 0; i < z->nombre; i++) {
+    size_t marque = h_zone();
+    HEntreeZip *e = &z->entrees[i];
+    if (verifier) h_zip_verifier_sortie(z, e);
+    unsigned char *donnees = h_zip_donnees(z, e);
+    char *nom = h_zip_parent(z, e, true);
+    if (e->dossier) {
+      if (mkdirat(z->courant, nom, 0777) < 0 && errno != EEXIST) {
+        z->racine = precedent;
+        h_zip_refus(z, e->nom, "création du dossier impossible");
+      }
+      struct stat st;
+      if (fstatat(z->courant, nom, &st, AT_SYMLINK_NOFOLLOW) < 0 || !S_ISDIR(st.st_mode)) {
+        z->racine = precedent;
+        h_zip_refus(z, e->nom, "dossier en conflit avec un fichier ou un lien symbolique");
+      }
+    } else {
+      int fd = openat(z->courant, nom, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0666);
+      if (fd < 0) {
+        z->racine = precedent;
+        h_zip_refus(z, e->nom, "impossible de créer le fichier, chemin en conflit ou déjà présent");
+      }
+      FILE *f = fdopen(fd, "wb");
+      bool ok = f && fwrite(donnees, 1, (size_t)e->taille, f) == e->taille;
+      if (f) { if (fclose(f) != 0) ok = false; }
+      else close(fd);
+      if (!ok) {
+        unlinkat(z->courant, nom, 0);
+        z->racine = precedent;
+        h_zip_refus(z, e->nom, "écriture du fichier extrait impossible");
+      }
     }
-    int suivant = openat(z->courant, partie, lecture);
-    if (suivant < 0) h_zip_refus(z, destination, "dossier de sortie invalide, en conflit ou lien symbolique");
     close(z->courant);
-    z->courant = suivant;
+    z->courant = -1;
+    h_zone_liberer(marque);
   }
-  z->racine = z->courant;
-  z->courant = -1;
+  z->racine = precedent;
 }
 
 void h_extraire_archive(HValeur archive, HValeur dossier) {
@@ -560,10 +723,12 @@ void h_extraire_archive(HValeur archive, HValeur dossier) {
   size_t n = strlen(destination);
   while (n > 1 && destination[n - 1] == '/') n--;
   destination = h_zip_chaine(destination, n);
+  if (strcmp(destination, ".") == 0 || strcmp(destination, "/") == 0) {
+    h_erreur("Ligne %d : dossier de sortie invalide.", h_ligne);
+  }
   HZip z = h_zip_contexte(h_zip_chemin(archive));
   h_zip_ouvrir(&z);
-  z.racine = open(destination, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK);
-  if (z.racine < 0 && errno != ENOENT) h_zip_refus(&z, destination, "le dossier de sortie est invalide ou un lien symbolique");
+  z.racine = h_zip_ouvrir_dossier_sur(&z, destination, false, destination);
   h_zip_conflits_sortie(&z);
   /* Toutes les données et le CRC sont vérifiés avant de créer le dossier de sortie. */
   for (size_t i = 0; i < z.nombre; i++) {
@@ -571,33 +736,44 @@ void h_extraire_archive(HValeur archive, HValeur dossier) {
     (void)h_zip_donnees(&z, &z.entrees[i]);
     h_zone_liberer(marque);
   }
-  if (z.racine < 0) h_zip_creer_racine(&z, destination);
-  for (size_t i = 0; i < z.nombre; i++) {
-    size_t marque = h_zone();
-    HEntreeZip *e = &z.entrees[i];
-    unsigned char *donnees = h_zip_donnees(&z, e);
-    char *nom = h_zip_parent(&z, e, true);
-    if (e->dossier) {
-      if (mkdirat(z.courant, nom, 0777) < 0 && errno != EEXIST) h_zip_refus(&z, e->nom, "création du dossier impossible");
-      struct stat st;
-      if (fstatat(z.courant, nom, &st, AT_SYMLINK_NOFOLLOW) < 0 || !S_ISDIR(st.st_mode)) {
-        h_zip_refus(&z, e->nom, "dossier en conflit avec un fichier ou un lien symbolique");
-      }
-    } else {
-      int fd = openat(z.courant, nom, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0666);
-      if (fd < 0) h_zip_refus(&z, e->nom, "impossible de créer le fichier, chemin en conflit ou déjà présent");
-      FILE *f = fdopen(fd, "wb");
-      bool ok = f && fwrite(donnees, 1, (size_t)e->taille, f) == e->taille;
-      if (f) { if (fclose(f) != 0) ok = false; }
-      else close(fd);
-      if (!ok) {
-        unlinkat(z.courant, nom, 0);
-        h_zip_refus(&z, e->nom, "écriture du fichier extrait impossible");
-      }
+  const char *slash = strrchr(destination, '/');
+  const char *base_parent = slash ? (slash == destination ? "/" : h_zip_chaine(destination, (size_t)(slash - destination))) : ".";
+  const char *nom_cible = slash ? slash + 1 : destination;
+  if (strcmp(nom_cible, "..") == 0 || strcmp(nom_cible, ".") == 0 || nom_cible[0] == '\0') {
+    h_zip_refus(&z, destination, "nom du dossier de sortie invalide");
+  }
+  /* Vérification et extraction d'abord dans un dossier temporaire frère (atomicité & collisions Unicode). */
+  int parent_fd = h_zip_ouvrir_dossier_sur(&z, base_parent, true, destination);
+  int temp_fd = -1;
+  char *temp_nom = NULL;
+  for (int essai = 0; essai < 16; essai++) {
+    char cand[64];
+    snprintf(cand, sizeof cand, ".humalis-zip-%ld-%u-%d", (long)getpid(), (unsigned)clock(), essai);
+    if (mkdirat(parent_fd, cand, 0700) == 0) {
+      temp_fd = openat(parent_fd, cand, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK);
+      if (temp_fd >= 0) { temp_nom = h_zip_chaine(cand, strlen(cand)); break; }
+      unlinkat(parent_fd, cand, AT_REMOVEDIR);
     }
-    close(z.courant);
-    z.courant = -1;
-    h_zone_liberer(marque);
+  }
+  if (temp_fd < 0) {
+    close(parent_fd);
+    h_zip_refus(&z, destination, "création du dossier temporaire d’extraction impossible");
+  }
+  z.temp_parent = parent_fd;
+  z.temp_dir = temp_fd;
+  z.temp_nom = temp_nom;
+  h_zip_ecrire_dans(&z, temp_fd, false);
+  close(temp_fd);
+  z.temp_dir = -1;
+  if (z.racine < 0) {
+    if (renameat(parent_fd, temp_nom, parent_fd, nom_cible) != 0) {
+      h_zip_refus(&z, destination, "impossible de finaliser le dossier extrait");
+    }
+    z.temp_nom = NULL;
+  } else {
+    h_zip_ecrire_dans(&z, z.racine, true);
+    h_zip_supprimer_arbre(parent_fd, temp_nom);
+    z.temp_nom = NULL;
   }
   h_zip_fermer(&z);
 }
