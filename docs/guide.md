@@ -6634,7 +6634,7 @@ et à ses extensions par un groupe d'applications, que seule une équipe peut ou
 | recherche du système | Core Spotlight, sur le titre | |
 | tuile | `ControlWidget` du Centre de contrôle | iOS 18 au moins |
 | mini application | App Clip | une seule par application |
-| voiture | CarPlay, une liste par écran | droit à demander à Apple (voir `LISEZMOI.md`) ; le simulateur l'a déjà |
+| voiture | CarPlay, une liste par écran | droit à demander à Apple (voir `LISEZMOI.md`) ; le Simulator d'Xcode 16 l'a déjà, Device Hub (Xcode 27) demande un vrai iPhone |
 | menu clic droit | service du Finder (Actions rapides) | Mac, après un premier lancement depuis Applications |
 
 #### Sur le bureau (Electron, Linux compris)

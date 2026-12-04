@@ -6630,7 +6630,7 @@ which only a team can open.
 | system search | Core Spotlight, on the title | |
 | tile | Control Center `ControlWidget` | iOS 18 or later |
 | mini application | App Clip | one per app |
-| car | CarPlay, one list per screen | entitlement to request from Apple (see `LISEZMOI.md`); the simulator already has it |
+| car | CarPlay, one list per screen | entitlement to request from Apple (see `LISEZMOI.md`); Xcode 16's Simulator already has it, Device Hub (Xcode 27) needs a real iPhone |
 | right-click menu | Finder service (Quick Actions) | Mac, after a first launch from Applications |
 
 #### On the desktop (Electron, Linux included)

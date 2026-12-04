@@ -1108,7 +1108,7 @@ function lisezmoiFormes(nom: string, application: Application, formes: FormesPro
     lignes.push(`- \`${c.nom}\` : ${quoi}.`);
   }
   if (formes.groupe) lignes.push(`- Le groupe d'applications \`${formes.groupe}\` relie l'application à ses extensions : Xcode le crée avec votre équipe (\`--equipe\`).`);
-  if (f?.voitures.length) lignes.push(`- **CarPlay** : Apple doit d'abord accorder à votre compte le droit \`com.apple.developer.carplay-driving-task\` (demande sur developer.apple.com/carplay). En attendant, seul le simulateur montre l'écran de voiture (I/O > External Displays > CarPlay) ; une fois le droit accordé, ajoutez la clé à \`${nom}/${nom}.entitlements\`.`);
+  if (f?.voitures.length) lignes.push(`- **CarPlay** : Apple doit d'abord accorder à votre compte le droit \`com.apple.developer.carplay-driving-task\` (demande sur developer.apple.com/carplay). Une fois le droit accordé, ajoutez la clé à \`${nom}/${nom}.entitlements\`. Pour essayer avant : le Simulator des Xcode qui l'ont encore (Xcode 16) montre l'écran de voiture (I/O > External Displays > CarPlay), avec \`${nom}/${nom}-simulateur.entitlements\` ; à partir d'Xcode 27, Device Hub remplace le Simulator et son « CarPlay Simulator » demande un vrai iPhone branché par câble, donc le droit accordé.`);
   if (f?.partageRecu) lignes.push("- Le partage reçu : sur Mac, l'application s'ouvre et le lit tout de suite ; sur iPhone, une extension ne peut pas ouvrir l'application : le partage est lu dès qu'on revient dans l'application.");
   if (f?.menusClicDroit.length) lignes.push("- Le clic droit du Finder (Services, Actions rapides) apparaît une fois l'application lancée depuis le dossier Applications.");
   if (f?.commandesVocales.some((v) => v.parametres.length)) lignes.push('- Siri ne reconnaît dans une phrase que des valeurs connues d\'avance : un `{…}` libre est demandé juste après la phrase.');
@@ -1519,7 +1519,7 @@ import TexturesHumalis
   if (avecClesAcces(application) && !droitCles) avertir(1, "les clés d'accès demandent un serveur en https (--serveur https://…) et une équipe (--equipe) : sans eux, le système les refuse, et l'application le dit à la personne.");
   ecrire(`${nom}.entitlements`, droits(avecFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', appareilsCaptures, droitCles));
   if ((notifications || jetonActivite) && options.equipe) ecrire(`${nom}-mac.entitlements`, droits(avecFichiers, 'mac', avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', appareilsCaptures, droitCles));
-  // CarPlay demande un droit qu'Apple accorde sur demande : sans lui, seul le simulateur montre l'écran de voiture.
+  // CarPlay demande un droit qu'Apple accorde sur demande : sans lui, seul le Simulator d'Xcode 16 montre l'écran de voiture (Xcode 27 : un vrai iPhone).
   if (formes?.droitsSimulateur) ecrire(`${nom}-simulateur.entitlements`, droits(avecFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes.groupe, formes.droitsSimulateur, appareilsCaptures, droitCles));
   if (application.liensProfonds?.domaine && !options.equipe) avertir(application.liensProfonds.ligne, `« domaine "${application.liensProfonds.domaine}" » : sans --equipe, les liens https:// ouvrent le site et pas l'application. Compilez avec --equipe.`);
   if (domaineLiens) {
