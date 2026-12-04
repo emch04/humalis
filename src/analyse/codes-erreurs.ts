@@ -1678,6 +1678,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la route «…» demande la vérification humaine : la page joint le jeton d’elle-même. Retirez «…» de cet envoi.", "HUM-1696"],
   ["la route «…» ne vérifie pas le jeton de «…» : ajoutez «…» à sa règle de création (… peut creer message avec verification humaine).", "HUM-1697"],
   ["sans --adresse, les pages de chaque langue ne se nomment pas entre elles pour les moteurs de recherche (liens hreflang) : ces liens demandent l'adresse complète du site. Ajoutez «…» à la commande, ou «…» dans le bloc «…».", "HUM-1698"],
+  ["«…» est «…» : le Bluetooth ne le montre pas (un téléphone à portée le lirait sans appairage). Écrivez «…».", "HUM-1699"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2821,6 +2822,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["on écrit « rayons du soleil »", "HUM-1641"],
   ["ajoutez « et transparence N »", "HUM-1667"],
   ["ne se nomment pas entre elles", "HUM-1698"],
+  ["le Bluetooth ne le montre pas", "HUM-1699"],
   ["un multiple de 4 est attendu", "HUM-0025"],
   ["n'existe pas dans ce serveur", "HUM-0036"],
   ["n'est pas une couleur connue", "HUM-0044"],
