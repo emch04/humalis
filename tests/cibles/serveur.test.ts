@@ -40,7 +40,10 @@ describe('cible serveur — projet produit', () => {
       // postgres.ts nomme les messages d'authentification du protocole (MD5, SCRAM-SHA-256-PLUS) pour refuser ceux
       // qui ne lient pas la connexion au canal : il ne calcule rien. Le reste de la règle vaut aussi pour lui.
       const regle = chemin === 'src/humalis/postgres.ts' ? /createHash|bcrypt|jsonwebtoken|sha1|digest\(|crypto/i : /createHash|bcrypt|jsonwebtoken|md5|sha1|sha256/i;
-      expect(contenu, chemin).not.toMatch(regle);
+      // cache.ts tire de la clé des sessions une empreinte qui sépare les clés de deux applications sur un même Redis
+      // (R400-Z10-4) : un nom d'espace, jamais une protection ; la clé elle-même n'entre pas dans Redis. Ce seul usage.
+      const verifie = chemin === 'src/humalis/cache.ts' ? contenu.replace("import { createHash } from 'node:crypto';", '').replace("createHash('sha256').update('humalis-cache\\u0000' + secret).digest('hex').slice(0, 16)", '') : contenu;
+      expect(verifie, chemin).not.toMatch(regle);
     }
     const demarrer = fichiers.get('src/demarrer.ts')!;
     expect(demarrer).toContain("import { hashPassword, isStrongPassword } from '@astratra/security';");

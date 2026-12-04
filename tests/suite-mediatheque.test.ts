@@ -337,7 +337,7 @@ describe('« bouton "Acheter" vers "https://…" » : le bouton ouvre le site', 
   it('ouvre un nouvel onglet sur le web, le navigateur par défaut sur les apps', () => {
     const c = cibles(source);
     // Le bureau envoie la nouvelle fenêtre au navigateur par défaut.
-    expect(c.bureau).toContain('if (adresseExterne(url)) void shell.openExternal(url);');
+    expect(c.bureau).toContain('if (deLApplication && adresseExterne(url)) void shell.openExternal(url);');
     expect(c.statique).toContain("window.open('https://exemple.fr/frieren/tome-1', '_blank', 'noopener,noreferrer');");
     expect(c.moteur).toContain("window.open('https://exemple.fr/frieren/tome-1', '_blank', 'noopener,noreferrer');");
     expect(c.apple).toContain('ouvrirExterne("https://exemple.fr/frieren/tome-1")');

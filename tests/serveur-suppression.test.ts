@@ -39,7 +39,7 @@ describe('la suppression de son compte dans le serveur produit', () => {
   it('la session s’en va comme à la déconnexion', () => {
     const sessions = fichiers(source('connecte peut supprimer son compte')).get('src/humalis/sessions.ts')!;
     expect(sessions).toContain("'/auth/suppression-compte'");
-    expect(sessions).toContain("const sortie = req.path === '/auth/logout' || req.path === '/auth/suppression-compte';");
+    expect(sessions).toContain("const sortie = chemin === '/auth/logout' || chemin === '/auth/suppression-compte';");
   });
 
   it('les attaques produites couvrent la suppression', () => {

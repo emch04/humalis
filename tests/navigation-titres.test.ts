@@ -26,6 +26,6 @@ describe('titre des sous-pages, prérendu et desktop', () => {
     const principal = [...fichiers.values()].find((contenu) => contenu.includes('setWindowOpenHandler'))!;
     expect(principal).toContain("['https:', 'http:', 'mailto:', 'tel:'].includes(new URL(adresse).protocol)");
     expect(principal).toContain('if (adresseExterne(adresse)) void shell.openExternal(adresse);');
-    expect(principal).toContain('if (adresseExterne(url)) void shell.openExternal(url);');
+    expect(principal).toContain('if (deLApplication && adresseExterne(url)) void shell.openExternal(url);');
   });
 });

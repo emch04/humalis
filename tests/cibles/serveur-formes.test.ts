@@ -64,7 +64,7 @@ describe('cible serveur — activité en direct et boutons des notifications', (
     // Le jeton de l'activité, envoyé par l'iPhone ; oublié à la fin de l'activité.
     expect(serveur).toContain("routeActivites.post('/', ...acces.connecte, csrfMiddleware, notifications.inscrireActivite);");
     expect(serveur).toContain("app.use('/auth/activites', routeActivites);");
-    expect(notifications).toContain("await appareils.creer({ genre: 'activite', cle: corps.apple, nom: corps.nom, compte });");
+    expect(notifications).toContain("await appareils.creer({ genre: 'activite', cle: corps.apple, nom: corps.nom, compte, le: Date.now() });");
     expect(notifications).toContain('if (statut === 410 || statut === 400) await appareils.supprimer(a.id);');
   });
 
