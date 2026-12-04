@@ -2384,6 +2384,10 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
     }, 60_000);
     resumeDeSecurite.unref?.();
   };
+  // L'empreinte d'un mot de passe tiré au hasard, calculée une fois : elle sert à comparer quand le compte n'a pas de
+  // mot de passe à lui (voir verifyPassword).
+  let empreinteFactice: Promise<string> | undefined;
+  const empreinteSansCompte = () => (empreinteFactice ??= hashPassword(globalThis.crypto.randomUUID() + globalThis.crypto.randomUUID()));
   const serveur = createSaasApp({
     jwtSecret${serveur.projet && hybride ? `: jetonsComposites ? (jetonsComposites.cle as unknown as import('@astratra/security').Jwk) : cleDesJetons ?? jwtSecret,
     // Jetons composites ML-DSA-65-ES256 (post-quantiques et classiques) : vérifiés par le jeu des clés publiques (le
@@ -2426,13 +2430,18 @@ ${serveur.projet ? `    // Une requête signée par un autre service du projet n
     refreshTokens: { enabled: true, service: renouvellement },
     usersStore,
     roles: { adminRoles: ['admin'], ownerRoles: ['admin'] },
-    // Un compte invité, ou une inscription pas encore confirmée, n'ouvre aucune session par mot de passe.
-    verifyPassword: async (utilisateur, motDePasse) =>
-      typeof utilisateur.passwordHash === 'string' && (utilisateur as { invitation?: unknown }).invitation !== true && (await verifyPasswordHash(motDePasse, utilisateur.passwordHash))${serveur.doubleAuthentification ? `
-      // « double authentification » : la route de connexion du pack n'ouvre jamais, par le seul mot de passe, la session
-      // d'un compte qui a le code, quelle que soit la façon dont la requête est écrite. La garde placée devant
-      // /auth/login donne l'étape du code ; la session s'ouvre par /auth/double/verifier (revue de sécurité de la 4.0.0).
-      && !(await securite.aLeCode(String(utilisateur.id)))` : ''},
+    // Un compte invité, ou une inscription pas encore confirmée, n'ouvre aucune session par mot de passe. Une empreinte
+    // est calculée dans tous les cas (celle d'un mot de passe que personne ne connaît, pour un compte qui n'en a pas ou
+    // qui attend) : le temps d'un refus ne dit pas si le compte est ouvert, invité ou en attente de confirmation.
+    verifyPassword: async (utilisateur, motDePasse) => {
+      const ouvert = typeof utilisateur.passwordHash === 'string' && (utilisateur as { invitation?: unknown }).invitation !== true;
+      const juste = await verifyPasswordHash(motDePasse, ouvert ? (utilisateur.passwordHash as string) : await empreinteSansCompte());
+      return ouvert && juste${serveur.doubleAuthentification ? `
+        // « double authentification » : la route de connexion du pack n'ouvre jamais, par le seul mot de passe, la session
+        // d'un compte qui a le code, quelle que soit la façon dont la requête est écrite. La garde placée devant
+        // /auth/login donne l'étape du code ; la session s'ouvre par /auth/double/verifier (revue de sécurité de la 4.0.0).
+        && !(await securite.aLeCode(String(utilisateur.id)))` : ''};
+    },
     notify: async () => {},
     // Un jeton fermé (déconnexion, compte retiré) le reste sur tous les exemplaires du serveur, et après un redémarrage.
     revocationStore: revocations,${comptes ? `
