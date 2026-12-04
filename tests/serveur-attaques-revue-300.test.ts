@@ -18,15 +18,17 @@ import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
  */
 const DOCUMENTS = process.env.HUMALIS_ESSAI_DOCUMENTS;
 const suffixe = `_${process.pid}_${Date.now()}`;
-const depart = 6200 + (process.pid % 150) * 20;
 
 type Releve = Record<string, unknown>;
 
-/** Lance un scénario et rend son relevé : la dernière ligne qu'il écrit. */
-function jouer(scenario: string, dossier: string, port: number, env: Record<string, string> = {}): Releve {
+/**
+ * Lance un scénario et rend son relevé : la dernière ligne qu'il écrit. Le scénario demande ses ports au système, et
+ * attend la ligne « prêt » de chacun de ses serveurs (tests/aide-ports.ts) : jamais de port partagé avec un autre essai.
+ */
+function jouer(scenario: string, dossier: string, env: Record<string, string> = {}): Releve {
   let sortie: string;
   try {
-    sortie = execFileSync('node', [new URL(scenario, import.meta.url).pathname, dossier, String(port)], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, ...env } });
+    sortie = execFileSync('node', [new URL(scenario, import.meta.url).pathname, dossier], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, ...env } });
   } catch (erreur) {
     sortie = String((erreur as { stdout?: unknown }).stdout ?? '');
     const releve = JSON.parse(sortie.trim().split('\n').at(-1) || '{}') as Releve;
@@ -80,8 +82,8 @@ describe('la revue de sécurité de la 3.0.0, sur trois services produits', () =
     installerSiBesoin(join(dossier, 'comptes'));
     for (const s of ['catalogue', 'commandes']) if (!existsSync(join(dossier, s, 'node_modules'))) symlinkSync(join(dossier, 'comptes', 'node_modules'), join(dossier, s, 'node_modules'));
     for (const s of serveurs) execFileSync('npx', ['tsc'], { cwd: join(dossier, s.nom), stdio: 'pipe' });
-    r = jouer('./serveur-attaques-revue-300.mjs', dossier, depart);
-    if (DOCUMENTS) documents = jouer('./serveur-attaques-revue-300.mjs', dossier, depart + 6, { BASE: adresseDocuments('humalisnombase').replace('humalisnombase', '{nom}'), SUFFIXE: suffixe });
+    r = jouer('./serveur-attaques-revue-300.mjs', dossier);
+    if (DOCUMENTS) documents = jouer('./serveur-attaques-revue-300.mjs', dossier, { BASE: adresseDocuments('humalisnombase').replace('humalisnombase', '{nom}'), SUFFIXE: suffixe });
   }, 900_000);
 
   afterAll(() => effacerBases(join(dossier, 'comptes')));
@@ -160,8 +162,8 @@ describe('la revue de sécurité de la 3.0.0, sur un serveur seul', () => {
     }
     installerSiBesoin(dossier);
     execFileSync('npx', ['tsc'], { cwd: dossier, stdio: 'pipe' });
-    r = jouer('./serveur-attaques-revue-300-seul.mjs', dossier, depart + 12);
-    if (DOCUMENTS) documents = jouer('./serveur-attaques-revue-300-seul.mjs', dossier, depart + 15, { DATABASE_URL: adresseDocuments('revue300_seul' + suffixe) });
+    r = jouer('./serveur-attaques-revue-300-seul.mjs', dossier);
+    if (DOCUMENTS) documents = jouer('./serveur-attaques-revue-300-seul.mjs', dossier, { DATABASE_URL: adresseDocuments('revue300_seul' + suffixe) });
   }, 900_000);
 
   afterAll(() => effacerBases(dossier));

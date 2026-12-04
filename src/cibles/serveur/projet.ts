@@ -2156,7 +2156,7 @@ const personneDuCache = (req: unknown): string => {
 };` : ''}
 import type { Coffre } from './humalis/coffre.js';
 ${comptes ? "import { creerComptes, refuserMotDePasseFaible, sansLesRetires } from './humalis/comptes.js';\n" : ''}${avecEmails(serveur) ? `import { creerEmails, ${envoisDansRoutes ? 'enTexte, ' : ''}type Emails } from './humalis/emails.js';\n` : ''}import { compresser } from './humalis/compresser.js';
-import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecIa(serveur) ? "\nimport { compterMemoire, creerIa, type Compter } from './humalis/ia.js';" : ''}${avecNotifications(serveur) ? "\nimport { creerNotifications } from './humalis/notifications.js';" : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
+import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecIa(serveur) ? "\nimport { compterMemoire, creerIa, type Compter } from './humalis/ia.js';" : ''}${avecNotifications(serveur) ? `\nimport { creerNotifications${!envoisDansRoutes && !avecLogique(serveur) && serveur.routes.some((r) => r.notifications?.length) ? ', enTexte' : ''} } from './humalis/notifications.js';` : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
 ${employe(serveur, i => i.type === 'archive') ? "import { lireArchiveHumalis, lireFichierArchiveHumalis } from './humalis/archives-programme.mjs';\n" : ''}${avecApiExterne(serveur) ? "import { lireApiExterne, listeApiExterne, champApiExterne } from './humalis/api-externe.js';\n" : ''}${avecLogique(serveur) ? `import { ${['Refus', 'agreger', 'resumer', ...(envoisDansRoutes ? [] : ['enTexte']), 'estVide', 'contient', ...VALEURS_SERVEUR, 'noter', 'nouveauTravail', 'recommencer', 'terminer', 'transactionMemoire', ...(serveur.taches?.length ? ['lancerTaches', 'type Reclamer'] : []), 'type Transaction'].join(', ')} } from './humalis/logique.js';\n` : ''}import { creerRenouvellement, reglagesDeSession, renouvellementEnCookie, type ReglagesSession } from './humalis/sessions.js';
 import { ${avecNotifications(serveur) || serveur.projet ? 'creerStockageMemoire, ' : ''}${serveur.fidelite ? 'sansSeparateurs, ' : ''}type Stockage } from './humalis/stockage.js';${serveur.projet ? "\nimport { creerServices, droitDuService, idDeCle, noterRecu, RefusDuService, type Services" + (hybride ? ', magasinDeSessions, sessionsDistantes' : '') + " } from './humalis/services.js';" : ''}
 ${compteRelu(serveur) ? (serveur.routes.some((r) => estSeparee(serveur.donnees.find((d) => d.nom === r.donnee)!, r)) ? "import { dansPortee, groupeACreer, listerDans, moiDe, porteeDe, REFUS_FICHES, type RegleAcces, type Separation } from './humalis/separation.js';\n" : '') : ''}import { lireFiltres, ${nomsVerifier(serveur).map((n) => n + ', ').join('')}texteMalForme, verifierEnvoi } from './humalis/verifier.js';
@@ -2324,7 +2324,8 @@ ${serveur.projet ? codeCreationServices(serveur, hybride) : ''}
 ${serveur.captureErreurs ? '  brancherErreursProcessus();\n' : ''}
   const renouvellement = creerRenouvellement(session);
   // Le pare-feu : « strict » (par défaut) lit aussi les textes envoyés ; « adresses » ne lit que l'adresse pour les motifs d'affichage.
-  const reglagePareFeu = (process.env.HUMALIS_PARE_FEU ?? 'strict').trim().toLowerCase();
+  // Vide (le .env.exemple copié tel quel) : le réglage par défaut, sans avertissement.
+  const reglagePareFeu = (process.env.HUMALIS_PARE_FEU?.trim() || 'strict').toLowerCase();
   if (reglagePareFeu !== 'strict' && reglagePareFeu !== 'adresses') console.warn('HUMALIS_PARE_FEU vaut « ' + reglagePareFeu + ' » : seuls « strict » et « adresses » sont connus ; le pare-feu reste strict.');
   const corpsLibre = reglagePareFeu === 'adresses';
   const motifsDuPareFeu: RegExp[] = [
@@ -3335,9 +3336,15 @@ function ecrire(res: Response, texte: string): void {
 /** Ce qui suit les annonces : le cache se vide (ici tout de suite, puis à la réception chez chacun). */
 const suiveurs: { local: (cle: string) => void; distant: (cle: string) => void }[] = [];
 
+/** Les pages ouvertes ici qui lisent cette donnée « en direct » : elles relisent la route. */
+function prevenirLesPages(cle: string): void {
+  for (const res of ecoutes.get(cle) ?? []) ecrire(res, 'data: change\n\n');
+}
+
+/** Une annonce reçue d'un autre exemplaire (Redis, PostgreSQL, la base) : le cache d'ici suit, et les pages relisent. */
 function diffuser(cle: string): void {
   for (const suiveur of suiveurs) suiveur.distant(cle);
-  for (const res of ecoutes.get(cle) ?? []) ecrire(res, 'data: change\n\n');
+  prevenirLesPages(cle);
 }
 
 /** HUMALIS_CACHE_ADRESSE : Redis porte les annonces à tous les exemplaires ; s'il manque, la base reprend. */
@@ -3348,13 +3355,16 @@ function publier(): void {
   const cles = [...enAttente];
   enAttente.clear();
   for (const cle of cles) {
-    if (relais?.pret()) relais.publier(CANAL, cle).catch(() => (pool ? pool.query('SELECT pg_notify($1, $2)', [CANAL, cle]).catch(() => diffuser(cle)) : diffuser(cle)));
-    else if (pool) pool.query('SELECT pg_notify($1, $2)', [CANAL, cle]).catch(() => diffuser(cle));
+    // Une annonce faite ici et livrée ici sans relais ne repasse pas par le cache : il a déjà été vidé (avant la réponse
+    // d'une route, ou par « annoncer »). Le revider 100 ms plus tard faisait perdre la copie gardée entre-temps, selon
+    // la charge de la machine (essai instable, 3 déc.).
+    if (relais?.pret()) relais.publier(CANAL, cle).catch(() => (pool ? pool.query('SELECT pg_notify($1, $2)', [CANAL, cle]).catch(() => prevenirLesPages(cle)) : prevenirLesPages(cle)));
+    else if (pool) pool.query('SELECT pg_notify($1, $2)', [CANAL, cle]).catch(() => prevenirLesPages(cle));
     else if (sonde) {
       // Ici tout de suite ; les autres exemplaires l'apprennent par la base, à leur prochain coup d'œil.
-      diffuser(cle);
+      prevenirLesPages(cle);
       sonde.publier(cle).catch(() => undefined);
-    } else diffuser(cle);
+    } else prevenirLesPages(cle);
   }
 }
 

@@ -5,13 +5,16 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { attendrePret, portLibre } from './aide-ports.ts';
 const [dossier, admin] = process.argv.slice(2);
 const adresse = (nom) => { const u = new URL(admin); u.pathname = '/' + nom; return u.href; };
 const suffixe = process.pid + '_' + Date.now();
 const source = adresse('revue300_source_' + suffixe), neuve = adresse('revue300_neuve_' + suffixe);
 const { NODE_ENV, ...env } = process.env;
-const port = 5900 + (process.pid % 90);
+const port = await portLibre();
 const s = spawn('node', ['dist/src/demarrer.js'], { cwd: dossier, env: { ...env, DATABASE_URL: source, PORT: String(port), JWT_SECRET: 'x'.repeat(40), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: 'Essai-Solide-2026!' } });
+// Ce serveur-ci écoute (un port pris l'arrête : l'essai échoue au lieu de parler à un autre serveur).
+await attendrePret(s, 'le serveur');
 const base = 'http://127.0.0.1:' + port; const json = { 'content-type': 'application/json' };
 for (let i = 0; i < 100; i++) { if (await fetch(base + '/sante').then((r) => r.ok, () => false)) break; await new Promise((p) => setTimeout(p, 200)); }
 const A = { ...json, authorization: 'Bearer ' + (await (await fetch(base + '/auth/login', { method: 'POST', headers: json, body: JSON.stringify({ email: 'admin@essai.test', password: 'Essai-Solide-2026!' }) })).json()).data.token };

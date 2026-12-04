@@ -23,9 +23,10 @@ const dossier = dossierDEssai('humalis-services');
 let direct = '';
 let parEntree = '';
 
-const lancer = (env: Record<string, string>, port: number) => {
+// Le scénario demande ses ports au système et attend la ligne « prêt » de chaque processus (tests/aide-ports.ts).
+const lancer = (env: Record<string, string>) => {
   try {
-    return execFileSync('node', [SCENARIO, dossier, String(port)], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, ...env } });
+    return execFileSync('node', [SCENARIO, dossier], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, ...env } });
   } catch (erreur) {
     return String((erreur as { stdout?: unknown }).stdout ?? '') + String((erreur as { stderr?: unknown }).stderr ?? erreur);
   }
@@ -57,9 +58,8 @@ describe('trois services qui se parlent, pour de vrai', () => {
       symlinkSync(join(dossier, 'comptes', 'node_modules'), join(dossier, s, 'node_modules'));
     }
     for (const s of serveurs) execFileSync('npx', ['tsc'], { cwd: join(dossier, s.nom), stdio: 'pipe' });
-    const depart = 5200 + (process.pid % 300) * 2;
-    direct = lancer({}, depart);
-    parEntree = lancer({ ENTREE: '1' }, depart + 10);
+    direct = lancer({});
+    parEntree = lancer({ ENTREE: '1' });
   }, 600_000);
 
   it.each([
@@ -140,16 +140,15 @@ describe('jetons composites gardés côté serveur', () => {
       symlinkSync(join(ici, 'comptes', 'node_modules'), join(ici, s, 'node_modules'));
     }
     for (const s of serveurs) execFileSync('npx', ['tsc'], { cwd: join(ici, s.nom), stdio: 'pipe' });
-    const depart = 5800 + (process.pid % 300) * 2;
-    const jouer = (env: Record<string, string>, port: number) => {
+    const jouer = (env: Record<string, string>) => {
       try {
-        return execFileSync('node', [SCENARIO, ici, String(port)], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, COMPOSITE: '1', ...env } });
+        return execFileSync('node', [SCENARIO, ici], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, COMPOSITE: '1', ...env } });
       } catch (erreur) {
         return String((erreur as { stdout?: unknown }).stdout ?? '') + String((erreur as { stderr?: unknown }).stderr ?? erreur);
       }
     };
-    sortie = jouer({}, depart);
-    sortieEntree = jouer({ ENTREE: '1' }, depart + 10);
+    sortie = jouer({});
+    sortieEntree = jouer({ ENTREE: '1' });
   }, 600_000);
 
   it.each([

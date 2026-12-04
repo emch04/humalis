@@ -102,6 +102,29 @@ describe('les petites différences de valeurs', () => {
     expect(tout(genererProjetApple(application, { nom: 'essai', source: 'essai.humalis' }).fichiers)).toContain('extension Bool: AffichableHumalis { var enTexteHumalis: String { self ? "vrai" : "faux" } }');
     expect(tout(genererProjetAndroid(application, { nom: 'essai', source: 'essai.humalis' }).fichiers)).toContain('is Boolean -> if (v) "vrai" else "faux"');
   });
+  // Vérifications dans les navigateurs (4 déc. 2026) : « lettre : true » s'affichait sur la page d'admin de
+  // exemples/inscription.humalis, alors que l'iPhone, Android et Windows écrivent « vrai ».
+  it('le champ vrai ou faux d’une fiche lue sur le serveur s’écrit aussi « vrai » ou « faux » sur le web', () => {
+    const source = [
+      'serveur "ateliers" :',
+      '    donnee inscription :',
+      '        nom : texte',
+      '        newsletter : booleen',
+      '    route "inscriptions" :',
+      '        tout le monde peut lire inscription',
+      '',
+      'page "admin" :',
+      '    variable inscriptions = []',
+      '    titre "Inscriptions"',
+      '    quand la page se charge :',
+      '        envoyer requete vers "inscriptions" dans inscriptions',
+      '    pour chaque i dans inscriptions :',
+      '        texte "{i.nom} : lettre {i.newsletter}"',
+      '',
+    ].join('\n');
+    const moteur = tout(genererProjetMoteur(compile(source), { nom: 'essai', source: 'essai.humalis' }));
+    expect(moteur).toMatch(/lettre \$\{i\.v\.newsletter \? 'vrai' : 'faux'\}/);
+  });
   it('la moyenne, le maximum et le minimum d’une liste vide valent 0 sur le web', () => {
     const source = 'page "a" :\n    titre "A"\n    variable notes = [1]\n    calcul moy = moyenne de notes\n    calcul haut = maximum de notes\n    texte "{moy} {haut}"\n';
     const moteur = tout(genererProjetMoteur(compile(source), { nom: 'essai', source: 'essai.humalis' }));

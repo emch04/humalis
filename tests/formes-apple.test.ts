@@ -235,6 +235,10 @@ describe('les formes d’application sur Apple', () => {
     expect(p.lire('Essai/Essai-simulateur.entitlements')).toContain('com.apple.developer.carplay-driving-task');
     expect(p.lire('Essai/Essai.entitlements')).not.toContain('carplay');
     expect(p.lire('LISEZMOI.md')).toContain('Apple doit d\'abord accorder');
+    // Essai du 4 déc. : Xcode 27 n'a plus le Simulator ; le « CarPlay Simulator » de Device Hub exige un vrai iPhone.
+    expect(p.lire('LISEZMOI.md')).toContain('Device Hub');
+    expect(p.lire('LISEZMOI.md')).toContain('vrai iPhone');
+    expect(p.lire('LISEZMOI.md')).not.toContain('seul le simulateur montre');
   });
 
   it('menu clic droit : un service du Finder pour ses extensions', () => {

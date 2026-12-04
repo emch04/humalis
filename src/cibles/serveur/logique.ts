@@ -333,6 +333,9 @@ async function envoyerFCM(jeton: string, contenu: object): Promise<number> {
   return reponse.status;
 }
 
+/** Un champ de fiche écrit dans le texte d'une notification (« {alerte.texte} ») : rien plutôt que « undefined », une liste en « a, b » (comme dans humalis/logique.ts). */
+export const enTexte = (valeur: unknown): string => (valeur === null || valeur === undefined ? '' : Array.isArray(valeur) ? valeur.map((v) => (v === null || v === undefined ? '' : String(v))).filter(Boolean).join(', ') : String(valeur));
+
 export function creerNotifications({ usersStore, appareils }: { usersStore: UsersStore; appareils: Stockage }) {
   const envoyerA = async (appareil: Enregistrement, n: Notification): Promise<void> => {
     try {

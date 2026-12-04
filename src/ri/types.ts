@@ -148,6 +148,8 @@ export interface PartieVariable {
   /** « avec majuscule » : la première lettre du résultat. */
   majuscule?: boolean;
   pluriel?: string;
+  /** Un vrai ou faux (même le champ d'une fiche lue sur le serveur) : « vrai » ou « faux », sur toutes les cibles. */
+  booleen?: true;
 }
 
 /** « fonction remise avec prix et taux : » ; le type des paramètres vient des appels. */

@@ -2,7 +2,8 @@
 #
 # Prérequis : la commande « humalis » (npm install -g humalis).
 # À ajouter à ~/.config/helix/languages.toml, puis :
-#   1. copier queries/humalis/ dans ~/.config/helix/runtime/queries/humalis/ ;
+#   1. copier editeur/tree-sitter-humalis/queries/helix/highlights.scm du dépôt
+#      dans ~/.config/helix/runtime/queries/humalis/ ;
 #   2. lancer « hx --grammar fetch » puis « hx --grammar build » ;
 #   3. vérifier avec « hx --health humalis ».
 

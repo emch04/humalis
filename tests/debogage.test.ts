@@ -19,9 +19,11 @@ import {
   situerLigne,
   tableDebogueurKotlin,
   tableDepuisCarte,
+  versC,
   versCSharp,
   versSwift,
 } from '../src/cibles/lignes-humalis.js';
+import { genererProgrammeC } from '../src/cibles/c/projet.js';
 import { DECALAGE } from '../src/fichiers.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
@@ -220,6 +222,36 @@ describe('les lignes Humalis du code natif', () => {
     const compile = avecReperes(() => genererProjetWindows(application(PAGE), { nom: 'Essai', source: 'essai.humalis' })).fichiers;
     expect(compile.get('App.cs')!.startsWith('#line hidden\n')).toBe(true);
     expect(compile.get('Humalis/Reactif.cs')!.startsWith('#line hidden\n')).toBe(true);
+  });
+
+  it('C : #line devant chaque ligne reliée, le reste des corps caché par #line 0, le premier niveau à sa vraie ligne (essai du 4 déc. : lldb ne trouvait pas le fichier Humalis)', () => {
+    const lu = lireReperes(['static void f(void) {', '  int x = 0;', `  ${R(8)}a();`, '', '  b();', `  ${R(9)}c();`, '}', 'int main(void) { return 0; }'].join('\n'));
+    const c = versC(lu, ['app.humalis'], (f) => `../${f}`, 'programme.c');
+    expect(c).toBe([
+      'static void f(void) {', '#line 0 "programme.c"', '  int x = 0;', '#line 8 "../app.humalis"', '  a();', '',
+      '#line 0 "programme.c"', '  b();', '#line 9 "../app.humalis"', '  c();', '#line 0 "programme.c"', '}',
+      '#line 14 "programme.c"', 'int main(void) { return 0; }',
+    ].join('\n'));
+    expect(c.split('\n')[13]).toBe('int main(void) { return 0; }');
+  });
+
+  it('C : rien n’est glissé après une ligne continuée par une barre oblique inverse', () => {
+    const lu = lireReperes([`${R(4)}a(); \\`, '  b();', 'c();'].join('\n'));
+    expect(versC(lu, ['app.humalis'], (f) => f, 'programme.c')).toBe('#line 4 "app.humalis"\na(); \\\n  b();\n#line 5 "programme.c"\nc();');
+  });
+
+  it('C : la commande relie programme.c aux fichiers Humalis, avec un chemin relatif au dossier produit', () => {
+    const source = 'programme :\n    variable prix = 21\n    afficher prix';
+    const produits = avecReperes(() => genererProgrammeC(application(source), { nom: 'calcul', source: 'calcul.humalis' }));
+    const fichiers = appliquerLignesHumalis(produits, { fichiers: ['calcul.humalis'], versLesSources: '..', lire: () => source });
+    const c = fichiers.get('programme.c')!;
+    expect(c).toContain('#line 2 "../calcul.humalis"\n  prix = 21.0;');
+    expect(c).toContain('#line 3 "../calcul.humalis"\n');
+    expect(c).not.toContain('@humalis-ligne');
+    expect(c).not.toContain('/Users/');
+    // Sans les repères (machine, tests), le C reste sans directive.
+    expect(genererProgrammeC(application(source), { nom: 'calcul', source: 'calcul.humalis' }).get('programme.c')).not.toContain('#line');
+    expect(fichiers.get('Makefile')).toContain('deboguer: programme.c');
   });
 
   it('Kotlin : une table de plages (ligne produite → ligne Humalis)', () => {

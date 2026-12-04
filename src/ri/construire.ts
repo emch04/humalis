@@ -1648,6 +1648,7 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
             ...(format ? { format } : {}),
             ...(analyse.majuscules.has(p) ? { majuscule: true } : {}),
             ...(pluriel ? { pluriel } : {}),
+            ...(analyse.booleensAffiches.has(p) ? { booleen: true as const } : {}),
           };
         })()];
       const versions = versionsDe(expression, analyse);

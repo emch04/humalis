@@ -24,6 +24,7 @@ import { typeDe } from '../web/valeurs.js';
 import { camel } from '../web/noms.js';
 import { simplifier } from '../../analyse/elements.js';
 import { ligneLocale } from '../../fichiers.js';
+import { repereLigne } from '../lignes-humalis.js';
 import { HUMALIS_C, HUMALIS_H } from './execution.js';
 import { libelleSecretJournal, SECRET_MASQUE } from '../commun/journal.js';
 import { lieuNote } from '../commun/noter.js';
@@ -1144,7 +1145,13 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
   }
 
   actions(actions: Action[], p: Portee, l: string[], retrait: string, retourEntier?: string): void {
-    for (const a of actions) this.action(a, p, l, retrait, retourEntier);
+    for (const a of actions) {
+      const debut = l.length;
+      this.action(a, p, l, retrait, retourEntier);
+      // Le repère de la ligne Humalis (compile seulement) : il devient « #line » pour lldb et gdb (lignes-humalis.ts).
+      const repere = repereLigne(a.ligne ?? this.ligne);
+      if (repere && debut < l.length) l[debut] = l[debut]!.replace(/^(\s*)/, `$1${repere}`);
+    }
   }
 
   /** « h_ligne = 12; » devant une instruction qui peut lever une erreur sans recevoir la ligne. */
@@ -2079,6 +2086,7 @@ export function genererProgrammeC(application: Application, options: { nom: stri
   const makefile = `# Produit par Humalis depuis ${options.source}.
 #   make            le programme (./programme)
 #   make verifier   avec AddressSanitizer et LeakSanitizer (fuites et accès hors des bornes)
+#   make deboguer   pour lldb ou gdb (./programme-debogue) : points d'arrêt sur les lignes de ${options.source}
 #   make wasm       en WebAssembly (programme.wasm, lancé par : node lancer.mjs), avec wasi-sdk (WASI_SDK_PATH)
 CC ?= cc
 CFLAGS ?= -O2 -std=c11 -Wall -pthread
@@ -2091,13 +2099,16 @@ programme: programme.c humalis.c humalis.h${prerequis}
 verifier: programme.c humalis.c humalis.h${prerequis}
 \t$(CC) -O1 -g -std=c11 -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -o programme-verifie programme.c humalis.c${avecNatifs} $(LDLIBS)
 
+deboguer: programme.c humalis.c humalis.h${prerequis}
+\t$(CC) -O0 -g -std=c11 -pthread -o programme-debogue programme.c humalis.c${avecNatifs} $(LDLIBS)
+
 wasm: programme.c humalis.c humalis.h${prerequis}
 \t$(WASI_SDK_PATH)/bin/clang --target=wasm32-wasip1 ${OPTIONS_WASM.join(' ')} -o programme.wasm programme.c humalis.c${avecNatifs} $(LDLIBS) -lsetjmp
 
 clean:
-\trm -f programme programme-verifie programme.wasm
+\trm -f programme programme-verifie programme-debogue programme.wasm
 
-.PHONY: verifier clean
+.PHONY: verifier deboguer clean
 `;
   const lisezmoi = `# ${options.nom}
 
@@ -2116,6 +2127,10 @@ ${avecArchives ? 'Les archives et gzip demandent zlib. ' : ''}Construisez aussi 
 Sans ramasse-miettes : chaque valeur compte ses références et part dès qu'on ne la tient plus ; une liste partagée
 est recopiée quand on la change (copie à l'écriture) ; les valeurs intermédiaires d'une instruction sont libérées
 d'un coup à sa fin. \`make verifier\` construit le programme avec AddressSanitizer et LeakSanitizer.
+
+\`make deboguer\` construit \`programme-debogue\` pour lldb ou gdb. Le C produit renvoie à \`${options.source}\` : un
+point d'arrêt se pose sur sa ligne (\`lldb ./programme-debogue\`, puis \`b ${options.source}:7\` et \`run\`), le pas à pas va
+d'une ligne Humalis à la suivante et les variables portent leur nom Humalis.
 
 Le code de sortie est celui de \`quitter avec le code …\`, 0 quand le programme va jusqu'au bout, et 1 quand une
 erreur l'arrête (le message, avec sa ligne dans \`${options.source}\`, est écrit sur la sortie d'erreur).

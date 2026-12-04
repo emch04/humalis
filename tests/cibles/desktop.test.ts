@@ -59,6 +59,16 @@ describe('cible desktop — le projet Electron', () => {
     expect(fichiers.get('.gitignore')).toContain('paquets');
   });
 
+  // Vérifié en vrai le 4 déc. 2026 (Colima, Ubuntu 24.04 arm64 ordinaire, Xvfb) : avec l'outil d'AppImage par défaut
+  // d'electron-builder (appimage-12.0.1), le programme de démarrage arm64 réclame « libz.so » (sans numéro, celui du
+  // paquet de développement) et ne démarre pas ; celui de x64 réclame libfuse2, absent d'Ubuntu 22.04 et 24.04.
+  // L'outil 1.0.3 (programme de démarrage statique, FUSE 3) démarre sur ce système, monté par FUSE 3 ou extrait.
+  it('le paquet Linux (AppImage) prend l’outil au programme de démarrage statique', () => {
+    const { build } = JSON.parse(fichiers.get('package.json')!);
+    expect(build.toolsets).toEqual({ appimage: '1.0.3' });
+    expect(build.linux.target).toContain('AppImage');
+  });
+
   it('configure le paquet installable avec les fusibles de sécurité (décisions D4, D8)', () => {
     const { build } = JSON.parse(fichiers.get('package.json')!);
     expect(build.productName).toBe('boutique');

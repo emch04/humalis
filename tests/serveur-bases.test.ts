@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
+import { attendrePret, portLibre } from './aide-ports.js';
 import { installerSiBesoin } from './aide-installation.js';
 
 /**
@@ -82,7 +83,8 @@ function npm(dossier: string, url: string, ...args: string[]): { ok: boolean; so
 
 /** Le vrai serveur, le temps de « faire ». */
 async function avecServeur(dossier: string, url: string, faire: (adresse: string, entetes: Record<string, string>) => Promise<void>): Promise<string> {
-  const port = 4900 + (process.pid % 400) + Math.floor(Math.random() * 50);
+  // Un port choisi par le système, et la ligne « prêt » de ce serveur-ci : jamais le serveur d'un autre essai.
+  const port = await portLibre();
   const serveur = spawn('node', ['dist/src/demarrer.js'], {
     cwd: dossier,
     stdio: 'pipe',
@@ -91,7 +93,9 @@ async function avecServeur(dossier: string, url: string, faire: (adresse: string
   let journal = '';
   serveur.stdout.on('data', (d) => (journal += d));
   serveur.stderr.on('data', (d) => (journal += d));
+  const ecoute = attendrePret(serveur, 'le serveur');
   try {
+    await ecoute;
     const base = `http://localhost:${port}`;
     let pret = false;
     for (let i = 0; i < 80 && !pret; i++) {

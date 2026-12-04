@@ -1,5 +1,6 @@
 // Le temps réel d'un projet en services, de bout en bout, lancé comme en production :
 //   node serveur-temps-reel-production.mjs <dossier du projet produit> [port de départ]
+// Sans port de départ, le système choisit des ports libres (tests/aide-ports.ts).
 // Chaque service est lancé par « npm start » avec NODE_ENV=production, derrière le relais « entree » (HUMALIS_RELAIS=1,
 // écoute sur 127.0.0.1), et le relais par « npm start » aussi. Chaque geste du temps réel (liste en direct, websocket,
 // discussion, jeton de réunion, salon) est joué deux fois : sur le service, puis par la seule adresse du relais.
@@ -8,9 +9,10 @@
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { request } from 'node:http';
+import { attendrePret, portsLibres } from './aide-ports.ts';
 
 const racine = process.argv[2];
-const depart = Number(process.argv[3] ?? 4811);
+const libres = process.argv[3] ? [0, 1, 2].map((i) => Number(process.argv[3]) + i) : await portsLibres(3);
 const paire = () => generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const b64 = (t) => Buffer.from(t).toString('base64');
 const jetons = paire();
@@ -23,7 +25,7 @@ const double = () => {
 };
 const deux = (pems) => pems.split('\u0000').map(b64).join(',');
 const cles = { comptes: double(), notes: double() };
-const ports = { comptes: depart, notes: depart + 1, entree: depart + 2 };
+const ports = { comptes: libres[0], notes: libres[1], entree: libres[2] };
 const MOT_DE_PASSE = 'Essai-Solide-2026!';
 // Le serveur de réunions est celui que choisit celui qui déploie : ici, de simples valeurs d'essai (aucun service imposé).
 const REUNIONS = { HUMALIS_REUNIONS_ADRESSE: 'wss://reunions.essai.test', HUMALIS_REUNIONS_CLE: 'cle-reunions-essai', HUMALIS_REUNIONS_SECRET: 'secret-reunions-essai-assez-long-pour-hs256' };
@@ -48,6 +50,8 @@ const baseDe = (nom) => (process.env.BASE && nom !== 'entree' ? { DATABASE_URL: 
 const { NODE_ENV: _sansNodeEnv, ...environnement } = process.env;
 const enfants = [];
 const journaux = {};
+/** Chaque processus lancé écrit « prêt » quand il écoute : un port pris l'arrête, et l'essai échoue aussitôt. */
+const prets = [];
 for (const nom of Object.keys(ports)) {
   // Le relais est la façade : aucun autre relais devant lui, donc pas de HUMALIS_RELAIS (il écrit lui-même l'adresse du visiteur).
   const { HUMALIS_RELAIS: _relais, ...communEntree } = commun;
@@ -56,7 +60,10 @@ for (const nom of Object.keys(ports)) {
   e.stdout.on('data', (d) => (journaux[nom] += d));
   e.stderr.on('data', (d) => (journaux[nom] += d));
   enfants.push(e);
+  prets.push(attendrePret(e, nom));
 }
+const tousPrets = Promise.all(prets);
+tousPrets.catch(() => undefined);
 const adresse = (nom) => 'http://127.0.0.1:' + ports[nom];
 const pause = (ms) => new Promise((p) => setTimeout(p, ms));
 const json = { 'content-type': 'application/json' };
@@ -213,7 +220,8 @@ async function jouer(nom, base, baseNotes) {
 }
 
 try {
-  // Chacun prêt : /sante du relais répond 200 quand tous les services répondent prêt.
+  // Chacun à l'écoute sur son port, puis prêt : /sante du relais répond 200 quand tous les services répondent prêt.
+  await tousPrets;
   let pret = false;
   for (let i = 0; i < 300 && !pret; i++) {
     pret = await fetch(adresse('entree') + '/sante').then((x) => x.ok, () => false);

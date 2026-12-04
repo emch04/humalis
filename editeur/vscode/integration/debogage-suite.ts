@@ -4,7 +4,7 @@
  * ligne, les variables doivent se lire, et « pas à pas » doit mener à la
  * ligne Humalis suivante.
  *
- * HUMALIS_ESSAI_DEBOGAGE : les cibles à essayer (web,serveur,apple ; web et serveur par défaut).
+ * HUMALIS_ESSAI_DEBOGAGE : les cibles à essayer (web,jeu,serveur,apple ; web et serveur par défaut).
  * HUMALIS_CLI : le compilateur (dist/cli.js du dépôt par défaut).
  */
 import * as vscode from 'vscode';
@@ -90,6 +90,10 @@ export async function run(): Promise<void> {
   if (cibles.includes('web')) {
     // Le chargement de la page : « changer total par total + 30 », ligne 7.
     await essayer('web', 'site.humalis', 7, { port: 5190, runtimeArgs: ['--headless=new'] });
+  }
+  if (cibles.includes('jeu')) {
+    // Un jeu (une scène et « a chaque image ») : « changer images par images + 1 », ligne 8, à chaque image.
+    await essayer('web', 'jeu.humalis', 8, { port: 5192, runtimeArgs: ['--headless=new'] }, undefined, ['balle', 'images']);
   }
   if (cibles.includes('serveur')) {
     const email = 'admin@essai.test';

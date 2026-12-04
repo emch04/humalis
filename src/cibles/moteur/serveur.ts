@@ -181,9 +181,13 @@ function garder(adresse, valeur, texte) {
 }
 function oublier(adresse, methode) {
   const chemin = adresse.split('?')[0];
-  const route = methode === 'POST' ? chemin : chemin.replace(/\/[^/]*$/, '');
+  // Une action (« /api/produits/faire/reserver/7 ») change sa route (/api/produits), et peut en changer d'autres :
+  // une fiche créée ailleurs, un autre service prévenu. Toutes les lectures repassent alors par le serveur.
+  const action = chemin.indexOf('/faire/');
+  const route = action > 0 ? chemin.slice(0, action) : methode === 'POST' ? chemin : chemin.replace(/\/[^/]*$/, '');
   for (const [connue, quand] of envois) if (Date.now() - quand >= FRAICHEUR) envois.delete(connue);
   envois.set(route, Date.now());
+  if (action > 0) envois.set('', Date.now());
   for (const cle of [...gardees.keys()]) if (deLaRoute(cle, route)) gardees.delete(cle);
   for (const cle of [...textes.keys()]) if (deLaRoute(cle, route)) textes.delete(cle);
   for (const cle of [...enCours.keys()]) if (deLaRoute(cle, route)) enCours.delete(cle);
@@ -588,14 +592,30 @@ async function demanderIa(question, surTexte, dansUnEssai = false) {
     }
   }
 }
+// Le service worker actif : register() rend la main dès que l'installation commence, et s'abonner avant est refusé
+// (« no active Service Worker » dans Chromium au premier clic).
+async function travailleurActif(enregistrement) {
+  const enCours = enregistrement.active ? null : enregistrement.installing ?? enregistrement.waiting;
+  if (enCours) await new Promise((fini) => {
+    const voir = () => { if (enCours.state === 'activated' || enCours.state === 'redundant') { enCours.removeEventListener('statechange', voir); fini(); } };
+    enCours.addEventListener('statechange', voir);
+    voir();
+  });
+  return enregistrement;
+}
 async function activerNotifications(dansUnEssai = false) {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return refuser('Cet appareil ne reçoit pas les notifications.', dansUnEssai);
   if ((await Notification.requestPermission()) !== 'granted') return refuser('Les notifications sont refusées sur cet appareil.', dansUnEssai);
   const { cle } = await (await fetch(BASE_AUTH + '/auth/appareils/cle')).json();
   if (!cle) return refuser('Les notifications ne sont pas réglées sur ce serveur.', dansUnEssai);
-  const travailleur = await navigator.serviceWorker.register('/humalis/notifications.js');
   const brut = atob(cle.replace(/-/g, '+').replace(/_/g, '/'));
-  const abonnement = await travailleur.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(brut, (c) => c.charCodeAt(0)) });
+  let abonnement;
+  try {
+    const travailleur = await travailleurActif(await navigator.serviceWorker.register('/humalis/notifications.js'));
+    abonnement = await travailleur.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(brut, (c) => c.charCodeAt(0)) });
+  } catch {
+    return refuser("Cet appareil n'a pas pu s'abonner aux notifications.", dansUnEssai);
+  }
   return envoyerAuCompte('/auth/appareils', { web: abonnement.toJSON() }, dansUnEssai, "Cet appareil n'a pas été inscrit.");
 }
 function changerRole(id, role, dansUnEssai = false) { return envoyerAuCompte('/auth/comptes/' + encodeURIComponent(id) + '/role', { role }, dansUnEssai, "Le rôle n'a pas changé."); }
