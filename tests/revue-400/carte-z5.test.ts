@@ -66,6 +66,55 @@ describe.skipIf(!ccPresent)('R400-Z5-1 : un nombre qui n’en est pas un (NaN, i
     expect(r.stdout).toContain('démarrage, puissance 95');
   });
 
+  it('vérifié sain : un message MQTT de 400 octets et un texte Bluetooth de 300 octets sont tronqués, rien hors limites (ASan)', () => {
+    const source = programme(
+      'variable nom = "" avec memorisee',
+      'messagerie "mqtts://messages.exemple:8883" :',
+      '>quand un message arrive sur "station/commandes" :',
+      '>>afficher "reçu {longueur de message} octets"',
+      'bluetooth "Station" :',
+      '>service "181A" :',
+      '>>caracteristique nom "FF01" en lecture et en ecriture',
+      'tache t toutes les 1 seconde :',
+      '>afficher "nom {longueur de nom} octets"',
+      'micrologiciel pour "esp32-s3" :',
+      '>se connecter au wifi "Atelier" avec "cle"',
+    );
+    const r = simuler(source, [`100 ms : messagerie station/commandes recoit "${'x'.repeat(400)}"`, `200 ms : bluetooth ecrit nom = "${'é'.repeat(150)}"`, 'fin a 1500 ms', ''].join('\n'));
+    expect(r.stderr).not.toMatch(/AddressSanitizer|runtime error/);
+    expect(r.stdout).toContain('reçu 256 octets');
+    expect(r.stdout).toContain('nom 64 octets');
+  });
+
+  it('vérifié sain : des octets qui ne sont pas de l’UTF-8, reçus par MQTT et par Bluetooth, passent les fonctions de texte (ASan)', () => {
+    const traiter = (v: string) => [
+      `>>afficher "{longueur de ${v}} {majuscules de ${v}} {minuscules de ${v}} {initiales de ${v}} {sans espaces de ${v}}"`,
+      `>>afficher "{joindre (decouper ${v} par " ") avec ","} {caractere 1 de ${v}} {caracteres 1 a 3 de ${v}} {place de "A" dans ${v}}"`,
+      `>>afficher "{remplacer "A" par "B" dans ${v}}"`,
+      `>>publier ${v} sur "station/echo"`,
+    ];
+    const source = programme(
+      'variable nom = "" avec memorisee',
+      'messagerie "mqtts://messages.exemple:8883" :',
+      '>quand un message arrive sur "station/commandes" :',
+      ...traiter('message'),
+      'bluetooth "Station" :',
+      '>service "181A" :',
+      '>>caracteristique nom "FF01" en lecture et en ecriture',
+      'tache t toutes les 1 seconde :',
+      '>si nom est different de "" :',
+      ...traiter('nom'),
+      'micrologiciel pour "esp32-s3" :',
+      '>se connecter au wifi "Atelier" avec "cle"',
+    );
+    const pieges = Buffer.from([0x20, 0xff, 0xfe, 0xc3, 0x41, 0xe2, 0x82, 0x20, 0xf4, 0x90, 0x80, 0x80, 0xc0, 0xaf, 0xed, 0xa0, 0x80, 0x41, 0xf0]).toString('latin1');
+    const scenario = Buffer.from([`100 ms : messagerie station/commandes recoit "${pieges}"`, `200 ms : bluetooth ecrit nom = "${pieges}"`, 'fin a 1500 ms', ''].join('\n'), 'latin1').toString('latin1');
+    const r = simuler(source, scenario);
+    expect(r.stderr).not.toMatch(/AddressSanitizer|runtime error/);
+    expect(r.stdout).toContain('messagerie → station/echo');
+    expect(r.stdout.match(/messagerie → station\/echo/g)?.length).toBe(2);
+  });
+
   // Le nœud du guide (§ 41) : il plafonne la vitesse et sa supervision surveille la batterie. Un poste du réseau ROS 2
   // (DDS sans sécurité, le réglage par défaut) publie NaN : la borne et la supervision sont contournées.
   const NOEUD = programme(

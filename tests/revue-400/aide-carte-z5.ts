@@ -28,7 +28,7 @@ export function simuler(source: string, scenario: string, options: Partial<Optio
   const maj = produits.has('hm-mldsa.c') ? ['-DHC_AVEC_OTA', '-I.', 'hm-mldsa.c'] : [];
   const cc = spawnSync(process.env.CC || 'cc', ['-O1', '-g', '-fsanitize=address,undefined', '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...maj, '-lm'], { cwd: dossier, encoding: 'utf8' });
   expect(cc.status, cc.stderr).toBe(0);
-  writeFileSync(join(dossier, 'scenario.txt'), scenario);
+  writeFileSync(join(dossier, 'scenario.txt'), scenario, 'latin1');
   return spawnSync(join(dossier, 'micrologiciel'), ['scenario.txt'], { cwd: dossier, encoding: 'utf8', timeout: 60_000, env: { ...process.env, ASAN_OPTIONS: 'detect_leaks=0' } });
 }
 
