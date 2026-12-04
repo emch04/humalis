@@ -1238,7 +1238,9 @@ ${this.avecPlanificateur(corps.texte())}}
     // « glisse vers … sur "x" » : les gestes se branchent sur le bloc, une fois dessiné.
     const gestes = noeud.id !== undefined ? this.gestesDesBlocs.get(noeud.id) : undefined;
     const liaisonGestes = gestes ? [`glisserHumalis(@, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} });`] : [];
-    sortie.push(el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', this.classesDuBlocM(noeud, env)], ['id', noeud.ancre]], enfants, liaisonGestes));
+    const noeudBloc = el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', this.classesDuBlocM(noeud, env)], ['id', noeud.ancre]], enfants, liaisonGestes);
+    if (noeud.id !== undefined) this.enVisibilite(noeud.id, [noeudBloc], env, sortie);
+    else sortie.push(noeudBloc);
     const bas = noeud.id !== undefined ? this.basDesBlocs.get(noeud.id) : undefined;
     if (!bas) return;
     const fonction = bas.fonction;

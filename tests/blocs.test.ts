@@ -236,4 +236,32 @@ describe('blocs — ce que produit chaque cible', () => {
     expect(html).toContain('<div class="humalis-bloc humalis-fond-vert fiche">');
     expect(fichiers.get('humalis/styles.css')).toContain('.humalis-colonne {');
   });
+
+  it('avec nom "…" sur un bloc (bloc, section, ligne) permet de le cacher et de le montrer en entier', async () => {
+    const { genererProjetMoteur } = await import('../src/cibles/moteur/projet.js');
+    const src = programme(
+      'page "accueil" :',
+      '>titre "Panneaux"',
+      '>bloc avec nom "panneau" :',
+      '>>texte "Contenu"',
+      '>section "Détails" avec nom "details" :',
+      '>>texte "Plus"',
+      '>bouton "Masquer"',
+      '>bouton "Afficher"',
+      '>quand l\'utilisateur clique sur "Masquer" :',
+      '>>cacher "panneau"',
+      '>>cacher "details"',
+      '>quand l\'utilisateur clique sur "Afficher" :',
+      '>>montrer "panneau"',
+      '>>montrer "details"',
+    );
+    expect(erreurs(src)).toEqual([]);
+    const fichiers = genererProjetMoteur(compiler(src).application!, { nom: 'blocs', source: 'blocs.humalis' });
+    const couche = fichiers.get('src/couches/accueil.js')!;
+    expect(couche).toContain("'bloc_panneau': false");
+    expect(couche).toContain("'bloc_details': true");
+
+    /* Cas négatif : un bloc inexistant reste refusé */
+    expect(erreurs(programme('page "a" :', '>bouton "Ok"', '>quand l\'utilisateur clique sur "Ok" :', '>>cacher "absent"'))).toHaveLength(1);
+  });
 });
