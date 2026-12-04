@@ -86,8 +86,8 @@ static void h_zip_fermer(HZip *z) {
 static H_SANS_RETOUR void h_zip_refus(HZip *z, const char *nom, const char *raison) {
   h_zip_fermer(z);
   h_ligne = z->ligne;
-  if (nom && *nom) h_erreur("Ligne %d : archive « %s », entrée « %s » : %s.", h_ligne, z->nom, nom, raison);
-  h_erreur("Ligne %d : archive « %s » : %s.", h_ligne, z->nom, raison);
+  if (nom && *nom) h_erreur("archive « %s », entrée « %s » : %s.", z->nom, nom, raison);
+  h_erreur("archive « %s » : %s.", z->nom, raison);
 }
 
 static uint16_t h_zip_u16(const unsigned char *p) {
@@ -126,7 +126,7 @@ static char *h_zip_chaine(const void *p, size_t n) {
 
 static const char *h_zip_chemin(HValeur v) {
   HTexte *t = h_t(h_en_texte(v));
-  if (strlen(t->car) != t->octets || t->octets == 0) h_erreur("Ligne %d : le chemin de l’archive est vide ou invalide.", h_ligne);
+  if (strlen(t->car) != t->octets || t->octets == 0) h_erreur("le chemin de l’archive est vide ou invalide.");
   return t->car;
 }
 
@@ -724,7 +724,7 @@ void h_extraire_archive(HValeur archive, HValeur dossier) {
   while (n > 1 && destination[n - 1] == '/') n--;
   destination = h_zip_chaine(destination, n);
   if (strcmp(destination, ".") == 0 || strcmp(destination, "/") == 0) {
-    h_erreur("Ligne %d : dossier de sortie invalide.", h_ligne);
+    h_erreur("dossier de sortie invalide.");
   }
   HZip z = h_zip_contexte(h_zip_chemin(archive));
   h_zip_ouvrir(&z);
