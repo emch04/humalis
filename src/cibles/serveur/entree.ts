@@ -57,8 +57,6 @@ export function fichiersEntree(serveurs: ServeurRI[]): Map<string, string> {
     String.raw`// Produit par Humalis : le relais « entree » du projet. Une adresse publique, et chaque chemin vers son service.
 import { createServer, request } from 'node:http';
 import { request as requeteChiffree } from 'node:https';
-import { connect } from 'node:net';
-import { connect as connecterChiffre } from 'node:tls';
 
 /** Chaque début de chemin et son service (le plus précis d'abord). */
 const TABLE = ${JSON.stringify(table, null, 2)};
@@ -183,6 +181,11 @@ function transmettre(req, res, cible, adresse) {
 // Seul un vrai WebSocket (GET, « Upgrade: websocket ») passe au service, avec les en-têtes d'une requête ordinaire :
 // l'adresse du visiteur ajoutée par ce relais. Une autre demande de changement de protocole recevait les en-têtes du
 // client tels quels (une adresse d'origine inventée contournait les limites) : elle est refusée (426).
+// Le tuyau entre le client et le service ne s'ouvre qu'une fois que le service a répondu « 101 ». Un service qui
+// répond autrement (une route ordinaire, un refus) voit sa réponse rendue au client, puis la connexion se ferme :
+// ce que le client écrit ensuite n'arrive jamais au service sans passer par ce relais (revue de sécurité de la
+// 4.0.0 : ouvert sans attendre, le tuyau laissait passer des requêtes entières, avec leur propre X-Forwarded-For).
+const SANS_SUITE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'content-length', 'upgrade', 'trailer']);
 serveur.on('upgrade', (req, socket, tete) => {
   const cible = destination((req.url ?? '/').split('?')[0]);
   const websocket = req.method === 'GET' && String(req.headers.upgrade ?? '').toLowerCase() === 'websocket';
@@ -191,17 +194,38 @@ serveur.on('upgrade', (req, socket, tete) => {
     socket.destroy();
     return;
   }
-  const port = Number(cible.port || (cible.protocol === 'https:' ? 443 : 80));
-  const vers = cible.protocol === 'https:' ? connecterChiffre({ host: cible.hostname, port, servername: cible.hostname }) : connect(port, cible.hostname);
-  vers.on('connect', () => undefined);
-  vers.once(cible.protocol === 'https:' ? 'secureConnect' : 'connect', () => {
-    const lignes = [req.method + ' ' + req.url + ' HTTP/1.1', ...Object.entries({ ...entetes(req, cible), connection: 'Upgrade', upgrade: 'websocket' }).map(([n, v]) => n + ': ' + v), '', ''];
-    vers.write(lignes.join('\r\n'));
+  const envoi = (cible.protocol === 'https:' ? requeteChiffree : request)({
+    protocol: cible.protocol,
+    hostname: cible.hostname,
+    port: cible.port || (cible.protocol === 'https:' ? 443 : 80),
+    method: 'GET',
+    path: (cible.pathname.replace(/\/+$/, '') || '') + req.url,
+    headers: { ...entetes(req, cible), connection: 'Upgrade', upgrade: 'websocket' },
+  });
+  const premiereLigne = (reponse) => 'HTTP/1.1 ' + reponse.statusCode + ' ' + (reponse.statusMessage || '');
+  // Le service a changé de protocole : sa réponse revient telle quelle, et le tuyau s'ouvre dans les deux sens.
+  envoi.on('upgrade', (reponse, vers, reste) => {
+    const lignes = [premiereLigne(reponse)];
+    for (let i = 0; i + 1 < reponse.rawHeaders.length; i += 2) lignes.push(reponse.rawHeaders[i] + ': ' + reponse.rawHeaders[i + 1]);
+    socket.write(lignes.join('\r\n') + '\r\n\r\n');
+    if (reste?.length) socket.write(reste);
     if (tete?.length) vers.write(tete);
     vers.pipe(socket).pipe(vers);
+    vers.on('error', () => socket.destroy());
+    socket.on('error', () => vers.destroy());
   });
-  vers.on('error', () => socket.destroy());
-  socket.on('error', () => vers.destroy());
+  // Le service n'a pas changé de protocole : sa réponse, puis la fin de la connexion. Aucun tuyau.
+  envoi.on('response', (reponse) => {
+    const lignes = [premiereLigne(reponse)];
+    for (let i = 0; i + 1 < reponse.rawHeaders.length; i += 2) if (!SANS_SUITE.has(reponse.rawHeaders[i].toLowerCase())) lignes.push(reponse.rawHeaders[i] + ': ' + reponse.rawHeaders[i + 1]);
+    lignes.push('Connection: close');
+    socket.write(lignes.join('\r\n') + '\r\n\r\n');
+    reponse.pipe(socket);
+    reponse.on('error', () => socket.destroy());
+  });
+  envoi.on('error', () => socket.destroy());
+  socket.on('error', () => envoi.destroy());
+  envoi.end();
 });
 
 const port = Number(process.env.PORT ?? 8080);

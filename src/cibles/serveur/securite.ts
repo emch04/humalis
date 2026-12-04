@@ -595,11 +595,19 @@ export function creerSecurite({
   const requeteCles = (req: Request) => (req.headers.origin ? req : ({ headers: {} } as Request));
 
   return {
+    /** Vrai si ce compte a activé le code à six chiffres : la connexion par le seul mot de passe lui est fermée. */
+    aLeCode: async (id: string): Promise<boolean> => (await magasin.double.lire(id))?.actif === true,
+
     /** Devant /auth/login : le mot de passe est juste et le compte a le code → l'étape suivante, pas de session. */
     apresMotDePasse: ((req, res, next) => {
       void (async () => {
         const { email, password } = (req.body ?? {}) as { email?: unknown; password?: unknown };
-        if (typeof email !== 'string' || typeof password !== 'string') return next();
+        // Ni l'adresse ni le mot de passe ne se lisent autrement que comme un texte : un tableau (« "email": ["…"] »)
+        // passait ici sans être regardé, et la route de connexion du pack ouvrait la session sans le code.
+        if (typeof email !== 'string' || typeof password !== 'string') {
+          res.status(400).json({ success: false, message: 'Validation failed', erreur: "l'adresse e-mail et le mot de passe s'envoient comme des textes" });
+          return;
+        }
         const compte = (await usersStore.findByEmail(email)) as Compte | null;
         if (!compte) return next();
         const id = String(compte.id);

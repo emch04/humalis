@@ -5743,6 +5743,10 @@ page "confirmation" :
 - The answer is the same whether the address is new or already has an account:
   nobody can guess who is registered. An address that already has an account
   receives an e-mail saying so, and that account does not change.
+- If the same address is registered a second time with a different password before
+  it is confirmed, the server cannot tell who chose which: on confirmation, no
+  password is kept. With `mot de passe oublie vers "…"`, the person at once receives
+  the link to choose their own; without it, the link is refused and they register again.
 - The password must be strong: at least 8 characters, with an uppercase letter, a
   lowercase letter, a digit and a symbol. One IP address creates at most ten
   accounts per hour; one e-mail address receives at most one link every ten

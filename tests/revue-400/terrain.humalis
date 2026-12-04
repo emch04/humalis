@@ -1,0 +1,116 @@
+serveur "marche" :
+    roles gerant, vendeur et client
+    emails
+    paiements
+    ia
+    connecte peut demander a ia
+    mot de passe oublie vers "bienvenue"
+    invitations vers "bienvenue"
+    inscription libre comme client vers "confirmation"
+    compte :
+        nom : texte
+        telephone : texte
+    donnee produit :
+        nom : texte de 1 a 80 caracteres
+        prix : nombre entre 0 et 10000
+        stock : nombre entier au moins 0
+    donnee commande par boutique :
+        total : nombre
+        statut : texte au depart "ouverte"
+    donnee note par compte :
+        texte : texte
+    donnee avis :
+        texte : texte
+        note : nombre entre 0 et 5
+    donnee facture :
+        montant : nombre
+        clients : liste de texte
+    donnee reservation :
+        nom : texte
+        refs : liste de texte
+        total : nombre calcule somme prix de produit par refs
+    donnee bon :
+        code : texte
+        restant : nombre
+    donnee achat :
+        produit : texte
+        qui : texte
+    donnee journal :
+        nom : texte
+    donnee message :
+        nom : texte
+        email : texte
+        texte : texte
+    route "produits" :
+        tout le monde peut lire produit
+        seul admin peut modifier produit
+        en cache pendant 5 minutes
+        connecte peut faire "acheter" sur produit :
+            si produit.stock est inferieur a 1 :
+                refuser "Épuisé"
+            changer produit.stock par produit.stock - 1
+            creer achat avec produit produit.id et qui utilisateur.id
+    route "achats" :
+        seul admin peut lire achat
+    route "commandes" :
+        seuls gerant et vendeur peuvent lire commande
+        seuls gerant et vendeur peuvent creer commande
+        seul gerant peut modifier commande
+        seul gerant peut faire "rembourser" sur commande :
+            si commande.statut est egal a "remboursee" :
+                refuser "Déjà remboursée"
+            changer commande.statut par "remboursee"
+            creer journal avec nom "remboursement"
+    route "notes" :
+        connecte peut lire et creer note
+        connecte peut modifier et supprimer note
+    route "avis" :
+        tout le monde peut lire avis
+        connecte peut creer avis
+        seul son auteur peut modifier et supprimer avis
+    route "factures" :
+        seul gerant peut lire facture
+        client peut lire facture si utilisateur.id est dans facture.clients
+        seul gerant peut modifier facture
+        en cache pendant 5 minutes
+    route "reservations" :
+        connecte peut lire reservation
+        connecte peut creer reservation
+        seul son auteur peut modifier reservation
+        quand reservation est payee :
+            creer journal avec nom reservation.nom
+    route "bons" :
+        seul admin peut lire bon
+        seul admin peut modifier bon
+        connecte peut faire "utiliser" sur bon :
+            si bon.restant est inferieur a 1 :
+                refuser "Bon épuisé"
+            changer bon.restant par bon.restant - 1
+            creer journal avec nom "bon"
+    route "journaux" :
+        seul admin peut lire journal
+    route "messages" :
+        tout le monde peut creer message avec verification humaine
+        seul admin peut lire message
+        quand message est cree :
+            envoyer email aux admins avec sujet "Message de {message.nom}" et texte "{message.texte}"
+    route "equipe" :
+        seul gerant peut lire comptes
+        seul gerant peut creer comptes
+        seul gerant peut modifier comptes
+        seul gerant peut supprimer comptes
+    route "moi" :
+        connecte peut lire et supprimer son compte
+
+page "accueil" :
+    titre "Marché"
+    variable c = rien
+    bouton "Promouvoir"
+    quand l'utilisateur clique sur "Promouvoir" :
+        changer role de c en "vendeur"
+
+page "bienvenue" :
+    titre "Bienvenue"
+
+page "confirmation" :
+    titre "Confirmation"

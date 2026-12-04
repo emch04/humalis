@@ -1,0 +1,53 @@
+serveur "atelier" :
+    roles gerant et ouvrier
+    emails
+    invitations vers "bienvenue"
+    inscription libre comme ouvrier vers "bienvenue"
+    connexion par cle d'acces
+    double authentification
+    donnee tache par equipe :
+        titre : texte
+        faite : booleen au depart faux
+    donnee carnet :
+        texte : texte
+    donnee fiche :
+        nom : texte
+        externe : texte
+    route "taches" :
+        seuls gerant et ouvrier peuvent lire tache
+        seuls gerant et ouvrier peuvent creer tache
+        seuls gerant et ouvrier peuvent modifier tache
+        seul gerant peut supprimer tache
+    route "carnets" :
+        connecte peut lire carnet
+        connecte peut creer carnet
+        seul son auteur peut modifier et supprimer carnet
+    route "fiches" :
+        connecte peut lire fiche
+        seul admin peut modifier fiche
+        connecte peut faire "completer" sur fiche avec cle : texte :
+            envoyer requete vers "https://api.essai.invalid/objets/{cle}/detail?nom={fiche.nom}" dans reponse
+            changer fiche.externe par reponse.valeur
+
+donnee locale taches :
+    titre : texte
+    faite : booleen
+    synchronisee avec "taches"
+
+donnee locale carnets :
+    texte : texte
+    synchronisee avec "carnets"
+
+page "accueil" :
+    titre "Atelier"
+    variable c = rien
+    pour chaque t dans taches :
+        texte t.titre
+    pour chaque k dans carnets :
+        texte k.texte
+    bouton "Promouvoir"
+    quand l'utilisateur clique sur "Promouvoir" :
+        changer role de c en "gerant"
+
+page "bienvenue" :
+    titre "Bienvenue"

@@ -2358,7 +2358,11 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
       terminer(travail${avecAnnonces(serveur) ? ', direct.annonce' : ''});
     },
   });
-` : ''}${avecSynchro(serveur) ? codeCreationSynchro(serveur) : ''}${avecSecurite(serveur) ? codeCreationSecurite(serveur).replace('jwtSecret,', 'jwtSecret,\n    horloge: horlogeSecurite,') : ''}  ${avecWebsockets(serveur) ? '// Donné par le montage des websockets (dans extendRoutes) : les demandes « Upgrade » y passent.\n  let brancherWebsockets: ((serveurHttp: ServeurHttpWs, application: unknown) => void) | undefined;\n  ' : ''}// Le journal de sécurité (refus 401, 403, 429) : le premier refus d'une adresse, sur un chemin, s'écrit tout de suite ;
+` : ''}${avecSynchro(serveur) ? codeCreationSynchro(serveur) : ''}${avecSecurite(serveur) ? codeCreationSecurite(serveur).replace('jwtSecret,', 'jwtSecret,\n    horloge: horlogeSecurite,') : ''}  ${avecWebsockets(serveur) ? '// Donné par le montage des websockets (dans extendRoutes) : les demandes « Upgrade » y passent.\n  let brancherWebsockets: ((serveurHttp: ServeurHttpWs, application: unknown) => void) | undefined;\n  ' : ''}// L'empreinte d'un mot de passe tiré au hasard, calculée une fois : elle sert à comparer quand le compte n'a pas de
+  // mot de passe à lui (voir verifyPassword).
+  let empreinteFactice: Promise<string> | undefined;
+  const empreinteSansCompte = () => (empreinteFactice ??= hashPassword(globalThis.crypto.randomUUID() + globalThis.crypto.randomUUID()));
+  // Le journal de sécurité (refus 401, 403, 429) : le premier refus d'une adresse, sur un chemin, s'écrit tout de suite ;
   // les suivants sont comptés, puis résumés en une ligne chaque minute. Une attaque ne remplit ni le journal ni la mémoire.
   const refusDeSecurite = new Map<string, { status: unknown; method: unknown; path: unknown; ip: unknown; nombre: number }>();
   let refusNonSuivis = 0;
@@ -2403,6 +2407,9 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
       patterns: motifsDuPareFeu,
     },
     securityAudit: { log: journalDeSecurite },
+    // Le résumé des comptes du pack (GET /dashboard/summary : leur nombre, par rôle) : aucun programme ne le demande,
+    // la route n'est pas montée. (Lu à partir de @astratra/saas-kit 2.3.0, qui la réserve de toute façon aux admins.)
+    dashboard: false,
     // Les limites par adresse : un établissement entier peut sortir par une seule adresse.
 ${serveur.projet ? `    // Une requête signée par un autre service du projet ne compte pas dans les limites : elle vient d'une seule adresse.
     apiRateLimit: {
@@ -2426,9 +2433,18 @@ ${serveur.projet ? `    // Une requête signée par un autre service du projet n
     refreshTokens: { enabled: true, service: renouvellement },
     usersStore,
     roles: { adminRoles: ['admin'], ownerRoles: ['admin'] },
-    // Un compte invité, ou une inscription pas encore confirmée, n'ouvre aucune session par mot de passe.
-    verifyPassword: async (utilisateur, motDePasse) =>
-      typeof utilisateur.passwordHash === 'string' && (utilisateur as { invitation?: unknown }).invitation !== true && verifyPasswordHash(motDePasse, utilisateur.passwordHash),
+    // Un compte invité, ou une inscription pas encore confirmée, n'ouvre aucune session par mot de passe. Une empreinte
+    // est calculée dans tous les cas (celle d'un mot de passe que personne ne connaît, pour un compte qui n'en a pas ou
+    // qui attend) : le temps d'un refus ne dit pas si le compte est ouvert, invité ou en attente de confirmation.
+    verifyPassword: async (utilisateur, motDePasse) => {
+      const ouvert = typeof utilisateur.passwordHash === 'string' && (utilisateur as { invitation?: unknown }).invitation !== true;
+      const juste = await verifyPasswordHash(motDePasse, ouvert ? (utilisateur.passwordHash as string) : await empreinteSansCompte());
+      return ouvert && juste${serveur.doubleAuthentification ? `
+        // « double authentification » : la route de connexion du pack n'ouvre jamais, par le seul mot de passe, la session
+        // d'un compte qui a le code, quelle que soit la façon dont la requête est écrite. La garde placée devant
+        // /auth/login donne l'étape du code ; la session s'ouvre par /auth/double/verifier (revue de sécurité de la 4.0.0).
+        && !(await securite.aLeCode(String(utilisateur.id)))` : ''};
+    },
     notify: async () => {},
     // Un jeton fermé (déconnexion, compte retiré) le reste sur tous les exemplaires du serveur, et après un redémarrage.
     revocationStore: revocations,${comptes ? `
@@ -3988,6 +4004,17 @@ ${lignes.join('\n')}
                 return;
               }
             }` : ''}
+            // L'identifiant de l'adresse part dans le chemin de l'API, avec la clé : « .. » ou « . » (écrits tels quels ou
+            // encodés, « %2e%2e ») y désigneraient une autre adresse que celle de la route, et une barre encodée aussi.
+            for (const morceau of req.path.split('/')) {
+              let lu = '..';
+              try { lu = decodeURIComponent(morceau); }
+              catch { /* Un encodage illisible : refusé comme « .. ». */ }
+              if (lu === '.' || lu === '..' || /[\\/\\\\]/.test(lu)) {
+                res.status(400).json({ erreur: "Cette adresse n'est pas permise." });
+                return;
+              }
+            }
             url.pathname = url.pathname.replace(/\\/+$/, '') + req.path;
             for (const [cle, valeur] of Object.entries(req.query)) if (typeof valeur === 'string') url.searchParams.set(cle, valeur);
             const entetes = new Headers({ accept: 'application/json', ...config.entetes });
