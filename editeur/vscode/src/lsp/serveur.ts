@@ -43,6 +43,7 @@ const ERREUR_ARRET = -32600;
 
 /** CompletionItemKind du protocole. */
 const GENRES_COMPLETION: Record<GenreProposition, number> = {
+  fonction: 2,
   motCle: 14,
   variable: 6,
   page: 9,
@@ -58,6 +59,7 @@ const GENRES_COMPLETION: Record<GenreProposition, number> = {
 
 /** SymbolKind du protocole. */
 const GENRES_SYMBOLE: Record<GenreSymboleDocument, number> = {
+  programme: 2,
   page: 2,
   composant: 5,
   composantExterne: 5,
