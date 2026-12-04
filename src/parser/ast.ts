@@ -492,6 +492,8 @@ export interface Serveur {
   receveurs?: ReceveurMessage[];
   /** « donnees de depart pour produit : » : les fiches écrites au premier démarrage, si la table est vide. */
   departs?: { donnee: string; fiches: { champs: { champ: string; valeur: string | number | boolean; ligne: number }[]; ligne: number }[]; ligne: number }[];
+  /** « avant chaque requete : » ou « avant chaque requete vers "commandes" : » : passe après la sécurité d'Astratra. */
+  avantRequetes?: { route?: string; corps: InstructionServeur[]; ligne: number }[];
   nom: string;
   donnees: Donnee[];
   routes: Route[];
@@ -911,7 +913,7 @@ export type InstructionServeur =
   | { type: 'ValeurServeur'; nom: string; valeur: Expression; ligne: number; tailleTuple?: number }
   | { type: 'ChangerChamp'; cible: string; champ: string; valeur: Expression; ligne: number }
   | { type: 'SupprimerFiche'; cible: string; ligne: number }
-  | { type: 'Refuser'; message: Expression; ligne: number }
+  | { type: 'Refuser'; message: Expression; statut?: number; ligne: number }
   | { type: 'CreerFiche'; creation: CreationLiee | { donnee: string; expressions: { nom: string; valeur: Expression }[] }; ligne: number }
   | { type: 'EmailServeur'; envoi: EnvoiEmail; ligne: number }
   /** « mettre a jour activite "livraison" pour commande.client » : l'activité en direct, application fermée. */

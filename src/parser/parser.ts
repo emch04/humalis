@@ -1014,6 +1014,8 @@ function suiteDePoints(flux: FluxTokens, depart: Expression, ligne: number): Exp
         flux.attendre('PONCTUATION', ')', `une parenthèse fermante ) après les valeurs données à « ${nom} »`);
       }
       valeur = { type: 'AppelMethode', objet: valeur, methode: nom, arguments: arguments_, ligne };
+    } else if (valeur.type === 'Reference' && valeur.nom === 'requete' && nom === 'entete' && flux.actuel().type === 'CHAINE') {
+      valeur = { type: 'AppelMethode', objet: valeur, methode: nom, arguments: [analyserFacteurSeul(flux)], ligne };
     } else valeur = { type: 'AccesChamp', objet: valeur, champ: nom, ligne };
   }
   return valeur;
@@ -1248,6 +1250,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   const salles: NonNullable<Serveur['salles']> = [];
   let comptesDu: Serveur['comptesDu'];
   const receveurs: NonNullable<Serveur['receveurs']> = [];
+  const avantRequetes: NonNullable<Serveur['avantRequetes']> = [];
 
   chaqueLigne(flux, () => {
     const token = flux.actuel();
@@ -1257,6 +1260,21 @@ function analyserServeur(flux: FluxTokens): Serveur {
       flux.avancer();
       if (comptesDu) throw new ErreurSyntaxique(`« comptes du serveur » est déjà écrit ligne ${comptesDu.ligne}.`, token.ligne);
       comptesDu = { serveur: flux.avancer().valeur, ligne: token.ligne };
+      return;
+    }
+    // « avant chaque requete : » ou « avant chaque requete vers "commandes" : ».
+    if (estLeMot(token, 'avant') && estLeMot(flux.regarder(1), 'chaque') && estLeMot(flux.regarder(2), 'requete')) {
+      const exemple = 'avant chaque requete : (ou avant chaque requete vers "commandes" :)';
+      flux.avancer();
+      flux.avancer();
+      flux.avancer();
+      let route: string | undefined;
+      if (estLeMot(flux.actuel(), 'vers')) {
+        flux.avancer();
+        route = flux.attendre('CHAINE', undefined, `le nom de la route entre guillemets : ${exemple}`).valeur;
+      }
+      flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne : ${exemple}`);
+      avantRequetes.push({ ...(route !== undefined ? { route } : {}), corps: analyserCorpsServeur(flux), ligne: token.ligne });
       return;
     }
     // « quand le serveur "commandes" signale "commande-validee" avec c : » : un message d'un autre service.
@@ -1452,6 +1470,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(documentationApi ? { documentationApi } : {}),
     ...(comptesDu ? { comptesDu } : {}),
     ...(receveurs.length ? { receveurs } : {}),
+    ...(avantRequetes.length ? { avantRequetes } : {}),
     ...(departs.length ? { departs } : {}),
     ...(discussions.length ? { discussions } : {}),
     ...(salles.length ? { salles } : {}),

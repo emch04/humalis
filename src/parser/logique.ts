@@ -513,6 +513,11 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
   }
   if (estLeMot(debut, 'refuser')) {
     flux.avancer();
+    if (estLeMot(flux.actuel(), 'avec') && flux.regarder(1).type === 'NOMBRE') {
+      flux.avancer();
+      const statut = Number(flux.avancer().valeur);
+      return { type: 'Refuser', statut, message: analyserExpression(flux), ligne };
+    }
     return { type: 'Refuser', message: analyserExpression(flux), ligne };
   }
   if (estJournal(flux)) {

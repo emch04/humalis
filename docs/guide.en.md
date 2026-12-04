@@ -7837,6 +7837,17 @@ serveur "api" :
 
 Both variables go in the server's `.env` (`.env.exemple` lists them).
 
+### Processing before routes (`avant chaque requete`)
+
+Inside a server, `avant chaque requete :` (or `avant chaque requete vers "commandes" :` for a single route) runs **after** Astratra security (security headers, CORS, rate limiting, etc.) and **before** the server routes. It reads `requete.entete "…"`, `requete.adresse`, and `requete.methode`, can log metrics, or reject the request with an HTTP status between 400 and 599 (`refuser avec 426 "Mettez l'application à jour"`).
+
+```humalis
+serveur "boutique" :
+    avant chaque requete :
+        si requete.entete "x-version" est "1" :
+            refuser avec 426 "Mettez l'application à jour"
+```
+
 ## 35. Recording and cropping media
 
 Inside an event, declare a file variable with `rien`, then use `enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans facture`, or `recadrer photo`. These are French language keywords. The result is a file, like `photo dans photo`, which can be displayed or sent to a server. Canceling keeps the previous value. Recording and cropping are available on the web, desktop, Apple, Android, and Windows targets. Document scanning exists on Apple and Android; other targets reject it at compile time.

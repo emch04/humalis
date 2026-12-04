@@ -1405,6 +1405,11 @@ serveur "boutique" :
 - HUM-0870 Un sens de geste inconnu : le sens du geste est gauche, droite, haut ou bas
 - HUM-0871 Un geste sur un bloc qui n’existe pas : aucun bloc nommé « planche »
 - HUM-1447 Deux fois le même geste sur un bloc : a déjà son « glisse vers la gauche »
+- HUM-1705 Un statut de refus hors 400..599 : entre 400 et 599
+- HUM-1706 Un refus avec statut hors « avant chaque requete » : ne s'écrit que dans « avant chaque requete : »
+- HUM-1707 Une route inconnue dans « avant chaque requete vers » : n'existe pas dans le serveur
+- HUM-1708 Lecture de « requete.* » hors « avant chaque requete » : ne s’écrit que dans « avant chaque requete : »
+- HUM-1709 Un champ inconnu sur « requete » : écris requete.entete
 - HUM-0872 Une position qui n’est pas un nombre : « element … de » attend une position en nombre
 - HUM-0873 Une position avant le début de la liste : la position est un nombre entier, à partir de 1
 - HUM-0874 Une position dans ce qui n’est pas une liste : « element … de » lit une liste

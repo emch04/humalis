@@ -147,6 +147,8 @@ class Traduction {
   dansWebsocket = false;
   /** Dans un bloc d'un salon (salons.ts) : « envoyer evenement … au salon » et « joueurs du salon » y sont permis. */
   dansSalon = false;
+  /** Dans un bloc « avant chaque requete » : « requete.* » et « refuser avec <statut> » y sont permis. */
+  dansAvantRequete = false;
 
   private lierValeur(nom: string, portee: Portee): number {
     const identifiant = ++this.prochainIdentifiant;
@@ -233,6 +235,15 @@ class Traduction {
           }),
         };
       case 'AccesChamp': {
+        if (e.objet.type === 'Reference' && e.objet.nom === 'requete') {
+          if (!this.dansAvantRequete) {
+            this.erreur('« requete.… » ne s’écrit que dans « avant chaque requete : ».', e.ligne);
+            return vide;
+          }
+          if (e.champ === 'adresse' || e.champ === 'methode') return { genre: 'requete', champ: e.champ };
+          this.erreur(`« requete.${e.champ} » n'existe pas : écris requete.entete "…", requete.adresse ou requete.methode.`, e.ligne);
+          return vide;
+        }
         if (this.sorte(e.objet, portee) === 'elementXml') {
           if (e.champ !== 'nom') this.erreur('un élément XML a le champ « nom ». Pour lire un attribut, utilisez « attribut "…" de … ».', e.ligne);
           return generaliste('nomXml', this.valeur(e.objet, portee), { genre: 'valeur', valeur: e.ligne });
@@ -241,6 +252,20 @@ class Traduction {
         const objet = this.valeur(e.objet, portee);
         if (objet.genre !== 'erreur' && objet.genre !== 'valeur' && objet.genre !== 'aujourdhui' && objet.genre !== 'calcul' && objet.genre !== 'texte') {
           return this.champLu(this.typeChampServeur(e, portee), { genre: 'acces', objet, champ: e.champ });
+        }
+        break;
+      }
+      case 'AppelMethode': {
+        if (e.objet.type === 'Reference' && e.objet.nom === 'requete' && e.methode === 'entete') {
+          if (!this.dansAvantRequete) {
+            this.erreur('« requete.entete » ne s’écrit que dans « avant chaque requete : ».', e.ligne);
+            return vide;
+          }
+          if (e.arguments.length !== 1) {
+            this.erreur('« requete.entete » attend le nom d’un en-tête, par exemple requete.entete "x-version".', e.ligne);
+            return vide;
+          }
+          return { genre: 'requeteEntete', nom: this.valeur(e.arguments[0]!, portee) };
         }
         break;
       }
@@ -509,6 +534,8 @@ class Traduction {
         case 'enNombre': return 'nombre';
       }
     }
+    if (expression.type === 'AccesChamp' && expression.objet.type === 'Reference' && expression.objet.nom === 'requete' && (expression.champ === 'adresse' || expression.champ === 'methode')) return 'texte';
+    if (expression.type === 'AppelMethode' && expression.objet.type === 'Reference' && expression.objet.nom === 'requete' && expression.methode === 'entete') return 'texte';
     if (expression.type === 'Reference') {
       const locale = this.sortes.get(expression.nom);
       if (locale) return locale;
@@ -947,7 +974,13 @@ class Traduction {
         return { type: 'signaler', message: i.message, fiche: i.fiche, vers };
       }
       case 'Refuser':
-        return { type: 'refuser', message: this.valeur(i.message, portee) };
+        if (i.statut !== undefined) {
+          if (!this.dansAvantRequete) this.erreur(`« refuser avec ${i.statut} … » ne s'écrit que dans « avant chaque requete : ».`, i.ligne);
+          else if (!Number.isInteger(i.statut) || i.statut < 400 || i.statut > 599) {
+            this.erreur(`le statut de « refuser avec » doit être un entier entre 400 et 599 (ici : ${i.statut}).`, i.ligne);
+          }
+        }
+        return { type: 'refuser', message: this.valeur(i.message, portee), ...(i.statut !== undefined ? { statut: i.statut } : {}) };
       case 'NoterServeur':
         return {
           type: 'noter',
@@ -1147,4 +1180,20 @@ export function traduireCaptureErreurs(capture: NonNullable<Serveur['captureErre
   }
   if (capture.jeton?.genre === 'secret') verifierNomEnvironnement(capture.jeton.valeur, capture.jeton.ligne, erreur);
   return new Traduction(serveur, erreur, false, new Set(), true).corps(capture.corps, new Map());
+}
+
+/** « avant chaque requete : » ou « avant chaque requete vers "commandes" : ». */
+export function traduireAvantRequete(avant: NonNullable<Serveur['avantRequetes']>[number], serveur: Serveur, erreur: Erreur): { route?: string; corps: InstructionServeurRI[]; ligne: number } {
+  const routes = serveur.routes.map((r) => routeNormalisee(r.adresse));
+  let route: string | undefined;
+  if (avant.route !== undefined) {
+    const cible = routeNormalisee(avant.route);
+    if (!routes.includes(cible)) {
+      erreur(`la route « ${avant.route} » n'existe pas dans le serveur "${serveur.nom}". Routes : ${routes.join(', ') || 'aucune'}.`, avant.ligne);
+    }
+    route = cible;
+  }
+  const traduction = new Traduction(serveur, erreur, false);
+  traduction.dansAvantRequete = true;
+  return { ...(route !== undefined ? { route } : {}), corps: traduction.corps(avant.corps, new Map()), ligne: avant.ligne };
 }

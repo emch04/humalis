@@ -1665,3 +1665,19 @@ page "contact" :
         envoyer requete vers "messages" avec champ "texte"
         afficher reussite "Message envoyé"
 ```
+
+## Vérifier une requête avant les routes
+
+```humalis
+serveur "boutique" :
+    donnee commande :
+        produit : texte
+    route "commandes" :
+        tout le monde peut lire commande
+    avant chaque requete :
+        si requete.entete "x-version" est "1" :
+            refuser avec 426 "Mettez l'application à jour"
+    avant chaque requete vers "commandes" :
+        si requete.methode est "POST" et requete.entete "x-maintenance" est "oui" :
+            refuser avec 503 "Maintenance en cours"
+```

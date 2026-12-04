@@ -7853,6 +7853,17 @@ serveur "api" :
 
 Les deux variables se déclarent dans le `.env` du serveur (`.env.exemple` les liste).
 
+### Traitement avant les routes (`avant chaque requete`)
+
+Dans un serveur, `avant chaque requete :` (ou `avant chaque requete vers "commandes" :` pour une seule route) s’exécute **après** la sécurité d’Astratra (en-têtes, CORS, limiteur de débit, etc.) et **avant** les routes du serveur. Il lit `requete.entete "…"`, `requete.adresse` et `requete.methode`, peut écrire au journal ou refuser la requête avec un statut HTTP entre 400 et 599 (`refuser avec 426 "Mettez l'application à jour"`).
+
+```humalis
+serveur "boutique" :
+    avant chaque requete :
+        si requete.entete "x-version" est "1" :
+            refuser avec 426 "Mettez l'application à jour"
+```
+
 ## 35. Enregistrer et recadrer des médias
 
 Dans un événement, déclarez une variable de fichier avec `rien`, puis utilisez :

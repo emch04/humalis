@@ -25,7 +25,7 @@ export const avecPaiements = (serveur: ServeurRI) => serveur.routes.some((r) => 
 // « connecte peut supprimer son compte » : les fiches de la personne changent toutes ensemble, dans une transaction.
 /** Le serveur ouvre des connexions WebSocket : ses websockets, ou les salons du multijoueur. */
 export const avecWebsockets = (serveur: ServeurRI) => Boolean(serveur.websockets?.length) || Boolean(serveur.salons?.length);
-export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
+export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || Boolean(serveur.avantRequetes?.length) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
 const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI) => void): void => {
   for (const i of liste) {
     voir(i);
@@ -83,6 +83,8 @@ function valeur(v: ValeurServeurRI): string {
       return `${v.operation}Humalis(${liste}, ${f})`;
     }
     case 'condition': return `(${test(v.test)})`;
+    case 'requete': return v.champ === 'adresse' ? 'String(req.path)' : 'String(req.method)';
+    case 'requeteEntete': return `String(req.get(enTexte(${valeur(v.nom)})) ?? '')`;
   }
 }
 
@@ -593,7 +595,7 @@ class Ecriture {
       case 'supprimer':
         return `${r}await s.${camel(i.donnee)}.supprimer(${fiche(i.fiche)}.id);\n${r}noter(travail, ${chaine(i.donnee)}${this.groupeDe(i.donnee, fiche(i.fiche))});`;
       case 'refuser':
-        return `${r}throw new Refus(enTexte(${valeur(i.message)}));`;
+        return `${r}throw new Refus(enTexte(${valeur(i.message)})${i.statut !== undefined ? `, ${i.statut}` : ''});`;
       // « noter … » : le terminal du serveur, sauf en production (lignes.ts).
       case 'noter':
         // « journal … » : écrit aussi en production, au-dessus du seuil (journal.ts).
@@ -1082,6 +1084,35 @@ export function creerPaiements<T, S>({ surConfirme, surErreur, env = process.env
 }
 `;
 
+/** « avant chaque requete : » et « avant chaque requete vers "…" : » (après la sécurité d'Astratra). */
+export function codeAvantRequetes(serveur: ServeurRI, adresseApi: (adresse: string) => string): string {
+  const liste = serveur.avantRequetes ?? [];
+  if (liste.length === 0) return '';
+  const ecriture = new Ecriture(serveur, undefined, true);
+  return liste
+    .map((avant) => {
+      const corps = ecriture.lignes(avant.corps, '          ');
+      const montage = avant.route ? `${chaine(adresseApi(avant.route))}, ` : '';
+      return `      app.use(${montage}async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+        try {
+          const s = stockages;
+          const travail = nouveauTravail();
+          const dejaEnvoyees: unknown[] = [];
+          const envoyer = async (cible: string, donnees: Record<string, unknown>) => { dejaEnvoyees.push({ cible, donnees }); };
+${corps}
+          next();
+        } catch (erreur) {
+          if (erreur instanceof Refus) {
+            res.status(erreur.statut).json({ erreur: erreur.message });
+            return;
+          }
+          next(erreur);
+        }
+      });\n`;
+    })
+    .join('');
+}
+
 /** Les tâches : lancées seulement par demarrer.ts, jamais dans les tests. */
 export function codeTaches(serveur: ServeurRI): string {
   if (!serveur.taches?.length) return '';
@@ -1350,7 +1381,11 @@ import { journalMemoire, type Stockage } from './stockage.js';
 import { horsBornes, type Bornes } from './verifier.js';
 
 /** Produit par Humalis : ce qui s'exécute sur le serveur, en transaction, et les tâches planifiées. */
-export class Refus extends Error {}
+export class Refus extends Error {
+  constructor(message: string, public readonly statut = 400) {
+    super(message);
+  }
+}
 
 /**
  * Ce que le serveur écrit lui-même (« changer », « creer ») garde les limites du champ, comme une écriture venue d'une
