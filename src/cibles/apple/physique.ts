@@ -53,7 +53,7 @@ import JoltHumalis
                 cle = nom
             } else if genre == 6, let nomT = f.terrain {
                 if !Self.terrains.contains(nomT), let t = terrain(nomT) {
-                    t.hauteurs.withUnsafeBufferPointer { h in hp_terrain(nomT, h.baseAddress, Int32(t.colonnes), Int32(t.lignes)) }
+                    t.hauteurs.withUnsafeBufferPointer { h in hp_terrain(nomT, h.baseAddress, Int32(t.hauteurs.count), Int32(t.colonnes), Int32(t.lignes)) }
                     Self.terrains.insert(nomT)
                 }
                 cle = nomT

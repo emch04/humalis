@@ -84,4 +84,27 @@ rayon 0 10 0 0 -1 0 20
       expect(r.sortie, rapport(r)).toContain('rayon 1 9');
     });
   });
+
+  describe('un terrain dont la grille ne correspond pas aux hauteurs', () => {
+    it('par JNI, 64 × 64 colonnes et lignes annoncées pour 10 hauteurs ne font pas lire hors du FloatArray', () => {
+      // Le lien JNI passe le tableau sans sa longueur : hp_terrain lit colonnes × lignes hauteurs.
+      sain(`terrain-jni t 64 64 10 1 1 1 1 1 1 1 1 1 1\n${lecture('forme 6 0 t 0 0 0 10 2 10')}`);
+    });
+
+    it('par JNI, 65 536 × 65 536 annoncées pour aucune hauteur n’allouent pas 16 Go', () => {
+      // Le lecteur Kotlin du .hterr compare hauteurs.size à colonnes * lignes en Int : 65 536 × 65 536 y vaut 0.
+      sain(`terrain-jni t 65536 65536 0\n${lecture('forme 6 0 t 0 0 0 10 2 10')}`);
+    });
+
+    it('autour : une grille exacte, une grille rectangulaire rééchantillonnée, plus de hauteurs que la grille, et la couche C', () => {
+      sain(`terrain-jni-uniforme t 33 33 1089 0.5\n${lecture('forme 6 0 t 0 0 0 10 2 10\nforme 1 1 - 0 5 0 1 1 1')}`);
+      sain(`terrain-jni-uniforme r 40 25 1000 0.25\n${lecture('forme 6 0 r 0 0 0 10 2 10')}`);
+      sain(`terrain-jni-uniforme p 16 16 300 0.25\n${lecture('forme 6 0 p 0 0 0 10 2 10')}`);
+      sain(`terrain c 2 2 3 0 0 0\n${lecture('forme 6 0 c 0 0 0 10 2 10')}`);
+      sain(`terrain c 4 4 16 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n${lecture('forme 6 0 c 0 0 0 10 2 10')}`);
+      // Un terrain plat de 10 × 10 m, à la hauteur 0,5 × 2 = 1 m : le rayon tombé de y = 10 le touche à 9 m.
+      const r = scenario(`terrain-jni-uniforme t 17 17 289 0.5\n${lecture('forme 6 0 t 0 0 0 10 2 10')}`, 256);
+      expect(r.sortie, rapport(r)).toContain('rayon 1 9');
+    });
+  });
 });

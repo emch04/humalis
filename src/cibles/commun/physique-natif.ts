@@ -99,7 +99,7 @@ void hp_monde_fermer(HPMonde *monde);
 /** La forme d'un modèle, donnée une fois : ses sommets (x, y, z) et ses triangles, dans son repère. */
 void hp_modele(const char *cle, const float *points, int nombrePoints, const unsigned int *indices, int nombreIndices);
 /** La grille d'altitudes [0..1] d'un terrain (.hterr), donnée une fois pour son HeightFieldShape. */
-void hp_terrain(const char *cle, const float *hauteurs, int colonnes, int lignes);
+void hp_terrain(const char *cle, const float *hauteurs, int nombreHauteurs, int colonnes, int lignes);
 /** Sphères (x, y, z, rayon) des zones non encore chargées (niveau 5E) : suspend les corps mobiles qui y entrent. */
 void hp_zones_non_chargees(HPMonde *monde, const double *spheres, int nombre);
 
@@ -412,6 +412,7 @@ struct HPMonde {
       if (it == terrains().end() || it->second.colonnes < 2 || it->second.lignes < 2) return nullptr;
       const auto &tp = it->second;
       int cols = tp.colonnes, rows = tp.lignes;
+      if (tp.hauteurs.size() < size_t(cols) * size_t(rows)) return nullptr;
       int n = cols;
       std::vector<float> echantillons;
       const float *src = tp.hauteurs.data();
@@ -429,8 +430,8 @@ struct HPMonde {
             float fx = float(ix) / float(n - 1) * float(cols - 1);
             int x0 = std::min(cols - 1, int(fx)), x1 = std::min(cols - 1, x0 + 1);
             float tx = fx - float(x0);
-            float h0 = src[z0 * cols + x0] * (1.0f - tx) + src[z0 * cols + x1] * tx;
-            float h1 = src[z1 * cols + x0] * (1.0f - tx) + src[z1 * cols + x1] * tx;
+            float h0 = src[size_t(z0) * size_t(cols) + size_t(x0)] * (1.0f - tx) + src[size_t(z0) * size_t(cols) + size_t(x1)] * tx;
+            float h1 = src[size_t(z1) * size_t(cols) + size_t(x0)] * (1.0f - tx) + src[size_t(z1) * size_t(cols) + size_t(x1)] * tx;
             echantillons[size_t(iz) * size_t(n) + size_t(ix)] = h0 * (1.0f - tz) + h1 * tz;
           }
         }
@@ -692,13 +693,16 @@ void hp_modele(const char *cle, const float *points, int nombrePoints, const uns
   if (nombreIndices > 0) m.indices.assign(indices, indices + size_t(nombreIndices));
   modeles()[cle] = std::move(m);
 }
-void hp_terrain(const char *cle, const float *hauteurs, int colonnes, int lignes) {
+void hp_terrain(const char *cle, const float *hauteurs, int nombreHauteurs, int colonnes, int lignes) {
   VERROU;
-  if (!cle || !hauteurs || colonnes < 2 || lignes < 2) return;
+  constexpr int MAX_GRILLE = 4096;
+  if (!cle || !hauteurs || nombreHauteurs <= 0 || colonnes < 2 || lignes < 2 || colonnes > MAX_GRILLE || lignes > MAX_GRILLE) return;
+  const size_t attendu = size_t(colonnes) * size_t(lignes);
+  if (size_t(nombreHauteurs) < attendu) return;
   TerrainPhysique t;
   t.colonnes = colonnes;
   t.lignes = lignes;
-  t.hauteurs.assign(hauteurs, hauteurs + size_t(colonnes) * size_t(lignes));
+  t.hauteurs.assign(hauteurs, hauteurs + attendu);
   terrains()[cle] = std::move(t);
 }
 void hp_lecture_debut(HPMonde *m, double gravite) {
@@ -851,7 +855,7 @@ void modele(JNIEnv *env, jclass, jstring cle, jfloatArray points, jintArray indi
 void terrain(JNIEnv *env, jclass, jstring cle, jfloatArray hauteurs, jint colonnes, jint lignes) {
   const char *c = env->GetStringUTFChars(cle, nullptr);
   jfloat *h = env->GetFloatArrayElements(hauteurs, nullptr);
-  hp_terrain(c, h, int(colonnes), int(lignes));
+  hp_terrain(c, h, env->GetArrayLength(hauteurs), int(colonnes), int(lignes));
   env->ReleaseFloatArrayElements(hauteurs, h, JNI_ABORT);
   env->ReleaseStringUTFChars(cle, c);
 }
