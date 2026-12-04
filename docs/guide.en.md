@@ -1443,8 +1443,8 @@ milliseconds, everything rises a little and fades out.
 - One opening per app. For a light and a dark image: `si theme est sombre :` inside
   the opening.
 - "Reduce motion": a simple fade, 0.6 second at most.
-- Played on iPhone, iPad and Mac; not yet on the web, the desktop app, Android or
-  Windows, and the compiler says so.
+- Played on iPhone, iPad, Mac, the web and the desktop app (once per session); not
+  yet on Android or Windows, and the compiler says so.
 
 ### Games: the scene
 

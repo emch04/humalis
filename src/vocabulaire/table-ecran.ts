@@ -263,7 +263,7 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
     concept: 'structure.ouverture',
     contextes: ['declaration'],
     cibles: ecran(
-      'pas encore jouée (le compilateur le dit)',
+      'écrite dans chaque page, jouée une fois par session par humalis/ouverture.js',
       'sans effet (le site statique n’a pas de lancement)',
     ),
     couvre: [],

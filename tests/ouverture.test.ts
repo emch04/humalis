@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
-import { verifierPourLeMoteur } from '../src/cibles/moteur/projet.js';
+import { genererProjetMoteur, verifierPourLeMoteur } from '../src/cibles/moteur/projet.js';
+import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { erreurs } from './analyse/aide.js';
@@ -110,10 +111,49 @@ describe('ouverture — Apple', () => {
   });
 });
 
-describe('ouverture — le web', () => {
-  it('le moteur Humalis ne la joue pas encore, et le compilateur le dit', () => {
-    const avertissements = verifierPourLeMoteur(compile(SOURCE)).filter((d) => d.gravite === 'avertissement').map((d) => d.message);
-    expect(avertissements).toContain('« ouverture » n’est pas encore jouée sur le web ni sur le bureau : le site s’ouvre directement sur sa première page.');
+describe('ouverture — le web et le bureau (moteur Humalis)', () => {
+  const avecDeuxPages = SOURCE + 'page "panier" :\n    titre "Panier"\n';
+  const fichiers = genererProjetMoteur(compile(avecDeuxPages), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
+
+  it('chaque page porte l’ouverture, cachée au départ, hors de la zone que le moteur reprend', () => {
+    for (const page of ['index.html', 'panier/index.html']) {
+      const html = fichiers.get(page)!;
+      expect(html).toMatch(/<div class="humalis-ouverture" data-duree="1800" aria-hidden="true" hidden><div class="humalis-ouverture-cadre">/);
+      expect(html.indexOf('humalis-ouverture')).toBeLessThan(html.indexOf('<div id="racine"'));
+      expect(html).toContain('<script src="/humalis/ouverture.js"></script>');
+    }
+    // Ses images se chargent tout de suite, superposées dans le cadre.
+    const html = fichiers.get('index.html')!;
+    expect(html).toMatch(/<img src="\/images\/logo-tome\.svg" alt="Le tome"[^>]*loading="eager"/);
+    expect(html).toMatch(/<img src="\/images\/logo-ruban\.svg" alt=""[^>]*loading="eager"/);
+  });
+
+  it('jouée une fois par session ; « réduire les animations » l’écourte à 0,6 s', () => {
+    const script = fichiers.get('public/humalis/ouverture.js')!;
+    expect(script).toContain("sessionStorage.getItem('humalis-ouverture')");
+    expect(script).toContain("matchMedia('(prefers-reduced-motion: reduce)').matches");
+    expect(script).toContain('Math.min(duree, 600)');
+    const css = fichiers.get('src/humalis/styles.css')!;
+    expect(css).toContain('.humalis-ouverture { position: fixed; inset: 0;');
+    expect(css).toContain('.humalis-ouverture[hidden] { display: none; }');
+    // Le fondu de sortie n'existe que si la personne n'a pas demandé moins d'animations.
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\n {2}\.humalis-ouverture \{ transition: opacity 300ms ease-in; \}/);
+  });
+
+  it('le compilateur ne l’annonce plus comme non jouée', () => {
+    expect(verifierPourLeMoteur(compile(SOURCE)).map((d) => d.message).join('\n')).not.toMatch(/ouverture/);
+  });
+
+  it('le bureau la reprend', () => {
+    const bureau = genererProjetDesktop(compile(SOURCE), { nom: 'e', source: 'e.humalis' });
+    expect(bureau.get('index.html')).toContain('class="humalis-ouverture"');
+    expect(bureau.has('public/humalis/ouverture.js')).toBe(true);
+  });
+
+  it('sans ouverture, rien de plus', () => {
+    const sans = genererProjetMoteur(compile('page "accueil" :\n    titre "Accueil"\n'), { nom: 'e', source: 'e.humalis' });
+    expect(sans.has('public/humalis/ouverture.js')).toBe(false);
+    expect([...sans.values()].join('\n')).not.toContain('humalis-ouverture');
   });
 });
 

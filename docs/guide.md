@@ -1411,8 +1411,8 @@ plus) : des images découpées dans un même cadre se recomposent exactement. Le
 - Une seule ouverture par application. Pour une image claire et une sombre :
   `si theme est sombre :` dans l'ouverture.
 - « Réduire les animations » : un simple fondu, 0,6 seconde au plus.
-- Jouée sur iPhone, iPad et Mac ; pas encore sur le web, le bureau, Android ni
-  Windows, et le compilateur le dit.
+- Jouée sur iPhone, iPad, Mac, le web et le bureau (une fois par session) ; pas
+  encore sur Android ni Windows, et le compilateur le dit.
 
 ### Les jeux : la scène
 

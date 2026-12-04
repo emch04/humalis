@@ -445,10 +445,21 @@ document.title = ${traduit('Page introuvable')};
     }
   }
 
+  // « ouverture pendant … : » : jouée une fois par session, par-dessus la première page ouverte. Elle est écrite dans
+  // chaque page, cachée, hors de la zone que le moteur reprend ; ouverture.js la montre ou la retire avant l'affichage.
+  if (application.ouverture) {
+    const g = new GenerateurMoteur({ ...application.ouverture.ecran, nom: 'ouverture' }, contexte, options.source);
+    g.niveau = 0;
+    const elements = g.htmlDepart(undefined).replaceAll(' loading="lazy"', ' loading="eager"');
+    const ouverture = `<div class="humalis-ouverture" data-duree="${application.ouverture.duree}" aria-hidden="true" hidden><div class="humalis-ouverture-cadre">${elements}</div></div>\n    <script src="/humalis/ouverture.js"></script>`;
+    for (const [n, c] of fichiers) if (n.endsWith('.html')) fichiers.set(n, c.replace('<ul class="humalis-messages" aria-live="polite"></ul>', `<ul class="humalis-messages" aria-live="polite"></ul>\n    ${ouverture}`));
+    fichiers.set('public/humalis/ouverture.js', OUVERTURE_JS);
+  }
+
   const tout = [...fichiers.values()];
   const formulaires = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).match(/"type":"formulaire"|"saisie":/) !== null;
   const blocs = JSON.stringify([...application.ecrans, ...application.composants].map((e: { vue: NoeudVue[] }) => e.vue)).includes('"type":"bloc"');
-  fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + (tout.some((c) => c.includes('humalis-scene')) ? JEUX_CSS + (avecMesures ? MESURES_CSS : '') : '') + cssTheme(application.theme, bascule, options.polices) + '\n@media (prefers-reduced-motion: no-preference) { ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; } }\n');
+  fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + (tout.some((c) => c.includes('humalis-scene')) ? JEUX_CSS + (avecMesures ? MESURES_CSS : '') : '') + cssTheme(application.theme, bascule, options.polices) + (application.ouverture ? OUVERTURE_CSS : '') + '\n@media (prefers-reduced-motion: no-preference) { ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; } }\n');
 
   if (application.site) {
     fichiers.set('public/robots.txt', robotsTxt(application.site, application.site.indexation ? adresse : undefined));
@@ -633,13 +644,53 @@ export default defineConfig({
 `;
 }
 
-/** Ce que le moteur refuse ou ne fait pas encore : la même chose que la cible web (un secret dans le navigateur), et l'ouverture. */
+/** Ce que le moteur refuse : la même chose que la cible web (un secret dans le navigateur). */
 export function verifierPourLeMoteur(application: Application): Diagnostic[] {
-  const diagnostics = verifierPourLeWeb(application);
-  if (application.ouverture) {
-    diagnostics.push({ gravite: 'avertissement', ligne: application.ouverture.ecran.ligne, message: '« ouverture » n’est pas encore jouée sur le web ni sur le bureau : le site s’ouvre directement sur sa première page.' });
-  }
-  return diagnostics;
+  return verifierPourLeWeb(application);
 }
 
 void pascal;
+
+/**
+ * L'ouverture : un cadre de 62 % du côté le plus court (360 px au plus) où ses éléments se superposent, sur le fond des
+ * pages. Le fondu de sortie ne vit que sous « prefers-reduced-motion: no-preference ».
+ */
+const OUVERTURE_CSS = `
+.humalis-ouverture { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: var(--humalis-page, Canvas); }
+.humalis-ouverture[hidden] { display: none; }
+.humalis-ouverture-cadre { display: grid; width: min(62vmin, 360px); }
+.humalis-ouverture-cadre > * { grid-area: 1 / 1; width: 100%; margin: 0; }
+.humalis-ouverture-cadre img { display: block; width: 100%; height: auto; }
+.humalis-ouverture-sortie { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .humalis-ouverture { transition: opacity 300ms ease-in; }
+  .humalis-ouverture-sortie .humalis-ouverture-cadre { transform: translateY(-24px); transition: transform 300ms ease-in; }
+}
+`;
+
+/**
+ * public/humalis/ouverture.js : lu juste après l'ouverture, avant l'affichage de la page. Jouée une fois par session
+ * (sessionStorage) ; « réduire les animations » l'écourte à 0,6 s. Sans JavaScript, elle reste cachée.
+ */
+const OUVERTURE_JS = `// Produit par Humalis : l'ouverture, jouée une fois par session, par-dessus la première page.
+(function () {
+  var ouverture = document.currentScript && document.currentScript.previousElementSibling;
+  if (!ouverture || !ouverture.classList.contains('humalis-ouverture')) return;
+  var deja = false;
+  try {
+    deja = sessionStorage.getItem('humalis-ouverture') !== null;
+    sessionStorage.setItem('humalis-ouverture', '1');
+  } catch (e) {
+    // Navigation privée sans stockage : jouée à chaque chargement.
+  }
+  if (deja) {
+    ouverture.remove();
+    return;
+  }
+  ouverture.hidden = false;
+  var duree = Number(ouverture.dataset.duree) || 1800;
+  var total = matchMedia('(prefers-reduced-motion: reduce)').matches ? Math.min(duree, 600) : duree;
+  setTimeout(function () { ouverture.classList.add('humalis-ouverture-sortie'); }, Math.max(0, total - 300));
+  setTimeout(function () { ouverture.remove(); }, total);
+})();
+`;
