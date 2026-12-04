@@ -19,7 +19,11 @@ function fuseauConnu(nom: string): boolean {
   }
 }
 
+/** Le plus long nom IANA fait une trentaine de lettres : au-delà, aucun n'est « proche » (R400-Z6-3). */
+const LONGUEUR_FUSEAU_MAX = 64;
+
 function fuseauProche(nom: string): string {
+  if (nom.length > LONGUEUR_FUSEAU_MAX) return 'UTC';
   let meilleur = 'UTC';
   let minimum = distanceEdition(nom, meilleur);
   for (const zone of Intl.supportedValuesOf('timeZone')) {

@@ -18,16 +18,32 @@ import type { PartiesTexte, Valeur } from './types.js';
 const FINE = ' ';
 const INSECABLE = ' ';
 
-/** Un mot qui est une adresse : on n'y touche pas. */
-const ADRESSE = /(\S*(?::\/\/|www\.)\S*)/;
+/**
+ * Le texte coupé en morceaux : aux places impaires, les mots qui sont des adresses (« http://… », « www.… »), auxquels
+ * on ne touche pas. Repérés mot par mot, en un seul passage : l'expression `\S*(?::\/\/|www\.)\S*` d'avant revenait
+ * en arrière à chaque position d'un long mot sans adresse, un temps quadratique (revue de sécurité 4.0.0, R400-Z6-2).
+ */
+function couperAuxAdresses(texte: string): string[] {
+  const morceaux: string[] = [];
+  let debut = 0;
+  for (const mot of texte.matchAll(/\S+/g)) {
+    if (!mot[0].includes('://') && !mot[0].includes('www.')) continue;
+    morceaux.push(texte.slice(debut, mot.index), mot[0]);
+    debut = mot.index + mot[0].length;
+  }
+  morceaux.push(texte.slice(debut));
+  return morceaux;
+}
 
 /** Les règles sur un morceau de texte qui n'est pas une adresse. */
 function regles(texte: string, apresVariable: boolean): string {
+  // Une suite d'espaces n'est essayée qu'à partir de son début (« (?<!…) ») : sinon chaque position d'une longue suite
+  // sans signe derrière repartait jusqu'au bout (R400-Z6-2).
   let t = texte
-    .replace(/[   ]+([;?!])/g, `${FINE}$1`)
-    .replace(/[   ]+:/g, `${INSECABLE}:`)
+    .replace(/(?<![   ])[   ]+([;?!])/g, `${FINE}$1`)
+    .replace(/(?<![   ])[   ]+:/g, `${INSECABLE}:`)
     .replace(/«[   ]+/g, `«${FINE}`)
-    .replace(/[   ]+»/g, `${FINE}»`)
+    .replace(/(?<![   ])[   ]+»/g, `${FINE}»`)
     // Une espace absente, en fin de mot seulement : « a?b » ou « 9:30 » ne bougent pas.
     .replace(/([\p{L}\p{N})\]»])([;?!]+)(?=[\s"')\]»]|$)/gu, `$1${FINE}$2`)
     .replace(/(\p{L})(:)(?=\s|$)/gu, `$1${INSECABLE}$2`)
@@ -40,8 +56,7 @@ function regles(texte: string, apresVariable: boolean): string {
 
 /** « Bonjour ! » avec une espace fine insécable ; les adresses restent telles quelles. */
 export function espacerEnFrancais(texte: string, apresVariable = false): string {
-  return texte
-    .split(ADRESSE)
+  return couperAuxAdresses(texte)
     .map((morceau, i) => (i % 2 === 1 ? morceau : regles(morceau, apresVariable && i === 0)))
     .join('');
 }

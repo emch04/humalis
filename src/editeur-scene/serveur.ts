@@ -332,8 +332,10 @@ export class ServeurEditeur {
       if (typeof corps.base === 'string' && surDisque !== undefined && surDisque !== corps.base) {
         throw new RefusEditeur(409, `« ${relatif} » a changé sur le disque depuis son ouverture : rechargez-le avant d’enregistrer (vos changements restent dans Annuler).`);
       }
-      const provisoire = `${complet}.${process.pid}.enregistrement`;
-      writeFileSync(provisoire, texte, 'utf8');
+      // Un nom tiré au hasard, créé seulement s'il n'existe pas (« wx ») : un lien symbolique posé là d'avance par un
+      // pack de décors piégé n'est jamais suivi, et ne remplace pas le décor au renommage (R400-Z6-6).
+      const provisoire = `${complet}.${randomBytes(8).toString('hex')}.enregistrement`;
+      writeFileSync(provisoire, texte, { encoding: 'utf8', flag: 'wx' });
       renameSync(provisoire, complet);
       return json(res, 200, { ...this.document(relatif, texte), enregistre: true });
     }

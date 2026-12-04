@@ -31,15 +31,37 @@ export function entetes(lignes: readonly string[], ligne: number, marge = indent
   return resultat;
 }
 
+/**
+ * Pour chaque ligne (à partir de 1), le bloc le plus proche qui la contient : `entetes(lignes, ligne)[0]`, mais pour
+ * toutes les lignes en un seul passage, une pile tenant les blocs ouverts. Appeler entetes() pour chaque déclaration
+ * remontait le fichier à chaque fois : un temps quadratique sur une longue page (revue de sécurité 4.0.0, R400-Z6-4).
+ */
+export function blocsProches(lignes: readonly string[]): (number | undefined)[] {
+  const blocs: (number | undefined)[] = [undefined];
+  const pile: { marge: number; ligne: number }[] = [];
+  for (let ligne = 1; ligne <= lignes.length; ligne++) {
+    const texte = lignes[ligne - 1] ?? '';
+    const marge = indentation(texte);
+    let k = pile.length - 1;
+    while (k >= 0 && pile[k].marge >= marge) k--;
+    blocs.push(marge > 0 && k >= 0 ? pile[k].ligne : undefined);
+    if (!estVide(texte)) {
+      while (pile.length > 0 && pile[pile.length - 1].marge >= marge) pile.pop();
+      pile.push({ marge, ligne });
+    }
+  }
+  return blocs;
+}
+
 /** Le premier mot d'une ligne, sans accent ni majuscule. */
 export function premierMot(ligne: string): string {
   return normaliser(ligne.trim().match(/^[\p{L}_]+/u)?.[0] ?? '');
 }
 
-/** Le genre du bloc le plus proche, d'après ses en-têtes. */
-export function genreBloc(lignes: readonly string[], chaine: readonly number[]): GenreBloc {
+/** Le genre du bloc le plus proche, d'après ses en-têtes. `motDe` : le premier mot d'une ligne, s'il est déjà connu. */
+export function genreBloc(lignes: readonly string[], chaine: readonly number[], motDe = (k: number) => premierMot(lignes[k - 1] ?? '')): GenreBloc {
   if (chaine.length === 0) return 'fichier';
-  const mots = chaine.map((k) => premierMot(lignes[k - 1] ?? ''));
+  const mots = chaine.map(motDe);
   // « quand message est cree : » sous une route : ce n'est pas un événement de page.
   if (mots[0] === 'quand' && mots[1] === 'route') return 'apresCreation';
   if (mots.includes('quand')) return 'evenement';
@@ -55,7 +77,7 @@ export function genreBloc(lignes: readonly string[], chaine: readonly number[]):
 }
 
 /** La page ou le composant qui contient la ligne : la ligne de son en-tête. */
-export function enteteRacine(lignes: readonly string[], chaine: readonly number[]): number | undefined {
+export function enteteRacine(lignes: readonly string[], chaine: readonly number[], motDe = (k: number) => premierMot(lignes[k - 1] ?? '')): number | undefined {
   const racine = chaine[chaine.length - 1];
-  return racine !== undefined && ['page', 'composant'].includes(premierMot(lignes[racine - 1] ?? '')) ? racine : undefined;
+  return racine !== undefined && ['page', 'composant'].includes(motDe(racine)) ? racine : undefined;
 }

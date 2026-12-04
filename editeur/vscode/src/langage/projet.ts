@@ -47,11 +47,66 @@ function suivre(fichiers: FichierProjet[], vus: Set<string>, lire: Lecteur): voi
   }
 }
 
-/** Un fichier et ce qu'il utilise. */
-function descendre(source: string, chemin: string, lire: Lecteur): FichierProjet[] {
-  const fichiers: FichierProjet[] = [{ chemin, doc: lireDocument(source) }];
-  suivre(fichiers, new Set([chemin]), lire);
-  return fichiers;
+/**
+ * Qui utilise quoi, le temps d'une recherche du fichier principal : chaque fichier n'y est lu et analysé qu'une fois,
+ * et ce qu'il utilise de proche en proche n'est calculé qu'une fois. Sans elle, chaque niveau de la recherche relisait
+ * toute la chaîne : un dépôt de quelques centaines de fichiers qui s'utilisent en chaîne bloquait l'éditeur à chaque
+ * frappe (revue de sécurité 4.0.0, R400-Z6-1).
+ */
+class Utilisations {
+  private readonly directs = new Map<string, string[] | undefined>();
+  private readonly fermetures = new Map<string, ReadonlySet<string>>();
+  private readonly listes = new Map<string, string[]>();
+
+  constructor(private readonly lire: Lecteur, private readonly lister: Lister) {}
+
+  /** Les fichiers .humalis d'un dossier (sans les essais), dans l'ordre des noms. */
+  candidats(dossier: string): string[] {
+    const gardee = this.listes.get(dossier);
+    if (gardee) return gardee;
+    const liste = this.lister(dossier).filter((nom) => nom.endsWith('.humalis') && !nom.endsWith('.test.humalis')).sort();
+    this.listes.set(dossier, liste);
+    return liste;
+  }
+
+  /** Les fichiers qu'il utilise directement, en chemins absolus ; undefined s'il ne se lit pas. */
+  private utilises(chemin: string): string[] | undefined {
+    if (this.directs.has(chemin)) return this.directs.get(chemin);
+    let texte: string | undefined;
+    try {
+      texte = this.lire(chemin);
+    } catch {
+      texte = undefined;
+    }
+    const liste = texte === undefined ? undefined : (lireDocument(texte).programme?.fichiersHumalis ?? []).map((u) => resolve(dirname(chemin), u.chemin));
+    this.directs.set(chemin, liste);
+    return liste;
+  }
+
+  /** Vrai si le fichier se lit. */
+  existe(chemin: string): boolean {
+    return this.utilises(chemin) !== undefined;
+  }
+
+  /** Les fichiers lisibles qu'il utilise, de proche en proche (sans lui-même). */
+  fermeture(depart: string): ReadonlySet<string> {
+    const gardee = this.fermetures.get(depart);
+    if (gardee) return gardee;
+    const atteints = new Set<string>();
+    const vus = new Set([depart]);
+    const file = [depart];
+    for (let k = 0; k < file.length; k++) {
+      for (const cible of this.utilises(file[k]) ?? []) {
+        if (vus.has(cible)) continue;
+        vus.add(cible);
+        if (!this.existe(cible)) continue;
+        atteints.add(cible);
+        file.push(cible);
+      }
+    }
+    this.fermetures.set(depart, atteints);
+    return atteints;
+  }
 }
 
 /** Jusqu'où remonter pour trouver le fichier qui en utilise un autre (site/commun/entete → site). */
@@ -62,17 +117,15 @@ const NIVEAUX_AU_DESSUS = 4;
  * même de loin), cherché dans son dossier puis dans les dossiers au-dessus ;
  * undefined si personne ne l'utilise : il est alors vérifié seul.
  */
-export function principalQuiUtilise(chemin: string, lire: Lecteur, lister: Lister, vus: ReadonlySet<string> = new Set([chemin])): string | undefined {
+export function principalQuiUtilise(chemin: string, lire: Lecteur, lister: Lister, vus: ReadonlySet<string> = new Set([chemin]), utilisations = new Utilisations(lire, lister)): string | undefined {
   let dossier = dirname(chemin);
   for (let niveau = 0; niveau <= NIVEAUX_AU_DESSUS; niveau++) {
-    for (const nom of lister(dossier).sort()) {
-      if (!nom.endsWith('.humalis') || nom.endsWith('.test.humalis')) continue;
+    for (const nom of utilisations.candidats(dossier)) {
       const candidat = join(dossier, nom);
       // Deux fichiers qui s'utilisent l'un l'autre : on s'arrête au premier déjà vu (le compilateur signale le cycle).
       if (candidat === chemin || vus.has(candidat)) continue;
-      const texte = lire(candidat);
-      if (texte === undefined) continue;
-      if (descendre(texte, candidat, lire).slice(1).some((f) => f.chemin === chemin)) return principalQuiUtilise(candidat, lire, lister, new Set([...vus, candidat])) ?? candidat;
+      if (!utilisations.existe(candidat)) continue;
+      if (utilisations.fermeture(candidat).has(chemin)) return principalQuiUtilise(candidat, lire, lister, new Set([...vus, candidat]), utilisations) ?? candidat;
     }
     const parent = dirname(dossier);
     if (parent === dossier) break;

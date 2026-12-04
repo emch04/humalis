@@ -6,7 +6,7 @@
  */
 import type { Expression, Instruction, NomElement, Programme } from '../../../../src/parser/ast.js';
 import { indentation, jetonsDeLigne, texteJeton } from './document.js';
-import { entetes, enteteRacine, premierMot } from './blocs.js';
+import { blocsProches, entetes, enteteRacine, premierMot } from './blocs.js';
 import { principal, type FichierProjet, type Projet } from './projet.js';
 
 export type GenreSymbole =
@@ -115,7 +115,8 @@ function recenserFichier(index: Index, { chemin, doc }: FichierProjet, ouvert: b
   const lire = (nom: string, ligne: number) => noter(index.references, nom, ligne);
 
   /** Le bloc qui contient cette ligne, d'après l'indentation : le même calcul que les variables visibles. */
-  const blocDe = (ligne: number) => entetes(lignes, ligne)[0];
+  let blocs: (number | undefined)[] | undefined;
+  const blocDe = (ligne: number) => (blocs ??= blocsProches(lignes))[ligne];
 
   /**
    * Parcourt tout l'arbre du programme, sans liste de blocs à tenir à jour : une référence ou une
