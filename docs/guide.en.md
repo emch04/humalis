@@ -4109,11 +4109,15 @@ The provider is set at compile time, in the command's environment:
 ```
 HUMALIS_VERIFICATION_SCRIPT=https://…   # the address of the provider's script
 HUMALIS_VERIFICATION_CLE=…              # its public key
+HUMALIS_VERIFICATION_OBJET=…            # the name of the object its script sets on the page
 HUMALIS_VERIFICATION_ORIGINES=          # optional: other script origins it loads
 ```
 
-Humalis uses the interface the main providers share: a common object set by
-their script, with `render(element, { sitekey, callback })` and `reset`. The
+Humalis uses the interface the main providers share: on the object their script
+sets on the page, `render(element, { sitekey, callback })` and `reset`. The
+provider's documentation gives that object's name; write it as a plain name
+(letters, digits, `_` and `$`), without dots or brackets. The first three
+settings go together. The
 content policy (`_headers`) accepts the provider's script only on the pages that
 have the check. Each provider gives test keys that always pass, for trying it
 locally. Without settings, compilation warns, and the check says the form cannot

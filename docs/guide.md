@@ -4099,12 +4099,15 @@ commande :
 ```
 HUMALIS_VERIFICATION_SCRIPT=https://…   # l'adresse du script du fournisseur
 HUMALIS_VERIFICATION_CLE=…              # sa clé publique
+HUMALIS_VERIFICATION_OBJET=…            # le nom de l'objet que son script pose sur la page
 HUMALIS_VERIFICATION_ORIGINES=          # facultatif : d'autres origines de scripts qu'il charge
 ```
 
-Humalis emploie l'interface que partagent les principaux fournisseurs : un objet
-commun posé par leur script, avec `render(élément, { sitekey, callback })` et
-`reset`. La politique de contenu (`_headers`) n'accepte le script du fournisseur
+Humalis emploie l'interface que partagent les principaux fournisseurs : sur
+l'objet que leur script pose sur la page, `render(élément, { sitekey, callback })`
+et `reset`. Le nom de cet objet est dans la documentation du fournisseur ; il
+s'écrit comme un nom simple (lettres, chiffres, `_` et `$`), sans point ni
+parenthèse, et les trois premiers réglages vont ensemble. La politique de contenu (`_headers`) n'accepte le script du fournisseur
 que sur les pages qui ont le contrôle. Chaque fournisseur donne des clés d'essai
 qui passent toujours, pour essayer en local. Sans réglage, la compilation
 prévient, et le contrôle dit que le formulaire ne peut pas partir. Sur le site

@@ -2,10 +2,11 @@
  * « verification humaine » : le contrôle anti-robots d'un formulaire, sans service imposé.
  *
  * Le programme dit seulement qu'il en veut un. Celui qui déploie choisit le fournisseur, au moment de compiler :
- * `HUMALIS_VERIFICATION_SCRIPT` (l'adresse https:// du script du fournisseur) et `HUMALIS_VERIFICATION_CLE` (sa clé
- * publique) ; `HUMALIS_VERIFICATION_ORIGINES`, facultatif, ajoute d'autres origines de scripts que ce fournisseur
- * charge. Humalis emploie l'interface que partagent les principaux fournisseurs : un objet commun posé dans la page,
- * avec `render(élément, { sitekey, callback, 'expired-callback', 'error-callback' })` et `reset(widget)`.
+ * `HUMALIS_VERIFICATION_SCRIPT` (l'adresse https:// du script du fournisseur), `HUMALIS_VERIFICATION_CLE` (sa clé
+ * publique) et `HUMALIS_VERIFICATION_OBJET` (le nom de l'objet global que son script pose sur la page) ;
+ * `HUMALIS_VERIFICATION_ORIGINES`, facultatif, ajoute d'autres origines de scripts que ce fournisseur charge. Humalis
+ * emploie l'interface que partagent les principaux fournisseurs : sur cet objet, `render(élément, { sitekey, callback,
+ * 'expired-callback', 'error-callback' })` et `reset(widget)`. Aucun nom de service n'est écrit dans le code.
  *
  * Le formulaire ne part pas tant que le contrôle n'a pas donné son jeton ; après chaque envoi (réussi ou non), le
  * contrôle est remis à zéro : un jeton ne sert qu'une fois. La politique de contenu n'accepte le script du fournisseur
@@ -18,8 +19,14 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 export interface ReglageVerification {
   script: string;
   cle: string;
+  /** Le nom de l'objet global que le script du fournisseur pose sur la page (un simple identifiant). */
+  objet: string;
   origines: string[];
 }
+
+/** Un identifiant JavaScript simple, qui n'est pas un nom de l'objet de base (lu tel quel, jamais évalué). */
+const IDENTIFIANT = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/;
+const NOMS_INTERDITS = new Set(['__proto__', 'constructor', 'prototype', 'eval', 'Function', 'window', 'globalThis', 'self', 'document', 'top', 'parent']);
 
 /** Les textes du contrôle, traduits comme les autres messages de Humalis (src/i18n/messages.ts). */
 export const TEXTES_VERIFICATION = {
@@ -35,9 +42,12 @@ const origineDe = (adresse: string): string => new URL(adresse).origin;
 export function lireReglageVerification(env: Record<string, string | undefined>): ReglageVerification | undefined {
   const script = env.HUMALIS_VERIFICATION_SCRIPT?.trim() ?? '';
   const cle = env.HUMALIS_VERIFICATION_CLE?.trim() ?? '';
-  if (!script && !cle) return undefined;
-  if (!script) throw new Error('HUMALIS_VERIFICATION_CLE est écrite, mais pas HUMALIS_VERIFICATION_SCRIPT (l’adresse https:// du script du fournisseur).');
-  if (!cle) throw new Error('HUMALIS_VERIFICATION_SCRIPT est écrite, mais pas HUMALIS_VERIFICATION_CLE (la clé publique du fournisseur).');
+  const objet = env.HUMALIS_VERIFICATION_OBJET?.trim() ?? '';
+  if (!script && !cle && !objet) return undefined;
+  if (!script) throw new Error('le réglage de la vérification anti-robots est incomplet : il manque HUMALIS_VERIFICATION_SCRIPT (l’adresse https:// du script du fournisseur).');
+  if (!cle) throw new Error('le réglage de la vérification anti-robots est incomplet : il manque HUMALIS_VERIFICATION_CLE (la clé publique du fournisseur).');
+  if (!objet) throw new Error('le réglage de la vérification anti-robots est incomplet : il manque HUMALIS_VERIFICATION_OBJET (le nom de l’objet global que le script du fournisseur pose sur la page ; voir sa documentation).');
+  if (!IDENTIFIANT.test(objet) || NOMS_INTERDITS.has(objet)) throw new Error(`HUMALIS_VERIFICATION_OBJET (« ${objet} ») doit être le nom d’un objet global : des lettres sans accent, des chiffres, « _ » et « $ », sans point ni parenthèse.`);
   let url: URL;
   try {
     url = new URL(script);
@@ -56,7 +66,7 @@ export function lireReglageVerification(env: Record<string, string | undefined>)
     if (lue.protocol !== 'https:' || lue.origin !== o.replace(/\/$/, '')) throw new Error(`HUMALIS_VERIFICATION_ORIGINES : « ${o} » n’est pas une origine https:// seule (https://exemple.fr, sans chemin).`);
     return lue.origin;
   });
-  return { script: url.href, cle, origines };
+  return { script: url.href, cle, objet, origines };
 }
 
 /** Les origines de scripts que la politique des pages du contrôle accepte en plus. */
@@ -86,7 +96,7 @@ export function verifierVerificationHumaine(application: Application, cible: str
   if (lignes.length === 0) return [];
   if (cible === 'web' || cible === 'statique') {
     if (reglage) return [];
-    return [{ gravite: 'avertissement', ligne: lignes[0], message: 'la vérification anti-robots n’est pas réglée : le formulaire ne pourra pas partir. Choisissez un fournisseur et écrivez, avant de compiler, HUMALIS_VERIFICATION_SCRIPT (l’adresse https:// de son script) et HUMALIS_VERIFICATION_CLE (sa clé publique).' }];
+    return [{ gravite: 'avertissement', ligne: lignes[0], message: 'la vérification anti-robots n’est pas réglée : le formulaire ne pourra pas partir. Choisissez un fournisseur et écrivez, avant de compiler, HUMALIS_VERIFICATION_SCRIPT (l’adresse https:// de son script), HUMALIS_VERIFICATION_CLE (sa clé publique) et HUMALIS_VERIFICATION_OBJET (le nom de l’objet que son script pose sur la page).' }];
   }
   // Le serveur, le programme et les cibles C ne produisent pas les pages : rien à dire.
   if (!['apple', 'android', 'windows', 'desktop'].includes(cible)) return [];
@@ -121,7 +131,7 @@ export function verificationDesEntetes(fichiers: Map<string, unknown>, reglage: 
 }
 
 /** L'outil des pages : charge le script du fournisseur une fois, rend le contrôle, garde le jeton, le remet à zéro. */
-export const VERIFICATION_HUMAINE_JS = `const verificationHumaine = { jeton: '', widget: undefined };
+export const VERIFICATION_HUMAINE_JS = `const verificationHumaine = { jeton: '', widget: undefined, objet: '' };
 const scriptsVerification = new Map();
 
 function chargerScriptVerification(adresse) {
@@ -140,12 +150,17 @@ function chargerScriptVerification(adresse) {
   return chargement;
 }
 
-/** L'objet commun du fournisseur, quand il est prêt (quelques secondes au plus après son script). */
-function attendreVerification(faire, essais = 50) {
-  const api = window.grecaptcha;
-  if (api && typeof api.render === 'function') return faire(api);
+/** L'objet du fournisseur (son nom vient du réglage), quand il est prêt (quelques secondes au plus après son script). */
+function objetVerification(nom) {
+  const api = nom && Object.hasOwn(window, nom) ? window[nom] : undefined;
+  return api && typeof api.render === 'function' ? api : undefined;
+}
+
+function attendreVerification(nom, faire, essais = 50) {
+  const api = objetVerification(nom);
+  if (api) return faire(api);
   if (essais <= 0) return faire(undefined);
-  setTimeout(() => attendreVerification(faire, essais - 1), 100);
+  setTimeout(() => attendreVerification(nom, faire, essais - 1), 100);
 }
 
 function activerVerificationHumaine(conteneur) {
@@ -155,8 +170,10 @@ function activerVerificationHumaine(conteneur) {
   verificationHumaine.widget = undefined;
   const script = conteneur.getAttribute('data-script');
   const cle = conteneur.getAttribute('data-cle');
+  const objet = conteneur.getAttribute('data-objet') || '';
+  verificationHumaine.objet = objet;
   // Sans réglage, le contrôle dit déjà qu'il n'est pas réglé : rien ne se charge, le formulaire ne part pas.
-  if (!script || !cle) return;
+  if (!script || !cle || !/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(objet)) return;
   const dire = () => {
     const message = document.createElement('p');
     message.setAttribute('class', 'humalis-verification-message');
@@ -166,7 +183,7 @@ function activerVerificationHumaine(conteneur) {
   };
   const zone = document.createElement('div');
   conteneur.replaceChildren(zone);
-  chargerScriptVerification(script).then(() => attendreVerification((api) => {
+  chargerScriptVerification(script).then(() => attendreVerification(objet, (api) => {
     if (!api) return dire();
     const langue = conteneur.getAttribute('data-langue') || document.documentElement?.lang || undefined;
     try {
@@ -195,7 +212,7 @@ function verificationHumaineFaite() {
 /** Après un envoi : un jeton ne sert qu'une fois ; le contrôle est à refaire. */
 function reinitialiserVerificationHumaine() {
   verificationHumaine.jeton = '';
-  const api = window.grecaptcha;
+  const api = objetVerification(verificationHumaine.objet);
   if (verificationHumaine.widget !== undefined && api && typeof api.reset === 'function') {
     try { api.reset(verificationHumaine.widget); } catch {}
   }

@@ -39,7 +39,7 @@ const CONTACT = [
   '',
 ].join('\n');
 
-const REGLAGE = { script: 'https://verification.exemple.fr/api.js?compat=1', cle: 'cle-publique-essai', origines: [] as string[] };
+const REGLAGE = { script: 'https://verification.exemple.fr/api.js?compat=1', cle: 'cle-publique-essai', objet: 'verificateur', origines: [] as string[] };
 const options = { nom: 'contact', source: 'contact.humalis' };
 const erreursDe = (source: string) => compiler(source).diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message);
 
@@ -74,6 +74,7 @@ describe('verification humaine : le web et le site statique', () => {
     expect(tout).toContain('data-humalis-verification');
     expect(tout).toContain('data-script="https://verification.exemple.fr/api.js?compat=1"');
     expect(tout).toContain('data-cle="cle-publique-essai"');
+    expect(tout).toContain('data-objet="verificateur"');
     expect(tout).toContain('activerVerificationHumaine(');
     expect(tout).toMatch(/if \(!verificationHumaineFaite\(\)\)/);
     expect(tout).toMatch(/finally \{[\s\S]*reinitialiserVerificationHumaine\(\);/);
@@ -112,24 +113,35 @@ describe('verification humaine : le web et le site statique', () => {
 
   it('le réglage se lit dans l\'environnement : une adresse https, une clé', () => {
     expect(lireReglageVerification({})).toBeUndefined();
-    expect(lireReglageVerification({ HUMALIS_VERIFICATION_SCRIPT: 'https://v.exemple.fr/api.js', HUMALIS_VERIFICATION_CLE: 'abc' })).toEqual({ script: 'https://v.exemple.fr/api.js', cle: 'abc', origines: [] });
-    expect(lireReglageVerification({ HUMALIS_VERIFICATION_SCRIPT: 'https://v.exemple.fr/api.js', HUMALIS_VERIFICATION_CLE: 'abc', HUMALIS_VERIFICATION_ORIGINES: 'https://a.exemple.fr, https://b.exemple.fr' })!.origines).toEqual(['https://a.exemple.fr', 'https://b.exemple.fr']);
-    expect(() => lireReglageVerification({ HUMALIS_VERIFICATION_SCRIPT: 'http://v.exemple.fr/api.js', HUMALIS_VERIFICATION_CLE: 'abc' })).toThrow(/https:\/\//);
-    expect(() => lireReglageVerification({ HUMALIS_VERIFICATION_SCRIPT: 'https://v.exemple.fr/api.js' })).toThrow(/HUMALIS_VERIFICATION_CLE/);
-    expect(() => lireReglageVerification({ HUMALIS_VERIFICATION_SCRIPT: 'https://v.exemple.fr/api.js', HUMALIS_VERIFICATION_CLE: 'a"b' })).toThrow(/clé/);
-    expect(() => lireReglageVerification({ HUMALIS_VERIFICATION_SCRIPT: 'https://v.exemple.fr/api.js', HUMALIS_VERIFICATION_CLE: 'abc', HUMALIS_VERIFICATION_ORIGINES: 'javascript:x' })).toThrow(/origine/);
+    const base = { HUMALIS_VERIFICATION_SCRIPT: 'https://v.exemple.fr/api.js', HUMALIS_VERIFICATION_CLE: 'abc', HUMALIS_VERIFICATION_OBJET: 'verificateur' };
+    expect(lireReglageVerification(base)).toEqual({ script: 'https://v.exemple.fr/api.js', cle: 'abc', objet: 'verificateur', origines: [] });
+    expect(lireReglageVerification({ ...base, HUMALIS_VERIFICATION_ORIGINES: 'https://a.exemple.fr, https://b.exemple.fr' })!.origines).toEqual(['https://a.exemple.fr', 'https://b.exemple.fr']);
+    expect(() => lireReglageVerification({ ...base, HUMALIS_VERIFICATION_SCRIPT: 'http://v.exemple.fr/api.js' })).toThrow(/https:\/\//);
+    expect(() => lireReglageVerification({ HUMALIS_VERIFICATION_SCRIPT: 'https://v.exemple.fr/api.js', HUMALIS_VERIFICATION_OBJET: 'verificateur' })).toThrow(/HUMALIS_VERIFICATION_CLE/);
+    expect(() => lireReglageVerification({ ...base, HUMALIS_VERIFICATION_CLE: 'a"b' })).toThrow(/clé/);
+    expect(() => lireReglageVerification({ ...base, HUMALIS_VERIFICATION_ORIGINES: 'javascript:x' })).toThrow(/origine/);
+  });
+
+  it('le nom de l\'objet du fournisseur se règle aussi : exigé, et un simple identifiant, jamais du code', () => {
+    const base = { HUMALIS_VERIFICATION_SCRIPT: 'https://v.exemple.fr/api.js', HUMALIS_VERIFICATION_CLE: 'abc' };
+    expect(() => lireReglageVerification(base)).toThrow(/HUMALIS_VERIFICATION_OBJET/);
+    expect(() => lireReglageVerification({ HUMALIS_VERIFICATION_OBJET: 'verificateur' })).toThrow(/HUMALIS_VERIFICATION_SCRIPT/);
+    for (const mauvais of ['alert(1)', 'a.b', 'window["x"]', '1verif', 'mon objet', '__proto__', 'constructor']) {
+      expect(() => lireReglageVerification({ ...base, HUMALIS_VERIFICATION_OBJET: mauvais }), mauvais).toThrow(/HUMALIS_VERIFICATION_OBJET/);
+    }
+    expect(lireReglageVerification({ ...base, HUMALIS_VERIFICATION_OBJET: '$verif_2' })!.objet).toBe('$verif_2');
   });
 });
 
 describe('verification humaine : dans la page', () => {
   /** Un faux navigateur : le conteneur, le script ajouté, et l'objet commun que pose le fournisseur. */
-  function navigateur(reglage = true) {
+  function navigateur(reglage = true, objet = 'verificateur') {
     const ajoutes: { src: string; charge?: () => void }[] = [];
     const rendus: { element: unknown; options: Record<string, (j?: string) => void> & { sitekey: string } }[] = [];
     const remises: unknown[] = [];
     const fenetre: Record<string, unknown> = {};
     const conteneur = {
-      attributs: { 'data-humalis-verification': 'oui', ...(reglage ? { 'data-script': 'https://v.exemple.fr/api.js', 'data-cle': 'cle' } : {}), 'data-langue': 'fr' } as Record<string, string>,
+      attributs: { 'data-humalis-verification': 'oui', ...(reglage ? { 'data-script': 'https://v.exemple.fr/api.js', 'data-cle': 'cle', 'data-objet': objet } : {}), 'data-langue': 'fr' } as Record<string, string>,
       enfants: [] as unknown[],
       texte: '',
       getAttribute(nom: string) { return this.attributs[nom] ?? null; },
@@ -148,7 +160,7 @@ describe('verification humaine : dans la page', () => {
     };
     const outils = new Function('window', 'document', `${VERIFICATION_HUMAINE_JS}\nreturn { activerVerificationHumaine, jetonVerificationHumaine, verificationHumaineFaite, reinitialiserVerificationHumaine };`)(fenetre, document) as Record<string, (...a: unknown[]) => unknown>;
     const fournisseur = () => {
-      fenetre.grecaptcha = { render: (element: unknown, o: typeof rendus[number]['options']) => { rendus.push({ element, options: o }); return 7; }, reset: (id: unknown) => remises.push(id) };
+      fenetre.verificateur = { render: (element: unknown, o: typeof rendus[number]['options']) => { rendus.push({ element, options: o }); return 7; }, reset: (id: unknown) => remises.push(id) };
     };
     return { outils, conteneur, ajoutes, rendus, remises, fournisseur };
   }
@@ -179,6 +191,16 @@ describe('verification humaine : dans la page', () => {
     const n = navigateur(false);
     n.outils.activerVerificationHumaine(n.conteneur);
     expect(n.ajoutes).toHaveLength(0);
+    expect(n.outils.verificationHumaineFaite()).toBe(false);
+  });
+
+  it('l\'objet lu est celui du réglage : un autre nom ne trouve rien, et le contrôle le dit', async () => {
+    const n = navigateur(true, 'autre_objet');
+    n.outils.activerVerificationHumaine(n.conteneur);
+    n.fournisseur();
+    n.ajoutes[0].charge!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(n.rendus).toHaveLength(0);
     expect(n.outils.verificationHumaineFaite()).toBe(false);
   });
 

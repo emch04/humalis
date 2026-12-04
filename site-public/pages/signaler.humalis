@@ -1,6 +1,6 @@
 # Signaler un problème : la page et son formulaire. Le service qui reçoit (à l'adresse du site, /api/signaler) vérifie
 # le jeton du contrôle anti-robots, limite les envois, puis transmet le signalement par e-mail. Le fournisseur du
-# contrôle se règle au moment de compiler (HUMALIS_VERIFICATION_SCRIPT et HUMALIS_VERIFICATION_CLE).
+# contrôle se règle au moment de compiler (HUMALIS_VERIFICATION_SCRIPT, HUMALIS_VERIFICATION_CLE et HUMALIS_VERIFICATION_OBJET).
 
 source "signalement" :
     adresse "https://humalis.dev"

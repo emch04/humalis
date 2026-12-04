@@ -404,7 +404,7 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
     concept: 'element.verificationHumaine',
     contextes: ['miseEnPage'],
     cibles: {
-      web: t('le contrôle anti-robots du fournisseur choisi au déploiement (HUMALIS_VERIFICATION_SCRIPT, _CLE)'),
+      web: t('le contrôle anti-robots du fournisseur choisi au déploiement (HUMALIS_VERIFICATION_SCRIPT, _CLE, _OBJET)'),
       desktop: null,
       serveur: t('« … peut creer … avec verification humaine » : jeton vérifié par le pack de sécurité (HUMALIS_VERIFICATION_ADRESSE, _SECRET, _DOMAINES)'),
       statique: t('le contrôle anti-robots du fournisseur choisi au déploiement'),

@@ -200,7 +200,7 @@ export function arbreWidget(genre: GenreWidget, a: AideWidget): Enfant {
         ['data-humalis-verification', 'oui'],
         ['role', 'group'],
         ['aria-label', TEXTES_VERIFICATION.nom],
-        ...(a.verification ? ([['data-script', a.verification.script], ['data-cle', a.verification.cle]] as [string, Attr][]) : []),
+        ...(a.verification ? ([['data-script', a.verification.script], ['data-cle', a.verification.cle], ['data-objet', a.verification.objet]] as [string, Attr][]) : []),
         ['data-indisponible', message(TEXTES_VERIFICATION.indisponible)],
       ], ...(a.verification ? [] : [n('p', [['class', 'humalis-verification-message']], typeof nonReglee === 'string' ? { texte: nonReglee } : nonReglee)]));
     }
