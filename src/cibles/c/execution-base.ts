@@ -182,14 +182,33 @@ static void h_garder_objet(HObjet *o) {
 #endif
 }
 
+static H_PAR_FIL HObjet **h_liberer_file = NULL;
+static H_PAR_FIL size_t h_liberer_nombre = 0, h_liberer_capacite = 0;
+static H_PAR_FIL bool h_en_liberation = false;
+
+static void h_liberer_objet(HObjet *o);
+
 static void h_lacher_objet(HObjet *o) {
 #ifdef H_FILS
   if (__atomic_load_n(&o->references, __ATOMIC_RELAXED) == H_IMMORTEL) return;
-  if (__atomic_sub_fetch(&o->references, 1, __ATOMIC_ACQ_REL) == 0) h_liberer_objet(o);
+  if (__atomic_sub_fetch(&o->references, 1, __ATOMIC_ACQ_REL) == 0) {
 #else
   if (o->references == H_IMMORTEL) return;
-  if (--o->references == 0) h_liberer_objet(o);
+  if (--o->references == 0) {
 #endif
+    if (h_en_liberation) {
+      if (h_liberer_nombre == h_liberer_capacite) {
+        h_liberer_capacite = h_liberer_capacite ? h_liberer_capacite * 2 : 64;
+        h_liberer_file = h_agrandir(h_liberer_file, h_liberer_capacite * sizeof *h_liberer_file);
+      }
+      h_liberer_file[h_liberer_nombre++] = o;
+      return;
+    }
+    h_en_liberation = true;
+    h_liberer_objet(o);
+    while (h_liberer_nombre > 0) h_liberer_objet(h_liberer_file[--h_liberer_nombre]);
+    h_en_liberation = false;
+  }
 }
 
 void h_garder(HValeur v) {
@@ -625,6 +644,9 @@ static void h_memoire_du_fil_liberer(void) {
   free(h_zone_objets);
   h_zone_objets = NULL;
   h_zone_capacite = 0;
+  free(h_liberer_file);
+  h_liberer_file = NULL;
+  h_liberer_nombre = h_liberer_capacite = 0;
   h_petits_liberer();
 }
 

@@ -47,9 +47,48 @@ static HValeur h_liste_copie(HListe *source) {
 
 /* ─── Les dictionnaires et les fiches ─────────────────────────────────── */
 
+#ifdef H_FILS
+static pthread_once_t h_graine_init = PTHREAD_ONCE_INIT;
+#else
+static bool h_graine_prete = false;
+#endif
+static uint64_t h_graine_val = 0;
+
+static void h_init_graine(void) {
+  uint64_t g = 14695981039346656037ULL ^ (uint64_t)(uintptr_t)&h_graine_val ^ ((uint64_t)clock() * 0x9E3779B97F4A7C15ULL);
+#if !defined(H_SANS_SYSTEME) && !defined(H_CARTE)
+  struct timespec ts;
+  if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+    g ^= ((uint64_t)ts.tv_sec << 24) ^ (uint64_t)ts.tv_nsec ^ ((uint64_t)getpid() << 16);
+  }
+  FILE *alea = fopen("/dev/urandom", "rb");
+  if (alea) {
+    uint64_t brut = 0;
+    if (fread(&brut, sizeof brut, 1, alea) == 1) g ^= brut;
+    fclose(alea);
+  }
+#endif
+  g ^= g >> 33; g *= 0xff51afd7ed558ccdULL; g ^= g >> 33;
+  h_graine_val = g ? g : 0x9E3779B97F4A7C15ULL;
+}
+
+static uint64_t h_graine(void) {
+#ifdef H_FILS
+  pthread_once(&h_graine_init, h_init_graine);
+#else
+  if (!h_graine_prete) { h_init_graine(); h_graine_prete = true; }
+#endif
+  return h_graine_val;
+}
+
 static size_t h_hacher(const char *s, size_t n) {
-  uint64_t h = 1469598103934665603ULL;
+  uint64_t h = h_graine();
   for (size_t i = 0; i < n; i++) { h ^= (unsigned char)s[i]; h *= 1099511628211ULL; }
+  h ^= h >> 33;
+  h *= 0xff51afd7ed558ccdULL;
+  h ^= h >> 33;
+  h *= 0xc4ceb9fe1a85ec53ULL;
+  h ^= h >> 33;
   return (size_t)h;
 }
 
@@ -198,18 +237,34 @@ static bool h_cle_indice(const HTexte *k, uint64_t *valeur) {
   return true;
 }
 
+typedef struct { uint64_t v; size_t i; } HOrdreIndice;
+
 /** L'ordre des clés d'un objet JavaScript : les indices d'abord (croissants), puis les autres dans leur ordre. */
 static size_t *h_ordre_js(HDico *d, const size_t *depart) {
-  size_t *ordre = h_bloc((d->nombre ? d->nombre : 1) * sizeof *ordre);
+  size_t cap = d->nombre ? d->nombre : 1;
+  size_t *ordre = h_bloc(cap * sizeof *ordre);
+  HOrdreIndice *indices = h_bloc(cap * sizeof *indices);
   size_t n = 0;
-  uint64_t v, w;
+  uint64_t v;
   for (size_t a = 0; a < d->nombre; a++) {
     size_t i = depart ? depart[a] : a;
     if (!h_cle_indice(d->cles[i], &v)) continue;
-    size_t p = n++;
-    while (p > 0 && h_cle_indice(d->cles[ordre[p - 1]], &w) && w > v) { ordre[p] = ordre[p - 1]; p--; }
-    ordre[p] = i;
+    indices[n++] = (HOrdreIndice){ v, i };
   }
+  if (n > 1) {
+    HOrdreIndice *aide = h_bloc(n * sizeof *aide);
+    for (size_t largeur = 1; largeur < n; largeur *= 2) {
+      for (size_t g = 0; g < n; g += 2 * largeur) {
+        size_t m = g + largeur < n ? g + largeur : n, f = g + 2 * largeur < n ? g + 2 * largeur : n;
+        size_t i = g, j = m, k = g;
+        while (i < m && j < f) aide[k++] = indices[j].v < indices[i].v ? indices[j++] : indices[i++];
+        while (i < m) aide[k++] = indices[i++];
+        while (j < f) aide[k++] = indices[j++];
+      }
+      memcpy(indices, aide, n * sizeof *indices);
+    }
+  }
+  for (size_t a = 0; a < n; a++) ordre[a] = indices[a].i;
   for (size_t a = 0; a < d->nombre; a++) {
     size_t i = depart ? depart[a] : a;
     if (!h_cle_indice(d->cles[i], &v)) ordre[n++] = i;

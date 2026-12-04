@@ -419,8 +419,8 @@ class Hscene3dHumalis(val formes: List<Forme3dJeu>) {
             if (octets.size < 12 || String(octets, 0, 4) != "HSCN") return null
             val b = ByteBuffer.wrap(octets).order(ByteOrder.LITTLE_ENDIAN)
             val longueur = b.getInt(8)
-            if (longueur <= 0 || 12 + longueur > octets.size) return null
-            val root = org.json.JSONObject(String(octets, 12, longueur, Charsets.UTF_8))
+            if (longueur <= 0 || longueur > octets.size - 12) return null
+            val root = try { org.json.JSONObject(String(octets, 12, longueur, Charsets.UTF_8)) } catch (_: Exception) { return null }
             val tab = root.optJSONArray("formes") ?: return null
             val out = ArrayList<Forme3dJeu>(tab.length())
             for (idx in 0 until tab.length()) {
@@ -620,21 +620,26 @@ class Terrain3dHumalis(
             if (octets.size < 12 || String(octets, 0, 4) != "HTER") return null
             val b = ByteBuffer.wrap(octets).order(ByteOrder.LITTLE_ENDIAN)
             val longueur = b.getInt(8)
-            if (longueur <= 0 || 12 + longueur > octets.size) return null
-            val json = org.json.JSONObject(String(octets, 12, longueur, Charsets.UTF_8))
+            if (longueur <= 0 || longueur > octets.size - 12) return null
+            val json = try { org.json.JSONObject(String(octets, 12, longueur, Charsets.UTF_8)) } catch (_: Exception) { return null }
             val debut = 12 + longueur
+            var invalide = false
             fun f32(a: org.json.JSONArray?): FloatArray {
-                if (a == null || a.length() < 2) return FloatArray(0)
-                val off = debut + a.getInt(0)
+                if (a == null || a.length() < 2) { invalide = true; return FloatArray(0) }
+                val rel = a.getInt(0)
                 val cnt = a.getInt(1)
-                if (off < 0 || cnt < 0 || off + cnt * 4 > octets.size) return FloatArray(0)
+                if (rel < 0 || cnt < 0 || rel > octets.size - debut || cnt.toLong() * 4L > (octets.size - debut - rel).toLong()) {
+                    invalide = true
+                    return FloatArray(0)
+                }
+                val off = debut + rel
                 return FloatArray(cnt) { b.getFloat(off + it * 4) }
             }
             val cols = json.optInt("colonnes", 0)
             val ligs = json.optInt("lignes", 0)
             val h = f32(json.optJSONArray("hauteurs"))
             val norm = f32(json.optJSONArray("normales"))
-            if (cols < 2 || ligs < 2 || h.size < cols * ligs || norm.size < cols * ligs * 3) return null
+            if (invalide || cols < 2 || cols > 8192 || ligs < 2 || ligs > 8192 || h.size < cols * ligs || norm.size < cols * ligs * 3) return null
             return Terrain3dHumalis(
                 cols,
                 ligs,
@@ -643,7 +648,7 @@ class Terrain3dHumalis(
                 json.optDouble("largeurDefaut", 100.0),
                 json.optDouble("profondeurDefaut", 100.0),
                 json.optDouble("hauteurDefaut", 20.0),
-                max(4, json.optInt("tailleTuile", 16)),
+                min(512, max(4, json.optInt("tailleTuile", 16))),
             )
         }
     }
@@ -799,8 +804,35 @@ class Ciel3dHumalis(val fond: Int, val reflets: Int, val horizon: FloatArray, va
             if (octets.size < 12 || String(octets, 0, 4) != "HCIE") return null
             val b = ByteBuffer.wrap(octets).order(ByteOrder.LITTLE_ENDIAN)
             val len = b.getInt(8)
-            val json = org.json.JSONObject(String(octets, 12, len, Charsets.UTF_8))
+            if (len <= 0 || len > octets.size - 12) return null
+            val json = try { org.json.JSONObject(String(octets, 12, len, Charsets.UTF_8)) } catch (_: Exception) { return null }
             val debut = 12 + len
+            val fArr = json.optJSONArray("fond") ?: return null
+            val rArr = json.optJSONArray("reflets") ?: return null
+            val tailleFond = json.optInt("tailleFond", 0)
+            val tailleReflets = json.optInt("tailleReflets", 0)
+            val hArr = json.optJSONArray("horizon") ?: return null
+            val aArr = json.optJSONArray("ambiante") ?: return null
+            if (tailleFond < 1 || tailleFond > 4096 || tailleReflets < 1 || tailleReflets > 4096 ||
+                fArr.length() < 2 || rArr.length() < 1 || rArr.length() > 16 ||
+                hArr.length() < 3 || aArr.length() < 3) return null
+            val fondNiv = listOf(fArr.getInt(0) to fArr.getInt(1))
+            val refNiv = (0 until rArr.length()).map { i ->
+                val e = rArr.optJSONArray(i) ?: return null
+                if (e.length() < 2) return null
+                e.getInt(0) to e.getInt(1)
+            }
+            fun verifierNiveaux(niveaux: List<Pair<Int, Int>>, tailleBase: Int): Boolean {
+                niveaux.forEachIndexed { mip, (off, nOct) ->
+                    val sz = max(1, tailleBase shr mip)
+                    val pas = sz.toLong() * sz.toLong() * 4L
+                    if (off < 0 || nOct < 0 || off > octets.size - debut ||
+                        6L * pas > (octets.size - debut - off).toLong() ||
+                        nOct > octets.size - debut - off) return false
+                }
+                return true
+            }
+            if (!verifierNiveaux(fondNiv, tailleFond) || !verifierNiveaux(refNiv, tailleReflets)) return null
             fun creerCube(niveaux: List<Pair<Int, Int>>, tailleBase: Int): Int {
                 val t = IntArray(1); GLES30.glGenTextures(1, t, 0)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, t[0])
@@ -820,12 +852,8 @@ class Ciel3dHumalis(val fond: Int, val reflets: Int, val horizon: FloatArray, va
                 GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
                 return t[0]
             }
-            val fArr = json.getJSONArray("fond")
-            val rArr = json.getJSONArray("reflets")
-            val refNiv = (0 until rArr.length()).map { i -> val e = rArr.getJSONArray(i); e.getInt(0) to e.getInt(1) }
-            val fondTex = creerCube(listOf(fArr.getInt(0) to fArr.getInt(1)), json.getInt("tailleFond"))
-            val refTex = creerCube(refNiv, json.getInt("tailleReflets"))
-            val hArr = json.getJSONArray("horizon"); val aArr = json.getJSONArray("ambiante")
+            val fondTex = creerCube(fondNiv, tailleFond)
+            val refTex = creerCube(refNiv, tailleReflets)
             return Ciel3dHumalis(
                 fondTex, refTex,
                 floatArrayOf(hArr.getDouble(0).toFloat(), hArr.getDouble(1).toFloat(), hArr.getDouble(2).toFloat()),
@@ -898,17 +926,24 @@ class Modele3dHumalis(octets: ByteArray) {
         val b = ByteBuffer.wrap(octets).order(ByteOrder.LITTLE_ENDIAN)
         if (octets.size < 12 || String(octets, 0, 4) != "HMOD") throw IllegalArgumentException("ce n’est pas un modèle converti par Humalis")
         val longueur = b.getInt(8)
-        val json = org.json.JSONObject(String(octets, 12, longueur, Charsets.UTF_8))
+        if (longueur <= 0 || longueur > octets.size - 12) throw IllegalArgumentException("en-tête de modèle HMOD tronqué")
+        val json = try { org.json.JSONObject(String(octets, 12, longueur, Charsets.UTF_8)) } catch (_: Exception) { throw IllegalArgumentException("métadonnées de modèle HMOD invalides") }
         val debut = 12 + longueur
-        fun f(a: org.json.JSONArray?): FloatArray { if (a == null) return FloatArray(0); val o = debut + a.getInt(0); return FloatArray(a.getInt(1)) { b.getFloat(o + it * 4) } }
-        fun e(a: org.json.JSONArray?): IntArray { if (a == null) return IntArray(0); val o = debut + a.getInt(0); return IntArray(a.getInt(1)) { b.getInt(o + it * 4) } }
+        fun verifierBornes(o: Int, cnt: Int, tailleElt: Long): Int {
+            if (o < 0 || cnt < 0 || o > octets.size - debut || cnt.toLong() * tailleElt > (octets.size - debut - o).toLong()) {
+                throw IllegalArgumentException("tranche binaire HMOD hors limites")
+            }
+            return debut + o
+        }
+        fun f(a: org.json.JSONArray?): FloatArray { if (a == null) return FloatArray(0); if (a.length() < 2) throw IllegalArgumentException("tranche flottante HMOD invalide"); val off = verifierBornes(a.getInt(0), a.getInt(1), 4L); return FloatArray(a.getInt(1)) { b.getFloat(off + it * 4) } }
+        fun e(a: org.json.JSONArray?): IntArray { if (a == null) return IntArray(0); if (a.length() < 2) throw IllegalArgumentException("tranche entière HMOD invalide"); val off = verifierBornes(a.getInt(0), a.getInt(1), 4L); return IntArray(a.getInt(1)) { b.getInt(off + it * 4) } }
         fun d(a: org.json.JSONArray?, defaut: FloatArray) = if (a == null) defaut else FloatArray(a.length()) { a.getDouble(it).toFloat() }
         val ms = json.getJSONArray("maillages")
         primitives = (0 until ms.length()).map { i -> val l = ms.getJSONArray(i); (0 until l.length()).map { k -> val p = l.getJSONObject(k)
             Primitive(f(p.optJSONArray("positions")), f(p.optJSONArray("normales")), f(p.optJSONArray("uvs")), e(p.optJSONArray("indices")), p.optJSONArray("articulations")?.let { f(it) }, p.optJSONArray("poids")?.let { f(it) }, p.optInt("materiau", -1), p.optJSONArray("uvs2")?.let { f(it) }) } } // @!vent
             Primitive(f(p.optJSONArray("positions")), f(p.optJSONArray("normales")), f(p.optJSONArray("uvs")), e(p.optJSONArray("indices")), p.optJSONArray("articulations")?.let { f(it) }, p.optJSONArray("poids")?.let { f(it) }, p.optInt("materiau", -1), p.optJSONArray("uvs2")?.let { f(it) }, p.optJSONArray("plie")?.let { f(it) }) } } // @vent
         val mats = json.getJSONArray("materiaux")
-        materiaux = (0 until mats.length()).map { val m = mats.getJSONObject(it); Materiau(d(m.optJSONArray("couleur"), floatArrayOf(1f, 1f, 1f, 1f)), m.optDouble("metal", 1.0).toFloat(), m.optDouble("rugosite", 1.0).toFloat(), if (m.has("texture")) m.getInt("texture") else null, if (m.has("relief")) m.getInt("relief") else null, if (m.has("carteRugosite")) m.getInt("carteRugosite") else null) }
+        materiaux = (0 until mats.length()).map { val m = mats.getJSONObject(it); val coul = d(m.optJSONArray("couleur"), floatArrayOf(1f, 1f, 1f, 1f)); if (coul.size < 4) throw IllegalArgumentException("couleur HMOD invalide"); Materiau(coul, m.optDouble("metal", 1.0).toFloat(), m.optDouble("rugosite", 1.0).toFloat(), if (m.has("texture")) m.getInt("texture") else null, if (m.has("relief")) m.getInt("relief") else null, if (m.has("carteRugosite")) m.getInt("carteRugosite") else null) }
         val champsMatiere = listOf("lueur", "textureLueur", "occlusion", "alpha", "doubleFace", "transformations", "uv2")
         matieres = (0 until mats.length()).map { val m = mats.getJSONObject(it)
             if (champsMatiere.none { c -> m.has(c) }) null else {
@@ -923,19 +958,43 @@ class Modele3dHumalis(octets: ByteArray) {
         fines = (0 until mats.length()).map { val m = mats.getJSONObject(it)
             if (!m.has("vernis") && !m.has("velours") && !m.has("translucidite") && !m.has("refraction")) null else {
                 val teinte = d(m.optJSONArray("couleurVelours"), floatArrayOf(0f, 0f, 0f))
+                if (teinte.size < 3) throw IllegalArgumentException("couleurVelours HMOD invalide")
                 // f2.z : la transmission du modèle (palier R4c), que le moteur lit pour en faire un transparent.
                 finesDe(m.optDouble("vernis", 0.0).toFloat(), m.optDouble("rugositeVernis", ${RUGOSITE_VERNIS}).toFloat(), teinte, m.optDouble("rugositeVelours", m.optDouble("rugosite", 0.5)).toFloat(), m.optDouble("translucidite", 0.0).toFloat(), m.optDouble("epaisseur", 0.1).toFloat(), m.optDouble("refraction", 1.5).toFloat()).also { it[10] = m.optDouble("transparence", 0.0).toFloat() }
             }
         }
         // @fines:fin
         val ims = json.getJSONArray("images")
-        images = (0 until ims.length()).map { val im = ims.getJSONObject(it); octets.copyOfRange(debut + im.getInt("debut"), debut + im.getInt("debut") + im.getInt("longueur")) }
+        images = (0 until ims.length()).map { val im = ims.getJSONObject(it); val o = im.getInt("debut"); val l = im.getInt("longueur"); val absO = verifierBornes(o, l, 1L); octets.copyOfRange(absO, absO + l) }
         val ns = json.getJSONArray("noeuds")
         noeuds = (0 until ns.length()).map { val n = ns.getJSONObject(it)
             val enf = n.optJSONArray("enfants")
-            Noeud(IntArray(enf?.length() ?: 0) { k -> enf!!.getInt(k) }, n.optJSONArray("m")?.let { a -> d(a, IDENTITE) }, d(n.optJSONArray("t"), floatArrayOf(0f, 0f, 0f)), d(n.optJSONArray("r"), floatArrayOf(0f, 0f, 0f, 1f)), d(n.optJSONArray("s"), floatArrayOf(1f, 1f, 1f)), if (n.has("maillage")) n.getInt("maillage") else null, if (n.has("peau")) n.getInt("peau") else null) }
+            val mat = n.optJSONArray("m")?.let { a -> d(a, IDENTITE) }
+            val tr = d(n.optJSONArray("t"), floatArrayOf(0f, 0f, 0f))
+            val rt = d(n.optJSONArray("r"), floatArrayOf(0f, 0f, 0f, 1f))
+            val sc = d(n.optJSONArray("s"), floatArrayOf(1f, 1f, 1f))
+            if ((mat != null && mat.size < 16) || tr.size < 3 || rt.size < 4 || sc.size < 3) throw IllegalArgumentException("nœud HMOD invalide")
+            Noeud(IntArray(enf?.length() ?: 0) { k -> enf!!.getInt(k) }, mat, tr, rt, sc, if (n.has("maillage")) n.getInt("maillage") else null, if (n.has("peau")) n.getInt("peau") else null) }
         val rs = json.getJSONArray("racines")
         racines = IntArray(rs.length()) { rs.getInt(it) }
+        val etatNoeud = ByteArray(noeuds.size)
+        val pile = ArrayList<Pair<Int, Boolean>>()
+        for (r in racines) {
+            if (r < 0 || r >= noeuds.size) throw IllegalArgumentException("racine de nœud HMOD invalide")
+            if (etatNoeud[r].toInt() == 0) pile.add(r to false)
+            while (pile.isNotEmpty()) {
+                val (idx, sortie) = pile.removeAt(pile.size - 1)
+                if (sortie) { etatNoeud[idx] = 2; continue }
+                if (etatNoeud[idx].toInt() == 1) throw IllegalArgumentException("hiérarchie de nœuds HMOD cyclique")
+                if (etatNoeud[idx].toInt() != 0) continue
+                etatNoeud[idx] = 1
+                pile.add(idx to true)
+                for (enf in noeuds[idx].enfants) {
+                    if (enf < 0 || enf >= noeuds.size || etatNoeud[enf].toInt() == 1) throw IllegalArgumentException("lien de nœud HMOD invalide")
+                    if (etatNoeud[enf].toInt() == 0) pile.add(enf to false)
+                }
+            }
+        }
         val ps = json.getJSONArray("peaux")
         peaux = (0 until ps.length()).map { val p = ps.getJSONObject(it); val a = p.getJSONArray("articulations"); IntArray(a.length()) { k -> a.getInt(k) } to f(p.getJSONArray("inverses")) }
         val an = json.getJSONArray("animations")
@@ -967,8 +1026,9 @@ class Modele3dHumalis(octets: ByteArray) {
         val indices = ArrayList<Int>()
         for ((i, noeud) in noeuds.withIndex()) {
             val maillage = noeud.maillage ?: continue
-            if (maillage >= primitives.size) continue
+            if (maillage < 0 || maillage >= primitives.size) continue
             val m = if (noeud.peau != null) IDENTITE else mondes[i]
+            if (m.size < 16) continue
             for (p in primitives[maillage]) {
                 val base = points.size / 3
                 var v = 0
@@ -1021,7 +1081,7 @@ class Modele3dHumalis(octets: ByteArray) {
                 min(piste.duree, max(0f, tempsLocal))
             }
             for (c in piste.canaux) {
-                if (c.noeud >= locaux.size || locaux[c.noeud].m != null || c.T.isEmpty()) continue
+                if (c.noeud < 0 || c.noeud >= locaux.size || locaux[c.noeud].m != null || c.T.isEmpty()) continue
                 val k = if (c.chemin == "r") 4 else 3
                 var i = 0; var j = 0; var frac = 0f
                 if (t <= c.T[0]) {
@@ -1033,6 +1093,7 @@ class Modele3dHumalis(octets: ByteArray) {
                     j = min(i + 1, c.T.size - 1)
                     frac = if (c.T[j] > c.T[i] && !c.marche) min(1f, max(0f, (t - c.T[i]) / (c.T[j] - c.T[i]))) else 0f
                 }
+                if (j * k + k > c.V.size || i * k + k > c.V.size) continue
                 val vA = c.V.copyOfRange(i * k, i * k + k)
                 val vB = c.V.copyOfRange(j * k, j * k + k)
                 if (k == 4) {
@@ -1062,12 +1123,20 @@ class Modele3dHumalis(octets: ByteArray) {
 
     fun matricesMondes(locaux: List<PoseLocale>): Array<FloatArray> {
         val mondes = Array(noeuds.size) { IDENTITE }
-        fun visiter(i: Int, parent: FloatArray) {
+        val visites = BooleanArray(noeuds.size)
+        val pile = ArrayList<Pair<Int, FloatArray>>()
+        for (r in racines) if (r >= 0 && r < noeuds.size) pile.add(r to IDENTITE)
+        while (pile.isNotEmpty()) {
+            val (i, parent) = pile.removeAt(pile.size - 1)
+            if (visites[i]) continue
+            visites[i] = true
             val l = locaux[i]
-            mondes[i] = multiplier(parent, l.m ?: depuisTRS(l.t, l.r, l.s))
-            for (e in noeuds[i].enfants) visiter(e, mondes[i])
+            val m = multiplier(parent, l.m ?: depuisTRS(l.t, l.r, l.s))
+            mondes[i] = m
+            for (e in noeuds[i].enfants) {
+                if (e >= 0 && e < noeuds.size && !visites[e]) pile.add(e to m)
+            }
         }
-        for (r in racines) visiter(r, IDENTITE)
         return mondes
     }
 

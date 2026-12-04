@@ -333,9 +333,10 @@ public sealed class ChaineRealisteHumalis : IDisposable
                 var o = Medias.Adresse(nom2) is Uri u ? File.ReadAllBytes(u.LocalPath) : null;
                 if (o is not null && o.Length >= 12 && o[0] == 0x48 && o[1] == 0x4C && o[2] == 0x55 && o[3] == 0x54)
                 {
-                    var taille = (int)BitConverter.ToUInt32(o, 8);
-                    if (o.Length >= 12 + taille * taille * taille * 4)
+                    var tailleU = BitConverter.ToUInt32(o, 8);
+                    if (tailleU >= 2 && tailleU <= 256 && o.Length - 12 >= (int)tailleU * (int)tailleU * (int)tailleU * 4)
                     {
+                        var taille = (int)tailleU;
                         etalonnage.Dispose();
                         etalonnage = Table(taille, o, 12);
                         tailleEtalonnage = taille;

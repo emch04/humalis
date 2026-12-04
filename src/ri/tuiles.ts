@@ -77,17 +77,22 @@ function cartesNommees(application: Application): Map<string, { ligne: number; c
   return cartes;
 }
 
+function nomCouche(couche: Record<string, unknown>): string {
+  return typeof couche.name === 'string' && couche.name.trim() !== '' ? couche.name : 'sans nom';
+}
+
 /** Les numéros d'une couche : un tableau (Tiled par défaut) ou du base 64 sans compression. */
 function numerosDe(couche: Record<string, unknown>, nomCarte: string): number[] {
+  const etiquette = nomCouche(couche);
   if (Array.isArray(couche.data)) return couche.data.map((n) => Number(n) || 0);
   if (typeof couche.data === 'string' && couche.encoding === 'base64') {
-    if (couche.compression) throw new Error(`la couche « ${couche.name} » de « ${nomCarte} » est compressée (${couche.compression}) : dans Tiled, réglez la carte sur « Format de calque : CSV » ou « Base64 (sans compression) ».`);
+    if (couche.compression) throw new Error(`la couche « ${etiquette} » de « ${nomCarte} » est compressée (${String(couche.compression)}) : dans Tiled, réglez la carte sur « Format de calque : CSV » ou « Base64 (sans compression) ».`);
     const octets = Buffer.from(couche.data, 'base64');
     const numeros: number[] = [];
     for (let i = 0; i + 3 < octets.length; i += 4) numeros.push(octets.readUInt32LE(i));
     return numeros;
   }
-  throw new Error(`la couche « ${couche.name} » de « ${nomCarte} » n'a pas de données lisibles.`);
+  throw new Error(`la couche « ${etiquette} » de « ${nomCarte} » n'a pas de données lisibles.`);
 }
 
 /** Les drapeaux de retournement de Tiled (les 3 bits du haut) : ignorés, la tuile est dessinée telle quelle. */
@@ -114,22 +119,27 @@ export function lireCarteTuiles(fichier: string, lire: (chemin: string) => strin
   const dossier = posix.dirname(fichier.split('\\').join('/'));
   // Les couches de tuiles, dans l'ordre du dessin ; les groupes sont aplatis, les calques d'objets et d'images ignorés.
   const couches: CoucheTuilesRI[] = [];
-  const parcourir = (liste: unknown, visibleAuDessus: boolean, opaciteAuDessus: number) => {
+  const parcourir = (liste: unknown, visibleAuDessus: boolean, opaciteAuDessus: number, profondeur = 0) => {
+    if (profondeur > 128) throw new Error(`la carte « ${fichier} » imbrique trop de groupes de couches.`);
     for (const c of Array.isArray(liste) ? (liste as Record<string, unknown>[]) : []) {
+      if (!c || typeof c !== 'object') continue;
       const visible = visibleAuDessus && c.visible !== false;
       const opacite = opaciteAuDessus * (typeof c.opacity === 'number' ? c.opacity : 1);
-      if (c.type === 'group') parcourir(c.layers, visible, opacite);
+      if (c.type === 'group') parcourir(c.layers, visible, opacite, profondeur + 1);
       else if (c.type === 'tilelayer') {
+        const etiquette = nomCouche(c);
         const numeros = numerosDe(c, fichier).map((n) => n & SANS_DRAPEAUX);
-        if (numeros.length !== colonnes * lignes) throw new Error(`la couche « ${String(c.name)} » de « ${fichier} » n'a pas ${colonnes} × ${lignes} cases.`);
-        couches.push({ nom: String(c.name ?? ''), visible, opacite, donnees: numeros.join(',') });
+        if (numeros.length !== colonnes * lignes) throw new Error(`la couche « ${etiquette} » de « ${fichier} » n'a pas ${colonnes} × ${lignes} cases.`);
+        couches.push({ nom: typeof c.name === 'string' ? c.name : '', visible, opacite, donnees: numeros.join(',') });
       }
     }
   };
   parcourir(carte.layers, true, 1);
   const jeux: JeuTuilesRI[] = [];
   for (const j of Array.isArray(carte.tilesets) ? (carte.tilesets as Record<string, unknown>[]) : []) {
+    if (!j || typeof j !== 'object') continue;
     const premier = Number(j.firstgid);
+    if (!Number.isInteger(premier) || premier < 1) throw new Error(`un jeu de tuiles de « ${fichier} » a un identifiant de départ invalide.`);
     let jeu = j;
     let ici = dossier;
     if (typeof j.source === 'string') {
@@ -144,7 +154,8 @@ export function lireCarteTuiles(fichier: string, lire: (chemin: string) => strin
       }
       ici = posix.dirname(chemin);
     }
-    if (typeof jeu.image !== 'string') throw new Error(`le jeu de tuiles « ${String(jeu.name ?? premier)} » de « ${fichier} » est une collection d'images : Humalis lit les jeux faits d'une seule image découpée en cases.`);
+    const nomJeu = typeof jeu.name === 'string' && jeu.name.trim() !== '' ? jeu.name : String(premier);
+    if (typeof jeu.image !== 'string') throw new Error(`le jeu de tuiles « ${nomJeu} » de « ${fichier} » est une collection d'images : Humalis lit les jeux faits d'une seule image découpée en cases.`);
     jeux.push({
       premier,
       image: cheminDeRessource(ici, jeu.image, fichier),

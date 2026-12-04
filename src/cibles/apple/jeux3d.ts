@@ -562,17 +562,24 @@ final class Modele3dHumalis {
     var boiteY: [Float] = [0, 1] // @vent
 
     init?(_ octets: Data) {
-        guard octets.count > 12, octets.prefix(4) == Data("HMOD".utf8) else { return nil }
+        guard octets.count >= 12, octets.prefix(4) == Data("HMOD".utf8) else { return nil }
         let u32 = { (o: Int) -> Int in Int(octets.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: UInt32.self).littleEndian }) }
         let longueur = u32(8)
-        guard let json = try? JSONSerialization.jsonObject(with: octets.subdata(in: 12..<(12 + longueur))) as? [String: Any] else { return nil }
+        guard longueur > 0, longueur <= octets.count - 12,
+              let json = try? JSONSerialization.jsonObject(with: octets.subdata(in: 12..<(12 + longueur))) as? [String: Any] else { return nil }
         let debut = 12 + longueur
+        var invalide = false
+        func bornes(_ o: Int, _ nb: Int, _ tailleElt: Int) -> Bool {
+            o >= 0 && nb >= 0 && o <= octets.count - debut && nb <= (octets.count - debut - o) / tailleElt
+        }
         func f(_ a: Any?) -> [Float] {
-            guard let a = a as? [Int], a.count == 2 else { return [] }
+            guard let a = a as? [Int], a.count == 2 else { if a != nil { invalide = true }; return [] }
+            guard bornes(a[0], a[1], 4) else { invalide = true; return [] }
             return octets.withUnsafeBytes { b in (0..<a[1]).map { b.loadUnaligned(fromByteOffset: debut + a[0] + $0 * 4, as: Float.self) } }
         }
         func e(_ a: Any?) -> [UInt32] {
-            guard let a = a as? [Int], a.count == 2 else { return [] }
+            guard let a = a as? [Int], a.count == 2 else { if a != nil { invalide = true }; return [] }
+            guard bornes(a[0], a[1], 4) else { invalide = true; return [] }
             return octets.withUnsafeBytes { b in (0..<a[1]).map { b.loadUnaligned(fromByteOffset: debut + a[0] + $0 * 4, as: UInt32.self).littleEndian } }
         }
         primitives = (json["maillages"] as? [[[String: Any]]] ?? []).map { liste in
@@ -580,7 +587,9 @@ final class Modele3dHumalis {
             liste.map { p in Primitive(P: f(p["positions"]), N: f(p["normales"]), U: f(p["uvs"]), I: e(p["indices"]), J: p["articulations"] == nil ? nil : f(p["articulations"]), W: p["poids"] == nil ? nil : f(p["poids"]), materiau: p["materiau"] as? Int ?? -1, U2: p["uvs2"] == nil ? nil : f(p["uvs2"]), PL: p["plie"] == nil ? nil : f(p["plie"])) } // @vent
         }
         materiaux = (json["materiaux"] as? [[String: Any]] ?? []).map { m in
-            ((m["couleur"] as? [Double] ?? [1, 1, 1, 1]).map { Float($0) }, Float(m["metal"] as? Double ?? 1), Float(m["rugosite"] as? Double ?? 1), m["texture"] as? Int, m["relief"] as? Int, m["carteRugosite"] as? Int)
+            let coul = (m["couleur"] as? [Double] ?? [1, 1, 1, 1]).map { Float($0) }
+            if coul.count < 4 { invalide = true }
+            return (coul.count >= 4 ? coul : [1, 1, 1, 1], Float(m["metal"] as? Double ?? 1), Float(m["rugosite"] as? Double ?? 1), m["texture"] as? Int, m["relief"] as? Int, m["carteRugosite"] as? Int)
         }
         let champsMatiere = ["lueur", "textureLueur", "occlusion", "alpha", "doubleFace", "transformations", "uv2"]
         matieres = (json["materiaux"] as? [[String: Any]] ?? []).map { m in
@@ -593,6 +602,7 @@ final class Modele3dHumalis {
             guard m["vernis"] != nil || m["velours"] != nil || m["translucidite"] != nil || m["refraction"] != nil else { return nil }
             let n = { (cle: String, defaut: Double) -> Float in Float(m[cle] as? Double ?? defaut) }
             let teinte = (m["couleurVelours"] as? [Double] ?? [0, 0, 0]).map { Float($0) }
+            guard teinte.count >= 3 else { invalide = true; return nil }
             // f2.z : la transmission du modèle (palier R4c), que le moteur lit pour en faire un transparent.
             var f = finesDe(vernis: n("vernis", 0), rugositeVernis: n("rugositeVernis", ${RUGOSITE_VERNIS}), teinte: SIMD3(teinte[0], teinte[1], teinte[2]), rugositeVelours: Float(m["rugositeVelours"] as? Double ?? m["rugosite"] as? Double ?? 0.5), translucidite: n("translucidite", 0), epaisseur: n("epaisseur", 0.1), refraction: n("refraction", 1.5))
             f[2].z = n("transparence", 0)
@@ -600,11 +610,17 @@ final class Modele3dHumalis {
         }
         // @fines:fin
         images = (json["images"] as? [[String: Any]] ?? []).map { im in
-            let o = debut + (im["debut"] as? Int ?? 0)
-            return octets.subdata(in: o..<(o + (im["longueur"] as? Int ?? 0)))
+            guard let d = im["debut"] as? Int, let l = im["longueur"] as? Int, bornes(d, l, 1) else { invalide = true; return Data() }
+            let o = debut + d
+            return octets.subdata(in: o..<(o + l))
         }
         noeuds = (json["noeuds"] as? [[String: Any]] ?? []).map { n in
-            Noeud(enfants: n["enfants"] as? [Int] ?? [], m: (n["m"] as? [Double])?.map { Float($0) }, t: (n["t"] as? [Double] ?? [0, 0, 0]).map { Float($0) }, r: (n["r"] as? [Double] ?? [0, 0, 0, 1]).map { Float($0) }, s: (n["s"] as? [Double] ?? [1, 1, 1]).map { Float($0) }, maillage: n["maillage"] as? Int, peau: n["peau"] as? Int)
+            let mat = (n["m"] as? [Double])?.map { Float($0) }
+            let t = (n["t"] as? [Double] ?? [0, 0, 0]).map { Float($0) }
+            let r = (n["r"] as? [Double] ?? [0, 0, 0, 1]).map { Float($0) }
+            let s = (n["s"] as? [Double] ?? [1, 1, 1]).map { Float($0) }
+            if (mat != nil && mat!.count < 16) || t.count < 3 || r.count < 4 || s.count < 3 { invalide = true }
+            return Noeud(enfants: n["enfants"] as? [Int] ?? [], m: mat, t: t.count >= 3 ? t : [0, 0, 0], r: r.count >= 4 ? r : [0, 0, 0, 1], s: s.count >= 3 ? s : [1, 1, 1], maillage: n["maillage"] as? Int, peau: n["peau"] as? Int)
         }
         racines = json["racines"] as? [Int] ?? []
         peaux = (json["peaux"] as? [[String: Any]] ?? []).map { ($0["articulations"] as? [Int] ?? [], f($0["inverses"])) }
@@ -612,6 +628,29 @@ final class Modele3dHumalis {
             Piste(nom: a["nom"] as? String ?? "", duree: Float(a["duree"] as? Double ?? 0), canaux: (a["canaux"] as? [[String: Any]] ?? []).map { c in
                 Canal(noeud: c["noeud"] as? Int ?? 0, chemin: c["chemin"] as? String ?? "t", T: f(c["temps"]), V: f(c["valeurs"]), marche: c["marche"] as? Bool ?? false)
             })
+        }
+        if invalide { return nil }
+        // Refuser les indices de nœuds négatifs, hors limites ou cycliques avant tout parcours.
+        var etatNoeud = [UInt8](repeating: 0, count: noeuds.count)
+        var pile: [(Int, Bool)] = []
+        for r in racines {
+            guard r >= 0, r < noeuds.count else { return nil }
+            if etatNoeud[r] == 0 { pile.append((r, false)) }
+            while let (idx, sortie) = pile.popLast() {
+                if sortie {
+                    etatNoeud[idx] = 2
+                } else if etatNoeud[idx] == 1 {
+                    return nil
+                } else if etatNoeud[idx] == 0 {
+                    etatNoeud[idx] = 1
+                    pile.append((idx, true))
+                    for e in noeuds[idx].enfants {
+                        guard e >= 0, e < noeuds.count else { return nil }
+                        if etatNoeud[e] == 1 { return nil }
+                        if etatNoeud[e] == 0 { pile.append((e, false)) }
+                    }
+                }
+            }
         }
         if let boite = json["boite"] as? [String: Any],
            let mn = boite["min"] as? [Double], mn.count >= 3,
@@ -629,9 +668,11 @@ final class Modele3dHumalis {
         let mondes = poses(nil, 0)
         var points: [Float] = [], indices: [UInt32] = []
         for (i, noeud) in noeuds.enumerated() {
-            guard let maillage = noeud.maillage, maillage < primitives.count else { continue }
+            guard let maillage = noeud.maillage, maillage >= 0, maillage < primitives.count else { continue }
             let m = noeud.peau != nil ? identite : mondes[i]
+            guard m.count >= 16 else { continue }
             for p in primitives[maillage] {
+                guard p.P.count >= 3 else { continue }
                 let base = UInt32(points.count / 3)
                 for v in stride(from: 0, to: p.P.count - 2, by: 3) {
                     let (x, y, z) = (p.P[v], p.P[v + 1], p.P[v + 2])
@@ -680,7 +721,7 @@ final class Modele3dHumalis {
             } else {
                 t = min(piste.duree, max(0, tempsLocal))
             }
-            for c in piste.canaux where c.noeud < locaux.count && locaux[c.noeud].m == nil && !c.T.isEmpty {
+            for c in piste.canaux where c.noeud >= 0 && c.noeud < locaux.count && locaux[c.noeud].m == nil && !c.T.isEmpty {
                 let k = c.chemin == "r" ? 4 : 3
                 var i = 0
                 var j = 0
@@ -694,6 +735,7 @@ final class Modele3dHumalis {
                     j = min(i + 1, c.T.count - 1)
                     frac = c.T[j] > c.T[i] && !c.marche ? min(1, max(0, (t - c.T[i]) / (c.T[j] - c.T[i]))) : 0
                 }
+                guard j * k + k <= c.V.count, i * k + k <= c.V.count else { continue }
                 let vA = Array(c.V[(i * k)..<(i * k + k)])
                 let vB = Array(c.V[(j * k)..<(j * k + k)])
                 if k == 4 {
@@ -723,12 +765,19 @@ final class Modele3dHumalis {
 
     func matricesMondes(_ locaux: [PoseLocale]) -> [[Float]] {
         var mondes = [[Float]](repeating: identite, count: noeuds.count)
-        func visiter(_ i: Int, _ parent: [Float]) {
+        var visites = [Bool](repeating: false, count: noeuds.count)
+        var pile: [(Int, [Float])] = []
+        for r in racines where r >= 0 && r < noeuds.count { pile.append((r, identite)) }
+        while let (i, parent) = pile.popLast() {
+            if visites[i] { continue }
+            visites[i] = true
             let l = locaux[i]
-            mondes[i] = multiplier(parent, l.m ?? depuisTRS(l.t, l.r, l.s))
-            for e in noeuds[i].enfants { visiter(e, mondes[i]) }
+            let m = multiplier(parent, l.m ?? depuisTRS(l.t, l.r, l.s))
+            mondes[i] = m
+            for e in noeuds[i].enfants where e >= 0 && e < noeuds.count && !visites[e] {
+                pile.append((e, m))
+            }
         }
-        for r in racines { visiter(r, identite) }
         return mondes
     }
 
@@ -1105,23 +1154,26 @@ private final class Ciel3dHumalis {
     let ambiante: SIMD3<Float>
     init?(_ donnees: Data, appareil: MTLDevice) {
         guard donnees.count >= 12, String(data: donnees.subdata(in: 0..<4), encoding: .utf8) == "HCIE" else { return nil }
-        let len = donnees.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: 8, as: UInt32.self)) }
-        guard 12 + len <= donnees.count,
+        let len = donnees.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: 8, as: UInt32.self).littleEndian) }
+        guard len > 0, len <= donnees.count - 12,
               let json = try? JSONSerialization.jsonObject(with: donnees.subdata(in: 12..<(12 + len))) as? [String: Any],
-              let tailleFond = json["tailleFond"] as? Int,
-              let fondInfo = json["fond"] as? [Int], fondInfo.count == 2,
-              let tailleReflets = json["tailleReflets"] as? Int,
-              let refletsInfo = json["reflets"] as? [[Int]], !refletsInfo.isEmpty else { return nil }
+              let tailleFond = json["tailleFond"] as? Int, tailleFond >= 1, tailleFond <= 4096,
+              let fondInfo = json["fond"] as? [Int], fondInfo.count >= 2,
+              let tailleReflets = json["tailleReflets"] as? Int, tailleReflets >= 1, tailleReflets <= 4096,
+              let refletsInfo = json["reflets"] as? [[Int]], !refletsInfo.isEmpty, refletsInfo.count <= 16 else { return nil }
         let debut = 12 + len
         func creerCube(_ niveaux: [[Int]], _ tailleBase: Int) -> MTLTexture? {
             let desc = MTLTextureDescriptor.textureCubeDescriptor(pixelFormat: .rgba8Unorm, size: tailleBase, mipmapped: niveaux.count > 1)
             desc.mipmapLevelCount = niveaux.count
             guard let tex = appareil.makeTexture(descriptor: desc) else { return nil }
             for (mip, info) in niveaux.enumerated() {
+                guard info.count >= 2, info[0] >= 0, info[1] >= 0 else { return nil }
                 let t = max(1, tailleBase >> mip)
                 let pas = t * t * 4
+                guard info[0] <= donnees.count - debut,
+                      6 * pas <= donnees.count - debut - info[0],
+                      info[1] <= donnees.count - debut - info[0] else { return nil }
                 let base = debut + info[0]
-                guard base + 6 * pas <= donnees.count else { continue }
                 for face in 0..<6 {
                     donnees.withUnsafeBytes { ptr in
                         tex.replace(region: MTLRegionMake2D(0, 0, t, t), mipmapLevel: mip, slice: face, withBytes: ptr.baseAddress!.advanced(by: base + face * pas), bytesPerRow: t * 4, bytesPerImage: pas)
@@ -1135,6 +1187,7 @@ private final class Ciel3dHumalis {
         self.reflets = rTex
         let h = (json["horizon"] as? [Double]) ?? [0.6, 0.7, 0.8]
         let amb = (json["ambiante"] as? [Double]) ?? [0.2, 0.22, 0.25]
+        guard h.count >= 3, amb.count >= 3 else { return nil }
         self.horizon = SIMD3(Float(h[0]), Float(h[1]), Float(h[2]))
         self.ambiante = SIMD3(Float(amb[0]), Float(amb[1]), Float(amb[2]))
     }
@@ -1155,14 +1208,18 @@ final class Terrain3dHumalis {
     let normales: [Float]
 
     init?(_ octets: Data) {
-        guard octets.count > 12, octets.prefix(4) == Data("HTER".utf8) else { return nil }
+        guard octets.count >= 12, octets.prefix(4) == Data("HTER".utf8) else { return nil }
         let u32 = { (o: Int) -> Int in Int(octets.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: UInt32.self).littleEndian }) }
         let longueur = u32(8)
-        guard 12 + longueur <= octets.count,
+        guard longueur > 0, longueur <= octets.count - 12,
               let json = try? JSONSerialization.jsonObject(with: octets.subdata(in: 12..<(12 + longueur))) as? [String: Any] else { return nil }
         let debut = 12 + longueur
+        var invalide = false
         func f32(_ a: Any?) -> [Float] {
-            guard let a = a as? [Int], a.count == 2 else { return [] }
+            guard let a = a as? [Int], a.count == 2,
+                  a[0] >= 0, a[1] >= 0,
+                  a[0] <= octets.count - debut,
+                  a[1] <= (octets.count - debut - a[0]) / 4 else { invalide = true; return [] }
             return octets.withUnsafeBytes { b in (0..<a[1]).map { b.loadUnaligned(fromByteOffset: debut + a[0] + $0 * 4, as: Float.self) } }
         }
         self.colonnes = json["colonnes"] as? Int ?? 0
@@ -1170,11 +1227,13 @@ final class Terrain3dHumalis {
         self.largeurDefaut = json["largeurDefaut"] as? Double ?? 100.0
         self.profondeurDefaut = json["profondeurDefaut"] as? Double ?? 100.0
         self.hauteurDefaut = json["hauteurDefaut"] as? Double ?? 20.0
-        self.origineDefaut = json["origineDefaut"] as? [Double] ?? [0.0, 0.0, 0.0]
-        self.tailleTuile = max(4, json["tailleTuile"] as? Int ?? 16)
+        let orig = json["origineDefaut"] as? [Double] ?? [0.0, 0.0, 0.0]
+        self.origineDefaut = orig.count >= 3 ? orig : [0.0, 0.0, 0.0]
+        self.tailleTuile = min(512, max(4, json["tailleTuile"] as? Int ?? 16))
         self.hauteurs = f32(json["hauteurs"])
         self.normales = f32(json["normales"])
-        if colonnes < 2 || lignes < 2 || hauteurs.count < colonnes * lignes { return nil }
+        if invalide || colonnes < 2 || colonnes > 8192 || lignes < 2 || lignes > 8192 ||
+           hauteurs.count < colonnes * lignes || normales.count < colonnes * lignes * 3 || orig.count < 3 { return nil }
     }
 
     func hauteurBilineaire(_ p: Placement, _ x: Double, _ z: Double) -> Double {
@@ -1346,7 +1405,7 @@ struct Hscene3dHumalis {
         let magic = donnees.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: UInt32.self).bigEndian }
         guard magic == 0x4853434E else { return nil } // "HSCN"
         let longueur = Int(donnees.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self).littleEndian })
-        guard 12 + longueur <= donnees.count else { return nil }
+        guard longueur > 0, longueur <= donnees.count - 12 else { return nil }
         guard let root = try? JSONSerialization.jsonObject(with: donnees.subdata(in: 12..<(12 + longueur))) as? [String: Any],
               let tab = root["formes"] as? [[String: Any]] else { return nil }
         var resultat: [Forme3dJeu] = []

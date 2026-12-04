@@ -28,9 +28,26 @@ function verifierSortieZipHumalis(racine, parties, entree) {
   }
 }
 
+function verifierCheminDestinationSansLienHumalis(cheminAbsolu) {
+  const racine = cheminsArchives.parse(cheminAbsolu).root;
+  const segments = cheminAbsolu.slice(racine.length).split(cheminsArchives.sep).filter(Boolean);
+  let courant = racine;
+  for (let i = 0; i < segments.length; i++) {
+    courant = cheminsArchives.join(courant, segments[i]);
+    const info = fsArchives.lstatSync(courant, { throwIfNoEntry: false });
+    if (!info) return;
+    if (info.isSymbolicLink()) {
+      if (process.platform === 'darwin' && i === 0 && (segments[0] === 'tmp' || segments[0] === 'var' || segments[0] === 'etc')) continue;
+      throw new Error('le dossier de sortie doit être un dossier et non un lien symbolique ou un fichier');
+    }
+    if (!info.isDirectory()) throw new Error('le dossier de sortie doit être un dossier et non un lien symbolique ou un fichier');
+  }
+}
+
 function extraireArchiveHumalis(archive, dossier, ligne) {
   ouvrirArchiveHumalis(archive, ligne, (descripteur, repertoire) => {
     const chemin = cheminsArchives.resolve(String(dossier));
+    verifierCheminDestinationSansLienHumalis(chemin);
     let parent = cheminsArchives.dirname(chemin);
     while (!fsArchives.existsSync(parent)) parent = cheminsArchives.dirname(parent);
     const parentReel = fsArchives.realpathSync(parent);
@@ -38,6 +55,20 @@ function extraireArchiveHumalis(archive, dossier, ligne) {
     const sortie = fsArchives.lstatSync(racine, { throwIfNoEntry: false });
     if (sortie && !sortie.isDirectory()) throw new Error('le dossier de sortie doit être un dossier et non un lien symbolique ou un fichier');
     const cibles = repertoire.entrees.map((entree) => ({ entree, parties: cheminExtractionZipHumalis(entree.nom) }));
+    const vusNormalises = new Map();
+    for (const { entree } of cibles) {
+      const cle = entree.nom.replace(/\\/$/, '').normalize('NFC').toLowerCase();
+      if (vusNormalises.has(cle)) refusZip(entree.nom, 'nom d’entrée en conflit (casse ou Unicode)');
+      vusNormalises.set(cle, entree.dossier);
+    }
+    for (const { entree } of cibles) {
+      const parts = entree.nom.replace(/\\/$/, '').normalize('NFC').toLowerCase().split('/');
+      let prefixe = '';
+      for (let k = 0; k + 1 < parts.length; k++) {
+        prefixe = prefixe ? prefixe + '/' + parts[k] : parts[k];
+        if (vusNormalises.get(prefixe) === false) refusZip(entree.nom, 'un dossier de l’entrée est déjà un fichier dans l’archive');
+      }
+    }
     for (const { entree, parties } of cibles) verifierSortieZipHumalis(racine, parties, entree);
     const preparation = fsArchives.mkdtempSync(cheminsArchives.join(parentReel, '.humalis-zip-'));
     const arbre = cheminsArchives.join(preparation, 'fichiers');

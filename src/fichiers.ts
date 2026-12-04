@@ -162,21 +162,36 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     const ici = dossier(chemin);
     if (k > 0) {
       decaler(programme, decalage, typesRos);
-      // Les chemins CSS et JavaScript d'un fichier utilisé partent de son dossier : on les ramène au dossier principal.
-      for (const f of programme.fichiersStyle) f.chemin = relatif(base, joindre(ici, f.chemin));
-      for (const f of programme.fichiersIcones ?? []) f.chemin = relatif(base, joindre(ici, f.chemin));
-      for (const d of programme.dossiersMedias ?? []) d.chemin = relatif(base, joindre(ici, d.chemin));
+      const verifierCheminPaquet = (brut: string, ligne: number): string => {
+        const resolu = joindre(ici, brut);
+        if (paquet) {
+          const relPaquet = relatif(ici, resolu);
+          if (!brut || /^([a-z][a-z0-9+.-]*:|\/)/i.test(brut) || relPaquet === '..' || relPaquet.startsWith('../') || relPaquet.startsWith('/') || relPaquet.split('/').some((p) => p.startsWith('.'))) {
+            diagnostics.push({ gravite: 'erreur', ligne, message: `dans le paquet « ${paquet} », « ${brut} » sort du dossier du paquet : un paquet ne lit que ses propres fichiers.` });
+          }
+        }
+        return relatif(base, resolu);
+      };
+      // Les chemins CSS, JavaScript et médias d'un fichier utilisé partent de son dossier : on les ramène au dossier principal.
+      for (const f of programme.fichiersStyle) f.chemin = verifierCheminPaquet(f.chemin, f.ligne);
+      for (const f of programme.fichiersIcones ?? []) f.chemin = verifierCheminPaquet(f.chemin, f.ligne);
+      for (const d of programme.dossiersMedias ?? []) d.chemin = verifierCheminPaquet(d.chemin, d.ligne);
       for (const c of programme.composantsExternes) {
-        if (c.chemin !== undefined) c.chemin = relatif(base, joindre(ici, c.chemin));
-        if (c.apple !== undefined) c.apple = relatif(base, joindre(ici, c.apple));
-        if (c.android !== undefined) c.android = relatif(base, joindre(ici, c.android));
-        if (c.windows !== undefined) c.windows = relatif(base, joindre(ici, c.windows));
+        if (c.chemin !== undefined) c.chemin = verifierCheminPaquet(c.chemin, c.ligne);
+        if (c.apple !== undefined) c.apple = verifierCheminPaquet(c.apple, c.ligne);
+        if (c.android !== undefined) c.android = verifierCheminPaquet(c.android, c.ligne);
+        if (c.windows !== undefined) c.windows = verifierCheminPaquet(c.windows, c.ligne);
       }
-      for (const d of programme.donneesFichiers) d.chemin = './' + relatif(base, joindre(ici, d.chemin));
-      for (const police of programme.theme?.polices ?? []) if (police.fichier) police.fichier = relatif(base, joindre(ici, police.fichier));
+      for (const d of programme.donneesFichiers) d.chemin = './' + verifierCheminPaquet(d.chemin, d.ligne);
+      for (const police of programme.theme?.polices ?? []) if (police.fichier) police.fichier = verifierCheminPaquet(police.fichier, 1);
       for (const cle of ['image', 'logo'] as const) {
-        const chemin = programme.site?.[cle];
-        if (chemin && !/^https?:\/\//.test(chemin)) programme.site![cle] = relatif(base, joindre(ici, chemin));
+        const c = programme.site?.[cle];
+        if (c && !/^https?:\/\//.test(c)) programme.site![cle] = verifierCheminPaquet(c, programme.site!.ligne);
+      }
+      for (const d of programme.dessins3d ?? []) {
+        for (const p of ['web', 'apple', 'android', 'windows'] as const) {
+          if (d[p] !== undefined) d[p] = verifierCheminPaquet(d[p]!, d.ligne);
+        }
       }
     }
     for (const fonction of programme.fonctions) {
