@@ -2358,7 +2358,11 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
       terminer(travail${avecAnnonces(serveur) ? ', direct.annonce' : ''});
     },
   });
-` : ''}${avecSynchro(serveur) ? codeCreationSynchro(serveur) : ''}${avecSecurite(serveur) ? codeCreationSecurite(serveur).replace('jwtSecret,', 'jwtSecret,\n    horloge: horlogeSecurite,') : ''}  ${avecWebsockets(serveur) ? '// Donné par le montage des websockets (dans extendRoutes) : les demandes « Upgrade » y passent.\n  let brancherWebsockets: ((serveurHttp: ServeurHttpWs, application: unknown) => void) | undefined;\n  ' : ''}// Le journal de sécurité (refus 401, 403, 429) : le premier refus d'une adresse, sur un chemin, s'écrit tout de suite ;
+` : ''}${avecSynchro(serveur) ? codeCreationSynchro(serveur) : ''}${avecSecurite(serveur) ? codeCreationSecurite(serveur).replace('jwtSecret,', 'jwtSecret,\n    horloge: horlogeSecurite,') : ''}  ${avecWebsockets(serveur) ? '// Donné par le montage des websockets (dans extendRoutes) : les demandes « Upgrade » y passent.\n  let brancherWebsockets: ((serveurHttp: ServeurHttpWs, application: unknown) => void) | undefined;\n  ' : ''}// L'empreinte d'un mot de passe tiré au hasard, calculée une fois : elle sert à comparer quand le compte n'a pas de
+  // mot de passe à lui (voir verifyPassword).
+  let empreinteFactice: Promise<string> | undefined;
+  const empreinteSansCompte = () => (empreinteFactice ??= hashPassword(globalThis.crypto.randomUUID() + globalThis.crypto.randomUUID()));
+  // Le journal de sécurité (refus 401, 403, 429) : le premier refus d'une adresse, sur un chemin, s'écrit tout de suite ;
   // les suivants sont comptés, puis résumés en une ligne chaque minute. Une attaque ne remplit ni le journal ni la mémoire.
   const refusDeSecurite = new Map<string, { status: unknown; method: unknown; path: unknown; ip: unknown; nombre: number }>();
   let refusNonSuivis = 0;
@@ -2384,10 +2388,6 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
     }, 60_000);
     resumeDeSecurite.unref?.();
   };
-  // L'empreinte d'un mot de passe tiré au hasard, calculée une fois : elle sert à comparer quand le compte n'a pas de
-  // mot de passe à lui (voir verifyPassword).
-  let empreinteFactice: Promise<string> | undefined;
-  const empreinteSansCompte = () => (empreinteFactice ??= hashPassword(globalThis.crypto.randomUUID() + globalThis.crypto.randomUUID()));
   const serveur = createSaasApp({
     jwtSecret${serveur.projet && hybride ? `: jetonsComposites ? (jetonsComposites.cle as unknown as import('@astratra/security').Jwk) : cleDesJetons ?? jwtSecret,
     // Jetons composites ML-DSA-65-ES256 (post-quantiques et classiques) : vérifiés par le jeu des clés publiques (le
