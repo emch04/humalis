@@ -91,7 +91,9 @@ export function genererProjetDesktop(application: Application, options: OptionsD
   const fichiers = new Map<string, string>();
   if (moteur) {
     // Les pages du moteur : une page HTML par adresse, son script, ses outils ; rien de React.
-    for (const [chemin, contenu] of web) if (!['package.json', '.gitignore', 'LISEZMOI.md', MARQUE_MOTEUR].includes(chemin)) fichiers.set(chemin, contenu);
+    // Les en-têtes de l'hébergeur (public/_headers) n'ont pas de sens dans l'application : sa politique de contenu est posée
+    // par le processus principal.
+    for (const [chemin, contenu] of web) if (!['package.json', '.gitignore', 'LISEZMOI.md', MARQUE_MOTEUR, 'public/_headers'].includes(chemin)) fichiers.set(chemin, contenu);
     fichiers.set(MARQUE, web.get(MARQUE_MOTEUR) ?? '');
     brancherLesCouches(fichiers, formes);
   } else {

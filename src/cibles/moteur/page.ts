@@ -1203,7 +1203,8 @@ ${this.avecPlanificateur(corps.texte())}}
       sortie.push(el('main', [['id', 'contenu'], ['class', 'humalis-page'], ['data-c', String(this.coucheContenu)], ...(this.pageCachee ? ([['hidden', 'true']] as [string, Attr][]) : [])], [{ brut: env ? (this.sousPageDepart ?? '') : '' }]));
       return;
     }
-    if (noeud.genre === 'entete' && this.coucheContenu !== undefined) sortie.push({ brut: ALLER_AU_CONTENU });
+    // Le lien « Aller au contenu », premier élément de la page, dans la langue choisie.
+    if (noeud.genre === 'entete' && this.coucheContenu !== undefined) sortie.push(el('a', [['class', 'humalis-aller-au-contenu'], ['href', '#contenu']], [this.messageM('Aller au contenu', env)]));
     // « glisse vers … sur "x" » : les gestes se branchent sur le bloc, une fois dessiné.
     const gestes = noeud.id !== undefined ? this.gestesDesBlocs.get(noeud.id) : undefined;
     const liaisonGestes = gestes ? [`glisserHumalis(@, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} });`] : [];
@@ -1575,7 +1576,6 @@ ${this.avecPlanificateur(corps.texte())}}
   }
 }
 
-const ALLER_AU_CONTENU = '<a class="humalis-aller-au-contenu" href="#contenu">Aller au contenu</a>';
 
 const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string }>> = {
   email: { type: 'email', autocomplete: 'email' },
