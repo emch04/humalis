@@ -351,13 +351,31 @@ static bool h_secret_journal(const char *nom, size_t longueur) {
 
 static const char H_SECRET_MASQUE[] = ${chaineC(SECRET_MASQUE)};
 
-/* Une profondeur négative garde la sérialisation ordinaire. Le journal masque pendant l'écriture. */
-static void h_ecrit_json_mode(HEcrit *e, HValeur v, bool trier, int profondeur) {
-  const int suite = profondeur < 0 ? profondeur : profondeur + 1;
-  if (profondeur > 4 && (v.genre == H_LISTE || v.genre == H_DICO)) {
-    h_ecrit_c(e, v.genre == H_LISTE ? "\"[…]\"" : "\"{…}\"");
-    return;
+#define H_JSON_PROFONDEUR 512u
+
+static size_t *h_json_ordre_dico(HDico *d, bool trier) {
+  size_t *depart = NULL;
+  if (trier) {
+    depart = h_bloc((d->nombre + 1) * sizeof *depart);
+    for (size_t i = 0; i < d->nombre; i++) depart[i] = i;
+    if (d->nombre > 1) {
+      size_t *aide = h_bloc(d->nombre * sizeof *aide);
+      for (size_t largeur = 1; largeur < d->nombre; largeur *= 2) {
+        for (size_t g = 0; g < d->nombre; g += 2 * largeur) {
+          size_t m = g + largeur < d->nombre ? g + largeur : d->nombre, f = g + 2 * largeur < d->nombre ? g + 2 * largeur : d->nombre;
+          size_t i = g, j = m, k = g;
+          while (i < m && j < f) aide[k++] = h_comparer_cles(&depart[j], &depart[i], d) < 0 ? depart[j++] : depart[i++];
+          while (i < m) aide[k++] = depart[i++];
+          while (j < f) aide[k++] = depart[j++];
+        }
+        memcpy(depart, aide, d->nombre * sizeof *depart);
+      }
+    }
   }
+  return h_ordre_js(d, depart);
+}
+
+static void h_ecrit_json_scalaire(HEcrit *e, HValeur v) {
   char nombre[40];
   switch (v.genre) {
     case H_RIEN: case H_FONCTION: h_ecrit_c(e, "null"); break;
@@ -386,6 +404,89 @@ static void h_ecrit_json_mode(HEcrit *e, HValeur v, bool trier, int profondeur) 
       h_ecrit_c(e, "]");
       break;
     }
+    default: break;
+  }
+}
+
+typedef struct {
+  HValeur conteneur;
+  size_t *ordre;
+  size_t pos;
+  size_t nombre;
+  bool est_dico;
+  bool premier;
+} HEcritJsonCadre;
+
+static void h_ecrit_json_iteratif(HEcrit *e, HValeur racine, bool trier) {
+  size_t cap = 16, n = 0;
+  HEcritJsonCadre *pile = h_bloc(cap * sizeof *pile);
+  HValeur courant = racine;
+  for (;;) {
+    if (courant.genre == H_LISTE || courant.genre == H_DICO) {
+      if (n >= H_JSON_PROFONDEUR) h_erreur("« en json de » : la valeur dépasse 512 niveaux imbriqués.");
+      if (n == cap) {
+        size_t nouv_cap = cap * 2;
+        if (nouv_cap > H_JSON_PROFONDEUR + 1) nouv_cap = H_JSON_PROFONDEUR + 1;
+        HEcritJsonCadre *nouv = h_bloc(nouv_cap * sizeof *nouv);
+        memcpy(nouv, pile, n * sizeof *nouv);
+        pile = nouv;
+        cap = nouv_cap;
+      }
+      if (courant.genre == H_LISTE) {
+        h_ecrit_c(e, "[");
+        pile[n++] = (HEcritJsonCadre){ courant, NULL, 0, h_l(courant)->nombre, false, true };
+      } else {
+        HDico *d = h_d(courant);
+        h_ecrit_c(e, "{");
+        pile[n++] = (HEcritJsonCadre){ courant, h_json_ordre_dico(d, trier), 0, d->nombre, true, true };
+      }
+    } else {
+      h_ecrit_json_scalaire(e, courant);
+    }
+    for (;;) {
+      if (n == 0) return;
+      HEcritJsonCadre *top = &pile[n - 1];
+      if (!top->est_dico) {
+        HListe *l = h_l(top->conteneur);
+        if (top->pos < top->nombre) {
+          if (!top->premier) h_ecrit_c(e, ",");
+          top->premier = false;
+          courant = l->elements[top->pos++];
+          break;
+        }
+        h_ecrit_c(e, "]");
+        n--;
+      } else {
+        HDico *d = h_d(top->conteneur);
+        while (top->pos < top->nombre && d->valeurs[top->ordre[top->pos]].genre == H_FONCTION) top->pos++;
+        if (top->pos < top->nombre) {
+          size_t idx = top->ordre[top->pos++];
+          if (!top->premier) h_ecrit_c(e, ",");
+          top->premier = false;
+          h_ecrit_json_texte(e, d->cles[idx]);
+          h_ecrit_c(e, ":");
+          courant = d->valeurs[idx];
+          break;
+        }
+        h_ecrit_c(e, "}");
+        n--;
+      }
+    }
+  }
+}
+
+/* Une profondeur négative garde la sérialisation ordinaire. Le journal masque pendant l'écriture (borné à 5 niveaux). */
+static void h_ecrit_json_mode(HEcrit *e, HValeur v, bool trier, int profondeur) {
+  if (profondeur < 0) {
+    h_ecrit_json_iteratif(e, v, trier);
+    return;
+  }
+  const int suite = profondeur + 1;
+  if (profondeur > 4 && (v.genre == H_LISTE || v.genre == H_DICO)) {
+    h_ecrit_c(e, v.genre == H_LISTE ? "\"[…]\"" : "\"{…}\"");
+    return;
+  }
+  switch (v.genre) {
     case H_LISTE: {
       HListe *l = h_l(v);
       h_ecrit_c(e, "[");
@@ -398,18 +499,7 @@ static void h_ecrit_json_mode(HEcrit *e, HValeur v, bool trier, int profondeur) 
     }
     case H_DICO: {
       HDico *d = h_d(v);
-      size_t *depart = NULL;
-      if (trier) {
-        depart = h_bloc((d->nombre + 1) * sizeof *depart);
-        for (size_t i = 0; i < d->nombre; i++) depart[i] = i;
-        /* Un tri par insertion : les fiches ont peu de clés ; les dictionnaires, un tri stable suffit. */
-        for (size_t i = 1; i < d->nombre; i++) {
-          size_t x = depart[i], j = i;
-          while (j > 0 && h_comparer_cles(&depart[j - 1], &x, d) > 0) { depart[j] = depart[j - 1]; j--; }
-          depart[j] = x;
-        }
-      }
-      size_t *ordre = h_ordre_js(d, depart);
+      size_t *ordre = h_json_ordre_dico(d, trier);
       h_ecrit_c(e, "{");
       bool premier = true;
       for (size_t a = 0; a < d->nombre; a++) {
@@ -419,13 +509,16 @@ static void h_ecrit_json_mode(HEcrit *e, HValeur v, bool trier, int profondeur) 
         premier = false;
         h_ecrit_json_texte(e, d->cles[i]);
         h_ecrit_c(e, ":");
-        if (profondeur >= 0 && h_secret_journal(d->cles[i]->car, d->cles[i]->octets))
+        if (h_secret_journal(d->cles[i]->car, d->cles[i]->octets))
           h_ecrit_json_texte(e, h_t(h_texte(H_SECRET_MASQUE)));
         else h_ecrit_json_mode(e, d->valeurs[i], trier, suite);
       }
       h_ecrit_c(e, "}");
       break;
     }
+    default:
+      h_ecrit_json_scalaire(e, v);
+      break;
   }
 }
 
@@ -515,72 +608,118 @@ static HValeur h_json_texte(HLecteurJson *j) {
   return h_ecrit_fin(&e);
 }
 
-static HValeur h_json_valeur(HLecteurJson *j, int profondeur) {
+static HValeur h_json_nombre(HLecteurJson *j, size_t debut) {
+  size_t m = j->i - debut;
+  char court[64];
+  char *tampon = m < sizeof court ? court : h_bloc(m + 1);
+  memcpy(tampon, j->s + debut, m);
+  tampon[m] = '\0';
+  return h_nombre(strtod(tampon, NULL));
+}
+
+typedef struct {
+  HValeur conteneur;
+  HValeur cle;
+  bool est_objet;
+} HJsonCadre;
+
+static HValeur h_json_lire_cle(HLecteurJson *j) {
   h_json_espaces(j);
-  if (j->i >= j->n) h_json_refuse(j);
-  if (profondeur > 5000) h_erreur("« lire json » : ce texte n'est pas du JSON valide (trop de niveaux).");
-  unsigned char c = j->s[j->i];
-  if (c == '"') return h_json_texte(j);
-  if (c == '[') {
-    j->i++;
-    HValeur l = h_liste_vide(4);
+  if (j->i >= j->n || j->s[j->i] != '"') h_json_refuse(j);
+  HValeur cle = h_json_texte(j);
+  h_json_espaces(j);
+  if (j->i >= j->n || j->s[j->i] != ':') h_json_refuse(j);
+  j->i++;
+  return cle;
+}
+
+static HValeur h_json_valeur(HLecteurJson *j, int _profondeur) {
+  (void)_profondeur;
+  size_t cap = 16, n = 0;
+  HJsonCadre *pile = h_bloc(cap * sizeof *pile);
+  for (;;) {
     h_json_espaces(j);
-    if (j->i < j->n && j->s[j->i] == ']') { j->i++; return l; }
-    while (true) {
-      h_liste_pousser(h_l(l), h_json_valeur(j, profondeur + 1));
+    if (j->i >= j->n) h_json_refuse(j);
+    unsigned char c = j->s[j->i];
+    HValeur val = H_RIEN_V;
+    bool ferme_vide = false;
+
+    if (c == '[' || c == '{') {
+      if (n >= H_JSON_PROFONDEUR) h_erreur("« lire json » : ce texte n'est pas du JSON valide (la profondeur dépasse 512 niveaux imbriqués).");
+      bool est_objet = c == '{';
+      j->i++;
       h_json_espaces(j);
-      if (j->i < j->n && j->s[j->i] == ',') { j->i++; continue; }
-      if (j->i < j->n && j->s[j->i] == ']') { j->i++; return l; }
+      if (j->i < j->n && j->s[j->i] == (est_objet ? '}' : ']')) {
+        j->i++;
+        val = est_objet ? h_dico_vide(0) : h_liste_vide(0);
+        ferme_vide = true;
+      } else {
+        if (n == cap) {
+          size_t nouv_cap = cap * 2;
+          if (nouv_cap > H_JSON_PROFONDEUR + 1) nouv_cap = H_JSON_PROFONDEUR + 1;
+          HJsonCadre *nouv = h_bloc(nouv_cap * sizeof *nouv);
+          memcpy(nouv, pile, n * sizeof *nouv);
+          pile = nouv;
+          cap = nouv_cap;
+        }
+        HValeur cont = est_objet ? h_dico_vide(4) : h_liste_vide(4);
+        HValeur cle = est_objet ? h_json_lire_cle(j) : H_RIEN_V;
+        pile[n++] = (HJsonCadre){ cont, cle, est_objet };
+        continue;
+      }
+    } else if (c == '"') {
+      val = h_json_texte(j);
+      ferme_vide = true;
+    } else if (j->n - j->i >= 4 && memcmp(j->s + j->i, "true", 4) == 0) {
+      j->i += 4; val = h_booleen(true); ferme_vide = true;
+    } else if (j->n - j->i >= 5 && memcmp(j->s + j->i, "false", 5) == 0) {
+      j->i += 5; val = h_booleen(false); ferme_vide = true;
+    } else if (j->n - j->i >= 4 && memcmp(j->s + j->i, "null", 4) == 0) {
+      j->i += 4; val = H_RIEN_V; ferme_vide = true;
+    } else if (c == '-' || (c >= '0' && c <= '9')) {
+      size_t debut = j->i;
+      if (j->s[j->i] == '-') j->i++;
+      if (j->i >= j->n || !(j->s[j->i] >= '0' && j->s[j->i] <= '9')) h_json_refuse(j);
+      if (j->s[j->i] == '0') j->i++;
+      else while (j->i < j->n && j->s[j->i] >= '0' && j->s[j->i] <= '9') j->i++;
+      if (j->i < j->n && j->s[j->i] == '.') {
+        j->i++;
+        if (j->i >= j->n || !(j->s[j->i] >= '0' && j->s[j->i] <= '9')) h_json_refuse(j);
+        while (j->i < j->n && j->s[j->i] >= '0' && j->s[j->i] <= '9') j->i++;
+      }
+      if (j->i < j->n && (j->s[j->i] == 'e' || j->s[j->i] == 'E')) {
+        j->i++;
+        if (j->i < j->n && (j->s[j->i] == '+' || j->s[j->i] == '-')) j->i++;
+        if (j->i >= j->n || !(j->s[j->i] >= '0' && j->s[j->i] <= '9')) h_json_refuse(j);
+        while (j->i < j->n && j->s[j->i] >= '0' && j->s[j->i] <= '9') j->i++;
+      }
+      val = h_json_nombre(j, debut);
+      ferme_vide = true;
+    } else {
+      h_json_refuse(j);
+    }
+
+    (void)ferme_vide;
+    for (;;) {
+      if (n == 0) return val;
+      HJsonCadre *top = &pile[n - 1];
+      if (top->est_objet) h_dico_poser(h_d(top->conteneur), h_t(top->cle), val);
+      else h_liste_pousser(h_l(top->conteneur), val);
+      h_json_espaces(j);
+      if (j->i < j->n && j->s[j->i] == ',') {
+        j->i++;
+        if (top->est_objet) top->cle = h_json_lire_cle(j);
+        break;
+      }
+      if (j->i < j->n && j->s[j->i] == (top->est_objet ? '}' : ']')) {
+        j->i++;
+        val = top->conteneur;
+        n--;
+        continue;
+      }
       h_json_refuse(j);
     }
   }
-  if (c == '{') {
-    j->i++;
-    HValeur d = h_dico_vide(4);
-    h_json_espaces(j);
-    if (j->i < j->n && j->s[j->i] == '}') { j->i++; return d; }
-    while (true) {
-      h_json_espaces(j);
-      if (j->i >= j->n || j->s[j->i] != '"') h_json_refuse(j);
-      HValeur cle = h_json_texte(j);
-      h_json_espaces(j);
-      if (j->i >= j->n || j->s[j->i] != ':') h_json_refuse(j);
-      j->i++;
-      h_dico_poser(h_d(d), h_t(cle), h_json_valeur(j, profondeur + 1));
-      h_json_espaces(j);
-      if (j->i < j->n && j->s[j->i] == ',') { j->i++; continue; }
-      if (j->i < j->n && j->s[j->i] == '}') { j->i++; return d; }
-      h_json_refuse(j);
-    }
-  }
-  if (j->n - j->i >= 4 && memcmp(j->s + j->i, "true", 4) == 0) { j->i += 4; return h_booleen(true); }
-  if (j->n - j->i >= 5 && memcmp(j->s + j->i, "false", 5) == 0) { j->i += 5; return h_booleen(false); }
-  if (j->n - j->i >= 4 && memcmp(j->s + j->i, "null", 4) == 0) { j->i += 4; return H_RIEN_V; }
-  if (c == '-' || (c >= '0' && c <= '9')) {
-    size_t debut = j->i;
-    if (j->s[j->i] == '-') j->i++;
-    if (j->i >= j->n || !(j->s[j->i] >= '0' && j->s[j->i] <= '9')) h_json_refuse(j);
-    if (j->s[j->i] == '0') j->i++;
-    else while (j->i < j->n && j->s[j->i] >= '0' && j->s[j->i] <= '9') j->i++;
-    if (j->i < j->n && j->s[j->i] == '.') {
-      j->i++;
-      if (j->i >= j->n || !(j->s[j->i] >= '0' && j->s[j->i] <= '9')) h_json_refuse(j);
-      while (j->i < j->n && j->s[j->i] >= '0' && j->s[j->i] <= '9') j->i++;
-    }
-    if (j->i < j->n && (j->s[j->i] == 'e' || j->s[j->i] == 'E')) {
-      j->i++;
-      if (j->i < j->n && (j->s[j->i] == '+' || j->s[j->i] == '-')) j->i++;
-      if (j->i >= j->n || !(j->s[j->i] >= '0' && j->s[j->i] <= '9')) h_json_refuse(j);
-      while (j->i < j->n && j->s[j->i] >= '0' && j->s[j->i] <= '9') j->i++;
-    }
-    char tampon[400];
-    size_t m = j->i - debut;
-    if (m >= sizeof tampon) m = sizeof tampon - 1;
-    memcpy(tampon, j->s + debut, m);
-    tampon[m] = '\0';
-    return h_nombre(strtod(tampon, NULL));
-  }
-  h_json_refuse(j);
 }
 
 HValeur h_lire_json(HValeur texte) {
