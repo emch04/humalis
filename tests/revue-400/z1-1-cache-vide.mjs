@@ -20,6 +20,39 @@ try {
   const victime = await q('GET', '/api/produits');
   r.listeDuVisiteur = victime.j.length;
   r.venueDuCache = victime.h.get('x-humalis-cache') === 'garde';
+  // Les autres écritures de la même attaque : chacune après une écriture (cache vide), puis la lecture d'un visiteur.
+  r.variantes = {};
+  for (const [nom, requete] of Object.entries({
+    prixDeuxFois: '?prix=1&prix=2',
+    stockEtNom: '?stock=5&nom=a&nom=b',
+    limiteDeuxFois: '?limite=1&limite=1',
+    depuisDeuxFois: '?depuis=2&depuis=2',
+    troisFois: '?nom=a&nom=b&nom=c',
+  })) {
+    const cree = await q('POST', '/api/produits', admin.entetes, { nom: 'Variante', prix: 2, stock: 5 });
+    await q('GET', '/api/produits' + requete);
+    r.variantes[nom] = (await q('GET', '/api/produits')).j.length;
+    await q('DELETE', '/api/produits/' + cree.j.id, admin.entetes);
+  }
+  // Le cache sert toujours : la liste, puis un filtre ordinaire, relus, viennent du cache, chacun avec sa réponse.
+  await q('GET', '/api/produits');
+  const relue = await q('GET', '/api/produits');
+  await q('GET', '/api/produits?nom=Pomme');
+  const filtree = await q('GET', '/api/produits?nom=Pomme');
+  r.cacheToujoursLa = { liste: [relue.j.length, relue.h.get('x-humalis-cache')], filtre: [filtree.j.length, filtree.h.get('x-humalis-cache')] };
+  // Une lecture en cache qui dépend de la personne (les factures) : le gérant lit les siennes après l'essai d'un autre gérant.
+  const smtp = await A.fauxSmtp();
+  r.parPersonne = null;
+  if (!redis) {
+    const S2 = await A.lancer(dossier, { ...A.envEmails(smtp) });
+    const a2 = await A.connecter(S2.base, A.ADMIN);
+    const g1 = await A.inviter(S2.base, smtp, a2.entetes, 'g1@essai.test', 'gerant', { boutique: 'A' });
+    const g2 = await A.inviter(S2.base, smtp, a2.entetes, 'g2@essai.test', 'gerant', { boutique: 'A' });
+    await A.requete(S2.base, 'POST', '/api/factures', g1.entetes, { montant: 10, clients: [] });
+    await A.requete(S2.base, 'GET', '/api/factures?montant=1&montant=2', g2.entetes);
+    await A.requete(S2.base, 'GET', '/api/factures?montant=1&montant=2', g1.entetes);
+    r.parPersonne = [(await A.requete(S2.base, 'GET', '/api/factures', g1.entetes)).j.length, (await A.requete(S2.base, 'GET', '/api/factures', g2.entetes)).j.length];
+  }
 } catch (erreur) {
   r.erreur = String(erreur?.stack ?? erreur);
 } finally {

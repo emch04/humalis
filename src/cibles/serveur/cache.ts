@@ -283,8 +283,12 @@ export const cacheHumalis = {
   lecture(espace: string, secondes: number, variante: (req: Request) => string = () => '', parametres: readonly string[] = []): RequestHandler {
     return async (req, res, next) => {
       if (req.method !== 'GET' || typeof res.type !== 'function' || typeof res.json !== 'function') return next();
-      const requete = Object.entries(req.query as Record<string, unknown>)
-        .filter(([nom, valeur]) => parametres.includes(nom) && typeof valeur === 'string')
+      // Un paramètre que la route comprend, donné deux fois (« ?nom=a&nom=b » : un tableau) : la réponse en dépend, mais
+      // il n'entrerait pas dans la clé. Cette lecture ne se lit ni ne se garde : sinon sa réponse (une liste vide)
+      // devenait la copie de la liste sans filtre, servie à tout le monde (revue de sécurité de la 4.0.0).
+      const lus = Object.entries(req.query as Record<string, unknown>).filter(([nom]) => parametres.includes(nom));
+      if (lus.some(([, valeur]) => typeof valeur !== 'string')) return next();
+      const requete = lus
         .map(([nom, valeur]) => encodeURIComponent(nom) + '=' + encodeURIComponent(valeur as string))
         .sort();
       const cle = variante(req) + ' ' + req.baseUrl + req.path + (requete.length ? '?' + requete.join('&') : '');

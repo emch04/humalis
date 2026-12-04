@@ -27,5 +27,19 @@ describe('R400-Z1-1 : le cache d’une liste publique ne se vide pas par un filt
 
   it.skipIf(!process.env.HUMALIS_ESSAI_REDIS)('avec le cache partagé (Redis) aussi', () => {
     expect(redis!.listeDuVisiteur).toBe(3);
+    for (const [nom, lues] of Object.entries(redis!.variantes as Record<string, number>)) expect(lues, nom).toBe(4);
+  });
+
+  it('les autres écritures de l’attaque (un autre champ, « limite », « depuis », trois fois) ne vident rien non plus', () => {
+    expect(Object.keys(r.variantes as object)).toHaveLength(5);
+    for (const [nom, lues] of Object.entries(r.variantes as Record<string, number>)) expect(lues, nom).toBe(4);
+  });
+
+  it('le cache sert toujours : la liste et un filtre ordinaire reviennent du cache, chacun avec sa réponse', () => {
+    expect(r.cacheToujoursLa).toEqual({ liste: [3, 'garde'], filtre: [1, 'garde'] });
+  });
+
+  it('une lecture en cache qui dépend de la personne n’est pas vidée par une autre personne', () => {
+    expect(r.parPersonne).toEqual([1, 1]);
   });
 });
