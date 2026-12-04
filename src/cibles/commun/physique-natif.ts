@@ -383,10 +383,17 @@ struct HPMonde {
         if (r.HasError()) return nullptr;
         forme = r.Get();
       } else {
+        const size_t nPoints = g.points.size() / 3;
+        if (nPoints == 0 || g.indices.size() < 3) return nullptr;
         TriangleList t;
         for (size_t i = 0; i + 2 < g.indices.size(); i += 3) {
-          auto s = [&](unsigned int k) { return Float3(g.points[k * 3] * e, g.points[k * 3 + 1] * e, g.points[k * 3 + 2] * e); };
-          t.push_back(Triangle(s(g.indices[i]), s(g.indices[i + 1]), s(g.indices[i + 2])));
+          unsigned int a = g.indices[i], b = g.indices[i + 1], d = g.indices[i + 2];
+          if (a >= nPoints || b >= nPoints || d >= nPoints) return nullptr;
+          auto s = [&](unsigned int k) {
+            size_t p = size_t(k) * 3;
+            return Float3(g.points[p] * e, g.points[p + 1] * e, g.points[p + 2] * e);
+          };
+          t.push_back(Triangle(s(a), s(b), s(d)));
         }
         auto r = MeshShapeSettings(t).Create();
         if (r.HasError()) return nullptr;
@@ -672,9 +679,17 @@ void hp_monde_fermer(HPMonde *m) {
 }
 void hp_modele(const char *cle, const float *points, int nombrePoints, const unsigned int *indices, int nombreIndices) {
   VERROU;
+  constexpr int MAX_POINTS = 16 * 1024 * 1024;
+  constexpr int MAX_INDICES = 32 * 1024 * 1024;
+  if (!cle || !points || nombrePoints <= 0 || nombrePoints > MAX_POINTS || nombreIndices < 0 || nombreIndices > MAX_INDICES) return;
+  if (nombreIndices > 0 && (!indices || (nombreIndices % 3) != 0)) return;
+  const unsigned int limite = static_cast<unsigned int>(nombrePoints);
+  for (int k = 0; k < nombreIndices; k++) {
+    if (indices[k] >= limite) return;
+  }
   Modele m;
-  m.points.assign(points, points + nombrePoints * 3);
-  m.indices.assign(indices, indices + nombreIndices);
+  m.points.assign(points, points + size_t(nombrePoints) * 3);
+  if (nombreIndices > 0) m.indices.assign(indices, indices + size_t(nombreIndices));
   modeles()[cle] = std::move(m);
 }
 void hp_terrain(const char *cle, const float *hauteurs, int colonnes, int lignes) {
