@@ -161,7 +161,11 @@ static double humideActuel = 0.0;
 
 static ma_uint32 canaux(void) { return ma_engine_get_channels(&moteur); }
 static ma_uint32 frequence(void) { return ma_engine_get_sample_rate(&moteur); }
-static float borne(double v, double a, double b) { return (float)(v < a ? a : (v > b ? b : v)); }
+static float borne(double v, double a, double b) {
+  if (isnan(v)) return (float)a;
+  return (float)(v < a ? a : (v > b ? b : v));
+}
+static float fini(double v) { return isfinite(v) ? (float)v : 0.0f; }
 
 static void liberer(HSVoix *v) {
   if (!v->occupee) return;
@@ -267,8 +271,10 @@ int hs_donnees(const char *nom, const void *octets, int taille) {
 
 void hs_ecouteur(double x, double y, double z, double ax, double ay, double az) {
   if (!ouvert) return;
-  ma_engine_listener_set_position(&moteur, 0, (float)x, (float)y, (float)z);
-  if (fabs(ax) + fabs(ay) + fabs(az) > 1e-9) ma_engine_listener_set_direction(&moteur, 0, (float)ax, (float)ay, (float)az);
+  if (isfinite(x) && isfinite(y) && isfinite(z)) ma_engine_listener_set_position(&moteur, 0, (float)x, (float)y, (float)z);
+  if (isfinite(ax) && isfinite(ay) && isfinite(az) && fabs(ax) + fabs(ay) + fabs(az) > 1e-9) {
+    ma_engine_listener_set_direction(&moteur, 0, (float)ax, (float)ay, (float)az);
+  }
 }
 
 /** Une voix neuve : le son, son passe-bas, son séparateur (haut-parleurs + réverbération). -1 si rien n'est libre. */
@@ -338,7 +344,7 @@ void hs_regler(int source, double x, double y, double z, double gain, double hau
   ma_mutex_lock(&verrou);
   v = &voix[source];
   if (v->occupee && !v->arret) {
-    ma_sound_set_position(&v->son, (float)x, (float)y, (float)z);
+    ma_sound_set_position(&v->son, fini(x), fini(y), fini(z));
     ma_sound_set_volume(&v->son, borne(gain, 0.0, 1.0));
     ma_sound_set_pitch(&v->son, borne(hauteur, 0.5, 2.0));
     reglerCoupure(v, coupure);
@@ -364,7 +370,7 @@ void hs_ponctuel(const char *nom, double x, double y, double z, double gain, dou
   ma_mutex_lock(&verrou);
   i = nouvelleVoix(nom, 0);
   if (i >= 0) {
-    ma_sound_set_position(&voix[i].son, (float)x, (float)y, (float)z);
+    ma_sound_set_position(&voix[i].son, fini(x), fini(y), fini(z));
     ma_sound_set_volume(&voix[i].son, borne(gain, 0.0, 1.0));
     reglerCoupure(&voix[i], coupure);
     ma_sound_start(&voix[i].son);
