@@ -42,7 +42,7 @@ const lancer = (commande, args, options, trouve) => new Promise((ok, echec) => {
 });
 const navigateur = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 try {
-  await lancer('node', ['dist/src/demarrer.js'], { cwd: serveur, env: { ...process.env, JWT_SECRET: randomBytes(32).toString('hex'), HUMALIS_ADMIN_EMAIL: EMAIL, HUMALIS_ADMIN_MOT_DE_PASSE: MOT, PORT: String(port), NODE_ENV: 'development', HUMALIS_LIMITE_API: '100000', HUMALIS_LIMITE_CONNEXION: '1000' } }, () => true);
+  await lancer('node', ['dist/src/demarrer.js'], { cwd: serveur, env: { ...process.env, JWT_SECRET: randomBytes(32).toString('hex'), HUMALIS_ADMIN_EMAIL: EMAIL, HUMALIS_ADMIN_MOT_DE_PASSE: MOT, PORT: String(port), NODE_ENV: 'development', HUMALIS_LIMITE_API: '100000', HUMALIS_LIMITE_CONNEXION: '1000' } }, (m) => m.includes(' prêt : '));
   const jeton = (await (await fetch(`${A}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: EMAIL, password: MOT }) })).json()).data.token;
   const taches = async () => (await (await fetch(`${A}/api/taches`, { headers: { authorization: `Bearer ${jeton}` } })).json());
   const combien = async (nom) => (await taches()).filter((t) => t.nom === nom).length;

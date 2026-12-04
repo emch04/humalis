@@ -165,7 +165,7 @@ try {
   verifier(await message(page, 'Bienvenue'), 'web : Entrée envoie le formulaire de connexion');
   await page.getByRole('button', { name: 'Voir les inscriptions' }).click();
   verifier(
-    await visible(page.getByText('Léa (lea@exemple.cd) : 34 ans, né le 14 mai 1992, taille M, Belgique, lettre : true')),
+    await visible(page.getByText('Léa (lea@exemple.cd) : 34 ans, né le 14 mai 1992, taille M, Belgique, lettre : vrai')),
     'web : l’admin voit l’inscription dans la page',
   );
   const lues = await page.evaluate(async () => (await fetch('/api/inscriptions')).json());
