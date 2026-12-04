@@ -6915,6 +6915,39 @@ with Humalis (`npm install -g humalis`).
 | Visual Studio 2022 and 2026 | the "Humalis" extension from the Visual Studio Marketplace |
 | Neovim, Helix, Emacs, Sublime Text | the settings in the `editeur` folder of the Humalis GitHub repository |
 
+**Neovim** (0.11 and later): in `~/.config/nvim/plugin/humalis.lua` (the repository's `editeur/neovim/humalis.lua`, which also sets the indentation and the tree-sitter highlighting):
+
+```lua
+vim.filetype.add({ extension = { humalis = 'humalis' } })
+vim.lsp.config('humalis', {
+  cmd = { 'humalis', 'editeur', '--stdio' },
+  filetypes = { 'humalis' },
+  root_markers = { 'package.json', '.git' },
+})
+vim.lsp.enable('humalis')
+```
+
+`K` shows the hover, `Ctrl-]` jumps to the declaration, `Ctrl-x Ctrl-o` completes (also after a dot: a type's fields and methods), `gO` shows the outline and `gq` formats.
+
+**Helix** (25.07 and later): in `~/.config/helix/languages.toml` (the repository's `editeur/helix/languages.toml` adds the tree-sitter grammar, to highlight the language's words):
+
+```toml
+[language-server.humalis]
+command = "humalis"
+args = ["editeur", "--stdio"]
+
+[[language]]
+name = "humalis"
+scope = "source.humalis"
+file-types = ["humalis"]
+roots = ["package.json"]
+comment-token = "#"
+indent = { tab-width = 4, unit = "    " }
+language-servers = ["humalis"]
+```
+
+`hx --health humalis` checks the setup. Space k shows the hover, `g d` jumps to the declaration, Space d lists the errors, Space s shows the outline, `:format` formats; completion opens as you type, and after a dot.
+
 ### A command-line program
 
 A file can also describe a program you run in a terminal: the `programme :` block holds its actions, done once,

@@ -6921,6 +6921,39 @@ déclaration, le plan du fichier et la mise en forme. Tous s'appuient sur
 | Visual Studio 2022 et 2026 | l'extension « Humalis » de la marketplace Visual Studio |
 | Neovim, Helix, Emacs, Sublime Text | les réglages du dossier `editeur` du dépôt GitHub de Humalis |
 
+**Neovim** (0.11 et plus récent) : dans `~/.config/nvim/plugin/humalis.lua` (le fichier `editeur/neovim/humalis.lua` du dépôt, qui règle aussi l'indentation et la coloration par tree-sitter) :
+
+```lua
+vim.filetype.add({ extension = { humalis = 'humalis' } })
+vim.lsp.config('humalis', {
+  cmd = { 'humalis', 'editeur', '--stdio' },
+  filetypes = { 'humalis' },
+  root_markers = { 'package.json', '.git' },
+})
+vim.lsp.enable('humalis')
+```
+
+`K` montre le survol, `Ctrl-]` va à la déclaration, `Ctrl-x Ctrl-o` complète (aussi après un point : les champs et les méthodes d'un type), `gO` montre le plan et `gq` met en forme.
+
+**Helix** (25.07 et plus récent) : dans `~/.config/helix/languages.toml` (le fichier `editeur/helix/languages.toml` du dépôt y ajoute la grammaire tree-sitter, pour colorer les mots du langage) :
+
+```toml
+[language-server.humalis]
+command = "humalis"
+args = ["editeur", "--stdio"]
+
+[[language]]
+name = "humalis"
+scope = "source.humalis"
+file-types = ["humalis"]
+roots = ["package.json"]
+comment-token = "#"
+indent = { tab-width = 4, unit = "    " }
+language-servers = ["humalis"]
+```
+
+`hx --health humalis` vérifie le réglage. Espace k montre le survol, `g d` va à la déclaration, Espace d liste les erreurs, Espace s montre le plan, `:format` met en forme ; la complétion s'ouvre en tapant, et après un point.
+
 ### Un programme en ligne de commande
 
 Un fichier peut aussi décrire un programme qu'on lance dans un terminal : le bloc `programme :`
