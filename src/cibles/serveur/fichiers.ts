@@ -160,7 +160,15 @@ export function rangementS3(seau: string, env: Record<string, string | undefined
   const accessKeyId = (env.HUMALIS_S3_CLE ?? '').trim();
   const secretAccessKey = (env.HUMALIS_S3_SECRET ?? '').trim();
   const region = (env.HUMALIS_S3_REGION ?? '').trim() || 'auto';
-  if (!/^https?:\\/\\//.test(point) || accessKeyId === '' || secretAccessKey === '' || !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(seau)) {
+  const pointSur = (() => {
+    try {
+      const u = new URL(point);
+      return u.protocol === 'https:' || (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]'));
+    } catch {
+      return false;
+    }
+  })();
+  if (!pointSur || accessKeyId === '' || secretAccessKey === '' || !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(seau)) {
     throw new Error('HUMALIS_STOCKAGE=s3://' + seau + ' demande un nom de seau valable, HUMALIS_S3_POINT (https://…), HUMALIS_S3_CLE et HUMALIS_S3_SECRET');
   }
   const client = new AwsClient({ accessKeyId, secretAccessKey, service: 's3', region });
@@ -307,6 +315,7 @@ export function recevoirFichier({ regle, schema, rangement, pareFeu, malForme }:
     const champs: Record<string, string> = Object.create(null);
     let refus: { statut: number; erreur: string } | undefined;
     let recu: FichierRange | undefined;
+    let fluxEnCours: Readable | undefined;
     let ecriture: Promise<void> = Promise.resolve();
     const garder = (statut: number, erreur: string) => {
       refus ??= { statut, erreur };
@@ -327,6 +336,7 @@ export function recevoirFichier({ regle, schema, rangement, pareFeu, malForme }:
         garder(415, \`« \${nomPropre(info.filename ?? '')} » n'est pas accepté : le champ « \${regle.champ} » accepte \${regle.extensions.join(', ')}\`);
         return;
       }
+      fluxEnCours = flux;
       const cle = nouvelleCle();
       let taille = 0;
       // Une archive d'images (CBZ, EPUB) : son index, lu une fois rangée en entier, avant qu'elle ne parte.
@@ -399,6 +409,14 @@ export function recevoirFichier({ regle, schema, rangement, pareFeu, malForme }:
         next();
       });
     });
+    const interrompre = () => {
+      if (req.complete) return;
+      garder(400, 'envoi interrompu');
+      fluxEnCours?.destroy(new Error('envoi interrompu'));
+      lecteur.destroy(new Error('envoi interrompu'));
+    };
+    req.on('aborted', interrompre);
+    req.on('close', interrompre);
     req.pipe(lecteur);
   };
 }
