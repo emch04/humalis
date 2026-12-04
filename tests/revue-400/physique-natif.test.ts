@@ -7,6 +7,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { hasard } from '../aide-fuzzing.js';
 import { clang, dossierConstruction, faute, inclureJni, lancer, rapport } from './aide-natif.js';
 import { construirePhysique } from './bancs-natifs.js';
 
@@ -106,5 +107,50 @@ rayon 0 10 0 0 -1 0 20
       const r = scenario(`terrain-jni-uniforme t 17 17 289 0.5\n${lecture('forme 6 0 t 0 0 0 10 2 10')}`, 256);
       expect(r.sortie, rapport(r)).toContain('rayon 1 9');
     });
+  });
+
+  describe('des valeurs non finies (NaN, infini) dans un modèle ou un terrain', () => {
+    it('un NaN parmi les sommets d’un modèle mobile ne fait pas déborder l’enveloppe convexe de Jolt', () => {
+      sain(`modele m 4 nan 0 0 1 0 0 0 1 0 0 0 1 6 0 1 2 1 2 3\n${lecture('forme 3 1 m 0 3 0 1 1 1')}`);
+    });
+
+    it('une hauteur infinie ne mène pas Jolt à convertir l’infini en entier', () => {
+      sain(`terrain-jni-uniforme t 64 64 4096 inf\n${lecture('forme 6 0 t 0 0 0 10 2 10\nforme 1 1 - 0 5 0 1 1 1')}`);
+    });
+
+    it('autour : NaN dans un maillage fixe, -inf et NaN dans un terrain, grille rectangulaire avec inf, de très grandes valeurs finies (acceptées)', () => {
+      sain(`modele f 4 0 nan 0 1 0 0 0 1 0 0 0 1 6 0 1 2 1 2 3\n${lecture('forme 3 0 f 0 0 0 1 1 1')}`);
+      sain(`modele i 4 0 0 0 1 0 0 0 1 0 0 0 -inf 6 0 1 2 1 2 3\n${lecture('forme 3 1 i 0 3 0 1 1 1')}`);
+      sain(`terrain-jni-uniforme n 8 8 64 nan\n${lecture('forme 6 0 n 0 0 0 10 2 10')}`);
+      sain(`terrain-jni-uniforme m 8 8 64 -inf\n${lecture('forme 6 0 m 0 0 0 10 2 10')}`);
+      sain(`terrain-jni-uniforme r 5 5 25 inf\n${lecture('forme 6 0 r 0 0 0 10 2 10')}`);
+      sain(`modele g 4 1e30 0 0 -1e30 0 0 0 1e30 0 0 0 1e30 6 0 1 2 1 2 3\n${lecture('forme 3 1 g 0 3 0 1 1 1\nforme 3 0 g 0 0 0 1 1 1')}`);
+      sain(`terrain-jni-uniforme e 8 8 64 1e30\n${lecture('forme 6 0 e 0 0 0 10 2 10')}`);
+    });
+  });
+
+  describe('fuzzing (graine fixe) : modèles et terrains tirés au hasard', () => {
+    it('60 modèles et 40 terrains aux tailles et valeurs piégées passent sans faute', () => {
+      const tirer = hasard(0x4a4f4c54);
+      const entier = (n: number) => Math.floor(tirer() * n);
+      const valeur = () => [0, 1, -1, 0.5, 1e-30, 1e30, -1e30, 3.4e38, 'nan', 'inf', '-inf', tirer() * 10 - 5][entier(12)];
+      let texte = '';
+      for (let i = 0; i < 60; i++) {
+        const np = entier(12);
+        const points = Array.from({ length: np * 3 }, valeur).join(' ');
+        const ni = entier(4) * 3 + (entier(4) === 0 ? 1 : 0);
+        const indices = Array.from({ length: ni }, () => (entier(5) === 0 ? [np, np + 1, 4294967295, 2147483648][entier(4)] : entier(Math.max(1, np)))).join(' ');
+        const voie = entier(2) ? 'modele' : 'modele-jni';
+        texte += voie === 'modele' ? `modele m${i} ${np} ${points} ${ni} ${indices}\n` : `modele-jni m${i} ${np * 3} ${points} ${ni} ${indices}\n`;
+        texte += lecture(`forme 3 ${entier(2)} m${i} 0 ${entier(5)} 0 1 1 1`);
+      }
+      for (let i = 0; i < 40; i++) {
+        const c = 2 + entier(40), l = 2 + entier(40);
+        const n = entier(3) === 0 ? entier(c * l) : c * l + entier(3);
+        texte += `terrain-jni t${i} ${c} ${l} ${n} ${Array.from({ length: n }, valeur).join(' ')}\n`;
+        texte += lecture(`forme 6 0 t${i} 0 0 0 10 2 10\nforme 1 1 - 0 4 0 1 1 1`);
+      }
+      sain(texte);
+    }, 300_000);
   });
 });

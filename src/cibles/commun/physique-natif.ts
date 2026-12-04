@@ -376,9 +376,14 @@ struct HPMonde {
       auto m = modeles().find(f.modele);
       if (m == modeles().end()) return nullptr;
       const auto &g = m->second;
+      if (!std::isfinite(e) || e <= 0.0f) return nullptr;
       if (mobile) {
         Array<Vec3> points;
-        for (size_t i = 0; i + 2 < g.points.size(); i += 3) points.push_back(Vec3(g.points[i] * e, g.points[i + 1] * e, g.points[i + 2] * e));
+        for (size_t i = 0; i + 2 < g.points.size(); i += 3) {
+          float px = g.points[i] * e, py = g.points[i + 1] * e, pz = g.points[i + 2] * e;
+          if (!std::isfinite(px) || !std::isfinite(py) || !std::isfinite(pz)) return nullptr;
+          points.push_back(Vec3(px, py, pz));
+        }
         auto r = ConvexHullShapeSettings(points).Create();
         if (r.HasError()) return nullptr;
         forme = r.Get();
@@ -389,11 +394,16 @@ struct HPMonde {
         for (size_t i = 0; i + 2 < g.indices.size(); i += 3) {
           unsigned int a = g.indices[i], b = g.indices[i + 1], d = g.indices[i + 2];
           if (a >= nPoints || b >= nPoints || d >= nPoints) return nullptr;
-          auto s = [&](unsigned int k) {
+          auto s = [&](unsigned int k, Float3 &out) {
             size_t p = size_t(k) * 3;
-            return Float3(g.points[p] * e, g.points[p + 1] * e, g.points[p + 2] * e);
+            float px = g.points[p] * e, py = g.points[p + 1] * e, pz = g.points[p + 2] * e;
+            if (!std::isfinite(px) || !std::isfinite(py) || !std::isfinite(pz)) return false;
+            out = Float3(px, py, pz);
+            return true;
           };
-          t.push_back(Triangle(s(a), s(b), s(d)));
+          Float3 va, vb, vd;
+          if (!s(a, va) || !s(b, vb) || !s(d, vd)) return nullptr;
+          t.push_back(Triangle(va, vb, vd));
         }
         auto r = MeshShapeSettings(t).Create();
         if (r.HasError()) return nullptr;
@@ -432,12 +442,16 @@ struct HPMonde {
             float tx = fx - float(x0);
             float h0 = src[size_t(z0) * size_t(cols) + size_t(x0)] * (1.0f - tx) + src[size_t(z0) * size_t(cols) + size_t(x1)] * tx;
             float h1 = src[size_t(z1) * size_t(cols) + size_t(x0)] * (1.0f - tx) + src[size_t(z1) * size_t(cols) + size_t(x1)] * tx;
-            echantillons[size_t(iz) * size_t(n) + size_t(ix)] = h0 * (1.0f - tz) + h1 * tz;
+            float hv = h0 * (1.0f - tz) + h1 * tz;
+            if (!std::isfinite(hv)) return nullptr;
+            echantillons[size_t(iz) * size_t(n) + size_t(ix)] = hv;
           }
         }
         src = echantillons.data();
       }
+      if (!std::isfinite(f.l) || !std::isfinite(f.h) || !std::isfinite(f.p)) return nullptr;
       float l = std::max(0.1f, float(f.l)), h = std::max(0.01f, float(f.h)), p = std::max(0.1f, float(f.p));
+      if (!std::isfinite(l) || !std::isfinite(h) || !std::isfinite(p)) return nullptr;
       auto r = HeightFieldShapeSettings(src, Vec3(-l / 2.0f, 0.0f, -p / 2.0f), Vec3(l / float(n - 1), h, p / float(n - 1)), uint32(n)).Create();
       if (r.HasError()) return nullptr;
       forme = r.Get();
@@ -684,12 +698,16 @@ void hp_modele(const char *cle, const float *points, int nombrePoints, const uns
   constexpr int MAX_INDICES = 32 * 1024 * 1024;
   if (!cle || !points || nombrePoints <= 0 || nombrePoints > MAX_POINTS || nombreIndices < 0 || nombreIndices > MAX_INDICES) return;
   if (nombreIndices > 0 && (!indices || (nombreIndices % 3) != 0)) return;
+  const size_t totalPoints = size_t(nombrePoints) * 3;
+  for (size_t k = 0; k < totalPoints; k++) {
+    if (!std::isfinite(points[k])) return;
+  }
   const unsigned int limite = static_cast<unsigned int>(nombrePoints);
   for (int k = 0; k < nombreIndices; k++) {
     if (indices[k] >= limite) return;
   }
   Modele m;
-  m.points.assign(points, points + size_t(nombrePoints) * 3);
+  m.points.assign(points, points + totalPoints);
   if (nombreIndices > 0) m.indices.assign(indices, indices + size_t(nombreIndices));
   modeles()[cle] = std::move(m);
 }
@@ -699,6 +717,9 @@ void hp_terrain(const char *cle, const float *hauteurs, int nombreHauteurs, int 
   if (!cle || !hauteurs || nombreHauteurs <= 0 || colonnes < 2 || lignes < 2 || colonnes > MAX_GRILLE || lignes > MAX_GRILLE) return;
   const size_t attendu = size_t(colonnes) * size_t(lignes);
   if (size_t(nombreHauteurs) < attendu) return;
+  for (size_t k = 0; k < attendu; k++) {
+    if (!std::isfinite(hauteurs[k])) return;
+  }
   TerrainPhysique t;
   t.colonnes = colonnes;
   t.lignes = lignes;
