@@ -13,7 +13,7 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import { GenerateurC, avecCarte, bibliothequesDeclarees, fichiersC, messageVisible, chaineC, type RosEnCours } from '../c/projet.js';
 import { HUMALIS_C, HUMALIS_H, HUMALIS_CARTE_H } from '../c/execution.js';
 import { CARTE_SIMULEE_C } from './simulee.js';
-import { fichiersMldsa, VERSION_MLDSA_NATIVE } from '../../embarque/mise-a-jour-carte.js';
+import { fichiersMldsa, REPERE_VERSION, VERSION_MLDSA_NATIVE } from '../../embarque/mise-a-jour-carte.js';
 import { CARTE_ESP32_C } from './esp32.js';
 import { produireInterfacesRos, produirePontMessages } from './messages-ros.js';
 import { CARTE_ROS2_C, fichiersPaquetRos, nomPaquetRos } from './ros2.js';
@@ -34,13 +34,13 @@ interface Ecrit {
 }
 
 /** La place de la zone commune : les textes écrits, leur table, les files des canaux et des événements. */
-function zoneCommune(code: string, canaux: number, evenements: boolean): number {
+function zoneCommune(code: string, canaux: number, evenements: number): number {
   // Les noms des champs de fiches passent aussi par h_texte dans l’exécution C.
   const textes = [...code.matchAll(/(?:h_texte\(|\{ \.nom = )"((?:[^"\\]|\\.)*)"/g)].map((m) => Buffer.byteLength(m[1]!.replace(/\\[0-7]{3}/g, 'x').replace(/\\./g, 'x'), 'utf8'));
   let places = 256;
   while (places < textes.length * 2) places *= 2;
   const puissance = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(n, 16)));
-  return 4096 + 2 * places * 16 + textes.reduce((s, n) => s + puissance(n + 64), 0) + canaux * 2048 + (evenements ? 1024 : 0);
+  return 4096 + 2 * places * 16 + textes.reduce((s, n) => s + puissance(n + 64), 0) + canaux * 2048 + (evenements ? 1024 + 8 * evenements : 0);
 }
 
 function ecrireProgramme(application: Application, source: string, carte: Carte): Ecrit {
@@ -229,7 +229,7 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
     reserver('hc_pile_evenements', MEMOIRE.pileEvenements);
     memoire.push({ nom: 'les interruptions et les minuteries', zone: zoneEvenements, pile: MEMOIRE.pileEvenements });
   }
-  const commune = zoneCommune(ecrit, m.variables.filter((v) => v.sorte === 'canal').length, m.evenements.length > 0);
+  const commune = zoneCommune(ecrit, m.variables.filter((v) => v.sorte === 'canal').length, m.evenements.length);
   reserver('hc_zone_commune', commune);
   memoire.push({ nom: 'la zone commune (textes écrits, canaux)', zone: commune, pile: 0 });
   l.push('');
@@ -485,7 +485,11 @@ function manifesteComposants(m: MicrologicielRI, paquets: NonNullable<Applicatio
   return `${l.join('\n')}\n`;
 }
 
-export function genererMicrologiciel(application: Application, options: { nom: string; source: string; simulee: boolean; microRos?: string }): Map<string, string> {
+/**
+ * `version` : le numéro de ce micrologiciel (« humalis compile … --version 3 »), le même que « humalis signer
+ * … --version 3 ». La carte refuse dès sa sortie d'usine une mise à jour plus ancienne ou égale (anti-retour).
+ */
+export function genererMicrologiciel(application: Application, options: { nom: string; source: string; simulee: boolean; microRos?: string; version?: number }): Map<string, string> {
   const m = application.micrologiciel!;
   const carte = carteNommee(m.carte)!;
   const { code } = ecrireProgramme(application, options.source, carte);
@@ -495,6 +499,10 @@ export function genererMicrologiciel(application: Application, options: { nom: s
   const bibliotheques = bibliothequesDeclarees(application);
   // La mise à jour hybride : la vérification ML-DSA-65 (mldsa-native, avec sa licence) entre dans le projet.
   const mldsa = avecMiseAJour(m) ? fichiersMldsa((message) => console.error(message)) : new Map<string, string>();
+  const version = options.version;
+  if (version !== undefined && (!Number.isInteger(version) || version < 1 || version > 0xffffffff)) throw new Error('le numéro de version est un entier, au moins 1 (par exemple --version 3).');
+  // Le plancher de l'anti-retour, et le repère que « humalis signer » relit dans le binaire.
+  const avecVersion = (carte: string) => version === undefined ? carte : `#define HM_VERSION_PROPRE ${version}u\n#define HM_VERSION_TEXTE "${REPERE_VERSION}${version}"\n${carte}`;
   if (options.simulee) {
     return new Map([
       ...natifs,
@@ -503,7 +511,7 @@ export function genererMicrologiciel(application: Application, options: { nom: s
       ['humalis.h', HUMALIS_H],
       ['humalis-carte.h', HUMALIS_CARTE_H],
       ['humalis.c', HUMALIS_C],
-      ['carte-simulee.c', CARTE_SIMULEE_C],
+      ['carte-simulee.c', avecVersion(CARTE_SIMULEE_C)],
       ['Makefile', makefileSimule(options.source, [...natifs.keys()], bibliotheques, mldsa.size > 0)],
       ['LISEZMOI.md', lisezmoiSimule(options.nom, options.source, carte, rapport)],
     ]);
@@ -544,7 +552,7 @@ export function genererMicrologiciel(application: Application, options: { nom: s
     ['main/humalis.h', HUMALIS_H],
     ['main/humalis-carte.h', HUMALIS_CARTE_H],
     ['main/humalis.c', HUMALIS_C],
-    ['main/carte-esp32.c', produirePontMessages(CARTE_ESP32_C, m.ros)],
+    ['main/carte-esp32.c', avecVersion(produirePontMessages(CARTE_ESP32_C, m.ros))],
     ['LISEZMOI.md', lisezmoiEsp(options.nom, options.source, carte, rapport, m)],
   ]);
 }
@@ -581,7 +589,7 @@ target_compile_options(\${COMPONENT_LIB} PRIVATE -std=gnu11 -Wno-unused-function
 }
 
 /** Le micrologiciel se met-il à jour à distance ? */
-function avecMiseAJour(m: MicrologicielRI): boolean {
+export function avecMiseAJour(m: MicrologicielRI): boolean {
   return /"operation":"(mettreAJour|valider)"/.test(JSON.stringify(m));
 }
 
@@ -750,17 +758,19 @@ function lisezmoiMiseAJour(): string[] {
     '',
     '```sh',
     'humalis signer cles cles-station                                # une fois',
-    'humalis signer build/<nom>.bin --cle cles-station --version 2   # à chaque version',
+    'humalis compile <nom>.humalis --cible carte --sortie . --version 2  # à chaque version, le même numéro',
+    'humalis signer build/<nom>.bin --cle cles-station --version 2   # puis la signature',
     '```',
     '',
     '- `cles-station/cle-publique.pem` contient les deux clés publiques : son texte va dans « signee par ». Les deux clés',
     '  privées (`cle-privee.pem`, `cle-privee-ml-dsa.pem`) restent hors du dépôt.',
-    '- `--version` : un entier qui monte à chaque version. La carte refuse un numéro plus petit que le sien (une ancienne',
-    '  version, même bien signée, qu\'un serveur ou un réseau lui resservirait), et ne réinstalle pas le même.',
+    '- `--version` : un entier qui monte à chaque version, le même à la compilation et à la signature (« humalis signer »',
+    '  refuse un autre numéro). La carte refuse un numéro plus petit que le sien (une ancienne version, même bien signée,',
+    '  qu\'un serveur ou un réseau lui resservirait), et ne réinstalle pas le même, dès sa sortie d\'usine.',
     '- La carte lit l\'en-tête d\'abord (format, algorithmes, clés, longueur, numéro) et refuse sans rien écrire ; puis le',
     '  micrologiciel arrive en flux dans la partition libre, et rien n\'est installé tant que les deux signatures ne',
     '  tiennent pas. Ce qu\'elle accepte vient de la clé écrite dans le programme, jamais du fichier.',
-    '- Le numéro n\'est retenu (dans la flash, NVS) que lorsque la nouvelle version a démarré et appelé « valider la mise a',
+    '- Un numéro plus haut n\'est retenu (dans la flash, NVS) que lorsque la nouvelle version a démarré et appelé « valider la mise a',
     '  jour » : si elle échoue, la carte revient à l\'ancienne et la même version peut être réessayée.',
     `- La vérification ML-DSA-65 vient de mldsa-native ${VERSION_MLDSA_NATIVE} (\`main/mldsa-native/\`, licence Apache-2.0, ISC ou MIT :`,
     '  voir `main/mldsa-native/LICENSE`) : environ 10 ko de tas pendant la vérification, rendus ensuite. Le journal donne le',

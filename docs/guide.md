@@ -8633,15 +8633,17 @@ micrologiciel pour "esp32-s3" :
 
 ```sh
 humalis signer cles cles-station
+humalis compile station.humalis --cible carte --sortie station-esp32 --version 2
 humalis signer station-esp32/build/station.bin --cle cles-station --version 2
 ```
 
 La première commande crée les deux paires de clés, ECDSA P-256 et ML-DSA-65 (post-quantique). Le texte de
 `cle-publique.pem` (les deux clés publiques, abrégées dans l'exemple) va dans `signee par` ; les clés privées
-restent hors du dépôt. La seconde écrit `station.signe.bin`, à déposer sur le serveur : il porte les deux
+restent hors du dépôt. La dernière écrit `station.signe.bin`, à déposer sur le serveur : il porte les deux
 signatures, et la carte n'installe que si **les deux** tiennent. `--version` est un entier qui monte à chaque
-version : la carte refuse un numéro plus petit que le sien (une ancienne version qu'on lui resservirait), et ne
-réinstalle pas le même. Le numéro n'est retenu qu'une fois la nouvelle version validée.
+version, le même à la compilation et à la signature : la carte refuse un numéro plus petit que le sien (une
+ancienne version qu'on lui resservirait), et ne réinstalle pas le même, dès sa sortie d'usine. Un numéro plus
+haut n'est retenu qu'une fois la nouvelle version validée.
 
 Une carte livrée avant ce format ne connaît que l'ancien (ECDSA seul). Elle passe à l'hybride par une dernière
 mise à jour classique : `humalis signer cles` complète son dossier sans toucher à la clé ECDSA, puis

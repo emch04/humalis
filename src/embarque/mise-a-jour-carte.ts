@@ -210,6 +210,9 @@ void hm_mldsa_abandonner(HmMldsa *f) {
 }
 `;
 
+/** Le repère écrit dans un micrologiciel construit avec « --version » : « humalis-version-micrologiciel=3 ». */
+export const REPERE_VERSION = 'humalis-version-micrologiciel=';
+
 /**
  * Le C commun aux deux cartes : lire les clés du programme, juger l'en-tête, l'anti-retour (NVS), et la vérification
  * d'un fichier tenu en mémoire (carte simulée, essais). La carte fournit avant de l'inclure :
@@ -373,10 +376,21 @@ static HmMldsa *hm_debut_mldsa(const HmCles *c, const uint8_t entete[HM_ENTETE])
  * version installée qui n'a pas encore fait ses preuves, avec sa partition. Une version n'est retenue que lorsqu'elle a
  * démarré et s'est validée (« valider la mise a jour ») sur sa partition : si elle échoue et que la carte revient à
  * l'ancienne, elle peut être réessayée. */
-static uint32_t hm_version_gardee(void) {
+static uint32_t hm_version_flash(void) {
   uint8_t o[4];
   size_t n = sizeof o;
   return hcs_relire("maj.version", o, &n) && n == 4 ? hm_lire32(o) : 0;
+}
+
+/* La version de ce micrologiciel (« humalis compile … --version 3 ») : le plancher de l'anti-retour, dès la sortie
+ * d'usine. Sans elle, une carte flashée par le câble, qui n'a encore validé aucune mise à jour, accepterait toute
+ * version signée, même la plus ancienne. */
+#ifndef HM_VERSION_PROPRE
+#define HM_VERSION_PROPRE 0
+#endif
+static uint32_t hm_version_gardee(void) {
+  uint32_t v = hm_version_flash();
+  return v > (uint32_t)HM_VERSION_PROPRE ? v : (uint32_t)HM_VERSION_PROPRE;
 }
 
 static void hm_ecrire32(uint8_t *o, uint32_t x) { o[0] = (uint8_t)(x >> 24); o[1] = (uint8_t)(x >> 16); o[2] = (uint8_t)(x >> 8); o[3] = (uint8_t)x; }
@@ -401,7 +415,7 @@ static uint32_t hm_attente(uint32_t *partition) {
 static void hm_valider(uint32_t partition_courante) {
   uint32_t partition = 0, attente = hm_attente(&partition);
   if (!attente) return;
-  if (partition == partition_courante && attente > hm_version_gardee()) {
+  if (partition == partition_courante && attente > hm_version_flash()) {
     uint8_t o[4];
     hm_ecrire32(o, attente);
     hcs_garder("maj.version", o, sizeof o, false);
@@ -410,7 +424,7 @@ static void hm_valider(uint32_t partition_courante) {
 }
 
 /* Une carte qui a déjà accepté une mise à jour hybride n'accepte plus l'ancien format (aucune rétrogradation). */
-static bool hm_hybride_deja(void) { return hm_version_gardee() > 0 || hm_attente(NULL) > 0; }
+static bool hm_hybride_deja(void) { return hm_version_flash() > 0 || hm_attente(NULL) > 0; }
 
 #ifdef HM_EN_MEMOIRE
 /* Un fichier tenu en mémoire tout entier (carte simulée, essais), jugé comme la carte ESP32 le juge en flux. */

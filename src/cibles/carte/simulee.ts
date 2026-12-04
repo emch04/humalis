@@ -923,8 +923,8 @@ static void hs_appliquer(const HEntree *e) {
     return;
   }
   if (e->genre == 7) {
-    hs_dire("bluetooth ← %s", hs_m->caracteristiques[e->broche].nom);
-    hc_decoder(e->broche, e->octets, e->nombre);
+    if (hc_decoder(e->broche, e->octets, e->nombre)) hs_dire("bluetooth ← %s", hs_m->caracteristiques[e->broche].nom);
+    else hs_dire("bluetooth ← %s : refusé (pas un nombre fini)", hs_m->caracteristiques[e->broche].nom);
     return;
   }
   if (e->genre >= 2) {
@@ -1022,7 +1022,9 @@ static int hs_nombre_en_attente = 0;
 static void hs_messagerie_relier(void) {
   if (!hs_file_messages || hs_messagerie_reliee || !hs_wifi_connecte) return;
   hs_messagerie_reliee = true;
-  hs_dire("messagerie : connectée à %s", hs_adresse_messagerie);
+  char montree[HC_TEXTE_CARTE + 1];
+  hc_adresse_montree(hs_adresse_messagerie, montree, sizeof montree);
+  hs_dire("messagerie : connectée à %s", montree);
   for (int i = 0; i < hs_nombre_en_attente; i++) hs_dire("messagerie → %s : %.*s", hs_en_attente[i].sujet, (int)hs_en_attente[i].n, hs_en_attente[i].texte);
   hs_nombre_en_attente = 0;
 }

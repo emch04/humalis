@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
 import { genererProgrammeC, verifierPourC, bibliothequesC, bibliothequesDeclarees, verifierBibliothequesHorsC, OPTIONS_WASM, LANCER_WASM } from './cibles/c/projet.js';
-import { genererMicrologiciel, verifierPourCarte, verifierPaquetsCarte, rapportMemoire } from './cibles/carte/projet.js';
+import { avecMiseAJour, genererMicrologiciel, verifierPourCarte, verifierPaquetsCarte, rapportMemoire } from './cibles/carte/projet.js';
 import { nomPaquetRos } from './cibles/carte/ros2.js';
 import { carteNommee } from './embarque/cartes.js';
 import { estFichierLocal, lireDossiersMedias, mediasLocaux, type InfoMedia } from './ri/medias.js';
@@ -103,7 +103,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
   humalis compile <fichier.humalis> --cible c --sortie <dossier> [--sans-construire] [--wasm]
-  humalis compile <fichier.humalis> --cible carte --sortie <dossier> [--simulee] [--sans-construire]
+  humalis compile <fichier.humalis> --cible carte --sortie <dossier> [--simulee] [--sans-construire] [--version <numéro>]
   humalis compile <fichier.humalis> --cible ros2 --sortie <dossier> [--sans-construire]
   humalis compile <fichier.humalis> --cible web --sortie <dossier> [--lire-serveur https://…]
   humalis compile <fichier.humalis> --cible statique --sortie <dossier> [--adresse https://…]
@@ -502,7 +502,7 @@ function compile(arguments_: string[]): number | Promise<number> {
     console.error(`Ce fichier est un micrologiciel (ligne ${application.micrologiciel.ligne}) : compilez-le avec --cible carte (un projet ESP-IDF), ou --cible carte --simulee pour l'essayer sur cette machine.`);
     return 1;
   }
-  if (cible === 'carte') return compileCarte(application, chemin, sortie, arguments_.includes('--simulee'), arguments_.includes('--sans-construire'));
+  if (cible === 'carte') return compileCarte(application, chemin, sortie, arguments_.includes('--simulee'), arguments_.includes('--sans-construire'), option(arguments_, 'version'));
 
   // « utiliser bibliotheque » : des fonctions C, que seule la cible C sait appeler.
   if (cible !== 'c') {
@@ -1360,10 +1360,20 @@ function compileAndroid(application: Application, chemin: string, sortie: string
  * « --cible carte » : le micrologiciel, en un projet ESP-IDF (construit par idf.py quand il est là), ou avec « --simulee »
  * pour la carte simulée de cette machine (construite par cc). Le rapport de mémoire est dit à chaque fois.
  */
-function compileCarte(application: Application, chemin: string, sortie: string, simulee: boolean, sansConstruire: boolean): number {
+function compileCarte(application: Application, chemin: string, sortie: string, simulee: boolean, sansConstruire: boolean, texteVersion?: string): number {
   if (!application.micrologiciel) {
     console.error(`Le fichier ${basename(chemin)} n'a pas de bloc « micrologiciel pour "esp32-s3" : » : la cible carte produit le micrologiciel d'une carte.`);
     return 1;
+  }
+  // --version : le numéro de ce micrologiciel, le plancher de l'anti-retour dès la sortie d'usine (le même que pour
+  // « humalis signer … --version »).
+  if (texteVersion !== undefined && (!/^[1-9][0-9]{0,9}$/.test(texteVersion) || Number(texteVersion) > 0xffffffff)) {
+    console.error('Le numéro de version est un entier, au moins 1 (par exemple --version 3).');
+    return 2;
+  }
+  const version = texteVersion === undefined ? undefined : Number(texteVersion);
+  if (version === undefined && !simulee && avecMiseAJour(application.micrologiciel)) {
+    console.error('Avertissement : ce micrologiciel se met à jour à distance, mais n\'a pas de numéro (--version 3, le même que pour « humalis signer ») : une carte flashée par le câble, qui n\'a encore validé aucune mise à jour, accepterait toute version signée, même plus ancienne.');
   }
   // Un fichier de nœuds seul (sans « micrologiciel pour ») vise un ordinateur sous Linux : c'est le paquet ROS 2.
   if (application.micrologiciel.carte === 'ros2' && !simulee) return compileRos2(application, chemin, sortie, sansConstruire);
@@ -1375,7 +1385,7 @@ function compileCarte(application: Application, chemin: string, sortie: string, 
   }
   const nom = basename(chemin).replace(/\.humalis$/, '');
   // HUMALIS_MICRO_ROS : une copie locale de micro-ROS (construite une fois), au lieu de celle du registre d'Espressif.
-  const fichiers = genererMicrologiciel(application, { nom, source: basename(chemin), simulee, ...(process.env.HUMALIS_MICRO_ROS ? { microRos: process.env.HUMALIS_MICRO_ROS } : {}) });
+  const fichiers = genererMicrologiciel(application, { nom, source: basename(chemin), simulee, ...(version ? { version } : {}), ...(process.env.HUMALIS_MICRO_ROS ? { microRos: process.env.HUMALIS_MICRO_ROS } : {}) });
   ecrire(sortie, fichiers);
   if (aBlanc) return 0;
   const carte = carteNommee(application.micrologiciel.carte)!;
@@ -1451,7 +1461,7 @@ function compileRos2(application: Application, chemin: string, sortie: string, s
  * dernière mise à jour des cartes déjà livrées, vers un micrologiciel qui connaît le format hybride.
  */
 async function signer(args: string[]): Promise<number> {
-  const { creerClesDeSignature, signerMicrologiciel, signerMicrologicielHybride } = await import('./embarque/signature.js');
+  const { creerClesDeSignature, signerMicrologiciel, signerMicrologicielHybride, versionDuMicrologiciel } = await import('./embarque/signature.js');
   try {
     if (args[0] === 'cles') {
       if (args.length !== 2) { console.error(AIDE); return 2; }
@@ -1502,7 +1512,15 @@ async function signer(args: string[]): Promise<number> {
       console.error(`Erreur : « ${priveeMlDsa} » manque : « humalis signer cles ${dossier} » ajoute la clé ML-DSA-65 sans toucher à la clé ECDSA ; « --classique » signe encore à l'ancienne pour les cartes déjà livrées.`);
       return 1;
     }
-    writeFileSync(destination, signerMicrologicielHybride(readFileSync(fichier!), { privee: readFileSync(privee, 'utf8'), priveeMlDsa: readFileSync(priveeMlDsa, 'utf8'), version: Number(numero) }));
+    const binaire = readFileSync(fichier!);
+    // Le numéro que le micrologiciel porte (humalis compile … --version) : la carte s'en sert comme plancher de
+    // l'anti-retour ; signé sous un autre numéro, elle refuserait ses propres mises à jour ou en accepterait d'anciennes.
+    const porte = versionDuMicrologiciel(binaire);
+    if (porte !== undefined && porte !== Number(numero)) {
+      console.error(`Erreur : ce micrologiciel a été construit avec --version ${porte} ; signez-le avec le même numéro (--version ${porte}).`);
+      return 1;
+    }
+    writeFileSync(destination, signerMicrologicielHybride(binaire, { privee: readFileSync(privee, 'utf8'), priveeMlDsa: readFileSync(priveeMlDsa, 'utf8'), version: Number(numero) }));
     console.log(`Micrologiciel signé (ECDSA P-256 et ML-DSA-65, version ${numero}) : ${destination}`);
     return 0;
   } catch (erreur) {

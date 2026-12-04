@@ -306,7 +306,8 @@ int hcs_publier(const char *sujet, const char *texte, size_t n);
 void hcs_bluetooth(const HMicrologiciel *m);
 void hcs_notifier(int caracteristique, const uint8_t *octets, size_t n);
 size_t hc_coder(int caracteristique, uint8_t *octets, size_t place);
-void hc_decoder(int caracteristique, const uint8_t *octets, size_t n);
+/** Rend faux si la valeur écrite est refusée (un nombre qui n'en est pas un : NaN, infini, texte illisible). */
+bool hc_decoder(int caracteristique, const uint8_t *octets, size_t n);
 /** La mise à jour : télécharge, vérifie la signature (ECDSA P-256 sur SHA-256), redémarre ; sinon rend la raison. */
 int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place);
 void hcs_valider_mise_a_jour(void);
@@ -332,8 +333,14 @@ bool hc_ros_aucune(int recevoir, int64_t microsecondes);
 void hc_ros_signaler_reception(int recevoir);
 bool hcs_ros_publier_champs(int publication);
 void hc_ros_recevoir(int recevoir, const double *valeurs, const double *liste, size_t nombre_liste);
-void hc_ros_regler_parametre(int parametre, double valeur);
-void hc_ros_appeler(int service);
+/** Rend faux si la valeur est refusée (NaN ou infini). */
+bool hc_ros_regler_parametre(int parametre, double valeur);
+/** Une adresse telle qu'on peut la dire (journal, raison d'un échec) : sans « nom:mot-de-passe@ » ni « ?… » ni « #… ». */
+void hc_adresse_montree(const char *adresse, char *dans, size_t place);
+/** Rend faux si l'appel n'a pas pu être mis dans la file des événements. */
+bool hc_ros_appeler(int service);
+/** Un événement au plus une fois dans la file (un message reçu, un appel, une minuterie) : rend faux si elle est pleine. */
+bool hc_deposer_une_fois(int evenement);
 /* Niveau 5, la carte : ses nœuds lancés, un message publié, l'état changé, la réponse d'un service, les moteurs arrêtés. */
 void hcs_ros_lancer(const HMicrologiciel *m);
 void hcs_ros_publier(int publication, const double *valeurs, const double *liste, size_t nombre_liste);
@@ -1048,7 +1055,27 @@ size_t hc_coder(int i, uint8_t *o, size_t place) {
   }
 }
 
-void hc_decoder(int i, const uint8_t *o, size_t n) {
+/* Un nombre écrit par le téléphone : tout le texte doit se lire (une virgule vaut un point, des espaces ou des octets
+ * nuls autour sont permis) et le nombre doit être fini, comme pour « en nombre de ». NaN et l'infini passeraient
+ * toutes les comparaisons du programme (« si puissance est superieur a 40 » est faux pour NaN). */
+static bool hc_nombre_ecrit(const uint8_t *o, size_t n, double *x) {
+  char t[64];
+  size_t k = 0;
+  while (n > 0 && (o[n - 1] == 0 || o[n - 1] == ' ')) n--;
+  while (k < n && o[k] == ' ') k++;
+  if (n - k == 0 || n - k > sizeof t - 1) return false;
+  for (size_t j = k; j < n; j++) {
+    unsigned char c = o[j];
+    if (!((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == ',' || c == 'e' || c == 'E')) return false;
+    t[j - k] = c == ',' ? '.' : (char)c;
+  }
+  t[n - k] = 0;
+  char *fin = NULL;
+  *x = strtod(t, &fin);
+  return fin && *fin == 0 && fin != t && isfinite(*x);
+}
+
+bool hc_decoder(int i, const uint8_t *o, size_t n) {
   const HCaracteristique *c = &hc_m->caracteristiques[i];
   if (c->texte) {
     hcs_verrouiller();
@@ -1056,25 +1083,19 @@ void hc_decoder(int i, const uint8_t *o, size_t n) {
     hcs_deverrouiller();
     const HMemorisee *m = hc_memorisee(c->texte);
     if (m) hcs_garder(m->nom, o, n < HC_TEXTE_CARTE ? n : HC_TEXTE_CARTE, m->secret);
-    return;
+    return true;
   }
   long u = strlen(c->uuid) == 4 ? hc_uuid(i) : -1;
   double x;
   if ((u == 0x2A21 || u == 0x2A6E || u == 0x2A6F) && n >= 2) x = (double)(int16_t)(o[0] | (o[1] << 8)) / (u == 0x2A21 ? 1.0 : 100.0);
   else if (u == 0x2A19 && n >= 1) x = o[0];
-  else {
-    char t[64];
-    size_t k = n < sizeof t - 1 ? n : sizeof t - 1;
-    memcpy(t, o, k);
-    t[k] = 0;
-    for (size_t j = 0; j < k; j++) if (t[j] == ',') t[j] = '.';
-    x = strtod(t, NULL);
-  }
+  else if (!hc_nombre_ecrit(o, n, &x)) return false;
   HValeur v = c->variable->genre == H_BOOLEEN ? h_booleen(x != 0) : h_nombre(x);
   hcs_verrouiller();
   *c->variable = v;
   hcs_deverrouiller();
   hc_memoriser_si_besoin(c->variable, v);
+  return true;
 }
 
 void hc_notifier(int i) {
@@ -1096,10 +1117,28 @@ void hc_mettre_a_jour(HValeur adresse, HValeur cle) {
   c[t->octets] = 0;
   int r = hcs_mettre_a_jour(a, c, raison, sizeof raison);
   free(c);
-  if (r) h_erreur("la mise à jour depuis « %s » n'a pas eu lieu : %s", a, raison);
+  if (r) {
+    char montree[512];
+    hc_adresse_montree(a, montree, sizeof montree);
+    h_erreur("la mise à jour depuis « %s » n'a pas eu lieu : %s", montree, raison);
+  }
 }
 
 void hc_valider_mise_a_jour(void) { hcs_valider_mise_a_jour(); }
+
+/* L'adresse d'une mise à jour ou d'une messagerie est souvent gardée « en secret » : elle porte un nom et un mot de
+ * passe (« https://nom:mot@hote/… ») ou un jeton (« ?cle=… »). Une raison d'échec, que le programme affiche, note ou
+ * publie, n'en garde que le schéma, l'hôte et le chemin. */
+void hc_adresse_montree(const char *a, char *dans, size_t place) {
+  if (!place) return;
+  const char *schema = strstr(a, "://");
+  const char *hote = schema ? schema + 3 : a;
+  size_t fin_hote = strcspn(hote, "/?#");
+  const char *debut = hote;
+  for (size_t k = 0; k < fin_hote; k++) if (hote[k] == '@') debut = hote + k + 1;
+  size_t chemin = strcspn(debut, "?#");
+  snprintf(dans, place, "%.*s%.*s", (int)(hote - a), a, (int)chemin, debut);
+}
 
 H_SANS_RETOUR void hc_dormir_profond(HValeur duree_ms) {
   double ms = h_est_nombre(duree_ms) ? h_double(duree_ms) : -1;
@@ -1171,7 +1210,11 @@ void hc_ros_recevoir(int r, const double *valeurs, const double *liste, size_t n
       for (size_t q = 0; q < n; q++) l->elements[q] = h_nombre(liste[q]);
       l->nombre = n;
     } else {
-      *v = x->champs[k].booleen ? h_booleen(valeurs[j++] != 0) : h_nombre(valeurs[j++]);
+      /* Un champ NaN ou infini ne change pas la variable : il passerait toutes les bornes du programme et de la
+       * supervision (« si v est superieur a vitesse_max »). Les listes gardent NaN et l'infini (REP 117 : un laser
+       * les emploie pour « hors de portée » et « mesure invalide »). */
+      double nombre = valeurs[j++];
+      if (isfinite(nombre)) *v = x->champs[k].booleen ? h_booleen(nombre != 0) : h_nombre(nombre);
     }
   }
   hcs_deverrouiller();
@@ -1182,12 +1225,12 @@ void hc_ros_signaler_reception(int r) {
   hcs_verrouiller();
   if (r < HC_RECEVOIRS) hc_ros_dernier[r] = hcs_maintenant();
   hcs_deverrouiller();
-  int e = hc_m->ros->recevoirs[r].evenement;
-  if (hc_file_evenements) hcs_deposer(hc_file_evenements, &e);
+  hc_deposer_une_fois(hc_m->ros->recevoirs[r].evenement);
 }
 
-void hc_ros_regler_parametre(int p, double valeur) {
+bool hc_ros_regler_parametre(int p, double valeur) {
   HValeur *v = hc_m->ros->parametres[p].variable;
+  if (!isfinite(valeur)) return false;
   hcs_verrouiller();
   if (v->genre == H_BOOLEEN) v->v.b = valeur != 0;
   else {
@@ -1195,11 +1238,25 @@ void hc_ros_regler_parametre(int p, double valeur) {
     v->v.n = valeur;
   }
   hcs_deverrouiller();
+  return true;
 }
 
-void hc_ros_appeler(int s) {
-  int e = hc_m->ros->services[s].evenement;
-  if (hc_file_evenements) hcs_deposer(hc_file_evenements, &e);
+bool hc_ros_appeler(int s) { return hc_deposer_une_fois(hc_m->ros->services[s].evenement); }
+
+/* Un message reçu, un appel de service ou une minuterie n'entre qu'une fois dans la file des événements : tant que son
+ * bloc n'a pas commencé, un nouveau message ne l'y remet pas (le bloc lira les dernières valeurs). Un flot de messages
+ * ne remplit donc plus la file, et l'appel d'un service (l'arrêt d'urgence) y trouve toujours sa place. Les
+ * interruptions, elles, s'empilent : un codeur compte chaque front. */
+#define HC_EN_ATTENTE 1024
+static bool hc_en_attente[HC_EN_ATTENTE];
+
+bool hc_deposer_une_fois(int e) {
+  if (!hc_file_evenements) return false;
+  if (e < 0 || e >= HC_EN_ATTENTE) return hcs_deposer(hc_file_evenements, &e);
+  if (__atomic_exchange_n(&hc_en_attente[e], true, __ATOMIC_ACQ_REL)) return true;
+  if (hcs_deposer(hc_file_evenements, &e)) return true;
+  __atomic_store_n(&hc_en_attente[e], false, __ATOMIC_RELEASE);
+  return false;
 }
 
 bool hc_ros_aucune(int r, int64_t microsecondes) {
@@ -1356,6 +1413,7 @@ static void hc_corps_evenements(void *argument) {
   for (;;) {
     int i;
     hcs_prendre(hc_file_evenements, &i);
+    if (i >= 0 && i < HC_EN_ATTENTE) __atomic_store_n(&hc_en_attente[i], false, __ATOMIC_RELEASE);
     const HEvenementCarte *e = &hc_m->evenements[i];
     hc_qui = e->description;
     hc_tache = NULL;
@@ -1377,12 +1435,14 @@ int hc_lancer(HMicrologiciel *m) {
   hc_relire_memorisees();
   /* La file des événements existe dès le démarrage : le Wi-Fi s'y annonce. */
   if (m->nombre_evenements) {
-    size_t place = hcs_place_file(16, sizeof(int));
+    /* Une place par événement (chacun n'y entre qu'une fois, sauf les interruptions), et 16 pour leurs rafales. */
+    size_t places = 16 + (size_t)m->nombre_evenements;
+    size_t place = hcs_place_file(places, sizeof(int));
     HZone *avant = hz_courante;
     hz_courante = &hz_commune;
     void *memoire = hz_allouer(place);
     hz_courante = avant;
-    hc_file_evenements = hcs_file(memoire, 16, sizeof(int));
+    hc_file_evenements = hcs_file(memoire, places, sizeof(int));
   }
   if (m->nom_bluetooth) hcs_bluetooth(m);
   /* Le démarrage : le bloc « micrologiciel », une fois. */

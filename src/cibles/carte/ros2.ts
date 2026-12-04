@@ -255,7 +255,12 @@ static void hr_service(const void *requete, void *reponse, void *contexte) {
   pthread_mutex_lock(&hr_attente_verrou);
   hr_repondu[s] = false;
   pthread_mutex_unlock(&hr_attente_verrou);
-  hc_ros_appeler(s);
+  /* La file pleine : « échec » tout de suite, plutôt qu'au bout de 5 s. */
+  if (!hc_ros_appeler(s)) {
+    hr_reponses[s].success = false;
+    rosidl_runtime_c__String__assign(&hr_reponses[s].message, "la file des événements est pleine : l'appel n'a pas été pris");
+    return;
+  }
   pthread_mutex_unlock(&hr_rcl);
   struct timespec limite;
   clock_gettime(CLOCK_REALTIME, &limite);
@@ -292,10 +297,13 @@ static bool hr_parametre(const Parameter *ancien, const Parameter *nouveau, void
     const HParametreRos *q = &hr_ros->ros->parametres[p];
     if (q->noeud != noeud || strcmp(q->nom, nouveau->name.data) != 0) continue;
     const ParameterValue *v = &nouveau->value;
-    if (v->type == RCLC_PARAMETER_DOUBLE) hc_ros_regler_parametre(p, v->double_value);
-    else if (v->type == RCLC_PARAMETER_INT) hc_ros_regler_parametre(p, (double)v->integer_value);
-    else if (v->type == RCLC_PARAMETER_BOOL) hc_ros_regler_parametre(p, v->bool_value ? 1 : 0);
+    /* NaN ou infini : refusé (ros2 param set répond « Setting parameter failed ») ; il désarmerait toute borne. */
+    bool pris;
+    if (v->type == RCLC_PARAMETER_DOUBLE) pris = hc_ros_regler_parametre(p, v->double_value);
+    else if (v->type == RCLC_PARAMETER_INT) pris = hc_ros_regler_parametre(p, (double)v->integer_value);
+    else if (v->type == RCLC_PARAMETER_BOOL) pris = hc_ros_regler_parametre(p, v->bool_value ? 1 : 0);
     else return false;
+    if (!pris) return false;
     char t[48];
     snprintf(t, sizeof t, "%.10g", v->type == RCLC_PARAMETER_DOUBLE ? v->double_value : v->type == RCLC_PARAMETER_INT ? (double)v->integer_value : (double)v->bool_value);
     char *virgule = strchr(t, '.');
@@ -740,7 +748,8 @@ static void *hr_minuterie(void *p) {
   for (;;) {
     reveil += periode;
     hr_jusqua(reveil);
-    if (!hcs_deposer(hr_file_evenements, &i)) fprintf(stderr, "Minuterie : la file des événements est pleine, un tour est sauté.\n");
+    /* Une minuterie dont le tour précédent attend encore n'en ajoute pas un second (hc_deposer_une_fois). */
+    if (!hc_deposer_une_fois(i)) fprintf(stderr, "Minuterie : la file des événements est pleine, un tour est sauté.\n");
   }
   return NULL;
 }

@@ -414,6 +414,10 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
         const v = variables.get(c.variable);
         if (!v) outils.erreur(`la caractéristique « ${c.variable} » montre une variable de la carte : déclarez-la en haut du fichier (variable ${c.variable} = 0).`, c.ligne);
         else if (!['nombre', 'booleen', 'texte'].includes(v.type.genre)) outils.erreur(`la caractéristique « ${c.variable} » montre un nombre, un booléen ou un texte mémorisé.`, c.ligne);
+        // Le Bluetooth de la carte ne demande pas d'appairage : un secret s'y écrit (régler le Wi-Fi), il ne s'y lit pas.
+        else if ((c.lecture || c.notification) && programme.partages.some((x) => x.nom === c.variable && x.options?.secret)) {
+          outils.erreur(`« ${c.variable} » est « en secret » : le Bluetooth ne le montre pas (un téléphone à portée le lirait sans appairage). Écrivez « caracteristique ${c.variable} "${c.uuid}" en ecriture ».`, c.ligne);
+        }
       }
     }
   }

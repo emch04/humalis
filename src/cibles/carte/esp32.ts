@@ -680,8 +680,8 @@ static int hcs_acces(uint16_t connexion, uint16_t attribut, struct ble_gatt_acce
   if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
     uint16_t n = 0;
     if (ble_hs_mbuf_to_flat(ctxt->om, o, sizeof o, &n) != 0) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-    hc_decoder(i, o, n);
-    return 0;
+    /* Un nombre illisible, NaN ou infini : refusé, le téléphone reçoit « valeur non permise ». */
+    return hc_decoder(i, o, n) ? 0 : BLE_ATT_ERR_VALUE_NOT_ALLOWED;
   }
   return BLE_ATT_ERR_UNLIKELY;
 }
@@ -908,6 +908,10 @@ static int hcs_maj_hybride(esp_http_client_handle_t client, int64_t longueur, co
 int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place) {
 #ifdef HC_AVEC_OTA
   if (psa_crypto_init() != PSA_SUCCESS) { snprintf(raison, place, "la cryptographie ne démarre pas."); return 1; }
+#ifdef HM_VERSION_TEXTE
+  /* Le repère de la version (que « humalis signer » relit dans le binaire), et le plancher de l'anti-retour. */
+  ESP_LOGI("Humalis", "%s (anti-retour : %lu)", HM_VERSION_TEXTE, (unsigned long)hm_version_gardee());
+#endif
   HmCles *c = malloc(sizeof *c);
   if (!c) { snprintf(raison, place, "la mémoire manque pour lire la clé publique."); return 1; }
   if (hm_lire_cles(cle, c, raison, place)) { free(c); return 1; }
@@ -1051,8 +1055,8 @@ static void hcs_interruption(void *p) {
 }
 
 static void hcs_minuterie(void *p) {
-  int e = (int)(intptr_t)p;
-  xQueueSend(hcs_evenements, &e, 0);
+  /* Un tour qui attend encore n'en ajoute pas un second : la file garde sa place pour les messages et les appels. */
+  hc_deposer_une_fois((int)(intptr_t)p);
 }
 
 void hcs_activer_evenements(const HMicrologiciel *m, void *file) {

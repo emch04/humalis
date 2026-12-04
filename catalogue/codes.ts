@@ -1617,6 +1617,7 @@ export const CODES: Record<string, string> = {
   "embarque-publier-sans-messagerie": "HUM-1342",
   "embarque-notifier-inconnue": "HUM-1343",
   "embarque-notifier-sans-notification": "HUM-1344",
+  "embarque-secret-montre": "HUM-1699",
   "embarque-dormir-sortie": "HUM-1345",
   "embarque-dormir-reveil": "HUM-1346",
   "ros-deux-points": "HUM-1347",
