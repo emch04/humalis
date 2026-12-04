@@ -73,7 +73,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { createInflateRaw, inflateRawSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { createInflateRaw, inflateRaw as inflateRawRappel } from 'node:zlib';
+
+const gonflerBrut = promisify(inflateRawRappel);
 import type { RequestHandler, Response } from 'express';
 import { debutDesDonnees, EXTENSIONS_ARCHIVES, indexerArchive, TYPES_DES_PAGES, type PageArchive } from './archives.js';
 import type { Schema } from './verifier.js';
@@ -135,11 +138,13 @@ export function rangementSurDisque(dossier: string): Rangement {
     },
     async lire(cle, plage) {
       const fichier = chemin(cle);
+      let taille = 0;
       try {
-        await stat(fichier);
+        taille = (await stat(fichier)).size;
       } catch {
         return null;
       }
+      if (plage && (plage.debut < 0 || plage.debut > plage.fin || plage.fin >= taille)) return null;
       return createReadStream(fichier, plage ? { start: plage.debut, end: plage.fin } : {});
     },
     async effacer(cle) {
@@ -160,7 +165,15 @@ export function rangementS3(seau: string, env: Record<string, string | undefined
   const accessKeyId = (env.HUMALIS_S3_CLE ?? '').trim();
   const secretAccessKey = (env.HUMALIS_S3_SECRET ?? '').trim();
   const region = (env.HUMALIS_S3_REGION ?? '').trim() || 'auto';
-  if (!/^https?:\\/\\//.test(point) || accessKeyId === '' || secretAccessKey === '' || !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(seau)) {
+  const pointSur = (() => {
+    try {
+      const u = new URL(point);
+      return u.protocol === 'https:' || (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]'));
+    } catch {
+      return false;
+    }
+  })();
+  if (!pointSur || accessKeyId === '' || secretAccessKey === '' || !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(seau)) {
     throw new Error('HUMALIS_STOCKAGE=s3://' + seau + ' demande un nom de seau valable, HUMALIS_S3_POINT (https://…), HUMALIS_S3_CLE et HUMALIS_S3_SECRET');
   }
   const client = new AwsClient({ accessKeyId, secretAccessKey, service: 's3', region });
@@ -201,7 +214,7 @@ export function rangementS3(seau: string, env: Record<string, string | undefined
     },
     async lire(cle, plage) {
       const reponse = await client.fetch(adresse(cle), { method: 'GET', headers: plage ? { range: 'bytes=' + plage.debut + '-' + plage.fin } : {} });
-      if (reponse.status === 404) return null;
+      if (reponse.status === 404 || reponse.status === 416) return null;
       if (!reponse.ok || !reponse.body) throw new Error('le stockage S3 a répondu ' + reponse.status);
       return Readable.fromWeb(reponse.body as Parameters<typeof Readable.fromWeb>[0]);
     },
@@ -264,8 +277,8 @@ async function indexerSurLeDisque(chemin: string, extension: string): Promise<Pa
       const { bytesRead } = await fichier.read(octets, 0, longueur, debut);
       return octets.subarray(0, bytesRead);
     };
-    // Seuls de petits textes (le paquet d'un EPUB, ses pages XHTML) sont décompressés ici, 4 Mo au plus chacun.
-    const decompresser = async (octets: Uint8Array, maximum: number) => new Uint8Array(inflateRawSync(octets, { maxOutputLength: Math.max(1, maximum) }));
+    // Seuls de petits textes (le paquet d'un EPUB, ses pages XHTML) sont décompressés ici, 4 Mo au plus chacun, hors du fil principal.
+    const decompresser = async (octets: Uint8Array, maximum: number) => new Uint8Array(await gonflerBrut(octets, { maxOutputLength: Math.max(1, maximum) }));
     return await indexerArchive(lire, size, extension, decompresser);
   } finally {
     await fichier.close();
@@ -307,6 +320,7 @@ export function recevoirFichier({ regle, schema, rangement, pareFeu, malForme }:
     const champs: Record<string, string> = Object.create(null);
     let refus: { statut: number; erreur: string } | undefined;
     let recu: FichierRange | undefined;
+    let fluxEnCours: Readable | undefined;
     let ecriture: Promise<void> = Promise.resolve();
     const garder = (statut: number, erreur: string) => {
       refus ??= { statut, erreur };
@@ -327,6 +341,7 @@ export function recevoirFichier({ regle, schema, rangement, pareFeu, malForme }:
         garder(415, \`« \${nomPropre(info.filename ?? '')} » n'est pas accepté : le champ « \${regle.champ} » accepte \${regle.extensions.join(', ')}\`);
         return;
       }
+      fluxEnCours = flux;
       const cle = nouvelleCle();
       let taille = 0;
       // Une archive d'images (CBZ, EPUB) : son index, lu une fois rangée en entier, avant qu'elle ne parte.
@@ -399,6 +414,14 @@ export function recevoirFichier({ regle, schema, rangement, pareFeu, malForme }:
         next();
       });
     });
+    const interrompre = () => {
+      if (req.complete) return;
+      garder(400, 'envoi interrompu');
+      fluxEnCours?.destroy(new Error('envoi interrompu'));
+      lecteur.destroy(new Error('envoi interrompu'));
+    };
+    req.on('aborted', interrompre);
+    req.on('close', interrompre);
     req.pipe(lecteur);
   };
 }
@@ -487,16 +510,26 @@ export async function servirPage(res: Response, rangement: Rangement, valeur: un
     refuser(\`cette page n'existe pas : le fichier a \${archive.length} page\${archive.length > 1 ? 's' : ''}\`);
     return;
   }
-  const [position, compresse, taille, methode, extension] = page;
+  const [position, compresse, taille, methode, extension, finEntree] = page;
+  const tailleMax = Math.min(
+    typeof fichier.taille === 'number' && Number.isSafeInteger(fichier.taille) && fichier.taille >= 0 ? fichier.taille : Infinity,
+    typeof finEntree === 'number' && Number.isSafeInteger(finEntree) && finEntree >= 0 ? finEntree : Infinity,
+  );
   const type = Object.hasOwn(TYPES_DES_PAGES, extension) ? TYPES_DES_PAGES[extension] : undefined;
-  if (![position, compresse, taille].every((x) => Number.isSafeInteger(x) && x >= 0) || (methode !== 0 && methode !== 8) || !type || taille > 50 * 1024 * 1024) {
+  if (![position, compresse, taille].every((x) => Number.isSafeInteger(x) && x >= 0) || (methode !== 0 && methode !== 8) || !type || taille > 50 * 1024 * 1024 || position + 30 > tailleMax) {
     refuser('cette page ne se lit pas');
     return;
   }
   const entete = await debutDuFlux(await rangement.lire(fichier.cle, { debut: position, fin: position + 29 }), 30);
-  const debut = entete ? debutDesDonnees(entete, position) : -1;
-  const flux = debut < 0 || compresse === 0 ? null : await rangement.lire(fichier.cle, { debut, fin: debut + compresse - 1 });
-  if (debut < 0 || (compresse > 0 && !flux)) {
+  const vue = entete && entete.byteLength === 30 ? new DataView(entete.buffer, entete.byteOffset, entete.byteLength) : undefined;
+  const drapeaux = vue ? vue.getUint16(6, true) : 1;
+  const debut = vue && (drapeaux & 0x2041) === 0 && vue.getUint16(8, true) === methode ? debutDesDonnees(entete!, position) : -1;
+  if (debut < 0 || debut + compresse > tailleMax) {
+    refuser('cette page ne se lit pas');
+    return;
+  }
+  const flux = compresse === 0 ? null : await rangement.lire(fichier.cle, { debut, fin: debut + compresse - 1 });
+  if (compresse > 0 && !flux) {
     refuser('cette page ne se lit pas');
     return;
   }

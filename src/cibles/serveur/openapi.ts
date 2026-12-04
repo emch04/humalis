@@ -167,12 +167,10 @@ export function genererOpenApi(serveur: ServeurRI, options: { nom: string; texte
     const texte = options.textesSources?.[indice] ?? (indice === 0 ? options.texteSource : undefined);
     return commentaireAuDessus(texte, ligneLocale(ligne));
   };
-  const schemas: Record<string, Schema> = {
-    Erreur: { type: 'object', properties: { erreur: { type: 'string' } }, required: ['erreur'] },
-  };
+  const tousLesSchemas: Record<string, Schema> = {};
   for (const d of serveur.donnees) {
     const champs = d.champs.filter((c) => c.nom !== 'id');
-    schemas[nomSchema(d.nom)] = {
+    tousLesSchemas[nomSchema(d.nom)] = {
       type: 'object',
       ...(description(d.ligne) ? { description: description(d.ligne) } : {}),
       properties: { id: { type: 'string', readOnly: true }, ...Object.fromEntries(champs.map((c) => [camel(c.nom), schemaChamp(c)])) },
@@ -277,6 +275,33 @@ export function genererOpenApi(serveur: ServeurRI, options: { nom: string; texte
     requestBody: corps({ type: 'object', properties: { email: { type: 'string', format: 'email' }, password: { type: 'string', format: 'password' } }, required: ['email', 'password'] }),
     responses: { '200': json('Connecté.', { type: 'object', properties: { data: { type: 'object', properties: { token: { type: 'string' } } } } }), '401': { description: 'E-mail ou mot de passe faux.' } },
   });
+
+  const retenus = new Set<string>();
+  const releverReferences = (valeur: unknown): void => {
+    if (Array.isArray(valeur)) {
+      for (const element of valeur) releverReferences(element);
+      return;
+    }
+    if (!valeur || typeof valeur !== 'object') return;
+    const objet = valeur as Record<string, unknown>;
+    if (typeof objet.$ref === 'string' && objet.$ref.startsWith('#/components/schemas/')) {
+      const nom = objet.$ref.slice('#/components/schemas/'.length);
+      if (nom !== 'Erreur' && !retenus.has(nom) && tousLesSchemas[nom]) {
+        retenus.add(nom);
+        releverReferences(tousLesSchemas[nom]);
+      }
+    }
+    for (const enfant of Object.values(objet)) releverReferences(enfant);
+  };
+  releverReferences(chemins);
+
+  const schemas: Record<string, Schema> = {
+    Erreur: { type: 'object', properties: { erreur: { type: 'string' } }, required: ['erreur'] },
+  };
+  for (const d of serveur.donnees) {
+    const nom = nomSchema(d.nom);
+    if (retenus.has(nom)) schemas[nom] = tousLesSchemas[nom]!;
+  }
 
   return {
     openapi: '3.1.0',

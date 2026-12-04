@@ -14,6 +14,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 
 export const TAILLE_MAX_WEBSOCKET = 64 * 1024;
+export const FRAGMENTS_MAX_WEBSOCKET = 128;
 const EN_ATTENTE_MAX = 1024 * 1024;
 const BATTEMENT = 30_000;
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -59,10 +60,15 @@ export function estDemandeWebsocket(req: IncomingMessage): boolean {
 export function origineAcceptee(req: IncomingMessage, permises: readonly string[] = [], derriereUnRelais = false): boolean {
   const origine = req.headers.origin;
   if (origine === undefined) return true;
+  if (permises.includes(origine)) return true;
   const transmis = derriereUnRelais ? String(req.headers['x-forwarded-host'] ?? '').split(',').at(-1)!.trim() : '';
+  const protoTransmis = derriereUnRelais ? String(req.headers['x-forwarded-proto'] ?? '').split(',').at(-1)!.trim().toLowerCase() : '';
+  const enHttps = protoTransmis === 'https' || Boolean((req.socket as { encrypted?: boolean } | undefined)?.encrypted);
   try {
-    const { host } = new URL(origine);
-    return host === req.headers.host || (transmis !== '' && host === transmis) || permises.includes(origine);
+    const { protocol, host } = new URL(origine);
+    if (protocol !== 'http:' && protocol !== 'https:') return false;
+    if (enHttps && protocol !== 'https:') return false;
+    return host === req.headers.host || (transmis !== '' && host === transmis);
   } catch {
     return false;
   }
@@ -84,6 +90,7 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
   let besoin = 2;
   let morceaux: Buffer[] = [];
   let taille = 0;
+  let fragments = 0;
   let enCours = false;
   let fini = false;
   let fermeEnvoye = false;
@@ -95,7 +102,7 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
     return Buffer.concat([entete, donnees]);
   };
   const ecrire = (code: number, donnees: Buffer) => {
-    if (fini || socket.destroyed) return;
+    if (fini || fermeEnvoye || socket.destroyed || socket.writableEnded) return;
     if (socket.writableLength > EN_ATTENTE_MAX) {
       terminer();
       return;
@@ -110,21 +117,26 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
     ecoute.fin();
   };
   const fermer = (code = 1000, raison = '') => {
-    if (fini) return;
-    if (!fermeEnvoye) {
-      fermeEnvoye = true;
-      const corps = Buffer.alloc(2 + Buffer.byteLength(raison));
-      corps.writeUInt16BE(code, 0);
-      corps.write(raison, 2);
-      ecrire(0x8, corps);
-    }
+    if (fini || fermeEnvoye) return;
+    const corps = Buffer.alloc(2 + Buffer.byteLength(raison));
+    corps.writeUInt16BE(code, 0);
+    corps.write(raison, 2);
+    ecrire(0x8, corps);
+    fermeEnvoye = true;
+    tampon = Buffer.alloc(0);
+    enAttente = [];
+    octetsEnAttente = 0;
+    morceaux = [];
+    taille = 0;
+    fragments = 0;
+    enCours = false;
     socket.end();
     // L'autre côté ne répond pas à la fermeture : coupée au bout de 5 secondes.
     setTimeout(terminer, 5000).unref();
   };
 
   const lire = () => {
-    while (!fini) {
+    while (!fini && !fermeEnvoye) {
       if (tampon.length < 2) {
         besoin = 2;
         return;
@@ -169,8 +181,8 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
         if (!finale || longueur > 125) return fermer(1002, 'trame de contrôle invalide');
         if (code === 0x8) {
           if (!fermeEnvoye) {
-            fermeEnvoye = true;
             ecrire(0x8, donnees.length >= 2 ? donnees.subarray(0, 2) : Buffer.alloc(0));
+            fermeEnvoye = true;
           }
           socket.end();
           return terminer();
@@ -186,14 +198,17 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
         enCours = true;
         morceaux = [];
         taille = 0;
+        fragments = 1;
       } else if (code === 0x0) {
         if (!enCours) return fermer(1002, 'suite sans début');
+        if (++fragments > FRAGMENTS_MAX_WEBSOCKET) return fermer(1009, 'trop de fragments');
       } else return fermer(1002, 'code inconnu');
       taille += donnees.length;
       if (taille > TAILLE_MAX_WEBSOCKET) return fermer(1009, 'message trop grand');
-      morceaux.push(donnees);
+      if (donnees.length > 0) morceaux.push(donnees);
       if (!finale) continue;
       enCours = false;
+      fragments = 0;
       let texte: string;
       try {
         texte = decodeur.decode(Buffer.concat(morceaux));
@@ -205,6 +220,11 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
   };
 
   socket.on('data', (morceau: Buffer) => {
+    if (fini || fermeEnvoye) {
+      octetsEnAttente += morceau.length;
+      if (octetsEnAttente > 256) terminer();
+      return;
+    }
     enAttente.push(morceau);
     octetsEnAttente += morceau.length;
     if (tampon.length + octetsEnAttente > TAILLE_MAX_WEBSOCKET + 14 + EN_ATTENTE_MAX) return terminer();

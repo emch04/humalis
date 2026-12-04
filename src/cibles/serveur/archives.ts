@@ -4,8 +4,8 @@ import {
   verifierDonneesZip, type PlageZip,
 } from '../commun/archives-lecture.js';
 
-/** Une page : où commence son en-tête local, sa taille compressée, sa taille, sa méthode (0 ou 8), son extension. */
-export type PageArchive = [position: number, compresse: number, taille: number, methode: number, extension: string];
+/** Une page : où commence son en-tête local, sa taille compressée, sa taille, sa méthode (0 ou 8), son extension, et la borne haute de son entrée. */
+export type PageArchive = [position: number, compresse: number, taille: number, methode: number, extension: string, borne?: number];
 /** Les octets [debut, fin] (fin incluse) du fichier. */
 export type LirePlage = (debut: number, fin: number) => Promise<Uint8Array>;
 /** Des données deflate brutes décompressées ; échoue au-delà de « maximum » octets. */
@@ -41,43 +41,92 @@ const creerIndexeur: FabriqueIndexeur = (lireRepertoire, lireDonnees, verifierDo
       entrees: 10_000, repertoire: 16 * 1024 * 1024, parEntree: maximum, total: Infinity,
     }), lire);
     const texte = new TextDecoder('utf-8');
-    // Une image : ni dossier, ni __MACOSX, ni fichier caché ; une extension d'image connue.
-    const estImage = (nom = '') => !nom.endsWith('/') && nom.split('/').every((partie) => partie !== '__MACOSX' && !partie.startsWith('.')) && IMAGES.includes(extensionDe(nom));
+    // Une image : ni dossier, ni __MACOSX, ni fichier caché ; une extension d'image connue (sans découper tout le chemin).
+    const estImage = (nom = '') =>
+      !nom.endsWith('/')
+      && IMAGES.includes(extensionDe(nom))
+      && !nom.startsWith('.')
+      && !nom.includes('/.')
+      && !nom.startsWith('__MACOSX/')
+      && !nom.includes('/__MACOSX/');
     const images = entrees.filter((entree) => !entree.dossier && estImage(entree.nom));
 
     // L'ordre naturel : dossier par dossier, les nombres comme des nombres (2 avant 10), sans tenir compte de la casse.
-    const morceaux = (nom = '') => nom.toLowerCase().match(/\d+|\D+/g) ?? [];
-    const comparerParties = (a = '', b = '') => {
-      const x = morceaux(a);
-      const y = morceaux(b);
-      for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    // Chaque segment de chemin n'est découpé qu'une seule fois (mis en cache) : des milliers d'entrées aux longs chemins
+    // ne recalculent jamais d'expression régulière pendant le tri.
+    const exempleJeton = [{ chiffre: true, brut: '', nu: '' }].slice(0, 0);
+    const cacheParties = new Map([['', exempleJeton]]);
+    cacheParties.clear();
+    const decouperPartie = (partie = '') => {
+      const deja = cacheParties.get(partie);
+      if (deja) return deja;
+      const morceaux = (partie.toLowerCase().match(/\d+|\D+/g) ?? []).map((u) => {
+        const chiffre = u.charCodeAt(0) >= 48 && u.charCodeAt(0) <= 57;
+        return { chiffre, brut: u, nu: chiffre ? u.replace(/^0+(?=\d)/, '') : '' };
+      });
+      cacheParties.set(partie, morceaux);
+      return morceaux;
+    };
+    const comparerJetons = (x = exempleJeton, y = exempleJeton) => {
+      const n = Math.min(x.length, y.length);
+      for (let i = 0; i < n; i++) {
         const u = x[i]!;
         const v = y[i]!;
-        if (u === v) continue;
-        if (/^\d/.test(u) && /^\d/.test(v)) {
-          const nu = u.replace(/^0+(?=\d)/, '');
-          const nv = v.replace(/^0+(?=\d)/, '');
-          if (nu.length !== nv.length) return nu.length - nv.length;
-          if (nu !== nv) return nu < nv ? -1 : 1;
-          if (u.length !== v.length) return v.length - u.length;
+        if (u.brut === v.brut) continue;
+        if (u.chiffre && v.chiffre) {
+          if (u.nu.length !== v.nu.length) return u.nu.length - v.nu.length;
+          if (u.nu !== v.nu) return u.nu < v.nu ? -1 : 1;
+          if (u.brut.length !== v.brut.length) return v.brut.length - u.brut.length;
           continue;
         }
-        return u < v ? -1 : 1;
+        return u.brut < v.brut ? -1 : 1;
       }
       return x.length - y.length;
     };
-    const comparer = (a = '', b = '') => {
-      const x = a.split('/');
-      const y = b.split('/');
-      for (let i = 0; i < Math.min(x.length, y.length); i++) {
-        // Un fichier et un dossier au même niveau : le dossier d'abord n'est pas sûr, on compare les noms.
-        const ordre = comparerParties(x[i], y[i]);
-        if (ordre !== 0) return ordre;
-      }
-      if (x.length !== y.length) return x.length - y.length;
-      return a < b ? -1 : a > b ? 1 : 0;
+    const listeVide = [exempleJeton].slice(0, 0);
+    const cacheDossiers = new Map([['', listeVide]]);
+    cacheDossiers.clear();
+    const decouperDossier = (dossier = '') => {
+      if (dossier === '') return listeVide;
+      const deja = cacheDossiers.get(dossier);
+      if (deja) return deja;
+      const parties = dossier.split('/').map((p) => decouperPartie(p));
+      cacheDossiers.set(dossier, parties);
+      return parties;
     };
-    let ordre = [...images].sort((a, b) => comparer(a.nom, b.nom));
+    if (images.length >= 256) await new Promise((suite) => { setTimeout(suite, 0); });
+    const preparees = images.map((entree) => {
+      const nom = entree.nom;
+      const barre = nom.lastIndexOf('/');
+      const dossier = barre < 0 ? '' : nom.slice(0, barre);
+      const fichier = barre < 0 ? nom : nom.slice(barre + 1);
+      return {
+        entree,
+        nom,
+        dossier,
+        amont: decouperDossier(dossier),
+        dernier: decouperPartie(fichier),
+      };
+    });
+    let ordre = preparees.sort((a, b) => {
+      if (a.dossier === b.dossier) {
+        const o = comparerJetons(a.dernier, b.dernier);
+        if (o !== 0) return o;
+        return a.nom < b.nom ? -1 : a.nom > b.nom ? 1 : 0;
+      }
+      const na = a.amont.length + 1;
+      const nb = b.amont.length + 1;
+      const n = Math.min(na, nb);
+      for (let i = 0; i < n; i++) {
+        const pa = i < a.amont.length ? a.amont[i]! : a.dernier;
+        const pb = i < b.amont.length ? b.amont[i]! : b.dernier;
+        if (pa === pb) continue;
+        const o = comparerJetons(pa, pb);
+        if (o !== 0) return o;
+      }
+      if (na !== nb) return na - nb;
+      return a.nom < b.nom ? -1 : a.nom > b.nom ? 1 : 0;
+    }).map((x) => x.entree);
 
     if (extension === '.epub') {
       // L'ordre de lecture d'un EPUB : le conteneur donne le paquet, le paquet donne la « spine », chaque page XHTML
@@ -187,7 +236,15 @@ const creerIndexeur: FabriqueIndexeur = (lireRepertoire, lireDonnees, verifierDo
         // Le paquet ou une page ne se lit pas : l'ordre naturel reste.
       }
     }
-    return ordre.map((entree): PageArchive => [entree.position, entree.compresse, entree.taille, entree.methode, extensionDe(entree.nom)]);
+    const positions = [...new Set(entrees.map((e) => e.position))].sort((a, b) => a - b);
+    const borneApres = new Map([[0, debut]]);
+    borneApres.clear();
+    for (let i = 0; i < positions.length; i++) {
+      const p = positions[i]!;
+      const suivante = i + 1 < positions.length ? positions[i + 1]! : debut;
+      borneApres.set(p, Math.min(debut, suivante));
+    }
+    return ordre.map((entree): PageArchive => [entree.position, entree.compresse, entree.taille, entree.methode, extensionDe(entree.nom), borneApres.get(entree.position) ?? debut]);
   } catch {
     return [];
   }
@@ -199,6 +256,7 @@ const lireZipAsync: LecteurCommun = async (etapes, lire) => {
     const [debut, longueur] = etape.value;
     const octets = longueur ? await lire(debut, debut + longueur - 1) : new Uint8Array();
     if (octets.length !== longueur) throw new Error('plage ZIP incomplète');
+    if (longueur >= 65536) await new Promise((suite) => { setTimeout(suite, 0); });
     etape = etapes.next(octets);
   }
   return etape.value;
@@ -211,7 +269,7 @@ export const debutDesDonnees = debutDesDonneesZip;
 export function codeArchives(): string {
   return `// Produit par Humalis : les pages d’un CBZ ou d’un EPUB, lues par plages d’octets.
 ${codeLectureZip(true)}
-export type PageArchive = [position: number, compresse: number, taille: number, methode: number, extension: string];
+export type PageArchive = [position: number, compresse: number, taille: number, methode: number, extension: string, borne?: number];
 export type LirePlage = (debut: number, fin: number) => Promise<Uint8Array>;
 export type Decompresser = (octets: Uint8Array, maximum: number) => Promise<Uint8Array>;
 type IndexerArchive = (lire: LirePlage, taille: number, extension: string, decompresser: Decompresser) => Promise<PageArchive[]>;
