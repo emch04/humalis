@@ -16,13 +16,30 @@ page "nouveautes" a l'adresse "/nouveautes" :
                     ligne avec style "version-tete" :
                         texte "4.0.0" sans traduction avec style "version-numero"
                         texte "Dernière version" en anglais "Latest" avec style "pastille pastille-vive"
-                        texte "1er décembre 2026" en anglais "December 1, 2026" avec style "version-date"
+                        texte "6 décembre 2026" en anglais "December 6, 2026" avec style "version-date"
                     deroulant "Détails de la version 4.0.0" en anglais "Version 4.0.0 details" avec ouvert et style "version-detail" :
                         soustitre "Ce qui change pour toi" en anglais "What changes for you"
                         liste :
-                            texte "Humalis devient un langage généraliste : programmes en ligne de commande, calcul, tâches, réseau et code machine, en plus des sites, des serveurs et des applications." en anglais "Humalis becomes a general-purpose language: command-line programs, computing, tasks, networking and machine code, on top of sites, servers and apps."
+                            texte "Humalis devient un langage généraliste : jeux 2D et 3D, programmes en ligne de commande, calcul, réseau, code machine, cartes électroniques et robots, en plus des sites, des serveurs et des applications." en anglais "Humalis becomes a general-purpose language: 2D and 3D games, command-line programs, computing, networking, machine code, microcontrollers and robots, on top of websites, servers and apps."
                             texte "Un programme qui marche avec la 3.1.0 marche avec la 4.0.0. Seule exception : `canal` seul en fin de ligne crée maintenant un canal ; une variable qui s’appelle `canal` se renomme." en anglais "A program that works with 3.1.0 works with 4.0.0. One exception: `canal` alone at the end of a line now creates a channel; a variable named `canal` gets renamed."
-                            texte "Neuf cibles : `web`, `statique`, `desktop`, `serveur`, `apple`, `android`, `windows`, et les nouvelles `programme` et `c`." en anglais "Nine targets: `web`, `statique`, `desktop`, `serveur`, `apple`, `android`, `windows`, and the new `programme` and `c`."
+                            texte "Onze cibles : `web`, `statique`, `desktop`, `serveur`, `apple`, `android`, `windows`, et les nouvelles `programme`, `c`, `carte` et `ros2`." en anglais "Eleven targets: `web`, `statique`, `desktop`, `serveur`, `apple`, `android`, `windows`, and the new `programme`, `c`, `carte` and `ros2`."
+                        soustitre "Les jeux" en anglais "Games"
+                        liste :
+                            texte "`scene "terrain" de 800 par 600 :` et ses formes, `a chaque image :` pour les faire vivre ; le clavier, la souris, le doigt et la manette ; une caméra qui suit, des tuiles, des particules, des sons." en anglais "`scene "terrain" de 800 par 600 :` and its shapes, `a chaque image :` to bring them to life; keyboard, mouse, touch and gamepad; a following camera, tiles, particles, sounds."
+                            texte "`scene 3d` : des modèles glTF faits dans Blender, des matériaux, des lumières et des ombres, dessinés par le moteur de Humalis (WebGL 2 sur le web et le bureau, Metal sur iPhone, iPad et Mac)." en anglais "`scene 3d`: glTF models made in Blender, materials, lights and shadows, drawn by the Humalis engine (WebGL 2 on the web and desktop, Metal on iPhone, iPad and Mac)."
+                            texte "`rendu realiste` : une image de cinéma en une ligne (haute dynamique, couleurs filmiques, exposition automatique, halo, ombre de contact), puis la lumière qui rebondit, l’eau, les rayons du soleil, les matières fines et le vent." en anglais "`rendu realiste`: a cinema-like image in one line (high dynamic range, filmic colours, automatic exposure, bloom, contact shadows), then bouncing light, water, sun rays, fine materials and wind."
+                            texte "La physique (des corps qui tombent et rebondissent, une voiture sur ses roues, un personnage qui monte les marches), le son en 3D, et le multijoueur : `salon "circuit" jusqu'a 4 joueurs`, servi par ton propre serveur." en anglais "Physics (bodies that fall and bounce, a car on its wheels, a character climbing stairs), 3D sound, and multiplayer: `salon "circuit" jusqu'a 4 joueurs`, served by your own server."
+                            texte "Un décor préparé à la souris (`repere "depart" dans "village.hscene"`), une interface par-dessus la scène, les parties et les succès gardés sur l’appareil, et un profileur qui mesure chaque image." en anglais "A scene prepared with the mouse (`repere "depart" dans "village.hscene"`), an interface over the scene, saved games and achievements on the device, and a profiler that measures every frame."
+                            texte "`sur la carte graphique` envoie un calcul ou une boucle à la carte graphique : des milliers de tours en même temps." en anglais "`sur la carte graphique` sends a computation or a loop to the GPU: thousands of rounds at the same time."
+                        soustitre "Les cartes électroniques" en anglais "Microcontrollers"
+                        liste :
+                            texte "`branchements :` nomme les broches, `micrologiciel pour "esp32-s3" :` dit ce que fait la carte au démarrage ; des tâches en temps réel avec leur échéance, des interruptions, des minuteries et un chien de garde." en anglais "`branchements :` names the pins, `micrologiciel pour "esp32-s3" :` says what the board does at startup; real-time tasks with their deadline, interrupts, timers and a watchdog."
+                            texte "`humalis compile … --cible carte` écrit un projet ESP-IDF, et `humalis lancer` fait tourner le micrologiciel sur une carte simulée, sans matériel." en anglais "`humalis compile … --cible carte` writes an ESP-IDF project, and `humalis lancer` runs the firmware on a simulated board, with no hardware."
+                            texte "Les bus i2c, spi et série, avec leurs pilotes ; le Wi-Fi, une messagerie MQTT, le Bluetooth, les réglages gardés en mémoire flash, le sommeil, et la mise à jour à distance par un micrologiciel signé." en anglais "i2c, spi and serial buses, with their drivers; Wi-Fi, an MQTT broker, Bluetooth, settings kept in flash memory, sleep, and remote updates with a signed firmware."
+                        soustitre "Les robots" en anglais "Robots"
+                        liste :
+                            texte "`noeud "base_mobile" :` reçoit, publie, rend des services et lit ses paramètres, avec les unités dans les messages (`0,5 metres par seconde`) ; `superviser base_mobile :` a le dernier mot et arrête les moteurs." en anglais "`noeud "base_mobile" :` receives, publishes, serves and reads its parameters, with units in the messages (`0,5 metres par seconde`); `superviser base_mobile :` has the last word and stops the motors."
+                            texte "`humalis compile … --cible ros2` écrit un paquet ROS 2, et le même nœud tourne sur une carte avec micro-ROS." en anglais "`humalis compile … --cible ros2` writes a ROS 2 package, and the same node runs on a board with micro-ROS."
                         soustitre "Des programmes en ligne de commande" en anglais "Command-line programs"
                         liste :
                             texte "`programme :` puis ses actions : `humalis compile … --cible programme` écrit `programme.mjs`, et `humalis lancer fichier.humalis -- arguments` le lance tout de suite." en anglais "`programme :` then its actions: `humalis compile … --cible programme` writes `programme.mjs`, and `humalis lancer fichier.humalis -- arguments` runs it right away."
@@ -75,8 +92,28 @@ page "nouveautes" a l'adresse "/nouveautes" :
                         soustitre "La cible C" en anglais "The C target"
                         liste :
                             texte "`humalis compile … --cible c` écrit un programme C lisible, sans ramasse-miettes, compilé par le compilateur C de la machine ; `--wasm` le donne en WebAssembly." en anglais "`humalis compile … --cible c` writes a readable C program, with no garbage collector, compiled by the machine’s C compiler; `--wasm` gives it as WebAssembly."
-                            texte "Les types connus deviennent de vrais nombres en C : il démarre en une milliseconde, et son calcul s’approche de Go et de C++." en anglais "Known types become real numbers in C: it starts in a millisecond, and its computing comes close to Go and C++."
+                            texte "Les types connus deviennent de vrais nombres en C, les fiches de forme fixe des structures C : il démarre en deux millisecondes, et devance Rust, C++ et Go sur plusieurs bancs (voir la page Bancs d’essai)." en anglais "Known types become real numbers in C, fixed-shape records become C structs: it starts in two milliseconds, and beats Rust, C++ and Go on several benchmarks (see the Benchmarks page)."
                             texte "`utiliser bibliotheque "m" :` appelle une fonction d’une bibliothèque C (`fonction racine_cubique avec x (nombre) rend nombre depuis "cbrt"`)." en anglais "`utiliser bibliotheque "m" :` calls a function of a C library (`fonction racine_cubique avec x (nombre) rend nombre depuis "cbrt"`)."
+                        soustitre "La vitesse" en anglais "Speed"
+                        liste :
+                            texte "Compilé en C, un programme Humalis est premier sur spectral-norm (24 ms, Rust 26) et binary-trees (74 ms, Go 121), et démarre aussi vite qu’un programme C++." en anglais "Compiled to C, a Humalis program comes first on spectral-norm (24 ms, Rust 26) and binary-trees (74 ms, Go 121), and starts as fast as a C++ program."
+                            texte "Le serveur produit traite un tiers de requêtes en plus qu’avant (environ 40 000 par seconde pour un processus, 100 000 avec quatre exemplaires), avec toute sa pile de sécurité." en anglais "The produced server handles a third more requests than before (about 40,000 per second for one process, 100,000 with four instances), with its full security stack."
+                            texte "La compilation va un tiers plus vite (0,22 s au lieu de 0,32 s pour un petit programme)." en anglais "Compilation is a third faster (0.22 s instead of 0.32 s for a small program)."
+                        soustitre "La sécurité" en anglais "Security"
+                        liste :
+                            texte "Le post-quantique, sans phrase nouvelle : les signatures entre les services d’un projet, leurs jetons et la mise à jour d’une carte sont hybrides (ES256 et ML-DSA-65, toutes deux exigées) ; la clé d’accès de l’application de bureau sur Mac aussi (macOS 26 et suivants)." en anglais "Post-quantum, with no new sentence: signatures between a project’s services, their tokens and a board’s update are hybrid (ES256 and ML-DSA-65, both required); so is the desktop app’s passkey on Mac (macOS 26 and later)."
+                            texte "`verification humaine` dans un formulaire montre un contrôle anti-robots ; le programme ne nomme aucun service, celui qui déploie choisit." en anglais "`verification humaine` in a form shows an anti-bot check; the program names no service, whoever deploys chooses."
+                            texte "Le serveur produit s’appuie sur les packs Astratra corrigés par la revue de sécurité de la 4.0.0." en anglais "The produced server relies on the Astratra packs fixed by the 4.0.0 security review."
+                        soustitre "Déboguer et exploiter" en anglais "Debugging and operations"
+                        liste :
+                            texte "Les erreurs d’exécution citent la ligne Humalis ; `journal` écrit les événements d’exploitation, aussi en production, sans jamais y laisser une clé secrète." en anglais "Runtime errors cite the Humalis line; `journal` writes operational events, in production too, never leaving a secret key in them."
+                            texte "Avec `humalis developper`, l’inspecteur montre en direct les variables de la page, les requêtes et les droits refusés ; le débogueur de VS Code s’arrête sur une ligne Humalis." en anglais "With `humalis developper`, the inspector shows the page’s variables, requests and refused permissions live; the VS Code debugger stops on a Humalis line."
+                            texte "`documentation de l'api` : le serveur produit écrit son `openapi.json` (OpenAPI 3.1)." en anglais "`documentation de l'api`: the produced server writes its `openapi.json` (OpenAPI 3.1)."
+                            texte "Le XML, les archives ZIP et gzip se lisent et s’écrivent." en anglais "XML, ZIP and gzip archives can be read and written."
+                        soustitre "Les portes de sortie" en anglais "Native ways out"
+                        liste :
+                            texte "Ce que Humalis ne sait pas encore faire s’écrit dans la langue de la plateforme : `utiliser code c` (programme et carte), `message ros` (robot), un nuanceur de calcul écrit à la main (carte graphique), en plus des composants Swift, Kotlin et C#." en anglais "What Humalis cannot do yet is written in the platform’s language: `utiliser code c` (program and board), `message ros` (robot), a hand-written compute shader (GPU), on top of Swift, Kotlin and C# components."
+                            texte "Le web et le bureau n’ont plus qu’un moteur de rendu, celui de Humalis : un projet produit est plus léger et dessine la même chose partout." en anglais "The web and desktop now have a single rendering engine, the Humalis one: a produced project is lighter and draws the same everywhere."
                         soustitre "Les paquets et les outils" en anglais "Packages and tools"
                         liste :
                             texte "`paquet "dates-fr" version "1.0.0"`, `utiliser paquet "dates-fr" version "1.2"`, `interne fonction …` ; `humalis.verrou.json` garde la version exacte ; `humalis paquet nouveau` crée un paquet." en anglais "`paquet "dates-fr" version "1.0.0"`, `utiliser paquet "dates-fr" version "1.2"`, `interne fonction …`; `humalis.verrou.json` keeps the exact version; `humalis paquet nouveau` creates a package."
@@ -97,6 +134,9 @@ page "nouveautes" a l'adresse "/nouveautes" :
                             texte "`nombre de (cles de d)` se lit comme on l’écrit." en anglais "`nombre de (cles de d)` reads as written."
                             texte "La cible C connaît les motifs, les suites et le calcul en parallèle, avec les mêmes résultats que la cible `programme`, lettres accentuées comprises." en anglais "The C target handles patterns, sequences and parallel computing, with the same results as the `programme` target, accented letters included."
                             texte "Une application iPhone, iPad ou Mac qui emploie deux paquets se compile sans avertissement." en anglais "An iPhone, iPad or Mac app that uses two packages compiles without warnings."
+                            texte "Lire un fichier binaire avec `entier de` ne relit plus tous les octets à chaque appel, sur toutes les cibles : 100 000 entiers en un tiers de seconde au lieu de plusieurs minutes." en anglais "Reading a binary file with `entier de` no longer rereads every byte on each call, on every target: 100,000 integers in a third of a second instead of several minutes."
+                            texte "La cible C donne exactement les mêmes nombres que Node : le compilateur C ne fusionne plus une multiplication et une addition." en anglais "The C target gives exactly the same numbers as Node: the C compiler no longer fuses a multiplication and an addition."
+                            texte "Le bac à sable dit ce que le site statique refuse (un jeu, par exemple), avec la ligne, au lieu d’un aperçu vide." en anglais "The playground says what the static site refuses (a game, for example), with the line, instead of an empty preview."
                 bloc avec style "version" :
                     ligne avec style "version-tete" :
                         texte "3.1.0" sans traduction avec style "version-numero"
@@ -459,10 +499,10 @@ page "nouveautes" a l'adresse "/nouveautes" :
                         texte "25" sans traduction avec style "aside-nombre"
                         texte "versions" sans traduction
                     colonne avec style "aside-chiffre" :
-                        texte "9" sans traduction avec style "aside-nombre"
+                        texte "11" sans traduction avec style "aside-nombre"
                         texte "cibles" en anglais "targets"
                     colonne avec style "aside-chiffre" :
-                        texte "2" sans traduction avec style "aside-nombre"
+                        texte "6" sans traduction avec style "aside-nombre"
                         texte "langues" en anglais "languages"
             bloc avec style "aside-carte" :
                 texte "Suivre les versions" en anglais "Follow the releases" avec style "aside-etiquette"
