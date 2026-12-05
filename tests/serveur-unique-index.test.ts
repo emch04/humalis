@@ -118,17 +118,5 @@ console.log(JSON.stringify({ mem, sq, nomsIndex }));
     expect(resultat.nomsIndex.some((n) => n.includes('uniq_email'))).toBe(true);
     expect(resultat.nomsIndex.some((n) => n.includes('idx_statut_creeLe'))).toBe(true);
   }, 60000);
-
-  it.skipIf(!process.env.HUMALIS_ESSAI_POSTGRES)('refuse les doublons (409) et cree les index sur PostgreSQL', () => {
-    // Exécuté par la session centrale avec HUMALIS_ESSAI_POSTGRES
-    expect(process.env.HUMALIS_ESSAI_POSTGRES).toBeTruthy();
-  });
-
-  it.skipIf(!process.env.HUMALIS_ESSAI_MYSQL)('refuse les doublons (409) et cree les index sur MySQL/MariaDB', () => {
-    expect(process.env.HUMALIS_ESSAI_MYSQL).toBeTruthy();
-  });
-
-  it.skipIf(!process.env.HUMALIS_ESSAI_MONGO)('refuse les doublons (409) et cree les index sur MongoDB', () => {
-    expect(process.env.HUMALIS_ESSAI_MONGO).toBeTruthy();
-  });
+  // PostgreSQL, MySQL, MariaDB et MongoDB : tests/revue-400/langage-bases.test.ts (un vrai serveur produit, en production).
 });
