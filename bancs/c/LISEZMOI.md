@@ -2,7 +2,8 @@
 
 Les mêmes fonctions que `../fib`, `../arbres` et `../spectral`, avec un bloc `programme :` qui lit `n` dans les
 arguments : la cible C les compile en code machine (`humalis compile … --cible c`), comme Rust, Go et C++.
-Le tri n'y est pas : il lit un fichier binaire d'entiers, ce qu'un programme Humalis ne fait pas.
+`tri.humalis` lit le fichier binaire d'entiers du banc avec « lire les octets du fichier » et « entier de », puis trie
+de deux façons (le tri du langage et le tri fusion écrit à la main).
 
 ```sh
 node dist/cli.js compile bancs/c/fib.humalis --cible c --sortie /tmp/fib-c
@@ -10,6 +11,10 @@ node dist/cli.js compile bancs/c/fib.humalis --cible c --sortie /tmp/fib-c
 ```
 
 ## Les mesures
+
+La série complète du 5 décembre 2026 (MacBook Air M4, machine au repos), face aux autres langages, est dans
+[`../RAPPORT.md`](../RAPPORT.md) : spectral-norm 24,1 ms, binary-trees 74,7 ms, Fibonacci 23,4 ms, démarrage 2,0 ms.
+Le tableau ci-dessous est plus ancien : il mesure le temps total du processus, avant et après le 1er décembre.
 
 Mac mini M4, macOS 27.3, `cc -O2` (Apple clang 21), Node 24.16, rustc et clang++ `-O2`. Le temps de tout le
 processus (démarrage compris), en millisecondes, médiane de 7 lancements. Chaque programme donne le même résultat
