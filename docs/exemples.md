@@ -1665,3 +1665,58 @@ page "contact" :
         envoyer requete vers "messages" avec champ "texte"
         afficher reussite "Message envoyé"
 ```
+
+## Vérifier une requête avant les routes
+
+```humalis
+serveur "boutique" :
+    donnee commande :
+        produit : texte
+    route "commandes" :
+        tout le monde peut lire commande
+    avant chaque requete :
+        si requete.entete "x-version" est "1" :
+            refuser avec 426 "Mettez l'application à jour"
+    avant chaque requete vers "commandes" :
+        si requete.methode est "POST" et requete.entete "x-maintenance" est "oui" :
+            refuser avec 503 "Maintenance en cours"
+```
+
+## Envoyer en file d'attente avec essais
+
+```humalis
+serveur "boutique" :
+    emails
+    donnee commande :
+        email : texte
+    route "commandes" :
+        tout le monde peut creer commande
+        quand commande est creee :
+            en file d'attente avec 3 essais :
+                envoyer email a commande.email avec sujet "Reçu" et texte "Merci"
+```
+
+## Unicité d'un champ et index composé
+
+```humalis
+serveur "boutique" :
+    donnee commande :
+        statut : texte
+        cree_le : date
+        email : texte unique
+        index sur statut et cree_le
+    route "commandes" :
+        tout le monde peut lire commande
+```
+
+## Chiffrer un champ sensible en base
+
+```humalis
+serveur "boutique" :
+    donnee client :
+        nom : texte
+        numero : texte en secret
+    route "clients" :
+        tout le monde peut creer client
+        tout le monde peut lire client
+```

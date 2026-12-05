@@ -263,4 +263,17 @@ describe.skipIf(!disponible)('Le moteur ZIP et gzip C', () => {
     refuse(/ligne 37.*pages\/texte\.txt.*symbolique/i, 'extraire', 'liens.zip', 'destination-lien');
     expect(readdirSync(join(dossier, 'cible'))).toEqual([]);
   });
+
+  it('ne répète pas « Ligne N : » dans le message d’erreur d’une archive', () => {
+    const sortie = jouer('liste', 'introuvable.zip');
+    expect(sortie.status).toBe(1);
+    const stderr = sortie.stderr.toString();
+    expect(stderr).toMatch(/^Erreur, ligne \d+ : archive «/m);
+    expect(stderr).not.toMatch(/Erreur, ligne \d+ : Ligne \d+/);
+
+    const vide = jouer('liste', '');
+    expect(vide.status).toBe(1);
+    expect(vide.stderr.toString()).toMatch(/^Erreur, ligne \d+ : le chemin de l’archive/m);
+    expect(vide.stderr.toString()).not.toMatch(/Erreur, ligne \d+ : Ligne \d+/);
+  });
 });

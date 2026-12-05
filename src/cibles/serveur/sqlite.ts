@@ -138,9 +138,19 @@ export function ouvrirSqlite(chemin: string): BaseSqlite {
 }
 
 /** La table d'une donnée. « ordre » : l'ordre de création, sans égalité possible ; « cree_le » : l'instant, pour la lecture humaine. */
-export function preparerTableSqlite(base: BaseSqlite, table: string): Promise<unknown> {
+export async function preparerTableSqlite(base: BaseSqlite, table: string, options?: { uniques?: readonly string[]; index?: readonly (readonly string[])[] }): Promise<void> {
   if (!/^[a-z_][a-z0-9_]*$/.test(table)) throw new Error('nom de table invalide : ' + table);
-  return base.query('CREATE TABLE IF NOT EXISTS ' + table + ' (ordre INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, data TEXT NOT NULL, cree_le TEXT NOT NULL DEFAULT (' + MAINTENANT + '))');
+  await base.query('CREATE TABLE IF NOT EXISTS ' + table + ' (ordre INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, data TEXT NOT NULL, cree_le TEXT NOT NULL DEFAULT (' + MAINTENANT + '))');
+  for (const c of options?.uniques ?? []) {
+    if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c)) {
+      await base.query('CREATE UNIQUE INDEX IF NOT EXISTS ' + table + '_uniq_' + c + ' ON ' + table + " (json_extract(data, '$." + c + "')) WHERE json_extract(data, '$." + c + "') IS NOT NULL");
+    }
+  }
+  for (const cols of options?.index ?? []) {
+    if (cols.length > 0 && cols.every((c) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c))) {
+      await base.query('CREATE INDEX IF NOT EXISTS ' + table + '_idx_' + cols.join('_') + ' ON ' + table + ' (' + cols.map((c) => "json_extract(data, '$." + c + "')").join(', ') + ')');
+    }
+  }
 }
 
 /** « tout ou rien » pour la logique du serveur : les mêmes stockages, dans une transaction de la base. */
@@ -152,13 +162,13 @@ export function transactionSqlite<S>(base: BaseSqlite, stockages: S): <T>(corps:
  * Les données dans SQLite : une table par donnée, la fiche en JSON, lue et filtrée par les fonctions JSON de
  * SQLite. « champs » : les champs de la donnée d'aujourd'hui (un champ retiré reste dans la base, il n'en sort plus).
  */
-export function creerStockageSqlite(base: BaseSqlite, table: string, champs?: readonly string[]): Stockage {
+export function creerStockageSqlite(base: BaseSqlite, table: string, champs?: readonly string[], options?: { uniques?: readonly string[]; index?: readonly (readonly string[])[] }): Stockage {
   // Le nom de la table est fixé par le compilateur ; on le vérifie quand même.
   if (!/^[a-z_][a-z0-9_]*$/.test(table)) throw new Error('nom de table invalide : ' + table);
   // La table se prépare dès la création du stockage, au démarrage, hors de toute transaction : préparée dans une
   // transaction ensuite annulée, elle aurait disparu avec elle alors que la promesse la disait prête (revue Codex).
   const ouvrir = () => {
-    const promesse = preparerTableSqlite(base, table);
+    const promesse = preparerTableSqlite(base, table, options);
     promesse.catch(() => {
       if (prete === promesse) prete = undefined;
     });
@@ -211,7 +221,15 @@ export function creerStockageSqlite(base: BaseSqlite, table: string, champs?: re
     async creer(valeurs) {
       await preparer();
       const id = nouvelId();
-      await base.query('INSERT INTO ' + table + ' (id, data) VALUES ($1, $2)', [id, JSON.stringify(valeurs)]);
+      try {
+        await base.query('INSERT INTO ' + table + ' (id, data) VALUES ($1, $2)', [id, JSON.stringify(valeurs)]);
+      } catch (e) {
+        const err = e as { code?: string; message?: string } | null;
+        if (err?.code === 'SQLITE_CONSTRAINT_UNIQUE' || (typeof err?.message === 'string' && err.message.includes('UNIQUE constraint failed'))) {
+          throw Object.assign(new Error('cette valeur existe déjà'), { statusCode: 409 });
+        }
+        throw e;
+      }
       return { ...valeurs, id };
     },
     async modifier(id, valeurs) {
@@ -221,7 +239,15 @@ export function creerStockageSqlite(base: BaseSqlite, table: string, champs?: re
         const { rows } = await base.query('SELECT id, data FROM ' + table + ' WHERE id = $1', [id]);
         if (!rows[0]) return null;
         const nouvelle = { ...(JSON.parse(String(rows[0].data)) as Record<string, unknown>), ...valeurs };
-        await base.query('UPDATE ' + table + ' SET data = $2 WHERE id = $1', [id, JSON.stringify(nouvelle)]);
+        try {
+          await base.query('UPDATE ' + table + ' SET data = $2 WHERE id = $1', [id, JSON.stringify(nouvelle)]);
+        } catch (e) {
+          const err = e as { code?: string; message?: string } | null;
+          if (err?.code === 'SQLITE_CONSTRAINT_UNIQUE' || (typeof err?.message === 'string' && err.message.includes('UNIQUE constraint failed'))) {
+            throw Object.assign(new Error('cette valeur existe déjà'), { statusCode: 409 });
+          }
+          throw e;
+        }
         return lire({ id, data: JSON.stringify(nouvelle) });
       });
     },

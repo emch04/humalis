@@ -11,7 +11,7 @@ import type { Categorie, Contexte, EntreeVocabulaire } from '../../../../src/voc
 import { dansStyle, indentation, jetonsDeLigne, texteJeton } from './document.js';
 import { entetes, enteteRacine, genreBloc, premierMot } from './blocs.js';
 import { lireProjet, principal, type Lecteur, type Lister } from './projet.js';
-import { elementsDeLaPage, indexer, symbolesDe, variablesVisibles, type Index, type Symbole } from './portees.js';
+import { elementsDeLaPage, indexer, symbolesDe, variableVisible, variablesVisibles, type Index, type Symbole } from './portees.js';
 import { fiche } from './survol.js';
 
 export type GenreProposition =
@@ -269,8 +269,40 @@ export function completer(index: Index, ligne: number, colonne: number): Complet
   const avantMot = avantCurseur.slice(0, debut - 1);
   const resultat = (propositions: Proposition[]) => ({ debut, propositions });
 
-  // « p.nom » : les champs des données du serveur, et l'identifiant.
-  if (/[\p{L}0-9_]\.$/u.test(avantMot)) {
+  // « p.nom » : les champs du type déduit de p s'il est connu, sinon tous les champs du projet.
+  const matchPoint = avantMot.match(/([\p{L}_][\p{L}0-9_]*)\.$/u);
+  if (matchPoint) {
+    const nomVar = matchPoint[1]!;
+    const marge = avantCurseur.length - avantCurseur.trimStart().length;
+    let cible = variableVisible(index, nomVar, ligne, marge);
+    if (!cible) {
+      for (const h of entetes(lignes, ligne, marge)) {
+        const enteteTexte = lignes[h - 1] ?? '';
+        const boucle = new RegExp(`pour\\s+chaque\\s+${nomVar}\\s+dans\\s+([\\p{L}_][\\p{L}0-9_]*)\\s*:`, 'iu').exec(enteteTexte);
+        if (boucle) {
+          cible = variableVisible(index, boucle[1]!, h);
+          break;
+        }
+        const param = new RegExp(`\\b${nomVar}\\s*\\(\\s*([\\p{L}_][\\p{L}0-9_]*)\\s*\\)`, 'u').exec(enteteTexte);
+        if (param) {
+          cible = { genre: 'parametreFonction', nom: nomVar, ligne: h, colonne: 1, fin: 1, texteLigne: enteteTexte, typeCible: param[1]! };
+          break;
+        }
+      }
+    }
+    if (cible?.champsFiche) {
+      return resultat(cible.champsFiche.map((c) => ({ libelle: c, genre: 'champ' as const, detail: `champ de ${cible.nom}` })));
+    }
+    if (cible?.typeCible) {
+      const champsCible = symbolesDe(index, 'champDonnee').filter((s) => s.donnee === cible.typeCible).map((s) => nom(s, 'champ', s.nom, `champ de ${s.donnee}`));
+      const methodesCible = [
+        ...symbolesDe(index, 'methode').filter((s) => s.type === cible.typeCible).map((s) => nom(s, 'fonction', s.nom, `méthode de ${s.type}`)),
+        ...symbolesDe(index, 'champType').filter((s) => s.type === cible.typeCible).map((s) => nom(s, 'champ', s.nom, `champ de ${s.type}`)),
+      ];
+      if (champsCible.length > 0 || methodesCible.length > 0) {
+        return resultat(uniques([...methodesCible, ...champsCible, ...(champsCible.length > 0 ? [{ libelle: 'id', genre: 'champ' as const, detail: "l'identifiant de la donnée" }] : [])]));
+      }
+    }
     const champs = symbolesDe(index, 'champDonnee').map((s) => nom(s, 'champ', s.nom, `champ de ${s.donnee}`));
     // « mien.deposer() » : les méthodes et les champs des types déclarés.
     const desTypes = [...symbolesDe(index, 'methode').map((s) => nom(s, 'fonction', s.nom, `méthode de ${s.type}`)), ...symbolesDe(index, 'champType').map((s) => nom(s, 'champ', s.nom, `champ de ${s.type}`))];

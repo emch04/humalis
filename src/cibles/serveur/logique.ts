@@ -25,12 +25,13 @@ export const avecPaiements = (serveur: ServeurRI) => serveur.routes.some((r) => 
 // « connecte peut supprimer son compte » : les fiches de la personne changent toutes ensemble, dans une transaction.
 /** Le serveur ouvre des connexions WebSocket : ses websockets, ou les salons du multijoueur. */
 export const avecWebsockets = (serveur: ServeurRI) => Boolean(serveur.websockets?.length) || Boolean(serveur.salons?.length);
-export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
+export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || Boolean(serveur.avantRequetes?.length) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
 const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI) => void): void => {
   for (const i of liste) {
     voir(i);
     if (i.type === 'si') { parcourir(i.alors, voir); parcourir(i.sinon, voir); }
     if (i.type === 'pourChaque') parcourir(i.corps, voir);
+    if (i.type === 'fileAttente') parcourir(i.corps, voir);
   }
 };
 export function employe(serveur: ServeurRI, voir: (i: InstructionServeurRI) => boolean): boolean {
@@ -83,6 +84,8 @@ function valeur(v: ValeurServeurRI): string {
       return `${v.operation}Humalis(${liste}, ${f})`;
     }
     case 'condition': return `(${test(v.test)})`;
+    case 'requete': return v.champ === 'adresse' ? 'String(req.path)' : 'String(req.method)';
+    case 'requeteEntete': return `String(req.get(enTexte(${valeur(v.nom)})) ?? '')`;
   }
 }
 
@@ -593,7 +596,7 @@ class Ecriture {
       case 'supprimer':
         return `${r}await s.${camel(i.donnee)}.supprimer(${fiche(i.fiche)}.id);\n${r}noter(travail, ${chaine(i.donnee)}${this.groupeDe(i.donnee, fiche(i.fiche))});`;
       case 'refuser':
-        return `${r}throw new Refus(enTexte(${valeur(i.message)}));`;
+        return `${r}throw new Refus(enTexte(${valeur(i.message)})${i.statut !== undefined ? `, ${i.statut}` : ''});`;
       // « noter … » : le terminal du serveur, sauf en production (lignes.ts).
       case 'noter':
         // « journal … » : écrit aussi en production, au-dessus du seuil (journal.ts).
@@ -681,6 +684,11 @@ class Ecriture {
       // « vider le cache de "livres" » : après la transaction, sur tous les exemplaires.
       case 'viderCache':
         return `${r}travail.apres.push(async () => cacheHumalis.viderPartout(${chaine(i.espace)}));`;
+      case 'fileAttente': {
+        const fiches = i.fiches.map((f) => `${chaine(f)}: ${fiche(f)}`).join(', ');
+        const locaux = i.locaux.map((l) => `${chaine(l)}: l_${camel(l)}`).join(', ');
+        return `${r}await fileAttente.ajouter({ nom: ${chaine(i.nom)}, donnees: { fiches: { ${fiches} }, locaux: { ${locaux} } }, maxEssais: ${i.essais} });\n${r}travail.apres.push(async () => reveillerFileAttente());`;
+      }
     }
   }
 
@@ -1082,6 +1090,68 @@ export function creerPaiements<T, S>({ surConfirme, surErreur, env = process.env
 }
 `;
 
+/** Les gestionnaires de « en file d'attente avec N essais : » dans creerServeur. */
+export function codeGestionnairesFileAttente(serveur: ServeurRI): string {
+  const tachesFile: Extract<InstructionServeurRI, { type: 'fileAttente' }>[] = [];
+  const blocs = [
+    ...(serveur.taches ?? []).map((t) => t.corps),
+    ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresPaiement ?? []]),
+    ...(serveur.projet?.receveurs ?? []).map((r) => r.corps),
+    ...(serveur.websockets ?? []).flatMap((w) => [w.arrivee, w.message, w.depart]),
+    ...(serveur.salons ?? []).flatMap((x) => [x.rejoint, x.quitte, x.pas, ...x.evenementsServeur.map((e) => e.corps)]),
+  ];
+  for (const bloc of blocs) {
+    parcourir(bloc, (i) => {
+      if (i.type === 'fileAttente') tachesFile.push(i);
+    });
+  }
+  if (tachesFile.length === 0) return '';
+  const ecriture = new Ecriture(serveur);
+  const entrees = tachesFile.map((t) => {
+    const varsFiches = t.fiches.map((f) => `      const ${fiche(f)} = (donnees.fiches[${chaine(f)}] ?? {}) as Record<string, unknown>;`).join('\n');
+    const varsLocaux = t.locaux.map((l) => `      const l_${camel(l)}: unknown = donnees.locaux[${chaine(l)}];`).join('\n');
+    const corps = ecriture.lignes(t.corps, '      ');
+    return `    ${chaine(t.nom)}: async (donnees) => {
+      const s = stockages;
+      const travail = nouveauTravail();
+${varsFiches ? varsFiches + '\n' : ''}${varsLocaux ? varsLocaux + '\n' : ''}${corps}
+      for (const apres of travail.apres) await apres();
+    },`;
+  });
+  return `  const gestionnairesFileAttente: Record<string, (donnees: { fiches: Record<string, Record<string, unknown>>; locaux: Record<string, unknown> }) => Promise<void>> = {\n${entrees.join('\n')}\n  };\n  const { reveiller: reveillerFileAttente } = demarrerFileAttente({ magasin: fileAttente, gestionnaires: gestionnairesFileAttente, baseDelaiMs: baseDelaiFileAttenteMs, journal: (m) => console.error(m) });\n`;
+}
+
+/** « avant chaque requete : » et « avant chaque requete vers "…" : » (après la sécurité d'Astratra). */
+export function codeAvantRequetes(serveur: ServeurRI, adresseApi: (adresse: string) => string): string {
+  const liste = serveur.avantRequetes ?? [];
+  if (liste.length === 0) return '';
+  const ecriture = new Ecriture(serveur, undefined, true);
+  return liste
+    .map((avant) => {
+      const corps = ecriture.lignes(avant.corps, '          ');
+      const montage = avant.route ? `${chaine(adresseApi(avant.route))}, ` : '';
+      // Une écriture passe d'abord le contrôle CSRF du pack, le même que celui des routes : ce traitement vient après la
+      // sécurité, jamais à sa place (il ne peut que refuser).
+      return `      app.use(${montage}(req: express.Request, res: express.Response, next: express.NextFunction) => (['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? next() : csrfMiddleware(req, res, next)), async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+        try {
+          const s = stockages;
+          const travail = nouveauTravail();
+          const dejaEnvoyees: unknown[] = [];
+          const envoyer = async (cible: string, donnees: Record<string, unknown>) => { dejaEnvoyees.push({ cible, donnees }); };
+${corps}
+          next();
+        } catch (erreur) {
+          if (erreur instanceof Refus) {
+            res.status(erreur.statut).json({ erreur: erreur.message });
+            return;
+          }
+          next(erreur);
+        }
+      });\n`;
+    })
+    .join('');
+}
+
 /** Les tâches : lancées seulement par demarrer.ts, jamais dans les tests. */
 export function codeTaches(serveur: ServeurRI): string {
   if (!serveur.taches?.length) return '';
@@ -1273,6 +1343,16 @@ ${regles.join('\n')}
         compter: async (cle: string) => (await compteursSalons.increment(cle)).totalHits,
         journal: (message: string) => journaliserErreur(new Error(message), 'salons'),
         salonsMax: Number(process.env.HUMALIS_SALONS_MAX ?? 1000),
+        relais: {
+          publier: (message: string) => { if (cacheHumalis.pret()) void cacheHumalis.publier('salons', message).catch(() => undefined); },
+          abonner: (faire: (message: string) => void) => cacheHumalis.abonner('salons', faire),
+          garderCode: (code: string, info: { id: string; nom: string; prive: boolean }) => cacheHumalis.garderBrut('salon:' + code, JSON.stringify(info), 86400),
+          lireCode: async (code: string) => {
+            const lu = await cacheHumalis.lireBrut('salon:' + code);
+            if (!lu) return null;
+            try { return JSON.parse(lu) as { id: string; nom: string; prive: boolean }; } catch { return null; }
+          },
+        },
       });
       const connexionsSalons = new Map<string, number>();
       const ouvrirSalon = (nom: string, req: DemandeWs, socket: Duplex, tete: Buffer, compte: string | null) => {
@@ -1340,7 +1420,11 @@ import { journalMemoire, type Stockage } from './stockage.js';
 import { horsBornes, type Bornes } from './verifier.js';
 
 /** Produit par Humalis : ce qui s'exécute sur le serveur, en transaction, et les tâches planifiées. */
-export class Refus extends Error {}
+export class Refus extends Error {
+  constructor(message: string, public readonly statut = 400) {
+    super(message);
+  }
+}
 
 /**
  * Ce que le serveur écrit lui-même (« changer », « creer ») garde les limites du champ, comme une écriture venue d'une

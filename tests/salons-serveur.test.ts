@@ -281,3 +281,47 @@ describe('les salons de la machine (humalis lancer), pour de vrai', () => {
     b.ws.close();
   }, 30000);
 });
+
+describe.skipIf(!process.env.HUMALIS_ESSAI_REDIS)('salons multi-exemplaires sur un vrai Redis', () => {
+  it('deux exemplaires reliés par HUMALIS_CACHE_ADRESSE partagent le même salon', async () => {
+    // Le paquet « redis » des serveurs produits (Humalis lui-même n'en dépend pas) : celui d'un serveur produit préparé.
+    const { createRequire } = await import('node:module');
+    const { join } = await import('node:path');
+    const { preparerServeur } = await import('./revue-400/aide-essais.js');
+    const dossier = preparerServeur('serveur "salons" :\n    donnee note :\n        texte : texte\n    route "notes" :\n        seul admin peut lire note\n        seul admin peut creer note\n        seul admin peut modifier note\n        seul admin peut supprimer note\n\npage "accueil" :\n    titre "Accueil"\n', 'salons-redis');
+    const { createClient } = createRequire(join(dossier, 'package.json'))('redis') as typeof import('redis');
+    const url = process.env.HUMALIS_ESSAI_REDIS!;
+    const pub = createClient({ url });
+    const sub = createClient({ url });
+    await pub.connect();
+    await sub.connect();
+    const canal = `humalis:test:salons:${Date.now()}`;
+    const abonnes: Array<(m: string) => void> = [];
+    await sub.subscribe(canal, (m) => { for (const f of abonnes) f(m); });
+    const relais = {
+      publier: (m: string) => pub.publish(canal, m),
+      abonner: (f: (m: string) => void) => { abonnes.push(f); },
+      garderCode: async (c: string, info: { id: string; nom: string; prive: boolean }) => { await pub.set(`humalis:test:salon:${c}`, JSON.stringify(info), { EX: 60 }); },
+      lireCode: async (c: string) => { const v = await pub.get(`humalis:test:salon:${c}`); return v ? JSON.parse(v) : null; },
+    };
+    const { creerSalons } = await import('../src/reseau/salons.js');
+    const regles = { nom: 'circuit', max: 8, cadence: 20, evenementsClients: ['coucou'], evenementsServeur: [], avecPas: false };
+    const crochets = { jouer: async () => undefined, signer: (c: any) => JSON.stringify(c), verifier: (j: string) => JSON.parse(j), compter: async () => 1, relais };
+    const s1 = creerSalons([regles], crochets);
+    const s2 = creerSalons([regles], crochets);
+    const msgsA: any[] = [];
+    const msgsB: any[] = [];
+    const e1 = s1.accueillir('circuit', { id: '1', envoyer: (t) => msgsA.push(JSON.parse(t)), fermer: () => undefined }, null);
+    const e2 = s2.accueillir('circuit', { id: '2', envoyer: (t) => msgsB.push(JSON.parse(t)), fermer: () => undefined }, null);
+    e1.message(JSON.stringify({ t: 'entrer', mode: 'ouvert' }));
+    e2.message(JSON.stringify({ t: 'entrer', mode: 'ouvert' }));
+    await new Promise((r) => setTimeout(r, 150));
+    e1.message(JSON.stringify({ t: 'etat', d: { x: 99, nom: 'Zoe' } }));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(msgsB.some((m) => m.t === 'etats' && m.j.some((j: any) => j.nom === 'Zoe' && j.d.x === 99))).toBe(true);
+    s1.fermer();
+    s2.fermer();
+    await sub.quit();
+    await pub.quit();
+  }, 600_000);
+});

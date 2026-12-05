@@ -7837,6 +7837,62 @@ serveur "api" :
 
 Both variables go in the server's `.env` (`.env.exemple` lists them).
 
+### Processing before routes (`avant chaque requete`)
+
+Inside a server, `avant chaque requete :` (or `avant chaque requete vers "commandes" :` for a single route) runs **after** Astratra security (security headers, CORS, rate limiting, etc.) and **before** the server routes. It reads `requete.entete "…"`, `requete.adresse`, and `requete.methode`, can log metrics, or reject the request with an HTTP status between 400 and 599 (`refuser avec 426 "Mettez l'application à jour"`).
+
+```humalis
+serveur "boutique" :
+    avant chaque requete :
+        si requete.entete "x-version" est "1" :
+            refuser avec 426 "Mettez l'application à jour"
+```
+
+### Persistent queue (`en file d'attente`)
+
+Inside a server event (`quand commande est creee :`, an action, or a scheduled task), `en file d'attente avec N essais :` stores the job in the database (surviving restarts and running only once across multiple server instances). On failure, it retries up to `N` times with exponential backoff; a final failure is written to the log.
+
+```humalis
+serveur "boutique" :
+    emails
+    donnee commande :
+        email : texte
+    route "commandes" :
+        tout le monde peut creer commande
+        quand commande est creee :
+            en file d'attente avec 3 essais :
+                envoyer email a commande.email avec sujet "Reçu" et texte "Merci"
+```
+
+### Uniqueness and indexes (`unique`, `index sur`)
+
+Inside a server `donnee`, `unique` at the end of a field guarantees no duplicate can be created or updated (the database creates a unique index and any duplicate, even concurrent, is rejected with HTTP status `409`). `index sur a et b` creates a single or composite index on the named fields.
+
+```humalis
+serveur "boutique" :
+    donnee commande :
+        statut : texte
+        cree_le : date
+        email : texte unique
+        index sur statut et cree_le
+```
+
+### Encrypting a field in the database (`en secret`)
+
+Add `en secret` at the end of a field (`numero : texte en secret`) to automatically encrypt it at rest via Astratra's vault (`ENCRYPTION_KEY`) and decrypt it on read. The compiler refuses searching, filtering, sorting, uniqueness, or indexing on an `en secret` field.
+
+```humalis
+serveur "boutique" :
+    donnee client :
+        nom : texte
+        numero : texte en secret
+```
+
+### `.env` settings for production and development
+
+- `HUMALIS_BASE_CONNEXIONS=20`: sets the connection pool size for PostgreSQL, MySQL, or MariaDB.
+- `DATABASE_URL_LECTURE=…`: routes reads to a read replica, while routing anyone who just wrote back to the primary database.
+
 ## 35. Recording and cropping media
 
 Inside an event, declare a file variable with `rien`, then use `enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans facture`, or `recadrer photo`. These are French language keywords. The result is a file, like `photo dans photo`, which can be displayed or sent to a server. Canceling keeps the previous value. Recording and cropping are available on the web, desktop, Apple, Android, and Windows targets. Document scanning exists on Apple and Android; other targets reject it at compile time.

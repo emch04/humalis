@@ -179,17 +179,24 @@ interface DocumentFiche {
 }
 
 /** La collection d'une donnée : chaque fiche y garde ses champs dans « data », l'ordre de création dans « ordre ». */
-export function preparerCollection(base: BaseDocuments, nom: string): () => Promise<unknown> {
+export function preparerCollection(base: BaseDocuments, nom: string, options?: { uniques?: readonly string[]; index?: readonly (readonly string[])[] }): () => Promise<unknown> {
   if (!/^[a-z_][a-z0-9_]*$/.test(nom)) throw new Error('nom de collection invalide : ' + nom);
-  return preparation(base, nom, [[{ ordre: 1 }]]);
+  const index: Parameters<typeof preparation>[2] = [[{ ordre: 1 }]];
+  for (const c of options?.uniques ?? []) {
+    if (champSur(c)) index.push([{ ['data.' + c]: 1 }, { unique: true, sparse: true }]);
+  }
+  for (const cols of options?.index ?? []) {
+    if (cols.length > 0 && cols.every(champSur)) index.push([Object.fromEntries(cols.map((c) => ['data.' + c, 1]))]);
+  }
+  return preparation(base, nom, index);
 }
 
 /**
  * Les données dans une base de documents. « champs » : les champs de la donnée d'aujourd'hui (un champ retiré
  * reste dans la base, il n'en sort plus).
  */
-export function creerStockageDocuments(base: BaseDocuments, nom: string, champs?: readonly string[]): Stockage {
-  const preparer = preparerCollection(base, nom);
+export function creerStockageDocuments(base: BaseDocuments, nom: string, champs?: readonly string[], options?: { uniques?: readonly string[]; index?: readonly (readonly string[])[] }): Stockage {
+  const preparer = preparerCollection(base, nom, options);
   void preparer().catch(() => undefined);
   const collection = base.collection<DocumentFiche>(nom);
   const lire = (d: DocumentFiche): Enregistrement => {
@@ -251,7 +258,12 @@ export function creerStockageDocuments(base: BaseDocuments, nom: string, champs?
       await preparer();
       const { ObjectId } = await import('mongodb');
       const id = nouvelId();
-      await collection.insertOne({ _id: id, ordre: new ObjectId(), data: enJson(valeurs), cree_le: new Date() }, base.o());
+      try {
+        await collection.insertOne({ _id: id, ordre: new ObjectId(), data: enJson(valeurs), cree_le: new Date() }, base.o());
+      } catch (e) {
+        if (enDouble(e)) throw Object.assign(new Error('cette valeur existe déjà'), { statusCode: 409 });
+        throw e;
+      }
       return { ...valeurs, id };
     },
     async modifier(id, valeurs) {
@@ -263,8 +275,13 @@ export function creerStockageDocuments(base: BaseDocuments, nom: string, champs?
         changes['data.' + champ] = valeur;
       }
       if (Object.keys(changes).length === 0) return trouver(id);
-      const d = await collection.findOneAndUpdate({ _id: String(id) }, { $set: changes }, base.o({ returnDocument: 'after' as const }));
-      return d ? lire(d as DocumentFiche) : null;
+      try {
+        const d = await collection.findOneAndUpdate({ _id: String(id) }, { $set: changes }, base.o({ returnDocument: 'after' as const }));
+        return d ? lire(d as DocumentFiche) : null;
+      } catch (e) {
+        if (enDouble(e)) throw Object.assign(new Error('cette valeur existe déjà'), { statusCode: 409 });
+        throw e;
+      }
     },
     async supprimer(id) {
       await preparer();

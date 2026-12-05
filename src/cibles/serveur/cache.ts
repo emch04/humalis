@@ -279,6 +279,18 @@ export const cacheHumalis = {
     await borne(client!.publish(canalDe(canal), message));
   },
 
+  /** Garde une petite donnée partagée dans Redis (codes de salons privés, etc.). */
+  async garderBrut(cle: string, valeur: string, secondes: number): Promise<void> {
+    if (!redisPret()) return;
+    await borne(client!.set(PREFIXE + cle, valeur, { EX: secondes })).catch(() => undefined);
+  },
+
+  /** Relit une donnée partagée depuis Redis. */
+  async lireBrut(cle: string): Promise<string | null> {
+    if (!redisPret()) return null;
+    try { return await borne(client!.get(PREFIXE + cle)); } catch { return null; }
+  },
+
   /** Les annonces reçues par Redis (branchées avant ou après le démarrage). */
   abonner(canal: string, faire: (message: string) => void): void {
     const liste = abonnements.get(canal) ?? [];

@@ -79,7 +79,7 @@ describe('les adresses de PostgreSQL', () => {
     const fichiers = genererProjetServeur({ ...serveur, routes: serveur.routes.map((r) => ({ ...r, direct: true })) }, { nom: 'api', source: 'api.humalis' });
     expect(fichiers.get('src/humalis/postgres.ts')).toContain('export function reglagesPostgres(adresse: string, pg: { Client: ClassePg }): Reglages');
     const tout = [...fichiers.values()].join('\n');
-    expect(tout).toContain('new pg.Pool(reglagesBase as pg.PoolConfig)');
+    expect(tout).toContain('new pg.Pool({ ...(reglagesBase as pg.PoolConfig)');
     expect(tout).toContain('nouveauClientPostgres(url, pg)');
     expect(tout).not.toContain('new pg.Pool({ connectionString');
     expect(tout).not.toContain('new pg.Client({ connectionString: url })');

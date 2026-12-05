@@ -33,7 +33,7 @@ import { INCONNU, NOMBRE, BOOLEEN, type TypeValeur } from '../analyse/types.js';
 import { optionCanonique } from '../analyse/styles.js';
 import { adresseNormalisee, conditionsDeRoute, droitsDeRoute } from '../analyse/serveur.js';
 import { champsDeLaPersonne, choixSuppressionCompte } from '../analyse/suppression-compte.js';
-import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
+import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
 import { enServices, serviceDesComptes } from '../analyse/services.js';
 import type { ProjetServicesRI } from './types.js';
 import type { InstructionServeurRI, JetonRI } from './types.js';
@@ -399,6 +399,7 @@ function themeRI(theme: NonNullable<Programme['theme']>): ThemeRI {
 
 function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
   const captureErreurs = serveur.captureErreurs ? traduireCaptureErreurs(serveur.captureErreurs, serveur, () => undefined) : undefined;
+  const avantRequetes = serveur.avantRequetes?.length ? serveur.avantRequetes.map((a) => traduireAvantRequete(a, serveur, () => undefined)) : undefined;
   const fidelite = serveur.fidelite;
   const donneesComptes = new Set(serveur.donnees.filter((d) => d.comptes).map((d) => d.nom));
   const routeComptes = serveur.routes.find((r) => donneesComptes.has(r.regles[0]?.donnee ?? '') && !r.regles[0].soi);
@@ -443,13 +444,14 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
   };
   return {
     ...(captureErreurs ? { captureErreurs } : {}),
+    ...(avantRequetes?.length ? { avantRequetes } : {}),
     ...(serveur.documentationApi ? { documentationApi: { pour: serveur.documentationApi.pour } } : {}),
     ...(serveur.journal ? { journal: { ...(serveur.journal.seuil ? { seuil: serveur.journal.seuil } : {}), ...(serveur.journal.json ? { json: true as const } : {}) } } : {}),
     ...(serveur.captureErreurs?.jeton ? { jetonErreurs: jetonRI(serveur.captureErreurs.jeton) } : {}),
     nom: serveur.nom,
     ...(serveur.discussions?.length ? { discussions: serveur.discussions } : {}),
     ...(serveur.salles?.length ? { salles: serveur.salles } : {}),
-    donnees: serveur.donnees.filter((d) => !d.comptes).map((d) => ({ nom: d.nom, ...(d.ligne ? { ligne: d.ligne } : {}), ...(d.reponseSeule ? { reponseSeule: true } : {}), ...(d.par !== undefined ? { par: d.par } : {}), ...suppressionCompteRI(d, serveur), champs: d.champs.map((c) => ({ nom: c.nom, type: c.type, ...(c.regle ? { regle: reglePropre(c.regle, d.nom) } : {}), ...(c.nonVide ? { nonVide: true } : {}), ...(c.bornes ? { bornes: c.bornes } : {}), ...(c.avant !== undefined ? { avant: c.avant } : {}) })) })),
+    donnees: serveur.donnees.filter((d) => !d.comptes).map((d) => ({ nom: d.nom, ...(d.ligne ? { ligne: d.ligne } : {}), ...(d.reponseSeule ? { reponseSeule: true } : {}), ...(d.par !== undefined ? { par: d.par } : {}), ...suppressionCompteRI(d, serveur), ...(d.index?.length ? { index: d.index.map((idx) => idx.champs.map((c) => champDe(d.nom, c))) } : {}), champs: d.champs.map((c) => ({ nom: c.nom, type: c.type, ...(c.regle ? { regle: reglePropre(c.regle, d.nom) } : {}), ...(c.nonVide ? { nonVide: true } : {}), ...(c.unique ? { unique: true as const } : {}), ...(c.enSecret ? { enSecret: true as const } : {}), ...(c.bornes ? { bornes: c.bornes } : {}), ...(c.avant !== undefined ? { avant: c.avant } : {}) })) })),
     ...(serveur.departs?.length
       ? { departs: serveur.departs.map((d) => ({ donnee: d.donnee, fiches: d.fiches.map((f) => Object.fromEntries(f.champs.map((c) => [champDe(d.donnee, c.champ), c.valeur]))) })) }
       : {}),

@@ -1014,6 +1014,8 @@ function suiteDePoints(flux: FluxTokens, depart: Expression, ligne: number): Exp
         flux.attendre('PONCTUATION', ')', `une parenthèse fermante ) après les valeurs données à « ${nom} »`);
       }
       valeur = { type: 'AppelMethode', objet: valeur, methode: nom, arguments: arguments_, ligne };
+    } else if (valeur.type === 'Reference' && valeur.nom === 'requete' && nom === 'entete' && flux.actuel().type === 'CHAINE') {
+      valeur = { type: 'AppelMethode', objet: valeur, methode: nom, arguments: [analyserFacteurSeul(flux)], ligne };
     } else valeur = { type: 'AccesChamp', objet: valeur, champ: nom, ligne };
   }
   return valeur;
@@ -1248,6 +1250,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   const salles: NonNullable<Serveur['salles']> = [];
   let comptesDu: Serveur['comptesDu'];
   const receveurs: NonNullable<Serveur['receveurs']> = [];
+  const avantRequetes: NonNullable<Serveur['avantRequetes']> = [];
 
   chaqueLigne(flux, () => {
     const token = flux.actuel();
@@ -1257,6 +1260,21 @@ function analyserServeur(flux: FluxTokens): Serveur {
       flux.avancer();
       if (comptesDu) throw new ErreurSyntaxique(`« comptes du serveur » est déjà écrit ligne ${comptesDu.ligne}.`, token.ligne);
       comptesDu = { serveur: flux.avancer().valeur, ligne: token.ligne };
+      return;
+    }
+    // « avant chaque requete : » ou « avant chaque requete vers "commandes" : ».
+    if (estLeMot(token, 'avant') && estLeMot(flux.regarder(1), 'chaque') && estLeMot(flux.regarder(2), 'requete')) {
+      const exemple = 'avant chaque requete : (ou avant chaque requete vers "commandes" :)';
+      flux.avancer();
+      flux.avancer();
+      flux.avancer();
+      let route: string | undefined;
+      if (estLeMot(flux.actuel(), 'vers')) {
+        flux.avancer();
+        route = flux.attendre('CHAINE', undefined, `le nom de la route entre guillemets : ${exemple}`).valeur;
+      }
+      flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne : ${exemple}`);
+      avantRequetes.push({ ...(route !== undefined ? { route } : {}), corps: analyserCorpsServeur(flux), ligne: token.ligne });
       return;
     }
     // « quand le serveur "commandes" signale "commande-validee" avec c : » : un message d'un autre service.
@@ -1452,6 +1470,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(documentationApi ? { documentationApi } : {}),
     ...(comptesDu ? { comptesDu } : {}),
     ...(receveurs.length ? { receveurs } : {}),
+    ...(avantRequetes.length ? { avantRequetes } : {}),
     ...(departs.length ? { departs } : {}),
     ...(discussions.length ? { discussions } : {}),
     ...(salles.length ? { salles } : {}),
@@ -1570,8 +1589,19 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
   }
   flux.attendre('PONCTUATION', ':', 'deux-points après le nom de la donnée');
   const champs: Donnee['champs'] = [];
+  const index: NonNullable<Donnee['index']> = [];
   let suppressionCompte: Donnee['suppressionCompte'];
   chaqueLigne(flux, () => {
+    if (!ouverte && estLeMot(flux.actuel(), 'index') && estLeMot(flux.regarder(1), 'sur')) {
+      const ligne = flux.avancer().ligne;
+      flux.avancer();
+      const liste: string[] = [];
+      do {
+        liste.push(flux.attendreNom("le nom d'un champ pour l'index : index sur statut et cree_le").nom);
+      } while (flux.accepter('MOT_CLE', 'et') || flux.accepter('PONCTUATION', ','));
+      index.push({ champs: liste, ligne });
+      return;
+    }
     // « a la suppression du compte : effacer » (« a », « la » et « du » sont déjà sautés) ; « suppression : date » reste un champ.
     if (!ouverte && estLeMot(flux.actuel(), 'suppression') && estLeMot(flux.regarder(1), 'compte') && flux.regarder(2).valeur === ':') {
       const ligne = flux.avancer().ligne;
@@ -1591,11 +1621,24 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
     // Après le type, dans l'ordre qu'on veut : « non vide », une limite (« entre 0 et 100 », « de 2 a 80 caracteres »…)
     // et une règle (« au depart », « du site », « calcule », « au plus … de … par … »).
     let nonVide = false;
+    let unique = false;
+    let enSecret = false;
     let regle: RegleChamp | undefined;
     let bornes: BornesChamp | undefined;
     while (!ouverte) {
       if (lireNonVide(flux)) {
         nonVide = true;
+        continue;
+      }
+      if (estLeMot(flux.actuel(), 'unique')) {
+        flux.avancer();
+        unique = true;
+        continue;
+      }
+      if (estLeMot(flux.actuel(), 'en') && estLeMot(flux.regarder(1), 'secret')) {
+        flux.avancer();
+        flux.avancer();
+        enSecret = true;
         continue;
       }
       const limite = lireBornes(flux);
@@ -1615,10 +1658,10 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
       avant = flux.attendre('CHAINE', undefined, 'l\'ancien nom du champ entre guillemets : telephone : texte (avant "tel")').valeur;
       flux.attendre('PONCTUATION', ')', 'une parenthèse fermante après l\'ancien nom');
     }
-    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ligne: champ.ligne });
+    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(unique ? { unique: true as const } : {}), ...(enSecret ? { enSecret: true as const } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ligne: champ.ligne });
   });
   if (par !== undefined) champs.push({ nom: par, type: { genre: 'texte' }, regle: { genre: 'groupe' }, ligne: debut.ligne });
-  return { type: 'Donnee', nom, ...(par !== undefined ? { par } : {}), champs, ...(suppressionCompte ? { suppressionCompte } : {}), ligne: debut.ligne };
+  return { type: 'Donnee', nom, ...(par !== undefined ? { par } : {}), champs, ...(index.length ? { index } : {}), ...(suppressionCompte ? { suppressionCompte } : {}), ligne: debut.ligne };
 }
 
 /** « non vide » après le type d'un champ. */
@@ -1811,7 +1854,7 @@ function analyserDroitService(flux: FluxTokens): DroitService {
 function analyserApresCreation(flux: FluxTokens): ApresCreation {
   const debut = flux.avancer();
   const { nom: donnee } = flux.attendreNom('le nom de la donnée');
-  if (!estLeMot(flux.actuel(), 'est') || !estLeMot(flux.regarder(1), 'cree')) {
+  if (!estLeMot(flux.actuel(), 'est') || (!estLeMot(flux.regarder(1), 'cree') && !estLeMot(flux.regarder(1), 'creee'))) {
     throw new ErreurSyntaxique(`dans une route, on écrit « quand ${donnee} est cree : » puis, en dessous, « envoyer email … ».`, debut.ligne);
   }
   flux.avancer();

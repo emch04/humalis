@@ -449,9 +449,39 @@ export function canalMysql(base: BaseMysql): { publier(cle: string): Promise<voi
 export const cheminJson = (champ: string): string => '$."' + champ.replace(/[\\"]/g, (c) => '\\' + c) + '"';
 
 /** La table d'une donnée. « ordre » : l'ordre de création, sans égalité possible ; « cree_le » : l'instant, pour la lecture humaine. */
-export function preparerTableMysql(base: BaseMysql, table: string): Promise<unknown> {
+export async function preparerTableMysql(base: BaseMysql, table: string, options?: { uniques?: readonly string[]; index?: readonly (readonly string[])[] }): Promise<void> {
   if (!/^[a-z_][a-z0-9_]*$/.test(table)) throw new Error('nom de table invalide : ' + table);
-  return base.natif('CREATE TABLE IF NOT EXISTS ' + table + ' (ordre BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, id VARCHAR(255) NOT NULL UNIQUE, data JSON NOT NULL, cree_le DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
+  await base.natif('CREATE TABLE IF NOT EXISTS ' + table + ' (ordre BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, id VARCHAR(255) NOT NULL UNIQUE, data JSON NOT NULL, cree_le DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
+  const ajouterColonneSiBesoin = async (c: string) => {
+    const col = '_idx_' + c;
+    try {
+      await base.natif('ALTER TABLE ' + table + ' ADD COLUMN ' + col + " VARCHAR(255) GENERATED ALWAYS AS (JSON_UNQUOTE(JSON_EXTRACT(data, '$." + c + "'))) STORED");
+    } catch {
+      // Déjà présente.
+    }
+    return col;
+  };
+  for (const c of options?.uniques ?? []) {
+    if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c)) {
+      const col = await ajouterColonneSiBesoin(c);
+      try {
+        await base.natif('CREATE UNIQUE INDEX ' + table + '_uniq_' + c + ' ON ' + table + ' (' + col + ')');
+      } catch {
+        // Déjà créé.
+      }
+    }
+  }
+  for (const cols of options?.index ?? []) {
+    if (cols.length > 0 && cols.every((c) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c))) {
+      const noms: string[] = [];
+      for (const c of cols) noms.push(await ajouterColonneSiBesoin(c));
+      try {
+        await base.natif('CREATE INDEX ' + table + '_idx_' + cols.join('_') + ' ON ' + table + ' (' + noms.join(', ') + ')');
+      } catch {
+        // Déjà créé.
+      }
+    }
+  }
 }
 
 /** « tout ou rien » pour la logique du serveur : les mêmes stockages, dans une transaction de la base. */
@@ -472,11 +502,11 @@ const lireJson = (valeur: unknown): Record<string, unknown> => (typeof valeur ==
  * Les données dans MySQL ou MariaDB : une table par donnée, la fiche en JSON. « champs » : les champs de la
  * donnée d'aujourd'hui (un champ retiré reste dans la base, il n'en sort plus).
  */
-export function creerStockageMysql(base: BaseMysql, table: string, champs?: readonly string[]): Stockage {
+export function creerStockageMysql(base: BaseMysql, table: string, champs?: readonly string[], options?: { uniques?: readonly string[]; index?: readonly (readonly string[])[] }): Stockage {
   if (!/^[a-z_][a-z0-9_]*$/.test(table)) throw new Error('nom de table invalide : ' + table);
   // La table se prépare dès la création du stockage, au démarrage, hors de toute transaction.
   const ouvrir = () => {
-    const promesse = preparerTableMysql(base, table);
+    const promesse = preparerTableMysql(base, table, options);
     promesse.catch(() => {
       if (prete === promesse) prete = undefined;
     });
@@ -527,7 +557,13 @@ export function creerStockageMysql(base: BaseMysql, table: string, champs?: read
     async creer(valeurs) {
       await preparer();
       const id = nouvelId();
-      await base.natif('INSERT INTO ' + table + ' (id, data) VALUES (?, ?)', [id, JSON.stringify(valeurs)]);
+      try {
+        await base.natif('INSERT INTO ' + table + ' (id, data) VALUES (?, ?)', [id, JSON.stringify(valeurs)]);
+      } catch (e) {
+        const err = e as { code?: string; errno?: number } | null;
+        if (err?.code === 'ER_DUP_ENTRY' || err?.errno === 1062) throw Object.assign(new Error('cette valeur existe déjà'), { statusCode: 409 });
+        throw e;
+      }
       return { ...valeurs, id };
     },
     async modifier(id, valeurs) {
@@ -538,7 +574,13 @@ export function creerStockageMysql(base: BaseMysql, table: string, champs?: read
         const { rows } = await base.natif('SELECT id, data FROM ' + table + ' WHERE id = ? FOR UPDATE', [id]);
         if (!rows[0]) return null;
         const nouvelle = { ...lireJson(rows[0].data), ...JSON.parse(JSON.stringify(valeurs)) };
-        await base.natif('UPDATE ' + table + ' SET data = ? WHERE id = ?', [JSON.stringify(nouvelle), id]);
+        try {
+          await base.natif('UPDATE ' + table + ' SET data = ? WHERE id = ?', [JSON.stringify(nouvelle), id]);
+        } catch (e) {
+          const err = e as { code?: string; errno?: number } | null;
+          if (err?.code === 'ER_DUP_ENTRY' || err?.errno === 1062) throw Object.assign(new Error('cette valeur existe déjà'), { statusCode: 409 });
+          throw e;
+        }
         return lire({ id, data: nouvelle });
       });
     },

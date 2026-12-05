@@ -61,6 +61,10 @@ export interface Symbole {
   donnee?: string;
   /** Un champ ou une méthode d'un type déclaré : ce type. */
   type?: string;
+  /** Type inféré (donnée, type déclaré) pour la complétion après un point (« p. »). */
+  typeCible?: string;
+  /** Clés d'une fiche littérale (« fiche avec a 1 et b 2 »). */
+  champsFiche?: string[];
   /** Un élément de page : son genre, son nom (« avec nom "…" ») et son texte écrit. */
   element?: NomElement;
   nomElement?: string;
@@ -124,6 +128,41 @@ function recenserFichier(index: Index, { chemin, doc }: FichierProjet, ouvert: b
    * `racine` : la ligne de la page, du composant ou de la fonction.
    */
   const optionsEcrites = new Set<string>();
+  const donneeParRoute = new Map<string, string>();
+  const typesVariables = new Map<string, { typeCible?: string; champsFiche?: string[] }>();
+  const sansBarre = (a: string) => a.replace(/^\/+/, '');
+  for (const s of programme.serveurs) {
+    for (const r of s.routes) {
+      const d = r.regles[0]?.donnee;
+      if (d) donneeParRoute.set(sansBarre(r.adresse), d);
+    }
+  }
+  // Pré-passe pour repérer « envoyer requete vers "route" dans var » avant les boucles qui suivent.
+  const collecterRequetes = (noeud: unknown): void => {
+    if (!noeud || typeof noeud !== 'object') return;
+    if (Array.isArray(noeud)) { noeud.forEach(collecterRequetes); return; }
+    const n = noeud as { type?: string; adresse?: string; resultat?: string };
+    if (n.type === 'Requete' && n.resultat && n.adresse) {
+      const d = donneeParRoute.get(sansBarre(n.adresse));
+      if (d) typesVariables.set(n.resultat, { typeCible: d });
+    }
+    for (const enfant of Object.values(n)) collecterRequetes(enfant);
+  };
+  collecterRequetes(programme.pages);
+
+  const infoValeur = (v: Expression | undefined): { typeCible?: string; champsFiche?: string[] } | undefined => {
+    if (!v) return undefined;
+    if (v.type === 'Fiche') {
+      return v.modele ? { typeCible: v.modele } : { champsFiche: v.champs.map((c) => c.nom) };
+    }
+    if (v.type === 'Reference') return typesVariables.get(v.nom);
+    return undefined;
+  };
+  const nomTypeAnnote = (t: unknown): string | undefined => {
+    if (!t || typeof t !== 'object') return undefined;
+    const x = t as { genre?: string; nom?: string };
+    return typeof x.nom === 'string' ? x.nom : undefined;
+  };
   const visiter = (valeur: unknown, racine: number): void => {
     if (Array.isArray(valeur)) {
       for (const v of valeur) visiter(v, racine);
@@ -139,12 +178,15 @@ function recenserFichier(index: Index, { chemin, doc }: FichierProjet, ouvert: b
         for (const partie of n.parties) if (partie.type === 'variable') lire(baseInterpolation(partie.valeur), n.ligne);
         for (const version of n.versions ?? []) for (const partie of version.parties) if (partie.type === 'variable') lire(baseInterpolation(partie.valeur), n.ligne);
         return;
-      case 'Variable':
+      case 'Variable': {
         // Les options sont dépliées par le compilateur en code qui lit la ligne de commande, tout porté sur la ligne de
         // la première option : ses variables internes ne sont pas montrées, et chaque option est prise sur sa ligne.
         if (n.nom.startsWith('humalis_options_') || optionsEcrites.has(n.nom)) break;
-        if (ouvert) ajouter(n.calcul ? 'calcul' : 'variable', n.nom, n.ligne, false, 1, { entete: blocDe(n.ligne) });
+        const info = infoValeur(n.valeur) ?? typesVariables.get(n.nom);
+        if (info) typesVariables.set(n.nom, info);
+        if (ouvert) ajouter(n.calcul ? 'calcul' : 'variable', n.nom, n.ligne, false, 1, { entete: blocDe(n.ligne), ...info });
         break;
+      }
       case 'Affectation':
         lire(n.nom, n.ligne);
         break;
@@ -160,9 +202,11 @@ function recenserFichier(index: Index, { chemin, doc }: FichierProjet, ouvert: b
       case 'Composant':
         noter(index.composantsPlaces, n.nom, n.ligne);
         break;
-      case 'Boucle':
-        if (ouvert) ajouter('boucle', n.variable, n.ligne, false, 1, { entete: n.ligne });
+      case 'Boucle': {
+        const info = infoValeur(n.liste);
+        if (ouvert) ajouter('boucle', n.variable, n.ligne, false, 1, { entete: n.ligne, ...info });
         break;
+      }
 
       case 'Element': {
         const libelle =
@@ -206,14 +250,20 @@ function recenserFichier(index: Index, { chemin, doc }: FichierProjet, ouvert: b
     for (const c of t.champs) ajouter('champType', c.nom, c.ligne, false, 0, { type: t.nom });
     for (const m of t.methodes ?? []) {
       ajouter('methode', m.nom, m.ligne, false, 1, { type: t.nom });
-      if (ouvert) for (const p of m.parametres) ajouter('parametreFonction', p.nom, p.ligne ?? m.ligne, false, 1, { entete: m.ligne });
+      if (ouvert) for (const p of m.parametres) {
+        const tc = nomTypeAnnote(p.type);
+        ajouter('parametreFonction', p.nom, p.ligne ?? m.ligne, false, 1, { entete: m.ligne, ...(tc ? { typeCible: tc } : {}) });
+      }
       visiter(m.corps, m.ligne);
     }
   }
   for (const f of [...programme.fonctions, ...(programme.definitionsActions ?? [])]) {
     if (produites.has(f.nom)) continue;
     ajouter('fonction', f.nom, f.ligne, false, 1);
-    if (ouvert) for (const p of f.parametres) ajouter('parametreFonction', p.nom, p.ligne ?? f.ligne, false, 1, { entete: f.ligne });
+    if (ouvert) for (const p of f.parametres) {
+      const tc = nomTypeAnnote(p.type);
+      ajouter('parametreFonction', p.nom, p.ligne ?? f.ligne, false, 1, { entete: f.ligne, ...(tc ? { typeCible: tc } : {}) });
+    }
     visiter(f.corps, f.ligne);
   }
   // « programme : » : ses options (prises sur leurs lignes) et ses variables, comme celles d'une page.

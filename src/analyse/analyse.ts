@@ -4403,6 +4403,7 @@ class AnalysePage {
         }
         const champ = champs.find((c) => c.nom === expression.champ);
         if (!champ && estConnu(element)) inconnu(expression.champ);
+        if (champ?.enSecret) this.erreur(`le champ « ${champ.nom} » est « en secret » : impossible de grouper sur un champ chiffré.`, expression.ligne);
         // Chaque groupe : son nom (la valeur commune du champ) et ses éléments.
         return { genre: 'liste', de: { genre: 'fiche', champs: [{ nom: 'nom', type: champ?.type ?? INCONNU }, { nom: 'elements', type }] } };
       }
@@ -4416,6 +4417,11 @@ class AnalysePage {
         if (absents.length > 0 && champs.length > 0) {
           inconnu(absents[0]);
           return type;
+        }
+        for (const n of nomsLus(expression.test)) {
+          if (champs.find((c) => c.nom === n)?.enSecret) {
+            this.erreur(`le champ « ${n} » est « en secret » : impossible de chercher ou filtrer sur un champ chiffré.`, expression.ligne);
+          }
         }
         // Les champs de chaque élément se lisent par leur nom, le temps de la condition.
         this.portees.ouvrir();
@@ -4436,6 +4442,7 @@ class AnalysePage {
           if (estConnu(element)) inconnu(expression.champ);
           return type;
         }
+        if (champ.enSecret) this.erreur(`le champ « ${champ.nom} » est « en secret » : impossible de trier sur un champ chiffré.`, expression.ligne);
         this.resultat.tris.set(expression, champ.type.genre === 'texte' ? 'texte' : 'nombre');
         return type;
       }
@@ -4450,11 +4457,11 @@ class AnalysePage {
   }
 
   /** Les champs d'un élément : ceux d'une fiche, ou d'une donnée du serveur (avec son identifiant). */
-  private champsDesElements(element: TypeValeur): { nom: string; type: TypeValeur }[] {
+  private champsDesElements(element: TypeValeur): { nom: string; type: TypeValeur; enSecret?: true }[] {
     if (element.genre === 'fiche') return element.champs;
     if (element.genre === 'donnee') {
       const donnee = this.liens.donnees.get(element.nom);
-      return donnee ? [{ nom: 'id', type: TEXTE }, ...donnee.champs.map((c) => ({ nom: c.nom, type: this.typeDeChamp(c.type) }))] : [];
+      return donnee ? [{ nom: 'id', type: TEXTE }, ...donnee.champs.map((c) => ({ nom: c.nom, type: this.typeDeChamp(c.type), ...(c.enSecret ? { enSecret: true as const } : {}) }))] : [];
     }
     return [];
   }

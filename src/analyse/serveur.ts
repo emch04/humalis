@@ -5,7 +5,7 @@ import { simplifier } from './elements.js';
 import { proposerNom } from './suggestions.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
 import { ecrireTaille, verifierAccepte } from './fichiers.js';
-import { traduireAction, traduireApresCreation, traduireApresPaiement, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
+import { traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
 import { analyserSalonsDuServeur } from './salons.js';
 
 const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
@@ -39,7 +39,35 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
     }
   }
 
-  for (const donnee of serveur.donnees) for (const champ of donnee.champs) verifierRegleChamp(champ, donnee, serveur, erreur);
+  for (const donnee of serveur.donnees) {
+    for (const champ of donnee.champs) {
+      verifierRegleChamp(champ, donnee, serveur, erreur);
+      if (champ.unique && (champ.type.genre === 'fichier' || champ.type.genre === 'liste' || champ.type.genre === 'fiche')) {
+        erreur(`le champ « ${champ.nom} » ne peut pas être « unique » (type ${champ.type.genre}).`, champ.ligne);
+      }
+      if (champ.enSecret && champ.unique) {
+        erreur(`le champ « ${champ.nom} » est « en secret » : un champ chiffré ne peut pas être « unique ».`, champ.ligne);
+      }
+      if (champ.enSecret && champ.type.genre === 'fichier') {
+        erreur(`le champ « ${champ.nom} » est un fichier : « en secret » chiffre les valeurs en base.`, champ.ligne);
+      }
+    }
+    for (const idx of donnee.index ?? []) {
+      const vus = new Set<string>();
+      for (const c of idx.champs) {
+        const trouve = donnee.champs.find((x) => simplifier(x.nom) === simplifier(c));
+        if (!trouve) {
+          erreur(`l'index de « ${donnee.nom} » nomme le champ inconnu « ${c} ». Champs : ${donnee.champs.map((x) => x.nom).join(', ')}.`, idx.ligne);
+        } else if (vus.has(trouve.nom)) {
+          erreur(`le champ « ${trouve.nom} » est écrit deux fois dans le même « index sur ».`, idx.ligne);
+        } else if (trouve.enSecret) {
+          erreur(`le champ « ${trouve.nom} » est « en secret » : un champ chiffré ne peut pas être indexé.`, idx.ligne);
+        } else {
+          vus.add(trouve.nom);
+        }
+      }
+    }
+  }
 
   // « fichier : fichier accepte … avec maximum … » : ce qu'il accepte, sa limite, un seul par donnée, jamais dans une liste.
   for (const donnee of serveur.donnees) {
@@ -126,6 +154,7 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
   // « quand le serveur "x" signale "m" avec c : » : la fiche reçue a la donnée que l'autre service signale.
   for (const receveur of serveur.receveurs ?? []) traduireReceveur(receveur, serveur, erreur);
   if (serveur.captureErreurs) traduireCaptureErreurs(serveur.captureErreurs, serveur, erreur);
+  for (const avant of serveur.avantRequetes ?? []) traduireAvantRequete(avant, serveur, erreur);
   // Les anciennes formes (« ia par … ») compilent encore, pour ne casser aucun projet ; le service se choisit maintenant dans le .env.
   const besoins = [
     { mot: 'ia', besoin: serveur.ia, reglages: 'le service se choisit dans le .env (HUMALIS_IA_ADRESSE, HUMALIS_IA_MODELE)' },

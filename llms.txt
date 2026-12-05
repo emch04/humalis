@@ -1405,6 +1405,20 @@ serveur "boutique" :
 - HUM-0870 Un sens de geste inconnu : le sens du geste est gauche, droite, haut ou bas
 - HUM-0871 Un geste sur un bloc qui n’existe pas : aucun bloc nommé « planche »
 - HUM-1447 Deux fois le même geste sur un bloc : a déjà son « glisse vers la gauche »
+- HUM-1705 Un statut de refus hors 400..599 : entre 400 et 599
+- HUM-1706 Un refus avec statut hors « avant chaque requete » : ne s'écrit que dans « avant chaque requete : »
+- HUM-1707 Une route inconnue dans « avant chaque requete vers » : n'existe pas dans le serveur
+- HUM-1708 Lecture de « requete.* » hors « avant chaque requete » : ne s’écrit que dans « avant chaque requete : »
+- HUM-1709 Un champ inconnu sur « requete » : écris requete.entete
+- HUM-1710 Un nombre d’essais invalide dans « en file d’attente » : au moins 1
+- HUM-1711 Une file d’attente imbriquée : ne peut pas être imbriqué
+- HUM-1712 Une file d’attente dans « avant chaque requete » : ne s'écrit pas dans « avant chaque requete »
+- HUM-1713 Un champ fichier, liste ou fiche marqué « unique » : ne peut pas être « unique »
+- HUM-1714 Un champ inconnu dans « index sur » : nomme le champ inconnu
+- HUM-1715 Un champ cité deux fois dans « index sur » : est écrit deux fois dans le même « index sur »
+- HUM-1718 Un champ « en secret » marqué « unique » : ne peut pas être « unique »
+- HUM-1719 Un champ « en secret » dans « index sur » : ne peut pas être indexé
+- HUM-1720 Recherche ou tri sur un champ « en secret » : impossible de chercher ou filtrer sur un champ chiffré
 - HUM-0872 Une position qui n’est pas un nombre : « element … de » attend une position en nombre
 - HUM-0873 Une position avant le début de la liste : la position est un nombre entier, à partir de 1
 - HUM-0874 Une position dans ce qui n’est pas une liste : « element … de » lit une liste

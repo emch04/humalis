@@ -549,4 +549,11 @@ describe('La vue de dessus hors écran : une image sur deux si la scène est lou
       expect(code).toContain(String(RESOLUTION_VUE_DESSUS));
     }
   });
+
+  it('le texte par-dessus une scène garde une couleur et un contraste lisibles indépendamment du thème système', async () => {
+    const { JEUX_CSS } = await import('../src/cibles/commun/jeux-web.js');
+    expect(JEUX_CSS).toMatch(/\.humalis-par-dessus\s*\{[^}]*color:\s*#fff/);
+    expect(JEUX_CSS).toMatch(/\.humalis-par-dessus\s*\{[^}]*text-shadow:/);
+    expect(JEUX_CSS).toContain('.humalis-par-dessus button');
+  });
 });

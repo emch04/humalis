@@ -7853,6 +7853,62 @@ serveur "api" :
 
 Les deux variables se déclarent dans le `.env` du serveur (`.env.exemple` les liste).
 
+### Traitement avant les routes (`avant chaque requete`)
+
+Dans un serveur, `avant chaque requete :` (ou `avant chaque requete vers "commandes" :` pour une seule route) s’exécute **après** la sécurité d’Astratra (en-têtes, CORS, limiteur de débit, etc.) et **avant** les routes du serveur. Il lit `requete.entete "…"`, `requete.adresse` et `requete.methode`, peut écrire au journal ou refuser la requête avec un statut HTTP entre 400 et 599 (`refuser avec 426 "Mettez l'application à jour"`).
+
+```humalis
+serveur "boutique" :
+    avant chaque requete :
+        si requete.entete "x-version" est "1" :
+            refuser avec 426 "Mettez l'application à jour"
+```
+
+### File d’attente persistante (`en file d'attente`)
+
+Dans un événement du serveur (`quand commande est creee :`, une action, une tâche), `en file d'attente avec N essais :` enregistre le travail en base (il survit au redémarrage et ne s’exécute qu’une seule fois même avec plusieurs exemplaires du serveur). En cas d’erreur, il est réessayé jusqu’à `N` fois avec une attente croissante ; un échec définitif est écrit au journal.
+
+```humalis
+serveur "boutique" :
+    emails
+    donnee commande :
+        email : texte
+    route "commandes" :
+        tout le monde peut creer commande
+        quand commande est creee :
+            en file d'attente avec 3 essais :
+                envoyer email a commande.email avec sujet "Reçu" et texte "Merci"
+```
+
+### Unicité et index (`unique`, `index sur`)
+
+Dans une donnée du serveur, `unique` à la fin d’un champ garantit qu’aucun doublon ne peut être créé ou modifié (la base crée un index unique et tout doublon, même concurrent, est refusé avec le statut HTTP `409`). `index sur a et b` crée un index simple ou composé sur les champs nommés.
+
+```humalis
+serveur "boutique" :
+    donnee commande :
+        statut : texte
+        cree_le : date
+        email : texte unique
+        index sur statut et cree_le
+```
+
+### Chiffrer un champ en base (`en secret`)
+
+Ajoutez `en secret` à la fin d’un champ (`numero : texte en secret`) pour le chiffrer automatiquement en base via le coffre d’Astratra (`ENCRYPTION_KEY`) et le déchiffrer à la lecture. Le compilateur refuse de chercher, filtrer, trier, rendre unique ou indexer sur un champ `en secret`.
+
+```humalis
+serveur "boutique" :
+    donnee client :
+        nom : texte
+        numero : texte en secret
+```
+
+### Réglages du `.env` pour la production et le développement
+
+- `HUMALIS_BASE_CONNEXIONS=20` : règle la taille du pool de connexions PostgreSQL, MySQL ou MariaDB.
+- `DATABASE_URL_LECTURE=…` : dirige les lectures vers une copie en lecture, tout en renvoyant vers la base principale toute personne qui vient d’écrire.
+
 ## 35. Enregistrer et recadrer des médias
 
 Dans un événement, déclarez une variable de fichier avec `rien`, puis utilisez :

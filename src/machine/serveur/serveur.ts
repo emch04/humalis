@@ -699,6 +699,19 @@ export class ServeurMemoire {
       }
       case 'refuser':
         throw new Refus(enTexte(this.valeur(i.message, e)));
+      case 'fileAttente': {
+        for (let essai = 0; essai < i.essais; essai++) {
+          try {
+            for (const ins of i.corps) await this.instruction(ins, e);
+            return;
+          } catch (err) {
+            if (essai + 1 >= i.essais) {
+              this.options.journal?.(`File d'attente : échec définitif de « ${i.nom} » après ${i.essais} essais : ${err instanceof Error ? err.message : String(err)}`);
+            }
+          }
+        }
+        return;
+      }
       case 'appelService':
       case 'faireService':
         throw new Refus(APPEL_SERVICE_INDISPONIBLE);

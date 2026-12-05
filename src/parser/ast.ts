@@ -492,6 +492,8 @@ export interface Serveur {
   receveurs?: ReceveurMessage[];
   /** « donnees de depart pour produit : » : les fiches écrites au premier démarrage, si la table est vide. */
   departs?: { donnee: string; fiches: { champs: { champ: string; valeur: string | number | boolean; ligne: number }[]; ligne: number }[]; ligne: number }[];
+  /** « avant chaque requete : » ou « avant chaque requete vers "commandes" : » : passe après la sécurité d'Astratra. */
+  avantRequetes?: { route?: string; corps: InstructionServeur[]; ligne: number }[];
   nom: string;
   donnees: Donnee[];
   routes: Route[];
@@ -663,7 +665,9 @@ export interface Donnee {
   /** Le nom sous lequel l'analyse la connaît (« boutique_produit » si une autre donnée porte déjà « produit »). */
   cle?: string;
   /** `avant` : « telephone : texte (avant "tel") » : l'ancien nom du champ ; les fiches déjà écrites gardent leur valeur. */
-  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; bornes?: BornesChamp; avant?: string; ligne: number }[];
+  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; ligne: number }[];
+  /** « index sur statut et cree_le » : index simple ou composé sur la donnée. */
+  index?: { champs: string[]; ligne: number }[];
   /** Vrai pour « comptes », les comptes de la connexion : aucune table à créer, le serveur les lit dans ses packs. */
   comptes?: boolean;
   /** « a la suppression du compte : effacer » : ce que deviennent les fiches d'une personne qui supprime son compte. */
@@ -911,7 +915,8 @@ export type InstructionServeur =
   | { type: 'ValeurServeur'; nom: string; valeur: Expression; ligne: number; tailleTuple?: number }
   | { type: 'ChangerChamp'; cible: string; champ: string; valeur: Expression; ligne: number }
   | { type: 'SupprimerFiche'; cible: string; ligne: number }
-  | { type: 'Refuser'; message: Expression; ligne: number }
+  | { type: 'FileAttente'; essais: number; corps: InstructionServeur[]; ligne: number }
+  | { type: 'Refuser'; message: Expression; statut?: number; ligne: number }
   | { type: 'CreerFiche'; creation: CreationLiee | { donnee: string; expressions: { nom: string; valeur: Expression }[] }; ligne: number }
   | { type: 'EmailServeur'; envoi: EnvoiEmail; ligne: number }
   /** « mettre a jour activite "livraison" pour commande.client » : l'activité en direct, application fermée. */

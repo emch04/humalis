@@ -297,6 +297,8 @@ export type ValeurServeurRI =
   /** « transformer l avec (…) », « filtrer », « trier … avec », « cumuler … depuis ». */
   | { genre: 'listeFonction'; operation: 'transformer' | 'filtrer' | 'trier' | 'cumuler'; liste: ValeurServeurRI; fonction: ValeurServeurRI; depart?: ValeurServeurRI; decroissant?: boolean }
   /** « n est superieur a 10 » rendu comme une valeur, vraie ou fausse. */
+  | { genre: 'requete'; champ: 'adresse' | 'methode' }
+  | { genre: 'requeteEntete'; nom: ValeurServeurRI }
   | { genre: 'condition'; test: TestServeurRI };
 
 export interface FiltreServeurRI {
@@ -367,7 +369,8 @@ type InstructionServeurSeule =
 
   | { type: 'changer'; fiche: string; donnee: string; champ: string; valeur: ValeurServeurRI }
   | { type: 'supprimer'; fiche: string; donnee: string }
-  | { type: 'refuser'; message: ValeurServeurRI }
+  | { type: 'fileAttente'; nom: string; essais: number; fiches: string[]; locaux: string[]; corps: InstructionServeurRI[] }
+  | { type: 'refuser'; message: ValeurServeurRI; statut?: number }
   /** « noter commande.total et montant » : le terminal du serveur, jamais en production. */
   | { type: 'noter'; valeurs: { libelle: string; valeur: ValeurServeurRI; titre?: boolean }[]; /** « journal … » : écrit aussi en production ; la première valeur est le message. */ niveau?: NiveauJournal }
   | { type: 'creer'; donnee: string; valeurs: { champ: string; valeur: ValeurServeurRI }[]; groupeDe?: string; verifier?: true }
@@ -437,6 +440,8 @@ export interface ServeurRI {
   discussions?: { nom: string; entre: string[]; par?: string; ligne: number }[];
   /** « salle "conseil" pour membre animee par direction ». */
   salles?: { nom: string; pour: string[]; par?: string; animateurs?: string[]; ligne: number }[];
+  /** « avant chaque requete : » et « avant chaque requete vers "…" : ». */
+  avantRequetes?: { route?: string; corps: InstructionServeurRI[]; ligne: number }[];
   captureErreurs?: InstructionServeurRI[];
   /** « documentation de l'api [pour admin] » : GET /openapi.json et la page /documentation. */
   documentationApi?: { pour: 'tous' | 'admin' };
@@ -457,7 +462,7 @@ export interface ServeurRI {
    * règle par défaut) ; absent si la donnée ne retient pas qui l'a écrite. `champsDeLaPersonne` : les champs qui la
    * désignent, ceux qui retrouvent ses fiches et ceux qu'« anonymiser » vide.
    */
-  donnees: { nom: string; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; bornes?: BornesChamp; avant?: string }[] }[];
+  donnees: { nom: string; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string }[]; index?: string[][] }[];
   /** « donnees de depart pour produit : » : écrites au premier démarrage, seulement si la table est vide. */
   departs?: { donnee: string; fiches: Record<string, string | number | boolean>[] }[];
   routes: {
