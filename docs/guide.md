@@ -2,9 +2,9 @@
 
 # Le guide de Humalis
 
-Ce guide explique tout le langage, du premier titre jusqu'au serveur. Chaque
-exemple est vérifié par le compilateur à chaque changement de Humalis : s'il
-est écrit ici, il marche.
+Ce guide explique tout le langage, du premier titre jusqu'au serveur, aux jeux,
+aux cartes électroniques et aux robots. Chaque exemple est vérifié par le
+compilateur à chaque changement de Humalis : s'il est écrit ici, il marche.
 
 Il se lit dans l'ordre, mais chaque partie tient seule : va directement à ce
 qui t'intéresse.

@@ -12,7 +12,10 @@ import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 // @ts-expect-error : un script en JavaScript, sans déclaration de types.
-import { APPLICATIONS, lireApplication } from '../scripts/exemples-site.mjs';
+import { APPLICATIONS, AU_DELA, lireApplication } from '../scripts/exemples-site.mjs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 
 /**
  * Les applications complètes de la page Exemples (exemples/applications/) : chacune compile sans
@@ -42,6 +45,23 @@ describe('les applications complètes de la page Exemples', () => {
         expect(produit.fichiers.size, cible).toBeGreaterThan(0);
       }
     });
+  }
+
+  // Le jeu, le programme, la carte et le robot : « humalis compile » pour chaque cible annoncée, sans construire
+  // ce qui demande un outil de la plateforme (compilateur C, ESP-IDF, Docker).
+  for (const a of AU_DELA as { chemin: string; cibles: string[] }[]) {
+    it(`« ${a.chemin} » se compile pour chaque cible annoncée`, () => {
+      const dossier = mkdtempSync(join(tmpdir(), 'humalis-au-dela-'));
+      try {
+        for (const cible of a.cibles) {
+          const options = cible === 'wasm' ? ['--cible', 'c', '--wasm', '--sans-construire'] : ['--cible', cible, ...(['c', 'carte', 'ros2'].includes(cible) ? ['--sans-construire'] : [])];
+          const sortie = execFileSync('node', ['dist/cli.js', 'compile', `exemples/${a.chemin}.humalis`, ...options, '--sortie', join(dossier, cible)], { cwd: racine, stdio: 'pipe', encoding: 'utf8' });
+          expect(sortie, cible).not.toMatch(/erreur/i);
+        }
+      } finally {
+        rmSync(dossier, { recursive: true, force: true });
+      }
+    }, 60_000);
   }
 
   it('la page est à jour', () => {

@@ -1,5 +1,6 @@
 // Écrit, dans la page Exemples du site (site-public/pages/exemples.humalis), la section des
-// applications complètes : le code de chaque fichier de exemples/applications/, recopié tel quel,
+// applications complètes, puis celle d'un jeu, d'un programme, d'une carte et d'un robot (AU_DELA) :
+// le code de chaque fichier de exemples/applications/ (ou de exemples/ pour AU_DELA), recopié tel quel,
 // avec son titre, sa description et les cibles où il marche. Les fichiers restent la seule source :
 // on les modifie, puis on relance
 //   npm run site:exemples
@@ -20,6 +21,11 @@ export const NOMS_CIBLES = {
   apple: ['iPhone, iPad, Mac', 'iPhone, iPad, Mac'],
   android: ['Android', 'Android'],
   windows: ['Windows', 'Windows'],
+  programme: ['Ligne de commande', 'Command line'],
+  c: ['C natif', 'Native C'],
+  wasm: ['WebAssembly', 'WebAssembly'],
+  carte: ['ESP32-S3', 'ESP32-S3'],
+  ros2: ['ROS 2', 'ROS 2'],
 };
 
 /** Chaque application : son fichier, ce qu'elle montre, et les cibles où elle se construit. */
@@ -61,11 +67,59 @@ export const APPLICATIONS = [
   },
 ];
 
+/** Au-delà des applications : un jeu, un programme, une carte et un robot, pris dans exemples/. */
+export const AU_DELA = [
+  {
+    chemin: 'jeux/casse-briques',
+    titre: ['Un casse-briques', 'A brick breaker'],
+    texte: ['Une scène redessinée à chaque image, le clavier, la manette ou le doigt, des sons et le meilleur score gardé.', 'A scene redrawn every frame, keyboard, gamepad or touch, sounds and the best score kept.'],
+    themes: [['Jeu 2D', '2D game'], ['Manette', 'Gamepad'], ['Son', 'Sound']],
+    cibles: ['web', 'desktop', 'apple', 'android', 'windows'],
+  },
+  {
+    chemin: 'compter-mots',
+    titre: ['Un compteur de mots', 'A word counter'],
+    texte: ['Un programme en ligne de commande qui lit un fichier, compte ses mots et écrit le résultat en JSON.', 'A command-line program that reads a file, counts its words and writes the result as JSON.'],
+    themes: [['Fichiers', 'Files'], ['Dictionnaire', 'Dictionary'], ['JSON', 'JSON']],
+    cibles: ['programme', 'c', 'wasm'],
+  },
+  {
+    chemin: 'ventilation',
+    titre: ['Le micrologiciel d’une carte', 'Microcontroller firmware'],
+    texte: ['Un ventilateur réglé selon une sonde, des tâches en temps réel, une interruption et un chien de garde, sur une carte ESP32-S3.', 'A fan driven by a sensor, real-time tasks, an interrupt and a watchdog, on an ESP32-S3 board.'],
+    themes: [['Broches', 'Pins'], ['Temps réel', 'Real time'], ['Interruptions', 'Interrupts']],
+    cibles: ['carte'],
+  },
+  {
+    chemin: 'robotique/cerveau',
+    titre: ['Le cerveau d’un robot', 'A robot’s brain'],
+    texte: ['Un nœud ROS 2 lit le laser, décide de la vitesse en unités physiques et arrête les moteurs si le laser se tait.', 'A ROS 2 node reads the laser, decides the speed in physical units and stops the motors if the laser goes silent.'],
+    themes: [['Robotique', 'Robotics'], ['Unités', 'Units'], ['Supervision', 'Supervision']],
+    cibles: ['ros2'],
+  },
+];
+
 /** Un texte Humalis entre guillemets : \" pour un guillemet. */
 const guillemets = (texte) => `"${texte.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 const deuxLangues = ([fr, en]) => (fr === en ? `${guillemets(fr)} sans traduction` : `${guillemets(fr)} en anglais ${guillemets(en)}`);
 
 export const lireApplication = (fichier) => readFileSync(new URL(`../exemples/applications/${fichier}.humalis`, import.meta.url), 'utf8');
+export const lireExemple = (chemin) => readFileSync(new URL(`../exemples/${chemin}.humalis`, import.meta.url), 'utf8');
+
+/** Une carte : le fichier, son titre, ce qu'il montre, ses cibles, puis son code recopié tel quel. */
+function carte(l, nomFichier, a, code) {
+  l.push('            bloc avec style "appli-carte" :');
+  l.push('                colonne avec style "appli-tete" :');
+  l.push(`                    texte ${guillemets(nomFichier)} sans traduction avec style "vignette-fichier"`);
+  l.push(`                    soustitre ${deuxLangues(a.titre)} avec niveau 3`);
+  l.push(`                    texte ${deuxLangues(a.texte)}`);
+  l.push('                    ligne avec style "exemple-tags" :');
+  for (const t of a.themes) l.push(`                        texte ${deuxLangues(t)} avec style "tag"`);
+  l.push('                    ligne avec style "appli-cibles" :');
+  for (const c of a.cibles) l.push(`                        texte ${deuxLangues(NOMS_CIBLES[c])} avec style "tag tag-cible"`);
+  l.push('                code humalis :');
+  for (const ligne of code.replace(/\n+$/, '').split('\n')) l.push(ligne === '' ? '' : `                    ${ligne}`);
+}
 
 function section() {
   const l = [DEBUT];
@@ -74,19 +128,13 @@ function section() {
   l.push(`            soustitre ${deuxLangues(['Des applications complètes.', 'Complete apps.'])}`);
   l.push(`            texte ${deuxLangues(['Serveur, comptes, temps réel, médias, données hors ligne : de vraies applications en quelques dizaines de lignes.', 'Server, accounts, real time, media, offline data: real apps in a few dozen lines.'])}`);
   l.push('        colonne avec style "applis-liste" et animation montee au defilement et en cascade :');
-  for (const a of APPLICATIONS) {
-    l.push('            bloc avec style "appli-carte" :');
-    l.push('                colonne avec style "appli-tete" :');
-    l.push(`                    texte ${guillemets(`${a.fichier}.humalis`)} sans traduction avec style "vignette-fichier"`);
-    l.push(`                    soustitre ${deuxLangues(a.titre)} avec niveau 3`);
-    l.push(`                    texte ${deuxLangues(a.texte)}`);
-    l.push('                    ligne avec style "exemple-tags" :');
-    for (const t of a.themes) l.push(`                        texte ${deuxLangues(t)} avec style "tag"`);
-    l.push('                    ligne avec style "appli-cibles" :');
-    for (const c of a.cibles) l.push(`                        texte ${deuxLangues(NOMS_CIBLES[c])} avec style "tag tag-cible"`);
-    l.push('                code humalis :');
-    for (const ligne of lireApplication(a.fichier).replace(/\n+$/, '').split('\n')) l.push(ligne === '' ? '' : `                    ${ligne}`);
-  }
+  for (const a of APPLICATIONS) carte(l, `${a.fichier}.humalis`, a, lireApplication(a.fichier));
+  l.push('    bloc avec style "install-section" :');
+  l.push('        colonne avec style "section-heading" :');
+  l.push(`            soustitre ${deuxLangues(['Au-delà des applications.', 'Beyond apps.'])}`);
+  l.push(`            texte ${deuxLangues(['Un jeu, un programme, une carte électronique, un robot : la même grammaire, compilée pour chacun.', 'A game, a program, a microcontroller, a robot: the same grammar, compiled for each.'])}`);
+  l.push('        colonne avec style "applis-liste" et animation montee au defilement et en cascade :');
+  for (const a of AU_DELA) carte(l, `${a.chemin.split('/').pop()}.humalis`, a, lireExemple(a.chemin));
   l.push(FIN);
   return l.join('\n');
 }

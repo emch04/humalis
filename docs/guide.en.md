@@ -2,9 +2,9 @@
 
 # The Humalis guide
 
-This guide explains the whole language, from the first title to the server.
-Every example is checked by the compiler each time Humalis changes: if it is
-written here, it works.
+This guide explains the whole language, from the first title to the server,
+games, microcontrollers and robots. Every example is checked by the compiler
+each time Humalis changes: if it is written here, it works.
 
 Humalis is written in French: its keywords (`page`, `titre`, `bouton`,
 `quand`…) are French words. The texts your site displays can be in any

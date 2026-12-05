@@ -114,7 +114,7 @@ page "bac_a_sable" a l'adresse "/bac-a-sable" avec filtre exemple :
                 lien "Lire la documentation →" en anglais "Read the docs →" vers "documentation" avec style "exemple-lien"
             bloc avec style "install-carte" et effet leve :
                 soustitre "Partir d’un exemple" en anglais "Start from an example" avec niveau 3
-                texte "Six applications complètes à ouvrir et à modifier." en anglais "Six complete apps to open and change."
+                texte "Des applications, un jeu, un programme, une carte et un robot, à ouvrir et à modifier." en anglais "Apps, a game, a program, a microcontroller and a robot, to open and change."
                 lien "Voir les exemples →" en anglais "See the examples →" vers "exemples" avec style "exemple-lien"
             bloc avec style "install-carte" et effet leve :
                 soustitre "Travailler sur ta machine" en anglais "Work on your machine" avec niveau 3

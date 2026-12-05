@@ -100,8 +100,10 @@ function corps(lignes, retrait) {
       const rangees = [];
       while (i < lignes.length && /^\|/.test(lignes[i])) rangees.push(cellules(lignes[i++]));
       ecrire(`tableau ${guillemets(entete.filter(Boolean).join(', ') || 'Tableau')} :`);
-      ecrire(`    colonnes ${entete.map((c) => phrase(c || ' ')).join(', ')}`);
-      for (const r of rangees) ecrire(`    rangee ${r.map((c) => phrase(c || ' ')).join(', ')}`);
+      // Une cellule n'a pas de mise en forme : le gras y devient du texte simple.
+      const cellule = (c) => phrase(c.replace(/\*\*([^*]+)\*\*/g, '$1') || ' ');
+      ecrire(`    colonnes ${entete.map(cellule).join(', ')}`);
+      for (const r of rangees) ecrire(`    rangee ${r.map(cellule).join(', ')}`);
       continue;
     } else if (/^\s*(- |\d+\. )/.test(ligne)) {
       finirParagraphe();
@@ -192,7 +194,7 @@ const sortie = [
   '',
   'page "documentation" a l\'adresse "/documentation" :',
   '    apercu :',
-  '        description "Le guide complet de Humalis : de l’installation au serveur, chaque construction du langage avec un exemple." en anglais "The complete Humalis guide: from installation to the server, every construct of the language with an example."',
+  '        description "Le guide complet de Humalis : des pages au serveur, des jeux aux cartes électroniques et aux robots, chaque construction du langage avec un exemple." en anglais "The complete Humalis guide: from pages to the server, from games to microcontrollers and robots, every construct of the language with an example."',
   '    ligne avec style "doc" :',
   '        menu vertical avec style "doc-sommaire" et defilement interne :',
   ...pages.map((p) => `            lien ${guillemets(p.titreFr)} en anglais ${guillemets(p.titreEn)} vers ${guillemets(p.nom)}`),

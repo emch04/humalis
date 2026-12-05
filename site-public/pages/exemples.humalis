@@ -1,14 +1,14 @@
-# Les six exemples, chacun ouvrable dans le bac à sable, puis des applications complètes.
+# Les six exemples, chacun ouvrable dans le bac à sable, puis des applications complètes, un jeu, un programme, une carte et un robot.
 
 page "exemples" a l'adresse "/exemples" :
     apercu :
         titre "Exemples" en anglais "Examples"
-        description "Des applications écrites en Humalis : boutique, formulaire, restaurant, liste de tâches. Ouvre chacune dans le bac à sable." en anglais "Apps written in Humalis: shop, form, restaurant, to-do list. Open each one in the playground."
+        description "Des exemples écrits en Humalis : des applications, un jeu, un programme en ligne de commande, le micrologiciel d’une carte et un robot." en anglais "Examples written in Humalis: apps, a game, a command-line program, microcontroller firmware and a robot."
     ligne avec style "install-hero" :
         colonne avec style "install-hero-texte" et animation montee :
-            texte "Six applications à ouvrir" en anglais "Six apps to open" avec style "eyebrow"
+            texte "Six exemples à ouvrir" en anglais "Six examples to open" avec style "eyebrow"
             titre "Des {accent "exemples"} qui tiennent en quelques lignes." en anglais "{accent "Examples"} that fit in a few lines." avec style "install-titre"
-            texte "Chaque exemple est une vraie application, écrite en Humalis. Ouvre-le dans le bac à sable, change une phrase, et regarde le résultat changer avec toi." en anglais "Each example is a real app, written in Humalis. Open it in the playground, change one sentence, and watch the result change with you." avec style "hero-intro"
+            texte "Chaque exemple est un vrai programme, écrit en Humalis. Ouvre-le dans le bac à sable, change une phrase, et regarde le résultat changer avec toi. Plus bas : des applications complètes, un jeu, une carte électronique et un robot." en anglais "Each example is a real program, written in Humalis. Open it in the playground, change one sentence, and watch the result change with you. Further down: complete apps, a game, a microcontroller and a robot." avec style "hero-intro"
             ligne avec style "install-pastilles" :
                 texte "100 % Humalis" sans traduction avec style "pastille"
                 texte "Modifiables en direct" en anglais "Editable live" avec style "pastille"
@@ -322,6 +322,282 @@ page "exemples" a l'adresse "/exemples" :
                         quand l'utilisateur clique sur "Envoyer" :
                             changer rapports par rapports + 1
                             afficher reussite "Rapport envoyé"
+    bloc avec style "install-section" :
+        colonne avec style "section-heading" :
+            soustitre "Au-delà des applications." en anglais "Beyond apps."
+            texte "Un jeu, un programme, une carte électronique, un robot : la même grammaire, compilée pour chacun." en anglais "A game, a program, a microcontroller, a robot: the same grammar, compiled for each."
+        colonne avec style "applis-liste" et animation montee au defilement et en cascade :
+            bloc avec style "appli-carte" :
+                colonne avec style "appli-tete" :
+                    texte "casse-briques.humalis" sans traduction avec style "vignette-fichier"
+                    soustitre "Un casse-briques" en anglais "A brick breaker" avec niveau 3
+                    texte "Une scène redessinée à chaque image, le clavier, la manette ou le doigt, des sons et le meilleur score gardé." en anglais "A scene redrawn every frame, keyboard, gamepad or touch, sounds and the best score kept."
+                    ligne avec style "exemple-tags" :
+                        texte "Jeu 2D" en anglais "2D game" avec style "tag"
+                        texte "Manette" en anglais "Gamepad" avec style "tag"
+                        texte "Son" en anglais "Sound" avec style "tag"
+                    ligne avec style "appli-cibles" :
+                        texte "Web" sans traduction avec style "tag tag-cible"
+                        texte "Bureau" en anglais "Desktop" avec style "tag tag-cible"
+                        texte "iPhone, iPad, Mac" sans traduction avec style "tag tag-cible"
+                        texte "Android" sans traduction avec style "tag tag-cible"
+                        texte "Windows" sans traduction avec style "tag tag-cible"
+                code humalis :
+                    # Un casse-briques : la scène, « a chaque image », le clavier, la manette, le doigt et les sons.
+                    #   humalis compile exemples/jeux/casse-briques.humalis --cible web --sortie casse-briques
+
+                    type brique :
+                        x : nombre
+                        y : nombre
+                        largeur : nombre
+                        hauteur : nombre
+
+                    fonction mur rend liste de briques :
+                        variable briques = []
+                        pour chaque ligne de 0 a 2 :
+                            pour chaque i de 0 a 8 :
+                                ajouter brique avec x 20 + i * 86 et y 60 + ligne * 30 et largeur 80 et hauteur 22 à briques
+                        rendre briques
+
+                    page "casse-briques" :
+                        variable raquette = fiche avec x 350 et y 560 et largeur 100 et hauteur 12
+                        variable balle = fiche avec x 400 et y 400 et rayon 8 et vx 240 et vy -260
+                        variable briques = mur()
+                        variable points = 0
+                        variable meilleur = 0 avec memorisee
+                        variable en_jeu = vrai
+
+                        titre "Casse-briques"
+                        texte "Points : {points} — meilleur : {meilleur}"
+
+                        scene "terrain" de 800 par 600 avec description "Le terrain : une raquette en bas, une balle, {nombre de briques} briques en haut" et fond "#101820" :
+                            rectangle a raquette.x, raquette.y de raquette.largeur par raquette.hauteur avec couleur blanc
+                            cercle a balle.x, balle.y de rayon balle.rayon avec couleur "#ffd23f"
+                            pour chaque b dans briques :
+                                rectangle a b.x, b.y de b.largeur par b.hauteur avec couleur "#e63946"
+                            si non en_jeu :
+                                texte "Perdu ! Touchez pour rejouer." a 230, 300 avec couleur blanc et taille grande
+
+                        a chaque image tant que en_jeu est vrai :
+                            si la touche "gauche" est enfoncee ou le bouton "gauche" de la manette est enfonce :
+                                changer raquette.x par raquette.x - 420 * ecart
+                            si la touche "droite" est enfoncee ou le bouton "droite" de la manette est enfonce :
+                                changer raquette.x par raquette.x + 420 * ecart
+                            changer raquette.x par raquette.x + 420 * axe horizontal de la manette * ecart
+                            si l'utilisateur touche "terrain" :
+                                changer raquette.x par point.x - raquette.largeur / 2
+                            changer balle.x par balle.x + balle.vx * ecart
+                            changer balle.y par balle.y + balle.vy * ecart
+                            si balle.x est inferieur a balle.rayon ou balle.x est superieur a 800 - balle.rayon :
+                                changer balle.vx par -balle.vx
+                            si balle.y est inferieur a balle.rayon :
+                                changer balle.vy par valeur absolue de balle.vy
+                            si balle touche raquette :
+                                changer balle.vy par -(valeur absolue de balle.vy)
+                                jouer le son "rebond.wav" avec volume 0,6
+                            variable cassees = briques qui touchent balle
+                            si cassees n'est pas vide :
+                                changer briques par briques qui ne touchent pas balle
+                                changer balle.vy par -balle.vy
+                                changer points par points + nombre de cassees
+                            si balle.y est superieur a 600 :
+                                changer en_jeu par faux
+                                si points est superieur a meilleur :
+                                    changer meilleur par points
+
+                        quand l'utilisateur touche "terrain" :
+                            si non en_jeu :
+                                changer balle par fiche avec x 400 et y 400 et rayon 8 et vx 240 et vy -260
+                                changer briques par mur()
+                                changer points par 0
+                                changer en_jeu par vrai
+            bloc avec style "appli-carte" :
+                colonne avec style "appli-tete" :
+                    texte "compter-mots.humalis" sans traduction avec style "vignette-fichier"
+                    soustitre "Un compteur de mots" en anglais "A word counter" avec niveau 3
+                    texte "Un programme en ligne de commande qui lit un fichier, compte ses mots et écrit le résultat en JSON." en anglais "A command-line program that reads a file, counts its words and writes the result as JSON."
+                    ligne avec style "exemple-tags" :
+                        texte "Fichiers" en anglais "Files" avec style "tag"
+                        texte "Dictionnaire" en anglais "Dictionary" avec style "tag"
+                        texte "JSON" sans traduction avec style "tag"
+                    ligne avec style "appli-cibles" :
+                        texte "Ligne de commande" en anglais "Command line" avec style "tag tag-cible"
+                        texte "C natif" en anglais "Native C" avec style "tag tag-cible"
+                        texte "WebAssembly" sans traduction avec style "tag tag-cible"
+                code humalis :
+                    # Un programme en ligne de commande : il compte les mots d'un fichier texte.
+                    #   humalis compile compter-mots.humalis --cible programme --sortie compter-mots
+                    #   node compter-mots/programme.mjs texte.txt
+                    #   humalis lancer compter-mots.humalis -- texte.txt
+
+                    fonction compter avec mots :
+                        variable compte = dictionnaire vide
+                        pour chaque mot dans mots :
+                            si mot est different de "" :
+                                si compte a la cle mot :
+                                    changer valeur de mot dans compte par valeur de mot dans compte + 1
+                                sinon :
+                                    changer valeur de mot dans compte par 1
+                        rendre compte
+
+                    programme :
+                        si arguments est vide :
+                            afficher erreur "Donnez le fichier à lire : node programme.mjs texte.txt"
+                            quitter avec le code 2
+                        calcul chemin = element 1 de arguments
+                        lire le fichier chemin dans contenu
+                        calcul lignes = decouper contenu par "{a la ligne}"
+                        variable mots = []
+                        pour chaque ligne dans lignes :
+                            pour chaque mot dans decouper (minuscules de sans espaces de ligne) par " " :
+                                ajouter mot à mots
+                        calcul compte = compter(mots)
+                        calcul differents = cles de compte
+                        afficher "{nombre de lignes} lignes, {nombre de differents} mots différents"
+                        pour chaque mot dans differents :
+                            afficher "{mot} : {valeur de mot dans compte}"
+                        ecrire en json de compte dans le fichier "compte.json"
+                        ajouter "lu : {chemin}" au fichier "journal.txt"
+            bloc avec style "appli-carte" :
+                colonne avec style "appli-tete" :
+                    texte "ventilation.humalis" sans traduction avec style "vignette-fichier"
+                    soustitre "Le micrologiciel d’une carte" en anglais "Microcontroller firmware" avec niveau 3
+                    texte "Un ventilateur réglé selon une sonde, des tâches en temps réel, une interruption et un chien de garde, sur une carte ESP32-S3." en anglais "A fan driven by a sensor, real-time tasks, an interrupt and a watchdog, on an ESP32-S3 board."
+                    ligne avec style "exemple-tags" :
+                        texte "Broches" en anglais "Pins" avec style "tag"
+                        texte "Temps réel" en anglais "Real time" avec style "tag"
+                        texte "Interruptions" en anglais "Interrupts" avec style "tag"
+                    ligne avec style "appli-cibles" :
+                        texte "ESP32-S3" sans traduction avec style "tag tag-cible"
+                code humalis :
+                    # Le micrologiciel d'une carte ESP32-S3 : un voyant, un bouton, un ventilateur réglé selon une sonde, trois tâches
+                    # en temps réel, une interruption et une minuterie (le premier exemple du chapitre « Le micrologiciel d'une carte »).
+                    #   humalis lancer exemples/ventilation.humalis
+                    #   humalis compile exemples/ventilation.humalis --cible carte --sortie ventilation-esp32
+
+                    branchements :
+                        voyant sur la broche 2 en sortie
+                        bouton sur la broche 0 en entree, tiree vers le haut
+                        ventilateur sur la broche 6 en modulation a 25 kilohertz, entre 0 et 90 %
+                        sonde sur la broche 1 en analogique
+
+                    chien de garde 2 secondes
+
+                    variable seuil_atteint = faux
+                    variable appuis = canal
+                    variable mesures = liste de nombres de 60 au plus
+
+                    tache mesure toutes les 100 millisecondes, priorite haute, au plus 5 millisecondes :
+                        variable v = tension de sonde
+                        si v est plus grand que 1,5 volts :
+                            changer seuil_atteint par vrai
+                            regler ventilateur a 80 %
+                        sinon :
+                            changer seuil_atteint par faux
+                            regler ventilateur a 20 %
+                        si elle depasse :
+                            noter "mesure en retard"
+
+                    tache boutons :
+                        pour chaque n dans appuis :
+                            afficher "appui sur le bouton"
+
+                    tache journal toutes les 1 minute, priorite basse, memoire 16 kilooctets :
+                        si nombre de mesures est egal a 60 :
+                            retirer element 1 de mesures de mesures
+                        variable volts = arrondi de (tension de sonde / 1 volt) a 2 chiffres
+                        ajouter volts a mesures
+                        afficher "{nombre de mesures} mesures"
+
+                    quand bouton descend :
+                        envoyer 1 dans appuis
+
+                    toutes les 500 millisecondes :
+                        basculer voyant
+
+                    micrologiciel pour "esp32-s3" :
+                        allumer voyant
+                        afficher "démarrage"
+            bloc avec style "appli-carte" :
+                colonne avec style "appli-tete" :
+                    texte "cerveau.humalis" sans traduction avec style "vignette-fichier"
+                    soustitre "Le cerveau d’un robot" en anglais "A robot’s brain" avec niveau 3
+                    texte "Un nœud ROS 2 lit le laser, décide de la vitesse en unités physiques et arrête les moteurs si le laser se tait." en anglais "A ROS 2 node reads the laser, decides the speed in physical units and stops the motors if the laser goes silent."
+                    ligne avec style "exemple-tags" :
+                        texte "Robotique" en anglais "Robotics" avec style "tag"
+                        texte "Unités" en anglais "Units" avec style "tag"
+                        texte "Supervision" sans traduction avec style "tag"
+                    ligne avec style "appli-cibles" :
+                        texte "ROS 2" sans traduction avec style "tag tag-cible"
+                code humalis :
+                    # Le cerveau du robot à deux roues, sur le Raspberry Pi 5 (ROS 2 Jazzy). Il lit le balayage laser (/scan) et décide
+                    # de la consigne (/cmd_vel) que la base mobile applique.
+                    #
+                    # Toute la décision tient dans les fonctions « avancer » et « tourner » : des perceptions avec leurs unités en
+                    # entrée, une vitesse avec son unité en sortie. Aujourd'hui, des règles ; plus tard, un modèle (vision, choix de
+                    # trajectoire, consigne parlée) prendra leur place sans rien changer au nœud ni à la supervision. La supervision ne
+                    # fait confiance à aucun ordre : un laser muet arrête le robot.
+                    #
+                    #   humalis lancer exemples/robotique/cerveau.humalis --scenario exemples/robotique/cerveau-scenario.txt
+                    #   humalis compile exemples/robotique/cerveau.humalis --cible ros2 --sortie cerveau-ros2
+
+                    constante distance_sure = 0,6 metres
+                    constante distance_arret = 0,25 metres
+                    constante rotation = 0,8 radians par seconde
+                    # Le cône regardé devant, et les côtés.
+                    constante cone = 0,35 radians
+
+                    # La distance la plus courte entre deux angles. Une distance de moins de 2 cm est une mesure manquée.
+                    fonction plus_proche avec distances (liste de nombres) et debut (radians) et pas (radians) et angle_bas (radians) et angle_haut (radians) rend metres :
+                        variable proche = 100
+                        pour chaque i de 1 a nombre de distances :
+                            variable angle = debut + pas * (i - 1)
+                            variable d = element i de distances
+                            si angle est superieur ou egal a angle_bas et angle est inferieur ou egal a angle_haut et d est superieur a 0,02 et d est inferieur a proche :
+                                changer proche par d
+                        rendre proche * 1 metre
+
+                    # La vitesse d'avance : le plafond quand la voie est libre, ralentie près d'un obstacle, nulle tout contre.
+                    fonction avancer avec devant (metres) et plafond (metres par seconde) rend metres par seconde :
+                        si devant est inferieur a distance_arret :
+                            rendre 0 metres par seconde
+                        si devant est inferieur a distance_sure :
+                            rendre plafond * ((devant - distance_arret) / (distance_sure - distance_arret))
+                        rendre plafond
+
+                    # La rotation : aucune quand la voie est libre ; vers le côté le plus dégagé sinon.
+                    fonction tourner avec devant (metres) et gauche (metres) et droite (metres) rend radians par seconde :
+                        si devant est superieur ou egal a distance_sure :
+                            rendre 0 radians par seconde
+                        si gauche est superieur a droite :
+                            rendre rotation
+                        rendre 0 radians par seconde - rotation
+
+                    noeud "cerveau" :
+                        parametre vitesse_max = 0,4 metres par seconde
+                        variable ordre (Twist)
+
+                        recevoir lecture (LaserScan) sur "/scan" :
+                            variable devant = plus_proche(lecture.distances, lecture.angle_min, lecture.pas, 0 radians - cone, cone)
+                            variable gauche = plus_proche(lecture.distances, lecture.angle_min, lecture.pas, cone, 3 * cone)
+                            variable droite = plus_proche(lecture.distances, lecture.angle_min, lecture.pas, 0 radians - 3 * cone, 0 radians - cone)
+                            # Après un arrêt, aucun ordre tant que le service « reprendre » n'a pas été appelé.
+                            si etat est egal a "normal" :
+                                changer ordre.lineaire.x par avancer(devant, vitesse_max)
+                                changer ordre.angulaire.z par tourner(devant, gauche, droite)
+
+                        publier ordre sur "/cmd_vel" toutes les 100 millisecondes
+
+                        service "reprendre" :
+                            passer en etat "normal"
+                            rendre "reprise"
+
+                    superviser cerveau :
+                        si aucune lecture depuis 500 millisecondes :
+                            changer ordre.lineaire.x par 0 metres par seconde
+                            changer ordre.angulaire.z par 0 radians par seconde
+                            arreter les moteurs
+                            passer en etat "laser muet"
     # --- Fin des applications complètes. ---
     bloc avec style "install-section" :
         bloc avec style "call-panel" et animation agrandissement au defilement :

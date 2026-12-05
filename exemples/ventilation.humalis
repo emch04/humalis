@@ -1,0 +1,48 @@
+# Le micrologiciel d'une carte ESP32-S3 : un voyant, un bouton, un ventilateur réglé selon une sonde, trois tâches
+# en temps réel, une interruption et une minuterie (le premier exemple du chapitre « Le micrologiciel d'une carte »).
+#   humalis lancer exemples/ventilation.humalis
+#   humalis compile exemples/ventilation.humalis --cible carte --sortie ventilation-esp32
+
+branchements :
+    voyant sur la broche 2 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+    ventilateur sur la broche 6 en modulation a 25 kilohertz, entre 0 et 90 %
+    sonde sur la broche 1 en analogique
+
+chien de garde 2 secondes
+
+variable seuil_atteint = faux
+variable appuis = canal
+variable mesures = liste de nombres de 60 au plus
+
+tache mesure toutes les 100 millisecondes, priorite haute, au plus 5 millisecondes :
+    variable v = tension de sonde
+    si v est plus grand que 1,5 volts :
+        changer seuil_atteint par vrai
+        regler ventilateur a 80 %
+    sinon :
+        changer seuil_atteint par faux
+        regler ventilateur a 20 %
+    si elle depasse :
+        noter "mesure en retard"
+
+tache boutons :
+    pour chaque n dans appuis :
+        afficher "appui sur le bouton"
+
+tache journal toutes les 1 minute, priorite basse, memoire 16 kilooctets :
+    si nombre de mesures est egal a 60 :
+        retirer element 1 de mesures de mesures
+    variable volts = arrondi de (tension de sonde / 1 volt) a 2 chiffres
+    ajouter volts a mesures
+    afficher "{nombre de mesures} mesures"
+
+quand bouton descend :
+    envoyer 1 dans appuis
+
+toutes les 500 millisecondes :
+    basculer voyant
+
+micrologiciel pour "esp32-s3" :
+    allumer voyant
+    afficher "démarrage"

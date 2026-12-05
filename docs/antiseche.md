@@ -1285,6 +1285,192 @@ test "le bouton dit bonjour" de page "salut" :
     verifier que texte "Bonjour !" est visible
 ```
 
+## Les jeux | Games | jeux
+
+### Dessiner une scène en 2D | Draw a 2D scene
+```humalis complet
+page "dessin" :
+    variable x = 120
+    scene "ciel" de 400 par 300 avec description "Un soleil au-dessus d'une colline" et fond "#bfe3ff" :
+        cercle a x, 90 de rayon 50 avec couleur jaune
+        rectangle a 0, 220 de 400 par 80 avec couleur vert
+```
+
+### Faire bouger à chaque image : `ecart` est le temps écoulé, en secondes | Move every frame: `ecart` is the elapsed time, in seconds
+```humalis complet
+page "dessin" :
+    variable x = 0
+    scene "ciel" de 400 par 300 avec description "Un soleil qui traverse le ciel" :
+        cercle a x, 90 de rayon 30 avec couleur jaune
+    a chaque image :
+        changer x par x + 60 * ecart
+```
+
+### Lire le clavier et la manette | Read the keyboard and the gamepad
+```humalis complet
+page "jeu" :
+    variable x = 200
+    scene "terrain" de 400 par 300 avec description "Une raquette en bas du terrain" :
+        rectangle a x, 270 de 80 par 12 avec couleur blanc
+    a chaque image :
+        si la touche "gauche" est enfoncee ou le bouton "gauche" de la manette est enfonce :
+            changer x par x - 300 * ecart
+        changer x par x + 300 * axe horizontal de la manette * ecart
+```
+
+### Savoir si deux formes se touchent | Know whether two shapes touch
+```humalis complet
+page "jeu" :
+    variable raquette = fiche avec x 160 et y 270 et largeur 80 et hauteur 12
+    variable balle = fiche avec x 200 et y 100 et rayon 8 et vy 200
+    scene "terrain" de 400 par 300 avec description "Une balle qui tombe sur une raquette" :
+        rectangle a raquette.x, raquette.y de raquette.largeur par raquette.hauteur avec couleur blanc
+        cercle a balle.x, balle.y de rayon balle.rayon avec couleur jaune
+    a chaque image :
+        changer balle.y par balle.y + balle.vy * ecart
+        si balle touche raquette :
+            changer balle.vy par -(valeur absolue de balle.vy)
+            jouer le son "rebond.wav"
+```
+
+### Une scène en 3D : caméra, objets, lumières | A 3D scene: camera, objects, lights
+```humalis complet
+page "garage" :
+    materiau "chrome" avec couleur "#d8d8e0" et metal 1 et rugosite 0,15
+    scene 3d "garage" de 800 par 500 avec description "Une boule de chrome sur un sol" et fond "ciel" :
+        camera a 0, 2, 6 regardant 0, 1, 0 avec champ de vision 60 degres
+        plan a 0, 0, 0 de 20 par 20
+        sphere a 0, 1, 0 de rayon 1 avec materiau "chrome"
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3
+        lumiere ambiante 0,25
+```
+
+## Les programmes | Programs | programmes
+
+### Écrire un programme en ligne de commande | Write a command-line program
+```humalis complet
+programme :
+    afficher "Bonjour"
+```
+
+### Lire ses arguments et un fichier | Read its arguments and a file
+```humalis complet
+programme :
+    si arguments est vide :
+        afficher erreur "Donnez le fichier à lire"
+        quitter avec le code 2
+    calcul chemin = element 1 de arguments
+    lire le fichier chemin dans contenu
+    calcul lignes = decouper contenu par "{a la ligne}"
+    afficher "{nombre de lignes} lignes"
+```
+
+### Écrire dans un fichier | Write to a file
+```humalis complet
+programme :
+    variable compte = dictionnaire vide
+    changer valeur de "pommes" dans compte par 3
+    ecrire en json de compte dans le fichier "compte.json"
+    ajouter "fini" au fichier "journal.txt"
+```
+
+### Lancer, ou compiler en C et en WebAssembly | Run, or compile to C and WebAssembly
+```terminal
+humalis lancer mots.humalis -- texte.txt
+humalis compile mots.humalis --cible c --sortie mots
+humalis compile mots.humalis --cible c --wasm --sortie mots-wasm
+```
+
+## Les cartes et les robots | Boards and robots | cartes
+
+### Nommer ses broches et démarrer la carte | Name its pins and start the board
+```humalis complet
+branchements :
+    voyant sur la broche 2 en sortie
+
+micrologiciel pour "esp32-s3" :
+    allumer voyant
+    afficher "démarrage"
+```
+
+### Faire clignoter avec une minuterie | Blink with a timer
+```humalis complet
+branchements :
+    voyant sur la broche 2 en sortie
+
+toutes les 500 millisecondes :
+    basculer voyant
+
+micrologiciel pour "esp32-s3" :
+    allumer voyant
+```
+
+### Réagir à un bouton | React to a button
+```humalis complet
+branchements :
+    voyant sur la broche 2 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+
+quand bouton descend :
+    basculer voyant
+
+micrologiciel pour "esp32-s3" :
+    eteindre voyant
+```
+
+### Une tâche en temps réel, avec son échéance | A real-time task, with its deadline
+```humalis complet
+branchements :
+    ventilateur sur la broche 6 en modulation a 25 kilohertz, entre 0 et 90 %
+    sonde sur la broche 1 en analogique
+
+tache mesure toutes les 100 millisecondes, priorite haute, au plus 5 millisecondes :
+    si tension de sonde est plus grand que 1,5 volts :
+        regler ventilateur a 80 %
+    sinon :
+        regler ventilateur a 20 %
+
+micrologiciel pour "esp32-s3" :
+    afficher "démarrage"
+```
+
+### Compiler pour la carte, ou l'essayer sans matériel | Compile for the board, or try it without hardware
+```terminal
+humalis lancer ventilation.humalis
+humalis compile ventilation.humalis --cible carte --sortie ventilation-esp32
+```
+
+### Un nœud ROS 2 qui reçoit et publie | A ROS 2 node that receives and publishes
+```humalis complet
+noeud "base_mobile" :
+    parametre vitesse_max = 0,5 metres par seconde
+    variable odometrie (Odometry)
+
+    recevoir commande (Twist) sur "/cmd_vel" :
+        variable v = commande.lineaire.x
+        si v est superieur a vitesse_max :
+            changer v par vitesse_max
+        changer odometrie.vitesse.lineaire.x par v
+
+    publier odometrie sur "/odom" toutes les 100 millisecondes
+```
+
+### Arrêter les moteurs quand les ordres cessent | Stop the motors when orders stop
+```humalis complet
+noeud "base_mobile" :
+    variable odometrie (Odometry)
+
+    recevoir commande (Twist) sur "/cmd_vel" :
+        changer odometrie.vitesse.lineaire.x par commande.lineaire.x
+
+    publier odometrie sur "/odom" toutes les 100 millisecondes
+
+superviser base_mobile :
+    si aucune commande depuis 500 millisecondes :
+        changer odometrie.vitesse.lineaire.x par 0 metres par seconde
+        arreter les moteurs
+```
+
 ## Les commandes | Commands | commandes
 
 ### Installer et créer un projet | Install and create a project

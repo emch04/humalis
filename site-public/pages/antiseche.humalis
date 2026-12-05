@@ -21,6 +21,9 @@ page "antiseche" a l'adresse "/antiseche" :
             lien "Le serveur" en anglais "The server" vers "#serveur"
             lien "Relier les pages au serveur" en anglais "Connecting pages to the server" vers "#relier"
             lien "Le site, les langues et le reste" en anglais "The site, languages and the rest" vers "#site"
+            lien "Les jeux" en anglais "Games" vers "#jeux"
+            lien "Les programmes" en anglais "Programs" vers "#programmes"
+            lien "Les cartes et les robots" en anglais "Boards and robots" vers "#cartes"
             lien "Les commandes" en anglais "Commands" vers "#commandes"
             lien "Les pièges" en anglais "Common traps" vers "#pieges"
             lien "Médias" en anglais "Media" vers "#medias"
@@ -1155,6 +1158,179 @@ page "antiseche" a l'adresse "/antiseche" :
                         test "le bouton dit bonjour" de page "salut" :
                             cliquer sur "Dire bonjour"
                             verifier que texte "Bonjour !" est visible
+        bloc avec ancre "jeux" et style "aide-section" :
+            soustitre "Les jeux" en anglais "Games"
+            bloc avec style "aide-entrees" :
+                bloc avec style "aide-entree" :
+                    texte "Dessiner une scène en 2D" en anglais "Draw a 2D scene" avec style "aide-besoin"
+                    code humalis :
+                        page "dessin" :
+                            variable x = 120
+                            scene "ciel" de 400 par 300 avec description "Un soleil au-dessus d'une colline" et fond "#bfe3ff" :
+                                cercle a x, 90 de rayon 50 avec couleur jaune
+                                rectangle a 0, 220 de 400 par 80 avec couleur vert
+                bloc avec style "aide-entree" :
+                    texte "Faire bouger à chaque image : `ecart` est le temps écoulé, en secondes" en anglais "Move every frame: `ecart` is the elapsed time, in seconds" avec style "aide-besoin"
+                    code humalis :
+                        page "dessin" :
+                            variable x = 0
+                            scene "ciel" de 400 par 300 avec description "Un soleil qui traverse le ciel" :
+                                cercle a x, 90 de rayon 30 avec couleur jaune
+                            a chaque image :
+                                changer x par x + 60 * ecart
+                bloc avec style "aide-entree" :
+                    texte "Lire le clavier et la manette" en anglais "Read the keyboard and the gamepad" avec style "aide-besoin"
+                    code humalis :
+                        page "jeu" :
+                            variable x = 200
+                            scene "terrain" de 400 par 300 avec description "Une raquette en bas du terrain" :
+                                rectangle a x, 270 de 80 par 12 avec couleur blanc
+                            a chaque image :
+                                si la touche "gauche" est enfoncee ou le bouton "gauche" de la manette est enfonce :
+                                    changer x par x - 300 * ecart
+                                changer x par x + 300 * axe horizontal de la manette * ecart
+                bloc avec style "aide-entree" :
+                    texte "Savoir si deux formes se touchent" en anglais "Know whether two shapes touch" avec style "aide-besoin"
+                    code humalis :
+                        page "jeu" :
+                            variable raquette = fiche avec x 160 et y 270 et largeur 80 et hauteur 12
+                            variable balle = fiche avec x 200 et y 100 et rayon 8 et vy 200
+                            scene "terrain" de 400 par 300 avec description "Une balle qui tombe sur une raquette" :
+                                rectangle a raquette.x, raquette.y de raquette.largeur par raquette.hauteur avec couleur blanc
+                                cercle a balle.x, balle.y de rayon balle.rayon avec couleur jaune
+                            a chaque image :
+                                changer balle.y par balle.y + balle.vy * ecart
+                                si balle touche raquette :
+                                    changer balle.vy par -(valeur absolue de balle.vy)
+                                    jouer le son "rebond.wav"
+                bloc avec style "aide-entree" :
+                    texte "Une scène en 3D : caméra, objets, lumières" en anglais "A 3D scene: camera, objects, lights" avec style "aide-besoin"
+                    code humalis :
+                        page "garage" :
+                            materiau "chrome" avec couleur "#d8d8e0" et metal 1 et rugosite 0,15
+                            scene 3d "garage" de 800 par 500 avec description "Une boule de chrome sur un sol" et fond "ciel" :
+                                camera a 0, 2, 6 regardant 0, 1, 0 avec champ de vision 60 degres
+                                plan a 0, 0, 0 de 20 par 20
+                                sphere a 0, 1, 0 de rayon 1 avec materiau "chrome"
+                                lumiere du soleil venant de 1, -2, -1 avec intensite 3
+                                lumiere ambiante 0,25
+        bloc avec ancre "programmes" et style "aide-section" :
+            soustitre "Les programmes" en anglais "Programs"
+            bloc avec style "aide-entrees" :
+                bloc avec style "aide-entree" :
+                    texte "Écrire un programme en ligne de commande" en anglais "Write a command-line program" avec style "aide-besoin"
+                    code humalis :
+                        programme :
+                            afficher "Bonjour"
+                bloc avec style "aide-entree" :
+                    texte "Lire ses arguments et un fichier" en anglais "Read its arguments and a file" avec style "aide-besoin"
+                    code humalis :
+                        programme :
+                            si arguments est vide :
+                                afficher erreur "Donnez le fichier à lire"
+                                quitter avec le code 2
+                            calcul chemin = element 1 de arguments
+                            lire le fichier chemin dans contenu
+                            calcul lignes = decouper contenu par "{a la ligne}"
+                            afficher "{nombre de lignes} lignes"
+                bloc avec style "aide-entree" :
+                    texte "Écrire dans un fichier" en anglais "Write to a file" avec style "aide-besoin"
+                    code humalis :
+                        programme :
+                            variable compte = dictionnaire vide
+                            changer valeur de "pommes" dans compte par 3
+                            ecrire en json de compte dans le fichier "compte.json"
+                            ajouter "fini" au fichier "journal.txt"
+                bloc avec style "aide-entree" :
+                    texte "Lancer, ou compiler en C et en WebAssembly" en anglais "Run, or compile to C and WebAssembly" avec style "aide-besoin"
+                    code terminal :
+                        humalis lancer mots.humalis -- texte.txt
+                        humalis compile mots.humalis --cible c --sortie mots
+                        humalis compile mots.humalis --cible c --wasm --sortie mots-wasm
+        bloc avec ancre "cartes" et style "aide-section" :
+            soustitre "Les cartes et les robots" en anglais "Boards and robots"
+            bloc avec style "aide-entrees" :
+                bloc avec style "aide-entree" :
+                    texte "Nommer ses broches et démarrer la carte" en anglais "Name its pins and start the board" avec style "aide-besoin"
+                    code humalis :
+                        branchements :
+                            voyant sur la broche 2 en sortie
+
+                        micrologiciel pour "esp32-s3" :
+                            allumer voyant
+                            afficher "démarrage"
+                bloc avec style "aide-entree" :
+                    texte "Faire clignoter avec une minuterie" en anglais "Blink with a timer" avec style "aide-besoin"
+                    code humalis :
+                        branchements :
+                            voyant sur la broche 2 en sortie
+
+                        toutes les 500 millisecondes :
+                            basculer voyant
+
+                        micrologiciel pour "esp32-s3" :
+                            allumer voyant
+                bloc avec style "aide-entree" :
+                    texte "Réagir à un bouton" en anglais "React to a button" avec style "aide-besoin"
+                    code humalis :
+                        branchements :
+                            voyant sur la broche 2 en sortie
+                            bouton sur la broche 0 en entree, tiree vers le haut
+
+                        quand bouton descend :
+                            basculer voyant
+
+                        micrologiciel pour "esp32-s3" :
+                            eteindre voyant
+                bloc avec style "aide-entree" :
+                    texte "Une tâche en temps réel, avec son échéance" en anglais "A real-time task, with its deadline" avec style "aide-besoin"
+                    code humalis :
+                        branchements :
+                            ventilateur sur la broche 6 en modulation a 25 kilohertz, entre 0 et 90 %
+                            sonde sur la broche 1 en analogique
+
+                        tache mesure toutes les 100 millisecondes, priorite haute, au plus 5 millisecondes :
+                            si tension de sonde est plus grand que 1,5 volts :
+                                regler ventilateur a 80 %
+                            sinon :
+                                regler ventilateur a 20 %
+
+                        micrologiciel pour "esp32-s3" :
+                            afficher "démarrage"
+                bloc avec style "aide-entree" :
+                    texte "Compiler pour la carte, ou l'essayer sans matériel" en anglais "Compile for the board, or try it without hardware" avec style "aide-besoin"
+                    code terminal :
+                        humalis lancer ventilation.humalis
+                        humalis compile ventilation.humalis --cible carte --sortie ventilation-esp32
+                bloc avec style "aide-entree" :
+                    texte "Un nœud ROS 2 qui reçoit et publie" en anglais "A ROS 2 node that receives and publishes" avec style "aide-besoin"
+                    code humalis :
+                        noeud "base_mobile" :
+                            parametre vitesse_max = 0,5 metres par seconde
+                            variable odometrie (Odometry)
+
+                            recevoir commande (Twist) sur "/cmd_vel" :
+                                variable v = commande.lineaire.x
+                                si v est superieur a vitesse_max :
+                                    changer v par vitesse_max
+                                changer odometrie.vitesse.lineaire.x par v
+
+                            publier odometrie sur "/odom" toutes les 100 millisecondes
+                bloc avec style "aide-entree" :
+                    texte "Arrêter les moteurs quand les ordres cessent" en anglais "Stop the motors when orders stop" avec style "aide-besoin"
+                    code humalis :
+                        noeud "base_mobile" :
+                            variable odometrie (Odometry)
+
+                            recevoir commande (Twist) sur "/cmd_vel" :
+                                changer odometrie.vitesse.lineaire.x par commande.lineaire.x
+
+                            publier odometrie sur "/odom" toutes les 100 millisecondes
+
+                        superviser base_mobile :
+                            si aucune commande depuis 500 millisecondes :
+                                changer odometrie.vitesse.lineaire.x par 0 metres par seconde
+                                arreter les moteurs
         bloc avec ancre "commandes" et style "aide-section" :
             soustitre "Les commandes" en anglais "Commands"
             bloc avec style "aide-entrees" :
