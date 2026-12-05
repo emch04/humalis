@@ -7898,6 +7898,12 @@ serveur "boutique" :
         numero : texte en secret
 ```
 
+### `.env` settings for production and development
+
+- `HUMALIS_LIMITES_EN_DEVELOPPEMENT=1`: enables API and login rate limiters even on localhost (`127.0.0.1`) outside production.
+- `HUMALIS_BASE_CONNEXIONS=20`: sets the connection pool size for PostgreSQL, MySQL, or MariaDB.
+- `DATABASE_URL_LECTURE=…`: routes reads to a read replica, while routing anyone who just wrote back to the primary database.
+
 ## 35. Recording and cropping media
 
 Inside an event, declare a file variable with `rien`, then use `enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans facture`, or `recadrer photo`. These are French language keywords. The result is a file, like `photo dans photo`, which can be displayed or sent to a server. Canceling keeps the previous value. Recording and cropping are available on the web, desktop, Apple, Android, and Windows targets. Document scanning exists on Apple and Android; other targets reject it at compile time.

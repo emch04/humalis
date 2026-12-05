@@ -7914,6 +7914,12 @@ serveur "boutique" :
         numero : texte en secret
 ```
 
+### Réglages du `.env` pour la production et le développement
+
+- `HUMALIS_LIMITES_EN_DEVELOPPEMENT=1` : active le limiteur de requêtes et de connexion même en local (`127.0.0.1`) hors production.
+- `HUMALIS_BASE_CONNEXIONS=20` : règle la taille du pool de connexions PostgreSQL, MySQL ou MariaDB.
+- `DATABASE_URL_LECTURE=…` : dirige les lectures vers une copie en lecture, tout en renvoyant vers la base principale toute personne qui vient d’écrire.
+
 ## 35. Enregistrer et recadrer des médias
 
 Dans un événement, déclarez une variable de fichier avec `rien`, puis utilisez :
