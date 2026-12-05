@@ -1647,11 +1647,20 @@ const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir',
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_SERVEUR = ['serveur', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];
 
-// Une lettre accentuée est une lettre : « Prêt. » n'appelle pas « t ».
-const utilise = (nom: string, code: string) => new RegExp(`(?<![.\\p{L}\\p{N}_$])${nom}(?![\\p{L}\\p{N}_$])(?=\\s*[(.{},\\)\\];]|$)`, 'mu').test(code);
+/**
+ * Les noms que le code emploie (appelés, lus ou passés comme valeur), trouvés en une seule lecture du code.
+ * Un nom compte s'il n'est ni précédé d'un point ou d'une lettre, ni suivi d'une lettre, et s'il est suivi de « ( . { } , ) ] ; »
+ * ou de la fin d'une ligne. Une lettre accentuée est une lettre : « Prêt. » n'appelle pas « t ».
+ */
+export function nomsEmployes(code: string): Set<string> {
+  const noms = new Set<string>();
+  for (const trouve of code.matchAll(/(?<![.\p{L}\p{N}_$])[\p{L}_$][\p{L}\p{N}_$]*(?=\s*[(.{},)\];]|$)/gmu)) noms.add(trouve[0]);
+  return noms;
+}
 
 function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partages: string[]): string {
-  const prendre = (noms: string[]) => noms.filter((n) => utilise(n, code));
+  const employes = nomsEmployes(code);
+  const prendre = (noms: string[]) => noms.filter((n) => employes.has(n));
   const ligne = (noms: string[], fichier: string) => (noms.length ? `import { ${noms.join(', ')} } from '${fichier}';\n` : '');
   const composants = [...moteur.composants.keys()].flatMap((n) => {
     const nom = pascal(n);
