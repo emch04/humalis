@@ -43,5 +43,13 @@ mesuré avec un lanceur Node (environ 1 ms de plus qu'hyperfine) ; il ne change 
 - **Un seul fil quand il n'y a pas de tâche.** Sans `lancer tache`, les variables de l'exécution sont de simples
   globales.
 
-`arbres` reste plus lent qu'en JavaScript : Node alloue et oublie ses objets par lots (son ramasse-miettes), alors que
-le C rend chaque fiche une par une, comme Rust et C++.
+- **Les fiches à forme fixe.** Une fiche écrite dont chaque champ garde toujours la même sorte (une fiche de même forme
+  ou rien, un nombre, un booléen) devient une structure C : `fiche avec gauche … et droite …` est un
+  `struct HF_1 { HObjet tete; HF_1 *gauche, *droite; }`, prise dans la réserve des petits blocs, lue par un pointeur et
+  libérée sans récursion. L'analyse est en liste blanche : une valeur de forme ne peut qu'être lue par `.champ`, testée
+  par `est rien`, rendue, passée à une fonction qui attend sa forme, ou gardée dans une variable ; tout autre usage
+  garde la fiche générique. Là où une valeur générique est attendue (afficher, une liste, JSON), elle est convertie,
+  avec les mêmes clés dans le même ordre.
+
+`arbres` 16 en C, depuis les fiches à forme fixe : 75 ms, contre 263 ms avant (hyperfine, MacBook Air M4, la même
+machine pour les deux mesures).

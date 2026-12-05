@@ -85,19 +85,11 @@ static void *h_agrandir(void *p, size_t octets) {
 
 /*
  * Les petits blocs (les fiches) : un bloc rendu est gardé pour le prochain de même taille, sans repasser par malloc.
- * Sous AddressSanitizer, chaque bloc va à malloc et free, pour que les accès hors des bornes restent vus.
+ * Sous AddressSanitizer, chaque bloc va à malloc et free, pour que les accès hors des bornes restent vus (le choix est
+ * fait dans humalis.h : H_SANS_RECYCLAGE). Les fiches à forme fixe de programme.c prennent leurs blocs ici aussi.
  */
-#if defined(H_SANS_RECYCLAGE)
-#elif defined(__SANITIZE_ADDRESS__)
-#define H_SANS_RECYCLAGE 1
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer)
-#define H_SANS_RECYCLAGE 1
-#endif
-#endif
-#define H_CLASSES 32
 #ifndef H_SANS_RECYCLAGE
-static H_PAR_FIL void *h_libres[H_CLASSES];
+H_PAR_FIL void *h_libres[H_CLASSES];
 #endif
 
 static void *h_petit_allouer(size_t octets) {
@@ -127,6 +119,12 @@ static void h_petit_rendre(void *p, size_t octets) {
   (void)octets;
   free(p);
 }
+
+void *h_bloc_neuf(size_t octets) { return h_petit_allouer(octets); }
+void h_bloc_vieux(void *p, size_t octets) { h_petit_rendre(p, octets); }
+void *h_memoire_agrandir(void *p, size_t octets) { return p ? h_agrandir(p, octets) : h_allouer(octets); }
+void h_memoire_rendre(void *p) { free(p); }
+void (*h_formes_liberer)(HObjet *o) = NULL;
 
 H_PEUT_SERVIR static void h_petits_liberer(void) {
 #ifndef H_SANS_RECYCLAGE
@@ -165,6 +163,10 @@ static long h_vivants = 0;
 #else
 #define H_NAISSANCE() ((void)0)
 #define H_MORT() ((void)0)
+#endif
+#ifdef H_COMPTER
+void h_compter_naissance(void) { H_NAISSANCE(); }
+void h_compter_mort(void) { H_MORT(); }
 #endif
 
 static void h_liberer_objet(HObjet *o);
@@ -220,6 +222,11 @@ void h_lacher(HValeur v) {
 }
 
 static void h_liberer_objet(HObjet *o) {
+  /* Une fiche à forme fixe (programme.c) : sa forme est dans les bits hauts de son genre. */
+  if ((o->genre & 0xffu) == H_FORME) {
+    h_formes_liberer(o);
+    return;
+  }
   switch (o->genre) {
     case H_LISTE: {
       HListe *l = (HListe *)o;

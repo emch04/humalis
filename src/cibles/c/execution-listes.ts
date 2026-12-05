@@ -360,7 +360,7 @@ static HValeur h_lire_champ(HValeur objet, const char *nom, bool facultatif) {
   if (objet.genre == H_XML && strcmp(nom, "nom") == 0) return ((HXml *)objet.v.o)->nom;
   if (objet.genre == H_RIEN) {
     if (facultatif) return H_RIEN_V;
-    h_erreur("« %s » ne se lit pas sur rien : la valeur est vide. Vérifiez-la avant avec « si … est different de rien : ».", nom);
+    h_champ_rien(nom);
   }
   if (objet.genre != H_DICO) return H_RIEN_V;
   /* Une fiche écrite dans le programme : ses clés viennent des mêmes textes écrits que « nom ». */
@@ -371,6 +371,10 @@ static HValeur h_lire_champ(HValeur objet, const char *nom, bool facultatif) {
 }
 
 HValeur h_champ(HValeur objet, const char *nom) { return h_lire_champ(objet, nom, false); }
+
+H_SANS_RETOUR void h_champ_rien(const char *champ) {
+  h_erreur("« %s » ne se lit pas sur rien : la valeur est vide. Vérifiez-la avant avec « si … est different de rien : ».", champ);
+}
 
 /* ─── Les nombres lus sans valeur générique (le code typé de programme.c) ─── */
 

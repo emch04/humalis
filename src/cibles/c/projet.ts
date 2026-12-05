@@ -27,6 +27,7 @@ import { ligneLocale } from '../../fichiers.js';
 import { repereLigne } from '../lignes-humalis.js';
 import { HUMALIS_C, HUMALIS_H } from './execution.js';
 import { aiguillage, fonctionsEntieres, versionEntiere } from './entiers-rapides.js';
+import { analyserFormes, AUCUNE_FORME, PROGRAMME, type AnalyseFormes, type Forme } from './formes.js';
 import { libelleSecretJournal, SECRET_MASQUE } from '../commun/journal.js';
 import { lieuNote } from '../commun/noter.js';
 
@@ -122,8 +123,12 @@ type Sorte = 'n' | 'b';
 interface Lien {
   c: string;
   /** « carte » : une variable de la carte (micrologiciel), statique, lue et changée sous une section critique ;
-   * « champ » : un champ du pilote de l'appareil en cours (`c` : sa place). */
-  genre: 'case' | Sorte | 'recu' | 'carte' | 'champ';
+   * « champ » : un champ du pilote de l'appareil en cours (`c` : sa place) ;
+   * « forme » : une fiche à forme fixe (formes.ts), un HF_<forme> * reçu en paramètre, ou gardé dans une case (`enCase`). */
+  genre: 'case' | Sorte | 'recu' | 'carte' | 'champ' | 'forme';
+  /** Le numéro de la forme d'une fiche à forme fixe. */
+  forme?: number;
+  enCase?: boolean;
   /** Une variable de la carte qui est une liste bornée. */
   liste?: boolean;
   /** Une variable de la carte qui est un texte (« avec memorisee ») : un HTexteCarte. */
@@ -189,6 +194,8 @@ class Portee {
   readonly natifs: { nom: string; sorte: Sorte }[] = [];
   /** Les noms Humalis qui sont des double ou des bool dans cette fonction (décidé avant d'écrire). */
   natives = new Map<string, Sorte>();
+  /** Les variables locales qui gardent une fiche à forme fixe (formes.ts) : leur forme. */
+  formesLocales = new Map<string, number>();
   readonly pris = new Set<string>();
   readonly types = new Map<string, TypeValeur>();
   readonly facultatives = new Set<string>();
@@ -243,6 +250,17 @@ class Portee {
     const c = this.nomLibre(nom);
     ici.set(nom, { c, genre: 'case' });
     this.cases.push({ nom: c, ...(depart !== undefined ? { depart } : {}) });
+    return c;
+  }
+
+  /** Une variable de forme déclarée ici : une case (la valeur H_FORME ou rien), libérée avec le cadre, même par une erreur. */
+  declarerForme(nom: string, forme: number): string {
+    const ici = this.niveaux[this.niveaux.length - 1]!;
+    const deja = ici.get(nom);
+    if (deja?.genre === 'forme' && deja.forme === forme && deja.enCase) return deja.c;
+    const c = this.nomLibre(nom);
+    ici.set(nom, { c, genre: 'forme', forme, enCase: true });
+    this.cases.push({ nom: c });
     return c;
   }
 
@@ -410,8 +428,17 @@ export class GenerateurC {
   private alloue = false;
   private alloueFonction = false;
   private ligneTouchee = false;
+  /** Les fiches à forme fixe (formes.ts) : décidées avant d'écrire, comme la voie rapide des entiers. */
+  readonly formes: AnalyseFormes;
+  /** Le nom C des champs de chaque forme. */
+  private readonly champsC = new Map<number, string[]>();
+  /** Pendant l'écriture d'une fonction qui rend une forme : sa forme. */
+  private retourForme: number | undefined;
+  /** Les fonctions qui peuvent lever une erreur (leur nom C) : une fiche de forme neuve calculée avant l'une d'elles est gardée par la zone. */
+  private readonly levent: RegExp | undefined;
 
-  constructor(private readonly application: Application, private readonly source: string, private readonly wasm = false) {
+  /** `formes` faux : aucune fiche à forme fixe (un micrologiciel garde ses fiches génériques). */
+  constructor(private readonly application: Application, private readonly source: string, private readonly wasm = false, options: { formes?: boolean } = {}) {
     // Un nom de fonction C appelée ne peut pas nommer une fonction du programme (« fonction cbrt … depuis "cbrt" »).
     const pris = new Set<string>(application.fonctions.flatMap((f) => (f.externe ? [f.externe.symbole] : [])));
     for (const f of application.fonctions) {
@@ -451,6 +478,114 @@ export class GenerateurC {
       const sig = this.signatures.get(f.nom)!;
       return sig.retour === 'n' && sig.params.every((s) => s === 'n');
     });
+    this.formes = options.formes === false
+      ? AUCUNE_FORME
+      : analyserFormes(application, { signature: (nom) => this.signatures.get(nom), exclue: (f) => this.rapides.has(f.nom) || this.fonctionsDesNoyaux().has(f.nom) });
+    for (const forme of this.formes.formes) {
+      const pris = new Set(['tete']);
+      this.champsC.set(forme.numero, forme.champs.map((c) => {
+        let base = simplifier(c.nom) || 'champ';
+        if (/^[0-9]/.test(base)) base = `c_${base}`;
+        if (RESERVES_C.has(base) || /^h_/i.test(base)) base = `${base}_c`;
+        let nom = base;
+        for (let i = 2; pris.has(nom); i++) nom = `${base}_${i}`;
+        pris.add(nom);
+        return nom;
+      }));
+    }
+    const levent = application.fonctions.filter((f) => !this.formes.sansErreur.has(f.nom)).map((f) => this.nomsFonctions.get(f.nom)!);
+    this.levent = levent.length ? new RegExp(`\\b(?:${levent.join('|')})(?:_[de])?\\(`) : undefined;
+  }
+
+  // ─── Les fiches à forme fixe (formes.ts) ──────────────────────────────
+
+  /** Un champ d'une forme : sa sorte et son nom C. */
+  private champForme(forme: number, nom: string): (Forme['champs'][number] & { c: string }) | undefined {
+    const champs = this.formes.formes[forme - 1]!.champs;
+    const i = champs.findIndex((c) => c.nom === nom);
+    return i < 0 ? undefined : { ...champs[i]!, c: this.champsC.get(forme)![i]! };
+  }
+
+  /**
+   * La forme d'un lieu : une variable de forme, ou un champ de forme lu sur un lieu (« noeud.gauche »). Une variable
+   * déclarée « rien » se lit en douceur (h_champ_facultatif) : elle n'est pas un lieu de forme.
+   */
+  private formeLieu(v: Valeur, p: Portee): number | undefined {
+    if (v.type === 'variable') {
+      if (p.renommes.has(v.nom)) return undefined;
+      const l = p.lien(v.nom);
+      return l?.genre === 'forme' ? l.forme : undefined;
+    }
+    if (v.type === 'champDonnee') {
+      if (v.objet.type === 'variable' && p.facultatives.has(v.objet.nom)) return undefined;
+      const k = this.formeLieu(v.objet, p);
+      const c = k === undefined ? undefined : this.champForme(k, v.champ);
+      return c?.sorte === 'forme' ? c.forme : undefined;
+    }
+    return undefined;
+  }
+
+  /** Le code C (un HF_k *, emprunté) d'un lieu de forme : lire un champ sur rien est l'erreur habituelle. */
+  private lireLieu(v: Valeur, p: Portee): string {
+    if (v.type === 'variable') {
+      const l = p.lien(v.nom)!;
+      return l.enCase ? `hf_case_${l.forme}(${l.c})` : l.c;
+    }
+    const o = v as Extract<Valeur, { type: 'champDonnee' }>;
+    const k = this.formeLieu(o.objet, p)!;
+    return `h_lire_f${k}(${this.lireLieu(o.objet, p)}, ${chaineC(camel(o.champ))})->${this.champForme(k, o.champ)!.c}`;
+  }
+
+  /** Vrai si ce code C peut lever une erreur : un outil qui la lève, ou l'appel d'une fonction qui le peut. */
+  private peutLeverIci(code: string): boolean {
+    return peutLever(code) || (this.levent?.test(code) ?? false);
+  }
+
+  /**
+   * Une valeur attendue de la forme k : son code C (un HF_k *) et s'il est possédé (une fiche neuve, un appel : une
+   * référence à rendre) ou emprunté (un lieu, rien). L'analyse a vérifié que la valeur a cette forme.
+   */
+  private codeForme(v: Valeur, p: Portee, k: number): { code: string; possede: boolean } {
+    switch (v.type) {
+      case 'rien':
+        return { code: 'NULL', possede: false };
+      case 'variable':
+      case 'champDonnee':
+        if (this.formeLieu(v, p) === k) return { code: this.lireLieu(v, p), possede: false };
+        break;
+      case 'appel': {
+        if (v.valeur || this.formes.retours.get(v.nom) !== k) break;
+        return { code: this.appel(v, p).code, possede: true };
+      }
+      case 'fiche': {
+        const forme = this.formes.formeDeFiche(v.champs.map((c) => c.nom));
+        if (forme?.numero !== k) break;
+        const parties = forme.champs.map((c, i) => {
+          const valeur = v.champs[i]!.valeur;
+          if (c.sorte === 'forme') return this.codeForme(valeur, p, c.forme!);
+          if (this.sorte(valeur, p) !== c.sorte) throw new Error(`cible C : le champ « ${c.nom} » de la forme ${k} attend un ${c.sorte === 'n' ? 'nombre' : 'booléen'}.`);
+          return { code: this.natif(valeur, p, c.sorte), possede: false };
+        });
+        const args = parties.map((a, i) => {
+          const c = forme.champs[i]!;
+          if (c.sorte !== 'forme' || a.code === 'NULL') return a.code;
+          if (!a.possede) return `hf_garder_${c.forme}(${a.code})`;
+          // Une fiche neuve calculée avant une valeur qui peut lever une erreur : la zone la garde jusque-là.
+          if (!parties.slice(i + 1).some((b) => this.peutLeverIci(b.code))) return a.code;
+          this.alloue = true;
+          return `hf_garder_${c.forme}(hf_zone_${c.forme}(${a.code}))`;
+        });
+        return { code: `hf_creer_${k}(${args.join(', ')})`, possede: true };
+      }
+      default:
+        break;
+    }
+    throw new Error(`cible C : une valeur de la forme ${k} est attendue ici (${v.type}).`);
+  }
+
+  /** Une référence possédée (à rendre, à garder dans une case) : un lieu emprunté est gardé une fois de plus. */
+  private possedee(r: { code: string; possede: boolean }, k: number): string {
+    return r.possede || r.code === 'NULL' ? r.code : `hf_garder_${k}(${r.code})`;
   }
 
   private refuser(message: string): string {
@@ -502,6 +637,11 @@ export class GenerateurC {
   /** La valeur générique (HValeur) d'une variable, selon son lien. */
   private lire(l: Lien): string {
     if (l.genre === 'case') return `*${l.c}`;
+    // Une fiche à forme fixe lue par du code générique : convertie en fiche (mêmes clés, même ordre).
+    if (l.genre === 'forme') {
+      this.alloue = true;
+      return `hf_valeur_${l.forme}(${l.enCase ? `hf_case_${l.forme}(${l.c})` : l.c})`;
+    }
     if (l.genre === 'carte') return l.liste ? `hc_lire_liste(&${l.c})` : l.texte ? `hc_lire_texte(&${l.c})` : `hc_lire(&${l.c})`;
     if (l.genre === 'champ') return `hc_champ(${l.c})`;
     if (l.genre === 'recu') return l.c;
@@ -524,6 +664,13 @@ export class GenerateurC {
   /** Le type C connu d'une valeur (double, bool), ou undefined : elle reste une valeur générique. */
   private sorte(v: Valeur, p: Portee): Sorte | undefined {
     const n = (w: Valeur) => this.sorte(w, p) === 'n';
+    if (v.type === 'champDonnee') {
+      const k = this.formeLieu(v.objet, p);
+      if (k !== undefined && !(v.objet.type === 'variable' && p.facultatives.has(v.objet.nom))) {
+        const c = this.champForme(k, v.champ);
+        return c && c.sorte !== 'forme' ? c.sorte : undefined;
+      }
+    }
     switch (v.type) {
       case 'nombre':
         return Number.isFinite(v.valeur) ? 'n' : undefined;
@@ -577,6 +724,10 @@ export class GenerateurC {
     const ligne = ligneLocale(this.ligne);
     const n = (w: Valeur) => this.natif(w, p, 'n');
     if (this.sorte(v, p) !== sorte) return sorte === 'n' ? `h_en_double(${this.valeur(v, p)})` : `h_verite(${this.valeur(v, p)})`;
+    if (v.type === 'champDonnee' && this.formeLieu(v.objet, p) !== undefined) {
+      const k = this.formeLieu(v.objet, p)!;
+      return `h_lire_f${k}(${this.lireLieu(v.objet, p)}, ${chaineC(camel(v.champ))})->${this.champForme(k, v.champ)!.c}`;
+    }
     switch (v.type) {
       case 'nombre':
         return Number.isInteger(v.valeur) ? `${v.valeur}.0` : String(v.valeur);
@@ -634,18 +785,29 @@ export class GenerateurC {
   }
 
   /** L'appel d'une fonction du fichier : chaque valeur selon sa signature (double, bool ou valeur générique). */
-  private appel(v: Extract<Valeur, { type: 'appel' }>, p: Portee): { code: string; sorte?: Sorte } {
+  private appel(v: Extract<Valeur, { type: 'appel' }>, p: Portee): { code: string; sorte?: Sorte; forme?: number } {
     const f = this.fonctions.get(v.nom)!;
     const sig = this.signatures.get(v.nom)!;
+    const formes = this.formes.parametres.get(v.nom);
+    const forme = this.formes.retours.get(v.nom);
     const args = f.parametres.map((_, i) => {
       const a = v.arguments[i];
       const s = sig.params[i];
+      // Un paramètre de forme reçoit un HF_k * emprunté : une fiche neuve est gardée par la zone jusqu'à la fin de l'instruction.
+      const k = formes?.[i];
+      if (k !== undefined) {
+        if (!a) return 'NULL';
+        const r = this.codeForme(a, p, k);
+        if (!r.possede) return r.code;
+        this.alloue = true;
+        return `hf_zone_${k}(${r.code})`;
+      }
       if (s) return a ? this.natif(a, p, s) : s === 'n' ? 'h_en_double(H_RIEN_V)' : 'false';
       return a ? this.valeur(a, p) : 'H_RIEN_V';
     });
-    if (!sig.retour) this.alloue = true;
+    if (!sig.retour && forme === undefined) this.alloue = true;
     const nom = `${this.nomsFonctions.get(v.nom)}${this.versionDouble && this.rapides.has(v.nom) ? '_d' : ''}`;
-    return { code: `${nom}(${args.join(', ')})`, ...(sig.retour ? { sorte: sig.retour } : {}) };
+    return { code: `${nom}(${args.join(', ')})`, ...(sig.retour ? { sorte: sig.retour } : {}), ...(forme !== undefined ? { forme } : {}) };
   }
 
   /** « lancer tache f(x) » : la tâche lancée (refusée en WebAssembly, qui n'a pas de fils d'exécution). */
@@ -676,6 +838,7 @@ static HValeur ${c}_tache(const HValeur *valeurs) {
 
   /** L'appel d'une fonction avec des valeurs génériques, converties selon sa signature ; le résultat en valeur générique. */
   private appelEnValeur(nom: string, valeurs: string[]): string {
+    if (this.formes.retours.has(nom) || this.formes.parametres.get(nom)?.some((k) => k !== undefined)) throw new Error(`cible C : « ${nom} » a une forme fixe, elle ne s'appelle pas en valeur.`);
     const sig = this.signatures.get(nom)!;
     const args = valeurs.map((v, i) => (sig.params[i] === 'n' ? `h_en_double(${v})` : sig.params[i] === 'b' ? `h_verite(${v})` : v));
     const appel = `${this.nomsFonctions.get(nom)}(${args.join(', ')})`;
@@ -828,6 +991,11 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
         }
         if (!this.fonctions.has(v.nom)) return this.refuser(`la fonction « ${v.nom} » n'est pas dans ce fichier : la cible C ne traduit que les fonctions du fichier.`);
         const r = this.appel(v, p);
+        // Une fiche à forme fixe rendue là où une valeur générique est attendue : convertie, puis rendue.
+        if (r.forme !== undefined) {
+          this.alloue = true;
+          return `hf_rendue_${r.forme}(${r.code})`;
+        }
         return r.sorte === 'n' ? `h_nombre(${r.code})` : r.sorte === 'b' ? `h_booleen(${r.code})` : r.code;
       }
       case 'fonctionNommee':
@@ -897,6 +1065,15 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
         return this.generaliste(v, p);
       case 'champDonnee': {
         const facultatif = v.objet.type === 'variable' && p.facultatives.has(v.objet.nom);
+        const k = facultatif ? undefined : this.formeLieu(v.objet, p);
+        const champ = k === undefined ? undefined : this.champForme(k, v.champ);
+        if (k !== undefined && champ) {
+          const code = `h_lire_f${k}(${this.lireLieu(v.objet, p)}, ${chaineC(camel(v.champ))})->${champ.c}`;
+          if (champ.sorte === 'n') return `h_nombre(${code})`;
+          if (champ.sorte === 'b') return `h_booleen(${code})`;
+          this.alloue = true;
+          return `hf_valeur_${champ.forme}(${code})`;
+        }
         return `${facultatif ? 'h_champ_facultatif' : 'h_champ'}(${x(v.objet)}, ${chaineC(camel(v.champ))})`;
       }
       default:
@@ -1122,6 +1299,10 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       }
     };
     const droiteChamps = champs && ambigus?.size ? new Map([...champs].filter(([nom]) => !ambigus.has(nom))) : champs;
+    // « noeud.gauche est rien » sur une fiche à forme fixe : un pointeur nul.
+    if (!champs && (t.operateur === 'rien' || ((t.operateur === 'egal' || t.operateur === 'different') && t.droite?.type === 'rien')) && this.formeLieu(t.gauche, p) !== undefined) {
+      return `(${this.lireLieu(t.gauche, p)} ${t.operateur === 'different' ? '!=' : '=='} NULL)`;
+    }
     // Deux nombres, deux booléens : une comparaison C, sans valeur générique.
     const operateursC: Partial<Record<string, string>> = { egal: '==', different: '!=', inferieur: '<', superieur: '>', inferieurOuEgal: '<=', superieurOuEgal: '>=' };
     const sg = avec(champs, () => this.sorte(t.gauche, p));
@@ -1230,6 +1411,17 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         instruction(`${x(a.valeur)};`);
         return;
       case 'locale': {
+        // Une variable qui garde une fiche à forme fixe : sa case reçoit une référence possédée, l'ancienne est rendue.
+        const forme = p.formesLocales.get(a.nom);
+        if (forme !== undefined) {
+          const valeur = this.possedee(this.codeForme(a.valeur, p, forme), forme);
+          const c = p.declarerForme(a.nom, forme);
+          p.types.set(a.nom, a.typeValeur);
+          if (a.valeur.type === 'rien') p.facultatives.add(a.nom);
+          else p.facultatives.delete(a.nom);
+          instruction(`hf_poser_${forme}(${c}, ${valeur});`);
+          return;
+        }
         const sorte = p.natives.get(a.nom);
         if (sorte) {
           const valeur = this.natif(a.valeur, p, sorte);
@@ -1263,6 +1455,10 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
             return void this.refuser(`« ${a.nom} » est une liste de la carte : elle se change élément par élément (ajouter, retirer, changer element …).`);
           } else if (lien.texte) instruction(`hc_ecrire_texte(&${lien.c}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
           else instruction(`hc_ecrire(&${lien.c}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
+          return;
+        }
+        if (lien?.genre === 'forme' && lien.enCase && !a.position && !a.cle && !a.champs?.length) {
+          instruction(`hf_poser_${lien.forme}(${lien.c}, ${this.possedee(this.codeForme(a.valeur, p, lien.forme!), lien.forme!)});`);
           return;
         }
         if (lien && (lien.genre === 'n' || lien.genre === 'b') && !a.position && !a.cle && !a.champs?.length) {
@@ -1452,6 +1648,13 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       }
       case 'rendre': {
         const sorties = this.sortirDesEssais(p, 0) + [...p.suites].reverse().map((s) => `h_suite_fermer(*${s}); `).join('');
+        // Une fonction qui rend une fiche à forme fixe : une référence possédée, prise avant de fermer le cadre.
+        if (this.retourForme !== undefined) {
+          const valeur = this.possedee(this.codeForme(a.valeur, p, this.retourForme), this.retourForme);
+          const fermer = this.sansCadre ? '/*@restaurer*/' : 'h_fermer_rien(cadre); ';
+          l.push(`${r}${this.poserLigne(valeur)}{ HF_${this.retourForme} *rendue = ${valeur}; ${sorties}${fermer}return rendue; }`);
+          return;
+        }
         if (this.retourNatif) {
           let valeur = this.natif(a.valeur, p, this.retourNatif);
           if (retourEntier) valeur = `h_entier_n(${valeur}, ${chaineC(retourEntier)}, ${ligne})`;
@@ -1817,10 +2020,14 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
    */
   private corpsDeFonction(o: {
     nom: string;
-    parametres: { nom: string; type: TypeValeur; sorte?: Sorte; verifie?: string; contrat?: { min: number; max: number; ou: string } }[];
+    parametres: { nom: string; type: TypeValeur; sorte?: Sorte; forme?: number; verifie?: string; contrat?: { min: number; max: number; ou: string } }[];
     corps: Action[];
     ligneDebut: number;
     retour: Sorte | undefined;
+    /** Une fonction qui rend une fiche à forme fixe (un HF_k *). */
+    retourForme?: number;
+    /** Ses variables qui gardent une fiche à forme fixe. */
+    formesLocales?: Map<string, number>;
     retourEntier?: string;
     vide?: boolean;
     avecCadre?: boolean;
@@ -1843,6 +2050,8 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       this.ligneTouchee = false;
       this.ligne = o.ligneDebut;
       this.retourNatif = o.retour;
+      this.retourForme = o.retourForme;
+      p.formesLocales = o.formesLocales ?? new Map();
       const signature: string[] = [];
       const entree: string[] = [];
       const casesParametres: string[] = [];
@@ -1850,7 +2059,11 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       for (const q of o.parametres) {
         const c = p.nomLibre(q.nom);
         p.types.set(q.nom, q.type);
-        if (q.sorte) {
+        // Un paramètre de forme : un HF_k * emprunté (l'appelant le garde le temps de l'appel), jamais changé.
+        if (q.forme !== undefined) {
+          signature.push(`HF_${q.forme} *${c}`);
+          liens.set(q.nom, { c, genre: 'forme', forme: q.forme });
+        } else if (q.sorte) {
           const enCase = essayer && changes.has(q.nom);
           const recu = enCase ? `${c}_recu` : c;
           signature.push(`${GenerateurC.typeC(q.sorte)} ${recu}`);
@@ -1890,8 +2103,8 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       r = tenter(true);
     }
     const sansCadre = this.sansCadre;
-    const retourC = o.vide ? 'void' : GenerateurC.typeC(o.retour);
-    const entete = `H_PEUT_SERVIR static ${retourC} ${o.nomC ?? this.nomsFonctions.get(o.nom) ?? o.nom}(${r.signature.join(', ') || 'void'})`;
+    const retourC = o.vide ? 'void ' : o.retourForme !== undefined ? `HF_${o.retourForme} *` : `${GenerateurC.typeC(o.retour)} `;
+    const entete = `H_PEUT_SERVIR static ${retourC}${o.nomC ?? this.nomsFonctions.get(o.nom) ?? o.nom}(${r.signature.join(', ') || 'void'})`;
     const corps = r.l.join('\n');
     const tete: string[] = [];
     if (!sansCadre) tete.push('  HCadre cadre = h_ouvrir();');
@@ -1901,16 +2114,18 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
     for (const c of r.p.cases) tete.push(`  HValeur *${c.nom} = h_variable();${c.depart ? ` h_changer(${c.nom}, ${c.depart});` : ''}`);
     for (const n of r.p.natifs) tete.push(`  ${n.sorte === 'n' ? 'double' : 'bool'} ${n.nom} = ${n.sorte === 'n' ? '0' : 'false'};`);
     for (const q of r.signature) {
-      const nom = q.split(' ').pop()!;
+      const nom = q.split(' ').pop()!.replace(/^\*+/, '');
       if (!nomme(`${corps}\n${r.entree.join('\n')}\n${r.casesParametres.join('\n')}`, nom)) tete.push(`  (void)${nom};`);
     }
     const restaurer = sansCadre && this.ligneTouchee ? 'h_ligne = h_ligne_avant; ' : '';
     let finale: string;
     if (o.vide) finale = sansCadre ? `  ${restaurer}return;` : '  h_fermer(cadre, H_RIEN_V);';
+    else if (o.retourForme !== undefined) finale = sansCadre ? `  ${restaurer}return NULL;` : '  h_fermer_rien(cadre);\n  return NULL;';
     else if (o.retour) finale = sansCadre ? '  return 0;' : '  h_fermer_rien(cadre);\n  return 0;';
     else finale = sansCadre ? `  ${restaurer}return H_RIEN_V;` : '  return h_fermer(cadre, H_RIEN_V);';
     this.sansCadre = false;
     this.retourNatif = undefined;
+    this.retourForme = undefined;
     const texte = `${o.commentaire}\n${entete} {\n${tete.join('\n')}${tete.length ? '\n' : ''}${corps}${corps ? '\n' : ''}${finale}\n}\n`;
     return { entete, texte: texte.replaceAll('/*@restaurer*/', restaurer) };
   }
@@ -1960,10 +2175,12 @@ ${lignes.join('\n')}
     this.retourBornesNatif = undefined;
     if (f.externe) return this.fonctionExterne(f);
     const sig = this.signatures.get(f.nom)!;
+    const formes = this.formes.parametres.get(f.nom);
     const parametres = f.parametres.map((q, i) => ({
       nom: q.nom,
       type: q.type,
       ...(sig.params[i] ? { sorte: sig.params[i] } : {}),
+      ...(formes?.[i] !== undefined ? { forme: formes[i] } : {}),
       ...(q.type.genre === 'nombre' && q.type.entier ? { verifie: `la fonction « ${f.nom} » (${q.nom})` } : {}),
       // « (nombre entre 0 et 20) » : le contrat, vérifié à l'entrée.
       ...(q.type.genre === 'nombre' && q.type.bornes ? { contrat: { ...q.type.bornes, ou: `la fonction « ${f.nom} » attend pour « ${q.nom} »` } } : {}),
@@ -2020,7 +2237,9 @@ ${lignes.join('\n')}
       this.prototypes.push(`${d.entete};`, e.prototype, a.prototype);
       return `${d.texte}\n${e.texte}\n${a.texte}`;
     }
-    const r = this.corpsDeFonction({ nom: f.nom, parametres, corps: f.corps, ligneDebut: f.ligne, retour: sig.retour, ...(retourEntier ? { retourEntier } : {}), commentaire });
+    const retourForme = this.formes.retours.get(f.nom);
+    const formesLocales = this.formes.locales.get(f.nom);
+    const r = this.corpsDeFonction({ nom: f.nom, parametres, corps: f.corps, ligneDebut: f.ligne, retour: sig.retour, ...(retourEntier ? { retourEntier } : {}), ...(retourForme !== undefined ? { retourForme } : {}), ...(formesLocales ? { formesLocales } : {}), commentaire });
     this.prototypes.push(`${r.entete};`);
     return r.texte;
   }
@@ -2029,12 +2248,223 @@ ${lignes.join('\n')}
     this.retourBornes = undefined;
     this.retourBornesNatif = undefined;
     const prog = this.application.programme!;
-    const r = this.corpsDeFonction({ nom: 'programme_humalis', parametres: [{ nom: 'arguments', type: { genre: 'liste', de: { genre: 'texte' } } }], corps: prog.corps, ligneDebut: prog.ligne, retour: undefined, vide: true, commentaire: `/* programme : (${this.source}, ligne ${ligneLocale(prog.ligne)}) */` });
+    const formesLocales = this.formes.locales.get(PROGRAMME);
+    const r = this.corpsDeFonction({ nom: 'programme_humalis', parametres: [{ nom: 'arguments', type: { genre: 'liste', de: { genre: 'texte' } } }], corps: prog.corps, ligneDebut: prog.ligne, retour: undefined, vide: true, ...(formesLocales ? { formesLocales } : {}), commentaire: `/* programme : (${this.source}, ligne ${ligneLocale(prog.ligne)}) */` });
     this.prototypePrincipal = `${r.entete};`;
     return r.texte;
   }
 
   private prototypePrincipal = 'static void programme_humalis(HValeur arguments);';
+
+  /**
+   * Les fiches à forme fixe du programme (formes.ts) : chaque forme est une structure C, avec ses outils. Elles vivent
+   * dans les blocs de la réserve (humalis.h), se libèrent sans récursion (une pile), et sont converties en fiches
+   * génériques là où le programme attend une valeur générique (hf_en_valeur), avec les mêmes clés dans le même ordre.
+   */
+  private codeFormes(): string {
+    const formes = this.formes.formes;
+    if (formes.length === 0) return '';
+    const typeC = (c: Forme['champs'][number]) => (c.sorte === 'forme' ? `HF_${c.forme} *` : c.sorte === 'n' ? 'double ' : 'bool ');
+    const decrire = (c: Forme['champs'][number]) => (c.sorte === 'forme' ? `une fiche de la forme ${c.forme} ou rien` : c.sorte === 'n' ? 'un nombre' : 'un booléen');
+    const l: string[] = [];
+    l.push('/* ─── Les fiches à forme fixe ──────────────────────────────────────── */');
+    l.push('');
+    l.push('/*');
+    l.push(' * Une fiche écrite dont chaque champ garde toujours la même sorte est une structure C : sa tête (le compte de ses');
+    l.push(' * références, et H_FORME avec le numéro de sa forme), puis ses champs. Là où le programme attend une valeur');
+    l.push(' * générique (afficher, une liste…), elle est convertie en fiche, avec les mêmes clés dans le même ordre.');
+    l.push(' */');
+    for (const f of formes) l.push(`typedef struct HF_${f.numero} HF_${f.numero};`);
+    for (const f of formes) {
+      const noms = this.champsC.get(f.numero)!;
+      l.push('');
+      l.push(`/* La forme ${f.numero} : « fiche avec ${f.champs.map((c) => `${c.nom} …`).join(' et ')} » ; ${f.champs.map((c) => `${c.nom} : ${decrire(c)}`).join(', ')}. */`);
+      l.push(`struct HF_${f.numero} {`, '  HObjet tete;', ...f.champs.map((c, i) => `  ${typeC(c)}${noms[i]};`), '};');
+      l.push(`static HCle hf_cles_${f.numero}[] = {${f.champs.map((c) => `{${chaineC(camel(c.nom))}, NULL}`).join(', ')}};`);
+    }
+    l.push('', 'H_PEUT_SERVIR static void hf_liberer(HObjet *o);', 'H_PEUT_SERVIR static HValeur hf_en_valeur(HObjet *racine);');
+    l.push(`
+/* Rend une référence : à zéro, la fiche et celles qu'elle était seule à tenir partent (hf_liberer). */
+H_PEUT_SERVIR static inline void hf_lacher(HObjet *o) {
+  if (o && --o->references == 0) hf_liberer(o);
+}
+
+/* Une case de variable reçoit une fiche de forme (ou rien) : l'ancienne valeur est rendue. */
+H_PEUT_SERVIR static inline void hf_poser(HValeur *c, HObjet *o) {
+  HValeur ancienne = *c;
+  if (o) {
+    HValeur v = { H_FORME, { .o = o } };
+    *c = v;
+  } else *c = H_RIEN_V;
+  if (ancienne.genre == H_FORME) hf_lacher(ancienne.v.o);
+}
+
+/* Une fiche neuve gardée par la zone jusqu'à la fin de l'instruction (même si une erreur remonte avant). */
+H_PEUT_SERVIR static inline void hf_zone(HObjet *o) {
+  if (o) {
+    HValeur v = { H_FORME, { .o = o } };
+    h_temporaire(v);
+  }
+}`);
+    for (const f of formes) {
+      const k = f.numero;
+      const noms = this.champsC.get(k)!;
+      // Les valeurs reçues portent un préfixe : un champ peut s'appeler « x » ou « f ».
+      const params = f.champs.map((c, i) => `${typeC(c)}v_${noms[i]}`).join(', ');
+      l.push(`
+/* La forme ${k} : créer (une référence possédée), garder, lire un champ (sur rien : l'erreur habituelle), convertir. */
+H_PEUT_SERVIR static inline HF_${k} *hf_creer_${k}(${params}) {
+  HF_${k} *hf_x = h_bloc_prendre(sizeof *hf_x);
+  H_FORME_NAISSANCE();
+  hf_x->tete.references = 1;
+  hf_x->tete.genre = H_FORME | (${k}u << 8);
+${noms.map((n) => `  hf_x->${n} = v_${n};`).join('\n')}
+  return hf_x;
+}
+H_PEUT_SERVIR static inline HF_${k} *hf_garder_${k}(HF_${k} *x) {
+  if (x) x->tete.references++;
+  return x;
+}
+H_PEUT_SERVIR static inline HF_${k} *h_lire_f${k}(HF_${k} *x, const char *champ) {
+  if (!x) h_champ_rien(champ);
+  return x;
+}
+H_PEUT_SERVIR static inline HF_${k} *hf_case_${k}(const HValeur *c) { return c->genre == H_FORME ? (HF_${k} *)c->v.o : NULL; }
+H_PEUT_SERVIR static inline void hf_poser_${k}(HValeur *c, HF_${k} *x) { hf_poser(c, (HObjet *)x); }
+H_PEUT_SERVIR static inline HF_${k} *hf_zone_${k}(HF_${k} *x) {
+  hf_zone((HObjet *)x);
+  return x;
+}
+H_PEUT_SERVIR static inline HValeur hf_valeur_${k}(HF_${k} *x) { return hf_en_valeur((HObjet *)x); }
+H_PEUT_SERVIR static inline HValeur hf_rendue_${k}(HF_${k} *x) {
+  HValeur v = hf_en_valeur((HObjet *)x);
+  hf_lacher((HObjet *)x);
+  return v;
+}`);
+    }
+    const formesDe = (f: Forme) => f.champs.map((c, i) => ({ ...c, c: this.champsC.get(f.numero)![i]! })).filter((c) => c.sorte === 'forme');
+    l.push(`
+/* La pile des fiches à parcourir : sur la pile C d'abord, puis dans le tas si l'arbre est profond. */
+H_PEUT_SERVIR static HObjet **hf_pile_agrandir(HObjet **pile, HObjet **locale, size_t *capacite) {
+  HObjet **neuve = h_memoire_agrandir(pile == locale ? NULL : pile, *capacite * 2 * sizeof *neuve);
+  if (pile == locale) for (size_t i = 0; i < *capacite; i++) neuve[i] = locale[i];
+  *capacite *= 2;
+  return neuve;
+}
+#define HF_POUSSER(y) do { HObjet *hf_y = (HObjet *)(y); if (hf_y && --hf_y->references == 0) { if (n == capacite) pile = hf_pile_agrandir(pile, locale, &capacite); pile[n++] = hf_y; } } while (0)
+
+/* Une fiche de forme que plus rien ne tient : rendue à la réserve, puis celles qu'elle était seule à tenir, sans récursion. */
+static void hf_liberer(HObjet *o) {
+  HObjet *locale[64], **pile = locale;
+  size_t n = 0, capacite = 64;
+  (void)capacite;
+  pile[n++] = o;
+  while (n > 0) {
+    HObjet *x = pile[--n];
+    switch (x->genre >> 8) {
+${formes.map((f) => {
+  const enfants = formesDe(f);
+  return `      case ${f.numero}: {
+        HF_${f.numero} *f = (HF_${f.numero} *)x;
+${enfants.map((c, i) => `        HObjet *e${i} = (HObjet *)f->${c.c};`).join('\n')}${enfants.length ? '\n' : ''}        h_bloc_rendre(f, sizeof *f);
+        H_FORME_MORT();
+${enfants.map((_, i) => `        HF_POUSSER(e${i});`).join('\n')}${enfants.length ? '\n' : ''}        break;
+      }`;
+}).join('\n')}
+      default:
+        break;
+    }
+  }
+  if (pile != locale) h_memoire_rendre(pile);
+}
+
+/* La conversion en fiches génériques : chaque fiche de forme une fois (une fiche partagée le reste), sans récursion. */
+typedef struct { HObjet *o; HValeur v; } HfVu;
+H_PEUT_SERVIR static HValeur *hf_vu(HfVu *vus, size_t places, HObjet *o) {
+  uint64_t h = ((uint64_t)(uintptr_t)o >> 4) * 0x9E3779B97F4A7C15ull;
+  for (size_t i = (size_t)(h >> 32) & (places - 1);; i = (i + 1) & (places - 1)) {
+    if (vus[i].o == o) return &vus[i].v;
+    if (!vus[i].o) return NULL;
+  }
+}
+H_PEUT_SERVIR static HValeur hf_lu(HfVu *vus, size_t places, HObjet *o) { return o ? *hf_vu(vus, places, o) : H_RIEN_V; }
+H_PEUT_SERVIR static HfVu *hf_vus_neufs(size_t places) {
+  HfVu *vus = h_memoire_agrandir(NULL, places * sizeof *vus);
+  for (size_t i = 0; i < places; i++) vus[i].o = NULL;
+  return vus;
+}
+#define HF_VOIR(y) do { HObjet *hf_y = (HObjet *)(y); if (hf_y && !hf_vu(vus, places, hf_y)) { if (n == capacite) pile = hf_pile_agrandir(pile, locale, &capacite); pile[n++] = hf_y; } } while (0)
+
+static HValeur hf_en_valeur(HObjet *racine) {
+  if (!racine) return H_RIEN_V;
+  size_t places = 64, vus_nombre = 0, n = 0, capacite = 64;
+  HfVu *vus = hf_vus_neufs(places);
+  HObjet *locale[64], **pile = locale;
+  (void)capacite;
+  pile[n++] = racine;
+  while (n > 0) {
+    HObjet *x = pile[n - 1];
+    if (hf_vu(vus, places, x)) {
+      n--;
+      continue;
+    }
+    /* Les champs de forme d'abord : la fiche se convertit quand ils le sont tous. */
+    size_t avant = n;
+    switch (x->genre >> 8) {
+${formes.map((f) => `      case ${f.numero}: {${formesDe(f).length ? `
+        HF_${f.numero} *f = (HF_${f.numero} *)x;
+${formesDe(f).map((c) => `        HF_VOIR(f->${c.c});`).join('\n')}\n      ` : ' '}break;${formesDe(f).length ? '\n      ' : ' '}}`).join('\n')}
+      default:
+        break;
+    }
+    if (n != avant) continue;
+    n--;
+    HValeur v = H_RIEN_V;
+    switch (x->genre >> 8) {
+${formes.map((f) => {
+  const noms = this.champsC.get(f.numero)!;
+  const valeurs = f.champs.map((c, i) => (c.sorte === 'forme' ? `hf_lu(vus, places, (HObjet *)f->${noms[i]})` : c.sorte === 'n' ? `h_nombre(f->${noms[i]})` : `h_booleen(f->${noms[i]})`));
+  return `      case ${f.numero}: {
+        HF_${f.numero} *f = (HF_${f.numero} *)x;
+        v = h_fiche_cles(${f.champs.length}, hf_cles_${f.numero}, (HValeur[]){${valeurs.join(', ')}});
+        break;
+      }`;
+}).join('\n')}
+      default:
+        break;
+    }
+    if ((vus_nombre + 1) * 2 > places) {
+      HfVu *anciens = vus;
+      size_t anciennes = places;
+      places *= 2;
+      vus = hf_vus_neufs(places);
+      for (size_t i = 0; i < anciennes; i++) {
+        if (anciens[i].o) {
+          size_t j = (size_t)((((uint64_t)(uintptr_t)anciens[i].o >> 4) * 0x9E3779B97F4A7C15ull) >> 32) & (places - 1);
+          while (vus[j].o) j = (j + 1) & (places - 1);
+          vus[j] = anciens[i];
+        }
+      }
+      h_memoire_rendre(anciens);
+    }
+    uint64_t h = ((uint64_t)(uintptr_t)x >> 4) * 0x9E3779B97F4A7C15ull;
+    size_t j = (size_t)(h >> 32) & (places - 1);
+    while (vus[j].o) j = (j + 1) & (places - 1);
+    vus[j].o = x;
+    vus[j].v = v;
+    vus_nombre++;
+  }
+  HValeur r = *hf_vu(vus, places, racine);
+  h_memoire_rendre(vus);
+  if (pile != locale) h_memoire_rendre(pile);
+  return r;
+}
+#undef HF_POUSSER
+#undef HF_VOIR
+`);
+    return `${l.join('\n')}
+`;
+  }
 
   /** Tout programme.c. */
   generer(): string {
@@ -2049,7 +2479,7 @@ ${lignes.join('\n')}
  */
 #include "humalis.h"
 #include <stddef.h>
-${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}
+${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}${this.formes.formes.length ? `\n${this.codeFormes()}` : ''}
 /* ─── Les déclarations ─────────────────────────────────────────────── */
 
 ${this.prototypes.join('\n')}
@@ -2063,7 +2493,7 @@ ${fonctions.join('\n')}
 
 ${principal}
 int main(int argc, char **argv) {
-  return h_lancer(argc, argv, programme_humalis);
+${this.formes.formes.length ? '  h_formes_liberer = hf_liberer;\n' : ''}  return h_lancer(argc, argv, programme_humalis);
 }
 `;
   }

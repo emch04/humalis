@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
-import { genererProgrammeC, verifierPourC, bibliothequesC, OPTIONS_WASM, LANCER_WASM } from '../src/cibles/c/projet.js';
+import { genererProgrammeC, verifierPourC, bibliothequesC, OPTIONS_WASM, LANCER_WASM, GenerateurC } from '../src/cibles/c/projet.js';
 import { avecReperes, appliquerLignesHumalis } from '../src/cibles/lignes-humalis.js';
 import { programme } from './analyse/aide.js';
 
@@ -709,5 +709,267 @@ describe.skipIf(!ccPresent)('la cible C : les motifs (expressions régulières)'
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
+  }, 60_000);
+});
+
+// ─── Les fiches à forme fixe (formes.ts) ───────────────────────────────────────────────────────────────────────────
+
+/** Ce que l'analyse des formes décide pour un programme : chaque forme par ses champs, et qui la porte. */
+function formesDe(source: string) {
+  const r = compiler(source);
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`)).toEqual([]);
+  const a = new GenerateurC(r.application!, 'f.humalis').formes;
+  const nom = (k: number | undefined) => (k === undefined ? undefined : a.formes[k - 1]!.champs.map((c) => `${c.nom}:${c.sorte === 'forme' ? `F${c.forme}` : c.sorte}`).join(' '));
+  return {
+    formes: a.formes.map((f) => nom(f.numero)),
+    retours: Object.fromEntries([...a.retours].map(([f, k]) => [f, nom(k)])),
+    parametres: Object.fromEntries([...a.parametres].filter(([, ks]) => ks.some((k) => k !== undefined)).map(([f, ks]) => [f, ks.map(nom)])),
+    locales: Object.fromEntries([...a.locales].filter(([, m]) => m.size).map(([f, m]) => [f, Object.fromEntries([...m].map(([x, k]) => [x, nom(k)]))])),
+  };
+}
+
+const ARBRES = programme(
+  'fonction arbre avec profondeur :',
+  '>si profondeur est egal a 0 :',
+  '>>rendre fiche avec gauche rien et droite rien',
+  '>rendre fiche avec gauche arbre(profondeur - 1) et droite arbre(profondeur - 1)',
+  '',
+  'fonction compter avec noeud :',
+  '>si noeud.gauche est rien :',
+  '>>rendre 1',
+  '>rendre 1 + compter(noeud.gauche) + compter(noeud.droite)',
+  '',
+);
+
+describe('la cible C : l’analyse des fiches à forme fixe (liste blanche)', () => {
+  it('binary-trees entre dans la forme : la fiche écrite, son créateur, son lecteur et la variable qui la garde', () => {
+    const source = readFileSync(new URL('../bancs/c/arbres.humalis', import.meta.url), 'utf8');
+    expect(formesDe(source)).toEqual({
+      formes: ['gauche:F1 droite:F1'],
+      retours: { arbre: 'gauche:F1 droite:F1' },
+      parametres: { compter: ['gauche:F1 droite:F1'] },
+      locales: { arbres: { longue: 'gauche:F1 droite:F1' } },
+    });
+  });
+
+  it('les champs nombres et booléens, une chaîne construite dans une boucle, « est egal a rien »', () => {
+    const source = programme(
+      'fonction chaine avec n :',
+      '>variable l = rien',
+      '>pour chaque i de 1 a n :',
+      '>>changer l par fiche avec valeur i * 1.5 et pair vrai et suivant l',
+      '>rendre l',
+      '',
+      'fonction somme avec l :',
+      '>si l est egal a rien :',
+      '>>rendre 0',
+      '>rendre l.valeur + somme(l.suivant)',
+      '',
+      'programme :',
+      '>afficher somme(chaine(4))',
+    );
+    expect(formesDe(source)).toEqual({
+      formes: ['valeur:n pair:b suivant:F1'],
+      retours: { chaine: 'valeur:n pair:b suivant:F1' },
+      parametres: { somme: ['valeur:n pair:b suivant:F1'] },
+      locales: { chaine: { l: 'valeur:n pair:b suivant:F1' } },
+    });
+  });
+
+  it('ce qui sort de la forme la rejette : afficher, mettre dans une liste, comparer, changer un champ, un texte, une fonction en valeur', () => {
+    const avec = (...lignes: string[]) => formesDe(programme(...ARBRES.split('\n'), ...lignes));
+    // Le paramètre mis dans une liste : voir reçoit une fiche générique (arbre rend sa forme, convertie à l'appel) ; compter garde la sienne.
+    expect(avec('fonction voir avec noeud :', '>variable l = [noeud, noeud]', '>rendre nombre de l', '', 'programme :', '>afficher voir(arbre(2))', '>afficher compter(arbre(2))').parametres).toEqual({ compter: ['gauche:F1 droite:F1'] });
+    // Une variable mise dans une liste, comparée, changée champ par champ, lue dans un texte, en JSON : générique.
+    for (const usage of [['>afficher [t]'], ['>si t est egal a arbre(1) :', '>>afficher 1'], ['>changer t.gauche par rien'], ['>afficher "{t.gauche}"'], ['>afficher en json de t']]) {
+      expect(avec('programme :', '>variable t = arbre(2)', ...usage, '>afficher compter(t)').locales).toEqual({});
+    }
+    // compter passée comme valeur (transformer) : ses paramètres restent génériques.
+    expect(avec('programme :', '>afficher transformer [arbre(1), arbre(2)] avec compter').parametres).toEqual({});
+    // Une fiche générique passée à compter : compter reste générique.
+    expect(avec('programme :', '>variable l = [fiche avec gauche rien et droite rien]', '>afficher compter(element 1 de l)').parametres).toEqual({});
+    // Un champ qui reçoit un texte : la forme n'existe pas.
+    expect(avec('programme :', '>afficher fiche avec gauche "x" et droite rien').formes).toEqual([]);
+    // Une variable déclarée rien puis lue par un champ (lecture facultative) : générique.
+    expect(avec('programme :', '>variable t = rien', '>changer t par arbre(1)', '>si t.gauche est rien :', '>>afficher 1').locales).toEqual({});
+  });
+});
+
+describe.skipIf(!ccPresent)('la cible C : les fiches à forme fixe, la même sortie que Node', () => {
+  it('binary-trees : de vraies structures C, converties en fiches à l’affichage', () => {
+    const source = programme(
+      ...ARBRES.split('\n'),
+      'fonction arbres avec n :',
+      '>variable longue = arbre(n)',
+      '>variable total = 0',
+      '>variable d = 4',
+      '>tant que d est inferieur ou egal a n :',
+      '>>variable iterations = 1',
+      '>>repeter n - d + 4 fois :',
+      '>>>changer iterations par iterations * 2',
+      '>>repeter iterations fois :',
+      '>>>changer total par total + compter(arbre(d))',
+      '>>changer d par d + 2',
+      '>rendre total + compter(longue)',
+      '',
+      'programme :',
+      '>afficher arbres(6)',
+      '>afficher arbre(2)',
+      '>afficher [arbre(0), compter(arbre(3))]',
+      '>afficher "{compter(arbre(2))} nœuds : {arbre(1)}"',
+      '>afficher en json de arbre(1)',
+    );
+    const c = genererProgrammeC(compiler(source).application!, { nom: 'a', source: 'a.humalis' }).get('programme.c')!;
+    expect(c).toContain('typedef struct HF_1 HF_1;');
+    expect(c).toMatch(/static HF_1 \*arbre\(double profondeur\)/);
+    expect(c).toMatch(/static double compter\(HF_1 \*noeud\)/);
+    expect(c).not.toContain('h_fiche_cles(2, cles_1, (HValeur[]){H_RIEN_V, H_RIEN_V})');
+    const r = comparer(source, 'formes-arbres');
+    expect(r.code).toBe(0);
+    expect(r.sortie.split('\n')[0]).toBe('4143');
+  }, 60_000);
+
+  it('un arbre partagé entre deux parents, remplacé, gardé : ni fuite ni double libération', () => {
+    const source = programme(
+      ...ARBRES.split('\n'),
+      'fonction paire avec x et y :',
+      '>rendre fiche avec gauche x et droite y',
+      '',
+      'fonction gauche_de avec t :',
+      '>rendre t.gauche',
+      '',
+      'fonction partages avec n :',
+      '>variable feuille = arbre(1)',
+      '>variable deux = paire(feuille, feuille)',
+      '>variable haut = fiche avec gauche deux et droite deux',
+      '>variable total = compter(haut) + compter(deux)',
+      '>changer feuille par arbre(2)',
+      '>changer deux par gauche_de(haut)',
+      '>changer haut par haut.droite',
+      '>changer total par total + compter(haut) + compter(feuille) + compter(deux)',
+      '>repeter n fois :',
+      '>>changer feuille par paire(feuille, haut)',
+      '>changer total par total + compter(feuille)',
+      '>changer haut par rien',
+      '>si haut est rien :',
+      '>>changer total par total + 1000',
+      '>rendre total',
+      '',
+      'fonction dag avec n :',
+      '>variable t = arbre(0)',
+      '>repeter n fois :',
+      '>>changer t par fiche avec gauche t et droite t',
+      '>rendre t',
+      '',
+      'programme :',
+      '>afficher partages(5)',
+      '>afficher dag(3)',
+      '>afficher compter(dag(20))',
+    );
+    const r = comparer(source, 'formes-partages');
+    expect(r.code).toBe(0);
+    expect(r.erreur).toBe('');
+  }, 60_000);
+
+  it('les champs nombres et booléens, et une chaîne de 200 000 fiches libérée sans récursion', () => {
+    const source = programme(
+      'fonction chaine avec n :',
+      '>variable l = rien',
+      '>pour chaque i de 1 a n :',
+      '>>changer l par fiche avec valeur i * 1.5 et pair vrai et suivant l',
+      '>rendre l',
+      '',
+      'fonction somme avec l :',
+      '>si l est egal a rien :',
+      '>>rendre 0',
+      '>rendre l.valeur + somme(l.suivant)',
+      '',
+      'fonction premier avec l :',
+      '>si l.pair :',
+      '>>rendre l.valeur',
+      '>rendre -1',
+      '',
+      'programme :',
+      '>afficher chaine(3)',
+      '>afficher somme(chaine(4))',
+      '>variable longue = chaine(200000)',
+      '>afficher premier(longue)',
+      '>changer longue par chaine(2)',
+      '>afficher premier(longue)',
+      '>afficher en json de chaine(2)',
+    );
+    const r = comparer(source, 'formes-chaine');
+    expect(r.code).toBe(0);
+    expect(r.sortie).toContain('300000\n');
+  }, 60_000);
+
+  it('une lecture sur rien : la même erreur, à la même ligne, rattrapée ou non, sans fuite', () => {
+    const source = programme(
+      ...ARBRES.split('\n'),
+      'fonction bancal avec n :',
+      '>rendre fiche avec gauche arbre(n) et droite rien',
+      '',
+      // Un « rendre » de forme et un paramètre de forme sous « essayer » : l'erreur remonte au milieu, rien ne fuit.
+      'fonction prudent avec noeud :',
+      '>essayer :',
+      '>>rendre compter(noeud)',
+      '>si erreur :',
+      '>>rendre -1',
+      '',
+      'fonction sur avec n :',
+      '>variable t = bancal(n)',
+      '>essayer :',
+      '>>variable c = compter(t)',
+      '>>rendre t',
+      '>si erreur :',
+      '>>rendre arbre(n)',
+      '',
+      'programme :',
+      '>variable garde = arbre(3)',
+      '>essayer :',
+      '>>afficher compter(bancal(2))',
+      '>si erreur :',
+      '>>afficher "rattrapé : {raison}"',
+      '>afficher prudent(bancal(1))',
+      '>afficher prudent(garde)',
+      '>afficher compter(sur(2))',
+      '>afficher compter(garde)',
+      '>afficher compter(fiche avec gauche arbre(2) et droite bancal(1))',
+    );
+    const r = comparer(source, 'formes-erreurs');
+    expect(r.code).toBe(1);
+    expect(r.sortie).toMatch(/^rattrapé : .*gauche.*\n-1\n15\n7\n15\n$/);
+    expect(r.erreur).toMatch(/^Erreur, ligne 7 : .*gauche/);
+  }, 60_000);
+
+  it('des champs nommés comme les noms internes du C (x, f, n), une forme sans champ de forme', () => {
+    const source = programme(
+      'fonction point avec base :',
+      '>rendre fiche avec x base et f base * 2 et n vrai',
+      '',
+      'fonction somme avec p :',
+      '>si p.n :',
+      '>>rendre p.x + p.f',
+      '>rendre 0',
+      '',
+      'programme :',
+      '>afficher somme(point(1.5))',
+      '>afficher point(2)',
+    );
+    expect(formesDe(source).formes).toEqual(['x:n f:n n:b']);
+    expect(comparer(source, 'formes-noms').sortie).toMatch(/^4\.5\n/);
+  }, 60_000);
+
+  it('une fonction de forme appelée avec une fiche générique : tout reste générique, même sortie', () => {
+    const source = programme(
+      ...ARBRES.split('\n'),
+      'programme :',
+      '>variable l = [arbre(2), fiche avec gauche rien et droite rien]',
+      '>afficher compter(element 1 de l)',
+      '>afficher compter(arbre(3))',
+      '>variable x = arbre(1)',
+      '>afficher x',
+    );
+    expect(comparer(source, 'formes-frontiere').sortie).toMatch(/^7\n15\n\{/);
   }, 60_000);
 });

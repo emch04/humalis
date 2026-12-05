@@ -48,7 +48,7 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
   // Les fonctions des pilotes (« bme280.temperature ») s'écrivent comme celles du fichier. Seuls les pilotes branchés
   // (un appareil des branchements s'en sert) entrent dans le micrologiciel : un paquet de pilotes ne coûte que ce qui sert.
   const pilotes = (application.pilotes ?? []).filter((p) => m.appareils.some((a) => a.pilote === p.nom));
-  const g = new GenerateurC({ ...application, fonctions: [...application.fonctions, ...pilotes.flatMap((p) => p.fonctions.map((f) => ({ ...f, nom: `${p.nom}.${f.nom}` })))] }, source);
+  const g = new GenerateurC({ ...application, fonctions: [...application.fonctions, ...pilotes.flatMap((p) => p.fonctions.map((f) => ({ ...f, nom: `${p.nom}.${f.nom}` })))] }, source, false, { formes: false });
   const broches = new Map(m.broches.map((b, i) => [b.nom, i]));
   const bus = new Map(m.bus.map((b, i) => [b.nom, i]));
   const appareils = new Map(m.appareils.map((a, i) => [a.nom, { place: i, pilote: a.pilote }]));

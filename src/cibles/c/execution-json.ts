@@ -204,6 +204,8 @@ static HValeur h_inspecter(HValeur v, int profondeur, HInspection *ctx, bool hau
     case H_CANAL: return h_texte("CanalHumalis {}");
     case H_TACHE: return h_texte("Tache {}");
     case H_SUITE: return h_texte("Object [Generator] {}");
+    /* Une fiche à forme fixe est convertie en fiche avant d'arriver ici (programme.c). */
+    case H_FORME: return h_texte("{}");
     case H_LISTE: {
       HListe *l = h_l(v);
       if (l->nombre == 0) return h_texte("[]");
@@ -827,6 +829,8 @@ static void h_apercu(HEcrit *e, HValeur v, int profondeur, bool journal) {
     case H_CANAL: h_ecrit_c(e, "{ canal }"); return;
     case H_TACHE: h_ecrit_c(e, "{ tâche }"); return;
     case H_SUITE: h_ecrit_c(e, "{ suite }"); return;
+    /* Une fiche à forme fixe est convertie en fiche avant d'arriver ici (programme.c). */
+    case H_FORME: h_ecrit_c(e, "{}"); return;
   }
 }
 

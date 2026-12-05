@@ -59,7 +59,7 @@ export const HUMALIS_H = String.raw`/*
 #define H_PEUT_SERVIR
 #endif
 
-typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE, H_DECIMAL, H_OCTETS, H_SUITE, H_XML } HGenre;
+typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE, H_DECIMAL, H_OCTETS, H_SUITE, H_XML, H_FORME } HGenre;
 
 /** L'en-tête commun des objets du tas : le nombre de références (UINT32_MAX : un texte écrit dans le programme). */
 typedef struct { uint32_t references; uint32_t genre; } HObjet;
@@ -154,6 +154,63 @@ H_SANS_RETOUR void h_refuser(HValeur message);
 H_SANS_RETOUR void h_quitter(HValeur code);
 /** « essayer : » ; HEssai essai; h_essai_entrer(&essai); if (setjmp(essai.saut) == 0) { … } */
 #define H_ESSAYER(essai) h_essai_entrer(&(essai)); if (setjmp((essai).saut) == 0)
+/** « champ » lu sur rien : l'erreur de la cible JavaScript. */
+H_SANS_RETOUR void h_champ_rien(const char *champ);
+
+/* ─── Les petits blocs et les fiches à forme fixe ─────────────────────── */
+
+/*
+ * Les petits blocs (les fiches) : un bloc rendu est gardé pour le prochain de même taille, sans repasser par malloc.
+ * Sous AddressSanitizer (qui doit voir chaque accès), et sur une carte (des zones de taille fixe), chaque bloc va à
+ * malloc et free. Les fiches à forme fixe de programme.c (des structures C, H_FORME) prennent et rendent leurs blocs
+ * ici sans appel de fonction ; humalis.c les libère par h_formes_liberer (écrite dans programme.c).
+ */
+#if defined(H_SANS_RECYCLAGE)
+#elif defined(H_CARTE) || defined(__SANITIZE_ADDRESS__)
+#define H_SANS_RECYCLAGE 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define H_SANS_RECYCLAGE 1
+#endif
+#endif
+#define H_CLASSES 32
+void *h_bloc_neuf(size_t octets);
+void h_bloc_vieux(void *p, size_t octets);
+#ifndef H_SANS_RECYCLAGE
+extern H_PAR_FIL void *h_libres[H_CLASSES];
+static inline void *h_bloc_prendre(size_t octets) {
+  size_t k = (octets + 15) / 16;
+  void *p = h_libres[k - 1];
+  if (p) {
+    h_libres[k - 1] = *(void **)p;
+    return p;
+  }
+  return h_bloc_neuf(octets);
+}
+static inline void h_bloc_rendre(void *p, size_t octets) {
+  size_t k = (octets + 15) / 16;
+  *(void **)p = h_libres[k - 1];
+  h_libres[k - 1] = p;
+}
+#else
+static inline void *h_bloc_prendre(size_t octets) { return h_bloc_neuf(octets); }
+static inline void h_bloc_rendre(void *p, size_t octets) { h_bloc_vieux(p, octets); }
+#endif
+/** De la mémoire de travail (realloc, ou malloc si p est NULL) ; pleine : le programme s'arrête, comme ailleurs. */
+void *h_memoire_agrandir(void *p, size_t octets);
+void h_memoire_rendre(void *p);
+/** Programme.c la donne quand il a des fiches à forme fixe : libère celle dont le compte est tombé à zéro. */
+extern void (*h_formes_liberer)(HObjet *o);
+/* Compilé avec -DH_COMPTER, chaque fiche à forme fixe est comptée comme les autres objets. */
+#ifdef H_COMPTER
+void h_compter_naissance(void);
+void h_compter_mort(void);
+#define H_FORME_NAISSANCE() h_compter_naissance()
+#define H_FORME_MORT() h_compter_mort()
+#else
+#define H_FORME_NAISSANCE() ((void)0)
+#define H_FORME_MORT() ((void)0)
+#endif
 
 /* ─── Le programme ────────────────────────────────────────────────────── */
 
