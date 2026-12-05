@@ -300,7 +300,7 @@ html[data-theme=clair] .cible-code{color:#5c7a00}
 /* ─── Exemples : des cartes avec une vignette aux couleurs de l'exemple ─── */
 .exemples-grille{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
 .exemple-carte{--teinte:#d7ff3a;position:relative;display:flex!important;flex-direction:column;border:1px solid var(--line);border-radius:22px;background:var(--surface);overflow:hidden}
-.ex-boutique{--teinte:#14b8a6}.ex-compteur{--teinte:#818cf8}.ex-formulaire{--teinte:#f472b6}.ex-restaurant{--teinte:#fb923c}.ex-taches{--teinte:#60a5fa}.ex-bilingue{--teinte:#fbbf24}
+.ex-boutique{--teinte:#14b8a6}.ex-compteur{--teinte:#818cf8}.ex-formulaire{--teinte:#f472b6}.ex-restaurant{--teinte:#fb923c}.ex-taches{--teinte:#60a5fa}.ex-langues{--teinte:#fbbf24}
 .exemple-vignette{position:relative;display:flex!important;flex-direction:column;justify-content:flex-end;gap:8px;min-height:150px;padding:20px;background:radial-gradient(circle at 85% 0%,color-mix(in srgb,var(--teinte) 55%,transparent),transparent 60%),linear-gradient(160deg,#141516,#0d0e0f);overflow:hidden}
 .exemple-vignette:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:22px 22px;mask-image:linear-gradient(180deg,#000,transparent);-webkit-mask-image:linear-gradient(180deg,#000,transparent)}
 .vignette-fichier{position:relative;margin:0;align-self:flex-start;padding:4px 9px;border-radius:7px;background:rgba(255,255,255,.08);color:#c9ccc4;font:11px 'JetBrains Mono',ui-monospace,monospace}
@@ -547,3 +547,4 @@ html[data-theme=clair] .bench-value{color:var(--text)}
 /* « Rapide, et mesuré » : le texte des cartes est centré, les trois cartes restent côte à côte jusqu'au téléphone. */
 .bench-card{text-align:center}.bench-pied{justify-content:center!important;gap:10px 28px}
 @media(min-width:640px) and (max-width:1023px){.humalis-grille.bench-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.bench-card{padding:24px 16px}}
+.ex-quiz{--teinte:#14b8a6}.ex-graphiques{--teinte:#fb923c}.ex-unites{--teinte:#a78bfa}

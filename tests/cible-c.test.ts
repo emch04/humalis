@@ -791,7 +791,7 @@ const ARBRES = programme(
 
 describe('la cible C : l’analyse des fiches à forme fixe (liste blanche)', () => {
   it('binary-trees entre dans la forme : la fiche écrite, son créateur, son lecteur et la variable qui la garde', () => {
-    const source = readFileSync(new URL('../bancs/c/arbres.humalis', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('../bancs/humalis/arbres.humalis', import.meta.url), 'utf8');
     expect(formesDe(source)).toEqual({
       formes: ['gauche:F1 droite:F1'],
       retours: { arbre: 'gauche:F1 droite:F1' },

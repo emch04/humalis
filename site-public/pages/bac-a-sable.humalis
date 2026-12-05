@@ -14,20 +14,20 @@ type compilation :
     document : texte
     messages : liste de message_compilateur
 
-utiliser texte "code_boutique" depuis "../exemples-bac/boutique.humalis"
 utiliser texte "code_compteur" depuis "../exemples-bac/compteur.humalis"
 utiliser texte "code_formulaire" depuis "../exemples-bac/formulaire.humalis"
-utiliser texte "code_restaurant" depuis "../exemples-bac/restaurant.humalis"
-utiliser texte "code_taches" depuis "../exemples-bac/taches.humalis"
-utiliser texte "code_bilingue" depuis "../exemples-bac/bilingue.humalis"
+utiliser texte "code_quiz" depuis "../exemples-bac/quiz.humalis"
+utiliser texte "code_graphiques" depuis "../exemples-bac/graphiques.humalis"
+utiliser texte "code_unites" depuis "../exemples-bac/unites.humalis"
+utiliser texte "code_langues" depuis "../exemples-bac/langues.humalis"
 
 
 page "bac_a_sable" a l'adresse "/bac-a-sable" avec filtre exemple :
     apercu :
         titre "Bac à sable" en anglais "Playground"
         description "Essaie Humalis dans ton navigateur : écris du code en français et vois le site apparaître au fil de la frappe." en anglais "Try Humalis in your browser: write code in French and watch the site appear as you type."
-    variable exemples_bac = [fiche avec id "boutique" et nom "Boutique" et nom_anglais "Shop" et code code_boutique, fiche avec id "compteur" et nom "Compteur" et nom_anglais "Counter" et code code_compteur, fiche avec id "formulaire" et nom "Formulaire" et nom_anglais "Form" et code code_formulaire, fiche avec id "restaurant" et nom "Restaurant" et nom_anglais "Restaurant" et code code_restaurant, fiche avec id "taches" et nom "Tâches" et nom_anglais "To-do list" et code code_taches, fiche avec id "bilingue" et nom "Bilingue" et nom_anglais "Bilingual" et code code_bilingue]
-    variable choisi = "boutique"
+    variable exemples_bac = [fiche avec id "compteur" et nom "Compteur" et nom_anglais "Counter" et code code_compteur, fiche avec id "formulaire" et nom "Formulaire" et nom_anglais "Form" et code code_formulaire, fiche avec id "quiz" et nom "Quiz" et nom_anglais "Quiz" et code code_quiz, fiche avec id "graphiques" et nom "Graphiques" et nom_anglais "Charts" et code code_graphiques, fiche avec id "unites" et nom "Unités" et nom_anglais "Units" et code code_unites, fiche avec id "langues" et nom "Langues" et nom_anglais "Languages" et code code_langues]
+    variable choisi = "quiz"
     variable etat = "chargement"
     variable resultat = compilation avec document "" et messages []
     ligne avec style "bac-entete" et animation montee :
@@ -66,7 +66,7 @@ page "bac_a_sable" a l'adresse "/bac-a-sable" avec filtre exemple :
                             changer etat par "indisponible"
         grille avec style "bac-panneaux" :
             colonne avec style "bac-panneau bac-editeur" :
-                champ code "Ton code Humalis" en anglais "Your Humalis code" avec valeur code_boutique et style "bac-source"
+                champ code "Ton code Humalis" en anglais "Your Humalis code" avec valeur code_quiz et style "bac-source"
             colonne avec style "bac-panneau bac-resultat" :
                 texte "Aperçu" en anglais "Preview" avec style "bac-etiquette"
                 si etat est egal a "chargement" :

@@ -12,7 +12,7 @@ page "exemples" a l'adresse "/exemples" :
             ligne avec style "install-pastilles" :
                 texte "100 % Humalis" sans traduction avec style "pastille"
                 texte "Modifiables en direct" en anglais "Editable live" avec style "pastille"
-                texte "Moins de 30 lignes" en anglais "Under 30 lines" avec style "pastille"
+                texte "Moins de 40 lignes" en anglais "Under 40 lines" avec style "pastille"
         bloc avec style "install-terminal" et animation agrandissement :
             ligne avec style "pane-top" :
                 texte "compteur.humalis" sans traduction
@@ -28,17 +28,6 @@ page "exemples" a l'adresse "/exemples" :
         colonne avec style "section-heading" :
             soustitre "Choisis, ouvre, modifie." en anglais "Pick, open, change."
         grille avec colonnes 3 et style "exemples-grille" et animation montee au defilement et en cascade :
-            bloc avec style "exemple-carte ex-boutique" et effet leve :
-                bloc avec style "exemple-vignette" :
-                    texte "boutique.humalis" sans traduction avec style "vignette-fichier"
-                    texte "pour chaque nom dans produits :" sans traduction avec style "vignette-code"
-                colonne avec style "exemple-corps" :
-                    soustitre "Boutique" en anglais "Shop" avec niveau 3
-                    texte "Une liste de produits et un bouton qui répond." en anglais "A product list and a button that answers."
-                    ligne avec style "exemple-tags" :
-                    texte "Listes" en anglais "Lists" avec style "tag"
-                    texte "Boucle" en anglais "Loop" avec style "tag"
-                    lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "boutique" et style "exemple-lien"
             bloc avec style "exemple-carte ex-compteur" et effet leve :
                 bloc avec style "exemple-vignette" :
                     texte "compteur.humalis" sans traduction avec style "vignette-fichier"
@@ -61,39 +50,50 @@ page "exemples" a l'adresse "/exemples" :
                     texte "Formulaire" en anglais "Form" avec style "tag"
                     texte "Validation" en anglais "Validation" avec style "tag"
                     lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "formulaire" et style "exemple-lien"
-            bloc avec style "exemple-carte ex-restaurant" et effet leve :
+            bloc avec style "exemple-carte ex-quiz" et effet leve :
                 bloc avec style "exemple-vignette" :
-                    texte "restaurant.humalis" sans traduction avec style "vignette-fichier"
-                    texte "couleur marque \"#9a3412\"" sans traduction avec style "vignette-code"
+                    texte "quiz.humalis" sans traduction avec style "vignette-fichier"
+                    texte "si c est egal a actuelle.bonne :" sans traduction avec style "vignette-code"
                 colonne avec style "exemple-corps" :
-                    soustitre "Restaurant" en anglais "Restaurant" avec niveau 3
-                    texte "Un thème à ses couleurs, une grille de plats." en anglais "A theme in its own colours, a grid of dishes."
+                    soustitre "Petit quiz" en anglais "Little quiz" avec niveau 3
+                    texte "Trois questions, des réponses à choisir, un score et un message à chaque réponse." en anglais "Three questions, answers to pick, a score and a message for each answer."
                     ligne avec style "exemple-tags" :
-                    texte "Thème" en anglais "Theme" avec style "tag"
-                    texte "Grille" en anglais "Grid" avec style "tag"
-                    texte "CSS" en anglais "CSS" avec style "tag"
-                    lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "restaurant" et style "exemple-lien"
-            bloc avec style "exemple-carte ex-taches" et effet leve :
-                bloc avec style "exemple-vignette" :
-                    texte "taches.humalis" sans traduction avec style "vignette-fichier"
-                    texte "retirer t de taches" sans traduction avec style "vignette-code"
-                colonne avec style "exemple-corps" :
-                    soustitre "Liste de tâches" en anglais "To-do list" avec niveau 3
-                    texte "Ajouter, compter et retirer des éléments d’une liste." en anglais "Add, count and remove items in a list."
-                    ligne avec style "exemple-tags" :
+                    texte "Conditions" en anglais "Conditions" avec style "tag"
                     texte "Listes" en anglais "Lists" avec style "tag"
-                    texte "Calcul" en anglais "Count" avec style "tag"
-                    lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "taches" et style "exemple-lien"
-            bloc avec style "exemple-carte ex-bilingue" et effet leve :
+                    texte "Messages" en anglais "Messages" avec style "tag"
+                    lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "quiz" et style "exemple-lien"
+            bloc avec style "exemple-carte ex-graphiques" et effet leve :
                 bloc avec style "exemple-vignette" :
-                    texte "bilingue.humalis" sans traduction avec style "vignette-fichier"
-                    texte "titre \"Bienvenue\" en anglais \"Welcome\"" sans traduction avec style "vignette-code"
+                    texte "graphiques.humalis" sans traduction avec style "vignette-fichier"
+                    texte "graphique en barres mois" sans traduction avec style "vignette-code"
                 colonne avec style "exemple-corps" :
-                    soustitre "Site bilingue" en anglais "Bilingual site" avec niveau 3
-                    texte "Un site en français et en anglais, avec le sélecteur de langue." en anglais "A site in French and English, with the language switcher."
+                    soustitre "Graphiques" en anglais "Charts" avec niveau 3
+                    texte "Des barres et une courbe, un total calculé, une donnée ajoutée d’un clic." en anglais "Bars and a line, a computed total, data added with one click."
+                    ligne avec style "exemple-tags" :
+                    texte "Graphiques" en anglais "Charts" avec style "tag"
+                    texte "Calcul" en anglais "Totals" avec style "tag"
+                    lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "graphiques" et style "exemple-lien"
+            bloc avec style "exemple-carte ex-unites" et effet leve :
+                bloc avec style "exemple-vignette" :
+                    texte "unites.humalis" sans traduction avec style "vignette-fichier"
+                    texte "calcul vitesse = distance / duree" sans traduction avec style "vignette-code"
+                colonne avec style "exemple-corps" :
+                    soustitre "Unités de mesure" en anglais "Units of measure" avec niveau 3
+                    texte "Une distance et une durée donnent une vitesse, convertie en km/h par le compilateur." en anglais "A distance and a duration give a speed, converted to km/h by the compiler."
+                    ligne avec style "exemple-tags" :
+                    texte "Unités" en anglais "Units" avec style "tag"
+                    texte "Champs" en anglais "Fields" avec style "tag"
+                    lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "unites" et style "exemple-lien"
+            bloc avec style "exemple-carte ex-langues" et effet leve :
+                bloc avec style "exemple-vignette" :
+                    texte "langues.humalis" sans traduction avec style "vignette-fichier"
+                    texte "langues : francais, anglais, espagnol, portugais" sans traduction avec style "vignette-code"
+                colonne avec style "exemple-corps" :
+                    soustitre "Plusieurs langues" en anglais "Several languages" avec niveau 3
+                    texte "Un site en français, anglais, espagnol et portugais, avec le sélecteur de langue et des dates dans chaque langue." en anglais "A site in French, English, Spanish and Portuguese, with the language switcher and dates in each language."
                     ligne avec style "exemple-tags" :
                     texte "Langues" en anglais "Languages" avec style "tag"
-                    lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "bilingue" et style "exemple-lien"
+                    lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "langues" et style "exemple-lien"
     # --- Les applications complètes : écrit par scripts/exemples-site.mjs, ne pas modifier à la main. ---
     bloc avec style "install-section" :
         colonne avec style "section-heading" :

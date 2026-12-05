@@ -68,6 +68,13 @@ describe('compilerEnDocument', () => {
     expect(document).toContain('[...minuteriesEnCours]');
   });
 
+  it('ce que le site statique refuse (un jeu) est dit, avec sa ligne, au lieu d’un aperçu vide', () => {
+    const jeu = ['page "jeu" :', '    variable x = 0', '    scene "terrain" de 400 par 300 avec description "Un point" :', '        cercle a x, 150 de rayon 10 avec couleur rouge', '    a chaque image :', '        changer x par x + 60 * ecart', ''].join('\n');
+    const { document, messages } = compilerEnDocument(jeu);
+    expect(document).toBe('');
+    expect(messages.some((m) => m.erreur && m.ligne === 1 && /jeu/.test(m.texte))).toBe(true);
+  });
+
   it('un programme vide ou une erreur de syntaxe donne un message, jamais une exception', () => {
     expect(() => compilerEnDocument('')).not.toThrow();
     const { messages } = compilerEnDocument('page "a"\n');

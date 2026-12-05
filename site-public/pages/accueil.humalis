@@ -167,13 +167,13 @@ page "accueil" :
                     texte "Six exemples à ouvrir" en anglais "Six examples to open" avec style "mini-title"
                     grille avec colonnes 2 et style "mini-gallery" :
                         bloc avec style "mini-tile" :
-                            texte "Boutique" en anglais "Shop"
+                            texte "Quiz" en anglais "Quiz"
                         bloc avec style "mini-tile" :
                             texte "Compteur" en anglais "Counter"
                         bloc avec style "mini-tile" :
                             texte "Formulaire" en anglais "Form"
                         bloc avec style "mini-tile" :
-                            texte "Restaurant" en anglais "Restaurant"
+                            texte "Graphiques" en anglais "Charts"
                 soustitre "Exemples" en anglais "Examples" avec niveau 3
                 texte "Des projets complets, à ouvrir et à modifier." en anglais "Complete projects to open and change."
                 lien "Voir les exemples →" en anglais "See the examples →" vers "exemples"

@@ -1,0 +1,22 @@
+theme :
+    couleur marque "#2563eb"
+    mode clair
+
+style :
+    body { background: #eff6ff; }
+    .tableau { max-width: 720px; margin: 2rem auto; padding: 1.5rem; background: #fff; border-radius: 1.25rem; box-shadow: 0 12px 32px rgb(37 99 235 / 0.12); }
+
+page "ventes" :
+    variable mois = [fiche avec nom "Janvier" et ventes 1200 et achats 900, fiche avec nom "Février" et ventes 1800 et achats 1100, fiche avec nom "Mars" et ventes 1500 et achats 950, fiche avec nom "Avril" et ventes 2100 et achats 1300]
+    calcul total = somme de mois.ventes
+    bloc avec style "tableau" :
+        titre "Les ventes depuis janvier"
+        texte "Total des ventes : {total} €"
+        graphique en barres mois avec etiquette nom et description "Les ventes dépassent les achats chaque mois, avec un pic en avril." :
+            serie "Ventes" valeur ventes en euros avec couleur bleu
+            serie "Achats" valeur achats en euros avec couleur orange
+        graphique en courbe mois avec etiquette nom et valeur ventes en euros et description "Les ventes montent de janvier à avril, avec un creux en mars."
+        bouton "Ajouter mai"
+    quand l'utilisateur clique sur "Ajouter mai" :
+        si nombre de mois est inferieur a 5 :
+            ajouter fiche avec nom "Mai" et ventes 2400 et achats 1500 a mois

@@ -5,7 +5,8 @@
  * le résultat d'un programme.
  */
 import { compiler } from './compilateur.js';
-import { genererProjetStatique } from './cibles/statique/projet.js';
+import { genererProjetStatique, verifierPourLeStatique } from './cibles/statique/projet.js';
+import { verifierSourcesPourLaCible, verifierNavigationPourLaCible, verifierFichiersPourLaCible, verifierAdresseParLangue } from './cibles/sources.js';
 
 /** Un message du compilateur : sa ligne (0 sans ligne), son texte, et vrai si c'est une erreur. */
 export interface MessageCompilateur {
@@ -29,8 +30,14 @@ export function compilerEnDocument(source: string, options: { nom?: string } = {
     const resultat = compiler(source);
     messages = resultat.diagnostics.map((d) => ({ ligne: d.ligne ?? 0, texte: d.message, erreur: d.gravite === 'erreur' }));
     if (!resultat.application || messages.some((m) => m.erreur)) return { document: '', messages };
+    // Ce que le site statique refuse (un jeu, un module, un secret…) : les mêmes contrôles que « humalis compile
+    // --cible statique », dits avec leur ligne, au lieu d'un aperçu vide.
+    const application = resultat.application;
+    const refus = [...verifierAdresseParLangue(application, 'statique'), ...verifierPourLeStatique(application), ...verifierSourcesPourLaCible(application, 'statique'), ...verifierNavigationPourLaCible(application, 'statique'), ...verifierFichiersPourLaCible(application, 'statique')];
+    messages = [...messages, ...refus.map((d) => ({ ligne: d.ligne ?? 0, texte: d.message, erreur: d.gravite === 'erreur' }))];
+    if (messages.some((m) => m.erreur)) return { document: '', messages };
     const nom = options.nom ?? 'apercu';
-    const fichiers = genererProjetStatique(resultat.application, { nom, source: `${nom}.humalis` });
+    const fichiers = genererProjetStatique(application, { nom, source: `${nom}.humalis` });
     let html = fichiers.get('index.html') ?? '';
     // Les feuilles de style : recopiées dans la page (« </style » ne la referme pas).
     html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (_lien, chemin: string) => `<style>${(fichiers.get(chemin) ?? '').replace(/<\/style/gi, '<\\/style')}</style>`);
