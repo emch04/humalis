@@ -41,6 +41,7 @@ TAILLES = [100_000, 1_000_000, 10_000_000]
 FIB_N = 30 if RAPIDE else 35
 ARBRES_N = 12 if RAPIDE else 16
 SPECTRAL_N = 200 if RAPIDE else 1000
+EXEMPLAIRES = int(os.environ.get("BANCS_EXEMPLAIRES", "4"))
 
 
 def dire(texte):
@@ -425,6 +426,16 @@ def attendre(adresse, processus, limite=30.0):
     raise RuntimeError(f"{adresse} ne répond pas")
 
 
+def memoire_arbre(pid):
+    """La mémoire d'un serveur et de ses exemplaires (les processus qu'il a lancés)."""
+    total = memoire_processus(pid) or 0
+    enfants = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout.split()
+    for enfant in enfants:
+        if enfant.isdigit():
+            total += memoire_arbre(int(enfant)) or 0
+    return total or None
+
+
 def memoire_processus(pid):
     texte = sortie(["ps", "-o", "rss=", "-p", str(pid)])
     return int(texte) * 1024 if texte.isdigit() else None
@@ -473,17 +484,28 @@ def banc_http():
         "Humalis (mémoire, limite de débit levée)": ([NODE, "--enable-source-maps", "dist/src/demarrer.js"], humalis, {"JWT_SECRET": secret, "NODE_ENV": "production", "HUMALIS_ECOUTE": "127.0.0.1", "HUMALIS_LIMITE_API": "1000000000"}),
         "Humalis (SQLite, limite de débit levée)": ([NODE, "--enable-source-maps", "dist/src/demarrer.js"], humalis, {"JWT_SECRET": secret, "NODE_ENV": "production", "HUMALIS_ECOUTE": "127.0.0.1", "HUMALIS_LIMITE_API": "1000000000", "HUMALIS_BASE": str(base_sqlite)}),
         "JavaScript (Express 5 seul)": ([NODE, ICI / "http/js/express.mjs"], ICI, {"EXPRESS_DE": str(humalis), "NODE_ENV": "production"}),
+        # À armes égales : Express 5 avec la même pile de sécurité que le serveur Humalis (pack saas-kit).
+        "JavaScript (Express 5 + sécurité saas-kit)": ([NODE, ICI / "http/js/express-securite.mjs"], ICI, {"EXPRESS_DE": str(humalis), "NODE_ENV": "production", "JWT_SECRET": secret}),
         "JavaScript (node:http)": ([NODE, ICI / "http/js/node-http.mjs"], ICI, {}),
         "Python (http.server)": ([PYTHON, ICI / "http/python/serveur.py"], ICI, {}),
     }
+    # Plusieurs exemplaires (module cluster) : Go emploie déjà tous les cœurs, Node un seul par processus.
+    grappe = [NODE, ICI / "http/js/grappe.mjs"]
+    n = str(EXEMPLAIRES)
+    serveurs[f"Humalis (mémoire, limite de débit levée) × {n}"] = (grappe + [humalis / "dist/src/demarrer.js", humalis], ICI, {"JWT_SECRET": secret, "NODE_ENV": "production", "HUMALIS_ECOUTE": "127.0.0.1", "HUMALIS_LIMITE_API": "1000000000", "EXEMPLAIRES": n}, 100)
+    serveurs[f"JavaScript (Express 5 + sécurité saas-kit) × {n}"] = (grappe + [ICI / "http/js/express-securite.mjs"], ICI, {"EXPRESS_DE": str(humalis), "NODE_ENV": "production", "JWT_SECRET": secret, "EXEMPLAIRES": n}, 100)
+    serveurs[f"JavaScript (Express 5 seul) × {n}"] = (grappe + [ICI / "http/js/express.mjs"], ICI, {"EXPRESS_DE": str(humalis), "NODE_ENV": "production", "EXEMPLAIRES": n}, 100)
+    serveurs[f"JavaScript (node:http) × {n}"] = (grappe + [ICI / "http/js/node-http.mjs"], ICI, {"EXEMPLAIRES": n}, 100)
     if GO:
         binaire = CONSTRUIT / "go-serveur"
         subprocess.run([GO, "build", "-o", binaire, ICI / "http/go/serveur.go"], check=True, env=ENV_GO)
         serveurs["Go (net/http)"] = ([binaire], ICI, {})
+        serveurs["Go (net/http), 100 connexions"] = ([binaire], ICI, {}, 100)
     resultats = {}
     port = 3150
     duree = 5 if RAPIDE else 10
-    for nom, (commande, dossier, env) in serveurs.items():
+    for nom, (commande, dossier, env, *reste) in serveurs.items():
+        connexions = reste[0] if reste else 50
         port += 1
         if base_sqlite.exists():
             base_sqlite.unlink()
@@ -492,10 +514,10 @@ def banc_http():
         adresse = f"http://127.0.0.1:{port}/api/messages"
         try:
             demarrage, corps = attendre(adresse, processus)
-            memoire_repos = memoire_processus(processus.pid)
-            charge(adresse, 2)  # mise en route (le JIT de V8, les caches)
-            r = charge(adresse, duree)
-            r.update({"demarrage_s": demarrage, "corps": corps, "memoire_repos_octets": memoire_repos, "memoire_apres_charge_octets": memoire_processus(processus.pid)})
+            memoire_repos = memoire_arbre(processus.pid)
+            charge(adresse, 2, connexions)  # mise en route (le JIT de V8, les caches)
+            r = charge(adresse, duree, connexions)
+            r.update({"demarrage_s": demarrage, "corps": corps, "memoire_repos_octets": memoire_repos, "memoire_apres_charge_octets": memoire_arbre(processus.pid)})
             resultats[nom] = r
         finally:
             processus.send_signal(signal.SIGTERM)
@@ -572,7 +594,7 @@ def ecrire_markdown(r):
         lignes.append("")
     if "http" in r and "absent" not in r["http"]:
         outil = next(iter(r["http"].values())).get("outil", "autocannon")
-        lignes += [f"## Serveur HTTP (GET /api/messages, 50 connexions, {outil})", "", "| Serveur | Requêtes/s | Latence moyenne (ms) | p99 (ms) | Réponses non 2xx | Démarrage (ms) | Mémoire au repos (Mo) | Après la charge (Mo) |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+        lignes += [f"## Serveur HTTP (GET /api/messages, 50 connexions, {outil})", "", f"À armes égales : « Express 5 + sécurité saas-kit » a la même pile de sécurité que le serveur Humalis ; « × {EXEMPLAIRES} » : {EXEMPLAIRES} exemplaires (module cluster) et 100 connexions, Go emploie déjà tous les cœurs. La mémoire compte tous les exemplaires.", "", "| Serveur | Requêtes/s | Latence moyenne (ms) | p99 (ms) | Réponses non 2xx | Démarrage (ms) | Mémoire au repos (Mo) | Après la charge (Mo) |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
         for nom, e in sorted(r["http"].items(), key=lambda x: -x[1]["requetes_par_s"]):
             lignes.append(f"| {nom} | {nb(e['requetes_par_s'], 0)} | {nb(e['latence_ms']['moyenne'], 2)} | {nb(e['latence_ms']['p99'], 2)} | {nb(e['reponses_autres'], 0)} | {ms(e['demarrage_s'])} | {mo(e['memoire_repos_octets'])} | {mo(e['memoire_apres_charge_octets'])} |")
         lignes.append("")
