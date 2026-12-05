@@ -1,26 +1,29 @@
-# Pourquoi Humalis : à qui il s'adresse, ce qu'il fait mieux, et ses limites, dites franchement.
+# Pourquoi Humalis : un langage généraliste, à qui il s'adresse, ce qu'il fait mieux, et ses limites, dites franchement.
 
 page "pourquoi" a l'adresse "/pourquoi" :
     apercu :
         titre "Pourquoi Humalis" en anglais "Why Humalis"
-        description "Pourquoi Humalis : un langage en français, un seul fichier pour des applications natives sur chaque plateforme, et ses limites dites franchement." en anglais "Why Humalis: a language in French, one file for native apps on every platform, and its limits stated plainly."
+        description "Pourquoi Humalis : un langage généraliste en français, du code natif et rapide sur chaque plateforme, et ses limites dites franchement." en anglais "Why Humalis: a general-purpose language in French, fast native code on every platform, and its limits stated plainly."
     bloc avec style "page-intro" :
         titre "Pourquoi Humalis ?" en anglais "Why Humalis?"
-        texte "Aujourd’hui, faire une application demande plusieurs langages, plusieurs outils et souvent plusieurs équipes : une pour le site, une pour l’iPhone, une pour Android, une pour le serveur. Humalis part d’une autre idée : décrire ton application en phrases, une seule fois, et laisser le compilateur faire le reste." en anglais "Today, building an app takes several languages, several tools and often several teams: one for the website, one for the iPhone, one for Android, one for the server. Humalis starts from another idea: describe your app in sentences, once, and let the compiler do the rest."
+        texte "Aujourd’hui, chaque projet demande son langage : JavaScript pour le site, Swift pour l’iPhone, Kotlin pour Android, C# pour Windows, C pour une carte électronique, C++ pour un jeu. Humalis part d’une autre idée : un seul langage, en phrases claires, pour tout programmer, et un compilateur qui produit pour chaque plateforme le code natif qu’elle attend." en anglais "Today, every project needs its own language: JavaScript for the website, Swift for the iPhone, Kotlin for Android, C# for Windows, C for a microcontroller, C++ for a game. Humalis starts from another idea: one language, in clear sentences, to program anything, and a compiler that gives each platform the native code it expects."
     grille avec colonnes 3 et style "page-section legal-resume" et animation montee au defilement et en cascade :
         bloc avec style "legal-point" et effet leve :
             soustitre "Écrire comme on parle" en anglais "Write the way you speak"
             texte "`bouton "Commander"`, `si panier est vide :`, `seul admin peut modifier produit` : chaque ligne dit ce que fait l’application, en français." en anglais "`bouton "Commander"`, `si panier est vide :`, `seul admin peut modifier produit`: each line says what the app does, in French."
         bloc avec style "legal-point" et effet leve :
             soustitre "Une fois, partout, en natif" en anglais "Once, everywhere, natively"
-            texte "Le même fichier devient un site, une application SwiftUI pour iPhone, iPad et Mac, une application Kotlin pour Android, une application C# pour Windows, et son serveur." en anglais "The same file becomes a website, a SwiftUI app for iPhone, iPad and Mac, a Kotlin app for Android, a C# app for Windows, and its server."
+            texte "Le même langage devient un site, une application SwiftUI, Kotlin ou C#, un serveur, un jeu, un programme en C, le micrologiciel d’une carte ESP32 ou un robot ROS 2." en anglais "The same language becomes a website, a SwiftUI, Kotlin or C# app, a server, a game, a C program, ESP32 firmware or a ROS 2 robot."
         bloc avec style "legal-point" et effet leve :
             soustitre "Le reste est compris" en anglais "The rest is included"
-            texte "Comptes, droits, données, discussions, appels, réunions, médias, données hors ligne : ce qui prend des semaines ailleurs tient en quelques lignes." en anglais "Accounts, permissions, data, chats, calls, meetings, media, offline data: what takes weeks elsewhere fits in a few lines."
+            texte "Comptes, droits, paiements, appels vidéo, physique et rendu 3D, fichiers et archives, capteurs et moteurs : ce qui prend des semaines ailleurs tient en quelques lignes." en anglais "Accounts, permissions, payments, video calls, physics and 3D rendering, files and archives, sensors and motors: what takes weeks elsewhere fits in a few lines."
     grille avec colonnes 2 et style "page-section legal" et animation montee au defilement et en cascade :
         bloc avec style "legal-bloc" :
             soustitre "À qui il s’adresse" en anglais "Who it is for"
             liste :
+                texte "Aux développeurs qui veulent un seul langage, du serveur au code machine, avec des programmes aussi rapides qu’en C." en anglais "Developers who want one language, from the server to machine code, with programs as fast as C."
+                texte "Aux créateurs de jeux, en 2D comme en 3D, sur ordinateur, téléphone et navigateur." en anglais "Game makers, in 2D as in 3D, on computers, phones and browsers."
+                texte "Aux bricoleurs, aux roboticiens et aux chercheurs : cartes électroniques, robots, calculs et mesures." en anglais "Makers, roboticists and researchers: microcontrollers, robots, computing and measurements."
                 texte "Aux entreprises, petites ou grandes, qui veulent leurs outils internes et leurs applications pour leurs clients sur chaque plateforme, avec une seule équipe et la sécurité par défaut." en anglais "Companies, small or large, that want their internal tools and their customer apps on every platform, with a single team and security by default."
                 texte "Aux indépendants et aux petites équipes qui veulent une vraie application sur chaque plateforme, sans une équipe par plateforme." en anglais "Freelancers and small teams who want a real app on every platform, without one team per platform."
                 texte "Aux personnes qui apprennent à programmer, et qui comprennent chaque mot qu’elles écrivent." en anglais "People learning to code, who understand every word they write."
@@ -30,13 +33,13 @@ page "pourquoi" a l'adresse "/pourquoi" :
             liste :
                 texte "Des erreurs en français, avec la ligne et une piste pour corriger, avant même de lancer quoi que ce soit." en anglais "Errors in plain words, with the line and a hint to fix them, before anything runs."
                 texte "La sécurité par défaut : le serveur vérifie chaque droit, et les clés secrètes ne quittent jamais le serveur." en anglais "Security by default: the server checks every permission, and secret keys never leave the server."
-                texte "De vraies applications natives, pas un site dans une coquille : chaque plateforme reçoit le code qu’elle attend." en anglais "Real native apps, not a website in a shell: each platform gets the code it expects."
-                texte "Jamais bloqué : ce que le langage ne sait pas encore faire s’écrit en Swift, en Kotlin ou en C#, à côté." en anglais "Never stuck: what the language cannot do yet is written in Swift, Kotlin or C#, alongside."
+                texte "Du vrai code natif, pas un site dans une coquille : chaque plateforme reçoit le code qu’elle attend. Compilé en C, Humalis devance Rust, C++ et Go sur plusieurs bancs." en anglais "Real native code, not a website in a shell: each platform gets the code it expects. Compiled to C, Humalis beats Rust, C++ and Go on several benchmarks."
+                texte "Jamais bloqué : ce que le langage ne sait pas encore faire s’écrit en Swift, en Kotlin, en C# ou en C, à côté." en anglais "Never stuck: what the language cannot do yet is written in Swift, Kotlin, C# or C, alongside."
         bloc avec style "legal-bloc" :
             soustitre "Ses limites, dites franchement" en anglais "Its limits, stated plainly"
             liste :
                 texte "Le code s’écrit en français : `page`, `titre`, `bouton`. Les textes de ton application, eux, s’écrivent dans la langue de ton choix. La traduction intégrée, avec ses dates, ses nombres et ses messages déjà traduits, couvre plusieurs langues, dont l’anglais et l’espagnol." en anglais "The code is written in French: `page`, `titre`, `bouton`. Your app’s texts are written in whatever language you choose. Built-in translation, with its dates, numbers and messages already translated, covers several languages, including English and Spanish."
-                texte "Il est fait pour les applications : écrans, données, comptes, échanges. Pas pour un jeu 3D ou du calcul scientifique." en anglais "It is made for apps: screens, data, accounts, conversations. Not for a 3D game or scientific computing."
+                texte "Les consoles de jeu ne sont pas encore des cibles. Et sur certains bancs, comme le tri ou la récursion, C++, Rust et Go restent devant." en anglais "Game consoles are not targets yet. And on some benchmarks, such as sorting or recursion, C++, Rust and Go are still ahead."
     ligne avec style "page-section pourquoi-actions" :
         lien "Essayer maintenant →" en anglais "Try it now →" vers "bac_a_sable" avec style "button button-primary"
         lien "Voir les exemples" en anglais "See the examples" vers "exemples" avec style "button button-secondary"

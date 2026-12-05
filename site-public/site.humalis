@@ -22,12 +22,12 @@ site :
     nom "Humalis"
     logo "./logo.png"
     image "./partage.png"
-    description "Humalis, le langage en français qui transforme un seul fichier en applications web, mobile, bureau, site statique et serveur."
+    description "Humalis, le langage en français qui fait d’un seul fichier des sites, des applications, des serveurs, des jeux, des programmes et le micrologiciel des objets connectés."
 
 traductions anglais :
     "Humalis" : "Humalis"
-    "Écris ton application comme une phrase avec Humalis : découvre le langage, ses plateformes natives et ses possibilités." : "Write your app like a sentence with Humalis: discover the language, its native platforms and what it can do."
-    "Humalis, le langage en français qui transforme un seul fichier en applications web, mobile, bureau, site statique et serveur." : "Humalis, the French language that turns one file into web, mobile, desktop, static site and server applications."
+    "Humalis, un langage en français pour tout programmer : sites, applications, serveurs, jeux, programmes, cartes électroniques et robots." : "Humalis, a language in French to program anything: websites, apps, servers, games, programs, microcontrollers and robots."
+    "Humalis, le langage en français qui fait d’un seul fichier des sites, des applications, des serveurs, des jeux, des programmes et le micrologiciel des objets connectés." : "Humalis, the language in French that turns one file into websites, apps, servers, games, programs and firmware for connected devices."
 
 theme :
     couleur marque clair "#c1e928" sombre "#d7ff3a"
