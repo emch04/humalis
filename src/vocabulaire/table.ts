@@ -3709,7 +3709,7 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
   },
   {
     mot: "en file d'attente",
-    variantes: ['file', 'attente', 'essai', 'essais', 'creee'],
+    variantes: ['file', 'attente', 'essai', 'essais', 'quand est creee'],
     categorie: 'structure',
     concept: 'serveur.fileAttente',
     contextes: ['serveur'],
