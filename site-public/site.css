@@ -541,5 +541,6 @@ html[data-theme=clair] .bench-value{color:var(--text)}
 .page-section.bench-grid{padding-bottom:36px}.bancs-lecture{padding-bottom:28px}
 /* L'appel final de l'accueil : le bouton se centre comme le titre et le texte. */
 .final-call .call-panel{align-items:center!important}.final-call .call-panel>a{align-self:center}
-/* Sur téléphone, les cartes des domaines (« Tout programmer ») centrent leur icône et leur texte. */
-@media(max-width:700px){.feature-card{text-align:center;min-height:0}.feature-card .humalis-icone,.feature-card [class*="logo-"]{display:block;margin-left:auto;margin-right:auto}.feature-card :is(h2,h3){margin-top:22px}.feature-card p{max-width:34ch;margin-left:auto;margin-right:auto}}
+/* Les cartes des domaines (« Tout programmer ») centrent leur icône et leur texte, sur tous les écrans. */
+.feature-card{text-align:center}.feature-card .humalis-icone,.feature-card [class*="logo-"]{display:block;margin-left:auto;margin-right:auto}.feature-card :is(h2,h3){margin-top:26px}.feature-card p{max-width:34ch;margin-left:auto;margin-right:auto}
+@media(max-width:700px){.feature-card{min-height:0}.feature-card :is(h2,h3){margin-top:22px}}
