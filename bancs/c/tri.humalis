@@ -1,0 +1,86 @@
+# Le banc de tri, compilé par la cible C : les mêmes fonctions que ../tri/humalis/tri.humalis, avec un bloc
+# « programme : » qui lit le fichier binaire du banc (entiers 32 bits, poids faible d'abord, sans en-tête).
+# Usage : programme <standard|fusion|lecture> <fichier>. « lecture » lit et contrôle sans trier : le temps du tri
+# seul est celui de « standard » ou « fusion » moins celui de « lecture ».
+
+fonction tri_standard avec nombres :
+    rendre trier nombres
+
+fonction tri_fusion avec nombres :
+    variable n = nombre de nombres
+    variable source = nombres
+    variable but = liste de n fois 0
+    variable largeur = 1
+    tant que largeur est inferieur a n :
+        # Passe 1 : source → but.
+        variable debut = 1
+        tant que debut est inferieur ou egal a n :
+            variable milieu = debut + largeur
+            si milieu est superieur a n + 1 :
+                changer milieu par n + 1
+            variable fin = debut + 2 * largeur
+            si fin est superieur a n + 1 :
+                changer fin par n + 1
+            variable i = debut
+            variable j = milieu
+            variable k = debut
+            tant que k est inferieur a fin :
+                si j est superieur ou egal a fin ou (i est inferieur a milieu et element i de source est inferieur ou egal a element j de source) :
+                    changer element k de but par element i de source
+                    changer i par i + 1
+                sinon :
+                    changer element k de but par element j de source
+                    changer j par j + 1
+                changer k par k + 1
+            changer debut par fin
+        changer largeur par largeur * 2
+        si largeur est superieur ou egal a n :
+            rendre but
+        # Passe 2 : but → source.
+        changer debut par 1
+        tant que debut est inferieur ou egal a n :
+            variable milieu = debut + largeur
+            si milieu est superieur a n + 1 :
+                changer milieu par n + 1
+            variable fin = debut + 2 * largeur
+            si fin est superieur a n + 1 :
+                changer fin par n + 1
+            variable i = debut
+            variable j = milieu
+            variable k = debut
+            tant que k est inferieur a fin :
+                si j est superieur ou egal a fin ou (i est inferieur a milieu et element i de but est inferieur ou egal a element j de but) :
+                    changer element k de source par element i de but
+                    changer i par i + 1
+                sinon :
+                    changer element k de source par element j de but
+                    changer j par j + 1
+                changer k par k + 1
+            changer debut par fin
+        changer largeur par largeur * 2
+    rendre source
+
+fonction lire_entiers avec brut :
+    variable n = quotient de nombre de brut par 4
+    variable nombres = liste de n fois 0
+    pour chaque i de 1 a n :
+        changer element i de nombres par entier de brut 4 * i - 3 a 4 * i, poids faible d'abord
+    rendre nombres
+
+fonction somme_de_controle avec nombres :
+    variable somme = 0
+    pour chaque i de 1 a nombre de nombres :
+        variable suivant = somme * 31 + element i de nombres
+        calcul reste_ici = reste de suivant par 1000000007
+        changer somme par reste_ici
+    rendre somme
+
+programme :
+    variable sorte = element 1 de arguments
+    lire les octets du fichier element 2 de arguments dans brut
+    variable nombres = lire_entiers(brut)
+    si sorte est egal a "fusion" :
+        changer nombres par tri_fusion(nombres)
+    si sorte est egal a "standard" :
+        changer nombres par tri_standard(nombres)
+    afficher "n={nombre de nombres} somme={somme_de_controle(nombres)}"

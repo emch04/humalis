@@ -187,8 +187,8 @@ SOURCES = {
     "spectral": {"Humalis": "spectral/humalis/spectral.humalis", "JavaScript": "spectral/js/spectral.mjs", "Python": "spectral/python/spectral.py", "Rust": "spectral/rust/spectral.rs", "Go": "spectral/go/spectral.go", "C++": "spectral/cpp/spectral.cpp"},
     "bonjour": {"Humalis": "bonjour/humalis/bonjour.humalis", "JavaScript": "bonjour/js/bonjour.mjs", "Python": "bonjour/python/bonjour.py", "Rust": "bonjour/rust/bonjour.rs", "Go": "bonjour/go/bonjour.go", "C++": "bonjour/cpp/bonjour.cpp"},
 }
-# La cible C : les mêmes fonctions, compilées en code machine (le tri n'y est pas : il lit un fichier binaire).
-for _banc in ("fib", "arbres", "spectral", "bonjour"):
+# La cible C : les mêmes fonctions, compilées en code machine (le tri lit le fichier binaire du banc avec « lire les octets »).
+for _banc in ("tri", "fib", "arbres", "spectral", "bonjour"):
     SOURCES[_banc]["Humalis (C)"] = f"c/{_banc}.humalis"
 
 
@@ -321,13 +321,34 @@ def banc_tri():
             sommes = set()
             for langage, commande in liste.items():
                 dire(f"  tri {sorte} {n:,} : {langage}".replace(",", " "))
-                r = mesurer(commande, passages_tri(n, langage, sorte), "tri_ms")
-                r["somme"] = champ(r["sortie"], "somme")
+                if langage == "Humalis (C)":
+                    r = tri_c_estime(commande, fichier, passages_tri(n, langage, sorte))
+                else:
+                    r = mesurer(commande, passages_tri(n, langage, sorte), "tri_ms")
+                    r["somme"] = champ(r["sortie"], "somme")
                 sommes.add(r["somme"])
                 resultats.setdefault(sorte, {}).setdefault(str(n), {})[langage] = r
             if len(sommes) != 1:
                 raise RuntimeError(f"les sommes de contrôle diffèrent pour le tri {sorte} de {n} : {sommes}")
     return resultats
+
+
+def nombre_ecrit(texte, nom):
+    """Un nombre qu'Humalis écrit à la française (« 145 544 667 ») : les espaces entre les chiffres retirés."""
+    trouve = re.search(rf"{nom}=([0-9][0-9 \u00a0\u202f]*)", texte)
+    return float(re.sub(r"[ \u00a0\u202f]", "", trouve.group(1))) if trouve else None
+
+
+def tri_c_estime(commande, fichier, passages):
+    """Le tri de la cible C : le programme lit, trie et contrôle ; « lecture » lit et contrôle sans trier. Le temps
+    du tri seul est estimé par la différence des deux médianes (les autres langages le mesurent eux-mêmes)."""
+    lecture = mesurer([commande[0], "lecture", fichier], passages)
+    r = mesurer(commande, passages)
+    t, l = r["total_s"], lecture["total_s"]["mediane"]
+    r["calcul_ms"] = {k: (max((v - l) * 1000, 0.0) if k in ("mediane", "min", "max") else (v * 1000 if k == "ecart_type" else v)) for k, v in t.items()}
+    r["calcul_estime"] = True
+    r["somme"] = nombre_ecrit(r["sortie"], "somme")
+    return r
 
 
 def banc_fib():
@@ -518,12 +539,12 @@ def ecrire_markdown(r):
         lignes.append("")
     if "tri" in r:
         for sorte, titre in [("standard", "Tri tout fait du langage"), ("fusion", "Même tri fusion écrit à la main")]:
-            lignes += [f"## {titre}", "", "Temps du tri seul (mesuré par le programme), temps total du processus (lecture du fichier et démarrage compris), mémoire maximale.", ""]
+            lignes += [f"## {titre}", "", "Temps du tri seul (mesuré par le programme ; \\* pour Humalis (C) : temps total moins celui du même programme qui lit sans trier), temps total du processus (lecture du fichier et démarrage compris), mémoire maximale.", ""]
             lignes += ["| Éléments | Langage | Tri (ms, médiane ± écart) | Total (ms, médiane) | Mémoire max (Mo) | Passages |", "|---:|---|---:|---:|---:|---:|"]
             for n, langages in r["tri"][sorte].items():
                 for langage, e in sorted(langages.items(), key=lambda x: x[1]["calcul_ms"]["mediane"]):
                     c = e["calcul_ms"]
-                    lignes.append(f"| {nb(int(n), 0)} | {langage} | {nb(c['mediane'])} ± {nb(c['ecart_type'])} | {ms(e['total_s']['mediane'])} | {mo(e['memoire_max_octets'])} | {c['passages']} |")
+                    lignes.append(f"| {nb(int(n), 0)} | {langage} | {nb(c['mediane'])}{' *' if e.get('calcul_estime') else ''} ± {nb(c['ecart_type'])} | {ms(e['total_s']['mediane'])} | {mo(e['memoire_max_octets'])} | {c['passages']} |")
             lignes.append("")
     if "fib" in r:
         lignes += [f"## Fibonacci récursif ({r['fib_n']})", "", "| Langage | Calcul (ms, médiane ± écart) | Total (ms) | Mémoire max (Mo) |", "|---|---:|---:|---:|"]
