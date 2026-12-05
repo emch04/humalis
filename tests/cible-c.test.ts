@@ -416,6 +416,27 @@ describe.skipIf(!ccPresent)('la cible C : le code produit', () => {
     expect(r.sortie).toBe('22.75\n3\n[ 2, 4, 6 ]\nrattrapé\nNaN\n');
   }, 60_000);
 
+  it('« nombre de » compte les octets reçus par une fonction (le type n’y est pas connu)', () => {
+    // Défaut trouvé en écrivant le banc de tri en C : h_nombre_de ne connaissait pas les octets et rendait rien (0).
+    const source = programme(
+      'fonction taille avec brut :',
+      '>rendre nombre de brut',
+      '',
+      'fonction lire_entiers avec brut :',
+      '>variable n = quotient de nombre de brut par 4',
+      '>variable nombres = liste de n fois 0',
+      '>pour chaque i de 1 a n :',
+      '>>changer element i de nombres par entier de brut 4 * i - 3 a 4 * i, poids faible d\'abord',
+      '>rendre nombres',
+      '',
+      'programme :',
+      '>variable brut = octets de "été !"',
+      '>afficher taille(brut)',
+      '>afficher lire_entiers(octets de "abcdefgh")',
+    );
+    expect(comparer(source, 'nombre-octets').sortie).toBe('7\n[ 1684234849, 1751606885 ]\n');
+  }, 60_000);
+
   it('un type déduit qui ne tient pas (un « rendre » d’un autre type) garde la valeur générique', () => {
     const source = programme('fonction lente avec n :', '>essayer :', '>>rendre element 5 de [1, 2]', '>si erreur :', '>>rendre "rattrapé : {raison}"', '', 'programme :', '>afficher lente(1)');
     const c = genererProgrammeC(compiler(source).application!, { nom: 'l', source: 'l.humalis' }).get('programme.c')!;

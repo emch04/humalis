@@ -357,6 +357,7 @@ HValeur h_longueur(HValeur v) {
 HValeur h_nombre_de(HValeur v) {
   if (v.genre == H_LISTE) return h_entier((int64_t)h_l(v)->nombre);
   if (v.genre == H_TEXTE) return h_entier((int64_t)h_t(v)->unites);
+  if (v.genre == H_OCTETS) return h_entier((int64_t)h_o(v)->nombre);
   if (v.genre == H_RIEN) h_erreur("« length » ne se lit pas sur rien : la valeur est vide. Vérifiez-la avant avec « si … est different de rien : ».");
   return H_RIEN_V;
 }
