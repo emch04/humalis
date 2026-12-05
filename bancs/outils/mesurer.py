@@ -36,7 +36,6 @@ DONNEES = CONSTRUIT / "donnees"
 RESULTATS = ICI / "resultats"
 RAPIDE = os.environ.get("BANCS_RAPIDE") == "1"
 SEUL = set(filter(None, os.environ.get("BANCS_SEUL", "").split(",")))
-LANCEUR = ICI / "outils" / "lanceur-humalis.mjs"
 TAILLES = [100_000, 1_000_000, 10_000_000]
 FIB_N = 30 if RAPIDE else 35
 ARBRES_N = 12 if RAPIDE else 16
@@ -66,7 +65,6 @@ GO = trouver("go", ICI / ".outils" / "go" / "bin" / "go")
 AUTOCANNON = trouver("autocannon")
 OHA = trouver("oha", ICI / ".outils" / "bin" / "oha")
 HYPERFINE = trouver("hyperfine", ICI / ".outils" / "bin" / "hyperfine")
-ROLLDOWN = DEPOT / "node_modules" / ".bin" / "rolldown"
 HUMALIS = DEPOT / "dist" / "cli.js"
 
 # Go garde son cache et ses modules sur le même disque que les bancs.
@@ -101,7 +99,6 @@ def versions():
         "Rust": sortie([RUSTC, "--version"]) if RUSTC else "absent",
         "Go": sortie([GO, "version"], env=ENV_GO) if GO else "absent",
         "C++": sortie([CLANG, "--version"]).splitlines()[0] if CLANG else "absent",
-        "rolldown": sortie([str(ROLLDOWN), "--version"]),
         "autocannon": sortie([AUTOCANNON, "--version"]).splitlines()[0] if AUTOCANNON else "absent",
         "oha": sortie([OHA, "--version"]) if OHA else "absent",
         "hyperfine": sortie([HYPERFINE, "--version"]) if HYPERFINE else "absent",
@@ -182,15 +179,17 @@ def lignes_de_code(fichier):
 
 
 SOURCES = {
-    "tri": {"Humalis": "tri/humalis/tri.humalis", "JavaScript": "tri/js/tri.mjs", "Python": "tri/python/tri.py", "Rust": "tri/rust/tri.rs", "Go": "tri/go/tri.go", "C++": "tri/cpp/tri.cpp"},
-    "fib": {"Humalis": "fib/humalis/fib.humalis", "JavaScript": "fib/js/fib.mjs", "Python": "fib/python/fib.py", "Rust": "fib/rust/fib.rs", "Go": "fib/go/fib.go", "C++": "fib/cpp/fib.cpp"},
-    "arbres": {"Humalis": "arbres/humalis/arbres.humalis", "JavaScript": "arbres/js/arbres.mjs", "Python": "arbres/python/arbres.py", "Rust": "arbres/rust/arbres.rs", "Go": "arbres/go/arbres.go", "C++": "arbres/cpp/arbres.cpp"},
-    "spectral": {"Humalis": "spectral/humalis/spectral.humalis", "JavaScript": "spectral/js/spectral.mjs", "Python": "spectral/python/spectral.py", "Rust": "spectral/rust/spectral.rs", "Go": "spectral/go/spectral.go", "C++": "spectral/cpp/spectral.cpp"},
-    "bonjour": {"Humalis": "bonjour/humalis/bonjour.humalis", "JavaScript": "bonjour/js/bonjour.mjs", "Python": "bonjour/python/bonjour.py", "Rust": "bonjour/rust/bonjour.rs", "Go": "bonjour/go/bonjour.go", "C++": "bonjour/cpp/bonjour.cpp"},
+    "tri": {"JavaScript": "tri/js/tri.mjs", "Python": "tri/python/tri.py", "Rust": "tri/rust/tri.rs", "Go": "tri/go/tri.go", "C++": "tri/cpp/tri.cpp"},
+    "fib": {"JavaScript": "fib/js/fib.mjs", "Python": "fib/python/fib.py", "Rust": "fib/rust/fib.rs", "Go": "fib/go/fib.go", "C++": "fib/cpp/fib.cpp"},
+    "arbres": {"JavaScript": "arbres/js/arbres.mjs", "Python": "arbres/python/arbres.py", "Rust": "arbres/rust/arbres.rs", "Go": "arbres/go/arbres.go", "C++": "arbres/cpp/arbres.cpp"},
+    "spectral": {"JavaScript": "spectral/js/spectral.mjs", "Python": "spectral/python/spectral.py", "Rust": "spectral/rust/spectral.rs", "Go": "spectral/go/spectral.go", "C++": "spectral/cpp/spectral.cpp"},
+    "bonjour": {"JavaScript": "bonjour/js/bonjour.mjs", "Python": "bonjour/python/bonjour.py", "Rust": "bonjour/rust/bonjour.rs", "Go": "bonjour/go/bonjour.go", "C++": "bonjour/cpp/bonjour.cpp"},
 }
-# La cible C : les mêmes fonctions, compilées en code machine (le tri lit le fichier binaire du banc avec « lire les octets »).
+# Humalis : un seul fichier par banc (humalis/), avec son bloc « programme : » qui lit ses arguments et ses données
+# (le tri lit le fichier binaire avec « lire les octets du fichier »). Il est compilé deux fois : pour Node
+# (--cible programme, la ligne « Humalis ») et en code machine (--cible c, la ligne « Humalis (C) »).
 for _banc in ("tri", "fib", "arbres", "spectral", "bonjour"):
-    SOURCES[_banc]["Humalis (C)"] = f"c/{_banc}.humalis"
+    SOURCES[_banc] = {"Humalis": f"humalis/{_banc}.humalis", **SOURCES[_banc], "Humalis (C)": f"humalis/{_banc}.humalis"}
 
 
 def compiler_tout():
@@ -204,21 +203,13 @@ def compiler_tout():
                 continue
             entree = {"source": relatif, "lignes": lignes_de_code(source), "octets_source": source.stat().st_size}
             if langage == "Humalis":
-                dossier = CONSTRUIT / f"humalis-{banc}"
-                assemble = CONSTRUIT / f"humalis-{banc}.mjs"
-                compilations, assemblages = [], []
+                dossier = CONSTRUIT / f"programme-{banc}"
+                compilations = []
                 for _ in range(fois):
                     shutil.rmtree(dossier, ignore_errors=True)
-                    compilations.append(chrono([NODE, HUMALIS, "compile", source, "--cible", "web", "--sortie", dossier]))
-                    assemblages.append(chrono([ROLLDOWN, dossier / "src" / "humalis" / "fonctions.js", "--format", "esm", "--minify", "--file", assemble]))
-                entree.update({
-                    "compilation_s": statistics.median(compilations),
-                    "assemblage_s": statistics.median(assemblages),
-                    "produit": f".construit/humalis-{banc}.mjs",
-                    "octets_produit": assemble.stat().st_size,
-                    "octets_ts_produit": (dossier / "src" / "humalis" / "fonctions.js").stat().st_size,
-                    "note": "humalis compile (cible web, moteur Humalis), puis rolldown --minify des fonctions, comme un site construit ; il faut Node pour l'exécuter",
-                })
+                    compilations.append(chrono([NODE, HUMALIS, "compile", source, "--cible", "programme", "--sortie", dossier]))
+                produit = dossier / "programme.mjs"
+                entree.update({"compilation_s": statistics.median(compilations), "produit": f".construit/programme-{banc}/programme.mjs", "octets_produit": produit.stat().st_size, "note": "humalis compile --cible programme : un seul fichier JavaScript, lancé par Node"})
             elif langage == "Humalis (C)":
                 dossier = CONSTRUIT / f"c-{banc}"
                 compilations = []
@@ -257,7 +248,7 @@ def compiler_tout():
 def commandes(banc, *args):
     """La commande de chaque langage pour un banc ; un langage sans outil est absent."""
     c = {
-        "Humalis": [NODE, LANCEUR, CONSTRUIT / f"humalis-{banc}.mjs", banc, *args],
+        "Humalis": [NODE, CONSTRUIT / f"programme-{banc}" / "programme.mjs", *args],
         "JavaScript": [NODE, ICI / SOURCES[banc]["JavaScript"], *args],
         "Python": [PYTHON, ICI / SOURCES[banc]["Python"], *args],
     }
@@ -272,23 +263,26 @@ def commandes(banc, *args):
     return c
 
 
-_DEMARRAGE_C = []
+HUMALIS_ESTIMES = ("Humalis", "Humalis (C)")
+_DEMARRAGES = {}
 
 
-def demarrage_c_ms():
-    """Le temps d'un programme C vide produit par Humalis (« Bonjour ») : retiré du total pour estimer son calcul."""
-    if not _DEMARRAGE_C:
-        commande = [CONSTRUIT / "c-bonjour" / "programme"]
+def demarrage_ms(langage):
+    """Le temps d'un programme vide produit par Humalis (« Bonjour »), pour Node ou en C : retiré du total pour
+    estimer le calcul."""
+    if langage not in _DEMARRAGES:
+        commande = commandes("bonjour")[langage]
         # Mesuré comme les passages des bancs (avec /usr/bin/time), pour retirer exactement le même coût fixe.
         lancer_mesure(commande)
-        _DEMARRAGE_C.append(statistics.median(lancer_mesure(commande)[0] for _ in range(30)) * 1000)
-    return _DEMARRAGE_C[0]
+        _DEMARRAGES[langage] = statistics.median(lancer_mesure(commande)[0] for _ in range(30)) * 1000
+    return _DEMARRAGES[langage]
 
 
-def calcul_estime(r):
-    """Un programme de la cible C écrit seulement son résultat : son calcul est estimé par son temps total moins le
-    démarrage d'un programme C vide, mesuré de la même façon ; la mesure est notée « estimé »."""
-    d = demarrage_c_ms()
+def calcul_estime(r, langage):
+    """Un programme Humalis écrit seulement son résultat : son calcul est estimé par son temps total moins le
+    démarrage d'un programme vide produit par Humalis pour la même cible, mesuré de la même façon ; la mesure est
+    notée « estimé »."""
+    d = demarrage_ms(langage)
     t = r["total_s"]
     r["calcul_ms"] = {k: (max(v * 1000 - d, 0.0) if k in ("mediane", "min", "max") else (v * 1000 if k == "ecart_type" else v)) for k, v in t.items()}
     r["calcul_estime"] = True
@@ -322,8 +316,8 @@ def banc_tri():
             sommes = set()
             for langage, commande in liste.items():
                 dire(f"  tri {sorte} {n:,} : {langage}".replace(",", " "))
-                if langage == "Humalis (C)":
-                    r = tri_c_estime(commande, fichier, passages_tri(n, langage, sorte))
+                if langage in HUMALIS_ESTIMES:
+                    r = tri_estime(commande, fichier, passages_tri(n, langage, sorte))
                 else:
                     r = mesurer(commande, passages_tri(n, langage, sorte), "tri_ms")
                     r["somme"] = champ(r["sortie"], "somme")
@@ -340,10 +334,10 @@ def nombre_ecrit(texte, nom):
     return float(re.sub(r"[ \u00a0\u202f]", "", trouve.group(1))) if trouve else None
 
 
-def tri_c_estime(commande, fichier, passages):
-    """Le tri de la cible C : le programme lit, trie et contrôle ; « lecture » lit et contrôle sans trier. Le temps
-    du tri seul est estimé par la différence des deux médianes (les autres langages le mesurent eux-mêmes)."""
-    lecture = mesurer([commande[0], "lecture", fichier], passages)
+def tri_estime(commande, fichier, passages):
+    """Le tri d'Humalis (Node ou C) : le programme lit, trie et contrôle ; « lecture » lit et contrôle sans trier. Le
+    temps du tri seul est estimé par la différence des deux médianes (les autres langages le mesurent eux-mêmes)."""
+    lecture = mesurer([*commande[:-2], "lecture", fichier], passages)
     r = mesurer(commande, passages)
     t, l = r["total_s"], lecture["total_s"]["mediane"]
     r["calcul_ms"] = {k: (max((v - l) * 1000, 0.0) if k in ("mediane", "min", "max") else (v * 1000 if k == "ecart_type" else v)) for k, v in t.items()}
@@ -356,8 +350,8 @@ def banc_fib():
     resultats = {}
     for langage, commande in commandes("fib", FIB_N).items():
         dire(f"  fib({FIB_N}) : {langage}")
-        if langage == "Humalis (C)":
-            r = calcul_estime(mesurer(commande, 3 if RAPIDE else 7))
+        if langage in HUMALIS_ESTIMES:
+            r = calcul_estime(mesurer(commande, 3 if RAPIDE else 7), langage)
             r["valeur"] = float(r["sortie"])
         else:
             r = mesurer(commande, 3 if RAPIDE else 7, "calcul_ms")
@@ -373,8 +367,8 @@ def banc_calcul(banc, argument):
     resultats = {}
     for langage, commande in commandes(banc, argument).items():
         dire(f"  {banc}({argument}) : {langage}")
-        if langage == "Humalis (C)":
-            r = calcul_estime(mesurer(commande, 3 if RAPIDE else 5))
+        if langage in HUMALIS_ESTIMES:
+            r = calcul_estime(mesurer(commande, 3 if RAPIDE else 5), langage)
             r["valeur"] = f"{float(r['sortie']):.9f}" if banc == "spectral" else r["sortie"]
         else:
             r = mesurer(commande, 3 if RAPIDE else 5, "calcul_ms")
@@ -561,7 +555,7 @@ def ecrire_markdown(r):
         lignes.append("")
     if "tri" in r:
         for sorte, titre in [("standard", "Tri tout fait du langage"), ("fusion", "Même tri fusion écrit à la main")]:
-            lignes += [f"## {titre}", "", "Temps du tri seul (mesuré par le programme ; \\* pour Humalis (C) : temps total moins celui du même programme qui lit sans trier), temps total du processus (lecture du fichier et démarrage compris), mémoire maximale.", ""]
+            lignes += [f"## {titre}", "", "Temps du tri seul (mesuré par le programme ; \\* pour Humalis et Humalis (C) : temps total moins celui du même programme qui lit sans trier), temps total du processus (lecture du fichier et démarrage compris), mémoire maximale.", ""]
             lignes += ["| Éléments | Langage | Tri (ms, médiane ± écart) | Total (ms, médiane) | Mémoire max (Mo) | Passages |", "|---:|---|---:|---:|---:|---:|"]
             for n, langages in r["tri"][sorte].items():
                 for langage, e in sorted(langages.items(), key=lambda x: x[1]["calcul_ms"]["mediane"]):
@@ -583,7 +577,7 @@ def ecrire_markdown(r):
             lignes.append(f"| {langage} | {nb(c['mediane'])}{' *' if e.get('calcul_estime') else ''} ± {nb(c['ecart_type'])} | {ms(e['total_s']['mediane'])} | {mo(e['memoire_max_octets'])} | {e['valeur']} |")
         lignes.append("")
     if any(e.get("calcul_estime") for banc in ("fib", "arbres", "spectral") for e in r.get(banc, {}).values()):
-        lignes += ["\\* Humalis (C) écrit seulement son résultat : son calcul est estimé par son temps total moins le démarrage d'un programme C vide produit par Humalis, mesuré de la même façon.", ""]
+        lignes += ["\\* Humalis et Humalis (C) écrivent seulement leur résultat : leur calcul est estimé par leur temps total moins le démarrage d'un programme vide produit par Humalis pour la même cible (Node ou C), mesuré de la même façon.", ""]
     if "demarrage" in r:
         lignes += ["## Démarrage (« Bonjour »)", "", "| Langage | Total (ms, médiane ± écart) | Min | Max | hyperfine (ms, médiane ± écart) | Mémoire max (Mo) |", "|---|---:|---:|---:|---:|---:|"]
         for langage, e in sorted(r["demarrage"].items(), key=lambda x: x[1]["total_s"]["mediane"]):

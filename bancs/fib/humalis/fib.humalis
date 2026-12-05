@@ -1,8 +1,0 @@
-# Fibonacci récursif : beaucoup d'appels de fonction, presque rien d'autre.
-fonction fib avec n :
-    si n est inferieur a 2 :
-        rendre n
-    rendre fib(n - 1) + fib(n - 2)
-
-page "accueil" :
-    titre "Fibonacci"

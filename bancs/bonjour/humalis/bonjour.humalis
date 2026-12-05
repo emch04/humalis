@@ -1,6 +1,0 @@
-# Le démarrage : un programme qui ne fait que rendre « Bonjour ».
-fonction bonjour :
-    rendre "Bonjour"
-
-page "accueil" :
-    titre "Bonjour"

@@ -1,13 +1,16 @@
-# Les bancs de calcul, compilés par la cible C de Humalis
+# Les bancs écrits en Humalis
 
-Les mêmes fonctions que `../fib`, `../arbres` et `../spectral`, avec un bloc `programme :` qui lit `n` dans les
-arguments : la cible C les compile en code machine (`humalis compile … --cible c`), comme Rust, Go et C++.
-`tri.humalis` lit le fichier binaire d'entiers du banc avec « lire les octets du fichier » et « entier de », puis trie
-de deux façons (le tri du langage et le tri fusion écrit à la main).
+Un seul fichier par banc : le calcul (les mêmes fonctions que `../fib`, `../arbres`, `../spectral` et `../tri` dans
+les autres langages), avec un bloc `programme :` qui lit ses arguments. `tri.humalis` lit le fichier binaire
+d'entiers du banc avec « lire les octets du fichier » et « entier de », puis trie de deux façons (le tri du langage
+et le tri fusion écrit à la main). Chaque fichier est compilé deux fois : en code machine (`--cible c`, la ligne
+« Humalis (C) ») et pour Node (`--cible programme`, la ligne « Humalis »).
 
 ```sh
-node dist/cli.js compile bancs/c/fib.humalis --cible c --sortie /tmp/fib-c
+node dist/cli.js compile bancs/humalis/fib.humalis --cible c --sortie /tmp/fib-c
 /tmp/fib-c/programme 35
+node dist/cli.js compile bancs/humalis/fib.humalis --cible programme --sortie /tmp/fib-node
+node /tmp/fib-node/programme.mjs 35
 ```
 
 ## Les mesures

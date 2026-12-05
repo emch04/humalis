@@ -131,14 +131,14 @@ page "accueil" :
                 texte "Rust 26 ms · Go 34 ms · C++ 34 ms" en anglais "Rust 26 ms · Go 34 ms · C++ 34 ms" avec style "bench-others"
             bloc avec style "bench-card" :
                 texte "binary-trees" sans traduction avec style "bench-name"
-                texte "75 ms" en anglais "75 ms" avec style "bench-value"
-                texte "Go 121 ms · Rust 239 ms · C++ 253 ms" en anglais "Go 121 ms · Rust 239 ms · C++ 253 ms" avec style "bench-others"
+                texte "74 ms" en anglais "74 ms" avec style "bench-value"
+                texte "Go 121 ms · Rust 234 ms · C++ 251 ms" en anglais "Go 121 ms · Rust 234 ms · C++ 251 ms" avec style "bench-others"
             bloc avec style "bench-card" :
                 texte "Démarrage" en anglais "Startup" avec style "bench-name"
                 texte "2 ms" en anglais "2 ms" avec style "bench-value"
                 texte "Autant que C++ et Rust, avec 1,5 Mo de mémoire" en anglais "As fast as C++ and Rust, with 1.5 MB of memory" avec style "bench-others"
         ligne avec style "bench-pied" :
-            texte "Mesuré sur un Apple M4, le 5 décembre 2026." en anglais "Measured on an Apple M4, December 5, 2026." avec style "bench-note"
+            texte "Mesuré le 5 décembre 2026." en anglais "Measured on December 5, 2026." avec style "bench-note"
             lien "Tous les bancs d’essai →" en anglais "All benchmarks →" vers "bancs" avec style "exemple-lien"
     bloc avec style "section errors-layout" :
         colonne avec style "section-heading" :

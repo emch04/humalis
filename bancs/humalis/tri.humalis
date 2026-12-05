@@ -1,7 +1,7 @@
-# Le banc de tri. « tri_standard » : le tri que le langage donne tout fait.
-# « tri_fusion » : le même tri fusion ascendant que dans les autres langages ;
-# chaque tour fusionne des morceaux de largeur 1, 2, 4… de « source » vers
-# « but », puis de « but » vers « source » (deux passes, sans échanger les listes).
+# Le banc de tri, compilé pour Node (--cible programme) et en C (--cible c) : le tri du langage et le tri fusion, avec un bloc
+# « programme : » qui lit le fichier binaire du banc (entiers 32 bits, poids faible d'abord, sans en-tête).
+# Usage : programme <standard|fusion|lecture> <fichier>. « lecture » lit et contrôle sans trier : le temps du tri
+# seul est celui de « standard » ou « fusion » moins celui de « lecture ».
 
 fonction tri_standard avec nombres :
     rendre trier nombres
@@ -60,5 +60,27 @@ fonction tri_fusion avec nombres :
         changer largeur par largeur * 2
     rendre source
 
-page "accueil" :
-    titre "Banc de tri"
+fonction lire_entiers avec brut :
+    variable n = quotient de nombre de brut par 4
+    variable nombres = liste de n fois 0
+    pour chaque i de 1 a n :
+        changer element i de nombres par entier de brut 4 * i - 3 a 4 * i, poids faible d'abord
+    rendre nombres
+
+fonction somme_de_controle avec nombres :
+    variable somme = 0
+    pour chaque i de 1 a nombre de nombres :
+        variable suivant = somme * 31 + element i de nombres
+        calcul reste_ici = reste de suivant par 1000000007
+        changer somme par reste_ici
+    rendre somme
+
+programme :
+    variable sorte = element 1 de arguments
+    lire les octets du fichier element 2 de arguments dans brut
+    variable nombres = lire_entiers(brut)
+    si sorte est egal a "fusion" :
+        changer nombres par tri_fusion(nombres)
+    si sorte est egal a "standard" :
+        changer nombres par tri_standard(nombres)
+    afficher "n={nombre de nombres} somme={somme_de_controle(nombres)}"

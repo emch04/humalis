@@ -539,3 +539,7 @@ html[data-theme=clair] .bench-value{color:var(--text)}
 .bancs-tableau .humalis-tableau-conteneur{border:0;margin:0}
 .bancs-tableau th,.bancs-tableau td{border-left:0;border-right:0;border-top:0;background:transparent}
 .page-section.bench-grid{padding-bottom:36px}.bancs-lecture{padding-bottom:28px}
+/* L'appel final de l'accueil : le bouton se centre comme le titre et le texte. */
+.final-call .call-panel{align-items:center!important}.final-call .call-panel>a{align-self:center}
+/* Sur téléphone, les cartes des domaines (« Tout programmer ») centrent leur icône et leur texte. */
+@media(max-width:700px){.feature-card{text-align:center;min-height:0}.feature-card .humalis-icone,.feature-card [class*="logo-"]{display:block;margin-left:auto;margin-right:auto}.feature-card :is(h2,h3){margin-top:22px}.feature-card p{max-width:34ch;margin-left:auto;margin-right:auto}}
