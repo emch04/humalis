@@ -4,11 +4,12 @@ pied avec style "site-footer" :
     ligne avec style "footer-grid" :
         colonne avec style "footer-marque" :
             lien "humalis" en anglais "humalis" vers "accueil" avec style "brand"
-            texte "Le langage de programmation qui s’écrit en français, de la page web au serveur." en anglais "The programming language you write in French, from the web page to the server."
+            texte "Le langage de programmation qui s’écrit en français, de la page web au robot." en anglais "The programming language you write in French, from the web page to the robot."
         colonne avec style "footer-col" :
             texte "Découvrir" en anglais "Discover" avec style "footer-titre"
             lien "Accueil" en anglais "Home" vers "accueil"
             lien "Pourquoi Humalis" en anglais "Why Humalis" vers "pourquoi"
+            lien "Bancs d’essai" en anglais "Benchmarks" vers "bancs"
             lien "Exemples" en anglais "Examples" vers "exemples"
             lien "Bac à sable" en anglais "Playground" vers "bac_a_sable"
         colonne avec style "footer-col" :

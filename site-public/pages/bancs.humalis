@@ -1,0 +1,129 @@
+# Les bancs d'essai : les mêmes programmes en Humalis, C++, Rust, Go, JavaScript et Python, mesurés sur la même
+# machine. Les chiffres viennent de la série complète du 5 décembre 2026 (bancs/resultats/resultats.md du dépôt).
+
+page "bancs" a l'adresse "/bancs" :
+    apercu :
+        titre "Bancs d'essai" en anglais "Benchmarks"
+        description "Humalis face à C++, Rust, Go, JavaScript et Python : les mêmes programmes, sur la même machine, avec tous les résultats." en anglais "Humalis against C++, Rust, Go, JavaScript and Python: the same programs, on the same machine, with every result."
+    bloc avec style "page-intro" :
+        titre "Bancs d'essai" en anglais "Benchmarks"
+        texte "Les mêmes programmes, écrits en Humalis, C++, Rust, Go, JavaScript et Python, mesurés sur la même machine, le même jour. Tous les résultats sont là, y compris ceux où les autres langages restent devant." en anglais "The same programs, written in Humalis, C++, Rust, Go, JavaScript and Python, measured on the same machine, on the same day. Every result is here, including those where the other languages stay ahead."
+    grille avec colonnes 3 et style "page-section bench-grid" et animation montee au defilement et en cascade :
+        bloc avec style "bench-card" :
+            texte "spectral-norm" sans traduction avec style "bench-name"
+            texte "24 ms" en anglais "24 ms" avec style "bench-value"
+            texte "Premier, devant Rust, Go et C++" en anglais "First, ahead of Rust, Go and C++" avec style "bench-others"
+        bloc avec style "bench-card" :
+            texte "binary-trees" sans traduction avec style "bench-name"
+            texte "75 ms" en anglais "75 ms" avec style "bench-value"
+            texte "Premier, devant Go, Rust et C++" en anglais "First, ahead of Go, Rust and C++" avec style "bench-others"
+        bloc avec style "bench-card" :
+            texte "Démarrage" en anglais "Startup" avec style "bench-name"
+            texte "2 ms" en anglais "2 ms" avec style "bench-value"
+            texte "Autant que C++ et Rust" en anglais "As fast as C++ and Rust" avec style "bench-others"
+    bloc avec style "page-section bancs-lecture" :
+        texte "Deux lignes pour Humalis : « Humalis (C) » est le programme compilé en C (`--cible c`) ; « Humalis » est le même programme compilé en JavaScript (`--cible programme`), qui tourne sur Node. Les temps sont des médianes, en millisecondes ; « Lignes » compte les lignes du programme." en anglais "Two rows for Humalis: “Humalis (C)” is the program compiled to C (`--cible c`); “Humalis” is the same program compiled to JavaScript (`--cible programme`), running on Node. Times are medians, in milliseconds; “Lines” counts the program’s lines."
+    grille avec colonnes 2 et style "page-section bancs-tableaux" :
+        bloc avec style "bancs-tableau" :
+            soustitre "spectral-norm (1 000)" sans traduction avec niveau 2
+            texte "Du calcul en nombres à virgule : des produits de matrices et de vecteurs." en anglais "Floating-point computing: matrix-vector products."
+            tableau "spectral-norm" sans traduction :
+                colonnes "Langage" en anglais "Language", "Calcul (ms)" en anglais "Compute (ms)", "Mémoire (Mo)" en anglais "Memory (MB)", "Lignes" en anglais "Lines"
+                rangee "Humalis (C)", "24,1" en anglais "24.1", "1,7" en anglais "1.7", "35"
+                rangee "Rust", "26,3" en anglais "26.3", "1,7" en anglais "1.7", "49"
+                rangee "Go", "34,2" en anglais "34.2", "4,5" en anglais "4.5", "59"
+                rangee "C++", "34,4" en anglais "34.4", "1,5" en anglais "1.5", "44"
+                rangee "JavaScript", "50,7" en anglais "50.7", "52,5" en anglais "52.5", "43"
+                rangee "Humalis", "59,5" en anglais "59.5", "53,6" en anglais "53.6", "34"
+                rangee "Python", "3 186,8" en anglais "3,186.8", "12,9" en anglais "12.9", "40"
+        bloc avec style "bancs-tableau" :
+            soustitre "binary-trees (16)" sans traduction avec niveau 2
+            texte "Des millions de petits arbres créés puis jetés : la mémoire est mise à l’épreuve." en anglais "Millions of small trees created then dropped: a test of memory handling."
+            tableau "binary-trees" sans traduction :
+                colonnes "Langage" en anglais "Language", "Calcul (ms)" en anglais "Compute (ms)", "Mémoire (Mo)" en anglais "Memory (MB)", "Lignes" en anglais "Lines"
+                rangee "Humalis (C)", "74,7" en anglais "74.7", "9,6" en anglais "9.6", "23"
+                rangee "Humalis", "76,7" en anglais "76.7", "90,2" en anglais "90.2", "22"
+                rangee "JavaScript", "76,8" en anglais "76.8", "89,1" en anglais "89.1", "23"
+                rangee "Go", "121,0" en anglais "121.0", "15,9" en anglais "15.9", "43"
+                rangee "Rust", "238,9" en anglais "238.9", "5,7" en anglais "5.7", "40"
+                rangee "C++", "253,1" en anglais "253.1", "5,5" en anglais "5.5", "33"
+                rangee "Python", "1 573,6" en anglais "1,573.6", "60,7" en anglais "60.7", "27"
+        bloc avec style "bancs-tableau" :
+            soustitre "Démarrage" en anglais "Startup" avec niveau 2
+            texte "Un programme qui écrit « Bonjour », lancé 30 fois." en anglais "A program that prints “Hello”, launched 30 times."
+            tableau "Démarrage" en anglais "Startup" :
+                colonnes "Langage" en anglais "Language", "Total (ms)", "Mémoire (Mo)" en anglais "Memory (MB)"
+                rangee "Humalis (C)", "2,0" en anglais "2.0", "1,5" en anglais "1.5"
+                rangee "C++", "2,1" en anglais "2.1", "1,4" en anglais "1.4"
+                rangee "Rust", "2,2" en anglais "2.2", "1,6" en anglais "1.6"
+                rangee "Go", "2,4" en anglais "2.4", "4,0" en anglais "4.0"
+                rangee "Python", "13,9" en anglais "13.9", "12,3" en anglais "12.3"
+                rangee "JavaScript", "23,4" en anglais "23.4", "45,6" en anglais "45.6"
+                rangee "Humalis", "24,6" en anglais "24.6", "46,6" en anglais "46.6"
+        bloc avec style "bancs-tableau" :
+            soustitre "Fibonacci récursif (35)" en anglais "Recursive Fibonacci (35)" avec niveau 2
+            texte "Des millions d’appels de fonction. C++, Rust et Go restent devant." en anglais "Millions of function calls. C++, Rust and Go stay ahead."
+            tableau "Fibonacci" sans traduction :
+                colonnes "Langage" en anglais "Language", "Calcul (ms)" en anglais "Compute (ms)", "Mémoire (Mo)" en anglais "Memory (MB)", "Lignes" en anglais "Lines"
+                rangee "C++", "15,2" en anglais "15.2", "1,4" en anglais "1.4", "12"
+                rangee "Rust", "15,6" en anglais "15.6", "1,6" en anglais "1.6", "14"
+                rangee "Go", "21,7" en anglais "21.7", "4,1" en anglais "4.1", "20"
+                rangee "Humalis (C)", "23,4" en anglais "23.4", "1,6" en anglais "1.6", "7"
+                rangee "Humalis", "56,3" en anglais "56.3", "50,1" en anglais "50.1", "6"
+                rangee "JavaScript", "56,8" en anglais "56.8", "49,0" en anglais "49.0", "9"
+                rangee "Python", "556,6" en anglais "556.6", "12,5" en anglais "12.5", "11"
+        bloc avec style "bancs-tableau" :
+            soustitre "Tri du langage, 10 millions d’entiers" en anglais "Built-in sort, 10 million integers" avec niveau 2
+            texte "Le tri tout fait de chaque langage. Rust, C++ et le tableau typé de JavaScript restent devant ; la cible C d’Humalis n’a pas encore de listes typées." en anglais "Each language’s built-in sort. Rust, C++ and JavaScript’s typed array stay ahead; Humalis’s C target has no typed lists yet."
+            tableau "Tri du langage" en anglais "Built-in sort" :
+                colonnes "Langage" en anglais "Language", "Tri (ms)" en anglais "Sort (ms)", "Mémoire (Mo)" en anglais "Memory (MB)"
+                rangee "Rust", "107,7" en anglais "107.7", "78,0" en anglais "78.0"
+                rangee "JavaScript (Int32Array)", "166,9" en anglais "166.9", "128,0" en anglais "128.0"
+                rangee "C++", "166,9" en anglais "166.9", "141,9" en anglais "141.9"
+                rangee "Humalis", "212,5" en anglais "212.5", "588,2" en anglais "588.2"
+                rangee "Go", "652,4" en anglais "652.4", "81,3" en anglais "81.3"
+                rangee "Python", "1 501,7" en anglais "1,501.7", "509,4" en anglais "509.4"
+                rangee "Humalis (C)", "1 651,9" en anglais "1,651.9", "614,2" en anglais "614.2"
+                rangee "JavaScript", "1 856,5" en anglais "1,856.5", "522,4" en anglais "522.4"
+        bloc avec style "bancs-tableau" :
+            soustitre "Tri fusion écrit à la main, 10 millions d’entiers" en anglais "Hand-written merge sort, 10 million integers" avec niveau 2
+            texte "Le même algorithme dans chaque langage. C++, Rust et Go restent devant." en anglais "The same algorithm in every language. C++, Rust and Go stay ahead."
+            tableau "Tri fusion" en anglais "Merge sort" :
+                colonnes "Langage" en anglais "Language", "Tri (ms)" en anglais "Sort (ms)", "Mémoire (Mo)" en anglais "Memory (MB)"
+                rangee "C++", "631,5" en anglais "631.5", "218,2" en anglais "218.2"
+                rangee "Rust", "637,6" en anglais "637.6", "154,3" en anglais "154.3"
+                rangee "Go", "698,6" en anglais "698.6", "157,7" en anglais "157.7"
+                rangee "JavaScript", "1 719,5" en anglais "1,719.5", "513,9" en anglais "513.9"
+                rangee "Humalis", "2 507,1" en anglais "2,507.1", "701,4" en anglais "701.4"
+                rangee "Humalis (C)", "3 468,3" en anglais "3,468.3", "614,2" en anglais "614.2"
+                rangee "Python", "13 773,8" en anglais "13,773.8", "625,0" en anglais "625.0"
+    bloc avec style "page-section" :
+        bloc avec style "bancs-tableau" :
+            soustitre "Serveur web" en anglais "Web server" avec niveau 2
+            texte "Une route qui rend une liste en JSON, sous la charge de 50 connexions (100 pour quatre exemplaires). Humalis et « Express 5 + même sécurité » ont la même pile de protections ; node:http, Express seul et Go n’en ont aucune. Pour la mesure, la limite de débit d’Humalis est levée." en anglais "A route that returns a JSON list, under a load of 50 connections (100 for four instances). Humalis and “Express 5 + same security” have the same protection stack; node:http, Express alone and Go have none. For the measurement, Humalis’s rate limit is lifted."
+            tableau "Serveur web" en anglais "Web server" :
+                colonnes "Serveur" en anglais "Server", "Requêtes par seconde" en anglais "Requests per second", "p99 (ms)", "Mémoire après la charge (Mo)" en anglais "Memory after load (MB)"
+                rangee "JavaScript (node:http) × 4", "189 083" en anglais "189,083", "1,58" en anglais "1.58", "412,5" en anglais "412.5"
+                rangee "Go (net/http)", "181 574" en anglais "181,574", "2,06" en anglais "2.06", "20,9" en anglais "20.9"
+                rangee "Express 5 seul × 4" en anglais "Express 5 alone × 4", "162 236" en anglais "162,236", "1,86" en anglais "1.86", "419,5" en anglais "419.5"
+                rangee "Express 5 + même sécurité × 4" en anglais "Express 5 + same security × 4", "114 192" en anglais "114,192", "2,42" en anglais "2.42", "672,2" en anglais "672.2"
+                rangee "Humalis × 4", "92 713" en anglais "92,713", "3,27" en anglais "3.27", "1 140,8" en anglais "1,140.8"
+                rangee "Express 5 + même sécurité" en anglais "Express 5 + same security", "45 521" en anglais "45,521", "2,13" en anglais "2.13", "157,0" en anglais "157.0"
+                rangee "Humalis", "40 312" en anglais "40,312", "2,38" en anglais "2.38", "284,7" en anglais "284.7"
+                rangee "Python (http.server)", "32 994" en anglais "32,994", "5,16" en anglais "5.16", "29,4" en anglais "29.4"
+    grille avec colonnes 2 et style "page-section legal" :
+        bloc avec style "legal-bloc" :
+            soustitre "Comment c’est mesuré" en anglais "How it is measured"
+            liste :
+                texte "Une seule machine, le 5 décembre 2026 : un MacBook Air M4 (10 cœurs, 16 Go), sous macOS 27.3." en anglais "One machine, on December 5, 2026: a MacBook Air M4 (10 cores, 16 GB), running macOS 27.3."
+                texte "Chaque programme est lancé plusieurs fois après un passage à vide ; on garde la médiane. Tous écrivent le même résultat, vérifié à chaque passage." en anglais "Each program runs several times after a warm-up run; the median is kept. They all print the same result, checked on every run."
+                texte "Humalis (C) n’écrit que son résultat : son temps de calcul est son temps total moins le démarrage d’un programme C vide, mesuré de la même façon." en anglais "Humalis (C) only prints its result: its compute time is its total time minus the startup of an empty C program, measured the same way."
+                texte "Les serveurs sont chargés avec oha ; la mémoire compte tous les exemplaires." en anglais "Servers are loaded with oha; memory counts every instance."
+        bloc avec style "legal-bloc" :
+            soustitre "Les versions" en anglais "Versions"
+            liste :
+                texte "Humalis 4.0.0, Node.js 24.16" en anglais "Humalis 4.0.0, Node.js 24.16"
+                texte "Rust 1.99, Go 1.27.4, Apple clang 21 (C et C++)" en anglais "Rust 1.99, Go 1.27.4, Apple clang 21 (C and C++)"
+                texte "Python 3.14.4, Express 5" en anglais "Python 3.14.4, Express 5"
+            texte "Les programmes de chaque langage et le script de mesure sont dans le dépôt : chacun peut rejouer la série sur sa machine." en anglais "Every language’s programs and the measuring script are in the repository: anyone can run the series again on their own machine."
+            lien "Les bancs sur GitHub ↗" en anglais "The benchmarks on GitHub ↗" vers "https://github.com/emch04/humalis/tree/main/bancs" avec nouvel onglet et style "button button-secondary"

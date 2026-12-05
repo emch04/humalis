@@ -522,3 +522,20 @@ html[data-theme=clair] .bac-messages .bac-message.bac-erreur{color:#b3261e}
 /* La section « Rapide, et mesuré » : trois bancs, le chiffre d’Humalis en grand, les autres langages dessous. */
 .bench-section{border-top:1px solid var(--line)}.bench-grid{display:grid!important;gap:14px}.bench-card{padding:28px 26px;border:1px solid var(--line);border-radius:16px;background:var(--surface);transition:border-color .24s,transform .24s}.bench-card:hover{border-color:var(--lime);transform:translateY(-3px)}.bench-name{margin:0;font:13px "JetBrains Mono",ui-monospace,monospace;color:var(--muted)}.bench-value{margin:14px 0 10px;font-family:"Space Grotesk",system-ui,sans-serif;font-size:clamp(46px,5vw,64px);font-weight:700;line-height:1;color:var(--lime)}.bench-others{margin:0;font-size:13px;line-height:1.6;color:var(--muted)}.bench-note{margin:22px 0 0;font-size:12px;color:var(--faint)}
 html[data-theme=clair] .bench-value{color:var(--text)}
+/* La page des bancs d'essai : des tableaux de chiffres alignés à droite, en chiffres de même largeur. */
+.bench-pied{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:22px}.bench-pied .bench-note{margin:0}
+.bancs-lecture p{max-width:820px;margin:0;color:var(--muted);font-size:15px;line-height:1.65}
+.bancs-tableaux{display:grid!important;gap:16px}
+.bancs-tableau{display:block!important;padding:26px 28px;border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow-x:auto}
+.bancs-tableau h2{font-family:'Space Grotesk',system-ui,sans-serif;font-size:22px;margin:0 0 8px}
+.bancs-tableau p{margin:0 0 18px;color:var(--muted);font-size:14px;line-height:1.6}
+.bancs-tableau table{margin:0;font-size:14px}
+.bancs-tableau th,.bancs-tableau td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.bancs-tableau th{font-weight:600;color:var(--muted);font-size:12px}
+.bancs-tableau :is(th,td):not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.bancs-tableau tr:last-child td{border-bottom:0}
+@media(max-width:700px){.bancs-tableau{padding:20px 16px}}
+.bancs-tableau caption{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.bancs-tableau .humalis-tableau-conteneur{border:0;margin:0}
+.bancs-tableau th,.bancs-tableau td{border-left:0;border-right:0;border-top:0;background:transparent}
+.page-section.bench-grid{padding-bottom:36px}.bancs-lecture{padding-bottom:28px}
