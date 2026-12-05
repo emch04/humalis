@@ -139,9 +139,10 @@ page "nouveautes" a l'adresse "/nouveautes" :
                             texte "Le bac à sable dit ce que le site statique refuse (un jeu, par exemple), avec la ligne, au lieu d’un aperçu vide." en anglais "The playground says what the static site refuses (a game, for example), with the line, instead of an empty preview."
                 bloc avec style "version" :
                     ligne avec style "version-tete" :
-                        texte "3.1.0" sans traduction avec style "version-numero"
-                        texte "18 novembre 2026" en anglais "November 18, 2026" avec style "version-date"
-                    deroulant "Détails de la version 3.1.0" en anglais "Version 3.1.0 details" avec style "version-detail" :
+                        texte "3.0 – 3.1" sans traduction avec style "version-numero"
+                        texte "17 et 18 novembre 2026" en anglais "November 17 and 18, 2026" avec style "version-date"
+                    deroulant "Détails des versions 3.0 et 3.1" en anglais "Versions 3.0 and 3.1 details" avec style "version-detail" :
+                        texte "3.1.0 · 18 novembre 2026" en anglais "3.1.0 · November 18, 2026" avec style "version-repere"
                         soustitre "Ce qui change pour toi" en anglais "What changes for you"
                         liste :
                             texte "Dans un projet en services, chaque service signe ses appels et ses messages avec sa propre clé : `npm run cle-service` écrit sa clé privée (`HUMALIS_SERVICE_CLE_PRIVEE`, dans son `.env`) et sa clé publique (`HUMALIS_SERVICE_<NOM>_CLE`, dans le `.env` des autres). `HUMALIS_SERVICES_SECRET` n’est plus lu : un service ne peut plus signer au nom d’un autre." en anglais "In a services project, each service signs its calls and messages with its own key: `npm run cle-service` writes its private key (`HUMALIS_SERVICE_CLE_PRIVEE`, in its `.env`) and its public key (`HUMALIS_SERVICE_<NAME>_CLE`, in the others’ `.env`). `HUMALIS_SERVICES_SECRET` is no longer read: a service can no longer sign on behalf of another."
@@ -162,11 +163,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
                         liste :
                             texte "Une restauration lit une sauvegarde ligne par ligne, chacune de 64 Mo au plus (`HUMALIS_SAUVEGARDE_LIGNE_MAX` pour un autre plafond)." en anglais "A restore reads a backup line by line, each at most 64 MB (`HUMALIS_SAUVEGARDE_LIGNE_MAX` for another cap)."
                             texte "Le compilateur pour navigateur (`dist/navigateur.js`) ne charge plus aucun module de Node et n’évalue aucun texte : il marche sous une politique de contenu stricte, comme celle du bac à sable du site." en anglais "The browser compiler (`dist/navigateur.js`) no longer loads any Node module and evaluates no text: it works under a strict content policy, like the site playground’s."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "3.0.0" sans traduction avec style "version-numero"
-                        texte "17 novembre 2026" en anglais "November 17, 2026" avec style "version-date"
-                    deroulant "Détails de la version 3.0.0" en anglais "Version 3.0.0 details" avec style "version-detail" :
+                        texte "3.0.0 · 17 novembre 2026" en anglais "3.0.0 · November 17, 2026" avec style "version-repere"
                         soustitre "Ce qui change pour toi" en anglais "What changes for you"
                         liste :
                             texte "Le serveur produit ne branche plus aucun service à ta place : `ia`, `emails` et `paiements` disent seulement ce dont le programme a besoin, et celui qui déploie choisit le service dans le `.env`, sans rien par défaut. Les anciennes clés propres à un fournisseur ne sont plus lues : un serveur déjà en ligne reçoit les nouvelles variables avant d’être recompilé." en anglais "The produced server no longer plugs in any service for you: `ia`, `emails` and `paiements` only say what the program needs, and whoever deploys chooses the service in the `.env`, with nothing by default. The former provider-specific keys are no longer read: a server already online gets the new variables before being recompiled."
@@ -241,247 +238,52 @@ page "nouveautes" a l'adresse "/nouveautes" :
                             texte "Un texte mis à jour reste seul dans son élément, même quand un autre script l’a découpé." en anglais "An updated text stays alone in its element, even when another script has split it."
                 bloc avec style "version" :
                     ligne avec style "version-tete" :
-                        texte "1.9.0" sans traduction avec style "version-numero"
-                        texte "10 novembre 2026" en anglais "November 10, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.9.0" en anglais "Version 1.9.0 details" avec style "version-detail" :
-                        soustitre "Des applications natives pour iPhone, iPad et Mac" en anglais "Native apps for iPhone, iPad and Mac"
+                        texte "1.0 – 1.9" sans traduction avec style "version-numero"
+                        texte "30 octobre – 10 novembre 2026" en anglais "October 30 – November 10, 2026" avec style "version-date"
+                    deroulant "Détails des versions 1.0 à 1.9" en anglais "Versions 1.0 to 1.9 details" avec style "version-detail" :
+                        texte "1.9 · 10 novembre" en anglais "1.9 · November 10" avec style "version-repere"
+                        soustitre "Des applications natives partout" en anglais "Native apps everywhere"
                         liste :
-                            texte "Nouvelle cible `--cible apple` : un fichier Humalis devient un projet Xcode en SwiftUI, une seule application pour iPhone, iPad et Mac." en anglais "New `--cible apple` target: a Humalis file becomes a SwiftUI Xcode project, one app for iPhone, iPad and Mac."
-                            texte "`page "accueil" dessinee pour 1440 par 900 :` suit le CSS du site au point près sur Mac, avec sa propre `barre laterale`." en anglais "`page "accueil" dessinee pour 1440 par 900 :` follows the site’s CSS point for point on Mac, with its own `barre laterale`."
-                            texte "`groupe "Équipe" :` range les onglets sous un intertitre, et `page "x" en pleine fenetre :` va jusqu’aux bords." en anglais "`groupe "Équipe" :` files tabs under a heading, and `page "x" en pleine fenetre :` goes edge to edge."
-                        soustitre "Le moteur Humalis par défaut" en anglais "The Humalis engine by default"
-                        liste :
-                            texte "`--cible web` et `--cible desktop` produisent maintenant un site léger : une page HTML par adresse." en anglais "`--cible web` and `--cible desktop` now produce a light site: one HTML page per address."
-                            texte "L’application de bureau se livre en installateur `.dmg` (Mac) et `.exe` (Windows)." en anglais "The desktop app ships as a `.dmg` (Mac) and `.exe` (Windows) installer."
-                        soustitre "Android et Windows en natif" en anglais "Native Android and Windows"
-                        liste :
-                            texte "`--cible android` produit un projet Kotlin et Jetpack Compose ; `--cible windows`, un projet C# et WPF pour Windows 10 et 11." en anglais "`--cible android` produces a Kotlin and Jetpack Compose project; `--cible windows`, a C# and WPF project for Windows 10 and 11."
-                            texte "Une porte de sortie native sur chaque cible : `utiliser composant "Carte" sur apple "….swift" et sur android "….kt" et sur windows "….cs"`, avec `paquet android` et `paquet windows` ; `utiliser style "….swift" sur apple` pour un style." en anglais "A native way out on every target: `utiliser composant "Carte" sur apple "….swift" et sur android "….kt" et sur windows "….cs"`, with `paquet android` and `paquet windows`; `utiliser style "….swift" sur apple` for a style."
-                        soustitre "Discuter, appeler, se réunir" en anglais "Chat, call, meet"
-                        liste :
-                            texte "`discussion "support" entre client et agent` dans le serveur, puis `discussion "support"` dans une page : messages, pièces jointes, « Lu », non lus et présence en ligne." en anglais "`discussion "support" entre client et agent` in the server, then `discussion "support"` in a page: messages, attachments, read receipts, unread counts and online presence."
-                            texte "`appeler en video contact`, `decrocher`, `raccrocher`, et `salle "classe" pour eleve et professeur animee par professeur` avec `reunion "classe"` : appels et réunions, sur le web, le bureau, Apple, Android et Windows." en anglais "`appeler en video contact`, `decrocher`, `raccrocher`, and `salle "classe" pour eleve et professeur animee par professeur` with `reunion "classe"`: calls and meetings, on the web, desktop, Apple, Android and Windows."
-                        soustitre "L’application au-delà de ses pages" en anglais "The app beyond its pages"
-                        liste :
-                            texte "Dix-huit formes d’application : `widget`, `activite en direct`, `tuile`, `commande vocale`, `clavier`, `raccourcis de l'icone`, `menu clic droit`, `recherche du systeme`, `voiture`, `mini application`, pages `sur montre`, `sur tele` ou `dans la barre du systeme`…" en anglais "Eighteen app forms: `widget`, `activite en direct`, `tuile`, `commande vocale`, `clavier`, `raccourcis de l'icone`, `menu clic droit`, `recherche du systeme`, `voiture`, `mini application`, pages `sur montre`, `sur tele` or `dans la barre du systeme`…"
-                            texte "`quand une erreur arrive :` reçoit chaque erreur de l’application, avec `erreur.message`, `erreur.pile`, `erreur.page` et `erreur.version`." en anglais "`quand une erreur arrive :` receives every app error, with `erreur.message`, `erreur.pile`, `erreur.page` and `erreur.version`."
-                        soustitre "Médias, données et comptes" en anglais "Media, data and accounts"
-                        liste :
-                            texte "`enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans facture` et `recadrer photo`." en anglais "`enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans facture` and `recadrer photo`."
-                            texte "`donnee locale notes avec chiffree :` garde les données sur l’appareil, chiffrées ; `synchronisee avec "notes"` les envoie au serveur quand le réseau revient." en anglais "`donnee locale notes avec chiffree :` keeps data on the device, encrypted; `synchronisee avec "notes"` sends it to the server when the network comes back."
-                            texte "`connexion par cle d'acces` et `double authentification` dans le serveur ; `se connecter par cle d'acces`, `ajouter cle d'acces` et `activer double authentification` dans les pages." en anglais "`connexion par cle d'acces` and `double authentification` in the server; `se connecter par cle d'acces`, `ajouter cle d'acces` and `activer double authentification` in pages."
-                            texte "`humalis lancer mon-fichier.humalis` fait tourner un fichier tout de suite, en mémoire, avec son serveur, sans rien installer." en anglais "`humalis lancer mon-fichier.humalis` runs a file right away, in memory, with its server, without installing anything."
-                        soustitre "De nouvelles phrases" en anglais "New phrases"
-                        liste :
-                            texte "`style "carte" :` puis une propriété par ligne (`fond blanc`, `arrondi 12`, `ombre douce`) : un style écrit en Humalis, valable sur toutes les cibles." en anglais "`style "carte" :` then one property per line (`fond blanc`, `arrondi 12`, `ombre douce`): a style written in Humalis, valid on every target."
-                            texte "`si actif :` teste une valeur vrai ou faux sans « est vrai », et `non` donne son contraire." en anglais "`si actif :` tests a true-or-false value without `est vrai`, and `non` gives its opposite."
-                            texte "`avec desactive` et `avec desactive si …` sur un bouton ou un champ ; `champ "Nom" avec valeur nom` remplit un champ dès le départ." en anglais "`avec desactive` and `avec desactive si …` on a button or a field; `champ "Nom" avec valeur nom` fills a field from the start."
-                            texte "`lien "Notre site" vers site` suit une adresse lue dans une variable ; `video "presentation.mp4" avec commandes` ; `{a la ligne}` dans un texte." en anglais "`lien "Notre site" vers site` follows an address read from a variable; `video "presentation.mp4" avec commandes`; `{a la ligne}` in a text."
-                        soustitre "Les textes et les langues" en anglais "Texts and languages"
-                        liste :
-                            texte "L’espagnol, le portugais, le swahili et le lingala rejoignent le français et l’anglais. Nombres, dates, montants et pluriels suivent la langue de la page." en anglais "Spanish, Portuguese, Swahili and Lingala join French and English. Numbers, dates, amounts and plurals follow the page’s language."
-                            texte "`langues : francais, anglais avec adresse par langue` donne à chaque langue ses adresses (`/en/contact`)." en anglais "`langues : francais, anglais avec adresse par langue` gives each language its own addresses (`/en/contact`)."
-                            texte "`{jour en date longue}`, `{total en lettres}`, `initiales de nom` et `avec majuscule` ; les espaces insécables du français sont posées toutes seules." en anglais "`{jour en date longue}`, `{total en lettres}`, `initiales de nom` and `avec majuscule`; French non-breaking spaces are added automatically."
-                        soustitre "Le serveur" en anglais "The server"
-                        liste :
-                            texte "`seul son auteur peut modifier et supprimer avis` : seul le compte qui a créé une fiche peut la changer." en anglais "`seul son auteur peut modifier et supprimer avis`: only the account that created a record can change it."
-                            texte "`donnees de depart pour produit :` écrit les premières fiches, et `telephone : texte (avant "tel")` renomme un champ sans perdre les fiches." en anglais "`donnees de depart pour produit :` writes the first records, and `telephone : texte (avant "tel")` renames a field without losing records."
-                            texte "La clé secrète d’une API reste sur le serveur : la page passe par sa passerelle." en anglais "An API’s secret key stays on the server: the page goes through its gateway."
-                        soustitre "Plus juste partout" en anglais "More accurate everywhere"
-                        liste :
-                            texte "Le guide, l’antisèche, les extraits de l’éditeur et un guide pour publier sur l’App Store et le Play Store couvrent toutes ces nouveautés." en anglais "The guide, cheat sheet, editor snippets and a guide to publishing on the App Store and Play Store cover all of this."
-                            texte "Sur mobile, `rediriger vers` une adresse reçue ou externe marche ; l’intertitre d’un groupe d’onglets a enfin son style." en anglais "On mobile, `rediriger vers` a received or external address works; a tab group’s heading finally has its style."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.8.1" sans traduction avec style "version-numero"
-                        texte "8 novembre 2026" en anglais "November 8, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.8.1" en anglais "Version 1.8.1 details" avec style "version-detail" :
+                            texte "`--cible apple` (SwiftUI pour iPhone, iPad et Mac), `--cible android` (Kotlin et Jetpack Compose) et `--cible windows` (C# et WPF), avec une porte de sortie native sur chaque cible." en anglais "`--cible apple` (SwiftUI for iPhone, iPad and Mac), `--cible android` (Kotlin and Jetpack Compose) and `--cible windows` (C# and WPF), with a native way out on every target."
+                            texte "Discussions, appels vidéo et réunions ; dix-huit formes d’application (widget, montre, clavier, commande vocale…) ; photo, son, vidéo et documents scannés ; données chiffrées sur l’appareil ; clés d’accès et double authentification." en anglais "Chats, video calls and meetings; eighteen app forms (widget, watch, keyboard, voice command…); photo, sound, video and scanned documents; encrypted data on the device; passkeys and two-factor authentication."
+                            texte "L’espagnol, le portugais, le swahili et le lingala rejoignent le français et l’anglais ; `humalis lancer` fait tourner un fichier tout de suite, avec son serveur." en anglais "Spanish, Portuguese, Swahili and Lingala join French and English; `humalis lancer` runs a file right away, with its server."
+                        texte "1.8 · 8 novembre" en anglais "1.8 · November 8" avec style "version-repere"
                         soustitre "Une licence qui protège mieux Humalis" en anglais "A license that better protects Humalis"
                         liste :
-                            texte "Proposer Humalis comme service commercial (hébergement, plateforme, génération d’applications) demande désormais un accord écrit, à demander à contact@humalis.dev." en anglais "Offering Humalis as a commercial service (hosting, platform, app generation) now requires written consent, requested at contact@humalis.dev."
-                            texte "Tes applications restent entièrement à toi : tu peux toujours les vendre, les héberger et travailler pour tes clients." en anglais "Your applications remain entirely yours: you can still sell them, host them and work for your clients."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.8.0" sans traduction avec style "version-numero"
-                        texte "8 novembre 2026" en anglais "November 8, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.8.0" en anglais "Version 1.8.0 details" avec style "version-detail" :
-                        soustitre "De la 3D dans une page Humalis" en anglais "3D in a Humalis page"
+                            texte "Proposer Humalis comme service commercial demande un accord écrit ; tes applications restent entièrement à toi." en anglais "Offering Humalis as a commercial service needs written permission; your apps remain entirely yours."
+                        texte "1.7 · 4 novembre" en anglais "1.7 · November 4" avec style "version-repere"
+                        soustitre "Inviter son équipe, envoyer des e-mails" en anglais "Invite your team, send e-mails"
                         liste :
-                            texte "Un composant 3D peut être écrit en `.jsx` aussi bien qu’en `.tsx`." en anglais "A 3D component can be written in `.jsx` as well as `.tsx`."
-                            texte "Les paquets qu’un composant importe (`three`, `gsap`, `lenis`) sont ajoutés tout seuls au projet produit." en anglais "The packages a component imports (`three`, `gsap`, `lenis`) are added to the generated project automatically."
-                            texte "Un composant 3D est chargé à part : le texte de la page s’affiche sans l’attendre." en anglais "A 3D component is loaded separately: the page text appears without waiting for it."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.7.4" sans traduction avec style "version-numero"
-                        texte "4 novembre 2026" en anglais "November 4, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.7.4" en anglais "Version 1.7.4 details" avec style "version-detail" :
-                        soustitre "Moins de fausses alertes" en anglais "Fewer false alarms"
+                            texte "`inviter … comme admin`, mot de passe oublié, liste des comptes, et `envoyer email aux admins` quand une fiche arrive." en anglais "`inviter … comme admin`, forgotten password, account list, and `envoyer email aux admins` when a record arrives."
+                            texte "Le serveur décide de ce qui compte (`au depart`, `calcule`, `au plus`, `du site`) : une requête publique ne choisit plus un statut ou un total." en anglais "The server decides what matters (`au depart`, `calcule`, `au plus`, `du site`): a public request no longer picks a status or a total."
+                        texte "1.6 · 4 novembre" en anglais "1.6 · November 4" avec style "version-repere"
+                        soustitre "Des erreurs réglables et toujours en français" en anglais "Adjustable errors, always in plain words"
                         liste :
-                            texte "Une page `reservee a admin`, et un composant placé seulement dans des pages réservées, ne préviennent plus qu’un visiteur serait refusé." en anglais "A `reservee a admin` page, and a component placed only in reserved pages, no longer warn that a visitor would be refused."
-                            texte "`erreurs pendant 2 secondes` dans le bloc `site :` est un choix : plus d’avertissement sur cette ligne." en anglais "`erreurs pendant 2 secondes` in the `site :` block is a choice: no more warning on that line."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.7.3" sans traduction avec style "version-numero"
-                        texte "4 novembre 2026" en anglais "November 4, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.7.3" en anglais "Version 1.7.3 details" avec style "version-detail" :
-                        soustitre "Modifier ce que le serveur décide" en anglais "Modifying what the server decides"
+                            texte "`erreurs pendant 5 secondes` règle la durée des erreurs du site ; une panne du réseau s’affiche avec la phrase de Humalis." en anglais "`erreurs pendant 5 secondes` sets how long the site’s errors stay; a network failure shows Humalis’s own sentence."
+                        texte "1.5 · 1er novembre" en anglais "1.5 · November 1" avec style "version-repere"
+                        soustitre "Plus de phrases pour les vraies boutiques" en anglais "More sentences for real shops"
                         liste :
-                            texte "`modifier` accepte de nouveau un champ `au depart` ou `calcule` : seule la création le refuse." en anglais "`modifier` accepts an `au depart` or `calcule` field again: only creation refuses it."
-                            texte "Une variable `memorisee` est écrite tout de suite : un `rediriger` juste après ne la perd plus." en anglais "A `memorisee` variable is written at once: a `rediriger` right after no longer loses it."
-                            texte "`non vide` refuse une liste ou un texte vide, et `rediriger vers "https://…"` marche aussi sur le site statique." en anglais "`non vide` refuses an empty list or text, and `rediriger vers "https://…"` also works on the static target."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.7.2" sans traduction avec style "version-numero"
-                        texte "4 novembre 2026" en anglais "November 4, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.7.2" en anglais "Version 1.7.2 details" avec style "version-detail" :
-                        soustitre "Ce que le serveur décide" en anglais "What the server decides"
+                            texte "Des conditions combinées, une liste filtrée et triée, un export CSV, la connexion avec Google, un bon de commande en PDF et la fidélité par tampons." en anglais "Combined conditions, a filtered and sorted list, CSV export, sign-in with Google, a PDF order form and stamp-card loyalty."
+                        texte "1.4 · 31 octobre" en anglais "1.4 · October 31" avec style "version-repere"
+                        soustitre "Écrire comme on parle, des sites plus légers" en anglais "Write the way you speak, lighter sites"
                         liste :
-                            texte "`au depart`, `calcule`, `au plus` et `du site` : une requête publique ne choisit plus un statut, un total ou une adresse d’image." en anglais "`au depart`, `calcule`, `au plus` and `du site`: a public request can no longer choose a status, a total or an image address."
-                            texte "`par identifiant` ouvre une fiche à la fois, sans la liste ; `creer … dans …` crée une fiche liée côté serveur." en anglais "`par identifiant` opens one record at a time, without the list; `creer … dans …` creates a linked record on the server."
-                            texte "`HUMALIS_ECOUTE` choisit l’adresse d’écoute, et le serveur ne dit plus qu’il tourne sous Express." en anglais "`HUMALIS_ECOUTE` sets the listening address, and the server no longer says it runs on Express."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.7.1" sans traduction avec style "version-numero"
-                        texte "4 novembre 2026" en anglais "November 4, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.7.1" en anglais "Version 1.7.1 details" avec style "version-detail" :
-                        soustitre "La liste des comptes se construit" en anglais "The account list builds"
-                        liste :
-                            texte "Une page qui lit les `comptes` passe maintenant `npm run build` : leur type manquait au code produit." en anglais "A page that reads `comptes` now passes `npm run build`: their type was missing from the generated code."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.7.0" sans traduction avec style "version-numero"
-                        texte "4 novembre 2026" en anglais "November 4, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.7.0" en anglais "Version 1.7.0 details" avec style "version-detail" :
-                        soustitre "Inviter son équipe, envoyer des e-mails" en anglais "Invite your team, send emails"
-                        liste :
-                            texte "`inviter champ "Adresse" comme admin` envoie un lien à usage unique ; la personne choisit son mot de passe ou entre avec Google." en anglais "`inviter champ "Adresse" comme admin` sends a single-use link; the person chooses a password or comes in with Google."
-                            texte "Mot de passe oublié, liste des comptes et retrait d’un membre, dans la grammaire des routes." en anglais "Forgotten password, account list and member removal, in the same grammar as routes."
-                            texte "`quand message est cree :` et `envoyer email aux admins avec sujet … et texte …` : le serveur écrit quand une fiche arrive." en anglais "`quand message est cree :` and `envoyer email aux admins avec sujet … et texte …`: the server writes when a record arrives."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.6.0" sans traduction avec style "version-numero"
-                        texte "4 novembre 2026" en anglais "November 4, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.6.0" en anglais "Version 1.6.0 details" avec style "version-detail" :
-                        soustitre "Des erreurs réglables et toujours en français" en anglais "Adjustable errors, always in French"
-                        liste :
-                            texte "`erreurs pendant 5 secondes` dans le bloc `site :` règle la durée de toutes les erreurs du site, celles que Humalis affiche de lui-même comprises." en anglais "`erreurs pendant 5 secondes` in the `site :` block sets how long all the site’s errors stay, including the ones Humalis shows by itself."
-                            texte "Une panne du réseau affiche la phrase française de Humalis, et non plus le texte anglais du navigateur." en anglais "A network failure shows Humalis’s own sentence instead of the browser’s raw English text."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.5.2" sans traduction avec style "version-numero"
-                        texte "1er novembre 2026" en anglais "November 1, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.5.2" en anglais "Version 1.5.2 details" avec style "version-detail" :
-                        soustitre "Des connexions et des exports plus sûrs" en anglais "Safer sign-ins and exports"
-                        liste :
-                            texte "Le pare-feu ne bloque plus un mot de passe qui contient « -- » : sans ce correctif, son propriétaire ne pouvait pas se connecter." en anglais "The firewall no longer blocks a password containing “--”: without this fix, its owner could not sign in."
-                            texte "Une note ou une adresse peut contenir « -- » ou « /* » ; les vraies injections et les scripts restent bloqués." en anglais "A note or an address can contain “--” or “/*”; real injections and scripts stay blocked."
-                            texte "Une `constante` du haut d’un fichier vaut aussi pour les autres fichiers du projet." en anglais "A `constante` at the top of a file now applies to the project’s other files too."
-                            texte "Un numéro de téléphone reste lisible dans un CSV, et les images d’un dossier `images/` ne sortent plus sous `/images/images/`." en anglais "A phone number stays readable in a CSV, and images in an `images/` folder no longer end up under `/images/images/`."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.5.1" sans traduction avec style "version-numero"
-                        texte "1er novembre 2026" en anglais "November 1, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.5.1" en anglais "Version 1.5.1 details" avec style "version-detail" :
-                        soustitre "Un calcul partagé dans tout le projet" en anglais "A shared calculation across the project"
-                        liste :
-                            texte "Un `calcul` écrit en haut d’un fichier arrive aussi dans les pages des autres fichiers du projet." en anglais "A `calcul` at the top of a file now reaches the pages of the project’s other files too."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.5.0" sans traduction avec style "version-numero"
-                        texte "1er novembre 2026" en anglais "November 1, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.5.0" en anglais "Version 1.5.0 details" avec style "version-detail" :
-                        soustitre "Plus de phrases pour les vraies boutiques" en anglais "More phrases for real shops"
-                        liste :
-                            texte "`si non actif :` retourne une condition, et `dont` accepte plusieurs conditions avec `et` et `ou`." en anglais "`si non actif :` reverses a condition, and `dont` takes several conditions with `et` and `ou`."
-                            texte "`trier (produits dont visible est vrai) par prix` trie une liste filtrée ; un texte accepte un calcul entre accolades." en anglais "`trier (products dont visible est vrai) par price` sorts a filtered list; a text accepts a calculation."
-                            texte "Un `calcul` en haut du fichier vaut pour toutes les pages, et `selon` s’écrit aussi dans une page." en anglais "A `calcul` at the top of the file applies to every page, and `selon` also works in a page."
-                            texte "`telecharger commandes en csv` enregistre une liste pour Excel, et un formulaire ou un fil d’Ariane prennent `avec style`." en anglais "`telecharger orders en csv` saves a list for Excel, and a form or a breadcrumb take `avec style`."
-                            texte "Connexion avec Google, changement de mot de passe, type `image`, bon de commande en PDF et fidélité par tampons." en anglais "Sign-in with Google, password change, `image` type, PDF order slip and stamp loyalty."
-                            texte "Les dates restent en français partout, le pare-feu accepte le « # » dans une adresse, et le dossier de sortie retire les fichiers qui ne servent plus." en anglais "Dates stay in French everywhere, the firewall accepts “#” in an address, and the output folder removes files no longer used."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.4.0" sans traduction avec style "version-numero"
-                        texte "31 octobre 2026" en anglais "October 31, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.4.0" en anglais "Version 1.4.0 details" avec style "version-detail" :
-                        soustitre "Écrire comme on parle, des sites plus légers" en anglais "Write as you speak, lighter sites"
-                        liste :
-                            texte "Le code d’une phrase s’écrit entre accents graves : {code "Écris `titre` pour commencer"}, guillemets et accolades compris." en anglais "Code in a sentence goes between backticks: {code "Write `titre` to start"}, quotes and braces included."
-                            texte "Les langues tiennent sur une ligne : `langues : francais, anglais`, avec des messages clairs pour une virgule oubliée." en anglais "Languages fit on one line: `langues : francais, anglais`, with clear messages for a missing comma."
-                            texte "Chaque page web est dans son propre fichier, chargé à sa première visite : le site public passe de 947 à 238 Ko au départ." en anglais "Each web page has its own file, loaded on its first visit: the public site goes from 947 to 238 KB at start."
-                            texte "Sous `entete avec fixe`, la page ne glisse plus de côté quand un décor dépasse." en anglais "Under `entete avec fixe`, the page no longer slides sideways when a decoration overflows."
-                            texte "Le guide liste les petits mots qui ne peuvent pas servir de nom ; la couleur des blocs de code suit la fin réelle d’un texte." en anglais "The guide lists the small words that cannot be names; code block colours follow the real end of a text."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.3.1" sans traduction avec style "version-numero"
-                        texte "31 octobre 2026" en anglais "October 31, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.3.1" en anglais "Version 1.3.1 details" avec style "version-detail" :
-                        soustitre "La version en une commande" en anglais "The version in one command"
-                        liste :
-                            texte "`humalis --version` affiche la version installée, et `humalis --aide` le mode d’emploi." en anglais "`humalis --version` shows the installed version, and `humalis --help` the usage."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.3.0" sans traduction avec style "version-numero"
-                        texte "31 octobre 2026" en anglais "October 31, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.3.0" en anglais "Version 1.3.0 details" avec style "version-detail" :
+                            texte "Le code d’une phrase s’écrit entre accents graves, et chaque page web se charge à sa première visite." en anglais "Code in a sentence is written between backticks, and each web page loads on its first visit."
+                        texte "1.3 · 31 octobre" en anglais "1.3 · October 31" avec style "version-repere"
                         soustitre "Des pages qui tiennent dans l’écran" en anglais "Pages that fit the screen"
                         liste :
-                            texte "`entete avec fixe :` garde l’en-tête immobile : seule la zone en dessous défile." en anglais "`entete avec fixe :` keeps the header still: only the area below it scrolls."
-                            texte "`hauteur ecran` fait remplir l’écran à un bloc, sous l’en-tête ; `defilement interne` donne à un bloc son propre défilement, comme un sommaire ou une frise." en anglais "`hauteur ecran` makes a block fill the screen below the header; `defilement interne` gives a block its own scrolling, like a table of contents or a timeline."
-                            texte "`humalis verifier` signale un style écrit dans `avec style` mais absent du CSS, avec le nom le plus proche, et une règle CSS qui écrase une classe Humalis avec `!important`." en anglais "`humalis verifier` reports a style used in `avec style` but missing from the CSS, with the closest name, and a CSS rule that overrides a Humalis class with `!important`."
-                            texte "Avec `humalis developper`, chaque élément de la page porte son fichier et sa ligne Humalis ; Alt + survol affiche ce repère près du curseur." en anglais "With `humalis developper`, every element on the page carries its Humalis file and line; Alt + hover shows it next to the cursor."
-                            texte "Correction : les pages préparées à l’avance sont écrites dans la langue de base du site, quelle que soit la langue de l’outil qui les prépare." en anglais "Fix: prerendered pages are written in the site’s base language, whatever the language of the tool that prepares them."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.2.0" sans traduction avec style "version-numero"
-                        texte "30 octobre 2026" en anglais "October 30, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.2.0" en anglais "Version 1.2.0 details" avec style "version-detail" :
-                        soustitre "Des menus et des titres mieux rangés" en anglais "Better menus and headings"
+                            texte "`entete avec fixe`, `hauteur ecran` et `defilement interne` ; `humalis verifier` signale un style absent du CSS ; `humalis --version`." en anglais "`entete avec fixe`, `hauteur ecran` and `defilement interne`; `humalis verifier` flags a style missing from the CSS; `humalis --version`."
+                        texte "1.2 · 30 octobre" en anglais "1.2 · October 30" avec style "version-repere"
+                        soustitre "Des menus et des titres mieux rangés" en anglais "Better organised menus and headings"
                         liste :
-                            texte "`menu vertical :` range les liens en colonne, sans jamais ouvrir une deuxième colonne : un sommaire de hauteur limitée défile." en anglais "`menu vertical :` stacks the links in a column and never starts a second one: a table of contents with a limited height scrolls."
-                            texte "Le bouton d’un `menu repliable` devient une icône burger, en croix quand le menu est ouvert ; un toucher à côté ou la touche Échap referment le menu." en anglais "The button of a `menu repliable` becomes a burger icon, a cross while the menu is open; tapping outside or pressing Escape closes it."
-                            texte "Dans une `section`, le premier sous-titre la titre et les autres descendent d’un niveau, même rangés dans des cartes." en anglais "In a `section`, the first subtitle titles it and the others go down one level, even inside cards."
-                            texte "Un titre dans chaque branche de `si langue est …` ne compte qu’une fois." en anglais "A title in each branch of `si langue est …` counts only once."
-                            texte "Corrections : le style du menu sur le téléphone, et la remise en haut de la page quand c’est la zone sous l’en-tête qui défile." en anglais "Fixes: the menu style on phones, and scrolling back to the top when the area under the header is what scrolls."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.1.0" sans traduction avec style "version-numero"
-                        texte "30 octobre 2026" en anglais "October 30, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.1.0" en anglais "Version 1.1.0 details" avec style "version-detail" :
+                            texte "`menu vertical`, un menu repliable qui devient une icône, et des titres qui prennent seuls le bon niveau." en anglais "`menu vertical`, a collapsible menu that becomes an icon, and headings that take the right level on their own."
+                        texte "1.1 · 30 octobre" en anglais "1.1 · October 30" avec style "version-repere"
                         soustitre "Écrire une documentation, animer le code" en anglais "Write documentation, animate code"
                         liste :
-                            texte "Les listes (`liste :`, `liste numerotee :`), les tableaux (`tableau`, `colonnes`, `rangee`), le code dans une phrase (`{code "…"}`) et les blocs de code colorés avec un bouton Copier." en anglais "Lists (`liste :`, `liste numerotee :`), tables (`tableau`, `colonnes`, `rangee`), code in a sentence (`{code "…"}`) and coloured code blocks with a Copy button."
-                            texte "`avec animation frappe` : un bloc de code s’écrit lettre par lettre, au chargement ou quand il arrive à l’écran." en anglais "`avec animation frappe`: a code block types itself letter by letter, on load or when it scrolls into view."
-                            texte "`changer x par champ "…"` et `ajouter champ "…" à liste` : la valeur d’un champ dans une variable ou une liste." en anglais "`changer x par champ "…"` and `ajouter champ "…" à liste`: a field’s value into a variable or a list."
-                            texte "`{accent "…"}` met un mot en valeur ; `sans traduction` garde un nom propre identique dans toutes les langues." en anglais "`{accent "…"}` highlights a word; `sans traduction` keeps a proper noun the same in every language."
-                            texte "`menu repliable`, `basculer theme`, `si theme est sombre`, l’animation `en cascade` et le lien « Aller au contenu » automatique." en anglais "`menu repliable`, `basculer theme`, `si theme est sombre`, the `en cascade` animation and the automatic “Skip to content” link."
-                            texte "Les sous-titres prennent seuls le bon niveau dans une carte ; les ancres de l’en-tête et du pied sont vérifiées." en anglais "Subtitles get the right level on their own inside a card; header and footer anchors are checked."
-                            texte "Le compilateur fonctionne aussi dans le navigateur : c’est lui qui fait tourner le bac à sable." en anglais "The compiler also runs in the browser: it powers the playground."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.0.4" sans traduction avec style "version-numero"
-                        texte "30 octobre 2026" en anglais "October 30, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.0.4" en anglais "Version 1.0.4 details" avec style "version-detail" :
-                        soustitre "La Licence Humalis" en anglais "The Humalis License"
-                        liste :
-                            texte "Humalis passe sous sa propre licence, la Licence Humalis 1.0 : l’utiliser est libre, le revendre ne l’est pas." en anglais "Humalis moves to its own license, the Humalis License 1.0: using it is free, reselling it is not."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.0.1 – 1.0.3" sans traduction avec style "version-numero"
-                        texte "30 octobre 2026" en anglais "October 30, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.0.1 – 1.0.3" en anglais "Version 1.0.1 – 1.0.3 details" avec style "version-detail" :
-                        soustitre "Le logo partout" en anglais "The logo everywhere"
-                        liste :
-                            texte "Le logo s’affiche dans la présentation sur npm et sur GitHub, en thème clair comme en thème sombre." en anglais "The logo shows in the README on npm and GitHub, in light and dark themes."
-                bloc avec style "version" :
-                    ligne avec style "version-tete" :
-                        texte "1.0.0" sans traduction avec style "version-numero"
-                        texte "30 octobre 2026" en anglais "October 30, 2026" avec style "version-date"
-                    deroulant "Détails de la version 1.0.0" en anglais "Version 1.0.0 details" avec style "version-detail" :
+                            texte "Listes, tableaux, code coloré, `avec animation frappe` et `{accent "…"}` ; le compilateur tourne aussi dans le navigateur, pour le bac à sable." en anglais "Lists, tables, highlighted code, `avec animation frappe` and `{accent "…"}`; the compiler also runs in the browser, for the playground."
+                        texte "1.0 · 30 octobre" en anglais "1.0 · October 30" avec style "version-repere"
                         soustitre "La première version" en anglais "The first release"
                         liste :
-                            texte "Un langage en français et son compilateur, pour cinq cibles : web, statique, mobile, bureau et serveur." en anglais "A language in French and its compiler, for five targets: web, static, mobile, desktop and server."
-                            texte "Les commandes `nouveau`, `developper`, `compile` et `verifier`, et des messages d’erreur en français qui expliquent comment corriger." en anglais "The `nouveau`, `developper`, `compile` and `verifier` commands, and error messages that explain how to fix things."
-                            texte "Un guide complet en français et en anglais." en anglais "A complete guide in French and English."
+                            texte "Pages, éléments, styles, serveur et site en un seul langage en français, sous la Licence Humalis." en anglais "Pages, elements, styles, server and website in one language written in French, under the Humalis License."
         colonne avec style "nouveautes-aside" et animation montee au defilement et en cascade :
             bloc avec style "aside-carte aside-vive" :
                 texte "Version actuelle" en anglais "Current version" avec style "aside-etiquette"
@@ -496,8 +298,8 @@ page "nouveautes" a l'adresse "/nouveautes" :
                 texte "En bref" en anglais "At a glance" avec style "aside-etiquette"
                 ligne avec style "aside-chiffres" :
                     colonne avec style "aside-chiffre" :
-                        texte "25" sans traduction avec style "aside-nombre"
-                        texte "versions" sans traduction
+                        texte "3" sans traduction avec style "aside-nombre"
+                        texte "versions majeures" en anglais "major versions"
                     colonne avec style "aside-chiffre" :
                         texte "11" sans traduction avec style "aside-nombre"
                         texte "cibles" en anglais "targets"
