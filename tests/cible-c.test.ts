@@ -437,6 +437,33 @@ describe.skipIf(!ccPresent)('la cible C : le code produit', () => {
     expect(comparer(source, 'nombre-octets').sortie).toBe('7\n[ 1684234849, 1751606885 ]\n');
   }, 60_000);
 
+  it('« entier de » lit des octets sans les recopier : 100 000 entiers d’un fichier binaire en un instant', () => {
+    // Défaut trouvé avec le banc de tri : pour des octets, chaque « entier de » recopiait tous les octets dans une liste
+    // (400 000 octets pour en lire 4) ; 100 000 lectures prenaient 160 s.
+    const octets = Buffer.alloc(400_000);
+    for (let i = 0; i < 100_000; i++) octets.writeUInt32LE((i * 2654435761) % 1_000_000_000, 4 * i);
+    const source = programme(
+      'fonction lire_entiers avec brut :',
+      '>variable n = quotient de nombre de brut par 4',
+      '>variable nombres = liste de n fois 0',
+      '>pour chaque i de 1 a n :',
+      '>>changer element i de nombres par entier de brut 4 * i - 3 a 4 * i, poids faible d\'abord',
+      '>rendre nombres',
+      '',
+      'programme :',
+      '>lire les octets du fichier "entiers.bin" dans brut',
+      '>variable nombres = lire_entiers(brut)',
+      '>afficher nombre de nombres',
+      '>afficher element 1 de nombres',
+      '>afficher element 100000 de nombres',
+      '>afficher entier de brut 5 a 8, poids fort d\'abord, signe',
+    );
+    const debut = Date.now();
+    const r = comparer(source, 'octets-rapides', [], { 'entiers.bin': octets as unknown as string });
+    expect(r.sortie.split('\n')[0]).toBe('100000');
+    expect(Date.now() - debut).toBeLessThan(30_000);
+  }, 40_000);
+
   it('un type déduit qui ne tient pas (un « rendre » d’un autre type) garde la valeur générique', () => {
     const source = programme('fonction lente avec n :', '>essayer :', '>>rendre element 5 de [1, 2]', '>si erreur :', '>>rendre "rattrapé : {raison}"', '', 'programme :', '>afficher lente(1)');
     const c = genererProgrammeC(compiler(source).application!, { nom: 'l', source: 'l.humalis' }).get('programme.c')!;

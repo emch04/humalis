@@ -710,24 +710,28 @@ HValeur h_bit(HValeur a, HValeur n) {
 
 /** « entier de brut 1 a 2, poids fort d'abord[, signe] » : de 1 à 6 octets assemblés en un entier. */
 HValeur h_entier_de_octets(HValeur liste, HValeur debut, HValeur fin, HValeur fort, HValeur signe) {
-  /* De vrais octets (octets de …, lire les octets du fichier) : lus tels quels, en liste de nombres. */
-  if (liste.genre == H_OCTETS) {
-    HValeur nombres = h_liste(0, NULL);
-    for (size_t i = 0; i < h_o(liste)->nombre; i++) h_ajouter(&nombres, h_entier(h_o(liste)->donnees[i]));
-    liste = nombres;
-  }
-  if (liste.genre != H_LISTE) h_erreur("« entier de » lit une liste d'octets ; %s n'en est pas une.", h_extrait(liste));
-  HListe *l = h_l(liste);
+  /* De vrais octets (octets de …, lire les octets du fichier) : lus directement, sans les recopier en liste (une
+     recopie de tous les octets à chaque appel rendait la lecture d'un fichier quadratique). */
+  bool brut = liste.genre == H_OCTETS;
+  if (!brut && liste.genre != H_LISTE) h_erreur("« entier de » lit une liste d'octets ; %s n'en est pas une.", h_extrait(liste));
+  size_t taille = brut ? h_o(liste)->nombre : h_l(liste)->nombre;
   double d = h_est_nombre(debut) ? h_double(debut) : NAN, f = h_est_nombre(fin) ? h_double(fin) : NAN;
-  if (!(d == floor(d) && f == floor(f) && d >= 1 && f >= d && f <= (double)l->nombre && f - d <= 5)) {
+  if (!(d == floor(d) && f == floor(f) && d >= 1 && f >= d && f <= (double)taille && f - d <= 5)) {
     char de[48], a[48];
     snprintf(de, sizeof de, "%s", h_extrait(debut));
     snprintf(a, sizeof a, "%s", h_extrait(fin));
-    h_erreur("« entier de » prend de 1 à 6 octets de la liste (positions 1 à %zu) ; %s a %s n'y est pas.", l->nombre, de, a);
+    h_erreur("« entier de » prend de 1 à 6 octets de la liste (positions 1 à %zu) ; %s a %s n'y est pas.", taille, de, a);
   }
   size_t premier = (size_t)d - 1, nombre = (size_t)(f - d) + 1;
   bool poids_fort = h_verite(fort);
   double n = 0;
+  if (brut) {
+    const unsigned char *o = h_o(liste)->donnees;
+    for (size_t k = 0; k < nombre; k++) n = n * 256 + o[poids_fort ? premier + k : premier + nombre - 1 - k];
+    if (h_verite(signe) && n >= ldexp(1.0, (int)(8 * nombre - 1))) n -= ldexp(1.0, (int)(8 * nombre));
+    return h_entier((int64_t)n);
+  }
+  HListe *l = h_l(liste);
   for (size_t k = 0; k < nombre; k++) {
     HValeur o = l->elements[poids_fort ? premier + k : premier + nombre - 1 - k];
     double x = h_est_nombre(o) ? h_double(o) : NAN;

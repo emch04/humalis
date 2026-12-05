@@ -473,13 +473,15 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   function bitHumalis(a, n) { return ((motBinaireHumalis('bit … de', a) >>> rangBinaireHumalis(n)) & 1) === 1; }
   /** « entier de brut 1 a 2, poids fort d'abord[, signe] » : de 1 à 6 octets assemblés en un entier. */
   function entierDeOctetsHumalis(liste, debut, fin, fort, signe) {
-    if (ArrayBuffer.isView(liste)) liste = Array.from(new Uint8Array(liste.buffer, liste.byteOffset, liste.byteLength));
-    if (!Array.isArray(liste)) throw new TypeError(\`« entier de » lit une liste d'octets ; \${extraitHumalis(liste)} n'en est pas une.\`);
+    // De vrais octets : lus sur place (subarray), sans recopier tout le tableau à chaque appel.
+    const vue = ArrayBuffer.isView(liste) ? new Uint8Array(liste.buffer, liste.byteOffset, liste.byteLength) : undefined;
+    if (!vue && !Array.isArray(liste)) throw new TypeError(\`« entier de » lit une liste d'octets ; \${extraitHumalis(liste)} n'en est pas une.\`);
+    const taille = vue ? vue.length : liste.length;
     const d = Number(debut), f = Number(fin);
-    if (!Number.isInteger(d) || !Number.isInteger(f) || d < 1 || f < d || f > liste.length || f - d > 5) {
-      throw new RangeError(\`« entier de » prend de 1 à 6 octets de la liste (positions 1 à \${liste.length}) ; \${extraitHumalis(debut)} a \${extraitHumalis(fin)} n'y est pas.\`);
+    if (!Number.isInteger(d) || !Number.isInteger(f) || d < 1 || f < d || f > taille || f - d > 5) {
+      throw new RangeError(\`« entier de » prend de 1 à 6 octets de la liste (positions 1 à \${taille}) ; \${extraitHumalis(debut)} a \${extraitHumalis(fin)} n'y est pas.\`);
     }
-    const octets = liste.slice(d - 1, f);
+    const octets = vue ? Array.from(vue.subarray(d - 1, f)) : liste.slice(d - 1, f);
     if (!fort) octets.reverse();
     let n = 0;
     for (const o of octets) {
