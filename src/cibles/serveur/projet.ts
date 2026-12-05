@@ -1434,7 +1434,7 @@ export function lireFiltres(schema: Schema, requete: Record<string, unknown>): F
 }
 `;
 
-const COMPRESSER = `import type { RequestHandler } from 'express';
+const COMPRESSER = `import type { Application, RequestHandler, Response } from 'express';
 import { brotliCompress, constants, gzip } from 'node:zlib';
 
 /**
@@ -1509,6 +1509,30 @@ export const compresser: RequestHandler = (req, res, next) => {
   }) as typeof res.end;
   next();
 };
+
+/**
+ * Une réponse JSON courte part d'un seul envoi avec son en-tête. Pour calculer l'ETag, Express remplace le texte
+ * par sa copie en octets, que Node envoie alors en deux morceaux. Ici, l'ETag est posé avant, par le générateur
+ * d'Express lui-même (le même ETag) : Express garde le texte, et la réponse part d'un coup. Le reste (réponse 304,
+ * HEAD, longueur) est celui d'Express ; une réponse longue ou déjà marquée suit son chemin habituel.
+ */
+export function jsonDUnSeulEnvoi(app: Application): void {
+  const etag = app.get('etag fn') as ((corps: string, codage: string) => string | undefined) | undefined;
+  if (typeof etag !== 'function') return;
+  // Le prototype des réponses de cette application (Express le pose sur chaque réponse qu'elle reçoit).
+  const reponse = (app as unknown as { response: Response }).response;
+  const json = reponse.json;
+  reponse.json = function (this: Response, valeur?: unknown) {
+    if (this.app.get('json escape')) return json.call(this, valeur);
+    const texte: string | undefined = JSON.stringify(valeur, this.app.get('json replacer'), this.app.get('json spaces'));
+    if (!this.get('Content-Type')) this.set('Content-Type', 'application/json');
+    if (texte !== undefined && texte.length > 0 && texte.length < 1000 && this.get('ETag') === undefined) {
+      const marque = etag(texte, 'utf8');
+      if (marque) this.set('ETag', marque);
+    }
+    return this.send(texte);
+  };
+}
 `;
 
 const STOCKAGE = `import { AsyncLocalStorage } from 'node:async_hooks';
@@ -2247,7 +2271,7 @@ const personneDuCache = (req: unknown): string => {
   return JSON.stringify(stable);
 };` : ''}
 import type { Coffre } from './humalis/coffre.js';
-${comptes ? "import { creerComptes, refuserMotDePasseFaible, sansLesRetires } from './humalis/comptes.js';\n" : ''}${avecEmails(serveur) ? `import { creerEmails, ${envoisDansRoutes ? 'enTexte, ' : ''}type Emails } from './humalis/emails.js';\n` : ''}import { compresser } from './humalis/compresser.js';
+${comptes ? "import { creerComptes, refuserMotDePasseFaible, sansLesRetires } from './humalis/comptes.js';\n" : ''}${avecEmails(serveur) ? `import { creerEmails, ${envoisDansRoutes ? 'enTexte, ' : ''}type Emails } from './humalis/emails.js';\n` : ''}import { compresser, jsonDUnSeulEnvoi } from './humalis/compresser.js';
 import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteMemoire, demarrerFileAttente, type MagasinFileAttente } from './humalis/file-attente.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecIa(serveur) ? "\nimport { compterMemoire, creerIa, type Compter } from './humalis/ia.js';" : ''}${avecNotifications(serveur) ? `\nimport { creerNotifications${!envoisDansRoutes && !avecLogique(serveur) && serveur.routes.some((r) => r.notifications?.length) ? ', enTexte' : ''} } from './humalis/notifications.js';` : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
 ${employe(serveur, i => i.type === 'archive') ? "import { lireArchiveHumalis, lireFichierArchiveHumalis } from './humalis/archives-programme.mjs';\n" : ''}${avecApiExterne(serveur) ? "import { lireApiExterne, listeApiExterne, champApiExterne } from './humalis/api-externe.js';\n" : ''}${avecLogique(serveur) ? `import { ${['Refus', 'agreger', 'resumer', ...(envoisDansRoutes ? [] : ['enTexte']), 'estVide', 'contient', 'garderLimites', ...VALEURS_SERVEUR, 'noter', 'nouveauTravail', 'recommencer', 'terminer', 'transactionMemoire', ...(serveur.taches?.length ? ['lancerTaches', 'type Reclamer'] : []), 'type Transaction'].join(', ')} } from './humalis/logique.js';\n` : ''}import { creerRenouvellement, reglagesDeSession, renouvellementEnCookie, type ReglagesSession } from './humalis/sessions.js';
 import { ${avecNotifications(serveur) || serveur.projet ? 'creerStockageMemoire, ' : ''}${serveur.fidelite ? 'sansSeparateurs, ' : ''}type Stockage } from './humalis/stockage.js';${serveur.projet ? "\nimport { creerServices, droitDuService, idDeCle, noterRecu, RefusDuService, type Services" + (hybride ? ', magasinDeSessions, sessionsDistantes' : '') + " } from './humalis/services.js';" : ''}
@@ -2371,16 +2395,31 @@ export function partagerCibles(cibles: string): { adresse: string; corps: string
 /** Ce qui a été reconnu, sans déborder sur la suite du JSON : vingt-quatre caractères au plus. */
 const extrait = (trouve: string) => trouve.split('"')[0]!.slice(0, 24);
 
+/** Les motifs lisent tous la même requête l'un après l'autre : elle n'est préparée qu'une fois (sans les mots de passe, coupée en deux). */
+let derniereRequete: string | undefined;
+let derniereLecture: { adresse: string; corps: string } = { adresse: '', corps: '' };
+function lire(cibles: string): { adresse: string; corps: string } {
+  if (cibles !== derniereRequete) {
+    const lisible = cibles.replace(/"(password|actuel|nouveau)":"(?:[^"\\\\\\\\]|\\\\\\\\.)*"/g, '""');
+    derniereLecture = partagerCibles(lisible);
+    // Une requête avec un mot de passe n'est pas gardée en mémoire jusqu'à la suivante : elle sera relue.
+    derniereRequete = lisible === cibles ? cibles : undefined;
+  }
+  return derniereLecture;
+}
+
 export class MotifDuPareFeu extends RegExp {
+  /** Le même motif sans « g » : il lit depuis le début à chaque fois. */
+  private readonly seul: RegExp;
   /** « affichage » : ce motif ne vise qu'un texte affiché ou exécuté tel quel ; « corpsLibre » : HUMALIS_PARE_FEU=adresses. */
   constructor(source: string, flags: string, private readonly affichage = false, private readonly corpsLibre = false) {
     super(source, flags);
+    this.seul = new RegExp(source, flags.replace('g', ''));
   }
 
   override test(cibles: string): boolean {
-    const lisible = cibles.replace(/"(password|actuel|nouveau)":"(?:[^"\\\\\\\\]|\\\\\\\\.)*"/g, '""');
-    const { adresse, corps } = partagerCibles(lisible);
-    const seul = new RegExp(this.source, this.flags.replace('g', ''));
+    const { adresse, corps } = lire(cibles);
+    const seul = this.seul;
     const dansLAdresse = seul.exec(adresse);
     if (dansLAdresse) {
       dernierRefus.erreur = 'cette adresse est refusée par sécurité : elle contient « ' + extrait(dansLAdresse[0]) + ' »';
@@ -2707,6 +2746,8 @@ ${serveur.captureErreurs ? "      app.use((erreur: unknown, req: express.Request
   (serveur as unknown as express.Application).disable('x-powered-by');
   // En tête de tout : le jeton de renouvellement passe par son cookie.
   const avant = express().disable('x-powered-by');
+  // Les réponses JSON courtes partent d'un seul envoi (le même ETag qu'Express, calculé sur le texte).
+  jsonDUnSeulEnvoi(avant);
   // Derrière un relais, ce qui est monté ici (le relais des rapports d'erreur) compte aussi chaque visiteur, pas le relais.
   if (process.env.HUMALIS_RELAIS) avant.set('trust proxy', Number(process.env.HUMALIS_RELAIS));
   // Toute réponse, routes de tête comprises (/sante, paiements, relais) : le navigateur ne devine pas le type, et une
@@ -2717,7 +2758,9 @@ ${serveur.captureErreurs ? "      app.use((erreur: unknown, req: express.Request
     next();
   });
 ${CODE_SANTE}${avecPaiements(serveur) ? "  avant.post('/paiements/webhook', ...paiements.webhook);\n" : ''}${serveur.relaisErreurs?.length ? "  // Les rapports d'erreur des pages et des applications : ce serveur y ajoute la clé et l'adresse du .env.\n  avant.post('/humalis/erreurs', ...relaisErreurs);\n" : ''}${serveur.projet ? codeAvantServices(serveur, hybride) : ''}${codeAvantSecurite(serveur)}${codeAvantSynchro(serveur, adresseApi)}${comptes ? "\n  avant.post('/auth/reset-password', express.json({ limit: '16kb' }), refuserMotDePasseFaible);" : ''}
-  ${avecWebsockets(serveur) ? `const application = avant.use(renouvellementEnCookie(session.dureeMs, renouvellement)).use(serveur as unknown as express.Application);\n${BRANCHER_WEBSOCKETS}  return application;` : 'return avant.use(renouvellementEnCookie(session.dureeMs, renouvellement)).use(serveur as unknown as express.Application);'}
+  // Le routeur de l'application du pack, monté tel quel : mêmes étapes, mêmes réglages (trust proxy est réglé des deux côtés),
+  // sans une seconde application Express qui changerait encore le prototype de chaque requête et de chaque réponse.
+  ${avecWebsockets(serveur) ? `const application = avant.use(renouvellementEnCookie(session.dureeMs, renouvellement)).use((serveur as unknown as express.Application).router);\n${BRANCHER_WEBSOCKETS}  return application;` : 'return avant.use(renouvellementEnCookie(session.dureeMs, renouvellement)).use((serveur as unknown as express.Application).router);'}
 }
 `;
 }
