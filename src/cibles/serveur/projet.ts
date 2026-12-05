@@ -2433,7 +2433,7 @@ export function creerServeur({ ${avecSynchro(serveur) ? 'journalSynchro = creerJ
     };
     const copie = { ...stockages } as Record<string, Stockage>;
     for (const [nom, lect] of Object.entries(stockagesLecture)) {
-      if (copie[nom] && lect) copie[nom] = avecLecture(copie[nom], lect);
+      if (copie[nom] && lect) copie[nom] = avecLecture(copie[nom], lect as Stockage);
     }
     stockages = copie as OptionsDuServeur['stockages'];
   }

@@ -1695,8 +1695,6 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["le champ «…» ne peut pas être «…» (type liste).", "HUM-1713"],
   ["l'index de «…» nomme le champ inconnu «…». Champs : ….", "HUM-1714"],
   ["le champ «…» est écrit deux fois dans le même «…».", "HUM-1715"],
-  ["le champ «…» ne peut pas porter son propre nom dans «…».", "HUM-1716"],
-  ["«…» sur «…» nomme un champ qui existe déjà dans «…».", "HUM-1717"],
   ["le champ «…» est «…» : un champ chiffré ne peut pas être «…».", "HUM-1718"],
   ["le champ «…» est «…» : un champ chiffré ne peut pas être indexé.", "HUM-1719"],
   ["le champ «…» est «…» : impossible de chercher ou filtrer sur un champ chiffré.", "HUM-1720"],

@@ -51,7 +51,6 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
       if (champ.enSecret && champ.type.genre === 'fichier') {
         erreur(`le champ « ${champ.nom} » est un fichier : « en secret » chiffre les valeurs en base.`, champ.ligne);
       }
-      }
     }
     for (const idx of donnee.index ?? []) {
       const vus = new Set<string>();
