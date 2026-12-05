@@ -3,7 +3,7 @@ import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { jouer } from './aide-serveur-produit.js';
 
-describe('serveur — reglages .env (limites dev, pool, copie lecture)', () => {
+describe('serveur — reglages .env (pool, copie lecture) et limiteur toujours actif', () => {
   it('configure HUMALIS_BASE_CONNEXIONS et DATABASE_URL_LECTURE dans le serveur genere et .env.exemple', () => {
     const source = `serveur "boutique" :
     donnee article :
@@ -22,12 +22,13 @@ describe('serveur — reglages .env (limites dev, pool, copie lecture)', () => {
     expect(demarrer).toContain('HUMALIS_BASE_CONNEXIONS');
     expect(demarrer).toContain('DATABASE_URL_LECTURE');
     expect(mysql).toContain('HUMALIS_BASE_CONNEXIONS');
-    expect(envExemple).toContain('HUMALIS_LIMITES_EN_DEVELOPPEMENT');
+    // Pas de réglage pour couper ou rallumer le limiteur : il compte toujours, la machine comprise (revue 3.0.0).
+    expect(envExemple).not.toContain('HUMALIS_LIMITES_EN_DEVELOPPEMENT');
     expect(envExemple).toContain('HUMALIS_BASE_CONNEXIONS');
     expect(envExemple).toContain('DATABASE_URL_LECTURE');
   });
 
-  it('applique HUMALIS_LIMITES_EN_DEVELOPPEMENT=1 sur localhost et route lecture/principal apres ecriture', () => {
+  it('le limiteur compte les requêtes de la machine, même hors production, et la copie en lecture cède à la base principale après une écriture', () => {
     const source = `serveur "boutique" :
     donnee article :
         nom : texte
@@ -47,8 +48,8 @@ import { reglagesDeSession } from './dist/src/humalis/sessions.js';
 async function testerLimites(avecDev) {
   process.env.NODE_ENV = 'development';
   process.env.HUMALIS_LIMITE_API = '2';
-  if (avecDev) process.env.HUMALIS_LIMITES_EN_DEVELOPPEMENT = '1';
-  else delete process.env.HUMALIS_LIMITES_EN_DEVELOPPEMENT;
+  // Un relais local (nginx, Caddy) fait arriver toutes les requêtes de 127.0.0.1 : elles comptent toujours.
+  process.env.NODE_ENV = avecDev ? 'development' : 'production';
 
   const app = creerServeur({
     jwtSecret: 'a'.repeat(48),
@@ -69,7 +70,6 @@ const sansDev = await testerLimites(false);
 const avecDev = await testerLimites(true);
 
 delete process.env.HUMALIS_LIMITE_API;
-delete process.env.HUMALIS_LIMITES_EN_DEVELOPPEMENT;
 
 // Test de stockagesLecture : principal vs lecture
 const principal = creerStockageMemoire();
@@ -112,7 +112,7 @@ console.log(JSON.stringify({ sansDev, avecDev, avantEcriture, statutPost: p1.sta
       apresEcriture: { nom: string }[];
     };
 
-    expect(resultat.sansDev).toEqual([200, 200, 200, 200]);
+    expect(resultat.sansDev).toEqual([200, 200, 429, 429]);
     expect(resultat.avecDev).toEqual([200, 200, 429, 429]);
     expect(resultat.avantEcriture.map((a) => a.nom)).toEqual(['DepuisLecture']);
     expect(resultat.statutPost).toBe(201);

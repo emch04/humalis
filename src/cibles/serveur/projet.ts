@@ -622,7 +622,7 @@ function envExemple(serveur: ServeurRI, politiqueParDefaut?: PolitiqueParDefaut,
     ...(avecFichiers(serveur) ? [ENV_FICHIERS] : []),
     `# Le plus grand nombre de fiches qu'une lecture de liste renvoie (1000 par défaut). La suite se lit avec ?depuis=1000.\nHUMALIS_LISTE_MAX=`,
     `# Le pare-feu. « strict » (par défaut) refuse aussi un texte envoyé qui contient une balise de script, « javascript: »,\n# « \${…} », « ../../../ » ou « eval( ». « adresses » ne lit que l'adresse pour ces motifs : à choisir pour un cours\n# d'informatique, un forum technique, un support où l'on colle du code. Les injections SQL restent refusées partout.\nHUMALIS_PARE_FEU=`,
-    `# Requêtes par adresse et par 15 minutes (300 par défaut), tentatives de connexion (10 par défaut). À monter si beaucoup de personnes partagent une même adresse.\nHUMALIS_LIMITE_API=\nHUMALIS_LIMITE_CONNEXION=\n# HUMALIS_LIMITES_EN_DEVELOPPEMENT=1 : le limiteur tourne aussi sur la machine du développeur.\nHUMALIS_LIMITES_EN_DEVELOPPEMENT=\n# HUMALIS_BASE_CONNEXIONS=20 : taille du pool PostgreSQL, MySQL ou MariaDB.\nHUMALIS_BASE_CONNEXIONS=\n# DATABASE_URL_LECTURE= : copie en lecture ; une personne qui vient d'écrire relit la base principale.\nDATABASE_URL_LECTURE=\n`,
+    `# Requêtes par adresse et par 15 minutes (300 par défaut), tentatives de connexion (10 par défaut). À monter si beaucoup de personnes partagent une même adresse.\nHUMALIS_LIMITE_API=\nHUMALIS_LIMITE_CONNEXION=\n# HUMALIS_BASE_CONNEXIONS=20 : taille du pool PostgreSQL, MySQL ou MariaDB.\nHUMALIS_BASE_CONNEXIONS=\n# DATABASE_URL_LECTURE= : copie en lecture ; une personne qui vient d'écrire relit la base principale.\nDATABASE_URL_LECTURE=\n`,
     ...(avecIa(serveur) ? [ENV_IA] : []),
     ...(avecVerificationHumaine(serveur) ? [ENV_VERIFICATION] : []),
     ...((serveur as { tempsReel?: boolean }).tempsReel ? [ENV_TEMPS_REEL] : []),
@@ -2567,31 +2567,20 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
     // la route n'est pas montée. (Lu à partir de @astratra/saas-kit 2.3.0, qui la réserve de toute façon aux admins.)
     dashboard: false,
     // Les limites par adresse : un établissement entier peut sortir par une seule adresse.
-    // HUMALIS_LIMITES_EN_DEVELOPPEMENT=1 : le limiteur tourne aussi sur la machine du développeur.
-${serveur.projet ? `    apiRateLimit: {
+${serveur.projet ? `    // Une requête signée par un autre service du projet ne compte pas dans les limites : elle vient d'une seule adresse.
+    apiRateLimit: {
       ...(process.env.HUMALIS_LIMITE_API ? { max: Number(process.env.HUMALIS_LIMITE_API) } : {}),
       store: cacheHumalis.limites('api'),
-      skip: (req: { ip?: string }) => {
-        if ((req as unknown as { humalisService?: string }).humalisService) return true;
-        if (process.env.HUMALIS_LIMITES_EN_DEVELOPPEMENT === '1' || process.env.HUMALIS_LIMITES_EN_DEVELOPPEMENT === 'true') return false;
-        return process.env.NODE_ENV !== 'production' && (req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1');
-      },
+      // Seule une requête signée par un autre service passe ; une requête de la machine compte (un relais local en est une).
+      skip: (req: { ip?: string }) => Boolean((req as unknown as { humalisService?: string }).humalisService),
     },` : `    // Avec HUMALIS_CACHE_ADRESSE, les limites se comptent dans Redis : les mêmes pour tous les exemplaires.
     apiRateLimit: {
       ...(process.env.HUMALIS_LIMITE_API ? { max: Number(process.env.HUMALIS_LIMITE_API) } : {}),
       store: cacheHumalis.limites('api'),
-      skip: (req: { ip?: string }) => {
-        if (process.env.HUMALIS_LIMITES_EN_DEVELOPPEMENT === '1' || process.env.HUMALIS_LIMITES_EN_DEVELOPPEMENT === 'true') return false;
-        return process.env.NODE_ENV !== 'production' && (req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1');
-      },
     },`}
     loginRateLimit: {
       ...(process.env.HUMALIS_LIMITE_CONNEXION ? { max: Number(process.env.HUMALIS_LIMITE_CONNEXION) } : {}),
       store: cacheHumalis.limites('connexion'),
-      skip: (req: { ip?: string }) => {
-        if (process.env.HUMALIS_LIMITES_EN_DEVELOPPEMENT === '1' || process.env.HUMALIS_LIMITES_EN_DEVELOPPEMENT === 'true') return false;
-        return process.env.NODE_ENV !== 'production' && (req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1');
-      },
     },
     // Derrière un relais (nginx) : son nombre, pour que les limites comptent chaque visiteur et non le relais.
     ...(process.env.HUMALIS_RELAIS ? { trustProxy: Number(process.env.HUMALIS_RELAIS) } : {}),

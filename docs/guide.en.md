@@ -7900,7 +7900,6 @@ serveur "boutique" :
 
 ### `.env` settings for production and development
 
-- `HUMALIS_LIMITES_EN_DEVELOPPEMENT=1`: enables API and login rate limiters even on localhost (`127.0.0.1`) outside production.
 - `HUMALIS_BASE_CONNEXIONS=20`: sets the connection pool size for PostgreSQL, MySQL, or MariaDB.
 - `DATABASE_URL_LECTURE=…`: routes reads to a read replica, while routing anyone who just wrote back to the primary database.
 
