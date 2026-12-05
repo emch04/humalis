@@ -2,7 +2,7 @@
   "name": "humalis",
   "displayName": "Humalis",
   "description": "Le langage Humalis dans VS Code : erreurs du compilateur en direct, survol, complétion, saut à la déclaration, symboles, coloration (y compris sémantique), indentation et extraits de code ; un débogueur (points d'arrêt dans les fichiers .humalis, pas à pas, variables) ; un serveur de langage (LSP) pour les autres éditeurs.",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "publisher": "emch04",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",

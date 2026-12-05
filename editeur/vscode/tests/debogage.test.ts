@@ -34,7 +34,7 @@ beforeAll(() => {
 
 describe('le débogueur Humalis', () => {
   it('se déclare à VS Code : points d’arrêt dans les fichiers .humalis, le type « humalis », lldb pour Apple', () => {
-    expect(paquet.version).toBe('1.4.0');
+    expect(paquet.version).toBe('1.5.0');
     expect(paquet.contributes.breakpoints).toEqual([{ language: 'humalis' }]);
     expect(paquet.contributes.debuggers.map((d: { type: string }) => d.type)).toEqual([TYPE_HUMALIS, TYPE_APPLE]);
     const humalis = paquet.contributes.debuggers[0];
