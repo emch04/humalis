@@ -385,6 +385,32 @@ static inline double h_entier_n(double x, const char *ou, int ligne) {
   if (x == __builtin_trunc(x) && x - x == 0) return x;
   return h_entier_n_refuse(x, ou, ligne);
 }
+/*
+ * La voie rapide des nombres entiers (une fonction pure en « nombre entier ») : les calculs en int64_t, exacts tant
+ * que chaque nombre reste entre -2^53 et 2^53 (comme les doubles de JavaScript). Au-delà, le résultat devient
+ * H_E_DEBORDE (2^62, hors de ces bornes), qui se propage jusqu'à l'aiguillage : la version en doubles reprend tout.
+ */
+#define H_E_DEBORDE (INT64_C(1) << 62)
+#define H_E_LIMITE INT64_C(9007199254740992)
+/** Entre -2^53 et 2^53 compris : un nombre que JavaScript garde exactement. */
+static inline bool h_e_dans(int64_t x) { return (uint64_t)x + (uint64_t)H_E_LIMITE <= (uint64_t)(2 * H_E_LIMITE); }
+/* Deux nombres dans les bornes (ou H_E_DEBORDE : 2^62 ± n et 2^63 sont hors des bornes) : pas de dépassement possible. */
+static inline int64_t h_plus_e(int64_t a, int64_t b) {
+  int64_t r = (int64_t)((uint64_t)a + (uint64_t)b);
+  return h_e_dans(r) ? r : H_E_DEBORDE;
+}
+static inline int64_t h_moins_e(int64_t a, int64_t b) {
+  if (a == H_E_DEBORDE || b == H_E_DEBORDE) return H_E_DEBORDE;
+  int64_t r = a - b;
+  return h_e_dans(r) ? r : H_E_DEBORDE;
+}
+static inline int64_t h_fois_e(int64_t a, int64_t b) {
+  int64_t r;
+  if (a == H_E_DEBORDE || b == H_E_DEBORDE || __builtin_mul_overflow(a, b, &r) || !h_e_dans(r)) return H_E_DEBORDE;
+  return r;
+}
+/** Un double que la voie rapide peut prendre : un entier entre -2^53 et 2^53 (sinon, la version en doubles et ses erreurs). */
+static inline bool h_e_sur(double x) { return x == __builtin_trunc(x) && x >= -9007199254740992.0 && x <= 9007199254740992.0; }
 double h_bornes_n(double x, double min, double max, const char *ou, const char *bornes, int ligne);
 double h_plancher_n(double x);
 double h_racine_n(double x, int ligne);

@@ -26,6 +26,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { ligneLocale } from '../../fichiers.js';
 import { repereLigne } from '../lignes-humalis.js';
 import { HUMALIS_C, HUMALIS_H } from './execution.js';
+import { aiguillage, fonctionsEntieres, versionEntiere } from './entiers-rapides.js';
 import { libelleSecretJournal, SECRET_MASQUE } from '../commun/journal.js';
 import { lieuNote } from '../commun/noter.js';
 
@@ -394,6 +395,10 @@ export class GenerateurC {
    * double ou un bool ; les autres sont des valeurs génériques (HValeur).
    */
   private readonly signatures = new Map<string, { params: (Sorte | undefined)[]; retour: Sorte | undefined }>();
+  /** Les fonctions pures en nombres entiers : une voie rapide en entiers machine (entiers-rapides.ts). */
+  private readonly rapides: Set<string>;
+  /** Pendant l'écriture de la version en doubles d'une fonction rapide : ses appels rapides vont aux versions en doubles. */
+  private versionDouble = false;
   /** Pendant l'écriture d'une fonction : sans cadre (ni cases ni zone à libérer), et ce que ses instructions font. */
   private sansCadre = false;
   private alloue = false;
@@ -435,6 +440,11 @@ export class GenerateurC {
         if (a.type === 'rendre' && this.sorte(a.valeur, p) !== sig.retour) sig.retour = undefined;
       });
     }
+    // La voie rapide garde la signature en doubles (l'aiguillage) : chaque paramètre et le retour sont des double.
+    this.rapides = fonctionsEntieres(application, (f) => {
+      const sig = this.signatures.get(f.nom)!;
+      return sig.retour === 'n' && sig.params.every((s) => s === 'n');
+    });
   }
 
   private refuser(message: string): string {
@@ -621,7 +631,8 @@ export class GenerateurC {
       return a ? this.valeur(a, p) : 'H_RIEN_V';
     });
     if (!sig.retour) this.alloue = true;
-    return { code: `${this.nomsFonctions.get(v.nom)}(${args.join(', ')})`, ...(sig.retour ? { sorte: sig.retour } : {}) };
+    const nom = `${this.nomsFonctions.get(v.nom)}${this.versionDouble && this.rapides.has(v.nom) ? '_d' : ''}`;
+    return { code: `${nom}(${args.join(', ')})`, ...(sig.retour ? { sorte: sig.retour } : {}) };
   }
 
   /** « lancer tache f(x) » : la tâche lancée (refusée en WebAssembly, qui n'a pas de fils d'exécution). */
@@ -1736,6 +1747,8 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
     vide?: boolean;
     avecCadre?: boolean;
     commentaire: string;
+    /** Le nom C, s'il diffère de celui de la fonction (la version en doubles d'une fonction rapide : `f_d`). */
+    nomC?: string;
   }): { entete: string; texte: string } {
     const changes = nomsChanges(o.corps);
     let essayer = false;
@@ -1800,7 +1813,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
     }
     const sansCadre = this.sansCadre;
     const retourC = o.vide ? 'void' : GenerateurC.typeC(o.retour);
-    const entete = `H_PEUT_SERVIR static ${retourC} ${this.nomsFonctions.get(o.nom) ?? o.nom}(${r.signature.join(', ') || 'void'})`;
+    const entete = `H_PEUT_SERVIR static ${retourC} ${o.nomC ?? this.nomsFonctions.get(o.nom) ?? o.nom}(${r.signature.join(', ') || 'void'})`;
     const corps = r.l.join('\n');
     const tete: string[] = [];
     if (!sansCadre) tete.push('  HCadre cadre = h_ouvrir();');
@@ -1911,7 +1924,25 @@ ${lignes.join('\n')}
       const pubCode = `/* ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) */\n${entetePub} {\n${argsTableau}\n}\n`;
       return `${r.texte}\n${filCode}\n${pubCode}`;
     }
-    const r = this.corpsDeFonction({ nom: f.nom, parametres, corps: f.corps, ligneDebut: f.ligne, retour: sig.retour, ...(retourEntier ? { retourEntier } : {}), commentaire: `/* ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) */` });
+    const commentaire = `/* ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) */`;
+    if (this.rapides.has(f.nom)) {
+      // Trois morceaux : la version en doubles (f_d), la voie rapide en entiers machine (f_e), l'aiguillage (f).
+      const c = this.nomsFonctions.get(f.nom)!;
+      this.versionDouble = true;
+      let d: { entete: string; texte: string };
+      try {
+        d = this.corpsDeFonction({ nom: f.nom, nomC: `${c}_d`, parametres, corps: f.corps, ligneDebut: f.ligne, retour: sig.retour, ...(retourEntier ? { retourEntier } : {}), commentaire });
+      } finally {
+        this.versionDouble = false;
+      }
+      const noms = new Portee(new Set(this.nomsFonctions.values()));
+      const paramsC = f.parametres.map((q) => noms.nomLibre(q.nom));
+      const e = versionEntiere(f, c, this.nomsFonctions, paramsC);
+      const a = aiguillage(f, c, paramsC);
+      this.prototypes.push(`${d.entete};`, e.prototype, a.prototype);
+      return `${d.texte}\n${e.texte}\n${a.texte}`;
+    }
+    const r = this.corpsDeFonction({ nom: f.nom, parametres, corps: f.corps, ligneDebut: f.ligne, retour: sig.retour, ...(retourEntier ? { retourEntier } : {}), commentaire });
     this.prototypes.push(`${r.entete};`);
     return r.texte;
   }

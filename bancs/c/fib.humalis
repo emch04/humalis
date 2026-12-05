@@ -1,5 +1,5 @@
 # Fibonacci récursif : beaucoup d'appels de fonction, presque rien d'autre.
-fonction fib avec n :
+fonction fib avec n (nombre entier) rend nombre entier :
     si n est inferieur a 2 :
         rendre n
     rendre fib(n - 1) + fib(n - 2)

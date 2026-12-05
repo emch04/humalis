@@ -262,13 +262,52 @@ describe.skipIf(!ccPresent)('la cible C : le code produit', () => {
   it('le type connu s’écrit en C : des double et des bool, sans valeur générique ni cadre ; « nombre entier » est vérifié', () => {
     const source = programme('fonction factorielle avec n (nombre entier) rend nombre entier :', '>si n est inferieur ou egal a 1 :', '>>rendre 1', '>rendre n * factorielle(n - 1)', '', 'programme :', '>afficher factorielle(20)', '>afficher factorielle(25)');
     const c = genererProgrammeC(compiler(source).application!, { nom: 'f', source: 'f.humalis' }).get('programme.c')!;
-    expect(c).toContain('static double factorielle(double n) {');
+    // La version en doubles (factorielle_d) ; l'aiguillage « factorielle » essaie d'abord la voie rapide (entiers-rapides.ts).
+    expect(c).toContain('static double factorielle_d(double n) {');
     expect(c).toContain('n = h_entier_n(n, "la fonction « factorielle » (n)", 1);');
     expect(c).toContain('if (n <= 1.0) {');
-    expect(c).toContain('h_entier_n((n * factorielle((n - 1.0))), "la fonction « factorielle » (rend nombre entier)", 4)');
-    expect(c).not.toMatch(/factorielle\(double n\) \{\n  HCadre/);
+    expect(c).toContain('h_entier_n((n * factorielle_d((n - 1.0))), "la fonction « factorielle » (rend nombre entier)", 4)');
+    expect(c).not.toMatch(/factorielle_d\(double n\) \{\n  HCadre/);
     // Les mêmes nombres que JavaScript (des doubles), même au-delà de 2^53.
     expect(comparer(source, 'factorielle').sortie).toBe('2432902008176640000\n1.5511210043330986e+25\n');
+  }, 60_000);
+
+  it('une fonction pure en nombres entiers a une voie rapide en entiers machine, reprise en doubles au-delà de 2^53', () => {
+    const source = programme(
+      'fonction fib avec n (nombre entier) rend nombre entier :',
+      '>si n est inferieur a 2 :',
+      '>>rendre n',
+      '>rendre fib(n - 1) + fib(n - 2)',
+      '',
+      'fonction factorielle avec n (nombre entier) rend nombre entier :',
+      '>si n est inferieur ou egal a 1 :',
+      '>>rendre 1',
+      '>rendre n * factorielle(n - 1)',
+      '',
+      'fonction suite avec x (nombre entier) et y (nombre entier) et n (nombre entier) rend nombre entier :',
+      '>si n est egal a 0 ou x est superieur a 1000000000000 :',
+      '>>rendre x',
+      '>rendre suite(y, x + y, n - 1)',
+      '',
+      'programme :',
+      '>afficher fib(30)',
+      '>afficher factorielle(18)',
+      '>afficher factorielle(19)',
+      '>afficher factorielle(25)',
+      '>afficher suite(0, 1, 90)',
+      '>afficher suite(-5, 3, 10)',
+      '>afficher fib(5 / 2)',
+    );
+    const c = genererProgrammeC(compiler(source).application!, { nom: 'e', source: 'e.humalis' }).get('programme.c')!;
+    expect(c).toContain('static int64_t fib_e(int64_t n)');
+    expect(c).toContain('if (!h_e_dans(n)) return H_E_DEBORDE;');
+    expect(c).toContain('h_plus_e(fib_e((n - INT64_C(1))), fib_e((n - INT64_C(2))))');
+    expect(c).toContain('static double fib_d(double n)');
+    // La version en doubles se rappelle elle-même, sans repasser par la voie rapide.
+    expect(c).toMatch(/fib_d\(\(n - 1\.0\)\)/);
+    const r = comparer(source, 'entiers-rapides');
+    expect(r.sortie).toBe('832040\n6402373705728000\n121645100408832000\n1.5511210043330986e+25\n1548008755920\n-5\n');
+    expect(r.erreur).toMatch(/^Erreur, ligne \d+ : la fonction « fib » \(n\) attend un nombre entier ; 2,5 n'en est pas un\.\n$/);
   }, 60_000);
 
   it('un type déduit qui ne tient pas (un « rendre » d’un autre type) garde la valeur générique', () => {
