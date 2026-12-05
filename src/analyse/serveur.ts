@@ -39,7 +39,27 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
     }
   }
 
-  for (const donnee of serveur.donnees) for (const champ of donnee.champs) verifierRegleChamp(champ, donnee, serveur, erreur);
+  for (const donnee of serveur.donnees) {
+    for (const champ of donnee.champs) {
+      verifierRegleChamp(champ, donnee, serveur, erreur);
+      if (champ.unique && (champ.type.genre === 'fichier' || champ.type.genre === 'liste' || champ.type.genre === 'fiche')) {
+        erreur(`le champ « ${champ.nom} » ne peut pas être « unique » (type ${champ.type.genre}).`, champ.ligne);
+      }
+    }
+    for (const idx of donnee.index ?? []) {
+      const vus = new Set<string>();
+      for (const c of idx.champs) {
+        const trouve = donnee.champs.find((x) => simplifier(x.nom) === simplifier(c));
+        if (!trouve) {
+          erreur(`l'index de « ${donnee.nom} » nomme le champ inconnu « ${c} ». Champs : ${donnee.champs.map((x) => x.nom).join(', ')}.`, idx.ligne);
+        } else if (vus.has(trouve.nom)) {
+          erreur(`le champ « ${trouve.nom} » est écrit deux fois dans le même « index sur ».`, idx.ligne);
+        } else {
+          vus.add(trouve.nom);
+        }
+      }
+    }
+  }
 
   // « fichier : fichier accepte … avec maximum … » : ce qu'il accepte, sa limite, un seul par donnée, jamais dans une liste.
   for (const donnee of serveur.donnees) {

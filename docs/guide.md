@@ -7880,6 +7880,19 @@ serveur "boutique" :
                 envoyer email a commande.email avec sujet "Reçu" et texte "Merci"
 ```
 
+### Unicité et index (`unique`, `index sur`)
+
+Dans une donnée du serveur, `unique` à la fin d’un champ garantit qu’aucun doublon ne peut être créé ou modifié (la base crée un index unique et tout doublon, même concurrent, est refusé avec le statut HTTP `409`). `index sur a et b` crée un index simple ou composé sur les champs nommés.
+
+```humalis
+serveur "boutique" :
+    donnee commande :
+        statut : texte
+        cree_le : date
+        email : texte unique
+        index sur statut et cree_le
+```
+
 ## 35. Enregistrer et recadrer des médias
 
 Dans un événement, déclarez une variable de fichier avec `rien`, puis utilisez :

@@ -1413,6 +1413,9 @@ serveur "boutique" :
 - HUM-1710 Un nombre d’essais invalide dans « en file d’attente » : au moins 1
 - HUM-1711 Une file d’attente imbriquée : ne peut pas être imbriqué
 - HUM-1712 Une file d’attente dans « avant chaque requete » : ne s'écrit pas dans « avant chaque requete »
+- HUM-1713 Un champ fichier, liste ou fiche marqué « unique » : ne peut pas être « unique »
+- HUM-1714 Un champ inconnu dans « index sur » : nomme le champ inconnu
+- HUM-1715 Un champ cité deux fois dans « index sur » : est écrit deux fois dans le même « index sur »
 - HUM-0872 Une position qui n’est pas un nombre : « element … de » attend une position en nombre
 - HUM-0873 Une position avant le début de la liste : la position est un nombre entier, à partir de 1
 - HUM-0874 Une position dans ce qui n’est pas une liste : « element … de » lit une liste

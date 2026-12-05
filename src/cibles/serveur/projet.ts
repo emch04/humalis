@@ -1568,9 +1568,28 @@ export interface Stockage {
   supprimer(id: string): Promise<boolean>;
 }
 
+export interface OptionsIndexStockage {
+  uniques?: readonly string[];
+  index?: readonly (readonly string[])[];
+}
+
+function erreurDoublon(): Error {
+  return Object.assign(new Error('cette valeur existe déjà'), { statusCode: 409 });
+}
+
 /** Les données sont perdues à l'arrêt du serveur : développement et tests seulement. */
-export function creerStockageMemoire(): Stockage {
+export function creerStockageMemoire(options?: OptionsIndexStockage): Stockage {
   const lignes = new Map<string, Enregistrement>();
+  const uniques = options?.uniques ?? [];
+  const verifierUnicite = (valeurs: Record<string, unknown>, saufId?: string) => {
+    for (const champ of uniques) {
+      const v = valeurs[champ];
+      if (v === undefined || v === null) continue;
+      for (const [id, ligne] of lignes) {
+        if (id !== saufId && ligne[champ] === v) throw erreurDoublon();
+      }
+    }
+  };
   return {
     async lister(filtres) {
       const egal = Object.entries(filtres?.egal ?? {});
@@ -1594,6 +1613,7 @@ export function creerStockageMemoire(): Stockage {
       };
     },
     async creer(valeurs) {
+      verifierUnicite(valeurs);
       const enregistrement = { ...valeurs, id: nouvelId() };
       lignes.set(enregistrement.id, enregistrement);
       journalMemoire.getStore()?.push(() => lignes.delete(enregistrement.id));
@@ -1603,6 +1623,7 @@ export function creerStockageMemoire(): Stockage {
       const actuel = lignes.get(id);
       if (!actuel) return null;
       const nouveau = { ...actuel, ...valeurs, id };
+      verifierUnicite(nouveau, id);
       lignes.set(id, nouveau);
       journalMemoire.getStore()?.push(() => lignes.set(id, actuel));
       return { ...nouveau };
@@ -1628,14 +1649,26 @@ export interface PoolPostgres {
  * \`champs\` : les champs de la donnée d'aujourd'hui. Une fiche est rendue à cette forme : un champ retiré du
  * programme reste dans la base, il n'en sort plus. Sans liste (les données du temps réel), la fiche revient telle quelle.
  */
-export function creerStockagePostgres(pool: PoolPostgres, table: string, champs?: readonly string[]): Stockage {
+export function creerStockagePostgres(pool: PoolPostgres, table: string, champs?: readonly string[], options?: OptionsIndexStockage): Stockage {
   // Le nom de la table est fixé par le compilateur ; on le vérifie quand même.
   if (!/^[a-z_][a-z0-9_]*$/.test(table)) throw new Error(\`nom de table invalide : \${table}\`);
   let prete: Promise<unknown> | undefined;
   const preparer = () =>
-    (prete ??= pool.query(
-      \`CREATE TABLE IF NOT EXISTS \${table} (id TEXT PRIMARY KEY, data JSONB NOT NULL, cree_le TIMESTAMPTZ NOT NULL DEFAULT now())\`,
-    ));
+    (prete ??= (async () => {
+      await pool.query(
+        \`CREATE TABLE IF NOT EXISTS \${table} (id TEXT PRIMARY KEY, data JSONB NOT NULL, cree_le TIMESTAMPTZ NOT NULL DEFAULT now())\`,
+      );
+      for (const c of options?.uniques ?? []) {
+        if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c)) {
+          await pool.query(\`CREATE UNIQUE INDEX IF NOT EXISTS \${table}_uniq_\${c} ON \${table} ((data->>'\${c}')) WHERE data ? '\${c}' AND data->>'\${c}' IS NOT NULL\`);
+        }
+      }
+      for (const cols of options?.index ?? []) {
+        if (cols.length > 0 && cols.every((c) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c))) {
+          await pool.query(\`CREATE INDEX IF NOT EXISTS \${table}_idx_\${cols.join('_')} ON \${table} (\${cols.map((c) => \`(data->>'\${c}')\`).join(', ')})\`);
+        }
+      }
+    })());
   const lire = (ligne: Record<string, unknown>): Enregistrement => {
     const donnees = (ligne.data ?? {}) as Record<string, unknown>;
     if (!champs) return { ...donnees, id: String(ligne.id) };
@@ -1682,16 +1715,26 @@ export function creerStockagePostgres(pool: PoolPostgres, table: string, champs?
     async creer(valeurs) {
       await preparer();
       const id = nouvelId();
-      await pool.query(\`INSERT INTO \${table} (id, data) VALUES ($1, $2)\`, [id, JSON.stringify(valeurs)]);
+      try {
+        await pool.query(\`INSERT INTO \${table} (id, data) VALUES ($1, $2)\`, [id, JSON.stringify(valeurs)]);
+      } catch (e) {
+        if ((e as { code?: string } | null)?.code === '23505') throw erreurDoublon();
+        throw e;
+      }
       return { ...valeurs, id };
     },
     async modifier(id, valeurs) {
       await preparer();
-      const { rows } = await pool.query(\`UPDATE \${table} SET data = data || $2::jsonb WHERE id = $1 RETURNING id, data\`, [
-        id,
-        JSON.stringify(valeurs),
-      ]);
-      return rows[0] ? lire(rows[0]) : null;
+      try {
+        const { rows } = await pool.query(\`UPDATE \${table} SET data = data || $2::jsonb WHERE id = $1 RETURNING id, data\`, [
+          id,
+          JSON.stringify(valeurs),
+        ]);
+        return rows[0] ? lire(rows[0]) : null;
+      } catch (e) {
+        if ((e as { code?: string } | null)?.code === '23505') throw erreurDoublon();
+        throw e;
+      }
     },
     async supprimer(id) {
       await preparer();
@@ -2596,10 +2639,22 @@ function listeDesChamps(serveur: ServeurRI, donnee: ServeurRI['donnees'][number]
   return champs ? `, ${JSON.stringify(champs)}` : '';
 }
 
+function optionsIndex(donnee: ServeurRI['donnees'][number]): string {
+  const uniques = donnee.champs.filter((c) => c.unique).map((c) => camel(c.nom));
+  const index = (donnee.index ?? []).map((idx) => idx.map((c) => camel(c)));
+  if (uniques.length === 0 && index.length === 0) return '';
+  return `, ${JSON.stringify({ ...(uniques.length ? { uniques } : {}), ...(index.length ? { index } : {}) })}`;
+}
+
 function demarrerTs(serveur: ServeurRI, politiqueParDefaut?: PolitiqueParDefaut, hybride = false): string {
   const comptes = avecComptes(serveur);
   const stockages = serveur.donnees
-    .map((d) => `  ${camel(d.nom)}: pool ? creerStockagePostgres(pool, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)}) : sqlite ? creerStockageSqlite(sqlite, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)}) : mysql ? creerStockageMysql(mysql, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)}) : documents ? creerStockageDocuments(documents, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)}) : creerStockageMemoire(),`)
+    .map((d) => {
+      const ch = listeDesChamps(serveur, d);
+      const opt = optionsIndex(d);
+      const args = opt ? `${ch || ', undefined'}${opt}` : ch;
+      return `  ${camel(d.nom)}: pool ? creerStockagePostgres(pool, '${nomTable(d.nom)}'${args}) : sqlite ? creerStockageSqlite(sqlite, '${nomTable(d.nom)}'${args}) : mysql ? creerStockageMysql(mysql, '${nomTable(d.nom)}'${args}) : documents ? creerStockageDocuments(documents, '${nomTable(d.nom)}'${args}) : creerStockageMemoire(${opt ? opt.slice(2) : ''}),`;
+    })
     .join('\n') + (serveur.projet ? '\n' + ([['humalisBoite', 'humalis_boite_envoi'], ['humalisRecus', 'humalis_messages_recus'], ...(hybride && serveur.projet.comptes === serveur.nom ? [['humalisSessions', 'humalis_sessions'] as const] : [])] as const).map(([nom, table]) => `  ${nom}: pool ? creerStockagePostgres(pool, '${table}') : sqlite ? creerStockageSqlite(sqlite, '${table}') : mysql ? creerStockageMysql(mysql, '${table}') : documents ? creerStockageDocuments(documents, '${table}') : creerStockageMemoire(),`).join('\n') : '');
   const premiere = serveur.routes[0] ? adresseApi(serveur.routes[0].adresse) : '/auth/me';
   return `// Produit par Humalis : lit l'environnement, crée le premier admin, démarre le serveur « ${serveur.nom} ».

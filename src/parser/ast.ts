@@ -665,7 +665,9 @@ export interface Donnee {
   /** Le nom sous lequel l'analyse la connaît (« boutique_produit » si une autre donnée porte déjà « produit »). */
   cle?: string;
   /** `avant` : « telephone : texte (avant "tel") » : l'ancien nom du champ ; les fiches déjà écrites gardent leur valeur. */
-  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; bornes?: BornesChamp; avant?: string; ligne: number }[];
+  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; unique?: true; bornes?: BornesChamp; avant?: string; ligne: number }[];
+  /** « index sur statut et cree_le » : index simple ou composé sur la donnée. */
+  index?: { champs: string[]; ligne: number }[];
   /** Vrai pour « comptes », les comptes de la connexion : aucune table à créer, le serveur les lit dans ses packs. */
   comptes?: boolean;
   /** « a la suppression du compte : effacer » : ce que deviennent les fiches d'une personne qui supprime son compte. */

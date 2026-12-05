@@ -462,7 +462,7 @@ export interface ServeurRI {
    * règle par défaut) ; absent si la donnée ne retient pas qui l'a écrite. `champsDeLaPersonne` : les champs qui la
    * désignent, ceux qui retrouvent ses fiches et ceux qu'« anonymiser » vide.
    */
-  donnees: { nom: string; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; bornes?: BornesChamp; avant?: string }[] }[];
+  donnees: { nom: string; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; unique?: true; bornes?: BornesChamp; avant?: string }[]; index?: string[][] }[];
   /** « donnees de depart pour produit : » : écrites au premier démarrage, seulement si la table est vide. */
   departs?: { donnee: string; fiches: Record<string, string | number | boolean>[] }[];
   routes: {

@@ -7864,6 +7864,19 @@ serveur "boutique" :
                 envoyer email a commande.email avec sujet "Reçu" et texte "Merci"
 ```
 
+### Uniqueness and indexes (`unique`, `index sur`)
+
+Inside a server `donnee`, `unique` at the end of a field guarantees no duplicate can be created or updated (the database creates a unique index and any duplicate, even concurrent, is rejected with HTTP status `409`). `index sur a et b` creates a single or composite index on the named fields.
+
+```humalis
+serveur "boutique" :
+    donnee commande :
+        statut : texte
+        cree_le : date
+        email : texte unique
+        index sur statut et cree_le
+```
+
 ## 35. Recording and cropping media
 
 Inside an event, declare a file variable with `rien`, then use `enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans facture`, or `recadrer photo`. These are French language keywords. The result is a file, like `photo dans photo`, which can be displayed or sent to a server. Canceling keeps the previous value. Recording and cropping are available on the web, desktop, Apple, Android, and Windows targets. Document scanning exists on Apple and Android; other targets reject it at compile time.

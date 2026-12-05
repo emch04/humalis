@@ -1589,8 +1589,19 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
   }
   flux.attendre('PONCTUATION', ':', 'deux-points après le nom de la donnée');
   const champs: Donnee['champs'] = [];
+  const index: NonNullable<Donnee['index']> = [];
   let suppressionCompte: Donnee['suppressionCompte'];
   chaqueLigne(flux, () => {
+    if (!ouverte && estLeMot(flux.actuel(), 'index') && estLeMot(flux.regarder(1), 'sur')) {
+      const ligne = flux.avancer().ligne;
+      flux.avancer();
+      const liste: string[] = [];
+      do {
+        liste.push(flux.attendreNom("le nom d'un champ pour l'index : index sur statut et cree_le").nom);
+      } while (flux.accepter('MOT_CLE', 'et') || flux.accepter('PONCTUATION', ','));
+      index.push({ champs: liste, ligne });
+      return;
+    }
     // « a la suppression du compte : effacer » (« a », « la » et « du » sont déjà sautés) ; « suppression : date » reste un champ.
     if (!ouverte && estLeMot(flux.actuel(), 'suppression') && estLeMot(flux.regarder(1), 'compte') && flux.regarder(2).valeur === ':') {
       const ligne = flux.avancer().ligne;
@@ -1610,11 +1621,17 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
     // Après le type, dans l'ordre qu'on veut : « non vide », une limite (« entre 0 et 100 », « de 2 a 80 caracteres »…)
     // et une règle (« au depart », « du site », « calcule », « au plus … de … par … »).
     let nonVide = false;
+    let unique = false;
     let regle: RegleChamp | undefined;
     let bornes: BornesChamp | undefined;
     while (!ouverte) {
       if (lireNonVide(flux)) {
         nonVide = true;
+        continue;
+      }
+      if (estLeMot(flux.actuel(), 'unique')) {
+        flux.avancer();
+        unique = true;
         continue;
       }
       const limite = lireBornes(flux);
@@ -1634,10 +1651,10 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
       avant = flux.attendre('CHAINE', undefined, 'l\'ancien nom du champ entre guillemets : telephone : texte (avant "tel")').valeur;
       flux.attendre('PONCTUATION', ')', 'une parenthèse fermante après l\'ancien nom');
     }
-    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ligne: champ.ligne });
+    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(unique ? { unique: true as const } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ligne: champ.ligne });
   });
   if (par !== undefined) champs.push({ nom: par, type: { genre: 'texte' }, regle: { genre: 'groupe' }, ligne: debut.ligne });
-  return { type: 'Donnee', nom, ...(par !== undefined ? { par } : {}), champs, ...(suppressionCompte ? { suppressionCompte } : {}), ligne: debut.ligne };
+  return { type: 'Donnee', nom, ...(par !== undefined ? { par } : {}), champs, ...(index.length ? { index } : {}), ...(suppressionCompte ? { suppressionCompte } : {}), ligne: debut.ligne };
 }
 
 /** « non vide » après le type d'un champ. */

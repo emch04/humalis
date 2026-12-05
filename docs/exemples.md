@@ -1695,3 +1695,16 @@ serveur "boutique" :
             en file d'attente avec 3 essais :
                 envoyer email a commande.email avec sujet "Reçu" et texte "Merci"
 ```
+
+## Unicité d'un champ et index composé
+
+```humalis
+serveur "boutique" :
+    donnee commande :
+        statut : texte
+        cree_le : date
+        email : texte unique
+        index sur statut et cree_le
+    route "commandes" :
+        tout le monde peut lire commande
+```

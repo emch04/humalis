@@ -1692,6 +1692,9 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["le nombre d'essais de «…» doit être un entier d'au moins 0 (ici : 0).", "HUM-1710"],
   ["«…» ne peut pas être imbriqué dans un autre «…».", "HUM-1711"],
   ["«…» ne s'écrit pas dans «…».", "HUM-1712"],
+  ["le champ «…» ne peut pas être «…» (type fichier).", "HUM-1713"],
+  ["l'index de «…» nomme le champ inconnu «…». Champs : ….", "HUM-1714"],
+  ["le champ «…» est écrit deux fois dans le même «…».", "HUM-1715"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2000,6 +2003,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« rendu realiste » ne va que dans une scène 3d", "HUM-1582"],
   ["ne s'écrit que dans « avant chaque requete : »", "HUM-1706"],
   ["ne s’écrit que dans « avant chaque requete : »", "HUM-1708"],
+  ["est écrit deux fois dans le même « index sur »", "HUM-1715"],
   ["« vibrer » ne s'utilise que dans un événement", "HUM-0077"],
   ["« au defilement » suit le nom d’une animation", "HUM-0282"],
   ["un camembert ne montre pas de valeur négative", "HUM-0367"],
@@ -2967,6 +2971,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["attend un nombre pour « x »", "HUM-1626"],
   ["se place dans un formulaire", "HUM-1691"],
   ["il ne voyage qu’en https://", "HUM-1700"],
+  ["ne peut pas être « unique »", "HUM-1713"],
   ["accent s’emploie seulement", "HUM-0009"],
   ["n'a pas de titre principal", "HUM-0019"],
   ["filtre une liste de fiches", "HUM-0111"],
@@ -3193,6 +3198,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["un octet va de 0 à 255", "HUM-1375"],
   ["le velours va de 0 à 1", "HUM-1662"],
   ["un seul vent par scène", "HUM-1671"],
+  ["nomme le champ inconnu", "HUM-1714"],
   ["le contraste du texte", "HUM-0020"],
   ["avant d'être déclarée", "HUM-0062"],
   ["activer notifications", "HUM-0077"],
