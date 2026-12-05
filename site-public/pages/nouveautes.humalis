@@ -299,7 +299,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
                 ligne avec style "aside-chiffres" :
                     colonne avec style "aside-chiffre" :
                         texte "3" sans traduction avec style "aside-nombre"
-                        texte "versions majeures" en anglais "major versions"
+                        texte "versions" sans traduction
                     colonne avec style "aside-chiffre" :
                         texte "11" sans traduction avec style "aside-nombre"
                         texte "cibles" en anglais "targets"
