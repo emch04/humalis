@@ -198,6 +198,8 @@ class Portee {
   readonly suites: string[] = [];
   /** Les champs d'un élément, dans la condition d'un « dont » : nom Humalis → expression C. */
   renommes = new Map<string, string>();
+  /** « pour chaque i de 1 a n » compté par un entier machine : le nom C du double i → celui de son compteur int64_t. */
+  readonly compteurs = new Map<string, string>();
 
   constructor(readonly fonctions: ReadonlySet<string>) {}
 
@@ -591,8 +593,13 @@ export class GenerateurC {
         return `(${n(v.gauche)} ${v.operateur} ${n(v.droite)})`;
       case 'compte':
         return `h_nombre_de_n(${this.valeur(v.liste, p)}, ${ligne})`;
-      case 'element':
+      case 'element': {
+        // La position est le compteur entier d'une boucle : lue sans passer par un double.
+        const lien = v.position.type === 'variable' && !p.renommes.has(v.position.nom) ? p.lien(v.position.nom) : undefined;
+        const compteur = lien?.genre === 'n' ? p.compteurs.get(lien.c) : undefined;
+        if (compteur) return `h_element_k(${this.valeur(v.liste, p)}, ${compteur}, ${ligne})`;
         return `h_element_n(${this.valeur(v.liste, p)}, ${n(v.position)}, ${ligne})`;
+      }
       case 'appel': {
         const r = this.appel(v, p);
         if (r.sorte === sorte) return r.code;
@@ -1526,6 +1533,31 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
           const alloueBornes = this.alloue;
           this.alloueFonction ||= alloueBornes;
           enTete(`${debut} ${finBorne}`);
+          // Un début écrit en entier, et i que la boucle ne change pas : un compteur entier machine. Le compilateur C
+          // connaît alors le nombre de tours (une borne entière, calculée une fois) ; i reçoit sa valeur en double à
+          // chaque tour, la même que celle du compteur double d'avant.
+          const debutEntier = intervalle.debut.type === 'nombre' && Number.isInteger(intervalle.debut.valeur) && Math.abs(intervalle.debut.valeur) < 2 ** 53;
+          if (debutEntier && !nomsChanges(a.corps).has(a.variable)) {
+            p.dans(() => {
+              const c = p.declarerNatif(a.variable, 'n');
+              p.types.set(a.variable, a.typeVariable);
+              const k = p.nomLibre(`${c}_k`);
+              const finK = p.nomLibre(`${c}_kfin`);
+              p.compteurs.set(c, k);
+              l.push(`${r}{`);
+              l.push(`${r}  int64_t ${k}, ${finK};`);
+              l.push(`${r}  for (${k} = INT64_C(${(intervalle.debut as { valeur: number }).valeur}), ${finK} = h_borne_k(${finBorne})${alloueBornes && !this.sansCadre ? ', h_vider(cadre)' : ''}; ${k} <= ${finK}; ${k}++) {`);
+              const place = l.length;
+              l.push(`${r}    ${c} = (double)${k};`);
+              this.actions(a.corps, p, l, `${r}    `, retourEntier);
+              // i lu seulement par le compteur (ou pas du tout) : pas de double à tenir à jour.
+              if (!l.slice(place + 1).some((ligne) => new RegExp(`\\b${c}\\b`).test(ligne))) l[place] = `${r}    (void)${c};`;
+              l.push(`${r}  }`);
+              l.push(`${r}}`);
+              p.compteurs.delete(c);
+            });
+            return;
+          }
           p.dans(() => {
             const c = p.declarerNatif(a.variable, 'n');
             p.types.set(a.variable, a.typeVariable);
@@ -2035,7 +2067,7 @@ ${corpsCarte.join('\n')}
 }
 
 /** Les options du WebAssembly : setjmp/longjmp par les exceptions de wasm, et 8 Mo de pile (64 Ko par défaut). */
-export const OPTIONS_WASM = ['-O2', '-std=c11', '-mllvm', '-wasm-enable-sjlj', '-Wl,-z,stack-size=8388608'];
+export const OPTIONS_WASM = ['-O2', '-std=c11', '-ffp-contract=off', '-mllvm', '-wasm-enable-sjlj', '-Wl,-z,stack-size=8388608'];
 
 /** Lance programme.wasm avec Node (WASI) : les arguments, l'environnement, les fichiers et le code de sortie. */
 export const LANCER_WASM = `// Produit par Humalis : lance programme.wasm avec Node (WASI), sans autre outil.
@@ -2125,7 +2157,7 @@ export function genererProgrammeC(application: Application, options: { nom: stri
 #   make deboguer   pour lldb ou gdb (./programme-debogue) : points d'arrêt sur les lignes de ${options.source}
 #   make wasm       en WebAssembly (programme.wasm, lancé par : node lancer.mjs), avec wasi-sdk (WASI_SDK_PATH)
 CC ?= cc
-CFLAGS ?= -O2 -std=c11 -Wall -pthread
+CFLAGS ?= -O2 -std=c11 -ffp-contract=off -Wall -pthread
 LDLIBS = ${bibliothequesC(application).map((b) => `-l${b}`).join(' ')}
 WASI_SDK_PATH ?= /opt/wasi-sdk
 
@@ -2133,10 +2165,10 @@ programme: programme.c humalis.c humalis.h${prerequis}
 \t$(CC) $(CFLAGS) -o programme programme.c humalis.c${avecNatifs} $(LDLIBS)
 
 verifier: programme.c humalis.c humalis.h${prerequis}
-\t$(CC) -O1 -g -std=c11 -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -o programme-verifie programme.c humalis.c${avecNatifs} $(LDLIBS)
+\t$(CC) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -o programme-verifie programme.c humalis.c${avecNatifs} $(LDLIBS)
 
 deboguer: programme.c humalis.c humalis.h${prerequis}
-\t$(CC) -O0 -g -std=c11 -pthread -o programme-debogue programme.c humalis.c${avecNatifs} $(LDLIBS)
+\t$(CC) -O0 -g -std=c11 -ffp-contract=off -pthread -o programme-debogue programme.c humalis.c${avecNatifs} $(LDLIBS)
 
 wasm: programme.c humalis.c humalis.h${prerequis}
 \t$(WASI_SDK_PATH)/bin/clang --target=wasm32-wasip1 ${OPTIONS_WASM.join(' ')} -o programme.wasm programme.c humalis.c${avecNatifs} $(LDLIBS) -lsetjmp

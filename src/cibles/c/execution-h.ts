@@ -29,6 +29,15 @@ export const HUMALIS_H = String.raw`/*
 #include <setjmp.h>
 
 /*
+ * Les calculs à virgule sont ceux de JavaScript : chaque opération est arrondie à part. Le compilateur ne fusionne
+ * pas « a * b + c » en une seule opération (FMA), qui n'arrondit qu'une fois : « 0.1 * 10 - 1 » donnerait 5.55e-17
+ * au lieu de 0. Avec GCC, le Makefile demande -ffp-contract=off (le même réglage).
+ */
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#endif
+
+/*
  * Les tâches (« lancer tache ») tournent chacune dans un fil d'exécution, mais un seul fil tourne à la fois : il passe
  * la main quand il attend (un canal, une tâche, une durée). Les compteurs de références restent donc sûrs sans
  * opération atomique. Sans fils (WebAssembly, -DH_SANS_SYSTEME, -DH_SANS_FILS), les canaux marchent dans le
@@ -379,6 +388,21 @@ static inline double h_element_n(HValeur liste, double position, int ligne) {
   return h_element_n_refuse(liste, position, ligne);
 }
 double h_nombre_de_n(HValeur v, int ligne);
+/** « element i de l » quand i est le compteur entier d'une boucle (« pour chaque i de 1 a n ») : le nombre, sans double. */
+static inline double h_element_k(HValeur liste, int64_t position, int ligne) {
+  if (liste.genre == H_LISTE && position >= 1 && (uint64_t)position <= (uint64_t)((HListe *)liste.v.o)->nombre) {
+    HValeur e = ((HListe *)liste.v.o)->elements[position - 1];
+    if (e.genre == H_NOMBRE) return e.v.n;
+    if (e.genre == H_ENTIER) return (double)e.v.e;
+  }
+  return h_element_n_refuse(liste, (double)position, ligne);
+}
+/** La dernière valeur d'un compteur entier (la borne, déjà arrondie vers le bas) : rien à compter si elle n'est pas un nombre. */
+static inline int64_t h_borne_k(double fin) {
+  if (!(fin >= -9.2e18)) return INT64_MIN;
+  if (fin >= 9.2e18) return INT64_MAX - 1;
+  return (int64_t)fin;
+}
 double h_entier_n_refuse(double x, const char *ou, int ligne);
 /** « (nombre entier) » : un nombre sans virgule (et fini), sinon l'erreur de la fonction. */
 static inline double h_entier_n(double x, const char *ou, int ligne) {

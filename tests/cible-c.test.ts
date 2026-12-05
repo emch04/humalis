@@ -310,6 +310,66 @@ describe.skipIf(!ccPresent)('la cible C : le code produit', () => {
     expect(r.erreur).toMatch(/^Erreur, ligne \d+ : la fonction « fib » \(n\) attend un nombre entier ; 2,5 n'en est pas un\.\n$/);
   }, 60_000);
 
+  it('les calculs à virgule donnent exactement ceux de Node : pas de multiplication-addition fusionnée (FMA)', () => {
+    // Le compilateur C peut fusionner « a * b + c » en une seule opération arrondie une fois ; JavaScript arrondit deux
+    // fois. Sans le réglage, « 0.1 * 10 - 1 » valait 5.551115123125783e-17 en C, et 0 dans Node.
+    const source = programme(
+      'fonction calcul avec x et y et z :',
+      '>rendre x * y + z',
+      '',
+      'fonction somme_des_produits avec u et v :',
+      '>variable total = 0',
+      '>pour chaque i de 1 a nombre de u :',
+      '>>changer total par total + element i de u * element i de v',
+      '>rendre total',
+      '',
+      'programme :',
+      '>variable dixieme = en nombre de element 1 de arguments',
+      '>afficher calcul(dixieme, 10, -1)',
+      '>afficher calcul(dixieme, 3, -0.3)',
+      '>afficher somme_des_produits([dixieme, 0.7, 1.1], [10, 3, 0.3])',
+    );
+    expect(comparer(source, 'fma', ['0.1']).sortie).toBe('0\n5.551115123125783e-17\n3.4299999999999997\n');
+  }, 60_000);
+
+  it('« pour chaque i de 1 a n » compte avec un entier machine et lit la liste par ce compteur, avec les mêmes résultats', () => {
+    const source = programme(
+      'fonction somme avec liste et fin :',
+      '>variable total = 0',
+      '>pour chaque i de 1 a fin :',
+      '>>si i est egal a 3 :',
+      '>>>passer au suivant',
+      '>>si i est superieur a 6 :',
+      '>>>arreter',
+      '>>changer total par total + element i de liste * i',
+      '>rendre total',
+      '',
+      'fonction produits avec u :',
+      '>variable n = nombre de u',
+      '>variable total = 0',
+      '>pour chaque i de 1 a n :',
+      '>>pour chaque j de 1 a n :',
+      '>>>changer total par total + element i de u * element j de u / (i + j)',
+      '>rendre total',
+      '',
+      'programme :',
+      '>variable fin = en nombre de element 1 de arguments',
+      '>afficher somme([1.5, 2, 3, 4, 5, 6, 7, 8], fin)',
+      '>afficher somme([1, 2, 3], 2.7)',
+      '>afficher somme([1, 2, 3], -4)',
+      '>afficher produits([0.1, 0.2, 0.3, 0.4])',
+      '>pour chaque k de -2 a 1 :',
+      '>>afficher k',
+      '>afficher somme([1, 2], 5)',
+    );
+    const c = genererProgrammeC(compiler(source).application!, { nom: 'k', source: 'k.humalis' }).get('programme.c')!;
+    expect(c).toMatch(/int64_t i_k\b/);
+    expect(c).toContain('h_element_k(');
+    const r = comparer(source, 'compteurs-entiers', ['7.9']);
+    expect(r.sortie).toBe('82.5\n5\n0\n0.17928571428571433\n-2\n-1\n0\n1\n');
+    expect(r.erreur).toMatch(/element 4 de … » : la liste a 2 éléments/);
+  }, 60_000);
+
   it('un type déduit qui ne tient pas (un « rendre » d’un autre type) garde la valeur générique', () => {
     const source = programme('fonction lente avec n :', '>essayer :', '>>rendre element 5 de [1, 2]', '>si erreur :', '>>rendre "rattrapé : {raison}"', '', 'programme :', '>afficher lente(1)');
     const c = genererProgrammeC(compiler(source).application!, { nom: 'l', source: 'l.humalis' }).get('programme.c')!;

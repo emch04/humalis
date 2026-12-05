@@ -584,7 +584,7 @@ idf_component_register(
 )
 ${bibliotheques.length ? `target_link_libraries(\${COMPONENT_LIB} PRIVATE ${bibliotheques.join(' ')})
 ` : ''}target_compile_definitions(\${COMPONENT_LIB} PRIVATE ${definitions.join(' ')})
-target_compile_options(\${COMPONENT_LIB} PRIVATE -std=gnu11 -Wno-unused-function -Wno-format-truncation)
+target_compile_options(\${COMPONENT_LIB} PRIVATE -std=gnu11 -ffp-contract=off -Wno-unused-function -Wno-format-truncation)
 `;
 }
 

@@ -959,7 +959,7 @@ export function fichiersPaquetRos(nom: string, source: string, interfaces: strin
     ...dependances.map((d) => `find_package(${d} REQUIRED)`),
     `add_executable(${nom} src/programme.c src/humalis.c src/carte-ros2.c)`,
     `target_compile_definitions(${nom} PRIVATE H_CARTE H_CARTE_ROS2)`,
-    `target_compile_options(${nom} PRIVATE -Wall -Wextra -O2)`,
+    `target_compile_options(${nom} PRIVATE -Wall -Wextra -O2 -ffp-contract=off)`,
     `ament_target_dependencies(${nom} ${dependances.join(' ')})`,
     `target_link_libraries(${nom} m)`,
     `install(TARGETS ${nom} DESTINATION lib/\${PROJECT_NAME})`,
