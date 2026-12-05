@@ -548,7 +548,5 @@ html[data-theme=clair] .bench-value{color:var(--text)}
 .bench-card{text-align:center}.bench-pied{justify-content:center!important;gap:10px 28px}
 @media(min-width:640px) and (max-width:1023px){.humalis-grille.bench-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.bench-card{padding:24px 16px}}
 .ex-quiz{--teinte:#14b8a6}.ex-graphiques{--teinte:#fb923c}.ex-unites{--teinte:#a78bfa}
-/* Nouveautés : dans un bloc qui regroupe plusieurs versions, le repère de chaque version (numéro et date). */
-.version-repere{margin:26px 0 4px;font:700 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--lime)}.version-detail>.version-repere:first-of-type{margin-top:6px}html[data-theme=clair] .version-repere{color:#5c7a00}
 /* « En bref » : trois cartes de même hauteur, le chiffre et son libellé alignés d'une carte à l'autre. */
 .aside-chiffres{align-items:stretch!important}.aside-chiffre{justify-content:flex-start!important}
