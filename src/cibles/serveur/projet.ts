@@ -106,12 +106,12 @@ export function avecJournal(serveur: ServeurRI): boolean {
 }
 
 export const VERSIONS_SERVEUR = {
-  core: '1.3.0',
-  notify: '1.3.0',
-  saasKit: '3.0.0',
-  security: '1.18.0',
+  core: '1.3.1',
+  notify: '1.3.1',
+  saasKit: '3.0.1',
+  security: '1.18.1',
   storePostgres: '1.2.0',
-  credentials: '1.2.1',
+  credentials: '1.2.2',
   tooling: '1.7.1',
   pdf: '1.1.0',
   pdfkit: '0.18.0',

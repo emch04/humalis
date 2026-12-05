@@ -6,7 +6,7 @@
 //      « astratra_csrf » posé avant connexion (fixation possible du jeton CSRF sur poste partagé ou même-site).
 //
 // Conformément aux règles de la revue, ces défauts appartiennent à Astratra et ne sont pas contournés dans Humalis.
-// Ils sont marqués « it.fails » jusqu'à la correction/publication du pack Astratra.
+// Corrigés dans @astratra/saas-kit 3.0.1 et @astratra/security 1.18.1 (publiés le 5 déc.).
 //
 // Rejouer :
 //   TMPDIR=<tmp> HUMALIS_CACHE=<cache> npx vitest run tests/revue-400/z9-6-astratra-cache-et-csrf.test.ts
@@ -82,7 +82,7 @@ describe('R400-Z9-6 : défauts du pack @astratra/saas-kit (2.2.0)', { timeout: 1
     toutArreter();
   });
 
-  it.fails('GET /auth/me, GET /users et GET /settings posent « Cache-Control: no-store » (@astratra/saas-kit)', async () => {
+  it('GET /auth/me, GET /users et GET /settings posent « Cache-Control: no-store » (@astratra/saas-kit)', async () => {
     const admin = await connecter(base, ADMIN);
     const me = await requete(base, 'GET', '/auth/me', { cookie: admin.cookie });
     const users = await requete(base, 'GET', '/users', { cookie: admin.cookie });
@@ -95,7 +95,7 @@ describe('R400-Z9-6 : défauts du pack @astratra/saas-kit (2.2.0)', { timeout: 1
     expect(String(settings.h.get('cache-control') ?? '')).toContain('no-store');
   });
 
-  it.fails('POST /auth/login renouvelle le cookie double-submit astratra_csrf posé avant connexion (@astratra/saas-kit)', async () => {
+  it('POST /auth/login renouvelle le cookie double-submit astratra_csrf posé avant connexion (@astratra/saas-kit)', async () => {
     const fixe = 'f'.repeat(64);
     const login = await fetch(base + '/auth/login', {
       method: 'POST',

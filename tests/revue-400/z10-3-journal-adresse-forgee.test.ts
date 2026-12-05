@@ -22,14 +22,14 @@ describe('R400-Z10-3 : le journal de sécurité écrit l’adresse du visiteur, 
     expect((r.derriereUnRelais as { limite: number }).limite).toBe(2);
   });
 
-  // ATTEND @astratra/security (corrigé dans le dépôt du pack, puis publié). « it.fails » : l'essai échoue tant que le
-  // serveur produit installe la version d'aujourd'hui ; quand la version épinglée sera corrigée, vitest le signalera,
-  // et « .fails » se retire.
-  it.fails('sans relais, le journal écrit l’adresse de la connexion (attend le pack de sécurité)', () => {
-    expect((r.sansRelais as { journal: string[] }).journal).toEqual(['127.0.0.1']);
+  // Corrigé dans @astratra/security 1.18.1. Node écrit une adresse IPv4 sous sa forme IPv6 (« ::ffff:127.0.0.1 ») :
+  // c'est la même adresse, jamais celle que le visiteur a écrite.
+  const sansPrefixe = (adresses: string[]) => adresses.map((a) => a.replace(/^::ffff:/, ''));
+  it('sans relais, le journal écrit l’adresse de la connexion', () => {
+    expect(sansPrefixe((r.sansRelais as { journal: string[] }).journal)).toEqual(['127.0.0.1']);
   });
 
-  it.fails('derrière un relais, le journal écrit l’adresse ajoutée par le relais (attend le pack de sécurité)', () => {
-    expect((r.derriereUnRelais as { journal: string[] }).journal).toEqual(['198.51.100.9']);
+  it('derrière un relais, le journal écrit l’adresse ajoutée par le relais', () => {
+    expect(sansPrefixe((r.derriereUnRelais as { journal: string[] }).journal)).toEqual(['198.51.100.9']);
   });
 });

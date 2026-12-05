@@ -49,12 +49,11 @@ describe('zone 10 : les clés d’accès hybrides, de l’enregistrement à la c
     expect(r.cleDUnAutreSiteRefusee).toBe(true);
   });
 
-  // R400-Z10-6. ATTEND @astratra/security (webauthn.js, verifyAuthentication et verifyRegistration) : un défi ou une
+  // R400-Z10-6, corrigé dans @astratra/security 1.18.1 (webauthn.js, verifyAuthentication et verifyRegistration) : un défi ou une
   // origine qui ne correspondent pas font lever une erreur sans statut par la bibliothèque WebAuthn, que le pack laisse
   // passer telle quelle ; le serveur répond 500, l'écrit au journal et envoie un rapport d'erreur, pour une requête
-  // qu'un visiteur anonyme répète à volonté. « it.fails » : l'essai échoue tant que le pack n'en fait pas un refus
-  // (401 à la connexion, 400 à l'enregistrement) ; quand la version épinglée le fera, vitest le signalera.
-  it.fails('R400-Z10-6 : une réponse qui ne correspond pas au défi reçoit un refus, jamais une erreur 500 (attend le pack de sécurité)', () => {
+  // qu'un visiteur anonyme répète à volonté.
+  it('R400-Z10-6 : une réponse qui ne correspond pas au défi reçoit un refus, jamais une erreur 500', () => {
     expect(r.defiDUneAutreCeremonie).toBe(401);
     expect(r.cleDUnAutreSite).toBe(400);
   });
