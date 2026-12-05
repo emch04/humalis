@@ -7877,6 +7877,16 @@ serveur "boutique" :
         index sur statut et cree_le
 ```
 
+### Automatic migrations (`autrefois`)
+
+Data migrations (added fields with defaults, removed fields, renames) are computed by the compiler and applied automatically at server startup, in order and exactly once (even across multiple server instances). To rename a field while preserving existing values, write `autrefois "old_name"`:
+
+```humalis
+serveur "boutique" :
+    donnee commande :
+        prix : decimal autrefois "prix_ht"
+```
+
 ## 35. Recording and cropping media
 
 Inside an event, declare a file variable with `rien`, then use `enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans facture`, or `recadrer photo`. These are French language keywords. The result is a file, like `photo dans photo`, which can be displayed or sent to a server. Canceling keeps the previous value. Recording and cropping are available on the web, desktop, Apple, Android, and Windows targets. Document scanning exists on Apple and Android; other targets reject it at compile time.

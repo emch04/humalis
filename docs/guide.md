@@ -7893,6 +7893,16 @@ serveur "boutique" :
         index sur statut et cree_le
 ```
 
+### Migrations automatiques (`autrefois`)
+
+Les migrations de données (ajouts avec valeur par défaut, retraits, renommages) sont calculées par le compilateur et appliquées automatiquement au démarrage du serveur, dans l’ordre et une seule fois (même avec plusieurs exemplaires). Pour renommer un champ sans perdre les valeurs déjà enregistrées, écrivez `autrefois "ancien_nom"` :
+
+```humalis
+serveur "boutique" :
+    donnee commande :
+        prix : decimal autrefois "prix_ht"
+```
+
 ## 35. Enregistrer et recadrer des médias
 
 Dans un événement, déclarez une variable de fichier avec `rien`, puis utilisez :

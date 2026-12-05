@@ -1708,3 +1708,14 @@ serveur "boutique" :
     route "commandes" :
         tout le monde peut lire commande
 ```
+
+## Renommer un champ sans perdre ses données
+
+```humalis
+serveur "boutique" :
+    donnee commande :
+        prix : decimal autrefois "prix_ht"
+        statut : texte par defaut "nouveau"
+    route "commandes" :
+        tout le monde peut lire commande
+```

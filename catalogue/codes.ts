@@ -942,6 +942,8 @@ export const CODES: Record<string, string> = {
   "donnee-unique-type": "HUM-1713",
   "donnee-index-champ-inconnu": "HUM-1714",
   "donnee-index-champ-double": "HUM-1715",
+  "donnee-autrefois-meme-nom": "HUM-1716",
+  "donnee-autrefois-existant": "HUM-1717",
   "element-position-nombre": "HUM-0872",
   "element-position-entiere": "HUM-0873",
   "element-pas-une-liste": "HUM-0874",

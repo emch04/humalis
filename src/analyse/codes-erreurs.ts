@@ -1695,6 +1695,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["le champ «…» ne peut pas être «…» (type fichier).", "HUM-1713"],
   ["l'index de «…» nomme le champ inconnu «…». Champs : ….", "HUM-1714"],
   ["le champ «…» est écrit deux fois dans le même «…».", "HUM-1715"],
+  ["le champ «…» ne peut pas porter son propre nom dans «…».", "HUM-1716"],
+  ["«…» sur «…» nomme un champ qui existe déjà dans «…».", "HUM-1717"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2603,6 +2605,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["un repère a sa place, après « a »", "HUM-1556"],
   ["il manque l’exposition, un nombre", "HUM-1564"],
   ["les messages ROS forment un cycle", "HUM-1606"],
+  ["ne peut pas porter son propre nom", "HUM-1716"],
   ["n'est pas une propriété de style", "HUM-0043"],
   ["une valeur est attendue. « des »", "HUM-0060"],
   ["une valeur seule comme condition", "HUM-0071"],
@@ -2783,6 +2786,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["est déjà écrit dans ce serveur", "HUM-1538"],
   ["est de trop : eau a 0, 0, -200", "HUM-1640"],
   ["puis la valeur : remplir champ", "HUM-1679"],
+  ["nomme un champ qui existe déjà", "HUM-1717"],
   ["un tableau attend une légende", "HUM-0005"],
   ["n'explique pas sa destination", "HUM-0016"],
   ["cette fiche de départ n'a pas", "HUM-0039"],

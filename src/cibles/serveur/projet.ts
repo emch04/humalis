@@ -12,7 +12,7 @@ import { MYSQL, SYNCHRO_MYSQL } from './mysql.js';
 import { EXPLOITATION_DOCUMENTS, EXPLOITATION_MYSQL } from './exploitation-bases.js';
 import { documentsTs, SYNCHRO_DOCUMENTS } from './documents.js';
 import { servicesTs, variableDuService } from './services.js';
-import { champsRendus, DEFAUTS_TS, LISEZMOI_EVOLUTION, verifierDonneesMjs } from './evolution.js';
+import { champsRendus, DEFAUTS_TS, LISEZMOI_EVOLUTION, migrationsTs, verifierDonneesMjs } from './evolution.js';
 import { CODE_SANTE, CODE_SANTE_DEMARRAGE, codeArret, fichiersDeploiement, lisezmoiExploitation, restaurerMjs, sauvegarderMjs } from './exploitation.js';
 import { BORNES_TS, exempleDansLesBornes } from './bornes.js';
 import { testsAttaques } from './attaques.js';
@@ -272,6 +272,7 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   if (avecModuleCache(serveur)) fichiers.set('src/humalis/cache.ts', CACHE);
   if (compteRelu(serveur) || serveur.routes.some((r) => r.actions?.length && serveur.donnees.find((d) => d.nom === r.donnee)?.par)) fichiers.set('src/humalis/separation.ts', SEPARATION);
   if (avecLogique(serveur)) fichiers.set('src/humalis/logique.ts', LOGIQUE);
+  fichiers.set('src/humalis/migrations.ts', migrationsTs(serveur, camel, nomTable));
   if (avecFileAttente(serveur)) fichiers.set('src/humalis/file-attente.ts', FILE_ATTENTE_TS);
   if (avecApiExterne(serveur)) fichiers.set('src/humalis/api-externe.ts', codeApiExterne());
   if (serveur.documents?.length) fichiers.set('src/humalis/document.ts', DOCUMENT);
@@ -2665,7 +2666,8 @@ import { createPostgresUsersStore } from '@astratra/store-postgres';
 import pg from 'pg';
 import { reglagesPostgres, relaisDeConnexions } from './humalis/postgres.js';${serveur.projet ? "\nimport { createPrivateKey, createPublicKey } from 'node:crypto';\nimport { adressesDesServices, idDeCle } from './humalis/services.js';" : ''}
 import { creerServeur } from './serveur.js';
-${avecVerificationHumaine(serveur) ? "import { annoncerVerificationHumaine } from './humalis/verification.js';\n" : ''}${avecDirect(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}${avecModuleCache(serveur) ? "import { cacheHumalis } from './humalis/cache.js';\n" : ''}${avecIa(serveur) ? "import { compterPostgres } from './humalis/ia.js';\n" : ''}${avecLogique(serveur) ? `import { transactionPostgres${serveur.taches?.length ? ', reclamerMemoire, reclamerPostgres' : ''} } from './humalis/logique.js';\n` : ''}import { creerEnvoisPostgres } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteDocuments, creerFileAttenteMemoire, creerFileAttenteMysql, creerFileAttentePostgres, creerFileAttenteSqlite } from './humalis/file-attente.js';" : ''}
+${avecVerificationHumaine(serveur) ? "import { annoncerVerificationHumaine } from './humalis/verification.js';\n" : ''}${avecDirect(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}${avecModuleCache(serveur) ? "import { cacheHumalis } from './humalis/cache.js';\n" : ''}${avecIa(serveur) ? "import { compterPostgres } from './humalis/ia.js';\n" : ''}${avecLogique(serveur) ? `import { transactionPostgres${serveur.taches?.length ? ', reclamerMemoire, reclamerPostgres' : ''} } from './humalis/logique.js';\n` : ''}import { creerEnvoisPostgres } from './humalis/envois.js';
+import { appliquerMigrations } from './humalis/migrations.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteDocuments, creerFileAttenteMemoire, creerFileAttenteMysql, creerFileAttentePostgres, creerFileAttenteSqlite } from './humalis/file-attente.js';" : ''}
 import { ouvrirCoffre } from './humalis/coffre.js';${avecSynchro(serveur) ? "\nimport { creerJournalPostgres } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? `\nimport { creerMagasinSecuritePostgres${serveur.doubleAuthentification ? ', reecrireSecretsDouble' : ''} } from './humalis/securite.js';` : ''}${comptes ? "\nimport { creerMagasinJetons } from './humalis/comptes.js';" : ''}
 import { creerMagasinMemoire, creerMagasinPostgres, creerRevocationsPostgres } from './humalis/renouvellements.js';
 import { reglagesDeSession, type ReglagesSession } from './humalis/sessions.js';
@@ -4167,46 +4169,9 @@ ${blocs.join('\n\n')}
  * « donnees de depart pour … » remplit une table vide. Rien n'est jamais effacé.
  */
 function codeEvolutionEtDeparts(serveur: ServeurRI): string {
-  const lignes: string[] = [];
-  for (const d of serveur.donnees) {
-    const table = nomTable(d.nom);
-    const renommes = d.champs.filter((c) => c.avant !== undefined).map((c) => [camel(c.nom), camel(c.avant!)] as const);
-    const defauts = d.champs.flatMap((c) => ((c.regle?.genre === 'depart' || c.regle?.genre === 'defaut') && c.regle.valeur.genre === 'valeur' ? [[camel(c.nom), c.regle.valeur.valeur] as const] : []));
-    if (renommes.length === 0 && defauts.length === 0) continue;
-    const requetes = [
-      `CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, data JSONB NOT NULL, cree_le TIMESTAMPTZ NOT NULL DEFAULT now())`,
-      ...renommes.map(([nouveau, ancien]) => `UPDATE ${table} SET data = (data - '${ancien}') || jsonb_build_object('${nouveau}', data->'${ancien}') WHERE data ? '${ancien}' AND NOT data ? '${nouveau}'`),
-      ...defauts.map(([champ, valeur]) => `UPDATE ${table} SET data = data || '${JSON.stringify({ [champ]: valeur }).replace(/'/g, "''")}'::jsonb WHERE NOT data ? '${champ}'`),
-    ];
-    const chemin = (champ: string) => `'$."${champ.replace(/["'\\]/g, '')}"'`;
-    const pourSqlite = [
-      ...renommes.map(([nouveau, ancien]) => `  await sqlite.query(${JSON.stringify(`UPDATE ${table} SET data = json_remove(json_set(data, ${chemin(nouveau)}, json(data -> ${chemin(ancien)})), ${chemin(ancien)}) WHERE json_type(data, ${chemin(ancien)}) IS NOT NULL AND json_type(data, ${chemin(nouveau)}) IS NULL`)});`),
-      ...defauts.map(([champ, valeur]) => `  await sqlite.query(${JSON.stringify(`UPDATE ${table} SET data = json_set(data, ${chemin(champ)}, json($1)) WHERE json_type(data, ${chemin(champ)}) IS NULL`)}, [${JSON.stringify(JSON.stringify(valeur))}]);`),
-    ];
-    // MySQL et MariaDB : JSON_SET reçoit la valeur lue (ou donnée) en JSON, jamais en texte.
-    const pourMysql = [
-      ...renommes.map(([nouveau, ancien]) => `  await mysql.natif(${JSON.stringify(`UPDATE ${table} SET data = JSON_REMOVE(JSON_SET(data, ?, JSON_EXTRACT(data, ?)), ?) WHERE JSON_CONTAINS_PATH(data, 'one', ?) AND NOT JSON_CONTAINS_PATH(data, 'one', ?)`)}, [cheminJson(${JSON.stringify(nouveau)}), cheminJson(${JSON.stringify(ancien)}), cheminJson(${JSON.stringify(ancien)}), cheminJson(${JSON.stringify(ancien)}), cheminJson(${JSON.stringify(nouveau)})]);`),
-      ...defauts.map(([champ, valeur]) => `  await mysql.natif(${JSON.stringify(`UPDATE ${table} SET data = JSON_SET(data, ?, JSON_EXTRACT(?, '$')) WHERE NOT JSON_CONTAINS_PATH(data, 'one', ?)`)}, [cheminJson(${JSON.stringify(champ)}), ${JSON.stringify(JSON.stringify(valeur))}, cheminJson(${JSON.stringify(champ)})]);`),
-    ];
-    // Une base de documents : $rename garde la valeur telle quelle, $set donne la valeur de départ aux fiches qui n'ont pas le champ.
-    const pourDocuments = [
-      ...renommes.map(([nouveau, ancien]) => `  await documents.collection('${table}').updateMany(${JSON.stringify({ [`data.${ancien}`]: { $exists: true }, [`data.${nouveau}`]: { $exists: false } })}, ${JSON.stringify({ $rename: { [`data.${ancien}`]: `data.${nouveau}` } })});`),
-      ...defauts.map(([champ, valeur]) => `  await documents.collection('${table}').updateMany(${JSON.stringify({ [`data.${champ}`]: { $exists: false } })}, ${JSON.stringify({ $set: { [`data.${champ}`]: valeur } })});`),
-    ];
-    lignes.push(`// « ${d.nom} » : les fiches déjà écrites suivent la donnée d'aujourd'hui (champ renommé, champ ajouté).
-if (pool) {
-${requetes.map((r) => `  await pool.query(${JSON.stringify(r)});`).join('\n')}
-} else if (sqlite) {
-  await preparerTableSqlite(sqlite, '${table}');
-${pourSqlite.join('\n')}
-} else if (mysql) {
-  await preparerTableMysql(mysql, '${table}');
-${pourMysql.join('\n')}
-} else if (documents) {
-  await preparerCollection(documents, '${table}')();
-${pourDocuments.join('\n')}
-}`);
-  }
+  const lignes: string[] = [
+    'await appliquerMigrations({ pool: pool ?? undefined, sqlite: sqlite ?? undefined, mysql: mysql ?? undefined, documents: documents ?? undefined });',
+  ];
   for (const depart of serveur.departs ?? []) {
     // Les champs « au depart » non donnés prennent leur valeur de départ, comme à une création.
     const donnee = serveur.donnees.find((d) => d.nom === depart.donnee);

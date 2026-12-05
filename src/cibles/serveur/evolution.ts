@@ -25,6 +25,199 @@ export function champsRendus(serveur: ServeurRI, donnee: Donnee, camel: (nom: st
   return donneesServies(serveur).includes(donnee) ? donnee.champs.map((c) => camel(c.nom)) : undefined;
 }
 
+/**
+ * src/humalis/migrations.ts : les migrations calculées par le compilateur depuis les données (renommages « autrefois »,
+ * valeurs de départ des champs ajoutés, schéma des tables), appliquées au démarrage dans l'ordre, une seule fois,
+ * même avec plusieurs exemplaires du serveur.
+ */
+export function migrationsTs(serveur: ServeurRI, camel: (nom: string) => string, nomTable: (nom: string) => string): string {
+  interface Etape {
+    id: string;
+    table: string;
+    postgres: string[];
+    sqlite: { sql: string; params: unknown[] }[];
+    mysql: { sql: string; params: unknown[] }[];
+    mongo: { filter: Record<string, unknown>; update: Record<string, unknown> }[];
+  }
+  const etapes: Etape[] = [];
+  let numero = 1;
+  const pad = (n: number) => String(n).padStart(4, '0');
+  const cheminSqlite = (champ: string) => `'$."${champ.replace(/["'\\]/g, '')}"'`;
+
+  for (const d of serveur.donnees) {
+    const table = nomTable(d.nom);
+    const renommes = d.champs.filter((c) => c.avant !== undefined).map((c) => [camel(c.nom), camel(c.avant!)] as const);
+    for (const [nouveau, ancien] of renommes) {
+      etapes.push({
+        id: `${pad(numero++)}_renommer_${table}_${ancien}_${nouveau}`,
+        table,
+        postgres: [
+          `CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, data JSONB NOT NULL, cree_le TIMESTAMPTZ NOT NULL DEFAULT now())`,
+          `UPDATE ${table} SET data = (data - '${ancien}') || jsonb_build_object('${nouveau}', data->'${ancien}') WHERE data ? '${ancien}' AND NOT data ? '${nouveau}'`,
+        ],
+        sqlite: [
+          {
+            sql: `UPDATE ${table} SET data = json_remove(json_set(data, ${cheminSqlite(nouveau)}, json(data -> ${cheminSqlite(ancien)})), ${cheminSqlite(ancien)}) WHERE json_type(data, ${cheminSqlite(ancien)}) IS NOT NULL AND json_type(data, ${cheminSqlite(nouveau)}) IS NULL`,
+            params: [],
+          },
+        ],
+        mysql: [
+          {
+            sql: `UPDATE ${table} SET data = JSON_REMOVE(JSON_SET(data, ?, JSON_EXTRACT(data, ?)), ?) WHERE JSON_CONTAINS_PATH(data, 'one', ?) AND NOT JSON_CONTAINS_PATH(data, 'one', ?)`,
+            params: [`$."${nouveau}"`, `$."${ancien}"`, `$."${ancien}"`, `$."${ancien}"`, `$."${nouveau}"`],
+          },
+        ],
+        mongo: [
+          {
+            filter: { [`data.${ancien}`]: { $exists: true }, [`data.${nouveau}`]: { $exists: false } },
+            update: { $rename: { [`data.${ancien}`]: `data.${nouveau}` } },
+          },
+        ],
+      });
+    }
+    const defauts = d.champs.flatMap((c) => ((c.regle?.genre === 'depart' || c.regle?.genre === 'defaut') && c.regle.valeur.genre === 'valeur' ? [[camel(c.nom), c.regle.valeur.valeur] as const] : []));
+    for (const [champ, valeur] of defauts) {
+      etapes.push({
+        id: `${pad(numero++)}_defaut_${table}_${champ}`,
+        table,
+        postgres: [
+          `CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, data JSONB NOT NULL, cree_le TIMESTAMPTZ NOT NULL DEFAULT now())`,
+          `UPDATE ${table} SET data = data || '${JSON.stringify({ [champ]: valeur }).replace(/'/g, "''")}'::jsonb WHERE NOT data ? '${champ}'`,
+        ],
+        sqlite: [
+          {
+            sql: `UPDATE ${table} SET data = json_set(data, ${cheminSqlite(champ)}, json($1)) WHERE json_type(data, ${cheminSqlite(champ)}) IS NULL`,
+            params: [JSON.stringify(valeur)],
+          },
+        ],
+        mysql: [
+          {
+            sql: `UPDATE ${table} SET data = JSON_SET(data, ?, JSON_EXTRACT(?, '$')) WHERE NOT JSON_CONTAINS_PATH(data, 'one', ?)`,
+            params: [`$."${champ}"`, JSON.stringify(valeur), `$."${champ}"`],
+          },
+        ],
+        mongo: [
+          {
+            filter: { [`data.${champ}`]: { $exists: false } },
+            update: { $set: { [`data.${champ}`]: valeur } },
+          },
+        ],
+      });
+    }
+  }
+
+  return `// Produit par Humalis : migrations calculées depuis les données, appliquées au démarrage dans l'ordre, une seule fois.
+import type pg from 'pg';
+import { preparerTableSqlite, type BaseSqlite } from './sqlite.js';
+import { preparerTableMysql, type BaseMysql } from './mysql.js';
+import { enDouble, preparerCollection, type BaseDocuments } from './documents.js';
+
+interface EtapeMigration {
+  id: string;
+  table: string;
+  postgres: string[];
+  sqlite: { sql: string; params: unknown[] }[];
+  mysql: { sql: string; params: unknown[] }[];
+  mongo: { filter: Record<string, unknown>; update: Record<string, unknown> }[];
+}
+
+const MIGRATIONS: EtapeMigration[] = ${JSON.stringify(etapes, null, 2)};
+
+export async function appliquerMigrations(cible: {
+  pool?: pg.Pool;
+  sqlite?: BaseSqlite;
+  mysql?: BaseMysql;
+  documents?: BaseDocuments;
+}): Promise<number> {
+  if (MIGRATIONS.length === 0) return 0;
+  const maintenant = Date.now();
+  let appliquees = 0;
+
+  if (cible.pool) {
+    const client = await cible.pool.connect();
+    try {
+      await client.query('SELECT pg_advisory_lock(728391)');
+      await client.query('CREATE TABLE IF NOT EXISTS humalis_migrations (id TEXT PRIMARY KEY, appliquee_le BIGINT NOT NULL)');
+      for (const m of MIGRATIONS) {
+        const res = await client.query('INSERT INTO humalis_migrations (id, appliquee_le) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING RETURNING id', [m.id, maintenant]);
+        if (res.rowCount && res.rowCount > 0) {
+          for (const sql of m.postgres) await client.query(sql);
+          appliquees++;
+        }
+      }
+    } finally {
+      await client.query('SELECT pg_advisory_unlock(728391)').catch(() => undefined);
+      client.release();
+    }
+    return appliquees;
+  }
+
+  if (cible.sqlite) {
+    const avecRetry = async <T>(fn: () => Promise<T>): Promise<T> => {
+      for (let essai = 0; essai < 20; essai++) {
+        try {
+          return await fn();
+        } catch (e) {
+          if (String((e as { message?: unknown })?.message ?? '').includes('database is locked') && essai < 19) {
+            await new Promise((r) => setTimeout(r, 15));
+            continue;
+          }
+          throw e;
+        }
+      }
+      return fn();
+    };
+    await avecRetry(() => cible.sqlite!.query('CREATE TABLE IF NOT EXISTS humalis_migrations (id TEXT PRIMARY KEY, appliquee_le INTEGER NOT NULL)'));
+    for (const m of MIGRATIONS) {
+      await avecRetry(() => preparerTableSqlite(cible.sqlite!, m.table));
+      const res = await avecRetry(() => cible.sqlite!.query('INSERT OR IGNORE INTO humalis_migrations (id, appliquee_le) VALUES ($1, $2)', [m.id, maintenant]));
+      if (res.rowCount > 0) {
+        for (const op of m.sqlite) await avecRetry(() => cible.sqlite!.query(op.sql, op.params));
+        appliquees++;
+      }
+    }
+    return appliquees;
+  }
+
+  if (cible.mysql) {
+    await cible.mysql.natif('CREATE TABLE IF NOT EXISTS humalis_migrations (id VARCHAR(191) PRIMARY KEY, appliquee_le BIGINT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin');
+    await cible.mysql.natif("SELECT GET_LOCK('humalis_migrations', 30)");
+    try {
+      for (const m of MIGRATIONS) {
+        await preparerTableMysql(cible.mysql, m.table);
+        const res = await cible.mysql.natif('INSERT IGNORE INTO humalis_migrations (id, appliquee_le) VALUES (?, ?)', [m.id, maintenant]);
+        if (res.rowCount > 0) {
+          for (const op of m.mysql) await cible.mysql.natif(op.sql, op.params);
+          appliquees++;
+        }
+      }
+    } finally {
+      await cible.mysql.natif("SELECT RELEASE_LOCK('humalis_migrations')").catch(() => undefined);
+    }
+    return appliquees;
+  }
+
+  if (cible.documents) {
+    const col = cible.documents.collection<{ _id: string; appliqueeLe: number }>('humalis_migrations');
+    for (const m of MIGRATIONS) {
+      try {
+        await col.insertOne({ _id: m.id, appliqueeLe: maintenant });
+      } catch (e) {
+        if (enDouble(e)) continue;
+        throw e;
+      }
+      await preparerCollection(cible.documents, m.table)();
+      for (const op of m.mongo) await cible.documents.collection(m.table).updateMany(op.filter, op.update);
+      appliquees++;
+    }
+    return appliquees;
+  }
+
+  return 0;
+}
+`;
+}
+
 /** Dans src/humalis/verifier.ts : ce qui ne va plus dans une fiche déjà enregistrée. */
 export const DEFAUTS_TS = `/** Un défaut d'une fiche déjà enregistrée, au regard de la donnée d'aujourd'hui. */
 export interface DefautFiche {
