@@ -18,7 +18,7 @@ import { genererProjetServeur } from '../../src/cibles/serveur/projet.js';
 import { fichiersEntree } from '../../src/cibles/serveur/entree.js';
 import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
 import { attendrePret, portsLibres } from '../aide-ports.js';
-import { ADMIN, MOT_DE_PASSE, connecter, envEmails, fauxSmtp, inviter, lancerServices, pause, requete, toutArreter } from './aide.mjs';
+import { ADMIN, arreterGroupe, connecter, envEmails, fauxSmtp, inviter, lancerGroupe, lancerServices, MOT_DE_PASSE, pause, requete, toutArreter } from './aide.mjs';
 import { preparerServeur } from './aide-essais.js';
 import { SANS_NAVIGATEUR, chromium, construireWeb, ecrireStatique, programme, projetWeb, siteStatique } from './aide-z7.js';
 
@@ -64,7 +64,7 @@ const TYPES_MIME: Record<string, string> = {
 async function demarrerNpmStart(dossier: string, env: Record<string, string>, port: number) {
   const { NODE_ENV: _omit, ...reste } = process.env;
   mkdirSync(join(dossier, 'donnees'), { recursive: true });
-  const enfant = spawn('npm', ['start'], {
+  const enfant = lancerGroupe('npm', ['start'], {
     cwd: dossier,
     env: {
       ...reste,
@@ -171,9 +171,9 @@ describe('R400-Z9-4 : déconnexion après expiration d’accès et CSRF sur /aut
     await navigateur?.close();
     await frontalStatique?.fermer();
     await frontalWeb?.fermer();
-    enfant?.kill('SIGKILL');
+    await arreterGroupe(enfant);
     await smtp?.fermer();
-    toutArreter();
+    await toutArreter();
   });
 
   it('POST /auth/refresh par cookie exige le jeton CSRF « x-csrf-token »', async () => {

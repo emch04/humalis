@@ -100,9 +100,34 @@ export const signaturePaiement = (corps, secondes = Math.floor(Date.now() / 1000
   `t=${secondes},v1=${createHmac('sha256', secret).update(`${secondes}.${corps}`).digest('hex')}`;
 
 const enfants = [];
-/** Arrête tous les serveurs lancés par ce scénario. */
-export const toutArreter = () => {
+const groupes = [];
+
+/**
+ * Lance une commande dans son propre groupe de processus (« npm start » par exemple) : npm lance le serveur comme un
+ * petit-enfant, que seul l'arrêt du groupe entier atteint. Le groupe est arrêté aussi par toutArreter.
+ */
+export function lancerGroupe(commande, args, options) {
+  const enfant = spawn(commande, args, { ...options, detached: true });
+  groupes.push(enfant);
+  return enfant;
+}
+
+/** Arrête tout le groupe d'un processus lancé par lancerGroupe (npm et le serveur qu'il a lancé), et attend sa fin. */
+export async function arreterGroupe(enfant) {
+  if (!enfant?.pid) return;
+  const fini = enfant.exitCode !== null || enfant.signalCode !== null;
+  try {
+    process.kill(-enfant.pid, 'SIGKILL');
+  } catch {
+    // Le groupe n'existe plus.
+  }
+  if (!fini) await new Promise((fin) => (enfant.exitCode !== null || enfant.signalCode !== null ? fin() : enfant.once('exit', fin)));
+}
+
+/** Arrête tous les serveurs lancés par ce scénario, groupes compris. */
+export const toutArreter = async () => {
   for (const e of enfants) e.kill('SIGKILL');
+  await Promise.all(groupes.splice(0).map(arreterGroupe));
 };
 
 /**

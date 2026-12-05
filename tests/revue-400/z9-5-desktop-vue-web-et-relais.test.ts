@@ -17,7 +17,7 @@ import { compiler } from '../../src/compilateur.js';
 import { genererProjetDesktop } from '../../src/cibles/desktop/projet.js';
 import { attendrePret, portsLibres } from '../aide-ports.js';
 import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
-import { ADMIN, MOT_DE_PASSE, connecter, envEmails, fauxSmtp, inviter, pause, requete, toutArreter } from './aide.mjs';
+import { ADMIN, arreterGroupe, connecter, envEmails, fauxSmtp, inviter, lancerGroupe, MOT_DE_PASSE, pause, requete, toutArreter } from './aide.mjs';
 import { preparerServeur } from './aide-essais.js';
 import { programme } from './aide-z7.js';
 
@@ -70,7 +70,7 @@ function genererCertificat(dossier: string): { key: string; cert: string } {
 async function demarrerNpmStart(dossier: string, env: Record<string, string>, port: number) {
   const { NODE_ENV: _omit, ...reste } = process.env;
   mkdirSync(join(dossier, 'donnees'), { recursive: true });
-  const enfant = spawn('npm', ['start'], {
+  const enfant = lancerGroupe('npm', ['start'], {
     cwd: dossier,
     env: {
       ...reste,
@@ -276,9 +276,9 @@ describe.skipIf(SANS_ELECTRON)('R400-Z9-5 : application de bureau Electron (vue 
     httpsServ?.close();
     httpLocalServ?.closeAllConnections?.();
     httpLocalServ?.close();
-    enfant?.kill('SIGKILL');
+    await arreterGroupe(enfant);
     await smtp?.fermer();
-    toutArreter();
+    await toutArreter();
   });
 
   it('un sous-cadre « vue web » ou « vue document » ne peut pas détourner relayer() (CSRF vers humalis://application/auth/logout ou /api)', async () => {

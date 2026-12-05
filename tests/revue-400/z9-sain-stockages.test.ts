@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 import { extname, join, normalize, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { attendrePret, portsLibres } from '../aide-ports.js';
-import { ADMIN, MOT_DE_PASSE, connecter, envEmails, fauxSmtp, inviter, pause, toutArreter } from './aide.mjs';
+import { ADMIN, arreterGroupe, connecter, envEmails, fauxSmtp, inviter, lancerGroupe, MOT_DE_PASSE, pause, toutArreter } from './aide.mjs';
 import { preparerServeur } from './aide-essais.js';
 import { SANS_NAVIGATEUR, chromium, construireWeb, programme, projetWeb } from './aide-z7.js';
 
@@ -69,7 +69,7 @@ const TYPES_MIME: Record<string, string> = {
 async function demarrerNpmStart(dossier: string, env: Record<string, string>, port: number) {
   const { NODE_ENV: _omit, ...reste } = process.env;
   mkdirSync(join(dossier, 'donnees'), { recursive: true });
-  const enfant = spawn('npm', ['start'], {
+  const enfant = lancerGroupe('npm', ['start'], {
     cwd: dossier,
     env: {
       ...reste,
@@ -156,9 +156,9 @@ describe.skipIf(SANS_NAVIGATEUR)('Z9 — Vérifié sain : IndexedDB (donnee loca
   afterAll(async () => {
     await navigateur?.close();
     await frontal?.fermer();
-    enfant?.kill('SIGKILL');
+    await arreterGroupe(enfant);
     await smtp?.fermer();
-    toutArreter();
+    await toutArreter();
   });
 
   it('à la déconnexion : IndexedDB d’Alice est isolée de Bob/visiteur, humalis-hors-ligne:* est purgé, et supprimerMonCompte supprime la base IndexedDB', async () => {

@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { extname, join, normalize, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { attendrePret, portsLibres } from '../aide-ports.js';
-import { ADMIN, MOT_DE_PASSE, connecter, envEmails, fauxSmtp, inviter, pause, requete, toutArreter } from './aide.mjs';
+import { ADMIN, arreterGroupe, connecter, envEmails, fauxSmtp, inviter, lancerGroupe, MOT_DE_PASSE, pause, requete, toutArreter } from './aide.mjs';
 import { preparerServeur } from './aide-essais.js';
 import { SANS_NAVIGATEUR, chromium, construireWeb, ecrireStatique, programme, projetWeb, siteStatique } from './aide-z7.js';
 
@@ -83,7 +83,7 @@ const TYPES_MIME: Record<string, string> = {
 async function demarrerNpmStart(dossier: string, env: Record<string, string>, port: number) {
   const { NODE_ENV: _omit, ...reste } = process.env;
   mkdirSync(join(dossier, 'donnees'), { recursive: true });
-  const enfant = spawn('npm', ['start'], {
+  const enfant = lancerGroupe('npm', ['start'], {
     cwd: dossier,
     env: {
       ...reste,
@@ -179,9 +179,9 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z9-2 : page réservée et bfcache après 
     await frontalWeb?.fermer();
     await frontalStatique?.fermer();
     await siteExterne?.fermer();
-    enfant?.kill('SIGKILL');
+    await arreterGroupe(enfant);
     await smtp?.fermer();
-    toutArreter();
+    await toutArreter();
   });
 
   it('web : cliquer sur « se deconnecter » depuis une page réservée quitte la page et retire ses données de l’écran', async () => {

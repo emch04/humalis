@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, describe } from 'vitest';
 import { attendrePret, portsLibres } from '../aide-ports.js';
-import { ADMIN, MOT_DE_PASSE, connecter, envEmails, fauxSmtp, pause, requete, toutArreter } from './aide.mjs';
+import { ADMIN, arreterGroupe, connecter, envEmails, fauxSmtp, lancerGroupe, MOT_DE_PASSE, pause, requete, toutArreter } from './aide.mjs';
 import { preparerServeur } from './aide-essais.js';
 import { programme } from './aide-z7.js';
 
@@ -36,7 +36,7 @@ const PROGRAMME = programme(
 async function demarrerNpmStart(dossier: string, env: Record<string, string>, port: number) {
   const { NODE_ENV: _omit, ...reste } = process.env;
   mkdirSync(join(dossier, 'donnees'), { recursive: true });
-  const enfant = spawn('npm', ['start'], {
+  const enfant = lancerGroupe('npm', ['start'], {
     cwd: dossier,
     env: {
       ...reste,
@@ -77,9 +77,9 @@ describe('R400-Z9-6 : défauts du pack @astratra/saas-kit (2.2.0)', { timeout: 1
   }, 120_000);
 
   afterAll(async () => {
-    enfant?.kill('SIGKILL');
+    await arreterGroupe(enfant);
     await smtp?.fermer();
-    toutArreter();
+    await toutArreter();
   });
 
   it('GET /auth/me, GET /users et GET /settings posent « Cache-Control: no-store » (@astratra/saas-kit)', async () => {
