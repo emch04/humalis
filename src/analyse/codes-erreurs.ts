@@ -1697,6 +1697,9 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["le champ «…» est écrit deux fois dans le même «…».", "HUM-1715"],
   ["le champ «…» ne peut pas porter son propre nom dans «…».", "HUM-1716"],
   ["«…» sur «…» nomme un champ qui existe déjà dans «…».", "HUM-1717"],
+  ["le champ «…» est «…» : un champ chiffré ne peut pas être «…».", "HUM-1718"],
+  ["le champ «…» est «…» : un champ chiffré ne peut pas être indexé.", "HUM-1719"],
+  ["le champ «…» est «…» : impossible de chercher ou filtrer sur un champ chiffré.", "HUM-1720"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1840,6 +1843,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["distance de début et sa distance de fin avec « entre »", "HUM-1378"],
   ["une fonction calcule une valeur : « quitter le salon »", "HUM-1542"],
   ["les réglages du rendu réaliste sont séparés par « et »", "HUM-1568"],
+  ["impossible de chercher ou filtrer sur un champ chiffré", "HUM-1720"],
   ["« changer compte » ne s'utilise que dans un événement", "HUM-0077"],
   ["un formulaire ne peut pas être créé dans un événement", "HUM-0093"],
   ["un lien vers une variable attend une adresse en texte", "HUM-0247"],
@@ -2976,6 +2980,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["se place dans un formulaire", "HUM-1691"],
   ["il ne voyage qu’en https://", "HUM-1700"],
   ["ne peut pas être « unique »", "HUM-1713"],
+  ["ne peut pas être « unique »", "HUM-1718"],
   ["accent s’emploie seulement", "HUM-0009"],
   ["n'a pas de titre principal", "HUM-0019"],
   ["filtre une liste de fiches", "HUM-0111"],
@@ -3171,6 +3176,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["avec hauteur 120 metres", "HUM-1484"],
   ["attend le code en texte", "HUM-1543"],
   ["ne donne aucune adresse", "HUM-1627"],
+  ["ne peut pas être indexé", "HUM-1719"],
   ["la rangée a 1 cellules", "HUM-0007"],
   ["niveau d’un sous-titre", "HUM-0021"],
   ["s'applique à une liste", "HUM-0109"],

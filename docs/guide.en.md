@@ -7887,6 +7887,17 @@ serveur "boutique" :
         prix : decimal autrefois "prix_ht"
 ```
 
+### Encrypting a field in the database (`en secret`)
+
+Add `en secret` at the end of a field (`numero : texte en secret`) to automatically encrypt it at rest via Astratra's vault (`ENCRYPTION_KEY`) and decrypt it on read. The compiler refuses searching, filtering, sorting, uniqueness, or indexing on an `en secret` field.
+
+```humalis
+serveur "boutique" :
+    donnee client :
+        nom : texte
+        numero : texte en secret
+```
+
 ## 35. Recording and cropping media
 
 Inside an event, declare a file variable with `rien`, then use `enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans facture`, or `recadrer photo`. These are French language keywords. The result is a file, like `photo dans photo`, which can be displayed or sent to a server. Canceling keeps the previous value. Recording and cropping are available on the web, desktop, Apple, Android, and Windows targets. Document scanning exists on Apple and Android; other targets reject it at compile time.

@@ -164,6 +164,9 @@ class Traduction {
     return liste.map(({ champ, operateur, valeur }) => {
       const trouve = simplifier(champ) === 'id' ? { nom: 'id' } : champDe(donnee, champ);
       if (!trouve) this.erreur(`la donnée « ${donnee.nom} » n'a pas de champ « ${champ} ». Champs : ${donnee.champs.map((c) => c.nom).join(', ')}.${proposerNom(champ, donnee.champs.map((c) => c.nom))}`, ligne);
+      if (trouve && 'enSecret' in trouve && trouve.enSecret) {
+        this.erreur(`le champ « ${trouve.nom} » est « en secret » : impossible de chercher ou filtrer sur un champ chiffré.`, ligne);
+      }
       if (trouve && 'type' in trouve && trouve.type.genre === 'decimal' && comparaisonsDecimales.has(operateur)) {
         const comparee = operateur === 'egal' ? this.valeurDeChamp(trouve.type, valeur, portee) : this.versDecimal(valeur, portee);
         return { champ: trouve.nom, operateur, valeur: comparee, decimal: true };

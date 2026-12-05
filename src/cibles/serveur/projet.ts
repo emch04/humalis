@@ -1111,6 +1111,7 @@ ${cles}    ],
 
 export interface Coffre {
   routes(garde: RequestHandler): Router;
+  chiffre: { encrypt(texte: string): string; decrypt(texte: string): string };
 }
 
 /** Une clé de 32 octets, en base64 ou en hexadécimal ; null sinon. */
@@ -1133,7 +1134,8 @@ const liste = (texte: string | undefined) => (texte ?? '').split(',').map((v) =>
  */
 export async function ouvrirCoffre(pool: PoolPostgres | null, env: NodeJS.ProcessEnv = process.env, magasin?: ReturnType<typeof creerMagasinCles>): Promise<Coffre | null> {
   const noms = ESPACES.flatMap((espace) => espace.keys.map((cle) => cle.key));
-  if (noms.length === 0) return null;
+  const AVEC_CHAMPS_SECRETS = ${serveur.donnees.some((d) => d.champs.some((c) => c.enSecret))};
+  if (noms.length === 0 && !AVEC_CHAMPS_SECRETS) return null;
   const cle = env.ENCRYPTION_KEY?.trim();
   if (!cle) {
     console.log('Coffre des clés fermé : ENCRYPTION_KEY n\\'est pas réglée (voir .env.exemple). Le .env sert seul.');
@@ -1200,11 +1202,13 @@ export async function ouvrirCoffre(pool: PoolPostgres | null, env: NodeJS.Proces
   });
   if (cles.length > 1 || ancienFormatJusqua) await reecrireLeCoffre(createCredentialRotation({ store: store as never, catalog, to: seule, from: cipher }), cles.length > 1);
   const hydrator = createEnvHydrator({ vault, env });
-  await hydrator.hydrate(noms);
-  hydrator.startRefresh(noms, { intervalMs: 60_000 });
+  if (noms.length > 0) {
+    await hydrator.hydrate(noms);
+    hydrator.startRefresh(noms, { intervalMs: 60_000 });
+  }
   const ids = cles.map((octets) => fieldKeyIdOf(octets));
   console.log('Coffre des clés ouvert (/auth/cles, réservé à l\\'admin ; clé ' + idCourant + (ids.length > 1 ? ', anciennes clés ' + ids.slice(1).join(', ') : '') + ').');
-  return { routes: (garde) => createCredentialsRoutes({ vault, authorize: garde as never }) as unknown as Router };
+  return { routes: (garde) => createCredentialsRoutes({ vault, authorize: garde as never }) as unknown as Router, chiffre: cipher };
 }
 
 const pluriel = (n: number, un: string, plusieurs: string) => n + ' ' + (n > 1 ? plusieurs : un);
@@ -2411,6 +2415,48 @@ ${serveur.routeMonCompte?.supprimer ? codeEffacerLesDonnees(serveur) : ''}/**
  * routes des données s'ajoutent par extendRoutes, avec les gardes du pack.
  */
 export function creerServeur({ ${avecSynchro(serveur) ? 'journalSynchro = creerJournalMemoire(), ' : ''}${avecSecurite(serveur) ? 'magasinSecurite = creerMagasinSecuriteMemoire(), horlogeSecurite = Date.now, ' : ''}envois = creerEnvoisMemoire(), ${avecFileAttente(serveur) ? 'fileAttente = creerFileAttenteMemoire(), baseDelaiFileAttenteMs = 1000, ' : ''}jwtSecret, usersStore${comptes ? ': tousLesComptes' : ''}, stockages${avecLogique(serveur) ? ', transaction = transactionMemoire(stockages)' : ''}${serveur.taches?.length ? ', reclamerTache' : ''}${avecNotifications(serveur) ? ', appareils = creerStockageMemoire()' : ''}${avecIa(serveur) ? ', compterIa = compterMemoire()' : ''}${serveur.connexionGoogle ? ', googleClientId, googleClientIdApple = () => undefined' : ''}${serveur.connexionApple ? ', identifiantsApple = () => ({})' : ''}, session = reglagesDeSession(process.env), coffre${avecEmails(serveur) ? `, emails = creerEmails({ nom: ${boutique} })` : ''}${comptes ? ', jetons = createMemoryPasswordResetStore()' : ''}${serveur.projet ? ', revocations: revocationsLocales = createMemoryRevocationStore(), services: reglagesServices, cleDesJetons' + (hybride ? ', jetonsComposites' : '') : ', revocations = createMemoryRevocationStore()'}, sante = async () => true${avecFichiers(serveur) ? ', rangement = rangementDeLEnvironnement()' : ''} }: OptionsDuServeur) {
+${(() => {
+  const avecSecrets = serveur.donnees.filter((d) => d.champs.some((c) => c.enSecret));
+  if (avecSecrets.length === 0) return '';
+  const carte = Object.fromEntries(avecSecrets.map((d) => [camel(d.nom), d.champs.filter((c) => c.enSecret).map((c) => camel(c.nom))]));
+  return `  const CHAMPS_SECRETS: Record<string, readonly string[]> = ${JSON.stringify(carte)};
+  const chiffrerFiche = (valeurs: Record<string, unknown>, champs: readonly string[]): Record<string, unknown> => {
+    if (!coffre) throw Object.assign(new Error("le coffre des secrets n'est pas ouvert sur ce serveur (ENCRYPTION_KEY)"), { statusCode: 503 });
+    const copie = { ...valeurs };
+    for (const c of champs) {
+      if (Object.hasOwn(copie, c) && copie[c] !== undefined && copie[c] !== null) {
+        copie[c] = coffre.chiffre.encrypt(JSON.stringify(copie[c]));
+      }
+    }
+    return copie;
+  };
+  const dechiffrerFiche = <T extends Record<string, unknown> | null>(fiche: T, champs: readonly string[]): T => {
+    if (!fiche) return fiche;
+    if (!coffre) throw Object.assign(new Error("le coffre des secrets n'est pas ouvert sur ce serveur (ENCRYPTION_KEY)"), { statusCode: 503 });
+    const copie = { ...fiche } as Record<string, unknown>;
+    for (const c of champs) {
+      const v = copie[c];
+      if (typeof v === 'string') copie[c] = JSON.parse(coffre.chiffre.decrypt(v));
+    }
+    return copie as T;
+  };
+  const envelopperStockage = (base: Stockage, champs: readonly string[]): Stockage => ({
+    async lister(f) { return (await base.lister(f)).map((x) => dechiffrerFiche(x, champs)); },
+    async trouver(id, e) { return dechiffrerFiche(await base.trouver(id, e), champs); },
+    async creer(v) { return dechiffrerFiche(await base.creer(chiffrerFiche(v, champs)), champs); },
+    async modifier(id, v) { return dechiffrerFiche(await base.modifier(id, chiffrerFiche(v, champs)), champs); },
+    supprimer: (id) => base.supprimer(id),
+    ...(base.instantane ? { instantane: () => base.instantane!() } : {}),
+  });
+  const envelopperStockages = (entree: OptionsDuServeur['stockages']): OptionsDuServeur['stockages'] => {
+    const sortie = { ...entree } as Record<string, Stockage>;
+    for (const [nom, champs] of Object.entries(CHAMPS_SECRETS)) {
+      if (sortie[nom]) sortie[nom] = envelopperStockage(sortie[nom], champs);
+    }
+    return sortie as OptionsDuServeur['stockages'];
+  };
+  stockages = envelopperStockages(stockages);${avecLogique(serveur) ? '\n  const transactionBase = transaction;\n  transaction = (corps) => transactionBase((s) => corps(envelopperStockages(s)));' : ''}\n`;
+})()}
 ${serveur.projet ? codeCreationServices(serveur, hybride) : ''}
 ${serveur.captureErreurs ? '  brancherErreursProcessus();\n' : ''}
   const renouvellement = creerRenouvellement(session);

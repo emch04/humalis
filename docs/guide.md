@@ -7903,6 +7903,17 @@ serveur "boutique" :
         prix : decimal autrefois "prix_ht"
 ```
 
+### Chiffrer un champ en base (`en secret`)
+
+Ajoutez `en secret` à la fin d’un champ (`numero : texte en secret`) pour le chiffrer automatiquement en base via le coffre d’Astratra (`ENCRYPTION_KEY`) et le déchiffrer à la lecture. Le compilateur refuse de chercher, filtrer, trier, rendre unique ou indexer sur un champ `en secret`.
+
+```humalis
+serveur "boutique" :
+    donnee client :
+        nom : texte
+        numero : texte en secret
+```
+
 ## 35. Enregistrer et recadrer des médias
 
 Dans un événement, déclarez une variable de fichier avec `rien`, puis utilisez :

@@ -1622,6 +1622,7 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
     // et une règle (« au depart », « du site », « calcule », « au plus … de … par … »).
     let nonVide = false;
     let unique = false;
+    let enSecret = false;
     let regle: RegleChamp | undefined;
     let bornes: BornesChamp | undefined;
     while (!ouverte) {
@@ -1632,6 +1633,12 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
       if (estLeMot(flux.actuel(), 'unique')) {
         flux.avancer();
         unique = true;
+        continue;
+      }
+      if (estLeMot(flux.actuel(), 'en') && estLeMot(flux.regarder(1), 'secret')) {
+        flux.avancer();
+        flux.avancer();
+        enSecret = true;
         continue;
       }
       const limite = lireBornes(flux);
@@ -1654,7 +1661,7 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
       avant = flux.attendre('CHAINE', undefined, 'l\'ancien nom du champ entre guillemets : telephone : texte (avant "tel")').valeur;
       flux.attendre('PONCTUATION', ')', 'une parenthèse fermante après l\'ancien nom');
     }
-    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(unique ? { unique: true as const } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ligne: champ.ligne });
+    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(unique ? { unique: true as const } : {}), ...(enSecret ? { enSecret: true as const } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ligne: champ.ligne });
   });
   if (par !== undefined) champs.push({ nom: par, type: { genre: 'texte' }, regle: { genre: 'groupe' }, ligne: debut.ligne });
   return { type: 'Donnee', nom, ...(par !== undefined ? { par } : {}), champs, ...(index.length ? { index } : {}), ...(suppressionCompte ? { suppressionCompte } : {}), ligne: debut.ligne };

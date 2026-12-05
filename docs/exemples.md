@@ -1719,3 +1719,15 @@ serveur "boutique" :
     route "commandes" :
         tout le monde peut lire commande
 ```
+
+## Chiffrer un champ sensible en base
+
+```humalis
+serveur "boutique" :
+    donnee client :
+        nom : texte
+        numero : texte en secret
+    route "clients" :
+        tout le monde peut creer client
+        tout le monde peut lire client
+```

@@ -1418,6 +1418,9 @@ serveur "boutique" :
 - HUM-1715 Un champ cité deux fois dans « index sur » : est écrit deux fois dans le même « index sur »
 - HUM-1716 Un champ renommé vers son propre nom : ne peut pas porter son propre nom
 - HUM-1717 « autrefois » nomme un champ qui existe déjà : nomme un champ qui existe déjà
+- HUM-1718 Un champ « en secret » marqué « unique » : ne peut pas être « unique »
+- HUM-1719 Un champ « en secret » dans « index sur » : ne peut pas être indexé
+- HUM-1720 Recherche ou tri sur un champ « en secret » : impossible de chercher ou filtrer sur un champ chiffré
 - HUM-0872 Une position qui n’est pas un nombre : « element … de » attend une position en nombre
 - HUM-0873 Une position avant le début de la liste : la position est un nombre entier, à partir de 1
 - HUM-0874 Une position dans ce qui n’est pas une liste : « element … de » lit une liste

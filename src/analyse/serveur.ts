@@ -45,6 +45,12 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
       if (champ.unique && (champ.type.genre === 'fichier' || champ.type.genre === 'liste' || champ.type.genre === 'fiche')) {
         erreur(`le champ « ${champ.nom} » ne peut pas être « unique » (type ${champ.type.genre}).`, champ.ligne);
       }
+      if (champ.enSecret && champ.unique) {
+        erreur(`le champ « ${champ.nom} » est « en secret » : un champ chiffré ne peut pas être « unique ».`, champ.ligne);
+      }
+      if (champ.enSecret && champ.type.genre === 'fichier') {
+        erreur(`le champ « ${champ.nom} » est un fichier : « en secret » chiffre les valeurs en base.`, champ.ligne);
+      }
       if (champ.avant !== undefined) {
         if (simplifier(champ.avant) === simplifier(champ.nom)) {
           erreur(`le champ « ${champ.nom} » ne peut pas porter son propre nom dans « autrefois "${champ.avant}" ».`, champ.ligne);
@@ -61,6 +67,8 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
           erreur(`l'index de « ${donnee.nom} » nomme le champ inconnu « ${c} ». Champs : ${donnee.champs.map((x) => x.nom).join(', ')}.`, idx.ligne);
         } else if (vus.has(trouve.nom)) {
           erreur(`le champ « ${trouve.nom} » est écrit deux fois dans le même « index sur ».`, idx.ligne);
+        } else if (trouve.enSecret) {
+          erreur(`le champ « ${trouve.nom} » est « en secret » : un champ chiffré ne peut pas être indexé.`, idx.ligne);
         } else {
           vus.add(trouve.nom);
         }
