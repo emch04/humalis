@@ -722,7 +722,8 @@ export class Valeurs {
       case 'entierDeOctets': {
         // De vrais octets (OctetsHumalis) : leurs nombres de 0 à 255 ; sinon une liste de nombres (une trame d'un bus).
         const lu = this.expr(a[0]);
-        const liste = lu.type.genre === 'octets' ? `${lu.code}.donnees.map { Double($0) }` : this.vers(this.listePresente(a[0]), { genre: 'liste', de: NOMBRE });
+        // De vrais octets : lus sur place (octets:), sans recopier tous les octets à chaque appel.
+        const liste = lu.type.genre === 'octets' ? `octets: ${lu.code}.donnees` : this.vers(this.listePresente(a[0]), { genre: 'liste', de: NOMBRE });
         return { code: `entierDeOctetsHumalis(${liste}, ${this.nombre(a[1])}, ${this.nombre(a[2])}, ${this.expr(a[3]).code}, ${this.expr(a[4]).code})`, type: NOMBRE, opt: false };
       }
       case 'hasardGraine':

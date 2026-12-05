@@ -454,13 +454,17 @@ fun decalageGaucheHumalis(a: Any?, n: Any?): Double = ((motBinaireHumalis("decal
 fun decalageDroiteHumalis(a: Any?, n: Any?): Double = (motBinaireHumalis("decale de", a) ushr rangBinaireHumalis(n)).toDouble()
 fun bitHumalis(a: Any?, n: Any?): Boolean = ((motBinaireHumalis("bit … de", a) ushr rangBinaireHumalis(n)) and 1L) == 1L
 fun entierDeOctetsHumalis(l: Any?, debut: Any?, fin: Any?, fort: Any?, signe: Any?): Double {
-    val liste = (l as? ByteArray)?.map { (it.toInt() and 0xFF).toDouble() } ?: l as? List<*> ?: throw IllegalArgumentException("« entier de » lit une liste d'octets ; #{extraitHumalis(l)} n'en est pas une.")
+    // De vrais octets : seulement les 1 à 6 octets demandés sont lus, sans recopier tout le tableau à chaque appel.
+    val brut = l as? ByteArray
+    val liste = if (brut != null) null else l as? List<*> ?: throw IllegalArgumentException("« entier de » lit une liste d'octets ; #{extraitHumalis(l)} n'en est pas une.")
+    val taille = brut?.size ?: liste!!.size
     val d = nombre(debut)
     val f = nombre(fin)
-    if (d != Math.floor(d) || f != Math.floor(f) || d < 1 || f < d || f > liste.size || f - d > 5) {
-        throw IllegalArgumentException("« entier de » prend de 1 à 6 octets de la liste (positions 1 à #{liste.size}) ; #{extraitHumalis(debut)} a #{extraitHumalis(fin)} n'y est pas.")
+    if (d != Math.floor(d) || f != Math.floor(f) || d < 1 || f < d || f > taille || f - d > 5) {
+        throw IllegalArgumentException("« entier de » prend de 1 à 6 octets de la liste (positions 1 à #{taille}) ; #{extraitHumalis(debut)} a #{extraitHumalis(fin)} n'y est pas.")
     }
-    val octets = liste.subList(d.toInt() - 1, f.toInt()).let { if (fort == true) it else it.reversed() }
+    val tranche: List<Any?> = if (brut != null) (d.toInt() - 1 until f.toInt()).map { (brut[it].toInt() and 0xFF).toDouble() } else liste!!.subList(d.toInt() - 1, f.toInt())
+    val octets = if (fort == true) tranche else tranche.reversed()
     var n = 0.0
     for (o in octets) {
         val x = nombre(o)

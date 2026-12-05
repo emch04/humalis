@@ -635,15 +635,18 @@ ${DECIMAUX_OCTETS_CS}
     public static bool Bit(object? a, object? n) => ((MotBinaire("bit … de", a) >> RangBinaire(n)) & 1u) == 1u;
     public static double EntierDeOctets(object? l, object? debut, object? fin, object? fort, object? signe)
     {
-        // De vrais octets (byte[]) : leurs nombres de 0 à 255 ; sinon une liste de nombres (une trame d'un bus).
-        if (l is byte[] brut) { var nombres = new List<object?>(); foreach (var o in brut) nombres.Add((double)o); l = nombres; }
-        if (l is not System.Collections.IList liste) throw new ArgumentException($"« entier de » lit une liste d'octets ; {Extrait(l)} n'en est pas une.");
+        // De vrais octets (byte[]) : seulement les 1 à 6 octets demandés sont lus, sans recopier tout le tableau à chaque
+        // appel ; sinon une liste de nombres (une trame d'un bus).
+        var brut = l as byte[];
+        var liste = brut == null ? l as System.Collections.IList : null;
+        if (brut == null && liste == null) throw new ArgumentException($"« entier de » lit une liste d'octets ; {Extrait(l)} n'en est pas une.");
+        var taille = brut?.Length ?? liste!.Count;
         var d = N(debut);
         var f = N(fin);
-        if (d != Math.Floor(d) || f != Math.Floor(f) || d < 1 || f < d || f > liste.Count || f - d > 5)
-            throw new ArgumentException($"« entier de » prend de 1 à 6 octets de la liste (positions 1 à {liste.Count}) ; {Extrait(debut)} a {Extrait(fin)} n'y est pas.");
+        if (d != Math.Floor(d) || f != Math.Floor(f) || d < 1 || f < d || f > taille || f - d > 5)
+            throw new ArgumentException($"« entier de » prend de 1 à 6 octets de la liste (positions 1 à {taille}) ; {Extrait(debut)} a {Extrait(fin)} n'y est pas.");
         var octets = new List<object?>();
-        for (var i = (int)d - 1; i < (int)f; i++) octets.Add(liste[i]);
+        for (var i = (int)d - 1; i < (int)f; i++) octets.Add(brut != null ? (double)brut[i] : liste![i]);
         if (!(fort is true)) octets.Reverse();
         double n = 0;
         foreach (var o in octets)

@@ -464,6 +464,19 @@ func entierDeOctetsHumalis(_ liste: [Double], _ debut: Double, _ fin: Double, _ 
     if signe && n >= pow(2, Double(8 * octets.count - 1)) { n -= pow(2, Double(8 * octets.count)) }
     return n
 }
+/// « entier de » sur de vrais octets : seulement les 1 à 6 octets demandés sont lus (mêmes contrôles, mêmes messages).
+func entierDeOctetsHumalis(octets donnees: Data, _ debut: Double, _ fin: Double, _ fort: Bool, _ signe: Bool) -> Double {
+    guard debut == debut.rounded(), fin == fin.rounded(), debut >= 1, fin >= debut, Int(fin) <= donnees.count, fin - debut <= 5 else {
+        fatalError("« entier de » prend de 1 à 6 octets de la liste (positions 1 à \(donnees.count)) ; \(formaterNombre(debut)) a \(formaterNombre(fin)) n'y est pas.")
+    }
+    let depart = donnees.startIndex + Int(debut) - 1
+    var octets = donnees[depart..<(depart + Int(fin - debut) + 1)].map { Double($0) }
+    if !fort { octets.reverse() }
+    var n = 0.0
+    for o in octets { n = n * 256 + o }
+    if signe && n >= pow(2, Double(8 * octets.count - 1)) { n -= pow(2, Double(8 * octets.count)) }
+    return n
+}
 func arrondiInferieurHumalis(_ n: Double) -> Double { n.rounded(.down) }
 func arrondiSuperieurHumalis(_ n: Double) -> Double { n.rounded(.up) }
 func sinusHumalis(_ n: Double) -> Double { sin(n) }
