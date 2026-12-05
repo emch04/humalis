@@ -149,6 +149,8 @@ class Traduction {
   dansSalon = false;
   /** Dans un bloc « avant chaque requete » : « requete.* » et « refuser avec <statut> » y sont permis. */
   dansAvantRequete = false;
+  /** Dans un bloc « en file d'attente » : l'imbrication est interdite. */
+  dansFileAttente = false;
 
   private lierValeur(nom: string, portee: Portee): number {
     const identifiant = ++this.prochainIdentifiant;
@@ -972,6 +974,25 @@ class Traduction {
         const vers = ecoutantsDe(this.serveur.nom, i.message);
         if (projet.length < 2) this.erreur(`« signaler » parle aux autres services du projet, et il n'y a qu'un serveur.`, i.ligne);
         return { type: 'signaler', message: i.message, fiche: i.fiche, vers };
+      }
+      case 'FileAttente': {
+        if (this.dansAvantRequete) this.erreur('« en file d\'attente » ne s\'écrit pas dans « avant chaque requete ».', i.ligne);
+        if (this.dansFileAttente) this.erreur('« en file d\'attente » ne peut pas être imbriqué dans un autre « en file d\'attente ».', i.ligne);
+        if (!Number.isInteger(i.essais) || i.essais < 1) {
+          this.erreur(`le nombre d'essais de « en file d'attente » doit être un entier d'au moins 1 (ici : ${i.essais}).`, i.ligne);
+        }
+        const precedent = this.dansFileAttente;
+        this.dansFileAttente = true;
+        const corps = this.corps(i.corps, portee);
+        this.dansFileAttente = precedent;
+        return {
+          type: 'fileAttente',
+          nom: `file_${i.ligne}`,
+          essais: Math.max(1, Math.trunc(i.essais)),
+          fiches: [...portee.keys()],
+          locaux: [...this.locaux],
+          corps,
+        };
       }
       case 'Refuser':
         if (i.statut !== undefined) {

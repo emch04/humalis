@@ -1410,6 +1410,9 @@ serveur "boutique" :
 - HUM-1707 Une route inconnue dans « avant chaque requete vers » : n'existe pas dans le serveur
 - HUM-1708 Lecture de « requete.* » hors « avant chaque requete » : ne s’écrit que dans « avant chaque requete : »
 - HUM-1709 Un champ inconnu sur « requete » : écris requete.entete
+- HUM-1710 Un nombre d’essais invalide dans « en file d’attente » : au moins 1
+- HUM-1711 Une file d’attente imbriquée : ne peut pas être imbriqué
+- HUM-1712 Une file d’attente dans « avant chaque requete » : ne s'écrit pas dans « avant chaque requete »
 - HUM-0872 Une position qui n’est pas un nombre : « element … de » attend une position en nombre
 - HUM-0873 Une position avant le début de la liste : la position est un nombre entier, à partir de 1
 - HUM-0874 Une position dans ce qui n’est pas une liste : « element … de » lit une liste

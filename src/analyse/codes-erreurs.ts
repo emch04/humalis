@@ -1689,6 +1689,9 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la route «…» n'existe pas dans le serveur \"…\". Routes : ….", "HUM-1707"],
   ["«…» ne s’écrit que dans «…».", "HUM-1708"],
   ["«…» n'existe pas : écris requete.entete \"…\", requete.adresse ou requete.methode.", "HUM-1709"],
+  ["le nombre d'essais de «…» doit être un entier d'au moins 0 (ici : 0).", "HUM-1710"],
+  ["«…» ne peut pas être imbriqué dans un autre «…».", "HUM-1711"],
+  ["«…» ne s'écrit pas dans «…».", "HUM-1712"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2074,6 +2077,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« mise au point » demande « rendu realiste »", "HUM-1592"],
   ["la force de l’étalonnage est un nombre écrit", "HUM-1595"],
   ["la translucidité d’un matériau est un nombre", "HUM-1663"],
+  ["ne s'écrit pas dans « avant chaque requete »", "HUM-1712"],
   ["ce niveau ne correspond à aucun bloc ouvert", "HUM-0027"],
   ["« dire » ne s'utilise que dans un événement", "HUM-0077"],
   ["n’est pas un champ des éléments de la liste", "HUM-0361"],
@@ -3058,6 +3062,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["Places : en haut a gauche", "HUM-1489"],
   ["ne se règle pas sur l’eau", "HUM-1639"],
   ["le vent dit d’où il vient", "HUM-1653"],
+  ["ne peut pas être imbriqué", "HUM-1711"],
   ["un seul niveau à la fois", "HUM-0026"],
   ["calcule avec des nombres", "HUM-0081"],
   ["on ne peut pas y ajouter", "HUM-0086"],
@@ -3439,6 +3444,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["existe déjà", "HUM-1365"],
   ["ne dit pas", "HUM-0214"],
   ["la vidéo «", "HUM-0766"],
+  ["au moins 1", "HUM-1710"],
   ["ce survol", "HUM-0018"],
   ["il manque", "HUM-0056"],
   ["il manque", "HUM-0434"],

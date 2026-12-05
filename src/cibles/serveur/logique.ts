@@ -31,6 +31,7 @@ const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI
     voir(i);
     if (i.type === 'si') { parcourir(i.alors, voir); parcourir(i.sinon, voir); }
     if (i.type === 'pourChaque') parcourir(i.corps, voir);
+    if (i.type === 'fileAttente') parcourir(i.corps, voir);
   }
 };
 export function employe(serveur: ServeurRI, voir: (i: InstructionServeurRI) => boolean): boolean {
@@ -683,6 +684,11 @@ class Ecriture {
       // « vider le cache de "livres" » : après la transaction, sur tous les exemplaires.
       case 'viderCache':
         return `${r}travail.apres.push(async () => cacheHumalis.viderPartout(${chaine(i.espace)}));`;
+      case 'fileAttente': {
+        const fiches = i.fiches.map((f) => `${chaine(f)}: ${fiche(f)}`).join(', ');
+        const locaux = i.locaux.map((l) => `${chaine(l)}: l_${camel(l)}`).join(', ');
+        return `${r}await fileAttente.ajouter({ nom: ${chaine(i.nom)}, donnees: { fiches: { ${fiches} }, locaux: { ${locaux} } }, maxEssais: ${i.essais} });\n${r}travail.apres.push(async () => reveillerFileAttente());`;
+      }
     }
   }
 
@@ -1083,6 +1089,37 @@ export function creerPaiements<T, S>({ surConfirme, surErreur, env = process.env
   };
 }
 `;
+
+/** Les gestionnaires de « en file d'attente avec N essais : » dans creerServeur. */
+export function codeGestionnairesFileAttente(serveur: ServeurRI): string {
+  const tachesFile: Extract<InstructionServeurRI, { type: 'fileAttente' }>[] = [];
+  const blocs = [
+    ...(serveur.taches ?? []).map((t) => t.corps),
+    ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresPaiement ?? []]),
+    ...(serveur.projet?.receveurs ?? []).map((r) => r.corps),
+    ...(serveur.websockets ?? []).flatMap((w) => [w.arrivee, w.message, w.depart]),
+    ...(serveur.salons ?? []).flatMap((x) => [x.rejoint, x.quitte, x.pas, ...x.evenementsServeur.map((e) => e.corps)]),
+  ];
+  for (const bloc of blocs) {
+    parcourir(bloc, (i) => {
+      if (i.type === 'fileAttente') tachesFile.push(i);
+    });
+  }
+  if (tachesFile.length === 0) return '';
+  const ecriture = new Ecriture(serveur);
+  const entrees = tachesFile.map((t) => {
+    const varsFiches = t.fiches.map((f) => `      const ${fiche(f)} = (donnees.fiches[${chaine(f)}] ?? {}) as Record<string, unknown>;`).join('\n');
+    const varsLocaux = t.locaux.map((l) => `      const l_${camel(l)}: unknown = donnees.locaux[${chaine(l)}];`).join('\n');
+    const corps = ecriture.lignes(t.corps, '      ');
+    return `    ${chaine(t.nom)}: async (donnees) => {
+      const s = stockages;
+      const travail = nouveauTravail();
+${varsFiches ? varsFiches + '\n' : ''}${varsLocaux ? varsLocaux + '\n' : ''}${corps}
+      for (const apres of travail.apres) await apres();
+    },`;
+  });
+  return `  const gestionnairesFileAttente: Record<string, (donnees: { fiches: Record<string, Record<string, unknown>>; locaux: Record<string, unknown> }) => Promise<void>> = {\n${entrees.join('\n')}\n  };\n  const { reveiller: reveillerFileAttente } = demarrerFileAttente({ magasin: fileAttente, gestionnaires: gestionnairesFileAttente, baseDelaiMs: baseDelaiFileAttenteMs, journal: (m) => console.error(m) });\n`;
+}
 
 /** « avant chaque requete : » et « avant chaque requete vers "…" : » (après la sécurité d'Astratra). */
 export function codeAvantRequetes(serveur: ServeurRI, adresseApi: (adresse: string) => string): string {

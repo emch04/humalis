@@ -1830,7 +1830,7 @@ function analyserDroitService(flux: FluxTokens): DroitService {
 function analyserApresCreation(flux: FluxTokens): ApresCreation {
   const debut = flux.avancer();
   const { nom: donnee } = flux.attendreNom('le nom de la donnée');
-  if (!estLeMot(flux.actuel(), 'est') || !estLeMot(flux.regarder(1), 'cree')) {
+  if (!estLeMot(flux.actuel(), 'est') || (!estLeMot(flux.regarder(1), 'cree') && !estLeMot(flux.regarder(1), 'creee'))) {
     throw new ErreurSyntaxique(`dans une route, on écrit « quand ${donnee} est cree : » puis, en dessous, « envoyer email … ».`, debut.ligne);
   }
   flux.avancer();

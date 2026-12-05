@@ -913,6 +913,7 @@ export type InstructionServeur =
   | { type: 'ValeurServeur'; nom: string; valeur: Expression; ligne: number; tailleTuple?: number }
   | { type: 'ChangerChamp'; cible: string; champ: string; valeur: Expression; ligne: number }
   | { type: 'SupprimerFiche'; cible: string; ligne: number }
+  | { type: 'FileAttente'; essais: number; corps: InstructionServeur[]; ligne: number }
   | { type: 'Refuser'; message: Expression; statut?: number; ligne: number }
   | { type: 'CreerFiche'; creation: CreationLiee | { donnee: string; expressions: { nom: string; valeur: Expression }[] }; ligne: number }
   | { type: 'EmailServeur'; envoi: EnvoiEmail; ligne: number }

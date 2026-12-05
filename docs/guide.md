@@ -7864,6 +7864,22 @@ serveur "boutique" :
             refuser avec 426 "Mettez l'application à jour"
 ```
 
+### File d’attente persistante (`en file d'attente`)
+
+Dans un événement du serveur (`quand commande est creee :`, une action, une tâche), `en file d'attente avec N essais :` enregistre le travail en base (il survit au redémarrage et ne s’exécute qu’une seule fois même avec plusieurs exemplaires du serveur). En cas d’erreur, il est réessayé jusqu’à `N` fois avec une attente croissante ; un échec définitif est écrit au journal.
+
+```humalis
+serveur "boutique" :
+    emails
+    donnee commande :
+        email : texte
+    route "commandes" :
+        tout le monde peut creer commande
+        quand commande est creee :
+            en file d'attente avec 3 essais :
+                envoyer email a commande.email avec sujet "Reçu" et texte "Merci"
+```
+
 ## 35. Enregistrer et recadrer des médias
 
 Dans un événement, déclarez une variable de fichier avec `rien`, puis utilisez :

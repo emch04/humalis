@@ -7848,6 +7848,22 @@ serveur "boutique" :
             refuser avec 426 "Mettez l'application à jour"
 ```
 
+### Persistent queue (`en file d'attente`)
+
+Inside a server event (`quand commande est creee :`, an action, or a scheduled task), `en file d'attente avec N essais :` stores the job in the database (surviving restarts and running only once across multiple server instances). On failure, it retries up to `N` times with exponential backoff; a final failure is written to the log.
+
+```humalis
+serveur "boutique" :
+    emails
+    donnee commande :
+        email : texte
+    route "commandes" :
+        tout le monde peut creer commande
+        quand commande est creee :
+            en file d'attente avec 3 essais :
+                envoyer email a commande.email avec sujet "Reçu" et texte "Merci"
+```
+
 ## 35. Recording and cropping media
 
 Inside an event, declare a file variable with `rien`, then use `enregistrer audio dans note`, `enregistrer video dans clip`, `scanner document dans facture`, or `recadrer photo`. These are French language keywords. The result is a file, like `photo dans photo`, which can be displayed or sent to a server. Canceling keeps the previous value. Recording and cropping are available on the web, desktop, Apple, Android, and Windows targets. Document scanning exists on Apple and Android; other targets reject it at compile time.

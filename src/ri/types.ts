@@ -369,6 +369,7 @@ type InstructionServeurSeule =
 
   | { type: 'changer'; fiche: string; donnee: string; champ: string; valeur: ValeurServeurRI }
   | { type: 'supprimer'; fiche: string; donnee: string }
+  | { type: 'fileAttente'; nom: string; essais: number; fiches: string[]; locaux: string[]; corps: InstructionServeurRI[] }
   | { type: 'refuser'; message: ValeurServeurRI; statut?: number }
   /** « noter commande.total et montant » : le terminal du serveur, jamais en production. */
   | { type: 'noter'; valeurs: { libelle: string; valeur: ValeurServeurRI; titre?: boolean }[]; /** « journal … » : écrit aussi en production ; la première valeur est le message. */ niveau?: NiveauJournal }

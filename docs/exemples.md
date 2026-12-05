@@ -1681,3 +1681,17 @@ serveur "boutique" :
         si requete.methode est "POST" et requete.entete "x-maintenance" est "oui" :
             refuser avec 503 "Maintenance en cours"
 ```
+
+## Envoyer en file d'attente avec essais
+
+```humalis
+serveur "boutique" :
+    emails
+    donnee commande :
+        email : texte
+    route "commandes" :
+        tout le monde peut creer commande
+        quand commande est creee :
+            en file d'attente avec 3 essais :
+                envoyer email a commande.email avec sujet "Reçu" et texte "Merci"
+```

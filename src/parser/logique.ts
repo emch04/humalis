@@ -511,6 +511,24 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
     flux.avancer();
     return { type: 'SupprimerFiche', cible: flux.attendreNom('la fiche à supprimer').nom, ligne };
   }
+  if (estLeMot(debut, 'en') && estLeMot(flux.regarder(1), 'file') && estLeMot(flux.regarder(2), 'attente')) {
+    const exemple = 'en file d\'attente avec 3 essais :';
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    if (!estLeMot(flux.actuel(), 'avec')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, ligne);
+    flux.avancer();
+    let signe = 1;
+    if (flux.accepter('PONCTUATION', '-')) signe = -1;
+    const nombre = flux.attendre('NOMBRE', undefined, `le nombre d'essais : ${exemple}`);
+    const essais = signe * Number(nombre.valeur);
+    if (!estLeMot(flux.actuel(), 'essais') && !estLeMot(flux.actuel(), 'essai')) {
+      throw new ErreurSyntaxique(`« essais » après le nombre : ${exemple}`, flux.actuel().ligne);
+    }
+    flux.avancer();
+    flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne : ${exemple}`);
+    return { type: 'FileAttente', essais, corps: analyserCorpsServeur(flux), ligne };
+  }
   if (estLeMot(debut, 'refuser')) {
     flux.avancer();
     if (estLeMot(flux.actuel(), 'avec') && flux.regarder(1).type === 'NOMBRE') {
