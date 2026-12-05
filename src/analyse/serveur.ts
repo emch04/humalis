@@ -51,12 +51,6 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
       if (champ.enSecret && champ.type.genre === 'fichier') {
         erreur(`le champ « ${champ.nom} » est un fichier : « en secret » chiffre les valeurs en base.`, champ.ligne);
       }
-      if (champ.avant !== undefined) {
-        if (simplifier(champ.avant) === simplifier(champ.nom)) {
-          erreur(`le champ « ${champ.nom} » ne peut pas porter son propre nom dans « autrefois "${champ.avant}" ».`, champ.ligne);
-        } else if (donnee.champs.some((autre) => autre !== champ && simplifier(autre.nom) === simplifier(champ.avant!))) {
-          erreur(`« autrefois "${champ.avant}" » sur « ${champ.nom} » nomme un champ qui existe déjà dans « ${donnee.nom} ».`, champ.ligne);
-        }
       }
     }
     for (const idx of donnee.index ?? []) {

@@ -7877,16 +7877,6 @@ serveur "boutique" :
         index sur statut et cree_le
 ```
 
-### Automatic migrations (`autrefois`)
-
-Data migrations (added fields with defaults, removed fields, renames) are computed by the compiler and applied automatically at server startup, in order and exactly once (even across multiple server instances). To rename a field while preserving existing values, write `autrefois "old_name"`:
-
-```humalis
-serveur "boutique" :
-    donnee commande :
-        prix : decimal autrefois "prix_ht"
-```
-
 ### Encrypting a field in the database (`en secret`)
 
 Add `en secret` at the end of a field (`numero : texte en secret`) to automatically encrypt it at rest via Astratra's vault (`ENCRYPTION_KEY`) and decrypt it on read. The compiler refuses searching, filtering, sorting, uniqueness, or indexing on an `en secret` field.

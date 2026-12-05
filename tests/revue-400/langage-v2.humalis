@@ -6,7 +6,7 @@ serveur "atelier" :
         email : texte unique
         nom : texte
         telephone : texte en secret
-        commune : texte autrefois "ville"
+        commune : texte (avant "ville")
         index sur commune et nom
     donnee trace :
         quoi : texte

@@ -1416,8 +1416,6 @@ serveur "boutique" :
 - HUM-1713 Un champ fichier, liste ou fiche marqué « unique » : ne peut pas être « unique »
 - HUM-1714 Un champ inconnu dans « index sur » : nomme le champ inconnu
 - HUM-1715 Un champ cité deux fois dans « index sur » : est écrit deux fois dans le même « index sur »
-- HUM-1716 Un champ renommé vers son propre nom : ne peut pas porter son propre nom
-- HUM-1717 « autrefois » nomme un champ qui existe déjà : nomme un champ qui existe déjà
 - HUM-1718 Un champ « en secret » marqué « unique » : ne peut pas être « unique »
 - HUM-1719 Un champ « en secret » dans « index sur » : ne peut pas être indexé
 - HUM-1720 Recherche ou tri sur un champ « en secret » : impossible de chercher ou filtrer sur un champ chiffré

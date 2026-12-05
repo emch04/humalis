@@ -1650,12 +1650,9 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
       if (!lue) break;
       regle = lue;
     }
-    // « autrefois "prix_ht" » ou « (avant "tel") » : l'ancien nom du champ ; les fiches déjà écrites gardent leur valeur.
+    // « (avant "tel") » : le champ s'appelait ainsi ; les fiches déjà écrites gardent leur valeur.
     let avant: string | undefined;
-    if (!ouverte && estLeMot(flux.actuel(), 'autrefois')) {
-      flux.avancer();
-      avant = flux.attendre('CHAINE', undefined, 'l\'ancien nom du champ entre guillemets : prix : decimal autrefois "prix_ht"').valeur;
-    } else if (!ouverte && flux.verifier('PONCTUATION', '(') && estLeMot(flux.regarder(1), 'avant')) {
+    if (!ouverte && flux.verifier('PONCTUATION', '(') && estLeMot(flux.regarder(1), 'avant')) {
       flux.avancer();
       flux.avancer();
       avant = flux.attendre('CHAINE', undefined, 'l\'ancien nom du champ entre guillemets : telephone : texte (avant "tel")').valeur;

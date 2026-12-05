@@ -1,4 +1,4 @@
-// Les phrases du 5 déc. (unique, index, en secret, file d'attente, avant chaque requete, autrefois) sur un vrai serveur
+// Les phrases du 5 déc. (unique, index, en secret, file d'attente, avant chaque requete, et le renommage « (avant "…") » qui existait déjà) sur un vrai serveur
 // produit, lancé comme « npm start » en production, dans une vraie base.
 //   node langage-bases.mjs <dossier v1> <dossier v2> <sqlite|postgres|mysql|mariadb|documents>
 import { createRequire } from 'node:module';

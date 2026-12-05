@@ -1709,17 +1709,6 @@ serveur "boutique" :
         tout le monde peut lire commande
 ```
 
-## Renommer un champ sans perdre ses données
-
-```humalis
-serveur "boutique" :
-    donnee commande :
-        prix : decimal autrefois "prix_ht"
-        statut : texte par defaut "nouveau"
-    route "commandes" :
-        tout le monde peut lire commande
-```
-
 ## Chiffrer un champ sensible en base
 
 ```humalis

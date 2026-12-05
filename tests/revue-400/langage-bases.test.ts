@@ -3,7 +3,7 @@ import { jouer, preparerServeur, type Releve } from './aide-essais.js';
 
 /**
  * Les phrases validées le 5 déc. (« unique », « index sur », « en secret », « en file d'attente », « avant chaque
- * requete », « autrefois ») sur un vrai serveur produit lancé en production, dans SQLite et dans chaque vraie base de
+ * requete », « (avant "…") ») sur un vrai serveur produit lancé en production, dans SQLite et dans chaque vraie base de
  * l'environnement (HUMALIS_ESSAI_POSTGRES, _MYSQL, _MARIADB, _DOCUMENTS). La base est lue directement, comme un voleur
  * de disque le ferait.
  */
@@ -58,7 +58,7 @@ describe.each(GENRES.filter(([, adresse]) => adresse))('les phrases du 5 déc. s
     expect((r.avant as { sansDroit: number }).sansDroit).toBe(403);
   });
 
-  it('« autrefois » : les fiches gardent leur valeur sous le nouveau nom, et un second démarrage ne rejoue rien', () => {
+  it('« (avant "…") » : les fiches gardent leur valeur sous le nouveau nom, et un second démarrage ne rejoue rien', () => {
     expect(r.migration1).toMatchObject({ commune: 'Lyon', ville: null, telephone: '0611223344-secret' });
     expect(r.migration2).toEqual(r.migration1);
     expect((r.indexV2 as string[]).join('\n')).toMatch(/commune/i);
