@@ -109,7 +109,7 @@ export const VERSIONS_SERVEUR = {
   core: '1.3.2',
   notify: '1.3.1',
   saasKit: '3.0.1',
-  security: '1.18.2',
+  security: '1.18.3',
   storePostgres: '1.2.1',
   credentials: '1.2.2',
   tooling: '1.7.1',
