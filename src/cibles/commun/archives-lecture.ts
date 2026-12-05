@@ -56,10 +56,14 @@ const decoderNomZip: DecoderNomZip = (octets, drapeaux) => {
 /** Un nom portable, sans racine, lecteur, flux de fichier ni remontée de dossier. */
 export const nomZip: NomZip = (nom) => {
   const normalise = nom.replaceAll('\\', '/');
-  const parties = normalise.split('/');
-  if (normalise.startsWith('/') || /[:\x00-\x1f]/.test(normalise) || parties.includes('..')) {
+  if (normalise.startsWith('/') || /[:\x00-\x1f]/.test(normalise) || /(?:^|\/)\.\.(?:\/|$)/.test(normalise)) {
     refusZip(nom, 'chemin interdit dans une archive');
   }
+  // Un chemin sans dossier vide ni « . » (le cas ordinaire) est gardé tel quel : il n'est pas découpé en ses dossiers
+  // (une archive aux chemins de milliers de dossiers gelait le serveur pendant ce découpage).
+  const sansFin = normalise.endsWith('/') ? normalise.slice(0, -1) : normalise;
+  if (!/(?:^|\/)\.?(?:\/|$)/.test(sansFin)) return normalise;
+  const parties = normalise.split('/');
   const chemin = parties.filter((partie) => partie !== '' && partie !== '.').join('/');
   if (!chemin && !normalise.endsWith('/')) refusZip(nom, 'chemin vide dans une archive');
   return chemin && normalise.endsWith('/') ? chemin + '/' : chemin;

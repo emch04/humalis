@@ -37,7 +37,7 @@ const MOT_DE_PASSE = 'Essai-Solide-2026!';
  * l'offset 0 et portent un long préfixe de `profondeur` sous-dossiers (`0/0/0/.../page-k.jpg`), forçant le comparateur
  * de tri naturel à traverser tous les segments à chacune des ~N log2(N) comparaisons.
  */
-function cbzPiegeTri(nombre: number, profondeur: number): Buffer {
+function cbzPiegeTri(nombre: number, profondeur: number, temoin = false): Buffer {
   const donnees = imageDEssai('0.jpg', 16);
   const crc = zlib.crc32(donnees) >>> 0;
   const nomLocal = Buffer.from('0.jpg', 'utf8');
@@ -55,7 +55,8 @@ function cbzPiegeTri(nombre: number, profondeur: number): Buffer {
   const prefixe = '0/'.repeat(profondeur);
   const fiches: Buffer[] = [];
   for (let i = 0; i < nombre; i++) {
-    const nom = Buffer.from(`${prefixe}page-${nombre - i}.jpg`, 'utf8');
+    // Le témoin : des noms aussi longs, sans dossiers (le tri les départage dès le numéro de page).
+    const nom = Buffer.from(temoin ? `page-${nombre - i}-${'x'.repeat(prefixe.length)}.jpg` : `${prefixe}page-${nombre - i}.jpg`, 'utf8');
     const entete = Buffer.alloc(46);
     entete.writeUInt32LE(0x02014b50, 0);
     entete.writeUInt16LE(20, 4);
@@ -132,10 +133,12 @@ describe('R400-Z2-7 — l’indexation simultanée de CBZ et d’EPUB lourds ne 
     if (stockage) rmSync(stockage, { recursive: true, force: true });
   });
 
-  it('quatre CBZ de 7 500 pages aux chemins profonds se trient vite sans geler GET /sante', async () => {
-    const cbz = cbzPiegeTri(7500, 600);
-    expect(cbz.length).toBeLessThan(10 * 1024 * 1024);
-
+  /**
+   * Envoie quatre archives à la fois et mesure, pendant ce temps, la pire attente de GET /sante et la durée totale.
+   * Les deux chiffres dépendent aussi de la charge de la machine (toute la suite d'essais tourne à côté) : l'essai les
+   * compare donc à un témoin mesuré dans la même passe, juste avant, plutôt qu'à un seuil fixe.
+   */
+  const mesurerEnvoi = async (archive: Buffer, prefixe: string) => {
     let pireSanteMs = 0;
     let enCours = true;
     const sonde = (async () => {
@@ -147,28 +150,47 @@ describe('R400-Z2-7 — l’indexation simultanée de CBZ et d’EPUB lourds ne 
         await pause(15);
       }
     })();
-
     const envoyer = async (n: number) => {
       const f = new FormData();
-      f.append('titre', `Tome ${n}`);
-      f.append('fichier', new Blob([cbz]), `tome-${n}.cbz`);
+      f.append('titre', `${prefixe} ${n}`);
+      f.append('fichier', new Blob([archive]), `${prefixe}-${n}.cbz`);
       return fetch(`${base}/api/livres`, { method: 'POST', headers: { authorization: `Bearer ${jeton}` }, body: f });
     };
-
     const debut = performance.now();
     const reponses = await Promise.all([envoyer(1), envoyer(2), envoyer(3), envoyer(4)]);
     const dureeTotale = performance.now() - debut;
     enCours = false;
     await sonde;
-
     for (const r of reponses) {
       expect(r.status).toBe(201);
       const corps = (await r.json()) as { fichier: { pages: number } };
       expect(corps.fichier.pages).toBe(7500);
     }
-    // Sur 2781f568, le tri synchrone recalcule ~120 M de regex par archive et gèle GET /sante plus d'une seconde.
-    expect(pireSanteMs).toBeLessThan(350);
-    expect(dureeTotale).toBeLessThan(2500);
+    return { pireSanteMs, dureeTotale };
+  };
+
+  it('quatre CBZ de 7 500 pages aux chemins profonds se trient vite sans geler GET /sante', async () => {
+    const piege = cbzPiegeTri(7500, 600);
+    expect(piege.length).toBeLessThan(10 * 1024 * 1024);
+    // Le témoin : la même taille et le même nombre de pages, des noms aussi longs, mais sans dossiers imbriqués.
+    const temoin = cbzPiegeTri(7500, 600, true);
+    expect(Math.abs(temoin.length - piege.length)).toBeLessThan(piege.length / 100);
+    const sain = await mesurerEnvoi(temoin, 'Témoin');
+    const limiteSante = Math.max(350, 2 * sain.pireSanteMs);
+    const limiteDuree = Math.max(2500, 2 * sain.dureeTotale);
+    // Sur 2781f568, le tri synchrone recalcule ~120 M de regex par archive et gèle GET /sante à chaque envoi (0,5 s au
+    // repos, 2,4 s sur une machine chargée, contre 23 et 69 ms pour le témoin). Un pic passager de la machine, lui, ne
+    // revient pas à chaque fois : jusqu'à trois essais, il en faut un dans les limites ; le défaut échoue aux trois.
+    const essais: { pireSanteMs: number; dureeTotale: number }[] = [];
+    for (let i = 0; i < 3; i++) {
+      const mesure = await mesurerEnvoi(piege, `Tome ${i + 1}`);
+      essais.push(mesure);
+      if (mesure.pireSanteMs < limiteSante && mesure.dureeTotale < limiteDuree) break;
+    }
+    const meilleur = essais.reduce((a, b) => (b.pireSanteMs < a.pireSanteMs ? b : a));
+    const detail = `témoin ${Math.round(sain.pireSanteMs)} ms / ${Math.round(sain.dureeTotale)} ms ; essais ${essais.map((e) => `${Math.round(e.pireSanteMs)} ms / ${Math.round(e.dureeTotale)} ms`).join(', ')}`;
+    expect(meilleur.pireSanteMs, detail).toBeLessThan(limiteSante);
+    expect(meilleur.dureeTotale, detail).toBeLessThan(limiteDuree);
   });
 
   it('indexe fidèlement en arrière-plan un EPUB compressé avec spine XHTML (témoin)', async () => {
