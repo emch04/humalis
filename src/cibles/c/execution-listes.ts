@@ -337,6 +337,12 @@ HValeur h_element(HValeur position, HValeur liste) {
 }
 
 HValeur h_element_i(HValeur liste, size_t i) { return h_l(liste)->elements[i]; }
+
+void h_element_vue_hors(HValeur liste, int64_t position, int ligne) {
+  h_ligne = ligne;
+  h_element(h_nombre((double)position), liste);
+  h_erreur("« element %lld de … » : hors de la liste.", (long long)position);
+}
 size_t h_taille(HValeur liste) { return liste.genre == H_LISTE ? h_l(liste)->nombre : 0; }
 
 void h_changer_element(HValeur *liste, HValeur position, HValeur valeur) {

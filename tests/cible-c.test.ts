@@ -364,10 +364,56 @@ describe.skipIf(!ccPresent)('la cible C : le code produit', () => {
     );
     const c = genererProgrammeC(compiler(source).application!, { nom: 'k', source: 'k.humalis' }).get('programme.c')!;
     expect(c).toMatch(/int64_t i_k\b/);
-    expect(c).toContain('h_element_k(');
+    expect(c).toMatch(/h_element_(k|vue)\(/);
     const r = comparer(source, 'compteurs-entiers', ['7.9']);
     expect(r.sortie).toBe('82.5\n5\n0\n0.17928571428571433\n-2\n-1\n0\n1\n');
     expect(r.erreur).toMatch(/element 4 de … » : la liste a 2 éléments/);
+  }, 60_000);
+
+  it('une liste lue dans une boucle qui ne la change pas est lue par une vue en doubles, rendue à la sortie', () => {
+    const source = programme(
+      'fonction produit avec u et v :',
+      '>variable n = nombre de u',
+      '>variable total = 0',
+      '>pour chaque i de 1 a n :',
+      '>>pour chaque j de 1 a n :',
+      '>>>changer total par total + element i de u * element j de v',
+      '>rendre total',
+      '',
+      'fonction premier_negatif avec u :',
+      '>pour chaque i de 1 a nombre de u :',
+      '>>si element i de u est inferieur a 0 :',
+      '>>>rendre i',
+      '>rendre 0',
+      '',
+      'fonction doubles avec u :',
+      '>pour chaque i de 1 a nombre de u :',
+      '>>changer element i de u par element i de u * 2',
+      '>rendre u',
+      '',
+      'fonction lire_trop avec u :',
+      '>variable total = 0',
+      '>pour chaque i de 1 a nombre de u + 1 :',
+      '>>changer total par total + element i de u',
+      '>rendre total',
+      '',
+      'programme :',
+      '>afficher produit([1, 2.5, 3], [0.5, 1, 2])',
+      '>afficher premier_negatif([3, 1, -2, 5])',
+      '>afficher doubles([1, 2, 3])',
+      '>essayer :',
+      '>>afficher lire_trop([1, 2])',
+      '>si erreur :',
+      '>>afficher "rattrapé"',
+      '>afficher produit([1, "deux"], [1, 1])',
+    );
+    const c = genererProgrammeC(compiler(source).application!, { nom: 'v', source: 'v.humalis' }).get('programme.c')!;
+    expect(c).toContain('h_vue_n(');
+    // « doubles » change sa liste dans la boucle : pas de vue.
+    expect(c.slice(c.indexOf('/* fonction doubles'), c.indexOf('/* fonction lire_trop'))).not.toContain('h_vue_n(');
+    const r = comparer(source, 'vues');
+    // « 1 * "deux" » vaut NaN, comme dans Node : la liste qui n'est pas faite que de nombres n'a pas de vue.
+    expect(r.sortie).toBe('22.75\n3\n[ 2, 4, 6 ]\nrattrapé\nNaN\n');
   }, 60_000);
 
   it('un type déduit qui ne tient pas (un « rendre » d’un autre type) garde la valeur générique', () => {

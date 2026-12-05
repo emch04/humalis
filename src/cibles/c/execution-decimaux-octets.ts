@@ -311,6 +311,25 @@ static HValeur h_octets_neufs(size_t n) {
   return h_temporaire(h_objet(&o->tete));
 }
 
+/*
+ * La vue en doubles d'une liste lue dans une boucle qui ne la change pas : un objet octets (rendu avec le cadre de la
+ * fonction, même par une erreur ou un « rendre »). Chaque élément y est converti comme une lecture le ferait
+ * (h_en_double, qui ne lève jamais d'erreur) : toute lecture hors de la vue est donc une erreur. Une valeur qui n'est
+ * pas une liste n'a pas de vue (aucune lecture n'y réussit).
+ */
+HValeur h_vue_n(HValeur liste, double **valeurs, int64_t *nombre) {
+  *valeurs = NULL;
+  *nombre = 0;
+  if (liste.genre != H_LISTE) return H_RIEN_V;
+  HListe *l = (HListe *)liste.v.o;
+  HValeur o = h_octets_neufs(l->nombre * sizeof(double));
+  double *d = (double *)(void *)h_o(o)->donnees;
+  for (size_t k = 0; k < l->nombre; k++) d[k] = h_en_double(l->elements[k]);
+  *valeurs = d;
+  *nombre = (int64_t)l->nombre;
+  return o;
+}
+
 static HValeur h_octets_n(const char *s, size_t n) {
   HValeur v = h_octets_neufs(n);
   memcpy(h_o(v)->donnees, s, n);

@@ -89,7 +89,9 @@ function contratNatifC(bornes: { min: number; max: number }, ou: string): (valeu
 /** Les outils qui ne lèvent jamais d'erreur (ou qui reçoivent la ligne) : une instruction qui n'appelle qu'eux ne pose pas h_ligne. */
 const SANS_ERREUR = new Set(['h_nombre', 'h_booleen', 'h_entier', 'h_texte', 'h_verite', 'h_est_rien', 'h_est_vrai', 'h_est_faux', 'h_est_vide', 'h_egal', 'h_inferieur', 'h_superieur', 'h_inferieur_ou_egal', 'h_superieur_ou_egal', 'h_en_double', 'h_changer', 'h_vider', 'h_fermer', 'h_fermer_rien', 'h_compteur', 'h_dictionnaire_vide', 'h_canal', 'h_liste', 'h_fiche', 'h_fiche_cles', 'h_essai_sortir', 'h_non_nombre', 'h_infini', 'h_pi', 'h_en_texte', 'h_texte_calcul', 'h_assembler',
   // L'embarqué (hc_…) : les broches et la lecture d'une variable de la carte ne lèvent rien.
-  'hc_allumer', 'hc_eteindre', 'hc_basculer', 'hc_lire', 'hc_niveau', 'hc_tension']);
+  'hc_allumer', 'hc_eteindre', 'hc_basculer', 'hc_lire', 'hc_niveau', 'hc_tension',
+  // Les lectures par un compteur entier reçoivent la ligne, comme les outils en _n ; la borne ne lève rien.
+  'h_element_k', 'h_element_vue', 'h_borne_k']);
 
 /** Vrai si ce code C appelle un outil qui peut lever une erreur sans recevoir la ligne : h_ligne doit être posée avant. */
 function peutLever(code: string): boolean {
@@ -200,6 +202,8 @@ class Portee {
   renommes = new Map<string, string>();
   /** « pour chaque i de 1 a n » compté par un entier machine : le nom C du double i → celui de son compteur int64_t. */
   readonly compteurs = new Map<string, string>();
+  /** Les listes lues par une vue en doubles (h_vue_n) dans la boucle en cours : le nom C de la liste → ses valeurs et leur nombre. */
+  readonly vues = new Map<string, { valeurs: string; nombre: string }>();
 
   constructor(readonly fonctions: ReadonlySet<string>) {}
 
@@ -597,6 +601,8 @@ export class GenerateurC {
         // La position est le compteur entier d'une boucle : lue sans passer par un double.
         const lien = v.position.type === 'variable' && !p.renommes.has(v.position.nom) ? p.lien(v.position.nom) : undefined;
         const compteur = lien?.genre === 'n' ? p.compteurs.get(lien.c) : undefined;
+        const vue = compteur && v.liste.type === 'variable' && !p.renommes.has(v.liste.nom) ? p.vues.get(p.lien(v.liste.nom)?.c ?? '') : undefined;
+        if (compteur && vue) return `h_element_vue(${vue.valeurs}, ${vue.nombre}, ${compteur}, ${this.valeur(v.liste, p)}, ${ligne})`;
         if (compteur) return `h_element_k(${this.valeur(v.liste, p)}, ${compteur}, ${ligne})`;
         return `h_element_n(${this.valeur(v.liste, p)}, ${n(v.position)}, ${ligne})`;
       }
@@ -1538,6 +1544,41 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
           // chaque tour, la même que celle du compteur double d'avant.
           const debutEntier = intervalle.debut.type === 'nombre' && Number.isInteger(intervalle.debut.valeur) && Math.abs(intervalle.debut.valeur) < 2 ** 53;
           if (debutEntier && !nomsChanges(a.corps).has(a.variable)) {
+            // Les listes lues par position dans cette boucle (ou ses boucles comptées) sans y être changées : une vue en
+            // doubles, préparée une fois avant la boucle la plus extérieure.
+            const vuesIci: { c: string; case_: string }[] = [];
+            if (p.compteurs.size === 0 && !this.sansCadre) {
+              const changes = nomsChanges(a.corps);
+              const comptees = new Set([a.variable]);
+              parcourirActions(a.corps, (b) => {
+                if (b.type === 'repetition' && b.liste.type === 'intervalle' && b.liste.debut.type === 'nombre' && Number.isInteger(b.liste.debut.valeur)) comptees.add(b.variable);
+              });
+              const lues = new Set<string>();
+              const chercher = (x: unknown): void => {
+                if (Array.isArray(x)) return x.forEach(chercher);
+                if (x === null || typeof x !== 'object') return;
+                const o = x as { type?: unknown; liste?: { type?: string; nom?: string }; position?: { type?: string; nom?: string } };
+                if (o.type === 'element' && o.liste?.type === 'variable' && o.position?.type === 'variable' && comptees.has(o.position.nom!)) lues.add(o.liste.nom!);
+                for (const valeur of Object.values(o)) chercher(valeur);
+              };
+              chercher(a.corps);
+              for (const nom of lues) {
+                const lien = p.renommes.has(nom) || p.facultatives.has(nom) ? undefined : p.lien(nom);
+                if (!lien || changes.has(nom) || comptees.has(nom) || (lien.genre !== 'case' && lien.genre !== 'recu')) continue;
+                const case_ = p.cache(`vue_${lien.c}`);
+                const valeurs = p.nomLibre(`${case_}_valeurs`);
+                const nombre = p.nomLibre(`${case_}_nombre`);
+                const valeursLues = p.nomLibre(`${case_}_v`);
+                const nombreLu = p.nomLibre(`${case_}_n`);
+                // Recopiées dans des constantes dont l'adresse n'est jamais prise : le compilateur les garde hors de la boucle.
+                l.push(`${r}double *${valeursLues}; int64_t ${nombreLu};`);
+                l.push(`${r}h_changer(${case_}, h_vue_n(${this.lire(lien)}, &${valeursLues}, &${nombreLu})); h_vider(cadre);`);
+                l.push(`${r}const double *const ${valeurs} = ${valeursLues}; const int64_t ${nombre} = ${nombreLu};`);
+                p.vues.set(lien.c, { valeurs, nombre });
+                vuesIci.push({ c: lien.c, case_ });
+                this.alloueFonction = true;
+              }
+            }
             p.dans(() => {
               const c = p.declarerNatif(a.variable, 'n');
               p.types.set(a.variable, a.typeVariable);
@@ -1556,6 +1597,11 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
               l.push(`${r}}`);
               p.compteurs.delete(c);
             });
+            // La vue est rendue dès la fin de la boucle (sinon avec le cadre, même par une erreur ou un « rendre »).
+            for (const { c, case_ } of vuesIci) {
+              l.push(`${r}h_changer(${case_}, H_RIEN_V);`);
+              p.vues.delete(c);
+            }
             return;
           }
           p.dans(() => {

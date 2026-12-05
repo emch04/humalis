@@ -397,6 +397,18 @@ static inline double h_element_k(HValeur liste, int64_t position, int ligne) {
   }
   return h_element_n_refuse(liste, (double)position, ligne);
 }
+HValeur h_vue_n(HValeur liste, double **valeurs, int64_t *nombre);
+/** Une lecture hors de la vue : l'erreur de « element … de … », la même que sans vue. */
+H_SANS_RETOUR void h_element_vue_hors(HValeur liste, int64_t position, int ligne);
+/**
+ * « element i de l » par la vue en doubles de l (h_vue_n). Hors de la vue, c'est toujours une erreur, sans retour :
+ * le compilateur C garde alors la boucle aussi rapide qu'une lecture sans vérification.
+ */
+static inline double h_element_vue(const double *valeurs, int64_t nombre, int64_t position, HValeur liste, int ligne) {
+  if ((uint64_t)(position - 1) < (uint64_t)nombre) return valeurs[position - 1];
+  h_element_vue_hors(liste, position, ligne);
+  return 0.0;
+}
 /** La dernière valeur d'un compteur entier (la borne, déjà arrondie vers le bas) : rien à compter si elle n'est pas un nombre. */
 static inline int64_t h_borne_k(double fin) {
   if (!(fin >= -9.2e18)) return INT64_MIN;
