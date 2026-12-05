@@ -464,7 +464,7 @@ describe('les nœuds ROS 2 sur l’ESP32-S3 (micro-ROS)', () => {
       writeFileSync(join(dossier, chemin), contenu);
     }
     const script = `. "${idf}/export.sh" >/dev/null 2>&1 && idf.py set-target esp32s3 >/dev/null && idf.py build`;
-    const fini = spawnSync('bash', ['-c', script], { cwd: dossier, encoding: 'utf8', timeout: 1_800_000, env: { ...process.env, IDF_TOOLS_PATH: process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif' } });
+    const fini = spawnSync('bash', ['-c', script], { cwd: dossier, encoding: 'utf8', timeout: 1_800_000, env: { ...process.env, IDF_TOOLS_PATH: process.env.IDF_TOOLS_PATH || `${process.env.HOME ?? ''}/.espressif` } });
     expect(fini.status, fini.stdout.slice(-5000) + fini.stderr.slice(-3000)).toBe(0);
     expect(existsSync(join(dossier, 'build', 'base-mobile.bin'))).toBe(true);
   }, 1_800_000);

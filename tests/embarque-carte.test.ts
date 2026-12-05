@@ -281,13 +281,13 @@ describe('le projet ESP-IDF', () => {
       writeFileSync(join(dossier, chemin), contenu);
     }
     const script = `. "${idf}/export.sh" >/dev/null 2>&1 && idf.py set-target esp32s3 >/dev/null && idf.py build`;
-    const fini = spawnSync('bash', ['-c', script], { cwd: dossier, encoding: 'utf8', timeout: 900_000, env: { ...process.env, IDF_TOOLS_PATH: process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif' } });
+    const fini = spawnSync('bash', ['-c', script], { cwd: dossier, encoding: 'utf8', timeout: 900_000, env: { ...process.env, IDF_TOOLS_PATH: process.env.IDF_TOOLS_PATH || `${process.env.HOME ?? ''}/.espressif` } });
     expect(fini.status, fini.stdout.slice(-4000) + fini.stderr.slice(-4000)).toBe(0);
     expect(existsSync(join(dossier, 'build', 'station.bin'))).toBe(true);
     expect(readFileSync(join(dossier, 'build', 'station.map'), 'utf8')).toContain('hc_lancer');
     // Les variables propres à chaque tâche (_Thread_local) sont recopiées dans la pile de TOUTES les tâches, celles
     // d'ESP-IDF comprises (ipc0 et ipc1 n'ont que 1 280 octets) : au-delà, la carte s'arrête dès le démarrage.
-    const tls = spawnSync('bash', ['-c', `. "${idf}/export.sh" >/dev/null 2>&1 && xtensa-esp32s3-elf-readelf -lW build/station.elf`], { cwd: dossier, encoding: 'utf8', env: { ...process.env, IDF_TOOLS_PATH: process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif' } });
+    const tls = spawnSync('bash', ['-c', `. "${idf}/export.sh" >/dev/null 2>&1 && xtensa-esp32s3-elf-readelf -lW build/station.elf`], { cwd: dossier, encoding: 'utf8', env: { ...process.env, IDF_TOOLS_PATH: process.env.IDF_TOOLS_PATH || `${process.env.HOME ?? ''}/.espressif` } });
     const ligneTls = tls.stdout.split('\n').find((l) => l.trim().startsWith('TLS'));
     expect(ligneTls, tls.stdout + tls.stderr).toBeDefined();
     expect(parseInt(ligneTls!.trim().split(/\s+/)[5]!, 16)).toBeLessThanOrEqual(512);
@@ -295,7 +295,7 @@ describe('le projet ESP-IDF', () => {
 
   // QEMU d'Espressif (idf_tools.py install qemu-xtensa) : le micrologiciel démarre et ses tâches tournent sur un ESP32-S3
   // émulé. QEMU n'émule pas l'ADC (son étalonnage bloque au démarrage) : cet essai n'a pas d'entrée analogique.
-  const qemu = idf && existsSync(join(process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif', 'tools', 'qemu-xtensa'));
+  const qemu = idf && existsSync(join(process.env.IDF_TOOLS_PATH || `${process.env.HOME ?? ''}/.espressif`, 'tools', 'qemu-xtensa'));
   it.skipIf(!qemu || !existsSync(join(idf ?? '', 'tools', 'idf.py')))('tourne dans QEMU : démarrage, tâches sur les deux cœurs, minuterie, liste bornée de la carte', () => {
     const source = programme(
       'branchements :',
@@ -329,7 +329,7 @@ describe('le projet ESP-IDF', () => {
       mkdirSync(join(dossier, chemin, '..'), { recursive: true });
       writeFileSync(join(dossier, chemin), contenu);
     }
-    const outils = process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif';
+    const outils = process.env.IDF_TOOLS_PATH || `${process.env.HOME ?? ''}/.espressif`;
     const script = [
       `. "${idf}/export.sh" >/dev/null 2>&1`,
       'idf.py set-target esp32s3 >/dev/null 2>&1',

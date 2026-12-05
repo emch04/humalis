@@ -18,7 +18,7 @@ import { dossierDEssai } from './aide-installation.js';
 // Lancer avec HUMALIS_ESP_IDF (et IDF_TOOLS_PATH si besoin) ; QEMU : idf_tools.py install qemu-xtensa.
 
 const idf = process.env.HUMALIS_ESP_IDF || process.env.IDF_PATH;
-const outils = process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif';
+const outils = process.env.IDF_TOOLS_PATH || `${process.env.HOME ?? ''}/.espressif`;
 const qemu = Boolean(idf) && existsSync(join(outils, 'tools', 'qemu-xtensa')) && existsSync(join(idf ?? '', 'tools', 'idf.py'));
 const racine = dossierDEssai('embarque-maj-qemu');
 mkdirSync(racine, { recursive: true });

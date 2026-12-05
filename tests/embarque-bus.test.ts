@@ -163,7 +163,7 @@ describe('les bus dans ESP-IDF', () => {
       writeFileSync(join(dossier, chemin), contenu);
     }
     const script = `. "${idf}/export.sh" >/dev/null 2>&1 && idf.py set-target esp32s3 >/dev/null && idf.py build`;
-    const fini = spawnSync('bash', ['-c', script], { cwd: dossier, encoding: 'utf8', timeout: 900_000, env: { ...process.env, IDF_TOOLS_PATH: process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif' } });
+    const fini = spawnSync('bash', ['-c', script], { cwd: dossier, encoding: 'utf8', timeout: 900_000, env: { ...process.env, IDF_TOOLS_PATH: process.env.IDF_TOOLS_PATH || `${process.env.HOME ?? ''}/.espressif` } });
     expect(fini.status, fini.stdout.slice(-4000) + fini.stderr.slice(-2000)).toBe(0);
     expect(existsSync(join(dossier, 'build', 'bus.bin'))).toBe(true);
   }, 900_000);

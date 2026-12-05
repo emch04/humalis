@@ -1,12 +1,15 @@
 import { runTests } from '@vscode/test-electron';
 import { existsSync } from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 
 /** L'essai du débogueur, dans le VS Code installé s'il existe (sinon téléchargé), sans autre extension. */
 async function main(): Promise<void> {
   const installe = '/Applications/Visual Studio Code.app/Contents/MacOS/Code';
   // Un chemin court : VS Code refuse une prise IPC de plus de 103 caractères.
-  const profil = process.env.HUMALIS_PROFIL_VSCODE ?? '/Volumes/MacSSD/Caches/humalis-constructions/vsd';
+  // Par défaut dans le dossier temporaire, ou /tmp s'il est trop long pour la prise IPC.
+  const temporaire = os.tmpdir().length < 40 ? os.tmpdir() : '/tmp';
+  const profil = process.env.HUMALIS_PROFIL_VSCODE ?? path.join(temporaire, 'humalis-vsd');
   await runTests({
     ...(process.env.HUMALIS_VSCODE ?? (existsSync(installe) ? installe : undefined) ? { vscodeExecutablePath: process.env.HUMALIS_VSCODE ?? installe } : {}),
     extensionDevelopmentPath: path.resolve(__dirname, '../..'),
