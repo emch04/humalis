@@ -284,7 +284,12 @@ describe('les salons de la machine (humalis lancer), pour de vrai', () => {
 
 describe.skipIf(!process.env.HUMALIS_ESSAI_REDIS)('salons multi-exemplaires sur un vrai Redis', () => {
   it('deux exemplaires reliés par HUMALIS_CACHE_ADRESSE partagent le même salon', async () => {
-    const { createClient } = await import('redis');
+    // Le paquet « redis » des serveurs produits (Humalis lui-même n'en dépend pas) : celui d'un serveur produit préparé.
+    const { createRequire } = await import('node:module');
+    const { join } = await import('node:path');
+    const { preparerServeur } = await import('./revue-400/aide-essais.js');
+    const dossier = preparerServeur('serveur "salons" :\n    donnee note :\n        texte : texte\n    route "notes" :\n        seul admin peut lire note\n        seul admin peut creer note\n        seul admin peut modifier note\n        seul admin peut supprimer note\n\npage "accueil" :\n    titre "Accueil"\n', 'salons-redis');
+    const { createClient } = createRequire(join(dossier, 'package.json'))('redis') as typeof import('redis');
     const url = process.env.HUMALIS_ESSAI_REDIS!;
     const pub = createClient({ url });
     const sub = createClient({ url });
@@ -318,5 +323,5 @@ describe.skipIf(!process.env.HUMALIS_ESSAI_REDIS)('salons multi-exemplaires sur 
     s2.fermer();
     await sub.quit();
     await pub.quit();
-  });
+  }, 600_000);
 });

@@ -1130,7 +1130,9 @@ export function codeAvantRequetes(serveur: ServeurRI, adresseApi: (adresse: stri
     .map((avant) => {
       const corps = ecriture.lignes(avant.corps, '          ');
       const montage = avant.route ? `${chaine(adresseApi(avant.route))}, ` : '';
-      return `      app.use(${montage}async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      // Une écriture passe d'abord le contrôle CSRF du pack, le même que celui des routes : ce traitement vient après la
+      // sécurité, jamais à sa place (il ne peut que refuser).
+      return `      app.use(${montage}(req: express.Request, res: express.Response, next: express.NextFunction) => (['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? next() : csrfMiddleware(req, res, next)), async (req: express.Request, res: express.Response, next: express.NextFunction) => {
         try {
           const s = stockages;
           const travail = nouveauTravail();

@@ -121,8 +121,9 @@ console.log(JSON.stringify({ r426, r503, rPublic, r410, rAuthBypass, rLogin }));
     expect(resultat.r410.statut).toBe(410);
     expect(resultat.r410.corps.erreur).toBe('Retire');
 
-    // Attaque : laisser passer « avant chaque requete » ne contourne pas authMiddleware
-    expect(resultat.rAuthBypass.statut).toBe(401);
+    // Attaque : laisser passer « avant chaque requete » ne contourne pas la sécurité. Sans jeton CSRF, l'écriture est
+    // refusée par le contrôle CSRF du pack, qui passe avant ce traitement (403) ; sans compte, elle le serait ensuite (401).
+    expect(resultat.rAuthBypass.statut).toBe(403);
 
     // /auth/login passe par le pack Astratra avant extendRoutes, jamais bloqué par avant chaque requete
     expect(resultat.rLogin.statut).not.toBe(426);

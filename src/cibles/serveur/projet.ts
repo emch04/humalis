@@ -2740,6 +2740,26 @@ function listeDesChamps(serveur: ServeurRI, donnee: ServeurRI['donnees'][number]
   return champs ? `, ${JSON.stringify(champs)}` : '';
 }
 
+/**
+ * « unique » et « index sur » sur PostgreSQL, créés au démarrage avec les autres index : avant toute écriture, pour
+ * qu'aucun doublon n'entre (une création dans une transaction comprise). Des doublons déjà en base arrêtent le démarrage,
+ * avec le nom de l'index : le responsable les retire, puis relance.
+ */
+function indexUniquesPostgres(serveur: ServeurRI): string {
+  const lignes: string[] = [];
+  for (const d of serveur.donnees) {
+    const table = nomTable(d.nom);
+    for (const c of d.champs.filter((x) => x.unique).map((x) => camel(x.nom))) {
+      lignes.push(`  await pool.query(\`CREATE UNIQUE INDEX IF NOT EXISTS ${table}_uniq_${c} ON ${table} ((data->>'${c}')) WHERE data ? '${c}' AND data->>'${c}' IS NOT NULL\`);`);
+    }
+    for (const idx of d.index ?? []) {
+      const cols = idx.map((x) => camel(x));
+      lignes.push(`  await pool.query(\`CREATE INDEX IF NOT EXISTS ${table}_idx_${cols.join('_')} ON ${table} (${cols.map((x) => `(data->>'${x}')`).join(', ')})\`);`);
+    }
+  }
+  return lignes.length ? '\n' + lignes.join('\n') : '';
+}
+
 function optionsIndex(donnee: ServeurRI['donnees'][number]): string {
   const uniques = donnee.champs.filter((c) => c.unique).map((c) => camel(c.nom));
   const index = (donnee.index ?? []).map((idx) => idx.map((c) => camel(c)));
@@ -2895,7 +2915,7 @@ if (pool) {
     await pool.query(\`CREATE TABLE IF NOT EXISTS \${table} (id TEXT PRIMARY KEY, data JSONB NOT NULL, cree_le TIMESTAMPTZ NOT NULL DEFAULT now())\`);
     await pool.query(\`CREATE INDEX IF NOT EXISTS \${table}_donnees ON \${table} USING GIN (data jsonb_path_ops)\`);
     await pool.query(\`CREATE INDEX IF NOT EXISTS \${table}_cree_le ON \${table} (cree_le)\`);
-  }
+  }${indexUniquesPostgres(serveur)}
 }
 ${codeEvolutionEtDeparts(serveur)}
 // Le premier administrateur vient de l'environnement : aucun mot de passe

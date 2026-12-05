@@ -197,7 +197,8 @@ export function creerFileAttenteSqlite(base: BaseSqlite): MagasinFileAttente {
 export function creerFileAttenteMysql(base: BaseMysql): MagasinFileAttente {
   let prete: Promise<unknown> | undefined;
   const preparer = () => (prete ??= base.query(
-    'CREATE TABLE IF NOT EXISTS humalis_file_attente (id VARCHAR(64) PRIMARY KEY, nom VARCHAR(128) NOT NULL, donnees LONGTEXT NOT NULL, essais INT NOT NULL DEFAULT 0, max_essais INT NOT NULL, statut VARCHAR(32) NOT NULL DEFAULT \'attente\', prochaine_fois BIGINT NOT NULL, verrou_jusqua BIGINT NOT NULL DEFAULT 0, erreur TEXT, cree_le BIGINT NOT NULL)',
+    // Écrite comme pour PostgreSQL : la base MySQL traduit elle-même les types (TEXT, JSONB, BIGINT).
+    'CREATE TABLE IF NOT EXISTS humalis_file_attente (id TEXT PRIMARY KEY, nom TEXT NOT NULL, donnees TEXT NOT NULL, essais INTEGER NOT NULL DEFAULT 0, max_essais INTEGER NOT NULL, statut TEXT NOT NULL DEFAULT \'attente\', prochaine_fois BIGINT NOT NULL, verrou_jusqua BIGINT NOT NULL DEFAULT 0, erreur TEXT, cree_le BIGINT NOT NULL)',
   ));
   return {
     async ajouter({ nom, donnees, maxEssais }) {
@@ -331,14 +332,18 @@ export function demarrerFileAttente(options: {
           }
         }
       }
+    } catch (erreur) {
+      // Une base injoignable un instant ne fait jamais tomber le serveur : la tâche reste en base, le tour suivant la reprend.
+      options.journal("File d'attente : la base ne répond pas (" + (erreur instanceof Error ? erreur.message : String(erreur)) + ') ; nouvel essai au prochain tour.');
     } finally {
       enCours = false;
     }
   };
 
+  // Chaque ajout réveille la file ; ce tour régulier ne sert qu'aux tâches replanifiées et aux autres exemplaires.
   const timer = setInterval(() => {
     void executer();
-  }, options.intervalleMs ?? 50);
+  }, options.intervalleMs ?? 1000);
   timer.unref();
 
   return {

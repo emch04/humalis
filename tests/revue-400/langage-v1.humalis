@@ -1,0 +1,35 @@
+serveur "atelier" :
+    avant chaque requete vers "notes" :
+        si requete.entete "x-version" est "1" :
+            refuser avec 426 "Mettez l'application à jour"
+    donnee client :
+        email : texte unique
+        nom : texte
+        telephone : texte en secret
+        ville : texte
+        index sur ville et nom
+    donnee trace :
+        quoi : texte
+    donnee note :
+        texte : texte
+    route "clients" :
+        seul admin peut lire client
+        seul admin peut creer client
+        seul admin peut modifier client
+        seul admin peut supprimer client
+        quand client est cree :
+            en file d'attente avec 3 essais :
+                creer trace avec quoi "client cree"
+    route "traces" :
+        seul admin peut lire trace
+        seul admin peut creer trace
+        seul admin peut modifier trace
+        seul admin peut supprimer trace
+    route "notes" :
+        tout le monde peut lire note
+        seul admin peut creer note
+        seul admin peut modifier note
+        seul admin peut supprimer note
+
+page "accueil" :
+    titre "Atelier"
