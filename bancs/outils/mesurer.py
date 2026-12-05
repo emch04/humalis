@@ -187,6 +187,9 @@ SOURCES = {
     "spectral": {"Humalis": "spectral/humalis/spectral.humalis", "JavaScript": "spectral/js/spectral.mjs", "Python": "spectral/python/spectral.py", "Rust": "spectral/rust/spectral.rs", "Go": "spectral/go/spectral.go", "C++": "spectral/cpp/spectral.cpp"},
     "bonjour": {"Humalis": "bonjour/humalis/bonjour.humalis", "JavaScript": "bonjour/js/bonjour.mjs", "Python": "bonjour/python/bonjour.py", "Rust": "bonjour/rust/bonjour.rs", "Go": "bonjour/go/bonjour.go", "C++": "bonjour/cpp/bonjour.cpp"},
 }
+# La cible C : les mêmes fonctions, compilées en code machine (le tri n'y est pas : il lit un fichier binaire).
+for _banc in ("fib", "arbres", "spectral", "bonjour"):
+    SOURCES[_banc]["Humalis (C)"] = f"c/{_banc}.humalis"
 
 
 def compiler_tout():
@@ -215,6 +218,14 @@ def compiler_tout():
                     "octets_ts_produit": (dossier / "src" / "humalis" / "fonctions.js").stat().st_size,
                     "note": "humalis compile (cible web, moteur Humalis), puis rolldown --minify des fonctions, comme un site construit ; il faut Node pour l'exécuter",
                 })
+            elif langage == "Humalis (C)":
+                dossier = CONSTRUIT / f"c-{banc}"
+                compilations = []
+                for _ in range(fois):
+                    shutil.rmtree(dossier, ignore_errors=True)
+                    compilations.append(chrono([NODE, HUMALIS, "compile", source, "--cible", "c", "--sortie", dossier]))
+                binaire = dossier / "programme"
+                entree.update({"compilation_s": statistics.median(compilations), "produit": f".construit/c-{banc}/programme", "octets_produit": binaire.stat().st_size, "note": "humalis compile --cible c (le C produit, puis cc -O2), sans Node à l'exécution"})
             elif langage == "Rust" and RUSTC:
                 binaire = CONSTRUIT / f"rust-{banc}"
                 entree["compilation_s"] = statistics.median([chrono([RUSTC, "--edition", "2021", "-C", "opt-level=3", "-o", binaire, source]) for _ in range(fois)])
@@ -255,7 +266,32 @@ def commandes(banc, *args):
         c["Go"] = [CONSTRUIT / f"go-{banc}", *args]
     if CLANG:
         c["C++"] = [CONSTRUIT / f"cpp-{banc}", *args]
+    if (CONSTRUIT / f"c-{banc}" / "programme").exists() and "Humalis (C)" in SOURCES.get(banc, {}):
+        c["Humalis (C)"] = [CONSTRUIT / f"c-{banc}" / "programme", *args]
     return c
+
+
+_DEMARRAGE_C = []
+
+
+def demarrage_c_ms():
+    """Le temps d'un programme C vide produit par Humalis (« Bonjour ») : retiré du total pour estimer son calcul."""
+    if not _DEMARRAGE_C:
+        commande = [CONSTRUIT / "c-bonjour" / "programme"]
+        # Mesuré comme les passages des bancs (avec /usr/bin/time), pour retirer exactement le même coût fixe.
+        lancer_mesure(commande)
+        _DEMARRAGE_C.append(statistics.median(lancer_mesure(commande)[0] for _ in range(30)) * 1000)
+    return _DEMARRAGE_C[0]
+
+
+def calcul_estime(r):
+    """Un programme de la cible C écrit seulement son résultat : son calcul est estimé par son temps total moins le
+    démarrage d'un programme C vide, mesuré de la même façon ; la mesure est notée « estimé »."""
+    d = demarrage_c_ms()
+    t = r["total_s"]
+    r["calcul_ms"] = {k: (max(v * 1000 - d, 0.0) if k in ("mediane", "min", "max") else (v * 1000 if k == "ecart_type" else v)) for k, v in t.items()}
+    r["calcul_estime"] = True
+    return r
 
 
 def donnees(n):
@@ -298,8 +334,12 @@ def banc_fib():
     resultats = {}
     for langage, commande in commandes("fib", FIB_N).items():
         dire(f"  fib({FIB_N}) : {langage}")
-        r = mesurer(commande, 3 if RAPIDE else 7, "calcul_ms")
-        r["valeur"] = champ(r["sortie"], "fib")
+        if langage == "Humalis (C)":
+            r = calcul_estime(mesurer(commande, 3 if RAPIDE else 7))
+            r["valeur"] = float(r["sortie"])
+        else:
+            r = mesurer(commande, 3 if RAPIDE else 7, "calcul_ms")
+            r["valeur"] = champ(r["sortie"], "fib")
         resultats[langage] = r
     if len({r["valeur"] for r in resultats.values()}) != 1:
         raise RuntimeError("fib ne rend pas la même valeur partout")
@@ -311,8 +351,12 @@ def banc_calcul(banc, argument):
     resultats = {}
     for langage, commande in commandes(banc, argument).items():
         dire(f"  {banc}({argument}) : {langage}")
-        r = mesurer(commande, 3 if RAPIDE else 5, "calcul_ms")
-        r["valeur"] = re.search(r"resultat=(\S+)", r["sortie"]).group(1)
+        if langage == "Humalis (C)":
+            r = calcul_estime(mesurer(commande, 3 if RAPIDE else 5))
+            r["valeur"] = f"{float(r['sortie']):.9f}" if banc == "spectral" else r["sortie"]
+        else:
+            r = mesurer(commande, 3 if RAPIDE else 5, "calcul_ms")
+            r["valeur"] = re.search(r"resultat=(\S+)", r["sortie"]).group(1)
         resultats[langage] = r
     if len({r["valeur"] for r in resultats.values()}) != 1:
         raise RuntimeError(f"{banc} ne rend pas le même résultat partout : {[(l, r['valeur']) for l, r in resultats.items()]}")
@@ -485,7 +529,7 @@ def ecrire_markdown(r):
         lignes += [f"## Fibonacci récursif ({r['fib_n']})", "", "| Langage | Calcul (ms, médiane ± écart) | Total (ms) | Mémoire max (Mo) |", "|---|---:|---:|---:|"]
         for langage, e in sorted(r["fib"].items(), key=lambda x: x[1]["calcul_ms"]["mediane"]):
             c = e["calcul_ms"]
-            lignes.append(f"| {langage} | {nb(c['mediane'])} ± {nb(c['ecart_type'])} | {ms(e['total_s']['mediane'])} | {mo(e['memoire_max_octets'])} |")
+            lignes.append(f"| {langage} | {nb(c['mediane'])}{' *' if e.get('calcul_estime') else ''} ± {nb(c['ecart_type'])} | {ms(e['total_s']['mediane'])} | {mo(e['memoire_max_octets'])} |")
         lignes.append("")
     for banc, titre in [("arbres", f"binary-trees ({r.get('arbres_n')})"), ("spectral", f"spectral-norm ({r.get('spectral_n')})")]:
         if banc not in r:
@@ -493,8 +537,10 @@ def ecrire_markdown(r):
         lignes += [f"## {titre}", "", "| Langage | Calcul (ms, médiane ± écart) | Total (ms) | Mémoire max (Mo) | Résultat |", "|---|---:|---:|---:|---|"]
         for langage, e in sorted(r[banc].items(), key=lambda x: x[1]["calcul_ms"]["mediane"]):
             c = e["calcul_ms"]
-            lignes.append(f"| {langage} | {nb(c['mediane'])} ± {nb(c['ecart_type'])} | {ms(e['total_s']['mediane'])} | {mo(e['memoire_max_octets'])} | {e['valeur']} |")
+            lignes.append(f"| {langage} | {nb(c['mediane'])}{' *' if e.get('calcul_estime') else ''} ± {nb(c['ecart_type'])} | {ms(e['total_s']['mediane'])} | {mo(e['memoire_max_octets'])} | {e['valeur']} |")
         lignes.append("")
+    if any(e.get("calcul_estime") for banc in ("fib", "arbres", "spectral") for e in r.get(banc, {}).values()):
+        lignes += ["\\* Humalis (C) écrit seulement son résultat : son calcul est estimé par son temps total moins le démarrage d'un programme C vide produit par Humalis, mesuré de la même façon.", ""]
     if "demarrage" in r:
         lignes += ["## Démarrage (« Bonjour »)", "", "| Langage | Total (ms, médiane ± écart) | Min | Max | hyperfine (ms, médiane ± écart) | Mémoire max (Mo) |", "|---|---:|---:|---:|---:|---:|"]
         for langage, e in sorted(r["demarrage"].items(), key=lambda x: x[1]["total_s"]["mediane"]):
