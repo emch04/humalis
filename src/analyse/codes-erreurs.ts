@@ -1692,7 +1692,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["le nombre d'essais de «…» doit être un entier d'au moins 0 (ici : 0).", "HUM-1710"],
   ["«…» ne peut pas être imbriqué dans un autre «…».", "HUM-1711"],
   ["«…» ne s'écrit pas dans «…».", "HUM-1712"],
-  ["le champ «…» ne peut pas être «…» (type fichier).", "HUM-1713"],
+  ["le champ «…» ne peut pas être «…» (type liste).", "HUM-1713"],
   ["l'index de «…» nomme le champ inconnu «…». Champs : ….", "HUM-1714"],
   ["le champ «…» est écrit deux fois dans le même «…».", "HUM-1715"],
   ["le champ «…» ne peut pas porter son propre nom dans «…».", "HUM-1716"],
