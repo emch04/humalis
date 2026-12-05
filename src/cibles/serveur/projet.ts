@@ -2810,7 +2810,7 @@ function demarrerTs(serveur: ServeurRI, politiqueParDefaut?: PolitiqueParDefaut,
     .join('\n') + (serveur.projet ? '\n' + ([['humalisBoite', 'humalis_boite_envoi'], ['humalisRecus', 'humalis_messages_recus'], ...(hybride && serveur.projet.comptes === serveur.nom ? [['humalisSessions', 'humalis_sessions'] as const] : [])] as const).map(([nom, table]) => `  ${nom}: pool ? creerStockagePostgres(pool, '${table}') : sqlite ? creerStockageSqlite(sqlite, '${table}') : mysql ? creerStockageMysql(mysql, '${table}') : documents ? creerStockageDocuments(documents, '${table}') : creerStockageMemoire(),`).join('\n') : '');
   const premiere = serveur.routes[0] ? adresseApi(serveur.routes[0].adresse) : '/auth/me';
   return `// Produit par Humalis : lit l'environnement, crée le premier admin, démarre le serveur « ${serveur.nom} ».
-import { createServer, type RequestListener } from 'node:http';
+import { createServer, IncomingMessage, ServerResponse, type RequestListener } from 'node:http';
 import { createMemoryUsersStore, type UsersStore } from '@astratra/saas-kit';
 import { hashPassword, isStrongPassword } from '@astratra/security';
 import { createPostgresUsersStore } from '@astratra/store-postgres';
@@ -2980,7 +2980,17 @@ if (magasinSecurite) await reecrireSecretsDouble(magasinSecurite, process.env);
 ${avecVerificationHumaine(serveur) ? '// « avec verification humaine » : dit tout de suite si le .env ne la règle pas.\nannoncerVerificationHumaine();\n' : ''}// HUMALIS_ECOUTE : l'adresse d'écoute (127.0.0.1 derrière un relais) ; sans elle, toutes les adresses.
 const pret = () => console.log(\`Serveur « ${serveur.nom} » prêt : http://localhost:\${port}${premiere}\`);
 const ecoute = process.env.HUMALIS_ECOUTE?.trim();
-const auditeur = createServer(app as unknown as RequestListener);${avecWebsockets(serveur) ? `
+// Chaque requête et chaque réponse naissent avec les prototypes de l'application Express : elle n'a plus à les changer
+// (Object.setPrototypeOf sur chaque requête, l'un des coûts les plus lourds d'Express).
+const prototypes = app as unknown as { request: object; response: object };
+const classeAvec = <T extends Function>(base: T, prototype: object): T => {
+  const classe = function (...args: unknown[]) {
+    return Reflect.construct(base, args, classe);
+  } as unknown as T;
+  (classe as unknown as { prototype: object }).prototype = prototype;
+  return classe;
+};
+const auditeur = createServer({ IncomingMessage: classeAvec(IncomingMessage, prototypes.request), ServerResponse: classeAvec(ServerResponse, prototypes.response) }, app as unknown as RequestListener);${avecWebsockets(serveur) ? `
 // Les websockets et les salons : leurs demandes de connexion (« Upgrade ») passent par ce serveur HTTP.
 (app as unknown as { brancherWebsockets?: (serveurHttp: unknown) => void }).brancherWebsockets?.(auditeur);` : ''}
 if (ecoute) auditeur.listen(port, ecoute, pret);

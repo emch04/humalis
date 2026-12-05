@@ -156,7 +156,7 @@ describe('le démarrage du serveur produit branche les websockets et les salons'
     for (const fichier of ['./salons-serveur.humalis', './reseau-serveur.humalis']) {
       const { application } = compiler(readFileSync(new URL(fichier, import.meta.url), 'utf8'));
       const demarrer = genererProjetServeur(application!.serveurs[0]!, { nom: 'jeu', source: 'jeu.humalis' }).get('src/demarrer.ts')!;
-      expect(demarrer, fichier).toMatch(/const auditeur = createServer\(app[^\n]*\n[^\n]*\n\(app as unknown as \{ brancherWebsockets\?[^\n]*\.brancherWebsockets\?\.\(auditeur\);/);
+      expect(demarrer, fichier).toMatch(/const auditeur = createServer\([^\n]*\bapp as unknown as RequestListener\);\n[^\n]*\n\(app as unknown as \{ brancherWebsockets\?[^\n]*\.brancherWebsockets\?\.\(auditeur\);/);
     }
   });
 });
