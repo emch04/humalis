@@ -114,8 +114,8 @@ static func quaternion_de(rx: float, ry: float, rz: float) -> Array:
 	return _produit(_produit(qy, qx), qz)
 
 static func _demi(sens: Array, a: float) -> Array:
-	var s := sin((a * RAD) / 2.0)
-	return [sens[0] * s, sens[1] * s, sens[2] * s, cos((a * RAD) / 2.0)]
+	var s := H.sinus_js((a * RAD) / 2.0)
+	return [sens[0] * s, sens[1] * s, sens[2] * s, H.cosinus_js((a * RAD) / 2.0)]
 
 static func _produit(a: Array, b: Array) -> Array:
 	return [
@@ -138,12 +138,12 @@ static func trs(t: Array, q: Array, s: Array) -> Transform3D:
 
 ## Une instance de « modeles … selon » : la transformation que le moteur de Humalis écrit pour elle.
 static func trs_instance(x: float, y: float, z: float, rx: float, ry: float, rz: float, e: float) -> Transform3D:
-	var sx := sin((rx * RAD) * 0.5)
-	var cx := cos((rx * RAD) * 0.5)
-	var sy := sin((ry * RAD) * 0.5)
-	var cy := cos((ry * RAD) * 0.5)
-	var sz := sin((rz * RAD) * 0.5)
-	var cz := cos((rz * RAD) * 0.5)
+	var sx := H.sinus_js((rx * RAD) * 0.5)
+	var cx := H.cosinus_js((rx * RAD) * 0.5)
+	var sy := H.sinus_js((ry * RAD) * 0.5)
+	var cy := H.cosinus_js((ry * RAD) * 0.5)
+	var sz := H.sinus_js((rz * RAD) * 0.5)
+	var cz := H.cosinus_js((rz * RAD) * 0.5)
 	var yx := cy * sx
 	var yy := sy * cx
 	var yz := -sy * sx
@@ -185,7 +185,7 @@ static func _vue(oeil: Array, cible: Array) -> Array:
 	return [x[0], y[0], z[0], 0.0, x[1], y[1], z[1], 0.0, x[2], y[2], z[2], 0.0, -_point(x, oeil), -_point(y, oeil), -_point(z, oeil), 1.0]
 
 static func _perspective(champ: float, rapport: float, pres: float, loin: float) -> Array:
-	var f := 1.0 / tan((champ * RAD) / 2.0)
+	var f := 1.0 / H.tangente_js((champ * RAD) / 2.0)
 	return [f / rapport, 0.0, 0.0, 0.0, 0.0, f, 0.0, 0.0, 0.0, 0.0, (loin + pres) / (pres - loin), -1.0, 0.0, 0.0, (2.0 * loin * pres) / (pres - loin), 0.0]
 
 static func _inverser(m: Array) -> Array:
@@ -295,7 +295,7 @@ func _camera_3d(cam) -> Dictionary:
 		var d := maxf(0.1, _nb(cam.get("distance"), 6.0))
 		var suivie = cam.get("suit")
 		var tour := (_nb(suivie.get("rotation") if typeof(suivie) == TYPE_DICTIONARY else null, 0.0) + angle_camera) * RAD
-		var voulu := [vise[0] - sin(tour) * d, vise[1] + d / 3.0, vise[2] - cos(tour) * d]
+		var voulu := [vise[0] - H.sinus_js(tour) * d, vise[1] + d / 3.0, vise[2] - H.cosinus_js(tour) * d]
 		if _oeil == null or _sauter:
 			_oeil = voulu
 			_sauter = false
@@ -308,7 +308,7 @@ func _camera_3d(cam) -> Dictionary:
 	if angle_camera != 0.0:
 		var v := _sous(cible, oeil)
 		var a := -angle_camera * RAD
-		cible = [oeil[0] + v[0] * cos(a) - v[2] * sin(a), cible[1], oeil[2] + v[0] * sin(a) + v[2] * cos(a)]
+		cible = [oeil[0] + v[0] * H.cosinus_js(a) - v[2] * H.sinus_js(a), cible[1], oeil[2] + v[0] * H.sinus_js(a) + v[2] * H.cosinus_js(a)]
 	return {"oeil": oeil, "cible": cible, "champ": champ}
 
 ## Un pas de la scène : la caméra qui suit rejoint sa place de 15 %.
@@ -723,7 +723,7 @@ func _lumiere(n: OmniLight3D, f: Dictionary) -> void:
 static func ciel_physique(heure: float) -> Dictionary:
 	var h := fmod(fmod(heure, 24.0) + 24.0, 24.0)
 	var angle := ((h - 6.0) / 12.0) * PI
-	var vers_soleil := _unite([cos(angle), sin(angle), -0.35])
+	var vers_soleil := _unite([H.cosinus_js(angle), H.sinus_js(angle), -0.35])
 	var sh: float = vers_soleil[1]
 	var jour := clampf((sh + 0.05) / 0.35, 0.0, 1.0)
 	var soir := clampf(1.0 - absf(sh - 0.04) / 0.26, 0.0, 1.0)

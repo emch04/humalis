@@ -11,6 +11,8 @@
  * cours, les outils qui agissent (afficher, ajouter, écrire…) ne font rien, et une nouvelle erreur n'efface pas la
  * première.
  */
+import { FDLIBM_GD } from './fdlibm.js';
+
 export const EXECUTION_GD = String.raw`## Produit par Humalis : le moteur d'exécution de la logique Humalis en GDScript (valeurs, calculs, textes, listes,
 ## fiches, dictionnaires, dates, fichiers, erreurs). Chaque outil rend le même résultat que les autres cibles.
 extends RefCounted
@@ -958,9 +960,7 @@ static func quotient(a, b):
 static func puissance(a, b) -> float:
 	var x := _nombre_lu("puissance de", a)
 	var y := _nombre_lu("puissance de … par", b)
-	if absf(x) == 1.0 and is_inf(y):
-		return NAN
-	return pow(x, y)
+	return puissance_js(x, y)
 
 static func math(mot: String, operation: String, v) -> float:
 	var x := _nombre_lu(mot, v)
@@ -972,13 +972,13 @@ static func math(mot: String, operation: String, v) -> float:
 		"plafond":
 			return ceilf(x)
 		"sinus":
-			return sin(x)
+			return sinus_js(x)
 		"cosinus":
-			return cos(x)
+			return cosinus_js(x)
 		"tangente":
-			return tan(x)
+			return tangente_js(x)
 		"exp":
-			return exp(x)
+			return exp_js(x)
 	return x
 
 static func logarithme(v):
@@ -986,7 +986,7 @@ static func logarithme(v):
 	if x <= 0.0 and not e:
 		erreur("« logarithme de » se calcule sur un nombre plus grand que 0 ; %s ne l'est pas." % extrait(v))
 		return null
-	return log(x)
+	return log_js(x)
 
 # ─── Les listes calculées ─────────────────────────────────────────────────
 
@@ -2613,4 +2613,4 @@ static func lancer(programme: Object) -> int:
 			printerr("Erreur : %s" % e_raison)
 		return 1
 	return 0
-`;
+` + FDLIBM_GD;
