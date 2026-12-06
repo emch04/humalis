@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { lireProjet, principalQuiUtilise } from '../../editeur/vscode/src/langage/projet.js';
 import { verifierAvec } from '../../editeur/vscode/src/diagnostics.js';
@@ -34,7 +34,11 @@ function lecteurCompte() {
       return undefined;
     }
   };
+  // La recherche du fichier principal remonte jusqu'à quatre dossiers au-dessus : on ne liste que le dossier de
+  // l'essai, sinon les fichiers .humalis du dossier temporaire partagé (écrits par d'autres essais pendant la suite)
+  // changent le nombre de lectures.
   const lister = (d: string) => {
+    if (d !== dossier && !d.startsWith(dossier + sep)) return [];
     try {
       return readdirSync(d);
     } catch {
