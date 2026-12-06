@@ -22,6 +22,8 @@ export type TypeValeur =
   | { genre: 'liste'; de: TypeValeur; ensemble?: true }
   /** « suite de nombres » : des valeurs produites une à une, à la demande (« produire n », « lignes du fichier »). */
   | { genre: 'suite'; de: TypeValeur }
+  /** « lire tableau "ventes.csv" » : un tableau de données ; `de` est la fiche d'une ligne (ses colonnes). */
+  | { genre: 'tableau'; de: TypeValeur; croise?: true }
   /** Une sorte libre d'une fonction : « (liste de quelque chose) rend la meme chose ». Va avec tout. */
   | { genre: 'sorte'; nom: string }
   /** Un enregistrement d'une donnée du serveur (« produit »). */
@@ -101,6 +103,8 @@ export function decrireType(type: TypeValeur): string {
       if (type.de.genre === 'decimal') return 'une suite de décimaux exacts';
       if (type.de.genre === 'octets') return 'une suite d’octets';
       return `une suite de ${decrireType(type.de).replace(/^une? /, '')}s`;
+    case 'tableau':
+      return 'un tableau de données';
     case 'decimal':
       return 'un décimal exact';
     case 'octets':
@@ -157,6 +161,8 @@ export function compatibles(a: TypeValeur, b: TypeValeur): boolean {
   if (a.genre === 'sorte' || b.genre === 'sorte') return true;
   if (a.genre === 'liste' && b.genre === 'liste') return compatibles(a.de, b.de);
   if (a.genre === 'suite' && b.genre === 'suite') return compatibles(a.de, b.de);
+  // Deux tableaux vont ensemble si leurs lignes ont les mêmes colonnes (le type déclaré n'a pas à être nommé).
+  if (a.genre === 'tableau' && b.genre === 'tableau') return !estConnu(a.de) || !estConnu(b.de) || compatiblesLignes(a.de, b.de);
   // Deux mesures d'unités différentes : des mètres ne remplacent pas des secondes.
   if (a.genre === 'nombre' && b.genre === 'nombre' && a.unite && b.unite) return memesDimensions(a.unite, b.unite);
   if (a.genre === 'donnee' && b.genre === 'donnee') return a.nom === b.nom;
@@ -177,6 +183,15 @@ export function compatibles(a: TypeValeur, b: TypeValeur): boolean {
     );
   }
   return a.genre === b.genre;
+}
+
+/** Deux lignes de tableau : les mêmes colonnes, de types qui vont ensemble, quel que soit le nom du type. */
+function compatiblesLignes(a: TypeValeur, b: TypeValeur): boolean {
+  if (a.genre !== 'fiche' || b.genre !== 'fiche') return compatibles(a, b);
+  return a.champs.length === b.champs.length && a.champs.every((c) => {
+    const autre = b.champs.find((d) => d.nom === c.nom);
+    return autre !== undefined && compatibles(c.type, autre.type);
+  });
 }
 
 export const NOMBRE_ENTIER: TypeValeur = { genre: 'nombre', entier: true };

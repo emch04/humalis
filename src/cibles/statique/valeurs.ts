@@ -9,6 +9,7 @@
  * Les deux suivent les mêmes règles que JavaScript (`===`, `+`, gabarits),
  * pour que le HTML de départ et le premier dessin soient identiques.
  */
+import { lectureTableauJs, tableauJs } from '../commun/tableaux-js.js';
 import { estCombine, type Valeur, type Test, type TypeValeur, type Action, type FonctionRI, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
 import { valeurJeuJs, valeurJeuInitiale } from '../commun/jeux-web.js';
@@ -313,6 +314,11 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'gpu':
       // La carte graphique (WebGPU), sinon le processeur en précision simple (commun/gpu-web.ts).
       return valeurGpuJs(valeur, { x: (v) => expressionJs(v, contexte), numero: () => 1, carte: true });
+    // Les tableaux de données : un descripteur lu par DuckDB ou par l'exécuteur de repli (commun/tableaux-js.ts).
+    case 'tableau':
+      return tableauJs(valeur.noeud, (v) => expressionJs(v, contexte));
+    case 'lectureTableau':
+      return lectureTableauJs(valeur.lecture, valeur.tableau, (v) => expressionJs(v, contexte));
     case 'themeSombre':
       // Le thème affiché (humalis.js), relu à chaque dessin.
       return 'themeSombre()';
@@ -694,6 +700,10 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     // La carte graphique ne calcule qu'après le chargement, dans un événement.
     case 'gpu':
       return valeur.operation === 'somme' ? 0 : [];
+    // Un tableau de données ne se lit qu'à l'exécution.
+    case 'tableau':
+    case 'lectureTableau':
+      return undefined;
   }
 }
 

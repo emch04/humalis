@@ -1,0 +1,182 @@
+{
+ "lignes": [
+  {
+   "manquants": 330
+  },
+  {
+   "id": 1,
+   "remise": 0.1
+  },
+  {
+   "id": 2,
+   "remise": 0.1
+  },
+  {
+   "id": 3,
+   "remise": 0.2
+  },
+  {
+   "id": 4,
+   "remise": 0
+  },
+  {
+   "id": 5,
+   "remise": 0.05
+  },
+  {
+   "id": 6,
+   "remise": 0
+  },
+  {
+   "id": 10,
+   "remise": 0
+  },
+  {
+   "id": 11,
+   "remise": 0.2
+  },
+  {
+   "id": 13,
+   "remise": 0.2
+  },
+  {
+   "id": 14,
+   "remise": 0.1
+  },
+  {
+   "id": 15,
+   "remise": 0.05
+  },
+  {
+   "id": 16,
+   "remise": 0.05
+  },
+  {
+   "id": 18,
+   "remise": 0.1
+  },
+  {
+   "id": 19,
+   "remise": 0
+  },
+  {
+   "id": 20,
+   "remise": 0
+  },
+  {
+   "id": 22,
+   "remise": 0.1
+  },
+  {
+   "id": 23,
+   "remise": 0
+  },
+  {
+   "id": 24,
+   "remise": 0.05
+  },
+  {
+   "id": 25,
+   "remise": 0
+  },
+  {
+   "id": 26,
+   "remise": 0.2
+  },
+  {
+   "id": 1,
+   "remise": 0.1
+  },
+  {
+   "id": 2,
+   "remise": 0.1
+  },
+  {
+   "id": 3,
+   "remise": 0.2
+  },
+  {
+   "id": 4,
+   "remise": 0
+  },
+  {
+   "id": 5,
+   "remise": 0.05
+  },
+  {
+   "id": 6,
+   "remise": 0
+  },
+  {
+   "id": 7,
+   "remise": 0
+  },
+  {
+   "id": 8,
+   "remise": 0
+  },
+  {
+   "id": 9,
+   "remise": 0
+  },
+  {
+   "id": 10,
+   "remise": 0
+  },
+  {
+   "id": 11,
+   "remise": 0.2
+  },
+  {
+   "id": 12,
+   "remise": 0
+  },
+  {
+   "id": 13,
+   "remise": 0.2
+  },
+  {
+   "id": 14,
+   "remise": 0.1
+  },
+  {
+   "id": 15,
+   "remise": 0.05
+  },
+  {
+   "id": 16,
+   "remise": 0.05
+  },
+  {
+   "id": 17,
+   "remise": 0
+  },
+  {
+   "id": 18,
+   "remise": 0.1
+  },
+  {
+   "id": 19,
+   "remise": 0
+  },
+  {
+   "id": 20,
+   "remise": 0
+  },
+  {
+   "client_id": 1
+  },
+  {
+   "client_id": 2
+  },
+  {
+   "client_id": 3
+  },
+  {
+   "client_id": 4
+  },
+  {
+   "client_id": 5
+  }
+ ]
+}

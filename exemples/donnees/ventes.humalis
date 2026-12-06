@@ -1,0 +1,30 @@
+# Analyser un fichier de ventes : lire, filtrer, calculer, regrouper, joindre, écrire.
+# humalis lancer ventes.humalis (DuckDB fait le calcul s'il est installé à côté : npm install @duckdb/node-api)
+
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable clients = lire tableau "clients.csv"
+    afficher "{nombre de ventes} ventes, {nombre de manquants de ventes.remise} sans remise connue"
+
+    variable lignes = ventes en remplissant les manquants de remise par 0 avec colonne total = arrondi de (quantite * prix * (1 - remise)) a 2 chiffres
+    variable annee = lignes dont annee de date_vente est 2026
+
+    variable bilan = resume de annee :
+        calcul chiffre = arrondi de (somme de total) a 2 chiffres
+        calcul panier_moyen = arrondi de (moyenne de total) a 2 chiffres
+        calcul combien = nombre de annee
+        regroupe par region
+    afficher trier bilan par chiffre decroissant
+
+    variable fideles = resume de (joindre annee et clients par client_id) :
+        calcul depense = arrondi de (somme de total) a 2 chiffres
+        regroupe par client_id et nom
+    afficher les 5 premiers de (trier fideles par depense decroissant)
+
+    afficher compter ventes par produit
+    afficher statistiques de (colonnes quantite, prix et remise de ventes)
+    afficher tableau croise de (annee dont region est "Nord" ou region est "Sud") par region et debut de mois de date_vente avec somme de quantite
+
+    ecrire bilan dans le fichier "bilan-2026.csv"
+    ecrire fideles dans le fichier "fideles-2026.json"
+    afficher "Écrit : bilan-2026.csv et fideles-2026.json"

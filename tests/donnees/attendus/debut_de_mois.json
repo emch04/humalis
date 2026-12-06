@@ -1,0 +1,100 @@
+{
+ "lignes": [
+  {
+   "debut_de_mois": "2025-10-01",
+   "combien": 56
+  },
+  {
+   "debut_de_mois": "2026-01-01",
+   "combien": 117
+  },
+  {
+   "debut_de_mois": "2026-12-01",
+   "combien": 129
+  },
+  {
+   "debut_de_mois": "2025-02-01",
+   "combien": 52
+  },
+  {
+   "debut_de_mois": "2025-03-01",
+   "combien": 39
+  },
+  {
+   "debut_de_mois": "2025-11-01",
+   "combien": 59
+  },
+  {
+   "debut_de_mois": "2026-08-01",
+   "combien": 129
+  },
+  {
+   "debut_de_mois": "2025-05-01",
+   "combien": 46
+  },
+  {
+   "debut_de_mois": "2025-06-01",
+   "combien": 59
+  },
+  {
+   "debut_de_mois": "2026-10-01",
+   "combien": 96
+  },
+  {
+   "debut_de_mois": "2025-12-01",
+   "combien": 54
+  },
+  {
+   "debut_de_mois": "2026-09-01",
+   "combien": 116
+  },
+  {
+   "debut_de_mois": "2026-05-01",
+   "combien": 99
+  },
+  {
+   "debut_de_mois": "2025-07-01",
+   "combien": 41
+  },
+  {
+   "debut_de_mois": "2026-06-01",
+   "combien": 101
+  },
+  {
+   "debut_de_mois": "2025-01-01",
+   "combien": 40
+  },
+  {
+   "debut_de_mois": "2026-02-01",
+   "combien": 121
+  },
+  {
+   "debut_de_mois": "2026-03-01",
+   "combien": 122
+  },
+  {
+   "debut_de_mois": "2025-08-01",
+   "combien": 49
+  },
+  {
+   "debut_de_mois": "2025-04-01",
+   "combien": 48
+  },
+  {
+   "debut_de_mois": "2026-11-01",
+   "combien": 118
+  },
+  {
+   "debut_de_mois": "2026-04-01",
+   "combien": 126
+  },
+  {
+   "debut_de_mois": "2026-07-01",
+   "combien": 118
+  },
+  {
+   "debut_de_mois": "2025-09-01",
+   "combien": 65
+  }
+ ]
+}

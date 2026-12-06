@@ -182,6 +182,9 @@ export class Types {
       // Une suite : une séquence Swift paresseuse, parcourue à la demande.
       case 'suite':
         return `SuiteHumalis<${this.swiftSeul(type.de)}>`;
+      // Les tableaux de données sont refusés avant d'arriver ici (src/cibles/tableaux-refus.ts).
+      case 'tableau':
+        return 'Any';
       case 'texte':
         return 'String';
       // « nombre entier » : un vrai Int ; les autres nombres sont des Double.
@@ -546,6 +549,9 @@ export class Valeurs {
         return this.valeurJeu(valeur);
       case 'gpu':
         return this.valeurGpu(valeur);
+      case 'tableau':
+      case 'lectureTableau':
+        throw new Error('les tableaux de données ne sont pas encore traduits pour cette cible : la compilation aurait dû le refuser (src/cibles/tableaux-refus.ts).');
       case 'themeSombre':
         this.portee.besoins.add('themeSombre');
         return { code: '(apparence == .dark)', type: BOOLEEN, opt: false };

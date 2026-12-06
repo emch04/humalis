@@ -1,0 +1,12233 @@
+{
+ "lignes": [
+  {
+   "id": 1,
+   "client_id": 100,
+   "prix": 163.77,
+   "nom": "Client 100",
+   "ville": "Nancy"
+  },
+  {
+   "id": 3,
+   "client_id": 53,
+   "prix": 208.95,
+   "nom": "Client 053",
+   "ville": "Pau"
+  },
+  {
+   "id": 4,
+   "client_id": 124,
+   "prix": 168.73,
+   "nom": "Client 124",
+   "ville": ""
+  },
+  {
+   "id": 6,
+   "client_id": 110,
+   "prix": 137.08,
+   "nom": "Client 110",
+   "ville": "Lille"
+  },
+  {
+   "id": 7,
+   "client_id": 146,
+   "prix": 5.35,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 8,
+   "client_id": 30,
+   "prix": 222.35,
+   "nom": "Client 030",
+   "ville": "Nancy"
+  },
+  {
+   "id": 9,
+   "client_id": 114,
+   "prix": 149.36,
+   "nom": "Client 114",
+   "ville": "Lyon"
+  },
+  {
+   "id": 10,
+   "client_id": 48,
+   "prix": 188.2,
+   "nom": "Client 048",
+   "ville": "Lyon"
+  },
+  {
+   "id": 11,
+   "client_id": 143,
+   "prix": 114.85,
+   "nom": "Client 143",
+   "ville": "Pau"
+  },
+  {
+   "id": 12,
+   "client_id": 55,
+   "prix": 31.07,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 13,
+   "client_id": 98,
+   "prix": 1.67,
+   "nom": "Client 098",
+   "ville": "Pau"
+  },
+  {
+   "id": 14,
+   "client_id": 194,
+   "prix": 75.31,
+   "nom": "Client 194",
+   "ville": "Nancy"
+  },
+  {
+   "id": 15,
+   "client_id": 109,
+   "prix": 30.22,
+   "nom": "Client 109",
+   "ville": "Pau"
+  },
+  {
+   "id": 16,
+   "client_id": 29,
+   "prix": 192.35,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 17,
+   "client_id": 69,
+   "prix": 74.18,
+   "nom": "Client 069",
+   "ville": "Lille"
+  },
+  {
+   "id": 18,
+   "client_id": 128,
+   "prix": 32.6,
+   "nom": "Client 128",
+   "ville": "Lyon"
+  },
+  {
+   "id": 19,
+   "client_id": 43,
+   "prix": 127.42,
+   "nom": "Client 043",
+   "ville": ""
+  },
+  {
+   "id": 20,
+   "client_id": 70,
+   "prix": 65.36,
+   "nom": "Client 070",
+   "ville": "Pau"
+  },
+  {
+   "id": 21,
+   "client_id": 29,
+   "prix": 157.6,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 22,
+   "client_id": 156,
+   "prix": 19.86,
+   "nom": "Client 156",
+   "ville": ""
+  },
+  {
+   "id": 23,
+   "client_id": 22,
+   "prix": 176.09,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 24,
+   "client_id": 60,
+   "prix": 56.69,
+   "nom": "Client 060",
+   "ville": "Pau"
+  },
+  {
+   "id": 26,
+   "client_id": 133,
+   "prix": 71.18,
+   "nom": "Client 133",
+   "ville": "Nancy"
+  },
+  {
+   "id": 27,
+   "client_id": 78,
+   "prix": 247.28,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 28,
+   "client_id": 155,
+   "prix": 133.02,
+   "nom": "Client 155",
+   "ville": "Lille"
+  },
+  {
+   "id": 29,
+   "client_id": 124,
+   "prix": 111.33,
+   "nom": "Client 124",
+   "ville": ""
+  },
+  {
+   "id": 32,
+   "client_id": 67,
+   "prix": 215.64,
+   "nom": "Client 067",
+   "ville": "Brest"
+  },
+  {
+   "id": 33,
+   "client_id": 32,
+   "prix": 95.54,
+   "nom": "Client 032",
+   "ville": "Pau"
+  },
+  {
+   "id": 34,
+   "client_id": 103,
+   "prix": 156.35,
+   "nom": "Client 103",
+   "ville": "Lyon"
+  },
+  {
+   "id": 35,
+   "client_id": 180,
+   "prix": 139.62,
+   "nom": "Client 180",
+   "ville": "Lille"
+  },
+  {
+   "id": 36,
+   "client_id": 164,
+   "prix": 81.33,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 37,
+   "client_id": 91,
+   "prix": 90.31,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 38,
+   "client_id": 167,
+   "prix": 130.76,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 39,
+   "client_id": 56,
+   "prix": 52.05,
+   "nom": "Client 056",
+   "ville": "Brest"
+  },
+  {
+   "id": 40,
+   "client_id": 74,
+   "prix": 107.37,
+   "nom": "Client 074",
+   "ville": "Pau"
+  },
+  {
+   "id": 41,
+   "client_id": 134,
+   "prix": 225.82,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 43,
+   "client_id": 79,
+   "prix": 103.39,
+   "nom": "Client 079",
+   "ville": "Nancy"
+  },
+  {
+   "id": 44,
+   "client_id": 171,
+   "prix": 23.45,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 45,
+   "client_id": 119,
+   "prix": 190.35,
+   "nom": "Client 119",
+   "ville": "Brest"
+  },
+  {
+   "id": 46,
+   "client_id": 10,
+   "prix": 41.68,
+   "nom": "Client 010",
+   "ville": "Lille"
+  },
+  {
+   "id": 48,
+   "client_id": 76,
+   "prix": 214.5,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 49,
+   "client_id": 153,
+   "prix": 170.7,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 52,
+   "client_id": 156,
+   "prix": 208.54,
+   "nom": "Client 156",
+   "ville": ""
+  },
+  {
+   "id": 53,
+   "client_id": 120,
+   "prix": 95.79,
+   "nom": "Client 120",
+   "ville": "Nancy"
+  },
+  {
+   "id": 54,
+   "client_id": 173,
+   "prix": 197.8,
+   "nom": "Client 173",
+   "ville": "Lille"
+  },
+  {
+   "id": 55,
+   "client_id": 5,
+   "prix": 148.63,
+   "nom": "Client 005",
+   "ville": "Brest"
+  },
+  {
+   "id": 56,
+   "client_id": 1,
+   "prix": 184.81,
+   "nom": "Client 001",
+   "ville": "Nancy"
+  },
+  {
+   "id": 57,
+   "client_id": 47,
+   "prix": 201.57,
+   "nom": "Client 047",
+   "ville": "Brest"
+  },
+  {
+   "id": 58,
+   "client_id": 197,
+   "prix": 213.02,
+   "nom": "Client 197",
+   "ville": "Brest"
+  },
+  {
+   "id": 59,
+   "client_id": 141,
+   "prix": 7.53,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 60,
+   "client_id": 22,
+   "prix": 158.65,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 61,
+   "client_id": 92,
+   "prix": 133.45,
+   "nom": "Client 092",
+   "ville": "Nancy"
+  },
+  {
+   "id": 62,
+   "client_id": 25,
+   "prix": 78.13,
+   "nom": "Client 025",
+   "ville": ""
+  },
+  {
+   "id": 63,
+   "client_id": 47,
+   "prix": 58.72,
+   "nom": "Client 047",
+   "ville": "Brest"
+  },
+  {
+   "id": 64,
+   "client_id": 134,
+   "prix": 159.48,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 65,
+   "client_id": 155,
+   "prix": 227.87,
+   "nom": "Client 155",
+   "ville": "Lille"
+  },
+  {
+   "id": 66,
+   "client_id": 34,
+   "prix": 114.49,
+   "nom": "Client 034",
+   "ville": "Lyon"
+  },
+  {
+   "id": 67,
+   "client_id": 189,
+   "prix": 71.22,
+   "nom": "Client 189",
+   "ville": "Pau"
+  },
+  {
+   "id": 68,
+   "client_id": 56,
+   "prix": 239.2,
+   "nom": "Client 056",
+   "ville": "Brest"
+  },
+  {
+   "id": 69,
+   "client_id": 125,
+   "prix": 135.04,
+   "nom": "Client 125",
+   "ville": "Lyon"
+  },
+  {
+   "id": 70,
+   "client_id": 79,
+   "prix": 242.04,
+   "nom": "Client 079",
+   "ville": "Nancy"
+  },
+  {
+   "id": 71,
+   "client_id": 57,
+   "prix": 234.1,
+   "nom": "Client 057",
+   "ville": "Pau"
+  },
+  {
+   "id": 72,
+   "client_id": 53,
+   "prix": 26.02,
+   "nom": "Client 053",
+   "ville": "Pau"
+  },
+  {
+   "id": 73,
+   "client_id": 67,
+   "prix": 21.13,
+   "nom": "Client 067",
+   "ville": "Brest"
+  },
+  {
+   "id": 75,
+   "client_id": 36,
+   "prix": 16.85,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 76,
+   "client_id": 129,
+   "prix": 0.78,
+   "nom": "Client 129",
+   "ville": "Lyon"
+  },
+  {
+   "id": 77,
+   "client_id": 26,
+   "prix": 123.11,
+   "nom": "Client 026",
+   "ville": "Brest"
+  },
+  {
+   "id": 78,
+   "client_id": 129,
+   "prix": 57.28,
+   "nom": "Client 129",
+   "ville": "Lyon"
+  },
+  {
+   "id": 81,
+   "client_id": 27,
+   "prix": 100.06,
+   "nom": "Client 027",
+   "ville": "Lyon"
+  },
+  {
+   "id": 85,
+   "client_id": 87,
+   "prix": 186.83,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 86,
+   "client_id": 99,
+   "prix": 110.52,
+   "nom": "Client 099",
+   "ville": "Nancy"
+  },
+  {
+   "id": 87,
+   "client_id": 118,
+   "prix": 231.49,
+   "nom": "Client 118",
+   "ville": "Lille"
+  },
+  {
+   "id": 88,
+   "client_id": 144,
+   "prix": 248.14,
+   "nom": "Client 144",
+   "ville": "Brest"
+  },
+  {
+   "id": 89,
+   "client_id": 179,
+   "prix": 181.85,
+   "nom": "Client 179",
+   "ville": "Brest"
+  },
+  {
+   "id": 91,
+   "client_id": 190,
+   "prix": 6.23,
+   "nom": "Client 190",
+   "ville": "Pau"
+  },
+  {
+   "id": 92,
+   "client_id": 45,
+   "prix": 112.15,
+   "nom": "Client 045",
+   "ville": "Pau"
+  },
+  {
+   "id": 93,
+   "client_id": 72,
+   "prix": 37.38,
+   "nom": "Client 072",
+   "ville": ""
+  },
+  {
+   "id": 95,
+   "client_id": 67,
+   "prix": 43.67,
+   "nom": "Client 067",
+   "ville": "Brest"
+  },
+  {
+   "id": 96,
+   "client_id": 5,
+   "prix": 130.29,
+   "nom": "Client 005",
+   "ville": "Brest"
+  },
+  {
+   "id": 97,
+   "client_id": 60,
+   "prix": 90.97,
+   "nom": "Client 060",
+   "ville": "Pau"
+  },
+  {
+   "id": 98,
+   "client_id": 126,
+   "prix": 3.81,
+   "nom": "Client 126",
+   "ville": "Brest"
+  },
+  {
+   "id": 99,
+   "client_id": 75,
+   "prix": 27.87,
+   "nom": "Client 075",
+   "ville": ""
+  },
+  {
+   "id": 100,
+   "client_id": 158,
+   "prix": 10.25,
+   "nom": "Client 158",
+   "ville": ""
+  },
+  {
+   "id": 101,
+   "client_id": 171,
+   "prix": 73.38,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 102,
+   "client_id": 133,
+   "prix": 26.86,
+   "nom": "Client 133",
+   "ville": "Nancy"
+  },
+  {
+   "id": 103,
+   "client_id": 46,
+   "prix": 90.94,
+   "nom": "Client 046",
+   "ville": "Nancy"
+  },
+  {
+   "id": 104,
+   "client_id": 29,
+   "prix": 219.5,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 105,
+   "client_id": 156,
+   "prix": 165.54,
+   "nom": "Client 156",
+   "ville": ""
+  },
+  {
+   "id": 106,
+   "client_id": 180,
+   "prix": 188.66,
+   "nom": "Client 180",
+   "ville": "Lille"
+  },
+  {
+   "id": 107,
+   "client_id": 54,
+   "prix": 123.45,
+   "nom": "Client 054",
+   "ville": ""
+  },
+  {
+   "id": 108,
+   "client_id": 76,
+   "prix": 115.93,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 109,
+   "client_id": 198,
+   "prix": 21.23,
+   "nom": "Client 198",
+   "ville": "Lille"
+  },
+  {
+   "id": 110,
+   "client_id": 185,
+   "prix": 63.72,
+   "nom": "Client 185",
+   "ville": "Brest"
+  },
+  {
+   "id": 111,
+   "client_id": 110,
+   "prix": 247.14,
+   "nom": "Client 110",
+   "ville": "Lille"
+  },
+  {
+   "id": 112,
+   "client_id": 172,
+   "prix": 174.74,
+   "nom": "Client 172",
+   "ville": "Pau"
+  },
+  {
+   "id": 113,
+   "client_id": 104,
+   "prix": 122.33,
+   "nom": "Client 104",
+   "ville": "Lille"
+  },
+  {
+   "id": 114,
+   "client_id": 192,
+   "prix": 150.51,
+   "nom": "Client 192",
+   "ville": "Nancy"
+  },
+  {
+   "id": 115,
+   "client_id": 164,
+   "prix": 37.63,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 117,
+   "client_id": 97,
+   "prix": 106.54,
+   "nom": "Client 097",
+   "ville": "Nancy"
+  },
+  {
+   "id": 118,
+   "client_id": 200,
+   "prix": 101.5,
+   "nom": "Client 200",
+   "ville": ""
+  },
+  {
+   "id": 119,
+   "client_id": 37,
+   "prix": 227.64,
+   "nom": "Client 037",
+   "ville": ""
+  },
+  {
+   "id": 120,
+   "client_id": 36,
+   "prix": 143.46,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 121,
+   "client_id": 8,
+   "prix": 31.44,
+   "nom": "Client 008",
+   "ville": "Brest"
+  },
+  {
+   "id": 122,
+   "client_id": 76,
+   "prix": 240.36,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 123,
+   "client_id": 157,
+   "prix": 190.22,
+   "nom": "Client 157",
+   "ville": "Lyon"
+  },
+  {
+   "id": 124,
+   "client_id": 8,
+   "prix": 75.05,
+   "nom": "Client 008",
+   "ville": "Brest"
+  },
+  {
+   "id": 125,
+   "client_id": 164,
+   "prix": 242.94,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 126,
+   "client_id": 181,
+   "prix": 172.07,
+   "nom": "Client 181",
+   "ville": "Brest"
+  },
+  {
+   "id": 127,
+   "client_id": 186,
+   "prix": 36.28,
+   "nom": "Client 186",
+   "ville": "Brest"
+  },
+  {
+   "id": 128,
+   "client_id": 142,
+   "prix": 213.5,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 129,
+   "client_id": 183,
+   "prix": 193.57,
+   "nom": "Client 183",
+   "ville": "Brest"
+  },
+  {
+   "id": 130,
+   "client_id": 11,
+   "prix": 198.83,
+   "nom": "Client 011",
+   "ville": "Lille"
+  },
+  {
+   "id": 131,
+   "client_id": 131,
+   "prix": 159.66,
+   "nom": "Client 131",
+   "ville": "Lyon"
+  },
+  {
+   "id": 132,
+   "client_id": 13,
+   "prix": 141.88,
+   "nom": "Client 013",
+   "ville": "Pau"
+  },
+  {
+   "id": 133,
+   "client_id": 15,
+   "prix": 35.07,
+   "nom": "Client 015",
+   "ville": "Lille"
+  },
+  {
+   "id": 134,
+   "client_id": 47,
+   "prix": 12.4,
+   "nom": "Client 047",
+   "ville": "Brest"
+  },
+  {
+   "id": 135,
+   "client_id": 78,
+   "prix": 229.93,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 136,
+   "client_id": 7,
+   "prix": 14.29,
+   "nom": "Client 007",
+   "ville": ""
+  },
+  {
+   "id": 137,
+   "client_id": 145,
+   "prix": 100.68,
+   "nom": "Client 145",
+   "ville": "Lille"
+  },
+  {
+   "id": 138,
+   "client_id": 1,
+   "prix": 135.23,
+   "nom": "Client 001",
+   "ville": "Nancy"
+  },
+  {
+   "id": 139,
+   "client_id": 126,
+   "prix": 71.33,
+   "nom": "Client 126",
+   "ville": "Brest"
+  },
+  {
+   "id": 141,
+   "client_id": 167,
+   "prix": 24.57,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 142,
+   "client_id": 129,
+   "prix": 27.5,
+   "nom": "Client 129",
+   "ville": "Lyon"
+  },
+  {
+   "id": 143,
+   "client_id": 38,
+   "prix": 35.05,
+   "nom": "Client 038",
+   "ville": ""
+  },
+  {
+   "id": 144,
+   "client_id": 133,
+   "prix": 144.76,
+   "nom": "Client 133",
+   "ville": "Nancy"
+  },
+  {
+   "id": 145,
+   "client_id": 25,
+   "prix": 202.64,
+   "nom": "Client 025",
+   "ville": ""
+  },
+  {
+   "id": 146,
+   "client_id": 192,
+   "prix": 70.45,
+   "nom": "Client 192",
+   "ville": "Nancy"
+  },
+  {
+   "id": 148,
+   "client_id": 25,
+   "prix": 63.26,
+   "nom": "Client 025",
+   "ville": ""
+  },
+  {
+   "id": 149,
+   "client_id": 175,
+   "prix": 8.75,
+   "nom": "Client 175",
+   "ville": "Lille"
+  },
+  {
+   "id": 150,
+   "client_id": 168,
+   "prix": 9.75,
+   "nom": "Client 168",
+   "ville": "Brest"
+  },
+  {
+   "id": 151,
+   "client_id": 137,
+   "prix": 217.86,
+   "nom": "Client 137",
+   "ville": "Nancy"
+  },
+  {
+   "id": 152,
+   "client_id": 3,
+   "prix": 75.14,
+   "nom": "Client 003",
+   "ville": "Brest"
+  },
+  {
+   "id": 153,
+   "client_id": 134,
+   "prix": 129.46,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 154,
+   "client_id": 27,
+   "prix": 10.84,
+   "nom": "Client 027",
+   "ville": "Lyon"
+  },
+  {
+   "id": 155,
+   "client_id": 111,
+   "prix": 229.33,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 157,
+   "client_id": 166,
+   "prix": 195.47,
+   "nom": "Client 166",
+   "ville": ""
+  },
+  {
+   "id": 158,
+   "client_id": 30,
+   "prix": 16.66,
+   "nom": "Client 030",
+   "ville": "Nancy"
+  },
+  {
+   "id": 159,
+   "client_id": 168,
+   "prix": 194.35,
+   "nom": "Client 168",
+   "ville": "Brest"
+  },
+  {
+   "id": 160,
+   "client_id": 135,
+   "prix": 198.7,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 162,
+   "client_id": 36,
+   "prix": 226.27,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 163,
+   "client_id": 46,
+   "prix": 126.63,
+   "nom": "Client 046",
+   "ville": "Nancy"
+  },
+  {
+   "id": 164,
+   "client_id": 169,
+   "prix": 173.19,
+   "nom": "Client 169",
+   "ville": "Lyon"
+  },
+  {
+   "id": 165,
+   "client_id": 63,
+   "prix": 65.11,
+   "nom": "Client 063",
+   "ville": "Pau"
+  },
+  {
+   "id": 166,
+   "client_id": 161,
+   "prix": 116.62,
+   "nom": "Client 161",
+   "ville": "Pau"
+  },
+  {
+   "id": 167,
+   "client_id": 142,
+   "prix": 153.81,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 168,
+   "client_id": 93,
+   "prix": 58.94,
+   "nom": "Client 093",
+   "ville": "Lille"
+  },
+  {
+   "id": 170,
+   "client_id": 166,
+   "prix": 100.93,
+   "nom": "Client 166",
+   "ville": ""
+  },
+  {
+   "id": 171,
+   "client_id": 131,
+   "prix": 190.06,
+   "nom": "Client 131",
+   "ville": "Lyon"
+  },
+  {
+   "id": 172,
+   "client_id": 107,
+   "prix": 31.41,
+   "nom": "Client 107",
+   "ville": ""
+  },
+  {
+   "id": 173,
+   "client_id": 61,
+   "prix": 192.62,
+   "nom": "Client 061",
+   "ville": "Nancy"
+  },
+  {
+   "id": 174,
+   "client_id": 98,
+   "prix": 11.94,
+   "nom": "Client 098",
+   "ville": "Pau"
+  },
+  {
+   "id": 175,
+   "client_id": 91,
+   "prix": 213.12,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 176,
+   "client_id": 133,
+   "prix": 145.59,
+   "nom": "Client 133",
+   "ville": "Nancy"
+  },
+  {
+   "id": 177,
+   "client_id": 169,
+   "prix": 174.94,
+   "nom": "Client 169",
+   "ville": "Lyon"
+  },
+  {
+   "id": 178,
+   "client_id": 11,
+   "prix": 236.07,
+   "nom": "Client 011",
+   "ville": "Lille"
+  },
+  {
+   "id": 179,
+   "client_id": 55,
+   "prix": 143.63,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 180,
+   "client_id": 148,
+   "prix": 34.88,
+   "nom": "Client 148",
+   "ville": ""
+  },
+  {
+   "id": 181,
+   "client_id": 97,
+   "prix": 40.7,
+   "nom": "Client 097",
+   "ville": "Nancy"
+  },
+  {
+   "id": 182,
+   "client_id": 67,
+   "prix": 30.49,
+   "nom": "Client 067",
+   "ville": "Brest"
+  },
+  {
+   "id": 183,
+   "client_id": 163,
+   "prix": 109.35,
+   "nom": "Client 163",
+   "ville": "Pau"
+  },
+  {
+   "id": 184,
+   "client_id": 162,
+   "prix": 159.72,
+   "nom": "Client 162",
+   "ville": "Nancy"
+  },
+  {
+   "id": 185,
+   "client_id": 180,
+   "prix": 113.13,
+   "nom": "Client 180",
+   "ville": "Lille"
+  },
+  {
+   "id": 186,
+   "client_id": 95,
+   "prix": 217.54,
+   "nom": "Client 095",
+   "ville": "Pau"
+  },
+  {
+   "id": 187,
+   "client_id": 111,
+   "prix": 195.81,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 188,
+   "client_id": 167,
+   "prix": 242.54,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 190,
+   "client_id": 171,
+   "prix": 140.69,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 191,
+   "client_id": 164,
+   "prix": 27.88,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 192,
+   "client_id": 145,
+   "prix": 49.18,
+   "nom": "Client 145",
+   "ville": "Lille"
+  },
+  {
+   "id": 194,
+   "client_id": 111,
+   "prix": 9.5,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 195,
+   "client_id": 91,
+   "prix": 196.35,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 196,
+   "client_id": 183,
+   "prix": 141.5,
+   "nom": "Client 183",
+   "ville": "Brest"
+  },
+  {
+   "id": 197,
+   "client_id": 104,
+   "prix": 182.36,
+   "nom": "Client 104",
+   "ville": "Lille"
+  },
+  {
+   "id": 198,
+   "client_id": 113,
+   "prix": 25.72,
+   "nom": "Client 113",
+   "ville": "Lille"
+  },
+  {
+   "id": 199,
+   "client_id": 86,
+   "prix": 196.03,
+   "nom": "Client 086",
+   "ville": "Nancy"
+  },
+  {
+   "id": 200,
+   "client_id": 189,
+   "prix": 12.5,
+   "nom": "Client 189",
+   "ville": "Pau"
+  },
+  {
+   "id": 201,
+   "client_id": 44,
+   "prix": 111.73,
+   "nom": "Client 044",
+   "ville": "Pau"
+  },
+  {
+   "id": 202,
+   "client_id": 186,
+   "prix": 124.34,
+   "nom": "Client 186",
+   "ville": "Brest"
+  },
+  {
+   "id": 203,
+   "client_id": 110,
+   "prix": 180.42,
+   "nom": "Client 110",
+   "ville": "Lille"
+  },
+  {
+   "id": 204,
+   "client_id": 85,
+   "prix": 4.8,
+   "nom": "Client 085",
+   "ville": "Nancy"
+  },
+  {
+   "id": 205,
+   "client_id": 119,
+   "prix": 66.41,
+   "nom": "Client 119",
+   "ville": "Brest"
+  },
+  {
+   "id": 206,
+   "client_id": 163,
+   "prix": 102.78,
+   "nom": "Client 163",
+   "ville": "Pau"
+  },
+  {
+   "id": 207,
+   "client_id": 170,
+   "prix": 163.5,
+   "nom": "Client 170",
+   "ville": "Lille"
+  },
+  {
+   "id": 208,
+   "client_id": 53,
+   "prix": 200.93,
+   "nom": "Client 053",
+   "ville": "Pau"
+  },
+  {
+   "id": 209,
+   "client_id": 32,
+   "prix": 235.26,
+   "nom": "Client 032",
+   "ville": "Pau"
+  },
+  {
+   "id": 210,
+   "client_id": 50,
+   "prix": 49.13,
+   "nom": "Client 050",
+   "ville": "Brest"
+  },
+  {
+   "id": 211,
+   "client_id": 153,
+   "prix": 243.36,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 213,
+   "client_id": 158,
+   "prix": 99.63,
+   "nom": "Client 158",
+   "ville": ""
+  },
+  {
+   "id": 214,
+   "client_id": 84,
+   "prix": 210.42,
+   "nom": "Client 084",
+   "ville": "Lyon"
+  },
+  {
+   "id": 215,
+   "client_id": 187,
+   "prix": 20.58,
+   "nom": "Client 187",
+   "ville": "Nancy"
+  },
+  {
+   "id": 216,
+   "client_id": 108,
+   "prix": 199.25,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 218,
+   "client_id": 96,
+   "prix": 121.95,
+   "nom": "Client 096",
+   "ville": "Pau"
+  },
+  {
+   "id": 219,
+   "client_id": 78,
+   "prix": 57.77,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 220,
+   "client_id": 174,
+   "prix": 145.64,
+   "nom": "Client 174",
+   "ville": "Lille"
+  },
+  {
+   "id": 221,
+   "client_id": 39,
+   "prix": 226.55,
+   "nom": "Client 039",
+   "ville": "Nancy"
+  },
+  {
+   "id": 222,
+   "client_id": 90,
+   "prix": 231.04,
+   "nom": "Client 090",
+   "ville": "Nancy"
+  },
+  {
+   "id": 223,
+   "client_id": 142,
+   "prix": 23.86,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 224,
+   "client_id": 1,
+   "prix": 65.98,
+   "nom": "Client 001",
+   "ville": "Nancy"
+  },
+  {
+   "id": 225,
+   "client_id": 8,
+   "prix": 223,
+   "nom": "Client 008",
+   "ville": "Brest"
+  },
+  {
+   "id": 226,
+   "client_id": 171,
+   "prix": 18.58,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 227,
+   "client_id": 132,
+   "prix": 136.86,
+   "nom": "Client 132",
+   "ville": "Pau"
+  },
+  {
+   "id": 228,
+   "client_id": 23,
+   "prix": 11.86,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 230,
+   "client_id": 22,
+   "prix": 133.75,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 231,
+   "client_id": 64,
+   "prix": 157.59,
+   "nom": "Client 064",
+   "ville": "Nancy"
+  },
+  {
+   "id": 232,
+   "client_id": 1,
+   "prix": 149.53,
+   "nom": "Client 001",
+   "ville": "Nancy"
+  },
+  {
+   "id": 233,
+   "client_id": 171,
+   "prix": 222.52,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 234,
+   "client_id": 112,
+   "prix": 168.89,
+   "nom": "Client 112",
+   "ville": "Nancy"
+  },
+  {
+   "id": 235,
+   "client_id": 68,
+   "prix": 72.83,
+   "nom": "Client 068",
+   "ville": "Pau"
+  },
+  {
+   "id": 236,
+   "client_id": 90,
+   "prix": 227.02,
+   "nom": "Client 090",
+   "ville": "Nancy"
+  },
+  {
+   "id": 237,
+   "client_id": 80,
+   "prix": 172.49,
+   "nom": "Client 080",
+   "ville": "Lille"
+  },
+  {
+   "id": 238,
+   "client_id": 142,
+   "prix": 135.84,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 239,
+   "client_id": 109,
+   "prix": 49.23,
+   "nom": "Client 109",
+   "ville": "Pau"
+  },
+  {
+   "id": 240,
+   "client_id": 170,
+   "prix": 51.84,
+   "nom": "Client 170",
+   "ville": "Lille"
+  },
+  {
+   "id": 241,
+   "client_id": 53,
+   "prix": 117.01,
+   "nom": "Client 053",
+   "ville": "Pau"
+  },
+  {
+   "id": 242,
+   "client_id": 124,
+   "prix": 142.9,
+   "nom": "Client 124",
+   "ville": ""
+  },
+  {
+   "id": 243,
+   "client_id": 148,
+   "prix": 159.91,
+   "nom": "Client 148",
+   "ville": ""
+  },
+  {
+   "id": 244,
+   "client_id": 114,
+   "prix": 92.57,
+   "nom": "Client 114",
+   "ville": "Lyon"
+  },
+  {
+   "id": 245,
+   "client_id": 144,
+   "prix": 239.92,
+   "nom": "Client 144",
+   "ville": "Brest"
+  },
+  {
+   "id": 246,
+   "client_id": 124,
+   "prix": 223.27,
+   "nom": "Client 124",
+   "ville": ""
+  },
+  {
+   "id": 247,
+   "client_id": 93,
+   "prix": 29.8,
+   "nom": "Client 093",
+   "ville": "Lille"
+  },
+  {
+   "id": 248,
+   "client_id": 13,
+   "prix": 225.78,
+   "nom": "Client 013",
+   "ville": "Pau"
+  },
+  {
+   "id": 250,
+   "client_id": 193,
+   "prix": 7.5,
+   "nom": "Client 193",
+   "ville": "Lyon"
+  },
+  {
+   "id": 251,
+   "client_id": 101,
+   "prix": 33.94,
+   "nom": "Client 101",
+   "ville": "Pau"
+  },
+  {
+   "id": 252,
+   "client_id": 37,
+   "prix": 188.05,
+   "nom": "Client 037",
+   "ville": ""
+  },
+  {
+   "id": 253,
+   "client_id": 28,
+   "prix": 142.86,
+   "nom": "Client 028",
+   "ville": "Lyon"
+  },
+  {
+   "id": 254,
+   "client_id": 122,
+   "prix": 101.89,
+   "nom": "Client 122",
+   "ville": "Pau"
+  },
+  {
+   "id": 255,
+   "client_id": 87,
+   "prix": 108.19,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 256,
+   "client_id": 5,
+   "prix": 118.24,
+   "nom": "Client 005",
+   "ville": "Brest"
+  },
+  {
+   "id": 258,
+   "client_id": 184,
+   "prix": 143.76,
+   "nom": "Client 184",
+   "ville": "Lyon"
+  },
+  {
+   "id": 259,
+   "client_id": 62,
+   "prix": 218.34,
+   "nom": "Client 062",
+   "ville": ""
+  },
+  {
+   "id": 260,
+   "client_id": 117,
+   "prix": 109.16,
+   "nom": "Client 117",
+   "ville": "Nancy"
+  },
+  {
+   "id": 262,
+   "client_id": 46,
+   "prix": 53.5,
+   "nom": "Client 046",
+   "ville": "Nancy"
+  },
+  {
+   "id": 263,
+   "client_id": 119,
+   "prix": 125.95,
+   "nom": "Client 119",
+   "ville": "Brest"
+  },
+  {
+   "id": 264,
+   "client_id": 59,
+   "prix": 211.72,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 265,
+   "client_id": 175,
+   "prix": 19.59,
+   "nom": "Client 175",
+   "ville": "Lille"
+  },
+  {
+   "id": 266,
+   "client_id": 66,
+   "prix": 105.76,
+   "nom": "Client 066",
+   "ville": "Lille"
+  },
+  {
+   "id": 267,
+   "client_id": 42,
+   "prix": 108.82,
+   "nom": "Client 042",
+   "ville": "Nancy"
+  },
+  {
+   "id": 268,
+   "client_id": 43,
+   "prix": 212.02,
+   "nom": "Client 043",
+   "ville": ""
+  },
+  {
+   "id": 270,
+   "client_id": 146,
+   "prix": 205.83,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 271,
+   "client_id": 77,
+   "prix": 192.73,
+   "nom": "Client 077",
+   "ville": "Nancy"
+  },
+  {
+   "id": 273,
+   "client_id": 45,
+   "prix": 216.96,
+   "nom": "Client 045",
+   "ville": "Pau"
+  },
+  {
+   "id": 274,
+   "client_id": 175,
+   "prix": 137,
+   "nom": "Client 175",
+   "ville": "Lille"
+  },
+  {
+   "id": 275,
+   "client_id": 67,
+   "prix": 64.42,
+   "nom": "Client 067",
+   "ville": "Brest"
+  },
+  {
+   "id": 277,
+   "client_id": 128,
+   "prix": 78.38,
+   "nom": "Client 128",
+   "ville": "Lyon"
+  },
+  {
+   "id": 279,
+   "client_id": 63,
+   "prix": 174.07,
+   "nom": "Client 063",
+   "ville": "Pau"
+  },
+  {
+   "id": 280,
+   "client_id": 19,
+   "prix": 78.27,
+   "nom": "Client 019",
+   "ville": "Pau"
+  },
+  {
+   "id": 281,
+   "client_id": 118,
+   "prix": 225.43,
+   "nom": "Client 118",
+   "ville": "Lille"
+  },
+  {
+   "id": 282,
+   "client_id": 82,
+   "prix": 79.2,
+   "nom": "Client 082",
+   "ville": ""
+  },
+  {
+   "id": 283,
+   "client_id": 117,
+   "prix": 174.53,
+   "nom": "Client 117",
+   "ville": "Nancy"
+  },
+  {
+   "id": 284,
+   "client_id": 136,
+   "prix": 231.17,
+   "nom": "Client 136",
+   "ville": ""
+  },
+  {
+   "id": 285,
+   "client_id": 133,
+   "prix": 8.67,
+   "nom": "Client 133",
+   "ville": "Nancy"
+  },
+  {
+   "id": 286,
+   "client_id": 36,
+   "prix": 244.99,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 287,
+   "client_id": 7,
+   "prix": 225.86,
+   "nom": "Client 007",
+   "ville": ""
+  },
+  {
+   "id": 288,
+   "client_id": 193,
+   "prix": 29.94,
+   "nom": "Client 193",
+   "ville": "Lyon"
+  },
+  {
+   "id": 289,
+   "client_id": 60,
+   "prix": 146.51,
+   "nom": "Client 060",
+   "ville": "Pau"
+  },
+  {
+   "id": 290,
+   "client_id": 101,
+   "prix": 52.93,
+   "nom": "Client 101",
+   "ville": "Pau"
+  },
+  {
+   "id": 291,
+   "client_id": 139,
+   "prix": 41.99,
+   "nom": "Client 139",
+   "ville": "Brest"
+  },
+  {
+   "id": 292,
+   "client_id": 55,
+   "prix": 130.09,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 293,
+   "client_id": 122,
+   "prix": 206.27,
+   "nom": "Client 122",
+   "ville": "Pau"
+  },
+  {
+   "id": 294,
+   "client_id": 17,
+   "prix": 185.06,
+   "nom": "Client 017",
+   "ville": ""
+  },
+  {
+   "id": 296,
+   "client_id": 14,
+   "prix": 6.76,
+   "nom": "Client 014",
+   "ville": "Brest"
+  },
+  {
+   "id": 297,
+   "client_id": 46,
+   "prix": 248.26,
+   "nom": "Client 046",
+   "ville": "Nancy"
+  },
+  {
+   "id": 299,
+   "client_id": 153,
+   "prix": 192.52,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 301,
+   "client_id": 157,
+   "prix": 107.56,
+   "nom": "Client 157",
+   "ville": "Lyon"
+  },
+  {
+   "id": 303,
+   "client_id": 102,
+   "prix": 73.8,
+   "nom": "Client 102",
+   "ville": "Lyon"
+  },
+  {
+   "id": 304,
+   "client_id": 157,
+   "prix": 52.57,
+   "nom": "Client 157",
+   "ville": "Lyon"
+  },
+  {
+   "id": 305,
+   "client_id": 13,
+   "prix": 64.72,
+   "nom": "Client 013",
+   "ville": "Pau"
+  },
+  {
+   "id": 306,
+   "client_id": 126,
+   "prix": 79.01,
+   "nom": "Client 126",
+   "ville": "Brest"
+  },
+  {
+   "id": 307,
+   "client_id": 131,
+   "prix": 17.15,
+   "nom": "Client 131",
+   "ville": "Lyon"
+  },
+  {
+   "id": 309,
+   "client_id": 43,
+   "prix": 226.55,
+   "nom": "Client 043",
+   "ville": ""
+  },
+  {
+   "id": 310,
+   "client_id": 30,
+   "prix": 103.44,
+   "nom": "Client 030",
+   "ville": "Nancy"
+  },
+  {
+   "id": 311,
+   "client_id": 185,
+   "prix": 139.41,
+   "nom": "Client 185",
+   "ville": "Brest"
+  },
+  {
+   "id": 312,
+   "client_id": 189,
+   "prix": 106.38,
+   "nom": "Client 189",
+   "ville": "Pau"
+  },
+  {
+   "id": 313,
+   "client_id": 81,
+   "prix": 53.57,
+   "nom": "Client 081",
+   "ville": "Brest"
+  },
+  {
+   "id": 314,
+   "client_id": 73,
+   "prix": 50.3,
+   "nom": "Client 073",
+   "ville": ""
+  },
+  {
+   "id": 315,
+   "client_id": 135,
+   "prix": 108.45,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 316,
+   "client_id": 1,
+   "prix": 6.56,
+   "nom": "Client 001",
+   "ville": "Nancy"
+  },
+  {
+   "id": 319,
+   "client_id": 57,
+   "prix": 43.91,
+   "nom": "Client 057",
+   "ville": "Pau"
+  },
+  {
+   "id": 320,
+   "client_id": 105,
+   "prix": 249.03,
+   "nom": "Client 105",
+   "ville": ""
+  },
+  {
+   "id": 321,
+   "client_id": 139,
+   "prix": 137.45,
+   "nom": "Client 139",
+   "ville": "Brest"
+  },
+  {
+   "id": 323,
+   "client_id": 4,
+   "prix": 214.8,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 324,
+   "client_id": 109,
+   "prix": 129.21,
+   "nom": "Client 109",
+   "ville": "Pau"
+  },
+  {
+   "id": 325,
+   "client_id": 145,
+   "prix": 68.73,
+   "nom": "Client 145",
+   "ville": "Lille"
+  },
+  {
+   "id": 326,
+   "client_id": 104,
+   "prix": 163.22,
+   "nom": "Client 104",
+   "ville": "Lille"
+  },
+  {
+   "id": 327,
+   "client_id": 168,
+   "prix": 37.65,
+   "nom": "Client 168",
+   "ville": "Brest"
+  },
+  {
+   "id": 328,
+   "client_id": 7,
+   "prix": 150.31,
+   "nom": "Client 007",
+   "ville": ""
+  },
+  {
+   "id": 329,
+   "client_id": 89,
+   "prix": 158.73,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 330,
+   "client_id": 187,
+   "prix": 96.94,
+   "nom": "Client 187",
+   "ville": "Nancy"
+  },
+  {
+   "id": 331,
+   "client_id": 48,
+   "prix": 221.87,
+   "nom": "Client 048",
+   "ville": "Lyon"
+  },
+  {
+   "id": 332,
+   "client_id": 130,
+   "prix": 97.24,
+   "nom": "Client 130",
+   "ville": "Brest"
+  },
+  {
+   "id": 333,
+   "client_id": 157,
+   "prix": 125.62,
+   "nom": "Client 157",
+   "ville": "Lyon"
+  },
+  {
+   "id": 336,
+   "client_id": 21,
+   "prix": 223.23,
+   "nom": "Client 021",
+   "ville": "Nancy"
+  },
+  {
+   "id": 337,
+   "client_id": 150,
+   "prix": 68.95,
+   "nom": "Client 150",
+   "ville": "Nancy"
+  },
+  {
+   "id": 338,
+   "client_id": 129,
+   "prix": 91.89,
+   "nom": "Client 129",
+   "ville": "Lyon"
+  },
+  {
+   "id": 339,
+   "client_id": 107,
+   "prix": 212.72,
+   "nom": "Client 107",
+   "ville": ""
+  },
+  {
+   "id": 340,
+   "client_id": 21,
+   "prix": 0.72,
+   "nom": "Client 021",
+   "ville": "Nancy"
+  },
+  {
+   "id": 341,
+   "client_id": 49,
+   "prix": 127.98,
+   "nom": "Client 049",
+   "ville": "Lille"
+  },
+  {
+   "id": 342,
+   "client_id": 51,
+   "prix": 235.97,
+   "nom": "Client 051",
+   "ville": "Lille"
+  },
+  {
+   "id": 344,
+   "client_id": 133,
+   "prix": 56.24,
+   "nom": "Client 133",
+   "ville": "Nancy"
+  },
+  {
+   "id": 346,
+   "client_id": 130,
+   "prix": 91.69,
+   "nom": "Client 130",
+   "ville": "Brest"
+  },
+  {
+   "id": 347,
+   "client_id": 162,
+   "prix": 41.18,
+   "nom": "Client 162",
+   "ville": "Nancy"
+  },
+  {
+   "id": 348,
+   "client_id": 103,
+   "prix": 171.04,
+   "nom": "Client 103",
+   "ville": "Lyon"
+  },
+  {
+   "id": 349,
+   "client_id": 130,
+   "prix": 34.78,
+   "nom": "Client 130",
+   "ville": "Brest"
+  },
+  {
+   "id": 350,
+   "client_id": 189,
+   "prix": 9.75,
+   "nom": "Client 189",
+   "ville": "Pau"
+  },
+  {
+   "id": 351,
+   "client_id": 197,
+   "prix": 139.12,
+   "nom": "Client 197",
+   "ville": "Brest"
+  },
+  {
+   "id": 352,
+   "client_id": 115,
+   "prix": 80.62,
+   "nom": "Client 115",
+   "ville": "Nancy"
+  },
+  {
+   "id": 353,
+   "client_id": 180,
+   "prix": 51.89,
+   "nom": "Client 180",
+   "ville": "Lille"
+  },
+  {
+   "id": 354,
+   "client_id": 35,
+   "prix": 174.38,
+   "nom": "Client 035",
+   "ville": "Lille"
+  },
+  {
+   "id": 355,
+   "client_id": 16,
+   "prix": 209.46,
+   "nom": "Client 016",
+   "ville": "Lyon"
+  },
+  {
+   "id": 356,
+   "client_id": 54,
+   "prix": 72.79,
+   "nom": "Client 054",
+   "ville": ""
+  },
+  {
+   "id": 357,
+   "client_id": 43,
+   "prix": 144.89,
+   "nom": "Client 043",
+   "ville": ""
+  },
+  {
+   "id": 358,
+   "client_id": 56,
+   "prix": 111.04,
+   "nom": "Client 056",
+   "ville": "Brest"
+  },
+  {
+   "id": 359,
+   "client_id": 125,
+   "prix": 87.53,
+   "nom": "Client 125",
+   "ville": "Lyon"
+  },
+  {
+   "id": 360,
+   "client_id": 189,
+   "prix": 184.55,
+   "nom": "Client 189",
+   "ville": "Pau"
+  },
+  {
+   "id": 361,
+   "client_id": 130,
+   "prix": 66.26,
+   "nom": "Client 130",
+   "ville": "Brest"
+  },
+  {
+   "id": 362,
+   "client_id": 148,
+   "prix": 21.31,
+   "nom": "Client 148",
+   "ville": ""
+  },
+  {
+   "id": 364,
+   "client_id": 99,
+   "prix": 226.21,
+   "nom": "Client 099",
+   "ville": "Nancy"
+  },
+  {
+   "id": 365,
+   "client_id": 113,
+   "prix": 36.4,
+   "nom": "Client 113",
+   "ville": "Lille"
+  },
+  {
+   "id": 366,
+   "client_id": 127,
+   "prix": 192.4,
+   "nom": "Client 127",
+   "ville": "Brest"
+  },
+  {
+   "id": 367,
+   "client_id": 188,
+   "prix": 178.27,
+   "nom": "Client 188",
+   "ville": "Lyon"
+  },
+  {
+   "id": 368,
+   "client_id": 121,
+   "prix": 133.74,
+   "nom": "Client 121",
+   "ville": "Brest"
+  },
+  {
+   "id": 369,
+   "client_id": 8,
+   "prix": 84.48,
+   "nom": "Client 008",
+   "ville": "Brest"
+  },
+  {
+   "id": 370,
+   "client_id": 136,
+   "prix": 130.34,
+   "nom": "Client 136",
+   "ville": ""
+  },
+  {
+   "id": 371,
+   "client_id": 90,
+   "prix": 25.32,
+   "nom": "Client 090",
+   "ville": "Nancy"
+  },
+  {
+   "id": 372,
+   "client_id": 22,
+   "prix": 224.83,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 373,
+   "client_id": 84,
+   "prix": 183.27,
+   "nom": "Client 084",
+   "ville": "Lyon"
+  },
+  {
+   "id": 374,
+   "client_id": 38,
+   "prix": 205.76,
+   "nom": "Client 038",
+   "ville": ""
+  },
+  {
+   "id": 375,
+   "client_id": 90,
+   "prix": 165.82,
+   "nom": "Client 090",
+   "ville": "Nancy"
+  },
+  {
+   "id": 376,
+   "client_id": 168,
+   "prix": 3.25,
+   "nom": "Client 168",
+   "ville": "Brest"
+  },
+  {
+   "id": 377,
+   "client_id": 71,
+   "prix": 243.78,
+   "nom": "Client 071",
+   "ville": "Lyon"
+  },
+  {
+   "id": 378,
+   "client_id": 32,
+   "prix": 68.3,
+   "nom": "Client 032",
+   "ville": "Pau"
+  },
+  {
+   "id": 379,
+   "client_id": 16,
+   "prix": 53.92,
+   "nom": "Client 016",
+   "ville": "Lyon"
+  },
+  {
+   "id": 380,
+   "client_id": 171,
+   "prix": 167.41,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 381,
+   "client_id": 141,
+   "prix": 13.29,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 383,
+   "client_id": 117,
+   "prix": 55.29,
+   "nom": "Client 117",
+   "ville": "Nancy"
+  },
+  {
+   "id": 384,
+   "client_id": 70,
+   "prix": 68.59,
+   "nom": "Client 070",
+   "ville": "Pau"
+  },
+  {
+   "id": 386,
+   "client_id": 134,
+   "prix": 101.47,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 387,
+   "client_id": 136,
+   "prix": 129.09,
+   "nom": "Client 136",
+   "ville": ""
+  },
+  {
+   "id": 388,
+   "client_id": 55,
+   "prix": 194.52,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 389,
+   "client_id": 153,
+   "prix": 31.85,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 391,
+   "client_id": 163,
+   "prix": 47.1,
+   "nom": "Client 163",
+   "ville": "Pau"
+  },
+  {
+   "id": 392,
+   "client_id": 39,
+   "prix": 188.34,
+   "nom": "Client 039",
+   "ville": "Nancy"
+  },
+  {
+   "id": 393,
+   "client_id": 94,
+   "prix": 156.74,
+   "nom": "Client 094",
+   "ville": "Pau"
+  },
+  {
+   "id": 394,
+   "client_id": 186,
+   "prix": 114.33,
+   "nom": "Client 186",
+   "ville": "Brest"
+  },
+  {
+   "id": 396,
+   "client_id": 193,
+   "prix": 244.07,
+   "nom": "Client 193",
+   "ville": "Lyon"
+  },
+  {
+   "id": 397,
+   "client_id": 134,
+   "prix": 27.51,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 399,
+   "client_id": 178,
+   "prix": 23.94,
+   "nom": "Client 178",
+   "ville": ""
+  },
+  {
+   "id": 400,
+   "client_id": 1,
+   "prix": 12.5,
+   "nom": "Client 001",
+   "ville": "Nancy"
+  },
+  {
+   "id": 401,
+   "client_id": 195,
+   "prix": 133.04,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 402,
+   "client_id": 77,
+   "prix": 145.03,
+   "nom": "Client 077",
+   "ville": "Nancy"
+  },
+  {
+   "id": 403,
+   "client_id": 4,
+   "prix": 227.52,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 404,
+   "client_id": 54,
+   "prix": 35.85,
+   "nom": "Client 054",
+   "ville": ""
+  },
+  {
+   "id": 405,
+   "client_id": 157,
+   "prix": 153.58,
+   "nom": "Client 157",
+   "ville": "Lyon"
+  },
+  {
+   "id": 406,
+   "client_id": 97,
+   "prix": 189.65,
+   "nom": "Client 097",
+   "ville": "Nancy"
+  },
+  {
+   "id": 407,
+   "client_id": 76,
+   "prix": 132.5,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 408,
+   "client_id": 97,
+   "prix": 156.01,
+   "nom": "Client 097",
+   "ville": "Nancy"
+  },
+  {
+   "id": 409,
+   "client_id": 184,
+   "prix": 117.89,
+   "nom": "Client 184",
+   "ville": "Lyon"
+  },
+  {
+   "id": 410,
+   "client_id": 172,
+   "prix": 118.41,
+   "nom": "Client 172",
+   "ville": "Pau"
+  },
+  {
+   "id": 412,
+   "client_id": 65,
+   "prix": 19.64,
+   "nom": "Client 065",
+   "ville": "Lille"
+  },
+  {
+   "id": 413,
+   "client_id": 4,
+   "prix": 179.75,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 414,
+   "client_id": 171,
+   "prix": 217.09,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 415,
+   "client_id": 50,
+   "prix": 217.21,
+   "nom": "Client 050",
+   "ville": "Brest"
+  },
+  {
+   "id": 416,
+   "client_id": 115,
+   "prix": 0.97,
+   "nom": "Client 115",
+   "ville": "Nancy"
+  },
+  {
+   "id": 417,
+   "client_id": 167,
+   "prix": 13.22,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 418,
+   "client_id": 45,
+   "prix": 212.09,
+   "nom": "Client 045",
+   "ville": "Pau"
+  },
+  {
+   "id": 420,
+   "client_id": 26,
+   "prix": 168.42,
+   "nom": "Client 026",
+   "ville": "Brest"
+  },
+  {
+   "id": 421,
+   "client_id": 5,
+   "prix": 40.74,
+   "nom": "Client 005",
+   "ville": "Brest"
+  },
+  {
+   "id": 422,
+   "client_id": 126,
+   "prix": 91.95,
+   "nom": "Client 126",
+   "ville": "Brest"
+  },
+  {
+   "id": 423,
+   "client_id": 64,
+   "prix": 216.45,
+   "nom": "Client 064",
+   "ville": "Nancy"
+  },
+  {
+   "id": 424,
+   "client_id": 81,
+   "prix": 223.29,
+   "nom": "Client 081",
+   "ville": "Brest"
+  },
+  {
+   "id": 425,
+   "client_id": 104,
+   "prix": 233.15,
+   "nom": "Client 104",
+   "ville": "Lille"
+  },
+  {
+   "id": 426,
+   "client_id": 35,
+   "prix": 211.61,
+   "nom": "Client 035",
+   "ville": "Lille"
+  },
+  {
+   "id": 427,
+   "client_id": 187,
+   "prix": 31.16,
+   "nom": "Client 187",
+   "ville": "Nancy"
+  },
+  {
+   "id": 428,
+   "client_id": 184,
+   "prix": 9.74,
+   "nom": "Client 184",
+   "ville": "Lyon"
+  },
+  {
+   "id": 430,
+   "client_id": 70,
+   "prix": 24.96,
+   "nom": "Client 070",
+   "ville": "Pau"
+  },
+  {
+   "id": 431,
+   "client_id": 183,
+   "prix": 52.24,
+   "nom": "Client 183",
+   "ville": "Brest"
+  },
+  {
+   "id": 432,
+   "client_id": 27,
+   "prix": 96.77,
+   "nom": "Client 027",
+   "ville": "Lyon"
+  },
+  {
+   "id": 433,
+   "client_id": 19,
+   "prix": 217.51,
+   "nom": "Client 019",
+   "ville": "Pau"
+  },
+  {
+   "id": 434,
+   "client_id": 187,
+   "prix": 242.94,
+   "nom": "Client 187",
+   "ville": "Nancy"
+  },
+  {
+   "id": 438,
+   "client_id": 18,
+   "prix": 18.29,
+   "nom": "Client 018",
+   "ville": "Lille"
+  },
+  {
+   "id": 439,
+   "client_id": 182,
+   "prix": 155.91,
+   "nom": "Client 182",
+   "ville": "Nancy"
+  },
+  {
+   "id": 440,
+   "client_id": 6,
+   "prix": 204.08,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 441,
+   "client_id": 44,
+   "prix": 50.15,
+   "nom": "Client 044",
+   "ville": "Pau"
+  },
+  {
+   "id": 442,
+   "client_id": 83,
+   "prix": 5.81,
+   "nom": "Client 083",
+   "ville": "Brest"
+  },
+  {
+   "id": 443,
+   "client_id": 195,
+   "prix": 120.37,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 445,
+   "client_id": 1,
+   "prix": 185.76,
+   "nom": "Client 001",
+   "ville": "Nancy"
+  },
+  {
+   "id": 446,
+   "client_id": 165,
+   "prix": 5.57,
+   "nom": "Client 165",
+   "ville": "Pau"
+  },
+  {
+   "id": 447,
+   "client_id": 55,
+   "prix": 47.32,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 448,
+   "client_id": 55,
+   "prix": 170,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 449,
+   "client_id": 4,
+   "prix": 64.82,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 450,
+   "client_id": 29,
+   "prix": 7.5,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 451,
+   "client_id": 95,
+   "prix": 56.85,
+   "nom": "Client 095",
+   "ville": "Pau"
+  },
+  {
+   "id": 452,
+   "client_id": 23,
+   "prix": 149.73,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 453,
+   "client_id": 105,
+   "prix": 201.9,
+   "nom": "Client 105",
+   "ville": ""
+  },
+  {
+   "id": 454,
+   "client_id": 22,
+   "prix": 43.55,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 455,
+   "client_id": 138,
+   "prix": 184.52,
+   "nom": "Client 138",
+   "ville": "Pau"
+  },
+  {
+   "id": 456,
+   "client_id": 199,
+   "prix": 207.63,
+   "nom": "Client 199",
+   "ville": "Pau"
+  },
+  {
+   "id": 457,
+   "client_id": 100,
+   "prix": 145.34,
+   "nom": "Client 100",
+   "ville": "Nancy"
+  },
+  {
+   "id": 458,
+   "client_id": 60,
+   "prix": 238.89,
+   "nom": "Client 060",
+   "ville": "Pau"
+  },
+  {
+   "id": 460,
+   "client_id": 134,
+   "prix": 103.49,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 462,
+   "client_id": 146,
+   "prix": 168.7,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 463,
+   "client_id": 109,
+   "prix": 25.86,
+   "nom": "Client 109",
+   "ville": "Pau"
+  },
+  {
+   "id": 464,
+   "client_id": 148,
+   "prix": 245.85,
+   "nom": "Client 148",
+   "ville": ""
+  },
+  {
+   "id": 465,
+   "client_id": 74,
+   "prix": 95.83,
+   "nom": "Client 074",
+   "ville": "Pau"
+  },
+  {
+   "id": 466,
+   "client_id": 172,
+   "prix": 46.99,
+   "nom": "Client 172",
+   "ville": "Pau"
+  },
+  {
+   "id": 467,
+   "client_id": 38,
+   "prix": 46.73,
+   "nom": "Client 038",
+   "ville": ""
+  },
+  {
+   "id": 468,
+   "client_id": 87,
+   "prix": 155.42,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 469,
+   "client_id": 51,
+   "prix": 45.1,
+   "nom": "Client 051",
+   "ville": "Lille"
+  },
+  {
+   "id": 470,
+   "client_id": 96,
+   "prix": 236.65,
+   "nom": "Client 096",
+   "ville": "Pau"
+  },
+  {
+   "id": 471,
+   "client_id": 157,
+   "prix": 64.56,
+   "nom": "Client 157",
+   "ville": "Lyon"
+  },
+  {
+   "id": 472,
+   "client_id": 197,
+   "prix": 217.1,
+   "nom": "Client 197",
+   "ville": "Brest"
+  },
+  {
+   "id": 473,
+   "client_id": 32,
+   "prix": 220.05,
+   "nom": "Client 032",
+   "ville": "Pau"
+  },
+  {
+   "id": 475,
+   "client_id": 103,
+   "prix": 68.2,
+   "nom": "Client 103",
+   "ville": "Lyon"
+  },
+  {
+   "id": 476,
+   "client_id": 166,
+   "prix": 152.07,
+   "nom": "Client 166",
+   "ville": ""
+  },
+  {
+   "id": 478,
+   "client_id": 66,
+   "prix": 88.63,
+   "nom": "Client 066",
+   "ville": "Lille"
+  },
+  {
+   "id": 479,
+   "client_id": 163,
+   "prix": 22.79,
+   "nom": "Client 163",
+   "ville": "Pau"
+  },
+  {
+   "id": 480,
+   "client_id": 54,
+   "prix": 129.87,
+   "nom": "Client 054",
+   "ville": ""
+  },
+  {
+   "id": 481,
+   "client_id": 4,
+   "prix": 108.03,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 482,
+   "client_id": 86,
+   "prix": 142.41,
+   "nom": "Client 086",
+   "ville": "Nancy"
+  },
+  {
+   "id": 484,
+   "client_id": 54,
+   "prix": 89.07,
+   "nom": "Client 054",
+   "ville": ""
+  },
+  {
+   "id": 485,
+   "client_id": 18,
+   "prix": 27.51,
+   "nom": "Client 018",
+   "ville": "Lille"
+  },
+  {
+   "id": 486,
+   "client_id": 71,
+   "prix": 39.05,
+   "nom": "Client 071",
+   "ville": "Lyon"
+  },
+  {
+   "id": 487,
+   "client_id": 49,
+   "prix": 113.84,
+   "nom": "Client 049",
+   "ville": "Lille"
+  },
+  {
+   "id": 488,
+   "client_id": 155,
+   "prix": 13.41,
+   "nom": "Client 155",
+   "ville": "Lille"
+  },
+  {
+   "id": 489,
+   "client_id": 14,
+   "prix": 180.29,
+   "nom": "Client 014",
+   "ville": "Brest"
+  },
+  {
+   "id": 490,
+   "client_id": 125,
+   "prix": 101.37,
+   "nom": "Client 125",
+   "ville": "Lyon"
+  },
+  {
+   "id": 491,
+   "client_id": 193,
+   "prix": 85.39,
+   "nom": "Client 193",
+   "ville": "Lyon"
+  },
+  {
+   "id": 492,
+   "client_id": 56,
+   "prix": 192.06,
+   "nom": "Client 056",
+   "ville": "Brest"
+  },
+  {
+   "id": 493,
+   "client_id": 22,
+   "prix": 227.21,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 494,
+   "client_id": 194,
+   "prix": 179.52,
+   "nom": "Client 194",
+   "ville": "Nancy"
+  },
+  {
+   "id": 495,
+   "client_id": 135,
+   "prix": 173.83,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 496,
+   "client_id": 113,
+   "prix": 108.27,
+   "nom": "Client 113",
+   "ville": "Lille"
+  },
+  {
+   "id": 497,
+   "client_id": 26,
+   "prix": 80.93,
+   "nom": "Client 026",
+   "ville": "Brest"
+  },
+  {
+   "id": 498,
+   "client_id": 189,
+   "prix": 165.87,
+   "nom": "Client 189",
+   "ville": "Pau"
+  },
+  {
+   "id": 499,
+   "client_id": 55,
+   "prix": 236.41,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 501,
+   "client_id": 93,
+   "prix": 165.87,
+   "nom": "Client 093",
+   "ville": "Lille"
+  },
+  {
+   "id": 502,
+   "client_id": 70,
+   "prix": 139.77,
+   "nom": "Client 070",
+   "ville": "Pau"
+  },
+  {
+   "id": 503,
+   "client_id": 140,
+   "prix": 91.76,
+   "nom": "Client 140",
+   "ville": "Lyon"
+  },
+  {
+   "id": 504,
+   "client_id": 157,
+   "prix": 142.58,
+   "nom": "Client 157",
+   "ville": "Lyon"
+  },
+  {
+   "id": 505,
+   "client_id": 93,
+   "prix": 119.22,
+   "nom": "Client 093",
+   "ville": "Lille"
+  },
+  {
+   "id": 506,
+   "client_id": 27,
+   "prix": 12.31,
+   "nom": "Client 027",
+   "ville": "Lyon"
+  },
+  {
+   "id": 507,
+   "client_id": 123,
+   "prix": 113.37,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 508,
+   "client_id": 25,
+   "prix": 131.43,
+   "nom": "Client 025",
+   "ville": ""
+  },
+  {
+   "id": 509,
+   "client_id": 132,
+   "prix": 225.81,
+   "nom": "Client 132",
+   "ville": "Pau"
+  },
+  {
+   "id": 510,
+   "client_id": 83,
+   "prix": 232.4,
+   "nom": "Client 083",
+   "ville": "Brest"
+  },
+  {
+   "id": 511,
+   "client_id": 110,
+   "prix": 109.14,
+   "nom": "Client 110",
+   "ville": "Lille"
+  },
+  {
+   "id": 512,
+   "client_id": 144,
+   "prix": 176.32,
+   "nom": "Client 144",
+   "ville": "Brest"
+  },
+  {
+   "id": 513,
+   "client_id": 104,
+   "prix": 200.89,
+   "nom": "Client 104",
+   "ville": "Lille"
+  },
+  {
+   "id": 514,
+   "client_id": 61,
+   "prix": 184.23,
+   "nom": "Client 061",
+   "ville": "Nancy"
+  },
+  {
+   "id": 515,
+   "client_id": 40,
+   "prix": 161.87,
+   "nom": "Client 040",
+   "ville": ""
+  },
+  {
+   "id": 516,
+   "client_id": 163,
+   "prix": 230.18,
+   "nom": "Client 163",
+   "ville": "Pau"
+  },
+  {
+   "id": 517,
+   "client_id": 39,
+   "prix": 113.3,
+   "nom": "Client 039",
+   "ville": "Nancy"
+  },
+  {
+   "id": 518,
+   "client_id": 62,
+   "prix": 244.68,
+   "nom": "Client 062",
+   "ville": ""
+  },
+  {
+   "id": 519,
+   "client_id": 24,
+   "prix": 64.16,
+   "nom": "Client 024",
+   "ville": "Brest"
+  },
+  {
+   "id": 520,
+   "client_id": 64,
+   "prix": 201.56,
+   "nom": "Client 064",
+   "ville": "Nancy"
+  },
+  {
+   "id": 521,
+   "client_id": 67,
+   "prix": 58.62,
+   "nom": "Client 067",
+   "ville": "Brest"
+  },
+  {
+   "id": 522,
+   "client_id": 62,
+   "prix": 124.21,
+   "nom": "Client 062",
+   "ville": ""
+  },
+  {
+   "id": 524,
+   "client_id": 95,
+   "prix": 237.02,
+   "nom": "Client 095",
+   "ville": "Pau"
+  },
+  {
+   "id": 525,
+   "client_id": 165,
+   "prix": 153.16,
+   "nom": "Client 165",
+   "ville": "Pau"
+  },
+  {
+   "id": 526,
+   "client_id": 23,
+   "prix": 176.83,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 527,
+   "client_id": 167,
+   "prix": 185.97,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 528,
+   "client_id": 144,
+   "prix": 9.13,
+   "nom": "Client 144",
+   "ville": "Brest"
+  },
+  {
+   "id": 529,
+   "client_id": 186,
+   "prix": 26.02,
+   "nom": "Client 186",
+   "ville": "Brest"
+  },
+  {
+   "id": 532,
+   "client_id": 127,
+   "prix": 134.88,
+   "nom": "Client 127",
+   "ville": "Brest"
+  },
+  {
+   "id": 533,
+   "client_id": 19,
+   "prix": 114.86,
+   "nom": "Client 019",
+   "ville": "Pau"
+  },
+  {
+   "id": 534,
+   "client_id": 68,
+   "prix": 155.91,
+   "nom": "Client 068",
+   "ville": "Pau"
+  },
+  {
+   "id": 535,
+   "client_id": 32,
+   "prix": 120.17,
+   "nom": "Client 032",
+   "ville": "Pau"
+  },
+  {
+   "id": 536,
+   "client_id": 200,
+   "prix": 134.98,
+   "nom": "Client 200",
+   "ville": ""
+  },
+  {
+   "id": 537,
+   "client_id": 9,
+   "prix": 7.95,
+   "nom": "Client 009",
+   "ville": "Lille"
+  },
+  {
+   "id": 538,
+   "client_id": 47,
+   "prix": 146.37,
+   "nom": "Client 047",
+   "ville": "Brest"
+  },
+  {
+   "id": 539,
+   "client_id": 97,
+   "prix": 39.37,
+   "nom": "Client 097",
+   "ville": "Nancy"
+  },
+  {
+   "id": 540,
+   "client_id": 14,
+   "prix": 241.25,
+   "nom": "Client 014",
+   "ville": "Brest"
+  },
+  {
+   "id": 541,
+   "client_id": 79,
+   "prix": 34.9,
+   "nom": "Client 079",
+   "ville": "Nancy"
+  },
+  {
+   "id": 542,
+   "client_id": 7,
+   "prix": 55.41,
+   "nom": "Client 007",
+   "ville": ""
+  },
+  {
+   "id": 543,
+   "client_id": 122,
+   "prix": 179.75,
+   "nom": "Client 122",
+   "ville": "Pau"
+  },
+  {
+   "id": 544,
+   "client_id": 130,
+   "prix": 115.79,
+   "nom": "Client 130",
+   "ville": "Brest"
+  },
+  {
+   "id": 545,
+   "client_id": 36,
+   "prix": 236.3,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 546,
+   "client_id": 176,
+   "prix": 17.25,
+   "nom": "Client 176",
+   "ville": "Nancy"
+  },
+  {
+   "id": 547,
+   "client_id": 121,
+   "prix": 82.54,
+   "nom": "Client 121",
+   "ville": "Brest"
+  },
+  {
+   "id": 548,
+   "client_id": 76,
+   "prix": 223.15,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 549,
+   "client_id": 94,
+   "prix": 241.17,
+   "nom": "Client 094",
+   "ville": "Pau"
+  },
+  {
+   "id": 550,
+   "client_id": 150,
+   "prix": 9.75,
+   "nom": "Client 150",
+   "ville": "Nancy"
+  },
+  {
+   "id": 551,
+   "client_id": 77,
+   "prix": 209.08,
+   "nom": "Client 077",
+   "ville": "Nancy"
+  },
+  {
+   "id": 554,
+   "client_id": 128,
+   "prix": 40.05,
+   "nom": "Client 128",
+   "ville": "Lyon"
+  },
+  {
+   "id": 555,
+   "client_id": 4,
+   "prix": 18.86,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 556,
+   "client_id": 68,
+   "prix": 54.4,
+   "nom": "Client 068",
+   "ville": "Pau"
+  },
+  {
+   "id": 557,
+   "client_id": 29,
+   "prix": 58.83,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 558,
+   "client_id": 106,
+   "prix": 22.91,
+   "nom": "Client 106",
+   "ville": "Lyon"
+  },
+  {
+   "id": 559,
+   "client_id": 94,
+   "prix": 186.69,
+   "nom": "Client 094",
+   "ville": "Pau"
+  },
+  {
+   "id": 560,
+   "client_id": 37,
+   "prix": 110.01,
+   "nom": "Client 037",
+   "ville": ""
+  },
+  {
+   "id": 561,
+   "client_id": 147,
+   "prix": 132.65,
+   "nom": "Client 147",
+   "ville": "Nancy"
+  },
+  {
+   "id": 562,
+   "client_id": 195,
+   "prix": 41.73,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 564,
+   "client_id": 10,
+   "prix": 19.12,
+   "nom": "Client 010",
+   "ville": "Lille"
+  },
+  {
+   "id": 565,
+   "client_id": 36,
+   "prix": 226.42,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 566,
+   "client_id": 163,
+   "prix": 86.67,
+   "nom": "Client 163",
+   "ville": "Pau"
+  },
+  {
+   "id": 567,
+   "client_id": 93,
+   "prix": 137.07,
+   "nom": "Client 093",
+   "ville": "Lille"
+  },
+  {
+   "id": 568,
+   "client_id": 141,
+   "prix": 116.82,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 569,
+   "client_id": 35,
+   "prix": 142.89,
+   "nom": "Client 035",
+   "ville": "Lille"
+  },
+  {
+   "id": 570,
+   "client_id": 80,
+   "prix": 54.38,
+   "nom": "Client 080",
+   "ville": "Lille"
+  },
+  {
+   "id": 571,
+   "client_id": 179,
+   "prix": 142.98,
+   "nom": "Client 179",
+   "ville": "Brest"
+  },
+  {
+   "id": 572,
+   "client_id": 29,
+   "prix": 66.25,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 573,
+   "client_id": 96,
+   "prix": 186.41,
+   "nom": "Client 096",
+   "ville": "Pau"
+  },
+  {
+   "id": 574,
+   "client_id": 71,
+   "prix": 171.87,
+   "nom": "Client 071",
+   "ville": "Lyon"
+  },
+  {
+   "id": 575,
+   "client_id": 62,
+   "prix": 139.56,
+   "nom": "Client 062",
+   "ville": ""
+  },
+  {
+   "id": 576,
+   "client_id": 66,
+   "prix": 167.5,
+   "nom": "Client 066",
+   "ville": "Lille"
+  },
+  {
+   "id": 577,
+   "client_id": 198,
+   "prix": 214.17,
+   "nom": "Client 198",
+   "ville": "Lille"
+  },
+  {
+   "id": 578,
+   "client_id": 171,
+   "prix": 195.09,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 579,
+   "client_id": 100,
+   "prix": 214.62,
+   "nom": "Client 100",
+   "ville": "Nancy"
+  },
+  {
+   "id": 581,
+   "client_id": 61,
+   "prix": 117.88,
+   "nom": "Client 061",
+   "ville": "Nancy"
+  },
+  {
+   "id": 582,
+   "client_id": 55,
+   "prix": 30.78,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 583,
+   "client_id": 177,
+   "prix": 118.69,
+   "nom": "Client 177",
+   "ville": "Brest"
+  },
+  {
+   "id": 584,
+   "client_id": 117,
+   "prix": 215.27,
+   "nom": "Client 117",
+   "ville": "Nancy"
+  },
+  {
+   "id": 585,
+   "client_id": 89,
+   "prix": 63.94,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 586,
+   "client_id": 154,
+   "prix": 170.02,
+   "nom": "Client 154",
+   "ville": ""
+  },
+  {
+   "id": 588,
+   "client_id": 4,
+   "prix": 186.38,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 589,
+   "client_id": 91,
+   "prix": 165.75,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 590,
+   "client_id": 178,
+   "prix": 54.56,
+   "nom": "Client 178",
+   "ville": ""
+  },
+  {
+   "id": 591,
+   "client_id": 94,
+   "prix": 236.47,
+   "nom": "Client 094",
+   "ville": "Pau"
+  },
+  {
+   "id": 592,
+   "client_id": 111,
+   "prix": 214.55,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 593,
+   "client_id": 140,
+   "prix": 117.55,
+   "nom": "Client 140",
+   "ville": "Lyon"
+  },
+  {
+   "id": 594,
+   "client_id": 51,
+   "prix": 197.57,
+   "nom": "Client 051",
+   "ville": "Lille"
+  },
+  {
+   "id": 595,
+   "client_id": 86,
+   "prix": 56.13,
+   "nom": "Client 086",
+   "ville": "Nancy"
+  },
+  {
+   "id": 596,
+   "client_id": 64,
+   "prix": 9.25,
+   "nom": "Client 064",
+   "ville": "Nancy"
+  },
+  {
+   "id": 598,
+   "client_id": 179,
+   "prix": 134.62,
+   "nom": "Client 179",
+   "ville": "Brest"
+  },
+  {
+   "id": 599,
+   "client_id": 22,
+   "prix": 78.29,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 600,
+   "client_id": 68,
+   "prix": 12.5,
+   "nom": "Client 068",
+   "ville": "Pau"
+  },
+  {
+   "id": 602,
+   "client_id": 114,
+   "prix": 133.3,
+   "nom": "Client 114",
+   "ville": "Lyon"
+  },
+  {
+   "id": 603,
+   "client_id": 146,
+   "prix": 212.61,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 604,
+   "client_id": 35,
+   "prix": 47.14,
+   "nom": "Client 035",
+   "ville": "Lille"
+  },
+  {
+   "id": 605,
+   "client_id": 108,
+   "prix": 194.88,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 606,
+   "client_id": 151,
+   "prix": 29.94,
+   "nom": "Client 151",
+   "ville": "Brest"
+  },
+  {
+   "id": 607,
+   "client_id": 78,
+   "prix": 130.64,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 608,
+   "client_id": 72,
+   "prix": 229.97,
+   "nom": "Client 072",
+   "ville": ""
+  },
+  {
+   "id": 609,
+   "client_id": 120,
+   "prix": 114.19,
+   "nom": "Client 120",
+   "ville": "Nancy"
+  },
+  {
+   "id": 613,
+   "client_id": 89,
+   "prix": 154.48,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 614,
+   "client_id": 111,
+   "prix": 230.19,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 615,
+   "client_id": 84,
+   "prix": 144.93,
+   "nom": "Client 084",
+   "ville": "Lyon"
+  },
+  {
+   "id": 616,
+   "client_id": 28,
+   "prix": 184.18,
+   "nom": "Client 028",
+   "ville": "Lyon"
+  },
+  {
+   "id": 617,
+   "client_id": 197,
+   "prix": 232.37,
+   "nom": "Client 197",
+   "ville": "Brest"
+  },
+  {
+   "id": 618,
+   "client_id": 88,
+   "prix": 157.81,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 619,
+   "client_id": 137,
+   "prix": 150.63,
+   "nom": "Client 137",
+   "ville": "Nancy"
+  },
+  {
+   "id": 620,
+   "client_id": 195,
+   "prix": 229.56,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 622,
+   "client_id": 94,
+   "prix": 62.65,
+   "nom": "Client 094",
+   "ville": "Pau"
+  },
+  {
+   "id": 623,
+   "client_id": 108,
+   "prix": 235.63,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 624,
+   "client_id": 197,
+   "prix": 243.85,
+   "nom": "Client 197",
+   "ville": "Brest"
+  },
+  {
+   "id": 625,
+   "client_id": 191,
+   "prix": 21.18,
+   "nom": "Client 191",
+   "ville": "Lyon"
+  },
+  {
+   "id": 626,
+   "client_id": 52,
+   "prix": 114.69,
+   "nom": "Client 052",
+   "ville": "Lille"
+  },
+  {
+   "id": 627,
+   "client_id": 145,
+   "prix": 107.92,
+   "nom": "Client 145",
+   "ville": "Lille"
+  },
+  {
+   "id": 628,
+   "client_id": 76,
+   "prix": 168.52,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 629,
+   "client_id": 188,
+   "prix": 109.89,
+   "nom": "Client 188",
+   "ville": "Lyon"
+  },
+  {
+   "id": 630,
+   "client_id": 178,
+   "prix": 108.53,
+   "nom": "Client 178",
+   "ville": ""
+  },
+  {
+   "id": 631,
+   "client_id": 120,
+   "prix": 39.54,
+   "nom": "Client 120",
+   "ville": "Nancy"
+  },
+  {
+   "id": 632,
+   "client_id": 43,
+   "prix": 170.62,
+   "nom": "Client 043",
+   "ville": ""
+  },
+  {
+   "id": 633,
+   "client_id": 187,
+   "prix": 175.19,
+   "nom": "Client 187",
+   "ville": "Nancy"
+  },
+  {
+   "id": 634,
+   "client_id": 171,
+   "prix": 122.7,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 635,
+   "client_id": 183,
+   "prix": 213.82,
+   "nom": "Client 183",
+   "ville": "Brest"
+  },
+  {
+   "id": 636,
+   "client_id": 58,
+   "prix": 196.91,
+   "nom": "Client 058",
+   "ville": "Brest"
+  },
+  {
+   "id": 637,
+   "client_id": 77,
+   "prix": 122.93,
+   "nom": "Client 077",
+   "ville": "Nancy"
+  },
+  {
+   "id": 638,
+   "client_id": 155,
+   "prix": 75.01,
+   "nom": "Client 155",
+   "ville": "Lille"
+  },
+  {
+   "id": 639,
+   "client_id": 151,
+   "prix": 52,
+   "nom": "Client 151",
+   "ville": "Brest"
+  },
+  {
+   "id": 640,
+   "client_id": 22,
+   "prix": 36.07,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 641,
+   "client_id": 153,
+   "prix": 81.62,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 642,
+   "client_id": 107,
+   "prix": 154.18,
+   "nom": "Client 107",
+   "ville": ""
+  },
+  {
+   "id": 643,
+   "client_id": 41,
+   "prix": 63.69,
+   "nom": "Client 041",
+   "ville": "Pau"
+  },
+  {
+   "id": 644,
+   "client_id": 83,
+   "prix": 6.91,
+   "nom": "Client 083",
+   "ville": "Brest"
+  },
+  {
+   "id": 645,
+   "client_id": 116,
+   "prix": 70.65,
+   "nom": "Client 116",
+   "ville": "Lille"
+  },
+  {
+   "id": 649,
+   "client_id": 22,
+   "prix": 127.77,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 650,
+   "client_id": 109,
+   "prix": 7.5,
+   "nom": "Client 109",
+   "ville": "Pau"
+  },
+  {
+   "id": 651,
+   "client_id": 86,
+   "prix": 109.99,
+   "nom": "Client 086",
+   "ville": "Nancy"
+  },
+  {
+   "id": 652,
+   "client_id": 30,
+   "prix": 138.84,
+   "nom": "Client 030",
+   "ville": "Nancy"
+  },
+  {
+   "id": 653,
+   "client_id": 62,
+   "prix": 173.74,
+   "nom": "Client 062",
+   "ville": ""
+  },
+  {
+   "id": 654,
+   "client_id": 153,
+   "prix": 152.78,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 655,
+   "client_id": 10,
+   "prix": 113.97,
+   "nom": "Client 010",
+   "ville": "Lille"
+  },
+  {
+   "id": 656,
+   "client_id": 161,
+   "prix": 191.24,
+   "nom": "Client 161",
+   "ville": "Pau"
+  },
+  {
+   "id": 657,
+   "client_id": 60,
+   "prix": 115.63,
+   "nom": "Client 060",
+   "ville": "Pau"
+  },
+  {
+   "id": 658,
+   "client_id": 146,
+   "prix": 35.53,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 660,
+   "client_id": 31,
+   "prix": 56.69,
+   "nom": "Client 031",
+   "ville": "Brest"
+  },
+  {
+   "id": 661,
+   "client_id": 52,
+   "prix": 215.89,
+   "nom": "Client 052",
+   "ville": "Lille"
+  },
+  {
+   "id": 662,
+   "client_id": 59,
+   "prix": 123.85,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 663,
+   "client_id": 59,
+   "prix": 202.56,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 664,
+   "client_id": 11,
+   "prix": 17.36,
+   "nom": "Client 011",
+   "ville": "Lille"
+  },
+  {
+   "id": 668,
+   "client_id": 95,
+   "prix": 11.51,
+   "nom": "Client 095",
+   "ville": "Pau"
+  },
+  {
+   "id": 669,
+   "client_id": 52,
+   "prix": 95.1,
+   "nom": "Client 052",
+   "ville": "Lille"
+  },
+  {
+   "id": 670,
+   "client_id": 175,
+   "prix": 94.89,
+   "nom": "Client 175",
+   "ville": "Lille"
+  },
+  {
+   "id": 671,
+   "client_id": 142,
+   "prix": 189,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 672,
+   "client_id": 176,
+   "prix": 115.92,
+   "nom": "Client 176",
+   "ville": "Nancy"
+  },
+  {
+   "id": 673,
+   "client_id": 180,
+   "prix": 201.02,
+   "nom": "Client 180",
+   "ville": "Lille"
+  },
+  {
+   "id": 674,
+   "client_id": 194,
+   "prix": 104.96,
+   "nom": "Client 194",
+   "ville": "Nancy"
+  },
+  {
+   "id": 675,
+   "client_id": 38,
+   "prix": 221.56,
+   "nom": "Client 038",
+   "ville": ""
+  },
+  {
+   "id": 676,
+   "client_id": 117,
+   "prix": 89.7,
+   "nom": "Client 117",
+   "ville": "Nancy"
+  },
+  {
+   "id": 677,
+   "client_id": 150,
+   "prix": 8.67,
+   "nom": "Client 150",
+   "ville": "Nancy"
+  },
+  {
+   "id": 678,
+   "client_id": 9,
+   "prix": 35.11,
+   "nom": "Client 009",
+   "ville": "Lille"
+  },
+  {
+   "id": 679,
+   "client_id": 165,
+   "prix": 160.27,
+   "nom": "Client 165",
+   "ville": "Pau"
+  },
+  {
+   "id": 681,
+   "client_id": 151,
+   "prix": 76.74,
+   "nom": "Client 151",
+   "ville": "Brest"
+  },
+  {
+   "id": 682,
+   "client_id": 63,
+   "prix": 182.1,
+   "nom": "Client 063",
+   "ville": "Pau"
+  },
+  {
+   "id": 683,
+   "client_id": 166,
+   "prix": 183.92,
+   "nom": "Client 166",
+   "ville": ""
+  },
+  {
+   "id": 684,
+   "client_id": 160,
+   "prix": 236.42,
+   "nom": "Client 160",
+   "ville": "Nancy"
+  },
+  {
+   "id": 685,
+   "client_id": 57,
+   "prix": 42.7,
+   "nom": "Client 057",
+   "ville": "Pau"
+  },
+  {
+   "id": 686,
+   "client_id": 145,
+   "prix": 141.38,
+   "nom": "Client 145",
+   "ville": "Lille"
+  },
+  {
+   "id": 687,
+   "client_id": 51,
+   "prix": 40.88,
+   "nom": "Client 051",
+   "ville": "Lille"
+  },
+  {
+   "id": 688,
+   "client_id": 28,
+   "prix": 37.04,
+   "nom": "Client 028",
+   "ville": "Lyon"
+  },
+  {
+   "id": 689,
+   "client_id": 8,
+   "prix": 122.51,
+   "nom": "Client 008",
+   "ville": "Brest"
+  },
+  {
+   "id": 690,
+   "client_id": 167,
+   "prix": 38.03,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 691,
+   "client_id": 5,
+   "prix": 161.11,
+   "nom": "Client 005",
+   "ville": "Brest"
+  },
+  {
+   "id": 692,
+   "client_id": 98,
+   "prix": 249.22,
+   "nom": "Client 098",
+   "ville": "Pau"
+  },
+  {
+   "id": 693,
+   "client_id": 124,
+   "prix": 24.47,
+   "nom": "Client 124",
+   "ville": ""
+  },
+  {
+   "id": 694,
+   "client_id": 56,
+   "prix": 40,
+   "nom": "Client 056",
+   "ville": "Brest"
+  },
+  {
+   "id": 695,
+   "client_id": 5,
+   "prix": 178.81,
+   "nom": "Client 005",
+   "ville": "Brest"
+  },
+  {
+   "id": 696,
+   "client_id": 154,
+   "prix": 111.92,
+   "nom": "Client 154",
+   "ville": ""
+  },
+  {
+   "id": 697,
+   "client_id": 88,
+   "prix": 205.55,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 698,
+   "client_id": 115,
+   "prix": 68.32,
+   "nom": "Client 115",
+   "ville": "Nancy"
+  },
+  {
+   "id": 699,
+   "client_id": 50,
+   "prix": 169.9,
+   "nom": "Client 050",
+   "ville": "Brest"
+  },
+  {
+   "id": 700,
+   "client_id": 27,
+   "prix": 10.25,
+   "nom": "Client 027",
+   "ville": "Lyon"
+  },
+  {
+   "id": 701,
+   "client_id": 162,
+   "prix": 29.39,
+   "nom": "Client 162",
+   "ville": "Nancy"
+  },
+  {
+   "id": 702,
+   "client_id": 181,
+   "prix": 67.81,
+   "nom": "Client 181",
+   "ville": "Brest"
+  },
+  {
+   "id": 703,
+   "client_id": 188,
+   "prix": 93.48,
+   "nom": "Client 188",
+   "ville": "Lyon"
+  },
+  {
+   "id": 705,
+   "client_id": 14,
+   "prix": 14.63,
+   "nom": "Client 014",
+   "ville": "Brest"
+  },
+  {
+   "id": 706,
+   "client_id": 120,
+   "prix": 71.17,
+   "nom": "Client 120",
+   "ville": "Nancy"
+  },
+  {
+   "id": 707,
+   "client_id": 185,
+   "prix": 96.05,
+   "nom": "Client 185",
+   "ville": "Brest"
+  },
+  {
+   "id": 708,
+   "client_id": 81,
+   "prix": 199.57,
+   "nom": "Client 081",
+   "ville": "Brest"
+  },
+  {
+   "id": 709,
+   "client_id": 20,
+   "prix": 196.63,
+   "nom": "Client 020",
+   "ville": "Lille"
+  },
+  {
+   "id": 710,
+   "client_id": 171,
+   "prix": 64.18,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 711,
+   "client_id": 23,
+   "prix": 60.28,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 712,
+   "client_id": 150,
+   "prix": 127.36,
+   "nom": "Client 150",
+   "ville": "Nancy"
+  },
+  {
+   "id": 713,
+   "client_id": 144,
+   "prix": 202.27,
+   "nom": "Client 144",
+   "ville": "Brest"
+  },
+  {
+   "id": 714,
+   "client_id": 107,
+   "prix": 231.65,
+   "nom": "Client 107",
+   "ville": ""
+  },
+  {
+   "id": 715,
+   "client_id": 141,
+   "prix": 111.97,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 716,
+   "client_id": 173,
+   "prix": 218.05,
+   "nom": "Client 173",
+   "ville": "Lille"
+  },
+  {
+   "id": 717,
+   "client_id": 78,
+   "prix": 29.76,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 718,
+   "client_id": 41,
+   "prix": 14.27,
+   "nom": "Client 041",
+   "ville": "Pau"
+  },
+  {
+   "id": 719,
+   "client_id": 191,
+   "prix": 138.89,
+   "nom": "Client 191",
+   "ville": "Lyon"
+  },
+  {
+   "id": 720,
+   "client_id": 125,
+   "prix": 22.68,
+   "nom": "Client 125",
+   "ville": "Lyon"
+  },
+  {
+   "id": 722,
+   "client_id": 159,
+   "prix": 227.31,
+   "nom": "Client 159",
+   "ville": "Lille"
+  },
+  {
+   "id": 724,
+   "client_id": 166,
+   "prix": 203.15,
+   "nom": "Client 166",
+   "ville": ""
+  },
+  {
+   "id": 725,
+   "client_id": 59,
+   "prix": 5.18,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 726,
+   "client_id": 87,
+   "prix": 179.48,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 727,
+   "client_id": 97,
+   "prix": 84.27,
+   "nom": "Client 097",
+   "ville": "Nancy"
+  },
+  {
+   "id": 728,
+   "client_id": 111,
+   "prix": 209.62,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 729,
+   "client_id": 141,
+   "prix": 83.03,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 730,
+   "client_id": 40,
+   "prix": 32.24,
+   "nom": "Client 040",
+   "ville": ""
+  },
+  {
+   "id": 731,
+   "client_id": 41,
+   "prix": 1.01,
+   "nom": "Client 041",
+   "ville": "Pau"
+  },
+  {
+   "id": 732,
+   "client_id": 22,
+   "prix": 78.92,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 733,
+   "client_id": 117,
+   "prix": 112.95,
+   "nom": "Client 117",
+   "ville": "Nancy"
+  },
+  {
+   "id": 735,
+   "client_id": 27,
+   "prix": 213.77,
+   "nom": "Client 027",
+   "ville": "Lyon"
+  },
+  {
+   "id": 736,
+   "client_id": 37,
+   "prix": 171.77,
+   "nom": "Client 037",
+   "ville": ""
+  },
+  {
+   "id": 737,
+   "client_id": 145,
+   "prix": 29.37,
+   "nom": "Client 145",
+   "ville": "Lille"
+  },
+  {
+   "id": 738,
+   "client_id": 23,
+   "prix": 124.8,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 739,
+   "client_id": 173,
+   "prix": 38.23,
+   "nom": "Client 173",
+   "ville": "Lille"
+  },
+  {
+   "id": 740,
+   "client_id": 108,
+   "prix": 69.76,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 741,
+   "client_id": 123,
+   "prix": 172.67,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 742,
+   "client_id": 91,
+   "prix": 235.42,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 743,
+   "client_id": 20,
+   "prix": 48.41,
+   "nom": "Client 020",
+   "ville": "Lille"
+  },
+  {
+   "id": 744,
+   "client_id": 36,
+   "prix": 106.86,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 745,
+   "client_id": 95,
+   "prix": 210.14,
+   "nom": "Client 095",
+   "ville": "Pau"
+  },
+  {
+   "id": 747,
+   "client_id": 129,
+   "prix": 232.67,
+   "nom": "Client 129",
+   "ville": "Lyon"
+  },
+  {
+   "id": 748,
+   "client_id": 65,
+   "prix": 136.82,
+   "nom": "Client 065",
+   "ville": "Lille"
+  },
+  {
+   "id": 749,
+   "client_id": 133,
+   "prix": 173.97,
+   "nom": "Client 133",
+   "ville": "Nancy"
+  },
+  {
+   "id": 750,
+   "client_id": 108,
+   "prix": 9.75,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 751,
+   "client_id": 51,
+   "prix": 134.1,
+   "nom": "Client 051",
+   "ville": "Lille"
+  },
+  {
+   "id": 752,
+   "client_id": 12,
+   "prix": 161.48,
+   "nom": "Client 012",
+   "ville": "Lyon"
+  },
+  {
+   "id": 753,
+   "client_id": 123,
+   "prix": 79.9,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 755,
+   "client_id": 64,
+   "prix": 212.1,
+   "nom": "Client 064",
+   "ville": "Nancy"
+  },
+  {
+   "id": 756,
+   "client_id": 59,
+   "prix": 102.25,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 758,
+   "client_id": 105,
+   "prix": 112.44,
+   "nom": "Client 105",
+   "ville": ""
+  },
+  {
+   "id": 759,
+   "client_id": 200,
+   "prix": 167.51,
+   "nom": "Client 200",
+   "ville": ""
+  },
+  {
+   "id": 762,
+   "client_id": 13,
+   "prix": 54.72,
+   "nom": "Client 013",
+   "ville": "Pau"
+  },
+  {
+   "id": 763,
+   "client_id": 108,
+   "prix": 50.87,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 764,
+   "client_id": 20,
+   "prix": 157.1,
+   "nom": "Client 020",
+   "ville": "Lille"
+  },
+  {
+   "id": 765,
+   "client_id": 3,
+   "prix": 34.11,
+   "nom": "Client 003",
+   "ville": "Brest"
+  },
+  {
+   "id": 766,
+   "client_id": 119,
+   "prix": 37.84,
+   "nom": "Client 119",
+   "ville": "Brest"
+  },
+  {
+   "id": 767,
+   "client_id": 44,
+   "prix": 47.12,
+   "nom": "Client 044",
+   "ville": "Pau"
+  },
+  {
+   "id": 769,
+   "client_id": 77,
+   "prix": 218.67,
+   "nom": "Client 077",
+   "ville": "Nancy"
+  },
+  {
+   "id": 770,
+   "client_id": 104,
+   "prix": 111.99,
+   "nom": "Client 104",
+   "ville": "Lille"
+  },
+  {
+   "id": 771,
+   "client_id": 6,
+   "prix": 89.07,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 772,
+   "client_id": 70,
+   "prix": 222.11,
+   "nom": "Client 070",
+   "ville": "Pau"
+  },
+  {
+   "id": 773,
+   "client_id": 27,
+   "prix": 178.44,
+   "nom": "Client 027",
+   "ville": "Lyon"
+  },
+  {
+   "id": 774,
+   "client_id": 157,
+   "prix": 244.6,
+   "nom": "Client 157",
+   "ville": "Lyon"
+  },
+  {
+   "id": 775,
+   "client_id": 89,
+   "prix": 85.95,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 776,
+   "client_id": 87,
+   "prix": 206.72,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 777,
+   "client_id": 180,
+   "prix": 64.63,
+   "nom": "Client 180",
+   "ville": "Lille"
+  },
+  {
+   "id": 778,
+   "client_id": 11,
+   "prix": 157.09,
+   "nom": "Client 011",
+   "ville": "Lille"
+  },
+  {
+   "id": 779,
+   "client_id": 191,
+   "prix": 31.37,
+   "nom": "Client 191",
+   "ville": "Lyon"
+  },
+  {
+   "id": 780,
+   "client_id": 138,
+   "prix": 82.79,
+   "nom": "Client 138",
+   "ville": "Pau"
+  },
+  {
+   "id": 781,
+   "client_id": 15,
+   "prix": 159.14,
+   "nom": "Client 015",
+   "ville": "Lille"
+  },
+  {
+   "id": 782,
+   "client_id": 132,
+   "prix": 223.14,
+   "nom": "Client 132",
+   "ville": "Pau"
+  },
+  {
+   "id": 783,
+   "client_id": 3,
+   "prix": 210.23,
+   "nom": "Client 003",
+   "ville": "Brest"
+  },
+  {
+   "id": 784,
+   "client_id": 101,
+   "prix": 153.74,
+   "nom": "Client 101",
+   "ville": "Pau"
+  },
+  {
+   "id": 785,
+   "client_id": 76,
+   "prix": 152.45,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 786,
+   "client_id": 112,
+   "prix": 225.27,
+   "nom": "Client 112",
+   "ville": "Nancy"
+  },
+  {
+   "id": 787,
+   "client_id": 108,
+   "prix": 117.06,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 788,
+   "client_id": 143,
+   "prix": 214.66,
+   "nom": "Client 143",
+   "ville": "Pau"
+  },
+  {
+   "id": 789,
+   "client_id": 10,
+   "prix": 120.61,
+   "nom": "Client 010",
+   "ville": "Lille"
+  },
+  {
+   "id": 790,
+   "client_id": 119,
+   "prix": 123.69,
+   "nom": "Client 119",
+   "ville": "Brest"
+  },
+  {
+   "id": 791,
+   "client_id": 119,
+   "prix": 67.72,
+   "nom": "Client 119",
+   "ville": "Brest"
+  },
+  {
+   "id": 792,
+   "client_id": 118,
+   "prix": 62.02,
+   "nom": "Client 118",
+   "ville": "Lille"
+  },
+  {
+   "id": 793,
+   "client_id": 47,
+   "prix": 86.84,
+   "nom": "Client 047",
+   "ville": "Brest"
+  },
+  {
+   "id": 794,
+   "client_id": 64,
+   "prix": 69.88,
+   "nom": "Client 064",
+   "ville": "Nancy"
+  },
+  {
+   "id": 795,
+   "client_id": 135,
+   "prix": 10.75,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 796,
+   "client_id": 73,
+   "prix": 77.12,
+   "nom": "Client 073",
+   "ville": ""
+  },
+  {
+   "id": 797,
+   "client_id": 114,
+   "prix": 224.09,
+   "nom": "Client 114",
+   "ville": "Lyon"
+  },
+  {
+   "id": 799,
+   "client_id": 42,
+   "prix": 51.32,
+   "nom": "Client 042",
+   "ville": "Nancy"
+  },
+  {
+   "id": 800,
+   "client_id": 197,
+   "prix": 12.5,
+   "nom": "Client 197",
+   "ville": "Brest"
+  },
+  {
+   "id": 802,
+   "client_id": 114,
+   "prix": 178.32,
+   "nom": "Client 114",
+   "ville": "Lyon"
+  },
+  {
+   "id": 803,
+   "client_id": 100,
+   "prix": 123.02,
+   "nom": "Client 100",
+   "ville": "Nancy"
+  },
+  {
+   "id": 804,
+   "client_id": 59,
+   "prix": 39.75,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 805,
+   "client_id": 7,
+   "prix": 54.83,
+   "nom": "Client 007",
+   "ville": ""
+  },
+  {
+   "id": 806,
+   "client_id": 89,
+   "prix": 26.79,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 807,
+   "client_id": 70,
+   "prix": 187.46,
+   "nom": "Client 070",
+   "ville": "Pau"
+  },
+  {
+   "id": 808,
+   "client_id": 97,
+   "prix": 62.82,
+   "nom": "Client 097",
+   "ville": "Nancy"
+  },
+  {
+   "id": 809,
+   "client_id": 179,
+   "prix": 47.73,
+   "nom": "Client 179",
+   "ville": "Brest"
+  },
+  {
+   "id": 810,
+   "client_id": 78,
+   "prix": 206.25,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 811,
+   "client_id": 96,
+   "prix": 188.21,
+   "nom": "Client 096",
+   "ville": "Pau"
+  },
+  {
+   "id": 812,
+   "client_id": 139,
+   "prix": 148.48,
+   "nom": "Client 139",
+   "ville": "Brest"
+  },
+  {
+   "id": 813,
+   "client_id": 197,
+   "prix": 18.64,
+   "nom": "Client 197",
+   "ville": "Brest"
+  },
+  {
+   "id": 814,
+   "client_id": 143,
+   "prix": 22.68,
+   "nom": "Client 143",
+   "ville": "Pau"
+  },
+  {
+   "id": 815,
+   "client_id": 136,
+   "prix": 232.05,
+   "nom": "Client 136",
+   "ville": ""
+  },
+  {
+   "id": 816,
+   "client_id": 128,
+   "prix": 246.96,
+   "nom": "Client 128",
+   "ville": "Lyon"
+  },
+  {
+   "id": 817,
+   "client_id": 98,
+   "prix": 22.98,
+   "nom": "Client 098",
+   "ville": "Pau"
+  },
+  {
+   "id": 818,
+   "client_id": 9,
+   "prix": 193.25,
+   "nom": "Client 009",
+   "ville": "Lille"
+  },
+  {
+   "id": 819,
+   "client_id": 186,
+   "prix": 249.48,
+   "nom": "Client 186",
+   "ville": "Brest"
+  },
+  {
+   "id": 820,
+   "client_id": 163,
+   "prix": 69.47,
+   "nom": "Client 163",
+   "ville": "Pau"
+  },
+  {
+   "id": 821,
+   "client_id": 154,
+   "prix": 184.82,
+   "nom": "Client 154",
+   "ville": ""
+  },
+  {
+   "id": 822,
+   "client_id": 6,
+   "prix": 231.24,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 823,
+   "client_id": 67,
+   "prix": 227.05,
+   "nom": "Client 067",
+   "ville": "Brest"
+  },
+  {
+   "id": 824,
+   "client_id": 29,
+   "prix": 123.32,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 825,
+   "client_id": 60,
+   "prix": 156.87,
+   "nom": "Client 060",
+   "ville": "Pau"
+  },
+  {
+   "id": 826,
+   "client_id": 94,
+   "prix": 183.08,
+   "nom": "Client 094",
+   "ville": "Pau"
+  },
+  {
+   "id": 827,
+   "client_id": 99,
+   "prix": 158.51,
+   "nom": "Client 099",
+   "ville": "Nancy"
+  },
+  {
+   "id": 828,
+   "client_id": 4,
+   "prix": 249.58,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 829,
+   "client_id": 27,
+   "prix": 186.06,
+   "nom": "Client 027",
+   "ville": "Lyon"
+  },
+  {
+   "id": 830,
+   "client_id": 78,
+   "prix": 233.28,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 831,
+   "client_id": 53,
+   "prix": 196.33,
+   "nom": "Client 053",
+   "ville": "Pau"
+  },
+  {
+   "id": 832,
+   "client_id": 78,
+   "prix": 128.47,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 833,
+   "client_id": 98,
+   "prix": 244.07,
+   "nom": "Client 098",
+   "ville": "Pau"
+  },
+  {
+   "id": 834,
+   "client_id": 94,
+   "prix": 192.27,
+   "nom": "Client 094",
+   "ville": "Pau"
+  },
+  {
+   "id": 835,
+   "client_id": 127,
+   "prix": 140.54,
+   "nom": "Client 127",
+   "ville": "Brest"
+  },
+  {
+   "id": 836,
+   "client_id": 94,
+   "prix": 160.15,
+   "nom": "Client 094",
+   "ville": "Pau"
+  },
+  {
+   "id": 837,
+   "client_id": 54,
+   "prix": 128.29,
+   "nom": "Client 054",
+   "ville": ""
+  },
+  {
+   "id": 840,
+   "client_id": 44,
+   "prix": 129.93,
+   "nom": "Client 044",
+   "ville": "Pau"
+  },
+  {
+   "id": 841,
+   "client_id": 6,
+   "prix": 21.93,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 844,
+   "client_id": 188,
+   "prix": 205.24,
+   "nom": "Client 188",
+   "ville": "Lyon"
+  },
+  {
+   "id": 847,
+   "client_id": 159,
+   "prix": 98.34,
+   "nom": "Client 159",
+   "ville": "Lille"
+  },
+  {
+   "id": 848,
+   "client_id": 171,
+   "prix": 84.17,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 849,
+   "client_id": 84,
+   "prix": 20.46,
+   "nom": "Client 084",
+   "ville": "Lyon"
+  },
+  {
+   "id": 850,
+   "client_id": 55,
+   "prix": 7.5,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 851,
+   "client_id": 147,
+   "prix": 89.07,
+   "nom": "Client 147",
+   "ville": "Nancy"
+  },
+  {
+   "id": 852,
+   "client_id": 103,
+   "prix": 146.35,
+   "nom": "Client 103",
+   "ville": "Lyon"
+  },
+  {
+   "id": 853,
+   "client_id": 119,
+   "prix": 127.62,
+   "nom": "Client 119",
+   "ville": "Brest"
+  },
+  {
+   "id": 854,
+   "client_id": 36,
+   "prix": 42.57,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 855,
+   "client_id": 141,
+   "prix": 11.81,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 856,
+   "client_id": 107,
+   "prix": 38.94,
+   "nom": "Client 107",
+   "ville": ""
+  },
+  {
+   "id": 857,
+   "client_id": 196,
+   "prix": 153.14,
+   "nom": "Client 196",
+   "ville": "Brest"
+  },
+  {
+   "id": 858,
+   "client_id": 34,
+   "prix": 81.82,
+   "nom": "Client 034",
+   "ville": "Lyon"
+  },
+  {
+   "id": 859,
+   "client_id": 167,
+   "prix": 150.25,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 860,
+   "client_id": 55,
+   "prix": 247.38,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 861,
+   "client_id": 153,
+   "prix": 228.08,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 862,
+   "client_id": 166,
+   "prix": 89.01,
+   "nom": "Client 166",
+   "ville": ""
+  },
+  {
+   "id": 863,
+   "client_id": 146,
+   "prix": 249.38,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 864,
+   "client_id": 183,
+   "prix": 135.23,
+   "nom": "Client 183",
+   "ville": "Brest"
+  },
+  {
+   "id": 865,
+   "client_id": 16,
+   "prix": 114.58,
+   "nom": "Client 016",
+   "ville": "Lyon"
+  },
+  {
+   "id": 866,
+   "client_id": 175,
+   "prix": 201.65,
+   "nom": "Client 175",
+   "ville": "Lille"
+  },
+  {
+   "id": 867,
+   "client_id": 134,
+   "prix": 72.18,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 868,
+   "client_id": 153,
+   "prix": 75.05,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 869,
+   "client_id": 122,
+   "prix": 75.03,
+   "nom": "Client 122",
+   "ville": "Pau"
+  },
+  {
+   "id": 870,
+   "client_id": 42,
+   "prix": 248.07,
+   "nom": "Client 042",
+   "ville": "Nancy"
+  },
+  {
+   "id": 871,
+   "client_id": 150,
+   "prix": 245.37,
+   "nom": "Client 150",
+   "ville": "Nancy"
+  },
+  {
+   "id": 872,
+   "client_id": 20,
+   "prix": 36.68,
+   "nom": "Client 020",
+   "ville": "Lille"
+  },
+  {
+   "id": 873,
+   "client_id": 135,
+   "prix": 191.14,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 874,
+   "client_id": 23,
+   "prix": 40.53,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 875,
+   "client_id": 122,
+   "prix": 169.3,
+   "nom": "Client 122",
+   "ville": "Pau"
+  },
+  {
+   "id": 877,
+   "client_id": 118,
+   "prix": 60.3,
+   "nom": "Client 118",
+   "ville": "Lille"
+  },
+  {
+   "id": 879,
+   "client_id": 69,
+   "prix": 194.69,
+   "nom": "Client 069",
+   "ville": "Lille"
+  },
+  {
+   "id": 881,
+   "client_id": 108,
+   "prix": 27.95,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 882,
+   "client_id": 33,
+   "prix": 81.29,
+   "nom": "Client 033",
+   "ville": "Lille"
+  },
+  {
+   "id": 883,
+   "client_id": 163,
+   "prix": 101.74,
+   "nom": "Client 163",
+   "ville": "Pau"
+  },
+  {
+   "id": 884,
+   "client_id": 85,
+   "prix": 21.3,
+   "nom": "Client 085",
+   "ville": "Nancy"
+  },
+  {
+   "id": 885,
+   "client_id": 178,
+   "prix": 58.22,
+   "nom": "Client 178",
+   "ville": ""
+  },
+  {
+   "id": 886,
+   "client_id": 191,
+   "prix": 56.83,
+   "nom": "Client 191",
+   "ville": "Lyon"
+  },
+  {
+   "id": 887,
+   "client_id": 38,
+   "prix": 206.56,
+   "nom": "Client 038",
+   "ville": ""
+  },
+  {
+   "id": 888,
+   "client_id": 12,
+   "prix": 67.97,
+   "nom": "Client 012",
+   "ville": "Lyon"
+  },
+  {
+   "id": 890,
+   "client_id": 149,
+   "prix": 58.57,
+   "nom": "Client 149",
+   "ville": "Brest"
+  },
+  {
+   "id": 891,
+   "client_id": 159,
+   "prix": 187.46,
+   "nom": "Client 159",
+   "ville": "Lille"
+  },
+  {
+   "id": 892,
+   "client_id": 70,
+   "prix": 104.22,
+   "nom": "Client 070",
+   "ville": "Pau"
+  },
+  {
+   "id": 893,
+   "client_id": 28,
+   "prix": 151.84,
+   "nom": "Client 028",
+   "ville": "Lyon"
+  },
+  {
+   "id": 895,
+   "client_id": 92,
+   "prix": 87.89,
+   "nom": "Client 092",
+   "ville": "Nancy"
+  },
+  {
+   "id": 896,
+   "client_id": 27,
+   "prix": 144.83,
+   "nom": "Client 027",
+   "ville": "Lyon"
+  },
+  {
+   "id": 897,
+   "client_id": 44,
+   "prix": 128.89,
+   "nom": "Client 044",
+   "ville": "Pau"
+  },
+  {
+   "id": 899,
+   "client_id": 188,
+   "prix": 129.54,
+   "nom": "Client 188",
+   "ville": "Lyon"
+  },
+  {
+   "id": 901,
+   "client_id": 122,
+   "prix": 78.1,
+   "nom": "Client 122",
+   "ville": "Pau"
+  },
+  {
+   "id": 902,
+   "client_id": 137,
+   "prix": 46.91,
+   "nom": "Client 137",
+   "ville": "Nancy"
+  },
+  {
+   "id": 903,
+   "client_id": 10,
+   "prix": 244.26,
+   "nom": "Client 010",
+   "ville": "Lille"
+  },
+  {
+   "id": 904,
+   "client_id": 176,
+   "prix": 62.38,
+   "nom": "Client 176",
+   "ville": "Nancy"
+  },
+  {
+   "id": 905,
+   "client_id": 44,
+   "prix": 228.55,
+   "nom": "Client 044",
+   "ville": "Pau"
+  },
+  {
+   "id": 907,
+   "client_id": 160,
+   "prix": 6.55,
+   "nom": "Client 160",
+   "ville": "Nancy"
+  },
+  {
+   "id": 908,
+   "client_id": 103,
+   "prix": 55.29,
+   "nom": "Client 103",
+   "ville": "Lyon"
+  },
+  {
+   "id": 909,
+   "client_id": 115,
+   "prix": 162.24,
+   "nom": "Client 115",
+   "ville": "Nancy"
+  },
+  {
+   "id": 910,
+   "client_id": 173,
+   "prix": 246.4,
+   "nom": "Client 173",
+   "ville": "Lille"
+  },
+  {
+   "id": 911,
+   "client_id": 75,
+   "prix": 178.92,
+   "nom": "Client 075",
+   "ville": ""
+  },
+  {
+   "id": 912,
+   "client_id": 143,
+   "prix": 161.77,
+   "nom": "Client 143",
+   "ville": "Pau"
+  },
+  {
+   "id": 913,
+   "client_id": 108,
+   "prix": 7.38,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 914,
+   "client_id": 171,
+   "prix": 246.46,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 915,
+   "client_id": 193,
+   "prix": 52.94,
+   "nom": "Client 193",
+   "ville": "Lyon"
+  },
+  {
+   "id": 916,
+   "client_id": 172,
+   "prix": 148.44,
+   "nom": "Client 172",
+   "ville": "Pau"
+  },
+  {
+   "id": 917,
+   "client_id": 150,
+   "prix": 94.73,
+   "nom": "Client 150",
+   "ville": "Nancy"
+  },
+  {
+   "id": 920,
+   "client_id": 172,
+   "prix": 236.5,
+   "nom": "Client 172",
+   "ville": "Pau"
+  },
+  {
+   "id": 921,
+   "client_id": 77,
+   "prix": 153.19,
+   "nom": "Client 077",
+   "ville": "Nancy"
+  },
+  {
+   "id": 922,
+   "client_id": 96,
+   "prix": 194.05,
+   "nom": "Client 096",
+   "ville": "Pau"
+  },
+  {
+   "id": 923,
+   "client_id": 151,
+   "prix": 176.81,
+   "nom": "Client 151",
+   "ville": "Brest"
+  },
+  {
+   "id": 924,
+   "client_id": 111,
+   "prix": 31.1,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 925,
+   "client_id": 130,
+   "prix": 140.2,
+   "nom": "Client 130",
+   "ville": "Brest"
+  },
+  {
+   "id": 926,
+   "client_id": 194,
+   "prix": 175.84,
+   "nom": "Client 194",
+   "ville": "Nancy"
+  },
+  {
+   "id": 927,
+   "client_id": 8,
+   "prix": 98.29,
+   "nom": "Client 008",
+   "ville": "Brest"
+  },
+  {
+   "id": 928,
+   "client_id": 51,
+   "prix": 78.39,
+   "nom": "Client 051",
+   "ville": "Lille"
+  },
+  {
+   "id": 929,
+   "client_id": 140,
+   "prix": 14.32,
+   "nom": "Client 140",
+   "ville": "Lyon"
+  },
+  {
+   "id": 930,
+   "client_id": 100,
+   "prix": 84.45,
+   "nom": "Client 100",
+   "ville": "Nancy"
+  },
+  {
+   "id": 931,
+   "client_id": 147,
+   "prix": 235.1,
+   "nom": "Client 147",
+   "ville": "Nancy"
+  },
+  {
+   "id": 932,
+   "client_id": 154,
+   "prix": 144.83,
+   "nom": "Client 154",
+   "ville": ""
+  },
+  {
+   "id": 933,
+   "client_id": 195,
+   "prix": 30.61,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 936,
+   "client_id": 15,
+   "prix": 115.03,
+   "nom": "Client 015",
+   "ville": "Lille"
+  },
+  {
+   "id": 937,
+   "client_id": 134,
+   "prix": 131.2,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 939,
+   "client_id": 30,
+   "prix": 247.88,
+   "nom": "Client 030",
+   "ville": "Nancy"
+  },
+  {
+   "id": 940,
+   "client_id": 132,
+   "prix": 222.13,
+   "nom": "Client 132",
+   "ville": "Pau"
+  },
+  {
+   "id": 941,
+   "client_id": 108,
+   "prix": 164.17,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 942,
+   "client_id": 37,
+   "prix": 239.36,
+   "nom": "Client 037",
+   "ville": ""
+  },
+  {
+   "id": 943,
+   "client_id": 76,
+   "prix": 171.4,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 944,
+   "client_id": 122,
+   "prix": 96.69,
+   "nom": "Client 122",
+   "ville": "Pau"
+  },
+  {
+   "id": 946,
+   "client_id": 68,
+   "prix": 156.05,
+   "nom": "Client 068",
+   "ville": "Pau"
+  },
+  {
+   "id": 947,
+   "client_id": 26,
+   "prix": 70.41,
+   "nom": "Client 026",
+   "ville": "Brest"
+  },
+  {
+   "id": 948,
+   "client_id": 59,
+   "prix": 115.55,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 949,
+   "client_id": 6,
+   "prix": 108.26,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 950,
+   "client_id": 191,
+   "prix": 9.75,
+   "nom": "Client 191",
+   "ville": "Lyon"
+  },
+  {
+   "id": 951,
+   "client_id": 113,
+   "prix": 0.93,
+   "nom": "Client 113",
+   "ville": "Lille"
+  },
+  {
+   "id": 952,
+   "client_id": 123,
+   "prix": 96.7,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 953,
+   "client_id": 4,
+   "prix": 51.36,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 954,
+   "client_id": 39,
+   "prix": 176.06,
+   "nom": "Client 039",
+   "ville": "Nancy"
+  },
+  {
+   "id": 955,
+   "client_id": 138,
+   "prix": 120.32,
+   "nom": "Client 138",
+   "ville": "Pau"
+  },
+  {
+   "id": 957,
+   "client_id": 140,
+   "prix": 78.88,
+   "nom": "Client 140",
+   "ville": "Lyon"
+  },
+  {
+   "id": 958,
+   "client_id": 149,
+   "prix": 3.3,
+   "nom": "Client 149",
+   "ville": "Brest"
+  },
+  {
+   "id": 959,
+   "client_id": 18,
+   "prix": 168.39,
+   "nom": "Client 018",
+   "ville": "Lille"
+  },
+  {
+   "id": 960,
+   "client_id": 162,
+   "prix": 207.69,
+   "nom": "Client 162",
+   "ville": "Nancy"
+  },
+  {
+   "id": 961,
+   "client_id": 48,
+   "prix": 247.56,
+   "nom": "Client 048",
+   "ville": "Lyon"
+  },
+  {
+   "id": 962,
+   "client_id": 184,
+   "prix": 103.73,
+   "nom": "Client 184",
+   "ville": "Lyon"
+  },
+  {
+   "id": 964,
+   "client_id": 53,
+   "prix": 186.73,
+   "nom": "Client 053",
+   "ville": "Pau"
+  },
+  {
+   "id": 965,
+   "client_id": 22,
+   "prix": 98,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 966,
+   "client_id": 160,
+   "prix": 204.28,
+   "nom": "Client 160",
+   "ville": "Nancy"
+  },
+  {
+   "id": 967,
+   "client_id": 157,
+   "prix": 69.57,
+   "nom": "Client 157",
+   "ville": "Lyon"
+  },
+  {
+   "id": 968,
+   "client_id": 122,
+   "prix": 165.69,
+   "nom": "Client 122",
+   "ville": "Pau"
+  },
+  {
+   "id": 969,
+   "client_id": 87,
+   "prix": 235.12,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 970,
+   "client_id": 50,
+   "prix": 48.83,
+   "nom": "Client 050",
+   "ville": "Brest"
+  },
+  {
+   "id": 971,
+   "client_id": 43,
+   "prix": 209.48,
+   "nom": "Client 043",
+   "ville": ""
+  },
+  {
+   "id": 972,
+   "client_id": 29,
+   "prix": 41.43,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 973,
+   "client_id": 68,
+   "prix": 69.86,
+   "nom": "Client 068",
+   "ville": "Pau"
+  },
+  {
+   "id": 974,
+   "client_id": 113,
+   "prix": 145.93,
+   "nom": "Client 113",
+   "ville": "Lille"
+  },
+  {
+   "id": 975,
+   "client_id": 53,
+   "prix": 76.4,
+   "nom": "Client 053",
+   "ville": "Pau"
+  },
+  {
+   "id": 976,
+   "client_id": 141,
+   "prix": 195.1,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 977,
+   "client_id": 196,
+   "prix": 182.18,
+   "nom": "Client 196",
+   "ville": "Brest"
+  },
+  {
+   "id": 978,
+   "client_id": 139,
+   "prix": 221.5,
+   "nom": "Client 139",
+   "ville": "Brest"
+  },
+  {
+   "id": 979,
+   "client_id": 75,
+   "prix": 30.35,
+   "nom": "Client 075",
+   "ville": ""
+  },
+  {
+   "id": 980,
+   "client_id": 133,
+   "prix": 26.39,
+   "nom": "Client 133",
+   "ville": "Nancy"
+  },
+  {
+   "id": 981,
+   "client_id": 36,
+   "prix": 178.69,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 982,
+   "client_id": 109,
+   "prix": 27.75,
+   "nom": "Client 109",
+   "ville": "Pau"
+  },
+  {
+   "id": 983,
+   "client_id": 42,
+   "prix": 81.16,
+   "nom": "Client 042",
+   "ville": "Nancy"
+  },
+  {
+   "id": 984,
+   "client_id": 21,
+   "prix": 175.03,
+   "nom": "Client 021",
+   "ville": "Nancy"
+  },
+  {
+   "id": 985,
+   "client_id": 185,
+   "prix": 117.27,
+   "nom": "Client 185",
+   "ville": "Brest"
+  },
+  {
+   "id": 986,
+   "client_id": 51,
+   "prix": 114.69,
+   "nom": "Client 051",
+   "ville": "Lille"
+  },
+  {
+   "id": 987,
+   "client_id": 87,
+   "prix": 137.08,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 988,
+   "client_id": 34,
+   "prix": 50.62,
+   "nom": "Client 034",
+   "ville": "Lyon"
+  },
+  {
+   "id": 989,
+   "client_id": 42,
+   "prix": 230.65,
+   "nom": "Client 042",
+   "ville": "Nancy"
+  },
+  {
+   "id": 990,
+   "client_id": 76,
+   "prix": 157.13,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 992,
+   "client_id": 3,
+   "prix": 26.69,
+   "nom": "Client 003",
+   "ville": "Brest"
+  },
+  {
+   "id": 993,
+   "client_id": 123,
+   "prix": 31.42,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 994,
+   "client_id": 77,
+   "prix": 49.9,
+   "nom": "Client 077",
+   "ville": "Nancy"
+  },
+  {
+   "id": 995,
+   "client_id": 96,
+   "prix": 37.83,
+   "nom": "Client 096",
+   "ville": "Pau"
+  },
+  {
+   "id": 996,
+   "client_id": 25,
+   "prix": 148.36,
+   "nom": "Client 025",
+   "ville": ""
+  },
+  {
+   "id": 998,
+   "client_id": 32,
+   "prix": 19.45,
+   "nom": "Client 032",
+   "ville": "Pau"
+  },
+  {
+   "id": 999,
+   "client_id": 96,
+   "prix": 22.38,
+   "nom": "Client 096",
+   "ville": "Pau"
+  },
+  {
+   "id": 1000,
+   "client_id": 194,
+   "prix": 12.5,
+   "nom": "Client 194",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1001,
+   "client_id": 163,
+   "prix": 29.76,
+   "nom": "Client 163",
+   "ville": "Pau"
+  },
+  {
+   "id": 1002,
+   "client_id": 136,
+   "prix": 198.79,
+   "nom": "Client 136",
+   "ville": ""
+  },
+  {
+   "id": 1003,
+   "client_id": 93,
+   "prix": 48.53,
+   "nom": "Client 093",
+   "ville": "Lille"
+  },
+  {
+   "id": 1006,
+   "client_id": 105,
+   "prix": 36.52,
+   "nom": "Client 105",
+   "ville": ""
+  },
+  {
+   "id": 1007,
+   "client_id": 127,
+   "prix": 41.46,
+   "nom": "Client 127",
+   "ville": "Brest"
+  },
+  {
+   "id": 1009,
+   "client_id": 57,
+   "prix": 146.99,
+   "nom": "Client 057",
+   "ville": "Pau"
+  },
+  {
+   "id": 1011,
+   "client_id": 91,
+   "prix": 37.16,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 1012,
+   "client_id": 37,
+   "prix": 239.71,
+   "nom": "Client 037",
+   "ville": ""
+  },
+  {
+   "id": 1013,
+   "client_id": 127,
+   "prix": 100.7,
+   "nom": "Client 127",
+   "ville": "Brest"
+  },
+  {
+   "id": 1014,
+   "client_id": 160,
+   "prix": 106.7,
+   "nom": "Client 160",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1015,
+   "client_id": 21,
+   "prix": 167.92,
+   "nom": "Client 021",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1016,
+   "client_id": 94,
+   "prix": 166.68,
+   "nom": "Client 094",
+   "ville": "Pau"
+  },
+  {
+   "id": 1017,
+   "client_id": 164,
+   "prix": 120.38,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 1018,
+   "client_id": 11,
+   "prix": 123.71,
+   "nom": "Client 011",
+   "ville": "Lille"
+  },
+  {
+   "id": 1019,
+   "client_id": 168,
+   "prix": 136.11,
+   "nom": "Client 168",
+   "ville": "Brest"
+  },
+  {
+   "id": 1020,
+   "client_id": 88,
+   "prix": 114.78,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 1021,
+   "client_id": 1,
+   "prix": 202.8,
+   "nom": "Client 001",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1022,
+   "client_id": 49,
+   "prix": 102.61,
+   "nom": "Client 049",
+   "ville": "Lille"
+  },
+  {
+   "id": 1023,
+   "client_id": 137,
+   "prix": 234.72,
+   "nom": "Client 137",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1024,
+   "client_id": 93,
+   "prix": 25.96,
+   "nom": "Client 093",
+   "ville": "Lille"
+  },
+  {
+   "id": 1025,
+   "client_id": 67,
+   "prix": 183.79,
+   "nom": "Client 067",
+   "ville": "Brest"
+  },
+  {
+   "id": 1026,
+   "client_id": 121,
+   "prix": 91.06,
+   "nom": "Client 121",
+   "ville": "Brest"
+  },
+  {
+   "id": 1027,
+   "client_id": 23,
+   "prix": 139.13,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 1028,
+   "client_id": 59,
+   "prix": 138.88,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 1031,
+   "client_id": 154,
+   "prix": 28.82,
+   "nom": "Client 154",
+   "ville": ""
+  },
+  {
+   "id": 1032,
+   "client_id": 48,
+   "prix": 206.52,
+   "nom": "Client 048",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1033,
+   "client_id": 82,
+   "prix": 223.55,
+   "nom": "Client 082",
+   "ville": ""
+  },
+  {
+   "id": 1034,
+   "client_id": 99,
+   "prix": 110.14,
+   "nom": "Client 099",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1036,
+   "client_id": 24,
+   "prix": 86.95,
+   "nom": "Client 024",
+   "ville": "Brest"
+  },
+  {
+   "id": 1038,
+   "client_id": 100,
+   "prix": 32.08,
+   "nom": "Client 100",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1039,
+   "client_id": 79,
+   "prix": 162.58,
+   "nom": "Client 079",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1040,
+   "client_id": 25,
+   "prix": 249.46,
+   "nom": "Client 025",
+   "ville": ""
+  },
+  {
+   "id": 1041,
+   "client_id": 4,
+   "prix": 34.62,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 1042,
+   "client_id": 23,
+   "prix": 104.59,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 1043,
+   "client_id": 172,
+   "prix": 220.03,
+   "nom": "Client 172",
+   "ville": "Pau"
+  },
+  {
+   "id": 1044,
+   "client_id": 113,
+   "prix": 114.73,
+   "nom": "Client 113",
+   "ville": "Lille"
+  },
+  {
+   "id": 1045,
+   "client_id": 37,
+   "prix": 128.52,
+   "nom": "Client 037",
+   "ville": ""
+  },
+  {
+   "id": 1046,
+   "client_id": 169,
+   "prix": 152.31,
+   "nom": "Client 169",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1047,
+   "client_id": 30,
+   "prix": 206.42,
+   "nom": "Client 030",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1048,
+   "client_id": 28,
+   "prix": 189.79,
+   "nom": "Client 028",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1049,
+   "client_id": 150,
+   "prix": 234.36,
+   "nom": "Client 150",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1050,
+   "client_id": 173,
+   "prix": 7.5,
+   "nom": "Client 173",
+   "ville": "Lille"
+  },
+  {
+   "id": 1051,
+   "client_id": 100,
+   "prix": 43.68,
+   "nom": "Client 100",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1052,
+   "client_id": 80,
+   "prix": 43.1,
+   "nom": "Client 080",
+   "ville": "Lille"
+  },
+  {
+   "id": 1053,
+   "client_id": 73,
+   "prix": 155.06,
+   "nom": "Client 073",
+   "ville": ""
+  },
+  {
+   "id": 1054,
+   "client_id": 31,
+   "prix": 112.68,
+   "nom": "Client 031",
+   "ville": "Brest"
+  },
+  {
+   "id": 1055,
+   "client_id": 184,
+   "prix": 219.75,
+   "nom": "Client 184",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1056,
+   "client_id": 196,
+   "prix": 177.75,
+   "nom": "Client 196",
+   "ville": "Brest"
+  },
+  {
+   "id": 1057,
+   "client_id": 10,
+   "prix": 161.85,
+   "nom": "Client 010",
+   "ville": "Lille"
+  },
+  {
+   "id": 1059,
+   "client_id": 57,
+   "prix": 2.63,
+   "nom": "Client 057",
+   "ville": "Pau"
+  },
+  {
+   "id": 1060,
+   "client_id": 172,
+   "prix": 43.96,
+   "nom": "Client 172",
+   "ville": "Pau"
+  },
+  {
+   "id": 1061,
+   "client_id": 26,
+   "prix": 7.63,
+   "nom": "Client 026",
+   "ville": "Brest"
+  },
+  {
+   "id": 1062,
+   "client_id": 79,
+   "prix": 206.69,
+   "nom": "Client 079",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1063,
+   "client_id": 96,
+   "prix": 116.22,
+   "nom": "Client 096",
+   "ville": "Pau"
+  },
+  {
+   "id": 1065,
+   "client_id": 146,
+   "prix": 85.74,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 1066,
+   "client_id": 39,
+   "prix": 73.98,
+   "nom": "Client 039",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1067,
+   "client_id": 29,
+   "prix": 110.94,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 1068,
+   "client_id": 184,
+   "prix": 243.64,
+   "nom": "Client 184",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1071,
+   "client_id": 125,
+   "prix": 249.2,
+   "nom": "Client 125",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1073,
+   "client_id": 89,
+   "prix": 206.43,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1074,
+   "client_id": 59,
+   "prix": 106.22,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 1075,
+   "client_id": 48,
+   "prix": 206.31,
+   "nom": "Client 048",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1076,
+   "client_id": 75,
+   "prix": 153.25,
+   "nom": "Client 075",
+   "ville": ""
+  },
+  {
+   "id": 1077,
+   "client_id": 117,
+   "prix": 158.51,
+   "nom": "Client 117",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1078,
+   "client_id": 27,
+   "prix": 134.11,
+   "nom": "Client 027",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1079,
+   "client_id": 55,
+   "prix": 48.71,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 1080,
+   "client_id": 89,
+   "prix": 73.86,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1081,
+   "client_id": 18,
+   "prix": 201.1,
+   "nom": "Client 018",
+   "ville": "Lille"
+  },
+  {
+   "id": 1083,
+   "client_id": 89,
+   "prix": 44.04,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1084,
+   "client_id": 36,
+   "prix": 76.7,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1085,
+   "client_id": 191,
+   "prix": 103.11,
+   "nom": "Client 191",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1086,
+   "client_id": 88,
+   "prix": 91.96,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 1088,
+   "client_id": 90,
+   "prix": 58.49,
+   "nom": "Client 090",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1089,
+   "client_id": 87,
+   "prix": 50.08,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 1090,
+   "client_id": 123,
+   "prix": 203.27,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 1091,
+   "client_id": 146,
+   "prix": 152.8,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 1092,
+   "client_id": 169,
+   "prix": 111.71,
+   "nom": "Client 169",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1093,
+   "client_id": 195,
+   "prix": 249.64,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1094,
+   "client_id": 171,
+   "prix": 23.52,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 1095,
+   "client_id": 14,
+   "prix": 105.76,
+   "nom": "Client 014",
+   "ville": "Brest"
+  },
+  {
+   "id": 1096,
+   "client_id": 179,
+   "prix": 49.97,
+   "nom": "Client 179",
+   "ville": "Brest"
+  },
+  {
+   "id": 1097,
+   "client_id": 56,
+   "prix": 30.44,
+   "nom": "Client 056",
+   "ville": "Brest"
+  },
+  {
+   "id": 1098,
+   "client_id": 81,
+   "prix": 235.89,
+   "nom": "Client 081",
+   "ville": "Brest"
+  },
+  {
+   "id": 1099,
+   "client_id": 184,
+   "prix": 132.41,
+   "nom": "Client 184",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1101,
+   "client_id": 88,
+   "prix": 54.25,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 1102,
+   "client_id": 29,
+   "prix": 24.94,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 1103,
+   "client_id": 164,
+   "prix": 93.47,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 1105,
+   "client_id": 104,
+   "prix": 165.78,
+   "nom": "Client 104",
+   "ville": "Lille"
+  },
+  {
+   "id": 1106,
+   "client_id": 97,
+   "prix": 71.5,
+   "nom": "Client 097",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1108,
+   "client_id": 61,
+   "prix": 200.83,
+   "nom": "Client 061",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1109,
+   "client_id": 35,
+   "prix": 59.99,
+   "nom": "Client 035",
+   "ville": "Lille"
+  },
+  {
+   "id": 1110,
+   "client_id": 21,
+   "prix": 108.38,
+   "nom": "Client 021",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1111,
+   "client_id": 22,
+   "prix": 246.73,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 1112,
+   "client_id": 50,
+   "prix": 140.76,
+   "nom": "Client 050",
+   "ville": "Brest"
+  },
+  {
+   "id": 1113,
+   "client_id": 11,
+   "prix": 54.5,
+   "nom": "Client 011",
+   "ville": "Lille"
+  },
+  {
+   "id": 1114,
+   "client_id": 59,
+   "prix": 32.5,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 1116,
+   "client_id": 125,
+   "prix": 181.51,
+   "nom": "Client 125",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1119,
+   "client_id": 14,
+   "prix": 85.02,
+   "nom": "Client 014",
+   "ville": "Brest"
+  },
+  {
+   "id": 1120,
+   "client_id": 189,
+   "prix": 8.96,
+   "nom": "Client 189",
+   "ville": "Pau"
+  },
+  {
+   "id": 1121,
+   "client_id": 137,
+   "prix": 45.48,
+   "nom": "Client 137",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1122,
+   "client_id": 13,
+   "prix": 163,
+   "nom": "Client 013",
+   "ville": "Pau"
+  },
+  {
+   "id": 1124,
+   "client_id": 15,
+   "prix": 201.86,
+   "nom": "Client 015",
+   "ville": "Lille"
+  },
+  {
+   "id": 1125,
+   "client_id": 100,
+   "prix": 198.35,
+   "nom": "Client 100",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1126,
+   "client_id": 14,
+   "prix": 81.53,
+   "nom": "Client 014",
+   "ville": "Brest"
+  },
+  {
+   "id": 1127,
+   "client_id": 195,
+   "prix": 224.88,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1128,
+   "client_id": 139,
+   "prix": 107.13,
+   "nom": "Client 139",
+   "ville": "Brest"
+  },
+  {
+   "id": 1129,
+   "client_id": 73,
+   "prix": 87.55,
+   "nom": "Client 073",
+   "ville": ""
+  },
+  {
+   "id": 1131,
+   "client_id": 17,
+   "prix": 128.5,
+   "nom": "Client 017",
+   "ville": ""
+  },
+  {
+   "id": 1132,
+   "client_id": 9,
+   "prix": 236.14,
+   "nom": "Client 009",
+   "ville": "Lille"
+  },
+  {
+   "id": 1133,
+   "client_id": 41,
+   "prix": 100.89,
+   "nom": "Client 041",
+   "ville": "Pau"
+  },
+  {
+   "id": 1135,
+   "client_id": 19,
+   "prix": 243.15,
+   "nom": "Client 019",
+   "ville": "Pau"
+  },
+  {
+   "id": 1136,
+   "client_id": 55,
+   "prix": 96.43,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 1137,
+   "client_id": 156,
+   "prix": 129.49,
+   "nom": "Client 156",
+   "ville": ""
+  },
+  {
+   "id": 1138,
+   "client_id": 137,
+   "prix": 50.25,
+   "nom": "Client 137",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1139,
+   "client_id": 167,
+   "prix": 49.18,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 1140,
+   "client_id": 182,
+   "prix": 230.82,
+   "nom": "Client 182",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1141,
+   "client_id": 143,
+   "prix": 38.79,
+   "nom": "Client 143",
+   "ville": "Pau"
+  },
+  {
+   "id": 1142,
+   "client_id": 83,
+   "prix": 66.92,
+   "nom": "Client 083",
+   "ville": "Brest"
+  },
+  {
+   "id": 1143,
+   "client_id": 75,
+   "prix": 84.06,
+   "nom": "Client 075",
+   "ville": ""
+  },
+  {
+   "id": 1144,
+   "client_id": 164,
+   "prix": 223.95,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 1145,
+   "client_id": 63,
+   "prix": 162.88,
+   "nom": "Client 063",
+   "ville": "Pau"
+  },
+  {
+   "id": 1146,
+   "client_id": 55,
+   "prix": 224.49,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 1147,
+   "client_id": 191,
+   "prix": 249.96,
+   "nom": "Client 191",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1148,
+   "client_id": 38,
+   "prix": 1.45,
+   "nom": "Client 038",
+   "ville": ""
+  },
+  {
+   "id": 1149,
+   "client_id": 40,
+   "prix": 65,
+   "nom": "Client 040",
+   "ville": ""
+  },
+  {
+   "id": 1150,
+   "client_id": 146,
+   "prix": 9.75,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 1151,
+   "client_id": 25,
+   "prix": 87.26,
+   "nom": "Client 025",
+   "ville": ""
+  },
+  {
+   "id": 1152,
+   "client_id": 175,
+   "prix": 193.56,
+   "nom": "Client 175",
+   "ville": "Lille"
+  },
+  {
+   "id": 1153,
+   "client_id": 147,
+   "prix": 214.81,
+   "nom": "Client 147",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1154,
+   "client_id": 168,
+   "prix": 57.13,
+   "nom": "Client 168",
+   "ville": "Brest"
+  },
+  {
+   "id": 1155,
+   "client_id": 128,
+   "prix": 170.38,
+   "nom": "Client 128",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1156,
+   "client_id": 149,
+   "prix": 143.45,
+   "nom": "Client 149",
+   "ville": "Brest"
+  },
+  {
+   "id": 1157,
+   "client_id": 150,
+   "prix": 70.61,
+   "nom": "Client 150",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1158,
+   "client_id": 72,
+   "prix": 73.57,
+   "nom": "Client 072",
+   "ville": ""
+  },
+  {
+   "id": 1159,
+   "client_id": 23,
+   "prix": 154.94,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 1160,
+   "client_id": 24,
+   "prix": 6.18,
+   "nom": "Client 024",
+   "ville": "Brest"
+  },
+  {
+   "id": 1161,
+   "client_id": 25,
+   "prix": 15.03,
+   "nom": "Client 025",
+   "ville": ""
+  },
+  {
+   "id": 1165,
+   "client_id": 48,
+   "prix": 206.74,
+   "nom": "Client 048",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1166,
+   "client_id": 142,
+   "prix": 162.92,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 1167,
+   "client_id": 5,
+   "prix": 4.84,
+   "nom": "Client 005",
+   "ville": "Brest"
+  },
+  {
+   "id": 1168,
+   "client_id": 65,
+   "prix": 158.11,
+   "nom": "Client 065",
+   "ville": "Lille"
+  },
+  {
+   "id": 1169,
+   "client_id": 123,
+   "prix": 233.79,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 1170,
+   "client_id": 120,
+   "prix": 201.27,
+   "nom": "Client 120",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1171,
+   "client_id": 196,
+   "prix": 177.45,
+   "nom": "Client 196",
+   "ville": "Brest"
+  },
+  {
+   "id": 1172,
+   "client_id": 157,
+   "prix": 21.7,
+   "nom": "Client 157",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1173,
+   "client_id": 154,
+   "prix": 177.53,
+   "nom": "Client 154",
+   "ville": ""
+  },
+  {
+   "id": 1174,
+   "client_id": 189,
+   "prix": 59.54,
+   "nom": "Client 189",
+   "ville": "Pau"
+  },
+  {
+   "id": 1175,
+   "client_id": 47,
+   "prix": 125.64,
+   "nom": "Client 047",
+   "ville": "Brest"
+  },
+  {
+   "id": 1177,
+   "client_id": 29,
+   "prix": 13.17,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 1178,
+   "client_id": 137,
+   "prix": 1.22,
+   "nom": "Client 137",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1179,
+   "client_id": 42,
+   "prix": 41.22,
+   "nom": "Client 042",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1180,
+   "client_id": 63,
+   "prix": 224.18,
+   "nom": "Client 063",
+   "ville": "Pau"
+  },
+  {
+   "id": 1182,
+   "client_id": 73,
+   "prix": 108.51,
+   "nom": "Client 073",
+   "ville": ""
+  },
+  {
+   "id": 1183,
+   "client_id": 144,
+   "prix": 222.47,
+   "nom": "Client 144",
+   "ville": "Brest"
+  },
+  {
+   "id": 1184,
+   "client_id": 167,
+   "prix": 59.5,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 1185,
+   "client_id": 92,
+   "prix": 162.45,
+   "nom": "Client 092",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1186,
+   "client_id": 13,
+   "prix": 162.47,
+   "nom": "Client 013",
+   "ville": "Pau"
+  },
+  {
+   "id": 1187,
+   "client_id": 98,
+   "prix": 231.75,
+   "nom": "Client 098",
+   "ville": "Pau"
+  },
+  {
+   "id": 1188,
+   "client_id": 105,
+   "prix": 197.91,
+   "nom": "Client 105",
+   "ville": ""
+  },
+  {
+   "id": 1189,
+   "client_id": 109,
+   "prix": 97.98,
+   "nom": "Client 109",
+   "ville": "Pau"
+  },
+  {
+   "id": 1190,
+   "client_id": 135,
+   "prix": 28.98,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1191,
+   "client_id": 77,
+   "prix": 123.95,
+   "nom": "Client 077",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1192,
+   "client_id": 171,
+   "prix": 188.69,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 1194,
+   "client_id": 8,
+   "prix": 165.78,
+   "nom": "Client 008",
+   "ville": "Brest"
+  },
+  {
+   "id": 1195,
+   "client_id": 110,
+   "prix": 214.38,
+   "nom": "Client 110",
+   "ville": "Lille"
+  },
+  {
+   "id": 1196,
+   "client_id": 85,
+   "prix": 125.69,
+   "nom": "Client 085",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1197,
+   "client_id": 192,
+   "prix": 128.9,
+   "nom": "Client 192",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1198,
+   "client_id": 193,
+   "prix": 58.85,
+   "nom": "Client 193",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1202,
+   "client_id": 178,
+   "prix": 109.64,
+   "nom": "Client 178",
+   "ville": ""
+  },
+  {
+   "id": 1203,
+   "client_id": 28,
+   "prix": 35.21,
+   "nom": "Client 028",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1204,
+   "client_id": 149,
+   "prix": 87.67,
+   "nom": "Client 149",
+   "ville": "Brest"
+  },
+  {
+   "id": 1205,
+   "client_id": 158,
+   "prix": 122.96,
+   "nom": "Client 158",
+   "ville": ""
+  },
+  {
+   "id": 1206,
+   "client_id": 149,
+   "prix": 173.97,
+   "nom": "Client 149",
+   "ville": "Brest"
+  },
+  {
+   "id": 1207,
+   "client_id": 136,
+   "prix": 45.29,
+   "nom": "Client 136",
+   "ville": ""
+  },
+  {
+   "id": 1208,
+   "client_id": 53,
+   "prix": 45.06,
+   "nom": "Client 053",
+   "ville": "Pau"
+  },
+  {
+   "id": 1209,
+   "client_id": 14,
+   "prix": 53.38,
+   "nom": "Client 014",
+   "ville": "Brest"
+  },
+  {
+   "id": 1210,
+   "client_id": 135,
+   "prix": 124.13,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1211,
+   "client_id": 115,
+   "prix": 196.18,
+   "nom": "Client 115",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1212,
+   "client_id": 125,
+   "prix": 136.99,
+   "nom": "Client 125",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1213,
+   "client_id": 147,
+   "prix": 239.57,
+   "nom": "Client 147",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1214,
+   "client_id": 121,
+   "prix": 158.96,
+   "nom": "Client 121",
+   "ville": "Brest"
+  },
+  {
+   "id": 1215,
+   "client_id": 91,
+   "prix": 197.92,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 1216,
+   "client_id": 149,
+   "prix": 132.94,
+   "nom": "Client 149",
+   "ville": "Brest"
+  },
+  {
+   "id": 1217,
+   "client_id": 6,
+   "prix": 113.69,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 1218,
+   "client_id": 103,
+   "prix": 162.24,
+   "nom": "Client 103",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1219,
+   "client_id": 136,
+   "prix": 1.76,
+   "nom": "Client 136",
+   "ville": ""
+  },
+  {
+   "id": 1221,
+   "client_id": 158,
+   "prix": 29.6,
+   "nom": "Client 158",
+   "ville": ""
+  },
+  {
+   "id": 1222,
+   "client_id": 192,
+   "prix": 54.3,
+   "nom": "Client 192",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1223,
+   "client_id": 146,
+   "prix": 56.84,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 1224,
+   "client_id": 114,
+   "prix": 229.98,
+   "nom": "Client 114",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1225,
+   "client_id": 23,
+   "prix": 248.24,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 1226,
+   "client_id": 135,
+   "prix": 188.04,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1228,
+   "client_id": 12,
+   "prix": 97.96,
+   "nom": "Client 012",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1230,
+   "client_id": 88,
+   "prix": 67.93,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 1231,
+   "client_id": 16,
+   "prix": 87.72,
+   "nom": "Client 016",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1232,
+   "client_id": 159,
+   "prix": 243.51,
+   "nom": "Client 159",
+   "ville": "Lille"
+  },
+  {
+   "id": 1234,
+   "client_id": 37,
+   "prix": 182.69,
+   "nom": "Client 037",
+   "ville": ""
+  },
+  {
+   "id": 1235,
+   "client_id": 13,
+   "prix": 15.83,
+   "nom": "Client 013",
+   "ville": "Pau"
+  },
+  {
+   "id": 1236,
+   "client_id": 88,
+   "prix": 211.94,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 1237,
+   "client_id": 45,
+   "prix": 110.74,
+   "nom": "Client 045",
+   "ville": "Pau"
+  },
+  {
+   "id": 1238,
+   "client_id": 66,
+   "prix": 174.82,
+   "nom": "Client 066",
+   "ville": "Lille"
+  },
+  {
+   "id": 1239,
+   "client_id": 197,
+   "prix": 69.63,
+   "nom": "Client 197",
+   "ville": "Brest"
+  },
+  {
+   "id": 1241,
+   "client_id": 17,
+   "prix": 3.06,
+   "nom": "Client 017",
+   "ville": ""
+  },
+  {
+   "id": 1243,
+   "client_id": 186,
+   "prix": 238.45,
+   "nom": "Client 186",
+   "ville": "Brest"
+  },
+  {
+   "id": 1244,
+   "client_id": 88,
+   "prix": 71.9,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 1245,
+   "client_id": 138,
+   "prix": 123.73,
+   "nom": "Client 138",
+   "ville": "Pau"
+  },
+  {
+   "id": 1246,
+   "client_id": 12,
+   "prix": 176.15,
+   "nom": "Client 012",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1247,
+   "client_id": 78,
+   "prix": 101.29,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 1248,
+   "client_id": 150,
+   "prix": 52.6,
+   "nom": "Client 150",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1249,
+   "client_id": 86,
+   "prix": 243.23,
+   "nom": "Client 086",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1250,
+   "client_id": 94,
+   "prix": 7.5,
+   "nom": "Client 094",
+   "ville": "Pau"
+  },
+  {
+   "id": 1251,
+   "client_id": 161,
+   "prix": 122.58,
+   "nom": "Client 161",
+   "ville": "Pau"
+  },
+  {
+   "id": 1252,
+   "client_id": 179,
+   "prix": 118.78,
+   "nom": "Client 179",
+   "ville": "Brest"
+  },
+  {
+   "id": 1254,
+   "client_id": 43,
+   "prix": 61.67,
+   "nom": "Client 043",
+   "ville": ""
+  },
+  {
+   "id": 1255,
+   "client_id": 81,
+   "prix": 84.67,
+   "nom": "Client 081",
+   "ville": "Brest"
+  },
+  {
+   "id": 1256,
+   "client_id": 21,
+   "prix": 159.58,
+   "nom": "Client 021",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1257,
+   "client_id": 143,
+   "prix": 117.34,
+   "nom": "Client 143",
+   "ville": "Pau"
+  },
+  {
+   "id": 1258,
+   "client_id": 26,
+   "prix": 42.91,
+   "nom": "Client 026",
+   "ville": "Brest"
+  },
+  {
+   "id": 1259,
+   "client_id": 171,
+   "prix": 159.89,
+   "nom": "Client 171",
+   "ville": "Lille"
+  },
+  {
+   "id": 1260,
+   "client_id": 78,
+   "prix": 27.82,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 1261,
+   "client_id": 102,
+   "prix": 241.54,
+   "nom": "Client 102",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1262,
+   "client_id": 140,
+   "prix": 199.58,
+   "nom": "Client 140",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1263,
+   "client_id": 77,
+   "prix": 165.96,
+   "nom": "Client 077",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1264,
+   "client_id": 168,
+   "prix": 236.96,
+   "nom": "Client 168",
+   "ville": "Brest"
+  },
+  {
+   "id": 1265,
+   "client_id": 182,
+   "prix": 48.61,
+   "nom": "Client 182",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1266,
+   "client_id": 143,
+   "prix": 82.19,
+   "nom": "Client 143",
+   "ville": "Pau"
+  },
+  {
+   "id": 1267,
+   "client_id": 89,
+   "prix": 95.29,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1268,
+   "client_id": 103,
+   "prix": 192.05,
+   "nom": "Client 103",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1271,
+   "client_id": 34,
+   "prix": 198.59,
+   "nom": "Client 034",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1274,
+   "client_id": 58,
+   "prix": 146.11,
+   "nom": "Client 058",
+   "ville": "Brest"
+  },
+  {
+   "id": 1275,
+   "client_id": 96,
+   "prix": 174.27,
+   "nom": "Client 096",
+   "ville": "Pau"
+  },
+  {
+   "id": 1276,
+   "client_id": 50,
+   "prix": 66.5,
+   "nom": "Client 050",
+   "ville": "Brest"
+  },
+  {
+   "id": 1277,
+   "client_id": 142,
+   "prix": 89.84,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 1278,
+   "client_id": 119,
+   "prix": 131.29,
+   "nom": "Client 119",
+   "ville": "Brest"
+  },
+  {
+   "id": 1279,
+   "client_id": 173,
+   "prix": 240.14,
+   "nom": "Client 173",
+   "ville": "Lille"
+  },
+  {
+   "id": 1280,
+   "client_id": 68,
+   "prix": 208.46,
+   "nom": "Client 068",
+   "ville": "Pau"
+  },
+  {
+   "id": 1281,
+   "client_id": 69,
+   "prix": 212.41,
+   "nom": "Client 069",
+   "ville": "Lille"
+  },
+  {
+   "id": 1282,
+   "client_id": 168,
+   "prix": 13.11,
+   "nom": "Client 168",
+   "ville": "Brest"
+  },
+  {
+   "id": 1284,
+   "client_id": 84,
+   "prix": 229.67,
+   "nom": "Client 084",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1285,
+   "client_id": 13,
+   "prix": 179.01,
+   "nom": "Client 013",
+   "ville": "Pau"
+  },
+  {
+   "id": 1286,
+   "client_id": 25,
+   "prix": 164.85,
+   "nom": "Client 025",
+   "ville": ""
+  },
+  {
+   "id": 1288,
+   "client_id": 100,
+   "prix": 175.56,
+   "nom": "Client 100",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1289,
+   "client_id": 194,
+   "prix": 129.65,
+   "nom": "Client 194",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1290,
+   "client_id": 83,
+   "prix": 214.56,
+   "nom": "Client 083",
+   "ville": "Brest"
+  },
+  {
+   "id": 1291,
+   "client_id": 36,
+   "prix": 67.75,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1292,
+   "client_id": 193,
+   "prix": 47.66,
+   "nom": "Client 193",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1293,
+   "client_id": 117,
+   "prix": 57.64,
+   "nom": "Client 117",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1295,
+   "client_id": 71,
+   "prix": 78.6,
+   "nom": "Client 071",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1296,
+   "client_id": 158,
+   "prix": 51.67,
+   "nom": "Client 158",
+   "ville": ""
+  },
+  {
+   "id": 1297,
+   "client_id": 176,
+   "prix": 220.92,
+   "nom": "Client 176",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1298,
+   "client_id": 73,
+   "prix": 166.16,
+   "nom": "Client 073",
+   "ville": ""
+  },
+  {
+   "id": 1299,
+   "client_id": 6,
+   "prix": 223.5,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 1300,
+   "client_id": 36,
+   "prix": 10.25,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1301,
+   "client_id": 50,
+   "prix": 216.94,
+   "nom": "Client 050",
+   "ville": "Brest"
+  },
+  {
+   "id": 1302,
+   "client_id": 135,
+   "prix": 214.03,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1303,
+   "client_id": 164,
+   "prix": 177.39,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 1304,
+   "client_id": 173,
+   "prix": 81.53,
+   "nom": "Client 173",
+   "ville": "Lille"
+  },
+  {
+   "id": 1305,
+   "client_id": 23,
+   "prix": 132.41,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 1306,
+   "client_id": 182,
+   "prix": 194.67,
+   "nom": "Client 182",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1307,
+   "client_id": 153,
+   "prix": 112.85,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 1308,
+   "client_id": 32,
+   "prix": 82.4,
+   "nom": "Client 032",
+   "ville": "Pau"
+  },
+  {
+   "id": 1309,
+   "client_id": 186,
+   "prix": 207.7,
+   "nom": "Client 186",
+   "ville": "Brest"
+  },
+  {
+   "id": 1310,
+   "client_id": 184,
+   "prix": 224.01,
+   "nom": "Client 184",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1311,
+   "client_id": 182,
+   "prix": 167.86,
+   "nom": "Client 182",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1312,
+   "client_id": 101,
+   "prix": 76.61,
+   "nom": "Client 101",
+   "ville": "Pau"
+  },
+  {
+   "id": 1313,
+   "client_id": 142,
+   "prix": 11.41,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 1314,
+   "client_id": 58,
+   "prix": 99.52,
+   "nom": "Client 058",
+   "ville": "Brest"
+  },
+  {
+   "id": 1315,
+   "client_id": 115,
+   "prix": 52.86,
+   "nom": "Client 115",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1316,
+   "client_id": 75,
+   "prix": 15.32,
+   "nom": "Client 075",
+   "ville": ""
+  },
+  {
+   "id": 1317,
+   "client_id": 98,
+   "prix": 170.68,
+   "nom": "Client 098",
+   "ville": "Pau"
+  },
+  {
+   "id": 1318,
+   "client_id": 158,
+   "prix": 113.07,
+   "nom": "Client 158",
+   "ville": ""
+  },
+  {
+   "id": 1319,
+   "client_id": 103,
+   "prix": 197.76,
+   "nom": "Client 103",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1320,
+   "client_id": 192,
+   "prix": 79.01,
+   "nom": "Client 192",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1321,
+   "client_id": 136,
+   "prix": 162.74,
+   "nom": "Client 136",
+   "ville": ""
+  },
+  {
+   "id": 1322,
+   "client_id": 157,
+   "prix": 226.91,
+   "nom": "Client 157",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1323,
+   "client_id": 41,
+   "prix": 148.07,
+   "nom": "Client 041",
+   "ville": "Pau"
+  },
+  {
+   "id": 1324,
+   "client_id": 181,
+   "prix": 119.71,
+   "nom": "Client 181",
+   "ville": "Brest"
+  },
+  {
+   "id": 1325,
+   "client_id": 23,
+   "prix": 123.91,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 1326,
+   "client_id": 194,
+   "prix": 17.59,
+   "nom": "Client 194",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1327,
+   "client_id": 123,
+   "prix": 200.22,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 1328,
+   "client_id": 17,
+   "prix": 135.32,
+   "nom": "Client 017",
+   "ville": ""
+  },
+  {
+   "id": 1329,
+   "client_id": 144,
+   "prix": 194.67,
+   "nom": "Client 144",
+   "ville": "Brest"
+  },
+  {
+   "id": 1330,
+   "client_id": 127,
+   "prix": 192.02,
+   "nom": "Client 127",
+   "ville": "Brest"
+  },
+  {
+   "id": 1331,
+   "client_id": 180,
+   "prix": 208.92,
+   "nom": "Client 180",
+   "ville": "Lille"
+  },
+  {
+   "id": 1332,
+   "client_id": 193,
+   "prix": 213.92,
+   "nom": "Client 193",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1333,
+   "client_id": 32,
+   "prix": 26.84,
+   "nom": "Client 032",
+   "ville": "Pau"
+  },
+  {
+   "id": 1334,
+   "client_id": 184,
+   "prix": 121.37,
+   "nom": "Client 184",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1335,
+   "client_id": 141,
+   "prix": 122.21,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1336,
+   "client_id": 8,
+   "prix": 172.06,
+   "nom": "Client 008",
+   "ville": "Brest"
+  },
+  {
+   "id": 1337,
+   "client_id": 97,
+   "prix": 106.64,
+   "nom": "Client 097",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1338,
+   "client_id": 8,
+   "prix": 108.97,
+   "nom": "Client 008",
+   "ville": "Brest"
+  },
+  {
+   "id": 1339,
+   "client_id": 70,
+   "prix": 65.1,
+   "nom": "Client 070",
+   "ville": "Pau"
+  },
+  {
+   "id": 1340,
+   "client_id": 38,
+   "prix": 167.77,
+   "nom": "Client 038",
+   "ville": ""
+  },
+  {
+   "id": 1341,
+   "client_id": 140,
+   "prix": 35.87,
+   "nom": "Client 140",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1342,
+   "client_id": 91,
+   "prix": 236.48,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 1343,
+   "client_id": 195,
+   "prix": 105.43,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1344,
+   "client_id": 31,
+   "prix": 240.87,
+   "nom": "Client 031",
+   "ville": "Brest"
+  },
+  {
+   "id": 1345,
+   "client_id": 81,
+   "prix": 148.36,
+   "nom": "Client 081",
+   "ville": "Brest"
+  },
+  {
+   "id": 1347,
+   "client_id": 27,
+   "prix": 127.48,
+   "nom": "Client 027",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1348,
+   "client_id": 65,
+   "prix": 159.38,
+   "nom": "Client 065",
+   "ville": "Lille"
+  },
+  {
+   "id": 1349,
+   "client_id": 149,
+   "prix": 135.6,
+   "nom": "Client 149",
+   "ville": "Brest"
+  },
+  {
+   "id": 1350,
+   "client_id": 194,
+   "prix": 9.75,
+   "nom": "Client 194",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1351,
+   "client_id": 74,
+   "prix": 77.57,
+   "nom": "Client 074",
+   "ville": "Pau"
+  },
+  {
+   "id": 1352,
+   "client_id": 110,
+   "prix": 133.62,
+   "nom": "Client 110",
+   "ville": "Lille"
+  },
+  {
+   "id": 1354,
+   "client_id": 188,
+   "prix": 4.28,
+   "nom": "Client 188",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1355,
+   "client_id": 111,
+   "prix": 140.03,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 1356,
+   "client_id": 88,
+   "prix": 162.83,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 1357,
+   "client_id": 179,
+   "prix": 71.07,
+   "nom": "Client 179",
+   "ville": "Brest"
+  },
+  {
+   "id": 1358,
+   "client_id": 65,
+   "prix": 115.22,
+   "nom": "Client 065",
+   "ville": "Lille"
+  },
+  {
+   "id": 1359,
+   "client_id": 5,
+   "prix": 80.57,
+   "nom": "Client 005",
+   "ville": "Brest"
+  },
+  {
+   "id": 1360,
+   "client_id": 151,
+   "prix": 41.09,
+   "nom": "Client 151",
+   "ville": "Brest"
+  },
+  {
+   "id": 1361,
+   "client_id": 132,
+   "prix": 83.88,
+   "nom": "Client 132",
+   "ville": "Pau"
+  },
+  {
+   "id": 1363,
+   "client_id": 74,
+   "prix": 36.03,
+   "nom": "Client 074",
+   "ville": "Pau"
+  },
+  {
+   "id": 1366,
+   "client_id": 199,
+   "prix": 229.12,
+   "nom": "Client 199",
+   "ville": "Pau"
+  },
+  {
+   "id": 1368,
+   "client_id": 111,
+   "prix": 19.62,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 1369,
+   "client_id": 193,
+   "prix": 249.51,
+   "nom": "Client 193",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1371,
+   "client_id": 58,
+   "prix": 81.41,
+   "nom": "Client 058",
+   "ville": "Brest"
+  },
+  {
+   "id": 1372,
+   "client_id": 111,
+   "prix": 244.78,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 1374,
+   "client_id": 176,
+   "prix": 247.27,
+   "nom": "Client 176",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1375,
+   "client_id": 11,
+   "prix": 175.1,
+   "nom": "Client 011",
+   "ville": "Lille"
+  },
+  {
+   "id": 1376,
+   "client_id": 122,
+   "prix": 161.1,
+   "nom": "Client 122",
+   "ville": "Pau"
+  },
+  {
+   "id": 1377,
+   "client_id": 62,
+   "prix": 138.65,
+   "nom": "Client 062",
+   "ville": ""
+  },
+  {
+   "id": 1378,
+   "client_id": 115,
+   "prix": 106.56,
+   "nom": "Client 115",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1379,
+   "client_id": 90,
+   "prix": 28.08,
+   "nom": "Client 090",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1380,
+   "client_id": 63,
+   "prix": 215.48,
+   "nom": "Client 063",
+   "ville": "Pau"
+  },
+  {
+   "id": 1381,
+   "client_id": 142,
+   "prix": 201.7,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 1382,
+   "client_id": 77,
+   "prix": 21.12,
+   "nom": "Client 077",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1383,
+   "client_id": 111,
+   "prix": 156.28,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 1385,
+   "client_id": 76,
+   "prix": 143.03,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 1386,
+   "client_id": 100,
+   "prix": 173.35,
+   "nom": "Client 100",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1387,
+   "client_id": 91,
+   "prix": 217.22,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 1388,
+   "client_id": 15,
+   "prix": 87.74,
+   "nom": "Client 015",
+   "ville": "Lille"
+  },
+  {
+   "id": 1389,
+   "client_id": 149,
+   "prix": 170.43,
+   "nom": "Client 149",
+   "ville": "Brest"
+  },
+  {
+   "id": 1390,
+   "client_id": 76,
+   "prix": 178.91,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 1391,
+   "client_id": 64,
+   "prix": 223.25,
+   "nom": "Client 064",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1392,
+   "client_id": 108,
+   "prix": 213.41,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 1393,
+   "client_id": 133,
+   "prix": 177.02,
+   "nom": "Client 133",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1394,
+   "client_id": 48,
+   "prix": 134.98,
+   "nom": "Client 048",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1395,
+   "client_id": 167,
+   "prix": 49.1,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 1396,
+   "client_id": 49,
+   "prix": 75.08,
+   "nom": "Client 049",
+   "ville": "Lille"
+  },
+  {
+   "id": 1398,
+   "client_id": 99,
+   "prix": 200.5,
+   "nom": "Client 099",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1399,
+   "client_id": 1,
+   "prix": 147.94,
+   "nom": "Client 001",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1400,
+   "client_id": 52,
+   "prix": 12.5,
+   "nom": "Client 052",
+   "ville": "Lille"
+  },
+  {
+   "id": 1401,
+   "client_id": 141,
+   "prix": 241.19,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1402,
+   "client_id": 158,
+   "prix": 200.14,
+   "nom": "Client 158",
+   "ville": ""
+  },
+  {
+   "id": 1403,
+   "client_id": 55,
+   "prix": 195.81,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 1404,
+   "client_id": 181,
+   "prix": 89.74,
+   "nom": "Client 181",
+   "ville": "Brest"
+  },
+  {
+   "id": 1405,
+   "client_id": 121,
+   "prix": 132.39,
+   "nom": "Client 121",
+   "ville": "Brest"
+  },
+  {
+   "id": 1406,
+   "client_id": 12,
+   "prix": 158.07,
+   "nom": "Client 012",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1407,
+   "client_id": 88,
+   "prix": 95.33,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 1408,
+   "client_id": 31,
+   "prix": 10,
+   "nom": "Client 031",
+   "ville": "Brest"
+  },
+  {
+   "id": 1409,
+   "client_id": 4,
+   "prix": 56.16,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 1410,
+   "client_id": 185,
+   "prix": 48.57,
+   "nom": "Client 185",
+   "ville": "Brest"
+  },
+  {
+   "id": 1411,
+   "client_id": 165,
+   "prix": 69.07,
+   "nom": "Client 165",
+   "ville": "Pau"
+  },
+  {
+   "id": 1412,
+   "client_id": 68,
+   "prix": 50.25,
+   "nom": "Client 068",
+   "ville": "Pau"
+  },
+  {
+   "id": 1413,
+   "client_id": 142,
+   "prix": 140.93,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 1414,
+   "client_id": 63,
+   "prix": 32.55,
+   "nom": "Client 063",
+   "ville": "Pau"
+  },
+  {
+   "id": 1415,
+   "client_id": 138,
+   "prix": 132.51,
+   "nom": "Client 138",
+   "ville": "Pau"
+  },
+  {
+   "id": 1416,
+   "client_id": 68,
+   "prix": 230.19,
+   "nom": "Client 068",
+   "ville": "Pau"
+  },
+  {
+   "id": 1417,
+   "client_id": 125,
+   "prix": 7.61,
+   "nom": "Client 125",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1418,
+   "client_id": 10,
+   "prix": 109.71,
+   "nom": "Client 010",
+   "ville": "Lille"
+  },
+  {
+   "id": 1419,
+   "client_id": 91,
+   "prix": 239.39,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 1420,
+   "client_id": 55,
+   "prix": 154.56,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 1421,
+   "client_id": 59,
+   "prix": 12.95,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 1423,
+   "client_id": 87,
+   "prix": 25.76,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 1424,
+   "client_id": 147,
+   "prix": 107.25,
+   "nom": "Client 147",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1425,
+   "client_id": 71,
+   "prix": 45.78,
+   "nom": "Client 071",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1426,
+   "client_id": 132,
+   "prix": 63.32,
+   "nom": "Client 132",
+   "ville": "Pau"
+  },
+  {
+   "id": 1427,
+   "client_id": 114,
+   "prix": 3.73,
+   "nom": "Client 114",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1428,
+   "client_id": 129,
+   "prix": 56.25,
+   "nom": "Client 129",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1429,
+   "client_id": 22,
+   "prix": 240.45,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 1430,
+   "client_id": 166,
+   "prix": 29.89,
+   "nom": "Client 166",
+   "ville": ""
+  },
+  {
+   "id": 1431,
+   "client_id": 57,
+   "prix": 165.56,
+   "nom": "Client 057",
+   "ville": "Pau"
+  },
+  {
+   "id": 1432,
+   "client_id": 28,
+   "prix": 228.34,
+   "nom": "Client 028",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1433,
+   "client_id": 160,
+   "prix": 181.45,
+   "nom": "Client 160",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1434,
+   "client_id": 45,
+   "prix": 50.87,
+   "nom": "Client 045",
+   "ville": "Pau"
+  },
+  {
+   "id": 1435,
+   "client_id": 70,
+   "prix": 64.87,
+   "nom": "Client 070",
+   "ville": "Pau"
+  },
+  {
+   "id": 1436,
+   "client_id": 200,
+   "prix": 124.1,
+   "nom": "Client 200",
+   "ville": ""
+  },
+  {
+   "id": 1438,
+   "client_id": 101,
+   "prix": 37.15,
+   "nom": "Client 101",
+   "ville": "Pau"
+  },
+  {
+   "id": 1439,
+   "client_id": 5,
+   "prix": 22.35,
+   "nom": "Client 005",
+   "ville": "Brest"
+  },
+  {
+   "id": 1440,
+   "client_id": 142,
+   "prix": 64.82,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 1441,
+   "client_id": 141,
+   "prix": 76.84,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1442,
+   "client_id": 178,
+   "prix": 50.97,
+   "nom": "Client 178",
+   "ville": ""
+  },
+  {
+   "id": 1443,
+   "client_id": 69,
+   "prix": 217.74,
+   "nom": "Client 069",
+   "ville": "Lille"
+  },
+  {
+   "id": 1444,
+   "client_id": 85,
+   "prix": 38.25,
+   "nom": "Client 085",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1445,
+   "client_id": 144,
+   "prix": 54.02,
+   "nom": "Client 144",
+   "ville": "Brest"
+  },
+  {
+   "id": 1446,
+   "client_id": 154,
+   "prix": 150.02,
+   "nom": "Client 154",
+   "ville": ""
+  },
+  {
+   "id": 1447,
+   "client_id": 30,
+   "prix": 159.71,
+   "nom": "Client 030",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1448,
+   "client_id": 142,
+   "prix": 196.5,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 1450,
+   "client_id": 70,
+   "prix": 7.5,
+   "nom": "Client 070",
+   "ville": "Pau"
+  },
+  {
+   "id": 1451,
+   "client_id": 91,
+   "prix": 160.39,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 1452,
+   "client_id": 10,
+   "prix": 207.37,
+   "nom": "Client 010",
+   "ville": "Lille"
+  },
+  {
+   "id": 1453,
+   "client_id": 23,
+   "prix": 172.04,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 1455,
+   "client_id": 8,
+   "prix": 37.21,
+   "nom": "Client 008",
+   "ville": "Brest"
+  },
+  {
+   "id": 1456,
+   "client_id": 185,
+   "prix": 171.14,
+   "nom": "Client 185",
+   "ville": "Brest"
+  },
+  {
+   "id": 1457,
+   "client_id": 3,
+   "prix": 49.59,
+   "nom": "Client 003",
+   "ville": "Brest"
+  },
+  {
+   "id": 1458,
+   "client_id": 193,
+   "prix": 62.03,
+   "nom": "Client 193",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1459,
+   "client_id": 114,
+   "prix": 246.6,
+   "nom": "Client 114",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1460,
+   "client_id": 193,
+   "prix": 112.26,
+   "nom": "Client 193",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1461,
+   "client_id": 98,
+   "prix": 8.75,
+   "nom": "Client 098",
+   "ville": "Pau"
+  },
+  {
+   "id": 1462,
+   "client_id": 132,
+   "prix": 138.18,
+   "nom": "Client 132",
+   "ville": "Pau"
+  },
+  {
+   "id": 1463,
+   "client_id": 182,
+   "prix": 225.99,
+   "nom": "Client 182",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1464,
+   "client_id": 129,
+   "prix": 138.52,
+   "nom": "Client 129",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1465,
+   "client_id": 123,
+   "prix": 226.06,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 1466,
+   "client_id": 59,
+   "prix": 247.2,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 1467,
+   "client_id": 86,
+   "prix": 212.71,
+   "nom": "Client 086",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1468,
+   "client_id": 167,
+   "prix": 82.83,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 1470,
+   "client_id": 71,
+   "prix": 202.62,
+   "nom": "Client 071",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1471,
+   "client_id": 55,
+   "prix": 191.96,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 1472,
+   "client_id": 113,
+   "prix": 141.23,
+   "nom": "Client 113",
+   "ville": "Lille"
+  },
+  {
+   "id": 1473,
+   "client_id": 60,
+   "prix": 232.36,
+   "nom": "Client 060",
+   "ville": "Pau"
+  },
+  {
+   "id": 1474,
+   "client_id": 89,
+   "prix": 55.27,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1475,
+   "client_id": 6,
+   "prix": 209.46,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 1476,
+   "client_id": 12,
+   "prix": 49.57,
+   "nom": "Client 012",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1477,
+   "client_id": 63,
+   "prix": 244,
+   "nom": "Client 063",
+   "ville": "Pau"
+  },
+  {
+   "id": 1479,
+   "client_id": 9,
+   "prix": 60.9,
+   "nom": "Client 009",
+   "ville": "Lille"
+  },
+  {
+   "id": 1480,
+   "client_id": 57,
+   "prix": 92.85,
+   "nom": "Client 057",
+   "ville": "Pau"
+  },
+  {
+   "id": 1481,
+   "client_id": 82,
+   "prix": 5.51,
+   "nom": "Client 082",
+   "ville": ""
+  },
+  {
+   "id": 1482,
+   "client_id": 79,
+   "prix": 191.9,
+   "nom": "Client 079",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1483,
+   "client_id": 59,
+   "prix": 32.47,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 1485,
+   "client_id": 6,
+   "prix": 152.48,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 1487,
+   "client_id": 93,
+   "prix": 143.48,
+   "nom": "Client 093",
+   "ville": "Lille"
+  },
+  {
+   "id": 1488,
+   "client_id": 90,
+   "prix": 62.18,
+   "nom": "Client 090",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1489,
+   "client_id": 118,
+   "prix": 154.7,
+   "nom": "Client 118",
+   "ville": "Lille"
+  },
+  {
+   "id": 1490,
+   "client_id": 166,
+   "prix": 82.98,
+   "nom": "Client 166",
+   "ville": ""
+  },
+  {
+   "id": 1491,
+   "client_id": 110,
+   "prix": 221.8,
+   "nom": "Client 110",
+   "ville": "Lille"
+  },
+  {
+   "id": 1492,
+   "client_id": 155,
+   "prix": 2.28,
+   "nom": "Client 155",
+   "ville": "Lille"
+  },
+  {
+   "id": 1494,
+   "client_id": 95,
+   "prix": 136.51,
+   "nom": "Client 095",
+   "ville": "Pau"
+  },
+  {
+   "id": 1495,
+   "client_id": 153,
+   "prix": 25.84,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 1496,
+   "client_id": 168,
+   "prix": 52.11,
+   "nom": "Client 168",
+   "ville": "Brest"
+  },
+  {
+   "id": 1497,
+   "client_id": 159,
+   "prix": 47.6,
+   "nom": "Client 159",
+   "ville": "Lille"
+  },
+  {
+   "id": 1498,
+   "client_id": 84,
+   "prix": 184.65,
+   "nom": "Client 084",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1499,
+   "client_id": 135,
+   "prix": 242.91,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1500,
+   "client_id": 170,
+   "prix": 10.25,
+   "nom": "Client 170",
+   "ville": "Lille"
+  },
+  {
+   "id": 1501,
+   "client_id": 118,
+   "prix": 124.91,
+   "nom": "Client 118",
+   "ville": "Lille"
+  },
+  {
+   "id": 1502,
+   "client_id": 184,
+   "prix": 195.21,
+   "nom": "Client 184",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1503,
+   "client_id": 122,
+   "prix": 11.17,
+   "nom": "Client 122",
+   "ville": "Pau"
+  },
+  {
+   "id": 1504,
+   "client_id": 33,
+   "prix": 4.71,
+   "nom": "Client 033",
+   "ville": "Lille"
+  },
+  {
+   "id": 1505,
+   "client_id": 164,
+   "prix": 224.99,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 1506,
+   "client_id": 26,
+   "prix": 135.67,
+   "nom": "Client 026",
+   "ville": "Brest"
+  },
+  {
+   "id": 1507,
+   "client_id": 120,
+   "prix": 103.45,
+   "nom": "Client 120",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1508,
+   "client_id": 122,
+   "prix": 92.93,
+   "nom": "Client 122",
+   "ville": "Pau"
+  },
+  {
+   "id": 1509,
+   "client_id": 32,
+   "prix": 100.12,
+   "nom": "Client 032",
+   "ville": "Pau"
+  },
+  {
+   "id": 1510,
+   "client_id": 144,
+   "prix": 65.09,
+   "nom": "Client 144",
+   "ville": "Brest"
+  },
+  {
+   "id": 1511,
+   "client_id": 34,
+   "prix": 212,
+   "nom": "Client 034",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1514,
+   "client_id": 169,
+   "prix": 87.78,
+   "nom": "Client 169",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1516,
+   "client_id": 161,
+   "prix": 112.64,
+   "nom": "Client 161",
+   "ville": "Pau"
+  },
+  {
+   "id": 1518,
+   "client_id": 6,
+   "prix": 115.62,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 1519,
+   "client_id": 148,
+   "prix": 174.69,
+   "nom": "Client 148",
+   "ville": ""
+  },
+  {
+   "id": 1520,
+   "client_id": 10,
+   "prix": 37.41,
+   "nom": "Client 010",
+   "ville": "Lille"
+  },
+  {
+   "id": 1521,
+   "client_id": 197,
+   "prix": 77.3,
+   "nom": "Client 197",
+   "ville": "Brest"
+  },
+  {
+   "id": 1522,
+   "client_id": 158,
+   "prix": 63.29,
+   "nom": "Client 158",
+   "ville": ""
+  },
+  {
+   "id": 1523,
+   "client_id": 73,
+   "prix": 65.87,
+   "nom": "Client 073",
+   "ville": ""
+  },
+  {
+   "id": 1526,
+   "client_id": 85,
+   "prix": 128.76,
+   "nom": "Client 085",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1527,
+   "client_id": 91,
+   "prix": 172.25,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 1528,
+   "client_id": 180,
+   "prix": 70.35,
+   "nom": "Client 180",
+   "ville": "Lille"
+  },
+  {
+   "id": 1529,
+   "client_id": 91,
+   "prix": 153.67,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 1530,
+   "client_id": 54,
+   "prix": 47.58,
+   "nom": "Client 054",
+   "ville": ""
+  },
+  {
+   "id": 1531,
+   "client_id": 123,
+   "prix": 93.07,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 1532,
+   "client_id": 159,
+   "prix": 135.01,
+   "nom": "Client 159",
+   "ville": "Lille"
+  },
+  {
+   "id": 1533,
+   "client_id": 83,
+   "prix": 31.91,
+   "nom": "Client 083",
+   "ville": "Brest"
+  },
+  {
+   "id": 1534,
+   "client_id": 26,
+   "prix": 39.58,
+   "nom": "Client 026",
+   "ville": "Brest"
+  },
+  {
+   "id": 1535,
+   "client_id": 155,
+   "prix": 2.61,
+   "nom": "Client 155",
+   "ville": "Lille"
+  },
+  {
+   "id": 1536,
+   "client_id": 181,
+   "prix": 167.29,
+   "nom": "Client 181",
+   "ville": "Brest"
+  },
+  {
+   "id": 1537,
+   "client_id": 186,
+   "prix": 234.69,
+   "nom": "Client 186",
+   "ville": "Brest"
+  },
+  {
+   "id": 1538,
+   "client_id": 125,
+   "prix": 50.41,
+   "nom": "Client 125",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1539,
+   "client_id": 30,
+   "prix": 76.91,
+   "nom": "Client 030",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1540,
+   "client_id": 20,
+   "prix": 71.47,
+   "nom": "Client 020",
+   "ville": "Lille"
+  },
+  {
+   "id": 1541,
+   "client_id": 155,
+   "prix": 230.09,
+   "nom": "Client 155",
+   "ville": "Lille"
+  },
+  {
+   "id": 1542,
+   "client_id": 124,
+   "prix": 163.72,
+   "nom": "Client 124",
+   "ville": ""
+  },
+  {
+   "id": 1543,
+   "client_id": 200,
+   "prix": 62.93,
+   "nom": "Client 200",
+   "ville": ""
+  },
+  {
+   "id": 1544,
+   "client_id": 108,
+   "prix": 8.16,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 1545,
+   "client_id": 152,
+   "prix": 110.68,
+   "nom": "Client 152",
+   "ville": "Brest"
+  },
+  {
+   "id": 1546,
+   "client_id": 45,
+   "prix": 249.47,
+   "nom": "Client 045",
+   "ville": "Pau"
+  },
+  {
+   "id": 1547,
+   "client_id": 137,
+   "prix": 229.68,
+   "nom": "Client 137",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1548,
+   "client_id": 47,
+   "prix": 174.68,
+   "nom": "Client 047",
+   "ville": "Brest"
+  },
+  {
+   "id": 1550,
+   "client_id": 197,
+   "prix": 9.75,
+   "nom": "Client 197",
+   "ville": "Brest"
+  },
+  {
+   "id": 1551,
+   "client_id": 43,
+   "prix": 231.5,
+   "nom": "Client 043",
+   "ville": ""
+  },
+  {
+   "id": 1552,
+   "client_id": 145,
+   "prix": 80.68,
+   "nom": "Client 145",
+   "ville": "Lille"
+  },
+  {
+   "id": 1553,
+   "client_id": 71,
+   "prix": 107.31,
+   "nom": "Client 071",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1554,
+   "client_id": 180,
+   "prix": 144.18,
+   "nom": "Client 180",
+   "ville": "Lille"
+  },
+  {
+   "id": 1555,
+   "client_id": 124,
+   "prix": 22.47,
+   "nom": "Client 124",
+   "ville": ""
+  },
+  {
+   "id": 1556,
+   "client_id": 199,
+   "prix": 249.97,
+   "nom": "Client 199",
+   "ville": "Pau"
+  },
+  {
+   "id": 1559,
+   "client_id": 10,
+   "prix": 247.05,
+   "nom": "Client 010",
+   "ville": "Lille"
+  },
+  {
+   "id": 1560,
+   "client_id": 143,
+   "prix": 99.36,
+   "nom": "Client 143",
+   "ville": "Pau"
+  },
+  {
+   "id": 1561,
+   "client_id": 9,
+   "prix": 83.34,
+   "nom": "Client 009",
+   "ville": "Lille"
+  },
+  {
+   "id": 1562,
+   "client_id": 90,
+   "prix": 77.97,
+   "nom": "Client 090",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1563,
+   "client_id": 68,
+   "prix": 105.62,
+   "nom": "Client 068",
+   "ville": "Pau"
+  },
+  {
+   "id": 1564,
+   "client_id": 156,
+   "prix": 16.26,
+   "nom": "Client 156",
+   "ville": ""
+  },
+  {
+   "id": 1565,
+   "client_id": 23,
+   "prix": 50.79,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 1567,
+   "client_id": 134,
+   "prix": 118.61,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1568,
+   "client_id": 44,
+   "prix": 72.17,
+   "nom": "Client 044",
+   "ville": "Pau"
+  },
+  {
+   "id": 1569,
+   "client_id": 23,
+   "prix": 93.18,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 1570,
+   "client_id": 181,
+   "prix": 67.79,
+   "nom": "Client 181",
+   "ville": "Brest"
+  },
+  {
+   "id": 1572,
+   "client_id": 85,
+   "prix": 27.98,
+   "nom": "Client 085",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1573,
+   "client_id": 36,
+   "prix": 112.71,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1574,
+   "client_id": 51,
+   "prix": 173.47,
+   "nom": "Client 051",
+   "ville": "Lille"
+  },
+  {
+   "id": 1575,
+   "client_id": 187,
+   "prix": 156.81,
+   "nom": "Client 187",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1576,
+   "client_id": 160,
+   "prix": 151.76,
+   "nom": "Client 160",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1577,
+   "client_id": 19,
+   "prix": 101.28,
+   "nom": "Client 019",
+   "ville": "Pau"
+  },
+  {
+   "id": 1578,
+   "client_id": 120,
+   "prix": 80.69,
+   "nom": "Client 120",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1579,
+   "client_id": 8,
+   "prix": 169,
+   "nom": "Client 008",
+   "ville": "Brest"
+  },
+  {
+   "id": 1580,
+   "client_id": 6,
+   "prix": 176.59,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 1581,
+   "client_id": 63,
+   "prix": 37.32,
+   "nom": "Client 063",
+   "ville": "Pau"
+  },
+  {
+   "id": 1582,
+   "client_id": 151,
+   "prix": 116.94,
+   "nom": "Client 151",
+   "ville": "Brest"
+  },
+  {
+   "id": 1586,
+   "client_id": 151,
+   "prix": 175.7,
+   "nom": "Client 151",
+   "ville": "Brest"
+  },
+  {
+   "id": 1587,
+   "client_id": 179,
+   "prix": 233.83,
+   "nom": "Client 179",
+   "ville": "Brest"
+  },
+  {
+   "id": 1588,
+   "client_id": 188,
+   "prix": 76.26,
+   "nom": "Client 188",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1589,
+   "client_id": 160,
+   "prix": 192.06,
+   "nom": "Client 160",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1590,
+   "client_id": 200,
+   "prix": 18.8,
+   "nom": "Client 200",
+   "ville": ""
+  },
+  {
+   "id": 1591,
+   "client_id": 195,
+   "prix": 9.57,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1592,
+   "client_id": 197,
+   "prix": 228.19,
+   "nom": "Client 197",
+   "ville": "Brest"
+  },
+  {
+   "id": 1593,
+   "client_id": 97,
+   "prix": 92.73,
+   "nom": "Client 097",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1594,
+   "client_id": 52,
+   "prix": 75.13,
+   "nom": "Client 052",
+   "ville": "Lille"
+  },
+  {
+   "id": 1595,
+   "client_id": 23,
+   "prix": 176.39,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 1596,
+   "client_id": 164,
+   "prix": 94.38,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 1598,
+   "client_id": 31,
+   "prix": 224.08,
+   "nom": "Client 031",
+   "ville": "Brest"
+  },
+  {
+   "id": 1599,
+   "client_id": 153,
+   "prix": 74.31,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 1600,
+   "client_id": 76,
+   "prix": 12.5,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 1601,
+   "client_id": 28,
+   "prix": 54.61,
+   "nom": "Client 028",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1602,
+   "client_id": 140,
+   "prix": 164.95,
+   "nom": "Client 140",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1604,
+   "client_id": 63,
+   "prix": 109.64,
+   "nom": "Client 063",
+   "ville": "Pau"
+  },
+  {
+   "id": 1606,
+   "client_id": 83,
+   "prix": 83.7,
+   "nom": "Client 083",
+   "ville": "Brest"
+  },
+  {
+   "id": 1607,
+   "client_id": 70,
+   "prix": 186.32,
+   "nom": "Client 070",
+   "ville": "Pau"
+  },
+  {
+   "id": 1608,
+   "client_id": 123,
+   "prix": 25.63,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 1609,
+   "client_id": 21,
+   "prix": 79.28,
+   "nom": "Client 021",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1610,
+   "client_id": 136,
+   "prix": 210.02,
+   "nom": "Client 136",
+   "ville": ""
+  },
+  {
+   "id": 1611,
+   "client_id": 182,
+   "prix": 165.47,
+   "nom": "Client 182",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1612,
+   "client_id": 158,
+   "prix": 78.61,
+   "nom": "Client 158",
+   "ville": ""
+  },
+  {
+   "id": 1614,
+   "client_id": 139,
+   "prix": 160.99,
+   "nom": "Client 139",
+   "ville": "Brest"
+  },
+  {
+   "id": 1615,
+   "client_id": 130,
+   "prix": 139.68,
+   "nom": "Client 130",
+   "ville": "Brest"
+  },
+  {
+   "id": 1616,
+   "client_id": 58,
+   "prix": 149.26,
+   "nom": "Client 058",
+   "ville": "Brest"
+  },
+  {
+   "id": 1617,
+   "client_id": 94,
+   "prix": 103.02,
+   "nom": "Client 094",
+   "ville": "Pau"
+  },
+  {
+   "id": 1618,
+   "client_id": 163,
+   "prix": 169.96,
+   "nom": "Client 163",
+   "ville": "Pau"
+  },
+  {
+   "id": 1619,
+   "client_id": 167,
+   "prix": 175.51,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 1620,
+   "client_id": 33,
+   "prix": 209.34,
+   "nom": "Client 033",
+   "ville": "Lille"
+  },
+  {
+   "id": 1621,
+   "client_id": 129,
+   "prix": 153.78,
+   "nom": "Client 129",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1622,
+   "client_id": 189,
+   "prix": 194.3,
+   "nom": "Client 189",
+   "ville": "Pau"
+  },
+  {
+   "id": 1623,
+   "client_id": 147,
+   "prix": 237.37,
+   "nom": "Client 147",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1625,
+   "client_id": 30,
+   "prix": 146.18,
+   "nom": "Client 030",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1626,
+   "client_id": 164,
+   "prix": 223.7,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 1628,
+   "client_id": 107,
+   "prix": 166.24,
+   "nom": "Client 107",
+   "ville": ""
+  },
+  {
+   "id": 1630,
+   "client_id": 173,
+   "prix": 125.52,
+   "nom": "Client 173",
+   "ville": "Lille"
+  },
+  {
+   "id": 1632,
+   "client_id": 107,
+   "prix": 32.5,
+   "nom": "Client 107",
+   "ville": ""
+  },
+  {
+   "id": 1633,
+   "client_id": 195,
+   "prix": 131.07,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1635,
+   "client_id": 23,
+   "prix": 31.18,
+   "nom": "Client 023",
+   "ville": "Lille"
+  },
+  {
+   "id": 1636,
+   "client_id": 174,
+   "prix": 211.9,
+   "nom": "Client 174",
+   "ville": "Lille"
+  },
+  {
+   "id": 1637,
+   "client_id": 104,
+   "prix": 211.3,
+   "nom": "Client 104",
+   "ville": "Lille"
+  },
+  {
+   "id": 1638,
+   "client_id": 114,
+   "prix": 49.83,
+   "nom": "Client 114",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1639,
+   "client_id": 198,
+   "prix": 81.55,
+   "nom": "Client 198",
+   "ville": "Lille"
+  },
+  {
+   "id": 1640,
+   "client_id": 28,
+   "prix": 109.18,
+   "nom": "Client 028",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1641,
+   "client_id": 113,
+   "prix": 38.63,
+   "nom": "Client 113",
+   "ville": "Lille"
+  },
+  {
+   "id": 1642,
+   "client_id": 200,
+   "prix": 202.28,
+   "nom": "Client 200",
+   "ville": ""
+  },
+  {
+   "id": 1643,
+   "client_id": 52,
+   "prix": 18.91,
+   "nom": "Client 052",
+   "ville": "Lille"
+  },
+  {
+   "id": 1645,
+   "client_id": 103,
+   "prix": 118.46,
+   "nom": "Client 103",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1646,
+   "client_id": 146,
+   "prix": 0.94,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 1648,
+   "client_id": 66,
+   "prix": 55.62,
+   "nom": "Client 066",
+   "ville": "Lille"
+  },
+  {
+   "id": 1649,
+   "client_id": 131,
+   "prix": 20.46,
+   "nom": "Client 131",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1650,
+   "client_id": 33,
+   "prix": 7.5,
+   "nom": "Client 033",
+   "ville": "Lille"
+  },
+  {
+   "id": 1651,
+   "client_id": 111,
+   "prix": 136.41,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 1653,
+   "client_id": 115,
+   "prix": 5.87,
+   "nom": "Client 115",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1654,
+   "client_id": 90,
+   "prix": 82.35,
+   "nom": "Client 090",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1655,
+   "client_id": 106,
+   "prix": 123.12,
+   "nom": "Client 106",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1656,
+   "client_id": 135,
+   "prix": 109.88,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1657,
+   "client_id": 184,
+   "prix": 171.43,
+   "nom": "Client 184",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1658,
+   "client_id": 14,
+   "prix": 94.46,
+   "nom": "Client 014",
+   "ville": "Brest"
+  },
+  {
+   "id": 1659,
+   "client_id": 176,
+   "prix": 4.23,
+   "nom": "Client 176",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1660,
+   "client_id": 18,
+   "prix": 216.71,
+   "nom": "Client 018",
+   "ville": "Lille"
+  },
+  {
+   "id": 1661,
+   "client_id": 117,
+   "prix": 246.26,
+   "nom": "Client 117",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1662,
+   "client_id": 135,
+   "prix": 48.06,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1663,
+   "client_id": 150,
+   "prix": 150.83,
+   "nom": "Client 150",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1665,
+   "client_id": 172,
+   "prix": 94.04,
+   "nom": "Client 172",
+   "ville": "Pau"
+  },
+  {
+   "id": 1666,
+   "client_id": 141,
+   "prix": 178.25,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1667,
+   "client_id": 115,
+   "prix": 140.02,
+   "nom": "Client 115",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1668,
+   "client_id": 151,
+   "prix": 219.22,
+   "nom": "Client 151",
+   "ville": "Brest"
+  },
+  {
+   "id": 1669,
+   "client_id": 98,
+   "prix": 152.8,
+   "nom": "Client 098",
+   "ville": "Pau"
+  },
+  {
+   "id": 1670,
+   "client_id": 53,
+   "prix": 70.3,
+   "nom": "Client 053",
+   "ville": "Pau"
+  },
+  {
+   "id": 1671,
+   "client_id": 104,
+   "prix": 193.39,
+   "nom": "Client 104",
+   "ville": "Lille"
+  },
+  {
+   "id": 1672,
+   "client_id": 15,
+   "prix": 236.54,
+   "nom": "Client 015",
+   "ville": "Lille"
+  },
+  {
+   "id": 1675,
+   "client_id": 125,
+   "prix": 170.81,
+   "nom": "Client 125",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1676,
+   "client_id": 29,
+   "prix": 144.99,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 1677,
+   "client_id": 178,
+   "prix": 48.99,
+   "nom": "Client 178",
+   "ville": ""
+  },
+  {
+   "id": 1678,
+   "client_id": 37,
+   "prix": 12.9,
+   "nom": "Client 037",
+   "ville": ""
+  },
+  {
+   "id": 1679,
+   "client_id": 89,
+   "prix": 92.74,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1680,
+   "client_id": 133,
+   "prix": 117.19,
+   "nom": "Client 133",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1681,
+   "client_id": 109,
+   "prix": 176.1,
+   "nom": "Client 109",
+   "ville": "Pau"
+  },
+  {
+   "id": 1682,
+   "client_id": 141,
+   "prix": 158.25,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1683,
+   "client_id": 186,
+   "prix": 194.37,
+   "nom": "Client 186",
+   "ville": "Brest"
+  },
+  {
+   "id": 1684,
+   "client_id": 58,
+   "prix": 214.7,
+   "nom": "Client 058",
+   "ville": "Brest"
+  },
+  {
+   "id": 1685,
+   "client_id": 132,
+   "prix": 229.3,
+   "nom": "Client 132",
+   "ville": "Pau"
+  },
+  {
+   "id": 1686,
+   "client_id": 16,
+   "prix": 201.93,
+   "nom": "Client 016",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1687,
+   "client_id": 179,
+   "prix": 26.17,
+   "nom": "Client 179",
+   "ville": "Brest"
+  },
+  {
+   "id": 1688,
+   "client_id": 36,
+   "prix": 203.85,
+   "nom": "Client 036",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1689,
+   "client_id": 143,
+   "prix": 8.14,
+   "nom": "Client 143",
+   "ville": "Pau"
+  },
+  {
+   "id": 1690,
+   "client_id": 187,
+   "prix": 95.9,
+   "nom": "Client 187",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1691,
+   "client_id": 48,
+   "prix": 122.4,
+   "nom": "Client 048",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1692,
+   "client_id": 39,
+   "prix": 71.66,
+   "nom": "Client 039",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1693,
+   "client_id": 188,
+   "prix": 130.54,
+   "nom": "Client 188",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1694,
+   "client_id": 160,
+   "prix": 135.08,
+   "nom": "Client 160",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1696,
+   "client_id": 108,
+   "prix": 97.12,
+   "nom": "Client 108",
+   "ville": "Pau"
+  },
+  {
+   "id": 1697,
+   "client_id": 175,
+   "prix": 121.29,
+   "nom": "Client 175",
+   "ville": "Lille"
+  },
+  {
+   "id": 1698,
+   "client_id": 87,
+   "prix": 235.86,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 1699,
+   "client_id": 11,
+   "prix": 157.35,
+   "nom": "Client 011",
+   "ville": "Lille"
+  },
+  {
+   "id": 1700,
+   "client_id": 39,
+   "prix": 10.25,
+   "nom": "Client 039",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1701,
+   "client_id": 59,
+   "prix": 159.84,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 1702,
+   "client_id": 43,
+   "prix": 41.35,
+   "nom": "Client 043",
+   "ville": ""
+  },
+  {
+   "id": 1703,
+   "client_id": 54,
+   "prix": 147.82,
+   "nom": "Client 054",
+   "ville": ""
+  },
+  {
+   "id": 1704,
+   "client_id": 15,
+   "prix": 156.95,
+   "nom": "Client 015",
+   "ville": "Lille"
+  },
+  {
+   "id": 1705,
+   "client_id": 20,
+   "prix": 187.7,
+   "nom": "Client 020",
+   "ville": "Lille"
+  },
+  {
+   "id": 1706,
+   "client_id": 191,
+   "prix": 20.45,
+   "nom": "Client 191",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1707,
+   "client_id": 78,
+   "prix": 87.9,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 1708,
+   "client_id": 37,
+   "prix": 233.7,
+   "nom": "Client 037",
+   "ville": ""
+  },
+  {
+   "id": 1710,
+   "client_id": 14,
+   "prix": 39,
+   "nom": "Client 014",
+   "ville": "Brest"
+  },
+  {
+   "id": 1711,
+   "client_id": 7,
+   "prix": 94.89,
+   "nom": "Client 007",
+   "ville": ""
+  },
+  {
+   "id": 1712,
+   "client_id": 89,
+   "prix": 16.81,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1713,
+   "client_id": 192,
+   "prix": 160.97,
+   "nom": "Client 192",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1714,
+   "client_id": 92,
+   "prix": 66.59,
+   "nom": "Client 092",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1715,
+   "client_id": 50,
+   "prix": 125.65,
+   "nom": "Client 050",
+   "ville": "Brest"
+  },
+  {
+   "id": 1717,
+   "client_id": 160,
+   "prix": 190.09,
+   "nom": "Client 160",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1719,
+   "client_id": 74,
+   "prix": 69.48,
+   "nom": "Client 074",
+   "ville": "Pau"
+  },
+  {
+   "id": 1721,
+   "client_id": 200,
+   "prix": 203.87,
+   "nom": "Client 200",
+   "ville": ""
+  },
+  {
+   "id": 1722,
+   "client_id": 84,
+   "prix": 79.79,
+   "nom": "Client 084",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1723,
+   "client_id": 124,
+   "prix": 210.57,
+   "nom": "Client 124",
+   "ville": ""
+  },
+  {
+   "id": 1724,
+   "client_id": 2,
+   "prix": 13.68,
+   "nom": "Client 002",
+   "ville": "Brest"
+  },
+  {
+   "id": 1725,
+   "client_id": 189,
+   "prix": 59.98,
+   "nom": "Client 189",
+   "ville": "Pau"
+  },
+  {
+   "id": 1726,
+   "client_id": 195,
+   "prix": 23.24,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1727,
+   "client_id": 15,
+   "prix": 228.52,
+   "nom": "Client 015",
+   "ville": "Lille"
+  },
+  {
+   "id": 1728,
+   "client_id": 53,
+   "prix": 131.01,
+   "nom": "Client 053",
+   "ville": "Pau"
+  },
+  {
+   "id": 1729,
+   "client_id": 67,
+   "prix": 45.86,
+   "nom": "Client 067",
+   "ville": "Brest"
+  },
+  {
+   "id": 1730,
+   "client_id": 71,
+   "prix": 82.68,
+   "nom": "Client 071",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1731,
+   "client_id": 153,
+   "prix": 21.68,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 1732,
+   "client_id": 95,
+   "prix": 181.9,
+   "nom": "Client 095",
+   "ville": "Pau"
+  },
+  {
+   "id": 1734,
+   "client_id": 69,
+   "prix": 197.34,
+   "nom": "Client 069",
+   "ville": "Lille"
+  },
+  {
+   "id": 1735,
+   "client_id": 101,
+   "prix": 97.33,
+   "nom": "Client 101",
+   "ville": "Pau"
+  },
+  {
+   "id": 1736,
+   "client_id": 106,
+   "prix": 32.22,
+   "nom": "Client 106",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1737,
+   "client_id": 126,
+   "prix": 240.77,
+   "nom": "Client 126",
+   "ville": "Brest"
+  },
+  {
+   "id": 1738,
+   "client_id": 127,
+   "prix": 173.79,
+   "nom": "Client 127",
+   "ville": "Brest"
+  },
+  {
+   "id": 1739,
+   "client_id": 95,
+   "prix": 111.64,
+   "nom": "Client 095",
+   "ville": "Pau"
+  },
+  {
+   "id": 1740,
+   "client_id": 35,
+   "prix": 192.32,
+   "nom": "Client 035",
+   "ville": "Lille"
+  },
+  {
+   "id": 1741,
+   "client_id": 177,
+   "prix": 218.32,
+   "nom": "Client 177",
+   "ville": "Brest"
+  },
+  {
+   "id": 1742,
+   "client_id": 119,
+   "prix": 172.96,
+   "nom": "Client 119",
+   "ville": "Brest"
+  },
+  {
+   "id": 1743,
+   "client_id": 88,
+   "prix": 227.92,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 1744,
+   "client_id": 181,
+   "prix": 75.11,
+   "nom": "Client 181",
+   "ville": "Brest"
+  },
+  {
+   "id": 1745,
+   "client_id": 14,
+   "prix": 221.99,
+   "nom": "Client 014",
+   "ville": "Brest"
+  },
+  {
+   "id": 1746,
+   "client_id": 191,
+   "prix": 101.7,
+   "nom": "Client 191",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1747,
+   "client_id": 6,
+   "prix": 106.1,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 1748,
+   "client_id": 134,
+   "prix": 232.76,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1749,
+   "client_id": 109,
+   "prix": 96.21,
+   "nom": "Client 109",
+   "ville": "Pau"
+  },
+  {
+   "id": 1750,
+   "client_id": 57,
+   "prix": 9.75,
+   "nom": "Client 057",
+   "ville": "Pau"
+  },
+  {
+   "id": 1751,
+   "client_id": 69,
+   "prix": 194.44,
+   "nom": "Client 069",
+   "ville": "Lille"
+  },
+  {
+   "id": 1752,
+   "client_id": 45,
+   "prix": 153.34,
+   "nom": "Client 045",
+   "ville": "Pau"
+  },
+  {
+   "id": 1753,
+   "client_id": 43,
+   "prix": 108.01,
+   "nom": "Client 043",
+   "ville": ""
+  },
+  {
+   "id": 1755,
+   "client_id": 12,
+   "prix": 110.51,
+   "nom": "Client 012",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1756,
+   "client_id": 137,
+   "prix": 142.26,
+   "nom": "Client 137",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1757,
+   "client_id": 92,
+   "prix": 27.96,
+   "nom": "Client 092",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1758,
+   "client_id": 198,
+   "prix": 30.58,
+   "nom": "Client 198",
+   "ville": "Lille"
+  },
+  {
+   "id": 1760,
+   "client_id": 68,
+   "prix": 27.63,
+   "nom": "Client 068",
+   "ville": "Pau"
+  },
+  {
+   "id": 1761,
+   "client_id": 19,
+   "prix": 242.43,
+   "nom": "Client 019",
+   "ville": "Pau"
+  },
+  {
+   "id": 1762,
+   "client_id": 79,
+   "prix": 137.9,
+   "nom": "Client 079",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1763,
+   "client_id": 93,
+   "prix": 220.38,
+   "nom": "Client 093",
+   "ville": "Lille"
+  },
+  {
+   "id": 1764,
+   "client_id": 26,
+   "prix": 114.34,
+   "nom": "Client 026",
+   "ville": "Brest"
+  },
+  {
+   "id": 1765,
+   "client_id": 153,
+   "prix": 38.51,
+   "nom": "Client 153",
+   "ville": "Brest"
+  },
+  {
+   "id": 1766,
+   "client_id": 3,
+   "prix": 78.51,
+   "nom": "Client 003",
+   "ville": "Brest"
+  },
+  {
+   "id": 1767,
+   "client_id": 71,
+   "prix": 44.71,
+   "nom": "Client 071",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1768,
+   "client_id": 41,
+   "prix": 203.65,
+   "nom": "Client 041",
+   "ville": "Pau"
+  },
+  {
+   "id": 1769,
+   "client_id": 152,
+   "prix": 88.08,
+   "nom": "Client 152",
+   "ville": "Brest"
+  },
+  {
+   "id": 1770,
+   "client_id": 122,
+   "prix": 205.94,
+   "nom": "Client 122",
+   "ville": "Pau"
+  },
+  {
+   "id": 1771,
+   "client_id": 168,
+   "prix": 226.82,
+   "nom": "Client 168",
+   "ville": "Brest"
+  },
+  {
+   "id": 1772,
+   "client_id": 196,
+   "prix": 58.85,
+   "nom": "Client 196",
+   "ville": "Brest"
+  },
+  {
+   "id": 1773,
+   "client_id": 151,
+   "prix": 239.2,
+   "nom": "Client 151",
+   "ville": "Brest"
+  },
+  {
+   "id": 1774,
+   "client_id": 4,
+   "prix": 21.26,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 1775,
+   "client_id": 149,
+   "prix": 45.93,
+   "nom": "Client 149",
+   "ville": "Brest"
+  },
+  {
+   "id": 1776,
+   "client_id": 175,
+   "prix": 74.29,
+   "nom": "Client 175",
+   "ville": "Lille"
+  },
+  {
+   "id": 1777,
+   "client_id": 150,
+   "prix": 151.8,
+   "nom": "Client 150",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1779,
+   "client_id": 83,
+   "prix": 61.12,
+   "nom": "Client 083",
+   "ville": "Brest"
+  },
+  {
+   "id": 1780,
+   "client_id": 29,
+   "prix": 23.32,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 1781,
+   "client_id": 87,
+   "prix": 122.02,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 1782,
+   "client_id": 123,
+   "prix": 117.93,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 1783,
+   "client_id": 126,
+   "prix": 189.73,
+   "nom": "Client 126",
+   "ville": "Brest"
+  },
+  {
+   "id": 1784,
+   "client_id": 167,
+   "prix": 134.65,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 1785,
+   "client_id": 183,
+   "prix": 243.76,
+   "nom": "Client 183",
+   "ville": "Brest"
+  },
+  {
+   "id": 1786,
+   "client_id": 142,
+   "prix": 135.29,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 1787,
+   "client_id": 71,
+   "prix": 125.7,
+   "nom": "Client 071",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1788,
+   "client_id": 15,
+   "prix": 78.19,
+   "nom": "Client 015",
+   "ville": "Lille"
+  },
+  {
+   "id": 1789,
+   "client_id": 135,
+   "prix": 206.53,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1790,
+   "client_id": 39,
+   "prix": 19.27,
+   "nom": "Client 039",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1791,
+   "client_id": 72,
+   "prix": 22.17,
+   "nom": "Client 072",
+   "ville": ""
+  },
+  {
+   "id": 1792,
+   "client_id": 176,
+   "prix": 210.35,
+   "nom": "Client 176",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1793,
+   "client_id": 89,
+   "prix": 62.21,
+   "nom": "Client 089",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1794,
+   "client_id": 120,
+   "prix": 136.61,
+   "nom": "Client 120",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1795,
+   "client_id": 59,
+   "prix": 86.12,
+   "nom": "Client 059",
+   "ville": "Pau"
+  },
+  {
+   "id": 1796,
+   "client_id": 115,
+   "prix": 63.8,
+   "nom": "Client 115",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1797,
+   "client_id": 175,
+   "prix": 176.69,
+   "nom": "Client 175",
+   "ville": "Lille"
+  },
+  {
+   "id": 1798,
+   "client_id": 75,
+   "prix": 113.86,
+   "nom": "Client 075",
+   "ville": ""
+  },
+  {
+   "id": 1799,
+   "client_id": 124,
+   "prix": 227.68,
+   "nom": "Client 124",
+   "ville": ""
+  },
+  {
+   "id": 1801,
+   "client_id": 126,
+   "prix": 92.56,
+   "nom": "Client 126",
+   "ville": "Brest"
+  },
+  {
+   "id": 1802,
+   "client_id": 5,
+   "prix": 233.71,
+   "nom": "Client 005",
+   "ville": "Brest"
+  },
+  {
+   "id": 1803,
+   "client_id": 105,
+   "prix": 18.71,
+   "nom": "Client 105",
+   "ville": ""
+  },
+  {
+   "id": 1805,
+   "client_id": 67,
+   "prix": 29.59,
+   "nom": "Client 067",
+   "ville": "Brest"
+  },
+  {
+   "id": 1806,
+   "client_id": 97,
+   "prix": 31.54,
+   "nom": "Client 097",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1807,
+   "client_id": 150,
+   "prix": 71.85,
+   "nom": "Client 150",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1808,
+   "client_id": 9,
+   "prix": 20.62,
+   "nom": "Client 009",
+   "ville": "Lille"
+  },
+  {
+   "id": 1809,
+   "client_id": 191,
+   "prix": 61.25,
+   "nom": "Client 191",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1810,
+   "client_id": 22,
+   "prix": 128.6,
+   "nom": "Client 022",
+   "ville": "Lille"
+  },
+  {
+   "id": 1811,
+   "client_id": 55,
+   "prix": 222.14,
+   "nom": "Client 055",
+   "ville": "Lille"
+  },
+  {
+   "id": 1813,
+   "client_id": 3,
+   "prix": 137.5,
+   "nom": "Client 003",
+   "ville": "Brest"
+  },
+  {
+   "id": 1814,
+   "client_id": 5,
+   "prix": 26.19,
+   "nom": "Client 005",
+   "ville": "Brest"
+  },
+  {
+   "id": 1815,
+   "client_id": 64,
+   "prix": 216.1,
+   "nom": "Client 064",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1816,
+   "client_id": 156,
+   "prix": 84.55,
+   "nom": "Client 156",
+   "ville": ""
+  },
+  {
+   "id": 1817,
+   "client_id": 193,
+   "prix": 119.18,
+   "nom": "Client 193",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1818,
+   "client_id": 180,
+   "prix": 142.43,
+   "nom": "Client 180",
+   "ville": "Lille"
+  },
+  {
+   "id": 1819,
+   "client_id": 187,
+   "prix": 174.25,
+   "nom": "Client 187",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1820,
+   "client_id": 183,
+   "prix": 109.88,
+   "nom": "Client 183",
+   "ville": "Brest"
+  },
+  {
+   "id": 1821,
+   "client_id": 129,
+   "prix": 215.44,
+   "nom": "Client 129",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1822,
+   "client_id": 158,
+   "prix": 29.42,
+   "nom": "Client 158",
+   "ville": ""
+  },
+  {
+   "id": 1823,
+   "client_id": 78,
+   "prix": 46.91,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 1824,
+   "client_id": 184,
+   "prix": 21.7,
+   "nom": "Client 184",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1825,
+   "client_id": 119,
+   "prix": 29.59,
+   "nom": "Client 119",
+   "ville": "Brest"
+  },
+  {
+   "id": 1826,
+   "client_id": 121,
+   "prix": 8.2,
+   "nom": "Client 121",
+   "ville": "Brest"
+  },
+  {
+   "id": 1827,
+   "client_id": 199,
+   "prix": 231,
+   "nom": "Client 199",
+   "ville": "Pau"
+  },
+  {
+   "id": 1829,
+   "client_id": 103,
+   "prix": 102.06,
+   "nom": "Client 103",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1830,
+   "client_id": 84,
+   "prix": 186.82,
+   "nom": "Client 084",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1831,
+   "client_id": 162,
+   "prix": 180.2,
+   "nom": "Client 162",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1832,
+   "client_id": 63,
+   "prix": 208.03,
+   "nom": "Client 063",
+   "ville": "Pau"
+  },
+  {
+   "id": 1833,
+   "client_id": 96,
+   "prix": 132.68,
+   "nom": "Client 096",
+   "ville": "Pau"
+  },
+  {
+   "id": 1834,
+   "client_id": 87,
+   "prix": 121.62,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 1835,
+   "client_id": 97,
+   "prix": 44.52,
+   "nom": "Client 097",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1836,
+   "client_id": 113,
+   "prix": 39.62,
+   "nom": "Client 113",
+   "ville": "Lille"
+  },
+  {
+   "id": 1837,
+   "client_id": 174,
+   "prix": 209.89,
+   "nom": "Client 174",
+   "ville": "Lille"
+  },
+  {
+   "id": 1838,
+   "client_id": 52,
+   "prix": 45.01,
+   "nom": "Client 052",
+   "ville": "Lille"
+  },
+  {
+   "id": 1839,
+   "client_id": 48,
+   "prix": 107.02,
+   "nom": "Client 048",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1840,
+   "client_id": 12,
+   "prix": 86.07,
+   "nom": "Client 012",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1841,
+   "client_id": 120,
+   "prix": 190.76,
+   "nom": "Client 120",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1842,
+   "client_id": 90,
+   "prix": 10.95,
+   "nom": "Client 090",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1843,
+   "client_id": 143,
+   "prix": 221.75,
+   "nom": "Client 143",
+   "ville": "Pau"
+  },
+  {
+   "id": 1844,
+   "client_id": 16,
+   "prix": 186.08,
+   "nom": "Client 016",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1845,
+   "client_id": 20,
+   "prix": 117.31,
+   "nom": "Client 020",
+   "ville": "Lille"
+  },
+  {
+   "id": 1846,
+   "client_id": 156,
+   "prix": 59.53,
+   "nom": "Client 156",
+   "ville": ""
+  },
+  {
+   "id": 1847,
+   "client_id": 105,
+   "prix": 99.08,
+   "nom": "Client 105",
+   "ville": ""
+  },
+  {
+   "id": 1848,
+   "client_id": 76,
+   "prix": 147.1,
+   "nom": "Client 076",
+   "ville": "Brest"
+  },
+  {
+   "id": 1849,
+   "client_id": 58,
+   "prix": 68.49,
+   "nom": "Client 058",
+   "ville": "Brest"
+  },
+  {
+   "id": 1850,
+   "client_id": 134,
+   "prix": 7.5,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1851,
+   "client_id": 142,
+   "prix": 225.94,
+   "nom": "Client 142",
+   "ville": "Pau"
+  },
+  {
+   "id": 1852,
+   "client_id": 169,
+   "prix": 17.08,
+   "nom": "Client 169",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1853,
+   "client_id": 111,
+   "prix": 2.24,
+   "nom": "Client 111",
+   "ville": "Brest"
+  },
+  {
+   "id": 1854,
+   "client_id": 104,
+   "prix": 241.6,
+   "nom": "Client 104",
+   "ville": "Lille"
+  },
+  {
+   "id": 1855,
+   "client_id": 27,
+   "prix": 42.73,
+   "nom": "Client 027",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1856,
+   "client_id": 103,
+   "prix": 126.78,
+   "nom": "Client 103",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1857,
+   "client_id": 179,
+   "prix": 102.11,
+   "nom": "Client 179",
+   "ville": "Brest"
+  },
+  {
+   "id": 1858,
+   "client_id": 64,
+   "prix": 239.62,
+   "nom": "Client 064",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1859,
+   "client_id": 29,
+   "prix": 96.74,
+   "nom": "Client 029",
+   "ville": "Lille"
+  },
+  {
+   "id": 1860,
+   "client_id": 189,
+   "prix": 173.23,
+   "nom": "Client 189",
+   "ville": "Pau"
+  },
+  {
+   "id": 1861,
+   "client_id": 100,
+   "prix": 155.71,
+   "nom": "Client 100",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1862,
+   "client_id": 91,
+   "prix": 212.22,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 1863,
+   "client_id": 182,
+   "prix": 20.47,
+   "nom": "Client 182",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1865,
+   "client_id": 71,
+   "prix": 188.67,
+   "nom": "Client 071",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1866,
+   "client_id": 88,
+   "prix": 183.79,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 1867,
+   "client_id": 52,
+   "prix": 173.23,
+   "nom": "Client 052",
+   "ville": "Lille"
+  },
+  {
+   "id": 1868,
+   "client_id": 179,
+   "prix": 36.32,
+   "nom": "Client 179",
+   "ville": "Brest"
+  },
+  {
+   "id": 1869,
+   "client_id": 195,
+   "prix": 112.85,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1870,
+   "client_id": 40,
+   "prix": 167.46,
+   "nom": "Client 040",
+   "ville": ""
+  },
+  {
+   "id": 1871,
+   "client_id": 37,
+   "prix": 4.03,
+   "nom": "Client 037",
+   "ville": ""
+  },
+  {
+   "id": 1872,
+   "client_id": 56,
+   "prix": 199.94,
+   "nom": "Client 056",
+   "ville": "Brest"
+  },
+  {
+   "id": 1873,
+   "client_id": 165,
+   "prix": 20.2,
+   "nom": "Client 165",
+   "ville": "Pau"
+  },
+  {
+   "id": 1874,
+   "client_id": 42,
+   "prix": 123.77,
+   "nom": "Client 042",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1875,
+   "client_id": 56,
+   "prix": 7.47,
+   "nom": "Client 056",
+   "ville": "Brest"
+  },
+  {
+   "id": 1876,
+   "client_id": 123,
+   "prix": 29.34,
+   "nom": "Client 123",
+   "ville": ""
+  },
+  {
+   "id": 1877,
+   "client_id": 151,
+   "prix": 25.99,
+   "nom": "Client 151",
+   "ville": "Brest"
+  },
+  {
+   "id": 1879,
+   "client_id": 87,
+   "prix": 169.19,
+   "nom": "Client 087",
+   "ville": "Brest"
+  },
+  {
+   "id": 1880,
+   "client_id": 78,
+   "prix": 31.53,
+   "nom": "Client 078",
+   "ville": "Pau"
+  },
+  {
+   "id": 1881,
+   "client_id": 39,
+   "prix": 57.06,
+   "nom": "Client 039",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1883,
+   "client_id": 172,
+   "prix": 196.56,
+   "nom": "Client 172",
+   "ville": "Pau"
+  },
+  {
+   "id": 1884,
+   "client_id": 183,
+   "prix": 68.91,
+   "nom": "Client 183",
+   "ville": "Brest"
+  },
+  {
+   "id": 1885,
+   "client_id": 141,
+   "prix": 223.71,
+   "nom": "Client 141",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1886,
+   "client_id": 187,
+   "prix": 181.24,
+   "nom": "Client 187",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1887,
+   "client_id": 168,
+   "prix": 225.92,
+   "nom": "Client 168",
+   "ville": "Brest"
+  },
+  {
+   "id": 1888,
+   "client_id": 17,
+   "prix": 52.22,
+   "nom": "Client 017",
+   "ville": ""
+  },
+  {
+   "id": 1889,
+   "client_id": 81,
+   "prix": 135.59,
+   "nom": "Client 081",
+   "ville": "Brest"
+  },
+  {
+   "id": 1890,
+   "client_id": 14,
+   "prix": 142.26,
+   "nom": "Client 014",
+   "ville": "Brest"
+  },
+  {
+   "id": 1891,
+   "client_id": 13,
+   "prix": 65.9,
+   "nom": "Client 013",
+   "ville": "Pau"
+  },
+  {
+   "id": 1892,
+   "client_id": 82,
+   "prix": 132.63,
+   "nom": "Client 082",
+   "ville": ""
+  },
+  {
+   "id": 1893,
+   "client_id": 164,
+   "prix": 8.27,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 1894,
+   "client_id": 134,
+   "prix": 236.59,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1895,
+   "client_id": 93,
+   "prix": 124.79,
+   "nom": "Client 093",
+   "ville": "Lille"
+  },
+  {
+   "id": 1896,
+   "client_id": 24,
+   "prix": 161.71,
+   "nom": "Client 024",
+   "ville": "Brest"
+  },
+  {
+   "id": 1897,
+   "client_id": 117,
+   "prix": 149.87,
+   "nom": "Client 117",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1898,
+   "client_id": 146,
+   "prix": 204.71,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 1899,
+   "client_id": 178,
+   "prix": 89.47,
+   "nom": "Client 178",
+   "ville": ""
+  },
+  {
+   "id": 1900,
+   "client_id": 6,
+   "prix": 10.25,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 1901,
+   "client_id": 110,
+   "prix": 156.15,
+   "nom": "Client 110",
+   "ville": "Lille"
+  },
+  {
+   "id": 1903,
+   "client_id": 127,
+   "prix": 157.24,
+   "nom": "Client 127",
+   "ville": "Brest"
+  },
+  {
+   "id": 1904,
+   "client_id": 70,
+   "prix": 156.53,
+   "nom": "Client 070",
+   "ville": "Pau"
+  },
+  {
+   "id": 1907,
+   "client_id": 146,
+   "prix": 107.92,
+   "nom": "Client 146",
+   "ville": "Pau"
+  },
+  {
+   "id": 1908,
+   "client_id": 95,
+   "prix": 102.07,
+   "nom": "Client 095",
+   "ville": "Pau"
+  },
+  {
+   "id": 1909,
+   "client_id": 68,
+   "prix": 41.41,
+   "nom": "Client 068",
+   "ville": "Pau"
+  },
+  {
+   "id": 1910,
+   "client_id": 60,
+   "prix": 58.01,
+   "nom": "Client 060",
+   "ville": "Pau"
+  },
+  {
+   "id": 1911,
+   "client_id": 47,
+   "prix": 176.09,
+   "nom": "Client 047",
+   "ville": "Brest"
+  },
+  {
+   "id": 1912,
+   "client_id": 30,
+   "prix": 116.07,
+   "nom": "Client 030",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1914,
+   "client_id": 91,
+   "prix": 84.35,
+   "nom": "Client 091",
+   "ville": "Pau"
+  },
+  {
+   "id": 1917,
+   "client_id": 99,
+   "prix": 101.97,
+   "nom": "Client 099",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1918,
+   "client_id": 10,
+   "prix": 9.3,
+   "nom": "Client 010",
+   "ville": "Lille"
+  },
+  {
+   "id": 1919,
+   "client_id": 145,
+   "prix": 6.3,
+   "nom": "Client 145",
+   "ville": "Lille"
+  },
+  {
+   "id": 1920,
+   "client_id": 24,
+   "prix": 13.51,
+   "nom": "Client 024",
+   "ville": "Brest"
+  },
+  {
+   "id": 1921,
+   "client_id": 180,
+   "prix": 63.89,
+   "nom": "Client 180",
+   "ville": "Lille"
+  },
+  {
+   "id": 1922,
+   "client_id": 6,
+   "prix": 35.39,
+   "nom": "Client 006",
+   "ville": "Brest"
+  },
+  {
+   "id": 1923,
+   "client_id": 179,
+   "prix": 94.88,
+   "nom": "Client 179",
+   "ville": "Brest"
+  },
+  {
+   "id": 1924,
+   "client_id": 39,
+   "prix": 233.74,
+   "nom": "Client 039",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1926,
+   "client_id": 149,
+   "prix": 88.75,
+   "nom": "Client 149",
+   "ville": "Brest"
+  },
+  {
+   "id": 1927,
+   "client_id": 157,
+   "prix": 81.62,
+   "nom": "Client 157",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1928,
+   "client_id": 92,
+   "prix": 189.13,
+   "nom": "Client 092",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1929,
+   "client_id": 194,
+   "prix": 129.38,
+   "nom": "Client 194",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1930,
+   "client_id": 137,
+   "prix": 245.76,
+   "nom": "Client 137",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1931,
+   "client_id": 61,
+   "prix": 150.37,
+   "nom": "Client 061",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1932,
+   "client_id": 196,
+   "prix": 236.44,
+   "nom": "Client 196",
+   "ville": "Brest"
+  },
+  {
+   "id": 1934,
+   "client_id": 195,
+   "prix": 113.92,
+   "nom": "Client 195",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1935,
+   "client_id": 159,
+   "prix": 37.9,
+   "nom": "Client 159",
+   "ville": "Lille"
+  },
+  {
+   "id": 1936,
+   "client_id": 198,
+   "prix": 75.95,
+   "nom": "Client 198",
+   "ville": "Lille"
+  },
+  {
+   "id": 1937,
+   "client_id": 139,
+   "prix": 167.59,
+   "nom": "Client 139",
+   "ville": "Brest"
+  },
+  {
+   "id": 1938,
+   "client_id": 188,
+   "prix": 19.02,
+   "nom": "Client 188",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1939,
+   "client_id": 114,
+   "prix": 237.08,
+   "nom": "Client 114",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1940,
+   "client_id": 162,
+   "prix": 134.88,
+   "nom": "Client 162",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1941,
+   "client_id": 7,
+   "prix": 107.83,
+   "nom": "Client 007",
+   "ville": ""
+  },
+  {
+   "id": 1943,
+   "client_id": 178,
+   "prix": 51.75,
+   "nom": "Client 178",
+   "ville": ""
+  },
+  {
+   "id": 1944,
+   "client_id": 1,
+   "prix": 136.67,
+   "nom": "Client 001",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1945,
+   "client_id": 46,
+   "prix": 112.3,
+   "nom": "Client 046",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1946,
+   "client_id": 132,
+   "prix": 196.15,
+   "nom": "Client 132",
+   "ville": "Pau"
+  },
+  {
+   "id": 1948,
+   "client_id": 125,
+   "prix": 190.09,
+   "nom": "Client 125",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1950,
+   "client_id": 178,
+   "prix": 9.75,
+   "nom": "Client 178",
+   "ville": ""
+  },
+  {
+   "id": 1951,
+   "client_id": 17,
+   "prix": 124.36,
+   "nom": "Client 017",
+   "ville": ""
+  },
+  {
+   "id": 1952,
+   "client_id": 134,
+   "prix": 19.47,
+   "nom": "Client 134",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1953,
+   "client_id": 54,
+   "prix": 1.18,
+   "nom": "Client 054",
+   "ville": ""
+  },
+  {
+   "id": 1954,
+   "client_id": 53,
+   "prix": 98.22,
+   "nom": "Client 053",
+   "ville": "Pau"
+  },
+  {
+   "id": 1955,
+   "client_id": 79,
+   "prix": 200.83,
+   "nom": "Client 079",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1956,
+   "client_id": 175,
+   "prix": 246.95,
+   "nom": "Client 175",
+   "ville": "Lille"
+  },
+  {
+   "id": 1957,
+   "client_id": 135,
+   "prix": 133.77,
+   "nom": "Client 135",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1959,
+   "client_id": 73,
+   "prix": 66.48,
+   "nom": "Client 073",
+   "ville": ""
+  },
+  {
+   "id": 1960,
+   "client_id": 124,
+   "prix": 94.41,
+   "nom": "Client 124",
+   "ville": ""
+  },
+  {
+   "id": 1963,
+   "client_id": 24,
+   "prix": 137.52,
+   "nom": "Client 024",
+   "ville": "Brest"
+  },
+  {
+   "id": 1965,
+   "client_id": 13,
+   "prix": 179.05,
+   "nom": "Client 013",
+   "ville": "Pau"
+  },
+  {
+   "id": 1966,
+   "client_id": 166,
+   "prix": 156.38,
+   "nom": "Client 166",
+   "ville": ""
+  },
+  {
+   "id": 1968,
+   "client_id": 4,
+   "prix": 242.33,
+   "nom": "Client 004",
+   "ville": "Lille"
+  },
+  {
+   "id": 1969,
+   "client_id": 37,
+   "prix": 216.86,
+   "nom": "Client 037",
+   "ville": ""
+  },
+  {
+   "id": 1971,
+   "client_id": 30,
+   "prix": 141.95,
+   "nom": "Client 030",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1972,
+   "client_id": 88,
+   "prix": 233.06,
+   "nom": "Client 088",
+   "ville": "Pau"
+  },
+  {
+   "id": 1973,
+   "client_id": 140,
+   "prix": 39.64,
+   "nom": "Client 140",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1974,
+   "client_id": 185,
+   "prix": 109.7,
+   "nom": "Client 185",
+   "ville": "Brest"
+  },
+  {
+   "id": 1975,
+   "client_id": 93,
+   "prix": 170.2,
+   "nom": "Client 093",
+   "ville": "Lille"
+  },
+  {
+   "id": 1976,
+   "client_id": 90,
+   "prix": 82.34,
+   "nom": "Client 090",
+   "ville": "Nancy"
+  },
+  {
+   "id": 1977,
+   "client_id": 197,
+   "prix": 77.3,
+   "nom": "Client 197",
+   "ville": "Brest"
+  },
+  {
+   "id": 1978,
+   "client_id": 104,
+   "prix": 156.27,
+   "nom": "Client 104",
+   "ville": "Lille"
+  },
+  {
+   "id": 1979,
+   "client_id": 125,
+   "prix": 46.41,
+   "nom": "Client 125",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1980,
+   "client_id": 177,
+   "prix": 30.56,
+   "nom": "Client 177",
+   "ville": "Brest"
+  },
+  {
+   "id": 1981,
+   "client_id": 113,
+   "prix": 150.96,
+   "nom": "Client 113",
+   "ville": "Lille"
+  },
+  {
+   "id": 1982,
+   "client_id": 188,
+   "prix": 76.61,
+   "nom": "Client 188",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1983,
+   "client_id": 164,
+   "prix": 25.03,
+   "nom": "Client 164",
+   "ville": ""
+  },
+  {
+   "id": 1984,
+   "client_id": 200,
+   "prix": 91.5,
+   "nom": "Client 200",
+   "ville": ""
+  },
+  {
+   "id": 1985,
+   "client_id": 69,
+   "prix": 155.92,
+   "nom": "Client 069",
+   "ville": "Lille"
+  },
+  {
+   "id": 1986,
+   "client_id": 196,
+   "prix": 34.17,
+   "nom": "Client 196",
+   "ville": "Brest"
+  },
+  {
+   "id": 1987,
+   "client_id": 15,
+   "prix": 24.59,
+   "nom": "Client 015",
+   "ville": "Lille"
+  },
+  {
+   "id": 1988,
+   "client_id": 16,
+   "prix": 11.19,
+   "nom": "Client 016",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1989,
+   "client_id": 25,
+   "prix": 155.66,
+   "nom": "Client 025",
+   "ville": ""
+  },
+  {
+   "id": 1990,
+   "client_id": 107,
+   "prix": 176.48,
+   "nom": "Client 107",
+   "ville": ""
+  },
+  {
+   "id": 1991,
+   "client_id": 152,
+   "prix": 53.18,
+   "nom": "Client 152",
+   "ville": "Brest"
+  },
+  {
+   "id": 1992,
+   "client_id": 159,
+   "prix": 215.75,
+   "nom": "Client 159",
+   "ville": "Lille"
+  },
+  {
+   "id": 1993,
+   "client_id": 191,
+   "prix": 17.5,
+   "nom": "Client 191",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1994,
+   "client_id": 60,
+   "prix": 179.92,
+   "nom": "Client 060",
+   "ville": "Pau"
+  },
+  {
+   "id": 1995,
+   "client_id": 48,
+   "prix": 131.03,
+   "nom": "Client 048",
+   "ville": "Lyon"
+  },
+  {
+   "id": 1996,
+   "client_id": 167,
+   "prix": 234.44,
+   "nom": "Client 167",
+   "ville": "Brest"
+  },
+  {
+   "id": 1998,
+   "client_id": 82,
+   "prix": 0.51,
+   "nom": "Client 082",
+   "ville": ""
+  },
+  {
+   "id": 1999,
+   "client_id": 50,
+   "prix": 43.43,
+   "nom": "Client 050",
+   "ville": "Brest"
+  },
+  {
+   "id": 2000,
+   "client_id": 107,
+   "prix": 12.5,
+   "nom": "Client 107",
+   "ville": ""
+  }
+ ]
+}

@@ -1,0 +1,4 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    ecrire colonnes id et remise de (ventes dont remise est superieur a 0,05 ou region est "Corse") dans le fichier "r1.json"
+    ecrire les 40 premiers de (colonnes id et remise de (ventes dont remise est different de 0,1)) dans le fichier "r2.json"

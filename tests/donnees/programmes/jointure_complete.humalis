@@ -1,0 +1,7 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable magasins = lire tableau "magasins.csv"
+    variable r = resume de ventes :
+        calcul combien = nombre de ventes
+        regroupe par region
+    ecrire joindre r et magasins en reliant r.region avec magasins.code en gardant toutes les lignes dans le fichier "r1.json"

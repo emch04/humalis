@@ -1595,6 +1595,48 @@ programme :
     afficher copie.nom
 ```
 
+## Analyser un tableau de données
+
+Un programme lit un fichier de données (CSV, JSON, Parquet) sans le charger en entier : DuckDB fait le calcul
+s'il est installé, sinon Humalis le fait en mémoire, avec les mêmes résultats. Le type donne les colonnes quand
+le fichier n'est pas là à la compilation.
+
+```humalis
+type vente :
+    jour : date
+    region : texte
+    client_id : nombre entier
+    quantite : nombre entier
+    prix : nombre
+    remise : nombre
+
+type client :
+    client_id : nombre entier
+    nom : texte
+
+programme :
+    variable ventes (tableau de vente) = lire tableau "ventes.csv"
+    variable clients (tableau de client) = lire tableau "clients.csv" avec separateur ","
+    variable recentes = ventes dont annee de jour est 2026 et prix est superieur a 10
+    variable lignes = recentes en remplissant les manquants de remise par 0 avec colonne total = quantite * prix * (1 - remise)
+    variable bilan = resume de lignes :
+        calcul chiffre = somme de total
+        calcul panier_moyen = moyenne de total
+        calcul combien = nombre de lignes
+        regroupe par region et debut de mois de jour
+    afficher trier bilan par region puis par chiffre decroissant
+    variable fideles = resume de (joindre lignes et clients par client_id) :
+        calcul depense = somme de total
+        regroupe par client_id et nom
+    afficher les 10 premiers de (trier fideles par depense decroissant)
+    afficher compter ventes par region
+    afficher statistiques de ventes
+    afficher tableau croise de lignes par region et mois de jour avec somme de total
+    afficher nombre de manquants de ventes.remise
+    afficher mediane de ventes.prix
+    ecrire bilan dans le fichier "bilan.csv"
+```
+
 ## Appeler du C écrit à la main
 
 L'exemple [code-c.humalis](../exemples/portes-natives/code-c.humalis) montre `utiliser code c` avec une

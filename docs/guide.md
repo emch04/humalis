@@ -6246,6 +6246,102 @@ Un article se retourne pendant trente jours.
 Le fichier pèse 1 Mo au plus, à côté du fichier Humalis. Les pages le lisent ;
 un programme lit ses fichiers avec `lire le fichier`.
 
+### Analyser un tableau de données
+
+Dans un programme, `lire tableau` ouvre un fichier de données (CSV, JSON ou Parquet) sans le charger
+en entier : un tableau se lit comme une liste de fiches (`dont`, `trier … par`, `les 10 premiers de`,
+`nombre de`, `somme de t.prix`, `pour chaque`), et le calcul ne se fait qu'au moment de lire le résultat.
+Si [DuckDB](https://duckdb.org) est installé à côté du programme (`npm install @duckdb/node-api`), il fait
+le travail, même sur des millions de lignes ; sinon, Humalis calcule lui-même, en mémoire, avec les mêmes
+résultats (sauf Parquet, qui demande DuckDB).
+
+```humalis
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    afficher nombre de ventes
+    variable nord = ventes dont region est "Nord" et quantite est superieur a 1
+    afficher trier nord par produit puis par prix decroissant
+    variable lignes = ventes avec colonne total = quantite * prix
+    afficher colonnes produit et total de lignes
+    afficher moyenne de ventes.prix
+    afficher nombre de manquants de ventes.remise
+    ecrire lignes dans le fichier "lignes.csv"
+```
+
+```csv ventes.csv
+jour;region;produit;quantite;prix;remise
+2026-03-02;Nord;Bougie;2;12,5;0,1
+2026-03-02;Sud;Écharpe;1;30;
+2026-04-11;Nord;Abricot;3;4,2;0
+```
+
+- Le compilateur lit les colonnes du fichier et leur type (texte, nombre, nombre entier, booléen, date) :
+  `ventes.regoin` est refusé, avec les colonnes du tableau. Avec « ; », `12,5` est un nombre (le tableur en
+  français). `avec separateur ";"`, `et virgule decimale` et `sans entete` le précisent.
+- Quand le fichier n'est pas là à la compilation, un type donne les colonnes :
+  `variable ventes (tableau de vente) = lire tableau chemin`.
+- `colonnes a et b de t` garde des colonnes, `t sans la colonne c` en retire, `t avec colonne x = …` en
+  calcule, `t avec la colonne x a la place de y` en renomme ; `colonnes de t` donne leurs noms et leurs types.
+- Une case vide est un manque : `t sans manquants` (ou `sans manquants de c`) retire les lignes qui en ont,
+  `t en remplissant les manquants de c par 0` les remplace, et les calculs les ignorent.
+- `ecrire t dans le fichier "…"` écrit un CSV (« ; » et virgule décimale), un JSON, un JSON par lignes
+  (`.jsonl`) ou, avec DuckDB, un Parquet ; `afficher t` montre les 20 premières lignes.
+
+Un résumé regroupe les lignes, comme le résumé du serveur. `compter t par c` compte les lignes de chaque
+valeur, et `statistiques de t` résume chaque colonne de nombres :
+
+```humalis
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable bilan = resume de ventes :
+        calcul chiffre = somme de quantite * prix
+        calcul combien = nombre de ventes
+        calcul prix_median = mediane de prix
+        regroupe par region et debut de mois de jour
+    afficher bilan
+    variable total = resume de ventes :
+        calcul chiffre = somme de quantite * prix
+    afficher total.chiffre
+    afficher compter ventes par region
+    afficher statistiques de ventes
+    afficher tableau croise de ventes par region et produit avec somme de quantite
+```
+
+- Dans un résumé, `somme de`, `moyenne de`, `minimum de`, `maximum de`, `mediane de` et `ecart type de`
+  (celui de la population) prennent tout le reste de la ligne : `somme de quantite * prix`. Pour mêler deux
+  calculs, des parenthèses : `(somme de remise) / (nombre de ventes)`.
+- Les groupes viennent dans l'ordre de leur première apparition ; une somme sans valeur vaut 0.
+- On regroupe par une colonne, ou par une partie de date : `annee de`, `mois de`, `debut de mois de`,
+  `debut de semaine de`, `debut d'annee de`.
+- `tableau croise de t par a et b avec …` : une ligne par valeur de `a`, une colonne par valeur de `b`. Ses
+  colonnes viennent des données : il se montre, s'écrit ou se trace.
+
+Deux tableaux se joignent par une colonne commune :
+
+```humalis
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable regions = lire tableau "regions.csv"
+    afficher joindre ventes et regions par region
+    afficher joindre ventes et regions par region en gardant toutes les lignes de ventes
+```
+
+```csv regions.csv
+region;responsable
+Nord;Équipe A
+Est;Équipe B
+```
+
+- Sans précision, seules les lignes qui ont une correspondance restent ; `en gardant toutes les lignes de
+  ventes` garde aussi les autres (leurs colonnes de `regions` sont vides), `en gardant toutes les lignes`
+  garde celles des deux côtés.
+- `en reliant ventes.region avec regions.code` relie deux colonnes de noms différents.
+- Deux tableaux qui ont une autre colonne du même nom sont refusés : on renomme d'abord l'une d'elles.
+
+Les textes se trient dans l'ordre français, et un tri à égalité garde l'ordre d'avant. Les tableaux se lisent
+pour l'instant dans un programme (`--cible programme` et `humalis lancer`) ; les autres cibles les
+refusent, avec leur ligne. `HUMALIS_DONNEES=repli` force le calcul sans DuckDB.
+
 ---
 
 ## 25. Choisir et envoyer un fichier

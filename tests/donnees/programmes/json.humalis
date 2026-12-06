@@ -1,0 +1,8 @@
+programme :
+    variable evenements = lire tableau "evenements.json"
+    variable bilan = resume de evenements :
+        calcul combien = nombre de evenements
+        calcul duree_moyenne = moyenne de duree
+        calcul sans_duree = nombre de evenements - nombre de duree
+        regroupe par genre
+    ecrire bilan dans le fichier "r1.json"

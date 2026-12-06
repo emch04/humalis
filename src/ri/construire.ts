@@ -1,3 +1,4 @@
+import { ConstructeurTableaux } from './tableaux.js';
 import { SIGNATURES_XML_ARCHIVES } from '../analyse/xml-archives.js';
 import { actionsPersistanceVue, localesChargeesDansVue } from './persistance.js';
 import { DESTINATIONS_PARTIES } from '../analyse/persistance.js';
@@ -1629,7 +1630,15 @@ function testDe(test: TestAst, analyse: ResultatAnalyse): Test {
 /** Une expression de l'arbre devient une valeur de la RI. */
 function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeur {
   const valeur = (e: Expression) => traduireValeur(e, analyse);
+  // Un tableau de données (un plan) ou une lecture d'un tableau (« nombre de t », « somme de t.prix ») : tableaux.ts.
+  if (analyse.tableaux.schemas.has(expression) || analyse.tableaux.lectures.has(expression)) {
+    const tableau = new ConstructeurTableaux(analyse, valeur).traduire(expression);
+    if (tableau) return tableau;
+  }
   switch (expression.type) {
+    case 'OperationTableau':
+      // Une phrase de tableau refusée par l'analyse : elle n'arrive pas jusqu'ici.
+      return { type: 'rien' };
     case 'Chaine': {
       const parties = (liste: PartieChaine[]): PartiesTexte =>
         liste.flatMap((p): PartiesTexte => {

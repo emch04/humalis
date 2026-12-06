@@ -1,0 +1,834 @@
+{
+ "lignes": [
+  {
+   "id": 7,
+   "date_vente": "2026-08-13",
+   "client_id": 146,
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 3,
+   "prix": 5.35,
+   "remise": null
+  },
+  {
+   "id": 15,
+   "date_vente": "2026-09-12",
+   "client_id": 109,
+   "region": "Nord",
+   "produit": "Bougie",
+   "quantite": 8,
+   "prix": 30.22,
+   "remise": 0.05
+  },
+  {
+   "id": 24,
+   "date_vente": "2026-09-07",
+   "client_id": 60,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 9,
+   "prix": 56.69,
+   "remise": 0.05
+  },
+  {
+   "id": 25,
+   "date_vente": "2026-06-12",
+   "client_id": 205,
+   "region": "Nord",
+   "produit": "Bougie",
+   "quantite": 4,
+   "prix": 13.75,
+   "remise": 0
+  },
+  {
+   "id": 53,
+   "date_vente": "2026-05-11",
+   "client_id": 120,
+   "region": "Nord",
+   "produit": "Abricot",
+   "quantite": 5,
+   "prix": 95.79,
+   "remise": null
+  },
+  {
+   "id": 93,
+   "date_vente": "2026-05-08",
+   "client_id": 72,
+   "region": "Nord",
+   "produit": "abricot",
+   "quantite": 8,
+   "prix": 37.38,
+   "remise": null
+  },
+  {
+   "id": 100,
+   "date_vente": "2026-01-23",
+   "client_id": 158,
+   "region": "Nord",
+   "produit": "coeur",
+   "quantite": 5,
+   "prix": 10.25,
+   "remise": 0
+  },
+  {
+   "id": 124,
+   "date_vente": "2025-06-21",
+   "client_id": 8,
+   "region": "Nord",
+   "produit": "Bougie",
+   "quantite": 6,
+   "prix": 75.05,
+   "remise": 0.2
+  },
+  {
+   "id": 141,
+   "date_vente": "2026-12-11",
+   "client_id": 167,
+   "region": "Nord",
+   "produit": "Bougie",
+   "quantite": 6,
+   "prix": 24.57,
+   "remise": 0.2
+  },
+  {
+   "id": 148,
+   "date_vente": "2025-09-27",
+   "client_id": 25,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 7,
+   "prix": 63.26,
+   "remise": 0.1
+  },
+  {
+   "id": 152,
+   "date_vente": "2026-01-10",
+   "client_id": 3,
+   "region": "Nord",
+   "produit": "Éclair",
+   "quantite": 8,
+   "prix": 75.14,
+   "remise": 0.05
+  },
+  {
+   "id": 182,
+   "date_vente": "2026-02-19",
+   "client_id": 67,
+   "region": "Nord",
+   "produit": "abricot",
+   "quantite": 6,
+   "prix": 30.49,
+   "remise": null
+  },
+  {
+   "id": 194,
+   "date_vente": "2026-06-13",
+   "client_id": 111,
+   "region": "Nord",
+   "produit": "Cœur",
+   "quantite": 6,
+   "prix": 9.5,
+   "remise": 0.05
+  },
+  {
+   "id": 228,
+   "date_vente": "2025-09-15",
+   "client_id": 23,
+   "region": "Nord",
+   "produit": "abricot",
+   "quantite": 6,
+   "prix": 11.86,
+   "remise": null
+  },
+  {
+   "id": 247,
+   "date_vente": "2026-11-24",
+   "client_id": 93,
+   "region": "Nord",
+   "produit": "coeur",
+   "quantite": 5,
+   "prix": 29.8,
+   "remise": 0.2
+  },
+  {
+   "id": 250,
+   "date_vente": "2026-08-28",
+   "client_id": 193,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 4,
+   "prix": 7.5,
+   "remise": null
+  },
+  {
+   "id": 318,
+   "date_vente": "2026-06-12",
+   "client_id": 226,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 7,
+   "prix": 12.42,
+   "remise": 0
+  },
+  {
+   "id": 325,
+   "date_vente": "2025-04-16",
+   "client_id": 145,
+   "region": "Nord",
+   "produit": "coeur",
+   "quantite": 7,
+   "prix": 68.73,
+   "remise": null
+  },
+  {
+   "id": 327,
+   "date_vente": "2026-02-19",
+   "client_id": 168,
+   "region": "Nord",
+   "produit": "Bougie",
+   "quantite": 9,
+   "prix": 37.65,
+   "remise": 0.05
+  },
+  {
+   "id": 337,
+   "date_vente": "2026-04-17",
+   "client_id": 150,
+   "region": "Nord",
+   "produit": "coeur",
+   "quantite": 3,
+   "prix": 68.95,
+   "remise": null
+  },
+  {
+   "id": 362,
+   "date_vente": "2026-12-13",
+   "client_id": 148,
+   "region": "Nord",
+   "produit": "élan",
+   "quantite": 8,
+   "prix": 21.31,
+   "remise": 0
+  },
+  {
+   "id": 378,
+   "date_vente": "2026-01-05",
+   "client_id": 32,
+   "region": "Nord",
+   "produit": "coeur",
+   "quantite": 8,
+   "prix": 68.3,
+   "remise": 0.1
+  },
+  {
+   "id": 383,
+   "date_vente": "2026-12-02",
+   "client_id": 117,
+   "region": "Nord",
+   "produit": "Abricot",
+   "quantite": 7,
+   "prix": 55.29,
+   "remise": null
+  },
+  {
+   "id": 404,
+   "date_vente": "2026-02-01",
+   "client_id": 54,
+   "region": "Nord",
+   "produit": "Cœur",
+   "quantite": 9,
+   "prix": 35.85,
+   "remise": 0.05
+  },
+  {
+   "id": 416,
+   "date_vente": "2026-03-20",
+   "client_id": 115,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 5,
+   "prix": 0.97,
+   "remise": 0.05
+  },
+  {
+   "id": 429,
+   "date_vente": "2025-12-01",
+   "client_id": 201,
+   "region": "Nord",
+   "produit": "Abricot",
+   "quantite": 6,
+   "prix": 10.45,
+   "remise": 0.1
+  },
+  {
+   "id": 459,
+   "date_vente": "2026-09-22",
+   "client_id": 210,
+   "region": "Nord",
+   "produit": "Abricot",
+   "quantite": 6,
+   "prix": 68.91,
+   "remise": 0.2
+  },
+  {
+   "id": 467,
+   "date_vente": "2026-07-26",
+   "client_id": 38,
+   "region": "Nord",
+   "produit": "Éclair",
+   "quantite": 7,
+   "prix": 46.73,
+   "remise": 0.05
+  },
+  {
+   "id": 484,
+   "date_vente": "2025-09-08",
+   "client_id": 54,
+   "region": "Nord",
+   "produit": "Éclair",
+   "quantite": 3,
+   "prix": 89.07,
+   "remise": 0.1
+  },
+  {
+   "id": 547,
+   "date_vente": "2025-08-19",
+   "client_id": 121,
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 4,
+   "prix": 82.54,
+   "remise": 0.05
+  },
+  {
+   "id": 554,
+   "date_vente": "2025-02-24",
+   "client_id": 128,
+   "region": "Nord",
+   "produit": "abricot",
+   "quantite": 4,
+   "prix": 40.05,
+   "remise": null
+  },
+  {
+   "id": 558,
+   "date_vente": "2026-05-09",
+   "client_id": 106,
+   "region": "Nord",
+   "produit": "Éclair",
+   "quantite": 7,
+   "prix": 22.91,
+   "remise": 0.1
+  },
+  {
+   "id": 648,
+   "date_vente": "2026-09-05",
+   "client_id": 223,
+   "region": "Nord",
+   "produit": "Abricot",
+   "quantite": 4,
+   "prix": 84.58,
+   "remise": 0
+  },
+  {
+   "id": 669,
+   "date_vente": "2026-06-06",
+   "client_id": 52,
+   "region": "Nord",
+   "produit": "Cœur",
+   "quantite": 3,
+   "prix": 95.1,
+   "remise": 0.1
+  },
+  {
+   "id": 670,
+   "date_vente": "2026-02-16",
+   "client_id": 175,
+   "region": "Nord",
+   "produit": "élan",
+   "quantite": 6,
+   "prix": 94.89,
+   "remise": 0.05
+  },
+  {
+   "id": 681,
+   "date_vente": "2026-04-03",
+   "client_id": 151,
+   "region": "Nord",
+   "produit": "Cœur",
+   "quantite": 6,
+   "prix": 76.74,
+   "remise": 0
+  },
+  {
+   "id": 698,
+   "date_vente": "2025-09-13",
+   "client_id": 115,
+   "region": "Nord",
+   "produit": "abricot",
+   "quantite": 9,
+   "prix": 68.32,
+   "remise": 0.2
+  },
+  {
+   "id": 703,
+   "date_vente": "2026-11-28",
+   "client_id": 188,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 9,
+   "prix": 93.48,
+   "remise": 0
+  },
+  {
+   "id": 707,
+   "date_vente": "2026-01-18",
+   "client_id": 185,
+   "region": "Nord",
+   "produit": "Éclair",
+   "quantite": 7,
+   "prix": 96.05,
+   "remise": 0
+  },
+  {
+   "id": 725,
+   "date_vente": "2025-05-05",
+   "client_id": 59,
+   "region": "Nord",
+   "produit": "Éclair",
+   "quantite": 7,
+   "prix": 5.18,
+   "remise": 0.2
+  },
+  {
+   "id": 793,
+   "date_vente": "2026-07-14",
+   "client_id": 47,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 4,
+   "prix": 86.84,
+   "remise": null
+  },
+  {
+   "id": 817,
+   "date_vente": "2026-10-27",
+   "client_id": 98,
+   "region": "Nord",
+   "produit": "abricot",
+   "quantite": 7,
+   "prix": 22.98,
+   "remise": 0
+  },
+  {
+   "id": 867,
+   "date_vente": "2026-02-07",
+   "client_id": 134,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 8,
+   "prix": 72.18,
+   "remise": 0.2
+  },
+  {
+   "id": 901,
+   "date_vente": "2026-05-14",
+   "client_id": 122,
+   "region": "Nord",
+   "produit": "élan",
+   "quantite": 3,
+   "prix": 78.1,
+   "remise": 0
+  },
+  {
+   "id": 928,
+   "date_vente": "2026-05-15",
+   "client_id": 51,
+   "region": "Nord",
+   "produit": "eclair",
+   "quantite": 9,
+   "prix": 78.39,
+   "remise": 0.2
+  },
+  {
+   "id": 951,
+   "date_vente": "2026-08-02",
+   "client_id": 113,
+   "region": "Nord",
+   "produit": "Cœur",
+   "quantite": 6,
+   "prix": 0.93,
+   "remise": 0
+  },
+  {
+   "id": 957,
+   "date_vente": "2026-03-20",
+   "client_id": 140,
+   "region": "Nord",
+   "produit": "Éclair",
+   "quantite": 3,
+   "prix": 78.88,
+   "remise": 0.2
+  },
+  {
+   "id": 973,
+   "date_vente": "2025-08-13",
+   "client_id": 68,
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 4,
+   "prix": 69.86,
+   "remise": 0.05
+  },
+  {
+   "id": 1050,
+   "date_vente": "2026-04-01",
+   "client_id": 173,
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 7,
+   "prix": 7.5,
+   "remise": 0.05
+  },
+  {
+   "id": 1094,
+   "date_vente": "2026-02-16",
+   "client_id": 171,
+   "region": "Nord",
+   "produit": "coeur",
+   "quantite": 8,
+   "prix": 23.52,
+   "remise": null
+  },
+  {
+   "id": 1121,
+   "date_vente": "2025-12-10",
+   "client_id": 137,
+   "region": "Nord",
+   "produit": "abricot",
+   "quantite": 3,
+   "prix": 45.48,
+   "remise": 0
+  },
+  {
+   "id": 1141,
+   "date_vente": "2026-02-09",
+   "client_id": 143,
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 8,
+   "prix": 38.79,
+   "remise": 0
+  },
+  {
+   "id": 1157,
+   "date_vente": "2026-08-22",
+   "client_id": 150,
+   "region": "Nord",
+   "produit": "Bougie",
+   "quantite": 7,
+   "prix": 70.61,
+   "remise": 0.2
+  },
+  {
+   "id": 1167,
+   "date_vente": "2026-02-08",
+   "client_id": 5,
+   "region": "Nord",
+   "produit": "Bougie",
+   "quantite": 5,
+   "prix": 4.84,
+   "remise": 0
+  },
+  {
+   "id": 1190,
+   "date_vente": "2025-04-09",
+   "client_id": 135,
+   "region": "Nord",
+   "produit": "Abricot",
+   "quantite": 4,
+   "prix": 28.98,
+   "remise": 0.05
+  },
+  {
+   "id": 1208,
+   "date_vente": "2026-01-06",
+   "client_id": 53,
+   "region": "Nord",
+   "produit": "Éclair",
+   "quantite": 6,
+   "prix": 45.06,
+   "remise": 0.2
+  },
+  {
+   "id": 1227,
+   "date_vente": "2026-01-04",
+   "client_id": 228,
+   "region": "Nord",
+   "produit": "Abricot",
+   "quantite": 3,
+   "prix": 33.59,
+   "remise": null
+  },
+  {
+   "id": 1258,
+   "date_vente": "2026-01-13",
+   "client_id": 26,
+   "region": "Nord",
+   "produit": "coeur",
+   "quantite": 3,
+   "prix": 42.91,
+   "remise": null
+  },
+  {
+   "id": 1304,
+   "date_vente": "2026-08-18",
+   "client_id": 173,
+   "region": "Nord",
+   "produit": "eclair",
+   "quantite": 9,
+   "prix": 81.53,
+   "remise": 0
+  },
+  {
+   "id": 1410,
+   "date_vente": "2026-08-06",
+   "client_id": 185,
+   "region": "Nord",
+   "produit": "élan",
+   "quantite": 4,
+   "prix": 48.57,
+   "remise": 0
+  },
+  {
+   "id": 1444,
+   "date_vente": "2026-03-04",
+   "client_id": 85,
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 4,
+   "prix": 38.25,
+   "remise": 0.2
+  },
+  {
+   "id": 1455,
+   "date_vente": "2026-03-08",
+   "client_id": 8,
+   "region": "Nord",
+   "produit": "Éclair",
+   "quantite": 9,
+   "prix": 37.21,
+   "remise": 0.1
+  },
+  {
+   "id": 1569,
+   "date_vente": "2026-12-10",
+   "client_id": 23,
+   "region": "Nord",
+   "produit": "abricot",
+   "quantite": 5,
+   "prix": 93.18,
+   "remise": 0.05
+  },
+  {
+   "id": 1578,
+   "date_vente": "2026-07-06",
+   "client_id": 120,
+   "region": "Nord",
+   "produit": "Cœur",
+   "quantite": 3,
+   "prix": 80.69,
+   "remise": 0
+  },
+  {
+   "id": 1609,
+   "date_vente": "2026-03-13",
+   "client_id": 21,
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 6,
+   "prix": 79.28,
+   "remise": 0.2
+  },
+  {
+   "id": 1631,
+   "date_vente": "2026-01-11",
+   "client_id": 211,
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 4,
+   "prix": 39.96,
+   "remise": 0.2
+  },
+  {
+   "id": 1649,
+   "date_vente": "2025-06-01",
+   "client_id": 131,
+   "region": "Nord",
+   "produit": "eclair",
+   "quantite": 7,
+   "prix": 20.46,
+   "remise": 0
+  },
+  {
+   "id": 1670,
+   "date_vente": "2026-12-16",
+   "client_id": 53,
+   "region": "Nord",
+   "produit": "Cœur",
+   "quantite": 6,
+   "prix": 70.3,
+   "remise": 0
+  },
+  {
+   "id": 1700,
+   "date_vente": "2025-06-08",
+   "client_id": 39,
+   "region": "Nord",
+   "produit": "Éclair",
+   "quantite": 6,
+   "prix": 10.25,
+   "remise": 0
+  },
+  {
+   "id": 1730,
+   "date_vente": "2026-05-09",
+   "client_id": 71,
+   "region": "Nord",
+   "produit": "coeur",
+   "quantite": 7,
+   "prix": 82.68,
+   "remise": 0.05
+  },
+  {
+   "id": 1749,
+   "date_vente": "2025-08-10",
+   "client_id": 109,
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 8,
+   "prix": 96.21,
+   "remise": 0.1
+  },
+  {
+   "id": 1790,
+   "date_vente": "2025-12-26",
+   "client_id": 39,
+   "region": "Nord",
+   "produit": "Cœur",
+   "quantite": 4,
+   "prix": 19.27,
+   "remise": 0.2
+  },
+  {
+   "id": 1805,
+   "date_vente": "2026-02-23",
+   "client_id": 67,
+   "region": "Nord",
+   "produit": "coeur",
+   "quantite": 5,
+   "prix": 29.59,
+   "remise": 0
+  },
+  {
+   "id": 1806,
+   "date_vente": "2025-05-05",
+   "client_id": 97,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 3,
+   "prix": 31.54,
+   "remise": 0.1
+  },
+  {
+   "id": 1808,
+   "date_vente": "2026-12-09",
+   "client_id": 9,
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 9,
+   "prix": 20.62,
+   "remise": 0.1
+  },
+  {
+   "id": 1828,
+   "date_vente": "2025-10-26",
+   "client_id": 223,
+   "region": "Nord",
+   "produit": "Abricot",
+   "quantite": 9,
+   "prix": 26.53,
+   "remise": 0
+  },
+  {
+   "id": 1849,
+   "date_vente": "2026-03-17",
+   "client_id": 58,
+   "region": "Nord",
+   "produit": "abricot",
+   "quantite": 4,
+   "prix": 68.49,
+   "remise": 0.2
+  },
+  {
+   "id": 1850,
+   "date_vente": "2026-11-21",
+   "client_id": 134,
+   "region": "Nord",
+   "produit": "élan",
+   "quantite": 6,
+   "prix": 7.5,
+   "remise": 0.2
+  },
+  {
+   "id": 1876,
+   "date_vente": "2026-10-09",
+   "client_id": 123,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 6,
+   "prix": 29.34,
+   "remise": 0.2
+  },
+  {
+   "id": 1916,
+   "date_vente": "2025-01-12",
+   "client_id": 224,
+   "region": "Nord",
+   "produit": "Cœur",
+   "quantite": 4,
+   "prix": 24.24,
+   "remise": 0.1
+  },
+  {
+   "id": 1936,
+   "date_vente": "2026-10-19",
+   "client_id": 198,
+   "region": "Nord",
+   "produit": "coeur",
+   "quantite": 3,
+   "prix": 75.95,
+   "remise": 0.05
+  },
+  {
+   "id": 1942,
+   "date_vente": "2026-07-22",
+   "client_id": 227,
+   "region": "Nord",
+   "produit": "élan",
+   "quantite": 8,
+   "prix": 29.86,
+   "remise": null
+  },
+  {
+   "id": 1954,
+   "date_vente": "2025-05-09",
+   "client_id": 53,
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 7,
+   "prix": 98.22,
+   "remise": 0.1
+  }
+ ]
+}

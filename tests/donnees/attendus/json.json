@@ -1,0 +1,22 @@
+{
+ "lignes": [
+  {
+   "genre": "visite",
+   "combien": 32,
+   "duree_moyenne": 307.51851851851853,
+   "sans_duree": 5
+  },
+  {
+   "genre": "retour",
+   "combien": 16,
+   "duree_moyenne": 266.5642857142857,
+   "sans_duree": 2
+  },
+  {
+   "genre": "achat",
+   "combien": 12,
+   "duree_moyenne": 259.28181818181815,
+   "sans_duree": 1
+  }
+ ]
+}

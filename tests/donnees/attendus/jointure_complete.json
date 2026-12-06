@@ -1,0 +1,67 @@
+{
+ "lignes": [
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "combien": 302,
+   "code": null,
+   "magasins": null,
+   "surface": null
+  },
+  {
+   "region": "Île-de-France",
+   "combien": 278,
+   "code": null,
+   "magasins": null,
+   "surface": null
+  },
+  {
+   "region": "Nord",
+   "combien": 282,
+   "code": "Nord",
+   "magasins": 4,
+   "surface": 1200
+  },
+  {
+   "region": "Sud",
+   "combien": 299,
+   "code": "Sud",
+   "magasins": 2,
+   "surface": 800
+  },
+  {
+   "region": "Est",
+   "combien": 270,
+   "code": "Est",
+   "magasins": 3,
+   "surface": 950
+  },
+  {
+   "region": "est",
+   "combien": 272,
+   "code": null,
+   "magasins": null,
+   "surface": null
+  },
+  {
+   "region": "Ouest",
+   "combien": 285,
+   "code": null,
+   "magasins": null,
+   "surface": null
+  },
+  {
+   "region": "Corse",
+   "combien": 12,
+   "code": null,
+   "magasins": null,
+   "surface": null
+  },
+  {
+   "region": null,
+   "combien": null,
+   "code": "Bretagne",
+   "magasins": 1,
+   "surface": 300
+  }
+ ]
+}

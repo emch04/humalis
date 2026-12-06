@@ -111,8 +111,9 @@ function exemplesDeProgramme(): string[] {
       if (statSync(p).isDirectory()) parcourir(p);
       else if (n.endsWith('.humalis')) {
         const source = readFileSync(p, 'utf8');
-        // Les exemples propres à la cible C ont leur essai dans portes-natives-c.test.ts.
-        if (/^programme\s*:/m.test(source) && !/^utiliser code c\s/m.test(source)) trouves.push(p);
+        // Les exemples propres à la cible C ont leur essai dans portes-natives-c.test.ts ; ceux qui lisent un tableau de
+        // données attendent la cible C des tableaux (tableaux-donnees.test.ts les essaie dans un programme).
+        if (/^programme\s*:/m.test(source) && !/^utiliser code c\s/m.test(source) && !/\blire tableau\b/.test(source)) trouves.push(p);
       }
     }
   };

@@ -175,6 +175,8 @@ export type TypeAnnote = (
   | { genre: 'tuple'; elements: TypeAnnote[]; ligne: number }
   /** « suite de nombres » : des valeurs produites une à une, à la demande (« produire »). */
   | { genre: 'suite'; de: TypeAnnote; ligne: number }
+  /** « tableau de vente » : un tableau de données dont chaque ligne a la forme du type (src/parser/tableaux.ts). */
+  | { genre: 'tableau'; de: TypeAnnote; ligne: number }
   /** `arguments` : « boite de nombres », « paire de nombres et textes » : les sortes d'un type générique. */
   | { genre: 'nomme'; nom: string; arguments?: TypeAnnote[]; ligne: number }
   /** Une sorte libre : « (liste de quelque chose) rend la meme chose », « autre chose » pour une deuxième. */
@@ -2176,6 +2178,7 @@ export type Expression =
   | Filtre
   | Tri
   | Groupement
+  | import('./tableaux.js').OperationTableau
   | Premier
   | Premiers
   | ElementDe
@@ -2322,6 +2325,8 @@ export interface Tri {
   liste: Expression;
   champ?: string;
   decroissant: boolean;
+  /** « trier ventes par region puis par prix decroissant » : les clés suivantes, dans l'ordre (tableaux de données). */
+  puis?: { champ: string; decroissant: boolean }[];
   ligne: number;
 }
 

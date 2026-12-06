@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
 import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
 import { genererProgrammeC, verifierPourC, bibliothequesC, bibliothequesDeclarees, verifierBibliothequesHorsC, OPTIONS_WASM, LANCER_WASM } from './cibles/c/projet.js';
 import { avecMiseAJour, genererMicrologiciel, verifierPourCarte, verifierPaquetsCarte, rapportMemoire } from './cibles/carte/projet.js';
@@ -8,7 +9,7 @@ import { estFichierLocal, lireDossiersMedias, mediasLocaux, type InfoMedia } fro
 import { dimensionsImage } from './image/entete.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { importsRelatifs, paquetsSansVersion, versionsDesModules, type ModuleLu } from './cibles/web/modules.js';
 import { genreAdresse, verifierBibliothequesWeb } from './cibles/commun/bibliotheques-web.js';
@@ -272,6 +273,26 @@ function compilerLeFichier(chemin: string, source: string, ecrireVerrou = false)
       return undefined;
     }
   }, source, {
+    // « lire tableau "ventes.parquet" » : un morceau du fichier (le début d'un CSV, la fin d'un Parquet), dans le projet.
+    lireMorceau: (autre, ou, taille) => {
+      try {
+        const cible = resolve(autre);
+        const rel = relative(dossierProjet, cible);
+        if (rel === '' || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel) || !statSync(cible).isFile()) return undefined;
+        const descripteur = openSync(cible, 'r');
+        try {
+          const total = fstatSync(descripteur).size;
+          const n = Math.min(taille, total);
+          const octets = new Uint8Array(n);
+          readSync(descripteur, octets, 0, n, ou === 'debut' ? 0 : total - n);
+          return { octets, complet: n === total };
+        } finally {
+          closeSync(descripteur);
+        }
+      } catch {
+        return undefined;
+      }
+    },
     lireNatif: (autre, ici) => {
       try {
         const fichier = realpathSync(autre);
@@ -524,7 +545,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
 
   // Les formes d'application spéciales (widget, tuile, clavier…) : refusées là où elles ne sont pas encore écrites.
-  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible), ...verifierSalonsPourLaCible(application, cible)];
+  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible), ...verifierSalonsPourLaCible(application, cible), ...verifierTableauxPourLaCible(application, cible)];
   if (formes.length > 0) afficherDiagnostics(formes);
   if (formes.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');

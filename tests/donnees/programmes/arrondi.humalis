@@ -1,0 +1,4 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable demis = (ventes dont reste de id par 50 est 0) avec colonne ecart = prix - 10 et colonne a0 = arrondi de ecart et colonne a1 = arrondi de ecart a 1 chiffres
+    ecrire colonnes id, ecart, a0 et a1 de demis dans le fichier "r1.json"

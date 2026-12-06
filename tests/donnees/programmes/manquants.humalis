@@ -1,0 +1,7 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable clients = lire tableau "clients.csv"
+    ecrire en tableau de [fiche avec manquants (nombre de manquants de ventes.remise)] dans le fichier "r1.json"
+    ecrire les 20 premiers de (colonnes id et remise de (ventes sans manquants de remise)) dans le fichier "r2.json"
+    ecrire les 20 premiers de (colonnes id et remise de (ventes en remplissant les manquants de remise par 0)) dans le fichier "r3.json"
+    ecrire les 5 premiers de (colonnes client_id de (clients sans manquants)) dans le fichier "r4.json"

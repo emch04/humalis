@@ -1,0 +1,604 @@
+{
+ "lignes": [
+  {
+   "id": 828,
+   "date_vente": "2026-08-01",
+   "client_id": 4,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "abricot",
+   "quantite": 6,
+   "prix": 249.58,
+   "remise": 0.05
+  },
+  {
+   "id": 435,
+   "date_vente": "2026-10-04",
+   "client_id": 220,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 1,
+   "prix": 248.89,
+   "remise": 0.05
+  },
+  {
+   "id": 297,
+   "date_vente": "2026-12-19",
+   "client_id": 46,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "eclair",
+   "quantite": 2,
+   "prix": 248.26,
+   "remise": 0.1
+  },
+  {
+   "id": 1225,
+   "date_vente": "2025-01-24",
+   "client_id": 23,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Cœur",
+   "quantite": 4,
+   "prix": 248.24,
+   "remise": 0.05
+  },
+  {
+   "id": 939,
+   "date_vente": "2025-11-19",
+   "client_id": 30,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "coeur",
+   "quantite": 3,
+   "prix": 247.88,
+   "remise": 0.1
+  },
+  {
+   "id": 82,
+   "date_vente": "2026-12-09",
+   "client_id": 225,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "eclair",
+   "quantite": 5,
+   "prix": 245.27,
+   "remise": 0.2
+  },
+  {
+   "id": 833,
+   "date_vente": "2026-09-25",
+   "client_id": 98,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 5,
+   "prix": 244.07,
+   "remise": 0
+  },
+  {
+   "id": 377,
+   "date_vente": "2026-07-10",
+   "client_id": 71,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Abricot",
+   "quantite": 7,
+   "prix": 243.78,
+   "remise": 0
+  },
+  {
+   "id": 1499,
+   "date_vente": "2026-08-14",
+   "client_id": 135,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Abricot",
+   "quantite": 4,
+   "prix": 242.91,
+   "remise": null
+  },
+  {
+   "id": 188,
+   "date_vente": "2026-01-08",
+   "client_id": 167,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 2,
+   "prix": 242.54,
+   "remise": 0.2
+  },
+  {
+   "id": 245,
+   "date_vente": "2026-11-22",
+   "client_id": 144,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Bougie",
+   "quantite": 8,
+   "prix": 239.92,
+   "remise": 0.05
+  },
+  {
+   "id": 1419,
+   "date_vente": "2025-10-14",
+   "client_id": 91,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "abricot",
+   "quantite": 2,
+   "prix": 239.39,
+   "remise": 0.2
+  },
+  {
+   "id": 942,
+   "date_vente": "2026-08-11",
+   "client_id": 37,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "eclair",
+   "quantite": 7,
+   "prix": 239.36,
+   "remise": null
+  },
+  {
+   "id": 1233,
+   "date_vente": "2026-01-20",
+   "client_id": 223,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "élan",
+   "quantite": 3,
+   "prix": 239.28,
+   "remise": 0.2
+  },
+  {
+   "id": 458,
+   "date_vente": "2026-07-11",
+   "client_id": 60,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "élan",
+   "quantite": 7,
+   "prix": 238.89,
+   "remise": null
+  },
+  {
+   "id": 1264,
+   "date_vente": "2026-07-23",
+   "client_id": 168,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Cœur",
+   "quantite": 7,
+   "prix": 236.96,
+   "remise": 0.2
+  },
+  {
+   "id": 591,
+   "date_vente": "2026-01-25",
+   "client_id": 94,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Abricot",
+   "quantite": 2,
+   "prix": 236.47,
+   "remise": 0.05
+  },
+  {
+   "id": 1932,
+   "date_vente": "2026-04-01",
+   "client_id": 196,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 6,
+   "prix": 236.44,
+   "remise": null
+  },
+  {
+   "id": 499,
+   "date_vente": "2026-10-10",
+   "client_id": 55,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Écharpe",
+   "quantite": 3,
+   "prix": 236.41,
+   "remise": 0
+  },
+  {
+   "id": 991,
+   "date_vente": "2026-06-14",
+   "client_id": 214,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "eclair",
+   "quantite": 8,
+   "prix": 234.7,
+   "remise": 0.2
+  },
+  {
+   "id": 1049,
+   "date_vente": "2026-03-22",
+   "client_id": 150,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "abricot",
+   "quantite": 5,
+   "prix": 234.36,
+   "remise": 0.1
+  },
+  {
+   "id": 1802,
+   "date_vente": "2026-09-07",
+   "client_id": 5,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "abricot",
+   "quantite": 3,
+   "prix": 233.71,
+   "remise": 0.1
+  },
+  {
+   "id": 1229,
+   "date_vente": "2026-11-23",
+   "client_id": 226,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Écharpe",
+   "quantite": 6,
+   "prix": 233.48,
+   "remise": 0.05
+  },
+  {
+   "id": 747,
+   "date_vente": "2026-04-24",
+   "client_id": 129,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 6,
+   "prix": 232.67,
+   "remise": 0.1
+  },
+  {
+   "id": 390,
+   "date_vente": "2026-05-06",
+   "client_id": 204,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 3,
+   "prix": 231.67,
+   "remise": 0.05
+  },
+  {
+   "id": 1294,
+   "date_vente": "2025-06-05",
+   "client_id": 216,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "eclair",
+   "quantite": 3,
+   "prix": 228.77,
+   "remise": null
+  },
+  {
+   "id": 1432,
+   "date_vente": "2026-10-09",
+   "client_id": 28,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Bougie",
+   "quantite": 2,
+   "prix": 228.34,
+   "remise": 0.2
+  },
+  {
+   "id": 493,
+   "date_vente": "2026-04-23",
+   "client_id": 22,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Abricot",
+   "quantite": 2,
+   "prix": 227.21,
+   "remise": 0.1
+  },
+  {
+   "id": 287,
+   "date_vente": "2026-10-06",
+   "client_id": 7,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "coeur",
+   "quantite": 4,
+   "prix": 225.86,
+   "remise": 0.1
+  },
+  {
+   "id": 1598,
+   "date_vente": "2026-08-25",
+   "client_id": 31,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Abricot",
+   "quantite": 8,
+   "prix": 224.08,
+   "remise": 0
+  },
+  {
+   "id": 1885,
+   "date_vente": "2026-09-28",
+   "client_id": 141,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Éclair",
+   "quantite": 6,
+   "prix": 223.71,
+   "remise": 0.05
+  },
+  {
+   "id": 8,
+   "date_vente": "2025-05-07",
+   "client_id": 30,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Écharpe",
+   "quantite": 6,
+   "prix": 222.35,
+   "remise": null
+  },
+  {
+   "id": 1055,
+   "date_vente": "2026-11-05",
+   "client_id": 184,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "coeur",
+   "quantite": 5,
+   "prix": 219.75,
+   "remise": 0.2
+  },
+  {
+   "id": 1443,
+   "date_vente": "2025-10-07",
+   "client_id": 69,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "élan",
+   "quantite": 1,
+   "prix": 217.74,
+   "remise": 0.05
+  },
+  {
+   "id": 186,
+   "date_vente": "2026-11-11",
+   "client_id": 95,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 1,
+   "prix": 217.54,
+   "remise": 0.05
+  },
+  {
+   "id": 423,
+   "date_vente": "2026-04-27",
+   "client_id": 64,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 3,
+   "prix": 216.45,
+   "remise": 0.1
+  },
+  {
+   "id": 1332,
+   "date_vente": "2026-04-23",
+   "client_id": 193,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "coeur",
+   "quantite": 6,
+   "prix": 213.92,
+   "remise": 0.1
+  },
+  {
+   "id": 175,
+   "date_vente": "2026-04-28",
+   "client_id": 91,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 7,
+   "prix": 213.12,
+   "remise": null
+  },
+  {
+   "id": 339,
+   "date_vente": "2026-02-26",
+   "client_id": 107,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Éclair",
+   "quantite": 3,
+   "prix": 212.72,
+   "remise": 0.2
+  },
+  {
+   "id": 755,
+   "date_vente": "2026-03-19",
+   "client_id": 64,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "eclair",
+   "quantite": 4,
+   "prix": 212.1,
+   "remise": 0.05
+  },
+  {
+   "id": 1636,
+   "date_vente": "2026-11-20",
+   "client_id": 174,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Abricot",
+   "quantite": 7,
+   "prix": 211.9,
+   "remise": null
+  },
+  {
+   "id": 264,
+   "date_vente": "2026-06-22",
+   "client_id": 59,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Cœur",
+   "quantite": 1,
+   "prix": 211.72,
+   "remise": 0
+  },
+  {
+   "id": 1367,
+   "date_vente": "2026-07-01",
+   "client_id": 206,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "élan",
+   "quantite": 2,
+   "prix": 210.88,
+   "remise": 0.2
+  },
+  {
+   "id": 1475,
+   "date_vente": "2026-03-05",
+   "client_id": 6,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 2,
+   "prix": 209.46,
+   "remise": 0.1
+  },
+  {
+   "id": 1309,
+   "date_vente": "2026-03-09",
+   "client_id": 186,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Cœur",
+   "quantite": 3,
+   "prix": 207.7,
+   "remise": 0.1
+  },
+  {
+   "id": 1165,
+   "date_vente": "2025-09-04",
+   "client_id": 48,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "eclair",
+   "quantite": 7,
+   "prix": 206.74,
+   "remise": 0.2
+  },
+  {
+   "id": 1047,
+   "date_vente": "2026-04-08",
+   "client_id": 30,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Bougie",
+   "quantite": 9,
+   "prix": 206.42,
+   "remise": 0.05
+  },
+  {
+   "id": 276,
+   "date_vente": "2026-07-01",
+   "client_id": 226,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Cœur",
+   "quantite": 1,
+   "prix": 205.82,
+   "remise": 0.1
+  },
+  {
+   "id": 844,
+   "date_vente": "2026-04-11",
+   "client_id": 188,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "coeur",
+   "quantite": 8,
+   "prix": 205.24,
+   "remise": 0.2
+  },
+  {
+   "id": 440,
+   "date_vente": "2026-11-10",
+   "client_id": 6,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "abricot",
+   "quantite": 8,
+   "prix": 204.08,
+   "remise": 0.1
+  },
+  {
+   "id": 1381,
+   "date_vente": "2026-04-22",
+   "client_id": 142,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "coeur",
+   "quantite": 1,
+   "prix": 201.7,
+   "remise": 0.05
+  },
+  {
+   "id": 1108,
+   "date_vente": "2025-08-11",
+   "client_id": 61,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "abricot",
+   "quantite": 3,
+   "prix": 200.83,
+   "remise": 0.2
+  },
+  {
+   "id": 84,
+   "date_vente": "2025-02-14",
+   "client_id": 219,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Abricot",
+   "quantite": 7,
+   "prix": 200.82,
+   "remise": 0.2
+  },
+  {
+   "id": 160,
+   "date_vente": "2025-03-06",
+   "client_id": 135,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Écharpe",
+   "quantite": 4,
+   "prix": 198.7,
+   "remise": 0.2
+  },
+  {
+   "id": 1271,
+   "date_vente": "2025-11-14",
+   "client_id": 34,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Écharpe",
+   "quantite": 8,
+   "prix": 198.59,
+   "remise": 0
+  },
+  {
+   "id": 54,
+   "date_vente": "2026-07-09",
+   "client_id": 173,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "élan",
+   "quantite": 7,
+   "prix": 197.8,
+   "remise": null
+  },
+  {
+   "id": 411,
+   "date_vente": "2025-10-18",
+   "client_id": 204,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "coeur",
+   "quantite": 5,
+   "prix": 197.16,
+   "remise": 0.05
+  },
+  {
+   "id": 709,
+   "date_vente": "2026-03-01",
+   "client_id": 20,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Bougie",
+   "quantite": 8,
+   "prix": 196.63,
+   "remise": 0
+  },
+  {
+   "id": 195,
+   "date_vente": "2026-09-21",
+   "client_id": 91,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 4,
+   "prix": 196.35,
+   "remise": 0
+  },
+  {
+   "id": 1403,
+   "date_vente": "2025-05-19",
+   "client_id": 55,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 9,
+   "prix": 195.81,
+   "remise": 0.05
+  }
+ ]
+}

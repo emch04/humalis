@@ -1,4 +1,5 @@
 import { ENTREES_XML_ARCHIVES } from './table-xml-archives.js';
+import { ENTREES_TABLEAUX } from './table-tableaux.js';
 import { ENTREES_PERSISTANCE } from './table-persistance.js';
 import { ENTREES_SALONS } from './table-salons.js';
 /**
@@ -5294,6 +5295,8 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
   ...ENTREES_PERSISTANCE,
   ...ENTREES_SALONS,
   ...ENTREES_XML_ARCHIVES,
+  // ─── Les tableaux de données (plan 2026-12-06-z3-donnees) ───
+  ...ENTREES_TABLEAUX,
 
   // ─── Les langues (plan 2026-10-30-qualite-publication, partie 1) ───
   ...ENTREES_LANGUES,

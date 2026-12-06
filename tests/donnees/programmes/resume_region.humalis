@@ -1,0 +1,14 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable bilan = resume de ventes :
+        calcul chiffre = somme de quantite * prix
+        calcul panier_moyen = moyenne de quantite * prix
+        calcul combien = nombre de ventes
+        calcul premier_achat = minimum de date_vente
+        calcul remise_totale = somme de remise
+        calcul remise_moyenne = moyenne de remise
+        calcul prix_median = mediane de prix
+        calcul dispersion = ecart type de prix
+        calcul plus_grande = maximum de quantite
+        regroupe par region
+    ecrire bilan dans le fichier "r1.json"

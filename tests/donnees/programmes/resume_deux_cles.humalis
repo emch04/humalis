@@ -1,0 +1,7 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable bilan = resume de ventes dont annee de date_vente est 2026 :
+        calcul combien = nombre de ventes
+        calcul quantites = somme de quantite
+        regroupe par region et mois de date_vente
+    ecrire bilan dans le fichier "r1.json"

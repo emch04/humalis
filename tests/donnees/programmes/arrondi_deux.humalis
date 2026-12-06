@@ -1,0 +1,4 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable calcul = ventes en remplissant les manquants de remise par 0 avec colonne a2 = arrondi de (quantite * prix * (1 - remise) - 300) a 2 chiffres
+    ecrire colonnes id et a2 de calcul dans le fichier "r1.json"

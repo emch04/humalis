@@ -1,0 +1,550 @@
+{
+ "lignes": [
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "mois": 1,
+   "combien": 19,
+   "quantites": 96
+  },
+  {
+   "region": "Île-de-France",
+   "mois": 12,
+   "combien": 14,
+   "quantites": 73
+  },
+  {
+   "region": "Nord",
+   "mois": 8,
+   "combien": 24,
+   "quantites": 123
+  },
+  {
+   "region": "Est",
+   "mois": 10,
+   "combien": 15,
+   "quantites": 79
+  },
+  {
+   "region": "est",
+   "mois": 12,
+   "combien": 13,
+   "quantites": 53
+  },
+  {
+   "region": "Nord",
+   "mois": 9,
+   "combien": 20,
+   "quantites": 116
+  },
+  {
+   "region": "Ouest",
+   "mois": 9,
+   "combien": 16,
+   "quantites": 78
+  },
+  {
+   "region": "est",
+   "mois": 10,
+   "combien": 7,
+   "quantites": 30
+  },
+  {
+   "region": "Est",
+   "mois": 8,
+   "combien": 16,
+   "quantites": 89
+  },
+  {
+   "region": "est",
+   "mois": 1,
+   "combien": 19,
+   "quantites": 84
+  },
+  {
+   "region": "est",
+   "mois": 5,
+   "combien": 19,
+   "quantites": 97
+  },
+  {
+   "region": "Nord",
+   "mois": 6,
+   "combien": 11,
+   "quantites": 50
+  },
+  {
+   "region": "Nord",
+   "mois": 1,
+   "combien": 13,
+   "quantites": 67
+  },
+  {
+   "region": "Île-de-France",
+   "mois": 5,
+   "combien": 16,
+   "quantites": 89
+  },
+  {
+   "region": "Ouest",
+   "mois": 12,
+   "combien": 23,
+   "quantites": 98
+  },
+  {
+   "region": "Sud",
+   "mois": 12,
+   "combien": 20,
+   "quantites": 90
+  },
+  {
+   "region": "Sud",
+   "mois": 2,
+   "combien": 11,
+   "quantites": 51
+  },
+  {
+   "region": "Sud",
+   "mois": 3,
+   "combien": 25,
+   "quantites": 97
+  },
+  {
+   "region": "est",
+   "mois": 11,
+   "combien": 14,
+   "quantites": 75
+  },
+  {
+   "region": "Est",
+   "mois": 5,
+   "combien": 15,
+   "quantites": 78
+  },
+  {
+   "region": "est",
+   "mois": 6,
+   "combien": 18,
+   "quantites": 75
+  },
+  {
+   "region": "Sud",
+   "mois": 4,
+   "combien": 18,
+   "quantites": 87
+  },
+  {
+   "region": "Est",
+   "mois": 2,
+   "combien": 24,
+   "quantites": 124
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "mois": 10,
+   "combien": 17,
+   "quantites": 84
+  },
+  {
+   "region": "Ouest",
+   "mois": 2,
+   "combien": 19,
+   "quantites": 96
+  },
+  {
+   "region": "Nord",
+   "mois": 5,
+   "combien": 19,
+   "quantites": 92
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "mois": 7,
+   "combien": 18,
+   "quantites": 103
+  },
+  {
+   "region": "Nord",
+   "mois": 10,
+   "combien": 11,
+   "quantites": 50
+  },
+  {
+   "region": "Ouest",
+   "mois": 3,
+   "combien": 16,
+   "quantites": 85
+  },
+  {
+   "region": "Est",
+   "mois": 6,
+   "combien": 15,
+   "quantites": 73
+  },
+  {
+   "region": "Sud",
+   "mois": 8,
+   "combien": 15,
+   "quantites": 68
+  },
+  {
+   "region": "Île-de-France",
+   "mois": 2,
+   "combien": 19,
+   "quantites": 85
+  },
+  {
+   "region": "Est",
+   "mois": 12,
+   "combien": 21,
+   "quantites": 89
+  },
+  {
+   "region": "est",
+   "mois": 3,
+   "combien": 17,
+   "quantites": 96
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "mois": 2,
+   "combien": 12,
+   "quantites": 77
+  },
+  {
+   "region": "Est",
+   "mois": 11,
+   "combien": 15,
+   "quantites": 87
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "mois": 12,
+   "combien": 13,
+   "quantites": 74
+  },
+  {
+   "region": "Île-de-France",
+   "mois": 1,
+   "combien": 19,
+   "quantites": 101
+  },
+  {
+   "region": "Île-de-France",
+   "mois": 11,
+   "combien": 19,
+   "quantites": 90
+  },
+  {
+   "region": "Ouest",
+   "mois": 6,
+   "combien": 13,
+   "quantites": 73
+  },
+  {
+   "region": "Ouest",
+   "mois": 4,
+   "combien": 16,
+   "quantites": 87
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "mois": 9,
+   "combien": 21,
+   "quantites": 85
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "mois": 8,
+   "combien": 20,
+   "quantites": 98
+  },
+  {
+   "region": "est",
+   "mois": 2,
+   "combien": 14,
+   "quantites": 68
+  },
+  {
+   "region": "Île-de-France",
+   "mois": 9,
+   "combien": 12,
+   "quantites": 64
+  },
+  {
+   "region": "Ouest",
+   "mois": 10,
+   "combien": 18,
+   "quantites": 86
+  },
+  {
+   "region": "Île-de-France",
+   "mois": 6,
+   "combien": 10,
+   "quantites": 54
+  },
+  {
+   "region": "Ouest",
+   "mois": 8,
+   "combien": 28,
+   "quantites": 147
+  },
+  {
+   "region": "Sud",
+   "mois": 9,
+   "combien": 20,
+   "quantites": 122
+  },
+  {
+   "region": "Sud",
+   "mois": 5,
+   "combien": 10,
+   "quantites": 52
+  },
+  {
+   "region": "Île-de-France",
+   "mois": 4,
+   "combien": 17,
+   "quantites": 76
+  },
+  {
+   "region": "Est",
+   "mois": 7,
+   "combien": 14,
+   "quantites": 78
+  },
+  {
+   "region": "Est",
+   "mois": 1,
+   "combien": 19,
+   "quantites": 86
+  },
+  {
+   "region": "Île-de-France",
+   "mois": 7,
+   "combien": 19,
+   "quantites": 96
+  },
+  {
+   "region": "Sud",
+   "mois": 10,
+   "combien": 17,
+   "quantites": 85
+  },
+  {
+   "region": "Nord",
+   "mois": 12,
+   "combien": 23,
+   "quantites": 128
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "mois": 4,
+   "combien": 22,
+   "quantites": 105
+  },
+  {
+   "region": "Ouest",
+   "mois": 1,
+   "combien": 13,
+   "quantites": 48
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "mois": 5,
+   "combien": 11,
+   "quantites": 52
+  },
+  {
+   "region": "Sud",
+   "mois": 1,
+   "combien": 15,
+   "quantites": 70
+  },
+  {
+   "region": "Île-de-France",
+   "mois": 3,
+   "combien": 16,
+   "quantites": 77
+  },
+  {
+   "region": "Ouest",
+   "mois": 5,
+   "combien": 9,
+   "quantites": 40
+  },
+  {
+   "region": "Ouest",
+   "mois": 7,
+   "combien": 12,
+   "quantites": 67
+  },
+  {
+   "region": "Nord",
+   "mois": 2,
+   "combien": 21,
+   "quantites": 105
+  },
+  {
+   "region": "Sud",
+   "mois": 6,
+   "combien": 17,
+   "quantites": 75
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "mois": 11,
+   "combien": 20,
+   "quantites": 94
+  },
+  {
+   "region": "est",
+   "mois": 8,
+   "combien": 13,
+   "quantites": 71
+  },
+  {
+   "region": "Est",
+   "mois": 3,
+   "combien": 14,
+   "quantites": 79
+  },
+  {
+   "region": "est",
+   "mois": 7,
+   "combien": 12,
+   "quantites": 78
+  },
+  {
+   "region": "Île-de-France",
+   "mois": 8,
+   "combien": 13,
+   "quantites": 80
+  },
+  {
+   "region": "Nord",
+   "mois": 11,
+   "combien": 20,
+   "quantites": 107
+  },
+  {
+   "region": "Nord",
+   "mois": 3,
+   "combien": 19,
+   "quantites": 90
+  },
+  {
+   "region": "Est",
+   "mois": 4,
+   "combien": 13,
+   "quantites": 73
+  },
+  {
+   "region": "est",
+   "mois": 4,
+   "combien": 23,
+   "quantites": 111
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "mois": 6,
+   "combien": 16,
+   "quantites": 90
+  },
+  {
+   "region": "Nord",
+   "mois": 7,
+   "combien": 16,
+   "quantites": 69
+  },
+  {
+   "region": "Est",
+   "mois": 9,
+   "combien": 12,
+   "quantites": 67
+  },
+  {
+   "region": "Sud",
+   "mois": 7,
+   "combien": 27,
+   "quantites": 146
+  },
+  {
+   "region": "Sud",
+   "mois": 11,
+   "combien": 12,
+   "quantites": 67
+  },
+  {
+   "region": "Nord",
+   "mois": 4,
+   "combien": 15,
+   "quantites": 57
+  },
+  {
+   "region": "Ouest",
+   "mois": 11,
+   "combien": 17,
+   "quantites": 83
+  },
+  {
+   "region": "Île-de-France",
+   "mois": 10,
+   "combien": 11,
+   "quantites": 53
+  },
+  {
+   "region": "est",
+   "mois": 9,
+   "combien": 14,
+   "quantites": 52
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "mois": 3,
+   "combien": 14,
+   "quantites": 62
+  },
+  {
+   "region": "Corse",
+   "mois": 12,
+   "combien": 2,
+   "quantites": 13
+  },
+  {
+   "region": "Corse",
+   "mois": 4,
+   "combien": 2,
+   "quantites": 18
+  },
+  {
+   "region": "Corse",
+   "mois": 9,
+   "combien": 1,
+   "quantites": 8
+  },
+  {
+   "region": "Corse",
+   "mois": 3,
+   "combien": 1,
+   "quantites": 2
+  },
+  {
+   "region": "Corse",
+   "mois": 2,
+   "combien": 1,
+   "quantites": 5
+  },
+  {
+   "region": "Corse",
+   "mois": 6,
+   "combien": 1,
+   "quantites": 8
+  },
+  {
+   "region": "Corse",
+   "mois": 11,
+   "combien": 1,
+   "quantites": 8
+  }
+ ]
+}

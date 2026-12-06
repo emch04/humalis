@@ -12,7 +12,7 @@ Les listes de mots ci-dessous disent ce que le langage reconnaît, pas comment l
 - Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel, chaque image, touche, dépasse, elle, wifi, revient, joueur rejoint, joueur quitte, pas salon, événement arrive. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
 - Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, produire, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, remplir champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, journal, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, jouer, musique, déplacer, traverser, rebondir, faire vibrer, tourner, pousser, appliquer, conduire, échanger, allumer, éteindre, basculer, régler, publier, notifier, dormir, mise, valider, moteurs, sauvegarder, charger partie, supprimer partie, succès, débloquer succès, créer salon, rejoindre salon, quitter salon, partager salon, envoyer événement, lire archive, fichier archive, extraire archive, creer archive.
 - Les mots de liaison (ignorés dans une phrase mais interdits comme nom de variable) : le, la, les, un, une, des, de, du, à, au, aux, se, l', d', s', n', c', j', m', t'.
-- Les options d’un élément (après « avec », séparées par « et ») : api, et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, enfoncé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, partir, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, rayon, opacité, rotation, case, volume, suit, monde, zoom, cases, images par seconde, couche, métal, rugosité, regardant, vision, derrière, venant, masse, rebond, frottement, gravité, murs, ombres, nuages, rayons du soleil, vernis, réfraction, velours, translucidité, feuillage, halo, contact, flou, fondu, mélange, pente, relief, répétition, lointain, réverbération, étouffent, depuis, autour, marcheur, haut, bas, centre, i2c, spi, registre, broche, sortie, entrée, tirée, modulation, analogique, priorité, mémoire, lecture, écriture, gardée, sommeil, autorisé, jusqu, descende, monte, version partie, envois par seconde, taille compressee, modifie le, en.
+- Les options d’un élément (après « avec », séparées par « et ») : api, et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, enfoncé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, partir, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, rayon, opacité, rotation, case, volume, suit, monde, zoom, cases, images par seconde, couche, métal, rugosité, regardant, vision, derrière, venant, masse, rebond, frottement, gravité, murs, ombres, nuages, rayons du soleil, vernis, réfraction, velours, translucidité, feuillage, halo, contact, flou, fondu, mélange, pente, relief, répétition, lointain, réverbération, étouffent, depuis, autour, marcheur, haut, bas, centre, i2c, spi, registre, broche, sortie, entrée, tirée, modulation, analogique, priorité, mémoire, lecture, écriture, gardée, sommeil, autorisé, jusqu, descende, monte, version partie, envois par seconde, taille compressee, modifie le, puis par, en.
 - Les droits d’une route du serveur : peut, lire, créer, modifier, supprimer, connecté, admin, seul, tout, monde, remplacement, auteur.
 
 ## Pièges fréquents
@@ -1960,6 +1960,57 @@ serveur "boutique" :
 - HUM-1419 Une entrée ZIP chiffrée : entrée chiffrée, ce ZIP ne peut pas être lu
 - HUM-1420 Un rapport de compression trop grand : rapport de compression trop grand
 - HUM-1421 Des octets gzip invalides : données gzip invalides ou incomplètes
+- HUM-1721 Un tableau croisé sans ses clés : un tableau croisé s’écrit
+- HUM-1722 Un tableau croisé à une seule clé : « et » entre la clé des lignes
+- HUM-1723 Un tableau croisé sans calcul : « avec » suivi du calcul de chaque case
+- HUM-1724 Une valeur de remplacement sans « par » : « par » suivi de la valeur de remplacement
+- HUM-1725 Un séparateur de plusieurs caractères : le séparateur d'un CSV est un seul caractère
+- HUM-1726 Une jointure sans colonne commune : la colonne commune après « par »
+- HUM-1727 Des colonnes reliées dans le désordre : « en reliant » nomme d'abord une colonne
+- HUM-1728 Des colonnes reliées sans « avec » : « avec » entre les deux colonnes reliées
+- HUM-1729 Une jointure qui ne dit pas comment relier : une jointure dit comment relier les lignes
+- HUM-1730 Une jointure qui garde mal ses lignes : on écrit « en gardant toutes les lignes de ventes »
+- HUM-1731 Garder les lignes du second tableau : pour garder toutes les lignes de
+- HUM-1732 Garder les lignes d’un tableau absent de la jointure : doit être la première table de la jointure
+- HUM-1733 Un regroupement sans « par » : on écrit « regroupe par region »
+- HUM-1734 Deux lignes de regroupement : un résumé n’a qu’un « regroupe par »
+- HUM-0387 Une ligne de résumé sans « calcul » : dans un résumé, on écrit « calcul
+- HUM-1735 Un résumé sans calcul : un résumé calcule au moins une valeur
+- HUM-1736 Une phrase de tableau sur autre chose : s'applique à un tableau de données
+- HUM-1737 Une colonne que le tableau n’a pas : le tableau n'a pas de colonne
+- HUM-1738 Une colonne d’un tableau croisé lue par son nom : les colonnes d'un tableau croisé viennent des données
+- HUM-1739 Un tableau trié sans colonne : dit par quelle colonne
+- HUM-1740 Le premier élément d’un tableau : « premier de » lit une liste
+- HUM-1741 Un tableau groupé comme une liste : pour regrouper un tableau, écrivez un résumé
+- HUM-1742 Un calcul de nombres sur une colonne de textes : ce calcul se fait sur une colonne de nombres
+- HUM-1743 Un tableau fait d’autre chose qu’une liste : « en tableau de » attend une liste de fiches
+- HUM-1744 Un tableau de valeurs qui ne sont pas des fiches : les lignes d'un tableau sont des fiches
+- HUM-1745 Des manques comptés hors d’une colonne : « nombre de manquants de » lit une colonne
+- HUM-1746 Un tableau sans colonne : un tableau garde au moins une colonne
+- HUM-1747 Un nouveau nom déjà pris : le tableau a déjà une colonne
+- HUM-1748 Un manque remplacé par une valeur d’un autre type : ses manques se remplissent par une valeur de ce type
+- HUM-1749 Des statistiques sans colonne de nombres : résume les colonnes de nombres
+- HUM-1750 Un début de période d’autre chose qu’une date : « debut de … de » lit une date
+- HUM-1751 Un début de période hors d’un tableau : s'emploie pour l'instant dans un tableau
+- HUM-1752 Un fichier désigné par autre chose qu’un chemin : « lire tableau » attend le chemin du fichier
+- HUM-1753 Un fichier d’un format que les tableaux ne lisent pas : un tableau se lit dans un fichier .csv
+- HUM-1754 Une colonne de décimaux exacts : est un décimal exact
+- HUM-1755 Un type qui annonce une colonne absente du fichier : le fichier n'a pas de colonne
+- HUM-1756 Un fichier absent à la compilation, sans type : ce fichier n’a pas pu être lu à la compilation
+- HUM-1757 Un chemin connu seulement à l’exécution, sans type : n’est connu qu’à l’exécution
+- HUM-1758 Une clé de regroupement qui n’est pas une colonne : une clé de regroupement est une colonne
+- HUM-1759 Une clé écrite deux fois : est écrite deux fois
+- HUM-1760 Un calcul qui porte le nom d’une clé : nomme déjà une clé du résumé
+- HUM-1761 Un « nombre de » qui ne compte rien : « nombre de » compte les lignes du groupe
+- HUM-1762 Un calcul de résumé sur des textes : ce calcul se fait sur des nombres
+- HUM-1763 Un arrondi d’autre chose qu’un nombre : « arrondi de » arrondit un nombre
+- HUM-1764 Une colonne seule dans un résumé : une colonne se lit dans un calcul
+- HUM-1765 Une colonne calculée qui n’est pas une valeur simple : une colonne est un texte, un nombre, un booléen ou une date
+- HUM-1766 Une colonne calculée de type inconnu : n'a pas pu être déduit de son calcul
+- HUM-1767 Un calcul qui ne se fait pas encore sur une ligne de tableau : ne se calcule pas encore sur une ligne de tableau
+- HUM-1768 Une jointure par une colonne qu’un tableau n’a pas : pour joindre par
+- HUM-1769 Une jointure entre deux colonnes de types différents : ne sont pas du même type
+- HUM-1770 Deux tableaux qui partagent une autre colonne : les deux tableaux ont une colonne
 - HUM-1130 Une boucle sur la carte qui écrit ailleurs que dans sa case : n'écrit que dans la case de son tour
 - HUM-1131 Une boucle sur la carte qui change une variable d’avant elle : ne change pas une variable d'avant la boucle
 - HUM-1132 Ce que la carte graphique ne sait pas faire : sur la carte graphique, on calcule avec des nombres

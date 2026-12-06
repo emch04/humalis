@@ -300,6 +300,9 @@ export class Valeurs {
         break;
       case 'gpu':
         return this.valeurGpu(v);
+      case 'tableau':
+      case 'lectureTableau':
+        throw new Error('les tableaux de données ne sont pas encore traduits pour cette cible : la compilation aurait dû le refuser (src/cibles/tableaux-refus.ts).');
       case 'themeSombre':
         return 'Apparence.sombre()';
       case 'themeAutomatique':

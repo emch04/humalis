@@ -1,0 +1,4 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable trois = ventes dont region est "Nord" ou region est "Sud" ou region est "Corse"
+    ecrire tableau croise de trois par region et produit avec somme de quantite dans le fichier "r1.json"

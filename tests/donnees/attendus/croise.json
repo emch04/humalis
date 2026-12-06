@@ -1,0 +1,43 @@
+{
+ "lignes": [
+  {
+   "region": "Nord",
+   "abricot": 160,
+   "Abricot": 118,
+   "Bougie": 112,
+   "coeur": 103,
+   "Cœur": 176,
+   "Écharpe": 154,
+   "eclair": 133,
+   "Éclair": 218,
+   "élan": 95,
+   "Zèbre": 158
+  },
+  {
+   "region": "Sud",
+   "abricot": 145,
+   "Abricot": 204,
+   "Bougie": 134,
+   "coeur": 153,
+   "Cœur": 161,
+   "Écharpe": 170,
+   "eclair": 124,
+   "Éclair": 136,
+   "élan": 131,
+   "Zèbre": 133
+  },
+  {
+   "region": "Corse",
+   "abricot": 14,
+   "Abricot": 5,
+   "Bougie": null,
+   "coeur": 13,
+   "Cœur": 8,
+   "Écharpe": 16,
+   "eclair": 6,
+   "Éclair": 9,
+   "élan": null,
+   "Zèbre": 2
+  }
+ ]
+}

@@ -5,6 +5,7 @@
  * passe par le Lecteur et les Ressources que l'appelant donne. La commande `humalis lancer` donne le
  * disque ; le bac à sable du site donne des fichiers déjà en mémoire.
  */
+import { verifierTableauxPourLaCible } from '../cibles/tableaux-refus.js';
 import { compilerProjet, situer, type Lecteur } from '../fichiers.js';
 import type { Diagnostic } from '../analyse/erreurs.js';
 import { COMPTES_INDEPENDANTS } from '../analyse/services.js';
@@ -80,7 +81,7 @@ export function compilerPourLaMachine(entree: EntreeMachine): ResultatMachine {
   const application = pourLaCible(resultat.application, 'web');
 
   // Ce que le moteur et le web refusent, plus ce que la machine ne sait pas faire : dit, avec sa ligne.
-  const refus: Diagnostic[] = [...verifierPourLeMoteur(application), ...verifierFormesPourLaCible(application, 'web'), ...verifierAppareilPourLaCible(application, 'web')];
+  const refus: Diagnostic[] = [...verifierPourLeMoteur(application), ...verifierFormesPourLaCible(application, 'web'), ...verifierAppareilPourLaCible(application, 'web'), ...verifierTableauxPourLaCible(application, 'web')];
   for (const c of application.composantsExternes) {
     // Une vue native seule est déjà refusée pour le web (verifierAppareilPourLaCible).
     if (c.chemin !== undefined) refus.push(erreur(`le module « ${c.nom} » vient d'un fichier JavaScript (npm) : la machine ne lance que du Humalis, sans installation. Utilisez « humalis developper » pour ce projet.`, c.ligne));

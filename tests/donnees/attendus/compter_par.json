@@ -1,0 +1,36 @@
+{
+ "lignes": [
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "combien": 302
+  },
+  {
+   "region": "Sud",
+   "combien": 299
+  },
+  {
+   "region": "Ouest",
+   "combien": 285
+  },
+  {
+   "region": "Nord",
+   "combien": 282
+  },
+  {
+   "region": "Île-de-France",
+   "combien": 278
+  },
+  {
+   "region": "est",
+   "combien": 272
+  },
+  {
+   "region": "Est",
+   "combien": 270
+  },
+  {
+   "region": "Corse",
+   "combien": 12
+  }
+ ]
+}

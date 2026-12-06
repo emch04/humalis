@@ -1,0 +1,7 @@
+type ligne_vide :
+    id : nombre entier
+    prix : nombre
+
+programme :
+    variable vide (tableau de ligne_vide) = lire tableau "vide.csv"
+    ecrire en json de (fiche avec nombre (nombre de vide) et somme (somme de vide.prix)) dans le fichier "r1.json"

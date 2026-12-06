@@ -1,3 +1,5 @@
+import { OCTETS_ECHANTILLON, formatDuChemin, schemaCsv, schemaJson, schemaParquet } from './donnees/schema.js';
+import type { OperationTableau } from './parser/tableaux.js';
 import { recenserTypesRos } from './parser/ros.js';
 import type { MessageRos } from './parser/messages-ros.js';
 import { pointEntreeCalculValide, signatureNuanceur } from './cibles/commun/contrat-calcul-natif.js';
@@ -117,6 +119,11 @@ const sansPrefixe = (message: string) => message.replace(/^Ligne \d+ : /, '');
  */
 export function compilerProjet(principal: string | undefined, lire: Lecteur, sourcePrincipale?: string, options: {
   lireNatif?: (chemin: string, dossier: string) => string | undefined;
+  /**
+   * Un morceau d'un fichier de données (« lire tableau "…" ») : le début d'un CSV ou d'un JSON, la fin d'un Parquet,
+   * sans charger un fichier de plusieurs gigaoctets. Sans lui, les CSV et JSON sont lus en entier par `lire`.
+   */
+  lireMorceau?: LecteurMorceau;
   interfaceRosInstallee?: (adresse: string) => boolean;
 } = {}): ResultatCompilation {
   const lireNatif = options.lireNatif ?? lire;
@@ -367,6 +374,8 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
       diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `${genre} « ${donnees.chemin} » : ${(erreur as Error).message}` });
     }
   }
+  // « lire tableau "ventes.csv" » : les colonnes du fichier, lues à la compilation (src/donnees/schema.ts).
+  lireSchemasDesTableaux(programme, base, lire, options.lireMorceau);
   // « le fichier "requetes/catalogue.graphql" » dans un serveur : un texte du projet, lu tel quel (100 Ko au plus).
   for (const noeud of fichiersTexte(programme.serveurs)) {
     const chemin = noeud.chemin.startsWith('./') || noeud.chemin.startsWith('../') ? noeud.chemin : './' + noeud.chemin;
@@ -681,4 +690,72 @@ function verifierInternes(programmes: Programme[], paquetDuFichier: string[], di
     };
     parcourir({ pages: p.pages, fonctions: p.fonctions, programme: p.programme, composants: p.composants, typesDeclares: p.typesDeclares, tests: p.tests, partages: p.partages });
   });
+}
+
+/** Un morceau d'un fichier : `debut` ou `fin`, au plus `taille` octets ; `complet` si le morceau est le fichier entier. */
+export type LecteurMorceau = (chemin: string, ou: 'debut' | 'fin', taille: number) => { octets: Uint8Array; complet: boolean } | undefined;
+
+/**
+ * « lire tableau "ventes.csv" » avec un chemin écrit : le compilateur lit les colonnes du fichier, s'il est là, et les
+ * range sur la phrase (`lu`). Un fichier absent n'est pas une faute ici : un type écrit peut donner les colonnes.
+ */
+function lireSchemasDesTableaux(programme: Programme, base: string, lire: Lecteur, lireMorceau: LecteurMorceau | undefined): void {
+  const vus = new Set<unknown>();
+  const visiter = (noeud: unknown): void => {
+    if (!noeud || typeof noeud !== 'object' || vus.has(noeud)) return;
+    vus.add(noeud);
+    if (Array.isArray(noeud)) {
+      noeud.forEach(visiter);
+      return;
+    }
+    const objet = noeud as Record<string, unknown>;
+    if (objet.type === 'OperationTableau' && objet.operation === 'lire') lireUnSchema(objet as unknown as OperationTableau, base, lire, lireMorceau);
+    for (const valeur of Object.values(objet)) visiter(valeur);
+  };
+  visiter(programme);
+}
+
+function lireUnSchema(phrase: OperationTableau, base: string, lire: Lecteur, lireMorceau: LecteurMorceau | undefined): void {
+  const source = phrase.source;
+  if (source.type !== 'Chaine' || source.parties.some((p) => p.type !== 'texte')) return;
+  const chemin = source.parties.map((p) => p.valeur).join('');
+  const format = formatDuChemin(chemin);
+  if (!format) {
+    phrase.lu = { illisible: `« ${chemin} » : un tableau se lit dans un fichier .csv, .tsv, .json, .jsonl ou .parquet.` };
+    return;
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(chemin)) {
+    phrase.lu = { illisible: `« ${chemin} » est une adresse : un tableau se lit dans un fichier (envoyer requete … puis ecrire … dans le fichier, d'abord).` };
+    return;
+  }
+  const cible = chemin.startsWith('/') ? chemin : joindre(base, chemin.startsWith('./') || chemin.startsWith('../') ? chemin : './' + chemin);
+  try {
+    if (format === 'parquet') {
+      if (!lireMorceau) return;
+      let morceau = lireMorceau(cible, 'fin', 64 * 1024);
+      if (!morceau) return;
+      let lu = schemaParquet(morceau.octets);
+      if ('manque' in lu) {
+        morceau = lireMorceau(cible, 'fin', lu.manque);
+        if (!morceau) return;
+        lu = schemaParquet(morceau.octets);
+        if ('manque' in lu) throw new Error('les métadonnées du fichier Parquet sont coupées.');
+      }
+      phrase.lu = lu;
+      return;
+    }
+    let texte: string | undefined;
+    let complet = true;
+    const morceau = lireMorceau?.(cible, 'debut', OCTETS_ECHANTILLON);
+    if (morceau) {
+      texte = new TextDecoder().decode(morceau.octets);
+      complet = morceau.complet;
+    } else texte = lire(cible);
+    if (texte === undefined) return;
+    phrase.lu = format === 'csv'
+      ? schemaCsv(texte, phrase.options ?? {}, complet)
+      : schemaJson(texte, /\.(jsonl|ndjson)$/i.test(chemin), complet);
+  } catch (erreur) {
+    phrase.lu = { illisible: `le fichier « ${chemin} » : ${(erreur as Error).message}` };
+  }
 }

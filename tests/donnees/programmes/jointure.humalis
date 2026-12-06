@@ -1,0 +1,4 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable clients = lire tableau "clients.csv"
+    ecrire joindre (colonnes id, client_id et prix de ventes) et (colonnes client_id, nom et ville de clients) par client_id dans le fichier "r1.json"

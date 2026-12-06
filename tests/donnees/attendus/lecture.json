@@ -1,0 +1,304 @@
+{
+ "lignes": [
+  {
+   "id": 1,
+   "date_vente": "2025-10-27",
+   "client_id": 100,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 5,
+   "prix": 163.77,
+   "remise": 0.1
+  },
+  {
+   "id": 2,
+   "date_vente": "2026-01-15",
+   "client_id": 220,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Éclair",
+   "quantite": 5,
+   "prix": 15.18,
+   "remise": 0.1
+  },
+  {
+   "id": 3,
+   "date_vente": "2026-12-13",
+   "client_id": 53,
+   "region": "Île-de-France",
+   "produit": "Éclair",
+   "quantite": 9,
+   "prix": 208.95,
+   "remise": 0.2
+  },
+  {
+   "id": 4,
+   "date_vente": "2025-02-23",
+   "client_id": 124,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 7,
+   "prix": 168.73,
+   "remise": 0
+  },
+  {
+   "id": 5,
+   "date_vente": "2025-03-19",
+   "client_id": 219,
+   "region": "Sud",
+   "produit": "Bougie",
+   "quantite": 9,
+   "prix": 128.71,
+   "remise": 0.05
+  },
+  {
+   "id": 6,
+   "date_vente": "2025-11-03",
+   "client_id": 110,
+   "region": "Nord",
+   "produit": "abricot",
+   "quantite": 2,
+   "prix": 137.08,
+   "remise": 0
+  },
+  {
+   "id": 7,
+   "date_vente": "2026-08-13",
+   "client_id": 146,
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 3,
+   "prix": 5.35,
+   "remise": null
+  },
+  {
+   "id": 8,
+   "date_vente": "2025-05-07",
+   "client_id": 30,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Écharpe",
+   "quantite": 6,
+   "prix": 222.35,
+   "remise": null
+  },
+  {
+   "id": 9,
+   "date_vente": "2025-03-22",
+   "client_id": 114,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 2,
+   "prix": 149.36,
+   "remise": null
+  },
+  {
+   "id": 10,
+   "date_vente": "2025-03-14",
+   "client_id": 48,
+   "region": "Est",
+   "produit": "Zèbre",
+   "quantite": 7,
+   "prix": 188.2,
+   "remise": 0
+  },
+  {
+   "id": 11,
+   "date_vente": "2025-06-18",
+   "client_id": 143,
+   "region": "Est",
+   "produit": "Zèbre",
+   "quantite": 4,
+   "prix": 114.85,
+   "remise": 0.2
+  },
+  {
+   "id": 12,
+   "date_vente": "2026-10-17",
+   "client_id": 55,
+   "region": "Est",
+   "produit": "Bougie",
+   "quantite": 3,
+   "prix": 31.07,
+   "remise": null
+  },
+  {
+   "id": 13,
+   "date_vente": "2025-12-01",
+   "client_id": 98,
+   "region": "Sud",
+   "produit": "Écharpe",
+   "quantite": 7,
+   "prix": 1.67,
+   "remise": 0.2
+  },
+  {
+   "id": 14,
+   "date_vente": "2026-12-11",
+   "client_id": 194,
+   "region": "est",
+   "produit": "Bougie",
+   "quantite": 6,
+   "prix": 75.31,
+   "remise": 0.1
+  },
+  {
+   "id": 15,
+   "date_vente": "2026-09-12",
+   "client_id": 109,
+   "region": "Nord",
+   "produit": "Bougie",
+   "quantite": 8,
+   "prix": 30.22,
+   "remise": 0.05
+  },
+  {
+   "id": 16,
+   "date_vente": "2026-09-21",
+   "client_id": 29,
+   "region": "Ouest",
+   "produit": "eclair",
+   "quantite": 8,
+   "prix": 192.35,
+   "remise": 0.05
+  },
+  {
+   "id": 17,
+   "date_vente": "2025-02-12",
+   "client_id": 69,
+   "region": "Île-de-France",
+   "produit": "élan",
+   "quantite": 2,
+   "prix": 74.18,
+   "remise": null
+  },
+  {
+   "id": 18,
+   "date_vente": "2026-10-07",
+   "client_id": 128,
+   "region": "est",
+   "produit": "Zèbre",
+   "quantite": 1,
+   "prix": 32.6,
+   "remise": 0.1
+  },
+  {
+   "id": 19,
+   "date_vente": "2026-08-15",
+   "client_id": 43,
+   "region": "Est",
+   "produit": "élan",
+   "quantite": 5,
+   "prix": 127.42,
+   "remise": 0
+  },
+  {
+   "id": 20,
+   "date_vente": "2026-01-06",
+   "client_id": 70,
+   "region": "est",
+   "produit": "Abricot",
+   "quantite": 6,
+   "prix": 65.36,
+   "remise": 0
+  },
+  {
+   "id": 21,
+   "date_vente": "2025-06-28",
+   "client_id": 29,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "eclair",
+   "quantite": 6,
+   "prix": 157.6,
+   "remise": null
+  },
+  {
+   "id": 22,
+   "date_vente": "2026-05-08",
+   "client_id": 156,
+   "region": "est",
+   "produit": "Abricot",
+   "quantite": 4,
+   "prix": 19.86,
+   "remise": 0.1
+  },
+  {
+   "id": 23,
+   "date_vente": "2025-07-02",
+   "client_id": 22,
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "abricot",
+   "quantite": 6,
+   "prix": 176.09,
+   "remise": 0
+  },
+  {
+   "id": 24,
+   "date_vente": "2026-09-07",
+   "client_id": 60,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 9,
+   "prix": 56.69,
+   "remise": 0.05
+  },
+  {
+   "id": 25,
+   "date_vente": "2026-06-12",
+   "client_id": 205,
+   "region": "Nord",
+   "produit": "Bougie",
+   "quantite": 4,
+   "prix": 13.75,
+   "remise": 0
+  },
+  {
+   "id": 26,
+   "date_vente": "2025-02-25",
+   "client_id": 133,
+   "region": "Île-de-France",
+   "produit": "eclair",
+   "quantite": 3,
+   "prix": 71.18,
+   "remise": 0.2
+  },
+  {
+   "id": 27,
+   "date_vente": "2025-03-17",
+   "client_id": 78,
+   "region": "Sud",
+   "produit": "Zèbre",
+   "quantite": 7,
+   "prix": 247.28,
+   "remise": 0.05
+  },
+  {
+   "id": 28,
+   "date_vente": "2025-10-19",
+   "client_id": 155,
+   "region": "Est",
+   "produit": "Zèbre",
+   "quantite": 5,
+   "prix": 133.02,
+   "remise": 0.05
+  },
+  {
+   "id": 29,
+   "date_vente": "2025-01-21",
+   "client_id": 124,
+   "region": "est",
+   "produit": "abricot",
+   "quantite": 3,
+   "prix": 111.33,
+   "remise": 0.1
+  },
+  {
+   "id": 30,
+   "date_vente": "2026-01-02",
+   "client_id": 208,
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 6,
+   "prix": 118.16,
+   "remise": 0.2
+  }
+ ]
+}

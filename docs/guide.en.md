@@ -6240,6 +6240,103 @@ An item can be returned within thirty days.
 The file is at most 1 MB, next to the Humalis file. Pages read it; a program
 reads its files with `lire le fichier`.
 
+### Analysing a data table
+
+In a program, `lire tableau` (read table) opens a data file (CSV, JSON or Parquet) without loading it
+whole: a table reads like a list of records (`dont`, `trier … par`, `les 10 premiers de`, `nombre de`,
+`somme de t.prix`, `pour chaque`), and the work is only done when the result is read. If
+[DuckDB](https://duckdb.org) is installed next to the program (`npm install @duckdb/node-api`), it does the
+work, even on millions of rows; otherwise Humalis computes in memory, with the same results (except
+Parquet, which needs DuckDB).
+
+```humalis
+programme :
+    variable ventes = lire tableau "sales.csv"
+    afficher nombre de ventes
+    variable nord = ventes dont region est "North" et quantite est superieur a 1
+    afficher trier nord par produit puis par prix decroissant
+    variable lignes = ventes avec colonne total = quantite * prix
+    afficher colonnes produit et total de lignes
+    afficher moyenne de ventes.prix
+    afficher nombre de manquants de ventes.remise
+    ecrire lignes dans le fichier "lines.csv"
+```
+
+```csv sales.csv
+jour;region;produit;quantite;prix;remise
+2026-03-02;North;Candle;2;12,5;0,1
+2026-03-02;South;Scarf;1;30;
+2026-04-11;North;Apricot;3;4,2;0
+```
+
+- The compiler reads the columns of the file and their types (text, number, whole number, boolean, date):
+  `ventes.regoin` is refused, with the columns of the table. With “;”, `12,5` is a number (spreadsheets in
+  French). `avec separateur ";"` (with separator), `et virgule decimale` (and decimal comma) and
+  `sans entete` (without header) make it explicit.
+- When the file is not there at compile time, a type gives the columns:
+  `variable ventes (tableau de vente) = lire tableau chemin`.
+- `colonnes a et b de t` keeps columns, `t sans la colonne c` removes one, `t avec colonne x = …` computes
+  one, `t avec la colonne x a la place de y` renames one; `colonnes de t` gives their names and types.
+- An empty cell is a missing value: `t sans manquants` (or `sans manquants de c`) removes the rows that have
+  one, `t en remplissant les manquants de c par 0` replaces them, and calculations ignore them.
+- `ecrire t dans le fichier "…"` writes a CSV (“;” and decimal comma), a JSON, a JSON-lines file (`.jsonl`)
+  or, with DuckDB, a Parquet file; `afficher t` shows the first 20 rows.
+
+A summary (`resume`) groups the rows, like the server summary. `compter t par c` counts the rows of each
+value, and `statistiques de t` summarises each number column:
+
+```humalis
+programme :
+    variable ventes = lire tableau "sales.csv"
+    variable bilan = resume de ventes :
+        calcul chiffre = somme de quantite * prix
+        calcul combien = nombre de ventes
+        calcul prix_median = mediane de prix
+        regroupe par region et debut de mois de jour
+    afficher bilan
+    variable total = resume de ventes :
+        calcul chiffre = somme de quantite * prix
+    afficher total.chiffre
+    afficher compter ventes par region
+    afficher statistiques de ventes
+    afficher tableau croise de ventes par region et produit avec somme de quantite
+```
+
+- In a summary, `somme de`, `moyenne de`, `minimum de`, `maximum de`, `mediane de` and `ecart type de` (the
+  population standard deviation) take the rest of the line: `somme de quantite * prix`. To combine two
+  calculations, use brackets: `(somme de remise) / (nombre de ventes)`.
+- Groups come in the order of their first appearance; a sum with no value is 0.
+- Rows are grouped by a column, or by a part of a date: `annee de`, `mois de`, `debut de mois de`,
+  `debut de semaine de`, `debut d'annee de`.
+- `tableau croise de t par a et b avec …` (cross table): one row per value of `a`, one column per value of
+  `b`. Its columns come from the data: it is shown, written or plotted.
+
+Two tables are joined on a common column:
+
+```humalis
+programme :
+    variable ventes = lire tableau "sales.csv"
+    variable regions = lire tableau "regions.csv"
+    afficher joindre ventes et regions par region
+    afficher joindre ventes et regions par region en gardant toutes les lignes de ventes
+```
+
+```csv regions.csv
+region;responsable
+North;Team A
+East;Team B
+```
+
+- By default only the rows that have a match remain; `en gardant toutes les lignes de ventes` (keeping all
+  the rows of ventes) keeps the others too (their `regions` columns are empty), `en gardant toutes les
+  lignes` keeps those of both sides.
+- `en reliant ventes.region avec regions.code` (linking … with …) joins two columns with different names.
+- Two tables that share another column name are refused: rename one of them first.
+
+Text is sorted in French order, and a sort keeps the previous order for equal values. Tables are read in a
+program for now (`--cible programme` and `humalis lancer`); the other targets refuse them, with their line.
+`HUMALIS_DONNEES=repli` forces the calculation without DuckDB.
+
 ---
 
 ## 25. Choosing and uploading a file

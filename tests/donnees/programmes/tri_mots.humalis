@@ -1,0 +1,4 @@
+programme :
+    variable mots = lire tableau "mots.csv"
+    ecrire trier mots par mot dans le fichier "r1.json"
+    ecrire trier mots par mot decroissant dans le fichier "r2.json"

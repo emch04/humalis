@@ -1,0 +1,6 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable par_mois = resume de ventes :
+        calcul combien = nombre de ventes
+        regroupe par debut de mois de date_vente
+    ecrire par_mois dans le fichier "r1.json"

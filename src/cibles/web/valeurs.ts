@@ -93,6 +93,10 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return { genre: 'inconnu' };
     case 'tacheLancee':
       return { genre: 'tache' };
+    case 'tableau':
+      return { genre: 'tableau', de: { genre: 'fiche', champs: valeur.noeud.colonnes.map((c) => ({ nom: c.nom, type: c.type === 'entier' ? { genre: 'nombre', entier: true } : c.type === 'nombre' ? { genre: 'nombre' } : c.type === 'booleen' ? { genre: 'booleen' } : { genre: 'texte' } })) } };
+    case 'lectureTableau':
+      return valeur.lecture.genre === 'nombre' || valeur.lecture.genre === 'manquants' ? { genre: 'nombre', entier: true } : valeur.lecture.genre === 'colonne' ? { genre: 'liste', de: { genre: 'inconnu' } } : { genre: 'inconnu' };
     case 'gpu':
       // La carte graphique (src/ri/gpu.ts) : une somme, une matrice, une liste de nombres.
       return valeur.operation === 'somme' ? { genre: 'nombre' } : valeur.operation === 'produitMatrices' ? { genre: 'liste', de: { genre: 'liste', de: { genre: 'nombre' } } } : { genre: 'liste', de: { genre: 'nombre' } };

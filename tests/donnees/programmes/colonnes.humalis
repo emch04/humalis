@@ -1,0 +1,4 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    ecrire les 10 premiers de (colonnes region, produit et prix de ventes) dans le fichier "r1.json"
+    ecrire les 10 premiers de (ventes sans les colonnes remise et client_id) dans le fichier "r2.json"

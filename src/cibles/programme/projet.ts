@@ -1,3 +1,4 @@
+import { IMPORTS_TABLEAUX, TABLEAUX_JS, utiliseTableaux } from '../commun/tableaux-js.js';
 import { archivesProgrammeJs, IMPORTS_ARCHIVES_JS } from '../commun/archives-js.js';
 import { PERSISTANCE_NODE_JS } from '../commun/persistance-js.js';
 /**
@@ -225,6 +226,8 @@ function afficherHumalis(valeur) {
   if (Object.is(valeur, -0)) return 0;
   if (typeof valeur === 'boolean') return valeur ? 'vrai' : 'faux';
   if (estDecimalHumalis(valeur)) return String(valeur);
+  // Un tableau de données : ses premières lignes en colonnes (commun/tableaux-js.ts).
+  if (typeof valeur?.enTexteHumalis === 'function') return valeur.enTexteHumalis();
   return valeur !== null && typeof valeur === 'object' ? francais(valeur) : valeur;
 }
 
@@ -253,6 +256,8 @@ function lireFichierHumalis(chemin, binaire = false) {
 
 /** « ecrire texte dans le fichier chemin » : le fichier est créé, ou remplacé. */
 function ecrireFichierHumalis(chemin, texte) {
+  // Un tableau de données s'écrit dans le format de l'extension (CSV, JSON, Parquet) : commun/tableaux-js.ts.
+  if (typeof texte?.ecrireHumalis === 'function') return texte.ecrireHumalis(String(chemin));
   try {
     writeFileSync(String(chemin), texte instanceof Uint8Array ? texte : texte === null || texte === undefined ? '' : String(texte));
   } catch (erreur) {
@@ -408,6 +413,7 @@ export function genererProgramme(application: Application, options: { nom: strin
   const corps = generateur.fonctionGlobale(principal).replace(new RegExp(`function (${nomJs(PRINCIPAL)}\\(\\) \\{\\n)`), `async function $1${enTete}\n`);
   const avecParallele = paralleles.length > 0;
   const avecArchives = utiliseArchives([application.programme, application.fonctions]);
+  const avecTableaux = utiliseTableaux([application.programme, application.fonctions]);
   const lancementPrincipal = `// Le programme attend encore quand plus rien ne peut arriver (un canal vide que personne ne remplit) : il le dit.
 let programmeFiniHumalis = false;
 process.on('exit', () => {
@@ -432,9 +438,9 @@ ${nomJs(PRINCIPAL)}().then(() => {
 // Lancez-le avec : node programme.mjs (puis ses arguments). Il ne dépend que de Node.
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync, fsyncSync, renameSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}
+${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecTableaux ? IMPORTS_TABLEAUX : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecTableaux ? TABLEAUX_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
 // ─── Les fonctions du fichier ────────────────────────────────────────────
 
 ${fonctions}
@@ -458,7 +464,16 @@ Il ne dépend que de Node (24 ou plus récent) : pas de \`npm install\`. Une err
 
 Le code de sortie est celui de \`quitter avec le code …\`, 0 quand le programme va jusqu'au bout, et 1 quand une
 erreur l'arrête (le message est écrit sur la sortie d'erreur).
-`;
+${avecTableaux ? `
+Ses tableaux de données se calculent en mémoire. Pour de gros fichiers, et pour lire ou écrire du Parquet, installez
+DuckDB à côté du programme : il fait alors le calcul, avec les mêmes résultats.
+
+\`\`\`sh
+npm install @duckdb/node-api
+\`\`\`
+
+\`HUMALIS_DONNEES=repli\` fait calculer sans DuckDB, même s'il est installé.
+` : ''}`;
   return new Map([
     ['programme.mjs', code],
     ['LISEZMOI.md', lisezmoi],

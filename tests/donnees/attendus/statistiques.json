@@ -1,0 +1,64 @@
+{
+ "lignes": [
+  {
+   "colonne": "id",
+   "nombre": 2000,
+   "manquants": 0,
+   "minimum": 1,
+   "maximum": 2000,
+   "moyenne": 1000.5,
+   "ecart_type": 577.3501970208376,
+   "premier_quartile": 500.75,
+   "mediane": 1000.5,
+   "troisieme_quartile": 1500.25
+  },
+  {
+   "colonne": "client_id",
+   "nombre": 2000,
+   "manquants": 0,
+   "minimum": 1,
+   "maximum": 230,
+   "moyenne": 114.8815,
+   "ecart_type": 66.19822850915274,
+   "premier_quartile": 58,
+   "mediane": 115,
+   "troisieme_quartile": 171
+  },
+  {
+   "colonne": "quantite",
+   "nombre": 2000,
+   "manquants": 0,
+   "minimum": 1,
+   "maximum": 9,
+   "moyenne": 5.031,
+   "ecart_type": 2.599430514555062,
+   "premier_quartile": 3,
+   "mediane": 5,
+   "troisieme_quartile": 7
+  },
+  {
+   "colonne": "prix",
+   "nombre": 2000,
+   "manquants": 0,
+   "minimum": 0.51,
+   "maximum": 249.97,
+   "moyenne": 122.2346850000002,
+   "ecart_type": 72.70201210902472,
+   "premier_quartile": 57.550000000000004,
+   "mediane": 121.785,
+   "troisieme_quartile": 184.8425
+  },
+  {
+   "colonne": "remise",
+   "nombre": 1670,
+   "manquants": 330,
+   "minimum": 0,
+   "maximum": 0.2,
+   "moyenne": 0.0876347305389216,
+   "ecart_type": 0.07505350261558427,
+   "premier_quartile": 0,
+   "mediane": 0.05,
+   "troisieme_quartile": 0.2
+  }
+ ]
+}

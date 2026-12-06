@@ -1,0 +1,526 @@
+"""Calcule les résultats attendus des tableaux de données, deux fois : par pandas et par DuckDB.
+
+Pour chaque cas, la réponse de pandas et celle de DuckDB (SQL écrit ici à la main, indépendamment du compilateur)
+doivent s'accorder ; sinon le script s'arrête et dit où. L'accord est rangé dans `attendus/<cas>.json`, commité : la
+suite d'essais de Humalis compare ensuite chaque programme de `programmes/` à ces fichiers, sans Python.
+
+Il faut pandas, duckdb et pyarrow (un environnement à part suffit) :
+    python -m venv env && env/bin/pip install pandas duckdb pyarrow
+    env/bin/python tests/donnees/oracles.py
+
+Les règles de sens retenues pour Humalis (et appliquées ici aux deux références) :
+- l'ordre des textes est l'ordre français (collation ICU « fr ») ; un tri à égalité garde l'ordre du fichier ;
+- les groupes viennent dans l'ordre de leur première apparition ;
+- les valeurs manquantes sont ignorées par les calculs ; la somme d'un ensemble vide vaut 0, la moyenne rien ;
+- l'écart type est celui de la population ;
+- l'arrondi d'un demi s'éloigne de zéro.
+"""
+
+import json
+import math
+import os
+import sys
+
+import duckdb
+import numpy as np
+import pandas as pd
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+JEU = os.path.join(ICI, 'jeu')
+ATTENDUS = os.path.join(ICI, 'attendus')
+
+con = duckdb.connect()
+con.sql("SET TimeZone = 'UTC'")
+
+
+def chemin(nom):
+    return os.path.join(JEU, nom).replace("'", "''")
+
+
+# ─── Les lectures, des deux côtés ─────────────────────────────────────────────
+
+VENTES_TYPES = "{'id': 'BIGINT', 'date_vente': 'DATE', 'client_id': 'BIGINT', 'region': 'VARCHAR', 'produit': 'VARCHAR', 'quantite': 'BIGINT', 'prix': 'DOUBLE', 'remise': 'DOUBLE'}"
+CLIENTS_TYPES = "{'client_id': 'BIGINT', 'nom': 'VARCHAR', 'ville': 'VARCHAR', 'anciennete': 'DOUBLE'}"
+MAGASINS_TYPES = "{'code': 'VARCHAR', 'magasins': 'BIGINT', 'surface': 'BIGINT'}"
+
+
+def sql_ventes():
+    # Une case vide d'une colonne de textes est un texte vide (coalesce) ; force_not_null de DuckDB 2.0.1 vise la
+    # mauvaise colonne quand la lecture ne garde que certaines colonnes, d'où ce détour.
+    return (f"(SELECT * REPLACE (coalesce(region, '') AS region, coalesce(produit, '') AS produit) FROM read_csv('{chemin('ventes.csv')}', "
+            f"delim=';', header=true, decimal_separator=',', columns={VENTES_TYPES}) WITH ORDINALITY)")
+
+
+def sql_clients():
+    return (f"(SELECT * REPLACE (coalesce(nom, '') AS nom, coalesce(ville, '') AS ville) FROM read_csv('{chemin('clients.csv')}', "
+            f"delim=',', header=true, columns={CLIENTS_TYPES}) WITH ORDINALITY)")
+
+
+def sql_magasins():
+    return f"(SELECT * FROM read_csv('{chemin('magasins.csv')}', delim=';', header=true, columns={MAGASINS_TYPES}) WITH ORDINALITY)"
+
+
+def pd_ventes():
+    t = pd.read_csv(os.path.join(JEU, 'ventes.csv'), sep=';', decimal=',', dtype={'date_vente': str})
+    t['remise'] = t['remise'].astype('float64')
+    return t
+
+
+def pd_clients():
+    t = pd.read_csv(os.path.join(JEU, 'clients.csv'), sep=',', keep_default_na=False, na_values=[''])
+    # Une case vide d'une colonne de textes reste un texte vide, comme dans Humalis.
+    t['ville'] = t['ville'].fillna('')
+    return t
+
+
+def pd_magasins():
+    return pd.read_csv(os.path.join(JEU, 'magasins.csv'), sep=';')
+
+
+def cle_fr(serie):
+    """La clé de tri française d'une colonne de textes, calculée par la même collation ICU."""
+    valeurs = list(serie)
+    cles = con.execute("SELECT icu_sort_key(v, 'fr') FROM unnest($1::VARCHAR[]) WITH ORDINALITY AS u(v, o) ORDER BY o",
+                       [valeurs]).fetchall()
+    return pd.Series([c[0] for c in cles], index=serie.index)
+
+
+def trier_pd(t, cles):
+    """Tri stable sur plusieurs clés (colonne, décroissant), textes dans l'ordre français."""
+    t = t.copy()
+    t['__ordre'] = range(len(t))
+    noms, sens = [], []
+    for colonne, decroissant in cles:
+        nom = '__cle_' + colonne
+        t[nom] = t[colonne] if pd.api.types.is_numeric_dtype(t[colonne]) else cle_fr(t[colonne])
+        noms.append(nom)
+        sens.append(not decroissant)
+    t = t.sort_values(noms + ['__ordre'], ascending=sens + [True], kind='stable', na_position='last')
+    return t.drop(columns=noms + ['__ordre'])
+
+
+def arrondi(x, chiffres):
+    if x is None or (isinstance(x, float) and math.isnan(x)):
+        return None
+    f = 10 ** chiffres
+    return math.copysign(math.floor(abs(x) * f + 0.5), x) / f
+
+
+# ─── Les mises en forme communes ──────────────────────────────────────────────
+
+def propre(v):
+    if v is None:
+        return None
+    if isinstance(v, (np.integer,)):
+        return int(v)
+    if isinstance(v, (np.floating, float)):
+        v = float(v)
+        if math.isnan(v):
+            return None
+        return int(v) if v.is_integer() and abs(v) < 2 ** 53 else v
+    if isinstance(v, (np.bool_,)):
+        return bool(v)
+    if hasattr(v, 'isoformat'):
+        return v.isoformat()[:10]
+    if v is pd.NaT:
+        return None
+    return v
+
+
+def lignes_pd(t):
+    return [{k: propre(v) for k, v in ligne.items()} for ligne in t.to_dict(orient='records')]
+
+
+def lignes_sql(requete, parametres=None):
+    resultat = con.execute(requete, parametres or [])
+    noms = [d[0] for d in resultat.description]
+    return [{n: propre(v) for n, v in zip(noms, ligne)} for ligne in resultat.fetchall()]
+
+
+def egales(a, b, ou):
+    if isinstance(a, float) or isinstance(b, float):
+        if a is None or b is None:
+            return a is None and b is None
+        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
+    return a == b
+
+
+def comparer(nom, pandas, sql):
+    if isinstance(pandas, dict) and 'lignes' in pandas:
+        a, b = pandas['lignes'], sql['lignes']
+        if len(a) != len(b):
+            sys.exit(f'{nom} : pandas rend {len(a)} lignes, DuckDB {len(b)}')
+        for i, (x, y) in enumerate(zip(a, b)):
+            if list(x) != list(y):
+                sys.exit(f'{nom}, ligne {i + 1} : colonnes {list(x)} contre {list(y)}')
+            for k in x:
+                if not egales(x[k], y[k], nom):
+                    sys.exit(f'{nom}, ligne {i + 1}, {k} : pandas {x[k]!r}, DuckDB {y[k]!r}')
+    elif not egales(pandas.get('valeur'), sql.get('valeur'), nom) or pandas.get('erreur') != sql.get('erreur'):
+        sys.exit(f'{nom} : pandas {pandas!r}, DuckDB {sql!r}')
+
+
+# ─── Les cas ──────────────────────────────────────────────────────────────────
+# Chaque cas : (nom, calcul pandas, calcul DuckDB). Le programme Humalis du même nom est dans programmes/.
+
+CAS = []
+
+
+def cas(nom):
+    def ranger(f):
+        CAS.append((nom, f))
+        return f
+    return ranger
+
+
+SANS_ORDRE = 'id, date_vente, client_id, region, produit, quantite, prix, remise'
+
+
+@cas('lecture')
+def _():
+    p = pd_ventes().head(30)
+    s = lignes_sql(f'SELECT {SANS_ORDRE} FROM {sql_ventes()} ORDER BY ordinality LIMIT 30')
+    return {'lignes': lignes_pd(p)}, {'lignes': s}
+
+
+@cas('nombre_lignes')
+def _():
+    return {'valeur': len(pd_ventes())}, {'valeur': lignes_sql(f'SELECT count(*) AS n FROM {sql_ventes()}')[0]['n']}
+
+
+@cas('filtre')
+def _():
+    t = pd_ventes()
+    p = t[(t.region == 'Nord') & (t.quantite > 2) & (t.prix <= 100)]
+    s = lignes_sql(f"SELECT {SANS_ORDRE} FROM {sql_ventes()} WHERE region = 'Nord' AND quantite > 2 AND prix <= 100 ORDER BY ordinality")
+    return {'lignes': lignes_pd(p)}, {'lignes': s}
+
+
+@cas('filtre_manques')
+def _():
+    # Une comparaison avec une valeur manquante est fausse ; « est different de » garde les manques.
+    t = pd_ventes()
+    p = t[(t.remise > 0.05) | (t.region == 'Corse')][['id', 'remise']]
+    q = t[(t.remise != 0.1) | t.remise.isna()][['id', 'remise']].head(40)
+    s1 = lignes_sql(f"SELECT id, remise FROM {sql_ventes()} WHERE remise > 0.05 OR region = 'Corse' ORDER BY ordinality")
+    s2 = lignes_sql(f"SELECT id, remise FROM {sql_ventes()} WHERE remise IS DISTINCT FROM 0.1 ORDER BY ordinality LIMIT 40")
+    return {'lignes': lignes_pd(p) + lignes_pd(q)}, {'lignes': s1 + s2}
+
+
+@cas('tri')
+def _():
+    p = trier_pd(pd_ventes(), [('region', False), ('prix', True)]).head(60)
+    s = lignes_sql(f'SELECT {SANS_ORDRE} FROM {sql_ventes()} ORDER BY region COLLATE fr, prix DESC, ordinality LIMIT 60')
+    return {'lignes': lignes_pd(p)}, {'lignes': s}
+
+
+@cas('tri_mots')
+def _():
+    t = pd.read_csv(os.path.join(JEU, 'mots.csv'), sep=';')
+    p = trier_pd(t, [('mot', False)])
+    q = trier_pd(t, [('mot', True)])
+    base = f"(SELECT * FROM read_csv('{chemin('mots.csv')}', delim=';', header=true, columns={{'rang': 'BIGINT', 'mot': 'VARCHAR'}}) WITH ORDINALITY)"
+    s1 = lignes_sql(f'SELECT rang, mot FROM {base} ORDER BY mot COLLATE fr, ordinality')
+    s2 = lignes_sql(f'SELECT rang, mot FROM {base} ORDER BY mot COLLATE fr DESC, ordinality')
+    return {'lignes': lignes_pd(p) + lignes_pd(q)}, {'lignes': s1 + s2}
+
+
+@cas('colonnes')
+def _():
+    t = pd_ventes()
+    p = pd.concat([t[['region', 'produit', 'prix']].head(10), t.drop(columns=['remise', 'client_id']).head(10).rename(columns={})], ignore_index=True)
+    a = lignes_pd(t[['region', 'produit', 'prix']].head(10))
+    b = lignes_pd(t.drop(columns=['remise', 'client_id']).head(10))
+    s1 = lignes_sql(f'SELECT region, produit, prix FROM {sql_ventes()} ORDER BY ordinality LIMIT 10')
+    s2 = lignes_sql(f'SELECT id, date_vente, region, produit, quantite, prix FROM {sql_ventes()} ORDER BY ordinality LIMIT 10')
+    del p
+    return {'lignes': a + b}, {'lignes': s1 + s2}
+
+
+@cas('colonne_calculee')
+def _():
+    t = pd_ventes()
+    t['total'] = t.quantite * t.prix
+    t['annee'] = t.date_vente.str[:4].astype(int)
+    t['net'] = t.total * (1 - t.remise)
+    p = t[['id', 'total', 'annee', 'net']].head(40)
+    s = lignes_sql(f'SELECT id, quantite * prix AS total, year(date_vente) AS annee, quantite * prix * (1 - remise) AS net '
+                   f'FROM {sql_ventes()} ORDER BY ordinality LIMIT 40')
+    return {'lignes': lignes_pd(p)}, {'lignes': s}
+
+
+@cas('arrondi')
+def _():
+    t = pd_ventes()
+    t = t[t.id % 50 == 0].copy()
+    t['ecart'] = t.prix - 10
+    t['a0'] = [arrondi(x, 0) for x in t.ecart]
+    t['a1'] = [arrondi(x, 1) for x in t.ecart]
+    p = t[['id', 'ecart', 'a0', 'a1']]
+    s = lignes_sql(f'SELECT id, prix - 10 AS ecart, sign(prix - 10) * round(abs(prix - 10)) AS a0, sign(prix - 10) * round(abs(prix - 10) * 10) / 10 AS a1 '
+                   f'FROM {sql_ventes()} WHERE id % 50 = 0 ORDER BY ordinality')
+    return {'lignes': lignes_pd(p)}, {'lignes': s}
+
+
+@cas('arrondi_deux')
+def _():
+    # 142,785 est en réalité 142,78499… : Humalis multiplie puis arrondit, comme partout (142,79), et non round(x, 2).
+    t = pd_ventes()
+    t['x'] = t.quantite * t.prix * (1 - t.remise.fillna(0)) - 300
+    t['a2'] = [arrondi(x, 2) for x in t.x]
+    p = t[['id', 'a2']]
+    s = lignes_sql(f'SELECT id, sign(x) * round(abs(x) * 100) / 100 AS a2 FROM (SELECT id, ordinality, quantite * prix * (1 - coalesce(remise, 0)) - 300 AS x '
+                   f'FROM {sql_ventes()}) ORDER BY ordinality')
+    return {'lignes': lignes_pd(p)}, {'lignes': s}
+
+
+def resume_pd(t, cles, calculs):
+    """Un résumé par groupe, dans l'ordre d'apparition ; `calculs` : nom → fonction d'un groupe."""
+    t = t.copy()
+    t['__ordre'] = range(len(t))
+    lignes = []
+    if not cles:
+        return [{nom: propre(f(t)) for nom, f in calculs.items()}]
+    for valeurs, groupe in t.groupby(cles, sort=False, dropna=False):
+        valeurs = valeurs if isinstance(valeurs, tuple) else (valeurs,)
+        ligne = {c: propre(v) for c, v in zip(cles, valeurs)}
+        ligne.update({nom: propre(f(groupe)) for nom, f in calculs.items()})
+        ligne['__premier'] = groupe['__ordre'].min()
+        lignes.append(ligne)
+    lignes.sort(key=lambda l: l['__premier'])
+    for l in lignes:
+        del l['__premier']
+    return lignes
+
+
+def moyenne(serie):
+    serie = serie.dropna()
+    return None if len(serie) == 0 else serie.mean()
+
+
+def ecart_type(serie):
+    serie = serie.dropna()
+    return None if len(serie) == 0 else serie.std(ddof=0)
+
+
+def mediane(serie):
+    serie = serie.dropna()
+    return None if len(serie) == 0 else serie.median()
+
+
+@cas('resume_region')
+def _():
+    t = pd_ventes()
+    p = resume_pd(t, ['region'], {
+        'chiffre': lambda g: (g.quantite * g.prix).sum(),
+        'panier_moyen': lambda g: moyenne(g.quantite * g.prix),
+        'combien': lambda g: len(g),
+        'premier_achat': lambda g: g.date_vente.min(),
+        'remise_totale': lambda g: g.remise.sum(),
+        'remise_moyenne': lambda g: moyenne(g.remise),
+        'prix_median': lambda g: mediane(g.prix),
+        'dispersion': lambda g: ecart_type(g.prix),
+        'plus_grande': lambda g: g.quantite.max(),
+    })
+    s = lignes_sql(f'SELECT region, sum(quantite * prix) AS chiffre, avg(quantite * prix) AS panier_moyen, count(*) AS combien, '
+                   f'min(date_vente) AS premier_achat, coalesce(sum(remise), 0) AS remise_totale, avg(remise) AS remise_moyenne, '
+                   f'median(prix) AS prix_median, stddev_pop(prix) AS dispersion, max(quantite) AS plus_grande '
+                   f'FROM {sql_ventes()} GROUP BY region ORDER BY min(ordinality)')
+    return {'lignes': p}, {'lignes': s}
+
+
+@cas('resume_global')
+def _():
+    t = pd_ventes()
+    p = resume_pd(t, [], {'chiffre': lambda g: (g.quantite * g.prix).sum(), 'combien': lambda g: len(g),
+                          'remise_moyenne': lambda g: moyenne(g.remise)})
+    s = lignes_sql(f'SELECT sum(quantite * prix) AS chiffre, count(*) AS combien, avg(remise) AS remise_moyenne FROM {sql_ventes()}')
+    return {'lignes': p}, {'lignes': s}
+
+
+@cas('resume_deux_cles')
+def _():
+    t = pd_ventes()
+    t = t[t.date_vente.str[:4] == '2026'].copy()
+    t['mois'] = t.date_vente.str[5:7].astype(int)
+    p = resume_pd(t, ['region', 'mois'], {'combien': lambda g: len(g), 'quantites': lambda g: g.quantite.sum()})
+    s = lignes_sql(f'SELECT region, month(date_vente) AS mois, count(*) AS combien, sum(quantite) AS quantites FROM {sql_ventes()} '
+                   f'WHERE year(date_vente) = 2026 GROUP BY region, month(date_vente) ORDER BY min(ordinality)')
+    return {'lignes': p}, {'lignes': s}
+
+
+@cas('debut_de_mois')
+def _():
+    t = pd_ventes()
+    t['debut_de_mois'] = t.date_vente.str[:7] + '-01'
+    p = resume_pd(t, ['debut_de_mois'], {'combien': lambda g: len(g)})
+    s = lignes_sql(f"SELECT CAST(date_trunc('month', date_vente) AS DATE) AS debut_de_mois, count(*) AS combien FROM {sql_ventes()} "
+                   f"GROUP BY 1 ORDER BY min(ordinality)")
+    return {'lignes': p}, {'lignes': s}
+
+
+@cas('compter_par')
+def _():
+    t = pd_ventes()
+    p = resume_pd(t, ['region'], {'combien': lambda g: len(g)})
+    rang = {l['region']: i for i, l in enumerate(p)}
+    p.sort(key=lambda l: (-l['combien'], rang[l['region']]))
+    s = lignes_sql(f'SELECT region, count(*) AS combien FROM {sql_ventes()} GROUP BY region ORDER BY combien DESC, min(ordinality)')
+    return {'lignes': p}, {'lignes': s}
+
+
+@cas('jointure')
+def _():
+    v, c = pd_ventes(), pd_clients()
+    v = v[['id', 'client_id', 'prix']]
+    interne = v.merge(c[['client_id', 'nom', 'ville']], on='client_id', how='inner', sort=False)
+    s = lignes_sql(f'SELECT v.id, v.client_id, v.prix, c.nom, c.ville FROM {sql_ventes()} v JOIN {sql_clients()} c USING (client_id) '
+                   f'ORDER BY v.ordinality, c.ordinality')
+    return {'lignes': lignes_pd(interne)}, {'lignes': s}
+
+
+@cas('jointure_gauche')
+def _():
+    v, c = pd_ventes(), pd_clients()
+    v = v[['id', 'client_id', 'prix']]
+    gauche = v.merge(c[['client_id', 'nom']], on='client_id', how='left', sort=False)
+    s = lignes_sql(f'SELECT v.id, v.client_id, v.prix, c.nom FROM {sql_ventes()} v LEFT JOIN {sql_clients()} c USING (client_id) '
+                   f'ORDER BY v.ordinality, c.ordinality')
+    return {'lignes': lignes_pd(gauche)}, {'lignes': s}
+
+
+@cas('jointure_complete')
+def _():
+    m = pd_magasins()
+    t = pd_ventes()
+    r = resume_pd(t, ['region'], {'combien': lambda g: len(g)})
+    r = pd.DataFrame(r)
+    # Les lignes de gauche dans leur ordre, puis celles de droite sans correspondance, dans leur ordre.
+    complete = r.merge(m, left_on='region', right_on='code', how='outer', sort=False, indicator=True)
+    gauche = complete[complete._merge != 'right_only']
+    droite = complete[complete._merge == 'right_only']
+    gauche = gauche.set_index('region', drop=False).loc[r.region].reset_index(drop=True)
+    droite = droite.set_index('code', drop=False).loc[[x for x in m.code if x not in set(r.region)]].reset_index(drop=True)
+    p = pd.concat([gauche, droite], ignore_index=True)[['region', 'combien', 'code', 'magasins', 'surface']]
+    p['magasins'] = p['magasins'].astype('Int64').astype(object).where(p['magasins'].notna(), None)
+    p['surface'] = p['surface'].astype('Int64').astype(object).where(p['surface'].notna(), None)
+    p['combien'] = p['combien'].astype('Int64').astype(object).where(p['combien'].notna(), None)
+    s = lignes_sql(f'WITH r AS (SELECT region, count(*) AS combien, min(ordinality) AS o FROM {sql_ventes()} GROUP BY region) '
+                   f'SELECT r.region, r.combien, m.code, m.magasins, m.surface FROM r FULL JOIN {sql_magasins()} m ON r.region = m.code '
+                   f'ORDER BY r.o NULLS LAST, m.ordinality')
+    return {'lignes': lignes_pd(p)}, {'lignes': s}
+
+
+@cas('manquants')
+def _():
+    t = pd_ventes()
+    n = int(t.remise.isna().sum())
+    sans = t.dropna(subset=['remise'])[['id', 'remise']].head(20)
+    remplis = t.assign(remise=t.remise.fillna(0))[['id', 'remise']].head(20)
+    tous = pd_clients()
+    # « sans manquants » : une ligne qui a un manque dans n'importe quelle colonne ; un texte vide n'est pas un manque.
+    complets = tous.dropna()[['client_id']].head(5)
+    s_n = lignes_sql(f'SELECT count(*) - count(remise) AS n FROM {sql_ventes()}')[0]['n']
+    s1 = lignes_sql(f'SELECT id, remise FROM {sql_ventes()} WHERE remise IS NOT NULL ORDER BY ordinality LIMIT 20')
+    s2 = lignes_sql(f'SELECT id, coalesce(remise, 0) AS remise FROM {sql_ventes()} ORDER BY ordinality LIMIT 20')
+    s3 = lignes_sql(f'SELECT client_id FROM {sql_clients()} WHERE COLUMNS(*) IS NOT NULL ORDER BY ordinality LIMIT 5')
+    return ({'lignes': [{'manquants': n}] + lignes_pd(sans) + lignes_pd(remplis) + lignes_pd(complets)},
+            {'lignes': [{'manquants': s_n}] + s1 + s2 + s3})
+
+
+@cas('statistiques')
+def _():
+    t = pd_ventes()
+    lignes_p, lignes_s = [], []
+    for colonne in ['id', 'client_id', 'quantite', 'prix', 'remise']:
+        x = t[colonne]
+        d = x.dropna()
+        lignes_p.append({'colonne': colonne, 'nombre': int(d.count()), 'manquants': int(x.isna().sum()),
+                         'minimum': propre(d.min()), 'maximum': propre(d.max()), 'moyenne': propre(d.mean()),
+                         'ecart_type': propre(d.std(ddof=0)), 'premier_quartile': propre(d.quantile(0.25)),
+                         'mediane': propre(d.median()), 'troisieme_quartile': propre(d.quantile(0.75))})
+        lignes_s += lignes_sql(f"SELECT '{colonne}' AS colonne, count({colonne}) AS nombre, count(*) - count({colonne}) AS manquants, "
+                               f'min({colonne}) AS minimum, max({colonne}) AS maximum, avg({colonne}) AS moyenne, '
+                               f'stddev_pop({colonne}) AS ecart_type, quantile_cont({colonne}, 0.25) AS premier_quartile, '
+                               f'median({colonne}) AS mediane, quantile_cont({colonne}, 0.75) AS troisieme_quartile FROM {sql_ventes()}')
+    return {'lignes': lignes_p}, {'lignes': lignes_s}
+
+
+@cas('colonne_liste')
+def _():
+    t = pd_ventes()
+    p = list(dict.fromkeys(t.region))
+    s = [l['region'] for l in lignes_sql(f'SELECT region FROM {sql_ventes()} GROUP BY region ORDER BY min(ordinality)')]
+    m1 = t.prix.mean()
+    m2 = lignes_sql(f'SELECT avg(prix) AS m FROM {sql_ventes()}')[0]['m']
+    return {'lignes': [{'regions': p, 'moyenne': propre(m1)}]}, {'lignes': [{'regions': s, 'moyenne': m2}]}
+
+
+@cas('croise')
+def _():
+    t = pd_ventes()
+    t = t[t.region.isin(['Nord', 'Sud', 'Corse'])]
+    regions = list(dict.fromkeys(t.region))
+    produits = sorted(set(t.produit), key=lambda m: cle_fr(pd.Series([m]))[0])
+    lignes_p = []
+    for r in regions:
+        ligne = {'region': r}
+        for pr in produits:
+            g = t[(t.region == r) & (t.produit == pr)]
+            ligne[pr] = int(g.quantite.sum()) if len(g) else None
+        lignes_p.append(ligne)
+    colonnes = ', '.join(f"sum(quantite) FILTER (WHERE produit = $p{i}) AS \"{pr}\"" for i, pr in enumerate(produits))
+    parametres = {f'p{i}': pr for i, pr in enumerate(produits)}
+    s = lignes_sql(f"SELECT region, {colonnes} FROM {sql_ventes()} WHERE region IN ('Nord', 'Sud', 'Corse') "
+                   f'GROUP BY region ORDER BY min(ordinality)', parametres)
+    return {'lignes': lignes_p}, {'lignes': s}
+
+
+@cas('json')
+def _():
+    t = pd.read_json(os.path.join(JEU, 'evenements.json'), dtype={'jour': str})
+    p = resume_pd(t, ['genre'], {'combien': lambda g: len(g), 'duree_moyenne': lambda g: moyenne(g.duree),
+                                 'sans_duree': lambda g: int(g.duree.isna().sum())})
+    s = lignes_sql(f"SELECT genre, count(*) AS combien, avg(duree) AS duree_moyenne, count(*) - count(duree) AS sans_duree "
+                   f"FROM (SELECT * FROM read_json('{chemin('evenements.json')}', columns={{'numero': 'BIGINT', 'genre': 'VARCHAR', "
+                   f"'duree': 'DOUBLE', 'jour': 'DATE'}}) WITH ORDINALITY) GROUP BY genre ORDER BY min(ordinality)")
+    return {'lignes': p}, {'lignes': s}
+
+
+@cas('vide')
+def _():
+    t = pd.read_csv(os.path.join(JEU, 'vide.csv'), sep=';')
+    base = f"(SELECT * FROM read_csv('{chemin('vide.csv')}', delim=';', header=true, columns={{'id': 'BIGINT', 'prix': 'DOUBLE'}}))"
+    s = lignes_sql(f'SELECT count(*) AS nombre, coalesce(sum(prix), 0) AS somme FROM {base}')[0]
+    return {'lignes': [{'nombre': len(t), 'somme': propre(t.prix.sum())}]}, {'lignes': [s]}
+
+
+def fabriquer_parquet():
+    """ventes.parquet : les mêmes données que ventes.csv, écrites par DuckDB."""
+    destination = os.path.join(JEU, 'ventes.parquet').replace("'", "''")
+    con.sql(f"COPY (SELECT {SANS_ORDRE} FROM {sql_ventes()} ORDER BY ordinality) TO '{destination}' (FORMAT parquet)")
+
+
+@cas('parquet')
+def _():
+    # Le Parquet rend exactement le CSV : même nombre de lignes, mêmes 30 premières.
+    p = pd.read_parquet(os.path.join(JEU, 'ventes.parquet')).head(30)
+    p['date_vente'] = p['date_vente'].astype(str)
+    s = lignes_sql(f"SELECT {SANS_ORDRE} FROM (SELECT * FROM read_parquet('{chemin('ventes.parquet')}') WITH ORDINALITY) ORDER BY ordinality LIMIT 30")
+    return {'lignes': lignes_pd(p)}, {'lignes': s}
+
+
+def principal():
+    os.makedirs(ATTENDUS, exist_ok=True)
+    fabriquer_parquet()
+    for nom, calcul in CAS:
+        pandas, sql = calcul()
+        comparer(nom, pandas, sql)
+        with open(os.path.join(ATTENDUS, f'{nom}.json'), 'w', encoding='utf-8') as f:
+            json.dump(sql, f, ensure_ascii=False, indent=1)
+            f.write('\n')
+        print(f'{nom} : pandas et DuckDB s\'accordent')
+
+
+if __name__ == '__main__':
+    principal()

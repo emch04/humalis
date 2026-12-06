@@ -1,0 +1,100 @@
+{
+ "lignes": [
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "chiffre": 178787.47000000006,
+   "panier_moyen": 592.0114900662254,
+   "combien": 302,
+   "premier_achat": "2025-01-03",
+   "remise_totale": 22.65000000000002,
+   "remise_moyenne": 0.08579545454545462,
+   "prix_median": 120.83500000000001,
+   "dispersion": 73.26634827365719,
+   "plus_grande": 9
+  },
+  {
+   "region": "Île-de-France",
+   "chiffre": 165826.40999999992,
+   "panier_moyen": 596.4978776978414,
+   "combien": 278,
+   "premier_achat": "2025-01-02",
+   "remise_totale": 21.299999999999997,
+   "remise_moyenne": 0.09063829787234041,
+   "prix_median": 109.03,
+   "dispersion": 72.95461100759888,
+   "plus_grande": 9
+  },
+  {
+   "region": "Nord",
+   "chiffre": 183093.36000000002,
+   "panier_moyen": 649.2672340425532,
+   "combien": 282,
+   "premier_achat": "2025-01-02",
+   "remise_totale": 21.15,
+   "remise_moyenne": 0.08775933609958506,
+   "prix_median": 123.335,
+   "dispersion": 71.55675571318208,
+   "plus_grande": 9
+  },
+  {
+   "region": "Sud",
+   "chiffre": 188506.51999999993,
+   "panier_moyen": 630.4565886287623,
+   "combien": 299,
+   "premier_achat": "2025-01-02",
+   "remise_totale": 20.60000000000001,
+   "remise_moyenne": 0.08273092369477915,
+   "prix_median": 128.76,
+   "dispersion": 72.00830935725232,
+   "plus_grande": 9
+  },
+  {
+   "region": "Est",
+   "chiffre": 165062.2000000001,
+   "panier_moyen": 611.3414814814819,
+   "combien": 270,
+   "premier_achat": "2025-01-06",
+   "remise_totale": 19.950000000000014,
+   "remise_moyenne": 0.08986486486486493,
+   "prix_median": 112.35,
+   "dispersion": 75.13450820122935,
+   "plus_grande": 9
+  },
+  {
+   "region": "est",
+   "chiffre": 157645.6,
+   "panier_moyen": 579.5794117647059,
+   "combien": 272,
+   "premier_achat": "2025-01-07",
+   "remise_totale": 20.350000000000005,
+   "remise_moyenne": 0.09004424778761064,
+   "prix_median": 118.27000000000001,
+   "dispersion": 68.27024449724817,
+   "plus_grande": 9
+  },
+  {
+   "region": "Ouest",
+   "chiffre": 193801.48999999996,
+   "panier_moyen": 680.0052280701753,
+   "combien": 285,
+   "premier_achat": "2025-01-01",
+   "remise_totale": 20.350000000000016,
+   "remise_moyenne": 0.08733905579399148,
+   "prix_median": 125.01,
+   "dispersion": 74.26727756409129,
+   "plus_grande": 9
+  },
+  {
+   "region": "Corse",
+   "chiffre": 7285.95,
+   "panier_moyen": 607.1625,
+   "combien": 12,
+   "premier_achat": "2025-01-24",
+   "remise_totale": 0,
+   "remise_moyenne": null,
+   "prix_median": 98.36500000000001,
+   "dispersion": 80.66454678688359,
+   "plus_grande": 9
+  }
+ ]
+}

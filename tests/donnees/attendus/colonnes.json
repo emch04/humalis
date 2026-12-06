@@ -1,0 +1,134 @@
+{
+ "lignes": [
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "prix": 163.77
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Éclair",
+   "prix": 15.18
+  },
+  {
+   "region": "Île-de-France",
+   "produit": "Éclair",
+   "prix": 208.95
+  },
+  {
+   "region": "Nord",
+   "produit": "Zèbre",
+   "prix": 168.73
+  },
+  {
+   "region": "Sud",
+   "produit": "Bougie",
+   "prix": 128.71
+  },
+  {
+   "region": "Nord",
+   "produit": "abricot",
+   "prix": 137.08
+  },
+  {
+   "region": "Nord",
+   "produit": "Écharpe",
+   "prix": 5.35
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Écharpe",
+   "prix": 222.35
+  },
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "prix": 149.36
+  },
+  {
+   "region": "Est",
+   "produit": "Zèbre",
+   "prix": 188.2
+  },
+  {
+   "id": 1,
+   "date_vente": "2025-10-27",
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 5,
+   "prix": 163.77
+  },
+  {
+   "id": 2,
+   "date_vente": "2026-01-15",
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Éclair",
+   "quantite": 5,
+   "prix": 15.18
+  },
+  {
+   "id": 3,
+   "date_vente": "2026-12-13",
+   "region": "Île-de-France",
+   "produit": "Éclair",
+   "quantite": 9,
+   "prix": 208.95
+  },
+  {
+   "id": 4,
+   "date_vente": "2025-02-23",
+   "region": "Nord",
+   "produit": "Zèbre",
+   "quantite": 7,
+   "prix": 168.73
+  },
+  {
+   "id": 5,
+   "date_vente": "2025-03-19",
+   "region": "Sud",
+   "produit": "Bougie",
+   "quantite": 9,
+   "prix": 128.71
+  },
+  {
+   "id": 6,
+   "date_vente": "2025-11-03",
+   "region": "Nord",
+   "produit": "abricot",
+   "quantite": 2,
+   "prix": 137.08
+  },
+  {
+   "id": 7,
+   "date_vente": "2026-08-13",
+   "region": "Nord",
+   "produit": "Écharpe",
+   "quantite": 3,
+   "prix": 5.35
+  },
+  {
+   "id": 8,
+   "date_vente": "2025-05-07",
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Écharpe",
+   "quantite": 6,
+   "prix": 222.35
+  },
+  {
+   "id": 9,
+   "date_vente": "2025-03-22",
+   "region": "Auvergne-Rhône-Alpes",
+   "produit": "Zèbre",
+   "quantite": 2,
+   "prix": 149.36
+  },
+  {
+   "id": 10,
+   "date_vente": "2025-03-14",
+   "region": "Est",
+   "produit": "Zèbre",
+   "quantite": 7,
+   "prix": 188.2
+  }
+ ]
+}

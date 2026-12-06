@@ -42,6 +42,7 @@ export function ecrireType(t: TypeAnnote): string {
     case 'liste':
     case 'ensemble':
     case 'suite':
+    case 'tableau':
       base = `${t.genre} de ${ecrireType(t.de)}`;
       break;
     case 'tuple':

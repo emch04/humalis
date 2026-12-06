@@ -1,0 +1,4 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable lignes = ventes avec colonne total = quantite * prix et colonne annee = annee de date_vente et colonne net = quantite * prix * (1 - remise)
+    ecrire les 40 premiers de (colonnes id, total, annee et net de lignes) dans le fichier "r1.json"

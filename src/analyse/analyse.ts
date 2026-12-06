@@ -1,3 +1,4 @@
+import { analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux } from './tableaux.js';
 import { ELEMENT_XML, ENTREES_ARCHIVE, SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
 import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, estCalculEcrit, nombreEcritEnDecimal } from './decimaux-octets.js';
 import { analyserPersistance, DESTINATIONS_PARTIES, estOperationPersistance } from './persistance.js';
@@ -303,6 +304,8 @@ export interface ResultatAnalyse {
   fonctionsActions: Set<string>;
   /** « panier.prix » lu sur une liste : la liste des valeurs de ce champ. */
   projections: Set<AccesChamp>;
+  /** Les tableaux de données : le schéma de chaque valeur qui rend un tableau, et ce que lit chaque lecture (tableaux.ts). */
+  tableaux: InfoTableaux;
   champsDeTuple: Map<Extract<Expression, { type: 'ElementDe' }>, string>;
   /** « … dont … » : les champs de chaque élément, lus par leur nom dans la condition. */
   filtres: Map<Expression, string[]>;
@@ -522,6 +525,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     fonctionsAnonymes: new Map(),
     fonctionsActions: new Set(programme.fonctionsActions ?? []),
     projections: new Set(),
+    tableaux: infoTableauxVide(),
     champsDeTuple: new Map(),
     filtres: new Map(),
     tris: new Map(),
@@ -2179,6 +2183,35 @@ class AnalysePage {
   }
 
   /** Ce que l'analyse prête au fichier des interactions (ses messages sont comptés dans ce fichier-là). */
+  /** Les cases d'un tableau dont le type est écrit (« variable ventes (tableau de vente) = … »). */
+  private readonly tableauxAttendus = new Map<Expression, TypeValeur>();
+  /** Plus que zéro pendant l'analyse d'une expression lue sur chaque ligne d'un tableau. */
+  private lignesDeTableau = 0;
+
+  /** Ce que l'analyse des tableaux de données emprunte à l'analyseur (tableaux.ts). */
+  private hoteTableaux(): HoteTableaux {
+    const dansLaLigne = <T>(colonnes: ColonneTableau[], ligne: number, lire: () => T): T => {
+      this.portees.ouvrir();
+      for (const c of colonnes) this.portees.declarerSymbole({ nom: c.nom, ligne, type: typeDeColonne(c.type) });
+      this.lignesDeTableau++;
+      try {
+        return lire();
+      } finally {
+        this.lignesDeTableau--;
+        this.portees.fermer();
+      }
+    };
+    return {
+      erreur: (message, ligne) => this.resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),
+      typeDe: (expression) => this.typeDe(expression),
+      typeDansLaLigne: (expression, colonnes) => dansLaLigne(colonnes, expression.ligne, () => this.typeDe(expression)),
+      testDansLaLigne: (test, colonnes) => dansLaLigne(colonnes, test.ligne, () => this.comparaison(test)),
+      attendu: (expression) => this.tableauxAttendus.get(expression),
+      dansUneLigne: () => this.lignesDeTableau > 0,
+      info: this.resultat.tableaux,
+    };
+  }
+
   private hote(): Hote {
     return {
       erreur: (message, ligne) => this.resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),
@@ -2880,14 +2913,15 @@ class AnalysePage {
       this.resultat.bouclesDeCanal.add(boucle);
       this.attenteDeCanal('pour chaque … dans', boucle.ligne);
     }
-    if (estConnu(typeListe) && typeListe.genre !== 'liste' && typeListe.genre !== 'canal' && typeListe.genre !== 'suite') {
+    if (estConnu(typeListe) && typeListe.genre !== 'liste' && typeListe.genre !== 'canal' && typeListe.genre !== 'suite' && typeListe.genre !== 'tableau') {
       this.erreur(
         `${decrire(boucle.liste)} est ${decrireType(typeListe)} ; pour chaque … dans attend une liste.`,
         boucle.ligne,
       );
     }
 
-    const typeVariable = typeListe.genre === 'liste' || typeListe.genre === 'canal' || typeListe.genre === 'suite' ? typeListe.de : INCONNU;
+    // « pour chaque ligne dans ventes » : chaque ligne d'un tableau, lue comme une fiche.
+    const typeVariable = typeListe.genre === 'liste' || typeListe.genre === 'canal' || typeListe.genre === 'suite' || typeListe.genre === 'tableau' ? typeListe.de : INCONNU;
     // Une suite : parcourue à la demande ; les cibles le savent (src/ri/construire.ts).
     if (typeListe.genre === 'suite') this.resultat.bouclesDeSuite.add(boucle);
     this.resultat.types.set(boucle, typeVariable);
@@ -3319,6 +3353,9 @@ class AnalysePage {
         return this.appel(expression);
       case 'Agregat': {
         const type = this.typeDe(expression.liste);
+        // « somme de ventes.prix » : le calcul se fait sur la colonne du tableau (tableaux.ts).
+        const surColonne = analyserAgregatDeColonne(this.hoteTableaux(), expression, expression.operation, expression.liste);
+        if (surColonne) return surColonne;
         if (type.genre === 'liste' && type.de.genre === 'decimal') {
           this.resultat.listesDecimales.add(expression);
           return DECIMAL;
@@ -3338,6 +3375,8 @@ class AnalysePage {
       case 'Premiers':
       case 'Groupement':
         return this.operationDeListe(expression);
+      case 'OperationTableau':
+        return analyserOperationTableau(this.hoteTableaux(), expression);
       case 'OperationTexte':
       case 'Remplacement': {
         const valeurs = expression.type === 'OperationTexte' ? [expression.valeur] : [expression.cherche, expression.remplace, expression.dans];
@@ -3481,6 +3520,8 @@ class AnalysePage {
         return BOOLEEN;
       case 'Compte': {
         const type = this.typeDe(expression.liste);
+        const lignes = analyserLectureDeTableau(this.hoteTableaux(), expression, type);
+        if (lignes) return lignes;
         if (type.genre === 'octets') {
           this.resultat.lecturesOctets.add(expression);
           return NOMBRE;
@@ -3750,6 +3791,8 @@ class AnalysePage {
    * de ce qui est rangé.
    */
   private versLaCase(expression: Expression, attendu: TypeValeur | undefined, remplacer: (e: Expression) => void): TypeValeur {
+    // « variable ventes (tableau de vente) = lire tableau "…" » : le type écrit donne les colonnes (tableaux.ts).
+    if (attendu?.genre === 'tableau') this.tableauxAttendus.set(expression, attendu);
     if (attendu?.genre === 'decimal') {
       const decimal = nombreEcritEnDecimal(expression);
       if (decimal) {
@@ -4270,6 +4313,8 @@ class AnalysePage {
         return NOMBRE;
       case 'mediane':
       case 'ecartType': {
+        const surColonne = analyserAgregatDeColonne(this.hoteTableaux(), expression, expression.operation, expression.arguments[0]!);
+        if (surColonne) return surColonne;
         const element = collection(0);
         if (estConnu(element) && element.genre !== 'nombre') this.erreur(`${mot} se calcule sur une liste de nombres ; ${decrire(expression.arguments[0])} est ${decrireListe(types[0]!)}.`, expression.ligne);
         return NOMBRE;
@@ -4383,6 +4428,8 @@ class AnalysePage {
   /** « … dont … », « trier … par … », « premier de … », « les n premiers de … » (tâche 2). */
   private operationDeListe(expression: Extract<Expression, { type: 'Filtre' | 'Tri' | 'Premier' | 'Premiers' | 'Groupement' }>): TypeValeur {
     const type = this.typeDe(expression.liste);
+    // Sur un tableau de données : le même schéma, vérifié colonne par colonne (tableaux.ts).
+    if (type.genre === 'tableau') return analyserListeDeTableau(this.hoteTableaux(), expression, type);
     if (estConnu(type) && type.genre !== 'liste') {
       const mot = { Filtre: '« dont »', Tri: '« trier »', Premier: '« premier de »', Premiers: '« les … premiers de »', Groupement: '« grouper »' }[expression.type];
       this.erreur(`${mot} s'applique à une liste ; ${decrire(expression.liste)} est ${decrireType(type)}.`, expression.ligne);
@@ -4839,6 +4886,8 @@ class AnalysePage {
       const choisi = this.fichiers.get(acces.objet.nom);
       if (choisi && !aUnApercu(choisi.choix)) this.erreur(`un fichier accepté « ${choisi.choix.accepte.join(' ou ')} » n'a pas d'aperçu : « apercu » existe pour des images, des sons et des vidéos.`, acces.ligne);
     }
+    // « ventes.prix » sur un tableau de données : la colonne (tableaux.ts).
+    if (type.genre === 'tableau') return analyserColonneDeTableau(this.hoteTableaux(), acces, type);
     // « panier.prix » sur une liste de fiches ou de données : la liste des prix.
     // Une liste vide au départ (« variable panier = [] ») se remplit de fiches plus tard.
     if (type.genre === 'liste' && (type.de.genre === 'fiche' || type.de.genre === 'donnee' || !estConnu(type.de))) {
@@ -5772,6 +5821,8 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
       return typeTuple(annote.elements.map((element) => typeDeAnnote(element, declares, diagnostics)));
     case 'suite':
       return { genre: 'suite', de: typeDeAnnote(annote.de, declares, diagnostics) };
+    case 'tableau':
+      return { genre: 'tableau', de: typeDeAnnote(annote.de, declares, diagnostics) };
     case 'ensemble':
       return ensembleDe(typeDeAnnote(annote.de, declares, diagnostics));
     case 'sorte':

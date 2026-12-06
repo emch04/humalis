@@ -1,0 +1,7 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable total = resume de ventes :
+        calcul chiffre = somme de quantite * prix
+        calcul combien = nombre de ventes
+        calcul remise_moyenne = moyenne de remise
+    ecrire en tableau de [total] dans le fichier "r1.json"

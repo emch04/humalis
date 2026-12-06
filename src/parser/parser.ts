@@ -1,3 +1,4 @@
+import { analyserValeurTableau, suiteTableau, type OutilsTableau } from './tableaux.js';
 import { lireCalculNatif } from './calcul-natif.js';
 import { lireReferenceChampRos, recenserTypesRos, restaurerMessages } from './ros.js';
 import type { MessageRos } from './messages-ros.js';
@@ -893,7 +894,7 @@ function analyserSignature(flux: FluxTokens): { nom: string; parametres: Definit
 }
 
 /** Les mots d'un type simple, au singulier et au pluriel (« liste de nombres »). */
-const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomme' | 'ensemble' | 'sorte' | 'tuple' | 'suite'>> = {
+const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomme' | 'ensemble' | 'sorte' | 'tuple' | 'suite' | 'tableau'>> = {
   texte: 'texte', textes: 'texte', nombre: 'nombre', nombres: 'nombre', booleen: 'booleen', booleens: 'booleen',
   decimal: 'decimal', decimaux: 'decimal', octets: 'octets',
   date: 'date', dates: 'date', dictionnaire: 'dictionnaire', dictionnaires: 'dictionnaire', fonction: 'fonction', fonctions: 'fonction',
@@ -962,6 +963,10 @@ function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnno
   // « suite de nombres » : des valeurs produites à la demande.
   if ((mot === 'suite' || mot === 'suites') && (estUnNom(flux.actuel()) || flux.actuel().type === 'MOT_CLE' || flux.verifier('PONCTUATION', '('))) {
     return { genre: 'suite', de: analyserTypeAnnoteSeul(flux, description), ligne: token.ligne };
+  }
+  // « tableau de vente » : un tableau de données dont les lignes ont la forme du type.
+  if ((mot === 'tableau' || mot === 'tableaux') && (estUnNom(flux.actuel()) || flux.actuel().type === 'MOT_CLE')) {
+    return { genre: 'tableau', de: analyserTypeAnnoteSeul(flux, description), ligne: token.ligne };
   }
   if (mot === 'element' && estLeMot(flux.actuel(), 'xml')) {
     flux.avancer();
@@ -4609,6 +4614,9 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
   if (salon) return salon;
   const valeurJeu = analyserValeurJeu(flux, analyserExpression);
   if (valeurJeu) return valeurJeu;
+  // Les tableaux de données : « lire tableau "ventes.csv" », « resume de ventes : », « joindre a et b par c »… (tableaux.ts).
+  const tableau = analyserValeurTableau(flux, OUTILS_TABLEAU);
+  if (tableau) return tableau;
 
   // « champ "Confirme" » partout où une valeur est attendue : à droite d'une comparaison,
   // dans « avec telephone = champ "Téléphone" », dans un calcul.
@@ -4651,7 +4659,11 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
           .map((valeur, i) => ({ nom: `element_${i + 1}`, valeur, ligne: valeur.ligne })), ligne: token.ligne }
       : (flux.attendre('PONCTUATION', ')', 'une parenthèse fermante )'), premier);
     // « (element 1 de comptes).deposer(5) », « (element 1 de comptes).solde » : une méthode ou un champ de la valeur entre parenthèses.
-    return flux.verifier('PONCTUATION', '.') && estMot(flux.regarder(1)) ? suiteDePoints(flux, expression, token.ligne) : expression;
+    if (flux.verifier('PONCTUATION', '.') && estMot(flux.regarder(1))) return suiteDePoints(flux, expression, token.ligne);
+    // « (ventes dont …) avec colonne total = … », « (…) sans manquants » : les phrases qui suivent un tableau (tableaux.ts).
+    let suivie = expression;
+    for (let suite = suiteTableau(flux, suivie, OUTILS_TABLEAU); suite; suite = suiteTableau(flux, suivie, OUTILS_TABLEAU)) suivie = suite;
+    return suivie;
   }
 
   // « -3 », ou « -prix », qui se lit 0 - prix.
@@ -4845,7 +4857,17 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     const champ = flux.accepter('MOT_CLE', 'par') ? flux.attendreNom('le champ selon lequel trier').nom : undefined;
     const decroissant = estLeMot(flux.actuel(), 'decroissant');
     if (decroissant) flux.avancer();
-    return { type: 'Tri', liste, ...(champ !== undefined ? { champ } : {}), decroissant, ligne: token.ligne };
+    // « trier ventes par region puis par prix decroissant » : d'autres clés, à égalité de la précédente.
+    const puis: { champ: string; decroissant: boolean }[] = [];
+    while (champ !== undefined && estLeMot(flux.actuel(), 'puis') && estLeMot(flux.regarder(1), 'par')) {
+      flux.avancer();
+      flux.avancer();
+      const suivant = flux.attendreNom('le champ selon lequel trier ensuite').nom;
+      const sens = estLeMot(flux.actuel(), 'decroissant');
+      if (sens) flux.avancer();
+      puis.push({ champ: suivant, decroissant: sens });
+    }
+    return { type: 'Tri', liste, ...(champ !== undefined ? { champ } : {}), decroissant, ...(puis.length ? { puis } : {}), ligne: token.ligne };
   }
   if (estLeMot(token, 'grouper') && (commenceUneValeur(flux.regarder(1)) || parentheseDetachee(flux))) {
     flux.avancer();
@@ -4884,13 +4906,22 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
   }
   // « briques qui touchent balle », « … sur la carte graphique » (jeux.ts).
   valeur = analyserSurCarteGraphique(flux, analyserSuiteJeu(flux, valeur, analyserFacteurSeul));
-  while (estLeMot(flux.actuel(), 'dont')) {
-    flux.avancer();
-    // Le « et » ou le « ou » restent au filtre seulement si une comparaison les suit : « fiche avec l liste dont a est vrai et prix 3 ».
-    valeur = { type: 'Filtre', liste: valeur, test: analyserTestCombine(flux, () => comparaisonSuit(flux, 1)), ligne: token.ligne };
+  for (;;) {
+    if (estLeMot(flux.actuel(), 'dont')) {
+      flux.avancer();
+      // Le « et » ou le « ou » restent au filtre seulement si une comparaison les suit : « fiche avec l liste dont a est vrai et prix 3 ».
+      valeur = { type: 'Filtre', liste: valeur, test: analyserTestCombine(flux, () => comparaisonSuit(flux, 1)), ligne: token.ligne };
+      continue;
+    }
+    // « ventes sans la colonne remise », « … avec colonne total = quantite * prix », « … sans manquants » (tableaux.ts).
+    const suite = suiteTableau(flux, valeur, OUTILS_TABLEAU);
+    if (!suite) return valeur;
+    valeur = suite;
   }
-  return valeur;
 }
+
+/** Les lectures que le module des tableaux emprunte au parser. */
+const OUTILS_TABLEAU: OutilsTableau = { facteur: (f) => analyserFacteur(f), facteurSeul: (f) => analyserFacteurSeul(f), valeur: (f) => analyserValeur(f) };
 
 /**
  * Le texte, le JSON et les dictionnaires : « decouper t par "," », « joindre l avec ", " », « caractere 3 de t »,

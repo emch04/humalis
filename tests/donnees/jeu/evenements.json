@@ -1,0 +1,362 @@
+[
+ {
+  "numero": 1,
+  "genre": "visite",
+  "duree": 411.3,
+  "jour": "2026-06-15"
+ },
+ {
+  "numero": 2,
+  "genre": "visite",
+  "duree": 453.1,
+  "jour": "2026-06-08"
+ },
+ {
+  "numero": 3,
+  "genre": "retour",
+  "duree": 431.9,
+  "jour": "2026-07-11"
+ },
+ {
+  "numero": 4,
+  "genre": "retour",
+  "duree": 483.0,
+  "jour": "2026-01-01"
+ },
+ {
+  "numero": 5,
+  "genre": "visite",
+  "duree": 226.4,
+  "jour": "2026-05-22"
+ },
+ {
+  "numero": 6,
+  "genre": "visite",
+  "duree": 124.5,
+  "jour": "2026-09-05"
+ },
+ {
+  "numero": 7,
+  "genre": "visite",
+  "duree": null,
+  "jour": "2026-09-27"
+ },
+ {
+  "numero": 8,
+  "genre": "visite",
+  "duree": 536.8,
+  "jour": "2026-08-24"
+ },
+ {
+  "numero": 9,
+  "genre": "visite",
+  "duree": 458.9,
+  "jour": "2026-05-14"
+ },
+ {
+  "numero": 10,
+  "genre": "visite",
+  "duree": 304.2,
+  "jour": "2026-12-02"
+ },
+ {
+  "numero": 11,
+  "genre": "visite",
+  "duree": 392.7,
+  "jour": "2026-07-06"
+ },
+ {
+  "numero": 12,
+  "genre": "retour",
+  "duree": 434.9,
+  "jour": "2026-07-08"
+ },
+ {
+  "numero": 13,
+  "genre": "achat",
+  "duree": 76.7,
+  "jour": "2026-05-19"
+ },
+ {
+  "numero": 14,
+  "genre": "visite",
+  "duree": null,
+  "jour": "2026-03-11"
+ },
+ {
+  "numero": 15,
+  "genre": "achat",
+  "duree": 26.3,
+  "jour": "2026-11-18"
+ },
+ {
+  "numero": 16,
+  "genre": "visite",
+  "duree": 474.5,
+  "jour": "2026-11-09"
+ },
+ {
+  "numero": 17,
+  "genre": "achat",
+  "duree": 7.2,
+  "jour": "2026-12-06"
+ },
+ {
+  "numero": 18,
+  "genre": "retour",
+  "duree": 314.4,
+  "jour": "2026-07-02"
+ },
+ {
+  "numero": 19,
+  "genre": "retour",
+  "duree": 440.3,
+  "jour": "2026-04-06"
+ },
+ {
+  "numero": 20,
+  "genre": "visite",
+  "duree": 107.5,
+  "jour": "2026-04-24"
+ },
+ {
+  "numero": 21,
+  "genre": "retour",
+  "duree": null,
+  "jour": "2026-03-20"
+ },
+ {
+  "numero": 22,
+  "genre": "retour",
+  "duree": 58.6,
+  "jour": "2026-01-22"
+ },
+ {
+  "numero": 23,
+  "genre": "visite",
+  "duree": 264.2,
+  "jour": "2026-08-27"
+ },
+ {
+  "numero": 24,
+  "genre": "visite",
+  "duree": 457.1,
+  "jour": "2026-09-21"
+ },
+ {
+  "numero": 25,
+  "genre": "visite",
+  "duree": 116.1,
+  "jour": "2026-11-12"
+ },
+ {
+  "numero": 26,
+  "genre": "visite",
+  "duree": 598.6,
+  "jour": "2026-08-19"
+ },
+ {
+  "numero": 27,
+  "genre": "retour",
+  "duree": 149.6,
+  "jour": "2026-07-18"
+ },
+ {
+  "numero": 28,
+  "genre": "retour",
+  "duree": null,
+  "jour": "2026-10-23"
+ },
+ {
+  "numero": 29,
+  "genre": "retour",
+  "duree": 3.7,
+  "jour": "2026-05-15"
+ },
+ {
+  "numero": 30,
+  "genre": "visite",
+  "duree": 2.8,
+  "jour": "2026-12-15"
+ },
+ {
+  "numero": 31,
+  "genre": "visite",
+  "duree": 580.3,
+  "jour": "2026-10-18"
+ },
+ {
+  "numero": 32,
+  "genre": "achat",
+  "duree": 29.0,
+  "jour": "2026-07-24"
+ },
+ {
+  "numero": 33,
+  "genre": "visite",
+  "duree": 510.5,
+  "jour": "2026-11-26"
+ },
+ {
+  "numero": 34,
+  "genre": "achat",
+  "duree": 395.2,
+  "jour": "2026-11-24"
+ },
+ {
+  "numero": 35,
+  "genre": "visite",
+  "duree": null,
+  "jour": "2026-05-10"
+ },
+ {
+  "numero": 36,
+  "genre": "retour",
+  "duree": 9.4,
+  "jour": "2026-06-05"
+ },
+ {
+  "numero": 37,
+  "genre": "achat",
+  "duree": 404.9,
+  "jour": "2026-03-24"
+ },
+ {
+  "numero": 38,
+  "genre": "achat",
+  "duree": 119.8,
+  "jour": "2026-04-21"
+ },
+ {
+  "numero": 39,
+  "genre": "visite",
+  "duree": 452.5,
+  "jour": "2026-06-19"
+ },
+ {
+  "numero": 40,
+  "genre": "visite",
+  "duree": 96.4,
+  "jour": "2026-10-18"
+ },
+ {
+  "numero": 41,
+  "genre": "visite",
+  "duree": 258.4,
+  "jour": "2026-03-08"
+ },
+ {
+  "numero": 42,
+  "genre": "achat",
+  "duree": null,
+  "jour": "2026-06-24"
+ },
+ {
+  "numero": 43,
+  "genre": "achat",
+  "duree": 540.1,
+  "jour": "2026-03-01"
+ },
+ {
+  "numero": 44,
+  "genre": "visite",
+  "duree": 92.3,
+  "jour": "2026-02-01"
+ },
+ {
+  "numero": 45,
+  "genre": "visite",
+  "duree": 444.3,
+  "jour": "2026-10-23"
+ },
+ {
+  "numero": 46,
+  "genre": "achat",
+  "duree": 508.7,
+  "jour": "2026-02-20"
+ },
+ {
+  "numero": 47,
+  "genre": "retour",
+  "duree": 213.4,
+  "jour": "2026-05-01"
+ },
+ {
+  "numero": 48,
+  "genre": "retour",
+  "duree": 259.1,
+  "jour": "2026-11-10"
+ },
+ {
+  "numero": 49,
+  "genre": "visite",
+  "duree": null,
+  "jour": "2026-07-15"
+ },
+ {
+  "numero": 50,
+  "genre": "retour",
+  "duree": 131.0,
+  "jour": "2026-04-10"
+ },
+ {
+  "numero": 51,
+  "genre": "retour",
+  "duree": 295.2,
+  "jour": "2026-04-13"
+ },
+ {
+  "numero": 52,
+  "genre": "visite",
+  "duree": 214.0,
+  "jour": "2026-04-01"
+ },
+ {
+  "numero": 53,
+  "genre": "visite",
+  "duree": 140.6,
+  "jour": "2026-10-28"
+ },
+ {
+  "numero": 54,
+  "genre": "visite",
+  "duree": 158.9,
+  "jour": "2026-02-25"
+ },
+ {
+  "numero": 55,
+  "genre": "visite",
+  "duree": 34.1,
+  "jour": "2026-07-09"
+ },
+ {
+  "numero": 56,
+  "genre": "visite",
+  "duree": null,
+  "jour": "2026-02-10"
+ },
+ {
+  "numero": 57,
+  "genre": "achat",
+  "duree": 334.1,
+  "jour": "2026-05-11"
+ },
+ {
+  "numero": 58,
+  "genre": "retour",
+  "duree": 507.4,
+  "jour": "2026-05-21"
+ },
+ {
+  "numero": 59,
+  "genre": "visite",
+  "duree": 392.0,
+  "jour": "2026-05-21"
+ },
+ {
+  "numero": 60,
+  "genre": "achat",
+  "duree": 410.1,
+  "jour": "2026-04-06"
+ }
+]
