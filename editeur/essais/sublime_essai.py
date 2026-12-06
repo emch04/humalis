@@ -11,6 +11,7 @@ import os
 import time
 
 import sublime
+import sublime_api
 import sublime_plugin
 
 
@@ -59,7 +60,7 @@ class Essai:
 
     def lancer(self):
         try:
-            from LSP.plugin import AbstractPlugin  # noqa: F401
+            import LSP.plugin  # noqa: F401
             self.noter('module LSP chargé')
         except Exception as erreur:
             self.noter('module LSP absent : %r' % erreur)
@@ -67,7 +68,7 @@ class Essai:
         def ouvrir(_):
             self.view = sublime.active_window().open_file(self.fichier)
             self.attendre(lambda: not self.view.is_loading(), lambda ok: self.coloration())
-        self.attendre(lambda: sublime.find_syntax_for_file(self.fichier).path.endswith('Humalis.tmLanguage'), ouvrir)
+        self.attendre(lambda: sublime.find_syntax_for_file(self.fichier).path.endswith('Humalis.sublime-syntax'), ouvrir)
 
     def coloration(self):
         v = self.view
@@ -79,6 +80,12 @@ class Essai:
         page = v.find('page "boutique"', 0, sublime.LITERAL).a
         self.verifier('coloration', 'keyword' in v.scope_name(page) and 'string' in v.scope_name(page + 6),
                       '%s | %s' % (v.scope_name(page).strip(), v.scope_name(page + 6).strip()))
+        # Les essais de coloration du paquet (Humalis/tests/syntax_test_humalis.humalis), lancés par Sublime lui-même.
+        assertions, echecs = sublime_api.run_syntax_test('Packages/Humalis/tests/syntax_test_humalis.humalis')
+        for ligne in echecs:
+            self.noter('essai de coloration : %s' % ligne)
+        self.verifier('essais de coloration de Sublime', assertions > 0 and not echecs,
+                      '%d vérifications, %d ratée(s)%s' % (assertions, len(echecs), (' : ' + ' | '.join(echecs[:5])) if echecs else ''))
         self.attendre(lambda: self.trafic_contient('"serverInfo"'), self.serveur)
 
     def serveur(self, ok):

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MOTS_CONTEXTUELS, MOTS_RESERVES, VARIANTES } from '../src/lexer/motsCles.js';
@@ -39,8 +39,33 @@ describe('les extensions des autres éditeurs suivent le vocabulaire', () => {
 
   it('la grammaire de Sublime Text est à jour avec celle de VS Code', () => {
     execFileSync(process.execPath, [join(racine, 'editeur/sublime/generer.mjs'), '--verifier'], { stdio: 'pipe' });
+    const syntaxe = lire('editeur/sublime/Humalis/Humalis.sublime-syntax');
+    // Le format natif de Sublime Text (version 2), conseillé par les relecteurs de Package Control.
+    expect(syntaxe.startsWith('%YAML 1.2\n---\n')).toBe(true);
+    expect(syntaxe).toContain('\nversion: 2\n');
+    expect(syntaxe).toContain("\nscope: 'source.humalis'\n");
+    expect(syntaxe).toContain("\nfile_extensions:\n  - 'humalis'\n");
+    expect(syntaxe).toMatch(/\ncontexts:\n {2}main:\n/);
+    // Chaque règle de la grammaire de VS Code a son contexte, et chaque « include » vise un contexte qui existe.
+    for (const nom of ['blocCode', 'blocStyle', 'tournures', 'commentaire', 'chaine', 'constante', 'reserve', 'contextuel', 'nombre', 'ponctuation']) {
+      expect(syntaxe).toContain(`\n  ${nom}:\n`);
+    }
+    for (const [, cible] of syntaxe.matchAll(/- include: '([^']+)'/g)) {
+      if (!cible!.startsWith('scope:')) expect(syntaxe).toContain(`\n  ${cible}:\n`);
+    }
     // Sublime refuse les regards en arrière de longueur variable : il n'en reste aucun.
-    expect(lire('editeur/sublime/Humalis/Humalis.tmLanguage')).not.toMatch(/\(\?&lt;=[^)]*[*+]/);
+    expect(syntaxe).not.toMatch(/\(\?<=[^)]*[*+]/);
+    // L'ancien format n'est plus livré.
+    expect(existsSync(join(racine, 'editeur/sublime/Humalis/Humalis.tmLanguage'))).toBe(false);
+  });
+
+  it('la coloration de Sublime Text a ses essais (fichier syntax_test de Sublime)', () => {
+    const essai = lire('editeur/sublime/Humalis/tests/syntax_test_humalis.humalis');
+    expect(essai.startsWith('# SYNTAX TEST "Packages/Humalis/Humalis.sublime-syntax"\n')).toBe(true);
+    // Au moins un essai pour les commentaires, les textes, les nombres, les mots réservés et les blocs de code et de style.
+    for (const portee of ['comment.line', 'string.quoted.double', 'constant.numeric', 'keyword', 'string.unquoted', 'source.css.embedded']) {
+      expect(essai).toContain(portee);
+    }
   });
 
   it('Zed colore avec les requêtes de la grammaire tree-sitter', () => {
@@ -51,7 +76,8 @@ describe('les extensions des autres éditeurs suivent le vocabulaire', () => {
     expect(lire('editeur/neovim/humalis.lua')).toContain("cmd = { 'humalis', 'editeur', '--stdio' }");
     expect(lire('editeur/helix/languages.toml')).toContain('command = "humalis"\nargs = ["editeur", "--stdio"]');
     expect(lire('editeur/emacs/humalis-mode.el')).toContain(`'("humalis" "editeur" "--stdio")`);
-    expect(lire('editeur/sublime/Humalis/LSP-humalis.sublime-settings')).toContain('"command": ["humalis", "editeur", "--stdio"]');
+    // Sublime : le serveur se déclare dans les réglages du module LSP, comme le montre le guide des éditeurs.
+    expect(lire('editeur/README.md')).toContain('"command": ["humalis", "editeur", "--stdio"]');
     expect(lire('editeur/zed/src/lib.rs')).toContain('vec!["editeur".into(), "--stdio".into()]');
     expect(lire('editeur/jetbrains/src/main/kotlin/dev/humalis/intellij/HumalisServeur.kt')).toContain('"editeur", "--stdio"');
     expect(lire('editeur/visual-studio/Humalis.VisualStudio/HumalisServeur.cs')).toContain('editeur --stdio');

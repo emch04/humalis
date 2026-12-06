@@ -23,7 +23,7 @@ tirée du vocabulaire du compilateur (`src/lexer/motsCles.ts`).
 | `neovim` | Neovim 0.11 et plus récent | grammaire tree-sitter (facultative) |
 | `helix` | Helix 25.07 et plus récent | grammaire tree-sitter |
 | `emacs` | Emacs 29 et plus récent (eglot) | mode `humalis-mode` |
-| `sublime` | Sublime Text 4 (module LSP) | grammaire TextMate, tirée de celle de VS Code |
+| `sublime` | Sublime Text 4 (module LSP) | grammaire native (`.sublime-syntax`), tirée de celle de VS Code, avec ses essais |
 | `tree-sitter-humalis` | — | la grammaire tree-sitter partagée |
 | `essais` | — | les essais en vrai de chaque éditeur |
 
@@ -115,8 +115,26 @@ Copier `emacs/humalis-mode.el` dans un dossier du `load-path`, puis dans
 
 Installer le module LSP (*Package Control: Install Package › LSP*), puis
 copier le dossier `sublime/Humalis` dans le dossier des paquets
-(*Preferences › Browse Packages…*). Pour un autre chemin vers `humalis` :
-*Preferences › Package Settings › LSP › Servers › LSP-humalis*.
+(*Preferences › Browse Packages…*) : il apporte la coloration, les
+commentaires et l'indentation. Le serveur de langage se déclare ensuite dans
+les configurations de serveurs de LSP (*Preferences › Package Settings › LSP ›
+Server Configurations*, le fichier `LanguageServers.sublime-settings`), sans
+autre paquet :
+
+```jsonc
+{
+	"humalis": {
+		"enabled": true,
+		"command": ["humalis", "editeur", "--stdio"],
+		"selector": "source.humalis"
+	}
+}
+```
+
+Si Sublime ne trouve pas `humalis`, écrire son chemin complet dans `command`
+(`which humalis` le donne). Les essais de coloration sont dans
+`sublime/Humalis/tests` : ouvrir `syntax_test_humalis.humalis` puis
+*Tools › Build* les lance dans Sublime.
 
 ## Construire et essayer
 

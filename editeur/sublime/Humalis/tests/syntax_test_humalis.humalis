@@ -1,0 +1,81 @@
+# SYNTAX TEST "Packages/Humalis/Humalis.sublime-syntax"
+
+# Les essais de coloration de Sublime Text : chaque ligne « # ^ » vérifie la portée de la ligne de code au-dessus.
+# <- source.humalis comment.line.number-sign.humalis
+
+page "boutique" :
+# <- keyword.control.humalis
+#    ^ punctuation.definition.string.begin.humalis
+#    ^^^^^^^^^^ string.quoted.double.humalis
+#             ^ punctuation.definition.string.end.humalis
+#               ^ punctuation.separator.humalis
+
+    variable total = 42
+#   ^^^^^^^^ keyword.control.humalis
+#                  ^ keyword.operator.assignment.humalis
+#                    ^^ constant.numeric.humalis
+
+    variable prets = vrai
+#                    ^^^^ constant.language.humalis
+
+    variable notes = [12, 15]
+#                    ^ punctuation.definition.array.humalis
+#                     ^^ constant.numeric.humalis
+#                       ^ punctuation.separator.comma.humalis
+
+    titre "Bonjour {nom}, total : {total}"
+#   ^^^^^ support.function.humalis
+#                  ^ punctuation.section.interpolation.begin.humalis
+#                   ^^^ variable.other.humalis
+#                      ^ punctuation.section.interpolation.end.humalis
+#                    ^ string.quoted.double.humalis
+
+    texte "Il a dit \"oui\" puis `humalis lancer`"
+#                   ^^ constant.character.escape.humalis
+#                                ^^^^^^^^^^^^^^^^ markup.inline.raw.humalis
+
+    texte "un texte sans fin
+#                           ^ - string
+    si total = 42 :
+#   ^^ keyword.control.humalis
+#                 ^ punctuation.separator.humalis
+        afficher "ok"   # la fin de la ligne est un commentaire
+#       ^^^^^^^^ support.function.humalis
+#                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.number-sign.humalis
+    sinon :
+#   ^^^^^ keyword.control.humalis
+
+# Une ligne qui commence en colonne 0 ferme un bloc « code » ou « style » : les vérifications d'une ligne
+# d'en-tête de bloc sont donc écrites sous un bloc vide, et celles du contenu, en retrait, dans le bloc.
+code python :
+# <- support.function.humalis
+#           ^ punctuation.separator.humalis
+
+code javascript :
+    const reponse = 42 // aucun mot Humalis n'est coloré ici
+    # <- string.unquoted.humalis
+    #     ^^^^^^^ string.unquoted.humalis - keyword - constant
+    #               ^^ - constant.numeric
+
+    let suite = "après une ligne vide, le bloc continue"
+    # <- string.unquoted.humalis
+variable apres = 1
+# <- keyword.control.humalis - string
+#                ^ constant.numeric.humalis
+
+page "avec du code" :
+    code javascript :
+        const dedans = 42
+        # <- string.unquoted.humalis
+    titre "après le bloc"
+#   ^^^^^ support.function.humalis - string.unquoted
+
+style :
+    .titre { color: red; }
+    # <- source.css.embedded.humalis
+page "suite" :
+# <- keyword.control.humalis - source.css
+
+style :
+# <- support.function.humalis
+#     ^ punctuation.separator.humalis
