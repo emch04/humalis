@@ -847,12 +847,27 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   function tailleMatriceHumalis(m) {
     return m.length + ' × ' + m[0].length;
   }
-  /** Un résultat calculé à virgule : les 15 chiffres sûrs d'un nombre, et 0 pour ce qui n'est qu'une erreur d'arrondi. */
+  /** Un résultat calculé à virgule : les 15 chiffres sûrs d'un nombre, et 0 pour ce qui n'est qu'une erreur d'arrondi (seuil local par ligne et colonne). */
   function arrondiMatriceHumalis(lignes) {
-    let plusGrand = 0;
-    for (const ligne of lignes) for (const x of ligne) plusGrand = Math.max(plusGrand, Math.abs(x));
-    for (const ligne of lignes) {
-      for (let j = 0; j < ligne.length; j++) ligne[j] = Math.abs(ligne[j]) <= plusGrand * 1e-13 ? 0 : Number(ligne[j].toPrecision(15));
+    const nbLignes = lignes.length;
+    const nbColonnes = lignes[0].length;
+    const maxLigne = new Array(nbLignes).fill(0);
+    const maxColonne = new Array(nbColonnes).fill(0);
+    for (let i = 0; i < nbLignes; i++) {
+      const ligne = lignes[i];
+      for (let j = 0; j < nbColonnes; j++) {
+        const ax = Math.abs(ligne[j]);
+        if (ax > maxLigne[i]) maxLigne[i] = ax;
+        if (ax > maxColonne[j]) maxColonne[j] = ax;
+      }
+    }
+    for (let i = 0; i < nbLignes; i++) {
+      const ligne = lignes[i];
+      const ml = maxLigne[i];
+      for (let j = 0; j < nbColonnes; j++) {
+        const ref = ml < maxColonne[j] ? ml : maxColonne[j];
+        ligne[j] = Math.abs(ligne[j]) <= ref * 1e-13 ? 0 : Number(ligne[j].toPrecision(15));
+      }
     }
     return lignes;
   }

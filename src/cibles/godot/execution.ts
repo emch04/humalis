@@ -2359,13 +2359,30 @@ static func inverse_matrice(a):
 			for j in l:
 				m[i * l + j] -= f * m[k * l + j]
 	var r := PackedFloat64Array()
-	var plus_grand := 0.0
+	r.resize(n * n)
+	var max_ligne := PackedFloat64Array()
+	max_ligne.resize(n)
+	max_ligne.fill(0.0)
+	var max_colonne := PackedFloat64Array()
+	max_colonne.resize(n)
+	max_colonne.fill(0.0)
 	for i in n:
+		var ml := 0.0
 		for j in n:
-			r.append(m[i * l + n + j])
-			plus_grand = maxf(plus_grand, absf(m[i * l + n + j]))
-	for i in r.size():
-		r[i] = 0.0 if absf(r[i]) <= plus_grand * 1e-13 else _quinze_chiffres(r[i])
+			var v := m[i * l + n + j]
+			r[i * n + j] = v
+			var ax := absf(v)
+			if ax > ml:
+				ml = ax
+			if ax > max_colonne[j]:
+				max_colonne[j] = ax
+		max_ligne[i] = ml
+	for i in n:
+		var ml := max_ligne[i]
+		for j in n:
+			var idx := i * n + j
+			var ref := minf(ml, max_colonne[j])
+			r[idx] = 0.0 if absf(r[idx]) <= ref * 1e-13 else _quinze_chiffres(r[idx])
 	return _depuis_matrice(n, n, r)
 
 static func identite(taille):

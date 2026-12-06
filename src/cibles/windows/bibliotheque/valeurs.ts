@@ -729,11 +729,23 @@ ${DECIMAUX_OCTETS_CS}
     }
     /// <summary>Un nombre calculé à virgule : ses 15 chiffres sûrs.</summary>
     static double QuinzeChiffres(double x) => double.Parse(x.ToString("G15", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-    /// <summary>Un résultat calculé à virgule : les 15 chiffres sûrs, et 0 pour ce qui n'est qu'une erreur d'arrondi.</summary>
+    /// <summary>Un résultat calculé à virgule : les 15 chiffres sûrs, et 0 pour ce qui n'est qu'une erreur d'arrondi (seuil local par ligne et colonne).</summary>
     static double[][] ArrondiMatrice(double[][] m)
     {
-        var plusGrand = m.SelectMany(l => l).Max(x => Math.Abs(x));
-        return m.Select(l => l.Select(x => Math.Abs(x) <= plusGrand * 1e-13 ? 0 : QuinzeChiffres(x)).ToArray()).ToArray();
+        var nbLignes = m.Length;
+        var nbColonnes = m[0].Length;
+        var maxLigne = new double[nbLignes];
+        var maxColonne = new double[nbColonnes];
+        for (var i = 0; i < nbLignes; i++)
+        {
+            for (var j = 0; j < nbColonnes; j++)
+            {
+                var ax = Math.Abs(m[i][j]);
+                if (ax > maxLigne[i]) maxLigne[i] = ax;
+                if (ax > maxColonne[j]) maxColonne[j] = ax;
+            }
+        }
+        return m.Select((l, i) => l.Select((x, j) => Math.Abs(x) <= Math.Min(maxLigne[i], maxColonne[j]) * 1e-13 ? 0 : QuinzeChiffres(x)).ToArray()).ToArray();
     }
     /// <summary>« matrice [[1, 2], [3, 4]] ».</summary>
     public static Liste Matrice(object? v) => EnMatrice(MatriceLue("matrice", v));

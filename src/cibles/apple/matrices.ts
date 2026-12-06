@@ -78,24 +78,40 @@ private func quinzeChiffresRapideHumalis(_ x: Double) -> Double {
     return r == 0 ? 0 : r
 }
 
-/** Arrondit les résultats de l'inverse à plat (même règle que JavaScript : 0 sous plusGrand * 1e-13, puis 15 chiffres sûrs). */
-private func arrondiPlatHumalis(_ plat: inout [Double]) {
+/** Arrondit les résultats de l'inverse à plat (même règle que JavaScript : 0 sous min(maxLigne, maxColonne) * 1e-13, puis 15 chiffres sûrs). */
+private func arrondiPlatHumalis(_ plat: inout [Double], _ n: Int) {
     let total = plat.count
-    var plusGrand = 0.0
-    for v in plat {
-        let ax = abs(v)
-        if ax > plusGrand { plusGrand = ax }
+    var maxLigne = [Double](repeating: 0, count: n)
+    var maxColonne = [Double](repeating: 0, count: n)
+    for i in 0..<n {
+        let base = i * n
+        var ml = 0.0
+        for j in 0..<n {
+            let ax = abs(plat[base + j])
+            if ax > ml { ml = ax }
+            if ax > maxColonne[j] { maxColonne[j] = ax }
+        }
+        maxLigne[i] = ml
     }
-    let seuil = plusGrand * 1e-13
     if total <= 256 {
-        for i in 0..<total {
-            let v = plat[i]
-            plat[i] = abs(v) <= seuil ? 0 : quinzeChiffresExactHumalis(v)
+        for i in 0..<n {
+            let base = i * n
+            let ml = maxLigne[i]
+            for j in 0..<n {
+                let v = plat[base + j]
+                let ref = ml < maxColonne[j] ? ml : maxColonne[j]
+                plat[base + j] = abs(v) <= ref * 1e-13 ? 0 : quinzeChiffresExactHumalis(v)
+            }
         }
     } else {
-        for i in 0..<total {
-            let v = plat[i]
-            plat[i] = abs(v) <= seuil ? 0 : quinzeChiffresRapideHumalis(v)
+        for i in 0..<n {
+            let base = i * n
+            let ml = maxLigne[i]
+            for j in 0..<n {
+                let v = plat[base + j]
+                let ref = ml < maxColonne[j] ? ml : maxColonne[j]
+                plat[base + j] = abs(v) <= ref * 1e-13 ? 0 : quinzeChiffresRapideHumalis(v)
+            }
         }
     }
 }
@@ -140,7 +156,7 @@ private func inverseClassiqueHumalis(_ x: [[Double]], _ pivotNulLu: Bool) -> [[D
     }
     var plat = [Double](repeating: 0, count: n * n)
     for i in 0..<n { for j in 0..<n { plat[i * n + j] = m[i][n + j] } }
-    arrondiPlatHumalis(&plat)
+    arrondiPlatHumalis(&plat, n)
     return reconstruireMatriceHumalis(plat, n, n)
 }
 
@@ -347,7 +363,7 @@ func inverseMatriceHumalis(_ a: [[Double]]) -> [[Double]] {
             var work = [Double](repeating: 0, count: Int(lwork))
             dgetri_(&nn, &plat, &nn, &ipiv, &work, &lwork, &info)
             if info == 0 {
-                arrondiPlatHumalis(&plat)
+                arrondiPlatHumalis(&plat, n)
                 return reconstruireMatriceHumalis(plat, n, n)
             }
         }
@@ -388,7 +404,7 @@ func inverseMatriceHumalis(_ a: [[Double]]) -> [[Double]] {
             res[i * n + j] = col[i]
         }
     }
-    arrondiPlatHumalis(&res)
+    arrondiPlatHumalis(&res, n)
     return reconstruireMatriceHumalis(res, n, n)
     #endif
 }

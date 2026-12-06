@@ -138,24 +138,42 @@ static double h_quinze_chiffres_rapide(double x) {
   return r == 0.0 ? 0.0 : r;
 }
 
-/** Arrondit les résultats de l'inverse (même règle que JavaScript : 0 sous plus_grand * 1e-13, puis 15 chiffres sûrs). */
+/** Arrondit les résultats de l'inverse (même règle que JavaScript : 0 sous min(max_ligne, max_colonne) * 1e-13, puis 15 chiffres sûrs). */
 static void h_arrondi_matrice(HMatrice m) {
   size_t total = m.lignes * m.colonnes;
-  double plus_grand = 0.0;
-  for (size_t i = 0; i < total; i++) {
-    double ax = fabs(m.v[i]);
-    if (ax > plus_grand) plus_grand = ax;
+  double *max_ligne = h_bloc(m.lignes * sizeof(double));
+  double *max_colonne = h_bloc(m.colonnes * sizeof(double));
+  memset(max_ligne, 0, m.lignes * sizeof(double));
+  memset(max_colonne, 0, m.colonnes * sizeof(double));
+  for (size_t i = 0; i < m.lignes; i++) {
+    const double *li = m.v + i * m.colonnes;
+    double ml = 0.0;
+    for (size_t j = 0; j < m.colonnes; j++) {
+      double ax = fabs(li[j]);
+      if (ax > ml) ml = ax;
+      if (ax > max_colonne[j]) max_colonne[j] = ax;
+    }
+    max_ligne[i] = ml;
   }
-  double seuil = plus_grand * 1e-13;
   if (total <= 256) {
-    for (size_t i = 0; i < total; i++) {
-      double v = m.v[i];
-      m.v[i] = fabs(v) <= seuil ? 0.0 : h_quinze_chiffres(v);
+    for (size_t i = 0; i < m.lignes; i++) {
+      double *li = m.v + i * m.colonnes;
+      double ml = max_ligne[i];
+      for (size_t j = 0; j < m.colonnes; j++) {
+        double v = li[j];
+        double ref = ml < max_colonne[j] ? ml : max_colonne[j];
+        li[j] = fabs(v) <= ref * 1e-13 ? 0.0 : h_quinze_chiffres(v);
+      }
     }
   } else {
-    for (size_t i = 0; i < total; i++) {
-      double v = m.v[i];
-      m.v[i] = fabs(v) <= seuil ? 0.0 : h_quinze_chiffres_rapide(v);
+    for (size_t i = 0; i < m.lignes; i++) {
+      double *li = m.v + i * m.colonnes;
+      double ml = max_ligne[i];
+      for (size_t j = 0; j < m.colonnes; j++) {
+        double v = li[j];
+        double ref = ml < max_colonne[j] ? ml : max_colonne[j];
+        li[j] = fabs(v) <= ref * 1e-13 ? 0.0 : h_quinze_chiffres_rapide(v);
+      }
     }
   }
 }

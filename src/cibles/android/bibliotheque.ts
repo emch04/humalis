@@ -674,10 +674,26 @@ private fun matriceLueHumalis(mot: String, v: Any?): List<List<Double>> {
     if (m.any { it.size != m[0].size }) throw IllegalArgumentException("« $mot » : chaque ligne d'une matrice a autant de nombres ; ici #{m.joinToString(", ") { it.size.toString() }}.")
     return m
 }
-/** Un résultat calculé à virgule : les 15 chiffres sûrs d'un nombre, et 0 pour ce qui n'est qu'une erreur d'arrondi. */
+/** Un résultat calculé à virgule : les 15 chiffres sûrs d'un nombre, et 0 pour ce qui n'est qu'une erreur d'arrondi (seuil local par ligne et colonne). */
 private fun arrondiMatriceHumalis(m: List<List<Double>>): List<List<Double>> {
-    val plusGrand = m.flatten().maxOf { Math.abs(it) }
-    return m.map { ligne -> ligne.map { x -> if (Math.abs(x) <= plusGrand * 1e-13) 0.0 else java.math.BigDecimal(x).round(java.math.MathContext(15)).toDouble() } }
+    val nbLignes = m.size
+    val nbColonnes = m[0].size
+    val maxLigne = DoubleArray(nbLignes)
+    val maxColonne = DoubleArray(nbColonnes)
+    for (i in 0 until nbLignes) {
+        val ligne = m[i]
+        for (j in 0 until nbColonnes) {
+            val ax = Math.abs(ligne[j])
+            if (ax > maxLigne[i]) maxLigne[i] = ax
+            if (ax > maxColonne[j]) maxColonne[j] = ax
+        }
+    }
+    return m.mapIndexed { i, ligne ->
+        ligne.mapIndexed { j, x ->
+            if (Math.abs(x) <= minOf(maxLigne[i], maxColonne[j]) * 1e-13) 0.0
+            else java.math.BigDecimal(x).round(java.math.MathContext(15)).toDouble()
+        }
+    }
 }
 /** « matrice [[1, 2], [3, 4]] ». */
 fun matriceHumalis(v: Any?): List<List<Double>> = matriceLueHumalis("matrice", v)
