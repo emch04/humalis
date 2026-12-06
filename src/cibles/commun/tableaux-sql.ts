@@ -50,6 +50,18 @@ export function expressionSql(e: ExpressionLigne, ligne: number, filtre?: string
     }
     case 'agregat':
       return agregatSql(e.operation, e.valeur ? x(e.valeur) : undefined, e.lignes === true, filtre);
+    case 'fenetre': {
+      // Dans l'ordre du tableau (__rang) ; « dans chaque … » recommence à chaque groupe.
+      const partition = e.partition.length ? `PARTITION BY ${e.partition.map(x).join(', ')} ` : '';
+      const v = x(e.valeur);
+      switch (e.operation) {
+        case 'cumul': return `sum(${v}) OVER (${partition}ORDER BY __rang ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`;
+        case 'precedent': return `lag(${v}) OVER (${partition}ORDER BY __rang)`;
+        case 'suivant': return `lead(${v}) OVER (${partition}ORDER BY __rang)`;
+        case 'moyenneGlissante': return `avg(${v}) OVER (${partition}ORDER BY __rang ROWS BETWEEN ${(e.lignes ?? 1) - 1} PRECEDING AND CURRENT ROW)`;
+        case 'rang': return `rank() OVER (${partition}ORDER BY ${v}${e.type === 'texte' ? ' COLLATE fr' : ''}${e.decroissant ? ' DESC' : ''} NULLS LAST)`;
+      }
+    }
   }
 }
 

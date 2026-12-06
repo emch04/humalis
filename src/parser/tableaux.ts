@@ -21,7 +21,9 @@ import { analyserExpression, chaqueLigne, commenceUneValeur, estLeMot } from './
 
 export type OperationTableauNom =
   | 'lire' | 'enTableau' | 'enListe' | 'colonnes' | 'sansColonnes' | 'avecColonnes' | 'renommer' | 'resume' | 'compter'
-  | 'joindre' | 'manquants' | 'sansManquants' | 'remplir' | 'statistiques' | 'colonnesDe' | 'croise' | 'debutPeriode';
+  | 'joindre' | 'manquants' | 'sansManquants' | 'remplir' | 'statistiques' | 'colonnesDe' | 'croise' | 'debutPeriode'
+  /** « cumul de c », « rang par c », « precedent de c », « suivant de c », « moyenne glissante de c sur 7 lignes » : noms = [la sorte]. */
+  | 'fenetre';
 
 /** Un calcul nommé : « avec colonne total = quantite * prix », « calcul chiffre = somme de total » (dans un résumé). */
 export interface CalculNomme {
@@ -50,6 +52,8 @@ export interface OperationTableau {
   calcul?: Expression;
   /** « lire tableau » : les options écrites. */
   options?: { separateur?: string; virguleDecimale?: true; sansEntete?: true };
+  /** « rang par prix decroissant ». */
+  decroissant?: true;
   /** « joindre » : interne par défaut ; « en gardant toutes les lignes de a » : gauche ; « en gardant toutes les lignes » : complète. */
   jointure?: 'interne' | 'gauche' | 'complete';
   /** « en reliant a.x avec b.y » : la colonne de gauche, puis celle de droite. */
@@ -176,6 +180,11 @@ export function analyserValeurTableau(flux: FluxTokens, outils: OutilsTableau): 
     return { type: 'OperationTableau', operation: 'croise', source, cles: [lignes, colonnes], calcul: lireCalcul(flux, outils), ligne };
   }
 
+  // Sur les lignes voisines (dans « avec colonne … = … ») : « cumul de c », « rang par c [decroissant] »,
+  // « precedent de c », « suivant de c », « moyenne glissante de c sur 7 lignes » ; puis « dans chaque g [et h] ».
+  const fenetre = lireFenetre(flux, outils);
+  if (fenetre) return fenetre;
+
   // « debut de semaine de d », « debut de mois de d », « debut d'annee de d ».
   if (estLeMot(token, 'debut') && (mot(flux, 'semaine', 1) || mot(flux, 'mois', 1) || mot(flux, 'annee', 1)) && de(flux, 2) && commenceUneValeurOuParenthese(flux.regarder(2))) {
     const periode = mot(flux, 'semaine', 1) ? 'semaine' : mot(flux, 'mois', 1) ? 'mois' : 'annee';
@@ -236,6 +245,55 @@ export function suiteTableau(flux: FluxTokens, valeur: Expression, outils: Outil
     return { type: 'OperationTableau', operation: 'remplir', source: valeur, noms: [colonne], autre: outils.valeur(flux), ligne };
   }
   return undefined;
+}
+
+function lireFenetre(flux: FluxTokens, outils: OutilsTableau): Expression | undefined {
+  const token = flux.actuel();
+  const ligne = token.ligne;
+  const argument = () => (flux.verifier('PONCTUATION', '(') ? outils.facteurSeul(flux) : outils.valeur(flux));
+  let sorte: string | undefined;
+  let source: Expression | undefined;
+  let decroissant = false;
+  let lignes: Expression | undefined;
+  if ((estLeMot(token, 'cumul') || estLeMot(token, 'precedent') || estLeMot(token, 'suivant')) && de(flux, 1) && commenceUneValeurOuParenthese(flux.regarder(1))) {
+    sorte = estLeMot(token, 'cumul') ? 'cumul' : estLeMot(token, 'precedent') ? 'precedent' : 'suivant';
+    flux.avancer();
+    source = argument();
+  } else if (estLeMot(token, 'rang') && estLeMot(flux.regarder(1), 'par') && commenceUneValeurOuParenthese(flux.regarder(2))) {
+    sorte = 'rang';
+    flux.avancer();
+    flux.avancer();
+    source = argument();
+    if (estLeMot(flux.actuel(), 'decroissant')) {
+      flux.avancer();
+      decroissant = true;
+    }
+  } else if (estLeMot(token, 'moyenne') && mot(flux, 'glissante', 1) && de(flux, 2) && commenceUneValeurOuParenthese(flux.regarder(2))) {
+    sorte = 'moyenneGlissante';
+    flux.avancer();
+    flux.avancer();
+    source = argument();
+    if (!estLeMot(flux.actuel(), 'sur') || flux.regarder(1).type !== 'NOMBRE' || !mot(flux, 'lignes', 2)) {
+      throw new ErreurSyntaxique('une moyenne glissante dit sur combien de lignes : moyenne glissante de prix sur 7 lignes', ligne);
+    }
+    flux.avancer();
+    const n = flux.avancer();
+    flux.avancer();
+    lignes = { type: 'Nombre', valeur: Number(n.valeur), ligne: n.ligne };
+  }
+  if (!sorte || !source) return undefined;
+  // « dans chaque region [et produit] » : le calcul recommence à chaque groupe.
+  let cles: Expression[] | undefined;
+  if (estLeMot(flux.actuel(), 'dans') && mot(flux, 'chaque', 1)) {
+    flux.avancer();
+    flux.avancer();
+    cles = [outils.facteur(flux)];
+    while (estLeMot(flux.actuel(), 'et') && !mot(flux, 'colonne', 1)) {
+      flux.avancer();
+      cles.push(outils.facteur(flux));
+    }
+  }
+  return { type: 'OperationTableau', operation: 'fenetre', source, noms: [sorte], ...(cles ? { cles } : {}), ...(lignes ? { autre: lignes } : {}), ...(decroissant ? { decroissant: true as const } : {}), ligne };
 }
 
 function commenceUneValeurOuParenthese(t: Token): boolean {

@@ -29,7 +29,12 @@ export type ExpressionLigne =
   | { genre: 'test'; test: TestLigne }
   | { genre: 'decalage'; date: ExpressionLigne; nombre: ExpressionLigne; unite: 'jours' | 'semaines' | 'mois'; signe: 1 | -1 }
   /** Dans un résumé : « somme de prix » ; `lignes` : « nombre de ventes » (toutes les lignes du groupe). */
-  | { genre: 'agregat'; operation: OperationAgregat; valeur?: ExpressionLigne; lignes?: true };
+  | { genre: 'agregat'; operation: OperationAgregat; valeur?: ExpressionLigne; lignes?: true }
+  /**
+   * Sur la ligne et ses voisines, dans l'ordre du tableau (« avec colonne … = … ») : « cumul de c », « rang par c »,
+   * « precedent de c », « suivant de c », « moyenne glissante de c sur `lignes` lignes » ; `partition` : « dans chaque … ».
+   */
+  | { genre: 'fenetre'; operation: 'cumul' | 'rang' | 'precedent' | 'suivant' | 'moyenneGlissante'; valeur: ExpressionLigne; type: TypeColonne; partition: ExpressionLigne[]; decroissant?: true; lignes?: number };
 
 export type TestLigne =
   | { operateur: 'et' | 'ou'; gauche: TestLigne; droite: TestLigne }
@@ -308,6 +313,15 @@ export class ConstructeurTableaux {
       case 'OperationGeneraliste':
         return { genre: 'fonction', nom: e.operation as FonctionLigne, arguments: e.arguments.map(x) };
       case 'OperationTableau': {
+        if (e.operation === 'fenetre') {
+          const valeur = x(e.source);
+          const type: TypeColonne = valeur.genre === 'colonne' ? valeur.type : 'nombre';
+          return {
+            genre: 'fenetre', operation: e.noms![0] as Extract<ExpressionLigne, { genre: 'fenetre' }>['operation'], valeur, type,
+            partition: (e.cles ?? []).map(x), ...(e.decroissant ? { decroissant: true as const } : {}),
+            ...(e.autre?.type === 'Nombre' ? { lignes: e.autre.valeur } : {}),
+          };
+        }
         const periode = e.noms![0];
         return { genre: 'fonction', nom: periode === 'semaine' ? 'debutSemaine' : periode === 'mois' ? 'debutMois' : 'debutAnnee', arguments: [x(e.source)] };
       }

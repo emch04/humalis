@@ -27,9 +27,12 @@ function colonnesJs(colonnes: ColonneTableau[]): string {
   }).join(', ')}]`;
 }
 
-/** Une expression de ligne pour l'exécuteur de repli : `l` est la ligne, `v` les paramètres, `g` le groupe (résumé). */
-function ligneJs(e: ExpressionLigne, ligne: number): string {
-  const x = (sous: ExpressionLigne) => ligneJs(sous, ligne);
+/**
+ * Une expression de ligne pour l'exécuteur de repli : `l` est la ligne, `v` les paramètres, `g` le groupe (résumé) ;
+ * `f[k][i]` : la valeur de la k-ième fenêtre (« cumul de », « rang par »…) pour la ligne i, calculée avant (`fenetres`).
+ */
+function ligneJs(e: ExpressionLigne, ligne: number, fenetres?: string[]): string {
+  const x = (sous: ExpressionLigne) => ligneJs(sous, ligne, fenetres);
   switch (e.genre) {
     case 'colonne':
       return lu('l', e.nom);
@@ -46,6 +49,14 @@ function ligneJs(e: ExpressionLigne, ligne: number): string {
     case 'agregat':
       if (e.lignes) return 'g.length';
       return `agregerHumalis('${e.operation}', g, (l) => ${x(e.valeur!)})`;
+    case 'fenetre': {
+      const champs = [`op: '${e.operation}'`, `type: '${e.type}'`, `valeur: (l, v) => ${ligneJs(e.valeur, ligne)}`];
+      if (e.partition.length) champs.push(`partition: (l, v) => [${e.partition.map((p) => ligneJs(p, ligne)).join(', ')}]`);
+      if (e.decroissant) champs.push('decroissant: true');
+      if (e.lignes !== undefined) champs.push(`lignes: ${e.lignes}`);
+      fenetres!.push(`{ ${champs.join(', ')} }`);
+      return `f[${fenetres!.length - 1}][i]`;
+    }
   }
 }
 
@@ -60,7 +71,13 @@ function testJs(t: TestLigne, ligne: number): string {
 }
 
 const calculsJs = (calculs: CalculLigne[], ligne: number, groupe: boolean) =>
-  `[${calculs.map((c) => `[${chaine(c.nom)}, (${groupe ? 'g' : 'l'}, v) => ${ligneJs(c.valeur, ligne)}]`).join(', ')}]`;
+  `[${calculs.map((c) => {
+    if (groupe) return `[${chaine(c.nom)}, (g, v) => ${ligneJs(c.valeur, ligne)}]`;
+    // Une colonne calculée qui lit les lignes voisines : ses fenêtres d'abord, calculées sur tout le tableau.
+    const fenetres: string[] = [];
+    const corps = ligneJs(c.valeur, ligne, fenetres);
+    return fenetres.length ? `[${chaine(c.nom)}, (l, v, f, i) => ${corps}, [${fenetres.join(', ')}]]` : `[${chaine(c.nom)}, (l, v) => ${corps}]`;
+  }).join(', ')}]`;
 
 /** Le descripteur d'un nœud : `tableauHumalis({ … })`. */
 export function tableauJs(noeud: NoeudTableau, x: (v: Valeur) => string): string {
@@ -645,13 +662,16 @@ function lignesRepliHumalis(t) {
     case 'renommer':
       lignes = source().map((l) => Object.fromEntries(d.colonnes.map((c) => [c[0], (c[0] === d.nouveau ? l[d.ancien] : l[c[0]]) ?? null])));
       break;
-    case 'calculs':
-      lignes = source().map((l) => {
-        let ligne = { ...l };
-        for (const [nom, calculer] of d.calculs) ligne = { ...ligne, [nom]: calculer(ligne, v) ?? null };
-        return Object.fromEntries(d.colonnes.map((c) => [c[0], ligne[c[0]] ?? null]));
-      });
+    case 'calculs': {
+      // Une colonne après l'autre : la suivante lit la précédente, et les fenêtres voient tout le tableau.
+      let courantes = source().map((l) => ({ ...l }));
+      for (const [nom, calculer, fenetres] of d.calculs) {
+        const f = (fenetres ?? []).map((w) => fenetreRepliHumalis(w, courantes, v));
+        courantes = courantes.map((l, i) => ({ ...l, [nom]: calculer(l, v, f, i) ?? null }));
+      }
+      lignes = courantes.map((ligne) => Object.fromEntries(d.colonnes.map((c) => [c[0], ligne[c[0]] ?? null])));
       break;
+    }
     case 'resume':
       lignes = resumeRepliHumalis(d, source(), v);
       break;
@@ -685,6 +705,64 @@ function lignesRepliHumalis(t) {
   }
   lignesRepliTableauxHumalis.set(t, lignes);
   return lignes;
+}
+
+/** Une fenêtre (« cumul de », « rang par »…) : sa valeur pour chaque ligne, dans l'ordre du tableau, groupe par groupe. */
+function fenetreRepliHumalis(w, lignes, v) {
+  const sortie = new Array(lignes.length).fill(null);
+  const groupes = new Map();
+  lignes.forEach((l, i) => {
+    const cle = JSON.stringify(w.partition ? w.partition(l, v).map((x) => x ?? null) : []);
+    if (!groupes.has(cle)) groupes.set(cle, []);
+    groupes.get(cle).push(i);
+  });
+  for (const indices of groupes.values()) {
+    const valeurs = indices.map((i) => w.valeur(lignes[i], v) ?? null);
+    const n = valeurs.length;
+    switch (w.op) {
+      case 'cumul': {
+        let somme = 0;
+        let vu = false;
+        valeurs.forEach((x, k) => {
+          if (x !== null) { somme += x; vu = true; }
+          sortie[indices[k]] = vu ? somme : null;
+        });
+        break;
+      }
+      case 'precedent':
+        valeurs.forEach((_, k) => { sortie[indices[k]] = k > 0 ? valeurs[k - 1] : null; });
+        break;
+      case 'suivant':
+        valeurs.forEach((_, k) => { sortie[indices[k]] = k < n - 1 ? valeurs[k + 1] : null; });
+        break;
+      case 'moyenneGlissante':
+        valeurs.forEach((_, k) => {
+          let somme = 0;
+          let compte = 0;
+          for (let j = Math.max(0, k - w.lignes + 1); j <= k; j++) if (valeurs[j] !== null) { somme += valeurs[j]; compte++; }
+          sortie[indices[k]] = compte ? somme / compte : null;
+        });
+        break;
+      case 'rang': {
+        // Le rang de compétition (1, 1, 3…), comme rank() : les égaux ont le même, les manques viennent à la fin.
+        const ordre = valeurs.map((x, k) => k).sort((a, b) => {
+          const ma = valeurs[a] === null;
+          const mb = valeurs[b] === null;
+          let c = comparerValeursHumalis(valeurs[a], valeurs[b], w.type);
+          if (w.decroissant && !ma && !mb) c = -c;
+          return c || a - b;
+        });
+        let rang = 0;
+        ordre.forEach((k, position) => {
+          const precedent = position > 0 ? ordre[position - 1] : undefined;
+          if (precedent === undefined || comparerValeursHumalis(valeurs[precedent], valeurs[k], w.type) !== 0) rang = position + 1;
+          sortie[indices[k]] = rang;
+        });
+        break;
+      }
+    }
+  }
+  return sortie;
 }
 
 /** Les groupes d'un résumé, dans l'ordre de leur première apparition (un seul groupe sans clé, même vide). */

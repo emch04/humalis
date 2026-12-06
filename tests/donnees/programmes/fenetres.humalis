@@ -1,0 +1,7 @@
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable nord = trier (ventes dont region est "Nord") par date_vente puis par id
+    variable suivi = nord avec colonne cumul = cumul de quantite et colonne rang = rang par prix decroissant et colonne ecart = prix - precedent de prix et colonne apres = suivant de prix et colonne lisse = moyenne glissante de remise sur 3 lignes
+    ecrire les 60 premiers de (colonnes id, cumul, rang, ecart, apres et lisse de suivi) dans le fichier "r1.json"
+    variable tous = (trier ventes par date_vente puis par id) avec colonne cumul_region = cumul de quantite dans chaque region et colonne rang_region = rang par prix dans chaque region
+    ecrire les 80 premiers de (colonnes id, region, cumul_region et rang_region de tous) dans le fichier "r2.json"

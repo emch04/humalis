@@ -6316,6 +6316,21 @@ programme :
 - `tableau croise de t par a et b avec …` : une ligne par valeur de `a`, une colonne par valeur de `b`. Ses
   colonnes viennent des données : il se montre, s'écrit ou se trace.
 
+Une colonne calculée peut lire les lignes voisines, dans l'ordre du tableau (après un tri) :
+
+```humalis
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable suivi = (trier ventes par jour) avec colonne cumul = cumul de quantite et colonne rang = rang par prix decroissant
+    afficher suivi avec colonne hausse = prix - precedent de prix et colonne tendance = moyenne glissante de prix sur 2 lignes
+    afficher suivi avec colonne cumul_region = cumul de quantite dans chaque region
+```
+
+- `cumul de c` (la somme jusqu'à la ligne), `rang par c` (1 pour la plus petite valeur, ou la plus grande avec
+  `decroissant` ; les égales ont le même rang), `precedent de c` et `suivant de c` (rien au bord),
+  `moyenne glissante de c sur 7 lignes` (la ligne et les six d'avant, manques ignorés).
+- `dans chaque region` recommence le calcul à chaque groupe.
+
 Deux tableaux se joignent par une colonne commune :
 
 ```humalis

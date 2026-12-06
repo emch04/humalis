@@ -1,0 +1,964 @@
+{
+ "lignes": [
+  {
+   "id": 724,
+   "cumul": 8,
+   "rang": 53,
+   "ecart": null,
+   "apres": 24.24,
+   "lisse": 0.2
+  },
+  {
+   "id": 1916,
+   "cumul": 12,
+   "rang": 257,
+   "ecart": -178.91,
+   "apres": 247.14,
+   "lisse": 0.15000000000000002
+  },
+  {
+   "id": 111,
+   "cumul": 15,
+   "rang": 4,
+   "ecart": 222.89999999999998,
+   "apres": 221.5,
+   "lisse": 0.11666666666666668
+  },
+  {
+   "id": 978,
+   "cumul": 17,
+   "rang": 34,
+   "ecart": -25.639999999999986,
+   "apres": 137.45,
+   "lisse": 0.11666666666666668
+  },
+  {
+   "id": 321,
+   "cumul": 21,
+   "rang": 126,
+   "ecart": -84.05000000000001,
+   "apres": 128.29,
+   "lisse": 0.08333333333333333
+  },
+  {
+   "id": 837,
+   "cumul": 24,
+   "rang": 137,
+   "ecart": -9.159999999999997,
+   "apres": 232.36,
+   "lisse": 0.08333333333333333
+  },
+  {
+   "id": 1473,
+   "cumul": 31,
+   "rang": 16,
+   "ecart": 104.07000000000002,
+   "apres": 138.18,
+   "lisse": 0.03333333333333333
+  },
+  {
+   "id": 1462,
+   "cumul": 40,
+   "rang": 125,
+   "ecart": -94.18,
+   "apres": 168.73,
+   "lisse": 0.06666666666666667
+  },
+  {
+   "id": 4,
+   "cumul": 47,
+   "rang": 96,
+   "ecart": 30.549999999999983,
+   "apres": 40.05,
+   "lisse": 0.05000000000000001
+  },
+  {
+   "id": 554,
+   "cumul": 51,
+   "rang": 234,
+   "ecart": -128.68,
+   "apres": 109.14,
+   "lisse": 0.05
+  },
+  {
+   "id": 511,
+   "cumul": 55,
+   "rang": 163,
+   "ecart": 69.09,
+   "apres": 191.9,
+   "lisse": 0
+  },
+  {
+   "id": 1482,
+   "cumul": 64,
+   "rang": 70,
+   "ecart": 82.76,
+   "apres": 120.29,
+   "lisse": 0
+  },
+  {
+   "id": 1958,
+   "cumul": 69,
+   "rang": 144,
+   "ecart": -71.61,
+   "apres": 244.07,
+   "lisse": 0
+  },
+  {
+   "id": 396,
+   "cumul": 77,
+   "rang": 6,
+   "ecart": 123.77999999999999,
+   "apres": 117.31,
+   "lisse": 0.025
+  },
+  {
+   "id": 1845,
+   "cumul": 81,
+   "rang": 149,
+   "ecart": -126.75999999999999,
+   "apres": 165.82,
+   "lisse": 0.08333333333333333
+  },
+  {
+   "id": 375,
+   "cumul": 89,
+   "rang": 101,
+   "ecart": 48.50999999999999,
+   "apres": 160.39,
+   "lisse": 0.08333333333333333
+  },
+  {
+   "id": 1451,
+   "cumul": 96,
+   "rang": 105,
+   "ecart": -5.430000000000007,
+   "apres": 28.98,
+   "lisse": 0.08333333333333333
+  },
+  {
+   "id": 1190,
+   "cumul": 100,
+   "rang": 253,
+   "ecart": -131.41,
+   "apres": 68.73,
+   "lisse": 0.03333333333333333
+  },
+  {
+   "id": 325,
+   "cumul": 107,
+   "rang": 213,
+   "ecart": 39.75,
+   "apres": 228.55,
+   "lisse": 0.05
+  },
+  {
+   "id": 905,
+   "cumul": 116,
+   "rang": 21,
+   "ecart": 159.82,
+   "apres": 113.13,
+   "lisse": 0.125
+  },
+  {
+   "id": 185,
+   "cumul": 120,
+   "rang": 153,
+   "ecart": -115.42000000000002,
+   "apres": 178.27,
+   "lisse": 0.2
+  },
+  {
+   "id": 367,
+   "cumul": 127,
+   "rang": 82,
+   "ecart": 65.14000000000001,
+   "apres": 5.18,
+   "lisse": 0.2
+  },
+  {
+   "id": 725,
+   "cumul": 134,
+   "rang": 278,
+   "ecart": -173.09,
+   "apres": 31.54,
+   "lisse": 0.2
+  },
+  {
+   "id": 1806,
+   "cumul": 137,
+   "rang": 244,
+   "ecart": 26.36,
+   "apres": 134.11,
+   "lisse": 0.15000000000000002
+  },
+  {
+   "id": 1078,
+   "cumul": 145,
+   "rang": 132,
+   "ecart": 102.57000000000002,
+   "apres": 98.22,
+   "lisse": 0.11666666666666668
+  },
+  {
+   "id": 1954,
+   "cumul": 152,
+   "rang": 175,
+   "ecart": -35.890000000000015,
+   "apres": 110.19,
+   "lisse": 0.08333333333333333
+  },
+  {
+   "id": 880,
+   "cumul": 160,
+   "rang": 160,
+   "ecart": 11.969999999999999,
+   "apres": 218.05,
+   "lisse": 0.05000000000000001
+  },
+  {
+   "id": 716,
+   "cumul": 165,
+   "rang": 39,
+   "ecart": 107.86000000000001,
+   "apres": 166.68,
+   "lisse": 0.05
+  },
+  {
+   "id": 1016,
+   "cumul": 172,
+   "rang": 98,
+   "ecart": -51.370000000000005,
+   "apres": 20.46,
+   "lisse": 0.05
+  },
+  {
+   "id": 1649,
+   "cumul": 179,
+   "rang": 263,
+   "ecart": -146.22,
+   "apres": 10.25,
+   "lisse": 0.05
+  },
+  {
+   "id": 1700,
+   "cumul": 185,
+   "rang": 269,
+   "ecart": -10.21,
+   "apres": 231.04,
+   "lisse": 0.03333333333333333
+  },
+  {
+   "id": 222,
+   "cumul": 193,
+   "rang": 18,
+   "ecart": 220.79,
+   "apres": 223.15,
+   "lisse": 0
+  },
+  {
+   "id": 548,
+   "cumul": 201,
+   "rang": 30,
+   "ecart": -7.889999999999986,
+   "apres": 25.84,
+   "lisse": 0
+  },
+  {
+   "id": 1495,
+   "cumul": 203,
+   "rang": 255,
+   "ecart": -197.31,
+   "apres": 75.05,
+   "lisse": 0.03333333333333333
+  },
+  {
+   "id": 124,
+   "cumul": 209,
+   "rang": 203,
+   "ecart": 49.209999999999994,
+   "apres": 31.44,
+   "lisse": 0.10000000000000002
+  },
+  {
+   "id": 121,
+   "cumul": 211,
+   "rang": 245,
+   "ecart": -43.61,
+   "apres": 150.38,
+   "lisse": 0.13333333333333333
+  },
+  {
+   "id": 1283,
+   "cumul": 216,
+   "rang": 112,
+   "ecart": 118.94,
+   "apres": 96.7,
+   "lisse": 0.15000000000000002
+  },
+  {
+   "id": 952,
+   "cumul": 217,
+   "rang": 176,
+   "ecart": -53.67999999999999,
+   "apres": 50.62,
+   "lisse": 0.07500000000000001
+  },
+  {
+   "id": 988,
+   "cumul": 218,
+   "rang": 226,
+   "ecart": -46.080000000000005,
+   "apres": 37.9,
+   "lisse": 0.025
+  },
+  {
+   "id": 1935,
+   "cumul": 219,
+   "rang": 238,
+   "ecart": -12.719999999999999,
+   "apres": 140.93,
+   "lisse": 0.016666666666666666
+  },
+  {
+   "id": 1413,
+   "cumul": 227,
+   "rang": 123,
+   "ecart": 103.03,
+   "apres": 173.74,
+   "lisse": 0.06666666666666667
+  },
+  {
+   "id": 653,
+   "cumul": 236,
+   "rang": 87,
+   "ecart": 32.81,
+   "apres": 96.21,
+   "lisse": 0.08333333333333333
+  },
+  {
+   "id": 1749,
+   "cumul": 244,
+   "rang": 177,
+   "ecart": -77.53000000000002,
+   "apres": 69.86,
+   "lisse": 0.11666666666666665
+  },
+  {
+   "id": 973,
+   "cumul": 248,
+   "rang": 210,
+   "ecart": -26.349999999999994,
+   "apres": 94.89,
+   "lisse": 0.06666666666666667
+  },
+  {
+   "id": 1711,
+   "cumul": 250,
+   "rang": 181,
+   "ecart": 25.03,
+   "apres": 82.54,
+   "lisse": 0.06666666666666667
+  },
+  {
+   "id": 547,
+   "cumul": 254,
+   "rang": 192,
+   "ecart": -12.349999999999994,
+   "apres": 176.09,
+   "lisse": 0.05000000000000001
+  },
+  {
+   "id": 1911,
+   "cumul": 263,
+   "rang": 84,
+   "ecart": 93.55,
+   "apres": 122.96,
+   "lisse": 0.10000000000000002
+  },
+  {
+   "id": 1205,
+   "cumul": 269,
+   "rang": 142,
+   "ecart": -53.13000000000001,
+   "apres": 114.33,
+   "lisse": 0.15
+  },
+  {
+   "id": 394,
+   "cumul": 276,
+   "rang": 151,
+   "ecart": -8.629999999999995,
+   "apres": 89.07,
+   "lisse": 0.15
+  },
+  {
+   "id": 484,
+   "cumul": 279,
+   "rang": 188,
+   "ecart": -25.260000000000005,
+   "apres": 68.32,
+   "lisse": 0.11666666666666665
+  },
+  {
+   "id": 698,
+   "cumul": 288,
+   "rang": 215,
+   "ecart": -20.75,
+   "apres": 11.86,
+   "lisse": 0.11666666666666668
+  },
+  {
+   "id": 228,
+   "cumul": 294,
+   "rang": 267,
+   "ecart": -56.459999999999994,
+   "apres": 245.51,
+   "lisse": 0.15000000000000002
+  },
+  {
+   "id": 169,
+   "cumul": 300,
+   "rang": 5,
+   "ecart": 233.64999999999998,
+   "apres": 129.09,
+   "lisse": 0.125
+  },
+  {
+   "id": 387,
+   "cumul": 307,
+   "rang": 136,
+   "ecart": -116.41999999999999,
+   "apres": 152.31,
+   "lisse": 0.07500000000000001
+  },
+  {
+   "id": 1046,
+   "cumul": 315,
+   "rang": 109,
+   "ecart": 23.22,
+   "apres": 63.26,
+   "lisse": 0.05000000000000001
+  },
+  {
+   "id": 148,
+   "cumul": 322,
+   "rang": 219,
+   "ecart": -89.05000000000001,
+   "apres": 201.1,
+   "lisse": 0.06666666666666667
+  },
+  {
+   "id": 1081,
+   "cumul": 328,
+   "rang": 54,
+   "ecart": 137.84,
+   "apres": 109.61,
+   "lisse": 0.06666666666666667
+  },
+  {
+   "id": 193,
+   "cumul": 335,
+   "rang": 162,
+   "ecart": -91.49,
+   "apres": 135.23,
+   "lisse": 0.08333333333333333
+  },
+  {
+   "id": 864,
+   "cumul": 336,
+   "rang": 130,
+   "ecart": 25.61999999999999,
+   "apres": 74.31,
+   "lisse": 0.11666666666666668
+  },
+  {
+   "id": 1599,
+   "cumul": 337,
+   "rang": 204,
+   "ecart": -60.91999999999999,
+   "apres": 26.53,
+   "lisse": 0.11666666666666665
+  },
+  {
+   "id": 1546,
+   "region": "Ouest",
+   "cumul_region": 9,
+   "rang_region": 284
+  },
+  {
+   "id": 191,
+   "region": "Île-de-France",
+   "cumul_region": 1,
+   "rang_region": 40
+  },
+  {
+   "id": 286,
+   "region": "Sud",
+   "cumul_region": 4,
+   "rang_region": 292
+  },
+  {
+   "id": 724,
+   "region": "Nord",
+   "cumul_region": 8,
+   "rang_region": 230
+  },
+  {
+   "id": 749,
+   "region": "Auvergne-Rhône-Alpes",
+   "cumul_region": 5,
+   "rang_region": 217
+  },
+  {
+   "id": 1464,
+   "region": "Sud",
+   "cumul_region": 13,
+   "rang_region": 161
+  },
+  {
+   "id": 1607,
+   "region": "Sud",
+   "cumul_region": 18,
+   "rang_region": 227
+  },
+  {
+   "id": 119,
+   "region": "Est",
+   "cumul_region": 3,
+   "rang_region": 244
+  },
+  {
+   "id": 803,
+   "region": "Est",
+   "cumul_region": 4,
+   "rang_region": 147
+  },
+  {
+   "id": 1917,
+   "region": "Auvergne-Rhône-Alpes",
+   "cumul_region": 12,
+   "rang_region": 123
+  },
+  {
+   "id": 980,
+   "region": "est",
+   "cumul_region": 4,
+   "rang_region": 34
+  },
+  {
+   "id": 1572,
+   "region": "Est",
+   "cumul_region": 10,
+   "rang_region": 33
+  },
+  {
+   "id": 945,
+   "region": "Ouest",
+   "cumul_region": 16,
+   "rang_region": 266
+  },
+  {
+   "id": 515,
+   "region": "Auvergne-Rhône-Alpes",
+   "cumul_region": 14,
+   "rang_region": 197
+  },
+  {
+   "id": 610,
+   "region": "Ouest",
+   "cumul_region": 22,
+   "rang_region": 159
+  },
+  {
+   "id": 1518,
+   "region": "Île-de-France",
+   "cumul_region": 2,
+   "rang_region": 141
+  },
+  {
+   "id": 1692,
+   "region": "Ouest",
+   "cumul_region": 27,
+   "rang_region": 87
+  },
+  {
+   "id": 1916,
+   "region": "Nord",
+   "cumul_region": 12,
+   "rang_region": 26
+  },
+  {
+   "id": 308,
+   "region": "Auvergne-Rhône-Alpes",
+   "cumul_region": 20,
+   "rang_region": 165
+  },
+  {
+   "id": 885,
+   "region": "Est",
+   "cumul_region": 15,
+   "rang_region": 80
+  },
+  {
+   "id": 1369,
+   "region": "Sud",
+   "cumul_region": 21,
+   "rang_region": 299
+  },
+  {
+   "id": 634,
+   "region": "est",
+   "cumul_region": 9,
+   "rang_region": 139
+  },
+  {
+   "id": 1307,
+   "region": "Ouest",
+   "cumul_region": 30,
+   "rang_region": 123
+  },
+  {
+   "id": 214,
+   "region": "Ouest",
+   "cumul_region": 36,
+   "rang_region": 232
+  },
+  {
+   "id": 1862,
+   "region": "Île-de-France",
+   "cumul_region": 10,
+   "rang_region": 240
+  },
+  {
+   "id": 1713,
+   "region": "Île-de-France",
+   "cumul_region": 12,
+   "rang_region": 195
+  },
+  {
+   "id": 111,
+   "region": "Nord",
+   "cumul_region": 15,
+   "rang_region": 279
+  },
+  {
+   "id": 1971,
+   "region": "est",
+   "cumul_region": 10,
+   "rang_region": 163
+  },
+  {
+   "id": 29,
+   "region": "est",
+   "cumul_region": 13,
+   "rang_region": 123
+  },
+  {
+   "id": 1039,
+   "region": "Sud",
+   "cumul_region": 26,
+   "rang_region": 196
+  },
+  {
+   "id": 553,
+   "region": "Ouest",
+   "cumul_region": 42,
+   "rang_region": 245
+  },
+  {
+   "id": 608,
+   "region": "Sud",
+   "cumul_region": 34,
+   "rang_region": 275
+  },
+  {
+   "id": 1225,
+   "region": "Auvergne-Rhône-Alpes",
+   "cumul_region": 24,
+   "rang_region": 299
+  },
+  {
+   "id": 1239,
+   "region": "Sud",
+   "cumul_region": 42,
+   "rang_region": 80
+  },
+  {
+   "id": 1991,
+   "region": "Corse",
+   "cumul_region": 4,
+   "rang_region": 5
+  },
+  {
+   "id": 361,
+   "region": "Est",
+   "cumul_region": 19,
+   "rang_region": 88
+  },
+  {
+   "id": 798,
+   "region": "est",
+   "cumul_region": 16,
+   "rang_region": 95
+  },
+  {
+   "id": 373,
+   "region": "Île-de-France",
+   "cumul_region": 19,
+   "rang_region": 215
+  },
+  {
+   "id": 645,
+   "region": "Auvergne-Rhône-Alpes",
+   "cumul_region": 27,
+   "rang_region": 92
+  },
+  {
+   "id": 1351,
+   "region": "Ouest",
+   "cumul_region": 44,
+   "rang_region": 89
+  },
+  {
+   "id": 1497,
+   "region": "Auvergne-Rhône-Alpes",
+   "cumul_region": 31,
+   "rang_region": 62
+  },
+  {
+   "id": 1427,
+   "region": "Sud",
+   "cumul_region": 43,
+   "rang_region": 4
+  },
+  {
+   "id": 1299,
+   "region": "Île-de-France",
+   "cumul_region": 28,
+   "rang_region": 252
+  },
+  {
+   "id": 81,
+   "region": "Île-de-France",
+   "cumul_region": 32,
+   "rang_region": 132
+  },
+  {
+   "id": 576,
+   "region": "est",
+   "cumul_region": 25,
+   "rang_region": 195
+  },
+  {
+   "id": 908,
+   "region": "Ouest",
+   "cumul_region": 53,
+   "rang_region": 68
+  },
+  {
+   "id": 472,
+   "region": "Île-de-France",
+   "cumul_region": 38,
+   "rang_region": 247
+  },
+  {
+   "id": 1860,
+   "region": "Est",
+   "cumul_region": 26,
+   "rang_region": 190
+  },
+  {
+   "id": 491,
+   "region": "Sud",
+   "cumul_region": 45,
+   "rang_region": 99
+  },
+  {
+   "id": 777,
+   "region": "Ouest",
+   "cumul_region": 62,
+   "rang_region": 77
+  },
+  {
+   "id": 807,
+   "region": "Est",
+   "cumul_region": 27,
+   "rang_region": 203
+  },
+  {
+   "id": 1143,
+   "region": "est",
+   "cumul_region": 26,
+   "rang_region": 92
+  },
+  {
+   "id": 1213,
+   "region": "est",
+   "cumul_region": 27,
+   "rang_region": 267
+  },
+  {
+   "id": 1624,
+   "region": "Est",
+   "cumul_region": 28,
+   "rang_region": 21
+  },
+  {
+   "id": 1370,
+   "region": "Sud",
+   "cumul_region": 51,
+   "rang_region": 72
+  },
+  {
+   "id": 215,
+   "region": "Auvergne-Rhône-Alpes",
+   "cumul_region": 36,
+   "rang_region": 37
+  },
+  {
+   "id": 178,
+   "region": "est",
+   "cumul_region": 34,
+   "rang_region": 263
+  },
+  {
+   "id": 978,
+   "region": "Nord",
+   "cumul_region": 17,
+   "rang_region": 249
+  },
+  {
+   "id": 1434,
+   "region": "Auvergne-Rhône-Alpes",
+   "cumul_region": 40,
+   "rang_region": 70
+  },
+  {
+   "id": 1743,
+   "region": "est",
+   "cumul_region": 42,
+   "rang_region": 254
+  },
+  {
+   "id": 17,
+   "region": "Île-de-France",
+   "cumul_region": 40,
+   "rang_region": 96
+  },
+  {
+   "id": 321,
+   "region": "Nord",
+   "cumul_region": 21,
+   "rang_region": 157
+  },
+  {
+   "id": 837,
+   "region": "Nord",
+   "cumul_region": 24,
+   "rang_region": 146
+  },
+  {
+   "id": 1473,
+   "region": "Nord",
+   "cumul_region": 31,
+   "rang_region": 267
+  },
+  {
+   "id": 1724,
+   "region": "Sud",
+   "cumul_region": 55,
+   "rang_region": 25
+  },
+  {
+   "id": 84,
+   "region": "Auvergne-Rhône-Alpes",
+   "cumul_region": 47,
+   "rang_region": 250
+  },
+  {
+   "id": 986,
+   "region": "Sud",
+   "cumul_region": 56,
+   "rang_region": 135
+  },
+  {
+   "id": 1035,
+   "region": "Sud",
+   "cumul_region": 61,
+   "rang_region": 110
+  },
+  {
+   "id": 1556,
+   "region": "Est",
+   "cumul_region": 29,
+   "rang_region": 270
+  },
+  {
+   "id": 1250,
+   "region": "Est",
+   "cumul_region": 38,
+   "rang_region": 7
+  },
+  {
+   "id": 1741,
+   "region": "Sud",
+   "cumul_region": 69,
+   "rang_region": 258
+  },
+  {
+   "id": 540,
+   "region": "Île-de-France",
+   "cumul_region": 43,
+   "rang_region": 269
+  },
+  {
+   "id": 1646,
+   "region": "Île-de-France",
+   "cumul_region": 51,
+   "rang_region": 2
+  },
+  {
+   "id": 1682,
+   "region": "Ouest",
+   "cumul_region": 64,
+   "rang_region": 179
+  },
+  {
+   "id": 1462,
+   "region": "Nord",
+   "cumul_region": 40,
+   "rang_region": 158
+  },
+  {
+   "id": 1605,
+   "region": "Ouest",
+   "cumul_region": 66,
+   "rang_region": 17
+  },
+  {
+   "id": 1536,
+   "region": "Sud",
+   "cumul_region": 75,
+   "rang_region": 203
+  },
+  {
+   "id": 4,
+   "region": "Nord",
+   "cumul_region": 47,
+   "rang_region": 187
+  },
+  {
+   "id": 985,
+   "region": "Est",
+   "cumul_region": 41,
+   "rang_region": 143
+  },
+  {
+   "id": 1116,
+   "region": "Auvergne-Rhône-Alpes",
+   "cumul_region": 52,
+   "rang_region": 229
+  }
+ ]
+}

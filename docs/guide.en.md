@@ -6311,6 +6311,22 @@ programme :
 - `tableau croise de t par a et b avec …` (cross table): one row per value of `a`, one column per value of
   `b`. Its columns come from the data: it is shown, written or plotted.
 
+A computed column can read the neighbouring rows, in the order of the table (after a sort):
+
+```humalis
+programme :
+    variable ventes = lire tableau "sales.csv"
+    variable suivi = (trier ventes par jour) avec colonne cumul = cumul de quantite et colonne rang = rang par prix decroissant
+    afficher suivi avec colonne hausse = prix - precedent de prix et colonne tendance = moyenne glissante de prix sur 2 lignes
+    afficher suivi avec colonne cumul_region = cumul de quantite dans chaque region
+```
+
+- `cumul de c` (running total up to the row), `rang par c` (rank: 1 for the smallest value, or the largest with
+  `decroissant`; equal values share a rank), `precedent de c` and `suivant de c` (previous and next value, nothing
+  at the edges), `moyenne glissante de c sur 7 lignes` (moving average of the row and the six before it, missing
+  values ignored).
+- `dans chaque region` (within each region) starts the calculation again for each group.
+
 Two tables are joined on a common column:
 
 ```humalis

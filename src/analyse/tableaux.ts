@@ -314,9 +314,16 @@ export function analyserOperationTableau(hote: HoteTableaux, e: OperationTableau
       const schema = schemaDe(hote, e.source, '« avec colonne »');
       if (!schema || refuserSiCroise(hote, schema, '« avec colonne »', ligne)) return INCONNU;
       // Chaque colonne calculée se lit dans les suivantes (« avec colonne total = … et colonne net = total * 2 »).
+      // Les lignes voisines (« cumul de », « rang par »…) ne se lisent que là.
       let colonnes = schema.colonnes;
       for (const calcul of e.calculs ?? []) {
-        const type = colonneCalculee(hote, calcul, colonnes);
+        fenetresPermises++;
+        let type: TypeColonne | undefined;
+        try {
+          type = colonneCalculee(hote, calcul, colonnes);
+        } finally {
+          fenetresPermises--;
+        }
         if (!type) return INCONNU;
         colonnes = [...colonnes.filter((c) => c.nom !== calcul.nom), { nom: calcul.nom, type }];
       }
@@ -366,6 +373,8 @@ export function analyserOperationTableau(hote: HoteTableaux, e: OperationTableau
     }
     case 'croise':
       return croise(hote, e);
+    case 'fenetre':
+      return fenetre(hote, e);
     case 'debutPeriode': {
       if (hote.dansUneLigne()) {
         const date = hote.typeDe(e.source);
@@ -544,10 +553,42 @@ function colonneCalculee(hote: HoteTableaux, calcul: CalculNomme, colonnes: Colo
   return colonne;
 }
 
+/** Plus que zéro pendant l'analyse d'une colonne calculée, où les lignes voisines se lisent. */
+let fenetresPermises = 0;
+
+const NOMS_FENETRES: Record<string, string> = { cumul: '« cumul de »', rang: '« rang par »', precedent: '« precedent de »', suivant: '« suivant de »', moyenneGlissante: '« moyenne glissante de »' };
+
+/** « cumul de prix », « rang par prix decroissant », « precedent de prix »… : sur la ligne et ses voisines. */
+function fenetre(hote: HoteTableaux, e: OperationTableau): TypeValeur {
+  const sorte = e.noms![0]!;
+  const mot = NOMS_FENETRES[sorte]!;
+  if (!hote.dansUneLigne() || fenetresPermises === 0) {
+    hote.erreur(`${mot} lit les lignes voisines : il s'emploie dans une colonne calculée (avec colonne cumul = cumul de prix), après un tri.`, e.ligne);
+    return NOMBRE;
+  }
+  const type = hote.typeDe(e.source);
+  for (const cle of e.cles ?? []) hote.typeDe(cle);
+  if ((sorte === 'cumul' || sorte === 'moyenneGlissante') && estConnu(type) && type.genre !== 'nombre') {
+    hote.erreur(`${mot} se calcule sur des nombres ; ici, ${decrireType(type)}.`, e.ligne);
+    return NOMBRE;
+  }
+  if (sorte === 'moyenneGlissante') {
+    const n = e.autre!.type === 'Nombre' ? e.autre!.valeur : 0;
+    if (!Number.isInteger(n) || n < 1) {
+      hote.erreur('une moyenne glissante se calcule sur un nombre entier de lignes, au moins 1 : sur 7 lignes.', e.ligne);
+      return NOMBRE;
+    }
+    return NOMBRE;
+  }
+  if (sorte === 'rang') return NOMBRE_ENTIER;
+  return type;
+}
+
 /** Vrai si l'expression rend une date (une colonne date, un début de période). */
 function estDate(expression: Expression, colonnes: ColonneTableau[]): boolean {
   if (expression.type === 'Reference') return colonnes.find((c) => c.nom === expression.nom)?.type === 'date';
   if (expression.type === 'OperationTableau' && expression.operation === 'debutPeriode') return true;
+  if (expression.type === 'OperationTableau' && expression.operation === 'fenetre' && (expression.noms![0] === 'precedent' || expression.noms![0] === 'suivant')) return estDate(expression.source, colonnes);
   if (expression.type === 'DateDecalee') return estDate(expression.date, colonnes) || expression.date.type === 'DateDuJour';
   return false;
 }
@@ -625,8 +666,9 @@ function verifierLigne(hote: HoteTableaux, racine: Expression | Test, colonnes: 
         expression.arguments.forEach(voir);
         return;
       case 'OperationTableau':
-        if (expression.operation !== 'debutPeriode') return refuser('cette phrase', expression.ligne);
+        if (expression.operation !== 'debutPeriode' && expression.operation !== 'fenetre') return refuser('cette phrase', expression.ligne);
         voir(expression.source);
+        for (const cle of expression.cles ?? []) voir(cle);
         return;
       case 'TestValeur':
         voir(expression.test as Test);

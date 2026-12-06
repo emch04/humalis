@@ -1748,6 +1748,10 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["pour joindre par «…», les deux tableaux ont une colonne de ce nom (le premier n'en a pas). Sinon : en reliant a.x avec b.y.", "HUM-1768"],
   ["«…» (nombre) et «…» (texte) ne sont pas du même type : on ne relie que des valeurs comparables.", "HUM-1769"],
   ["les deux tableaux ont une colonne «…» : renommez l'une d'elles avant de joindre (avec la colonne prix_0 a la place de prix), ou retirez-la (sans la colonne prix).", "HUM-1770"],
+  ["une moyenne glissante dit sur combien de lignes : moyenne glissante de prix sur 0 lignes", "HUM-1771"],
+  ["«…» lit les lignes voisines : il s'emploie dans une colonne calculée (avec colonne cumul = cumul de prix), après un tri.", "HUM-1772"],
+  ["«…» se calcule sur des nombres ; ici, un texte.", "HUM-1773"],
+  ["une moyenne glissante se calcule sur un nombre entier de lignes, au moins 0 : sur 0 lignes.", "HUM-1774"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2034,6 +2038,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["un terrain ne prend pas le vernis ni le velours", "HUM-1668"],
   ["une fonction de bibliothèque web reçoit et rend", "HUM-1681"],
   ["puis le nom de la fonction dans la bibliothèque", "HUM-1686"],
+  ["une moyenne glissante dit sur combien de lignes", "HUM-1771"],
   ["un tableau contient « colonnes » et « rangee »", "HUM-0002"],
   ["le nom « utilisateur » est pris par la session", "HUM-0189"],
   ["n'a de sens que pour une source à jeton secret", "HUM-0207"],
@@ -2388,6 +2393,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["n’est pas une table d’étalonnage .cube", "HUM-1594"],
   ["le velours d’un matériau est un nombre", "HUM-1661"],
   ["un tableau se lit dans un fichier .csv", "HUM-1753"],
+  ["un nombre entier de lignes, au moins 1", "HUM-1774"],
   ["code attend un texte entre guillemets", "HUM-0001"],
   ["une valeur est attendue pour le style", "HUM-0049"],
   ["ne s’applique pas à une case à cocher", "HUM-0128"],
@@ -2754,6 +2760,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["la colonne commune après « par »", "HUM-1726"],
   ["pour garder toutes les lignes de", "HUM-1731"],
   ["on écrit « regroupe par region »", "HUM-1733"],
+  ["se calcule sur des nombres ; ici", "HUM-1773"],
   ["chaque ligne commence par « cas", "HUM-0106"],
   ["n'est pas un champ des éléments", "HUM-0110"],
   ["une route ne sert qu'une donnée", "HUM-0176"],
@@ -3270,6 +3277,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["attend le code en texte", "HUM-1543"],
   ["ne donne aucune adresse", "HUM-1627"],
   ["ne peut pas être indexé", "HUM-1719"],
+  ["lit les lignes voisines", "HUM-1772"],
   ["la rangée a 1 cellules", "HUM-0007"],
   ["niveau d’un sous-titre", "HUM-0021"],
   ["s'applique à une liste", "HUM-0109"],

@@ -2010,6 +2010,10 @@ serveur "boutique" :
 - HUM-1767 Un calcul qui ne se fait pas encore sur une ligne de tableau : ne se calcule pas encore sur une ligne de tableau
 - HUM-1768 Une jointure par une colonne qu’un tableau n’a pas : pour joindre par
 - HUM-1769 Une jointure entre deux colonnes de types différents : ne sont pas du même type
+- HUM-1771 Une moyenne glissante sans son nombre de lignes : une moyenne glissante dit sur combien de lignes
+- HUM-1772 Des lignes voisines lues hors d’une colonne calculée : lit les lignes voisines
+- HUM-1773 Un cumul de textes : se calcule sur des nombres ; ici
+- HUM-1774 Une moyenne glissante sur zéro ligne : un nombre entier de lignes, au moins 1
 - HUM-1770 Deux tableaux qui partagent une autre colonne : les deux tableaux ont une colonne
 - HUM-1130 Une boucle sur la carte qui écrit ailleurs que dans sa case : n'écrit que dans la case de son tour
 - HUM-1131 Une boucle sur la carte qui change une variable d’avant elle : ne change pas une variable d'avant la boucle

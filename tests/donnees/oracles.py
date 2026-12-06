@@ -495,6 +495,30 @@ def _():
     return {'lignes': [{'nombre': len(t), 'somme': propre(t.prix.sum())}]}, {'lignes': [s]}
 
 
+@cas('fenetres')
+def _():
+    # Cumul, rang, ligne précédente et suivante, moyenne glissante (manques ignorés), dans l'ordre d'un tri stable.
+    t = pd_ventes()
+    nord = trier_pd(t[t.region == 'Nord'], [('date_vente', False), ('id', False)]).reset_index(drop=True)
+    nord['cumul'] = nord.quantite.cumsum()
+    nord['rang'] = nord.prix.rank(method='min', ascending=False).astype(int)
+    nord['ecart'] = nord.prix - nord.prix.shift(1)
+    nord['apres'] = nord.prix.shift(-1)
+    nord['lisse'] = nord.remise.rolling(3, min_periods=1).mean()
+    p1 = nord[['id', 'cumul', 'rang', 'ecart', 'apres', 'lisse']].head(60)
+    tous = trier_pd(t, [('date_vente', False), ('id', False)]).reset_index(drop=True)
+    tous['cumul_region'] = tous.groupby('region', sort=False).quantite.cumsum()
+    tous['rang_region'] = tous.groupby('region', sort=False).prix.rank(method='min').astype(int)
+    p2 = tous[['id', 'region', 'cumul_region', 'rang_region']].head(80)
+    base = f'(SELECT *, row_number() OVER (ORDER BY date_vente, id) AS o FROM {sql_ventes()})'
+    s1 = lignes_sql(f"SELECT id, sum(quantite) OVER (ORDER BY o ROWS UNBOUNDED PRECEDING) AS cumul, rank() OVER (ORDER BY prix DESC) AS rang, "
+                    f"prix - lag(prix) OVER (ORDER BY o) AS ecart, lead(prix) OVER (ORDER BY o) AS apres, "
+                    f"avg(remise) OVER (ORDER BY o ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS lisse FROM {base} WHERE region = 'Nord' ORDER BY o LIMIT 60")
+    s2 = lignes_sql(f"SELECT id, region, sum(quantite) OVER (PARTITION BY region ORDER BY o ROWS UNBOUNDED PRECEDING) AS cumul_region, "
+                    f"rank() OVER (PARTITION BY region ORDER BY prix) AS rang_region FROM {base} ORDER BY o LIMIT 80")
+    return {'lignes': lignes_pd(p1) + lignes_pd(p2)}, {'lignes': s1 + s2}
+
+
 def fabriquer_parquet():
     """ventes.parquet : les mêmes données que ventes.csv, écrites par DuckDB."""
     destination = os.path.join(JEU, 'ventes.parquet').replace("'", "''")
