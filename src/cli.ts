@@ -37,7 +37,7 @@ import { genererProjetMoteur, verifierPourLeMoteur, MARQUE_MOTEUR } from './cibl
 import { lecturesPermises, lireLesDonnees, type ReglageLecture } from './cibles/moteur/lecture-construction.js';
 import { genererProjetStatique, verifierPourLeStatique, MARQUE_STATIQUE } from './cibles/statique/projet.js';
 import { chargerCartesTuiles } from './ri/tuiles.js';
-import { chargerModeles3d } from './ri/modeles.js';
+import { chargerModeles3d, fichiersDuGltf } from './ri/modeles.js';
 import { emploieLaPhysique, sourcesDeJoltTexte } from './cibles/commun/physique-natif.js';
 import { emploieLeSon3d, sourcesDeMiniaudio } from './cibles/commun/son-natif.js';
 import { chargerCiels3d } from './ri/ciels.js';
@@ -1340,7 +1340,7 @@ function compileGodot(application: Application, chemin: string, sortie: string):
   // Les images, les sons et les cartes de Tiled du jeu : lus ici, recopiés dans le projet.
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
-  // Les modèles .glb et les ciels panoramiques, tels qu'ils sont écrits : Godot les importe lui-même.
+  // Les modèles glTF et les ciels panoramiques, tels qu'ils sont écrits : Godot les importe lui-même.
   const fichiers3d = new Map<string, string>();
   for (const { fichier, ligne } of fichiers3dDuJeu(application)) {
     const res = resoudreFichierProjet(dirname(chemin), fichier);
@@ -1349,7 +1349,27 @@ function compileGodot(application: Application, chemin: string, sortie: string):
       direCommande(`Erreur, ${position(ligne)} : ${message}`, 'erreur', message, ligne);
       return 1;
     }
-    fichiers3d.set(fichier, readFileSync(res.chemin).toString('base64'));
+    const octets = readFileSync(res.chemin);
+    fichiers3d.set(fichier, octets.toString('base64'));
+    if (!/\.gltf$/i.test(fichier)) continue;
+    // Un .gltf nomme ses tampons et ses images : ils sont recopiés avec lui.
+    let dependances: string[];
+    try {
+      dependances = fichiersDuGltf(fichier, octets);
+    } catch (e) {
+      const message = (e as Error).message;
+      direCommande(`Erreur, ${position(ligne)} : ${message}`, 'erreur', message, ligne);
+      return 1;
+    }
+    for (const dependance of dependances) {
+      const dep = resoudreFichierProjet(dirname(chemin), dependance);
+      if (!dep.ok) {
+        const message = dep.motif === 'absent' ? `le fichier « ${dependance} », que nomme « ${fichier} », est introuvable (cherché à côté de ${basename(chemin)}).` : dep.erreur;
+        direCommande(`Erreur, ${position(ligne)} : ${message}`, 'erreur', message, ligne);
+        return 1;
+      }
+      fichiers3d.set(dependance, readFileSync(dep.chemin).toString('base64'));
+    }
   }
   const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin), medias, fichiers3d });
   afficherDiagnostics(diagnostics);

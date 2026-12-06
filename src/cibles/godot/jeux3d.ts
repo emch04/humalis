@@ -11,6 +11,7 @@
  * Les places, les rotations, les couleurs et les lumières sont calculées ici comme dans le moteur (même formule, en
  * nombres de 64 bits), puis rangées en 32 bits comme Godot les range.
  */
+import { posix } from 'node:path';
 import type { Action, Application, Ecran, NoeudVue, Valeur } from '../../ri/types.js';
 import type { ActionSonRI, FormeRI, MateriauRI, SceneRI, ValeurJeuRI } from '../../ri/jeux.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
@@ -95,6 +96,34 @@ export function avantTonalite(lin: number[]): number[] {
     const t = Math.min(v, 0.999);
     return t / (1 - t);
   });
+}
+
+/**
+ * La table d'étalonnage de l'écran (256 points) : le moteur de Humalis finit l'image par une puissance 1/2,2, Godot par
+ * la courbe sRGB, plus sombre dans les tons foncés ; la table (appliquée après la courbe de Godot) passe de l'une à
+ * l'autre. Les mêmes nombres que `courbe_ecran()` de humalis_jeux3d.gd, rangés en 32 bits.
+ */
+export function tableEtalonnage(): { places: number[]; valeurs: number[] } {
+  const places: number[] = [];
+  const valeurs: number[] = [];
+  for (let i = 0; i < 256; i++) {
+    const x = i / 255;
+    const lin = x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+    places.push(Math.fround(x));
+    valeurs.push(Math.fround(Math.pow(lin, 1 / 2.2)));
+  }
+  return { places, valeurs };
+}
+
+/**
+ * La place d'un fichier glTF (un .gltf, ou un fichier qu'il nomme) dans le projet Godot : sous modeles/, au même
+ * chemin que depuis le dossier du jeu, pour que les chemins relatifs écrits dans le .gltf restent justes. undefined
+ * pour un chemin qui sort du dossier du jeu.
+ */
+export function copieGltf(chemin: string): string | undefined {
+  const propre = posix.normalize(chemin.replace(/\\/g, '/')).replace(/^(\.\/)+/, '');
+  if (propre === '..' || propre.startsWith('../') || posix.isAbsolute(propre)) return undefined;
+  return `modeles/${propre}`;
 }
 
 const n32 = (n: number) => nombreTscn(n);
@@ -225,11 +254,21 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       this.refuser(`le modèle « ${fichier ?? ''} », qui n'est pas un fichier posé à côté du jeu`);
       return undefined;
     }
-    if (!/\.glb$/i.test(fichier)) {
-      this.refuser(`le modèle « ${fichier} » : pour Godot, exportez-le en un seul fichier .glb (Blender : Fichier › Exporter › glTF 2.0, format .glb)`);
+    let vers: string;
+    if (/\.gltf$/i.test(fichier)) {
+      // Un .gltf nomme ses fichiers (tampons, images) par leur chemin depuis lui : il est recopié avec eux, à la même
+      // place relative, sous modeles/ (voir copieGltf).
+      const chemin = copieGltf(fichier);
+      if (chemin === undefined) {
+        this.refuser(`le modèle « ${fichier} », qui sort du dossier du jeu : posez le .gltf et ses fichiers à côté du jeu`);
+        return undefined;
+      }
+      vers = chemin;
+    } else if (/\.glb$/i.test(fichier)) vers = `modeles/${nomDeLaCopie(fichier)}`;
+    else {
+      this.refuser(`le modèle « ${fichier} » : Godot lit les modèles glTF 2.0 (.glb, ou .gltf avec ses fichiers) ; exportez-le ainsi (Blender : Fichier › Exporter › glTF 2.0)`);
       return undefined;
     }
-    const vers = `modeles/${nomDeLaCopie(fichier)}`;
     this.copies.set(fichier, vers);
     return chaineGd(`res://${vers}`);
   }
@@ -617,21 +656,46 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
     if (!de('soleil').length && !de('ciel').length && de('lumiere').every((f) => premiers.has(f))) {
       noeuds.push(this.soleilTscn([1, -1, -0.5], de('lumiere').length ? 0 : 3, [1, 1, 1], undefined));
     }
-    const env = this.environnementTscn(tout, premiers);
-    if (env) noeuds.push(env);
+    noeuds.push(this.environnementTscn(tout, premiers));
     return noeuds;
   }
 
-  private environnementTscn(tout: FormeRI[], premiers: Set<FormeRI>): string | undefined {
-    if (tout.some((f) => f.genre === 'ciel')) return undefined;
+  /**
+   * La table d'étalonnage (ressources Gradient et GradientTexture1D de principale.tscn) : l'éditeur montre la scène dans
+   * les tons du moteur de Humalis. Rend les lignes de l'environnement qui la posent.
+   */
+  private etalonnageTscn(): string[] {
+    const { places, valeurs } = tableEtalonnage();
+    this.ressources.set('Gradient_etalonnage', [
+      '[sub_resource type="Gradient" id="Gradient_etalonnage"]',
+      `offsets = PackedFloat32Array(${places.map(n32).join(', ')})`,
+      `colors = PackedColorArray(${valeurs.map((v) => `${n32(v)}, ${n32(v)}, ${n32(v)}, 1`).join(', ')})`,
+    ].join('\n'));
+    this.ressources.set('GradientTexture1D_etalonnage', '[sub_resource type="GradientTexture1D" id="GradientTexture1D_etalonnage"]\ngradient = SubResource("Gradient_etalonnage")');
+    return ['adjustment_enabled = true', 'adjustment_color_correction = SubResource("GradientTexture1D_etalonnage")'];
+  }
+
+  /**
+   * L'environnement de la scène, toujours écrit dans principale.tscn avec la tonalité et la table d'étalonnage. Quand
+   * tout ce qui le règle est écrit en toutes lettres au premier niveau, il est complet et le jeu le laisse (« fixe ») ;
+   * sinon (un ciel, une valeur calculée), le jeu le règle à chaque image.
+   */
+  private environnementTscn(tout: FormeRI[], premiers: Set<FormeRI>): string {
+    const etalonnage = this.etalonnageTscn();
+    const ecrire = (lignes: string[], fixe: boolean) => {
+      this.ressources.set('Environment_scene', [...lignes, 'tonemap_mode = 1', 'tonemap_white = 100.0', ...etalonnage].join('\n'));
+      return ['[node name="Environnement" type="WorldEnvironment" parent="."]', 'environment = SubResource("Environment_scene")', ...(fixe ? ['metadata/fixe = true'] : [])].join('\n');
+    };
+    const calcule = () => ecrire(['[sub_resource type="Environment" id="Environment_scene"]'], false);
+    if (tout.some((f) => f.genre === 'ciel')) return calcule();
     const ambiantes = tout.filter((f) => f.genre === 'ambiante');
     const brouillards = tout.filter((f) => f.genre === 'brouillard');
-    if (![...ambiantes, ...brouillards].every((f) => premiers.has(f))) return undefined;
+    if (![...ambiantes, ...brouillards].every((f) => premiers.has(f))) return calcule();
     const ambiante = ambiantes[0] ? this.constantes(ambiantes[0], ['couleur', 'intensite']) : {};
     const brouillard = brouillards[0] ? this.constantes(brouillards[0], ['couleur', 'debut', 'fin']) : {};
     const fond = this.scene.fond ? constante(this.scene.fond) : undefined;
-    if (!ambiante || !brouillard || (this.scene.fond && typeof fond !== 'string')) return undefined;
-    if (typeof fond === 'string' && !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(fond)) return undefined;
+    if (!ambiante || !brouillard || (this.scene.fond && typeof fond !== 'string')) return calcule();
+    if (typeof fond === 'string' && !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(fond)) return calcule();
     const nombre = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
     const lignes = ['[sub_resource type="Environment" id="Environment_scene"]'];
     if (this.scene.ciel) {
@@ -647,7 +711,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       const i = Math.max(0, Math.min(1, nombre(ambiante.intensite, 0.2)));
       linAmbiante = lineaire(ambiante.couleur, [1, 1, 1]).map((v) => v * i);
     }
-    lignes.push('ambient_light_source = 2', `ambient_light_color = ${couleurTscn(couleurGodot(linAmbiante))}`, 'reflected_light_source = 1', 'tonemap_mode = 1', 'tonemap_white = 100.0');
+    lignes.push('ambient_light_source = 2', `ambient_light_color = ${couleurTscn(couleurGodot(linAmbiante))}`, 'reflected_light_source = 1');
     if (brouillards[0]) {
       const horizon = this.scene.ciel ? [Math.pow(0.81, 2.2), Math.pow(0.91, 2.2), 1] : [0.7, 0.78, 0.85];
       lignes.push(
@@ -656,8 +720,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         `fog_depth_begin = ${n32(Math.max(0, nombre(brouillard.debut, 40)))}`, `fog_depth_end = ${n32(Math.max(0, nombre(brouillard.fin, 220)))}`,
       );
     }
-    this.ressources.set('Environment_scene', lignes.join('\n'));
-    return ['[node name="Environnement" type="WorldEnvironment" parent="."]', 'environment = SubResource("Environment_scene")', 'metadata/fixe = true'].join('\n');
+    return ecrire(lignes, true);
   }
 
   genererJeu3d(): Jeu3dGodot {

@@ -411,3 +411,39 @@ export function relu(v: unknown): unknown {
   if (typeof v === 'number') return v === 0 ? 0 : v;
   return typeof v === 'string' ? Number(v) : v;
 }
+
+// ─── Un modèle .gltf avec ses fichiers ───────────────────────────────────
+
+/**
+ * Un .glb défait en .gltf (texte), avec son tampon dans un .bin et ses images dans des fichiers à part (sous
+ * `textures/`) : rend les fichiers par leur chemin depuis le dossier du .gltf.
+ */
+export function glbEnGltf(octets: Uint8Array, nom: string): Map<string, Uint8Array> {
+  const vue = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
+  let position = 12;
+  let json: Record<string, unknown> | undefined;
+  let bin = new Uint8Array(0);
+  while (position + 8 <= octets.byteLength) {
+    const longueur = vue.getUint32(position, true);
+    const genre = vue.getUint32(position + 4, true);
+    const morceau = octets.subarray(position + 8, position + 8 + longueur);
+    if (genre === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(morceau)) as Record<string, unknown>;
+    else if (genre === 0x004e4942) bin = morceau;
+    position += 8 + longueur;
+  }
+  const fichiers = new Map<string, Uint8Array>();
+  const vues = (json!.bufferViews ?? []) as { byteOffset?: number; byteLength: number }[];
+  for (const [i, image] of ((json!.images ?? []) as Record<string, unknown>[]).entries()) {
+    if (typeof image.bufferView !== 'number') continue;
+    const v = vues[image.bufferView]!;
+    const chemin = `textures/${String(image.name ?? `image${i}`)}.png`;
+    fichiers.set(chemin, bin.slice(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength));
+    delete image.bufferView;
+    delete image.mimeType;
+    image.uri = chemin;
+  }
+  (json!.buffers as Record<string, unknown>[])[0]!.uri = `${nom}.bin`;
+  fichiers.set(`${nom}.bin`, bin.slice());
+  fichiers.set(`${nom}.gltf`, new TextEncoder().encode(JSON.stringify(json, null, 2)));
+  return fichiers;
+}

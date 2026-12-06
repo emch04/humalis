@@ -852,28 +852,30 @@ func _accorder_environnement(ambiante, ciel, brouillard) -> void:
 		env.fog_depth_end = maxf(0.0, _nb(brouillard.get("fin"), 220.0))
 
 ## Le moteur de Humalis finit l'image par une puissance 1/2,2 ; Godot, par la courbe sRGB, plus sombre dans les tons
-## foncés. La table d'étalonnage de l'environnement (appliquée après la courbe de Godot) passe de l'une à l'autre.
-var _courbe: GradientTexture1D
-
+## foncés. La table d'étalonnage de l'environnement (appliquée après la courbe de Godot) passe de l'une à l'autre. Elle
+## est écrite dans principale.tscn (l'éditeur montre ainsi les mêmes tons) ; le jeu ne la pose que si elle manque.
 func _courbe_ecran(env: Environment) -> void:
-	if _courbe == null:
-		var g := Gradient.new()
-		var places := PackedFloat32Array()
-		var couleurs := PackedColorArray()
-		for i in 256:
-			var x := float(i) / 255.0
-			var lin := x / 12.92 if x <= 0.04045 else pow((x + 0.055) / 1.055, 2.4)
-			var v := pow(lin, 1.0 / 2.2)
-			places.append(x)
-			couleurs.append(Color(v, v, v, 1.0))
-		g.offsets = places
-		g.colors = couleurs
-		_courbe = GradientTexture1D.new()
-		_courbe.gradient = g
-		_courbe.width = 256
-	if env.adjustment_color_correction != _courbe:
+	if env.adjustment_color_correction == null:
 		env.adjustment_enabled = true
-		env.adjustment_color_correction = _courbe
+		env.adjustment_color_correction = courbe_ecran()
+
+## La table d'étalonnage : 256 points (les mêmes que ceux de principale.tscn).
+static func courbe_ecran() -> GradientTexture1D:
+	var g := Gradient.new()
+	var places := PackedFloat32Array()
+	var couleurs := PackedColorArray()
+	for i in 256:
+		var x := float(i) / 255.0
+		var lin := x / 12.92 if x <= 0.04045 else pow((x + 0.055) / 1.055, 2.4)
+		var v := pow(lin, 1.0 / 2.2)
+		places.append(x)
+		couleurs.append(Color(v, v, v, 1.0))
+	g.offsets = places
+	g.colors = couleurs
+	var courbe := GradientTexture1D.new()
+	courbe.gradient = g
+	courbe.width = 256
+	return courbe
 
 func _sky(env: Environment, matiere: Material) -> void:
 	env.background_mode = Environment.BG_SKY

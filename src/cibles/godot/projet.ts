@@ -19,7 +19,8 @@ import { EXECUTION_GD } from './execution.js';
 import { JEUX2D_GD } from './jeux2d-execution.js';
 import { JEUX3D_GD } from './jeux3d-execution.js';
 import { genererJeu2d, type Jeu2dGodot } from './jeux2d.js';
-import { genererJeu3d, type Jeu3dGodot } from './jeux3d.js';
+import { copieGltf, genererJeu3d, type Jeu3dGodot } from './jeux3d.js';
+import { fichiersDuGltf } from '../../ri/modeles.js';
 
 /** Le fichier qui dit qu'un dossier a été produit par Humalis pour Godot (une nouvelle compilation peut l'écraser). */
 export const MARQUE_GODOT = '.humalis-godot';
@@ -35,7 +36,10 @@ export interface OptionsGodot {
   source: string;
   /** Les images et les sons lus par la commande (leur contenu en base 64) : recopiés dans le projet. */
   medias?: Map<string, InfoMedia>;
-  /** Les modèles .glb et les ciels panoramiques, tels qu'ils sont écrits (en base 64) : Godot les importe lui-même. */
+  /**
+   * Les modèles glTF et les ciels panoramiques, tels qu'ils sont écrits (en base 64) : Godot les importe lui-même. Les
+   * fichiers qu'un .gltf nomme y sont aussi, par leur chemin depuis le dossier du jeu.
+   */
   fichiers3d?: Map<string, string>;
 }
 
@@ -213,6 +217,15 @@ export function fichiers3dDuJeu(application: Application): { fichier: string; li
   return [...trouves].map(([fichier, ligne]) => ({ fichier, ligne }));
 }
 
+/** Les fichiers qu'un .gltf nomme (chemins depuis le dossier du jeu) ; aucun s'il ne se lit pas (la commande l'a dit). */
+export function dependancesGltf(fichier: string, base64: string): string[] {
+  try {
+    return fichiersDuGltf(fichier, Uint8Array.from(Buffer.from(base64, 'base64')));
+  } catch {
+    return [];
+  }
+}
+
 /** Le projet Godot complet : ses fichiers (chemin → contenu) et ce que la compilation doit dire. */
 export function genererProjetGodot(application: Application, options: OptionsGodot): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   const refus = verifierPourGodot(application);
@@ -241,7 +254,16 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   // Les modèles et les ciels, tels qu'ils sont écrits : Godot les importe à la première ouverture.
   for (const { fichier, vers } of jeu.copies ?? []) {
     const contenu = options.fichiers3d?.get(fichier);
-    if (contenu !== undefined) fichiers.set(vers, contenuBinaire(contenu));
+    if (contenu === undefined) continue;
+    fichiers.set(vers, contenuBinaire(contenu));
+    // Un .gltf : ses tampons et ses images, à la même place relative (la commande les a lus et vérifiés).
+    if (/\.gltf$/i.test(fichier)) {
+      for (const dependance of dependancesGltf(fichier, contenu)) {
+        const lu = options.fichiers3d?.get(dependance);
+        const place = copieGltf(dependance);
+        if (lu !== undefined && place !== undefined) fichiers.set(place, contenuBinaire(lu));
+      }
+    }
   }
   for (const media of mediasLocaux(application)) {
     if (media.genre !== 'image' && media.genre !== 'audio') continue;

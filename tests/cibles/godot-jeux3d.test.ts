@@ -7,10 +7,10 @@ import { compiler } from '../../src/compilateur.js';
 import { genererProjetGodot } from '../../src/cibles/godot/projet.js';
 import { genererProjetMoteur } from '../../src/cibles/moteur/projet.js';
 import { octetsAEcrire } from '../../src/cibles/binaire.js';
-import { axesVue, quaternionDe, trs } from '../../src/cibles/godot/jeux3d.js';
+import { axesVue, quaternionDe, tableEtalonnage, trs } from '../../src/cibles/godot/jeux3d.js';
 import type { InfoMedia } from '../../src/ri/medias.js';
 import { importerProjet } from '../aide-godot-jeux.js';
-import { imageAttendue, jouerDansGodot3d, jouerSurLeMoteur3d, relu, type Scenario3d } from '../aide-godot-jeux3d.js';
+import { glbEnGltf, imageAttendue, jouerDansGodot3d, jouerSurLeMoteur3d, relu, type Scenario3d } from '../aide-godot-jeux3d.js';
 
 // La cible Godot, étape G4 (plan 2026-12-06-cibles-moteurs) : les jeux 3D. Caméras, primitives, matériaux, lumières,
 // ombres, modèles glTF (et instances), ciel et brouillard deviennent des nœuds natifs de Godot. Les essais qui lancent
@@ -86,7 +86,7 @@ describe('cible Godot — les jeux 3D : le projet de l’atelier (G4)', () => {
   });
 
   it('principale.tscn : la caméra, le soleil, l’environnement et les formes écrites en toutes lettres, déplaçables dans l’éditeur', () => {
-    expect(tscn).toMatch(/^\[gd_scene load_steps=7 format=3\]/);
+    expect(tscn).toMatch(/^\[gd_scene load_steps=9 format=3\]/);
     expect(tscn).toContain('[node name="Atelier" type="Node3D"]');
     // La caméra : l'œil à 0, 2,2, 6,5, qui regarde 0, 1,1, 0 (la base ligne par ligne, puis la place), 50 degrés.
     expect(tscn).toContain('[node name="Camera" type="Camera3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 0.98598087, 0.1668583, 0, -0.1668583, 0.98598087, 0, 2.2, 6.5)\ncurrent = true\nfov = 50');
@@ -148,10 +148,6 @@ describe('cible Godot — les jeux 3D : le garage (G4, sans la physique)', () =>
 describe('cible Godot — les jeux 3D : ce qui vient aux étapes suivantes', () => {
   const diagnosticsDe = (scene: string, image = '') => genererProjetGodot(compile(`page "p" :\n    variable v = fiche avec x 0 et y 0 et z 0\n    scene 3d "s" de 400 par 300 avec description "d" :\n${scene}${image}`), { nom: 'p', source: 'p.humalis' }).diagnostics;
 
-  it('refuse avec sa ligne un modèle .gltf (Godot veut un seul .glb) et un rayon de la physique', () => {
-    const gltf = diagnosticsDe('        modele "arbre.gltf" a 0, 0, 0\n');
-    expect(gltf).toEqual([expect.objectContaining({ gravite: 'erreur', ligne: 4, message: expect.stringContaining('exportez-le en un seul fichier .glb') })]);
-  });
 
   it('dit en avertissement le terrain (G6), le rendu réaliste (G7), la vue de dessus (G8) : le projet s’ouvre sans eux', () => {
     const d = diagnosticsDe('        rendu realiste\n        cube a 0, 0, 0 de 1 par 1 par 1\n');
@@ -343,3 +339,191 @@ function lancerSonde(dossier: string): unknown {
   const ligne = fini.stdout.split('\n').find((l) => l.startsWith('ENV '));
   return JSON.parse(ligne!.slice(4));
 }
+
+// ─── G5, étape 1 : les restes de G4 décidés par le responsable ────────────
+
+/** Des nombres de 32 bits en octets (petit-boutiste), écrits en hexadécimal : comme to_byte_array().hex_encode() de Godot. */
+const hexa32 = (nombres: number[]) => Buffer.from(new Float32Array(nombres).buffer).toString('hex');
+
+/** La table attendue : ses places, et ses couleurs (gris, opaques). */
+function tableAttendue(): { places: string; couleurs: string } {
+  const { places, valeurs } = tableEtalonnage();
+  return { places: hexa32(places), couleurs: hexa32(valeurs.flatMap((v) => [v, v, v, 1])) };
+}
+
+/** Relit dans principale.tscn la table écrite (ses nombres tels que Godot les lira, en 32 bits). */
+function tableEcrite(tscn: string): { places: string; couleurs: string } {
+  const lire = (nom: string) => (new RegExp(`\\n${nom} = Packed(?:Float32|Color)Array\\(([^)]*)\\)`).exec(tscn)?.[1] ?? '').split(', ').map(Number);
+  return { places: hexa32(lire('offsets')), couleurs: hexa32(lire('colors')) };
+}
+
+/** Le script qui lit la table de la scène sans lancer le jeu, celle que le moteur calcule, puis celle du jeu lancé. */
+const SONDE_ETALONNAGE = String.raw`extends SceneTree
+const J = preload("res://humalis_jeux3d.gd")
+var n := 0
+var jeu: Node
+static func _table(t: GradientTexture1D) -> Dictionary:
+	if t == null or t.gradient == null:
+		return {}
+	return {"places": t.gradient.offsets.to_byte_array().hex_encode(), "couleurs": t.gradient.colors.to_byte_array().hex_encode(), "largeur": t.width}
+func _initialize() -> void:
+	var s: PackedScene = load("res://principale.tscn")
+	var avant := s.instantiate()
+	var env: Environment = avant.get_node("Environnement").environment
+	print("SCENE " + JSON.stringify({"table": _table(env.adjustment_color_correction), "active": env.adjustment_enabled, "fixe": avant.get_node("Environnement").has_meta("fixe")}))
+	print("CALCUL " + JSON.stringify({"table": _table(J.courbe_ecran())}))
+	avant.free()
+	jeu = s.instantiate()
+	root.add_child(jeu)
+func _physics_process(_d: float) -> bool:
+	n += 1
+	if n < 10:
+		return false
+	var env: Environment = jeu.get_node("Environnement").environment
+	print("JEU " + JSON.stringify({"table": _table(env.adjustment_color_correction), "active": env.adjustment_enabled}))
+	return true
+`;
+
+describe('cible Godot — la table d’étalonnage écrite dans principale.tscn (décision du responsable)', () => {
+  it('l’atelier (environnement écrit en entier) et la vallée (ciel calculé) portent la table : 256 points, les nombres du moteur', () => {
+    const atelier = projetAtelier().fichiers.get('principale.tscn')!;
+    const vallee = genererProjetGodot(compile(VALLEE), { nom: 'vallee', source: 'vallee.humalis' }).fichiers.get('principale.tscn')!;
+    for (const tscn of [atelier, vallee]) {
+      expect(tscn).toContain('[sub_resource type="Gradient" id="Gradient_etalonnage"]\noffsets = PackedFloat32Array(0, 0.003921569, 0.007843138, ');
+      expect(tscn).toContain('[sub_resource type="GradientTexture1D" id="GradientTexture1D_etalonnage"]\ngradient = SubResource("Gradient_etalonnage")');
+      expect(tscn).toContain('tonemap_mode = 1\ntonemap_white = 100.0\nadjustment_enabled = true\nadjustment_color_correction = SubResource("GradientTexture1D_etalonnage")');
+      expect(tableEcrite(tscn)).toEqual(tableAttendue());
+      // Les ressources sont écrites avant ce qui les nomme.
+      expect(tscn.indexOf('id="GradientTexture1D_etalonnage"]')).toBeLessThan(tscn.indexOf('id="Environment_scene"]'));
+    }
+    // L'environnement de la vallée dépend de l'heure du ciel : le jeu le règle (il n'est pas « fixe »).
+    expect(vallee).toContain('[node name="Environnement" type="WorldEnvironment" parent="."]\nenvironment = SubResource("Environment_scene")\n');
+    expect(vallee).not.toMatch(/Environment_scene"\)\nmetadata\/fixe/);
+    expect(atelier).toMatch(/Environment_scene"\)\nmetadata\/fixe = true/);
+  });
+
+  for (const [nom, source, fixe] of [['l’atelier', ATELIER, true], ['la vallée', VALLEE, false]] as const) {
+    it.skipIf(!avecGodot)(`dans Godot, ${nom} : la table de la scène (ce que montre l’éditeur) est, bit pour bit, celle que le moteur calcule, et le jeu la garde`, () => {
+      const racine = mkdtempSync(join(tmpdir(), 'humalis-godot-g5-'));
+      try {
+        const { fichiers } = nom === 'l’atelier' ? projetAtelier() : genererProjetGodot(compile(source), { nom: 'vallee', source: 'vallee.humalis', medias: medias('terrain', ['roche.png', 'roche-relief.png', 'roche-rugosite.png']) });
+        expect(importerProjet(godot!, fichiers, join(racine, 'g'))).toBe(0);
+        writeFileSync(join(racine, 'g', 'sonde.gd'), SONDE_ETALONNAGE);
+        const fini = spawnSync(godot!, ['--headless', '--path', join(racine, 'g'), '-s', 'res://sonde.gd'], { encoding: 'utf8', timeout: 120_000 });
+        expect(fini.stderr).not.toMatch(/SCRIPT ERROR|ERROR:|WARNING:/);
+        const ligne = (debut: string) => JSON.parse(fini.stdout.split('\n').find((l) => l.startsWith(`${debut} `))!.slice(debut.length + 1));
+        const table = { ...tableAttendue(), largeur: 256 };
+        expect(ligne('SCENE')).toEqual({ table, active: true, fixe });
+        expect(ligne('CALCUL')).toEqual({ table });
+        expect(ligne('JEU')).toEqual({ table, active: true });
+      } finally {
+        rmSync(racine, { recursive: true, force: true });
+      }
+    }, 300_000);
+  }
+});
+
+/** L'atelier, son modèle défait en .gltf (texte), .bin et images, rangé dans un dossier à part. */
+const ATELIER_GLTF = ATELIER.replace('modele "atelier.glb"', 'modele "atelier-gltf/atelier.gltf"');
+const morceauxGltf = () => glbEnGltf(new Uint8Array(readFileSync(join(EXEMPLES, 'atelier/atelier.glb'))), 'atelier');
+const projetAtelierGltf = () => genererProjetGodot(compile(ATELIER_GLTF), {
+  nom: 'atelier', source: 'atelier.humalis', medias: medias('atelier', ['feuille.png']),
+  fichiers3d: new Map([...morceauxGltf()].map(([c, o]) => [`atelier-gltf/${c}`, Buffer.from(o).toString('base64')])),
+});
+
+/** Ce que Godot a importé du modèle : ses maillages, et ceux de ses matériaux qui ont une image. */
+const SONDE_MODELE = String.raw`extends SceneTree
+var n := 0
+var jeu: Node
+var maillages := 0
+var images := 0
+func _initialize() -> void:
+	jeu = load("res://principale.tscn").instantiate()
+	root.add_child(jeu)
+func _compter(noeud: Node) -> void:
+	for c in noeud.get_children():
+		if c is MeshInstance3D and c.mesh != null:
+			maillages += 1
+			for k in c.mesh.get_surface_count():
+				var m = c.mesh.surface_get_material(k)
+				if m is BaseMaterial3D and m.albedo_texture != null:
+					images += 1
+		_compter(c)
+func _physics_process(_d: float) -> bool:
+	n += 1
+	if n < 5:
+		return false
+	for c in jeu.get_node("Formes").get_children():
+		if c.get_meta("forme", "") == "modele":
+			_compter(c)
+	print("MODELE " + JSON.stringify({"maillages": maillages, "images": images}))
+	return true
+`;
+
+describe('cible Godot — les modèles .gltf, recopiés avec leurs fichiers (décision du responsable)', () => {
+  it('le .gltf, son .bin et ses images sont recopiés sous modeles/, à la même place relative, tels qu’ils sont écrits', () => {
+    const { fichiers, diagnostics } = projetAtelierGltf();
+    expect(diagnostics).toEqual([]);
+    for (const [chemin, octets] of morceauxGltf()) {
+      expect(octetsAEcrire(fichiers.get(`modeles/atelier-gltf/${chemin}`)!), chemin).toEqual(octets);
+    }
+    expect([...fichiers.keys()].filter((c) => c.startsWith('modeles/')).sort()).toEqual(['modeles/atelier-gltf/atelier.bin', 'modeles/atelier-gltf/atelier.gltf', 'modeles/atelier-gltf/textures/bac-occlusion.png', 'modeles/atelier-gltf/textures/damier.png', 'modeles/atelier-gltf/textures/enseigne.png', 'modeles/atelier-gltf/textures/feuille.png']);
+    expect(fichiers.get('jeu.gd')).toContain('"modele": "res://modeles/atelier-gltf/atelier.gltf"');
+  });
+
+  it('refuse avec sa ligne un .gltf posé hors du dossier du jeu (un modèle qui n’est pas glTF est refusé dès l’analyse)', () => {
+    const diagnosticsDe = (modele: string) => genererProjetGodot(compile(`page "p" :\n    scene 3d "s" de 400 par 300 avec description "d" :\n        modele "${modele}" a 0, 0, 0\n`), { nom: 'p', source: 'p.humalis' }).diagnostics;
+    expect(compiler('page "p" :\n    scene 3d "s" de 400 par 300 avec description "d" :\n        modele "arbre.obj" a 0, 0, 0\n').diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([expect.objectContaining({ gravite: 'erreur', ligne: 3 })]);
+    expect(diagnosticsDe('../arbre.gltf')).toEqual([expect.objectContaining({ gravite: 'erreur', ligne: 3, message: expect.stringContaining('qui sort du dossier du jeu') })]);
+    expect(diagnosticsDe('./arbres/arbre.gltf')).toEqual([]);
+  });
+
+  it.skipIf(!avecGodot)('dans Godot : importé avec ses images, placé comme sur le moteur de Humalis à chaque image', () => {
+    comparer('atelier', ATELIER_GLTF, projetAtelierGltf().fichiers, 'src/couches/atelier.js', { images: 30, largeur: 960, hauteur: 540, entrees: [] }, ['atelier-gltf/atelier.gltf']);
+    // Le .glb et le .gltf donnent le même modèle : mêmes maillages, mêmes images.
+    const importe = (fichiers: Map<string, string>) => {
+      const racine = mkdtempSync(join(tmpdir(), 'humalis-godot-g5-'));
+      try {
+        expect(importerProjet(godot!, fichiers, join(racine, 'g'))).toBe(0);
+        writeFileSync(join(racine, 'g', 'sonde.gd'), SONDE_MODELE);
+        const fini = spawnSync(godot!, ['--headless', '--path', join(racine, 'g'), '-s', 'res://sonde.gd'], { encoding: 'utf8', timeout: 120_000 });
+        expect(fini.stderr).not.toMatch(/SCRIPT ERROR|ERROR:|WARNING:/);
+        return JSON.parse(fini.stdout.split('\n').find((l) => l.startsWith('MODELE '))!.slice(7)) as { maillages: number; images: number };
+      } finally {
+        rmSync(racine, { recursive: true, force: true });
+      }
+    };
+    const gltf = importe(projetAtelierGltf().fichiers);
+    expect(gltf.maillages).toBeGreaterThan(3);
+    expect(gltf.images).toBeGreaterThan(0);
+    expect(gltf).toEqual(importe(projetAtelier().fichiers));
+  }, 600_000);
+});
+
+describe('cible Godot — la commande recopie un .gltf et ses fichiers', () => {
+  const cli = new URL('../../dist/cli.js', import.meta.url).pathname;
+
+  it.skipIf(!existsSync(cli))('humalis compile lit le .gltf, son .bin et ses images à côté du jeu ; un fichier manquant est dit avec sa ligne', () => {
+    const dossier = mkdtempSync(join(tmpdir(), 'humalis-godot-gltf-'));
+    try {
+      writeFileSync(join(dossier, 'atelier.humalis'), ATELIER_GLTF);
+      writeFileSync(join(dossier, 'feuille.png'), readFileSync(join(EXEMPLES, 'atelier/feuille.png')));
+      for (const [chemin, octets] of morceauxGltf()) {
+        mkdirSync(join(dossier, 'atelier-gltf', chemin, '..'), { recursive: true });
+        writeFileSync(join(dossier, 'atelier-gltf', chemin), octets);
+      }
+      const fini = spawnSync(process.execPath, [cli, 'compile', 'atelier.humalis', '--cible', 'godot', '--sortie', 'sortie'], { cwd: dossier, encoding: 'utf8' });
+      expect(fini.stderr).toContain('Projet Godot');
+      expect(fini.status).toBe(0);
+      for (const [chemin, octets] of morceauxGltf()) expect(new Uint8Array(readFileSync(join(dossier, 'sortie/modeles/atelier-gltf', chemin))), chemin).toEqual(octets);
+      // Sans son .bin, le modèle ne se recopie pas : la ligne du modèle est dite, et rien n'est écrit.
+      rmSync(join(dossier, 'atelier-gltf/atelier.bin'));
+      const sans = spawnSync(process.execPath, [cli, 'compile', 'atelier.humalis', '--cible', 'godot', '--sortie', 'autre'], { cwd: dossier, encoding: 'utf8' });
+      expect(sans.status).toBe(1);
+      expect(sans.stderr).toMatch(/ligne 17\b.*« atelier-gltf\/atelier\.bin ».*« atelier-gltf\/atelier\.gltf ».*introuvable/);
+      expect(existsSync(join(dossier, 'autre'))).toBe(false);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  });
+});

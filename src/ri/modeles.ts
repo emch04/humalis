@@ -179,6 +179,25 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
   return { json, tampons, dossier };
 }
 
+/**
+ * Les fichiers qu'un modèle glTF nomme à côté de lui (ses tampons .bin et ses images), chacun par son chemin depuis le
+ * dossier du programme (comme le fichier du modèle) ; sans les données écrites dans le fichier (« data: ») ni celles
+ * du morceau binaire d'un .glb. Pour les cibles qui recopient le modèle tel qu'il est écrit (Godot l'importe lui-même).
+ */
+export function fichiersDuGltf(fichier: string, octets: Uint8Array): string[] {
+  const { json, dossier } = decouper(fichier, octets, () => new Uint8Array(0));
+  const trouves: string[] = [];
+  for (const liste of [json.buffers, json.images]) {
+    for (const element of (Array.isArray(liste) ? liste : []) as Json[]) {
+      const uri = element?.uri;
+      if (typeof uri !== 'string' || uri.startsWith('data:')) continue;
+      const chemin = cheminDeRessource(dossier, uri, fichier, true);
+      if (!trouves.includes(chemin)) trouves.push(chemin);
+    }
+  }
+  return trouves;
+}
+
 /** Les nombres d'un accesseur : `n` éléments de `taille` composantes, en nombres (les entiers normalisés ramenés à 0 … 1 ou -1 … 1). */
 /** Les nombres qu'un accesseur peut annoncer (64 M : bien au-delà d'un modèle de jeu, bien en deçà de la mémoire). */
 const MAX_VALEURS_ACCESSEUR = 64 * 1024 * 1024;
