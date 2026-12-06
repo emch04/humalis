@@ -67,6 +67,8 @@ export type NoeudTableau = { colonnes: ColonneTableau[]; valeurs: Valeur[]; lign
   | { op: 'remplir'; source: NoeudTableau; colonne: string }
   | { op: 'statistiques'; source: NoeudTableau; mesurees: string[] }
   | { op: 'croise'; source: NoeudTableau; lignes: CalculLigne; entetes: CalculLigne; calcul: CalculLigne }
+  /** « requete sql : » : le SQL (ses valeurs en ?{n}) et les tableaux du programme qu'il nomme. DuckDB seulement. */
+  | { op: 'sql'; requete: string; tables: { nom: string; noeud: NoeudTableau }[] }
 );
 
 /** Une lecture d'un tableau qui rend autre chose qu'un tableau. */
@@ -177,6 +179,12 @@ export class ConstructeurTableaux {
       }
       case 'enTableau':
         return { ...base, op: 'liste', liste: this.valeur(e.source) };
+      case 'sql': {
+        for (const p of e.parametres ?? []) valeurs.push(this.valeur(p));
+        const requete = e.source.type === 'Chaine' ? e.source.parties.map((p) => p.valeur).join('') : '';
+        const tables = (e.tables ?? []).map((t) => ({ nom: (t as Extract<Expression, { type: 'Reference' }>).nom, noeud: this.source(t) }));
+        return { ...base, op: 'sql', requete, tables };
+      }
       case 'colonnes':
       case 'sansColonnes':
         return { ...base, op: 'colonnes', source: this.source(e.source) };

@@ -6349,6 +6349,30 @@ East;Team B
 - `en reliant ventes.region avec regions.code` (linking … with …) joins two columns with different names.
 - Two tables that share another column name are refused: rename one of them first.
 
+What the phrases cannot say yet is written in DuckDB SQL, under `requete sql :` (SQL query): the program's tables are
+visible by their name, and `{seuil}` becomes a parameter, never pasted into the text. The compiler does not read the
+SQL: a type gives the columns of the result.
+
+```humalis
+type bilan :
+    region : texte
+    chiffre : nombre
+
+programme :
+    variable ventes = lire tableau "sales.csv"
+    variable seuil = 5
+    variable gros (tableau de bilan) = requete sql :
+        SELECT region, sum(quantite * prix) AS chiffre
+        FROM ventes
+        WHERE prix > {seuil}
+        GROUP BY region
+        ORDER BY chiffre DESC
+    afficher gros
+```
+
+A single reading query (`SELECT`, `WITH` or `FROM`): no `INSTALL`, no `ATTACH`, no second query. A value between
+quotes (`'{ville}'`) is refused, since it would be pasted into the text. SQL needs DuckDB.
+
 Text is sorted in French order, and a sort keeps the previous order for equal values. Tables are read in a
 program for now (`--cible programme` and `humalis lancer`); the other targets refuse them, with their line.
 `HUMALIS_DONNEES=repli` forces the calculation without DuckDB.

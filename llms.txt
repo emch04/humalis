@@ -2014,6 +2014,13 @@ serveur "boutique" :
 - HUM-1772 Des lignes voisines lues hors d’une colonne calculée : lit les lignes voisines
 - HUM-1773 Un cumul de textes : se calcule sur des nombres ; ici
 - HUM-1774 Une moyenne glissante sur zéro ligne : un nombre entier de lignes, au moins 1
+- HUM-1775 Une requête SQL vide : une requête SQL s’écrit sous
+- HUM-1776 Une valeur du programme entre apostrophes dans le SQL : entre apostrophes serait collée
+- HUM-1777 Une accolade non fermée dans le SQL : n’est pas fermée
+- HUM-1778 Deux requêtes SQL dans un bloc : une seule requête
+- HUM-1779 Une requête SQL qui ne lit pas : elle commence par SELECT, WITH ou FROM
+- HUM-1780 Une valeur de requête SQL qui n’est pas simple : une valeur passée à une requête SQL
+- HUM-1781 Une requête SQL sans type pour son résultat : le compilateur ne lit pas le SQL
 - HUM-1770 Deux tableaux qui partagent une autre colonne : les deux tableaux ont une colonne
 - HUM-1130 Une boucle sur la carte qui écrit ailleurs que dans sa case : n'écrit que dans la case de son tour
 - HUM-1131 Une boucle sur la carte qui change une variable d’avant elle : ne change pas une variable d'avant la boucle

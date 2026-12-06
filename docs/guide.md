@@ -6353,6 +6353,30 @@ Est;Équipe B
 - `en reliant ventes.region avec regions.code` relie deux colonnes de noms différents.
 - Deux tableaux qui ont une autre colonne du même nom sont refusés : on renomme d'abord l'une d'elles.
 
+Ce que les phrases ne disent pas encore s'écrit en SQL de DuckDB, sous `requete sql :` : les tableaux du programme
+y sont visibles par leur nom, et `{seuil}` devient un paramètre, jamais collé dans le texte. Le compilateur ne lit
+pas le SQL : un type donne les colonnes du résultat.
+
+```humalis
+type bilan :
+    region : texte
+    chiffre : nombre
+
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable seuil = 5
+    variable gros (tableau de bilan) = requete sql :
+        SELECT region, sum(quantite * prix) AS chiffre
+        FROM ventes
+        WHERE prix > {seuil}
+        GROUP BY region
+        ORDER BY chiffre DESC
+    afficher gros
+```
+
+Une seule requête de lecture (`SELECT`, `WITH` ou `FROM`) : ni `INSTALL`, ni `ATTACH`, ni deux requêtes. Une
+valeur entre apostrophes (`'{ville}'`) est refusée, puisqu'elle serait collée dans le texte. Le SQL demande DuckDB.
+
 Les textes se trient dans l'ordre français, et un tri à égalité garde l'ordre d'avant. Les tableaux se lisent
 pour l'instant dans un programme (`--cible programme` et `humalis lancer`) ; les autres cibles les
 refusent, avec leur ligne. `HUMALIS_DONNEES=repli` force le calcul sans DuckDB.

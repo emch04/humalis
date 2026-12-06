@@ -251,3 +251,76 @@ describe('l’exemple de la zone (exemples/donnees/ventes.humalis)', () => {
     expect(egaux(duckdb.fideles, repli.fideles)).toBe(true);
   }, 60_000);
 });
+
+describe('« requete sql : », la porte de sortie vers DuckDB', () => {
+  const SQL = `type bilan_region :
+    region : texte
+    chiffre : nombre
+    combien : nombre entier
+
+programme :
+    variable ventes = lire tableau "ventes.csv"
+    variable seuil = 100
+    variable piege = "Nord' OR 1=1 --"
+    variable en_sql (tableau de bilan_region) = requete sql :
+        -- le même calcul que le résumé ci-dessous
+        SELECT region, sum(quantite * prix) AS chiffre, count(*) AS combien
+        FROM ventes
+        WHERE prix > {seuil}
+        GROUP BY region
+        ORDER BY chiffre DESC
+    variable en_phrases = resume de ventes dont prix est superieur a seuil :
+        calcul chiffre = somme de quantite * prix
+        calcul combien = nombre de ventes
+        regroupe par region
+    ecrire en_sql dans le fichier "r1.json"
+    ecrire trier en_phrases par chiffre decroissant dans le fichier "r2.json"
+    variable injection (tableau de bilan_region) = requete sql :
+        SELECT region, 0.0 AS chiffre, count(*) AS combien FROM ventes WHERE region = {piege} GROUP BY region
+    afficher nombre de injection
+`;
+
+  const lancerSql = (moteur: 'repli' | 'duckdb') => {
+    const parent = dossierDEssai('tableaux-sql');
+    mkdirSync(parent, { recursive: true });
+    const dossier = mkdtempSync(join(parent, `${moteur}-`));
+    try {
+      cpSync(join(DONNEES, 'jeu', 'ventes.csv'), join(dossier, 'ventes.csv'));
+      writeFileSync(join(dossier, 'sql.humalis'), SQL);
+      const r = compilerDansLeDossier(dossier, 'sql.humalis');
+      expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+      writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'sql', source: 'sql.humalis' }).get('programme.mjs')!);
+      const env = { ...process.env, ...(moteur === 'repli' ? { HUMALIS_DONNEES: 'repli' } : { HUMALIS_DONNEES: '', HUMALIS_DUCKDB: DUCKDB }) };
+      const lance = spawnSync(process.execPath, ['programme.mjs'], { cwd: dossier, encoding: 'utf8', env });
+      const lire = (f: string) => (existsSync(join(dossier, f)) ? JSON.parse(readFileSync(join(dossier, f), 'utf8')) : undefined);
+      return { lance, sql: lire('r1.json'), phrases: lire('r2.json') };
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  };
+
+  it.skipIf(!DUCKDB)('rend le résultat des phrases, et une valeur liée ne s’injecte pas', () => {
+    const { lance, sql, phrases } = lancerSql('duckdb');
+    expect(lance.stderr).toBe('');
+    expect(sql.length).toBe(8);
+    expect(egaux(sql, phrases)).toBe(true);
+    // « Nord' OR 1=1 -- » est une valeur comparée telle quelle : aucune région ne s'appelle ainsi.
+    expect(lance.stdout.trim()).toBe('0');
+  }, 60_000);
+
+  it('sans DuckDB, dit qu’il le faut, avec la ligne', () => {
+    const { lance } = lancerSql('repli');
+    expect(lance.status).toBe(1);
+    expect(lance.stderr).toMatch(/« requete sql » demande DuckDB \(ligne 10\)/);
+  }, 60_000);
+
+  it('refuse à la compilation ce qui n’est pas une seule requête de lecture, ou une valeur collée dans le texte', () => {
+    const avecSql = (...lignes: string[]) => avecType(['    variable b (tableau de vente) = requete sql :', ...lignes.map((l) => '        ' + l), '    afficher b', ''].join('\n'));
+    expect(erreurs(avecSql('SELECT * FROM ventes'))).toEqual([]);
+    expect(erreurs(avecSql('INSTALL httpfs'))[0]).toMatch(/commence par SELECT, WITH ou FROM \(et non INSTALL\)/);
+    expect(erreurs(avecSql("ATTACH 'autre.db'"))[0]).toMatch(/et non ATTACH/);
+    expect(erreurs(avecSql('SELECT * FROM ventes; DROP TABLE ventes'))[0]).toMatch(/une seule requête/);
+    expect(erreurs(avecSql("SELECT * FROM ventes WHERE region = '{r}'"))[0]).toMatch(/entre apostrophes serait collée/);
+    expect(erreurs(avecType('    variable b = requete sql :\n        SELECT * FROM ventes\n    afficher b\n'))[0]).toMatch(/le compilateur ne lit pas le SQL/);
+  });
+});

@@ -2208,6 +2208,7 @@ class AnalysePage {
       testDansLaLigne: (test, colonnes) => dansLaLigne(colonnes, test.ligne, () => this.comparaison(test)),
       attendu: (expression) => this.tableauxAttendus.get(expression),
       dansUneLigne: () => this.lignesDeTableau > 0,
+      typeDuNom: (nom) => this.portees.chercher(nom)?.type,
       info: this.resultat.tableaux,
     };
   }

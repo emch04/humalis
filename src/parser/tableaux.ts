@@ -17,13 +17,15 @@ import type { Expression } from './ast.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import type { FluxTokens } from './fluxTokens.js';
 import type { Token } from '../lexer/types.js';
-import { analyserExpression, chaqueLigne, commenceUneValeur, estLeMot } from './parser.js';
+import { analyserExpression, chaqueLigne, commenceUneValeur, estLeMot, lireExpressionDuTexte } from './parser.js';
 
 export type OperationTableauNom =
   | 'lire' | 'enTableau' | 'enListe' | 'colonnes' | 'sansColonnes' | 'avecColonnes' | 'renommer' | 'resume' | 'compter'
   | 'joindre' | 'manquants' | 'sansManquants' | 'remplir' | 'statistiques' | 'colonnesDe' | 'croise' | 'debutPeriode'
   /** « cumul de c », « rang par c », « precedent de c », « suivant de c », « moyenne glissante de c sur 7 lignes » : noms = [la sorte]. */
-  | 'fenetre';
+  | 'fenetre'
+  /** « requete sql : » puis le SQL recopié tel quel ; source : le SQL, ses « {…} » devenus ?{n} ; parametres : leurs valeurs. */
+  | 'sql';
 
 /** Un calcul nommé : « avec colonne total = quantite * prix », « calcul chiffre = somme de total » (dans un résumé). */
 export interface CalculNomme {
@@ -52,6 +54,9 @@ export interface OperationTableau {
   calcul?: Expression;
   /** « lire tableau » : les options écrites. */
   options?: { separateur?: string; virguleDecimale?: true; sansEntete?: true };
+  /** « requete sql : » : les valeurs des « {…} » du SQL, dans l'ordre ; `tables` : les tableaux du programme qu'il lit (analyse). */
+  parametres?: Expression[];
+  tables?: Expression[];
   /** « rang par prix decroissant ». */
   decroissant?: true;
   /** « joindre » : interne par défaut ; « en gardant toutes les lignes de a » : gauche ; « en gardant toutes les lignes » : complète. */
@@ -88,6 +93,16 @@ export function analyserValeurTableau(flux: FluxTokens, outils: OutilsTableau): 
     flux.avancer();
     const source = outils.facteurSeul(flux);
     return { type: 'OperationTableau', operation: 'lire', source, options: lireOptions(flux), ligne };
+  }
+
+  // « requete sql : » puis le SQL, recopié tel quel par le lexer : une porte de sortie vers DuckDB.
+  if (estLeMot(token, 'requete') && estLeMot(flux.regarder(1), 'sql') && flux.regarder(2).valeur === ':') {
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    flux.accepter('FIN_LIGNE');
+    const brut = flux.attendre('CODE_BRUT', undefined, 'les lignes de la requête SQL, décalées sous « requete sql : »');
+    return lireSql(brut.valeur, brut.ligne, ligne);
   }
 
   // « en tableau de l », « en liste de t ».
@@ -294,6 +309,64 @@ function lireFenetre(flux: FluxTokens, outils: OutilsTableau): Expression | unde
     }
   }
   return { type: 'OperationTableau', operation: 'fenetre', source, noms: [sorte], ...(cles ? { cles } : {}), ...(lignes ? { autre: lignes } : {}), ...(decroissant ? { decroissant: true as const } : {}), ligne };
+}
+
+/**
+ * Le SQL d'une « requete sql : » : une seule requête de lecture (SELECT, WITH ou FROM). Chaque « {valeur} » hors des
+ * apostrophes devient un paramètre lié ?{n} ; entre apostrophes, il est refusé (il serait collé dans le texte).
+ */
+function lireSql(sql: string, ligneSql: number, ligne: number): Expression {
+  if (!sql.trim()) throw new ErreurSyntaxique('une requête SQL s’écrit sous « requete sql : », sur les lignes décalées qui suivent.', ligne);
+  let sortie = '';
+  const parametres: Expression[] = [];
+  let guillemet: string | undefined;
+  let lisible = '';
+  for (let i = 0; i < sql.length; i++) {
+    const c = sql[i]!;
+    if (guillemet) {
+      sortie += c;
+      lisible += ' ';
+      if (c === guillemet) {
+        if (sql[i + 1] === guillemet) { sortie += sql[++i]; continue; }
+        guillemet = undefined;
+      } else if (c === '{' && guillemet === "'") {
+        throw new ErreurSyntaxique('une valeur « {…} » entre apostrophes serait collée dans le texte SQL : écrivez-la hors des apostrophes, ville = {ville} (elle devient un paramètre).', ligneSql + sql.slice(0, i).split('\n').length - 1);
+      }
+      continue;
+    }
+    if (c === "'" || c === '"') { guillemet = c; sortie += c; lisible += ' '; continue; }
+    if (c === '-' && sql[i + 1] === '-') {
+      const fin = sql.indexOf('\n', i);
+      const reste = fin < 0 ? sql.length : fin;
+      sortie += sql.slice(i, reste);
+      lisible += ' '.repeat(reste - i);
+      i = reste - 1;
+      continue;
+    }
+    if (c === '{') {
+      const fin = sql.indexOf('}', i);
+      if (fin < 0) throw new ErreurSyntaxique('une accolade « { » de la requête SQL n’est pas fermée.', ligne);
+      const lignePlace = ligneSql + sql.slice(0, i).split('\n').length - 1;
+      parametres.push(lireExpressionDuTexte(sql.slice(i + 1, fin), lignePlace));
+      const marque = `?{${parametres.length - 1}}`;
+      sortie += marque;
+      lisible += ' '.repeat(marque.length);
+      i = fin;
+      continue;
+    }
+    sortie += c;
+    lisible += c;
+  }
+  // Une seule requête, de lecture : ni INSTALL, ni ATTACH, ni SET, ni COPY, ni deux requêtes.
+  const texte = lisible.trim().replace(/;\s*$/, '');
+  if (texte.includes(';')) throw new ErreurSyntaxique('une « requete sql » contient une seule requête : retirez le « ; » du milieu.', ligne);
+  const premier = /^\s*\(?\s*([A-Za-z]+)/.exec(texte)?.[1]?.toUpperCase();
+  if (premier !== 'SELECT' && premier !== 'WITH' && premier !== 'FROM') {
+    throw new ErreurSyntaxique(`une « requete sql » lit des données : elle commence par SELECT, WITH ou FROM${premier ? ` (et non ${premier})` : ''}.`, ligne);
+  }
+  // Les mots du SQL (hors chaînes et commentaires) : l'analyse y reconnaît les tableaux du programme.
+  const noms = [...new Set(texte.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [])];
+  return { type: 'OperationTableau', operation: 'sql', source: { type: 'Chaine', parties: [{ type: 'texte', valeur: sortie.trim().replace(/;\s*$/, '') }], ligne }, parametres, noms, ligne };
 }
 
 function commenceUneValeurOuParenthese(t: Token): boolean {

@@ -142,6 +142,10 @@ export function tableauJs(noeud: NoeudTableau, x: (v: Valeur) => string): string
       );
       break;
   }
+  if (noeud.op === 'sql') {
+    champs.push(`requete: ${chaine(noeud.requete)}`);
+    champs.push(`tables: [${noeud.tables.map((t) => `[${chaine(t.nom)}, ${tableauJs(t.noeud, x)}]`).join(', ')}]`);
+  }
   if ('source' in noeud) champs.push(`source: ${tableauJs(noeud.source, x)}`);
   if (noeud.op === 'joindre') champs.push(`autre: ${tableauJs(noeud.autre, x)}`);
   if (valeurs.length) champs.push(`valeurs: [${valeurs.join(', ')}]`);
@@ -700,6 +704,8 @@ function lignesRepliHumalis(t) {
     case 'croise':
       lignes = croiseRepliHumalis(t, source(), v);
       break;
+    case 'sql':
+      throw new Error('« requete sql » demande DuckDB (ligne ' + d.ligne + '). Installez-le à côté du programme : npm install @duckdb/node-api');
     default:
       throw new Error('opération de tableau inconnue : ' + d.op);
   }
@@ -1031,7 +1037,13 @@ function requeteDuckdbHumalis(t, fin, valeursFin = [], envelopper = (requete) =>
     const entrees = [d.source, d.autre].filter(Boolean).map(nommer);
     let sql = d.sql;
     let locales = d.valeurs ?? [];
-    if (d.op === 'lire') {
+    if (d.op === 'sql') {
+      // Chaque tableau nommé dans le SQL devient une table de ce nom, dans son ordre et sans sa colonne cachée.
+      for (const [nom, table] of d.tables) ctes.push(nomSqlHumalis(nom) + ' AS (SELECT * EXCLUDE (__rang) FROM ' + nommer(table) + ' ORDER BY __rang)');
+      // L'ordre du résultat est celui que donne la requête (son ORDER BY) ; les colonnes, celles du type écrit.
+      const choix = d.colonnes.map((c) => 'CAST(' + nomSqlHumalis(c[0]) + ' AS ' + TYPES_SQL_HUMALIS[c[1]] + ') AS ' + nomSqlHumalis(c[0]));
+      sql = 'SELECT ' + choix.join(', ') + ', __rang FROM (SELECT *, row_number() OVER () AS __rang FROM (' + d.requete + '))';
+    } else if (d.op === 'lire') {
       sql = lectureSqlHumalis(d, String(locales[0]));
       locales = [String(locales[0])];
     } else if (d.op === 'liste') ({ sql, valeurs: locales } = listeSqlHumalis(d));
@@ -1042,7 +1054,7 @@ function requeteDuckdbHumalis(t, fin, valeursFin = [], envelopper = (requete) =>
     const decalage = valeurs.length;
     sql = sql.replace(/\?\{(\d+)\}/g, (_, r) => '$' + (decalage + Number(r) + 1)).replace(/\{([01])\}/g, (_, i) => entrees[Number(i)]);
     valeurs.push(...locales);
-    const nom = 't' + (ctes.length + 1);
+    const nom = '__t' + (ctes.length + 1);
     ctes.push(nom + ' AS (' + sql + ')');
     noms.set(x, nom);
     return nom;

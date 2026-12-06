@@ -5,7 +5,11 @@
  */
 import type { EntreeVocabulaire } from './types.js';
 
-const BASE = `programme :
+const BASE = `type produit :
+    nom : texte
+    prix : nombre
+
+programme :
     variable produits = lire tableau "produits.csv"
 `;
 
@@ -54,6 +58,9 @@ export const ENTREES_TABLEAUX: EntreeVocabulaire[] = [
   entree('cumul', ['rang par', 'precedent', 'suivant', 'moyenne glissante', 'sur lignes', 'dans chaque'], 'valeur', 'OVER (ORDER BY …)',
     '« cumul de c », « rang par c [decroissant] », « precedent de c », « suivant de c » et « moyenne glissante de c sur 7 lignes » lisent les lignes voisines, dans l’ordre du tableau (après un tri) ; « dans chaque g » recommence à chaque groupe. Ils s’emploient dans « avec colonne … = … ».',
     '    variable suivi = (trier produits par nom) avec colonne cumul = cumul de prix et colonne rang = rang par prix decroissant et colonne avant = precedent de prix et colonne apres = suivant de prix et colonne lisse = moyenne glissante de prix sur 3 lignes\n    afficher suivi\n    afficher produits avec colonne par_nom = cumul de prix dans chaque nom\n'),
+  entree('requete sql', [], 'valeur', 'SQL de DuckDB',
+    '« requete sql : » puis du SQL de DuckDB, décalé : une porte de sortie pour ce que les phrases ne disent pas encore. Les tableaux du programme y sont visibles par leur nom ; « {valeur} » devient un paramètre, jamais collé dans le texte. Une seule requête de lecture ; DuckDB seulement ; un type donne les colonnes du résultat.',
+    '    variable seuil = 10\n    variable chers (tableau de produit) = requete sql :\n        SELECT nom, prix FROM produits WHERE prix > {seuil} ORDER BY prix DESC\n    afficher chers\n'),
   entree('debut de mois', ['debut de semaine', 'debut annee'], 'valeur', 'date_trunc',
     '« debut de mois de jour » (et debut de semaine, debut d’annee) : la date du début de la période, pour regrouper par mois ou par semaine.',
     '    variable dates = en tableau de [fiche avec jour "2026-03-14"]\n    afficher dates avec colonne mois = debut de mois de jour et colonne semaine = debut de semaine de jour et colonne annee = debut d\'annee de jour\n'),

@@ -480,6 +480,23 @@ export function analyser(brute: string): Token[] {
       ligne: numLigne + 1,
       colonne: ligne.length + 1,
     });
+
+    // « … = requete sql : » : les lignes décalées qui suivent sont du SQL, recopié tel quel (comme « style : ») ;
+    // ses « {nom} » deviennent des paramètres liés (src/parser/tableaux.ts).
+    if (/\brequ[eê]te\s+sql\s*:\s*$/iu.test(ligne)) {
+      const contenu: string[] = [];
+      while (numLigne + 1 < lignes.length) {
+        const suivante = lignes[numLigne + 1];
+        if (suivante.trim() !== '' && suivante.length - suivante.trimStart().length <= espaces) break;
+        contenu.push(lignes[++numLigne]);
+      }
+      while (contenu.length && contenu[contenu.length - 1].trim() === '') contenu.pop();
+      const marge = Math.min(...contenu.filter((l) => l.trim() !== '').map((l) => l.length - l.trimStart().length));
+      tokens.push(
+        { type: 'CODE_BRUT', valeur: contenu.map((l) => l.slice(Math.min(marge, l.length - l.trimStart().length))).join('\n'), ligne: numLigne - contenu.length + 2, colonne: 1 },
+        { type: 'FIN_LIGNE', valeur: '', ligne: numLigne + 1, colonne: 1 },
+      );
+    }
   }
 
   while (pile.length > 1) {

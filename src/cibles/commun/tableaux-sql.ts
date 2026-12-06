@@ -159,6 +159,7 @@ export function fragmentSql(noeud: NoeudTableau): string | undefined {
     case 'liste':
     case 'source':
     case 'croise':
+    case 'sql':
       return undefined;
     case 'filtre':
       return `SELECT * FROM {0} WHERE ${testSql(noeud.test, noeud.ligne)}`;

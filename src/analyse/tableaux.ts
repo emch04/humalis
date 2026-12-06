@@ -69,6 +69,8 @@ export interface HoteTableaux {
   typeDansLaLigne(expression: Expression, colonnes: ColonneTableau[]): TypeValeur;
   /** Une condition lue sur chaque ligne. */
   testDansLaLigne(test: Test, colonnes: ColonneTableau[]): void;
+  /** Le type d'une variable visible, sans erreur si elle n'existe pas. */
+  typeDuNom(nom: string): TypeValeur | undefined;
   /** Vrai pendant l'analyse d'une expression lue sur chaque ligne d'un tableau. */
   dansUneLigne(): boolean;
   /** Le type écrit de la case qui reçoit cette valeur (« variable ventes (tableau de vente) = … »). */
@@ -375,6 +377,8 @@ export function analyserOperationTableau(hote: HoteTableaux, e: OperationTableau
       return croise(hote, e);
     case 'fenetre':
       return fenetre(hote, e);
+    case 'sql':
+      return requeteSql(hote, e);
     case 'debutPeriode': {
       if (hote.dansUneLigne()) {
         const date = hote.typeDe(e.source);
@@ -551,6 +555,38 @@ function colonneCalculee(hote: HoteTableaux, calcul: CalculNomme, colonnes: Colo
     return undefined;
   }
   return colonne;
+}
+
+/**
+ * « requete sql : » : le compilateur ne lit pas le SQL ; le type écrit donne les colonnes du résultat, les tableaux du
+ * programme nommés dans le SQL y sont visibles, et chaque « {…} » est une valeur du programme.
+ */
+function requeteSql(hote: HoteTableaux, e: OperationTableau): TypeValeur {
+  for (const p of e.parametres ?? []) {
+    const type = hote.typeDe(p);
+    if (estConnu(type) && type.genre !== 'texte' && type.genre !== 'nombre' && type.genre !== 'booleen') {
+      hote.erreur(`une valeur passée à une requête SQL est un texte, un nombre ou un booléen ; ici, ${decrireType(type)}.`, e.ligne);
+      return INCONNU;
+    }
+  }
+  // Les tableaux du programme que le SQL nomme : chacun devient une table de la requête.
+  const tables: Expression[] = [];
+  for (const nom of e.noms ?? []) {
+    const type = hote.typeDuNom(nom);
+    if (type?.genre !== 'tableau') continue;
+    const reference: Expression = { type: 'Reference', nom, ligne: e.ligne };
+    hote.typeDe(reference);
+    if (!schemaSource(hote, reference, type)) continue;
+    tables.push(reference);
+  }
+  e.tables = tables;
+  const attendu = hote.attendu(e);
+  if (attendu?.genre !== 'tableau' || !estConnu(attendu.de)) {
+    hote.erreur('le compilateur ne lit pas le SQL : donnez la forme des lignes du résultat avec un type (variable bilan (tableau de bilan_region) = requete sql :).', e.ligne);
+    return INCONNU;
+  }
+  const colonnes = colonnesDeFiche(attendu.de, (m) => hote.erreur(m, e.ligne));
+  return colonnes ? retenir(hote, e, { colonnes }) : INCONNU;
 }
 
 /** Plus que zéro pendant l'analyse d'une colonne calculée, où les lignes voisines se lisent. */
