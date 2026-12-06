@@ -150,7 +150,8 @@ export function tableauJs(noeud: NoeudTableau, x: (v: Valeur) => string): string
   if (noeud.op === 'joindre') champs.push(`autre: ${tableauJs(noeud.autre, x)}`);
   if (valeurs.length) champs.push(`valeurs: [${valeurs.join(', ')}]`);
   if (sql) champs.push(`sql: ${chaine(sql)}`);
-  return `tableauHumalis({ ${champs.join(', ')} })`;
+  // Un champ par ligne : le plan se relit de haut en bas (les sources imbriquées sont décalées d'un cran).
+  return `tableauHumalis({\n${champs.map((c) => '  ' + c.replace(/\n/g, '\n  ')).join(',\n')},\n})`;
 }
 
 /** Une lecture d'un tableau : « nombre de t », « t.prix », « somme de t.prix », la ligne d'un résumé… */
