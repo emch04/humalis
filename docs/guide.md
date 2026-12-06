@@ -128,9 +128,10 @@ Quand le site te plaît, compile-le vers la cible voulue :
 humalis compile mon-projet.humalis --cible web --sortie mon-projet-web
 ```
 
-Les cibles sont `web`, `statique`, `mobile`, `desktop`, `apple`, `serveur` et `programme` (un
-programme en ligne de commande, voir [la partie 32](#un-programme-en-ligne-de-commande)). Le
-[README](../README.md) explique comment lancer chaque projet produit.
+Les cibles sont `web` (avec `--statique` : un site en HTML, CSS et JavaScript, sans construction),
+`apple`, `android`, `windows`, `linux`, `serveur`, `programme` (un programme en ligne de commande, voir
+[la partie 32](#un-programme-en-ligne-de-commande) ; avec `--natif`, en code machine ; avec `--wasm`, en
+WebAssembly), `carte`, `ros2` et `godot` (un jeu en projet Godot 4.6). Le [README](../README.md) explique comment lancer chaque projet produit.
 
 ---
 
@@ -912,7 +913,7 @@ page "accueil" :
 ```
 
 Le CSS peut aussi venir d'un fichier : `utiliser style "./theme.css"` en haut du
-fichier. Le CSS s'applique au web, au statique et au desktop ; le mobile ne
+fichier. Le CSS s'applique au web, au site statique et à l'application de bureau (`--cible linux`) ; le mobile ne
 traduit que les styles nommés (couleur, fond, taille, position, bordure).
 
 Un formulaire et un fil d'Ariane prennent aussi leur style :
@@ -6634,7 +6635,7 @@ gardé. Pour l'icône de l'application installée, donne aussi un `logo` (un PNG
 de 512 pixels, ou un SVG). La couleur `marque` du bloc `theme` colore sa barre, et
 `couleur fond` son écran d'ouverture.
 
-Sur le desktop, la même `adresse` sert aux mises à jour automatiques :
+Sur l'application de bureau (`--cible linux`), la même `adresse` sert aux mises à jour automatiques :
 l'application installée cherche une nouvelle version dans le dossier
 `mises-a-jour/` de cette adresse. `npm run paquet` y prépare tout (l'installateur
 `.dmg` pour Mac, `.exe` pour Windows, et les fichiers `latest*.yml`) : tu déposes
@@ -6690,7 +6691,7 @@ page "boutique" :
 
 Pour utiliser une bibliothèque JavaScript (Three.js pour la 3D, GSAP…), écris un
 module. Il reçoit l'élément où dessiner et ses propriétés, et rend une fonction
-qui nettoie quand on quitte la page (web et desktop) :
+qui nettoie quand on quitte la page (web et application de bureau) :
 
 ```humalis
 utiliser module "Scene3D" depuis "./modules/Scene3D"
@@ -6922,7 +6923,7 @@ et à ses extensions par un groupe d'applications, que seule une équipe peut ou
 
 #### Sur le bureau (Electron, Linux compris)
 
-Avec `--cible desktop`, qui sert aussi pour Linux :
+Avec `--cible linux` (Electron, qui tourne aussi sur Mac et Windows) :
 
 | Forme | Mac | Windows | Linux |
 |---|---|---|---|
@@ -7097,19 +7098,19 @@ Les autres étapes : `remplir champ "email" avec "…"`, `aller vers "panier"`,
 | `humalis compile <fichier> --cible <cible> --sortie <dossier>` | produit le projet d'une cible |
 | `humalis compile <fichier> --cible programme --sortie <dossier>` | produit un programme en ligne de commande (`programme.mjs`), depuis le bloc `programme :` |
 | `humalis profiler <programme.humalis> [-- <arguments>]` | lance le programme sous le profileur de Node et dit où part le temps, en lignes Humalis |
-| `humalis compile <fichier> --cible c --sortie <dossier>` | le même programme en C (`programme.c`), compilé par le compilateur C de la machine ; `--wasm` : en WebAssembly ; `--sans-construire` : le code seul |
+| `humalis compile <fichier> --cible programme --natif --sortie <dossier>` | le même programme en C (`programme.c`), compilé par le compilateur C de la machine ; `--wasm` au lieu de `--natif` : en WebAssembly ; `--sans-construire` : le code seul |
 | `humalis compile <fichier> --cible serveur --sortie <dossier> --service <nom>` | dans un projet en services, ne produit que ce service |
 | `humalis verifier <fichier>` | affiche les erreurs et les avertissements |
 | `humalis verifier <fichier> --exigeant` | traite les avertissements d'accessibilité, de traduction et de publication comme des erreurs (avant une mise en ligne) |
-| `humalis verifier <fichier> --cible statique` | dit aussi ce que cette cible refuserait ou ignorerait, sans rien écrire |
+| `humalis verifier <fichier> --cible web --statique` | dit aussi ce que cette cible refuserait ou ignorerait, sans rien écrire |
 | `humalis verifier <fichier> --json` | les mêmes messages en JSON, avec un code stable, pour les agents d'IA |
 | `humalis formater <fichier>` | remet le fichier en forme |
 | `humalis tester` | lance les tests `*.test.humalis` |
 | `humalis packs` | dit si les packs Astratra ont des mises à jour |
 | `humalis editeur --stdio` | le serveur de langage, que ton éditeur lance lui-même (voir « Dans ton éditeur ») |
 
-Pour le web et le statique, `--adresse https://…` donne l'adresse finale du
-site (plan du site, liens de partage). Pour le desktop, Apple, Android et Windows, `--serveur https://…`
+Pour le web (avec ou sans `--statique`), `--adresse https://…` donne l'adresse finale du
+site (plan du site, liens de partage). Pour Linux, Apple, Android et Windows, `--serveur https://…`
 donne l'adresse du serveur que l'application appelle.
 
 `--cible apple` produit un projet Xcode en SwiftUI : une seule application native
@@ -7480,11 +7481,11 @@ Les lignes les plus coûteuses (sans les fonctions Humalis qu'elles appellent) :
   sortie d'erreur.
 ### Le même programme en C
 
-`--cible c` écrit le programme en C lisible, puis le compile avec le compilateur C de la machine
+`--cible programme --natif` écrit le programme en C lisible, puis le compile avec le compilateur C de la machine
 (`cc`, ou celui de la variable `CC`) :
 
 ```sh
-humalis compile mots.humalis --cible c --sortie mots-c
+humalis compile mots.humalis --cible programme --natif --sortie mots-c
 ./mots-c/programme texte.txt
 ```
 
@@ -7502,12 +7503,12 @@ connu (`nombre`, `booleen`, écrit ou déduit des appels), le C l'écrit en `dou
 générique : une fonction comme `fib` calcule aussi vite qu'en C écrit à la main (voir `bancs/c`). Un
 `nombre entier` est vérifié sans virgule, et calcule comme en JavaScript (les mêmes résultats au-delà de 2^53).
 
-`--wasm` produit `programme.wasm` avec [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (son
+`--cible programme --wasm` produit `programme.wasm` avec [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (son
 dossier dans la variable `WASI_SDK_PATH`, sinon `/opt/wasi-sdk`), et `lancer.mjs`, qui le lance
 avec Node, sans autre outil :
 
 ```sh
-humalis compile mots.humalis --cible c --wasm --sortie mots-wasm
+humalis compile mots.humalis --cible programme --wasm --sortie mots-wasm
 node mots-wasm/lancer.mjs texte.txt
 ```
 
@@ -7583,7 +7584,7 @@ Le même fichier donne toutes les cibles. Quand une construction n'existe pas
 sur une cible, le compilateur le dit clairement au lieu de produire quelque
 chose de faux.
 
-| | web | statique | desktop | apple | android | windows |
+| | web | web --statique | linux | apple | android | windows |
 |---|---|---|---|---|---|---|
 | Pages, éléments, styles, thème | oui | oui | oui | oui | oui | oui |
 | Ton propre CSS | oui | oui | oui | en partie (règles d'une classe ; le reste est listé) ; au point près dans une page `dessinee pour`, `@media` et mode sombre compris | en partie (règles d'une classe ; le reste est listé) | en partie (règles d'une classe ; le reste est listé) |
@@ -8100,10 +8101,10 @@ Les lignes qui produisent du code (le corps des événements, des fonctions, des
 
 ### Le programme C dans lldb ou gdb
 
-Le C produit par `--cible c` renvoie à ton fichier : chaque ligne qui vient d’une ligne Humalis porte une directive `#line`, et le reste du code produit est caché au débogueur. `make deboguer` construit `programme-debogue`, sans optimisation et avec les informations de débogage :
+Le C produit par `--cible programme --natif` renvoie à ton fichier : chaque ligne qui vient d’une ligne Humalis porte une directive `#line`, et le reste du code produit est caché au débogueur. `make deboguer` construit `programme-debogue`, sans optimisation et avec les informations de débogage :
 
 ```sh
-humalis compile calcul.humalis --cible c --sortie calcul-c
+humalis compile calcul.humalis --cible programme --natif --sortie calcul-c
 cd calcul-c && make deboguer
 lldb ./programme-debogue
 ```
@@ -8419,7 +8420,7 @@ chaque jeton (la version finale s'ajoutera sans casser les jetons) ; les version
 
 ### Le site et les applications
 
-- Le site (`--cible web` ou `statique`) se dépose chez un hébergeur de fichiers. Son fichier
+- Le site (`--cible web`, avec ou sans `--statique`) se dépose chez un hébergeur de fichiers. Son fichier
   `_headers` porte la politique de contenu : Cloudflare Pages et Netlify le lisent seuls ; ailleurs,
   recopie ses lignes dans les en-têtes de réponse.
 - Les applications Apple, Android et Windows passent par leurs magasins : voir

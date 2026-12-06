@@ -47,8 +47,8 @@ describe('verifier --cible', () => {
       };
       const statique = lancer('--cible', 'statique');
       expect(statique.code).toBe(1);
-      expect(statique.texte).toContain("« revenir » (page « a ») n'est pas encore disponible sur la cible statique");
-      expect(statique.texte).toContain('Le programme ne peut pas être produit pour la cible statique.');
+      expect(statique.texte).toContain("« revenir » (page « a ») n'est pas encore disponible sur un site statique (--cible web --statique)");
+      expect(statique.texte).toContain('Le programme ne peut pas être produit pour la cible web --statique.');
       expect(statique.texte).not.toContain('écrit dans');
       expect(lancer('--cible', 'web').code).toBe(0);
       expect(lancer('--cible', 'apple').code).toBe(0);

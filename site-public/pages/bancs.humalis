@@ -22,7 +22,7 @@ page "bancs" a l'adresse "/bancs" :
             texte "2 ms" en anglais "2 ms" avec style "bench-value"
             texte "Autant que C++ et Rust" en anglais "As fast as C++ and Rust" avec style "bench-others"
     bloc avec style "page-section bancs-lecture" :
-        texte "Deux lignes pour Humalis : « Humalis (C) » est le programme compilé en C (`--cible c`) ; « Humalis » est le même fichier compilé pour Node (`--cible programme`). Les temps sont des médianes, en millisecondes ; « Lignes » compte les lignes du programme." en anglais "Two rows for Humalis: “Humalis (C)” is the program compiled to C (`--cible c`); “Humalis” is the same file compiled for Node (`--cible programme`). Times are medians, in milliseconds; “Lines” counts the program’s lines."
+        texte "Deux lignes pour Humalis : « Humalis (C) » est le programme compilé en C (`--cible programme --natif`) ; « Humalis » est le même fichier compilé pour Node (`--cible programme`). Les temps sont des médianes, en millisecondes ; « Lignes » compte les lignes du programme." en anglais "Two rows for Humalis: “Humalis (C)” is the program compiled to C (`--cible programme --natif`); “Humalis” is the same file compiled for Node (`--cible programme`). Times are medians, in milliseconds; “Lines” counts the program’s lines."
     grille avec colonnes 2 et style "page-section bancs-tableaux" :
         bloc avec style "bancs-tableau" :
             soustitre "spectral-norm (1 000)" sans traduction avec niveau 2

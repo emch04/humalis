@@ -5,6 +5,7 @@
  */
 import type { Diagnostic } from '../analyse/erreurs.js';
 import type { Application } from '../ri/types.js';
+import { nomMontre } from '../outils/cibles.js';
 
 const CIBLES_DES_SALONS = new Set(['web', 'desktop', 'apple', 'android', 'windows', 'serveur']);
 
@@ -15,7 +16,7 @@ export function verifierSalonsPourLaCible(application: Application, cible: strin
   const ligne = serveur?.salons?.[0]?.ligne ?? 1;
   const phrase = `le salon « ${salons.noms[0]} »`;
   if (!CIBLES_DES_SALONS.has(cible)) {
-    return [{ gravite: 'erreur', ligne, message: `${phrase} (le multijoueur) a besoin d'un jeu en direct relié au serveur : il n'est pas produit pour la cible ${cible}. Compilez pour le web, le bureau, Apple, Android ou Windows (et le serveur avec --cible serveur).` }];
+    return [{ gravite: 'erreur', ligne, message: `${phrase} (le multijoueur) a besoin d'un jeu en direct relié au serveur : il n'est pas produit pour la cible ${nomMontre(cible)}. Compilez avec --cible web, linux, apple, android ou windows (et le serveur avec --cible serveur).` }];
   }
   return [];
 }

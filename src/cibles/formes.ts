@@ -66,7 +66,7 @@ export const ECRITES: Record<string, Set<Forme>> = {};
 ECRITES.web = new Set<Forme>(['captureErreur']);
 ECRITES.statique = new Set<Forme>(['captureErreur']);
 
-const NOMS_CIBLES: Record<string, string> = { apple: 'Apple', android: 'Android', windows: 'Windows', desktop: 'bureau (Electron)', web: 'web', serveur: 'serveur' };
+const NOMS_CIBLES: Record<string, string> = { apple: 'Apple', android: 'Android', windows: 'Windows', desktop: 'linux (Electron)', web: 'web', statique: 'web --statique', serveur: 'serveur', programme: 'programme', c: 'programme --natif' };
 
 /** Où chaque forme est écrite dans le programme : une ligne et un nom lisible. */
 function formesDuProgramme(application: Application): { forme: Forme; quoi: string; ligne: number }[] {

@@ -1,5 +1,5 @@
-// Vérifie la cible desktop (étape 6) en vrai, autant que ce conteneur le
-// permet : compile avec --cible desktop, installe chaque projet Electron,
+// Vérifie l'application de bureau (étape 6) en vrai, autant que ce conteneur le
+// permet : compile avec --cible linux, installe chaque projet Electron,
 // le construit (types des pages, types du processus principal, Vite), puis
 // LANCE Electron et le pilote avec Playwright (_electron.launch) :
 //   - la boutique : panier, navigation, menu en français, sécurité ;
@@ -78,7 +78,7 @@ function assurerElectron(dossier) {
 
 function construire(nom, source, options = []) {
   const dossier = join(travail, nom);
-  execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'desktop', '--sortie', dossier, ...options], { stdio: 'inherit' });
+  execFileSync('node', ['dist/cli.js', 'compile', source, '--cible', 'linux', '--sortie', dossier, ...options], { stdio: 'inherit' });
   // npm 11 : npm 10 échoue sur certains arbres de dépendances (« edgesOut »).
   execFileSync('npx', ['-y', 'npm@11', 'install', '--no-audit', '--no-fund'], { cwd: dossier, stdio: 'inherit' });
   const binaire = assurerElectron(dossier);

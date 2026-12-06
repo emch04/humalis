@@ -30,6 +30,7 @@ import { aiguillage, fonctionsEntieres, versionEntiere } from './entiers-rapides
 import { analyserFormes, AUCUNE_FORME, PROGRAMME, type AnalyseFormes, type Forme } from './formes.js';
 import { libelleSecretJournal, SECRET_MASQUE } from '../commun/journal.js';
 import { lieuNote } from '../commun/noter.js';
+import { nomMontre } from '../../outils/cibles.js';
 
 export { chaineC } from './noms.js';
 
@@ -1086,7 +1087,7 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       return this.refuser('les fuseaux horaires demandent un système POSIX : compilez sans --wasm sur un système compatible.');
     }
     if ((this.wasm || carteEnCours) && estGzip(v.operation)) {
-      return this.refuser('gzip demande zlib dans un programme natif : compilez avec --cible c sans --wasm.');
+      return this.refuser('gzip demande zlib dans un programme natif : compilez avec --cible programme --natif, sans --wasm.');
     }
     if (this.wasm && estOperationPersistance(v.operation)) {
       return this.refuser('les parties et succès locaux en C demandent un programme natif : compilez sans --wasm.');
@@ -1597,7 +1598,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       }
       case 'archive': {
         if (this.wasm || carteEnCours) {
-          this.refuser('ZIP demande zlib et des fichiers locaux : compilez avec --cible c sans --wasm.');
+          this.refuser('ZIP demande zlib et des fichiers locaux : compilez avec --cible programme --natif, sans --wasm.');
           return;
         }
         const archive = x(a.archive);
@@ -2592,8 +2593,8 @@ export function verifierBibliothequesHorsC(application: Application, cible: stri
   return application.fonctions
     .filter((f) => f.externe && f.externe.web === undefined)
     .map((f) => f.externe?.fichier
-      ? { gravite: 'erreur' as const, ligne: f.ligne, message: `la fonction « ${f.nom} » vient de « utiliser code c » : compilez avec --cible c ou --cible carte. La cible ${cible} ne sait pas appeler ce fichier C.` }
-      : ({ gravite: 'erreur' as const, ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque C « ${f.externe!.bibliotheque} » (${f.externe!.symbole}) : elle n'existe que dans la cible C. La cible ${cible} ne sait pas appeler du C ; compilez avec --cible c.` }));
+      ? { gravite: 'erreur' as const, ligne: f.ligne, message: `la fonction « ${f.nom} » vient de « utiliser code c » : compilez avec --cible programme --natif ou --cible carte. La cible ${nomMontre(cible)} ne sait pas appeler ce fichier C.` }
+      : ({ gravite: 'erreur' as const, ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque C « ${f.externe!.bibliotheque} » (${f.externe!.symbole}) : elle n'existe que dans un programme natif. La cible ${nomMontre(cible)} ne sait pas appeler du C ; compilez avec --cible programme --natif.` }));
 }
 
 /** Ce que la cible C ne sait pas encore faire : une erreur par endroit, avec sa ligne. Rien n'est écrit s'il y en a. */

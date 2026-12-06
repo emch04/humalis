@@ -42,6 +42,9 @@ const CATEGORIES: Record<Categorie, string> = {
 
 const CIBLES: readonly Cible[] = ['web', 'desktop', 'serveur', 'statique'];
 
+/** Le nom montré de chaque cible, celui de la commande : « web --statique » pour le site statique, « linux » pour Electron. */
+const NOMS_MONTRES: Readonly<Record<string, string>> = { statique: 'web --statique', desktop: 'linux' };
+
 /** Un bout de code en ligne, qui reste lisible même s'il contient une apostrophe inverse ou une barre. */
 const code = (texte: string) => {
   const sur = texte.replace(/\|/g, '\\|');
@@ -59,7 +62,7 @@ export function fiche(entree: EntreeVocabulaire): string {
   if (entree.categorie !== 'liaison') {
     const lignes = CIBLES.map((c) => {
       const t = entree.cibles[c];
-      return `| ${c} | ${t ? code(t.produit) + (t.note ? ` (${t.note.replace(/\|/g, '\\|')})` : '') : '—'} |`;
+      return `| ${NOMS_MONTRES[c] ?? c} | ${t ? code(t.produit) + (t.note ? ` (${t.note.replace(/\|/g, '\\|')})` : '') : '—'} |`;
     });
     parties.push(['| Cible | Code produit |', '|---|---|', ...lignes].join('\n'));
   }

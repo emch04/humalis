@@ -45,7 +45,7 @@ const REFUS_EXPRES = [
     programme: 'exemples/portes-natives/code-c.humalis',
     cibles: ['apple', 'android', 'windows'],
     indice: 'vient de « utiliser code c »',
-    raison: 'un fichier C écrit à la main se compile avec --cible c ou --cible carte',
+    raison: 'un fichier C écrit à la main se compile avec --cible programme --natif ou --cible carte',
   },
   {
     programme: 'exemples/portes-natives/composant-carte.humalis',

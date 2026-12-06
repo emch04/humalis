@@ -1,4 +1,4 @@
-# Le banc de tri, compilé pour Node (--cible programme) et en C (--cible c) : le tri du langage et le tri fusion, avec un bloc
+# Le banc de tri, compilé pour Node (--cible programme) et en C (--cible programme --natif) : le tri du langage et le tri fusion, avec un bloc
 # « programme : » qui lit le fichier binaire du banc (entiers 32 bits, poids faible d'abord, sans en-tête).
 # Usage : programme <standard|fusion|lecture> <fichier>. « lecture » lit et contrôle sans trier : le temps du tri
 # seul est celui de « standard » ou « fusion » moins celui de « lecture ».

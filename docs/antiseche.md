@@ -191,7 +191,7 @@ quand l'utilisateur clique sur "Ouvrir le profil" :
 bouton "E" avec description "Ouvrir le profil"
 ```
 
-### Style qui suit une condition (web, statique, bureau) | Style that follows a condition (web, static, desktop)
+### Style qui suit une condition (web, site statique, linux) | Style that follows a condition (web, static site, linux)
 ```humalis page
 bouton "Payer" avec style "allume" si panier est vide
 ```
@@ -1374,11 +1374,11 @@ programme :
     ajouter "fini" au fichier "journal.txt"
 ```
 
-### Lancer, ou compiler en C et en WebAssembly | Run, or compile to C and WebAssembly
+### Lancer, ou compiler en code machine et en WebAssembly | Run, or compile to machine code and WebAssembly
 ```terminal
 humalis lancer mots.humalis -- texte.txt
-humalis compile mots.humalis --cible c --sortie mots
-humalis compile mots.humalis --cible c --wasm --sortie mots-wasm
+humalis compile mots.humalis --cible programme --natif --sortie mots
+humalis compile mots.humalis --cible programme --wasm --sortie mots-wasm
 ```
 
 ## Les cartes et les robots | Boards and robots | cartes
@@ -1512,9 +1512,11 @@ page "accueil" :
     titre "Boutique"
 ```
 
-### Produire le projet : web, statique, mobile, desktop ou serveur | Build the project: web, statique, mobile, desktop or serveur
+### Produire le projet : web, apple, android, windows, linux, serveur, programme, carte, ros2 ou godot | Build the project: web, apple, android, windows, linux, serveur, programme, carte, ros2 or godot
 ```terminal
 humalis compile mon-projet.humalis --cible web --sortie mon-site
+humalis compile mon-projet.humalis --cible web --statique --sortie mon-site-statique
+humalis compile mon-projet.humalis --cible linux --sortie mon-application
 ```
 
 ### Un programme en ligne de commande | A command-line program

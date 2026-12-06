@@ -121,6 +121,6 @@ describe('fichiers choisis — les autres cibles', () => {
   it('le statique refuse clairement', () => {
     const messages = verifierFichiersPourLaCible(compile(PROFIL), 'statique').map((d) => d.message);
     expect(messages).toHaveLength(1);
-    expect(messages[0]).toContain('ne sont pas encore disponibles sur la cible statique');
+    expect(messages[0]).toContain('ne sont pas encore disponibles sur un site statique (--cible web --statique)');
   });
 });

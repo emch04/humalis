@@ -6,6 +6,7 @@
  */
 import type { Diagnostic } from '../analyse/erreurs.js';
 import type { Application } from '../ri/types.js';
+import { nomMontre } from '../outils/cibles.js';
 
 /** `android` : la construction existe aussi sur la cible Android. */
 /** `windows` : la construction existe aussi sur la cible Windows. */
@@ -70,7 +71,7 @@ export function verifierComposantsSansWeb(application: Application, cible: strin
     .map((c) => ({
       gravite: 'erreur' as const,
       ligne: c.ligne,
-      message: `le composant « ${c.nom} » n'a que des vues natives (Swift, Kotlin ou C#) : ici, --cible ${cible}, il n'a rien pour se dessiner. Écrivez-le en Humalis (« composant "${c.nom}" : »), ou donnez-lui un module JavaScript : « utiliser module "${c.nom}" depuis "./modules/${c.nom}.js" » suivi des mêmes « sur … ».`,
+      message: `le composant « ${c.nom} » n'a que des vues natives (Swift, Kotlin ou C#) : ici, --cible ${nomMontre(cible)}, il n'a rien pour se dessiner. Écrivez-le en Humalis (« composant "${c.nom}" : »), ou donnez-lui un module JavaScript : « utiliser module "${c.nom}" depuis "./modules/${c.nom}.js" » suivi des mêmes « sur … ».`,
     }));
 }
 
@@ -88,7 +89,7 @@ export function verifierAppareilPourLaCible(application: Application, cible: str
     const cibles = ['apple', ...(android ? ['android'] : []), ...(windows ? ['windows'] : []), ...(web ? ['web'] : [])];
     const noms = cibles.map((c) => ({ apple: 'Apple', android: 'Android', windows: 'Windows', web: 'web' })[c]!);
     const liste = (mots: string[]) => (mots.length > 1 ? `${mots.slice(0, -1).join(', ')} ou ${mots.at(-1)}` : mots[0]!);
-    if (ligne !== undefined) diagnostics.push({ gravite: 'erreur', ligne, message: cibles.length > 1 ? `${nom} n'est disponible que sur les cibles ${noms.slice(0, -1).join(', ')} et ${noms.at(-1)} pour l'instant : compilez avec ${liste(cibles.map((c) => `--cible ${c}`))} (ici, --cible ${cible}).` : `${nom} n'est disponible que sur la cible Apple pour l'instant : compilez avec --cible apple (ici, --cible ${cible}).` });
+    if (ligne !== undefined) diagnostics.push({ gravite: 'erreur', ligne, message: cibles.length > 1 ? `${nom} n'est disponible que sur les cibles ${noms.slice(0, -1).join(', ')} et ${noms.at(-1)} pour l'instant : compilez avec ${liste(cibles.map((c) => `--cible ${c}`))} (ici, --cible ${nomMontre(cible)}).` : `${nom} n'est disponible que sur la cible Apple pour l'instant : compilez avec --cible apple (ici, --cible ${nomMontre(cible)}).` });
   }
   if (['desktop', 'statique'].includes(cible)) {
     const lieu = lieux.find((e) => /"type":"connexionApple"/.test(JSON.stringify(e)));

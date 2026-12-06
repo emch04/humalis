@@ -56,23 +56,28 @@ humalis developper
 
 ```sh
 humalis compile mon-projet.humalis --cible web --sortie mon-projet-web
-humalis compile mon-projet.humalis --cible statique --sortie mon-projet-statique
+humalis compile mon-projet.humalis --cible web --statique --sortie mon-projet-statique
 humalis compile mon-projet.humalis --cible apple --sortie mon-projet-apple
 humalis compile mon-projet.humalis --cible android --sortie mon-projet-android
 humalis compile mon-projet.humalis --cible windows --sortie mon-projet-windows
-humalis compile mon-projet.humalis --cible desktop --sortie mon-projet-desktop
+humalis compile mon-projet.humalis --cible linux --sortie mon-projet-linux
 humalis compile mon-projet.humalis --cible serveur --sortie mon-projet-serveur   # si le fichier a un bloc « serveur "…" : »
+humalis compile outil.humalis --cible programme --natif --sortie outil           # si le fichier a un bloc « programme : »
 ```
 
 | Cible | Ce que Humalis produit |
 |---|---|
 | `web` | un site léger, prérendu (une page HTML par adresse) |
-| `statique` | des pages HTML, CSS et JavaScript, sans construction |
-| `serveur` | un serveur Node avec les packs [Astratra](https://github.com/emch04/astratra) (connexion, droits, sessions) |
+| `web --statique` | des pages HTML, CSS et JavaScript, sans construction |
+| `apple` | une application native en SwiftUI (iPhone, iPad et Mac), sans navigateur embarqué |
 | `android` | une application native en Kotlin et Jetpack Compose |
 | `windows` | une application native en C# et WPF (Windows 10 et 11) |
-| `desktop` | une application Electron : la cible Linux |
-| `apple` | une application native en SwiftUI (iPhone, iPad et Mac), sans navigateur embarqué |
+| `linux` | une application Electron (qui tourne aussi sur Mac et Windows) |
+| `serveur` | un serveur Node avec les packs [Astratra](https://github.com/emch04/astratra) (connexion, droits, sessions) |
+| `programme` | un programme en ligne de commande pour Node ; avec `--natif`, en C compilé (code machine) ; avec `--wasm`, en WebAssembly |
+| `carte` | le micrologiciel d'une carte électronique (ESP32, projet ESP-IDF) |
+| `ros2` | un paquet ROS 2 pour un robot |
+| `godot` | un jeu en projet Godot 4.6 (`project.godot`, scène et GDScript) |
 
 Quand une construction n'existe pas encore sur une cible, le compilateur le dit clairement au lieu de produire quelque chose de faux.
 
@@ -90,12 +95,12 @@ npm run build    # le site final, dans dist/
 
 **Statique** : rien à installer. Ouvre `index.html` dans un navigateur, ou déposez le dossier tel quel chez un hébergeur.
 
-**Desktop** : une application Electron, avec un menu en français.
-
 **Apple** : un projet Xcode en SwiftUI, une seule application pour iPhone, iPad et Mac. Ouvrez le fichier `.xcodeproj` dans Xcode, choisissez un appareil, puis lancez. Il faut Xcode 16 ou plus récent.
 
+**Linux** : une application Electron, avec un menu en français.
+
 ```sh
-cd mon-projet-desktop && npm install
+cd mon-projet-linux && npm install
 npm start        # ouvre l'application
 npm run paquet   # l'installateur, dans paquets/ : .dmg sur Mac, .exe sur Windows, AppImage sous Linux
 ```

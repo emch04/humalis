@@ -187,7 +187,7 @@ SOURCES = {
 }
 # Humalis : un seul fichier par banc (humalis/), avec son bloc « programme : » qui lit ses arguments et ses données
 # (le tri lit le fichier binaire avec « lire les octets du fichier »). Il est compilé deux fois : pour Node
-# (--cible programme, la ligne « Humalis ») et en code machine (--cible c, la ligne « Humalis (C) »).
+# (--cible programme, la ligne « Humalis ») et en code machine (--cible programme --natif, la ligne « Humalis (C) »).
 for _banc in ("tri", "fib", "arbres", "spectral", "bonjour"):
     SOURCES[_banc] = {"Humalis": f"humalis/{_banc}.humalis", **SOURCES[_banc], "Humalis (C)": f"humalis/{_banc}.humalis"}
 
@@ -215,9 +215,9 @@ def compiler_tout():
                 compilations = []
                 for _ in range(fois):
                     shutil.rmtree(dossier, ignore_errors=True)
-                    compilations.append(chrono([NODE, HUMALIS, "compile", source, "--cible", "c", "--sortie", dossier]))
+                    compilations.append(chrono([NODE, HUMALIS, "compile", source, "--cible", "programme", "--natif", "--sortie", dossier]))
                 binaire = dossier / "programme"
-                entree.update({"compilation_s": statistics.median(compilations), "produit": f".construit/c-{banc}/programme", "octets_produit": binaire.stat().st_size, "note": "humalis compile --cible c (le C produit, puis cc -O2), sans Node à l'exécution"})
+                entree.update({"compilation_s": statistics.median(compilations), "produit": f".construit/c-{banc}/programme", "octets_produit": binaire.stat().st_size, "note": "humalis compile --cible programme --natif (le C produit, puis cc -O2), sans Node à l'exécution"})
             elif langage == "Rust" and RUSTC:
                 binaire = CONSTRUIT / f"rust-{banc}"
                 entree["compilation_s"] = statistics.median([chrono([RUSTC, "--edition", "2021", "-C", "opt-level=3", "-o", binaire, source]) for _ in range(fois)])

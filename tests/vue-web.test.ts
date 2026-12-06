@@ -117,9 +117,10 @@ describe('vue web — le web', () => {
     expect(code).toContain('.humalis-vue-web-cadre {');
   });
   it('l’événement « change d’adresse » : un avertissement sur les cibles web, pas une erreur', () => {
-    for (const cible of ['web', 'statique', 'desktop'] as const) {
+    // Le nom montré est celui de la commande : « web --statique » pour le site statique, « linux » pour Electron.
+    for (const [cible, montre] of [['web', 'web'], ['statique', 'web --statique'], ['desktop', 'linux']] as const) {
       const diagnostics = verifierVueWebPourLaCible(compile(ABONNEMENT), cible);
-      expect(diagnostics).toEqual([{ gravite: 'avertissement', ligne: 4, message: '« quand la vue web … change d\'adresse » n\'existe pas sur la cible ' + cible + ' : un navigateur ne laisse pas lire l\'adresse d\'un autre site affiché dans un cadre. La vue web s\'affiche, l\'événement n\'arrive jamais.' }]);
+      expect(diagnostics).toEqual([{ gravite: 'avertissement', ligne: 4, message: '« quand la vue web … change d\'adresse » n\'existe pas sur la cible ' + montre + ' : un navigateur ne laisse pas lire l\'adresse d\'un autre site affiché dans un cadre. La vue web s\'affiche, l\'événement n\'arrive jamais.' }]);
     }
     expect(verifierVueWebPourLaCible(compile(ABONNEMENT), 'apple')).toEqual([]);
     expect(verifierVueWebPourLaCible(compile(ABONNEMENT), 'android')).toEqual([]);

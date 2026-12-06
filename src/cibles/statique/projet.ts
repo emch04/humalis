@@ -1,6 +1,6 @@
 import { CARTE_JS } from '../commun/gpu-web.js';
 /**
- * La cible statique (étape 7) :
+ * Le site statique (« --cible web --statique ») :
  * un site en HTML, CSS et JavaScript écrit en clair, sans framework ni
  * construction, qu'on dépose tel quel chez un hébergeur.
  */
@@ -400,7 +400,7 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
     diagnostics.push({
       gravite: 'erreur',
       ligne: c.ligne,
-      message: `le module « ${c.nom} » ne peut pas être utilisé sur la cible statique : un site statique n'est pas construit (ni Vite ni npm), donc le module et ses paquets ne seraient pas emballés, et la page redessine ses éléments sans le garder. Compile pour le web (« --cible web »), ou écris ce bloc en Humalis.`,
+      message: `le module « ${c.nom} » ne peut pas être utilisé sur un site statique (--cible web --statique) : un tel site n'est pas construit (ni Vite ni npm), donc le module et ses paquets ne seraient pas emballés, et la page redessine ses éléments sans le garder. Compile pour le web (« --cible web »), ou écris ce bloc en Humalis.`,
     });
   }
   // « avec deplacement » : pas encore écrit en JavaScript clair pour le site statique.
@@ -417,7 +417,7 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
       diagnostics.push({
         gravite: 'erreur',
         ligne: c.ligne,
-        message: `sur la cible statique, le composant « ${c.nom} » ne peut pas encore avoir ses propres variables ou événements : garde-les dans la page qui l'utilise, ou compile pour le web.`,
+        message: `sur un site statique (--cible web --statique), le composant « ${c.nom} » ne peut pas encore avoir ses propres variables ou événements : garde-les dans la page qui l'utilise, ou compile pour le web.`,
       });
     }
   }

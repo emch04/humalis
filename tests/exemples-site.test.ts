@@ -54,7 +54,8 @@ describe('les applications complètes de la page Exemples', () => {
       const dossier = mkdtempSync(join(tmpdir(), 'humalis-au-dela-'));
       try {
         for (const cible of a.cibles) {
-          const options = cible === 'wasm' ? ['--cible', 'c', '--wasm', '--sans-construire'] : ['--cible', cible, ...(['c', 'carte', 'ros2'].includes(cible) ? ['--sans-construire'] : [])];
+          // Les noms de la commande : « programme --natif » et « programme --wasm » pour le C, « linux » pour Electron.
+          const options = cible === 'wasm' ? ['--cible', 'programme', '--wasm', '--sans-construire'] : cible === 'c' ? ['--cible', 'programme', '--natif', '--sans-construire'] : ['--cible', cible === 'desktop' ? 'linux' : cible, ...(['carte', 'ros2'].includes(cible) ? ['--sans-construire'] : [])];
           const sortie = execFileSync('node', ['dist/cli.js', 'compile', `exemples/${a.chemin}.humalis`, ...options, '--sortie', join(dossier, cible)], { cwd: racine, stdio: 'pipe', encoding: 'utf8' });
           expect(sortie, cible).not.toMatch(/erreur/i);
         }

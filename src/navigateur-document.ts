@@ -31,7 +31,7 @@ export function compilerEnDocument(source: string, options: { nom?: string } = {
     messages = resultat.diagnostics.map((d) => ({ ligne: d.ligne ?? 0, texte: d.message, erreur: d.gravite === 'erreur' }));
     if (!resultat.application || messages.some((m) => m.erreur)) return { document: '', messages };
     // Ce que le site statique refuse (un jeu, un module, un secret…) : les mêmes contrôles que « humalis compile
-    // --cible statique », dits avec leur ligne, au lieu d'un aperçu vide.
+    // --cible web --statique », dits avec leur ligne, au lieu d'un aperçu vide.
     const application = resultat.application;
     const refus = [...verifierAdresseParLangue(application, 'statique'), ...verifierPourLeStatique(application), ...verifierSourcesPourLaCible(application, 'statique'), ...verifierNavigationPourLaCible(application, 'statique'), ...verifierFichiersPourLaCible(application, 'statique')];
     messages = [...messages, ...refus.map((d) => ({ ligne: d.ligne ?? 0, texte: d.message, erreur: d.gravite === 'erreur' }))];

@@ -75,6 +75,7 @@ import { ecrireSiChange, retirerAnciensProduits } from './outils/ecriture.js';
 import { testerProjet } from './outils/tests.js';
 import { CIBLES_MAGASIN, pointsMagasin, type CompilationMagasin } from './outils/magasins.js';
 import { reponseSimple } from './outils/version.js';
+import { lireLaCible, nomMontre } from './outils/cibles.js';
 
 const AIDE = `Utilisation :
   humalis --version
@@ -97,18 +98,19 @@ const AIDE = `Utilisation :
   humalis verifier-magasin <fichier.humalis> --cible apple|android|windows|web
   humalis verifier <fichier.humalis> [--exigeant] [--ri] [--cible <cible>] [--json]
   humalis compile <fichier.humalis> --cible web --sortie <dossier> [--adresse https://…] [--exigeant] [--compresser-textures] [--mesurer]
-  humalis compile <fichier.humalis> --cible desktop --sortie <dossier> [--serveur https://…] [--mesurer]
+  humalis compile <fichier.humalis> --cible web --statique --sortie <dossier> [--adresse https://…]
+  humalis compile <fichier.humalis> --cible web --sortie <dossier> [--lire-serveur https://…]
   humalis compile <fichier.humalis> --cible apple --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--equipe ABCDE12345] [--mesurer]
   humalis compile <fichier.humalis> --cible android --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--empreinte AA:BB:…] [--firebase google-services.json] [--mesurer]
   humalis compile <fichier.humalis> --cible windows --sortie <dossier> [--serveur https://…] [--identifiant dev.exemple.app] [--mesurer]
+  humalis compile <fichier.humalis> --cible linux --sortie <dossier> [--serveur https://…] [--mesurer]
   humalis compile <jeu.humalis> --cible godot --sortie <dossier>
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
-  humalis compile <fichier.humalis> --cible c --sortie <dossier> [--sans-construire] [--wasm]
+  humalis compile <fichier.humalis> --cible programme --natif --sortie <dossier> [--sans-construire]
+  humalis compile <fichier.humalis> --cible programme --wasm --sortie <dossier> [--sans-construire]
   humalis compile <fichier.humalis> --cible carte --sortie <dossier> [--simulee] [--sans-construire] [--version <numéro>]
   humalis compile <fichier.humalis> --cible ros2 --sortie <dossier> [--sans-construire]
-  humalis compile <fichier.humalis> --cible web --sortie <dossier> [--lire-serveur https://…]
-  humalis compile <fichier.humalis> --cible statique --sortie <dossier> [--adresse https://…]
   humalis packs [--verifier <dossier>]
   humalis editeur --stdio
 
@@ -137,11 +139,14 @@ verifier  affiche les erreurs et les avertissements avec leur ligne. Avec
 verifier-magasin vérifie la version, le numéro, l’icône, le poids des médias,
           les permissions et le débogage avant publication, sans écrire de projet.
 compile   produit un projet complet pour la cible choisie : web (un site
-          prérendu, une page HTML par adresse), statique (HTML, CSS,
-          JavaScript, sans construction), apple (SwiftUI natif, iPhone, iPad
-          et Mac), android (Kotlin et Jetpack Compose), windows (C# et WPF
-          natif, Windows 10 et 11), desktop (Electron, la cible Linux),
-          ou serveur (Node + packs Astratra).
+          prérendu, une page HTML par adresse ; avec --statique, HTML, CSS
+          et JavaScript, sans construction), apple (SwiftUI natif, iPhone,
+          iPad et Mac), android (Kotlin et Jetpack Compose), windows (C# et
+          WPF natif, Windows 10 et 11), linux (Electron), serveur (Node +
+          packs Astratra), programme (en ligne de commande : Node ; avec
+          --natif, du C compilé en code machine ; avec --wasm, en
+          WebAssembly), carte (le micrologiciel d'une carte ESP32), ros2
+          (un paquet ROS 2) ou godot (un jeu en projet Godot 4.6).
 packs     compare les packs Astratra du compilateur à leur dernière version
           sur npm. Avec --verifier, dit si un projet déjà produit est en retard.
 editeur   le serveur de langage Humalis (LSP), sur l'entrée et la sortie
@@ -389,6 +394,8 @@ async function verifierMagasin(arguments_: string[]): Promise<number> {
  * (ce qu'elle refuse, ce qu'elle ignore), sans rien écrire. Le projet est produit en mémoire, puis oublié.
  */
 async function verifierPourUneCible(chemin: string, cible: string, arguments_: string[]): Promise<number> {
+  const lecture = lireLaCible(arguments_);
+  const montre = 'erreur' in lecture ? cible : nomMontre(lecture.cible, { wasm: arguments_.includes('--wasm') });
   const dire = console.error;
   const lignes: string[] = [];
   aBlanc = true;
@@ -404,14 +411,13 @@ async function verifierPourUneCible(chemin: string, cible: string, arguments_: s
   // Ce qui ne se dit qu'après une écriture n'a pas sa place dans une vérification.
   const utiles = lignes.filter((l) => !/ écrit(e|s|es)? dans « |^Pour l[ae] (lancer|construire)|^Pour le |^Les requêtes vers le serveur partent|rien n'a été écrit|^Les dépendances ont changé/.test(l.trim()) && l.trim() !== '');
   for (const ligne of utiles) dire(ligne);
-  if (code === 0) dire(utiles.length === 0 ? `Aucune erreur pour la cible ${cible}.` : `Aucune erreur pour la cible ${cible} (voir ce qui précède).`);
-  else if (code === 1) dire(`\nLe programme ne peut pas être produit pour la cible ${cible}.`);
+  if (code === 0) dire(utiles.length === 0 ? `Aucune erreur pour la cible ${montre}.` : `Aucune erreur pour la cible ${montre} (voir ce qui précède).`);
+  else if (code === 1) dire(`\nLe programme ne peut pas être produit pour la cible ${montre}.`);
   return code;
 }
 
 function compile(arguments_: string[]): number | Promise<number> {
   const [chemin] = arguments_;
-  const cible = option(arguments_, 'cible');
   if (option(arguments_, 'composants') !== undefined) {
     console.error('L\'option --composants n\'existe plus : Humalis ne produit plus de pages à déposer dans un autre projet. Écrivez --sortie <dossier> pour produire le site complet.');
     return 2;
@@ -421,19 +427,14 @@ function compile(arguments_: string[]): number | Promise<number> {
     console.error(AIDE);
     return 2;
   }
-  if (cible === 'mobile') {
-    // L'ancienne cible Expo : les applications iPhone et Android sont produites en natif.
-    console.error('La cible « mobile » (Expo) a été retirée : compilez avec --cible apple pour iPhone, iPad et Mac, et --cible android pour Android.');
+  // « --cible web --statique », « --cible linux », « --cible programme --natif » (et les anciens noms statique, desktop,
+  // c, acceptés pour toujours) : traduits ici en nom interne ; la suite ne connaît que lui.
+  const lecture = lireLaCible(arguments_);
+  if ('erreur' in lecture) {
+    console.error(lecture.erreur);
     return 2;
   }
-  if (cible !== 'web' && cible !== 'desktop' && cible !== 'apple' && cible !== 'android' && cible !== 'windows' && cible !== 'serveur' && cible !== 'statique' && cible !== 'programme' && cible !== 'c' && cible !== 'carte' && cible !== 'ros2' && cible !== 'godot') {
-    console.error(
-      cible === undefined
-        ? 'Précisez la cible avec --cible web, --cible desktop, --cible apple, --cible android, --cible windows, --cible serveur, --cible statique, --cible programme, --cible c, --cible carte ou --cible godot.'
-        : `La cible « ${cible} » n'existe pas encore. Cibles disponibles : web, statique, apple, android, windows, desktop, serveur, programme, c, carte, godot.`,
-    );
-    return 2;
-  }
+  const { cible } = lecture;
 
   if ((cible === 'web' || cible === 'desktop') && !moteurAccepte(option(arguments_, 'moteur'), moteurDuProjet(chemin))) return 2;
 
@@ -465,7 +466,7 @@ function compile(arguments_: string[]): number | Promise<number> {
     direCommande('Avertissement : ' + message, 'avertissement', message);
   }
   if (programme.includes('"direct":true') && cible === 'statique') {
-    const message = `« en direct » n'a pas d'effet sur la cible ${cible} : ici, la liste est lue une fois.`;
+    const message = `« en direct » n'a pas d'effet sur un site statique (--cible ${nomMontre(cible)}) : ici, la liste est lue une fois.`;
     direCommande('Avertissement : ' + message, 'avertissement', message);
   }
 
@@ -1684,7 +1685,7 @@ function optionsMiseAJour(fichiers: Map<string, string>): string[] {
 }
 
 /**
- * « --cible c » : le bloc « programme : », en un programme C (programme.c et l'exécution humalis.c), puis compilé par
+ * « --cible programme --natif » : le bloc « programme : », en un programme C (programme.c et l'exécution humalis.c), puis compilé par
  * le compilateur C de la machine (cc, ou celui de la variable CC) ; « --sans-construire » n'écrit que le code.
  */
 function compileC(application: Application, chemin: string, sortie: string, sansConstruire: boolean, wasm: boolean): number {

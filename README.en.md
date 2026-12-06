@@ -56,12 +56,13 @@ humalis developper
 
 ```sh
 humalis compile my-project.humalis --cible web --sortie my-project-web
-humalis compile my-project.humalis --cible statique --sortie my-project-static
+humalis compile my-project.humalis --cible web --statique --sortie my-project-static
 humalis compile my-project.humalis --cible apple --sortie my-project-apple
 humalis compile my-project.humalis --cible android --sortie my-project-android
 humalis compile my-project.humalis --cible windows --sortie my-project-windows
-humalis compile my-project.humalis --cible desktop --sortie my-project-desktop
+humalis compile my-project.humalis --cible linux --sortie my-project-linux
 humalis compile my-project.humalis --cible serveur --sortie my-project-server   # if the file has a « serveur "…" : » block
+humalis compile tool.humalis --cible programme --natif --sortie tool             # if the file has a « programme : » block
 ```
 
 `--cible` is the target, `--sortie` the output folder.
@@ -69,12 +70,16 @@ humalis compile my-project.humalis --cible serveur --sortie my-project-server   
 | Target | What Humalis produces |
 |---|---|
 | `web` | a light site, prerendered (one HTML page per address) |
-| `statique` | static HTML, CSS and JavaScript pages, no build step |
-| `serveur` | a Node server with the [Astratra](https://github.com/emch04/astratra) packs (login, permissions, sessions) |
+| `web --statique` | static HTML, CSS and JavaScript pages, no build step |
+| `apple` | a native SwiftUI app (iPhone, iPad and Mac), with no embedded browser |
 | `android` | a native Kotlin and Jetpack Compose app |
 | `windows` | a native C# and WPF app (Windows 10 and 11) |
-| `desktop` | an Electron app: the Linux target |
-| `apple` | a native SwiftUI app (iPhone, iPad and Mac), with no embedded browser |
+| `linux` | an Electron app (which also runs on Mac and Windows) |
+| `serveur` | a Node server with the [Astratra](https://github.com/emch04/astratra) packs (login, permissions, sessions) |
+| `programme` | a command-line program for Node; with `--natif`, compiled C (machine code); with `--wasm`, WebAssembly |
+| `carte` | the firmware of an electronic board (ESP32, ESP-IDF project) |
+| `ros2` | a ROS 2 package for a robot |
+| `godot` | a game as a Godot 4.6 project (`project.godot`, scene and GDScript) |
 
 When a construct does not exist yet on a target, the compiler says so clearly instead of producing something wrong.
 
@@ -92,12 +97,12 @@ npm run build    # the final site, in dist/
 
 **Static**: nothing to install. Open `index.html` in a browser, or upload the folder as it is to a host.
 
-**Desktop**: an Electron app, with a French menu.
-
 **Apple**: an Xcode project in SwiftUI, a single app for iPhone, iPad and Mac. Open the `.xcodeproj` file in Xcode, pick a device, then run. Xcode 16 or later is required.
 
+**Linux**: an Electron app, with a French menu.
+
 ```sh
-cd my-project-desktop && npm install
+cd my-project-linux && npm install
 npm start        # opens the app
 npm run paquet   # the installer, in paquets/: .dmg on Mac, .exe on Windows, AppImage on Linux
 ```

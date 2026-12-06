@@ -606,7 +606,7 @@ describe.skipIf(!ccPresent)('« utiliser bibliotheque » : appeler une fonction 
   it('les autres cibles la refusent, avec sa ligne', async () => {
     const { verifierPourLeProgramme } = await import('../src/cibles/programme/projet.js');
     const r = compiler(programme(...BIBLIOTHEQUES, 'programme :', '>afficher racine_cubique(27)'));
-    expect(verifierPourLeProgramme(r.application!).map((d) => `${d.ligne} ${d.message}`)[0]).toBe('2 la fonction « racine_cubique » vient de la bibliothèque C « m » (cbrt) : elle n\'existe que dans la cible C. Compilez avec --cible c.');
+    expect(verifierPourLeProgramme(r.application!).map((d) => `${d.ligne} ${d.message}`)[0]).toBe('2 la fonction « racine_cubique » vient de la bibliothèque C « m » (cbrt) : elle n\'existe que dans un programme natif. Compilez avec --cible programme --natif.');
   });
 
   it('la phrase est vérifiée : les types, « depuis », le nom C', () => {
@@ -650,8 +650,11 @@ describe.skipIf(!ccPresent)('la commande « humalis compile --cible c »', () =>
       expect(fini.status).toBe(0);
       expect(readdirSync(join(dossier, 'sortie')).filter((n) => !n.startsWith('.')).sort()).toEqual(['LISEZMOI.md', 'Makefile', 'humalis.c', 'humalis.h', 'programme', 'programme.c']);
       expect(spawnSync(join(dossier, 'sortie', 'programme'), ['monde'], { encoding: 'utf8' }).stdout).toBe('Bonjour, monde\n');
+      // L'ancien nom « c » reste accepté ; le message donne le nom de la commande, « programme --natif ».
       const refuse = spawnSync(process.execPath, [cli, 'verifier', 'bonjour.humalis', '--cible', 'c'], { cwd: dossier, encoding: 'utf8' });
-      expect(refuse.stderr).toContain('Aucune erreur pour la cible c.');
+      expect(refuse.stderr).toContain('Aucune erreur pour la cible programme --natif.');
+      const nouveau = spawnSync(process.execPath, [cli, 'verifier', 'bonjour.humalis', '--cible', 'programme', '--natif'], { cwd: dossier, encoding: 'utf8' });
+      expect(nouveau.stderr).toBe(refuse.stderr);
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }

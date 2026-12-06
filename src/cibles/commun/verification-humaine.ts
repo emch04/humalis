@@ -14,6 +14,7 @@
  */
 import type { Application } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
+import { nomMontre } from '../../outils/cibles.js';
 
 /** Le fournisseur choisi au déploiement : son script, sa clé publique, et les autres origines de scripts qu'il charge. */
 export interface ReglageVerification {
@@ -103,7 +104,7 @@ export function verifierVerificationHumaine(application: Application, cible: str
   const raison = cible === 'desktop'
     ? 'le fournisseur vérifie le nom du site, et une application de bureau n’en a pas'
     : 'une application ne passe pas par le contrôle anti-robots d’un site ; l’attestation de l’appareil n’est pas encore disponible';
-  return lignes.map((ligne) => ({ gravite: 'erreur' as const, ligne, message: `« verification humaine » n’existe pas sur la cible ${cible} : ${raison}.` }));
+  return lignes.map((ligne) => ({ gravite: 'erreur' as const, ligne, message: `« verification humaine » n’existe pas sur la cible ${nomMontre(cible)} : ${raison}.` }));
 }
 
 /**

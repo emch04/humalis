@@ -30,7 +30,7 @@ page "accueil" :
 
 L'extension connaît le langage de Humalis 4.0.0, y compris les constructions les plus récentes :
 
-- **Les programmes :** `programme :`, `arguments`, `lire le fichier … dans …`, `ecrire … dans le fichier …`, `quitter avec le code …`, les options de la ligne de commande, et `--cible programme` ou `--cible c` (code machine, ou WebAssembly avec `--wasm`).
+- **Les programmes :** `programme :`, `arguments`, `lire le fichier … dans …`, `ecrire … dans le fichier …`, `quitter avec le code …`, les options de la ligne de commande, et `--cible programme` (Node, code machine avec `--natif`, ou WebAssembly avec `--wasm`).
 - **Les types :** `type compte :` et ses champs, ses méthodes (`mien.deposer(5)`), les rôles (`role affichable :`), les tuples, `(client ou rien)`, `(nombre entier)`, les décimaux exacts et les unités (`100 metres`, `{v en kilometres par heure}`).
 - **Les jeux :** `scene "terrain" de 800 par 600 :`, `a chaque image :`, `scene 3d`, `rendu realiste`, la physique, le son 3D, `salon "circuit" jusqu'a 4 joueurs`, et `sur la carte graphique`.
 - **Les cartes électroniques :** `branchements :`, `micrologiciel pour "esp32-s3" :`, les tâches en temps réel, `quand bouton descend :`, les bus et leurs pilotes, et `--cible carte`.

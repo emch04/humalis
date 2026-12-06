@@ -27,6 +27,6 @@ export function refusDesEnvoisAuServeur(application: Application, cible: 'Androi
   return envoisAuServeurDuProjet(application).map(({ ligne, ecrit }) => ({
     gravite: 'erreur',
     ligne,
-    message: `l’envoi d’un fichier vers le serveur du projet (${ecrit}) n’est pas encore disponible sur la cible ${cible} : compilez pour le web ou le bureau, ou essayez-le avec humalis lancer.`,
+    message: `l’envoi d’un fichier vers le serveur du projet (${ecrit}) n’est pas encore disponible sur la cible ${cible} : compilez avec --cible web ou --cible linux, ou essayez-le avec humalis lancer.`,
   }));
 }

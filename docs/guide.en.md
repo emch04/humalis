@@ -137,9 +137,10 @@ When you like the site, compile it to the target you want:
 humalis compile my-project.humalis --cible web --sortie my-project-web
 ```
 
-The targets (`--cible`) are `web`, `statique` (static), `mobile`, `desktop`,
-`apple` and `serveur` (server); `--sortie` is the output folder. The
-[README](../README.en.md) explains how to run each generated project.
+The targets (`--cible`) are `web` (with `--statique`: a static site in HTML, CSS and JavaScript, with no
+build), `apple`, `android`, `windows`, `linux`, `serveur` (server), `programme` (a command-line program;
+with `--natif`, in machine code; with `--wasm`, in WebAssembly), `carte` (an electronic board), `ros2` and `godot` (a game as a Godot 4.6 project);
+`--sortie` is the output folder. The [README](../README.en.md) explains how to run each generated project.
 
 ---
 
@@ -6913,7 +6914,7 @@ which only a team can open.
 
 #### On the desktop (Electron, Linux included)
 
-With `--cible desktop`, which is also the Linux target:
+With `--cible linux` (Electron, which also runs on Mac and Windows):
 
 | Form | Mac | Windows | Linux |
 |---|---|---|---|
@@ -7086,20 +7087,20 @@ texte "…" est absent` (a text is not shown).
 | `humalis lancer <file>` | runs a file right away, in memory, with all its services, installing nothing |
 | `humalis compile <file> --cible programme --sortie <folder>` | builds a command-line program (`programme.mjs`) from the `programme :` block |
 | `humalis profiler <program.humalis> [-- <arguments>]` | runs the program under Node's profiler and says where the time goes, in Humalis lines |
-| `humalis compile <file> --cible c --sortie <folder>` | the same program in C (`programme.c`), compiled by the machine's C compiler; `--wasm`: in WebAssembly; `--sans-construire`: the code only |
+| `humalis compile <file> --cible programme --natif --sortie <folder>` | the same program in C (`programme.c`), compiled by the machine's C compiler; `--wasm` instead of `--natif`: in WebAssembly; `--sans-construire`: the code only |
 | `humalis compile <file> --cible <target> --sortie <folder>` | generates a target's project |
 | `humalis compile <file> --cible serveur --sortie <folder> --service <name>` | in a project in services, produces only that service |
 | `humalis verifier <file>` | shows errors and warnings |
 | `humalis verifier <file> --exigeant` | treats accessibility, translation and publication warnings as errors (before going live) |
-| `humalis verifier <file> --cible statique` | also says what this target would refuse or ignore, without writing anything |
+| `humalis verifier <file> --cible web --statique` | also says what this target would refuse or ignore, without writing anything |
 | `humalis verifier <file> --json` | the same messages as JSON, with a stable code, for AI agents |
 | `humalis formater <file>` | reformats the file |
 | `humalis tester` | runs the `*.test.humalis` tests |
 | `humalis packs` | says whether the Astratra packs have updates |
 | `humalis editeur --stdio` | the language server, which your editor starts by itself (see "In your editor") |
 
-For web and static, `--adresse https://…` gives the site's final address
-(sitemap, share links). For desktop, Apple, Android and Windows, `--serveur https://…` gives the address
+For the web (with or without `--statique`), `--adresse https://…` gives the site's final address
+(sitemap, share links). For Linux, Apple, Android and Windows, `--serveur https://…` gives the address
 of the server the application calls.
 
 `--cible apple` generates an Xcode project in SwiftUI: a single native application
@@ -7467,11 +7468,11 @@ Les lignes les plus coûteuses (sans les fonctions Humalis qu'elles appellent) :
   is measured; its output shows as is, the profile comes after, on the error output.
 ### The same program in C
 
-`--cible c` writes the program as readable C, then compiles it with the machine's C compiler
+`--cible programme --natif` writes the program as readable C, then compiles it with the machine's C compiler
 (`cc`, or the one in the `CC` variable):
 
 ```sh
-humalis compile words.humalis --cible c --sortie words-c
+humalis compile words.humalis --cible programme --natif --sortie words-c
 ./words-c/programme text.txt
 ```
 
@@ -7488,12 +7489,12 @@ calls), the C writes it as a `double` or a `bool`, with no generic value: a func
 hand-written C (see `bancs/c`). A `nombre entier` is checked to have no decimal part, and computes like in
 JavaScript (the same results beyond 2^53).
 
-`--wasm` builds `programme.wasm` with [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (its
+`--cible programme --wasm` builds `programme.wasm` with [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (its
 folder in the `WASI_SDK_PATH` variable, otherwise `/opt/wasi-sdk`), and `lancer.mjs`, which runs it
 with Node, with no other tool:
 
 ```sh
-humalis compile words.humalis --cible c --wasm --sortie words-wasm
+humalis compile words.humalis --cible programme --wasm --sortie words-wasm
 node words-wasm/lancer.mjs text.txt
 ```
 
@@ -7568,7 +7569,7 @@ itself).
 The same file produces every target. When a construct does not exist on a
 target, the compiler says so clearly instead of producing something wrong.
 
-| | web | static | desktop | apple | android | windows |
+| | web | web --statique | linux | apple | android | windows |
 |---|---|---|---|---|---|---|
 | Pages, elements, styles, theme | yes | yes | yes | yes | yes | yes |
 | Your own CSS | yes | yes | yes | partly (single-class rules; the rest is listed); to the point in a `dessinee pour` page, `@media` and dark mode included | partly (single-class rules; the rest is listed) | partly (single-class rules; the rest is listed) |
@@ -8061,10 +8062,10 @@ Lines that produce code (the body of events, functions, timers) take a breakpoin
 
 ### The C program in lldb or gdb
 
-The C generated by `--cible c` points back to your file: each line that comes from a Humalis line carries a `#line` directive, and the rest of the generated code is hidden from the debugger. `make deboguer` builds `programme-debogue`, without optimisation and with debug information:
+The C generated by `--cible programme --natif` points back to your file: each line that comes from a Humalis line carries a `#line` directive, and the rest of the generated code is hidden from the debugger. `make deboguer` builds `programme-debogue`, without optimisation and with debug information:
 
 ```sh
-humalis compile calcul.humalis --cible c --sortie calcul-c
+humalis compile calcul.humalis --cible programme --natif --sortie calcul-c
 cd calcul-c && make deboguer
 lldb ./programme-debogue
 ```
@@ -8374,7 +8375,7 @@ version will be added without breaking tokens); the versions of Node and of the 
 
 ### The site and the apps
 
-- The site (`--cible web` or `statique`) is dropped on a file host. Its `_headers` file carries the
+- The site (`--cible web`, with or without `--statique`) is dropped on a file host. Its `_headers` file carries the
   content policy: Cloudflare Pages and Netlify read it on their own; elsewhere, copy its lines into
   the response headers.
 - Apple, Android and Windows apps go through their stores: see `docs/publier-sur-les-stores.md`.

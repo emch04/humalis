@@ -75,7 +75,7 @@ page "accueil" :
     bouton "Commencer" avec fond vert et style "principal"
 ```
 
-Le CSS vaut pour le web et le desktop ; les applications natives le suivent en partie
+Le CSS vaut pour le web et l'application de bureau ; les applications natives le suivent en partie
 (voir le tableau des cibles du guide).
 
 ## La mise en page : section, bloc, ligne, colonne, grille
@@ -826,7 +826,7 @@ case à cocher ni sur un choix : le compilateur le dit.
 
 ## Le même programme en site statique
 
-Rien ne change non plus : `--cible statique` écrit un site en HTML, CSS et
+Rien ne change non plus : `--cible web --statique` écrit un site en HTML, CSS et
 JavaScript écrit en clair, sans framework et sans construction. Chaque
 page devient un fichier (`index.html` pour l'entrée, `panier.html`…) qui
 contient déjà son contenu, lisible sans JavaScript ; un petit script le
@@ -834,7 +834,7 @@ redessine après chaque événement. On le dépose tel quel chez un hébergeur,
 ou on ouvre `index.html` d'un double clic.
 
 ```sh
-humalis compile boutique.humalis --cible statique --sortie boutique-site
+humalis compile boutique.humalis --cible web --statique --sortie boutique-site
 ```
 
 Une variable `partagee` passe d'une page à l'autre le temps de la visite ;
@@ -875,13 +875,13 @@ page "panier" :
 ```
 ## Le même programme sur l'ordinateur
 
-Rien ne change non plus : `--cible desktop` ouvre les pages du web, telles
+Rien ne change non plus : `--cible linux` ouvre les pages du web, telles
 quelles, dans une fenêtre Electron (Mac, Windows, Linux), avec un menu en
 français. Le CSS et le survol y marchent comme sur le web.
 
 ```sh
-humalis compile boutique.humalis --cible desktop --sortie boutique-desktop
-cd boutique-desktop && npm install && npm start
+humalis compile boutique.humalis --cible linux --sortie boutique-bureau
+cd boutique-bureau && npm install && npm start
 ```
 
 Les requêtes vers le serveur passent par l'application : son adresse se
@@ -951,7 +951,7 @@ page "catalogue" :
   n'en parle pas reçoit d'office un message avec un bouton « Réessayer » ;
   une page qui en parle prend la main, Humalis se tait. Pas encore pour les
   requêtes vers le serveur du fichier.
-- Web et desktop seulement pour l'instant ; le site statique refuse avec un
+- Web et bureau seulement pour l'instant ; le site statique refuse avec un
   message.
 
 ## Adresse choisie, page réservée, page introuvable
@@ -992,7 +992,7 @@ page "introuvable" :
   la page donnée.
 - La page nommée « introuvable » est la page 404 (une convention de nom,
   comme « accueil »).
-- Web et desktop seulement pour l'instant ; le site statique refuse avec un
+- Web et bureau seulement pour l'instant ; le site statique refuse avec un
   message.
 
 ## Sous-pages, filtres d'adresse, ancres, retour, liens externes, menu
@@ -1075,7 +1075,7 @@ page "carte" :
 **Retour et liens externes.** `revenir` est le retour du navigateur ;
 `revenir vers "catalogue"` va à cette page quand la personne est arrivée
 directement (lien partagé). Un lien peut mener à une adresse `https://`,
-`http://`, `mailto:` ou `tel:`, avec `avec nouvel onglet` (le desktop les
+`http://`, `mailto:` ou `tel:`, avec `avec nouvel onglet` (l'application de bureau les
 ouvre dans le navigateur du système). `javascript:`, `data:` et les autres
 schémas sont refusés, à la compilation pour une adresse écrite, au moment d'y
 aller (avec un message) pour une adresse reçue :
@@ -1093,7 +1093,7 @@ web) ; un `lien` vers la page affichée prend `aria-current="page"` et la
 classe `humalis-actif` (un lien vers une page à filtres n'est actif que si
 l'adresse a les mêmes filtres), pour que le CSS mette l'entrée en valeur.
 
-- Web et desktop seulement pour l'instant ; le site statique refuse avec un
+- Web et bureau seulement pour l'instant ; le site statique refuse avec un
   message.
 - Pas encore : les sous-pages sur un site statique.
 
@@ -1228,7 +1228,7 @@ page "musique" :
 - Un fichier écrit à côté du programme est recopié dans le projet produit
   (`public/audio/`, `audio/`, `assets/audio/`) ; une adresse reste telle quelle.
   Formats : mp3, ogg, wav, m4a, aac, flac, opus.
-- Web, desktop et site statique : le lecteur natif du navigateur, au clavier
+- Web, bureau et site statique : le lecteur natif du navigateur, au clavier
   (Tab, puis Espace).
   Pas de pilotage depuis la page (jouer, pause par un bouton à soi) pour
   l'instant.
@@ -1277,7 +1277,7 @@ page "agences" :
   d'usage d'OpenStreetMap interdit l'usage massif).
 - **Confidentialité** : chaque tuile envoie l'adresse IP du visiteur au
   fournisseur. La commande le dit, une fois par programme, en avertissement.
-- Web et desktop : Leaflet 1.9.4, dépendance épinglée du projet produit,
+- Web et bureau : Leaflet 1.9.4, dépendance épinglée du projet produit,
   chargée à l'ouverture de la carte. Site statique : Leaflet recopié dans
   `humalis/` (aucun CDN, licence BSD-2-Clause dans `docs/licences/leaflet.md`).
 - « Réduire les animations » : la carte ne zoome pas en animation, ne fond pas et
@@ -1289,7 +1289,7 @@ page "agences" :
 
 Un fichier se choisit, s'affiche, puis s'envoie à une API déclarée (un bloc
 `source`), avec une barre de progression. Le programme complet est
-`exemples/fichier.humalis` (web et desktop).
+`exemples/fichier.humalis` (web et bureau).
 
 ```humalis
 source "boutique" :
@@ -1344,7 +1344,7 @@ page "profil" :
   `erreur de …`). Un envoi n'est jamais rejoué tout seul. L'envoi ne se
   retient pas (pas d'annulation pour l'instant).
 - L'envoi vers une source à jeton secret est refusé.
-- Web, desktop et moteur (`humalis lancer`) : le site statique refuse le
+- Web, bureau et moteur (`humalis lancer`) : le site statique refuse le
   programme à la compilation.
 
 Sans `de la source`, le fichier part vers une route du **serveur du même
@@ -1413,7 +1413,7 @@ page "bilan" :
 ```
 
 - Du SVG écrit par Humalis, sans bibliothèque : une seule géométrie pour le
-  web, le desktop et le site statique (le
+  web, l'application de bureau et le site statique (le
   dessin est déjà dans le HTML de départ). Un dessin étroit remplace le
   large sous 34rem.
 - Chaque graphique est une figure : son dessin est une image nommée
@@ -1598,7 +1598,7 @@ programme :
 ## Appeler du C écrit à la main
 
 L'exemple [code-c.humalis](../exemples/portes-natives/code-c.humalis) montre `utiliser code c` avec une
-source et son en-tête. Les cibles `c` et `carte` acceptent aussi `utiliser bibliotheque`
+source et son en-tête. Le programme natif (`--cible programme --natif`) et la cible `carte` acceptent aussi `utiliser bibliotheque`
 pour lier une bibliothèque C.
 
 L'exemple [composant-carte.humalis](../exemples/portes-natives/composant-carte.humalis) ajoute un

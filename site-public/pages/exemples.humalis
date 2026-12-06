@@ -111,7 +111,7 @@ page "exemples" a l'adresse "/exemples" :
                         texte "Présence" en anglais "Presence" avec style "tag"
                     ligne avec style "appli-cibles" :
                         texte "Web" sans traduction avec style "tag tag-cible"
-                        texte "Bureau" en anglais "Desktop" avec style "tag tag-cible"
+                        texte "Linux" sans traduction avec style "tag tag-cible"
                         texte "iPhone, iPad, Mac" sans traduction avec style "tag tag-cible"
                         texte "Android" sans traduction avec style "tag tag-cible"
                         texte "Windows" sans traduction avec style "tag tag-cible"
@@ -154,7 +154,7 @@ page "exemples" a l'adresse "/exemples" :
                         texte "Partage d’écran" en anglais "Screen sharing" avec style "tag"
                     ligne avec style "appli-cibles" :
                         texte "Web" sans traduction avec style "tag tag-cible"
-                        texte "Bureau" en anglais "Desktop" avec style "tag tag-cible"
+                        texte "Linux" sans traduction avec style "tag tag-cible"
                         texte "iPhone, iPad, Mac" sans traduction avec style "tag tag-cible"
                         texte "Android" sans traduction avec style "tag tag-cible"
                         texte "Windows" sans traduction avec style "tag tag-cible"
@@ -236,7 +236,7 @@ page "exemples" a l'adresse "/exemples" :
                         texte "Paiement" en anglais "Payment" avec style "tag"
                     ligne avec style "appli-cibles" :
                         texte "Web" sans traduction avec style "tag tag-cible"
-                        texte "Bureau" en anglais "Desktop" avec style "tag tag-cible"
+                        texte "Linux" sans traduction avec style "tag tag-cible"
                         texte "iPhone, iPad, Mac" sans traduction avec style "tag tag-cible"
                         texte "Android" sans traduction avec style "tag tag-cible"
                 code humalis :
@@ -338,7 +338,7 @@ page "exemples" a l'adresse "/exemples" :
                         texte "Son" en anglais "Sound" avec style "tag"
                     ligne avec style "appli-cibles" :
                         texte "Web" sans traduction avec style "tag tag-cible"
-                        texte "Bureau" en anglais "Desktop" avec style "tag tag-cible"
+                        texte "Linux" sans traduction avec style "tag tag-cible"
                         texte "iPhone, iPad, Mac" sans traduction avec style "tag tag-cible"
                         texte "Android" sans traduction avec style "tag tag-cible"
                         texte "Windows" sans traduction avec style "tag tag-cible"
@@ -422,7 +422,7 @@ page "exemples" a l'adresse "/exemples" :
                         texte "JSON" sans traduction avec style "tag"
                     ligne avec style "appli-cibles" :
                         texte "Ligne de commande" en anglais "Command line" avec style "tag tag-cible"
-                        texte "C natif" en anglais "Native C" avec style "tag tag-cible"
+                        texte "Code machine" en anglais "Machine code" avec style "tag tag-cible"
                         texte "WebAssembly" sans traduction avec style "tag tag-cible"
                 code humalis :
                     # Un programme en ligne de commande : il compte les mots d'un fichier texte.

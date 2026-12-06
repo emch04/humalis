@@ -71,7 +71,7 @@ page "installer" a l'adresse "/installer" :
                 texte "--cible web" sans traduction avec style "cible-code"
             bloc avec style "install-cible" et effet leve :
                 soustitre "Statique" en anglais "Static" avec niveau 3
-                texte "--cible statique" sans traduction avec style "cible-code"
+                texte "--cible web --statique" sans traduction avec style "cible-code"
             bloc avec style "install-cible" et effet leve :
                 soustitre "iPhone, iPad, Mac" sans traduction avec niveau 3
                 texte "--cible apple" sans traduction avec style "cible-code"
@@ -83,7 +83,7 @@ page "installer" a l'adresse "/installer" :
                 texte "--cible windows" sans traduction avec style "cible-code"
             bloc avec style "install-cible" et effet leve :
                 soustitre "Linux" sans traduction avec niveau 3
-                texte "--cible desktop" sans traduction avec style "cible-code"
+                texte "--cible linux" sans traduction avec style "cible-code"
             bloc avec style "install-cible" et effet leve :
                 soustitre "Serveur" en anglais "Server" avec niveau 3
                 texte "--cible serveur" sans traduction avec style "cible-code"
@@ -91,17 +91,20 @@ page "installer" a l'adresse "/installer" :
                 soustitre "Ligne de commande" en anglais "Command line" avec niveau 3
                 texte "--cible programme" sans traduction avec style "cible-code"
             bloc avec style "install-cible" et effet leve :
-                soustitre "C natif" en anglais "Native C" avec niveau 3
-                texte "--cible c" sans traduction avec style "cible-code"
+                soustitre "Code machine" en anglais "Machine code" avec niveau 3
+                texte "--cible programme --natif" sans traduction avec style "cible-code"
             bloc avec style "install-cible" et effet leve :
                 soustitre "WebAssembly" sans traduction avec niveau 3
-                texte "--cible c --wasm" sans traduction avec style "cible-code"
+                texte "--cible programme --wasm" sans traduction avec style "cible-code"
             bloc avec style "install-cible" et effet leve :
                 soustitre "Carte ESP32" en anglais "ESP32 board" avec niveau 3
                 texte "--cible carte" sans traduction avec style "cible-code"
             bloc avec style "install-cible" et effet leve :
                 soustitre "Robot ROS 2" en anglais "ROS 2 robot" avec niveau 3
                 texte "--cible ros2" sans traduction avec style "cible-code"
+            bloc avec style "install-cible" et effet leve :
+                soustitre "Jeu Godot" en anglais "Godot game" avec niveau 3
+                texte "--cible godot" sans traduction avec style "cible-code"
         ligne avec style "install-command install-command-large" :
             texte "humalis compile mon-projet.humalis --cible web --sortie mon-site" en anglais "humalis compile my-project.humalis --cible web --sortie my-site" avec style "install-code"
             bouton "Copier" en anglais "Copy" avec nom "copier-compile" et style "copy-button"

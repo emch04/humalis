@@ -17,12 +17,12 @@ const FIN = '    # --- Fin des applications complètes. ---';
 /** Les cibles, avec leur nom affiché. */
 export const NOMS_CIBLES = {
   web: ['Web', 'Web'],
-  desktop: ['Bureau', 'Desktop'],
+  desktop: ['Linux', 'Linux'],
   apple: ['iPhone, iPad, Mac', 'iPhone, iPad, Mac'],
   android: ['Android', 'Android'],
   windows: ['Windows', 'Windows'],
   programme: ['Ligne de commande', 'Command line'],
-  c: ['C natif', 'Native C'],
+  c: ['Code machine', 'Machine code'],
   wasm: ['WebAssembly', 'WebAssembly'],
   carte: ['ESP32-S3', 'ESP32-S3'],
   ros2: ['ROS 2', 'ROS 2'],

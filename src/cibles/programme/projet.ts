@@ -38,9 +38,9 @@ export function verifierPourLeProgramme(application: Application): Diagnostic[] 
   const diagnostics: Diagnostic[] = [];
   // « utiliser bibliotheque » : des fonctions C, que seule la cible C sait appeler.
   for (const f of application.fonctions) {
-    if (f.externe?.web !== undefined) diagnostics.push({ gravite: 'erreur', ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque web « ${f.externe.bibliotheque} » : une bibliothèque JavaScript se charge dans une page (cibles web, statique et desktop), pas dans un programme.` });
-    else if (f.externe?.fichier) diagnostics.push({ gravite: 'erreur', ligne: f.ligne, message: `la fonction « ${f.nom} » vient de « utiliser code c » : compilez avec --cible c ou --cible carte.` });
-    else if (f.externe) diagnostics.push({ gravite: 'erreur', ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque C « ${f.externe.bibliotheque} » (${f.externe.symbole}) : elle n'existe que dans la cible C. Compilez avec --cible c.` });
+    if (f.externe?.web !== undefined) diagnostics.push({ gravite: 'erreur', ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque web « ${f.externe.bibliotheque} » : une bibliothèque JavaScript se charge dans une page (--cible web, --cible web --statique ou --cible linux), pas dans un programme.` });
+    else if (f.externe?.fichier) diagnostics.push({ gravite: 'erreur', ligne: f.ligne, message: `la fonction « ${f.nom} » vient de « utiliser code c » : compilez avec --cible programme --natif ou --cible carte.` });
+    else if (f.externe) diagnostics.push({ gravite: 'erreur', ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque C « ${f.externe.bibliotheque} » (${f.externe.symbole}) : elle n'existe que dans un programme natif. Compilez avec --cible programme --natif.` });
   }
   const parcourir = (actions: Action[], ou: string) => {
     for (const action of actions) {

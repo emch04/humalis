@@ -10,7 +10,7 @@ tout se relance avec [`lancer-tout.sh`](lancer-tout.sh).
 ## En bref
 
 Humalis apparaît deux fois dans les tableaux, compilé depuis **le même fichier** ([`humalis/`](humalis/)) :
-**Humalis (C)**, compilé en C par `--cible c` puis `cc -O2`, et **Humalis**, compilé en JavaScript par
+**Humalis (C)**, compilé en C par `--cible programme --natif` puis `cc -O2`, et **Humalis**, compilé en JavaScript par
 `--cible programme` et lancé par Node (voir [« Les deux Humalis »](#les-deux-humalis)).
 
 - **Compilé en C, Humalis est premier sur deux bancs de calcul.** spectral-norm : 23,7 ms, contre 26,2 en Rust,
@@ -50,7 +50,7 @@ Humalis apparaît deux fois dans les tableaux, compilé depuis **le même fichie
 `programme :` qui lit ses arguments (et, pour le tri, le fichier binaire des données avec « lire les octets du
 fichier » et « entier de »). Le même fichier est compilé deux fois :
 
-- **Humalis (C)** : `humalis compile … --cible c` produit le C et le compile avec `cc -O2` ; le programme tourne
+- **Humalis (C)** : `humalis compile … --cible programme --natif` produit le C et le compile avec `cc -O2` ; le programme tourne
   sans Node ;
 - **Humalis** : `humalis compile … --cible programme` produit un seul fichier JavaScript (`programme.mjs`), lancé par
   Node. Il n'y a plus de lanceur écrit à la main : la lecture des données et l'écriture du résultat sont du Humalis.
@@ -178,7 +178,7 @@ les autres langages.
 - **Démarrage** : 30 lancements, sans `/usr/bin/time` ; contre-mesure avec `hyperfine -N --warmup 3 --runs 30`.
 - **Compilation** : trois compilations, médiane. Rust : `rustc -C opt-level=3` ; C++ : `clang++ -std=c++20 -O3` ;
   Go : `go build`, à froid (cache vidé) et cache rempli ; Humalis : `humalis compile --cible programme`, ou
-  `humalis compile --cible c` (avec `cc -O2`).
+  `humalis compile --cible programme --natif` (avec `cc -O2`).
 - **Lignes de code** : les lignes ni vides ni de commentaire.
 - **HTTP** : `GET /api/messages`, qui rend `[{"id": "1", "texte": "Bonjour"}]` (le serveur Humalis ajoute ses
   en-têtes de sécurité et son ETag). oha, 2 s de mise en route puis 10 s mesurées.
@@ -257,4 +257,4 @@ les autres langages.
   0,28 s). Le serveur passe de 30 500 à 40 500 requêtes par seconde pour un processus, et la compilation de 0,32 à
   0,22 s.
 - **5 décembre, dans la nuit** : le lanceur JavaScript des bancs est retiré. Chaque banc n'a plus qu'un fichier
-  Humalis, compilé pour Node (`--cible programme`) et en C (`--cible c`).
+  Humalis, compilé pour Node (`--cible programme`) et en C (`--cible programme --natif`).

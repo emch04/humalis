@@ -184,7 +184,7 @@ page "antiseche" a l'adresse "/antiseche" :
                     code humalis :
                         bouton "E" avec description "Ouvrir le profil"
                 bloc avec style "aide-entree" :
-                    texte "Style qui suit une condition (web, statique, bureau)" en anglais "Style that follows a condition (web, static, desktop)" avec style "aide-besoin"
+                    texte "Style qui suit une condition (web, site statique, linux)" en anglais "Style that follows a condition (web, static site, linux)" avec style "aide-besoin"
                     code humalis :
                         bouton "Payer" avec style "allume" si panier est vide
                 bloc avec style "aide-entree" :
@@ -1242,11 +1242,11 @@ page "antiseche" a l'adresse "/antiseche" :
                             ecrire en json de compte dans le fichier "compte.json"
                             ajouter "fini" au fichier "journal.txt"
                 bloc avec style "aide-entree" :
-                    texte "Lancer, ou compiler en C et en WebAssembly" en anglais "Run, or compile to C and WebAssembly" avec style "aide-besoin"
+                    texte "Lancer, ou compiler en code machine et en WebAssembly" en anglais "Run, or compile to machine code and WebAssembly" avec style "aide-besoin"
                     code terminal :
                         humalis lancer mots.humalis -- texte.txt
-                        humalis compile mots.humalis --cible c --sortie mots
-                        humalis compile mots.humalis --cible c --wasm --sortie mots-wasm
+                        humalis compile mots.humalis --cible programme --natif --sortie mots
+                        humalis compile mots.humalis --cible programme --wasm --sortie mots-wasm
         bloc avec ancre "cartes" et style "aide-section" :
             soustitre "Les cartes et les robots" en anglais "Boards and robots"
             bloc avec style "aide-entrees" :
@@ -1367,9 +1367,11 @@ page "antiseche" a l'adresse "/antiseche" :
                         page "accueil" :
                             titre "Boutique"
                 bloc avec style "aide-entree" :
-                    texte "Produire le projet : web, statique, mobile, desktop ou serveur" en anglais "Build the project: web, statique, mobile, desktop or serveur" avec style "aide-besoin"
+                    texte "Produire le projet : web, apple, android, windows, linux, serveur, programme, carte, ros2 ou godot" en anglais "Build the project: web, apple, android, windows, linux, serveur, programme, carte, ros2 or godot" avec style "aide-besoin"
                     code terminal :
                         humalis compile mon-projet.humalis --cible web --sortie mon-site
+                        humalis compile mon-projet.humalis --cible web --statique --sortie mon-site-statique
+                        humalis compile mon-projet.humalis --cible linux --sortie mon-application
                 bloc avec style "aide-entree" :
                     texte "Un programme en ligne de commande" en anglais "A command-line program" avec style "aide-besoin"
                     texte "À écrire" en anglais "Write" avec style "aide-ecrire"

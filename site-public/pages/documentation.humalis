@@ -136,7 +136,7 @@ page "documentation_1" dans "documentation" adresse "/documentation/installer-et
         texte "When you like the site, compile it to the target you want:"
         code terminal :
             humalis compile my-project.humalis --cible web --sortie my-project-web
-        texte "The targets (`--cible`) are `web`, `statique` (static), `mobile`, `desktop`, `apple` and `serveur` (server); `--sortie` is the output folder. The README explains how to run each generated project."
+        texte "The targets (`--cible`) are `web` (with `--statique`: a static site in HTML, CSS and JavaScript, with no build), `apple`, `android`, `windows`, `linux`, `serveur` (server), `programme` (a command-line program; with `--natif`, in machine code; with `--wasm`, in WebAssembly), `carte` (an electronic board), `ros2` and `godot` (a game as a Godot 4.6 project); `--sortie` is the output folder. The README explains how to run each generated project."
     sinon :
         texte "Il faut Node.js 24 ou plus récent."
         code terminal :
@@ -169,7 +169,7 @@ page "documentation_1" dans "documentation" adresse "/documentation/installer-et
         texte "Quand le site te plaît, compile-le vers la cible voulue :"
         code terminal :
             humalis compile mon-projet.humalis --cible web --sortie mon-projet-web
-        texte "Les cibles sont `web`, `statique`, `mobile`, `desktop`, `apple`, `serveur` et `programme` (un programme en ligne de commande, voir la partie 32). Le README explique comment lancer chaque projet produit."
+        texte "Les cibles sont `web` (avec `--statique` : un site en HTML, CSS et JavaScript, sans construction), `apple`, `android`, `windows`, `linux`, `serveur`, `programme` (un programme en ligne de commande, voir la partie 32 ; avec `--natif`, en code machine ; avec `--wasm`, en WebAssembly), `carte`, `ros2` et `godot` (un jeu en projet Godot 4.6). Le README explique comment lancer chaque projet produit."
     ligne avec style "doc-suite" :
         lien "2. Les règles d'écriture →" en anglais "2. Writing rules →" vers "documentation_2"
 
@@ -1089,7 +1089,7 @@ page "documentation_5" dans "documentation" adresse "/documentation/styles" :
             page "accueil" :
                 titre "Bienvenue" avec style "grand"
                 bouton "Valider" avec fond vert et style "principal"
-        texte "Le CSS peut aussi venir d'un fichier : `utiliser style "./theme.css"` en haut du fichier. Le CSS s'applique au web, au statique et au desktop ; le mobile ne traduit que les styles nommés (couleur, fond, taille, position, bordure)."
+        texte "Le CSS peut aussi venir d'un fichier : `utiliser style "./theme.css"` en haut du fichier. Le CSS s'applique au web, au site statique et à l'application de bureau (`--cible linux`) ; le mobile ne traduit que les styles nommés (couleur, fond, taille, position, bordure)."
         texte "Un formulaire et un fil d'Ariane prennent aussi leur style : `formulaire "commande" avec style "carte" :`, `fil d'Ariane avec style "discret" :`."
         texte "`humalis verifier` avertit si une classe donnée par `avec style` est absente du CSS du projet et propose un nom proche. Il avertit aussi si une règle `!important` cible une classe `.humalis-…` : retirez `!important` ou utilisez votre propre classe."
     ligne avec style "doc-suite" :
@@ -8469,7 +8469,7 @@ page "documentation_29" dans "documentation" adresse "/documentation/publier-un-
             page "accueil" :
                 titre "Bienvenue"
         texte "À la première visite, chaque page et ses fichiers sont gardés ; ensuite, le site s'ouvre sans réseau, et le navigateur propose de l'installer comme une application. Avec du réseau, la page vient toujours du site : elle reste à jour. Une page jamais ouverte dit qu'il n'y a pas de réseau. Les données du serveur (`/api`, `/auth`) ne sont jamais gardées. Chaque compilation qui change le site remplace ce qui était gardé. Pour l'icône de l'application installée, donne aussi un `logo` (un PNG carré de 512 pixels, ou un SVG). La couleur `marque` du bloc `theme` colore sa barre, et `couleur fond` son écran d'ouverture."
-        texte "Sur le desktop, la même `adresse` sert aux mises à jour automatiques : l'application installée cherche une nouvelle version dans le dossier `mises-a-jour/` de cette adresse. `npm run paquet` y prépare tout (l'installateur `.dmg` pour Mac, `.exe` pour Windows, et les fichiers `latest*.yml`) : tu déposes ces fichiers dans ce dossier. Sur Mac, la mise à jour automatique demande une application signée."
+        texte "Sur l'application de bureau (`--cible linux`), la même `adresse` sert aux mises à jour automatiques : l'application installée cherche une nouvelle version dans le dossier `mises-a-jour/` de cette adresse. `npm run paquet` y prépare tout (l'installateur `.dmg` pour Mac, `.exe` pour Windows, et les fichiers `latest*.yml`) : tu déposes ces fichiers dans ce dossier. Sur Mac, la mise à jour automatique demande une application signée."
         texte "Une application sans site public donne l'adresse en haut du fichier :"
         code humalis :
             mises a jour depuis "https://telechargements.exemple.fr/boutique"
@@ -8651,7 +8651,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
             rangee "car", "CarPlay, one list per screen", "entitlement to request from Apple (see `LISEZMOI.md`); Xcode 16's Simulator already has it, Device Hub (Xcode 27) needs a real iPhone"
             rangee "right-click menu", "Finder service (Quick Actions)", "Mac, after a first launch from Applications"
         texte "#### On the desktop (Electron, Linux included)"
-        texte "With `--cible desktop`, which is also the Linux target:"
+        texte "With `--cible linux` (Electron, which also runs on Mac and Windows):"
         tableau "Form, Mac, Windows, Linux" :
             colonnes "Form", "Mac", "Windows", "Linux"
             rangee "`page "…" dans la barre du systeme`", "an icon in the menu bar; a click opens the page in a small window, a right-click shows the Open / Quit menu", "the notification area, the same way", "a status icon (on GNOME, with the AppIndicator extension); a click opens the menu"
@@ -8746,7 +8746,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
                 Fiche avec nom "Livre" et prix 12
                 Fiche avec nom "Stylo" et prix 2
         soustitre "Un module JavaScript"
-        texte "Pour utiliser une bibliothèque JavaScript (Three.js pour la 3D, GSAP…), écris un module. Il reçoit l'élément où dessiner et ses propriétés, et rend une fonction qui nettoie quand on quitte la page (web et desktop) :"
+        texte "Pour utiliser une bibliothèque JavaScript (Three.js pour la 3D, GSAP…), écris un module. Il reçoit l'élément où dessiner et ses propriétés, et rend une fonction qui nettoie quand on quitte la page (web et application de bureau) :"
         code humalis :
             utiliser module "Scene3D" depuis "./modules/Scene3D"
 
@@ -8895,7 +8895,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
             rangee "voiture", "CarPlay, une liste par écran", "droit à demander à Apple (voir `LISEZMOI.md`) ; le Simulator d'Xcode 16 l'a déjà, Device Hub (Xcode 27) demande un vrai iPhone"
             rangee "menu clic droit", "service du Finder (Actions rapides)", "Mac, après un premier lancement depuis Applications"
         texte "#### Sur le bureau (Electron, Linux compris)"
-        texte "Avec `--cible desktop`, qui sert aussi pour Linux :"
+        texte "Avec `--cible linux` (Electron, qui tourne aussi sur Mac et Windows) :"
         tableau "Forme, Mac, Windows, Linux" :
             colonnes "Forme", "Mac", "Windows", "Linux"
             rangee "`page "…" dans la barre du systeme`", "une icône dans la barre des menus ; un clic ouvre la page dans une petite fenêtre, un clic droit le menu Ouvrir / Quitter", "la zone de notification, de même", "une icône d'état (sous GNOME, avec l'extension AppIndicator) ; le clic ouvre le menu"
@@ -9017,7 +9017,7 @@ page "documentation_31" dans "documentation" adresse "/documentation/tester-en-h
 
 page "documentation_32" dans "documentation" adresse "/documentation/commandes" :
     apercu :
-        description "Pour le web et le statique, --adresse https://… donne l'adresse finale du site (plan du site, liens de partage). Pour le desktop, Apple, Android et Windows,…" en anglais "For web and static, --adresse https://… gives the site's final address (sitemap, share links). For desktop, Apple, Android and Windows, --serveur https://……"
+        description "Pour le web (avec ou sans --statique), --adresse https://… donne l'adresse finale du site (plan du site, liens de partage). Pour Linux, Apple, Android et…" en anglais "For the web (with or without --statique), --adresse https://… gives the site's final address (sitemap, share links). For Linux, Apple, Android and Windows,…"
     titre "32. Les commandes" en anglais "32. Commands"
     si langue est anglais :
         tableau "Command, Role" :
@@ -9028,18 +9028,18 @@ page "documentation_32" dans "documentation" adresse "/documentation/commandes" 
             rangee "`humalis lancer <file>`", "runs a file right away, in memory, with all its services, installing nothing"
             rangee "`humalis compile <file> --cible programme --sortie <folder>`", "builds a command-line program (`programme.mjs`) from the `programme :` block"
             rangee "`humalis profiler <program.humalis> [-- <arguments>]`", "runs the program under Node's profiler and says where the time goes, in Humalis lines"
-            rangee "`humalis compile <file> --cible c --sortie <folder>`", "the same program in C (`programme.c`), compiled by the machine's C compiler; `--wasm`: in WebAssembly; `--sans-construire`: the code only"
+            rangee "`humalis compile <file> --cible programme --natif --sortie <folder>`", "the same program in C (`programme.c`), compiled by the machine's C compiler; `--wasm` instead of `--natif`: in WebAssembly; `--sans-construire`: the code only"
             rangee "`humalis compile <file> --cible <target> --sortie <folder>`", "generates a target's project"
             rangee "`humalis compile <file> --cible serveur --sortie <folder> --service <name>`", "in a project in services, produces only that service"
             rangee "`humalis verifier <file>`", "shows errors and warnings"
             rangee "`humalis verifier <file> --exigeant`", "treats accessibility, translation and publication warnings as errors (before going live)"
-            rangee "`humalis verifier <file> --cible statique`", "also says what this target would refuse or ignore, without writing anything"
+            rangee "`humalis verifier <file> --cible web --statique`", "also says what this target would refuse or ignore, without writing anything"
             rangee "`humalis verifier <file> --json`", "the same messages as JSON, with a stable code, for AI agents"
             rangee "`humalis formater <file>`", "reformats the file"
             rangee "`humalis tester`", "runs the `*.test.humalis` tests"
             rangee "`humalis packs`", "says whether the Astratra packs have updates"
             rangee "`humalis editeur --stdio`", "the language server, which your editor starts by itself (see \"In your editor\")"
-        texte "For web and static, `--adresse https://…` gives the site's final address (sitemap, share links). For desktop, Apple, Android and Windows, `--serveur https://…` gives the address of the server the application calls."
+        texte "For the web (with or without `--statique`), `--adresse https://…` gives the site's final address (sitemap, share links). For Linux, Apple, Android and Windows, `--serveur https://…` gives the address of the server the application calls."
         texte "`--cible apple` generates an Xcode project in SwiftUI: a single native application for iPhone, iPad and Mac, with no embedded browser (Xcode 16 or later; it runs on iOS 17 and macOS 14 and later). To sign it, add `--identifiant com.example.application` and `--equipe ABCDE12345`."
         texte "`--cible android` generates a native Android project, in Kotlin and Jetpack Compose, built by Gradle: no embedded browser and no JavaScript. The application runs on Android 8.0 and later. Open the folder in Android Studio, or build it with `gradle assembleDebug`. `--identifiant com.example.application` sets its identifier."
         texte "`--cible windows` generates a .NET project in C# and WPF: a native application for Windows 10 and 11, with no embedded browser. It builds with the .NET 10 SDK, on Windows but also on macOS or Linux (`dotnet build`), and publishes as a single `.exe` file (see \"The Windows application\" in chapter 33)."
@@ -9264,15 +9264,15 @@ page "documentation_32" dans "documentation" adresse "/documentation/commandes" 
             texte "« mémoire au plus haut » is the process memory at its peak."
             texte "What follows `--` goes to the program, as with `humalis lancer`. Ctrl+C stops the program and still shows the profile (a TCP server that never ends, for example). The program runs a little slower while it is measured; its output shows as is, the profile comes after, on the error output."
         soustitre "The same program in C"
-        texte "`--cible c` writes the program as readable C, then compiles it with the machine's C compiler (`cc`, or the one in the `CC` variable):"
+        texte "`--cible programme --natif` writes the program as readable C, then compiles it with the machine's C compiler (`cc`, or the one in the `CC` variable):"
         code terminal :
-            humalis compile words.humalis --cible c --sortie words-c
+            humalis compile words.humalis --cible programme --natif --sortie words-c
             ./words-c/programme text.txt
         texte "The folder holds `programme.c` (one C function per Humalis function), the runtime (`humalis.h`, `humalis.c`), a `Makefile` and a `LISEZMOI.md`. The program only depends on the C library. Its output, its error messages (with their Humalis line) and its exit code are those of `--cible programme`."
         texte "There is no garbage collector: each value counts who holds it and goes as soon as nobody does; a list or a dictionary passed to a function is copied only if the function changes it; the intermediate values of a line are freed all at once at its end. `make verifier` builds the program with AddressSanitizer and UBSan, and `make deboguer` builds it for lldb or gdb (see “Debugging”). When a value's type is known (`nombre`, `booleen`, written or inferred from the calls), the C writes it as a `double` or a `bool`, with no generic value: a function like `fib` computes as fast as hand-written C (see `bancs/c`). A `nombre entier` is checked to have no decimal part, and computes like in JavaScript (the same results beyond 2^53)."
-        texte "`--wasm` builds `programme.wasm` with wasi-sdk (its folder in the `WASI_SDK_PATH` variable, otherwise `/opt/wasi-sdk`), and `lancer.mjs`, which runs it with Node, with no other tool:"
+        texte "`--cible programme --wasm` builds `programme.wasm` with wasi-sdk (its folder in the `WASI_SDK_PATH` variable, otherwise `/opt/wasi-sdk`), and `lancer.mjs`, which runs it with Node, with no other tool:"
         code terminal :
-            humalis compile words.humalis --cible c --wasm --sortie words-wasm
+            humalis compile words.humalis --cible programme --wasm --sortie words-wasm
             node words-wasm/lancer.mjs text.txt
         texte "A C program can also call a function from a C library. The `utiliser bibliotheque` block names the library; each function in it gets a Humalis name, its values with their type, what it returns, and its C name after `depuis`:"
         code humalis :
@@ -9319,17 +9319,17 @@ page "documentation_32" dans "documentation" adresse "/documentation/commandes" 
             rangee "`humalis compile <fichier> --cible <cible> --sortie <dossier>`", "produit le projet d'une cible"
             rangee "`humalis compile <fichier> --cible programme --sortie <dossier>`", "produit un programme en ligne de commande (`programme.mjs`), depuis le bloc `programme :`"
             rangee "`humalis profiler <programme.humalis> [-- <arguments>]`", "lance le programme sous le profileur de Node et dit où part le temps, en lignes Humalis"
-            rangee "`humalis compile <fichier> --cible c --sortie <dossier>`", "le même programme en C (`programme.c`), compilé par le compilateur C de la machine ; `--wasm` : en WebAssembly ; `--sans-construire` : le code seul"
+            rangee "`humalis compile <fichier> --cible programme --natif --sortie <dossier>`", "le même programme en C (`programme.c`), compilé par le compilateur C de la machine ; `--wasm` au lieu de `--natif` : en WebAssembly ; `--sans-construire` : le code seul"
             rangee "`humalis compile <fichier> --cible serveur --sortie <dossier> --service <nom>`", "dans un projet en services, ne produit que ce service"
             rangee "`humalis verifier <fichier>`", "affiche les erreurs et les avertissements"
             rangee "`humalis verifier <fichier> --exigeant`", "traite les avertissements d'accessibilité, de traduction et de publication comme des erreurs (avant une mise en ligne)"
-            rangee "`humalis verifier <fichier> --cible statique`", "dit aussi ce que cette cible refuserait ou ignorerait, sans rien écrire"
+            rangee "`humalis verifier <fichier> --cible web --statique`", "dit aussi ce que cette cible refuserait ou ignorerait, sans rien écrire"
             rangee "`humalis verifier <fichier> --json`", "les mêmes messages en JSON, avec un code stable, pour les agents d'IA"
             rangee "`humalis formater <fichier>`", "remet le fichier en forme"
             rangee "`humalis tester`", "lance les tests `*.test.humalis`"
             rangee "`humalis packs`", "dit si les packs Astratra ont des mises à jour"
             rangee "`humalis editeur --stdio`", "le serveur de langage, que ton éditeur lance lui-même (voir « Dans ton éditeur »)"
-        texte "Pour le web et le statique, `--adresse https://…` donne l'adresse finale du site (plan du site, liens de partage). Pour le desktop, Apple, Android et Windows, `--serveur https://…` donne l'adresse du serveur que l'application appelle."
+        texte "Pour le web (avec ou sans `--statique`), `--adresse https://…` donne l'adresse finale du site (plan du site, liens de partage). Pour Linux, Apple, Android et Windows, `--serveur https://…` donne l'adresse du serveur que l'application appelle."
         texte "`--cible apple` produit un projet Xcode en SwiftUI : une seule application native pour iPhone, iPad et Mac, sans navigateur embarqué (Xcode 16 ou plus récent ; elle tourne à partir d'iOS 17 et de macOS 14). Pour la signer, ajoute `--identifiant com.exemple.application` et `--equipe ABCDE12345`."
         texte "`--cible android` produit un projet Android natif, en Kotlin et Jetpack Compose, construit par Gradle : sans navigateur embarqué ni JavaScript. L'application tourne à partir d'Android 8.0. Ouvre le dossier dans Android Studio, ou construis-le avec `gradle assembleDebug`. `--identifiant com.exemple.application` choisit son identifiant."
         texte "`--cible windows` produit un projet .NET en C# et WPF : une application native pour Windows 10 et 11, sans navigateur embarqué. Elle se construit avec le SDK .NET 10, sur Windows mais aussi sur macOS ou Linux (`dotnet build`), et se publie en un seul fichier `.exe` (voir « L'application Windows » au chapitre 33)."
@@ -9554,15 +9554,15 @@ page "documentation_32" dans "documentation" adresse "/documentation/commandes" 
             texte "« mémoire au plus haut » est la mémoire du processus à son maximum."
             texte "Ce qui suit `--` va au programme, comme avec `humalis lancer`. Ctrl+C arrête le programme et montre le profil quand même (un serveur TCP qui n'en finit pas, par exemple). Le programme tourne un peu plus lentement pendant la mesure ; ses sorties s'affichent telles quelles, le profil vient après, sur la sortie d'erreur."
         soustitre "Le même programme en C"
-        texte "`--cible c` écrit le programme en C lisible, puis le compile avec le compilateur C de la machine (`cc`, ou celui de la variable `CC`) :"
+        texte "`--cible programme --natif` écrit le programme en C lisible, puis le compile avec le compilateur C de la machine (`cc`, ou celui de la variable `CC`) :"
         code terminal :
-            humalis compile mots.humalis --cible c --sortie mots-c
+            humalis compile mots.humalis --cible programme --natif --sortie mots-c
             ./mots-c/programme texte.txt
         texte "Le dossier contient `programme.c` (une fonction C par fonction Humalis), l'exécution (`humalis.h`, `humalis.c`), un `Makefile` et un `LISEZMOI.md`. Le programme ne dépend que de la bibliothèque C. La sortie, les messages d'erreur (avec leur ligne Humalis) et le code de sortie sont ceux de `--cible programme`."
         texte "Il n'y a pas de ramasse-miettes : chaque valeur compte ceux qui la tiennent et part dès que plus personne ne la tient ; une liste ou un dictionnaire passé à une fonction n'est recopié que si la fonction le change ; les valeurs intermédiaires d'une ligne sont libérées d'un coup à sa fin. `make verifier` construit le programme avec AddressSanitizer et UBSan, `make deboguer` le construit pour lldb ou gdb (voir « Déboguer »). Quand le type d'une valeur est connu (`nombre`, `booleen`, écrit ou déduit des appels), le C l'écrit en `double` ou en `bool`, sans valeur générique : une fonction comme `fib` calcule aussi vite qu'en C écrit à la main (voir `bancs/c`). Un `nombre entier` est vérifié sans virgule, et calcule comme en JavaScript (les mêmes résultats au-delà de 2^53)."
-        texte "`--wasm` produit `programme.wasm` avec wasi-sdk (son dossier dans la variable `WASI_SDK_PATH`, sinon `/opt/wasi-sdk`), et `lancer.mjs`, qui le lance avec Node, sans autre outil :"
+        texte "`--cible programme --wasm` produit `programme.wasm` avec wasi-sdk (son dossier dans la variable `WASI_SDK_PATH`, sinon `/opt/wasi-sdk`), et `lancer.mjs`, qui le lance avec Node, sans autre outil :"
         code terminal :
-            humalis compile mots.humalis --cible c --wasm --sortie mots-wasm
+            humalis compile mots.humalis --cible programme --wasm --sortie mots-wasm
             node mots-wasm/lancer.mjs texte.txt
         texte "Un programme C appelle aussi une fonction d'une bibliothèque C. Le bloc `utiliser bibliotheque` nomme la bibliothèque ; chaque fonction y reçoit un nom Humalis, ses valeurs avec leur type, ce qu'elle rend, et son nom C après `depuis` :"
         code humalis :
@@ -9608,8 +9608,8 @@ page "documentation_33" dans "documentation" adresse "/documentation/ce-que-chaq
     titre "33. Ce que chaque cible sait faire" en anglais "33. What each target can do"
     si langue est anglais :
         texte "The same file produces every target. When a construct does not exist on a target, the compiler says so clearly instead of producing something wrong."
-        tableau "web, static, desktop, apple, android, windows" :
-            colonnes " ", "web", "static", "desktop", "apple", "android", "windows"
+        tableau "web, web --statique, linux, apple, android, windows" :
+            colonnes " ", "web", "web --statique", "linux", "apple", "android", "windows"
             rangee "Pages, elements, styles, theme", "yes", "yes", "yes", "yes", "yes", "yes"
             rangee "Your own CSS", "yes", "yes", "yes", "partly (single-class rules; the rest is listed); to the point in a `dessinee pour` page, `@media` and dark mode included", "partly (single-class rules; the rest is listed)", "partly (single-class rules; the rest is listed)"
             rangee "Requests to a server", "yes", "yes", "yes", "yes", "yes", "yes"
@@ -9716,8 +9716,8 @@ page "documentation_33" dans "documentation" adresse "/documentation/ce-que-chaq
         texte "Data removed from the server stays in the HTML until the next build: rebuild the site after an important deletion."
     sinon :
         texte "Le même fichier donne toutes les cibles. Quand une construction n'existe pas sur une cible, le compilateur le dit clairement au lieu de produire quelque chose de faux."
-        tableau "web, statique, desktop, apple, android, windows" :
-            colonnes " ", "web", "statique", "desktop", "apple", "android", "windows"
+        tableau "web, web --statique, linux, apple, android, windows" :
+            colonnes " ", "web", "web --statique", "linux", "apple", "android", "windows"
             rangee "Pages, éléments, styles, thème", "oui", "oui", "oui", "oui", "oui", "oui"
             rangee "Ton propre CSS", "oui", "oui", "oui", "en partie (règles d'une classe ; le reste est listé) ; au point près dans une page `dessinee pour`, `@media` et mode sombre compris", "en partie (règles d'une classe ; le reste est listé)", "en partie (règles d'une classe ; le reste est listé)"
             rangee "Requêtes vers un serveur", "oui", "oui", "oui", "oui", "oui", "oui"
@@ -10121,9 +10121,9 @@ page "documentation_36" dans "documentation" adresse "/documentation/deboguer" :
         texte "The app stops on the line. \"Step Over\" (F8) moves from one Humalis line to the next, \"Step Into\" (F7) enters a Humalis function called by the line, and a step after the last line of an event lets the app run until the next breakpoint: stepping never shows the generated Kotlin code. The Variables view shows the variables under their name (`compte = 3.0`, `panier`, `message = "Bonjour"`, the parameters of a function) and the call stack names the Humalis lines it went through (\"quandCliqueAjouter — ligne 20 de boutique.humalis\"). Breakpoint conditions work as usual."
         texte "Lines that produce code (the body of events, functions, timers) take a breakpoint; an empty line or a comment does not. The project's \"debug\" build writes a \"Humalis\" stratum (JSR-45) into every class, from the `app/humalis-lignes.txt` table: that is what Android Studio reads. It sits next to Kotlin's own stratum without changing it: a breakpoint set in the generated Kotlin code, even inside an `inline` function, stops as usual, together with those of the `.humalis` file. A Release build carries none."
         soustitre "The C program in lldb or gdb"
-        texte "The C generated by `--cible c` points back to your file: each line that comes from a Humalis line carries a `#line` directive, and the rest of the generated code is hidden from the debugger. `make deboguer` builds `programme-debogue`, without optimisation and with debug information:"
+        texte "The C generated by `--cible programme --natif` points back to your file: each line that comes from a Humalis line carries a `#line` directive, and the rest of the generated code is hidden from the debugger. `make deboguer` builds `programme-debogue`, without optimisation and with debug information:"
         code terminal :
-            humalis compile calcul.humalis --cible c --sortie calcul-c
+            humalis compile calcul.humalis --cible programme --natif --sortie calcul-c
             cd calcul-c && make deboguer
             lldb ./programme-debogue
         texte "In lldb, `b calcul.humalis:7` sets the breakpoint and `run` starts the program. `next` moves to the next Humalis line, `step` enters a Humalis function on its first line, and `frame variable` shows the variables under their names (`prix`, `total`, a function's parameters). gdb reads the same information (`break calcul.humalis:7`, `next`, `step`, `info locals`). Numbers and booleans read directly; a list or a text is a runtime value (`HValeur`). A board's firmware does not have these directives yet."
@@ -10238,9 +10238,9 @@ page "documentation_36" dans "documentation" adresse "/documentation/deboguer" :
         texte "L’application s’arrête sur la ligne. « Step Over » (F8) avance d’une ligne Humalis à la suivante, « Step Into » (F7) entre dans une fonction Humalis appelée par la ligne, et un pas après la dernière ligne d’un événement laisse l’application continuer jusqu’au prochain point d’arrêt : le pas à pas ne montre jamais le code Kotlin produit. La vue Variables montre les variables sous leur nom (`compte = 3.0`, `panier`, `message = "Bonjour"`, les paramètres d’une fonction) et la pile nomme les lignes Humalis traversées (« quandCliqueAjouter — ligne 20 de boutique.humalis »). Les conditions des points d’arrêt marchent comme d’habitude."
         texte "Les lignes qui produisent du code (le corps des événements, des fonctions, des minuteries) portent un point d’arrêt ; une ligne vide ou un commentaire n’en porte pas. La construction « debug » du projet inscrit dans chaque classe une strate « Humalis » (JSR-45), d’après la table `app/humalis-lignes.txt` : c’est elle que lit Android Studio. Elle s’ajoute à celle de Kotlin sans la changer : un point d’arrêt posé dans le code Kotlin produit, même dans une fonction `inline`, s’arrête comme d’habitude, en même temps que ceux du fichier `.humalis`. Une construction Release n’en porte pas."
         soustitre "Le programme C dans lldb ou gdb"
-        texte "Le C produit par `--cible c` renvoie à ton fichier : chaque ligne qui vient d’une ligne Humalis porte une directive `#line`, et le reste du code produit est caché au débogueur. `make deboguer` construit `programme-debogue`, sans optimisation et avec les informations de débogage :"
+        texte "Le C produit par `--cible programme --natif` renvoie à ton fichier : chaque ligne qui vient d’une ligne Humalis porte une directive `#line`, et le reste du code produit est caché au débogueur. `make deboguer` construit `programme-debogue`, sans optimisation et avec les informations de débogage :"
         code terminal :
-            humalis compile calcul.humalis --cible c --sortie calcul-c
+            humalis compile calcul.humalis --cible programme --natif --sortie calcul-c
             cd calcul-c && make deboguer
             lldb ./programme-debogue
         texte "Dans lldb, `b calcul.humalis:7` pose le point d’arrêt et `run` lance le programme. `next` passe à la ligne Humalis suivante, `step` entre dans une fonction Humalis sur sa première ligne, et `frame variable` montre les variables sous leur nom (`prix`, `total`, les paramètres d’une fonction). gdb lit les mêmes informations (`break calcul.humalis:7`, `next`, `step`, `info locals`). Les nombres et les booléens se lisent directement ; une liste ou un texte est une valeur de l’exécution (`HValeur`). Le micrologiciel d’une carte n’a pas encore ces directives."
@@ -10379,7 +10379,7 @@ page "documentation_37" dans "documentation" adresse "/documentation/mettre-en-p
         texte "{accent "What to watch"}: the token composite follows an IETF draft whose revision is written in every token (the final version will be added without breaking tokens); the versions of Node and of the security packs (`humalis packs --verifier <folder>` says whether a project is behind)."
         soustitre "The site and the apps"
         liste :
-            texte "The site (`--cible web` or `statique`) is dropped on a file host. Its `_headers` file carries the content policy: Cloudflare Pages and Netlify read it on their own; elsewhere, copy its lines into the response headers."
+            texte "The site (`--cible web`, with or without `--statique`) is dropped on a file host. Its `_headers` file carries the content policy: Cloudflare Pages and Netlify read it on their own; elsewhere, copy its lines into the response headers."
             texte "Apple, Android and Windows apps go through their stores: see `docs/publier-sur-les-stores.md`."
             texte "The desktop app (Electron) updates itself from the address of the `site` block or of `mises a jour depuis "…"`: put what `npm run paquet` prepares in its `mises-a-jour/` folder. On a Mac, the application must be signed."
         soustitre "What Humalis does not do for you"
@@ -10511,7 +10511,7 @@ page "documentation_37" dans "documentation" adresse "/documentation/mettre-en-p
         texte "{accent "Ce qu'il faut surveiller"} : le composite des jetons suit un brouillon de l'IETF dont la révision est écrite dans chaque jeton (la version finale s'ajoutera sans casser les jetons) ; les versions de Node et des packs de sécurité (`humalis packs --verifier <dossier>` dit si un projet est en retard)."
         soustitre "Le site et les applications"
         liste :
-            texte "Le site (`--cible web` ou `statique`) se dépose chez un hébergeur de fichiers. Son fichier `_headers` porte la politique de contenu : Cloudflare Pages et Netlify le lisent seuls ; ailleurs, recopie ses lignes dans les en-têtes de réponse."
+            texte "Le site (`--cible web`, avec ou sans `--statique`) se dépose chez un hébergeur de fichiers. Son fichier `_headers` porte la politique de contenu : Cloudflare Pages et Netlify le lisent seuls ; ailleurs, recopie ses lignes dans les en-têtes de réponse."
             texte "Les applications Apple, Android et Windows passent par leurs magasins : voir `docs/publier-sur-les-stores.md`."
             texte "L'application de bureau (Electron) se met à jour seule depuis l'adresse du bloc `site` ou de `mises a jour depuis "…"` : dépose dans son dossier `mises-a-jour/` ce que `npm run paquet` prépare. Sur Mac, il faut une application signée."
         soustitre "Ce que Humalis ne fait pas à ta place"

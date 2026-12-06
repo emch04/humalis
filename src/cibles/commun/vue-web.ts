@@ -6,6 +6,7 @@
  */
 import type { Application } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
+import { nomMontre } from '../../outils/cibles.js';
 
 /** Les cibles où la vue web est un cadre de navigateur. */
 const CIBLES_CADRE = new Set(['web', 'statique', 'desktop']);
@@ -31,7 +32,7 @@ export function verifierVueWebPourLaCible(application: Application, cible: strin
   return lignesDesEvenements([application.ecrans, application.composants]).map((ligne) => ({
     gravite: 'avertissement' as const,
     ligne,
-    message: `« quand la vue web … change d'adresse » n'existe pas sur la cible ${cible} : un navigateur ne laisse pas lire l'adresse d'un autre site affiché dans un cadre. La vue web s'affiche, l'événement n'arrive jamais.`,
+    message: `« quand la vue web … change d'adresse » n'existe pas sur la cible ${nomMontre(cible)} : un navigateur ne laisse pas lire l'adresse d'un autre site affiché dans un cadre. La vue web s'affiche, l'événement n'arrive jamais.`,
   }));
 }
 

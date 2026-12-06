@@ -6,8 +6,9 @@ Ce document s'adresse à ceux qui travaillent sur le compilateur lui-même. Pour
 
 ```
 fichier .humalis → lexer → parser → analyse → représentation intermédiaire
-                 → cibles : web (moteur Humalis) · statique · apple (SwiftUI) · android (Kotlin, Compose) · windows (C#, WPF)
-                            desktop (Electron) · serveur (Node + Astratra)
+                 → cibles : web (moteur Humalis ; --statique : HTML sans construction) · apple (SwiftUI) · android (Kotlin, Compose)
+                            windows (C#, WPF) · linux (Electron) · serveur (Node + Astratra)
+                            programme (Node ; --natif : C ; --wasm : WebAssembly) · carte (ESP-IDF) · ros2 · godot (Godot 4.6)
 ```
 
 | Étape | État |
@@ -18,14 +19,14 @@ fichier .humalis → lexer → parser → analyse → représentation intermédi
 | Commande `humalis verifier` (et `--cible`, pour ce qu'une cible refuserait) | faite |
 | Extension VS Code (erreurs, coloration, survol, complétion, saut à la déclaration, serveur LSP) | faite ; serveur LSP essayé en vrai, l'extension reste à essayer dans VS Code |
 | Cible web (moteur de rendu Humalis, une page HTML par adresse) | faite, vérifiée dans un navigateur |
-| Commande `humalis compile` | faite (cibles web, statique, apple, android, windows, desktop, serveur) |
+| Commande `humalis compile` | faite (cibles web, apple, android, windows, linux, serveur, programme, carte, ros2, godot ; `web --statique`, `programme --natif`, `programme --wasm`) |
 | Modules JavaScript (`utiliser module`) dans les pages | faits, vérifiés dans un navigateur |
 | Cible serveur (Node + packs Astratra) | faite, démarrée et testée |
 | Lien écran ↔ serveur (vérifié à la compilation) | fait, vérifié dans un navigateur |
 | Connexion depuis une page (packs Astratra) | faite, vérifiée dans un navigateur |
 | Mises à jour des packs Astratra (`humalis packs`) | faite |
-| Cible desktop (Electron) | faite, lancée et pilotée dans Electron sur Mac et sous Linux, application `.app` construite et ouverte |
-| Cible statique (HTML, CSS, JavaScript) | faite, vérifiée dans un navigateur |
+| Cible linux (Electron) | faite, lancée et pilotée dans Electron sur Mac et sous Linux, application `.app` construite et ouverte |
+| Site statique, `--cible web --statique` (HTML, CSS, JavaScript) | faite, vérifiée dans un navigateur |
 | Cible Apple (SwiftUI, iPhone, iPad et Mac) | faite ; `npm run essai:apple` construit et lance chaque exemple sur le simulateur iPhone et sur Mac |
 | Cible Android (Kotlin et Jetpack Compose) | faite, essayée dans l'émulateur |
 | Cible Windows (C# et WPF, .NET 10) | faite, essayée dans une machine virtuelle Windows |
@@ -43,7 +44,7 @@ Pour le serveur : `node dist/cli.js compile exemples/boutique-serveur.humalis --
 
 `exemples/boutique-complete.humalis` réunit les pages et le serveur : `npm run essai:lien` démarre les deux et vérifie dans Chromium que la page affiche les produits du serveur.
 
-Pour un site statique, sans construction : `node dist/cli.js compile exemples/boutique.humalis --cible statique --sortie ../boutique-site`, puis ouvrez `index.html` ou déposez le dossier chez un hébergeur. `npm run essai:statique` le vérifie dans Chromium (avec `-- --avec-serveur`, la connexion contre le vrai serveur).
+Pour un site statique, sans construction : `node dist/cli.js compile exemples/boutique.humalis --cible web --statique --sortie ../boutique-site`, puis ouvrez `index.html` ou déposez le dossier chez un hébergeur. `npm run essai:statique` le vérifie dans Chromium (avec `-- --avec-serveur`, la connexion contre le vrai serveur).
 `exemples/inscription.humalis` montre un formulaire complet (`formulaire "…" :`, chaque sorte de champ, case à cocher, choix, liste déroulante, champs obligatoires) : `npm run essai:formulaire` le pilote dans Chromium, sur le web avec son serveur et sur le mobile.
 
 `npm run essai:moteur`, `npm run essai:moteur-comptes` et `npm run essai:moteur-direct` vérifient le moteur de rendu dans Chromium (`npm run mesure:moteur` mesure son poids et sa vitesse). Les autres essais tournent aussi sur le moteur avec `HUMALIS_MOTEUR=humalis` devant la commande.
@@ -103,12 +104,12 @@ Un outil absent arrête le script avec le code 2 : rien n'a été vérifié. Pou
 | `src/analyse/` | l'analyse : portées, éléments visés, types simples |
 | `src/ri/` | la représentation intermédiaire, neutre, que liront les cibles |
 | `src/cibles/web/` | les briques du web que partagent le moteur, le site statique et les applications : adresses des pages, styles, thème, valeurs |
-| `src/cibles/statique/` | la cible statique : chaque écran devient une page HTML et son script |
+| `src/cibles/statique/` | le site statique (`--cible web --statique`) : chaque écran devient une page HTML et son script |
 | `src/cibles/moteur/` | le moteur de rendu de `--cible web` et du bureau : HTML écrit, reprise, mises à jour fines |
 | `src/cibles/apple/` | la cible Apple : chaque écran devient une vue SwiftUI, le tout dans un projet Xcode |
 | `src/cibles/android/` | la cible Android : Kotlin et Jetpack Compose, dans un projet Gradle |
 | `src/cibles/windows/` | la cible Windows : C# et WPF, dans un projet .NET |
-| `src/cibles/desktop/` | l'application de bureau : les pages du web dans Electron |
+| `src/cibles/desktop/` | l'application de bureau (`--cible linux`) : les pages du web dans Electron |
 | `src/cibles/serveur/` | le serveur produit : routes, droits, comptes, stockage (PostgreSQL, SQLite), exploitation |
 | `src/machine/` | `humalis lancer` : le programme tourne tout de suite, serveur en mémoire compris |
 | `catalogue/` | le catalogue des erreurs : chaque message du compilateur, avec un exemple fautif et sa correction |

@@ -37,7 +37,7 @@ export function verifierPourGodot(application: Application): Diagnostic[] {
   if (scenesDuFichier(application).length > 0) return [];
   const autres = 'Pour une application, compilez avec --cible web, --cible apple, --cible android ou --cible windows.';
   if (application.ecrans.length === 0 && application.programme) {
-    return [{ gravite: 'erreur', ligne: application.programme.ligne, message: `la cible godot produit un jeu pour Godot ${VERSION_GODOT}, et ce fichier n'a qu'un bloc « programme : », sans scène. Pour un programme en ligne de commande, compilez avec --cible programme ou --cible c. ${autres}` }];
+    return [{ gravite: 'erreur', ligne: application.programme.ligne, message: `la cible godot produit un jeu pour Godot ${VERSION_GODOT}, et ce fichier n'a qu'un bloc « programme : », sans scène. Pour un programme en ligne de commande, compilez avec --cible programme ou --cible programme --natif. ${autres}` }];
   }
   const ligne = application.ecrans[0]?.ligne ?? 1;
   return [{ gravite: 'erreur', ligne, message: `la cible godot produit un jeu pour Godot ${VERSION_GODOT}, et ce fichier n'a aucune scène (« scene "…" de 800 par 600 avec description "…" : » dans une page). ${autres}` }];
