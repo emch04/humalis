@@ -1337,7 +1337,10 @@ function compileGodot(application: Application, chemin: string, sortie: string):
   }
   if (!dossierLibre(sortie, MARQUE_GODOT)) return 1;
   const nom = basename(chemin).replace(/\.humalis$/, '');
-  const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin) });
+  // Les images, les sons et les cartes de Tiled du jeu : lus ici, recopiés dans le projet.
+  const medias = lireMedias(application, chemin);
+  if (!medias) return 1;
+  const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin), medias });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Godot : rien n\'a été écrit.');

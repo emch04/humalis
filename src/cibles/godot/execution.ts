@@ -69,11 +69,11 @@ static func verifier_entier(v, ou: String):
 	erreur("%s attend un nombre entier ; %s n'en est pas un." % [ou, en_texte(v).replace(".", ",")])
 	return v
 
-static func verifier_bornes(v, minimum: float, maximum: float, ou: String, bornes: String):
+static func verifier_bornes(v, borne_min: float, borne_max: float, ou: String, bornes: String):
 	if e:
 		return v
 	var n := en_double(v)
-	if n >= minimum and n <= maximum:
+	if n >= borne_min and n <= borne_max:
 		return v
 	erreur("%s un nombre entre %s ; %s n'y est pas." % [ou, bornes, en_texte(v).replace(".", ",")])
 	return v
@@ -469,11 +469,11 @@ static func est_vide(v) -> bool:
 		return v.is_empty()
 	return true
 
-static func contient(dans, cherche) -> bool:
-	if typeof(dans) == TYPE_STRING:
-		return dans.contains(en_texte(cherche))
-	if typeof(dans) == TYPE_ARRAY:
-		for x in dans:
+static func contient(ou, cherche) -> bool:
+	if typeof(ou) == TYPE_STRING:
+		return ou.contains(en_texte(cherche))
+	if typeof(ou) == TYPE_ARRAY:
+		for x in ou:
 			if _meme_valeur(x, cherche):
 				return true
 	return false
@@ -790,9 +790,9 @@ static func arrondi(v, chiffres: int) -> float:
 	var s := 1.0 if n > 0.0 else (-1.0 if n < 0.0 else n)
 	return s * _math_round(absf(n) * f) / f
 
-static func hasard(minimum, maximum) -> float:
-	var a := en_double(minimum)
-	var b := en_double(maximum)
+static func hasard(borne_min, borne_max) -> float:
+	var a := en_double(borne_min)
+	var b := en_double(borne_max)
 	return a + floorf(randf() * (b - a + 1.0))
 
 static func _nombre_lu(mot: String, v) -> float:
@@ -810,9 +810,9 @@ static func _imul(a: int, b: int) -> int:
 static var _graines := {}
 
 ## « hasard entre 1 et 6 avec la graine 42 » : mulberry32, la même suite sur chaque cible.
-static func hasard_graine(minimum, maximum, graine) -> float:
-	var bas := _math_round(_nombre_lu("hasard entre", minimum))
-	var haut := _math_round(_nombre_lu("hasard entre … et", maximum))
+static func hasard_graine(borne_min, borne_max, graine) -> float:
+	var bas := _math_round(_nombre_lu("hasard entre", borne_min))
+	var haut := _math_round(_nombre_lu("hasard entre … et", borne_max))
 	var g := _tronquer(_nombre_lu("avec la graine", graine))
 	if e:
 		return 0.0
@@ -1095,6 +1095,7 @@ static func _sans_doublons(l: Array) -> Array:
 
 static func ensemble_de(liste, mot: String):
 	var l = _liste_lue(liste, mot)
+	@warning_ignore("incompatible_ternary")
 	return null if l == null else _sans_doublons(l)
 
 static func ajouter_unique(liste, valeur) -> void:
@@ -1170,6 +1171,7 @@ static func mediane(liste):
 		return null
 	x.sort()
 	var n: int = x.size()
+	@warning_ignore("integer_division")
 	return x[n / 2] if n % 2 == 1 else (x[n / 2 - 1] + x[n / 2]) / 2.0
 
 static func ecart_type(liste):
@@ -1240,20 +1242,20 @@ static func filtrer(liste, f):
 static func trier_avec(liste, f, decroissant: bool):
 	if e or not _parcours("trier", liste, f):
 		return null
-	var cles := []
+	var valeurs_triees := []
 	for x in liste:
-		cles.append(_appel(f, [x]))
+		valeurs_triees.append(_appel(f, [x]))
 		if e:
 			return null
 	var nombres := true
 	var textes := true
-	for k in cles:
+	for k in valeurs_triees:
 		if not est_nombre(k):
 			nombres = false
 		if typeof(k) != TYPE_STRING:
 			textes = false
 	if not nombres and not textes:
-		for k in cles:
+		for k in valeurs_triees:
 			if not est_nombre(k) and typeof(k) != TYPE_STRING:
 				erreur("« trier … avec » trie selon des nombres ou des textes, tous du même genre ; la fonction a rendu %s." % extrait(k))
 				return null
@@ -1263,9 +1265,9 @@ static func trier_avec(liste, f, decroissant: bool):
 	var tries := _trier(rangs, func(i, j):
 		var o := 0
 		if nombres:
-			o = -1 if float(cles[i]) < float(cles[j]) else (1 if float(cles[i]) > float(cles[j]) else 0)
+			o = -1 if float(valeurs_triees[i]) < float(valeurs_triees[j]) else (1 if float(valeurs_triees[i]) > float(valeurs_triees[j]) else 0)
 		else:
-			o = _comparer_fr(cles[i], cles[j])
+			o = _comparer_fr(valeurs_triees[i], valeurs_triees[j])
 		return -o if decroissant else o)
 	var r := []
 	for i in tries:
@@ -1925,7 +1927,9 @@ static func _jours_depuis_1970(a: int, m: int, j: int) -> int:
 		a -= 1
 	var ere := _div(a, 400)
 	var annee_ere := a - ere * 400
+	@warning_ignore("integer_division")
 	var jour_annee := (153 * (m + (-3 if m > 2 else 9)) + 2) / 5 + j - 1
+	@warning_ignore("integer_division")
 	var jour_ere := annee_ere * 365 + annee_ere / 4 - annee_ere / 100 + jour_annee
 	return ere * 146097 + jour_ere - 719468
 
@@ -1933,9 +1937,13 @@ static func _date_de_jours(z: int) -> Array:
 	z += 719468
 	var ere := _div(z, 146097)
 	var jour_ere := z - ere * 146097
+	@warning_ignore("integer_division")
 	var annee_ere := (jour_ere - jour_ere / 1460 + jour_ere / 36524 - jour_ere / 146096) / 365
+	@warning_ignore("integer_division")
 	var jour_annee := jour_ere - (365 * annee_ere + annee_ere / 4 - annee_ere / 100)
+	@warning_ignore("integer_division")
 	var mp := (5 * jour_annee + 2) / 153
+	@warning_ignore("integer_division")
 	var j := jour_annee - (153 * mp + 2) / 5 + 1
 	var m := mp + 3 if mp < 10 else mp - 9
 	return [annee_ere + ere * 400 + (1 if m <= 2 else 0), m, j]
@@ -1984,6 +1992,7 @@ static func maintenant() -> String:
 	var jours := _div(secondes, 86400)
 	var r := secondes - jours * 86400
 	var d := _date_de_jours(jours)
+	@warning_ignore("integer_division")
 	return "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ" % [d[0], d[1], d[2], r / 3600, r / 60 % 60, r % 60, ms - secondes * 1000]
 
 static func decaler_date(date, nombre, signe: int, unite: String) -> String:
@@ -2026,6 +2035,7 @@ static func _date_lue(mot: String, date):
 
 static func partie_date(date, partie: int):
 	var d = _date_lue(["annee de", "mois de", "jour du mois de"][partie], date)
+	@warning_ignore("incompatible_ternary")
 	return null if d == null else float(d[partie])
 
 static func jour_de_la_semaine(date):
@@ -2119,6 +2129,7 @@ static func supprimer_fichier(chemin) -> void:
 
 static func environnement(nom):
 	var cle := en_texte(nom)
+	@warning_ignore("incompatible_ternary")
 	return OS.get_environment(cle) if OS.has_environment(cle) else null
 
 static func lignes_du_fichier(chemin):
@@ -2213,6 +2224,7 @@ static func _s(n: int) -> String:
 
 static func matrice(valeur):
 	var m = _matrice_lue("matrice", valeur)
+	@warning_ignore("incompatible_ternary")
 	return null if m == null else _depuis_matrice(m[0], m[1], m[2])
 
 static func produit_matrices(a, b):

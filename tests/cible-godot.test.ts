@@ -160,8 +160,13 @@ describe('cible Godot (G2) : la logique en GDScript', () => {
   }
 
   it('écrit les nombres, les textes et les noms comme GDScript les lit', () => {
-    expect([nombreGd(3), nombreGd(0.1), nombreGd(-2.5), nombreGd(2432902008176640000), nombreGd(1.2345678901234568e29), nombreGd(Infinity), nombreGd(NaN)])
-      .toEqual(['3.0', '0.1', '-2.5', '2432902008176640000.0', '1.2345678901234568e+29', 'INF', 'NAN']);
+    expect([nombreGd(3), nombreGd(0.1), nombreGd(-2.5), nombreGd(Infinity), nombreGd(NaN)]).toEqual(['3.0', '0.1', '-2.5', 'INF', 'NAN']);
+    // Godot n'arrondit pas toujours juste un nombre écrit avec beaucoup de chiffres (« 0.016666666666666666 » y vaut
+    // un bit de moins que 1/60, vérifié dans Godot 4.6.3) : au-delà de 12 chiffres, une écriture exacte.
+    expect([nombreGd(1 / 60), nombreGd(Math.PI / 180), nombreGd(2432902008176640000), nombreGd(1.2345678901234568e29)])
+      .toEqual(['(1.0 / 60.0)', '(PI / 180.0)', '(float(4751761734720000) * 512)', '(float(7017705969039166) * 17592186044416)']);
+    expect(4751761734720000 * 512).toBe(2432902008176640000);
+    expect(7017705969039166 * 17592186044416).toBe(1.2345678901234568e29);
     expect(chaineGd('a "b" \\ é\n')).toBe('"a \\"b\\" \\\\ é\\n"');
     expect([nomGd('compteur'), nomGd('range'), nomGd('pi_ecrit'), nomGd('max')]).toEqual(['compteur', 'range_', 'pi_ecrit', 'max_']);
   });

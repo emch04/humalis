@@ -11,20 +11,28 @@
  * La cible est réservée aux jeux : un fichier sans scène est refusé, et renvoyé vers les cibles des applications.
  */
 import type { Diagnostic } from '../../analyse/erreurs.js';
-import type { Application, NoeudVue } from '../../ri/types.js';
+import type { Application, Ecran, NoeudVue } from '../../ri/types.js';
 import { scenesDe, type SceneRI } from '../../ri/jeux.js';
+import { mediasLocaux, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
+import { contenuBinaire } from '../binaire.js';
+import { EXECUTION_GD } from './execution.js';
+import { JEUX2D_GD } from './jeux2d-execution.js';
+import { genererJeu2d, type Jeu2dGodot } from './jeux2d.js';
 
 /** Le fichier qui dit qu'un dossier a été produit par Humalis pour Godot (une nouvelle compilation peut l'écraser). */
 export const MARQUE_GODOT = '.humalis-godot';
 
-/** La version minimale de Godot : Jolt y est le moteur physique par défaut, et le rendu AgX existe. */
-export const VERSION_GODOT = '4.6';
+import { VERSION_GODOT } from './version.js';
+
+export { VERSION_GODOT };
 
 export interface OptionsGodot {
   /** Le nom du projet (celui du fichier Humalis, sans « .humalis »). */
   nom: string;
   /** Le fichier Humalis, tel qu'on le cite dans les fichiers produits. */
   source: string;
+  /** Les images et les sons lus par la commande (leur contenu en base 64) : recopiés dans le projet. */
+  medias?: Map<string, InfoMedia>;
 }
 
 /** Toutes les scènes du fichier, dans l'ordre des pages. */
@@ -89,7 +97,7 @@ function nomDeForme(noeud: NoeudVue): string {
   return noeud.type;
 }
 
-function projetGodot(application: Application, options: OptionsGodot, scene: SceneRI): string {
+function projetGodot(application: Application, options: OptionsGodot, scene: SceneRI, titre?: string): string {
   const lignes = [
     `; Produit par Humalis depuis « ${options.source} » : un projet Godot ${VERSION_GODOT} (voir LISEZMOI.md).`,
     '; Ce fichier se règle aussi dans l\'éditeur de Godot (Projet > Paramètres du projet).',
@@ -98,7 +106,7 @@ function projetGodot(application: Application, options: OptionsGodot, scene: Sce
     '',
     '[application]',
     '',
-    `config/name=${chaineGodot(application.site?.nom ?? options.nom)}`,
+    `config/name=${chaineGodot(application.site?.nom ?? titre ?? options.nom)}`,
     `config/description=${chaineGodot(texteSimple(scene))}`,
     'run/main_scene="res://principale.tscn"',
     `config/features=PackedStringArray("${VERSION_GODOT}", "Forward Plus")`,
@@ -115,13 +123,20 @@ function projetGodot(application: Application, options: OptionsGodot, scene: Sce
     'common/physics_ticks_per_second=60',
     '; Écrit explicitement, pour ne pas dépendre de la valeur par défaut : la même physique que le moteur de Humalis.',
     '3d/physics_engine="Jolt Physics"',
+    ...(scene.troisD ? [] : [
+      '',
+      '[input_devices]',
+      '',
+      '; Le doigt et la souris sont lus chacun pour soi (un doigt posé ne compte pas deux fois).',
+      'pointing/emulate_mouse_from_touch=false',
+    ]),
   ];
   const fond = couleurDeFond(scene);
   if (fond) lignes.push('', '[rendering]', '', `environment/defaults/default_clear_color=${fond}`);
   return lignes.join('\n') + '\n';
 }
 
-function sceneTscn(scene: SceneRI): string {
+function sceneTscn(scene: SceneRI, noeuds: string[] = []): string {
   return [
     '[gd_scene load_steps=2 format=3]',
     '',
@@ -129,6 +144,8 @@ function sceneTscn(scene: SceneRI): string {
     '',
     `[node name="${nomDeNoeud(scene.nom)}" type="${scene.troisD ? 'Node3D' : 'Node2D'}"]`,
     'script = ExtResource("1_jeu")',
+    ...(scene.troisD ? [] : ['', '[node name="Formes" type="Node2D" parent="."]']),
+    ...noeuds.flatMap((n) => ['', n]),
     '',
   ].join('\n');
 }
@@ -146,7 +163,7 @@ function scriptRacine(options: OptionsGodot, scene: SceneRI): string {
   ].join('\n');
 }
 
-function lisezmoi(options: OptionsGodot, scene: SceneRI): string {
+function lisezmoi(options: OptionsGodot, scene: SceneRI, jeu2d?: Jeu2dGodot): string {
   return `# ${options.nom} — projet Godot
 
 Produit par Humalis depuis \`${options.source}\` (\`humalis compile ${options.source} --cible godot --sortie …\`).
@@ -164,15 +181,23 @@ Il faut **Godot ${VERSION_GODOT}** ou plus récent (gratuit, licence MIT : godot
 - \`project.godot\` : le réglage du projet. La physique est réglée explicitement sur **Jolt**, le même moteur physique
   que celui de Humalis, et « a chaque image » passe 60 fois par seconde.
 - \`principale.tscn\` : la scène « ${scene.nom} » (${scene.troisD ? 'en 3D' : 'en 2D'}, ${Math.round(scene.largeur)} par ${Math.round(scene.hauteur)}), en texte.
-- \`jeu.gd\` : le script racine, en GDScript ; il garde l'état du jeu.
+- \`jeu.gd\` : le script racine, en GDScript ; il garde l'état du jeu.${jeu2d ? `
+  Les variables de la page sont ses variables ; « a chaque image » passe dans \`_physics_process\`, puis la scène est
+  redessinée : \`_formes\` rend ses formes, et le nœud \`Formes\` est accordé avec elles (une forme, un nœud de Godot :
+  rectangle et cercle en \`Polygon2D\`, ligne en \`Line2D\`, texte en \`Label\`, image et animation en \`Sprite2D\`,
+  caméra en \`Camera2D\`, tuiles en \`TileMapLayer\`, particules en \`GPUParticles2D\`). Les formes écrites en toutes
+  lettres sont déjà dans \`principale.tscn\` : elles se déplacent dans l'éditeur, et le jeu les laisse où elles sont.
+- \`humalis.gd\` et \`humalis_jeux.gd\` : le moteur de Humalis en GDScript (les valeurs, le texte, les collisions, le
+  clavier, les manettes, le doigt, les sons). Ils suivent les mêmes règles que les autres cibles.
+- \`images/\` et \`sons/\` : les fichiers du jeu, importés par Godot à la première ouverture. Sans l'éditeur,
+  \`godot --headless --path . --import\` les importe.` : ''}
 
 Ces fichiers se modifient dans l'éditeur de Godot. Une nouvelle compilation les remplace : gardez vos retouches dans
 d'autres scènes et d'autres scripts, ou ne recompilez plus.
 
 ## Ce qui n'est pas encore traduit
 
-La cible Godot avance par étapes : les formes, les caméras, « a chaque image », les touches, la physique, le son et le
-rendu réaliste viennent ensuite. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
+La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D sont traduits ; la 3D, la physique, l\'interface par-dessus la scène, le multijoueur et les exportations viennent ensuite' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
 traduites.
 `;
 }
@@ -205,10 +230,30 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   const fichiers = new Map<string, string>([
     [MARQUE_GODOT, `Ce dossier a été produit par Humalis (cible godot) depuis « ${options.source} » : une nouvelle compilation le remplace.\n`],
     ['.gitignore', '# Le cache de Godot, recréé à chaque ouverture.\n.godot/\n'],
-    ['project.godot', projetGodot(application, options, scene)],
-    ['principale.tscn', sceneTscn(scene)],
-    ['jeu.gd', scriptRacine(options, scene)],
-    ['LISEZMOI.md', lisezmoi(options, scene)],
   ]);
-  return { fichiers, diagnostics: pasEncoreTraduit(application, scenes) };
+  if (scene.troisD) {
+    fichiers.set('project.godot', projetGodot(application, options, scene));
+    fichiers.set('principale.tscn', sceneTscn(scene));
+    fichiers.set('jeu.gd', scriptRacine(options, scene));
+    fichiers.set('LISEZMOI.md', lisezmoi(options, scene));
+    return { fichiers, diagnostics: pasEncoreTraduit(application, scenes) };
+  }
+  // Étape G3 : les jeux 2D.
+  const ecran = application.ecrans.find((e) => scenesDe(e.vue).includes(scene)) as Ecran;
+  const jeu = genererJeu2d(application, ecran, scene, options.source);
+  fichiers.set('project.godot', projetGodot(application, options, scene, jeu.titre));
+  fichiers.set('principale.tscn', sceneTscn(scene, jeu.noeuds));
+  fichiers.set('jeu.gd', jeu.jeu);
+  fichiers.set('humalis.gd', EXECUTION_GD);
+  fichiers.set('humalis_jeux.gd', JEUX2D_GD);
+  if (jeu.cartes) fichiers.set('cartes.gd', jeu.cartes);
+  fichiers.set('LISEZMOI.md', lisezmoi(options, scene, jeu));
+  const diagnostics = [...jeu.diagnostics];
+  for (const media of mediasLocaux(application)) {
+    if (media.genre !== 'image' && media.genre !== 'audio') continue;
+    const dossier = media.genre === 'image' ? 'images' : 'sons';
+    const contenu = options.medias?.get(media.chemin)?.contenu;
+    if (contenu !== undefined) fichiers.set(`${dossier}/${nomDeLaCopie(media.chemin)}`, contenuBinaire(contenu));
+  }
+  return { fichiers, diagnostics };
 }

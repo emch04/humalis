@@ -83,11 +83,17 @@ describe('cible Godot — le squelette du projet (G1)', () => {
     expect(f2.get('project.godot')).not.toContain('default_clear_color');
   });
 
-  it('dit, avec leur ligne, les formes qui ne sont pas encore traduites (étapes suivantes), sans les perdre en silence', () => {
-    const { diagnostics: d2 } = genererProjetGodot(compile(PLATEAU_2D), { nom: 'plateau', source: 'plateau.humalis' });
-    expect(d2).toEqual([expect.objectContaining({ gravite: 'avertissement', ligne: 4 })]);
-    expect(d2[0]!.message).toContain('rectangle');
-    expect(d2[0]!.message).toContain('pas encore');
+  it('dit, avec leur ligne, les formes 3d qui ne sont pas encore traduites (étape G4), sans les perdre en silence', () => {
+    const { diagnostics: d3 } = genererProjetGodot(compile(`page "jeu" :
+    scene 3d "plateau" de 800 par 600 avec description "Un cube" :
+        camera a 0, 5, 6 regardant 0, 0, 0
+        cube a 0, 0, 0 de 1 par 1 par 1
+`), { nom: 'plateau', source: 'plateau.humalis' });
+    expect(d3.map((d) => [d.gravite, d.ligne])).toEqual([['avertissement', 3], ['avertissement', 4]]);
+    expect(d3[1]!.message).toContain('cube');
+    expect(d3[1]!.message).toContain('pas encore');
+    // Une scène 2d, elle, est traduite (étape G3, tests/cibles/godot-jeux2d.test.ts).
+    expect(genererProjetGodot(compile(PLATEAU_2D), { nom: 'plateau', source: 'plateau.humalis' }).diagnostics).toEqual([]);
   });
 
   it('LISEZMOI.md dit comment ouvrir et lancer le projet, et la version minimale de Godot', () => {

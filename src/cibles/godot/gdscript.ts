@@ -20,7 +20,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { camel } from '../web/noms.js';
 import { lieuNote } from '../commun/noter.js';
 import { EXECUTION_GD } from './execution.js';
-import { VERSION_GODOT } from './projet.js';
+import { VERSION_GODOT } from './version.js';
 
 /** Les mots que GDScript réserve, ses fonctions globales et celles de tout objet : un nom Humalis ne les prend pas tels quels. */
 const RESERVES_GD = new Set([
@@ -33,6 +33,9 @@ const RESERVES_GD = new Set([
   'weakref', 'wrap', 'wrapf', 'wrapi', 'char', 'convert', 'len', 'load', 'range', 'ord', 'is_nan', 'is_inf', 'is_finite', 'get', 'set', 'call', 'callv',
   'free', 'connect', 'disconnect', 'emit_signal', 'notification', 'get_class', 'is_class', 'has_method', 'get_script', 'set_script', 'to_string',
   'set_meta', 'get_meta', 'init', 'reference', 'unreference', 'h', 'programme_humalis',
+  // Le script racine d'un jeu hérite de Node2D (ou Node3D) : ses propriétés et ses méthodes ne se cachent pas.
+  'j', 'position', 'rotation', 'scale', 'skew', 'transform', 'visible', 'modulate', 'name', 'owner', 'material', 'texture', 'show', 'hide', 'draw',
+  'ready', 'rotate', 'translate', 'duplicate', 'script', 'multiplayer', 'process_mode', 'top_level', 'basis', 'quaternion', 'cartes',
 ]);
 
 /** Le nom GDScript d'une variable ou d'une fonction Humalis. */
@@ -58,29 +61,69 @@ export function chaineGd(texte: string): string {
   return `${r}"`;
 }
 
-/** Un nombre GDScript : toujours un flottant, comme les nombres de JavaScript. */
+/**
+ * Un nombre GDScript : toujours un flottant, comme les nombres de JavaScript, et lu par Godot exactement comme
+ * JavaScript le lit. Godot n'arrondit pas toujours juste un nombre écrit avec beaucoup de chiffres
+ * (« 0.016666666666666666 » y vaut un bit de moins que 1/60) : jusqu'à 12 chiffres significatifs (et pour un entier
+ * jusqu'à 15 chiffres), l'écriture la plus courte est lue juste ; au-delà, le nombre est écrit sous une forme exacte,
+ * une fraction (« (1.0 / 60.0) », « (PI / 180.0) ») ou, à défaut, un entier divisé par une puissance de deux.
+ */
 export function nombreGd(n: number): string {
   if (Number.isNaN(n)) return 'NAN';
   if (!Number.isFinite(n)) return n > 0 ? 'INF' : '-INF';
   if (Object.is(n, -0)) return '-0.0';
-  const ecrit = Number.isInteger(n) && Math.abs(n) < 1e21 ? `${BigInt(n)}.0` : String(n);
-  return ecrit;
+  if (Number.isInteger(n) && Math.abs(n) < 1e15) return `${n}.0`;
+  const ecrit = String(n);
+  const chiffres = ecrit.replace(/^-/, '').replace(/e.*$/, '').replace('.', '').replace(/^0+/, '').replace(/0+$/, '').length;
+  if (!Number.isInteger(n) && !ecrit.includes('e') && chiffres <= 12) return ecrit;
+  return nombreExactGd(n);
+}
+
+/** Un nombre écrit sans passer par la lecture des nombres décimaux de Godot (voir nombreGd). */
+function nombreExactGd(n: number): string {
+  for (let q = 2; q <= 1000; q++) {
+    const p = Math.round(n * q);
+    if (Math.abs(p) < 1e12 && p / q === n) return `(${p}.0 / ${q}.0)`;
+  }
+  for (let q = 1; q <= 1000; q++) {
+    const p = Math.round((n * q) / Math.PI);
+    if (p !== 0 && Math.abs(p) < 1e6 && (Math.PI * p) / q === n) return p === 1 ? `(PI / ${q}.0)` : `(PI * ${p}.0 / ${q}.0)`;
+  }
+  // n = m × 2^e, m entier (au plus 53 bits) : chaque morceau est exact, la division par une puissance de deux aussi.
+  let e = 0;
+  let m = n;
+  while (!Number.isInteger(m)) {
+    m *= 2;
+    e--;
+  }
+  while (Math.abs(m) > 2 ** 53) {
+    m /= 2;
+    e++;
+  }
+  if (e === 0) return `float(${m})`;
+  if (e < 0 && e >= -62) return `(float(${m}) / ${2n ** BigInt(-e)})`;
+  if (e > 0 && e <= 62) return `(float(${m}) * ${2n ** BigInt(e)})`;
+  return `(float(${m}) * pow(2.0, ${e}.0))`;
 }
 
 /** Les valeurs qui viennent d'une variable, d'une liste ou d'une fiche : copiées là où elles sont rangées ailleurs. */
 const LUES = new Set<Valeur['type']>(['variable', 'element', 'champDonnee', 'appel']);
 
 /** Comment le code remonte après une erreur : sortir de la fonction, de la boucle, ou garder la suite sous « if not H.e ». */
-type Sortie = 'retour' | 'casser' | 'imbriquer';
+export type Sortie = 'retour' | 'casser' | 'imbriquer';
 
 /** Les noms d'une fonction en cours : les variables déclarées par bloc, leur type, les renommées, les compteurs. */
-class Portee {
+export class Portee {
   blocs: Set<string>[] = [new Set()];
   types = new Map<string, TypeValeur>();
   facultatives = new Set<string>();
   renommes = new Map<string, string>();
   compteur = { n: 0 };
-  constructor(readonly retour: string, readonly fonctions: Map<string, string>) {}
+  /**
+   * `pris` : les noms des variables du script (celles de la page dans le script racine d'un jeu) ; une variable locale
+   * ou un paramètre du même nom les cacherait (Godot le signale dans l'éditeur) : il est renommé.
+   */
+  constructor(readonly retour: string, readonly fonctions: Map<string, string>, readonly pris: ReadonlySet<string> = new Set()) {}
 
   /** Le nom GDScript d'une variable Humalis lue ici. */
   nom(nom: string): string {
@@ -94,8 +137,12 @@ class Portee {
 
   /** « var x = … » la première fois dans la fonction ; « x = … » ensuite (GDScript refuse de redéclarer un nom). */
   declarer(nom: string): string {
-    const gd = this.nom(nom);
+    let gd = this.nom(nom);
     if (this.declaree(nom)) return gd;
+    if (this.pris.has(gd)) {
+      gd = `${gd}_locale`;
+      this.renommes.set(nom, gd);
+    }
     this.blocs[this.blocs.length - 1]!.add(gd);
     return `var ${gd}`;
   }
@@ -117,7 +164,7 @@ class Portee {
 
   /** Une portée pour une fonction sans nom : elle lit les noms d'ici (GDScript les emporte). */
   enfant(): Portee {
-    const p = new Portee(this.retour, this.fonctions);
+    const p = new Portee(this.retour, this.fonctions, this.pris);
     p.blocs = [...this.blocs.map((b) => new Set(b)), new Set()];
     for (const [k, t] of this.types) p.types.set(k, t);
     for (const f of this.facultatives) p.facultatives.add(f);
@@ -137,19 +184,23 @@ const NOMS_REFUSES: Partial<Record<string, string>> = {
 
 export class GenerateurGd {
   readonly diagnostics: Diagnostic[] = [];
-  private readonly fonctions = new Map<string, string>();
+  protected readonly fonctions = new Map<string, string>();
   private readonly fonctionsRI = new Map<string, FonctionRI>();
-  private ligne = 0;
+  protected ligne = 0;
+  /** Les variables du script (voir Portee.pris) : aucune pour un programme. */
+  protected nomsPris: ReadonlySet<string> = new Set();
+  /** Ce que dit un refus : l'étape de la cible qui traduit (une sous-classe le précise). */
+  protected etape = 'étape G2 : la logique, sans les tâches, les canaux, les suites ni le calcul sur la carte graphique';
 
-  constructor(private readonly application: Application, private readonly source: string) {
+  constructor(protected readonly application: Application, protected readonly source: string) {
     for (const f of application.fonctions) {
       this.fonctions.set(f.nom, nomGd(f.nom));
       this.fonctionsRI.set(f.nom, f);
     }
   }
 
-  private refuser(quoi: string): string {
-    const message = `${quoi} : pas encore dans la cible godot (étape G2 : la logique, sans les tâches, les canaux, les suites ni le calcul sur la carte graphique).`;
+  protected refuser(quoi: string): string {
+    const message = `${quoi} : pas encore dans la cible godot (${this.etape}).`;
     if (!this.diagnostics.some((d) => d.ligne === this.ligne && d.message === message)) this.diagnostics.push({ gravite: 'erreur', ligne: this.ligne, message });
     return 'null';
   }
@@ -286,9 +337,20 @@ export class GenerateurGd {
         const facultatif = v.objet.type === 'variable' && p.facultatives.has(v.objet.nom);
         return `${facultatif ? 'H.champ_facultatif' : 'H.champ'}(${x(v.objet)}, ${chaineGd(camel(v.champ))})`;
       }
+      case 'jeu': return this.valeurJeu(v, p);
       default:
         return this.refuser(NOMS_REFUSES[v.type] ?? `« ${v.type} »`);
     }
+  }
+
+  /** Une valeur lue pendant une partie (touches, collisions…) : traduite par la cible des jeux (jeux2d.ts). */
+  protected valeurJeu(v: Extract<Valeur, { type: 'jeu' }>, _p: Portee): string {
+    return this.refuser(`« ${v.operation} » (une valeur de jeu)`);
+  }
+
+  /** Un retour d'une partie (sons, vibration) ou la physique : traduits par la cible des jeux (jeux2d.ts). */
+  protected actionJeu(a: Extract<Action, { type: 'son' | 'physique' }>, _p: Portee, _l: string[], _r: string): void {
+    this.refuser(a.type === 'son' ? '« jouer le son »' : 'la physique');
   }
 
   private generaliste(v: Extract<Valeur, { type: 'generaliste' }>, p: Portee): string {
@@ -400,7 +462,7 @@ export class GenerateurGd {
   // ─── Les actions ──────────────────────────────────────────────────────
 
   /** Vrai si l'action peut lever une erreur (le code produit vérifie alors H.e après elle). */
-  private peutEchouer(a: Action): boolean {
+  protected peutEchouer(a: Action): boolean {
     const sure = (v: Valeur): boolean => ['nombre', 'booleen', 'rien', 'variable', 'fonctionAnonyme', 'fonctionNommee'].includes(v.type)
       || (v.type === 'texte' && v.parties.every((q) => 'texte' in q))
       || (v.type === 'liste' && v.elements.every(sure))
@@ -413,7 +475,7 @@ export class GenerateurGd {
   }
 
   /** La ligne Humalis, posée devant une instruction qui peut lever une erreur. */
-  private poserLigne(a: Action): string {
+  protected poserLigne(_a: Action): string {
     return `H.ligne = ${ligneLocale(this.ligne)}`;
   }
 
@@ -447,7 +509,7 @@ export class GenerateurGd {
     return sortie === 'retour' ? 'retour' : 'casser';
   }
 
-  private action(a: Action, p: Portee, l: string[], r: string, sortie: Sortie): void {
+  protected action(a: Action, p: Portee, l: string[], r: string, sortie: Sortie): void {
     if (a.ligne !== undefined) this.ligne = a.ligne;
     const x = (v: Valeur) => this.valeur(v, p);
     const instruction = (code: string) => l.push(this.peutEchouer(a) ? `${r}${this.poserLigne(a)}; ${code}` : `${r}${code}`);
@@ -636,6 +698,10 @@ export class GenerateurGd {
         });
         return;
       }
+      case 'son':
+      case 'physique':
+        this.actionJeu(a, p, l, r);
+        return;
       default:
         this.refuser(NOMS_REFUSES[a.type] ?? `l'action « ${a.type} »`);
     }
@@ -655,12 +721,17 @@ export class GenerateurGd {
     this.ligne = f.ligne;
     if (f.attend || f.suite) this.refuser(f.suite ? `la suite « ${f.nom} »` : `la fonction « ${f.nom} » qui attend`);
     if (f.externe) this.refuser(`la fonction « ${f.nom} » d'une bibliothèque`);
-    const p = new Portee(' null', this.fonctions);
+    const p = new Portee(' null', this.fonctions, this.nomsPris);
     const params = f.parametres.map((q) => {
-      p.blocs[0]!.add(nomGd(q.nom));
+      let gd = nomGd(q.nom);
+      if (this.nomsPris.has(gd)) {
+        gd = `${gd}_locale`;
+        p.renommes.set(q.nom, gd);
+      }
+      p.blocs[0]!.add(gd);
       p.types.set(q.nom, q.type);
       if (q.ouRien) p.facultatives.add(q.nom);
-      return nomGd(q.nom);
+      return gd;
     });
     const l: string[] = [];
     const signature = `fonction ${f.nom}${f.parametres.length ? ` avec ${f.parametres.map((q) => q.nom).join(' et ')}` : ''}`;
@@ -674,7 +745,7 @@ export class GenerateurGd {
     });
     if (entree.length) l.push(`\tH.ligne = ${ligneLocale(f.ligne)}`, ...entree, '\tif H.e: return null');
     for (const nom of listesChangeesSurPlace(f.parametres.map((q) => q.nom), f.corps)) {
-      if (f.parametres.some((q) => q.nom === nom)) l.push(`\t${nomGd(nom)} = H.copie(${nomGd(nom)})`);
+      if (f.parametres.some((q) => q.nom === nom)) l.push(`\t${p.nom(nom)} = H.copie(${p.nom(nom)})`);
     }
     this.fonctionEnCours = f;
     try {
