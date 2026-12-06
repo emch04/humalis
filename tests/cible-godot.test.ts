@@ -57,7 +57,9 @@ function exemplesDeProgramme(): string[] {
       if (statSync(p).isDirectory()) parcourir(p);
       else if (n.endsWith('.humalis')) {
         const source = readFileSync(p, 'utf8');
-        if (/^programme\s*:/m.test(source) && !/^utiliser code c\s/m.test(source)) trouves.push(p);
+        // Ceux qui lisent un tableau de données lisent un fichier à côté d'eux, et la cible Godot ne les traduit pas encore
+        // (tableaux-donnees.test.ts les essaie dans un programme).
+        if (/^programme\s*:/m.test(source) && !/^utiliser code c\s/m.test(source) && !/\blire tableau\b/.test(source)) trouves.push(p);
       }
     }
   };
