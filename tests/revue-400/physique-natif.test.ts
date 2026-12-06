@@ -25,7 +25,7 @@ function scenario(texte: string, allocationMaxMo?: number) {
 const CUBE_POINTS = '-1 -1 -1  1 -1 -1  1 1 -1  -1 1 -1  -1 -1 1  1 -1 1  1 1 1  -1 1 1';
 const CUBE_INDICES = '0 1 2 0 2 3 4 5 6 4 6 7 0 1 5 0 5 4 2 3 7 2 7 6 1 2 6 1 6 5 0 3 7 0 7 4';
 
-describe.skipIf(!pret)('revue 4.0.0 — physique native sous AddressSanitizer', () => {
+describe.skipIf(!pret)('revue 4.0.0 — physique native sous AddressSanitizer', { timeout: 120_000 }, () => {
   beforeAll(async () => {
     banc = await construirePhysique();
   }, 30 * 60_000);

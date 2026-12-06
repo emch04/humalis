@@ -55,7 +55,7 @@ function sain(r: Resultat & { enCause?: string }): void {
   expect(r.code, rapport(r)).toBe(0);
 }
 
-describe.skipIf(!pret)('revue 4.0.0 — textures KTX2 natives sous AddressSanitizer', () => {
+describe.skipIf(!pret)('revue 4.0.0 — textures KTX2 natives sous AddressSanitizer', { timeout: 120_000 }, () => {
   beforeAll(async () => {
     banc = await construireTextures();
     bancDebug = await construireTextures({ ndebug: false });

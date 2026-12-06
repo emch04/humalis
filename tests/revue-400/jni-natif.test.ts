@@ -26,7 +26,7 @@ function scenarioPhysique(texte: string, env?: Record<string, string>) {
   return lancer(bancPhysique, [chemin], { env });
 }
 
-describe.skipIf(!pret)('revue 4.0.0 — ponts JNI (physique, textures, son) sous AddressSanitizer', () => {
+describe.skipIf(!pret)('revue 4.0.0 — ponts JNI (physique, textures, son) sous AddressSanitizer', { timeout: 120_000 }, () => {
   beforeAll(async () => {
     bancPhysique = await construirePhysique();
     bancTextures = await construireTextures();

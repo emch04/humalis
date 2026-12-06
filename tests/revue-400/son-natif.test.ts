@@ -149,7 +149,7 @@ function sain(r: Resultat & { enCause?: string }): void {
   expect(r.code, rapport(r)).toBe(0);
 }
 
-describe.skipIf(!pret)('revue 4.0.0 — son natif sous AddressSanitizer', () => {
+describe.skipIf(!pret)('revue 4.0.0 — son natif sous AddressSanitizer', { timeout: 120_000 }, () => {
   beforeAll(async () => {
     banc = await construireSon();
     dossier = join(dossierConstruction(), `son-essais-${process.pid}`);

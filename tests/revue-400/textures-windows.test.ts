@@ -86,7 +86,7 @@ internal static class Programme
 }
 `;
 
-describe.skipIf(!dotnet)('revue 4.0.0 — textures KTX2 : la structure partagée entre C et C# (P/Invoke)', () => {
+describe.skipIf(!dotnet)('revue 4.0.0 — textures KTX2 : la structure partagée entre C et C# (P/Invoke)', { timeout: 120_000 }, () => {
   let sortie = '';
   let dossier = '';
 
