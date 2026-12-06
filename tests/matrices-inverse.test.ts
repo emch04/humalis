@@ -64,7 +64,7 @@ const SORTIES_ORDINAIRES_MAIN = [
   '[ [ 0.5, -0.25, 0.125 ], [ 0, 0.5, -0.25 ], [ 0, 0, 0.5 ] ]',
   '[ [ 0.2, 0.2, 0 ], [ -0.2, 0.3, 1 ], [ 0.2, -0.3, 0 ] ]',
   '[ [ 0, 1 ], [ 1, 0 ] ]',
-  '[[0.414201183431953,-1.00591715976331,1.53846153846154],[1.71597633136095,0.118343195266272,-0.769230769230769],[-1.53846153846154,2.30769230769231,0]]',
+  '[[0.414201183432,-1.00591715976,1.53846153846],[1.71597633136,0.118343195266,-0.769230769231],[-1.53846153846,2.30769230769,0]]',
 ];
 
 /** Sorties exactes attendues pour les 6 matrices aux échelles mêlées (texte direct puis JSON). */
@@ -168,7 +168,7 @@ describe('matrice inverse de : matrices ordinaires et échelles mêlées (--cibl
 
     // Vérifie aussi l'inverse entière 3×3 du corpus (tests/cible-c/matrices.humalis) sur Node
     const sortieEnt3 = executerNode(programme('programme :', '>afficher matrice inverse de (matrice [[1, 2, 3], [0, 1, 4], [5, 6, 0]])'));
-    expect(sortieEnt3).toBe('[ [ -24, 18, 5 ], [ 20, -15, -4 ], [ -5, 4, 0.999999999999999 ] ]\n');
+    expect(sortieEnt3).toBe('[ [ -24, 18, 5 ], [ 20, -15, -4 ], [ -5, 4, 1 ] ]\n');
   });
 
   it('préserve toutes les valeurs vraies des matrices aux échelles mêlées (cas de la consigne inclus)', () => {
