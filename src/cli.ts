@@ -55,6 +55,7 @@ import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
+import { genererProjetGodot, verifierPourGodot, MARQUE_GODOT } from './cibles/godot/projet.js';
 import { iconeWindows } from './cibles/windows/icone.js';
 import { verifierAppareilPourLaCible } from './cibles/appareil.js';
 import { verifierFormesPourLaCible } from './cibles/formes.js';
@@ -100,6 +101,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible apple --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--equipe ABCDE12345] [--mesurer]
   humalis compile <fichier.humalis> --cible android --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--empreinte AA:BB:…] [--firebase google-services.json] [--mesurer]
   humalis compile <fichier.humalis> --cible windows --sortie <dossier> [--serveur https://…] [--identifiant dev.exemple.app] [--mesurer]
+  humalis compile <jeu.humalis> --cible godot --sortie <dossier>
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
   humalis compile <fichier.humalis> --cible c --sortie <dossier> [--sans-construire] [--wasm]
@@ -424,11 +426,11 @@ function compile(arguments_: string[]): number | Promise<number> {
     console.error('La cible « mobile » (Expo) a été retirée : compilez avec --cible apple pour iPhone, iPad et Mac, et --cible android pour Android.');
     return 2;
   }
-  if (cible !== 'web' && cible !== 'desktop' && cible !== 'apple' && cible !== 'android' && cible !== 'windows' && cible !== 'serveur' && cible !== 'statique' && cible !== 'programme' && cible !== 'c' && cible !== 'carte' && cible !== 'ros2') {
+  if (cible !== 'web' && cible !== 'desktop' && cible !== 'apple' && cible !== 'android' && cible !== 'windows' && cible !== 'serveur' && cible !== 'statique' && cible !== 'programme' && cible !== 'c' && cible !== 'carte' && cible !== 'ros2' && cible !== 'godot') {
     console.error(
       cible === undefined
-        ? 'Précisez la cible avec --cible web, --cible desktop, --cible apple, --cible android, --cible windows, --cible serveur, --cible statique, --cible programme, --cible c ou --cible carte.'
-        : `La cible « ${cible} » n'existe pas encore. Cibles disponibles : web, statique, apple, android, windows, desktop, serveur, programme, c, carte.`,
+        ? 'Précisez la cible avec --cible web, --cible desktop, --cible apple, --cible android, --cible windows, --cible serveur, --cible statique, --cible programme, --cible c, --cible carte ou --cible godot.'
+        : `La cible « ${cible} » n'existe pas encore. Cibles disponibles : web, statique, apple, android, windows, desktop, serveur, programme, c, carte, godot.`,
     );
     return 2;
   }
@@ -515,6 +517,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   }
 
   if (cible === 'ros2') return compileRos2(application, chemin, sortie, arguments_.includes('--sans-construire'));
+  if (cible === 'godot') return compileGodot(application, chemin, sortie);
 
   // Les tuiles d'une carte viennent d'un fournisseur qui reçoit l'adresse IP des visiteurs : dit une fois.
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
@@ -1299,6 +1302,28 @@ function compileWindows(application: Application, chemin: string, sortie: string
   console.error(`Projet Windows (C# et WPF) écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   const produit = fichiers.has('Natif/textures/CMakeLists.txt') ? 'le .exe et sa DLL de textures' : 'un seul fichier .exe';
   console.error(`Pour le construire : dotnet build, puis dotnet publish -c Release -r win-x64 pour ${produit} (voir LISEZMOI.md).`);
+  return 0;
+}
+
+/** « --cible godot » : un projet Godot 4.6 (project.godot, principale.tscn, jeu.gd), réservé aux jeux. */
+function compileGodot(application: Application, chemin: string, sortie: string): number {
+  const refus = verifierPourGodot(application);
+  if (refus.length > 0) {
+    afficherDiagnostics(refus);
+    console.error('\nLe programme ne peut pas être produit pour Godot : rien n\'a été écrit.');
+    return 1;
+  }
+  if (!dossierLibre(sortie, MARQUE_GODOT)) return 1;
+  const nom = basename(chemin).replace(/\.humalis$/, '');
+  const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin) });
+  afficherDiagnostics(diagnostics);
+  if (diagnostics.some((d) => d.gravite === 'erreur')) {
+    console.error('\nLe programme ne peut pas être produit pour Godot : rien n\'a été écrit.');
+    return 1;
+  }
+  ecrire(sortie, fichiers);
+  console.error(`Projet Godot écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
+  console.error('Pour l\'ouvrir : Godot 4.6 ou plus récent, « Importer » puis project.godot ; ou godot --path dans ce dossier (voir LISEZMOI.md).');
   return 0;
 }
 
