@@ -949,6 +949,8 @@ function demarrerDuckdbHumalis(module) {
   port1.unref();
   return {
     requete(sql, valeurs) {
+      // HUMALIS_DONNEES_TRACE=1 : chaque requête et sa durée, sur la sortie d'erreur.
+      const debut = process.env.HUMALIS_DONNEES_TRACE ? performance.now() : 0;
       Atomics.store(signal, 0, 0);
       port1.postMessage({ sql, valeurs });
       // Le travailleur démarre en moins d'une minute ; une requête, elle, prend le temps qu'il lui faut.
@@ -956,6 +958,7 @@ function demarrerDuckdbHumalis(module) {
         if (attente >= 60 && Atomics.load(signal, 1) === 0) throw new Error('DuckDB ne répond pas : son démarrage a échoué. Relancez avec HUMALIS_DONNEES=repli pour lire sans lui.');
       }
       const reponse = recevoirTableauxHumalis(port1).message;
+      if (debut) process.stderr.write('[DuckDB ' + Math.round(performance.now() - debut) + ' ms] ' + sql.replace(/\s+/g, ' ').slice(0, 300) + '\n');
       if (reponse.erreur !== undefined) throw new Error(messageDuckdbHumalis(reponse.erreur));
       return reponse.lignes;
     },
@@ -995,8 +998,11 @@ function lectureSqlHumalis(d, chemin) {
     lecture = 'read_json(?{0}, format=' + (/\.(jsonl|ndjson)$/i.test(chemin) ? "'newline_delimited'" : "'array'") + ', columns=' + types + ')';
     for (const c of d.colonnes) choix.push(nomSqlHumalis(c[3] ?? c[0]) + ' AS ' + nomSqlHumalis(c[0]));
   } else if (format === 'parquet') {
-    lecture = 'read_parquet(?{0})';
     for (const c of d.colonnes) choix.push('CAST(' + nomSqlHumalis(c[3] ?? c[0]) + ' AS ' + TYPES_SQL_HUMALIS[c[1]] + ') AS ' + nomSqlHumalis(c[0]));
+    // Un seul fichier : son numéro de ligne, lu en parallèle (WITH ORDINALITY lirait d'un seul fil). Avec « * »,
+    // chaque fichier recommence à zéro : l'ordre de lecture.
+    if (!/[*?[]/.test(chemin)) return 'SELECT ' + choix.join(', ') + ', file_row_number + 1 AS __rang FROM read_parquet(?{0}, file_row_number=true)';
+    lecture = 'read_parquet(?{0})';
   } else throw new Error('« ' + chemin + ' » : un tableau se lit dans un fichier .csv, .tsv, .json, .jsonl ou .parquet (ligne ' + d.ligne + ').');
   return 'SELECT ' + choix.join(', ') + ', ordinality AS __rang FROM ' + lecture + ' WITH ORDINALITY';
 }

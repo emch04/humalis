@@ -4,8 +4,9 @@
  * programme produit assemble les fragments en une requête « WITH t1 AS (…), t2 AS (…) SELECT … » et passe les
  * paramètres à part : une valeur du programme n'est jamais collée dans le texte SQL.
  *
- * Chaque fragment garde une colonne cachée « __rang » : l'ordre des lignes. Elle rend le tri stable, met les groupes
- * dans l'ordre de leur première apparition et les lignes d'une jointure dans l'ordre de leurs tables.
+ * Chaque fragment garde une colonne cachée « __rang » : l'ordre des lignes (un entier, ou une structure après une
+ * jointure ; DuckDB trie les deux). Elle rend le tri stable, met les groupes dans l'ordre de leur première apparition
+ * et les lignes d'une jointure dans l'ordre de leurs tables.
  *
  * Les règles de sens (identiques dans l'exécuteur de repli, src/cibles/commun/tableaux-js.ts) :
  * - textes triés dans l'ordre français (COLLATE fr) ; valeurs manquantes à la fin ;
@@ -226,5 +227,8 @@ function jointureSql(noeud: Extract<NoeudTableau, { op: 'joindre' }>): string {
   });
   const sorte = noeud.jointure === 'interne' ? 'JOIN' : noeud.jointure === 'gauche' ? 'LEFT JOIN' : 'FULL JOIN';
   const sur = noeud.paires.map(([x, y]) => `a.${nomSql(x)} = b.${nomSql(y)}`).join(' AND ');
-  return `SELECT ${choix.join(', ')}, row_number() OVER (ORDER BY a.__rang NULLS LAST, b.__rang) AS __rang FROM {0} a ${sorte} {1} b ON ${sur}`;
+  // L'ordre : les lignes de gauche dans leur ordre, chacune suivie de ses correspondances ; dans une jointure complète,
+  // les lignes de droite sans correspondance à la fin. Un rang composé (une structure) plutôt qu'une numérotation,
+  // qui demanderait de trier toute la jointure ; il s'imbrique sans déborder quand on joint une jointure.
+  return `SELECT ${choix.join(', ')}, {'sans_gauche': a.__rang IS NULL, 'gauche': a.__rang, 'droite': b.__rang} AS __rang FROM {0} a ${sorte} {1} b ON ${sur}`;
 }
