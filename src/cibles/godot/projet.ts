@@ -3,21 +3,23 @@
  * lui-même (project.godot, une scène .tscn, des scripts GDScript), qui s'ouvre dans l'éditeur de Godot, s'y retouche
  * et s'y lance. Le compilateur ne dépend pas de Godot : il écrit des fichiers.
  *
- * Étape G1 : le squelette. La scène principale (`principale.tscn`) a une racine `Node2D` ou `Node3D` qui porte le
- * script racine `jeu.gd` ; le projet règle 60 pas par seconde (« a chaque image ») et fixe le moteur physique à Jolt,
- * le même que celui du moteur de Humalis. Les formes, les caméras et « a chaque image » viennent aux étapes suivantes
- * (G3, G4…) : en attendant, chacune est signalée avec sa ligne, jamais perdue en silence.
+ * La scène principale (`principale.tscn`) a une racine `Node2D` ou `Node3D` qui porte le script racine `jeu.gd` ; le
+ * projet règle 60 pas par seconde (« a chaque image ») et fixe le moteur physique à Jolt, le même que celui du moteur de
+ * Humalis (étape G1). Les jeux 2D (G3, jeux2d.ts) et 3D (G4, jeux3d.ts) y sont traduits ; ce qui vient aux étapes
+ * suivantes est signalé avec sa ligne, jamais perdu en silence.
  *
  * La cible est réservée aux jeux : un fichier sans scène est refusé, et renvoyé vers les cibles des applications.
  */
 import type { Diagnostic } from '../../analyse/erreurs.js';
-import type { Application, Ecran, NoeudVue } from '../../ri/types.js';
+import type { Application, Ecran } from '../../ri/types.js';
 import { scenesDe, type SceneRI } from '../../ri/jeux.js';
 import { mediasLocaux, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import { contenuBinaire } from '../binaire.js';
 import { EXECUTION_GD } from './execution.js';
 import { JEUX2D_GD } from './jeux2d-execution.js';
+import { JEUX3D_GD } from './jeux3d-execution.js';
 import { genererJeu2d, type Jeu2dGodot } from './jeux2d.js';
+import { genererJeu3d, type Jeu3dGodot } from './jeux3d.js';
 
 /** Le fichier qui dit qu'un dossier a été produit par Humalis pour Godot (une nouvelle compilation peut l'écraser). */
 export const MARQUE_GODOT = '.humalis-godot';
@@ -33,6 +35,8 @@ export interface OptionsGodot {
   source: string;
   /** Les images et les sons lus par la commande (leur contenu en base 64) : recopiés dans le projet. */
   medias?: Map<string, InfoMedia>;
+  /** Les modèles .glb et les ciels panoramiques, tels qu'ils sont écrits (en base 64) : Godot les importe lui-même. */
+  fichiers3d?: Map<string, string>;
 }
 
 /** Toutes les scènes du fichier, dans l'ordre des pages. */
@@ -86,17 +90,6 @@ function texteSimple(scene: SceneRI): string {
   return scene.nom;
 }
 
-/** Le nom qu'on lit dans un message pour une forme de la scène. */
-function nomDeForme(noeud: NoeudVue): string {
-  if (noeud.type === 'forme') {
-    const genre = (noeud as { genre: string }).genre;
-    return genre === 'vue' ? 'camera' : genre;
-  }
-  if (noeud.type === 'repetition') return 'pour chaque';
-  if (noeud.type === 'condition') return 'si';
-  return noeud.type;
-}
-
 function projetGodot(application: Application, options: OptionsGodot, scene: SceneRI, titre?: string): string {
   const lignes = [
     `; Produit par Humalis depuis « ${options.source} » : un projet Godot ${VERSION_GODOT} (voir LISEZMOI.md).`,
@@ -115,7 +108,8 @@ function projetGodot(application: Application, options: OptionsGodot, scene: Sce
     '',
     `window/size/viewport_width=${Math.round(scene.largeur)}`,
     `window/size/viewport_height=${Math.round(scene.hauteur)}`,
-    ...(scene.troisD ? [] : ['window/stretch/mode="canvas_items"']),
+    '; La scène garde ses proportions quand la fenêtre change de taille ; les places du doigt restent celles de la scène.',
+    'window/stretch/mode="canvas_items"',
     '',
     '[physics]',
     '',
@@ -136,29 +130,18 @@ function projetGodot(application: Application, options: OptionsGodot, scene: Sce
   return lignes.join('\n') + '\n';
 }
 
-function sceneTscn(scene: SceneRI, noeuds: string[] = []): string {
+function sceneTscn(scene: SceneRI, noeuds: string[] = [], ressources: string[] = []): string {
   return [
-    '[gd_scene load_steps=2 format=3]',
+    `[gd_scene load_steps=${2 + ressources.length} format=3]`,
     '',
     '[ext_resource type="Script" path="res://jeu.gd" id="1_jeu"]',
+    ...ressources.flatMap((r) => ['', r]),
     '',
     `[node name="${nomDeNoeud(scene.nom)}" type="${scene.troisD ? 'Node3D' : 'Node2D'}"]`,
     'script = ExtResource("1_jeu")',
-    ...(scene.troisD ? [] : ['', '[node name="Formes" type="Node2D" parent="."]']),
+    '',
+    `[node name="Formes" type="${scene.troisD ? 'Node3D' : 'Node2D'}" parent="."]`,
     ...noeuds.flatMap((n) => ['', n]),
-    '',
-  ].join('\n');
-}
-
-function scriptRacine(options: OptionsGodot, scene: SceneRI): string {
-  return [
-    `extends ${scene.troisD ? 'Node3D' : 'Node2D'}`,
-    `## Produit par Humalis depuis « ${options.source} » : le script racine de la scène « ${scene.nom} ».`,
-    '## Il garde l\'état du jeu et joue « a chaque image » 60 fois par seconde dans _physics_process.',
-    '',
-    '',
-    'func _ready() -> void:',
-    '\tEngine.physics_ticks_per_second = 60',
     '',
   ].join('\n');
 }
@@ -184,12 +167,19 @@ Il faut **Godot ${VERSION_GODOT}** ou plus récent (gratuit, licence MIT : godot
 - \`jeu.gd\` : le script racine, en GDScript ; il garde l'état du jeu.${jeu2d ? `
   Les variables de la page sont ses variables ; « a chaque image » passe dans \`_physics_process\`, puis la scène est
   redessinée : \`_formes\` rend ses formes, et le nœud \`Formes\` est accordé avec elles (une forme, un nœud de Godot :
-  rectangle et cercle en \`Polygon2D\`, ligne en \`Line2D\`, texte en \`Label\`, image et animation en \`Sprite2D\`,
+  ${scene.troisD
+    ? `cube, sphère et plan en \`MeshInstance3D\` (de taille 1, agrandis par leur transformation) avec leur
+  \`StandardMaterial3D\`, modèle glTF en scène du \`.glb\` importé (son \`AnimationPlayer\` joue l'animation demandée),
+  modèles placés en nombre en \`MultiMeshInstance3D\`, lumière en \`OmniLight3D\` ; la caméra est la \`Camera3D\`
+  « Camera », le soleil la \`DirectionalLight3D\` « Soleil », le fond, la lumière ambiante et le brouillard le
+  \`WorldEnvironment\` « Environnement »). Ce qui est écrit en toutes lettres est déjà dans \`principale.tscn\` : on le
+  voit et on le déplace dans l'éditeur, et le jeu le laisse où il est.`
+    : `rectangle et cercle en \`Polygon2D\`, ligne en \`Line2D\`, texte en \`Label\`, image et animation en \`Sprite2D\`,
   caméra en \`Camera2D\`, tuiles en \`TileMapLayer\`, particules en \`GPUParticles2D\`). Les formes écrites en toutes
-  lettres sont déjà dans \`principale.tscn\` : elles se déplacent dans l'éditeur, et le jeu les laisse où elles sont.
-- \`humalis.gd\` et \`humalis_jeux.gd\` : le moteur de Humalis en GDScript (les valeurs, le texte, les collisions, le
-  clavier, les manettes, le doigt, les sons). Ils suivent les mêmes règles que les autres cibles.
-- \`images/\` et \`sons/\` : les fichiers du jeu, importés par Godot à la première ouverture. Sans l'éditeur,
+  lettres sont déjà dans \`principale.tscn\` : elles se déplacent dans l'éditeur, et le jeu les laisse où elles sont.`}
+- \`humalis.gd\`${scene.troisD ? ', \`humalis_jeux.gd\` et \`humalis_jeux3d.gd\`' : ' et \`humalis_jeux.gd\`'} : le moteur de Humalis en GDScript (les valeurs, le texte, les collisions, le
+  clavier, les manettes, le doigt, les sons${scene.troisD ? ', la caméra, les lumières' : ''}). Ils suivent les mêmes règles que les autres cibles.
+- \`images/\`${scene.troisD ? ', \`modeles/\`' : ''} et \`sons/\` : les fichiers du jeu, importés par Godot à la première ouverture. Sans l'éditeur,
   \`godot --headless --path . --import\` les importe.` : ''}
 
 Ces fichiers se modifient dans l'éditeur de Godot. Une nouvelle compilation les remplace : gardez vos retouches dans
@@ -197,28 +187,30 @@ d'autres scènes et d'autres scripts, ou ne recompilez plus.
 
 ## Ce qui n'est pas encore traduit
 
-La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D sont traduits ; la 3D, la physique, l\'interface par-dessus la scène, le multijoueur et les exportations viennent ensuite' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
+La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D et 3D sont traduits ; la physique, le son placé, les décors, le rendu réaliste, l\'interface par-dessus la scène, le multijoueur et les exportations viennent ensuite' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
 traduites.
 `;
 }
 
-/** Les formes et les gestionnaires que le squelette ne traduit pas encore : un avertissement chacun, avec sa ligne. */
-function pasEncoreTraduit(application: Application, scenes: SceneRI[]): Diagnostic[] {
-  const diagnostics: Diagnostic[] = [];
-  const [premiere, ...autres] = scenes;
-  for (const noeud of premiere!.corps) {
-    const ligne = (noeud as { ligne?: number }).ligne ?? premiere!.ligne;
-    diagnostics.push({ gravite: 'avertissement', ligne, message: `« ${nomDeForme(noeud)} » n'est pas encore traduit pour Godot (les formes, les caméras et « a chaque image » viennent aux étapes suivantes de la cible) : le projet s'ouvre sans cette ligne.` });
-  }
-  for (const scene of autres) {
-    diagnostics.push({ gravite: 'avertissement', ligne: scene.ligne, message: `la scène « ${scene.nom} » n'est pas encore traduite pour Godot : le projet ne contient que la première scène du fichier (« ${premiere!.nom} »).` });
-  }
-  for (const ecran of application.ecrans) {
-    for (const g of ecran.gestionnaires) {
-      diagnostics.push({ gravite: 'avertissement', ligne: g.ligne, message: `« ${g.declencheur === 'image' ? 'a chaque image' : 'quand …'} » n'est pas encore traduit pour Godot : le projet s'ouvre sans ce bloc.` });
+/**
+ * Les fichiers 3d que la commande lit tels quels pour Godot (Godot les importe lui-même) : les modèles glTF des
+ * formes, et les ciels panoramiques ; avec la ligne qui les nomme.
+ */
+export function fichiers3dDuJeu(application: Application): { fichier: string; ligne: number }[] {
+  const trouves = new Map<string, number>();
+  const voir = (x: unknown, ligne: number): void => {
+    if (Array.isArray(x)) {
+      for (const e of x) voir(e, ligne);
+      return;
     }
-  }
-  return diagnostics;
+    if (!x || typeof x !== 'object') return;
+    const o = x as Record<string, unknown>;
+    const ici = typeof o.ligne === 'number' ? o.ligne : ligne;
+    if (o.type === 'forme' && ['modele', 'vehicule', 'modeles', 'ciel'].includes(o.genre as string) && typeof o.fichier === 'string' && !trouves.has(o.fichier)) trouves.set(o.fichier, ici);
+    for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
+  };
+  for (const scene of scenesDuFichier(application).slice(0, 1)) voir(scene.corps, scene.ligne);
+  return [...trouves].map(([fichier, ligne]) => ({ fichier, ligne }));
 }
 
 /** Le projet Godot complet : ses fichiers (chemin → contenu) et ce que la compilation doit dire. */
@@ -231,24 +223,26 @@ export function genererProjetGodot(application: Application, options: OptionsGod
     [MARQUE_GODOT, `Ce dossier a été produit par Humalis (cible godot) depuis « ${options.source} » : une nouvelle compilation le remplace.\n`],
     ['.gitignore', '# Le cache de Godot, recréé à chaque ouverture.\n.godot/\n'],
   ]);
-  if (scene.troisD) {
-    fichiers.set('project.godot', projetGodot(application, options, scene));
-    fichiers.set('principale.tscn', sceneTscn(scene));
-    fichiers.set('jeu.gd', scriptRacine(options, scene));
-    fichiers.set('LISEZMOI.md', lisezmoi(options, scene));
-    return { fichiers, diagnostics: pasEncoreTraduit(application, scenes) };
-  }
-  // Étape G3 : les jeux 2D.
+  // Étape G3 : les jeux 2D ; étape G4 : les jeux 3D, qui prolongent leur moteur.
   const ecran = application.ecrans.find((e) => scenesDe(e.vue).includes(scene)) as Ecran;
-  const jeu = genererJeu2d(application, ecran, scene, options.source);
+  const jeu: Jeu2dGodot & Partial<Pick<Jeu3dGodot, 'ressources' | 'copies'>> = scene.troisD ? genererJeu3d(application, ecran, scene, options.source) : genererJeu2d(application, ecran, scene, options.source);
   fichiers.set('project.godot', projetGodot(application, options, scene, jeu.titre));
-  fichiers.set('principale.tscn', sceneTscn(scene, jeu.noeuds));
+  fichiers.set('principale.tscn', sceneTscn(scene, jeu.noeuds, jeu.ressources ?? []));
   fichiers.set('jeu.gd', jeu.jeu);
   fichiers.set('humalis.gd', EXECUTION_GD);
   fichiers.set('humalis_jeux.gd', JEUX2D_GD);
+  if (scene.troisD) fichiers.set('humalis_jeux3d.gd', JEUX3D_GD);
   if (jeu.cartes) fichiers.set('cartes.gd', jeu.cartes);
   fichiers.set('LISEZMOI.md', lisezmoi(options, scene, jeu));
   const diagnostics = [...jeu.diagnostics];
+  for (const autre of scenes.slice(1)) {
+    if (!diagnostics.some((d) => d.ligne === autre.ligne && d.message.includes(autre.nom))) diagnostics.push({ gravite: 'avertissement', ligne: autre.ligne, message: `la scène « ${autre.nom} » n'est pas encore traduite pour Godot : le projet ne contient que la première scène du fichier (« ${scene.nom} »).` });
+  }
+  // Les modèles et les ciels, tels qu'ils sont écrits : Godot les importe à la première ouverture.
+  for (const { fichier, vers } of jeu.copies ?? []) {
+    const contenu = options.fichiers3d?.get(fichier);
+    if (contenu !== undefined) fichiers.set(vers, contenuBinaire(contenu));
+  }
   for (const media of mediasLocaux(application)) {
     if (media.genre !== 'image' && media.genre !== 'audio') continue;
     const dossier = media.genre === 'image' ? 'images' : 'sons';

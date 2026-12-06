@@ -19,10 +19,11 @@ extends RefCounted
 
 const H = preload("res://humalis.gd")
 
-## La scène : sa racine (le nœud qui porte jeu.gd), ses formes, sa taille écrite.
-var racine: Node2D
-var formes: Node2D
-var orphelines: Node2D
+## La scène : sa racine (le nœud qui porte jeu.gd), ses formes, sa taille écrite. En 3d, humalis_jeux3d.gd prolonge
+## ce moteur : les mêmes entrées, collisions, sons et mémoires, d'autres formes.
+var racine: Node
+var formes: Node
+var orphelines: Node
 var largeur := 0.0
 var hauteur := 0.0
 ## « a chaque image » s'est arrêté sur une erreur : la scène reste, le doigt aussi.
@@ -52,7 +53,7 @@ var _pixel: ImageTexture
 var _couleur_re := RegEx.create_from_string("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 
-func _init(r: Node2D, l: float, h: float) -> void:
+func _init(r: Node, l: float, h: float) -> void:
 	racine = r
 	largeur = l
 	hauteur = h

@@ -45,7 +45,7 @@ const VALEURS_PLUS_TARD: Partial<Record<ValeurJeuRI['operation'], string>> = {
  * Un nombre écrit dans la scène .tscn : Godot range les places en nombres de 32 bits ; l'écriture la plus courte du
  * nombre de 32 bits (9 chiffres au plus) est lue juste par Godot (voir nombreGd).
  */
-function nombreTscn(n: number): string {
+export function nombreTscn(n: number): string {
   const f = Math.fround(n);
   if (Number.isInteger(f) && Math.abs(f) < 1e15) return String(f);
   for (let chiffres = 1; chiffres < 9; chiffres++) {
@@ -64,7 +64,7 @@ function couleurTscn(hexa: string): string | undefined {
 }
 
 /** La valeur d'une expression écrite en toutes lettres (nombres, textes, calculs de nombres), sinon undefined. */
-function constante(v: Valeur | undefined): number | string | undefined {
+export function constante(v: Valeur | undefined): number | string | undefined {
   if (!v) return undefined;
   if (v.type === 'nombre') return v.valeur;
   if (v.type === 'texte') return v.parties.every((q) => 'texte' in q) ? v.parties.map((q) => (q as { texte: string }).texte).join('') : undefined;
@@ -84,9 +84,9 @@ function suffixe(id: string): string {
 
 export class GenerateurJeu2d extends GenerateurGd {
   protected override etape = 'étape G3 : les jeux 2D ; la 3d, la physique, l’interface par-dessus la scène et le multijoueur viennent aux étapes suivantes';
-  private readonly noeuds: string[] = [];
+  protected readonly noeuds: string[] = [];
 
-  constructor(application: Application, source: string, private readonly ecran: Ecran, private readonly scene: SceneRI) {
+  constructor(application: Application, source: string, protected readonly ecran: Ecran, protected readonly scene: SceneRI) {
     super(application, source);
     // Les variables de la page sont celles du script : une variable locale d'une fonction ne les cache pas.
     this.nomsPris = new Set([...ecran.etat.map((e) => nomGd(e.nom)), ...ecran.calculs.map((c) => nomGd(c.nom))]);
@@ -114,7 +114,7 @@ export class GenerateurJeu2d extends GenerateurGd {
   }
 
   /** Le chemin d'un son du jeu dans le projet (« res://sons/rebond.wav »), ou un refus. */
-  private son(fichier: string | undefined): string | undefined {
+  protected son(fichier: string | undefined): string | undefined {
     if (fichier === undefined || /^([a-z][a-z0-9+.-]*:|\/)/i.test(fichier)) {
       this.refuser(`le son « ${fichier ?? ''} », qui n'est pas un fichier posé à côté du jeu`);
       return undefined;
@@ -161,7 +161,7 @@ export class GenerateurJeu2d extends GenerateurGd {
   // ─── Les noms de la page ──────────────────────────────────────────────
 
   /** Une portée qui voit les variables et les calculs de la page (les variables du script racine). */
-  private portee(): Portee {
+  protected portee(): Portee {
     const p = new Portee('', this.fonctions);
     const voir = (nom: string, type: TypeValeur, facultatif?: boolean) => {
       p.blocs[0]!.add(nomGd(nom));
@@ -174,7 +174,7 @@ export class GenerateurJeu2d extends GenerateurGd {
   }
 
   /** Une fonction du script racine, faite d'actions Humalis. */
-  private fonctionDActions(entete: string[], nom: string, actions: Action[]): string {
+  protected fonctionDActions(entete: string[], nom: string, actions: Action[]): string {
     const l = [...entete, `func ${nom}() -> void:`];
     const avant = l.length;
     this.actions(actions, this.portee(), l, '\t', 'retour', true);
@@ -182,14 +182,14 @@ export class GenerateurJeu2d extends GenerateurGd {
     return l.join('\n');
   }
 
-  private origine(ligne: number): string {
+  protected origine(ligne: number): string {
     return `(${this.source}, ligne ${ligneLocale(ligne)})`;
   }
 
   // ─── Les formes de la scène ───────────────────────────────────────────
 
   /** Une forme écrite en toutes lettres, au premier niveau : ses réglages pour la scène .tscn, sinon undefined. */
-  private formeFixe(f: FormeRI, cle: string): string | undefined {
+  protected formeFixe(f: FormeRI, cle: string): string | undefined {
     if (!['rectangle', 'cercle', 'ligne', 'texte'].includes(f.genre)) return undefined;
     const lus: Record<string, number | string | undefined> = {};
     for (const champ of ['x', 'y', 'largeur', 'hauteur', 'rayon', 'x2', 'y2', 'contenu', 'couleur', 'rotation', 'opacite'] as const) {
@@ -244,7 +244,7 @@ export class GenerateurJeu2d extends GenerateurGd {
   }
 
   /** Le dictionnaire d'une forme, tel que `_formes` le rend au moteur des jeux. */
-  private descripteur(f: FormeRI, cle: string, p: Portee): string | undefined {
+  protected descripteur(f: FormeRI, cle: string, p: Portee): string | undefined {
     const x = (v: Valeur) => this.valeur(v, p);
     const champs: string[] = [`"cle": ${cle}`, `"forme": ${chaineGd(f.genre)}`];
     const ajouter = (nom: string, v: Valeur | undefined) => {
@@ -329,7 +329,7 @@ export class GenerateurJeu2d extends GenerateurGd {
         const fixe = premierNiveau && prefixe === undefined ? this.formeFixe(f, `f${j}`) : undefined;
         if (fixe) {
           this.noeuds.push(fixe);
-          l.push(`${r}_dessin.append({"cle": "f${j}", "forme": ${chaineGd(f.genre)}, "fixe": true})  # écrite dans principale.tscn`);
+          l.push(`${r}_dessin.append(${this.descripteurFixe(f, `f${j}`, p)})  # écrite dans principale.tscn`);
           return;
         }
         const d = this.descripteur(f, cle(`f${j}`), p);
@@ -366,6 +366,33 @@ export class GenerateurJeu2d extends GenerateurGd {
         this.refuser(`« ${n.type} » dans une scène`);
       }
     });
+  }
+
+  /** Ce que `_formes` dit d'une forme écrite dans principale.tscn : le jeu la laisse telle qu'elle est. */
+  protected descripteurFixe(f: FormeRI, cle: string, _p: Portee): string {
+    return `{"cle": "${cle}", "forme": ${chaineGd(f.genre)}, "fixe": true}`;
+  }
+
+  // ─── Ce que la 3d ajoute (jeux3d.ts) ──────────────────────────────────
+
+  /** Vrai pour une scène 3d : le script racine prolonge Node3D, et son moteur est humalis_jeux3d.gd. */
+  protected get troisD(): boolean {
+    return false;
+  }
+
+  /** Les réglages du moteur des jeux, dans `_ready`, juste après sa création. */
+  protected reglagesDuMoteur(): string[] {
+    return [];
+  }
+
+  /** Dans `_apres_evenement`, juste avant de dessiner la scène. */
+  protected avantLeDessin(): string[] {
+    return [];
+  }
+
+  /** Les fonctions de plus du script racine. */
+  protected fonctionsEnPlus(): string[] {
+    return [];
   }
 
   /** `_formes` : les formes de la scène, dans l'ordre du dessin (la dernière par-dessus). */
@@ -424,13 +451,13 @@ export class GenerateurJeu2d extends GenerateurGd {
     const morceaux: string[] = [];
     const ajouter = (...m: string[]) => morceaux.push(...m);
     ajouter(
-      'extends Node2D',
+      `extends ${this.troisD ? 'Node3D' : 'Node2D'}`,
       `## Produit par Humalis depuis « ${this.source} » : le script racine de la scène « ${scene.nom} ».`,
       '## Il garde l\'état du jeu (les variables de la page), joue « a chaque image » 60 fois par seconde dans',
       '## _physics_process, puis redessine la scène : le nœud Formes est accordé avec les formes qu\'elle dessine.',
       '',
       'const H = preload("res://humalis.gd")',
-      'const J = preload("res://humalis_jeux.gd")',
+      `const J = preload("res://${this.troisD ? 'humalis_jeux3d.gd' : 'humalis_jeux.gd'}")`,
       ...(options.cartes ? ['const Cartes = preload("res://cartes.gd")'] : []),
       '',
     );
@@ -440,11 +467,12 @@ export class GenerateurJeu2d extends GenerateurGd {
       for (const c of ecran.calculs) ajouter(`var ${nomGd(c.nom)}  ## calculée à chaque changement`);
       ajouter('');
     }
-    ajouter('## Le moteur des jeux 2D de cette scène (humalis_jeux.gd).', 'var _jeu: J', '', '');
+    ajouter(this.troisD ? '## Le moteur des jeux 3D de cette scène (humalis_jeux3d.gd, qui prolonge humalis_jeux.gd).' : '## Le moteur des jeux 2D de cette scène (humalis_jeux.gd).', 'var _jeu: J', '', '');
 
     // _ready
     ajouter('func _ready() -> void:', '\tEngine.physics_ticks_per_second = 60', `\t_jeu = J.new(self, ${nombreGd(scene.largeur)}, ${nombreGd(scene.hauteur)})`);
     if (options.cartes) ajouter('\t_jeu.cartes = Cartes.CARTES');
+    ajouter(...this.reglagesDuMoteur());
     ajouter('\t_etat_de_depart()');
     chargements.forEach((_, i) => ajouter(`\tif not H.e: _au_chargement${i ? `_${i + 1}` : ''}()`));
     ajouter('\t_jeu.dire_erreur()', '\t_apres_evenement()', '', '');
@@ -476,6 +504,7 @@ export class GenerateurJeu2d extends GenerateurGd {
       ...(memorisees.length ? ['\t_garder()'] : []),
       ...(ecran.calculs.length ? ['\t_calculer()', '\t_jeu.dire_erreur()'] : []),
       ...(fondCalcule ? [`\tH.ligne = ${ligneLocale(scene.ligne)}; _jeu.fond(${this.valeur(scene.fond!, this.portee())})`] : []),
+      ...this.avantLeDessin(),
       '\tvar _dessin := _formes()',
       '\tif H.e:',
       '\t\t# Une forme fausse : la scène ne se dessine pas, et l\'erreur est dite.',
@@ -525,6 +554,10 @@ export class GenerateurJeu2d extends GenerateurGd {
     // Le dessin
     morceaux.push(this.dessiner());
     ajouter('', '');
+    for (const f of this.fonctionsEnPlus()) {
+      morceaux.push(f);
+      ajouter('', '');
+    }
 
     // Les textes de la page
     if (textes.length) {
@@ -546,7 +579,7 @@ export class GenerateurJeu2d extends GenerateurGd {
     }
 
     const noeuds = [...this.noeuds];
-    noeuds.push('[node name="Orphelines" type="Node2D" parent="."]');
+    noeuds.push(`[node name="Orphelines" type="${this.troisD ? 'Node3D' : 'Node2D'}" parent="."]`);
     if (textes.length) {
       noeuds.push(
         '[node name="Page" type="CanvasLayer" parent="."]',

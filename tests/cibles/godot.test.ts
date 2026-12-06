@@ -51,7 +51,8 @@ describe('cible Godot — le squelette du projet (G1)', () => {
   it('project.godot : Godot 4.6, la scène principale, 60 pas par seconde, Jolt écrit explicitement, la taille de la scène', () => {
     const projet = fichiers.get('project.godot')!;
     expect(projet).toContain('config_version=5');
-    expect(projet).toContain('config/name="jeu"');
+    // Le titre de la page nomme la fenêtre.
+    expect(projet).toContain('config/name="Le plateau"');
     expect(projet).toContain('run/main_scene="res://principale.tscn"');
     expect(projet).toContain('config/features=PackedStringArray("4.6", "Forward Plus")');
     expect(projet).toContain('common/physics_ticks_per_second=60');
@@ -64,7 +65,7 @@ describe('cible Godot — le squelette du projet (G1)', () => {
 
   it('principale.tscn : une scène en texte (format 3) dont la racine porte jeu.gd ; une scène 3d a une racine Node3D', () => {
     const scene = fichiers.get('principale.tscn')!;
-    expect(scene).toMatch(/^\[gd_scene load_steps=2 format=3\]\n/);
+    expect(scene).toMatch(/^\[gd_scene load_steps=\d+ format=3\]\n/);
     expect(scene).toContain('[ext_resource type="Script" path="res://jeu.gd" id="1_jeu"]');
     expect(scene).toContain('[node name="Plateau" type="Node3D"]');
     expect(scene).toContain('script = ExtResource("1_jeu")');
@@ -83,15 +84,17 @@ describe('cible Godot — le squelette du projet (G1)', () => {
     expect(f2.get('project.godot')).not.toContain('default_clear_color');
   });
 
-  it('dit, avec leur ligne, les formes 3d qui ne sont pas encore traduites (étape G4), sans les perdre en silence', () => {
+  it('dit, avec leur ligne, les formes 3d qui ne sont pas encore traduites (le terrain : étape G6), sans les perdre en silence', () => {
     const { diagnostics: d3 } = genererProjetGodot(compile(`page "jeu" :
     scene 3d "plateau" de 800 par 600 avec description "Un cube" :
         camera a 0, 5, 6 regardant 0, 0, 0
         cube a 0, 0, 0 de 1 par 1 par 1
+        terrain "vallee.png" a 0, 0, 0 de 100 par 100 et hauteur 20
 `), { nom: 'plateau', source: 'plateau.humalis' });
-    expect(d3.map((d) => [d.gravite, d.ligne])).toEqual([['avertissement', 3], ['avertissement', 4]]);
-    expect(d3[1]!.message).toContain('cube');
-    expect(d3[1]!.message).toContain('pas encore');
+    expect(d3.map((d) => [d.gravite, d.ligne])).toEqual([['avertissement', 5]]);
+    expect(d3[0]!.message).toContain('terrain');
+    expect(d3[0]!.message).toContain('pas encore');
+    // La caméra et le cube sont traduits (étape G4, tests/cibles/godot-jeux3d.test.ts).
     // Une scène 2d, elle, est traduite (étape G3, tests/cibles/godot-jeux2d.test.ts).
     expect(genererProjetGodot(compile(PLATEAU_2D), { nom: 'plateau', source: 'plateau.humalis' }).diagnostics).toEqual([]);
   });
@@ -137,7 +140,7 @@ describe('cible Godot — la commande', () => {
     const fini = spawnSync(process.execPath, [cli, 'compile', 'jeu.humalis', '--cible', 'godot', '--sortie', 'sortie'], { cwd: dossier, encoding: 'utf8' });
     expect(fini.stderr).toContain('Projet Godot');
     expect(fini.status).toBe(0);
-    expect(readdirSync(join(dossier, 'sortie')).sort()).toEqual(['.gitignore', '.humalis-fichiers.json', MARQUE_GODOT, 'LISEZMOI.md', 'jeu.gd', 'principale.tscn', 'project.godot'].sort());
+    expect(readdirSync(join(dossier, 'sortie')).sort()).toEqual(['.gitignore', '.humalis-fichiers.json', MARQUE_GODOT, 'LISEZMOI.md', 'humalis.gd', 'humalis_jeux.gd', 'humalis_jeux3d.gd', 'jeu.gd', 'principale.tscn', 'project.godot'].sort());
     // Une deuxième compilation dans le même dossier est acceptée (il porte la marque).
     expect(spawnSync(process.execPath, [cli, 'compile', 'jeu.humalis', '--cible', 'godot', '--sortie', 'sortie'], { cwd: dossier, encoding: 'utf8' }).status).toBe(0);
   });

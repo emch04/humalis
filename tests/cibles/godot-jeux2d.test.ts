@@ -9,7 +9,7 @@ import { genererProjetMoteur } from '../../src/cibles/moteur/projet.js';
 import { octetsAEcrire } from '../../src/cibles/binaire.js';
 import type { InfoMedia } from '../../src/ri/medias.js';
 import { chargerCartesTuiles } from '../../src/ri/tuiles.js';
-import { enNombres, formesAttendues, jouerDansGodot, jouerSurLeMoteur, noeudsAttendus, type Scenario } from '../aide-godot-jeux.js';
+import { enNombres, formesAttendues, importerProjet, jouerDansGodot, jouerSurLeMoteur, noeudsAttendus, type Scenario } from '../aide-godot-jeux.js';
 
 // La cible Godot, étape G3 (plan 2026-12-06-cibles-moteurs) : les jeux 2D. Les formes deviennent des nœuds natifs
 // de Godot, « a chaque image » passe dans _physics_process, le clavier, la manette et le doigt passent par Input. Les
@@ -185,23 +185,7 @@ describe('cible Godot — les formes 2D', () => {
 const godot = process.env.HUMALIS_GODOT;
 const avecGodot = Boolean(godot && existsSync(godot));
 
-/** Les avertissements que l'éditeur de Godot montre par défaut dans un script : traités ici comme des erreurs. */
-const AVERTISSEMENTS_PAR_DEFAUT = ['unassigned_variable', 'unassigned_variable_op_assign', 'unused_variable', 'unused_local_constant', 'unused_private_class_variable', 'unused_parameter', 'unused_signal',
-  'shadowed_variable', 'shadowed_variable_base_class', 'shadowed_global_identifier', 'unreachable_code', 'unreachable_pattern', 'standalone_expression', 'standalone_ternary', 'incompatible_ternary',
-  'static_called_on_instance', 'redundant_static_unload', 'redundant_await', 'assert_always_true', 'assert_always_false', 'integer_division', 'narrowing_conversion', 'int_as_enum_without_cast',
-  'int_as_enum_without_match', 'enum_variable_without_default', 'empty_file', 'deprecated_keyword', 'confusable_identifier', 'confusable_local_declaration', 'confusable_local_usage',
-  'confusable_capture_reassignment', 'inference_on_variant', 'native_method_override', 'get_node_default_without_onready', 'onready_with_export'];
-
-/** Écrit le projet Godot (ses scripts sans aucun avertissement de l'éditeur), et l'importe comme à la première ouverture. */
-function projetImporte(fichiers: Map<string, string>, dossier: string): void {
-  for (const [chemin, contenu] of fichiers) {
-    mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
-    writeFileSync(join(dossier, chemin), octetsAEcrire(contenu));
-  }
-  writeFileSync(join(dossier, 'project.godot'), `${fichiers.get('project.godot')}\n[debug]\n\n${AVERTISSEMENTS_PAR_DEFAUT.map((a) => `gdscript/warnings/${a}=2`).join('\n')}\n`);
-  const importe = spawnSync(godot!, ['--headless', '--path', dossier, '--import'], { encoding: 'utf8', timeout: 300_000 });
-  expect(importe.status).toBe(0);
-}
+const projetImporte = (fichiers: Map<string, string>, dossier: string) => expect(importerProjet(godot!, fichiers, dossier)).toBe(0);
 
 /** Une partie de casse-briques : la raquette à droite puis à gauche au clavier, la manette, le doigt, puis on laisse jouer. */
 const PARTIE: Scenario = {

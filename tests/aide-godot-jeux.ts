@@ -12,6 +12,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { octetsAEcrire } from '../src/cibles/binaire.js';
 import { dirname, join } from 'node:path';
 
 /** Une entrée, donnée juste avant le pas de son image. */
@@ -490,4 +491,21 @@ function ligneAttendue(d: Extract<Dessin, { g: 'l' }>): NoeudLu {
  */
 export function enNombres(liste: Record<string, unknown>[]): Record<string, unknown>[] {
   return liste.map((o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' && k !== 't' && k !== 'c' && k !== 'g' ? Number(v) : v])));
+}
+
+/** Les avertissements que l'éditeur de Godot montre par défaut dans un script : traités comme des erreurs par les essais. */
+export const AVERTISSEMENTS_PAR_DEFAUT = ['unassigned_variable', 'unassigned_variable_op_assign', 'unused_variable', 'unused_local_constant', 'unused_private_class_variable', 'unused_parameter', 'unused_signal',
+  'shadowed_variable', 'shadowed_variable_base_class', 'shadowed_global_identifier', 'unreachable_code', 'unreachable_pattern', 'standalone_expression', 'standalone_ternary', 'incompatible_ternary',
+  'static_called_on_instance', 'redundant_static_unload', 'redundant_await', 'assert_always_true', 'assert_always_false', 'integer_division', 'narrowing_conversion', 'int_as_enum_without_cast',
+  'int_as_enum_without_match', 'enum_variable_without_default', 'empty_file', 'deprecated_keyword', 'confusable_identifier', 'confusable_local_declaration', 'confusable_local_usage',
+  'confusable_capture_reassignment', 'inference_on_variant', 'native_method_override', 'get_node_default_without_onready', 'onready_with_export'];
+
+/** Écrit le projet Godot (ses scripts sans aucun avertissement de l'éditeur), et l'importe comme à la première ouverture ; rend le code de sortie. */
+export function importerProjet(godot: string, fichiers: Map<string, string>, dossier: string): number | null {
+  for (const [chemin, contenu] of fichiers) {
+    mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
+    writeFileSync(join(dossier, chemin), octetsAEcrire(contenu));
+  }
+  writeFileSync(join(dossier, 'project.godot'), `${fichiers.get('project.godot')}\n[debug]\n\n${AVERTISSEMENTS_PAR_DEFAUT.map((a) => `gdscript/warnings/${a}=2`).join('\n')}\n`);
+  return spawnSync(godot, ['--headless', '--path', dossier, '--import'], { encoding: 'utf8', timeout: 300_000 }).status;
 }
