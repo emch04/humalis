@@ -1,6 +1,6 @@
 # Humalis pour VS Code
 
-[Humalis](https://humalis.dev) est un langage en français pour créer une application complète : un site, une application mobile ou de bureau, et son serveur, à partir d'un seul programme.
+[Humalis](https://humalis.dev) est un langage en français pour tout programmer : des sites, des applications mobiles et de bureau, des serveurs, des jeux, des programmes, le micrologiciel d'une carte électronique et des robots.
 
 Cette extension vous aide à l'écrire. Elle signale vos erreurs pendant que vous tapez, explique chaque mot du langage et complète ce que vous écrivez.
 
@@ -18,9 +18,9 @@ page "accueil" :
 
 - **Les erreurs en direct.** Le compilateur est inclus dans l'extension : rien d'autre à installer. Une erreur est soulignée en rouge et un avertissement en jaune, à la bonne ligne, avec une explication en français. Un fichier utilisé par un autre (`utiliser fichier "…"`) est vérifié avec tout son projet.
 - **Une fiche sur chaque mot.** Survolez un mot pour lire ce qu'il fait, avec un exemple et ce qu'il produit sur chaque cible. Survolez une variable, une page ou une route pour voir où elle est déclarée.
-- **Une complétion qui suit la place du curseur.** Dans une page, les éléments et les événements. Dans un serveur, ses données et ses routes. Après `avec`, les options et les styles. Dans `vers "…"`, vos pages. Après `p.`, les champs de la donnée.
+- **Une complétion qui suit la place du curseur.** Dans une page, les éléments et les événements. Dans un serveur, ses données et ses routes. Après `avec`, les options et les styles. Dans `vers "…"`, vos pages. Après `p.`, les champs de la donnée et les méthodes de son type.
 - **Aller à la déclaration** (F12 ou Ctrl+clic) : d'une variable à sa déclaration, d'un lien à sa page, d'une requête à sa route, y compris d'un fichier à l'autre.
-- **Le plan du document** (Ctrl+Maj+O) : pages, composants, serveur avec ses données et ses routes.
+- **Le plan du document** (Ctrl+Maj+O) : pages, composants, types et leurs méthodes, programme, serveur avec ses données et ses routes.
 - **La coloration du code**, jusqu'aux textes et aux `{variable}`. Une variable qui porte le nom d'un mot du langage reste colorée comme une variable.
 - **Le débogueur.** Posez un point d'arrêt dans la marge d'un fichier `.humalis`, puis F5 (ou « Humalis : Déboguer ce fichier ») : le programme s'arrête sur votre ligne, avance pas à pas d'une ligne Humalis à l'autre et montre ses variables. Pour le site (Chrome ou Edge, avec `humalis developper`), le serveur (Node) et l'application Mac (lldb, fourni avec Xcode). Dans `launch.json` : `"type": "humalis"`, `"cible": "web"`, `"serveur"` ou `"apple"`, et `"programme"`.
 - **La mise en forme** avec la commande « Formater le document », la même que `humalis formater`. Un fichier qui contient une erreur n'est pas modifié.
@@ -28,7 +28,14 @@ page "accueil" :
 
 ## Tout le langage
 
-L'extension connaît le langage de Humalis 3.0.0, y compris les constructions les plus récentes :
+L'extension connaît le langage de Humalis 4.0.0, y compris les constructions les plus récentes :
+
+- **Les programmes :** `programme :`, `arguments`, `lire le fichier … dans …`, `ecrire … dans le fichier …`, `quitter avec le code …`, les options de la ligne de commande, et `--cible programme` ou `--cible c` (code machine, ou WebAssembly avec `--wasm`).
+- **Les types :** `type compte :` et ses champs, ses méthodes (`mien.deposer(5)`), les rôles (`role affichable :`), les tuples, `(client ou rien)`, `(nombre entier)`, les décimaux exacts et les unités (`100 metres`, `{v en kilometres par heure}`).
+- **Les jeux :** `scene "terrain" de 800 par 600 :`, `a chaque image :`, `scene 3d`, `rendu realiste`, la physique, le son 3D, `salon "circuit" jusqu'a 4 joueurs`, et `sur la carte graphique`.
+- **Les cartes électroniques :** `branchements :`, `micrologiciel pour "esp32-s3" :`, les tâches en temps réel, `quand bouton descend :`, les bus et leurs pilotes, et `--cible carte`.
+- **Les robots :** `noeud "base_mobile" :`, `recevoir … sur "/cmd_vel" :`, `publier … toutes les 100 millisecondes`, `superviser base_mobile :`, et `--cible ros2`.
+- **Les tâches et le réseau :** `lancer tache f(x) dans t`, les canaux, le calcul `en parallele`, TCP, UDP et WebSocket.
 
 - **Les cibles natives :** `--cible apple`, `--cible android`, `--cible windows`, et les portes de sortie `utiliser composant "Carte" sur apple "….swift" et sur android "….kt" et sur windows "….cs"`, `paquet android`, `paquet windows`, `utiliser style "….swift" sur apple`.
 - **Le temps réel :** `discussion "support" entre client et agent`, `appeler en video contact`, `decrocher`, `raccrocher`, `salle "classe" pour eleve et professeur animee par professeur`, `reunion "classe"`, `couper micro de p`.
