@@ -18,7 +18,7 @@ export type { ColonneTableau, FichierTableau, OperationAgregat, TypeColonne };
 export type FonctionLigne =
   | 'annee' | 'mois' | 'jourDuMois' | 'jourDeLaSemaine' | 'debutSemaine' | 'debutMois' | 'debutAnnee'
   | 'arrondi' | 'majuscules' | 'minuscules' | 'longueur' | 'valeurAbsolue' | 'arrondiInferieur' | 'arrondiSuperieur'
-  | 'puissance' | 'racine' | 'reste' | 'quotient';
+  | 'puissance' | 'racine' | 'reste' | 'quotient' | 'enDecimal' | 'enNombre';
 
 export type ExpressionLigne =
   | { genre: 'colonne'; nom: string; type: TypeColonne }
@@ -45,6 +45,36 @@ export interface CalculLigne {
   nom: string;
   valeur: ExpressionLigne;
   type: TypeColonne;
+}
+
+/**
+ * Le type d'une expression de ligne, quand il se déduit de ses colonnes (undefined pour une valeur du programme dont
+ * le type n'est pas noté). Sert à savoir qu'un calcul est décimal : la division et la moyenne exactes s'écrivent alors
+ * autrement (en SQL, la macro __humalis_division ; dans l'exécuteur de repli, l'arithmétique décimale de Humalis).
+ */
+export function typeLigne(e: ExpressionLigne): TypeColonne | undefined {
+  switch (e.genre) {
+    case 'colonne':
+      return e.type;
+    case 'valeur':
+      return e.type;
+    case 'calcul': {
+      const a = typeLigne(e.gauche);
+      const b = typeLigne(e.droite);
+      // Humalis ne mélange pas décimal et nombre : un côté décimal rend le calcul décimal.
+      if (a === 'decimal' || b === 'decimal') return 'decimal';
+      return e.operateur !== '/' && a === 'entier' && b === 'entier' ? 'entier' : 'nombre';
+    }
+    case 'fonction':
+      return e.nom === 'enDecimal' ? 'decimal' : e.nom === 'enNombre' ? 'nombre' : undefined;
+    case 'agregat':
+      if (e.operation === 'nombre') return 'entier';
+      return e.valeur && typeLigne(e.valeur) === 'decimal' ? 'decimal' : undefined;
+    case 'fenetre':
+      return e.operation === 'rang' ? 'entier' : e.type;
+    default:
+      return undefined;
+  }
 }
 
 /** Un nœud du plan ; `colonnes` : ce qu'il rend ; `valeurs` : les paramètres de ses expressions, dans l'ordre des rangs. */
@@ -229,7 +259,7 @@ export class ConstructeurTableaux {
       }
       case 'statistiques': {
         const source = this.source(e.source);
-        return { ...base, op: 'statistiques', source, mesurees: source.colonnes.filter((c) => c.type === 'nombre' || c.type === 'entier').map((c) => c.nom) };
+        return { ...base, op: 'statistiques', source, mesurees: source.colonnes.filter((c) => c.type === 'nombre' || c.type === 'entier' || c.type === 'decimal').map((c) => c.nom) };
       }
       case 'croise': {
         const source = this.source(e.source);
@@ -323,7 +353,7 @@ export class ConstructeurTableaux {
       case 'OperationTableau': {
         if (e.operation === 'fenetre') {
           const valeur = x(e.source);
-          const type: TypeColonne = valeur.genre === 'colonne' ? valeur.type : 'nombre';
+          const type: TypeColonne = valeur.genre === 'colonne' ? valeur.type : typeLigne(valeur) === 'decimal' ? 'decimal' : 'nombre';
           return {
             genre: 'fenetre', operation: e.noms![0] as Extract<ExpressionLigne, { genre: 'fenetre' }>['operation'], valeur, type,
             partition: (e.cles ?? []).map(x), ...(e.decroissant ? { decroissant: true as const } : {}),

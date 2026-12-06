@@ -6351,6 +6351,33 @@ East;Team B
 - `en reliant ventes.region avec regions.code` (linking … with …) joins two columns with different names.
 - Two tables that share another column name are refused: rename one of them first.
 
+A `decimal` column keeps every digit, as everywhere in Humalis: amounts in a file are read as exact decimals when the
+row type says so (`prix : decimal`), and a Parquet `DECIMAL` column (a database export) is one by itself.
+
+```humalis
+type vente :
+    region : texte
+    quantite : nombre entier
+    prix : decimal
+
+programme :
+    variable ventes (tableau de vente) = lire tableau "sales.csv"
+    variable lignes = ventes avec colonne total = (en decimal de quantite) * prix et colonne moitie = prix / 2
+    variable bilan = resume de ventes :
+        calcul chiffre = somme de prix
+        calcul prix_moyen = moyenne de prix
+        regroupe par region
+    afficher bilan
+    afficher somme de lignes.total
+```
+
+- `+`, `-`, `*`, `somme de`, `minimum de`, `maximum de`, `cumul de` and comparisons are exact; `/`, `moyenne de`
+  and `moyenne glissante de` follow the decimal rule: the exact quotient, rounded to 20 decimal places.
+- A decimal does not mix with a number: `en decimal de quantite` converts a whole number, `en nombre de prix` a
+  decimal. `mediane de` and `ecart type de` work on numbers: convert first.
+- A decimal is written as text in JSON (`"12.5"`), with a decimal comma in CSV (`12,5`).
+- With DuckDB, a decimal keeps at most 38 digits, 18 of them before the point after a division.
+
 What the phrases cannot say yet is written in DuckDB SQL, under `requete sql :` (SQL query): the program's tables are
 visible by their name, and `{seuil}` becomes a parameter, never pasted into the text. The compiler does not read the
 SQL: a type gives the columns of the result.

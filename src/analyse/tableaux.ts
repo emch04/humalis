@@ -6,10 +6,14 @@
  */
 import type { AccesChamp, Expression, Test } from '../parser/ast.js';
 import type { CalculNomme, OperationTableau } from '../parser/tableaux.js';
-import { BOOLEEN, INCONNU, NOMBRE, NOMBRE_ENTIER, TEXTE, decrireType, estConnu, type TypeValeur } from './types.js';
+import { BOOLEEN, DECIMAL, INCONNU, NOMBRE, NOMBRE_ENTIER, TEXTE, decrireType, estConnu, type TypeValeur } from './types.js';
+import { MELANGE_DECIMAL, nombreEcritEnDecimal } from './decimaux-octets.js';
 
-/** Le type d'une colonne : un texte, un nombre (entier ou non), un booléen, une date (AAAA-MM-JJ). */
-export type TypeColonne = 'texte' | 'nombre' | 'entier' | 'booleen' | 'date';
+/**
+ * Le type d'une colonne : un texte, un nombre (entier ou non), un décimal exact (« decimal » : chaque chiffre gardé,
+ * DECIMAL dans DuckDB), un booléen, une date (AAAA-MM-JJ).
+ */
+export type TypeColonne = 'texte' | 'nombre' | 'entier' | 'decimal' | 'booleen' | 'date';
 
 /** Une colonne : son nom en Humalis, son type, et son nom dans le fichier quand il diffère (« Prix TTC »). */
 export interface ColonneTableau {
@@ -83,7 +87,7 @@ export interface HoteTableaux {
 // ─── Les conversions entre colonnes et types ──────────────────────────────────
 
 export function typeDeColonne(type: TypeColonne): TypeValeur {
-  return type === 'entier' ? NOMBRE_ENTIER : type === 'nombre' ? NOMBRE : type === 'booleen' ? BOOLEEN : TEXTE;
+  return type === 'entier' ? NOMBRE_ENTIER : type === 'nombre' ? NOMBRE : type === 'decimal' ? DECIMAL : type === 'booleen' ? BOOLEEN : TEXTE;
 }
 
 /** La fiche d'une ligne : un champ par colonne (une date est un texte marqué comme date). */
@@ -102,11 +106,9 @@ function colonnesDeFiche(type: TypeValeur, refus: (message: string) => void): Co
   const colonnes: ColonneTableau[] = [];
   for (const champ of type.champs) {
     const t = champ.type;
-    const colonne: TypeColonne | undefined = champ.date ? 'date' : t.genre === 'texte' ? 'texte' : t.genre === 'booleen' ? 'booleen' : t.genre === 'nombre' ? (t.entier ? 'entier' : 'nombre') : undefined;
+    const colonne = colonneDuType(t, champ.date === true);
     if (!colonne) {
-      refus(t.genre === 'decimal'
-        ? `la colonne « ${champ.nom} » est un décimal exact : les tableaux lisent pour l'instant des nombres (écrivez « ${champ.nom} : nombre »).`
-        : `la colonne « ${champ.nom} » est ${decrireType(t)} : une colonne de tableau est un texte, un nombre, un nombre entier, un booléen ou une date.`);
+      refus(`la colonne « ${champ.nom} » est ${decrireType(t)} : une colonne de tableau est un texte, un nombre, un nombre entier, un décimal, un booléen ou une date.`);
       return undefined;
     }
     colonnes.push({ nom: champ.nom, type: colonne });
@@ -120,10 +122,18 @@ function colonneDuType(type: TypeValeur, date: boolean): TypeColonne | undefined
   if (type.genre === 'texte') return 'texte';
   if (type.genre === 'booleen') return 'booleen';
   if (type.genre === 'nombre') return type.entier ? 'entier' : 'nombre';
+  if (type.genre === 'decimal') return 'decimal';
   return undefined;
 }
 
-const NOMS_TYPES: Record<TypeColonne, string> = { texte: 'texte', nombre: 'nombre', entier: 'nombre entier', booleen: 'booleen', date: 'date' };
+const NOMS_TYPES: Record<TypeColonne, string> = { texte: 'texte', nombre: 'nombre', entier: 'nombre entier', decimal: 'decimal', booleen: 'booleen', date: 'date' };
+
+/** Vrai pour une colonne de nombres : un nombre, un nombre entier ou un décimal. */
+const estNumerique = (type: TypeColonne) => type === 'nombre' || type === 'entier' || type === 'decimal';
+
+/** La médiane et l'écart type d'un décimal ne sont pas exacts : comme sur une liste de décimaux, on convertit d'abord. */
+const refusDecimal = (operation: OperationAgregat, nom: string) =>
+  `« ${operation === 'mediane' ? 'mediane de' : 'ecart type de'} » ne se calcule pas exactement : « ${nom} » est une colonne décimale. Convertissez-la d'abord (avec colonne ${nom}_nombre = en nombre de ${nom}).`;
 export const nomDuType = (type: TypeColonne) => NOMS_TYPES[type];
 
 // ─── L'analyse ────────────────────────────────────────────────────────────────
@@ -239,11 +249,16 @@ export function analyserAgregatDeColonne(hote: HoteTableaux, expression: Express
   const lecture = hote.info.lectures.get(colonne);
   if (lecture?.genre !== 'colonne') return undefined;
   const type = lecture.colonne.type;
-  if (operation !== 'minimum' && operation !== 'maximum' && type !== 'nombre' && type !== 'entier') {
+  if (operation !== 'minimum' && operation !== 'maximum' && !estNumerique(type)) {
     hote.erreur(`ce calcul se fait sur une colonne de nombres ; « ${lecture.colonne.nom} » est une colonne de type ${nomDuType(type)}.`, expression.ligne);
     return NOMBRE;
   }
+  if (type === 'decimal' && (operation === 'mediane' || operation === 'ecartType')) {
+    hote.erreur(refusDecimal(operation, lecture.colonne.nom), expression.ligne);
+    return NOMBRE;
+  }
   hote.info.lectures.set(expression, { genre: 'agregat', operation, colonne: lecture.colonne });
+  if (type === 'decimal') return DECIMAL;
   if ((operation === 'minimum' || operation === 'maximum') && type !== 'nombre' && type !== 'entier') return typeDeColonne(type);
   return (operation === 'somme' || operation === 'minimum' || operation === 'maximum') && type === 'entier' ? NOMBRE_ENTIER : NOMBRE;
 }
@@ -343,6 +358,9 @@ export function analyserOperationTableau(hote: HoteTableaux, e: OperationTableau
       const schema = schemaDe(hote, e.source, '« en remplissant les manquants »');
       if (!schema || refuserSiCroise(hote, schema, '« en remplissant les manquants »', ligne)) return INCONNU;
       const colonne = colonneDe(hote, schema, e.noms![0]!, ligne);
+      // « en remplissant les manquants de prix par 0 » : pour une colonne décimale, 0 est un décimal.
+      const decimal = colonne?.type === 'decimal' ? nombreEcritEnDecimal(e.autre!) : undefined;
+      if (decimal) e.autre = decimal;
       const type = hote.typeDe(e.autre!);
       if (colonne && estConnu(type)) {
         const voulu = typeDeColonne(colonne.type);
@@ -366,7 +384,7 @@ export function analyserOperationTableau(hote: HoteTableaux, e: OperationTableau
     case 'statistiques': {
       const schema = schemaDe(hote, e.source, '« statistiques de »');
       if (!schema || refuserSiCroise(hote, schema, '« statistiques de »', ligne)) return INCONNU;
-      if (!schema.colonnes.some((c) => c.type === 'nombre' || c.type === 'entier')) {
+      if (!schema.colonnes.some((c) => estNumerique(c.type))) {
         hote.erreur('« statistiques de » résume les colonnes de nombres, et ce tableau n’en a pas.', ligne);
         return INCONNU;
       }
@@ -501,9 +519,16 @@ function calculDeResume(hote: HoteTableaux, expression: Expression, colonnes: Co
     const type = colonneCalculee(hote, { nom: operation, valeur: argument, ligne }, colonnes);
     if (!type) return undefined;
     if (operation === 'minimum' || operation === 'maximum') return type;
-    if (type !== 'nombre' && type !== 'entier') {
+    if (!estNumerique(type)) {
       hote.erreur(`ce calcul se fait sur des nombres ; ici, des valeurs de type ${nomDuType(type)}.`, ligne);
       return undefined;
+    }
+    if (type === 'decimal') {
+      if (operation === 'mediane' || operation === 'ecartType') {
+        hote.erreur(refusDecimal(operation, argument.type === 'Reference' ? argument.nom : 'la valeur'), ligne);
+        return undefined;
+      }
+      return 'decimal';
     }
     return operation === 'somme' && type === 'entier' ? 'entier' : 'nombre';
   };
@@ -516,9 +541,28 @@ function calculDeResume(hote: HoteTableaux, expression: Expression, colonnes: Co
       if (expression.operation === 'mediane' || expression.operation === 'ecartType') return agregat(expression.operation, expression.arguments[0]!);
       break;
     case 'Calcul': {
-      const gauche = calculDeResume(hote, expression.gauche, colonnes, nomSource);
-      const droite = calculDeResume(hote, expression.droite, colonnes, nomSource);
+      // Comme partout : un nombre écrit à côté d'un décimal devient un décimal ; sinon, on ne mélange pas.
+      const decimalA = (cote: 'gauche' | 'droite') => {
+        const decimal = nombreEcritEnDecimal(expression[cote]);
+        if (decimal) expression[cote] = decimal;
+      };
+      let gauche = calculDeResume(hote, expression.gauche, colonnes, nomSource);
+      let droite = calculDeResume(hote, expression.droite, colonnes, nomSource);
       if (!gauche || !droite) return undefined;
+      if (gauche === 'decimal' && expression.droite.type === 'Nombre') {
+        decimalA('droite');
+        droite = 'decimal';
+      } else if (droite === 'decimal' && expression.gauche.type === 'Nombre') {
+        decimalA('gauche');
+        gauche = 'decimal';
+      }
+      if (gauche === 'decimal' || droite === 'decimal') {
+        if (gauche !== droite) {
+          hote.erreur(MELANGE_DECIMAL, ligne);
+          return undefined;
+        }
+        return 'decimal';
+      }
       return expression.operateur !== '/' && gauche === 'entier' && droite === 'entier' ? 'entier' : 'nombre';
     }
     case 'Nombre':
@@ -528,7 +572,7 @@ function calculDeResume(hote: HoteTableaux, expression: Expression, colonnes: Co
       const type = calculDeResume(hote, expression.valeur, colonnes, nomSource);
       if (!type) return undefined;
       if (type !== 'nombre' && type !== 'entier') {
-        hote.erreur(`« arrondi de » arrondit un nombre ; ici, des valeurs de type ${nomDuType(type)}.`, ligne);
+        hote.erreur(`« arrondi de » arrondit un nombre ; ici, des valeurs de type ${nomDuType(type)}${type === 'decimal' ? ' (convertissez avec en nombre de)' : ''}.`, ligne);
         return undefined;
       }
       return 'nombre';
@@ -566,8 +610,8 @@ function colonneCalculee(hote: HoteTableaux, calcul: CalculNomme, colonnes: Colo
 function requeteSql(hote: HoteTableaux, e: OperationTableau): TypeValeur {
   for (const p of e.parametres ?? []) {
     const type = hote.typeDe(p);
-    if (estConnu(type) && type.genre !== 'texte' && type.genre !== 'nombre' && type.genre !== 'booleen') {
-      hote.erreur(`une valeur passée à une requête SQL est un texte, un nombre ou un booléen ; ici, ${decrireType(type)}.`, e.ligne);
+    if (estConnu(type) && type.genre !== 'texte' && type.genre !== 'nombre' && type.genre !== 'decimal' && type.genre !== 'booleen') {
+      hote.erreur(`une valeur passée à une requête SQL est un texte, un nombre, un décimal ou un booléen ; ici, ${decrireType(type)}.`, e.ligne);
       return INCONNU;
     }
   }
@@ -606,7 +650,7 @@ function fenetre(hote: HoteTableaux, e: OperationTableau): TypeValeur {
   }
   const type = hote.typeDe(e.source);
   for (const cle of e.cles ?? []) hote.typeDe(cle);
-  if ((sorte === 'cumul' || sorte === 'moyenneGlissante') && estConnu(type) && type.genre !== 'nombre') {
+  if ((sorte === 'cumul' || sorte === 'moyenneGlissante') && estConnu(type) && type.genre !== 'nombre' && type.genre !== 'decimal') {
     hote.erreur(`${mot} se calcule sur des nombres ; ici, ${decrireType(type)}.`, e.ligne);
     return NOMBRE;
   }
@@ -616,9 +660,10 @@ function fenetre(hote: HoteTableaux, e: OperationTableau): TypeValeur {
       hote.erreur('une moyenne glissante se calcule sur un nombre entier de lignes, au moins 1 : sur 7 lignes.', e.ligne);
       return NOMBRE;
     }
-    return NOMBRE;
+    return type.genre === 'decimal' ? DECIMAL : NOMBRE;
   }
   if (sorte === 'rang') return NOMBRE_ENTIER;
+  // « cumul de » garde le type : un cumul d'entiers est un entier, un cumul de décimaux un décimal.
   return type;
 }
 
@@ -658,7 +703,7 @@ function parcourir(racine: unknown, voir: (e: Expression) => void): void {
 }
 
 /** Les calculs qui se traduisent sur une ligne de tableau (SQL et exécuteur de repli). */
-const GENERALISTES_PERMIS = new Set(['annee', 'mois', 'jourDuMois', 'jourDeLaSemaine', 'valeurAbsolue', 'arrondiInferieur', 'arrondiSuperieur', 'puissance']);
+const GENERALISTES_PERMIS = new Set(['annee', 'mois', 'jourDuMois', 'jourDeLaSemaine', 'valeurAbsolue', 'arrondiInferieur', 'arrondiSuperieur', 'puissance', 'enDecimal', 'enNombre']);
 
 /**
  * Vrai si chaque partie d'une expression de ligne qui lit une colonne se traduit (calculs, comparaisons, parties de
@@ -699,10 +744,19 @@ function verifierLigne(hote: HoteTableaux, racine: Expression | Test, colonnes: 
         voir(expression.valeur);
         if (expression.diviseur) voir(expression.diviseur);
         return;
-      case 'OperationGeneraliste':
+      case 'OperationGeneraliste': {
         if (!GENERALISTES_PERMIS.has(expression.operation)) return refuser('ce calcul', expression.ligne);
+        // « en decimal de quantite » : exact pour un nombre entier ; un nombre à virgule n'a pas de chiffres exacts.
+        const conversion = expression.operation === 'enDecimal' || expression.operation === 'enNombre' ? hote.typeDansLaLigne(expression.arguments[0]!, colonnes) : undefined;
+        if (expression.operation === 'enDecimal' && conversion && estConnu(conversion) && conversion.genre !== 'decimal' && !(conversion.genre === 'nombre' && conversion.entier)) {
+          hote.erreur(`sur une ligne de tableau, « en decimal de » convertit un nombre entier ; ${decrireType(conversion)} n'a pas de chiffres exacts. Lisez plutôt la colonne en décimal (prix : decimal dans le type des lignes).`, expression.ligne);
+          bon = false;
+          return;
+        }
+        if (expression.operation === 'enNombre' && conversion && estConnu(conversion) && conversion.genre !== 'decimal' && conversion.genre !== 'nombre') return refuser('« en nombre de » sur un texte', expression.ligne);
         expression.arguments.forEach(voir);
         return;
+      }
       case 'OperationTableau':
         if (expression.operation !== 'debutPeriode' && expression.operation !== 'fenetre') return refuser('cette phrase', expression.ligne);
         voir(expression.source);

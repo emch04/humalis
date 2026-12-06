@@ -10,6 +10,10 @@
  *
  * Écrit avec String.raw : le C s'écrit tel quel.
  */
+import { MACROS_SQL } from '../commun/tableaux-sql.js';
+
+/** Un texte en chaîne C (« "…" »). */
+const chaineC = (texte: string) => `"${texte.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 export const C_TABLEAUX_H = String.raw`/*
  * humalis-tableaux.h : les tableaux de données (DuckDB), pour programme.c.
@@ -19,7 +23,7 @@ export const C_TABLEAUX_H = String.raw`/*
 
 #include "humalis.h"
 
-/** Une colonne : son nom Humalis, son type (texte, nombre, entier, booleen, date), son nom de fiche, son nom dans le fichier. */
+/** Une colonne : son nom Humalis, son type (texte, nombre, entier, decimal, booleen, date), son nom de fiche, son nom dans le fichier. */
 typedef struct { const char *nom, *type, *js, *source; } HColT;
 
 /** Le descripteur d'un nœud du plan, écrit par le compilateur (les champs inutiles d'un nœud restent à zéro). */
@@ -56,6 +60,7 @@ export const C_TABLEAUX = String.raw`/*
  */
 #include "humalis-tableaux.h"
 #include "duckdb.h"
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,13 +82,22 @@ static void ht_ajouter(HtTexte *t, const char *s, size_t n) {
 
 static void ht_ajouter_c(HtTexte *t, const char *s) { ht_ajouter(t, s, strlen(s)); }
 
+/* Un morceau mis en forme, de toute longueur (un nom de colonne ou un chemin peut être long). */
 static void ht_ajouter_f(HtTexte *t, const char *format, ...) {
   char tampon[256];
-  va_list a;
+  va_list a, b;
   va_start(a, format);
+  va_copy(b, a);
   int n = vsnprintf(tampon, sizeof tampon, format, a);
   va_end(a);
-  ht_ajouter(t, tampon, (size_t)(n < 0 ? 0 : n));
+  if (n >= (int)sizeof tampon) {
+    char *long_ = malloc((size_t)n + 1);
+    if (!long_) h_erreur("la mémoire est pleine.");
+    vsnprintf(long_, (size_t)n + 1, format, b);
+    ht_ajouter(t, long_, (size_t)n);
+    free(long_);
+  } else ht_ajouter(t, tampon, (size_t)(n < 0 ? 0 : n));
+  va_end(b);
 }
 
 static void ht_nom_sql(HtTexte *t, const char *nom) {
@@ -206,6 +220,11 @@ static void ht_fermer(void) {
   ht_ouverte = false;
 }
 
+/* Les macros que la connexion crée en s'ouvrant (src/cibles/commun/tableaux-sql.ts). */
+static const char *const ht_macros[] = {
+${MACROS_SQL.map((m) => '  ' + chaineC(m)).join(',\n')},
+};
+
 /* La connexion refuse toute extension à installer ou à charger d'elle-même, puis verrouille ses réglages. */
 static void ht_ouvrir(void) {
   if (ht_ouverte) return;
@@ -221,6 +240,11 @@ static void ht_ouvrir(void) {
   duckdb_destroy_config(&reglages);
   if (duckdb_connect(ht_base, &ht_cnx) == DuckDBError) h_erreur("DuckDB n’a pas pu démarrer.");
   duckdb_result r;
+  /* Les macros de Humalis (la division exacte des décimaux…), puis les réglages verrouillés. */
+  for (size_t i = 0; i < sizeof ht_macros / sizeof *ht_macros; i++) {
+    if (duckdb_query(ht_cnx, ht_macros[i], &r) == DuckDBError) h_erreur("DuckDB n’a pas pu démarrer : %s", duckdb_result_error(&r));
+    duckdb_destroy_result(&r);
+  }
   duckdb_query(ht_cnx, "SET lock_configuration = true", &r);
   duckdb_destroy_result(&r);
   ht_ouverte = true;
@@ -229,12 +253,17 @@ static void ht_ouvrir(void) {
 
 /* Un message de DuckDB : celui de Humalis s'il en vient (« division par zéro (ligne 12). »), sinon dit tel quel. */
 H_SANS_RETOUR static void ht_echec(const char *message) {
+  /* Une erreur levée par le SQL de Humalis (error('… (ligne 12).')) : son texte entier, sans l'en-tête de DuckDB. */
+  size_t longueur = strlen(message);
+  while (longueur && (message[longueur - 1] == '\n' || message[longueur - 1] == ' ')) longueur--;
   const char *notre = strstr(message, "(ligne ");
-  if (notre) {
-    const char *debut = notre;
-    while (debut > message && !(debut[-1] == ' ' && debut - 1 > message && debut[-2] == ':')) debut--;
-    h_erreur("%s", debut);
+  if (notre && longueur >= 2 && message[longueur - 1] == '.' && message[longueur - 2] == ')') {
+    const char *entete = strstr(message, "Error: ");
+    const char *debut = entete && entete < notre ? entete + 7 : message;
+    h_erreur("%.*s", (int)(message + longueur - debut), debut);
   }
+  if (strstr(message, "Needed scale") && strstr(message, "multiplication")) h_erreur("un produit de décimaux demande plus de 38 décimales : convertissez un des facteurs (en nombre de …).");
+  if (strstr(message, "Overflow in")) h_erreur("un calcul de décimaux dépasse 38 chiffres.");
   const char *csv = strstr(message, "CSV Error on Line: ");
   const char *conv = strstr(message, "Error when converting column \"");
   const char *chaine = strstr(message, "Could not convert string \"");
@@ -264,8 +293,76 @@ static void ht_resultat_liberer(HtResultat *r) {
   free(r->cases);
 }
 
-static HValeur ht_case(duckdb_type type, void *donnees, idx_t i) {
-  switch (type) {
+/* Le type d'une colonne d'un résultat ; pour un DECIMAL, ses décimales et le type entier qui le range. */
+typedef struct { duckdb_type type, interne; uint8_t echelle; } HtType;
+
+/* Un entier de 128 bits (sans signe) en chiffres décimaux, par divisions successives sur quatre mots de 32 bits. */
+static void ht_u128_texte(uint64_t haut, uint64_t bas, char *sortie) {
+  uint32_t m[4] = { (uint32_t)(haut >> 32), (uint32_t)haut, (uint32_t)(bas >> 32), (uint32_t)bas };
+  char chiffres[48];
+  int n = 0;
+  do {
+    uint64_t reste = 0;
+    for (int i = 0; i < 4; i++) {
+      uint64_t x = (reste << 32) | m[i];
+      m[i] = (uint32_t)(x / 10);
+      reste = x % 10;
+    }
+    chiffres[n++] = (char)('0' + reste);
+  } while (m[0] | m[1] | m[2] | m[3]);
+  for (int i = 0; i < n; i++) sortie[i] = chiffres[n - 1 - i];
+  sortie[n] = '\0';
+}
+
+/* Un DECIMAL de DuckDB en décimal de Humalis : son entier, écrit en chiffres, la virgule placée à ses décimales. */
+static HValeur ht_decimal(const HtType *t, void *donnees, idx_t i) {
+  bool negatif = false;
+  uint64_t haut = 0, bas = 0;
+  int64_t petit = 0;
+  switch (t->interne) {
+    case DUCKDB_TYPE_SMALLINT: petit = ((int16_t *)donnees)[i]; break;
+    case DUCKDB_TYPE_INTEGER: petit = ((int32_t *)donnees)[i]; break;
+    case DUCKDB_TYPE_BIGINT: petit = ((int64_t *)donnees)[i]; break;
+    default: {
+      duckdb_hugeint h = ((duckdb_hugeint *)donnees)[i];
+      haut = (uint64_t)h.upper;
+      bas = h.lower;
+      if (h.upper < 0) {
+        negatif = true;
+        haut = ~haut;
+        bas = ~bas + 1;
+        if (bas == 0) haut++;
+      }
+    }
+  }
+  if (t->interne != DUCKDB_TYPE_HUGEINT) {
+    negatif = petit < 0;
+    bas = negatif ? (uint64_t)0 - (uint64_t)petit : (uint64_t)petit;
+  }
+  char chiffres[48], texte[64];
+  ht_u128_texte(haut, bas, chiffres);
+  size_t n = strlen(chiffres), e = t->echelle, k = 0;
+  if (negatif) texte[k++] = '-';
+  if (e == 0) {
+    memcpy(texte + k, chiffres, n + 1);
+  } else if (n > e) {
+    memcpy(texte + k, chiffres, n - e);
+    k += n - e;
+    texte[k++] = '.';
+    memcpy(texte + k, chiffres + n - e, e + 1);
+  } else {
+    /* Moins de chiffres que de décimales : « 0. », les zéros qui manquent, puis les chiffres (0.05). */
+    texte[k++] = '0';
+    texte[k++] = '.';
+    for (size_t z = n; z < e; z++) texte[k++] = '0';
+    memcpy(texte + k, chiffres, n + 1);
+  }
+  return h_decimal_de_texte(texte);
+}
+
+static HValeur ht_case(const HtType *t, void *donnees, idx_t i) {
+  switch (t->type) {
+    case DUCKDB_TYPE_DECIMAL: return ht_decimal(t, donnees, i);
     case DUCKDB_TYPE_BOOLEAN: return h_booleen(((bool *)donnees)[i]);
     case DUCKDB_TYPE_TINYINT: return h_nombre(((int8_t *)donnees)[i]);
     case DUCKDB_TYPE_SMALLINT: return h_nombre(((int16_t *)donnees)[i]);
@@ -302,7 +399,7 @@ static HValeur ht_case(duckdb_type type, void *donnees, idx_t i) {
       return h_texte_n(tampon, (size_t)n);
     }
     default:
-      h_erreur("le moteur de données a rendu une valeur d’un type que Humalis ne lit pas encore (type DuckDB %d).", (int)type);
+      h_erreur("le moteur de données a rendu une valeur d’un type que Humalis ne lit pas encore (type DuckDB %d).", (int)t->type);
   }
 }
 
@@ -325,9 +422,11 @@ static HtResultat ht_executer(const char *sql, size_t nval, const HValeur *val) 
       case H_NOMBRE: duckdb_bind_double(requete, k, v.v.n); break;
       case H_ENTIER: duckdb_bind_int64(requete, k, v.v.e); break;
       case H_TEXTE: duckdb_bind_varchar(requete, k, ht_car(v)); break;
+      /* Un décimal passe en texte (« 12.5 ») : le SQL le reçoit dans un CAST(… AS DECIMAL(p, e)) à sa mesure. */
+      case H_DECIMAL: duckdb_bind_varchar(requete, k, ht_car(h_decimal_canonique(v, NULL, NULL))); break;
       default:
         duckdb_destroy_prepare(&requete);
-        h_erreur("une valeur passée au moteur de données est un texte, un nombre, un booléen ou rien.");
+        h_erreur("une valeur passée au moteur de données est un texte, un nombre, un décimal, un booléen ou rien.");
     }
   }
   duckdb_result res;
@@ -341,10 +440,16 @@ static HtResultat ht_executer(const char *sql, size_t nval, const HValeur *val) 
   HtResultat r = { 0 };
   r.ncol = (size_t)duckdb_column_count(&res);
   r.noms = malloc((r.ncol ? r.ncol : 1) * sizeof *r.noms);
-  duckdb_type *types = malloc((r.ncol ? r.ncol : 1) * sizeof *types);
+  HtType *types = calloc(r.ncol ? r.ncol : 1, sizeof *types);
   for (size_t c = 0; c < r.ncol; c++) {
     r.noms[c] = strdup(duckdb_column_name(&res, (idx_t)c));
-    types[c] = duckdb_column_type(&res, (idx_t)c);
+    types[c].type = duckdb_column_type(&res, (idx_t)c);
+    if (types[c].type == DUCKDB_TYPE_DECIMAL) {
+      duckdb_logical_type logique = duckdb_column_logical_type(&res, (idx_t)c);
+      types[c].echelle = duckdb_decimal_scale(logique);
+      types[c].interne = duckdb_decimal_internal_type(logique);
+      duckdb_destroy_logical_type(&logique);
+    }
   }
   for (duckdb_data_chunk bloc = duckdb_fetch_chunk(res); bloc; bloc = duckdb_fetch_chunk(res)) {
     idx_t taille = duckdb_data_chunk_get_size(bloc);
@@ -357,7 +462,7 @@ static HtResultat ht_executer(const char *sql, size_t nval, const HValeur *val) 
       void *donnees = duckdb_vector_get_data(vecteur);
       uint64_t *valides = duckdb_vector_get_validity(vecteur);
       for (idx_t i = 0; i < taille; i++) {
-        HValeur v = (!valides || duckdb_validity_row_is_valid(valides, i)) ? ht_case(types[c], donnees, i) : H_RIEN_V;
+        HValeur v = (!valides || duckdb_validity_row_is_valid(valides, i)) ? ht_case(&types[c], donnees, i) : H_RIEN_V;
         h_garder(v);
         r.cases[(r.nlig + i) * r.ncol + c] = v;
       }
@@ -510,6 +615,74 @@ static const char *ht_format(const HNoeudT *n, const char *chemin) {
   return NULL;
 }
 
+/* Le motif d'un décimal écrit dans un fichier (le même que dans le programme Node). */
+static const char *ht_motif_decimal(bool virgule) {
+  return virgule ? "^[+-]?([0-9]+(,[0-9]*)?|,[0-9]+)$" : "^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)$";
+}
+
+/*
+ * Le plus grand nombre de décimales de chaque colonne décimale d'un fichier, mesuré par une première lecture en texte :
+ * la colonne devient un DECIMAL(38, n) qui garde chaque chiffre.
+ */
+static void ht_echelles(const char *lecture, const char *chemin, size_t n, char **bruts, bool virgule, int *echelles) {
+  if (!n) return;
+  HtTexte sql = { 0 };
+  ht_ajouter_c(&sql, "SELECT ");
+  for (size_t i = 0; i < n; i++) {
+    HtTexte v = { 0 };
+    ht_ajouter_c(&v, "trim(");
+    ht_nom_sql(&v, bruts[i]);
+    ht_ajouter_c(&v, ")");
+    ht_ajouter_f(&sql, "%scoalesce(max(CASE WHEN strpos(%s, '%c') > 0 THEN length(%s) - strpos(%s, '%c') ELSE 0 END), 0)", i ? ", " : "", v.c, virgule ? ',' : '.', v.c, v.c, virgule ? ',' : '.');
+    free(v.c);
+  }
+  ht_ajouter_c(&sql, " FROM ");
+  for (const char *p = lecture; *p; p++) {
+    if (strncmp(p, "?{0}", 4) == 0) { ht_ajouter_c(&sql, "$1"); p += 3; }
+    else ht_ajouter(&sql, p, 1);
+  }
+  HValeur chemin_v = h_texte(chemin);
+  HtResultat r = ht_executer(sql.c, 1, &chemin_v);
+  free(sql.c);
+  for (size_t i = 0; i < n; i++) {
+    double e = r.nlig && r.cases[i].genre == H_NOMBRE ? r.cases[i].v.n : 0;
+    echelles[i] = e > 28 ? 28 : (int)e;
+  }
+  ht_resultat_liberer(&r);
+}
+
+/* Une case d'une colonne décimale : vérifiée par le motif, puis convertie sans arrondi (sinon, une erreur qui dit où). */
+static void ht_case_decimale(HtTexte *sql, const char *brut, const char *nom, const char *chemin, bool virgule, int echelle, int ligne, int decalage) {
+  HtTexte v = { 0 };
+  ht_ajouter_c(&v, "trim(");
+  ht_nom_sql(&v, brut);
+  ht_ajouter_c(&v, ")");
+  ht_ajouter_f(sql, "CASE WHEN %s IS NULL OR %s = '' THEN NULL WHEN regexp_full_match(%s, ", v.c, v.c, v.c);
+  ht_texte_sql(sql, ht_motif_decimal(virgule));
+  ht_ajouter_c(sql, ") THEN CAST(");
+  if (virgule) ht_ajouter_f(sql, "replace(%s, ',', '.')", v.c);
+  else ht_ajouter_c(sql, v.c);
+  ht_ajouter_f(sql, " AS DECIMAL(38, %d)) ELSE error(", echelle);
+  HtTexte morceau = { 0 };
+  ht_ajouter_f(&morceau, "le fichier « %s », à sa ligne ", chemin);
+  ht_texte_sql(sql, morceau.c);
+  free(morceau.c);
+  ht_ajouter_f(sql, " || CAST(ordinality + %d AS VARCHAR) || ", decalage);
+  morceau = (HtTexte){ 0 };
+  ht_ajouter_f(&morceau, ", colonne « %s » : « ", nom);
+  ht_texte_sql(sql, morceau.c);
+  free(morceau.c);
+  ht_ajouter_f(sql, " || %s || ", v.c);
+  morceau = (HtTexte){ 0 };
+  ht_ajouter_f(&morceau, " » n’est pas un nombre décimal (ligne %d).", ligne);
+  ht_texte_sql(sql, morceau.c);
+  free(morceau.c);
+  ht_ajouter_c(sql, ") END");
+  free(v.c);
+}
+
+static bool ht_est(const HColT *col, const char *type) { return strcmp(col->type, type) == 0; }
+
 /* La lecture d'un fichier en SQL : les colonnes voulues, renommées et typées, et leur ordre dans le fichier (__rang). */
 static void ht_lecture_sql(HtTexte *sql, const HNoeudT *n, const char *chemin) {
   const char *format = ht_format(n, chemin);
@@ -535,8 +708,9 @@ static void ht_lecture_sql(HtTexte *sql, const HNoeudT *n, const char *chemin) {
         noms[i] = nom.c;
       } else noms[i] = ht_nom_de_colonne(cases[i], i + 1, noms, i);
     }
-    /* Pour chaque colonne du fichier : la colonne voulue qu'elle porte, ou aucune. */
+    /* Pour chaque colonne voulue : sa place dans le fichier ; pour chaque colonne du fichier : la colonne voulue, ou aucune. */
     const HColT **voulue = calloc(ncases ? ncases : 1, sizeof *voulue);
+    size_t *place = calloc(n->ncol ? n->ncol : 1, sizeof *place);
     for (size_t c = 0; c < n->ncol; c++) {
       const HColT *col = &n->col[c];
       size_t trouve = ncases;
@@ -545,44 +719,65 @@ static void ht_lecture_sql(HtTexte *sql, const HNoeudT *n, const char *chemin) {
       }
       if (trouve == ncases) h_erreur("le fichier « %s » n’a pas de colonne « %s » (ligne %d).", chemin, col->source ? col->source : col->nom, n->ligne);
       voulue[trouve] = col;
+      place[c] = trouve;
+    }
+    HtTexte lecture = { 0 };
+    ht_ajouter_c(&lecture, "read_csv(?{0}, delim=");
+    char sep[2] = { separateur, 0 };
+    ht_texte_sql(&lecture, sep);
+    ht_ajouter_c(&lecture, n->sans_entete ? ", header=false" : ", header=true");
+    if (virgule) ht_ajouter_c(&lecture, ", decimal_separator=','");
+    ht_ajouter_c(&lecture, ", quote='\"', escape='\"', columns={");
+    for (size_t i = 0; i < ncases; i++) {
+      if (i) ht_ajouter_c(&lecture, ", ");
+      ht_texte_sql(&lecture, cases[i]);
+      ht_ajouter_c(&lecture, ": ");
+      ht_texte_sql(&lecture, voulue[i] ? ht_type_sql(voulue[i]->type) : "VARCHAR");
+    }
+    ht_ajouter_c(&lecture, "})");
+    /* Les colonnes décimales : leurs décimales, mesurées une fois. */
+    char **bruts = calloc(n->ncol ? n->ncol : 1, sizeof *bruts);
+    int *echelles = calloc(n->ncol ? n->ncol : 1, sizeof *echelles);
+    size_t ndec = 0;
+    for (size_t c = 0; c < n->ncol; c++) if (ht_est(&n->col[c], "decimal")) bruts[ndec++] = cases[place[c]];
+    ht_echelles(lecture.c, chemin, ndec, bruts, virgule, echelles);
+    for (size_t c = 0, d = 0; c < n->ncol; c++) {
+      const HColT *col = &n->col[c];
       if (c) ht_ajouter_c(sql, ", ");
       /* Une case vide d'une colonne de textes est un texte vide, comme dans le programme Node. */
-      if (strcmp(col->type, "texte") == 0) { ht_ajouter_c(sql, "coalesce("); ht_nom_sql(sql, cases[trouve]); ht_ajouter_c(sql, ", '')"); }
-      else ht_nom_sql(sql, cases[trouve]);
+      if (ht_est(col, "decimal")) ht_case_decimale(sql, cases[place[c]], col->nom, chemin, virgule, echelles[d++], n->ligne, n->sans_entete ? 0 : 1);
+      else if (ht_est(col, "texte")) { ht_ajouter_c(sql, "coalesce("); ht_nom_sql(sql, cases[place[c]]); ht_ajouter_c(sql, ", '')"); }
+      else ht_nom_sql(sql, cases[place[c]]);
       ht_ajouter_c(sql, " AS ");
       ht_nom_sql(sql, col->nom);
     }
-    ht_ajouter_c(sql, ", ordinality AS __rang FROM read_csv(?{0}, delim=");
-    char sep[2] = { separateur, 0 };
-    ht_texte_sql(sql, sep);
-    ht_ajouter_c(sql, n->sans_entete ? ", header=false" : ", header=true");
-    if (virgule) ht_ajouter_c(sql, ", decimal_separator=','");
-    ht_ajouter_c(sql, ", quote='\"', escape='\"', columns={");
-    for (size_t i = 0; i < ncases; i++) {
-      if (i) ht_ajouter_c(sql, ", ");
-      ht_texte_sql(sql, cases[i]);
-      ht_ajouter_c(sql, ": ");
-      ht_texte_sql(sql, voulue[i] ? ht_type_sql(voulue[i]->type) : "VARCHAR");
-    }
-    ht_ajouter_c(sql, "}) WITH ORDINALITY");
+    ht_ajouter_c(sql, ", ordinality AS __rang FROM ");
+    ht_ajouter_c(sql, lecture.c);
+    ht_ajouter_c(sql, " WITH ORDINALITY");
     for (size_t i = 0; i < ncases; i++) { free(cases[i]); free(noms[i]); }
     free(cases);
     free(noms);
     free(voulue);
+    free(place);
+    free(bruts);
+    free(echelles);
+    free(lecture.c);
     return;
   }
-  for (size_t c = 0; c < n->ncol; c++) {
-    const HColT *col = &n->col[c];
-    if (c) ht_ajouter_c(sql, ", ");
-    if (strcmp(format, "parquet") == 0) {
-      ht_ajouter_c(sql, "CAST(");
-      ht_nom_sql(sql, col->source ? col->source : col->nom);
-      ht_ajouter_f(sql, " AS %s)", ht_type_sql(col->type));
-    } else ht_nom_sql(sql, col->source ? col->source : col->nom);
-    ht_ajouter_c(sql, " AS ");
-    ht_nom_sql(sql, col->nom);
-  }
   if (strcmp(format, "parquet") == 0) {
+    for (size_t c = 0; c < n->ncol; c++) {
+      const HColT *col = &n->col[c];
+      if (c) ht_ajouter_c(sql, ", ");
+      /* Une colonne décimale garde le DECIMAL du fichier ; les autres prennent le type de leur colonne. */
+      if (ht_est(col, "decimal")) ht_nom_sql(sql, col->source ? col->source : col->nom);
+      else {
+        ht_ajouter_c(sql, "CAST(");
+        ht_nom_sql(sql, col->source ? col->source : col->nom);
+        ht_ajouter_f(sql, " AS %s)", ht_type_sql(col->type));
+      }
+      ht_ajouter_c(sql, " AS ");
+      ht_nom_sql(sql, col->nom);
+    }
     /* Un seul fichier : son numéro de ligne, lu en parallèle. Avec « * », l'ordre de lecture. */
     if (!strpbrk(chemin, "*?[")) { ht_ajouter_c(sql, ", file_row_number + 1 AS __rang FROM read_parquet(?{0}, file_row_number=true)"); return; }
     ht_ajouter_c(sql, ", ordinality AS __rang FROM read_parquet(?{0}) WITH ORDINALITY");
@@ -590,14 +785,35 @@ static void ht_lecture_sql(HtTexte *sql, const HNoeudT *n, const char *chemin) {
   }
   size_t l = strlen(chemin);
   bool lignes = (l >= 6 && strcmp(chemin + l - 6, ".jsonl") == 0) || (l >= 7 && strcmp(chemin + l - 7, ".ndjson") == 0);
-  ht_ajouter_f(sql, ", ordinality AS __rang FROM read_json(?{0}, format='%s', columns={", lignes ? "newline_delimited" : "array");
+  HtTexte lecture = { 0 };
+  ht_ajouter_f(&lecture, "read_json(?{0}, format='%s', columns={", lignes ? "newline_delimited" : "array");
   for (size_t c = 0; c < n->ncol; c++) {
-    if (c) ht_ajouter_c(sql, ", ");
-    ht_texte_sql(sql, n->col[c].source ? n->col[c].source : n->col[c].nom);
-    ht_ajouter_c(sql, ": ");
-    ht_texte_sql(sql, ht_type_sql(n->col[c].type));
+    if (c) ht_ajouter_c(&lecture, ", ");
+    ht_texte_sql(&lecture, n->col[c].source ? n->col[c].source : n->col[c].nom);
+    ht_ajouter_c(&lecture, ": ");
+    ht_texte_sql(&lecture, ht_type_sql(n->col[c].type));
   }
-  ht_ajouter_c(sql, "}) WITH ORDINALITY");
+  ht_ajouter_c(&lecture, "})");
+  char **bruts = calloc(n->ncol ? n->ncol : 1, sizeof *bruts);
+  int *echelles = calloc(n->ncol ? n->ncol : 1, sizeof *echelles);
+  size_t ndec = 0;
+  for (size_t c = 0; c < n->ncol; c++) if (ht_est(&n->col[c], "decimal")) bruts[ndec++] = (char *)(n->col[c].source ? n->col[c].source : n->col[c].nom);
+  ht_echelles(lecture.c, chemin, ndec, bruts, false, echelles);
+  for (size_t c = 0, d = 0; c < n->ncol; c++) {
+    const HColT *col = &n->col[c];
+    const char *brut = col->source ? col->source : col->nom;
+    if (c) ht_ajouter_c(sql, ", ");
+    if (ht_est(col, "decimal")) ht_case_decimale(sql, brut, col->nom, chemin, false, echelles[d++], n->ligne, 0);
+    else ht_nom_sql(sql, brut);
+    ht_ajouter_c(sql, " AS ");
+    ht_nom_sql(sql, col->nom);
+  }
+  ht_ajouter_c(sql, ", ordinality AS __rang FROM ");
+  ht_ajouter_c(sql, lecture.c);
+  ht_ajouter_c(sql, " WITH ORDINALITY");
+  free(bruts);
+  free(echelles);
+  free(lecture.c);
 }
 
 /* ─── La requête d'un tableau ─────────────────────────────────────────── */
@@ -609,13 +825,27 @@ static void ht_parametre(HtRequete *q, HValeur v) {
   q->val[q->nval++] = v;
 }
 
-/* Un fragment : ses « ?{n} » deviennent « $k » (k à partir de « decalage »), ses « {0} » et « {1} » le nom des entrées. */
-static void ht_remplacer(HtTexte *sortie, const char *fragment, size_t decalage, const char *e0, const char *e1) {
+/*
+ * Un fragment : ses « ?{n} » deviennent « $k » (k à partir de « decalage »), ses « {0} » et « {1} » le nom des entrées.
+ * Un décimal (« val », la n-ième valeur) devient « CAST($k AS DECIMAL(p, e)) », à sa mesure : rien n'est arrondi, et
+ * un DECIMAL(38, 0) ne ferait pas perdre leurs décimales aux colonnes qu'on lui unit.
+ */
+static void ht_remplacer(HtTexte *sortie, const char *fragment, size_t decalage, const char *e0, const char *e1, size_t nval, const HValeur *val) {
   for (const char *p = fragment; *p; p++) {
     if (p[0] == '?' && p[1] == '{') {
       char *fin;
       long r = strtol(p + 2, &fin, 10);
-      if (*fin == '}') { ht_ajouter_f(sortie, "$%zu", decalage + (size_t)r + 1); p = fin; continue; }
+      if (*fin == '}') {
+        size_t k = decalage + (size_t)r + 1;
+        if ((size_t)r < nval && val[r].genre == H_DECIMAL) {
+          int chiffres = 0, echelle = 0;
+          h_decimal_canonique(val[r], &chiffres, &echelle);
+          int largeur = chiffres > echelle ? chiffres : echelle;
+          ht_ajouter_f(sortie, "CAST($%zu AS DECIMAL(%d, %d))", k, largeur < 1 ? 1 : largeur, echelle);
+        } else ht_ajouter_f(sortie, "$%zu", k);
+        p = fin;
+        continue;
+      }
     }
     if (p[0] == '{' && (p[1] == '0' || p[1] == '1') && p[2] == '}') {
       ht_ajouter_c(sortie, p[1] == '0' ? e0 : e1);
@@ -642,7 +872,7 @@ static const char *ht_nommer(HtRequete *q, HTab *t) {
     HtTexte lecture = { 0 };
     ht_ajouter(&lecture, "", 0);
     ht_lecture_sql(&lecture, n, ht_car(t->val[0]));
-    ht_remplacer(&sql, lecture.c, decalage, e0, e1);
+    ht_remplacer(&sql, lecture.c, decalage, e0, e1, 0, NULL);
     free(lecture.c);
     ht_parametre(q, t->val[0]);
   } else if (strcmp(n->op, "liste") == 0) {
@@ -652,8 +882,20 @@ static const char *ht_nommer(HtRequete *q, HTab *t) {
     ht_ajouter_c(&sql, "SELECT ");
     for (size_t c = 0; c < n->ncol; c++) {
       if (c) ht_ajouter_c(&sql, ", ");
-      if (l->nombre) ht_ajouter_f(&sql, "CAST(c%zu AS %s) AS ", c, ht_type_sql(n->col[c].type));
-      else ht_ajouter_f(&sql, "CAST(NULL AS %s) AS ", ht_type_sql(n->col[c].type));
+      /* Une colonne décimale : DECIMAL(38, n), n étant le plus de décimales de ses valeurs (passées en texte). */
+      char type[32];
+      if (ht_est(&n->col[c], "decimal")) {
+        int plus = 0;
+        for (size_t i = 0; i < l->nombre; i++) {
+          HValeur x = h_champ_facultatif(l->elements[i], n->col[c].js ? n->col[c].js : n->col[c].nom);
+          int echelle = 0;
+          if (x.genre != H_RIEN) h_decimal_canonique(h_en_decimal(x), NULL, &echelle);
+          if (echelle > plus) plus = echelle;
+        }
+        snprintf(type, sizeof type, "DECIMAL(38, %d)", plus);
+      } else snprintf(type, sizeof type, "%s", ht_type_sql(n->col[c].type));
+      if (l->nombre) ht_ajouter_f(&sql, "CAST(c%zu AS %s) AS ", c, type);
+      else ht_ajouter_f(&sql, "CAST(NULL AS %s) AS ", type);
       ht_nom_sql(&sql, n->col[c].nom);
     }
     if (!l->nombre) ht_ajouter_c(&sql, ", 0 AS __rang WHERE false");
@@ -694,7 +936,11 @@ static const char *ht_nommer(HtRequete *q, HTab *t) {
     }
     ht_ajouter_c(&f, ", min(__rang) AS __rang FROM {0} GROUP BY ");
     ht_ajouter_c(&f, n->lignes_sql);
-    ht_remplacer(&sql, f.c, decalage, e0, e1);
+    HValeur *toutes = malloc((t->nval + t->nent + 1) * sizeof *toutes);
+    for (size_t i = 0; i < t->nval; i++) toutes[i] = t->val[i];
+    for (size_t i = 0; i < t->nent; i++) toutes[t->nval + i] = t->ent[i];
+    ht_remplacer(&sql, f.c, decalage, e0, e1, t->nval + t->nent, toutes);
+    free(toutes);
     free(f.c);
     for (size_t i = 0; i < t->nval; i++) ht_parametre(q, t->val[i]);
     for (size_t i = 0; i < t->nent; i++) ht_parametre(q, t->ent[i]);
@@ -711,19 +957,24 @@ static const char *ht_nommer(HtRequete *q, HTab *t) {
     ht_ajouter_c(&f, "SELECT ");
     for (size_t c = 0; c < n->ncol; c++) {
       if (c) ht_ajouter_c(&f, ", ");
-      ht_ajouter_c(&f, "CAST(");
-      ht_nom_sql(&f, n->col[c].nom);
-      ht_ajouter_f(&f, " AS %s) AS ", ht_type_sql(n->col[c].type));
+      /* Une colonne décimale n'est pas convertie : elle est vérifiée à la lecture (un entier y devient un décimal). */
+      if (ht_est(&n->col[c], "decimal")) ht_nom_sql(&f, n->col[c].nom);
+      else {
+        ht_ajouter_c(&f, "CAST(");
+        ht_nom_sql(&f, n->col[c].nom);
+        ht_ajouter_f(&f, " AS %s)", ht_type_sql(n->col[c].type));
+      }
+      ht_ajouter_c(&f, " AS ");
       ht_nom_sql(&f, n->col[c].nom);
     }
     ht_ajouter_c(&f, ", __rang FROM (SELECT *, row_number() OVER () AS __rang FROM (");
     ht_ajouter_c(&f, n->requete);
     ht_ajouter_c(&f, "))");
-    ht_remplacer(&sql, f.c, decalage, e0, e1);
+    ht_remplacer(&sql, f.c, decalage, e0, e1, t->nval, t->val);
     free(f.c);
     for (size_t i = 0; i < t->nval; i++) ht_parametre(q, t->val[i]);
   } else {
-    ht_remplacer(&sql, n->sql, decalage, e0, e1);
+    ht_remplacer(&sql, n->sql, decalage, e0, e1, t->nval, t->val);
     for (size_t i = 0; i < t->nval; i++) ht_parametre(q, t->val[i]);
   }
   char nom[32];
@@ -754,7 +1005,7 @@ static HtResultat ht_requete(HTab *t, const char *fin, size_t nfin, const HValeu
     if (p[0] == '%' && p[1] == 's') { ht_ajouter_c(&modele, dernier); p++; }
     else ht_ajouter(&modele, p, 1);
   }
-  ht_remplacer(&suite, modele.c ? modele.c : "", decalage, "", "");
+  ht_remplacer(&suite, modele.c ? modele.c : "", decalage, "", "", nfin, valfin);
   free(modele.c);
   for (size_t i = 0; i < nfin; i++) ht_parametre(&q, valfin[i]);
   HtTexte tout = { 0 };
@@ -810,6 +1061,32 @@ static void ht_preparer_croise(HTab *t) {
   t->prepare = true;
 }
 
+/* Une valeur d'une colonne décimale rendue par DuckDB : un décimal, un entier (devenu décimal) ou rien. */
+static HValeur ht_decimale(HValeur v, const char *nom) {
+  if (v.genre == H_RIEN || v.genre == H_DECIMAL) return v;
+  if (v.genre == H_ENTIER || (v.genre == H_NOMBRE && v.v.n == (double)(int64_t)v.v.n)) return h_en_decimal(v);
+  h_erreur("la colonne « %s » est décimale, mais le moteur rend un nombre à virgule : dans une requête SQL, écrivez CAST(… AS DECIMAL(18, 2)).", nom);
+}
+
+static const HColT *ht_colonne_de(HTab *t, const char *nom) {
+  for (size_t c = 0; c < ht_ncol(t); c++) if (strcmp(ht_col(t)[c].nom, nom) == 0) return &ht_col(t)[c];
+  return NULL;
+}
+
+/* Les colonnes décimales d'un résultat : chaque case vérifiée (un entier y devient un décimal). */
+static void ht_decimaliser(HtResultat *r, size_t ncol, const HColT *col) {
+  for (size_t c = 0; c < ncol && c < r->ncol; c++) {
+    if (!ht_est(&col[c], "decimal")) continue;
+    for (size_t i = 0; i < r->nlig; i++) {
+      HValeur *x = &r->cases[i * r->ncol + c];
+      HValeur d = ht_decimale(*x, col[c].nom);
+      h_garder(d);
+      h_lacher(*x);
+      *x = d;
+    }
+  }
+}
+
 /* Les lignes d'un tableau (« limite » : au plus tant de lignes, 0 pour toutes), dans son ordre. */
 static HtResultat ht_lignes(HTab *t, size_t limite) {
   if (strcmp(t->n->op, "croise") == 0) ht_preparer_croise(t);
@@ -827,6 +1104,7 @@ static HtResultat ht_lignes(HTab *t, size_t limite) {
   if (limite) ht_ajouter_f(&fin, " LIMIT %zu", limite);
   HtResultat r = ht_requete(t, fin.c, 0, NULL, NULL, NULL);
   free(fin.c);
+  ht_decimaliser(&r, ncol, col);
   return r;
 }
 
@@ -889,7 +1167,9 @@ HValeur ht_colonne(HValeur v, const char *nom) {
   HtResultat r = ht_requete(t, fin.c, 0, NULL, NULL, NULL);
   free(fin.c);
   HValeur *valeurs = malloc((r.nlig ? r.nlig : 1) * sizeof *valeurs);
-  for (size_t i = 0; i < r.nlig; i++) valeurs[i] = r.cases[i];
+  const HColT *col = ht_colonne_de(t, nom);
+  bool decimale = col && ht_est(col, "decimal");
+  for (size_t i = 0; i < r.nlig; i++) valeurs[i] = decimale ? ht_decimale(r.cases[i], nom) : r.cases[i];
   HValeur liste = h_liste(r.nlig, valeurs);
   free(valeurs);
   ht_resultat_liberer(&r);
@@ -898,10 +1178,12 @@ HValeur ht_colonne(HValeur v, const char *nom) {
 
 HValeur ht_agregat(HValeur v, const char *operation, const char *nom) {
   HTab *t = ht_de(v, h_ligne);
-  const char *calcul = strcmp(operation, "somme") == 0 ? "coalesce(sum(c), 0)" : strcmp(operation, "moyenne") == 0 ? "avg(c)" : strcmp(operation, "minimum") == 0 ? "min(c)"
+  const HColT *col = ht_colonne_de(t, nom);
+  bool decimale = col && ht_est(col, "decimal");
+  const char *calcul = strcmp(operation, "somme") == 0 ? "coalesce(sum(c), 0)" : strcmp(operation, "moyenne") == 0 ? (decimale ? "__humalis_division(sum(c), count(c))" : "avg(c)") : strcmp(operation, "minimum") == 0 ? "min(c)"
     : strcmp(operation, "maximum") == 0 ? "max(c)" : strcmp(operation, "mediane") == 0 ? "median(c)" : strcmp(operation, "ecartType") == 0 ? "stddev_pop(c)" : "count(c)";
   HtTexte fin = { 0 };
-  ht_ajouter_f(&fin, "SELECT count(c) AS n, %s AS v FROM (SELECT ", calcul);
+  ht_ajouter_f(&fin, "SELECT count(c) AS n, CASE WHEN count(c) = 0 THEN NULL ELSE %s END AS v FROM (SELECT ", calcul);
   ht_nom_sql(&fin, nom);
   ht_ajouter_c(&fin, " AS c FROM %s)");
   HtResultat r = ht_requete(t, fin.c, 0, NULL, NULL, NULL);
@@ -915,7 +1197,13 @@ HValeur ht_agregat(HValeur v, const char *operation, const char *nom) {
     h_lacher(resultat);
     bool med = strcmp(operation, "mediane") == 0;
     if (med || strcmp(operation, "ecartType") == 0) h_erreur("« %s » se calcule sur une colonne qui a au moins un nombre ; « %s » n’en a pas.", med ? "mediane de" : "ecart type de", nom);
-    return h_nombre(0);
+    return decimale ? h_en_decimal(h_nombre(0)) : h_nombre(0);
+  }
+  if (decimale) {
+    HValeur d = ht_decimale(resultat, nom);
+    h_garder(d);
+    h_lacher(resultat);
+    resultat = d;
   }
   return h_temporaire(resultat);
 }
@@ -963,7 +1251,7 @@ static HValeur ht_en_texte(HObjet *o) {
       if (i == 1) { for (size_t k = 0; k < largeurs[c]; k++) ht_ajouter_c(&rangee, "─"); continue; }
       const char *s = cases[(i ? i - 1 : 0) * ncol + c];
       size_t marge = largeurs[c] - ht_points(s);
-      bool nombre = strcmp(col[c].type, "nombre") == 0 || strcmp(col[c].type, "entier") == 0;
+      bool nombre = ht_est(&col[c], "nombre") || ht_est(&col[c], "entier") || ht_est(&col[c], "decimal");
       if (nombre) for (size_t k = 0; k < marge; k++) ht_ajouter_c(&rangee, " ");
       ht_ajouter_c(&rangee, s);
       if (!nombre) for (size_t k = 0; k < marge; k++) ht_ajouter_c(&rangee, " ");
@@ -990,8 +1278,8 @@ static HValeur ht_en_texte(HObjet *o) {
 static void ht_case_csv(HtTexte *e, HValeur v) {
   if (v.genre == H_RIEN) return;
   if (v.genre == H_BOOLEEN) { ht_ajouter_c(e, v.v.b ? "true" : "false"); return; }
-  if (v.genre == H_NOMBRE || v.genre == H_ENTIER) {
-    char *s = strdup(ht_car(h_en_texte(v)));
+  if (v.genre == H_NOMBRE || v.genre == H_ENTIER || v.genre == H_DECIMAL) {
+    char *s = strdup(ht_car(v.genre == H_DECIMAL ? h_decimal_canonique(v, NULL, NULL) : h_en_texte(v)));
     char *point = strchr(s, '.');
     if (point) *point = ',';
     ht_ajouter_c(e, s);
@@ -1011,7 +1299,10 @@ static void ht_case_csv(HtTexte *e, HValeur v) {
 static void ht_json_valeur(HtTexte *e, HValeur v) {
   if (v.genre == H_RIEN) { ht_ajouter_c(e, "null"); return; }
   if (v.genre == H_BOOLEEN) { ht_ajouter_c(e, v.v.b ? "true" : "false"); return; }
+  if (v.genre == H_NOMBRE && !isfinite(v.v.n)) { ht_ajouter_c(e, "null"); return; }
   if (v.genre == H_NOMBRE || v.genre == H_ENTIER) { ht_ajouter_c(e, ht_car(h_en_texte(v))); return; }
+  /* Un décimal en JSON : un texte canonique (« "12.5" »), comme partout dans Humalis. */
+  if (v.genre == H_DECIMAL) v = h_decimal_canonique(v, NULL, NULL);
   ht_ajouter_c(e, "\"");
   for (const unsigned char *p = (const unsigned char *)ht_car(v); *p; p++) {
     if (*p == '"') ht_ajouter_c(e, "\\\"");
@@ -1019,13 +1310,41 @@ static void ht_json_valeur(HtTexte *e, HValeur v) {
     else if (*p == '\n') ht_ajouter_c(e, "\\n");
     else if (*p == '\r') ht_ajouter_c(e, "\\r");
     else if (*p == '\t') ht_ajouter_c(e, "\\t");
+    else if (*p == '\b') ht_ajouter_c(e, "\\b");
+    else if (*p == '\f') ht_ajouter_c(e, "\\f");
     else if (*p < 0x20) ht_ajouter_f(e, "\\u%04x", *p);
     else ht_ajouter(e, (const char *)p, 1);
   }
   ht_ajouter_c(e, "\"");
 }
 
-/* « ecrire t dans le fichier "x.csv" » : CSV (« ; » et virgule décimale), JSON, JSON par lignes ou Parquet. */
+/* Les lignes d'un résultat, en CSV, en JSON ou en JSON par lignes : le même texte que le programme Node. */
+static void ht_texte_des_lignes(HtTexte *e, HtResultat *r, size_t ncol, const HColT *col, const char *format, bool *premiere) {
+  bool csv = strcmp(format, "csv") == 0, lignes = strcmp(format, "jsonl") == 0;
+  for (size_t i = 0; i < r->nlig; i++) {
+    if (csv) {
+      for (size_t c = 0; c < ncol; c++) { if (c) ht_ajouter_c(e, ";"); ht_case_csv(e, r->cases[i * r->ncol + c]); }
+      ht_ajouter_c(e, "\n");
+    } else {
+      if (!lignes) ht_ajouter_c(e, *premiere ? "[\n " : ",\n ");
+      ht_ajouter_c(e, "{");
+      for (size_t c = 0; c < ncol; c++) {
+        if (c) ht_ajouter_c(e, ",");
+        ht_json_valeur(e, h_texte(col[c].nom));
+        ht_ajouter_c(e, ":");
+        ht_json_valeur(e, r->cases[i * r->ncol + c]);
+      }
+      ht_ajouter_c(e, lignes ? "}\n" : "}");
+    }
+    *premiere = false;
+  }
+}
+
+/*
+ * « ecrire t dans le fichier "x.csv" » : CSV (« ; » et virgule décimale), JSON (une ligne par objet), JSON par lignes
+ * ou Parquet. CSV et JSON s'écrivent ici, comme dans le programme Node : le fichier est le même, octet pour octet. Les
+ * lignes passent par une table temporaire, lue 100 000 à la fois. Le Parquet est écrit par DuckDB.
+ */
 static void ht_ecrire(HObjet *o, HValeur chemin_v) {
   HTab *t = (HTab *)o;
   const char *chemin = ht_car(h_en_texte(chemin_v));
@@ -1037,61 +1356,80 @@ static void ht_ecrire(HObjet *o, HValeur chemin_v) {
   if (croise) ht_preparer_croise(t);
   size_t ncol = ht_ncol(t);
   const HColT *col = ht_col(t);
-  /* Un tableau croisé est petit, et ses noms de colonnes viennent des données : il s'écrit ici, ligne par ligne. */
-  if (!croise || strcmp(format, "parquet") == 0) {
+  /* Les colonnes, dans leur ordre (un tableau croisé nomme les siennes « __case1 »… en SQL). */
+  HtTexte noms = { 0 };
+  for (size_t c = 0; c < ncol; c++) {
+    if (c) ht_ajouter_c(&noms, ", ");
+    if (croise && c) ht_ajouter_f(&noms, "\"__case%zu\" AS ", c);
+    ht_nom_sql(&noms, col[c].nom);
+  }
+  if (strcmp(format, "parquet") == 0) {
     HtTexte fin = { 0 };
     ht_ajouter_c(&fin, "SELECT ");
-    for (size_t c = 0; c < ncol; c++) {
-      if (c) ht_ajouter_c(&fin, ", ");
-      /* DuckDB n'écrit pas la virgule décimale : les nombres d'un CSV deviennent du texte « 12,5 ». */
-      if (strcmp(format, "csv") == 0 && strcmp(col[c].type, "nombre") == 0) {
-        ht_ajouter_c(&fin, "replace(CAST(");
-        ht_nom_sql(&fin, col[c].nom);
-        ht_ajouter_c(&fin, " AS VARCHAR), '.', ',') AS ");
-      } else if (croise && c) ht_ajouter_f(&fin, "\"__case%zu\" AS ", c);
-      ht_nom_sql(&fin, col[c].nom);
-    }
+    ht_ajouter_c(&fin, noms.c);
     ht_ajouter_c(&fin, " FROM %s ORDER BY __rang");
     HtTexte apres = { 0 };
     ht_ajouter_c(&apres, ") TO ");
     ht_texte_sql(&apres, chemin);
-    ht_ajouter_c(&apres, strcmp(format, "csv") == 0 ? " (HEADER, DELIMITER ';')" : strcmp(format, "parquet") == 0 ? " (FORMAT parquet)" : strcmp(format, "json") == 0 ? " (FORMAT json, ARRAY true)" : " (FORMAT json)");
+    ht_ajouter_c(&apres, " (FORMAT parquet)");
     HtResultat r = ht_requete(t, fin.c, 0, NULL, "COPY (", apres.c);
     ht_resultat_liberer(&r);
     free(fin.c);
     free(apres.c);
+    free(noms.c);
     return;
   }
-  HtResultat r = ht_lignes(t, 0);
+  /* Le calcul d'abord (une table temporaire, ou les lignes d'un tableau croisé) : une erreur ne laisse pas de fichier
+     à moitié écrit. */
+  HtResultat croisees = { 0 };
+  if (croise) croisees = ht_lignes(t, 0);
+  else {
+    HtTexte fin = { 0 };
+    ht_ajouter_c(&fin, "SELECT ");
+    ht_ajouter_c(&fin, noms.c);
+    ht_ajouter_c(&fin, ", row_number() OVER (ORDER BY __rang) AS __n FROM %s");
+    HtResultat cree = ht_requete(t, fin.c, 0, NULL, "CREATE OR REPLACE TEMP TABLE __ecriture_humalis AS ", NULL);
+    ht_resultat_liberer(&cree);
+    free(fin.c);
+  }
+  FILE *f = fopen(chemin, "wb");
+  if (!f) h_erreur("« ecrire … dans le fichier » : impossible d'écrire « %s ».", chemin);
+  bool premiere = true;
   HtTexte e = { 0 };
   ht_ajouter(&e, "", 0);
   if (strcmp(format, "csv") == 0) {
     for (size_t c = 0; c < ncol; c++) { if (c) ht_ajouter_c(&e, ";"); ht_case_csv(&e, h_texte(col[c].nom)); }
     ht_ajouter_c(&e, "\n");
-    for (size_t i = 0; i < r.nlig; i++) {
-      for (size_t c = 0; c < ncol; c++) { if (c) ht_ajouter_c(&e, ";"); ht_case_csv(&e, r.cases[i * r.ncol + c]); }
-      ht_ajouter_c(&e, "\n");
-    }
-  } else {
-    bool lignes = strcmp(format, "jsonl") == 0;
-    if (!lignes) ht_ajouter_c(&e, "[\n");
-    for (size_t i = 0; i < r.nlig; i++) {
-      ht_ajouter_c(&e, lignes ? "{" : (i ? ",\n {" : " {"));
-      for (size_t c = 0; c < ncol; c++) {
-        if (c) ht_ajouter_c(&e, ",");
-        ht_json_valeur(&e, h_texte(col[c].nom));
-        ht_ajouter_c(&e, ":");
-        ht_json_valeur(&e, r.cases[i * r.ncol + c]);
-      }
-      ht_ajouter_c(&e, lignes ? "}\n" : "}");
-    }
-    if (!lignes) ht_ajouter_c(&e, r.nlig ? "\n]\n" : "]\n");
   }
-  ht_resultat_liberer(&r);
-  FILE *f = fopen(chemin, "wb");
-  if (!f) h_erreur("« ecrire … dans le fichier » : impossible d'écrire « %s ».", chemin);
+  if (croise) {
+    ht_texte_des_lignes(&e, &croisees, ncol, col, format, &premiere);
+    ht_resultat_liberer(&croisees);
+  } else {
+    HtTexte bloc = { 0 };
+    ht_ajouter_c(&bloc, "SELECT ");
+    for (size_t c = 0; c < ncol; c++) { if (c) ht_ajouter_c(&bloc, ", "); ht_nom_sql(&bloc, col[c].nom); }
+    ht_ajouter_c(&bloc, " FROM __ecriture_humalis WHERE __n > $1 AND __n <= $2 ORDER BY __n");
+    const double taille = 100000;
+    for (double debut = 0;; debut += taille) {
+      HValeur bornes[2] = { h_nombre(debut), h_nombre(debut + taille) };
+      HtResultat r = ht_executer(bloc.c, 2, bornes);
+      ht_decimaliser(&r, ncol, col);
+      ht_texte_des_lignes(&e, &r, ncol, col, format, &premiere);
+      size_t n = r.nlig;
+      ht_resultat_liberer(&r);
+      fwrite(e.c, 1, e.n, f);
+      e.n = 0;
+      e.c[0] = '\0';
+      if ((double)n < taille) break;
+    }
+    free(bloc.c);
+    HtResultat fini = ht_executer("DROP TABLE IF EXISTS __ecriture_humalis", 0, NULL);
+    ht_resultat_liberer(&fini);
+  }
+  if (strcmp(format, "json") == 0) ht_ajouter_c(&e, premiere ? "[]\n" : "\n]\n");
   fwrite(e.c, 1, e.n, f);
   fclose(f);
   free(e.c);
+  free(noms.c);
 }
 `;

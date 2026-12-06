@@ -1,0 +1,14 @@
+type vente :
+    id : nombre entier
+    region : texte
+    quantite : nombre entier
+    prix : decimal
+    remise : decimal
+
+programme :
+    variable ventes (tableau de vente) = lire tableau "ventes.csv"
+    variable lignes = ventes en remplissant les manquants de remise par 0 avec colonne total = (en decimal de quantite) * prix et colonne net = total - total * remise et colonne unitaire = prix / (en decimal de quantite) et colonne ecart = prix - 125 et colonne tiers = ecart / 3
+    variable cheres = trier (lignes dont prix est superieur a 200,5) par total decroissant puis par id
+    ecrire les 40 premiers de (colonnes id, region, total, net, unitaire et tiers de cheres) dans le fichier "r1.json"
+    variable suivi = (trier (lignes dont region est "Nord") par id) avec colonne cumul = cumul de net et colonne lisse = moyenne glissante de prix sur 3 lignes
+    ecrire les 50 premiers de (colonnes id, cumul et lisse de suivi) dans le fichier "r2.json"

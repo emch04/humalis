@@ -16,10 +16,13 @@ Les règles de sens retenues pour Humalis (et appliquées ici aux deux référen
 - l'arrondi d'un demi s'éloigne de zéro.
 """
 
+import csv
 import json
 import math
 import os
 import sys
+from decimal import Decimal, getcontext
+from fractions import Fraction
 
 import duckdb
 import numpy as np
@@ -30,6 +33,7 @@ JEU = os.path.join(ICI, 'jeu')
 ATTENDUS = os.path.join(ICI, 'attendus')
 
 con = duckdb.connect()
+getcontext().prec = 100  # des sommes et produits exacts
 con.sql("SET TimeZone = 'UTC'")
 
 
@@ -534,9 +538,171 @@ def _():
     return {'lignes': lignes_pd(p)}, {'lignes': s}
 
 
+# ─── Les décimaux exacts ──────────────────────────────────────────────────────
+# Une colonne « decimal » garde chaque chiffre : les références sont calculées ici en entiers exacts (Python), avec les
+# règles de Humalis (src/cibles/web/decimaux-octets.ts), et recoupées par DuckDB (DECIMAL exact pour les sommes,
+# minimums et produits ; la division et la moyenne de DuckDB rendent un nombre à virgule, comparé à 1e-12 près). Dans
+# les résultats, un décimal s'écrit comme en JSON dans Humalis : un texte canonique à point (« 12.5 »).
+
+def decimal_texte(texte):
+    """Une case d'un CSV à la française (« 12,50 ») en décimal exact ; vide : rien."""
+    texte = texte.strip()
+    return None if texte == '' else Decimal(texte.replace(',', '.'))
+
+
+def canonique(d):
+    """Le texte d'un décimal comme Humalis l'écrit en JSON : sans exposant ni zéro final."""
+    if d is None:
+        return None
+    t = format(d, 'f')
+    if '.' in t:
+        t = t.rstrip('0').rstrip('.')
+    return '0' if t in ('', '-0') else t
+
+
+def division_humalis(a, b):
+    """La division de Humalis : le quotient exact arrondi à 20 décimales (moins si la partie entière dépasse 8
+    chiffres, pour tenir en 28), un demi loin de zéro."""
+    num = Fraction(a) / Fraction(b)
+    negatif = num < 0
+    n, d = abs(num.numerator), num.denominator
+    entier = n // d
+    chiffres = 0 if entier == 0 else len(str(entier))
+    for e in range(min(20, 28 - chiffres), -1, -1):
+        x = n * 10 ** e
+        c = x // d + (1 if 2 * (x % d) >= d else 0)
+        if c < 10 ** 28:
+            return Decimal(-c if negatif else c).scaleb(-e)
+    raise ValueError('décimal trop grand')
+
+
+def moyenne_humalis(valeurs):
+    valeurs = [v for v in valeurs if v is not None]
+    return None if not valeurs else division_humalis(sum(valeurs, Decimal(0)), len(valeurs))
+
+
+def dec_ventes():
+    """ventes.csv lu à la main : prix et remise en décimaux exacts."""
+    with open(os.path.join(JEU, 'ventes.csv'), encoding='utf-8', newline='') as f:
+        return [{'id': int(l['id']), 'region': l['region'], 'quantite': int(l['quantite']),
+                 'prix': decimal_texte(l['prix']), 'remise': decimal_texte(l['remise'])}
+                for l in csv.DictReader(f, delimiter=';')]
+
+
+VENTES_DECIMALES = ("(SELECT * FROM read_csv('{}', delim=';', header=true, decimal_separator=',', "
+                    "columns={{'id': 'BIGINT', 'date_vente': 'DATE', 'client_id': 'BIGINT', 'region': 'VARCHAR', 'produit': 'VARCHAR', "
+                    "'quantite': 'BIGINT', 'prix': 'DECIMAL(18,2)', 'remise': 'DECIMAL(18,2)'}}) WITH ORDINALITY)")
+
+
+def sql_ventes_decimales():
+    return VENTES_DECIMALES.format(chemin('ventes.csv'))
+
+
+def sql_decimaux(requete):
+    """Une requête DuckDB ; ses décimaux (Decimal) en texte canonique, ses autres valeurs comme ailleurs."""
+    resultat = con.execute(requete)
+    noms = [x[0] for x in resultat.description]
+    return [{n: (canonique(v) if isinstance(v, Decimal) else propre(v)) for n, v in zip(noms, ligne)} for ligne in resultat.fetchall()]
+
+
+def recouper(exact, approche, ou):
+    """Une valeur exacte (texte) et le nombre à virgule de DuckDB : d'accord à 1e-12 près, sinon arrêt."""
+    if exact is None or approche is None:
+        if exact is not approche:
+            sys.exit(f'{ou} : exact {exact!r}, DuckDB {approche!r}')
+        return
+    if not math.isclose(float(exact), float(approche), rel_tol=1e-12, abs_tol=1e-15):
+        sys.exit(f'{ou} : exact {exact!r}, DuckDB {approche!r}')
+
+
+@cas('decimaux_resume')
+def _():
+    ventes = dec_ventes()
+    groupes = {}
+    for l in ventes:
+        groupes.setdefault(l['region'], []).append(l)
+    p = []
+    for region, g in groupes.items():
+        remises = [l['remise'] for l in g if l['remise'] is not None]
+        p.append({'region': region, 'chiffre': canonique(sum((l['prix'] for l in g), Decimal(0))),
+                  'prix_moyen': canonique(moyenne_humalis([l['prix'] for l in g])),
+                  'plus_cher': canonique(max(l['prix'] for l in g)), 'moins_cher': canonique(min(l['prix'] for l in g)),
+                  'remise_totale': canonique(sum(remises, Decimal(0))), 'remise_moyenne': canonique(moyenne_humalis(remises)),
+                  'combien': len(g)})
+    prix = [l['prix'] for l in ventes]
+    p.append({'total': canonique(sum(prix, Decimal(0))), 'moyen': canonique(moyenne_humalis(prix))})
+    s = sql_decimaux(f'SELECT region, sum(prix) AS chiffre, avg(prix) AS prix_moyen, max(prix) AS plus_cher, min(prix) AS moins_cher, '
+                     f'coalesce(sum(remise), 0) AS remise_totale, avg(remise) AS remise_moyenne, count(*) AS combien '
+                     f'FROM {sql_ventes_decimales()} GROUP BY region ORDER BY min(ordinality)')
+    s += sql_decimaux(f'SELECT sum(prix) AS total, avg(prix) AS moyen FROM {sql_ventes_decimales()}')
+    # DuckDB : la moyenne en nombre à virgule ; recoupée avec l'exacte, qui est rangée.
+    for x, y in zip(p, s):
+        for k in ('prix_moyen', 'remise_moyenne', 'moyen'):
+            if k in x:
+                recouper(x[k], y[k], f'decimaux_resume, {k}')
+                y[k] = x[k]
+    return {'lignes': p}, {'lignes': s}
+
+
+@cas('decimaux_calculs')
+def _():
+    lignes = []
+    for l in dec_ventes():
+        remise = l['remise'] if l['remise'] is not None else Decimal(0)
+        total = l['quantite'] * l['prix']
+        ecart = l['prix'] - 125
+        lignes.append({**l, 'remise': remise, 'total': total, 'net': total - total * remise,
+                       'unitaire': division_humalis(l['prix'], l['quantite']), 'ecart': ecart, 'tiers': division_humalis(ecart, 3)})
+    cheres = sorted([l for l in lignes if l['prix'] > Decimal('200.5')], key=lambda l: (-l['total'], l['id']))[:40]
+    p1 = [{'id': l['id'], 'region': l['region'], 'total': canonique(l['total']), 'net': canonique(l['net']),
+           'unitaire': canonique(l['unitaire']), 'tiers': canonique(l['tiers'])} for l in cheres]
+    nord = sorted([l for l in lignes if l['region'] == 'Nord'], key=lambda l: l['id'])
+    p2, cumul = [], Decimal(0)
+    for i, l in enumerate(nord[:50]):
+        cumul += l['net']
+        p2.append({'id': l['id'], 'cumul': canonique(cumul), 'lisse': canonique(moyenne_humalis([x['prix'] for x in nord[max(0, i - 2):i + 1]]))})
+    base = (f"(SELECT id, region, ordinality, prix, quantite * prix AS total, quantite * prix - quantite * prix * coalesce(remise, 0) AS net, "
+            f"prix / quantite AS unitaire, (prix - 125) / 3 AS tiers FROM {sql_ventes_decimales()})")
+    s1 = sql_decimaux(f'SELECT id, region, total, net, unitaire, tiers FROM {base} WHERE prix > 200.5 ORDER BY total DESC, id LIMIT 40')
+    s2 = sql_decimaux(f'SELECT id, sum(net) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) AS cumul, '
+                      f'avg(prix) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS lisse '
+                      f"FROM {base} WHERE region = 'Nord' ORDER BY id LIMIT 50")
+    for x, y in zip(p1 + p2, s1 + s2):
+        for k in ('unitaire', 'tiers', 'lisse'):
+            if k in x:
+                recouper(x[k], y[k], f'decimaux_calculs, {k}')
+                y[k] = x[k]
+    return {'lignes': p1 + p2}, {'lignes': s1 + s2}
+
+
+def fabriquer_parquet_decimal():
+    """ventes_decimales.parquet : id, region et prix en DECIMAL(10, 2), comme l'exporte une base de données."""
+    destination = os.path.join(JEU, 'ventes_decimales.parquet').replace("'", "''")
+    con.sql(f"COPY (SELECT id, region, CAST(prix AS DECIMAL(10, 2)) AS prix FROM {sql_ventes_decimales()} ORDER BY ordinality) "
+            f"TO '{destination}' (FORMAT parquet)")
+
+
+@cas('decimaux_parquet')
+def _():
+    t = pd.read_parquet(os.path.join(JEU, 'ventes_decimales.parquet'))
+    groupes = {}
+    for region, prix in zip(t.region, t.prix):
+        groupes.setdefault(region, []).append(prix)
+    p = [{'region': r, 'chiffre': canonique(sum(g, Decimal(0))), 'moyen': canonique(moyenne_humalis(g))} for r, g in groupes.items()]
+    p += [{'id': int(i), 'prix': canonique(x)} for i, x in zip(t.id[:20], t.prix[:20])]
+    fichier = f"(SELECT * FROM read_parquet('{chemin('ventes_decimales.parquet')}') WITH ORDINALITY)"
+    s = sql_decimaux(f'SELECT region, sum(prix) AS chiffre, avg(prix) AS moyen FROM {fichier} GROUP BY region ORDER BY min(ordinality)')
+    for x, y in zip(p, s):
+        recouper(x['moyen'], y['moyen'], 'decimaux_parquet, moyen')
+        y['moyen'] = x['moyen']
+    s += sql_decimaux(f'SELECT id, prix FROM {fichier} ORDER BY ordinality LIMIT 20')
+    return {'lignes': p}, {'lignes': s}
+
+
 def principal():
     os.makedirs(ATTENDUS, exist_ok=True)
     fabriquer_parquet()
+    fabriquer_parquet_decimal()
     for nom, calcul in CAS:
         pandas, sql = calcul()
         comparer(nom, pandas, sql)

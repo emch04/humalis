@@ -1,0 +1,88 @@
+{
+ "lignes": [
+  {
+   "region": "Auvergne-Rhône-Alpes",
+   "chiffre": "36596.99",
+   "prix_moyen": "121.18208609271523178808",
+   "plus_cher": "249.58",
+   "moins_cher": "0.72",
+   "remise_totale": "22.65",
+   "remise_moyenne": "0.08579545454545454545",
+   "combien": 302
+  },
+  {
+   "region": "Île-de-France",
+   "chiffre": "32276.65",
+   "prix_moyen": "116.10305755395683453237",
+   "plus_cher": "249.48",
+   "moins_cher": "0.78",
+   "remise_totale": "21.3",
+   "remise_moyenne": "0.09063829787234042553",
+   "combien": 278
+  },
+  {
+   "region": "Nord",
+   "chiffre": "35565.93",
+   "prix_moyen": "126.12031914893617021277",
+   "plus_cher": "249.46",
+   "moins_cher": "0.93",
+   "remise_totale": "21.15",
+   "remise_moyenne": "0.08775933609958506224",
+   "combien": 282
+  },
+  {
+   "region": "Sud",
+   "chiffre": "37606.14",
+   "prix_moyen": "125.77304347826086956522",
+   "plus_cher": "249.51",
+   "moins_cher": "0.97",
+   "remise_totale": "20.6",
+   "remise_moyenne": "0.08273092369477911647",
+   "combien": 299
+  },
+  {
+   "region": "Est",
+   "chiffre": "32074.75",
+   "prix_moyen": "118.79537037037037037037",
+   "plus_cher": "249.97",
+   "moins_cher": "2.24",
+   "remise_totale": "19.95",
+   "remise_moyenne": "0.08986486486486486486",
+   "combien": 270
+  },
+  {
+   "region": "est",
+   "chiffre": "32690.23",
+   "prix_moyen": "120.18466911764705882353",
+   "plus_cher": "249.22",
+   "moins_cher": "1.45",
+   "remise_totale": "20.35",
+   "remise_moyenne": "0.09004424778761061947",
+   "combien": 272
+  },
+  {
+   "region": "Ouest",
+   "chiffre": "36372.58",
+   "prix_moyen": "127.62308771929824561404",
+   "plus_cher": "249.64",
+   "moins_cher": "3.06",
+   "remise_totale": "20.35",
+   "remise_moyenne": "0.08733905579399141631",
+   "combien": 285
+  },
+  {
+   "region": "Corse",
+   "chiffre": "1286.1",
+   "prix_moyen": "107.175",
+   "plus_cher": "234.44",
+   "moins_cher": "0.51",
+   "remise_totale": "0",
+   "remise_moyenne": null,
+   "combien": 12
+  },
+  {
+   "total": "244469.37",
+   "moyen": "122.234685"
+  }
+ ]
+}

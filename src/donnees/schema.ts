@@ -219,7 +219,8 @@ function typeParquet(e: ElementSchema): TypeColonne {
   // Types logiques (champ 10, union) : 1 STRING, 6 DATE, 5 DECIMAL ; types convertis : 0 UTF8, 6 DATE, 5 DECIMAL.
   if (e.logique === 6 || e.converti === 6) return 'date';
   if (e.logique === 1 || e.converti === 0) return 'texte';
-  if (e.logique === 5 || e.converti === 5) throw new Error(`la colonne « ${e.nom} » est un décimal exact : les tableaux lisent pour l'instant des nombres (convertissez-la en DOUBLE).`);
+  // Un DECIMAL(p, s) (l'export d'une base de données, d'un tableur) : une colonne décimale, chaque chiffre gardé.
+  if (e.logique === 5 || e.converti === 5) return 'decimal';
   switch (e.type) {
     case 0: return 'booleen';
     case 1:

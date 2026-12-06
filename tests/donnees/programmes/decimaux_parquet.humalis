@@ -1,0 +1,8 @@
+programme :
+    variable ventes = lire tableau "ventes_decimales.parquet"
+    variable bilan = resume de ventes :
+        calcul chiffre = somme de prix
+        calcul moyen = moyenne de prix
+        regroupe par region
+    ecrire bilan dans le fichier "r1.json"
+    ecrire les 20 premiers de (colonnes id et prix de ventes) dans le fichier "r2.json"

@@ -1994,7 +1994,10 @@ serveur "boutique" :
 - HUM-1751 Un début de période hors d’un tableau : s'emploie pour l'instant dans un tableau
 - HUM-1752 Un fichier désigné par autre chose qu’un chemin : « lire tableau » attend le chemin du fichier
 - HUM-1753 Un fichier d’un format que les tableaux ne lisent pas : un tableau se lit dans un fichier .csv
-- HUM-1754 Une colonne de décimaux exacts : est un décimal exact
+- HUM-1782 Une colonne d’un type qui ne va pas dans un tableau : une colonne de tableau est un texte
+- HUM-1783 La médiane d’une colonne décimale : ne se calcule pas exactement
+- HUM-1784 Un nombre à virgule converti en décimal sur une ligne : convertit un nombre entier
+- HUM-1191 Un résumé qui mélange décimal et nombre : ne mélange pas decimal et nombre
 - HUM-1755 Un type qui annonce une colonne absente du fichier : le fichier n'a pas de colonne
 - HUM-1756 Un fichier absent à la compilation, sans type : ce fichier n’a pas pu être lu à la compilation
 - HUM-1757 Un chemin connu seulement à l’exécution, sans type : n’est connu qu’à l’exécution

@@ -1748,12 +1748,23 @@ function compileC(application: Application, chemin: string, sortie: string, sans
       }
     }
   }
+  // Les tableaux de données : humalis-tableaux.c, lié à la bibliothèque C de DuckDB (HUMALIS_DUCKDB_C, DUCKDB_C, ou le
+  // dossier « duckdb » à côté du programme, comme le Makefile).
+  const tableaux: string[] = [];
+  if (fichiers.has('humalis-tableaux.c')) {
+    const duckdb = resolve(sortie, process.env.HUMALIS_DUCKDB_C || process.env.DUCKDB_C || 'duckdb');
+    if (!existsSync(join(duckdb, 'duckdb.h'))) {
+      console.error(`Ce programme lit des tableaux de données : il se lie à la bibliothèque C de DuckDB (duckdb.h et libduckdb), introuvable dans « ${duckdb} ». Le code est écrit. Téléchargez-la sur duckdb.org (la bibliothèque C, libduckdb), puis donnez son dossier avec la variable HUMALIS_DUCKDB_C, ou construisez dans « ${sortie} » avec : make DUCKDB_C=/dossier/de/duckdb`);
+      return 1;
+    }
+    tableaux.push('humalis-tableaux.c', `-I${duckdb}`, `-L${duckdb}`, '-lduckdb', ...(process.platform === 'win32' ? [] : [`-Wl,-rpath,${duckdb}`]));
+  }
   // « --wasm » : clang de wasi-sdk (WASI_SDK_PATH, sinon /opt/wasi-sdk), lancé ensuite par Node (lancer.mjs).
   const wasiSdk = process.env.WASI_SDK_PATH || '/opt/wasi-sdk';
   const compilateur = wasm ? join(wasiSdk, 'bin', 'clang') : process.env.CC || 'cc';
   const executable = wasm ? 'programme.wasm' : process.platform === 'win32' ? 'programme.exe' : 'programme';
   const options = wasm ? ['--target=wasm32-wasip1', ...OPTIONS_WASM] : ['-O2', '-std=c11', '-pthread', ...optionsBlas];
-  const fini = spawnSync(compilateur, [...options, '-o', executable, 'programme.c', 'humalis.c', ...sourcesNatives(fichiers), ...liens, ...liensBlas, ...(wasm ? ['-lsetjmp'] : [])], { cwd: sortie, encoding: 'utf8' });
+  const fini = spawnSync(compilateur, [...options, '-o', executable, 'programme.c', 'humalis.c', ...sourcesNatives(fichiers), ...tableaux, ...liens, ...liensBlas, ...(wasm ? ['-lsetjmp'] : [])], { cwd: sortie, encoding: 'utf8' });
   if (fini.error) {
     console.error(wasm
       ? `wasi-sdk est introuvable (${compilateur}) : le code est écrit. Donnez son dossier avec la variable WASI_SDK_PATH, ou construisez avec make wasm dans « ${sortie} ».`
@@ -1762,6 +1773,10 @@ function compileC(application: Application, chemin: string, sortie: string, sans
   }
   if (fini.status !== 0) {
     const lien = /undefined (symbol|reference)|library not found|cannot find -l|unable to find library/i.test(fini.stderr);
+    if (tableaux.length && lien && /duckdb/i.test(fini.stderr)) {
+      console.error(`${fini.stderr}\nL'éditeur de liens ne trouve pas la bibliothèque C de DuckDB dans « ${tableaux[1]!.slice(2)} » (libduckdb) : vérifiez ce dossier (HUMALIS_DUCKDB_C), ou construisez avec make DUCKDB_C=/dossier/de/duckdb.`);
+      return 1;
+    }
     console.error(`${fini.stderr}\n${lien ? 'L\'éditeur de liens ne trouve pas une fonction ou une bibliothèque de « utiliser bibliotheque » ou « utiliser code c » : vérifiez son nom et celui de la fonction après « depuis ».' : 'Le compilateur C a refusé le code produit : c\'est un défaut de Humalis, pas de votre programme.'}`);
     return 1;
   }

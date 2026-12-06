@@ -13,6 +13,12 @@ const deux = (...lignes: string[]) => [
   ...lignes.map((l) => '    ' + l),
 ].join('\n');
 
+/** Un tableau de ventes dont le prix est un décimal exact (et le poids un nombre à virgule). */
+const decimal = (...lignes: string[]) => [
+  'type vente :', '    region : texte', '    prix : decimal', '    quantite : nombre entier', '    poids : nombre', '',
+  'programme :', '    variable ventes (tableau de vente) = lire tableau "ventes.csv"', ...lignes.map((l) => '    ' + l),
+].join('\n');
+
 const programme = (...lignes: string[]) => ['programme :', ...lignes.map((l) => '    ' + l)].join('\n');
 
 function entree(
@@ -137,12 +143,24 @@ export const ENTREES_ERREURS_TABLEAUX: readonly EntreeErreur[] = [
     'Un tableau se lit dans un CSV, un TSV, un JSON, un JSON par lignes ou un Parquet.', 'Enregistrez le fichier en CSV.',
     programme('variable t = lire tableau "ventes.xlsx"', 'afficher nombre de t'), programme('variable t = lire tableau "ventes.csv"', 'afficher nombre de t'),
     'un tableau se lit dans un fichier .csv', { fichiers: VENTES_CSV }),
-  entree('type-decimal', 'sens', 'Une colonne de décimaux exacts',
-    'Les tableaux lisent pour l’instant des nombres ; les décimaux exacts viendront plus tard.', 'Écrivez « prix : nombre » dans le type.',
-    ['type vente :', '    prix : decimal', '', 'programme :', '    variable v (tableau de vente) = lire tableau "ventes.csv"', '    afficher nombre de v'].join('\n'),
-    ['type vente :', '    prix : nombre', '', 'programme :', '    variable v (tableau de vente) = lire tableau "ventes.csv"', '    afficher nombre de v'].join('\n'), 'est un décimal exact',
+  entree('type-colonne', 'sens', 'Une colonne d’un type qui ne va pas dans un tableau',
+    'Une colonne de tableau est un texte, un nombre, un nombre entier, un décimal, un booléen ou une date.', 'Gardez les listes et les fiches à part, hors du tableau.',
+    ['type vente :', '    notes : liste de textes', '', 'programme :', '    variable v (tableau de vente) = lire tableau "ventes.csv"', '    afficher nombre de v'].join('\n'),
+    ['type vente :', '    notes : texte', '', 'programme :', '    variable v (tableau de vente) = lire tableau "ventes.csv"', '    afficher nombre de v'].join('\n'), 'une colonne de tableau est un texte',
     // Le même contrôle des colonnes sert au type d'une « requete sql ».
     { sites: 2 }),
+  entree('decimal-mediane', 'sens', 'La médiane d’une colonne décimale',
+    'La médiane et l’écart type d’une colonne décimale ne sont pas exacts : comme sur une liste de décimaux, on la convertit d’abord.', 'Ajoutez une colonne en nombre (en nombre de prix), et calculez sur elle.',
+    decimal('afficher mediane de ventes.prix'), decimal('variable v = ventes avec colonne p = en nombre de prix', 'afficher mediane de v.p'), 'ne se calcule pas exactement',
+    // Sur une colonne (« mediane de ventes.prix ») et dans un résumé.
+    { sites: 2 }),
+  entree('ligne-en-decimal', 'sens', 'Un nombre à virgule converti en décimal sur une ligne',
+    'Sur une ligne de tableau, « en decimal de » convertit un nombre entier : un nombre à virgule n’a pas de chiffres exacts.', 'Lisez la colonne en décimal dans le type des lignes (poids : decimal).',
+    decimal('afficher ventes avec colonne x = en decimal de poids'), decimal('afficher ventes avec colonne x = en decimal de quantite'), 'convertit un nombre entier'),
+  entree('resume-melange', 'sens', 'Un résumé qui mélange décimal et nombre',
+    'Un calcul de résumé ne mélange pas un décimal et un nombre, comme partout ailleurs.', 'Convertissez l’un des deux avec « en decimal de » ou « en nombre de ».',
+    decimal('variable b = resume de ventes :', '    calcul x = (somme de prix) / (somme de poids)', 'afficher b.x'),
+    decimal('variable b = resume de ventes :', '    calcul x = (somme de prix) / (somme de (en decimal de quantite))', 'afficher b.x'), 'ne mélange pas decimal et nombre'),
   entree('fichier-colonne', 'sens', 'Un type qui annonce une colonne absente du fichier',
     'Le fichier est lu à la compilation : chaque colonne du type doit y être.', 'Corrigez le type, ou le fichier.',
     ['type vente :', '    region : texte', '    taille : nombre', '', 'programme :', '    variable v (tableau de vente) = lire tableau "ventes.csv"', '    afficher nombre de v'].join('\n'),

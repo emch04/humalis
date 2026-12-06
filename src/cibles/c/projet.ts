@@ -2484,7 +2484,7 @@ ${formes.map((f) => {
     const principal = this.programme();
     return `/*
  * Produit par Humalis depuis ${this.source} : un programme en C.
- * Compilez-le avec : make   (ou : cc -O2 -o programme programme.c humalis.c -lm)
+ * Compilez-le avec : make   (la commande cc équivalente est dans LISEZMOI.md)
  *
  * Chaque valeur est un HValeur (voir humalis.h). Une variable Humalis est un pointeur vers sa case : *total lit la
  * valeur, h_changer(total, …) la change. h_vider(cadre) libère d'un coup les valeurs intermédiaires d'une instruction.
@@ -2708,6 +2708,10 @@ clean:
 
 .PHONY: verifier deboguer clean
 `;
+  // La commande cc que lance « make » (les tableaux ajoutent l'en-tête et la bibliothèque de DuckDB).
+  const duckdbC = '/dossier/de/duckdb';
+  const commandeCc = ['cc -O2 -std=c11 -ffp-contract=off -pthread', ...(avecTableaux ? [`-I${duckdbC}`] : []), `-o programme programme.c humalis.c${avecNatifs}`,
+    ...bibliothequesC(application).map((b) => '-l' + b), ...(avecTableaux ? [`-L${duckdbC} -lduckdb -Wl,-rpath,${duckdbC}`] : [])].join(' ');
   const lisezmoi = `# ${options.nom}
 
 Un programme en C, produit par Humalis depuis \`${options.source}\`.
@@ -2720,7 +2724,11 @@ make
 ${avecTableaux ? `Ses tableaux de données sont calculés par DuckDB : téléchargez sa bibliothèque C (\`libduckdb\` et \`duckdb.h\`,
 sur duckdb.org), puis \`make DUCKDB_C=/dossier/de/duckdb\` (par défaut : le dossier \`duckdb\` à côté du programme).
 
-` : ''}${avecArchives ? 'Les archives et gzip demandent zlib. ' : ''}${avecMatrices ? 'Les matrices utilisent Accelerate sur macOS ou OpenBLAS ailleurs (repli automatique en C pur si absent, ou \`make BLAS=0\`). ' : ''}Construisez aussi avec \`cc -O2 -o programme programme.c humalis.c${avecNatifs} ${bibliothequesC(application).map(b => '-l' + b).join(' ')}\`.
+` : ''}${avecArchives ? 'Les archives et gzip demandent zlib. ' : ''}${avecMatrices ? 'Les matrices utilisent Accelerate sur macOS ou OpenBLAS ailleurs (repli automatique en C pur si absent, ou \`make BLAS=0\`). ' : ''}Sans make, la même construction :
+
+\`\`\`sh
+${commandeCc}
+\`\`\`
 
 - \`programme.c\` : le programme, une fonction C par fonction Humalis ;
 - \`humalis.h\`, \`humalis.c\` : l'exécution (les valeurs, les textes, les listes, les fichiers).

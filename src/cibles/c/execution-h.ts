@@ -299,6 +299,8 @@ HValeur h_addition_decimale(HValeur gauche, HValeur droite);
 HValeur h_soustraction_decimale(HValeur gauche, HValeur droite);
 HValeur h_produit_decimal(HValeur gauche, HValeur droite);
 HValeur h_division_decimale(HValeur gauche, HValeur droite);
+HValeur h_decimal_de_texte(const char *texte);
+HValeur h_decimal_canonique(HValeur v, int *chiffres, int *echelle);
 HValeur h_comparer_decimaux(HValeur gauche, HValeur droite);
 HValeur h_formater_decimal(HValeur decimal, HValeur devise);
 /* Les éléments XML. */

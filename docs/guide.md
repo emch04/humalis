@@ -6355,6 +6355,34 @@ Est;Équipe B
 - `en reliant ventes.region avec regions.code` relie deux colonnes de noms différents.
 - Deux tableaux qui ont une autre colonne du même nom sont refusés : on renomme d'abord l'une d'elles.
 
+Une colonne `decimal` garde chaque chiffre, comme partout dans Humalis : les montants d'un fichier se lisent en
+décimaux exacts quand le type des lignes le dit (`prix : decimal`), et une colonne `DECIMAL` d'un Parquet (l'export
+d'une base de données) l'est d'elle-même.
+
+```humalis
+type vente :
+    region : texte
+    quantite : nombre entier
+    prix : decimal
+
+programme :
+    variable ventes (tableau de vente) = lire tableau "ventes.csv"
+    variable lignes = ventes avec colonne total = (en decimal de quantite) * prix et colonne moitie = prix / 2
+    variable bilan = resume de ventes :
+        calcul chiffre = somme de prix
+        calcul prix_moyen = moyenne de prix
+        regroupe par region
+    afficher bilan
+    afficher somme de lignes.total
+```
+
+- `+`, `-`, `*`, `somme de`, `minimum de`, `maximum de`, `cumul de` et les comparaisons sont exacts ; `/`,
+  `moyenne de` et `moyenne glissante de` suivent la règle des décimaux : le quotient exact, arrondi à 20 décimales.
+- Un décimal ne se mélange pas à un nombre : `en decimal de quantite` convertit un nombre entier, `en nombre de prix`
+  un décimal. `mediane de` et `ecart type de` calculent sur des nombres : on convertit d'abord.
+- Un décimal s'écrit en texte dans un JSON (`"12.5"`), avec la virgule dans un CSV (`12,5`).
+- Avec DuckDB, un décimal garde au plus 38 chiffres, dont 18 avant la virgule après une division.
+
 Ce que les phrases ne disent pas encore s'écrit en SQL de DuckDB, sous `requete sql :` : les tableaux du programme
 y sont visibles par leur nom, et `{seuil}` devient un paramètre, jamais collé dans le texte. Le compilateur ne lit
 pas le SQL : un type donne les colonnes du résultat.

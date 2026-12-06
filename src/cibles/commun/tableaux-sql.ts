@@ -13,15 +13,43 @@
  * - « est » et « est different de » comparent aussi les manques (IS NOT DISTINCT FROM) ; une autre comparaison avec
  *   un manque est fausse ;
  * - les calculs ignorent les manques ; une somme sans valeur vaut 0 ; l'écart type est celui de la population ;
- * - diviser par zéro est une erreur, avec la ligne Humalis.
+ * - diviser par zéro est une erreur, avec la ligne Humalis ;
+ * - une colonne décimale est un DECIMAL de DuckDB : sommes, produits, minimums et comparaisons y sont exacts ; la
+ *   division et la moyenne, que DuckDB rendrait en nombre à virgule, passent par la macro __humalis_division, qui suit
+ *   la règle de Humalis (le quotient exact arrondi à 20 décimales, un demi loin de zéro).
  */
-import type { CalculLigne, ExpressionLigne, NoeudTableau, OperationAgregat, TestLigne, TypeColonne } from '../../ri/tableaux.js';
+import { typeLigne, type CalculLigne, type ExpressionLigne, type NoeudTableau, type OperationAgregat, type TestLigne, type TypeColonne } from '../../ri/tableaux.js';
 
 /** Un nom de colonne SQL, entre guillemets doubles. */
 export const nomSql = (nom: string) => `"${nom.replace(/"/g, '""')}"`;
 
-/** Le type DuckDB d'une colonne. */
-export const TYPES_SQL: Record<TypeColonne, string> = { texte: 'VARCHAR', nombre: 'DOUBLE', entier: 'BIGINT', booleen: 'BOOLEAN', date: 'DATE' };
+/**
+ * Les macros que chaque connexion DuckDB du programme crée en s'ouvrant (programme Node, programme natif, page).
+ *
+ * __humalis_division(a, b) : la division de deux décimaux selon la règle de Humalis (src/cibles/web/decimaux-octets.ts),
+ * que DuckDB n'a pas (sa division de DECIMAL rend un DOUBLE). Chaque décimal est lu par son texte (chiffres et place de
+ * la virgule), puis divisé chiffre à chiffre en HUGEINT (une division longue : list_reduce) ; le quotient tronqué à 20
+ * décimales et le reste donnent l'arrondi exact, un demi loin de zéro ; au-delà de 8 chiffres avant la virgule, les
+ * décimales sont réduites pour tenir en 28 chiffres, comme dans Humalis. Le résultat est un DECIMAL(38, 20) : au plus
+ * 18 chiffres avant la virgule. « __h_soit » nomme une valeur calculée une fois (un lambda sur une liste d'un élément).
+ *
+ * __humalis_texte_decimal(x) : le texte canonique d'un décimal (« 12.5 », sans zéro final), celui du JSON de Humalis.
+ */
+export const MACROS_SQL: readonly string[] = [
+  "CREATE MACRO __h_echelle(t) AS CASE WHEN contains(t, '.') THEN length(t) - strpos(t, '.') ELSE 0 END",
+  "CREATE MACRO __h_puissance(n) AS CAST('1' || repeat('0', CAST(n AS INTEGER)) AS HUGEINT)",
+  // Sans valeur initiale (DuckDB 1.5 la veut du type des éléments) : chaque chiffre est une structure, précédée d'un zéro.
+  "CREATE MACRO __h_longue(chiffres, d) AS list_reduce(list_prepend({'q': CAST(0 AS HUGEINT), 'r': CAST(0 AS HUGEINT), 'c': CAST(0 AS HUGEINT)}, list_transform(string_split(chiffres, ''), lambda c: {'q': CAST(0 AS HUGEINT), 'r': CAST(0 AS HUGEINT), 'c': CAST(c AS HUGEINT)})), lambda acc, x: {'q': acc.q * 10 + (acc.r * 10 + x.c) // d, 'r': (acc.r * 10 + x.c) % d, 'c': CAST(0 AS HUGEINT)})",
+  "CREATE MACRO __h_chiffres(c, e) AS repeat('0', CAST(greatest(e + 1 - length(CAST(c AS VARCHAR)), 0) AS INTEGER)) || CAST(c AS VARCHAR)",
+  "CREATE MACRO __h_texte(c, e, negatif) AS (CASE WHEN negatif AND c <> 0 THEN '-' ELSE '' END) || CASE WHEN e = 0 THEN CAST(c AS VARCHAR) ELSE left(__h_chiffres(c, e), CAST(-e AS INTEGER)) || '.' || right(__h_chiffres(c, e), CAST(e AS INTEGER)) END",
+  "CREATE MACRO __h_arrondi(y) AS CASE WHEN y.ent <= 8 THEN y.q + CASE WHEN y.r >= y.d - y.r THEN 1 ELSE 0 END ELSE y.q // __h_puissance(y.ent - 8) + CASE WHEN y.q % __h_puissance(y.ent - 8) >= 5 * __h_puissance(y.ent - 9) THEN 1 ELSE 0 END END",
+  "CREATE MACRO __h_fin(y) AS CASE WHEN y.ent > 18 THEN error('un décimal d''un tableau garde au plus 18 chiffres avant la virgule après une division ou une moyenne.') ELSE CAST(list_transform([__h_arrondi(y)], lambda c: __h_texte(c, least(20, 28 - y.ent), y.neg))[1] AS DECIMAL(38, 20)) END",
+  "CREATE MACRO __h_divise(p) AS list_transform([__h_longue(p.n, p.d)], lambda qr: __h_fin({'q': qr.q, 'r': qr.r, 'd': p.d, 'neg': p.neg, 'ent': greatest(length(CAST(qr.q AS VARCHAR)) - 20, 0)}))[1]",
+  "CREATE MACRO __h_division_textes(ta, tb) AS list_transform([{'k': __h_echelle(tb) - __h_echelle(ta) + 20, 'na': replace(replace(ta, '-', ''), '.', ''), 'nb': replace(replace(tb, '-', ''), '.', ''), 'neg': starts_with(ta, '-') <> starts_with(tb, '-')}], lambda s: __h_divise({'n': s.na || repeat('0', CAST(greatest(s.k, 0) AS INTEGER)), 'd': CAST(s.nb AS HUGEINT) * __h_puissance(greatest(-s.k, 0)), 'neg': s.neg}))[1]",
+  'CREATE MACRO __humalis_division(a, b) AS __h_division_textes(CAST(a AS VARCHAR), CAST(b AS VARCHAR))',
+  "CREATE MACRO __h_sans_zeros(t) AS CASE WHEN contains(t, '.') THEN rtrim(rtrim(t, '0'), '.') ELSE t END",
+  "CREATE MACRO __humalis_texte_decimal(x) AS CASE WHEN __h_sans_zeros(CAST(x AS VARCHAR)) IN ('', '-', '-0') THEN '0' ELSE __h_sans_zeros(CAST(x AS VARCHAR)) END",
+];
 
 /** Un texte SQL entre apostrophes. */
 export const texteSql = (texte: string) => `'${texte.replace(/'/g, "''")}'`;
@@ -35,13 +63,19 @@ export function expressionSql(e: ExpressionLigne, ligne: number, filtre?: string
     case 'colonne':
       return nomSql(e.nom);
     case 'valeur':
+      // Un décimal du programme : le programme écrit « CAST(? AS DECIMAL(38, n)) » à l'exécution, n selon sa valeur.
       return e.type === 'date' ? `CAST(?{${e.rang}} AS DATE)` : e.type === 'entier' || e.type === 'nombre' ? `CAST(?{${e.rang}} AS DOUBLE)` : `?{${e.rang}}`;
     case 'calcul': {
       if (e.operateur !== '/') return `(${x(e.gauche)} ${e.operateur} ${x(e.droite)})`;
       const diviseur = x(e.droite);
-      return `(CAST(${x(e.gauche)} AS DOUBLE) / CASE WHEN ${diviseur} = 0 THEN error(${texteSql(`division par zéro (ligne ${ligne}).`)}) ELSE ${diviseur} END)`;
+      const zero = `error(${texteSql(`division par zéro (ligne ${ligne}).`)})`;
+      if (typeLigne(e) === 'decimal') return `CASE WHEN ${diviseur} = 0 THEN ${zero} ELSE __humalis_division(${x(e.gauche)}, ${diviseur}) END`;
+      return `(CAST(${x(e.gauche)} AS DOUBLE) / CASE WHEN ${diviseur} = 0 THEN ${zero} ELSE ${diviseur} END)`;
     }
     case 'fonction':
+      if (e.nom === 'enDecimal') return typeLigne(e.arguments[0]!) === 'decimal' ? x(e.arguments[0]!) : `CAST(${x(e.arguments[0]!)} AS DECIMAL(38, 0))`;
+      // Un décimal en nombre à virgule par son texte : l'arrondi correct au plus proche, comme Number("12.34").
+      if (e.nom === 'enNombre') return typeLigne(e.arguments[0]!) === 'decimal' ? `CAST(CAST(${x(e.arguments[0]!)} AS VARCHAR) AS DOUBLE)` : `CAST(${x(e.arguments[0]!)} AS DOUBLE)`;
       return fonctionSql(e.nom, e.arguments.map(x), e.chiffres, ligne);
     case 'test':
       return testSql(e.test, ligne);
@@ -50,7 +84,7 @@ export function expressionSql(e: ExpressionLigne, ligne: number, filtre?: string
       return `CAST(${x(e.date)} ${e.signe < 0 ? '-' : '+'} ${fonction}(CAST(${x(e.nombre)} AS INTEGER)) AS DATE)`;
     }
     case 'agregat':
-      return agregatSql(e.operation, e.valeur ? x(e.valeur) : undefined, e.lignes === true, filtre);
+      return agregatSql(e.operation, e.valeur ? x(e.valeur) : undefined, e.lignes === true, filtre, typeLigne(e) === 'decimal');
     case 'fenetre': {
       // Dans l'ordre du tableau (__rang) ; « dans chaque … » recommence à chaque groupe.
       const partition = e.partition.length ? `PARTITION BY ${e.partition.map(x).join(', ')} ` : '';
@@ -59,22 +93,31 @@ export function expressionSql(e: ExpressionLigne, ligne: number, filtre?: string
         case 'cumul': return `sum(${v}) OVER (${partition}ORDER BY __rang ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`;
         case 'precedent': return `lag(${v}) OVER (${partition}ORDER BY __rang)`;
         case 'suivant': return `lead(${v}) OVER (${partition}ORDER BY __rang)`;
-        case 'moyenneGlissante': return `avg(${v}) OVER (${partition}ORDER BY __rang ROWS BETWEEN ${(e.lignes ?? 1) - 1} PRECEDING AND CURRENT ROW)`;
+        case 'moyenneGlissante': {
+          const fenetre = `OVER (${partition}ORDER BY __rang ROWS BETWEEN ${(e.lignes ?? 1) - 1} PRECEDING AND CURRENT ROW)`;
+          if (e.type === 'decimal') return `CASE WHEN count(${v}) ${fenetre} = 0 THEN NULL ELSE __humalis_division(sum(${v}) ${fenetre}, count(${v}) ${fenetre}) END`;
+          return `avg(${v}) ${fenetre}`;
+        }
         case 'rang': return `rank() OVER (${partition}ORDER BY ${v}${e.type === 'texte' ? ' COLLATE fr' : ''}${e.decroissant ? ' DESC' : ''} NULLS LAST)`;
       }
     }
   }
 }
 
-/** Un calcul sur un groupe ; `filtre` : seulement les lignes qui le vérifient (une case d'un tableau croisé). */
-export function agregatSql(operation: OperationAgregat, valeur: string | undefined, lignes: boolean, filtre?: string): string {
+/**
+ * Un calcul sur un groupe ; `filtre` : seulement les lignes qui le vérifient (une case d'un tableau croisé) ;
+ * `decimal` : sur des décimaux (la moyenne est exacte).
+ */
+export function agregatSql(operation: OperationAgregat, valeur: string | undefined, lignes: boolean, filtre?: string, decimal = false): string {
   const quand = filtre ? ` FILTER (WHERE ${filtre})` : '';
   switch (operation) {
     case 'nombre':
       return lignes ? `count(*)${quand}` : `count(${valeur})${quand}`;
     case 'somme':
+      // Le 0 écrit tel quel : DuckDB garde alors les décimales de la somme (un DECIMAL(38, 0) les arrondirait).
       return `coalesce(sum(${valeur})${quand}, 0)`;
     case 'moyenne':
+      if (decimal) return `CASE WHEN count(${valeur})${quand} = 0 THEN NULL ELSE __humalis_division(sum(${valeur})${quand}, count(${valeur})${quand}) END`;
       return `avg(${valeur})${quand}`;
     case 'minimum':
       return `min(${valeur})${quand}`;
@@ -191,11 +234,18 @@ export function fragmentSql(noeud: NoeudTableau): string | undefined {
       const noms = noeud.noms.length ? noeud.noms : sortie;
       return `SELECT * FROM {0} WHERE ${noms.map((n) => `${nomSql(n)} IS NOT NULL`).join(' AND ')}`;
     }
-    case 'remplir':
-      return `SELECT ${noeud.colonnes.map((c) => (c.nom === noeud.colonne ? `coalesce(${nomSql(c.nom)}, ?{0}) AS ${nomSql(c.nom)}` : nomSql(c.nom))).join(', ')}, __rang FROM {0}`;
+    case 'remplir': {
+      // Pour un décimal, « c + 0 * valeur » donne aux deux branches les mêmes décimales : coalesce de deux DECIMAL
+      // d'échelles différentes garderait les chiffres entiers et arrondirait les décimales.
+      const decimale = noeud.colonnes.find((c) => c.nom === noeud.colonne)?.type === 'decimal';
+      const rempli = (n: string) => (decimale ? `coalesce(${n} + 0 * ?{0}, ?{0})` : `coalesce(${n}, ?{0})`);
+      return `SELECT ${noeud.colonnes.map((c) => (c.nom === noeud.colonne ? `${rempli(nomSql(c.nom))} AS ${nomSql(c.nom)}` : nomSql(c.nom))).join(', ')}, __rang FROM {0}`;
+    }
     case 'statistiques':
       return noeud.mesurees.map((nom, i) => {
-        const c = nomSql(nom);
+        // Une colonne décimale se résume en nombres à virgule (par son texte : l'arrondi au plus proche).
+        const decimale = noeud.source.colonnes.find((c) => c.nom === nom)?.type === 'decimal';
+        const c = decimale ? `CAST(CAST(${nomSql(nom)} AS VARCHAR) AS DOUBLE)` : nomSql(nom);
         return `SELECT ${texteSql(nom)} AS "colonne", count(${c}) AS "nombre", count(*) - count(${c}) AS "manquants", CAST(min(${c}) AS DOUBLE) AS "minimum", `
           + `CAST(max(${c}) AS DOUBLE) AS "maximum", avg(${c}) AS "moyenne", stddev_pop(${c}) AS "ecart_type", quantile_cont(${c}, 0.25) AS "premier_quartile", `
           + `median(${c}) AS "mediane", quantile_cont(${c}, 0.75) AS "troisieme_quartile", ${i + 1} AS __rang FROM {0}`;
@@ -222,7 +272,11 @@ function jointureSql(noeud: Extract<NoeudTableau, { op: 'joindre' }>): string {
   const choix = noeud.colonnes.map((c) => {
     const n = nomSql(c.nom);
     // « par client_id » dans une jointure complète : la clé vient de l'un ou de l'autre côté.
-    if (!noeud.reliant && clesDroite.has(c.nom) && gauche.has(c.nom)) return noeud.jointure === 'complete' ? `coalesce(a.${n}, b.${n}) AS ${n}` : `a.${n}`;
+    if (!noeud.reliant && clesDroite.has(c.nom) && gauche.has(c.nom)) {
+      if (noeud.jointure !== 'complete') return `a.${n}`;
+      // Une clé décimale : les deux côtés ramenés aux mêmes décimales (voir « remplir »).
+      return c.type === 'decimal' ? `coalesce(a.${n} + coalesce(0 * b.${n}, 0), b.${n} + coalesce(0 * a.${n}, 0)) AS ${n}` : `coalesce(a.${n}, b.${n}) AS ${n}`;
+    }
     return gauche.has(c.nom) ? `a.${n}` : `b.${n}`;
   });
   const sorte = noeud.jointure === 'interne' ? 'JOIN' : noeud.jointure === 'gauche' ? 'LEFT JOIN' : 'FULL JOIN';

@@ -84,7 +84,7 @@ function lancer(nom: string, moteur: 'repli' | 'duckdb') {
 function verifier(nom: string, moteur: 'repli' | 'duckdb'): void {
   const attendu = JSON.parse(readFileSync(join(DONNEES, 'attendus', `${nom}.json`), 'utf8'));
   const { lance, lignes, sorties } = lancer(nom, moteur);
-  if (nom === 'parquet' && moteur === 'repli') {
+  if (nom.includes('parquet') && moteur === 'repli') {
     // Sans DuckDB, un Parquet ne se lit pas : le programme le dit, avec la ligne.
     expect(lance.status).toBe(1);
     expect(lance.stderr).toMatch(/lire un fichier Parquet demande DuckDB \(ligne 2\)/);
@@ -140,6 +140,10 @@ describe('les colonnes d’un fichier, lues à la compilation', () => {
       { nom: 'produit', type: 'texte' }, { nom: 'quantite', type: 'entier' }, { nom: 'prix', type: 'nombre' }, { nom: 'remise', type: 'nombre' },
     ] });
     expect(schemaParquet(octets.subarray(octets.length - 20))).toHaveProperty('manque');
+    // Une colonne DECIMAL(10, 2) (l'export d'une base de données) est une colonne décimale exacte.
+    expect(schemaParquet(new Uint8Array(readFileSync(join(DONNEES, 'jeu', 'ventes_decimales.parquet'))))).toEqual({ format: 'parquet', colonnes: [
+      { nom: 'id', type: 'entier' }, { nom: 'region', type: 'texte' }, { nom: 'prix', type: 'decimal' },
+    ] });
     expect(() => schemaParquet(new TextEncoder().encode('pas un parquet du tout'))).toThrow(/PAR1/);
   });
 });
@@ -253,6 +257,199 @@ describe('l’exemple de la zone (exemples/donnees/ventes.humalis)', () => {
     expect(duckdb.lance.stderr).toBe('');
     expect(duckdb.lance.stdout).toBe(repli.lance.stdout);
     expect(egaux(duckdb.fideles, repli.fideles)).toBe(true);
+  }, 60_000);
+});
+
+/** Un programme décimal : liste, valeurs du programme, fichier au-delà des lignes lues à la compilation, écriture. */
+const DECIMAUX = `type article :
+    nom : texte
+    prix : decimal
+
+type montant :
+    libelle : texte
+    valeur : decimal
+
+programme :
+    variable l (liste de article) = [fiche avec nom "a" et prix (en decimal de "0,10"), fiche avec nom "b" et prix (en decimal de "0,20"), fiche avec nom "c" et prix (en decimal de "1234567890,123456789")]
+    variable seuil (decimal) = 0,15
+    variable t = en tableau de l
+    afficher somme de t.prix
+    afficher moyenne de t.prix
+    afficher nombre de (t dont prix est superieur a seuil)
+    afficher nombre de (t dont prix est egal a 0,1)
+    afficher t avec colonne double = prix * 2 et colonne tiers = prix / 3
+    ecrire t dans le fichier "t.csv"
+    ecrire t dans le fichier "t.json"
+    variable montants (tableau de montant) = lire tableau "montants.csv"
+    afficher somme de montants.valeur
+    afficher les 3 premiers de (trier montants par valeur decroissant)
+    pour chaque m dans les 2 premiers de montants :
+        afficher m.valeur
+`;
+
+/** 30 000 montants à une décimale, puis un à six : au-delà des lignes que la compilation lit. */
+const MONTANTS = 'libelle;valeur\n' + Array.from({ length: 30_000 }, (_, i) => `m${i};${i % 7},${i % 10}`).join('\n') + '\ndernier;0,000001\n';
+
+/** Un programme qui écrit CSV, JSON et JSON par lignes aux valeurs difficiles (guillemets, accents, 1e+23, vides). */
+const FICHIERS = `type ligne :
+    nom : texte
+    n : nombre
+    k : nombre entier
+    ok : booleen
+    jour : date
+    prix : decimal
+
+programme :
+    variable l (liste de ligne) = [fiche avec nom "a;b \\"c\\"" et n 3 et k 12 et ok vrai et jour "2026-01-02" et prix (en decimal de "0,10"), fiche avec nom "é/\\\\ x" et n 0,1 et k -7 et ok faux et jour "2026-02-03" et prix (en decimal de "-0,05"), fiche avec nom "" et n 100000000000000000000000 et k 0 et ok vrai et jour "2026-03-04" et prix (en decimal de "12"), fiche avec nom " espace " et n -2,5 et k 5 et ok faux et jour "2026-04-05" et prix (en decimal de "1234,5")]
+    variable t = en tableau de l
+    ecrire t dans le fichier "t.csv"
+    ecrire t dans le fichier "t.json"
+    ecrire t dans le fichier "t.jsonl"
+    variable vide = t dont k est superieur a 100
+    ecrire vide dans le fichier "vide.json"
+    ecrire vide dans le fichier "vide.csv"
+    variable c = tableau croise de t par ok et jour avec somme de n
+    ecrire c dans le fichier "croise.json"
+    ecrire c dans le fichier "croise.csv"
+`;
+const NOMS_FICHIERS = ['t.csv', 't.json', 't.jsonl', 'vide.json', 'vide.csv', 'croise.json', 'croise.csv'];
+
+/** Lance FICHIERS avec un moteur (ou le programme natif) ; rend le texte de chaque fichier écrit. */
+function fichiersEcrits(moteur: 'repli' | 'duckdb' | 'c'): Record<string, string> {
+  const parent = dossierDEssai('tableaux-fichiers');
+  mkdirSync(parent, { recursive: true });
+  const dossier = mkdtempSync(join(parent, `${moteur}-`));
+  try {
+    writeFileSync(join(dossier, 'f.humalis'), FICHIERS);
+    if (moteur === 'c') {
+      const programme = construireEnC(dossier, 'f.humalis');
+      const lance = spawnSync(programme, [], { cwd: dossier, encoding: 'utf8' });
+      expect(lance.stderr).toBe('');
+    } else {
+      const r = compilerDansLeDossier(dossier, 'f.humalis');
+      expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+      writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'f', source: 'f.humalis' }).get('programme.mjs')!);
+      const env = { ...process.env, ...(moteur === 'repli' ? { HUMALIS_DONNEES: 'repli' } : { HUMALIS_DONNEES: '', HUMALIS_DUCKDB: DUCKDB }) };
+      const lance = spawnSync(process.execPath, ['programme.mjs'], { cwd: dossier, encoding: 'utf8', env });
+      expect(lance.stderr).toBe('');
+    }
+    return Object.fromEntries(NOMS_FICHIERS.map((f) => [f, readFileSync(join(dossier, f), 'utf8')]));
+  } finally {
+    rmSync(dossier, { recursive: true, force: true });
+  }
+}
+
+describe('les fichiers écrits sont les mêmes, octet pour octet, quel que soit le moteur', () => {
+  it('le repli écrit le CSV et le JSON de Humalis (une ligne par objet en JSON)', () => {
+    const f = fichiersEcrits('repli');
+    expect(f['t.csv']).toBe('nom;n;k;ok;jour;prix\n"a;b ""c""";3;12;true;2026-01-02;0,1\né/\\\\ x;0,1;-7;false;2026-02-03;-0,05\n;1e+23;0;true;2026-03-04;12\n espace ;-2,5;5;false;2026-04-05;1234,5\n');
+    expect(f['t.json']!.split('\n')[1]).toBe(' {"nom":"a;b \\"c\\"","n":3,"k":12,"ok":true,"jour":"2026-01-02","prix":"0.1"},');
+    expect(f['vide.json']).toBe('[]\n');
+    expect(f['vide.csv']).toBe('nom;n;k;ok;jour;prix\n');
+  }, 60_000);
+
+  it.skipIf(!DUCKDB)('DuckDB écrit exactement les mêmes fichiers', () => {
+    expect(fichiersEcrits('duckdb')).toEqual(fichiersEcrits('repli'));
+  }, 60_000);
+
+  it.skipIf(!DUCKDB_C || !CC_PRESENT)('le programme natif écrit exactement les mêmes fichiers', () => {
+    expect(fichiersEcrits('c')).toEqual(fichiersEcrits('repli'));
+  }, 240_000);
+});
+
+describe('les colonnes décimales, exactes de bout en bout', () => {
+  const avecDecimal = (corps: string) => `type vente :
+    region : texte
+    prix : decimal
+    quantite : nombre entier
+    poids : nombre
+
+programme :
+    variable ventes (tableau de vente) = lire tableau "ventes.csv"
+${corps}`;
+
+  it('accepte les calculs exacts : somme, moyenne, + - * /, comparaisons, conversions', () => {
+    expect(erreurs(avecDecimal(`    variable lignes = ventes avec colonne total = (en decimal de quantite) * prix et colonne moitie = prix / 2 et colonne approche = en nombre de prix
+    variable chers = trier (lignes dont prix est superieur a 10,5) par total decroissant
+    variable suivi = chers avec colonne cumul = cumul de total et colonne lisse = moyenne glissante de prix sur 3 lignes
+    variable bilan = resume de ventes :
+        calcul chiffre = somme de prix
+        calcul moyen = moyenne de prix
+        calcul part = (somme de prix) / 2
+        calcul plus_cher = maximum de prix
+        regroupe par region
+    afficher somme de ventes.prix
+    afficher moyenne de ventes.prix
+    afficher maximum de ventes.prix
+    afficher ventes en remplissant les manquants de prix par 0
+    afficher statistiques de ventes
+    afficher tableau croise de ventes par region et quantite avec somme de prix
+`))).toEqual([]);
+  });
+
+  it('refuse la médiane, l’écart type et le mélange avec un nombre, et dit comment convertir', () => {
+    expect(erreurs(avecDecimal('    afficher mediane de ventes.prix\n'))[0]).toMatch(/décimale.*en nombre de/);
+    expect(erreurs(avecDecimal('    variable b = resume de ventes :\n        calcul e = ecart type de prix\n'))[0]).toMatch(/décimale.*en nombre de/);
+    expect(erreurs(avecDecimal('    afficher ventes avec colonne x = prix * poids\n'))[0]).toMatch(/ne mélange pas decimal et nombre/);
+    expect(erreurs(avecDecimal('    variable b = resume de ventes :\n        calcul x = (somme de prix) / (somme de poids)\n'))[0]).toMatch(/ne mélange pas decimal et nombre/);
+    expect(erreurs(avecDecimal('    afficher ventes avec colonne x = en decimal de poids\n'))[0]).toMatch(/« en decimal de » convertit un nombre entier/);
+    expect(erreurs(avecDecimal('    afficher ventes avec colonne x = arrondi de prix\n'))[0]).toMatch(/arrondi de/);
+  });
+
+  const lancerDecimaux = (moteur: 'repli' | 'duckdb', source = DECIMAUX, montants = MONTANTS) => {
+    const parent = dossierDEssai('tableaux-decimaux');
+    mkdirSync(parent, { recursive: true });
+    const dossier = mkdtempSync(join(parent, `${moteur}-`));
+    try {
+      writeFileSync(join(dossier, 'montants.csv'), montants);
+      writeFileSync(join(dossier, 'decimaux.humalis'), source);
+      const r = compilerDansLeDossier(dossier, 'decimaux.humalis');
+      expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+      writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'decimaux', source: 'decimaux.humalis' }).get('programme.mjs')!);
+      const env = { ...process.env, ...(moteur === 'repli' ? { HUMALIS_DONNEES: 'repli' } : { HUMALIS_DONNEES: '', HUMALIS_DUCKDB: DUCKDB }) };
+      const lance = spawnSync(process.execPath, ['programme.mjs'], { cwd: dossier, encoding: 'utf8', env });
+      const lire = (f: string) => (existsSync(join(dossier, f)) ? readFileSync(join(dossier, f), 'utf8') : undefined);
+      return { lance, csv: lire('t.csv'), json: lire('t.json') };
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  };
+
+  // La somme exacte des 30 000 montants : chaque i % 7 + (i % 10) / 10, plus 0,000001.
+  const somme = Array.from({ length: 30_000 }, (_, i) => (i % 7) * 10 + (i % 10)).reduce((a, b) => a + b, 0);
+  const sommeAttendue = `${String(Math.floor(somme / 10)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')},${somme % 10}00001`;
+
+  it('calcule exactement avec l’exécuteur de repli : liste, valeurs du programme, fichier, écriture', () => {
+    const { lance, csv, json } = lancerDecimaux('repli');
+    expect(lance.stderr).toBe('');
+    const lignes = lance.stdout.split('\n');
+    expect(lignes[0]).toBe('1 234 567 890,423456789');
+    expect(lignes[1]).toBe('411 522 630,141152263');
+    expect(lignes[2]).toBe('2');
+    expect(lignes[3]).toBe('1');
+    expect(lignes.slice(-3)).toEqual(['0', '1,1', '']);
+    expect(lance.stdout).toContain('411 522 630,04115226300000000000'.replace(/0+$/, ''));
+    expect(lance.stdout).toContain(sommeAttendue);
+    expect(csv).toBe('nom;prix\na;0,1\nb;0,2\nc;1234567890,123456789\n');
+    expect(JSON.parse(json!)).toEqual([{ nom: 'a', prix: '0.1' }, { nom: 'b', prix: '0.2' }, { nom: 'c', prix: '1234567890.123456789' }]);
+  }, 60_000);
+
+  it.skipIf(!DUCKDB)('rend exactement la même chose avec DuckDB', () => {
+    const repli = lancerDecimaux('repli');
+    const duckdb = lancerDecimaux('duckdb');
+    expect(duckdb.lance.stderr).toBe('');
+    expect(duckdb.lance.stdout).toBe(repli.lance.stdout);
+    expect(duckdb.csv).toBe(repli.csv);
+    expect(JSON.parse(duckdb.json!)).toEqual(JSON.parse(repli.json!));
+  }, 60_000);
+
+  it('dit quelle case n’est pas un décimal, avec les deux moteurs', () => {
+    const source = 'type montant :\n    libelle : texte\n    valeur : decimal\n\nprogramme :\n    variable montants (tableau de montant) = lire tableau "montants.csv"\n    afficher somme de montants.valeur\n';
+    for (const moteur of DUCKDB ? (['repli', 'duckdb'] as const) : (['repli'] as const)) {
+      const { lance } = lancerDecimaux(moteur, source, 'libelle;valeur\na;1,5\nb;douze\n');
+      expect(lance.status).toBe(1);
+      expect(lance.stderr).toMatch(/le fichier « montants\.csv », à sa ligne 3, colonne « valeur » : « douze » n’est pas un nombre décimal/);
+    }
   }, 60_000);
 });
 
@@ -386,8 +583,71 @@ describe.skipIf(!DUCKDB_C || !CC_PRESENT)('le programme natif (C) sur DuckDB', (
     }
   }, 240_000);
 
+  it.skipIf(!DUCKDB)('les décimaux (liste, valeurs du programme, fichier, écriture) : exactement comme le programme Node', () => {
+    const parent = dossierDEssai('tableaux-c');
+    mkdirSync(parent, { recursive: true });
+    const dossier = mkdtempSync(join(parent, 'decimaux-'));
+    try {
+      writeFileSync(join(dossier, 'montants.csv'), MONTANTS);
+      writeFileSync(join(dossier, 'decimaux.humalis'), DECIMAUX);
+      const programme = construireEnC(dossier, 'decimaux.humalis');
+      const c = spawnSync(programme, [], { cwd: dossier, encoding: 'utf8' });
+      const csvC = readFileSync(join(dossier, 't.csv'), 'utf8');
+      const jsonC = JSON.parse(readFileSync(join(dossier, 't.json'), 'utf8'));
+      const r = compilerDansLeDossier(dossier, 'decimaux.humalis');
+      writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'decimaux', source: 'decimaux.humalis' }).get('programme.mjs')!);
+      const node = spawnSync(process.execPath, ['programme.mjs'], { cwd: dossier, encoding: 'utf8', env: { ...process.env, HUMALIS_DONNEES: '', HUMALIS_DUCKDB: DUCKDB } });
+      expect(c.stderr).toBe('');
+      expect(c.stdout).toBe(node.stdout);
+      expect(csvC).toBe(readFileSync(join(dossier, 't.csv'), 'utf8'));
+      expect(jsonC).toEqual(JSON.parse(readFileSync(join(dossier, 't.json'), 'utf8')));
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 240_000);
+
   it('refuse les tableaux avec --wasm, avec la ligne', () => {
     const r = compiler(avecType('    afficher nombre de ventes\n'));
     expect(verifierPourC(r.application!, 'x.humalis', { wasm: true })[0]?.message).toMatch(/demandent DuckDB, dans un programme natif/);
   });
+});
+
+describe('la construction du programme natif qui lit des tableaux', () => {
+  it('le LISEZMOI donne la commande cc complète : humalis-tableaux.c, l’en-tête et la bibliothèque de DuckDB', () => {
+    const r = compiler(avecType('    afficher nombre de ventes\n'));
+    const lisezmoi = genererProgrammeC(r.application!, { nom: 'x', source: 'x.humalis' }).get('LISEZMOI.md')!;
+    expect(lisezmoi).toContain('cc -O2 -std=c11 -ffp-contract=off -pthread -I/dossier/de/duckdb -o programme programme.c humalis.c humalis-tableaux.c');
+    expect(lisezmoi).toContain('-L/dossier/de/duckdb -lduckdb -Wl,-rpath,/dossier/de/duckdb');
+  });
+
+  const cli = new URL('../dist/cli.js', import.meta.url).pathname;
+  const compilerNatif = (env: Record<string, string | undefined>) => {
+    const parent = dossierDEssai('tableaux-commande');
+    mkdirSync(parent, { recursive: true });
+    const dossier = mkdtempSync(join(parent, 'natif-'));
+    try {
+      writeFileSync(join(dossier, 'f.humalis'), FICHIERS);
+      const fini = spawnSync(process.execPath, [cli, 'compile', 'f.humalis', '--cible', 'programme', '--natif', '--sortie', 'sortie'], { cwd: dossier, encoding: 'utf8', env: { ...process.env, HUMALIS_DUCKDB_C: '', DUCKDB_C: '', ...env } });
+      const lance = fini.status === 0 ? spawnSync(join(dossier, 'sortie', 'programme'), [], { cwd: dossier, encoding: 'utf8' }) : undefined;
+      return { fini, lance, ecrit: existsSync(join(dossier, 't.json')) };
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  };
+
+  it.skipIf(!existsSync(cli))('sans la bibliothèque C de DuckDB, la commande dit laquelle manque et comment la donner', () => {
+    const { fini } = compilerNatif({});
+    expect(fini.status).toBe(1);
+    expect(fini.stderr).toMatch(/il se lie à la bibliothèque C de DuckDB \(duckdb\.h et libduckdb\), introuvable dans « .*sortie\/duckdb »/);
+    expect(fini.stderr).toMatch(/HUMALIS_DUCKDB_C/);
+    expect(fini.stderr).not.toMatch(/utiliser bibliotheque/);
+  }, 120_000);
+
+  it.skipIf(!existsSync(cli) || !DUCKDB_C || !CC_PRESENT)('avec HUMALIS_DUCKDB_C, la commande construit le programme, qui tourne', () => {
+    const { fini, lance, ecrit } = compilerNatif({ HUMALIS_DUCKDB_C: DUCKDB_C });
+    expect(fini.stderr).toMatch(/Pour le lancer/);
+    expect(fini.status).toBe(0);
+    expect(lance!.stderr).toBe('');
+    expect(ecrit).toBe(true);
+  }, 240_000);
 });

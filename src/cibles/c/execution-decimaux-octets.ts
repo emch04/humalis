@@ -162,6 +162,7 @@ static HDecimal h_decimal_somme(HDecimal a, HDecimal b) {
 }
 
 static HValeur h_decimal_arrondir(HDecimal d);
+static void h_ecrit_decimal(HEcrit *e, HDecimal d, bool francais);
 
 HValeur h_addition_decimale(HValeur a, HValeur b) {
   return h_decimal_arrondir(h_decimal_somme(h_decimal_lu(a), h_decimal_lu(b)));
@@ -237,6 +238,34 @@ static HValeur h_decimal_arrondir(HDecimal d) {
   if (d.echelle <= H_PRECISION_DECIMALE && d.longueur <= H_PRECISION_DECIMALE) return h_decimal(d);
   int echelle_max = d.echelle < H_PRECISION_DECIMALE ? d.echelle : H_PRECISION_DECIMALE;
   return h_decimal_diviser(d, (HDecimal){ .longueur = 1, .chiffres = {1} }, echelle_max);
+}
+
+/* Un décimal écrit par le moteur de données (« -12.50 », jusqu'à 38 chiffres) : ramené aux limites de Humalis par sa règle. */
+HValeur h_decimal_de_texte(const char *texte) {
+  HDecimal d = { 0 };
+  const char *p = texte;
+  if (*p == '-') { d.negatif = true; p++; }
+  const char *point = strchr(p, '.');
+  size_t n = strlen(p);
+  for (const char *q = p + n; q > p;) {
+    q--;
+    if (*q == '.') continue;
+    if (!h_chiffre_decimal(*q) || d.longueur >= (int)sizeof d.chiffres) h_erreur("%s", h_decimal_invalide);
+    d.chiffres[d.longueur++] = (unsigned char)(*q - '0');
+  }
+  d.echelle = point ? (int)(p + n - point - 1) : 0;
+  return h_decimal_arrondir(d);
+}
+
+/* Le texte canonique d'un décimal (« 12.5 », celui du JSON) ; ses chiffres et ses décimales, si on les demande. */
+HValeur h_decimal_canonique(HValeur v, int *chiffres, int *echelle) {
+  HDecimal d = h_decimal_lu(v);
+  if (chiffres) *chiffres = d.longueur;
+  if (echelle) *echelle = d.echelle;
+  HEcrit e;
+  h_ecrit_debut(&e, 48);
+  h_ecrit_decimal(&e, d, false);
+  return h_ecrit_fin(&e);
 }
 
 HValeur h_division_decimale(HValeur gauche, HValeur droite) {

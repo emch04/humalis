@@ -1,0 +1,20 @@
+type vente :
+    id : nombre entier
+    region : texte
+    quantite : nombre entier
+    prix : decimal
+    remise : decimal
+
+programme :
+    variable ventes (tableau de vente) = lire tableau "ventes.csv"
+    variable bilan = resume de ventes :
+        calcul chiffre = somme de prix
+        calcul prix_moyen = moyenne de prix
+        calcul plus_cher = maximum de prix
+        calcul moins_cher = minimum de prix
+        calcul remise_totale = somme de remise
+        calcul remise_moyenne = moyenne de remise
+        calcul combien = nombre de ventes
+        regroupe par region
+    ecrire bilan dans le fichier "r1.json"
+    ecrire en json de (fiche avec total (somme de ventes.prix) et moyen (moyenne de ventes.prix)) dans le fichier "r2.json"
