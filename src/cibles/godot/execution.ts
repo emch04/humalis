@@ -177,51 +177,133 @@ static func en_double(v) -> float:
 			return _texte_en_double(en_texte(v))
 	return NAN
 
-## Les chiffres les plus courts d'un nombre positif fini, et la place de la virgule (n de ECMAScript).
+## Les chiffres les plus courts d'un nombre positif fini, et la place de la virgule (n de ECMAScript) : l'écriture la
+## plus courte qui relit le nombre, la plus proche de lui, et celle qui finit par un chiffre pair en cas d'égalité.
+## Godot (String.num_scientific) se trompe sur environ 4 % des nombres qui demandent 16 ou 17 chiffres (17 chiffres là
+## où moins suffisent, ou l'autre voisin) : les chiffres sont calculés exactement, en entiers.
 static func _chiffres(x: float) -> Array:
-	var s := String.num_scientific(x)
-	var exposant := 0
-	var p := s.find("e")
-	if p >= 0:
-		exposant = s.substr(p + 1).to_int()
-		s = s.substr(0, p)
-	var point := s.find(".")
-	var chiffres := s.replace(".", "")
-	var n := (point if point >= 0 else s.length()) + exposant
-	while chiffres.length() > 1 and chiffres[0] == "0":
-		chiffres = chiffres.substr(1)
-		n -= 1
-	while chiffres.length() > 1 and chiffres[chiffres.length() - 1] == "0":
-		chiffres = chiffres.substr(0, chiffres.length() - 1)
-	if chiffres.length() >= 15:
-		var cand := chiffres.substr(0, 14).to_utf8_buffer()
-		var n2 := n
-		if chiffres.unicode_at(14) >= 53:
-			var j := 13
-			while j >= 0 and cand[j] == 57:
-				cand[j] = 48
-				j -= 1
-			if j >= 0:
-				cand[j] += 1
-			else:
-				cand.insert(0, 49)
-				cand.resize(14)
-				n2 += 1
-		var c14 := cand.get_string_from_utf8()
-		var k14 := 14 - n2
-		var v14: float
-		if k14 >= 0 and k14 <= 22:
-			v14 = float(c14.to_int()) / _PUISS10[k14]
-		elif k14 < 0 and -k14 <= 22:
-			v14 = float(c14.to_int()) * _PUISS10[-k14]
-		else:
-			v14 = (c14[0] + "." + c14.substr(1) + "e" + str(n2 - 1)).to_float()
-		if v14 == x:
-			while c14.length() > 1 and c14[c14.length() - 1] == "0":
-				c14 = c14.substr(0, c14.length() - 1)
-			chiffres = c14
-			n = n2
-	return [chiffres, n]
+	# Un entier exact : ses chiffres.
+	if x < 9007199254740992.0 and x == floorf(x):
+		var entier := str(int(x))
+		return [entier.rstrip("0"), entier.length()]
+	# x = m × 2^e. Le nombre et les deux bornes de son intervalle (les milieux vers ses voisins ; au bas d'une puissance
+	# de 2, le voisin d'en dessous est deux fois plus près), en 4m × 2^(e-2), écrits exactement en décimal.
+	var b := _bits(x)
+	var m: int = b[0]
+	var exposant_2: int = b[1] - 2
+	var de_2: bool = b[2]
+	var bas := _exact(4 * m - (1 if de_2 else 2), exposant_2)
+	var milieu := _exact(4 * m, exposant_2)
+	var haut := _exact(4 * m + 2, exposant_2)
+	var largeur := haut.length() + 1
+	bas = bas.lpad(largeur, "0")
+	milieu = milieu.lpad(largeur, "0")
+	haut = haut.lpad(largeur, "0")
+	var entiers := largeur - (-exposant_2 if exposant_2 < 0 else 0)
+	# Les bornes relisent le nombre quand sa mantisse est paire (l'arrondi au pair).
+	var inclus := m % 2 == 0
+	var tete := 0
+	while milieu.unicode_at(tete) == 48:
+		tete += 1
+	# Avant le premier chiffre où les bornes diffèrent, aucune écriture ne tient entre elles.
+	var i := 0
+	while bas.unicode_at(i) == haut.unicode_at(i):
+		i += 1
+	var taille := maxi(1, i - tete)
+	while true:
+		var p := mini(tete + taille - 1, largeur - 1)
+		var r := _arrondir(milieu, p)
+		if _entre(r, bas, haut, inclus):
+			return _lus(r, entiers)
+		if de_2:
+			# L'intervalle est plus large au-dessus : le voisin d'au-dessus peut tenir quand l'arrondi n'y tient pas.
+			var dessus := _plus_un(r, p)
+			if _entre(dessus, bas, haut, inclus):
+				return _lus(dessus, entiers)
+		taille += 1
+	return []
+
+## n × 2^exposant, écrit exactement en décimal (en limbes de base 10^9) ; pour un exposant négatif, les chiffres de
+## n × 5^-exposant (la virgule est alors à -exposant chiffres de la fin).
+static func _exact(n: int, exposant: int) -> String:
+	@warning_ignore("integer_division")
+	var limbes := PackedInt64Array([n % 1000000000, n / 1000000000])
+	var a_faire := absi(exposant)
+	while a_faire > 0:
+		var pas := mini(a_faire, 29 if exposant > 0 else 12)
+		var facteur: int = (2 if exposant > 0 else 5) ** pas
+		var retenue := 0
+		for k in limbes.size():
+			var v := limbes[k] * facteur + retenue
+			limbes[k] = v % 1000000000
+			@warning_ignore("integer_division")
+			retenue = v / 1000000000
+		while retenue > 0:
+			limbes.append(retenue % 1000000000)
+			@warning_ignore("integer_division")
+			retenue = retenue / 1000000000
+		a_faire -= pas
+	var dernier := limbes.size() - 1
+	while dernier > 0 and limbes[dernier] == 0:
+		dernier -= 1
+	var s := str(limbes[dernier])
+	for k in range(dernier - 1, -1, -1):
+		s += str(limbes[k]).pad_zeros(9)
+	return s
+
+## Les chiffres arrondis à la place p (gardés jusqu'à elle, la suite remplacée par des zéros), la moitié vers le pair.
+static func _arrondir(s: String, p: int) -> String:
+	if p >= s.length() - 1:
+		return s
+	var suite := s.unicode_at(p + 1)
+	var monter := suite > 53
+	if suite == 53:
+		monter = true
+		var exacte := true
+		for k in range(p + 2, s.length()):
+			if s.unicode_at(k) != 48:
+				exacte = false
+				break
+		if exacte:
+			monter = s.unicode_at(p) % 2 == 1
+	var r := s.substr(0, p + 1) + "0".repeat(s.length() - p - 1)
+	return _plus_un(r, p) if monter else r
+
+## Un de plus à la place p, avec la retenue.
+static func _plus_un(s: String, p: int) -> String:
+	var octets := s.to_utf8_buffer()
+	var k := p
+	while k >= 0 and octets[k] == 57:
+		octets[k] = 48
+		k -= 1
+	if k >= 0:
+		octets[k] += 1
+	return octets.get_string_from_utf8()
+
+static func _entre(r: String, bas: String, haut: String, inclus: bool) -> bool:
+	return (r > bas or (inclus and r == bas)) and (r < haut or (inclus and r == haut))
+
+## Les chiffres significatifs d'une écriture de chiffres alignés, et n (entiers : les chiffres avant la virgule).
+static func _lus(r: String, entiers: int) -> Array:
+	var debut := 0
+	while r.unicode_at(debut) == 48:
+		debut += 1
+	return [r.substr(debut).rstrip("0"), entiers - debut]
+
+## Les bits d'un nombre positif : [m, e] avec x = m × 2^e (m entier), et vrai si c'est une puissance de 2 « normale ».
+static func _bits(x: float) -> Array:
+	var octets := PackedByteArray()
+	octets.resize(8)
+	octets.encode_double(0, x)
+	var tout := octets.decode_s64(0)
+	var champ_e := (tout >> 52) & 0x7ff
+	var m := tout & 0xfffffffffffff
+	var de_2 := m == 0 and champ_e > 1
+	if champ_e == 0:
+		champ_e = 1
+	else:
+		m |= 1 << 52
+	return [m, champ_e - 1075, de_2]
 
 ## Number.prototype.toString de JavaScript (zéro s'écrit toujours « 0 »).
 static func nombre_js(x: float) -> String:
