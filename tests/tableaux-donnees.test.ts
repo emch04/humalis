@@ -13,12 +13,16 @@ import { join, resolve } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { compilerProjet } from '../src/fichiers.js';
 import { genererProgramme, verifierPourLeProgramme } from '../src/cibles/programme/projet.js';
+import { genererProgrammeC, verifierPourC } from '../src/cibles/c/projet.js';
 import { schemaCsv, schemaJson, schemaParquet } from '../src/donnees/schema.js';
 import { dossierDEssai } from './aide-installation.js';
 
 const DONNEES = resolve(import.meta.dirname, 'donnees');
 const PROGRAMMES = readdirSync(join(DONNEES, 'programmes')).filter((f) => f.endsWith('.humalis')).map((f) => f.replace(/\.humalis$/, '')).sort();
 const DUCKDB = process.env.HUMALIS_DUCKDB;
+/** Le dossier de la bibliothèque C de DuckDB (duckdb.h et libduckdb), pour le programme natif. */
+const DUCKDB_C = process.env.HUMALIS_DUCKDB_C;
+const CC_PRESENT = !spawnSync(process.env.CC || 'cc', ['--version']).error;
 
 /** Compile un fichier comme la commande « humalis compile » : les fichiers de données sont lus à côté de lui. */
 function compilerDansLeDossier(dossier: string, fichier: string) {
@@ -322,5 +326,68 @@ programme :
     expect(erreurs(avecSql('SELECT * FROM ventes; DROP TABLE ventes'))[0]).toMatch(/une seule requête/);
     expect(erreurs(avecSql("SELECT * FROM ventes WHERE region = '{r}'"))[0]).toMatch(/entre apostrophes serait collée/);
     expect(erreurs(avecType('    variable b = requete sql :\n        SELECT * FROM ventes\n    afficher b\n'))[0]).toMatch(/le compilateur ne lit pas le SQL/);
+  });
+});
+
+/** Construit un programme natif (C) dans le dossier, avec la bibliothèque de DuckDB ; rend le chemin du programme. */
+function construireEnC(dossier: string, fichier: string): string {
+  const r = compilerDansLeDossier(dossier, fichier);
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+  expect(verifierPourC(r.application!, fichier)).toEqual([]);
+  const sortie = join(dossier, 'c');
+  mkdirSync(sortie, { recursive: true });
+  for (const [nom, contenu] of genererProgrammeC(r.application!, { nom: 'essai', source: fichier })) writeFileSync(join(sortie, nom), contenu);
+  const m = spawnSync('make', [`DUCKDB_C=${DUCKDB_C}`, `CC=${process.env.CC || 'cc'}`], { cwd: sortie, encoding: 'utf8' });
+  expect(m.status, m.stderr).toBe(0);
+  // Le C produit se construit sans un avertissement.
+  expect(m.stderr).not.toMatch(/warning|error/);
+  return join(sortie, 'programme');
+}
+
+describe.skipIf(!DUCKDB_C || !CC_PRESENT)('le programme natif (C) sur DuckDB', () => {
+  it.each(PROGRAMMES)('%s rend les résultats de pandas et de DuckDB', (nom) => {
+    const attendu = JSON.parse(readFileSync(join(DONNEES, 'attendus', `${nom}.json`), 'utf8'));
+    const parent = dossierDEssai('tableaux-c');
+    mkdirSync(parent, { recursive: true });
+    const dossier = mkdtempSync(join(parent, `${nom}-`));
+    try {
+      cpSync(join(DONNEES, 'jeu'), dossier, { recursive: true });
+      cpSync(join(DONNEES, 'programmes', `${nom}.humalis`), join(dossier, `${nom}.humalis`));
+      const programme = construireEnC(dossier, `${nom}.humalis`);
+      const lance = spawnSync(programme, [], { cwd: dossier, encoding: 'utf8' });
+      expect(lance.stderr).toBe('');
+      expect(lance.status).toBe(0);
+      const sorties = readdirSync(dossier).filter((f) => /^r\d+\.json$/.test(f)).sort((a, b) => parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10));
+      const obtenu = sorties.length
+        ? { lignes: sorties.flatMap((f) => { const v = JSON.parse(readFileSync(join(dossier, f), 'utf8')); return Array.isArray(v) ? v : [v]; }) }
+        : { valeur: JSON.parse(lance.stdout.trim()) };
+      expect(egaux(obtenu, attendu)).toBe(true);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 240_000);
+
+  it.skipIf(!DUCKDB)('l’exemple de la zone affiche exactement ce qu’affiche le programme Node', () => {
+    const parent = dossierDEssai('tableaux-c');
+    mkdirSync(parent, { recursive: true });
+    const dossier = mkdtempSync(join(parent, 'exemple-'));
+    try {
+      const source = resolve(import.meta.dirname, '..', 'exemples', 'donnees');
+      for (const f of ['ventes.humalis', 'ventes.csv', 'clients.csv']) cpSync(join(source, f), join(dossier, f));
+      const programme = construireEnC(dossier, 'ventes.humalis');
+      const c = spawnSync(programme, [], { cwd: dossier, encoding: 'utf8' });
+      const r = compilerDansLeDossier(dossier, 'ventes.humalis');
+      writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'ventes', source: 'ventes.humalis' }).get('programme.mjs')!);
+      const node = spawnSync(process.execPath, ['programme.mjs'], { cwd: dossier, encoding: 'utf8', env: { ...process.env, HUMALIS_DONNEES: '', HUMALIS_DUCKDB: DUCKDB } });
+      expect(c.stderr).toBe('');
+      expect(c.stdout).toBe(node.stdout);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 240_000);
+
+  it('refuse les tableaux avec --wasm, avec la ligne', () => {
+    const r = compiler(avecType('    afficher nombre de ventes\n'));
+    expect(verifierPourC(r.application!, 'x.humalis', { wasm: true })[0]?.message).toMatch(/demandent DuckDB, dans un programme natif/);
   });
 });

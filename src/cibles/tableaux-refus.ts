@@ -8,7 +8,8 @@ import type { Application } from '../ri/types.js';
 import { ANCIENS_NOMS } from '../outils/cibles.js';
 
 /** Les cibles qui savent lire un tableau de données. */
-const CIBLES_DES_TABLEAUX = new Set(['programme']);
+/** Les cibles qui savent lire un tableau de données : le programme Node, et le programme natif (« c », sans --wasm). */
+const CIBLES_DES_TABLEAUX = new Set(['programme', 'c']);
 
 /** La ligne de chaque tableau de la RI (une seule erreur par ligne). */
 function lignesDesTableaux(racine: unknown): number[] {
@@ -40,6 +41,6 @@ export function verifierTableauxPourLaCible(application: Application, cible: str
   return lignesDesTableaux(application).map((ligne) => ({
     gravite: 'erreur' as const,
     ligne,
-    message: `les tableaux de données se lisent pour l'instant dans un programme en ligne de commande (programme : …, puis --cible programme ou humalis lancer) ; la cible « ${montre} » les recevra plus tard.`,
+    message: `les tableaux de données se lisent pour l'instant dans un programme en ligne de commande (programme : …, puis --cible programme, --cible programme --natif ou humalis lancer) ; la cible « ${montre} » les recevra plus tard.`,
   }));
 }

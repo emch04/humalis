@@ -6380,8 +6380,10 @@ Une seule requête de lecture (`SELECT`, `WITH` ou `FROM`) : ni `INSTALL`, ni `A
 valeur entre apostrophes (`'{ville}'`) est refusée, puisqu'elle serait collée dans le texte. Le SQL demande DuckDB.
 
 Les textes se trient dans l'ordre français, et un tri à égalité garde l'ordre d'avant. Les tableaux se lisent
-pour l'instant dans un programme (`--cible programme` et `humalis lancer`) ; les autres cibles les
-refusent, avec leur ligne. `HUMALIS_DONNEES=repli` force le calcul sans DuckDB.
+pour l'instant dans un programme : `--cible programme` et `humalis lancer` (DuckDB s'il est installé, sinon le
+calcul en mémoire ; `HUMALIS_DONNEES=repli` force ce dernier), et `--cible programme --natif`, lié à la bibliothèque
+C de DuckDB (`make DUCKDB_C=/dossier/de/duckdb`). Les autres cibles les refusent, avec leur ligne.
+`HUMALIS_DONNEES_TRACE=1` montre chaque requête envoyée à DuckDB, et sa durée.
 
 ---
 

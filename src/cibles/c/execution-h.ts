@@ -59,7 +59,7 @@ export const HUMALIS_H = String.raw`/*
 #define H_PEUT_SERVIR
 #endif
 
-typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE, H_DECIMAL, H_OCTETS, H_SUITE, H_XML, H_FORME } HGenre;
+typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE, H_DECIMAL, H_OCTETS, H_SUITE, H_XML, H_FORME, H_EXTERNE } HGenre;
 
 /** L'en-tête commun des objets du tas : le nombre de références (UINT32_MAX : un texte écrit dans le programme). */
 typedef struct { uint32_t references; uint32_t genre; } HObjet;
@@ -76,6 +76,18 @@ typedef struct { HObjet tete; size_t nombre, capacite; HValeur *elements; size_t
 /** Un dictionnaire, ou une fiche  ; « interne » : la place réservée dans le même bloc (une fiche tient en une allocation). */
 typedef struct { HObjet tete; size_t nombre, capacite; HTexte **cles; HValeur *valeurs; uint32_t *index; size_t places, interne; } HDico;
 typedef HValeur (*HCode)(const HValeur *captures, int nombre, const HValeur *valeurs);
+/**
+ * Un objet d'un module à part (un tableau de données, dans humalis-tableaux.c) : il dit lui-même comment se libérer,
+ * s'afficher et s'écrire dans un fichier ; humalis.c n'a pas à connaître sa bibliothèque.
+ */
+typedef struct HObjetExterne {
+  HObjet tete;
+  int sorte;
+  void (*liberer)(HObjet *o);
+  HValeur (*en_texte)(HObjet *o);
+  void (*ecrire)(HObjet *o, HValeur chemin);
+} HObjetExterne;
+#define H_EXTERNE_TABLEAU 1
 typedef struct { HObjet tete; HCode code; const char *nom; size_t captures; HValeur valeurs[]; } HFonction;
 
 /** Un champ d'une fiche écrite dans le programme : « fiche avec nom "Livre" et prix 12 ». */

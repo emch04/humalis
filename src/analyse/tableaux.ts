@@ -55,11 +55,13 @@ export type OperationAgregat = 'somme' | 'moyenne' | 'minimum' | 'maximum' | 'me
 /** Ce que l'analyse range pour la construction de la RI. */
 export interface InfoTableaux {
   schemas: Map<Expression, SchemaTableau>;
+  /** « pour chaque ligne dans t » : les colonnes du tableau parcouru. */
+  boucles: Map<object, ColonneTableau[]>;
   lectures: Map<Expression, LectureTableau>;
   fichiers: Map<Expression, FichierTableau | undefined>;
 }
 
-export const infoTableauxVide = (): InfoTableaux => ({ schemas: new Map(), lectures: new Map(), fichiers: new Map() });
+export const infoTableauxVide = (): InfoTableaux => ({ schemas: new Map(), boucles: new Map(), lectures: new Map(), fichiers: new Map() });
 
 /** Ce dont l'analyse des tableaux a besoin de l'analyseur. */
 export interface HoteTableaux {

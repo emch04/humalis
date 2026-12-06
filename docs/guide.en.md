@@ -6376,8 +6376,10 @@ A single reading query (`SELECT`, `WITH` or `FROM`): no `INSTALL`, no `ATTACH`, 
 quotes (`'{ville}'`) is refused, since it would be pasted into the text. SQL needs DuckDB.
 
 Text is sorted in French order, and a sort keeps the previous order for equal values. Tables are read in a
-program for now (`--cible programme` and `humalis lancer`); the other targets refuse them, with their line.
-`HUMALIS_DONNEES=repli` forces the calculation without DuckDB.
+program for now: `--cible programme` and `humalis lancer` (DuckDB if it is installed, otherwise the calculation in
+memory; `HUMALIS_DONNEES=repli` forces the latter), and `--cible programme --natif`, linked to DuckDB's C library
+(`make DUCKDB_C=/folder/of/duckdb`). The other targets refuse them, with their line. `HUMALIS_DONNEES_TRACE=1` shows
+each query sent to DuckDB, and how long it took.
 
 ---
 

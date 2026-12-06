@@ -268,6 +268,10 @@ static void h_liberer_objet(HObjet *o) {
     case H_TAMPON:
       free(((HBloc *)o)->memoire);
       break;
+    /* Un objet d'un module à part (un tableau de données) : il libère lui-même ce qu'il tient. */
+    case H_EXTERNE:
+      ((HObjetExterne *)o)->liberer(o);
+      break;
     case H_CANAL:
     case H_TACHE:
       h_liberer_tache_ou_canal(o);

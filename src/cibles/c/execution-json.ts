@@ -204,6 +204,7 @@ static HValeur h_inspecter(HValeur v, int profondeur, HInspection *ctx, bool hau
     case H_CANAL: return h_texte("CanalHumalis {}");
     case H_TACHE: return h_texte("Tache {}");
     case H_SUITE: return h_texte("Object [Generator] {}");
+    case H_EXTERNE: return ((HObjetExterne *)v.v.o)->en_texte ? ((HObjetExterne *)v.v.o)->en_texte(v.v.o) : h_texte("{}");
     /* Une fiche à forme fixe est convertie en fiche avant d'arriver ici (programme.c). */
     case H_FORME: return h_texte("{}");
     case H_LISTE: {
@@ -254,6 +255,8 @@ static HValeur h_inspecter(HValeur v, int profondeur, HInspection *ctx, bool hau
 }
 
 void h_afficher(HValeur v, bool erreur) {
+  /* Un objet d'un module à part (un tableau de données) s'écrit lui-même. */
+  if (v.genre == H_EXTERNE && ((HObjetExterne *)v.v.o)->en_texte) v = ((HObjetExterne *)v.v.o)->en_texte(v.v.o);
   HInspection ctx = { 0, 0 };
   HValeur t = h_inspecter(v, 0, &ctx, true);
 #ifdef H_CARTE
@@ -382,7 +385,7 @@ static void h_ecrit_json_scalaire(HEcrit *e, HValeur v) {
   switch (v.genre) {
     case H_RIEN: case H_FONCTION: h_ecrit_c(e, "null"); break;
     case H_XML: h_ecrit_json_texte(e, h_t(h_en_xml(v, h_entier(h_ligne)))); break;
-    case H_CANAL: case H_TACHE: case H_SUITE: h_ecrit_c(e, "{}"); break;
+    case H_CANAL: case H_TACHE: case H_SUITE: case H_EXTERNE: h_ecrit_c(e, "{}"); break;
     case H_BOOLEEN: h_ecrit_c(e, v.v.b ? "true" : "false"); break;
     case H_NOMBRE: case H_ENTIER:
       if (v.genre == H_NOMBRE && !isfinite(v.v.n)) { h_ecrit_c(e, "null"); break; }
@@ -829,6 +832,7 @@ static void h_apercu(HEcrit *e, HValeur v, int profondeur, bool journal) {
     case H_CANAL: h_ecrit_c(e, "{ canal }"); return;
     case H_TACHE: h_ecrit_c(e, "{ tâche }"); return;
     case H_SUITE: h_ecrit_c(e, "{ suite }"); return;
+    case H_EXTERNE: h_ecrit_c(e, "{ tableau }"); return;
     /* Une fiche à forme fixe est convertie en fiche avant d'arriver ici (programme.c). */
     case H_FORME: h_ecrit_c(e, "{}"); return;
   }

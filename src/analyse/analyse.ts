@@ -1,4 +1,4 @@
-import { analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux } from './tableaux.js';
+import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux } from './tableaux.js';
 import { ELEMENT_XML, ENTREES_ARCHIVE, SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
 import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, estCalculEcrit, nombreEcritEnDecimal } from './decimaux-octets.js';
 import { analyserPersistance, DESTINATIONS_PARTIES, estOperationPersistance } from './persistance.js';
@@ -2921,7 +2921,11 @@ class AnalysePage {
       );
     }
 
-    // « pour chaque ligne dans ventes » : chaque ligne d'un tableau, lue comme une fiche.
+    // « pour chaque ligne dans ventes » : chaque ligne d'un tableau, lue comme une fiche ; la boucle lit ses lignes en liste.
+    if (typeListe.genre === 'tableau') {
+      const schema = schemaConnu(this.resultat.tableaux, boucle.liste, typeListe);
+      if (schema) this.resultat.tableaux.boucles.set(boucle, schema.colonnes);
+    }
     const typeVariable = typeListe.genre === 'liste' || typeListe.genre === 'canal' || typeListe.genre === 'suite' || typeListe.genre === 'tableau' ? typeListe.de : INCONNU;
     // Une suite : parcourue à la demande ; les cibles le savent (src/ri/construire.ts).
     if (typeListe.genre === 'suite') this.resultat.bouclesDeSuite.add(boucle);

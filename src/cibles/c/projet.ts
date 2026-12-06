@@ -1,4 +1,7 @@
 import { chaineC } from './noms.js';
+import { lectureTableauC, tableauC } from './tableaux-c.js';
+import { C_TABLEAUX, C_TABLEAUX_H } from './execution-tableaux.js';
+import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { C_ARCHIVES, C_ARCHIVES_EN_TETE } from './execution-archives.js';
 import { estGzip } from '../../analyse/xml-archives.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
@@ -1076,6 +1079,14 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
           return `hf_valeur_${champ.forme}(${code})`;
         }
         return `${facultatif ? 'h_champ_facultatif' : 'h_champ'}(${x(v.objet)}, ${chaineC(camel(v.champ))})`;
+      }
+      // Les tableaux de données : DuckDB, par humalis-tableaux.c (tableaux-c.ts).
+      case 'tableau':
+      case 'lectureTableau': {
+        if (this.wasm || carteEnCours) return this.refuser('les tableaux de données demandent DuckDB, dans un programme natif : compilez avec --cible programme --natif, sans --wasm.');
+        this.alloue = true;
+        const outils = { x, statique: (d: string) => this.statiques.push(d), numero: () => ++this.compteur, tableau: (t: string, e: string[]) => this.tableau(t, e) };
+        return v.type === 'tableau' ? tableauC(v.noeud, outils) : lectureTableauC(v.lecture, v.tableau, outils);
       }
       default:
         return this.refuser(`${NOMS_VALEURS[v.type] ?? `« ${v.type} »`} n'existe pas encore dans la cible C (il n'a de sens que dans une page ou une application).`);
@@ -2480,7 +2491,7 @@ ${formes.map((f) => {
  */
 #include "humalis.h"
 #include <stddef.h>
-${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}${this.formes.formes.length ? `\n${this.codeFormes()}` : ''}
+${utiliseTableaux([this.application.programme, this.application.fonctions]) ? '#include "humalis-tableaux.h"\n' : ''}${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}${this.formes.formes.length ? `\n${this.codeFormes()}` : ''}
 /* ─── Les déclarations ─────────────────────────────────────────────── */
 
 ${this.prototypes.join('\n')}
@@ -2632,6 +2643,12 @@ export function genererProgrammeC(application: Application, options: { nom: stri
   const avecArchives = utiliseArchives([application.programme, application.fonctions]);
   const avecMatrices = utiliseMatricesC(application);
   const natifs = fichiersC(application);
+  // Les tableaux de données : humalis-tableaux.c, lié à la bibliothèque C de DuckDB (dossier DUCKDB_C).
+  const avecTableaux = utiliseTableaux([application.programme, application.fonctions]);
+  if (avecTableaux) {
+    natifs.set('humalis-tableaux.h', C_TABLEAUX_H);
+    natifs.set('humalis-tableaux.c', C_TABLEAUX);
+  }
   const avecNatifs = [...natifs.keys()].filter((f) => f.endsWith('.c')).map((f) => ' ' + f).join('');
   const prerequis = [...natifs.keys()].map((f) => ' ' + f).join('');
   const blocBlas = avecMatrices ? `
@@ -2667,17 +2684,21 @@ endif
 #   make wasm       en WebAssembly (programme.wasm, lancé par : node lancer.mjs), avec wasi-sdk (WASI_SDK_PATH)
 CC ?= cc
 CFLAGS ?= -O2 -std=c11 -ffp-contract=off -Wall -pthread
-LDLIBS = ${bibliothequesC(application).map((b) => `-l${b}`).join(' ')}
+LDLIBS = ${bibliothequesC(application).map((b) => `-l${b}`).join(' ')}${avecTableaux ? `
+# Les tableaux de données : la bibliothèque C de DuckDB (duckdb.h et libduckdb), dans ce dossier.
+DUCKDB_C ?= duckdb
+CPPFLAGS += -I$(DUCKDB_C)
+LDLIBS += -L$(DUCKDB_C) -lduckdb -Wl,-rpath,$(abspath $(DUCKDB_C))` : ''}
 WASI_SDK_PATH ?= /opt/wasi-sdk
 ${blocBlas}
 programme: programme.c humalis.c humalis.h${prerequis}
-\t$(CC) $(CFLAGS)${cflagsBlas} -o programme programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
+\t$(CC) $(CPPFLAGS) $(CFLAGS)${cflagsBlas} -o programme programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
 
 verifier: programme.c humalis.c humalis.h${prerequis}
-\t$(CC) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -o programme-verifie programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
+\t$(CC) $(CPPFLAGS) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -o programme-verifie programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
 
 deboguer: programme.c humalis.c humalis.h${prerequis}
-\t$(CC) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -o programme-debogue programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
+\t$(CC) $(CPPFLAGS) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -o programme-debogue programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
 
 wasm: programme.c humalis.c humalis.h${prerequis}
 \t$(WASI_SDK_PATH)/bin/clang --target=wasm32-wasip1 ${OPTIONS_WASM.join(' ')} -o programme.wasm programme.c humalis.c${avecNatifs} $(LDLIBS) -lsetjmp
@@ -2696,7 +2717,10 @@ make
 ./programme premier-argument deuxieme-argument
 \`\`\`
 
-${avecArchives ? 'Les archives et gzip demandent zlib. ' : ''}${avecMatrices ? 'Les matrices utilisent Accelerate sur macOS ou OpenBLAS ailleurs (repli automatique en C pur si absent, ou \`make BLAS=0\`). ' : ''}Construisez aussi avec \`cc -O2 -o programme programme.c humalis.c${avecNatifs} ${bibliothequesC(application).map(b => '-l' + b).join(' ')}\`.
+${avecTableaux ? `Ses tableaux de données sont calculés par DuckDB : téléchargez sa bibliothèque C (\`libduckdb\` et \`duckdb.h\`,
+sur duckdb.org), puis \`make DUCKDB_C=/dossier/de/duckdb\` (par défaut : le dossier \`duckdb\` à côté du programme).
+
+` : ''}${avecArchives ? 'Les archives et gzip demandent zlib. ' : ''}${avecMatrices ? 'Les matrices utilisent Accelerate sur macOS ou OpenBLAS ailleurs (repli automatique en C pur si absent, ou \`make BLAS=0\`). ' : ''}Construisez aussi avec \`cc -O2 -o programme programme.c humalis.c${avecNatifs} ${bibliothequesC(application).map(b => '-l' + b).join(' ')}\`.
 
 - \`programme.c\` : le programme, une fonction C par fonction Humalis ;
 - \`humalis.h\`, \`humalis.c\` : l'exécution (les valeurs, les textes, les listes, les fichiers).

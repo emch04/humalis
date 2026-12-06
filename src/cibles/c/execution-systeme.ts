@@ -374,6 +374,11 @@ HValeur h_lire_fichier(HValeur chemin, bool binaire) {
 }
 
 void h_ecrire_fichier(HValeur chemin, HValeur texte, bool ajouter) {
+  /* Un tableau de données s'écrit dans le format de l'extension (CSV, JSON, Parquet) : humalis-tableaux.c. */
+  if (!ajouter && texte.genre == H_EXTERNE && ((HObjetExterne *)texte.v.o)->ecrire) {
+    ((HObjetExterne *)texte.v.o)->ecrire(texte.v.o, chemin);
+    return;
+  }
   const char *c = h_chemin(chemin);
   const char *mot = ajouter ? "ajouter … au fichier" : "ecrire … dans le fichier";
   size_t n;

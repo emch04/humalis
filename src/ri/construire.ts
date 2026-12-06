@@ -736,7 +736,7 @@ class Construction {
             type: 'repetition',
             variable: instruction.variable,
             typeVariable: this.analyse.types.get(instruction) ?? INCONNU,
-            liste: this.valeur(instruction.liste),
+            liste: this.listeDeBoucle(instruction),
             corps: this.vue(instruction.corps, dansLaBoucle),
             gestionnaires: dansLaBoucle,
             ...(instruction.deplacement ? { deplacement: true } : {}),
@@ -1298,7 +1298,7 @@ class Construction {
             type: 'repetition',
             variable: instruction.variable,
             typeVariable: this.analyse.types.get(instruction) ?? INCONNU,
-            liste: this.valeur(instruction.liste),
+            liste: this.listeDeBoucle(instruction),
             corps: this.actions(instruction.corps),
             ...(this.analyse.bouclesDeCanal.has(instruction) ? { canal: true as const } : {}),
             ...(this.analyse.bouclesDeSuite.has(instruction) ? { suite: true as const } : {}),
@@ -1606,6 +1606,14 @@ class Construction {
   /** Une valeur d'un essai de fonctions, traduite comme celles du programme. */
   valeurDEssai(expression: Expression): Valeur {
     return this.valeur(expression);
+  }
+
+  /** « pour chaque ligne dans t » sur un tableau de données : ses lignes, lues en liste de fiches (tableaux.ts). */
+  private listeDeBoucle(boucle: Extract<Instruction, { type: 'Boucle' }>): Valeur {
+    const colonnes = this.analyse.tableaux.boucles.get(boucle);
+    const liste = this.valeur(boucle.liste);
+    if (!colonnes) return liste;
+    return { type: 'lectureTableau', lecture: { genre: 'liste' }, tableau: { op: 'source', valeur: liste, colonnes, valeurs: [], ligne: boucle.ligne } };
   }
 
   private valeur(expression: Expression): Valeur {
