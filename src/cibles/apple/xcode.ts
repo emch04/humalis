@@ -46,6 +46,8 @@ export interface OptionsXcode {
   jeuxExclus?: string[];
   /** Le simulateur iPhone a son propre fichier de droits (CarPlay, qu'Apple accorde sur demande). */
   droitsSimulateur?: boolean;
+  /** Vrai si le programme utilise des matrices ou le produit scalaire (active ACCELERATE_NEW_LAPACK). */
+  avecMatrices?: boolean;
 }
 
 /**
@@ -120,6 +122,7 @@ function reglagesCible(o: OptionsXcode, debug: boolean): string[] {
     `CURRENT_PROJECT_VERSION = ${o.numero ?? 1};`,
     'ENABLE_HARDENED_RUNTIME = YES;',
     'ENABLE_PREVIEWS = YES;',
+    ...(o.avecMatrices ? ['GCC_PREPROCESSOR_DEFINITIONS = ("$(inherited)", "ACCELERATE_NEW_LAPACK=1");'] : []),
     'GENERATE_INFOPLIST_FILE = YES;',
     'INFOPLIST_FILE = Info.plist;',
     `INFOPLIST_KEY_CFBundleDisplayName = ${pb(o.nomAffiche)};`,

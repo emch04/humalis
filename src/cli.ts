@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
 import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
-import { genererProgrammeC, verifierPourC, bibliothequesC, bibliothequesDeclarees, verifierBibliothequesHorsC, OPTIONS_WASM, LANCER_WASM } from './cibles/c/projet.js';
+import { genererProgrammeC, verifierPourC, bibliothequesC, bibliothequesDeclarees, verifierBibliothequesHorsC, utiliseMatricesC, OPTIONS_WASM, LANCER_WASM } from './cibles/c/projet.js';
 import { avecMiseAJour, genererMicrologiciel, verifierPourCarte, verifierPaquetsCarte, rapportMemoire } from './cibles/carte/projet.js';
 import { nomPaquetRos } from './cibles/carte/ros2.js';
 import { carteNommee } from './embarque/cartes.js';
@@ -1730,12 +1730,30 @@ function compileC(application: Application, chemin: string, sortie: string, sans
     return 0;
   }
   const liens = bibliothequesC(application).map((b) => `-l${b}`);
+  // Calcul matriciel : Accelerate sur macOS, OpenBLAS ailleurs si installé, sinon repli en C pur.
+  const optionsBlas: string[] = [];
+  const liensBlas: string[] = [];
+  if (!wasm && utiliseMatricesC(application)) {
+    if (process.platform === 'darwin') {
+      optionsBlas.push('-DH_BLAS_ACCELERATE', '-DACCELERATE_NEW_LAPACK');
+      liensBlas.push('-framework', 'Accelerate');
+    } else {
+      const pkg = spawnSync('pkg-config', ['--libs', 'openblas'], { encoding: 'utf8' });
+      const libs = pkg.status === 0 ? pkg.stdout.trim().split(/\s+/).filter(Boolean) : [];
+      if (libs.length > 0) {
+        optionsBlas.push('-DH_BLAS_OPENBLAS');
+        liensBlas.push(...libs);
+      } else {
+        optionsBlas.push('-DH_SANS_BLAS');
+      }
+    }
+  }
   // « --wasm » : clang de wasi-sdk (WASI_SDK_PATH, sinon /opt/wasi-sdk), lancé ensuite par Node (lancer.mjs).
   const wasiSdk = process.env.WASI_SDK_PATH || '/opt/wasi-sdk';
   const compilateur = wasm ? join(wasiSdk, 'bin', 'clang') : process.env.CC || 'cc';
   const executable = wasm ? 'programme.wasm' : process.platform === 'win32' ? 'programme.exe' : 'programme';
-  const options = wasm ? ['--target=wasm32-wasip1', ...OPTIONS_WASM] : ['-O2', '-std=c11', '-pthread'];
-  const fini = spawnSync(compilateur, [...options, '-o', executable, 'programme.c', 'humalis.c', ...sourcesNatives(fichiers), ...liens, ...(wasm ? ['-lsetjmp'] : [])], { cwd: sortie, encoding: 'utf8' });
+  const options = wasm ? ['--target=wasm32-wasip1', ...OPTIONS_WASM] : ['-O2', '-std=c11', '-pthread', ...optionsBlas];
+  const fini = spawnSync(compilateur, [...options, '-o', executable, 'programme.c', 'humalis.c', ...sourcesNatives(fichiers), ...liens, ...liensBlas, ...(wasm ? ['-lsetjmp'] : [])], { cwd: sortie, encoding: 'utf8' });
   if (fini.error) {
     console.error(wasm
       ? `wasi-sdk est introuvable (${compilateur}) : le code est écrit. Donnez son dossier avec la variable WASI_SDK_PATH, ou construisez avec make wasm dans « ${sortie} ».`

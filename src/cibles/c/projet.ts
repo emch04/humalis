@@ -17,7 +17,7 @@ import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import { C_CARTE_INCLURE } from './execution-carte.js';
 import type { Action, Application, FonctionRI, PartieVariable, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
-import { sousActions, utiliseArchives } from '../../ri/actions.js';
+import { sousActions, utiliseArchives, utiliseMatrices } from '../../ri/actions.js';
 import { suiteSansEffetVisible } from '../../ri/suites.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { typeDe } from '../web/valeurs.js';
@@ -2620,14 +2620,46 @@ export function verifierPourC(application: Application, source = 'programme.huma
     .map((r) => ({ gravite: 'erreur' as const, ligne: r.ligne || application.programme!.ligne, message: `cible C : ${r.message}` }));
 }
 
+/** Vrai si le programme C utilise des matrices ou le produit scalaire (accélérés par BLAS/LAPACK). */
+export function utiliseMatricesC(application: Application): boolean {
+  return utiliseMatrices([application.programme, application.fonctions]);
+}
+
 /** Les fichiers du programme C : programme.c, l'exécution (humalis.h, humalis.c), un Makefile et un LISEZMOI. */
 export function genererProgrammeC(application: Application, options: { nom: string; source: string }): Map<string, string> {
   const g = new GenerateurC(application, options.source);
   const code = g.generer();
   const avecArchives = utiliseArchives([application.programme, application.fonctions]);
+  const avecMatrices = utiliseMatricesC(application);
   const natifs = fichiersC(application);
   const avecNatifs = [...natifs.keys()].filter((f) => f.endsWith('.c')).map((f) => ' ' + f).join('');
   const prerequis = [...natifs.keys()].map((f) => ' ' + f).join('');
+  const blocBlas = avecMatrices ? `
+# Calcul matriciel accéléré par BLAS/LAPACK (Accelerate sur macOS, OpenBLAS ailleurs).
+# Passez BLAS=0 (make BLAS=0) pour forcer le calcul en C pur sans bibliothèque externe.
+BLAS ?= 1
+ifeq ($(BLAS),1)
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+BLAS_CFLAGS ?= -DH_BLAS_ACCELERATE -DACCELERATE_NEW_LAPACK
+BLAS_LDLIBS ?= -framework Accelerate
+else
+OPENBLAS_LIBS := $(shell pkg-config --libs openblas 2>/dev/null)
+ifneq ($(OPENBLAS_LIBS),)
+BLAS_CFLAGS ?= -DH_BLAS_OPENBLAS
+BLAS_LDLIBS ?= $(OPENBLAS_LIBS)
+else
+BLAS_CFLAGS ?= -DH_SANS_BLAS
+BLAS_LDLIBS ?=
+endif
+endif
+else
+BLAS_CFLAGS ?= -DH_SANS_BLAS
+BLAS_LDLIBS ?=
+endif
+` : '';
+  const cflagsBlas = avecMatrices ? ' $(BLAS_CFLAGS)' : '';
+  const ldlibsBlas = avecMatrices ? ' $(BLAS_LDLIBS)' : '';
   const makefile = `# Produit par Humalis depuis ${options.source}.
 #   make            le programme (./programme)
 #   make verifier   avec AddressSanitizer et LeakSanitizer (fuites et accès hors des bornes)
@@ -2637,15 +2669,15 @@ CC ?= cc
 CFLAGS ?= -O2 -std=c11 -ffp-contract=off -Wall -pthread
 LDLIBS = ${bibliothequesC(application).map((b) => `-l${b}`).join(' ')}
 WASI_SDK_PATH ?= /opt/wasi-sdk
-
+${blocBlas}
 programme: programme.c humalis.c humalis.h${prerequis}
-\t$(CC) $(CFLAGS) -o programme programme.c humalis.c${avecNatifs} $(LDLIBS)
+\t$(CC) $(CFLAGS)${cflagsBlas} -o programme programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
 
 verifier: programme.c humalis.c humalis.h${prerequis}
-\t$(CC) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -o programme-verifie programme.c humalis.c${avecNatifs} $(LDLIBS)
+\t$(CC) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -o programme-verifie programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
 
 deboguer: programme.c humalis.c humalis.h${prerequis}
-\t$(CC) -O0 -g -std=c11 -ffp-contract=off -pthread -o programme-debogue programme.c humalis.c${avecNatifs} $(LDLIBS)
+\t$(CC) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -o programme-debogue programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
 
 wasm: programme.c humalis.c humalis.h${prerequis}
 \t$(WASI_SDK_PATH)/bin/clang --target=wasm32-wasip1 ${OPTIONS_WASM.join(' ')} -o programme.wasm programme.c humalis.c${avecNatifs} $(LDLIBS) -lsetjmp
@@ -2664,7 +2696,7 @@ make
 ./programme premier-argument deuxieme-argument
 \`\`\`
 
-${avecArchives ? 'Les archives et gzip demandent zlib. ' : ''}Construisez aussi avec \`cc -O2 -o programme programme.c humalis.c${avecNatifs} ${bibliothequesC(application).map(b => '-l' + b).join(' ')}\`.
+${avecArchives ? 'Les archives et gzip demandent zlib. ' : ''}${avecMatrices ? 'Les matrices utilisent Accelerate sur macOS ou OpenBLAS ailleurs (repli automatique en C pur si absent, ou \`make BLAS=0\`). ' : ''}Construisez aussi avec \`cc -O2 -o programme programme.c humalis.c${avecNatifs} ${bibliothequesC(application).map(b => '-l' + b).join(' ')}\`.
 
 - \`programme.c\` : le programme, une fonction C par fonction Humalis ;
 - \`humalis.h\`, \`humalis.c\` : l'exécution (les valeurs, les textes, les listes, les fichiers).

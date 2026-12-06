@@ -156,6 +156,20 @@ export function utiliseXml(objet: unknown): boolean {
     Object.values(noeud).some(utiliseXml);
 }
 
+const OPERATIONS_MATRICES = new Set([
+  'matrice', 'produitMatrices', 'additionMatrices', 'soustractionMatrices',
+  'echelleMatrice', 'transposee', 'determinant', 'inverseMatrice',
+  'identite', 'produitScalaire', 'elementMatrice',
+]);
+
+/** Les opérations de matrices et de produit scalaire (accélérées par BLAS/LAPACK en C et Accelerate sur Apple). */
+export function utiliseMatrices(objet: unknown): boolean {
+  if (!objet || typeof objet !== 'object') return false;
+  const noeud = objet as Record<string, unknown>;
+  return (noeud.type === 'generaliste' && OPERATIONS_MATRICES.has(String(noeud.operation))) ||
+    Object.values(noeud).some(utiliseMatrices);
+}
+
 /** Une valeur de l'action (hors de ses sous-actions) attend : « recevoir … depuis », ou l'appel d'une fonction qui attend. */
 export function valeursQuiAttendent(action: Action): boolean {
   const sous = new Set<unknown>(sousActions(action));
