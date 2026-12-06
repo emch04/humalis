@@ -5,6 +5,7 @@
  */
 import type { Diagnostic } from '../analyse/erreurs.js';
 import type { Application } from '../ri/types.js';
+import { ANCIENS_NOMS } from '../outils/cibles.js';
 
 /** Les cibles qui savent lire un tableau de données. */
 const CIBLES_DES_TABLEAUX = new Set(['programme']);
@@ -34,9 +35,11 @@ function lignesDesTableaux(racine: unknown): number[] {
 
 export function verifierTableauxPourLaCible(application: Application, cible: string): Diagnostic[] {
   if (CIBLES_DES_TABLEAUX.has(cible)) return [];
+  // Le nom montré (« programme --natif »), et non le nom interne (« c »).
+  const montre = (ANCIENS_NOMS as Record<string, string>)[cible] ?? cible;
   return lignesDesTableaux(application).map((ligne) => ({
     gravite: 'erreur' as const,
     ligne,
-    message: `les tableaux de données se lisent pour l'instant dans un programme en ligne de commande (programme : …, puis --cible programme ou humalis lancer) ; la cible « ${cible} » les recevra plus tard.`,
+    message: `les tableaux de données se lisent pour l'instant dans un programme en ligne de commande (programme : …, puis --cible programme ou humalis lancer) ; la cible « ${montre} » les recevra plus tard.`,
   }));
 }
