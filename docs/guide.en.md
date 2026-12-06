@@ -3544,6 +3544,8 @@ why.
 | `element 1, 2 de m` | row 1, column 2 |
 | `produit scalaire de u et v` | the sum of pairwise products of two lists of numbers |
 
+Floating-point matrix results (product, dot product, determinant, and inverse) are rounded to 12 significant digits, identical across all targets; integer results stay exact.
+
 ### Computing on the graphics card
 
 The graphics card does thousands of calculations at once. `sur la carte graphique`

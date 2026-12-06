@@ -847,7 +847,39 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   function tailleMatriceHumalis(m) {
     return m.length + ' × ' + m[0].length;
   }
-  /** Un résultat calculé à virgule : les 15 chiffres sûrs d'un nombre, et 0 pour ce qui n'est qu'une erreur d'arrondi (seuil local par ligne et colonne). */
+  /** Un résultat calculé à virgule : 12 chiffres significatifs (nettoyage décimal à 14 chiffres puis moitié en s'éloignant de zéro) ; -0 devient 0. */
+  function douzeChiffresHumalis(x) {
+    if (!Number.isFinite(x) || x === 0) return x === 0 ? 0 : x;
+    const t = Math.abs(x).toExponential(13);
+    const idxE = t.indexOf('e');
+    const chiffres = (t[0] + t.slice(2, idxE)).split('');
+    let exposant = Number(t.slice(idxE + 1));
+    const monter = chiffres[12] >= '5';
+    const garde = chiffres.slice(0, 12);
+    if (monter) {
+      let i = 11;
+      while (i >= 0 && garde[i] === '9') { garde[i] = '0'; i--; }
+      if (i >= 0) garde[i] = String(Number(garde[i]) + 1);
+      else { garde.unshift('1'); garde.pop(); exposant++; }
+    }
+    const r = Number((x < 0 ? '-' : '') + garde[0] + '.' + garde.slice(1).join('') + 'e' + exposant);
+    return r === 0 ? 0 : r;
+  }
+  /** Vrai si tous les nombres d'une matrice sont des entiers exacts. */
+  function matriceEntiereHumalis(m) {
+    for (let i = 0; i < m.length; i++) {
+      const ligne = m[i];
+      for (let j = 0; j < ligne.length; j++) if (!Number.isInteger(ligne[j])) return false;
+    }
+    return true;
+  }
+  /** Préserve un entier sûr exact (<= 2^53 - 1) sur entrées entières ; sinon arrondit à 12 chiffres significatifs. */
+  function arrondiResultatMatriceHumalis(x, entiers) {
+    if (!Number.isFinite(x) || x === 0) return x === 0 ? 0 : x;
+    if (entiers && Number.isInteger(x) && Math.abs(x) <= 9007199254740991) return x;
+    return douzeChiffresHumalis(x);
+  }
+  /** Un résultat calculé à virgule : 12 chiffres significatifs, et 0 pour ce qui n'est qu'une erreur d'arrondi (seuil local par ligne et colonne). */
   function arrondiMatriceHumalis(lignes) {
     const nbLignes = lignes.length;
     const nbColonnes = lignes[0].length;
@@ -866,7 +898,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
       const ml = maxLigne[i];
       for (let j = 0; j < nbColonnes; j++) {
         const ref = ml < maxColonne[j] ? ml : maxColonne[j];
-        ligne[j] = Math.abs(ligne[j]) <= ref * 1e-13 ? 0 : Number(ligne[j].toPrecision(15));
+        ligne[j] = Math.abs(ligne[j]) <= ref * 1e-13 ? 0 : douzeChiffresHumalis(ligne[j]);
       }
     }
     return lignes;
@@ -885,12 +917,13 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
     const x = matriceLueHumalis('fois', a);
     const y = matriceLueHumalis('fois', b);
     if (x[0].length !== y.length) throw new RangeError('« a fois b » : la première matrice a ' + x[0].length + ' colonne' + (x[0].length > 1 ? 's' : '') + ', la seconde ' + y.length + ' ligne' + (y.length > 1 ? 's' : '') + ' ; il en faut autant.');
+    const entiers = matriceEntiereHumalis(x) && matriceEntiereHumalis(y);
     const r = matriceVideHumalis(x.length, y[0].length);
     for (let i = 0; i < x.length; i++) {
       for (let j = 0; j < y[0].length; j++) {
         let somme = 0;
         for (let k = 0; k < y.length; k++) somme += x[i][k] * y[k][j];
-        r[i][j] = somme;
+        r[i][j] = arrondiResultatMatriceHumalis(somme, entiers);
       }
     }
     return r;
@@ -934,6 +967,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   /** « determinant de a » : par la méthode de Bareiss, exacte quand les nombres sont entiers. */
   function determinantHumalis(a) {
     const m = matriceCarreeHumalis('determinant de', a);
+    const entiers = matriceEntiereHumalis(m);
     const n = m.length;
     let signe = 1;
     let precedent = 1;
@@ -953,7 +987,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
       precedent = m[k][k];
     }
     const d = signe * m[n - 1][n - 1];
-    return d === 0 ? 0 : Number(d.toPrecision(15));
+    return arrondiResultatMatriceHumalis(d, entiers);
   }
   /** « matrice inverse de a » : par l'élimination de Gauss-Jordan ; une erreur si la matrice n'a pas d'inverse. */
   function inverseMatriceHumalis(a) {
@@ -996,9 +1030,15 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
     const x = collectionLueHumalis('produit scalaire de', u);
     const y = collectionLueHumalis('produit scalaire de … et', v);
     if (x.length !== y.length) throw new RangeError('« produit scalaire de … et … » : les deux listes ont autant de nombres ; ici ' + x.length + ' et ' + y.length + '.');
+    let entiers = true;
     let somme = 0;
-    for (let i = 0; i < x.length; i++) somme += nombreLuHumalis('produit scalaire de', x[i]) * nombreLuHumalis('produit scalaire de', y[i]);
-    return somme;
+    for (let i = 0; i < x.length; i++) {
+      const xi = nombreLuHumalis('produit scalaire de', x[i]);
+      const yi = nombreLuHumalis('produit scalaire de', y[i]);
+      if (entiers && (!Number.isInteger(xi) || !Number.isInteger(yi))) entiers = false;
+      somme += xi * yi;
+    }
+    return arrondiResultatMatriceHumalis(somme, entiers);
   }
   /** « element 1, 2 de a » : la ligne 1, la colonne 2. */
   function elementMatriceHumalis(a, ligne, colonne) {

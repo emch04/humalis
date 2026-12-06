@@ -99,9 +99,14 @@ static HValeur h_depuis_matrice(HMatrice m) {
   return r;
 }
 
-/** Number(x.toPrecision(15)) : les 15 chiffres sûrs, la moitié arrondie vers le plus grand (comme JavaScript). */
-static double h_quinze_chiffres(double x) {
-  if (!isfinite(x) || x == 0) return x;
+static const double H_PUISS10[23] = {
+  1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
+  1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
+};
+
+/** Arrondi décimal à 12 chiffres significatifs (nettoyage à 14 chiffres puis moitié en s'éloignant de zéro, comme JavaScript). */
+static double h_douze_chiffres(double x) {
+  if (!isfinite(x) || x == 0.0) return x == 0.0 ? 0.0 : x;
   char t[64];
   snprintf(t, sizeof t, "%.30e", fabs(x));
   char chiffres[40];
@@ -109,36 +114,59 @@ static double h_quinze_chiffres(double x) {
   char *e = strchr(t, 'e');
   for (char *c = t; c < e; c++) if (*c >= '0' && *c <= '9') chiffres[k++] = *c;
   int exposant = atoi(e + 1);
-  bool monter = chiffres[15] >= '5';
-  k = 15;
-  if (monter) {
-    int i = 14;
+  if (chiffres[14] >= '5') {
+    int i = 13;
     while (i >= 0 && chiffres[i] == '9') chiffres[i--] = '0';
     if (i >= 0) chiffres[i]++;
-    else { memmove(chiffres + 1, chiffres, 15); chiffres[0] = '1'; exposant++; }
+    else { memmove(chiffres + 1, chiffres, 14); chiffres[0] = '1'; exposant++; }
+  }
+  if (chiffres[12] >= '5') {
+    int i = 11;
+    while (i >= 0 && chiffres[i] == '9') chiffres[i--] = '0';
+    if (i >= 0) chiffres[i]++;
+    else { memmove(chiffres + 1, chiffres, 12); chiffres[0] = '1'; exposant++; }
   }
   char s[64];
-  snprintf(s, sizeof s, "%s%c.%.14se%d", x < 0 ? "-" : "", chiffres[0], chiffres + 1, exposant);
-  return strtod(s, NULL);
-}
-
-/** Arrondi rapide à 15 chiffres sûrs en arithmétique flottante pour les grandes matrices. */
-static double h_quinze_chiffres_rapide(double x) {
-  if (!isfinite(x) || x == 0.0) return x;
-  double ax = fabs(x);
-  if (ax < 1e-280 || ax > 1e280) return h_quinze_chiffres(x);
-  int exp10 = (int)floor(log10(ax));
-  double echelle = pow(10.0, (double)(14 - exp10));
-  double arr = round(x * echelle);
-  if (fabs(arr) >= 1e15) {
-    echelle *= 0.1;
-    arr = round(x * echelle);
-  }
-  double r = arr / echelle;
+  snprintf(s, sizeof s, "%s%c.%.11se%d", x < 0 ? "-" : "", chiffres[0], chiffres + 1, exposant);
+  double r = strtod(s, NULL);
   return r == 0.0 ? 0.0 : r;
 }
 
-/** Arrondit les résultats de l'inverse (même règle que JavaScript : 0 sous min(max_ligne, max_colonne) * 1e-13, puis 15 chiffres sûrs). */
+/** Arrondi rapide à 12 chiffres significatifs (identique à h_douze_chiffres, avec repli exact près des moitiés). */
+static double h_douze_chiffres_rapide(double x) {
+  if (!isfinite(x) || x == 0.0) return x == 0.0 ? 0.0 : x;
+  double ax = fabs(x);
+  int exp10 = (int)floor(log10(ax));
+  int k = 11 - exp10;
+  if (k < -22 || k > 22) return h_douze_chiffres(x);
+  double r;
+  if (k >= 0) {
+    double p = H_PUISS10[k];
+    double y = ax * p;
+    if (fabs(y - floor(y) - 0.5) < 6e-3 || y >= 1e12 - 1.0) return h_douze_chiffres(x);
+    r = round(y) / p;
+  } else {
+    double p = H_PUISS10[-k];
+    double y = ax / p;
+    if (fabs(y - floor(y) - 0.5) < 6e-3 || y >= 1e12 - 1.0) return h_douze_chiffres(x);
+    r = round(y) * p;
+  }
+  return r == 0.0 ? 0.0 : (x < 0.0 ? -r : r);
+}
+
+static bool h_tous_entiers(const double *v, size_t n) {
+  for (size_t i = 0; i < n; i++) if (v[i] != trunc(v[i])) return false;
+  return true;
+}
+
+/** Préserve un entier sûr exact (<= 2^53 - 1) sur entrées entières ; sinon arrondit à 12 chiffres significatifs. */
+static double h_arrondi_resultat_matrice(double x, bool entiers, bool rapide) {
+  if (!isfinite(x) || x == 0.0) return x == 0.0 ? 0.0 : x;
+  if (entiers && x == trunc(x) && fabs(x) <= 9007199254740991.0) return x;
+  return rapide ? h_douze_chiffres_rapide(x) : h_douze_chiffres(x);
+}
+
+/** Arrondit les résultats de l'inverse (même règle que JavaScript : 0 sous min(max_ligne, max_colonne) * 1e-13, puis 12 chiffres significatifs). */
 static void h_arrondi_matrice(HMatrice m) {
   size_t total = m.lignes * m.colonnes;
   double *max_ligne = h_bloc(m.lignes * sizeof(double));
@@ -162,7 +190,7 @@ static void h_arrondi_matrice(HMatrice m) {
       for (size_t j = 0; j < m.colonnes; j++) {
         double v = li[j];
         double ref = ml < max_colonne[j] ? ml : max_colonne[j];
-        li[j] = fabs(v) <= ref * 1e-13 ? 0.0 : h_quinze_chiffres(v);
+        li[j] = fabs(v) <= ref * 1e-13 ? 0.0 : h_douze_chiffres(v);
       }
     }
   } else {
@@ -172,7 +200,7 @@ static void h_arrondi_matrice(HMatrice m) {
       for (size_t j = 0; j < m.colonnes; j++) {
         double v = li[j];
         double ref = ml < max_colonne[j] ? ml : max_colonne[j];
-        li[j] = fabs(v) <= ref * 1e-13 ? 0.0 : h_quinze_chiffres_rapide(v);
+        li[j] = fabs(v) <= ref * 1e-13 ? 0.0 : h_douze_chiffres_rapide(v);
       }
     }
   }
@@ -185,6 +213,7 @@ HValeur h_matrice(HValeur valeur) { return h_depuis_matrice(h_matrice_lue("matri
 HValeur h_produit_matrices(HValeur a, HValeur b) {
   HMatrice x = h_matrice_lue("fois", a), y = h_matrice_lue("fois", b);
   if (x.colonnes != y.lignes) h_erreur("« a fois b » : la première matrice a %zu colonne%s, la seconde %zu ligne%s ; il en faut autant.", x.colonnes, h_s(x.colonnes), y.lignes, h_s(y.lignes));
+  bool entiers = h_tous_entiers(x.v, x.lignes * x.colonnes) && h_tous_entiers(y.v, y.lignes * y.colonnes);
   HMatrice r;
 #ifdef H_AVEC_BLAS
   if (x.lignes <= 2147483647u && y.colonnes <= 2147483647u && y.lignes <= 2147483647u) {
@@ -193,6 +222,9 @@ HValeur h_produit_matrices(HValeur a, HValeur b) {
       (HBlasInt)x.lignes, (HBlasInt)y.colonnes, (HBlasInt)y.lignes,
       1.0, x.v, (HBlasInt)x.colonnes, y.v, (HBlasInt)y.colonnes,
       0.0, r.v, (HBlasInt)y.colonnes);
+    size_t total = r.lignes * r.colonnes;
+    bool rapide = total > 256;
+    for (size_t i = 0; i < total; i++) r.v[i] = h_arrondi_resultat_matrice(r.v[i], entiers, rapide);
     return h_depuis_matrice(r);
   }
 #endif
@@ -208,6 +240,9 @@ HValeur h_produit_matrices(HValeur a, HValeur b) {
       for (size_t j = 0; j < y.colonnes; j++) ri[j] += aik * yk[j];
     }
   }
+  size_t total = r.lignes * r.colonnes;
+  bool rapide = total > 256;
+  for (size_t i = 0; i < total; i++) r.v[i] = h_arrondi_resultat_matrice(r.v[i], entiers, rapide);
   return h_depuis_matrice(r);
 }
 
@@ -256,7 +291,7 @@ static double h_norme_inf_matrice(HMatrice m) {
 }
 
 /** Produit des pivots diagonaux d'une factorisation LU sans débordement ni perte de précision intermédiaire. */
-static double h_produit_diagonale_lu(const double *u, size_t n, double signe) {
+static double h_produit_diagonale_lu(const double *u, size_t n, double signe, bool entiers) {
   double mantisse = signe;
   int exposant = 0;
   for (size_t i = 0; i < n; i++) {
@@ -269,7 +304,7 @@ static double h_produit_diagonale_lu(const double *u, size_t n, double signe) {
     exposant += e1 + e2;
   }
   double res = ldexp(mantisse, exposant);
-  return res == 0.0 ? 0.0 : h_quinze_chiffres(res);
+  return h_arrondi_resultat_matrice(res, entiers, false);
 }
 
 /** Repli C pur : factorisation LU sur place avec pivotage partiel ; renvoie false si la matrice est singulière. */
@@ -313,7 +348,7 @@ static bool h_lu_repli(HMatrice m, size_t *perm, double *signe_out, double *min_
 }
 
 /** Le déterminant par la méthode de Bareiss (exacte sur les petites matrices entières, identique à JavaScript). */
-static double h_bareiss(HMatrice m) {
+static double h_bareiss(HMatrice m, bool entiers) {
   size_t n = m.lignes;
   double signe = 1.0, precedent = 1.0;
   for (size_t k = 0; k + 1 < n; k++) {
@@ -330,7 +365,7 @@ static double h_bareiss(HMatrice m) {
     precedent = H_M(m, k, k);
   }
   double d = signe * H_M(m, n - 1, n - 1);
-  return d == 0.0 ? 0.0 : h_quinze_chiffres(d);
+  return h_arrondi_resultat_matrice(d, entiers, false);
 }
 
 /** Ancien chemin exact (Bareiss + Gauss-Jordan + arrondi) pour les cas rares mal équilibrés ou singuliers. */
@@ -338,7 +373,7 @@ static HValeur h_inverse_classique(HMatrice x, bool pivot_nul_lu) {
   size_t n = x.lignes;
   HMatrice copie = h_matrice_allouee(n, n);
   memcpy(copie.v, x.v, n * n * sizeof(double));
-  double det = h_bareiss(copie);
+  double det = h_bareiss(copie, h_tous_entiers(x.v, n * n));
   if (det == 0.0 || (pivot_nul_lu && !isfinite(det))) {
     h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
   }
@@ -368,12 +403,13 @@ static HValeur h_inverse_classique(HMatrice x, bool pivot_nul_lu) {
 
 static double h_determinant_calcul(HMatrice m) {
   size_t n = m.lignes;
-  if (n == 1) return m.v[0] == 0.0 ? 0.0 : h_quinze_chiffres(m.v[0]);
+  bool entiers = h_tous_entiers(m.v, n * n);
+  if (n == 1) return h_arrondi_resultat_matrice(m.v[0], entiers, false);
   /* Petites matrices : Bareiss garde exactement les mêmes chiffres que Node (entiers et singulières flottantes). */
   if (n <= 12) {
     HMatrice copie = h_matrice_allouee(n, n);
     memcpy(copie.v, m.v, n * n * sizeof(double));
-    double d = h_bareiss(copie);
+    double d = h_bareiss(copie, entiers);
     if (isfinite(d)) return d;
   }
 #ifdef H_AVEC_BLAS
@@ -385,13 +421,13 @@ static double h_determinant_calcul(HMatrice m) {
     if (info > 0) return 0.0;
     double signe = 1.0;
     for (size_t i = 0; i < n; i++) if (ipiv[i] != (HBlasInt)(i + 1)) signe = -signe;
-    return h_produit_diagonale_lu(m.v, n, signe);
+    return h_produit_diagonale_lu(m.v, n, signe, entiers);
   }
 #endif
   size_t *perm = h_bloc(n * sizeof(size_t));
   double signe = 1.0;
   if (!h_lu_repli(m, perm, &signe, NULL, NULL)) return 0.0;
-  return h_produit_diagonale_lu(m.v, n, signe);
+  return h_produit_diagonale_lu(m.v, n, signe, entiers);
 }
 
 HValeur h_determinant(HValeur a) { return h_nombre_matrice(h_determinant_calcul(h_matrice_carree("determinant de", a))); }
@@ -401,7 +437,7 @@ HValeur h_inverse_matrice(HValeur a) {
   size_t n = x.lignes;
   if (n == 1) {
     if (x.v[0] == 0.0) h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
-    x.v[0] = h_quinze_chiffres(1.0 / x.v[0]);
+    x.v[0] = h_douze_chiffres(1.0 / x.v[0]);
     return h_depuis_matrice(x);
   }
   double anorm = h_norme_inf_matrice(x);
@@ -489,16 +525,24 @@ HValeur h_produit_scalaire(HValeur u, HValeur v) {
   if (n <= 2147483647u) {
     double *xu = h_bloc(n * sizeof(double));
     double *xv = h_bloc(n * sizeof(double));
+    bool entiers = true;
     for (size_t i = 0; i < n; i++) {
       xu[i] = h_nombre_lu("produit scalaire de", x->elements[i]);
       xv[i] = h_nombre_lu("produit scalaire de", y->elements[i]);
+      if (entiers && (xu[i] != trunc(xu[i]) || xv[i] != trunc(xv[i]))) entiers = false;
     }
-    return h_nombre_matrice(cblas_ddot((HBlasInt)n, xu, 1, xv, 1));
+    return h_nombre_matrice(h_arrondi_resultat_matrice(cblas_ddot((HBlasInt)n, xu, 1, xv, 1), entiers, false));
   }
 #endif
+  bool entiers = true;
   double somme = 0;
-  for (size_t i = 0; i < n; i++) somme += h_nombre_lu("produit scalaire de", x->elements[i]) * h_nombre_lu("produit scalaire de", y->elements[i]);
-  return h_nombre_matrice(somme);
+  for (size_t i = 0; i < n; i++) {
+    double xi = h_nombre_lu("produit scalaire de", x->elements[i]);
+    double yi = h_nombre_lu("produit scalaire de", y->elements[i]);
+    if (entiers && (xi != trunc(xi) || yi != trunc(yi))) entiers = false;
+    somme += xi * yi;
+  }
+  return h_nombre_matrice(h_arrondi_resultat_matrice(somme, entiers, false));
 }
 
 HValeur h_element_matrice(HValeur a, HValeur ligne, HValeur colonne) {

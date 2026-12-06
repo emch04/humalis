@@ -193,6 +193,34 @@ static func _chiffres(x: float) -> Array:
 		n -= 1
 	while chiffres.length() > 1 and chiffres[chiffres.length() - 1] == "0":
 		chiffres = chiffres.substr(0, chiffres.length() - 1)
+	if chiffres.length() >= 15:
+		var cand := chiffres.substr(0, 14).to_utf8_buffer()
+		var n2 := n
+		if chiffres.unicode_at(14) >= 53:
+			var j := 13
+			while j >= 0 and cand[j] == 57:
+				cand[j] = 48
+				j -= 1
+			if j >= 0:
+				cand[j] += 1
+			else:
+				cand.insert(0, 49)
+				cand.resize(14)
+				n2 += 1
+		var c14 := cand.get_string_from_utf8()
+		var k14 := 14 - n2
+		var v14: float
+		if k14 >= 0 and k14 <= 22:
+			v14 = float(c14.to_int()) / _PUISS10[k14]
+		elif k14 < 0 and -k14 <= 22:
+			v14 = float(c14.to_int()) * _PUISS10[-k14]
+		else:
+			v14 = (c14[0] + "." + c14.substr(1) + "e" + str(n2 - 1)).to_float()
+		if v14 == x:
+			while c14.length() > 1 and c14[c14.length() - 1] == "0":
+				c14 = c14.substr(0, c14.length() - 1)
+			chiffres = c14
+			n = n2
 	return [chiffres, n]
 
 ## Number.prototype.toString de JavaScript (zéro s'écrit toujours « 0 »).
@@ -2153,7 +2181,7 @@ static func attendre(millisecondes) -> void:
 
 # ─── Les matrices ──────────────────────────────────────────────────────────
 # Une matrice est une liste de lignes de nombres, toutes de même longueur ; le déterminant par Bareiss, l'inverse par
-# Gauss-Jordan, les résultats à virgule arrondis à 15 chiffres sûrs (comme les autres cibles).
+# Gauss-Jordan, les résultats à virgule arrondis à 12 chiffres significatifs (comme les autres cibles).
 
 ## La matrice lue, vérifiée : [lignes, colonnes, nombres rangés ligne par ligne], ou null après l'erreur.
 static func _matrice_lue(mot: String, valeur):
@@ -2196,18 +2224,45 @@ static func _depuis_matrice(lignes: int, colonnes: int, v: PackedFloat64Array) -
 		r.append(ligne_m)
 	return r
 
-## Number(x.toPrecision(15)) : les 15 chiffres sûrs, la moitié arrondie vers le plus grand.
-static func _quinze_chiffres(x: float) -> float:
+const _PUISS10 := [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22]
+
+## Arrondi décimal à 12 chiffres significatifs (nettoyage à 14 chiffres puis moitié en s'éloignant de zéro) ; -0 devient 0.
+static func _douze_chiffres(x: float) -> float:
 	if not is_finite(x) or x == 0.0:
+		return 0.0 if x == 0.0 else x
+	var ax := absf(x)
+	var d: String
+	var n: int
+	if ax >= 1e-10 and ax < 1e15:
+		var exp10 := int(floorf(log(ax) / log(10.0)))
+		var dec := maxi(1, 20 - exp10)
+		var f := ("%." + str(dec) + "f") % ax
+		var point := f.find(".")
+		d = f.replace(".", "")
+		n = point if point >= 0 else f.length()
+		while d.length() > 1 and d[0] == "0":
+			d = d.substr(1)
+			n -= 1
+	else:
+		var c := _chiffres(ax)
+		d = c[0]
+		n = c[1]
+	if d.length() <= 12:
 		return x
-	var c := _chiffres(absf(x))
-	var d: String = c[0]
-	var n: int = c[1]
-	if d.length() <= 15:
-		return x
-	var garde := d.substr(0, 15).to_utf8_buffer()
-	if d.unicode_at(15) >= 53:
-		var i := 14
+	var chiffres := d.to_utf8_buffer()
+	if chiffres.size() > 14 and chiffres[14] >= 53:
+		var i14 := 13
+		while i14 >= 0 and chiffres[i14] == 57:
+			chiffres[i14] = 48
+			i14 -= 1
+		if i14 >= 0:
+			chiffres[i14] += 1
+		else:
+			chiffres.insert(0, 49)
+			n += 1
+	var garde := chiffres.slice(0, 12)
+	if chiffres[12] >= 53:
+		var i := 11
 		while i >= 0 and garde[i] == 57:
 			garde[i] = 48
 			i -= 1
@@ -2215,9 +2270,36 @@ static func _quinze_chiffres(x: float) -> float:
 			garde[i] += 1
 		else:
 			garde.insert(0, 49)
+			garde.resize(12)
 			n += 1
 	var s := garde.get_string_from_utf8()
-	return (("-" if x < 0.0 else "") + s[0] + "." + s.substr(1) + "e" + str(n - 1)).to_float()
+	var k := 12 - n
+	var r: float
+	if k >= 0 and k <= 22:
+		r = float(s.to_int()) / _PUISS10[k]
+	elif k < 0 and -k <= 22:
+		r = float(s.to_int()) * _PUISS10[-k]
+	else:
+		while s.length() > 1 and s[s.length() - 1] == "0":
+			s = s.substr(0, s.length() - 1)
+		var corps := s[0] if s.length() == 1 else (s[0] + "." + s.substr(1))
+		r = (corps + "e" + str(n - 1)).to_float()
+	if r == 0.0:
+		return 0.0
+	return -r if x < 0.0 else r
+
+static func _tous_entiers(v: PackedFloat64Array) -> bool:
+	for x in v:
+		if not is_finite(x) or x != _tronquer(x):
+			return false
+	return true
+
+static func _arrondi_resultat_matrice(x: float, entiers: bool) -> float:
+	if not is_finite(x) or x == 0.0:
+		return 0.0 if x == 0.0 else x
+	if entiers and x == _tronquer(x) and absf(x) <= 9007199254740991.0:
+		return x
+	return _douze_chiffres(x)
 
 static func _s(n: int) -> String:
 	return "s" if n > 1 else ""
@@ -2235,6 +2317,7 @@ static func produit_matrices(a, b):
 	if x[1] != y[0]:
 		erreur("« a fois b » : la première matrice a %d colonne%s, la seconde %d ligne%s ; il en faut autant." % [x[1], _s(x[1]), y[0], _s(y[0])])
 		return null
+	var entiers := _tous_entiers(x[2]) and _tous_entiers(y[2])
 	var r := PackedFloat64Array()
 	r.resize(x[0] * y[1])
 	for i in x[0]:
@@ -2242,7 +2325,7 @@ static func produit_matrices(a, b):
 			var total := 0.0
 			for k in y[0]:
 				total += x[2][i * x[1] + k] * y[2][k * y[1] + j]
-			r[i * y[1] + j] = total
+			r[i * y[1] + j] = _arrondi_resultat_matrice(total, entiers)
 	return _depuis_matrice(x[0], y[1], r)
 
 static func _ajout_matrices(mot: String, a, b, signe: float):
@@ -2295,7 +2378,7 @@ static func _matrice_carree(mot: String, a):
 	return x
 
 ## Le déterminant par la méthode de Bareiss (les nombres sont changés sur place).
-static func _bareiss(n: int, m: PackedFloat64Array) -> float:
+static func _bareiss(n: int, m: PackedFloat64Array, entiers: bool) -> float:
 	var signe := 1.0
 	var precedent := 1.0
 	for k in n - 1:
@@ -2315,14 +2398,14 @@ static func _bareiss(n: int, m: PackedFloat64Array) -> float:
 				m[i * n + j] = (m[i * n + j] * m[k * n + k] - m[i * n + k] * m[k * n + j]) / precedent
 		precedent = m[k * n + k]
 	var d := signe * m[(n - 1) * n + n - 1]
-	return 0.0 if d == 0.0 else _quinze_chiffres(d)
+	return _arrondi_resultat_matrice(d, entiers)
 
 static func determinant(a):
 	var x = _matrice_carree("determinant de", a)
 	if x == null:
 		return null
 	var nombres: PackedFloat64Array = x[2].duplicate()
-	return _bareiss(x[0], nombres)
+	return _bareiss(x[0], nombres, _tous_entiers(x[2]))
 
 static func inverse_matrice(a):
 	var x = _matrice_carree("matrice inverse de", a)
@@ -2330,7 +2413,7 @@ static func inverse_matrice(a):
 		return null
 	var n: int = x[0]
 	var copie_m: PackedFloat64Array = x[2].duplicate()
-	if _bareiss(n, copie_m) == 0.0:
+	if _bareiss(n, copie_m, _tous_entiers(x[2])) == 0.0:
 		erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).")
 		return null
 	var l := 2 * n
@@ -2382,7 +2465,7 @@ static func inverse_matrice(a):
 		for j in n:
 			var idx := i * n + j
 			var ref := minf(ml, max_colonne[j])
-			r[idx] = 0.0 if absf(r[idx]) <= ref * 1e-13 else _quinze_chiffres(r[idx])
+			r[idx] = 0.0 if absf(r[idx]) <= ref * 1e-13 else _douze_chiffres(r[idx])
 	return _depuis_matrice(n, n, r)
 
 static func identite(taille):
@@ -2406,10 +2489,15 @@ static func produit_scalaire(u, v):
 	if x.size() != y.size():
 		erreur("« produit scalaire de … et … » : les deux listes ont autant de nombres ; ici %d et %d." % [x.size(), y.size()])
 		return null
+	var entiers := true
 	var total := 0.0
 	for i in x.size():
-		total += _nombre_lu("produit scalaire de", x[i]) * _nombre_lu("produit scalaire de", y[i])
-	return total
+		var xi := _nombre_lu("produit scalaire de", x[i])
+		var yi := _nombre_lu("produit scalaire de", y[i])
+		if entiers and (xi != _tronquer(xi) or yi != _tronquer(yi)):
+			entiers = false
+		total += xi * yi
+	return _arrondi_resultat_matrice(total, entiers)
 
 static func element_matrice(a, ligne_m, colonne):
 	var x = _matrice_lue("element … , … de", a)

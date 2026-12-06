@@ -3535,6 +3535,8 @@ sinon, l'erreur arrive à l'exécution et dit pourquoi.
 | `element 1, 2 de m` | la ligne 1, colonne 2 |
 | `produit scalaire de u et v` | la somme des produits deux à deux de deux listes de nombres |
 
+Les résultats à virgule des matrices (produit, produit scalaire, déterminant et inverse) sont arrondis à 12 chiffres significatifs, identiques sur toutes les cibles ; les résultats entiers restent exacts.
+
 ### Le calcul sur la carte graphique
 
 La carte graphique fait des milliers de calculs en même temps. `sur la carte graphique`

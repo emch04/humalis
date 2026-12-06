@@ -727,9 +727,75 @@ ${DECIMAUX_OCTETS_CS}
         }
         return m.ToArray();
     }
-    /// <summary>Un nombre calculé à virgule : ses 15 chiffres sûrs.</summary>
-    static double QuinzeChiffres(double x) => double.Parse(x.ToString("G15", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-    /// <summary>Un résultat calculé à virgule : les 15 chiffres sûrs, et 0 pour ce qui n'est qu'une erreur d'arrondi (seuil local par ligne et colonne).</summary>
+    static readonly double[] PuissancesDix = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22 };
+    /// <summary>Arrondi exact en rationnel binaire à 14 puis 12 chiffres significatifs (moitié en s'éloignant de zéro).</summary>
+    static double DouzeChiffresExact(double x)
+    {
+        if (!double.IsFinite(x) || x == 0) return x == 0 ? 0 : x;
+        var ax = Math.Abs(x);
+        var bits = BitConverter.DoubleToInt64Bits(ax);
+        var expBits = (int)((bits >> 52) & 0x7FFL);
+        var mantisse = bits & 0xFFFFFFFFFFFFFL;
+        int exp2;
+        if (expBits == 0) { exp2 = -1074; }
+        else { mantisse |= 1L << 52; exp2 = expBits - 1075; }
+        var exp10 = (int)Math.Floor(Math.Log10(ax));
+        var k = 13 - exp10;
+        BigInteger num = mantisse;
+        BigInteger den = BigInteger.One;
+        if (exp2 >= 0) num <<= exp2; else den <<= -exp2;
+        if (k >= 0) num *= BigInteger.Pow(10, k); else den *= BigInteger.Pow(10, -k);
+        var limiteHaut14 = BigInteger.Pow(10, 14);
+        var limiteBas14 = BigInteger.Pow(10, 13);
+        while (num >= limiteHaut14 * den) { den *= 10; k--; }
+        while (num < limiteBas14 * den) { num *= 10; k++; }
+        var q14 = BigInteger.DivRem(num, den, out var rem14);
+        if (rem14 * 2 >= den) q14 += 1;
+        if (q14 >= limiteHaut14) { q14 /= 10; k--; }
+        var q12 = BigInteger.DivRem(q14, 100, out var rem12);
+        k -= 2;
+        if (rem12 >= 50) q12 += 1;
+        var limiteHaut12 = BigInteger.Pow(10, 12);
+        if (q12 >= limiteHaut12) { q12 /= 10; k--; }
+        var s = q12.ToString(CultureInfo.InvariantCulture);
+        var e = s.Length - 1 - k;
+        var texte = (x < 0 ? "-" : "") + s[0] + (s.Length > 1 ? "." + s[1..] : "") + "e" + e.ToString(CultureInfo.InvariantCulture);
+        var r = double.Parse(texte, CultureInfo.InvariantCulture);
+        return r == 0 ? 0 : r;
+    }
+    /// <summary>Un nombre calculé à virgule : 12 chiffres significatifs (moitié en s'éloignant de zéro) ; -0 devient 0.</summary>
+    static double DouzeChiffres(double x)
+    {
+        if (!double.IsFinite(x) || x == 0) return x == 0 ? 0 : x;
+        var ax = Math.Abs(x);
+        var exp10 = (int)Math.Floor(Math.Log10(ax));
+        var k = 11 - exp10;
+        if (k < -22 || k > 22) return DouzeChiffresExact(x);
+        double r;
+        if (k >= 0)
+        {
+            var p = PuissancesDix[k];
+            var y = ax * p;
+            if (Math.Abs(y - Math.Floor(y) - 0.5) < 6e-3 || y >= 1e12 - 1.0) return DouzeChiffresExact(x);
+            r = Math.Round(y, MidpointRounding.AwayFromZero) / p;
+        }
+        else
+        {
+            var p = PuissancesDix[-k];
+            var y = ax / p;
+            if (Math.Abs(y - Math.Floor(y) - 0.5) < 6e-3 || y >= 1e12 - 1.0) return DouzeChiffresExact(x);
+            r = Math.Round(y, MidpointRounding.AwayFromZero) * p;
+        }
+        return r == 0 ? 0 : (x < 0 ? -r : r);
+    }
+    static bool MatriceEntiere(double[][] m) => m.All(l => l.All(x => double.IsFinite(x) && x == Math.Truncate(x)));
+    static double ArrondiResultatMatrice(double x, bool entiers)
+    {
+        if (!double.IsFinite(x) || x == 0) return x == 0 ? 0 : x;
+        if (entiers && x == Math.Truncate(x) && Math.Abs(x) <= 9007199254740991.0) return x;
+        return DouzeChiffres(x);
+    }
+    /// <summary>Un résultat calculé à virgule : 12 chiffres significatifs, et 0 pour ce qui n'est qu'une erreur d'arrondi (seuil local par ligne et colonne).</summary>
     static double[][] ArrondiMatrice(double[][] m)
     {
         var nbLignes = m.Length;
@@ -745,7 +811,7 @@ ${DECIMAUX_OCTETS_CS}
                 if (ax > maxColonne[j]) maxColonne[j] = ax;
             }
         }
-        return m.Select((l, i) => l.Select((x, j) => Math.Abs(x) <= Math.Min(maxLigne[i], maxColonne[j]) * 1e-13 ? 0 : QuinzeChiffres(x)).ToArray()).ToArray();
+        return m.Select((l, i) => l.Select((x, j) => Math.Abs(x) <= Math.Min(maxLigne[i], maxColonne[j]) * 1e-13 ? 0 : DouzeChiffres(x)).ToArray()).ToArray();
     }
     /// <summary>« matrice [[1, 2], [3, 4]] ».</summary>
     public static Liste Matrice(object? v) => EnMatrice(MatriceLue("matrice", v));
@@ -760,7 +826,8 @@ ${DECIMAUX_OCTETS_CS}
             var lignes = Pluriel(y.Length, "ligne");
             throw new ArgumentException($"« a fois b » : la première matrice a {colonnes}, la seconde {lignes} ; il en faut autant.");
         }
-        return EnMatrice(x.Select(ligne => Enumerable.Range(0, y[0].Length).Select(j => Enumerable.Range(0, y.Length).Sum(k => ligne[k] * y[k][j])).ToArray()).ToArray());
+        var entiers = MatriceEntiere(x) && MatriceEntiere(y);
+        return EnMatrice(x.Select(ligne => Enumerable.Range(0, y[0].Length).Select(j => ArrondiResultatMatrice(Enumerable.Range(0, y.Length).Sum(k => ligne[k] * y[k][j]), entiers)).ToArray()).ToArray());
     }
     static Liste AjoutMatrices(string mot, object? a, object? b, double signe)
     {
@@ -804,6 +871,7 @@ ${DECIMAUX_OCTETS_CS}
     /// <summary>Le déterminant, par la méthode de Bareiss : exact quand les nombres sont entiers.</summary>
     static double DeterminantDe(double[][] carree)
     {
+        var entiers = MatriceEntiere(carree);
         var m = carree.Select(l => (double[])l.Clone()).ToArray();
         var n = m.Length;
         double signe = 1, precedent = 1;
@@ -822,7 +890,7 @@ ${DECIMAUX_OCTETS_CS}
             precedent = m[k][k];
         }
         var d = signe * m[n - 1][n - 1];
-        return d == 0 ? 0 : QuinzeChiffres(d);
+        return ArrondiResultatMatrice(d, entiers);
     }
     /// <summary>« determinant de a ».</summary>
     public static double Determinant(object? a) => DeterminantDe(MatriceCarree("determinant de", a));
@@ -863,7 +931,8 @@ ${DECIMAUX_OCTETS_CS}
         var x = CollectionLue("produit scalaire de", u).Select(N).ToArray();
         var y = CollectionLue("produit scalaire de … et", v).Select(N).ToArray();
         if (x.Length != y.Length) throw new ArgumentException($"« produit scalaire de … et … » : les deux listes ont autant de nombres ; ici {x.Length} et {y.Length}.");
-        return x.Select((e, i) => e * y[i]).Sum();
+        var entiers = x.All(e => double.IsFinite(e) && e == Math.Truncate(e)) && y.All(e => double.IsFinite(e) && e == Math.Truncate(e));
+        return ArrondiResultatMatrice(x.Select((e, i) => e * y[i]).Sum(), entiers);
     }
     /// <summary>« element 1, 2 de a » : la ligne 1, la colonne 2.</summary>
     public static double ElementMatrice(object? a, object? ligne, object? colonne)

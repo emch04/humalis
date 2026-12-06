@@ -58,27 +58,88 @@ private func normeInfMatriceHumalis(_ plat: [Double], _ n: Int) -> Double {
     return maxLigne
 }
 
-private func quinzeChiffresExactHumalis(_ x: Double) -> Double {
-    if !x.isFinite || x == 0 { return x == 0 ? 0 : x }
-    return Double(String(format: "%.15g", x)) ?? x
-}
+private let puissancesDixHumalis: [Double] = [
+    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11,
+    1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
+]
 
-private func quinzeChiffresRapideHumalis(_ x: Double) -> Double {
+/** Arrondi décimal à 12 chiffres significatifs (nettoyage à 14 chiffres puis moitié en s'éloignant de zéro). */
+private func douzeChiffresExactHumalis(_ x: Double) -> Double {
     if !x.isFinite || x == 0 { return x == 0 ? 0 : x }
-    let ax = abs(x)
-    if ax < 1e-280 || ax > 1e280 { return quinzeChiffresExactHumalis(x) }
-    let exp10 = Int(floor(log10(ax)))
-    var echelle = pow(10.0, Double(14 - exp10))
-    var arr = (x * echelle).rounded()
-    if abs(arr) >= 1e15 {
-        echelle *= 0.1
-        arr = (x * echelle).rounded()
+    let t = String(format: "%.30e", abs(x))
+    guard let idxE = t.firstIndex(of: "e") else { return x }
+    var chiffres: [UInt8] = []
+    chiffres.reserveCapacity(32)
+    for b in t[..<idxE].utf8 where b >= 48 && b <= 57 { chiffres.append(b) }
+    var exposant = Int(t[t.index(after: idxE)...]) ?? 0
+    if chiffres.count <= 12 { return x }
+    if chiffres.count > 14 && chiffres[14] >= 53 {
+        var i = 13
+        while i >= 0 && chiffres[i] == 57 {
+            chiffres[i] = 48
+            i -= 1
+        }
+        if i >= 0 {
+            chiffres[i] += 1
+        } else {
+            chiffres.insert(49, at: 0)
+            exposant += 1
+        }
     }
-    let r = arr / echelle
+    var garde = Array(chiffres[0..<12])
+    if chiffres[12] >= 53 {
+        var i = 11
+        while i >= 0 && garde[i] == 57 {
+            garde[i] = 48
+            i -= 1
+        }
+        if i >= 0 {
+            garde[i] += 1
+        } else {
+            garde.insert(49, at: 0)
+            garde.removeLast()
+            exposant += 1
+        }
+    }
+    let mantisse = String(decoding: garde, as: UTF8.self)
+    let signe = x < 0 ? "-" : ""
+    let s = "\(signe)\(mantisse.prefix(1)).\(mantisse.dropFirst())e\(exposant)"
+    let r = Double(s) ?? x
     return r == 0 ? 0 : r
 }
 
-/** Arrondit les résultats de l'inverse à plat (même règle que JavaScript : 0 sous min(maxLigne, maxColonne) * 1e-13, puis 15 chiffres sûrs). */
+private func douzeChiffresRapideHumalis(_ x: Double) -> Double {
+    if !x.isFinite || x == 0 { return x == 0 ? 0 : x }
+    let ax = abs(x)
+    let exp10 = Int(floor(log10(ax)))
+    let k = 11 - exp10
+    if k < -22 || k > 22 { return douzeChiffresExactHumalis(x) }
+    let r: Double
+    if k >= 0 {
+        let p = puissancesDixHumalis[k]
+        let y = ax * p
+        if abs(y - floor(y) - 0.5) < 6e-3 || y >= 1e12 - 1.0 { return douzeChiffresExactHumalis(x) }
+        r = y.rounded() / p
+    } else {
+        let p = puissancesDixHumalis[-k]
+        let y = ax / p
+        if abs(y - floor(y) - 0.5) < 6e-3 || y >= 1e12 - 1.0 { return douzeChiffresExactHumalis(x) }
+        r = y.rounded() * p
+    }
+    return r == 0 ? 0 : (x < 0 ? -r : r)
+}
+
+private func tousEntiersHumalis(_ v: [Double]) -> Bool {
+    v.allSatisfy { $0 == trunc($0) }
+}
+
+private func arrondiResultatMatriceHumalis(_ x: Double, _ entiers: Bool, _ rapide: Bool) -> Double {
+    if !x.isFinite || x == 0 { return x == 0 ? 0 : x }
+    if entiers && x == trunc(x) && abs(x) <= 9007199254740991.0 { return x }
+    return rapide ? douzeChiffresRapideHumalis(x) : douzeChiffresExactHumalis(x)
+}
+
+/** Arrondit les résultats de l'inverse à plat (même règle que JavaScript : 0 sous min(maxLigne, maxColonne) * 1e-13, puis 12 chiffres significatifs). */
 private func arrondiPlatHumalis(_ plat: inout [Double], _ n: Int) {
     let total = plat.count
     var maxLigne = [Double](repeating: 0, count: n)
@@ -100,7 +161,7 @@ private func arrondiPlatHumalis(_ plat: inout [Double], _ n: Int) {
             for j in 0..<n {
                 let v = plat[base + j]
                 let ref = ml < maxColonne[j] ? ml : maxColonne[j]
-                plat[base + j] = abs(v) <= ref * 1e-13 ? 0 : quinzeChiffresExactHumalis(v)
+                plat[base + j] = abs(v) <= ref * 1e-13 ? 0 : douzeChiffresExactHumalis(v)
             }
         }
     } else {
@@ -110,14 +171,14 @@ private func arrondiPlatHumalis(_ plat: inout [Double], _ n: Int) {
             for j in 0..<n {
                 let v = plat[base + j]
                 let ref = ml < maxColonne[j] ? ml : maxColonne[j]
-                plat[base + j] = abs(v) <= ref * 1e-13 ? 0 : quinzeChiffresRapideHumalis(v)
+                plat[base + j] = abs(v) <= ref * 1e-13 ? 0 : douzeChiffresRapideHumalis(v)
             }
         }
     }
 }
 
 /** Déterminant par la méthode de Bareiss (exacte sur les petites matrices entières, identique à JavaScript). */
-private func bareissHumalis(_ a: [[Double]]) -> Double {
+private func bareissHumalis(_ a: [[Double]], _ entiers: Bool) -> Double {
     var m = a
     let n = m.count
     var signe = 1.0
@@ -134,13 +195,14 @@ private func bareissHumalis(_ a: [[Double]]) -> Double {
         precedent = m[k][k]
     }
     let d = signe * m[n - 1][n - 1]
-    return d == 0 ? 0 : quinzeChiffresExactHumalis(d)
+    return arrondiResultatMatriceHumalis(d, entiers, false)
 }
 
 /** Ancien chemin exact (Bareiss + Gauss-Jordan + arrondi) pour les cas rares mal équilibrés ou singuliers ; nil si non inversible. */
 private func inverseClassiqueHumalis(_ x: [[Double]], _ pivotNulLu: Bool) -> [[Double]]? {
     let n = x.count
-    let det = bareissHumalis(x)
+    let entiers = x.allSatisfy { $0.allSatisfy { $0 == trunc($0) } }
+    let det = bareissHumalis(x, entiers)
     if det == 0 || (pivotNulLu && !det.isFinite) { return nil }
     var m = (0..<n).map { i in x[i] + (0..<n).map { j in i == j ? 1.0 : 0.0 } }
     for k in 0..<n {
@@ -161,7 +223,7 @@ private func inverseClassiqueHumalis(_ x: [[Double]], _ pivotNulLu: Bool) -> [[D
 }
 
 /** Produit des pivots diagonaux d'une factorisation LU sans débordement ni perte de précision intermédiaire. */
-private func produitDiagonaleLuHumalis(_ u: [Double], _ n: Int, _ signe: Double) -> Double {
+private func produitDiagonaleLuHumalis(_ u: [Double], _ n: Int, _ signe: Double, _ entiers: Bool) -> Double {
     var mantisse = signe
     var exposant = 0
     for i in 0..<n {
@@ -175,7 +237,7 @@ private func produitDiagonaleLuHumalis(_ u: [Double], _ n: Int, _ signe: Double)
         mantisse = Double(sign: prod.sign, exponent: 0, significand: prod.significand)
     }
     let res = scalbn(mantisse, exposant)
-    return res == 0 ? 0 : quinzeChiffresExactHumalis(res)
+    return arrondiResultatMatriceHumalis(res, entiers, false)
 }
 
 /** Repli Swift pur : factorisation LU sur place avec pivotage partiel. */
@@ -245,6 +307,7 @@ func produitMatricesHumalis(_ a: [[Double]], _ b: [[Double]]) -> [[Double]] {
     }
     let platA = aplatirMatriceHumalis(x)
     let platB = aplatirMatriceHumalis(y)
+    let entiers = tousEntiersHumalis(platA) && tousEntiersHumalis(platB)
     var platC = [Double](repeating: 0, count: m * n)
     #if canImport(Accelerate)
     cblas_dgemm(
@@ -265,6 +328,10 @@ func produitMatricesHumalis(_ a: [[Double]], _ b: [[Double]]) -> [[Double]] {
         }
     }
     #endif
+    let rapide = platC.count > 256
+    for i in 0..<platC.count {
+        platC[i] = arrondiResultatMatriceHumalis(platC[i], entiers, rapide)
+    }
     return reconstruireMatriceHumalis(platC, m, n)
 }
 
@@ -310,9 +377,10 @@ func matriceCarreeHumalis(_ mot: String, _ a: [[Double]]) -> [[Double]] {
 func determinantHumalis(_ a: [[Double]]) -> Double {
     let x = matriceCarreeHumalis("determinant de", a)
     let n = x.count
-    if n == 1 { return x[0][0] == 0 ? 0 : quinzeChiffresExactHumalis(x[0][0]) }
+    let entiers = x.allSatisfy { $0.allSatisfy { $0 == trunc($0) } }
+    if n == 1 { return arrondiResultatMatriceHumalis(x[0][0], entiers, false) }
     if n <= 12 {
-        let d = bareissHumalis(x)
+        let d = bareissHumalis(x, entiers)
         if d.isFinite { return d }
     }
     var plat = aplatirMatriceHumalis(x)
@@ -324,11 +392,11 @@ func determinantHumalis(_ a: [[Double]]) -> Double {
     if info > 0 { return 0 }
     var signe = 1.0
     for i in 0..<n where ipiv[i] != __LAPACK_int(i + 1) { signe = -signe }
-    return produitDiagonaleLuHumalis(plat, n, signe)
+    return produitDiagonaleLuHumalis(plat, n, signe, entiers)
     #else
     let lu = luRepliHumalis(&plat, n)
     if !lu.ok { return 0 }
-    return produitDiagonaleLuHumalis(plat, n, lu.signe)
+    return produitDiagonaleLuHumalis(plat, n, lu.signe, entiers)
     #endif
 }
 
@@ -338,7 +406,7 @@ func inverseMatriceHumalis(_ a: [[Double]]) -> [[Double]] {
     let n = x.count
     if n == 1 {
         guard x[0][0] != 0 else { fatalError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).") }
-        return [[quinzeChiffresExactHumalis(1.0 / x[0][0])]]
+        return [[douzeChiffresExactHumalis(1.0 / x[0][0])]]
     }
     var plat = aplatirMatriceHumalis(x)
     var anorm = normeInfMatriceHumalis(plat, n)
@@ -426,12 +494,13 @@ func produitScalaireHumalis(_ u: [Double], _ v: [Double]) -> Double {
     for x in u where !x.isFinite { fatalError("« produit scalaire de » calcule avec un nombre ; cette valeur n'en est pas un.") }
     for x in v where !x.isFinite { fatalError("« produit scalaire de … et » calcule avec un nombre ; cette valeur n'en est pas un.") }
     if u.isEmpty { return 0 }
+    let entiers = tousEntiersHumalis(u) && tousEntiersHumalis(v)
     #if canImport(Accelerate)
     var resultat = 0.0
     vDSP_dotprD(u, 1, v, 1, &resultat, vDSP_Length(u.count))
-    return resultat
+    return arrondiResultatMatriceHumalis(resultat, entiers, false)
     #else
-    return zip(u, v).reduce(0.0) { $0 + $1.0 * $1.1 }
+    return arrondiResultatMatriceHumalis(zip(u, v).reduce(0.0) { $0 + $1.0 * $1.1 }, entiers, false)
     #endif
 }
 

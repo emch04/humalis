@@ -674,7 +674,22 @@ private fun matriceLueHumalis(mot: String, v: Any?): List<List<Double>> {
     if (m.any { it.size != m[0].size }) throw IllegalArgumentException("« $mot » : chaque ligne d'une matrice a autant de nombres ; ici #{m.joinToString(", ") { it.size.toString() }}.")
     return m
 }
-/** Un résultat calculé à virgule : les 15 chiffres sûrs d'un nombre, et 0 pour ce qui n'est qu'une erreur d'arrondi (seuil local par ligne et colonne). */
+/** Un résultat calculé à virgule : 12 chiffres significatifs (nettoyage décimal à 14 chiffres puis moitié en s'éloignant de zéro) ; -0 devient 0. */
+private fun douzeChiffresHumalis(x: Double): Double {
+    if (!x.isFinite() || x == 0.0) return if (x == 0.0) 0.0 else x
+    val r = java.math.BigDecimal(x)
+        .round(java.math.MathContext(14, java.math.RoundingMode.HALF_UP))
+        .round(java.math.MathContext(12, java.math.RoundingMode.HALF_UP))
+        .toDouble()
+    return if (r == 0.0) 0.0 else r
+}
+private fun matriceEntiereHumalis(m: List<List<Double>>): Boolean = m.all { ligne -> ligne.all { it.isFinite() && it == Math.floor(it) } }
+private fun arrondiResultatMatriceHumalis(x: Double, entiers: Boolean): Double {
+    if (!x.isFinite() || x == 0.0) return if (x == 0.0) 0.0 else x
+    if (entiers && x == Math.floor(x) && Math.abs(x) <= 9007199254740991.0) return x
+    return douzeChiffresHumalis(x)
+}
+/** Un résultat calculé à virgule : 12 chiffres significatifs, et 0 pour ce qui n'est qu'une erreur d'arrondi (seuil local par ligne et colonne). */
 private fun arrondiMatriceHumalis(m: List<List<Double>>): List<List<Double>> {
     val nbLignes = m.size
     val nbColonnes = m[0].size
@@ -691,7 +706,7 @@ private fun arrondiMatriceHumalis(m: List<List<Double>>): List<List<Double>> {
     return m.mapIndexed { i, ligne ->
         ligne.mapIndexed { j, x ->
             if (Math.abs(x) <= minOf(maxLigne[i], maxColonne[j]) * 1e-13) 0.0
-            else java.math.BigDecimal(x).round(java.math.MathContext(15)).toDouble()
+            else douzeChiffresHumalis(x)
         }
     }
 }
@@ -702,7 +717,8 @@ fun produitMatricesHumalis(a: Any?, b: Any?): List<List<Double>> {
     val x = matriceLueHumalis("fois", a)
     val y = matriceLueHumalis("fois", b)
     if (x[0].size != y.size) throw IllegalArgumentException("« a fois b » : la première matrice a #{plurielHumalis(x[0].size, "colonne")}, la seconde #{plurielHumalis(y.size, "ligne")} ; il en faut autant.")
-    return x.map { ligne -> (0 until y[0].size).map { j -> (0 until y.size).sumOf { k -> ligne[k] * y[k][j] } } }
+    val entiers = matriceEntiereHumalis(x) && matriceEntiereHumalis(y)
+    return x.map { ligne -> (0 until y[0].size).map { j -> arrondiResultatMatriceHumalis((0 until y.size).sumOf { k -> ligne[k] * y[k][j] }, entiers) } }
 }
 private fun ajoutMatricesHumalis(mot: String, a: Any?, b: Any?, signe: Double): List<List<Double>> {
     val x = matriceLueHumalis(mot, a)
@@ -732,6 +748,7 @@ private fun matriceCarreeHumalis(mot: String, a: Any?): List<List<Double>> {
 /** « determinant de a » : par la méthode de Bareiss, exacte quand les nombres sont entiers. */
 fun determinantHumalis(a: Any?): Double {
     val m = matriceCarreeHumalis("determinant de", a).map { it.toMutableList() }.toMutableList()
+    val entiers = matriceEntiereHumalis(m)
     val n = m.size
     var signe = 1.0
     var precedent = 1.0
@@ -745,7 +762,7 @@ fun determinantHumalis(a: Any?): Double {
         precedent = m[k][k]
     }
     val d = signe * m[n - 1][n - 1]
-    return if (d == 0.0) 0.0 else java.math.BigDecimal(d).round(java.math.MathContext(15)).toDouble()
+    return arrondiResultatMatriceHumalis(d, entiers)
 }
 /** « matrice inverse de a » : par l'élimination de Gauss-Jordan ; une erreur si la matrice n'a pas d'inverse. */
 fun inverseMatriceHumalis(a: Any?): List<List<Double>> {
@@ -778,7 +795,8 @@ fun produitScalaireHumalis(u: Any?, v: Any?): Double {
     val x = collectionLueHumalis("produit scalaire de", u).map { nombre(it) }
     val y = collectionLueHumalis("produit scalaire de … et", v).map { nombre(it) }
     if (x.size != y.size) throw IllegalArgumentException("« produit scalaire de … et … » : les deux listes ont autant de nombres ; ici #{x.size} et #{y.size}.")
-    return x.indices.sumOf { x[it] * y[it] }
+    val entiers = x.all { it.isFinite() && it == Math.floor(it) } && y.all { it.isFinite() && it == Math.floor(it) }
+    return arrondiResultatMatriceHumalis(x.indices.sumOf { x[it] * y[it] }, entiers)
 }
 /** « element 1, 2 de a » : la ligne 1, la colonne 2. */
 fun elementMatriceHumalis(a: Any?, ligne: Any?, colonne: Any?): Double {
