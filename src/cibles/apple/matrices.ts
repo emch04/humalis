@@ -78,30 +78,70 @@ private func quinzeChiffresRapideHumalis(_ x: Double) -> Double {
     return r == 0 ? 0 : r
 }
 
-/** Arrondit les résultats de l'inverse à plat ; sur une matrice très mal conditionnée, préserve les petites entrées légitimes. */
-private func arrondiPlatHumalis(_ plat: inout [Double], _ rcond: Double) {
+/** Arrondit les résultats de l'inverse à plat (même règle que JavaScript : 0 sous plusGrand * 1e-13, puis 15 chiffres sûrs). */
+private func arrondiPlatHumalis(_ plat: inout [Double]) {
     let total = plat.count
-    let nettoyerBruit = rcond > 1e-4
-    var seuil = 0.0
-    if nettoyerBruit {
-        var plusGrand = 0.0
-        for v in plat {
-            let ax = abs(v)
-            if ax > plusGrand { plusGrand = ax }
-        }
-        seuil = plusGrand * 1e-13
+    var plusGrand = 0.0
+    for v in plat {
+        let ax = abs(v)
+        if ax > plusGrand { plusGrand = ax }
     }
+    let seuil = plusGrand * 1e-13
     if total <= 256 {
         for i in 0..<total {
             let v = plat[i]
-            plat[i] = (nettoyerBruit && abs(v) <= seuil) ? 0 : quinzeChiffresExactHumalis(v)
+            plat[i] = abs(v) <= seuil ? 0 : quinzeChiffresExactHumalis(v)
         }
     } else {
         for i in 0..<total {
             let v = plat[i]
-            plat[i] = (nettoyerBruit && abs(v) <= seuil) ? 0 : quinzeChiffresRapideHumalis(v)
+            plat[i] = abs(v) <= seuil ? 0 : quinzeChiffresRapideHumalis(v)
         }
     }
+}
+
+/** Déterminant par la méthode de Bareiss (exacte sur les petites matrices entières, identique à JavaScript). */
+private func bareissHumalis(_ a: [[Double]]) -> Double {
+    var m = a
+    let n = m.count
+    var signe = 1.0
+    var precedent = 1.0
+    for k in 0..<(n - 1) {
+        if m[k][k] == 0 {
+            guard let r = ((k + 1)..<n).first(where: { m[$0][k] != 0 }) else { return 0 }
+            m.swapAt(k, r)
+            signe = -signe
+        }
+        for i in (k + 1)..<n {
+            for j in (k + 1)..<n { m[i][j] = (m[i][j] * m[k][k] - m[i][k] * m[k][j]) / precedent }
+        }
+        precedent = m[k][k]
+    }
+    let d = signe * m[n - 1][n - 1]
+    return d == 0 ? 0 : quinzeChiffresExactHumalis(d)
+}
+
+/** Ancien chemin exact (Bareiss + Gauss-Jordan + arrondi) pour les cas rares mal équilibrés ou singuliers ; nil si non inversible. */
+private func inverseClassiqueHumalis(_ x: [[Double]], _ pivotNulLu: Bool) -> [[Double]]? {
+    let n = x.count
+    let det = bareissHumalis(x)
+    if det == 0 || (pivotNulLu && !det.isFinite) { return nil }
+    var m = (0..<n).map { i in x[i] + (0..<n).map { j in i == j ? 1.0 : 0.0 } }
+    for k in 0..<n {
+        let pivot = (k..<n).max(by: { abs(m[$0][k]) < abs(m[$1][k]) }) ?? k
+        m.swapAt(k, pivot)
+        let p = m[k][k]
+        if p == 0 { return nil }
+        m[k] = m[k].map { $0 / p }
+        for i in 0..<n where i != k && m[i][k] != 0 {
+            let f = m[i][k]
+            m[i] = (0..<(2 * n)).map { j in m[i][j] - f * m[k][j] }
+        }
+    }
+    var plat = [Double](repeating: 0, count: n * n)
+    for i in 0..<n { for j in 0..<n { plat[i * n + j] = m[i][n + j] } }
+    arrondiPlatHumalis(&plat)
+    return reconstruireMatriceHumalis(plat, n, n)
 }
 
 /** Produit des pivots diagonaux d'une factorisation LU sans débordement ni perte de précision intermédiaire. */
@@ -250,11 +290,15 @@ func matriceCarreeHumalis(_ mot: String, _ a: [[Double]]) -> [[Double]] {
     return x
 }
 
-/** « determinant de a » : factorisation LU (LAPACK dgetrf_ via Accelerate). */
+/** « determinant de a » : Bareiss pour les petites matrices (exact sur entiers), LAPACK dgetrf_ au-delà. */
 func determinantHumalis(_ a: [[Double]]) -> Double {
     let x = matriceCarreeHumalis("determinant de", a)
     let n = x.count
     if n == 1 { return x[0][0] == 0 ? 0 : quinzeChiffresExactHumalis(x[0][0]) }
+    if n <= 12 {
+        let d = bareissHumalis(x)
+        if d.isFinite { return d }
+    }
     var plat = aplatirMatriceHumalis(x)
     #if canImport(Accelerate)
     var nn = __LAPACK_int(n)
@@ -272,7 +316,7 @@ func determinantHumalis(_ a: [[Double]]) -> Double {
     #endif
 }
 
-/** « matrice inverse de a » : factorisation LU et inversion (LAPACK dgetrf_ / dgecon_ / dgetri_ via Accelerate). */
+/** « matrice inverse de a » : LAPACK dgetrf_ / dgecon_ / dgetri_ via Accelerate, avec repli exact sur Bareiss/Gauss-Jordan pour les cas rares. */
 func inverseMatriceHumalis(_ a: [[Double]]) -> [[Double]] {
     let x = matriceCarreeHumalis("matrice inverse de", a)
     let n = x.count
@@ -288,29 +332,43 @@ func inverseMatriceHumalis(_ a: [[Double]]) -> [[Double]] {
     var ipiv = [__LAPACK_int](repeating: 0, count: n)
     var info: __LAPACK_int = 0
     dgetrf_(&nn, &nn, &plat, &nn, &ipiv, &info)
-    guard info == 0 else { fatalError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).") }
-    var norme: CChar = CChar(UInt8(ascii: "1"))
-    var rcond = 0.0
-    var workCon = [Double](repeating: 0, count: 4 * n)
-    var iwork = [__LAPACK_int](repeating: 0, count: n)
-    var infoCon: __LAPACK_int = 0
-    dgecon_(&norme, &nn, &plat, &nn, &anorm, &rcond, &workCon, &iwork, &infoCon)
-    guard infoCon == 0, rcond.isFinite, rcond >= 1e-15 else {
+    if info == 0 {
+        var norme: CChar = CChar(UInt8(ascii: "1"))
+        var rcond = 0.0
+        var workCon = [Double](repeating: 0, count: 4 * n)
+        var iwork = [__LAPACK_int](repeating: 0, count: n)
+        var infoCon: __LAPACK_int = 0
+        dgecon_(&norme, &nn, &plat, &nn, &anorm, &rcond, &workCon, &iwork, &infoCon)
+        if infoCon == 0, rcond.isFinite, rcond >= 1e-15 {
+            var lwork: __LAPACK_int = -1
+            var workOpt = 0.0
+            dgetri_(&nn, &plat, &nn, &ipiv, &workOpt, &lwork, &info)
+            lwork = (info == 0 && workOpt >= Double(n)) ? __LAPACK_int(workOpt) : nn
+            var work = [Double](repeating: 0, count: Int(lwork))
+            dgetri_(&nn, &plat, &nn, &ipiv, &work, &lwork, &info)
+            if info == 0 {
+                arrondiPlatHumalis(&plat)
+                return reconstruireMatriceHumalis(plat, n, n)
+            }
+        }
+    }
+    guard let classique = inverseClassiqueHumalis(x, info > 0) else {
         fatalError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).")
     }
-    var lwork: __LAPACK_int = -1
-    var workOpt = 0.0
-    dgetri_(&nn, &plat, &nn, &ipiv, &workOpt, &lwork, &info)
-    lwork = (info == 0 && workOpt >= Double(n)) ? __LAPACK_int(workOpt) : nn
-    var work = [Double](repeating: 0, count: Int(lwork))
-    dgetri_(&nn, &plat, &nn, &ipiv, &work, &lwork, &info)
-    guard info == 0 else { fatalError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).") }
-    arrondiPlatHumalis(&plat, rcond)
-    return reconstruireMatriceHumalis(plat, n, n)
+    return classique
     #else
+    if n <= 16 {
+        guard let classique = inverseClassiqueHumalis(x, false) else {
+            fatalError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).")
+        }
+        return classique
+    }
     let lu = luRepliHumalis(&plat, n)
     guard lu.ok, lu.maxPivot > 0, lu.minPivot / lu.maxPivot >= 1e-15 else {
-        fatalError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).")
+        guard let classique = inverseClassiqueHumalis(x, !lu.ok) else {
+            fatalError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).")
+        }
+        return classique
     }
     var res = [Double](repeating: 0, count: n * n)
     var col = [Double](repeating: 0, count: n)
@@ -330,7 +388,7 @@ func inverseMatriceHumalis(_ a: [[Double]]) -> [[Double]] {
             res[i * n + j] = col[i]
         }
     }
-    arrondiPlatHumalis(&res, lu.minPivot / lu.maxPivot)
+    arrondiPlatHumalis(&res)
     return reconstruireMatriceHumalis(res, n, n)
     #endif
 }

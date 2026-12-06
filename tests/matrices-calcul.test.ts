@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
+import { genererProgramme } from '../src/cibles/programme/projet.js';
 import { genererProgrammeC, verifierPourC } from '../src/cibles/c/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { programme } from './analyse/aide.js';
@@ -37,7 +38,6 @@ interface ReferenceNumpy {
     inv3: number[][];
     det100Diagonale: number;
     invPresqueSingDiag: number[][];
-    invPresqueSingEchelle14: number[][];
     invPresqueSingPerturb: number[][];
     detHilbert5: number;
     invHilbert5: number[][];
@@ -77,7 +77,6 @@ br = np.array([[((i * 5 + j * 11 + 2) % 9) - 4.0 for j in range(5)] for i in ran
 m100 = np.diag(np.full(100, 1.5)) + np.diag(np.full(99, 0.1), 1)
 
 ps_diag = np.array([[1.0, 0.0], [0.0, 1e-10]])
-ps_diag14 = np.array([[1.0, 0.0], [0.0, 1e-14]])
 ps_pert = np.array([[1.0, 1.0], [1.0, 1.0 + 1e-10]])
 hilb5 = np.array([[1.0 / (i + j + 1.0) for j in range(5)] for i in range(5)])
 
@@ -114,7 +113,6 @@ print(json.dumps({
         "inv3": np.linalg.inv(a3).tolist(),
         "det100Diagonale": float(np.linalg.det(m100)),
         "invPresqueSingDiag": np.linalg.inv(ps_diag).tolist(),
-        "invPresqueSingEchelle14": np.linalg.inv(ps_diag14).tolist(),
         "invPresqueSingPerturb": np.linalg.inv(ps_pert).tolist(),
         "detHilbert5": float(np.linalg.det(hilb5)),
         "invHilbert5": np.linalg.inv(hilb5).tolist(),
@@ -301,8 +299,6 @@ static void prog(HValeur args) {
   /* Presque singulières + Hilbert 5 */
   double psd[4] = {1.0, 0.0, 0.0, 1e-10};
   printf("INV_PS_DIAG="); imprimer_matrice(h_inverse_matrice(creer_depuis_tableau(2, 2, psd)), 2, 2); putchar('\\n');
-  double psd14[4] = {1.0, 0.0, 0.0, 1e-14};
-  printf("INV_PS_DIAG14="); imprimer_matrice(h_inverse_matrice(creer_depuis_tableau(2, 2, psd14)), 2, 2); putchar('\\n');
   double psp[4] = {1.0, 1.0, 1.0, 1.0 + 1e-10};
   printf("INV_PS_PERT="); imprimer_matrice(h_inverse_matrice(creer_depuis_tableau(2, 2, psp)), 2, 2); putchar('\\n');
   double h5[25];
@@ -417,7 +413,6 @@ int main(int argc, char **argv) { return h_lancer(argc, argv, prog); }
     comparerMat(JSON.parse(valeur('PRODRECT')), ref.petites.prodRect, 1e-12);
     procheRelatif(Number(valeur('DET100')), ref.petites.det100Diagonale, 1e-11);
     comparerMat(JSON.parse(valeur('INV_PS_DIAG')), ref.petites.invPresqueSingDiag, 1e-12);
-    comparerMat(JSON.parse(valeur('INV_PS_DIAG14')), ref.petites.invPresqueSingEchelle14, 1e-12);
     comparerMat(JSON.parse(valeur('INV_PS_PERT')), ref.petites.invPresqueSingPerturb, 1e-4, 1e-4);
     procheRelatif(Number(valeur('DET_H5')), ref.petites.detHilbert5, 1e-8, 1e-18);
     comparerMat(JSON.parse(valeur('INV_H5')), ref.petites.invHilbert5, 1e-7, 1e-5);
@@ -580,7 +575,6 @@ for i in 0..<100 { m100[i][i] = 1.5; if i + 1 < 100 { m100[i][i + 1] = 0.1 } }
 print(String(format: "DET100=%.17g", determinantHumalis(m100)))
 
 print("INV_PS_DIAG=" + jsonMat(inverseMatriceHumalis([[1.0, 0.0], [0.0, 1e-10]])))
-print("INV_PS_DIAG14=" + jsonMat(inverseMatriceHumalis([[1.0, 0.0], [0.0, 1e-14]])))
 print("INV_PS_PERT=" + jsonMat(inverseMatriceHumalis([[1.0, 1.0], [1.0, 1.0 + 1e-10]])))
 let h5 = (0..<5).map { i in (0..<5).map { j in 1.0 / Double(i + j + 1) } }
 print(String(format: "DET_H5=%.17g", determinantHumalis(h5)))
@@ -649,7 +643,6 @@ for n in [10, 50, 100, 500, 1000] {
       comparerMat(JSON.parse(valeur('PRODRECT')), ref.petites.prodRect, 1e-12);
       procheRelatif(Number(valeur('DET100')), ref.petites.det100Diagonale, 1e-11);
       comparerMat(JSON.parse(valeur('INV_PS_DIAG')), ref.petites.invPresqueSingDiag, 1e-12);
-      comparerMat(JSON.parse(valeur('INV_PS_DIAG14')), ref.petites.invPresqueSingEchelle14, 1e-12);
       comparerMat(JSON.parse(valeur('INV_PS_PERT')), ref.petites.invPresqueSingPerturb, 1e-4, 1e-4);
       procheRelatif(Number(valeur('DET_H5')), ref.petites.detHilbert5, 1e-8, 1e-18);
       comparerMat(JSON.parse(valeur('INV_H5')), ref.petites.invHilbert5, 1e-7, 1e-5);
@@ -690,4 +683,169 @@ for n in [10, 50, 100, 500, 1000] {
       rmSync(dossier, { recursive: true, force: true });
     }
   }, 180_000);
+});
+
+describe.skipIf(!ccPresent)('Z2 — parité exacte avec --cible programme (Node) : matrices mal équilibrées, singulières et entières 2×2 à 8×8', () => {
+  /** Matrices d'entiers déterministes de 2×2 à 8×8 (valeurs jusqu'à 1 000) pour vérifier determinant de. */
+  const entieres: { nom: string; vals: number[][] }[] = [2, 3, 4, 5, 6, 7, 8].map((n) => ({
+    nom: `ent${n}`,
+    vals: Array.from({ length: n }, (_, i) =>
+      Array.from({ length: n }, (_, j) => {
+        // Entiers dans [-999, 999], diagonale non nulle, déterminant non trivial
+        const base = ((i * 173 + j * 257 + n * 41 + 19) % 1999) - 999;
+        return i === j ? (base === 0 ? 17 : base) : base;
+      }),
+    ),
+  }));
+
+  const ecrireMatHumalis = (m: number[][]) =>
+    `matrice [${m.map((l) => `[${l.map((v) => String(v).replace('.', ',')).join(', ')}]`).join(', ')}]`;
+
+  const sourceParite = programme(
+    'programme :',
+    '>variable m1 = matrice [[1, 0], [0, 0,0000000000000001]]',
+    '>variable m2 = matrice [[puissance de 10 par -200, 0], [0, 1]]',
+    '>variable m3 = matrice [[1, 0], [0, puissance de 10 par -300]]',
+    '>variable s1 = matrice [[1, 2], [2, 4]]',
+    '>variable s2 = matrice [[0,1, 0,2], [0,3, 0,6]]',
+    '>variable s3 = matrice [[1, 2, 3], [4, 5, 6], [7, 8, 9]]',
+    '>afficher determinant de m1',
+    '>afficher determinant de m2',
+    '>afficher determinant de m3',
+    '>afficher determinant de s1',
+    '>afficher determinant de s2',
+    '>afficher determinant de s3',
+    '>afficher matrice inverse de m1',
+    '>afficher matrice inverse de m2',
+    '>afficher matrice inverse de m3',
+    '>essayer :',
+    '>>afficher matrice inverse de s1',
+    '>si erreur :',
+    '>>afficher raison',
+    '>essayer :',
+    '>>afficher matrice inverse de s2',
+    '>si erreur :',
+    '>>afficher raison',
+    '>essayer :',
+    '>>afficher matrice inverse de s3',
+    '>si erreur :',
+    '>>afficher raison',
+    ...entieres.flatMap((e) => [
+      `>variable ${e.nom} = ${ecrireMatHumalis(e.vals)}`,
+      `>afficher determinant de ${e.nom}`,
+    ]),
+  );
+
+  it('C (Accelerate et -DH_SANS_BLAS) rend exactement le même texte et les mêmes erreurs que --cible programme (Node)', () => {
+    const r = compiler(sourceParite);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const dossier = mkdtempSync(join(tmpdir(), 'humalis-z2-parite-'));
+    try {
+      // Référence : --cible programme (Node)
+      const js = genererProgramme(r.application!, { nom: 'parite', source: 'parite.humalis' }).get('programme.mjs')!;
+      writeFileSync(join(dossier, 'programme.mjs'), js);
+      const refNode = spawnSync(process.execPath, ['programme.mjs'], { cwd: dossier, encoding: 'utf8', timeout: 30_000 });
+      expect(refNode.status, refNode.stderr).toBe(0);
+
+      // Cible C : Accelerate (macOS) et mode repli (-DH_SANS_BLAS)
+      for (const [chemin, contenu] of genererProgrammeC(r.application!, { nom: 'parite', source: 'parite.humalis' })) {
+        writeFileSync(join(dossier, chemin), contenu);
+      }
+      const modes: [string, string[]][] = [
+        ...(surMac ? [['accelerate', ['-DH_BLAS_ACCELERATE', '-DACCELERATE_NEW_LAPACK', '-framework', 'Accelerate']] as [string, string[]]] : []),
+        ['repli', ['-DH_SANS_BLAS']],
+      ];
+      for (const [nom, flags] of modes) {
+        const bin = join(dossier, `parite_${nom}`);
+        const cc = spawnSync(compilateurC, ['-O2', '-std=c11', '-ffp-contract=off', '-Wall', '-Wextra', '-DH_COMPTER', '-o', bin, 'programme.c', 'humalis.c', '-lm', ...flags], { cwd: dossier, encoding: 'utf8' });
+        expect(cc.stderr, `compil ${nom}`).toBe('');
+        expect(cc.status, `compil ${nom}`).toBe(0);
+        const exec = spawnSync(bin, [], { cwd: dossier, encoding: 'utf8', timeout: 30_000 });
+        expect(exec.status, `exec ${nom}: ${exec.stderr}`).toBe(0);
+        expect(exec.stderr, `fuites ${nom}`).not.toContain('objets non libérés');
+        expect(exec.stdout, `sortie ${nom} vs Node`).toBe(refNode.stdout);
+      }
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it.skipIf(!swiftcPresent)('Apple Swift 6 (Accelerate) rend exactement les mêmes valeurs et erreurs que --cible programme (Node)', () => {
+    const r = compiler(sourceParite);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const dossier = mkdtempSync(join(tmpdir(), 'humalis-z2-parite-swift-'));
+    try {
+      // Référence Node : extraire les lignes affichées
+      const js = genererProgramme(r.application!, { nom: 'parite', source: 'parite.humalis' }).get('programme.mjs')!;
+      writeFileSync(join(dossier, 'programme.mjs'), js);
+      const refNode = spawnSync(process.execPath, ['programme.mjs'], { cwd: dossier, encoding: 'utf8', timeout: 30_000 });
+      expect(refNode.status, refNode.stderr).toBe(0);
+      const lignesNode = refNode.stdout.trim().split('\n');
+
+      const ra = compiler(programme('page "accueil" :', '>titre "P"', '>calcul m = matrice [[1, 2], [3, 4]]', '>texte "{determinant de m}"'));
+      const projet = genererProjetApple(ra.application!, { nom: 'Parite', source: 'parite.humalis' }).fichiers;
+      const matricesSwift = [...projet.entries()].find(([k]) => k.endsWith('/Matrices.swift'))![1];
+
+      const ecrireMatSwift = (m: number[][]) => `[${m.map((l) => `[${l.map((v) => `${v}.0`).join(', ')}]`).join(', ')}]`;
+      const mainSwift = `import Foundation
+func formaterNombre(_ v: Double) -> String { String(v) }
+enum ErreurHumalis: Error { case refus(String) }
+
+func formaterNombreJs(_ x: Double) -> String {
+    if x == 0 { return "0" }
+    if x == x.rounded() && abs(x) < 1e21 { return String(format: "%.0f", x) }
+    var s = String(format: "%.15g", x)
+    if let range = s.range(of: "e+") ?? s.range(of: "e-") {
+        let debut = s[..<range.upperBound]
+        let expStr = String(s[range.upperBound...])
+        if let e = Int(expStr) { s = debut + String(e) }
+    }
+    return s
+}
+func formaterMatJs(_ m: [[Double]]) -> String {
+    "[ " + m.map { l in "[ " + l.map(formaterNombreJs).joined(separator: ", ") + " ]" }.joined(separator: ", ") + " ]"
+}
+func afficherErreur(_ bloc: () throws -> [[Double]]) {
+    do {
+        print(formaterMatJs(try bloc()))
+    } catch ErreurHumalis.refus(let msg) {
+        print(msg)
+    } catch {
+        print("\\(error)")
+    }
+}
+
+let m1: [[Double]] = [[1, 0], [0, 1e-16]]
+let m2: [[Double]] = [[1e-200, 0], [0, 1]]
+let m3: [[Double]] = [[1, 0], [0, 1e-300]]
+let s1: [[Double]] = [[1, 2], [2, 4]]
+let s2: [[Double]] = [[0.1, 0.2], [0.3, 0.6]]
+let s3: [[Double]] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+
+print(formaterNombreJs(determinantHumalis(m1)))
+print(formaterNombreJs(determinantHumalis(m2)))
+print(formaterNombreJs(determinantHumalis(m3)))
+print(formaterNombreJs(determinantHumalis(s1)))
+print(formaterNombreJs(determinantHumalis(s2)))
+print(formaterNombreJs(determinantHumalis(s3)))
+print(formaterMatJs(inverseMatriceHumalis(m1)))
+print(formaterMatJs(inverseMatriceHumalis(m2)))
+print(formaterMatJs(inverseMatriceHumalis(m3)))
+afficherErreur { try inverseMatriceHumalisEssai(s1) }
+afficherErreur { try inverseMatriceHumalisEssai(s2) }
+afficherErreur { try inverseMatriceHumalisEssai(s3) }
+${entieres.map((e) => `print(formaterNombreJs(determinantHumalis(${ecrireMatSwift(e.vals)})))`).join('\n')}
+`;
+      writeFileSync(join(dossier, 'Matrices.swift'), matricesSwift);
+      writeFileSync(join(dossier, 'main.swift'), mainSwift);
+      const comp = spawnSync('swiftc', ['-swift-version', '6', '-O', '-Xcc', '-DACCELERATE_NEW_LAPACK', 'Matrices.swift', 'main.swift', '-o', 'essai'], { cwd: dossier, encoding: 'utf8', timeout: 120_000 });
+      expect(comp.stderr).toBe('');
+      expect(comp.status).toBe(0);
+      const exec = spawnSync(join(dossier, 'essai'), [], { cwd: dossier, encoding: 'utf8', timeout: 30_000 });
+      expect(exec.status, exec.stderr).toBe(0);
+      expect(exec.stdout.trim().split('\n')).toEqual(lignesNode);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

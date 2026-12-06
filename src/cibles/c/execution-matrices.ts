@@ -138,28 +138,24 @@ static double h_quinze_chiffres_rapide(double x) {
   return r == 0.0 ? 0.0 : r;
 }
 
-/** Arrondit les résultats de l'inverse ; sur une matrice très mal conditionnée, préserve les petites entrées légitimes. */
-static void h_arrondi_matrice(HMatrice m, double rcond) {
+/** Arrondit les résultats de l'inverse (même règle que JavaScript : 0 sous plus_grand * 1e-13, puis 15 chiffres sûrs). */
+static void h_arrondi_matrice(HMatrice m) {
   size_t total = m.lignes * m.colonnes;
-  bool nettoyer_bruit = rcond > 1e-4;
-  double seuil = 0.0;
-  if (nettoyer_bruit) {
-    double plus_grand = 0.0;
-    for (size_t i = 0; i < total; i++) {
-      double ax = fabs(m.v[i]);
-      if (ax > plus_grand) plus_grand = ax;
-    }
-    seuil = plus_grand * 1e-13;
+  double plus_grand = 0.0;
+  for (size_t i = 0; i < total; i++) {
+    double ax = fabs(m.v[i]);
+    if (ax > plus_grand) plus_grand = ax;
   }
+  double seuil = plus_grand * 1e-13;
   if (total <= 256) {
     for (size_t i = 0; i < total; i++) {
       double v = m.v[i];
-      m.v[i] = (nettoyer_bruit && fabs(v) <= seuil) ? 0.0 : h_quinze_chiffres(v);
+      m.v[i] = fabs(v) <= seuil ? 0.0 : h_quinze_chiffres(v);
     }
   } else {
     for (size_t i = 0; i < total; i++) {
       double v = m.v[i];
-      m.v[i] = (nettoyer_bruit && fabs(v) <= seuil) ? 0.0 : h_quinze_chiffres_rapide(v);
+      m.v[i] = fabs(v) <= seuil ? 0.0 : h_quinze_chiffres_rapide(v);
     }
   }
 }
@@ -298,9 +294,70 @@ static bool h_lu_repli(HMatrice m, size_t *perm, double *signe_out, double *min_
   return true;
 }
 
+/** Le déterminant par la méthode de Bareiss (exacte sur les petites matrices entières, identique à JavaScript). */
+static double h_bareiss(HMatrice m) {
+  size_t n = m.lignes;
+  double signe = 1.0, precedent = 1.0;
+  for (size_t k = 0; k + 1 < n; k++) {
+    if (H_M(m, k, k) == 0.0) {
+      size_t r = k + 1;
+      while (r < n && H_M(m, r, k) == 0.0) r++;
+      if (r == n) return 0.0;
+      for (size_t j = 0; j < n; j++) { double t = H_M(m, k, j); H_M(m, k, j) = H_M(m, r, j); H_M(m, r, j) = t; }
+      signe = -signe;
+    }
+    for (size_t i = k + 1; i < n; i++) {
+      for (size_t j = k + 1; j < n; j++) H_M(m, i, j) = (H_M(m, i, j) * H_M(m, k, k) - H_M(m, i, k) * H_M(m, k, j)) / precedent;
+    }
+    precedent = H_M(m, k, k);
+  }
+  double d = signe * H_M(m, n - 1, n - 1);
+  return d == 0.0 ? 0.0 : h_quinze_chiffres(d);
+}
+
+/** Ancien chemin exact (Bareiss + Gauss-Jordan + arrondi) pour les cas rares mal équilibrés ou singuliers. */
+static HValeur h_inverse_classique(HMatrice x, bool pivot_nul_lu) {
+  size_t n = x.lignes;
+  HMatrice copie = h_matrice_allouee(n, n);
+  memcpy(copie.v, x.v, n * n * sizeof(double));
+  double det = h_bareiss(copie);
+  if (det == 0.0 || (pivot_nul_lu && !isfinite(det))) {
+    h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+  }
+  HMatrice m = h_matrice_vide(n, 2 * n);
+  for (size_t i = 0; i < n; i++) {
+    for (size_t j = 0; j < n; j++) H_M(m, i, j) = H_M(x, i, j);
+    H_M(m, i, n + i) = 1.0;
+  }
+  for (size_t k = 0; k < n; k++) {
+    size_t pivot = k;
+    for (size_t i = k + 1; i < n; i++) if (fabs(H_M(m, i, k)) > fabs(H_M(m, pivot, k))) pivot = i;
+    for (size_t j = 0; j < 2 * n; j++) { double t = H_M(m, k, j); H_M(m, k, j) = H_M(m, pivot, j); H_M(m, pivot, j) = t; }
+    double p = H_M(m, k, k);
+    if (p == 0.0) h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+    for (size_t j = 0; j < 2 * n; j++) H_M(m, k, j) /= p;
+    for (size_t i = 0; i < n; i++) {
+      if (i == k || H_M(m, i, k) == 0.0) continue;
+      double f = H_M(m, i, k);
+      for (size_t j = 0; j < 2 * n; j++) H_M(m, i, j) -= f * H_M(m, k, j);
+    }
+  }
+  HMatrice r = h_matrice_allouee(n, n);
+  for (size_t i = 0; i < n; i++) for (size_t j = 0; j < n; j++) H_M(r, i, j) = H_M(m, i, n + j);
+  h_arrondi_matrice(r);
+  return h_depuis_matrice(r);
+}
+
 static double h_determinant_calcul(HMatrice m) {
   size_t n = m.lignes;
   if (n == 1) return m.v[0] == 0.0 ? 0.0 : h_quinze_chiffres(m.v[0]);
+  /* Petites matrices : Bareiss garde exactement les mêmes chiffres que Node (entiers et singulières flottantes). */
+  if (n <= 12) {
+    HMatrice copie = h_matrice_allouee(n, n);
+    memcpy(copie.v, m.v, n * n * sizeof(double));
+    double d = h_bareiss(copie);
+    if (isfinite(d)) return d;
+  }
 #ifdef H_AVEC_BLAS
   if (n <= 2147483647u) {
     /* Le tampon en ordre ligne est A^T en ordre colonne ; det(A^T) = det(A), donc aucune transposition. */
@@ -333,70 +390,43 @@ HValeur h_inverse_matrice(HValeur a) {
   if (anorm == 0.0) h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
 #ifdef H_AVEC_BLAS
   if (n <= 2147483647u) {
-    /* (A^T)^(-1) = (A^(-1))^T : dgetrf_ puis dgetri_ sur le tampon ligne produisent A^(-1) en ordre ligne. */
+    /* (A^T)^(-1) = (A^(-1))^T : dgetrf_ puis dgetri_ sur une copie de travail en ordre ligne. */
+    HMatrice travail = h_matrice_allouee(n, n);
+    memcpy(travail.v, x.v, n * n * sizeof(double));
     HBlasInt nn = (HBlasInt)n, info = 0;
     HBlasInt *ipiv = h_bloc(n * sizeof(HBlasInt));
-    dgetrf_(&nn, &nn, x.v, &nn, ipiv, &info);
-    if (info > 0) h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+    dgetrf_(&nn, &nn, travail.v, &nn, ipiv, &info);
+    if (info > 0) return h_inverse_classique(x, true);
     double rcond = 0.0;
     double *work_con = h_bloc(4 * n * sizeof(double));
     HBlasInt *iwork = h_bloc(n * sizeof(HBlasInt));
     char norme = '1';
     HBlasInt info_con = 0;
-    dgecon_(&norme, &nn, x.v, &nn, &anorm, &rcond, work_con, iwork, &info_con);
+    dgecon_(&norme, &nn, travail.v, &nn, &anorm, &rcond, work_con, iwork, &info_con);
     if (info_con != 0 || !isfinite(rcond) || rcond < 1e-15) {
-      h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+      /* Cas rare (singulière ou mal équilibrée) : on reprend l'ancien chemin exact (Bareiss + Gauss-Jordan). */
+      return h_inverse_classique(x, false);
     }
     HBlasInt lwork = -1;
     double work_opt = 0.0;
-    dgetri_(&nn, x.v, &nn, ipiv, &work_opt, &lwork, &info);
+    dgetri_(&nn, travail.v, &nn, ipiv, &work_opt, &lwork, &info);
     lwork = (info == 0 && work_opt >= (double)nn && work_opt < 2147483647.0) ? (HBlasInt)work_opt : nn;
     double *work = h_bloc((size_t)lwork * sizeof(double));
-    dgetri_(&nn, x.v, &nn, ipiv, work, &lwork, &info);
-    if (info > 0) h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
-    h_arrondi_matrice(x, rcond);
-    return h_depuis_matrice(x);
+    dgetri_(&nn, travail.v, &nn, ipiv, work, &lwork, &info);
+    if (info > 0) return h_inverse_classique(x, true);
+    h_arrondi_matrice(travail);
+    return h_depuis_matrice(travail);
   }
 #endif
-  /* Repli en C pur : Gauss-Jordan sur les petites matrices (même ordre flottant que Node), LU au-delà. */
-  if (n <= 16) {
-    HMatrice m = h_matrice_vide(n, 2 * n);
-    for (size_t i = 0; i < n; i++) {
-      for (size_t j = 0; j < n; j++) H_M(m, i, j) = H_M(x, i, j);
-      H_M(m, i, n + i) = 1.0;
-    }
-    double min_p = INFINITY, max_p = 0.0;
-    for (size_t k = 0; k < n; k++) {
-      size_t pivot = k;
-      double best = fabs(H_M(m, k, k));
-      for (size_t i = k + 1; i < n; i++) {
-        double v = fabs(H_M(m, i, k));
-        if (v > best) { best = v; pivot = i; }
-      }
-      if (best == 0.0) h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
-      if (best < min_p) min_p = best;
-      if (best > max_p) max_p = best;
-      for (size_t j = 0; j < 2 * n; j++) { double t = H_M(m, k, j); H_M(m, k, j) = H_M(m, pivot, j); H_M(m, pivot, j) = t; }
-      double p = H_M(m, k, k);
-      for (size_t j = 0; j < 2 * n; j++) H_M(m, k, j) /= p;
-      for (size_t i = 0; i < n; i++) {
-        if (i == k || H_M(m, i, k) == 0.0) continue;
-        double f = H_M(m, i, k);
-        for (size_t j = 0; j < 2 * n; j++) H_M(m, i, j) -= f * H_M(m, k, j);
-      }
-    }
-    if (max_p == 0.0 || min_p / max_p < 1e-15) {
-      h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
-    }
-    HMatrice r = h_matrice_allouee(n, n);
-    for (size_t i = 0; i < n; i++) for (size_t j = 0; j < n; j++) H_M(r, i, j) = H_M(m, i, n + j);
-    h_arrondi_matrice(r, min_p / max_p);
-    return h_depuis_matrice(r);
-  }
+  /* Repli en C pur : chemin classique pour les petites matrices, LU au-delà avec repli classique sur cas rare. */
+  if (n <= 16) return h_inverse_classique(x, false);
+  HMatrice travail = h_matrice_allouee(n, n);
+  memcpy(travail.v, x.v, n * n * sizeof(double));
   size_t *perm = h_bloc(n * sizeof(size_t));
   double min_p = 0.0, max_p = 0.0;
-  if (!h_lu_repli(x, perm, NULL, &min_p, &max_p) || max_p == 0.0 || min_p / max_p < 1e-15) {
-    h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+  bool lu_ok = h_lu_repli(travail, perm, NULL, &min_p, &max_p);
+  if (!lu_ok || max_p == 0.0 || min_p / max_p < 1e-15) {
+    return h_inverse_classique(x, !lu_ok);
   }
   HMatrice r = h_matrice_allouee(n, n);
   double *col = h_bloc(n * sizeof(double));
@@ -404,20 +434,19 @@ HValeur h_inverse_matrice(HValeur a) {
     for (size_t i = 0; i < n; i++) col[i] = (perm[i] == j) ? 1.0 : 0.0;
     for (size_t i = 0; i < n; i++) {
       double s = col[i];
-      const double *li = x.v + i * n;
+      const double *li = travail.v + i * n;
       for (size_t k = 0; k < i; k++) s -= li[k] * col[k];
       col[i] = s;
     }
     for (size_t i = n; i-- > 0;) {
       double s = col[i];
-      const double *li = x.v + i * n;
+      const double *li = travail.v + i * n;
       for (size_t k = i + 1; k < n; k++) s -= li[k] * col[k];
       col[i] = s / li[i];
       H_M(r, i, j) = col[i];
     }
   }
-  double rcond_estime = min_p / max_p;
-  h_arrondi_matrice(r, rcond_estime);
+  h_arrondi_matrice(r);
   return h_depuis_matrice(r);
 }
 
