@@ -12,6 +12,7 @@ import { typeLigne, type CalculLigne, type ColonneTableau, type ExpressionLigne,
 import type { Valeur } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
 import { MACROS_SQL, expressionSql, fragmentSql } from './tableaux-sql.js';
+import { planStatique } from './tableaux-plan.js';
 
 const estIdentifiant = (nom: string) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(nom);
 const lu = (objet: string, nom: string) => (estIdentifiant(nom) ? `${objet}.${nom}` : `${objet}[${chaine(nom)}]`);
@@ -79,9 +80,26 @@ const calculsJs = (calculs: CalculLigne[], ligne: number, groupe: boolean) =>
     return fenetres.length ? `[${chaine(c.nom)}, (l, v, f, i) => ${corps}, [${fenetres.join(', ')}]]` : `[${chaine(c.nom)}, (l, v) => ${corps}]`;
   }).join(', ')}]`;
 
+let plansDansLesDescripteurs = false;
+
+/**
+ * Pour les essais des exécuteurs de repli natifs : chaque descripteur porte aussi son plan en données
+ * (tableaux-plan.ts), que HUMALIS_PLANS relève à l'exécution. Hors des essais, le code produit n'en a pas.
+ */
+export function avecPlansDeTableaux<T>(actif: boolean, produire: () => T): T {
+  const avant = plansDansLesDescripteurs;
+  plansDansLesDescripteurs = actif;
+  try {
+    return produire();
+  } finally {
+    plansDansLesDescripteurs = avant;
+  }
+}
+
 /** Le descripteur d'un nœud : `tableauHumalis({ … })`. */
 export function tableauJs(noeud: NoeudTableau, x: (v: Valeur) => string): string {
   const champs: string[] = [`op: '${noeud.op}'`, `ligne: ${noeud.ligne}`, `colonnes: ${colonnesJs(noeud.colonnes)}`];
+  if (plansDansLesDescripteurs && noeud.op !== 'source') champs.push(`plan: ${JSON.stringify(planStatique(noeud, camel))}`);
   const valeurs = [...noeud.valeurs.map(x)];
   const sql = fragmentSql(noeud);
   switch (noeud.op) {
@@ -195,6 +213,49 @@ import { fileURLToPath as cheminDeUrlTableauxHumalis } from 'node:url';
 export const TABLEAUX_JS = String.raw`
 // ─── Les tableaux de données ─────────────────────────────────────────────
 
+/**
+ * Pour les essais des exécuteurs natifs : avec HUMALIS_PLANS=fichier (et des descripteurs qui portent leur plan),
+ * chaque lecture d'un tableau écrit une ligne JSON : l'action, le plan avec ses valeurs, et le résultat ou l'erreur.
+ */
+function releverHumalis(t, action, details, calculer) {
+  const fichier = process.env.HUMALIS_PLANS;
+  if (!fichier || !t.d.plan || relevesEnCoursHumalis > 0) return calculer();
+  relevesEnCoursHumalis++;
+  try {
+    const resultat = calculer();
+    const releve = action === 'ecrire' ? (details.chemin.toLowerCase().endsWith('.parquet') ? null : readFileSync(details.chemin, 'utf8')) : valeurReleveeHumalis(resultat);
+    appendFileSync(fichier, JSON.stringify({ action, ...details, plan: planReleveHumalis(t), resultat: releve }) + '\n');
+    return resultat;
+  } catch (erreur) {
+    appendFileSync(fichier, JSON.stringify({ action, ...details, plan: planReleveHumalis(t), erreur: String(erreur?.message ?? erreur) }) + '\n');
+    throw erreur;
+  } finally {
+    relevesEnCoursHumalis--;
+  }
+}
+let relevesEnCoursHumalis = 0;
+
+/** Le plan d'un tableau, ses valeurs et ses entrées compris. */
+function planReleveHumalis(t) {
+  const d = t.d;
+  const plan = { ...d.plan, valeurs: (d.valeurs ?? []).map(valeurReleveeHumalis) };
+  if (d.source) plan.source = planReleveHumalis(d.source);
+  if (d.autre) plan.autre = planReleveHumalis(d.autre);
+  if (d.tables) plan.tables = d.tables.map(([nom, table]) => ({ nom, plan: planReleveHumalis(table) }));
+  return plan;
+}
+
+/** Une valeur en JSON, balisée quand JSON ne la dit pas : un décimal, un nombre qui n'est pas fini, un tableau. */
+function valeurReleveeHumalis(v) {
+  if (v === null || v === undefined) return null;
+  if (estDecimalHumalis(v)) return { $decimal: v.toJSON() };
+  if (v instanceof TableauHumalis) return { $tableau: planReleveHumalis(v) };
+  if (typeof v === 'number') return Number.isFinite(v) ? v : { $nombre: String(v) };
+  if (Array.isArray(v)) return v.map(valeurReleveeHumalis);
+  if (typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, valeurReleveeHumalis(x)]));
+  return v;
+}
+
 /** Un tableau de données : son plan (un descripteur), lu à la demande par DuckDB ou par l'exécuteur de repli. */
 class TableauHumalis {
   constructor(d) {
@@ -203,26 +264,35 @@ class TableauHumalis {
   }
   /** « pour chaque ligne dans t » : chaque ligne, lue comme une fiche. */
   *[Symbol.iterator]() {
-    for (const l of lignesTableauHumalis(this)) yield ficheDeLigneHumalis(l, this.colonnes);
+    yield* this.enListe();
   }
   toJSON() {
     return this.enListe();
   }
   enListe() {
-    return lignesTableauHumalis(this).map((l) => ficheDeLigneHumalis(l, this.colonnes));
+    return releverHumalis(this, 'liste', {}, () => lignesTableauHumalis(this).map((l) => ficheDeLigneHumalis(l, this.colonnes)));
   }
   nombre() {
+    return releverHumalis(this, 'nombre', {}, () => this.nombreSansReleve());
+  }
+  nombreSansReleve() {
     const duckdb = moteurTableauxHumalis();
     if (!duckdb) return lignesTableauHumalis(this).length;
     return requeteDuckdbHumalis(this, (t) => 'SELECT count(*) AS n FROM ' + t)[0].n;
   }
   colonne(nom) {
+    return releverHumalis(this, 'colonne', { nom }, () => this.colonneSansReleve(nom));
+  }
+  colonneSansReleve(nom) {
     const duckdb = moteurTableauxHumalis();
     if (!duckdb) return lignesTableauHumalis(this).map((l) => l[nom] ?? null);
     const decimal = this.colonnes.find((c) => c[0] === nom)?.[1] === 'decimal';
     return requeteDuckdbHumalis(this, (t) => 'SELECT ' + nomSqlHumalis(nom) + ' AS c FROM ' + t + ' ORDER BY __rang').map((l) => (decimal ? valeurDecimaleHumalis(l.c, nom) : l.c));
   }
   agregat(operation, nom) {
+    return releverHumalis(this, 'agregat', { operation, nom }, () => this.agregatSansReleve(operation, nom));
+  }
+  agregatSansReleve(operation, nom) {
     const duckdb = moteurTableauxHumalis();
     const decimal = this.colonnes.find((c) => c[0] === nom)?.[1] === 'decimal';
     let n;
@@ -247,21 +317,24 @@ class TableauHumalis {
     return v;
   }
   manquants(nom) {
+    return releverHumalis(this, 'manquants', { nom }, () => this.manquantsSansReleve(nom));
+  }
+  manquantsSansReleve(nom) {
     const duckdb = moteurTableauxHumalis();
     if (!duckdb) return lignesTableauHumalis(this).filter((l) => l[nom] === null || l[nom] === undefined).length;
     return requeteDuckdbHumalis(this, (t) => 'SELECT count(*) - count(' + nomSqlHumalis(nom) + ') AS n FROM ' + t)[0].n;
   }
   /** La seule ligne d'un résumé sans « regroupe par ». */
   fiche() {
-    return ficheDeLigneHumalis(lignesTableauHumalis(this)[0], this.colonnes);
+    return releverHumalis(this, 'fiche', {}, () => ficheDeLigneHumalis(lignesTableauHumalis(this)[0], this.colonnes));
   }
   /** « ecrire t dans le fichier "x.csv" » : CSV (« ; » et virgule décimale), JSON, JSON par lignes ou Parquet. */
   ecrireHumalis(chemin) {
-    ecrireTableauHumalis(this, chemin);
+    releverHumalis(this, 'ecrire', { chemin }, () => ecrireTableauHumalis(this, chemin));
   }
   /** « afficher t » : les 20 premières lignes en colonnes, et le nombre de lignes. */
   enTexteHumalis() {
-    return texteDuTableauHumalis(this);
+    return releverHumalis(this, 'texte', {}, () => texteDuTableauHumalis(this));
   }
 }
 

@@ -1,4 +1,4 @@
-import { IMPORTS_TABLEAUX, TABLEAUX_JS, utiliseTableaux } from '../commun/tableaux-js.js';
+import { IMPORTS_TABLEAUX, TABLEAUX_JS, avecPlansDeTableaux, utiliseTableaux } from '../commun/tableaux-js.js';
 import { archivesProgrammeJs, IMPORTS_ARCHIVES_JS } from '../commun/archives-js.js';
 import { PERSISTANCE_NODE_JS } from '../commun/persistance-js.js';
 /**
@@ -392,7 +392,15 @@ function fonctionsDuProgramme(application: Application, generateur: GenerateurPr
   return application.fonctions.map((f) => generateur.fonctionGlobale(f)).join('\n');
 }
 
-export function genererProgramme(application: Application, options: { nom: string; source: string }): Map<string, string> {
+/**
+ * Le programme Node. `plansTableaux` (pour les essais des exécuteurs natifs) : chaque descripteur de tableau porte son
+ * plan en données, que la variable HUMALIS_PLANS relève à l'exécution.
+ */
+export function genererProgramme(application: Application, options: { nom: string; source: string; plansTableaux?: boolean }): Map<string, string> {
+  return avecPlansDeTableaux(options.plansTableaux === true, () => genererLeProgramme(application, options));
+}
+
+function genererLeProgramme(application: Application, options: { nom: string; source: string }): Map<string, string> {
   const programme = application.programme!;
   const vide: ComposantHumalis = { nom: 'programme', etat: [], calculs: [], vue: [], gestionnaires: [], parametres: [], ligne: 0 };
   const site: ContexteSite = { partages: [], cle: `humalis:${options.nom}`, fichiers: new Map(), composants: new Map() };
