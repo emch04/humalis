@@ -4967,6 +4967,29 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
       return v && [u, v];
     }, 'produitScalaire');
   }
+  // « resoudre systeme a et b ».
+  if (estLeMot(token, 'resoudre') && estLeMot(flux.regarder(1), 'systeme')) {
+    return essayer(2, () => {
+      const a = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'et')) return undefined;
+      const b = valeur();
+      return b && [a, b];
+    }, 'resoudreSysteme');
+  }
+  // « valeurs propres de m », « vecteurs propres de m ».
+  if ((estLeMot(token, 'valeurs') || estLeMot(token, 'vecteurs')) && estLeMot(flux.regarder(1), 'propres') && flux.liaisonA(2)?.valeur === 'de') {
+    return essayer(2, () => { const v = valeur(); return v && [v]; }, estLeMot(token, 'valeurs') ? 'valeursPropres' : 'vecteursPropres');
+  }
+  // « decomposition lu|qr|cholesky|svd de m ».
+  if (estLeMot(token, 'decomposition') && flux.liaisonA(2)?.valeur === 'de') {
+    const t1 = flux.regarder(1);
+    const op: OperationGeneralisteNom | undefined = estLeMot(t1, 'lu') ? 'decompositionLu'
+      : estLeMot(t1, 'qr') ? 'decompositionQr'
+      : estLeMot(t1, 'cholesky') ? 'decompositionCholesky'
+      : estLeMot(t1, 'svd') ? 'decompositionSvd'
+      : undefined;
+    if (op) return essayer(2, () => { const v = valeur(); return v && [v]; }, op);
+  }
   // « ensemble vide », « identifiant unique ».
   if (estLeMot(token, 'ensemble') && estLeMot(flux.regarder(1), 'vide')) {
     flux.avancer();

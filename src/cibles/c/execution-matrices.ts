@@ -6,6 +6,8 @@
  * -DH_BLAS_ACCELERATE, OpenBLAS ailleurs via -DH_BLAS_OPENBLAS), avec une solution de repli
  * complète en C pur quand aucune bibliothèque n'est liée (-DH_SANS_BLAS, WebAssembly, carte).
  */
+import { C_ALGEBRE } from './execution-algebre.js';
+
 export const C_MATRICES = String.raw`
 /* ─── Les matrices ────────────────────────────────────────────────────── */
 
@@ -29,6 +31,13 @@ extern double cblas_ddot(int n, const double *x, int incx, const double *y, int 
 extern void dgetrf_(int *m, int *n, double *a, int *lda, int *ipiv, int *info);
 extern void dgetri_(int *n, double *a, int *lda, int *ipiv, double *work, int *lwork, int *info);
 extern void dgecon_(const char *norm, int *n, const double *a, int *lda, double *anorm, double *rcond, double *work, int *iwork, int *info);
+extern void dgetrs_(const char *trans, int *n, int *nrhs, const double *a, int *lda, const int *ipiv, double *b, int *ldb, int *info);
+extern void dsyev_(const char *jobz, const char *uplo, int *n, double *a, int *lda, double *w, double *work, int *lwork, int *info);
+extern void dgeev_(const char *jobvl, const char *jobvr, int *n, double *a, int *lda, double *wr, double *wi, double *vl, int *ldvl, double *vr, int *ldvr, double *work, int *lwork, int *info);
+extern void dgeqrf_(int *m, int *n, double *a, int *lda, double *tau, double *work, int *lwork, int *info);
+extern void dorgqr_(int *m, int *n, int *k, double *a, int *lda, const double *tau, double *work, int *lwork, int *info);
+extern void dpotrf_(const char *uplo, int *n, double *a, int *lda, int *info);
+extern void dgesvd_(const char *jobu, const char *jobvt, int *m, int *n, double *a, int *lda, double *s, double *u, int *ldu, double *vt, int *ldvt, double *work, int *lwork, int *info);
 #endif
 #endif
 
@@ -556,4 +565,4 @@ HValeur h_element_matrice(HValeur a, HValeur ligne, HValeur colonne) {
   }
   return h_nombre_matrice(H_M(x, (size_t)i - 1, (size_t)j - 1));
 }
-`;
+` + C_ALGEBRE;

@@ -4077,6 +4077,8 @@ class AnalysePage {
       identifiantUnique: 'identifiant unique', enBase64: 'en base64 de', depuisBase64: 'depuis base64 de', lireCsv: 'lire csv', enCsv: 'en csv de',
       matrice: 'matrice', produitMatrices: 'fois', additionMatrices: '+', soustractionMatrices: '-', echelleMatrice: '*', transposee: 'transposee de',
       determinant: 'determinant de', inverseMatrice: 'matrice inverse de', identite: 'identite de', produitScalaire: 'produit scalaire de … et', elementMatrice: 'element … , … de',
+      resoudreSysteme: 'resoudre systeme', valeursPropres: 'valeurs propres de', vecteursPropres: 'vecteurs propres de',
+      decompositionLu: 'decomposition lu de', decompositionQr: 'decomposition qr de', decompositionCholesky: 'decomposition cholesky de', decompositionSvd: 'decomposition svd de',
       etBinaire: 'et binaire', ouBinaire: 'ou binaire', ouExclusif: 'ou exclusif', nonBinaire: 'non binaire', decalageGauche: 'decale de … a gauche', decalageDroite: 'decale de … a droite', bit: 'bit … de', entierDeOctets: 'entier de',
     };
     const mot = `« ${MOTS[expression.operation]} »`;
@@ -4154,6 +4156,38 @@ class AnalysePage {
           if (position.type === 'Nombre' && (!Number.isInteger(position.valeur) || position.valeur < 1)) this.erreur(`${mot} : la ligne et la colonne sont des nombres entiers, à partir de 1.`, expression.ligne);
         }
         return NOMBRE;
+      case 'resoudreSysteme': {
+        matrice(0);
+        const tb = types[1];
+        if (tb && estConnu(tb) && !estMatrice(tb) && !(tb.genre === 'liste' && (!estConnu(tb.de) || tb.de.genre === 'nombre'))) {
+          this.erreur(`${mot} attend une liste de nombres ou une matrice comme second membre ; ${decrire(expression.arguments[1])} est ${decrireType(tb)}.`, expression.ligne);
+        }
+        return tb && estMatrice(tb) ? MATRICE : { genre: 'liste', de: NOMBRE };
+      }
+      case 'valeursPropres':
+        matrice(0);
+        return { genre: 'liste', de: { genre: 'fiche', champs: [{ nom: 'reelle', type: NOMBRE }, { nom: 'imaginaire', type: NOMBRE }] } };
+      case 'vecteursPropres':
+        matrice(0);
+        return {
+          genre: 'fiche',
+          champs: [
+            { nom: 'valeurs', type: { genre: 'liste', de: { genre: 'fiche', champs: [{ nom: 'reelle', type: NOMBRE }, { nom: 'imaginaire', type: NOMBRE }] } } },
+            { nom: 'vecteurs', type: MATRICE },
+          ],
+        };
+      case 'decompositionLu':
+        matrice(0);
+        return { genre: 'fiche', champs: [{ nom: 'l', type: MATRICE }, { nom: 'u', type: MATRICE }, { nom: 'p', type: MATRICE }] };
+      case 'decompositionQr':
+        matrice(0);
+        return { genre: 'fiche', champs: [{ nom: 'q', type: MATRICE }, { nom: 'r', type: MATRICE }] };
+      case 'decompositionCholesky':
+        matrice(0);
+        return MATRICE;
+      case 'decompositionSvd':
+        matrice(0);
+        return { genre: 'fiche', champs: [{ nom: 'u', type: MATRICE }, { nom: 'valeurs', type: { genre: 'liste', de: NOMBRE } }, { nom: 'vt', type: MATRICE }] };
       case 'decouper':
         attendre(0, 'texte', 'un texte à découper');
         attendre(1, 'texte', 'le séparateur en texte (decouper phrase par " ")');

@@ -5,6 +5,7 @@
  * écrire un nombre ou une date à la française) sont des fonctions de la classe V.
  */
 import { DECIMAUX_OCTETS_CS } from './decimaux-octets.js';
+import { ALGEBRE_CS } from './algebre.js';
 
 export const VALEURS_CS = String.raw`// Produit par Humalis : les valeurs du langage et leurs opérations.
 using System;
@@ -1490,5 +1491,6 @@ ${DECIMAUX_OCTETS_CS}
         foreach (var f in lignes) sb.AppendLine(string.Join(";", colonnes.Select(c => Cellule(f.GetValueOrDefault(c)))));
         return sb.ToString();
     }
+` + ALGEBRE_CS + `
 }
 `;

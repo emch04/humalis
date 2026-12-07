@@ -160,6 +160,8 @@ const OPERATIONS_MATRICES = new Set([
   'matrice', 'produitMatrices', 'additionMatrices', 'soustractionMatrices',
   'echelleMatrice', 'transposee', 'determinant', 'inverseMatrice',
   'identite', 'produitScalaire', 'elementMatrice',
+  'resoudreSysteme', 'valeursPropres', 'vecteursPropres',
+  'decompositionLu', 'decompositionQr', 'decompositionCholesky', 'decompositionSvd',
 ]);
 
 /** Les opérations de matrices et de produit scalaire (accélérées par BLAS/LAPACK en C et Accelerate sur Apple). */

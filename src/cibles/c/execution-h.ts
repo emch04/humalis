@@ -564,6 +564,13 @@ HValeur h_inverse_matrice(HValeur a);
 HValeur h_identite(HValeur taille);
 HValeur h_produit_scalaire(HValeur u, HValeur v);
 HValeur h_element_matrice(HValeur a, HValeur ligne, HValeur colonne);
+HValeur h_resoudre_systeme(HValeur a, HValeur b);
+HValeur h_valeurs_propres(HValeur a);
+HValeur h_vecteurs_propres(HValeur a);
+HValeur h_decomposition_lu(HValeur a);
+HValeur h_decomposition_qr(HValeur a);
+HValeur h_decomposition_cholesky(HValeur a);
+HValeur h_decomposition_svd(HValeur a);
 
 /* ─── Les dates ───────────────────────────────────────────────────────── */
 

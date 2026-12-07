@@ -1214,6 +1214,13 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'identite': return `h_identite(${a[0]})`;
       case 'produitScalaire': return `h_produit_scalaire(${a[0]}, ${a[1]})`;
       case 'elementMatrice': return `h_element_matrice(${a[0]}, ${a[1]}, ${a[2]})`;
+      case 'resoudreSysteme': return `h_resoudre_systeme(${a[0]}, ${a[1]})`;
+      case 'valeursPropres': return `h_valeurs_propres(${a[0]})`;
+      case 'vecteursPropres': return `h_vecteurs_propres(${a[0]})`;
+      case 'decompositionLu': return `h_decomposition_lu(${a[0]})`;
+      case 'decompositionQr': return `h_decomposition_qr(${a[0]})`;
+      case 'decompositionCholesky': return `h_decomposition_cholesky(${a[0]})`;
+      case 'decompositionSvd': return `h_decomposition_svd(${a[0]})`;
       default:
         return this.refuser(`${NOMS_GENERALISTE_REFUSES[v.operation] ?? `« ${v.operation} »`} n'existe pas encore dans la cible C.`);
     }

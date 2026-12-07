@@ -2415,6 +2415,10 @@ export type OperationGeneralisteNom =
   // « a - b » et « 2 * a » sur des matrices deviennent additionMatrices, soustractionMatrices et echelleMatrice.
   | 'matrice' | 'produitMatrices' | 'additionMatrices' | 'soustractionMatrices' | 'echelleMatrice' | 'transposee' | 'determinant'
   | 'inverseMatrice' | 'identite' | 'produitScalaire' | 'elementMatrice'
+  // Algèbre linéaire avancée (Z2.4) : « resoudre systeme a et b », « valeurs propres de m », « vecteurs propres de m »,
+  // « decomposition lu|qr|cholesky|svd de m ».
+  | 'resoudreSysteme' | 'valeursPropres' | 'vecteursPropres'
+  | 'decompositionLu' | 'decompositionQr' | 'decompositionCholesky' | 'decompositionSvd'
   // Les motifs : « t correspond au motif "…" », « trouver le motif "…" dans t », « remplacer le motif "…" par "…" dans t ».
   | 'correspond' | 'trouverMotif' | 'remplacerMotif'
   // Les nombres du matériel (niveau 2 de l'embarqué), sur 32 bits sans signe : « a et binaire b », « a ou binaire b »,

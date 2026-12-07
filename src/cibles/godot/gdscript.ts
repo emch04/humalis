@@ -409,6 +409,13 @@ export class GenerateurGd {
       case 'identite': return `H.identite(${a[0]})`;
       case 'produitScalaire': return `H.produit_scalaire(${a[0]}, ${a[1]})`;
       case 'elementMatrice': return `H.element_matrice(${a[0]}, ${a[1]}, ${a[2]})`;
+      case 'resoudreSysteme': return `H.resoudre_systeme(${a[0]}, ${a[1]})`;
+      case 'valeursPropres': return `H.valeurs_propres(${a[0]})`;
+      case 'vecteursPropres': return `H.vecteurs_propres(${a[0]})`;
+      case 'decompositionLu': return `H.decomposition_lu(${a[0]})`;
+      case 'decompositionQr': return `H.decomposition_qr(${a[0]})`;
+      case 'decompositionCholesky': return `H.decomposition_cholesky(${a[0]})`;
+      case 'decompositionSvd': return `H.decomposition_svd(${a[0]})`;
       default:
         return this.refuser(`« ${v.operation} »`);
     }

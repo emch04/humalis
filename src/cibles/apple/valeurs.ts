@@ -817,6 +817,44 @@ export class Valeurs {
       }
       case 'elementMatrice':
         return { code: this.outil('elementMatriceHumalis', `${matrice(a[0])}, ${this.nombre(a[1])}, ${this.nombre(a[2])}`), type: NOMBRE, opt: false };
+      case 'resoudreSysteme': {
+        const bExpr = this.expr(a[1]);
+        if (bExpr.type.genre === 'liste' && bExpr.type.de.genre === 'liste') {
+          return { code: this.outil('resoudreSystemeMatriceHumalis', `${matrice(a[0])}, ${matrice(a[1])}`), type: MATRICE, opt: false };
+        }
+        const nombres: TypeValeur = { genre: 'liste', de: NOMBRE };
+        return { code: this.outil('resoudreSystemeHumalis', `${matrice(a[0])}, ${this.vers(this.listePresente(a[1]), nombres)}`), type: nombres, opt: false };
+      }
+      case 'valeursPropres': {
+        const complexe: TypeValeur = { genre: 'fiche', champs: [{ nom: 'reelle', type: NOMBRE }, { nom: 'imaginaire', type: NOMBRE }] };
+        const nomC = this.types.swift(complexe);
+        return { code: `${this.outil('valeursPropresHumalis', matrice(a[0]))}.map({ ${nomC}(reelle: $0.reelle, imaginaire: $0.imaginaire) })`, type: { genre: 'liste', de: complexe }, opt: false };
+      }
+      case 'vecteursPropres': {
+        const complexe: TypeValeur = { genre: 'fiche', champs: [{ nom: 'reelle', type: NOMBRE }, { nom: 'imaginaire', type: NOMBRE }] };
+        const listeC: TypeValeur = { genre: 'liste', de: complexe };
+        const type: TypeValeur = { genre: 'fiche', champs: [{ nom: 'valeurs', type: listeC }, { nom: 'vecteurs', type: MATRICE }] };
+        const nomC = this.types.swift(complexe);
+        const nomT = this.types.swift(type);
+        return { code: `({ r in ${nomT}(valeurs: r.valeurs.map({ ${nomC}(reelle: $0.reelle, imaginaire: $0.imaginaire) }), vecteurs: r.vecteurs) }(${this.outil('vecteursPropresHumalis', matrice(a[0]))}))`, type, opt: false };
+      }
+      case 'decompositionLu': {
+        const type: TypeValeur = { genre: 'fiche', champs: [{ nom: 'l', type: MATRICE }, { nom: 'u', type: MATRICE }, { nom: 'p', type: MATRICE }] };
+        const nomT = this.types.swift(type);
+        return { code: `({ r in ${nomT}(l: r.l, u: r.u, p: r.p) }(${this.outil('decompositionLuHumalis', matrice(a[0]))}))`, type, opt: false };
+      }
+      case 'decompositionQr': {
+        const type: TypeValeur = { genre: 'fiche', champs: [{ nom: 'q', type: MATRICE }, { nom: 'r', type: MATRICE }] };
+        const nomT = this.types.swift(type);
+        return { code: `({ r in ${nomT}(q: r.q, r: r.r) }(${this.outil('decompositionQrHumalis', matrice(a[0]))}))`, type, opt: false };
+      }
+      case 'decompositionCholesky':
+        return { code: this.outil('decompositionCholeskyHumalis', matrice(a[0])), type: MATRICE, opt: false };
+      case 'decompositionSvd': {
+        const type: TypeValeur = { genre: 'fiche', champs: [{ nom: 'u', type: MATRICE }, { nom: 'valeurs', type: { genre: 'liste', de: NOMBRE } }, { nom: 'vt', type: MATRICE }] };
+        const nomT = this.types.swift(type);
+        return { code: `({ r in ${nomT}(u: r.u, valeurs: r.valeurs, vt: r.vt) }(${this.outil('decompositionSvdHumalis', matrice(a[0]))}))`, type, opt: false };
+      }
     }
   }
 

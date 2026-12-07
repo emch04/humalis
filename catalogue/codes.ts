@@ -990,6 +990,7 @@ export const CODES: Record<string, string> = {
   "identite-taille": "HUM-0963",
   "produit-scalaire-nombres": "HUM-0964",
   "element-matrice-position": "HUM-0965",
+  "resoudre-systeme-second-membre": "HUM-1785",
   "calcul-matrice": "HUM-0966",
   "unites-addition": "HUM-0967",
   "unites-comparaison": "HUM-0968",

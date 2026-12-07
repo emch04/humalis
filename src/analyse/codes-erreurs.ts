@@ -1761,6 +1761,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la colonne «…» est une liste : une colonne de tableau est un texte, un nombre, un nombre entier, un décimal, un booléen ou une date.", "HUM-1782"],
   ["«…» ne se calcule pas exactement : «…» est une colonne décimale. Convertissez-la d'abord (avec colonne prix_nombre = en nombre de prix).", "HUM-1783"],
   ["sur une ligne de tableau, «…» convertit un nombre entier ; un nombre n'a pas de chiffres exacts. Lisez plutôt la colonne en décimal (prix : decimal dans le type des lignes).", "HUM-1784"],
+  ["«…» attend une liste de nombres ou une matrice comme second membre ; cette valeur est un texte.", "HUM-1785"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1821,6 +1822,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["l'identifiant d'un service Bluetooth a 4 chiffres hexadécimaux", "HUM-1338"],
   ["prévient le téléphone qui écoute une caractéristique Bluetooth", "HUM-1343"],
   ["un décor est toujours chargé, il n’a pas de centre ni de rayon", "HUM-1555"],
+  ["attend une liste de nombres ou une matrice comme second membre", "HUM-1785"],
   ["le bloc « traductions » demande d'abord un bloc « langues : »", "HUM-0615"],
   ["est déjà celle du serveur « comptes » : une donnée appartient", "HUM-0723"],
   ["s'écrit seulement dans « quand une erreur arrive » : ailleurs", "HUM-0788"],
