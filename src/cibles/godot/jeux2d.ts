@@ -380,6 +380,11 @@ export class GenerateurJeu2d extends GenerateurGd {
     return false;
   }
 
+  /** Les lignes en tête de `_physics_process`, avant le pas de la scène (la 3d y attend le premier pas de la physique). */
+  protected debutDuPas(): string[] {
+    return [];
+  }
+
   /** Les réglages du moteur des jeux, dans `_ready`, juste après sa création. */
   protected reglagesDuMoteur(): string[] {
     return [];
@@ -478,7 +483,7 @@ export class GenerateurJeu2d extends GenerateurGd {
     ajouter('\t_jeu.dire_erreur()', '\t_apres_evenement()', '', '');
 
     // _physics_process
-    ajouter('func _physics_process(_delta: float) -> void:', '\t_jeu.avancer()');
+    ajouter('func _physics_process(_delta: float) -> void:', ...this.debutDuPas(), '\t_jeu.avancer()');
     if (images.length) {
       ajouter('\tif not _jeu.boucle_arretee:');
       images.forEach((g, i) => {

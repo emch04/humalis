@@ -18,6 +18,7 @@ import { contenuBinaire } from '../binaire.js';
 import { EXECUTION_GD } from './execution.js';
 import { JEUX2D_GD } from './jeux2d-execution.js';
 import { JEUX3D_GD } from './jeux3d-execution.js';
+import { PHYSIQUE_GD } from './physique.js';
 import { genererJeu2d, type Jeu2dGodot } from './jeux2d.js';
 import { copieGltf, genererJeu3d, type Jeu3dGodot } from './jeux3d.js';
 import { fichiersDuGltf } from '../../ri/modeles.js';
@@ -121,6 +122,13 @@ function projetGodot(application: Application, options: OptionsGodot, scene: Sce
     'common/physics_ticks_per_second=60',
     '; Écrit explicitement, pour ne pas dépendre de la valeur par défaut : la même physique que le moteur de Humalis.',
     '3d/physics_engine="Jolt Physics"',
+    ...(scene.troisD && scene.physique ? [
+      '; La gravité de la scène (le jeu la relit à chaque pas).',
+      `3d/default_gravity=${'9.81'}`,
+      '; L\'arrondi des formes de Jolt, comme dans le moteur de Humalis : un quart du plus petit côté d\'une boîte, au plus sa',
+      '; marge (5 cm, 2 cm pour un plan).',
+      'jolt_physics_3d/collisions/collision_margin_fraction=0.25',
+    ] : []),
     ...(scene.troisD ? [] : [
       '',
       '[input_devices]',
@@ -183,7 +191,10 @@ Il faut **Godot ${VERSION_GODOT}** ou plus récent (gratuit, licence MIT : godot
   lettres sont déjà dans \`principale.tscn\` : elles se déplacent dans l'éditeur, et le jeu les laisse où elles sont.`}
 - \`humalis.gd\`${scene.troisD ? ', \`humalis_jeux.gd\` et \`humalis_jeux3d.gd\`' : ' et \`humalis_jeux.gd\`'} : le moteur de Humalis en GDScript (les valeurs, le texte, les collisions, le
   clavier, les manettes, le doigt, les sons${scene.troisD ? ', la caméra, les lumières' : ''}). Ils suivent les mêmes règles que les autres cibles.
-- \`images/\`${scene.troisD ? ', \`modeles/\`' : ''} et \`sons/\` : les fichiers du jeu, importés par Godot à la première ouverture. Sans l'éditeur,
+${scene.troisD && scene.physique ? `- \`humalis_physique.gd\` : la physique de la scène, sur Jolt (le moteur physique de Godot et du moteur de Humalis) :
+  les corps sont des nœuds du nœud « Physique » (\`RigidBody3D\`, \`StaticBody3D\`, \`VehicleBody3D\` et ses roues,
+  \`CharacterBody3D\`) ; le véhicule reçoit le moteur, l'embrayage, la boîte et les pneus du véhicule de Jolt.
+` : ''}- \`images/\`${scene.troisD ? ', \`modeles/\`' : ''} et \`sons/\` : les fichiers du jeu, importés par Godot à la première ouverture. Sans l'éditeur,
   \`godot --headless --path . --import\` les importe.` : ''}
 
 Ces fichiers se modifient dans l'éditeur de Godot. Une nouvelle compilation les remplace : gardez vos retouches dans
@@ -191,7 +202,7 @@ d'autres scènes et d'autres scripts, ou ne recompilez plus.
 
 ## Ce qui n'est pas encore traduit
 
-La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D et 3D sont traduits ; la physique, le son placé, les décors, le rendu réaliste, l\'interface par-dessus la scène, le multijoueur et les exportations viennent ensuite' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
+La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D et 3D, et la physique des scènes 3d, sont traduits ; le son placé, les décors, le rendu réaliste, l\'interface par-dessus la scène, le multijoueur et les exportations viennent ensuite' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
 traduites.
 `;
 }
@@ -245,6 +256,7 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   fichiers.set('humalis.gd', EXECUTION_GD);
   fichiers.set('humalis_jeux.gd', JEUX2D_GD);
   if (scene.troisD) fichiers.set('humalis_jeux3d.gd', JEUX3D_GD);
+  if (scene.troisD && scene.physique) fichiers.set('humalis_physique.gd', PHYSIQUE_GD);
   if (jeu.cartes) fichiers.set('cartes.gd', jeu.cartes);
   fichiers.set('LISEZMOI.md', lisezmoi(options, scene, jeu));
   const diagnostics = [...jeu.diagnostics];

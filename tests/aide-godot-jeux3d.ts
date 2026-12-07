@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { axesLumiere, couleurGodot, lineaire } from '../src/cibles/godot/jeux3d.js';
+import { joltWebDuCache } from '../src/machine/jolt-cache.js';
 
 /** Une entrée, donnée juste avant le pas de son image. */
 export type Entree3d =
@@ -24,6 +25,10 @@ export type Entree3d =
 export interface Scenario3d {
   images: number;
   entrees: Entree3d[];
+  /** La physique allumée des deux côtés (Jolt) ; sinon, elle est éteinte et les corps restent à leur place. */
+  physique?: boolean;
+  /** Les variables du jeu relevées dans Godot à chaque pas (par exemple le nombre de heurts). */
+  variables?: string[];
   /** Dans une vraie fenêtre : les images à capturer, et leur dossier. */
   fenetre?: boolean;
   captures?: number[];
@@ -44,7 +49,7 @@ const TOUCHES_WEB: Record<string, string> = { gauche: 'ArrowLeft', droite: 'Arro
  * 4 × 4 par colonnes, comme le moteur la donne à WebGL), sans rien peindre.
  */
 const SCENE_RELEVEE = String.raw`export function scene3dHumalis(toile, options) {
-  const etat = { pas: 0, sauter: true };
+  const etat = { pas: 0, sauter: true, monde: options.monde };
   const poses = new Map();
   scenes.add({ etat, options, poses });
   const ecran = (e) => {
@@ -59,13 +64,15 @@ const SCENE_RELEVEE = String.raw`export function scene3dHumalis(toile, options) 
     releve() {
       const liste = options.dessiner();
       etat.materiaux = options.materiaux;
+      // La physique (allumée) : chaque forme solide retrouve son corps, comme au dessin du moteur.
+      etat.monde?.synchroniser(liste, (f) => geometrieDe(f, () => {}));
       const camera = (etat.camera = cameraDe(etat, liste));
       etat.vueProjection = multiplier(perspective(camera.champ, options.largeur / options.hauteur, 0.1, 1000), regarder(camera.oeil, camera.cible));
       const formes = [];
       let lumieres = 0;
       for (const f of liste) {
         const position = [nombre(f.x), nombre(f.y), nombre(f.z)];
-        const rotation = quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz));
+        const rotation = (f.ph === 'mobile' && etat.monde?.orientation(f)) || quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz));
         const e = nombre(f.e, 1);
         if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
           const taille = f.g === 'sphere' ? [nombre(f.r, 1), nombre(f.r, 1), nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
@@ -138,6 +145,12 @@ const noeud = () => ({
 const r = new Proxy([], { get: (cible, cle) => (typeof cle === 'string' && /^\d+$/.test(cle) ? (cible[cle] ??= Object.assign(noeud(), { clientWidth: scenario.largeur })) : cible[cle]) });
 const { default: couche } = await import(pathToFileURL(coucheFichier).href);
 couche(r, '/');
+// La physique allumée : Jolt (WebAssembly) se charge avant la première image.
+if (scenario.physique) {
+  const physique = await import(new URL('../humalis/physique.js', pathToFileURL(coucheFichier)).href);
+  for (let i = 0; i < 2000 && !physique.__pret(); i++) await new Promise((fin) => setTimeout(fin, 5));
+  if (!physique.__pret()) throw new Error('Jolt ne se charge pas');
+}
 const attendre = () => new Promise((fin) => setImmediate(fin));
 const parImage = new Map();
 for (const e of scenario.entrees) {
@@ -190,10 +203,19 @@ export function jouerSurLeMoteur3d(fichiers: Map<string, string>, dossier: strin
   if (!source.includes('export function scene3dHumalis(toile, options) {')) throw new Error('scene3dHumalis introuvable dans le module 3d du moteur');
   writeFileSync(module3d, source.replace('export function scene3dHumalis(toile, options) {', SCENE_RELEVEE));
   const physique = join(dossier, 'src/humalis/physique.js');
-  try {
-    writeFileSync(physique, physiqueEteinte(readFileSync(physique, 'utf8')));
-  } catch {
-    // Une scène sans physique n'a pas ce module.
+  if (scenario.physique) {
+    // Jolt en WebAssembly (jolt-physics, du cache de Humalis), et de quoi savoir quand il est prêt.
+    writeFileSync(physique, readFileSync(physique, 'utf8') + '\nexport function __pret() { return [...mondes].every((m) => m.pret); }\n');
+    const jolt = join(dossier, 'node_modules/jolt-physics');
+    mkdirSync(join(jolt, 'dist'), { recursive: true });
+    writeFileSync(join(jolt, 'package.json'), JSON.stringify({ name: 'jolt-physics', exports: { './wasm-compat': './dist/jolt-physics.wasm-compat.js' } }));
+    writeFileSync(join(jolt, 'dist/jolt-physics.wasm-compat.js'), joltWebDuCache().module);
+  } else {
+    try {
+      writeFileSync(physique, physiqueEteinte(readFileSync(physique, 'utf8')));
+    } catch {
+      // Une scène sans physique n'a pas ce module.
+    }
   }
   writeFileSync(join(dossier, 'package.json'), '{ "type": "module" }\n');
   writeFileSync(join(dossier, 'reference3d.mjs'), REFERENCE3D_MJS);
@@ -221,6 +243,9 @@ var fenetre := false
 var captures := []
 var dossier_captures := ""
 var tenues := {}
+var variables := []
+## Avec la physique, la première image de Godot attend le premier pas du monde : tout est décalé d'une image.
+var decalage := 0
 
 
 func _initialize() -> void:
@@ -239,6 +264,10 @@ func _initialize() -> void:
 	if not fenetre:
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	jeu = load("res://principale.tscn").instantiate()
+	if not s.get("physique", false):
+		jeu.set_meta("sans_physique", true)
+	variables = s.get("variables", [])
+	decalage = 1 if s.get("physique", false) else 0
 	root.add_child(jeu)
 	if not "_jeu" in jeu:
 		printerr("ESSAI : jeu.gd ne s'est pas chargé.")
@@ -278,7 +307,7 @@ func _physics_process(_delta: float) -> bool:
 	for nom in tenues:
 		if not Input.is_key_pressed(TOUCHES[nom]):
 			_touche(nom, true)
-	for e in par_image.get(image, []):
+	for e in par_image.get(image - decalage, []):
 		var ev: InputEvent = null
 		match e.genre:
 			"appuyer", "relacher":
@@ -305,8 +334,12 @@ func _physics_process(_delta: float) -> bool:
 func _process(_delta: float) -> bool:
 	if not "_jeu" in jeu:
 		return true
-	if captures.has(image - 1):
-		root.get_texture().get_image().save_png(dossier_captures.path_join("image-%04d.png" % (image - 1)))
+	if image < decalage:
+		image += 1
+		return false
+	var k := image - decalage
+	if captures.has(k - 1):
+		root.get_texture().get_image().save_png(dossier_captures.path_join("image-%04d.png" % (k - 1)))
 	var camera: Camera3D = jeu.get_node("Camera")
 	var formes := []
 	for n in jeu.get_node("Formes").get_children():
@@ -331,14 +364,19 @@ func _process(_delta: float) -> bool:
 		formes.append(f)
 	var soleil: DirectionalLight3D = jeu.get_node("Soleil")
 	var releve := {
-		"image": image,
+		"image": k,
 		"camera": {"m": _m(camera.transform), "champ": _n(camera.fov), "courante": camera.current},
 		"formes": formes,
 		"soleil": {"m": _m(soleil.transform), "couleur": _c(soleil.light_color), "energie": _n(soleil.light_energy), "ombres": soleil.shadow_enabled},
 	}
+	if not variables.is_empty():
+		var v := {}
+		for nom in variables:
+			v[nom] = jeu.get(nom)
+		releve["variables"] = v
 	print("IMAGE " + JSON.stringify(releve))
 	image += 1
-	return image >= images + (1 if captures.has(images - 1) else 0)
+	return image - decalage >= images + (1 if captures.has(images - 1) else 0)
 `;
 
 /** Joue le scénario dans Godot (le projet produit est dans `dossier`, déjà importé). */

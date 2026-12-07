@@ -266,10 +266,86 @@ static func avant_tonalite(lin: Array) -> Array:
 
 # ─── La caméra ───────────────────────────────────────────────────────────
 
-## « pousser … », « conduire … » : la physique vient à l'étape G5 ; ses valeurs sont calculées (et leurs erreurs dites),
-## puis rien ne bouge.
-func sans_physique(_valeurs: Array) -> void:
-	pass
+# ─── La physique (humalis_physique.gd) ───────────────────────────────────
+
+## Le monde de la physique de la scène (Jolt), ou null pour une scène sans physique.
+var monde = null
+var _premier_pas := true
+
+## Une scène qui a de la physique : son monde, sa gravité relue à chaque pas. Un essai peut l'éteindre (la méta
+## « sans_physique » de la racine) : les corps restent alors à la place que leur fiche donne.
+func allumer_physique(gravite: Callable) -> void:
+	if racine.has_meta("sans_physique"):
+		return
+	monde = load("res://humalis_physique.gd").new(self, racine, gravite)
+
+## Le monde de Godot avance entre deux images : la toute première attend son premier pas.
+func attendre_premier_pas() -> bool:
+	if monde == null or not _premier_pas:
+		return false
+	_premier_pas = false
+	return true
+
+## « avancer », en tête de « a chaque image ».
+func avancer_physique() -> void:
+	if monde != null:
+		monde.avancer()
+
+## La fiche relue dans son corps (x, y, z, et les champs donnés).
+func relire(fiche, champs: Array):
+	return monde.relire(fiche, champs) if monde != null else fiche
+
+func relire_liste(liste, champs: Array):
+	return monde.relire_liste(liste, champs) if monde != null else liste
+
+func pousser(fiche, x, y, z) -> void:
+	if monde != null:
+		monde.pousser(fiche, x, y, z)
+
+func appliquer_force(fiche, x, y, z) -> void:
+	if monde != null:
+		monde.force(fiche, x, y, z)
+
+func conduire(fiche, acceleration, direction, frein) -> void:
+	if monde != null:
+		monde.conduire(fiche, acceleration, direction, frein)
+
+## « deplacer heros de dx, dy, dz » (un personnage ; « deplacer … sans traverser la couche » est celui des jeux 2D).
+func deplacer_personnage(fiche, x, y, z) -> void:
+	if monde != null:
+		monde.deplacer(fiche, x, y, z)
+
+## « vitesse de caisse » : en m/s.
+func vitesse_de(fiche) -> float:
+	return monde.vitesse_de(fiche) if monde != null else 0.0
+
+## « ce que touche le rayon depuis … vers … sur … metres » : {touche, distance, x, y, z}.
+func rayon(fiche, dx, dy, dz, longueur) -> Dictionary:
+	if monde != null:
+		return monde.rayon(fiche, dx, dy, dz, longueur)
+	var o := [_nb(fiche.get("x")), _nb(fiche.get("y")), _nb(fiche.get("z"))] if typeof(fiche) == TYPE_DICTIONARY else [0.0, 0.0, 0.0]
+	var l := maxf(0.0, _nb(longueur))
+	var n := _hypot(_nb(dx), _nb(dy), _nb(dz))
+	if n == 0.0:
+		n = 1.0
+	return {"touche": false, "distance": l, "x": o[0] + _nb(dx) / n * l, "y": o[1] + _nb(dy) / n * l, "z": o[2] + _nb(dz) / n * l}
+
+## « si caisse touche mur » : un vrai contact quand les deux fiches sont des corps ; sinon leurs boîtes.
+func collision_3d(a, b) -> bool:
+	if a == null or b == null:
+		return false
+	if monde != null and typeof(a) == TYPE_DICTIONARY and typeof(b) == TYPE_DICTIONARY and _est_nombre(a.get("z")) and _est_nombre(b.get("z")):
+		var contact = monde.contact(a, b)
+		if contact != null:
+			return contact
+	return collision(a, b)
+
+func collisions_3d(liste, autre, contraire := false) -> Array:
+	var r := []
+	for f in a_parcourir(liste):
+		if collision_3d(f, autre) != contraire:
+			r.append(f)
+	return r
 
 ## « tourner la camera de 15 ».
 func tourner_camera(degres) -> void:
@@ -296,10 +372,15 @@ func _camera_3d(cam) -> Dictionary:
 		var suivie = cam.get("suit")
 		var tour := (_nb(suivie.get("rotation") if typeof(suivie) == TYPE_DICTIONARY else null, 0.0) + angle_camera) * RAD
 		var voulu := [vise[0] - H.sinus_js(tour) * d, vise[1] + d / 3.0, vise[2] - H.cosinus_js(tour) * d]
+		# « sans traverser les murs » : l'œil s'arrête devant le premier mur entre la cible et lui.
+		var murs: bool = cam.get("sans_traverser", false) and monde != null
+		var regard := [vise[0], vise[1] + 1.0, vise[2]]
+		if murs:
+			voulu = monde.camera(regard, voulu)
 		if _oeil == null or _sauter:
 			_oeil = voulu
 			_sauter = false
-		return {"oeil": _oeil, "cible": vise, "voulu": voulu, "champ": champ}
+		return {"oeil": monde.camera(regard, _oeil) if murs else _oeil, "cible": vise, "voulu": voulu, "champ": champ}
 	var oeil := [0.0, 2.0, 8.0]
 	var cible := [0.0, 0.0, 0.0]
 	if cam != null:
@@ -401,6 +482,10 @@ const SINGULIERES := ["vue", "poursuite", "soleil", "ambiante", "ciel", "brouill
 ## Accorde les nœuds de la scène avec les formes que le jeu vient de dessiner.
 func accorder(liste: Array) -> void:
 	derniere_image = liste
+	# La physique : chaque forme solide retrouve son corps, ou en crée un.
+	if monde != null:
+		monde.synchroniser(liste)
+		monde.apres_le_dessin()
 	var cam = null
 	var soleil = null
 	var ambiante = null
@@ -427,6 +512,8 @@ func accorder(liste: Array) -> void:
 			"lumiere":
 				lumieres += 1
 				vues[f.cle] = true
+			"personnage":
+				pass
 			_:
 				vues[f.cle] = true
 	_ciel_vu = ciel
@@ -441,7 +528,7 @@ func accorder(liste: Array) -> void:
 	var rang := 0
 	var allumees := 0
 	for f in liste:
-		if SINGULIERES.has(f.forme):
+		if SINGULIERES.has(f.forme) or f.forme == "personnage":
 			continue
 		var n = _noeuds.get(f.cle)
 		if f.get("fixe", false):
@@ -526,8 +613,12 @@ func _maillage(genre: String) -> Mesh:
 	_maillages[genre] = m
 	return m
 
-## La rotation écrite d'une forme (en degrés) : un quaternion.
-static func _rotation(f: Dictionary) -> Array:
+## La rotation d'une forme (un quaternion) : celle de son corps quand il bouge, sinon l'écrite (en degrés).
+func _rotation(f: Dictionary) -> Array:
+	if f.get("ph") == "mobile" and monde != null:
+		var q = monde.orientation(f)
+		if q != null:
+			return q
 	return quaternion_de(_nb(f.get("rx")), _nb(f.get("ry")), _nb(f.get("rz")))
 
 func _primitive(n: MeshInstance3D, f: Dictionary) -> void:

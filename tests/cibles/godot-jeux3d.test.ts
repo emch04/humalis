@@ -117,17 +117,14 @@ describe('cible Godot — les jeux 3D : le projet de l’atelier (G4)', () => {
   });
 });
 
-describe('cible Godot — les jeux 3D : le garage (G4, sans la physique)', () => {
+describe('cible Godot — les jeux 3D : le garage (G4 ; sa physique : godot-physique.test.ts)', () => {
   const { fichiers, diagnostics } = projetGarage();
   const jeu = fichiers.get('jeu.gd')!;
 
-  it('se traduit : la physique (G5), le son placé (G6) et le fanion écrit à la main sont dits en avertissement, avec leur ligne', () => {
+  it('se traduit : le son placé (G6) et le fanion écrit à la main sont dits en avertissement, avec leur ligne (la physique est traduite, G5)', () => {
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const dits = diagnostics.map((d) => `${d.ligne} ${d.message}`);
-    for (const attendu of ['30 cette scène a de la physique (étape G5)', '31 « sans traverser les murs »', '35 le véhicule est dessiné à sa place', '40 le dessin écrit à la main « Fanion »',
-      '59 « conduire … » agit dans la physique', '60 « vitesse de … »', '65 « jouer le son … depuis … »', '72 « pousser … »']) {
-      expect(dits.some((d) => d.startsWith(attendu)), attendu).toBe(true);
-    }
+    expect(dits.map((d) => d.slice(0, 38)).sort()).toEqual(['40 le dessin écrit à la main « Fanion »', '65 « jouer le son … depuis … » : le son'].map((d) => d.slice(0, 38)));
     for (const f of ['modeles/voiture.glb', 'modeles/bras.glb', 'sons/choc.wav']) expect(fichiers.has(f), f).toBe(true);
   });
 
@@ -135,13 +132,12 @@ describe('cible Godot — les jeux 3D : le garage (G4, sans la physique)', () =>
     expect(jeu).toContain('"forme": "poursuite", "suit": voiture, "distance": 7.0, "champ": 60.0');
     expect(jeu).toContain('_jeu.tourner_camera(_jeu.souris("horizontal"))');
     expect(jeu).toContain('_jeu.objet_touche(boule)');
-    expect(jeu).toContain('"forme": "modele", "modele": "res://modeles/bras.glb", "x": -6.0, "y": 0.0, "z": -6.0, "echelle": 1.5, "animation": "plier"');
+    expect(jeu).toContain('"forme": "modele", "modele": "res://modeles/bras.glb", "x": -6.0, "y": 0.0, "z": -6.0, "echelle": 1.5, "ph": "fixe", "k": "38", "animation": "plier"');
     expect(jeu).toContain('"forme": "vehicule", "modele": "res://modeles/voiture.glb"');
     expect(jeu).toContain('_jeu.capturer = true');
     expect(jeu).toContain('_jeu.ciel_degrade = true');
-    // Sans physique, la fiche n'est pas relue (elle reste ce qu'elle est), et la vitesse vaut 0.
-    expect(jeu).not.toMatch(/voiture = voiture\b/);
-    expect(jeu).toContain('_jeu.sans_physique([voiture, gaz, volant, freinage])');
+    // La physique (G5) : la fiche relue dans son corps, la voiture conduite.
+    expect(jeu).toContain('_jeu.conduire(voiture, gaz, volant, freinage)');
   });
 });
 

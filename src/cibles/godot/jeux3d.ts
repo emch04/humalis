@@ -16,7 +16,8 @@ import type { Action, Application, Ecran, NoeudVue, Valeur } from '../../ri/type
 import type { ActionSonRI, FormeRI, MateriauRI, SceneRI, ValeurJeuRI } from '../../ri/jeux.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
 import { GenerateurJeu2d, cartesGd, constante, nombreTscn, type Jeu2dGodot } from './jeux2d.js';
-import { chaineGd, type Portee, type Sortie } from './gdscript.js';
+import { chaineGd, type Portee } from './gdscript.js';
+import { camel } from '../web/noms.js';
 
 // ─── Les calculs du moteur, en TypeScript (les mêmes que humalis_jeux3d.gd) ──
 
@@ -142,7 +143,6 @@ const DEGRADE_GDSHADER = 'shader_type sky;\n\nconst vec3 BAS = vec3(0.81, 0.91, 
 
 /** Les formes 3d que Godot ne montre pas encore : le projet s'ouvre sans elles (avertissement avec la ligne). */
 const FORMES_PLUS_TARD: Partial<Record<FormeRI['genre'], string>> = {
-  personnage: '« personnage » est un corps de la physique (étape G5) : il n’est pas encore traduit pour Godot',
   terrain: '« terrain » n’est pas encore traduit pour Godot (les terrains viennent avec les décors, étape G6)',
   zone: '« zone » n’est pas encore traduite pour Godot (les mondes par morceaux viennent à l’étape G6)',
   morceau: '« morceau » et « decor » ne sont pas encore traduits pour Godot (les décors viennent à l’étape G6)',
@@ -158,14 +158,16 @@ const FORMES_PLUS_TARD: Partial<Record<FormeRI['genre'], string>> = {
 
 /** Les valeurs de jeu qui ne se traduisent pas encore : refusées avec leur ligne (le jeu en dépend). */
 const VALEURS_REFUSEES: Partial<Record<ValeurJeuRI['operation'], string>> = {
-  rayon: '« rayon depuis … » (la physique, étape G5)', hauteurTerrain: '« hauteur du terrain » (les terrains, étape G6)',
+  hauteurTerrain: '« hauteur du terrain » (les terrains, étape G6)',
   zoneChargee: '« la zone … est chargee » (les décors, étape G6)', repere: '« repere … » (les décors, étape G6)',
   chemin: '« chemin de … a … » (la navigation, étape G6)', mesures: '« mesures de la scene » (étape G8)',
 };
 
-const PHYSIQUE: Record<string, string> = {
-  pousser: '« pousser … »', force: '« appliquer une force … »', conduire: '« conduire … »', deplacer: '« deplacer … de … »',
-};
+/** Les phrases de la physique : le nom de leur fonction dans humalis_jeux3d.gd (qui les passe au monde de la physique). */
+const PHYSIQUE: Record<string, string> = { pousser: 'pousser', force: 'appliquer_force', conduire: 'conduire', deplacer: 'deplacer_personnage' };
+
+/** Les champs qu'un corps réécrit dans sa fiche (champsDuCorps de l'analyse), par défaut. */
+const CHAMPS_CORPS = ['x', 'y', 'z'];
 
 // ─── Le générateur ───────────────────────────────────────────────────────
 
@@ -177,7 +179,7 @@ export interface Jeu3dGodot extends Jeu2dGodot {
 }
 
 export class GenerateurJeu3d extends GenerateurJeu2d {
-  protected override etape = 'étape G4 : la 3d ; la physique (G5), le son placé, les terrains et les décors (G6), le rendu réaliste (G7), l’interface par-dessus la scène et le multijoueur (G8) viennent ensuite';
+  protected override etape = 'étape G5 : la 3d et sa physique ; le son placé, les terrains et les décors (G6), le rendu réaliste (G7), l’interface par-dessus la scène et le multijoueur (G8) viennent ensuite';
   private readonly ressources = new Map<string, string>();
   readonly copies = new Map<string, string>();
   /** La caméra tourne (« tourner la camera ») : elle n'est pas écrite dans principale.tscn. */
@@ -206,11 +208,18 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       case 'objetTouche':
         return `_jeu.objet_touche(${this.valeur(v.gauche!, p)})`;
       case 'vitesse':
-        this.avertir('« vitesse de … » est lue dans la physique (étape G5), pas encore traduite pour Godot : elle vaut 0.');
-        return '0.0';
-      case 'corps':
-        // La fiche relue dans la physique : sans physique (G5), le corps reste où la fiche le met.
-        return this.valeur(v.gauche!, p);
+        return `_jeu.vitesse_de(${this.valeur(v.gauche!, p)})`;
+      case 'corps': {
+        // La fiche relue dans son corps, après le pas de la physique.
+        const champs = `[${(v.champs ?? CHAMPS_CORPS).map((c) => chaineGd(camel(c))).join(', ')}]`;
+        return `_jeu.relire${v.liste ? '_liste' : ''}(${this.valeur(v.gauche!, p)}, ${champs})`;
+      }
+      case 'rayon':
+        return `_jeu.rayon(${this.valeur(v.gauche!, p)}, ${(v.vecteur ?? []).map((w) => this.valeur(w, p)).join(', ')}, ${v.distance ? this.valeur(v.distance, p) : '1.0'})`;
+      case 'collision':
+        return `_jeu.collision_3d(${this.valeur(v.gauche!, p)}, ${this.valeur(v.droite!, p)})`;
+      case 'collisions':
+        return `_jeu.collisions_3d(${this.valeur(v.gauche!, p)}, ${this.valeur(v.droite!, p)}${v.negation ? ', true' : ''})`;
       default: {
         const refus = VALEURS_REFUSEES[v.operation];
         return refus ? this.refuser(refus) : super.valeurJeu(v, p);
@@ -218,18 +227,17 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
     }
   }
 
-  /** « voiture = la fiche relue dans la physique » : sans physique (G5), la fiche reste ce qu'elle est ; rien à écrire. */
-  protected override action(a: Action, p: Portee, l: string[], r: string, sortie: Sortie): void {
-    if (a.type === 'affectation' && a.valeur.type === 'jeu' && a.valeur.operation === 'corps') return;
-    super.action(a, p, l, r, sortie);
-  }
-
   protected override actionJeu(a: Extract<Action, { type: 'son' | 'physique' }>, p: Portee, l: string[], r: string): void {
     if (a.type === 'physique') {
-      if (a.operation === 'avancer') return;
-      this.avertir(`${PHYSIQUE[a.operation] ?? `« ${a.operation} »`} agit dans la physique (étape G5), pas encore traduite pour Godot : la ligne calcule ses valeurs, et rien ne bouge.`);
-      const valeurs = [a.objet, ...(a.vecteur ?? []), a.acceleration, a.direction, a.frein].filter((v): v is Valeur => v !== undefined).map((v) => this.valeur(v, p));
-      l.push(`${r}${this.poserLigne(a)}; _jeu.sans_physique([${valeurs.join(', ')}])`);
+      if (a.operation === 'avancer') {
+        l.push(`${r}_jeu.avancer_physique()`);
+        return;
+      }
+      const nom = PHYSIQUE[a.operation];
+      if (!nom) return void this.refuser(`« ${a.operation} » (la physique)`);
+      const x = (v: Valeur | undefined) => (v ? this.valeur(v, p) : '0.0');
+      const valeurs = a.operation === 'conduire' ? [x(a.objet), x(a.acceleration), x(a.direction), x(a.frein)] : [x(a.objet), ...(a.vecteur ?? []).map((v) => x(v))];
+      l.push(`${r}${this.poserLigne(a)}; _jeu.${nom}(${valeurs.join(', ')})`);
       return;
     }
     const s = a as ActionSonRI & { ligne?: number };
@@ -304,7 +312,16 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       this.avertir(`${plusTard} : le projet s’ouvre sans cette ligne.`);
       return undefined;
     }
-    if (f.physique === 'mobile' && f.genre !== 'vehicule') this.avertirPhysique();
+    // La physique : le rôle du corps, sa clé (la ligne de la forme), sa masse, sa matière, ses roues.
+    const physique = () => {
+      if (!f.physique) return;
+      champs.push(`"ph": ${chaineGd(f.physique)}`, `"k": ${chaineGd(String(f.cle ?? f.ligne))}`);
+      ajouter('masse', f.masse);
+      ajouter('rebond', f.rebond);
+      ajouter('frottement', f.frottement);
+      if (f.roues) champs.push(`"roues": ${f.roues.nombre}`);
+      ajouter('rayon_roues', f.roues?.rayon);
+    };
     switch (f.genre) {
       case 'vue':
         ajouter('x', f.x);
@@ -319,7 +336,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         ajouter('suit', f.suivi);
         ajouter('distance', f.distance);
         ajouter('champ', f.champ);
-        if (f.sansTraverser) this.avertir('« sans traverser les murs » demande la physique (étape G5), pas encore traduite pour Godot : la caméra peut passer au travers des murs.');
+        drapeau('sans_traverser', f.sansTraverser);
         break;
       case 'cube':
       case 'sphere':
@@ -332,14 +349,26 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         if (f.materiau !== undefined) champs.push(`"materiau": ${chaineGd(f.materiau)}`);
         ajouter('couleur', f.couleur);
         drapeau('sans_ombre', f.sansOmbre);
+        physique();
+        break;
+      case 'personnage':
+        // Un personnage : un corps qui bouge, sans dessin (le programme dessine son modèle à sa place).
+        ajouter('x', f.x);
+        ajouter('y', f.y);
+        ajouter('z', f.z);
+        ajouter('hauteur', f.hauteur);
+        physique();
         break;
       case 'modele':
       case 'vehicule': {
         const chemin = this.modele(f.fichier);
         if (!chemin) return undefined;
-        if (f.genre === 'vehicule') this.avertir('le véhicule est dessiné à sa place ; il roulera avec la physique (étape G5), pas encore traduite pour Godot.');
         champs.push(`"modele": ${chemin}`);
         place();
+        ajouter('largeur', f.largeur);
+        ajouter('hauteur', f.hauteur);
+        ajouter('profondeur', f.profondeur);
+        physique();
         ajouter('animation', f.animationModele);
         ajouter('fondu', f.fonduAnimation);
         ajouter('vitesse', f.vitesseAnimation);
@@ -405,14 +434,6 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         return undefined;
     }
     return `{${champs.join(', ')}}`;
-  }
-
-  private physiqueDite = false;
-
-  private avertirPhysique(): void {
-    if (this.physiqueDite) return;
-    this.physiqueDite = true;
-    this.avertir('cette scène a de la physique (étape G5), pas encore traduite pour Godot : les corps restent à la place que leur fiche donne.', this.scene.ligne);
   }
 
   // ─── Ce qui est écrit dans principale.tscn ────────────────────────────
@@ -571,9 +592,12 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
     ].join('\n');
   }
 
-  /** La caméra fixe garde ses valeurs dans `_formes` : le rayon du doigt part d'elle. */
+  /**
+   * La caméra fixe garde ses valeurs dans `_formes` : le rayon du doigt part d'elle. Une forme solide de la physique
+   * (le sol, un mur) aussi : son corps est fait de sa taille et de sa place.
+   */
   protected override descripteurFixe(f: FormeRI, cle: string, p: Portee): string {
-    if (f.genre === 'vue') return this.descripteur(f, chaineGd(cle), p)!.replace(/}$/, ', "fixe": true}');
+    if (f.genre === 'vue' || f.physique) return this.descripteur(f, chaineGd(cle), p)!.replace(/}$/, ', "fixe": true}');
     return super.descripteurFixe(f, cle, p);
   }
 
@@ -585,7 +609,20 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
     const fond = this.scene.fond ? constante(this.scene.fond) : undefined;
     if (typeof fond === 'string') r.push(`\t_jeu.fond(${chaineGd(fond)})`);
     if (this.souris) r.push('\t# La page lit la souris : un clic dans la scène la prend (Échap la rend).', '\t_jeu.capturer = true');
+    if (this.scene.physique) {
+      // La physique (Jolt) : sa gravité, relue à chaque pas.
+      const gravite = this.scene.gravite ? this.valeur(this.scene.gravite, this.portee()) : '9.81';
+      r.push(`\t_jeu.allumer_physique(func(): return ${gravite})`);
+    }
     return r;
+  }
+
+  /**
+   * Le monde de Godot avance entre deux images ; le moteur de Humalis, en tête de « a chaque image ». La première
+   * image attend donc le premier pas de la physique : la n-ième image voit n pas, comme dans le moteur de Humalis.
+   */
+  protected override debutDuPas(): string[] {
+    return this.scene.physique ? ['\tif _jeu.attendre_premier_pas():', '\t\treturn'] : [];
   }
 
   protected override avantLeDessin(): string[] {
@@ -726,7 +763,6 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
   genererJeu3d(): Jeu3dGodot {
     const scene = this.scene;
     // Ce que la scène porte et qui vient plus tard : dit une fois, avec la ligne de la scène.
-    if (scene.physique) this.avertirPhysique();
     if (scene.realiste) this.avertir('« rendu realiste » vient à l’étape G7 : dans Godot, la scène est rendue sans lui.', scene.ligne);
     if (scene.indirecte) this.avertir('« lumiere indirecte » vient à l’étape G7 : dans Godot, la scène est éclairée sans elle.', scene.ligne);
     if (scene.vent) this.avertir('« vent » vient à l’étape G7 : dans Godot, rien ne bouge au vent.', scene.ligne);
