@@ -15,6 +15,7 @@ import { MATHS_EXACTES_GD } from './maths-exactes.js';
 import { ALGEBRE_GD } from './algebre.js';
 import { STATISTIQUES_GD } from './statistiques.js';
 import { FOURIER_GD } from './fourier.js';
+import { EDO_GD } from './edo.js';
 
 export const EXECUTION_GD = String.raw`## Produit par Humalis : le moteur d'exécution de la logique Humalis en GDScript (valeurs, calculs, textes, listes,
 ## fiches, dictionnaires, dates, fichiers, erreurs). Chaque outil rend le même résultat que les autres cibles.
@@ -2596,7 +2597,7 @@ static func element_matrice(a, ligne_m, colonne):
 		erreur("« element %s, %s de … » : la matrice a %d ligne%s et %d colonne%s, à partir de 1." % [nombre_js(i), nombre_js(j), x[0], _s(x[0]), x[1], _s(x[1])])
 		return null
 	return x[2][(int(i) - 1) * x[1] + int(j) - 1]
-` + ALGEBRE_GD + STATISTIQUES_GD + FOURIER_GD + String.raw`
+` + ALGEBRE_GD + STATISTIQUES_GD + FOURIER_GD + EDO_GD + String.raw`
 # ─── Le lancement ─────────────────────────────────────────────────────────
 
 ## Lance « programme : » (la méthode programme_humalis de l'objet) avec les arguments donnés après « -- » ; rend le code

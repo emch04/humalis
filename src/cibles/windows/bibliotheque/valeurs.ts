@@ -8,6 +8,7 @@ import { DECIMAUX_OCTETS_CS } from './decimaux-octets.js';
 import { ALGEBRE_CS } from './algebre.js';
 import { STATISTIQUES_CS } from './statistiques.js';
 import { FOURIER_CS } from './fourier.js';
+import { EDO_CS } from './edo.js';
 
 export const VALEURS_CS = String.raw`// Produit par Humalis : les valeurs du langage et leurs opérations.
 using System;
@@ -1493,6 +1494,6 @@ ${DECIMAUX_OCTETS_CS}
         foreach (var f in lignes) sb.AppendLine(string.Join(";", colonnes.Select(c => Cellule(f.GetValueOrDefault(c)))));
         return sb.ToString();
     }
-` + ALGEBRE_CS + STATISTIQUES_CS + FOURIER_CS + `
+` + ALGEBRE_CS + STATISTIQUES_CS + FOURIER_CS + EDO_CS + `
 }
 `;

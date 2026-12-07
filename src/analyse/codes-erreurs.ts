@@ -1763,6 +1763,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["sur une ligne de tableau, «…» convertit un nombre entier ; un nombre n'a pas de chiffres exacts. Lisez plutôt la colonne en décimal (prix : decimal dans le type des lignes).", "HUM-1784"],
   ["«…» attend une liste de nombres ou une matrice comme second membre ; cette valeur est un texte.", "HUM-1785"],
   ["«…» attend une liste de points (avec reelle et imaginaire) ; cette valeur est une liste de textes.", "HUM-1786"],
+  ["«…» attend une fonction dérivée f(t, y) ; cette valeur est un nombre.", "HUM-1787"],
+  ["«…» donne deux valeurs à la fonction dérivée (t et y) ; celle-ci en reçoit 0.", "HUM-1788"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1996,6 +1998,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« lumiere indirecte » ne va que dans une scène 3d", "HUM-1582"],
   ["n'est pas une version exacte de composant ESP-IDF", "HUM-1602"],
   ["ne se calcule pas encore sur une ligne de tableau", "HUM-1767"],
+  ["donne deux valeurs à la fonction dérivée (t et y)", "HUM-1788"],
   ["« supprimer » ne s'utilise que dans un événement", "HUM-0077"],
   ["« recharger » ne s'utilise que dans un événement", "HUM-0077"],
   ["on ne peut ajouter ou retirer que dans une liste", "HUM-0085"],
@@ -2597,6 +2600,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["écrivez l'adresse sans identifiants", "HUM-1703"],
   ["une valeur passée à une requête SQL", "HUM-1780"],
   ["une colonne de tableau est un texte", "HUM-1782"],
+  ["attend une fonction dérivée f(t, y)", "HUM-1787"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
   ["ne s'utilise que dans un événement", "HUM-0077"],

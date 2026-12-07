@@ -4082,6 +4082,7 @@ class AnalysePage {
       variance: 'variance de', ecartTypeEchantillon: 'ecart type echantillon de', quantile: 'quantile … de',
       correlation: 'correlation de … et', covariance: 'covariance de … et', regressionLineaire: 'regression lineaire de … et', testStudent: 'test de student de … et',
       transformeeFourier: 'transformee de fourier de', spectre: 'spectre de', transformeeInverseFourier: 'transformee inverse de fourier de',
+      resoudreEdo: 'resoudre equation differentielle',
       etBinaire: 'et binaire', ouBinaire: 'ou binaire', ouExclusif: 'ou exclusif', nonBinaire: 'non binaire', decalageGauche: 'decale de … a gauche', decalageDroite: 'decale de … a droite', bit: 'bit … de', entierDeOctets: 'entier de',
     };
     const mot = `« ${MOTS[expression.operation]} »`;
@@ -4089,7 +4090,11 @@ class AnalysePage {
       const decimal = nombreEcritEnDecimal(expression.arguments[0]!);
       if (decimal) expression.arguments[0] = decimal.arguments[0]!;
     }
-    const types = expression.arguments.map((a, i) => i === 0 && texteDe ? texteDe : this.typeDe(a));
+    const types = expression.arguments.map((a, i) => {
+      if (i === 0 && texteDe) return texteDe;
+      if (i === 0 && expression.operation === 'resoudreEdo' && a.type === 'FonctionAnonyme') return this.fonctionAnonyme(a, [NOMBRE, listeDe(NOMBRE)]);
+      return this.typeDe(a);
+    });
     const attendre = (i: number, genre: 'texte' | 'nombre' | 'liste' | 'octets', quoi: string) => {
       const type = types[i];
       if (type && estConnu(type) && type.genre !== genre) this.erreur(`${mot} attend ${quoi} ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);
@@ -4204,6 +4209,33 @@ class AnalysePage {
       case 'decompositionSvd':
         matrice(0);
         return { genre: 'fiche', champs: [{ nom: 'u', type: MATRICE }, { nom: 'valeurs', type: { genre: 'liste', de: NOMBRE } }, { nom: 'vt', type: MATRICE }] };
+      case 'resoudreEdo': {
+        const fExpr = expression.arguments[0]!;
+        if (fExpr.type === 'Reference' && this.resultat.referencesFonctions.has(fExpr)) {
+          const info = this.fonctions.get(fExpr.nom)!;
+          if (info.definition.parametres.length === 2) info.appels.push([NOMBRE, listeDe(NOMBRE)]);
+        }
+        const tf = types[0];
+        if (tf && estConnu(tf) && tf.genre !== 'fonction') {
+          this.erreur(`${mot} attend une fonction dérivée f(t, y) ; ${decrire(fExpr)} est ${decrireType(tf)}.`, expression.ligne);
+        } else if (tf?.genre === 'fonction' && tf.parametres && tf.parametres.length !== 2) {
+          this.erreur(`${mot} donne deux valeurs à la fonction dérivée (t et y) ; celle-ci en reçoit ${tf.parametres.length}.`, expression.ligne);
+        }
+        listeNombres(1);
+        attendre(2, 'nombre', 'le temps de départ, en nombre');
+        attendre(3, 'nombre', 'le temps de fin, en nombre');
+        attendre(4, 'nombre', 'le pas, en nombre');
+        return {
+          genre: 'liste',
+          de: {
+            genre: 'fiche',
+            champs: [
+              { nom: 't', type: NOMBRE },
+              { nom: 'y', type: { genre: 'liste', de: NOMBRE } },
+            ],
+          },
+        };
+      }
       case 'decouper':
         attendre(0, 'texte', 'un texte à découper');
         attendre(1, 'texte', 'le séparateur en texte (decouper phrase par " ")');

@@ -992,6 +992,8 @@ export const CODES: Record<string, string> = {
   "element-matrice-position": "HUM-0965",
   "resoudre-systeme-second-membre": "HUM-1785",
   "fourier-inverse-points": "HUM-1786",
+  "edo-fonction-derivee": "HUM-1787",
+  "edo-nombre-parametres": "HUM-1788",
   "calcul-matrice": "HUM-0966",
   "unites-addition": "HUM-0967",
   "unites-comparaison": "HUM-0968",

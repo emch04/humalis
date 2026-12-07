@@ -401,6 +401,7 @@ HValeur h_test_student(HValeur u, HValeur v);
 HValeur h_transformee_fourier(HValeur liste);
 HValeur h_spectre(HValeur liste);
 HValeur h_transformee_inverse_fourier(HValeur liste);
+HValeur h_resoudre_edo(HValeur f, HValeur y0, HValeur t0, HValeur t1, HValeur pas, HValeur raide);
 
 /* ─── Les fonctions passées comme valeurs ─────────────────────────────── */
 

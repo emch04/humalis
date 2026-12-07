@@ -4976,6 +4976,30 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
       return b && [a, b];
     }, 'resoudreSysteme');
   }
+  // « resoudre equation differentielle f depuis y0 de t0 a t1 avec pas h [methode raide] ».
+  if (estLeMot(token, 'resoudre') && estLeMot(flux.regarder(1), 'equation') && estLeMot(flux.regarder(2), 'differentielle')) {
+    return essayer(3, () => {
+      const f = analyserFacteurSeul(flux);
+      if (!estLeMot(flux.actuel(), 'depuis')) return undefined;
+      flux.avancer();
+      const y0 = analyserFacteurSeul(flux);
+      if (!flux.accepterLiaison('de')) return undefined;
+      const t0 = analyserFacteurSeul(flux);
+      if (!flux.accepterLiaison('a') && !flux.accepterLiaison('à')) return undefined;
+      const t1 = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'avec')) return undefined;
+      if (!estLeMot(flux.actuel(), 'pas')) return undefined;
+      flux.avancer();
+      const h = analyserFacteurSeul(flux);
+      let raide = false;
+      if (estLeMot(flux.actuel(), 'methode') && estLeMot(flux.regarder(1), 'raide')) {
+        flux.avancer();
+        flux.avancer();
+        raide = true;
+      }
+      return [f, y0, t0, t1, h, { type: 'Booleen', valeur: raide, ligne }];
+    }, 'resoudreEdo');
+  }
   // « valeurs propres de m », « vecteurs propres de m ».
   if ((estLeMot(token, 'valeurs') || estLeMot(token, 'vecteurs')) && estLeMot(flux.regarder(1), 'propres') && flux.liaisonA(2)?.valeur === 'de') {
     return essayer(2, () => { const v = valeur(); return v && [v]; }, estLeMot(token, 'valeurs') ? 'valeursPropres' : 'vecteursPropres');

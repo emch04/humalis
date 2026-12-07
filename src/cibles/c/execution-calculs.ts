@@ -5,6 +5,7 @@
  */
 import { C_STATISTIQUES } from './execution-statistiques.js';
 import { C_FOURIER } from './execution-fourier.js';
+import { C_EDO } from './execution-edo.js';
 
 export const C_CALCULS = String.raw`
 /* ─── Number() de JavaScript ──────────────────────────────────────────── */
@@ -1177,4 +1178,4 @@ HValeur h_cumuler(HValeur liste, HValeur fonction, HValeur depart) {
   h_variables_liberer(marque);
   return r;
 }
-` + C_STATISTIQUES + C_FOURIER;
+` + C_STATISTIQUES + C_FOURIER + C_EDO;

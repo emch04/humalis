@@ -811,6 +811,37 @@ export class Valeurs {
         const l = this.listePresente(a[0]);
         return { code: this.outil('transformeeInverseFourierHumalis', `${l.code}.map({ (reelle: $0.reelle, imaginaire: $0.imaginaire) })`), type: nombres, opt: false };
       }
+      case 'resoudreEdo': {
+        const nombres: TypeValeur = { genre: 'liste', de: NOMBRE };
+        const f = a[0]!;
+        const n = ++this.recues;
+        let recues: { nom: string; code: string; type: TypeValeur }[];
+        let corps: Valeur;
+        if (f.type === 'fonctionAnonyme') {
+          recues = f.parametres.map((p, i) => ({ nom: p.nom, code: nomSwift(p.nom), type: i === 0 ? NOMBRE : nombres }));
+          corps = f.corps;
+        } else if (f.type === 'fonctionNommee' || f.type === 'variable') {
+          recues = [
+            { nom: ` edoT_${n}`, code: `tHumalis${n}`, type: NOMBRE },
+            { nom: ` edoY_${n}`, code: `yHumalis${n}`, type: nombres },
+          ];
+          const argsF: Valeur[] = recues.map((r) => ({ type: 'variable', nom: r.nom }));
+          corps = { type: 'appel', nom: f.nom, arguments: argsF, ...(f.type === 'variable' ? { valeur: true as const } : {}) };
+        } else {
+          this.refuser('« resoudre equation differentielle » attend une fonction nommée, anonyme ou dans une variable,');
+          return { code: '[]', type: INCONNU, opt: false };
+        }
+        const signature = recues.map((r) => `${r.code}: ${this.types.swift(r.type)}`).join(', ');
+        const { corps: rendu } = this.dansUneFermeture(recues, () => this.expr(corps));
+        const codeCorps = this.vers(rendu, nombres);
+        const leve = /\btry\b(?!!)/.test(codeCorps);
+        const fermeture = `{ ${this.captures(codeCorps)}(${signature})${leve ? ' throws' : ''} -> [Double] in ${codeCorps} }`;
+        const point: TypeValeur = { genre: 'fiche', champs: [{ nom: 't', type: NOMBRE }, { nom: 'y', type: nombres }] };
+        const nomP = this.types.swift(point);
+        const raide = a[5]?.type === 'booleen' && a[5].valeur ? 'true' : 'false';
+        const args = `${fermeture}, ${this.vers(this.listePresente(a[1]!), nombres)}, ${this.nombre(a[2]!)}, ${this.nombre(a[3]!)}, ${this.nombre(a[4]!)}, ${raide}`;
+        return { code: `${this.outil('resoudreEdoHumalis', args)}.map({ ${nomP}(t: $0.t, y: $0.y) })`, type: { genre: 'liste', de: point }, opt: false };
+      }
       case 'inverse': {
         const e = this.expr(a[0]);
         if (e.type.genre === 'texte') return { code: `String(${this.vers(e, TEXTE)}.reversed())`, type: TEXTE, opt: false };
