@@ -6508,8 +6508,8 @@ valeur entre apostrophes (`'{ville}'`) est refusée, puisqu'elle serait collée 
 Les textes se trient dans l'ordre français, et un tri à égalité garde l'ordre d'avant. Les tableaux se lisent
 dans un programme : `--cible programme` et `humalis lancer` (DuckDB s'il est installé, sinon le calcul en
 mémoire ; `HUMALIS_DONNEES=repli` force ce dernier), et `--cible programme --natif`, lié à la bibliothèque C de
-DuckDB (`make DUCKDB_C=/dossier/de/duckdb`) ; et dans les pages web, de bureau, Apple et Android (ci-dessous).
-Windows et le serveur les refusent pour l'instant, avec leur ligne. `HUMALIS_DONNEES_TRACE=1` montre chaque requête envoyée à DuckDB, et
+DuckDB (`make DUCKDB_C=/dossier/de/duckdb`) ; dans les pages web, de bureau, Apple et Android, et dans les tâches et
+les actions du serveur (ci-dessous). Windows les refuse pour l'instant, avec leur ligne. `HUMALIS_DONNEES_TRACE=1` montre chaque requête envoyée à DuckDB, et
 sa durée.
 
 ### Un tableau dans une page
@@ -6564,6 +6564,46 @@ DuckDB, dont l'installation automatique est coupée. L'application de bureau re�
 l'application (en Swift ou en Kotlin), hors du fil de l'écran : la page reste fluide pendant le calcul. Un fichier
 lu par une page est joint à l'application ; un fichier choisi est lu sur l'appareil. Parquet et `requete sql`
 demandent DuckDB, qui n'est pas embarqué dans ces applications : la page le dit, avec la ligne.
+
+### Un tableau dans le serveur
+
+Une tâche planifiée ou une action du serveur lit un tableau comme un programme : pour importer un fichier dans les
+données, ou calculer un bilan.
+
+```humalis
+serveur "boutique" :
+    donnee vente :
+        region : texte
+        prix : nombre
+    donnee bilan :
+        total : nombre
+        chers : nombre
+    route "ventes" :
+        tout le monde peut lire vente
+        seul admin peut creer vente
+    route "bilans" :
+        tout le monde peut lire bilan
+        seul admin peut creer bilan
+        seul admin peut faire "importer" sur bilan avec seuil : nombre :
+            calcul ventes = lire tableau "imports/ventes.csv"
+            pour chaque l dans ventes dont prix est superieur a seuil :
+                creer vente avec region = l.region et prix = l.prix
+            changer bilan.total par somme de ventes.prix
+            changer bilan.chers par nombre de (ventes dont prix est superieur a seuil)
+    tous les jours a 4 h :
+        calcul combien = nombre de (lire tableau "imports/ventes.csv")
+        creer bilan avec total = combien et chers = 0
+```
+
+- Le chemin s'écrit tel quel, relatif au projet : jamais une valeur reçue, ni un chemin absolu, ni « .. ». La
+  compilation recopie le fichier dans le dossier `donnees-tableaux/` du serveur produit, le seul où il lit ses
+  tableaux (`HUMALIS_DOSSIER_TABLEAUX` le change) ; un fichier déposé là plus tard se lit de même.
+- Le calcul ne bloque pas le serveur. DuckDB s'installe avec lui quand il le peut (dépendance facultative), fermé avant
+  toute requête : ni extension, ni réseau, ni fichier hors du dossier, réglages verrouillés ; sa mémoire et ses fils
+  se règlent par `HUMALIS_DUCKDB_MEMOIRE` et `HUMALIS_DUCKDB_FILS`. Sans lui, le calcul se fait en mémoire.
+- Une valeur reçue par l'action (`seuil`) se lit dans le tableau ; un tableau nommé (`calcul ventes = …`) se relit
+  par ceux qui le citent.
+- `humalis lancer` ne calcule pas encore les tableaux du serveur : il le dit ; compilez avec `--cible serveur`.
 
 ---
 

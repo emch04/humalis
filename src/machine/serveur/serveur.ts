@@ -508,6 +508,9 @@ export class ServeurMemoire {
 
   private valeur(v: ValeurServeurRI, e: Contexte): unknown {
     switch (v.genre) {
+      // Un tableau de données du serveur : calculé par le serveur produit (src/cibles/serveur/tableaux.ts), pas ici.
+      case 'tableau':
+        throw new Refus('un tableau de données du serveur se calcule dans le serveur produit (humalis compile --cible serveur) : humalis lancer ne le calcule pas encore.');
       case 'valeur': return v.valeur;
       case 'maintenant': return new Date().toISOString();
       case 'aujourdhui': return aujourdhui();

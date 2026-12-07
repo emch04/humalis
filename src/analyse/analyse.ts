@@ -721,7 +721,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   // Plusieurs blocs « serveur » : autant de services, qui se connaissent les uns les autres.
   avecServices(programme.serveurs, () => {
     for (const serveur of programme.serveurs) analyserServeur(serveur, resultat.diagnostics, programme.pages);
-  }, programme.sources, programme.fonctions);
+  }, programme.sources, programme.fonctions, { programme, analyser: analyserSens });
   analyserServices(programme.serveurs, resultat.diagnostics);
   verifierEvenementsSalons(programme.pages, programme.serveurs, (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
   verifierRoles(programme, resultat.diagnostics);

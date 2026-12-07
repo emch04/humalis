@@ -27,6 +27,16 @@ const page = (...lignes: string[]) => [
   'page "analyse" :', '    calcul ventes (tableau de vente) = lire tableau "ventes.csv"', ...lignes.map((l) => '    ' + l),
 ].join('\n');
 
+/** Un serveur dont une action lit un tableau du projet (la ligne donnée est celle de « lire tableau »). */
+const serveur = (lecture: string) => [
+  'serveur "boutique" :', '    donnee bilan :', '        nom : texte', '        total : nombre', '    route "bilans" :',
+  '        tout le monde peut lire bilan', '        seul admin peut creer et modifier et supprimer bilan', '        seul admin peut faire "importer" sur bilan :',
+  `            changer bilan.total par somme de (${lecture}).prix`,
+].join('\n');
+
+/** Le fichier que lit l'action du serveur, à côté du programme. */
+const VENTES_SERVEUR = { 'imports/ventes.csv': 'region;prix\nNord;12,5\n' };
+
 /** Une page qui lit le fichier choisi par la personne. */
 const choisi = (calcul: string) => [
   'type vente :', '    region : texte', '    prix : nombre', '',
@@ -274,6 +284,15 @@ export const ENTREES_ERREURS_TABLEAUX: readonly EntreeErreur[] = [
     choisi('calcul ventes = lire tableau choisi'), choisi('calcul ventes (tableau de vente) = lire tableau choisi'), 'un fichier choisi n’est connu qu’à l’exécution',
     // Le même endroit du compilateur que « le chemin de ce fichier n’est connu qu’à l’exécution ».
     { sites: 0 }),
+  // ─── Les tableaux dans le serveur ───
+  entree('serveur-chemin-ecrit', 'sens', 'Un tableau du serveur lu à un chemin qui n’est pas écrit',
+    'Sur le serveur, un tableau se lit seulement dans un fichier du projet, dont le chemin est écrit tel quel : une valeur reçue (ou un texte calculé avec elle) pourrait désigner n’importe quel fichier.', 'Écrivez le chemin tel quel : lire tableau "imports/produits.csv".',
+    serveur('lire tableau bilan.nom'), serveur('lire tableau "imports/ventes.csv"'), 'dont le chemin est écrit tel quel', { fichiers: VENTES_SERVEUR }),
+  entree('serveur-chemin-dehors', 'sens', 'Un tableau du serveur lu hors du projet',
+    'Un chemin absolu ou qui remonte (« .. ») sortirait du dossier des tableaux du serveur.', 'Écrivez un chemin relatif, dans le projet : lire tableau "imports/ventes.csv".',
+    serveur('lire tableau "../secret.csv"'), serveur('lire tableau "imports/ventes.csv"'), 'avec un chemin relatif qui n\'en sort pas',
+    // Le même endroit du compilateur que le chemin non écrit (tableaux-serveur.ts, rendu par logique.ts).
+    { fichiers: VENTES_SERVEUR, sites: 0 }),
   entree('jointure-doublon', 'sens', 'Deux tableaux qui partagent une autre colonne',
     'Le résultat d’une jointure ne peut pas avoir deux colonnes du même nom.', 'Renommez l’une des colonnes, ou retirez-la, avant de joindre.',
     deux('afficher joindre ventes et ventes par region'), deux('afficher joindre ventes et autres par region'), 'les deux tableaux ont une colonne'),

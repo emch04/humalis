@@ -28,20 +28,26 @@ type Erreur = (message: string, ligne: number) => void;
 let projet: Serveur[] = [];
 /** Les sources du programme : une tâche peut appeler l'une de leurs routes (« vers "translate" de la source "deepl" »). */
 let sourcesDuProjet: Source[] = [];
+import { analyserTableauDuServeur, litUnTableauDuServeur, type OutilsTableauxServeur } from './tableaux-serveur.js';
 let calculsNatifs = new Map<string, DefinitionFonction>();
-export function avecServices<T>(serveurs: Serveur[], faire: () => T, sources: Source[] = [], fonctions: DefinitionFonction[] = []): T {
+/** Les tableaux de données du serveur (tableaux-serveur.ts) : l'analyse des programmes, injectée par l'appelant. */
+let outilsTableaux: OutilsTableauxServeur | undefined;
+export function avecServices<T>(serveurs: Serveur[], faire: () => T, sources: Source[] = [], fonctions: DefinitionFonction[] = [], tableaux?: OutilsTableauxServeur): T {
   const avant = projet;
   const sourcesAvant = sourcesDuProjet;
   const calculsAvant = calculsNatifs;
+  const tableauxAvant = outilsTableaux;
   projet = serveurs;
   sourcesDuProjet = sources;
   calculsNatifs = new Map(fonctions.filter((f) => f.calculNatif).map((f) => [f.nom, f]));
+  outilsTableaux = tableaux;
   try {
     return faire();
   } finally {
     projet = avant;
     sourcesDuProjet = sourcesAvant;
     calculsNatifs = calculsAvant;
+    outilsTableaux = tableauxAvant;
   }
 }
 
@@ -130,6 +136,41 @@ class Traduction {
     private readonly parametres = new Map<string, TypeChamp>(),
   ) {}
 
+  /** « calcul chers = lire tableau … dont … » : les tableaux nommés, relus par les tableaux qui les citent. */
+  private readonly tableaux = new Map<string, Expression>();
+
+  /**
+   * Un tableau du serveur : analysé comme un petit programme (tableaux-serveur.ts), avec les valeurs du serveur qu'il
+   * lit (paramètres, calculs, valeurs reçues).
+   */
+  private tableauDeDonnees(e: Expression, portee: Portee): ValeurServeurRI {
+    const ligne = (e as { ligne?: number }).ligne ?? 0;
+    const candidats = new Set([...this.libres.keys(), ...this.locaux, ...this.parametres.keys(), ...this.sortes.keys()]);
+    const libres = [...candidats].filter((nom) => !this.tableaux.has(nom)).map((nom) => {
+      const sorte = this.sortes.get(nom) ?? this.sorte({ type: 'Reference', nom, ligne } as Expression, portee);
+      return { nom, ...(sorte === 'texte' || sorte === 'nombre' || sorte === 'booleen' || sorte === 'decimal' ? { sorte } : {}) };
+    });
+    const analyse = analyserTableauDuServeur(outilsTableaux!, e, this.tableaux, libres);
+    for (const { message, ligne: l } of analyse.erreurs) this.erreur(message, l);
+    if (analyse.erreurs.length) return vide;
+    return {
+      genre: 'tableau',
+      chaine: analyse.chaine,
+      libres: analyse.libres.map((nom) => ({ nom, valeur: this.valeur({ type: 'Reference', nom, ligne } as Expression, portee) })),
+      estTableau: analyse.estTableau,
+    };
+  }
+
+  /** Un tableau nommé (« calcul chers = lire tableau … ») : rien n'est calculé ici ; ceux qui le lisent le recalculent. */
+  private nommerTableau(nom: string, valeur: Expression, portee: Portee, ligne: number): InstructionServeurRI | undefined {
+    if (!outilsTableaux || !litUnTableauDuServeur(valeur, this.tableaux)) return undefined;
+    const lu = this.tableauDeDonnees(valeur, portee);
+    if (lu.genre !== 'tableau' || !lu.estTableau) return undefined;
+    this.declarerLocal(nom, portee, ligne);
+    this.tableaux.set(nom, valeur);
+    return { type: 'valeurLocale', nom, valeur: { genre: 'valeur', valeur: null } };
+  }
+
   /** Une fiche qu'une lecture fautive n'a pas pu nommer : déjà signalée, elle ne l'est pas une seconde fois plus bas. */
   private readonly sansDonnee = new Set<string>();
   private libres = new Map<string, number>();
@@ -208,6 +249,8 @@ class Traduction {
   }
 
   valeur(e: Expression, portee: Portee): ValeurServeurRI {
+    // Un tableau de données, ou une lecture d'un tableau (tableaux-serveur.ts).
+    if (outilsTableaux && litUnTableauDuServeur(e, this.tableaux)) return this.tableauDeDonnees(e, portee);
     switch (e.type) {
       // « joueurs du salon » : la liste que le salon donne à chacun de ses blocs (salons.ts).
       case 'ValeurSalon':
@@ -875,6 +918,8 @@ class Traduction {
             return { type: 'premiere', fiche: i.nom, donnee: donnee.nom, filtres: [], test, element };
           }
         }
+        const tableauNomme = this.nommerTableau(i.nom, i.valeur, portee, i.ligne);
+        if (tableauNomme) return tableauNomme;
         const valeur = this.valeur(i.valeur, portee);
         const forme = this.formeTuple(i.valeur, portee);
         const sorte = this.sorte(i.valeur, portee);

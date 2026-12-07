@@ -2094,6 +2094,8 @@ serveur "boutique" :
 - HUM-1789 Un tableau de page montré par un nombre qui n’est pas entier : « par » donne combien de lignes montrer à la fois
 - HUM-1790 Un tableau montré depuis un événement : dans un événement, rangez le tableau dans une variable
 - HUM-1791 Un fichier choisi sans la forme de ses lignes : un fichier choisi n’est connu qu’à l’exécution
+- HUM-1800 Un tableau du serveur lu à un chemin qui n’est pas écrit : dont le chemin est écrit tel quel
+- HUM-1801 Un tableau du serveur lu hors du projet : avec un chemin relatif qui n'en sort pas
 - HUM-1770 Deux tableaux qui partagent une autre colonne : les deux tableaux ont une colonne
 - HUM-1130 Une boucle sur la carte qui écrit ailleurs que dans sa case : n'écrit que dans la case de son tour
 - HUM-1131 Une boucle sur la carte qui change une variable d’avant elle : ne change pas une variable d'avant la boucle

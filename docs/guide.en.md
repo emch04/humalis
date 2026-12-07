@@ -6503,8 +6503,8 @@ quotes (`'{ville}'`) is refused, since it would be pasted into the text. SQL nee
 Text is sorted in French order, and a sort keeps the previous order for equal values. Tables are read in a
 program: `--cible programme` and `humalis lancer` (DuckDB if it is installed, otherwise the calculation in memory;
 `HUMALIS_DONNEES=repli` forces the latter), and `--cible programme --natif`, linked to DuckDB's C library
-(`make DUCKDB_C=/folder/of/duckdb`); and in web, desktop, Apple and Android pages (below). Windows and the server
-refuse them for now, with their line. `HUMALIS_DONNEES_TRACE=1` shows each query sent to DuckDB, and how long it took.
+(`make DUCKDB_C=/folder/of/duckdb`); in web, desktop, Apple and Android pages, and in server tasks and actions
+(below). Windows refuses them for now, with their line. `HUMALIS_DONNEES_TRACE=1` shows each query sent to DuckDB, and how long it took.
 
 ### A table in a page
 
@@ -6558,6 +6558,46 @@ repository, whose automatic installation is turned off. The desktop application 
 application (in Swift or Kotlin), off the screen's thread: the page stays smooth during the calculation. A file read
 by a page is bundled with the application; a chosen file is read on the device. Parquet and `requete sql` need
 DuckDB, which these applications do not embed: the page says so, with the line.
+
+### A table in the server
+
+A scheduled task or a server action reads a table the way a program does: to import a file into the data, or to
+compute a summary.
+
+```humalis
+serveur "boutique" :
+    donnee vente :
+        region : texte
+        prix : nombre
+    donnee bilan :
+        total : nombre
+        chers : nombre
+    route "ventes" :
+        tout le monde peut lire vente
+        seul admin peut creer vente
+    route "bilans" :
+        tout le monde peut lire bilan
+        seul admin peut creer bilan
+        seul admin peut faire "importer" sur bilan avec seuil : nombre :
+            calcul ventes = lire tableau "imports/sales.csv"
+            pour chaque l dans ventes dont prix est superieur a seuil :
+                creer vente avec region = l.region et prix = l.prix
+            changer bilan.total par somme de ventes.prix
+            changer bilan.chers par nombre de (ventes dont prix est superieur a seuil)
+    tous les jours a 4 h :
+        calcul combien = nombre de (lire tableau "imports/sales.csv")
+        creer bilan avec total = combien et chers = 0
+```
+
+- The path is written as is, relative to the project: never a received value, an absolute path or "..". Compilation
+  copies the file into the produced server's `donnees-tableaux/` folder, the only place where it reads its tables
+  (`HUMALIS_DOSSIER_TABLEAUX` changes it); a file placed there later is read the same way.
+- The calculation does not block the server. DuckDB is installed with it when it can be (an optional dependency),
+  closed before any query: no extension, no network, no file outside the folder, settings locked; its memory and
+  threads are set with `HUMALIS_DUCKDB_MEMOIRE` and `HUMALIS_DUCKDB_FILS`. Without it, the calculation is done in memory.
+- A value received by the action (`seuil`) is read in the table; a named table (`calcul ventes = …`) is read again by
+  those that use it.
+- `humalis lancer` does not compute server tables yet: it says so; compile with `--cible serveur`.
 
 ---
 

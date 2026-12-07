@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
 import { donneesDesTableaux, extensionsDuckdbWasm } from './donnees/fichiers-pages.js';
+import { contenuBinaire } from './cibles/binaire.js';
 import { VERSION_DUCKDB_WASM } from './cibles/moteur/tableaux.js';
 import { utiliseTableaux } from './cibles/commun/tableaux-js.js';
 import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
@@ -1771,6 +1772,25 @@ function donneesDesPagesNatives(application: Application, chemin: string): Map<s
   return lus.fichiers;
 }
 
+/**
+ * Les fichiers que lisent les tableaux d'un serveur (« lire tableau "imports/produits.csv" » dans une tâche ou une
+ * action), recopiés dans donnees-tableaux/, le seul dossier où le serveur les lit. Faux (et l'erreur dite) si l'un
+ * d'eux n'est pas à côté du fichier Humalis : il pourra aussi être déposé là plus tard, sur le serveur.
+ */
+function joindreDonneesDuServeur(serveur: Application['serveurs'][number], chemin: string, fichiers: Map<string, string>): boolean {
+  const lus = donneesDesTableaux(serveur, dirname(chemin));
+  // Un fichier absent à la compilation n'est pas une erreur ici : le type écrit a donné ses colonnes, et il sera déposé
+  // dans le dossier des tableaux du serveur.
+  const refus = lus.erreurs.filter((e) => !/n'est pas à côté du fichier Humalis/.test(e.message));
+  if (refus.length) {
+    afficherDiagnostics(refus.map((e) => ({ gravite: 'erreur' as const, ...e })));
+    console.error('\nLe serveur ne peut pas être produit : rien n\'a été écrit.');
+    return false;
+  }
+  for (const [nom, contenu] of lus.fichiers) fichiers.set(`donnees-tableaux/${nom}`, contenuBinaire(contenu.toString('base64')));
+  return true;
+}
+
 /** Les fichiers C apportés par « utiliser code c ». */
 function sourcesNatives(fichiers: Map<string, string>): string[] {
   return [...fichiers.keys()].filter((f) => f.startsWith('natif/') && f.endsWith('.c'));
@@ -1905,6 +1925,7 @@ function compileServeur(application: Application, chemin: string, sortie: string
     // Les commentaires « # » au-dessus des routes, données et actions décrivent openapi.json.
     textesSources,
   });
+  if (!joindreDonneesDuServeur(application.serveurs[0], chemin, fichiers)) return 1;
   ecrire(sortie, fichiers);
   console.error(`Serveur écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le lancer : cd ${sortie} && npm install && npm test && npm run build && npm start (voir LISEZMOI.md)`);
@@ -1935,6 +1956,7 @@ function compileServices(application: Application, chemin: string, sortie: strin
     const politiqueParDefaut = politiqueDuDossier(existsSync(marque) ? readFileSync(marque, 'utf8') : undefined);
     if (politiqueParDefaut.politique === 'transition') console.error(`Service « ${s.nom} » : produit avant les signatures hybrides, il passe en transition jusqu'au ${politiqueParDefaut.jusqua} (voir LISEZMOI.md : donner à chaque service ses deux clés).`);
     const fichiers = genererProjetServeur(s, { nom: s.nom, source: basename(chemin), chemins: cheminsDesPages(application), textesSources, politiqueParDefaut });
+    if (!joindreDonneesDuServeur(s, chemin, fichiers)) return 1;
     ecrire(dossierDe(s.nom), fichiers);
     console.error(`Service « ${s.nom} » écrit dans « ${dossierDe(s.nom)} » (${fichiers.size} fichiers).`);
   }

@@ -1,4 +1,4 @@
-import { nomJs } from '../statique/valeurs.js';
+import { expressionJs, nomJs } from '../statique/valeurs.js';
 import { repereLigne, repereNom } from '../lignes-humalis.js';
 import { lieuNote } from '../commun/noter.js';
 /**
@@ -41,8 +41,27 @@ export function employe(serveur: ServeurRI, voir: (i: InstructionServeurRI) => b
   return trouve;
 }
 
+/**
+ * Un tableau de données ou sa lecture (src/analyse/tableaux-serveur.ts) : les valeurs du serveur qu'il lit, puis la
+ * suite de valeurs du petit programme, calculée par attendreTableauHumalis (humalis/tableaux.mjs), sans bloquer le
+ * serveur. Un tableau rendu tel quel est lu en liste de fiches.
+ */
+function tableauDuServeur(v: Extract<ValeurServeurRI, { genre: 'tableau' }>): string {
+  const contexte = { types: new Map(), champs: new Map(), calculs: new Set<string>() };
+  const libres = v.libres.map((l) => `const ${nomJs(l.nom)} = ${valeur(l.valeur)}; `).join('');
+  // Les fermetures des descripteurs (« (l, v) => … ») : typées « any » pour le TypeScript strict du serveur.
+  const etapes = v.chaine.map((e) => `const ${nomJs(e.nom)} = ${expressionJs(e.valeur, contexte)}; `).join('')
+    .replace(/\((\w+(?:, \w+)*)\) =>/g, (_, noms: string) => `(${noms.split(', ').map((n) => `${n}: any`).join(', ')}) =>`);
+  const rendu = nomJs(v.chaine.at(-1)!.nom);
+  return `(await (async () => { ${libres}return attendreTableauHumalis(() => { ${etapes}return ${rendu}${v.estTableau ? '.enListe()' : ''}; }); })())`;
+}
+
+/** Vrai si le serveur lit un tableau de données : humalis/tableaux.mjs est alors écrit. */
+export const lisDesTableaux = (serveur: unknown): boolean => JSON.stringify(serveur).includes('"estTableau":');
+
 function valeur(v: ValeurServeurRI): string {
   switch (v.genre) {
+    case 'tableau': return tableauDuServeur(v);
     case 'erreur': return `erreur.${v.champ}`;
     case 'valeur': return JSON.stringify(v.valeur);
     case 'maintenant': return 'new Date().toISOString()';

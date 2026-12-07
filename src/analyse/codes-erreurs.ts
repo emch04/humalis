@@ -1768,6 +1768,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» donne combien de lignes montrer à la fois, un nombre entier : tableau bilan par 0", "HUM-1789"],
   ["«…» montre les lignes d’un tableau dans la page ; dans un événement, rangez le tableau dans une variable de la page, puis montrez-la.", "HUM-1790"],
   ["un fichier choisi n’est connu qu’à l’exécution : donnez la forme de ses lignes avec un type (calcul ventes (tableau de vente) = lire tableau choisi).", "HUM-1791"],
+  ["sur le serveur, un tableau se lit dans un fichier du projet dont le chemin est écrit tel quel (lire tableau \"…\") : jamais une valeur reçue ni un texte calculé.", "HUM-1800"],
+  ["«…» : sur le serveur, un tableau se lit dans un fichier du projet, avec un chemin relatif qui n'en sort pas (ni «…» au début, ni «…»).", "HUM-1801"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2331,6 +2333,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« en reliant » nomme d'abord une colonne", "HUM-1727"],
   ["« avec » entre les deux colonnes reliées", "HUM-1728"],
   ["s'emploie pour l'instant dans un tableau", "HUM-1751"],
+  ["avec un chemin relatif qui n'en sort pas", "HUM-1801"],
   ["deux-points après la légende du tableau", "HUM-0003"],
   ["accent attend un texte entre guillemets", "HUM-0008"],
   ["ne se place pas dans un autre événement", "HUM-0079"],
@@ -2722,6 +2725,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« arrondi de » arrondit un nombre", "HUM-1763"],
   ["une colonne se lit dans un calcul", "HUM-1764"],
   ["les deux tableaux ont une colonne", "HUM-1770"],
+  ["dont le chemin est écrit tel quel", "HUM-1800"],
   ["n'est pas une propriété de style", "HUM-0043"],
   ["une valeur est attendue. « des »", "HUM-0060"],
   ["une valeur seule comme condition", "HUM-0071"],

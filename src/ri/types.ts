@@ -248,6 +248,11 @@ export interface ConditionRegleRI {
 }
 
 export type ValeurServeurRI =
+  /**
+   * Un tableau de données ou sa lecture (src/analyse/tableaux-serveur.ts) : la suite de valeurs du petit programme
+   * (RI commune), la dernière étant rendue ; les valeurs du serveur qu'elle lit ; estTableau si elle rend un tableau.
+   */
+  | { genre: 'tableau'; chaine: { nom: string; valeur: Valeur }[]; libres: { nom: string; valeur: ValeurServeurRI }[]; estTableau: boolean }
   | { genre: 'erreur'; champ: 'message' | 'pile' | 'page' | 'version' | 'ligne' }
   | { genre: 'valeur'; valeur: string | number | boolean | null }
   | { genre: 'aujourdhui' }

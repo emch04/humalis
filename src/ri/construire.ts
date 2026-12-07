@@ -29,7 +29,7 @@ import type { Test as TestAst,
 import { estRelayee, requetesCapture } from '../cibles/capture-erreurs.js';
 import { normaliser } from '../lexer/motsCles.js';
 import { chercherIcone } from '../vocabulaire/icones.js';
-import type { ResultatAnalyse } from '../analyse/analyse.js';
+import { analyserSens, type ResultatAnalyse } from '../analyse/analyse.js';
 import { INCONNU, NOMBRE, BOOLEEN, type TypeValeur } from '../analyse/types.js';
 import { optionCanonique } from '../analyse/styles.js';
 import { adresseNormalisee, conditionsDeRoute, droitsDeRoute } from '../analyse/serveur.js';
@@ -178,7 +178,7 @@ export function construireRepresentation(
       for (const route of ri.routes) if (synchronisees.has(route.adresse.replace(/^\//, ''))) route.synchronisee = true;
       const passerelles = i === 0 ? programme.sources.flatMap(passerelleDe) : [];
       return passerelles.length ? { ...ri, passerelles } : ri;
-    }), programme.sources, programme.fonctions),
+    }), programme.sources, programme.fonctions, { programme, analyser: analyserSens, construire: construireRepresentation }),
     sources: programme.sources.map(sourceRI),
     ...(programme.theme ? { theme: themeRI(programme.theme) } : {}),
     ...(analyse.langues.langues.length > 1 ? { langues: analyse.langues.langues.map((l) => ({ code: l.code, nom: l.nomPropre })) } : {}),

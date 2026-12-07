@@ -1556,6 +1556,8 @@ export const CODES: Record<string, string> = {
   "tableau-page-par": "HUM-1789",
   "tableau-page-evenement": "HUM-1790",
   "tableau-page-choisi-type": "HUM-1791",
+  "tableau-serveur-chemin-ecrit": "HUM-1800",
+  "tableau-serveur-chemin-dehors": "HUM-1801",
   "tableau-jointure-doublon": "HUM-1770",
   "carte-case-du-tour": "HUM-1130",
   "carte-variable-d-avant": "HUM-1131",
