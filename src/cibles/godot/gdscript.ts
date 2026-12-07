@@ -182,7 +182,7 @@ export class Portee {
 
 /** Les noms lisibles des valeurs et des actions que la cible Godot ne traduit pas encore. */
 const NOMS_REFUSES: Partial<Record<string, string>> = {
-  gpu: '« sur la carte graphique »', parallele: '« sur la carte graphique »', persistance: 'les parties et les succès', xml: 'le XML',
+  gpu: '« sur la carte graphique »', parallele: '« sur la carte graphique »', xml: 'le XML',
   archive: 'les archives ZIP', requete: '« envoyer requete »', reseau: 'le réseau', enMemeTemps: '« en meme temps »',
 };
 
@@ -367,6 +367,8 @@ export class GenerateurGd {
         return `${facultatif ? 'H.champ_facultatif' : 'H.champ'}(${x(v.objet)}, ${chaineGd(camel(v.champ))})`;
       }
       case 'jeu': return this.valeurJeu(v, p);
+      case 'salon': return this.valeurInterface(v, p);
+      case 'champ': return this.valeurInterface(v, p);
       case 'canalVide': return this.attente('« canal »', 'H.canal()');
       case 'tacheLancee': return this.lancement(v.fonction, v.arguments, v.relances, v.ligne, p);
       case 'reception': return this.attente('« recevoir … depuis »', `(await H.recevoir(${x(v.canal)}))`);
@@ -382,6 +384,16 @@ export class GenerateurGd {
     const valeurs = f.parametres.map((_, i) => (args[i] ? this.valeur(args[i]!, p) : 'null'));
     const code = `H.lancer_tache(${chaineGd(fonction)}, ${ligneLocale(ligne ?? this.ligne)}, ${relances}, Callable(self, ${chaineGd(this.fonctions.get(fonction)!)}), [${valeurs.join(', ')}])`;
     return this.attente('« lancer tache »', code);
+  }
+
+  /** Une valeur de l'interface d'un jeu (un champ, le salon) : traduite par la cible des jeux (jeux2d.ts). */
+  protected valeurInterface(v: Extract<Valeur, { type: 'salon' | 'champ' }>, _p: Portee): string {
+    return this.refuser(v.type === 'salon' ? '« … du salon » (le multijoueur, dans un jeu)' : '« champ … » (un champ de la page, dans un jeu)');
+  }
+
+  /** Une action de l'interface d'un jeu (le salon, un champ) : traduite par la cible des jeux (jeux2d.ts). */
+  protected actionInterface(a: Extract<Action, { type: 'salon' | 'viderChamp' | 'remplirChamp' }>, _p: Portee, _l: string[], _r: string): void {
+    this.refuser(a.type === 'salon' ? 'le salon (le multijoueur, dans un jeu)' : '« vider champ » ou « remplir champ » (dans un jeu)');
   }
 
   /** Une valeur lue pendant une partie (touches, collisions…) : traduite par la cible des jeux (jeux2d.ts). */
@@ -468,6 +480,17 @@ export class GenerateurGd {
       case 'decompositionQr': return `H.decomposition_qr(${a[0]})`;
       case 'decompositionCholesky': return `H.decomposition_cholesky(${a[0]})`;
       case 'decompositionSvd': return `H.decomposition_svd(${a[0]})`;
+      // Les parties et les succès (étape G8) : dans user://sauvegardes pour un jeu, à côté du projet pour un programme.
+      case 'enregistrerPartie': return `H.enregistrer_partie(${a[0]}, ${a[1]}, ${a[2] ?? '1.0'})`;
+      case 'lirePartie': return `H.lire_partie(${a[0]})`;
+      case 'supprimerPartie': return `H.supprimer_partie(${a[0]})`;
+      case 'versionPartie': return `H.version_partie(${a[0]})`;
+      case 'partieExiste': return `H.partie_existe(${a[0]})`;
+      case 'partiesSauvegardees': return 'H.parties_sauvegardees()';
+      case 'declarerSucces': return `H.declarer_succes(${a[0]}, ${a[1]}, ${a[2] ?? '""'})`;
+      case 'debloquerSucces': return `H.debloquer_succes(${a[0]})`;
+      case 'succesEstDebloque': return `H.succes_est_debloque(${a[0]})`;
+      case 'succesDebloques': return 'H.succes_debloques()';
       default:
         return this.refuser(`« ${v.operation} »`);
     }
@@ -598,7 +621,13 @@ export class GenerateurGd {
         else if (a.cle && a.retraitCle) instruction(`H.retirer_cle(${c}, ${x(a.cle)})`);
         else if (a.cle) instruction(`H.changer_cle(${c}, ${x(a.cle)}, ${x(a.valeur)})`);
         else if (a.champs?.length) instruction(`H.changer_champ(${c}, [${a.champs.map((ch) => chaineGd(camel(ch))).join(', ')}], ${x(a.valeur)})`);
-        else {
+        else if (this.essais > 0 && this.peutEchouer(a)) {
+          // Dans un « essayer » : une erreur en calculant la valeur laisse la variable intacte (« charger la partie »).
+          p.facultatives.delete(a.nom);
+          const t = p.temporaire('valeur');
+          instruction(`var ${t} = ${this.stocker(a.valeur, p)}`);
+          l.push(`${r}if not H.e: ${c} = ${t}`);
+        } else {
           p.facultatives.delete(a.nom);
           instruction(`${c} = ${this.stocker(a.valeur, p)}`);
         }
@@ -826,6 +855,14 @@ export class GenerateurGd {
       case 'son':
       case 'physique':
         this.actionJeu(a, p, l, r);
+        return;
+      case 'persistance':
+        instruction(x(a.valeur));
+        return;
+      case 'salon':
+      case 'viderChamp':
+      case 'remplirChamp':
+        this.actionInterface(a, p, l, r);
         return;
       default:
         this.refuser(NOMS_REFUSES[a.type] ?? `l'action « ${a.type} »`);

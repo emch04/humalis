@@ -10,11 +10,12 @@
  * on la voit et on la déplace dans l'éditeur de Godot, et le jeu la laisse telle qu'elle est.
  */
 import type { Diagnostic } from '../../analyse/erreurs.js';
-import type { Action, Application, Ecran, Gestionnaire, NoeudVue, TypeValeur, Valeur } from '../../ri/types.js';
-import type { ActionSonRI, FormeRI, SceneRI, ValeurJeuRI } from '../../ri/jeux.js';
+import type { Action, Application, Ecran, Gestionnaire, NoeudVue, Option, TypeValeur, Valeur } from '../../ri/types.js';
+import type { ActionSonRI, EntreeParDessus, FormeRI, SceneRI, ValeurJeuRI } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import { ligneLocale } from '../../fichiers.js';
 import { GenerateurGd, Portee, chaineGd, nombreGd, nomGd } from './gdscript.js';
+import { placeBandeauMesures } from '../commun/mesures-scene.js';
 
 /** Ce que la compilation d'un jeu 2D rend au projet. */
 export interface Jeu2dGodot {
@@ -26,8 +27,14 @@ export interface Jeu2dGodot {
   cartes?: string;
   /** Le titre de la page, pour le nom de la fenêtre. */
   titre?: string;
+  /** Le jeu a une interface (humalis_interface.gd) et des salons (humalis_salons.gd). */
+  interface?: true;
+  salons?: true;
   diagnostics: Diagnostic[];
 }
+
+/** Une ligne de l'interface d'un jeu : un élément de la page (place « page ») ou de « par-dessus la scene ». */
+type EntreeInterface = { place: EntreeParDessus['place'] | 'page'; noeud: NoeudVue };
 
 /** Les sons que Godot importe ; .m4a et .aac ne le sont pas. */
 const SONS_GODOT = /\.(wav|ogg|mp3)$/i;
@@ -38,7 +45,6 @@ const VALEURS_PLUS_TARD: Partial<Record<ValeurJeuRI['operation'], string>> = {
   rayon: '« rayon depuis … » (la physique, étape G5)', corps: 'un corps de la physique (étape G5)',
   hauteurTerrain: '« hauteur du terrain » (la 3d, étape G4)', zoneChargee: '« la zone … est chargee » (les décors, étape G6)',
   repere: '« repere … » (les décors, étape G6)', chemin: '« chemin de … a … » (la navigation, étape G6)',
-  mesures: '« mesures de la scene » (étape G8)',
 };
 
 /**
@@ -83,10 +89,18 @@ function suffixe(id: string): string {
 }
 
 export class GenerateurJeu2d extends GenerateurGd {
-  protected override etape = 'étape G3 : les jeux 2D ; la 3d, la physique, l’interface par-dessus la scène et le multijoueur viennent aux étapes suivantes';
-  /** Les attentes (tâches, canaux, durées) : pas encore dans le script d'un jeu, dont les événements ne sont pas des tâches. */
+  protected override etape = 'étape G8 : les jeux 2D, leur interface, les parties et le multijoueur';
+  /**
+   * Les attentes (une durée, un canal, une tâche, la réponse du serveur des salons) : permises dans les événements et
+   * les fonctions, dont la coroutine part en tâche ; pas dans « a chaque image », le dessin ni l'interface, qui se
+   * calculent sans attendre.
+   */
   protected override attentesPermises = false;
   protected readonly noeuds: string[] = [];
+  /** Les gestionnaires qui attendent : des coroutines, lancées en tâches (humalis.gd). */
+  private readonly coroutines = new Set<string>();
+  /** Le jeu emploie les salons (humalis_salons.gd). */
+  protected salons = false;
 
   constructor(application: Application, source: string, protected readonly ecran: Ecran, protected readonly scene: SceneRI) {
     super(application, source);
@@ -111,8 +125,34 @@ export class GenerateurJeu2d extends GenerateurGd {
       case 'collisions': return `J.collisions(${x(v.gauche!)}, ${x(v.droite!)}${v.negation ? ', true' : ''})`;
       case 'rebondir': return `J.rebondir(${x(v.gauche!)}, ${x(v.droite!)})`;
       case 'deplacer': return `_jeu.deplacer(${x(v.gauche!)}, ${chaineGd(v.fichier ?? '')}, ${chaineGd(v.couche ?? '')})`;
+      case 'mesures': return memeScene() ?? '_jeu.mesures()';
       default: return this.refuser(VALEURS_PLUS_TARD[v.operation] ?? `« ${v.operation} »`);
     }
+  }
+
+  protected override valeurInterface(v: Extract<Valeur, { type: 'salon' | 'champ' }>, _p: Portee): string {
+    if (v.type === 'champ') return `_ui.champ(${chaineGd(v.id)})`;
+    this.salons = true;
+    return { joueurs: '_salon.joueurs', connecte: '_salon.connecte', code: '_salon.code', evenement: '_salon.evenement()', expediteur: '_salon.expediteur()' }[v.operation];
+  }
+
+  protected override actionInterface(a: Extract<Action, { type: 'salon' | 'viderChamp' | 'remplirChamp' }>, p: Portee, l: string[], r: string): void {
+    const x = (w: Valeur) => this.valeur(w, p);
+    let code: string;
+    if (a.type === 'viderChamp') code = `_ui.remplir(${chaineGd(a.id)}, null)`;
+    else if (a.type === 'remplirChamp') code = `_ui.remplir(${chaineGd(a.id)}, ${x(a.valeur)})`;
+    else {
+      this.salons = true;
+      const nom = chaineGd(a.salon ?? '');
+      switch (a.operation) {
+        case 'creer': code = this.attente('« creer un salon »', `await _salon.creer(${nom})`); break;
+        case 'rejoindre': code = this.attente('« rejoindre le salon »', `await _salon.rejoindre(${nom}${a.code ? `, ${x(a.code)}` : ''})`); break;
+        case 'quitter': code = '_salon.quitter()'; break;
+        case 'partager': code = `_salon.partager(${x(a.valeur!)})`; break;
+        default: code = `_salon.envoyer(${chaineGd(a.evenement ?? '')}${a.valeur ? `, ${x(a.valeur)}` : ''})`;
+      }
+    }
+    if (code !== 'null') l.push(`${r}${this.poserLigne(a)}; ${code}`);
   }
 
   /** Le chemin d'un son du jeu dans le projet (« res://sons/rebond.wav »), ou un refus. */
@@ -308,8 +348,11 @@ export class GenerateurJeu2d extends GenerateurGd {
         ajouter('duree', f.duree);
         break;
       case 'dessus':
-        this.refuser('« vue de dessus » (l’interface par-dessus la scène, étape G8)');
-        return undefined;
+        // La vue de dessus (la mini-carte de l'interface) : ce qu'elle suit et sa hauteur, lus par humalis_interface.gd.
+        champs.push(`"rang": ${f.cle ?? 0}`);
+        ajouter('suit', f.suivi);
+        ajouter('distance', f.distance);
+        return `{${champs.join(', ')}}`;
       default:
         this.refuser(f.genre === 'natif' ? `le dessin écrit à la main « ${f.natif?.nom ?? ''} »` : `la forme « ${f.genre} »`);
         return undefined;
@@ -428,34 +471,206 @@ export class GenerateurJeu2d extends GenerateurGd {
 
   // ─── Le script racine ─────────────────────────────────────────────────
 
-  /** Les textes de la page autour de la scène : en haut de la fenêtre, par-dessus la scène. */
-  private textesDeLaPage(diagnostics: Diagnostic[]): { titre?: string; textes: { noeud: string; valeur: Valeur; ligne: number }[] } {
+  // ─── L'interface : la page autour de la scène, et « par-dessus la scene » ──
+
+  /**
+   * Ce que l'interface montre : les éléments de la page (en haut à gauche, d'abord), puis ceux de « par-dessus la
+   * scene » à leur place. Le premier titre écrit en toutes lettres nomme la fenêtre (il ne se répète pas dessus).
+   */
+  private entreesDeLInterface(diagnostics: Diagnostic[]): { titre?: string; entrees: EntreeInterface[] } {
     let titre: string | undefined;
-    const textes: { noeud: string; valeur: Valeur; ligne: number }[] = [];
-    const pasTraduit = (ligne: number, quoi: string) => diagnostics.push({ gravite: 'avertissement', ligne, message: `${quoi} n'est pas encore traduit pour Godot (l'interface autour de la scène vient à l'étape G8) : le projet s'ouvre sans cette ligne.` });
+    const entrees: EntreeInterface[] = [];
     for (const n of this.ecran.vue) {
       if (n === this.scene) continue;
       const ligne = (n as { ligne?: number }).ligne ?? this.ecran.ligne;
       if (n.type === 'element' && n.genre === 'titre' && titre === undefined && typeof constante(n.contenu) === 'string') titre = constante(n.contenu) as string;
-      else if (n.type === 'element' && (n.genre === 'texte' || n.genre === 'soustitre' || n.genre === 'titre')) textes.push({ noeud: `Texte${textes.length + 1}`, valeur: n.contenu, ligne });
       else if (n.type === 'scene') diagnostics.push({ gravite: 'avertissement', ligne, message: `la scène « ${n.nom} » n'est pas encore traduite pour Godot : le projet ne contient que la première scène du fichier (« ${this.scene.nom} »).` });
-      else pasTraduit(ligne, n.type === 'element' ? `« ${n.genre} »` : `« ${n.type} »`);
+      else entrees.push({ place: 'page', noeud: n });
     }
-    return { ...(titre !== undefined ? { titre } : {}), textes };
+    for (const e of this.scene.parDessus ?? []) entrees.push(e);
+    // « montrer les mesures de la scene » : le bandeau, à la première place libre (en haut à droite d'abord).
+    if (this.scene.bandeauMesures) {
+      entrees.push({ place: placeBandeauMesures((this.scene.parDessus ?? []).map((e) => e.place)), noeud: { type: 'mesuresScene', ligne: this.scene.ligne } as unknown as NoeudVue });
+    }
+    return { ...(titre !== undefined ? { titre } : {}), entrees };
+  }
+
+  /** Les options d'un élément écrites en toutes lettres (« avec fond noir et texte blanc ») : un dictionnaire GDScript. */
+  private optionsUi(options: Option[]): string {
+    return `{${options.map((o) => `${chaineGd(o.nom)}: ${chaineGd(o.valeur)}`).join(', ')}}`;
+  }
+
+  /** Le dictionnaire d'un élément de l'interface, tel que `_interface` le rend au moteur ; undefined s'il n'est pas traduit. */
+  private descripteurUi(n: NoeudVue, place: string, cle: string, p: Portee, diagnostics: Diagnostic[]): string | undefined {
+    const x = (v: Valeur) => this.valeur(v, p);
+    const ligne = (n as { ligne?: number }).ligne ?? this.ecran.ligne;
+    const pasTraduit = (quoi: string) => {
+      diagnostics.push({ gravite: 'avertissement', ligne, message: `${quoi} n'est pas encore traduit pour Godot dans l'interface d'un jeu : le projet s'ouvre sans cette ligne.` });
+      return undefined;
+    };
+    const champs = [`"cle": ${cle}`, `"place": ${chaineGd(place)}`];
+    if (n.type === 'element') {
+      champs.push(`"id": ${chaineGd(n.id)}`, `"options": ${this.optionsUi(n.options)}`);
+      switch (n.genre) {
+        case 'titre':
+        case 'soustitre':
+        case 'texte':
+          champs.push(`"genre": ${chaineGd(n.genre)}`, `"texte": ${x(n.contenu)}`, `"taille_defaut": ${n.genre === 'titre' ? 28 : n.genre === 'soustitre' ? 20 : 16}`);
+          break;
+        case 'bouton':
+          champs.push('"genre": "bouton"', `"texte": ${x(n.contenu)}`);
+          if (n.desactive) champs.push(`"desactive": ${n.desactive === true ? 'true' : this.test(n.desactive, p)}`);
+          break;
+        case 'champ':
+          champs.push('"genre": "champ"', `"texte": ${x(n.contenu)}`, `"sorte": ${chaineGd(n.saisie?.sorte ?? 'texte')}`);
+          if (n.saisie?.indice) champs.push(`"indice": ${chaineGd(n.saisie.indice)}`);
+          if (n.saisie?.valeur) champs.push(`"valeur": ${x(n.saisie.valeur)}`);
+          break;
+        case 'image':
+          if (!n.image?.locale) return pasTraduit('une image dont le fichier n’est pas posé à côté du jeu');
+          champs.push('"genre": "image"', `"image": ${chaineGd(`res://images/${nomDeLaCopie(n.image.locale)}`)}`);
+          break;
+        default:
+          return pasTraduit(`« ${n.genre} »`);
+      }
+      return `{${champs.join(', ')}}`;
+    }
+    if (n.type === 'widget') {
+      champs.push(`"id": ${chaineGd(n.id)}`, `"options": ${this.optionsUi(n.options)}`);
+      switch (n.genre) {
+        case 'progression':
+          champs.push('"genre": "progression"', `"valeur": ${x(n.contenu)}`, `"maximum": ${n.maximumValeur ? `H.en_double(${x(n.maximumValeur)})` : nombreGd(n.maximum ?? 100)}`);
+          if (n.reglages.description) champs.push(`"texte": ${chaineGd(n.reglages.description)}`);
+          break;
+        case 'badge':
+        case 'compteur':
+          champs.push(`"genre": ${chaineGd(n.genre)}`, `"texte": ${x(n.contenu)}`);
+          break;
+        case 'etoiles':
+          champs.push('"genre": "etoiles"', `"texte": "★".repeat(clampi(int(H.en_double(${x(n.contenu)})), 0, 5)) + "☆".repeat(5 - clampi(int(H.en_double(${x(n.contenu)})), 0, 5))`);
+          break;
+        case 'chargement':
+          champs.push('"genre": "chargement"', '"texte": "Chargement…"');
+          break;
+        default:
+          return pasTraduit(`« ${n.genre} »`);
+      }
+      return `{${champs.join(', ')}}`;
+    }
+    if ((n as { type: string }).type === 'mesuresScene') {
+      champs.push('"genre": "mesures"', '"texte": _jeu.texte_mesures()', '"options": {"taille": "petite", "fond": "noir"}');
+      return `{${champs.join(', ')}}`;
+    }
+    if (n.type === 'vueDessus') {
+      champs.push('"genre": "dessus"', `"rang": ${n.rang}`, `"largeur": ${nombreGd(n.largeur)}`, `"hauteur": ${nombreGd(n.hauteur)}`, `"trois_d": ${Boolean(this.troisD)}`);
+      return `{${champs.join(', ')}}`;
+    }
+    return pasTraduit(`« ${n.type} »`);
+  }
+
+  /** Les éléments d'un niveau de l'interface : chacun ajoute son dictionnaire à `_ui_l` ; `prefixe` : la clé du niveau. */
+  private elementsUi(noeuds: NoeudVue[], place: string, p: Portee, l: string[], r: string, prefixe: string, diagnostics: Diagnostic[]): void {
+    const cle = (morceau: string) => `${prefixe} + ${chaineGd(morceau)}`;
+    noeuds.forEach((n, j) => {
+      const ligne = (n as { ligne?: number }).ligne;
+      if (ligne !== undefined) this.ligne = ligne;
+      if (n.type === 'condition') {
+        l.push(`${r}H.ligne = ${ligneLocale(this.ligne)}`, `${r}if ${this.test(n.test, p)}:`);
+        const avant = l.length;
+        p.dans(() => this.elementsUi(n.alors, place, p, l, `${r}\t`, `${prefixe} + "${j}o_"`, diagnostics));
+        if (l.length === avant) l.push(`${r}\tpass`);
+        if (n.sinon.length) {
+          l.push(`${r}else:`);
+          const avantSinon = l.length;
+          p.dans(() => this.elementsUi(n.sinon, place, p, l, `${r}\t`, `${prefixe} + "${j}n_"`, diagnostics));
+          if (l.length === avantSinon) l.push(`${r}\tpass`);
+        }
+      } else if (n.type === 'repetition') {
+        const rang = p.temporaire('rang');
+        l.push(`${r}H.ligne = ${ligneLocale(this.ligne)}`, `${r}var ${rang} := 0`);
+        const liste = `J.a_parcourir(${this.valeur(n.liste, p)})`;
+        p.dans(() => {
+          if (p.declaree(n.variable)) {
+            const t = p.temporaire(nomGd(n.variable));
+            l.push(`${r}for ${t} in ${liste}:`, `${r}\t${p.nom(n.variable)} = ${t}`);
+          } else l.push(`${r}for ${p.declarer(n.variable).replace(/^var /, '')} in ${liste}:`);
+          p.types.set(n.variable, n.typeVariable);
+          p.facultatives.delete(n.variable);
+          this.elementsUi(n.corps, place, p, l, `${r}\t`, `${prefixe} + "${j}_" + str(${rang}) + "_"`, diagnostics);
+          l.push(`${r}\t${rang} += 1`);
+        });
+        l.push(`${r}if H.e: return _ui_l`);
+      } else if (n.type === 'locale') {
+        this.action({ type: 'locale', nom: n.nom, typeValeur: n.typeValeur, valeur: n.valeur, ligne: n.ligne }, p, l, r, 'retour');
+        l.push(`${r}if H.e: return _ui_l`);
+      } else if ((n.type === 'bloc' || n.type === 'formulaire') && Array.isArray((n as { corps?: unknown }).corps)) {
+        // Un bloc ou un formulaire : ses éléments, à la suite.
+        this.elementsUi((n as { corps: NoeudVue[] }).corps, place, p, l, r, `${prefixe} + "${j}b_"`, diagnostics);
+      } else {
+        const d = this.descripteurUi(n, place, cle(String(j)), p, diagnostics);
+        if (d) l.push(`${r}H.ligne = ${ligneLocale(this.ligne)}; _ui_l.append(${d})`, `${r}if H.e: return _ui_l`);
+      }
+    });
+  }
+
+  /** `_interface` : les éléments de la page et de « par-dessus la scene », dans l'ordre écrit. */
+  private interfaceGd(entrees: EntreeInterface[], diagnostics: Diagnostic[]): string {
+    const p = this.portee();
+    const l = [
+      `## L'interface de la page « ${this.ecran.nom} » ${this.origine(this.ecran.ligne)} : la page autour de la scène, puis « par-dessus la scene ».`,
+      'func _interface() -> Array:',
+      '\tvar _ui_l := []',
+    ];
+    entrees.forEach((e, i) => this.elementsUi([e.noeud], e.place, p, l, '\t', `"${e.place === 'page' ? 'p' : 'd'}${i}_"`, diagnostics));
+    l.push('\treturn _ui_l');
+    return l.join('\n');
+  }
+
+  /** Le CanvasLayer « Interface » de principale.tscn : une case par place de l'écran, et la page en haut à gauche. */
+  private noeudsDeLInterface(): string[] {
+    const marge = 12;
+    // [nom, ancre x (0, 0,5 ou 1), ancre y, croissance x (0 : vers la gauche, 1 : vers la droite, 2 : des deux côtés), croissance y]
+    const cases: [string, number, number, number, number][] = [
+      ['HautGauche', 0, 0, 1, 1], ['Haut', 0.5, 0, 2, 1], ['HautDroite', 1, 0, 0, 1],
+      ['Gauche', 0, 0.5, 1, 2], ['Centre', 0.5, 0.5, 2, 2], ['Droite', 1, 0.5, 0, 2],
+      ['BasGauche', 0, 1, 1, 0], ['Bas', 0.5, 1, 2, 0], ['BasDroite', 1, 1, 0, 0],
+    ];
+    const decalage = (ancre: number) => (ancre === 0 ? marge : ancre === 1 ? -marge : 0);
+    return [
+      ['[node name="Interface" type="CanvasLayer" parent="."]', 'layer = 10'].join('\n'),
+      ['[node name="Cadre" type="Control" parent="Interface"]', 'layout_mode = 3', 'anchors_preset = 15', 'anchor_right = 1.0', 'anchor_bottom = 1.0', 'grow_horizontal = 2', 'grow_vertical = 2', 'mouse_filter = 2'].join('\n'),
+      ...cases.map(([nom, ax, ay, gx, gy]) => [
+        `[node name="${nom}" type="VBoxContainer" parent="Interface/Cadre"]`,
+        'layout_mode = 1',
+        `anchor_left = ${nombreTscn(ax)}`, `anchor_top = ${nombreTscn(ay)}`, `anchor_right = ${nombreTscn(ax)}`, `anchor_bottom = ${nombreTscn(ay)}`,
+        `offset_left = ${decalage(ax)}.0`, `offset_top = ${decalage(ay)}.0`, `offset_right = ${decalage(ax)}.0`, `offset_bottom = ${decalage(ay)}.0`,
+        `grow_horizontal = ${gx}`, `grow_vertical = ${gy}`, 'mouse_filter = 2', 'theme_override_constants/separation = 8',
+      ].join('\n')),
+      ['[node name="Page" type="VBoxContainer" parent="Interface/Cadre/HautGauche"]', 'layout_mode = 2', 'mouse_filter = 2', 'theme_override_constants/separation = 4'].join('\n'),
+    ];
+  }
+
+  // ─── Les événements ───────────────────────────────────────────────────
+
+  /** L'appel d'un gestionnaire : direct, ou en tâche s'il attend (sa coroutine part au prochain passage du pilote). */
+  private appel(nom: string, titre: string, ligne: number): string {
+    return this.coroutines.has(nom) ? `H.lancer_evenement(Callable(self, ${chaineGd(nom)}), ${chaineGd(titre)}, ${ligneLocale(ligne)})` : `${nom}()`;
   }
 
   genererJeu(options: { cartes?: string }): Jeu2dGodot {
     const diagnostics: Diagnostic[] = [];
     const { scene, ecran } = this;
-    const { titre, textes } = this.textesDeLaPage(diagnostics);
+    const { titre, entrees } = this.entreesDeLInterface(diagnostics);
     const images = ecran.gestionnaires.filter((g) => g.declencheur === 'image');
     const touchers = ecran.gestionnaires.filter((g) => g.declencheur === 'toucheScene');
     const chargements = ecran.gestionnaires.filter((g) => g.declencheur === 'chargement');
+    const clics = ecran.gestionnaires.filter((g) => g.declencheur === 'clic');
+    const evenementsSalon = ecran.gestionnaires.filter((g) => g.declencheur === 'evenementSalon');
     for (const g of ecran.gestionnaires) {
       if (g.declencheur === 'toucheScene' && g.cibles[0] !== scene.id) {
         diagnostics.push({ gravite: 'avertissement', ligne: g.ligne, message: `« quand l'utilisateur touche "${(g.cibles[0] ?? '').replace(/^scene-/, '')}" » vise une autre scène que « ${scene.nom} », la seule traduite pour Godot : le projet s'ouvre sans ce bloc.` });
-      } else if (!['image', 'toucheScene', 'chargement'].includes(g.declencheur)) {
-        diagnostics.push({ gravite: 'avertissement', ligne: g.ligne, message: `ce bloc « quand … » n'est pas encore traduit pour Godot (l'interface autour de la scène vient à l'étape G8) : le projet s'ouvre sans lui.` });
+      } else if (!['image', 'toucheScene', 'chargement', 'clic', 'evenementSalon'].includes(g.declencheur)) {
+        diagnostics.push({ gravite: 'avertissement', ligne: g.ligne, message: `ce bloc « quand … » n'est pas encore traduit pour Godot (un jeu y traduit « a chaque image », les touchers, les clics, le chargement et les événements du salon) : le projet s'ouvre sans lui.` });
       }
     }
     for (const autre of this.application.ecrans) {
@@ -465,6 +680,39 @@ export class GenerateurJeu2d extends GenerateurGd {
     const touchersDeLaScene = touchers.filter((g) => g.cibles[0] === scene.id);
     const memorisees = ecran.etat.filter((e) => e.memorisee);
     const fondCalcule = scene.fond && typeof constante(scene.fond) !== 'string';
+
+    // Les gestionnaires d'abord : ceux qui attendent (une durée, un canal, le serveur des salons) partent en tâches.
+    const fonctionsGestionnaires: string[] = [];
+    const gestionnaire = (g: Gestionnaire, nom: string, titreG: string, attentes: boolean) => {
+      this.ligne = g.ligne;
+      this.attentesPermises = attentes;
+      try {
+        const code = this.fonctionDActions([`## ${titreG} ${this.origine(g.ligne)}`], nom, g.actions);
+        if (/\bawait\b/.test(code)) {
+          this.coroutines.add(nom);
+          fonctionsGestionnaires.push(code.replace(`func ${nom}() -> void:`, `func ${nom}():`).replace(/^## (.*)$/m, '## $1 : il attend, il part donc en tâche'));
+        } else fonctionsGestionnaires.push(code);
+      } finally {
+        this.attentesPermises = false;
+      }
+    };
+    const nomImage = (i: number) => `_a_chaque_image${i ? `_${i + 1}` : ''}`;
+    const nomToucher = (i: number) => `_quand_touche_${suffixe(scene.id)}${i ? `_${i + 1}` : ''}`;
+    const nomChargement = (i: number) => `_au_chargement${i ? `_${i + 1}` : ''}`;
+    const nomClic = (i: number) => `_quand_clic_${i + 1}`;
+    const nomSalon = (i: number) => `_quand_evenement_${i + 1}`;
+    images.forEach((g, i) => gestionnaire(g, nomImage(i), g.tantQue ? '« a chaque image tant que … »' : '« a chaque image »', false));
+    touchersDeLaScene.forEach((g, i) => gestionnaire(g, nomToucher(i), `« quand l'utilisateur touche "${scene.nom}" »`, true));
+    chargements.forEach((g, i) => gestionnaire(g, nomChargement(i), '« au chargement »', true));
+    clics.forEach((g, i) => gestionnaire(g, nomClic(i), `« quand l'utilisateur clique sur … »`, true));
+    evenementsSalon.forEach((g, i) => gestionnaire(g, nomSalon(i), `« quand un evenement "${g.cibles[0] ?? ''}" arrive »`, true));
+    // Les fonctions du fichier : une fonction qui attend est une coroutine, appelée avec « await » d'un événement.
+    this.attentesPermises = true;
+    const fonctionsDuFichier = this.application.fonctions.map((f) => this.fonction(f));
+    this.attentesPermises = false;
+    const interfaceCode = entrees.length ? this.interfaceGd(entrees, diagnostics) : undefined;
+    const avecInterface = interfaceCode !== undefined;
+    const avecSalons = this.salons || evenementsSalon.length > 0;
 
     const morceaux: string[] = [];
     const ajouter = (...m: string[]) => morceaux.push(...m);
@@ -477,6 +725,8 @@ export class GenerateurJeu2d extends GenerateurGd {
       'const H = preload("res://humalis.gd")',
       `const J = preload("res://${this.troisD ? 'humalis_jeux3d.gd' : 'humalis_jeux.gd'}")`,
       ...(options.cartes ? ['const Cartes = preload("res://cartes.gd")'] : []),
+      ...(avecInterface ? ['const I = preload("res://humalis_interface.gd")'] : []),
+      ...(avecSalons ? ['const S = preload("res://humalis_salons.gd")'] : []),
       '',
     );
     if (ecran.etat.length || ecran.calculs.length) {
@@ -485,22 +735,29 @@ export class GenerateurJeu2d extends GenerateurGd {
       for (const c of ecran.calculs) ajouter(`var ${nomGd(c.nom)}  ## calculée à chaque changement`);
       ajouter('');
     }
-    ajouter(this.troisD ? '## Le moteur des jeux 3D de cette scène (humalis_jeux3d.gd, qui prolonge humalis_jeux.gd).' : '## Le moteur des jeux 2D de cette scène (humalis_jeux.gd).', 'var _jeu: J', '', '');
+    ajouter(this.troisD ? '## Le moteur des jeux 3D de cette scène (humalis_jeux3d.gd, qui prolonge humalis_jeux.gd).' : '## Le moteur des jeux 2D de cette scène (humalis_jeux.gd).', 'var _jeu: J');
+    if (avecInterface) ajouter('## L\'interface : la page et « par-dessus la scene » (humalis_interface.gd), dans le nœud Interface.', 'var _ui: I');
+    if (avecSalons) ajouter('## Le salon du multijoueur (humalis_salons.gd).', 'var _salon: S');
+    ajouter('', '');
 
     // _ready
-    ajouter('func _ready() -> void:', '\tEngine.physics_ticks_per_second = 60', `\t_jeu = J.new(self, ${nombreGd(scene.largeur)}, ${nombreGd(scene.hauteur)})`);
+    ajouter('func _ready() -> void:', '\tEngine.physics_ticks_per_second = 60', '\tH.demarrer_jeu()', `\t_jeu = J.new(self, ${nombreGd(scene.largeur)}, ${nombreGd(scene.hauteur)})`);
     if (options.cartes) ajouter('\t_jeu.cartes = Cartes.CARTES');
+    if (scene.mesurer) ajouter('\t_jeu.mesurer = true');
+    if (avecInterface) ajouter('\t_ui = I.new(self, $Interface/Cadre)');
+    if (avecSalons) ajouter('\t_salon = S.new(self)');
     ajouter(...this.reglagesDuMoteur());
     ajouter('\t_etat_de_depart()');
-    chargements.forEach((_, i) => ajouter(`\tif not H.e: _au_chargement${i ? `_${i + 1}` : ''}()`));
+    chargements.forEach((g, i) => ajouter(`\tif not H.e: ${this.appel(nomChargement(i), '« au chargement »', g.ligne)}`));
     ajouter('\t_jeu.dire_erreur()', '\t_apres_evenement()', '', '');
 
     // _physics_process
-    ajouter('func _physics_process(_delta: float) -> void:', ...this.debutDuPas(), '\t_jeu.avancer()');
+    ajouter('func _physics_process(_delta: float) -> void:', ...(scene.mesurer ? ['\t_jeu.mesurer_debut()'] : []), ...this.debutDuPas(), '\t_jeu.avancer()');
+    if (avecSalons) ajouter('\t_salon.avancer()');
     if (images.length) {
       ajouter('\tif not _jeu.boucle_arretee:');
       images.forEach((g, i) => {
-        const nom = `_a_chaque_image${i ? `_${i + 1}` : ''}`;
+        const nom = nomImage(i);
         if (g.tantQue) {
           this.ligne = g.ligne;
           ajouter(`\t\tH.ligne = ${ligneLocale(g.ligne)}`, `\t\tif _jeu.pas_voulu(${i}, ${this.test(g.tantQue, this.portee())}):`, `\t\t\t${nom}()`);
@@ -508,17 +765,48 @@ export class GenerateurJeu2d extends GenerateurGd {
         ajouter('\t\t_jeu.erreur_de_partie()');
       });
     }
-    ajouter('\t_apres_evenement()', '', '');
+    ajouter('\t_apres_evenement()', ...(scene.mesurer ? ['\t_jeu.mesurer_fin()'] : []), '', '');
 
     // _unhandled_input
     ajouter('func _unhandled_input(event: InputEvent) -> void:', '\tif _jeu.evenement(event):');
-    if (touchersDeLaScene.length) touchersDeLaScene.forEach((_, i) => ajouter(`\t\t_quand_touche_${suffixe(scene.id)}${i ? `_${i + 1}` : ''}()`, '\t\t_jeu.dire_erreur()'));
+    if (touchersDeLaScene.length) touchersDeLaScene.forEach((g, i) => ajouter(`\t\t${this.appel(nomToucher(i), `« quand l'utilisateur touche "${scene.nom}" »`, g.ligne)}`, '\t\t_jeu.dire_erreur()'));
     ajouter('\t\t_apres_evenement()', '', '');
+
+    // Les clics de l'interface : l'identifiant de l'élément choisit les gestionnaires qui le visent.
+    if (avecInterface) {
+      const parCible = new Map<string, string[]>();
+      clics.forEach((g, i) => {
+        for (const c of g.cibles) parCible.set(c, [...(parCible.get(c) ?? []), this.appel(nomClic(i), '« quand l\'utilisateur clique sur … »', g.ligne)]);
+      });
+      ajouter('## Un bouton de l\'interface : les « quand l\'utilisateur clique sur … » qui le visent, puis le dessin.', `func _clic(${parCible.size ? 'id' : '_id'}: String) -> void:`);
+      if (parCible.size) {
+        ajouter('\tmatch id:');
+        for (const [c, appels] of parCible) ajouter(`\t\t${chaineGd(c)}:`, ...appels.map((a) => `\t\t\t${a}`));
+      }
+      ajouter('\t_jeu.dire_erreur()', '\t_apres_evenement()', '', '');
+    }
+    if (avecSalons) {
+      const parNom = new Map<string, string[]>();
+      evenementsSalon.forEach((g, i) => {
+        const n = g.cibles[0] ?? '';
+        parNom.set(n, [...(parNom.get(n) ?? []), this.appel(nomSalon(i), `« quand un evenement "${n}" arrive »`, g.ligne)]);
+      });
+      ajouter('## Un événement du salon : les « quand un evenement … arrive » de son nom, puis le dessin.', `func _evenement_salon(${parNom.size ? 'nom' : '_nom'}: String) -> void:`);
+      if (parNom.size) {
+        ajouter('\tmatch nom:');
+        for (const [n, appels] of parNom) ajouter(`\t\t${chaineGd(n)}:`, ...appels.map((a) => `\t\t\t${a}`));
+      }
+      ajouter('\t_jeu.dire_erreur()', '\t_apres_evenement()', '', '');
+      ajouter('## La fenêtre se ferme : le salon est quitté proprement.', 'func _exit_tree() -> void:', '\t_salon.fermer()', '', '');
+    }
 
     // _apres_evenement
     ajouter(
-      '## Après chaque événement : les variables mémorisées sont gardées, puis la scène est redessinée.',
+      '## Après chaque événement : les tâches prêtes avancent, les variables mémorisées sont gardées, puis la scène et',
+      '## l\'interface sont redessinées.',
       'func _apres_evenement() -> void:',
+      '\tH.piloter_jeu()',
+      '\t_jeu.dire_erreur()',
       ...(memorisees.length ? ['\t_garder()'] : []),
       ...(ecran.calculs.length ? ['\t_calculer()', '\t_jeu.dire_erreur()'] : []),
       ...(fondCalcule ? [`\tH.ligne = ${ligneLocale(scene.ligne)}; _jeu.fond(${this.valeur(scene.fond!, this.portee())})`] : []),
@@ -530,7 +818,7 @@ export class GenerateurJeu2d extends GenerateurGd {
       '\t\t_dessin = []',
       '\t_jeu.accorder(_dessin)',
       '\t_jeu.dire_erreur()',
-      ...(textes.length ? ['\t_page()', '\t_jeu.dire_erreur()'] : []),
+      ...(avecInterface ? ['\tvar _elements := _interface()', '\tif H.e:', '\t\t_jeu.dire_erreur()', '\t\t_elements = []', '\t_ui.accorder(_elements)'] : []),
       '',
       '',
     );
@@ -560,14 +848,10 @@ export class GenerateurJeu2d extends GenerateurGd {
     }
 
     // Les gestionnaires
-    const gestionnaire = (g: Gestionnaire, nom: string, titreG: string) => {
-      this.ligne = g.ligne;
-      morceaux.push(this.fonctionDActions([`## ${titreG} ${this.origine(g.ligne)}`], nom, g.actions));
+    for (const f of fonctionsGestionnaires) {
+      morceaux.push(f);
       ajouter('', '');
-    };
-    images.forEach((g, i) => gestionnaire(g, `_a_chaque_image${i ? `_${i + 1}` : ''}`, g.tantQue ? '« a chaque image tant que … »' : '« a chaque image »'));
-    touchersDeLaScene.forEach((g, i) => gestionnaire(g, `_quand_touche_${suffixe(scene.id)}${i ? `_${i + 1}` : ''}`, `« quand l'utilisateur touche "${scene.nom}" »`));
-    chargements.forEach((g, i) => gestionnaire(g, `_au_chargement${i ? `_${i + 1}` : ''}`, '« au chargement »'));
+    }
 
     // Le dessin
     morceaux.push(this.dessiner());
@@ -577,41 +861,29 @@ export class GenerateurJeu2d extends GenerateurGd {
       ajouter('', '');
     }
 
-    // Les textes de la page
-    if (textes.length) {
-      const p = this.portee();
-      const l = ['## Les textes de la page, en haut de la fenêtre.', 'func _page() -> void:'];
-      for (const t of textes) {
-        this.ligne = t.ligne;
-        const v = this.valeur(t.valeur, p);
-        l.push(`\tH.ligne = ${ligneLocale(t.ligne)}; $Page/Textes/${t.noeud}.text = ${t.valeur.type === 'texte' ? v : `H.en_texte(${v})`}`, '\tif H.e: return');
-      }
-      morceaux.push(l.join('\n'));
+    // L'interface
+    if (interfaceCode) {
+      morceaux.push(interfaceCode);
       ajouter('', '');
     }
 
     // Les fonctions du fichier
-    for (const f of this.application.fonctions) {
-      morceaux.push(this.fonction(f));
+    for (const f of fonctionsDuFichier) {
+      morceaux.push(f);
       ajouter('', '');
     }
 
     const noeuds = [...this.noeuds];
     noeuds.push(`[node name="Orphelines" type="${this.troisD ? 'Node3D' : 'Node2D'}" parent="."]`);
-    if (textes.length) {
-      noeuds.push(
-        '[node name="Page" type="CanvasLayer" parent="."]',
-        ['[node name="Textes" type="VBoxContainer" parent="Page"]', 'offset_left = 12.0', 'offset_top = 8.0', 'offset_right = 12.0', 'offset_bottom = 8.0', 'mouse_filter = 2'].join('\n'),
-        ...textes.map((t) => [`[node name="${t.noeud}" type="Label" parent="Page/Textes"]`, 'layout_mode = 2', 'mouse_filter = 2', 'theme_override_colors/font_color = Color(1, 1, 1, 1)',
-          'theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)', 'theme_override_constants/shadow_offset_x = 1', 'theme_override_constants/shadow_offset_y = 1', 'theme_override_font_sizes/font_size = 16'].join('\n')),
-      );
-    }
+    if (avecInterface) noeuds.push(...this.noeudsDeLInterface());
     const jeu = morceaux.join('\n').replace(/\n{4,}/g, '\n\n\n').replace(/\n+$/, '\n');
     return {
       jeu,
       noeuds,
       ...(options.cartes ? { cartes: options.cartes } : {}),
       ...(titre !== undefined ? { titre } : {}),
+      ...(avecInterface ? { interface: true } : {}),
+      ...(avecSalons ? { salons: true } : {}),
       diagnostics: [...diagnostics, ...this.diagnostics],
     };
   }

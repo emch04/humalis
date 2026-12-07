@@ -247,6 +247,76 @@ func souris(nom: String) -> float:
 	return (_souris_pas.x if nom == "horizontal" else _souris_pas.y) * 0.2
 
 ## Un pas de la scène, avant « a chaque image » : la souris est prise, les animations avancent.
+# ─── Les mesures de la scène (« mesures de la scene », src/cibles/commun/mesures-scene.ts) ───
+# La moyenne glissante sur 500 ms des dernières images : leur durée, le temps de la logique Humalis (le pas, le dessin
+# et l'interface), celui de la physique de Godot, celui du dessin (mesuré par le serveur de rendu), les appels de dessin,
+# et en 3d les triangles et la mémoire des textures.
+
+var mesurer := false
+var corps_actifs := 0
+var _points_mesures := []
+var _debut_image := -1
+var _debut_logique := 0
+var _logique_us := 0
+var _resume_mesures := {"images_par_seconde": 0.0, "duree_ms": 0.0, "logique_ms": 0.0, "physique_ms": 0.0, "dessin_ms": 0.0, "appels": 0.0, "triangles": 0.0, "textures_mo": 0.0}
+var _mesure_rendu := false
+
+func mesurer_debut() -> void:
+	var t := Time.get_ticks_usec()
+	if not _mesure_rendu:
+		_mesure_rendu = true
+		RenderingServer.viewport_set_measure_render_time(racine.get_viewport().get_viewport_rid(), true)
+	if _debut_image >= 0:
+		var trois_d := racine is Node3D
+		var rid := racine.get_viewport().get_viewport_rid()
+		_points_mesures.append({
+			"t": t / 1000.0, "duree": (t - _debut_image) / 1000.0, "logique": _logique_us / 1000.0,
+			"physique": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			"dessin": RenderingServer.viewport_get_measured_render_time_cpu(rid) + RenderingServer.viewport_get_measured_render_time_gpu(rid),
+			"appels": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			"triangles": Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) if trois_d else 0.0,
+			"textures": Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0 if trois_d else 0.0,
+		})
+		var seuil: float = t / 1000.0 - 500.0
+		while _points_mesures.size() > 1 and _points_mesures[0].t < seuil:
+			_points_mesures.pop_front()
+		_resumer_mesures()
+	_debut_image = t
+	_debut_logique = t
+
+func mesurer_fin() -> void:
+	_logique_us = Time.get_ticks_usec() - _debut_logique
+
+func _resumer_mesures() -> void:
+	var n := _points_mesures.size()
+	var somme := {"duree": 0.0, "logique": 0.0, "physique": 0.0, "dessin": 0.0, "appels": 0.0, "triangles": 0.0}
+	for p in _points_mesures:
+		for cle in somme:
+			somme[cle] += p[cle]
+	var un := func(v: float) -> float: return roundf(maxf(0.0, v) * 10.0) / 10.0
+	var duree: float = somme.duree / n
+	_resume_mesures = {
+		"images_par_seconde": roundf(1000.0 / duree) if duree > 0.0 else 0.0, "duree_ms": un.call(duree),
+		"logique_ms": un.call(somme.logique / n), "physique_ms": un.call(somme.physique / n), "dessin_ms": un.call(somme.dessin / n),
+		"appels": roundf(somme.appels / n), "triangles": roundf(somme.triangles / n),
+		"textures_mo": roundf(maxf(0.0, _points_mesures[n - 1].textures) * 100.0) / 100.0,
+	}
+
+## « mesures de la scene » : la fiche des huit mesures.
+func mesures() -> Dictionary:
+	return _resume_mesures.duplicate()
+
+## Le bandeau de « montrer les mesures de la scene », comme sur les autres cibles.
+func texte_mesures() -> String:
+	var m := _resume_mesures
+	var d := func(v: float) -> String: return String.num(v, 1).replace(".", ",") if String.num(v, 1).contains(".") else String.num(v, 1) + ",0"
+	var e := func(v: float) -> String: return H.formater_nombre(roundf(v))
+	return "%s img/s · %s ms
+Logique %s ms · Physique %s ms · Dessin %s ms
+%s appels · %s triangles · %s Mo · %s corps" % [
+		e.call(m.images_par_seconde), d.call(m.duree_ms), d.call(m.logique_ms), d.call(m.physique_ms), d.call(m.dessin_ms),
+		e.call(m.appels), e.call(m.triangles), d.call(m.textures_mo), e.call(float(corps_actifs))]
+
 func avancer() -> void:
 	pas += 1
 	_souris_pas = _souris_cumul
@@ -642,7 +712,7 @@ func accorder(liste: Array) -> void:
 	for f in liste:
 		if f.forme == "camera":
 			cam = f
-		else:
+		elif f.forme != "dessus":
 			vues[f.cle] = true
 	var c = _camera_de(cam)
 	if c == null:
@@ -654,7 +724,8 @@ func accorder(liste: Array) -> void:
 			_retirer(cle)
 	var rang := 0
 	for f in liste:
-		if f.forme == "camera":
+		# La caméra pose la vue ; la vue de dessus est dessinée par l'interface (humalis_interface.gd).
+		if f.forme == "camera" or f.forme == "dessus":
 			continue
 		var n = _noeuds.get(f.cle)
 		if f.get("fixe", false):

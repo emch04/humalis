@@ -33,7 +33,6 @@ const ECARTS: Record<string, string> = {
 const EXEMPLES_ECARTS: Record<string, string> = {
   'decimaux-et-octets.humalis': 'les décimaux exacts et les octets',
   'fuseaux-et-tuples.humalis': 'les fuseaux horaires',
-  'sauvegardes.humalis': 'les parties et les succès',
   'motifs.humalis': 'les motifs',
   'parallele.humalis': '« en parallele »',
 };
@@ -433,6 +432,47 @@ describe.skipIf(!avecGodot)('cible Godot (G2) : la même sortie que la cible pro
       const ligne = fini.stdout.split('\n').find((l) => l.startsWith('NOMBRES '));
       expect(fini.stderr).toBe('');
       expect(ligne?.slice('NOMBRES '.length).split('|')).toEqual(nombres.map(String));
+    } finally {
+      rmSync(projet, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  it('lire_decimal : 20 000 nombres écrits par JavaScript (17 chiffres, sous-normaux, exposants) relus bit pour bit', () => {
+    // Godot (String.to_float) se trompe d'un bit sur certains nombres à 16 ou 17 chiffres : « lire json », « en nombre »
+    // et les messages des salons passent par la lecture exacte de humalis.gd.
+    const projet = mkdtempSync(join(dossierEssais, 'lecture-'));
+    try {
+      let graine = 2027;
+      const hasard = () => ((graine = (Math.imul(graine, 1103515245) + 12345) >>> 0) / 4294967296);
+      const bits = new BigUint64Array(1);
+      const double = new Float64Array(bits.buffer);
+      const nombres: number[] = [3.9425356313586235, 3.8487634621560574, -93.92360508441925, 5e-324, 2.2250738585072014e-308, 1.7976931348623157e308, 0.1, 1 / 3, 2 ** 53 + 2, 9007199254740993];
+      while (nombres.length < 20_000) {
+        bits[0] = (BigInt(Math.floor(hasard() * 2 ** 31)) << 32n) | BigInt(Math.floor(hasard() * 2 ** 32));
+        if (Number.isFinite(double[0]!)) nombres.push(double[0]!);
+        nombres.push(hasard() * 10 ** Math.floor(hasard() * 40 - 20));
+      }
+      const { fichiers } = genererProgrammeGodot(compiler('programme :\n    afficher 1\n').application!, { nom: 'n', source: 'n.humalis' });
+      for (const [chemin, contenu] of fichiers) writeFileSync(join(projet, chemin), contenu);
+      writeFileSync(join(projet, 'ecrits.txt'), nombres.map(String).join('\n'));
+      writeFileSync(join(projet, 'essai.gd'), [
+        'extends SceneTree',
+        'const H = preload("res://humalis.gd")',
+        'func _initialize() -> void:',
+        '\tvar sortie := PackedStringArray()',
+        '\tfor l in FileAccess.get_file_as_string("res://ecrits.txt").split("\\n"):',
+        '\t\tvar o := PackedByteArray()',
+        '\t\to.resize(8)',
+        '\t\to.encode_double(0, H.lire_decimal(l))',
+        '\t\tsortie.append(str(o.decode_s64(0)))',
+        '\tprint("BITS " + "|".join(sortie))',
+        '\tquit(0)',
+        '',
+      ].join('\n'));
+      const fini = spawnSync(godot!, ['--headless', '--path', projet, '-s', 'res://essai.gd'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120_000 });
+      expect(fini.stderr).toBe('');
+      const lus = fini.stdout.split('\n').find((l) => l.startsWith('BITS '))!.slice('BITS '.length).split('|');
+      expect(lus).toEqual(nombres.map((x) => new BigInt64Array(new Float64Array([x]).buffer)[0]!.toString()));
     } finally {
       rmSync(projet, { recursive: true, force: true });
     }

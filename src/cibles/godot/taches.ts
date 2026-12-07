@@ -56,8 +56,11 @@ class Tache extends RefCounted:
 	var attendue_par_quelqu_un := false
 	var quitte := false
 	var code := 0
-	## L'erreur qui l'a arrêtée (un texte), ou null.
+	## L'erreur qui l'a arrêtée (un texte), ou null, et sa ligne.
 	var raison = null
+	var ligne_erreur := 0
+	## Un événement d'un jeu qui attend (« quand l'utilisateur clique sur … ») : son erreur est dite dès qu'il finit.
+	var evenement := false
 	var nom := ""
 	var ligne := 0
 	var relances := 0
@@ -315,6 +318,7 @@ static func _executer_tache(t) -> void:
 			t.code = code_quitter
 			if not quitte:
 				t.raison = e_raison
+				t.ligne_erreur = e_ligne
 			_effacer_erreur()
 			return
 		_effacer_erreur()
@@ -326,6 +330,16 @@ static func _vie_tache(t) -> void:
 		await _executer_tache(t)
 	_effacer_erreur()
 	t.etat = _T_FINIE
+	# Dans un jeu, l'erreur d'une tâche que personne n'attend est dite aussitôt (le jeu continue), comme sur le web.
+	if _dans_un_jeu and t.raison != null and (t.evenement or not t.attendue_par_quelqu_un):
+		if t.ligne_erreur > 0:
+			printerr("Erreur, ligne %d : %s" % [t.ligne_erreur, t.raison])
+		else:
+			printerr("Erreur : %s" % t.raison)
+		t.attendue_par_quelqu_un = true
+	if t.quitte and t.evenement:
+		_quitter_le_jeu = true
+		_code_du_jeu = t.code
 	if _principale.etat == _T_TACHE and _principale.attendue == t:
 		_reveiller(_principale, _R_RIEN)
 	for x in _taches:
@@ -523,6 +537,43 @@ static func attendre(millisecondes) -> void:
 	_apres_reveil(moi)
 	# Une tâche arrêtée pendant qu'elle dormait s'arrête à son réveil.
 	_verifier_arret()
+
+# ─── Les tâches dans un jeu ────────────────────────────────────────────────
+# La partie principale est la boucle des images de Godot : elle ne s'arrête jamais pour attendre. Un événement qui
+# attend (une durée, un canal, la réponse du serveur des salons) est une tâche ; après chaque événement et à chaque
+# image, le pilote fait avancer les tâches prêtes (et celles dont la durée est passée), puis rend la main au jeu.
+
+## « quitter avec le code … » dans un événement qui attend : le jeu se ferme à la fin de l'image.
+static var _quitter_le_jeu := false
+static var _code_du_jeu := 0
+
+static func demarrer_jeu() -> void:
+	_ordonnanceur_debut(true)
+	_principale.etat = _T_CALME
+	_quitter_le_jeu = false
+
+## « quand l'utilisateur clique sur … » qui attend : une tâche, qui part au prochain passage du pilote.
+static func lancer_evenement(corps: Callable, titre: String, ligne_lancee: int) -> void:
+	var avant := _sauver_contexte()
+	_contexte_neuf()
+	var t = lancer_tache(titre, ligne_lancee, 0, corps, [])
+	t.evenement = true
+	t.attendue_par_quelqu_un = true
+	_restaurer_contexte(avant)
+
+## Les tâches prêtes avancent jusqu'à ce qu'elles attendent toutes ; l'erreur en cours du jeu est gardée à part.
+static func piloter_jeu() -> void:
+	if _principale == null or not _dans_un_jeu:
+		return
+	var avant := _sauver_contexte()
+	_reveiller_les_echues(_horloge_ms())
+	if not _pretes.is_empty():
+		_principale.etat = _T_CALME
+		_piloter()
+		_principale.etat = _T_CALME
+	_restaurer_contexte(avant)
+	if _quitter_le_jeu:
+		quitter(_code_du_jeu)
 
 ## Le programme a fini (ou s'est arrêté) : les tâches qui travaillent encore finissent leur travail ; l'erreur d'une
 ## tâche que personne n'a attendue est dite ; puis celles qui attendent encore sont arrêtées.

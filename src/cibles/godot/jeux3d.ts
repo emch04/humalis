@@ -151,13 +151,10 @@ const DEGRADE_GDSHADER = 'shader_type sky;\n\nconst vec3 BAS = vec3(0.81, 0.91, 
 /** Les formes 3d que Godot ne montre pas encore : le projet s'ouvre sans elles (avertissement avec la ligne). */
 const FORMES_PLUS_TARD: Partial<Record<FormeRI['genre'], string>> = {
   repere: '« repere » se pose dans un fichier .hscene (un décor), pas dans la scène',
-  dessus: '« vue de dessus » n’est pas encore traduite pour Godot (l’interface par-dessus la scène, étape G8)',
 };
 
 /** Les valeurs de jeu qui ne se traduisent pas encore : refusées avec leur ligne (le jeu en dépend). */
-const VALEURS_REFUSEES: Partial<Record<ValeurJeuRI['operation'], string>> = {
-  mesures: '« mesures de la scene » (étape G8)',
-};
+const VALEURS_REFUSEES: Partial<Record<ValeurJeuRI['operation'], string>> = {};
 
 /** Les phrases de la physique : le nom de leur fonction dans humalis_jeux3d.gd (qui les passe au monde de la physique). */
 const PHYSIQUE: Record<string, string> = { pousser: 'pousser', force: 'appliquer_force', conduire: 'conduire', deplacer: 'deplacer_personnage' };
@@ -259,7 +256,7 @@ export function cielPhysique(heure: number): { versSoleil: number[]; horizonEcra
 }
 
 export class GenerateurJeu3d extends GenerateurJeu2d {
-  protected override etape = 'étape G7 : la 3d, sa physique, le son 3d, les terrains, la navigation, les décors, les zones et le rendu ; l’interface par-dessus la scène et le multijoueur (G8) viennent ensuite';
+  protected override etape = 'étape G8 : la 3d, sa physique, le son 3d, les terrains, la navigation, les décors, les zones, le rendu, l’interface, les parties et le multijoueur';
   private readonly ressources = new Map<string, string>();
   private readonly externes = new Map<string, string>();
   readonly copies = new Map<string, string>();
@@ -625,6 +622,12 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         if (f.carteNavigation !== undefined && this.medias?.has(f.carteNavigation)) champs.push(`"carte": ${chaineGd(`res://${this.carte(f.carteNavigation)}`)}`);
         break;
       }
+      case 'dessus':
+        // La vue de dessus (la mini-carte de l'interface) : ce qu'elle suit et sa hauteur, lus par humalis_interface.gd.
+        champs.push(`"rang": ${f.cle ?? 0}`);
+        ajouter('suit', f.suivi);
+        ajouter('distance', f.distance);
+        break;
       default:
         this.refuser(`la forme « ${f.genre} » dans une scène 3d`);
         return undefined;
@@ -1200,8 +1203,6 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
   genererJeu3d(): Jeu3dGodot {
     const scene = this.scene;
     // Ce que la scène porte et qui vient plus tard : dit une fois, avec la ligne de la scène.
-    if (scene.parDessus?.length) this.avertir('« par-dessus la scene » vient à l’étape G8 (l’interface) : le projet s’ouvre sans lui.', scene.ligne);
-    if (scene.bandeauMesures) this.avertir('« montrer les mesures de la scene » vient à l’étape G8 : le projet s’ouvre sans le bandeau.', scene.ligne);
     const cartes = cartesGd(this.application);
     const jeu = this.genererJeu(cartes ? { cartes } : {});
     const [orphelines, ...reste] = jeu.noeuds.slice(this.noeuds.length);

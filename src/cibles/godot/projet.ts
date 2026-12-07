@@ -25,6 +25,8 @@ import { SON3D_GD } from './son3d.js';
 import { APERCU_GD, modelesDesMorceaux } from './decors.js';
 import { lireHscene } from '../../ri/hscene.js';
 import { genererJeu2d, type Jeu2dGodot } from './jeux2d.js';
+import { INTERFACE_GD } from './interface-execution.js';
+import { salonsGd, SERVEUR_PAR_DEFAUT } from './salons.js';
 import { copieGltf, genererJeu3d, type Jeu3dGodot } from './jeux3d.js';
 import { fichiersDuGltf, placementsDesTextures } from '../../ri/modeles.js';
 import { BROUILLARD_GDSHADER, CIEL_GDSHADER, EAU_GDSHADER, ECLAIRAGE_GDSHADER, ECLAIRAGE_MELANGE_GDSHADER, eclairageInclus, sectionGlobales, type GlobalesShader } from './eclairage.js';
@@ -48,6 +50,8 @@ export interface OptionsGodot {
    * fichiers qu'un .gltf nomme y sont aussi, par leur chemin depuis le dossier du jeu.
    */
   fichiers3d?: Map<string, string>;
+  /** Le serveur des salons du multijoueur (--serveur), http://localhost:3000 sans lui. */
+  serveur?: string;
 }
 
 /** Toutes les scènes du fichier, dans l'ordre des pages. */
@@ -224,7 +228,17 @@ ${scene.troisD && scene.physique ? `- \`humalis_physique.gd\` : la physique de l
   les métaux comprise) ; le soleil est la \`DirectionalLight3D\`, les lampes sont lues dans les variables globales des
   nuanceurs (Projet > Paramètres du projet > Variables globales des nuanceurs), réglées par le jeu. \`humalis_ciel.gdshader\` :
   le ciel physique et ses nuages ; \`humalis_brouillard.gdshader\` : le brouillard du moteur, posé après la scène.
-` : ''}- \`images/\`${scene.troisD ? ', \`modeles/\`' : ''} et \`sons/\` : les fichiers du jeu, importés par Godot à la première ouverture. Sans l'éditeur,
+` : ''}${jeu2d?.interface ? `- \`humalis_interface.gd\` : l'interface du jeu, dans le \`CanvasLayer\` « Interface » de \`principale.tscn\` (une case
+  \`VBoxContainer\` par place de l'écran, et la page en haut à gauche) : les éléments de la page autour de la scène et de
+  « par-dessus la scene » y sont des nœuds \`Control\` (\`Label\`, \`Button\`, \`LineEdit\`, \`ProgressBar\`, la vue de dessus
+  en \`SubViewport\`), accordés après chaque événement comme les formes. Un bouton appelle \`_clic\` de \`jeu.gd\`.
+` : ''}${jeu2d?.salons ? `- \`humalis_salons.gd\` : le multijoueur, branché sur les salons de votre serveur Humalis (\`--cible serveur\`) par
+  \`WebSocketPeer\` ; l'adresse du serveur est en tête du fichier (\`--serveur\` à la compilation), et la variable
+  d'environnement \`HUMALIS_SERVEUR\` la remplace dans une construction de débogage.
+` : ''}- Les parties et les succès (\`sauvegarder … dans la partie\`, \`debloquer le succes\`) sont gardés dans \`user://sauvegardes\`,
+  le dossier que Godot donne au projet. Un événement qui attend (une durée, un canal, la réponse du serveur) part en
+  tâche (\`humalis.gd\`) : le jeu continue pendant ce temps.
+- \`images/\`${scene.troisD ? ', \`modeles/\`' : ''} et \`sons/\` : les fichiers du jeu, importés par Godot à la première ouverture. Sans l'éditeur,
   \`godot --headless --path . --import\` les importe.` : ''}
 
 Ces fichiers se modifient dans l'éditeur de Godot. Une nouvelle compilation les remplace : gardez vos retouches dans
@@ -232,7 +246,7 @@ d'autres scènes et d'autres scripts, ou ne recompilez plus.
 
 ## Ce qui n'est pas encore traduit
 
-La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D et 3D, la physique, le son 3d, les terrains, les chemins, les décors, les zones et le rendu des scènes 3d (l\'éclairage du moteur de Humalis, le rendu réaliste, l\'eau, le vent) sont traduits ; l\'interface par-dessus la scène, le multijoueur et les exportations viennent ensuite' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
+La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D et 3D, la physique, le son 3d, les terrains, les chemins, les décors, les zones, le rendu des scènes 3d (l\'éclairage du moteur de Humalis, le rendu réaliste, l\'eau, le vent), l\'interface, les parties, les succès et le multijoueur sont traduits ; les exportations viennent ensuite' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
 traduites.
 `;
 }
@@ -304,6 +318,9 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   fichiers.set('jeu.gd', jeu.jeu);
   fichiers.set('humalis.gd', EXECUTION_GD);
   fichiers.set('humalis_jeux.gd', JEUX2D_GD);
+  // Étape G8 : l'interface (la page et « par-dessus la scene ») et les salons du multijoueur.
+  if (jeu.interface) fichiers.set('humalis_interface.gd', INTERFACE_GD);
+  if (jeu.salons) fichiers.set('humalis_salons.gd', salonsGd(options.serveur ?? SERVEUR_PAR_DEFAUT));
   if (scene.troisD) {
     fichiers.set('humalis_jeux3d.gd', JEUX3D_GD);
     // Étape G7 : l'éclairage du moteur de Humalis (matières, ciel physique, brouillard).

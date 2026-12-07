@@ -590,7 +590,7 @@ func accorder(liste: Array) -> void:
 			"lumiere":
 				lumieres += 1
 				vues[f.cle] = true
-			"personnage", "son", "acoustique", "navigation", "zone", "fin_zone", "morceau":
+			"personnage", "son", "acoustique", "navigation", "zone", "fin_zone", "morceau", "dessus":
 				pass
 			"terrain":
 				vues[f.cle] = true

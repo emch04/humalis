@@ -17,6 +17,7 @@ import { STATISTIQUES_GD } from './statistiques.js';
 import { FOURIER_GD } from './fourier.js';
 import { EDO_GD } from './edo.js';
 import { TACHES_GD } from './taches.js';
+import { PERSISTANCE_GD } from './persistance.js';
 
 export const EXECUTION_GD = String.raw`## Produit par Humalis : le moteur d'exécution de la logique Humalis en GDScript (valeurs, calculs, textes, listes,
 ## fiches, dictionnaires, dates, fichiers, erreurs). Chaque outil rend le même résultat que les autres cibles.
@@ -168,7 +169,130 @@ static func _texte_en_double(s: String) -> float:
 			i += 1
 	if i != t.length():
 		return NAN
-	return t.to_float()
+	return lire_decimal(t)
+
+## Une écriture décimale (« -12.5e3 ») lue exactement, comme JavaScript : le nombre de 64 bits le plus proche, la moitié
+## vers la mantisse paire. Godot (String.to_float) se trompe sur certains nombres à beaucoup de chiffres (de plusieurs
+## centaines d'unités au dernier rang, et il rend 0 pour certains sous-normaux) : on part d'une estimation, puis on
+## cherche par dichotomie, parmi les nombres de 64 bits, celui qui encadre exactement l'écriture lue.
+static func lire_decimal(t: String) -> float:
+	var negatif := t.begins_with("-")
+	# Les chiffres significatifs et la virgule de la virgule : la valeur est 0,chiffres × 10^virgule.
+	var chiffres := ""
+	var avant := 0
+	var exposant := 0
+	var dans_la_partie_entiere := true
+	var i := 1 if t.begins_with("-") or t.begins_with("+") else 0
+	while i < t.length():
+		var c := t[i]
+		if c == ".":
+			dans_la_partie_entiere = false
+		elif c == "e" or c == "E":
+			exposant = t.substr(i + 1).to_int()
+			break
+		else:
+			chiffres += c
+			if dans_la_partie_entiere:
+				avant += 1
+		i += 1
+	var virgule := avant + exposant
+	var debut := 0
+	while debut < chiffres.length() and chiffres.unicode_at(debut) == 48:
+		debut += 1
+	virgule -= debut
+	chiffres = chiffres.substr(debut).rstrip("0")
+	if chiffres == "":
+		return -0.0 if negatif else 0.0
+	var r := _lire_positif(chiffres, virgule)
+	return -r if negatif else r
+
+const _BITS_MAX := 0x7fefffffffffffff
+
+static func _lire_positif(chiffres: String, virgule: int) -> float:
+	if virgule > 310:
+		return INF
+	if virgule < -324:
+		return 0.0
+	# Le chemin rapide, exact : au plus 15 chiffres et une puissance de 10 exacte, une seule opération arrondie.
+	var k := virgule - chiffres.length()
+	if chiffres.length() <= 15 and absi(k) <= 22:
+		var m := float(chiffres.to_int())
+		return m * _PUISS10[k] if k >= 0 else m / _PUISS10[-k]
+	var lu := [chiffres, virgule]
+	# Une estimation (les 17 premiers chiffres, la puissance de 10 en deux fois pour ne pas sortir des nombres).
+	var tete := chiffres.substr(0, 17)
+	var k2 := virgule - tete.length()
+	@warning_ignore("integer_division")
+	var moitie := k2 / 2
+	var estime := float(tete.to_int()) * pow(10.0, float(moitie)) * pow(10.0, float(k2 - moitie))
+	var b := clampi(_bits_de(estime) if is_finite(estime) else _BITS_MAX, 0, _BITS_MAX)
+	# Un encadrement : la valeur de bas ≤ l'écriture < la valeur de haut (élargi tant qu'il le faut).
+	var ecart := 64
+	var bas := maxi(0, b - ecart)
+	var haut := mini(_BITS_MAX, b + ecart)
+	while bas > 0 and _comparer_decimaux(lu, _valeur_de(bas)) < 0:
+		ecart *= 4
+		bas = maxi(0, b - ecart)
+	while haut < _BITS_MAX and _comparer_decimaux(lu, _valeur_de(haut)) >= 0:
+		ecart *= 4
+		haut = mini(_BITS_MAX, b + ecart)
+	# Le plus grand nombre de 64 bits qui ne dépasse pas l'écriture.
+	while haut - bas > 1:
+		@warning_ignore("integer_division")
+		var milieu := bas + (haut - bas) / 2
+		if _comparer_decimaux(lu, _valeur_de(milieu)) >= 0:
+			bas = milieu
+		else:
+			haut = milieu
+	if _comparer_decimaux(lu, _valeur_de(haut)) >= 0:
+		bas = haut
+	# bas ou son voisin d'au-dessus : le plus proche, la moitié vers la mantisse paire.
+	var vb := _bits_en_double(bas)
+	var bb := _bits(vb) if bas > 0 else [0, -1074, false]
+	var demi := _decimal_de(2 * int(bb[0]) + 1, int(bb[1]) - 1)
+	var cote := _comparer_decimaux(lu, demi)
+	if cote > 0 or (cote == 0 and int(bb[0]) % 2 == 1):
+		return INF if bas == _BITS_MAX else _bits_en_double(bas + 1)
+	return vb
+
+static func _bits_de(x: float) -> int:
+	var octets := PackedByteArray()
+	octets.resize(8)
+	octets.encode_double(0, x)
+	return octets.decode_s64(0)
+
+static func _bits_en_double(n: int) -> float:
+	var octets := PackedByteArray()
+	octets.resize(8)
+	octets.encode_s64(0, n)
+	return octets.decode_double(0)
+
+## La valeur exacte du nombre de 64 bits (positif) de ces bits, en décimal.
+static func _valeur_de(n: int) -> Array:
+	if n == 0:
+		return ["", -100000]
+	var b := _bits(_bits_en_double(n))
+	return _decimal_de(b[0], b[1])
+
+## n × 2^e en décimal : [chiffres significatifs, virgule de la virgule] (la valeur est 0,chiffres × 10^virgule).
+static func _decimal_de(n: int, e2: int) -> Array:
+	var s := _exact(n, e2)
+	var virgule := s.length() + (e2 if e2 < 0 else 0)
+	var debut := 0
+	while debut < s.length() - 1 and s.unicode_at(debut) == 48:
+		debut += 1
+	var chiffres := s.substr(debut).rstrip("0")
+	return [chiffres, virgule - debut] if chiffres != "" else ["", -100000]
+
+static func _comparer_decimaux(a: Array, b: Array) -> int:
+	if a[0] == "" or b[0] == "":
+		return 0 if a[0] == b[0] else (1 if b[0] == "" else -1)
+	if a[1] != b[1]:
+		return 1 if a[1] > b[1] else -1
+	var n := maxi(a[0].length(), b[0].length())
+	var x: String = a[0].rpad(n, "0")
+	var y: String = b[0].rpad(n, "0")
+	return 0 if x == y else (1 if x > y else -1)
 
 static func en_double(v) -> float:
 	match typeof(v):
@@ -1730,12 +1854,17 @@ static func _inspecter(v, profondeur: int, ctx: Dictionary, haut: bool) -> Strin
 			return _reduire(sortie, "{", "}", profondeur + 1, ctx, null, false)
 	return ""
 
+## Dans un jeu, l'interface montre les messages (en haut, quelques secondes, comme sur le web) : humalis_interface.gd.
+static var afficheur := Callable()
+
 ## « afficher … » (ou « afficher erreur … » sur la sortie d'erreur).
 static func afficher(v, sur_erreur := false) -> void:
 	if e:
 		return
 	var t := _inspecter(v, 0, {"profondeur": 0, "retrait": 0}, true)
-	if sur_erreur:
+	if afficheur.is_valid():
+		afficheur.call(en_texte(v) if typeof(v) == TYPE_STRING else t, sur_erreur)
+	elif sur_erreur:
 		printerr(t)
 	else:
 		print(t)
@@ -1940,7 +2069,7 @@ static func _json_valeur(profondeur: int):
 			return null
 		while _j_i < _j_texte.length() and _j_texte[_j_i] >= "0" and _j_texte[_j_i] <= "9":
 			_j_i += 1
-	return _j_texte.substr(debut, _j_i - debut).to_float()
+	return lire_decimal(_j_texte.substr(debut, _j_i - debut))
 
 static func lire_json(texte):
 	if e:
@@ -2604,6 +2733,8 @@ static func lancer(programme: Object) -> int:
 		arguments.append(a)
 	_ordonnanceur_debut(false)
 	_contexte_neuf()
+	# Les parties et les succès d'un programme : dans le dossier « sauvegardes » à côté de lui (comme le programme Node).
+	_dossier_parties = ProjectSettings.globalize_path("res://").path_join("sauvegardes")
 	_principal_fini = false
 	_vie_principale(programme, arguments)
 	if not _principal_fini:
@@ -2635,4 +2766,4 @@ static func _vie_principale(programme: Object, arguments: Array) -> void:
 	_contexte_neuf()
 	_principale.etat = _T_CALME
 	_principal_fini = true
-` + TACHES_GD + MATHS_EXACTES_GD;
+` + TACHES_GD + PERSISTANCE_GD + MATHS_EXACTES_GD;

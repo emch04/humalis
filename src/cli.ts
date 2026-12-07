@@ -109,7 +109,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible android --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--empreinte AA:BB:…] [--firebase google-services.json] [--mesurer]
   humalis compile <fichier.humalis> --cible windows --sortie <dossier> [--serveur https://…] [--identifiant dev.exemple.app] [--mesurer]
   humalis compile <fichier.humalis> --cible linux --sortie <dossier> [--serveur https://…] [--mesurer]
-  humalis compile <jeu.humalis> --cible godot --sortie <dossier>
+  humalis compile <jeu.humalis> --cible godot --sortie <dossier> [--serveur https://…]
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
   humalis compile <fichier.humalis> --cible programme --natif --sortie <dossier> [--sans-construire]
@@ -543,7 +543,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   }
 
   if (cible === 'ros2') return compileRos2(application, chemin, sortie, arguments_.includes('--sans-construire'));
-  if (cible === 'godot') return compileGodot(application, chemin, sortie);
+  if (cible === 'godot') return compileGodot(application, chemin, sortie, option(arguments_, 'serveur'));
 
   // Les tuiles d'une carte viennent d'un fournisseur qui reçoit l'adresse IP des visiteurs : dit une fois.
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
@@ -1340,7 +1340,11 @@ function compileWindows(application: Application, chemin: string, sortie: string
 }
 
 /** « --cible godot » : un projet Godot 4.6 (project.godot, principale.tscn, jeu.gd), réservé aux jeux. */
-function compileGodot(application: Application, chemin: string, sortie: string): number {
+function compileGodot(application: Application, chemin: string, sortie: string, serveur: string | undefined): number {
+  if (serveur !== undefined && !/^https?:\/\/[^/\s]+/.test(serveur)) {
+    console.error(`L'adresse du serveur « ${serveur} » doit commencer par http:// ou https:// (par exemple --serveur https://jeu.exemple.org).`);
+    return 2;
+  }
   const refus = verifierPourGodot(application);
   if (refus.length > 0) {
     afficherDiagnostics(refus);
@@ -1386,7 +1390,7 @@ function compileGodot(application: Application, chemin: string, sortie: string):
       fichiers3d.set(dependance, readFileSync(dep.chemin).toString('base64'));
     }
   }
-  const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin), medias, fichiers3d });
+  const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin), medias, fichiers3d, ...(serveur !== undefined ? { serveur } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Godot : rien n\'a été écrit.');

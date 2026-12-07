@@ -81,14 +81,15 @@ describe('cible Godot — les jeux 2D : le projet du casse-briques (G3)', () => 
     expect(jeu).toContain('func mur():');
   });
 
-  it('principale.tscn : le nœud des formes, et les textes de la page en haut de la fenêtre ; le titre nomme la fenêtre', () => {
+  it('principale.tscn : le nœud des formes, et l’interface (la page en haut à gauche) ; le titre nomme la fenêtre', () => {
     const scene = fichiers.get('principale.tscn')!;
     expect(scene).toContain('[node name="Formes" type="Node2D" parent="."]');
     expect(scene).toContain('[node name="Orphelines" type="Node2D" parent="."]');
-    expect(scene).toContain('[node name="Page" type="CanvasLayer" parent="."]');
-    expect(scene).toContain('[node name="Texte1" type="Label" parent="Page/Textes"]');
+    expect(scene).toContain('[node name="Interface" type="CanvasLayer" parent="."]');
+    expect(scene).toContain('[node name="Page" type="VBoxContainer" parent="Interface/Cadre/HautGauche"]');
     // (L'analyse met une espace insécable devant « : », comme le veut le français.)
-    expect(jeu).toContain('$Page/Textes/Texte1.text = ("Points\u00a0: " + H.formater_nombre(points) + " — meilleur\u00a0: " + H.formater_nombre(meilleur))');
+    expect(jeu).toContain('"place": "page", "id": "texte_ligne_');
+    expect(jeu).toContain('"genre": "texte", "texte": ("Points\u00a0: " + H.formater_nombre(points) + " — meilleur\u00a0: " + H.formater_nombre(meilleur))');
     const projet = fichiers.get('project.godot')!;
     expect(projet).toContain('config/name="Casse-briques"');
     expect(projet).toContain('pointing/emulate_mouse_from_touch=false');
@@ -164,19 +165,28 @@ describe('cible Godot — les formes 2D', () => {
 `);
     expect(diagnostics).toEqual([expect.objectContaining({ gravite: 'erreur', ligne: 6 })]);
     expect(diagnostics[0]!.message).toContain('.m4a');
-    expect(diagnostics[0]!.message).toContain('étape G3');
+    expect(diagnostics[0]!.message).toContain('étape G8');
   });
 
-  it('dit, sans les perdre, les éléments de la page autour de la scène qui ne sont pas encore traduits (l’interface : G8)', () => {
-    const { diagnostics } = genere(`page "jeu" :
+  it('traduit les éléments de la page autour de la scène et leurs clics (G8) ; dit, sans les perdre, ceux qui ne le sont pas encore', () => {
+    const { fichiers: f, diagnostics } = genere(`page "jeu" :
     variable n = 0
     scene "plateau" de 640 par 360 avec description "Un plateau" :
         rectangle a n, 0 de 10 par 10
     bouton "Encore"
+    lien "Aide" vers "aide"
     quand l'utilisateur clique sur "Encore" :
         changer n par n + 1
+    quand l'utilisateur survole "Encore" :
+        changer n par 0
+
+page "aide" :
+    titre "Aide"
 `);
-    expect(diagnostics.map((d) => [d.gravite, d.ligne])).toEqual([['avertissement', 5], ['avertissement', 6]]);
+    expect(diagnostics.map((d) => [d.gravite, d.ligne])).toEqual([['avertissement', 9], ['avertissement', 6]]);
+    const j = f.get('jeu.gd')!;
+    expect(j).toContain('"id": "bouton_encore", "options": {}, "genre": "bouton", "texte": "Encore"');
+    expect(j).toContain('\tmatch id:\n\t\t"bouton_encore":\n\t\t\t_quand_clic_1()');
   });
 });
 
