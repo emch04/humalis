@@ -1465,6 +1465,7 @@ serveur "boutique" :
 - HUM-0963 Une matrice identité d'une taille impossible : la taille est un nombre entier, au moins 1
 - HUM-0964 Un produit scalaire sur autre chose que des nombres : se calcule sur deux listes de nombres
 - HUM-0965 Une ligne ou une colonne de matrice impossible : la ligne et la colonne sont des nombres entiers
+- HUM-1785 Un second membre de système linéaire invalide : attend une liste de nombres ou une matrice comme second membre
 - HUM-0966 Un calcul de matrice qui n'existe pas : est une matrice ;
 - HUM-0967 Additionner des mesures de sortes différentes : des mesures de même sorte
 - HUM-0968 Comparer des mesures de sortes différentes : on ne peut pas comparer une longueur
