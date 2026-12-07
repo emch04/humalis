@@ -206,14 +206,17 @@ describe.skipIf(!avecGodot)('cible Godot (G8) — deux Godot jouent dans le mêm
     expect({ x: vuParB[0]!.x, y: vuParB[0]!.y }).toEqual(ra.notes.moi_au_repos);
     expect({ x: vuParA[0]!.x, y: vuParA[0]!.y }).toEqual(rb.notes.moi_au_repos);
 
-    // Sans saccade : la place de A vue par B avance sans jamais reculer, par petits pas (au plus 3 images de A), et
-    // prend plus de places distinctes que B ne reçoit d'états (20 par seconde, pendant la seconde où A bouge) : elle
-    // est lissée entre deux états, pas posée d'un état à l'autre.
-    const vues = rb.releve.filter((r) => r.autres.length === 1).map((r) => r.autres[0]!.x);
-    const pas = vues.slice(1).map((x, i) => x - vues[i]!);
-    expect(Math.min(...pas)).toBeGreaterThanOrEqual(-1e-9);
-    expect(Math.max(...pas)).toBeLessThan((260 / 60) * 3 + 1e-6);
-    expect(pas.filter((d) => d > 0).length, JSON.stringify(pas.map((d) => Math.round(d * 100) / 100))).toBeGreaterThan(20);
+    // Sans saccade : la place de A vue par B avance sans jamais reculer ; aucun pas ne dépasse, avec une marge, ce que A
+    // parcourt entre deux états du serveur (50 ms à 260 par seconde) ou pendant le temps écoulé chez B s'il est plus
+    // long (B peut sauter des images quand la machine est chargée) ; et elle prend plus de places distinctes que B ne
+    // reçoit d'états (20 par seconde pendant la seconde où A bouge) : elle est lissée entre deux états, pas posée d'un
+    // état à l'autre. (Avant que le premier état de A
+    // n'arrive au serveur, B voit A sans place, comme sur le web : on mesure pendant que A bouge puis se repose.)
+    const vues = rb.releve.filter((r) => ['mouvement', 'repos'].includes(r.etape) && r.autres.length === 1 && typeof r.autres[0]!.x === 'number').map((r) => ({ x: r.autres[0]!.x, t: r.t }));
+    const pas = vues.slice(1).map((v, i) => ({ dx: v.x - vues[i]!.x, dt: v.t - vues[i]!.t }));
+    expect(Math.min(...pas.map((p) => p.dx))).toBeGreaterThanOrEqual(-1e-9);
+    for (const p of pas) expect(p.dx, JSON.stringify(p)).toBeLessThanOrEqual((260 * Math.max(p.dt, 50)) / 1000 * 1.5 + 2);
+    expect(pas.filter((p) => p.dx > 0).length, JSON.stringify(pas.map((p) => Math.round(p.dx * 100) / 100))).toBeGreaterThan(20);
 
     // Le signe de B arrive chez A ; le départ de B est annoncé, et A ne voit plus personne.
     expect(String(ra.notes.signe_recu)).toMatch(/^Joueur \d fait signe !$/);

@@ -345,6 +345,11 @@ static func _vie_tache(t) -> void:
 	for x in _taches:
 		if x.etat == _T_TACHE and x.attendue == t:
 			_reveiller(x, _R_RIEN)
+	# Un événement d'un jeu fini : personne ne l'attendra, il quitte la liste (un jeu en lance à chaque clic).
+	if t.evenement:
+		_taches.erase(t)
+		t.valeurs = []
+		t.contexte = []
 
 static func _tache_lue(mot: String, v):
 	if not (v is Tache):
@@ -553,6 +558,10 @@ static func demarrer_jeu() -> void:
 	_quitter_le_jeu = false
 
 ## « quand l'utilisateur clique sur … » qui attend : une tâche, qui part au prochain passage du pilote.
+## Le nombre de tâches que l'ordonnanceur garde (pour les essais : les événements finis n'y restent pas).
+static func taches_gardees() -> int:
+	return _taches.size()
+
 static func lancer_evenement(corps: Callable, titre: String, ligne_lancee: int) -> void:
 	var avant := _sauver_contexte()
 	_contexte_neuf()

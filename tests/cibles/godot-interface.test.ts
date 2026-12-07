@@ -152,6 +152,7 @@ func _physics_process(_delta: float) -> bool:
 			if DirAccess.dir_exists_absolute("user://sauvegardes"):
 				parties = Array(DirAccess.get_files_at("user://sauvegardes"))
 			r["fichiers"] = parties
+			r["taches"] = H.taches_gardees()
 			releves[a.releve] = r
 			if fenetre and captures != "":
 				root.get_texture().get_image().save_png(captures.path_join("%s.png" % a.releve))
@@ -175,7 +176,7 @@ function jouer(fichiers: Map<string, string>, scenario: { images: number; action
       mkdirSync(dossierCaptures, { recursive: true });
       for (const f of readdirSync(captures)) copyFileSync(join(captures, f), join(dossierCaptures, `${nom}-${f}`));
     }
-    return JSON.parse(fini.stdout.split('\n').find((l) => l.startsWith('INTERFACE '))!.slice('INTERFACE '.length)) as Record<string, { elements: { cle: string; genre: string; place: string; texte: string; visible: boolean }[]; camera_dessus?: number[]; voiture?: number[]; fichiers: string[] }>;
+    return JSON.parse(fini.stdout.split('\n').find((l) => l.startsWith('INTERFACE '))!.slice('INTERFACE '.length)) as Record<string, { elements: { cle: string; genre: string; place: string; texte: string; visible: boolean }[]; camera_dessus?: number[]; voiture?: number[]; fichiers: string[]; taches: number }>;
   } finally {
     rmSync(dossier, { recursive: true, force: true });
   }
@@ -232,5 +233,8 @@ describe.skipIf(!avecGodot)('cible Godot (G8) — l’interface dans Godot, pour
     expect(textes(r.charge!)).not.toContain('centre texte Plus de deux !');
     expect(textes(r.salut!)).toContain('bas texte Bonjour Camille');
     expect(textes(r['salut-apres']!)).toContain('bas texte Bonjour Camille, vous avez compté jusqu\'à trois');
+    // L'événement qui attendait est fini : l'ordonnanceur ne le garde pas (un jeu en lance à chaque clic).
+    expect(r['salut']!.taches).toBe(1);
+    expect(r['salut-apres']!.taches).toBe(0);
   }, 240_000);
 });
