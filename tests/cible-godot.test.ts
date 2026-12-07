@@ -7,6 +7,7 @@ import { compiler } from '../src/compilateur.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
 import { genererProgrammeGodot, verifierLogiqueGodot, nombreGd, chaineGd, nomGd } from '../src/cibles/godot/gdscript.js';
 import { avecReperes, appliquerLignesHumalis } from '../src/cibles/lignes-humalis.js';
+import { AVERTISSEMENTS_PAR_DEFAUT } from './aide-godot-jeux.js';
 
 // La logique Humalis en GDScript (cible Godot, étape G2) : chaque programme du corpus de la cible C (tests/cible-c/)
 // est compilé deux fois, par la cible « programme » (Node) et pour Godot, puis lancé des deux côtés ; la sortie, la
@@ -20,21 +21,12 @@ const dossierEssais = mkdtempSync(join(tmpdir(), 'humalis-cible-godot-'));
 const corpus = new URL('./cible-c/', import.meta.url).pathname;
 
 /**
- * Ce que la cible Godot ne traduit pas encore (étape G2) : refusé à la compilation, avec sa ligne. Les tâches, les
- * canaux et l'attente d'une tâche demandent un ordonnanceur (les coroutines de GDScript) et une erreur en cours propre à
- * chaque tâche ; le calcul sur la carte graphique demande les nuanceurs de calcul de Godot (RenderingDevice).
+ * Ce que la cible Godot ne traduit pas encore : refusé à la compilation, avec sa ligne. Le calcul sur la carte
+ * graphique demande les nuanceurs de calcul de Godot (RenderingDevice). Les tâches, les canaux et les suites sont
+ * traduits (des coroutines de GDScript, reprises par un ordonnanceur porté de la cible C).
  */
 const ECARTS: Record<string, string> = {
-  'bloque-taches.humalis': 'les tâches',
-  'bloque.humalis': 'les canaux',
-  'canaux.humalis': 'les tâches et les canaux',
   'carte-graphique.humalis': 'le calcul sur la carte graphique',
-  'dort-arrete.humalis': 'les tâches',
-  'erreur-et-taches.humalis': 'les tâches',
-  'ordre-taches.humalis': 'les tâches',
-  'ping-pong.humalis': 'les tâches et les canaux',
-  'relances.humalis': 'les tâches',
-  'types-natifs.humalis': 'une tâche et un canal (le reste du fichier est traduit)',
 };
 
 /** Les exemples du dépôt qui ont un bloc « programme : » et que la cible Godot ne traduit pas encore en entier. */
@@ -44,8 +36,6 @@ const EXEMPLES_ECARTS: Record<string, string> = {
   'sauvegardes.humalis': 'les parties et les succès',
   'motifs.humalis': 'les motifs',
   'parallele.humalis': '« en parallele »',
-  'suites.humalis': 'les suites',
-  'taches.humalis': 'les tâches et les canaux',
 };
 
 /** Les exemples qui ont un bloc « programme : » (ceux propres à la cible C mis à part). */
@@ -232,6 +222,29 @@ describe('cible Godot (G2) : la logique en GDScript', () => {
     expect([String(521.33331298828125), String(2 ** -24), String(2 ** -25)]).toEqual(['521.3333129882812', '5.960464477539063e-8', '2.9802322387695312e-8']);
   });
 
+  it('les tâches et les suites produites se lisent : des coroutines (await), la suite et sa coroutine', () => {
+    const r = compiler(LIMITES_TACHES['quitter-tache']!);
+    expect(r.application).toBeDefined();
+    const { fichiers, diagnostics } = genererProgrammeGodot(r.application!, { nom: 'limites', source: 'limites.humalis' });
+    expect(diagnostics).toEqual([]);
+    const gd = fichiers.get('programme.gd')!;
+    expect(gd).toContain('await H.attendre(1.0)');
+    expect(gd).toContain('H.lancer_tache("lectrice", 23, 0, Callable(self, "lectrice"), [m])');
+    expect(gd).toContain('await H.attendre_tache(l)');
+    expect(gd).toMatch(/while await H\.canal_suivant\(_canal\d+, _position\d+\):/);
+    expect(gd).toContain('func compte(n):');
+    expect(gd).toContain('return H.suite_creer(Callable(self, "_suite_compte"), [n])');
+    expect(gd).toContain('func _suite_compte(n):');
+    expect(gd).toContain('await H.produire(i)');
+    expect(fichiers.get('humalis.gd')).toContain('class Tache extends RefCounted:');
+  });
+
+  it('une suite qui attend (un canal, une tâche, une durée) est refusée avec sa ligne', () => {
+    const r = compiler(['fonction lente avec n rend suite de nombres :', '    attendre 1 milliseconde', '    produire n', '', 'programme :', '    pour chaque v dans lente(1) :', '        afficher v', ''].join('\n'));
+    const refus = verifierLogiqueGodot(r.application!, 'lente.humalis');
+    expect(refus.map((d) => [d.ligne, d.message])).toEqual([[1, 'la suite « lente » qui attend (un canal, une tâche, une durée) : pas encore dans la cible godot (étape G2 : la logique, sans le calcul sur la carte graphique).']]);
+  });
+
   it('le programme produit se lit : une méthode par fonction, le moteur chargé sous le nom H, la ligne Humalis devant chaque instruction', () => {
     const r = compiler(readFileSync(new URL('../exemples/compter-mots.humalis', import.meta.url), 'utf8'));
     const { fichiers, diagnostics } = genererProgrammeGodot(r.application!, { nom: 'compter-mots', source: 'compter-mots.humalis' });
@@ -247,7 +260,125 @@ describe('cible Godot (G2) : la logique en GDScript', () => {
   });
 });
 
+/**
+ * Les tâches et les suites aux limites (en plus du corpus de la cible C) : une erreur dans une suite, rattrapée puis
+ * non rattrapée ; « rendre » au milieu d'une suite (sa coroutine est fermée) ; deux suites imbriquées arrêtées ;
+ * « quitter » pendant qu'une tâche travaille ; une suite parcourue dans une tâche pendant que d'autres avancent ; une
+ * erreur dans une tâche relancée, puis attendue dans un « essayer ».
+ */
+const LIMITES_TACHES: Record<string, string> = {
+  'suite-erreur': [
+    'fonction comptes avec n rend suite de nombres :',
+    '    pour chaque i de 1 a n :',
+    '        si i est egal a 3 :',
+    '            refuser "trois"',
+    '        produire i',
+    '',
+    'fonction premier_grand avec seuil :',
+    '    variable vus = 0',
+    '    pour chaque v dans comptes(2) :',
+    '        changer vus par vus + v',
+    '    si vus est different de 3 :',
+    '        rendre -1',
+    '    pour chaque v dans pairs_infinis() :',
+    '        si v est superieur a seuil :',
+    '            rendre v',
+    '    rendre 0',
+    '',
+    'fonction pairs_infinis rend suite de nombres :',
+    '    variable n = 0',
+    '    tant que n est inferieur a 1000000 :',
+    '        produire n',
+    '        changer n par n + 2',
+    '',
+    'programme :',
+    '    essayer :',
+    '        pour chaque v dans comptes(5) :',
+    '            afficher v',
+    '    si erreur :',
+    '        afficher "rattrapée : {raison}"',
+    '    afficher premier_grand(7)',
+    '    pour chaque x dans pairs_infinis() :',
+    '        pour chaque y dans comptes(2) :',
+    '            afficher "{x} {y}"',
+    '        si x est superieur a 2 :',
+    '            arreter',
+    '    pour chaque v dans comptes(9) :',
+    '        afficher v',
+    '    afficher "jamais"',
+    '',
+  ].join('\n'),
+  'quitter-tache': [
+    'fonction bavarde avec n :',
+    '    pour chaque i de 1 a n :',
+    '        attendre 2 millisecondes',
+    '        afficher "bavarde {i}"',
+    '',
+    'fonction compte avec n rend suite de nombres :',
+    '    pour chaque i de 1 a n :',
+    '        produire i',
+    '',
+    'fonction lectrice avec m :',
+    '    pour chaque v dans compte(3) :',
+    '        afficher "lectrice {v}"',
+    '        envoyer v dans m',
+    '        attendre 1 milliseconde',
+    '    fermer m',
+    '',
+    'fonction fragile avec n :',
+    '    afficher "essai de {n}"',
+    '    refuser "toujours en panne"',
+    '',
+    'programme :',
+    '    variable m = canal',
+    '    lancer tache lectrice(m) dans l',
+    '    pour chaque v dans m :',
+    '        afficher "reçu {v}"',
+    '    attendre l',
+    '    lancer tache fragile(1) avec relance 2 fois dans f',
+    '    essayer :',
+    '        attendre f',
+    '    si erreur :',
+    '        afficher "rattrapée : {raison}"',
+    '    lancer tache bavarde(3) dans t',
+    '    attendre 3 millisecondes',
+    '    afficher "le programme quitte, la tâche finit son travail"',
+    '    quitter avec le code 3',
+    '    afficher "jamais"',
+    '',
+  ].join('\n'),
+};
+
 describe.skipIf(!avecGodot)('cible Godot (G2) : la même sortie que la cible programme, lancé par Godot', () => {
+  it('le moteur des tâches et des suites se charge sans aucun avertissement de l’éditeur (traités comme des erreurs), et le programme tourne', () => {
+    const projet = mkdtempSync(join(dossierEssais, 'avertissements-'));
+    try {
+      const source = `${LIMITES_TACHES['suite-erreur']!.replace('programme :', 'programme_1 :').split('programme_1 :')[0]}${readFileSync(join(corpus, 'ping-pong.humalis'), 'utf8')}`;
+      const { fichiers, diagnostics } = genererProgrammeGodot(compiler(source).application!, { nom: 'avertissements', source: 'avertissements.humalis' });
+      expect(diagnostics).toEqual([]);
+      // Le moteur (humalis.gd) sans aucun avertissement de l'éditeur : il sert aussi aux jeux, dont les scripts en sont
+      // exempts. (programme.gd n'existe que pour ces essais : ses variables et paramètres inutilisés ne sont pas comptés.)
+      writeFileSync(join(projet, 'humalis.gd'), fichiers.get('humalis.gd')!);
+      writeFileSync(join(projet, 'project.godot'), `${fichiers.get('project.godot')}\n[debug]\n\n${AVERTISSEMENTS_PAR_DEFAUT.map((a) => `gdscript/warnings/${a}=2`).join('\n')}\n`);
+      writeFileSync(join(projet, 'essai.gd'), 'extends SceneTree\nconst H = preload("res://humalis.gd")\nfunc _initialize() -> void:\n\tprint("CHARGE ", H.canal() != null)\n\tquit(0)\n');
+      const charge = spawnSync(godot!, ['--headless', '--path', projet, '-s', 'res://essai.gd'], { encoding: 'utf8', timeout: 60_000 });
+      expect(charge.stderr).toBe('');
+      expect(charge.stdout).toContain('CHARGE true');
+      for (const [chemin, contenu] of fichiers) writeFileSync(join(projet, chemin), contenu);
+      const fini = spawnSync(godot!, ['--headless', '--path', projet], { encoding: 'utf8', timeout: 60_000 });
+      expect(fini.stderr).toBe('');
+      expect(fini.stdout).toContain('le programme lit 4');
+    } finally {
+      rmSync(projet, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  for (const [nom, source] of Object.entries(LIMITES_TACHES)) {
+    it(`tâches et suites aux limites : ${nom}`, () => {
+      comparer(source, nom);
+    }, 180_000);
+  }
+
   for (const fichier of fichiersDuCorpus.filter((f) => !(f in ECARTS))) {
     it(`${fichier}`, () => {
       const source = readFileSync(join(corpus, fichier), 'utf8');

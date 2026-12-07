@@ -84,6 +84,8 @@ function suffixe(id: string): string {
 
 export class GenerateurJeu2d extends GenerateurGd {
   protected override etape = 'étape G3 : les jeux 2D ; la 3d, la physique, l’interface par-dessus la scène et le multijoueur viennent aux étapes suivantes';
+  /** Les attentes (tâches, canaux, durées) : pas encore dans le script d'un jeu, dont les événements ne sont pas des tâches. */
+  protected override attentesPermises = false;
   protected readonly noeuds: string[] = [];
 
   constructor(application: Application, source: string, protected readonly ecran: Ecran, protected readonly scene: SceneRI) {

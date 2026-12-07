@@ -9,7 +9,11 @@
  *
  * GDScript n'a pas d'exceptions : après chaque instruction qui peut échouer, le code produit remonte (`if H.e:
  * return null`), sort de la boucle d'un « essayer » (`break`), ou garde la suite du bloc d'« essayer » sous
- * `if not H.e:`. Les tâches, les canaux et les suites ne sont pas encore traduits : refusés avec leur ligne.
+ * `if not H.e:`.
+ *
+ * Les tâches, les canaux et les suites sont des coroutines de GDScript : une fonction qui attend (un canal, une tâche,
+ * une durée) est appelée avec `await`, et l'ordonnanceur de `humalis.gd` (taches.ts) reprend chaque tâche à son tour.
+ * Une suite est une méthode (qui rend la suite) et sa coroutine (`_suite_…`, qui produit les valeurs).
  */
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import type { Action, Application, FonctionRI, PartieVariable, Test, TypeValeur, Valeur } from '../../ri/types.js';
@@ -119,6 +123,8 @@ export class Portee {
   facultatives = new Set<string>();
   renommes = new Map<string, string>();
   compteur = { n: 0 };
+  /** Les suites parcourues autour de l'instruction en cours : « rendre » les ferme d'abord. */
+  suites: string[] = [];
   /**
    * `pris` : les noms des variables du script (celles de la page dans le script racine d'un jeu) ; une variable locale
    * ou un paramètre du même nom les cacherait (Godot le signale dans l'éditeur) : il est renommé.
@@ -176,9 +182,7 @@ export class Portee {
 
 /** Les noms lisibles des valeurs et des actions que la cible Godot ne traduit pas encore. */
 const NOMS_REFUSES: Partial<Record<string, string>> = {
-  canalVide: '« canal »', tacheLancee: '« lancer tache … dans »', reception: '« recevoir … depuis »', gpu: '« sur la carte graphique »',
-  lancementTache: '« lancer tache »', finDeTache: '« attendre » ou « arreter » une tâche', canal: '« envoyer … dans » un canal',
-  parallele: '« sur la carte graphique »', produire: '« produire » (une suite)', persistance: 'les parties et les succès', xml: 'le XML',
+  gpu: '« sur la carte graphique »', parallele: '« sur la carte graphique »', persistance: 'les parties et les succès', xml: 'le XML',
   archive: 'les archives ZIP', requete: '« envoyer requete »', reseau: 'le réseau', enMemeTemps: '« en meme temps »',
 };
 
@@ -190,13 +194,32 @@ export class GenerateurGd {
   /** Les variables du script (voir Portee.pris) : aucune pour un programme. */
   protected nomsPris: ReadonlySet<string> = new Set();
   /** Ce que dit un refus : l'étape de la cible qui traduit (une sous-classe le précise). */
-  protected etape = 'étape G2 : la logique, sans les tâches, les canaux, les suites ni le calcul sur la carte graphique';
+  protected etape = 'étape G2 : la logique, sans le calcul sur la carte graphique';
+  /**
+   * Les attentes (tâches, canaux, durées, suites) : permises dans un programme, où chaque fonction qui attend est une
+   * coroutine. Le script d'un jeu les refuse tant que ses événements ne sont pas des tâches (une sous-classe le dit).
+   */
+  protected attentesPermises = true;
+  /** Une fonction sans nom en cours d'écriture : une coroutine n'y est pas permise (elle rendrait son état). */
+  private dansFonctionSansNom = 0;
 
   constructor(protected readonly application: Application, protected readonly source: string) {
     for (const f of application.fonctions) {
       this.fonctions.set(f.nom, nomGd(f.nom));
       this.fonctionsRI.set(f.nom, f);
     }
+  }
+
+  /** Une attente là où elle n'est pas permise : refusée (null) ; sinon le code donné. */
+  protected attente(quoi: string, code: string): string {
+    if (!this.attentesPermises) return this.refuser(quoi);
+    if (this.dansFonctionSansNom > 0) return this.refuser(`${quoi} dans une fonction sans nom`);
+    return code;
+  }
+
+  /** La fonction du fichier qui attend (un canal, une tâche, une durée) : ses appels sont des « await ». */
+  protected attend(nom: string): boolean {
+    return Boolean(this.fonctionsRI.get(nom)?.attend);
   }
 
   protected refuser(quoi: string): string {
@@ -276,6 +299,7 @@ export class GenerateurGd {
         const gd = this.fonctions.get(v.nom);
         if (gd === undefined) return this.refuser(`la fonction « ${v.nom} » (qui n'est pas dans ce fichier)`);
         if (this.fonctionsRI.get(v.nom)?.externe) return this.refuser(`la fonction « ${v.nom} » d'une bibliothèque`);
+        if (this.attend(v.nom)) return this.attente(`la fonction « ${v.nom} » qui attend`, `(await ${gd}(${args.join(', ')}))`);
         return `${gd}(${args.join(', ')})`;
       }
       case 'fonctionNommee': {
@@ -292,7 +316,12 @@ export class GenerateurGd {
           q.blocs[q.blocs.length - 1]!.add(gd);
           return gd;
         });
-        return `(func(${noms.join(', ')}): return ${this.valeur(v.corps, q)})`;
+        this.dansFonctionSansNom++;
+        try {
+          return `(func(${noms.join(', ')}): return ${this.valeur(v.corps, q)})`;
+        } finally {
+          this.dansFonctionSansNom--;
+        }
       }
       case 'systeme': {
         const f = { fichiers: 'fichiers_du_dossier', existe: 'fichier_existe', environnement: 'environnement', lignes: 'lignes_du_fichier' }[v.operation];
@@ -338,9 +367,21 @@ export class GenerateurGd {
         return `${facultatif ? 'H.champ_facultatif' : 'H.champ'}(${x(v.objet)}, ${chaineGd(camel(v.champ))})`;
       }
       case 'jeu': return this.valeurJeu(v, p);
+      case 'canalVide': return this.attente('« canal »', 'H.canal()');
+      case 'tacheLancee': return this.lancement(v.fonction, v.arguments, v.relances, v.ligne, p);
+      case 'reception': return this.attente('« recevoir … depuis »', `(await H.recevoir(${x(v.canal)}))`);
       default:
         return this.refuser(NOMS_REFUSES[v.type] ?? `« ${v.type} »`);
     }
+  }
+
+  /** « lancer tache f(x) » : la tâche, prête (elle part quand la partie en cours attend). */
+  private lancement(fonction: string, args: Valeur[], relances: number, ligne: number | undefined, p: Portee): string {
+    const f = this.fonctionsRI.get(fonction);
+    if (!f || f.externe) return this.refuser(`« lancer tache » lance une fonction écrite dans le fichier ; « ${fonction} »`);
+    const valeurs = f.parametres.map((_, i) => (args[i] ? this.valeur(args[i]!, p) : 'null'));
+    const code = `H.lancer_tache(${chaineGd(fonction)}, ${ligneLocale(ligne ?? this.ligne)}, ${relances}, Callable(self, ${chaineGd(this.fonctions.get(fonction)!)}), [${valeurs.join(', ')}])`;
+    return this.attente('« lancer tache »', code);
   }
 
   /** Une valeur lue pendant une partie (touches, collisions…) : traduite par la cible des jeux (jeux2d.ts). */
@@ -439,7 +480,12 @@ export class GenerateurGd {
     // Un champ qui porte le nom d'une variable : à droite d'une comparaison, c'est la variable (comme en JavaScript).
     const ambigus = new Set(champs.filter((c) => p.declaree(c)));
     const tous = new Map(champs.map((c): [string, string] => [c, `H.champ(${element}, ${chaineGd(camel(c))})`]));
-    return `(func(${element}): return ${this.test(test, q, tous, ambigus)})`;
+    this.dansFonctionSansNom++;
+    try {
+      return `(func(${element}): return ${this.test(test, q, tous, ambigus)})`;
+    } finally {
+      this.dansFonctionSansNom--;
+    }
   }
 
   /** Une condition GDScript (un bool). Dans un « dont », `champs` lit les champs de l'élément. */
@@ -598,19 +644,53 @@ export class GenerateurGd {
       case 'refus':
         instruction(`H.refuser(${x(a.message)})`);
         return;
-      case 'attente':
-        instruction(`H.attendre(${a.millisecondes === 1 ? x(a.duree) : `H.fois(${x(a.duree)}, ${nombreGd(a.millisecondes)})`})`);
+      case 'attente': {
+        const duree = a.millisecondes === 1 ? x(a.duree) : `H.fois(${x(a.duree)}, ${nombreGd(a.millisecondes)})`;
+        const code = this.attente('« attendre »', `await H.attendre(${duree})`);
+        if (code !== 'null') instruction(code);
         return;
+      }
+      case 'lancementTache': {
+        const code = this.lancement(a.fonction, a.arguments, a.relances, a.ligne, p);
+        if (code !== 'null') instruction(code);
+        return;
+      }
+      case 'finDeTache': {
+        const code = a.operation === 'attendre'
+          ? this.attente('« attendre » une tâche', `await H.attendre_tache(${x(a.tache)})`)
+          : this.attente('« arreter » une tâche', `H.arreter_tache(${x(a.tache)})`);
+        if (code !== 'null') instruction(code);
+        return;
+      }
+      case 'canal': {
+        const code = a.operation === 'envoyer'
+          ? this.attente('« envoyer … dans » un canal', `H.envoyer(${x(a.canal)}, ${x(a.valeur!)})`)
+          : this.attente('« fermer » un canal', `H.fermer_canal(${x(a.canal)})`);
+        if (code !== 'null') instruction(code);
+        return;
+      }
+      case 'produire': {
+        const code = this.attente('« produire » (une suite)', `await H.produire(${x(a.valeur)})`);
+        if (code !== 'null') instruction(code);
+        return;
+      }
       case 'rendre': {
         let valeur = x(a.valeur);
         const f = this.fonctionEnCours;
         if (f && f.retour.genre === 'nombre' && f.retour.entier) valeur = `H.verifier_entier(${valeur}, ${chaineGd(`la fonction « ${f.nom} » (rend nombre entier)`)})`;
         if (f && f.retour.genre === 'nombre' && f.retour.bornes) valeur = this.bornes(valeur, f.retour.bornes, `la fonction « ${f.nom} » rend`);
-        if (p.retour === '') l.push(`${r}return`);
+        // Les suites parcourues autour : fermées avant de rendre (leur coroutine remonte sans rien faire de plus).
+        const fermer = [...p.suites].reverse().map((s) => `H.suite_fermer(${s})`);
+        if (p.retour === '') l.push(...fermer.map((f) => `${r}${f}`), `${r}return`);
         else if (this.essais > 0) {
           // Dans un « essayer » : la valeur d'abord ; une erreur en la calculant va au « si erreur », sans rendre.
           const t = p.temporaire('rendue');
-          l.push(`${r}${this.poserLigne(a)}; var ${t} = ${valeur}`, `${r}if not H.e: return ${t}`);
+          l.push(`${r}${this.poserLigne(a)}; var ${t} = ${valeur}`);
+          if (fermer.length) l.push(`${r}if not H.e:`, ...fermer.map((f) => `${r}\t${f}`), `${r}\treturn ${t}`);
+          else l.push(`${r}if not H.e: return ${t}`);
+        } else if (fermer.length) {
+          const t = p.temporaire('rendue');
+          l.push(`${r}${this.poserLigne(a)}; var ${t} = ${valeur}`, ...fermer.map((f) => `${r}${f}`), `${r}return ${t}`);
         } else l.push(`${r}${this.poserLigne(a)}; return ${valeur}`);
         return;
       }
@@ -640,9 +720,36 @@ export class GenerateurGd {
         return;
       }
       case 'repetition': {
-        if (a.canal || a.suite) return void this.refuser(a.canal ? '« pour chaque » sur un canal' : '« pour chaque » sur une suite');
         enTete();
         const dedans = this.sortieBoucle(sortie);
+        // Une suite : la boucle la parcourt à la demande. L'analyse ne le sait pas toujours d'une fonction écrite plus
+        // bas dans le fichier ; la fonction appelée le dit.
+        const suite = a.suite || (a.liste.type === 'appel' && !a.liste.valeur && Boolean(this.fonctionsRI.get(a.liste.nom)?.suite));
+        if (a.canal || suite) {
+          const source = p.temporaire(a.canal ? 'canal' : 'suite');
+          const position = a.canal ? p.temporaire('position') : '';
+          const condition = a.canal
+            ? this.attente('« pour chaque » sur un canal', `await H.canal_suivant(${source}, ${position})`)
+            : this.attente('« pour chaque » sur une suite', `H.suite_suivant(${source})`);
+          if (condition === 'null') return;
+          l.push(`${r}var ${source} = ${a.canal ? x(a.liste) : `H.suite_de(${x(a.liste)})`}`);
+          if (a.canal) l.push(`${r}var ${position} = [0]`);
+          l.push(`${r}while ${condition}:`);
+          p.dans(() => {
+            l.push(`${r}\t${p.declarer(a.variable)} = H.recu`);
+            p.types.set(a.variable, a.typeVariable);
+            p.facultatives.delete(a.variable);
+            if (!a.canal) p.suites.push(source);
+            try {
+              this.actions(a.corps, p, l, `${r}\t`, dedans);
+            } finally {
+              if (!a.canal) p.suites.pop();
+            }
+          });
+          // La boucle a fini, s'est arrêtée ou a remonté une erreur : la coroutine de la suite est fermée.
+          if (!a.canal) l.push(`${r}H.suite_fermer(${source})`);
+          return;
+        }
         if (a.liste.type === 'intervalle') {
           // « pour chaque i de 1 a n » : i est compté par la boucle, et le corps peut le changer (comme le « let » de JavaScript).
           const borne = (v: Valeur) => (v.type === 'nombre' && Number.isInteger(v.valeur) ? nombreGd(v.valeur) : `floorf(H.en_double(${x(v)}))`);
@@ -737,7 +844,9 @@ export class GenerateurGd {
   /** Une fonction Humalis : une méthode GDScript ; ses contrats vérifiés à l'entrée, ses listes changées copiées. */
   fonction(f: FonctionRI): string {
     this.ligne = f.ligne;
-    if (f.attend || f.suite) this.refuser(f.suite ? `la suite « ${f.nom} »` : `la fonction « ${f.nom} » qui attend`);
+    if (f.suite && f.attend) this.refuser(`la suite « ${f.nom} » qui attend (un canal, une tâche, une durée)`);
+    else if (f.suite) this.attente(`la suite « ${f.nom} »`, '');
+    else if (f.attend) this.attente(`la fonction « ${f.nom} » qui attend`, '');
     if (f.externe) this.refuser(`la fonction « ${f.nom} » d'une bibliothèque`);
     const p = new Portee(' null', this.fonctions, this.nomsPris);
     const params = f.parametres.map((q) => {
@@ -753,8 +862,17 @@ export class GenerateurGd {
     });
     const l: string[] = [];
     const signature = `fonction ${f.nom}${f.parametres.length ? ` avec ${f.parametres.map((q) => q.nom).join(' et ')}` : ''}`;
-    l.push(`## ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)})`);
-    l.push(`func ${this.fonctions.get(f.nom)}(${params.join(', ')}):`);
+    const gd = this.fonctions.get(f.nom)!;
+    if (f.suite) {
+      // La méthode rend la suite ; sa coroutine (qui produit les valeurs) ne part qu'à la première demande.
+      l.push(`## ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) : rend une suite, produite par _suite_${gd}`);
+      l.push(`func ${gd}(${params.join(', ')}):`, '\tif H.e: return null', `\treturn H.suite_creer(Callable(self, ${chaineGd(`_suite_${gd}`)}), [${params.join(', ')}])`, '', '');
+      l.push(`## la suite « ${f.nom} » : chaque « produire » donne une valeur à la boucle qui la parcourt`);
+      l.push(`func _suite_${gd}(${params.join(', ')}):`);
+    } else {
+      l.push(`## ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)})`);
+      l.push(`func ${gd}(${params.join(', ')}):`);
+    }
     l.push('\tif H.e: return null');
     const entree: string[] = [];
     f.parametres.forEach((q, i) => {

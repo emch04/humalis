@@ -16,6 +16,7 @@ import { ALGEBRE_GD } from './algebre.js';
 import { STATISTIQUES_GD } from './statistiques.js';
 import { FOURIER_GD } from './fourier.js';
 import { EDO_GD } from './edo.js';
+import { TACHES_GD } from './taches.js';
 
 export const EXECUTION_GD = String.raw`## Produit par Humalis : le moteur d'exécution de la logique Humalis en GDScript (valeurs, calculs, textes, listes,
 ## fiches, dictionnaires, dates, fichiers, erreurs). Chaque outil rend le même résultat que les autres cibles.
@@ -58,9 +59,9 @@ static func quitter(code) -> void:
 	quitte = true
 	e = true
 
-## Une erreur qu'un « essayer » peut arrêter (pas « quitter »).
+## Une erreur qu'un « essayer » peut arrêter (pas « quitter », ni l'arrêt d'une tâche).
 static func rattrapable() -> bool:
-	return e and not quitte
+	return e and not quitte and not arret
 
 ## « si erreur : » : la raison, et l'erreur est arrêtée.
 static func rattraper() -> String:
@@ -2257,14 +2258,6 @@ static func lignes_du_fichier(chemin):
 		lignes.pop_back()
 	return lignes
 
-## « attendre 10 millisecondes ».
-static func attendre(millisecondes) -> void:
-	if e:
-		return
-	var ms := en_double(millisecondes)
-	if ms > 0.0 and is_finite(ms):
-		OS.delay_msec(int(ms))
-
 # ─── Les matrices ──────────────────────────────────────────────────────────
 # Une matrice est une liste de lignes de nombres, toutes de même longueur ; le déterminant par Bareiss, l'inverse par
 # Gauss-Jordan, les résultats à virgule arrondis à 12 chiffres significatifs (comme les autres cibles).
@@ -2602,19 +2595,44 @@ static func element_matrice(a, ligne_m, colonne):
 
 ## Lance « programme : » (la méthode programme_humalis de l'objet) avec les arguments donnés après « -- » ; rend le code
 ## de sortie, et dit l'erreur qui n'a pas été rattrapée, avec sa ligne.
+## Le programme (« programme : ») : il part, puis les tâches qu'il lance avancent chaque fois qu'il attend ; à la fin,
+## celles qui travaillent encore finissent, et l'erreur d'une tâche que personne n'a attendue est dite.
 static func lancer(programme: Object) -> int:
 	dossier = OS.get_environment("HUMALIS_DOSSIER")
 	var arguments := []
 	for a in OS.get_cmdline_user_args():
 		arguments.append(a)
-	programme.programme_humalis(arguments)
+	_ordonnanceur_debut(false)
+	_contexte_neuf()
+	_principal_fini = false
+	_vie_principale(programme, arguments)
+	if not _principal_fini:
+		_principale.contexte = _sauver_contexte()
+		_piloter()
+	return _ordonnanceur_fin(_code_principal)
+
+static var _principal_fini := false
+static var _code_principal := 0
+
+## La partie principale : le programme, puis son code de sortie (son erreur est dite aussitôt, avant que les autres
+## tâches finissent, comme dans Node).
+static func _vie_principale(programme: Object, arguments: Array) -> void:
+	await programme.programme_humalis(arguments)
+	var code := 0
 	if e:
 		if quitte:
-			return code_quitter
-		if e_ligne > 0:
-			printerr("Erreur, ligne %d : %s" % [e_ligne, e_raison])
+			code = code_quitter
+		elif arret:
+			# Il attendait ce qui n'arrivera jamais : la fin le dit.
+			code = 1
 		else:
-			printerr("Erreur : %s" % e_raison)
-		return 1
-	return 0
-` + MATHS_EXACTES_GD;
+			if e_ligne > 0:
+				printerr("Erreur, ligne %d : %s" % [e_ligne, e_raison])
+			else:
+				printerr("Erreur : %s" % e_raison)
+			code = 1
+	_code_principal = code
+	_contexte_neuf()
+	_principale.etat = _T_CALME
+	_principal_fini = true
+` + TACHES_GD + MATHS_EXACTES_GD;
