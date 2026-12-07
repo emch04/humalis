@@ -120,15 +120,32 @@ function tourner(n) {
   viderNoeud(n);
   delier(n);
   n.sale = false;
+  n.relancer = false;
   try {
     const valeur = n.f();
     if (n.o && !Object.is(valeur, n.x)) n.ver++;
     n.x = valeur;
   } catch (erreur) {
-    signalerErreur(erreur);
+    if (erreur?.attenteHumalis) attendre(n, erreur.attenteHumalis);
+    // Rien à montrer encore (un tableau sans fichier choisi) : le nœud se tait, et se relance quand ce qu'il a lu change.
+    else if (!erreur?.rienHumalis) signalerErreur(erreur);
   } finally {
     [observateur, portee] = avant;
   }
+}
+
+/**
+ * Une lecture qui attend (un tableau de données qui se calcule, tableaux.js) n'est pas une erreur : le nœud garde ce
+ * qu'il montrait et se relance quand l'attente finit.
+ */
+function attendre(n, attente) {
+  attente.then(() => {
+    if (n.mort) return;
+    // Rien de ce qu'il a lu n'a forcément changé (un résultat arrivé dans la réserve de tableaux.js) : il se relance.
+    n.relancer = true;
+    n.sale = false;
+    marquer(n);
+  });
 }
 
 /** Vrai si une de ses lectures a vraiment changé : un calcul qui redonne la même valeur ne relance rien. */
@@ -211,7 +228,7 @@ export function appliquer() {
     }
     const liste = [...file].sort((a, b) => a.n - b.n);
     file.clear();
-    for (const n of liste) if (!n.mort && n.sale && aChange(n)) tourner(n);
+    for (const n of liste) if (!n.mort && n.sale && (n.relancer || aChange(n))) tourner(n);
   }
 }
 

@@ -89,6 +89,7 @@
     "essai:interactions": "node scripts/essai-interactions.mjs",
     "essai:langues": "node scripts/essai-langues.mjs",
     "essai:graphiques": "node scripts/essai-graphiques.mjs",
+    "essai:tableaux-pages": "node scripts/essai-tableaux-pages.mjs",
     "prepack": "npm run build",
     "prepublishOnly": "npm run typecheck && npm test"
   },

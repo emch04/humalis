@@ -1,4 +1,4 @@
-import { analyserValeurTableau, suiteTableau, type OutilsTableau } from './tableaux.js';
+import { analyserTableauDonnees, analyserValeurTableau, estTableauDonnees, suiteTableau, type OutilsTableau } from './tableaux.js';
 import { lireCalculNatif } from './calcul-natif.js';
 import { lireReferenceChampRos, recenserTypesRos, restaurerMessages } from './ros.js';
 import type { MessageRos } from './messages-ros.js';
@@ -2571,10 +2571,11 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   // « constante tva = 16 » ; « constante » seul reste un nom de variable possible.
   if (estConstante(flux)) return { ...analyserVariable(flux), calcul: true, constante: true };
 
-  // « calcul total = … » ; « calcul » seul reste un nom de variable possible.
+  // « calcul total = … », « calcul gros (tableau de bilan) = … » (le type d'un tableau que le compilateur ne peut pas
+  // lire : une requête SQL, un fichier choisi) ; « calcul » seul reste un nom de variable possible.
   if (
     flux.verifier('MOT_CLE', 'calcul') &&
-    ((estUnNom(flux.regarder(1)) && flux.regarder(2).type === 'PONCTUATION' && flux.regarder(2).valeur === '=') ||
+    ((estUnNom(flux.regarder(1)) && flux.regarder(2).type === 'PONCTUATION' && (flux.regarder(2).valeur === '=' || flux.regarder(2).valeur === '(')) ||
       // « calcul de = 1 » : le petit mot est sauté, le « = » suit aussitôt ; analyserVariable dit pourquoi « de » ne peut pas nommer.
       (flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '='))
   ) {
@@ -2902,6 +2903,8 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   // Les éléments d'écran : « icone "panier" », « badge nombre de panier », « code qr "…" »…
   // « graphique en courbe ventes avec … » (plan des médias, 4.1).
   if (estGraphique(flux)) return analyserGraphique(flux, { expression: analyserExpression });
+  // « tableau bilan par 50 » : les lignes d'un tableau de données (src/parser/tableaux.ts).
+  if (estTableauDonnees(flux)) return analyserTableauDonnees(flux);
   if (estSerieSeule(flux)) refuserSerieSeule(flux);
 
   const ligneEcran = flux.actuel().ligne;

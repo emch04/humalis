@@ -48,7 +48,9 @@ export interface OptionsEntetes {
 
 /** La politique de contenu d'un site produit. */
 export function politiqueDeContenu(fichiers: Map<string, unknown>, options: OptionsEntetes = {}, autresScripts: string[] = []): string {
-  const scripts = ["'self'", ...autresScripts, ...(options.apple ? ['https://appleid.cdn-apple.com'] : []), ...empreintes(fichiers)];
+  // DuckDB-WASM (les tableaux de données des pages, hébergé sous humalis/duckdb/) : WebAssembly, et rien d'autre.
+  const webAssembly = [...fichiers.keys()].some((nom) => nom.startsWith('public/humalis/duckdb/')) ? ["'wasm-unsafe-eval'"] : [];
+  const scripts = ["'self'", ...webAssembly, ...autresScripts, ...(options.apple ? ['https://appleid.cdn-apple.com'] : []), ...empreintes(fichiers)];
   return [
     "default-src 'self'",
     `script-src ${scripts.join(' ')}`,

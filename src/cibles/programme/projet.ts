@@ -1,4 +1,4 @@
-import { IMPORTS_TABLEAUX, TABLEAUX_JS, avecPlansDeTableaux, utiliseTableaux } from '../commun/tableaux-js.js';
+import { IMPORTS_TABLEAUX, TABLEAUX_JS, TABLEAUX_NODE_JS, avecPlansDeTableaux, utiliseTableaux } from '../commun/tableaux-js.js';
 import { archivesProgrammeJs, IMPORTS_ARCHIVES_JS } from '../commun/archives-js.js';
 import { PERSISTANCE_NODE_JS } from '../commun/persistance-js.js';
 /**
@@ -448,7 +448,7 @@ import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, m
 import { spawnSync } from 'node:child_process';
 ${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecTableaux ? IMPORTS_TABLEAUX : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecTableaux ? TABLEAUX_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
 // ─── Les fonctions du fichier ────────────────────────────────────────────
 
 ${fonctions}

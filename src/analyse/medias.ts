@@ -251,6 +251,8 @@ export function verifierGraphique(g: Graphique, s: SignalerGraphique): void {
   verifierDescriptionGraphique(g, s);
   verifierReglagesGraphique(g, s);
 
+  // Un tableau de données se dessine par ses lignes : « graphique en barres bilan » lit « en liste de bilan ».
+  if (s.typeDe(g.liste).genre === 'tableau') g.liste = { type: 'OperationTableau', operation: 'enListe', source: g.liste, ligne: g.liste.ligne ?? ligne };
   const typeListe = s.typeDe(g.liste);
   const element = typeListe.genre === 'liste' ? typeListe.de : INCONNU;
   if (estConnu(typeListe) && (typeListe.genre !== 'liste' || ['texte', 'booleen', 'liste'].includes(element.genre))) {

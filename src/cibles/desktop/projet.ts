@@ -30,6 +30,10 @@ export interface OptionsDesktop {
   serveur?: string;
   /** Option « --mesurer » : active le bandeau et les compteurs partout sans toucher au fichier. */
   mesurer?: boolean;
+  /** Les fichiers de données lus par les pages (« lire tableau "ventes.csv" »), recopiés dans l'application. */
+  donneesTableaux?: ReadonlyMap<string, Buffer>;
+  /** Les extensions de DuckDB-WASM (icu, parquet, json), quand la commande les a : l'application calcule avec DuckDB. */
+  extensionsDuckdb?: ReadonlyMap<string, Buffer>;
 }
 
 /**
@@ -70,7 +74,7 @@ export function genererProjetDesktop(application: Application, options: OptionsD
   // Les formes spéciales (barre du système, fichiers ouverts, démarrage, menu clic droit) : des pages de plus pour le moteur.
   const formes = formesDuBureau(application);
   const avecFormes = applicationAvecFormes(application, formes);
-  const web = genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.modules?.size ? { externes: options.modules } : {}), ...(options.mesurer ? { mesurer: true } : {}), adresse: 'http://localhost' });
+  const web = genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.modules?.size ? { externes: options.modules } : {}), ...(options.mesurer ? { mesurer: true } : {}), ...(options.donneesTableaux?.size ? { donneesTableaux: options.donneesTableaux } : {}), ...(options.extensionsDuckdb?.size ? { extensionsDuckdb: options.extensionsDuckdb } : {}), adresse: 'http://localhost' });
   const fichiers = new Map<string, string>();
   // Les pages du moteur : une page HTML par adresse, son script, ses outils. Les en-têtes de l'hébergeur
   // (public/_headers) n'ont pas de sens dans l'application : sa politique de contenu est posée par le processus principal.
@@ -132,6 +136,8 @@ export function genererProjetDesktop(application: Application, options: OptionsD
       slug,
       misesAJour: misesAJour !== undefined,
       ...mediasDuProgramme(application),
+      // DuckDB-WASM ne part que si les pages lisent des tableaux et que ses extensions sont là (moteur/projet.ts).
+      webAssembly: (options.extensionsDuckdb?.size ?? 0) > 0 && web.has('src/humalis/tableaux.js'),
       captureAudio,
       captureVideo,
     }),
@@ -324,6 +330,8 @@ interface OptionsPrincipal {
   vueWeb: boolean;
   /** « vue document … avec scripts » : la page relais humalis/apercu.html et sa politique. */
   relaisDocument: boolean;
+  /** Les tableaux de données des pages calculent avec DuckDB-WASM : 'wasm-unsafe-eval' (WebAssembly, rien d'autre). */
+  webAssembly: boolean;
   captureAudio: boolean;
   captureVideo: boolean;
 }
@@ -376,7 +384,7 @@ const RELAIS = [${o.relais.map(chaine).join(', ')}];
 /** La politique de contenu : la page ne charge et n'appelle que ce qui vient d'elle. */
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self'${o.webAssembly ? " 'wasm-unsafe-eval'" : ''}",
   "style-src 'self'",
   "img-src 'self' data: https:${o.apercu ? ' blob:' : ''}",${o.media || o.reunion ? `\n  "media-src 'self' blob: https:",` : ''}
   "font-src 'self' data:",

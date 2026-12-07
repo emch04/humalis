@@ -218,7 +218,7 @@ export const TABLEAUX_JS = String.raw`
  * chaque lecture d'un tableau écrit une ligne JSON : l'action, le plan avec ses valeurs, et le résultat ou l'erreur.
  */
 function releverHumalis(t, action, details, calculer) {
-  const fichier = process.env.HUMALIS_PLANS;
+  const fichier = typeof process === 'undefined' ? undefined : process.env.HUMALIS_PLANS;
   if (!fichier || !t.d.plan || relevesEnCoursHumalis > 0) return calculer();
   relevesEnCoursHumalis++;
   try {
@@ -630,23 +630,18 @@ function decouperCsvHumalis(texte, separateur, maximum = Infinity) {
   return lignes;
 }
 
-/** La première ligne d'un fichier (sans le lire en entier). */
-function premiereLigneHumalis(chemin) {
-  const descripteur = openSync(chemin, 'r');
-  try {
-    const octets = new Uint8Array(65536);
-    const n = readSync(descripteur, octets, 0, octets.length, 0);
-    const texte = new TextDecoder().decode(octets.subarray(0, n)).replace(/^﻿/, '');
-    return texte.split(/\r?\n/, 1)[0] ?? '';
-  } finally {
-    closeSync(descripteur);
-  }
-}
+/**
+ * Une source de tableau : un chemin (un texte), ou un fichier choisi dans une page ({ nom, brut }). Son nom sert au
+ * format et aux messages ; l'environnement (Node, navigateur) fournit sa lecture : texteDeSourceHumalis,
+ * existeSourceHumalis, premiereLigneHumalis, et cheminPourDuckdbHumalis pour DuckDB.
+ */
+const nomDeSourceHumalis = (source) => (source !== null && typeof source === 'object' ? String(source.nom ?? '') : String(source));
 
 /** Ce qu'il faut pour lire un CSV : le séparateur, la virgule décimale, et chaque colonne du fichier (dans son ordre). */
-function planCsvHumalis(d, chemin) {
+function planCsvHumalis(d, source) {
+  const chemin = nomDeSourceHumalis(source);
   let premiere;
-  const lirePremiere = () => (premiere ??= premiereLigneHumalis(chemin));
+  const lirePremiere = () => (premiere ??= premiereLigneHumalis(source));
   const separateur = d.separateur ?? devinerSeparateurHumalis(lirePremiere());
   const virguleDecimale = d.virguleDecimale === true || separateur === ';';
   let fichier;
@@ -703,9 +698,10 @@ function valeurDeCaseHumalis(brute, type, virguleDecimale, ou, ligne) {
   return brute;
 }
 
-function lireCsvRepliHumalis(d, chemin) {
-  const { separateur, virguleDecimale, fichier } = planCsvHumalis(d, chemin);
-  const lignes = decouperCsvHumalis(readFileSync(chemin, 'utf8'), separateur);
+function lireCsvRepliHumalis(d, source) {
+  const chemin = nomDeSourceHumalis(source);
+  const { separateur, virguleDecimale, fichier } = planCsvHumalis(d, source);
+  const lignes = decouperCsvHumalis(texteDeSourceHumalis(source), separateur);
   const donnees = d.sansEntete ? lignes : lignes.slice(1);
   const rangs = d.colonnes.map((c) => fichier.findIndex((f) => f.colonne === c));
   return donnees.map((cases, n) => {
@@ -717,8 +713,9 @@ function lireCsvRepliHumalis(d, chemin) {
   });
 }
 
-function lireJsonRepliHumalis(d, chemin) {
-  const texte = readFileSync(chemin, 'utf8').replace(/^﻿/, '');
+function lireJsonRepliHumalis(d, source) {
+  const chemin = nomDeSourceHumalis(source);
+  const texte = texteDeSourceHumalis(source).replace(/^﻿/, '');
   const objets = /\.(jsonl|ndjson)$/i.test(chemin) ? texte.split(/\r?\n/).filter((x) => x.trim()).map((x) => JSON.parse(x)) : JSON.parse(texte);
   if (!Array.isArray(objets)) throw new TypeError('le fichier « ' + chemin + ' » n’est pas une liste d’objets JSON (ligne ' + d.ligne + ').');
   return objets.map((objet, n) => {
@@ -771,11 +768,12 @@ function lignesRepliHumalis(t) {
   let lignes;
   switch (d.op) {
     case 'lire': {
-      const chemin = String(v[0]);
+      const source = v[0];
+      const chemin = nomDeSourceHumalis(source);
       const format = d.format ?? formatDuCheminHumalis(chemin);
-      if (format === 'parquet') throw new Error('lire un fichier Parquet demande DuckDB (ligne ' + d.ligne + '). Installez-le à côté du programme : npm install @duckdb/node-api');
-      if (!existsSync(chemin)) throw new Error('le fichier « ' + chemin + ' » n’existe pas (ligne ' + d.ligne + ').');
-      lignes = format === 'json' ? lireJsonRepliHumalis(d, chemin) : lireCsvRepliHumalis(d, chemin);
+      if (format === 'parquet') throw new Error('lire un fichier Parquet demande DuckDB (ligne ' + d.ligne + ').' + CONSEIL_DUCKDB_HUMALIS);
+      if (!existeSourceHumalis(source)) throw new Error('le fichier « ' + chemin + ' » n’existe pas (ligne ' + d.ligne + ').');
+      lignes = format === 'json' ? lireJsonRepliHumalis(d, source) : lireCsvRepliHumalis(d, source);
       break;
     }
     case 'liste': {
@@ -849,7 +847,7 @@ function lignesRepliHumalis(t) {
       lignes = croiseRepliHumalis(t, source(), v);
       break;
     case 'sql':
-      throw new Error('« requete sql » demande DuckDB (ligne ' + d.ligne + '). Installez-le à côté du programme : npm install @duckdb/node-api');
+      throw new Error('« requete sql » demande DuckDB (ligne ' + d.ligne + ').' + CONSEIL_DUCKDB_HUMALIS);
     default:
       throw new Error('opération de tableau inconnue : ' + d.op);
   }
@@ -1023,7 +1021,245 @@ function croiseRepliHumalis(t, lignes, v) {
 
 // ─── DuckDB ──────────────────────────────────────────────────────────────
 
+/** DuckDB, quand l'environnement en a un : moteurTableauxHumalis() le donne (ou null), et sa méthode requete(sql, valeurs). */
 let etatDuckdbHumalis;
+
+/** Un message de DuckDB : celui de Humalis s'il en vient (« division par zéro (ligne 12). »), sinon dit tel quel. */
+function messageDuckdbHumalis(message) {
+  // Une erreur levée par le SQL de Humalis (error('… (ligne 12).')) : son texte, sans l'en-tête de DuckDB.
+  const notre = /^(?:[A-Za-z ]+Error: )?([\s\S]*\(ligne \d+\)\.)$/.exec(message.trim());
+  if (notre) return notre[1].trim();
+  // Une case qui n'a pas le type de sa colonne : la même phrase que l'exécuteur de repli.
+  const csv = /CSV Error on Line: (\d+)[\s\S]*?Error when converting column "([^"]+)"\. Could not convert string "([^"]*)" to '(\w+)'[\s\S]*?file = ([^\n]+)/.exec(message);
+  if (csv) {
+    const quoi = { BIGINT: QUOI_PAR_TYPE_HUMALIS.entier, DOUBLE: QUOI_PAR_TYPE_HUMALIS.nombre, DATE: QUOI_PAR_TYPE_HUMALIS.date, BOOLEAN: QUOI_PAR_TYPE_HUMALIS.booleen }[csv[4]] ?? 'du type de sa colonne';
+    return 'le fichier « ' + csv[5].trim() + ' », à sa ligne ' + csv[1] + ', colonne « ' + csv[2] + ' » : « ' + csv[3] + ' » n’est pas ' + quoi + '.';
+  }
+  if (/Needed scale \d+ to accurately represent the multiplication result/.test(message)) return 'un produit de décimaux demande plus de 38 décimales : convertissez un des facteurs (en nombre de …).';
+  if (/Overflow in (HUGEINT|DECIMAL|addition|subtraction|multiplication)/i.test(message)) return 'un calcul de décimaux dépasse 38 chiffres.';
+  return 'le moteur de données (DuckDB) a refusé : ' + message.replace(/^[A-Za-z ]+Error: /, '');
+}
+
+/**
+ * Une colonne décimale d'un CSV ou d'un JSON : lue en texte, vérifiée par le même motif que l'exécuteur de repli, puis
+ * convertie en DECIMAL(38, n), n étant le plus grand nombre de décimales de la colonne (mesuré une fois, par une
+ * première lecture) : chaque chiffre est gardé, sans arrondi.
+ */
+function caseDecimaleSqlHumalis(brut, nom, chemin, virguleDecimale, echelle, ligne, decalage) {
+  const v = 'trim(' + nomSqlHumalis(brut) + ')';
+  const texte = virguleDecimale ? 'replace(' + v + ", ',', '.')" : v;
+  const refus = texteSqlHumalis('le fichier « ' + chemin + ' », à sa ligne ') + ' || CAST(ordinality + ' + decalage + ' AS VARCHAR) || '
+    + texteSqlHumalis(', colonne « ' + nom + ' » : « ') + ' || ' + v + ' || ' + texteSqlHumalis(' » n’est pas un nombre décimal (ligne ' + ligne + ').');
+  return 'CASE WHEN ' + v + " IS NULL OR " + v + " = '' THEN NULL WHEN regexp_full_match(" + v + ', ' + texteSqlHumalis(motifDecimalHumalis(virguleDecimale)) + ') THEN CAST(' + texte
+    + ' AS DECIMAL(38, ' + echelle + ')) ELSE error(' + refus + ') END';
+}
+
+const echellesDecimalesHumalis = new Map();
+
+/** Le plus grand nombre de décimales de chaque colonne décimale d'un fichier (une lecture en texte, retenue). */
+function echellesHumalis(lecture, chemin, colonnes, virguleDecimale) {
+  if (!colonnes.length) return [];
+  const cle = JSON.stringify([chemin, lecture, colonnes]);
+  if (echellesDecimalesHumalis.has(cle)) return echellesDecimalesHumalis.get(cle);
+  const separateur = virguleDecimale ? "','" : "'.'";
+  const mesures = colonnes.map((c, i) => {
+    const v = 'trim(' + nomSqlHumalis(c) + ')';
+    return 'coalesce(max(CASE WHEN strpos(' + v + ', ' + separateur + ') > 0 THEN length(' + v + ') - strpos(' + v + ', ' + separateur + ') ELSE 0 END), 0) AS e' + i;
+  });
+  const ligne = etatDuckdbHumalis.requete('SELECT ' + mesures.join(', ') + ' FROM ' + lecture.replace('?{0}', '$1'), [chemin])[0];
+  // 28 décimales au plus, comme un décimal de Humalis : au-delà, la conversion le dira.
+  const echelles = colonnes.map((_, i) => Math.min(Number(ligne['e' + i]), 28));
+  echellesDecimalesHumalis.set(cle, echelles);
+  return echelles;
+}
+
+/** La lecture d'un fichier en SQL : les colonnes voulues, renommées et typées, et leur ordre dans le fichier (__rang). */
+function lectureSqlHumalis(d, source) {
+  const chemin = nomDeSourceHumalis(source);
+  const format = d.format ?? formatDuCheminHumalis(chemin);
+  if (!existeSourceHumalis(source)) throw new Error('le fichier « ' + chemin + ' » n’existe pas (ligne ' + d.ligne + ').');
+  const nomDuckdb = cheminPourDuckdbHumalis(source);
+  const choix = [];
+  let lecture;
+  if (format === 'csv') {
+    const { separateur, virguleDecimale, fichier } = planCsvHumalis(d, source);
+    const types = '{' + fichier.map((f) => texteSqlHumalis(f.brut) + ': ' + texteSqlHumalis(f.colonne ? TYPES_SQL_HUMALIS[f.colonne[1]] : 'VARCHAR')).join(', ') + '}';
+    lecture = 'read_csv(?{0}, delim=' + texteSqlHumalis(separateur) + ', header=' + (d.sansEntete ? 'false' : 'true') + (virguleDecimale ? ", decimal_separator=','" : '') + ", quote='\"', escape='\"', columns=" + types + ')';
+    const decimales = d.colonnes.filter((c) => c[1] === 'decimal').map((c) => fichier.find((x) => x.colonne === c).brut);
+    const echelles = echellesHumalis(lecture, nomDuckdb, decimales, virguleDecimale);
+    for (const c of d.colonnes) {
+      const f = fichier.find((x) => x.colonne === c);
+      // Une case vide d'une colonne de textes est un texte vide, comme dans l'exécuteur de repli.
+      if (c[1] === 'decimal') choix.push(caseDecimaleSqlHumalis(f.brut, c[0], chemin, virguleDecimale, echelles[decimales.indexOf(f.brut)], d.ligne, d.sansEntete ? 0 : 1) + ' AS ' + nomSqlHumalis(c[0]));
+      else choix.push((c[1] === 'texte' ? 'coalesce(' + nomSqlHumalis(f.brut) + ", '')" : nomSqlHumalis(f.brut)) + ' AS ' + nomSqlHumalis(c[0]));
+    }
+  } else if (format === 'json') {
+    const types = '{' + d.colonnes.map((c) => texteSqlHumalis(c[3] ?? c[0]) + ': ' + texteSqlHumalis(TYPES_SQL_HUMALIS[c[1]])).join(', ') + '}';
+    lecture = 'read_json(?{0}, format=' + (/\.(jsonl|ndjson)$/i.test(chemin) ? "'newline_delimited'" : "'array'") + ', columns=' + types + ')';
+    const decimales = d.colonnes.filter((c) => c[1] === 'decimal').map((c) => c[3] ?? c[0]);
+    const echelles = echellesHumalis(lecture, nomDuckdb, decimales, false);
+    for (const c of d.colonnes) {
+      const brut = c[3] ?? c[0];
+      choix.push((c[1] === 'decimal' ? caseDecimaleSqlHumalis(brut, c[0], chemin, false, echelles[decimales.indexOf(brut)], d.ligne, 0) : nomSqlHumalis(brut)) + ' AS ' + nomSqlHumalis(c[0]));
+    }
+  } else if (format === 'parquet') {
+    // Chaque colonne attendue est dans le fichier (un fichier choisi, ou absent à la compilation, peut ne pas l'avoir).
+    const presentes = new Set(etatDuckdbHumalis.requete('SELECT column_name FROM (DESCRIBE SELECT * FROM read_parquet($1))', [nomDuckdb]).map((l) => l.column_name));
+    const absente = d.colonnes.find((c) => !presentes.has(c[3] ?? c[0]));
+    if (absente) throw new Error('le fichier « ' + chemin + ' » n’a pas de colonne « ' + (absente[3] ?? absente[0]) + ' » (ligne ' + d.ligne + '). Colonnes du fichier : ' + [...presentes].join(', ') + '.');
+    // Une colonne décimale garde le DECIMAL du fichier (ses décimales) ; les autres prennent le type de leur colonne.
+    for (const c of d.colonnes) choix.push((c[1] === 'decimal' ? nomSqlHumalis(c[3] ?? c[0]) : 'CAST(' + nomSqlHumalis(c[3] ?? c[0]) + ' AS ' + TYPES_SQL_HUMALIS[c[1]] + ')') + ' AS ' + nomSqlHumalis(c[0]));
+    // Un seul fichier : son numéro de ligne, lu en parallèle (WITH ORDINALITY lirait d'un seul fil). Avec « * »,
+    // chaque fichier recommence à zéro : l'ordre de lecture.
+    if (!/[*?[]/.test(nomDuckdb)) return 'SELECT ' + choix.join(', ') + ', file_row_number + 1 AS __rang FROM read_parquet(?{0}, file_row_number=true)';
+    lecture = 'read_parquet(?{0})';
+  } else throw new Error('« ' + chemin + ' » : un tableau se lit dans un fichier .csv, .tsv, .json, .jsonl ou .parquet (ligne ' + d.ligne + ').');
+  return 'SELECT ' + choix.join(', ') + ', ordinality AS __rang FROM ' + lecture + ' WITH ORDINALITY';
+}
+
+/** « en tableau de l » : les fiches de la liste, en paramètres (jamais collées dans le texte). */
+function listeSqlHumalis(d) {
+  const liste = d.valeurs[0];
+  if (!Array.isArray(liste)) throw new TypeError('« en tableau de » attend une liste de fiches (ligne ' + d.ligne + ').');
+  // Une colonne décimale : DECIMAL(38, n), n étant le plus de décimales de ses valeurs ; chaque décimal passe en texte.
+  const types = d.colonnes.map((c) => {
+    if (c[1] !== 'decimal') return TYPES_SQL_HUMALIS[c[1]];
+    let echelle = 0;
+    for (const fiche of liste) {
+      const x = fiche?.[c[2] ?? c[0]];
+      if (x !== null && x !== undefined) echelle = Math.max(echelle, enDecimalHumalis(x).echelle);
+    }
+    return 'DECIMAL(38, ' + echelle + ')';
+  });
+  const choix = d.colonnes.map((c, i) => 'CAST(c' + i + ' AS ' + types[i] + ') AS ' + nomSqlHumalis(c[0]));
+  if (!liste.length) return { sql: 'SELECT ' + d.colonnes.map((c, i) => 'CAST(NULL AS ' + types[i] + ') AS ' + nomSqlHumalis(c[0])).join(', ') + ', 0 AS __rang WHERE false', valeurs: [] };
+  const valeurs = [];
+  const rangees = liste.map((fiche, n) => '(' + [...d.colonnes.map((c) => {
+    const x = fiche?.[c[2] ?? c[0]] ?? null;
+    valeurs.push(c[1] === 'decimal' && x !== null ? enDecimalHumalis(x).toJSON() : x);
+    return '?{' + (valeurs.length - 1) + '}';
+  }), String(n + 1)].join(', ') + ')');
+  return { sql: 'SELECT ' + choix.join(', ') + ', __rang FROM (VALUES ' + rangees.join(', ') + ') AS v(' + [...d.colonnes.map((_, i) => 'c' + i), '__rang'].join(', ') + ')', valeurs };
+}
+
+/** Le SQL d'un tableau croisé : une colonne par valeur de la seconde clé, rien quand la case n'a aucune ligne. */
+function croiseSqlHumalis(t) {
+  const d = t.d;
+  const base = (d.valeurs ?? []).length;
+  const valeurs = [...(d.valeurs ?? []), ...t.entetes];
+  const cases = t.entetes.map((x, i) => {
+    const filtre = d.entetes[2] + ' IS NOT DISTINCT FROM ?{' + (base + i) + '}';
+    return 'CASE WHEN count(*) FILTER (WHERE ' + filtre + ') = 0 THEN NULL ELSE ' + d.calcul[2].split('{filtre}').join(filtre) + ' END AS ' + nomSqlHumalis('__case' + (i + 1));
+  });
+  return { sql: 'SELECT ' + [d.lignes[2] + ' AS ' + nomSqlHumalis(d.lignes[0]), ...cases].join(', ') + ', min(__rang) AS __rang FROM {0} GROUP BY ' + d.lignes[2], valeurs };
+}
+
+/**
+ * Un paramètre : « $n », ou pour un décimal « CAST($n AS DECIMAL(p, e)) » : e ses décimales, p ses chiffres, au plus
+ * juste. Un DECIMAL(38, 0) ferait perdre leurs décimales aux colonnes qu'on lui unit (coalesce garde les chiffres
+ * entiers d'abord).
+ */
+function parametreSqlHumalis(v, n) {
+  if (!estDecimalHumalis(v)) return '$' + n;
+  const chiffres = (v.coefficient < 0n ? -v.coefficient : v.coefficient).toString().length;
+  return 'CAST($' + n + ' AS DECIMAL(' + Math.max(1, chiffres, v.echelle) + ', ' + v.echelle + '))';
+}
+const valeurSqlHumalis = (v) => (estDecimalHumalis(v) ? v.toJSON() : v);
+
+/** La requête d'un tableau : ses nœuds en « WITH t1 AS (…), … », puis « fin(nom du dernier) » ; les paramètres à part. */
+function requeteDuckdbHumalis(t, fin, valeursFin = [], envelopper = (requete) => requete) {
+  const ctes = [];
+  const valeurs = [];
+  const noms = new Map();
+  const nommer = (x) => {
+    if (noms.has(x)) return noms.get(x);
+    const d = x.d;
+    const entrees = [d.source, d.autre].filter(Boolean).map(nommer);
+    let sql = d.sql;
+    let locales = d.valeurs ?? [];
+    if (d.op === 'sql') {
+      // Chaque tableau nommé dans le SQL devient une table de ce nom, dans son ordre et sans sa colonne cachée.
+      for (const [nom, table] of d.tables) ctes.push(nomSqlHumalis(nom) + ' AS (SELECT * EXCLUDE (__rang) FROM ' + nommer(table) + ' ORDER BY __rang)');
+      // L'ordre du résultat est celui que donne la requête (son ORDER BY) ; les colonnes, celles du type écrit.
+      const choix = d.colonnes.map((c) => (c[1] === 'decimal' ? nomSqlHumalis(c[0]) : 'CAST(' + nomSqlHumalis(c[0]) + ' AS ' + TYPES_SQL_HUMALIS[c[1]] + ')') + ' AS ' + nomSqlHumalis(c[0]));
+      sql = 'SELECT ' + choix.join(', ') + ', __rang FROM (SELECT *, row_number() OVER () AS __rang FROM (' + d.requete + '))';
+    } else if (d.op === 'lire') {
+      sql = lectureSqlHumalis(d, locales[0]);
+      locales = [cheminPourDuckdbHumalis(locales[0])];
+    } else if (d.op === 'liste') ({ sql, valeurs: locales } = listeSqlHumalis(d));
+    else if (d.op === 'croise') {
+      preparerCroiseHumalis(x);
+      ({ sql, valeurs: locales } = croiseSqlHumalis(x));
+    } else if (d.op === 'premiers') locales = [Number(locales[0])];
+    const decalage = valeurs.length;
+    sql = sql.replace(/\?\{(\d+)\}/g, (_, r) => parametreSqlHumalis(locales[Number(r)], decalage + Number(r) + 1)).replace(/\{([01])\}/g, (_, i) => entrees[Number(i)]);
+    valeurs.push(...locales.map(valeurSqlHumalis));
+    const nom = '__t' + (ctes.length + 1);
+    ctes.push(nom + ' AS (' + sql + ')');
+    noms.set(x, nom);
+    return nom;
+  };
+  const dernier = nommer(t);
+  const decalage = valeurs.length;
+  const suite = fin(dernier).replace(/\?\{(\d+)\}/g, (_, r) => parametreSqlHumalis(valeursFin[Number(r)], decalage + Number(r) + 1));
+  valeurs.push(...valeursFin.map(valeurSqlHumalis));
+  return etatDuckdbHumalis.requete(envelopper('WITH ' + ctes.join(',\n') + '\n' + suite), valeurs);
+}
+
+// ─── Écrire et afficher ──────────────────────────────────────────────────
+
+/** Une case d'un CSV écrit : « ; » entre les cases, virgule décimale, guillemets si besoin. */
+function caseCsvHumalis(x) {
+  if (x === null || x === undefined) return '';
+  if (typeof x === 'number') return String(x).replace('.', ',');
+  if (estDecimalHumalis(x)) return x.toJSON().replace('.', ',');
+  if (typeof x === 'boolean') return x ? 'true' : 'false';
+  const texte = String(x);
+  return /[;"\r\n]/.test(texte) ? '"' + texte.replace(/"/g, '""') + '"' : texte;
+}
+
+/** Une ligne d'un JSON écrit : un objet, ses clés dans l'ordre des colonnes. */
+const objetJsonHumalis = (l, noms) => JSON.stringify(Object.fromEntries(noms.map((n) => [n, l[n] ?? null])));
+
+function texteDuTableauHumalis(t) {
+  const total = t.nombre();
+  const lignes = lignesTableauHumalis(t).slice(0, 20);
+  const noms = t.colonnes.map((c) => c[0]);
+  const ecrire = (x) => (x === null || x === undefined ? '' : typeof x === 'boolean' ? (x ? 'vrai' : 'faux') : String(x));
+  const cases = [noms, ...lignes.map((l) => noms.map((n) => ecrire(l[n])))];
+  const largeurs = noms.map((_, i) => Math.max(...cases.map((r) => Array.from(r[i]).length)));
+  const nombres = t.colonnes.map((c) => c[1] === 'nombre' || c[1] === 'entier' || c[1] === 'decimal');
+  const rangee = (r) => r.map((x, i) => (nombres[i] ? x.padStart(largeurs[i]) : x.padEnd(largeurs[i]))).join('  ').trimEnd();
+  const sortie = [rangee(cases[0]), largeurs.map((l) => '─'.repeat(l)).join('  '), ...cases.slice(1).map(rangee)];
+  sortie.push(total > lignes.length ? '… ' + total + ' lignes en tout' : total + (total > 1 ? ' lignes' : ' ligne'));
+  return sortie.join('\n');
+}
+`;
+
+/**
+ * Ce qui, dans le moteur des tableaux, est propre à Node (le programme) : lire et écrire les fichiers du disque, et
+ * DuckDB dans un « worker » que le programme attend (Atomics.wait).
+ */
+export const TABLEAUX_NODE_JS = String.raw`
+// ─── Les tableaux de données dans Node ───────────────────────────────────
+
+const CONSEIL_DUCKDB_HUMALIS = ' Installez-le à côté du programme : npm install @duckdb/node-api';
+const texteDeSourceHumalis = (source) => readFileSync(String(source), 'utf8');
+const existeSourceHumalis = (source) => existsSync(String(source));
+const cheminPourDuckdbHumalis = (source) => String(source);
+
+/** La première ligne d'un fichier (sans le lire en entier). */
+function premiereLigneHumalis(source) {
+  const descripteur = openSync(String(source), 'r');
+  try {
+    const octets = new Uint8Array(65536);
+    const n = readSync(descripteur, octets, 0, octets.length, 0);
+    const texte = new TextDecoder().decode(octets.subarray(0, n)).replace(/^﻿/, '');
+    return texte.split(/\r?\n/, 1)[0] ?? '';
+  } finally {
+    closeSync(descripteur);
+  }
+}
 
 /** DuckDB s'il est installé (une seule fois par programme), sinon null : l'exécuteur de repli prend le relais. */
 function moteurTableauxHumalis() {
@@ -1127,197 +1363,6 @@ function demarrerDuckdbHumalis(module) {
   };
 }
 
-/** Un message de DuckDB : celui de Humalis s'il en vient (« division par zéro (ligne 12). »), sinon dit tel quel. */
-function messageDuckdbHumalis(message) {
-  // Une erreur levée par le SQL de Humalis (error('… (ligne 12).')) : son texte, sans l'en-tête de DuckDB.
-  const notre = /^(?:[A-Za-z ]+Error: )?([\s\S]*\(ligne \d+\)\.)$/.exec(message.trim());
-  if (notre) return notre[1].trim();
-  // Une case qui n'a pas le type de sa colonne : la même phrase que l'exécuteur de repli.
-  const csv = /CSV Error on Line: (\d+)[\s\S]*?Error when converting column "([^"]+)"\. Could not convert string "([^"]*)" to '(\w+)'[\s\S]*?file = ([^\n]+)/.exec(message);
-  if (csv) {
-    const quoi = { BIGINT: QUOI_PAR_TYPE_HUMALIS.entier, DOUBLE: QUOI_PAR_TYPE_HUMALIS.nombre, DATE: QUOI_PAR_TYPE_HUMALIS.date, BOOLEAN: QUOI_PAR_TYPE_HUMALIS.booleen }[csv[4]] ?? 'du type de sa colonne';
-    return 'le fichier « ' + csv[5].trim() + ' », à sa ligne ' + csv[1] + ', colonne « ' + csv[2] + ' » : « ' + csv[3] + ' » n’est pas ' + quoi + '.';
-  }
-  if (/Needed scale \d+ to accurately represent the multiplication result/.test(message)) return 'un produit de décimaux demande plus de 38 décimales : convertissez un des facteurs (en nombre de …).';
-  if (/Overflow in (HUGEINT|DECIMAL|addition|subtraction|multiplication)/i.test(message)) return 'un calcul de décimaux dépasse 38 chiffres.';
-  return 'le moteur de données (DuckDB) a refusé : ' + message.replace(/^[A-Za-z ]+Error: /, '');
-}
-
-/**
- * Une colonne décimale d'un CSV ou d'un JSON : lue en texte, vérifiée par le même motif que l'exécuteur de repli, puis
- * convertie en DECIMAL(38, n), n étant le plus grand nombre de décimales de la colonne (mesuré une fois, par une
- * première lecture) : chaque chiffre est gardé, sans arrondi.
- */
-function caseDecimaleSqlHumalis(brut, nom, chemin, virguleDecimale, echelle, ligne, decalage) {
-  const v = 'trim(' + nomSqlHumalis(brut) + ')';
-  const texte = virguleDecimale ? 'replace(' + v + ", ',', '.')" : v;
-  const refus = texteSqlHumalis('le fichier « ' + chemin + ' », à sa ligne ') + ' || CAST(ordinality + ' + decalage + ' AS VARCHAR) || '
-    + texteSqlHumalis(', colonne « ' + nom + ' » : « ') + ' || ' + v + ' || ' + texteSqlHumalis(' » n’est pas un nombre décimal (ligne ' + ligne + ').');
-  return 'CASE WHEN ' + v + " IS NULL OR " + v + " = '' THEN NULL WHEN regexp_full_match(" + v + ', ' + texteSqlHumalis(motifDecimalHumalis(virguleDecimale)) + ') THEN CAST(' + texte
-    + ' AS DECIMAL(38, ' + echelle + ')) ELSE error(' + refus + ') END';
-}
-
-const echellesDecimalesHumalis = new Map();
-
-/** Le plus grand nombre de décimales de chaque colonne décimale d'un fichier (une lecture en texte, retenue). */
-function echellesHumalis(lecture, chemin, colonnes, virguleDecimale) {
-  if (!colonnes.length) return [];
-  const cle = JSON.stringify([chemin, lecture, colonnes]);
-  if (echellesDecimalesHumalis.has(cle)) return echellesDecimalesHumalis.get(cle);
-  const separateur = virguleDecimale ? "','" : "'.'";
-  const mesures = colonnes.map((c, i) => {
-    const v = 'trim(' + nomSqlHumalis(c) + ')';
-    return 'coalesce(max(CASE WHEN strpos(' + v + ', ' + separateur + ') > 0 THEN length(' + v + ') - strpos(' + v + ', ' + separateur + ') ELSE 0 END), 0) AS e' + i;
-  });
-  const ligne = etatDuckdbHumalis.requete('SELECT ' + mesures.join(', ') + ' FROM ' + lecture.replace('?{0}', '$1'), [chemin])[0];
-  // 28 décimales au plus, comme un décimal de Humalis : au-delà, la conversion le dira.
-  const echelles = colonnes.map((_, i) => Math.min(Number(ligne['e' + i]), 28));
-  echellesDecimalesHumalis.set(cle, echelles);
-  return echelles;
-}
-
-/** La lecture d'un fichier en SQL : les colonnes voulues, renommées et typées, et leur ordre dans le fichier (__rang). */
-function lectureSqlHumalis(d, chemin) {
-  const format = d.format ?? formatDuCheminHumalis(chemin);
-  if (!existsSync(chemin)) throw new Error('le fichier « ' + chemin + ' » n’existe pas (ligne ' + d.ligne + ').');
-  const choix = [];
-  let lecture;
-  if (format === 'csv') {
-    const { separateur, virguleDecimale, fichier } = planCsvHumalis(d, chemin);
-    const types = '{' + fichier.map((f) => texteSqlHumalis(f.brut) + ': ' + texteSqlHumalis(f.colonne ? TYPES_SQL_HUMALIS[f.colonne[1]] : 'VARCHAR')).join(', ') + '}';
-    lecture = 'read_csv(?{0}, delim=' + texteSqlHumalis(separateur) + ', header=' + (d.sansEntete ? 'false' : 'true') + (virguleDecimale ? ", decimal_separator=','" : '') + ", quote='\"', escape='\"', columns=" + types + ')';
-    const decimales = d.colonnes.filter((c) => c[1] === 'decimal').map((c) => fichier.find((x) => x.colonne === c).brut);
-    const echelles = echellesHumalis(lecture, chemin, decimales, virguleDecimale);
-    for (const c of d.colonnes) {
-      const f = fichier.find((x) => x.colonne === c);
-      // Une case vide d'une colonne de textes est un texte vide, comme dans l'exécuteur de repli.
-      if (c[1] === 'decimal') choix.push(caseDecimaleSqlHumalis(f.brut, c[0], chemin, virguleDecimale, echelles[decimales.indexOf(f.brut)], d.ligne, d.sansEntete ? 0 : 1) + ' AS ' + nomSqlHumalis(c[0]));
-      else choix.push((c[1] === 'texte' ? 'coalesce(' + nomSqlHumalis(f.brut) + ", '')" : nomSqlHumalis(f.brut)) + ' AS ' + nomSqlHumalis(c[0]));
-    }
-  } else if (format === 'json') {
-    const types = '{' + d.colonnes.map((c) => texteSqlHumalis(c[3] ?? c[0]) + ': ' + texteSqlHumalis(TYPES_SQL_HUMALIS[c[1]])).join(', ') + '}';
-    lecture = 'read_json(?{0}, format=' + (/\.(jsonl|ndjson)$/i.test(chemin) ? "'newline_delimited'" : "'array'") + ', columns=' + types + ')';
-    const decimales = d.colonnes.filter((c) => c[1] === 'decimal').map((c) => c[3] ?? c[0]);
-    const echelles = echellesHumalis(lecture, chemin, decimales, false);
-    for (const c of d.colonnes) {
-      const brut = c[3] ?? c[0];
-      choix.push((c[1] === 'decimal' ? caseDecimaleSqlHumalis(brut, c[0], chemin, false, echelles[decimales.indexOf(brut)], d.ligne, 0) : nomSqlHumalis(brut)) + ' AS ' + nomSqlHumalis(c[0]));
-    }
-  } else if (format === 'parquet') {
-    // Une colonne décimale garde le DECIMAL du fichier (ses décimales) ; les autres prennent le type de leur colonne.
-    for (const c of d.colonnes) choix.push((c[1] === 'decimal' ? nomSqlHumalis(c[3] ?? c[0]) : 'CAST(' + nomSqlHumalis(c[3] ?? c[0]) + ' AS ' + TYPES_SQL_HUMALIS[c[1]] + ')') + ' AS ' + nomSqlHumalis(c[0]));
-    // Un seul fichier : son numéro de ligne, lu en parallèle (WITH ORDINALITY lirait d'un seul fil). Avec « * »,
-    // chaque fichier recommence à zéro : l'ordre de lecture.
-    if (!/[*?[]/.test(chemin)) return 'SELECT ' + choix.join(', ') + ', file_row_number + 1 AS __rang FROM read_parquet(?{0}, file_row_number=true)';
-    lecture = 'read_parquet(?{0})';
-  } else throw new Error('« ' + chemin + ' » : un tableau se lit dans un fichier .csv, .tsv, .json, .jsonl ou .parquet (ligne ' + d.ligne + ').');
-  return 'SELECT ' + choix.join(', ') + ', ordinality AS __rang FROM ' + lecture + ' WITH ORDINALITY';
-}
-
-/** « en tableau de l » : les fiches de la liste, en paramètres (jamais collées dans le texte). */
-function listeSqlHumalis(d) {
-  const liste = d.valeurs[0];
-  if (!Array.isArray(liste)) throw new TypeError('« en tableau de » attend une liste de fiches (ligne ' + d.ligne + ').');
-  // Une colonne décimale : DECIMAL(38, n), n étant le plus de décimales de ses valeurs ; chaque décimal passe en texte.
-  const types = d.colonnes.map((c) => {
-    if (c[1] !== 'decimal') return TYPES_SQL_HUMALIS[c[1]];
-    let echelle = 0;
-    for (const fiche of liste) {
-      const x = fiche?.[c[2] ?? c[0]];
-      if (x !== null && x !== undefined) echelle = Math.max(echelle, enDecimalHumalis(x).echelle);
-    }
-    return 'DECIMAL(38, ' + echelle + ')';
-  });
-  const choix = d.colonnes.map((c, i) => 'CAST(c' + i + ' AS ' + types[i] + ') AS ' + nomSqlHumalis(c[0]));
-  if (!liste.length) return { sql: 'SELECT ' + d.colonnes.map((c, i) => 'CAST(NULL AS ' + types[i] + ') AS ' + nomSqlHumalis(c[0])).join(', ') + ', 0 AS __rang WHERE false', valeurs: [] };
-  const valeurs = [];
-  const rangees = liste.map((fiche, n) => '(' + [...d.colonnes.map((c) => {
-    const x = fiche?.[c[2] ?? c[0]] ?? null;
-    valeurs.push(c[1] === 'decimal' && x !== null ? enDecimalHumalis(x).toJSON() : x);
-    return '?{' + (valeurs.length - 1) + '}';
-  }), String(n + 1)].join(', ') + ')');
-  return { sql: 'SELECT ' + choix.join(', ') + ', __rang FROM (VALUES ' + rangees.join(', ') + ') AS v(' + [...d.colonnes.map((_, i) => 'c' + i), '__rang'].join(', ') + ')', valeurs };
-}
-
-/** Le SQL d'un tableau croisé : une colonne par valeur de la seconde clé, rien quand la case n'a aucune ligne. */
-function croiseSqlHumalis(t) {
-  const d = t.d;
-  const base = (d.valeurs ?? []).length;
-  const valeurs = [...(d.valeurs ?? []), ...t.entetes];
-  const cases = t.entetes.map((x, i) => {
-    const filtre = d.entetes[2] + ' IS NOT DISTINCT FROM ?{' + (base + i) + '}';
-    return 'CASE WHEN count(*) FILTER (WHERE ' + filtre + ') = 0 THEN NULL ELSE ' + d.calcul[2].split('{filtre}').join(filtre) + ' END AS ' + nomSqlHumalis('__case' + (i + 1));
-  });
-  return { sql: 'SELECT ' + [d.lignes[2] + ' AS ' + nomSqlHumalis(d.lignes[0]), ...cases].join(', ') + ', min(__rang) AS __rang FROM {0} GROUP BY ' + d.lignes[2], valeurs };
-}
-
-/**
- * Un paramètre : « $n », ou pour un décimal « CAST($n AS DECIMAL(p, e)) » : e ses décimales, p ses chiffres, au plus
- * juste. Un DECIMAL(38, 0) ferait perdre leurs décimales aux colonnes qu'on lui unit (coalesce garde les chiffres
- * entiers d'abord).
- */
-function parametreSqlHumalis(v, n) {
-  if (!estDecimalHumalis(v)) return '$' + n;
-  const chiffres = (v.coefficient < 0n ? -v.coefficient : v.coefficient).toString().length;
-  return 'CAST($' + n + ' AS DECIMAL(' + Math.max(1, chiffres, v.echelle) + ', ' + v.echelle + '))';
-}
-const valeurSqlHumalis = (v) => (estDecimalHumalis(v) ? v.toJSON() : v);
-
-/** La requête d'un tableau : ses nœuds en « WITH t1 AS (…), … », puis « fin(nom du dernier) » ; les paramètres à part. */
-function requeteDuckdbHumalis(t, fin, valeursFin = [], envelopper = (requete) => requete) {
-  const ctes = [];
-  const valeurs = [];
-  const noms = new Map();
-  const nommer = (x) => {
-    if (noms.has(x)) return noms.get(x);
-    const d = x.d;
-    const entrees = [d.source, d.autre].filter(Boolean).map(nommer);
-    let sql = d.sql;
-    let locales = d.valeurs ?? [];
-    if (d.op === 'sql') {
-      // Chaque tableau nommé dans le SQL devient une table de ce nom, dans son ordre et sans sa colonne cachée.
-      for (const [nom, table] of d.tables) ctes.push(nomSqlHumalis(nom) + ' AS (SELECT * EXCLUDE (__rang) FROM ' + nommer(table) + ' ORDER BY __rang)');
-      // L'ordre du résultat est celui que donne la requête (son ORDER BY) ; les colonnes, celles du type écrit.
-      const choix = d.colonnes.map((c) => (c[1] === 'decimal' ? nomSqlHumalis(c[0]) : 'CAST(' + nomSqlHumalis(c[0]) + ' AS ' + TYPES_SQL_HUMALIS[c[1]] + ')') + ' AS ' + nomSqlHumalis(c[0]));
-      sql = 'SELECT ' + choix.join(', ') + ', __rang FROM (SELECT *, row_number() OVER () AS __rang FROM (' + d.requete + '))';
-    } else if (d.op === 'lire') {
-      sql = lectureSqlHumalis(d, String(locales[0]));
-      locales = [String(locales[0])];
-    } else if (d.op === 'liste') ({ sql, valeurs: locales } = listeSqlHumalis(d));
-    else if (d.op === 'croise') {
-      preparerCroiseHumalis(x);
-      ({ sql, valeurs: locales } = croiseSqlHumalis(x));
-    } else if (d.op === 'premiers') locales = [Number(locales[0])];
-    const decalage = valeurs.length;
-    sql = sql.replace(/\?\{(\d+)\}/g, (_, r) => parametreSqlHumalis(locales[Number(r)], decalage + Number(r) + 1)).replace(/\{([01])\}/g, (_, i) => entrees[Number(i)]);
-    valeurs.push(...locales.map(valeurSqlHumalis));
-    const nom = '__t' + (ctes.length + 1);
-    ctes.push(nom + ' AS (' + sql + ')');
-    noms.set(x, nom);
-    return nom;
-  };
-  const dernier = nommer(t);
-  const decalage = valeurs.length;
-  const suite = fin(dernier).replace(/\?\{(\d+)\}/g, (_, r) => parametreSqlHumalis(valeursFin[Number(r)], decalage + Number(r) + 1));
-  valeurs.push(...valeursFin.map(valeurSqlHumalis));
-  return etatDuckdbHumalis.requete(envelopper('WITH ' + ctes.join(',\n') + '\n' + suite), valeurs);
-}
-
-// ─── Écrire et afficher ──────────────────────────────────────────────────
-
-/** Une case d'un CSV écrit : « ; » entre les cases, virgule décimale, guillemets si besoin. */
-function caseCsvHumalis(x) {
-  if (x === null || x === undefined) return '';
-  if (typeof x === 'number') return String(x).replace('.', ',');
-  if (estDecimalHumalis(x)) return x.toJSON().replace('.', ',');
-  if (typeof x === 'boolean') return x ? 'true' : 'false';
-  const texte = String(x);
-  return /[;"\r\n]/.test(texte) ? '"' + texte.replace(/"/g, '""') + '"' : texte;
-}
-
-/** Une ligne d'un JSON écrit : un objet, ses clés dans l'ordre des colonnes. */
-const objetJsonHumalis = (l, noms) => JSON.stringify(Object.fromEntries(noms.map((n) => [n, l[n] ?? null])));
-
 /**
  * Les lignes d'un tableau, par blocs : le calcul se fait d'abord (une table temporaire de DuckDB, ou toutes les lignes en
  * mémoire), puis « suivant() » rend un bloc après l'autre (100 000 lignes), et null à la fin ; « fin() » range.
@@ -1389,17 +1434,4 @@ function ecrireTableauHumalis(t, chemin) {
   }
 }
 
-function texteDuTableauHumalis(t) {
-  const total = t.nombre();
-  const lignes = lignesTableauHumalis(t).slice(0, 20);
-  const noms = t.colonnes.map((c) => c[0]);
-  const ecrire = (x) => (x === null || x === undefined ? '' : typeof x === 'boolean' ? (x ? 'vrai' : 'faux') : String(x));
-  const cases = [noms, ...lignes.map((l) => noms.map((n) => ecrire(l[n])))];
-  const largeurs = noms.map((_, i) => Math.max(...cases.map((r) => Array.from(r[i]).length)));
-  const nombres = t.colonnes.map((c) => c[1] === 'nombre' || c[1] === 'entier' || c[1] === 'decimal');
-  const rangee = (r) => r.map((x, i) => (nombres[i] ? x.padStart(largeurs[i]) : x.padEnd(largeurs[i]))).join('  ').trimEnd();
-  const sortie = [rangee(cases[0]), largeurs.map((l) => '─'.repeat(l)).join('  '), ...cases.slice(1).map(rangee)];
-  sortie.push(total > lignes.length ? '… ' + total + ' lignes en tout' : total + (total > 1 ? ' lignes' : ' ligne'));
-  return sortie.join('\n');
-}
 `;

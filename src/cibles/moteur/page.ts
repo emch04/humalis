@@ -42,6 +42,7 @@ import { messageEnCode, messageEnLangues } from '../../i18n/messages.js';
 import { simplifier } from '../../analyse/elements.js';
 import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite, AIDE_ZONE_DE_CODE } from '../commun/liens-et-champs.js';
 import type { Action, ComposantHumalis, Ecran, Gestionnaire, NoeudVue, Valeur, ImageRI, ArgumentsPage, Etat } from '../../ri/types.js';
+import { utiliseTableaux } from '../commun/tableaux-js.js';
 import type { EntreeParDessus } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
 
@@ -771,7 +772,8 @@ export class GenerateurMoteur extends GenerateurPage {
     const visibles = [...new Set([...this.montres, ...this.caches, ...this.fenetres])];
     if (visibles.length > 0) e.ligne(`const visibilite = signal({ ${visibles.map((id) => `${chaine(id)}: ${!this.montres.has(id) && !this.fenetres.has(id)}`).join(', ')} });`);
     if (this.textesChanges.size > 0) e.ligne('const textes = signal({});');
-    const suivies = this.ecran.etatsRequetes ?? [];
+    const deTableaux = this.calculsDeTableaux();
+    const suivies = (this.ecran.etatsRequetes ?? []).filter((nom) => !deTableaux.has(nom));
     for (const nom of suivies) e.ligne(`const ${camel(nom)}Req = signal(REPOS);`);
     if (suivies.length > 0) e.ligne('const relances = {};');
   }
@@ -792,7 +794,19 @@ export class GenerateurMoteur extends GenerateurPage {
   }
 
   protected override ecrireCalcul(e: Ecrivain, nom: string, valeur: Valeur): void {
+    // Un calcul qui lit un tableau de données attend ses résultats : son état (« bilan est en chargement »,
+    // « erreur de bilan ») est dans bilanReq (tableaux.js).
+    if (utiliseTableaux(valeur)) {
+      e.ligne(`const ${camel(nom)}Req = signal(REPOS_TABLEAU);`);
+      e.ligne(`const ${nomJs(nom)} = calculAttenduHumalis(() => ${expressionJs(valeur, this.contexte)}, ${camel(nom)}Req);`);
+      return;
+    }
     e.ligne(`const ${nomJs(nom)} = calcul(() => ${expressionJs(valeur, this.contexte)});`);
+  }
+
+  /** Les calculs de la page qui lisent un tableau : leur état se déclare avec eux (ecrireCalcul). */
+  private calculsDeTableaux(): Set<string> {
+    return new Set(this.ecran.calculs.filter((c) => utiliseTableaux(c.valeur)).map((c) => c.nom));
   }
 
   /** Les variables « memorisee » de la page. */
@@ -1130,6 +1144,13 @@ ${this.avecPlanificateur(corps.texte())}}
       case 'graphique':
         sortie.push({ zone: `[${appelGraphique(noeud, (v) => expressionJs(v, this.contexte))}]`, initial: env ? htmlGraphique(noeud, (v) => this.initial(v, env), (v) => this.texteInitial(v, env)) : '' });
         break;
+      // « tableau bilan par 50 » : le tableau se remplit dans la page (tableaux.js), le temps de son calcul.
+      case 'tableauDonnees': {
+        // Un calcul de tableau de la page montre aussi son état : « Chargement… », puis son erreur s'il en a une.
+        const lu = noeud.tableau.type === 'variable' && this.calculsDeTableaux().has(noeud.tableau.nom) ? `, etat: ${camel(noeud.tableau.nom)}Req` : '';
+        sortie.push(el('div', [['class', 'humalis-tableau-donnees']], [], [`tableauDonneesHumalis(@, () => ${expressionJs(noeud.tableau, this.contexte)}, { parPage: ${noeud.parPage}, id: ${chaine(noeud.id)}${lu} });`]));
+        break;
+      }
       case 'scene': {
         // Une scène : un canvas, redessiné par humalis/jeux.js (2d) ou humalis/jeux3d.js (3d, WebGL 2) ; ses boucles
         // et ses variables sont de vraies variables JavaScript.
@@ -1639,13 +1660,16 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 };
 
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
-export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS]);
+export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX]);
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
 const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_SERVEUR = ['serveur', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];
+/** Les tableaux de données (tableaux.js). */
+/** Ce que la page prend de tableaux.js : le moteur, et les fonctions qu'appellent les descripteurs de tableaux. */
+export const NOMS_TABLEAUX = ['tableauHumalis', 'calculAttenduHumalis', 'tableauDonneesHumalis', 'REPOS_TABLEAU', 'agregerHumalis', 'calculLigneHumalis', 'compareLigneHumalis', 'decalerLigneHumalis', 'fonctionLigneHumalis'];
 
 /**
  * Les noms que le code emploie (appelés, lus ou passés comme valeur), trouvés en une seule lecture du code.
@@ -1682,6 +1706,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(NOMS_CARTE), `${dossier}/carte.js`) +
     ligne(prendre(['listeDeplacable']), `${dossier}/deplacement.js`) +
     ligne(prendre(['choixFichier']), `${dossier}/fichier.js`) +
+    ligne(prendre(NOMS_TABLEAUX), `${dossier}/tableaux.js`) +
     ligne(prendre(NOMS_ADAPT), `${dossier}/adaptateurs.js`) +
     ligne(prendre(NOMS_SERVEUR), `${dossier}/serveur.js`) +
     ligne(partages.filter((n) => new RegExp(`(?<![.\\w$])${n}\\.v\\b`).test(code)), `${dossier}/partages.js`) +

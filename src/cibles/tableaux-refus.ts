@@ -1,15 +1,17 @@
 /**
- * Les tableaux de données ne sont traduits, pour l'instant, que dans un programme en ligne de commande (`--cible
- * programme` et `humalis lancer`). Ailleurs, la compilation les refuse avec leur ligne, au lieu de produire un projet
- * qui ne marcherait pas.
+ * Les tableaux de données sont traduits dans un programme (Node ou natif), dans les pages web et dans l'application de
+ * bureau. Ailleurs, pour l'instant, la compilation les refuse avec leur ligne, au lieu de produire un projet qui ne
+ * marcherait pas.
  */
 import type { Diagnostic } from '../analyse/erreurs.js';
 import type { Application } from '../ri/types.js';
 import { ANCIENS_NOMS } from '../outils/cibles.js';
 
-/** Les cibles qui savent lire un tableau de données. */
-/** Les cibles qui savent lire un tableau de données : le programme Node, et le programme natif (« c », sans --wasm). */
-const CIBLES_DES_TABLEAUX = new Set(['programme', 'c']);
+/**
+ * Les cibles qui savent lire un tableau de données : le programme Node, le programme natif (« c », sans --wasm), les
+ * pages web et le bureau (le moteur des pages, src/cibles/moteur/tableaux.ts).
+ */
+const CIBLES_DES_TABLEAUX = new Set(['programme', 'c', 'web', 'desktop']);
 
 /** La ligne de chaque tableau de la RI (une seule erreur par ligne). */
 function lignesDesTableaux(racine: unknown): number[] {
@@ -41,6 +43,6 @@ export function verifierTableauxPourLaCible(application: Application, cible: str
   return lignesDesTableaux(application).map((ligne) => ({
     gravite: 'erreur' as const,
     ligne,
-    message: `les tableaux de données se lisent pour l'instant dans un programme en ligne de commande (programme : …, puis --cible programme, --cible programme --natif ou humalis lancer) ; la cible « ${montre} » les recevra plus tard.`,
+    message: `les tableaux de données se lisent pour l'instant dans un programme (--cible programme, --cible programme --natif, humalis lancer) et dans les pages web et de bureau (--cible web, --cible linux) ; la cible « ${montre} » les recevra plus tard.`,
   }));
 }

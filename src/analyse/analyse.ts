@@ -1,4 +1,4 @@
-import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux } from './tableaux.js';
+import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux, analyserTableauMontre } from './tableaux.js';
 import { ELEMENT_XML, ENTREES_ARCHIVE, SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
 import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, estCalculEcrit, nombreEcritEnDecimal } from './decimaux-octets.js';
 import { analyserPersistance, DESTINATIONS_PARTIES, estOperationPersistance } from './persistance.js';
@@ -1421,6 +1421,8 @@ class AnalysePage {
           type = INCONNU;
         }
         this.resultat.types.set(instruction, type);
+        // « calcul bilan = resume de ventes : … » dans une page : un calcul attendu, suivi comme une requête.
+        if (instruction.calcul && this.litUnTableau(instruction.valeur)) this.calculsDeTableaux.add(instruction.nom);
         // « = rien » et « premier de … » : il peut ne pas y avoir de valeur.
         if (instruction.valeur.type === 'Rien' || instruction.valeur.type === 'Premier' ||
             type.genre === 'elementXml' && instruction.typeAnnote?.ouRien ||
@@ -1739,6 +1741,11 @@ class AnalysePage {
 
       case 'Graphique':
         this.graphique(instruction, contexte);
+        return;
+
+      // « tableau bilan par 50 » : les lignes d'un tableau de données (tableaux.ts).
+      case 'TableauDonnees':
+        analyserTableauMontre(this.hoteTableaux(), instruction, contexte === 'evenement');
         return;
 
       // Les jeux (jeux.ts).
@@ -5335,6 +5342,26 @@ class AnalysePage {
 
   /** Les variables qui reçoivent une requête vers une source (ils ont un état : chargement, erreur…). */
   private readonly ciblesSources = new Set<string>();
+  /** Les calculs de page qui lisent un tableau de données : « bilan est en chargement » et « erreur de bilan » s'y lisent. */
+  private readonly calculsDeTableaux = new Set<string>();
+
+  /** Vrai si l'expression lit un tableau de données (un plan, ou une lecture : « somme de ventes.prix »). */
+  private litUnTableau(expression: Expression): boolean {
+    const info = this.resultat.tableaux;
+    let trouve = false;
+    const vus = new Set<unknown>();
+    const visiter = (noeud: unknown): void => {
+      if (trouve || !noeud || typeof noeud !== 'object' || vus.has(noeud)) return;
+      vus.add(noeud);
+      if (info.schemas.has(noeud as Expression) || info.lectures.has(noeud as Expression)) {
+        trouve = true;
+        return;
+      }
+      for (const valeur of Object.values(noeud as Record<string, unknown>)) visiter(valeur);
+    };
+    visiter(expression);
+    return trouve;
+  }
   /** Les variables remplies par une requête vers le serveur du fichier ou une adresse : sans état pour l'instant. */
   private readonly ciblesAutres = new Set<string>();
   /** Les tests des « si » autour de l'instruction lue. */
@@ -5356,7 +5383,7 @@ class AnalysePage {
     const lus = new Set<string>();
     for (const usage of this.usagesEtat) {
       lus.add(usage.nom);
-      if (this.ciblesSources.has(usage.nom)) continue;
+      if (this.ciblesSources.has(usage.nom) || this.calculsDeTableaux.has(usage.nom)) continue;
       this.resultat.diagnostics.push({
         gravite: 'erreur',
         ligne: usage.ligne,

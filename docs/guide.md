@@ -6506,10 +6506,59 @@ Une seule requête de lecture (`SELECT`, `WITH` ou `FROM`) : ni `INSTALL`, ni `A
 valeur entre apostrophes (`'{ville}'`) est refusée, puisqu'elle serait collée dans le texte. Le SQL demande DuckDB.
 
 Les textes se trient dans l'ordre français, et un tri à égalité garde l'ordre d'avant. Les tableaux se lisent
-pour l'instant dans un programme : `--cible programme` et `humalis lancer` (DuckDB s'il est installé, sinon le
-calcul en mémoire ; `HUMALIS_DONNEES=repli` force ce dernier), et `--cible programme --natif`, lié à la bibliothèque
-C de DuckDB (`make DUCKDB_C=/dossier/de/duckdb`). Les autres cibles les refusent, avec leur ligne.
-`HUMALIS_DONNEES_TRACE=1` montre chaque requête envoyée à DuckDB, et sa durée.
+dans un programme : `--cible programme` et `humalis lancer` (DuckDB s'il est installé, sinon le calcul en
+mémoire ; `HUMALIS_DONNEES=repli` force ce dernier), et `--cible programme --natif`, lié à la bibliothèque C de
+DuckDB (`make DUCKDB_C=/dossier/de/duckdb`) ; et dans les pages web et de bureau (ci-dessous). Les autres cibles
+les refusent pour l'instant, avec leur ligne. `HUMALIS_DONNEES_TRACE=1` montre chaque requête envoyée à DuckDB, et
+sa durée.
+
+### Un tableau dans une page
+
+Une page lit un tableau comme un programme, et le montre avec `tableau … par` : un vrai tableau, ses colonnes en
+titres, 50 lignes à la fois, puis un bouton « Voir plus ». Un calcul de page qui lit un tableau se calcule à part,
+sans bloquer la page : `est en chargement` est vrai le temps du calcul, `erreur de` dit ce qui a échoué, comme
+pour une requête.
+
+```humalis
+type vente :
+    region : texte
+    quantite : nombre entier
+    prix : decimal
+
+page "analyse" :
+    titre "Les ventes"
+    calcul ventes (tableau de vente) = lire tableau "ventes.csv"
+    calcul bilan = resume de ventes :
+        calcul chiffre = somme de prix
+        calcul combien = nombre de ventes
+        regroupe par region
+    si bilan est en chargement :
+        texte "Calcul en cours…"
+    si bilan est en erreur :
+        texte erreur de bilan
+    texte "Total : {somme de ventes.prix}"
+    tableau bilan par 50
+```
+
+- `lire tableau "ventes.csv"` lit un fichier placé à côté du fichier Humalis : la compilation le recopie dans le
+  site, la page le télécharge une fois. Un chemin qui sort du dossier est refusé.
+- `lire tableau choisi` lit le fichier que la personne a choisi (`fichier "…" dans choisi`), sur son appareil :
+  il n'est jamais envoyé. Ses colonnes viennent du type écrit : `calcul ventes (tableau de vente) = lire tableau
+  choisi`. Tant que rien n'est choisi, le tableau n'a rien à montrer, sans erreur.
+- Une requête SQL aussi : `calcul gros (tableau de bilan) = requete sql :`.
+- Un graphique se dessine à partir d'un tableau comme d'une liste de fiches : `graphique en barres bilan avec
+  etiquette region et valeur chiffre et description "…"`.
+- Le calcul se fait dans la page, avec les mêmes résultats que le programme : par DuckDB-WASM quand le site héberge
+  ses extensions (ci-dessous), sinon en mémoire (CSV, JSON, listes ; Parquet et `requete sql` demandent DuckDB).
+- Avec `hors ligne` dans le bloc `site`, les données et DuckDB sont gardés sur l'appareil à la première visite :
+  la page s'ouvre ensuite sans réseau.
+
+**DuckDB-WASM, hébergé par le site.** La compilation l'ajoute au projet (`@duckdb/duckdb-wasm`) quand les pages
+lisent des tableaux et qu'on lui donne ses trois extensions, `icu` (l'ordre français), `parquet` et `json`, dans le
+dossier `HUMALIS_DUCKDB_EXTENSIONS` (les fichiers `icu.duckdb_extension.wasm`, `parquet.duckdb_extension.wasm` et
+`json.duckdb_extension.wasm` de DuckDB-WASM v1.5.4, version `wasm_eh`). Le site les sert lui-même, sous
+`humalis/duckdb/` : la page ne fait aucune requête hors du site, ni vers un CDN ni vers le dépôt d'extensions de
+DuckDB, dont l'installation automatique est coupée. L'application de bureau reçoit les mêmes fichiers.
 
 ---
 

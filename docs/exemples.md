@@ -1637,6 +1637,33 @@ programme :
     ecrire bilan dans le fichier "bilan.csv"
 ```
 
+## Un tableau de données dans une page
+
+Une page lit un fichier du site ou le fichier choisi par la personne, et montre le résultat 50 lignes à la fois.
+Le calcul se fait dans la page (DuckDB-WASM si le site héberge ses extensions, sinon en mémoire), sans la bloquer :
+« en chargement » et « erreur de » valent pour un calcul de tableau comme pour une requête.
+
+```humalis
+type vente :
+    region : texte
+    prix : decimal
+
+page "analyse" :
+    variable choisi = rien
+    titre "Vos ventes"
+    fichier "Choisir un fichier de ventes" dans choisi accepte ".csv", ".parquet"
+    calcul ventes (tableau de vente) = lire tableau choisi
+    calcul bilan = resume de ventes :
+        calcul chiffre = somme de prix
+        calcul combien = nombre de ventes
+        regroupe par region
+    si bilan est en chargement :
+        texte "Calcul en cours…"
+    si bilan est en erreur :
+        texte erreur de bilan
+    tableau bilan par 50
+```
+
 ## Appeler du C écrit à la main
 
 L'exemple [code-c.humalis](../exemples/portes-natives/code-c.humalis) montre `utiliser code c` avec une

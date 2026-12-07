@@ -1125,6 +1125,7 @@ export type Instruction =
   | Confirmer
   | Fenetre
   | Graphique
+  | TableauDonnees
   // Les jeux (ast-jeux.ts)
   | Scene
   | FormeScene
@@ -1247,6 +1248,17 @@ export interface SuiteMessage {
 
 /** Les genres de graphique (plan des médias, 4.1). */
 export type GenreGraphique = 'courbe' | 'barres' | 'camembert';
+
+/**
+ * « tableau bilan par 50 » dans une page : les lignes d'un tableau de données dans un vrai tableau (des en-têtes
+ * nommés par ses colonnes), `parPage` lignes à la fois avec « Voir plus » (50 sans « par »).
+ */
+export interface TableauDonnees {
+  type: 'TableauDonnees';
+  valeur: Expression;
+  parPage?: number;
+  ligne: number;
+}
 
 /**
  * « graphique en courbe ventes avec etiquette mois et valeur montant en FC et

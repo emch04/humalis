@@ -21,6 +21,18 @@ const decimal = (...lignes: string[]) => [
 
 const programme = (...lignes: string[]) => ['programme :', ...lignes.map((l) => '    ' + l)].join('\n');
 
+/** Une page qui lit un tableau de ventes (le type donne les colonnes), puis les lignes données. */
+const page = (...lignes: string[]) => [
+  'type vente :', '    region : texte', '    prix : nombre', '',
+  'page "analyse" :', '    calcul ventes (tableau de vente) = lire tableau "ventes.csv"', ...lignes.map((l) => '    ' + l),
+].join('\n');
+
+/** Une page qui lit le fichier choisi par la personne. */
+const choisi = (calcul: string) => [
+  'type vente :', '    region : texte', '    prix : nombre', '',
+  'page "analyse" :', '    variable choisi = rien', '    fichier "Choisir un fichier" dans choisi accepte ".csv"', '    ' + calcul, '    tableau ventes par 20',
+].join('\n');
+
 function entree(
   id: string, groupe: EntreeErreur['groupe'], titre: string, explication: string, correction: string,
   fautif: string, corrige: string, motif: string, options: { sites?: number; fichiers?: Record<string, string> } = {},
@@ -250,6 +262,18 @@ export const ENTREES_ERREURS_TABLEAUX: readonly EntreeErreur[] = [
   entree('sql-type', 'sens', 'Une requête SQL sans type pour son résultat',
     'Le compilateur ne lit pas le SQL : le type écrit donne les colonnes du résultat.', 'Écrivez « variable b (tableau de vente) = requete sql : ».',
     avec('variable b = requete sql :', '    SELECT * FROM ventes', 'afficher b'), avec('variable b (tableau de vente) = requete sql :', '    SELECT * FROM ventes', 'afficher b'), 'le compilateur ne lit pas le SQL'),
+  // ─── Les tableaux dans une page ───
+  entree('page-par', 'grammaire', 'Un tableau de page montré par un nombre qui n’est pas entier',
+    '« tableau t par 50 » montre les lignes 50 par 50, puis « Voir plus » : un nombre entier de lignes, écrit tel quel.', 'Écrivez un nombre entier : « tableau ventes par 50 ».',
+    page('tableau ventes par 2.5'), page('tableau ventes par 50'), '« par » donne combien de lignes montrer à la fois'),
+  entree('page-evenement', 'sens', 'Un tableau montré depuis un événement',
+    'Un tableau se montre à sa place dans la page, et se met à jour seul quand ce qu’il lit change ; un événement ne fait que changer des variables.', 'Rangez le tableau dans un calcul ou une variable de la page, et montrez-le dans la page.',
+    page('bouton "Voir"', 'quand l\'utilisateur clique sur "Voir" :', '    tableau ventes par 20'), page('tableau ventes par 20'), 'dans un événement, rangez le tableau dans une variable'),
+  entree('page-choisi-type', 'sens', 'Un fichier choisi sans la forme de ses lignes',
+    'Le fichier choisi par la personne n’existe pas encore à la compilation : un type donne ses colonnes.', 'Écrivez « calcul ventes (tableau de vente) = lire tableau choisi ».',
+    choisi('calcul ventes = lire tableau choisi'), choisi('calcul ventes (tableau de vente) = lire tableau choisi'), 'un fichier choisi n’est connu qu’à l’exécution',
+    // Le même endroit du compilateur que « le chemin de ce fichier n’est connu qu’à l’exécution ».
+    { sites: 0 }),
   entree('jointure-doublon', 'sens', 'Deux tableaux qui partagent une autre colonne',
     'Le résultat d’une jointure ne peut pas avoir deux colonnes du même nom.', 'Renommez l’une des colonnes, ou retirez-la, avant de joindre.',
     deux('afficher joindre ventes et ventes par region'), deux('afficher joindre ventes et autres par region'), 'les deux tableaux ont une colonne'),

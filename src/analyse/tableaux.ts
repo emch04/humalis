@@ -4,7 +4,7 @@
  * le fichier lu à la compilation (src/donnees/schema.ts). Les colonnes inconnues, les calculs qui ne se traduisent pas
  * et les jointures ambiguës sont refusés ici, avec la ligne et un message en français.
  */
-import type { AccesChamp, Expression, Test } from '../parser/ast.js';
+import type { AccesChamp, Expression, TableauDonnees, Test } from '../parser/ast.js';
 import type { CalculNomme, OperationTableau } from '../parser/tableaux.js';
 import { BOOLEEN, DECIMAL, INCONNU, NOMBRE, NOMBRE_ENTIER, TEXTE, decrireType, estConnu, type TypeValeur } from './types.js';
 import { MELANGE_DECIMAL, nombreEcritEnDecimal } from './decimaux-octets.js';
@@ -414,7 +414,9 @@ export function analyserOperationTableau(hote: HoteTableaux, e: OperationTableau
 
 function lireTableau(hote: HoteTableaux, e: OperationTableau): TypeValeur {
   const chemin = hote.typeDe(e.source);
-  if (estConnu(chemin) && chemin.genre !== 'texte') {
+  // Un fichier choisi dans une page (« fichier "…" dans choisi ») se lit sur l'appareil, sans quitter la page.
+  const choisi = estConnu(chemin) && chemin.genre === 'fiche' && ['nom', 'taille', 'type', 'apercu'].every((n) => chemin.champs.some((c) => c.nom === n));
+  if (estConnu(chemin) && chemin.genre !== 'texte' && !choisi) {
     hote.erreur(`« lire tableau » attend le chemin du fichier (un texte) ; ici, ${decrireType(chemin)}.`, e.ligne);
     return INCONNU;
   }
@@ -444,7 +446,9 @@ function lireTableau(hote: HoteTableaux, e: OperationTableau): TypeValeur {
     if (e.source.type === 'Chaine') {
       hote.erreur('ce fichier n’a pas pu être lu à la compilation (il n’est pas à côté du fichier Humalis) : donnez la forme de ses lignes avec un type (type vente : … puis variable ventes (tableau de vente) = lire tableau "…").', e.ligne);
     } else {
-      hote.erreur('le chemin de ce fichier n’est connu qu’à l’exécution : donnez la forme de ses lignes avec un type (variable ventes (tableau de vente) = lire tableau chemin).', e.ligne);
+      hote.erreur(choisi
+        ? 'un fichier choisi n’est connu qu’à l’exécution : donnez la forme de ses lignes avec un type (calcul ventes (tableau de vente) = lire tableau choisi).'
+        : 'le chemin de ce fichier n’est connu qu’à l’exécution : donnez la forme de ses lignes avec un type (variable ventes (tableau de vente) = lire tableau chemin).', e.ligne);
     }
     return INCONNU;
   }
@@ -829,4 +833,13 @@ function croise(hote: HoteTableaux, e: OperationTableau): TypeValeur {
   if (!type) return INCONNU;
   hote.info.schemas.set(e, { colonnes: [lignes, colonnes, { nom: 'valeur', type }], dynamique: true });
   return { genre: 'tableau', de: ficheDesColonnes([lignes]), croise: true };
+}
+
+/** « tableau bilan par 50 » : la valeur montrée est un tableau de données (un tableau croisé aussi : il se montre). */
+export function analyserTableauMontre(hote: HoteTableaux, element: TableauDonnees, dansEvenement: boolean): void {
+  if (dansEvenement) {
+    hote.erreur('« tableau … » montre les lignes d’un tableau dans la page ; dans un événement, rangez le tableau dans une variable de la page, puis montrez-la.', element.ligne);
+    return;
+  }
+  schemaDe(hote, element.valeur, '« tableau … par »');
 }

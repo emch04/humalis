@@ -741,6 +741,16 @@ export interface ImageRI {
   zoom?: boolean;
 }
 
+/** « tableau bilan par 50 » : les lignes d'un tableau de données, `parPage` à la fois, avec « Voir plus ». */
+export interface TableauDonneesRI {
+  type: 'tableauDonnees';
+  /** L'identifiant du tableau dans la page (sa légende, son bouton « Voir plus »). */
+  id: string;
+  tableau: Valeur;
+  parPage: number;
+  ligne: number;
+}
+
 /**
  * Un graphique : la liste dessinée, ses libellés, ses séries, sa
  * description. Chaque cible le confie à la même géométrie
@@ -904,6 +914,7 @@ export type NoeudVue =
   | { type: 'marqueur'; nom: Valeur; adresse?: Valeur; latitude: Valeur; longitude: Valeur; ligne: number }
   /** Un graphique (plan des médias, 4.1) : la géométrie est calculée par chaque cible. */
   | GraphiqueRI
+  | TableauDonneesRI
   /** Une scène et ses formes (jeux.ts). */
   | SceneRI
   | FormeRI

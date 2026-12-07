@@ -1,7 +1,8 @@
 /**
- * Les mots des tableaux de données (zone « données et analyse ») : pour l'instant dans un programme en ligne de
- * commande (DuckDB s'il est installé, sinon l'exécuteur de repli). Chaque exemple lit « produits.csv »
- * (nom;prix), le fichier que donne l'essai de la table.
+ * Les mots des tableaux de données (zone « données et analyse ») : dans un programme (DuckDB s'il est installé, sinon
+ * l'exécuteur de repli), et dans les pages web et de bureau (DuckDB-WASM si le site héberge ses extensions, sinon
+ * l'exécuteur de repli dans la page). Chaque exemple lit « produits.csv » (nom;prix), le fichier que donne l'essai
+ * de la table.
  */
 import type { EntreeVocabulaire } from './types.js';
 
@@ -21,7 +22,21 @@ function entree(mot: string, variantes: string[], categorie: EntreeVocabulaire['
   };
 }
 
+/** Les tableaux dans une page : le web les calcule dans le navigateur, le bureau reprend le web. */
+const DANS_LA_PAGE = {
+  web: { produit: '<table> (DuckDB-WASM ou l’exécuteur de repli, dans la page)' },
+  desktop: { produit: '<table> (DuckDB-WASM ou l’exécuteur de repli, dans la page)', note: 'comme la cible web : Electron affiche la page web' },
+  serveur: null,
+  statique: null,
+};
+
 export const ENTREES_TABLEAUX: EntreeVocabulaire[] = [
+  {
+    mot: 'tableau par', variantes: ['voir plus'], categorie: 'element', concept: 'tableaux.tableau_par', contextes: ['tournure'],
+    cibles: DANS_LA_PAGE, statut: 'supporte', etape: 0, couvre: ['html:table'],
+    description: '« tableau bilan par 50 » montre les lignes d’un tableau de données dans une page, 50 à la fois, puis « Voir plus ». Un calcul de page qui lit un tableau se calcule à part : « bilan est en chargement » le temps du calcul, « erreur de bilan » s’il échoue. « lire tableau choisi » lit le fichier choisi par la personne, sur son appareil (le type écrit donne ses colonnes).',
+    exemple: 'page "accueil" :\n    calcul produits = lire tableau "produits.csv"\n    calcul chers = trier produits par prix decroissant\n    si chers est en chargement :\n        texte "Calcul en cours…"\n    tableau chers par 50\n',
+  },
   entree('lire tableau', ['separateur', 'virgule decimale', 'sans entete'], 'valeur', 'read_csv',
     '« lire tableau "ventes.csv" » lit un tableau de données (CSV, JSON, Parquet), sans le charger en entier. Options : avec separateur ";", et virgule decimale, sans entete. Le type « (tableau de vente) » donne les colonnes quand le fichier n’est pas là à la compilation.',
     '    afficher nombre de produits\n'),

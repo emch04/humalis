@@ -105,7 +105,8 @@ export function travailleurHorsLigne(version: string, pages: string[], messageHo
   return String.raw`// Produit par Humalis : « hors ligne » du bloc site. Réécrit à chaque compilation.
 const CACHE = 'humalis-hors-ligne-@VERSION@';
 const PAGES = @PAGES@;
-const IGNORES = /^\/(api|auth|users|settings|dashboard|notifications|documentation|openapi\.json|paiements|humalis|sante|pret|__machine|@vite|@id|@fs|src|node_modules)(\/|$)/;
+// humalis/donnees et humalis/duckdb (les tableaux de données des pages, DuckDB-WASM et ses extensions) sont gardés.
+const IGNORES = /^\/(api|auth|users|settings|dashboard|notifications|documentation|openapi\.json|paiements|humalis(?!\/(?:donnees|duckdb)\/)|sante|pret|__machine|@vite|@id|@fs|src|node_modules)(\/|$)/;
 const FICHIERS = /\.(js|mjs|css|svg|png|jpe?g|webp|avif|gif|ico|woff2?|webmanifest|json)$/i;
 const portee = new URL(self.registration.scope);
 const adresse = (p) => new URL(p, portee).href;
@@ -154,7 +155,9 @@ self.addEventListener('fetch', (evenement) => {
   evenement.respondWith((async () => {
     const cache = await caches.open(CACHE);
     if (/\/assets\/.+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/i.test(lien.pathname)) {
-      const garde = await cache.match(demande);
+      // ignoreVary : un serveur qui répond « Vary: Origin » (vite preview) garderait sinon une copie inutilisable pour
+      // un module demandé avec « Origin ». Le contenu d'un fichier marqué de son empreinte ne dépend pas de qui le lit.
+      const garde = await cache.match(demande, { ignoreVary: true });
       if (garde) return garde;
     }
     try {
@@ -163,10 +166,25 @@ self.addEventListener('fetch', (evenement) => {
       else if (estSensible(demande, reponse)) await cache.delete(demande);
       return reponse;
     } catch {
-      const garde = await cache.match(demande, { ignoreSearch: demande.mode === 'navigate' });
+      const garde = await cache.match(demande, { ignoreSearch: demande.mode === 'navigate', ignoreVary: true });
       if (garde) return garde;
       if (demande.mode === 'navigate') return new Response(HORS_LIGNE, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
       return Response.error();
+    }
+  })());
+});
+
+// « humalis:garder » : une page demande qu'on garde des fichiers qu'elle charge elle-même (les tableaux de données,
+// DuckDB-WASM et ses extensions), pour qu'ils servent dès la première visite sans réseau. Du site seulement.
+self.addEventListener('message', (evenement) => {
+  if (evenement.data?.type !== 'humalis:garder' || !Array.isArray(evenement.data.adresses)) return;
+  evenement.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    for (const a of evenement.data.adresses.slice(0, 50)) {
+      const fichier = new URL(String(a), portee);
+      if (fichier.origin !== portee.origin || IGNORES.test(fichier.pathname) || await cache.match(fichier.href)) continue;
+      const lu = await fetch(fichier.href).catch(() => null);
+      if (lu && lu.ok && lu.status === 200 && !estSensible(new Request(fichier.href), lu)) await cache.put(fichier.href, lu);
     }
   })());
 });

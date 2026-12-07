@@ -1765,6 +1765,9 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» attend une liste de points (avec reelle et imaginaire) ; cette valeur est une liste de textes.", "HUM-1786"],
   ["«…» attend une fonction dérivée f(t, y) ; cette valeur est un nombre.", "HUM-1787"],
   ["«…» donne deux valeurs à la fonction dérivée (t et y) ; celle-ci en reçoit 0.", "HUM-1788"],
+  ["«…» donne combien de lignes montrer à la fois, un nombre entier : tableau bilan par 0", "HUM-1789"],
+  ["«…» montre les lignes d’un tableau dans la page ; dans un événement, rangez le tableau dans une variable de la page, puis montrez-la.", "HUM-1790"],
+  ["un fichier choisi n’est connu qu’à l’exécution : donnez la forme de ses lignes avec un type (calcul ventes (tableau de vente) = lire tableau choisi).", "HUM-1791"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1912,6 +1915,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["les réglages du rendu réaliste sont séparés par « et »", "HUM-1568"],
   ["impossible de chercher ou filtrer sur un champ chiffré", "HUM-1720"],
   ["attend une liste de points (avec reelle et imaginaire)", "HUM-1786"],
+  ["dans un événement, rangez le tableau dans une variable", "HUM-1790"],
   ["« changer compte » ne s'utilise que dans un événement", "HUM-0077"],
   ["un formulaire ne peut pas être créé dans un événement", "HUM-0093"],
   ["un lien vers une variable attend une adresse en texte", "HUM-0247"],
@@ -1999,6 +2003,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["n'est pas une version exacte de composant ESP-IDF", "HUM-1602"],
   ["ne se calcule pas encore sur une ligne de tableau", "HUM-1767"],
   ["donne deux valeurs à la fonction dérivée (t et y)", "HUM-1788"],
+  ["« par » donne combien de lignes montrer à la fois", "HUM-1789"],
   ["« supprimer » ne s'utilise que dans un événement", "HUM-0077"],
   ["« recharger » ne s'utilise que dans un événement", "HUM-0077"],
   ["on ne peut ajouter ou retirer que dans une liste", "HUM-0085"],
@@ -2085,6 +2090,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["ne s’écrit que dans « avant chaque requete : »", "HUM-1708"],
   ["est écrit deux fois dans le même « index sur »", "HUM-1715"],
   ["ce fichier n’a pas pu être lu à la compilation", "HUM-1756"],
+  ["un fichier choisi n’est connu qu’à l’exécution", "HUM-1791"],
   ["« vibrer » ne s'utilise que dans un événement", "HUM-0077"],
   ["« au defilement » suit le nom d’une animation", "HUM-0282"],
   ["un camembert ne montre pas de valeur négative", "HUM-0367"],

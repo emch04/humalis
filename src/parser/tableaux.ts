@@ -13,7 +13,7 @@
  * « t sans manquants [de c] », « t avec colonne x = … [et colonne y = …] », « t avec la colonne x a la place de y »,
  * « t en remplissant les manquants de c par v ».
  */
-import type { Expression } from './ast.js';
+import type { Expression, TableauDonnees } from './ast.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import type { FluxTokens } from './fluxTokens.js';
 import type { Token } from '../lexer/types.js';
@@ -541,4 +541,29 @@ function lireResume(flux: FluxTokens, source: Expression, ligne: number, outils:
   });
   if (!calculs.length) throw new ErreurSyntaxique('un résumé calcule au moins une valeur : calcul chiffre = somme de prix', ligne);
   return { type: 'OperationTableau', operation: 'resume', source, calculs, ...(cles ? { cles } : {}), ligne };
+}
+
+/** « tableau bilan par 50 » en tête de ligne d'une page (et non « tableau croise de … », une valeur). */
+export function estTableauDonnees(flux: FluxTokens): boolean {
+  if (!estLeMot(flux.actuel(), 'tableau')) return false;
+  const suivant = flux.regarder(1);
+  if (estLeMot(suivant, 'croise')) return false;
+  return suivant.type === 'IDENTIFIANT' || (suivant.type === 'PONCTUATION' && suivant.valeur === '(');
+}
+
+/** « tableau bilan », « tableau bilan par 50 » : le tableau montré, et combien de lignes à la fois. */
+export function analyserTableauDonnees(flux: FluxTokens): TableauDonnees {
+  const debut = flux.avancer();
+  const valeur = analyserExpression(flux);
+  const element: TableauDonnees = { type: 'TableauDonnees', valeur, ligne: debut.ligne };
+  if (estLeMot(flux.actuel(), 'par')) {
+    flux.avancer();
+    const nombre = flux.actuel();
+    if (nombre.type !== 'NOMBRE' || !Number.isInteger(Number(nombre.valeur)) || Number(nombre.valeur) < 1) {
+      throw new ErreurSyntaxique('« par » donne combien de lignes montrer à la fois, un nombre entier : tableau bilan par 50', nombre.ligne);
+    }
+    flux.avancer();
+    element.parPage = Number(nombre.valeur);
+  }
+  return element;
 }

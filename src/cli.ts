@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
+import { donneesDesTableaux, extensionsDuckdbWasm } from './donnees/fichiers-pages.js';
+import { VERSION_DUCKDB_WASM } from './cibles/moteur/tableaux.js';
+import { utiliseTableaux } from './cibles/commun/tableaux-js.js';
 import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
 import { genererProgrammeC, verifierPourC, bibliothequesC, bibliothequesDeclarees, verifierBibliothequesHorsC, utiliseMatricesC, OPTIONS_WASM, LANCER_WASM } from './cibles/c/projet.js';
 import { avecMiseAJour, genererMicrologiciel, verifierPourCarte, verifierPaquetsCarte, rapportMemoire } from './cibles/carte/projet.js';
@@ -1085,7 +1088,9 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   if (!images) return 1;
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
-  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...(mesurerCommande ? { mesurer: true } : {}) };
+  const tableaux = donneesPourLesPages(application, chemin);
+  if (!tableaux) return 1;
+  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...tableaux, ...(mesurerCommande ? { mesurer: true } : {}) };
   // Les formes spéciales : la limite du Finder.
   afficherDiagnostics(verifierFormesBureau(application));
   const fichiers = genererProjetDesktop(application, options);
@@ -1172,7 +1177,9 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
     console.error(`Lu à la construction : ${donnees.size} sur ${lectures.length}.`);
   }
   const basisWeb = !controleMagasin && emploieDesTexturesKtx2(application, medias) ? transcodeurBasisWebSiPresent((m) => console.error(m)) : undefined;
-  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
+  const tableaux = donneesPourLesPages(application, chemin);
+  if (!tableaux) return 1;
+  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
   // « humalis developper » : l'aide au survol et le panneau des erreurs, dans chaque page.
   if (portDiagnostics !== undefined) {
     for (const [nom, contenu] of fichiers) {
@@ -1727,6 +1734,25 @@ function compileProgramme(application: Application, chemin: string, sortie: stri
   console.error(`Programme écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le lancer : node ${join(sortie, 'programme.mjs')}`);
   return 0;
+}
+
+/**
+ * Les tableaux de données des pages (web, bureau) : les fichiers lus, recopiés dans le site, et les extensions de
+ * DuckDB-WASM si HUMALIS_DUCKDB_EXTENSIONS les donne ; undefined (et les erreurs dites) si un fichier manque.
+ */
+function donneesPourLesPages(application: Application, chemin: string): { donneesTableaux?: Map<string, Buffer>; extensionsDuckdb?: Map<string, Buffer> } | undefined {
+  if (!utiliseTableaux([application.ecrans, application.composants])) return {};
+  const lus = donneesDesTableaux([application.ecrans, application.composants], dirname(chemin));
+  if (lus.erreurs.length) {
+    afficherDiagnostics(lus.erreurs.map((e) => ({ gravite: 'erreur' as const, ...e })));
+    console.error('\nLe site ne peut pas être produit : rien n\'a été écrit.');
+    return undefined;
+  }
+  const extensions = extensionsDuckdbWasm();
+  if (!extensions.fichiers) {
+    console.error(`Les tableaux de ce site se calculent en mémoire (CSV, JSON, listes) : ${extensions.manque}. Pour lire un Parquet ou écrire une « requete sql », donnez les extensions icu, parquet et json de DuckDB-WASM ${VERSION_DUCKDB_WASM} avec HUMALIS_DUCKDB_EXTENSIONS (le LISEZMOI du site dit où les prendre).`);
+  }
+  return { ...(lus.fichiers.size ? { donneesTableaux: lus.fichiers } : {}), ...(extensions.fichiers ? { extensionsDuckdb: extensions.fichiers } : {}) };
 }
 
 /** Les fichiers C apportés par « utiliser code c ». */

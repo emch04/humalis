@@ -1,6 +1,6 @@
 /**
  * Le CSS de base des éléments d'écran (icône, badge, avatar, progression,
- * chargement, étoiles, compteur, code QR, onglets, dépliants, carrousel,
+ * chargement, étoiles, compteur, code QR, onglets, dépliants, carrousel, tableau de données,
  * fil d'Ariane), pour le web, le desktop et le site statique. Chacun n'est
  * écrit que si le code produit s'en sert. Le CSS de l'utilisateur, chargé
  * après, le redéfinit.
@@ -99,6 +99,14 @@ button.humalis-etoile { cursor: pointer; }
 .humalis-carrousel-points { display: flex; gap: 0.4rem; }
 .humalis-carrousel-point { width: 0.7rem; height: 0.7rem; min-width: 0; padding: 0; margin: 0; border-radius: 50%; border: 1px solid currentColor; background: transparent; }
 .humalis-carrousel-point[aria-current="true"] { background: currentColor; }`,
+  // « tableau bilan par 50 » : les lignes d'un tableau de données, les nombres à droite, défilant en largeur.
+  'tableau-donnees': `.humalis-tableau-donnees { max-width: 100%; overflow-x: auto; margin: 0.75rem 0; }
+.humalis-tableau-donnees table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.humalis-tableau-donnees th, .humalis-tableau-donnees td { border-bottom: 1px solid rgb(127 127 127 / 0.3); padding: 0.4rem 0.6rem; text-align: left; }
+.humalis-tableau-donnees th { font-weight: 600; }
+.humalis-tableau-donnees .humalis-nombre { text-align: right; }
+.humalis-tableau-donnees table[aria-busy="true"] { opacity: 0.5; }
+.humalis-tableau-etat:empty { display: none; }`,
   fil: `.humalis-fil ol { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.75rem 0; padding: 0; list-style: none; }
 .humalis-fil li { display: flex; align-items: center; }
 .humalis-fil li + li::before { content: "/"; margin-right: 0.5rem; opacity: 0.6; }

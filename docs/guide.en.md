@@ -6501,10 +6501,58 @@ A single reading query (`SELECT`, `WITH` or `FROM`): no `INSTALL`, no `ATTACH`, 
 quotes (`'{ville}'`) is refused, since it would be pasted into the text. SQL needs DuckDB.
 
 Text is sorted in French order, and a sort keeps the previous order for equal values. Tables are read in a
-program for now: `--cible programme` and `humalis lancer` (DuckDB if it is installed, otherwise the calculation in
-memory; `HUMALIS_DONNEES=repli` forces the latter), and `--cible programme --natif`, linked to DuckDB's C library
-(`make DUCKDB_C=/folder/of/duckdb`). The other targets refuse them, with their line. `HUMALIS_DONNEES_TRACE=1` shows
-each query sent to DuckDB, and how long it took.
+program: `--cible programme` and `humalis lancer` (DuckDB if it is installed, otherwise the calculation in memory;
+`HUMALIS_DONNEES=repli` forces the latter), and `--cible programme --natif`, linked to DuckDB's C library
+(`make DUCKDB_C=/folder/of/duckdb`); and in web and desktop pages (below). The other targets refuse them for now,
+with their line. `HUMALIS_DONNEES_TRACE=1` shows each query sent to DuckDB, and how long it took.
+
+### A table in a page
+
+A page reads a table the way a program does, and shows it with `tableau … par`: a real table, its columns as
+headings, 50 rows at a time, then a "Voir plus" (see more) button. A page calculation that reads a table is
+computed on the side, without blocking the page: `est en chargement` is true while it runs, `erreur de` says what
+went wrong, as for a request.
+
+```humalis
+type vente :
+    region : texte
+    quantite : nombre entier
+    prix : decimal
+
+page "analyse" :
+    titre "Les ventes"
+    calcul ventes (tableau de vente) = lire tableau "ventes.csv"
+    calcul bilan = resume de ventes :
+        calcul chiffre = somme de prix
+        calcul combien = nombre de ventes
+        regroupe par region
+    si bilan est en chargement :
+        texte "Calcul en cours…"
+    si bilan est en erreur :
+        texte erreur de bilan
+    texte "Total : {somme de ventes.prix}"
+    tableau bilan par 50
+```
+
+- `lire tableau "ventes.csv"` reads a file placed next to the Humalis file: compilation copies it into the site,
+  and the page downloads it once. A path that leaves the folder is refused.
+- `lire tableau choisi` reads the file the person chose (`fichier "…" dans choisi`), on their device: it is never
+  sent anywhere. Its columns come from the written type: `calcul ventes (tableau de vente) = lire tableau
+  choisi`. Until something is chosen, the table has nothing to show, with no error.
+- An SQL query too: `calcul gros (tableau de bilan) = requete sql :`.
+- A chart is drawn from a table as from a list of records: `graphique en barres bilan avec etiquette region et
+  valeur chiffre et description "…"`.
+- The calculation happens in the page, with the same results as the program: through DuckDB-WASM when the site
+  hosts its extensions (below), otherwise in memory (CSV, JSON, lists; Parquet and `requete sql` need DuckDB).
+- With `hors ligne` in the `site` block, the data and DuckDB are kept on the device on the first visit: the page
+  then opens without a network.
+
+**DuckDB-WASM, hosted by the site.** Compilation adds it to the project (`@duckdb/duckdb-wasm`) when pages read
+tables and it is given its three extensions, `icu` (French order), `parquet` and `json`, in the
+`HUMALIS_DUCKDB_EXTENSIONS` folder (the files `icu.duckdb_extension.wasm`, `parquet.duckdb_extension.wasm` and
+`json.duckdb_extension.wasm` of DuckDB-WASM v1.5.4, `wasm_eh` build). The site serves them itself, under
+`humalis/duckdb/`: the page makes no request outside the site, neither to a CDN nor to DuckDB's extension
+repository, whose automatic installation is turned off. The desktop application receives the same files.
 
 ---
 

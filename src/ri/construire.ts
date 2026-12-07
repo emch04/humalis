@@ -698,6 +698,10 @@ class Construction {
           noeuds.push(formeDe(instruction, { valeur: (e) => this.valeur(e), vue: (i) => this.vue(i, gestionnaires) }));
           break;
 
+        case 'TableauDonnees':
+          noeuds.push({ type: 'tableauDonnees', id: `tableau-${ligneLocale(instruction.ligne)}`, tableau: this.valeur(instruction.valeur), parPage: instruction.parPage ?? 50, ligne: instruction.ligne });
+          break;
+
         case 'Graphique':
           noeuds.push(graphiqueDe(instruction, `graphique-${ligneLocale(instruction.ligne)}`, (e) => this.valeur(e), this.analyse.couleursTheme, {
             serie: (texte) => this.enLangues(texte),

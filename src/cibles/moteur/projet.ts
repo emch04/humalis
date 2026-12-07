@@ -58,6 +58,8 @@ import { REUNION_CSS, REUNION_JS, VERSION_LIVEKIT_WEB, utiliseReunion } from './
 import { donneesDansLaPage } from './lecture-construction.js';
 import { DEPLACEMENT_JS, CHOIX_FICHIER_JS } from './interactions.js';
 
+import { PAQUET_DUCKDB_WASM, VERSION_DUCKDB_WASM, tableauxJs } from './tableaux.js';
+
 export const MARQUE_MOTEUR = '.humalis-projet';
 
 export interface OptionsMoteur {
@@ -69,6 +71,10 @@ export interface OptionsMoteur {
   images?: Map<string, string>;
   /** Transcodeur WebAssembly Basis Universal (public/humalis/basis_transcoder.js/.wasm), fourni par la CLI si disponible. */
   basisWeb?: ReadonlyMap<string, Buffer>;
+  /** Les fichiers de données que les pages lisent (« lire tableau "ventes.csv" »), par leur chemin écrit. */
+  donneesTableaux?: ReadonlyMap<string, Buffer>;
+  /** Les extensions de DuckDB-WASM (icu, parquet, json), par leur nom de fichier : le site embarque alors DuckDB-WASM. */
+  extensionsDuckdb?: ReadonlyMap<string, Buffer>;
   adresse?: string;
   /** Les modules JavaScript (« utiliser module ») : leur nom de fichier et leur contenu. */
   externes?: Map<string, ModuleLu>;
@@ -380,6 +386,14 @@ document.title = ${traduit('Page introuvable')};
   if (parleAuServeur || session) fichiers.set('src/humalis/serveur.js', serveurJs({ application, session, sessionDuServeur }));
   if ([...fichiers.values()].some((c) => /\blisteDeplacable\(/.test(c))) fichiers.set('src/humalis/deplacement.js', DEPLACEMENT_JS);
   if ([...fichiers.values()].some((c) => /\bchoixFichier\(/.test(c))) fichiers.set('src/humalis/fichier.js', CHOIX_FICHIER_JS);
+  // Les tableaux de données : le moteur (tableaux.js), les fichiers lus, et DuckDB-WASM quand ses extensions sont fournies.
+  const avecTableaux = [...fichiers.values()].some((c) => /\b(tableauHumalis|calculAttenduHumalis|tableauDonneesHumalis)\(/.test(c));
+  const avecDuckdbWasm = avecTableaux && (options.extensionsDuckdb?.size ?? 0) > 0;
+  if (avecTableaux) {
+    fichiers.set('src/humalis/tableaux.js', tableauxJs({ duckdb: avecDuckdbWasm }));
+    for (const [chemin, contenu] of options.donneesTableaux ?? []) fichiers.set(`public/humalis/donnees/${chemin.replace(/^\.\//, '')}`, contenuBinaire(contenu.toString('base64')));
+    if (avecDuckdbWasm) for (const [nom, contenu] of options.extensionsDuckdb!) fichiers.set(`public/humalis/duckdb/${VERSION_DUCKDB_WASM}/wasm_eh/${nom}`, contenuBinaire(contenu.toString('base64')));
+  }
 
   // Les outils, écrits quand on sait ce que les pages emploient.
   const textes = [...fichiers.entries()].filter(([n]) => /\.(js|html)$/.test(n)).map(([, c]) => c);
@@ -547,6 +561,7 @@ document.title = ${traduit('Page introuvable')};
     ...(utiliseReunion(application) ? { 'livekit-client': VERSION_LIVEKIT_WEB } : {}),
     ...(sessionDuServeur ? { '@astratra/client': VERSIONS.client } : {}),
     ...(physique ? { 'jolt-physics': VERSION_JOLT_JS } : {}),
+    ...(avecDuckdbWasm ? PAQUET_DUCKDB_WASM : {}),
   };
   fichiers.set('package.json', JSON.stringify({
     name: simplifier(options.nom) || 'site',
