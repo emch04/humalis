@@ -250,8 +250,15 @@ describe.skipIf(!avecGodot)('cible Godot (G8) — deux Godot jouent dans le mêm
     execFileSync('npx', ['vite', 'build', '--logLevel', 'error'], { cwd: web, stdio: 'pipe' });
     const portWeb = port + 1000;
     const vite = spawn(join(web, 'node_modules', '.bin', 'vite'), ['preview', '--port', String(portWeb), '--strictPort'], { cwd: web, env: { ...process.env, HUMALIS_SERVEUR: `http://127.0.0.1:${port}` }, stdio: 'pipe' });
-    const navigateur = await pw.chromium.launch({});
+    // Le Chromium complet de Playwright : son navigateur sans écran allégé (« headless shell », Playwright 1.65) ne fait
+    // tourner aucun requestAnimationFrame, et la page ne jouerait pas. Sans le Chromium complet, le navigateur par défaut.
+    const navigateur = await pw.chromium.launch({ channel: 'chromium' }).catch(() => pw.chromium.launch({}));
     try {
+      // Un navigateur qui ne dessine aucune image fausserait l'essai : on le dit, au lieu d'accuser la page ou Godot.
+      const vide = await navigateur.newPage();
+      const dessine = await vide.evaluate(() => Promise.race([new Promise((ok) => requestAnimationFrame(() => ok(true))), new Promise((ok) => setTimeout(() => ok(false), 3000))]));
+      await vide.close();
+      if (!dessine) throw new Error(`ce Chromium (${navigateur.version()}) ne dessine aucune image (requestAnimationFrame ne tourne pas, même sur une page vide) : la page de l'arène ne peut pas jouer. Prenez le Chromium complet de Playwright (npx playwright install chromium).`);
       for (let essai = 0; ; essai++) {
         try {
           if ((await fetch(`http://localhost:${portWeb}/`)).ok) break;
@@ -279,28 +286,32 @@ describe.skipIf(!avecGodot)('cible Godot (G8) — deux Godot jouent dans le mêm
           await new Promise((ok) => setTimeout(ok, 50));
         }
       };
-      // Le rond bleu (l'autre joueur) dans le canevas : son centre, en unités de la scène.
-      const autre = () => page.evaluate(() => {
+      // Le rond bleu (l'autre joueur) dans le canevas : son centre, en unités de la scène. `pas` : un point sur `pas`
+      // (plus rapide pendant le mouvement ; chaque point au repos, pour la place exacte).
+      const autre = (pas = 1) => page.evaluate((p: number) => {
         const toile = document.querySelector('canvas')!;
         const d = toile.getContext('2d')!.getImageData(0, 0, toile.width, toile.height).data;
         let n = 0, sx = 0, sy = 0;
-        for (let y = 0; y < toile.height; y++) for (let x = 0; x < toile.width; x++) {
+        for (let y = 0; y < toile.height; y += p) for (let x = 0; x < toile.width; x += p) {
           const i = (y * toile.width + x) * 4;
           if (Math.abs(d[i]! - 0x2a) < 6 && Math.abs(d[i + 1]! - 0x6f) < 6 && Math.abs(d[i + 2]! - 0x97) < 6) { n++; sx += x + 0.5; sy += y + 0.5; }
         }
-        return n < 50 ? null : { x: (sx / n) * 800 / toile.width, y: (sy / n) * 600 / toile.height };
-      });
+        return n < 50 / (p * p) ? null : { x: (sx / n) * 800 / toile.width, y: (sy / n) * 600 / toile.height };
+      }, pas);
       await attendre(() => existsSync(fichier('code.txt')));
       const code = readFileSync(fichier('code.txt'), 'utf8');
       await page.getByLabel('Code du salon').fill(code);
       await page.getByRole('button', { name: 'Rejoindre' }).click();
       await page.getByText(new RegExp(`Code du salon\\s:\\s${code}`)).first().waitFor({ timeout: 10_000 });
       for (let i = 0; i < 100 && (await autre()) === null; i++) await page.waitForTimeout(50);
+      // La place de départ, relevée avant que Godot ne bouge (il attend le fichier pret-b).
+      await page.waitForTimeout(300);
+      const depart = await autre(2);
       writeFileSync(fichier('pret-b.txt'), '1');
       // Godot bouge : la page le voit avancer, sans reculer.
-      const vues: number[] = [];
+      const vues: number[] = depart ? [depart.x] : [];
       while (!existsSync(fichier('repos-a.txt'))) {
-        const v = await autre();
+        const v = await autre(2);
         if (v) vues.push(v.x);
         await page.waitForTimeout(16);
       }
