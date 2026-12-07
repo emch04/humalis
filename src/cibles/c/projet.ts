@@ -1,4 +1,5 @@
 import { chaineC } from './noms.js';
+import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { lectureTableauC, tableauC } from './tableaux-c.js';
 import { C_TABLEAUX, C_TABLEAUX_H } from './execution-tableaux.js';
 import { utiliseTableaux } from '../commun/tableaux-js.js';
@@ -2773,5 +2774,7 @@ erreur l'arrête (le message, avec sa ligne dans \`${options.source}\`, est écr
     ['humalis.c', avecArchives ? C_ARCHIVES_EN_TETE + HUMALIS_C + C_ARCHIVES : HUMALIS_C],
     ['Makefile', makefile],
     ['LISEZMOI.md', lisezmoi],
+    // Lié à la bibliothèque C de DuckDB : ses licences et celles de ce qu'elle embarque.
+    ...(utiliseTableaux([application.programme, application.fonctions]) ? [['LICENCES-TIERCES.md', licencesTiercesDuckdb('c')] as [string, string]] : []),
   ]);
 }

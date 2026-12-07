@@ -17,6 +17,7 @@ import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { genererProgrammeC } from '../src/cibles/c/projet.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
 import { verifierTableauxPourLaCible } from '../src/cibles/tableaux-refus.js';
 import { travailleurHorsLigne } from '../src/cibles/publication.js';
@@ -173,6 +174,23 @@ describe('le code produit pour le web et le bureau', () => {
     expect(js).toContain('SET lock_configuration = true');
     expect(js).toContain("'humalis/duckdb'");
     expect(js).not.toMatch(/extensions\.duckdb\.org|https?:\/\/(?!localhost)/);
+  });
+
+  it('LICENCES-TIERCES.md accompagne DuckDB-WASM (site et bureau), et lui seul', () => {
+    const avec = site(application(), true).get('LICENCES-TIERCES.md')!;
+    expect(avec).toContain('Copyright 2018-2025 Stichting DuckDB Foundation');
+    expect(avec).toContain('| apache-arrow 17.0.0 | Apache-2.0 |');
+    expect(avec).toContain('| Zstandard | BSD-3-Clause |');
+    expect(site(application(), false).has('LICENCES-TIERCES.md')).toBe(false);
+    const extensions = new Map(['icu', 'parquet', 'json'].map((e) => [`${e}.duckdb_extension.wasm`, Buffer.from('extension')]));
+    expect(genererProjetDesktop(application(), { nom: 'analyse', source: 'analyse.humalis', extensionsDuckdb: extensions }).has('LICENCES-TIERCES.md')).toBe(true);
+  });
+
+  it('le programme natif lié à DuckDB porte aussi ses licences', () => {
+    const r = compilerAvecLeJeu('programme :\n    variable ventes = lire tableau "ventes.csv"\n    afficher nombre de ventes\n');
+    expect(r.erreurs).toEqual([]);
+    const c = genererProgrammeC(r.application!, { nom: 'p', source: 'p.humalis' });
+    expect(c.get('LICENCES-TIERCES.md')).toContain('bibliothèque C de DuckDB');
   });
 
   it('les en-têtes du site permettent WebAssembly seulement quand DuckDB-WASM est embarqué', () => {

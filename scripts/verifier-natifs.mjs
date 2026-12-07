@@ -53,6 +53,12 @@ const REFUS_EXPRES = [
     indice: '« paquet carte » ajoute le composant ESP-IDF',
     raison: 'un composant ESP-IDF se compile avec --cible carte',
   },
+  {
+    programme: 'exemples/donnees/analyse.humalis',
+    cibles: ['windows'],
+    indice: 'la cible « windows » les recevra plus tard',
+    raison: 'les tableaux de données d’une page arrivent sur Windows avec D9 (exécuteur C# déjà écrit, à brancher)',
+  },
 ];
 
 const option = (nom) => (process.argv.includes(nom) ? process.argv[process.argv.indexOf(nom) + 1] : undefined);

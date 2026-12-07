@@ -59,6 +59,7 @@ import { donneesDansLaPage } from './lecture-construction.js';
 import { DEPLACEMENT_JS, CHOIX_FICHIER_JS } from './interactions.js';
 
 import { PAQUET_DUCKDB_WASM, VERSION_DUCKDB_WASM, tableauxJs } from './tableaux.js';
+import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 
 export const MARQUE_MOTEUR = '.humalis-projet';
 
@@ -393,6 +394,8 @@ document.title = ${traduit('Page introuvable')};
     fichiers.set('src/humalis/tableaux.js', tableauxJs({ duckdb: avecDuckdbWasm }));
     for (const [chemin, contenu] of options.donneesTableaux ?? []) fichiers.set(`public/humalis/donnees/${chemin.replace(/^\.\//, '')}`, contenuBinaire(contenu.toString('base64')));
     if (avecDuckdbWasm) for (const [nom, contenu] of options.extensionsDuckdb!) fichiers.set(`public/humalis/duckdb/${VERSION_DUCKDB_WASM}/wasm_eh/${nom}`, contenuBinaire(contenu.toString('base64')));
+    // DuckDB-WASM embarqué : ses licences et celles de ce qu'il embarque (le bureau reprend ce fichier).
+    if (avecDuckdbWasm) fichiers.set('LICENCES-TIERCES.md', licencesTiercesDuckdb('wasm'));
   }
 
   // Les outils, écrits quand on sait ce que les pages emploient.

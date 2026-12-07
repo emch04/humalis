@@ -23,6 +23,7 @@ page "antiseche" a l'adresse "/antiseche" :
             lien "Le site, les langues et le reste" en anglais "The site, languages and the rest" vers "#site"
             lien "Les jeux" en anglais "Games" vers "#jeux"
             lien "Les programmes" en anglais "Programs" vers "#programmes"
+            lien "Les tableaux de données" en anglais "Data tables" vers "#tableaux"
             lien "Les cartes et les robots" en anglais "Boards and robots" vers "#cartes"
             lien "Les commandes" en anglais "Commands" vers "#commandes"
             lien "Le calcul scientifique" en anglais "Scientific computing" vers "#calcul-scientifique"
@@ -1248,6 +1249,60 @@ page "antiseche" a l'adresse "/antiseche" :
                         humalis lancer mots.humalis -- texte.txt
                         humalis compile mots.humalis --cible programme --natif --sortie mots
                         humalis compile mots.humalis --cible programme --wasm --sortie mots-wasm
+        bloc avec ancre "tableaux" et style "aide-section" :
+            soustitre "Les tableaux de données" en anglais "Data tables"
+            bloc avec style "aide-entrees" :
+                bloc avec style "aide-entree" :
+                    texte "Lire un fichier de données et le résumer" en anglais "Read a data file and summarise it" avec style "aide-besoin"
+                    code humalis :
+                        programme :
+                            variable produits = lire tableau "produits.csv"
+                            variable bilan = resume de produits :
+                                calcul total = somme de prix
+                                calcul combien = nombre de produits
+                                regroupe par nom
+                            afficher bilan
+                bloc avec style "aide-entree" :
+                    texte "Filtrer, trier, garder les premiers" en anglais "Filter, sort, keep the first ones" avec style "aide-besoin"
+                    code humalis :
+                        programme :
+                            variable produits = lire tableau "produits.csv"
+                            afficher les 10 premiers de (trier (produits dont prix est superieur a 5) par prix decroissant)
+                bloc avec style "aide-entree" :
+                    texte "Montrer un tableau dans une page, 50 lignes à la fois" en anglais "Show a table in a page, 50 rows at a time" avec style "aide-besoin"
+                    code humalis :
+                        page "analyse" :
+                            calcul produits = lire tableau "produits.csv"
+                            calcul chers = trier produits par prix decroissant
+                            si chers est en chargement :
+                                texte "Calcul en cours…"
+                            texte "Total : {somme de produits.prix}"
+                            tableau chers par 50
+                bloc avec style "aide-entree" :
+                    texte "Lire le fichier choisi par la personne" en anglais "Read the file the person chose" avec style "aide-besoin"
+                    code humalis :
+                        type produit :
+                            nom : texte
+                            prix : nombre
+
+                        page "import" :
+                            variable choisi = rien
+                            fichier "Choisir un fichier" dans choisi accepte ".csv"
+                            calcul produits (tableau de produit) = lire tableau choisi
+                            tableau produits par 50
+                bloc avec style "aide-entree" :
+                    texte "Importer un fichier dans les données du serveur" en anglais "Import a file into the server's data" avec style "aide-besoin"
+                    code humalis :
+                        serveur "boutique" :
+                            donnee produit :
+                                nom : texte
+                                prix : nombre
+                            route "produits" :
+                                tout le monde peut lire produit
+                                seul admin peut creer produit
+                            tous les jours a 4 h :
+                                pour chaque l dans lire tableau "imports/produits.csv" :
+                                    creer produit avec nom = l.nom et prix = l.prix
         bloc avec ancre "cartes" et style "aide-section" :
             soustitre "Les cartes et les robots" en anglais "Boards and robots"
             bloc avec style "aide-entrees" :
@@ -1583,6 +1638,15 @@ page "antiseche" a l'adresse "/antiseche" :
                     code humalis :
                         quand une erreur arrive :
                             envoyer requete vers "https://erreurs.exemple.fr/v1/envoi" avec message = erreur.message et pile = erreur.pile
+                bloc avec style "aide-entree" :
+                    texte "Montrer un tableau depuis un événement" en anglais "Show a table from an event" avec style "aide-besoin"
+                    texte "À éviter" en anglais "Avoid" avec style "aide-eviter"
+                    code humalis :
+                        page "analyse" :
+                            calcul produits = lire tableau "produits.csv"
+                            bouton "Voir"
+                            quand l'utilisateur clique sur "Voir" :
+                                tableau produits par 50
         bloc avec ancre "medias" et style "aide-section" :
             soustitre "Médias" en anglais "Media"
             bloc avec style "aide-entrees" :

@@ -1,0 +1,31 @@
+# Une page d'analyse : les ventes du site, résumées par région, puis celles du fichier que la personne choisit.
+# humalis compile analyse.humalis --cible web (ou apple, android, linux). Avec HUMALIS_DUCKDB_EXTENSIONS, le site
+# embarque DuckDB-WASM et ses extensions ; sinon, le calcul se fait en mémoire, avec les mêmes résultats.
+
+type vente :
+    region : texte
+    prix : decimal
+
+page "analyse" :
+    titre "Les ventes par région"
+    calcul ventes = lire tableau "ventes.csv"
+    calcul bilan = resume de ventes :
+        calcul chiffre = somme de prix
+        calcul combien = nombre de ventes
+        regroupe par region
+    si bilan est en chargement :
+        texte "Calcul en cours…"
+    si bilan est en erreur :
+        texte erreur de bilan
+    texte "Total : {somme de ventes.prix}"
+    tableau bilan par 50
+    graphique en barres bilan avec etiquette region et valeur chiffre en euros et description "Le chiffre d'affaires de chaque région."
+
+    soustitre "Vos ventes"
+    variable choisi = rien
+    fichier "Choisir un fichier de ventes" dans choisi accepte ".csv"
+    calcul miennes (tableau de vente) = lire tableau choisi
+    calcul resume_mien = resume de miennes :
+        calcul chiffre = somme de prix
+        regroupe par region
+    tableau resume_mien par 50

@@ -26,6 +26,7 @@ import { ENVOIS } from './envois.js';
 import { MOTIF_SQL_DU_PACK, MOTIFS_SQL_CODE } from './pare-feu.js';
 import { codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeAvantRequetes, codeDocuments, codeGestionnairesFileAttente, codeNotificationsCreation, codeReceveurs, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS, lisDesTableaux } from './logique.js';
 import { tableauxServeurMjs, NOMS_TABLEAUX_SERVEUR, VERSION_DUCKDB_SERVEUR } from './tableaux.js';
+import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { avecFileAttente, FILE_ATTENTE_TS } from './file-attente.js';
 import { champsDuServeur, codeCompleter, codeEcritureModification, codeCreation, codePlafondsModification, noms as nomsVerifier, reglesEnvoi } from './regles.js';
 import { avecSynchro, codeAvantSynchro, codeCreationSynchro, codeSynchroRoute, ENV_SYNCHRO, SYNCHRO, tablesSynchro, testsSynchro } from './synchro.js';
@@ -179,7 +180,11 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   fichiers.set('package.json', packageJson(options.nom, serveur, avecLiveKit(complet), options.versions));
   const hybride = Boolean(serveur.projet) && jetonsHybridesDisponibles(options.versions);
   const avecLectureArchive = employe(serveur, i => i.type === 'archive');
-  if (lisDesTableaux(serveur)) fichiers.set('src/humalis/tableaux.mjs', tableauxServeurMjs());
+  if (lisDesTableaux(serveur)) {
+    fichiers.set('src/humalis/tableaux.mjs', tableauxServeurMjs());
+    // DuckDB, dépendance facultative : ses licences et celles de ce qu'il embarque.
+    fichiers.set('LICENCES-TIERCES.md', licencesTiercesDuckdb('node'));
+  }
   fichiers.set('tsconfig.json', avecLectureArchive || serveur.calculsNatifs?.length || lisDesTableaux(serveur) ? TSCONFIG.replace('"strict": true,', '"strict": true,\n    "allowJs": true,') : TSCONFIG);
   fichiers.set('.gitignore', `node_modules\ndist\n.env\nsauvegardes\n${avecFichiers(serveur) ? 'donnees/fichiers\n' : ''}`);
   if (avecLectureArchive) {

@@ -1381,6 +1381,64 @@ humalis compile mots.humalis --cible programme --natif --sortie mots
 humalis compile mots.humalis --cible programme --wasm --sortie mots-wasm
 ```
 
+## Les tableaux de données | Data tables | tableaux
+
+### Lire un fichier de données et le résumer | Read a data file and summarise it
+```humalis complet
+programme :
+    variable produits = lire tableau "produits.csv"
+    variable bilan = resume de produits :
+        calcul total = somme de prix
+        calcul combien = nombre de produits
+        regroupe par nom
+    afficher bilan
+```
+
+### Filtrer, trier, garder les premiers | Filter, sort, keep the first ones
+```humalis complet
+programme :
+    variable produits = lire tableau "produits.csv"
+    afficher les 10 premiers de (trier (produits dont prix est superieur a 5) par prix decroissant)
+```
+
+### Montrer un tableau dans une page, 50 lignes à la fois | Show a table in a page, 50 rows at a time
+```humalis complet
+page "analyse" :
+    calcul produits = lire tableau "produits.csv"
+    calcul chers = trier produits par prix decroissant
+    si chers est en chargement :
+        texte "Calcul en cours…"
+    texte "Total : {somme de produits.prix}"
+    tableau chers par 50
+```
+
+### Lire le fichier choisi par la personne | Read the file the person chose
+```humalis complet
+type produit :
+    nom : texte
+    prix : nombre
+
+page "import" :
+    variable choisi = rien
+    fichier "Choisir un fichier" dans choisi accepte ".csv"
+    calcul produits (tableau de produit) = lire tableau choisi
+    tableau produits par 50
+```
+
+### Importer un fichier dans les données du serveur | Import a file into the server's data
+```humalis complet
+serveur "boutique" :
+    donnee produit :
+        nom : texte
+        prix : nombre
+    route "produits" :
+        tout le monde peut lire produit
+        seul admin peut creer produit
+    tous les jours a 4 h :
+        pour chaque l dans lire tableau "imports/produits.csv" :
+            creer produit avec nom = l.nom et prix = l.prix
+```
+
 ## Les cartes et les robots | Boards and robots | cartes
 
 ### Nommer ses broches et démarrer la carte | Name its pins and start the board
@@ -1733,6 +1791,15 @@ afficher "Prêt" pendant 3 secondes
 ```humalis
 quand une erreur arrive :
     envoyer requete vers "https://erreurs.exemple.fr/v1/envoi" avec message = erreur.message et pile = erreur.pile
+```
+
+### Montrer un tableau depuis un événement | Show a table from an event
+```faux complet
+page "analyse" :
+    calcul produits = lire tableau "produits.csv"
+    bouton "Voir"
+    quand l'utilisateur clique sur "Voir" :
+        tableau produits par 50
 ```
 
 ## Médias | Media | medias

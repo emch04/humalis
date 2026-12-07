@@ -1,0 +1,27 @@
+# Le serveur importe chaque nuit le fichier des ventes déposé dans son dossier des tableaux, et un admin peut relancer
+# l'import en choisissant le seuil. humalis compile import.humalis --cible serveur : ventes.csv est recopié dans
+# donnees-tableaux/, le seul dossier où le serveur lit ses tableaux.
+
+serveur "ventes" :
+    donnee vente :
+        region : texte
+        prix : nombre
+    donnee import :
+        seuil : nombre
+        lignes : nombre
+        total : nombre
+    route "ventes" :
+        tout le monde peut lire vente
+        seul admin peut creer et modifier et supprimer vente
+    route "imports" :
+        seul admin peut lire import
+        seul admin peut creer et modifier et supprimer import
+        seul admin peut faire "relancer" sur import :
+            calcul fichier = lire tableau "ventes.csv"
+            pour chaque l dans fichier dont prix est superieur a import.seuil :
+                creer vente avec region = l.region et prix = l.prix
+            changer import.lignes par nombre de (fichier dont prix est superieur a import.seuil)
+            changer import.total par somme de fichier.prix
+    tous les jours a 3 h :
+        calcul combien = nombre de (lire tableau "ventes.csv")
+        creer import avec seuil = 0 et lignes = combien et total = 0

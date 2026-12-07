@@ -6595,8 +6595,8 @@ serveur "boutique" :
 - The calculation does not block the server. DuckDB is installed with it when it can be (an optional dependency),
   closed before any query: no extension, no network, no file outside the folder, settings locked; its memory and
   threads are set with `HUMALIS_DUCKDB_MEMOIRE` and `HUMALIS_DUCKDB_FILS`. Without it, the calculation is done in memory.
-- A value received by the action (`seuil`) is read in the table; a named table (`calcul ventes = …`) is read again by
-  those that use it.
+- A value received by the action (`seuil`) or a field of its record (`bilan.seuil`) is read in the table; a named table
+  (`calcul ventes = …`) is read again by those that use it.
 - `humalis lancer` does not compute server tables yet: it says so; compile with `--cible serveur`.
 
 ---

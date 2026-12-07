@@ -6601,8 +6601,8 @@ serveur "boutique" :
 - Le calcul ne bloque pas le serveur. DuckDB s'installe avec lui quand il le peut (dépendance facultative), fermé avant
   toute requête : ni extension, ni réseau, ni fichier hors du dossier, réglages verrouillés ; sa mémoire et ses fils
   se règlent par `HUMALIS_DUCKDB_MEMOIRE` et `HUMALIS_DUCKDB_FILS`. Sans lui, le calcul se fait en mémoire.
-- Une valeur reçue par l'action (`seuil`) se lit dans le tableau ; un tableau nommé (`calcul ventes = …`) se relit
-  par ceux qui le citent.
+- Une valeur reçue par l'action (`seuil`) ou un champ de sa fiche (`bilan.seuil`) se lit dans le tableau ; un tableau
+  nommé (`calcul ventes = …`) se relit par ceux qui le citent.
 - `humalis lancer` ne calcule pas encore les tableaux du serveur : il le dit ; compilez avec `--cible serveur`.
 
 ---

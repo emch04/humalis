@@ -41,6 +41,9 @@ const SOURCE = `serveur "boutique" :
             changer bilan.combien par nombre de ventes
             changer bilan.total par somme de ventes.prix
             changer bilan.chers par nombre de (ventes dont prix est superieur a seuil)
+        seul admin peut faire "compter" sur bilan :
+            calcul tout = lire tableau "donnees/ventes.csv"
+            changer bilan.chers par nombre de (tout dont prix est superieur a bilan.total)
     tous les jours a 4 h :
         calcul compte = nombre de (lire tableau "donnees/ventes.csv")
         creer bilan avec nom = "nuit" et combien = compte et total = 0 et chers = 0
@@ -107,6 +110,10 @@ r.cree = await appel('POST', '/api/bilans', admin, { nom: 'essai', combien: 0, t
 r.importe = await appel('PATCH', '/api/bilans/faire/importer/' + r.cree.corps.id, admin, { seuil: 100 });
 r.bilans = await appel('GET', '/api/bilans');
 r.ventes = await appel('GET', '/api/ventes');
+// Un champ de la fiche de l'action (« bilan.total ») lu dans le tableau.
+r.autre = await appel('POST', '/api/bilans', admin, { nom: 'seuil', combien: 0, total: 100, chers: 0 });
+r.compte = await appel('PATCH', '/api/bilans/faire/compter/' + r.autre.corps.id, admin, {});
+r.bilans2 = await appel('GET', '/api/bilans');
 console.log(JSON.stringify(r));
 ecoute.close();
 process.exit(0);
@@ -151,6 +158,10 @@ describe('les tableaux dans un vrai serveur produit', () => {
     writeFileSync(join(dossier, 'scenario.mjs'), SCENARIO);
   }, 600_000);
 
+  it('le projet porte les licences de DuckDB (LICENCES-TIERCES.md)', () => {
+    expect(readFileSync(join(dossier, 'LICENCES-TIERCES.md'), 'utf8')).toContain('Ce serveur calcule ses tableaux de données avec DuckDB');
+  });
+
   it('le projet déclare DuckDB en dépendance facultative, et ses réglages dans .env.exemple', () => {
     expect(JSON.parse(readFileSync(join(dossier, 'package.json'), 'utf8')).optionalDependencies).toEqual({ '@duckdb/node-api': '2.0.1-r.1' });
     const env = readFileSync(join(dossier, '.env.exemple'), 'utf8');
@@ -168,6 +179,8 @@ describe('les tableaux dans un vrai serveur produit', () => {
       expect(bilan.chers).toBe(attendu.chers);
       expect(r.ventes.corps).toHaveLength(attendu.corse);
       expect(r.ventes.corps.every((v: { region: string; prix: number }) => v.region === 'Corse' && v.prix > 100)).toBe(true);
+      expect(r.compte.statut).toBe(200);
+      expect(r.bilans2.corps.find((b: { nom: string }) => b.nom === 'seuil').chers).toBe(attendu.chers);
     }, 120_000);
   }
 

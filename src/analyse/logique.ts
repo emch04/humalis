@@ -28,7 +28,7 @@ type Erreur = (message: string, ligne: number) => void;
 let projet: Serveur[] = [];
 /** Les sources du programme : une tâche peut appeler l'une de leurs routes (« vers "translate" de la source "deepl" »). */
 let sourcesDuProjet: Source[] = [];
-import { analyserTableauDuServeur, litUnTableauDuServeur, type OutilsTableauxServeur } from './tableaux-serveur.js';
+import { analyserTableauDuServeur, litUnTableauDuServeur, nomDuChampLibre, type LibreDuTableau, type OutilsTableauxServeur } from './tableaux-serveur.js';
 let calculsNatifs = new Map<string, DefinitionFonction>();
 /** Les tableaux de données du serveur (tableaux-serveur.ts) : l'analyse des programmes, injectée par l'appelant. */
 let outilsTableaux: OutilsTableauxServeur | undefined;
@@ -146,17 +146,33 @@ class Traduction {
   private tableauDeDonnees(e: Expression, portee: Portee): ValeurServeurRI {
     const ligne = (e as { ligne?: number }).ligne ?? 0;
     const candidats = new Set([...this.libres.keys(), ...this.locaux, ...this.parametres.keys(), ...this.sortes.keys()]);
-    const libres = [...candidats].filter((nom) => !this.tableaux.has(nom)).map((nom) => {
+    const libres: LibreDuTableau[] = [...candidats].filter((nom) => !this.tableaux.has(nom)).map((nom) => {
       const sorte = this.sortes.get(nom) ?? this.sorte({ type: 'Reference', nom, ligne } as Expression, portee);
       return { nom, ...(sorte === 'texte' || sorte === 'nombre' || sorte === 'booleen' || sorte === 'decimal' ? { sorte } : {}) };
     });
+    // Les champs lus d'une fiche du serveur (« import.seuil ») : chacun une valeur libre.
+    const champs = new Map<string, Expression>();
+    const voir = (n: unknown): void => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) return n.forEach(voir);
+      const o = n as Record<string, unknown>;
+      const objet = o.objet as { type?: string; nom?: string } | undefined;
+      if (o.type === 'AccesChamp' && objet?.type === 'Reference' && objet.nom && portee.has(objet.nom)) champs.set(nomDuChampLibre(objet.nom, String(o.champ)), o as unknown as Expression);
+      for (const [cle, v] of Object.entries(o)) if (cle !== 'lu') voir(v);
+    };
+    voir([e, ...this.tableaux.values()]);
+    for (const [nom, acces] of champs) {
+      const objet = (acces as unknown as { objet: { nom: string }; champ: string });
+      const sorte = this.sorte(acces, portee);
+      libres.push({ nom, champ: { fiche: objet.objet.nom, champ: objet.champ }, ...(sorte === 'texte' || sorte === 'nombre' || sorte === 'booleen' || sorte === 'decimal' ? { sorte } : {}) });
+    }
     const analyse = analyserTableauDuServeur(outilsTableaux!, e, this.tableaux, libres);
     for (const { message, ligne: l } of analyse.erreurs) this.erreur(message, l);
     if (analyse.erreurs.length) return vide;
     return {
       genre: 'tableau',
       chaine: analyse.chaine,
-      libres: analyse.libres.map((nom) => ({ nom, valeur: this.valeur({ type: 'Reference', nom, ligne } as Expression, portee) })),
+      libres: analyse.libres.map((nom) => ({ nom, valeur: this.valeur(champs.get(nom) ?? ({ type: 'Reference', nom, ligne } as Expression), portee) })),
       estTableau: analyse.estTableau,
     };
   }

@@ -28,6 +28,28 @@ export interface OutilsTableauxServeur {
 export interface LibreDuTableau {
   nom: string;
   sorte?: 'texte' | 'nombre' | 'booleen' | 'decimal';
+  /** Un champ d'une fiche du serveur (« import.seuil ») : la fiche et le champ, lus sous ce nom dans le petit programme. */
+  champ?: { fiche: string; champ: string };
+}
+
+/** Le nom, dans le petit programme, du champ d'une fiche du serveur. */
+export const nomDuChampLibre = (fiche: string, champ: string): string => `${fiche}_champ_${champ}`;
+
+/**
+ * Une copie de l'expression où chaque champ d'une fiche du serveur (« import.seuil ») devient une référence à sa valeur
+ * libre. Le reste (dont « lu », le schéma lu à la compilation) est partagé, pas recopié.
+ */
+function avecChampsLibres(e: Expression, fiches: ReadonlySet<string>): Expression {
+  const copier = (n: unknown): unknown => {
+    if (!n || typeof n !== 'object') return n;
+    if (Array.isArray(n)) return n.map(copier);
+    const o = n as Record<string, unknown>;
+    if (o.type === 'AccesChamp' && (o.objet as { type?: string; nom?: string })?.type === 'Reference' && fiches.has((o.objet as { nom: string }).nom)) {
+      return { type: 'Reference', nom: nomDuChampLibre((o.objet as { nom: string }).nom, String(o.champ)), ligne: o.ligne };
+    }
+    return Object.fromEntries(Object.entries(o).map(([cle, v]) => [cle, cle === 'lu' ? v : copier(v)]));
+  };
+  return copier(e) as Expression;
 }
 
 /** Un tableau du serveur, analysé : la suite de valeurs (dans l'ordre), celle qui est rendue, et ses erreurs. */
@@ -144,8 +166,12 @@ function departDe(libre: LibreDuTableau, ligne: number): Expression {
  * Analyse un tableau du serveur. `tableaux` : les tableaux déjà nommés (leur expression) ; `libres` : les valeurs du
  * serveur visibles ici.
  */
-export function analyserTableauDuServeur(outils: OutilsTableauxServeur, e: Expression, tableaux: ReadonlyMap<string, Expression>, libres: readonly LibreDuTableau[]): TableauDuServeur {
+export function analyserTableauDuServeur(outils: OutilsTableauxServeur, brute: Expression, tableauxBruts: ReadonlyMap<string, Expression>, libres: readonly LibreDuTableau[]): TableauDuServeur {
   const erreurs: { message: string; ligne: number }[] = [];
+  // Les champs des fiches du serveur (« import.seuil ») : des valeurs libres, sous leur propre nom.
+  const fiches = new Set(libres.filter((l) => l.champ).map((l) => l.champ!.fiche));
+  const e = fiches.size ? avecChampsLibres(brute, fiches) : brute;
+  const tableaux = fiches.size ? new Map([...tableauxBruts].map(([nom, x]) => [nom, avecChampsLibres(x, fiches)])) : tableauxBruts;
   // Les tableaux nommés qu'il lit (et ceux qu'ils lisent), dans l'ordre où ils ont été écrits.
   const ordre = [...tableaux.keys()];
   const utiles = new Set<string>();
