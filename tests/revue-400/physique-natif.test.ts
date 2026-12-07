@@ -4,9 +4,9 @@
  * Les données sont celles d'un pack de ressources abîmé ou piégé : un modèle (.hmod) dont les indices ne
  * correspondent pas aux sommets, ou des arguments invalides à l'entrée du C++.
  */
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hasard } from '../aide-fuzzing.js';
 import { clang, dossierConstruction, faute, inclureJni, lancer, rapport } from './aide-natif.js';
 import { construirePhysique } from './bancs-natifs.js';
@@ -14,10 +14,12 @@ import { construirePhysique } from './bancs-natifs.js';
 const pret = clang() !== null && inclureJni() !== null;
 let banc = '';
 let numero = 0;
+const fichiersEcrits: string[] = [];
 
 function scenario(texte: string, allocationMaxMo?: number) {
   const chemin = join(dossierConstruction(), `physique-${process.pid}-${numero++}.txt`);
   writeFileSync(chemin, texte);
+  fichiersEcrits.push(chemin);
   return lancer(banc, [chemin], { allocationMaxMo });
 }
 
@@ -29,6 +31,11 @@ describe.skipIf(!pret)('revue 4.0.0 — physique native sous AddressSanitizer', 
   beforeAll(async () => {
     banc = await construirePhysique();
   }, 30 * 60_000);
+
+  // Les fichiers écrits par les essais partent à la fin.
+  afterAll(() => {
+    for (const chemin of fichiersEcrits) rmSync(chemin, { force: true });
+  });
 
   /** Le scénario passe sans faute de mémoire, sans comportement indéfini, sans allocation de plus de 256 Mo. */
   function sain(texte: string): void {

@@ -5,9 +5,9 @@
  * compilation C11 de `son_jni.c`.
  */
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SON_H, SON_JNI_C } from '../../src/cibles/commun/son-natif.js';
 import { creerKtx2Rgba8 } from '../../src/medias/ktx2.js';
 import { clang, dossierConstruction, ecrire, faute, inclureJni, lancer, rapport } from './aide-natif.js';
@@ -19,10 +19,12 @@ let bancTextures = '';
 let bancSon = '';
 let ktx2Valide = '';
 let numero = 0;
+const fichiersEcrits: string[] = [];
 
 function scenarioPhysique(texte: string, env?: Record<string, string>) {
   const chemin = join(dossierConstruction(), `jni-physique-${process.pid}-${numero++}.txt`);
   writeFileSync(chemin, texte);
+  fichiersEcrits.push(chemin);
   return lancer(bancPhysique, [chemin], { env });
 }
 
@@ -33,7 +35,13 @@ describe.skipIf(!pret)('revue 4.0.0 — ponts JNI (physique, textures, son) sous
     bancSon = await construireSon();
     ktx2Valide = join(dossierConstruction(), `jni-rgba8-${process.pid}.ktx2`);
     writeFileSync(ktx2Valide, creerKtx2Rgba8(4, 4, new Uint8Array(64).fill(42)));
+    fichiersEcrits.push(ktx2Valide);
   }, 30 * 60_000);
+
+  // Les fichiers écrits par les essais partent à la fin.
+  afterAll(() => {
+    for (const chemin of fichiersEcrits) rmSync(chemin, { force: true });
+  });
 
   describe('physique_jni.cpp', () => {
     it('chaînes nulles, tableaux nuls, tableaux trop courts et monde nul sont refusés sans faute JNI ni déréférencement nul', () => {

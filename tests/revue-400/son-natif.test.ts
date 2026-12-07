@@ -4,9 +4,9 @@
  * (JNI), puis joué comme dans le jeu (une source en boucle, un son ponctuel, des réglages, un arrêt).
  * Les entrées : des sons d'un pack, tronqués, mal formés, ou dont l'en-tête annonce une longueur fausse.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hasard, muter } from '../aide-fuzzing.js';
 import { clang, dossierConstruction, faute, inclureJni, lancer, rapport, type Resultat } from './aide-natif.js';
 import { construireSon } from './bancs-natifs.js';
@@ -155,6 +155,11 @@ describe.skipIf(!pret)('revue 4.0.0 — son natif sous AddressSanitizer', { time
     dossier = join(dossierConstruction(), `son-essais-${process.pid}`);
     mkdirSync(dossier, { recursive: true });
   }, 30 * 60_000);
+
+  // Le dossier des essais part à la fin : sans cela, chaque passage de la suite laissait des fichiers sur le disque.
+  afterAll(() => {
+    if (dossier) rmSync(dossier, { recursive: true, force: true });
+  });
 
   describe('ce qui doit marcher', () => {
     it('les sons des exemples et un WAV écrit à la main sont gardés et joués, par la couche C et par JNI', () => {

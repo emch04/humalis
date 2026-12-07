@@ -6,9 +6,9 @@
  * Les entrées : des .ktx2 d'un pack, tronqués, aux en-têtes faux ou incohérents.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dossierCacheBasis, VERSION_BASIS } from '../../src/cibles/commun/textures-natif.js';
 import { creerKtx2Rgba8 } from '../../src/medias/ktx2.js';
 import { hasard, muter, valeursPiegees } from '../aide-fuzzing.js';
@@ -74,6 +74,11 @@ describe.skipIf(!pret)('revue 4.0.0 — textures KTX2 natives sous AddressSaniti
       }
     }
   }, 30 * 60_000);
+
+  // Le dossier des essais part à la fin : sans cela, chaque passage de la suite laissait 1,5 Go sur le disque.
+  afterAll(() => {
+    if (dossier) rmSync(dossier, { recursive: true, force: true });
+  });
 
   describe('ce qui doit marcher', () => {
     it('une texture RGBA8 du compilateur se transcode et se consomme, par la couche C et par JNI', () => {
