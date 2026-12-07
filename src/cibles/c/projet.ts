@@ -1188,6 +1188,13 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'difference': return `h_difference(${a[0]}, ${a[1]})`;
       case 'mediane': return `h_mediane(${a[0]})`;
       case 'ecartType': return `h_ecart_type(${a[0]})`;
+      case 'variance': return `h_variance(${a[0]})`;
+      case 'ecartTypeEchantillon': return `h_ecart_type_echantillon(${a[0]})`;
+      case 'quantile': return `h_quantile(${a[0]}, ${a[1]})`;
+      case 'covariance': return `h_covariance(${a[0]}, ${a[1]})`;
+      case 'correlation': return `h_correlation(${a[0]}, ${a[1]})`;
+      case 'regressionLineaire': return `h_regression_lineaire(${a[0]}, ${a[1]})`;
+      case 'testStudent': return `h_test_student(${a[0]}, ${a[1]})`;
       case 'inverse': return `h_inverse(${a[0]})`;
       case 'tranche': return `h_tranche(${a[0]}, ${a[1]}, ${a[2]})`;
       case 'etBinaire': return `h_et_binaire(${a[0]}, ${a[1]})`;

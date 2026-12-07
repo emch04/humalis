@@ -391,6 +391,13 @@ HValeur h_inverse(HValeur v);
 HValeur h_tranche(HValeur liste, HValeur debut, HValeur fin);
 HValeur h_mediane(HValeur liste);
 HValeur h_ecart_type(HValeur liste);
+HValeur h_variance(HValeur liste);
+HValeur h_ecart_type_echantillon(HValeur liste);
+HValeur h_quantile(HValeur q, HValeur liste);
+HValeur h_covariance(HValeur u, HValeur v);
+HValeur h_correlation(HValeur u, HValeur v);
+HValeur h_regression_lineaire(HValeur u, HValeur v);
+HValeur h_test_student(HValeur u, HValeur v);
 
 /* ─── Les fonctions passées comme valeurs ─────────────────────────────── */
 

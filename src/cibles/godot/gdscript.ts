@@ -392,6 +392,13 @@ export class GenerateurGd {
       case 'difference': return `H.difference(${a[0]}, ${a[1]})`;
       case 'mediane': return `H.mediane(${a[0]})`;
       case 'ecartType': return `H.ecart_type(${a[0]})`;
+      case 'variance': return `H.variance(${a[0]})`;
+      case 'ecartTypeEchantillon': return `H.ecart_type_echantillon(${a[0]})`;
+      case 'quantile': return `H.quantile(${a[0]}, ${a[1]})`;
+      case 'covariance': return `H.covariance(${a[0]}, ${a[1]})`;
+      case 'correlation': return `H.correlation(${a[0]}, ${a[1]})`;
+      case 'regressionLineaire': return `H.regression_lineaire(${a[0]}, ${a[1]})`;
+      case 'testStudent': return `H.test_student(${a[0]}, ${a[1]})`;
       case 'inverse': return `H.inverse(${a[0]})`;
       case 'tranche': return `H.tranche(${a[0]}, ${a[1]}, ${a[2]})`;
       case 'empreinte': return `H.empreinte(${a[0]})`;

@@ -5012,9 +5012,30 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
       return essayer(2, () => { const v = valeur(); return v && [v]; }, operation);
     }
   }
-  // « ecart type de l », « sans doublons de l ».
+  // « ecart type echantillon de l », « ecart type de l », « sans doublons de l ».
+  if (estLeMot(token, 'ecart') && estLeMot(flux.regarder(1), 'type') && estLeMot(flux.regarder(2), 'echantillon') && flux.liaisonA(3)?.valeur === 'de') {
+    return essayer(3, () => { const v = valeur(); return v && [v]; }, 'ecartTypeEchantillon');
+  }
   if ((estLeMot(token, 'ecart') && estLeMot(flux.regarder(1), 'type')) || (estLeMot(token, 'sans') && estLeMot(flux.regarder(1), 'doublons'))) {
     if (flux.liaisonA(2)?.valeur === 'de') return essayer(2, () => { const v = valeur(); return v && [v]; }, estLeMot(token, 'ecart') ? 'ecartType' : 'sansDoublons');
+  }
+  // « regression lineaire de u et v ».
+  if (estLeMot(token, 'regression') && estLeMot(flux.regarder(1), 'lineaire') && flux.liaisonA(2)?.valeur === 'de') {
+    return essayer(2, () => {
+      const u = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'et')) return undefined;
+      const v = valeur();
+      return v && [u, v];
+    }, 'regressionLineaire');
+  }
+  // « test de student de u et v » (les deux « de » sont des petits mots).
+  if (estLeMot(token, 'test') && flux.liaisonA(1)?.valeur === 'de' && estLeMot(flux.regarder(1), 'student') && flux.liaisonA(2)?.valeur === 'de') {
+    return essayer(2, () => {
+      const u = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'et')) return undefined;
+      const v = valeur();
+      return v && [u, v];
+    }, 'testStudent');
   }
   if (estLeMot(token, 'en') && estLeMot(flux.regarder(1), 'decimal') && flux.liaisonA(2)?.valeur === 'de') {
     return essayer(2, () => { const v = valeur(); return v && [v]; }, 'enDecimal');
@@ -5084,6 +5105,16 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
       return separateur && [liste, separateur];
     }, 'joindre');
   }
+  // « quantile 0,95 de l » : quantile continu linéaire (q entre 0 et 1).
+  if (estLeMot(token, 'quantile') && !flux.liaisonA(1)) {
+    const q = essayer(1, () => {
+      const proportion = analyserFacteurSeul(flux);
+      if (!flux.accepterLiaison('de')) return undefined;
+      const liste = valeur();
+      return liste && [proportion, liste];
+    }, 'quantile');
+    if (q) return q;
+  }
   // « elements 2 a 4 de l » : une tranche de la liste, de la position 2 à la 4.
   if (estLeMot(token, 'elements') && !flux.liaisonA(1)) {
     const tranche = essayer(1, () => {
@@ -5121,11 +5152,11 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
     }, 'puissance');
   }
   // « sinus de x », « cosinus de x », « annee de d », « mois de d », « logarithme de x », « mediane de l »…
-  for (const [mot, operation] of [['sinus', 'sinus'], ['cosinus', 'cosinus'], ['annee', 'annee'], ['mois', 'mois'], ['logarithme', 'logarithme'], ['exponentielle', 'exponentielle'], ['tangente', 'tangente'], ['mediane', 'mediane'], ['inverse', 'inverse'], ['empreinte', 'empreinte'], ['ensemble', 'ensembleDe'], ['transposee', 'transposee'], ['determinant', 'determinant'], ['identite', 'identite']] as const) {
+  for (const [mot, operation] of [['sinus', 'sinus'], ['cosinus', 'cosinus'], ['annee', 'annee'], ['mois', 'mois'], ['logarithme', 'logarithme'], ['exponentielle', 'exponentielle'], ['tangente', 'tangente'], ['mediane', 'mediane'], ['variance', 'variance'], ['inverse', 'inverse'], ['empreinte', 'empreinte'], ['ensemble', 'ensembleDe'], ['transposee', 'transposee'], ['determinant', 'determinant'], ['identite', 'identite']] as const) {
     if (estLeMot(token, mot)) return essayer(1, () => { const v = valeur(); return v && [v]; }, operation);
   }
-  // « union de a et b », « intersection de a et b », « difference de a et b ».
-  for (const operation of ['union', 'intersection', 'difference'] as const) {
+  // « union de a et b », « intersection de a et b », « difference de a et b », « correlation de u et v », « covariance de u et v ».
+  for (const operation of ['union', 'intersection', 'difference', 'correlation', 'covariance'] as const) {
     if (!estLeMot(token, operation)) continue;
     return essayer(1, () => {
       const a = analyserFacteurSeul(flux);

@@ -774,7 +774,28 @@ export class Valeurs {
         return { code: `${valeur.operation}Humalis(${this.nombre(a[0])})`, type: NOMBRE, opt: false };
       case 'mediane':
       case 'ecartType':
+      case 'variance':
+      case 'ecartTypeEchantillon':
         return { code: this.outil(`${valeur.operation}Humalis`, this.vers(this.listePresente(a[0]), { genre: 'liste', de: NOMBRE })), type: NOMBRE, opt: false };
+      case 'quantile':
+        return { code: this.outil('quantileListeHumalis', `${this.nombre(a[0])}, ${this.vers(this.listePresente(a[1]), { genre: 'liste', de: NOMBRE })}`), type: NOMBRE, opt: false };
+      case 'covariance':
+      case 'correlation': {
+        const nombres: TypeValeur = { genre: 'liste', de: NOMBRE };
+        return { code: this.outil(`${valeur.operation}Humalis`, `${this.vers(this.listePresente(a[0]), nombres)}, ${this.vers(this.listePresente(a[1]), nombres)}`), type: NOMBRE, opt: false };
+      }
+      case 'regressionLineaire': {
+        const nombres: TypeValeur = { genre: 'liste', de: NOMBRE };
+        const type: TypeValeur = { genre: 'fiche', champs: [{ nom: 'ordonnee', type: NOMBRE }, { nom: 'pente', type: NOMBRE }, { nom: 'r2', type: NOMBRE }] };
+        const nomT = this.types.swift(type);
+        return { code: `({ r in ${nomT}(ordonnee: r.ordonnee, pente: r.pente, r2: r.r2) }(${this.outil('regressionLineaireHumalis', `${this.vers(this.listePresente(a[0]), nombres)}, ${this.vers(this.listePresente(a[1]), nombres)}`)}))`, type, opt: false };
+      }
+      case 'testStudent': {
+        const nombres: TypeValeur = { genre: 'liste', de: NOMBRE };
+        const type: TypeValeur = { genre: 'fiche', champs: [{ nom: 'p', type: NOMBRE }, { nom: 't', type: NOMBRE }] };
+        const nomT = this.types.swift(type);
+        return { code: `({ r in ${nomT}(p: r.p, t: r.t) }(${this.outil('testStudentHumalis', `${this.vers(this.listePresente(a[0]), nombres)}, ${this.vers(this.listePresente(a[1]), nombres)}`)}))`, type, opt: false };
+      }
       case 'inverse': {
         const e = this.expr(a[0]);
         if (e.type.genre === 'texte') return { code: `String(${this.vers(e, TEXTE)}.reversed())`, type: TEXTE, opt: false };

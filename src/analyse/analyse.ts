@@ -4079,6 +4079,8 @@ class AnalysePage {
       determinant: 'determinant de', inverseMatrice: 'matrice inverse de', identite: 'identite de', produitScalaire: 'produit scalaire de … et', elementMatrice: 'element … , … de',
       resoudreSysteme: 'resoudre systeme', valeursPropres: 'valeurs propres de', vecteursPropres: 'vecteurs propres de',
       decompositionLu: 'decomposition lu de', decompositionQr: 'decomposition qr de', decompositionCholesky: 'decomposition cholesky de', decompositionSvd: 'decomposition svd de',
+      variance: 'variance de', ecartTypeEchantillon: 'ecart type echantillon de', quantile: 'quantile … de',
+      correlation: 'correlation de … et', covariance: 'covariance de … et', regressionLineaire: 'regression lineaire de … et', testStudent: 'test de student de … et',
       etBinaire: 'et binaire', ouBinaire: 'ou binaire', ouExclusif: 'ou exclusif', nonBinaire: 'non binaire', decalageGauche: 'decale de … a gauche', decalageDroite: 'decale de … a droite', bit: 'bit … de', entierDeOctets: 'entier de',
     };
     const mot = `« ${MOTS[expression.operation]} »`;
@@ -4102,6 +4104,22 @@ class AnalysePage {
       if (type.genre === 'liste') return type.de;
       this.erreur(`${mot} attend une liste ou un ensemble ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);
       return INCONNU;
+    };
+    /** Une liste de nombres : rend le type de ses éléments (avec leur unité). */
+    const listeNombres = (i: number): TypeValeur => {
+      const element = collection(i);
+      if (estConnu(element) && element.genre !== 'nombre') this.erreur(`${mot} se calcule sur une liste de nombres ; ${decrire(expression.arguments[i])} est ${decrireListe(types[i]!)}.`, expression.ligne);
+      return element;
+    };
+    /** Deux listes de nombres : rend les types de leurs éléments. */
+    const deuxListesNombres = (): [TypeValeur, TypeValeur] => {
+      const elems: TypeValeur[] = [];
+      for (const i of [0, 1]) {
+        const element = collection(i);
+        if (estConnu(element) && element.genre !== 'nombre') this.erreur(`${mot} se calcule sur deux listes de nombres ; ${decrire(expression.arguments[i])} est ${decrireListe(types[i]!)}.`, expression.ligne);
+        elems.push(element);
+      }
+      return [elems[0]!, elems[1]!];
     };
     /** Une matrice : une liste de lignes, chacune une liste de nombres. */
     const matrice = (i: number) => {
@@ -4143,10 +4161,7 @@ class AnalysePage {
         if (expression.arguments[0]?.type === 'Nombre' && (!Number.isInteger(expression.arguments[0].valeur) || expression.arguments[0].valeur < 1)) this.erreur(`${mot} : la taille est un nombre entier, au moins 1.`, expression.ligne);
         return MATRICE;
       case 'produitScalaire':
-        for (const i of [0, 1]) {
-          const element = collection(i);
-          if (estConnu(element) && element.genre !== 'nombre') this.erreur(`${mot} se calcule sur deux listes de nombres ; ${decrire(expression.arguments[i])} est ${decrireListe(types[i]!)}.`, expression.ligne);
-        }
+        deuxListesNombres();
         return NOMBRE;
       case 'elementMatrice':
         matrice(0);
@@ -4354,10 +4369,52 @@ class AnalysePage {
       case 'ecartType': {
         const surColonne = analyserAgregatDeColonne(this.hoteTableaux(), expression, expression.operation, expression.arguments[0]!);
         if (surColonne) return surColonne;
-        const element = collection(0);
-        if (estConnu(element) && element.genre !== 'nombre') this.erreur(`${mot} se calcule sur une liste de nombres ; ${decrire(expression.arguments[0])} est ${decrireListe(types[0]!)}.`, expression.ligne);
+        listeNombres(0);
         return NOMBRE;
       }
+      case 'variance': {
+        const u = dimensionDe(listeNombres(0));
+        return nombreEn(u ? multiplierDimensions(u, u) : undefined);
+      }
+      case 'ecartTypeEchantillon': {
+        const u = dimensionDe(listeNombres(0));
+        return nombreEn(u);
+      }
+      case 'quantile': {
+        attendre(0, 'nombre', 'une proportion entre 0 et 1, en nombre');
+        const u = dimensionDe(listeNombres(1));
+        return nombreEn(u);
+      }
+      case 'covariance': {
+        const [e0, e1] = deuxListesNombres();
+        const u0 = dimensionDe(e0), u1 = dimensionDe(e1);
+        return nombreEn(u0 && u1 ? multiplierDimensions(u0, u1) : (u0 ?? u1));
+      }
+      case 'correlation':
+        deuxListesNombres();
+        return NOMBRE;
+      case 'regressionLineaire': {
+        const [e0, e1] = deuxListesNombres();
+        const u0 = dimensionDe(e0), u1 = dimensionDe(e1);
+        const uPente = u0 && u1 ? diviserDimensions(u1, u0) : (u1 ?? (u0 ? diviserDimensions(SANS_UNITE, u0) : undefined));
+        return {
+          genre: 'fiche',
+          champs: [
+            { nom: 'ordonnee', type: nombreEn(u1) },
+            { nom: 'pente', type: nombreEn(uPente) },
+            { nom: 'r2', type: NOMBRE },
+          ],
+        };
+      }
+      case 'testStudent':
+        deuxListesNombres();
+        return {
+          genre: 'fiche',
+          champs: [
+            { nom: 'p', type: NOMBRE },
+            { nom: 't', type: NOMBRE },
+          ],
+        };
       case 'inverse': {
         const type = types[0];
         if (type && estConnu(type) && type.genre !== 'liste' && type.genre !== 'texte') this.erreur(`${mot} retourne une liste ou un texte ; ${decrire(expression.arguments[0])} est ${decrireType(type)}.`, expression.ligne);

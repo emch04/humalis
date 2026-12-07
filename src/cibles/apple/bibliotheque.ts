@@ -6,6 +6,7 @@
  */
 
 import { DECIMAUX_OCTETS_SWIFT } from './decimaux-octets.js';
+import { STATISTIQUES_SWIFT } from './statistiques.js';
 
 const VALEURS_SWIFT_BASE = String.raw`// Produit par Humalis : les valeurs dont le type n'est connu qu'à l'exécution.
 import Foundation
@@ -1265,7 +1266,7 @@ func retirerPremier<T: Equatable>(_ liste: inout [T], _ valeur: T) {
  * nombre…). Chacun arrête l'application en disant pourquoi ; sa variante « …Essai », produite ici depuis le même
  * texte, lève l'erreur à la place : là où « essayer » la rattrape, ou dans une fonction qui la transmet (« throws »).
  */
-export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis', 'entierDeHumalis', 'plusEntierHumalis', 'moinsEntierHumalis', 'foisEntierHumalis', 'quotientEntierHumalis', 'resteEntierHumalis', 'bornesHumalis', 'matriceLueHumalis', 'matriceHumalis', 'produitMatricesHumalis', 'ajoutMatricesHumalis', 'additionMatricesHumalis', 'soustractionMatricesHumalis', 'echelleMatriceHumalis', 'transposeeHumalis', 'matriceCarreeHumalis', 'determinantHumalis', 'inverseMatriceHumalis', 'identiteHumalis', 'produitScalaireHumalis', 'elementMatriceHumalis', 'resoudreSystemeHumalis', 'resoudreSystemeMatriceHumalis', 'valeursPropresHumalis', 'vecteursPropresHumalis', 'decompositionLuHumalis', 'decompositionQrHumalis', 'decompositionCholeskyHumalis', 'decompositionSvdHumalis', 'texteDesOctetsHumalis', 'elementOctetsHumalis'];
+export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'varianceHumalis', 'ecartTypeEchantillonHumalis', 'quantileListeHumalis', 'covarianceHumalis', 'correlationHumalis', 'regressionLineaireHumalis', 'testStudentHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis', 'entierDeHumalis', 'plusEntierHumalis', 'moinsEntierHumalis', 'foisEntierHumalis', 'quotientEntierHumalis', 'resteEntierHumalis', 'bornesHumalis', 'matriceLueHumalis', 'matriceHumalis', 'produitMatricesHumalis', 'ajoutMatricesHumalis', 'additionMatricesHumalis', 'soustractionMatricesHumalis', 'echelleMatriceHumalis', 'transposeeHumalis', 'matriceCarreeHumalis', 'determinantHumalis', 'inverseMatriceHumalis', 'identiteHumalis', 'produitScalaireHumalis', 'elementMatriceHumalis', 'resoudreSystemeHumalis', 'resoudreSystemeMatriceHumalis', 'valeursPropresHumalis', 'vecteursPropresHumalis', 'decompositionLuHumalis', 'decompositionQrHumalis', 'decompositionCholeskyHumalis', 'decompositionSvdHumalis', 'texteDesOctetsHumalis', 'elementOctetsHumalis'];
 
 export function variantesQuiLevent(source: string): string {
   const noms = OUTILS_QUI_ECHOUENT.join('|');
@@ -1280,7 +1281,7 @@ export function variantesQuiLevent(source: string): string {
   return `\n// ─── Les mêmes outils, qui lèvent l'erreur au lieu d'arrêter l'application (« essayer », « throws ») ───\n\n${variantes.join('\n\n')}\n`;
 }
 
-export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT);
+export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT);
 
 export const FORMATS_SWIFT = String.raw`// Produit par Humalis : les nombres, les dates et les montants, comme sur les autres cibles.
 import Foundation

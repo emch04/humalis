@@ -3,6 +3,8 @@
  * fonctions passées comme valeurs. Chaque outil suit l'outil JavaScript de la cible « programme » (même résultat, même
  * message d'erreur).
  */
+import { C_STATISTIQUES } from './execution-statistiques.js';
+
 export const C_CALCULS = String.raw`
 /* ─── Number() de JavaScript ──────────────────────────────────────────── */
 
@@ -1174,4 +1176,4 @@ HValeur h_cumuler(HValeur liste, HValeur fonction, HValeur depart) {
   h_variables_liberer(marque);
   return r;
 }
-`;
+` + C_STATISTIQUES;

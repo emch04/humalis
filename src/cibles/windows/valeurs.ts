@@ -323,6 +323,7 @@ export class ExpressionsCs {
           transposee: 'Transposee', determinant: 'Determinant', inverseMatrice: 'InverseMatrice', identite: 'Identite', produitScalaire: 'ProduitScalaire', elementMatrice: 'ElementMatrice',
           resoudreSysteme: 'ResoudreSysteme', valeursPropres: 'ValeursPropres', vecteursPropres: 'VecteursPropres',
           decompositionLu: 'DecompositionLu', decompositionQr: 'DecompositionQr', decompositionCholesky: 'DecompositionCholesky', decompositionSvd: 'DecompositionSvd',
+          variance: 'Variance', ecartTypeEchantillon: 'EcartTypeEchantillon', quantile: 'Quantile', covariance: 'Covariance', correlation: 'Correlation', regressionLineaire: 'RegressionLineaire', testStudent: 'TestStudent',
           etBinaire: 'EtBinaire', ouBinaire: 'OuBinaire', ouExclusif: 'OuExclusif', nonBinaire: 'NonBinaire', decalageGauche: 'DecalageGauche', decalageDroite: 'DecalageDroite', bit: 'Bit', entierDeOctets: 'EntierDeOctets',
         }[v.operation];
         return `V.${nom}(${v.arguments.map((a) => this.lue(a)).join(', ')})`;

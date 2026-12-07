@@ -10,6 +10,7 @@
 
 import { DECIMAUX_OCTETS_KT } from './decimaux-octets.js';
 import { ALGEBRE_KT } from './algebre.js';
+import { STATISTIQUES_KT } from './statistiques.js';
 
 /** Le paquet en tête du fichier, et les gabarits remis en Kotlin. */
 export const kotlin = (paquet: string, code: string): string => code.replace(/#\{/g, '${').replace('package PAQUET', `package ${paquet}`);
@@ -1000,6 +1001,7 @@ private fun enJson(v: Any?): Any = when (v) {
 }
 ${DECIMAUX_OCTETS_KT}
 ${ALGEBRE_KT}
+${STATISTIQUES_KT}
 `;
 
 export const INTERFACE_KT = String.raw`// Produit par Humalis : les messages, la confirmation, la ligne, la grille et les images.
