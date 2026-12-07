@@ -1324,7 +1324,9 @@ function compileWindows(application: Application, chemin: string, sortie: string
   if (!natifs) return 1;
   const identifiant = option(arguments_, 'identifiant');
   const basis = sourcesBasisSiBesoin(application, medias);
-  const { fichiers, diagnostics } = genererProjetWindows(application, { nom, source: basename(chemin), fichiersStyle, medias, natifs, ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const donneesTableaux = donneesDesPagesNatives(application, chemin);
+  if (!donneesTableaux) return 1;
+  const { fichiers, diagnostics } = genererProjetWindows(application, { nom, source: basename(chemin), fichiersStyle, medias, natifs, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Windows : rien n\'a été écrit.');

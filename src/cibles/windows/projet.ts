@@ -41,6 +41,7 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Application, Ecran, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
+import { TABLEAUX_CS, TABLEAUX_PAGE_CS } from './tableaux.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, sourceCs } from './actions.js';
@@ -79,6 +80,8 @@ export const DOTNET_WINRT = 'net10.0-windows10.0.19041.0';
 export interface OptionsWindows {
   /** Le nom du projet, tiré du fichier Humalis (« boutique »). */
   nom: string;
+  /** Les fichiers de données lus par les pages (« lire tableau "ventes.csv" »), copiés à côté de l'application. */
+  donneesTableaux?: ReadonlyMap<string, Buffer>;
   source: string;
   /** L'adresse du serveur que l'application appelle. */
   serveur?: string;
@@ -846,7 +849,23 @@ internal static class InitTexturesKtx2Humalis
       if (demarrage) fichiers.set('App.cs', demarrage.replace('        Routeur.Aller(Pages.Entree);', '        InitTexturesKtx2Humalis.Installer();\n        Routeur.Aller(Pages.Entree);'));
     }
   }
-  fichiers.set(`${app}.csproj`, csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion, donnees, avecReunion, avecKtx2, options.icone !== undefined));
+  // Les tableaux de données des pages : l'exécuteur de repli en C#, et les fichiers lus, copiés dans Donnees\ à côté de
+  // l'application (et hors du fichier unique publié) sous le nom que TableauxPage.Chemin cherche.
+  const avecTableaux = [...fichiers.values()].some((c) => /\bTableauxPage\./.test(c));
+  if (avecTableaux) {
+    fichiers.set('Humalis/Tableaux.cs', TABLEAUX_CS);
+    fichiers.set('Humalis/TableauxPages.cs', TABLEAUX_PAGE_CS);
+    for (const [chemin, contenu] of options.donneesTableaux ?? []) fichiers.set(`Donnees/${chemin.replace(/^\.\//, '').replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(contenu.toString('base64')));
+  }
+  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion, donnees, avecReunion, avecKtx2, options.icone !== undefined);
+  if (avecTableaux && options.donneesTableaux?.size) {
+    projetCs = projetCs.replace('</Project>', `  <!-- Les fichiers que lisent les tableaux des pages : à côté de l'application, hors du fichier unique publié. -->
+  <ItemGroup>
+    <None Include="Donnees\\**\\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>`);
+  }
+  fichiers.set(`${app}.csproj`, projetCs);
   if (options.icone !== undefined) fichiers.set(FICHIER_ICONE_WINDOWS, contenuBinaire(options.icone));
   // La carte graphique : sur le processeur, en précision simple (gpu.ts).
   if ([...fichiers.values()].some((c) => /\bCarteGraphiqueHumalis\./.test(c))) fichiers.set('Humalis/CarteGraphique.cs', CARTE_CS);

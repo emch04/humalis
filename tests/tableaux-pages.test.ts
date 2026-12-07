@@ -18,6 +18,7 @@ import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProgrammeC } from '../src/cibles/c/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
 import { verifierTableauxPourLaCible } from '../src/cibles/tableaux-refus.js';
 import { travailleurHorsLigne } from '../src/cibles/publication.js';
@@ -119,12 +120,12 @@ page "choisi" :
     expect(couche).toMatch(/humalisGraphique\.dessiner\(\{[^]*valeurs: \[bilan\(\)\]/);
   });
 
-  it('Windows refuse encore les tableaux d’une page, avec la ligne ; web, bureau, Apple et Android les lisent', () => {
+  it('le site statique refuse encore les tableaux d’une page, avec la ligne ; web, bureau, Apple, Android et Windows les lisent', () => {
     const r = compilerAvecLeJeu(PAGE);
-    const refus = verifierTableauxPourLaCible(r.application!, 'windows');
+    const refus = verifierTableauxPourLaCible(r.application!, 'statique');
     expect(refus.length).toBeGreaterThan(0);
-    expect(refus[0]!.message).toMatch(/dans les pages web, de bureau, Apple et Android/);
-    for (const cible of ['web', 'desktop', 'apple', 'android']) expect(verifierTableauxPourLaCible(r.application!, cible)).toEqual([]);
+    expect(refus[0]!.message).toMatch(/dans les pages web, de bureau, Apple, Android et Windows/);
+    for (const cible of ['web', 'desktop', 'apple', 'android', 'windows']) expect(verifierTableauxPourLaCible(r.application!, cible)).toEqual([]);
   });
 });
 
@@ -268,6 +269,24 @@ describe('le code produit pour Apple et Android (D10)', () => {
     expect(page).toContain('LaunchedEffect(choisi) {');
     expect(page).toContain('val etatTotal = reunirEtatsHumalis(listOf(etatVentes))');
     expect(fichiers.get(nom('/TableauxPages.kt')!)).toContain('"${texte(montrees.size.toDouble())} lignes sur');
+  });
+});
+
+describe('le code produit pour Windows (D9)', () => {
+  it('l’exécuteur C#, les données à côté de l’application, un calcul de fond par tableau, son état, l’élément', () => {
+    const r = compilerAvecLeJeu(PAGE + '    variable choisi = rien\n    fichier "Choisir" dans choisi accepte ".csv"\n    calcul miennes (tableau de vente) = lire tableau choisi\n    tableau miennes par 10\n');
+    expect(r.erreurs).toEqual([]);
+    const { fichiers } = genererProjetWindows(r.application!, { nom: 'Analyse', source: 'analyse.humalis', donneesTableaux: new Map([['ventes.csv', readFileSync(join(JEU, 'ventes.csv'))]]) });
+    expect(fichiers.has('Humalis/Tableaux.cs')).toBe(true);
+    expect(fichiers.has('Humalis/TableauxPages.cs')).toBe(true);
+    expect(fichiers.has('Donnees/ventes.csv')).toBe(true);
+    expect([...fichiers].find(([n]) => n.endsWith('.csproj'))![1]).toContain('ExcludeFromSingleFile="true"');
+    const page = [...fichiers].find(([n]) => n.startsWith('Pages/') && n.includes('Analyse'))![1];
+    expect(page).toContain('private readonly Signal bilan = new(null);');
+    expect(page).toContain('new Effet(() => TableauxPage.Calculer(() => new TableauHumalis(');
+    expect(page).toContain('Etat("bilan"), () => new EtatRequete[] { Etat("ventes") }));');
+    expect(page).toContain('TableauxPage.Element(() => bilan.Lire() as TableauHumalis, Etat("bilan"), 3)');
+    expect(page).toContain('TableauxPage.Chemin(choisi.Lire())');
   });
 });
 

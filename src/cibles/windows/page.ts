@@ -21,6 +21,7 @@ import { EcrivainActions, type HoteActions } from './actions.js';
 import { chaineCs, cleJson, commentaireCs, nomComposant, nomCs, nomMethode, nomPage } from './noms.js';
 import { OPTIONS_NON_DESSINEES, styleDesOptions } from './styles.js';
 import { ExpressionsCs, type ChampPage, type Lieu, type Portee } from './valeurs.js';
+import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { convertir, parametreDe, type VueNatifCs } from './natifs.js';
 
 /** Ce que toutes les pages partagent : le reste du programme. */
@@ -324,12 +325,23 @@ export class GenerateurBloc implements HoteActions {
     this.preparer();
     // Les calculs : des propriétés, recalculées à chaque lecture.
     const calculs: string[] = [];
+    // Un calcul qui rend un tableau de données est un signal de la page, calculé à part (TableauxPages.cs).
+    const tableaux = this.calculsDeTableaux();
     const nomsCalculs = ecran.calculs.map((c) => {
       const nom = this.nomUnique(nomCs(c.nom));
-      this.portee.variables.set(c.nom, { lire: nom });
+      this.portee.variables.set(c.nom, tableaux.get(c.nom) === 'fond' ? { lire: `${nom}.Lire()`, signal: nom } : { lire: nom });
       return nom;
     });
-    ecran.calculs.forEach((c, i) => calculs.push(`private object? ${nomsCalculs[i]} => ${this.x.expr(c.valeur)};`));
+    ecran.calculs.forEach((c, i) => {
+      if (tableaux.get(c.nom) !== 'fond') {
+        calculs.push(`private object? ${nomsCalculs[i]} => ${this.x.expr(c.valeur)};`);
+        return;
+      }
+      champsEtat.push(`private readonly Signal ${nomsCalculs[i]} = new(null);`);
+      const construction = c.valeur.type === 'tableau' ? this.x.tableauCs(c.valeur.noeud) : `TableauxPage.Present(${this.x.expr(c.valeur)})`;
+      const attente = this.variablesLues(c.valeur).filter((nom) => tableaux.has(nom)).map((nom) => `Etat(${chaineCs(nom)})`);
+      this.constructeur.push(`new Effet(() => TableauxPage.Calculer(() => ${construction}, ${nomsCalculs[i]}, Etat(${chaineCs(c.nom)}), () => new EtatRequete[] { ${attente.join(', ')} }));`);
+    });
     for (const { g, boucles } of this.enAttente) this.enregistrer(g, boucles);
     for (const g of ecran.gestionnaires) this.enregistrer(g, []);
     for (const champ of this.portee.champs.values()) champsEtat.push(`private readonly Signal ${champ.signal} = new(${champ.sorte === 'case' ? 'false' : champ.sorte === 'nombre' ? 'null' : '""'});`);
@@ -498,6 +510,12 @@ export class GenerateurBloc implements HoteActions {
         return 'SousPage()';
       case 'graphique':
         return this.graphique(n);
+      // « tableau bilan par 50 » : le tableau d'un calcul de la page, avec son état ; sinon, écrit dans la page.
+      case 'tableauDonnees': {
+        const v = n.tableau;
+        const nom = v.type === 'variable' && this.calculsDeTableaux().get(v.nom) === 'fond' ? v.nom : undefined;
+        return `TableauxPage.Element(() => ${this.x.expr(v)} as TableauHumalis, ${nom ? `Etat(${chaineCs(nom)})` : 'null'}, ${n.parPage})`;
+      }
       case 'scene':
         return this.parDessus(n, this.scene(n), boucles, formulaire);
       case 'vueDessus':
@@ -724,6 +742,25 @@ export class GenerateurBloc implements HoteActions {
     const args = [this.x.enTexte(n.nom), `() => (${nombre(n.latitude)}, ${nombre(n.longitude)}, ${nombre(n.zoom)})`, `() => ${marqueurs(n.corps)}.ToArray()`];
     if (n.tuiles) args.push(`modele: ${chaineCs(n.tuiles.adresse)}`, `attribution: ${chaineCs(n.tuiles.attribution.replace(/<[^>]+>/g, ''))}`, 'lienAttribution: null');
     return this.styler(`CarteHumalis.Creer(${args.join(', ')})`, n.classes, [], 'bloc');
+  }
+
+  /** Les calculs de la page qui lisent un tableau : « fond » s'il rend un tableau, « lecture » sinon. */
+  private calculsDeTableaux(): Map<string, 'fond' | 'lecture'> {
+    return new Map(this.ecran.calculs.filter((c) => utiliseTableaux(c.valeur)).map((c) => [c.nom, c.type.genre === 'tableau' ? 'fond' : 'lecture'] as const));
+  }
+
+  /** Les variables de la page qu'une valeur lit, par leur nom. */
+  private variablesLues(valeur: Valeur): string[] {
+    const noms = new Set<string>();
+    const visiter = (n: unknown): void => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) return n.forEach(visiter);
+      const o = n as { type?: unknown; nom?: unknown };
+      if (o.type === 'variable' && typeof o.nom === 'string') noms.add(o.nom);
+      for (const v of Object.values(n)) visiter(v);
+    };
+    visiter(valeur);
+    return [...noms];
   }
 
   /** Un graphique : la liste, ses libellés, ses séries ; le dessin est fait par la bibliothèque. */

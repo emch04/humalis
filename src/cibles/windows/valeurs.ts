@@ -9,6 +9,8 @@ import { nomDeLaCopie } from '../../ri/medias.js';
 import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
+import type { NoeudTableau } from '../../ri/tableaux.js';
+import { planStatique } from '../commun/tableaux-plan.js';
 import { chaineCs, cleJson, nomCs, nomMethode, nombreCs } from './noms.js';
 import { repereNonLu } from '../../ri/jeux.js';
 import { estEntierEcrit, estEntierNatif, genreEntier, ouParametre, signatureNative, type FonctionsConnues } from '../commun/entiers-natifs.js';
@@ -166,6 +168,24 @@ export class ExpressionsCs {
   }
 
   /** La valeur en C#, de type object?. */
+  /**
+   * Le code C# qui construit un tableau : son plan en JSON, ses valeurs dans l'ordre du descripteur JavaScript, ses
+   * entrées. Un tableau d'une variable de la page (« bilan », calculé à part) est lu tel quel :
+   * RienAMontrerHumalis tant qu'il n'est pas prêt.
+   */
+  tableauCs(noeud: NoeudTableau): string {
+    if (noeud.op === 'source') return `TableauxPage.Present(${this.expr(noeud.valeur)})`;
+    const valeurs = noeud.valeurs.map((v) => this.expr(v));
+    if (noeud.op === 'lire') valeurs.unshift(`TableauxPage.Chemin(${this.expr(noeud.chemin)})`);
+    else if (noeud.op === 'liste') valeurs.unshift(this.expr(noeud.liste));
+    else if (noeud.op === 'premiers') valeurs.unshift(this.expr(noeud.nombre));
+    const entrees = [
+      ...('source' in noeud ? [`source: ${this.tableauCs(noeud.source)}`] : []),
+      ...(noeud.op === 'joindre' ? [`autre: ${this.tableauCs(noeud.autre)}`] : []),
+    ];
+    return `new TableauHumalis(${chaineCs(JSON.stringify(planStatique(noeud, cleJson)))}, new object?[] { ${valeurs.join(', ')} }${entrees.map((x) => `, ${x}`).join('')})`;
+  }
+
   expr(v: Valeur): string {
     switch (v.type) {
       case 'texte':
@@ -362,9 +382,14 @@ export class ExpressionsCs {
         break;
       case 'gpu':
         return this.valeurGpu(v);
+      // Les tableaux de données (Tableaux.cs, TableauxPages.cs) : construits dans une fermeture qui peut lever.
       case 'tableau':
-      case 'lectureTableau':
-        throw new Error('les tableaux de données ne sont pas encore traduits pour cette cible : la compilation aurait dû le refuser (src/cibles/tableaux-refus.ts).');
+        return `TableauxPage.Sur(() => ${this.tableauCs(v.noeud)})`;
+      case 'lectureTableau': {
+        const l = v.lecture;
+        const args = [chaineCs(l.genre), ...('colonne' in l ? [chaineCs(l.colonne)] : []), ...(l.genre === 'agregat' ? [chaineCs(l.operation)] : [])];
+        return `TableauxPage.Lecture(() => (${this.tableauCs(v.tableau)}).Lu(${args.join(', ')}))`;
+      }
       case 'themeSombre':
         return 'Apparence.Sombre';
       case 'themeAutomatique':

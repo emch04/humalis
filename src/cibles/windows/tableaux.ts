@@ -1152,3 +1152,194 @@ public static class FichiersTableau
     }
 }
 `;
+
+/**
+ * Les tableaux de données dans une page Windows (D9) : le calcul hors du fil de l'écran, les fichiers lus (copiés à
+ * côté de l'application, dans Donnees\, ou le fichier choisi), les lectures sûres de la page, et l'élément « tableau t
+ * par 50 ». L'état d'un calcul est l'EtatRequete de la page (« bilan est en chargement », « erreur de bilan »).
+ */
+export const TABLEAUX_PAGE_CS = String.raw`// Produit par Humalis : les tableaux de données dans les pages.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+
+namespace Humalis;
+
+/// <summary>Rien à montrer encore : un tableau d'entrée pas encore calculé, ou « lire tableau choisi » sans fichier.</summary>
+public sealed class RienAMontrerHumalis : Exception
+{
+    public RienAMontrerHumalis() : base("Rien à montrer.") { }
+}
+
+public static class TableauxPage
+{
+    /// <summary>Le tableau d'un calcul de la page, s'il est calculé.</summary>
+    public static TableauHumalis Present(object? t) => t as TableauHumalis ?? throw new RienAMontrerHumalis();
+
+    /// <summary>
+    /// Le fichier que lit « lire tableau » dans une page : un fichier copié à côté de l'application (Donnees\, sous le
+    /// même nom, les caractères autres que lettres, chiffres, « . », « _ » et « - » remplacés par « _ »), ou le fichier
+    /// choisi.
+    /// </summary>
+    public static object? Chemin(object? v)
+    {
+        switch (v)
+        {
+            case null:
+                throw new RienAMontrerHumalis();
+            case string chemin:
+                var nom = new string((chemin.StartsWith("./") ? chemin[2..] : chemin).Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' ? c : '_').ToArray());
+                var copie = Path.Combine(AppContext.BaseDirectory, "Donnees", nom);
+                return File.Exists(copie) ? copie : chemin;
+            default:
+                return V.Champ(v, "chemin") as string ?? throw new RienAMontrerHumalis();
+        }
+    }
+
+    /// <summary>Une lecture : « nombre de t », « t.prix », « somme de t.prix », les manquants, la fiche, la liste.</summary>
+    public static object? Lu(this TableauHumalis t, string genre, string colonne = "", string operation = "") => genre switch
+    {
+        "nombre" => (double)t.Nombre(),
+        "colonne" => t.Colonne(colonne),
+        "agregat" => t.Agregat(operation, colonne),
+        "manquants" => (double)t.Manquants(colonne),
+        "fiche" => t.PremiereFiche(),
+        _ => t.EnListe(),
+    };
+
+    /// <summary>Une lecture dans la page : rien tant que le tableau se calcule (son erreur se lit par « erreur de »).</summary>
+    public static object? Lecture(Func<object?> lire)
+    {
+        try { return lire(); } catch (Exception) { return null; }
+    }
+
+    /// <summary>Un tableau écrit dans la page (« tableau trier t par prix par 50 ») : null tant qu'il n'est pas prêt.</summary>
+    public static TableauHumalis? Sur(Func<TableauHumalis> construire)
+    {
+        try { return construire(); } catch (Exception) { return null; }
+    }
+
+    /// <summary>L'état de ce qui dépend de plusieurs calculs : une erreur d'abord, puis un chargement.</summary>
+    private static (string statut, string message) Reunir(EtatRequete[] etats)
+    {
+        var erreur = etats.FirstOrDefault(e => e.Est("erreur"));
+        if (erreur is not null) return ("erreur", V.T(erreur.Message.Lire()));
+        return etats.Any(e => e.Est("chargement")) ? ("chargement", "") : ("repos", "");
+    }
+
+    private static readonly ConditionalWeakTable<Signal, StrongBox<int>> versions = new();
+
+    /// <summary>
+    /// Un calcul de la page qui rend un tableau, dans un effet : construit ici (ce qu'il lit est suivi), calculé hors du
+    /// fil de l'écran, posé dans son signal ; une réponse dépassée par une plus récente ne remplace rien.
+    /// </summary>
+    public static void Calculer(Func<TableauHumalis> construire, Signal cible, EtatRequete etat, Func<EtatRequete[]> attente)
+    {
+        var version = versions.GetOrCreateValue(cible);
+        var moi = ++version.Value;
+        TableauHumalis construit;
+        try
+        {
+            construit = construire();
+        }
+        catch (RienAMontrerHumalis)
+        {
+            var (statut, message) = Reunir(attente());
+            Effet.SansSuivre(() => { cible.Ecrire(null); etat.Changer(statut, message); return 0; });
+            return;
+        }
+        catch (Exception e)
+        {
+            Effet.SansSuivre(() => { cible.Ecrire(null); etat.Changer("erreur", e.Message); return 0; });
+            return;
+        }
+        Effet.SansSuivre(() => { etat.Changer("chargement"); return 0; });
+        _ = CalculerAPart(construit, cible, etat, version, moi);
+    }
+
+    private static async Task CalculerAPart(TableauHumalis construit, Signal cible, EtatRequete etat, StrongBox<int> version, int moi)
+    {
+        try
+        {
+            await Task.Run(() => construit.Lignes());
+            if (version.Value != moi) return;
+            Effet.Lot(() => { cible.Ecrire(construit); etat.Changer("repos"); });
+        }
+        catch (Exception e)
+        {
+            if (version.Value != moi) return;
+            Effet.Lot(() => { cible.Ecrire(null); etat.Changer("erreur", e.Message); });
+        }
+    }
+
+    private static bool EstNombre(ColonneTableau c) => c.Type is "nombre" or "entier" or "decimal";
+
+    /// <summary>
+    /// « tableau t par 50 » : une grille, une ligne d'en-têtes nommés par les colonnes, les nombres à droite, parPage
+    /// lignes puis « Voir plus » ; « Chargement… » le temps du calcul, et son erreur s'il en a une.
+    /// </summary>
+    public static FrameworkElement Element(Func<TableauHumalis?> tableau, EtatRequete? etat, int parPage)
+    {
+        var pile = new StackPanel { Margin = new Thickness(0, 4, 0, 4) };
+        var pages = new Signal(1.0);
+        TableauHumalis? precedent = null;
+        new Effet(() =>
+        {
+            var t = tableau();
+            if (!ReferenceEquals(t, precedent))
+            {
+                precedent = t;
+                Effet.SansSuivre(() => { pages.Ecrire(1.0); return 0; });
+            }
+            var montrer = Math.Max(1, (int)V.N(pages.Lire())) * parPage;
+            pile.Children.Clear();
+            if (etat is not null && etat.Est("erreur"))
+            {
+                pile.Children.Add(new TextBlock { Text = V.T(etat.Message.Lire()), Foreground = Couleurs.Rouge, TextWrapping = TextWrapping.Wrap });
+                return;
+            }
+            List<Dictionary<string, object?>>? lignes = null;
+            try { lignes = t?.Lignes(); } catch (Exception) { }
+            if (t is null || lignes is null)
+            {
+                if (etat is not null && etat.Est("chargement")) pile.Children.Add(new TextBlock { Text = "Chargement…", Opacity = 0.75 });
+                return;
+            }
+            var montrees = lignes.Take(montrer).ToList();
+            var grille = new Grid();
+            foreach (var _ in t.Colonnes) grille.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            for (var r = 0; r <= montrees.Count; r++) grille.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (var c = 0; c < t.Colonnes.Count; c++)
+            {
+                var colonne = t.Colonnes[c];
+                var tete = new TextBlock { Text = colonne.Nom, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 16, 6), TextAlignment = EstNombre(colonne) ? TextAlignment.Right : TextAlignment.Left };
+                Grid.SetColumn(tete, c);
+                grille.Children.Add(tete);
+                for (var r = 0; r < montrees.Count; r++)
+                {
+                    var cellule = new TextBlock { Text = V.T(montrees[r].GetValueOrDefault(colonne.Nom)), Margin = new Thickness(0, 2, 16, 2), TextAlignment = EstNombre(colonne) ? TextAlignment.Right : TextAlignment.Left };
+                    Grid.SetColumn(cellule, c);
+                    Grid.SetRow(cellule, r + 1);
+                    grille.Children.Add(cellule);
+                }
+            }
+            AutomationProperties.SetName(grille, string.Join(", ", t.Colonnes.Select(c => c.Nom)));
+            pile.Children.Add(new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = grille, Opacity = etat is not null && etat.Est("chargement") ? 0.5 : 1 });
+            if (lignes.Count > montrees.Count)
+            {
+                pile.Children.Add(new TextBlock { Text = V.T((double)montrees.Count) + " lignes sur " + V.T((double)lignes.Count), Opacity = 0.75, Margin = new Thickness(0, 6, 0, 0) });
+                var plus = new Button { Content = "Voir plus", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+                plus.Click += (_, _) => pages.Ecrire(V.N(pages.Lire()) + 1);
+                pile.Children.Add(plus);
+            }
+        });
+        return pile;
+    }
+}
+`;
