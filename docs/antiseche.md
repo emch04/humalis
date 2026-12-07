@@ -1345,6 +1345,14 @@ page "garage" :
         lumiere ambiante 0,25
 ```
 
+### Faire du jeu un projet Godot, puis l'exporter (bureau, web, Android, iOS) | Turn the game into a Godot project, then export it (desktop, web, Android, iOS)
+```terminal
+humalis compile jeu.humalis --cible godot --sortie jeu-godot
+godot --path jeu-godot
+sh jeu-godot/publier.sh macos
+sh jeu-godot/publier.sh web
+```
+
 ## Les programmes | Programs | programmes
 
 ### Écrire un programme en ligne de commande | Write a command-line program

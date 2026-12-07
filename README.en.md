@@ -109,6 +109,13 @@ npm run paquet   # the installer, in paquets/: .dmg on Mac, .exe on Windows, App
 
 The installer is built on the target system (the `.dmg` on a Mac, the `.exe` on Windows). To distribute it to other people, sign it (Apple or Windows certificate): see the [electron-builder](https://www.electron.build/code-signing) documentation.
 
+**Godot**: a Godot 4.6 project (games only). When Godot is installed, `humalis compile` already imports the images, sounds and models. Open `project.godot` in the Godot editor, or run and export it from the command line (Godot's export templates are needed):
+
+```sh
+godot --path my-game-godot
+sh my-game-godot/publier.sh macos   # or windows, linux, web, android, ios, tout
+```
+
 **Server**: a Node server, generated from the file's `serveur "…" :` block. Its `LISEZMOI.md` lists the routes and who may do what.
 
 ```sh

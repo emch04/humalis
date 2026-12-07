@@ -1851,6 +1851,10 @@ export const CODES: Record<string, string> = {
   "csv-hors-evenement": "HUM-0166",
   "en-direct-sans-lecture": "HUM-0757",
   "requete-reservee-a-un-role": "HUM-0758",
+  "commande-godot-identifiant": "HUM-2400",
+  "commande-godot-equipe": "HUM-2401",
+  "commande-godot-import": "HUM-2402",
+  "commande-godot-ancien": "HUM-2403",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

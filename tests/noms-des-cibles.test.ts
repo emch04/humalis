@@ -244,7 +244,7 @@ describe('de bout en bout : les anciens noms donnent exactement le même projet'
   it('--cible godot : un des dix noms, le projet Godot est écrit', () => {
     const dossier = dossierAvec('page "jeu" :\n    titre "Le plateau"\n    scene "plateau" de 640 par 360 avec description "Un rectangle" :\n        rectangle a 0, 0 de 10 par 10 avec couleur "#000000"\n');
     try {
-      const r = lancer(dossier, 'compile', 'essai.humalis', '--cible', 'godot', '--sortie', 'sortie');
+      const r = lancer(dossier, 'compile', 'essai.humalis', '--cible', 'godot', '--sortie', 'sortie', '--sans-importer');
       expect(r.code, r.texte).toBe(0);
       expect(r.texte).toContain('Projet Godot écrit dans « sortie »');
       for (const fichier of ['project.godot', 'principale.tscn', 'jeu.gd']) expect(existsSync(join(dossier, 'sortie', fichier)), fichier).toBe(true);

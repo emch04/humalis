@@ -60,7 +60,7 @@ import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
-import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT } from './cibles/godot/projet.js';
+import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT, VERSION_GODOT as VERSION_GODOT_CLI } from './cibles/godot/projet.js';
 import { iconeWindows } from './cibles/windows/icone.js';
 import { verifierAppareilPourLaCible } from './cibles/appareil.js';
 import { verifierFormesPourLaCible } from './cibles/formes.js';
@@ -109,7 +109,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible android --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--empreinte AA:BB:…] [--firebase google-services.json] [--mesurer]
   humalis compile <fichier.humalis> --cible windows --sortie <dossier> [--serveur https://…] [--identifiant dev.exemple.app] [--mesurer]
   humalis compile <fichier.humalis> --cible linux --sortie <dossier> [--serveur https://…] [--mesurer]
-  humalis compile <jeu.humalis> --cible godot --sortie <dossier> [--serveur https://…]
+  humalis compile <jeu.humalis> --cible godot --sortie <dossier> [--serveur https://…] [--identifiant org.exemple.jeu] [--equipe ABCDE12345] [--sans-importer]
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
   humalis compile <fichier.humalis> --cible programme --natif --sortie <dossier> [--sans-construire]
@@ -543,7 +543,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   }
 
   if (cible === 'ros2') return compileRos2(application, chemin, sortie, arguments_.includes('--sans-construire'));
-  if (cible === 'godot') return compileGodot(application, chemin, sortie, option(arguments_, 'serveur'));
+  if (cible === 'godot') return compileGodot(application, chemin, sortie, option(arguments_, 'serveur'), { identifiant: option(arguments_, 'identifiant'), equipe: option(arguments_, 'equipe'), sansImporter: arguments_.includes('--sans-importer') });
 
   // Les tuiles d'une carte viennent d'un fournisseur qui reçoit l'adresse IP des visiteurs : dit une fois.
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
@@ -1339,10 +1339,32 @@ function compileWindows(application: Application, chemin: string, sortie: string
   return 0;
 }
 
+/**
+ * Godot sur cette machine, pour importer les fichiers du jeu après la compilation : HUMALIS_GODOT, GODOT, « godot » du
+ * PATH, puis l'application rangée dans /Applications ; avec sa version. undefined s'il n'y en a pas.
+ */
+function godotInstalle(): { chemin: string; version: string } | undefined {
+  const candidats = [process.env.HUMALIS_GODOT, process.env.GODOT, 'godot', '/Applications/Godot.app/Contents/MacOS/Godot'].filter((c): c is string => Boolean(c));
+  for (const chemin of candidats) {
+    const v = spawnSync(chemin, ['--headless', '--version'], { encoding: 'utf8', timeout: 60_000 });
+    const version = /^(\d+)\.(\d+)(?:\.\d+)?\.[a-z]+/m.exec(v.stdout ?? '');
+    if (!v.error && v.status === 0 && version) return { chemin, version: version[0] };
+  }
+  return undefined;
+}
+
 /** « --cible godot » : un projet Godot 4.6 (project.godot, principale.tscn, jeu.gd), réservé aux jeux. */
-function compileGodot(application: Application, chemin: string, sortie: string, serveur: string | undefined): number {
+function compileGodot(application: Application, chemin: string, sortie: string, serveur: string | undefined, reglages: { identifiant?: string; equipe?: string; sansImporter: boolean }): number {
   if (serveur !== undefined && !/^https?:\/\/[^/\s]+/.test(serveur)) {
     console.error(`L'adresse du serveur « ${serveur} » doit commencer par http:// ou https:// (par exemple --serveur https://jeu.exemple.org).`);
+    return 2;
+  }
+  if (reglages.identifiant !== undefined && !/^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)+$/.test(reglages.identifiant)) {
+    console.error(`L'identifiant « ${reglages.identifiant} » doit être un nom inversé d'au moins deux parties, chacune commençant par une lettre (par exemple --identifiant org.exemple.jeu).`);
+    return 2;
+  }
+  if (reglages.equipe !== undefined && !/^[A-Z0-9]{10}$/.test(reglages.equipe)) {
+    console.error(`L'équipe « ${reglages.equipe} » doit être l'identifiant de votre équipe Apple Developer : 10 lettres majuscules et chiffres (par exemple --equipe ABCDE12345).`);
     return 2;
   }
   const refus = verifierPourGodot(application);
@@ -1390,15 +1412,33 @@ function compileGodot(application: Application, chemin: string, sortie: string, 
       fichiers3d.set(dependance, readFileSync(dep.chemin).toString('base64'));
     }
   }
-  const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin), medias, fichiers3d, ...(serveur !== undefined ? { serveur } : {}) });
+  const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin), medias, fichiers3d, ...(serveur !== undefined ? { serveur } : {}), ...(reglages.identifiant ? { identifiant: reglages.identifiant } : {}), ...(reglages.equipe ? { equipe: reglages.equipe } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Godot : rien n\'a été écrit.');
     return 1;
   }
   ecrire(sortie, fichiers);
+  if (aBlanc) return 0;
   console.error(`Projet Godot écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
-  console.error('Pour l\'ouvrir : Godot 4.6 ou plus récent, « Importer » puis project.godot ; ou godot --path dans ce dossier (voir LISEZMOI.md).');
+  // Godot est installé : les images, les sons et les modèles sont importés tout de suite (le jeu se lance alors sans
+  // passer par l'éditeur, et s'exporte).
+  const godot = reglages.sansImporter ? undefined : godotInstalle();
+  const [majeure, mineure] = (godot?.version ?? '0.0').split('.').map(Number);
+  if (godot && (majeure! > 4 || (majeure === 4 && mineure! >= 6))) {
+    console.error(`Import des fichiers du jeu par Godot ${godot.version}…`);
+    const fini = spawnSync(godot.chemin, ['--headless', '--path', sortie, '--import'], { encoding: 'utf8', timeout: 900_000, maxBuffer: 64 * 1024 * 1024 });
+    const erreurs = `${fini.stderr ?? ''}`.split('\n').filter((l) => /ERROR/.test(l));
+    if (fini.error || fini.status !== 0) {
+      console.error(`${fini.stderr ?? ''}\nGodot n'a pas pu importer les fichiers du jeu (le projet est écrit) : ouvrez-le dans l'éditeur pour voir ce qui ne va pas.`);
+      return 1;
+    }
+    if (erreurs.length) console.error(`Godot a importé les fichiers du jeu, avec ces messages :\n${erreurs.join('\n')}`);
+    else console.error('Fichiers du jeu importés.');
+  } else if (godot) {
+    console.error(`Godot ${godot.version} est trop ancien pour ce projet (il faut Godot ${VERSION_GODOT_CLI} ou plus récent) : rien n'a été importé.`);
+  }
+  console.error(`Pour le lancer : godot --path ${sortie} ; pour l'ouvrir : Godot ${VERSION_GODOT_CLI} ou plus récent, « Importer » puis project.godot. Pour l'exporter : sh ${join(sortie, 'publier.sh')} macos | windows | linux | web | android | ios (voir LISEZMOI.md).`);
   return 0;
 }
 

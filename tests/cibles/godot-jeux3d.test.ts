@@ -518,7 +518,7 @@ describe('cible Godot — la commande recopie un .gltf et ses fichiers', () => {
         mkdirSync(join(dossier, 'atelier-gltf', chemin, '..'), { recursive: true });
         writeFileSync(join(dossier, 'atelier-gltf', chemin), octets);
       }
-      const fini = spawnSync(process.execPath, [cli, 'compile', 'atelier.humalis', '--cible', 'godot', '--sortie', 'sortie'], { cwd: dossier, encoding: 'utf8' });
+      const fini = spawnSync(process.execPath, [cli, 'compile', 'atelier.humalis', '--cible', 'godot', '--sortie', 'sortie', '--sans-importer'], { cwd: dossier, encoding: 'utf8' });
       expect(fini.stderr).toContain('Projet Godot');
       expect(fini.status).toBe(0);
       for (const [chemin, octets] of morceauxGltf()) expect(new Uint8Array(readFileSync(join(dossier, 'sortie/modeles/atelier-gltf', chemin))), chemin).toEqual(octets);

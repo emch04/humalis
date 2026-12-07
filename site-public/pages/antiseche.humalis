@@ -1216,6 +1216,13 @@ page "antiseche" a l'adresse "/antiseche" :
                                 sphere a 0, 1, 0 de rayon 1 avec materiau "chrome"
                                 lumiere du soleil venant de 1, -2, -1 avec intensite 3
                                 lumiere ambiante 0,25
+                bloc avec style "aide-entree" :
+                    texte "Faire du jeu un projet Godot, puis l'exporter (bureau, web, Android, iOS)" en anglais "Turn the game into a Godot project, then export it (desktop, web, Android, iOS)" avec style "aide-besoin"
+                    code terminal :
+                        humalis compile jeu.humalis --cible godot --sortie jeu-godot
+                        godot --path jeu-godot
+                        sh jeu-godot/publier.sh macos
+                        sh jeu-godot/publier.sh web
         bloc avec ancre "programmes" et style "aide-section" :
             soustitre "Les programmes" en anglais "Programs"
             bloc avec style "aide-entrees" :

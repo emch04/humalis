@@ -59,6 +59,7 @@ its own.
 39. [Buses and drivers](#39-buses-and-drivers)
 40. [A connected board](#40-a-connected-board)
 41. [Robots: ROS 2](#41-robots-ros-2)
+42. [Games in Godot](#42-games-in-godot)
 
 [French keywords at a glance](#french-keywords-at-a-glance)
 
@@ -139,7 +140,7 @@ humalis compile my-project.humalis --cible web --sortie my-project-web
 
 The targets (`--cible`) are `web` (with `--statique`: a static site in HTML, CSS and JavaScript, with no
 build), `apple`, `android`, `windows`, `linux`, `serveur` (server), `programme` (a command-line program;
-with `--natif`, in machine code; with `--wasm`, in WebAssembly), `carte` (an electronic board), `ros2` and `godot` (a game as a Godot 4.6 project);
+with `--natif`, in machine code; with `--wasm`, in WebAssembly), `carte` (an electronic board), `ros2` and `godot` (a game as a Godot 4.6 project, see [part 42](#42-games-in-godot));
 `--sortie` is the output folder. The [README](../README.en.md) explains how to run each generated project.
 
 ---
@@ -7929,32 +7930,32 @@ itself).
 The same file produces every target. When a construct does not exist on a
 target, the compiler says so clearly instead of producing something wrong.
 
-| | web | web --statique | linux | apple | android | windows |
-|---|---|---|---|---|---|---|
-| Pages, elements, styles, theme | yes | yes | yes | yes | yes | yes |
-| Your own CSS | yes | yes | yes | partly (single-class rules; the rest is listed); to the point in a `dessinee pour` page, `@media` and dark mode included | partly (single-class rules; the rest is listed) | partly (single-class rules; the rest is listed) |
-| Requests to a server | yes | yes | yes | yes | yes | yes |
-| `memorisee` | yes | yes | yes | yes | yes | yes |
-| `memorisee en secret` | no | no | yes | yes (Keychain) | yes (Keystore) | yes (encrypted by Windows) |
-| `essayer` | yes | no | yes | yes | yes | yes |
-| Keyboard shortcuts | yes | yes | yes | yes | yes (keyboard attached) | yes |
-| Hand-written native view | no | no | no | yes (Swift, `sur apple`) | yes (Kotlin, `sur android`) | yes (C#, `sur windows`) |
-| JavaScript modules (`utiliser module`) | yes | no | yes | no | no | no |
-| The Humalis engine | yes | no | yes | no | no | no |
-| Charts, maps, audio, video, files | yes | yes | yes | yes | yes | yes |
-| Data tables in a page (`tableau t par 50`) | yes (DuckDB-WASM, otherwise in memory) | no | yes (likewise) | yes (in memory, no Parquet or SQL) | yes (in memory, no Parquet or SQL) | yes (in memory, no Parquet or SQL) |
-| Several languages | yes | yes | yes | yes | yes | yes |
-| Photo, scanner, Face ID, vibration, signature, offline | yes (vibration: Android) | no | no | yes | yes | no |
-| `en arriere plan` | no | no | no | yes | yes | yes (scheduled task) |
-| Sitemap, share preview | yes | yes | no | no | no | no |
-| Games: scene, `a chaque image`, keys, gamepad, sounds | yes | no | yes | yes | yes | yes |
-| Games, level 2: camera, Tiled tiles, animation, particles, `deplacer`, `rebondir`, fingers, vibration | yes | no | yes | yes | yes | yes |
-| Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | yes | yes |
-| Games, level 4: physics (Jolt: mass, bounce, gravity, vehicle, character, ray, camera that does not go through walls) | yes | no | yes | yes | yes | yes |
-| Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) |
+| | web | web --statique | linux | apple | android | windows | godot |
+|---|---|---|---|---|---|---|---|
+| Pages, elements, styles, theme | yes | yes | yes | yes | yes | yes | games only: the scene's page, in the interface |
+| Your own CSS | yes | yes | yes | partly (single-class rules; the rest is listed); to the point in a `dessinee pour` page, `@media` and dark mode included | partly (single-class rules; the rest is listed) | partly (single-class rules; the rest is listed) | no |
+| Requests to a server | yes | yes | yes | yes | yes | yes | no (multiplayer rooms: yes) |
+| `memorisee` | yes | yes | yes | yes | yes | yes | yes |
+| `memorisee en secret` | no | no | yes | yes (Keychain) | yes (Keystore) | yes (encrypted by Windows) | no |
+| `essayer` | yes | no | yes | yes | yes | yes | yes |
+| Keyboard shortcuts | yes | yes | yes | yes | yes (keyboard attached) | yes | no |
+| Hand-written native view | no | no | no | yes (Swift, `sur apple`) | yes (Kotlin, `sur android`) | yes (C#, `sur windows`) | no |
+| JavaScript modules (`utiliser module`) | yes | no | yes | no | no | no | no |
+| The Humalis engine | yes | no | yes | no | no | no | no (Godot draws) |
+| Charts, maps, audio, video, files | yes | yes | yes | yes | yes | yes | no |
+| Data tables in a page (`tableau t par 50`) | yes (DuckDB-WASM, otherwise in memory) | no | yes (likewise) | yes (in memory, no Parquet or SQL) | yes (in memory, no Parquet or SQL) | yes (in memory, no Parquet or SQL) | no |
+| Several languages | yes | yes | yes | yes | yes | yes | first language only |
+| Photo, scanner, Face ID, vibration, signature, offline | yes (vibration: Android) | no | no | yes | yes | no | no |
+| `en arriere plan` | no | no | no | yes | yes | yes (scheduled task) | no |
+| Sitemap, share preview | yes | yes | no | no | no | no | no |
+| Games: scene, `a chaque image`, keys, gamepad, sounds | yes | no | yes | yes | yes | yes | yes |
+| Games, level 2: camera, Tiled tiles, animation, particles, `deplacer`, `rebondir`, fingers, vibration | yes | no | yes | yes | yes | yes | yes (gamepad vibration) |
+| Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | yes | yes | yes |
+| Games, level 4: physics (Jolt: mass, bounce, gravity, vehicle, character, ray, camera that does not go through walls) | yes | no | yes | yes | yes | yes | yes |
+| Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) | no |
 
 The server (`--cible serveur`) is generated separately, from the `serveur`
-block.
+block. The `godot` target produces a game for Godot: see [part 42](#42-games-in-godot).
 
 ### The Android application
 
@@ -9193,6 +9194,123 @@ complete example is `exemples/robotique/`: the mobile base (ESP32-S3: motors, en
 bumper, battery) and the brain (Raspberry Pi: it reads the laser and decides the command). The brain's whole
 decision lives in two functions with written units, `avancer` and `tourner`: a model can one day replace the rules
 there, without changing the node or the supervision.
+
+---
+
+## 42. Games in Godot
+
+A game written in Humalis also compiles to a **Godot project**: `--cible godot` writes a complete Godot 4.6 project
+(a text scene, GDScript scripts, Jolt physics) that opens in the Godot editor, can be edited there, runs there and
+exports to every Godot platform. The same file still gives the web game and the apps: Godot is one more target, which
+you choose or not.
+
+```humalis
+page "garden" :
+    variable x = 40
+    variable flowers = 0
+    titre "The garden"
+    texte "Flowers: {flowers}"
+    scene "garden" de 640 par 360 avec description "A bee above a meadow" et fond "#cdeac0" :
+        rectangle a 0, 300 de 640 par 60 avec couleur vert
+        cercle a x, 120 de rayon 14 avec couleur jaune
+    a chaque image :
+        si la touche "droite" est enfoncee :
+            changer x par x + 200 * ecart
+        si la touche "gauche" est enfoncee :
+            changer x par x - 200 * ecart
+    quand l'utilisateur touche "garden" :
+        changer flowers par flowers + 1
+```
+
+```sh
+humalis compile garden.humalis --cible godot --sortie garden-godot
+godot --path garden-godot
+```
+
+- **Godot 4.6 or newer** (free, MIT license). The target is tried on Godot 4.6 and 4.7.
+- When Godot is installed, the command has it **import** the game's images, sounds and models right away: the project
+  runs without going through the editor. It looks in `HUMALIS_GODOT`, `GODOT`, the `PATH`, then
+  `/Applications/Godot.app`; `--sans-importer` skips this step.
+- `--serveur https://…` gives the server of the multiplayer rooms; `--identifiant org.example.game` the game's store
+  identifier; `--equipe ABCDE12345` the Apple Developer team, which the iOS export needs.
+- The target is for games only: a file without a scene is refused, with the target to use instead (`web`, `apple`,
+  `android`, `windows`).
+
+**What the project contains.**
+
+| File | Role |
+|---|---|
+| `project.godot` | the project settings: the window at the scene's size, 60 steps per second, Jolt physics |
+| `principale.tscn` | the scene, as text; shapes written out in full are already in it: you see and move them in the editor |
+| `jeu.gd` | the root script, in readable GDScript: the page's variables, `a chaque image`, the events, the drawing |
+| `humalis*.gd` | the Humalis engine in GDScript: the same rules as on the other targets |
+| `export_presets.cfg` | one export preset per platform (Project > Export) |
+| `publier.sh`, `publier.ps1` | exporting from the command line |
+| `images/`, `sons/`, `modeles/`, `decors/` | the game's files, copied as they are |
+
+**What Godot shows.** 2D games (shapes, camera, tiles, particles, animations, collisions) and 3D games (cameras,
+primitives, glTF models, materials, lights, shadows, sky, fog), physics (bodies, vehicles, characters, `pousser`,
+`conduire`, on Jolt like the Humalis engine), sound and 3D sound, navigation, terrains, `.hscene` sets (one Godot scene
+per set, loaded as the player moves), realistic rendering, water and wind, tasks and channels, saves and achievements
+(in `user://`), and multiplayer through the rooms of your Humalis server. Math functions give the same result, to the
+bit, as on the web.
+
+**The interface.** `par-dessus la scene` and the page around the scene become `Control` nodes of a `CanvasLayer`: the
+page sits at the top left, on a translucent light background, over the scene. A game translates these events there:
+`a chaque image`, keys and gamepad, `quand l'utilisateur touche "…"`, `quand l'utilisateur clique sur "…"`,
+`survole "…"`, `ecrit dans "…"`, `arrete d'ecrire dans "…"` (after the pause, or on the Enter key), `quand la page se
+charge` and `quand un evenement "…" arrive` (the room).
+
+```humalis
+page "track" :
+    variable message = "Ready?"
+    titre "The track"
+    scene 3d "track" de 800 par 450 avec description "A sunny track and a crate" et fond "ciel" :
+        camera a 0, 4, 10 regardant 0, 0, 0
+        plan a 0, 0, 0 de 40 par 40
+        cube a 0, 0,5, 0 de 1 par 1 par 1
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3
+        par-dessus la scene :
+            texte "{message}" en bas
+            bouton "Go" en bas a droite
+    champ "Driver"
+    quand l'utilisateur ecrit dans "Driver" :
+        changer message par "Hello {champ "Driver"}"
+    quand l'utilisateur clique sur "Go" :
+        changer message par "Off you go, {champ "Driver"}!"
+```
+
+**What the compiler says.** What Godot does not translate yet is reported with its line, never silently lost: a
+warning when the game can do without it (a second scene, another page, a keyboard shortcut, a timer, a swipe gesture,
+a submitted form, a web view, a map, a video, sun rays in the fog, blending two animations), an error when the game
+depends on it (computing on the graphics card, `envoyer requete`, XML, archives, `en meme temps`, a sequence that
+waits).
+
+**Known differences.** Logic, 2D, paths and multiplayer smoothing are identical to the Humalis engine. Physics stays
+within bounded differences (a vehicle steering at full lock can spin out on Jolt earlier than on the web). Realistic
+rendering goes through Godot's image pipeline (AgX, glow, contact shadows, exposure): close tones, adjustable in the
+inspector, not identical to the pixel. In a field, two keystrokes arriving within the same frame (1/60 s) count once.
+
+**Exporting and publishing.** `export_presets.cfg` prepares each platform; `publier.sh` exports it from the command
+line (on Windows: `.\publier.ps1`). You need Godot's **export templates** (Editor > Manage Export Templates).
+
+```sh
+sh garden-godot/publier.sh macos     # exports/macos/garden.zip: the Mac app, universal
+sh garden-godot/publier.sh web       # exports/web/index.html
+sh garden-godot/publier.sh tout      # every platform this machine can build
+```
+
+| Platform | File | Good to know |
+|---|---|---|
+| `macos` | `exports/macos/<game>.zip` | universal (Apple silicon and Intel); `HUMALIS_SIGNATURE` signs with your certificate, the App Store Connect key (`HUMALIS_ASC_CLE`, `HUMALIS_ASC_CLE_ID`, `HUMALIS_ASC_EMETTEUR`) notarizes it |
+| `windows` | `exports/windows/<game>.exe` | a single file, data included |
+| `linux` | `exports/linux/<game>.x86_64` | a single file |
+| `web` | `exports/web/index.html` | no threads: any host serves it, with no special header |
+| `android` | `exports/android/<game>.apk` | the Android SDK and a JDK in Godot's settings; signed with `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `…_USER`, `…_PASSWORD`, otherwise the debug APK |
+| `ios` | `exports/ios/<game>.ipa` | on a Mac with Xcode, the project compiled with `--equipe` |
+
+`HUMALIS_VERSION=1.2.0` sets the game's version, `HUMALIS_NUMERO=12` its build number (Android), `HUMALIS_DEBOGAGE=1`
+a debug build. `GODOT` gives Godot's path if it is not in the `PATH`.
 
 ---
 

@@ -27,6 +27,7 @@ import { lireHscene } from '../../ri/hscene.js';
 import { genererJeu2d, type Jeu2dGodot } from './jeux2d.js';
 import { INTERFACE_GD } from './interface-execution.js';
 import { salonsGd, SERVEUR_PAR_DEFAUT } from './salons.js';
+import { nomDeFichierExporte, presetsExport, scriptPublierGodot, scriptPublierGodotWindows } from './exporter.js';
 import { copieGltf, genererJeu3d, type Jeu3dGodot } from './jeux3d.js';
 import { fichiersDuGltf, placementsDesTextures } from '../../ri/modeles.js';
 import { BROUILLARD_GDSHADER, CIEL_GDSHADER, EAU_GDSHADER, ECLAIRAGE_GDSHADER, ECLAIRAGE_MELANGE_GDSHADER, eclairageInclus, sectionGlobales, type GlobalesShader } from './eclairage.js';
@@ -52,6 +53,10 @@ export interface OptionsGodot {
   fichiers3d?: Map<string, string>;
   /** Le serveur des salons du multijoueur (--serveur), http://localhost:3000 sans lui. */
   serveur?: string;
+  /** « --identifiant » : l'identifiant inversé du jeu pour les exportations (org.exemple.jeu). */
+  identifiant?: string;
+  /** « --equipe » : l'équipe Apple Developer, que l'exportation iOS demande. */
+  equipe?: string;
 }
 
 /** Toutes les scènes du fichier, dans l'ordre des pages. */
@@ -68,6 +73,25 @@ export function verifierPourGodot(application: Application): Diagnostic[] {
   }
   const ligne = application.ecrans[0]?.ligne ?? 1;
   return [{ gravite: 'erreur', ligne, message: `la cible godot produit un jeu pour Godot ${VERSION_GODOT}, et ce fichier n'a aucune scène (« scene "…" de 800 par 600 avec description "…" : » dans une page). ${autres}` }];
+}
+
+/**
+ * L'icône du jeu (icon.svg) : un carré arrondi de la couleur du fond de la scène, une manette blanche dessus. Godot en
+ * tire les icônes de chaque plateforme à l'exportation.
+ */
+function iconeDuJeu(scene: SceneRI): string {
+  const fond = couleurDeFond(scene);
+  const rvb = fond ? /Color\(([^,]+), ([^,]+), ([^,]+),/.exec(fond)!.slice(1, 4).map((c) => Math.round(Number(c) * 255)) : [29, 53, 87];
+  const couleur = `#${rvb.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="${couleur}" stroke="#ffffff" stroke-opacity="0.25" stroke-width="4"/>
+  <rect x="24" y="46" width="80" height="40" rx="20" fill="#ffffff"/>
+  <rect x="38" y="62" width="20" height="8" rx="2" fill="${couleur}"/>
+  <rect x="44" y="56" width="8" height="20" rx="2" fill="${couleur}"/>
+  <circle cx="80" cy="60" r="5" fill="${couleur}"/>
+  <circle cx="90" cy="72" r="5" fill="${couleur}"/>
+</svg>
+`;
 }
 
 /** Le nom d'un nœud Godot : sans les caractères qu'il refuse (. : @ / " %), avec une majuscule. */
@@ -117,6 +141,8 @@ function projetGodot(application: Application, options: OptionsGodot, scene: Sce
     `config/name=${chaineGodot(application.site?.nom ?? titre ?? options.nom)}`,
     `config/description=${chaineGodot(texteSimple(scene))}`,
     'run/main_scene="res://principale.tscn"',
+    '; L\'icône du jeu (application Mac, Android, iOS, page web) : à remplacer par la vôtre, en gardant ce nom.',
+    'config/icon="res://icon.svg"',
     `config/features=PackedStringArray("${VERSION_GODOT}", "Forward Plus")`,
     '',
     '[display]',
@@ -152,6 +178,8 @@ function projetGodot(application: Application, options: OptionsGodot, scene: Sce
   if (fond) rendu.push(`environment/defaults/default_clear_color=${fond}`);
   // Le rendu réaliste : le lissage temporel, comme le moteur de Humalis.
   if (scene.troisD && scene.realiste) rendu.push('anti_aliasing/quality/use_taa=true');
+  // Les textures aussi au format des téléphones (ETC2, ASTC) : l'exportation Android, iOS et web mobile les demande.
+  rendu.push('textures/vram_compression/import_etc2_astc=true');
   // Les ombres du soleil : 1 024 points par tranche, comme le moteur de Humalis (quatre tranches dans 2 048).
   if (scene.troisD) rendu.push('lights_and_shadows/directional_shadow/size=2048');
   if (rendu.length) lignes.push('', '[rendering]', '', ...rendu);
@@ -222,7 +250,7 @@ ${scene.troisD && scene.physique ? `- \`humalis_physique.gd\` : la physique de l
   la carte navigable construite à la compilation (\`.hnav\`), montrée dans l'éditeur par la région « CarteNavigable » (le jeu la
   retire au départ : la navigation de Godot ne s'en sert pas). \`humalis_son3d.gd\` : le son 3d (la caméra écoute ; la baisse,
   le Doppler, l'étouffement derrière un mur et l'acoustique sont calculés par Humalis). Ces fichiers ne sont là que si
-  le jeu en a besoin ; à l'exportation, les \`.hterr\` et \`.hnav\` sont à inclure (filtre « *.hterr, *.hnav »).
+  le jeu en a besoin ; les préréglages d'exportation incluent les \`.hterr\` et les \`.hnav\`.
 ` : ''}${scene.troisD ? `- \`humalis_eclairage.gdshader\` (et son cœur \`humalis_eclairage.gdshaderinc\`, \`humalis_eclairage_melange.gdshader\` pour
   les matières transparentes) : l'éclairage du moteur de Humalis, la même lumière que sur le web (la lumière ambiante sur
   les métaux comprise) ; le soleil est la \`DirectionalLight3D\`, les lampes sont lues dans les variables globales des
@@ -245,9 +273,34 @@ ${scene.troisD && scene.physique ? `- \`humalis_physique.gd\` : la physique de l
 Ces fichiers se modifient dans l'éditeur de Godot. Une nouvelle compilation les remplace : gardez vos retouches dans
 d'autres scènes et d'autres scripts, ou ne recompilez plus.
 
+## Exporter et publier
+
+\`export_presets.cfg\` prépare un préréglage par plateforme (Projet > Exporter dans l'éditeur) : macOS (universel),
+Windows, Linux, le web, Android et iOS. Il faut les **modèles d'exportation** de Godot ${VERSION_GODOT} ou plus récent
+(Éditeur > Gérer les modèles d'exportation > Télécharger). En ligne de commande :
+
+\`\`\`sh
+sh publier.sh macos     # exports/macos/${nomDeFichierExporte(options.nom)}.zip
+sh publier.sh web       # exports/web/index.html, à déposer chez un hébergeur
+sh publier.sh tout      # toutes les plateformes que cette machine sait faire
+\`\`\`
+
+Sous Windows : \`.\\publier.ps1 windows\`. \`GODOT\` donne le chemin de Godot s'il n'est pas dans le PATH.
+
+- **Le web** s'exporte sans fils d'exécution : le jeu se sert chez n'importe quel hébergeur, sans en-tête particulier
+  (il faut seulement le servir, pas l'ouvrir comme un fichier).
+- **macOS** : l'application est signée ad hoc ; \`HUMALIS_SIGNATURE="Developer ID Application: …"\` la signe avec votre
+  certificat, et la clé d'App Store Connect (\`HUMALIS_ASC_CLE\`, \`HUMALIS_ASC_CLE_ID\`, \`HUMALIS_ASC_EMETTEUR\`) la
+  notarise.
+- **Android** : il faut le SDK Android et un JDK (Éditeur > Paramètres de l'éditeur > Exporter > Android). La version
+  publiée est signée avec \`GODOT_ANDROID_KEYSTORE_RELEASE_PATH\`, \`…_USER\` et \`…_PASSWORD\` ; sans elles, l'APK de
+  débogage est produit.
+- **iOS** : sur un Mac avec Xcode, et le projet compilé avec \`--equipe\` (l'équipe Apple Developer).
+- \`HUMALIS_VERSION=1.2.0\` donne la version du jeu, \`HUMALIS_NUMERO=12\` son numéro (Android).
+
 ## Ce qui n'est pas encore traduit
 
-La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D et 3D, la physique, le son 3d, les terrains, les chemins, les décors, les zones, le rendu des scènes 3d (l\'éclairage du moteur de Humalis, le rendu réaliste, l\'eau, le vent), l\'interface, les parties, les succès et le multijoueur sont traduits ; les exportations viennent ensuite' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
+La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D et 3D, la physique, le son 3d, les terrains, les chemins, les décors, les zones, le rendu des scènes 3d (l\'éclairage du moteur de Humalis, le rendu réaliste, l\'eau, le vent), l\'interface, les parties, les succès et le multijoueur sont traduits, et le projet s\'exporte pour chaque plateforme de Godot' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
 traduites.
 `;
 }
@@ -348,6 +401,13 @@ export function genererProjetGodot(application: Application, options: OptionsGod
     if (contenu !== undefined) fichiers.set(vers, contenuBinaire(contenu));
   }
   if (jeu.cartes) fichiers.set('cartes.gd', jeu.cartes);
+  // Étape G9 : les préréglages d'exportation (bureau, web, Android, iOS) et les scripts qui publient.
+  const titreDuJeu = application.site?.nom ?? jeu.titre ?? options.nom;
+  fichiers.set('export_presets.cfg', presetsExport({ nom: options.nom, titre: titreDuJeu, ...(options.identifiant ? { identifiant: options.identifiant } : {}), ...(options.equipe ? { equipe: options.equipe } : {}), internet: Boolean(jeu.salons) }));
+  fichiers.set('publier.sh', scriptPublierGodot(options.nom));
+  fichiers.set('icon.svg', iconeDuJeu(scene));
+  fichiers.set('publier.ps1', scriptPublierGodotWindows(options.nom));
+  fichiers.set('.gitignore', '# Le cache de Godot, recréé à chaque ouverture, et les jeux exportés.\n.godot/\nexports/\n');
   fichiers.set('LISEZMOI.md', lisezmoi(options, scene, jeu));
   const diagnostics = [...jeu.diagnostics];
   for (const autre of scenes.slice(1)) {

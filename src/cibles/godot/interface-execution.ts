@@ -88,7 +88,9 @@ func _afficher_message(texte: String, erreur: bool) -> void:
 	l.text = texte
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.accessibility_live = DisplayServer.AccessibilityLiveMode.LIVE_ASSERTIVE if erreur else DisplayServer.AccessibilityLiveMode.LIVE_POLITE
+	# Lu par les lecteurs d'écran : tout de suite pour une erreur (2), poliment sinon (1). Par son numéro : l'énumération
+	# est rangée dans DisplayServer en 4.6, dans AccessibilityServer depuis 4.7.
+	l.set("accessibility_live", 2 if erreur else 1)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color.html("#c62828") if erreur else Color(0.11, 0.11, 0.12, 0.92)
 	style.set_corner_radius_all(8)

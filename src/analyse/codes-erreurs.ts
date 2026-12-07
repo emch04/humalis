@@ -1770,6 +1770,10 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["un fichier choisi n’est connu qu’à l’exécution : donnez la forme de ses lignes avec un type (calcul ventes (tableau de vente) = lire tableau choisi).", "HUM-1791"],
   ["sur le serveur, un tableau se lit dans un fichier du projet dont le chemin est écrit tel quel (lire tableau \"…\") : jamais une valeur reçue ni un texte calculé.", "HUM-1800"],
   ["«…» : sur le serveur, un tableau se lit dans un fichier du projet, avec un chemin relatif qui n'en sort pas (ni «…» au début, ni «…»).", "HUM-1801"],
+  ["L'identifiant «…» doit être un nom inversé d'au moins deux parties, chacune commençant par une lettre (par exemple --identifiant org.exemple.jeu).", "HUM-2400"],
+  ["L'équipe «…» doit être l'identifiant de votre équipe Apple Developer : 0 lettres majuscules et chiffres (par exemple --equipe ABCDE0).", "HUM-2401"],
+  ["Godot n'a pas pu importer les fichiers du jeu (le projet est écrit) : ouvrez-le dans l'éditeur pour voir ce qui ne va pas.", "HUM-2402"],
+  ["Godot 0.0.stable est trop ancien pour ce projet (il faut Godot 0 ou plus récent) : rien n'a été importé.", "HUM-2403"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1897,6 +1901,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["il manque « dossier » puis son chemin entre guillemets.", "HUM-1409"],
   ["seulement dans « par-dessus la scene : » pour l’instant", "HUM-1492"],
   ["il manque la place, trois nombres (x, y, z) : reflets a", "HUM-1633"],
+  ["doit être l'identifiant de votre équipe Apple Developer", "HUM-2401"],
   ["un formulaire ne peut pas contenir un autre formulaire", "HUM-0122"],
   ["les parts d’un camembert prennent chacune leur couleur", "HUM-0353"],
   ["personne n'est connecté : le serveur « commandes » lit", "HUM-0707"],
@@ -2028,6 +2033,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["la vitesse d’une animation est plus grande que 0", "HUM-1394"],
   ["une source sonore 3d lit un fichier .wav ou .mp3", "HUM-1503"],
   ["un nuanceur de calcul vise web, apple ou android", "HUM-1622"],
+  ["doit être un nom inversé d'au moins deux parties", "HUM-2400"],
   ["« attendre » ne s'utilise que dans un événement", "HUM-0077"],
   ["un bloc ne peut pas être créé dans un événement", "HUM-0094"],
   ["sans « accepte », tout fichier peut être choisi", "HUM-0309"],
@@ -2126,6 +2132,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["le halo du rendu réaliste est un nombre écrit", "HUM-1589"],
   ["les tailles sont séparées par « par » : eau a", "HUM-1635"],
   ["sa place et sa taille sont des nombres écrits", "HUM-1650"],
+  ["Godot n'a pas pu importer les fichiers du jeu", "HUM-2402"],
   ["écrivez le nom de l'élément entre guillemets", "HUM-0076"],
   ["doit avoir un champ « numero » de type texte", "HUM-0156"],
   ["doit avoir un champ « statut » de type texte", "HUM-0160"],
@@ -2916,6 +2923,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« et » entre la clé des lignes", "HUM-1722"],
   ["résume les colonnes de nombres", "HUM-1749"],
   ["« debut de … de » lit une date", "HUM-1750"],
+  ["est trop ancien pour ce projet", "HUM-2403"],
   ["un tableau attend une légende", "HUM-0005"],
   ["n'explique pas sa destination", "HUM-0016"],
   ["cette fiche de départ n'a pas", "HUM-0039"],

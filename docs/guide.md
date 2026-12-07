@@ -52,6 +52,7 @@ qui t'intéresse.
 39. [Les bus et les pilotes](#39-les-bus-et-les-pilotes)
 40. [Une carte connectée](#40-une-carte-connectée)
 41. [Les robots : ROS 2](#41-les-robots--ros-2)
+42. [Les jeux dans Godot](#42-les-jeux-dans-godot)
 
 ---
 
@@ -131,7 +132,7 @@ humalis compile mon-projet.humalis --cible web --sortie mon-projet-web
 Les cibles sont `web` (avec `--statique` : un site en HTML, CSS et JavaScript, sans construction),
 `apple`, `android`, `windows`, `linux`, `serveur`, `programme` (un programme en ligne de commande, voir
 [la partie 32](#un-programme-en-ligne-de-commande) ; avec `--natif`, en code machine ; avec `--wasm`, en
-WebAssembly), `carte`, `ros2` et `godot` (un jeu en projet Godot 4.6). Le [README](../README.md) explique comment lancer chaque projet produit.
+WebAssembly), `carte`, `ros2` et `godot` (un jeu en projet Godot 4.6, voir [la partie 42](#42-les-jeux-dans-godot)). Le [README](../README.md) explique comment lancer chaque projet produit.
 
 ---
 
@@ -7943,31 +7944,31 @@ Le même fichier donne toutes les cibles. Quand une construction n'existe pas
 sur une cible, le compilateur le dit clairement au lieu de produire quelque
 chose de faux.
 
-| | web | web --statique | linux | apple | android | windows |
-|---|---|---|---|---|---|---|
-| Pages, éléments, styles, thème | oui | oui | oui | oui | oui | oui |
-| Ton propre CSS | oui | oui | oui | en partie (règles d'une classe ; le reste est listé) ; au point près dans une page `dessinee pour`, `@media` et mode sombre compris | en partie (règles d'une classe ; le reste est listé) | en partie (règles d'une classe ; le reste est listé) |
-| Requêtes vers un serveur | oui | oui | oui | oui | oui | oui |
-| `memorisee` | oui | oui | oui | oui | oui | oui |
-| `memorisee en secret` | non | non | oui | oui (Keychain) | oui (Keystore) | oui (chiffré par Windows) |
-| `essayer` | oui | non | oui | oui | oui | oui |
-| Raccourcis clavier | oui | oui | oui | oui | oui (clavier branché) | oui |
-| Vue native écrite à la main | non | non | non | oui (Swift, `sur apple`) | oui (Kotlin, `sur android`) | oui (C#, `sur windows`) |
-| Modules JavaScript (`utiliser module`) | oui | non | oui | non | non | non |
-| Le moteur Humalis | oui | non | oui | non | non | non |
-| Graphiques, cartes, audio, vidéo, fichiers | oui | oui | oui | oui | oui | oui |
-| Tableaux de données dans une page (`tableau t par 50`) | oui (DuckDB-WASM, sinon en mémoire) | non | oui (de même) | oui (en mémoire, sans Parquet ni SQL) | oui (en mémoire, sans Parquet ni SQL) | oui (en mémoire, sans Parquet ni SQL) |
-| Plusieurs langues | oui | oui | oui | oui | oui | oui |
-| Photo, scanner, Face ID, vibration, signature, hors ligne | oui (vibration : Android) | non | non | oui | oui | non |
-| `en arriere plan` | non | non | non | oui | oui | oui (tâche planifiée) |
-| Plan du site, aperçu de partage | oui | oui | non | non | non | non |
-| Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui |
-| Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration | oui | non | oui | oui | oui | oui |
-| Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | oui |
-| Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs) | oui | non | oui | oui | oui | oui |
-| Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) |
+| | web | web --statique | linux | apple | android | windows | godot |
+|---|---|---|---|---|---|---|---|
+| Pages, éléments, styles, thème | oui | oui | oui | oui | oui | oui | jeux seulement : la page de la scène, dans l'interface |
+| Ton propre CSS | oui | oui | oui | en partie (règles d'une classe ; le reste est listé) ; au point près dans une page `dessinee pour`, `@media` et mode sombre compris | en partie (règles d'une classe ; le reste est listé) | en partie (règles d'une classe ; le reste est listé) | non |
+| Requêtes vers un serveur | oui | oui | oui | oui | oui | oui | non (les salons du multijoueur : oui) |
+| `memorisee` | oui | oui | oui | oui | oui | oui | oui |
+| `memorisee en secret` | non | non | oui | oui (Keychain) | oui (Keystore) | oui (chiffré par Windows) | non |
+| `essayer` | oui | non | oui | oui | oui | oui | oui |
+| Raccourcis clavier | oui | oui | oui | oui | oui (clavier branché) | oui | non |
+| Vue native écrite à la main | non | non | non | oui (Swift, `sur apple`) | oui (Kotlin, `sur android`) | oui (C#, `sur windows`) | non |
+| Modules JavaScript (`utiliser module`) | oui | non | oui | non | non | non | non |
+| Le moteur Humalis | oui | non | oui | non | non | non | non (Godot dessine) |
+| Graphiques, cartes, audio, vidéo, fichiers | oui | oui | oui | oui | oui | oui | non |
+| Tableaux de données dans une page (`tableau t par 50`) | oui (DuckDB-WASM, sinon en mémoire) | non | oui (de même) | oui (en mémoire, sans Parquet ni SQL) | oui (en mémoire, sans Parquet ni SQL) | oui (en mémoire, sans Parquet ni SQL) | non |
+| Plusieurs langues | oui | oui | oui | oui | oui | oui | la première langue seulement |
+| Photo, scanner, Face ID, vibration, signature, hors ligne | oui (vibration : Android) | non | non | oui | oui | non | non |
+| `en arriere plan` | non | non | non | oui | oui | oui (tâche planifiée) | non |
+| Plan du site, aperçu de partage | oui | oui | non | non | non | non | non |
+| Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui | oui |
+| Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration | oui | non | oui | oui | oui | oui | oui (vibration de la manette) |
+| Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | oui | oui |
+| Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs) | oui | non | oui | oui | oui | oui | oui |
+| Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) | non |
 
-Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`.
+Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`. La cible `godot` produit un jeu pour Godot : voir [la partie 42](#42-les-jeux-dans-godot).
 
 ### L'application Android
 
@@ -9240,3 +9241,122 @@ L'exemple complet est `exemples/robotique/` : la base mobile (ESP32-S3 : moteurs
 odométrie, pare-chocs, batterie) et le cerveau (Raspberry Pi : il lit le laser et décide de la consigne). Toute la
 décision du cerveau tient dans deux fonctions aux unités écrites, `avancer` et `tourner` : un modèle pourra un
 jour y prendre la place des règles, sans rien changer au nœud ni à la supervision.
+
+---
+
+## 42. Les jeux dans Godot
+
+Un jeu écrit en Humalis se compile aussi en **projet Godot** : `--cible godot` écrit un projet Godot 4.6 complet
+(une scène en texte, des scripts GDScript, la physique Jolt), qui s'ouvre dans l'éditeur de Godot, s'y retouche, s'y
+lance et s'exporte vers toutes ses plateformes. Le même fichier donne toujours le jeu web et les applications : Godot
+est une cible de plus, que tu choisis ou non.
+
+```humalis
+page "jardin" :
+    variable x = 40
+    variable fleurs = 0
+    titre "Le jardin"
+    texte "Fleurs : {fleurs}"
+    scene "jardin" de 640 par 360 avec description "Une abeille au-dessus d'un pré" et fond "#cdeac0" :
+        rectangle a 0, 300 de 640 par 60 avec couleur vert
+        cercle a x, 120 de rayon 14 avec couleur jaune
+    a chaque image :
+        si la touche "droite" est enfoncee :
+            changer x par x + 200 * ecart
+        si la touche "gauche" est enfoncee :
+            changer x par x - 200 * ecart
+    quand l'utilisateur touche "jardin" :
+        changer fleurs par fleurs + 1
+```
+
+```sh
+humalis compile jardin.humalis --cible godot --sortie jardin-godot
+godot --path jardin-godot
+```
+
+- **Godot 4.6 ou plus récent** (gratuit, licence MIT). La cible est essayée sur Godot 4.6 et 4.7.
+- Quand Godot est installé, la commande lui fait **importer** tout de suite les images, les sons et les modèles du jeu :
+  le projet se lance sans passer par l'éditeur. Elle le cherche dans `HUMALIS_GODOT`, `GODOT`, le `PATH`, puis
+  `/Applications/Godot.app` ; `--sans-importer` saute cette étape.
+- `--serveur https://…` donne le serveur des salons du multijoueur ; `--identifiant org.exemple.jeu` l'identifiant du
+  jeu dans les magasins ; `--equipe ABCDE12345` l'équipe Apple Developer, que l'exportation iOS demande.
+- La cible est réservée aux jeux : un fichier sans scène est refusé, avec la cible à prendre (`web`, `apple`,
+  `android`, `windows`).
+
+**Ce que contient le projet.**
+
+| Fichier | Rôle |
+|---|---|
+| `project.godot` | le réglage du projet : la fenêtre à la taille de la scène, 60 pas par seconde, la physique Jolt |
+| `principale.tscn` | la scène, en texte ; les formes écrites en toutes lettres y sont déjà : on les voit et on les déplace dans l'éditeur |
+| `jeu.gd` | le script racine, en GDScript lisible : les variables de la page, « a chaque image », les événements, le dessin |
+| `humalis*.gd` | le moteur de Humalis en GDScript : les mêmes règles que sur les autres cibles |
+| `export_presets.cfg` | un préréglage d'exportation par plateforme (Projet > Exporter) |
+| `publier.sh`, `publier.ps1` | l'exportation en ligne de commande |
+| `images/`, `sons/`, `modeles/`, `decors/` | les fichiers du jeu, recopiés tels quels |
+
+**Ce que Godot montre.** Les jeux 2D (formes, caméra, tuiles, particules, animations, collisions) et 3D (caméras,
+primitives, modèles glTF, matériaux, lumières, ombres, ciel, brouillard), la physique (corps, véhicules, personnages,
+`pousser`, `conduire`, sur Jolt comme le moteur de Humalis), le son et le son 3d, la navigation, les terrains, les
+décors `.hscene` (une scène Godot par décor, chargée au fil du déplacement), le rendu réaliste, l'eau et le vent, les
+tâches et les canaux, les parties et les succès (dans `user://`), et le multijoueur par les salons de ton serveur
+Humalis. Les fonctions mathématiques donnent le même résultat, au bit près, que sur le web.
+
+**L'interface.** « par-dessus la scene » et la page autour de la scène deviennent des nœuds `Control` d'un
+`CanvasLayer` : la page se pose en haut à gauche, sur un fond clair translucide, par-dessus la scène. Un jeu y
+traduit ces événements : `a chaque image`, les touches et la manette, `quand l'utilisateur touche "…"`, `quand
+l'utilisateur clique sur "…"`, `survole "…"`, `ecrit dans "…"`, `arrete d'ecrire dans "…"` (après la pause, ou à la
+touche Entrée), `quand la page se charge` et `quand un evenement "…" arrive` (le salon).
+
+```humalis
+page "piste" :
+    variable message = "Prêt ?"
+    titre "La piste"
+    scene 3d "piste" de 800 par 450 avec description "Une piste au soleil et une caisse" et fond "ciel" :
+        camera a 0, 4, 10 regardant 0, 0, 0
+        plan a 0, 0, 0 de 40 par 40
+        cube a 0, 0,5, 0 de 1 par 1 par 1
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3
+        par-dessus la scene :
+            texte "{message}" en bas
+            bouton "Partir" en bas a droite
+    champ "Pilote"
+    quand l'utilisateur ecrit dans "Pilote" :
+        changer message par "Bonjour {champ "Pilote"}"
+    quand l'utilisateur clique sur "Partir" :
+        changer message par "C'est parti, {champ "Pilote"} !"
+```
+
+**Ce que la compilation dit.** Ce que Godot ne traduit pas encore est dit avec sa ligne, jamais perdu en silence :
+un avertissement quand le jeu peut s'en passer (une deuxième scène, une autre page, un raccourci clavier, une minuterie,
+un geste de glisse, un formulaire soumis, une vue web, une carte, une vidéo, les rayons du soleil dans le brouillard, le
+mélange de deux animations), une erreur quand le jeu en dépend (le calcul sur la carte graphique, `envoyer requete`, le
+XML, les archives, `en meme temps`, une suite qui attend).
+
+**Les écarts connus.** La logique, la 2D, les chemins et le lissage du multijoueur sont identiques au moteur de Humalis.
+La physique reste à des écarts bornés (un véhicule volant à fond peut partir en tête-à-queue sur Jolt plus tôt que sur
+le web). Le rendu réaliste passe par la chaîne d'image de Godot (AgX, halo, ombre de contact, exposition) : des tons
+proches, réglables dans l'inspecteur, pas identiques au pixel. Dans un champ, deux frappes arrivées dans la même image
+(1/60 s) ne comptent qu'une fois.
+
+**Exporter et publier.** `export_presets.cfg` prépare chaque plateforme ; `publier.sh` l'exporte en ligne de commande
+(sous Windows : `.\publier.ps1`). Il faut les **modèles d'exportation** de Godot (Éditeur > Gérer les modèles
+d'exportation).
+
+```sh
+sh jardin-godot/publier.sh macos     # exports/macos/jardin.zip : l'application Mac, universelle
+sh jardin-godot/publier.sh web       # exports/web/index.html
+sh jardin-godot/publier.sh tout      # toutes les plateformes que cette machine sait faire
+```
+
+| Plateforme | Fichier | À savoir |
+|---|---|---|
+| `macos` | `exports/macos/<jeu>.zip` | universel (puce Apple et Intel) ; `HUMALIS_SIGNATURE` signe avec ton certificat, la clé d'App Store Connect (`HUMALIS_ASC_CLE`, `HUMALIS_ASC_CLE_ID`, `HUMALIS_ASC_EMETTEUR`) le notarise |
+| `windows` | `exports/windows/<jeu>.exe` | un seul fichier, données comprises |
+| `linux` | `exports/linux/<jeu>.x86_64` | un seul fichier |
+| `web` | `exports/web/index.html` | sans fils d'exécution : n'importe quel hébergeur le sert, sans en-tête particulier |
+| `android` | `exports/android/<jeu>.apk` | le SDK Android et un JDK dans les réglages de Godot ; signé par `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `…_USER`, `…_PASSWORD`, sinon l'APK de débogage |
+| `ios` | `exports/ios/<jeu>.ipa` | sur un Mac avec Xcode, le projet compilé avec `--equipe` |
+
+`HUMALIS_VERSION=1.2.0` donne la version du jeu, `HUMALIS_NUMERO=12` son numéro (Android), `HUMALIS_DEBOGAGE=1`
+une construction de débogage. `GODOT` donne le chemin de Godot s'il n'est pas dans le `PATH`.

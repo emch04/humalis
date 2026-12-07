@@ -137,12 +137,26 @@ describe('cible Godot — la commande', () => {
   it.skipIf(!existsSync(cli))('humalis compile jeu.humalis --cible godot --sortie dossier écrit le projet', () => {
     const dossier = mkdtempSync(join(racine, 'cli-'));
     writeFileSync(join(dossier, 'jeu.humalis'), VIDE_3D);
-    const fini = spawnSync(process.execPath, [cli, 'compile', 'jeu.humalis', '--cible', 'godot', '--sortie', 'sortie'], { cwd: dossier, encoding: 'utf8' });
+    const fini = spawnSync(process.execPath, [cli, 'compile', 'jeu.humalis', '--cible', 'godot', '--sortie', 'sortie', '--sans-importer'], { cwd: dossier, encoding: 'utf8' });
     expect(fini.stderr).toContain('Projet Godot');
+    expect(fini.stderr).toContain('publier.sh macos | windows | linux | web | android | ios');
+    expect(fini.stderr).not.toContain('Import des fichiers');
     expect(fini.status).toBe(0);
-    expect(readdirSync(join(dossier, 'sortie')).sort()).toEqual(['.gitignore', '.humalis-fichiers.json', MARQUE_GODOT, 'LISEZMOI.md', 'humalis.gd', 'humalis_jeux.gd', 'humalis_jeux3d.gd', 'humalis_eclairage.gdshaderinc', 'humalis_eclairage.gdshader', 'humalis_eclairage_melange.gdshader', 'humalis_ciel.gdshader', 'humalis_brouillard.gdshader', 'jeu.gd', 'principale.tscn', 'project.godot'].sort());
+    expect(readdirSync(join(dossier, 'sortie')).sort()).toEqual(['.gitignore', '.humalis-fichiers.json', MARQUE_GODOT, 'LISEZMOI.md', 'export_presets.cfg', 'publier.sh', 'publier.ps1', 'icon.svg', 'humalis.gd', 'humalis_jeux.gd', 'humalis_jeux3d.gd', 'humalis_eclairage.gdshaderinc', 'humalis_eclairage.gdshader', 'humalis_eclairage_melange.gdshader', 'humalis_ciel.gdshader', 'humalis_brouillard.gdshader', 'jeu.gd', 'principale.tscn', 'project.godot'].sort());
     // Une deuxième compilation dans le même dossier est acceptée (il porte la marque).
-    expect(spawnSync(process.execPath, [cli, 'compile', 'jeu.humalis', '--cible', 'godot', '--sortie', 'sortie'], { cwd: dossier, encoding: 'utf8' }).status).toBe(0);
+    expect(spawnSync(process.execPath, [cli, 'compile', 'jeu.humalis', '--cible', 'godot', '--sortie', 'sortie', '--sans-importer'], { cwd: dossier, encoding: 'utf8' }).status).toBe(0);
+  });
+
+  it.skipIf(!existsSync(cli))('refuse un identifiant ou une équipe mal formés, sans rien écrire', () => {
+    const dossier = mkdtempSync(join(racine, 'reglages-'));
+    writeFileSync(join(dossier, 'jeu.humalis'), VIDE_3D);
+    const identifiant = spawnSync(process.execPath, [cli, 'compile', 'jeu.humalis', '--cible', 'godot', '--sortie', 'sortie', '--identifiant', 'jeu'], { cwd: dossier, encoding: 'utf8' });
+    expect(identifiant.status).toBe(2);
+    expect(identifiant.stderr).toContain('--identifiant org.exemple.jeu');
+    const equipe = spawnSync(process.execPath, [cli, 'compile', 'jeu.humalis', '--cible', 'godot', '--sortie', 'sortie', '--equipe', 'abc'], { cwd: dossier, encoding: 'utf8' });
+    expect(equipe.status).toBe(2);
+    expect(equipe.stderr).toContain('--equipe ABCDE12345');
+    expect(existsSync(join(dossier, 'sortie'))).toBe(false);
   });
 
   it.skipIf(!existsSync(cli))('refuse un fichier sans scène : rien n’est écrit, la ligne et les autres cibles sont dites', () => {

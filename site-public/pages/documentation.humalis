@@ -48,7 +48,8 @@ page "documentation" a l'adresse "/documentation" :
             lien "39. Les bus et les pilotes" en anglais "39. Buses and drivers" vers "documentation_39"
             lien "40. Une carte connectée" en anglais "40. A connected board" vers "documentation_40"
             lien "41. Les robots : ROS 2" en anglais "41. Robots: ROS 2" vers "documentation_41"
-            lien "Les mots-clés de Humalis en anglais" en anglais "French keywords at a glance" vers "documentation_42"
+            lien "42. Les jeux dans Godot" en anglais "42. Games in Godot" vers "documentation_42"
+            lien "Les mots-clés de Humalis en anglais" en anglais "French keywords at a glance" vers "documentation_43"
         bloc avec style "doc-contenu" :
             sous page
 
@@ -97,7 +98,8 @@ page "documentation_sommaire" dans "documentation" adresse "/documentation" :
         lien "Les bus et les pilotes" en anglais "Buses and drivers" vers "documentation_39"
         lien "Une carte connectée" en anglais "A connected board" vers "documentation_40"
         lien "Les robots : ROS 2" en anglais "Robots: ROS 2" vers "documentation_41"
-        lien "Les mots-clés de Humalis en anglais" en anglais "French keywords at a glance" vers "documentation_42"
+        lien "Les jeux dans Godot" en anglais "Games in Godot" vers "documentation_42"
+        lien "Les mots-clés de Humalis en anglais" en anglais "French keywords at a glance" vers "documentation_43"
 
 page "documentation_1" dans "documentation" adresse "/documentation/installer-et-creer-un-projet" :
     apercu :
@@ -136,7 +138,7 @@ page "documentation_1" dans "documentation" adresse "/documentation/installer-et
         texte "When you like the site, compile it to the target you want:"
         code terminal :
             humalis compile my-project.humalis --cible web --sortie my-project-web
-        texte "The targets (`--cible`) are `web` (with `--statique`: a static site in HTML, CSS and JavaScript, with no build), `apple`, `android`, `windows`, `linux`, `serveur` (server), `programme` (a command-line program; with `--natif`, in machine code; with `--wasm`, in WebAssembly), `carte` (an electronic board), `ros2` and `godot` (a game as a Godot 4.6 project); `--sortie` is the output folder. The README explains how to run each generated project."
+        texte "The targets (`--cible`) are `web` (with `--statique`: a static site in HTML, CSS and JavaScript, with no build), `apple`, `android`, `windows`, `linux`, `serveur` (server), `programme` (a command-line program; with `--natif`, in machine code; with `--wasm`, in WebAssembly), `carte` (an electronic board), `ros2` and `godot` (a game as a Godot 4.6 project, see part 42); `--sortie` is the output folder. The README explains how to run each generated project."
     sinon :
         texte "Il faut Node.js 24 ou plus récent."
         code terminal :
@@ -169,7 +171,7 @@ page "documentation_1" dans "documentation" adresse "/documentation/installer-et
         texte "Quand le site te plaît, compile-le vers la cible voulue :"
         code terminal :
             humalis compile mon-projet.humalis --cible web --sortie mon-projet-web
-        texte "Les cibles sont `web` (avec `--statique` : un site en HTML, CSS et JavaScript, sans construction), `apple`, `android`, `windows`, `linux`, `serveur`, `programme` (un programme en ligne de commande, voir la partie 32 ; avec `--natif`, en code machine ; avec `--wasm`, en WebAssembly), `carte`, `ros2` et `godot` (un jeu en projet Godot 4.6). Le README explique comment lancer chaque projet produit."
+        texte "Les cibles sont `web` (avec `--statique` : un site en HTML, CSS et JavaScript, sans construction), `apple`, `android`, `windows`, `linux`, `serveur`, `programme` (un programme en ligne de commande, voir la partie 32 ; avec `--natif`, en code machine ; avec `--wasm`, en WebAssembly), `carte`, `ros2` et `godot` (un jeu en projet Godot 4.6, voir la partie 42). Le README explique comment lancer chaque projet produit."
     ligne avec style "doc-suite" :
         lien "2. Les règles d'écriture →" en anglais "2. Writing rules →" vers "documentation_2"
 
@@ -8197,7 +8199,67 @@ page "documentation_24" dans "documentation" adresse "/documentation/donnees-d-u
                     ORDER BY chiffre DESC
                 afficher gros
         texte "A single reading query (`SELECT`, `WITH` or `FROM`): no `INSTALL`, no `ATTACH`, no second query. A value between quotes (`'{ville}'`) is refused, since it would be pasted into the text. SQL needs DuckDB."
-        texte "Text is sorted in French order, and a sort keeps the previous order for equal values. Tables are read in a program for now: `--cible programme` and `humalis lancer` (DuckDB if it is installed, otherwise the calculation in memory; `HUMALIS_DONNEES=repli` forces the latter), and `--cible programme --natif`, linked to DuckDB's C library (`make DUCKDB_C=/folder/of/duckdb`). The other targets refuse them, with their line. `HUMALIS_DONNEES_TRACE=1` shows each query sent to DuckDB, and how long it took."
+        texte "Text is sorted in French order, and a sort keeps the previous order for equal values. Tables are read in a program: `--cible programme` and `humalis lancer` (DuckDB if it is installed, otherwise the calculation in memory; `HUMALIS_DONNEES=repli` forces the latter), and `--cible programme --natif`, linked to DuckDB's C library (`make DUCKDB_C=/folder/of/duckdb`); in web, desktop, Apple, Android and Windows pages, and in server tasks and actions (below). The static site refuses them for now, with their line. `HUMALIS_DONNEES_TRACE=1` shows each query sent to DuckDB, and how long it took."
+        soustitre "A table in a page"
+        texte "A page reads a table the way a program does, and shows it with `tableau … par`: a real table, its columns as headings, 50 rows at a time, then a \"Voir plus\" (see more) button. A page calculation that reads a table is computed on the side, without blocking the page: `est en chargement` is true while it runs, `erreur de` says what went wrong, as for a request."
+        code humalis :
+            type vente :
+                region : texte
+                quantite : nombre entier
+                prix : decimal
+
+            page "analyse" :
+                titre "Les ventes"
+                calcul ventes (tableau de vente) = lire tableau "ventes.csv"
+                calcul bilan = resume de ventes :
+                    calcul chiffre = somme de prix
+                    calcul combien = nombre de ventes
+                    regroupe par region
+                si bilan est en chargement :
+                    texte "Calcul en cours…"
+                si bilan est en erreur :
+                    texte erreur de bilan
+                texte "Total : {somme de ventes.prix}"
+                tableau bilan par 50
+        liste :
+            texte "`lire tableau "ventes.csv"` reads a file placed next to the Humalis file: compilation copies it into the site, and the page downloads it once. A path that leaves the folder is refused."
+            texte "`lire tableau choisi` reads the file the person chose (`fichier "…" dans choisi`), on their device: it is never sent anywhere. Its columns come from the written type: `calcul ventes (tableau de vente) = lire tableau choisi`. Until something is chosen, the table has nothing to show, with no error."
+            texte "An SQL query too: `calcul gros (tableau de bilan) = requete sql :`."
+            texte "A chart is drawn from a table as from a list of records: `graphique en barres bilan avec etiquette region et valeur chiffre et description "…"`."
+            texte "The calculation happens in the page, with the same results as the program: through DuckDB-WASM when the site hosts its extensions (below), otherwise in memory (CSV, JSON, lists; Parquet and `requete sql` need DuckDB)."
+            texte "With `hors ligne` in the `site` block, the data and DuckDB are kept on the device on the first visit: the page then opens without a network."
+        texte "{accent "DuckDB-WASM, hosted by the site."} Compilation adds it to the project (`@duckdb/duckdb-wasm`) when pages read tables and it is given its three extensions, `icu` (French order), `parquet` and `json`, in the `HUMALIS_DUCKDB_EXTENSIONS` folder (the files `icu.duckdb_extension.wasm`, `parquet.duckdb_extension.wasm` and `json.duckdb_extension.wasm` of DuckDB-WASM v1.5.4, `wasm_eh` build). The site serves them itself, under `humalis/duckdb/`: the page makes no request outside the site, neither to a CDN nor to DuckDB's extension repository, whose automatic installation is turned off. The desktop application receives the same files."
+        texte "{accent "On iPhone, iPad, Mac, Android and Windows"}, the same phrases give the same results, computed in memory by the application (in Swift, Kotlin or C#), off the screen's thread: the page stays smooth during the calculation. A file read by a page is bundled with the application; a chosen file is read on the device. Parquet and `requete sql` need DuckDB, which these applications do not embed: the page says so, with the line."
+        soustitre "A table in the server"
+        texte "A scheduled task or a server action reads a table the way a program does: to import a file into the data, or to compute a summary."
+        code humalis :
+            serveur "boutique" :
+                donnee vente :
+                    region : texte
+                    prix : nombre
+                donnee bilan :
+                    total : nombre
+                    chers : nombre
+                route "ventes" :
+                    tout le monde peut lire vente
+                    seul admin peut creer vente
+                route "bilans" :
+                    tout le monde peut lire bilan
+                    seul admin peut creer bilan
+                    seul admin peut faire "importer" sur bilan avec seuil : nombre :
+                        calcul ventes = lire tableau "imports/sales.csv"
+                        pour chaque l dans ventes dont prix est superieur a seuil :
+                            creer vente avec region = l.region et prix = l.prix
+                        changer bilan.total par somme de ventes.prix
+                        changer bilan.chers par nombre de (ventes dont prix est superieur a seuil)
+                tous les jours a 4 h :
+                    calcul combien = nombre de (lire tableau "imports/sales.csv")
+                    creer bilan avec total = combien et chers = 0
+        liste :
+            texte "The path is written as is, relative to the project: never a received value, an absolute path or \"..\". Compilation copies the file into the produced server's `donnees-tableaux/` folder, the only place where it reads its tables (`HUMALIS_DOSSIER_TABLEAUX` changes it); a file placed there later is read the same way."
+            texte "The calculation does not block the server. DuckDB is installed with it when it can be (an optional dependency), closed before any query: no extension, no network, no file outside the folder, settings locked; its memory and threads are set with `HUMALIS_DUCKDB_MEMOIRE` and `HUMALIS_DUCKDB_FILS`. Without it, the calculation is done in memory."
+            texte "A value received by the action (`seuil`) or a field of its record (`bilan.seuil`) is read in the table; a named table (`calcul ventes = …`) is read again by those that use it."
+            texte "`humalis lancer` does not compute server tables yet: it says so; compile with `--cible serveur`."
     sinon :
         texte "Un tableau CSV ou un fichier JSON peut servir de données, lues à la compilation :"
         code humalis :
@@ -8333,7 +8395,67 @@ page "documentation_24" dans "documentation" adresse "/documentation/donnees-d-u
                     ORDER BY chiffre DESC
                 afficher gros
         texte "Une seule requête de lecture (`SELECT`, `WITH` ou `FROM`) : ni `INSTALL`, ni `ATTACH`, ni deux requêtes. Une valeur entre apostrophes (`'{ville}'`) est refusée, puisqu'elle serait collée dans le texte. Le SQL demande DuckDB."
-        texte "Les textes se trient dans l'ordre français, et un tri à égalité garde l'ordre d'avant. Les tableaux se lisent pour l'instant dans un programme : `--cible programme` et `humalis lancer` (DuckDB s'il est installé, sinon le calcul en mémoire ; `HUMALIS_DONNEES=repli` force ce dernier), et `--cible programme --natif`, lié à la bibliothèque C de DuckDB (`make DUCKDB_C=/dossier/de/duckdb`). Les autres cibles les refusent, avec leur ligne. `HUMALIS_DONNEES_TRACE=1` montre chaque requête envoyée à DuckDB, et sa durée."
+        texte "Les textes se trient dans l'ordre français, et un tri à égalité garde l'ordre d'avant. Les tableaux se lisent dans un programme : `--cible programme` et `humalis lancer` (DuckDB s'il est installé, sinon le calcul en mémoire ; `HUMALIS_DONNEES=repli` force ce dernier), et `--cible programme --natif`, lié à la bibliothèque C de DuckDB (`make DUCKDB_C=/dossier/de/duckdb`) ; dans les pages web, de bureau, Apple, Android et Windows, et dans les tâches et les actions du serveur (ci-dessous). Le site statique les refuse pour l'instant, avec leur ligne. `HUMALIS_DONNEES_TRACE=1` montre chaque requête envoyée à DuckDB, et sa durée."
+        soustitre "Un tableau dans une page"
+        texte "Une page lit un tableau comme un programme, et le montre avec `tableau … par` : un vrai tableau, ses colonnes en titres, 50 lignes à la fois, puis un bouton « Voir plus ». Un calcul de page qui lit un tableau se calcule à part, sans bloquer la page : `est en chargement` est vrai le temps du calcul, `erreur de` dit ce qui a échoué, comme pour une requête."
+        code humalis :
+            type vente :
+                region : texte
+                quantite : nombre entier
+                prix : decimal
+
+            page "analyse" :
+                titre "Les ventes"
+                calcul ventes (tableau de vente) = lire tableau "ventes.csv"
+                calcul bilan = resume de ventes :
+                    calcul chiffre = somme de prix
+                    calcul combien = nombre de ventes
+                    regroupe par region
+                si bilan est en chargement :
+                    texte "Calcul en cours…"
+                si bilan est en erreur :
+                    texte erreur de bilan
+                texte "Total : {somme de ventes.prix}"
+                tableau bilan par 50
+        liste :
+            texte "`lire tableau "ventes.csv"` lit un fichier placé à côté du fichier Humalis : la compilation le recopie dans le site, la page le télécharge une fois. Un chemin qui sort du dossier est refusé."
+            texte "`lire tableau choisi` lit le fichier que la personne a choisi (`fichier "…" dans choisi`), sur son appareil : il n'est jamais envoyé. Ses colonnes viennent du type écrit : `calcul ventes (tableau de vente) = lire tableau choisi`. Tant que rien n'est choisi, le tableau n'a rien à montrer, sans erreur."
+            texte "Une requête SQL aussi : `calcul gros (tableau de bilan) = requete sql :`."
+            texte "Un graphique se dessine à partir d'un tableau comme d'une liste de fiches : `graphique en barres bilan avec etiquette region et valeur chiffre et description "…"`."
+            texte "Le calcul se fait dans la page, avec les mêmes résultats que le programme : par DuckDB-WASM quand le site héberge ses extensions (ci-dessous), sinon en mémoire (CSV, JSON, listes ; Parquet et `requete sql` demandent DuckDB)."
+            texte "Avec `hors ligne` dans le bloc `site`, les données et DuckDB sont gardés sur l'appareil à la première visite : la page s'ouvre ensuite sans réseau."
+        texte "{accent "DuckDB-WASM, hébergé par le site."} La compilation l'ajoute au projet (`@duckdb/duckdb-wasm`) quand les pages lisent des tableaux et qu'on lui donne ses trois extensions, `icu` (l'ordre français), `parquet` et `json`, dans le dossier `HUMALIS_DUCKDB_EXTENSIONS` (les fichiers `icu.duckdb_extension.wasm`, `parquet.duckdb_extension.wasm` et `json.duckdb_extension.wasm` de DuckDB-WASM v1.5.4, version `wasm_eh`). Le site les sert lui-même, sous `humalis/duckdb/` : la page ne fait aucune requête hors du site, ni vers un CDN ni vers le dépôt d'extensions de DuckDB, dont l'installation automatique est coupée. L'application de bureau reçoit les mêmes fichiers."
+        texte "{accent "Sur iPhone, iPad, Mac, Android et Windows"}, les mêmes phrases donnent les mêmes résultats, calculés en mémoire par l'application (en Swift, en Kotlin ou en C#), hors du fil de l'écran : la page reste fluide pendant le calcul. Un fichier lu par une page est joint à l'application ; un fichier choisi est lu sur l'appareil. Parquet et `requete sql` demandent DuckDB, qui n'est pas embarqué dans ces applications : la page le dit, avec la ligne."
+        soustitre "Un tableau dans le serveur"
+        texte "Une tâche planifiée ou une action du serveur lit un tableau comme un programme : pour importer un fichier dans les données, ou calculer un bilan."
+        code humalis :
+            serveur "boutique" :
+                donnee vente :
+                    region : texte
+                    prix : nombre
+                donnee bilan :
+                    total : nombre
+                    chers : nombre
+                route "ventes" :
+                    tout le monde peut lire vente
+                    seul admin peut creer vente
+                route "bilans" :
+                    tout le monde peut lire bilan
+                    seul admin peut creer bilan
+                    seul admin peut faire "importer" sur bilan avec seuil : nombre :
+                        calcul ventes = lire tableau "imports/ventes.csv"
+                        pour chaque l dans ventes dont prix est superieur a seuil :
+                            creer vente avec region = l.region et prix = l.prix
+                        changer bilan.total par somme de ventes.prix
+                        changer bilan.chers par nombre de (ventes dont prix est superieur a seuil)
+                tous les jours a 4 h :
+                    calcul combien = nombre de (lire tableau "imports/ventes.csv")
+                    creer bilan avec total = combien et chers = 0
+        liste :
+            texte "Le chemin s'écrit tel quel, relatif au projet : jamais une valeur reçue, ni un chemin absolu, ni « .. ». La compilation recopie le fichier dans le dossier `donnees-tableaux/` du serveur produit, le seul où il lit ses tableaux (`HUMALIS_DOSSIER_TABLEAUX` le change) ; un fichier déposé là plus tard se lit de même."
+            texte "Le calcul ne bloque pas le serveur. DuckDB s'installe avec lui quand il le peut (dépendance facultative), fermé avant toute requête : ni extension, ni réseau, ni fichier hors du dossier, réglages verrouillés ; sa mémoire et ses fils se règlent par `HUMALIS_DUCKDB_MEMOIRE` et `HUMALIS_DUCKDB_FILS`. Sans lui, le calcul se fait en mémoire."
+            texte "Une valeur reçue par l'action (`seuil`) ou un champ de sa fiche (`bilan.seuil`) se lit dans le tableau ; un tableau nommé (`calcul ventes = …`) se relit par ceux qui le citent."
+            texte "`humalis lancer` ne calcule pas encore les tableaux du serveur : il le dit ; compilez avec `--cible serveur`."
     ligne avec style "doc-suite" :
         lien "← 23. Utiliser une API qui existe déjà" en anglais "← 23. Using an existing API" vers "documentation_23"
         lien "25. Choisir et envoyer un fichier →" en anglais "25. Choosing and uploading a file →" vers "documentation_25"
@@ -9980,29 +10102,30 @@ page "documentation_33" dans "documentation" adresse "/documentation/ce-que-chaq
     titre "33. Ce que chaque cible sait faire" en anglais "33. What each target can do"
     si langue est anglais :
         texte "The same file produces every target. When a construct does not exist on a target, the compiler says so clearly instead of producing something wrong."
-        tableau "web, web --statique, linux, apple, android, windows" :
-            colonnes " ", "web", "web --statique", "linux", "apple", "android", "windows"
-            rangee "Pages, elements, styles, theme", "yes", "yes", "yes", "yes", "yes", "yes"
-            rangee "Your own CSS", "yes", "yes", "yes", "partly (single-class rules; the rest is listed); to the point in a `dessinee pour` page, `@media` and dark mode included", "partly (single-class rules; the rest is listed)", "partly (single-class rules; the rest is listed)"
-            rangee "Requests to a server", "yes", "yes", "yes", "yes", "yes", "yes"
-            rangee "`memorisee`", "yes", "yes", "yes", "yes", "yes", "yes"
-            rangee "`memorisee en secret`", "no", "no", "yes", "yes (Keychain)", "yes (Keystore)", "yes (encrypted by Windows)"
-            rangee "`essayer`", "yes", "no", "yes", "yes", "yes", "yes"
-            rangee "Keyboard shortcuts", "yes", "yes", "yes", "yes", "yes (keyboard attached)", "yes"
-            rangee "Hand-written native view", "no", "no", "no", "yes (Swift, `sur apple`)", "yes (Kotlin, `sur android`)", "yes (C#, `sur windows`)"
-            rangee "JavaScript modules (`utiliser module`)", "yes", "no", "yes", "no", "no", "no"
-            rangee "The Humalis engine", "yes", "no", "yes", "no", "no", "no"
-            rangee "Charts, maps, audio, video, files", "yes", "yes", "yes", "yes", "yes", "yes"
-            rangee "Several languages", "yes", "yes", "yes", "yes", "yes", "yes"
-            rangee "Photo, scanner, Face ID, vibration, signature, offline", "yes (vibration: Android)", "no", "no", "yes", "yes", "no"
-            rangee "`en arriere plan`", "no", "no", "no", "yes", "yes", "yes (scheduled task)"
-            rangee "Sitemap, share preview", "yes", "yes", "no", "no", "no", "no"
-            rangee "Games: scene, `a chaque image`, keys, gamepad, sounds", "yes", "no", "yes", "yes", "yes", "yes"
-            rangee "Games, level 2: camera, Tiled tiles, animation, particles, `deplacer`, `rebondir`, fingers, vibration", "yes", "no", "yes", "yes", "yes", "yes"
-            rangee "Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound)", "yes", "no", "yes", "yes", "yes", "yes"
-            rangee "Games, level 4: physics (Jolt: mass, bounce, gravity, vehicle, character, ray, camera that does not go through walls)", "yes", "no", "yes", "yes", "yes", "yes"
-            rangee "Graphics card", "yes (WebGPU, else the processor)", "no", "yes (WebGPU, else the processor)", "yes (Metal)", "yes (OpenGL ES 3.1, else the processor)", "yes (on the processor)"
-        texte "The server (`--cible serveur`) is generated separately, from the `serveur` block."
+        tableau "web, web --statique, linux, apple, android, windows, godot" :
+            colonnes " ", "web", "web --statique", "linux", "apple", "android", "windows", "godot"
+            rangee "Pages, elements, styles, theme", "yes", "yes", "yes", "yes", "yes", "yes", "games only: the scene's page, in the interface"
+            rangee "Your own CSS", "yes", "yes", "yes", "partly (single-class rules; the rest is listed); to the point in a `dessinee pour` page, `@media` and dark mode included", "partly (single-class rules; the rest is listed)", "partly (single-class rules; the rest is listed)", "no"
+            rangee "Requests to a server", "yes", "yes", "yes", "yes", "yes", "yes", "no (multiplayer rooms: yes)"
+            rangee "`memorisee`", "yes", "yes", "yes", "yes", "yes", "yes", "yes"
+            rangee "`memorisee en secret`", "no", "no", "yes", "yes (Keychain)", "yes (Keystore)", "yes (encrypted by Windows)", "no"
+            rangee "`essayer`", "yes", "no", "yes", "yes", "yes", "yes", "yes"
+            rangee "Keyboard shortcuts", "yes", "yes", "yes", "yes", "yes (keyboard attached)", "yes", "no"
+            rangee "Hand-written native view", "no", "no", "no", "yes (Swift, `sur apple`)", "yes (Kotlin, `sur android`)", "yes (C#, `sur windows`)", "no"
+            rangee "JavaScript modules (`utiliser module`)", "yes", "no", "yes", "no", "no", "no", "no"
+            rangee "The Humalis engine", "yes", "no", "yes", "no", "no", "no", "no (Godot draws)"
+            rangee "Charts, maps, audio, video, files", "yes", "yes", "yes", "yes", "yes", "yes", "no"
+            rangee "Data tables in a page (`tableau t par 50`)", "yes (DuckDB-WASM, otherwise in memory)", "no", "yes (likewise)", "yes (in memory, no Parquet or SQL)", "yes (in memory, no Parquet or SQL)", "yes (in memory, no Parquet or SQL)", "no"
+            rangee "Several languages", "yes", "yes", "yes", "yes", "yes", "yes", "first language only"
+            rangee "Photo, scanner, Face ID, vibration, signature, offline", "yes (vibration: Android)", "no", "no", "yes", "yes", "no", "no"
+            rangee "`en arriere plan`", "no", "no", "no", "yes", "yes", "yes (scheduled task)", "no"
+            rangee "Sitemap, share preview", "yes", "yes", "no", "no", "no", "no", "no"
+            rangee "Games: scene, `a chaque image`, keys, gamepad, sounds", "yes", "no", "yes", "yes", "yes", "yes", "yes"
+            rangee "Games, level 2: camera, Tiled tiles, animation, particles, `deplacer`, `rebondir`, fingers, vibration", "yes", "no", "yes", "yes", "yes", "yes", "yes (gamepad vibration)"
+            rangee "Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound)", "yes", "no", "yes", "yes", "yes", "yes", "yes"
+            rangee "Games, level 4: physics (Jolt: mass, bounce, gravity, vehicle, character, ray, camera that does not go through walls)", "yes", "no", "yes", "yes", "yes", "yes", "yes"
+            rangee "Graphics card", "yes (WebGPU, else the processor)", "no", "yes (WebGPU, else the processor)", "yes (Metal)", "yes (OpenGL ES 3.1, else the processor)", "yes (on the processor)", "no"
+        texte "The server (`--cible serveur`) is generated separately, from the `serveur` block. The `godot` target produces a game for Godot: see part 42."
         soustitre "The Android application"
         texte "`--cible android` writes readable Kotlin: each page is a Compose function, its variables are state, and its events are functions that wait for the server without blocking the screen. Navigation goes through Navigation Compose, and Android's back button returns to the previous page. The icons are the same as on the web."
         code terminal :
@@ -10088,29 +10211,30 @@ page "documentation_33" dans "documentation" adresse "/documentation/ce-que-chaq
         texte "Data removed from the server stays in the HTML until the next build: rebuild the site after an important deletion."
     sinon :
         texte "Le même fichier donne toutes les cibles. Quand une construction n'existe pas sur une cible, le compilateur le dit clairement au lieu de produire quelque chose de faux."
-        tableau "web, web --statique, linux, apple, android, windows" :
-            colonnes " ", "web", "web --statique", "linux", "apple", "android", "windows"
-            rangee "Pages, éléments, styles, thème", "oui", "oui", "oui", "oui", "oui", "oui"
-            rangee "Ton propre CSS", "oui", "oui", "oui", "en partie (règles d'une classe ; le reste est listé) ; au point près dans une page `dessinee pour`, `@media` et mode sombre compris", "en partie (règles d'une classe ; le reste est listé)", "en partie (règles d'une classe ; le reste est listé)"
-            rangee "Requêtes vers un serveur", "oui", "oui", "oui", "oui", "oui", "oui"
-            rangee "`memorisee`", "oui", "oui", "oui", "oui", "oui", "oui"
-            rangee "`memorisee en secret`", "non", "non", "oui", "oui (Keychain)", "oui (Keystore)", "oui (chiffré par Windows)"
-            rangee "`essayer`", "oui", "non", "oui", "oui", "oui", "oui"
-            rangee "Raccourcis clavier", "oui", "oui", "oui", "oui", "oui (clavier branché)", "oui"
-            rangee "Vue native écrite à la main", "non", "non", "non", "oui (Swift, `sur apple`)", "oui (Kotlin, `sur android`)", "oui (C#, `sur windows`)"
-            rangee "Modules JavaScript (`utiliser module`)", "oui", "non", "oui", "non", "non", "non"
-            rangee "Le moteur Humalis", "oui", "non", "oui", "non", "non", "non"
-            rangee "Graphiques, cartes, audio, vidéo, fichiers", "oui", "oui", "oui", "oui", "oui", "oui"
-            rangee "Plusieurs langues", "oui", "oui", "oui", "oui", "oui", "oui"
-            rangee "Photo, scanner, Face ID, vibration, signature, hors ligne", "oui (vibration : Android)", "non", "non", "oui", "oui", "non"
-            rangee "`en arriere plan`", "non", "non", "non", "oui", "oui", "oui (tâche planifiée)"
-            rangee "Plan du site, aperçu de partage", "oui", "oui", "non", "non", "non", "non"
-            rangee "Jeux : scène, `a chaque image`, touches, manette, sons", "oui", "non", "oui", "oui", "oui", "oui"
-            rangee "Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration", "oui", "non", "oui", "oui", "oui", "oui"
-            rangee "Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé)", "oui", "non", "oui", "oui", "oui", "oui"
-            rangee "Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs)", "oui", "non", "oui", "oui", "oui", "oui"
-            rangee "Carte graphique", "oui (WebGPU, sinon le processeur)", "non", "oui (WebGPU, sinon le processeur)", "oui (Metal)", "oui (OpenGL ES 3.1, sinon le processeur)", "oui (sur le processeur)"
-        texte "Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`."
+        tableau "web, web --statique, linux, apple, android, windows, godot" :
+            colonnes " ", "web", "web --statique", "linux", "apple", "android", "windows", "godot"
+            rangee "Pages, éléments, styles, thème", "oui", "oui", "oui", "oui", "oui", "oui", "jeux seulement : la page de la scène, dans l'interface"
+            rangee "Ton propre CSS", "oui", "oui", "oui", "en partie (règles d'une classe ; le reste est listé) ; au point près dans une page `dessinee pour`, `@media` et mode sombre compris", "en partie (règles d'une classe ; le reste est listé)", "en partie (règles d'une classe ; le reste est listé)", "non"
+            rangee "Requêtes vers un serveur", "oui", "oui", "oui", "oui", "oui", "oui", "non (les salons du multijoueur : oui)"
+            rangee "`memorisee`", "oui", "oui", "oui", "oui", "oui", "oui", "oui"
+            rangee "`memorisee en secret`", "non", "non", "oui", "oui (Keychain)", "oui (Keystore)", "oui (chiffré par Windows)", "non"
+            rangee "`essayer`", "oui", "non", "oui", "oui", "oui", "oui", "oui"
+            rangee "Raccourcis clavier", "oui", "oui", "oui", "oui", "oui (clavier branché)", "oui", "non"
+            rangee "Vue native écrite à la main", "non", "non", "non", "oui (Swift, `sur apple`)", "oui (Kotlin, `sur android`)", "oui (C#, `sur windows`)", "non"
+            rangee "Modules JavaScript (`utiliser module`)", "oui", "non", "oui", "non", "non", "non", "non"
+            rangee "Le moteur Humalis", "oui", "non", "oui", "non", "non", "non", "non (Godot dessine)"
+            rangee "Graphiques, cartes, audio, vidéo, fichiers", "oui", "oui", "oui", "oui", "oui", "oui", "non"
+            rangee "Tableaux de données dans une page (`tableau t par 50`)", "oui (DuckDB-WASM, sinon en mémoire)", "non", "oui (de même)", "oui (en mémoire, sans Parquet ni SQL)", "oui (en mémoire, sans Parquet ni SQL)", "oui (en mémoire, sans Parquet ni SQL)", "non"
+            rangee "Plusieurs langues", "oui", "oui", "oui", "oui", "oui", "oui", "la première langue seulement"
+            rangee "Photo, scanner, Face ID, vibration, signature, hors ligne", "oui (vibration : Android)", "non", "non", "oui", "oui", "non", "non"
+            rangee "`en arriere plan`", "non", "non", "non", "oui", "oui", "oui (tâche planifiée)", "non"
+            rangee "Plan du site, aperçu de partage", "oui", "oui", "non", "non", "non", "non", "non"
+            rangee "Jeux : scène, `a chaque image`, touches, manette, sons", "oui", "non", "oui", "oui", "oui", "oui", "oui"
+            rangee "Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration", "oui", "non", "oui", "oui", "oui", "oui", "oui (vibration de la manette)"
+            rangee "Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé)", "oui", "non", "oui", "oui", "oui", "oui", "oui"
+            rangee "Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs)", "oui", "non", "oui", "oui", "oui", "oui", "oui"
+            rangee "Carte graphique", "oui (WebGPU, sinon le processeur)", "non", "oui (WebGPU, sinon le processeur)", "oui (Metal)", "oui (OpenGL ES 3.1, sinon le processeur)", "oui (sur le processeur)", "non"
+        texte "Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`. La cible `godot` produit un jeu pour Godot : voir la partie 42."
         soustitre "L'application Android"
         texte "`--cible android` écrit du Kotlin lisible : chaque page est une fonction Compose, ses variables sont des états, ses événements des fonctions qui attendent le serveur sans bloquer l'écran. La navigation passe par Navigation Compose, et le bouton retour d'Android revient à la page d'avant. Les icônes sont celles du web."
         code terminal :
@@ -11454,9 +11578,159 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
         texte "Le journal montre chaque publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), chaque état et chaque réponse. L'exemple complet est `exemples/robotique/` : la base mobile (ESP32-S3 : moteurs, codeurs, commande des roues à 100 Hz, odométrie, pare-chocs, batterie) et le cerveau (Raspberry Pi : il lit le laser et décide de la consigne). Toute la décision du cerveau tient dans deux fonctions aux unités écrites, `avancer` et `tourner` : un modèle pourra un jour y prendre la place des règles, sans rien changer au nœud ni à la supervision."
     ligne avec style "doc-suite" :
         lien "← 40. Une carte connectée" en anglais "← 40. A connected board" vers "documentation_40"
-        lien "Les mots-clés de Humalis en anglais →" en anglais "French keywords at a glance →" vers "documentation_42"
+        lien "42. Les jeux dans Godot →" en anglais "42. Games in Godot →" vers "documentation_42"
 
-page "documentation_42" dans "documentation" adresse "/documentation/mots-cles-de-humalis-en-anglais" :
+page "documentation_42" dans "documentation" adresse "/documentation/jeux-dans-godot" :
+    apercu :
+        description "Un jeu écrit en Humalis se compile aussi en projet Godot : --cible godot écrit un projet Godot 4.6 complet (une scène en texte, des scripts GDScript, la…" en anglais "A game written in Humalis also compiles to a Godot project: --cible godot writes a complete Godot 4.6 project (a text scene, GDScript scripts, Jolt physics)…"
+    titre "42. Les jeux dans Godot" en anglais "42. Games in Godot"
+    si langue est anglais :
+        texte "A game written in Humalis also compiles to a {accent "Godot project"}: `--cible godot` writes a complete Godot 4.6 project (a text scene, GDScript scripts, Jolt physics) that opens in the Godot editor, can be edited there, runs there and exports to every Godot platform. The same file still gives the web game and the apps: Godot is one more target, which you choose or not."
+        code humalis :
+            page "garden" :
+                variable x = 40
+                variable flowers = 0
+                titre "The garden"
+                texte "Flowers: {flowers}"
+                scene "garden" de 640 par 360 avec description "A bee above a meadow" et fond "#cdeac0" :
+                    rectangle a 0, 300 de 640 par 60 avec couleur vert
+                    cercle a x, 120 de rayon 14 avec couleur jaune
+                a chaque image :
+                    si la touche "droite" est enfoncee :
+                        changer x par x + 200 * ecart
+                    si la touche "gauche" est enfoncee :
+                        changer x par x - 200 * ecart
+                quand l'utilisateur touche "garden" :
+                    changer flowers par flowers + 1
+        code terminal :
+            humalis compile garden.humalis --cible godot --sortie garden-godot
+            godot --path garden-godot
+        liste :
+            texte "{accent "Godot 4.6 or newer"} (free, MIT license). The target is tried on Godot 4.6 and 4.7."
+            texte "When Godot is installed, the command has it {accent "import"} the game's images, sounds and models right away: the project runs without going through the editor. It looks in `HUMALIS_GODOT`, `GODOT`, the `PATH`, then `/Applications/Godot.app`; `--sans-importer` skips this step."
+            texte "`--serveur https://…` gives the server of the multiplayer rooms; `--identifiant org.example.game` the game's store identifier; `--equipe ABCDE12345` the Apple Developer team, which the iOS export needs."
+            texte "The target is for games only: a file without a scene is refused, with the target to use instead (`web`, `apple`, `android`, `windows`)."
+        texte "{accent "What the project contains."}"
+        tableau "File, Role" :
+            colonnes "File", "Role"
+            rangee "`project.godot`", "the project settings: the window at the scene's size, 60 steps per second, Jolt physics"
+            rangee "`principale.tscn`", "the scene, as text; shapes written out in full are already in it: you see and move them in the editor"
+            rangee "`jeu.gd`", "the root script, in readable GDScript: the page's variables, `a chaque image`, the events, the drawing"
+            rangee "`humalis*.gd`", "the Humalis engine in GDScript: the same rules as on the other targets"
+            rangee "`export_presets.cfg`", "one export preset per platform (Project > Export)"
+            rangee "`publier.sh`, `publier.ps1`", "exporting from the command line"
+            rangee "`images/`, `sons/`, `modeles/`, `decors/`", "the game's files, copied as they are"
+        texte "{accent "What Godot shows."} 2D games (shapes, camera, tiles, particles, animations, collisions) and 3D games (cameras, primitives, glTF models, materials, lights, shadows, sky, fog), physics (bodies, vehicles, characters, `pousser`, `conduire`, on Jolt like the Humalis engine), sound and 3D sound, navigation, terrains, `.hscene` sets (one Godot scene per set, loaded as the player moves), realistic rendering, water and wind, tasks and channels, saves and achievements (in `user://`), and multiplayer through the rooms of your Humalis server. Math functions give the same result, to the bit, as on the web."
+        texte "{accent "The interface."} `par-dessus la scene` and the page around the scene become `Control` nodes of a `CanvasLayer`: the page sits at the top left, on a translucent light background, over the scene. A game translates these events there: `a chaque image`, keys and gamepad, `quand l'utilisateur touche "…"`, `quand l'utilisateur clique sur "…"`, `survole "…"`, `ecrit dans "…"`, `arrete d'ecrire dans "…"` (after the pause, or on the Enter key), `quand la page se charge` and `quand un evenement "…" arrive` (the room)."
+        code humalis :
+            page "track" :
+                variable message = "Ready?"
+                titre "The track"
+                scene 3d "track" de 800 par 450 avec description "A sunny track and a crate" et fond "ciel" :
+                    camera a 0, 4, 10 regardant 0, 0, 0
+                    plan a 0, 0, 0 de 40 par 40
+                    cube a 0, 0,5, 0 de 1 par 1 par 1
+                    lumiere du soleil venant de 1, -2, -1 avec intensite 3
+                    par-dessus la scene :
+                        texte "{message}" en bas
+                        bouton "Go" en bas a droite
+                champ "Driver"
+                quand l'utilisateur ecrit dans "Driver" :
+                    changer message par "Hello {champ "Driver"}"
+                quand l'utilisateur clique sur "Go" :
+                    changer message par "Off you go, {champ "Driver"}!"
+        texte "{accent "What the compiler says."} What Godot does not translate yet is reported with its line, never silently lost: a warning when the game can do without it (a second scene, another page, a keyboard shortcut, a timer, a swipe gesture, a submitted form, a web view, a map, a video, sun rays in the fog, blending two animations), an error when the game depends on it (computing on the graphics card, `envoyer requete`, XML, archives, `en meme temps`, a sequence that waits)."
+        texte "{accent "Known differences."} Logic, 2D, paths and multiplayer smoothing are identical to the Humalis engine. Physics stays within bounded differences (a vehicle steering at full lock can spin out on Jolt earlier than on the web). Realistic rendering goes through Godot's image pipeline (AgX, glow, contact shadows, exposure): close tones, adjustable in the inspector, not identical to the pixel. In a field, two keystrokes arriving within the same frame (1/60 s) count once."
+        texte "{accent "Exporting and publishing."} `export_presets.cfg` prepares each platform; `publier.sh` exports it from the command line (on Windows: `.\publier.ps1`). You need Godot's {accent "export templates"} (Editor > Manage Export Templates)."
+        code terminal :
+            sh garden-godot/publier.sh macos     # exports/macos/garden.zip: the Mac app, universal
+            sh garden-godot/publier.sh web       # exports/web/index.html
+            sh garden-godot/publier.sh tout      # every platform this machine can build
+        tableau "Platform, File, Good to know" :
+            colonnes "Platform", "File", "Good to know"
+            rangee "`macos`", "`exports/macos/<game>.zip`", "universal (Apple silicon and Intel); `HUMALIS_SIGNATURE` signs with your certificate, the App Store Connect key (`HUMALIS_ASC_CLE`, `HUMALIS_ASC_CLE_ID`, `HUMALIS_ASC_EMETTEUR`) notarizes it"
+            rangee "`windows`", "`exports/windows/<game>.exe`", "a single file, data included"
+            rangee "`linux`", "`exports/linux/<game>.x86_64`", "a single file"
+            rangee "`web`", "`exports/web/index.html`", "no threads: any host serves it, with no special header"
+            rangee "`android`", "`exports/android/<game>.apk`", "the Android SDK and a JDK in Godot's settings; signed with `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `…_USER`, `…_PASSWORD`, otherwise the debug APK"
+            rangee "`ios`", "`exports/ios/<game>.ipa`", "on a Mac with Xcode, the project compiled with `--equipe`"
+        texte "`HUMALIS_VERSION=1.2.0` sets the game's version, `HUMALIS_NUMERO=12` its build number (Android), `HUMALIS_DEBOGAGE=1` a debug build. `GODOT` gives Godot's path if it is not in the `PATH`."
+    sinon :
+        texte "Un jeu écrit en Humalis se compile aussi en {accent "projet Godot"} : `--cible godot` écrit un projet Godot 4.6 complet (une scène en texte, des scripts GDScript, la physique Jolt), qui s'ouvre dans l'éditeur de Godot, s'y retouche, s'y lance et s'exporte vers toutes ses plateformes. Le même fichier donne toujours le jeu web et les applications : Godot est une cible de plus, que tu choisis ou non."
+        code humalis :
+            page "jardin" :
+                variable x = 40
+                variable fleurs = 0
+                titre "Le jardin"
+                texte "Fleurs : {fleurs}"
+                scene "jardin" de 640 par 360 avec description "Une abeille au-dessus d'un pré" et fond "#cdeac0" :
+                    rectangle a 0, 300 de 640 par 60 avec couleur vert
+                    cercle a x, 120 de rayon 14 avec couleur jaune
+                a chaque image :
+                    si la touche "droite" est enfoncee :
+                        changer x par x + 200 * ecart
+                    si la touche "gauche" est enfoncee :
+                        changer x par x - 200 * ecart
+                quand l'utilisateur touche "jardin" :
+                    changer fleurs par fleurs + 1
+        code terminal :
+            humalis compile jardin.humalis --cible godot --sortie jardin-godot
+            godot --path jardin-godot
+        liste :
+            texte "{accent "Godot 4.6 ou plus récent"} (gratuit, licence MIT). La cible est essayée sur Godot 4.6 et 4.7."
+            texte "Quand Godot est installé, la commande lui fait {accent "importer"} tout de suite les images, les sons et les modèles du jeu : le projet se lance sans passer par l'éditeur. Elle le cherche dans `HUMALIS_GODOT`, `GODOT`, le `PATH`, puis `/Applications/Godot.app` ; `--sans-importer` saute cette étape."
+            texte "`--serveur https://…` donne le serveur des salons du multijoueur ; `--identifiant org.exemple.jeu` l'identifiant du jeu dans les magasins ; `--equipe ABCDE12345` l'équipe Apple Developer, que l'exportation iOS demande."
+            texte "La cible est réservée aux jeux : un fichier sans scène est refusé, avec la cible à prendre (`web`, `apple`, `android`, `windows`)."
+        texte "{accent "Ce que contient le projet."}"
+        tableau "Fichier, Rôle" :
+            colonnes "Fichier", "Rôle"
+            rangee "`project.godot`", "le réglage du projet : la fenêtre à la taille de la scène, 60 pas par seconde, la physique Jolt"
+            rangee "`principale.tscn`", "la scène, en texte ; les formes écrites en toutes lettres y sont déjà : on les voit et on les déplace dans l'éditeur"
+            rangee "`jeu.gd`", "le script racine, en GDScript lisible : les variables de la page, « a chaque image », les événements, le dessin"
+            rangee "`humalis*.gd`", "le moteur de Humalis en GDScript : les mêmes règles que sur les autres cibles"
+            rangee "`export_presets.cfg`", "un préréglage d'exportation par plateforme (Projet > Exporter)"
+            rangee "`publier.sh`, `publier.ps1`", "l'exportation en ligne de commande"
+            rangee "`images/`, `sons/`, `modeles/`, `decors/`", "les fichiers du jeu, recopiés tels quels"
+        texte "{accent "Ce que Godot montre."} Les jeux 2D (formes, caméra, tuiles, particules, animations, collisions) et 3D (caméras, primitives, modèles glTF, matériaux, lumières, ombres, ciel, brouillard), la physique (corps, véhicules, personnages, `pousser`, `conduire`, sur Jolt comme le moteur de Humalis), le son et le son 3d, la navigation, les terrains, les décors `.hscene` (une scène Godot par décor, chargée au fil du déplacement), le rendu réaliste, l'eau et le vent, les tâches et les canaux, les parties et les succès (dans `user://`), et le multijoueur par les salons de ton serveur Humalis. Les fonctions mathématiques donnent le même résultat, au bit près, que sur le web."
+        texte "{accent "L'interface."} « par-dessus la scene » et la page autour de la scène deviennent des nœuds `Control` d'un `CanvasLayer` : la page se pose en haut à gauche, sur un fond clair translucide, par-dessus la scène. Un jeu y traduit ces événements : `a chaque image`, les touches et la manette, `quand l'utilisateur touche "…"`, `quand l'utilisateur clique sur "…"`, `survole "…"`, `ecrit dans "…"`, `arrete d'ecrire dans "…"` (après la pause, ou à la touche Entrée), `quand la page se charge` et `quand un evenement "…" arrive` (le salon)."
+        code humalis :
+            page "piste" :
+                variable message = "Prêt ?"
+                titre "La piste"
+                scene 3d "piste" de 800 par 450 avec description "Une piste au soleil et une caisse" et fond "ciel" :
+                    camera a 0, 4, 10 regardant 0, 0, 0
+                    plan a 0, 0, 0 de 40 par 40
+                    cube a 0, 0,5, 0 de 1 par 1 par 1
+                    lumiere du soleil venant de 1, -2, -1 avec intensite 3
+                    par-dessus la scene :
+                        texte "{message}" en bas
+                        bouton "Partir" en bas a droite
+                champ "Pilote"
+                quand l'utilisateur ecrit dans "Pilote" :
+                    changer message par "Bonjour {champ "Pilote"}"
+                quand l'utilisateur clique sur "Partir" :
+                    changer message par "C'est parti, {champ "Pilote"} !"
+        texte "{accent "Ce que la compilation dit."} Ce que Godot ne traduit pas encore est dit avec sa ligne, jamais perdu en silence : un avertissement quand le jeu peut s'en passer (une deuxième scène, une autre page, un raccourci clavier, une minuterie, un geste de glisse, un formulaire soumis, une vue web, une carte, une vidéo, les rayons du soleil dans le brouillard, le mélange de deux animations), une erreur quand le jeu en dépend (le calcul sur la carte graphique, `envoyer requete`, le XML, les archives, `en meme temps`, une suite qui attend)."
+        texte "{accent "Les écarts connus."} La logique, la 2D, les chemins et le lissage du multijoueur sont identiques au moteur de Humalis. La physique reste à des écarts bornés (un véhicule volant à fond peut partir en tête-à-queue sur Jolt plus tôt que sur le web). Le rendu réaliste passe par la chaîne d'image de Godot (AgX, halo, ombre de contact, exposition) : des tons proches, réglables dans l'inspecteur, pas identiques au pixel. Dans un champ, deux frappes arrivées dans la même image (1/60 s) ne comptent qu'une fois."
+        texte "{accent "Exporter et publier."} `export_presets.cfg` prépare chaque plateforme ; `publier.sh` l'exporte en ligne de commande (sous Windows : `.\publier.ps1`). Il faut les {accent "modèles d'exportation"} de Godot (Éditeur > Gérer les modèles d'exportation)."
+        code terminal :
+            sh jardin-godot/publier.sh macos     # exports/macos/jardin.zip : l'application Mac, universelle
+            sh jardin-godot/publier.sh web       # exports/web/index.html
+            sh jardin-godot/publier.sh tout      # toutes les plateformes que cette machine sait faire
+        tableau "Plateforme, Fichier, À savoir" :
+            colonnes "Plateforme", "Fichier", "À savoir"
+            rangee "`macos`", "`exports/macos/<jeu>.zip`", "universel (puce Apple et Intel) ; `HUMALIS_SIGNATURE` signe avec ton certificat, la clé d'App Store Connect (`HUMALIS_ASC_CLE`, `HUMALIS_ASC_CLE_ID`, `HUMALIS_ASC_EMETTEUR`) le notarise"
+            rangee "`windows`", "`exports/windows/<jeu>.exe`", "un seul fichier, données comprises"
+            rangee "`linux`", "`exports/linux/<jeu>.x86_64`", "un seul fichier"
+            rangee "`web`", "`exports/web/index.html`", "sans fils d'exécution : n'importe quel hébergeur le sert, sans en-tête particulier"
+            rangee "`android`", "`exports/android/<jeu>.apk`", "le SDK Android et un JDK dans les réglages de Godot ; signé par `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `…_USER`, `…_PASSWORD`, sinon l'APK de débogage"
+            rangee "`ios`", "`exports/ios/<jeu>.ipa`", "sur un Mac avec Xcode, le projet compilé avec `--equipe`"
+        texte "`HUMALIS_VERSION=1.2.0` donne la version du jeu, `HUMALIS_NUMERO=12` son numéro (Android), `HUMALIS_DEBOGAGE=1` une construction de débogage. `GODOT` donne le chemin de Godot s'il n'est pas dans le `PATH`."
+    ligne avec style "doc-suite" :
+        lien "← 41. Les robots : ROS 2" en anglais "← 41. Robots: ROS 2" vers "documentation_41"
+        lien "Les mots-clés de Humalis en anglais →" en anglais "French keywords at a glance →" vers "documentation_43"
+
+page "documentation_43" dans "documentation" adresse "/documentation/mots-cles-de-humalis-en-anglais" :
     apercu :
         description "Chaque mot de Humalis, avec son équivalent en anglais : pratique pour expliquer le langage à quelqu’un qui lit l’anglais." en anglais "Humalis guide, French keywords at a glance."
     titre "Les mots-clés de Humalis en anglais" en anglais "French keywords at a glance"
@@ -11542,4 +11816,4 @@ page "documentation_42" dans "documentation" adresse "/documentation/mots-cles-d
             rangee "`langues`, `traductions`, `selecteur de langue`", "languages, translations, language switcher"
             rangee "`composant`, `parametre`, `utiliser`", "component, parameter, use"
     ligne avec style "doc-suite" :
-        lien "← 41. Les robots : ROS 2" en anglais "← 41. Robots: ROS 2" vers "documentation_41"
+        lien "← 42. Les jeux dans Godot" en anglais "← 42. Games in Godot" vers "documentation_42"

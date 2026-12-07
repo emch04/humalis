@@ -64,7 +64,7 @@ page "installer" a l'adresse "/installer" :
     bloc avec style "install-section" :
         colonne avec style "section-heading" :
             soustitre "Puis choisis ta cible." en anglais "Then pick your target."
-            texte "Le même langage devient un site, une application native, un serveur, un programme, le micrologiciel d’une carte ou un robot. Chaque cible native se construit avec l’outil de sa plateforme : Xcode pour Apple, Android Studio pour Android, .NET pour Windows, le compilateur C de ta machine, ESP-IDF pour une carte ESP32, ROS 2 pour un robot." en anglais "The same language becomes a website, a native app, a server, a program, microcontroller firmware or a robot. Each native target is built with its platform’s tool: Xcode for Apple, Android Studio for Android, .NET for Windows, your machine’s C compiler, ESP-IDF for an ESP32 board, ROS 2 for a robot."
+            texte "Le même langage devient un site, une application native, un serveur, un programme, le micrologiciel d’une carte ou un robot. Chaque cible native se construit avec l’outil de sa plateforme : Xcode pour Apple, Android Studio pour Android, .NET pour Windows, le compilateur C de ta machine, ESP-IDF pour une carte ESP32, ROS 2 pour un robot, Godot 4.6 ou plus récent pour un jeu." en anglais "The same language becomes a website, a native app, a server, a program, microcontroller firmware or a robot. Each native target is built with its platform’s tool: Xcode for Apple, Android Studio for Android, .NET for Windows, your machine’s C compiler, ESP-IDF for an ESP32 board, ROS 2 for a robot, Godot 4.6 or newer for a game."
         grille avec colonnes 4 et style "install-cibles" et animation montee au defilement et en cascade :
             bloc avec style "install-cible" et effet leve :
                 soustitre "Web" sans traduction avec niveau 3
@@ -110,6 +110,19 @@ page "installer" a l'adresse "/installer" :
             bouton "Copier" en anglais "Copy" avec nom "copier-compile" et style "copy-button"
         quand l'utilisateur clique sur "copier-compile" :
             copier "humalis compile mon-projet.humalis --cible web --sortie mon-site" avec message "Commande copiée" en anglais "Command copied"
+        colonne avec style "section-heading" :
+            soustitre "Un jeu pour Godot" en anglais "A game for Godot" avec niveau 3
+            texte "Un jeu devient un projet Godot qui s’ouvre dans l’éditeur. Quand Godot est installé, la commande importe déjà les images, les sons et les modèles ; `publier.sh` exporte le jeu pour macOS, Windows, Linux, le web, Android et iOS, avec les modèles d’exportation de Godot." en anglais "A game becomes a Godot project that opens in the editor. When Godot is installed, the command already imports the images, sounds and models; `publier.sh` exports the game for macOS, Windows, Linux, the web, Android and iOS, with Godot’s export templates."
+        ligne avec style "install-command install-command-large" :
+            texte "humalis compile mon-jeu.humalis --cible godot --sortie mon-jeu-godot" en anglais "humalis compile my-game.humalis --cible godot --sortie my-game-godot" avec style "install-code"
+            bouton "Copier" en anglais "Copy" avec nom "copier-godot" et style "copy-button"
+        quand l'utilisateur clique sur "copier-godot" :
+            copier "humalis compile mon-jeu.humalis --cible godot --sortie mon-jeu-godot" avec message "Commande copiée" en anglais "Command copied"
+        ligne avec style "install-command install-command-large" :
+            texte "sh mon-jeu-godot/publier.sh web" en anglais "sh my-game-godot/publier.sh web" avec style "install-code"
+            bouton "Copier" en anglais "Copy" avec nom "copier-publier-godot" et style "copy-button"
+        quand l'utilisateur clique sur "copier-publier-godot" :
+            copier "sh mon-jeu-godot/publier.sh web" avec message "Commande copiée" en anglais "Command copied"
 
     # Vérifier et se faire aider.
     grille avec colonnes 3 et style "install-section install-aide" et animation montee au defilement et en cascade :
