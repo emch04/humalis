@@ -11,7 +11,7 @@
  * cours, les outils qui agissent (afficher, ajouter, écrire…) ne font rien, et une nouvelle erreur n'efface pas la
  * première.
  */
-import { FDLIBM_GD } from './fdlibm.js';
+import { MATHS_EXACTES_GD } from './maths-exactes.js';
 import { ALGEBRE_GD } from './algebre.js';
 
 export const EXECUTION_GD = String.raw`## Produit par Humalis : le moteur d'exécution de la logique Humalis en GDScript (valeurs, calculs, textes, listes,
@@ -2614,4 +2614,4 @@ static func lancer(programme: Object) -> int:
 			printerr("Erreur : %s" % e_raison)
 		return 1
 	return 0
-` + FDLIBM_GD;
+` + MATHS_EXACTES_GD;
