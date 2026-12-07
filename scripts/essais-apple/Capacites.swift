@@ -119,6 +119,8 @@ final class Capacites: XCTestCase {
         app.buttons["Demander"].firstMatch.tap()
         attendre("IA : Bonjour", "le premier morceau de la réponse")
         attendre("IA : Bonjour tout le monde", "la réponse arrive morceau par morceau")
+        app.buttons["Vite"].firstMatch.tap()
+        attendre("IA : Vite fait", "l'IA nommée « rapide » répond : la page a envoyé son nom")
         app.buttons["Payer"].firstMatch.tap()
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "la page de paiement doit s'ouvrir")

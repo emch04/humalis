@@ -11,6 +11,7 @@ serveur "boutique" :
     compte :
         telephone : texte
     ia
+    ia "rapide"
     connecte peut demander a ia
     paiements
     donnee produit :
@@ -106,6 +107,9 @@ page "accueil" :
     bouton "Demander"
     quand l'utilisateur clique sur "Demander" :
         demander a ia "Une idée" dans reponse
+    bouton "Vite"
+    quand l'utilisateur clique sur "Vite" :
+        demander a ia "rapide" "En deux mots" dans reponse
     texte "IA : {reponse}"
 
 page "bienvenue" a l'adresse "/bienvenue" :
