@@ -18,10 +18,13 @@ import { estFichierLocal, nomDeLaCopie, type InfoMedia } from '../../ri/medias.j
 import { lireHscene, type ContenuHscene } from '../../ri/hscene.js';
 import { repereNonLu } from '../../ri/jeux.js';
 import { GenerateurJeu2d, cartesGd, constante, nombreTscn, type Jeu2dGodot } from './jeux2d.js';
-import { chaineGd, type Portee } from './gdscript.js';
+import { chaineGd, nombreGd, type Portee } from './gdscript.js';
 import { nombreExact, sceneDuMorceau, texteSceneDuMorceau, valeurTscn } from './decors.js';
 import { navigationTscn } from './chemins.js';
 import { camel } from '../web/noms.js';
+import { contenuBinaire } from '../binaire.js';
+import { FORCE_CONTACT, HALO_DEFAUT, HALO_PART, RAYON_CONTACT } from '../commun/rendu-realiste.js';
+import { globalesParDefaut, type GlobalesShader } from './eclairage.js';
 
 // ─── Les calculs du moteur, en TypeScript (les mêmes que humalis_jeux3d.gd) ──
 
@@ -148,9 +151,6 @@ const DEGRADE_GDSHADER = 'shader_type sky;\n\nconst vec3 BAS = vec3(0.81, 0.91, 
 /** Les formes 3d que Godot ne montre pas encore : le projet s'ouvre sans elles (avertissement avec la ligne). */
 const FORMES_PLUS_TARD: Partial<Record<FormeRI['genre'], string>> = {
   repere: '« repere » se pose dans un fichier .hscene (un décor), pas dans la scène',
-  miseAuPoint: '« mise au point » n’est pas encore traduite pour Godot (le rendu réaliste, étape G7)',
-  eau: '« eau » n’est pas encore traduite pour Godot (le rendu réaliste, étape G7)',
-  reflets: '« reflets » n’est pas encore traduit pour Godot (le rendu réaliste, étape G7)',
   dessus: '« vue de dessus » n’est pas encore traduite pour Godot (l’interface par-dessus la scène, étape G8)',
 };
 
@@ -181,36 +181,85 @@ export interface Jeu3dGodot extends Jeu2dGodot {
   scenes: { chemin: string; texte: string }[];
   /** Les modules du moteur dont le jeu a besoin en plus (humalis_terrain.gd, humalis_chemins.gd, humalis_son3d.gd,
    *  humalis_apercu.gd pour l'aperçu des décors dans l'éditeur). */
-  modules: ('terrain' | 'chemins' | 'son3d' | 'apercu')[];
+  modules: ('terrain' | 'chemins' | 'son3d' | 'apercu' | 'eau')[];
+  /** Les fichiers écrits en plus (la table d'étalonnage préparée pour Godot). */
+  fichiers: { chemin: string; contenu: string }[];
+  /** Les variables globales des nuanceurs (project.godot) : leurs valeurs de départ, celles de la scène. */
+  globales: GlobalesShader;
+  /** Godot calcule la lumière indirecte (SDFGI, sondes de reflets) : le nuanceur garde son chemin. */
+  gi: boolean;
 }
 
-/** Le texte d'un StandardMaterial3D écrit en toutes lettres (comme _matiere de humalis_jeux3d.gd). */
+/**
+ * Les ombres du soleil comme celles du moteur de Humalis (étape G7) : ses tranches autour de la caméra coupent la portée à
+ * 15 % et 45 % (Godot en a une quatrième, de 75 % à la fin), et elles s'effacent sur les derniers 12 % de la portée.
+ * Chaque tranche a 1 024 points de côté, comme dans le moteur (l'atlas de 2 048 du projet).
+ */
+const OMBRES_TSCN = ['directional_shadow_split_1 = 0.15', 'directional_shadow_split_2 = 0.45', 'directional_shadow_split_3 = 0.75', 'directional_shadow_fade_start = 0.88'];
+
+/** Un vecteur de nombres de 32 bits, écrit comme Godot l'écrit (Vector2, Vector3, Vector4). */
+const vecteurN = (v: number[]) => `Vector${v.length}(${v.map(n32).join(', ')})`;
+
+/**
+ * Les réglages d'une matière écrite en toutes lettres, sur le nuanceur de l'éclairage du moteur de Humalis (les mêmes
+ * que `_matiere` de humalis_jeux3d.gd) : le texte de ses paramètres, et si elle est transparente (le nuanceur mêlé).
+ */
 export function lignesMatiereTscn(mat: Record<string, number | string | boolean> | null, couleur: unknown, sansOmbre: boolean): { texte: string; transparente: boolean } {
   const nombre = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
   const lin = lineaire(mat ? mat.couleur : couleur, [0.8, 0.8, 0.8]);
-  const lignes = ['cull_mode = 2'];
   let alpha = 1;
   let transparente = false;
+  let metal = 0;
+  let rugosite = 0.5;
+  const autres: string[] = [];
+  let uv = [1, 1];
   if (mat) {
-    lignes.push(`metallic = ${n32(nombre(mat.metal, 0))}`, `roughness = ${n32(mat.rugosite !== undefined ? nombre(mat.rugosite, 0.5) : 0.5)}`);
+    metal = nombre(mat.metal, 0);
+    rugosite = mat.rugosite !== undefined ? nombre(mat.rugosite, 0.5) : 0.5;
     const repetition = mat.repetition !== undefined ? nombre(mat.repetition, 1) : 1;
-    if (repetition !== 1) lignes.push(`uv1_scale = ${vecteur([repetition, repetition, 1])}`);
+    uv = [repetition, repetition];
     if (mat.lueur !== undefined) {
-      lignes.push('emission_enabled = true', `emission = ${couleurTscn(couleurGodot(mat.couleurLueur !== undefined ? lineaire(mat.couleurLueur, lin) : lin))}`, `emission_energy_multiplier = ${n32(Math.max(0, nombre(mat.lueur, 0)))}`);
+      const force = Math.max(0, nombre(mat.lueur, 0));
+      const l = mat.couleurLueur !== undefined ? lineaire(mat.couleurLueur, lin) : lin;
+      autres.push(`shader_parameter/matiere_lueur = ${vecteurN(l.map((v) => v * force))}`);
     }
     if (mat.transparence !== undefined) {
       alpha = 1 - Math.max(0, Math.min(1, nombre(mat.transparence, 0)));
       transparente = true;
-      lignes.push('transparency = 1');
-    } else if (mat.decoupe) lignes.push('transparency = 2', 'alpha_scissor_threshold = 0.5');
-  } else lignes.push('roughness = 0.5');
-  lignes.push(`albedo_color = ${couleurTscn(couleurGodot(lin, alpha))}`);
-  if (sansOmbre) lignes.push('disable_receive_shadows = true');
+      autres.push('shader_parameter/mode_alpha = 2');
+    } else if (mat.decoupe) autres.push('shader_parameter/mode_alpha = 1', 'shader_parameter/seuil_decoupe = 0.5');
+  }
+  const lignes = [
+    `shader_parameter/matiere_couleur = ${vecteurN([...lin, alpha])}`,
+    `shader_parameter/matiere_metal = ${n32(Math.max(0, Math.min(1, metal)))}`,
+    `shader_parameter/matiere_rugosite = ${n32(Math.max(0, Math.min(1, rugosite)))}`,
+    `shader_parameter/uv_echelle = ${vecteurN(uv)}`,
+    ...autres,
+  ];
+  if (sansOmbre) lignes.push('shader_parameter/recoit_ombre = false');
   return { texte: lignes.join('\n'), transparente };
 }
 
+/** Les nuanceurs de l'éclairage du moteur de Humalis, dans un fichier .tscn : opaque et mêlé. */
+export const NUANCEURS_ECLAIRAGE = { opaque: 'res://humalis_eclairage.gdshader', melange: 'res://humalis_eclairage_melange.gdshader' } as const;
+
+/** Le ciel physique à une heure (etatCielPhysique du moteur) : vers le soleil, et l'horizon comprimé (Reinhard). */
+export function cielPhysique(heure: number): { versSoleil: number[]; horizonEcran: number[]; ambiante: number[] } {
+  const h = ((heure % 24) + 24) % 24;
+  const angle = ((h - 6) / 12) * Math.PI;
+  const versSoleil = unite([Math.cos(angle), Math.sin(angle), -0.35]);
+  const sh = versSoleil[1]!;
+  const borne = (v: number) => Math.max(0, Math.min(1, v));
+  const jour = borne((sh + 0.05) / 0.35);
+  const soir = borne(1 - Math.abs(sh - 0.04) / 0.26);
+  const mix = (u: number[], v: number[], t: number) => u.map((x, i) => x + (v[i]! - x) * t);
+  const horizon = mix(mix([0.02, 0.035, 0.075], [0.76, 0.92, 1.12], jour), [1.45, 0.58, 0.22], soir * 0.78);
+  const ambiante = mix(mix([0.04, 0.06, 0.12], [0.22, 0.28, 0.38], jour), [0.28, 0.18, 0.18], soir * 0.65);
+  return { versSoleil, horizonEcran: horizon.map((x) => x / (x + 1)), ambiante };
+}
+
 export class GenerateurJeu3d extends GenerateurJeu2d {
-  protected override etape = 'étape G6 : la 3d, sa physique, le son 3d, les terrains, la navigation, les décors et les zones ; le rendu réaliste (G7), l’interface par-dessus la scène et le multijoueur (G8) viennent ensuite';
+  protected override etape = 'étape G7 : la 3d, sa physique, le son 3d, les terrains, la navigation, les décors, les zones et le rendu ; l’interface par-dessus la scène et le multijoueur (G8) viennent ensuite';
   private readonly ressources = new Map<string, string>();
   private readonly externes = new Map<string, string>();
   readonly copies = new Map<string, string>();
@@ -218,7 +267,9 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
   readonly copiesMedias = new Map<string, string>();
   /** Les scènes des décors et des morceaux : leur chemin → leur texte. */
   readonly scenes = new Map<string, string>();
-  readonly modules = new Set<'terrain' | 'chemins' | 'son3d' | 'apercu'>();
+  readonly modules = new Set<'terrain' | 'chemins' | 'son3d' | 'apercu' | 'eau'>();
+  /** Les fichiers que le jeu écrit en plus (la table d'étalonnage préparée pour Godot) : leur chemin → leur contenu. */
+  readonly fichiers = new Map<string, string>();
   /** La caméra tourne (« tourner la camera ») : elle n'est pas écrite dans principale.tscn. */
   private readonly tourne: boolean;
   private readonly souris: boolean;
@@ -431,9 +482,9 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         ajouter('vitesse', f.vitesseAnimation);
         drapeau('sans_boucle', f.sansBoucle);
         drapeau('sans_ombre', f.sansOmbre);
+        drapeau('feuillage', f.feuillage);
+        this.lointain(f, champs, ajouter);
         if (f.melangeAnimation) this.avertir('le mélange de deux animations n’est pas encore traduit pour Godot : le modèle est montré au repos.');
-        if (f.modeleLointain !== undefined) this.avertir('le modèle lointain n’est pas encore traduit pour Godot : le modèle proche est montré à toute distance.');
-        if (f.feuillage) this.avertir('le feuillage qui plie au vent vient avec le rendu réaliste (étape G7) : dans Godot, il ne bouge pas.');
         break;
       }
       case 'modeles': {
@@ -442,8 +493,9 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         champs.push(`"modele": ${chemin}`);
         ajouter('selon', f.sourceInstances);
         drapeau('sans_ombre', f.sansOmbre);
-        if (f.portee) this.avertir('la portée des modèles placés en nombre n’est pas encore traduite pour Godot : ils sont tous dessinés.');
-        if (f.modeleLointain !== undefined) this.avertir('le modèle lointain n’est pas encore traduit pour Godot : le modèle proche est montré à toute distance.');
+        drapeau('feuillage', f.feuillage);
+        ajouter('portee', f.portee);
+        this.lointain(f, champs, ajouter);
         break;
       }
       case 'soleil':
@@ -469,7 +521,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         break;
       case 'ciel':
         ajouter('heure', f.heure);
-        if (f.nuages) this.avertir('les nuages du ciel viennent avec le rendu réaliste (étape G7) : dans Godot, le ciel est sans nuages.');
+        ajouter('nuages', f.nuages);
         if (f.fichier !== undefined) {
           if (!estFichierLocal(f.fichier)) return void this.refuser(`le ciel « ${f.fichier} », qui n'est pas un fichier posé à côté du jeu`);
           const vers = `ciels/${nomDeLaCopie(f.fichier)}`;
@@ -481,7 +533,29 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         ajouter('couleur', f.couleur);
         ajouter('debut', f.debut);
         ajouter('fin', f.fin);
-        if (f.rayons) this.avertir('les rayons du soleil dans le brouillard viennent avec le rendu réaliste (étape G7).');
+        if (f.rayons) this.avertir('les rayons du soleil dans le brouillard ne sont pas encore traduits pour Godot : le brouillard est dessiné sans eux.');
+        break;
+      case 'eau':
+        // L'eau du moteur (humalis_eau.gdshader) : sa place, sa taille, ses vagues, sa couleur.
+        place();
+        ajouter('largeur', f.largeur);
+        ajouter('profondeur', f.profondeur);
+        ajouter('vagues', f.vagues);
+        ajouter('couleur', f.couleur);
+        this.modules.add('eau');
+        break;
+      case 'reflets':
+        // Un lieu de reflets : une ReflectionProbe de Godot (sa boîte).
+        place();
+        ajouter('largeur', f.largeur);
+        ajouter('hauteur', f.hauteur);
+        ajouter('profondeur', f.profondeur);
+        break;
+      case 'miseAuPoint':
+        // La mise au point du rendu réaliste : la fiche suivie (ou une distance) et le flou.
+        ajouter('suit', f.suivi);
+        ajouter('distance', f.distance);
+        ajouter('flou', f.flou);
         break;
       case 'natif':
         this.avertir(`le dessin écrit à la main « ${f.natif?.nom ?? ''} » n’a pas encore de version pour Godot (la phrase « sur godot "…" » est à valider) : le projet s’ouvre sans lui.`);
@@ -556,6 +630,63 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         return undefined;
     }
     return `{${champs.join(', ')}}`;
+  }
+
+  /** Godot calcule la lumière indirecte : « lumiere indirecte » (SDFGI) ou des lieux de reflets (sondes, reflets à l'écran). */
+  private get gi(): boolean {
+    return Boolean(this.scene.indirecte) || /"genre":"reflets"/.test(JSON.stringify(this.scene.corps));
+  }
+
+  /**
+   * La table d'étalonnage du rendu réaliste, préparée pour Godot (« etalonnage/soir-dore.cube.hlut ») : déjà mêlée à sa
+   * force (le moteur mêle v et table(v) ; mêler la table à l'identité revient au même, l'identité s'interpolant
+   * exactement), et rééchantillonnée au centre de ses cases, car Godot lit sa texture 3D sans le demi-texel que le
+   * moteur ajoute. undefined sans étalonnage (ou si la table n'a pas été lue).
+   */
+  private etalonnage(): string | undefined {
+    const e = this.scene.realiste?.etalonnage;
+    const contenu = e ? this.medias?.get(e.fichier)?.contenu : undefined;
+    if (!e || contenu === undefined) return undefined;
+    const source = Uint8Array.from(Buffer.from(contenu, 'base64'));
+    const vue = new DataView(source.buffer, source.byteOffset, source.byteLength);
+    const n = vue.getUint32(8, true);
+    const m = Math.max(n, 33);
+    const lire = (r: number, g: number, b: number, c: number) => source[12 + ((b * n + g) * n + r) * 4 + c]! / 255;
+    const sortie = new Uint8Array(12 + m * m * m * 4);
+    sortie.set(source.subarray(0, 8), 0);
+    new DataView(sortie.buffer).setUint32(8, m, true);
+    for (let b = 0; b < m; b++) for (let g = 0; g < m; g++) for (let r = 0; r < m; r++) {
+      const u = [(r + 0.5) / m, (g + 0.5) / m, (b + 0.5) / m];
+      const x = u.map((v) => v * (n - 1));
+      const i0 = x.map((v) => Math.min(n - 1, Math.floor(v)));
+      const i1 = i0.map((v) => Math.min(n - 1, v + 1));
+      const t = x.map((v, k) => v - i0[k]!);
+      for (let c = 0; c < 3; c++) {
+        let v = 0;
+        for (let k = 0; k < 8; k++) {
+          const ir = k & 1 ? i1[0]! : i0[0]!;
+          const ig = k & 2 ? i1[1]! : i0[1]!;
+          const ib = k & 4 ? i1[2]! : i0[2]!;
+          const w = (k & 1 ? t[0]! : 1 - t[0]!) * (k & 2 ? t[1]! : 1 - t[1]!) * (k & 4 ? t[2]! : 1 - t[2]!);
+          v += w * lire(ir, ig, ib, c);
+        }
+        const melange = u[c]! + (v - u[c]!) * e.force;
+        sortie[12 + ((b * m + g) * m + r) * 4 + c] = Math.round(Math.min(1, Math.max(0, melange)) * 255);
+      }
+      sortie[12 + ((b * m + g) * m + r) * 4 + 3] = 255;
+    }
+    const chemin = `etalonnage/${nomDeLaCopie(e.fichier)}.hlut`;
+    this.fichiers.set(chemin, contenuBinaire(Buffer.from(sortie).toString('base64')));
+    return chemin;
+  }
+
+  /** Le modèle lointain d'un modèle (« modele lointain "sapin-loin.glb" apres 75 metres ») : son chemin et sa distance. */
+  private lointain(f: FormeRI, champs: string[], ajouter: (nom: string, v: Valeur | undefined) => void): void {
+    if (f.modeleLointain === undefined) return;
+    const chemin = this.modele(f.modeleLointain);
+    if (!chemin) return;
+    champs.push(`"lointain": ${chemin}`);
+    ajouter('apres', f.distanceLointain);
   }
 
   protected override formesDeLaForme(f: FormeRI): NoeudVue[] | undefined {
@@ -678,14 +809,23 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
     return lus;
   }
 
-  /** Le StandardMaterial3D d'une forme écrite en toutes lettres (comme _matiere de humalis_jeux3d.gd). */
+  /** La matière d'une forme écrite en toutes lettres, sur le nuanceur du moteur (comme _matiere de humalis_jeux3d.gd). */
   private matiereTscn(mat: Record<string, number | string | boolean> | null, couleur: unknown, sansOmbre: boolean): { id: string; transparente: boolean } {
     const { texte, transparente } = lignesMatiereTscn(mat, couleur, sansOmbre);
-    const existant = [...this.ressources].find(([id, t]) => id.startsWith('StandardMaterial3D_') && t === `[sub_resource type="StandardMaterial3D" id="${id}"]\n${texte}`);
+    const nuanceur = this.nuanceurTscn(transparente);
+    const corps = `shader = ExtResource("${nuanceur}")\n${texte}`;
+    const existant = [...this.ressources].find(([id, t]) => id.startsWith('ShaderMaterial_') && t === `[sub_resource type="ShaderMaterial" id="${id}"]\n${corps}`);
     if (existant) return { id: existant[0], transparente };
-    const id = `StandardMaterial3D_${mat ? 'materiau' : 'couleur'}${[...this.ressources.keys()].filter((k) => k.startsWith('StandardMaterial3D_')).length + 1}`;
-    this.ressources.set(id, `[sub_resource type="StandardMaterial3D" id="${id}"]\n${texte}`);
+    const id = `ShaderMaterial_${mat ? 'materiau' : 'couleur'}${[...this.ressources.keys()].filter((k) => k.startsWith('ShaderMaterial_') && !k.endsWith('_degrade') && !k.endsWith('_ciel')).length + 1}`;
+    this.ressources.set(id, `[sub_resource type="ShaderMaterial" id="${id}"]\n${corps}`);
     return { id, transparente };
+  }
+
+  /** La ressource externe d'un nuanceur de l'éclairage dans principale.tscn (opaque ou mêlé). */
+  private nuanceurTscn(melange: boolean): string {
+    const id = melange ? '5_melange' : '4_eclairage';
+    this.externes.set(id, `[ext_resource type="Shader" path="${melange ? NUANCEURS_ECLAIRAGE.melange : NUANCEURS_ECLAIRAGE.opaque}" id="${id}"]`);
+    return id;
   }
 
   private maillageTscn(genre: string): string {
@@ -795,7 +935,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       `transform = ${transformTscn([ax!, ay!, az!, [0, 0, 0]])}`,
       `light_color = ${couleurTscn(couleurGodot(couleur))}`,
       `light_energy = ${n32(force / Math.PI)}`,
-      ...(ombres !== undefined ? ['shadow_enabled = true', `directional_shadow_max_distance = ${n32(ombres)}`] : []),
+      ...(ombres !== undefined ? ['shadow_enabled = true', `directional_shadow_max_distance = ${n32(ombres)}`, ...OMBRES_TSCN] : []),
       'metadata/forme = "soleil"',
       'metadata/fixe = true',
     ].join('\n');
@@ -806,7 +946,8 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
    * (le sol, un mur) aussi : son corps est fait de sa taille et de sa place.
    */
   protected override descripteurFixe(f: FormeRI, cle: string, p: Portee): string {
-    if (f.genre === 'vue' || f.physique || f.genre === 'terrain') return this.descripteur(f, chaineGd(cle), p)!.replace(/}$/, ', "fixe": true}');
+    // La lumière d'une lampe ou du soleil écrits dans principale.tscn : le nuanceur de l'éclairage la lit (étape G7).
+    if (f.genre === 'vue' || f.physique || f.genre === 'terrain' || f.genre === 'lumiere' || f.genre === 'soleil') return this.descripteur(f, chaineGd(cle), p)!.replace(/}$/, ', "fixe": true}');
     return super.descripteurFixe(f, cle, p);
   }
 
@@ -814,6 +955,13 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
 
   protected override reglagesDuMoteur(): string[] {
     const r: string[] = [];
+    // Étape G7 : le rendu réaliste, la lumière indirecte (ou des lieux de reflets), le vent, l'étalonnage.
+    if (this.scene.realiste) r.push('\t_jeu.realiste = true');
+    if (this.gi) r.push('\t_jeu.indirecte = true');
+    if (this.scene.indirecte) r.push('\t_jeu.sdfgi = true');
+    if (this.scene.vent) r.push(`\t_jeu.vent = {"x": ${nombreGd(this.scene.vent.x)}, "z": ${nombreGd(this.scene.vent.z)}, "force": ${nombreGd(this.scene.vent.force)}}`);
+    const table = this.etalonnage();
+    if (table) r.push(`\t_jeu.etalonnage = ${chaineGd(`res://${table}`)}`);
     if (this.scene.ciel) r.push('\t_jeu.ciel_degrade = true');
     const fond = this.scene.fond ? constante(this.scene.fond) : undefined;
     if (typeof fond === 'string') r.push(`\t_jeu.fond(${chaineGd(fond)})`);
@@ -871,7 +1019,11 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
     ajouter('transparence', m.transparence);
     if (m.decoupe) champs.push('"decoupe": true');
     const r4 = [m.vernis && 'vernis', m.refraction && 'refraction', m.velours && 'velours', m.translucidite && 'translucidite'].filter(Boolean);
-    if (r4.length) this.avertir(`le matériau « ${m.nom} » : ${r4.join(', ')} viennent avec le rendu réaliste (étape G7), pas encore traduit pour Godot.`, this.scene.ligne);
+    if (r4.length) {
+      const noms = r4.map((r) => `« ${r} »`);
+      const liste = noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}` : noms[0]!;
+      this.avertir(`le matériau « ${m.nom} » : ${liste} ${noms.length > 1 ? 'ne sont pas encore traduits' : 'n’est pas encore traduit'} pour Godot (le matériau est dessiné sans ${noms.length > 1 ? 'eux' : 'lui'}).`, this.scene.ligne);
+    }
     return `{${champs.join(', ')}}`;
   }
 
@@ -941,13 +1093,29 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
    * sinon (un ciel, une valeur calculée), le jeu le règle à chaque image.
    */
   private environnementTscn(tout: FormeRI[], premiers: Set<FormeRI>): string {
-    const etalonnage = this.etalonnageTscn();
+    const realiste = this.scene.realiste;
+    // Sans rendu réaliste : la compression de Reinhard et la table qui donne le gamma du moteur. Avec : la chaîne d'image
+    // de Godot (AgX, exposition, halo, ombre de contact), que la scène règle ici (des nombres écrits).
+    const fin = realiste ? this.realisteTscn() : ['tonemap_mode = 1', 'tonemap_white = 100.0', ...this.etalonnageTscn()];
+    if (this.gi && this.scene.indirecte) fin.push('sdfgi_enabled = true', 'sdfgi_use_occlusion = true');
+    const attributs = realiste ? ['camera_attributes = SubResource("CameraAttributesPractical_scene")'] : [];
     const ecrire = (lignes: string[], fixe: boolean) => {
-      this.ressources.set('Environment_scene', [...lignes, 'tonemap_mode = 1', 'tonemap_white = 100.0', ...etalonnage].join('\n'));
-      return ['[node name="Environnement" type="WorldEnvironment" parent="."]', 'environment = SubResource("Environment_scene")', ...(fixe ? ['metadata/fixe = true'] : [])].join('\n');
+      this.ressources.set('Environment_scene', [...lignes, ...fin].join('\n'));
+      return ['[node name="Environnement" type="WorldEnvironment" parent="."]', 'environment = SubResource("Environment_scene")', ...attributs, ...(fixe ? ['metadata/fixe = true'] : [])].join('\n');
     };
     const calcule = () => ecrire(['[sub_resource type="Environment" id="Environment_scene"]'], false);
-    if (tout.some((f) => f.genre === 'ciel')) return calcule();
+    const ciels = tout.filter((f) => f.genre === 'ciel');
+    if (ciels.length) {
+      // Un ciel physique à une heure écrite en toutes lettres : il est aussi dans principale.tscn (le nuanceur du ciel,
+      // la lumière ambiante de cette heure), pour que l'éditeur montre la scène éclairée ; le jeu le règle ensuite.
+      const k = premiers.has(ciels[0]!) && ciels[0]!.fichier === undefined ? this.constantes(ciels[0]!, ['heure', 'nuages']) : undefined;
+      if (!k || typeof k.heure !== 'number' || tout.some((f) => f.genre === 'ambiante')) return calcule();
+      const p = cielPhysique(k.heure);
+      this.externes.set('6_ciel', '[ext_resource type="Shader" path="res://humalis_ciel.gdshader" id="6_ciel"]');
+      this.ressources.set('ShaderMaterial_ciel', ['[sub_resource type="ShaderMaterial" id="ShaderMaterial_ciel"]', 'shader = ExtResource("6_ciel")', `shader_parameter/soleil_ciel = ${vecteurN(p.versSoleil)}`, `shader_parameter/nuages_ciel = ${n32(Math.max(0, Math.min(1, typeof k.nuages === 'number' ? k.nuages : 0)))}`].join('\n'));
+      this.ressources.set('Sky_ciel', '[sub_resource type="Sky" id="Sky_ciel"]\nsky_material = SubResource("ShaderMaterial_ciel")\nradiance_size = 1');
+      return ecrire(['[sub_resource type="Environment" id="Environment_scene"]', 'background_mode = 2', 'sky = SubResource("Sky_ciel")', 'ambient_light_source = 2', `ambient_light_color = ${couleurTscn(couleurGodot(p.ambiante))}`, `reflected_light_source = ${this.gi ? 2 : 1}`], false);
+    }
     const ambiantes = tout.filter((f) => f.genre === 'ambiante');
     const brouillards = tout.filter((f) => f.genre === 'brouillard');
     if (![...ambiantes, ...brouillards].every((f) => premiers.has(f))) return calcule();
@@ -964,31 +1132,74 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       this.ressources.set('Sky_degrade', '[sub_resource type="Sky" id="Sky_degrade"]\nsky_material = SubResource("ShaderMaterial_degrade")');
       lignes.push('background_mode = 2', 'sky = SubResource("Sky_degrade")');
     } else if (typeof fond === 'string') {
-      lignes.push('background_mode = 1', `background_color = ${couleurTscn(couleurGodot(avantTonalite(lineaire(fond, [0, 0, 0]))))}`);
+      // Le fond, en lumière linéaire avec le rendu réaliste (comme le moteur) ; sinon dé-comprimé (voir avant_tonalite).
+      const lin = lineaire(fond, [0, 0, 0]);
+      lignes.push('background_mode = 1', `background_color = ${couleurTscn(couleurGodot(realiste ? lin : avantTonalite(lin)))}`);
     }
     let linAmbiante = [0.15, 0.15, 0.15];
     if (ambiantes[0]) {
       const i = Math.max(0, Math.min(1, nombre(ambiante.intensite, 0.2)));
       linAmbiante = lineaire(ambiante.couleur, [1, 1, 1]).map((v) => v * i);
     }
-    lignes.push('ambient_light_source = 2', `ambient_light_color = ${couleurTscn(couleurGodot(linAmbiante))}`, 'reflected_light_source = 1');
-    if (brouillards[0]) {
-      const horizon = this.scene.ciel ? [Math.pow(0.81, 2.2), Math.pow(0.91, 2.2), 1] : [0.7, 0.78, 0.85];
-      lignes.push(
-        'fog_enabled = true', 'fog_mode = 1', `fog_light_color = ${couleurTscn(couleurGodot(brouillard.couleur !== undefined ? lineaire(brouillard.couleur, horizon) : horizon))}`,
-        'fog_density = 1.0', 'fog_sky_affect = 0.0', 'fog_depth_curve = 1.0',
-        `fog_depth_begin = ${n32(Math.max(0, nombre(brouillard.debut, 40)))}`, `fog_depth_end = ${n32(Math.max(0, nombre(brouillard.fin, 220)))}`,
-      );
-    }
+    // Le brouillard n'est pas celui de Godot : le moteur le mêle après la compression (humalis_brouillard.gdshader).
+    lignes.push('ambient_light_source = 2', `ambient_light_color = ${couleurTscn(couleurGodot(linAmbiante))}`, `reflected_light_source = ${this.gi ? 2 : 1}`);
     return ecrire(lignes, true);
+  }
+
+  /**
+   * Le rendu réaliste dans l'environnement de Godot : AgX ; le halo (glow mêlé, de la force du moteur : 0,4 × 15 % sans
+   * réglage) ; l'ombre de contact (SSAO de 0,5 m, qui touche aussi la lumière directe, comme dans le moteur) ;
+   * l'exposition (fixe, ou automatique) dans les attributs de la caméra ; les reflets à l'écran avec des lieux de reflets.
+   */
+  private realisteTscn(): string[] {
+    const r = this.scene.realiste!;
+    const halo = r.sansHalo ? 0 : (r.halo ?? HALO_DEFAUT) * HALO_PART;
+    const lignes = ['tonemap_mode = 4'];
+    if (halo > 0) lignes.push('glow_enabled = true', 'glow_normalized = true', 'glow_blend_mode = 4', `glow_mix = ${n32(halo)}`, 'glow_hdr_threshold = 0.0', 'glow_bloom = 0.0', 'glow_levels/1 = 1.0', 'glow_levels/2 = 1.0', 'glow_levels/3 = 1.0', 'glow_levels/4 = 1.0', 'glow_levels/5 = 1.0', 'glow_levels/6 = 0.0', 'glow_levels/7 = 0.0');
+    if (!r.sansContact) lignes.push('ssao_enabled = true', `ssao_radius = ${n32(RAYON_CONTACT)}`, 'ssao_intensity = 2.0', `ssao_light_affect = ${n32(FORCE_CONTACT)}`, `ssao_ao_channel_affect = ${n32(FORCE_CONTACT)}`);
+    if (/"genre":"reflets"/.test(JSON.stringify(this.scene.corps))) lignes.push('ssr_enabled = true');
+    const attributs = ['[sub_resource type="CameraAttributesPractical" id="CameraAttributesPractical_scene"]'];
+    if (r.exposition !== undefined) attributs.push(`exposure_multiplier = ${n32(r.exposition)}`);
+    // L'exposition automatique de Godot n'a pas la zone neutre du moteur (une scène ordinaire garde son exposition) : sa
+    // clé (0,23) est réglée pour donner les tons du moteur sur l'atelier du cinéma (mesuré le 7 déc.).
+    else attributs.push('auto_exposure_enabled = true', 'auto_exposure_speed = 1.2', 'auto_exposure_scale = 0.23');
+    this.ressources.set('CameraAttributesPractical_scene', attributs.join('\n'));
+    return lignes;
+  }
+
+  /** Les valeurs de départ des variables globales des nuanceurs : celles de ce qui est écrit en toutes lettres. */
+  private globales(): GlobalesShader {
+    const g = globalesParDefaut();
+    const premiers = this.scene.corps.filter((n): n is FormeRI => n.type === 'forme');
+    const nombre = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+    const lampes = premiers.filter((f) => f.genre === 'lumiere').slice(0, 8).map((f) => this.constantes(f, ['x', 'y', 'z', 'couleur', 'intensite', 'portee']));
+    if (lampes.every((l) => l)) {
+      g.lampes = lampes.map((l) => ({ place: [nombre(l!.x, 0), nombre(l!.y, 0), nombre(l!.z, 0), Math.max(0.01, nombre(l!.portee, 10))], couleur: lineaire(l!.couleur, [1, 1, 1]).map((v) => v * Math.max(0, nombre(l!.intensite, 10))) }));
+      g.humalis_lumieres = g.lampes.length;
+    }
+    let horizon = this.scene.ciel ? [Math.pow(0.81, 2.2), Math.pow(0.91, 2.2), 1] : [0.7, 0.78, 0.85];
+    const ciel = premiers.find((f) => f.genre === 'ciel');
+    const c = ciel ? this.constantes(ciel, ['heure', 'nuages']) : undefined;
+    if (ciel && c && c.heure !== undefined && ciel.fichier === undefined) {
+      const p = cielPhysique(nombre(c.heure, 12));
+      g.humalis_mode_env = 1;
+      g.humalis_soleil_ciel = p.versSoleil;
+      g.humalis_nuages = Math.max(0, Math.min(1, nombre(c.nuages, 0)));
+      horizon = p.horizonEcran;
+    }
+    const b = premiers.find((f) => f.genre === 'brouillard');
+    const k = b ? this.constantes(b, ['couleur', 'debut', 'fin']) : undefined;
+    if (k) {
+      g.humalis_brouillard = [Math.max(0, nombre(k.debut, 40)), Math.max(0, nombre(k.fin, 220)), this.scene.realiste ? 1 : 0, 1];
+      g.humalis_teinte = k.couleur !== undefined ? lineaire(k.couleur, horizon) : horizon;
+    }
+    if (this.scene.vent) g.humalis_vent = [this.scene.vent.x, this.scene.vent.z, this.scene.vent.force, 0];
+    return g;
   }
 
   genererJeu3d(): Jeu3dGodot {
     const scene = this.scene;
     // Ce que la scène porte et qui vient plus tard : dit une fois, avec la ligne de la scène.
-    if (scene.realiste) this.avertir('« rendu realiste » vient à l’étape G7 : dans Godot, la scène est rendue sans lui.', scene.ligne);
-    if (scene.indirecte) this.avertir('« lumiere indirecte » vient à l’étape G7 : dans Godot, la scène est éclairée sans elle.', scene.ligne);
-    if (scene.vent) this.avertir('« vent » vient à l’étape G7 : dans Godot, rien ne bouge au vent.', scene.ligne);
     if (scene.parDessus?.length) this.avertir('« par-dessus la scene » vient à l’étape G8 (l’interface) : le projet s’ouvre sans lui.', scene.ligne);
     if (scene.bandeauMesures) this.avertir('« montrer les mesures de la scene » vient à l’étape G8 : le projet s’ouvre sans le bandeau.', scene.ligne);
     const cartes = cartesGd(this.application);
@@ -1004,6 +1215,9 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       copiesMedias: [...this.copiesMedias].map(([vers, media]) => ({ media, vers })),
       scenes: [...this.scenes].map(([chemin, texte]) => ({ chemin, texte })),
       modules: [...this.modules],
+      fichiers: [...this.fichiers].map(([chemin, contenu]) => ({ chemin, contenu })),
+      globales: this.globales(),
+      gi: this.gi,
     };
   }
 }

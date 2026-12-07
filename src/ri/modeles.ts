@@ -738,3 +738,37 @@ export function chargerModeles3d(
   }
   return { erreurs, medias };
 }
+
+/**
+ * Les textures placées de chaque matériau d'un modèle glTF (KHR_texture_transform en matrice 3 × 2, et celles qui lisent
+ * le second jeu d'UV), par nom de matériau : les mêmes que celles du .hmod (cible Godot, étape G7 : l'importation de
+ * Godot ne garde ni la rotation des textures ni le jeu d'UV de chacune). Un matériau sans rien de placé n'y est pas.
+ */
+export function placementsDesTextures(fichier: string, octets: Uint8Array, lire: (chemin: string) => Uint8Array | undefined = () => undefined): Record<string, { transformations?: Record<string, number[]>; uv2?: string[] }> {
+  const { json } = decouper(fichier, octets, (c) => (c === fichier ? octets : lire(c)));
+  const resultat: Record<string, { transformations?: Record<string, number[]>; uv2?: string[] }> = {};
+  ((json.materials as Json[] | undefined) ?? []).forEach((m, i) => {
+    const pbr = (m.pbrMetallicRoughness as Json | undefined) ?? {};
+    const refs: [string, Json | undefined][] = [
+      ['texture', pbr.baseColorTexture as Json | undefined],
+      ['relief', m.normalTexture as Json | undefined],
+      ['carteRugosite', pbr.metallicRoughnessTexture as Json | undefined],
+      ['textureLueur', m.emissiveTexture as Json | undefined],
+      ['occlusion', m.occlusionTexture as Json | undefined],
+    ];
+    const transformations: Record<string, number[]> = {};
+    const uv2: string[] = [];
+    for (const [nom, ref] of refs) {
+      if (!ref || ref.index === undefined) continue;
+      const tt = (ref.extensions as Json | undefined)?.KHR_texture_transform as Json | undefined;
+      if (Number(tt?.texCoord ?? ref.texCoord ?? 0) === 1) uv2.push(nom);
+      if (tt) {
+        const matrice = matriceUv(tt);
+        if (matrice.some((v, k) => Math.abs(v - [1, 0, 0, 0, 1, 0][k]!) > 1e-9)) transformations[nom] = matrice;
+      }
+    }
+    if (!Object.keys(transformations).length && !uv2.length) return;
+    resultat[typeof m.name === 'string' ? m.name : `materiau_${i}`] = { ...(Object.keys(transformations).length ? { transformations } : {}), ...(uv2.length ? { uv2 } : {}) };
+  });
+  return resultat;
+}

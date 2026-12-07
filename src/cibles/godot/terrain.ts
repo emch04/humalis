@@ -8,8 +8,9 @@
  *
  * - Le maillage : la grille entière (un sommet par point de l'image), placée comme dans le moteur de Humalis, avec les
  *   normales du `.hterr` remises à l'échelle du terrain posé (construireTuilesTerrain) ; les UV vont de 0 à 1.
- * - La matière : un nuanceur qui suit celui du moteur (couleur × image^2,2, métal et rugosité de la carte, relief), et
- *   qui mêle le matériau de pente au-delà de 35° d'inclinaison, en plein à 45° (facteurPenteHumalis).
+ * - La matière : le nuanceur de l'éclairage du moteur de Humalis (humalis_eclairage.gdshader, étape G7) : couleur ×
+ *   image^2,2, métal et rugosité de la carte, relief, et le matériau de pente au-delà de 35° d'inclinaison, en plein à
+ *   45° (facteurPenteHumalis) ; la lumière est celle du moteur.
  * - La hauteur en un point (« hauteur du terrain … a x, z ») : la lecture bilinéaire du moteur, en nombres de 64 bits.
  * - La forme de collision : la grille carrée que le moteur de Humalis donne à Jolt (rééchantillonnée de même), dans un
  *   `HeightMapShape3D` mis à l'échelle comme le `HeightFieldShape` du moteur.
@@ -259,15 +260,23 @@ static func _nb(v, defaut: float) -> float:
 		return float(v)
 	return defaut
 
-static var _nuanceur: Shader
-
-## Le matériau de la page posé sur le nuanceur du terrain (avec le suffixe « _pente » pour celui de la pente).
+## Le matériau de la page posé sur le nuanceur de l'éclairage du moteur de Humalis (humalis_eclairage.gdshader), avec le
+## suffixe « _pente » pour celui de la pente.
 static func _poser(m: ShaderMaterial, mat, suffixe: String, couleur_forme) -> void:
 	var r: Dictionary = mat if typeof(mat) == TYPE_DICTIONARY else {}
-	m.set_shader_parameter("couleur" + suffixe, _lineaire(r.get("couleur") if not r.is_empty() else couleur_forme, Vector3(0.8, 0.8, 0.8)))
-	m.set_shader_parameter("metal" + suffixe, _nb(r.get("metal"), 0.0))
-	m.set_shader_parameter("rugosite" + suffixe, _nb(r.get("rugosite"), 0.5) if r.get("rugosite") != null else (1.0 if r.get("carte_rugosite") != null else 0.5))
-	m.set_shader_parameter("repetition" + suffixe, _nb(r.get("repetition"), 1.0))
+	var c := _lineaire(r.get("couleur") if not r.is_empty() else couleur_forme, Vector3(0.8, 0.8, 0.8))
+	var prefixe := "matiere_" if suffixe == "" else ""
+	if suffixe == "":
+		m.set_shader_parameter("matiere_couleur", Vector4(c.x, c.y, c.z, 1.0))
+	else:
+		m.set_shader_parameter("couleur" + suffixe, c)
+	m.set_shader_parameter(prefixe + "metal" + suffixe, _nb(r.get("metal"), 0.0))
+	m.set_shader_parameter(prefixe + "rugosite" + suffixe, _nb(r.get("rugosite"), 0.5) if r.get("rugosite") != null else (1.0 if r.get("carte_rugosite") != null else 0.5))
+	var repetition := _nb(r.get("repetition"), 1.0)
+	if suffixe == "":
+		m.set_shader_parameter("uv_echelle", Vector2(repetition, repetition))
+	else:
+		m.set_shader_parameter("repetition" + suffixe, repetition)
 	m.set_shader_parameter("image" + suffixe, _image(r.get("texture")))
 	m.set_shader_parameter("carte_rugosite" + suffixe, _image(r.get("carte_rugosite")))
 	var relief := _image(r.get("relief"))
@@ -277,13 +286,11 @@ static func _poser(m: ShaderMaterial, mat, suffixe: String, couleur_forme) -> vo
 func _matiere() -> void:
 	if not is_inside_tree():
 		return
-	if _nuanceur == null:
-		_nuanceur = Shader.new()
-		_nuanceur.code = NUANCEUR
+	var nuanceur: Shader = load("res://humalis_eclairage.gdshader")
 	var m := material_override as ShaderMaterial
-	if m == null or m.shader != _nuanceur:
+	if m == null or m.shader != nuanceur:
 		m = ShaderMaterial.new()
-		m.shader = _nuanceur
+		m.shader = nuanceur
 		material_override = m
 	_poser(m, reglages.get("materiau"), "", reglages.get("couleur"))
 	var pente = reglages.get("pente")
@@ -291,68 +298,6 @@ func _matiere() -> void:
 	if typeof(pente) == TYPE_DICTIONARY:
 		_poser(m, pente, "_pente", null)
 	var sans_ombre: bool = reglages.get("sans_ombre", false)
+	m.set_shader_parameter("recoit_ombre", not sans_ombre)
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if sans_ombre else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-
-## Le nuanceur du terrain : celui du moteur de Humalis pour la matière (couleur × image^2,2, métal et rugosité de la carte,
-## relief) et le mélange de pente (de 35° à 45° d'inclinaison) ; Godot fait la lumière.
-const NUANCEUR := """shader_type spatial;
-render_mode cull_back;
-
-uniform vec3 couleur = vec3(0.8);
-uniform float metal = 0.0;
-uniform float rugosite = 0.5;
-uniform float repetition = 1.0;
-uniform sampler2D image : hint_default_white, filter_linear_mipmap, repeat_enable;
-uniform sampler2D carte_rugosite : hint_default_white, filter_linear_mipmap, repeat_enable;
-uniform sampler2D relief : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform bool relief_actif = false;
-uniform bool pente_active = false;
-uniform vec3 couleur_pente = vec3(0.8);
-uniform float metal_pente = 0.0;
-uniform float rugosite_pente = 0.5;
-uniform float repetition_pente = 1.0;
-uniform sampler2D image_pente : hint_default_white, filter_linear_mipmap, repeat_enable;
-uniform sampler2D carte_rugosite_pente : hint_default_white, filter_linear_mipmap, repeat_enable;
-uniform sampler2D relief_pente : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform bool relief_actif_pente = false;
-
-varying vec3 normale_monde;
-
-void vertex() {
-	normale_monde = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-}
-
-// La part de la pente (facteurPenteHumalis) : 0 sous 35° d'inclinaison, 1 au-delà de 45°, en douceur entre les deux.
-float facteur_pente(vec3 n) {
-	float ny = clamp(n.y, 0.0, 1.0);
-	float t = clamp((0.819152 - ny) / 0.112045, 0.0, 1.0);
-	return t * t * (3.0 - 2.0 * t);
-}
-
-void fragment() {
-	vec2 uv1 = UV * max(repetition, 0.0001);
-	vec3 base = couleur * pow(texture(image, uv1).rgb, vec3(2.2));
-	vec4 mr1 = texture(carte_rugosite, uv1);
-	float m = clamp(metal * mr1.b, 0.0, 1.0);
-	float r = clamp(rugosite * mr1.g, 0.0, 1.0);
-	vec3 carte_n = relief_actif ? texture(relief, uv1).rgb : vec3(0.5, 0.5, 1.0);
-	if (pente_active) {
-		float poids = facteur_pente(normale_monde);
-		if (poids > 0.001) {
-			vec2 uv2 = UV * max(repetition_pente, 0.0001);
-			vec3 base2 = couleur_pente * pow(texture(image_pente, uv2).rgb, vec3(2.2));
-			vec4 mr2 = texture(carte_rugosite_pente, uv2);
-			base = mix(base, base2, vec3(poids));
-			m = mix(m, clamp(metal_pente * mr2.b, 0.0, 1.0), poids);
-			r = mix(r, clamp(rugosite_pente * mr2.g, 0.0, 1.0), poids);
-			vec3 carte_n2 = relief_actif_pente ? texture(relief_pente, uv2).rgb : vec3(0.5, 0.5, 1.0);
-			carte_n = mix(carte_n, carte_n2, vec3(poids));
-		}
-	}
-	ALBEDO = base;
-	METALLIC = m;
-	ROUGHNESS = r;
-	NORMAL_MAP = carte_n;
-}
-"""
 `;

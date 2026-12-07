@@ -116,7 +116,7 @@ describe('cible Godot — le son, la navigation et les décors (G6) : le projet 
     const decor = fichiers.get('decors/village.tscn')!;
     expect(decor.match(/^\[node name="Modele_\d+" parent="\." instance=ExtResource/gm)).toHaveLength(5);
     expect(decor.match(/type="OmniLight3D"/g)).toHaveLength(2);
-    expect(decor).toContain('[ext_resource type="PackedScene" path="res://modeles/maison.glb" id="1_modele"]');
+    expect(decor).toContain('[ext_resource type="PackedScene" path="res://modeles/maison.glb" id="2_modele"]');
     const bois = fichiers.get('decors/bois.decale_60_0_-30.tscn')!;
     expect(bois).toMatch(/"forme": "modeles",\n"modele": "res:\/\/modeles\/sapin\.glb",\n"selon": \[\{\n"x": 51\.0,/);
   });
@@ -161,14 +161,14 @@ describe('cible Godot — le son, la navigation et les décors (G6) : le projet 
     expect(jeu).toMatch(/"forme": "morceau", "nom": "foret-nord", "scene": "res:\/\/decors\/foret-nord\.tscn", "x": 0\.0, "y": 0\.0, "z": -400\.0, "rayon": 240\.0\}/);
   });
 
-  it('la carte navigable de la scène dans un NavigationRegion3D éteint (pour la voir dans l’éditeur) : tous ses polygones', () => {
+  it('la carte navigable de la scène dans un NavigationRegion3D (pour la voir dans l’éditeur) : tous ses polygones', () => {
     const { fichiers } = chemins.godot();
     const scene = fichiers.get('principale.tscn')!;
     const carte = lireHnav(Buffer.from(chemins.medias.get('scene-chemins.hnav')!.contenu!, 'base64'));
     const sommets = carte.tuiles.reduce((s, t) => s + t.sommets.length / 3, 0);
     const polygones = carte.tuiles.reduce((s, t) => s + t.polygones.length / 12, 0);
     expect(polygones).toBeGreaterThan(10);
-    expect(scene).toContain('[node name="CarteNavigable" type="NavigationRegion3D" parent="."]\nnavigation_mesh = SubResource("NavigationMesh_scene")\nenabled = false\nmetadata/humalis_carte = "res://navigation/scene-chemins.hnav"');
+    expect(scene).toContain('[node name="CarteNavigable" type="NavigationRegion3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)\nnavigation_mesh = SubResource("NavigationMesh_scene")\nmetadata/humalis_carte = "res://navigation/scene-chemins.hnav"');
     const ressource = /\[sub_resource type="NavigationMesh" id="NavigationMesh_scene"\]\nvertices = PackedVector3Array\(([^)]*)\)\npolygons = \[(.*)\]\ncell_size = 0\.2/.exec(scene);
     expect(ressource).not.toBeNull();
     expect(ressource![1]!.split(',').length).toBe(sommets * 3);
@@ -263,8 +263,6 @@ func _initialize() -> void:
 					var m: NavigationMesh = etat.get_node_property_value(i, k)
 					sortie["polygones"] = m.get_polygon_count()
 					sortie["sommets"] = m.get_vertices().size()
-				if nom == "enabled":
-					sortie["allumee"] = etat.get_node_property_value(i, k)
 		if String(etat.get_node_name(i)) == "ApercuDecors":
 			for k in etat.get_node_property_count(i):
 				if etat.get_node_property_name(i, k) == "scenes":
@@ -286,7 +284,7 @@ func _process(_delta: float) -> bool:
 	if images < 3:
 		return false
 	var decors = jeu.get_node_or_null("Decors")
-	print("JEU " + JSON.stringify({"apercu": jeu.get_node_or_null("ApercuDecors") != null, "decors": decors.get_child_count() if decors != null else 0}))
+	print("JEU " + JSON.stringify({"apercu": jeu.get_node_or_null("ApercuDecors") != null, "carte": jeu.get_node_or_null("CarteNavigable") != null, "decors": decors.get_child_count() if decors != null else 0}))
 	return true
 `;
 
@@ -299,7 +297,7 @@ func _initialize() -> void:
 `;
 
 describe('cible Godot — la carte navigable et l’aperçu des décors, dans Godot', () => {
-  it.skipIf(!avecGodot)('la région de la carte porte tous ses polygones, éteinte ; l’aperçu montre les deux décors du village ; le jeu le retire et charge ses décors', () => {
+  it.skipIf(!avecGodot)('la région de la carte porte tous ses polygones ; l’aperçu montre les deux décors du village ; le jeu retire l’une et l’autre, et charge ses décors', () => {
     const racine = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'humalis-godot-g7-editeur-'));
     try {
       const lancer = (dossier: string, script: string, code: string) => {
@@ -312,8 +310,11 @@ describe('cible Godot — la carte navigable et l’aperçu des décors, dans Go
       const carte = lireHnav(Buffer.from(chemins.medias.get('scene-chemins.hnav')!.contenu!, 'base64'));
       const dossierChemins = join(racine, 'chemins');
       expect(importerProjet(godot!, chemins.godot().fichiers, dossierChemins)).toBe(0);
-      const editeurChemins = JSON.parse(/EDITEUR (.*)/.exec(lancer(dossierChemins, 'essai_editeur.gd', ESSAI_EDITEUR))![1]!);
-      expect(editeurChemins).toEqual({ polygones: carte.tuiles.reduce((s, t) => s + t.polygones.length / 12, 0), sommets: carte.tuiles.reduce((s, t) => s + t.sommets.length / 3, 0), allumee: false });
+      const sortieChemins = lancer(dossierChemins, 'essai_editeur.gd', ESSAI_EDITEUR);
+      const editeurChemins = JSON.parse(/EDITEUR (.*)/.exec(sortieChemins)![1]!);
+      expect(editeurChemins).toEqual({ polygones: carte.tuiles.reduce((s, t) => s + t.polygones.length / 12, 0), sommets: carte.tuiles.reduce((s, t) => s + t.sommets.length / 3, 0) });
+      // Le jeu la retire au départ : la navigation de Godot ne s'en sert pas.
+      expect(JSON.parse(/JEU (.*)/.exec(sortieChemins)![1]!)).toMatchObject({ carte: false });
       // Le village : l'aperçu recrée les deux décors (leurs nœuds), puis le jeu le retire et pose les siens.
       const dossierVillage = join(racine, 'village');
       expect(importerProjet(godot!, village.godot().fichiers, dossierVillage)).toBe(0);
@@ -321,7 +322,7 @@ describe('cible Godot — la carte navigable et l’aperçu des décors, dans Go
       const editeur = JSON.parse(/EDITEUR (.*)/.exec(sortie)![1]!) as { apercu: number[] };
       expect(editeur.apercu).toHaveLength(2);
       expect(editeur.apercu.every((n) => n > 0)).toBe(true);
-      expect(JSON.parse(/JEU (.*)/.exec(sortie)![1]!)).toEqual({ apercu: false, decors: 2 });
+      expect(JSON.parse(/JEU (.*)/.exec(sortie)![1]!)).toEqual({ apercu: false, carte: false, decors: 2 });
       // Sans les modèles importés (le projet tel qu'il est écrit), principale.tscn s'ouvre quand même.
       const brut = join(racine, 'brut');
       for (const [chemin, contenu] of village.godot().fichiers) {

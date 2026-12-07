@@ -26,7 +26,8 @@ import { APERCU_GD, modelesDesMorceaux } from './decors.js';
 import { lireHscene } from '../../ri/hscene.js';
 import { genererJeu2d, type Jeu2dGodot } from './jeux2d.js';
 import { copieGltf, genererJeu3d, type Jeu3dGodot } from './jeux3d.js';
-import { fichiersDuGltf } from '../../ri/modeles.js';
+import { fichiersDuGltf, placementsDesTextures } from '../../ri/modeles.js';
+import { BROUILLARD_GDSHADER, CIEL_GDSHADER, EAU_GDSHADER, ECLAIRAGE_GDSHADER, ECLAIRAGE_MELANGE_GDSHADER, eclairageInclus, sectionGlobales, type GlobalesShader } from './eclairage.js';
 
 /** Le fichier qui dit qu'un dossier a été produit par Humalis pour Godot (une nouvelle compilation peut l'écraser). */
 export const MARQUE_GODOT = '.humalis-godot';
@@ -100,7 +101,7 @@ function texteSimple(scene: SceneRI): string {
   return scene.nom;
 }
 
-function projetGodot(application: Application, options: OptionsGodot, scene: SceneRI, titre?: string): string {
+function projetGodot(application: Application, options: OptionsGodot, scene: SceneRI, titre?: string, globales?: GlobalesShader): string {
   const lignes = [
     `; Produit par Humalis depuis « ${options.source} » : un projet Godot ${VERSION_GODOT} (voir LISEZMOI.md).`,
     '; Ce fichier se règle aussi dans l\'éditeur de Godot (Projet > Paramètres du projet).',
@@ -143,7 +144,15 @@ function projetGodot(application: Application, options: OptionsGodot, scene: Sce
     ]),
   ];
   const fond = couleurDeFond(scene);
-  if (fond) lignes.push('', '[rendering]', '', `environment/defaults/default_clear_color=${fond}`);
+  const rendu: string[] = [];
+  if (fond) rendu.push(`environment/defaults/default_clear_color=${fond}`);
+  // Le rendu réaliste : le lissage temporel, comme le moteur de Humalis.
+  if (scene.troisD && scene.realiste) rendu.push('anti_aliasing/quality/use_taa=true');
+  // Les ombres du soleil : 1 024 points par tranche, comme le moteur de Humalis (quatre tranches dans 2 048).
+  if (scene.troisD) rendu.push('lights_and_shadows/directional_shadow/size=2048');
+  if (rendu.length) lignes.push('', '[rendering]', '', ...rendu);
+  // Les variables globales des nuanceurs de l'éclairage (étape G7).
+  if (globales) lignes.push('', sectionGlobales(globales));
   return lignes.join('\n') + '\n';
 }
 
@@ -187,7 +196,7 @@ Il faut **Godot ${VERSION_GODOT}** ou plus récent (gratuit, licence MIT : godot
   redessinée : \`_formes\` rend ses formes, et le nœud \`Formes\` est accordé avec elles (une forme, un nœud de Godot :
   ${scene.troisD
     ? `cube, sphère et plan en \`MeshInstance3D\` (de taille 1, agrandis par leur transformation) avec leur
-  \`StandardMaterial3D\`, modèle glTF en scène du \`.glb\` importé (son \`AnimationPlayer\` joue l'animation demandée),
+  matière sur le nuanceur de l'éclairage du moteur, modèle glTF en scène du \`.glb\` importé (son \`AnimationPlayer\` joue l'animation demandée),
   modèles placés en nombre en \`MultiMeshInstance3D\`, lumière en \`OmniLight3D\` ; la caméra est la \`Camera3D\`
   « Camera », le soleil la \`DirectionalLight3D\` « Soleil », le fond, la lumière ambiante et le brouillard le
   \`WorldEnvironment\` « Environnement »). Ce qui est écrit en toutes lettres est déjà dans \`principale.tscn\` : on le
@@ -206,10 +215,15 @@ ${scene.troisD && scene.physique ? `- \`humalis_physique.gd\` : la physique de l
   (\`humalis_apercu.gd\`) les montre aussi dans l'éditeur, pour voir tout le niveau ; il se retire pendant le jeu.
 - \`humalis_terrain.gd\`, \`terrains/\` : les terrains, faits des images d'altitudes converties à la compilation (\`.hterr\`) ;
   un terrain écrit dans la scène se construit aussi dans l'éditeur. \`humalis_chemins.gd\`, \`navigation/\` : les chemins, sur
-  la carte navigable construite à la compilation (\`.hnav\`), montrée dans l'éditeur par la région éteinte « CarteNavigable »
-  (la navigation de Godot ne s'en sert pas). \`humalis_son3d.gd\` : le son 3d (la caméra écoute ; la baisse,
+  la carte navigable construite à la compilation (\`.hnav\`), montrée dans l'éditeur par la région « CarteNavigable » (le jeu la
+  retire au départ : la navigation de Godot ne s'en sert pas). \`humalis_son3d.gd\` : le son 3d (la caméra écoute ; la baisse,
   le Doppler, l'étouffement derrière un mur et l'acoustique sont calculés par Humalis). Ces fichiers ne sont là que si
   le jeu en a besoin ; à l'exportation, les \`.hterr\` et \`.hnav\` sont à inclure (filtre « *.hterr, *.hnav »).
+` : ''}${scene.troisD ? `- \`humalis_eclairage.gdshader\` (et son cœur \`humalis_eclairage.gdshaderinc\`, \`humalis_eclairage_melange.gdshader\` pour
+  les matières transparentes) : l'éclairage du moteur de Humalis, la même lumière que sur le web (la lumière ambiante sur
+  les métaux comprise) ; le soleil est la \`DirectionalLight3D\`, les lampes sont lues dans les variables globales des
+  nuanceurs (Projet > Paramètres du projet > Variables globales des nuanceurs), réglées par le jeu. \`humalis_ciel.gdshader\` :
+  le ciel physique et ses nuages ; \`humalis_brouillard.gdshader\` : le brouillard du moteur, posé après la scène.
 ` : ''}- \`images/\`${scene.troisD ? ', \`modeles/\`' : ''} et \`sons/\` : les fichiers du jeu, importés par Godot à la première ouverture. Sans l'éditeur,
   \`godot --headless --path . --import\` les importe.` : ''}
 
@@ -218,7 +232,7 @@ d'autres scènes et d'autres scripts, ou ne recompilez plus.
 
 ## Ce qui n'est pas encore traduit
 
-La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D et 3D, la physique, le son 3d, les terrains, les chemins, les décors et les zones des scènes 3d sont traduits ; le rendu réaliste, l\'interface par-dessus la scène, le multijoueur et les exportations viennent ensuite' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
+La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D et 3D, la physique, le son 3d, les terrains, les chemins, les décors, les zones et le rendu des scènes 3d (l\'éclairage du moteur de Humalis, le rendu réaliste, l\'eau, le vent) sont traduits ; l\'interface par-dessus la scène, le multijoueur et les exportations viennent ensuite' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
 traduites.
 `;
 }
@@ -238,6 +252,8 @@ export function fichiers3dDuJeu(application: Application): { fichier: string; li
     const o = x as Record<string, unknown>;
     const ici = typeof o.ligne === 'number' ? o.ligne : ligne;
     if (o.type === 'forme' && ['modele', 'vehicule', 'modeles', 'ciel'].includes(o.genre as string) && typeof o.fichier === 'string' && !trouves.has(o.fichier)) trouves.set(o.fichier, ici);
+    // Le modèle lointain d'un modèle (étape G7).
+    if (o.type === 'forme' && typeof o.modeleLointain === 'string' && !trouves.has(o.modeleLointain)) trouves.set(o.modeleLointain, ici);
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
   };
   for (const scene of scenesDuFichier(application).slice(0, 1)) voir(scene.corps, scene.ligne);
@@ -283,12 +299,20 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   // Étape G3 : les jeux 2D ; étape G4 : les jeux 3D, qui prolongent leur moteur.
   const ecran = application.ecrans.find((e) => scenesDe(e.vue).includes(scene)) as Ecran;
   const jeu: Jeu2dGodot & Partial<Omit<Jeu3dGodot, keyof Jeu2dGodot>> = scene.troisD ? genererJeu3d(application, ecran, scene, options.source, options.medias) : genererJeu2d(application, ecran, scene, options.source);
-  fichiers.set('project.godot', projetGodot(application, options, scene, jeu.titre));
+  fichiers.set('project.godot', projetGodot(application, options, scene, jeu.titre, jeu.globales));
   fichiers.set('principale.tscn', sceneTscn(scene, jeu.noeuds, jeu.ressources ?? [], jeu.externes ?? []));
   fichiers.set('jeu.gd', jeu.jeu);
   fichiers.set('humalis.gd', EXECUTION_GD);
   fichiers.set('humalis_jeux.gd', JEUX2D_GD);
-  if (scene.troisD) fichiers.set('humalis_jeux3d.gd', JEUX3D_GD);
+  if (scene.troisD) {
+    fichiers.set('humalis_jeux3d.gd', JEUX3D_GD);
+    // Étape G7 : l'éclairage du moteur de Humalis (matières, ciel physique, brouillard).
+    fichiers.set('humalis_eclairage.gdshaderinc', eclairageInclus(Boolean(jeu.gi)));
+    fichiers.set('humalis_eclairage.gdshader', ECLAIRAGE_GDSHADER);
+    fichiers.set('humalis_eclairage_melange.gdshader', ECLAIRAGE_MELANGE_GDSHADER);
+    fichiers.set('humalis_ciel.gdshader', CIEL_GDSHADER);
+    fichiers.set('humalis_brouillard.gdshader', BROUILLARD_GDSHADER);
+  }
   if (scene.troisD && scene.physique) fichiers.set('humalis_physique.gd', PHYSIQUE_GD);
   // Étape G6 : les terrains, les chemins et le son 3d, seulement quand le jeu en a.
   const modules = new Set(jeu.modules ?? []);
@@ -296,6 +320,8 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   if (modules.has('chemins')) fichiers.set('humalis_chemins.gd', CHEMINS_GD);
   if (modules.has('son3d')) fichiers.set('humalis_son3d.gd', SON3D_GD);
   if (modules.has('apercu')) fichiers.set('humalis_apercu.gd', APERCU_GD);
+  if (modules.has('eau')) fichiers.set('humalis_eau.gdshader', EAU_GDSHADER);
+  for (const { chemin, contenu } of jeu.fichiers ?? []) fichiers.set(chemin, contenu);
   // Les décors et les morceaux : une scène Godot par .hscene posé.
   for (const { chemin, texte } of jeu.scenes ?? []) fichiers.set(chemin, texte);
   // Les terrains (.hterr) et les cartes navigables (.hnav), convertis à la compilation : recopiés tels quels.
@@ -310,10 +336,24 @@ export function genererProjetGodot(application: Application, options: OptionsGod
     if (!diagnostics.some((d) => d.ligne === autre.ligne && d.message.includes(autre.nom))) diagnostics.push({ gravite: 'avertissement', ligne: autre.ligne, message: `la scène « ${autre.nom} » n'est pas encore traduite pour Godot : le projet ne contient que la première scène du fichier (« ${scene.nom} »).` });
   }
   // Les modèles et les ciels, tels qu'ils sont écrits : Godot les importe à la première ouverture.
+  const placements: Record<string, unknown> = {};
   for (const { fichier, vers } of jeu.copies ?? []) {
     const contenu = options.fichiers3d?.get(fichier);
     if (contenu === undefined) continue;
     fichiers.set(vers, contenuBinaire(contenu));
+    // Les textures placées des modèles (rotation, échelle, second jeu d'UV), que l'importation de Godot ne garde pas :
+    // le moteur les relit pour donner à chaque matière le placement du moteur de Humalis (étape G7).
+    if (/\.(glb|gltf)$/i.test(fichier)) {
+      try {
+        const lus = placementsDesTextures(fichier, Uint8Array.from(Buffer.from(contenu, 'base64')), (c) => {
+          const autre = options.fichiers3d?.get(c);
+          return autre === undefined ? undefined : Uint8Array.from(Buffer.from(autre, 'base64'));
+        });
+        if (Object.keys(lus).length) placements[`res://${vers}`] = lus;
+      } catch {
+        // Un modèle mal formé : Godot dira lui-même ce qui ne va pas à l'importation.
+      }
+    }
     // Un .gltf : ses tampons et ses images, à la même place relative (la commande les a lus et vérifiés).
     if (/\.gltf$/i.test(fichier)) {
       for (const dependance of dependancesGltf(fichier, contenu)) {
@@ -323,6 +363,7 @@ export function genererProjetGodot(application: Application, options: OptionsGod
       }
     }
   }
+  if (Object.keys(placements).length) fichiers.set('modeles/placements.json', `${JSON.stringify(placements, null, 1)}\n`);
   for (const media of mediasLocaux(application)) {
     if (media.genre !== 'image' && media.genre !== 'audio') continue;
     const dossier = media.genre === 'image' ? 'images' : 'sons';

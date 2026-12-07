@@ -409,11 +409,14 @@ func _process(_delta: float) -> bool:
 		if genre == "terrain":
 			continue
 		var f := {"g": genre, "m": _m(n.transform)}
-		if n is MeshInstance3D:
-			var mat: StandardMaterial3D = n.material_override
-			f["couleur"] = _c(mat.albedo_color)
-			f["metal"] = _n(mat.metallic)
-			f["rugosite"] = _n(mat.roughness)
+		if n is MeshInstance3D and genre != "eau":
+			# La matière, sur le nuanceur de l'éclairage du moteur de Humalis : sa couleur linéaire, son métal, sa rugosité.
+			var mat: ShaderMaterial = n.material_override
+			var c: Vector4 = mat.get_shader_parameter("matiere_couleur")
+			f["couleur"] = [_n(c.x), _n(c.y), _n(c.z), _n(c.w)]
+			# Un nombre de la matière va à la carte graphique en 32 bits (comme Godot le range dans un StandardMaterial3D).
+			f["metal"] = _n(PackedFloat32Array([mat.get_shader_parameter("matiere_metal")])[0])
+			f["rugosite"] = _n(PackedFloat32Array([mat.get_shader_parameter("matiere_rugosite")])[0])
 		elif n is OmniLight3D:
 			f["couleur"] = _c(n.light_color)
 			f["energie"] = _n(n.light_energy)
@@ -503,7 +506,7 @@ export function imageAttendue(r: unknown, axes: (oeil: number[], cible: number[]
       if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
         const mat = f.mat;
         const alpha = mat && mat.tr !== undefined ? 1 - Math.max(0, Math.min(1, nombre(mat.tr))) : 1;
-        return { ...base, couleur: couleurGodot(lineaire(f.c, [0.8, 0.8, 0.8]), alpha), metal: f32(mat ? nombre(mat.m) : 0), rugosite: f32(mat && mat.r !== undefined ? nombre(mat.r, 0.5) : 0.5) };
+        return { ...base, couleur: [...lineaire(f.c, [0.8, 0.8, 0.8]), alpha].map(f32), metal: f32(mat ? nombre(mat.m) : 0), rugosite: f32(mat && mat.r !== undefined ? nombre(mat.r, 0.5) : 0.5) };
       }
       if (f.g === 'lumiere') return { ...base, couleur: couleurGodot(lineaire(f.c, [1, 1, 1])), energie: f32(Math.max(0, nombre(f.i, 10)) / Math.PI), portee: f32(Math.max(0.01, nombre(f.p, 10))) };
       if (f.g === 'modeles') return { ...base, instances: (f.instances ?? []).map(transformation) };

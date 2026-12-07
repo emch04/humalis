@@ -7,7 +7,8 @@ import { compiler } from '../../src/compilateur.js';
 import { genererProjetGodot } from '../../src/cibles/godot/projet.js';
 import { genererProjetMoteur } from '../../src/cibles/moteur/projet.js';
 import { octetsAEcrire } from '../../src/cibles/binaire.js';
-import { axesVue, quaternionDe, tableEtalonnage, trs } from '../../src/cibles/godot/jeux3d.js';
+import { axesVue, lineaire, quaternionDe, tableEtalonnage, trs } from '../../src/cibles/godot/jeux3d.js';
+import { nombreTscn } from '../../src/cibles/godot/jeux2d.js';
 import type { InfoMedia } from '../../src/ri/medias.js';
 import { importerProjet } from '../aide-godot-jeux.js';
 import { glbEnGltf, imageAttendue, jouerDansGodot3d, jouerSurLeMoteur3d, relu, type Scenario3d } from '../aide-godot-jeux3d.js';
@@ -86,16 +87,19 @@ describe('cible Godot — les jeux 3D : le projet de l’atelier (G4)', () => {
   });
 
   it('principale.tscn : la caméra, le soleil, l’environnement et les formes écrites en toutes lettres, déplaçables dans l’éditeur', () => {
-    expect(tscn).toMatch(/^\[gd_scene load_steps=9 format=3\]/);
+    expect(tscn).toMatch(/^\[gd_scene load_steps=11 format=3\]/);
     expect(tscn).toContain('[node name="Atelier" type="Node3D"]');
     // La caméra : l'œil à 0, 2,2, 6,5, qui regarde 0, 1,1, 0 (la base ligne par ligne, puis la place), 50 degrés.
     expect(tscn).toContain('[node name="Camera" type="Camera3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 0.98598087, 0.1668583, 0, -0.1668583, 0.98598087, 0, 2.2, 6.5)\ncurrent = true\nfov = 50');
     // Le néon : un cube de taille 1 agrandi, sans ombre, sa lueur de 5 en bleu.
     expect(tscn).toContain('[node name="Cube_f2" type="MeshInstance3D" parent="Formes"]\ntransform = Transform3D(0.08, 0, 0, 0, 1.4, 0, 0, 0, 0.08, -2.7, 2.2, -2.9)\ncast_shadow = 0');
-    expect(tscn).toContain('emission_enabled = true\nemission = Color(0.22504593, 0.7893739, 1, 1)\nemission_energy_multiplier = 5');
+    // Sa matière, sur le nuanceur de l'éclairage du moteur de Humalis (G7) : couleur linéaire, lueur = couleur × 5.
+    const v = (x: number[]) => `Vector${x.length}(${x.map((n) => nombreTscn(n)).join(', ')})`;
+    expect(tscn).toContain(`shader = ExtResource("4_eclairage")\nshader_parameter/matiere_couleur = ${v([...lineaire('#0c0c0c', [0, 0, 0]), 1])}\nshader_parameter/matiere_metal = 0\nshader_parameter/matiere_rugosite = 0.5\nshader_parameter/uv_echelle = Vector2(1, 1)\nshader_parameter/matiere_lueur = ${v(lineaire('#3cc8ff', [0, 0, 0]).map((c) => c * 5))}\nshader_parameter/recoit_ombre = false`);
+    expect(tscn).toContain('[ext_resource type="Shader" path="res://humalis_eclairage.gdshader" id="4_eclairage"]');
     // La vitre : tournée de 90 degrés autour de x, transparente à 80 %.
     expect(tscn).toContain('transform = Transform3D(0.8, 0, 0, 0, 2.220446e-16, -1.2, 0, 1, 2.6645354e-16, 0.9, 0.6, 1.3)');
-    expect(tscn).toContain('transparency = 1\nalbedo_color = Color(0.91243386, 0.9582065, 1, 0.2)');
+    expect(tscn).toContain(`shader = ExtResource("5_melange")\nshader_parameter/matiere_couleur = ${v([...lineaire('#e8f4ff', [0, 0, 0]), 0.2])}\nshader_parameter/matiere_metal = 0\nshader_parameter/matiere_rugosite = 0.05\nshader_parameter/uv_echelle = Vector2(1, 1)\nshader_parameter/mode_alpha = 2`);
     // Le soleil (une force de 2 : une énergie de 2 / π) et ses ombres sur 15 mètres ; la lampe.
     expect(tscn).toContain('[node name="Soleil" type="DirectionalLight3D" parent="."]');
     expect(tscn).toContain('light_energy = 0.63661975\nshadow_enabled = true\ndirectional_shadow_max_distance = 15');
@@ -146,9 +150,10 @@ describe('cible Godot — les jeux 3D : ce qui vient aux étapes suivantes', () 
   const diagnosticsDe = (scene: string, image = '') => genererProjetGodot(compile(`page "p" :\n    variable v = fiche avec x 0 et y 0 et z 0\n    scene 3d "s" de 400 par 300 avec description "d" :\n${scene}${image}`), { nom: 'p', source: 'p.humalis' }).diagnostics;
 
 
-  it('dit en avertissement le rendu réaliste (G7) : le projet s’ouvre sans lui', () => {
-    const d = diagnosticsDe('        rendu realiste\n        cube a 0, 0, 0 de 1 par 1 par 1\n');
-    expect(d).toEqual([expect.objectContaining({ gravite: 'avertissement', ligne: 3, message: expect.stringContaining('« rendu realiste » vient à l’étape G7') })]);
+  it('le rendu réaliste est traduit (G7) ; les rayons du soleil dans le brouillard sont dits en avertissement', () => {
+    expect(diagnosticsDe('        rendu realiste\n        cube a 0, 0, 0 de 1 par 1 par 1\n')).toEqual([]);
+    const d = diagnosticsDe('        lumiere du soleil venant de 1, -1, 0 avec ombres\n        brouillard entre 10 et 50 metres avec rayons du soleil\n');
+    expect(d).toEqual([expect.objectContaining({ gravite: 'avertissement', ligne: 5, message: expect.stringContaining('les rayons du soleil dans le brouillard ne sont pas encore traduits pour Godot') })]);
   });
 
   it('les calculs de la cible sont ceux du moteur : rotation en y, puis x, puis z ; taille 1 agrandie ; la vue vers la cible', () => {
@@ -291,9 +296,13 @@ func _physics_process(_d: float) -> bool:
 	var mats := []
 	for c in jeu.get_node("Formes").get_children():
 		if c is MeshInstance3D:
-			var m: StandardMaterial3D = c.material_override
-			mats.append({"texture": m.albedo_texture != null, "relief": m.normal_enabled and m.normal_texture != null, "rugosite": m.roughness_texture != null, "uv": [m.uv1_scale.x, m.uv1_scale.y]})
-	print("ENV " + JSON.stringify({"fond": e.background_mode, "ciel": ciel, "brouillard": e.fog_enabled, "debut": e.fog_depth_begin, "fin": e.fog_depth_end, "ambiante": e.ambient_light_source, "soleil": jeu.get_node("Soleil").light_energy > 0.0, "materiaux": mats}))
+			var m: ShaderMaterial = c.material_override
+			var uv: Vector2 = m.get_shader_parameter("uv_echelle")
+			mats.append({"texture": m.get_shader_parameter("image") != null, "relief": m.get_shader_parameter("relief_actif") == true and m.get_shader_parameter("relief") != null, "rugosite": m.get_shader_parameter("carte_rugosite") != null, "uv": [uv.x, uv.y]})
+	# Le brouillard du moteur (G7) : le quadrilatère posé après la scène, et ses bornes dans les variables globales.
+	var b: Vector4 = jeu._jeu._globales["humalis_brouillard"]
+	var nuanceur_ciel: String = e.sky.sky_material.shader.resource_path if e.sky != null and e.sky.sky_material is ShaderMaterial else ""
+	print("ENV " + JSON.stringify({"fond": e.background_mode, "ciel": ciel, "nuanceur_ciel": nuanceur_ciel, "brouillard": jeu.get_node_or_null("Camera/Brouillard") != null and not e.fog_enabled, "debut": b.x, "fin": b.y, "ambiante": e.ambient_light_source, "soleil": jeu.get_node("Soleil").light_energy > 0.0, "materiaux": mats}))
 	return true
 `;
 
@@ -305,7 +314,7 @@ describe('cible Godot — le ciel, le brouillard et les matériaux à images', (
       expect(diagnostics).toEqual([]);
       expect(importerProjet(godot!, fichiers, join(racine, 'g'))).toBe(0);
       const sortie = lancerSonde(join(racine, 'g'));
-      expect(sortie).toEqual({ fond: 2, ciel: 'ProceduralSkyMaterial', brouillard: true, debut: 30, fin: 180, ambiante: 2, soleil: true, materiaux: [
+      expect(sortie).toEqual({ fond: 2, ciel: 'ShaderMaterial', nuanceur_ciel: 'res://humalis_ciel.gdshader', brouillard: true, debut: 30, fin: 180, ambiante: 2, soleil: true, materiaux: [
         { texture: false, relief: false, rugosite: false, uv: [1, 1] },
         // Une BoxMesh range ses faces sur une image de 3 par 2 : chaque face montre l'image entière, 4 fois.
         { texture: true, relief: true, rugosite: true, uv: [12, 8] },
@@ -464,7 +473,7 @@ describe('cible Godot — les modèles .gltf, recopiés avec leurs fichiers (dé
     for (const [chemin, octets] of morceauxGltf()) {
       expect(octetsAEcrire(fichiers.get(`modeles/atelier-gltf/${chemin}`)!), chemin).toEqual(octets);
     }
-    expect([...fichiers.keys()].filter((c) => c.startsWith('modeles/')).sort()).toEqual(['modeles/atelier-gltf/atelier.bin', 'modeles/atelier-gltf/atelier.gltf', 'modeles/atelier-gltf/textures/bac-occlusion.png', 'modeles/atelier-gltf/textures/damier.png', 'modeles/atelier-gltf/textures/enseigne.png', 'modeles/atelier-gltf/textures/feuille.png']);
+    expect([...fichiers.keys()].filter((c) => c.startsWith('modeles/') && c !== 'modeles/placements.json').sort()).toEqual(['modeles/atelier-gltf/atelier.bin', 'modeles/atelier-gltf/atelier.gltf', 'modeles/atelier-gltf/textures/bac-occlusion.png', 'modeles/atelier-gltf/textures/damier.png', 'modeles/atelier-gltf/textures/enseigne.png', 'modeles/atelier-gltf/textures/feuille.png']);
     expect(fichiers.get('jeu.gd')).toContain('"modele": "res://modeles/atelier-gltf/atelier.gltf"');
   });
 

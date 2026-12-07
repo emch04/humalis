@@ -61,7 +61,7 @@ export function modelesDesMorceaux(contenus: Iterable<ContenuHscene>): string[] 
 
 /** Ce que le générateur de la scène prête au décor : les matériaux écrits en toutes lettres, les copies, les avertissements. */
 export interface OutilsDecor {
-  /** Le StandardMaterial3D d'une forme dont le matériau est écrit en toutes lettres (sans image) : son texte. */
+  /** La matière d'une forme dont le matériau est écrit en toutes lettres (sans image) : les paramètres de son nuanceur. */
   matiere(nom: string | undefined, couleur: unknown, sansOmbre: boolean): { texte: string; transparente: boolean } | undefined;
   /** Les réglages d'un matériau de la page pour le terrain (écrits en toutes lettres), ou undefined. */
   reglagesTerrain(nom: string | undefined): Record<string, unknown> | undefined;
@@ -179,7 +179,7 @@ export function texteSceneDuMorceau(conteneur: string, contenu: ContenuHscene, o
   const externe = (genre: string, chemin: string): string => {
     let id = idsModeles.get(chemin);
     if (!id) {
-      id = `${externes.length + 1}_${genre === 'Script' ? 'script' : 'modele'}`;
+      id = `${externes.length + 1}_${genre === 'Script' ? 'script' : genre === 'Shader' ? 'nuanceur' : 'modele'}`;
       idsModeles.set(chemin, id);
       externes.push(`[ext_resource type="${genre}" path="${chemin}" id="${id}"]`);
     }
@@ -215,11 +215,13 @@ export function texteSceneDuMorceau(conteneur: string, contenu: ContenuHscene, o
         const lignes = [`[node name="${{ cube: 'Cube', sphere: 'Sphere', plan: 'Plan' }[f.g]}_${rang}" type="MeshInstance3D" parent="."]`, `transform = ${outils.transformation(ici, q, taille.map((t) => t * e))}`];
         const m = outils.matiere(f.mat, f.c, Boolean(f.so));
         if (m) {
-          let id = matieres.get(m.texte);
+          // La matière, sur le nuanceur de l'éclairage du moteur de Humalis (étape G7).
+          const corps = `shader = ExtResource("${externe('Shader', m.transparente ? 'res://humalis_eclairage_melange.gdshader' : 'res://humalis_eclairage.gdshader')}")\n${m.texte}`;
+          let id = matieres.get(corps);
           if (!id) {
-            id = `StandardMaterial3D_${matieres.size + 1}`;
-            matieres.set(m.texte, id);
-            ressources.push(`[sub_resource type="StandardMaterial3D" id="${id}"]\n${m.texte}`);
+            id = `ShaderMaterial_${matieres.size + 1}`;
+            matieres.set(corps, id);
+            ressources.push(`[sub_resource type="ShaderMaterial" id="${id}"]\n${corps}`);
           }
           if (f.so || m.transparente) lignes.push('cast_shadow = 0');
           lignes.push(`material_override = SubResource("${id}")`);

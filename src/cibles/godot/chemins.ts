@@ -633,11 +633,11 @@ func chemin(depart, arrivee) -> Array:
 
 /**
  * La carte navigable d'une scène dans principale.tscn (décision du responsable, 7 déc.) : un `NavigationRegion3D` dont
- * le `NavigationMesh` porte les polygones de la carte, pour la voir dans l'éditeur de Godot. Il est éteint
- * (`enabled = false`) : la navigation de Godot ne s'en sert pas, les chemins restent ceux de Humalis (humalis_chemins.gd).
- * Les polygones de toutes les tuiles sont rangés dans un seul maillage, tournés dans le sens que Godot attend (aire
- * positive en x, z, comme ceux qu'il construit lui-même). Rend la ressource et le nœud, ou undefined pour une carte
- * illisible.
+ * le `NavigationMesh` porte les polygones de la carte, pour la voir dans l'éditeur de Godot (l'éditeur ne dessine que
+ * les régions allumées). Le jeu la retire dès son départ : la navigation de Godot ne s'en sert pas, les chemins restent
+ * ceux de Humalis (humalis_chemins.gd). Les polygones de toutes les tuiles sont rangés dans un seul maillage, tournés dans
+ * le sens que Godot attend (aire positive en x, z, comme ceux qu'il construit lui-même) ; la région est montée de 5 cm,
+ * pour que le sol ne la cache pas dans l'éditeur. Rend la ressource et le nœud, ou undefined pour une carte illisible.
  */
 export function navigationTscn(octets: Uint8Array, nom: string): { ressource: string; noeud: string } | undefined {
   let carte: CarteNav;
@@ -681,8 +681,8 @@ export function navigationTscn(octets: Uint8Array, nom: string): { ressource: st
   ].join('\n');
   const noeud = [
     '[node name="CarteNavigable" type="NavigationRegion3D" parent="."]',
+    'transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)',
     'navigation_mesh = SubResource("NavigationMesh_scene")',
-    'enabled = false',
     `metadata/humalis_carte = "res://navigation/${nom}"`,
   ].join('\n');
   return { ressource, noeud };

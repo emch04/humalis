@@ -10,12 +10,16 @@
  * 64 bits, comme en JavaScript ; seules les transformations des nœuds de Godot sont rangées en 32 bits.
  *
  * Une forme devient un nœud : cube, sphère et plan → MeshInstance3D (BoxMesh, SphereMesh, PlaneMesh de taille 1) et
- * leur StandardMaterial3D ; modèle et véhicule → la scène du .glb importé par Godot (son AnimationPlayer joue
+ * leur matière sur le nuanceur de l'éclairage du moteur de Humalis (étape G7, eclairage.ts ; les matières des modèles
+ * importées par Godot y sont reprises) ; modèle et véhicule → la scène du .glb importé par Godot (son AnimationPlayer joue
  * l'animation demandée) ; modèles placés en nombre → MultiMeshInstance3D ; lumière → OmniLight3D ; la caméra →
- * Camera3D ; le soleil → DirectionalLight3D (avec ses ombres) ; la lumière ambiante, le ciel et le brouillard → le
- * WorldEnvironment.
+ * Camera3D ; le soleil → DirectionalLight3D (avec ses ombres) ; la lumière ambiante et le ciel → le WorldEnvironment ;
+ * le brouillard → un quadrilatère plein écran (humalis_brouillard.gdshader) ; l'eau → une grille sur humalis_eau.gdshader ;
+ * un lieu de reflets → ReflectionProbe ; le rendu réaliste → l'environnement de Godot (AgX, glow, SSAO, exposition).
  */
 import { MARGE_DECHARGEMENT_ZONE, RAYON_DECOR } from '../commun/zones3d.js';
+import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
+import { CASES_EAU } from '../commun/eau.js';
 
 export const JEUX3D_GD = String.raw`## Produit par Humalis : les jeux 3D dans Godot. Les formes de la scène deviennent des nœuds natifs (MeshInstance3D,
 ## la scène d'un .glb, MultiMeshInstance3D, OmniLight3D, Camera3D, DirectionalLight3D, WorldEnvironment), accordés à
@@ -25,6 +29,11 @@ extends "res://humalis_jeux.gd"
 const RAD := PI / 180.0
 ## Le moteur de Humalis éclaire au plus 8 lumières à la fois.
 const LUMIERES_MAX := 8
+## Les modèles placés en nombre : leur portée sans réglage (m), et la marge du modèle lointain (5 %).
+const PORTEE_INSTANCES_DEFAUT := ${PORTEE_INSTANCES_DEFAUT}.0
+const MARGE_LOD := ${MARGE_LOD}
+## L'eau : sa grille (cases par côté), comme le moteur de Humalis.
+const CASES_EAU := ${CASES_EAU}
 ## La lumière d'un soleil ou d'une lampe : Godot multiplie l'énergie d'une lumière par π, le moteur de Humalis divise
 ## la lumière diffuse par π. Une force de 3 donne une énergie de 3 / π.
 const PAR_PI := 1.0 / PI
@@ -50,6 +59,25 @@ var _matieres := {}
 var _scenes_modeles := {}
 var _gabarits := {}
 var _ciel_degrade: ShaderMaterial
+## Étape G7 : les nuanceurs de l'éclairage du moteur de Humalis (humalis_eclairage.gdshader), le ciel physique, le
+## brouillard posé après la scène, et les matières des modèles converties (une par matière importée par Godot).
+var _nuanceur_opaque: Shader
+var _nuanceur_melange: Shader
+var _ciel_physique_matiere: ShaderMaterial
+var _brouillard: MeshInstance3D
+var _converties := {}
+var _globales := {}
+## « rendu realiste » (la chaîne d'image de Godot : AgX, exposition, halo, ombre de contact) : réglé par jeu.gd.
+var realiste := false
+## « lumiere indirecte » ou des lieux de reflets : Godot calcule la lumière indirecte (SDFGI, sondes, reflets à l'écran).
+var indirecte := false
+## « lumiere indirecte » : SDFGI remplace la lumière ambiante automatique (une lumière ambiante écrite s'y ajoute).
+var sdfgi := false
+## « vent venant de … avec force … » : la direction sur le sol (normée) et la force.
+var vent = null
+## L'étalonnage du rendu réaliste (sa table, déjà mêlée selon sa force), posé une fois.
+var etalonnage := ""
+var _etalonnage_pose := false
 
 # ─── Étape G6 : les zones, les décors, les terrains, les chemins, le son 3d ─
 
@@ -86,6 +114,11 @@ func _init(r: Node, l: float, h: float) -> void:
 	_cam = r.get_node_or_null("Camera")
 	_soleil = r.get_node_or_null("Soleil")
 	_env = r.get_node_or_null("Environnement")
+	# La carte navigable de principale.tscn ne sert qu'à l'éditeur : les chemins sont ceux de Humalis.
+	var carte := r.get_node_or_null("CarteNavigable")
+	if carte != null:
+		r.remove_child(carte)
+		carte.queue_free()
 
 
 # ─── Les nombres et les vecteurs (64 bits, comme JavaScript) ─────────────
@@ -510,8 +543,8 @@ func objet_touche(fiche) -> bool:
 
 # ─── Les formes ──────────────────────────────────────────────────────────
 
-const NOMS_3D := {"cube": "Cube", "sphere": "Sphere", "plan": "Plan", "modele": "Modele", "vehicule": "Vehicule", "modeles": "Modeles", "lumiere": "Lumiere", "terrain": "Terrain"}
-const SINGULIERES := ["vue", "poursuite", "soleil", "ambiante", "ciel", "brouillard"]
+const NOMS_3D := {"cube": "Cube", "sphere": "Sphere", "plan": "Plan", "modele": "Modele", "vehicule": "Vehicule", "modeles": "Modeles", "lumiere": "Lumiere", "terrain": "Terrain", "eau": "Eau", "reflets": "Reflets"}
+const SINGULIERES := ["vue", "poursuite", "soleil", "ambiante", "ciel", "brouillard", "miseAuPoint"]
 
 ## Accorde les nœuds de la scène avec les formes que le jeu vient de dessiner.
 func accorder(liste: Array) -> void:
@@ -529,6 +562,7 @@ func accorder(liste: Array) -> void:
 	var ambiante = null
 	var ciel = null
 	var brouillard = null
+	var mise_au_point = null
 	var lumieres := 0
 	var vues := {}
 	for f in actives:
@@ -551,6 +585,8 @@ func accorder(liste: Array) -> void:
 			"brouillard":
 				if brouillard == null:
 					brouillard = f
+			"miseAuPoint":
+				mise_au_point = f
 			"lumiere":
 				lumieres += 1
 				vues[f.cle] = true
@@ -568,6 +604,8 @@ func accorder(liste: Array) -> void:
 	_placer_camera_3d(cam != null and cam.get("fixe", false))
 	_accorder_soleil(soleil, lumieres)
 	_accorder_environnement(ambiante, ciel, brouillard)
+	_poser_lampes(actives)
+	_accorder_realiste(mise_au_point)
 	for cle in _noeuds.keys():
 		if not vues.has(cle):
 			_retirer(cle)
@@ -646,6 +684,28 @@ func _creer(f: Dictionary) -> Node:
 			var t := MeshInstance3D.new()
 			t.set_script(load("res://humalis_terrain.gd"))
 			n = t
+		"eau":
+			# L'eau du moteur : une grille de 96 × 96 cases (ses sommets suivent les vagues), sur le nuanceur de l'eau.
+			var e := MeshInstance3D.new()
+			var grille := PlaneMesh.new()
+			grille.size = Vector2(1, 1)
+			grille.subdivide_width = CASES_EAU - 1
+			grille.subdivide_depth = CASES_EAU - 1
+			e.mesh = grille
+			var m := ShaderMaterial.new()
+			m.shader = load("res://humalis_eau.gdshader")
+			e.material_override = m
+			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n = e
+		"reflets":
+			# Un lieu de reflets : une sonde de reflets de Godot (sa boîte), photographiée une fois.
+			var r := ReflectionProbe.new()
+			r.update_mode = ReflectionProbe.UPDATE_ONCE
+			r.box_projection = true
+			# Dans sa boîte, la lumière ambiante reste celle de la scène (comme le moteur) : la sonde ne donne que les reflets.
+			r.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+			r.enable_shadows = true
+			n = r
 		_:
 			n = Node3D.new()
 	n.name = "%s_%s" % [NOMS_3D.get(f.forme, "Forme"), String(f.cle).replace("/", "_")]
@@ -665,6 +725,10 @@ func _mettre_a_jour(n: Node, f: Dictionary) -> void:
 			_lumiere(n, f)
 		"terrain":
 			_terrain(n, f)
+		"eau":
+			_eau(n, f)
+		"reflets":
+			_reflets(n, f)
 
 func _maillage(genre: String) -> Mesh:
 	if _maillages.has(genre):
@@ -704,57 +768,176 @@ func _primitive(n: MeshInstance3D, f: Dictionary) -> void:
 	var matiere := _matiere(mat, f.get("couleur"), f.forme == "cube", f.get("sans_ombre", false))
 	if n.material_override != matiere:
 		n.material_override = matiere
-	var transparente := matiere.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
+	var transparente: bool = matiere.get_meta("transparente", false)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if f.get("sans_ombre", false) or transparente else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
-## Le StandardMaterial3D d'un matériau de la page (ou d'une couleur), partagé par les formes qui ont les mêmes réglages.
-func _matiere(mat, couleur, cube: bool, sans_ombre: bool) -> StandardMaterial3D:
+## Les nuanceurs de l'éclairage du moteur de Humalis : opaque (et découpe), et mêlé (transparence).
+func _nuanceur(melange: bool) -> Shader:
+	if _nuanceur_opaque == null:
+		_nuanceur_opaque = load("res://humalis_eclairage.gdshader")
+		_nuanceur_melange = load("res://humalis_eclairage_melange.gdshader")
+	return _nuanceur_melange if melange else _nuanceur_opaque
+
+## La matière d'un matériau de la page (ou d'une couleur), sur le nuanceur de l'éclairage du moteur de Humalis ;
+## partagée par les formes qui ont les mêmes réglages.
+func _matiere(mat, couleur, cube: bool, sans_ombre: bool) -> ShaderMaterial:
 	var cle := var_to_str([mat, couleur if mat == null else null, cube and mat != null and mat.get("texture") != null, sans_ombre])
 	if _matieres.has(cle):
 		return _matieres[cle]
-	var m := StandardMaterial3D.new()
-	# Les deux faces sont dessinées, comme dans le moteur de Humalis.
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var lin := _lineaire(mat.get("couleur") if mat != null else couleur, [0.8, 0.8, 0.8])
 	var alpha := 1.0
+	var transparente := false
+	var m := ShaderMaterial.new()
+	var metal := 0.0
+	var rugosite := 0.5
+	var uv := Vector2.ONE
 	if mat != null:
-		m.metallic = _nb(mat.get("metal"), 0.0)
-		m.roughness = _nb(mat.get("rugosite"), 0.5) if mat.get("rugosite") != null else (1.0 if mat.get("carte_rugosite") != null else 0.5)
+		metal = _nb(mat.get("metal"), 0.0)
+		rugosite = _nb(mat.get("rugosite"), 0.5) if mat.get("rugosite") != null else (1.0 if mat.get("carte_rugosite") != null else 0.5)
 		var repetition := _nb(mat.get("repetition"), 1.0) if mat.get("repetition") != null else 1.0
+		uv = Vector2(repetition, repetition)
 		if mat.get("texture") != null:
-			m.albedo_texture = _texture(mat.texture)
+			m.set_shader_parameter("image", _texture(mat.texture))
 			# Une BoxMesh range ses six faces sur une image de 3 par 2 : chaque face montre l'image entière, comme sur le web.
-			m.uv1_scale = Vector3(repetition * 3.0, repetition * 2.0, 1.0) if cube else Vector3(repetition, repetition, 1.0)
-		elif repetition != 1.0:
-			m.uv1_scale = Vector3(repetition, repetition, 1.0)
+			if cube:
+				uv = Vector2(repetition * 3.0, repetition * 2.0)
 		if mat.get("relief") != null:
-			m.normal_enabled = true
-			m.normal_texture = _texture(mat.relief)
+			m.set_shader_parameter("relief", _texture(mat.relief))
+			m.set_shader_parameter("relief_actif", true)
 		if mat.get("carte_rugosite") != null:
-			var carte = _texture(mat.carte_rugosite)
-			m.roughness_texture = carte
-			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-			m.metallic_texture = carte
-			m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+			m.set_shader_parameter("carte_rugosite", _texture(mat.carte_rugosite))
 		if mat.get("lueur") != null:
 			var force := maxf(0.0, _nb(mat.get("lueur"), 0.0))
-			m.emission_enabled = true
-			m.emission = couleur_godot(_lineaire(mat.get("couleur_lueur"), lin) if mat.get("couleur_lueur") != null else lin)
-			m.emission_energy_multiplier = force
+			var l: Array = _lineaire(mat.get("couleur_lueur"), lin) if mat.get("couleur_lueur") != null else lin
+			m.set_shader_parameter("matiere_lueur", Vector3(l[0] * force, l[1] * force, l[2] * force))
 		if mat.get("transparence") != null:
 			alpha = 1.0 - clampf(_nb(mat.get("transparence"), 0.0), 0.0, 1.0)
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			transparente = true
+			m.set_shader_parameter("mode_alpha", 2)
 		elif mat.get("decoupe", false):
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-			m.alpha_scissor_threshold = 0.5
-	else:
-		m.metallic = 0.0
-		m.roughness = 0.5
-	m.albedo_color = couleur_godot(lin, alpha)
+			m.set_shader_parameter("mode_alpha", 1)
+			m.set_shader_parameter("seuil_decoupe", 0.5)
+	m.shader = _nuanceur(transparente)
+	m.set_shader_parameter("matiere_couleur", Vector4(lin[0], lin[1], lin[2], alpha))
+	m.set_shader_parameter("matiere_metal", clampf(metal, 0.0, 1.0))
+	m.set_shader_parameter("matiere_rugosite", clampf(rugosite, 0.0, 1.0))
+	m.set_shader_parameter("uv_echelle", uv)
 	if sans_ombre:
-		m.disable_receive_shadows = true
+		m.set_shader_parameter("recoit_ombre", false)
+	m.set_meta("transparente", transparente)
 	_matieres[cle] = m
 	return m
+
+## La matière d'un modèle glTF (importée par Godot en StandardMaterial3D), reprise sur le nuanceur du moteur de Humalis :
+## mêmes couleurs (linéaires), mêmes images, même métal et même rugosité, relief, lueur, occlusion, découpe, mélange.
+## Le feuillage : la boîte du modèle et la place du maillage dans le modèle, pour plier au vent comme le moteur.
+func convertir_matiere(source: Material, feuillage = null, place := Transform3D.IDENTITY, placements = null) -> Material:
+	var cle := [source, feuillage, null]
+	if feuillage != null:
+		cle[2] = place
+	if _converties.has(cle):
+		return _converties[cle]
+	var m := ShaderMaterial.new()
+	var transparente := false
+	if source is BaseMaterial3D:
+		var b: BaseMaterial3D = source
+		var c := b.albedo_color.srgb_to_linear()
+		transparente = b.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA or b.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+		m.set_shader_parameter("matiere_couleur", Vector4(c.r, c.g, c.b, b.albedo_color.a))
+		if b.albedo_texture != null:
+			m.set_shader_parameter("image", b.albedo_texture)
+		m.set_shader_parameter("matiere_metal", b.metallic)
+		m.set_shader_parameter("matiere_rugosite", b.roughness)
+		var carte: Texture2D = b.roughness_texture if b.roughness_texture != null else b.metallic_texture
+		if carte != null:
+			m.set_shader_parameter("carte_rugosite", carte)
+		if b.normal_enabled and b.normal_texture != null:
+			m.set_shader_parameter("relief", b.normal_texture)
+			m.set_shader_parameter("relief_actif", true)
+		if b.emission_enabled:
+			var e := b.emission.srgb_to_linear()
+			var f := b.emission_energy_multiplier
+			m.set_shader_parameter("matiere_lueur", Vector3(e.r * f, e.g * f, e.b * f))
+			if b.emission_texture != null:
+				m.set_shader_parameter("image_lueur", b.emission_texture)
+				m.set_shader_parameter("lueur_image", true)
+		if b.ao_enabled and b.ao_texture != null:
+			m.set_shader_parameter("occlusion", b.ao_texture)
+			m.set_shader_parameter("force_occlusion", 1.0)
+		# Le placement des textures : celui du glTF (relu par Humalis), sinon celui que Godot a gardé.
+		var placement = placements.get(b.resource_name) if typeof(placements) == TYPE_DICTIONARY else null
+		if placement == null:
+			m.set_shader_parameter("uv_echelle", Vector2(b.uv1_scale.x, b.uv1_scale.y))
+			m.set_shader_parameter("uv_decalage", Vector2(b.uv1_offset.x, b.uv1_offset.y))
+			m.set_shader_parameter("uv2_occlusion", b.ao_on_uv2)
+			m.set_shader_parameter("uv2_lueur", b.emission_on_uv2)
+		else:
+			var transformations: Dictionary = placement.get("transformations", {})
+			for nom in transformations:
+				var t: Array = transformations[nom]
+				m.set_shader_parameter("uv_%s_a" % EMPLACEMENTS[nom], Vector3(t[0], t[1], t[2]))
+				m.set_shader_parameter("uv_%s_b" % EMPLACEMENTS[nom], Vector3(t[3], t[4], t[5]))
+			for nom in placement.get("uv2", []):
+				m.set_shader_parameter("uv2_%s" % EMPLACEMENTS[nom], true)
+		if transparente:
+			m.set_shader_parameter("mode_alpha", 2)
+		elif b.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+			m.set_shader_parameter("mode_alpha", 1)
+			m.set_shader_parameter("seuil_decoupe", b.alpha_scissor_threshold)
+	else:
+		# Un maillage sans matière : celle du glTF par défaut (blanc, métal 1, rugosité 1).
+		m.set_shader_parameter("matiere_couleur", Vector4(1.0, 1.0, 1.0, 1.0))
+		m.set_shader_parameter("matiere_metal", 1.0)
+		m.set_shader_parameter("matiere_rugosite", 1.0)
+	if feuillage != null:
+		m.set_shader_parameter("feuillage", true)
+		m.set_shader_parameter("boite_feuillage", feuillage)
+		m.set_shader_parameter("place_dans_modele", Projection(place))
+	m.shader = _nuanceur(transparente)
+	_converties[cle] = m
+	return m
+
+## Les textures placées des modèles (modeles/placements.json, écrit par Humalis) : par modèle, puis par matériau.
+const EMPLACEMENTS := {"texture": "image", "relief": "relief", "carteRugosite": "carte", "textureLueur": "lueur", "occlusion": "occlusion"}
+var _placements = null
+
+func placements_de(chemin: String):
+	if _placements == null:
+		_placements = {}
+		if FileAccess.file_exists("res://modeles/placements.json"):
+			var lu = JSON.parse_string(FileAccess.get_file_as_string("res://modeles/placements.json"))
+			if typeof(lu) == TYPE_DICTIONARY:
+				_placements = lu
+	return _placements.get(chemin)
+
+## Les matières d'un modèle posé (ses MeshInstance3D), reprises sur le nuanceur du moteur de Humalis.
+func convertir_modele(racine_modele: Node, feuillage := false) -> void:
+	var boite = null
+	if feuillage:
+		boite = _boite_y(racine_modele)
+	var placements = placements_de(racine_modele.scene_file_path)
+	var parcourir := func(noeud: Node, place: Transform3D, soi: Callable) -> void:
+		for c in noeud.get_children():
+			var ici: Transform3D = place * c.transform if c is Node3D else place
+			if c is MeshInstance3D and c.mesh != null:
+				for i in c.mesh.get_surface_count():
+					c.set_surface_override_material(i, convertir_matiere(c.get_active_material(i), boite, ici, placements))
+			soi.call(c, ici, soi)
+	parcourir.call(racine_modele, Transform3D.IDENTITY, parcourir)
+
+## La boîte d'un modèle en y (son bas, son haut, dans le modèle) : ce qui plie au vent, du pied à la cime.
+static func _boite_y(racine_modele: Node) -> Vector2:
+	var bornes := [INF, -INF]
+	var parcourir := func(noeud: Node, place: Transform3D, soi: Callable) -> void:
+		for c in noeud.get_children():
+			var ici: Transform3D = place * c.transform if c is Node3D else place
+			if c is MeshInstance3D and c.mesh != null:
+				var b: AABB = ici * c.mesh.get_aabb()
+				bornes[0] = minf(bornes[0], b.position.y)
+				bornes[1] = maxf(bornes[1], b.end.y)
+			soi.call(c, ici, soi)
+	parcourir.call(racine_modele, Transform3D.IDENTITY, parcourir)
+	return Vector2(0.0, 1.0) if bornes[0] > bornes[1] else Vector2(bornes[0], bornes[1])
 
 func _scene_modele(chemin: String):
 	if _scenes_modeles.has(chemin):
@@ -787,18 +970,39 @@ func _modele(n: Node3D, f: Dictionary) -> void:
 	var e := _nb(f.get("echelle"), 1.0)
 	n.transform = trs([_nb(f.get("x")), _nb(f.get("y")), _nb(f.get("z"))], _rotation(f), [e, e, e])
 	if n.get_child_count() == 0:
-		var s = _scene_modele(f.modele)
-		if s == null:
+		if not _poser_scene(n, f.modele, "Scene", f):
 			return
-		var modele: Node = s.instantiate()
-		modele.name = "Scene"
-		n.add_child(modele)
-		_sans_ombre(modele, f.get("sans_ombre", false))
-		var neuf := _lecteur(modele)
-		if neuf != null:
-			# Les animations avancent avec les pas de la scène, 60 par seconde.
-			neuf.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
-	_animer(_lecteur(n), f)
+		if f.get("lointain") != null:
+			_poser_scene(n, f.lointain, "Lointain", f)
+	# Le modèle lointain (« modele lointain … apres … metres »), choisi comme le moteur de Humalis : la distance de
+	# l'œil à la place du modèle, avec 5 % de marge.
+	var proche: Node3D = n.get_node_or_null("Scene")
+	var lointain: Node3D = n.get_node_or_null("Lointain")
+	if lointain != null and proche != null:
+		var seuil := maxf(0.0, _nb(f.get("apres"), 0.0))
+		var d := _hypot(_nb(f.get("x")) - camera3d.oeil[0], _nb(f.get("y")) - camera3d.oeil[1], _nb(f.get("z")) - camera3d.oeil[2])
+		var loin := choisir_lod(d, seuil, n.get_meta("lod") if n.has_meta("lod") else null)
+		n.set_meta("lod", loin)
+		proche.visible = not loin
+		lointain.visible = loin
+	for c in n.get_children():
+		_animer(_lecteur(c), f)
+
+## La scène d'un .glb posée sous un modèle, ses matières reprises sur le nuanceur du moteur ; false si elle manque.
+func _poser_scene(n: Node3D, chemin: String, nom: String, f: Dictionary) -> bool:
+	var s = _scene_modele(chemin)
+	if s == null:
+		return false
+	var modele: Node = s.instantiate()
+	modele.name = nom
+	n.add_child(modele)
+	convertir_modele(modele, f.get("feuillage", false))
+	_sans_ombre(modele, f.get("sans_ombre", false))
+	var neuf := _lecteur(modele)
+	if neuf != null:
+		# Les animations avancent avec les pas de la scène, 60 par seconde.
+		neuf.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
+	return true
 
 ## L'animation demandée d'un modèle (en boucle, ou une fois), sa vitesse et son fondu.
 func _animer(lecteur: AnimationPlayer, f: Dictionary) -> void:
@@ -824,21 +1028,26 @@ func _animer(lecteur: AnimationPlayer, f: Dictionary) -> void:
 		lecteur.seek(0.0, true)
 
 ## « modeles "arbre.glb" selon arbres » : chaque maillage du modèle devient un MultiMeshInstance3D, une instance par fiche.
+## Comme le moteur de Humalis : une instance plus loin que la portée (300 m sans réglage) n'est pas dessinée, et au-delà de
+## « modele lointain … apres … metres », elle prend le modèle lointain (avec 5 % de marge pour ne pas battre).
 func _instances(n: Node3D, f: Dictionary) -> void:
 	var fiches = f.get("selon")
 	var liste: Array = fiches if typeof(fiches) == TYPE_ARRAY else []
-	var maillages = _maillages_du_modele(f.modele)
-	if maillages == null:
+	var feuillage: bool = f.get("feuillage", false)
+	var proche = _maillages_du_modele(f.modele, feuillage)
+	if proche == null:
 		return
+	var lointain = _maillages_du_modele(f.lointain, feuillage) if f.get("lointain") != null else null
 	if n.get_child_count() == 0:
-		for m in maillages:
-			var mmi := MultiMeshInstance3D.new()
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = m.maillage
-			mmi.multimesh = mm
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if f.get("sans_ombre", false) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			n.add_child(mmi)
+		for groupe in [proche.maillages, lointain.maillages if lointain != null else []]:
+			for m in groupe:
+				var mmi := MultiMeshInstance3D.new()
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.mesh = m.maillage
+				mmi.multimesh = mm
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if f.get("sans_ombre", false) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				n.add_child(mmi)
 	# La transformation de chaque instance, comme le moteur de Humalis l'écrit ; gardée aussi sur le nœud.
 	var places := []
 	for it in liste:
@@ -846,40 +1055,123 @@ func _instances(n: Node3D, f: Dictionary) -> void:
 		var ry := _nb(d.get("ry"), 0.0) if d.get("ry") != null else _nb(d.get("rotation"), 0.0)
 		places.append(trs_instance(_nb(d.get("x")), _nb(d.get("y")), _nb(d.get("z")), _nb(d.get("rx")), ry, _nb(d.get("rz")), _nb(d.get("echelle"), 1.0)))
 	n.set_meta("instances", places)
+	# La portée et le modèle lointain : la sphère du modèle proche autour de chaque instance, vue de l'œil.
+	var portee := maxf(0.1, _nb(f.get("portee"), PORTEE_INSTANCES_DEFAUT)) if f.get("portee") != null else PORTEE_INSTANCES_DEFAUT
+	var seuil := maxf(0.0, _nb(f.get("apres"), 0.0)) if lointain != null and f.get("apres") != null else 0.0
+	var etats: Dictionary = n.get_meta("lods", {})
+	var pres := []
+	var loin := []
+	var oeil := Vector3(camera3d.oeil[0], camera3d.oeil[1], camera3d.oeil[2])
+	for i in places.size():
+		var t: Transform3D = places[i]
+		var centre: Vector3 = t * proche.centre
+		var r: float = proche.rayon * absf(_nb(liste[i].get("echelle") if typeof(liste[i]) == TYPE_DICTIONARY else null, 1.0))
+		var distance := _hypot(centre.x - oeil.x, centre.y - oeil.y, centre.z - oeil.z)
+		if distance - r > portee:
+			continue
+		var est_loin := false
+		if seuil > 0.0:
+			est_loin = choisir_lod(distance, seuil, etats.get(i))
+			etats[i] = est_loin
+		if est_loin:
+			loin.append(t)
+		else:
+			pres.append(t)
+	n.set_meta("lods", etats)
 	var k := 0
-	for m in maillages:
-		var mm: MultiMesh = (n.get_child(k) as MultiMeshInstance3D).multimesh
-		k += 1
-		if mm.instance_count != places.size():
-			mm.instance_count = places.size()
-		for i in places.size():
-			mm.set_instance_transform(i, places[i] * m.place)
+	for groupe in [[proche.maillages, pres], [lointain.maillages if lointain != null else [], loin]]:
+		for m in groupe[0]:
+			var mm: MultiMesh = (n.get_child(k) as MultiMeshInstance3D).multimesh
+			k += 1
+			var choisies: Array = groupe[1]
+			if mm.instance_count != choisies.size():
+				mm.instance_count = choisies.size()
+			for i in choisies.size():
+				mm.set_instance_transform(i, choisies[i] * m.place)
 
-## Les maillages d'un modèle et leur place dans le modèle, lus une fois dans sa scène.
-func _maillages_du_modele(chemin: String):
-	if _gabarits.has(chemin):
-		return _gabarits[chemin]
+## Le choix du modèle lointain (choisirLod du moteur de Humalis) : au-delà du seuil, avec 5 % de marge dans chaque sens.
+static func choisir_lod(distance: float, seuil: float, etait_lointain) -> bool:
+	if not (seuil > 0.0):
+		return false
+	if etait_lointain == null:
+		return distance > seuil
+	var marge := seuil * MARGE_LOD
+	return distance >= seuil - marge if etait_lointain else distance > seuil + marge
+
+## Les maillages d'un modèle et leur place dans le modèle, lus une fois dans sa scène, avec leurs matières reprises sur
+## le nuanceur du moteur de Humalis ; la sphère qui l'englobe (sphereBoiteModele du moteur).
+func _maillages_du_modele(chemin: String, feuillage := false):
+	var cle := chemin + ("#feuillage" if feuillage else "")
+	if _gabarits.has(cle):
+		return _gabarits[cle]
 	var s = _scene_modele(chemin)
 	if s == null:
 		return null
 	var gabarit: Node = s.instantiate()
+	var boite = null
+	if feuillage:
+		boite = _boite_y(gabarit)
 	var trouves := []
+	var boites := []
 	var parcourir := func(noeud: Node, place: Transform3D, soi: Callable) -> void:
 		for c in noeud.get_children():
 			var ici: Transform3D = place * c.transform if c is Node3D else place
 			if c is MeshInstance3D and c.mesh != null:
-				trouves.append({"maillage": c.mesh, "place": ici})
+				var copie: Mesh = c.mesh.duplicate()
+				for i in copie.get_surface_count():
+					copie.surface_set_material(i, convertir_matiere(c.get_active_material(i), boite, ici, placements_de(chemin)))
+				trouves.append({"maillage": copie, "place": ici})
+				boites.append(ici * c.mesh.get_aabb())
 			soi.call(c, ici, soi)
 	parcourir.call(gabarit, Transform3D.IDENTITY, parcourir)
 	gabarit.free()
-	_gabarits[chemin] = trouves
-	return trouves
+	var mn := Vector3(-0.5, 0.0, -0.5)
+	var mx := Vector3(0.5, 1.0, 0.5)
+	if not boites.is_empty():
+		var englobe: AABB = boites[0]
+		for b in boites:
+			englobe = englobe.merge(b)
+		mn = englobe.position
+		mx = englobe.end
+	var r := maxf(0.25, _hypot(mx.x - mn.x, mx.y - mn.y, mx.z - mn.z) * 0.5)
+	_gabarits[cle] = {"maillages": trouves, "centre": (mn + mx) * 0.5, "rayon": r}
+	return _gabarits[cle]
 
 func _lumiere(n: OmniLight3D, f: Dictionary) -> void:
 	n.transform = Transform3D(Basis.IDENTITY, Vector3(_nb(f.get("x")), _nb(f.get("y")), _nb(f.get("z"))))
 	n.light_color = couleur_godot(_lineaire(f.get("couleur"), [1.0, 1.0, 1.0]))
 	n.light_energy = maxf(0.0, _nb(f.get("intensite"), 10.0)) * PAR_PI
 	n.omni_range = maxf(0.01, _nb(f.get("portee"), 10.0))
+
+
+# ─── L'eau et les lieux de reflets (étape G7) ────────────────────────────
+
+## « eau a x, y, z de l par p avec vagues 0,3 » : sa place, sa taille, ses vagues (× (0,5 + force) au vent, tournées
+## dans le sens du vent), sa couleur ; le soleil et la lumière ambiante de la scène, comme le moteur de Humalis.
+func _eau(n: MeshInstance3D, f: Dictionary) -> void:
+	n.transform = Transform3D(Basis.from_scale(Vector3(maxf(0.01, _nb(f.get("largeur"), 10.0)), 1.0, maxf(0.01, _nb(f.get("profondeur"), 10.0)))), Vector3(_nb(f.get("x")), _nb(f.get("y")), _nb(f.get("z"))))
+	var m: ShaderMaterial = n.material_override
+	var force := clampf(_nb(f.get("vagues"), 0.2), 0.0, 1.0) if f.get("vagues") != null else 0.2
+	if vent != null:
+		force *= 0.5 + float(vent.force)
+		var a := H.arc_tangente2_js(float(vent.z), float(vent.x)) - H.arc_tangente2_js(0.6, 0.8)
+		m.set_shader_parameter("vent_eau", Vector2(H.cosinus_js(a), H.sinus_js(a)))
+	m.set_shader_parameter("force_vagues", force)
+	var c := _lineaire(f.get("couleur"), [0.03, 0.16, 0.17])
+	m.set_shader_parameter("couleur_eau", Vector3(c[0], c[1], c[2]))
+	m.set_shader_parameter("realiste", realiste)
+	m.set_shader_parameter("soleil_direction", _eclairage.direction)
+	m.set_shader_parameter("soleil_eau", _eclairage.soleil)
+	m.set_shader_parameter("ambiante_eau", _eclairage.ambiante)
+
+## « reflets a x, y, z dans l par h par p metres » : une sonde de reflets de Godot, sa boîte ; photographiée une fois.
+func _reflets(n: ReflectionProbe, f: Dictionary) -> void:
+	var place := Vector3(_nb(f.get("x")), _nb(f.get("y")), _nb(f.get("z")))
+	var taille := Vector3(maxf(0.1, _nb(f.get("largeur"), 10.0)), maxf(0.1, _nb(f.get("hauteur"), 4.0)), maxf(0.1, _nb(f.get("profondeur"), 10.0)))
+	if n.position != place:
+		n.position = place
+	if n.size != taille:
+		n.size = taille
 
 
 # ─── Les terrains (étape G6) ─────────────────────────────────────────────
@@ -1182,6 +1474,7 @@ func _preparer_decor(n, d: Dictionary) -> void:
 		"modele":
 			var e := _nb(d.get("echelle"), 1.0)
 			n.transform = trs([_nb(d.get("x")), _nb(d.get("y")), _nb(d.get("z"))], _rotation(d), [e, e, e])
+			convertir_modele(n)
 			_sans_ombre(n, d.get("sans_ombre", false))
 			var lecteur := _lecteur(n)
 			if lecteur != null:
@@ -1215,13 +1508,16 @@ static func ciel_physique(heure: float) -> Dictionary:
 	var soir := clampf(1.0 - absf(sh - 0.04) / 0.26, 0.0, 1.0)
 	var melange := func(u: Array, v: Array, t: float) -> Array:
 		return [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, u[2] + (v[2] - u[2]) * t]
+	var horizon: Array = melange.call(melange.call([0.02, 0.035, 0.075], [0.76, 0.92, 1.12], jour), [1.45, 0.58, 0.22], soir * 0.78)
 	return {
 		"vers_soleil": vers_soleil,
 		"direction": [-vers_soleil[0], -vers_soleil[1], -vers_soleil[2]],
 		"couleur": melange.call([1.0, 0.48, 0.16], [1.0, 0.96, 0.88], jour),
 		"force": 3.2 * clampf((sh + 0.03) / 0.25, 0.0, 1.0),
 		"ambiante": melange.call(melange.call([0.04, 0.06, 0.12], [0.22, 0.28, 0.38], jour), [0.28, 0.18, 0.18], soir * 0.65),
-		"horizon": melange.call(melange.call([0.02, 0.035, 0.075], [0.76, 0.92, 1.12], jour), [1.45, 0.58, 0.22], soir * 0.78),
+		"horizon": horizon,
+		# L'horizon comprimé (Reinhard) : la couleur du brouillard sans couleur écrite, comme dans le moteur de Humalis.
+		"horizon_ecran": [horizon[0] / (horizon[0] + 1.0), horizon[1] / (horizon[1] + 1.0), horizon[2] / (horizon[2] + 1.0)],
 	}
 
 ## Un nœud tourné pour que son axe -z suive une direction (une lumière éclaire vers son -z).
@@ -1234,13 +1530,11 @@ static func vers(direction: Array) -> Basis:
 	var y := _croix(z, x)
 	return Basis(Vector3(x[0], x[1], x[2]), Vector3(y[0], y[1], y[2]), Vector3(z[0], z[1], z[2]))
 
+## La lumière de la scène telle que le moteur de Humalis la calcule (direction du soleil, soleil × force, lumière
+## ambiante) : l'eau la reçoit.
+var _eclairage := {"direction": Vector3(0.0, -1.0, 0.0), "soleil": Vector3.ZERO, "ambiante": Vector3(0.15, 0.15, 0.15)}
+
 func _accorder_soleil(soleil, lumieres: int) -> void:
-	if _soleil != null and _soleil.has_meta("fixe"):
-		return
-	if _soleil == null:
-		_soleil = DirectionalLight3D.new()
-		_soleil.name = "Soleil"
-		racine.add_child(_soleil)
 	var direction := [1.0, -1.0, -0.5]
 	var force := 3.0 if lumieres == 0 else 0.0
 	var couleur := [1.0, 1.0, 1.0]
@@ -1253,13 +1547,49 @@ func _accorder_soleil(soleil, lumieres: int) -> void:
 		direction = physique.direction
 		force = physique.force
 		couleur = physique.couleur
-	_soleil.transform = Transform3D(vers(_unite(direction)), Vector3.ZERO)
+	var d := _unite(direction)
+	_eclairage.direction = Vector3(d[0], d[1], d[2])
+	_eclairage.soleil = Vector3(couleur[0] * force, couleur[1] * force, couleur[2] * force)
+	if _soleil != null and _soleil.has_meta("fixe"):
+		return
+	if _soleil == null:
+		_soleil = DirectionalLight3D.new()
+		_soleil.name = "Soleil"
+		racine.add_child(_soleil)
+	_soleil.transform = Transform3D(vers(d), Vector3.ZERO)
 	_soleil.light_color = couleur_godot(couleur)
 	_soleil.light_energy = force * PAR_PI
 	var ombres: bool = soleil != null and soleil.get("ombres", false)
 	_soleil.shadow_enabled = ombres
 	if ombres:
 		_soleil.directional_shadow_max_distance = maxf(5.0, _nb(soleil.get("portee_ombres"), 60.0))
+		# Les tranches du moteur de Humalis : à 15 % et 45 % de la portée ; effacées sur les derniers 12 %.
+		_soleil.directional_shadow_split_1 = 0.15
+		_soleil.directional_shadow_split_2 = 0.45
+		_soleil.directional_shadow_split_3 = 0.75
+		_soleil.directional_shadow_fade_start = 0.88
+
+## Une variable globale des nuanceurs (project.godot, [shader_globals]), posée quand elle change.
+func _globale(nom: String, valeur) -> void:
+	if _globales.has(nom) and _globales[nom] == valeur:
+		return
+	_globales[nom] = valeur
+	RenderingServer.global_shader_parameter_set(nom, valeur)
+
+## Les lampes de la scène (au plus 8, dans l'ordre du dessin, celles des décors comprises), pour le nuanceur de
+## l'éclairage : leur place, leur portée, leur couleur × leur force (la décroissance est celle du moteur de Humalis).
+func _poser_lampes(actives: Array) -> void:
+	var k := 0
+	for f in actives:
+		if f.forme != "lumiere" or k >= LUMIERES_MAX:
+			continue
+		var c := _lineaire(f.get("couleur"), [1.0, 1.0, 1.0])
+		var i := maxf(0.0, _nb(f.get("intensite"), 10.0))
+		_globale("humalis_lampe_%d" % k, Vector4(_nb(f.get("x")), _nb(f.get("y")), _nb(f.get("z")), maxf(0.01, _nb(f.get("portee"), 10.0))))
+		_globale("humalis_couleur_lampe_%d" % k, Vector3(c[0] * i, c[1] * i, c[2] * i))
+		k += 1
+	_globale("humalis_lumieres", k)
+	_globale("humalis_temps", float(pas) / 60.0)
 
 var _ciel_vu = null
 
@@ -1284,32 +1614,18 @@ func _accorder_environnement(ambiante, ciel, brouillard) -> void:
 	if _env.environment == null:
 		_env.environment = Environment.new()
 	var env := _env.environment
-	_courbe_ecran(env)
-	if _env.has_meta("fixe"):
-		return
-	env.tonemap_mode = Environment.TONE_MAPPER_REINHARDT
-	env.tonemap_white = 100.0
+	if not realiste:
+		_courbe_ecran(env)
 	var physique = _ciel_physique_de()
 	var panorama: String = ciel.get("panorama", "") if ciel != null else ""
-	# Le fond.
-	if panorama != "" and ResourceLoader.exists(panorama):
-		var m := PanoramaSkyMaterial.new()
-		m.panorama = load(panorama)
-		_sky(env, m)
-	elif physique != null:
-		var m := ProceduralSkyMaterial.new()
-		m.sky_horizon_color = couleur_godot(physique.horizon)
-		m.ground_horizon_color = couleur_godot(physique.horizon)
-		_sky(env, m)
-	elif ciel_degrade:
-		_sky(env, _degrade())
-	elif fond_scene != null:
-		var lin := _lineaire(fond_scene, [0.0, 0.0, 0.0])
-		env.background_mode = Environment.BG_COLOR
-		env.background_color = couleur_godot(avant_tonalite(lin))
-	else:
-		env.background_mode = Environment.BG_CLEAR_COLOR
-	# La lumière ambiante.
+	var nuages := clampf(_nb(ciel.get("nuages"), 0.0), 0.0, 1.0) if ciel != null else 0.0
+	# Le ciel du moteur, pour les reflets des matières (le ciel physique × 0,45), et le vent.
+	_globale("humalis_mode_env", 1 if physique != null and panorama == "" else 0)
+	var vers_soleil: Array = physique.vers_soleil if physique != null else [-_eclairage.direction.x, -_eclairage.direction.y, -_eclairage.direction.z]
+	_globale("humalis_soleil_ciel", Vector3(vers_soleil[0], vers_soleil[1], vers_soleil[2]))
+	_globale("humalis_nuages", nuages)
+	_globale("humalis_vent", Vector4(float(vent.x), float(vent.z), float(vent.force), 0.0) if vent != null else Vector4(1.0, 0.0, 0.0, 0.0))
+	# La lumière ambiante (Godot la multiplie par la couleur de base, comme le moteur).
 	var lin_ambiante := [0.15, 0.15, 0.15]
 	if ambiante != null:
 		var l := _lineaire(ambiante.get("couleur"), [1.0, 1.0, 1.0])
@@ -1317,25 +1633,115 @@ func _accorder_environnement(ambiante, ciel, brouillard) -> void:
 		lin_ambiante = [l[0] * i, l[1] * i, l[2] * i]
 	elif physique != null:
 		lin_ambiante = physique.ambiante
+	_eclairage.ambiante = Vector3(lin_ambiante[0], lin_ambiante[1], lin_ambiante[2])
+	if indirecte:
+		var ecrite: Vector3 = _eclairage.ambiante if ambiante != null else Vector3.ZERO
+		_globale("humalis_ambiante_metal", Vector3.ZERO if sdfgi else _eclairage.ambiante)
+		_globale("humalis_ambiante_plus", ecrite if sdfgi else Vector3.ZERO)
+	# Le brouillard du moteur, posé après la scène (humalis_brouillard.gdshader) : de la couleur de l'horizon (comprimée
+	# comme dans le moteur) sans couleur écrite.
+	var horizon: Array = physique.horizon_ecran if physique != null else ([pow(0.81, 2.2), pow(0.91, 2.2), 1.0] if ciel_degrade else [0.7, 0.78, 0.85])
+	var teinte := _lineaire(brouillard.get("couleur"), horizon) if brouillard != null and brouillard.get("couleur") != null else horizon
+	_globale("humalis_teinte", Vector3(teinte[0], teinte[1], teinte[2]))
+	_globale("humalis_brouillard", Vector4(maxf(0.0, _nb(brouillard.get("debut"), 40.0)), maxf(0.0, _nb(brouillard.get("fin"), 220.0)), 1.0 if realiste else 0.0, 1.0) if brouillard != null else Vector4(0.0, 0.0, 0.0, 0.0))
+	if brouillard != null:
+		_poser_brouillard()
+	if _env.has_meta("fixe"):
+		return
+	if not realiste:
+		env.tonemap_mode = Environment.TONE_MAPPER_REINHARDT
+		env.tonemap_white = 100.0
+	env.fog_enabled = false
+	# Le fond.
+	if panorama != "" and ResourceLoader.exists(panorama):
+		var m := PanoramaSkyMaterial.new()
+		m.panorama = load(panorama)
+		_sky(env, m)
+	elif physique != null:
+		if _ciel_physique_matiere == null:
+			_ciel_physique_matiere = ShaderMaterial.new()
+			_ciel_physique_matiere.shader = load("res://humalis_ciel.gdshader")
+		_ciel_physique_matiere.set_shader_parameter("soleil_ciel", Vector3(vers_soleil[0], vers_soleil[1], vers_soleil[2]))
+		_ciel_physique_matiere.set_shader_parameter("nuages_ciel", nuages)
+		_sky(env, _ciel_physique_matiere)
+	elif ciel_degrade:
+		_sky(env, _degrade())
+	elif fond_scene != null:
+		var lin := _lineaire(fond_scene, [0.0, 0.0, 0.0])
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = couleur_godot(lin if realiste else avant_tonalite(lin))
+	else:
+		env.background_mode = Environment.BG_CLEAR_COLOR
 	if panorama != "" and ambiante == null:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	else:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = couleur_godot(lin_ambiante)
 		env.ambient_light_energy = 1.0
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if panorama != "" or physique != null else Environment.REFLECTION_SOURCE_DISABLED
-	# Le brouillard : linéaire entre son début et sa fin, de la couleur de l'horizon sans couleur écrite.
-	env.fog_enabled = brouillard != null
-	if brouillard != null:
-		var horizon: Array = physique.horizon if physique != null else ([pow(0.81, 2.2), pow(0.91, 2.2), 1.0] if ciel_degrade else [0.7, 0.78, 0.85])
-		env.fog_mode = Environment.FOG_MODE_DEPTH
-		env.fog_light_color = couleur_godot(_lineaire(brouillard.get("couleur"), horizon) if brouillard.get("couleur") != null else horizon)
-		env.fog_light_energy = 1.0
-		env.fog_density = 1.0
-		env.fog_sky_affect = 0.0
-		env.fog_depth_curve = 1.0
-		env.fog_depth_begin = maxf(0.0, _nb(brouillard.get("debut"), 40.0))
-		env.fog_depth_end = maxf(0.0, _nb(brouillard.get("fin"), 220.0))
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if indirecte else Environment.REFLECTION_SOURCE_DISABLED
+
+## Le quadrilatère plein écran du brouillard (humalis_brouillard.gdshader), devant la caméra : il est dessiné après les
+## formes opaques et avant les transparentes.
+func _poser_brouillard() -> void:
+	if _brouillard != null or _cam == null:
+		return
+	_brouillard = MeshInstance3D.new()
+	_brouillard.name = "Brouillard"
+	var q := QuadMesh.new()
+	q.size = Vector2(1, 1)
+	_brouillard.mesh = q
+	var m := ShaderMaterial.new()
+	m.shader = load("res://humalis_brouillard.gdshader")
+	m.render_priority = -128
+	_brouillard.material_override = m
+	_brouillard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_brouillard.extra_cull_margin = 16384.0
+	_brouillard.position = Vector3(0.0, 0.0, -1.0)
+	_cam.add_child(_brouillard)
+
+## « rendu realiste » : la mise au point suit sa fiche (ou sa distance) à chaque image ; l'étalonnage est posé une fois.
+func _accorder_realiste(mise_au_point) -> void:
+	if not realiste or _cam == null:
+		return
+	var attributs: CameraAttributesPractical = _env.camera_attributes as CameraAttributesPractical if _env != null else null
+	if attributs != null and mise_au_point != null:
+		var nette := maxf(0.05, _nb(mise_au_point.get("distance"), 10.0))
+		var b = boite3d(mise_au_point.get("suit"))
+		if b != null:
+			nette = _hypot(b.c[0] - camera3d.oeil[0], b.c[1] - camera3d.oeil[1], b.c[2] - camera3d.oeil[2])
+		var flou := clampf(_nb(mise_au_point.get("flou"), 0.5), 0.0, 1.0) if mise_au_point.get("flou") != null else 0.5
+		attributs.dof_blur_far_enabled = true
+		attributs.dof_blur_near_enabled = true
+		attributs.dof_blur_far_distance = nette
+		attributs.dof_blur_near_distance = nette
+		# Le cercle de confusion du moteur croît avec |1 − nette / distance| : peu à peu au loin (la moitié du flou au double de
+		# la distance nette), vite devant. Le plus grand flou du moteur : (2 + 12 × flou) points pour 1 080 de haut.
+		attributs.dof_blur_far_transition = nette * 2.0
+		attributs.dof_blur_near_transition = nette * 0.5
+		attributs.dof_blur_amount = (2.0 + 12.0 * flou) * 0.003
+	if etalonnage != "" and not _etalonnage_pose and _env != null:
+		_etalonnage_pose = true
+		var table = table_etalonnage(etalonnage)
+		if table != null:
+			_env.environment.adjustment_enabled = true
+			_env.environment.adjustment_color_correction = table
+
+## La table d'étalonnage (.hlut de Humalis, déjà mêlée à sa force et rééchantillonnée pour Godot) en texture 3D.
+static func table_etalonnage(chemin: String):
+	if not FileAccess.file_exists(chemin):
+		return null
+	var o := FileAccess.get_file_as_bytes(chemin)
+	if o.size() < 12 or o.decode_u32(0) != 0x54554c48:
+		return null
+	var n := o.decode_u32(8)
+	if o.size() < 12 + n * n * n * 4:
+		return null
+	var tranches: Array[Image] = []
+	for b in n:
+		tranches.append(Image.create_from_data(n, n, false, Image.FORMAT_RGBA8, o.slice(12 + b * n * n * 4, 12 + (b + 1) * n * n * 4)))
+	var t := ImageTexture3D.new()
+	t.create(Image.FORMAT_RGBA8, n, n, n, false, tranches)
+	return t
 
 ## Le moteur de Humalis finit l'image par une puissance 1/2,2 ; Godot, par la courbe sRGB, plus sombre dans les tons
 ## foncés. La table d'étalonnage de l'environnement (appliquée après la courbe de Godot) passe de l'une à l'autre. Elle

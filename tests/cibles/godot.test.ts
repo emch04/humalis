@@ -140,7 +140,7 @@ describe('cible Godot — la commande', () => {
     const fini = spawnSync(process.execPath, [cli, 'compile', 'jeu.humalis', '--cible', 'godot', '--sortie', 'sortie'], { cwd: dossier, encoding: 'utf8' });
     expect(fini.stderr).toContain('Projet Godot');
     expect(fini.status).toBe(0);
-    expect(readdirSync(join(dossier, 'sortie')).sort()).toEqual(['.gitignore', '.humalis-fichiers.json', MARQUE_GODOT, 'LISEZMOI.md', 'humalis.gd', 'humalis_jeux.gd', 'humalis_jeux3d.gd', 'jeu.gd', 'principale.tscn', 'project.godot'].sort());
+    expect(readdirSync(join(dossier, 'sortie')).sort()).toEqual(['.gitignore', '.humalis-fichiers.json', MARQUE_GODOT, 'LISEZMOI.md', 'humalis.gd', 'humalis_jeux.gd', 'humalis_jeux3d.gd', 'humalis_eclairage.gdshaderinc', 'humalis_eclairage.gdshader', 'humalis_eclairage_melange.gdshader', 'humalis_ciel.gdshader', 'humalis_brouillard.gdshader', 'jeu.gd', 'principale.tscn', 'project.godot'].sort());
     // Une deuxième compilation dans le même dossier est acceptée (il porte la marque).
     expect(spawnSync(process.execPath, [cli, 'compile', 'jeu.humalis', '--cible', 'godot', '--sortie', 'sortie'], { cwd: dossier, encoding: 'utf8' }).status).toBe(0);
   });
