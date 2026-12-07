@@ -103,6 +103,7 @@ type Demande = (service: ServiceIa, question: string, io: { fetch: FetchLike; si
  */
 const FORMATS: Record<string, Demande> = {
   // Le format de discussion compatible OpenAI : la température et la longueur restent celles du service, sauf HUMALIS_IA_JETONS.
+  // Contournement (le pack impose temperature 0.4 et max_tokens 1200 ; undefined les retire du corps), retiré avec @astratra/ai 2.1.0.
   openai: (service, question, io) => askChatModel(
     { url: /\/chat\/completions$/.test(service.adresse) ? service.adresse : service.adresse + '/chat/completions', key: service.cle, model: service.modele, extra: { temperature: undefined, max_tokens: io.jetons > 0 ? Math.floor(io.jetons) : undefined } },
     { messages: [{ role: 'user', text: question }] },
@@ -143,7 +144,9 @@ function erreurDuService(statut: number, raison: string): Error & { statusCode: 
 function fetchDuService(service: ServiceIa, etat: EtatAppel, premiereReponseMs: number): FetchLike {
   return async (url, init) => {
     const entetes: Record<string, string> = { ...init.headers, accept: 'text/event-stream' };
+    // Contournement (le pack envoie toujours « Bearer <clé> », même vide), retiré avec @astratra/ai 2.1.0.
     if (!service.cle) delete entetes.authorization;
+    // Contournement (le délai du pack couvre toute la réponse, pas la première), retiré avec @astratra/ai 2.1.0.
     const premiere = new AbortController();
     const minuterie = setTimeout(() => { etat.tropLent = true; premiere.abort(); }, premiereReponseMs);
     let reponse: Response;
@@ -153,6 +156,7 @@ function fetchDuService(service: ServiceIa, etat: EtatAppel, premiereReponseMs: 
       clearTimeout(minuterie);
     }
     if (!reponse.ok || !reponse.body) return reponse;
+    // Contournement (le pack ne rend pas la raison de fin « content_filter »), retiré avec @astratra/ai 2.1.0.
     const decodeur = new TextDecoder();
     let fin = '';
     const relever = new TransformStream<Uint8Array, Uint8Array>({
@@ -168,7 +172,10 @@ function fetchDuService(service: ServiceIa, etat: EtatAppel, premiereReponseMs: 
 
 interface Delais { premiereReponseMs: number; totalMs: number }
 
-/** Un fournisseur du routeur pour un service du .env. */
+/**
+ * Un fournisseur du routeur pour un service du .env. Contournement (createOpenAICompatibleProvider saute un service
+ * sans clé : un modèle local sans clé ne serait pas pris), retiré avec @astratra/ai 2.1.0.
+ */
 function fournisseur(id: string, service: ServiceIa, env: Record<string, string | undefined>, delais: Delais): Provider {
   return {
     id,
@@ -194,7 +201,8 @@ function fournisseur(id: string, service: ServiceIa, env: Record<string, string 
         // La page partie, ou la réponse coupée par la route : ce n'est pas une panne du service.
         if (signal?.aborted) throw Object.assign(erreur instanceof Error ? erreur : new Error(String(erreur)), { abandon: true });
         const panne = appel.tropLent ? erreurDuService(504, 'aucune réponse en ' + delais.premiereReponseMs / 1000 + ' s') : erreur;
-        // Des mots sont déjà partis : le secours ne reprend pas, jamais deux réponses mêlées.
+        // Des mots sont déjà partis : le secours ne reprend pas, jamais deux réponses mêlées. Contournement (le routeur
+        // passerait au secours après le premier mot), retiré avec @astratra/ai 2.1.0.
         if (enCours.ecrit) (ctx.couper as (raison: unknown) => void)(panne);
         throw panne;
       }
@@ -245,6 +253,11 @@ export interface OptionsIa {
   premiereReponseMs?: number;
   reponseMax?: number;
 }
+
+/*
+ * La vérification des secrets en flux, mot par mot : contournement (les garde-fous n'ont pas de vérification en flux,
+ * et le texte montré par le pack perd ses blancs de fin), retiré avec @astratra/ai 2.1.0.
+ */
 
 /** Où finit le dernier mot entier ; un bloc de clé privée ne compte qu'entier, de -----BEGIN à -----END. */
 function finDesMotsEntiers(texte: string): number {
