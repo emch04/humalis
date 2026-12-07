@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { compilerProjet } from '../src/fichiers.js';
@@ -390,10 +390,13 @@ describe('@humalis/robotique — compilation, exécution, PID, odométrie et cib
     const fichiersC = genererProgrammeC(r.application!, { nom: 'robotique', source: 'essai.humalis' });
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-robotique-c-'));
     try {
-      for (const fichier of ['programme.c', 'humalis.c', 'humalis.h']) {
-        writeFileSync(join(dossier, fichier), fichiersC.get(fichier)!);
+      for (const [chemin, contenu] of fichiersC) {
+        const cible = join(dossier, chemin);
+        mkdirSync(join(cible, '..'), { recursive: true });
+        writeFileSync(cible, contenu);
       }
-      execFileSync(process.env.CC || 'cc', ['-std=c11', '-pthread', 'programme.c', 'humalis.c', '-lm', '-o', 'robotique'], { cwd: dossier, stdio: 'pipe' });
+      const srcsMaths = [...fichiersC.keys()].filter((f) => f.startsWith('maths/') && f.endsWith('.c')).sort();
+      execFileSync(process.env.CC || 'cc', ['-std=c11', '-ffp-contract=off', '-pthread', 'programme.c', 'humalis.c', ...srcsMaths, '-lm', '-o', 'robotique'], { cwd: dossier, stdio: 'pipe' });
       expect(execFileSync(join(dossier, 'robotique'), { encoding: 'utf8' })).toBe(executerProgramme(SOURCE));
     } finally {
       rmSync(dossier, { recursive: true, force: true });

@@ -299,9 +299,14 @@ describe('Z2.6 — parité sur toutes les cibles', () => {
     const fichiers = genererProgrammeC(res.application!, { nom: 'z26c', source: 'z26c.humalis' });
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-z26-c-'));
     try {
-      for (const [chemin, contenu] of fichiers) writeFileSync(join(dossier, chemin), contenu);
+      for (const [chemin, contenu] of fichiers) {
+        const cible = join(dossier, chemin);
+        mkdirSync(join(cible, '..'), { recursive: true });
+        writeFileSync(cible, contenu);
+      }
+      const srcsMaths = [...fichiers.keys()].filter((f) => f.startsWith('maths/') && f.endsWith('.c')).sort();
       const sanitizers = asanDisponible ? ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] : [];
-      const args = ['-O1', '-std=c11', '-ffp-contract=off', '-Wall', '-Wextra', '-pedantic', '-DH_COMPTER', ...sanitizers, '-o', 'prog', 'programme.c', 'humalis.c', '-lm'];
+      const args = ['-O1', '-std=c11', '-ffp-contract=off', '-Wall', '-Wextra', '-pedantic', '-DH_COMPTER', ...sanitizers, '-o', 'prog', 'programme.c', 'humalis.c', ...srcsMaths, '-lm'];
       const cc = spawnSync(compilateurC, args, { cwd: dossier, encoding: 'utf8' });
       expect(cc.stderr).toBe('');
       expect(cc.status).toBe(0);

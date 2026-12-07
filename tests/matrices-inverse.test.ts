@@ -205,12 +205,16 @@ describe('matrice inverse de : parité multi-cibles', () => {
         ...(surMac ? [['accelerate', ['-DH_BLAS_ACCELERATE', '-DACCELERATE_NEW_LAPACK', '-framework', 'Accelerate']] as [string, string[]]] : []),
         ['repli', ['-DH_SANS_BLAS']],
       ];
-      for (const [chemin, contenu] of genererProgrammeC(r.application!, { nom: 'parite', source: 'parite.humalis' })) {
-        writeFileSync(join(dossier, chemin), contenu);
+      const fichiersC = genererProgrammeC(r.application!, { nom: 'parite', source: 'parite.humalis' });
+      for (const [chemin, contenu] of fichiersC) {
+        const cible = join(dossier, chemin);
+        mkdirSync(join(cible, '..'), { recursive: true });
+        writeFileSync(cible, contenu);
       }
+      const srcsMaths = [...fichiersC.keys()].filter((f) => f.startsWith('maths/') && f.endsWith('.c')).sort();
       for (const [nom, flags] of modes) {
         const bin = join(dossier, `parite_${nom}`);
-        const cc = spawnSync(compilateurC, ['-O2', '-std=c11', '-ffp-contract=off', '-Wall', '-Wextra', '-DH_COMPTER', '-o', bin, 'programme.c', 'humalis.c', '-lm', ...flags], { cwd: dossier, encoding: 'utf8' });
+        const cc = spawnSync(compilateurC, ['-O2', '-std=c11', '-ffp-contract=off', '-Wall', '-Wextra', '-DH_COMPTER', '-o', bin, 'programme.c', 'humalis.c', ...srcsMaths, '-lm', ...flags], { cwd: dossier, encoding: 'utf8' });
         expect(cc.stderr, `compil C ${nom}`).toBe('');
         expect(cc.status, `compil C ${nom}`).toBe(0);
         const exec = spawnSync(bin, [], { cwd: dossier, encoding: 'utf8', timeout: 30_000 });
@@ -224,12 +228,16 @@ describe('matrice inverse de : parité multi-cibles', () => {
         const ref = calculerReferencesNumpy();
         const sousH = join(dossier, 'h6');
         mkdirSync(sousH);
-        for (const [chemin, contenu] of genererProgrammeC(rh.application!, { nom: 'hilbert6', source: 'hilbert6.humalis' })) {
-          writeFileSync(join(sousH, chemin), contenu);
+        const fichiersH = genererProgrammeC(rh.application!, { nom: 'hilbert6', source: 'hilbert6.humalis' });
+        for (const [chemin, contenu] of fichiersH) {
+          const cible = join(sousH, chemin);
+          mkdirSync(join(cible, '..'), { recursive: true });
+          writeFileSync(cible, contenu);
         }
+        const srcsMathsH = [...fichiersH.keys()].filter((f) => f.startsWith('maths/') && f.endsWith('.c')).sort();
         for (const [nom, flags] of modes) {
           const bin = join(sousH, `h6_${nom}`);
-          const cc = spawnSync(compilateurC, ['-O2', '-std=c11', '-ffp-contract=off', '-Wall', '-Wextra', '-DH_COMPTER', '-o', bin, 'programme.c', 'humalis.c', '-lm', ...flags], { cwd: sousH, encoding: 'utf8' });
+          const cc = spawnSync(compilateurC, ['-O2', '-std=c11', '-ffp-contract=off', '-Wall', '-Wextra', '-DH_COMPTER', '-o', bin, 'programme.c', 'humalis.c', ...srcsMathsH, '-lm', ...flags], { cwd: sousH, encoding: 'utf8' });
           expect(cc.status, `compil H6 C ${nom}: ${cc.stderr}`).toBe(0);
           const exec = spawnSync(bin, [], { cwd: sousH, encoding: 'utf8', timeout: 30_000 });
           expect(exec.status, `exec H6 C ${nom}: ${exec.stderr}`).toBe(0);

@@ -10,7 +10,8 @@
  */
 import type { Application, ChampRosRI, MicrologicielRI, PiloteRI } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
-import { GenerateurC, avecCarte, bibliothequesDeclarees, fichiersC, messageVisible, chaineC, type RosEnCours } from '../c/projet.js';
+import { GenerateurC, avecCarte, bibliothequesDeclarees, codeUtiliseMathsExactes, fichiersC, messageVisible, chaineC, type RosEnCours } from '../c/projet.js';
+import { FICHIERS_MATHS_C, SOURCES_MATHS_C } from '../c/maths-core-math.js';
 import { HUMALIS_C, HUMALIS_H, HUMALIS_CARTE_H } from '../c/execution.js';
 import { CARTE_SIMULEE_C } from './simulee.js';
 import { fichiersMldsa, REPERE_VERSION, VERSION_MLDSA_NATIVE } from '../../embarque/mise-a-jour-carte.js';
@@ -497,6 +498,10 @@ export function genererMicrologiciel(application: Application, options: { nom: s
   const natifs = fichiersC(application);
   const sources = [...natifs.keys()].filter((f) => f.endsWith('.c'));
   const bibliotheques = bibliothequesDeclarees(application);
+  const avecMaths = codeUtiliseMathsExactes(code);
+  const humalisH = avecMaths ? `#ifndef H_MATHS_EXACTES\n#define H_MATHS_EXACTES 1\n#endif\n${HUMALIS_H}` : HUMALIS_H;
+  const maths = avecMaths ? new Map(Object.entries(FICHIERS_MATHS_C)) : new Map<string, string>();
+  const sourcesMaths = avecMaths ? [...SOURCES_MATHS_C] : [];
   // La mise à jour hybride : la vérification ML-DSA-65 (mldsa-native, avec sa licence) entre dans le projet.
   const mldsa = avecMiseAJour(m) ? fichiersMldsa((message) => console.error(message)) : new Map<string, string>();
   const version = options.version;
@@ -506,13 +511,14 @@ export function genererMicrologiciel(application: Application, options: { nom: s
   if (options.simulee) {
     return new Map([
       ...natifs,
+      ...maths,
       ...mldsa,
       ['programme.c', code],
-      ['humalis.h', HUMALIS_H],
+      ['humalis.h', humalisH],
       ['humalis-carte.h', HUMALIS_CARTE_H],
       ['humalis.c', HUMALIS_C],
       ['carte-simulee.c', avecVersion(CARTE_SIMULEE_C)],
-      ['Makefile', makefileSimule(options.source, [...natifs.keys()], bibliotheques, mldsa.size > 0)],
+      ['Makefile', makefileSimule(options.source, [...natifs.keys(), ...maths.keys()], bibliotheques, mldsa.size > 0)],
       ['LISEZMOI.md', lisezmoiSimule(options.nom, options.source, carte, rapport)],
     ]);
   }
@@ -523,9 +529,10 @@ export function genererMicrologiciel(application: Application, options: { nom: s
     const paquet = nomPaquetRos(options.nom, [...interfaces.dependances, ...externes]);
     return new Map([
       ...interfaces.fichiers,
-      ...fichiersPaquetRos(paquet, options.source, interfaces.dependances, externes),
+      ...fichiersPaquetRos(paquet, options.source, interfaces.dependances, externes, sourcesMaths),
+      ...[...maths].map(([nom, contenu]): [string, string] => [`src/${nom}`, contenu]),
       ['src/programme.c', code],
-      ['src/humalis.h', HUMALIS_H],
+      ['src/humalis.h', humalisH],
       ['src/humalis-carte.h', HUMALIS_CARTE_H],
       ['src/humalis.c', HUMALIS_C],
       ['src/carte-ros2.c', produirePontMessages(CARTE_ROS2_C, m.ros)],
@@ -543,13 +550,14 @@ export function genererMicrologiciel(application: Application, options: { nom: s
     ['CMakeLists.txt', `# Produit par Humalis depuis ${options.source} : le projet ESP-IDF du micrologiciel.\n# MINIMAL_BUILD : seuls les composants dont le micrologiciel se sert sont construits.\ncmake_minimum_required(VERSION 3.22)\n${m.ros ? reglagesMicroRos(options.microRos) : ''}include($ENV{IDF_PATH}/tools/cmake/project.cmake)\nidf_build_set_property(MINIMAL_BUILD ON)\nproject(${nom})\n`],
     ['sdkconfig.defaults', sdkconfig(m, carte)],
     ...[...natifs].map(([nom, contenu]): [string, string] => [`main/${nom}`, contenu]),
+    ...[...maths].map(([nom, contenu]): [string, string] => [`main/${nom}`, contenu]),
     ...[...mldsa].map(([nom, contenu]): [string, string] => [`main/${nom}`, contenu]),
-    ['main/CMakeLists.txt', cmakeMain(m, [...sources, ...(mldsa.size ? ['hm-mldsa.c'] : [])], liens)],
+    ['main/CMakeLists.txt', cmakeMain(m, [...sources, ...sourcesMaths, ...(mldsa.size ? ['hm-mldsa.c'] : [])], liens)],
     ...(partitions(m) ? [['partitions.csv', partitions(m)!] as [string, string]] : []),
     // Les composants du registre d'Espressif : le client MQTT (la messagerie), micro-ROS (les nœuds ROS 2).
     ...(m.messagerie || m.ros || paquets.length ? [['main/idf_component.yml', manifesteComposants(m, paquets, options.microRos)] as [string, string]] : []),
     ['main/programme.c', code],
-    ['main/humalis.h', HUMALIS_H],
+    ['main/humalis.h', humalisH],
     ['main/humalis-carte.h', HUMALIS_CARTE_H],
     ['main/humalis.c', HUMALIS_C],
     ['main/carte-esp32.c', avecVersion(produirePontMessages(CARTE_ESP32_C, m.ros))],
@@ -648,7 +656,7 @@ function makefileSimule(source: string, natifs: string[], bibliotheques: string[
 #   make                         compile
 #   ./micrologiciel scenario.txt lance, avec un scénario (les entrées et la fin)
 CC ?= cc
-CFLAGS ?= -O2 -std=c11 -Wall -pthread
+CFLAGS ?= -O2 -std=c11 -ffp-contract=off -Wall -pthread
 
 micrologiciel: programme.c humalis.c humalis.h humalis-carte.h carte-simulee.c${natifs.map((f) => ` ${f}`).join('')}
 \t$(CC) $(CFLAGS) -DH_CARTE -DH_CARTE_SIMULEE${ota} -I. -o micrologiciel programme.c humalis.c carte-simulee.c${natifs.filter((f) => f.endsWith('.c')).map((f) => ` ${f}`).join('')} -lm${bibliotheques.filter((b) => b !== 'm').map((b) => ` -l${b}`).join('')}

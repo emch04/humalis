@@ -219,16 +219,20 @@ describe('arrondi à 12 chiffres : exactement le même texte sur toutes les cibl
 
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-12-c-'));
     try {
-      for (const [chemin, contenu] of genererProgrammeC(r.application!, { nom: 'douze', source: 'douze.humalis' })) {
-        writeFileSync(join(dossier, chemin), contenu);
+      const fichiersC = genererProgrammeC(r.application!, { nom: 'douze', source: 'douze.humalis' });
+      for (const [chemin, contenu] of fichiersC) {
+        const cible = join(dossier, chemin);
+        mkdirSync(join(cible, '..'), { recursive: true });
+        writeFileSync(cible, contenu);
       }
+      const srcsMaths = [...fichiersC.keys()].filter((f) => f.startsWith('maths/') && f.endsWith('.c')).sort();
       const modes: [string, string[]][] = [
         ...(surMac ? [['accelerate', ['-DH_BLAS_ACCELERATE', '-DACCELERATE_NEW_LAPACK', '-framework', 'Accelerate']] as [string, string[]]] : []),
         ['repli', ['-DH_SANS_BLAS']],
       ];
       for (const [nom, flags] of modes) {
         const bin = join(dossier, `douze_${nom}`);
-        const cc = spawnSync(compilateurC, ['-O2', '-std=c11', '-ffp-contract=off', '-Wall', '-Wextra', '-DH_COMPTER', '-o', bin, 'programme.c', 'humalis.c', '-lm', ...flags], { cwd: dossier, encoding: 'utf8', timeout: 120_000 });
+        const cc = spawnSync(compilateurC, ['-O2', '-std=c11', '-ffp-contract=off', '-Wall', '-Wextra', '-DH_COMPTER', '-o', bin, 'programme.c', 'humalis.c', ...srcsMaths, '-lm', ...flags], { cwd: dossier, encoding: 'utf8', timeout: 120_000 });
         expect(cc.stderr, `compil C ${nom}`).toBe('');
         expect(cc.status, `compil C ${nom}`).toBe(0);
         const exec = spawnSync(bin, [], { cwd: dossier, encoding: 'utf8', timeout: 60_000 });

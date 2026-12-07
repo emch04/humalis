@@ -113,12 +113,12 @@ static void h_edo_rk45(HValeur f, double *y, double t_depart, double t_cible, si
     if (err <= 1.0 || h <= 1e-14) {
       t += h;
       for (size_t i = 0; i < n; i++) { y[i] = y_new[i]; k1[i] = k7[i]; }
-      double fac = 0.9 * pow(err + 1e-16, -0.2);
+      double fac = 0.9 * h_puissance_exact(err + 1e-16, -0.2);
       if (fac < 0.2) fac = 0.2;
       if (fac > 5.0) fac = 5.0;
       h *= fac;
     } else {
-      double fac = 0.9 * pow(err, -0.25);
+      double fac = 0.9 * h_puissance_exact(err, -0.25);
       if (fac < 0.1) fac = 0.1;
       h *= fac;
     }
@@ -218,12 +218,12 @@ static void h_edo_sdirk3(HValeur f, double *y, double t_depart, double t_cible, 
     if (err <= 1.0 || h <= 1e-14) {
       t += h;
       for (size_t i = 0; i < n; i++) y[i] = Y3[i];
-      double fac = 0.9 * pow(err + 1e-16, -1.0 / 3.0);
+      double fac = 0.9 * h_puissance_exact(err + 1e-16, -1.0 / 3.0);
       if (fac < 0.2) fac = 0.2;
       if (fac > 5.0) fac = 5.0;
       h *= fac;
     } else {
-      double fac = 0.9 * pow(err, -1.0 / 3.0);
+      double fac = 0.9 * h_puissance_exact(err, -1.0 / 3.0);
       if (fac < 0.1) fac = 0.1;
       h *= fac;
     }

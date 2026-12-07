@@ -27,13 +27,13 @@ static double h_lgamma_stat(double z) {
   };
   const double pi = 3.14159265358979323846;
   if (z < 0.5) {
-    return log(pi / sin(pi * z)) - h_lgamma_stat(1.0 - z);
+    return h_log_exact(pi / h_sinus_exact(pi * z)) - h_lgamma_stat(1.0 - z);
   }
   double zz = z - 1.0;
   double x = p[0];
   for (int i = 1; i < 9; i++) x += p[i] / (zz + (double)i);
   double t = zz + 7.5;
-  return 0.5 * log(2.0 * pi) + (zz + 0.5) * log(t) - t + log(x);
+  return 0.5 * h_log_exact(2.0 * pi) + (zz + 0.5) * h_log_exact(t) - t + h_log_exact(x);
 }
 
 static double h_betacf_stat(double a, double b, double x) {
@@ -73,9 +73,9 @@ static double h_betacf_stat(double a, double b, double x) {
 static double h_betainc_stat(double a, double b, double x) {
   if (x <= 0.0) return 0.0;
   if (x >= 1.0) return 1.0;
-  double bt = exp(
+  double bt = h_exp_exact(
     h_lgamma_stat(a + b) - h_lgamma_stat(a) - h_lgamma_stat(b) +
-    a * log(x) + b * log(1.0 - x)
+    a * h_log_exact(x) + b * h_log_exact(1.0 - x)
   );
   if (x < (a + 1.0) / (a + b + 2.0)) {
     return (bt * h_betacf_stat(a, b, x)) / a;

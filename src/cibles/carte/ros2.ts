@@ -130,7 +130,7 @@ static void hr_fini_message(const char *message, void *m) {
 
 /* Un cap (et un roulis, un tangage) en quaternion, et le retour. */
 static void hr_quaternion(geometry_msgs__msg__Quaternion *q, double roulis, double tangage, double cap) {
-  double cr = cos(roulis / 2), sr = sin(roulis / 2), ct = cos(tangage / 2), st = sin(tangage / 2), cc = cos(cap / 2), sc = sin(cap / 2);
+  double cr = h_cosinus_exact(roulis / 2), sr = h_sinus_exact(roulis / 2), ct = h_cosinus_exact(tangage / 2), st = h_sinus_exact(tangage / 2), cc = h_cosinus_exact(cap / 2), sc = h_sinus_exact(cap / 2);
   q->w = cr * ct * cc + sr * st * sc;
   q->x = sr * ct * cc - cr * st * sc;
   q->y = cr * st * cc + sr * ct * sc;
@@ -138,10 +138,10 @@ static void hr_quaternion(geometry_msgs__msg__Quaternion *q, double roulis, doub
 }
 
 static void hr_angles(const geometry_msgs__msg__Quaternion *q, double *roulis, double *tangage, double *cap) {
-  *roulis = atan2(2 * (q->w * q->x + q->y * q->z), 1 - 2 * (q->x * q->x + q->y * q->y));
+  *roulis = h_atan2_exact(2 * (q->w * q->x + q->y * q->z), 1 - 2 * (q->x * q->x + q->y * q->y));
   double s = 2 * (q->w * q->y - q->z * q->x);
-  *tangage = fabs(s) >= 1 ? copysign(M_PI / 2, s) : asin(s);
-  *cap = atan2(2 * (q->w * q->z + q->x * q->y), 1 - 2 * (q->y * q->y + q->z * q->z));
+  *tangage = fabs(s) >= 1 ? copysign(M_PI / 2, s) : h_asin_exact(s);
+  *cap = h_atan2_exact(2 * (q->w * q->z + q->x * q->y), 1 - 2 * (q->y * q->y + q->z * q->z));
 }
 
 static void hr_horodater(builtin_interfaces__msg__Time *t) {
@@ -930,7 +930,7 @@ export function nomPaquetRos(titre: string, interfaces: string[] = []): string {
 }
 
 /** Les fichiers du paquet ROS 2 (colcon), autour du programme produit. */
-export function fichiersPaquetRos(nom: string, source: string, interfaces: string[] = [], externes: string[] = []): [string, string][] {
+export function fichiersPaquetRos(nom: string, source: string, interfaces: string[] = [], externes: string[] = [], sourcesMaths: readonly string[] = []): [string, string][] {
   const dependances = [...new Set(['rcl', 'rclc', 'rclc_parameter', 'rosidl_runtime_c', 'geometry_msgs', 'nav_msgs', 'sensor_msgs', 'std_srvs', 'diagnostic_msgs', ...interfaces, ...externes])];
   const packageXml = [
     '<?xml version="1.0"?>',
@@ -957,7 +957,7 @@ export function fichiersPaquetRos(nom: string, source: string, interfaces: strin
     'set(CMAKE_C_EXTENSIONS ON)',
     'find_package(ament_cmake REQUIRED)',
     ...dependances.map((d) => `find_package(${d} REQUIRED)`),
-    `add_executable(${nom} src/programme.c src/humalis.c src/carte-ros2.c)`,
+    `add_executable(${nom} src/programme.c src/humalis.c src/carte-ros2.c${sourcesMaths.map((f) => ` src/${f}`).join('')})`,
     `target_compile_definitions(${nom} PRIVATE H_CARTE H_CARTE_ROS2)`,
     `target_compile_options(${nom} PRIVATE -Wall -Wextra -O2 -ffp-contract=off)`,
     `ament_target_dependencies(${nom} ${dependances.join(' ')})`,

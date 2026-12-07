@@ -1496,7 +1496,7 @@ function compileCarte(application: Application, chemin: string, sortie: string, 
       return 0;
     }
     const compilateur = process.env.CC || 'cc';
-    const fini = spawnSync(compilateur, ['-O2', '-std=c11', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), ...optionsMiseAJour(fichiers), '-lm', ...bibliothequesDeclarees(application).map((b) => `-l${b}`)], { cwd: sortie, encoding: 'utf8' });
+    const fini = spawnSync(compilateur, ['-O2', '-std=c11', '-ffp-contract=off', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), ...optionsMiseAJour(fichiers), '-lm', ...bibliothequesDeclarees(application).map((b) => `-l${b}`)], { cwd: sortie, encoding: 'utf8' });
     if (fini.error || fini.status !== 0) {
       console.error(fini.error ? `Le compilateur C « ${compilateur} » est introuvable : le code est écrit ; construisez-le avec make dans « ${sortie} ».` : `${fini.stderr}\nLe compilateur C a refusé le code produit : c'est un défaut de Humalis, pas de votre micrologiciel.`);
       return 1;
@@ -1660,7 +1660,7 @@ function lancerMicrologiciel(chemin: string, scenario: string | undefined): numb
       writeFileSync(destination, contenu);
     }
     const compilateur = process.env.CC || 'cc';
-    const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), ...optionsMiseAJour(fichiers), '-lm', ...bibliothequesDeclarees(resultat.application).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
+    const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-ffp-contract=off', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), ...optionsMiseAJour(fichiers), '-lm', ...bibliothequesDeclarees(resultat.application).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
     if (cc.error || cc.status !== 0) {
       console.error(cc.error ? `Le compilateur C « ${compilateur} » est introuvable : la carte simulée demande un compilateur C.` : `${cc.stderr}\nLe compilateur C a refusé le code produit : c'est un défaut de Humalis.`);
       return 1;
@@ -1798,7 +1798,7 @@ function joindreDonneesDuServeur(serveur: Application['serveurs'][number], chemi
 
 /** Les fichiers C apportés par « utiliser code c ». */
 function sourcesNatives(fichiers: Map<string, string>): string[] {
-  return [...fichiers.keys()].filter((f) => f.startsWith('natif/') && f.endsWith('.c'));
+  return [...fichiers.keys()].filter((f) => (f.startsWith('natif/') || f.startsWith('maths/')) && f.endsWith('.c'));
 }
 
 /** La mise à jour hybride sur la carte simulée : la vérification ML-DSA-65 (hm-mldsa.c, mldsa-native) quand elle est là. */
@@ -1861,7 +1861,7 @@ function compileC(application: Application, chemin: string, sortie: string, sans
   const wasiSdk = process.env.WASI_SDK_PATH || '/opt/wasi-sdk';
   const compilateur = wasm ? join(wasiSdk, 'bin', 'clang') : process.env.CC || 'cc';
   const executable = wasm ? 'programme.wasm' : process.platform === 'win32' ? 'programme.exe' : 'programme';
-  const options = wasm ? ['--target=wasm32-wasip1', ...OPTIONS_WASM] : ['-O2', '-std=c11', '-pthread', ...optionsBlas];
+  const options = wasm ? ['--target=wasm32-wasip1', ...OPTIONS_WASM] : ['-O2', '-std=c11', '-ffp-contract=off', '-pthread', ...optionsBlas];
   const fini = spawnSync(compilateur, [...options, '-o', executable, 'programme.c', 'humalis.c', ...sourcesNatives(fichiers), ...tableaux, ...liens, ...liensBlas, ...(wasm ? ['-lsetjmp'] : [])], { cwd: sortie, encoding: 'utf8' });
   if (fini.error) {
     console.error(wasm

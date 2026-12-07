@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, basename } from 'node:path';
+import { join, basename, dirname } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
 import { genererProgrammeC, verifierPourC, bibliothequesC, OPTIONS_WASM, LANCER_WASM, GenerateurC } from '../src/cibles/c/projet.js';
@@ -35,19 +35,25 @@ function produire(source: string, nom: string): { dossier: string; c: string; js
   const ecrire = (sous: string, fichiers: Map<string, string>) => {
     mkdirSync(join(dossier, sous), { recursive: true });
     const lignes = appliquerLignesHumalis(fichiers, { fichiers: [`${nom}.humalis`], versLesSources: '..', dossierAbsolu: dossier, lire: () => source });
-    for (const [chemin, contenu] of lignes) writeFileSync(join(dossier, sous, chemin), contenu);
+    for (const [chemin, contenu] of lignes) {
+      const cible = join(dossier, sous, chemin);
+      mkdirSync(dirname(cible), { recursive: true });
+      writeFileSync(cible, contenu);
+    }
+    return lignes;
   };
   ecrire('js', avecReperes(() => genererProgramme(r.application!, { nom, source: `${nom}.humalis` })));
-  ecrire('c', avecReperes(() => genererProgrammeC(r.application!, { nom, source: `${nom}.humalis` })));
+  const fichiersC = ecrire('c', avecReperes(() => genererProgrammeC(r.application!, { nom, source: `${nom}.humalis` })));
+  const srcsMaths = [...fichiersC.keys()].filter((f) => f.startsWith('maths/') && f.endsWith('.c')).sort();
   const options = asan ? ['-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer'] : ['-O1'];
   const liens = bibliothequesC(r.application!).map((b) => `-l${b}`);
-  const cc = spawnSync(compilateurC, [...options, '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...liens], { cwd: join(dossier, 'c'), encoding: 'utf8' });
+  const cc = spawnSync(compilateurC, [...options, '-std=c11', '-ffp-contract=off', '-pthread', '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...srcsMaths, ...liens], { cwd: join(dossier, 'c'), encoding: 'utf8' });
   expect(cc.stderr).not.toMatch(/warning|error/);
   expect(cc.status).toBe(0);
   // Les capacités absentes en WebAssembly restent comparées entre Node et le C natif.
   if (wasm && verifierPourC(r.application!, `${nom}.humalis`, { wasm: true }).length === 0) {
     writeFileSync(join(dossier, 'c', 'lancer.mjs'), LANCER_WASM);
-    const w = spawnSync(clangWasm, ['--target=wasm32-wasip1', ...OPTIONS_WASM, '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme.wasm', 'programme.c', 'humalis.c', ...liens, '-lsetjmp'], { cwd: join(dossier, 'c'), encoding: 'utf8' });
+    const w = spawnSync(clangWasm, ['--target=wasm32-wasip1', ...OPTIONS_WASM, '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme.wasm', 'programme.c', 'humalis.c', ...srcsMaths, ...liens, '-lsetjmp'], { cwd: join(dossier, 'c'), encoding: 'utf8' });
     expect(w.stderr).not.toMatch(/warning|error/);
     expect(w.status).toBe(0);
   }
@@ -58,9 +64,15 @@ function produire(source: string, nom: string): { dossier: string; c: string; js
 function produireC(source: string): { dossier: string; c: string } {
   const r = compiler(source);
   const dossier = mkdtempSync(join(dossierEssais, 'c-'));
-  for (const [chemin, contenu] of genererProgrammeC(r.application!, { nom: 'b', source: 'b.humalis' })) writeFileSync(join(dossier, chemin), contenu);
+  const fichiers = genererProgrammeC(r.application!, { nom: 'b', source: 'b.humalis' });
+  for (const [chemin, contenu] of fichiers) {
+    const cible = join(dossier, chemin);
+    mkdirSync(dirname(cible), { recursive: true });
+    writeFileSync(cible, contenu);
+  }
+  const srcsMaths = [...fichiers.keys()].filter((f) => f.startsWith('maths/') && f.endsWith('.c')).sort();
   const options = asan ? ['-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer'] : ['-O1'];
-  const cc = spawnSync(compilateurC, [...options, '-std=c11', '-pthread', '-Wall', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...bibliothequesC(r.application!).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
+  const cc = spawnSync(compilateurC, [...options, '-std=c11', '-ffp-contract=off', '-pthread', '-Wall', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...srcsMaths, ...bibliothequesC(r.application!).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
   expect(cc.stderr).toBe('');
   return { dossier, c: join(dossier, 'programme') };
 }

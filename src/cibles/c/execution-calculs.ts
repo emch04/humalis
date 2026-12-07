@@ -129,22 +129,22 @@ double h_math_n(const char *mot, HFonctionMath f, double x, int ligne) {
     case H_ABS: return fabs(x);
     case H_PLANCHER: return floor(x);
     case H_PLAFOND: return ceil(x);
-    case H_SINUS: return sin(x);
-    case H_COSINUS: return cos(x);
-    case H_TANGENTE: return tan(x);
-    case H_EXP: return exp(x);
+    case H_SINUS: return h_sinus_exact(x);
+    case H_COSINUS: return h_cosinus_exact(x);
+    case H_TANGENTE: return h_tangente_exact(x);
+    case H_EXP: return h_exp_exact(x);
   }
   return x;
 }
 
 double h_puissance_n(double a, double b, int ligne) {
   if (!isfinite(a) || !isfinite(b)) { h_ligne = ligne; return h_en_double(h_puissance(h_nombre(a), h_nombre(b))); }
-  return pow(a, b);
+  return h_puissance_exact(a, b);
 }
 
 double h_logarithme_n(double x, int ligne) {
   if (!isfinite(x) || x <= 0) { h_ligne = ligne; (void)h_logarithme(h_nombre(x)); }
-  return log(x);
+  return h_log_exact(x);
 }
 HValeur h_non_nombre(void) { return h_nombre(NAN); }
 HValeur h_infini(int signe) { return h_nombre(signe < 0 ? -INFINITY : INFINITY); }
@@ -653,8 +653,7 @@ HValeur h_quotient(HValeur a, HValeur b) {
 
 HValeur h_puissance(HValeur a, HValeur b) {
   double x = h_nombre_lu("puissance de", a), y = h_nombre_lu("puissance de … par", b);
-  if (fabs(x) == 1 && isinf(y)) return h_nombre(NAN);
-  return h_nombre(pow(x, y));
+  return h_nombre(h_puissance_exact(x, y));
 }
 
 HValeur h_math(const char *mot, HFonctionMath f, HValeur v) {
@@ -663,10 +662,10 @@ HValeur h_math(const char *mot, HFonctionMath f, HValeur v) {
     case H_ABS: return h_nombre(fabs(x));
     case H_PLANCHER: return h_nombre(floor(x));
     case H_PLAFOND: return h_nombre(ceil(x));
-    case H_SINUS: return h_nombre(sin(x));
-    case H_COSINUS: return h_nombre(cos(x));
-    case H_TANGENTE: return h_nombre(tan(x));
-    case H_EXP: return h_nombre(exp(x));
+    case H_SINUS: return h_nombre(h_sinus_exact(x));
+    case H_COSINUS: return h_nombre(h_cosinus_exact(x));
+    case H_TANGENTE: return h_nombre(h_tangente_exact(x));
+    case H_EXP: return h_nombre(h_exp_exact(x));
   }
   return h_nombre(x);
 }
@@ -676,7 +675,7 @@ HValeur h_compteur(double n) { return fabs(n) < 9007199254740992.0 && n == trunc
 HValeur h_logarithme(HValeur v) {
   double x = h_nombre_lu("logarithme de", v);
   if (x <= 0) h_erreur("« logarithme de » se calcule sur un nombre plus grand que 0 ; %s ne l'est pas.", h_extrait(v));
-  return h_nombre(log(x));
+  return h_nombre(h_log_exact(x));
 }
 
 HValeur h_pi(void) { return h_nombre(3.141592653589793); }

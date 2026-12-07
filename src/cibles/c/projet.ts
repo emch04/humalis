@@ -30,6 +30,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { ligneLocale } from '../../fichiers.js';
 import { repereLigne } from '../lignes-humalis.js';
 import { HUMALIS_C, HUMALIS_H } from './execution.js';
+import { FICHIERS_MATHS_C } from './maths-core-math.js';
 import { aiguillage, fonctionsEntieres, versionEntiere } from './entiers-rapides.js';
 import { analyserFormes, AUCUNE_FORME, PROGRAMME, type AnalyseFormes, type Forme } from './formes.js';
 import { libelleSecretJournal, SECRET_MASQUE } from '../commun/journal.js';
@@ -2655,13 +2656,22 @@ export function utiliseMatricesC(application: Application): boolean {
   return utiliseMatrices([application.programme, application.fonctions]);
 }
 
+/** Vrai si le code C produit appelle une des fonctions mathématiques arrondies exactement. */
+export function codeUtiliseMathsExactes(code: string): boolean {
+  return /\b(H_SINUS|H_COSINUS|H_TANGENTE|H_EXP|h_puissance(?:_n)?|h_logarithme(?:_n)?|h_test_student|h_transformee_fourier|h_spectre|h_transformee_inverse_fourier|h_resoudre_edo)\b/.test(code);
+}
+
 /** Les fichiers du programme C : programme.c, l'exécution (humalis.h, humalis.c), un Makefile et un LISEZMOI. */
 export function genererProgrammeC(application: Application, options: { nom: string; source: string }): Map<string, string> {
   const g = new GenerateurC(application, options.source);
   const code = g.generer();
   const avecArchives = utiliseArchives([application.programme, application.fonctions]);
   const avecMatrices = utiliseMatricesC(application);
+  const avecMaths = codeUtiliseMathsExactes(code);
   const natifs = fichiersC(application);
+  if (avecMaths) {
+    for (const [k, v] of Object.entries(FICHIERS_MATHS_C)) natifs.set(k, v);
+  }
   // Les tableaux de données : humalis-tableaux.c, lié à la bibliothèque C de DuckDB (dossier DUCKDB_C).
   const avecTableaux = utiliseTableaux([application.programme, application.fonctions]);
   if (avecTableaux) {
@@ -2766,7 +2776,8 @@ erreur l'arrête (le message, avec sa ligne dans \`${options.source}\`, est écr
   // Sans « lancer tache », suite productrice ni calcul « en parallele », le programme n'a qu'un fil : ses variables d'exécution sont de simples globales (plus rapides).
   const jsonProgramme = JSON.stringify([application.programme, application.fonctions]);
   const fils = application.fonctions.some((f) => f.suite) || /"type":"(lancementTache|tacheLancee)"/.test(jsonProgramme) || /"parallele":true/.test(jsonProgramme);
-  const entete = fils ? HUMALIS_H : `/* Ce programme ne lance pas de tâche : un seul fil d'exécution. */\n#ifndef H_SANS_FILS\n#define H_SANS_FILS 1\n#endif\n${HUMALIS_H}`;
+  const prefixeMaths = avecMaths ? '#ifndef H_MATHS_EXACTES\n#define H_MATHS_EXACTES 1\n#endif\n' : '';
+  const entete = prefixeMaths + (fils ? HUMALIS_H : `/* Ce programme ne lance pas de tâche : un seul fil d'exécution. */\n#ifndef H_SANS_FILS\n#define H_SANS_FILS 1\n#endif\n${HUMALIS_H}`);
   return new Map([
     ...natifs,
     ['programme.c', code],

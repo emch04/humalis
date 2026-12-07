@@ -28,6 +28,22 @@ export const HUMALIS_H = String.raw`/*
 #include <stdint.h>
 #include <setjmp.h>
 
+#ifdef H_MATHS_EXACTES
+#include "maths/humalis_maths.h"
+#else
+#include <math.h>
+static inline double h_sinus_exact(double x) { return sin(x); }
+static inline double h_cosinus_exact(double x) { return cos(x); }
+static inline double h_tangente_exact(double x) { return tan(x); }
+static inline double h_asin_exact(double x) { return asin(x); }
+static inline double h_acos_exact(double x) { return acos(x); }
+static inline double h_atan_exact(double x) { return atan(x); }
+static inline double h_atan2_exact(double y, double x) { return atan2(y, x); }
+static inline double h_exp_exact(double x) { return exp(x); }
+static inline double h_log_exact(double x) { return log(x); }
+static inline double h_puissance_exact(double x, double y) { return pow(x, y); }
+#endif
+
 /*
  * Les calculs à virgule sont ceux de JavaScript : chaque opération est arrondie à part. Le compilateur ne fusionne
  * pas « a * b + c » en une seule opération (FMA), qui n'arrondit qu'une fois : « 0.1 * 10 - 1 » donnerait 5.55e-17

@@ -21,8 +21,8 @@ static void h_fft_radix2(double *re, double *im, size_t n, bool inverse) {
   double signe = inverse ? 1.0 : -1.0;
   for (size_t len = 2; len <= n; len <<= 1) {
     double ang = (signe * 2.0 * pi) / (double)len;
-    double wlen_re = cos(ang);
-    double wlen_im = sin(ang);
+    double wlen_re = h_cosinus_exact(ang);
+    double wlen_im = h_sinus_exact(ang);
     size_t demi = len >> 1;
     for (size_t i = 0; i < n; i += len) {
       double w_re = 1.0, w_im = 0.0;
@@ -59,8 +59,8 @@ static void h_fft_complexe(double *re, double *im, size_t n, bool inverse) {
   for (size_t k = 0; k < n; k++) {
     uint64_t k2 = ((uint64_t)k * (uint64_t)k) % deux_n;
     double ang = (signe * pi * (double)k2) / (double)n;
-    cos_t[k] = cos(ang);
-    sin_t[k] = sin(ang);
+    cos_t[k] = h_cosinus_exact(ang);
+    sin_t[k] = h_sinus_exact(ang);
   }
   double *a_re = h_bloc(m * sizeof *a_re);
   double *a_im = h_bloc(m * sizeof *a_im);
@@ -119,7 +119,7 @@ HValeur h_transformee_fourier(HValeur liste) {
     double g = fabs(im[i]) <= seuil ? 0.0 : im[i];
     double amp = hypot(r, g);
     if (amp <= seuil) { r = 0.0; g = 0.0; amp = 0.0; }
-    double ph = (r == 0.0 && g == 0.0) ? 0.0 : atan2(g, r);
+    double ph = (r == 0.0 && g == 0.0) ? 0.0 : h_atan2_exact(g, r);
     HChamp champs[4] = {
       { "amplitude", h_nombre(h_arrondir_stat(amp)) },
       { "imaginaire", h_nombre(h_arrondir_stat(g)) },

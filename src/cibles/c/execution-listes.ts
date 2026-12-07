@@ -55,11 +55,17 @@ static bool h_graine_prete = false;
 static uint64_t h_graine_val = 0;
 
 static void h_init_graine(void) {
-  uint64_t g = 14695981039346656037ULL ^ (uint64_t)(uintptr_t)&h_graine_val ^ ((uint64_t)clock() * 0x9E3779B97F4A7C15ULL);
+  uint64_t g = 14695981039346656037ULL ^ (uint64_t)(uintptr_t)&h_graine_val;
+#if !defined(__wasi__)
+  g ^= ((uint64_t)clock() * 0x9E3779B97F4A7C15ULL);
+#endif
 #if !defined(H_SANS_SYSTEME) && !defined(H_CARTE)
   struct timespec ts;
   if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
-    g ^= ((uint64_t)ts.tv_sec << 24) ^ (uint64_t)ts.tv_nsec ^ ((uint64_t)getpid() << 16);
+    g ^= ((uint64_t)ts.tv_sec << 24) ^ (uint64_t)ts.tv_nsec;
+#if !defined(__wasi__)
+    g ^= ((uint64_t)getpid() << 16);
+#endif
   }
   FILE *alea = fopen("/dev/urandom", "rb");
   if (alea) {

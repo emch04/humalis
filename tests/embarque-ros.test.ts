@@ -40,7 +40,8 @@ function preparerSimulation(source: string, projet?: string) {
     mkdirSync(join(dossier, chemin, '..'), { recursive: true });
     writeFileSync(join(dossier, chemin), contenu);
   }
-  const cc = spawnSync(compilateurC, ['-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', '-lm'], { cwd: dossier, encoding: 'utf8' });
+  const srcsMaths = [...fichiers.keys()].filter((f) => f.startsWith('maths/') && f.endsWith('.c')).sort();
+  const cc = spawnSync(compilateurC, ['-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-std=c11', '-ffp-contract=off', '-pthread', '-Wall', '-Wextra', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...srcsMaths, '-lm'], { cwd: dossier, encoding: 'utf8' });
   expect(cc.stderr).not.toMatch(/warning|error/);
   expect(cc.status).toBe(0);
   return (scenario: string) => {
