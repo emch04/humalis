@@ -334,6 +334,12 @@ export class GenerateurJeu2d extends GenerateurGd {
         }
         const d = this.descripteur(f, cle(`f${j}`), p);
         if (d) l.push(`${r}H.ligne = ${ligneLocale(this.ligne)}; _dessin.append(${d})`, `${r}if H.e: return _dessin`);
+        // Une forme qui en contient d'autres (une zone, étape G6) : ses formes suivent, puis la marque de sa fin.
+        const enfants = d ? this.formesDeLaForme(f) : undefined;
+        if (enfants) {
+          this.formes(enfants, p, l, r, prefixe === undefined ? `"f${j}z_"` : `${prefixe} + "f${j}z_"`, false);
+          l.push(`${r}_dessin.append({"forme": "fin_zone"})`);
+        }
       } else if (n.type === 'condition') {
         l.push(`${r}H.ligne = ${ligneLocale(this.ligne)}`, `${r}if ${this.test(n.test, p)}:`);
         const avant = l.length;
@@ -366,6 +372,11 @@ export class GenerateurJeu2d extends GenerateurGd {
         this.refuser(`« ${n.type} » dans une scène`);
       }
     });
+  }
+
+  /** Les formes que contient une forme (les formes d'une zone, dans une scène 3d) ; aucune en 2D. */
+  protected formesDeLaForme(_f: FormeRI): NoeudVue[] | undefined {
+    return undefined;
   }
 
   /** Ce que `_formes` dit d'une forme écrite dans principale.tscn : le jeu la laisse telle qu'elle est. */

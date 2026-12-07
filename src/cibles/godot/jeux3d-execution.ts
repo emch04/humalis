@@ -15,6 +15,8 @@
  * Camera3D ; le soleil → DirectionalLight3D (avec ses ombres) ; la lumière ambiante, le ciel et le brouillard → le
  * WorldEnvironment.
  */
+import { MARGE_DECHARGEMENT_ZONE, RAYON_DECOR } from '../commun/zones3d.js';
+
 export const JEUX3D_GD = String.raw`## Produit par Humalis : les jeux 3D dans Godot. Les formes de la scène deviennent des nœuds natifs (MeshInstance3D,
 ## la scène d'un .glb, MultiMeshInstance3D, OmniLight3D, Camera3D, DirectionalLight3D, WorldEnvironment), accordés à
 ## chaque image avec ce que le jeu dessine ; les places suivent les règles du moteur de Humalis.
@@ -48,6 +50,35 @@ var _matieres := {}
 var _scenes_modeles := {}
 var _gabarits := {}
 var _ciel_degrade: ShaderMaterial
+
+# ─── Étape G6 : les zones, les décors, les terrains, les chemins, le son 3d ─
+
+## La marge au déchargement d'une zone (+15 % de son rayon), et le rayon d'un décor (toujours chargé).
+const MARGE_DECHARGEMENT_ZONE := ${MARGE_DECHARGEMENT_ZONE}
+const RAYON_DECOR := ${RAYON_DECOR.toExponential()}
+## Les formes qui ne sont pas des nœuds de la scène (une source sonore, l'acoustique, une zone…).
+const SANS_NOEUD := ["personnage", "son", "acoustique", "navigation", "zone", "fin_zone", "morceau"]
+## L'état de chaque zone et de chaque morceau (« dechargee », « chargement », « chargee ») ; ceux qui sont chargés.
+var zones_etat := {}
+var zones_chargees := {}
+## Les morceaux posés : leur nœud (la scène de leur .hscene) et leurs formes ; les scènes qui se chargent.
+var _morceaux := {}
+var _attentes := {}
+var _decors: Node3D
+## Les chemins (humalis_chemins.gd), et les cartes navigables chargées (par clé : la scène "", ou un morceau).
+var chemins = null
+var _cartes := {}
+## Le son 3d (humalis_son3d.gd) : les sources du dernier dessin, l'acoustique, et si la scène a déjà eu du son.
+var son3d = null
+var _sources := []
+var _acoustique = null
+var _du_son := false
+## Les terrains posés, par nom d'image : leur fichier converti et leur place (pour « hauteur du terrain »).
+var _placements_terrains := {}
+var _materiaux_vus := ""
+var _camera_calculee := false
+## Les nœuds de la scène dans l'ordre du dessin (formes du jeu et formes des décors), relevés par les essais.
+var ordre_du_dessin: Array = []
 
 
 func _init(r: Node, l: float, h: float) -> void:
@@ -398,6 +429,9 @@ func avancer() -> void:
 	var voulu = camera3d.get("voulu")
 	if voulu != null and _oeil != null:
 		_oeil = [_oeil[0] + (voulu[0] - _oeil[0]) * 0.15, _oeil[1] + (voulu[1] - _oeil[1]) * 0.15, _oeil[2] + (voulu[2] - _oeil[2]) * 0.15]
+	# Le son 3d : à chaque pas, l'auditeur suit la caméra, chaque source suit sa place (celle du dernier dessin).
+	if son3d != null and _camera_calculee:
+		son3d.pas(camera3d.oeil, camera3d.cible, _sources, _acoustique, Callable(monde, "occulte") if monde != null else Callable())
 
 func _placer_camera_3d(fixe: bool) -> void:
 	if _cam == null:
@@ -476,16 +510,20 @@ func objet_touche(fiche) -> bool:
 
 # ─── Les formes ──────────────────────────────────────────────────────────
 
-const NOMS_3D := {"cube": "Cube", "sphere": "Sphere", "plan": "Plan", "modele": "Modele", "vehicule": "Vehicule", "modeles": "Modeles", "lumiere": "Lumiere"}
+const NOMS_3D := {"cube": "Cube", "sphere": "Sphere", "plan": "Plan", "modele": "Modele", "vehicule": "Vehicule", "modeles": "Modeles", "lumiere": "Lumiere", "terrain": "Terrain"}
 const SINGULIERES := ["vue", "poursuite", "soleil", "ambiante", "ciel", "brouillard"]
 
 ## Accorde les nœuds de la scène avec les formes que le jeu vient de dessiner.
 func accorder(liste: Array) -> void:
 	derniere_image = liste
+	# Les zones et les morceaux : les formes actives sont celles de la scène et des zones chargées.
+	var actives := _evaluer_zones(liste)
+	var materiaux_changes := _materiaux_ont_change()
 	# La physique : chaque forme solide retrouve son corps, ou en crée un.
 	if monde != null:
-		monde.synchroniser(liste)
+		monde.synchroniser(actives)
 		monde.apres_le_dessin()
+	_lire_les_sons(liste, actives)
 	var cam = null
 	var soleil = null
 	var ambiante = null
@@ -493,7 +531,11 @@ func accorder(liste: Array) -> void:
 	var brouillard = null
 	var lumieres := 0
 	var vues := {}
-	for f in liste:
+	for f in actives:
+		if f.get("decor", false):
+			if f.forme == "lumiere":
+				lumieres += 1
+			continue
 		match f.forme:
 			"vue", "poursuite":
 				cam = f
@@ -512,12 +554,16 @@ func accorder(liste: Array) -> void:
 			"lumiere":
 				lumieres += 1
 				vues[f.cle] = true
-			"personnage":
+			"personnage", "son", "acoustique", "navigation", "zone", "fin_zone", "morceau":
 				pass
+			"terrain":
+				vues[f.cle] = true
+				_placements_terrains[f.get("fichier", "")] = {"chemin": f.get("terrain", ""), "ox": _nb(f.get("x")), "oy": _nb(f.get("y")), "oz": _nb(f.get("z")), "largeur": maxf(0.1, _nb(f.get("largeur"), 100.0)), "profondeur": maxf(0.1, _nb(f.get("profondeur"), 100.0)), "hauteur": maxf(0.01, _nb(f.get("hauteur"), 20.0))}
 			_:
 				vues[f.cle] = true
 	_ciel_vu = ciel
 	camera3d = _camera_3d(cam)
+	_camera_calculee = true
 	vue_projection = _multiplier(_perspective(camera3d.champ, largeur / hauteur, 0.1, 1000.0), _vue(camera3d.oeil, camera3d.cible))
 	_placer_camera_3d(cam != null and cam.get("fixe", false))
 	_accorder_soleil(soleil, lumieres)
@@ -527,8 +573,21 @@ func accorder(liste: Array) -> void:
 			_retirer(cle)
 	var rang := 0
 	var allumees := 0
-	for f in liste:
-		if SINGULIERES.has(f.forme) or f.forme == "personnage":
+	ordre_du_dessin = []
+	for f in actives:
+		if SINGULIERES.has(f.forme) or SANS_NOEUD.has(f.forme):
+			continue
+		if f.get("decor", false):
+			# Une forme d'un décor ou d'un morceau : son nœud est dans la scène du décor ; il compte parmi les lumières.
+			var dn: Node3D = f.noeud
+			if f.forme == "lumiere":
+				allumees += 1
+				dn.visible = allumees <= LUMIERES_MAX
+				if not dn.visible:
+					continue
+			elif materiaux_changes:
+				_matieres_du_decor(dn, f)
+			ordre_du_dessin.append(dn)
 			continue
 		var n = _noeuds.get(f.cle)
 		if f.get("fixe", false):
@@ -539,6 +598,11 @@ func accorder(liste: Array) -> void:
 				if f.forme == "lumiere":
 					allumees += 1
 					n.visible = allumees <= LUMIERES_MAX
+				elif f.forme == "terrain":
+					# Le terrain écrit dans principale.tscn garde sa place ; sa matière suit les matériaux de la page.
+					n.reglages = _reglages_terrain(f)
+				if not (n is Node3D) or n.visible:
+					ordre_du_dessin.append(n)
 			continue
 		if n != null and n.get_meta("forme") != f.forme:
 			_retirer(f.cle)
@@ -555,6 +619,7 @@ func accorder(liste: Array) -> void:
 			n.visible = allumees <= LUMIERES_MAX
 			if not n.visible:
 				continue
+		ordre_du_dessin.append(n)
 		_mettre_a_jour(n, f)
 
 func _retirer(cle) -> void:
@@ -577,6 +642,10 @@ func _creer(f: Dictionary) -> Node:
 			n = o
 		"modeles":
 			n = Node3D.new()
+		"terrain":
+			var t := MeshInstance3D.new()
+			t.set_script(load("res://humalis_terrain.gd"))
+			n = t
 		_:
 			n = Node3D.new()
 	n.name = "%s_%s" % [NOMS_3D.get(f.forme, "Forme"), String(f.cle).replace("/", "_")]
@@ -594,6 +663,8 @@ func _mettre_a_jour(n: Node, f: Dictionary) -> void:
 			_instances(n, f)
 		"lumiere":
 			_lumiere(n, f)
+		"terrain":
+			_terrain(n, f)
 
 func _maillage(genre: String) -> Mesh:
 	if _maillages.has(genre):
@@ -727,7 +798,10 @@ func _modele(n: Node3D, f: Dictionary) -> void:
 		if neuf != null:
 			# Les animations avancent avec les pas de la scène, 60 par seconde.
 			neuf.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
-	var lecteur := _lecteur(n)
+	_animer(_lecteur(n), f)
+
+## L'animation demandée d'un modèle (en boucle, ou une fois), sa vitesse et son fondu.
+func _animer(lecteur: AnimationPlayer, f: Dictionary) -> void:
 	if lecteur == null:
 		return
 	var nom = f.get("animation")
@@ -806,6 +880,327 @@ func _lumiere(n: OmniLight3D, f: Dictionary) -> void:
 	n.light_color = couleur_godot(_lineaire(f.get("couleur"), [1.0, 1.0, 1.0]))
 	n.light_energy = maxf(0.0, _nb(f.get("intensite"), 10.0)) * PAR_PI
 	n.omni_range = maxf(0.01, _nb(f.get("portee"), 10.0))
+
+
+# ─── Les terrains (étape G6) ─────────────────────────────────────────────
+
+## Un terrain (humalis_terrain.gd) : son fichier converti, sa place et sa taille, la matière de ses matériaux.
+func _terrain(n, f: Dictionary) -> void:
+	var chemin_terrain: String = f.get("terrain", "")
+	if n.fichier != chemin_terrain:
+		n.fichier = chemin_terrain
+	var o := Vector3(_nb(f.get("x")), _nb(f.get("y")), _nb(f.get("z")))
+	if n.origine != o:
+		n.origine = o
+	var l := maxf(0.1, _nb(f.get("largeur"), 100.0))
+	var p := maxf(0.1, _nb(f.get("profondeur"), 100.0))
+	var h := maxf(0.01, _nb(f.get("hauteur"), 20.0))
+	if n.largeur != l:
+		n.largeur = l
+	if n.profondeur != p:
+		n.profondeur = p
+	if n.hauteur != h:
+		n.hauteur = h
+	n.reglages = _reglages_terrain(f)
+
+## La matière d'un terrain : son matériau de la page (ou sa couleur), celui de sa pente.
+func _reglages_terrain(f: Dictionary) -> Dictionary:
+	var r := {}
+	var mat = materiaux.get(f.materiau) if f.get("materiau") != null else null
+	if mat != null:
+		r["materiau"] = mat
+	elif f.get("couleur") != null:
+		r["couleur"] = f.couleur
+	var pente = materiaux.get(f.materiau_pente) if f.get("materiau_pente") != null else null
+	if pente != null:
+		r["pente"] = pente
+	if f.get("sans_ombre", false):
+		r["sans_ombre"] = true
+	return r
+
+## « hauteur du terrain "vallee.png" a x, z » : l'altitude du terrain posé (lecture bilinéaire), 0 hors du terrain.
+func hauteur_terrain(fichier: String, chemin_terrain: String, x, z) -> float:
+	var T = load("res://humalis_terrain.gd")
+	var p = _placements_terrains.get(fichier)
+	var t: Dictionary = T.lire(p.chemin if p != null else chemin_terrain)
+	if t.is_empty():
+		return 0.0
+	if p == null:
+		p = {"ox": float(t.origine[0]), "oy": float(t.origine[1]), "oz": float(t.origine[2]), "largeur": float(t.largeur), "profondeur": float(t.profondeur), "hauteur": float(t.hauteur)}
+	return T.hauteur_en(t, p, _nb(x), _nb(z))
+
+
+# ─── Les chemins (étape G6) ──────────────────────────────────────────────
+
+## La carte navigable de la scène (clé "") ou d'un morceau : chargée une fois ; celle d'un morceau remplace les tuiles
+## de la scène autour de lui.
+func charger_navigation(cle: String, carte: String) -> void:
+	if _cartes.get(cle) == carte:
+		return
+	if chemins == null:
+		chemins = load("res://humalis_chemins.gd").new()
+	_cartes[cle] = carte
+	if not chemins.charger(cle, carte):
+		_dire_une_fois("la carte navigable « %s » est introuvable : « chemin » rend une liste vide." % carte.trim_prefix("res://"))
+
+## « chemin depuis sentinelle vers voyageur » : la liste des étapes {x, y, z}, vide sans passage.
+func chemin_entre(depart, arrivee, carte := "") -> Array:
+	if carte != "":
+		charger_navigation("", carte)
+	if chemins == null:
+		return []
+	return chemins.chemin(depart, arrivee)
+
+
+# ─── Le son 3d (étape G6) ────────────────────────────────────────────────
+
+## Les sources de ce dessin (les formes actives : une zone déchargée se tait) et l'acoustique de la scène.
+func _lire_les_sons(liste: Array, actives: Array) -> void:
+	_sources = []
+	var rangs := {}
+	for f in actives:
+		if f.forme != "son" or f.get("son") == null:
+			continue
+		var rang: int = rangs.get(f.k, 0) + 1
+		rangs[f.k] = rang
+		var suivie = f.get("suit")
+		var place := [_nb(suivie.get("x")), _nb(suivie.get("y")), _nb(suivie.get("z"))] if typeof(suivie) == TYPE_DICTIONARY else [_nb(f.get("x")), _nb(f.get("y")), _nb(f.get("z"))]
+		_sources.append({"cle": "%s#%d" % [f.k, rang], "chemin": f.son, "x": place[0], "y": place[1], "z": place[2], "portee": f.get("portee"), "volume": f.get("volume")})
+	_du_son = _du_son or not _sources.is_empty()
+	_acoustique = null
+	for f in liste:
+		if f.forme == "acoustique":
+			_acoustique = {"ambiance": f.get("ambiance"), "reverberation": f.get("reverberation"), "murs": f.get("murs", false)}
+			break
+	if son3d == null and (_du_son or _acoustique != null):
+		son3d = load("res://humalis_son3d.gd").new(racine)
+
+## « jouer le son "cloche.wav" depuis cloche » : un son court placé à la fiche, entendu depuis la caméra ; sans son 3d
+## dans la scène, il est joué sans place (comme le moteur de Humalis).
+func jouer_son_3d(chemin_son: String, volume, depuis) -> void:
+	if H.e:
+		return
+	var b = boite3d(depuis)
+	if b != null and son3d != null and son3d.auditeur != null:
+		son3d.ponctuel(chemin_son, volume, b.c)
+	else:
+		jouer_son(chemin_son, volume)
+
+
+# ─── Les zones, les morceaux et les décors (étape G6) ────────────────────
+
+## « si la zone "village" est chargee ».
+func zone_chargee(nom: String) -> bool:
+	return zones_chargees.get(nom, false)
+
+## Les matériaux de la page ont changé depuis le dernier dessin (les formes des décors reprennent leur matière).
+func _materiaux_ont_change() -> bool:
+	var t := var_to_str(materiaux)
+	if t == _materiaux_vus:
+		return false
+	_materiaux_vus = t
+	return true
+
+## Le point qui décide du chargement des zones : la fiche suivie par la caméra, sinon l'œil de la caméra.
+func _ancre_zones(liste: Array) -> Array:
+	var cam = null
+	for f in liste:
+		if f.forme == "vue" or f.forme == "poursuite":
+			cam = f
+	if cam != null and cam.forme == "poursuite" and typeof(cam.get("suit")) == TYPE_DICTIONARY:
+		return [_nb(cam.suit.get("x")), _nb(cam.suit.get("y")), _nb(cam.suit.get("z"))]
+	if _camera_calculee:
+		return camera3d.oeil
+	if cam != null and cam.forme == "vue":
+		return [_nb(cam.get("x")), _nb(cam.get("y"), 2.0), _nb(cam.get("z"), 8.0)]
+	return [0.0, 2.0, 8.0]
+
+## Les zones et les morceaux autour de l'ancre, comme le moteur de Humalis : une zone se charge quand l'ancre entre dans
+## son rayon, et se décharge au-delà de 115 % de ce rayon ; un décor est toujours chargé. Rend les formes actives (celles
+## de la scène, et celles des zones chargées à la place de leur zone), et dit à la physique les zones pas encore chargées.
+func _evaluer_zones(liste: Array) -> Array:
+	# La carte navigable de la scène : chargée une fois.
+	for f in liste:
+		if f.forme == "navigation" and f.get("carte") != null:
+			charger_navigation("", f.carte)
+	var a_des_zones := false
+	for f in liste:
+		if f.forme == "zone" or f.forme == "morceau":
+			a_des_zones = true
+			break
+	if not a_des_zones:
+		if monde != null:
+			monde.zones_non_chargees = []
+		return liste
+	var ancre := _ancre_zones(liste)
+	var actives := []
+	var non_chargees := []
+	var k := 0
+	while k < liste.size():
+		var f: Dictionary = liste[k]
+		k += 1
+		if f.forme != "zone" and f.forme != "morceau":
+			actives.append(f)
+			continue
+		# Les formes d'une zone la suivent dans la liste, jusqu'à la marque de sa fin.
+		var enfants := []
+		if f.forme == "zone":
+			while k < liste.size() and liste[k].forme != "fin_zone":
+				enfants.append(liste[k])
+				k += 1
+			k += 1
+		var nom: String = f.get("nom", "")
+		var centre := [_nb(f.get("x")), _nb(f.get("y")), _nb(f.get("z"))]
+		var toujours: bool = f.get("toujours", false)
+		var rayon_zone := RAYON_DECOR if toujours else maxf(0.001, _nb(f.get("rayon"), 100.0))
+		var distance := 0.0 if toujours else _hypot(ancre[0] - centre[0], ancre[1] - centre[1], ancre[2] - centre[2])
+		var seuil := rayon_zone + rayon_zone * MARGE_DECHARGEMENT_ZONE
+		var etat: String = zones_etat.get(nom, "dechargee")
+		if etat == "dechargee":
+			if distance <= rayon_zone:
+				etat = "chargement"
+		elif distance > seuil:
+			etat = "dechargee"
+			_liberer_zone(nom)
+			if f.get("carte") != null and chemins != null:
+				chemins.retirer(nom)
+				_cartes.erase(nom)
+			zones_chargees[nom] = false
+		zones_etat[nom] = etat
+		var zone := {"nom": nom, "x": centre[0], "y": centre[1], "z": centre[2], "r": rayon_zone}
+		if etat == "dechargee":
+			non_chargees.append(zone)
+			continue
+		var formes_zone = enfants
+		if f.forme == "morceau":
+			formes_zone = _formes_du_morceau(nom, f)
+			if formes_zone == null:
+				non_chargees.append(zone)
+				continue
+		# Godot charge les modèles d'une zone aussitôt (load) : ses formes sont prêtes.
+		if etat != "chargee":
+			zones_etat[nom] = "chargee"
+			zones_chargees[nom] = true
+			# Les tuiles de la carte navigable du morceau remplacent celles de la scène.
+			if f.get("carte") != null:
+				charger_navigation(nom, f.carte)
+		for sub in formes_zone:
+			actives.append(sub)
+	if monde != null:
+		monde.zones_non_chargees = non_chargees
+	return actives
+
+## Le nœud qui porte les décors et les morceaux posés.
+func _noeud_des_decors() -> Node3D:
+	if _decors == null:
+		_decors = racine.get_node_or_null("Decors")
+		if _decors == null:
+			_decors = Node3D.new()
+			_decors.name = "Decors"
+			racine.add_child(_decors)
+	return _decors
+
+## Les formes d'un morceau posé, quand sa scène est chargée (un décor tout de suite ; un morceau en arrière-plan, sans
+## arrêter le jeu) ; null tant qu'elle se charge.
+func _formes_du_morceau(nom: String, f: Dictionary):
+	var m = _morceaux.get(nom)
+	if m != null:
+		return m.formes
+	var chemin_scene: String = f.get("scene", "")
+	if not ResourceLoader.exists(chemin_scene):
+		_dire_une_fois("le décor « %s » est introuvable." % chemin_scene.trim_prefix("res://"))
+		return null
+	var res = null
+	if f.get("toujours", false):
+		res = load(chemin_scene)
+	else:
+		if not _attentes.has(chemin_scene):
+			ResourceLoader.load_threaded_request(chemin_scene)
+			_attentes[chemin_scene] = true
+		var etat := ResourceLoader.load_threaded_get_status(chemin_scene)
+		if etat == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return null
+		_attentes.erase(chemin_scene)
+		if etat != ResourceLoader.THREAD_LOAD_LOADED:
+			_dire_une_fois("le morceau « %s » ne se charge pas (ses modèles sont-ils importés ?)." % chemin_scene.trim_prefix("res://"))
+			return null
+		res = ResourceLoader.load_threaded_get(chemin_scene)
+	if res == null:
+		_dire_une_fois("le décor « %s » ne se charge pas (ses modèles sont-ils importés ? ouvrez le projet une fois dans l'éditeur de Godot, ou lancez godot --headless --import)." % chemin_scene.trim_prefix("res://"))
+		return null
+	var noeud: Node3D = res.instantiate()
+	_noeud_des_decors().add_child(noeud)
+	var formes_m := []
+	var rang := 0
+	for n in noeud.get_children():
+		if not n.has_meta("humalis"):
+			continue
+		var d: Dictionary = _relire(n.get_meta("humalis"))
+		d["cle"] = "%s#%d" % [nom, rang]
+		d["decor"] = true
+		d["noeud"] = n
+		rang += 1
+		formes_m.append(d)
+		_preparer_decor(n, d)
+	_morceaux[nom] = {"noeud": noeud, "formes": formes_m}
+	return formes_m
+
+## Une zone déchargée : la scène de son morceau est retirée (ses corps le sont par la physique, au dessin).
+func _liberer_zone(nom: String) -> void:
+	var m = _morceaux.get(nom)
+	if m == null:
+		return
+	_morceaux.erase(nom)
+	m.noeud.queue_free()
+
+## La forme du moteur de Humalis gardée sur un nœud d'un décor : ses nombres de 64 bits (« #bits:… » quand leur écriture
+## courte ne se relirait pas exactement).
+static func _relire(v):
+	if typeof(v) == TYPE_DICTIONARY:
+		var d := {}
+		for cle in v:
+			d[cle] = _relire(v[cle])
+		return d
+	if typeof(v) == TYPE_ARRAY:
+		var a := []
+		for x in v:
+			a.append(_relire(x))
+		return a
+	if typeof(v) == TYPE_STRING and v.begins_with("#bits:"):
+		var octets := PackedByteArray()
+		var h: String = v.substr(6)
+		for i in range(7, -1, -1):
+			octets.append(("0x" + h.substr(i * 2, 2)).hex_to_int())
+		return octets.decode_double(0)
+	return v
+
+## Un nœud d'un décor qui vient d'arriver : placé comme les autres formes (mêmes calculs), sa matière, ses instances.
+func _preparer_decor(n, d: Dictionary) -> void:
+	match d.forme:
+		"cube", "sphere", "plan":
+			_primitive(n, d)
+		"modele":
+			var e := _nb(d.get("echelle"), 1.0)
+			n.transform = trs([_nb(d.get("x")), _nb(d.get("y")), _nb(d.get("z"))], _rotation(d), [e, e, e])
+			_sans_ombre(n, d.get("sans_ombre", false))
+			var lecteur := _lecteur(n)
+			if lecteur != null:
+				lecteur.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
+			_animer(lecteur, d)
+		"modeles":
+			_instances(n, d)
+		"lumiere":
+			_lumiere(n, d)
+		"terrain":
+			n.reglages = _reglages_terrain(d)
+
+## Les matériaux de la page ont changé : les formes d'un décor reprennent leur matière.
+func _matieres_du_decor(n, d: Dictionary) -> void:
+	match d.forme:
+		"cube", "sphere", "plan":
+			_primitive(n, d)
+		"terrain":
+			n.reglages = _reglages_terrain(d)
 
 
 # ─── Le soleil, la lumière ambiante, le ciel et le brouillard ────────────

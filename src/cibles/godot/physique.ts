@@ -65,6 +65,9 @@ var _g := NAN
 ## Le moteur des jeux 3d (tenu faiblement : il tient lui-même ce monde) ; il donne les scènes des modèles importés.
 var _jeu: WeakRef
 var _geometries := {}
+## Les zones et les morceaux pas encore chargés (étape G6) : {x, y, z, r}. Un corps qui bouge et qui y entre attend,
+## immobile, que le sol arrive (il ne tombe pas à travers un sol manquant), comme dans le moteur de Humalis.
+var zones_non_chargees: Array = []
 
 
 func _init(jeu, parent: Node, gravite_lue: Callable) -> void:
@@ -147,7 +150,7 @@ static func meme_place(c: Corps, f) -> bool:
 
 ## Ce qui distingue deux corps d'une même ligne : changer sa taille, sa masse ou sa matière en crée un autre.
 static func signature(f: Dictionary) -> String:
-	var base := [f.forme, f.get("ph", ""), _nb(f.get("largeur"), 1.0), _nb(f.get("hauteur"), 1.0), _nb(f.get("profondeur"), 1.0), _nb(f.get("rayon"), 1.0), _nb(f.get("echelle"), 1.0), _nb(f.get("masse")), _nb(f.get("rebond")), _nb(f.get("frottement"), 0.5), f.get("modele", ""), f.get("roues", 0), _nb(f.get("rayon_roues"))]
+	var base := [f.forme, f.get("ph", ""), _nb(f.get("largeur"), 1.0), _nb(f.get("hauteur"), 1.0), _nb(f.get("profondeur"), 1.0), _nb(f.get("rayon"), 1.0), _nb(f.get("echelle"), 1.0), _nb(f.get("masse")), _nb(f.get("rebond")), _nb(f.get("frottement"), 0.5), f.get("modele", ""), f.get("roues", 0), _nb(f.get("rayon_roues")), f.get("terrain", "")]
 	# Un corps immobile tourné autrement est recréé ; un corps qui bouge garde sa rotation (l'écrite n'est que la première).
 	if f.get("ph") == "fixe":
 		base.append_array([_nb(f.get("rx")), _nb(f.get("ry")), _nb(f.get("rz"))])
@@ -307,6 +310,13 @@ func creer(f: Dictionary) -> Corps:
 				formes.append(_collision(triangles))
 		"vehicule":
 			return _creer_vehicule(f, c, place, q)
+		"terrain":
+			# Un terrain : la grille que le moteur de Humalis donne à Jolt (HeightFieldShape), centrée sur sa place.
+			var T = load("res://humalis_terrain.gd")
+			var t: Dictionary = T.lire(String(f.get("terrain", "")))
+			if t.is_empty():
+				return null
+			formes.append(T.collision(t, maxf(0.1, _nb(f.get("largeur"), t.largeur)), maxf(0.1, _nb(f.get("profondeur"), t.profondeur)), maxf(0.01, _nb(f.get("hauteur"), t.hauteur))))
 		_:
 			return null
 	var b: PhysicsBody3D
@@ -510,6 +520,22 @@ func avancer() -> void:
 		_g = g
 		PhysicsServer3D.area_set_param(noeud.get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, g)
 	for c in corps:
+		if c.role == "mobile" and _dans_une_zone_non_chargee(c.noeud.global_position):
+			# Une zone pas encore chargée : le corps attend, immobile, que son sol arrive.
+			if c.genre == "personnage":
+				c.vitesse = [0.0, 0.0, 0.0]
+				c.voulu = [0.0, 0.0, 0.0]
+				(c.noeud as CharacterBody3D).velocity = Vector3.ZERO
+			elif c.noeud is RigidBody3D:
+				var rb: RigidBody3D = c.noeud
+				rb.linear_velocity = Vector3.ZERO
+				rb.angular_velocity = Vector3.ZERO
+				rb.freeze = true
+				if c.genre == "vehicule":
+					c.commande = [0.0, 0.0, 0.0]
+			continue
+		if c.noeud is RigidBody3D and c.noeud.freeze and c.role == "mobile":
+			c.noeud.freeze = false
 		if c.genre == "personnage":
 			_avancer_personnage(c, g)
 		elif c.genre == "vehicule":
@@ -960,6 +986,30 @@ func camera(cible: Array, oeil: Array) -> Array:
 	if garde >= voulu - 1e-3:
 		return oeil
 	return devant.call(cible, [libre[0], libre[1] + (voulu - garde) * 0.8, libre[2]])
+
+## Vrai si cette place est dans une zone pas encore chargée.
+func _dans_une_zone_non_chargee(p: Vector3) -> bool:
+	for z in zones_non_chargees:
+		var dx: float = p.x - z.x
+		var dy: float = p.y - z.y
+		var dz: float = p.z - z.z
+		if dx * dx + dy * dy + dz * dz <= z.r * z.r:
+			return true
+	return false
+
+## « murs qui etouffent le son » : vrai si un corps immobile (un mur, le terrain) coupe le segment de a vers b. Le rayon
+## ignore le corps de la source et s'arrête 30 cm avant elle.
+func occulte(a: Array, b: Array) -> bool:
+	var v := [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+	var l := _hypot(v[0], v[1], v[2])
+	if l < 0.5:
+		return false
+	var source: Corps = null
+	for c in corps:
+		if c.dernier[0] == b[0] and c.dernier[1] == b[1] and c.dernier[2] == b[2]:
+			source = c
+			break
+	return lancer(a, [v[0] / l, v[1] / l, v[2] / l], l - 0.3, source.noeud.get_rid() if source != null else RID(), true) != null
 
 ## « si caisse touche mur » : un vrai contact quand les deux fiches sont des corps ; null sinon.
 func contact(a, b):

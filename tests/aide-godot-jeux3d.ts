@@ -15,6 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { axesLumiere, couleurGodot, lineaire } from '../src/cibles/godot/jeux3d.js';
 import { joltWebDuCache } from '../src/machine/jolt-cache.js';
+import { octetsAEcrire } from '../src/cibles/binaire.js';
 
 /** Une entrée, donnée juste avant le pas de son image. */
 export type Entree3d =
@@ -29,6 +30,8 @@ export interface Scenario3d {
   physique?: boolean;
   /** Les variables du jeu relevées dans Godot à chaque pas (par exemple le nombre de heurts). */
   variables?: string[];
+  /** Le son 3d relevé des deux côtés (étape G6) : ce que Humalis veut pour chaque source, à chaque pas. */
+  son?: boolean;
   /** Dans une vraie fenêtre : les images à capturer, et leur dossier. */
   fenetre?: boolean;
   captures?: number[];
@@ -59,10 +62,27 @@ const SCENE_RELEVEE = String.raw`export function scene3dHumalis(toile, options) 
   toile.addEventListener('pointerdown', (e) => poses.set(e.pointerId, ecran(e)));
   toile.addEventListener('pointermove', (e) => { if (poses.has(e.pointerId)) poses.set(e.pointerId, ecran(e)); });
   toile.addEventListener('pointerup', (e) => poses.delete(e.pointerId));
+  let sonsLus = [], aDuSon = false;
   globalThis.__scene3d = {
-    pas() { avancer(etat); },
+    pas() {
+      avancer(etat);
+      // Le son 3d (G6), comme l'horloge de la scène : après le pas, l'auditeur suit la caméra.
+      if (etat.camera && (aDuSon || etat.acoustique)) sonsScene3d('releve', { oeil: etat.camera.oeil, cible: etat.camera.cible, sources: sonsLus, acoustique: etat.acoustique, occulte: etat.monde ? (a, b) => etat.monde.occulte(a, b) : undefined });
+    },
     releve() {
-      const liste = options.dessiner();
+      // Les zones, les morceaux et les décors (G6) : les formes actives, comme au dessin du moteur.
+      const brute = options.dessiner();
+      const liste = evaluerZonesWeb(null, etat, options, brute);
+      for (const f of liste) {
+        if (f.g === 'terrain' && f.ht && f.hf) {
+          placementsTerrains.set(f.hf, { url: f.ht, ox: nombre(f.x), oy: nombre(f.y), oz: nombre(f.z), largeur: Math.max(0.1, nombre(f.l, 100)), profondeur: Math.max(0.1, nombre(f.p, 100)), hauteur: Math.max(0.01, nombre(f.h, 20)) });
+          terrainDe(f.ht);
+        }
+      }
+      sonsLus = sourcesDe(liste);
+      aDuSon = aDuSon || sonsLus.length > 0;
+      const acoustique = brute.find((f) => f.g === 'acoustique');
+      etat.acoustique = acoustique ? { ambiance: acoustique.am, reverberation: acoustique.rv === undefined ? undefined : nombre(acoustique.rv), murs: Boolean(acoustique.me) } : undefined;
       etat.materiaux = options.materiaux;
       // La physique (allumée) : chaque forme solide retrouve son corps, comme au dessin du moteur.
       etat.monde?.synchroniser(liste, (f) => geometrieDe(f, () => {}));
@@ -97,7 +117,7 @@ const SCENE_RELEVEE = String.raw`export function scene3dHumalis(toile, options) 
         }
       }
       const soleil = liste.find((f) => f.g === 'soleil');
-      return { camera, formes, soleil: soleil ? { dx: nombre(soleil.dx), dy: nombre(soleil.dy, -1), dz: nombre(soleil.dz), i: soleil.i, c: soleil.c, om: Boolean(soleil.om) } : null, lumieres: liste.filter((f) => f.g === 'lum').length };
+      return { camera, formes, soleil: soleil ? { dx: nombre(soleil.dx), dy: nombre(soleil.dy, -1), dz: nombre(soleil.dz), i: soleil.i, c: soleil.c, om: Boolean(soleil.om) } : null, lumieres: liste.filter((f) => f.g === 'lum').length, zones: Object.fromEntries([...(etat.zonesEtat ?? new Map())].map(([nom, z]) => [nom, z.etat])), sons: globalThis.__sons3d?.() };
     },
   };
 }
@@ -117,15 +137,41 @@ const [coucheFichier, scenarioFichier] = process.argv.slice(2);
 const scenario = JSON.parse(readFileSync(scenarioFichier, 'utf8'));
 const TOUCHES = ${JSON.stringify(TOUCHES_WEB)};
 const fenetre = new Map();
+const captures = new Map();
 globalThis.Element = class {};
 globalThis.window = {
   devicePixelRatio: 1,
   addEventListener(type, f, o) {
-    if (o === true || o?.capture) return;
-    if (!fenetre.has(type)) fenetre.set(type, []);
-    fenetre.get(type).push(f);
+    const table = o === true || o?.capture ? captures : fenetre;
+    if (!table.has(type)) table.set(type, []);
+    table.get(type).push(f);
   },
   removeEventListener() {},
+};
+// Les fichiers du jeu (décors, modèles, terrains, cartes navigables, sons) : servis depuis public/, comme par le site.
+const publique = new URL('./public/', pathToFileURL(scenarioFichier));
+globalThis.fetch = async (adresse) => {
+  try {
+    const o = readFileSync(new URL(decodeURIComponent(String(adresse).replace(/^\/+/, '')), publique));
+    return { ok: true, status: 200, arrayBuffer: async () => o.buffer.slice(o.byteOffset, o.byteOffset + o.byteLength) };
+  } catch {
+    return { ok: false, status: 404 };
+  }
+};
+// Un contexte audio qui note ce que le moteur demande (le son 3d, G6) : la dernière valeur visée de chaque réglage.
+class Reglage { constructor(v) { this.value = v; this.cible = v; this.vise = false; } setTargetAtTime(v) { this.cible = v; this.value = v; this.vise = true; } cancelScheduledValues() {} }
+class NoeudSon { connect(n) { return n; } }
+globalThis.window.AudioContext = class {
+  constructor() { this.currentTime = 0; this.sampleRate = 8000; this.destination = new NoeudSon(); this.listener = Object.fromEntries(['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'].map((k) => [k, new Reglage(0)])); }
+  resume() {} suspend() {}
+  createBufferSource() { return Object.assign(new NoeudSon(), { playbackRate: new Reglage(1), start() { this.joue = true; }, stop() {} }); }
+  createPanner() { return Object.assign(new NoeudSon(), { positionX: new Reglage(0), positionY: new Reglage(0), positionZ: new Reglage(0) }); }
+  createBiquadFilter() { return Object.assign(new NoeudSon(), { frequency: new Reglage(20000), Q: new Reglage(1) }); }
+  createGain() { return Object.assign(new NoeudSon(), { gain: new Reglage(1) }); }
+  createConvolver() { return new NoeudSon(); }
+  createStereoPanner() { return Object.assign(new NoeudSon(), { pan: new Reglage(0) }); }
+  createBuffer(_c, n) { return { getChannelData: () => new Float32Array(n) }; }
+  decodeAudioData() { return Promise.resolve({ duration: 1 }); }
 };
 globalThis.document = { hidden: false, documentElement: { dataset: {}, lang: 'fr', classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, style: {} }, addEventListener() {}, removeEventListener() {}, createTextNode: (data) => ({ nodeType: 3, data, nextSibling: null }) };
 globalThis.Image = class { addEventListener() {} };
@@ -152,6 +198,8 @@ if (scenario.physique) {
   if (!physique.__pret()) throw new Error('Jolt ne se charge pas');
 }
 const attendre = () => new Promise((fin) => setImmediate(fin));
+// Le premier geste de la personne (le web ne joue aucun son avant lui) : donné avant la première image.
+if (scenario.son) for (const f of captures.get('keydown') ?? []) f({ key: 'Shift', target: {} });
 const parImage = new Map();
 for (const e of scenario.entrees) {
   if (!parImage.has(e.image)) parImage.set(e.image, []);
@@ -170,6 +218,12 @@ file = [];
 for (const x of amorce) x.f(t);
 await attendre();
 releve();
+// Les fichiers du jeu arrivent par fetch (décors, modèles, terrains, cartes navigables) : le moteur de Humalis les
+// attend quelques tours avant la première image ; Godot les lit tout de suite sur le disque.
+for (let i = 0; i < 40; i++) {
+  await new Promise((fin) => setTimeout(fin, 2));
+  releve();
+}
 for (let k = 0; k < scenario.images; k++) {
   for (const e of parImage.get(k) ?? []) {
     if (e.genre === 'appuyer') evenement('keydown', { key: TOUCHES[e.touche], target: {}, preventDefault() {} });
@@ -194,10 +248,15 @@ process.stdout.write(JSON.stringify(sortie));
 /** Joue le scénario sur le moteur de Humalis (projet web : ses fichiers `src/…`) ; rend ce qui est placé après chaque pas. */
 export function jouerSurLeMoteur3d(fichiers: Map<string, string>, dossier: string, couche: string, scenario: Scenario3d & { largeur: number; hauteur: number }): unknown[] {
   for (const [chemin, contenu] of fichiers) {
-    if (!chemin.startsWith('src/')) continue;
+    if (!chemin.startsWith('src/') && !chemin.startsWith('public/')) continue;
     mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
-    writeFileSync(join(dossier, chemin), contenu);
+    writeFileSync(join(dossier, chemin), octetsAEcrire(contenu));
   }
+  // Le son 3d (G6) : ce que le moteur veut pour chaque source, relevé dans son module des jeux.
+  const moduleJeux = join(dossier, 'src/humalis/jeux.js');
+  if (scenario.son) writeFileSync(moduleJeux, readFileSync(moduleJeux, 'utf8') + `
+globalThis.__sons3d = () => Object.fromEntries([...sources3d].filter(([, v]) => v.voix && v.voix.gain.gain.vise).map(([cle, v]) => [cle.replace(/^[^:]*:/, ''), { gain: v.voix.gain.gain.cible, coupure: v.voix.passeBas.frequency.cible, hauteur: v.voix.source.playbackRate.cible, humide: humideScene }]));
+`);
   const module3d = join(dossier, 'src/humalis/jeux3d.js');
   const source = readFileSync(module3d, 'utf8');
   if (!source.includes('export function scene3dHumalis(toile, options) {')) throw new Error('scene3dHumalis introuvable dans le module 3d du moteur');
@@ -342,10 +401,14 @@ func _process(_delta: float) -> bool:
 		root.get_texture().get_image().save_png(dossier_captures.path_join("image-%04d.png" % (k - 1)))
 	var camera: Camera3D = jeu.get_node("Camera")
 	var formes := []
-	for n in jeu.get_node("Formes").get_children():
+	# Les nœuds dans l'ordre du dessin : les formes du jeu, et celles des décors et des morceaux chargés (G6).
+	for n in jeu._jeu.ordre_du_dessin:
 		if n is Node3D and not n.visible:
 			continue
-		var f := {"g": n.get_meta("forme"), "m": _m(n.transform)}
+		var genre = n.get_meta("forme") if n.has_meta("forme") else n.get_meta("humalis", {}).get("forme", "")
+		if genre == "terrain":
+			continue
+		var f := {"g": genre, "m": _m(n.transform)}
 		if n is MeshInstance3D:
 			var mat: StandardMaterial3D = n.material_override
 			f["couleur"] = _c(mat.albedo_color)
@@ -355,7 +418,7 @@ func _process(_delta: float) -> bool:
 			f["couleur"] = _c(n.light_color)
 			f["energie"] = _n(n.light_energy)
 			f["portee"] = _n(n.omni_range)
-		elif n.get_meta("forme") == "modeles":
+		elif genre == "modeles":
 			# Les instances, avant la place de chaque maillage dans le modèle (Godot range leur produit).
 			var instances := []
 			for t in n.get_meta("instances", []):
@@ -374,6 +437,17 @@ func _process(_delta: float) -> bool:
 		for nom in variables:
 			v[nom] = jeu.get(nom)
 		releve["variables"] = v
+	if not jeu._jeu.zones_etat.is_empty():
+		releve["zones"] = jeu._jeu.zones_etat.duplicate()
+	if jeu._jeu.son3d != null:
+		var sons := {}
+		for cle in jeu._jeu.son3d.voulu:
+			var s: Dictionary = jeu._jeu.son3d.voulu[cle]
+			var r := {}
+			for champ in s:
+				r[champ] = _n(s[champ]) if typeof(s[champ]) == TYPE_FLOAT or typeof(s[champ]) == TYPE_INT else s[champ]
+			sons[cle] = r
+		releve["sons"] = sons
 	print("IMAGE " + JSON.stringify(releve))
 	image += 1
 	return image - decalage >= images + (1 if captures.has(images - 1) else 0)

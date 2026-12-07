@@ -14,9 +14,12 @@
 import { posix } from 'node:path';
 import type { Action, Application, Ecran, NoeudVue, Valeur } from '../../ri/types.js';
 import type { ActionSonRI, FormeRI, MateriauRI, SceneRI, ValeurJeuRI } from '../../ri/jeux.js';
-import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
+import { estFichierLocal, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
+import { lireHscene, type ContenuHscene } from '../../ri/hscene.js';
+import { repereNonLu } from '../../ri/jeux.js';
 import { GenerateurJeu2d, cartesGd, constante, nombreTscn, type Jeu2dGodot } from './jeux2d.js';
 import { chaineGd, type Portee } from './gdscript.js';
+import { nombreExact, sceneDuMorceau, texteSceneDuMorceau, valeurTscn } from './decors.js';
 import { camel } from '../web/noms.js';
 
 // ─── Les calculs du moteur, en TypeScript (les mêmes que humalis_jeux3d.gd) ──
@@ -143,13 +146,7 @@ const DEGRADE_GDSHADER = 'shader_type sky;\n\nconst vec3 BAS = vec3(0.81, 0.91, 
 
 /** Les formes 3d que Godot ne montre pas encore : le projet s'ouvre sans elles (avertissement avec la ligne). */
 const FORMES_PLUS_TARD: Partial<Record<FormeRI['genre'], string>> = {
-  terrain: '« terrain » n’est pas encore traduit pour Godot (les terrains viennent avec les décors, étape G6)',
-  zone: '« zone » n’est pas encore traduite pour Godot (les mondes par morceaux viennent à l’étape G6)',
-  morceau: '« morceau » et « decor » ne sont pas encore traduits pour Godot (les décors viennent à l’étape G6)',
-  navigation: '« navigation » n’est pas encore traduite pour Godot (étape G6)',
-  son: 'le son placé dans la scène n’est pas encore traduit pour Godot (étape G6)',
-  acoustique: '« acoustique » n’est pas encore traduite pour Godot (étape G6)',
-  repere: '« repere » n’est pas encore traduit pour Godot (les décors, étape G6)',
+  repere: '« repere » se pose dans un fichier .hscene (un décor), pas dans la scène',
   miseAuPoint: '« mise au point » n’est pas encore traduite pour Godot (le rendu réaliste, étape G7)',
   eau: '« eau » n’est pas encore traduite pour Godot (le rendu réaliste, étape G7)',
   reflets: '« reflets » n’est pas encore traduit pour Godot (le rendu réaliste, étape G7)',
@@ -158,9 +155,7 @@ const FORMES_PLUS_TARD: Partial<Record<FormeRI['genre'], string>> = {
 
 /** Les valeurs de jeu qui ne se traduisent pas encore : refusées avec leur ligne (le jeu en dépend). */
 const VALEURS_REFUSEES: Partial<Record<ValeurJeuRI['operation'], string>> = {
-  hauteurTerrain: '« hauteur du terrain » (les terrains, étape G6)',
-  zoneChargee: '« la zone … est chargee » (les décors, étape G6)', repere: '« repere … » (les décors, étape G6)',
-  chemin: '« chemin de … a … » (la navigation, étape G6)', mesures: '« mesures de la scene » (étape G8)',
+  mesures: '« mesures de la scene » (étape G8)',
 };
 
 /** Les phrases de la physique : le nom de leur fonction dans humalis_jeux3d.gd (qui les passe au monde de la physique). */
@@ -174,19 +169,59 @@ const CHAMPS_CORPS = ['x', 'y', 'z'];
 /** Ce qu'un jeu 3D ajoute à un jeu 2D : les ressources de principale.tscn (maillages, matériaux, environnement). */
 export interface Jeu3dGodot extends Jeu2dGodot {
   ressources: string[];
+  /** Les ressources externes de principale.tscn (le script d'un terrain écrit dans la scène). */
+  externes: string[];
   /** Les fichiers que le projet recopie : modèles (.glb) et ciels panoramiques, avec leur nom dans le projet. */
   copies: { fichier: string; vers: string }[];
+  /** Les fichiers convertis à la compilation que le projet recopie (terrains .hterr, cartes navigables .hnav) : leur
+   *  place dans le projet, et leur nom parmi les médias lus par la commande. */
+  copiesMedias: { media: string; vers: string }[];
+  /** Les scènes des décors et des morceaux (decors/….tscn), et leur texte. */
+  scenes: { chemin: string; texte: string }[];
+  /** Les modules du moteur dont le jeu a besoin en plus (humalis_terrain.gd, humalis_chemins.gd, humalis_son3d.gd). */
+  modules: ('terrain' | 'chemins' | 'son3d')[];
+}
+
+/** Le texte d'un StandardMaterial3D écrit en toutes lettres (comme _matiere de humalis_jeux3d.gd). */
+export function lignesMatiereTscn(mat: Record<string, number | string | boolean> | null, couleur: unknown, sansOmbre: boolean): { texte: string; transparente: boolean } {
+  const nombre = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+  const lin = lineaire(mat ? mat.couleur : couleur, [0.8, 0.8, 0.8]);
+  const lignes = ['cull_mode = 2'];
+  let alpha = 1;
+  let transparente = false;
+  if (mat) {
+    lignes.push(`metallic = ${n32(nombre(mat.metal, 0))}`, `roughness = ${n32(mat.rugosite !== undefined ? nombre(mat.rugosite, 0.5) : 0.5)}`);
+    const repetition = mat.repetition !== undefined ? nombre(mat.repetition, 1) : 1;
+    if (repetition !== 1) lignes.push(`uv1_scale = ${vecteur([repetition, repetition, 1])}`);
+    if (mat.lueur !== undefined) {
+      lignes.push('emission_enabled = true', `emission = ${couleurTscn(couleurGodot(mat.couleurLueur !== undefined ? lineaire(mat.couleurLueur, lin) : lin))}`, `emission_energy_multiplier = ${n32(Math.max(0, nombre(mat.lueur, 0)))}`);
+    }
+    if (mat.transparence !== undefined) {
+      alpha = 1 - Math.max(0, Math.min(1, nombre(mat.transparence, 0)));
+      transparente = true;
+      lignes.push('transparency = 1');
+    } else if (mat.decoupe) lignes.push('transparency = 2', 'alpha_scissor_threshold = 0.5');
+  } else lignes.push('roughness = 0.5');
+  lignes.push(`albedo_color = ${couleurTscn(couleurGodot(lin, alpha))}`);
+  if (sansOmbre) lignes.push('disable_receive_shadows = true');
+  return { texte: lignes.join('\n'), transparente };
 }
 
 export class GenerateurJeu3d extends GenerateurJeu2d {
-  protected override etape = 'étape G5 : la 3d et sa physique ; le son placé, les terrains et les décors (G6), le rendu réaliste (G7), l’interface par-dessus la scène et le multijoueur (G8) viennent ensuite';
+  protected override etape = 'étape G6 : la 3d, sa physique, le son 3d, les terrains, la navigation, les décors et les zones ; le rendu réaliste (G7), l’interface par-dessus la scène et le multijoueur (G8) viennent ensuite';
   private readonly ressources = new Map<string, string>();
+  private readonly externes = new Map<string, string>();
   readonly copies = new Map<string, string>();
+  /** Les fichiers convertis à la compilation, recopiés : leur place dans le projet → leur nom parmi les médias. */
+  readonly copiesMedias = new Map<string, string>();
+  /** Les scènes des décors et des morceaux : leur chemin → leur texte. */
+  readonly scenes = new Map<string, string>();
+  readonly modules = new Set<'terrain' | 'chemins' | 'son3d'>();
   /** La caméra tourne (« tourner la camera ») : elle n'est pas écrite dans principale.tscn. */
   private readonly tourne: boolean;
   private readonly souris: boolean;
 
-  constructor(application: Application, source: string, ecran: Ecran, scene: SceneRI) {
+  constructor(application: Application, source: string, ecran: Ecran, scene: SceneRI, private readonly medias?: Map<string, InfoMedia>) {
     super(application, source, ecran, scene);
     const texte = JSON.stringify(ecran.gestionnaires);
     this.tourne = /"operation":"tourner"/.test(texte);
@@ -220,6 +255,26 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         return `_jeu.collision_3d(${this.valeur(v.gauche!, p)}, ${this.valeur(v.droite!, p)})`;
       case 'collisions':
         return `_jeu.collisions_3d(${this.valeur(v.gauche!, p)}, ${this.valeur(v.droite!, p)}${v.negation ? ', true' : ''})`;
+      case 'hauteurTerrain': {
+        // L'altitude du terrain posé (lu à la compilation en .hterr), 0 hors du terrain.
+        const fichier = v.fichier ?? '';
+        this.modules.add('terrain');
+        const vers = `terrains/${nomDeLaCopie(fichier)}.hterr`;
+        if (this.medias?.get(fichier)?.genre === 'terrain') this.copiesMedias.set(vers, fichier);
+        return `_jeu.hauteur_terrain(${chaineGd(fichier)}, ${chaineGd(`res://${vers}`)}, ${this.valeur(v.gauche!, p)}, ${this.valeur(v.droite!, p)})`;
+      }
+      case 'zoneChargee':
+        return `_jeu.zone_chargee(${chaineGd(v.zone ?? '')})`;
+      case 'chemin': {
+        this.modules.add('chemins');
+        if (v.fichier === undefined) return `_jeu.chemin_entre(${this.valeur(v.gauche!, p)}, ${this.valeur(v.droite!, p)})`;
+        const vers = `navigation/${v.fichier}`;
+        if (this.medias?.has(v.fichier)) this.copiesMedias.set(vers, v.fichier);
+        return `_jeu.chemin_entre(${this.valeur(v.gauche!, p)}, ${this.valeur(v.droite!, p)}, ${chaineGd(`res://${vers}`)})`;
+      }
+      case 'repere':
+        // Lu à la compilation dans le .hscene (humalis compile) ; arrivé ici sans avoir été lu, il est refusé.
+        return this.refuser(repereNonLu(v).message);
       default: {
         const refus = VALEURS_REFUSEES[v.operation];
         return refus ? this.refuser(refus) : super.valeurJeu(v, p);
@@ -245,10 +300,10 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       l.push(`${r}${this.poserLigne(a)}; _jeu.tourner_camera(${this.valeur(s.angle!, p)})`);
       return;
     }
-    if (s.depuis) {
-      this.avertir('« jouer le son … depuis … » : le son placé vient à l’étape G6 ; dans Godot, le son est joué sans place.');
-      const { depuis: _depuis, ...sansPlace } = s;
-      super.actionJeu(sansPlace as typeof a, p, l, r);
+    if (s.depuis && s.operation === 'son') {
+      // Un son court placé à la fiche, entendu depuis la caméra (niveau 5G).
+      const chemin = this.son(s.fichier);
+      if (chemin) l.push(`${r}${this.poserLigne(a)}; _jeu.jouer_son_3d(${chemin}, ${s.volume ? this.valeur(s.volume, p) : 'null'}, ${this.valeur(s.depuis, p)})`);
       return;
     }
     super.actionJeu(a, p, l, r);
@@ -429,11 +484,158 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       case 'natif':
         this.avertir(`le dessin écrit à la main « ${f.natif?.nom ?? ''} » n’a pas encore de version pour Godot (la phrase « sur godot "…" » est à valider) : le projet s’ouvre sans lui.`);
         return undefined;
+      case 'terrain': {
+        // Le terrain converti à la compilation (.hterr), recopié sous terrains/ ; son nom d'image pour « hauteur du terrain ».
+        if (f.fichier === undefined) return void this.refuser('un terrain sans image d’altitudes');
+        champs.push(`"terrain": ${chaineGd(`res://${this.terrain(f.fichier)}`)}`, `"fichier": ${chaineGd(f.fichier)}`);
+        ajouter('x', f.x);
+        ajouter('y', f.y);
+        ajouter('z', f.z);
+        ajouter('largeur', f.largeur);
+        ajouter('profondeur', f.profondeur);
+        ajouter('hauteur', f.hauteur);
+        if (f.materiau !== undefined) champs.push(`"materiau": ${chaineGd(f.materiau)}`);
+        if (f.materiauPente !== undefined) champs.push(`"materiau_pente": ${chaineGd(f.materiauPente)}`);
+        ajouter('couleur', f.couleur);
+        drapeau('sans_ombre', f.sansOmbre);
+        physique();
+        break;
+      }
+      case 'navigation':
+        // La carte navigable, construite à la compilation (.hnav), recopiée sous navigation/ : le jeu la charge au départ.
+        this.modules.add('chemins');
+        if (f.carteNavigation !== undefined) champs.push(`"carte": ${chaineGd(`res://${this.carte(f.carteNavigation)}`)}`);
+        break;
+      case 'son': {
+        // Une source de la scène : sa place (ou la fiche qu'elle suit), sa portée, son volume ; reconnue par sa ligne.
+        const chemin = this.son(f.fichier);
+        if (!chemin) return undefined;
+        this.modules.add('son3d');
+        champs.push(`"son": ${chemin}`, `"k": ${chaineGd(String(f.ligne))}`);
+        if (f.suivi) ajouter('suit', f.suivi);
+        else {
+          ajouter('x', f.x);
+          ajouter('y', f.y);
+          ajouter('z', f.z);
+        }
+        ajouter('portee', f.portee);
+        ajouter('volume', f.volume);
+        break;
+      }
+      case 'acoustique':
+        this.modules.add('son3d');
+        if (f.ambiance !== undefined) champs.push(`"ambiance": ${chaineGd(f.ambiance)}`);
+        ajouter('reverberation', f.reverberation);
+        drapeau('murs', f.mursEtouffent);
+        break;
+      case 'zone':
+        // Une zone : son nom, son centre et son rayon ; ses formes suivent (formesDeLaForme), puis la marque de sa fin.
+        champs.push(`"nom": ${chaineGd(f.nomZone ?? '')}`);
+        ajouter('x', f.x);
+        ajouter('y', f.y);
+        ajouter('z', f.z);
+        ajouter('rayon', f.rayon);
+        break;
+      case 'morceau': {
+        // Un morceau (ou un décor, toujours chargé) : la scène Godot faite de son .hscene converti, chargée à la demande.
+        const scene = f.fichier === undefined ? undefined : this.sceneDeMorceau(f.fichier, f.fichierSource ?? f.fichier);
+        if (scene === undefined) return undefined;
+        champs.push(`"nom": ${chaineGd(f.nomZone ?? '')}`, `"scene": ${chaineGd(`res://${scene}`)}`);
+        ajouter('x', f.x);
+        ajouter('y', f.y);
+        ajouter('z', f.z);
+        ajouter('rayon', f.rayon);
+        drapeau('toujours', f.toujours);
+        if (f.carteNavigation !== undefined && this.medias?.has(f.carteNavigation)) champs.push(`"carte": ${chaineGd(`res://${this.carte(f.carteNavigation)}`)}`);
+        break;
+      }
       default:
         this.refuser(`la forme « ${f.genre} » dans une scène 3d`);
         return undefined;
     }
     return `{${champs.join(', ')}}`;
+  }
+
+  protected override formesDeLaForme(f: FormeRI): NoeudVue[] | undefined {
+    return f.genre === 'zone' ? (f.corps ?? []) : undefined;
+  }
+
+  // ─── Les fichiers convertis à la compilation ──────────────────────────
+
+  /** La copie d'un terrain converti (« terrains/colline.png.hterr »), recopiée depuis les médias lus par la commande. */
+  private terrain(fichier: string): string {
+    this.modules.add('terrain');
+    const vers = `terrains/${nomDeLaCopie(fichier)}.hterr`;
+    if (this.medias?.get(fichier)?.genre === 'terrain') this.copiesMedias.set(vers, fichier);
+    else this.refuser(`le terrain « ${fichier} », qui n’a pas été converti à la compilation (humalis compile lit l’image d’altitudes à côté du jeu)`);
+    return vers;
+  }
+
+  /** La copie d'une carte navigable (« navigation/scene-chemins.hnav »). */
+  private carte(nom: string): string {
+    this.modules.add('chemins');
+    const vers = `navigation/${nom}`;
+    if (this.medias?.has(nom)) this.copiesMedias.set(vers, nom);
+    else this.refuser(`la carte navigable « ${nom} », qui n’a pas été construite à la compilation (humalis compile la construit)`);
+    return vers;
+  }
+
+  /** Le morceau converti à la compilation (le .hscene lu par la commande), ou undefined. */
+  private contenuDuMorceau(conteneur: string): ContenuHscene | undefined {
+    const info = this.medias?.get(conteneur);
+    if (info?.genre !== 'morceau' || info.contenu === undefined) return undefined;
+    try {
+      return lireHscene(Uint8Array.from(Buffer.from(info.contenu, 'base64')), conteneur);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** La scène Godot d'un morceau posé (decors/….tscn), écrite une fois ; undefined (et refusé) s'il n'a pas été lu. */
+  private sceneDeMorceau(conteneur: string, source: string): string | undefined {
+    const chemin = sceneDuMorceau(conteneur);
+    if (this.scenes.has(chemin)) return chemin;
+    const contenu = this.contenuDuMorceau(conteneur);
+    if (!contenu) {
+      this.refuser(`le morceau « ${source} », qui n’a pas été lu à la compilation (humalis compile le lit à côté du jeu)`);
+      return undefined;
+    }
+    const ligne = this.ligne;
+    const texte = texteSceneDuMorceau(conteneur, contenu, {
+      matiere: (nom, couleur, sansOmbre) => {
+        const mat = this.materiauFixe(nom);
+        return mat === undefined ? undefined : lignesMatiereTscn(mat, couleur, sansOmbre);
+      },
+      reglagesTerrain: (nom) => this.reglagesTerrainFixes(nom),
+      modele: (fichier) => this.modele(fichier)?.replace(/^"|"$/g, ''),
+      terrain: (fichier) => `res://${this.terrain(fichier)}`,
+      avertir: (message) => this.avertir(message, ligne),
+      quaternion: quaternionDe,
+      transformation: (t, q, e) => transformTscn(trs(t, q, e)),
+      couleur: (c, defaut) => couleurTscn(couleurGodot(lineaire(c, defaut))),
+    });
+    this.scenes.set(chemin, texte);
+    return chemin;
+  }
+
+  /** Les réglages d'un matériau de la page pour un terrain, quand ils sont tous écrits en toutes lettres (images comprises). */
+  private reglagesTerrainFixes(nom: string | undefined): Record<string, unknown> | undefined {
+    if (nom === undefined) return undefined;
+    const m = this.scene.materiaux?.find((x) => x.nom === nom);
+    if (!m) return undefined;
+    const r: Record<string, unknown> = {};
+    for (const [c, cle] of [['couleur', 'couleur'], ['metal', 'metal'], ['rugosite', 'rugosite'], ['repetition', 'repetition']] as const) {
+      const v = m[c];
+      if (v === undefined) continue;
+      const k = constante(v);
+      if (k === undefined) return undefined;
+      r[cle] = k;
+    }
+    const image = (fichier: string | undefined) => (fichier !== undefined && estFichierLocal(fichier) ? `res://images/${nomDeLaCopie(fichier)}` : undefined);
+    if (image(m.texture)) r.texture = image(m.texture);
+    if (image(m.relief)) r.relief = image(m.relief);
+    if (image(m.carteRugosite)) r.carte_rugosite = image(m.carteRugosite);
+    return r;
   }
 
   // ─── Ce qui est écrit dans principale.tscn ────────────────────────────
@@ -476,27 +678,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
 
   /** Le StandardMaterial3D d'une forme écrite en toutes lettres (comme _matiere de humalis_jeux3d.gd). */
   private matiereTscn(mat: Record<string, number | string | boolean> | null, couleur: unknown, sansOmbre: boolean): { id: string; transparente: boolean } {
-    const nombre = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-    const lin = lineaire(mat ? mat.couleur : couleur, [0.8, 0.8, 0.8]);
-    const lignes = ['cull_mode = 2'];
-    let alpha = 1;
-    let transparente = false;
-    if (mat) {
-      lignes.push(`metallic = ${n32(nombre(mat.metal, 0))}`, `roughness = ${n32(mat.rugosite !== undefined ? nombre(mat.rugosite, 0.5) : 0.5)}`);
-      const repetition = mat.repetition !== undefined ? nombre(mat.repetition, 1) : 1;
-      if (repetition !== 1) lignes.push(`uv1_scale = ${vecteur([repetition, repetition, 1])}`);
-      if (mat.lueur !== undefined) {
-        lignes.push('emission_enabled = true', `emission = ${couleurTscn(couleurGodot(mat.couleurLueur !== undefined ? lineaire(mat.couleurLueur, lin) : lin))}`, `emission_energy_multiplier = ${n32(Math.max(0, nombre(mat.lueur, 0)))}`);
-      }
-      if (mat.transparence !== undefined) {
-        alpha = 1 - Math.max(0, Math.min(1, nombre(mat.transparence, 0)));
-        transparente = true;
-        lignes.push('transparency = 1');
-      } else if (mat.decoupe) lignes.push('transparency = 2', 'alpha_scissor_threshold = 0.5');
-    } else lignes.push('roughness = 0.5');
-    lignes.push(`albedo_color = ${couleurTscn(couleurGodot(lin, alpha))}`);
-    if (sansOmbre) lignes.push('disable_receive_shadows = true');
-    const texte = lignes.join('\n');
+    const { texte, transparente } = lignesMatiereTscn(mat, couleur, sansOmbre);
     const existant = [...this.ressources].find(([id, t]) => id.startsWith('StandardMaterial3D_') && t === `[sub_resource type="StandardMaterial3D" id="${id}"]\n${texte}`);
     if (existant) return { id: existant[0], transparente };
     const id = `StandardMaterial3D_${mat ? 'materiau' : 'couleur'}${[...this.ressources.keys()].filter((k) => k.startsWith('StandardMaterial3D_')).length + 1}`;
@@ -568,6 +750,31 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
           'metadata/fixe = true',
         ].join('\n');
       }
+      case 'terrain': {
+        // Un terrain dont la place et la taille sont écrites en toutes lettres : il se construit aussi dans l'éditeur.
+        const k = this.constantes(f, ['x', 'y', 'z', 'largeur', 'profondeur', 'hauteur']);
+        if (!k || f.fichier === undefined || this.medias?.get(f.fichier)?.genre !== 'terrain') return undefined;
+        const chemin = `res://${this.terrain(f.fichier)}`;
+        this.externes.set('2_terrain', '[ext_resource type="Script" path="res://humalis_terrain.gd" id="2_terrain"]');
+        const reglages: Record<string, unknown> = {};
+        const mat = this.reglagesTerrainFixes(f.materiau);
+        if (mat) reglages.materiau = mat;
+        else if (typeof constante(f.couleur) === 'string') reglages.couleur = constante(f.couleur);
+        const pente = this.reglagesTerrainFixes(f.materiauPente);
+        if (pente) reglages.pente = pente;
+        if (f.sansOmbre) reglages.sans_ombre = true;
+        return [
+          `[node name="Terrain_${cle}" type="MeshInstance3D" parent="Formes"]`,
+          'script = ExtResource("2_terrain")',
+          `fichier = ${valeurTscn(chemin)}`,
+          `origine = Vector3(${[nombre(k.x, 0), nombre(k.y, 0), nombre(k.z, 0)].map(n32).join(', ')})`,
+          `largeur = ${nombreExact(Math.max(0.1, nombre(k.largeur, 100)))}`,
+          `profondeur = ${nombreExact(Math.max(0.1, nombre(k.profondeur, 100)))}`,
+          `hauteur = ${nombreExact(Math.max(0.01, nombre(k.hauteur, 20)))}`,
+          `reglages = ${valeurTscn(reglages)}`,
+          ...meta('terrain'),
+        ].join('\n');
+      }
       case 'soleil': {
         const k = this.constantes(f, ['intensite', 'couleur', 'porteeOmbres']);
         const d = f.direction?.map((v) => constante(v)) ?? [0, -1, 0];
@@ -597,7 +804,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
    * (le sol, un mur) aussi : son corps est fait de sa taille et de sa place.
    */
   protected override descripteurFixe(f: FormeRI, cle: string, p: Portee): string {
-    if (f.genre === 'vue' || f.physique) return this.descripteur(f, chaineGd(cle), p)!.replace(/}$/, ', "fixe": true}');
+    if (f.genre === 'vue' || f.physique || f.genre === 'terrain') return this.descripteur(f, chaineGd(cle), p)!.replace(/}$/, ', "fixe": true}');
     return super.descripteurFixe(f, cle, p);
   }
 
@@ -772,11 +979,20 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
     const jeu = this.genererJeu(cartes ? { cartes } : {});
     const [orphelines, ...reste] = jeu.noeuds.slice(this.noeuds.length);
     const noeuds = [...this.noeuds, orphelines!, ...this.noeudsDeLaScene(), ...reste];
-    return { ...jeu, noeuds, ressources: [...this.ressources.values()], copies: [...this.copies].map(([fichier, vers]) => ({ fichier, vers })) };
+    return {
+      ...jeu,
+      noeuds,
+      ressources: [...this.ressources.values()],
+      externes: [...this.externes.values()],
+      copies: [...this.copies].map(([fichier, vers]) => ({ fichier, vers })),
+      copiesMedias: [...this.copiesMedias].map(([vers, media]) => ({ media, vers })),
+      scenes: [...this.scenes].map(([chemin, texte]) => ({ chemin, texte })),
+      modules: [...this.modules],
+    };
   }
 }
 
 /** Le jeu 3D d'une scène : son script racine, ses nœuds et ressources de principale.tscn, et ce que la compilation doit dire. */
-export function genererJeu3d(application: Application, ecran: Ecran, scene: SceneRI, source: string): Jeu3dGodot {
-  return new GenerateurJeu3d(application, source, ecran, scene).genererJeu3d();
+export function genererJeu3d(application: Application, ecran: Ecran, scene: SceneRI, source: string, medias?: Map<string, InfoMedia>): Jeu3dGodot {
+  return new GenerateurJeu3d(application, source, ecran, scene, medias).genererJeu3d();
 }

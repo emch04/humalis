@@ -47,8 +47,8 @@ describe('cible Godot — la physique (G5) : le projet produit', () => {
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const dits = diagnostics.map((d) => `${d.ligne} ${d.message}`);
     expect(dits.filter((d) => /physique|G5|véhicule|traverser|vitesse de|pousser|conduire/.test(d))).toEqual([]);
-    // Restent le son placé (G6) et le fanion écrit à la main.
-    expect(dits.some((d) => d.startsWith('65 « jouer le son … depuis … »'))).toBe(true);
+    // Reste le fanion écrit à la main (le son placé est traduit à l'étape G6).
+    expect(dits.some((d) => d.startsWith('65 '))).toBe(false);
     expect(dits.some((d) => d.startsWith('40 le dessin écrit à la main « Fanion »'))).toBe(true);
     expect(fichiers.has('humalis_physique.gd')).toBe(true);
     const projet = fichiers.get('project.godot')!;

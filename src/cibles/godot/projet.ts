@@ -19,6 +19,11 @@ import { EXECUTION_GD } from './execution.js';
 import { JEUX2D_GD } from './jeux2d-execution.js';
 import { JEUX3D_GD } from './jeux3d-execution.js';
 import { PHYSIQUE_GD } from './physique.js';
+import { TERRAIN_GD } from './terrain.js';
+import { CHEMINS_GD } from './chemins.js';
+import { SON3D_GD } from './son3d.js';
+import { modelesDesMorceaux } from './decors.js';
+import { lireHscene } from '../../ri/hscene.js';
 import { genererJeu2d, type Jeu2dGodot } from './jeux2d.js';
 import { copieGltf, genererJeu3d, type Jeu3dGodot } from './jeux3d.js';
 import { fichiersDuGltf } from '../../ri/modeles.js';
@@ -142,11 +147,12 @@ function projetGodot(application: Application, options: OptionsGodot, scene: Sce
   return lignes.join('\n') + '\n';
 }
 
-function sceneTscn(scene: SceneRI, noeuds: string[] = [], ressources: string[] = []): string {
+function sceneTscn(scene: SceneRI, noeuds: string[] = [], ressources: string[] = [], externes: string[] = []): string {
   return [
-    `[gd_scene load_steps=${2 + ressources.length} format=3]`,
+    `[gd_scene load_steps=${2 + externes.length + ressources.length} format=3]`,
     '',
     '[ext_resource type="Script" path="res://jeu.gd" id="1_jeu"]',
+    ...externes.flatMap((r) => ['', r]),
     ...ressources.flatMap((r) => ['', r]),
     '',
     `[node name="${nomDeNoeud(scene.nom)}" type="${scene.troisD ? 'Node3D' : 'Node2D'}"]`,
@@ -194,6 +200,14 @@ Il faut **Godot ${VERSION_GODOT}** ou plus récent (gratuit, licence MIT : godot
 ${scene.troisD && scene.physique ? `- \`humalis_physique.gd\` : la physique de la scène, sur Jolt (le moteur physique de Godot et du moteur de Humalis) :
   les corps sont des nœuds du nœud « Physique » (\`RigidBody3D\`, \`StaticBody3D\`, \`VehicleBody3D\` et ses roues,
   \`CharacterBody3D\`) ; le véhicule reçoit le moteur, l'embrayage, la boîte et les pneus du véhicule de Jolt.
+` : ''}${scene.troisD ? `- \`decors/\` : les décors et les morceaux (\`decor "village.hscene"\`, \`morceau "…"\`), une scène Godot par fichier
+  .hscene posé ; elles s'ouvrent dans l'éditeur. Le jeu charge un décor au départ, un morceau quand la caméra entre dans
+  son rayon (en arrière-plan), et le retire au-delà de 115 % de ce rayon.
+- \`humalis_terrain.gd\`, \`terrains/\` : les terrains, faits des images d'altitudes converties à la compilation (\`.hterr\`) ;
+  un terrain écrit dans la scène se construit aussi dans l'éditeur. \`humalis_chemins.gd\`, \`navigation/\` : les chemins, sur
+  la carte navigable construite à la compilation (\`.hnav\`). \`humalis_son3d.gd\` : le son 3d (la caméra écoute ; la baisse,
+  le Doppler, l'étouffement derrière un mur et l'acoustique sont calculés par Humalis). Ces fichiers ne sont là que si
+  le jeu en a besoin ; à l'exportation, les \`.hterr\` et \`.hnav\` sont à inclure (filtre « *.hterr, *.hnav »).
 ` : ''}- \`images/\`${scene.troisD ? ', \`modeles/\`' : ''} et \`sons/\` : les fichiers du jeu, importés par Godot à la première ouverture. Sans l'éditeur,
   \`godot --headless --path . --import\` les importe.` : ''}
 
@@ -202,7 +216,7 @@ d'autres scènes et d'autres scripts, ou ne recompilez plus.
 
 ## Ce qui n'est pas encore traduit
 
-La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D et 3D, et la physique des scènes 3d, sont traduits ; le son placé, les décors, le rendu réaliste, l\'interface par-dessus la scène, le multijoueur et les exportations viennent ensuite' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
+La cible Godot avance par étapes : ${jeu2d ? 'les jeux 2D et 3D, la physique, le son 3d, les terrains, les chemins, les décors et les zones des scènes 3d sont traduits ; le rendu réaliste, l\'interface par-dessus la scène, le multijoueur et les exportations viennent ensuite' : 'les formes, les caméras, « a chaque image », les touches, la physique, le son et le rendu réaliste viennent ensuite'}. La compilation dit, avec leur ligne, les lignes du jeu qui ne sont pas encore
 traduites.
 `;
 }
@@ -228,6 +242,23 @@ export function fichiers3dDuJeu(application: Application): { fichier: string; li
   return [...trouves].map(([fichier, ligne]) => ({ fichier, ligne }));
 }
 
+/**
+ * Les modèles glTF que posent les décors et les morceaux (leurs .hscene convertis par la commande, dans les médias) :
+ * la commande les lit tels qu'ils sont écrits, comme ceux des formes.
+ */
+export function fichiers3dDesMorceaux(medias: Map<string, InfoMedia> | undefined): string[] {
+  const contenus = [];
+  for (const [chemin, info] of medias ?? []) {
+    if (info.genre !== 'morceau' || info.contenu === undefined) continue;
+    try {
+      contenus.push(lireHscene(Uint8Array.from(Buffer.from(info.contenu, 'base64')), chemin));
+    } catch {
+      // Un morceau illisible : la commande l'a déjà dit.
+    }
+  }
+  return modelesDesMorceaux(contenus);
+}
+
 /** Les fichiers qu'un .gltf nomme (chemins depuis le dossier du jeu) ; aucun s'il ne se lit pas (la commande l'a dit). */
 export function dependancesGltf(fichier: string, base64: string): string[] {
   try {
@@ -249,14 +280,26 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   ]);
   // Étape G3 : les jeux 2D ; étape G4 : les jeux 3D, qui prolongent leur moteur.
   const ecran = application.ecrans.find((e) => scenesDe(e.vue).includes(scene)) as Ecran;
-  const jeu: Jeu2dGodot & Partial<Pick<Jeu3dGodot, 'ressources' | 'copies'>> = scene.troisD ? genererJeu3d(application, ecran, scene, options.source) : genererJeu2d(application, ecran, scene, options.source);
+  const jeu: Jeu2dGodot & Partial<Omit<Jeu3dGodot, keyof Jeu2dGodot>> = scene.troisD ? genererJeu3d(application, ecran, scene, options.source, options.medias) : genererJeu2d(application, ecran, scene, options.source);
   fichiers.set('project.godot', projetGodot(application, options, scene, jeu.titre));
-  fichiers.set('principale.tscn', sceneTscn(scene, jeu.noeuds, jeu.ressources ?? []));
+  fichiers.set('principale.tscn', sceneTscn(scene, jeu.noeuds, jeu.ressources ?? [], jeu.externes ?? []));
   fichiers.set('jeu.gd', jeu.jeu);
   fichiers.set('humalis.gd', EXECUTION_GD);
   fichiers.set('humalis_jeux.gd', JEUX2D_GD);
   if (scene.troisD) fichiers.set('humalis_jeux3d.gd', JEUX3D_GD);
   if (scene.troisD && scene.physique) fichiers.set('humalis_physique.gd', PHYSIQUE_GD);
+  // Étape G6 : les terrains, les chemins et le son 3d, seulement quand le jeu en a.
+  const modules = new Set(jeu.modules ?? []);
+  if (modules.has('terrain')) fichiers.set('humalis_terrain.gd', TERRAIN_GD);
+  if (modules.has('chemins')) fichiers.set('humalis_chemins.gd', CHEMINS_GD);
+  if (modules.has('son3d')) fichiers.set('humalis_son3d.gd', SON3D_GD);
+  // Les décors et les morceaux : une scène Godot par .hscene posé.
+  for (const { chemin, texte } of jeu.scenes ?? []) fichiers.set(chemin, texte);
+  // Les terrains (.hterr) et les cartes navigables (.hnav), convertis à la compilation : recopiés tels quels.
+  for (const { media, vers } of jeu.copiesMedias ?? []) {
+    const contenu = options.medias?.get(media)?.contenu;
+    if (contenu !== undefined) fichiers.set(vers, contenuBinaire(contenu));
+  }
   if (jeu.cartes) fichiers.set('cartes.gd', jeu.cartes);
   fichiers.set('LISEZMOI.md', lisezmoi(options, scene, jeu));
   const diagnostics = [...jeu.diagnostics];

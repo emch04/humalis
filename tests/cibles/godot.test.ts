@@ -84,16 +84,16 @@ describe('cible Godot — le squelette du projet (G1)', () => {
     expect(f2.get('project.godot')).not.toContain('default_clear_color');
   });
 
-  it('dit, avec leur ligne, les formes 3d qui ne sont pas encore traduites (le terrain : étape G6), sans les perdre en silence', () => {
+  it('dit, avec sa ligne, un terrain dont l’image n’a pas été convertie à la compilation (étape G6), sans le perdre en silence', () => {
     const { diagnostics: d3 } = genererProjetGodot(compile(`page "jeu" :
     scene 3d "plateau" de 800 par 600 avec description "Un cube" :
         camera a 0, 5, 6 regardant 0, 0, 0
         cube a 0, 0, 0 de 1 par 1 par 1
         terrain "vallee.png" a 0, 0, 0 de 100 par 100 et hauteur 20
 `), { nom: 'plateau', source: 'plateau.humalis' });
-    expect(d3.map((d) => [d.gravite, d.ligne])).toEqual([['avertissement', 5]]);
-    expect(d3[0]!.message).toContain('terrain');
-    expect(d3[0]!.message).toContain('pas encore');
+    // Le terrain est traduit (G6) à partir de son image convertie par la commande ; sans elle, il est refusé.
+    expect(d3.map((d) => [d.gravite, d.ligne])).toEqual([['erreur', 5]]);
+    expect(d3[0]!.message).toContain('le terrain « vallee.png », qui n’a pas été converti à la compilation');
     // La caméra et le cube sont traduits (étape G4, tests/cibles/godot-jeux3d.test.ts).
     // Une scène 2d, elle, est traduite (étape G3, tests/cibles/godot-jeux2d.test.ts).
     expect(genererProjetGodot(compile(PLATEAU_2D), { nom: 'plateau', source: 'plateau.humalis' }).diagnostics).toEqual([]);

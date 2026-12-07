@@ -60,7 +60,7 @@ import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
-import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, MARQUE_GODOT } from './cibles/godot/projet.js';
+import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT } from './cibles/godot/projet.js';
 import { iconeWindows } from './cibles/windows/icone.js';
 import { verifierAppareilPourLaCible } from './cibles/appareil.js';
 import { verifierFormesPourLaCible } from './cibles/formes.js';
@@ -1350,9 +1350,12 @@ function compileGodot(application: Application, chemin: string, sortie: string):
   // Les images, les sons et les cartes de Tiled du jeu : lus ici, recopiés dans le projet.
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
-  // Les modèles glTF et les ciels panoramiques, tels qu'ils sont écrits : Godot les importe lui-même.
+  // Les modèles glTF et les ciels panoramiques, tels qu'ils sont écrits : Godot les importe lui-même. Ceux que posent
+  // les décors et les morceaux (.hscene) aussi.
   const fichiers3d = new Map<string, string>();
-  for (const { fichier, ligne } of fichiers3dDuJeu(application)) {
+  const aLire = fichiers3dDuJeu(application);
+  for (const fichier of fichiers3dDesMorceaux(medias)) if (!aLire.some((f) => f.fichier === fichier)) aLire.push({ fichier, ligne: application.ecrans[0]?.ligne ?? 1 });
+  for (const { fichier, ligne } of aLire) {
     const res = resoudreFichierProjet(dirname(chemin), fichier);
     if (!res.ok) {
       const message = res.motif === 'absent' ? `le fichier « ${fichier} » est introuvable (cherché à côté de ${basename(chemin)}).` : res.erreur;

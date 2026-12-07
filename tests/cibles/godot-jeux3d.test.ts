@@ -121,10 +121,11 @@ describe('cible Godot — les jeux 3D : le garage (G4 ; sa physique : godot-phys
   const { fichiers, diagnostics } = projetGarage();
   const jeu = fichiers.get('jeu.gd')!;
 
-  it('se traduit : le son placé (G6) et le fanion écrit à la main sont dits en avertissement, avec leur ligne (la physique est traduite, G5)', () => {
+  it('se traduit : le fanion écrit à la main est dit en avertissement, avec sa ligne (la physique est traduite, G5 ; le son placé, G6)', () => {
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const dits = diagnostics.map((d) => `${d.ligne} ${d.message}`);
-    expect(dits.map((d) => d.slice(0, 38)).sort()).toEqual(['40 le dessin écrit à la main « Fanion »', '65 « jouer le son … depuis … » : le son'].map((d) => d.slice(0, 38)));
+    expect(dits.map((d) => d.slice(0, 39))).toEqual(['40 le dessin écrit à la main « Fanion »']);
+    expect(jeu).toContain('_jeu.jouer_son_3d("res://sons/choc.wav", null, mur)');
     for (const f of ['modeles/voiture.glb', 'modeles/bras.glb', 'sons/choc.wav']) expect(fichiers.has(f), f).toBe(true);
   });
 
@@ -145,7 +146,7 @@ describe('cible Godot — les jeux 3D : ce qui vient aux étapes suivantes', () 
   const diagnosticsDe = (scene: string, image = '') => genererProjetGodot(compile(`page "p" :\n    variable v = fiche avec x 0 et y 0 et z 0\n    scene 3d "s" de 400 par 300 avec description "d" :\n${scene}${image}`), { nom: 'p', source: 'p.humalis' }).diagnostics;
 
 
-  it('dit en avertissement le terrain (G6), le rendu réaliste (G7), la vue de dessus (G8) : le projet s’ouvre sans eux', () => {
+  it('dit en avertissement le rendu réaliste (G7) : le projet s’ouvre sans lui', () => {
     const d = diagnosticsDe('        rendu realiste\n        cube a 0, 0, 0 de 1 par 1 par 1\n');
     expect(d).toEqual([expect.objectContaining({ gravite: 'avertissement', ligne: 3, message: expect.stringContaining('« rendu realiste » vient à l’étape G7') })]);
   });
