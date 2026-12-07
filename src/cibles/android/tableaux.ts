@@ -899,37 +899,7 @@ fun valeurDeCaseTableauHumalis(brute: String, type: String, virgule: Boolean, ou
     }
 }
 
-// ─── Les nombres et les textes écrits comme en JavaScript ────────────────
-
-/**
- * Un nombre écrit comme JavaScript l'écrit (String(x)) : les chiffres les plus courts qui redonnent le nombre (le
- * décimal exact arrondi à 1, 2… 17 chiffres), puis la forme de JavaScript (1e+21, 1e-7, 0.000001, 100).
- */
-fun texteNombreJsHumalis(x: Double): String {
-    if (x.isNaN()) return "NaN"
-    if (x.isInfinite()) return if (x < 0) "-Infinity" else "Infinity"
-    if (x == 0.0) return "0"
-    val exact = BigDecimal(Math.abs(x))
-    var court = exact
-    for (precision in 1..17) {
-        val candidat = exact.round(MathContext(precision, RoundingMode.HALF_EVEN))
-        if (candidat.toDouble() == Math.abs(x)) { court = candidat; break }
-    }
-    court = court.stripTrailingZeros()
-    val chiffres = court.unscaledValue().toString()
-    val k = chiffres.length
-    val n = k - court.scale()
-    val texte = when {
-        n in k..21 -> chiffres + "0".repeat(n - k)
-        n in 1..21 -> chiffres.substring(0, n) + "." + chiffres.substring(n)
-        n in -5..0 -> "0." + "0".repeat(-n) + chiffres
-        else -> {
-            val e = n - 1
-            (if (k == 1) chiffres else chiffres[0] + "." + chiffres.substring(1)) + "e" + (if (e >= 0) "+" else "-") + Math.abs(e)
-        }
-    }
-    return if (x < 0) "-$texte" else texte
-}
+// ─── Les textes JSON des tableaux (texteNombreJsHumalis vit dans Valeurs.kt) ─
 
 /** Un texte en JSON, échappé comme JSON.stringify. */
 fun jsonTexteTableauHumalis(t: String): String {

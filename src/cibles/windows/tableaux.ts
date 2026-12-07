@@ -940,43 +940,8 @@ public static class CalculsTableau
     /// <summary>Le nom d'une colonne d'un tableau croisé, tiré d'une valeur.</summary>
     public static string NomDEnTete(object? x) => x is bool b ? (b ? "vrai" : "faux") : TexteJs(x);
 
-    /// <summary>
-    /// Un nombre écrit comme JavaScript l'écrit (String(x)) : les chiffres les plus courts qui redonnent le nombre (ceux
-    /// de « R »), puis la forme de JavaScript (1e+21, 1e-7, 0.000001, 100).
-    /// </summary>
-    public static string TexteNombreJs(double x)
-    {
-        if (double.IsNaN(x)) return "NaN";
-        if (double.IsInfinity(x)) return x < 0 ? "-Infinity" : "Infinity";
-        if (x == 0) return "0";
-        var ecrit = Math.Abs(x).ToString("R", CultureInfo.InvariantCulture);
-        var mantisse = ecrit;
-        var exposant = 0;
-        var e = ecrit.IndexOfAny(new[] { 'E', 'e' });
-        if (e >= 0)
-        {
-            mantisse = ecrit[..e];
-            exposant = int.Parse(ecrit[(e + 1)..], CultureInfo.InvariantCulture);
-        }
-        var point = mantisse.IndexOf('.');
-        var entier = point >= 0 ? mantisse[..point] : mantisse;
-        var chiffres = entier + (point >= 0 ? mantisse[(point + 1)..] : "");
-        var n = entier.Length + exposant;
-        while (chiffres.Length > 1 && chiffres[0] == '0') { chiffres = chiffres[1..]; n--; }
-        chiffres = chiffres.TrimEnd('0');
-        if (chiffres.Length == 0) chiffres = "0";
-        var k = chiffres.Length;
-        string texte;
-        if (k <= n && n <= 21) texte = chiffres + new string('0', n - k);
-        else if (0 < n && n <= 21) texte = chiffres[..n] + "." + chiffres[n..];
-        else if (-6 < n && n <= 0) texte = "0." + new string('0', -n) + chiffres;
-        else
-        {
-            var exp = n - 1;
-            texte = (k == 1 ? chiffres : chiffres[..1] + "." + chiffres[1..]) + "e" + (exp >= 0 ? "+" : "-") + Math.Abs(exp).ToString(CultureInfo.InvariantCulture);
-        }
-        return x < 0 ? "-" + texte : texte;
-    }
+    /// <summary>Un nombre écrit comme JavaScript l'écrit (délégué à V.TexteNombreJs).</summary>
+    public static string TexteNombreJs(double x) => V.TexteNombreJs(x);
 }
 
 // ─── Les fichiers : noms, séparateur, cases, écriture ────────────────────

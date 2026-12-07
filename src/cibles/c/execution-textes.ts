@@ -95,7 +95,15 @@ static int h_chiffres(double x, char *chiffres, int *exposant) {
   char tampon[40];
   for (int p = 1; p <= 17; p++) {
     snprintf(tampon, sizeof tampon, "%.*e", p - 1, x);
-    if (strtod(tampon, NULL) == x) break;
+    double relu = strtod(tampon, NULL);
+    if (relu == x) break;
+    /* Au bas d'une puissance de 2 (ex. 2^-24), l'arrondi au pair tombe sous x alors que le chiffre suivant relit x. */
+    char *ep = strchr(tampon, 'e');
+    if (relu < x && ep && ep > tampon && ep[-1] >= '0' && ep[-1] < '9') {
+      ep[-1]++;
+      if (strtod(tampon, NULL) == x) break;
+      ep[-1]--;
+    }
   }
   int k = 0;
   char *e = strchr(tampon, 'e');

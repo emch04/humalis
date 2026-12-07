@@ -1008,59 +1008,7 @@ func valeurDeCaseHumalis(_ brute: String, _ type: String, _ virgule: Bool, _ ou:
     }
 }
 
-// ─── Les nombres et les textes écrits comme en JavaScript ────────────────
-
-/**
- * Un nombre écrit comme JavaScript l'écrit (String(x)) : les chiffres les plus courts qui redonnent le nombre (ceux
- * de Swift), puis la forme de JavaScript (1e+21, 1e-7, 0.000001, 100).
- */
-func texteNombreJsHumalis(_ x: Double) -> String {
-    if x.isNaN { return "NaN" }
-    if x.isInfinite { return x < 0 ? "-Infinity" : "Infinity" }
-    if x == 0 { return "0" }
-    let ecrit = "\(abs(x))"
-    var mantisse = Substring(ecrit)
-    var exposant = 0
-    if let e = ecrit.firstIndex(where: { $0 == "e" || $0 == "E" }) {
-        mantisse = ecrit[..<e]
-        exposant = Int(ecrit[ecrit.index(after: e)...]) ?? 0
-    }
-    let morceaux = mantisse.split(separator: ".", omittingEmptySubsequences: false)
-    var chiffres = String(morceaux[0]) + (morceaux.count > 1 ? String(morceaux[1]) : "")
-    var n = morceaux[0].count + exposant
-    while chiffres.count > 1 && chiffres.hasPrefix("0") { chiffres.removeFirst(); n -= 1 }
-    while chiffres.count > 1 && chiffres.hasSuffix("0") { chiffres.removeLast() }
-    let k = chiffres.count
-    var texte: String
-    if k <= n && n <= 21 { texte = chiffres + String(repeating: "0", count: n - k) }
-    else if 0 < n && n <= 21 { texte = String(chiffres.prefix(n)) + "." + String(chiffres.dropFirst(n)) }
-    else if -6 < n && n <= 0 { texte = "0." + String(repeating: "0", count: -n) + chiffres }
-    else {
-        let e = n - 1
-        let signe = e >= 0 ? "+" : "-"
-        texte = (k == 1 ? chiffres : String(chiffres.prefix(1)) + "." + String(chiffres.dropFirst())) + "e" + signe + String(abs(e))
-    }
-    return x < 0 ? "-" + texte : texte
-}
-
-/** Un texte en JSON, échappé comme JSON.stringify. */
-func jsonTexteHumalis(_ t: String) -> String {
-    var sortie = "\""
-    for s in t.unicodeScalars {
-        switch s {
-        case "\"": sortie += "\\\""
-        case "\\": sortie += "\\\\"
-        case "\n": sortie += "\\n"
-        case "\r": sortie += "\\r"
-        case "\t": sortie += "\\t"
-        case "\u{08}": sortie += "\\b"
-        case "\u{0C}": sortie += "\\f"
-        default:
-            if s.value < 0x20 { sortie += String(format: "\\u%04x", s.value) } else { sortie.unicodeScalars.append(s) }
-        }
-    }
-    return sortie + "\""
-}
+// ─── Les textes JSON des tableaux (texteNombreJsHumalis et jsonTexteHumalis vivent dans Valeurs.swift) ─
 
 /** Une case d'un JSON écrit : un décimal en texte canonique (« "12.5" »), comme partout dans Humalis. */
 func jsonValeurTableauHumalis(_ x: ValeurHumalis) -> String {

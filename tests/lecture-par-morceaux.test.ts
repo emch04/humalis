@@ -198,7 +198,7 @@ describe('chaque cible demande le morceau au serveur', () => {
     const windows = genererProjetWindows(application(), options);
     expect(windows.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     expect(tout(windows.fichiers)).toMatch(/filtres: new \(string, object\?\)\[\] \{ \("limite", [^\n]*\), \("depuis", [^\n]*HdDepuisProduits/i);
-    expect(tout(windows.fichiers)).toContain('nombre.ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture)');
+    expect(tout(windows.fichiers)).toContain('V.TexteNombreJs(nombre)');
   });
 
   it('la page ne garde pas la réponse d’un morceau comme valeur de départ de la liste', () => {

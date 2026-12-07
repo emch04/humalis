@@ -61,7 +61,7 @@ public static class Serveur
         {
             // Un nombre s'écrit pour une machine, sans espace ni virgule : 1000 et 3.5, jamais « 1 000 » ni « 3,5 ».
             var texte = valeur is double or float or int or long or decimal
-                ? Convert.ToDouble(valeur, System.Globalization.CultureInfo.InvariantCulture) is var nombre && double.IsFinite(nombre) ? nombre.ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture) : ""
+                ? Convert.ToDouble(valeur, System.Globalization.CultureInfo.InvariantCulture) is var nombre && double.IsFinite(nombre) ? V.TexteNombreJs(nombre) : ""
                 : V.T(valeur);
             if (texte.Length > 0) parametres.Add(Uri.EscapeDataString(cle) + "=" + Uri.EscapeDataString(texte));
         }

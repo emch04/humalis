@@ -50,7 +50,7 @@ fun parametre(valeur: Any?): String {
     if (valeur !is Number) return texte(valeur)
     val nombre = valeur.toDouble()
     if (nombre.isNaN() || nombre.isInfinite()) return ""
-    return if (nombre == Math.rint(nombre) && Math.abs(nombre) < 1e15) nombre.toLong().toString() else nombre.toString()
+    return texteNombreJsHumalis(nombre)
 }
 
 /** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien pour une valeur absente. */

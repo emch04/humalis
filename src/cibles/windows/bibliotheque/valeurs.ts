@@ -326,13 +326,52 @@ ${DECIMAUX_OCTETS_CS}
 
     // ─── Le texte, le JSON et les dictionnaires ──────────────────────────
 
+    /// <summary>
+    /// Un nombre écrit comme JavaScript l'écrit (String(x)) : les chiffres les plus courts qui redonnent le nombre
+    /// (format « G » IEEE 754 de .NET), puis la forme de JavaScript (1e+21, 1e-7, 0.000001, 100), toujours avec un « e » minuscule.
+    /// </summary>
+    public static string TexteNombreJs(double x)
+    {
+        if (double.IsNaN(x)) return "NaN";
+        if (double.IsInfinity(x)) return x < 0 ? "-Infinity" : "Infinity";
+        if (x == 0) return "0";
+        var absolu = Math.Abs(x);
+        var ecrit = absolu.ToString("G", CultureInfo.InvariantCulture);
+        if (double.Parse(ecrit, CultureInfo.InvariantCulture) != absolu) ecrit = absolu.ToString("G17", CultureInfo.InvariantCulture);
+        var mantisse = ecrit;
+        var exposant = 0;
+        var e = ecrit.IndexOfAny(new[] { 'E', 'e' });
+        if (e >= 0)
+        {
+            mantisse = ecrit[..e];
+            exposant = int.Parse(ecrit[(e + 1)..], CultureInfo.InvariantCulture);
+        }
+        var point = mantisse.IndexOf('.');
+        var entier = point >= 0 ? mantisse[..point] : mantisse;
+        var chiffres = entier + (point >= 0 ? mantisse[(point + 1)..] : "");
+        var n = entier.Length + exposant;
+        while (chiffres.Length > 1 && chiffres[0] == '0') { chiffres = chiffres[1..]; n--; }
+        chiffres = chiffres.TrimEnd('0');
+        if (chiffres.Length == 0) chiffres = "0";
+        var k = chiffres.Length;
+        string texte;
+        if (k <= n && n <= 21) texte = chiffres + new string('0', n - k);
+        else if (0 < n && n <= 21) texte = chiffres[..n] + "." + chiffres[n..];
+        else if (-6 < n && n <= 0) texte = "0." + new string('0', -n) + chiffres;
+        else
+        {
+            var exp = n - 1;
+            texte = (k == 1 ? chiffres : chiffres[..1] + "." + chiffres[1..]) + "e" + (exp >= 0 ? "+" : "-") + Math.Abs(exp).ToString(CultureInfo.InvariantCulture);
+        }
+        return x < 0 ? "-" + texte : texte;
+    }
+
     /// Comme JavaScript l'écrit : 3 (pas 3,0), un texte tel quel, une liste ou une fiche en JSON.
     public static string Brut(object? v) => v switch
     {
         null => "",
         decimal d => FormaterDecimal(d),
-        double d when !double.IsNaN(d) && !double.IsInfinity(d) && d == Math.Floor(d) && Math.Abs(d) < 1e15 => ((long)d).ToString(CultureInfo.InvariantCulture),
-        double d => d.ToString("R", CultureInfo.InvariantCulture),
+        double d => TexteNombreJs(d),
         int i => i.ToString(CultureInfo.InvariantCulture),
         long l => l.ToString(CultureInfo.InvariantCulture),
         bool b => b ? "true" : "false",
@@ -1684,7 +1723,7 @@ ${DECIMAUX_OCTETS_CS}
                 foreach (var octet in octets) w.WriteNumberValue(octet);
                 w.WriteEndArray();
                 break;
-            case double d: if (double.IsFinite(d)) w.WriteNumberValue(d); else w.WriteNullValue(); break;
+            case double d: if (double.IsFinite(d)) w.WriteRawValue(TexteNombreJs(d)); else w.WriteNullValue(); break;
             case int i: w.WriteNumberValue(i); break;
             case long l: w.WriteNumberValue(l); break;
             case Fiche f:

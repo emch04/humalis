@@ -530,8 +530,7 @@ err("ERR_CHOL_CAR") { _ = try decompositionCholeskyHumalisEssai([[1, 2, 3], [4, 
       const exec = spawnSync(join(dossier, 'essai'), [], { cwd: dossier, encoding: 'utf8', timeout: 60_000 });
       expect(exec.stderr).toBe('');
       expect(exec.status).toBe(0);
-      // System.Text.Json écrit l'exposant scientifique en majuscule (« E-13 ») alors que JavaScript écrit « e-13 ».
-      expect(exec.stdout.trim().replace(/(\d)E([+-]\d)/g, '$1e$2')).toBe(ref);
+      expect(exec.stdout.trim()).toBe(ref);
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
@@ -636,8 +635,7 @@ fun main() {
       const exec = spawnSync('java', ['-cp', [join(dossier, 'essai.jar'), kotlinCache!.stdlib, kotlinCache!.json].join(delimiter), `${paquet}.EssaiKt`], { cwd: dossier, encoding: 'utf8', timeout: 60_000 });
       expect(exec.stderr).toBe('');
       expect(exec.status).toBe(0);
-      // org.json écrit l'exposant scientifique en majuscule (« E-13 ») alors que JavaScript écrit « e-13 ».
-      expect(exec.stdout.trim().replace(/(\d)E([+-]\d)/g, '$1e$2')).toBe(ref);
+      expect(exec.stdout.trim()).toBe(ref);
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
@@ -738,8 +736,7 @@ Err("ERR_CHOL_CAR", () => V.DecompositionCholesky(M(new[] { 1.0, 2.0, 3.0 }, new
       const exec = spawnSync(dotnetBin, [join(dossier, 'sortie', 'Essai.dll')], { cwd: dossier, encoding: 'utf8', timeout: 60_000, env });
       expect(exec.stderr).toBe('');
       expect(exec.status).toBe(0);
-      // System.Text.Json écrit l'exposant scientifique en majuscule (« E-13 ») alors que JavaScript écrit « e-13 ».
-      expect(exec.stdout.trim().replace(/(\d)E([+-]\d)/g, '$1e$2')).toBe(ref);
+      expect(exec.stdout.trim()).toBe(ref);
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }

@@ -112,7 +112,7 @@ fun avecChamp(v: Any?, chemin: List<String>, valeur: Any?): Any? {
 /** L'identifiant d'une donnée, dans une adresse : 12 et non « 12,0 ». */
 fun identifiant(v: Any?): String = when (v) {
     is Long -> v.toString()
-    is Number -> v.toDouble().let { if (it == Math.floor(it) && !it.isInfinite()) it.toLong().toString() else it.toString() }
+    is Number -> texteNombreJsHumalis(v.toDouble())
     is Map<*, *> -> identifiant(v["id"])
     else -> texte(v)
 }
@@ -181,11 +181,44 @@ fun intervalle(debut: Any?, fin: Any?): List<Any?> {
     return if (bas <= haut) (bas..haut).map { it.toDouble() } else emptyList()
 }
 
+/**
+ * Un nombre écrit comme JavaScript l'écrit (String(x)) : les chiffres les plus courts qui redonnent le nombre,
+ * puis la forme de JavaScript (1e+21, 1e-7, 0.000001, 100), toujours avec un « e » minuscule.
+ */
+fun texteNombreJsHumalis(x: Double): String {
+    if (x.isNaN()) return "NaN"
+    if (x.isInfinite()) return if (x < 0) "-Infinity" else "Infinity"
+    if (x == 0.0) return "0"
+    val absolu = Math.abs(x)
+    val exact = BigDecimal(absolu)
+    var court = exact
+    for (precision in 1..17) {
+        val pair = exact.round(MathContext(precision, RoundingMode.HALF_EVEN))
+        if (pair.toDouble() == absolu) { court = pair; break }
+        val haut = exact.round(MathContext(precision, RoundingMode.HALF_UP))
+        if (haut.toDouble() == absolu) { court = haut; break }
+    }
+    court = court.stripTrailingZeros()
+    val chiffres = court.unscaledValue().toString()
+    val k = chiffres.length
+    val n = k - court.scale()
+    val texte = when {
+        n in k..21 -> chiffres + "0".repeat(n - k)
+        n in 1..21 -> chiffres.substring(0, n) + "." + chiffres.substring(n)
+        n in -5..0 -> "0." + "0".repeat(-n) + chiffres
+        else -> {
+            val e = n - 1
+            (if (k == 1) chiffres else chiffres[0] + "." + chiffres.substring(1)) + "e" + (if (e >= 0) "+" else "-") + Math.abs(e)
+        }
+    }
+    return if (x < 0) "-$texte" else texte
+}
+
 /** Comme JavaScript l'écrit : 3 (pas 3.0), un texte tel quel, une liste ou une fiche en JSON. */
 fun brutHumalis(v: Any?): String = when (v) {
     null -> ""
     is BigDecimal -> formaterDecimalHumalis(v)
-    is Double -> if (v.isFinite() && v == Math.floor(v) && Math.abs(v) < 1e15) v.toLong().toString() else v.toString()
+    is Double -> texteNombreJsHumalis(v)
     is Long -> v.toString()
     is Number -> brutHumalis(v.toDouble())
     is Boolean -> v.toString()
@@ -1173,17 +1206,7 @@ fun depuisJson(v: Any?): Any? = when (v) {
     else -> v
 }
 
-fun versJson(v: Any?): String = enJson(v).let { if (it is String) JSONObject.quote(it) else it.toString() }
-
-private fun enJson(v: Any?): Any = when (v) {
-    null -> JSONObject.NULL
-    is BigDecimal -> v.toPlainString()
-    is ByteArray -> JSONArray().also { a -> v.forEach { a.put(octetNonSigne(it)) } }
-    is Map<*, *> -> JSONObject().also { o -> v.forEach { (cle, x) -> o.put(cle.toString(), enJson(x)) } }
-    is List<*> -> JSONArray().also { a -> v.forEach { a.put(enJson(it)) } }
-    is Double -> if (v == Math.floor(v) && !v.isInfinite() && Math.abs(v) < 1e15) v.toLong() else v
-    else -> v
-}
+fun versJson(v: Any?): String = enJsonHumalis(v)
 ${DECIMAUX_OCTETS_KT}
 ${ALGEBRE_KT}
 ${STATISTIQUES_KT}
