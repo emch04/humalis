@@ -13,10 +13,12 @@ import { chargerMorceaux3d } from '../../src/ri/hscene.js';
 import { chargerModeles3d } from '../../src/ri/modeles.js';
 import { chargerTerrains3d } from '../../src/ri/terrain.js';
 import { chargerNavigation3d } from '../../src/ri/navigation/index.js';
+import { lireHnav } from '../../src/ri/navigation/hnav.js';
 import { mediasLocaux, type InfoMedia } from '../../src/ri/medias.js';
 import { mediasDesJeux } from '../../src/ri/jeux.js';
 import type { Application } from '../../src/ri/types.js';
 import { importerProjet } from '../aide-godot-jeux.js';
+import { octetsAEcrire } from '../../src/cibles/binaire.js';
 import { imageAttendue, jouerDansGodot3d, jouerSurLeMoteur3d, relu, type Scenario3d } from '../aide-godot-jeux3d.js';
 
 // La cible Godot, étape G6 (plan 2026-12-06-cibles-moteurs) : le son 3d et l'acoustique, la navigation et les chemins,
@@ -159,6 +161,34 @@ describe('cible Godot — le son, la navigation et les décors (G6) : le projet 
     expect(jeu).toMatch(/"forme": "morceau", "nom": "foret-nord", "scene": "res:\/\/decors\/foret-nord\.tscn", "x": 0\.0, "y": 0\.0, "z": -400\.0, "rayon": 240\.0\}/);
   });
 
+  it('la carte navigable de la scène dans un NavigationRegion3D éteint (pour la voir dans l’éditeur) : tous ses polygones', () => {
+    const { fichiers } = chemins.godot();
+    const scene = fichiers.get('principale.tscn')!;
+    const carte = lireHnav(Buffer.from(chemins.medias.get('scene-chemins.hnav')!.contenu!, 'base64'));
+    const sommets = carte.tuiles.reduce((s, t) => s + t.sommets.length / 3, 0);
+    const polygones = carte.tuiles.reduce((s, t) => s + t.polygones.length / 12, 0);
+    expect(polygones).toBeGreaterThan(10);
+    expect(scene).toContain('[node name="CarteNavigable" type="NavigationRegion3D" parent="."]\nnavigation_mesh = SubResource("NavigationMesh_scene")\nenabled = false\nmetadata/humalis_carte = "res://navigation/scene-chemins.hnav"');
+    const ressource = /\[sub_resource type="NavigationMesh" id="NavigationMesh_scene"\]\nvertices = PackedVector3Array\(([^)]*)\)\npolygons = \[(.*)\]\ncell_size = 0\.2/.exec(scene);
+    expect(ressource).not.toBeNull();
+    expect(ressource![1]!.split(',').length).toBe(sommets * 3);
+    expect(ressource![2]!.match(/PackedInt32Array\(/g)).toHaveLength(polygones);
+    // Sans carte (le village), pas de région.
+    expect(village.godot().fichiers.get('principale.tscn')).not.toContain('NavigationRegion3D');
+  });
+
+  it('les décors montrés dans principale.tscn par l’aperçu de l’éditeur (leurs chemins seulement : la scène s’ouvre sans les modèles importés)', () => {
+    const { fichiers } = village.godot();
+    const scene = fichiers.get('principale.tscn')!;
+    expect(scene).toContain('[ext_resource type="Script" path="res://humalis_apercu.gd" id="3_apercu"]');
+    expect(scene).toContain('[node name="ApercuDecors" type="Node3D" parent="."]\nscript = ExtResource("3_apercu")\nscenes = PackedStringArray("res://decors/village.tscn", "res://decors/bois.decale_60_0_-30.tscn")');
+    expect(scene).not.toMatch(/PackedScene/);
+    expect(fichiers.get('humalis_apercu.gd')).toMatch(/^@tool\n/);
+    // Le monde : son morceau aussi. Les chemins n’ont pas de décor : pas d’aperçu.
+    expect(monde.godot().fichiers.get('principale.tscn')).toContain('scenes = PackedStringArray("res://decors/foret-nord.tscn")');
+    expect(chemins.godot().fichiers.has('humalis_apercu.gd')).toBe(false);
+  });
+
   it('sans les fichiers lus par la commande, un décor et un terrain sont refusés avec leur ligne (rien n’est perdu en silence)', () => {
     const { diagnostics } = genererProjetGodot(village.application, { nom: 'village', source: 'village.humalis' });
     expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} ${d.message}`)).toEqual(expect.arrayContaining([expect.stringMatching(/^28 .*le morceau « village\.hscene », qui n’a pas été lu à la compilation/)]));
@@ -212,6 +242,98 @@ describe('cible Godot — les décors, les chemins, les zones et le son, contre 
     // Le chemin contourne : plus de deux étapes, les balises au sol.
     const etapes = joue[0]!.variables!.etapes as unknown[];
     expect(etapes.length).toBeGreaterThan(2);
+  }, 900_000);
+});
+
+// ─── La carte navigable et l'aperçu des décors, dans Godot ─────────────────
+
+/** Ce que l'éditeur verrait : la région de la carte, l'aperçu des décors recréé comme dans l'éditeur ; puis le jeu lancé. */
+const ESSAI_EDITEUR = String.raw`extends SceneTree
+var jeu: Node
+var images := 0
+func _initialize() -> void:
+	var sortie := {}
+	var paquet: PackedScene = load("res://principale.tscn")
+	var etat := paquet.get_state()
+	for i in etat.get_node_count():
+		if etat.get_node_type(i) == "NavigationRegion3D":
+			for k in etat.get_node_property_count(i):
+				var nom := etat.get_node_property_name(i, k)
+				if nom == "navigation_mesh":
+					var m: NavigationMesh = etat.get_node_property_value(i, k)
+					sortie["polygones"] = m.get_polygon_count()
+					sortie["sommets"] = m.get_vertices().size()
+				if nom == "enabled":
+					sortie["allumee"] = etat.get_node_property_value(i, k)
+		if String(etat.get_node_name(i)) == "ApercuDecors":
+			for k in etat.get_node_property_count(i):
+				if etat.get_node_property_name(i, k) == "scenes":
+					var apercu := Node3D.new()
+					apercu.set_script(load("res://humalis_apercu.gd"))
+					apercu.scenes = etat.get_node_property_value(i, k)
+					apercu.montrer()
+					var decors := []
+					for d in apercu.get_children():
+						decors.append(d.get_child_count())
+					sortie["apercu"] = decors
+					apercu.free()
+	jeu = paquet.instantiate()
+	root.add_child(jeu)
+	print("EDITEUR " + JSON.stringify(sortie))
+
+func _process(_delta: float) -> bool:
+	images += 1
+	if images < 3:
+		return false
+	var decors = jeu.get_node_or_null("Decors")
+	print("JEU " + JSON.stringify({"apercu": jeu.get_node_or_null("ApercuDecors") != null, "decors": decors.get_child_count() if decors != null else 0}))
+	return true
+`;
+
+/** Ouvre principale.tscn sans rien lancer, dans un projet dont les modèles ne sont pas importés. */
+const ESSAI_SANS_IMPORT = String.raw`extends SceneTree
+func _initialize() -> void:
+	var paquet = load("res://principale.tscn")
+	print("OUVERTE " + str(paquet != null and paquet.can_instantiate()))
+	quit(0)
+`;
+
+describe('cible Godot — la carte navigable et l’aperçu des décors, dans Godot', () => {
+  it.skipIf(!avecGodot)('la région de la carte porte tous ses polygones, éteinte ; l’aperçu montre les deux décors du village ; le jeu le retire et charge ses décors', () => {
+    const racine = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'humalis-godot-g7-editeur-'));
+    try {
+      const lancer = (dossier: string, script: string, code: string) => {
+        writeFileSync(join(dossier, script), code);
+        const fini = spawnSync(godot!, ['--headless', '--path', dossier, '-s', `res://${script}`], { encoding: 'utf8', timeout: 300_000 });
+        expect(fini.stderr).not.toMatch(/SCRIPT ERROR|^ERROR:|\nERROR:|WARNING:/);
+        return fini.stdout;
+      };
+      // Les chemins : la carte entière, éteinte.
+      const carte = lireHnav(Buffer.from(chemins.medias.get('scene-chemins.hnav')!.contenu!, 'base64'));
+      const dossierChemins = join(racine, 'chemins');
+      expect(importerProjet(godot!, chemins.godot().fichiers, dossierChemins)).toBe(0);
+      const editeurChemins = JSON.parse(/EDITEUR (.*)/.exec(lancer(dossierChemins, 'essai_editeur.gd', ESSAI_EDITEUR))![1]!);
+      expect(editeurChemins).toEqual({ polygones: carte.tuiles.reduce((s, t) => s + t.polygones.length / 12, 0), sommets: carte.tuiles.reduce((s, t) => s + t.sommets.length / 3, 0), allumee: false });
+      // Le village : l'aperçu recrée les deux décors (leurs nœuds), puis le jeu le retire et pose les siens.
+      const dossierVillage = join(racine, 'village');
+      expect(importerProjet(godot!, village.godot().fichiers, dossierVillage)).toBe(0);
+      const sortie = lancer(dossierVillage, 'essai_editeur.gd', ESSAI_EDITEUR);
+      const editeur = JSON.parse(/EDITEUR (.*)/.exec(sortie)![1]!) as { apercu: number[] };
+      expect(editeur.apercu).toHaveLength(2);
+      expect(editeur.apercu.every((n) => n > 0)).toBe(true);
+      expect(JSON.parse(/JEU (.*)/.exec(sortie)![1]!)).toEqual({ apercu: false, decors: 2 });
+      // Sans les modèles importés (le projet tel qu'il est écrit), principale.tscn s'ouvre quand même.
+      const brut = join(racine, 'brut');
+      for (const [chemin, contenu] of village.godot().fichiers) {
+        mkdirSync(join(brut, chemin, '..'), { recursive: true });
+        writeFileSync(join(brut, chemin), octetsAEcrire(contenu));
+      }
+      writeFileSync(join(brut, 'essai_ouvrir.gd'), ESSAI_SANS_IMPORT);
+      const ouverte = spawnSync(godot!, ['--headless', '--path', brut, '-s', 'res://essai_ouvrir.gd'], { encoding: 'utf8', timeout: 300_000 });
+      expect(ouverte.stdout).toContain('OUVERTE true');
+    } finally {
+      rmSync(racine, { recursive: true, force: true });
+    }
   }, 900_000);
 });
 

@@ -22,7 +22,7 @@ import { PHYSIQUE_GD } from './physique.js';
 import { TERRAIN_GD } from './terrain.js';
 import { CHEMINS_GD } from './chemins.js';
 import { SON3D_GD } from './son3d.js';
-import { modelesDesMorceaux } from './decors.js';
+import { APERCU_GD, modelesDesMorceaux } from './decors.js';
 import { lireHscene } from '../../ri/hscene.js';
 import { genererJeu2d, type Jeu2dGodot } from './jeux2d.js';
 import { copieGltf, genererJeu3d, type Jeu3dGodot } from './jeux3d.js';
@@ -202,10 +202,12 @@ ${scene.troisD && scene.physique ? `- \`humalis_physique.gd\` : la physique de l
   \`CharacterBody3D\`) ; le véhicule reçoit le moteur, l'embrayage, la boîte et les pneus du véhicule de Jolt.
 ` : ''}${scene.troisD ? `- \`decors/\` : les décors et les morceaux (\`decor "village.hscene"\`, \`morceau "…"\`), une scène Godot par fichier
   .hscene posé ; elles s'ouvrent dans l'éditeur. Le jeu charge un décor au départ, un morceau quand la caméra entre dans
-  son rayon (en arrière-plan), et le retire au-delà de 115 % de ce rayon.
+  son rayon (en arrière-plan), et le retire au-delà de 115 % de ce rayon. Le nœud « ApercuDecors » de \`principale.tscn\`
+  (\`humalis_apercu.gd\`) les montre aussi dans l'éditeur, pour voir tout le niveau ; il se retire pendant le jeu.
 - \`humalis_terrain.gd\`, \`terrains/\` : les terrains, faits des images d'altitudes converties à la compilation (\`.hterr\`) ;
   un terrain écrit dans la scène se construit aussi dans l'éditeur. \`humalis_chemins.gd\`, \`navigation/\` : les chemins, sur
-  la carte navigable construite à la compilation (\`.hnav\`). \`humalis_son3d.gd\` : le son 3d (la caméra écoute ; la baisse,
+  la carte navigable construite à la compilation (\`.hnav\`), montrée dans l'éditeur par la région éteinte « CarteNavigable »
+  (la navigation de Godot ne s'en sert pas). \`humalis_son3d.gd\` : le son 3d (la caméra écoute ; la baisse,
   le Doppler, l'étouffement derrière un mur et l'acoustique sont calculés par Humalis). Ces fichiers ne sont là que si
   le jeu en a besoin ; à l'exportation, les \`.hterr\` et \`.hnav\` sont à inclure (filtre « *.hterr, *.hnav »).
 ` : ''}- \`images/\`${scene.troisD ? ', \`modeles/\`' : ''} et \`sons/\` : les fichiers du jeu, importés par Godot à la première ouverture. Sans l'éditeur,
@@ -293,6 +295,7 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   if (modules.has('terrain')) fichiers.set('humalis_terrain.gd', TERRAIN_GD);
   if (modules.has('chemins')) fichiers.set('humalis_chemins.gd', CHEMINS_GD);
   if (modules.has('son3d')) fichiers.set('humalis_son3d.gd', SON3D_GD);
+  if (modules.has('apercu')) fichiers.set('humalis_apercu.gd', APERCU_GD);
   // Les décors et les morceaux : une scène Godot par .hscene posé.
   for (const { chemin, texte } of jeu.scenes ?? []) fichiers.set(chemin, texte);
   // Les terrains (.hterr) et les cartes navigables (.hnav), convertis à la compilation : recopiés tels quels.

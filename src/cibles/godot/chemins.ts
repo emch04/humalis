@@ -12,6 +12,9 @@
  * La navigation de Godot (`NavigationServer3D`) n'est pas employée : elle trouverait d'autres chemins, sur une autre
  * carte. La carte de Humalis est déjà faite à la compilation, la même pour toutes les cibles.
  */
+import { lireHnav, type CarteNav } from '../../ri/navigation/hnav.js';
+import { nombreTscn } from './jeux2d.js';
+
 export const CHEMINS_GD = String.raw`## Produit par Humalis : les chemins des scènes 3d, sur les cartes navigables (.hnav) construites à la compilation.
 ## Le même algorithme que le moteur de Humalis (le point le plus proche, A* sur les polygones, l'entonnoir, le
 ## lissage), avec les mêmes nombres : les mêmes étapes sur toutes les cibles.
@@ -627,3 +630,60 @@ func chemin(depart, arrivee) -> Array:
 		etapes.append({"x": e[0], "y": e[1], "z": e[2]})
 	return etapes
 `;
+
+/**
+ * La carte navigable d'une scène dans principale.tscn (décision du responsable, 7 déc.) : un `NavigationRegion3D` dont
+ * le `NavigationMesh` porte les polygones de la carte, pour la voir dans l'éditeur de Godot. Il est éteint
+ * (`enabled = false`) : la navigation de Godot ne s'en sert pas, les chemins restent ceux de Humalis (humalis_chemins.gd).
+ * Les polygones de toutes les tuiles sont rangés dans un seul maillage, tournés dans le sens que Godot attend (aire
+ * positive en x, z, comme ceux qu'il construit lui-même). Rend la ressource et le nœud, ou undefined pour une carte
+ * illisible.
+ */
+export function navigationTscn(octets: Uint8Array, nom: string): { ressource: string; noeud: string } | undefined {
+  let carte: CarteNav;
+  try {
+    carte = lireHnav(octets, nom);
+  } catch {
+    return undefined;
+  }
+  const sommets: string[] = [];
+  const polygones: string[] = [];
+  let base = 0;
+  for (const t of carte.tuiles) {
+    const n = t.sommets.length / 3;
+    for (let i = 0; i < n; i++) sommets.push(`${nombreTscn(t.sommets[i * 3]!)}, ${nombreTscn(t.sommets[i * 3 + 1]!)}, ${nombreTscn(t.sommets[i * 3 + 2]!)}`);
+    for (let p = 0; p < t.polygones.length / 12; p++) {
+      const indices: number[] = [];
+      for (let k = 0; k < 6; k++) {
+        const s = t.polygones[p * 12 + k]!;
+        if (s !== 0xffff) indices.push(s);
+      }
+      if (indices.length < 3) continue;
+      let aire = 0;
+      for (let k = 0; k < indices.length; k++) {
+        const a = indices[k]!;
+        const b = indices[(k + 1) % indices.length]!;
+        aire += t.sommets[a * 3]! * t.sommets[b * 3 + 2]! - t.sommets[b * 3]! * t.sommets[a * 3 + 2]!;
+      }
+      if (aire < 0) indices.reverse();
+      polygones.push(`PackedInt32Array(${indices.map((i) => i + base).join(', ')})`);
+    }
+    base += n;
+  }
+  const ressource = [
+    '[sub_resource type="NavigationMesh" id="NavigationMesh_scene"]',
+    `vertices = PackedVector3Array(${sommets.join(', ')})`,
+    `polygons = [${polygones.join(', ')}]`,
+    `cell_size = ${nombreTscn(carte.cs)}`,
+    `agent_height = ${nombreTscn(carte.hauteur)}`,
+    `agent_radius = ${nombreTscn(carte.rayon)}`,
+    `agent_max_climb = ${nombreTscn(carte.montee)}`,
+  ].join('\n');
+  const noeud = [
+    '[node name="CarteNavigable" type="NavigationRegion3D" parent="."]',
+    'navigation_mesh = SubResource("NavigationMesh_scene")',
+    'enabled = false',
+    `metadata/humalis_carte = "res://navigation/${nom}"`,
+  ].join('\n');
+  return { ressource, noeud };
+}

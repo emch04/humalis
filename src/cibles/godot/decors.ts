@@ -281,3 +281,44 @@ export function texteSceneDuMorceau(conteneur: string, contenu: ContenuHscene, o
     '',
   ].join('\n');
 }
+
+/**
+ * L'aperçu des décors dans l'éditeur (`humalis_apercu.gd`, décision du responsable, 7 déc.) : le nœud « ApercuDecors »
+ * de principale.tscn montre dans l'éditeur de Godot les décors et les morceaux de la scène, pour qu'on y voie tout le
+ * niveau. Il ne fait que les montrer : ils ne sont pas enregistrés dans principale.tscn (sans propriétaire), et
+ * principale.tscn ne nomme que leurs chemins, si bien qu'elle s'ouvre même quand les modèles ne sont pas encore
+ * importés. Pendant le jeu, l'aperçu se retire aussitôt : le jeu charge lui-même un décor au départ et un morceau quand
+ * on s'en approche.
+ */
+export const APERCU_GD = String.raw`@tool
+## Produit par Humalis : montre dans l'éditeur de Godot les décors et les morceaux de la scène (decors/….tscn). Ils ne
+## sont pas enregistrés dans principale.tscn ; pendant le jeu, ce nœud se retire et le jeu les charge lui-même.
+extends Node3D
+
+## Les scènes des décors et des morceaux, montrées dans l'éditeur.
+@export var scenes := PackedStringArray():
+	set(valeur):
+		scenes = valeur
+		if is_inside_tree() and Engine.is_editor_hint():
+			montrer()
+
+
+func _ready() -> void:
+	if Engine.is_editor_hint():
+		montrer()
+	else:
+		queue_free()
+
+
+## Recrée l'aperçu : chaque scène qui se charge (ses modèles importés) est montrée à sa place.
+func montrer() -> void:
+	for enfant in get_children():
+		remove_child(enfant)
+		enfant.queue_free()
+	for chemin in scenes:
+		if not ResourceLoader.exists(chemin):
+			continue
+		var scene = load(chemin)
+		if scene is PackedScene:
+			add_child(scene.instantiate())
+`;

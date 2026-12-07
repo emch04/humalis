@@ -20,6 +20,7 @@ import { repereNonLu } from '../../ri/jeux.js';
 import { GenerateurJeu2d, cartesGd, constante, nombreTscn, type Jeu2dGodot } from './jeux2d.js';
 import { chaineGd, type Portee } from './gdscript.js';
 import { nombreExact, sceneDuMorceau, texteSceneDuMorceau, valeurTscn } from './decors.js';
+import { navigationTscn } from './chemins.js';
 import { camel } from '../web/noms.js';
 
 // ─── Les calculs du moteur, en TypeScript (les mêmes que humalis_jeux3d.gd) ──
@@ -178,8 +179,9 @@ export interface Jeu3dGodot extends Jeu2dGodot {
   copiesMedias: { media: string; vers: string }[];
   /** Les scènes des décors et des morceaux (decors/….tscn), et leur texte. */
   scenes: { chemin: string; texte: string }[];
-  /** Les modules du moteur dont le jeu a besoin en plus (humalis_terrain.gd, humalis_chemins.gd, humalis_son3d.gd). */
-  modules: ('terrain' | 'chemins' | 'son3d')[];
+  /** Les modules du moteur dont le jeu a besoin en plus (humalis_terrain.gd, humalis_chemins.gd, humalis_son3d.gd,
+   *  humalis_apercu.gd pour l'aperçu des décors dans l'éditeur). */
+  modules: ('terrain' | 'chemins' | 'son3d' | 'apercu')[];
 }
 
 /** Le texte d'un StandardMaterial3D écrit en toutes lettres (comme _matiere de humalis_jeux3d.gd). */
@@ -216,7 +218,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
   readonly copiesMedias = new Map<string, string>();
   /** Les scènes des décors et des morceaux : leur chemin → leur texte. */
   readonly scenes = new Map<string, string>();
-  readonly modules = new Set<'terrain' | 'chemins' | 'son3d'>();
+  readonly modules = new Set<'terrain' | 'chemins' | 'son3d' | 'apercu'>();
   /** La caméra tourne (« tourner la camera ») : elle n'est pas écrite dans principale.tscn. */
   private readonly tourne: boolean;
   private readonly souris: boolean;
@@ -901,6 +903,20 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       noeuds.push(this.soleilTscn([1, -1, -0.5], de('lumiere').length ? 0 : 3, [1, 1, 1], undefined));
     }
     noeuds.push(this.environnementTscn(tout, premiers));
+    // La carte navigable de la scène, éteinte, pour la voir dans l'éditeur (les chemins restent ceux de Humalis).
+    const carte = tout.find((f) => f.genre === 'navigation')?.carteNavigation;
+    const octets = carte === undefined ? undefined : this.medias?.get(carte)?.contenu;
+    const region = octets === undefined ? undefined : navigationTscn(Uint8Array.from(Buffer.from(octets, 'base64')), carte!);
+    if (region) {
+      this.ressources.set('NavigationMesh_scene', region.ressource);
+      noeuds.push(region.noeud);
+    }
+    // Les décors et les morceaux, montrés dans l'éditeur (le jeu les charge lui-même).
+    if (this.scenes.size) {
+      this.modules.add('apercu');
+      this.externes.set('3_apercu', '[ext_resource type="Script" path="res://humalis_apercu.gd" id="3_apercu"]');
+      noeuds.push(['[node name="ApercuDecors" type="Node3D" parent="."]', 'script = ExtResource("3_apercu")', `scenes = PackedStringArray(${[...this.scenes.keys()].map((c) => valeurTscn(`res://${c}`)).join(', ')})`].join('\n'));
+    }
     return noeuds;
   }
 
