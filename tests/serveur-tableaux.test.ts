@@ -77,6 +77,20 @@ describe('les tableaux dans le serveur : la compilation', () => {
     expect(erreurs(avec('calcul ventes = lire tableau "../secret.csv"')).join('\n')).toMatch(/avec un chemin relatif qui n'en sort pas/);
   });
 
+  it('le LISEZMOI du serveur dit où il lit ses tableaux, et comment DuckDB s’installe et se règle', () => {
+    const { application } = compilerAvecLeJeu(SOURCE);
+    const fichiers = new Map(genererProjetServeur(application!.serveurs[0]!, { nom: 'boutique', source: 'boutique.humalis' }));
+    const lisezmoi = fichiers.get('LISEZMOI.md')!;
+    expect(lisezmoi).toContain('## Les tableaux de données');
+    for (const mot of ['donnees-tableaux/', '@duckdb/node-api', 'HUMALIS_DOSSIER_TABLEAUX', 'HUMALIS_DUCKDB_MEMOIRE', 'HUMALIS_DUCKDB_FILS', 'HUMALIS_DONNEES=repli', 'LICENCES-TIERCES.md']) expect(lisezmoi).toContain(mot);
+  });
+
+  it('un serveur qui ne lit aucun tableau n’en parle pas dans son LISEZMOI', () => {
+    const { application } = compilerAvecLeJeu('serveur "simple" :\n    donnee note :\n        titre : texte\n    route "notes" :\n        tout le monde peut lire note\n');
+    const fichiers = new Map(genererProjetServeur(application!.serveurs[0]!, { nom: 'simple', source: 'simple.humalis' }));
+    expect(fichiers.get('LISEZMOI.md')).not.toContain('Les tableaux de données');
+  });
+
   it('une colonne inconnue est dite avec la ligne, comme dans un programme', () => {
     const r = compilerAvecLeJeu(SOURCE.replace('changer bilan.total par somme de ventes.prix', 'changer bilan.total par somme de ventes.prx'));
     const e = r.diagnostics.filter((d) => d.gravite === 'erreur');

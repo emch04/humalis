@@ -3465,6 +3465,24 @@ function lisezmoiEnPlus(serveur: ServeurRI): string {
   return lignes.length > 0 ? lignes.join('\n') + '\n' : '';
 }
 
+/** Ce que le LISEZMOI dit des tableaux de données, pour un serveur qui en lit (tâches et actions). */
+function lisezmoiTableaux(serveur: ServeurRI): string {
+  if (!lisDesTableaux(serveur)) return '';
+  return `
+## Les tableaux de données
+
+Les tâches et les actions qui lisent un tableau (\`lire tableau "…"\`) ne lisent que dans un seul dossier :
+\`donnees-tableaux/\` (ou celui de \`HUMALIS_DOSSIER_TABLEAUX\`), où la compilation a recopié les fichiers lus. Un
+chemin qui en sort, un lien symbolique vers l'extérieur ou une adresse réseau sont refusés.
+
+Le calcul se fait avec DuckDB (\`@duckdb/node-api\`, dépendance facultative : \`npm install\` l'installe quand la
+plateforme le permet), sinon en mémoire, avec les mêmes résultats ; \`HUMALIS_DONNEES=repli\` impose le calcul en
+mémoire. DuckDB est fermé avant toute requête : ni extension installée ou chargée, ni accès hors du dossier, ni
+réglage changé ensuite. Sa mémoire (en Mo) et son nombre de fils se règlent dans le \`.env\` :
+\`HUMALIS_DUCKDB_MEMOIRE\`, \`HUMALIS_DUCKDB_FILS\`. Ses licences sont dans \`LICENCES-TIERCES.md\`.
+`;
+}
+
 function lisezmoi(serveur: ServeurRI, options: OptionsServeur): string {
   const routes = serveur.routes
     .map((r) => `| \`${adresseApi(r.adresse)}\` | ${r.donnee} | ${decrireDroits(r.droits, r.conditions)} |`)
@@ -3505,7 +3523,7 @@ La liste se filtre par les champs de la donnée, comparés par égalité :
 lecture réservée ne l'est jamais (\`private, no-store\`). Les réponses de plus
 de 1 Ko partent compressées (brotli ou gzip).
 Se connecter : \`POST /auth/login\` avec \`{ "email", "password" }\`.
-${lisezmoiEnPlus(serveur)}${lisezmoiExploitation(serveur)}${LISEZMOI_EVOLUTION}
+${lisezmoiEnPlus(serveur)}${lisezmoiTableaux(serveur)}${lisezmoiExploitation(serveur)}${LISEZMOI_EVOLUTION}
 ## La sécurité et ses mises à jour
 
 Toute la sécurité vient des packs Astratra (\`@astratra/saas-kit\`,
