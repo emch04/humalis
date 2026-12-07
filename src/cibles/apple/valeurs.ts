@@ -796,6 +796,21 @@ export class Valeurs {
         const nomT = this.types.swift(type);
         return { code: `({ r in ${nomT}(p: r.p, t: r.t) }(${this.outil('testStudentHumalis', `${this.vers(this.listePresente(a[0]), nombres)}, ${this.vers(this.listePresente(a[1]), nombres)}`)}))`, type, opt: false };
       }
+      case 'transformeeFourier': {
+        const nombres: TypeValeur = { genre: 'liste', de: NOMBRE };
+        const point: TypeValeur = { genre: 'fiche', champs: [{ nom: 'amplitude', type: NOMBRE }, { nom: 'imaginaire', type: NOMBRE }, { nom: 'phase', type: NOMBRE }, { nom: 'reelle', type: NOMBRE }] };
+        const nomP = this.types.swift(point);
+        return { code: `${this.outil('transformeeFourierHumalis', this.vers(this.listePresente(a[0]), nombres))}.map({ ${nomP}(amplitude: $0.amplitude, imaginaire: $0.imaginaire, phase: $0.phase, reelle: $0.reelle) })`, type: { genre: 'liste', de: point }, opt: false };
+      }
+      case 'spectre': {
+        const nombres: TypeValeur = { genre: 'liste', de: NOMBRE };
+        return { code: this.outil('spectreHumalis', this.vers(this.listePresente(a[0]), nombres)), type: nombres, opt: false };
+      }
+      case 'transformeeInverseFourier': {
+        const nombres: TypeValeur = { genre: 'liste', de: NOMBRE };
+        const l = this.listePresente(a[0]);
+        return { code: this.outil('transformeeInverseFourierHumalis', `${l.code}.map({ (reelle: $0.reelle, imaginaire: $0.imaginaire) })`), type: nombres, opt: false };
+      }
       case 'inverse': {
         const e = this.expr(a[0]);
         if (e.type.genre === 'texte') return { code: `String(${this.vers(e, TEXTE)}.reversed())`, type: TEXTE, opt: false };

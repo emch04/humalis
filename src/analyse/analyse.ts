@@ -4081,6 +4081,7 @@ class AnalysePage {
       decompositionLu: 'decomposition lu de', decompositionQr: 'decomposition qr de', decompositionCholesky: 'decomposition cholesky de', decompositionSvd: 'decomposition svd de',
       variance: 'variance de', ecartTypeEchantillon: 'ecart type echantillon de', quantile: 'quantile … de',
       correlation: 'correlation de … et', covariance: 'covariance de … et', regressionLineaire: 'regression lineaire de … et', testStudent: 'test de student de … et',
+      transformeeFourier: 'transformee de fourier de', spectre: 'spectre de', transformeeInverseFourier: 'transformee inverse de fourier de',
       etBinaire: 'et binaire', ouBinaire: 'ou binaire', ouExclusif: 'ou exclusif', nonBinaire: 'non binaire', decalageGauche: 'decale de … a gauche', decalageDroite: 'decale de … a droite', bit: 'bit … de', entierDeOctets: 'entier de',
     };
     const mot = `« ${MOTS[expression.operation]} »`;
@@ -4415,6 +4416,40 @@ class AnalysePage {
             { nom: 't', type: NOMBRE },
           ],
         };
+      case 'transformeeFourier': {
+        const u = dimensionDe(listeNombres(0));
+        return {
+          genre: 'liste',
+          de: {
+            genre: 'fiche',
+            champs: [
+              { nom: 'amplitude', type: nombreEn(u) },
+              { nom: 'imaginaire', type: nombreEn(u) },
+              { nom: 'phase', type: NOMBRE },
+              { nom: 'reelle', type: nombreEn(u) },
+            ],
+          },
+        };
+      }
+      case 'spectre': {
+        const u = dimensionDe(listeNombres(0));
+        return { genre: 'liste', de: nombreEn(u) };
+      }
+      case 'transformeeInverseFourier': {
+        const elem = collection(0);
+        let unite: Dimension | undefined;
+        if (estConnu(elem)) {
+          const deplie = this.deplier(elem);
+          const re = deplie.genre === 'fiche' ? deplie.champs.find((c) => c.nom === 'reelle') : undefined;
+          const im = deplie.genre === 'fiche' ? deplie.champs.find((c) => c.nom === 'imaginaire') : undefined;
+          if (!re || !im || (estConnu(re.type) && re.type.genre !== 'nombre') || (estConnu(im.type) && im.type.genre !== 'nombre')) {
+            this.erreur(`${mot} attend une liste de points (avec reelle et imaginaire) ; ${decrire(expression.arguments[0])} est ${decrireListe(types[0]!)}.`, expression.ligne);
+          } else {
+            unite = dimensionDe(re.type);
+          }
+        }
+        return { genre: 'liste', de: nombreEn(unite) };
+      }
       case 'inverse': {
         const type = types[0];
         if (type && estConnu(type) && type.genre !== 'liste' && type.genre !== 'texte') this.erreur(`${mot} retourne une liste ou un texte ; ${decrire(expression.arguments[0])} est ${decrireType(type)}.`, expression.ligne);

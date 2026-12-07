@@ -1195,6 +1195,9 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'correlation': return `h_correlation(${a[0]}, ${a[1]})`;
       case 'regressionLineaire': return `h_regression_lineaire(${a[0]}, ${a[1]})`;
       case 'testStudent': return `h_test_student(${a[0]}, ${a[1]})`;
+      case 'transformeeFourier': return `h_transformee_fourier(${a[0]})`;
+      case 'spectre': return `h_spectre(${a[0]})`;
+      case 'transformeeInverseFourier': return `h_transformee_inverse_fourier(${a[0]})`;
       case 'inverse': return `h_inverse(${a[0]})`;
       case 'tranche': return `h_tranche(${a[0]}, ${a[1]}, ${a[2]})`;
       case 'etBinaire': return `h_et_binaire(${a[0]}, ${a[1]})`;

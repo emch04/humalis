@@ -398,6 +398,9 @@ HValeur h_covariance(HValeur u, HValeur v);
 HValeur h_correlation(HValeur u, HValeur v);
 HValeur h_regression_lineaire(HValeur u, HValeur v);
 HValeur h_test_student(HValeur u, HValeur v);
+HValeur h_transformee_fourier(HValeur liste);
+HValeur h_spectre(HValeur liste);
+HValeur h_transformee_inverse_fourier(HValeur liste);
 
 /* ─── Les fonctions passées comme valeurs ─────────────────────────────── */
 

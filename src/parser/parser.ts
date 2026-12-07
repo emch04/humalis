@@ -5028,6 +5028,13 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
       return v && [u, v];
     }, 'regressionLineaire');
   }
+  // « transformee inverse de fourier de spectre », « transformee de fourier de signal ».
+  if (estLeMot(token, 'transformee') && estLeMot(flux.regarder(1), 'inverse') && flux.liaisonA(2)?.valeur === 'de' && estLeMot(flux.regarder(2), 'fourier') && flux.liaisonA(3)?.valeur === 'de') {
+    return essayer(3, () => { const v = valeur(); return v && [v]; }, 'transformeeInverseFourier');
+  }
+  if (estLeMot(token, 'transformee') && flux.liaisonA(1)?.valeur === 'de' && estLeMot(flux.regarder(1), 'fourier') && flux.liaisonA(2)?.valeur === 'de') {
+    return essayer(2, () => { const v = valeur(); return v && [v]; }, 'transformeeFourier');
+  }
   // « test de student de u et v » (les deux « de » sont des petits mots).
   if (estLeMot(token, 'test') && flux.liaisonA(1)?.valeur === 'de' && estLeMot(flux.regarder(1), 'student') && flux.liaisonA(2)?.valeur === 'de') {
     return essayer(2, () => {
@@ -5152,7 +5159,7 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
     }, 'puissance');
   }
   // « sinus de x », « cosinus de x », « annee de d », « mois de d », « logarithme de x », « mediane de l »…
-  for (const [mot, operation] of [['sinus', 'sinus'], ['cosinus', 'cosinus'], ['annee', 'annee'], ['mois', 'mois'], ['logarithme', 'logarithme'], ['exponentielle', 'exponentielle'], ['tangente', 'tangente'], ['mediane', 'mediane'], ['variance', 'variance'], ['inverse', 'inverse'], ['empreinte', 'empreinte'], ['ensemble', 'ensembleDe'], ['transposee', 'transposee'], ['determinant', 'determinant'], ['identite', 'identite']] as const) {
+  for (const [mot, operation] of [['sinus', 'sinus'], ['cosinus', 'cosinus'], ['annee', 'annee'], ['mois', 'mois'], ['logarithme', 'logarithme'], ['exponentielle', 'exponentielle'], ['tangente', 'tangente'], ['mediane', 'mediane'], ['variance', 'variance'], ['spectre', 'spectre'], ['inverse', 'inverse'], ['empreinte', 'empreinte'], ['ensemble', 'ensembleDe'], ['transposee', 'transposee'], ['determinant', 'determinant'], ['identite', 'identite']] as const) {
     if (estLeMot(token, mot)) return essayer(1, () => { const v = valeur(); return v && [v]; }, operation);
   }
   // « union de a et b », « intersection de a et b », « difference de a et b », « correlation de u et v », « covariance de u et v ».

@@ -2422,6 +2422,8 @@ export type OperationGeneralisteNom =
   // Statistiques avancées (Z2.7) : « variance de l », « ecart type echantillon de l », « quantile q de l »,
   // « correlation de u et v », « covariance de u et v », « regression lineaire de u et v », « test de student de u et v ».
   | 'variance' | 'ecartTypeEchantillon' | 'quantile' | 'correlation' | 'covariance' | 'regressionLineaire' | 'testStudent'
+  // Transformée de Fourier (Z2.5) : « transformee de fourier de signal », « spectre de signal », « transformee inverse de fourier de spectre ».
+  | 'transformeeFourier' | 'spectre' | 'transformeeInverseFourier'
   // Les motifs : « t correspond au motif "…" », « trouver le motif "…" dans t », « remplacer le motif "…" par "…" dans t ».
   | 'correspond' | 'trouverMotif' | 'remplacerMotif'
   // Les nombres du matériel (niveau 2 de l'embarqué), sur 32 bits sans signe : « a et binaire b », « a ou binaire b »,

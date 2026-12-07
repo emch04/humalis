@@ -399,6 +399,9 @@ export class GenerateurGd {
       case 'correlation': return `H.correlation(${a[0]}, ${a[1]})`;
       case 'regressionLineaire': return `H.regression_lineaire(${a[0]}, ${a[1]})`;
       case 'testStudent': return `H.test_student(${a[0]}, ${a[1]})`;
+      case 'transformeeFourier': return `H.transformee_fourier(${a[0]})`;
+      case 'spectre': return `H.spectre(${a[0]})`;
+      case 'transformeeInverseFourier': return `H.transformee_inverse_fourier(${a[0]})`;
       case 'inverse': return `H.inverse(${a[0]})`;
       case 'tranche': return `H.tranche(${a[0]}, ${a[1]}, ${a[2]})`;
       case 'empreinte': return `H.empreinte(${a[0]})`;

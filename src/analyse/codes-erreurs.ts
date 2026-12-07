@@ -1762,6 +1762,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» ne se calcule pas exactement : «…» est une colonne décimale. Convertissez-la d'abord (avec colonne prix_nombre = en nombre de prix).", "HUM-1783"],
   ["sur une ligne de tableau, «…» convertit un nombre entier ; un nombre n'a pas de chiffres exacts. Lisez plutôt la colonne en décimal (prix : decimal dans le type des lignes).", "HUM-1784"],
   ["«…» attend une liste de nombres ou une matrice comme second membre ; cette valeur est un texte.", "HUM-1785"],
+  ["«…» attend une liste de points (avec reelle et imaginaire) ; cette valeur est une liste de textes.", "HUM-1786"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1908,6 +1909,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["une fonction calcule une valeur : « quitter le salon »", "HUM-1542"],
   ["les réglages du rendu réaliste sont séparés par « et »", "HUM-1568"],
   ["impossible de chercher ou filtrer sur un champ chiffré", "HUM-1720"],
+  ["attend une liste de points (avec reelle et imaginaire)", "HUM-1786"],
   ["« changer compte » ne s'utilise que dans un événement", "HUM-0077"],
   ["un formulaire ne peut pas être créé dans un événement", "HUM-0093"],
   ["un lien vers une variable attend une adresse en texte", "HUM-0247"],

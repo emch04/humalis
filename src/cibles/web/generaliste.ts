@@ -11,6 +11,7 @@ import { estOperationPersistance } from '../../analyse/persistance.js';
 import { DECIMAUX_OCTETS_JS } from './decimaux-octets.js';
 import { ALGEBRE_JS } from './algebre.js';
 import { STATISTIQUES_JS } from './statistiques.js';
+import { FOURIER_JS } from './fourier.js';
 import { NOMS_TACHES, TACHES_JS } from './taches.js';
 import type { Valeur } from '../../ri/types.js';
 
@@ -131,6 +132,9 @@ const OUTILS = {
   correlation: 'correlationHumalis',
   regressionLineaire: 'regressionLineaireHumalis',
   testStudent: 'testStudentHumalis',
+  transformeeFourier: 'transformeeFourierHumalis',
+  spectre: 'spectreHumalis',
+  transformeeInverseFourier: 'transformeeInverseFourierHumalis',
   etBinaire: 'etBinaireHumalis',
   ouBinaire: 'ouBinaireHumalis',
   ouExclusif: 'ouExclusifHumalis',
@@ -1117,7 +1121,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
 `;
 
 /** Les outils, puis les tâches et les canaux (niveau 5 ; ni le serveur ni le HTML de départ ne les lancent). */
-export const GENERALISTE_JS = DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + ALGEBRE_JS + STATISTIQUES_JS + PERSISTANCE_JS + TACHES_JS + XML_JS;
+export const GENERALISTE_JS = DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + ALGEBRE_JS + STATISTIQUES_JS + FOURIER_JS + PERSISTANCE_JS + TACHES_JS + XML_JS;
 
 /** La même opération, calculée tout de suite (le serveur en mémoire de « humalis lancer ») : une erreur est levée. */
 export function appliquerGeneraliste(operation: Generaliste['operation'], args: unknown[]): unknown {
@@ -1154,7 +1158,7 @@ function OUTILS_EVALUES(): Record<string, unknown> {
 
 /** Les mêmes outils, en TypeScript, pour le serveur produit : écrits seulement s'ils servent. */
 export function generalisteTs(cle = "humalis:application"): string {
-  return `${(DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + ALGEBRE_JS + STATISTIQUES_JS + PERSISTANCE_JS
+  return `${(DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + ALGEBRE_JS + STATISTIQUES_JS + FOURIER_JS + PERSISTANCE_JS
     .replace("'humalis:jeu:'", JSON.stringify(cle + ':jeu:'))
     .replaceAll(/^    (lire|ecrire|supprimer)\(cle(, texte)?\)/gm, (_, nom: string, texte: string | undefined) => `    ${nom}(cle: string${texte ? ', texte: string' : ''})`)
     .replace('filter(cle => cle && cle.startsWith(prefixePartiesHumalis))', 'filter((cle): cle is string => cle !== null && cle.startsWith(prefixePartiesHumalis))')
