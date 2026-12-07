@@ -431,16 +431,16 @@ public static class Reunion
 
     // ─── L'écran ────────────────────────────────────────────────────────────
 
-    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr fenetre);
-    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr fenetre, IntPtr dc);
-    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int largeur, int hauteur);
-    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr objet);
-    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dest, int x, int y, int l, int h, IntPtr source, int xs, int ys, uint operation);
-    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr objet);
-    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
-    [DllImport("gdi32.dll")] private static extern int GetDIBits(IntPtr dc, IntPtr bitmap, uint debut, uint lignes, byte[] bits, ref InfoImage info, uint usage);
+    [DllImport("user32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern IntPtr GetDC(IntPtr fenetre);
+    [DllImport("user32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int ReleaseDC(IntPtr fenetre, IntPtr dc);
+    [DllImport("user32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int GetSystemMetrics(int index);
+    [DllImport("gdi32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int largeur, int hauteur);
+    [DllImport("gdi32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern IntPtr SelectObject(IntPtr dc, IntPtr objet);
+    [DllImport("gdi32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern bool BitBlt(IntPtr dest, int x, int y, int l, int h, IntPtr source, int xs, int ys, uint operation);
+    [DllImport("gdi32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern bool DeleteObject(IntPtr objet);
+    [DllImport("gdi32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int GetDIBits(IntPtr dc, IntPtr bitmap, uint debut, uint lignes, byte[] bits, ref InfoImage info, uint usage);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct InfoImage

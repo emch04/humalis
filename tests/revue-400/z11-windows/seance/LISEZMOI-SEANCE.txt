@@ -1,0 +1,123 @@
+REVUE DE SECURITE 4.0.0 — ZONE 11 : LA CIBLE WINDOWS
+Seance dans la machine virtuelle « Windows Humalis » (Windows 11 ARM). L'image est dans le lecteur D:.
+
+Tout se fait en double-cliquant les scripts .cmd de D:\ (rien a taper). Chaque script ecrit
+« RESULTAT : ... » a la fin : c'est la ligne a rapporter. Les fichiers de travail vont dans C:\z11.
+
+Les programmes ne sont pas signes : si Windows affiche « Windows a protege votre ordinateur »,
+cliquer « Informations complementaires » puis « Executer quand meme ».
+
+Chaque essai existe en deux versions :
+  « avant » : le code produit par Humalis avant la revue : l'essai doit montrer le DEFAUT ;
+  « apres » : le code corrige : l'essai doit montrer qu'il n'y a plus de defaut.
+L'essai « avant » prouve que l'essai sait attraper le defaut.
+
+
+0. PREPARER (une fois, environ 1 minute)
+-----------------------------------------
+Double-cliquer 0-PREPARER.cmd.
+Il construit, avec les outils C++ de Visual Studio 2022, une FAUSSE DLL (meme code copie sous les noms
+xinput1_4.dll, crypt32.dll, webauthn.dll) et un FAUX schtasks.exe, pour ARM64 et pour x64. Charges par
+un programme, ils ecrivent un fichier temoin dans C:\Users\Public\z11-temoins et ne font rien d'autre.
+Attendu :
+  OK : fausses DLL arm64
+  OK : fausses DLL x64
+Si la ligne x64 dit « ATTENTION » (outils C++ x64 absents), sauter les essais X64 de la partie 1.
+
+
+1. L'ORDRE DE RECHERCHE DES DLL (environ 5 minutes)
+----------------------------------------------------
+Defaut vise : une DLL posee a cote du programme (un dossier « Telechargements ») etait chargee a la
+place de celle de Windows ; schtasks.exe, lance par son seul nom, aussi.
+Le programme Z11Dll.exe appelle xinput1_4.dll (la manette, a chaque image), crypt32.dll (le coffre)
+et schtasks.exe (au demarrage). Le script pose les faux a cote de lui, dans C:\z11\essai-dll-...
+
+Pour chaque script, dans l'ordre :
+  1-DLL-AVANT-ARM64.cmd
+  1-DLL-APRES-ARM64.cmd
+  1-DLL-AVANT-X64.cmd      (x64 emule : plus lent a demarrer)
+  1-DLL-APRES-X64.cmd
+faire :
+  a. la fenetre Z11 s'ouvre ; attendre le carre blanc ;
+  b. revenir dans la fenetre noire, appuyer sur une touche : premier releve des temoins ;
+  c. dans la fenetre Z11, cliquer « Ecrire dans le coffre », fermer la fenetre Z11 ;
+  d. revenir dans la fenetre noire, appuyer sur une touche : second releve et RESULTAT.
+Attendu :
+  AVANT : « RESULTAT ... : DEFAUT PRESENT », avec les temoins xinput1_4.dll et schtasks.exe au premier
+          releve, crypt32.dll au second (le texte « Coffre : » reste vide : la fausse crypt32 refuse).
+  APRES : « RESULTAT ... : AUCUNE fausse DLL ni faux programme charge », aux deux releves ;
+          le texte « Coffre : "z11-secret" » s'affiche apres le clic.
+
+Bonus, hors du code produit : 1-DLL-BONUS-WPF.cmd pose une fausse uxtheme.dll et une fausse dwmapi.dll,
+que WPF (la bibliotheque de fenetres de .NET) appelle lui-meme. Noter simplement le RESULTAT : s'il dit
+DEFAUT PRESENT, ou si la fenetre ne s'ouvre pas, c'est WPF qui charge ces DLL depuis le dossier du
+programme (a suivre a part : le correctif de la zone 11 ne couvre que les appels du code produit).
+
+
+2. OUVRIREXTERNE ET LES ADRESSES PIEGEES (environ 5 minutes)
+------------------------------------------------------------
+Defaut vise : une adresse venue d'une donnee partait telle quelle vers Windows des qu'elle
+commencait par https, http, mailto ou tel : guillemets, espaces, retours a la ligne, et
+« mailto:...?attach=... » (piece jointe) compris.
+Double-cliquer 2-LIENS-AVANT.cmd, puis 2-LIENS-APRES.cmd. La fenetre montre un lien par adresse,
+numerote comme dans adresses-piegees.txt (sur D:\), qui donne aussi le resultat attendu.
+Cliquer chaque lien dans l'ordre et noter ce qui se passe (fermer le navigateur entre deux liens).
+Attendu :
+  APRES : chaque adresse « REFUSEE » affiche un message rouge en francais et rien ne s'ouvre ;
+          chaque adresse « ouverte » ouvre le navigateur (ou le courriel, ou le telephone) sur
+          l'adresse indiquee, encodee (%20, %22...) : regarder la barre d'adresse.
+  AVANT : noter les liens qui ouvrent quelque chose alors qu'ils sont « REFUSEE » dans la liste
+          (surtout 9, 10, 16 a 19 : guillemet, retour a la ligne, piece jointe), et ce que le
+          navigateur ou le courriel a recu.
+  Jamais : la calculatrice ou les Parametres de Windows (le script le verifie a la fin).
+Le courriel et le telephone n'ont peut-etre pas de programme dans la VM : Windows propose alors d'en
+choisir un ; fermer cette fenetre (c'est la preuve que l'adresse est passee).
+
+
+3. POURCMD : LE DEBOGUEUR VS CODE SOUS WINDOWS (environ 1 minute)
+------------------------------------------------------------------
+Defaut vise : le debogueur lance humalis.cmd et npm.cmd par l'interpreteur de commandes ; le nom du
+dossier du projet y passe. VS Code n'est pas installe dans la VM : l'essai lance le meme code que
+l'extension (outils\commande-windows.mjs, recopie de commande-windows.ts) avec Node, contre un faux
+projet par nom de dossier piege (%USERPROFILE%, &, ^, !, parentheses, %VAR:~0,2%...), cree dans
+%TEMP%\z11-cmd. Un faux humalis.cmd, de la forme de ceux de npm, ecrit les arguments recus.
+Double-cliquer 3-CMD.cmd.
+Attendu :
+  « APRES : 12 justes, 0 faux, 0 commandes injectees »
+  « RESULTAT : APRES JUSTE PARTOUT, SANS INJECTION »
+  Pour AVANT, la simulation faite sur le Mac prevoit : FAUX pour « %USERPROFILE% », « %TEMP:~0,2% »
+  et « sortie finie par une barre » ; INJECTION(impair) pour « %Z11IMPAIR% & mkdir ... » (une variable
+  qui contient un nombre impair de guillemets, comme certains PATH). Noter si le vrai cmd.exe differe.
+
+
+4. LE COFFRE DPAPI (environ 2 minutes)
+--------------------------------------
+Le coffre garde la session (jetons) et les variables « memorisee en secret », chiffres par Windows
+pour la personne connectee. Depuis la zone 11, chaque valeur est aussi liee a l'application et a sa
+cle. Z11Coffre.exe contient la classe Coffre exacte du code produit.
+  a. Double-cliquer 4-COFFRE.cmd.
+     Attendu : dix lignes « OK », puis « RESULTAT : COFFRE CONFORME (10 essais) » : portee de la
+     personne (pas de l'ordinateur), cle maitresse du profil, une autre application de la meme
+     personne ne relit pas, un fichier recopie sous une autre cle ou une autre application non plus,
+     un octet change non plus, un coffre d'avant la zone 11 se relit puis est reecrit lie.
+     Puis, si la partie 1 « apres » a ete faite avec le clic : « OK le secret que Z11Dll.exe a ecrit ».
+  b. Clic droit sur 4-COFFRE-AUTRE-COMPTE.cmd > « Executer en tant qu'administrateur » (accepter).
+     Une tache planifiee lancee en SYSTEM (un autre compte) essaie de relire le coffre de la personne.
+     Attendu : « Avec l'entropie : ILLISIBLE », « Sans l'entropie : ILLISIBLE »,
+               « RESULTAT : UN AUTRE COMPTE NE RELIT PAS LE COFFRE ».
+Pas faisable dans la VM : une copie du fichier sur un autre ordinateur (il n'y a qu'une machine).
+
+
+5. A RAPPORTER
+--------------
+Les lignes RESULTAT de chaque script, et ce qui a ete note pour la partie 2 (une capture d'ecran
+de la fenetre noire suffit). Les memes resultats sont gardes dans :
+  C:\z11\essai-dll-*\resultat.txt (et les temoins a cote)
+  %TEMP%\z11-cmd\bilan.txt
+  C:\z11\coffre-systeme\coffre-systeme.txt
+
+
+6. A LA FIN
+-----------
+Double-cliquer 9-NETTOYER.cmd : il efface C:\z11, les temoins, le dossier de la partie 3, les coffres
+d'essai et les taches planifiees de la seance.

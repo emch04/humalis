@@ -266,8 +266,11 @@ const numeroDeFenetre = (fenetre: BrowserWindow | null) => {
   return h.length >= 8 ? h.readBigUInt64LE().toString() : String(h.readUInt32LE());
 };
 
+/** PowerShell par son chemin complet : lancé par son nom, Windows le cherche d'abord dans le dossier courant. */
+const POWERSHELL = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+
 const powershell = (entree: Record<string, unknown>) =>
-  lancer('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(NATIF, 'cles-windows.ps1')], JSON.stringify(entree));
+  lancer(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(NATIF, 'cles-windows.ps1')], JSON.stringify(entree));
 
 async function creerSurWindows(options: Options, fenetre: BrowserWindow | null): Promise<Resultat> {
   const rpId = String(options.rp?.id ?? '');
@@ -509,12 +512,12 @@ public static class HumalisCles
     [StructLayout(LayoutKind.Sequential)] struct Attestation { public uint Version; public IntPtr Format; public uint TailleDonnees; public IntPtr Donnees; public uint TailleAttestation; public IntPtr Brute; public uint TypeDecodage; public IntPtr Decodee; public uint TailleObjet; public IntPtr Objet; public uint TailleId; public IntPtr Id; public Extensions Extensions; public uint Transport; }
     [StructLayout(LayoutKind.Sequential)] struct Signature { public uint Version; public uint TailleDonnees; public IntPtr Donnees; public uint TailleSignature; public IntPtr Octets; public Identite Identite; public uint TailleUtilisateur; public IntPtr IdUtilisateur; }
 
-    [DllImport(Dll)] static extern uint WebAuthNGetApiVersionNumber();
-    [DllImport(Dll)] static extern int WebAuthNAuthenticatorMakeCredential(IntPtr fenetre, IntPtr rp, IntPtr utilisateur, IntPtr parametres, IntPtr client, IntPtr options, out IntPtr attestation);
-    [DllImport(Dll, CharSet = CharSet.Unicode)] static extern int WebAuthNAuthenticatorGetAssertion(IntPtr fenetre, string rpId, IntPtr client, IntPtr options, out IntPtr signature);
-    [DllImport(Dll)] static extern void WebAuthNFreeCredentialAttestation(IntPtr attestation);
-    [DllImport(Dll)] static extern void WebAuthNFreeAssertion(IntPtr signature);
-    [DllImport(Dll)] static extern IntPtr WebAuthNGetErrorName(int code);
+    [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern uint WebAuthNGetApiVersionNumber();
+    [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern int WebAuthNAuthenticatorMakeCredential(IntPtr fenetre, IntPtr rp, IntPtr utilisateur, IntPtr parametres, IntPtr client, IntPtr options, out IntPtr attestation);
+    [DllImport(Dll, CharSet = CharSet.Unicode), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern int WebAuthNAuthenticatorGetAssertion(IntPtr fenetre, string rpId, IntPtr client, IntPtr options, out IntPtr signature);
+    [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern void WebAuthNFreeCredentialAttestation(IntPtr attestation);
+    [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern void WebAuthNFreeAssertion(IntPtr signature);
+    [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern IntPtr WebAuthNGetErrorName(int code);
 
     sealed class Arene : IDisposable
     {

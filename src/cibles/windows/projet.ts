@@ -58,6 +58,7 @@ import { Ecrivain } from '../web/ecrivain.js';
 import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, sourceCs } from './actions.js';
 import { INTERFACE_CS } from './bibliotheque/interface.js';
+import { ADRESSE_EXTERNE_CS } from './bibliotheque/adresses.js';
 import { REACTIF_CS } from './bibliotheque/reactif.js';
 import { SERVEUR_CS } from './bibliotheque/serveur.js';
 import { DIRECT_CS } from './bibliotheque/temps-reel.js';
@@ -91,6 +92,7 @@ import { ExpressionsCs, type Lieu } from './valeurs.js';
 import { lireVueNatifCs, type VueNatifCs } from './natifs.js';
 import { langueDuStyle, stylesXamlDu } from '../commun/styles-natifs.js';
 import { PAQUETS_REUNION_WINDOWS, REUNION_CS } from './bibliotheque/reunion.js';
+import { CHARGEMENT_NATIF_CS } from './chargement-natif.js';
 
 export const MARQUE_WINDOWS = '.humalis-windows';
 
@@ -784,6 +786,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   if (avecReunion) fichiers.set('Humalis/Reunion.cs', REUNION_CS);
   if (application.formes?.erreurArrive) fichiers.set('Humalis/CaptureErreurs.cs', captureErreursCs(captureClient(application.formes)));
   fichiers.set('Humalis/HumalisLignes.cs', HUMALIS_LIGNES_CS);
+  // Les bibliothèques natives : System32 ou le dossier de l'application, jamais une DLL posée ailleurs (revue, zone 11).
+  fichiers.set('Humalis/ChargementNatif.cs', CHARGEMENT_NATIF_CS);
   if ([...fichiers.values()].some((code) => code.includes('HumalisJournal.Ecrire('))) fichiers.set('Humalis/HumalisJournal.cs', JOURNAL_CS);
   // Les dictionnaires de styles XAML : compilés avec le projet (une erreur XAML arrête dotnet build).
   for (const d of dictionnaires) fichiers.set(`Styles/${d.nom}`, d.contenu);
@@ -804,6 +808,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   if (utiliseTaches(application)) fichiers.set('Humalis/Taches.cs', TACHES_CS);
   fichiers.set('Humalis/Reactif.cs', REACTIF_CS);
   fichiers.set('Humalis/Interface.cs', INTERFACE_CS);
+  fichiers.set('Humalis/AdresseExterne.cs', ADRESSE_EXTERNE_CS);
   fichiers.set('Humalis/Systeme.cs', SYSTEME_CS);
   fichiers.set('Humalis/Serveur.cs', SERVEUR_CS);
   // Les limites des données, vérifiées avant l'envoi comme sur le serveur.
@@ -883,10 +888,10 @@ internal static class InitTexturesKtx2Humalis
         public IntPtr Donnees;
     }
 
-    [DllImport("textures_humalis", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport("textures_humalis", CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     private static extern int ht_transcoder_ktx2(byte[] octets, int longueur, int formatCible, out HTTextureDecodee sortie);
 
-    [DllImport("textures_humalis", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport("textures_humalis", CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     private static extern void ht_liberer_texture(ref HTTextureDecodee sortie);
 
     public static void Installer()

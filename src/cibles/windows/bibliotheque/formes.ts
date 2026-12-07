@@ -33,7 +33,7 @@ public static class InstanceUnique
 
     private static string Tube => "Humalis-" + Configuration.Identifiant + "-" + Environment.UserName;
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool AllowSetForegroundWindow(int processus);
 
     /// <summary>Vrai pour la première instance ; les suivantes transmettent leurs arguments et rendent faux.</summary>
@@ -91,10 +91,10 @@ public static class Integration
     /// <summary>L'identifiant d'application de Windows (AppUserModelID) : la barre des tâches, la Jump List et les notifications le partagent.</summary>
     public static string Aumid => Configuration.Identifiant;
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int SetCurrentProcessExplicitAppUserModelID(string id);
 
-    [DllImport("shell32.dll")]
+    [DllImport("shell32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern void SHChangeNotify(int evenement, uint options, IntPtr a, IntPtr b);
 
     /// <summary>Les derniers lancements reçus (lancements.txt, à côté de la mémoire) : pour comprendre un clic droit ou un bouton sans effet.</summary>
@@ -223,7 +223,8 @@ public static class Integration
     public static void TachePlanifiee(bool oui)
     {
         var nom = @"Humalis\" + Configuration.Identifiant;
-        var info = new ProcessStartInfo("schtasks.exe") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        // Par son chemin complet : un schtasks.exe posé à côté du programme serait lancé à sa place (revue, zone 11).
+        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe")) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         if (oui) foreach (var a in new[] { "/Create", "/F", "/SC", "MINUTE", "/MO", "15", "/TN", nom, "/TR", Q(Exe) + " --arriere-plan" }) info.ArgumentList.Add(a);
         else foreach (var a in new[] { "/Delete", "/F", "/TN", nom }) info.ArgumentList.Add(a);
         try

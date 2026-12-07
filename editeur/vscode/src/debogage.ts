@@ -19,9 +19,12 @@
  */
 import * as vscode from 'vscode';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { commandeCmd } from './commande-windows.js';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+
+export { commandeCmd, pourCmd } from './commande-windows.js';
 
 export const TYPE_HUMALIS = 'humalis';
 /** Le type interne de l'application Apple : lldb-dap, lancé par l'extension. */
@@ -159,12 +162,7 @@ const journal = process.env.HUMALIS_JOURNAL_DEBOGAGE ? (texte: string) => consol
  */
 export function lancerProcessus(commande: string, args: string[], cwd: string): ChildProcess {
   if (process.platform !== 'win32') return spawn(commande, args, { cwd, env: process.env });
-  return spawn([commande, ...args].map(pourCmd).join(' '), [], { cwd, shell: true, env: process.env, windowsVerbatimArguments: true });
-}
-
-/** Un morceau de commande pour cmd.exe : entre guillemets dès qu'il contient autre chose que des caractères sûrs. */
-export function pourCmd(morceau: string): string {
-  return /^[\w\-.:\\/=@]+$/.test(morceau) ? morceau : `"${morceau.replace(/"/g, '""')}"`;
+  return spawn(...commandeCmd(commande, args), { cwd, env: process.env, windowsVerbatimArguments: true });
 }
 
 class Etapes {

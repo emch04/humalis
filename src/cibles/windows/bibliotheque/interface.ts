@@ -547,12 +547,14 @@ public static class UI
         var lue = adresse.Trim();
         var site = Configuration.AdresseDuSite.Length > 0 ? Configuration.AdresseDuSite : Configuration.Serveur.TrimEnd('/');
         var propre = lue.StartsWith("/") && !lue.StartsWith("//") ? site + lue : lue;
-        var schema = propre.Split(':')[0].ToLowerInvariant();
-        if (schema is "https" or "http" or "mailto" or "tel")
+        // Une adresse venue d'une donnée : vérifiée et normalisée avant de quitter l'application (AdresseExterne.cs).
+        if (AdresseExterneHumalis.Verifier(propre, out var raison) is not { } sure)
         {
-            try { Process.Start(new ProcessStartInfo(propre) { UseShellExecute = true }); }
-            catch (Exception) { Messages.Afficher("Ce lien n'a pas pu s'ouvrir.", "erreur"); }
+            Messages.Afficher(raison, "erreur");
+            return Task.CompletedTask;
         }
+        try { Process.Start(new ProcessStartInfo(sure) { UseShellExecute = true }); }
+        catch (Exception) { Messages.Afficher("Ce lien n'a pas pu s'ouvrir.", "erreur"); }
         return Task.CompletedTask;
     }
 

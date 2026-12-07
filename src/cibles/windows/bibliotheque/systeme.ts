@@ -842,27 +842,40 @@ public static class Coffre
         public IntPtr Octets;
     }
 
-    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool CryptProtectData(ref DonneesBlob entree, string? description, IntPtr entropie, IntPtr reserve, IntPtr invite, int options, ref DonneesBlob sortie);
 
-    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool CryptUnprotectData(ref DonneesBlob entree, IntPtr description, IntPtr entropie, IntPtr reserve, IntPtr invite, int options, ref DonneesBlob sortie);
 
-    [DllImport("kernel32.dll")]
+    [DllImport("kernel32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern IntPtr LocalFree(IntPtr memoire);
 
     private const int SansFenetre = 0x1;
 
-    internal static byte[]? Transformer(byte[] donnees, bool chiffrer)
+    /// <summary>
+    /// Chiffre ou déchiffre par DPAPI, portée de la personne connectée (ni CRYPTPROTECT_LOCAL_MACHINE, ni fenêtre).
+    /// « entropie » lie le résultat à un contexte : sans les mêmes octets, CryptUnprotectData refuse.
+    /// </summary>
+    internal static byte[]? Transformer(byte[] donnees, bool chiffrer, byte[]? entropie = null)
     {
         var entree = new DonneesBlob { Taille = donnees.Length, Octets = Marshal.AllocHGlobal(Math.Max(1, donnees.Length)) };
         var sortie = new DonneesBlob();
+        var octetsEntropie = IntPtr.Zero;
+        var blobEntropie = IntPtr.Zero;
         try
         {
             Marshal.Copy(donnees, 0, entree.Octets, donnees.Length);
+            if (entropie is not null)
+            {
+                octetsEntropie = Marshal.AllocHGlobal(Math.Max(1, entropie.Length));
+                Marshal.Copy(entropie, 0, octetsEntropie, entropie.Length);
+                blobEntropie = Marshal.AllocHGlobal(Marshal.SizeOf<DonneesBlob>());
+                Marshal.StructureToPtr(new DonneesBlob { Taille = entropie.Length, Octets = octetsEntropie }, blobEntropie, false);
+            }
             var reussi = chiffrer
-                ? CryptProtectData(ref entree, null, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, SansFenetre, ref sortie)
-                : CryptUnprotectData(ref entree, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, SansFenetre, ref sortie);
+                ? CryptProtectData(ref entree, null, blobEntropie, IntPtr.Zero, IntPtr.Zero, SansFenetre, ref sortie)
+                : CryptUnprotectData(ref entree, IntPtr.Zero, blobEntropie, IntPtr.Zero, IntPtr.Zero, SansFenetre, ref sortie);
             if (!reussi) return null;
             var resultat = new byte[sortie.Taille];
             Marshal.Copy(sortie.Octets, resultat, 0, sortie.Taille);
@@ -871,9 +884,15 @@ public static class Coffre
         finally
         {
             Marshal.FreeHGlobal(entree.Octets);
+            if (octetsEntropie != IntPtr.Zero) Marshal.FreeHGlobal(octetsEntropie);
+            if (blobEntropie != IntPtr.Zero) Marshal.FreeHGlobal(blobEntropie);
             if (sortie.Octets != IntPtr.Zero) LocalFree(sortie.Octets);
         }
     }
+
+    /// <summary>Chaque valeur est liée à l'application et à sa clé : une autre application de la même personne qui
+    /// appelle CryptUnprotectData, ou un fichier du coffre recopié sous une autre clé, ne se relit pas.</summary>
+    internal static byte[] Entropie(string cle) => Encoding.UTF8.GetBytes("humalis-coffre\n" + Configuration.Identifiant + "\n" + cle);
 
     private static string Chemin(string cle)
     {
@@ -889,7 +908,14 @@ public static class Coffre
         {
             var chemin = Chemin(cle);
             if (!File.Exists(chemin)) return null;
-            var clair = Transformer(File.ReadAllBytes(chemin), false);
+            var octets = File.ReadAllBytes(chemin);
+            var clair = Transformer(octets, false, Entropie(cle));
+            if (clair is null && Transformer(octets, false) is { } ancien)
+            {
+                // Un coffre écrit avant que chaque valeur soit liée à sa clé : relu une fois, puis réécrit lié.
+                clair = ancien;
+                if (Transformer(ancien, true, Entropie(cle)) is { } lie) File.WriteAllBytes(chemin, lie);
+            }
             return clair is null ? null : Encoding.UTF8.GetString(clair);
         }
         catch (Exception) { return null; }
@@ -899,7 +925,7 @@ public static class Coffre
     {
         try
         {
-            var chiffre = Transformer(Encoding.UTF8.GetBytes(valeur), true);
+            var chiffre = Transformer(Encoding.UTF8.GetBytes(valeur), true, Entropie(cle));
             if (chiffre is not null) File.WriteAllBytes(Chemin(cle), chiffre);
         }
         catch (Exception) { }

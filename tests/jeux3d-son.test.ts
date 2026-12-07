@@ -369,7 +369,9 @@ describe('Étape 5G — le son 3D (phrases 51 et 52)', () => {
       const app = compiler(page(['son "riviere.wav" a 12, 0, -20 en boucle'])).application!;
       const cs = [...genererProjetWindows(app, { nom: 'p', source: 'p.humalis' }).fichiers.entries()]
         .filter(([k]) => k.endsWith('.cs')).map(([, v]) => v).join('\n');
-      expect(cs).toMatch(/LibraryLoader\.InterceptLibraryLoad \+= \(string nom, out nint poignee\) =>\s*NativeLibrary\.TryLoad\(nom, typeof\(Son3dHumalis\)\.Assembly, null, out poignee\)/);
+      expect(cs).toMatch(/LibraryLoader\.InterceptLibraryLoad \+= \(string nom, out nint poignee\) =>\s*NativeLibrary\.TryLoad\(nom, typeof\(Son3dHumalis\)\.Assembly, DllImportSearchPath\.AssemblyDirectory, out poignee\)/);
+      // Revue 4.0.0, zone 11 : la recherche s'arrête aux dossiers natifs de .NET et à celui de l'assembly (ni dossier
+      // courant, ni PATH).
       const ouvrir = cs.slice(cs.indexOf('public static bool Ouvrir()'));
       expect(ouvrir.indexOf('BrancherChargeur();')).toBeGreaterThan(-1);
       expect(ouvrir.indexOf('BrancherChargeur();')).toBeLessThan(ouvrir.indexOf('MiniAudio.EngineConfigInit()'));

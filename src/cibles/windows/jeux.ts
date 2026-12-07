@@ -141,11 +141,11 @@ public static class JeuHumalis
     private struct ManetteXInput { public ushort Boutons; public byte GachetteGauche; public byte GachetteDroite; public short LX; public short LY; public short RX; public short RY; }
     [StructLayout(LayoutKind.Sequential)]
     private struct EtatXInput { public uint Paquet; public ManetteXInput Manette; }
-    [DllImport("xinput1_4.dll", EntryPoint = "XInputGetState")]
+    [DllImport("xinput1_4.dll", EntryPoint = "XInputGetState"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint XInputGetState(uint joueur, out EtatXInput etat);
     [StructLayout(LayoutKind.Sequential)]
     private struct VibrationXInput { public ushort Gauche; public ushort Droite; }
-    [DllImport("xinput1_4.dll", EntryPoint = "XInputSetState")]
+    [DllImport("xinput1_4.dll", EntryPoint = "XInputSetState"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint XInputSetState(uint joueur, ref VibrationXInput vibration);
 
     // ─── La vibration (niveau 2) ───

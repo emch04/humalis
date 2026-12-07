@@ -964,13 +964,13 @@ public static class CleAcces
         public Identite Identite; public uint TailleUtilisateur; public IntPtr IdUtilisateur;
     }
 
-    [DllImport(Dll)] private static extern uint WebAuthNGetApiVersionNumber();
-    [DllImport(Dll)] private static extern int WebAuthNIsUserVerifyingPlatformAuthenticatorAvailable(out int disponible);
-    [DllImport(Dll)] private static extern int WebAuthNAuthenticatorMakeCredential(IntPtr fenetre, IntPtr rp, IntPtr utilisateur, IntPtr parametres, IntPtr client, IntPtr options, out IntPtr attestation);
-    [DllImport(Dll, CharSet = CharSet.Unicode)] private static extern int WebAuthNAuthenticatorGetAssertion(IntPtr fenetre, string rpId, IntPtr client, IntPtr options, out IntPtr signature);
-    [DllImport(Dll)] private static extern void WebAuthNFreeCredentialAttestation(IntPtr attestation);
-    [DllImport(Dll)] private static extern void WebAuthNFreeAssertion(IntPtr signature);
-    [DllImport(Dll)] private static extern IntPtr WebAuthNGetErrorName(int code);
+    [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern uint WebAuthNGetApiVersionNumber();
+    [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int WebAuthNIsUserVerifyingPlatformAuthenticatorAvailable(out int disponible);
+    [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int WebAuthNAuthenticatorMakeCredential(IntPtr fenetre, IntPtr rp, IntPtr utilisateur, IntPtr parametres, IntPtr client, IntPtr options, out IntPtr attestation);
+    [DllImport(Dll, CharSet = CharSet.Unicode), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int WebAuthNAuthenticatorGetAssertion(IntPtr fenetre, string rpId, IntPtr client, IntPtr options, out IntPtr signature);
+    [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern void WebAuthNFreeCredentialAttestation(IntPtr attestation);
+    [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern void WebAuthNFreeAssertion(IntPtr signature);
+    [DllImport(Dll), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern IntPtr WebAuthNGetErrorName(int code);
 
     /// <summary>Windows connaît-il les clés d'accès ?</summary>
     public static bool Disponible

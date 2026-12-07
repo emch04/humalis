@@ -1,0 +1,19 @@
+# Zone 11, partie 1 : le programme d'attaque des DLL (cible Windows).
+variable reveils = 0 avec partagee
+
+page "accueil" :
+    variable secret = "" avec memorisee en secret
+    variable x = 10
+    titre "Z11 : bibliothèques natives"
+    texte "Ce programme appelle xinput1_4.dll (manette, à chaque image), crypt32.dll (coffre) et schtasks.exe (au démarrage)."
+    bouton "Écrire dans le coffre"
+    quand l'utilisateur clique sur "Écrire dans le coffre" :
+        changer secret par "z11-secret"
+    texte "Coffre : {secret}"
+    scene "terrain" de 300 par 80 avec description "Un carré que la manette déplace" et fond "#101820" :
+        rectangle a x, 30 de 20 par 20 avec couleur blanc
+    a chaque image :
+        si le bouton "droite" de la manette est enfonce :
+            changer x par x + 2
+    en arriere plan :
+        changer reveils par reveils + 1

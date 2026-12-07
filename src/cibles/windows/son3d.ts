@@ -152,13 +152,14 @@ internal static unsafe class MoteurSonHumalis
     private static bool chargeurBranche;
 
     /// <summary>Un .exe d'un seul fichier dépose miniaudio.dll dans un dossier que le chargeur de HexaGen ne regarde pas :
-    /// on lui passe le chargement de .NET, qui connaît ce dossier (et les autres emplacements habituels).</summary>
+    /// on lui passe le chargement de .NET, qui connaît ce dossier. La recherche s'arrête aux dossiers natifs de .NET et à
+    /// celui de l'assembly : ni le dossier courant, ni le PATH, ni une DLL homonyme ailleurs (revue de sécurité, zone 11).</summary>
     private static void BrancherChargeur()
     {
         if (chargeurBranche) return;
         chargeurBranche = true;
         HexaGen.Runtime.LibraryLoader.InterceptLibraryLoad += (string nom, out nint poignee) =>
-            NativeLibrary.TryLoad(nom, typeof(Son3dHumalis).Assembly, null, out poignee);
+            NativeLibrary.TryLoad(nom, typeof(Son3dHumalis).Assembly, DllImportSearchPath.AssemblyDirectory, out poignee);
     }
 
     public static bool Ouvrir()
