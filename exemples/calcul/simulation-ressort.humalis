@@ -1,0 +1,25 @@
+# Équations différentielles ordinaires : ressort amorti (RK45 adaptatif) et système raide de Robertson (méthode raide).
+#   humalis lancer exemples/calcul/simulation-ressort.humalis
+#   humalis compile exemples/calcul/simulation-ressort.humalis --cible programme --natif --sortie ressort
+
+# Ressort amorti : y = [position, vitesse], x'' + 0,5·x' + 4·x = 0
+fonction ressort avec t (nombre) et y (liste de nombres) rend liste de nombres :
+    variable position = element 1 de y
+    variable vitesse = element 2 de y
+    rendre [vitesse, -4 * position - 0,5 * vitesse]
+
+# Cinétique chimique de Robertson (système raide)
+fonction robertson avec t (nombre) et y (liste de nombres) rend liste de nombres :
+    variable y1 = element 1 de y
+    variable y2 = element 2 de y
+    variable y3 = element 3 de y
+    rendre [-0,04 * y1 + 10000 * y2 * y3, 0,04 * y1 - 10000 * y2 * y3 - 30000000 * y2 * y2, 30000000 * y2 * y2]
+
+programme :
+    variable traj = resoudre equation differentielle ressort depuis [1, 0] de 0 a 5 avec pas 1
+    variable fin = element (nombre de traj) de traj
+    afficher "Ressort amorti à t = {fin.t} : position = {element 1 de fin.y}, vitesse = {element 2 de fin.y}"
+
+    variable chimie = resoudre equation differentielle robertson depuis [1, 0, 0] de 0 a 40 avec pas 20 methode raide
+    variable final = element (nombre de chimie) de chimie
+    afficher "Robertson à t = {final.t} : y1 = {element 1 de final.y}, y2 = {element 2 de final.y}, y3 = {element 3 de final.y}"

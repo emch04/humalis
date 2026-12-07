@@ -1,0 +1,35 @@
+# Analyse spectrale par transformée de Fourier : spectre d'amplitudes, détection de pic et reconstruction.
+#   humalis lancer exemples/calcul/analyse-spectrale.humalis
+#   humalis compile exemples/calcul/analyse-spectrale.humalis --cible programme --natif --sortie spectre
+
+programme :
+    # Signal échantillonné à 64 Hz : composante à 5 Hz (amplitude 2) et composante à 12 Hz (amplitude 0,5)
+    variable n = 64
+    variable signal = liste de n fois 0
+    pour chaque k de 1 a n :
+        variable t = (k - 1) / n
+        variable v = 2 * sinus de (2 * pi * 5 * t) + 0,5 * cosinus de (2 * pi * 12 * t)
+        changer element k de signal par v
+
+    # Spectre d'amplitudes
+    variable amp = spectre de signal
+    afficher "Spectre (n = {nombre de amp}) : pic à 5 Hz = {element 6 de amp}, pic à 12 Hz = {element 13 de amp}"
+
+    # Trouver la fréquence dominante dans la moitié utile du spectre
+    variable indice_max = 1
+    variable amp_max = element 1 de amp
+    pour chaque k de 2 a 32 :
+        si element k de amp est superieur a amp_max :
+            changer amp_max par element k de amp
+            changer indice_max par k
+    afficher "Fréquence dominante : {indice_max - 1} Hz (amplitude {amp_max})"
+
+    # Transformée complète et reconstruction exacte
+    variable tf = transformee de fourier de signal
+    variable reconstruit = transformee inverse de fourier de tf
+    variable erreur_max = 0
+    pour chaque k de 1 a n :
+        variable ecart = valeur absolue de (element k de signal - element k de reconstruit)
+        si ecart est superieur a erreur_max :
+            changer erreur_max par ecart
+    afficher "Reconstruction : premier échantillon = {element 1 de reconstruit}, écart max = {erreur_max}"

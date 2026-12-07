@@ -17,7 +17,7 @@ static func _fft_hypot(a: float, b: float) -> float:
 	var r2: float = aa / bb
 	return bb * sqrt(1.0 + r2 * r2)
 
-static func _fft_radix2(re: PackedFloat64Array, im: PackedFloat64Array, n: int, inverse: bool) -> void:
+static func _fft_radix2(re: PackedFloat64Array, im: PackedFloat64Array, n: int, est_inverse: bool) -> void:
 	var j := 0
 	for i in range(1, n):
 		var bit: int = n >> 1
@@ -26,13 +26,13 @@ static func _fft_radix2(re: PackedFloat64Array, im: PackedFloat64Array, n: int, 
 			bit >>= 1
 		j ^= bit
 		if i < j:
-			var tr: float = re[i]
+			var tmp_re: float = re[i]
 			re[i] = re[j]
-			re[j] = tr
-			var ti: float = im[i]
+			re[j] = tmp_re
+			var tmp_im: float = im[i]
 			im[i] = im[j]
-			im[j] = ti
-	var signe: float = 1.0 if inverse else -1.0
+			im[j] = tmp_im
+	var signe: float = 1.0 if est_inverse else -1.0
 	var taille := 2
 	while taille <= n:
 		var ang: float = (signe * 2.0 * PI) / float(taille)
@@ -60,16 +60,16 @@ static func _fft_radix2(re: PackedFloat64Array, im: PackedFloat64Array, n: int, 
 			i += taille
 		taille <<= 1
 
-static func _fft_complexe(re: PackedFloat64Array, im: PackedFloat64Array, n: int, inverse: bool) -> void:
+static func _fft_complexe(re: PackedFloat64Array, im: PackedFloat64Array, n: int, est_inverse: bool) -> void:
 	if n <= 1:
 		return
 	if (n & (n - 1)) == 0:
-		_fft_radix2(re, im, n, inverse)
+		_fft_radix2(re, im, n, est_inverse)
 		return
 	var m := 1
 	while m < 2 * n - 1:
 		m <<= 1
-	var signe: float = 1.0 if inverse else -1.0
+	var signe: float = 1.0 if est_inverse else -1.0
 	var cos_t := PackedFloat64Array()
 	cos_t.resize(n)
 	var sin_t := PackedFloat64Array()

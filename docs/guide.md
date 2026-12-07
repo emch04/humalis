@@ -3537,6 +3537,104 @@ sinon, l'erreur arrive à l'exécution et dit pourquoi.
 
 Les résultats à virgule des matrices (produit, produit scalaire, déterminant et inverse) sont arrondis à 12 chiffres significatifs, identiques sur toutes les cibles ; les résultats entiers restent exacts.
 
+Chaque cible s'appuie sur la bibliothèque de calcul de sa plateforme (toutes sous licence permissive, liées uniquement quand le programme s'en sert) : Accelerate sur Apple et sur macOS en C, OpenBLAS sur Linux en C (avec repli autonome en C pur), EJML sur Android, Math.NET Numerics sur Windows, et tableaux plats `Float64Array` (avec porte WebAssembly à la demande) sur le web et Node.
+
+### Algèbre linéaire : systèmes, valeurs propres et décompositions
+
+| Phrase | Rend |
+|---|---|
+| `resoudre systeme m et b` | la solution `x` de `m·x = b` (`b` liste de nombres ou matrice) |
+| `valeurs propres de m` | liste de fiches `{ reelle, imaginaire }` triées par module décroissant |
+| `vecteurs propres de m` | fiche `{ valeurs, vecteurs }` (colonnes normalisées, signe fixé) |
+| `decomposition lu de m` | fiche `{ l, u, p }` avec `p·m = l·u` |
+| `decomposition qr de m` | fiche `{ q, r }` avec `m = q·r` |
+| `decomposition cholesky de m` | matrice triangulaire inférieure `l` (`m = l·lᵀ`, matrice symétrique définie positive) |
+| `decomposition svd de m` | fiche `{ u, valeurs, vt }` avec `m = u·Σ·vt` |
+
+```humalis
+programme :
+    variable m = matrice [[3, 2], [1, 4]]
+    variable x = resoudre systeme m et [7, 9]
+    variable sym = matrice [[4, 1], [1, 3]]
+    variable vp = valeurs propres de sym
+    variable propre = vecteurs propres de sym
+    variable lu = decomposition lu de m
+    variable qr = decomposition qr de sym
+    variable chol = decomposition cholesky de sym
+    variable svd = decomposition svd de matrice [[3, 2, 2], [2, 3, -2]]
+    afficher "{joindre x avec ", "} ; {element 1, 1 de chol} ; {joindre svd.valeurs avec ", "}"
+```
+
+Les erreurs numériques sont explicites en français (matrice non carrée, système sans solution unique, matrice non symétrique définie positive…). L'[exemple d'algèbre linéaire](../exemples/calcul/algebre-lineaire.humalis) regroupe ces opérations.
+
+### Transformée de Fourier
+
+| Phrase | Rend |
+|---|---|
+| `spectre de signal` | liste des amplitudes réelles du spectre (toute taille `n ≥ 1`) |
+| `transformee de fourier de signal` | liste de fiches `{ reelle, imaginaire, amplitude, phase }` |
+| `transformee inverse de fourier de tf` | liste de nombres (signal temporel reconstruit) |
+
+```humalis
+programme :
+    variable signal = [1, 0, -1, 0, 1, 0, -1, 0]
+    variable amp = spectre de signal
+    variable tf = transformee de fourier de signal
+    variable retour = transformee inverse de fourier de tf
+    afficher "Amplitude : {element 3 de amp} ; retour : {joindre retour avec ", "}"
+```
+
+Le calcul tourne en `O(n log n)` sur toutes les tailles (puissances de 2 et tailles quelconques ; `vDSP` d'Accelerate sur Apple), avec résultats identiques à 12 chiffres significatifs sur toutes les cibles. Voir l'[exemple d'analyse spectrale](../exemples/calcul/analyse-spectrale.humalis).
+
+### Équations différentielles ordinaires
+
+`resoudre equation differentielle f depuis y0 de t0 a t1 avec pas h` intègre le système `y'(t) = f(t, y)` avec un solveur adaptatif Dormand-Prince RK45 et rend une liste de fiches `{ t, y }` échantillonnées tous les `h`. Ajouter `methode raide` à la fin bascule sur un solveur implicite L-stable (SDIRK3(2)) pour les systèmes raides (cinétique chimique, circuits, mécanique raide). `f` peut être une fonction nommée ou une fonction anonyme `(t et y donne …)`.
+
+```humalis
+fonction ressort avec t (nombre) et y (liste de nombres) rend liste de nombres :
+    rendre [element 2 de y, -4 * element 1 de y - 0,5 * element 2 de y]
+
+programme :
+    variable traj = resoudre equation differentielle ressort depuis [1, 0] de 0 a 2 avec pas 1
+    variable raide = resoudre equation differentielle (t et y donne [-100 * element 1 de y]) depuis [1] de 0 a 1 avec pas 0,5 methode raide
+    variable fin = element (nombre de traj) de traj
+    variable fin_raide = element (nombre de raide) de raide
+    afficher "t={fin.t} : {element 1 de fin.y} ; raide : {element 1 de fin_raide.y}"
+```
+
+Voir l'[exemple du ressort et de Robertson](../exemples/calcul/simulation-ressort.humalis).
+
+### Statistiques avancées
+
+| Phrase | Rend |
+|---|---|
+| `variance de l` | variance de population (`ddof = 0`), comme `ecart type de l` |
+| `ecart type echantillon de l` | écart-type corrigé d'échantillon (`ddof = 1`, `n ≥ 2`) |
+| `quantile q de l` | quantile d'ordre `q` entre `0` et `1` (interpolation linéaire) |
+| `covariance de xs et ys` | covariance d'échantillon (`ddof = 1`) |
+| `correlation de xs et ys` | coefficient de corrélation linéaire de Pearson (`-1` à `1`) |
+| `regression lineaire de xs et ys` | fiche `{ pente, ordonnee, r2 }` (moindres carrés) |
+| `test de student de gr1 et gr2` | fiche `{ t, p }` (test de Welch bilatéral à deux échantillons) |
+
+Les unités de mesure se propagent automatiquement : `ecart type echantillon de` et `quantile` gardent l'unité de la liste, `variance de` rend l'unité au carré, `covariance` et `regression lineaire` (`.pente` et `.ordonnee`) portent les unités correspondantes, tandis que `correlation`, `.r2`, `.t` et `.p` sont sans dimension.
+
+```humalis
+programme :
+    variable mesures = [1,2 metres, 1,5 metres, 1,8 metres, 2,1 metres]
+    variable v = variance de mesures
+    variable s = ecart type echantillon de mesures
+    variable med = quantile 0,5 de mesures
+    variable xs = [1, 2, 3, 4]
+    variable ys = [2,1, 3,9, 6,2, 8,0]
+    variable cov = covariance de xs et ys
+    variable corr = correlation de xs et ys
+    variable reg = regression lineaire de xs et ys
+    variable test = test de student de [10, 11, 10,5] et [14, 15, 14,5]
+    afficher "{v} ; {s} ; {med} ; cov={cov} ; r={corr} ; pente={reg.pente} ; p={test.p}"
+```
+
+Voir l'[exemple d'analyse statistique](../exemples/calcul/analyse-statistique.humalis).
+
 ### Le calcul sur la carte graphique
 
 La carte graphique fait des milliers de calculs en même temps. `sur la carte graphique`

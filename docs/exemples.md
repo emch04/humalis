@@ -1762,3 +1762,45 @@ serveur "boutique" :
         tout le monde peut creer client
         tout le monde peut lire client
 ```
+
+## Calcul scientifique : algèbre linéaire, Fourier, équations différentielles et statistiques
+
+Les phrases du calcul scientifique tournent à l'identique sur toutes les cibles (Node et web, C natif avec Accelerate ou OpenBLAS, Apple avec Accelerate, Android, Windows et Godot) : systèmes linéaires, valeurs et vecteurs propres, décompositions LU/QR/Cholesky/SVD, transformée de Fourier, équations différentielles ordinaires (y compris `methode raide`) et statistiques avancées avec propagation des unités.
+
+Quatre exemples complets prêts à lancer se trouvent dans `exemples/calcul/` : [algebre-lineaire.humalis](../exemples/calcul/algebre-lineaire.humalis), [analyse-spectrale.humalis](../exemples/calcul/analyse-spectrale.humalis), [simulation-ressort.humalis](../exemples/calcul/simulation-ressort.humalis) et [analyse-statistique.humalis](../exemples/calcul/analyse-statistique.humalis).
+
+```humalis
+fonction ressort avec t (nombre) et y (liste de nombres) rend liste de nombres :
+    rendre [element 2 de y, -4 * element 1 de y - 0,5 * element 2 de y]
+
+programme :
+    variable m = matrice [[3, 2], [1, 4]]
+    variable sol = resoudre systeme m et [7, 9]
+    variable sym = matrice [[4, 1], [1, 3]]
+    variable vp = valeurs propres de sym
+    variable propre = vecteurs propres de sym
+    variable lu = decomposition lu de m
+    variable qr = decomposition qr de sym
+    variable chol = decomposition cholesky de sym
+    variable svd = decomposition svd de matrice [[3, 2, 2], [2, 3, -2]]
+
+    variable signal = [1, 0, -1, 0, 1, 0, -1, 0]
+    variable amp = spectre de signal
+    variable tf = transformee de fourier de signal
+    variable retour = transformee inverse de fourier de tf
+
+    variable traj = resoudre equation differentielle ressort depuis [1, 0] de 0 a 2 avec pas 1
+    variable raide = resoudre equation differentielle (t et y donne [-100 * element 1 de y]) depuis [1] de 0 a 1 avec pas 0,5 methode raide
+
+    variable xs = [1, 2, 3, 4]
+    variable ys = [2,1, 3,9, 6,2, 8,0]
+    variable v = variance de xs
+    variable s = ecart type echantillon de xs
+    variable q = quantile 0,5 de xs
+    variable cov = covariance de xs et ys
+    variable corr = correlation de xs et ys
+    variable reg = regression lineaire de xs et ys
+    variable test = test de student de [10, 11, 10,5] et [14, 15, 14,5]
+
+    afficher "x={joindre sol avec ", "} ; chol={element 1, 1 de chol} ; pente={reg.pente} ; p={test.p}"
+```

@@ -4001,6 +4001,83 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
             rangee "`identite de 3`", "1 on the diagonal, 0 elsewhere"
             rangee "`element 1, 2 de m`", "row 1, column 2"
             rangee "`produit scalaire de u et v`", "the sum of pairwise products of two lists of numbers"
+        texte "Floating-point matrix results (product, dot product, determinant, and inverse) are rounded to 12 significant digits, identical across all targets; integer results stay exact."
+        texte "Each target uses the best permissive-license library on its platform (linked only when the program uses matrices): Accelerate on Apple and macOS C, OpenBLAS on Linux C (with a pure-C fallback), EJML on Android, Math.NET Numerics on Windows, and flat `Float64Array` buffers (with an on-demand WebAssembly hook) on the web and Node."
+        soustitre "Linear algebra: systems, eigenvalues and decompositions"
+        tableau "Phrase, Gives" :
+            colonnes "Phrase", "Gives"
+            rangee "`resoudre systeme m et b`", "the solution `x` to `m·x = b` (`b` is a list of numbers or a matrix)"
+            rangee "`valeurs propres de m`", "list of `{ reelle, imaginaire }` records sorted by descending magnitude"
+            rangee "`vecteurs propres de m`", "`{ valeurs, vecteurs }` record (unit columns with fixed sign convention)"
+            rangee "`decomposition lu de m`", "`{ l, u, p }` record with `p·m = l·u`"
+            rangee "`decomposition qr de m`", "`{ q, r }` record with `m = q·r`"
+            rangee "`decomposition cholesky de m`", "lower-triangular matrix `l` (`m = l·lᵀ`, symmetric positive definite)"
+            rangee "`decomposition svd de m`", "`{ u, valeurs, vt }` record with `m = u·Σ·vt`"
+        code humalis :
+            programme :
+                variable m = matrice [[3, 2], [1, 4]]
+                variable x = resoudre systeme m et [7, 9]
+                variable sym = matrice [[4, 1], [1, 3]]
+                variable vp = valeurs propres de sym
+                variable propre = vecteurs propres de sym
+                variable lu = decomposition lu de m
+                variable qr = decomposition qr de sym
+                variable chol = decomposition cholesky de sym
+                variable svd = decomposition svd de matrice [[3, 2, 2], [2, 3, -2]]
+                afficher "{joindre x avec ", "} ; {element 1, 1 de chol} ; {joindre svd.valeurs avec ", "}"
+        texte "Numerical errors are clear and consistent across targets (non-square matrix, singular system, non-positive-definite matrix…). See the linear algebra example."
+        soustitre "Fourier transform"
+        tableau "Phrase, Gives" :
+            colonnes "Phrase", "Gives"
+            rangee "`spectre de signal`", "list of real spectrum amplitudes (any length `n ≥ 1`)"
+            rangee "`transformee de fourier de signal`", "list of `{ reelle, imaginaire, amplitude, phase }` records"
+            rangee "`transformee inverse de fourier de tf`", "list of numbers (reconstructed signal)"
+        code humalis :
+            programme :
+                variable signal = [1, 0, -1, 0, 1, 0, -1, 0]
+                variable amp = spectre de signal
+                variable tf = transformee de fourier de signal
+                variable retour = transformee inverse de fourier de tf
+                afficher "Amplitude : {element 3 de amp} ; retour : {joindre retour avec ", "}"
+        texte "The transform runs in `O(n log n)` for all sizes (powers of two and arbitrary lengths; `vDSP` from Accelerate on Apple), matching to 12 significant digits on every target. See the spectral analysis example."
+        soustitre "Ordinary differential equations"
+        texte "`resoudre equation differentielle f depuis y0 de t0 a t1 avec pas h` integrates `y'(t) = f(t, y)` with an adaptive Dormand-Prince RK45 solver and returns a list of `{ t, y }` records sampled every `h`. Adding `methode raide` switches to an L-stable implicit SDIRK3(2) solver for stiff systems (chemical kinetics, circuits, stiff mechanics). `f` can be a named function or an anonymous function `(t et y donne …)`."
+        code humalis :
+            fonction ressort avec t (nombre) et y (liste de nombres) rend liste de nombres :
+                rendre [element 2 de y, -4 * element 1 de y - 0,5 * element 2 de y]
+
+            programme :
+                variable traj = resoudre equation differentielle ressort depuis [1, 0] de 0 a 2 avec pas 1
+                variable raide = resoudre equation differentielle (t et y donne [-100 * element 1 de y]) depuis [1] de 0 a 1 avec pas 0,5 methode raide
+                variable fin = element (nombre de traj) de traj
+                variable fin_raide = element (nombre de raide) de raide
+                afficher "t={fin.t} : {element 1 de fin.y} ; raide : {element 1 de fin_raide.y}"
+        texte "See the damped spring and Robertson example."
+        soustitre "Advanced statistics"
+        tableau "Phrase, Gives" :
+            colonnes "Phrase", "Gives"
+            rangee "`variance de l`", "population variance (`ddof = 0`), matching `ecart type de l`"
+            rangee "`ecart type echantillon de l`", "sample standard deviation (`ddof = 1`, `n ≥ 2`)"
+            rangee "`quantile q de l`", "quantile of order `q` between `0` and `1` (linear interpolation)"
+            rangee "`covariance de xs et ys`", "sample covariance (`ddof = 1`)"
+            rangee "`correlation de xs et ys`", "Pearson linear correlation coefficient (`-1` to `1`)"
+            rangee "`regression lineaire de xs et ys`", "`{ pente, ordonnee, r2 }` record (ordinary least squares)"
+            rangee "`test de student de gr1 et gr2`", "`{ t, p }` record (two-sided Welch two-sample t-test)"
+        texte "Units of measurement propagate automatically: `ecart type echantillon de` and `quantile` keep the list unit, `variance de` squares it, `covariance` and `regression lineaire` (`.pente` and `.ordonnee`) carry the matching compound units, while `correlation`, `.r2`, `.t` and `.p` are dimensionless."
+        code humalis :
+            programme :
+                variable mesures = [1,2 metres, 1,5 metres, 1,8 metres, 2,1 metres]
+                variable v = variance de mesures
+                variable s = ecart type echantillon de mesures
+                variable med = quantile 0,5 de mesures
+                variable xs = [1, 2, 3, 4]
+                variable ys = [2,1, 3,9, 6,2, 8,0]
+                variable cov = covariance de xs et ys
+                variable corr = correlation de xs et ys
+                variable reg = regression lineaire de xs et ys
+                variable test = test de student de [10, 11, 10,5] et [14, 15, 14,5]
+                afficher "{v} ; {s} ; {med} ; cov={cov} ; r={corr} ; pente={reg.pente} ; p={test.p}"
+        texte "See the statistical analysis example."
         soustitre "Computing on the graphics card"
         texte "The graphics card does thousands of calculations at once. `sur la carte graphique` (\"on the graphics card\") sends a whole operation, or a loop whose turns run at the same time:"
         code humalis :
@@ -4461,6 +4538,83 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
             rangee "`identite de 3`", "des 1 sur la diagonale, des 0 ailleurs"
             rangee "`element 1, 2 de m`", "la ligne 1, colonne 2"
             rangee "`produit scalaire de u et v`", "la somme des produits deux à deux de deux listes de nombres"
+        texte "Les résultats à virgule des matrices (produit, produit scalaire, déterminant et inverse) sont arrondis à 12 chiffres significatifs, identiques sur toutes les cibles ; les résultats entiers restent exacts."
+        texte "Chaque cible s'appuie sur la bibliothèque de calcul de sa plateforme (toutes sous licence permissive, liées uniquement quand le programme s'en sert) : Accelerate sur Apple et sur macOS en C, OpenBLAS sur Linux en C (avec repli autonome en C pur), EJML sur Android, Math.NET Numerics sur Windows, et tableaux plats `Float64Array` (avec porte WebAssembly à la demande) sur le web et Node."
+        soustitre "Algèbre linéaire : systèmes, valeurs propres et décompositions"
+        tableau "Phrase, Rend" :
+            colonnes "Phrase", "Rend"
+            rangee "`resoudre systeme m et b`", "la solution `x` de `m·x = b` (`b` liste de nombres ou matrice)"
+            rangee "`valeurs propres de m`", "liste de fiches `{ reelle, imaginaire }` triées par module décroissant"
+            rangee "`vecteurs propres de m`", "fiche `{ valeurs, vecteurs }` (colonnes normalisées, signe fixé)"
+            rangee "`decomposition lu de m`", "fiche `{ l, u, p }` avec `p·m = l·u`"
+            rangee "`decomposition qr de m`", "fiche `{ q, r }` avec `m = q·r`"
+            rangee "`decomposition cholesky de m`", "matrice triangulaire inférieure `l` (`m = l·lᵀ`, matrice symétrique définie positive)"
+            rangee "`decomposition svd de m`", "fiche `{ u, valeurs, vt }` avec `m = u·Σ·vt`"
+        code humalis :
+            programme :
+                variable m = matrice [[3, 2], [1, 4]]
+                variable x = resoudre systeme m et [7, 9]
+                variable sym = matrice [[4, 1], [1, 3]]
+                variable vp = valeurs propres de sym
+                variable propre = vecteurs propres de sym
+                variable lu = decomposition lu de m
+                variable qr = decomposition qr de sym
+                variable chol = decomposition cholesky de sym
+                variable svd = decomposition svd de matrice [[3, 2, 2], [2, 3, -2]]
+                afficher "{joindre x avec ", "} ; {element 1, 1 de chol} ; {joindre svd.valeurs avec ", "}"
+        texte "Les erreurs numériques sont explicites en français (matrice non carrée, système sans solution unique, matrice non symétrique définie positive…). L'exemple d'algèbre linéaire regroupe ces opérations."
+        soustitre "Transformée de Fourier"
+        tableau "Phrase, Rend" :
+            colonnes "Phrase", "Rend"
+            rangee "`spectre de signal`", "liste des amplitudes réelles du spectre (toute taille `n ≥ 1`)"
+            rangee "`transformee de fourier de signal`", "liste de fiches `{ reelle, imaginaire, amplitude, phase }`"
+            rangee "`transformee inverse de fourier de tf`", "liste de nombres (signal temporel reconstruit)"
+        code humalis :
+            programme :
+                variable signal = [1, 0, -1, 0, 1, 0, -1, 0]
+                variable amp = spectre de signal
+                variable tf = transformee de fourier de signal
+                variable retour = transformee inverse de fourier de tf
+                afficher "Amplitude : {element 3 de amp} ; retour : {joindre retour avec ", "}"
+        texte "Le calcul tourne en `O(n log n)` sur toutes les tailles (puissances de 2 et tailles quelconques ; `vDSP` d'Accelerate sur Apple), avec résultats identiques à 12 chiffres significatifs sur toutes les cibles. Voir l'exemple d'analyse spectrale."
+        soustitre "Équations différentielles ordinaires"
+        texte "`resoudre equation differentielle f depuis y0 de t0 a t1 avec pas h` intègre le système `y'(t) = f(t, y)` avec un solveur adaptatif Dormand-Prince RK45 et rend une liste de fiches `{ t, y }` échantillonnées tous les `h`. Ajouter `methode raide` à la fin bascule sur un solveur implicite L-stable (SDIRK3(2)) pour les systèmes raides (cinétique chimique, circuits, mécanique raide). `f` peut être une fonction nommée ou une fonction anonyme `(t et y donne …)`."
+        code humalis :
+            fonction ressort avec t (nombre) et y (liste de nombres) rend liste de nombres :
+                rendre [element 2 de y, -4 * element 1 de y - 0,5 * element 2 de y]
+
+            programme :
+                variable traj = resoudre equation differentielle ressort depuis [1, 0] de 0 a 2 avec pas 1
+                variable raide = resoudre equation differentielle (t et y donne [-100 * element 1 de y]) depuis [1] de 0 a 1 avec pas 0,5 methode raide
+                variable fin = element (nombre de traj) de traj
+                variable fin_raide = element (nombre de raide) de raide
+                afficher "t={fin.t} : {element 1 de fin.y} ; raide : {element 1 de fin_raide.y}"
+        texte "Voir l'exemple du ressort et de Robertson."
+        soustitre "Statistiques avancées"
+        tableau "Phrase, Rend" :
+            colonnes "Phrase", "Rend"
+            rangee "`variance de l`", "variance de population (`ddof = 0`), comme `ecart type de l`"
+            rangee "`ecart type echantillon de l`", "écart-type corrigé d'échantillon (`ddof = 1`, `n ≥ 2`)"
+            rangee "`quantile q de l`", "quantile d'ordre `q` entre `0` et `1` (interpolation linéaire)"
+            rangee "`covariance de xs et ys`", "covariance d'échantillon (`ddof = 1`)"
+            rangee "`correlation de xs et ys`", "coefficient de corrélation linéaire de Pearson (`-1` à `1`)"
+            rangee "`regression lineaire de xs et ys`", "fiche `{ pente, ordonnee, r2 }` (moindres carrés)"
+            rangee "`test de student de gr1 et gr2`", "fiche `{ t, p }` (test de Welch bilatéral à deux échantillons)"
+        texte "Les unités de mesure se propagent automatiquement : `ecart type echantillon de` et `quantile` gardent l'unité de la liste, `variance de` rend l'unité au carré, `covariance` et `regression lineaire` (`.pente` et `.ordonnee`) portent les unités correspondantes, tandis que `correlation`, `.r2`, `.t` et `.p` sont sans dimension."
+        code humalis :
+            programme :
+                variable mesures = [1,2 metres, 1,5 metres, 1,8 metres, 2,1 metres]
+                variable v = variance de mesures
+                variable s = ecart type echantillon de mesures
+                variable med = quantile 0,5 de mesures
+                variable xs = [1, 2, 3, 4]
+                variable ys = [2,1, 3,9, 6,2, 8,0]
+                variable cov = covariance de xs et ys
+                variable corr = correlation de xs et ys
+                variable reg = regression lineaire de xs et ys
+                variable test = test de student de [10, 11, 10,5] et [14, 15, 14,5]
+                afficher "{v} ; {s} ; {med} ; cov={cov} ; r={corr} ; pente={reg.pente} ; p={test.p}"
+        texte "Voir l'exemple d'analyse statistique."
         soustitre "Le calcul sur la carte graphique"
         texte "La carte graphique fait des milliers de calculs en même temps. `sur la carte graphique` envoie une opération entière, ou une boucle dont les tours vont en même temps :"
         code humalis :
@@ -7935,6 +8089,115 @@ page "documentation_24" dans "documentation" adresse "/documentation/donnees-d-u
             Orders ship within 48 hours.
             An item can be returned within thirty days.
         texte "The file is at most 1 MB, next to the Humalis file. Pages read it; a program reads its files with `lire le fichier`."
+        soustitre "Analysing a data table"
+        texte "In a program, `lire tableau` (read table) opens a data file (CSV, JSON or Parquet) without loading it whole: a table reads like a list of records (`dont`, `trier … par`, `les 10 premiers de`, `nombre de`, `somme de t.prix`, `pour chaque`), and the work is only done when the result is read. If DuckDB is installed next to the program (`npm install @duckdb/node-api`), it does the work, even on millions of rows; otherwise Humalis computes in memory, with the same results (except Parquet, which needs DuckDB)."
+        code humalis :
+            programme :
+                variable ventes = lire tableau "sales.csv"
+                afficher nombre de ventes
+                variable nord = ventes dont region est "North" et quantite est superieur a 1
+                afficher trier nord par produit puis par prix decroissant
+                variable lignes = ventes avec colonne total = quantite * prix
+                afficher colonnes produit et total de lignes
+                afficher moyenne de ventes.prix
+                afficher nombre de manquants de ventes.remise
+                ecrire lignes dans le fichier "lines.csv"
+        code texte :
+            jour;region;produit;quantite;prix;remise
+            2026-03-02;North;Candle;2;12,5;0,1
+            2026-03-02;South;Scarf;1;30;
+            2026-04-11;North;Apricot;3;4,2;0
+        liste :
+            texte "The compiler reads the columns of the file and their types (text, number, whole number, boolean, date): `ventes.regoin` is refused, with the columns of the table. With “;”, `12,5` is a number (spreadsheets in French). `avec separateur ";"` (with separator), `et virgule decimale` (and decimal comma) and `sans entete` (without header) make it explicit."
+            texte "When the file is not there at compile time, a type gives the columns: `variable ventes (tableau de vente) = lire tableau chemin`."
+            texte "`colonnes a et b de t` keeps columns, `t sans la colonne c` removes one, `t avec colonne x = …` computes one, `t avec la colonne x a la place de y` renames one; `colonnes de t` gives their names and types."
+            texte "An empty cell is a missing value: `t sans manquants` (or `sans manquants de c`) removes the rows that have one, `t en remplissant les manquants de c par 0` replaces them, and calculations ignore them."
+            texte "`ecrire t dans le fichier "…"` writes a CSV (“;” and decimal comma), a JSON, a JSON-lines file (`.jsonl`) or, with DuckDB, a Parquet file; `afficher t` shows the first 20 rows."
+        texte "A summary (`resume`) groups the rows, like the server summary. `compter t par c` counts the rows of each value, and `statistiques de t` summarises each number column:"
+        code humalis :
+            programme :
+                variable ventes = lire tableau "sales.csv"
+                variable bilan = resume de ventes :
+                    calcul chiffre = somme de quantite * prix
+                    calcul combien = nombre de ventes
+                    calcul prix_median = mediane de prix
+                    regroupe par region et debut de mois de jour
+                afficher bilan
+                variable total = resume de ventes :
+                    calcul chiffre = somme de quantite * prix
+                afficher total.chiffre
+                afficher compter ventes par region
+                afficher statistiques de ventes
+                afficher tableau croise de ventes par region et produit avec somme de quantite
+        liste :
+            texte "In a summary, `somme de`, `moyenne de`, `minimum de`, `maximum de`, `mediane de` and `ecart type de` (the population standard deviation) take the rest of the line: `somme de quantite * prix`. To combine two calculations, use brackets: `(somme de remise) / (nombre de ventes)`."
+            texte "Groups come in the order of their first appearance; a sum with no value is 0."
+            texte "Rows are grouped by a column, or by a part of a date: `annee de`, `mois de`, `debut de mois de`, `debut de semaine de`, `debut d'annee de`."
+            texte "`tableau croise de t par a et b avec …` (cross table): one row per value of `a`, one column per value of `b`. Its columns come from the data: it is shown, written or plotted."
+        texte "A computed column can read the neighbouring rows, in the order of the table (after a sort):"
+        code humalis :
+            programme :
+                variable ventes = lire tableau "sales.csv"
+                variable suivi = (trier ventes par jour) avec colonne cumul = cumul de quantite et colonne rang = rang par prix decroissant
+                afficher suivi avec colonne hausse = prix - precedent de prix et colonne tendance = moyenne glissante de prix sur 2 lignes
+                afficher suivi avec colonne cumul_region = cumul de quantite dans chaque region
+        liste :
+            texte "`cumul de c` (running total up to the row), `rang par c` (rank: 1 for the smallest value, or the largest with `decroissant`; equal values share a rank), `precedent de c` and `suivant de c` (previous and next value, nothing at the edges), `moyenne glissante de c sur 7 lignes` (moving average of the row and the six before it, missing values ignored)."
+            texte "`dans chaque region` (within each region) starts the calculation again for each group."
+        texte "Two tables are joined on a common column:"
+        code humalis :
+            programme :
+                variable ventes = lire tableau "sales.csv"
+                variable regions = lire tableau "regions.csv"
+                afficher joindre ventes et regions par region
+                afficher joindre ventes et regions par region en gardant toutes les lignes de ventes
+        code texte :
+            region;responsable
+            North;Team A
+            East;Team B
+        liste :
+            texte "By default only the rows that have a match remain; `en gardant toutes les lignes de ventes` (keeping all the rows of ventes) keeps the others too (their `regions` columns are empty), `en gardant toutes les lignes` keeps those of both sides."
+            texte "`en reliant ventes.region avec regions.code` (linking … with …) joins two columns with different names."
+            texte "Two tables that share another column name are refused: rename one of them first."
+        texte "A `decimal` column keeps every digit, as everywhere in Humalis: amounts in a file are read as exact decimals when the row type says so (`prix : decimal`), and a Parquet `DECIMAL` column (a database export) is one by itself."
+        code humalis :
+            type vente :
+                region : texte
+                quantite : nombre entier
+                prix : decimal
+
+            programme :
+                variable ventes (tableau de vente) = lire tableau "sales.csv"
+                variable lignes = ventes avec colonne total = (en decimal de quantite) * prix et colonne moitie = prix / 2
+                variable bilan = resume de ventes :
+                    calcul chiffre = somme de prix
+                    calcul prix_moyen = moyenne de prix
+                    regroupe par region
+                afficher bilan
+                afficher somme de lignes.total
+        liste :
+            texte "`+`, `-`, `*`, `somme de`, `minimum de`, `maximum de`, `cumul de` and comparisons are exact; `/`, `moyenne de` and `moyenne glissante de` follow the decimal rule: the exact quotient, rounded to 20 decimal places."
+            texte "A decimal does not mix with a number: `en decimal de quantite` converts a whole number, `en nombre de prix` a decimal. `mediane de` and `ecart type de` work on numbers: convert first."
+            texte "A decimal is written as text in JSON (`"12.5"`), with a decimal comma in CSV (`12,5`)."
+            texte "With DuckDB, a decimal keeps at most 38 digits, 18 of them before the point after a division."
+        texte "What the phrases cannot say yet is written in DuckDB SQL, under `requete sql :` (SQL query): the program's tables are visible by their name, and `{seuil}` becomes a parameter, never pasted into the text. The compiler does not read the SQL: a type gives the columns of the result."
+        code humalis :
+            type bilan :
+                region : texte
+                chiffre : nombre
+
+            programme :
+                variable ventes = lire tableau "sales.csv"
+                variable seuil = 5
+                variable gros (tableau de bilan) = requete sql :
+                    SELECT region, sum(quantite * prix) AS chiffre
+                    FROM ventes
+                    WHERE prix > {seuil}
+                    GROUP BY region
+                    ORDER BY chiffre DESC
+                afficher gros
+        texte "A single reading query (`SELECT`, `WITH` or `FROM`): no `INSTALL`, no `ATTACH`, no second query. A value between quotes (`'{ville}'`) is refused, since it would be pasted into the text. SQL needs DuckDB."
+        texte "Text is sorted in French order, and a sort keeps the previous order for equal values. Tables are read in a program for now: `--cible programme` and `humalis lancer` (DuckDB if it is installed, otherwise the calculation in memory; `HUMALIS_DONNEES=repli` forces the latter), and `--cible programme --natif`, linked to DuckDB's C library (`make DUCKDB_C=/folder/of/duckdb`). The other targets refuse them, with their line. `HUMALIS_DONNEES_TRACE=1` shows each query sent to DuckDB, and how long it took."
     sinon :
         texte "Un tableau CSV ou un fichier JSON peut servir de données, lues à la compilation :"
         code humalis :
@@ -7962,6 +8225,115 @@ page "documentation_24" dans "documentation" adresse "/documentation/donnees-d-u
             Les commandes partent sous 48 heures.
             Un article se retourne pendant trente jours.
         texte "Le fichier pèse 1 Mo au plus, à côté du fichier Humalis. Les pages le lisent ; un programme lit ses fichiers avec `lire le fichier`."
+        soustitre "Analyser un tableau de données"
+        texte "Dans un programme, `lire tableau` ouvre un fichier de données (CSV, JSON ou Parquet) sans le charger en entier : un tableau se lit comme une liste de fiches (`dont`, `trier … par`, `les 10 premiers de`, `nombre de`, `somme de t.prix`, `pour chaque`), et le calcul ne se fait qu'au moment de lire le résultat. Si DuckDB est installé à côté du programme (`npm install @duckdb/node-api`), il fait le travail, même sur des millions de lignes ; sinon, Humalis calcule lui-même, en mémoire, avec les mêmes résultats (sauf Parquet, qui demande DuckDB)."
+        code humalis :
+            programme :
+                variable ventes = lire tableau "ventes.csv"
+                afficher nombre de ventes
+                variable nord = ventes dont region est "Nord" et quantite est superieur a 1
+                afficher trier nord par produit puis par prix decroissant
+                variable lignes = ventes avec colonne total = quantite * prix
+                afficher colonnes produit et total de lignes
+                afficher moyenne de ventes.prix
+                afficher nombre de manquants de ventes.remise
+                ecrire lignes dans le fichier "lignes.csv"
+        code texte :
+            jour;region;produit;quantite;prix;remise
+            2026-03-02;Nord;Bougie;2;12,5;0,1
+            2026-03-02;Sud;Écharpe;1;30;
+            2026-04-11;Nord;Abricot;3;4,2;0
+        liste :
+            texte "Le compilateur lit les colonnes du fichier et leur type (texte, nombre, nombre entier, booléen, date) : `ventes.regoin` est refusé, avec les colonnes du tableau. Avec « ; », `12,5` est un nombre (le tableur en français). `avec separateur ";"`, `et virgule decimale` et `sans entete` le précisent."
+            texte "Quand le fichier n'est pas là à la compilation, un type donne les colonnes : `variable ventes (tableau de vente) = lire tableau chemin`."
+            texte "`colonnes a et b de t` garde des colonnes, `t sans la colonne c` en retire, `t avec colonne x = …` en calcule, `t avec la colonne x a la place de y` en renomme ; `colonnes de t` donne leurs noms et leurs types."
+            texte "Une case vide est un manque : `t sans manquants` (ou `sans manquants de c`) retire les lignes qui en ont, `t en remplissant les manquants de c par 0` les remplace, et les calculs les ignorent."
+            texte "`ecrire t dans le fichier "…"` écrit un CSV (« ; » et virgule décimale), un JSON, un JSON par lignes (`.jsonl`) ou, avec DuckDB, un Parquet ; `afficher t` montre les 20 premières lignes."
+        texte "Un résumé regroupe les lignes, comme le résumé du serveur. `compter t par c` compte les lignes de chaque valeur, et `statistiques de t` résume chaque colonne de nombres :"
+        code humalis :
+            programme :
+                variable ventes = lire tableau "ventes.csv"
+                variable bilan = resume de ventes :
+                    calcul chiffre = somme de quantite * prix
+                    calcul combien = nombre de ventes
+                    calcul prix_median = mediane de prix
+                    regroupe par region et debut de mois de jour
+                afficher bilan
+                variable total = resume de ventes :
+                    calcul chiffre = somme de quantite * prix
+                afficher total.chiffre
+                afficher compter ventes par region
+                afficher statistiques de ventes
+                afficher tableau croise de ventes par region et produit avec somme de quantite
+        liste :
+            texte "Dans un résumé, `somme de`, `moyenne de`, `minimum de`, `maximum de`, `mediane de` et `ecart type de` (celui de la population) prennent tout le reste de la ligne : `somme de quantite * prix`. Pour mêler deux calculs, des parenthèses : `(somme de remise) / (nombre de ventes)`."
+            texte "Les groupes viennent dans l'ordre de leur première apparition ; une somme sans valeur vaut 0."
+            texte "On regroupe par une colonne, ou par une partie de date : `annee de`, `mois de`, `debut de mois de`, `debut de semaine de`, `debut d'annee de`."
+            texte "`tableau croise de t par a et b avec …` : une ligne par valeur de `a`, une colonne par valeur de `b`. Ses colonnes viennent des données : il se montre, s'écrit ou se trace."
+        texte "Une colonne calculée peut lire les lignes voisines, dans l'ordre du tableau (après un tri) :"
+        code humalis :
+            programme :
+                variable ventes = lire tableau "ventes.csv"
+                variable suivi = (trier ventes par jour) avec colonne cumul = cumul de quantite et colonne rang = rang par prix decroissant
+                afficher suivi avec colonne hausse = prix - precedent de prix et colonne tendance = moyenne glissante de prix sur 2 lignes
+                afficher suivi avec colonne cumul_region = cumul de quantite dans chaque region
+        liste :
+            texte "`cumul de c` (la somme jusqu'à la ligne), `rang par c` (1 pour la plus petite valeur, ou la plus grande avec `decroissant` ; les égales ont le même rang), `precedent de c` et `suivant de c` (rien au bord), `moyenne glissante de c sur 7 lignes` (la ligne et les six d'avant, manques ignorés)."
+            texte "`dans chaque region` recommence le calcul à chaque groupe."
+        texte "Deux tableaux se joignent par une colonne commune :"
+        code humalis :
+            programme :
+                variable ventes = lire tableau "ventes.csv"
+                variable regions = lire tableau "regions.csv"
+                afficher joindre ventes et regions par region
+                afficher joindre ventes et regions par region en gardant toutes les lignes de ventes
+        code texte :
+            region;responsable
+            Nord;Équipe A
+            Est;Équipe B
+        liste :
+            texte "Sans précision, seules les lignes qui ont une correspondance restent ; `en gardant toutes les lignes de ventes` garde aussi les autres (leurs colonnes de `regions` sont vides), `en gardant toutes les lignes` garde celles des deux côtés."
+            texte "`en reliant ventes.region avec regions.code` relie deux colonnes de noms différents."
+            texte "Deux tableaux qui ont une autre colonne du même nom sont refusés : on renomme d'abord l'une d'elles."
+        texte "Une colonne `decimal` garde chaque chiffre, comme partout dans Humalis : les montants d'un fichier se lisent en décimaux exacts quand le type des lignes le dit (`prix : decimal`), et une colonne `DECIMAL` d'un Parquet (l'export d'une base de données) l'est d'elle-même."
+        code humalis :
+            type vente :
+                region : texte
+                quantite : nombre entier
+                prix : decimal
+
+            programme :
+                variable ventes (tableau de vente) = lire tableau "ventes.csv"
+                variable lignes = ventes avec colonne total = (en decimal de quantite) * prix et colonne moitie = prix / 2
+                variable bilan = resume de ventes :
+                    calcul chiffre = somme de prix
+                    calcul prix_moyen = moyenne de prix
+                    regroupe par region
+                afficher bilan
+                afficher somme de lignes.total
+        liste :
+            texte "`+`, `-`, `*`, `somme de`, `minimum de`, `maximum de`, `cumul de` et les comparaisons sont exacts ; `/`, `moyenne de` et `moyenne glissante de` suivent la règle des décimaux : le quotient exact, arrondi à 20 décimales."
+            texte "Un décimal ne se mélange pas à un nombre : `en decimal de quantite` convertit un nombre entier, `en nombre de prix` un décimal. `mediane de` et `ecart type de` calculent sur des nombres : on convertit d'abord."
+            texte "Un décimal s'écrit en texte dans un JSON (`"12.5"`), avec la virgule dans un CSV (`12,5`)."
+            texte "Avec DuckDB, un décimal garde au plus 38 chiffres, dont 18 avant la virgule après une division."
+        texte "Ce que les phrases ne disent pas encore s'écrit en SQL de DuckDB, sous `requete sql :` : les tableaux du programme y sont visibles par leur nom, et `{seuil}` devient un paramètre, jamais collé dans le texte. Le compilateur ne lit pas le SQL : un type donne les colonnes du résultat."
+        code humalis :
+            type bilan :
+                region : texte
+                chiffre : nombre
+
+            programme :
+                variable ventes = lire tableau "ventes.csv"
+                variable seuil = 5
+                variable gros (tableau de bilan) = requete sql :
+                    SELECT region, sum(quantite * prix) AS chiffre
+                    FROM ventes
+                    WHERE prix > {seuil}
+                    GROUP BY region
+                    ORDER BY chiffre DESC
+                afficher gros
+        texte "Une seule requête de lecture (`SELECT`, `WITH` ou `FROM`) : ni `INSTALL`, ni `ATTACH`, ni deux requêtes. Une valeur entre apostrophes (`'{ville}'`) est refusée, puisqu'elle serait collée dans le texte. Le SQL demande DuckDB."
+        texte "Les textes se trient dans l'ordre français, et un tri à égalité garde l'ordre d'avant. Les tableaux se lisent pour l'instant dans un programme : `--cible programme` et `humalis lancer` (DuckDB s'il est installé, sinon le calcul en mémoire ; `HUMALIS_DONNEES=repli` force ce dernier), et `--cible programme --natif`, lié à la bibliothèque C de DuckDB (`make DUCKDB_C=/dossier/de/duckdb`). Les autres cibles les refusent, avec leur ligne. `HUMALIS_DONNEES_TRACE=1` montre chaque requête envoyée à DuckDB, et sa durée."
     ligne avec style "doc-suite" :
         lien "← 23. Utiliser une API qui existe déjà" en anglais "← 23. Using an existing API" vers "documentation_23"
         lien "25. Choisir et envoyer un fichier →" en anglais "25. Choosing and uploading a file →" vers "documentation_25"

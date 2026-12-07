@@ -3546,6 +3546,104 @@ why.
 
 Floating-point matrix results (product, dot product, determinant, and inverse) are rounded to 12 significant digits, identical across all targets; integer results stay exact.
 
+Each target uses the best permissive-license library on its platform (linked only when the program uses matrices): Accelerate on Apple and macOS C, OpenBLAS on Linux C (with a pure-C fallback), EJML on Android, Math.NET Numerics on Windows, and flat `Float64Array` buffers (with an on-demand WebAssembly hook) on the web and Node.
+
+### Linear algebra: systems, eigenvalues and decompositions
+
+| Phrase | Gives |
+|---|---|
+| `resoudre systeme m et b` | the solution `x` to `m·x = b` (`b` is a list of numbers or a matrix) |
+| `valeurs propres de m` | list of `{ reelle, imaginaire }` records sorted by descending magnitude |
+| `vecteurs propres de m` | `{ valeurs, vecteurs }` record (unit columns with fixed sign convention) |
+| `decomposition lu de m` | `{ l, u, p }` record with `p·m = l·u` |
+| `decomposition qr de m` | `{ q, r }` record with `m = q·r` |
+| `decomposition cholesky de m` | lower-triangular matrix `l` (`m = l·lᵀ`, symmetric positive definite) |
+| `decomposition svd de m` | `{ u, valeurs, vt }` record with `m = u·Σ·vt` |
+
+```humalis
+programme :
+    variable m = matrice [[3, 2], [1, 4]]
+    variable x = resoudre systeme m et [7, 9]
+    variable sym = matrice [[4, 1], [1, 3]]
+    variable vp = valeurs propres de sym
+    variable propre = vecteurs propres de sym
+    variable lu = decomposition lu de m
+    variable qr = decomposition qr de sym
+    variable chol = decomposition cholesky de sym
+    variable svd = decomposition svd de matrice [[3, 2, 2], [2, 3, -2]]
+    afficher "{joindre x avec ", "} ; {element 1, 1 de chol} ; {joindre svd.valeurs avec ", "}"
+```
+
+Numerical errors are clear and consistent across targets (non-square matrix, singular system, non-positive-definite matrix…). See the [linear algebra example](../exemples/calcul/algebre-lineaire.humalis).
+
+### Fourier transform
+
+| Phrase | Gives |
+|---|---|
+| `spectre de signal` | list of real spectrum amplitudes (any length `n ≥ 1`) |
+| `transformee de fourier de signal` | list of `{ reelle, imaginaire, amplitude, phase }` records |
+| `transformee inverse de fourier de tf` | list of numbers (reconstructed signal) |
+
+```humalis
+programme :
+    variable signal = [1, 0, -1, 0, 1, 0, -1, 0]
+    variable amp = spectre de signal
+    variable tf = transformee de fourier de signal
+    variable retour = transformee inverse de fourier de tf
+    afficher "Amplitude : {element 3 de amp} ; retour : {joindre retour avec ", "}"
+```
+
+The transform runs in `O(n log n)` for all sizes (powers of two and arbitrary lengths; `vDSP` from Accelerate on Apple), matching to 12 significant digits on every target. See the [spectral analysis example](../exemples/calcul/analyse-spectrale.humalis).
+
+### Ordinary differential equations
+
+`resoudre equation differentielle f depuis y0 de t0 a t1 avec pas h` integrates `y'(t) = f(t, y)` with an adaptive Dormand-Prince RK45 solver and returns a list of `{ t, y }` records sampled every `h`. Adding `methode raide` switches to an L-stable implicit SDIRK3(2) solver for stiff systems (chemical kinetics, circuits, stiff mechanics). `f` can be a named function or an anonymous function `(t et y donne …)`.
+
+```humalis
+fonction ressort avec t (nombre) et y (liste de nombres) rend liste de nombres :
+    rendre [element 2 de y, -4 * element 1 de y - 0,5 * element 2 de y]
+
+programme :
+    variable traj = resoudre equation differentielle ressort depuis [1, 0] de 0 a 2 avec pas 1
+    variable raide = resoudre equation differentielle (t et y donne [-100 * element 1 de y]) depuis [1] de 0 a 1 avec pas 0,5 methode raide
+    variable fin = element (nombre de traj) de traj
+    variable fin_raide = element (nombre de raide) de raide
+    afficher "t={fin.t} : {element 1 de fin.y} ; raide : {element 1 de fin_raide.y}"
+```
+
+See the [damped spring and Robertson example](../exemples/calcul/simulation-ressort.humalis).
+
+### Advanced statistics
+
+| Phrase | Gives |
+|---|---|
+| `variance de l` | population variance (`ddof = 0`), matching `ecart type de l` |
+| `ecart type echantillon de l` | sample standard deviation (`ddof = 1`, `n ≥ 2`) |
+| `quantile q de l` | quantile of order `q` between `0` and `1` (linear interpolation) |
+| `covariance de xs et ys` | sample covariance (`ddof = 1`) |
+| `correlation de xs et ys` | Pearson linear correlation coefficient (`-1` to `1`) |
+| `regression lineaire de xs et ys` | `{ pente, ordonnee, r2 }` record (ordinary least squares) |
+| `test de student de gr1 et gr2` | `{ t, p }` record (two-sided Welch two-sample t-test) |
+
+Units of measurement propagate automatically: `ecart type echantillon de` and `quantile` keep the list unit, `variance de` squares it, `covariance` and `regression lineaire` (`.pente` and `.ordonnee`) carry the matching compound units, while `correlation`, `.r2`, `.t` and `.p` are dimensionless.
+
+```humalis
+programme :
+    variable mesures = [1,2 metres, 1,5 metres, 1,8 metres, 2,1 metres]
+    variable v = variance de mesures
+    variable s = ecart type echantillon de mesures
+    variable med = quantile 0,5 de mesures
+    variable xs = [1, 2, 3, 4]
+    variable ys = [2,1, 3,9, 6,2, 8,0]
+    variable cov = covariance de xs et ys
+    variable corr = correlation de xs et ys
+    variable reg = regression lineaire de xs et ys
+    variable test = test de student de [10, 11, 10,5] et [14, 15, 14,5]
+    afficher "{v} ; {s} ; {med} ; cov={cov} ; r={corr} ; pente={reg.pente} ; p={test.p}"
+```
+
+See the [statistical analysis example](../exemples/calcul/analyse-statistique.humalis).
+
 ### Computing on the graphics card
 
 The graphics card does thousands of calculations at once. `sur la carte graphique`

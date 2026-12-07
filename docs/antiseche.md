@@ -1536,6 +1536,66 @@ node mots/programme.mjs texte.txt
 humalis lancer mots.humalis -- texte.txt
 ```
 
+## Le calcul scientifique | Scientific computing | calcul-scientifique
+
+### Résoudre un système linéaire et trouver les valeurs propres | Solve a linear system and find eigenvalues
+```humalis complet
+programme :
+    variable m = matrice [[3, 2], [1, 4]]
+    variable x = resoudre systeme m et [7, 9]
+    variable sym = matrice [[4, 1], [1, 3]]
+    variable vp = valeurs propres de sym
+    variable propre = vecteurs propres de sym
+    afficher "{joindre x avec ", "}"
+```
+
+### Décomposer une matrice (LU, QR, Cholesky, SVD) | Factor a matrix (LU, QR, Cholesky, SVD)
+```humalis complet
+programme :
+    variable m = matrice [[4, 1], [1, 3]]
+    variable lu = decomposition lu de m
+    variable qr = decomposition qr de m
+    variable chol = decomposition cholesky de m
+    variable svd = decomposition svd de m
+    afficher "{element 1, 1 de chol} ; {joindre svd.valeurs avec ", "}"
+```
+
+### Calculer un spectre et une transformée de Fourier | Compute a spectrum and a Fourier transform
+```humalis complet
+programme :
+    variable signal = [1, 0, -1, 0, 1, 0, -1, 0]
+    variable amp = spectre de signal
+    variable tf = transformee de fourier de signal
+    variable retour = transformee inverse de fourier de tf
+    afficher "{element 3 de amp} ; {joindre retour avec ", "}"
+```
+
+### Résoudre une équation différentielle (standard ou raide) | Solve an ordinary differential equation (standard or stiff)
+```humalis complet
+fonction ressort avec t (nombre) et y (liste de nombres) rend liste de nombres :
+    rendre [element 2 de y, -4 * element 1 de y - 0,5 * element 2 de y]
+
+programme :
+    variable traj = resoudre equation differentielle ressort depuis [1, 0] de 0 a 2 avec pas 1
+    variable raide = resoudre equation differentielle (t et y donne [-100 * element 1 de y]) depuis [1] de 0 a 1 avec pas 0,5 methode raide
+    afficher "{nombre de traj}, {nombre de raide}"
+```
+
+### Statistiques avancées : variance, quantiles, corrélation, régression et test de Student | Advanced statistics: variance, quantiles, correlation, regression and Student's t-test
+```humalis complet
+programme :
+    variable xs = [1, 2, 3, 4]
+    variable ys = [2,1, 3,9, 6,2, 8,0]
+    variable v = variance de xs
+    variable s = ecart type echantillon de xs
+    variable q = quantile 0,5 de xs
+    variable cov = covariance de xs et ys
+    variable corr = correlation de xs et ys
+    variable reg = regression lineaire de xs et ys
+    variable test = test de student de [10, 11, 10,5] et [14, 15, 14,5]
+    afficher "{v}, {s}, {q}, {cov}, {corr}, {reg.pente}, {test.p}"
+```
+
 ## Les pièges | Common traps | pieges
 
 ### Une comparaison a besoin de `est` | A comparison needs `est`

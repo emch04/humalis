@@ -1,0 +1,27 @@
+# Statistiques avancées et unités de mesure : variance, écart-type, quantiles, corrélation, régression et test de Student.
+#   humalis lancer exemples/calcul/analyse-statistique.humalis
+#   humalis compile exemples/calcul/analyse-statistique.humalis --cible programme --natif --sortie stats
+
+programme :
+    # Mesures de longueur (en mètres) et de masse (en kilogrammes)
+    variable longueurs = [1,2 metres, 1,5 metres, 1,8 metres, 2,1 metres, 2,4 metres]
+    variable v = variance de longueurs
+    variable s = ecart type echantillon de longueurs
+    variable q75 = quantile 0,75 de longueurs
+    afficher "Variance : {v} ; écart-type échantillon : {s} ; troisième quartile : {q75}"
+
+    # Relation entre heures d'étude et notes
+    variable heures = [1, 2, 3, 4, 5, 6]
+    variable notes = [8,5, 10,2, 12,1, 14,0, 15,8, 17,9]
+    variable cov = covariance de heures et notes
+    variable corr = correlation de heures et notes
+    afficher "Covariance : {cov} ; Corrélation : {corr}"
+
+    variable reg = regression lineaire de heures et notes
+    afficher "Régression linéaire : pente = {reg.pente}, ordonnée = {reg.ordonnee}, R² = {reg.r2}"
+
+    # Comparaison de deux groupes par le test de Student (Welch)
+    variable temoin = [10,2, 9,8, 10,5, 10,1, 9,9, 10,4]
+    variable traite = [12,8, 13,1, 12,5, 13,4, 12,9, 13,0]
+    variable test = test de student de temoin et traite
+    afficher "Test de Student : t = {test.t}, p = {test.p}"
