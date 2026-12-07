@@ -31,13 +31,13 @@ export const STATISTIQUES_JS = String.raw`
       1.5056327351493116e-7,
     ];
     if (z < 0.5) {
-      return Math.log(Math.PI / Math.sin(Math.PI * z)) - lgammaStatHumalis(1 - z);
+      return logarithmeExactHumalis(Math.PI / sinusExactHumalis(Math.PI * z)) - lgammaStatHumalis(1 - z);
     }
     const zz = z - 1;
     let x = p[0];
     for (let i = 1; i < p.length; i++) x += p[i] / (zz + i);
     const t = zz + 7.5;
-    return 0.5 * Math.log(2 * Math.PI) + (zz + 0.5) * Math.log(t) - t + Math.log(x);
+    return 0.5 * logarithmeExactHumalis(2 * Math.PI) + (zz + 0.5) * logarithmeExactHumalis(t) - t + logarithmeExactHumalis(x);
   }
 
   function betacfStatHumalis(a, b, x) {
@@ -76,9 +76,9 @@ export const STATISTIQUES_JS = String.raw`
   function betaIncStatHumalis(a, b, x) {
     if (x <= 0) return 0;
     if (x >= 1) return 1;
-    const bt = Math.exp(
+    const bt = exponentielleExacteHumalis(
       lgammaStatHumalis(a + b) - lgammaStatHumalis(a) - lgammaStatHumalis(b) +
-      a * Math.log(x) + b * Math.log(1 - x),
+      a * logarithmeExactHumalis(x) + b * logarithmeExactHumalis(1 - x),
     );
     if (x < (a + 1) / (a + b + 2)) {
       return (bt * betacfStatHumalis(a, b, x)) / a;

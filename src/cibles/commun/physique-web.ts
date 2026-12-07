@@ -25,6 +25,7 @@ export const VERSION_JOLT_JS = '1.1.2';
 
 const PHYSIQUE_JS_SOURCE = String.raw`// Produit par Humalis : la physique des scènes 3d (Jolt, par JoltPhysics.js en WebAssembly).
 import { signalerErreur } from './moteur.js';
+import { sinusExactHumalis, cosinusExactHumalis, atan2ExactHumalis } from './outils.js';
 import { definirContacts } from './jeux.js';
 import { noterTempsPhysique, definirCorpsActifsMesures } from './mesures.js'; // @mesures
 
@@ -50,7 +51,7 @@ function charger() {
 
 /** Une rotation en degrés, appliquée en y, puis x, puis z : un quaternion (le même que le dessin). */
 function quaternionDe(rx, ry, rz) {
-  const q = (axe, a) => { const s = Math.sin((a * RAD) / 2); return [axe[0] * s, axe[1] * s, axe[2] * s, Math.cos((a * RAD) / 2)]; };
+  const q = (axe, a) => { const s = sinusExactHumalis((a * RAD) / 2); return [axe[0] * s, axe[1] * s, axe[2] * s, cosinusExactHumalis((a * RAD) / 2)]; };
   const m = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
   return m(m(q([0, 1, 0], ry), q([1, 0, 0], rx)), q([0, 0, 1], rz));
 }
@@ -61,7 +62,7 @@ function tourner(q, v) {
   return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
 }
 /** Le cap (en degrés) : l'angle de l'avant (+z) autour de y, 0 vers +z, 90 vers +x. */
-const cap = (q) => { const a = tourner(q, [0, 0, 1]); return Math.atan2(a[0], a[2]) / RAD; };
+const cap = (q) => { const a = tourner(q, [0, 0, 1]); return atan2ExactHumalis(a[0], a[2]) / RAD; };
 const memePlace = (c, f) => c.dernier[0] === nombre(f.x) && c.dernier[1] === nombre(f.y) && c.dernier[2] === nombre(f.z);
 
 /** Ce qui distingue deux corps d'une même ligne : changer sa taille, sa masse ou sa matière en crée un autre. */

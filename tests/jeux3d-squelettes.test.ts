@@ -4,6 +4,7 @@
 // - `modele "voyageur.glb" a … avec animation "saluer" sans boucle et vitesse 1,2`
 // Inclut aussi les contrôles de validité du code produit des 4 plateformes (leçon de l'étape 5A).
 import { describe, it, expect } from 'vitest';
+import { sinus, cosinus, tangente, arcCosinus, arcTangente2, puissance } from '../src/cibles/commun/maths-exactes.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { programme, erreurs } from './analyse/aide.js';
 import { compiler } from '../src/compilateur.js';
@@ -405,8 +406,9 @@ describe('jeux, étape 5B — calculs numériques : mélange de poses, fondu, sa
     const sourceMoteur = JEUX3D_JS.replace(/^import .*$/gm, '').replace(/^export /gm, '');
     const interne = new Function(
       'effet', 'nettoyer', 'signalerErreur', 'tic', 'definirEcouteur',
+      'sinusExactHumalis', 'cosinusExactHumalis', 'tangenteExactHumalis', 'arcCosinusExactHumalis', 'atan2ExactHumalis', 'puissanceExacteHumalis',
       `${sourceMoteur}; return { lireHmod, echantillonnerPose, melangerPoses, matricesMondes, matricesOs, evaluerModele };`,
-    )(() => {}, () => {}, (err: Error) => { throw err; }, { v: 0 }, () => {});
+    )(() => {}, () => {}, (err: Error) => { throw err; }, { v: 0 }, () => {}, sinus, cosinus, tangente, arcCosinus, arcTangente2, puissance);
 
     const hmod = convertirModele('voyageur.glb', () => fabriquerGlbSquelette(2)).octets;
     const modele = interne.lireHmod(hmod.buffer.slice(hmod.byteOffset, hmod.byteOffset + hmod.byteLength), 'voyageur.hmod');

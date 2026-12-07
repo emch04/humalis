@@ -8,6 +8,7 @@
 // quatre langages, code produit sur le web (PannerNode, ConvolverNode, BiquadFilter, auditeur), Apple et Android
 // (miniaudio, couche C, liaison), Windows, et l'exemple exemples/jeux/son.
 import { describe, it, expect } from 'vitest';
+import { sinus, cosinus, puissance } from '../src/cibles/commun/maths-exactes.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { programme, erreurs } from './analyse/aide.js';
 import { compiler } from '../src/compilateur.js';
@@ -255,8 +256,8 @@ describe('Étape 5G — le son 3D (phrases 51 et 52)', () => {
       const corps = JEUX_JS.replace(/^import .*$/gm, '').replace(/^export /gm, '') + '\nreturn { sonsScene3d };';
       const signal = (v: unknown) => ({ value: v });
       const rien = () => {};
-      const { sonsScene3d } = new Function('window', 'document', 'fetch', 'navigator', 'signal', 'effet', 'nettoyer', 'sansSuivi', 'signalerErreur', 'imageDuSite', 'CARTES', corps)(
-        fenetre, documentFaux, fetchFaux, {}, signal, rien, rien, (f: () => unknown) => f(), rien, rien, {});
+      const { sonsScene3d } = new Function('window', 'document', 'fetch', 'navigator', 'signal', 'effet', 'nettoyer', 'sansSuivi', 'signalerErreur', 'imageDuSite', 'CARTES', 'sinusExactHumalis', 'cosinusExactHumalis', 'puissanceExacteHumalis', corps)(
+        fenetre, documentFaux, fetchFaux, {}, signal, rien, rien, (f: () => unknown) => f(), rien, rien, {}, sinus, cosinus, puissance);
       const etat = { oeil: [0, 1.7, 6], cible: [0, 1.7, 5], acoustique: { ambiance: 'foret' }, sources: [{ cle: 'k|riviere.wav#0', adresse: 'riviere.wav', x: 12, y: 0, z: -20, portee: 40, volume: 0.7 }] };
       sonsScene3d('clairiere', etat);
       expect(contextes).toHaveLength(0); // rien avant le geste

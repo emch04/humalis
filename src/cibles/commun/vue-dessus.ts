@@ -11,10 +11,12 @@
  * niveau de détail le plus grossier des terrains.
  */
 
+import { tangente } from './maths-exactes.js';
+
 /** Le champ de vision de la vue de dessus, en degrés. */
 export const CHAMP_VUE_DESSUS = 60;
 /** tan(30°) : la demi-largeur vue à 1 mètre de hauteur. */
-export const TAN_DEMI_CHAMP_VUE_DESSUS = Math.tan((CHAMP_VUE_DESSUS / 2) * (Math.PI / 180));
+export const TAN_DEMI_CHAMP_VUE_DESSUS = tangente((CHAMP_VUE_DESSUS / 2) * (Math.PI / 180));
 /** La hauteur par défaut ne descend pas sous 30 mètres. */
 export const HAUTEUR_VUE_DESSUS_MIN = 30;
 /** 10 % de marge autour des formes posées. */

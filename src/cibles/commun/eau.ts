@@ -297,10 +297,12 @@ export function versVentEau(source: string, langue: 'glsl' | 'msl' | 'hlsl', par
   return s;
 }
 
+import { sinus, cosinus, arcTangente2 } from './maths-exactes.js';
+
 /** Le cos et le sin qui tournent la vague principale (0,8 ; 0,6) dans le sens du vent (x, z). */
 export function angleVentEau(x: number, z: number): [number, number] {
-  const a = Math.atan2(z, x) - Math.atan2(0.6, 0.8);
-  return [Math.cos(a), Math.sin(a)];
+  const a = arcTangente2(z, x) - arcTangente2(0.6, 0.8);
+  return [cosinus(a), sinus(a)];
 }
 
 export const GLSL_EAU_SOMMETS_VENT = versVentEau(GLSL_EAU_SOMMETS, 'glsl', 'sommets');

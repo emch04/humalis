@@ -7,7 +7,7 @@ import { NOTER_NAVIGATEUR_JS } from '../commun/noter.js';
 import { JOURNAL_NAVIGATEUR_JS } from '../commun/journal.js';
 import { gestesJs } from '../commun/gestes-web.js';
 import { MESSAGES_JS, LISTES_JS, STOCKAGE_JS, PRESSE_PAPIER_JS, QUESTIONS_JS } from '../statique/projet.js';
-import { GENERALISTE_JS, NOMS_GENERALISTE } from '../web/generaliste.js';
+import { GENERALISTE_JS, NOMS_GENERALISTE, NOMS_MATHS_EXACTES } from '../web/generaliste.js';
 import { elementsJs, exportsElements, type UsageElements } from '../statique/elements-js.js';
 import { FORMAT_JS, FORMAT_JS_LANGUES, TAILLE_JS, DATES_JS, FORMES_TEXTE_JS, NOMS_FORMES_TEXTE } from '../format.js';
 import { CLE_LANGUE } from '../web/langue.js';
@@ -42,7 +42,7 @@ export function outilsJs(b: BesoinsOutils): string {
   const { usage, langues, theme, parAdresse } = b;
   const exportes = [
     'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
-    'retirerPremier', ...NOMS_GENERALISTE, 'estDecimalHumalis', 'decimalHumalis', 'bornerQuotientDecimalHumalis', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
+    'retirerPremier', ...NOMS_GENERALISTE, ...NOMS_MATHS_EXACTES, 'estDecimalHumalis', 'decimalHumalis', 'bornerQuotientDecimalHumalis', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
     'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', 'imageDuSite',
     ...exportsElements(usage),
     ...(usage.carrousel ? ['activerCarrousel'] : []),

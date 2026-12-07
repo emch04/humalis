@@ -1,6 +1,7 @@
 // Le niveau 2 des jeux (plan 2026-12-01-jeux-niveaux-2-3, phrases 11 à 18) : la caméra, les tuiles de Tiled,
 // l'animation, les particules, « deplacer … sans traverser », « rebondir », les doigts et la vibration.
 import { describe, it, expect } from 'vitest';
+import { sinus, cosinus, puissance } from '../src/cibles/commun/maths-exactes.js';
 import { programme, erreurs, avertissements } from './analyse/aide.js';
 import { compiler } from '../src/compilateur.js';
 import { analyser } from '../src/lexer/lexer.js';
@@ -204,7 +205,7 @@ describe('jeux, niveau 2 — les cartes de Tiled', () => {
 /** Les fonctions internes de humalis/jeux.js, avec ces cartes. */
 function module(cartes: Record<string, unknown> = {}) {
   const source = JEUX_JS.replace(/^import .*$/gm, '').replace(/^export /gm, '');
-  return new Function('signal', 'effet', 'nettoyer', 'sansSuivi', 'signalerErreur', 'imageDuSite', 'CARTES', `${source}; return { jeuDeplacer, jeuRebondir, cameraDe, hasardScene, avancerScene };`)(
+  return new Function('signal', 'effet', 'nettoyer', 'sansSuivi', 'signalerErreur', 'imageDuSite', 'CARTES', 'sinusExactHumalis', 'cosinusExactHumalis', 'puissanceExacteHumalis', `${source}; return { jeuDeplacer, jeuRebondir, cameraDe, hasardScene, avancerScene };`)(
     () => ({ v: 0 }),
     () => {},
     () => {},
@@ -212,6 +213,9 @@ function module(cartes: Record<string, unknown> = {}) {
     () => {},
     (x: unknown) => x,
     cartes,
+    sinus,
+    cosinus,
+    puissance,
   );
 }
 

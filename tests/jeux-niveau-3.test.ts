@@ -2,6 +2,7 @@
 // représentation, les modèles glTF convertis, le moteur web (WebGL 2), Metal pour Apple, OpenGL ES pour Android et
 // Direct3D 11 (par Vortice) pour Windows.
 import { describe, it, expect } from 'vitest';
+import { sinus, cosinus, tangente, arcCosinus, arcTangente2, puissance } from '../src/cibles/commun/maths-exactes.js';
 import { readFileSync } from 'node:fs';
 import { programme, erreurs } from './analyse/aide.js';
 import { compiler } from '../src/compilateur.js';
@@ -100,7 +101,7 @@ describe('jeux, niveau 3 — les modèles glTF', () => {
 /** Les fonctions internes de humalis/jeux3d.js. */
 function module3d() {
   const source = JEUX3D_JS.replace(/^import .*$/gm, '').replace(/^export /gm, '');
-  return new Function('effet', 'nettoyer', 'signalerErreur', 'tic', 'definirEcouteur', `${source}; return { lireHmod, posesDe, peau, cameraDe, quaternionDe, touche, jeuTournerCamera };`)(
+  return new Function('effet', 'nettoyer', 'signalerErreur', 'tic', 'definirEcouteur', 'sinusExactHumalis', 'cosinusExactHumalis', 'tangenteExactHumalis', 'arcCosinusExactHumalis', 'atan2ExactHumalis', 'puissanceExacteHumalis', `${source}; return { lireHmod, posesDe, peau, cameraDe, quaternionDe, touche, jeuTournerCamera };`)(
     () => {},
     () => {},
     (e: Error) => {
@@ -108,6 +109,12 @@ function module3d() {
     },
     { v: 0 },
     () => {},
+    sinus,
+    cosinus,
+    tangente,
+    arcCosinus,
+    arcTangente2,
+    puissance,
   );
 }
 

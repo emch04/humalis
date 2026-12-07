@@ -83,6 +83,8 @@ export function sphereDansFrustum(plans: readonly PlanFrustum[], cx: number, cy:
   return true;
 }
 
+import { sinus, cosinus } from './maths-exactes.js';
+
 /** Écrit la matrice monde 4×4 par colonnes d'une instance dans `cible` à partir de `offset`. */
 export function ecrireMatriceInstance(
   cible: Float32Array,
@@ -95,9 +97,9 @@ export function ecrireMatriceInstance(
   rzDeg: number,
   echelle: number,
 ): void {
-  const sx = Math.sin((rxDeg * RAD) * 0.5), cx = Math.cos((rxDeg * RAD) * 0.5);
-  const sy = Math.sin((ryDeg * RAD) * 0.5), cy = Math.cos((ryDeg * RAD) * 0.5);
-  const sz = Math.sin((rzDeg * RAD) * 0.5), cz = Math.cos((rzDeg * RAD) * 0.5);
+  const sx = sinus((rxDeg * RAD) * 0.5), cx = cosinus((rxDeg * RAD) * 0.5);
+  const sy = sinus((ryDeg * RAD) * 0.5), cy = cosinus((ryDeg * RAD) * 0.5);
+  const sz = sinus((rzDeg * RAD) * 0.5), cz = cosinus((rzDeg * RAD) * 0.5);
   // Quaternion ordre Y puis X puis Z (identique à quaternionDe dans jeux3d-web.ts).
   const yx_x = cy * sx, yx_y = sy * cx, yx_z = -sy * sx, yx_w = cy * cx;
   const qx = yx_w * 0 + yx_x * cz + yx_y * sz - yx_z * 0;

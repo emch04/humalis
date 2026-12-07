@@ -11,6 +11,7 @@
 // refus, conversion binaire HSCN et extraction des médias), code produit sur les 4 cibles avec
 // garde-fous de littéraux, et compilation 4 cibles de exemples/jeux/monde/.
 import { describe, it, expect } from 'vitest';
+import { sinus, cosinus, tangente, arcCosinus, arcTangente2, puissance } from '../src/cibles/commun/maths-exactes.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { programme } from './analyse/aide.js';
@@ -601,11 +602,12 @@ describe('Jeux 3D — 5E : code produit sur les 4 cibles et garde-fous de litté
       .replace(/^import .*$/gm, '')
       .replace(/^export /gm, '')
       + '\nreturn { moteur3d, tamponDe };';
-    const fabrique = new Function('signal', 'signalerErreur', 'definirEcouteur', corpsJs);
+    const fabrique = new Function('signal', 'signalerErreur', 'definirEcouteur', 'sinusExactHumalis', 'cosinusExactHumalis', 'tangenteExactHumalis', 'arcCosinusExactHumalis', 'atan2ExactHumalis', 'puissanceExacteHumalis', corpsJs);
     const { moteur3d, tamponDe } = fabrique(
       (v: unknown) => ({ v }),
       () => {},
       () => {},
+      sinus, cosinus, tangente, arcCosinus, arcTangente2, puissance,
     );
     let bufsActifs = 0, vaosActifs = 0, texsActives = 0;
     let idSeq = 1;

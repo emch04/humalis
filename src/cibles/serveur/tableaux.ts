@@ -14,6 +14,7 @@
 import { MACROS_SQL } from '../commun/tableaux-sql.js';
 import { TABLEAUX_JS } from '../commun/tableaux-js.js';
 import { DECIMAUX_OCTETS_JS } from '../web/decimaux-octets.js';
+import { MATHS_EXACTES_JS } from '../commun/maths-exactes-js.js';
 
 /** Ce que le code produit du serveur importe de tableaux.mjs. */
 export const NOMS_TABLEAUX_SERVEUR = ['attendreTableauHumalis', 'tableauHumalis', 'agregerHumalis', 'calculLigneHumalis', 'compareLigneHumalis', 'decalerLigneHumalis', 'fonctionLigneHumalis', 'decimalHumalis', 'estDecimalHumalis'];
@@ -198,6 +199,7 @@ export function tableauxServeurMjs(): string {
 import { readFileSync, appendFileSync, existsSync, statSync, realpathSync, openSync, readSync, closeSync } from 'node:fs';
 import { resolve as resolveTableauxHumalis, isAbsolute, sep as sepTableauxHumalis } from 'node:path';
 import { AsyncLocalStorage as AsyncLocalStorageTableauxHumalis } from 'node:async_hooks';
+${MATHS_EXACTES_JS}
 ${DECIMAUX_OCTETS_JS}
 ${TABLEAUX_JS}
 ${PRIMITIVES}`;

@@ -35,6 +35,7 @@ const chaine = (t: string) => JSON.stringify(t);
 
 const JEUX3D_JS_SOURCE = String.raw`// Produit par Humalis : la 3D (modèles glTF convertis, formes, terrains, lumières, caméra), dessinée avec WebGL 2.
 import { effet, nettoyer, signal, signalerErreur } from './moteur.js';
+import { sinusExactHumalis, cosinusExactHumalis, tangenteExactHumalis, arcCosinusExactHumalis, atan2ExactHumalis, puissanceExacteHumalis } from './outils.js';
 import { tic, definirEcouteur, sonsScene3d, caseVueDessus } from './jeux.js';
 import { DESSINS } from './dessins3d.js';
 import { enregistrerImageMesures, enregistrerActifsMesures, attacherBandeauMesures } from './mesures.js'; // @mesures
@@ -299,12 +300,12 @@ function depuisTRS(t, q, s) {
 }
 /** Une rotation en degrés, appliquée en y, puis x, puis z : un quaternion. */
 function quaternionDe(rx, ry, rz) {
-  const q = (axe, a) => { const s = Math.sin((a * RAD) / 2); return [axe[0] * s, axe[1] * s, axe[2] * s, Math.cos((a * RAD) / 2)]; };
+  const q = (axe, a) => { const s = sinusExactHumalis((a * RAD) / 2); return [axe[0] * s, axe[1] * s, axe[2] * s, cosinusExactHumalis((a * RAD) / 2)]; };
   const m = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
   return m(m(q([0, 1, 0], ry), q([1, 0, 0], rx)), q([0, 0, 1], rz));
 }
 function perspective(champ, rapport, pres, loin) {
-  const f = 1 / Math.tan((champ * RAD) / 2);
+  const f = 1 / tangenteExactHumalis((champ * RAD) / 2);
   return [f / rapport, 0, 0, 0, 0, f, 0, 0, 0, 0, (loin + pres) / (pres - loin), -1, 0, 0, (2 * loin * pres) / (pres - loin), 0];
 }
 function ortho(gauche, droite, bas, haut, pres, loin) {
@@ -323,7 +324,7 @@ const mix3 = (u, v, t) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, u
 function etatCielPhysique(heure) {
   const h = ((nombre(heure, 12) % 24) + 24) % 24;
   const angle = ((h - 6) / 12) * Math.PI;
-  const versSoleil = unite([Math.cos(angle), Math.sin(angle), -0.35]);
+  const versSoleil = unite([cosinusExactHumalis(angle), sinusExactHumalis(angle), -0.35]);
   const dirLumiere = [-versSoleil[0], -versSoleil[1], -versSoleil[2]];
   const sh = versSoleil[1];
   const jour = clamp((sh + 0.05) / 0.35, 0, 1);
@@ -344,7 +345,7 @@ function matricesCascades(camera, rapport, dirSoleil, portee) {
   if (Math.hypot(...droite) < 1e-6) droite = [1, 0, 0];
   droite = unite(droite);
   const haut = croix(droite, avant);
-  const tanDemie = Math.tan((camera.champ * RAD) / 2);
+  const tanDemie = tangenteExactHumalis((camera.champ * RAD) / 2);
   const matrices = [];
   for (let k = 0; k < ${CASCADES_OMBRES}; k++) {
     const n = coupes[k], f = coupes[k + 1];
@@ -421,7 +422,7 @@ function lineaire(c, defaut) {
   let h = String(c).slice(1);
   if (h.length === 3) h = h.replace(/./g, (x) => x + x);
   const n = parseInt(h, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.pow(v / 255, 2.2));
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => puissanceExacteHumalis(v / 255, 2.2));
 }
 
 // ─── Les géométries : cube, sphère et plan, de taille 1, centrés ───
@@ -443,7 +444,7 @@ function geometrieSphere() {
   const L = 32, H = 16;
   for (let y = 0; y <= H; y++) for (let x = 0; x <= L; x++) {
     const t = (y / H) * Math.PI, f = (x / L) * Math.PI * 2;
-    const v = [Math.sin(t) * Math.cos(f), Math.cos(t), -Math.sin(t) * Math.sin(f)];
+    const v = [sinusExactHumalis(t) * cosinusExactHumalis(f), cosinusExactHumalis(t), -sinusExactHumalis(t) * sinusExactHumalis(f)];
     p.push(...v); n.push(...v); u.push(x / L, y / H);
   }
   for (let y = 0; y < H; y++) for (let x = 0; x < L; x++) { const a = y * (L + 1) + x, b = a + L + 1; i.push(a, b, a + 1, a + 1, b, b + 1); }
@@ -652,9 +653,9 @@ function slerpQuat(q1, q2, frac) {
   d = Math.min(1, d);
   let w1 = 1 - frac, w2 = frac;
   if (d < 0.9995) {
-    const o = Math.acos(d), so = Math.sin(o);
-    w1 = Math.sin((1 - frac) * o) / so;
-    w2 = Math.sin(frac * o) / so;
+    const o = arcCosinusExactHumalis(d), so = sinusExactHumalis(o);
+    w1 = sinusExactHumalis((1 - frac) * o) / so;
+    w2 = sinusExactHumalis(frac * o) / so;
   }
   const qx = q1[0] * w1 + b0 * w2, qy = q1[1] * w1 + b1 * w2, qz = q1[2] * w1 + b2 * w2, qw = q1[3] * w1 + b3 * w2;
   const len = Math.hypot(qx, qy, qz, qw) || 1;
@@ -1421,9 +1422,9 @@ function sphereDansFrustum(plans, cx, cy, cz, r) {
   return true;
 }
 function ecrireMatriceInstance(cible, off, x, y, z, rx, ry, rz, e) {
-  const sx = Math.sin((rx * RAD) * 0.5), cx = Math.cos((rx * RAD) * 0.5);
-  const sy = Math.sin((ry * RAD) * 0.5), cy = Math.cos((ry * RAD) * 0.5);
-  const sz = Math.sin((rz * RAD) * 0.5), cz = Math.cos((rz * RAD) * 0.5);
+  const sx = sinusExactHumalis((rx * RAD) * 0.5), cx = cosinusExactHumalis((rx * RAD) * 0.5);
+  const sy = sinusExactHumalis((ry * RAD) * 0.5), cy = cosinusExactHumalis((ry * RAD) * 0.5);
+  const sz = sinusExactHumalis((rz * RAD) * 0.5), cz = cosinusExactHumalis((rz * RAD) * 0.5);
   const yx = cy * sx, yy = sy * cx, yz = -sy * sx, yw = cy * cx;
   const qx = yx * cz + yy * sz, qy = -yx * sz + yy * cz, qz = yw * sz + yz * cz, qw = yw * cz - yz * sz;
   cible[off] = (1 - 2 * (qy * qy + qz * qz)) * e;
@@ -1609,7 +1610,7 @@ function cameraDe(etat, liste) {
     const cible = b ? b.c : [0, 0, 0];
     const d = Math.max(0.1, nombre(cam.d, 6));
     const a = (nombre(cam.s?.rotation, 0) + angleCamera) * RAD;
-    let voulu = [cible[0] - Math.sin(a) * d, cible[1] + d / 3, cible[2] - Math.cos(a) * d];
+    let voulu = [cible[0] - sinusExactHumalis(a) * d, cible[1] + d / 3, cible[2] - cosinusExactHumalis(a) * d];
     // « sans traverser les murs » (niveau 4) : l'œil s'arrête devant le premier mur entre la cible et lui.
     const vise = [cible[0], cible[1] + 1, cible[2]];
     if (cam.st && etat.monde) voulu = etat.monde.camera(vise, voulu);
@@ -1622,7 +1623,7 @@ function cameraDe(etat, liste) {
   let cible = cam ? [nombre(cam.cx), nombre(cam.cy), nombre(cam.cz)] : [0, 0, 0];
   if (angleCamera) {
     const v = sous(cible, oeil), a = -angleCamera * RAD;
-    cible = [oeil[0] + v[0] * Math.cos(a) - v[2] * Math.sin(a), cible[1], oeil[2] + v[0] * Math.sin(a) + v[2] * Math.cos(a)];
+    cible = [oeil[0] + v[0] * cosinusExactHumalis(a) - v[2] * sinusExactHumalis(a), cible[1], oeil[2] + v[0] * sinusExactHumalis(a) + v[2] * cosinusExactHumalis(a)];
   }
   return { oeil, cible, champ };
 }
@@ -2123,7 +2124,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
   const cibleEau = (eaux.length || rayonsBrouillard || m.refractionVue) && !m.chaine ? cibleScenePourEau(m, largeur, hauteur) : null; // @fines // @eau
   if (cibleEau) gl.bindFramebuffer(gl.FRAMEBUFFER, cibleEau.fbo); // @eau
   gl.viewport(0, 0, largeur, hauteur);
-  const fond = options.fond ? lineaire(options.fond(), [0, 0, 0]).map((v) => Math.pow(v, 1 / 2.2)) : null;
+  const fond = options.fond ? lineaire(options.fond(), [0, 0, 0]).map((v) => puissanceExacteHumalis(v, 1 / 2.2)) : null;
   gl.clearColor(fond ? fond[0] : 0, fond ? fond[1] : 0, fond ? fond[2] : 0, fond || options.ciel || cielForme ? 1 : 0);
   // @realiste:debut
   // Le rendu réaliste : la scène est dessinée dans sa texture en haute dynamique (le fond en lumière linéaire).
@@ -2165,7 +2166,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(gl.TEXTURE_CUBE_MAP, pano ? pano.reflets : m.cubeVide);
   gl.activeTexture(gl.TEXTURE0);
-  const horizonDefaut = pano ? pano.horizon : cielPhysique ? cielPhysique.horizon : options.ciel ? ${JSON.stringify(CIEL.bas)}.map((v) => Math.pow(v, 2.2)) : [0.7, 0.78, 0.85];
+  const horizonDefaut = pano ? pano.horizon : cielPhysique ? cielPhysique.horizon : options.ciel ? ${JSON.stringify(CIEL.bas)}.map((v) => puissanceExacteHumalis(v, 2.2)) : [0.7, 0.78, 0.85];
   const lumPosPlat = lumieres.length ? lumieres.flatMap((l) => [nombre(l.x), nombre(l.y), nombre(l.z), Math.max(0.01, nombre(l.p, 10))]) : null;
   const lumColPlat = lumieres.length ? lumieres.flatMap((l) => lineaire(l.c, [1, 1, 1]).map((v) => v * Math.max(0, nombre(l.i, 10)))) : null;
   const matricesOmbresPlat = cascades ? new Float32Array(cascades.matrices.flat()) : null;
@@ -2670,7 +2671,7 @@ const COPIE_PIXELS = ${JSON.stringify(GLSL_COPIE_PIXELS)};
 const COPIE_PIXELS_HD = ${JSON.stringify(GLSL_COPIE_PIXELS_HD)};
 /** Le fond d'une vue de dessus en haute dynamique : la valeur que Reinhard puis le gamma ramènent à la couleur écrite. */
 function fondVueDessusHd(c) {
-  return c.map((v) => { const l = Math.min(0.95, Math.pow(v, 2.2)); return l / (1 - l); });
+  return c.map((v) => { const l = Math.min(0.95, puissanceExacteHumalis(v, 2.2)); return l / (1 - l); });
 }
 // @realiste:fin
 function copierVueDessus(gl, m, tex) {
@@ -3070,7 +3071,7 @@ function dessinerEaux(m, eaux, vp, oeil, temps, r) {
     gl.uniform2f(u.uTaille, Math.max(0.01, nombre(e.l, 10)), Math.max(0.01, nombre(e.p, 10)));
     gl.uniform1f(u.uForce, clamp(nombre(e.vg, 0.2), 0, 1)); // @!vent
     gl.uniform1f(u.uForce, clamp(nombre(e.vg, 0.2), 0, 1) * (vent ? 0.5 + vent.f : 1)); // @vent
-    if (vent) { const a = Math.atan2(vent.z, vent.x) - Math.atan2(0.6, 0.8); gl.uniform2f(u.uVentEau, Math.cos(a), Math.sin(a)); } // @vent
+    if (vent) { const a = atan2ExactHumalis(vent.z, vent.x) - atan2ExactHumalis(0.6, 0.8); gl.uniform2f(u.uVentEau, cosinusExactHumalis(a), sinusExactHumalis(a)); } // @vent
     gl.uniform3fv(u.uCouleurEau, lineaire(e.c, [0.03, 0.16, 0.17]));
     gl.drawElements(gl.TRIANGLES, m.grilleEau.n, gl.UNSIGNED_INT, 0);
   }
@@ -3107,7 +3108,7 @@ function depuisDemi(h) {
   const f = h & 0x3ff;
   if (e === 0) return s * f * 5.960464477539063e-8;
   if (e === 0x1f) return f ? NaN : s * Infinity;
-  return s * (1 + f / 1024) * Math.pow(2, e - 15);
+  return s * (1 + f / 1024) * puissanceExacteHumalis(2, e - 15);
 }
 const tamponDemi = new DataView(new ArrayBuffer(4));
 function versDemi(v) {

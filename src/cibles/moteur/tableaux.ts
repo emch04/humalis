@@ -26,7 +26,7 @@ export const EXTENSIONS_DUCKDB_WASM = ['icu', 'parquet', 'json'] as const;
 export function tableauxJs(options: { duckdb: boolean }): string {
   return `// Produit par Humalis : les tableaux de données dans la page.
 import { signal, effet, sansSuivi } from './moteur.js';
-import { estDecimalHumalis, decimalHumalis, enDecimalHumalis, bornerQuotientDecimalHumalis, additionDecimaleHumalis, soustractionDecimaleHumalis, produitDecimalHumalis, divisionDecimaleHumalis, comparerDecimauxHumalis, agregatDecimalHumalis, formaterNombre } from './outils.js';
+import { estDecimalHumalis, decimalHumalis, enDecimalHumalis, bornerQuotientDecimalHumalis, additionDecimaleHumalis, soustractionDecimaleHumalis, produitDecimalHumalis, divisionDecimaleHumalis, comparerDecimauxHumalis, agregatDecimalHumalis, formaterNombre, puissanceExacteHumalis } from './outils.js';
 ${options.duckdb ? `import wasmDuckdbHumalis from '@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url';
 import travailleurDuckdbHumalis from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url';
 ` : ''}${TABLEAUX_JS}

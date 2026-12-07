@@ -54,7 +54,7 @@ export function collision(a: Forme, b: Forme): boolean {
 /** `humalis/jeux.js` : importe le moteur (signal, effet, nettoyer…) et imageDuSite. */
 const JEUX_JS_SOURCE = String.raw`// Produit par Humalis : les scènes, « a chaque image », le clavier, les manettes, le doigt et les sons.
 import { signal, effet, nettoyer, sansSuivi, signalerErreur } from './moteur.js';
-import { imageDuSite } from './outils.js';
+import { imageDuSite, sinusExactHumalis, cosinusExactHumalis, puissanceExacteHumalis } from './outils.js';
 import { CARTES } from './cartes.js';
 import { noterTempsLogique, enregistrerImageMesures, attacherBandeauMesures } from './mesures.js'; // @mesures
 
@@ -399,7 +399,7 @@ function reponseReverbe(duree) {
     const d = tampon.getChannelData(k);
     for (let i = 0; i < n; i++) {
       graine = (Math.imul(graine, 1103515245) + 12345) >>> 0;
-      d[i] = ((graine / 4294967296) * 2 - 1) * Math.pow(10, (-3 * i) / n);
+      d[i] = ((graine / 4294967296) * 2 - 1) * puissanceExacteHumalis(10, (-3 * i) / n);
     }
   }
   return tampon;
@@ -516,7 +516,7 @@ export function sonsScene3d(scene, etat) {
       } else v.derriere = 0;
       v.occlusion += ((v.derriere ?? 0) - v.occlusion) * Math.min(1, PAS_SON / LISSAGE_OCCLUSION);
       const gain = gainDistanceHumalis(distance, portee) * volume * (1 - (1 - GAIN_OCCLUSION) * v.occlusion);
-      const coupure = COUPURE_LIBRE * Math.pow(COUPURE_OCCLUSION / COUPURE_LIBRE, v.occlusion);
+      const coupure = COUPURE_LIBRE * puissanceExacteHumalis(COUPURE_OCCLUSION / COUPURE_LIBRE, v.occlusion);
       const hauteur = hauteurDopplerHumalis(p, v.vitesse, oeil, vitesseAuditeur);
       if (v.voix) {
         placerPanneau(v.voix.panneau, p, t);
@@ -730,7 +730,7 @@ function avancerScene(etat, formes) {
     for (let i = 0; i < n; i++) {
       const angle = hasardScene(etat) * Math.PI * 2;
       const vitesse = 60 + hasardScene(etat) * 120;
-      source.particules.push({ x: nombre(f.x), y: nombre(f.y), vx: Math.cos(angle) * vitesse, vy: Math.sin(angle) * vitesse, age: 0, duree, c });
+      source.particules.push({ x: nombre(f.x), y: nombre(f.y), vx: cosinusExactHumalis(angle) * vitesse, vy: sinusExactHumalis(angle) * vitesse, age: 0, duree, c });
     }
   }
   // Une source disparue : ses particules finissent leur vie.

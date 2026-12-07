@@ -23,8 +23,8 @@ export const FOURIER_JS = String.raw`
     const signe = inverse ? 1 : -1;
     for (let len = 2; len <= n; len <<= 1) {
       const ang = (signe * 2 * Math.PI) / len;
-      const wlenRe = Math.cos(ang);
-      const wlenIm = Math.sin(ang);
+      const wlenRe = cosinusExactHumalis(ang);
+      const wlenIm = sinusExactHumalis(ang);
       const demi = len >> 1;
       for (let i = 0; i < n; i += len) {
         let wRe = 1;
@@ -63,8 +63,8 @@ export const FOURIER_JS = String.raw`
     for (let k = 0; k < n; k++) {
       const k2 = (k * k) % deuxN;
       const ang = (signe * Math.PI * k2) / n;
-      cosT[k] = Math.cos(ang);
-      sinT[k] = Math.sin(ang);
+      cosT[k] = cosinusExactHumalis(ang);
+      sinT[k] = sinusExactHumalis(ang);
     }
     const aRe = new Float64Array(m);
     const aIm = new Float64Array(m);
@@ -118,7 +118,7 @@ export const FOURIER_JS = String.raw`
       let g = Math.abs(im[i]) <= seuil ? 0 : im[i];
       let amp = Math.hypot(r, g);
       if (amp <= seuil) { r = 0; g = 0; amp = 0; }
-      const ph = r === 0 && g === 0 ? 0 : Math.atan2(g, r);
+      const ph = r === 0 && g === 0 ? 0 : atan2ExactHumalis(g, r);
       res[i] = {
         amplitude: arrondirStatHumalis(amp),
         imaginaire: arrondirStatHumalis(g),

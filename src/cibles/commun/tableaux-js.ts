@@ -432,7 +432,7 @@ function fonctionLigneHumalis(nom, a, chiffres, ligne) {
     case 'valeurAbsolue': return Math.abs(x);
     case 'arrondiInferieur': return Math.floor(x);
     case 'arrondiSuperieur': return Math.ceil(x);
-    case 'puissance': return Math.pow(x, y);
+    case 'puissance': return puissanceExacteHumalis(x, y);
     case 'racine':
       if (x < 0) throw new RangeError("la racine d'un nombre négatif n'existe pas (ligne " + ligne + ').');
       return Math.sqrt(x);

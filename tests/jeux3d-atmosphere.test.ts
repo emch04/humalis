@@ -3,6 +3,7 @@
 // - 43 : ciel physique (`ciel avec heure 17,5 et nuages 0,4`) ou panoramique (`ciel avec image "coucher-soleil.hdr"`, converti en .hciel) ;
 // - 44 : brouillard (`brouillard entre 40 et 220 metres`, `avec couleur "#c9d9e8"`).
 import { describe, it, expect } from 'vitest';
+import { sinus, cosinus, tangente, arcCosinus, arcTangente2, puissance } from '../src/cibles/commun/maths-exactes.js';
 import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { programme, erreurs } from './analyse/aide.js';
@@ -334,8 +335,8 @@ describe('jeux, étape 5A — les 4 plateformes 3D', () => {
 
     // Vérifie aussi les calculs internes du moteur web : lireHciel, etatCielPhysique, matricesCascades.
     const sourceMoteur = JEUX3D_JS.replace(/^import .*$/gm, '').replace(/^export /gm, '');
-    const interne = new Function('effet', 'nettoyer', 'signalerErreur', 'tic', 'definirEcouteur', `${sourceMoteur}; return { lireHciel, etatCielPhysique, matricesCascades };`)(
-      () => {}, () => {}, (err: Error) => { throw err; }, { v: 0 }, () => {},
+    const interne = new Function('effet', 'nettoyer', 'signalerErreur', 'tic', 'definirEcouteur', 'sinusExactHumalis', 'cosinusExactHumalis', 'tangenteExactHumalis', 'arcCosinusExactHumalis', 'atan2ExactHumalis', 'puissanceExacteHumalis', `${sourceMoteur}; return { lireHciel, etatCielPhysique, matricesCascades };`)(
+      () => {}, () => {}, (err: Error) => { throw err; }, { v: 0 }, () => {}, sinus, cosinus, tangente, arcCosinus, arcTangente2, puissance,
     );
     const midi = interne.etatCielPhysique(12);
     const minuit = interne.etatCielPhysique(0);

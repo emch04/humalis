@@ -5,6 +5,7 @@
 // - l'échelle que chaque moteur donne à la sphère, multipliée par le rayon de sa sphère unité, est le rayon écrit ;
 // - la forme physique et les triangles de la cuisson ont ce même rayon.
 import { describe, it, expect } from 'vitest';
+import { sinus, cosinus } from '../src/cibles/commun/maths-exactes.js';
 import { compiler } from '../src/compilateur.js';
 import { programme } from './analyse/aide.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
@@ -38,7 +39,7 @@ function echelles(code: string, motif: RegExp): number[] {
 function rayonUniteWeb(js: string): number {
   const debut = js.indexOf('function geometrieSphere() {');
   const corps = js.slice(debut, js.indexOf('\n}\n', debut) + 2);
-  const g = new Function(`${corps}\nreturn geometrieSphere();`)() as { p: number[] };
+  const g = new Function('sinusExactHumalis', 'cosinusExactHumalis', `${corps}\nreturn geometrieSphere();`)(sinus, cosinus) as { p: number[] };
   let r = 0;
   for (let i = 0; i < g.p.length; i += 3) r = Math.max(r, Math.hypot(g.p[i]!, g.p[i + 1]!, g.p[i + 2]!));
   return r;

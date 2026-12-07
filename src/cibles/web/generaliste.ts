@@ -1,4 +1,5 @@
 import { XML_JS, XML_TS } from '../commun/xml-js.js';
+import { MATHS_EXACTES_JS, MATHS_EXACTES_TS, NOMS_MATHS_EXACTES } from '../commun/maths-exactes-js.js';
 import { PERSISTANCE_JS } from '../commun/persistance-js.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 /**
@@ -464,14 +465,14 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
 
   /** « puissance de 2 par 10 ». */
   function puissanceHumalis(base, exposant) {
-    return nombreLuHumalis('puissance de', base) ** nombreLuHumalis('puissance de … par', exposant);
+    return puissanceExacteHumalis(nombreLuHumalis('puissance de', base), nombreLuHumalis('puissance de … par', exposant));
   }
 
   function valeurAbsolueHumalis(n) { return Math.abs(nombreLuHumalis('valeur absolue de', n)); }
   function arrondiInferieurHumalis(n) { return Math.floor(nombreLuHumalis('arrondi inferieur de', n)); }
   function arrondiSuperieurHumalis(n) { return Math.ceil(nombreLuHumalis('arrondi superieur de', n)); }
-  function sinusHumalis(n) { return Math.sin(nombreLuHumalis('sinus de', n)); }
-  function cosinusHumalis(n) { return Math.cos(nombreLuHumalis('cosinus de', n)); }
+  function sinusHumalis(n) { return sinusExactHumalis(nombreLuHumalis('sinus de', n)); }
+  function cosinusHumalis(n) { return cosinusExactHumalis(nombreLuHumalis('cosinus de', n)); }
   function piHumalis() { return Math.PI; }
 
   // ─── Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe ───
@@ -688,10 +689,10 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   function logarithmeHumalis(n) {
     const x = nombreLuHumalis('logarithme de', n);
     if (x <= 0) throw new RangeError('« logarithme de » se calcule sur un nombre plus grand que 0 ; ' + extraitHumalis(n) + " ne l'est pas.");
-    return Math.log(x);
+    return logarithmeExactHumalis(x);
   }
-  function exponentielleHumalis(n) { return Math.exp(nombreLuHumalis('exponentielle de', n)); }
-  function tangenteHumalis(n) { return Math.tan(nombreLuHumalis('tangente de', n)); }
+  function exponentielleHumalis(n) { return exponentielleExacteHumalis(nombreLuHumalis('exponentielle de', n)); }
+  function tangenteHumalis(n) { return tangenteExactHumalis(nombreLuHumalis('tangente de', n)); }
 
   /** Les nombres d'une liste (pour « mediane de », « ecart type de »), sinon l'erreur en français. */
   function nombresLusHumalis(mot, liste) {
@@ -1315,7 +1316,8 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
 `;
 
 /** Les outils, puis les tâches et les canaux (niveau 5 ; ni le serveur ni le HTML de départ ne les lancent). */
-export const GENERALISTE_JS = DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + ALGEBRE_JS + STATISTIQUES_JS + FOURIER_JS + EDO_JS + PERSISTANCE_JS + TACHES_JS + XML_JS;
+export const GENERALISTE_JS = MATHS_EXACTES_JS + DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + ALGEBRE_JS + STATISTIQUES_JS + FOURIER_JS + EDO_JS + PERSISTANCE_JS + TACHES_JS + XML_JS;
+export { NOMS_MATHS_EXACTES };
 
 /** La même opération, calculée tout de suite (le serveur en mémoire de « humalis lancer ») : une erreur est levée. */
 export function appliquerGeneraliste(operation: Generaliste['operation'], args: unknown[]): unknown {
@@ -1360,5 +1362,5 @@ export function generalisteTs(cle = "humalis:application"): string {
     .replace(/^function /gm, 'export function ')
     .replace(/^export function (extraitHumalis|dictionnaireLuHumalis|trierClesHumalis|nombreLuHumalis|dateLueHumalis|motifLuHumalis|formatFuseauHumalis)\(/gm, 'function $1(')
     .replace(/^export function (estDecimalHumalis|ecritDecimalHumalis|decimalHumalis|alignerDecimauxHumalis|arrondirQuotientDecimalHumalis|afficherDecimalHumalis|octetsHumalis|parcoursHumalis)\(/m, 'function $1(')
-    .replace(/function (\w+)\(([^)]*)\)/g, (_, nom: string, params: string) => `function ${nom}(${params.split(',').map((p) => p.trim()).filter(Boolean).map((p) => (p.startsWith('...') ? `${p}: any[]` : `${p}?: any`)).join(', ')}): any`)}${XML_TS}`;
+    .replace(/function (\w+)\(([^)]*)\)/g, (_, nom: string, params: string) => `function ${nom}(${params.split(',').map((p) => p.trim()).filter(Boolean).map((p) => (p.startsWith('...') ? `${p}: any[]` : `${p}?: any`)).join(', ')}): any`)}${MATHS_EXACTES_TS}${XML_TS}`;
 }

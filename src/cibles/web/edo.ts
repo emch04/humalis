@@ -112,10 +112,10 @@ export const EDO_JS = String.raw`
       if (err <= 1 || h <= 1e-14) {
         t += h;
         for (let i = 0; i < n; i++) { y[i] = yNew[i]; k1[i] = k7[i]; }
-        const fac = Math.min(5, Math.max(0.2, 0.9 * Math.pow(err + 1e-16, -0.2)));
+        const fac = Math.min(5, Math.max(0.2, 0.9 * puissanceExacteHumalis(err + 1e-16, -0.2)));
         h *= fac;
       } else {
-        const fac = Math.max(0.1, 0.9 * Math.pow(err, -0.25));
+        const fac = Math.max(0.1, 0.9 * puissanceExacteHumalis(err, -0.25));
         h *= fac;
       }
     }
@@ -218,10 +218,10 @@ export const EDO_JS = String.raw`
       if (err <= 1 || h <= 1e-14) {
         t += h;
         for (let i = 0; i < n; i++) y[i] = Y3[i];
-        const fac = Math.min(5, Math.max(0.2, 0.9 * Math.pow(err + 1e-16, -1 / 3)));
+        const fac = Math.min(5, Math.max(0.2, 0.9 * puissanceExacteHumalis(err + 1e-16, -1 / 3)));
         h *= fac;
       } else {
-        const fac = Math.max(0.1, 0.9 * Math.pow(err, -1 / 3));
+        const fac = Math.max(0.1, 0.9 * puissanceExacteHumalis(err, -1 / 3));
         h *= fac;
       }
     }
