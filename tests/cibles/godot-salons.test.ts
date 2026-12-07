@@ -59,7 +59,7 @@ describe('cible Godot (G8) — le projet de l’arène : salons, interface et é
     const scene = fichiers.get('principale.tscn')!;
     expect(scene).toContain('[node name="Interface" type="CanvasLayer" parent="."]');
     expect(scene).toContain('[node name="BasDroite" type="VBoxContainer" parent="Interface/Cadre"]');
-    expect(scene).toContain('[node name="Page" type="VBoxContainer" parent="Interface/Cadre/HautGauche"]');
+    expect(scene).toContain('[node name="Page" type="PanelContainer" parent="Interface/Cadre/HautGauche"]');
   });
 });
 

@@ -86,7 +86,7 @@ describe('cible Godot — les jeux 2D : le projet du casse-briques (G3)', () => 
     expect(scene).toContain('[node name="Formes" type="Node2D" parent="."]');
     expect(scene).toContain('[node name="Orphelines" type="Node2D" parent="."]');
     expect(scene).toContain('[node name="Interface" type="CanvasLayer" parent="."]');
-    expect(scene).toContain('[node name="Page" type="VBoxContainer" parent="Interface/Cadre/HautGauche"]');
+    expect(scene).toContain('[node name="Page" type="PanelContainer" parent="Interface/Cadre/HautGauche"]');
     // (L'analyse met une espace insécable devant « : », comme le veut le français.)
     expect(jeu).toContain('"place": "page", "id": "texte_ligne_');
     expect(jeu).toContain('"genre": "texte", "texte": ("Points\u00a0: " + H.formater_nombre(points) + " — meilleur\u00a0: " + H.formater_nombre(meilleur))');
@@ -183,8 +183,10 @@ describe('cible Godot — les formes 2D', () => {
 page "aide" :
     titre "Aide"
 `);
-    expect(diagnostics.map((d) => [d.gravite, d.ligne])).toEqual([['avertissement', 9], ['avertissement', 6]]);
+    expect(diagnostics.map((d) => [d.gravite, d.ligne])).toEqual([['avertissement', 6]]);
     const j = f.get('jeu.gd')!;
+    // Le survol est traduit (restes de G8) : la souris est suivie sur le bouton.
+    expect(j).toContain('_ui.survols = {"bouton_encore": true}');
     expect(j).toContain('"id": "bouton_encore", "options": {}, "genre": "bouton", "texte": "Encore"');
     expect(j).toContain('\tmatch id:\n\t\t"bouton_encore":\n\t\t\t_quand_clic_1()');
   });

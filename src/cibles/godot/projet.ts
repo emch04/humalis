@@ -229,9 +229,10 @@ ${scene.troisD && scene.physique ? `- \`humalis_physique.gd\` : la physique de l
   nuanceurs (Projet > Paramètres du projet > Variables globales des nuanceurs), réglées par le jeu. \`humalis_ciel.gdshader\` :
   le ciel physique et ses nuages ; \`humalis_brouillard.gdshader\` : le brouillard du moteur, posé après la scène.
 ` : ''}${jeu2d?.interface ? `- \`humalis_interface.gd\` : l'interface du jeu, dans le \`CanvasLayer\` « Interface » de \`principale.tscn\` (une case
-  \`VBoxContainer\` par place de l'écran, et la page en haut à gauche) : les éléments de la page autour de la scène et de
+  \`VBoxContainer\` par place de l'écran, et la page en haut à gauche, sur un fond clair translucide) : les éléments de la page autour de la scène et de
   « par-dessus la scene » y sont des nœuds \`Control\` (\`Label\`, \`Button\`, \`LineEdit\`, \`ProgressBar\`, la vue de dessus
-  en \`SubViewport\`), accordés après chaque événement comme les formes. Un bouton appelle \`_clic\` de \`jeu.gd\`.
+  en \`SubViewport\`), accordés après chaque événement comme les formes. Un bouton appelle \`_clic\` de \`jeu.gd\` ; le survol de la souris
+  \`_survol\`, une frappe dans un champ \`_saisie\` (et Entrée \`_fin_saisie\`).
 ` : ''}${jeu2d?.salons ? `- \`humalis_salons.gd\` : le multijoueur, branché sur les salons de votre serveur Humalis (\`--cible serveur\`) par
   \`WebSocketPeer\` ; l'adresse du serveur est en tête du fichier (\`--serveur\` à la compilation), et la variable
   d'environnement \`HUMALIS_SERVEUR\` la remplace dans une construction de débogage.

@@ -1210,7 +1210,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
     return {
       ...jeu,
       noeuds,
-      ressources: [...this.ressources.values()],
+      ressources: [...(jeu.ressources ?? []), ...this.ressources.values()],
       externes: [...this.externes.values()],
       copies: [...this.copies].map(([fichier, vers]) => ({ fichier, vers })),
       copiesMedias: [...this.copiesMedias].map(([vers, media]) => ({ media, vers })),

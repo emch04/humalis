@@ -30,6 +30,8 @@ export interface Jeu2dGodot {
   /** Le jeu a une interface (humalis_interface.gd) et des salons (humalis_salons.gd). */
   interface?: true;
   salons?: true;
+  /** Les ressources de `principale.tscn` (le fond translucide de la page). */
+  ressources?: string[];
   diagnostics: Diagnostic[];
 }
 
@@ -646,9 +648,19 @@ export class GenerateurJeu2d extends GenerateurGd {
         `offset_left = ${decalage(ax)}.0`, `offset_top = ${decalage(ay)}.0`, `offset_right = ${decalage(ax)}.0`, `offset_bottom = ${decalage(ay)}.0`,
         `grow_horizontal = ${gx}`, `grow_vertical = ${gy}`, 'mouse_filter = 2', 'theme_override_constants/separation = 8',
       ].join('\n')),
-      ['[node name="Page" type="VBoxContainer" parent="Interface/Cadre/HautGauche"]', 'layout_mode = 2', 'mouse_filter = 2', 'theme_override_constants/separation = 4'].join('\n'),
+      // La page : sur un fond clair translucide, pour se lire sur toute scène (texte foncé, comme sur le web).
+      ['[node name="Page" type="PanelContainer" parent="Interface/Cadre/HautGauche"]', 'layout_mode = 2', 'mouse_filter = 2', 'theme_override_styles/panel = SubResource("StyleBoxFlat_page")'].join('\n'),
+      ['[node name="Elements" type="VBoxContainer" parent="Interface/Cadre/HautGauche/Page"]', 'layout_mode = 2', 'mouse_filter = 2', 'theme_override_constants/separation = 4'].join('\n'),
     ];
   }
+
+  /** Le fond de la page autour de la scène : blanc à 82 %, coins arrondis (une ressource de principale.tscn). */
+  private static readonly FOND_DE_PAGE = [
+    '[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_page"]',
+    'content_margin_left = 10.0', 'content_margin_top = 8.0', 'content_margin_right = 10.0', 'content_margin_bottom = 8.0',
+    'bg_color = Color(1, 1, 1, 0.82)',
+    'corner_radius_top_left = 8', 'corner_radius_top_right = 8', 'corner_radius_bottom_right = 8', 'corner_radius_bottom_left = 8',
+  ].join('\n');
 
   // ─── Les événements ───────────────────────────────────────────────────
 
@@ -666,11 +678,15 @@ export class GenerateurJeu2d extends GenerateurGd {
     const chargements = ecran.gestionnaires.filter((g) => g.declencheur === 'chargement');
     const clics = ecran.gestionnaires.filter((g) => g.declencheur === 'clic');
     const evenementsSalon = ecran.gestionnaires.filter((g) => g.declencheur === 'evenementSalon');
+    // Les éléments de l'interface : le survol de la souris, la frappe dans un champ, la pause dans la frappe.
+    const survols = ecran.gestionnaires.filter((g) => g.declencheur === 'survol');
+    const saisies = ecran.gestionnaires.filter((g) => g.declencheur === 'saisie');
+    const pauses = ecran.gestionnaires.filter((g) => g.declencheur === 'pauseSaisie');
     for (const g of ecran.gestionnaires) {
       if (g.declencheur === 'toucheScene' && g.cibles[0] !== scene.id) {
         diagnostics.push({ gravite: 'avertissement', ligne: g.ligne, message: `« quand l'utilisateur touche "${(g.cibles[0] ?? '').replace(/^scene-/, '')}" » vise une autre scène que « ${scene.nom} », la seule traduite pour Godot : le projet s'ouvre sans ce bloc.` });
-      } else if (!['image', 'toucheScene', 'chargement', 'clic', 'evenementSalon'].includes(g.declencheur)) {
-        diagnostics.push({ gravite: 'avertissement', ligne: g.ligne, message: `ce bloc « quand … » n'est pas encore traduit pour Godot (un jeu y traduit « a chaque image », les touchers, les clics, le chargement et les événements du salon) : le projet s'ouvre sans lui.` });
+      } else if (!['image', 'toucheScene', 'chargement', 'clic', 'evenementSalon', 'survol', 'saisie', 'pauseSaisie'].includes(g.declencheur)) {
+        diagnostics.push({ gravite: 'avertissement', ligne: g.ligne, message: `ce bloc « quand … » n'est pas encore traduit pour Godot (un jeu y traduit « a chaque image », les touchers, les clics, le survol, l'écriture dans un champ, le chargement et les événements du salon) : le projet s'ouvre sans lui.` });
       }
     }
     for (const autre of this.application.ecrans) {
@@ -701,11 +717,17 @@ export class GenerateurJeu2d extends GenerateurGd {
     const nomChargement = (i: number) => `_au_chargement${i ? `_${i + 1}` : ''}`;
     const nomClic = (i: number) => `_quand_clic_${i + 1}`;
     const nomSalon = (i: number) => `_quand_evenement_${i + 1}`;
+    const nomSurvol = (i: number) => `_quand_survol_${i + 1}`;
+    const nomSaisie = (i: number) => `_quand_saisie_${i + 1}`;
+    const nomPause = (i: number) => `_quand_pause_saisie_${i + 1}`;
     images.forEach((g, i) => gestionnaire(g, nomImage(i), g.tantQue ? '« a chaque image tant que … »' : '« a chaque image »', false));
     touchersDeLaScene.forEach((g, i) => gestionnaire(g, nomToucher(i), `« quand l'utilisateur touche "${scene.nom}" »`, true));
     chargements.forEach((g, i) => gestionnaire(g, nomChargement(i), '« au chargement »', true));
     clics.forEach((g, i) => gestionnaire(g, nomClic(i), `« quand l'utilisateur clique sur … »`, true));
     evenementsSalon.forEach((g, i) => gestionnaire(g, nomSalon(i), `« quand un evenement "${g.cibles[0] ?? ''}" arrive »`, true));
+    survols.forEach((g, i) => gestionnaire(g, nomSurvol(i), '« quand l\'utilisateur survole … »', true));
+    saisies.forEach((g, i) => gestionnaire(g, nomSaisie(i), '« quand l\'utilisateur ecrit dans … »', true));
+    pauses.forEach((g, i) => gestionnaire(g, nomPause(i), '« quand l\'utilisateur arrete d\'ecrire dans … »', true));
     // Les fonctions du fichier : une fonction qui attend est une coroutine, appelée avec « await » d'un événement.
     this.attentesPermises = true;
     const fonctionsDuFichier = this.application.fonctions.map((f) => this.fonction(f));
@@ -745,6 +767,9 @@ export class GenerateurJeu2d extends GenerateurGd {
     if (options.cartes) ajouter('\t_jeu.cartes = Cartes.CARTES');
     if (scene.mesurer) ajouter('\t_jeu.mesurer = true');
     if (avecInterface) ajouter('\t_ui = I.new(self, $Interface/Cadre)');
+    // Les éléments que vise un « quand l'utilisateur survole … » : la souris y est suivie.
+    const idsSurvoles = [...new Set(survols.flatMap((g) => g.cibles))];
+    if (avecInterface && idsSurvoles.length) ajouter(`\t_ui.survols = {${idsSurvoles.map((id) => `${chaineGd(id)}: true`).join(', ')}}`);
     if (avecSalons) ajouter('\t_salon = S.new(self)');
     ajouter(...this.reglagesDuMoteur());
     ajouter('\t_etat_de_depart()');
@@ -784,6 +809,65 @@ export class GenerateurJeu2d extends GenerateurGd {
         for (const [c, appels] of parCible) ajouter(`\t\t${chaineGd(c)}:`, ...appels.map((a) => `\t\t\t${a}`));
       }
       ajouter('\t_jeu.dire_erreur()', '\t_apres_evenement()', '', '');
+    }
+    if (avecInterface && (survols.length || saisies.length || pauses.length)) {
+      // Le survol : les « quand l'utilisateur survole … » de l'élément, puis le dessin.
+      if (survols.length) {
+        const parCible = new Map<string, string[]>();
+        survols.forEach((g, i) => {
+          for (const c of g.cibles) parCible.set(c, [...(parCible.get(c) ?? []), this.appel(nomSurvol(i), '« quand l\'utilisateur survole … »', g.ligne)]);
+        });
+        ajouter('## La souris entre sur un élément de l\'interface : les « quand l\'utilisateur survole … » qui le visent, puis le dessin.', 'func _survol(id: String) -> void:', '\tmatch id:');
+        for (const [c, appels] of parCible) ajouter(`\t\t${chaineGd(c)}:`, ...appels.map((a) => `\t\t\t${a}`));
+        ajouter('\t_jeu.dire_erreur()', '\t_apres_evenement()', '', '');
+      }
+      if (saisies.length || pauses.length) {
+        // Chaque frappe : les « ecrit dans » du champ, et chaque « arrete d'ecrire dans » relance son attente.
+        const parChamp = new Map<string, string[]>();
+        const entrees = new Map<string, string[]>();
+        saisies.forEach((g, i) => {
+          for (const c of g.cibles) parChamp.set(c, [...(parChamp.get(c) ?? []), this.appel(nomSaisie(i), '« quand l\'utilisateur ecrit dans … »', g.ligne)]);
+        });
+        pauses.forEach((g, i) => {
+          for (const c of g.cibles) {
+            parChamp.set(c, [...(parChamp.get(c) ?? []), `_relancer_pause(${i + 1}, ${nombreGd(g.millisecondes ?? 300)})`]);
+            entrees.set(c, [...(entrees.get(c) ?? []), `_pause_finie(${i + 1}, -1)`]);
+          }
+        });
+        ajouter('## Une frappe dans un champ de l\'interface : les « quand l\'utilisateur ecrit dans … » qui le visent, puis le dessin.', 'func _saisie(id: String) -> void:', '\tmatch id:');
+        for (const [c, appels] of parChamp) ajouter(`\t\t${chaineGd(c)}:`, ...appels.map((a) => `\t\t\t${a}`));
+        ajouter('\t_jeu.dire_erreur()', '\t_apres_evenement()', '', '');
+        if (pauses.length) {
+          ajouter(
+            '## La touche Entrée dans un champ : les « arrete d\'ecrire dans … » du champ partent tout de suite, comme sur le web.',
+            'func _fin_saisie(id: String) -> void:',
+            '\tmatch id:',
+          );
+          for (const [c, appels] of entrees) ajouter(`\t\t${chaineGd(c)}:`, ...appels.map((a) => `\t\t\t${a}`));
+          ajouter(
+            '',
+            '',
+            '## Les attentes des « arrete d\'ecrire dans … » : chaque frappe relance la sienne ; seule la dernière compte.',
+            'var _pauses := {}',
+            '',
+            '',
+            'func _relancer_pause(n: int, millisecondes: float) -> void:',
+            '\tvar tour: int = _pauses.get(n, 0) + 1',
+            '\t_pauses[n] = tour',
+            '\tget_tree().create_timer(millisecondes / 1000.0).timeout.connect(_pause_finie.bind(n, tour))',
+            '',
+            '',
+            '## La pause est finie (ou Entrée, tour = -1) : le « arrete d\'ecrire dans … » joue, puis le dessin.',
+            'func _pause_finie(n: int, tour: int) -> void:',
+            '\tif tour >= 0 and _pauses.get(n, 0) != tour:',
+            '\t\treturn',
+            '\t_pauses[n] = _pauses.get(n, 0) + 1',
+            '\tmatch n:',
+          );
+          pauses.forEach((g, i) => ajouter(`\t\t${i + 1}:`, `\t\t\t${this.appel(nomPause(i), '« quand l\'utilisateur arrete d\'ecrire dans … »', g.ligne)}`));
+          ajouter('\t_jeu.dire_erreur()', '\t_apres_evenement()', '', '');
+        }
+      }
     }
     if (avecSalons) {
       const parNom = new Map<string, string[]>();
@@ -882,7 +966,7 @@ export class GenerateurJeu2d extends GenerateurGd {
       noeuds,
       ...(options.cartes ? { cartes: options.cartes } : {}),
       ...(titre !== undefined ? { titre } : {}),
-      ...(avecInterface ? { interface: true } : {}),
+      ...(avecInterface ? { interface: true, ressources: [GenerateurJeu2d.FOND_DE_PAGE] } : {}),
       ...(avecSalons ? { salons: true } : {}),
       diagnostics: [...diagnostics, ...this.diagnostics],
     };

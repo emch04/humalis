@@ -21,9 +21,10 @@ export const INTERFACE_GD = String.raw`extends RefCounted
 
 const H = preload("res://humalis.gd")
 
-## Les cases de l'écran (nœuds de Interface/Cadre), dans l'ordre des places de Humalis ; la page est en haut à gauche.
+## Les cases de l'écran (nœuds de Interface/Cadre), dans l'ordre des places de Humalis ; la page est en haut à gauche,
+## sur un fond clair translucide (le PanelContainer « Page »), pour se lire sur toute scène.
 const CASES := {
-	"page": "HautGauche/Page", "haut-gauche": "HautGauche", "haut": "Haut", "haut-droite": "HautDroite",
+	"page": "HautGauche/Page/Elements", "haut-gauche": "HautGauche", "haut": "Haut", "haut-droite": "HautDroite",
 	"gauche": "Gauche", "centre": "Centre", "droite": "Droite",
 	"bas-gauche": "BasGauche", "bas": "Bas", "bas-droite": "BasDroite",
 }
@@ -44,6 +45,8 @@ const MARGE_VUE := 1.1
 const DEMI_ETENDUE_VIDE := 20.0
 const GENRES_ETENDUE := ["cube", "sphere", "plan", "modele", "vehicule", "personnage", "terrain", "zone", "morceau"]
 const FOND_VUE := Color(0.11, 0.13, 0.15)
+## L'encre de la page, sur son fond clair : foncée et sans ombre, comme sur le web.
+const ENCRE_PAGE := Color(0.114, 0.114, 0.122)
 const ENCRES := {
 	"bleu": "#ffffff", "rouge": "#ffffff", "vert": "#ffffff", "jaune": "#1d1d1f", "orange": "#ffffff",
 	"violet": "#ffffff", "rose": "#ffffff", "gris": "#ffffff", "noir": "#ffffff", "blanc": "#1d1d1f",
@@ -58,6 +61,8 @@ var _ids := {}
 ## L'identifiant d'un champ → son nœud de saisie (le dernier affiché).
 var _champs := {}
 var _sortes := {}
+## Les identifiants que vise un « quand l'utilisateur survole … » (réglé par le script racine) : la souris y est suivie.
+var survols := {}
 
 
 var _messages: VBoxContainer
@@ -135,6 +140,8 @@ func accorder(liste: Array) -> void:
 		gardes[cle] = true
 		_ids[cle] = d.get("id", "")
 		_mettre_a_jour(n, d, place)
+		if survols.has(_ids[cle]):
+			_suivre_la_souris(cle, n)
 		if not ordre.has(place):
 			ordre[place] = []
 		ordre[place].append(n)
@@ -155,7 +162,7 @@ func accorder(liste: Array) -> void:
 		for i in noeuds.size():
 			_cases[place].move_child(noeuds[i], debut + i)
 	# La page n'a de fond que si elle a des éléments.
-	_cases["page"].visible = ordre.has("page")
+	_cases["page"].get_parent().visible = ordre.has("page")
 
 
 func _creer(cle: String, d: Dictionary) -> Control:
@@ -174,7 +181,10 @@ func _creer(cle: String, d: Dictionary) -> Control:
 			var saisie := LineEdit.new()
 			saisie.name = "Saisie"
 			saisie.custom_minimum_size = Vector2(200, 0)
-			saisie.text_submitted.connect(func(_t): saisie.release_focus())
+			saisie.text_changed.connect(func(_t): _frappe(cle))
+			saisie.text_submitted.connect(func(_t):
+				saisie.release_focus()
+				_entree(cle))
 			boite.add_child(saisie)
 			boite.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			if d.has("valeur"):
@@ -213,7 +223,8 @@ func _mettre_a_jour(n: Control, d: Dictionary, place: String) -> void:
 	var taille: int = TAILLES.get(options.get("taille"), d.get("taille_defaut", 16))
 	var texte := H.en_texte(d.get("texte", ""))
 	var fond = options.get("fond")
-	var encre := _couleur(options.get("couleur", options.get("texte")), Color.html(ENCRES[fond]) if ENCRES.has(fond) else Color.WHITE)
+	var dans_la_page := place == "page"
+	var encre := _couleur(options.get("couleur", options.get("texte")), Color.html(ENCRES[fond]) if ENCRES.has(fond) else (ENCRE_PAGE if dans_la_page else Color.WHITE))
 	match d["genre"]:
 		"bouton":
 			var b := n as Button
@@ -239,7 +250,7 @@ func _mettre_a_jour(n: Control, d: Dictionary, place: String) -> void:
 		"champ":
 			var libelle := n.get_node("Libelle") as Label
 			libelle.text = texte
-			_ombrer(libelle, true, _couleur(options.get("couleur"), Color.WHITE), taille)
+			_ombrer(libelle, not dans_la_page, _couleur(options.get("couleur"), ENCRE_PAGE if dans_la_page else Color.WHITE), taille)
 			var saisie := n.get_node("Saisie") as LineEdit
 			saisie.placeholder_text = H.en_texte(d.get("indice", ""))
 			saisie.accessibility_name = texte
@@ -275,7 +286,7 @@ func _mettre_a_jour(n: Control, d: Dictionary, place: String) -> void:
 				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			elif place in AU_MILIEU:
 				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			_ombrer(l, fond == null, encre, taille)
+			_ombrer(l, fond == null and not dans_la_page, encre, taille)
 
 
 ## La vue de dessus : un SubViewport qui partage le monde de la scène, avec sa caméra (et, en 2D, le cadre de la vue).
@@ -414,6 +425,31 @@ static func _ombrer(l: Label, ombre: bool, couleur: Color, taille: int) -> void:
 func _clic(cle: String) -> void:
 	if _ids.has(cle):
 		racine._clic(_ids[cle])
+
+
+## « quand l'utilisateur survole … » : la souris est suivie sur l'élément (sa zone de saisie, pour un champ).
+func _suivre_la_souris(cle: String, n: Control) -> void:
+	var cible: Control = n.get_node("Saisie") if n.has_node("Saisie") else n
+	if cible.has_meta("survol"):
+		return
+	cible.set_meta("survol", true)
+	if cible.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		cible.mouse_filter = Control.MOUSE_FILTER_PASS
+	cible.mouse_entered.connect(func():
+		if _ids.has(cle) and racine.has_method("_survol"):
+			racine._survol(_ids[cle]))
+
+
+## Une frappe dans un champ (« quand l'utilisateur ecrit dans … », « arrete d'ecrire dans … »).
+func _frappe(cle: String) -> void:
+	if _ids.has(cle) and racine.has_method("_saisie"):
+		racine._saisie(_ids[cle])
+
+
+## La touche Entrée dans un champ : « arrete d'ecrire dans … » part tout de suite, comme sur le web.
+func _entree(cle: String) -> void:
+	if _ids.has(cle) and racine.has_method("_fin_saisie"):
+		racine._fin_saisie(_ids[cle])
 
 
 ## « champ "Libellé" » : ce que la personne y a écrit (un nombre pour un champ nombre), "" s'il n'est pas affiché.
