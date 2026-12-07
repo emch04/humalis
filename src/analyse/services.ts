@@ -143,7 +143,7 @@ export function analyserServices(serveurs: Serveur[], diagnostics: Diagnostic[])
 
   // Ce qui a une seule adresse dans le projet (/auth/ia, /paiements/webhook, /api/fidelite) va dans un seul service.
   const uniques: [string, (s: Serveur) => number | undefined][] = [
-    ['ia', (s) => (s.ia ? s.ligne : undefined)],
+    ['ia', (s) => (s.ia || s.iasNommees?.length ? s.ligne : undefined)],
     ['paiements', (s) => (s.paiements ? s.ligne : undefined)],
     ['fidelite', (s) => s.fidelite?.ligne],
   ];

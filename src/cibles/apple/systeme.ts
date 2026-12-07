@@ -725,9 +725,11 @@ struct SourceHumalis: Sendable {
         do { try await payerOuEchouer(adresse, id: id) } catch { dire(error) }
     }
 
-    /** « demander a ia » : la réponse arrive morceau par morceau. */
-    func demanderIaOuEchouer(_ question: String, recevoir: @MainActor (String) -> Void) async throws {
-        var demande = try requete("/auth/ia", methode: "POST", id: nil, envoi: ["question": .texte(question)], source: nil, filtres: [])
+    /** « demander a ia » : la réponse arrive morceau par morceau ; « ia », une IA nommée du serveur. */
+    func demanderIaOuEchouer(_ question: String, ia: String? = nil, recevoir: @MainActor (String) -> Void) async throws {
+        var envoi: [String: ValeurHumalis] = ["question": .texte(question)]
+        if let ia { envoi["ia"] = .texte(ia) }
+        var demande = try requete("/auth/ia", methode: "POST", id: nil, envoi: envoi, source: nil, filtres: [])
         demande.timeoutInterval = 300
         demande.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         var (flux, reponse) = try await session.bytes(for: await identifiee(demande))
@@ -754,8 +756,8 @@ struct SourceHumalis: Sendable {
         }
     }
 
-    func demanderIa(_ question: String, recevoir: @MainActor (String) -> Void) async {
-        do { try await demanderIaOuEchouer(question, recevoir: recevoir) } catch { dire(error) }
+    func demanderIa(_ question: String, ia: String? = nil, recevoir: @MainActor (String) -> Void) async {
+        do { try await demanderIaOuEchouer(question, ia: ia, recevoir: recevoir) } catch { dire(error) }
     }
 
     /** « en direct » : attend les annonces du serveur et appelle « changement » à chacune. */

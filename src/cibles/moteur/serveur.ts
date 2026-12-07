@@ -591,9 +591,10 @@ async function payer(adresse, id, dansUnEssai = false) {
   location.assign(corps.url);
   return true;
 }
-async function demanderIa(question, surTexte, dansUnEssai = false) {
+// « ia » : une IA nommée du serveur (« demander a ia "rapide" … ») ; sans nom, l'IA sans nom.
+async function demanderIa(question, surTexte, dansUnEssai = false, ia) {
   let reponse;
-  try { reponse = await fetch(BASE_AUTH + '/auth/ia', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ question }) }); }
+  try { reponse = await fetch(BASE_AUTH + '/auth/ia', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ question, ...(ia ? { ia } : {}) }) }); }
   catch { return refuser(REESSAYER(), dansUnEssai); }
   if (!reponse.ok || !reponse.body) {
     const corps = await reponse.json().catch(() => null);

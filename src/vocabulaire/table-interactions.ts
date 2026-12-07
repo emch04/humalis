@@ -749,8 +749,8 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     contextes: ['option'],
     cibles: { ...ecran('utilisateur.demanderIa(…)', null) },
     couvre: [],
-    description: '« ia », « connecte peut demander a ia », « demander a ia "…" dans reponse » : une question à l’IA, la réponse au fil de l’eau. Le service se choisit dans le .env (HUMALIS_IA_ADRESSE, HUMALIS_IA_MODELE).',
-    exemple: 'serveur "s" :\n    ia\n    connecte peut demander a ia\n\npage "p" :\n    variable reponse = ""\n    titre "P"\n    texte reponse\n    bouton "Go"\n    quand l\'utilisateur clique sur "Go" :\n        demander a ia "Bonjour" dans reponse\n',
+    description: '« ia », « ia "rapide" », « connecte peut demander a ia », « demander a ia "…" dans reponse », « demander a ia "rapide" "…" dans reponse » : une question à l’IA (ou à une IA nommée du serveur), la réponse au fil de l’eau. Le service de chaque IA se choisit dans le .env (HUMALIS_IA_ADRESSE, HUMALIS_IA_MODELE ; HUMALIS_IA_RAPIDE_ADRESSE… pour « ia "rapide" »). Dans un essai de page : « avec une ia simulee qui repond "…" ».',
+    exemple: 'serveur "s" :\n    ia\n    ia "rapide"\n    connecte peut demander a ia\n\npage "p" :\n    variable reponse = ""\n    titre "P"\n    texte reponse\n    bouton "Go"\n    quand l\'utilisateur clique sur "Go" :\n        demander a ia "Bonjour" dans reponse\n    bouton "Vite"\n    quand l\'utilisateur clique sur "Vite" :\n        demander a ia "rapide" "Bonjour" dans reponse\n',
   }),
   mot({
     mot: 'payer',

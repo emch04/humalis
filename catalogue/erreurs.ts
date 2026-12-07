@@ -30,6 +30,7 @@ import { ENTREES_ERREURS_PORTES_NATIVES } from './erreurs-portes-natives';
 import { ENTREES_ERREURS_BAC_A_SABLE } from './erreurs-bac-a-sable';
 import { ENTREES_ERREURS_GENERALISTE } from './erreurs-generaliste';
 import { ENTREES_ERREURS_DECIMAUX_OCTETS } from './erreurs-decimaux-octets';
+import { ENTREES_ERREURS_IA } from './erreurs-ia';
 import { ENTREES_ERREURS_FUSEAUX_TUPLES } from './erreurs-fuseaux-tuples';
 import { ENTREES_ERREURS_METHODES_ROLES } from './erreurs-methodes-roles';
 import { ENTREES_ERREURS_GENERIQUES } from './erreurs-generiques';
@@ -5755,6 +5756,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_PARALLELE,
   ...ENTREES_ERREURS_FUSEAUX_TUPLES,
   ...ENTREES_ERREURS_DECIMAUX_OCTETS,
+  ...ENTREES_ERREURS_IA,
   e('supposant-forme', 'grammaire', 'Écrire le bloc optimiste',
     'Le bloc annonce que la requête suivante pourrait échouer.',
     'Écris « en supposant que ça marche : ».',

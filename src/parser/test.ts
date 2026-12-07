@@ -58,6 +58,7 @@ const chaine = (flux: FluxTokens, description: string) => flux.attendre('CHAINE'
 /** « verifier que double(2) vaut 4 », « verifier que retirer(10, 30) refuse "Solde insuffisant" ». */
 function analyserVerification(flux: FluxTokens, expression: (f: FluxTokens) => Expression): EtapeTest {
   const debut = flux.actuel();
+  if (estIaSimulee(flux)) throw new ErreurSyntaxique('l’IA simulée sert dans un essai de page (test "…" de page "…" :) : un essai de fonctions n’interroge pas l’IA.', debut.ligne);
   if (!est(debut, 'verifier') || !est(flux.regarder(1), 'que')) {
     throw new ErreurSyntaxique('un essai de fonctions vérifie une valeur : verifier que double(2) vaut 4, ou verifier que retirer(10, 30) refuse "Solde insuffisant".', debut.ligne);
   }
@@ -75,9 +76,32 @@ function analyserVerification(flux: FluxTokens, expression: (f: FluxTokens) => E
   throw new ErreurSyntaxique('après la valeur, écrivez « vaut » et la valeur attendue (vaut 4), ou « refuse » et le message attendu.', flux.actuel().ligne);
 }
 
+/** « avec une ia simulee … » (« une » est sauté par le lexer). */
+const estIaSimulee = (flux: FluxTokens) => est(flux.actuel(), 'avec') && est(flux.regarder(1), 'ia') && est(flux.regarder(2), 'simulee');
+
+/**
+ * « avec une ia simulee qui repond "…" » : l'IA répond ce texte pendant l'essai, sans service ni réseau. La forme
+ * « qui demande "…" sur … » (un outil demandé par l'IA, pour essayer les agents) viendra avec eux.
+ */
+function analyserIaSimulee(flux: FluxTokens): EtapeTest {
+  const debut = flux.avancer();
+  flux.avancer();
+  flux.avancer();
+  const forme = 'on écrit : avec une ia simulee qui repond "…"';
+  if (!est(flux.actuel(), 'qui')) throw new ErreurSyntaxique(forme, debut.ligne);
+  flux.avancer();
+  if (est(flux.actuel(), 'demande')) throw new ErreurSyntaxique('« avec une ia simulee qui demande … » viendra avec les agents : pour l’instant, l’IA simulée répond seulement (avec une ia simulee qui repond "…").', debut.ligne);
+  if (!est(flux.actuel(), 'repond') || flux.regarder(1).type !== 'CHAINE') throw new ErreurSyntaxique(forme, debut.ligne);
+  flux.avancer();
+  const texte = flux.avancer().valeur;
+  if (!flux.verifier('FIN_LIGNE') && !flux.estFini() && !flux.verifier('DEDENT')) throw new ErreurSyntaxique(forme, debut.ligne);
+  return { type: 'IaSimulee', geste: { genre: 'repond', texte }, ligne: debut.ligne };
+}
+
 function analyserEtape(flux: FluxTokens): EtapeTest {
   const debut = flux.actuel();
   const ligne = debut.ligne;
+  if (estIaSimulee(flux)) return analyserIaSimulee(flux);
   if (est(debut, 'cliquer')) {
     flux.avancer();
     flux.attendre('MOT_CLE', 'sur', '« sur » suivi du libellé ou du nom de l\'élément');
@@ -130,7 +154,7 @@ function analyserEtape(flux: FluxTokens): EtapeTest {
     );
   }
   throw new ErreurSyntaxique(
-    `étape de test inconnue : « ${debut.original ?? debut.valeur} ». Étapes possibles : cliquer sur, remplir champ … avec, aller vers, verifier que …`,
+    `étape de test inconnue : « ${debut.original ?? debut.valeur} ». Étapes possibles : cliquer sur, remplir champ … avec, aller vers, verifier que …, avec une ia simulee qui repond "…"`,
     ligne,
   );
 }

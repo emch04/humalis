@@ -544,6 +544,8 @@ export interface ServeurRI {
   paiements?: boolean;
   /** « connecte peut demander a ia ». */
   droitIa?: QuiPeut;
+  /** « ia », « ia "rapide" » : les IA du serveur, « » pour l'IA sans nom (absent : la seule IA sans nom, si droitIa). */
+  ias?: string[];
   /** « document "facture" de commande : ». */
   documents?: { nom: string; donnee: string; lignes: LigneDocumentRI[] }[];
   /** « compte : » puis ses champs. */
@@ -1255,7 +1257,7 @@ type ActionSeule =
   /** « payer total pour commande ». */
   | { type: 'paiement'; adresse: string; objet: Valeur }
   /** « demander a ia "…" dans reponse ». */
-  | { type: 'demandeIa'; question: Valeur; variable: string }
+  | { type: 'demandeIa'; question: Valeur; variable: string; ia?: string }
   /** « activer notifications » : cet appareil reçoit celles du compte. */
   | { type: 'activationNotifications' }
   /** « photo dans image ». */

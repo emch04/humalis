@@ -125,7 +125,12 @@ export type EtapeTest =
   | { type: 'VerifierTexteVisible'; cible: string; ligne: number }
   | { type: 'VerifierTexteAbsent'; cible: string; ligne: number }
   | { type: 'VerifierPage'; cible: string; ligne: number }
-  | { type: 'VerifierChamp'; cible: string; valeur: string; ligne: number };
+  | { type: 'VerifierChamp'; cible: string; valeur: string; ligne: number }
+  /** « avec une ia simulee qui repond "…" » : l'IA répond ce texte pendant l'essai, sans service ni réseau. */
+  | { type: 'IaSimulee'; geste: GesteIaSimulee; ligne: number };
+
+/** Ce que fait l'IA simulée : elle répond (IA0) ; « qui demande "…" sur … », pour les outils des agents, viendra à IA2. */
+export type GesteIaSimulee = { genre: 'repond'; texte: string };
 
 /** « fonction remise avec prix et taux : … rendre … » : un calcul réutilisable. */
 export interface DefinitionFonction {
@@ -515,6 +520,8 @@ export interface Serveur {
   paiements?: { ligne: number; ancien?: string };
   /** « ia » et « connecte peut demander a ia » : le service se choisit dans le .env. */
   ia?: { ligne: number; ancien?: string };
+  /** « ia "rapide" » : une IA nommée, réglée par HUMALIS_IA_RAPIDE_… dans le .env. */
+  iasNommees?: { nom: string; ligne: number }[];
   droitIa?: DroitIa;
   /** « document "facture" de commande : ». */
   documents?: DocumentServeur[];
@@ -802,6 +809,8 @@ export interface DroitIa {
 /** « demander a ia "…" dans reponse » : la réponse arrive au fil de l'eau dans la variable. */
 export interface DemandeIa {
   type: 'DemandeIa';
+  /** « demander a ia "rapide" "…" dans reponse » : une IA nommée du serveur ; absent, l'IA sans nom. */
+  ia?: string;
   question: Expression;
   variable: string;
   ligne: number;

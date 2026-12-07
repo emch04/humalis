@@ -16,6 +16,8 @@ describe('les packs Astratra du compilateur', () => {
       '@astratra/pdf',
       'pdfkit',
       '@astratra/loyalty',
+      '@astratra/ai',
+      '@astratra/resilience',
       '@astratra/client',
     ]);
     for (const pack of PACKS) expect(pack.version).toMatch(/^\d+\.\d+\.\d+$/);

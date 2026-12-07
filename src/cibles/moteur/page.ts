@@ -648,7 +648,7 @@ export class GenerateurMoteur extends GenerateurPage {
         if (action.sinon.length > 0) e.bloc('', () => this.ecrireActions(e, action.sinon, locales, modif), '}');
         return true;
       case 'demandeIa':
-        e.ligne(`if (!(await utilisateur.demanderIa(${lit(action.question)}, (texte) => { ${this.lu(action.variable)} = texte; }, ${this.dansEssai}))) return;`);
+        e.ligne(`if (!(await utilisateur.demanderIa(${lit(action.question)}, (texte) => { ${this.lu(action.variable)} = texte; }, ${this.dansEssai}${action.ia !== undefined ? `, ${JSON.stringify(action.ia)}` : ''}))) return;`);
         return true;
       case 'activationNotifications':
         e.ligne(`if (!(await utilisateur.activerNotifications(${this.dansEssai}))) return;`);

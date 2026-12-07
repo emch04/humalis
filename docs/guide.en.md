@@ -5188,6 +5188,49 @@ model, the server refuses every question and says what is missing.
 Each account has a cap shared by all servers: 30 questions an hour, changed by
 `HUMALIS_IA_PAR_HEURE`. `HUMALIS_IA_JETONS` limits the length of an answer.
 
+`HUMALIS_IA_FORMAT` tells the format of the service: empty or `openai`, the OpenAI-compatible
+format, the only one wired today. The server rests an overloaded service for a while (the next
+questions go to the second service), sets aside for a few seconds a service that fails several
+times in a row, gives up on a service that does not start answering within 60 seconds and cuts
+an answer longer than 200,000 characters. An access key (API key, token, private key) that the
+model might write is removed from the answer before it leaves, unless the person wrote it in
+their own question.
+
+A server can have several AIs, each with its name and its service:
+
+```humalis
+serveur "commerce" :
+    ia
+    ia "rapide"
+    connecte peut demander a ia
+
+page "aide" :
+    variable reponse = ""
+    titre "Aide"
+    texte reponse
+    bouton "Résumer"
+    quand l'utilisateur clique sur "Résumer" :
+        demander a ia "rapide" "Résume nos horaires en une phrase" dans reponse
+
+test "l'aide résume" de page "aide" :
+    avec une ia simulee qui repond "Ouvert du lundi au samedi."
+    cliquer sur "Résumer"
+    verifier que texte "Ouvert du lundi au samedi." est visible
+```
+
+`ia "rapide"` is set like `ia`, with its name: `HUMALIS_IA_RAPIDE_ADRESSE`,
+`HUMALIS_IA_RAPIDE_MODELE`, `HUMALIS_IA_RAPIDE_CLE`, `HUMALIS_IA_RAPIDE_FORMAT`, and its second
+service with `_2`. Without a name, the question goes to `ia`. The compiler refuses a name the
+server does not have. The right `connecte peut demander a ia` and the cap apply to every AI of
+the server. A named AI without settings refuses its questions and says which lines to write.
+
+In a page test, `avec une ia simulee qui repond "…"` replaces every AI with this text, with no
+service and no network: `humalis tester` checks it in Chromium. Several lines give successive
+answers; the last one repeats.
+
+`demander a ia` works on the web, the desktop, Apple and Android. Windows and the static site
+do not have it yet: the compiler says so, with the line.
+
 #### Taking a payment
 
 ```humalis

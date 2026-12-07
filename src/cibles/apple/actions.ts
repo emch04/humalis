@@ -420,7 +420,7 @@ export class EcrivainActions {
         const reponse = this.variable(a.variable);
         if (!reponse) return this.hote.refuser(this.hote.ligne, `« dans ${a.variable} » : cette variable est inconnue ici`);
         e.ligne(`${reponse.code} = ""`);
-        const appel = `Serveur.commun.demanderIa(${this.v.texte(a.question)}) { ${reponse.code} += $0 }`;
+        const appel = `Serveur.commun.demanderIa(${this.v.texte(a.question)}${a.ia !== undefined ? `, ia: ${chaineSwift(a.ia)}` : ''}) { ${reponse.code} += $0 }`;
         e.ligne(c.essai ? `try await ${appel.replace('demanderIa(', 'demanderIaOuEchouer(')}` : `await ${appel}`);
         return;
       }

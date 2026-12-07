@@ -1855,6 +1855,16 @@ export const CODES: Record<string, string> = {
   "commande-godot-equipe": "HUM-2401",
   "commande-godot-import": "HUM-2402",
   "commande-godot-ancien": "HUM-2403",
+  "ia-nom-invalide": "HUM-2500",
+  "ia-nommee-deja-declaree": "HUM-2501",
+  "ia-memes-reglages": "HUM-2502",
+  "ia-sans-nom-repetee": "HUM-2503",
+  "ia-nommee-service": "HUM-2504",
+  "demander-ia-inconnue": "HUM-2505",
+  "demander-ia-sans-nom": "HUM-2506",
+  "ia-simulee-forme": "HUM-2507",
+  "ia-simulee-demande": "HUM-2508",
+  "ia-simulee-essai-de-fonctions": "HUM-2509",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

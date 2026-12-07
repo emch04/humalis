@@ -21,7 +21,7 @@ import { COMPOSER_CARTES_JS } from '../lignes-humalis.js';
 import { codeEffacerLesDonnees } from './suppression.js';
 import { avecComptes, avecEmails, CLES_EMAILS, codeCreationComptes, codeEnvois, codeRoutesComptes, COMPTES, EMAILS, ENV_EMAILS, ENV_LIENS, testsComptes } from './comptes.js';
 import { codeFicheVisible, codePortee, compteRelu, conditionsDe, constantesSeparation, estSeparee, SEPARATION, testsSeparee } from './separation.js';
-import { avecIa, ENV_IA, IA, routeIa } from './ia.js';
+import { avecIa, envIa, IA, routeIa } from './ia.js';
 import { ENVOIS } from './envois.js';
 import { MOTIF_SQL_DU_PACK, MOTIFS_SQL_CODE } from './pare-feu.js';
 import { codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeAvantRequetes, codeDocuments, codeGestionnairesFileAttente, codeNotificationsCreation, codeReceveurs, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS, lisDesTableaux } from './logique.js';
@@ -108,6 +108,9 @@ export function avecJournal(serveur: ServeurRI): boolean {
 }
 
 export const VERSIONS_SERVEUR = {
+  // @astratra/ai : la route de l'IA (routeur des services, garde-fous) ; @astratra/resilience : ses disjoncteurs.
+  ai: '2.0.2',
+  resilience: '1.2.0',
   core: '1.3.2',
   notify: '1.3.1',
   saasKit: '3.0.1',
@@ -426,6 +429,7 @@ function packageJson(nom: string, serveur: ServeurRI, livekit = false, versions:
       ...(v.security.startsWith('file:') ? { overrides: { '@astratra/security': '$@astratra/security' } } : {}),
       dependencies: {
         // @astratra/core : createLogger écrit les lignes de « journal … ».
+        ...(avecIa(serveur) ? { '@astratra/ai': v.ai } : {}),
         ...(avecJournal(serveur) ? { '@astratra/core': v.core } : {}),
         '@astratra/credentials': v.credentials,
         ...(serveur.fidelite ? { '@astratra/loyalty': v.loyalty } : {}),
@@ -433,6 +437,7 @@ function packageJson(nom: string, serveur: ServeurRI, livekit = false, versions:
         ...(avecEmails(serveur) || avecNotifications(serveur) ? { '@astratra/notify': v.notify } : {}),
         ...(avecEmails(serveur) ? { nodemailer: '10.3.1' } : {}),
         ...(bon ? { '@astratra/pdf': v.pdf } : {}),
+        ...(avecIa(serveur) ? { '@astratra/resilience': v.resilience } : {}),
         '@astratra/saas-kit': v.saasKit,
         '@astratra/security': v.security,
         '@astratra/store-postgres': v.storePostgres,
@@ -642,7 +647,7 @@ function envExemple(serveur: ServeurRI, politiqueParDefaut?: PolitiqueParDefaut,
     `# Le plus grand nombre de fiches qu'une lecture de liste renvoie (1000 par défaut). La suite se lit avec ?depuis=1000.\nHUMALIS_LISTE_MAX=`,
     `# Le pare-feu. « strict » (par défaut) refuse aussi un texte envoyé qui contient une balise de script, « javascript: »,\n# « \${…} », « ../../../ » ou « eval( ». « adresses » ne lit que l'adresse pour ces motifs : à choisir pour un cours\n# d'informatique, un forum technique, un support où l'on colle du code. Les injections SQL restent refusées partout.\nHUMALIS_PARE_FEU=`,
     `# Requêtes par adresse et par 15 minutes (300 par défaut), tentatives de connexion (10 par défaut). À monter si beaucoup de personnes partagent une même adresse.\nHUMALIS_LIMITE_API=\nHUMALIS_LIMITE_CONNEXION=\n# HUMALIS_BASE_CONNEXIONS=20 : taille du pool PostgreSQL, MySQL ou MariaDB.\nHUMALIS_BASE_CONNEXIONS=\n# DATABASE_URL_LECTURE= : copie en lecture ; une personne qui vient d'écrire relit la base principale.\nDATABASE_URL_LECTURE=\n`,
-    ...(avecIa(serveur) ? [ENV_IA] : []),
+    ...(avecIa(serveur) ? [envIa(serveur)] : []),
     ...(avecVerificationHumaine(serveur) ? [ENV_VERIFICATION] : []),
     ...((serveur as { tempsReel?: boolean }).tempsReel ? [ENV_TEMPS_REEL] : []),
     ...(avecWebsockets(serveur) ? [ENV_WEBSOCKETS] : []),

@@ -1765,6 +1765,34 @@ serveur "boutique" :
                 envoyer email a commande.email avec sujet "Reçu" et texte "Merci"
 ```
 
+## Interroger une IA, ou plusieurs
+
+Le service de chaque IA se choisit dans le `.env` (`HUMALIS_IA_ADRESSE`, `HUMALIS_IA_RAPIDE_ADRESSE`…) ;
+dans un essai de page, une IA simulée répond sans service ni réseau.
+
+```humalis
+serveur "commerce" :
+    ia
+    ia "rapide"
+    connecte peut demander a ia
+
+page "aide" :
+    variable reponse = ""
+    titre "Aide"
+    texte reponse
+    bouton "Demander"
+    quand l'utilisateur clique sur "Demander" :
+        demander a ia "Donne une idée de slogan" dans reponse
+    bouton "Résumer"
+    quand l'utilisateur clique sur "Résumer" :
+        demander a ia "rapide" "Résume nos horaires en une phrase" dans reponse
+
+test "l'aide résume" de page "aide" :
+    avec une ia simulee qui repond "Ouvert du lundi au samedi."
+    cliquer sur "Résumer"
+    verifier que texte "Ouvert du lundi au samedi." est visible
+```
+
 ## Unicité d'un champ et index composé
 
 ```humalis

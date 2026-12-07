@@ -16,6 +16,7 @@ export async function executerDansChromium(sortie: string, adresse: string, cas:
       const contexte = await navigateur.newContext();
       try {
         const page = await contexte.newPage();
+        await simulerIa(page, test.etapes);
         try { await page.goto(`${adresse}/${test.page === 'accueil' ? '' : test.page}`, { waitUntil: 'networkidle', timeout: 5000 }); }
         catch (erreur) {
           resultats.push({ fichier, test: test.nom, page: test.page, ligne: test.ligne, succes: false, message: `la page « ${test.page} » ne s’est pas chargée (attendu 5 secondes)${detail ? `\n${(erreur as Error).message}` : ''}` });
@@ -24,7 +25,8 @@ export async function executerDansChromium(sortie: string, adresse: string, cas:
         for (const etape of test.etapes) {
           let obtenu: string | undefined;
           try {
-            if (etape.type === 'Cliquer') await page.getByRole('button', { name: etape.cible, exact: true }).or(page.getByRole('link', { name: etape.cible, exact: true })).click({ timeout: 5000 });
+            if (etape.type === 'IaSimulee') { /* posée avant la visite : simulerIa */ }
+            else if (etape.type === 'Cliquer') await page.getByRole('button', { name: etape.cible, exact: true }).or(page.getByRole('link', { name: etape.cible, exact: true })).click({ timeout: 5000 });
             else if (etape.type === 'RemplirChamp') await page.getByLabel(etape.cible, { exact: true }).fill(etape.valeur, { timeout: 5000 });
             else if (etape.type === 'AllerVers') await page.goto(`${adresse}/${etape.cible === 'accueil' ? '' : etape.cible}`, { waitUntil: 'networkidle', timeout: 5000 });
             else if (etape.type === 'VerifierTexteVisible') await page.getByText(etape.cible, { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
@@ -49,4 +51,24 @@ export async function executerDansChromium(sortie: string, adresse: string, cas:
     }
   } finally { await navigateur.close(); }
   return resultats;
+}
+
+/**
+ * « avec une ia simulee qui repond "…" » : chaque question à l'IA (toutes les IA du serveur) reçoit ce texte, au fil
+ * de l'eau comme une vraie réponse, sans service ni réseau : la demande ne quitte jamais le navigateur. Plusieurs
+ * lignes : les réponses suivent l'ordre des questions, la dernière se répète.
+ */
+async function simulerIa(page: any, etapes: CasTest['etapes']): Promise<void> {
+  const reponses = etapes.flatMap((e) => (e.type === 'IaSimulee' && e.geste.genre === 'repond' ? [e.geste.texte] : []));
+  if (reponses.length === 0) return;
+  let rang = 0;
+  await page.route((adresse: URL) => adresse.pathname.endsWith('/auth/ia'), async (route: any) => {
+    const demande = route.request();
+    const origine = (await demande.headerValue('origin')) ?? '*';
+    const croisees = { 'access-control-allow-origin': origine, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+    if (demande.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: croisees });
+    const texte = reponses[Math.min(rang++, reponses.length - 1)]!;
+    const morceaux = texte.match(/\S+\s*|\s+/gu) ?? [texte];
+    await route.fulfill({ status: 200, headers: { ...croisees, 'content-type': 'text/event-stream', 'cache-control': 'no-store' }, body: morceaux.map((t) => `data: ${JSON.stringify({ t })}\n\n`).join('') });
+  });
 }

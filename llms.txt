@@ -2367,6 +2367,16 @@ serveur "boutique" :
 - HUM-1200 Une valeur incompatible pour le décodage : « texte de » attend des octets
 - HUM-1201 Une valeur incompatible dans un champ d’octets : un champ « octets » attend des octets
 - HUM-1202 Une valeur incompatible avec le type partagé : dans cette déclaration partagée
+- HUM-2500 Un nom d’IA qui ne peut pas nommer ses réglages : un nom d’IA commence par une lettre
+- HUM-2501 Une IA nommée déclarée deux fois : est déjà déclarée dans ce serveur
+- HUM-2502 Deux IA qui partageraient leurs réglages : se règleraient par les mêmes variables
+- HUM-2503 L’IA sans nom déclarée deux fois : l’IA sans nom est déjà déclarée dans ce serveur
+- HUM-2504 Un service écrit après le nom d’une IA : pas dans le programme.
+- HUM-2505 Une question à une IA que le serveur n’a pas : n’existe pas dans le serveur
+- HUM-2506 Une question sans nom à un serveur qui n’a que des IA nommées : sans nom demande la ligne « ia »
+- HUM-2507 Une IA simulée mal écrite : on écrit : avec une ia simulee qui repond
+- HUM-2508 Une IA simulée qui demande un outil : viendra avec les agents
+- HUM-2509 Une IA simulée dans un essai de fonctions : un essai de fonctions n’interroge pas l’IA
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

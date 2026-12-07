@@ -413,7 +413,7 @@ export class EcrivainActions {
         const reponse = this.variable(a.variable);
         if (!reponse) return this.hote.refuser(`« dans ${a.variable} » : cette variable est inconnue ici`);
         e.ligne(`${reponse} = ""`);
-        e.ligne(`Serveur.${c.essai ? 'demanderIaOuEchouer' : 'demanderIa'}(${this.v.t(a.question)}) { ${reponse} = texte(${reponse}) + it }`);
+        e.ligne(`Serveur.${c.essai ? 'demanderIaOuEchouer' : 'demanderIa'}(${this.v.t(a.question)}${a.ia !== undefined ? `, ${chaineKotlin(a.ia)}` : ''}) { ${reponse} = texte(${reponse}) + it }`);
         return;
       }
       // « commencer activite "livraison" » : une notification « en cours » qui se met à jour (Activites.kt).

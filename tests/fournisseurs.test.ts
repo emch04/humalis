@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
+import { chargerModuleIa } from './aide-ia.js';
 
 /**
  * Aucun service imposé : le programme dit seulement ce dont il a besoin (« ia », « emails », « paiements ») ;
@@ -83,7 +84,8 @@ describe('le code IA produit, contre de faux services compatibles OpenAI', () =>
 
   beforeAll(async () => {
     const fichiers = genererProjetServeur(compiler(SERVEUR(BESOINS)).application!.serveurs[0]!, { nom: 'b', source: 'b.humalis' });
-    ia = await charger(fichiers.get('src/humalis/ia.ts')!);
+    // Le module importe @astratra/ai : il est chargé là où le pack est installé.
+    ia = await chargerModuleIa(fichiers.get('src/humalis/ia.ts')!);
     service = createServer((req: IncomingMessage, res: ServerResponse) => {
       const m: Buffer[] = [];
       req.on('data', (d: Buffer) => m.push(d));

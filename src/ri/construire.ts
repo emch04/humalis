@@ -500,6 +500,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
     ...(analyse.activeNotifications ? { activeNotifications: true } : {}),
     ...(serveur.paiements ? { paiements: true } : {}),
     ...(serveur.droitIa ? { droitIa: serveur.droitIa.qui } : {}),
+    ...(serveur.iasNommees?.length ? { ias: [...(serveur.ia ? [''] : []), ...serveur.iasNommees.map((n) => n.nom)] } : {}),
     ...(serveur.documents?.length ? { documents: serveur.documents.map((d) => ({ nom: d.nom, donnee: d.donnee, lignes: traduireDocument(d, serveur, () => undefined) })) } : {}),
     ...(serveur.taches?.length ? { taches: serveur.taches.map((t, i) => ({ nom: `tache-${i + 1}`, frequence: t.frequence, corps: traduireTache(t, serveur, () => undefined) })) } : {}),
     ...(serveur.websockets?.length ? { websockets: serveur.websockets.map((ws) => ({ nom: ws.nom, pour: ws.pour, ...traduireWebsocket(ws, serveur, () => undefined), ligne: ws.ligne })) } : {}),
@@ -1196,7 +1197,7 @@ class Construction {
           actions.push({ type: 'paiement', adresse: this.analyse.adressesRequetes.get(instruction) ?? '', objet: this.valeur(instruction.objet) });
           break;
         case 'DemandeIa':
-          actions.push({ type: 'demandeIa', question: this.valeur(instruction.question), variable: instruction.variable });
+          actions.push({ type: 'demandeIa', question: this.valeur(instruction.question), variable: instruction.variable, ...(instruction.ia !== undefined ? { ia: instruction.ia } : {}) });
           break;
         case 'ActivationNotifications':
           actions.push({ type: 'activationNotifications' });

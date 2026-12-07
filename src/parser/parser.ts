@@ -7,6 +7,7 @@ import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTes
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
 import type { BornesChamp, JetonSource, TableServeur } from './ast.js';
+import { variableIa } from '../analyse/noms-ia.js';
 import { proposerNom } from '../analyse/suggestions.js';
 import { formesConnues } from '../vocabulaire/recherche.js';
 import { analyserStyleHumalis, cssDuStyle, declarationsDuStyle, estStyleHumalis, type StyleHumalis } from './styleHumalis.js';
@@ -1243,6 +1244,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   const tables: TableServeur[] = [];
   const documents: DocumentServeur[] = [];
   let ia: Serveur['ia'];
+  const iasNommees: NonNullable<Serveur['iasNommees']> = [];
   const champsCompte: NonNullable<Serveur['champsCompte']> = [];
   let paiements: Serveur['paiements'];
   let droitIa: DroitIa | undefined;
@@ -1358,7 +1360,14 @@ function analyserServeur(flux: FluxTokens): Serveur {
       if (droit.type === 'DroitIa') droitIa = droit;
     } else if (estLeMot(token, 'paiements')) {
       paiements = analyserBesoin(flux, 'paiements', 'stripe', 'le service de paiement se branche dans le .env');
+    } else if (estLeMot(token, 'ia') && flux.regarder(1).type === 'CHAINE') {
+      // « ia "rapide" » : une IA nommée, réglée par HUMALIS_IA_RAPIDE_… ; rien d'autre sur la ligne.
+      flux.avancer();
+      const nom = flux.avancer().valeur;
+      if (!flux.verifier('FIN_LIGNE') && !flux.estFini()) throw new ErreurSyntaxique(`« ia "${nom}" » s’écrit seul : le service se choisit dans le .env (HUMALIS_IA_${variableIa(nom) || 'RAPIDE'}_ADRESSE), pas dans le programme.`, token.ligne);
+      iasNommees.push({ nom, ligne: token.ligne });
     } else if (estLeMot(token, 'ia')) {
+      if (ia) throw new ErreurSyntaxique(`l’IA sans nom est déjà déclarée dans ce serveur (ligne ${ia.ligne}).`, token.ligne);
       ia = analyserBesoin(flux, 'ia', 'anthropic', 'le service d’IA se choisit dans le .env');
     } else if (estTache(flux)) {
       taches.push(analyserTache(flux));
@@ -1494,6 +1503,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(champsCompte.length ? { champsCompte } : {}),
     ...(paiements ? { paiements } : {}),
     ...(droitIa ? { droitIa } : {}),
+    ...(iasNommees.length ? { iasNommees } : {}),
     ...(emails ? { emails } : {}),
     ...(invitations ? { invitations } : {}),
     ...(motDePasseOublie ? { motDePasseOublie } : {}),
@@ -2735,13 +2745,17 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   }
 
   // « demander a ia "…" dans reponse » (« a » est déjà sauté par le lexer).
+  // « demander a ia "rapide" "…" dans reponse » : un texte suivi d'une autre valeur nomme l'IA.
   if (estLeMot(flux.actuel(), 'demander') && estLeMot(flux.regarder(1), 'ia')) {
     const debut = flux.avancer();
     flux.avancer();
+    const apres = flux.regarder(1);
+    const nomme = flux.actuel().type === 'CHAINE' && (apres.type === 'CHAINE' || apres.type === 'IDENTIFIANT' || apres.type === 'NOMBRE' || (apres.type === 'MOT_CLE' && !estLeMot(apres, 'dans')));
+    const ia = nomme ? flux.avancer().valeur : undefined;
     const question = analyserOperande(flux);
     if (!estLeMot(flux.actuel(), 'dans')) throw new ErreurSyntaxique('on écrit : demander a ia "…" dans reponse', debut.ligne);
     flux.avancer();
-    return { type: 'DemandeIa', question, variable: flux.attendreNom('la variable qui reçoit la réponse').nom, ligne: debut.ligne } satisfies DemandeIa;
+    return { type: 'DemandeIa', ...(ia !== undefined ? { ia } : {}), question, variable: flux.attendreNom('la variable qui reçoit la réponse').nom, ligne: debut.ligne } satisfies DemandeIa;
   }
 
   // Les fonctions de l'appareil : ces mots restent des noms ailleurs.

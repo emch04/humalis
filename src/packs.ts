@@ -20,6 +20,9 @@ export const PACKS: readonly { nom: string; version: string; cible: string }[] =
   { nom: '@astratra/pdf', version: VERSIONS_SERVEUR.pdf, cible: 'serveur' },
   { nom: 'pdfkit', version: VERSIONS_SERVEUR.pdfkit, cible: 'serveur' },
   { nom: '@astratra/loyalty', version: VERSIONS_SERVEUR.loyalty, cible: 'serveur' },
+  // Seulement dans le serveur d'un programme qui interroge une IA (« ia », « ia "rapide" ») : la route et ses disjoncteurs.
+  { nom: '@astratra/ai', version: VERSIONS_SERVEUR.ai, cible: 'serveur' },
+  { nom: '@astratra/resilience', version: VERSIONS_SERVEUR.resilience, cible: 'serveur' },
   { nom: '@astratra/client', version: VERSIONS.client, cible: 'web' },
 ];
 

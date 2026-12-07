@@ -5184,6 +5184,49 @@ modèle, le serveur refuse chaque question en disant ce qui manque.
 Chaque compte a un plafond, commun à tous les serveurs : 30 questions par heure,
 `HUMALIS_IA_PAR_HEURE` le change. `HUMALIS_IA_JETONS` limite la longueur d'une réponse.
 
+`HUMALIS_IA_FORMAT` dit le format du service : vide ou `openai`, le format compatible OpenAI,
+le seul branché aujourd'hui. Le serveur garde un service débordé au repos un moment (les
+questions suivantes vont au second service), laisse de côté quelques secondes un service qui
+tombe en panne plusieurs fois de suite, abandonne un service qui ne commence pas à répondre en
+60 secondes et coupe une réponse de plus de 200 000 caractères. Une clé d'accès (clé d'API,
+jeton, clé privée) qu'écrirait le modèle est retirée de la réponse avant de partir, sauf si la
+personne l'a écrite elle-même dans sa question.
+
+Un serveur peut avoir plusieurs IA, chacune avec son nom et son service :
+
+```humalis
+serveur "commerce" :
+    ia
+    ia "rapide"
+    connecte peut demander a ia
+
+page "aide" :
+    variable reponse = ""
+    titre "Aide"
+    texte reponse
+    bouton "Résumer"
+    quand l'utilisateur clique sur "Résumer" :
+        demander a ia "rapide" "Résume nos horaires en une phrase" dans reponse
+
+test "l'aide résume" de page "aide" :
+    avec une ia simulee qui repond "Ouvert du lundi au samedi."
+    cliquer sur "Résumer"
+    verifier que texte "Ouvert du lundi au samedi." est visible
+```
+
+`ia "rapide"` se règle comme `ia`, avec son nom : `HUMALIS_IA_RAPIDE_ADRESSE`,
+`HUMALIS_IA_RAPIDE_MODELE`, `HUMALIS_IA_RAPIDE_CLE`, `HUMALIS_IA_RAPIDE_FORMAT`, et son second
+service en `_2`. Sans nom, la question va à `ia`. Le compilateur refuse un nom que le serveur
+n'a pas. Le droit `connecte peut demander a ia` et le plafond valent pour toutes les IA du
+serveur. Une IA nommée sans réglage refuse ses questions en disant quelles lignes écrire.
+
+Dans un essai de page, `avec une ia simulee qui repond "…"` remplace chaque IA par ce texte,
+sans service ni réseau : `humalis tester` le vérifie dans Chromium. Plusieurs lignes donnent
+des réponses successives ; la dernière se répète.
+
+`demander a ia` marche sur le web, le bureau, Apple et Android. Windows et le site statique
+ne l'ont pas encore : le compilateur le dit, avec la ligne.
+
 #### Encaisser un paiement
 
 ```humalis

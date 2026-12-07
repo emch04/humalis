@@ -3,6 +3,7 @@ import type { Regle, Serveur, ActionDonnee, Route, Qui, Page, EnvoiEmail, Creati
 import type { Diagnostic } from './erreurs.js';
 import { simplifier } from './elements.js';
 import { proposerNom } from './suggestions.js';
+import { nomIaValide, variableIa } from './noms-ia.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
 import { ecrireTaille, verifierAccepte } from './fichiers.js';
 import { traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
@@ -164,8 +165,21 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
   for (const { mot, besoin, reglages } of besoins) {
     if (besoin?.ancien) avertissement(`« ${besoin.ancien} » s'écrit maintenant « ${mot} » : ${reglages}.`, besoin.ligne);
   }
-  if (serveur.ia && !serveur.droitIa) erreur(`chaque question à l'IA coûte : dites qui peut la poser, par exemple « connecte peut demander a ia ».`, serveur.ia.ligne);
-  if (serveur.droitIa && !serveur.ia) erreur(`« peut demander a ia » demande la ligne « ia » dans le serveur "${serveur.nom}".`, serveur.droitIa.ligne);
+  // « ia "rapide" » : chaque nom nomme ses réglages dans le .env (HUMALIS_IA_RAPIDE_…) ; deux IA ne partagent jamais les leurs.
+  const reglagesIa = new Map<string, { nom: string; ligne: number }>();
+  for (const nommee of serveur.iasNommees ?? []) {
+    if (!nomIaValide(nommee.nom)) {
+      erreur(`« ia "${nommee.nom}" » : un nom d’IA commence par une lettre, puis des lettres, des chiffres, des espaces, - ou _ (30 caractères au plus), car il nomme ses réglages dans le .env (HUMALIS_IA_RAPIDE_ADRESSE pour « ia "rapide" »).`, nommee.ligne);
+      continue;
+    }
+    const deja = reglagesIa.get(variableIa(nommee.nom));
+    if (deja?.nom === nommee.nom) erreur(`l’IA « ${nommee.nom} » est déjà déclarée dans ce serveur (ligne ${deja.ligne}).`, nommee.ligne);
+    else if (deja) erreur(`« ia "${nommee.nom}" » et « ia "${deja.nom}" » se règleraient par les mêmes variables (HUMALIS_IA_${variableIa(nommee.nom)}_…) : donnez-leur des noms différents.`, nommee.ligne);
+    else reglagesIa.set(variableIa(nommee.nom), nommee);
+  }
+  const premiereIa = serveur.ia ?? serveur.iasNommees?.[0];
+  if (premiereIa && !serveur.droitIa) erreur(`chaque question à l'IA coûte : dites qui peut la poser, par exemple « connecte peut demander a ia ».`, premiereIa.ligne);
+  if (serveur.droitIa && !premiereIa) erreur(`« peut demander a ia » demande la ligne « ia » dans le serveur "${serveur.nom}".`, serveur.droitIa.ligne);
   if (serveur.droitIa?.qui === 'tout_le_monde') erreur(`chaque question à l'IA coûte : réservez-la à des comptes connectés, par exemple « connecte peut demander a ia ».`, serveur.droitIa.ligne);
   // Comparés une fois écrits comme dans le serveur produit (« password_hash » devient passwordHash) : jamais un nom interne du compte.
   const interne = (nom: string) => simplifier(nom).replace(/_/g, '');

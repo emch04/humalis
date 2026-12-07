@@ -1189,6 +1189,45 @@ page "compte" :
         activer double authentification
 ```
 
+### Interroger une IA, ou une IA nommée | Ask an AI, or a named AI
+```humalis complet
+serveur "commerce" :
+    ia
+    ia "rapide"
+    connecte peut demander a ia
+
+page "aide" :
+    variable reponse = ""
+    titre "Aide"
+    texte reponse
+    bouton "Demander"
+    quand l'utilisateur clique sur "Demander" :
+        demander a ia "Donne une idée de slogan" dans reponse
+    bouton "Résumer"
+    quand l'utilisateur clique sur "Résumer" :
+        demander a ia "rapide" "Résume nos horaires" dans reponse
+
+test "l'aide répond" de page "aide" :
+    avec une ia simulee qui repond "Ouvert le samedi."
+    cliquer sur "Résumer"
+    verifier que texte "Ouvert le samedi." est visible
+```
+
+### Une IA que le serveur n'a pas | An AI the server does not have
+```faux complet
+serveur "commerce" :
+    ia
+    connecte peut demander a ia
+
+page "aide" :
+    variable reponse = ""
+    titre "Aide"
+    texte reponse
+    bouton "Résumer"
+    quand l'utilisateur clique sur "Résumer" :
+        demander a ia "rapide" "Résume nos horaires" dans reponse
+```
+
 ## Le site, les langues et le reste | The site, languages and the rest | site
 
 ### Présenter le site | Describe the site

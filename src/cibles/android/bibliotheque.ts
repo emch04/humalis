@@ -1861,13 +1861,13 @@ object Serveur {
         try { payerOuEchouer(adresse, id) } catch (e: ErreurHumalis) { Messages.afficher(e.raison, "erreur") }
     }
 
-    /** « demander a ia » : la réponse arrive morceau par morceau, et s'écrit au fur et à mesure. */
-    suspend fun demanderIaOuEchouer(question: String, recevoir: (String) -> Unit) {
+    /** « demander a ia » : la réponse arrive morceau par morceau, et s'écrit au fur et à mesure ; « ia », une IA nommée du serveur. */
+    suspend fun demanderIaOuEchouer(question: String, ia: String? = null, recevoir: (String) -> Unit) {
         val url = adresseComplete("/auth/ia", null, null, emptyList())
         val entetes = entetesDe(url, "POST", null)
         entetes["Accept"] = "text/event-stream"
         val ecran = android.os.Handler(android.os.Looper.getMainLooper())
-        val erreur = withContext(Dispatchers.IO) { lireFlux(url, entetes, versJson(fiche("question" to question))) { morceau -> ecran.post { recevoir(morceau) } } }
+        val erreur = withContext(Dispatchers.IO) { lireFlux(url, entetes, versJson(if (ia != null) fiche("question" to question, "ia" to ia) else fiche("question" to question))) { morceau -> ecran.post { recevoir(morceau) } } }
         if (erreur != null) throw erreur
     }
 
@@ -1906,8 +1906,8 @@ object Serveur {
         }
     }
 
-    suspend fun demanderIa(question: String, recevoir: (String) -> Unit) {
-        try { demanderIaOuEchouer(question, recevoir) } catch (e: ErreurHumalis) { Messages.afficher(e.raison, "erreur") }
+    suspend fun demanderIa(question: String, ia: String? = null, recevoir: (String) -> Unit) {
+        try { demanderIaOuEchouer(question, ia, recevoir) } catch (e: ErreurHumalis) { Messages.afficher(e.raison, "erreur") }
     }
 
     /** « telecharger bon de commande de c » : le PDF arrive avec la session, puis s'ouvre. */
