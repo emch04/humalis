@@ -136,6 +136,23 @@ function construire(nom, avecDuckdb) {
   return join(site, 'dist');
 }
 
+/**
+ * Les erreurs de la console d'une page. Un « Failed to load resource » ne compte que s'il vient d'une adresse du site
+ * autre que /favicon.ico : le Chromium complet demande cette icône de lui-même quand la page n'en déclare pas.
+ */
+function erreursDeLaPage(page) {
+  const erreurs = [];
+  const manquants = [];
+  page.on('response', (r) => { if (r.status() >= 400 && new URL(r.url()).pathname !== '/favicon.ico') manquants.push(`${r.status()} ${r.url()}`); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    if (/^Failed to load resource/.test(m.text())) return;
+    erreurs.push(m.text());
+  });
+  page.on('pageerror', (e) => erreurs.push(e.message));
+  return { liste: () => [...erreurs, ...manquants] };
+}
+
 /** Toutes les requêtes d'un contexte (page, service worker, workers) qui ne vont pas au site. */
 function releverLeReseau(contexte, adresse) {
   const hors = [];
@@ -156,9 +173,7 @@ async function essaiCsv(navigateur, dist, avecDuckdb) {
   const contexte = await navigateur.newContext();
   const hors = releverLeReseau(contexte, adresse);
   const page = await contexte.newPage();
-  const erreurs = [];
-  page.on('console', (m) => m.type() === 'error' && erreurs.push(m.text()));
-  page.on('pageerror', (e) => erreurs.push(e.message));
+  const console_ = erreursDeLaPage(page);
   await page.goto(adresse);
   await lignesDuTableau(page).first().waitFor({ timeout: 60_000 });
   const total = await attendreTexte(page, /Total : 244 469,37/);
@@ -174,7 +189,7 @@ async function essaiCsv(navigateur, dist, avecDuckdb) {
   await page.getByRole('button', { name: 'Voir plus' }).click();
   await page.waitForFunction(() => document.querySelectorAll('.humalis-tableau-donnees tbody tr').length === 6);
   verifier(true, `${nom} : « Voir plus » montre 3 lignes de plus`);
-  verifier(erreurs.length === 0, `${nom} : aucune erreur dans la console${erreurs.length ? ' : ' + erreurs.join(' | ') : ''}`);
+  verifier(console_.liste().length === 0, `${nom} : aucune erreur dans la console${console_.liste().length ? ' : ' + console_.liste().join(' | ') : ''}`);
   verifier(hors.length === 0, `${nom} : aucune requête hors du site${hors.length ? ' : ' + hors.join(', ') : ''}`);
   await contexte.close();
   await arreter();
@@ -186,16 +201,14 @@ async function essaiParquet(navigateur, dist) {
   const contexte = await navigateur.newContext({ serviceWorkers: 'allow' });
   const hors = releverLeReseau(contexte, adresse);
   const page = await contexte.newPage();
-  const erreurs = [];
-  page.on('console', (m) => m.type() === 'error' && erreurs.push(m.text()));
-  page.on('pageerror', (e) => erreurs.push(e.message));
+  const console_ = erreursDeLaPage(page);
   await page.goto(adresse);
   await lignesDuTableau(page).first().waitFor({ timeout: 60_000 });
   const lignes = await attendreTexte(page, /Lignes : 2 000/);
   verifier(lignes, `${nom} : le Parquet est lu par DuckDB-WASM (2 000 lignes)`);
   const tri = await attendreTexte(page, /Auvergne-Rhône-Alpes\s*151 362,64\s*Corse\s*6 337,3\s*est\s*134 922,27\s*Est\s*136 754,23/);
   verifier(tri, `${nom} : la requête SQL et le tri dans l'ordre français (extension icu du site)${tri ? '' : ' : ' + await page.locator('main').innerText()}`);
-  verifier(erreurs.length === 0, `${nom} : aucune erreur dans la console, la politique de contenu du site appliquée${erreurs.length ? ' : ' + erreurs.join(' | ') : ''}`);
+  verifier(console_.liste().length === 0, `${nom} : aucune erreur dans la console, la politique de contenu du site appliquée${console_.liste().length ? ' : ' + console_.liste().join(' | ') : ''}`);
   // Le service worker garde ce que la page a chargé : il faut le laisser finir.
   await page.waitForFunction(async () => {
     const cache = await caches.open((await caches.keys())[0] ?? 'aucun');
@@ -255,8 +268,15 @@ function tailles(dist) {
 
 const { chromium } = chargerPlaywright();
 mkdirSync(travail, { recursive: true });
-const navigateur = await chromium.launch();
+// Le Chromium complet de Playwright : son « headless shell » (Playwright 1.65, Chromium 159) ne fait tourner aucun
+// requestAnimationFrame, même sur une page vide, et chaque clic y attend sans fin qu'un bouton soit « stable ».
+const navigateur = await chromium.launch({ channel: 'chromium' }).catch(() => chromium.launch());
 try {
+  // Un navigateur qui ne dessine aucune image fausserait tout l'essai : on le dit, au lieu d'accuser la page.
+  const vide = await navigateur.newPage();
+  const dessine = await vide.evaluate(() => Promise.race([new Promise((ok) => requestAnimationFrame(() => ok(true))), new Promise((ok) => setTimeout(() => ok(false), 3000))]));
+  await vide.close();
+  if (!dessine) throw new Error(`ce Chromium (${navigateur.version()}) ne dessine aucune image (requestAnimationFrame ne tourne pas, même sur une page vide) : l'essai ne peut pas cliquer. Prenez le Chromium complet de Playwright (npx playwright install chromium).`);
   const repli = construire('csv', false);
   await essaiCsv(navigateur, repli, false);
   const choisiRepli = construire('choisi', false);
