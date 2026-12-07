@@ -1223,7 +1223,9 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   const basis = sourcesBasisSiBesoin(application, medias);
   const miniaudio = sourcesMiniaudioSiBesoin(application);
   if (miniaudio === null) return 1;
-  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const donneesTableaux = donneesDesPagesNatives(application, chemin);
+  if (!donneesTableaux) return 1;
+  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Apple : rien n\'a été écrit.');
@@ -1433,7 +1435,9 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   const basis = sourcesBasisSiBesoin(application, medias);
   const miniaudio = sourcesMiniaudioSiBesoin(application);
   if (miniaudio === null) return 1;
-  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const donneesTableaux = donneesDesPagesNatives(application, chemin);
+  if (!donneesTableaux) return 1;
+  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Android : rien n\'a été écrit.');
@@ -1753,6 +1757,18 @@ function donneesPourLesPages(application: Application, chemin: string): { donnee
     console.error(`Les tableaux de ce site se calculent en mémoire (CSV, JSON, listes) : ${extensions.manque}. Pour lire un Parquet ou écrire une « requete sql », donnez les extensions icu, parquet et json de DuckDB-WASM ${VERSION_DUCKDB_WASM} avec HUMALIS_DUCKDB_EXTENSIONS (le LISEZMOI du site dit où les prendre).`);
   }
   return { ...(lus.fichiers.size ? { donneesTableaux: lus.fichiers } : {}), ...(extensions.fichiers ? { extensionsDuckdb: extensions.fichiers } : {}) };
+}
+
+/** Les fichiers de données lus par les pages d'une application native (Apple, Android) : joints à l'application. */
+function donneesDesPagesNatives(application: Application, chemin: string): Map<string, Buffer> | undefined {
+  if (!utiliseTableaux([application.ecrans, application.composants])) return new Map();
+  const lus = donneesDesTableaux([application.ecrans, application.composants], dirname(chemin));
+  if (lus.erreurs.length) {
+    afficherDiagnostics(lus.erreurs.map((e) => ({ gravite: 'erreur' as const, ...e })));
+    console.error('\nL\'application ne peut pas être produite : rien n\'a été écrit.');
+    return undefined;
+  }
+  return lus.fichiers;
 }
 
 /** Les fichiers C apportés par « utiliser code c ». */

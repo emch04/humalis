@@ -21,6 +21,7 @@ import { chaineKotlin, cleJson, nomComposant, nomKotlin } from './noms.js';
 import type { CssAndroid, StyleCompose } from './css.js';
 import { modificateurs, styleTexte, type SorteVue } from './styles.js';
 import { nomEtatRequete, Valeurs, type Portee } from './valeurs.js';
+import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { convertirKt, parametreKt, type VueNatifKt } from './natifs.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
 
@@ -188,7 +189,9 @@ export class GenerateurPage implements HoteActions {
     for (const p of this.ecran.parametresAdresse ?? []) v.set(p, nomKotlin(p));
     for (const f of this.ecran.filtres ?? []) v.set(f.nom, nomKotlin(f.nom));
     for (const e of this.ecran.etat) v.set(e.nom, nomKotlin(e.nom));
-    for (const c of this.ecran.calculs) v.set(c.nom, `${nomKotlin(c.nom)}()`);
+    // Un calcul qui rend un tableau est un état de la page (calculé à part) ; les autres calculs, des fonctions.
+    const tableaux = this.calculsDeTableaux();
+    for (const c of this.ecran.calculs) v.set(c.nom, tableaux.get(c.nom) === 'fond' ? nomKotlin(c.nom) : `${nomKotlin(c.nom)}()`);
     for (const nom of v.values()) this.noms.add(nom.replace(/\(\)$/, ''));
   }
 
@@ -389,7 +392,14 @@ export class GenerateurPage implements HoteActions {
         if (etat.memorisee || etat.secret || etat.horsLigne) e.ligne(`var ${nomKotlin(etat.nom)} by remember { EtatMemorise(${chaineKotlin(`${this.app.cle}.${this.ecran.nom}.${etat.nom}`)}, ${depart}${etat.secret ? ', secret = true' : ''}) }`);
         else e.ligne(`var ${nomKotlin(etat.nom)} by remember { mutableStateOf<Any?>(${depart}) }`);
       }
-      for (const v of this.portee.etatsRequetes) e.ligne(`var ${nomEtatRequete(v)} by remember { mutableStateOf(EtatRequete()) }`);
+      const tableaux = this.calculsDeTableaux();
+      for (const v of this.portee.etatsRequetes) if (!tableaux.has(v)) e.ligne(`var ${nomEtatRequete(v)} by remember { mutableStateOf(EtatRequete()) }`);
+      // Les calculs qui rendent un tableau : le tableau et son état (TableauxPages.kt).
+      for (const [nom, genre] of tableaux) {
+        if (genre !== 'fond') continue;
+        e.ligne(`var ${nomKotlin(nom)} by remember { mutableStateOf<DonneesTableauHumalis?>(null) }`);
+        e.ligne(`var ${nomEtatRequete(nom)} by remember { mutableStateOf(EtatRequete()) }`);
+      }
       for (const c of this.champs) {
         const depart = c.sorte === 'case' ? 'false' : '""';
         e.ligne(`var ${c.variable} by remember { mutableStateOf(${depart}) }`);
@@ -417,7 +427,12 @@ export class GenerateurPage implements HoteActions {
         e.ligne('LaunchedEffect(Unit) { Routes.ancre?.let { Routes.ancre = null; delay(150); allerAncre(it) } }');
       }
       // Un calcul est relu à chaque fois : il suit les variables qu'il lit.
-      for (const c of this.ecran.calculs) e.ligne(`fun ${nomKotlin(c.nom)}(): Any? = ${this.valeurs.x(c.valeur)}`);
+      for (const c of this.ecran.calculs) {
+        if (tableaux.get(c.nom) === 'fond') this.ecrireCalculDeTableau(e, c.nom, c.valeur);
+        else e.ligne(`fun ${nomKotlin(c.nom)}(): Any? = ${this.valeurs.x(c.valeur)}`);
+        // « total est en chargement » : l'état des calculs de tableau qu'il lit.
+        if (tableaux.get(c.nom) === 'lecture') e.ligne(`val ${nomEtatRequete(c.nom)} = reunirEtatsHumalis(listOf(${this.etatsLusPar(c.valeur).join(', ')}))`);
+      }
       for (const ligne of evenements) e.ligne(ligne);
       for (const [i, g] of this.chargements.entries()) {
         const corps = new EcrivainKotlin();
@@ -674,6 +689,13 @@ export class GenerateurPage implements HoteActions {
         return;
       case 'graphique':
         return this.ecrireGraphique(e, noeud);
+      // « tableau bilan par 50 » : le tableau d'un calcul de la page, avec son état ; sinon, écrit dans la page.
+      case 'tableauDonnees': {
+        const v = noeud.tableau;
+        const fond = v.type === 'variable' && this.calculsDeTableaux().get(v.nom) === 'fond';
+        e.ligne(`TableauDonneesHumalis(${fond ? nomKotlin((v as { nom: string }).nom) : `(${this.valeurs.x(v)}) as? DonneesTableauHumalis`}${fond ? `, ${nomEtatRequete((v as { nom: string }).nom)}` : ''}, parPage = ${noeud.parPage})`);
+        return;
+      }
       case 'scene':
         return this.ecrireScene(e, noeud);
       case 'vueDessus':
@@ -1470,6 +1492,78 @@ export class GenerateurPage implements HoteActions {
     }
   }
 
+  /**
+   * Les calculs de la page qui lisent un tableau de données : « fond » s'il rend un tableau (calculé à part, dans un
+   * état de la page), « lecture » sinon (« total = somme de ventes.prix », lu sur le tableau déjà calculé).
+   */
+  private calculsDeTableaux(): Map<string, 'fond' | 'lecture'> {
+    return new Map(this.ecran.calculs.filter((c) => utiliseTableaux(c.valeur)).map((c) => [c.nom, c.type.genre === 'tableau' ? 'fond' : 'lecture'] as const));
+  }
+
+  /** Les variables de la page qu'une valeur lit, par leur nom. */
+  private variablesLues(valeur: Valeur): string[] {
+    const noms = new Set<string>();
+    const visiter = (n: unknown): void => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) return n.forEach(visiter);
+      const o = n as { type?: unknown; nom?: unknown };
+      if (o.type === 'variable' && typeof o.nom === 'string') noms.add(o.nom);
+      for (const v of Object.values(n)) visiter(v);
+    };
+    visiter(valeur);
+    return [...noms];
+  }
+
+  /** Les états des calculs de tableau qu'une valeur lit. */
+  private etatsLusPar(valeur: Valeur): string[] {
+    const tableaux = this.calculsDeTableaux();
+    return this.variablesLues(valeur).filter((nom) => tableaux.has(nom)).map((nom) => nomEtatRequete(nom));
+  }
+
+  /**
+   * « calcul bilan = resume de ventes : … » : construit dans la page, calculé hors du fil principal, relancé quand ce
+   * qu'il lit change (les clés du LaunchedEffect).
+   */
+  private ecrireCalculDeTableau(e: EcrivainKotlin, nom: string, valeur: Valeur): void {
+    const n = nomKotlin(nom);
+    const etat = nomEtatRequete(nom);
+    const tableaux = this.calculsDeTableaux();
+    const cles = this.variablesLues(valeur).flatMap((v) => {
+      const lue = this.portee.variables.get(v);
+      if (!lue) return [];
+      return tableaux.get(v) === 'fond' ? [nomKotlin(v), nomEtatRequete(v)] : [lue];
+    });
+    const construction = valeur.type === 'tableau' ? this.valeurs.tableauKotlin(valeur.noeud) : `tableauPresentHumalis(${this.valeurs.x(valeur)})`;
+    const attente = this.etatsLusPar(valeur);
+    e.bloc(`LaunchedEffect(${cles.length ? cles.join(', ') : 'Unit'}) {`, () => {
+      suite(e, 'val construit = try {', () => e.ligne(construction));
+      suite(e, '} catch (rien: RienAMontrerHumalis) {', () => {
+        e.ligne('// Une entrée se calcule encore, ou rien n\'est choisi : son état, sans tableau.');
+        e.ligne(`${n} = null`);
+        e.ligne(`${etat} = reunirEtatsHumalis(listOf(${attente.join(', ')}))`);
+        e.ligne('return@LaunchedEffect');
+      });
+      suite(e, '} catch (erreur: Exception) {', () => {
+        e.ligne(`${n} = null`);
+        e.ligne(`${etat} = EtatRequete("erreur", raisonDe(erreur))`);
+        e.ligne('return@LaunchedEffect');
+      });
+      e.ligne('}');
+      e.ligne(`${etat} = EtatRequete("chargement")`);
+      suite(e, 'try {', () => {
+        e.ligne(`${n} = calculerTableauHumalis(construit)`);
+        e.ligne(`${etat} = EtatRequete()`);
+      });
+      e.ligne('} catch (arret: kotlinx.coroutines.CancellationException) {');
+      e.ligne('    throw arret');
+      suite(e, '} catch (erreur: Exception) {', () => {
+        e.ligne(`${n} = null`);
+        e.ligne(`${etat} = EtatRequete("erreur", raisonDe(erreur))`);
+      });
+      e.ligne('}');
+    });
+  }
+
   private ecrireGraphique(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'graphique' }>): void {
     const liste = `liste(${this.valeurs.x(noeud.liste)})`;
     const etiquettes = noeud.etiquette !== undefined
@@ -1644,4 +1738,10 @@ function realisteKotlinRI(r: NonNullable<SceneRI['realiste']>, ressource: (chemi
     r.sansContact ? 'sansContact = true' : '',
     r.etalonnage ? `etalonnage = ${chaineKotlin(ressource(`${nomDeLaCopie(r.etalonnage.fichier)}.hlut`))}, force = ${reel(r.etalonnage.force)}` : '',
   ].filter(Boolean).join(', ')})`;
+}
+
+/** Une partie d'une suite « do { … } catch { … } » : sa ligne, puis son contenu décalé (l'accolade se ferme à la main). */
+function suite(e: EcrivainKotlin, ligne: string, contenu: () => void): void {
+  e.ligne(ligne);
+  e.indenter(contenu);
 }

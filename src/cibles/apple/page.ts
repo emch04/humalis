@@ -27,6 +27,7 @@ import { refusStyleConditionnel } from '../commun/styles-conditionnels.js';
 
 /** « avec style "choisi" si … » : des classes et leur condition. */
 type ClassesSi = { classes: string[]; si: Test };
+import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { FICHIER_CHOISI, plusPrecis, Valeurs, type Expr, type Lecture, type Portee, type Types } from './valeurs.js';
 
 const TEXTE: TypeValeur = { genre: 'texte' };
@@ -552,7 +553,8 @@ export class GenerateurPage implements HotePage {
       e.ligne(`@State private var visibilite: [String: Bool] = [${initiales}]`);
     }
     if (this.textesChanges.size > 0) e.ligne('@State private var textes: [String: String] = [:]');
-    for (const nom of this.etatsRequetes) e.ligne(`@State private var ${this.nomEtatRequete(nom)} = EtatRequete()`);
+    // Les calculs de tableau ont leur propre état (EtatCalculHumalis, écrit avec eux).
+    for (const nom of this.etatsRequetes) if (!this.calculsDeTableaux().has(nom)) e.ligne(`@State private var ${this.nomEtatRequete(nom)} = EtatRequete()`);
     if (/\brelances\[/.test(tout)) e.ligne('@State private var relances: [String: @MainActor () async -> Void] = [:]');
     if (/\bjetons\./.test(tout)) e.ligne('@State private var jetons = JetonsRequetes()');
     if (this.tablesTriees.length > 0) {
@@ -565,12 +567,101 @@ export class GenerateurPage implements HotePage {
     if (this.portee.besoins.has('mouvementReduit')) e.ligne('@Environment(\\.accessibilityReduceMotion) private var mouvementReduit');
     if (this.portee.besoins.has('themeSombre')) e.ligne('@Environment(\\.colorScheme) private var apparence');
     if (/\bmenuLateral\b/.test(tout)) e.ligne('@Environment(\\.menuLateral) private var menuLateral');
+    const tableaux = this.calculsDeTableaux();
     for (const c of this.ecran.calculs) {
       const lecture = this.calculs(c.nom);
       if (!lecture) continue;
+      // Un calcul qui rend un tableau se calcule à part, hors du fil principal (ecrireCalculDeTableau).
+      if (tableaux.get(c.nom) === 'fond') {
+        this.ecrireCalculDeTableau(e, c.nom, c.valeur);
+        continue;
+      }
       const v = this.valeurs.expr(c.valeur, lecture.type.genre === 'inconnu' ? undefined : lecture.type);
       e.ligne(`private var ${lecture.code}: ${types.swift(lecture.type, lecture.opt)} { ${lecture.opt ? this.valeurs.versOpt(v, lecture.type) : this.valeurs.vers(v, lecture.type)} }`);
+      // « total est en chargement » : l'état des calculs de tableau qu'il lit.
+      if (tableaux.has(c.nom)) e.ligne(`private var ${this.nomEtatRequete(c.nom)}: EtatCalculHumalis { .reunir([${this.etatsLusPar(c.valeur).join(', ')}]) }`);
     }
+  }
+
+  /**
+   * Les calculs de la page qui lisent un tableau de données : « fond » s'il rend un tableau (calculé à part, dans un
+   * état de la page), « lecture » sinon (« total = somme de ventes.prix », lu sur le tableau déjà calculé).
+   */
+  private calculsDeTableaux(): Map<string, 'fond' | 'lecture'> {
+    return new Map(this.ecran.calculs.filter((c) => utiliseTableaux(c.valeur)).map((c) => [c.nom, c.type.genre === 'tableau' ? 'fond' : 'lecture'] as const));
+  }
+
+  /** Les variables de la page qu'une valeur lit, par leur nom. */
+  private variablesLues(valeur: Valeur): string[] {
+    const noms = new Set<string>();
+    const visiter = (n: unknown): void => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) return n.forEach(visiter);
+      const o = n as { type?: unknown; nom?: unknown };
+      if (o.type === 'variable' && typeof o.nom === 'string') noms.add(o.nom);
+      for (const v of Object.values(n)) visiter(v);
+    };
+    visiter(valeur);
+    return [...noms];
+  }
+
+  /** Les états des calculs de tableau qu'une valeur lit. */
+  private etatsLusPar(valeur: Valeur): string[] {
+    const tableaux = this.calculsDeTableaux();
+    return this.variablesLues(valeur).filter((nom) => tableaux.has(nom)).map((nom) => this.nomEtatRequete(nom));
+  }
+
+  /**
+   * « calcul bilan = resume de ventes : … » : le tableau et son état sont des états de la page ; calculerBilan() le
+   * construit (sur le fil principal, qui lit la page), puis le calcule hors du fil principal, et le relance quand ce
+   * qu'il lit change (cleBilan, suivie par .task(id:) dans le corps).
+   */
+  private ecrireCalculDeTableau(e: Ecrivain, nom: string, valeur: Valeur): void {
+    const n = nomSwift(nom);
+    const N = majuscule(n);
+    const etat = this.nomEtatRequete(nom);
+    const tableaux = this.calculsDeTableaux();
+    const cles = this.variablesLues(valeur).flatMap((v) => {
+      const lue = this.portee.variables.get(v);
+      if (!lue) return [];
+      if (tableaux.get(v) === 'fond') return [`AnyHashable(${nomSwift(v)}.map(ObjectIdentifier.init))`, `AnyHashable(${this.nomEtatRequete(v)})`];
+      if (lue.type.genre === 'fonction' || lue.type.genre === 'tableau') return [];
+      return [`AnyHashable(ValeurHumalis(${lue.code}))`];
+    });
+    const construction = valeur.type === 'tableau' ? this.valeurs.tableauSwift(valeur.noeud) : `try tableauPresentHumalis(${this.valeurs.expr(valeur).code})`;
+    const attente = this.etatsLusPar(valeur);
+    e.ligne(`@State private var ${n}: DonneesTableauHumalis? = nil`);
+    e.ligne(`@State private var ${etat} = EtatCalculHumalis()`);
+    e.ligne(`private var cle${N}: [AnyHashable] { [${cles.join(', ')}] }`);
+    e.bloc(`private func calculer${N}() async {`, () => {
+      e.ligne('let construit: DonneesTableauHumalis');
+      suite(e, 'do {', () => e.ligne(`construit = try { () throws -> DonneesTableauHumalis in ${construction} }()`));
+      suite(e, '} catch is RienAMontrerHumalis {', () => {
+        e.ligne('// Une entrée se calcule encore, ou rien n\'est choisi : son état, sans tableau.');
+        e.ligne(`${n} = nil`);
+        e.ligne(`${etat} = .reunir([${attente.join(', ')}])`);
+        e.ligne('return');
+      });
+      suite(e, '} catch {', () => {
+        e.ligne(`${n} = nil`);
+        e.ligne(`${etat} = EtatCalculHumalis(statut: .erreur, message: raisonDe(error))`);
+        e.ligne('return');
+      });
+      e.ligne('}');
+      e.ligne(`${etat} = EtatCalculHumalis(statut: .chargement)`);
+      suite(e, 'do {', () => {
+        e.ligne('let calcule = try await calculerTableauHumalis(construit)');
+        e.ligne('if Task.isCancelled { return }');
+        e.ligne(`${n} = calcule`);
+        e.ligne(`${etat} = EtatCalculHumalis()`);
+      });
+      suite(e, '} catch {', () => {
+        e.ligne('if Task.isCancelled { return }');
+        e.ligne(`${n} = nil`);
+        e.ligne(`${etat} = EtatCalculHumalis(statut: .erreur, message: raisonDe(error))`);
+      });
+      e.ligne('}');
+    });
   }
 
   /** Une projection de fiche et son état source partagent la valeur calculée au démarrage. */
@@ -702,6 +793,10 @@ export class GenerateurPage implements HotePage {
       }
       e.indenter(() => {
         for (const n of this.ecran.vue) if (n.type === 'bloc' && n.natif) this.modificateurNatif(e, n);
+        // Les calculs de tableau : relancés quand ce qu'ils lisent change.
+        for (const [nom, genre] of this.calculsDeTableaux()) {
+          if (genre === 'fond') e.ligne(`.task(id: cle${majuscule(nomSwift(nom))}) { await calculer${majuscule(nomSwift(nom))}() }`);
+        }
         chargements.forEach((_, i) => {
           const nom = `auChargement${chargements.length > 1 ? i + 1 : ''}`;
           const parametres = (this.ecran.parametresAdresse ?? []).map(nomSwift);
@@ -993,6 +1088,15 @@ export class GenerateurPage implements HotePage {
         return this.ecrireFenetre(e, noeud);
       case 'graphique':
         return this.ecrireGraphique(e, noeud);
+      // « tableau bilan par 50 » : le tableau d'un calcul de la page, avec son état ; sinon, écrit dans le corps.
+      case 'tableauDonnees': {
+        this.portee.besoins.add('tableaux');
+        const v = noeud.tableau;
+        const fond = v.type === 'variable' && this.calculsDeTableaux().get(v.nom) === 'fond';
+        const tableau = fond ? nomSwift((v as { nom: string }).nom) : this.valeurs.expr(v).code;
+        e.ligne(`TableauDonneesHumalis(tableau: ${tableau}${fond ? `, etat: ${this.nomEtatRequete((v as { nom: string }).nom)}` : ''}, parPage: ${noeud.parPage})`);
+        return;
+      }
       case 'scene':
         return this.ecrireScene(e, noeud);
       case 'vueDessus':
@@ -2283,4 +2387,10 @@ function testsDuChamp(v: string, saisie: Saisie | undefined): string[] {
 /** Un nombre écrit, en Double Swift (« 0.6 », « 1.0 »). */
 function reelSwiftRI(n: number): string {
   return Number.isInteger(n) ? `${n}.0` : String(n);
+}
+
+/** Une partie d'une suite « do { … } catch { … } » : sa ligne, puis son contenu décalé (l'accolade se ferme à la main). */
+function suite(e: Ecrivain, ligne: string, contenu: () => void): void {
+  e.ligne(ligne);
+  e.indenter(contenu);
 }

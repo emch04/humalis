@@ -11,7 +11,7 @@ import { ANCIENS_NOMS } from '../outils/cibles.js';
  * Les cibles qui savent lire un tableau de données : le programme Node, le programme natif (« c », sans --wasm), les
  * pages web et le bureau (le moteur des pages, src/cibles/moteur/tableaux.ts).
  */
-const CIBLES_DES_TABLEAUX = new Set(['programme', 'c', 'web', 'desktop']);
+const CIBLES_DES_TABLEAUX = new Set(['programme', 'c', 'web', 'desktop', 'apple', 'android']);
 
 /** La ligne de chaque tableau de la RI (une seule erreur par ligne). */
 function lignesDesTableaux(racine: unknown): number[] {
@@ -43,6 +43,6 @@ export function verifierTableauxPourLaCible(application: Application, cible: str
   return lignesDesTableaux(application).map((ligne) => ({
     gravite: 'erreur' as const,
     ligne,
-    message: `les tableaux de données se lisent pour l'instant dans un programme (--cible programme, --cible programme --natif, humalis lancer) et dans les pages web et de bureau (--cible web, --cible linux) ; la cible « ${montre} » les recevra plus tard.`,
+    message: `les tableaux de données se lisent pour l'instant dans un programme (--cible programme, --cible programme --natif, humalis lancer) et dans les pages web, de bureau, Apple et Android (--cible web, --cible linux, --cible apple, --cible android) ; la cible « ${montre} » les recevra plus tard.`,
   }));
 }

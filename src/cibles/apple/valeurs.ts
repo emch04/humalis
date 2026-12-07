@@ -12,6 +12,8 @@ import { typeTuple } from '../../analyse/types.js';
 import { TYPE_FICHIER_DU_SERVEUR } from '../../analyse/fichiers.js';
 import type { Application, PartieVariable, PartiesTexte, Test, TypeChamp, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
+import type { NoeudTableau } from '../../ri/tableaux.js';
+import { planStatique } from '../commun/tableaux-plan.js';
 import { chaineSwift, cleJson, echapper, nomSwift, nomType } from './noms.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import { repereNonLu } from '../../ri/jeux.js';
@@ -182,9 +184,9 @@ export class Types {
       // Une suite : une séquence Swift paresseuse, parcourue à la demande.
       case 'suite':
         return `SuiteHumalis<${this.swiftSeul(type.de)}>`;
-      // Les tableaux de données sont refusés avant d'arriver ici (src/cibles/tableaux-refus.ts).
+      // Un tableau de données : l'exécuteur de repli en Swift (Humalis/Tableaux.swift).
       case 'tableau':
-        return 'Any';
+        return 'DonneesTableauHumalis';
       case 'texte':
         return 'String';
       // « nombre entier » : un vrai Int ; les autres nombres sont des Double.
@@ -549,9 +551,16 @@ export class Valeurs {
         return this.valeurJeu(valeur);
       case 'gpu':
         return this.valeurGpu(valeur);
+      // Les tableaux de données (Humalis/Tableaux.swift) : construits dans une fermeture qui peut lever.
       case 'tableau':
-      case 'lectureTableau':
-        throw new Error('les tableaux de données ne sont pas encore traduits pour cette cible : la compilation aurait dû le refuser (src/cibles/tableaux-refus.ts).');
+        this.portee.besoins.add('tableaux');
+        return { code: `tableauSurHumalis { ${this.tableauSwift(valeur.noeud)} }`, type: { genre: 'tableau', de: INCONNU }, opt: true };
+      case 'lectureTableau': {
+        this.portee.besoins.add('tableaux');
+        const l = valeur.lecture;
+        const args = [chaineSwift(l.genre), ...('colonne' in l ? [chaineSwift(l.colonne)] : []), ...(l.genre === 'agregat' ? [chaineSwift(l.operation)] : [])];
+        return { code: `lectureTableauHumalis { try (${this.tableauSwift(valeur.tableau)}).lu(${args.join(', ')}) }`, type: INCONNU, opt: false };
+      }
       case 'themeSombre':
         this.portee.besoins.add('themeSombre');
         return { code: '(apparence == .dark)', type: BOOLEEN, opt: false };
@@ -923,6 +932,28 @@ export class Valeurs {
         return { code: `({ r in ${nomT}(u: r.u, valeurs: r.valeurs, vt: r.vt) }(${this.outil('decompositionSvdHumalis', matrice(a[0]))}))`, type, opt: false };
       }
     }
+  }
+
+  /**
+   * Le code Swift qui construit un tableau (dans une fermeture qui peut lever) : son plan en JSON, ses valeurs dans
+   * l'ordre du descripteur JavaScript, ses entrées. Un tableau d'une variable de la page (« bilan », calculé à part)
+   * est lu tel quel : RienAMontrerHumalis tant qu'il n'est pas prêt.
+   */
+  tableauSwift(noeud: NoeudTableau): string {
+    if (noeud.op === 'source') {
+      const e = this.expr(noeud.valeur);
+      return e.opt ? `try tableauPresentHumalis(${e.code})` : e.code;
+    }
+    const souple = (v: Valeur) => this.vers(this.expr(v), INCONNU);
+    const valeurs = noeud.valeurs.map(souple);
+    if (noeud.op === 'lire') valeurs.unshift(`try cheminTableauHumalis(${souple(noeud.chemin)})`);
+    else if (noeud.op === 'liste') valeurs.unshift(souple(noeud.liste));
+    else if (noeud.op === 'premiers') valeurs.unshift(souple(noeud.nombre));
+    const entrees = [
+      ...('source' in noeud ? [`source: ${this.tableauSwift(noeud.source)}`] : []),
+      ...(noeud.op === 'joindre' ? [`autre: ${this.tableauSwift(noeud.autre)}`] : []),
+    ];
+    return `DonneesTableauHumalis(json: ${chaineSwift(JSON.stringify(planStatique(noeud, cleJson)))}, valeurs: [${valeurs.join(', ')}]${entrees.map((x) => `, ${x}`).join('')})`;
   }
 
   private etatRequete(variable: string): string {

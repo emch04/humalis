@@ -10,6 +10,8 @@ import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import { outilGeneraliste } from '../web/generaliste.js';
 import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
+import type { NoeudTableau } from '../../ri/tableaux.js';
+import { planStatique } from '../commun/tableaux-plan.js';
 import { chaineKotlin, cleJson, echapper, nomKotlin } from './noms.js';
 import { repereNonLu } from '../../ri/jeux.js';
 import { estEntierEcrit, estEntierNatif, genreEntier, ouParametre, signatureNative, type FonctionsConnues } from '../commun/entiers-natifs.js';
@@ -123,6 +125,24 @@ export class Valeurs {
   }
 
   /** Une valeur souple. */
+  /**
+   * Le code Kotlin qui construit un tableau : son plan en JSON, ses valeurs dans l'ordre du descripteur JavaScript,
+   * ses entrées. Un tableau d'une variable de la page (« bilan », calculé à part) est lu tel quel :
+   * RienAMontrerHumalis tant qu'il n'est pas prêt.
+   */
+  tableauKotlin(noeud: NoeudTableau): string {
+    if (noeud.op === 'source') return `tableauPresentHumalis(${this.x(noeud.valeur)})`;
+    const valeurs = noeud.valeurs.map((v) => this.x(v));
+    if (noeud.op === 'lire') valeurs.unshift(`cheminTableauHumalis(${this.x(noeud.chemin)})`);
+    else if (noeud.op === 'liste') valeurs.unshift(this.x(noeud.liste));
+    else if (noeud.op === 'premiers') valeurs.unshift(this.x(noeud.nombre));
+    const entrees = [
+      ...('source' in noeud ? [`source = ${this.tableauKotlin(noeud.source)}`] : []),
+      ...(noeud.op === 'joindre' ? [`autre = ${this.tableauKotlin(noeud.autre)}`] : []),
+    ];
+    return `DonneesTableauHumalis(${chaineKotlin(JSON.stringify(planStatique(noeud, cleJson)))}, listOf(${valeurs.join(', ')})${entrees.map((x) => `, ${x}`).join('')})`;
+  }
+
   x(v: Valeur): string {
     switch (v.type) {
       case 'texte':
@@ -300,9 +320,14 @@ export class Valeurs {
         break;
       case 'gpu':
         return this.valeurGpu(v);
+      // Les tableaux de données (Tableaux.kt, TableauxPages.kt) : construits dans une fermeture qui peut lever.
       case 'tableau':
-      case 'lectureTableau':
-        throw new Error('les tableaux de données ne sont pas encore traduits pour cette cible : la compilation aurait dû le refuser (src/cibles/tableaux-refus.ts).');
+        return `tableauSurHumalis { ${this.tableauKotlin(v.noeud)} }`;
+      case 'lectureTableau': {
+        const l = v.lecture;
+        const args = [chaineKotlin(l.genre), ...('colonne' in l ? [chaineKotlin(l.colonne)] : []), ...(l.genre === 'agregat' ? [chaineKotlin(l.operation)] : [])];
+        return `lectureTableauHumalis { (${this.tableauKotlin(v.tableau)}).lu(${args.join(', ')}) }`;
+      }
       case 'themeSombre':
         return 'Apparence.sombre()';
       case 'themeAutomatique':

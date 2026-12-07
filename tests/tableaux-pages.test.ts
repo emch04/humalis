@@ -15,6 +15,8 @@ import { pathToFileURL } from 'node:url';
 import { compilerProjet } from '../src/fichiers.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
 import { verifierTableauxPourLaCible } from '../src/cibles/tableaux-refus.js';
 import { travailleurHorsLigne } from '../src/cibles/publication.js';
@@ -116,15 +118,12 @@ page "choisi" :
     expect(couche).toMatch(/humalisGraphique\.dessiner\(\{[^]*valeurs: \[bilan\(\)\]/);
   });
 
-  it('Apple, Android et Windows refusent encore les tableaux d’une page, avec la ligne', () => {
+  it('Windows refuse encore les tableaux d’une page, avec la ligne ; web, bureau, Apple et Android les lisent', () => {
     const r = compilerAvecLeJeu(PAGE);
-    for (const cible of ['ios', 'android', 'windows']) {
-      const refus = verifierTableauxPourLaCible(r.application!, cible);
-      expect(refus.length).toBeGreaterThan(0);
-      expect(refus[0]!.message).toMatch(/dans les pages web et de bureau/);
-    }
-    expect(verifierTableauxPourLaCible(r.application!, 'web')).toEqual([]);
-    expect(verifierTableauxPourLaCible(r.application!, 'desktop')).toEqual([]);
+    const refus = verifierTableauxPourLaCible(r.application!, 'windows');
+    expect(refus.length).toBeGreaterThan(0);
+    expect(refus[0]!.message).toMatch(/dans les pages web, de bureau, Apple et Android/);
+    for (const cible of ['web', 'desktop', 'apple', 'android']) expect(verifierTableauxPourLaCible(r.application!, cible)).toEqual([]);
   });
 });
 
@@ -203,6 +202,54 @@ describe('le code produit pour le web et le bureau', () => {
     expect(ignores.test('/api/ventes')).toBe(true);
     expect(travailleur).toContain("'humalis:garder'");
     expect(travailleur).toContain('ignoreVary: true');
+  });
+});
+
+describe('le code produit pour Apple et Android (D10)', () => {
+  const PAGE_NATIVE = PAGE + `    graphique en barres bilan avec etiquette region et valeur chiffre et description "Le chiffre par région."
+    variable choisi = rien
+    fichier "Choisir" dans choisi accepte ".csv"
+    calcul miennes (tableau de vente) = lire tableau choisi
+    tableau miennes par 10
+`;
+  const donnees = new Map([['ventes.csv', readFileSync(join(JEU, 'ventes.csv'))]]);
+
+  it('Apple : l’exécuteur Swift, la ressource, un calcul de fond par tableau, son état, l’élément', () => {
+    const r = compilerAvecLeJeu(PAGE_NATIVE);
+    expect(r.erreurs).toEqual([]);
+    const { fichiers } = genererProjetApple(r.application!, { nom: 'Analyse', source: 'analyse.humalis', donneesTableaux: donnees });
+    const nom = (fin: string) => [...fichiers.keys()].find((f) => f.endsWith(fin));
+    expect(nom('/Humalis/Tableaux.swift')).toBeDefined();
+    expect(nom('/Humalis/TableauxPages.swift')).toBeDefined();
+    expect(nom('/Ressources/ventes.csv')).toBeDefined();
+    const page = fichiers.get(nom('/PageAnalyse.swift')!)!;
+    expect(page).toContain('@State private var bilan: DonneesTableauHumalis? = nil');
+    expect(page).toContain('@State private var etatBilan = EtatCalculHumalis()');
+    expect(page).toContain('.task(id: cleBilan) { await calculerBilan() }');
+    expect(page).toContain('let calcule = try await calculerTableauHumalis(construit)');
+    expect(page).toContain('TableauDonneesHumalis(tableau: bilan, etat: etatBilan, parPage: 3)');
+    expect(page).toContain('try cheminTableauHumalis(ValeurHumalis(choisi))');
+    expect(page).toContain('private var etatTotal: EtatCalculHumalis { .reunir([etatVentes]) }');
+    // Le plan nomme les champs des fiches comme la cible (date_vente → dateVente).
+    expect(page).toContain('[\\"date_vente\\",\\"date\\",\\"dateVente\\",null]');
+    expect(page).not.toContain('EtatRequete()');
+  });
+
+  it('Android : l’exécuteur Kotlin, le fichier dans assets/, un calcul de fond par tableau, son état, l’élément', () => {
+    const r = compilerAvecLeJeu(PAGE_NATIVE);
+    const { fichiers } = genererProjetAndroid(r.application!, { nom: 'analyse', source: 'analyse.humalis', donneesTableaux: donnees });
+    const nom = (fin: string) => [...fichiers.keys()].find((f) => f.endsWith(fin));
+    expect(nom('/Tableaux.kt')).toBeDefined();
+    expect(nom('/TableauxPages.kt')).toBeDefined();
+    expect(fichiers.has('app/src/main/assets/ventes.csv')).toBe(true);
+    const page = fichiers.get(nom('/PageAnalyse.kt')!)!;
+    expect(page).toContain('var bilan by remember { mutableStateOf<DonneesTableauHumalis?>(null) }');
+    expect(page).toContain('LaunchedEffect(ventes, etatVentes) {');
+    expect(page).toContain('bilan = calculerTableauHumalis(construit)');
+    expect(page).toContain('TableauDonneesHumalis(bilan, etatBilan, parPage = 3)');
+    expect(page).toContain('LaunchedEffect(choisi) {');
+    expect(page).toContain('val etatTotal = reunirEtatsHumalis(listOf(etatVentes))');
+    expect(fichiers.get(nom('/TableauxPages.kt')!)).toContain('"${texte(montrees.size.toDouble())} lignes sur');
   });
 });
 

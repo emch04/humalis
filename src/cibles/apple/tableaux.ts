@@ -137,18 +137,18 @@ struct ColonneTableauHumalis: Sendable {
  * Un tableau de données : son plan (un nœud), ses valeurs et ses entrées. Le calcul se fait à la première lecture,
  * puis reste en mémoire.
  */
-final class TableauHumalis: @unchecked Sendable {
+final class DonneesTableauHumalis: @unchecked Sendable {
     let op: String
     let ligne: Int
     private(set) var colonnes: [ColonneTableauHumalis]
     let plan: [String: Any]
     let valeurs: [ValeurHumalis]
-    let source: TableauHumalis?
-    let autre: TableauHumalis?
+    let source: DonneesTableauHumalis?
+    let autre: DonneesTableauHumalis?
     private var calculees: [LigneTableauHumalis]?
     private var entetes: [ValeurHumalis]?
 
-    init(plan: [String: Any], valeurs: [ValeurHumalis], source: TableauHumalis? = nil, autre: TableauHumalis? = nil) {
+    init(plan: [String: Any], valeurs: [ValeurHumalis], source: DonneesTableauHumalis? = nil, autre: DonneesTableauHumalis? = nil) {
         self.plan = plan
         self.op = plan["op"] as? String ?? ""
         self.ligne = entierHumalis(plan["ligne"])
@@ -162,7 +162,7 @@ final class TableauHumalis: @unchecked Sendable {
     }
 
     /** Le plan écrit en JSON par le compilateur. */
-    convenience init(json: String, valeurs: [ValeurHumalis], source: TableauHumalis? = nil, autre: TableauHumalis? = nil) {
+    convenience init(json: String, valeurs: [ValeurHumalis], source: DonneesTableauHumalis? = nil, autre: DonneesTableauHumalis? = nil) {
         let plan = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
         self.init(plan: plan, valeurs: valeurs, source: source, autre: autre)
     }
@@ -1101,5 +1101,141 @@ func caseCsvHumalis(_ x: ValeurHumalis) -> String {
 private func remplacerPremierPointHumalis(_ t: String) -> String {
     guard let point = t.firstIndex(of: ".") else { return t }
     return t.replacingCharacters(in: point...point, with: ",")
+}
+`;
+
+/**
+ * Les tableaux de données dans une page (D10) : l'état d'un calcul de tableau, le calcul hors du fil principal, les
+ * fichiers lus (ressources de l'application ou fichier choisi), les lectures sûres du corps de la page, et l'élément
+ * « tableau t par 50 ».
+ */
+export const TABLEAUX_PAGE_SWIFT = String.raw`// Produit par Humalis : les tableaux de données dans les pages.
+import SwiftUI
+
+/** L'état d'un calcul de tableau de la page : « bilan est en chargement », « erreur de bilan ». */
+struct EtatCalculHumalis: Hashable, Sendable {
+    enum Statut: Hashable, Sendable { case repos, chargement, erreur, introuvable }
+    var statut: Statut = .repos
+    var message: String = ""
+
+    /** L'état de ce qui dépend de plusieurs calculs : une erreur d'abord, puis un chargement. */
+    static func reunir(_ etats: [EtatCalculHumalis]) -> EtatCalculHumalis {
+        etats.first { $0.statut == .erreur } ?? etats.first { $0.statut == .chargement } ?? EtatCalculHumalis()
+    }
+}
+
+/** Rien à montrer encore : un tableau d'entrée pas encore calculé, ou « lire tableau choisi » sans fichier choisi. */
+struct RienAMontrerHumalis: Error {}
+
+/** Le tableau d'un calcul de la page, s'il est calculé. */
+func tableauPresentHumalis(_ t: DonneesTableauHumalis?) throws -> DonneesTableauHumalis {
+    guard let t else { throw RienAMontrerHumalis() }
+    return t
+}
+
+/**
+ * Le fichier que lit « lire tableau » dans une page : un fichier joint à l'application (sous le même nom, les
+ * caractères autres que lettres, chiffres, « . », « _ » et « - » remplacés par « _ »), ou le fichier choisi.
+ */
+func cheminTableauHumalis(_ v: ValeurHumalis) throws -> ValeurHumalis {
+    switch v {
+    case .texte(let chemin):
+        let propre = chemin.hasPrefix("./") ? String(chemin.dropFirst(2)) : chemin
+        let permis = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-".unicodeScalars)
+        let nom = String(String.UnicodeScalarView(propre.unicodeScalars.map { permis.contains($0) ? $0 : "_" }))
+        if let url = Bundle.main.url(forResource: nom, withExtension: nil) { return .texte(url.path) }
+        return v
+    case .fiche:
+        if case .texte(let adresse) = v["url"], let url = URL(string: adresse), url.isFileURL { return .texte(url.path) }
+        throw RienAMontrerHumalis()
+    case .rien:
+        throw RienAMontrerHumalis()
+    default:
+        return v
+    }
+}
+
+/** Calcule un tableau hors du fil principal : l'écran ne se fige pas ; ses lignes restent en mémoire. */
+func calculerTableauHumalis(_ t: DonneesTableauHumalis) async throws -> DonneesTableauHumalis {
+    try await Task.detached(priority: .userInitiated) {
+        _ = try t.lignes()
+        return t
+    }.value
+}
+
+extension DonneesTableauHumalis {
+    /** Une lecture : « nombre de t », « t.prix », « somme de t.prix », « nombre de manquants de t.c », la fiche, la liste. */
+    func lu(_ genre: String, _ colonne: String = "", _ operation: String = "") throws -> ValeurHumalis {
+        switch genre {
+        case "nombre": return .nombre(Double(try nombre()))
+        case "colonne": return .liste(try self.colonne(colonne))
+        case "agregat": return try agregat(operation, colonne)
+        case "manquants": return .nombre(Double(try manquants(colonne)))
+        case "fiche": return try premiereFiche()
+        default: return .liste(try enListe())
+        }
+    }
+}
+
+/** Une lecture dans le corps de la page : rien tant que le tableau se calcule (son erreur se lit par « erreur de »). */
+func lectureTableauHumalis(_ lire: () throws -> ValeurHumalis) -> ValeurHumalis {
+    (try? lire()) ?? .rien
+}
+
+/** Un tableau écrit dans le corps de la page (« tableau trier t par prix par 50 ») : nil tant qu'il n'est pas prêt. */
+func tableauSurHumalis(_ construire: () throws -> DonneesTableauHumalis) -> DonneesTableauHumalis? {
+    try? construire()
+}
+
+/**
+ * « tableau t par 50 » : une grille, une ligne d'en-têtes nommés par les colonnes, les nombres à droite, parPage
+ * lignes puis « Voir plus » ; « Chargement… » le temps du calcul, et son erreur s'il en a une.
+ */
+struct TableauDonneesHumalis: View {
+    let tableau: DonneesTableauHumalis?
+    var etat = EtatCalculHumalis()
+    let parPage: Int
+    @State private var pages = 1
+
+    private func estNombre(_ c: ColonneTableauHumalis) -> Bool { ["nombre", "entier", "decimal"].contains(c.type) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if etat.statut == .erreur {
+                Text(etat.message).foregroundStyle(.red)
+            } else if let tableau, let lignes = try? tableau.lignes() {
+                let montrees = Array(lignes.prefix(max(1, pages) * parPage))
+                ScrollView(.horizontal) {
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                        GridRow {
+                            ForEach(tableau.colonnes, id: \.nom) { c in
+                                Text(c.nom).fontWeight(.semibold).gridColumnAlignment(estNombre(c) ? .trailing : .leading)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
+                        Divider()
+                        ForEach(Array(montrees.enumerated()), id: \.offset) { _, ligne in
+                            GridRow {
+                                ForEach(tableau.colonnes, id: \.nom) { c in
+                                    Text((ligne[c.nom] ?? .rien).enTexte).monospacedDigit()
+                                }
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .opacity(etat.statut == .chargement ? 0.5 : 1)
+                if lignes.count > montrees.count {
+                    Text("\(formaterNombre(Double(montrees.count))) lignes sur \(formaterNombre(Double(lignes.count)))").foregroundStyle(.secondary)
+                    Button("Voir plus") { pages += 1 }
+                }
+            } else if etat.statut == .chargement {
+                ProgressView("Chargement…")
+            }
+        }
+        .onChange(of: tableau.map(ObjectIdentifier.init)) { pages = 1 }
+    }
 }
 `;

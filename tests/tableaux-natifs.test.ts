@@ -186,8 +186,8 @@ func valeurDe(_ x: Any) -> ValeurHumalis {
     return .rien
 }
 
-func tableauDe(_ plan: [String: Any]) -> TableauHumalis {
-    TableauHumalis(plan: plan, valeurs: (plan["valeurs"] as? [Any] ?? []).map(valeurDe),
+func tableauDe(_ plan: [String: Any]) -> DonneesTableauHumalis {
+    DonneesTableauHumalis(plan: plan, valeurs: (plan["valeurs"] as? [Any] ?? []).map(valeurDe),
                    source: (plan["source"] as? [String: Any]).map(tableauDe), autre: (plan["autre"] as? [String: Any]).map(tableauDe))
 }
 
@@ -311,9 +311,9 @@ fun valeurDeReleve(x: Any?): Any? = when (x) {
     else -> x
 }
 
-fun tableauDeReleve(plan: JSONObject): TableauHumalis {
+fun tableauDeReleve(plan: JSONObject): DonneesTableauHumalis {
     val valeurs = plan.optJSONArray("valeurs")?.let { a -> (0 until a.length()).map { valeurDeReleve(a.opt(it)) } } ?: emptyList()
-    return TableauHumalis(plan, valeurs, plan.optJSONObject("source")?.let { tableauDeReleve(it) }, plan.optJSONObject("autre")?.let { tableauDeReleve(it) })
+    return DonneesTableauHumalis(plan, valeurs, plan.optJSONObject("source")?.let { tableauDeReleve(it) }, plan.optJSONObject("autre")?.let { tableauDeReleve(it) })
 }
 
 fun jsonDeReleve(v: Any?): String = when (v) {

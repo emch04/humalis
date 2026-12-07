@@ -3,6 +3,7 @@ import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signat
 import { utiliseMatrices, utilisePersistance, utiliseXml } from '../../ri/actions.js';
 import { PERSISTANCE_KT } from './persistance.js';
 import { XML_KT } from './xml.js';
+import { TABLEAUX_KT, TABLEAUX_PAGE_KT } from './tableaux.js';
 /**
  * La cible Android : un programme Humalis devient un projet Android natif,
  * en Kotlin et Jetpack Compose, construit par Gradle. Comme la cible Apple
@@ -69,6 +70,8 @@ export const MARQUE_ANDROID = '.humalis-projet';
 export interface OptionsAndroid {
   /** Le nom du projet, tiré du fichier Humalis (« boutique »). */
   nom: string;
+  /** Les fichiers de données lus par les pages (« lire tableau "ventes.csv" »), joints à l'application (assets/). */
+  donneesTableaux?: ReadonlyMap<string, Buffer>;
   source: string;
   /** L'adresse du serveur que l'application appelle. */
   serveur?: string;
@@ -1076,6 +1079,13 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   ecrireCode('Valeurs.kt', kotlin(paquet, VALEURS_KT));
   if (utilisePersistance(application)) ecrireCode('Parties.kt', kotlin(paquet, PERSISTANCE_KT));
   if (utiliseXml(application)) ecrireCode('XmlHumalis.kt', kotlin(paquet, XML_KT));
+  // Les tableaux de données des pages : l'exécuteur de repli en Kotlin, et les fichiers lus, joints dans assets/
+  // sous le nom que cheminTableauHumalis cherche.
+  if ([...fichiers.values()].some((c) => /\bDonneesTableauHumalis\b|\bTableauDonneesHumalis\(/.test(c))) {
+    ecrireCode('Tableaux.kt', `package ${paquet}\n${TABLEAUX_KT}`);
+    ecrireCode('TableauxPages.kt', `package ${paquet}\n${TABLEAUX_PAGE_KT}`);
+    for (const [chemin, contenu] of options.donneesTableaux ?? []) fichiers.set(`app/src/main/assets/${chemin.replace(/^\.\//, '').replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(contenu.toString('base64')));
+  }
   // Les tâches et les canaux (niveau 5) : seulement quand le programme en lance.
   if (utiliseTaches(application)) ecrireCode('Taches.kt', kotlin(paquet, TACHES_KT));
   ecrireCode('Formats.kt', kotlin(paquet, FORMATS_KT));

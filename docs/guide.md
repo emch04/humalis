@@ -6508,8 +6508,8 @@ valeur entre apostrophes (`'{ville}'`) est refusée, puisqu'elle serait collée 
 Les textes se trient dans l'ordre français, et un tri à égalité garde l'ordre d'avant. Les tableaux se lisent
 dans un programme : `--cible programme` et `humalis lancer` (DuckDB s'il est installé, sinon le calcul en
 mémoire ; `HUMALIS_DONNEES=repli` force ce dernier), et `--cible programme --natif`, lié à la bibliothèque C de
-DuckDB (`make DUCKDB_C=/dossier/de/duckdb`) ; et dans les pages web et de bureau (ci-dessous). Les autres cibles
-les refusent pour l'instant, avec leur ligne. `HUMALIS_DONNEES_TRACE=1` montre chaque requête envoyée à DuckDB, et
+DuckDB (`make DUCKDB_C=/dossier/de/duckdb`) ; et dans les pages web, de bureau, Apple et Android (ci-dessous).
+Windows et le serveur les refusent pour l'instant, avec leur ligne. `HUMALIS_DONNEES_TRACE=1` montre chaque requête envoyée à DuckDB, et
 sa durée.
 
 ### Un tableau dans une page
@@ -6559,6 +6559,11 @@ dossier `HUMALIS_DUCKDB_EXTENSIONS` (les fichiers `icu.duckdb_extension.wasm`, `
 `json.duckdb_extension.wasm` de DuckDB-WASM v1.5.4, version `wasm_eh`). Le site les sert lui-même, sous
 `humalis/duckdb/` : la page ne fait aucune requête hors du site, ni vers un CDN ni vers le dépôt d'extensions de
 DuckDB, dont l'installation automatique est coupée. L'application de bureau reçoit les mêmes fichiers.
+
+**Sur iPhone, iPad, Mac et Android**, les mêmes phrases donnent les mêmes résultats, calculés en mémoire par
+l'application (en Swift ou en Kotlin), hors du fil de l'écran : la page reste fluide pendant le calcul. Un fichier
+lu par une page est joint à l'application ; un fichier choisi est lu sur l'appareil. Parquet et `requete sql`
+demandent DuckDB, qui n'est pas embarqué dans ces applications : la page le dit, avec la ligne.
 
 ---
 
@@ -7911,6 +7916,7 @@ chose de faux.
 | Modules JavaScript (`utiliser module`) | oui | non | oui | non | non | non |
 | Le moteur Humalis | oui | non | oui | non | non | non |
 | Graphiques, cartes, audio, vidéo, fichiers | oui | oui | oui | oui | oui | oui |
+| Tableaux de données dans une page (`tableau t par 50`) | oui (DuckDB-WASM, sinon en mémoire) | non | oui (de même) | oui (en mémoire, sans Parquet ni SQL) | oui (en mémoire, sans Parquet ni SQL) | non |
 | Plusieurs langues | oui | oui | oui | oui | oui | oui |
 | Photo, scanner, Face ID, vibration, signature, hors ligne | oui (vibration : Android) | non | non | oui | oui | non |
 | `en arriere plan` | non | non | non | oui | oui | oui (tâche planifiée) |

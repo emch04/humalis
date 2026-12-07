@@ -6503,8 +6503,8 @@ quotes (`'{ville}'`) is refused, since it would be pasted into the text. SQL nee
 Text is sorted in French order, and a sort keeps the previous order for equal values. Tables are read in a
 program: `--cible programme` and `humalis lancer` (DuckDB if it is installed, otherwise the calculation in memory;
 `HUMALIS_DONNEES=repli` forces the latter), and `--cible programme --natif`, linked to DuckDB's C library
-(`make DUCKDB_C=/folder/of/duckdb`); and in web and desktop pages (below). The other targets refuse them for now,
-with their line. `HUMALIS_DONNEES_TRACE=1` shows each query sent to DuckDB, and how long it took.
+(`make DUCKDB_C=/folder/of/duckdb`); and in web, desktop, Apple and Android pages (below). Windows and the server
+refuse them for now, with their line. `HUMALIS_DONNEES_TRACE=1` shows each query sent to DuckDB, and how long it took.
 
 ### A table in a page
 
@@ -6553,6 +6553,11 @@ tables and it is given its three extensions, `icu` (French order), `parquet` and
 `json.duckdb_extension.wasm` of DuckDB-WASM v1.5.4, `wasm_eh` build). The site serves them itself, under
 `humalis/duckdb/`: the page makes no request outside the site, neither to a CDN nor to DuckDB's extension
 repository, whose automatic installation is turned off. The desktop application receives the same files.
+
+**On iPhone, iPad, Mac and Android**, the same phrases give the same results, computed in memory by the
+application (in Swift or Kotlin), off the screen's thread: the page stays smooth during the calculation. A file read
+by a page is bundled with the application; a chosen file is read on the device. Parquet and `requete sql` need
+DuckDB, which these applications do not embed: the page says so, with the line.
 
 ---
 
@@ -7896,6 +7901,7 @@ target, the compiler says so clearly instead of producing something wrong.
 | JavaScript modules (`utiliser module`) | yes | no | yes | no | no | no |
 | The Humalis engine | yes | no | yes | no | no | no |
 | Charts, maps, audio, video, files | yes | yes | yes | yes | yes | yes |
+| Data tables in a page (`tableau t par 50`) | yes (DuckDB-WASM, otherwise in memory) | no | yes (likewise) | yes (in memory, no Parquet or SQL) | yes (in memory, no Parquet or SQL) | no |
 | Several languages | yes | yes | yes | yes | yes | yes |
 | Photo, scanner, Face ID, vibration, signature, offline | yes (vibration: Android) | no | no | yes | yes | no |
 | `en arriere plan` | no | no | no | yes | yes | yes (scheduled task) |

@@ -5,6 +5,7 @@ import { MATRICES_SWIFT } from './matrices.js';
 import { FOURIER_SWIFT } from './fourier.js';
 import { PERSISTANCE_SWIFT } from './persistance.js';
 import { XML_SWIFT } from './xml.js';
+import { TABLEAUX_SWIFT, TABLEAUX_PAGE_SWIFT } from './tableaux.js';
 /**
  * La cible Apple : un programme Humalis devient un projet Xcode en SwiftUI,
  * une seule application native pour iPhone, iPad et Mac, sans navigateur
@@ -66,6 +67,8 @@ export const MARQUE_APPLE = '.humalis-projet';
 export interface OptionsApple {
   /** Le nom du projet, tiré du fichier Humalis (« boutique »). */
   nom: string;
+  /** Les fichiers de données lus par les pages (« lire tableau "ventes.csv" »), joints à l'application. */
+  donneesTableaux?: ReadonlyMap<string, Buffer>;
   source: string;
   /** L'adresse du serveur que l'application appelle. */
   serveur?: string;
@@ -1342,6 +1345,13 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (utiliseFourier(application)) ecrire('Humalis/Fourier.swift', FOURIER_SWIFT);
   if (utilisePersistance(application)) ecrire('Humalis/Parties.swift', PERSISTANCE_SWIFT);
   if (utiliseXml(application)) ecrire('Humalis/XmlHumalis.swift', XML_SWIFT);
+  // Les tableaux de données des pages : l'exécuteur de repli en Swift, et les fichiers lus, joints à l'application
+  // sous le nom que cheminTableauHumalis cherche.
+  if (/\bDonneesTableauHumalis\b|\bTableauDonneesHumalis\(/.test(pagesCode)) {
+    ecrire('Humalis/Tableaux.swift', TABLEAUX_SWIFT);
+    ecrire('Humalis/TableauxPages.swift', TABLEAUX_PAGE_SWIFT);
+    for (const [chemin, contenu] of options.donneesTableaux ?? []) ecrire(`Ressources/${chemin.replace(/^\.\//, '').replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(contenu.toString('base64')));
+  }
   ecrire('Humalis/Formats.swift', FORMATS_SWIFT);
   ecrire('Humalis/Interface.swift', INTERFACE_SWIFT);
   ecrire('Humalis/Couleurs.swift', couleursSwift(application.theme));

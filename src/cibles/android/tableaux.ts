@@ -132,9 +132,9 @@ fun valeurTableauHumalis(v: Any?): Any? = when (v) {
  * Un tableau de données : son plan (un nœud), ses valeurs et ses entrées. Le calcul se fait à la première lecture,
  * puis reste en mémoire.
  */
-class TableauHumalis(val plan: JSONObject, valeurs: List<Any?>, val source: TableauHumalis? = null, val autre: TableauHumalis? = null) {
+class DonneesTableauHumalis(val plan: JSONObject, valeurs: List<Any?>, val source: DonneesTableauHumalis? = null, val autre: DonneesTableauHumalis? = null) {
     /** Le plan écrit en JSON par le compilateur. */
-    constructor(json: String, valeurs: List<Any?>, source: TableauHumalis? = null, autre: TableauHumalis? = null) : this(JSONObject(json), valeurs, source, autre)
+    constructor(json: String, valeurs: List<Any?>, source: DonneesTableauHumalis? = null, autre: DonneesTableauHumalis? = null) : this(JSONObject(json), valeurs, source, autre)
 
     val op: String = plan.optString("op")
     val ligne: Int = plan.optInt("ligne")
@@ -977,6 +977,135 @@ fun caseCsvTableauHumalis(x: Any?): String = when (x) {
     else -> {
         val texte = x.toString()
         if (texte.any { it == ';' || it == '"' || it == '\r' || it == '\n' }) "\"" + texte.replace("\"", "\"\"") + "\"" else texte
+    }
+}
+`;
+
+/**
+ * Les tableaux de données dans une page Android (D10) : le calcul hors du fil principal, les fichiers lus (joints à
+ * l'application dans assets/, ou le fichier choisi), les lectures sûres de la page, et l'élément « tableau t par 50 ».
+ * L'état d'un calcul est un EtatRequete, comme celui d'une requête (« bilan est en chargement », « erreur de bilan »).
+ */
+export const TABLEAUX_PAGE_KT = String.raw`
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Rien à montrer encore : un tableau d'entrée pas encore calculé, ou « lire tableau choisi » sans fichier choisi. */
+class RienAMontrerHumalis : Exception("Rien à montrer.")
+
+/** L'état de ce qui dépend de plusieurs calculs : une erreur d'abord, puis un chargement. */
+fun reunirEtatsHumalis(etats: List<EtatRequete>): EtatRequete =
+    etats.firstOrNull { it.statut == "erreur" } ?: etats.firstOrNull { it.statut == "chargement" } ?: EtatRequete()
+
+/** Le tableau d'un calcul de la page, s'il est calculé. */
+fun tableauPresentHumalis(t: Any?): DonneesTableauHumalis = t as? DonneesTableauHumalis ?: throw RienAMontrerHumalis()
+
+/**
+ * Le fichier que lit « lire tableau » dans une page : un fichier joint à l'application (assets/, sous le même nom, les
+ * caractères autres que lettres, chiffres, « . », « _ » et « - » remplacés par « _ »), recopié une fois dans le cache
+ * pour être lu comme un fichier ; ou le fichier choisi (sa copie locale).
+ */
+fun cheminTableauHumalis(v: Any?): Any? = when (v) {
+    null -> throw RienAMontrerHumalis()
+    is String -> {
+        val nom = v.removePrefix("./").replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val copie = File(File(Appli.contexte.cacheDir, "humalis-donnees"), nom)
+        try {
+            if (!copie.exists()) {
+                copie.parentFile?.mkdirs()
+                Appli.contexte.assets.open(nom).use { entree -> copie.outputStream().use { entree.copyTo(it) } }
+            }
+            copie.absolutePath
+        } catch (e: java.io.IOException) {
+            v
+        }
+    }
+    is Map<*, *> -> (v["chemin"] as? String) ?: throw RienAMontrerHumalis()
+    else -> v
+}
+
+/** Calcule un tableau hors du fil principal : l'écran ne se fige pas ; ses lignes restent en mémoire. */
+suspend fun calculerTableauHumalis(t: DonneesTableauHumalis): DonneesTableauHumalis = withContext(Dispatchers.Default) {
+    t.lignes()
+    t
+}
+
+/** Une lecture : « nombre de t », « t.prix », « somme de t.prix », « nombre de manquants de t.c », la fiche, la liste. */
+fun DonneesTableauHumalis.lu(genre: String, colonne: String = "", operation: String = ""): Any? = when (genre) {
+    "nombre" -> nombre().toDouble()
+    "colonne" -> colonne(colonne)
+    "agregat" -> agregat(operation, colonne)
+    "manquants" -> manquants(colonne).toDouble()
+    "fiche" -> premiereFiche()
+    else -> enListe()
+}
+
+/** Une lecture dans la page : rien tant que le tableau se calcule (son erreur se lit par « erreur de »). */
+fun lectureTableauHumalis(lire: () -> Any?): Any? = try { lire() } catch (e: Exception) { null }
+
+/** Un tableau écrit dans la page (« tableau trier t par prix par 50 ») : null tant qu'il n'est pas prêt. */
+fun tableauSurHumalis(construire: () -> DonneesTableauHumalis): DonneesTableauHumalis? = try { construire() } catch (e: Exception) { null }
+
+/**
+ * « tableau t par 50 » : une ligne d'en-têtes nommés par les colonnes, les nombres à droite, parPage lignes puis
+ * « Voir plus » ; « Chargement… » le temps du calcul, et son erreur s'il en a une.
+ */
+@Composable
+fun TableauDonneesHumalis(tableau: DonneesTableauHumalis?, etat: EtatRequete = EtatRequete(), parPage: Int) {
+    var pages by remember(tableau) { mutableIntStateOf(1) }
+    val estNombre = { c: ColonneTableauHumalis -> c.type in listOf("nombre", "entier", "decimal") }
+    Column(Modifier.padding(vertical = 4.dp)) {
+        val lignes = tableau?.let { t -> try { t.lignes() } catch (e: Exception) { null } }
+        when {
+            etat.statut == "erreur" -> Text(etat.message, color = MaterialTheme.colorScheme.error)
+            tableau != null && lignes != null -> {
+                val montrees = lignes.take(maxOf(1, pages) * parPage)
+                // Chaque colonne à la largeur de son plus long texte (entre 64 et 260 dp) : toutes les lignes s'alignent.
+                val largeurs = tableau.colonnes.map { c ->
+                    val plusLong = maxOf(c.nom.length, montrees.maxOfOrNull { texte(it[c.nom]).length } ?: 0)
+                    (plusLong * 9 + 16).coerceIn(64, 260).dp
+                }
+                Column(Modifier.horizontalScroll(rememberScrollState())) {
+                    Row(Modifier.semantics { heading() }) {
+                        tableau.colonnes.forEachIndexed { i, c -> Text(c.nom, Modifier.width(largeurs[i]).padding(4.dp), fontWeight = FontWeight.SemiBold, textAlign = if (estNombre(c)) TextAlign.End else TextAlign.Start) }
+                    }
+                    HorizontalDivider(Modifier.width(largeurs.fold(0.dp) { a, b -> a + b }))
+                    for (ligne in montrees) {
+                        Row {
+                            tableau.colonnes.forEachIndexed { i, c -> Text(texte(ligne[c.nom]), Modifier.width(largeurs[i]).padding(4.dp), textAlign = if (estNombre(c)) TextAlign.End else TextAlign.Start) }
+                        }
+                    }
+                }
+                if (lignes.size > montrees.size) {
+                    Text("${'$'}{texte(montrees.size.toDouble())} lignes sur ${'$'}{texte(lignes.size.toDouble())}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { pages += 1 }) { Text("Voir plus") }
+                }
+            }
+            etat.statut == "chargement" -> Row { CircularProgressIndicator(Modifier.width(20.dp)); Text("  Chargement…") }
+        }
     }
 }
 `;
