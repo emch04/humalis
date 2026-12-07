@@ -1,1091 +1,2063 @@
 /**
- * Les fonctions mathématiques de humalis.gd arrondies exactement (cible Godot, décision du responsable du 7 décembre :
- * le choix « B ») : sinus, cosinus, tangente, arc sinus, arc cosinus, arc tangente, atan2, exponentielle et
- * logarithme rendent la valeur exacte arrondie au plus près (à égalité, le pair), comme V8 dans Chrome, la même sur
- * toute machine.
+ * Les fonctions mathématiques arrondies exactement, en GDScript (cible Godot) : sinus, cosinus, tangente, arc sinus,
+ * arc cosinus, arc tangente, atan2, exponentielle, logarithme et puissance rendent la valeur exacte arrondie au plus
+ * près, comme sur toutes les cibles de Humalis. C'est le portage, opération par opération, de src/cibles/commun/maths-exactes.ts
+ * (la copie de référence, où sont expliqués les algorithmes et leurs bornes) : les mêmes opérations, dans le même
+ * ordre, en nombres de 64 bits, sans opération fusionnée ; les entiers du chemin lent en membres de 24 bits.
  *
- * La méthode est celle de CORE-MATH (Inria, Paul Zimmermann et ses coauteurs, licence MIT ; « The CORE-MATH Project »,
- * ARITH 2022) et de Ziv :
- * 1. un calcul rapide en double-double (une centaine de bits justes), avec une réduction d'argument et des tables ;
- * 2. un test d'arrondi : si la valeur, à l'erreur près, s'arrondit au même nombre de 64 bits, c'est le résultat ;
- * 3. sinon (environ une fois sur un milliard), un calcul lent en grands nombres flottants (336 bits) tranche.
- * Le code est écrit ici pour GDScript (sans opération fusionnée, en nombres de 64 bits) : aucun fichier de CORE-MATH
- * n'est recopié. Les tables viennent de maths-tables.ts.
+ * Les constantes sont écrites par leurs bits (deux mots de 32 bits), parce que Godot lit mal certains nombres
+ * décimaux longs ; les tables sont en base 64 (maths-exactes-tables.ts), lues telles quelles.
  */
-import { DEUX_SUR_PI_HEXA, LN2_HEXA, PI_HEXA, T_ATAN, T_CONSTANTES, T_EXP, T_FACTORIELLES, T_INVERSES, T_LOG, T_SIN_COS } from './maths-tables.js';
+import * as T from '../commun/maths-exactes-tables.js';
+import { hexa, deuxPuissance } from '../commun/maths-exactes.js';
 
-const hexa = (n: number) => '0x' + n.toString(16).toUpperCase().padStart(8, '0');
-const tableau = (nom: string, mots: number[]) => `static var ${nom} := _mx_tableau([${mots.map(hexa).join(', ')}])`;
+const vue = new DataView(new ArrayBuffer(8));
+const hexa8 = (n: number) => '0x' + n.toString(16).toUpperCase().padStart(8, '0');
+/** Un nombre de 64 bits, écrit par ses deux mots. */
+export function motsGD(x: number): string {
+  vue.setFloat64(0, x);
+  return `_me_mots(${hexa8(vue.getUint32(0))}, ${hexa8(vue.getUint32(4))})`;
+}
+const h = (s: string) => motsGD(hexa(s));
+const n = (v: number) => motsGD(v);
+/** Une table en base 64, coupée en lignes. */
+const b64 = (s: string) => '"' + s + '"';
 
+/** Les constantes de humalis.gd : leur nom et leur valeur (vérifiées contre la copie TypeScript par les essais). */
+export const CONSTANTES_MATHS_GD: [string, number][] = [
+  ['_ME_DEUX64', 18446744073709551616],
+  ['_ME_DEUX_M64', deuxPuissance(-64)],
+  ['_ME_DEUX1023', deuxPuissance(1023)],
+  ['_ME_DEUX_M1022', deuxPuissance(-1022)],
+  ['_ME_PLUS_PETIT', 5e-324],
+  ['_ME_INVPI', hexa('0x1.45f306dc9c883p+12')],
+  ['_ME_PIH', hexa('-0x1.921fb54442d18p-13')],
+  ['_ME_PIL', hexa('-0x1.1a62633145c07p-67')],
+  ['_ME_PIL2', hexa('0x1.f1976b7ed8fbcp-123')],
+  ['_ME_SIN_C3', hexa('0x1.55555553068fp-3')],
+  ['_ME_COS_C4', hexa('0x1.55555553bfd3p-5')],
+  ['_ME_EPS_SIN', hexa('0x1.dep-64')],
+  ['_ME_EXP_S', hexa('0x1.71547652b82fep+12')],
+  ['_ME_EXP_L2H', hexa('0x1.62e42ffp-13')],
+  ['_ME_EXP_L2L', hexa('0x1.718432a1b0e26p-47')],
+  ['_ME_EXP_C2', hexa('0x1.55555557e54ffp-3')],
+  ['_ME_EXP_C3', hexa('0x1.55555553a12f4p-5')],
+  ['_ME_EXP_EPS', hexa('0x1.27p-62')],
+  ['_ME_EXP_MAX', hexa('0x1.62e42fefa39fp+9')],
+  ['_ME_EXP_MIN', hexa('0x1.74910d52d3052p+9')],
+  ['_ME_EXP_SOUS', hexa('-0x1.6232bdd7abcd2p+9')],
+  ['_ME_LOG_P1', hexa('-0x1.ffffffffffffap-2')],
+  ['_ME_LOG_P2', hexa('0x1.555555554f4d8p-2')],
+  ['_ME_LOG_P3', hexa('-0x1.0000000537df6p-2')],
+  ['_ME_LOG_P4', hexa('0x1.999a14758b084p-3')],
+  ['_ME_LOG_P5', hexa('-0x1.55362255e0f63p-3')],
+  ['_ME_LOG2_H', hexa('0x1.62e42fefa38p-1')],
+  ['_ME_LOG2_L', hexa('0x1.ef35793c7673p-45')],
+  ['_ME_LOG_ERR', hexa('0x1.b8p-69')],
+  ['_ME_LT0', hexa('-0x1p-1')],
+  ['_ME_LT1', hexa('0x1.5555555555555p-2')],
+  ['_ME_LT2', hexa('-0x1.fffffffff7999p-3')],
+  ['_ME_LT3', hexa('0x1.9999999a0bbcfp-3')],
+  ['_ME_LT4', hexa('-0x1.5555b5558ae3p-3')],
+  ['_ME_LT5', hexa('0x1.24915abb06a9p-3')],
+  ['_ME_LOG_TINY_EPS', hexa('0x1.d1p-61')],
+  ['_ME_ATAN_CH1', hexa('-0x1.555555555552bp-2')],
+  ['_ME_ATAN_CH2', hexa('0x1.9999999069c2p-3')],
+  ['_ME_ATAN_CH3', hexa('-0x1.248d2c8444ac6p-3')],
+  ['_ME_ATAN_D0', hexa('-0x1.5555555555555p-2')],
+  ['_ME_ATAN_D1', hexa('0x1.99999999998c1p-3')],
+  ['_ME_ATAN_D2', hexa('-0x1.249249176aecp-3')],
+  ['_ME_ATAN_D3', hexa('0x1.c711fd121ae8p-4')],
+  ['_ME_ATAN_PETIT', hexa('0x1.b21c475e6362ap-8')],
+  ['_ME_ATAN_GRAND', hexa('0x1.2ded8e34a9035p+7')],
+  ['_ME_ATAN_ENORME', hexa('0x1.d02967c31cdb5p+53')],
+  ['_ME_ATAN_PI256_H', hexa('0x1.921fb54442dp-7')],
+  ['_ME_ATAN_PI256_L', hexa('0x1.8469898cc517p-55')],
+  ['_ME_ATAN_E', hexa('0x4.8p-52')],
+  ['_ME_ATAN_EPSP', hexa('0x1.6p-50')],
+  ['_ME_ATAN_EPSM', hexa('0x1.6p-51')],
+  ['_ME_ATAN_R_CH0', hexa('-0x1.5555555555555p-2')],
+  ['_ME_ATAN_R_CL0', hexa('-0x1.5555555555555p-56')],
+  ['_ME_ATAN_R_CH1', hexa('0x1.999999999999ap-3')],
+  ['_ME_ATAN_R_CL1', hexa('-0x1.999999999bcb8p-57')],
+  ['_ME_ATAN_R_CH2', hexa('-0x1.2492492492492p-3')],
+  ['_ME_ATAN_R_CL2', hexa('-0x1.249242093c016p-57')],
+  ['_ME_ATAN_R_D0', hexa('0x1.c71c71c71c71cp-4')],
+  ['_ME_ATAN_R_D1', hexa('-0x1.745d1745d1265p-4')],
+  ['_ME_ATAN_R_D2', hexa('0x1.3b13b115bcbc4p-4')],
+  ['_ME_ATAN_R_D3', hexa('-0x1.1107c41ad3253p-4')],
+  ['_ME_ATAN_R_PI0', hexa('0x1.921fb54442dp-7')],
+  ['_ME_ATAN_R_PI1', hexa('0x1.8469898cc518p-55')],
+  ['_ME_ATAN_R_PI2', hexa('-0x1.fc8f8cbb5bf8p-104')],
+  ['_ME_PI_H', hexa('0x1.921fb54442d18p+1')],
+  ['_ME_PI_L', hexa('0x1.1a62633145c07p-53')],
+  ['_ME_PI2_H', hexa('0x1.921fb54442d18p+0')],
+  ['_ME_PI2_L', hexa('0x1.1a62633145c07p-54')],
+  ['_ME_PI4_H', hexa('0x1.921fb54442d18p-1')],
+  ['_ME_PI_L2_2', hexa('-0x1.f1976b7ed8fbcp-110')],
+  ['_ME_TROIS_PI4', 2.356194490192345],
+  ['_ME_ASIN_EPS_GRAND', hexa('0x1.99p-52')],
+  ['_ME_ASIN_EPS_PETIT', hexa('0x1.77p-52')],
+  ['_ME_ASIN_TOUT_PETIT', hexa('0x1.7137449123ef6p-26')],
+  ['_ME_ACOS_EPS_GRAND', hexa('0x1.8cp-52')],
+  ['_ME_ACOS_EPS_PETIT', hexa('0x1.81p-52')],
+  ['_ME_ACOS_EPS1', hexa('0x1.34p-79')],
+  ['_ME_ACOS_C', hexa('-0x1.5555555555555p-3')],
+  ['_ME_ACOS_RIEN', hexa('0x1.cb3b3869747f4p-55')],
+  ['_ME_EPS_PRECIS', deuxPuissance(-97)],
+  ['_ME_SPA0', hexa('-0x1.5555555555555p-3')],
+  ['_ME_SPA1', hexa('0x1.1111111111111p-7')],
+  ['_ME_SPA2', hexa('-0x1.a01a01a01a01ap-13')],
+  ['_ME_SPA3', hexa('0x1.71de3a556c734p-19')],
+  ['_ME_TPA0', hexa('0x1.5555555555555p-2')],
+  ['_ME_TPA1', hexa('0x1.1111111111111p-3')],
+  ['_ME_TPA2', hexa('0x1.ba1ba1ba1ba1cp-5')],
+  ['_ME_TPA3', hexa('0x1.664f4882c10fap-6')],
+  ['_ME_TPA4', hexa('0x1.226e355e6c23dp-7')],
+  ['_ME_EPS_PETIT_ARG', deuxPuissance(-49)],
+  ['_ME_LQ0', hexa('0x1.999999999999ap-3')],
+  ['_ME_LQ1', hexa('-0x1.5555555555555p-3')],
+  ['_ME_LQ2', hexa('0x1.2492492492492p-3')],
+  ['_ME_LQ3', hexa('-0x1.0000000000000p-3')],
+  ['_ME_LQ4', hexa('0x1.c71c71c71c71cp-4')],
+  ['_ME_LQ5', hexa('-0x1.999999999999ap-4')],
+  ['_ME_LQ6', hexa('0x1.745d1745d1746p-4')],
+  ['_ME_TIERS_H', hexa('0x1.5555555555555p-2')],
+  ['_ME_TIERS_L', hexa('0x1.5555555555555p-56')],
+  ['_ME_LOG2_LL', hexa('0x1.f97b57a079a19p-103')],
+  ['_ME_EXP_L2LL', hexa('0x1.9ff0342542fc3p-102')],
+  ['_ME_EXPA_H6', hexa('0x1.a01a019eb7f31p-13')],
+  ['_ME_EXPA_L6', hexa('-0x1.9091d845ecd36p-67')],
+  ['_ME_EPS_LOGDD', deuxPuissance(-92)],
+  ['_ME_EPS_EXPDD', deuxPuissance(-97)],
+  ['_ME_DEUX_M102', deuxPuissance(-102)],
+  ['_ME_DEUX_M1000', deuxPuissance(-1000)],
+  ['_ME_DEUX1000', deuxPuissance(1000)],
+  ['_ME_SIN_P0', hexa('-0x1.5555555555555p-3')],
+  ['_ME_SIN_P1', hexa('-0x1.55554b00de7e8p-57')],
+  ['_ME_SIN_P2', hexa('0x1.111111110848p-7')],
+  // Les nombres décimaux de la copie TypeScript, par leurs bits.
+  ['_ME_1_120', 0.008333333333333333],
+  ['_ME_1_5040', 0.0001984126984126984],
+  ['_ME_M1_6_H', -0.16666666666666666],
+  ['_ME_M1_6_L', -9.25185853854297e-18],
+  ['_ME_1_24', 0.041666666666666664],
+  ['_ME_1_720', 0.001388888888888889],
+  ['_ME_DEUX_M52', 2.220446049250313e-16],
+  ['_ME_DEUX_M53', 1.1102230246251565e-16],
+  ['_ME_DEUX_M100', 7.888609052210118e-31],
+  ['_ME_DEUX_M105', 2.465190328815662e-32],
+  ['_ME_E115', 2.4e-35],
+  ['_ME_E32', 1e-32],
+  ['_ME_E31', 1e-31],
+  ['_ME_2E32', 2e-32],
+  ['_ME_12E33', 1.2e-32],
+  ['_ME_MARGE', 1.0000001],
+  ['_ME_LN2', 0.6931471805599453],
+  ['_ME_DEUX_M26', 1.4901161193847656e-8],
+  ['_ME_DEUX_M27', 7.450580596923828e-9],
+  ['_ME_DEUX_M16', 1.52587890625e-5],
+  ['_ME_DEUX_M15', 3.0517578125e-5],
+  ['_ME_DEUX_M54', 5.551115123125783e-17],
+  ['_ME_LOG_BAS', 0.998046875],
+  ['_ME_LOG_HAUT', 1.001953125],
+  ['_ME_E150', 1e150],
+  ['_ME_EM150', 1e-150],
+  ['_ME_DEUX_M970', 2.2250738585072014e-308 * 4503599627370496],
+  ['_ME_DEUX104', 4503599627370496 * 4503599627370496],
+];
+
+const constantes = CONSTANTES_MATHS_GD.map(([nom, v]) => `static var ${nom} := ${n(v)}`).join('\n');
+
+/**
+ * Les lignes GDScript du reste exact a·b − p (méthode de Dekker, comme _me_reste_produit), écrites sur place pour
+ * éviter un appel de fonction, coûteux en GDScript : `sortie` reçoit le reste ; `n` rend les noms uniques.
+ */
+function dk(a: string, b: string, p: string, sortie: string, n: number, tab = '\t'): string {
+  return [
+    `var _ta${n} := _ME_SCINDE * ${a}`,
+    `var _ah${n} := _ta${n} - (_ta${n} - ${a})`,
+    `var _al${n} := ${a} - _ah${n}`,
+    `var _tb${n} := _ME_SCINDE * ${b}`,
+    `var _bh${n} := _tb${n} - (_tb${n} - ${b})`,
+    `var _bl${n} := ${b} - _bh${n}`,
+    `var ${sortie} := ((_ah${n} * _bh${n} - ${p}) + _ah${n} * _bl${n} + _al${n} * _bh${n}) + _al${n} * _bl${n}`,
+  ].map((l, i) => (i === 0 ? '' : tab) + l).join('\n');
+}
+
+/** Les lignes GDScript qui coupent `a` en deux moitiés (Veltkamp) : `${a}_h`, `${a}_b` (un nom simple). */
+function coupe(a: string, tab = '\t'): string {
+  return [`var _tc_${a} := _ME_SCINDE * ${a}`, `var ${a}_h := _tc_${a} - (_tc_${a} - ${a})`, `var ${a}_b := ${a} - ${a}_h`].map((l, i) => (i === 0 ? '' : tab) + l).join('\n');
+}
+/** Le reste exact a·b − p quand `a` est déjà coupé (coupe) : les mêmes opérations que _me_reste_produit. */
+function dkc(a: string, b: string, p: string, sortie: string, n: number, tab = '\t'): string {
+  return [
+    `var _tb${n} := _ME_SCINDE * ${b}`,
+    `var _bh${n} := _tb${n} - (_tb${n} - ${b})`,
+    `var _bl${n} := ${b} - _bh${n}`,
+    `var ${sortie} := ((${a}_h * _bh${n} - ${p}) + ${a}_h * _bl${n} + ${a}_b * _bh${n}) + ${a}_b * _bl${n}`,
+  ].map((l, i) => (i === 0 ? '' : tab) + l).join('\n');
+}
+
+/** La réduction commune du sinus et du cosinus rapides (sin.c, cos.c), et la lecture des tables. */
+const REDUCTION_GD = (n: number) => String.raw`	var k := _ME_INVPI * ax + _ME_MAGIQUE - _ME_MAGIQUE
+	var ph := k * _ME_PIH
+	${dk('k', '_ME_PIH', 'ph', 'pr', n)}
+	var rh := (ax + ph) + pr
+	var r := rh + k * _ME_PIL
+	var r2 := r * r
+	var ki := int(k)
+	_me_rimpair = (ki >> 14) & 1
+	var i1 := 4 * ((ki >> 7) & 0x7F)
+	var i2 := 4 * (ki & 0x7F)
+	var s1 := _me_U1[i1]
+	var s1b := _me_U1[i1 + 1]
+	var c1 := _me_U1[i1 + 2]
+	var c1b := _me_U1[i1 + 3]
+	var s2 := _me_U2[i2]
+	var s2b := _me_U2[i2 + 1]
+	var c2 := _me_U2[i2 + 2]
+	var c2b := _me_U2[i2 + 3]
+	var sh := r * (1.0 - _ME_SIN_C3 * r2)
+	var ch := r2 * (-0.5 + _ME_COS_C4 * r2)`;
+
+/** Le morceau de humalis.gd : les fonctions arrondies exactement (sinus_js, cosinus_js…). */
 export const MATHS_EXACTES_GD = String.raw`
-# ─── Les fonctions mathématiques, arrondies exactement ───────────────────
+# ─── Les fonctions mathématiques arrondies exactement ────────────────────
 #
-# sinus_js, cosinus_js, tangente_js, arc_sinus_js, arc_cosinus_js, arc_tangente_js, arc_tangente2_js, exp_js et log_js
-# rendent la valeur exacte arrondie au plus près, comme Math de JavaScript dans Chrome, la même sur toute machine.
-# La méthode est celle de CORE-MATH (Inria, licence MIT) et de Ziv : un calcul rapide en double-double, un test
-# d'arrondi, et, s'il ne tranche pas, un calcul lent en grands nombres flottants de 336 bits. Aucun fichier de
-# CORE-MATH n'est recopié.
+# sinus, cosinus, tangente, arc sinus, arc cosinus, arc tangente, atan2, exponentielle, logarithme et puissance rendent
+# la valeur mathématique exacte, arrondie au plus près (à égalité, vers le pair) : les mêmes bits que sur toutes les cibles de
+# Humalis, quelle que soit la bibliothèque du système. Trois étages (méthode de Ziv) : le chemin rapide de CORE-MATH,
+# un chemin précis en double-double, puis un chemin lent en entiers de taille quelconque, dont la précision double
+# tant que l'arrondi n'est pas sûr. Portage opération par opération de la copie de référence en TypeScript de Humalis
+# (src/cibles/commun/maths-exactes.ts), où sont expliqués les algorithmes et leurs bornes d'erreur. Sans opération
+# fusionnée : le terme d'erreur exact d'un produit par la méthode de Dekker.
+#
+# Les chemins rapides, leurs polynômes, leurs bornes et leurs tables viennent de CORE-MATH
+# (https://core-math.gitlabpages.inria.fr/). Avis de droits d'auteur des fichiers repris, tels quels :
+#   sin.c : Copyright (c) 2026 Paul Zimmermann and Alexei Sibidanov
+#   cos.c : Copyright (c) 2026 Paul Zimmermann
+#   exp.c : Copyright (c) 2022-2026 Alexei Sibidanov <sibid@uvic.ca>.
+#   log.c : Copyright (c) 2022-2026 INRIA and CERN.
+#   atan.c : Copyright (c) 2023-2026 Alexei Sibidanov <sibid@uvic.ca>.
+#   asin.c : Copyright (c) 2022-2026 Alexei Sibidanov <sibid@uvic.ca>.
+#   acos.c : Copyright (c) 2024-2025 Alexei Sibidanov.
+# Licence (MIT) :
+#   Permission is hereby granted, free of charge, to any person obtaining a copy
+#   of this software and associated documentation files (the "Software"), to deal
+#   in the Software without restriction, including without limitation the rights
+#   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+#   copies of the Software, and to permit persons to whom the Software is
+#   furnished to do so, subject to the following conditions:
+#   The above copyright notice and this permission notice shall be included in all
+#   copies or substantial portions of the Software.
+#   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+#   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+#   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+#   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+#   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+#   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+#   SOFTWARE.
 
 ## Huit octets pour lire et écrire les bits d'un nombre (petit-boutiste : le mot haut est aux octets 4 à 7).
-static var _mx_o8 := PackedByteArray([0, 0, 0, 0, 0, 0, 0, 0])
-## La partie basse rendue par les opérations en double-double (la partie haute est leur résultat).
-static var _mx_lo := 0.0
-## Pour les essais : toujours le calcul lent.
-static var toujours_lent := false
-## Les derniers résultats de chaque fonction (un jeu redemande les mêmes angles à chaque image) : au plus 2 048 par
-## fonction, oubliés d'un coup au-delà. Ces fonctions sont pures : la mémoire ne change aucun résultat.
-static var _mx_memoire := [{}, {}, {}, {}, {}, {}, {}, {}]
+static var _me_o8 := PackedByteArray([0, 0, 0, 0, 0, 0, 0, 0])
+## Le second résultat des opérations exactes (la partie basse).
+static var _me_bas := 0.0
 
-static func _mx_garder(f: int, x: float, y: float) -> float:
-	var m: Dictionary = _mx_memoire[f]
-	if m.size() >= 2048:
-		m.clear()
-	m[x] = y
-	return y
+## Le nombre fait de deux mots de 32 bits (haut, bas).
+static func _me_mots(haut: int, bas: int) -> float:
+	_me_o8.encode_u32(4, haut & 0xFFFFFFFF)
+	_me_o8.encode_u32(0, bas & 0xFFFFFFFF)
+	return _me_o8.decode_double(0)
 
-static func _mx_mots(haut: int, bas: int) -> float:
-	_mx_o8.encode_u32(4, haut & 0xFFFFFFFF)
-	_mx_o8.encode_u32(0, bas & 0xFFFFFFFF)
-	return _mx_o8.decode_double(0)
+## Le mot haut d'un nombre (entier de 32 bits sans signe).
+static func _me_haut(x: float) -> int:
+	_me_o8.encode_double(0, x)
+	return _me_o8.decode_u32(4)
 
-static func _mx_haut(x: float) -> int:
-	_mx_o8.encode_double(0, x)
-	return _mx_o8.decode_s32(4)
+## Vrai si le bit de signe de x vaut 1 (−0 compris).
+static func _me_negatif(x: float) -> bool:
+	return _me_haut(x) >= 0x80000000
 
-static func _mx_tableau(mots: Array) -> PackedFloat64Array:
+## 2^n, exactement, pour −1074 ≤ n ≤ 1023 (lu dans une table faite au chargement).
+static func _me_deux(n: int) -> float:
+	return _me_P2[n + 1074]
+
+static func _me_deux_calcule(n: int) -> float:
+	if n < -1022:
+		return _me_deux_calcule(n + 64) * _me_mots(0x3BF00000, 0)
+	_me_o8.encode_u32(0, 0)
+	_me_o8.encode_u32(4, (n + 1023) << 20)
+	return _me_o8.decode_double(0)
+
+static func _me_table_deux() -> PackedFloat64Array:
 	var t := PackedFloat64Array()
-	for i in range(0, mots.size(), 2):
-		t.append(_mx_mots(mots[i], mots[i + 1]))
+	t.resize(2098)
+	for n in range(-1074, 1024):
+		t[n + 1074] = _me_deux_calcule(n)
 	return t
 
-## 2^n, exactement (n de -1074 à 1023).
-static func _mx_deux(n: int) -> float:
-	if n >= -1022:
-		return _mx_mots((n + 1023) * 0x100000, 0)
-	var k := n + 1074
-	return _mx_mots(0, 1 << k) if k < 32 else _mx_mots(1 << (k - 32), 0)
+static var _me_P2 := _me_table_deux()
 
-${tableau('_MX_EXP', T_EXP)}
-${tableau('_MX_LOG', T_LOG)}
-${tableau('_MX_SIN_COS', T_SIN_COS)}
-${tableau('_MX_ATAN', T_ATAN)}
-${tableau('_MX_FACT', T_FACTORIELLES)}
-${tableau('_MX_INV', T_INVERSES)}
-${tableau('_MX_K', T_CONSTANTES)}
-## Les morceaux de π/2 de fdlibm (31, 32, 28 et 53 bits) : n·P1, n·P2, n·P3 sont exacts pour |n| < 2^20.
-static var _MX_P1 := _mx_mots(0x3FF921FB, 0x54400000)
-static var _MX_P2 := _mx_mots(0x3DD0B461, 0x1A600000)
-static var _MX_P3 := _mx_mots(0x3BA3198A, 0x2E000000)
-static var _MX_P4 := _mx_mots(0x397B839A, 0x252049C1)
-const _MX_SCINDE := 134217729.0
-## Les seuils exacts (2^-54, 2^-26, 2^-27, 2^20), écrits par leurs bits : Godot lit mal certains décimaux longs.
-static var _MX_2M54 := _mx_deux(-54)
-static var _MX_2M26 := _mx_deux(-26)
-static var _MX_2M27 := _mx_deux(-27)
+## x · 2^n, exactement quand le résultat est représentable.
+static func _me_fois2(x: float, n: int) -> float:
+	if n > 1023:
+		return x * _ME_DEUX1023 * _me_deux(n - 1023)
+	if n < -1022:
+		return x * _ME_DEUX_M1022 * _me_deux(n + 1022)
+	return x * _me_deux(n)
 
-# ─── Le double-double ─────────────────────────────────────────────────────
+## Le plancher de log2 |x|, pour x fini et non nul.
+static func _me_exposant(x: float) -> int:
+	var eb := (_me_haut(x) >> 20) & 0x7FF
+	if eb != 0:
+		return eb - 1023
+	return _me_exposant(x * _ME_DEUX64) - 64
 
-static func _mx_deux_somme(a: float, b: float) -> float:
-	var s := a + b
-	var bb := s - a
-	_mx_lo = (a - (s - bb)) + (b - bb)
-	return s
+static func _me_table(texte: String) -> PackedFloat64Array:
+	return Marshalls.base64_to_raw(texte).to_float64_array()
 
-## a + b quand |a| ≥ |b|.
-static func _mx_somme_rapide(a: float, b: float) -> float:
-	var s := a + b
-	_mx_lo = b - (s - a)
-	return s
+static var _ME_MAGIQUE := float(6755399441055744)
+static var _ME_SCINDE := float(134217729)
+static var _ME_DEUX53 := float(9007199254740992)
+static var _ME_DEUX52 := float(4503599627370496)
+static var _ME_RACINE2_52 := float(6369051672525773)
+static var _ME_DEUX31 := float(2147483648)
+## −0 (le littéral -0.0 de GDScript perd son signe).
+static var _ME_MOINS_ZERO := _me_mots(0x80000000, 0)
 
-## a · b exactement (Dekker, sans opération fusionnée).
-static func _mx_deux_produit(a: float, b: float) -> float:
-	var p := a * b
-	var t := _MX_SCINDE * a
+${constantes}
+
+static var _me_EXPA_H := PackedFloat64Array([1.0, 0.5, ${h('0x1.5555555555555p-3')}, ${h('0x1.5555555555555p-5')}, ${h('0x1.1111111111111p-7')}, ${h('0x1.6c16c16da6973p-10')}])
+static var _me_EXPA_L := PackedFloat64Array([0.0, ${h('0x1.712f72ecec2cfp-99')}, ${h('0x1.5555555554d07p-57')}, ${h('0x1.55194d28275dap-59')}, ${h('0x1.12faa0e1c0f7bp-63')}, ${h('-0x1.4ba45ab25d2a3p-64')}])
+static var _me_U1 := _me_table(${b64(T.SC_U1)})
+static var _me_U2 := _me_table(${b64(T.SC_U2)})
+static var _me_T0 := _me_table(${b64(T.EXP_T0)})
+static var _me_T1 := _me_table(${b64(T.EXP_T1)})
+static var _me_INV := _me_table(${b64(T.LOG_INVERSE)})
+static var _me_LOGINV := _me_table(${b64(T.LOG_LOG_INV)})
+static var _me_A := _me_table(${b64(T.ATAN_A)})
+static var _me_CA := _me_table(${b64(T.ATAN_C)})
+static var _me_CC := _me_table(${b64(T.ASIN_CC)})
+
+## L'entier le plus proche, à égalité vers le pair, pour |v| < 2^51.
+static func _me_arrondi_pair(v: float) -> float:
+	return v + _ME_MAGIQUE - _ME_MAGIQUE
+
+# ─── Les opérations exactes ─────────────────────────────────────────────
+
+## a·b − p exactement, pour p = a·b arrondi (méthode de Dekker).
+static func _me_reste_produit(a: float, b: float, p: float) -> float:
+	var t := _ME_SCINDE * a
 	var ah := t - (t - a)
 	var al := a - ah
-	t = _MX_SCINDE * b
+	t = _ME_SCINDE * b
 	var bh := t - (t - b)
 	var bl := b - bh
-	_mx_lo = ((ah * bh - p) + ah * bl + al * bh) + al * bl
+	return ((ah * bh - p) + ah * bl + al * bh) + al * bl
+
+## a + b = s + _me_bas exactement, quand |a| ≥ |b|.
+static func _me_somme_rapide(a: float, b: float) -> float:
+	var s := a + b
+	_me_bas = b - (s - a)
+	return s
+
+## a + b = s + _me_bas exactement.
+static func _me_somme_exacte(a: float, b: float) -> float:
+	var s := a + b
+	var bb := s - a
+	_me_bas = (a - (s - bb)) + (b - bb)
+	return s
+
+static func _me_somme_dd(xh: float, xl: float, yh: float, yl: float) -> float:
+	var s := _me_somme_rapide(xh, yh)
+	_me_bas = (xl + yl) + _me_bas
+	return s
+
+static func _me_produit_dd(xh: float, xl: float, ch: float, cl: float) -> float:
+	var p := xh * ch
+	_me_bas = (xh * cl + xl * ch) + _me_reste_produit(xh, ch, p)
 	return p
 
-static func _mx_add(ah: float, al: float, bh: float, bl: float) -> float:
-	var s := _mx_deux_somme(ah, bh)
-	var err := _mx_lo
-	var t := _mx_deux_somme(al, bl)
-	var f := _mx_lo
-	err += t
-	s = _mx_somme_rapide(s, err)
-	err = _mx_lo + f
-	return _mx_somme_rapide(s, err)
+static func _me_produit_dd_renorme(xh: float, xl: float, ch: float, cl: float) -> float:
+	var ahlh := ch * xl
+	var alhh := cl * xh
+	var ahhh := ch * xh
+	var ahhl := _me_reste_produit(ch, xh, ahhh)
+	ahhl += alhh + ahlh
+	return _me_somme_rapide(ahhh, ahhl)
 
-static func _mx_mul(ah: float, al: float, bh: float, bl: float) -> float:
-	var p := _mx_deux_produit(ah, bh)
-	var err := _mx_lo + (ah * bl + al * bh)
-	return _mx_somme_rapide(p, err)
+static func _me_somme_dd_atan(xh: float, xl: float, ch: float, cl: float) -> float:
+	var s := xh + ch
+	var d := s - xh
+	_me_bas = ((ch - d) + (xh + (d - s))) + (xl + cl)
+	return s
 
-static func _mx_div(ah: float, al: float, bh: float, bl: float) -> float:
-	var q1 := ah / bh
-	var p := _mx_mul(q1, 0.0, bh, bl)
-	var pl := _mx_lo
-	var rh := _mx_add(ah, al, -p, -pl)
-	var rl := _mx_lo
-	var q2 := rh / bh
-	p = _mx_mul(q2, 0.0, bh, bl)
-	pl = _mx_lo
-	rh = _mx_add(rh, rl, -p, -pl)
-	var q3 := rh / bh
-	var q := _mx_somme_rapide(q1, q2)
-	return _mx_add(q, _mx_lo, q3, 0.0)
+static func _me_quotient_dd(ah: float, al: float, bh: float, bl: float) -> float:
+	var q := ah / bh
+	var p := q * bh
+	var rst := ((ah - p) - _me_reste_produit(q, bh, p) + al) - q * bl
+	_me_bas = rst / bh
+	return q
 
-## √a, a > 0, en double-double.
-static func _mx_racine(ah: float, al: float) -> float:
-	var s := sqrt(ah)
-	var p := _mx_deux_produit(s, s)
-	var pl := _mx_lo
-	var d := _mx_add(ah, al, -p, -pl)
-	return _mx_somme_rapide(s, d / (2.0 * s))
+static func _me_racine_dd(hh: float, l: float) -> float:
+	var r := sqrt(hh)
+	var p := r * r
+	_me_bas = (((hh - p) - _me_reste_produit(r, r, p)) + l) * (0.5 / r)
+	return r
 
-## Le coefficient 1/n! (double-double), avec un signe.
-static func _mx_f(n: int) -> float:
-	_mx_lo = _MX_FACT[2 * n + 1]
-	return _MX_FACT[2 * n]
+## L'arrondi de h + l à eps près, ou NAN s'il n'est pas sûr.
+static func _me_arrondi_teste(hh: float, l: float, eps: float) -> float:
+	var lb := hh + (l - eps)
+	var ub := hh + (l + eps)
+	return lb if lb == ub else NAN
 
-## Le résultat, si la valeur hi + lo (à « marge » près) s'arrondit sûrement à un seul nombre ; sinon NAN.
-static func _mx_sur(hi: float, lo: float, marge: float) -> float:
-	var a := hi + (lo - marge)
-	var b := hi + (lo + marge)
-	return a if a == b else NAN
+# ─── Le chemin lent : des entiers en membres de 24 bits ──────────────────
 
-# ─── L'exponentielle ─────────────────────────────────────────────────────
+static func _g_norm(a: PackedInt64Array) -> PackedInt64Array:
+	var k := a.size()
+	while k > 0 and a[k - 1] == 0:
+		k -= 1
+	a.resize(k)
+	return a
 
-## Math.exp de JavaScript, arrondie exactement.
-static func exp_js(x: float) -> float:
-	if is_nan(x):
-		return x
-	if x > 709.8:
-		return INF
-	if x < -745.2:
-		return 0.0
-	if absf(x) < _MX_2M54:
-		return 1.0
-	var _deja: Variant = _mx_memoire[0].get(x)
-	if _deja != null and not toujours_lent:
-		return _deja
-	return _mx_garder(0, x, _exp_js(x))
+static func _g_depuis(v: int) -> PackedInt64Array:
+	var r := PackedInt64Array()
+	while v > 0:
+		r.push_back(v & 0xFFFFFF)
+		v >>= 24
+	return r
 
-static func _exp_js(x: float) -> float:
-	if toujours_lent or x > 709.0 or x < -660.0:
-		return _mx_lent_exp(x)
-	# x = (64m + j)·ln2/64 + r, |r| ≤ ln2/128 : e^x = 2^m · 2^(j/64) · e^r.
-	var k := int(round(x * _MX_K[10]))
-	var j := k & 63
-	var m := (k - j) >> 6
-	var kf := float(k)
-	var r1 := x - kf * _MX_K[0]
-	var p := _mx_deux_produit(kf, _MX_K[1])
-	var rh := _mx_add(r1, 0.0, -p, -_mx_lo)
-	var rl := _mx_lo - kf * _MX_K[2]
-	rh = _mx_somme_rapide(rh, rl)
-	rl = _mx_lo
-	# e^r - 1 = r + r²/2 + … : les termes de degré 5 à 11 en nombres de 64 bits, les autres en double-double.
-	var q := _MX_FACT[22]
-	for d in [10, 9, 8, 7, 6, 5]:
-		q = _MX_FACT[2 * d] + rh * q
-	var uh := _mx_mul(rh, rl, q, 0.0)
-	var ul := _mx_lo
-	for d in [4, 3, 2, 1]:
-		var ch := _mx_f(d)
-		uh = _mx_add(ch, _mx_lo, uh, ul)
-		ul = _mx_lo
-		uh = _mx_mul(rh, rl, uh, ul)
-		ul = _mx_lo
-	# 2^(j/64) · (1 + u).
-	var th := _MX_EXP[2 * j]
-	var tl := _MX_EXP[2 * j + 1]
-	uh = _mx_mul(th, tl, uh, ul)
-	ul = _mx_lo
-	var yh := _mx_add(th, tl, uh, ul)
-	var yl := _mx_lo
-	var echelle := _mx_deux(m)
-	var y := _mx_sur(yh * echelle, yl * echelle, absf(yh * echelle) * 8.0e-28)
-	return _mx_lent_exp(x) if is_nan(y) else y
-
-# ─── Le logarithme ───────────────────────────────────────────────────────
-
-## Math.log de JavaScript, arrondi exactement.
-static func log_js(x: float) -> float:
-	if is_nan(x) or x < 0.0:
-		return NAN
-	if x == 0.0:
-		return -INF
-	if is_inf(x):
-		return x
-	if x == 1.0:
-		return 0.0
-	var _deja: Variant = _mx_memoire[1].get(x)
-	if _deja != null and not toujours_lent:
-		return _deja
-	return _mx_garder(1, x, _log_js(x))
-
-static func _log_js(x: float) -> float:
-	if toujours_lent:
-		return _mx_lent_log(x)
-	var x0 := x
-	var ex := 0
-	# Un sous-normal (exposant nul) : ramené parmi les nombres normaux.
-	if _mx_haut(x) & 0x7FF00000 == 0:
-		x *= 18014398509481984.0
-		ex = -54
-	var hx := _mx_haut(x)
-	ex += ((hx >> 20) & 0x7FF) - 1023
-	_mx_o8.encode_double(0, x)
-	_mx_o8.encode_u32(4, (hx & 0x000FFFFF) | 0x3FF00000)
-	var m := _mx_o8.decode_double(0)
-	if m > 1.4142135623730951:
-		m *= 0.5
-		ex += 1
-	# m·r = 1 + t (exactement), r l'inverse du milieu de sa case ; près de 1, r = 1.
-	var th := 0.0
-	var tl := 0.0
-	var lh := 0.0
-	var ll := 0.0
-	if absf(m - 1.0) < 0.0078125:
-		th = m - 1.0
-	else:
-		var i := int(m * 128.0) - 90
-		var r := _MX_LOG[3 * i]
-		lh = _MX_LOG[3 * i + 1]
-		ll = _MX_LOG[3 * i + 2]
-		var p := _mx_deux_produit(m, r)
-		th = _mx_deux_somme(p - 1.0, _mx_lo)
-		tl = _mx_lo
-	# log(1 + t) = t - t²/2 + t³/3 - … : les termes de degré 5 à 16 en nombres de 64 bits, les autres en double-double.
-	var q := -_MX_INV[30]
-	for d in [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5]:
-		q = (_MX_INV[2 * (d - 1)] if d % 2 == 1 else -_MX_INV[2 * (d - 1)]) + th * q
-	var uh := _mx_mul(th, tl, q, 0.0)
-	var ul := _mx_lo
-	for d in [4, 3, 2, 1]:
-		var signe := 1.0 if d % 2 == 1 else -1.0
-		uh = _mx_add(signe * _MX_INV[2 * (d - 1)], signe * _MX_INV[2 * (d - 1) + 1], uh, ul)
-		ul = _mx_lo
-		uh = _mx_mul(th, tl, uh, ul)
-		ul = _mx_lo
-	# e·ln2 + (-log r) + log(1 + t).
-	var ef := float(ex)
-	var a := _mx_add(lh, ll, uh, ul)
-	var al := _mx_lo
-	if ex != 0:
-		var p2 := _mx_deux_produit(ef, _MX_K[4])
-		var bh := _mx_add(ef * _MX_K[3], 0.0, p2, _mx_lo + ef * _MX_K[5])
-		a = _mx_add(bh, _mx_lo, a, al)
-		al = _mx_lo
-	var y := _mx_sur(a, al, absf(a) * 8.0e-28)
-	return _mx_lent_log(x0) if is_nan(y) else y
-
-# ─── Le sinus, le cosinus et la tangente ─────────────────────────────────
-
-## La réduction modulo π/2 (|x| < 2^20) : rend r (double-double, |r| ≤ π/4) ; le quadrant est dans _mx_quadrant.
-static var _mx_quadrant := 0
-
-static func _mx_reduire(x: float) -> float:
-	if absf(x) <= 0.7853981633974483:
-		_mx_quadrant = 0
-		_mx_lo = 0.0
-		return x
-	var n := int(round(x * 0.6366197723675814))
-	_mx_quadrant = n & 3
-	var nf := float(n)
-	var a := x - nf * _MX_P1
-	var h := _mx_deux_somme(a, -nf * _MX_P2)
-	var l := _mx_lo
-	h = _mx_add(h, l, -nf * _MX_P3, 0.0)
-	l = _mx_lo
-	var p := _mx_deux_produit(nf, _MX_P4)
-	return _mx_add(h, l, -p, -_mx_lo)
-
-## sin r et cos r (r double-double, |r| ≤ π/4) : rend sin r ; cos r est dans _mx_cos_h, _mx_cos_l.
-static var _mx_cos_h := 0.0
-static var _mx_cos_l := 0.0
-
-static func _mx_sin_cos(rh: float, rl: float) -> float:
-	# r = j/64 + t, |t| ≤ 1/128.
-	var j := int(round(rh * 64.0))
-	var th := _mx_deux_somme(rh - float(j) / 64.0, rl)
-	var tl := _mx_lo
-	var t2h := _mx_mul(th, tl, th, tl)
-	var t2l := _mx_lo
-	# sin t = t·(1 - t²/3! + t⁴/5! - …), cos t = 1 - t²/2! + t⁴/4! - … : les termes en t⁶ et au-delà en 64 bits.
-	var qs := _MX_FACT[26]
-	qs = -_MX_FACT[22] + t2h * qs
-	qs = _MX_FACT[18] + t2h * qs
-	qs = -_MX_FACT[14] + t2h * qs
-	var qc := _MX_FACT[24]
-	qc = -_MX_FACT[20] + t2h * qc
-	qc = _MX_FACT[16] + t2h * qc
-	qc = -_MX_FACT[12] + t2h * qc
-	var sh := _mx_mul(t2h, t2l, qs, 0.0)
-	var sl := _mx_lo
-	sh = _mx_add(_MX_FACT[10], _MX_FACT[11], sh, sl)
-	sl = _mx_lo
-	sh = _mx_mul(t2h, t2l, sh, sl)
-	sl = _mx_lo
-	sh = _mx_add(-_MX_FACT[6], -_MX_FACT[7], sh, sl)
-	sl = _mx_lo
-	sh = _mx_mul(t2h, t2l, sh, sl)
-	sl = _mx_lo
-	sh = _mx_add(1.0, 0.0, sh, sl)
-	sl = _mx_lo
-	sh = _mx_mul(th, tl, sh, sl)
-	sl = _mx_lo
-	var ch := _mx_mul(t2h, t2l, qc, 0.0)
-	var cl := _mx_lo
-	ch = _mx_add(_MX_FACT[8], _MX_FACT[9], ch, cl)
-	cl = _mx_lo
-	ch = _mx_mul(t2h, t2l, ch, cl)
-	cl = _mx_lo
-	ch = _mx_add(-_MX_FACT[4], -_MX_FACT[5], ch, cl)
-	cl = _mx_lo
-	ch = _mx_mul(t2h, t2l, ch, cl)
-	cl = _mx_lo
-	ch = _mx_add(1.0, 0.0, ch, cl)
-	cl = _mx_lo
-	if j == 0:
-		_mx_cos_h = ch
-		_mx_cos_l = cl
-		_mx_lo = sl
-		return sh
-	# sin r = S cos t + C sin t, cos r = C cos t - S sin t (S, C : sin et cos de j/64).
-	var k := absi(j)
-	var signe := 1.0 if j > 0 else -1.0
-	var s_h := signe * _MX_SIN_COS[4 * k]
-	var s_l := signe * _MX_SIN_COS[4 * k + 1]
-	var c_h := _MX_SIN_COS[4 * k + 2]
-	var c_l := _MX_SIN_COS[4 * k + 3]
-	var a := _mx_mul(s_h, s_l, ch, cl)
-	var al := _mx_lo
-	var b := _mx_mul(c_h, c_l, sh, sl)
-	var bl := _mx_lo
-	var sinus := _mx_add(a, al, b, bl)
-	var sinus_l := _mx_lo
-	a = _mx_mul(c_h, c_l, ch, cl)
-	al = _mx_lo
-	b = _mx_mul(s_h, s_l, sh, sl)
-	bl = _mx_lo
-	_mx_cos_h = _mx_add(a, al, -b, -bl)
-	_mx_cos_l = _mx_lo
-	_mx_lo = sinus_l
-	return sinus
-
-## L'erreur de la réduction d'un angle |r| : 2^-130 + 2^-100·|r|.
-static func _mx_erreur_reduite(r: float) -> float:
-	return 7.346839692639297e-40 + absf(r) * 7.888609052210118e-31
-
-## Math.sin de JavaScript, arrondi exactement.
-static func sinus_js(x: float) -> float:
-	if is_nan(x) or is_inf(x):
-		return NAN
-	if absf(x) < _MX_2M26:
-		return x
-	var _deja: Variant = _mx_memoire[2].get(x)
-	if _deja != null and not toujours_lent:
-		return _deja
-	return _mx_garder(2, x, _sinus_js(x))
-
-static func _sinus_js(x: float) -> float:
-	if toujours_lent or absf(x) >= 1048576.0:
-		return _mx_lent_sin_cos(x, 0)
-	var rh := _mx_reduire(x)
-	var rl := _mx_lo
-	var sh := _mx_sin_cos(rh, rl)
-	var sl := _mx_lo
-	var yh := sh
-	var yl := sl
-	match _mx_quadrant:
-		1:
-			yh = _mx_cos_h
-			yl = _mx_cos_l
-		2:
-			yh = -sh
-			yl = -sl
-		3:
-			yh = -_mx_cos_h
-			yl = -_mx_cos_l
-	var y := _mx_sur(yh, yl, absf(yh) * 8.0e-28 + _mx_erreur_reduite(rh))
-	return _mx_lent_sin_cos(x, 0) if is_nan(y) else y
-
-## Math.cos de JavaScript, arrondi exactement.
-static func cosinus_js(x: float) -> float:
-	if is_nan(x) or is_inf(x):
-		return NAN
-	if absf(x) < _MX_2M27:
-		return 1.0
-	var _deja: Variant = _mx_memoire[3].get(x)
-	if _deja != null and not toujours_lent:
-		return _deja
-	return _mx_garder(3, x, _cosinus_js(x))
-
-static func _cosinus_js(x: float) -> float:
-	if toujours_lent or absf(x) >= 1048576.0:
-		return _mx_lent_sin_cos(x, 1)
-	var rh := _mx_reduire(x)
-	var rl := _mx_lo
-	var sh := _mx_sin_cos(rh, rl)
-	var sl := _mx_lo
-	var yh := _mx_cos_h
-	var yl := _mx_cos_l
-	match _mx_quadrant:
-		1:
-			yh = -sh
-			yl = -sl
-		2:
-			yh = -_mx_cos_h
-			yl = -_mx_cos_l
-		3:
-			yh = sh
-			yl = sl
-	var y := _mx_sur(yh, yl, absf(yh) * 8.0e-28 + _mx_erreur_reduite(rh))
-	return _mx_lent_sin_cos(x, 1) if is_nan(y) else y
-
-## Math.tan de JavaScript, arrondie exactement.
-static func tangente_js(x: float) -> float:
-	if is_nan(x) or is_inf(x):
-		return NAN
-	if absf(x) < _MX_2M27:
-		return x
-	var _deja: Variant = _mx_memoire[4].get(x)
-	if _deja != null and not toujours_lent:
-		return _deja
-	return _mx_garder(4, x, _tangente_js(x))
-
-static func _tangente_js(x: float) -> float:
-	if toujours_lent or absf(x) >= 1048576.0:
-		return _mx_lent_sin_cos(x, 2)
-	var rh := _mx_reduire(x)
-	var rl := _mx_lo
-	var sh := _mx_sin_cos(rh, rl)
-	var sl := _mx_lo
-	var ch := _mx_cos_h
-	var cl := _mx_cos_l
-	var e_r := _mx_erreur_reduite(rh)
-	# Erreurs relatives du sinus et du cosinus, puis celle du quotient.
-	var rel := 8.0e-28 + e_r / absf(sh) + e_r / absf(ch)
-	var yh := 0.0
-	var yl := 0.0
-	if _mx_quadrant & 1 == 0:
-		yh = _mx_div(sh, sl, ch, cl)
-		yl = _mx_lo
-	else:
-		yh = _mx_div(-ch, -cl, sh, sl)
-		yl = _mx_lo
-	var y := _mx_sur(yh, yl, absf(yh) * rel) if is_finite(rel) else NAN
-	return _mx_lent_sin_cos(x, 2) if is_nan(y) else y
-
-# ─── L'arc tangente, l'arc sinus, l'arc cosinus ──────────────────────────
-
-## atan(u), u ≥ 0 en double-double : rend la partie haute (la basse dans _mx_lo). Erreur relative sous 2^-100.
-static func _mx_atan(uh: float, ul: float) -> float:
-	var a_l_envers := uh > 1.0
-	if a_l_envers:
-		uh = _mx_div(1.0, 0.0, uh, ul)
-		ul = _mx_lo
-	# u = j/64 + …, d = (u - j/64)/(1 + u·j/64), atan u = atan(j/64) + atan d.
-	var j := int(round(uh * 64.0))
-	var c := float(j) / 64.0
-	var nh := _mx_deux_somme(uh - c, ul)
-	var nl := _mx_lo
-	var dh := _mx_mul(uh, ul, c, 0.0)
-	var dl := _mx_lo
-	dh = _mx_add(1.0, 0.0, dh, dl)
-	dl = _mx_lo
-	var xh := _mx_div(nh, nl, dh, dl)
-	var xl := _mx_lo
-	var x2h := _mx_mul(xh, xl, xh, xl)
-	var x2l := _mx_lo
-	# atan d = d·(1 - d²/3 + d⁴/5 - …) : les termes de degré 7 à 17 en 64 bits.
-	var q := _MX_INV[32]
-	for d in [15, 13, 11, 9, 7]:
-		q = (_MX_INV[2 * (d - 1)] if (d - 1) % 4 == 0 else -_MX_INV[2 * (d - 1)]) + x2h * q
-	return _mx_atan_fin(xh, xl, x2h, x2l, q, j, a_l_envers)
-
-## La fin de _mx_atan (le polynôme en double-double, la table, π/2 - … pour u > 1).
-static func _mx_atan_fin(xh: float, xl: float, x2h: float, x2l: float, q: float, j: int, a_l_envers: bool) -> float:
-	# p = 1/5 + d²·q ; p = -1/3 + d²·p ; p = 1 + d²·p ; atan d = d·p.
-	var ph := _mx_mul(x2h, x2l, q, 0.0)
-	var pl := _mx_lo
-	ph = _mx_add(_MX_INV[8], _MX_INV[9], ph, pl)
-	pl = _mx_lo
-	ph = _mx_mul(x2h, x2l, ph, pl)
-	pl = _mx_lo
-	ph = _mx_add(-_MX_INV[4], -_MX_INV[5], ph, pl)
-	pl = _mx_lo
-	ph = _mx_mul(x2h, x2l, ph, pl)
-	pl = _mx_lo
-	ph = _mx_add(1.0, 0.0, ph, pl)
-	pl = _mx_lo
-	ph = _mx_mul(xh, xl, ph, pl)
-	pl = _mx_lo
-	var rh := _mx_add(_MX_ATAN[2 * j], _MX_ATAN[2 * j + 1], ph, pl)
-	if a_l_envers:
-		var rl := _mx_lo
-		return _mx_add(_MX_K[8], _MX_K[9], -rh, -rl)
-	return rh
-
-## Math.atan de JavaScript, arrondie exactement.
-static func arc_tangente_js(x: float) -> float:
-	if is_nan(x):
-		return x
-	if is_inf(x):
-		return _MX_K[8] if x > 0.0 else -_MX_K[8]
-	if absf(x) < _MX_2M27:
-		return x
-	var _deja: Variant = _mx_memoire[5].get(x)
-	if _deja != null and not toujours_lent:
-		return _deja
-	return _mx_garder(5, x, _arc_tangente_js(x))
-
-static func _arc_tangente_js(x: float) -> float:
-	if toujours_lent:
-		return _mx_lent_atan2(x, 1.0)
-	var a := _mx_atan(absf(x), 0.0)
-	var al := _mx_lo
-	var y := _mx_sur(a, al, a * 8.0e-28)
-	if is_nan(y):
-		return _mx_lent_atan2(x, 1.0)
-	return y if x > 0.0 else -y
-
-## Math.atan2 de JavaScript (y d'abord), arrondie exactement.
-static func arc_tangente2_js(y: float, x: float) -> float:
-	if is_nan(x) or is_nan(y):
-		return NAN
-	var sy := -1.0 if y < 0.0 or (y == 0.0 and 1.0 / y < 0.0) else 1.0
-	var x_negatif := x < 0.0 or (x == 0.0 and 1.0 / x < 0.0)
-	if y == 0.0:
-		return sy * _MX_K[6] if x_negatif else y
-	if x == 0.0:
-		return sy * _MX_K[8]
-	if is_inf(x):
-		if is_inf(y):
-			return sy * (_mx_mul(_MX_K[6], _MX_K[7], 0.75, 0.0) if x_negatif else _MX_K[6] * 0.25)
-		return sy * _MX_K[6] if x_negatif else sy * 0.0
-	if is_inf(y):
-		return sy * _MX_K[8]
-	if toujours_lent:
-		return _mx_lent_atan2(y, x)
-	var ay := absf(y)
-	var ax := absf(x)
-	# x et y ramenés près de 1 par une même puissance de 2 (exact ; atan2 n'en dépend pas) : les produits de Dekker
-	# ne doivent jamais passer sous les nombres normaux. Un rapport hors de [2^-500, 2^500] va au calcul lent.
-	var haut := maxi((_mx_haut(ay) >> 20) & 0x7FF, (_mx_haut(ax) >> 20) & 0x7FF) - 1023
-	if haut != 0:
-		var k := -haut
-		var moitie := _mx_deux(k >> 1)
-		var reste_k := _mx_deux(k - (k >> 1))
-		ay = (ay * moitie) * reste_k
-		ax = (ax * moitie) * reste_k
-	var qh := ay / ax
-	if not is_finite(qh) or qh > 3.273390607896142e150 or qh < 3.054936363499605e-151 or ay == 0.0 or ax == 0.0:
-		return _mx_lent_atan2(y, x)
-	# q = |y|/|x| en double-double : le r_div |y| - q·|x| est exact.
-	var p := _mx_deux_produit(qh, ax)
-	var ql := ((ay - p) - _mx_lo) / ax
-	var a := _mx_atan(qh, ql)
-	var al := _mx_lo
-	if x_negatif:
-		a = _mx_add(_MX_K[6], _MX_K[7], -a, -al)
-		al = _mx_lo
-	var r := _mx_sur(a, al, a * 8.0e-28)
-	if is_nan(r):
-		return _mx_lent_atan2(y, x)
-	return sy * r
-
-## Math.asin de JavaScript, arrondi exactement : 2·atan(x / (1 + √(1 - x²))).
-static func arc_sinus_js(x: float) -> float:
-	if is_nan(x) or absf(x) > 1.0:
-		return NAN
-	if absf(x) < _MX_2M27:
-		return x
-	if absf(x) == 1.0:
-		return x * _MX_K[8]
-	var _deja: Variant = _mx_memoire[6].get(x)
-	if _deja != null and not toujours_lent:
-		return _deja
-	return _mx_garder(6, x, _arc_sinus_js(x))
-
-static func _arc_sinus_js(x: float) -> float:
-	if toujours_lent:
-		return _mx_lent_asin(x)
-	var ax := absf(x)
-	var p := _mx_deux_produit(ax, ax)
-	var wh := _mx_add(1.0, 0.0, -p, -_mx_lo)
-	var wl := _mx_lo
-	wh = _mx_racine(wh, wl)
-	wl = _mx_lo
-	wh = _mx_add(1.0, 0.0, wh, wl)
-	wl = _mx_lo
-	var qh := _mx_div(ax, 0.0, wh, wl)
-	var a := _mx_atan(qh, _mx_lo)
-	var al := _mx_lo
-	var r := _mx_sur(2.0 * a, 2.0 * al, a * 1.6e-27)
-	if is_nan(r):
-		return _mx_lent_asin(x)
-	return r if x > 0.0 else -r
-
-## Math.acos de JavaScript, arrondi exactement : 2·atan(√((1 - x)/(1 + x))).
-static func arc_cosinus_js(x: float) -> float:
-	if is_nan(x) or absf(x) > 1.0:
-		return NAN
-	if x == 1.0:
-		return 0.0
-	if x == -1.0:
-		return _MX_K[6]
-	var _deja: Variant = _mx_memoire[7].get(x)
-	if _deja != null and not toujours_lent:
-		return _deja
-	return _mx_garder(7, x, _arc_cosinus_js(x))
-
-static func _arc_cosinus_js(x: float) -> float:
-	if toujours_lent:
-		return _mx_lent_acos(x)
-	var nh := _mx_deux_somme(1.0, -x)
-	var nl := _mx_lo
-	var dh := _mx_deux_somme(1.0, x)
-	var dl := _mx_lo
-	var qh := _mx_div(nh, nl, dh, dl)
-	var ql := _mx_lo
-	qh = _mx_racine(qh, ql)
-	var a := _mx_atan(qh, _mx_lo)
-	var al := _mx_lo
-	var r := _mx_sur(2.0 * a, 2.0 * al, a * 1.6e-27)
-	return _mx_lent_acos(x) if is_nan(r) else r
-
-## Math.pow de JavaScript : V8 prend pow de la bibliothèque du système (comme Godot), après ses cas particuliers.
-static func puissance_js(x: float, y: float) -> float:
-	if is_nan(y):
-		return NAN
-	if is_inf(y) and (x == 1.0 or x == -1.0):
-		return NAN
-	if y == 2.0:
-		return x * x
-	if y == 0.5:
-		if is_inf(x):
-			return INF
-		return sqrt(x + 0.0)
-	return pow(x, y)
-
-# ─── Le calcul lent : des grands nombres flottants ───────────────────────
-@warning_ignore_start("integer_division")
-#
-# Un grand nombre est [signe, exposant, mantisse] : signe · M · 2^exposant, M un entier de 336 bits (12 chiffres de
-# 28 bits, le plus faible d'abord), le bit le plus fort toujours à 1. Chaque opération tronque à 336 bits : l'erreur
-# relative d'une opération r_div sous 2^-334 ; celle d'un calcul entier, sous 2^-300, bien en deçà des 2^-170 qu'il
-# faut pour trancher les cas les plus difficiles connus.
-
-const _G_N := 12
-const _G_B := 28
-const _G_MASQUE := 0x0FFFFFFF
-
-## Le nombre de bits d'un entier (chiffres de 28 bits).
-static func _n_bits(a: PackedInt64Array) -> int:
+static func _g_nombre(a: PackedInt64Array) -> float:
+	var v := 0.0
 	for i in range(a.size() - 1, -1, -1):
-		if a[i] != 0:
-			var v := a[i]
-			var b := 0
-			while v > 0:
-				v >>= 1
-				b += 1
-			return i * _G_B + b
+		v = v * 16777216.0 + float(a[i])
+	return v
+
+static func _g_longueur(a: PackedInt64Array) -> int:
+	if a.is_empty():
+		return 0
+	var t := a[a.size() - 1]
+	var b := 0
+	while t > 0:
+		b += 1
+		t >>= 1
+	return (a.size() - 1) * 24 + b
+
+static func _g_comparer(a: PackedInt64Array, b: PackedInt64Array) -> int:
+	if a.size() != b.size():
+		return -1 if a.size() < b.size() else 1
+	for i in range(a.size() - 1, -1, -1):
+		if a[i] != b[i]:
+			return -1 if a[i] < b[i] else 1
 	return 0
 
-static func _n_gauche(a: PackedInt64Array, n: int) -> PackedInt64Array:
-	var q := n / _G_B
-	var r := n % _G_B
-	var c := PackedInt64Array()
-	c.resize(a.size() + q + 1)
-	for i in a.size():
-		var v := a[i] << r
-		c[i + q] += v & _G_MASQUE
-		c[i + q + 1] += v >> _G_B
-	return c
-
-static func _n_droite(a: PackedInt64Array, n: int) -> PackedInt64Array:
-	var q := n / _G_B
-	var r := n % _G_B
-	var c := PackedInt64Array()
-	c.resize(maxi(0, a.size() - q))
-	for i in c.size():
-		var v := a[i + q] >> r
-		if i + q + 1 < a.size():
-			v |= (a[i + q + 1] << (_G_B - r)) & _G_MASQUE
-		c[i] = v
-	return c
-
-static func _n_add(a: PackedInt64Array, b: PackedInt64Array) -> PackedInt64Array:
-	var n := maxi(a.size(), b.size()) + 1
-	var c := PackedInt64Array()
-	c.resize(n)
+static func _g_ajouter(a: PackedInt64Array, b: PackedInt64Array) -> PackedInt64Array:
+	var k := maxi(a.size(), b.size())
+	var r := PackedInt64Array()
+	r.resize(k)
 	var retenue := 0
-	for i in n:
-		var v := retenue + (a[i] if i < a.size() else 0) + (b[i] if i < b.size() else 0)
-		c[i] = v & _G_MASQUE
-		retenue = v >> _G_B
-	return c
+	for i in k:
+		var t := (a[i] if i < a.size() else 0) + (b[i] if i < b.size() else 0) + retenue
+		retenue = t >> 24
+		r[i] = t & 0xFFFFFF
+	if retenue != 0:
+		r.push_back(retenue)
+	return r
 
-## a - b, a ≥ b.
-static func _n_sub(a: PackedInt64Array, b: PackedInt64Array) -> PackedInt64Array:
-	var c := PackedInt64Array()
-	c.resize(a.size())
+static func _g_soustraire(a: PackedInt64Array, b: PackedInt64Array) -> PackedInt64Array:
+	var r := PackedInt64Array()
+	r.resize(a.size())
 	var emprunt := 0
 	for i in a.size():
-		var v := a[i] - emprunt - (b[i] if i < b.size() else 0)
-		emprunt = 0
-		if v < 0:
-			v += 1 << _G_B
-			emprunt = 1
-		c[i] = v
-	return c
+		var t := a[i] - (b[i] if i < b.size() else 0) - emprunt
+		emprunt = 1 if t < 0 else 0
+		if emprunt == 1:
+			t += 16777216
+		r[i] = t
+	return _g_norm(r)
 
-static func _n_cmp(a: PackedInt64Array, b: PackedInt64Array) -> int:
-	for i in range(maxi(a.size(), b.size()) - 1, -1, -1):
-		var x := a[i] if i < a.size() else 0
-		var y := b[i] if i < b.size() else 0
-		if x != y:
-			return 1 if x > y else -1
-	return 0
+## |a − b| ; _g_inverse dit si a < b.
+static var _g_inverse := false
+static func _g_ecart(a: PackedInt64Array, b: PackedInt64Array) -> PackedInt64Array:
+	if _g_comparer(a, b) >= 0:
+		_g_inverse = false
+		return _g_soustraire(a, b)
+	_g_inverse = true
+	return _g_soustraire(b, a)
 
-static func _n_mul(a: PackedInt64Array, b: PackedInt64Array) -> PackedInt64Array:
-	var c := PackedInt64Array()
-	c.resize(a.size() + b.size() + 1)
+static func _g_gauche(a: PackedInt64Array, k: int) -> PackedInt64Array:
+	if a.is_empty():
+		return PackedInt64Array()
+	@warning_ignore("integer_division")
+	var membres := k / 24
+	var b := k - membres * 24
+	var r := PackedInt64Array()
+	r.resize(membres)
+	var retenue := 0
+	for i in a.size():
+		var t := (a[i] << b) + retenue
+		retenue = t >> 24
+		r.push_back(t & 0xFFFFFF)
+	if retenue != 0:
+		r.push_back(retenue)
+	return r
+
+static func _g_droite(a: PackedInt64Array, k: int) -> PackedInt64Array:
+	@warning_ignore("integer_division")
+	var membres := k / 24
+	if membres >= a.size():
+		return PackedInt64Array()
+	var b := k - membres * 24
+	var r := PackedInt64Array()
+	r.resize(a.size() - membres)
+	for i in range(membres, a.size()):
+		var haut := a[i + 1] if i + 1 < a.size() else 0
+		r[i - membres] = (a[i] >> b) | ((haut << (24 - b)) & 0xFFFFFF)
+	return _g_norm(r)
+
+static func _g_multiplier(a: PackedInt64Array, b: PackedInt64Array) -> PackedInt64Array:
+	if a.is_empty() or b.is_empty():
+		return PackedInt64Array()
+	var r := PackedInt64Array()
+	r.resize(a.size() + b.size())
+	var nb := b.size()
 	for i in a.size():
 		var ai := a[i]
 		if ai == 0:
 			continue
-		for j in b.size():
-			c[i + j] += ai * b[j]
-		# Les retenues, à chaque ligne : chaque case r_div sous 2^63.
 		var retenue := 0
-		for k in range(i, c.size()):
-			var v := c[k] + retenue
-			c[k] = v & _G_MASQUE
-			retenue = v >> _G_B
-			if retenue == 0 and k >= i + b.size():
-				break
-	return c
+		for j in nb:
+			var t := r[i + j] + ai * b[j] + retenue
+			retenue = t >> 24
+			r[i + j] = t & 0xFFFFFF
+		r[i + nb] = retenue
+	return _g_norm(r)
 
-## Un grand nombre normalisé (336 bits, le plus fort à 1).
-static func _g(signe: int, ex: int, m: PackedInt64Array) -> Array:
-	var b := _n_bits(m)
-	if b == 0 or signe == 0:
-		var z := PackedInt64Array()
-		z.resize(_G_N)
-		return [0, 0, z]
-	var voulu := _G_N * _G_B
-	if b > voulu:
-		m = _n_droite(m, b - voulu)
-		ex += b - voulu
-	elif b < voulu:
-		m = _n_gauche(m, voulu - b)
-		ex -= voulu - b
-	m.resize(_G_N)
-	return [signe, ex, m]
+static func _g_fois_petit(a: PackedInt64Array, k: int) -> PackedInt64Array:
+	if k == 0:
+		return PackedInt64Array()
+	var r := PackedInt64Array()
+	r.resize(a.size())
+	var retenue := 0
+	for i in a.size():
+		var t := a[i] * k + retenue
+		retenue = t >> 24
+		r[i] = t & 0xFFFFFF
+	if retenue != 0:
+		r.push_back(retenue)
+	return r
 
-static func _g_de(x: float) -> Array:
-	if x == 0.0:
-		return _g(0, 0, PackedInt64Array())
-	_mx_o8.encode_double(0, absf(x))
-	var tout := _mx_o8.decode_s64(0)
-	var champ_e := (tout >> 52) & 0x7FF
-	var mant := tout & 0xFFFFFFFFFFFFF
-	var ex := -1074
-	if champ_e != 0:
-		mant |= 1 << 52
-		ex = champ_e - 1075
-	return _g(1 if x > 0.0 else -1, ex, PackedInt64Array([mant & _G_MASQUE, (mant >> _G_B) & _G_MASQUE]))
+static func _g_diviser_petit(a: PackedInt64Array, k: int) -> PackedInt64Array:
+	var r := PackedInt64Array()
+	r.resize(a.size())
+	var rst := 0
+	for i in range(a.size() - 1, -1, -1):
+		var t := (rst << 24) + a[i]
+		@warning_ignore("integer_division")
+		var q := t / k
+		r[i] = q
+		rst = t - q * k
+	return _g_norm(r)
 
-static func _g_entier(k: int) -> Array:
-	var a := absi(k)
-	return _g(signi(k), 0, PackedInt64Array([a & _G_MASQUE, (a >> _G_B) & _G_MASQUE, a >> (2 * _G_B)]))
-
-## Un grand nombre écrit en hexadécimal (un entier), multiplié par 2^e.
-static func _g_hexa(h: String, ex: int) -> Array:
-	var m := PackedInt64Array()
-	var i := h.length()
-	while i > 0:
-		var debut := maxi(0, i - 7)
-		m.append(h.substr(debut, i - debut).hex_to_int())
-		i = debut
-	return _g(1, ex, m)
-
-static func _g_zero(a: Array) -> bool:
-	return a[0] == 0
-
-## log2 de |a|, à un près (la place de son bit le plus fort).
-static func _g_ordre(a: Array) -> int:
-	return a[1] + _G_N * _G_B
-
-static func _g_mul(a: Array, b: Array) -> Array:
-	if a[0] == 0 or b[0] == 0:
-		return _g(0, 0, PackedInt64Array())
-	return _g(a[0] * b[0], a[1] + b[1], _n_mul(a[2], b[2]))
-
-static func _g_neg(a: Array) -> Array:
-	return [-a[0], a[1], a[2]]
-
-## a · 2^k (un nouveau nombre : ceux des calculs ne sont jamais changés sur place).
-static func _g_fois_deux(a: Array, k: int) -> Array:
-	return [a[0], a[1] + k, a[2]] if a[0] != 0 else a
-
-static func _g_add(a: Array, b: Array) -> Array:
-	if a[0] == 0:
-		return b
-	if b[0] == 0:
-		return a
-	if a[1] < b[1]:
-		var t := a
-		a = b
-		b = t
-	var d: int = a[1] - b[1]
-	if d > _G_N * _G_B + 8:
-		return a
-	var ma := _n_gauche(a[2], d)
-	var mb: PackedInt64Array = b[2]
-	if a[0] == b[0]:
-		return _g(a[0], b[1], _n_add(ma, mb))
-	var c := _n_cmp(ma, mb)
-	if c == 0:
-		return _g(0, 0, PackedInt64Array())
-	if c > 0:
-		return _g(a[0], b[1], _n_sub(ma, mb))
-	return _g(b[0], b[1], _n_sub(mb, ma))
-
-static func _g_sub(a: Array, b: Array) -> Array:
-	return _g_add(a, _g_neg(b))
-
-## a / k, k entier (0 < k < 2^28).
-static func _g_div_entier(a: Array, k: int) -> Array:
-	if a[0] == 0:
-		return a
-	var m := _n_gauche(a[2], 40)
+## Le plancher de a / b, b > 0 (Knuth, algorithme D).
+static func _g_diviser(a: PackedInt64Array, b: PackedInt64Array) -> PackedInt64Array:
+	if _g_comparer(a, b) < 0:
+		return PackedInt64Array()
+	if b.size() == 1:
+		return _g_diviser_petit(a, b[0])
+	var s := 24 - (_g_longueur(b) - (b.size() - 1) * 24)
+	var v := _g_gauche(b, s)
+	var u := _g_gauche(a, s)
+	var nv := v.size()
+	while u.size() < a.size() + 1:
+		u.push_back(0)
+	var m := u.size() - nv - 1
 	var q := PackedInt64Array()
-	q.resize(m.size())
-	var r_div := 0
-	for i in range(m.size() - 1, -1, -1):
-		var v := (r_div << _G_B) | m[i]
-		q[i] = v / k
-		r_div = v % k
-	return _g(a[0], a[1] - 40, q)
+	q.resize(m + 1)
+	var vh := v[nv - 1]
+	var vn := v[nv - 2]
+	for j in range(m, -1, -1):
+		var num := (u[j + nv] << 24) + u[j + nv - 1]
+		@warning_ignore("integer_division")
+		var qc := num / vh
+		var rc := num - qc * vh
+		while qc >= 16777216 or qc * vn > (rc << 24) + u[j + nv - 2]:
+			qc -= 1
+			rc += vh
+			if rc >= 16777216:
+				break
+		var emprunt := 0
+		var retenue := 0
+		for i in nv:
+			var p := qc * v[i] + retenue
+			retenue = p >> 24
+			var t := u[i + j] - (p & 0xFFFFFF) - emprunt
+			emprunt = 1 if t < 0 else 0
+			if emprunt == 1:
+				t += 16777216
+			u[i + j] = t
+		var t2 := u[j + nv] - retenue - emprunt
+		if t2 < 0:
+			u[j + nv] = t2 + 16777216
+			qc -= 1
+			var r := 0
+			for i in nv:
+				var w := u[i + j] + v[i] + r
+				r = 1 if w >= 16777216 else 0
+				if r == 1:
+					w -= 16777216
+				u[i + j] = w
+			u[j + nv] = (u[j + nv] + r) & 0xFFFFFF
+		else:
+			u[j + nv] = t2
+		q[j] = qc
+	return _g_norm(q)
 
-## Un nombre de 64 bits proche de a, et son exposant à part (pour les très grands et très petits).
-static func _g_approche(a: Array) -> float:
-	var m: PackedInt64Array = a[2]
-	return float(a[0]) * (float(m[_G_N - 1]) + float(m[_G_N - 2]) / 268435456.0) / 134217728.0
+## Le plancher de √a.
+static func _g_racine(a: PackedInt64Array) -> PackedInt64Array:
+	var L := _g_longueur(a)
+	if L == 0:
+		return PackedInt64Array()
+	@warning_ignore("integer_division")
+	var d := 2 * ((L - 52) / 2) if L > 52 else 0
+	var haut := _g_nombre(_g_droite(a, d))
+	@warning_ignore("integer_division")
+	var x := _g_gauche(_g_depuis(int(floorf(sqrt(haut))) + 2), d / 2)
+	while true:
+		var y := _g_droite(_g_ajouter(x, _g_diviser(a, x)), 1)
+		if _g_comparer(y, x) >= 0:
+			return x
+		x = y
+	return x
 
-## 1/b par Newton (y ← y·(2 - b·y), de 53 à plus de 336 bits).
-static func _g_inverse(b: Array) -> Array:
-	var y := _g_fois_deux(_g_de(1.0 / _g_approche(b)), 1 - _g_ordre(b))
-	var deux := _g_entier(2)
-	for _i in 4:
-		y = _g_mul(y, _g_sub(deux, _g_mul(b, y)))
-	return y
+static func _g_bit(a: PackedInt64Array, i: int) -> bool:
+	@warning_ignore("integer_division")
+	var m := i / 24
+	if m >= a.size():
+		return false
+	return ((a[m] >> (i - m * 24)) & 1) == 1
 
-static func _g_div(a: Array, b: Array) -> Array:
-	return _g_mul(a, _g_inverse(b))
+static func _g_bits_sous(a: PackedInt64Array, i: int) -> bool:
+	@warning_ignore("integer_division")
+	var m := i / 24
+	for k in mini(m, a.size()):
+		if a[k] != 0:
+			return true
+	if m >= a.size():
+		return false
+	var b := i - m * 24
+	return (a[m] & ((1 << b) - 1)) != 0
 
-## √a (a > 0) par Newton sur 1/√a (y ← y·(3 - a·y²)/2), puis a·y.
-static func _g_racine(a: Array) -> Array:
-	# a ≈ approche · 2^k, k rendu pair.
-	var k := _g_ordre(a) - 1
-	var approche := _g_approche(a)
-	if k % 2 != 0:
-		approche *= 2.0
-		k -= 1
-	var y := _g_fois_deux(_g_de(1.0 / sqrt(approche)), -(k / 2))
-	var trois := _g_entier(3)
-	for _i in 4:
-		y = _g_div_entier(_g_mul(y, _g_sub(trois, _g_mul(a, _g_mul(y, y)))), 2)
-	return _g_mul(a, y)
+static func _g_hexa(texte: String) -> PackedInt64Array:
+	var r := PackedInt64Array()
+	var fin := texte.length()
+	while fin > 0:
+		var debut := maxi(0, fin - 6)
+		r.push_back(texte.substr(debut, fin - debut).hex_to_int())
+		fin -= 6
+	return _g_norm(r)
 
-## Le nombre de 64 bits le plus proche (à égalité, le pair), sous-normaux et infinis compris.
-static func _g_nombre(a: Array) -> float:
-	if a[0] == 0:
+static var _g_PI := _g_hexa("${T.PI_BITS}")
+static var _g_LN2 := _g_hexa("${T.LN2_BITS}")
+const _G_BITS := ${T.BITS_CONSTANTES}
+
+static func _g_un(S: int) -> PackedInt64Array:
+	return _g_gauche(PackedInt64Array([1]), S)
+
+static func _g_pi(S: int) -> PackedInt64Array:
+	return _g_droite(_g_PI, _G_BITS - S)
+
+static func _g_ln2(S: int) -> PackedInt64Array:
+	return _g_droite(_g_LN2, _G_BITS - S)
+
+static func _g_mul(a: PackedInt64Array, b: PackedInt64Array, S: int) -> PackedInt64Array:
+	return _g_droite(_g_multiplier(a, b), S)
+
+static func _g_div(a: PackedInt64Array, b: PackedInt64Array, S: int) -> PackedInt64Array:
+	return _g_diviser(_g_gauche(a, S), b)
+
+## N · 2^−S (N ≥ 0) arrondi au plus près, à égalité vers le pair.
+static func _g_arrondi(N: PackedInt64Array, S: int) -> float:
+	var L := _g_longueur(N)
+	if L == 0:
 		return 0.0
-	var m: PackedInt64Array = a[2]
-	var ex: int = a[1]
-	var ordre := ex + _G_N * _G_B - 1
-	if ordre > 1023:
-		return INF * a[0]
-	var lsb := maxi(ordre - 52, -1074)
-	var d := lsb - ex
-	if d > _G_N * _G_B:
-		return 0.0 * a[0]
-	var q := _n_droite(m, d)
-	var v := 0
-	for i in range(q.size() - 1, -1, -1):
-		v = (v << _G_B) | q[i]
-	# Le bit juste sous le dernier gardé, et ceux d'en dessous.
-	var moitie := (m[(d - 1) / _G_B] >> ((d - 1) % _G_B)) & 1
-	var dessous := false
-	for i in (d - 1) / _G_B:
-		if m[i] != 0:
-			dessous = true
-	if m[(d - 1) / _G_B] & ((1 << ((d - 1) % _G_B)) - 1) != 0:
-		dessous = true
-	if moitie == 1 and (dessous or (v & 1) == 1):
-		v += 1
-	return float(a[0]) * float(v) * _mx_deux(lsb)
+	var e2 := L - 1 - S
+	if e2 > 1023:
+		return INF
+	var u := maxi(e2 - 52, -1074)
+	var decalage := S + u
+	var q := 0.0
+	if decalage <= 0:
+		q = _g_nombre(_g_gauche(N, -decalage))
+	else:
+		q = _g_nombre(_g_droite(N, decalage))
+		if _g_bit(N, decalage - 1) and (_g_bits_sous(N, decalage - 1) or fmod(q, 2.0) == 1.0):
+			q += 1.0
+	if q == _ME_DEUX53:
+		q = _ME_DEUX52
+		u += 1
+		if u + 52 > 1023:
+			return INF
+	return q * _me_deux(u)
 
-static var _G_PI := _g_hexa("${PI_HEXA}", -400)
-static var _G_PI_2 := _g_fois_deux(_G_PI, -1)
-static var _G_LN2 := _g_hexa("${LN2_HEXA}", -400)
-## 2/π · 2^1800 (un entier, en chiffres de 28 bits).
-static var _G_DEUX_SUR_PI: PackedInt64Array = _g_hexa_entier("${DEUX_SUR_PI_HEXA}")
+## |x| = _g_m · 2^_g_e (m entier de 53 bits au plus).
+static var _g_m := 0.0
+static var _g_e := 0
+static func _g_decomposer(x: float) -> void:
+	var ex := _me_exposant(x)
+	_g_e = maxi(ex - 52, -1074)
+	_g_m = _me_fois2(absf(x), -_g_e)
 
-static func _g_hexa_entier(h: String) -> PackedInt64Array:
-	var m := PackedInt64Array()
-	var i := h.length()
-	while i > 0:
-		var debut := maxi(0, i - 7)
-		m.append(h.substr(debut, i - debut).hex_to_int())
-		i = debut
-	return m
+static func _g_a_echelle(m: float, ex: int, S: int) -> PackedInt64Array:
+	var d := ex + S
+	return _g_gauche(_g_depuis(int(m)), d) if d >= 0 else _g_droite(_g_depuis(int(m)), -d)
 
-## Assez petit devant 2^-336 · |reference| pour arrêter une série.
-static func _g_negligeable(terme: Array, ordre_ref: int) -> bool:
-	return terme[0] == 0 or _g_ordre(terme) < ordre_ref - 345
+## Un calcul du chemin lent : |valeur| ∈ [N − E, N + E] · 2^−S.
+static var _g_N := PackedInt64Array()
+static var _g_S := 0
+static var _g_E := PackedInt64Array()
+static var _g_neg := false
 
-## e^x, lentement : x = k·ln2 + r ; e^r par la série, sur r/2^10, puis élevé au carré dix fois.
-static func _mx_lent_exp(x: float) -> float:
-	var k := int(round(x * 1.4426950408889634))
-	var r := _g_fois_deux(_g_sub(_g_de(x), _g_mul(_g_entier(k), _G_LN2)), -10)
-	var total := _g_entier(1)
-	var terme := _g_entier(1)
-	for i in range(1, 200):
-		terme = _g_div_entier(_g_mul(terme, r), i)
-		total = _g_add(total, terme)
-		if _g_negligeable(terme, 0):
-			break
-	for _i in 10:
-		total = _g_mul(total, total)
-	return _g_nombre(_g_fois_deux(total, k))
+static func _g_resultat(N: PackedInt64Array, S: int, E: PackedInt64Array, negatif: bool) -> void:
+	_g_N = N
+	_g_S = S
+	_g_E = E
+	_g_neg = negatif
 
-## log x, lentement : x = m·2^k, m ∈ [√½, √2) ; log m = 2 atanh((m - 1)/(m + 1)).
-static func _mx_lent_log(x: float) -> float:
-	var a := _g_de(x)
-	var k := _g_ordre(a) - 1
-	var m := _g_fois_deux(a, -k)
-	if _g_approche(m) > 1.4142135623730951:
+static func _g_arrondi_sur() -> float:
+	if _g_comparer(_g_N, _g_E) <= 0:
+		return NAN
+	var b := _g_arrondi(_g_soustraire(_g_N, _g_E), _g_S)
+	var hh := _g_arrondi(_g_ajouter(_g_N, _g_E), _g_S)
+	if b != hh:
+		return NAN
+	return -b if _g_neg else b
+
+## sin r et cos r (0 ≤ r ≤ 1) à l'échelle S : _g_s, _g_c, et leur erreur _g_es.
+static var _g_s := PackedInt64Array()
+static var _g_c := PackedInt64Array()
+static var _g_es := 0
+static func _g_sin_cos(R: PackedInt64Array, S: int) -> void:
+	var R2 := _g_mul(R, R, S)
+	var terme := R
+	var s := R
+	var n1 := 0
+	var k := 1
+	while not terme.is_empty():
+		terme = _g_diviser_petit(_g_mul(terme, R2, S), 2 * k * (2 * k + 1))
+		s = _g_soustraire(s, terme) if k % 2 == 1 else _g_ajouter(s, terme)
+		n1 += 1
 		k += 1
-		m = _g_fois_deux(m, -1)
-	var t := _g_div(_g_sub(m, _g_entier(1)), _g_add(m, _g_entier(1)))
-	var t2 := _g_mul(t, t)
-	var total := t
-	var puiss := t
-	for i in range(3, 2000, 2):
-		puiss = _g_mul(puiss, t2)
-		var terme := _g_div_entier(puiss, i)
-		total = _g_add(total, terme)
-		if _g_negligeable(terme, _g_ordre(total)):
-			break
-	return _g_nombre(_g_add(_g_mul(_g_entier(k), _G_LN2), _g_fois_deux(total, 1)))
+	terme = _g_un(S)
+	var c := _g_un(S)
+	var n2 := 0
+	k = 1
+	while not terme.is_empty():
+		terme = _g_diviser_petit(_g_mul(terme, R2, S), (2 * k - 1) * (2 * k))
+		c = _g_soustraire(c, terme) if k % 2 == 1 else _g_ajouter(c, terme)
+		n2 += 1
+		k += 1
+	_g_s = s
+	_g_c = c
+	_g_es = 3 * maxi(n1, n2) + 6
 
-## sin, cos (quoi = 0, 1) ou tan (2) de x, lentement : x·2/π par les bits de 2/π, puis les séries.
-static func _mx_lent_sin_cos(x: float, quoi: int) -> float:
-	_mx_o8.encode_double(0, absf(x))
-	var tout := _mx_o8.decode_s64(0)
-	var champ_e := (tout >> 52) & 0x7FF
-	var mant := tout & 0xFFFFFFFFFFFFF
-	var ex := -1074
-	if champ_e != 0:
-		mant |= 1 << 52
-		ex = champ_e - 1075
-	# |x|·2/π = mant·D·2^(e - 1800) : partie entière (mod 4) et partie après la virgule (S bits).
-	var q := _n_mul(PackedInt64Array([mant & _G_MASQUE, (mant >> _G_B) & _G_MASQUE]), _G_DEUX_SUR_PI)
-	var s := 1800 - ex
-	var entier := _n_droite(q, s)
-	var n := entier[0] & 3 if entier.size() > 0 else 0
-	var f := q.duplicate()
-	f.resize(s / _G_B + 1)
-	f[s / _G_B] &= (1 << (s % _G_B)) - 1
-	var signe := 1
-	# Au-delà d'une moitié : le r_div négatif, et un quart de tour de plus.
-	if (f[(s - 1) / _G_B] >> ((s - 1) % _G_B)) & 1 == 1:
-		var un := PackedInt64Array()
-		un.resize(s / _G_B + 1)
-		un[s / _G_B] = 1 << (s % _G_B)
-		f = _n_sub(un, f)
-		signe = -1
-		n = (n + 1) & 3
-	var r := _g_mul(_g(signe, -s, f), _G_PI_2)
-	var r2 := _g_mul(r, r)
-	var sinus := r
-	var cosinus := _g_entier(1)
-	var ts := r
-	var tc := _g_entier(1)
-	for i in range(1, 300):
-		ts = _g_neg(_g_div_entier(_g_mul(ts, r2), (2 * i) * (2 * i + 1)))
-		tc = _g_neg(_g_div_entier(_g_mul(tc, r2), (2 * i - 1) * (2 * i)))
-		sinus = _g_add(sinus, ts)
-		cosinus = _g_add(cosinus, tc)
-		if _g_negligeable(ts, _g_ordre(r)) and _g_negligeable(tc, 0):
-			break
-	var sin_x := sinus
-	var cos_x := cosinus
-	match n:
-		1:
-			sin_x = cosinus
-			cos_x = _g_neg(sinus)
-		2:
-			sin_x = _g_neg(sinus)
-			cos_x = _g_neg(cosinus)
-		3:
-			sin_x = _g_neg(cosinus)
-			cos_x = sinus
+## atan t (0 ≤ t ≤ 1) à l'échelle S : _g_av et son erreur _g_ae (et celle de t : Et).
+static var _g_av := PackedInt64Array()
+static var _g_ae := 0
+static func _g_atan_reduit(T: PackedInt64Array, S: int, Et: int) -> void:
+	var E := float(Et)
+	var UN := _g_un(S)
+	for i in 3:
+		var r := _g_racine(_g_gauche(_g_ajouter(UN, _g_mul(T, T, S)), S))
+		T = _g_div(T, _g_ajouter(UN, r), S)
+		E = E / 2.0 + 3.0
+	var T2 := _g_mul(T, T, S)
+	var terme := T
+	var sm := T
+	var n1 := 0
+	var k := 1
+	while not terme.is_empty():
+		terme = _g_mul(terme, T2, S)
+		var t := _g_diviser_petit(terme, 2 * k + 1)
+		sm = _g_soustraire(sm, t) if k % 2 == 1 else _g_ajouter(sm, t)
+		n1 += 1
+		k += 1
+	_g_av = _g_fois_petit(sm, 8)
+	_g_ae = 8 * (int(ceilf(E)) + 2 * n1 + 4)
+
+## a ± b (signes : vrai = négatif) ; _g_inverse rend le signe du résultat.
+static func _g_signe(a: PackedInt64Array, na: bool, b: PackedInt64Array, nb: bool) -> PackedInt64Array:
+	if na == nb:
+		_g_inverse = na
+		return _g_ajouter(a, b)
+	var d := _g_ecart(a, b)
+	_g_inverse = nb if _g_inverse else na
+	return d
+
+## Le chemin lent, à une précision P (plus une garde) ; x et y : comme dans la copie TypeScript (atan2 : x est
+## l'ordonnée, y l'abscisse).
+static func _g_calculer(f: String, x: float, y: float, P: int) -> void:
+	match f:
+		"exp":
+			var S := P + 64
+			var T := S + 24
+			_g_decomposer(x)
+			var X := _g_a_echelle(_g_m, _g_e, T)
+			if x < 0.0:
+				X = _g_ajouter(X, PackedInt64Array([1]))
+			_g_exp(X, x < 0.0, T, S)
+		"log":
+			var S := P + 128
+			var v := _g_log(x, S)
+			_g_resultat(v, S, _g_depuis(_g_le), _g_inverse)
+		"pow":
+			var S := P + 64
+			var T := S + 24
+			_g_decomposer(y)
+			var my := _g_m
+			var ey := _g_e
+			var ly := _g_longueur(_g_depuis(int(my)))
+			var SL := maxi(T + ey + ly + 16, 96)
+			var Lv := _g_log(x, SL)
+			var l_negatif := _g_inverse
+			var d := SL - ey - T
+			var Z := _g_droite(_g_multiplier(_g_depuis(int(my)), Lv), d)
+			_g_exp(Z, l_negatif != (y < 0.0), T, S)
+		"sin", "cos", "tan":
+			_g_decomposer(x)
+			var ex := _me_exposant(x)
+			var S := P + 128 + maxi(0, -ex)
+			var W := S + maxi(0, ex + 2) + 24
+			var P2 := _g_droite(_g_pi(W), 1)
+			var XW := _g_a_echelle(_g_m, _g_e, W)
+			var q := _g_diviser(_g_ajouter(_g_gauche(XW, 1), P2), _g_gauche(P2, 1))
+			var Rw := _g_ecart(XW, _g_multiplier(q, P2))
+			var r_negatif := _g_inverse
+			var R := _g_droite(Rw, W - S)
+			_g_sin_cos(R, S)
+			var s := _g_s
+			var c := _g_c
+			var E := _g_es + 2
+			var quadrant := (q[0] if q.size() > 0 else 0) % 4
+			var sin_v: PackedInt64Array = [s, c, s, c][quadrant]
+			var sin_n: bool = [r_negatif, false, not r_negatif, true][quadrant]
+			var cos_v: PackedInt64Array = [c, s, c, s][quadrant]
+			var cos_n: bool = [false, not r_negatif, true, r_negatif][quadrant]
+			if f == "sin":
+				_g_resultat(sin_v, S, _g_depuis(E), sin_n != (x < 0.0))
+			elif f == "cos":
+				_g_resultat(cos_v, S, _g_depuis(E), cos_n)
+			else:
+				var t := _g_div(sin_v, cos_v, S)
+				if _g_comparer(cos_v, _g_depuis(E)) <= 0:
+					_g_resultat(PackedInt64Array([1]), S, PackedInt64Array([2]), false)
+					return
+				var Et := _g_ajouter(_g_diviser(_g_ajouter(_g_gauche(_g_depuis(E), S), _g_fois_petit(t, E)), _g_soustraire(cos_v, _g_depuis(E))), PackedInt64Array([2]))
+				_g_resultat(t, S, Et, (sin_n != cos_n) != (x < 0.0))
+		"atan":
+			_g_decomposer(x)
+			var ex := _me_exposant(x)
+			if ex < 0:
+				var S := P + 64 + maxi(0, -ex)
+				_g_atan_reduit(_g_a_echelle(_g_m, _g_e, S), S, 0)
+				_g_resultat(_g_av, S, _g_depuis(_g_ae), x < 0.0)
+			else:
+				var S := P + 64
+				_g_atan_reduit(_g_diviser(_g_un(2 * S), _g_a_echelle(_g_m, _g_e, S)), S, 1)
+				_g_resultat(_g_soustraire(_g_droite(_g_pi(S), 1), _g_av), S, _g_depuis(_g_ae + 2), x < 0.0)
+		"asin", "acos":
+			_g_decomposer(x)
+			var ex := _me_exposant(x)
+			var S := P + 64 + maxi(0, -ex)
+			var Ax := _g_a_echelle(_g_m, _g_e, S)
+			var A2 := _g_multiplier(Ax, Ax)
+			var C := _g_racine(_g_soustraire(_g_un(2 * S), A2))
+			var demi_pi := _g_droite(_g_pi(S), 1)
+			var pres := _g_comparer(_g_gauche(A2, 1), _g_un(2 * S)) <= 0
+			if pres:
+				_g_atan_reduit(_g_div(Ax, C, S), S, 3)
+			else:
+				_g_atan_reduit(_g_div(C, Ax, S), S, 3)
+			if f == "asin":
+				if pres:
+					_g_resultat(_g_av, S, _g_depuis(_g_ae), x < 0.0)
+				else:
+					_g_resultat(_g_soustraire(demi_pi, _g_av), S, _g_depuis(_g_ae + 2), x < 0.0)
+			else:
+				var acos_abs := _g_soustraire(demi_pi, _g_av) if pres else _g_av
+				if x < 0.0:
+					_g_resultat(_g_soustraire(_g_pi(S), acos_abs), S, _g_depuis(_g_ae + 6), false)
+				else:
+					_g_resultat(acos_abs, S, _g_depuis(_g_ae + 2), false)
+		"atan2":
+			_g_decomposer(x)
+			var my := _g_m
+			var ey := _g_e
+			_g_decomposer(y)
+			var mx := _g_m
+			var exx := _g_e
+			var petit := absf(x) <= absf(y)
+			var nm := my if petit else mx
+			var ne := ey if petit else exx
+			var dm := mx if petit else my
+			var de := exx if petit else ey
+			var log_rapport := _g_longueur(_g_depuis(int(nm))) + ne - (_g_longueur(_g_depuis(int(dm))) + de)
+			var S := P + 64 + (maxi(0, -log_rapport) if y > 0.0 else 0)
+			var d := ne - de + S
+			var T := _g_diviser(_g_gauche(_g_depuis(int(nm)), d), _g_depuis(int(dm))) if d >= 0 else _g_diviser(_g_depuis(int(nm)), _g_gauche(_g_depuis(int(dm)), -d))
+			_g_atan_reduit(T, S, 1)
+			var a := _g_av if petit else _g_soustraire(_g_droite(_g_pi(S), 1), _g_av)
+			var v := a if y > 0.0 else _g_soustraire(_g_pi(S), a)
+			_g_resultat(v, S, _g_depuis(_g_ae + 6), x < 0.0)
+
+## log x (x > 0) à l'échelle S : rend |v| ; _g_inverse dit son signe, _g_le borne son erreur (en unités).
+static var _g_le := 0
+static func _g_log(x: float, S: int) -> PackedInt64Array:
+	_g_decomposer(x)
+	var m := _g_m
+	var e1 := _g_e
+	var L := _g_longueur(_g_depuis(int(m)))
+	var E2 := e1 + L - 1
+	var U := _g_a_echelle(m, -(L - 1), S)
+	if _g_comparer(_g_multiplier(U, U), _g_un(2 * S + 1)) > 0:
+		U = _g_droite(U, 1)
+		E2 += 1
+	var UN := _g_un(S)
+	var D := _g_ecart(U, UN)
+	var t_negatif := _g_inverse
+	var T := _g_div(D, _g_ajouter(U, UN), S)
+	var T2 := _g_mul(T, T, S)
+	var terme := T
+	var sm := T
+	var n1 := 0
+	var k := 1
+	while not terme.is_empty():
+		terme = _g_mul(terme, T2, S)
+		sm = _g_ajouter(sm, _g_diviser_petit(terme, 2 * k + 1))
+		n1 += 1
+		k += 1
+	var v := _g_signe(_g_fois_petit(sm, 2), t_negatif, _g_fois_petit(_g_ln2(S), absi(E2)), E2 < 0)
+	_g_le = 4 * n1 + 3 * absi(E2) + 12
+	return v
+
+## exp z, pour z = ±Z/2^T (à 2 unités près, T ≥ S + 24) : le résultat du chemin lent (N · 2^(k − S)).
+static func _g_exp(Z: PackedInt64Array, z_negatif: bool, T: int, S: int) -> void:
+	var L := _g_longueur(Z)
+	var d := maxi(0, L - 53)
+	var zd := _me_fois2(_g_nombre(_g_droite(Z, d)), d - T)
+	var k := int(floorf((-zd if z_negatif else zd) / _ME_LN2 + 0.5))
+	var R := _g_signe(Z, z_negatif, _g_fois_petit(_g_ln2(T), absi(k)), k > 0)
+	var r_negatif := _g_inverse
+	R = _g_droite(R, T - S)
+	var terme := _g_un(S)
+	var sm := _g_un(S)
+	var n1 := 0
+	var i := 1
+	while not terme.is_empty():
+		terme = _g_diviser_petit(_g_mul(terme, R, S), i)
+		sm = _g_soustraire(sm, terme) if r_negatif and i % 2 == 1 else _g_ajouter(sm, terme)
+		n1 += 1
+		i += 1
+	_g_resultat(sm, S - k, _g_depuis(2 * n1 + 8), false)
+
+## La boucle de Ziv : 160 bits, puis deux fois plus tant que l'arrondi n'est pas sûr.
+static func _me_ziv(f: String, x: float, y: float) -> float:
+	var P := 160
+	while true:
+		_g_calculer(f, x, y, P)
+		var r := _g_arrondi_sur()
+		if not is_nan(r):
+			return r
+		if P >= 2560:
+			var v := _g_arrondi(_g_N, _g_S)
+			return -v if _g_neg else v
+		P *= 2
+	return NAN
+
+# ─── atan2 quand le rapport est minuscule ───────────────────────────────
+
+static func _me_quotient_minuscule(num: float, den: float) -> float:
+	var en := _me_exposant(num)
+	var ed := _me_exposant(den)
+	var nn := _me_fois2(num, -en)
+	var dd := _me_fois2(den, -ed)
+	var qh := nn / dd
+	var ph := qh * dd
+	var rst := (nn - ph) - _me_reste_produit(qh, dd, ph)
+	var E := en - ed
+	var eq := E + _me_exposant(qh)
+	if eq >= -1022:
+		return _me_fois2(qh, E)
+	if eq < -1076:
+		return 0.0
+	var a := qh * _me_deux(1074 + E)
+	var fl := floorf(a)
+	var f := a - fl
+	var k := fl
+	if f > 0.5 or (f == 0.5 and rst > 0.0):
+		k = fl + 1.0
+	return k * _ME_PLUS_PETIT
+
+# ─── sin, cos, tan ──────────────────────────────────────────────────────
+
+static var _me_rsh := 0.0
+static var _me_rsl := 0.0
+static var _me_rch := 0.0
+static var _me_rcl := 0.0
+static var _me_rimpair := 0
+
+## Le sinus du chemin rapide de sin.c, sans son signe (_me_rimpair dit s'il faut le changer).
+static func _me_sin_rapide(ax: float) -> void:
+${REDUCTION_GD(1)}
+	var a1 := s1 * c2
+	${dk('s1', 'c2', 'a1', 'e1', 2)}
+	var a1l := (s1 * c2b + s1b * c2) + e1
+	var a2 := s2 * c1
+	${dk('s2', 'c1', 'a2', 'e2', 3)}
+	var a2l := (s2 * c1b + s2b * c1) + e2
+	var Sh := a1 + a2
+	var Sl := (a1l + a2l) + (a2 - (Sh - a1))
+	var Ch := c1 * c2 - s1 * s2
+	_me_rsh = Sh
+	_me_rsl = Sl + Sh * ch + Ch * sh
+
+## Le sinus et le cosinus du chemin rapide (pour la tangente), sans leur signe : une seule réduction.
+static func _me_sin_cos_rapide(ax: float) -> void:
+${REDUCTION_GD(1)}
+	var a1 := s1 * c2
+	${dk('s1', 'c2', 'a1', 'e1', 2)}
+	var a1l := (s1 * c2b + s1b * c2) + e1
+	var a2 := s2 * c1
+	${dk('s2', 'c1', 'a2', 'e2', 3)}
+	var a2l := (s2 * c1b + s2b * c1) + e2
+	var Sh := a1 + a2
+	var Sl := (a1l + a2l) + (a2 - (Sh - a1))
+	var Ch := c1 * c2 - s1 * s2
+	_me_rsh = Sh
+	_me_rsl = Sl + Sh * ch + Ch * sh
+	var b1 := c1 * c2
+	${dk('c1', 'c2', 'b1', 'f1', 4)}
+	var b1l := (c1 * c2b + c1b * c2) + f1
+	var b2 := s2 * s1
+	${dk('s2', 's1', 'b2', 'f2', 5)}
+	var b2l := (s2 * s1b + s2b * s1) + f2
+	var Ch2 := b1 + -b2
+	var Cl2 := (b1l + -b2l) + (-b2 - (Ch2 - b1))
+	var Sh2 := s1 * c2 + c1 * s2
+	_me_rch = Ch2
+	_me_rcl = Cl2 + Ch2 * ch - Sh2 * sh
+
+## Le cosinus du chemin rapide de cos.c, sans son signe.
+static func _me_cos_rapide(ax: float) -> void:
+${REDUCTION_GD(1)}
+	var b1 := c1 * c2
+	${dk('c1', 'c2', 'b1', 'f1', 2)}
+	var b1l := (c1 * c2b + c1b * c2) + f1
+	var b2 := s2 * s1
+	${dk('s2', 's1', 'b2', 'f2', 3)}
+	var b2l := (s2 * s1b + s2b * s1) + f2
+	var Ch2 := b1 + -b2
+	var Cl2 := (b1l + -b2l) + (-b2 - (Ch2 - b1))
+	var Sh2 := s1 * c2 + c1 * s2
+	_me_rch = Ch2
+	_me_rcl = Cl2 + Ch2 * ch - Sh2 * sh
+
+static var _me_psh := 0.0
+static var _me_psl := 0.0
+static var _me_pch := 0.0
+static var _me_pcl := 0.0
+static var _me_psm := 0.0
+static var _me_pcm := 0.0
+
+static func _me_sin_cos_precis(ax: float) -> void:
+	var k := _me_arrondi_pair(_ME_INVPI * ax)
+	var ph := k * _ME_PIH
+	var rh := (ax + ph) + _me_reste_produit(k, _ME_PIH, ph)
+	var qh := k * _ME_PIL
+	var ql := _me_reste_produit(k, _ME_PIL, qh)
+	var r0 := _me_somme_exacte(rh, qh)
+	var r0l := _me_bas + (ql + k * _ME_PIL2)
+	var r := _me_somme_rapide(r0, r0l)
+	var rl := _me_bas
+	var r2h := r * r
+	var r2l := _me_reste_produit(r, r, r2h) + 2.0 * r * rl
+	var v := r2h * (_ME_1_120 - r2h * _ME_1_5040)
+	var th := _me_somme_rapide(_ME_M1_6_H, v)
+	var tl := _me_bas + _ME_M1_6_L
+	var uh := _me_produit_dd(r2h, r2l, th, tl)
+	var ul := _me_bas
+	var wh := _me_produit_dd(r, rl, uh, ul)
+	var wl := _me_bas
+	var Sh := _me_somme_dd(r, rl, wh, wl)
+	var Sl := _me_bas
+	v = r2h * (_ME_1_24 - r2h * _ME_1_720)
+	th = _me_somme_rapide(-0.5, v)
+	tl = _me_bas
+	uh = _me_produit_dd(r2h, r2l, th, tl)
+	ul = _me_bas
+	var Ch := _me_somme_dd(1.0, 0.0, uh, ul)
+	var Cl := _me_bas
+	var ki := int(k)
+	var i1 := 4 * ((ki >> 7) & 0x7F)
+	var i2 := 4 * (ki & 0x7F)
+	var U1 := _me_U1
+	var U2 := _me_U2
+	var a := _me_produit_dd(U1[i1], U1[i1 + 1], U2[i2 + 2], U2[i2 + 3])
+	var al := _me_bas
+	var b := _me_produit_dd(U1[i1 + 2], U1[i1 + 3], U2[i2], U2[i2 + 1])
+	var bl := _me_bas
+	var STh := _me_somme_exacte(a, b)
+	var STl := _me_bas + (al + bl)
+	var c := _me_produit_dd(U1[i1 + 2], U1[i1 + 3], U2[i2 + 2], U2[i2 + 3])
+	var cl := _me_bas
+	var d := _me_produit_dd(U1[i1], U1[i1 + 1], U2[i2], U2[i2 + 1])
+	var dl := _me_bas
+	var CTh := _me_somme_exacte(c, -d)
+	var CTl := _me_bas + (cl - dl)
+	var p1 := _me_produit_dd(STh, STl, Ch, Cl)
+	var p1l := _me_bas
+	var p2 := _me_produit_dd(CTh, CTl, Sh, Sl)
+	var p2l := _me_bas
+	_me_psh = _me_somme_exacte(p1, p2)
+	_me_psl = _me_bas + (p1l + p2l)
+	_me_psm = absf(p1) + absf(p2)
+	var q1 := _me_produit_dd(CTh, CTl, Ch, Cl)
+	var q1l := _me_bas
+	var q2 := _me_produit_dd(STh, STl, Sh, Sl)
+	var q2l := _me_bas
+	_me_pch = _me_somme_exacte(q1, -q2)
+	_me_pcl = _me_bas + (q1l - q2l)
+	_me_pcm = absf(q1) + absf(q2)
+	var hh := _me_somme_rapide(_me_psh, _me_psl)
+	_me_psl = _me_bas
+	_me_psh = hh
+	var g := _me_somme_rapide(_me_pch, _me_pcl)
+	_me_pcl = _me_bas
+	_me_pch = g
+	if ((ki >> 14) & 1) == 1:
+		_me_psh = -_me_psh
+		_me_psl = -_me_psl
+		_me_pch = -_me_pch
+		_me_pcl = -_me_pcl
+
+static func _me_eps_precis_sin_cos(mag: float) -> float:
+	return _ME_EPS_PRECIS * mag + _ME_E115
+
+static func _me_sin_petit_precis(x: float) -> float:
+	var x2h := x * x
+	var x2l := _me_reste_produit(x, x, x2h)
+	var hh := _ME_SIN_P2 * x2h
+	hh += _ME_SIN_P1
+	hh = _me_somme_rapide(_ME_SIN_P0, hh)
+	var l := _me_bas
+	hh = _me_produit_dd(hh, l, x2h, x2l)
+	l = _me_bas
+	hh = _me_produit_dd(hh, l, x, 0.0)
+	l = _me_bas
+	hh = _me_somme_rapide(x, hh)
+	l += _me_bas
+	return _me_arrondi_teste(hh, l, absf(x) * _ME_EPS_PRECIS)
+
+## Math.sin de JavaScript, arrondi exactement.
+static func sinus_js(x: float) -> float:
+	var ax := absf(x)
+	if not (ax < INF):
+		return NAN
+	if ax < _ME_DEUX_M26:
+		return x
+	if ax < 0.03125:
+		# Les petits arguments : x + x³·P(x²), borne 2^-49·|f| (voir la copie TypeScript).
+		var x2 := x * x
+		var f := (x * x2) * (_ME_SPA0 + x2 * (_ME_SPA1 + x2 * (_ME_SPA2 + x2 * _ME_SPA3)))
+		var eb := absf(f) * _ME_EPS_PETIT_ARG
+		var ub := (f + eb) + x
+		if ub == (f - eb) + x:
+			return ub
+		var r := 0.0
+		if ax < _ME_DEUX_M16:
+			r = _me_sin_petit_precis(x)
+		else:
+			_me_sin_cos_precis(ax)
+			r = _me_arrondi_teste(_me_psh, _me_psl, _me_eps_precis_sin_cos(_me_psm))
+			if not is_nan(r) and x < 0.0:
+				r = -r
+		if not is_nan(r):
+			return r
+	elif ax < _ME_DEUX31:
+		_me_sin_rapide(ax)
+		var lb := _me_rsh + (_me_rsl - _ME_EPS_SIN)
+		if lb == _me_rsh + (_me_rsl + _ME_EPS_SIN):
+			return -lb if (x < 0.0) != (_me_rimpair == 1) else lb
+		_me_sin_cos_precis(ax)
+		var r2 := _me_arrondi_teste(_me_psh, _me_psl, _me_eps_precis_sin_cos(_me_psm))
+		if not is_nan(r2):
+			return -r2 if x < 0.0 else r2
+	return _me_ziv("sin", x, 0.0)
+
+## Math.cos de JavaScript, arrondi exactement.
+static func cosinus_js(x: float) -> float:
+	var ax := absf(x)
+	if not (ax < INF):
+		return NAN
+	if ax < _ME_DEUX_M27:
+		return 1.0
+	if ax < _ME_DEUX31:
+		_me_cos_rapide(ax)
+		var lb := _me_rch + (_me_rcl - _ME_EPS_SIN)
+		if lb == _me_rch + (_me_rcl + _ME_EPS_SIN):
+			return -lb if _me_rimpair == 1 else lb
+		_me_sin_cos_precis(ax)
+		var r := _me_arrondi_teste(_me_pch, _me_pcl, _me_eps_precis_sin_cos(_me_pcm))
+		if not is_nan(r):
+			return r
+	return _me_ziv("cos", x, 0.0)
+
+## Math.tan de JavaScript, arrondi exactement.
+static func tangente_js(x: float) -> float:
+	var ax := absf(x)
+	if not (ax < INF):
+		return NAN
+	if ax < _ME_DEUX_M27:
+		return x
+	if ax < 0.03125:
+		var x2 := x * x
+		var f := (x * x2) * (_ME_TPA0 + x2 * (_ME_TPA1 + x2 * (_ME_TPA2 + x2 * (_ME_TPA3 + x2 * _ME_TPA4))))
+		var eb := absf(f) * _ME_EPS_PETIT_ARG
+		var ub := (f + eb) + x
+		if ub == (f - eb) + x:
+			return ub
+	if ax < _ME_DEUX31:
+		if ax >= 0.03125:
+			_me_sin_cos_rapide(ax)
+			var nh := _me_somme_exacte(_me_rsh, _me_rsl)
+			var nl := _me_bas
+			var dh := _me_somme_exacte(_me_rch, _me_rcl)
+			var dl := _me_bas
+			var t := _me_quotient_dd(nh, nl, dh, dl)
+			var tl := _me_bas
+			var eps := ((_ME_EPS_SIN + absf(t) * _ME_EPS_SIN) / absf(dh)) * _ME_MARGE + absf(t) * _ME_DEUX_M100
+			var r := _me_arrondi_teste(t, tl, eps)
+			if not is_nan(r):
+				return -r if x < 0.0 else r
+		_me_sin_cos_precis(ax)
+		var t2 := _me_quotient_dd(_me_psh, _me_psl, _me_pch, _me_pcl)
+		var tl2 := _me_bas
+		var es := _me_eps_precis_sin_cos(_me_psm)
+		var ec := _me_eps_precis_sin_cos(_me_pcm)
+		var eps2 := ((es + absf(t2) * ec) / absf(_me_pch)) * _ME_MARGE + absf(t2) * _ME_DEUX_M100
+		var r2 := _me_arrondi_teste(t2, tl2, eps2)
+		if not is_nan(r2):
+			return -r2 if x < 0.0 else r2
+	return _me_ziv("tan", x, 0.0)
+
+# ─── exp ────────────────────────────────────────────────────────────────
+
+## Math.exp de JavaScript, arrondi exactement.
+static func exp_js(x: float) -> float:
+	var ax := absf(x)
+	if ax <= _ME_DEUX_M54:
+		return 1.0 + x
+	if is_nan(x):
+		return NAN
+	if ax >= _ME_EXP_MAX:
+		if ax == INF:
+			return 0.0 if x < 0.0 else INF
+		if x > 0.0:
+			return INF
+		if ax >= _ME_EXP_MIN:
+			return 0.0
+	var t := x * _ME_EXP_S + _ME_MAGIQUE - _ME_MAGIQUE
+	var jt := int(t)
+	var i0 := 2 * ((jt >> 6) & 0x3F)
+	var i1 := 2 * (jt & 0x3F)
+	var ie := jt >> 12
+	var t0h := _me_T0[i0 + 1]
+	var t0l := _me_T0[i0]
+	var t1h := _me_T1[i1 + 1]
+	var t1l := _me_T1[i1]
+	var th := t0h * t1h
+	${dk('t0h', 't1h', 'th', 'eT', 1)}
+	var tl := (t0h * t1l + t0l * t1h) + eT
+	var dx := (x - _ME_EXP_L2H * t) + _ME_EXP_L2L * t
+	var dx2 := dx * dx
+	var p := (1.0 + dx * 0.5) + dx2 * (_ME_EXP_C2 + dx * _ME_EXP_C3)
+	var fh := th
+	var tx := th * dx
+	var fl := tl + tx * p
+	if x < _ME_EXP_SOUS:
+		var c2 := _me_deux(-ie - 1022)
+		var sc := c2 + fh
+		fl += fh - (sc - c2)
+		fh = sc
+		var ub := fh + (fl + _ME_EXP_EPS)
+		var lb := fh + (fl - _ME_EXP_EPS)
+		if ub != lb:
+			return _me_ziv("exp", x, 0.0)
+		return (lb - c2) * _me_deux(ie + 64) * _ME_DEUX_M64
+	var ub2 := fh + (fl + _ME_EXP_EPS)
+	var lb2 := fh + (fl - _ME_EXP_EPS)
+	if ub2 != lb2:
+		return _me_ziv("exp", x, 0.0)
+	return lb2 * _me_P2[ie + 1073] * 2.0 if ie > 1023 else lb2 * _me_P2[ie + 1074]
+
+# ─── log ────────────────────────────────────────────────────────────────
+
+static func _me_log_minuscule(x: float) -> float:
+	if x == 1.0:
+		return 0.0
+	var r := x - 1.0
+	var r2 := r * r
+	var p6 := _ME_LT4 + r * _ME_LT5
+	var p4 := _ME_LT2 + r * _ME_LT3
+	var p2 := _ME_LT0 + r * _ME_LT1
+	p4 = p4 + r2 * p6
+	p2 = p2 + r2 * p4
+	var hh := _me_somme_rapide(r, r2 * p2)
+	var l := _me_bas
+	var lb := hh + (l - _ME_LOG_TINY_EPS * r)
+	var ub := hh + (l + _ME_LOG_TINY_EPS * r)
+	if lb == ub:
+		return lb
+	return _me_ziv("log", x, 0.0)
+
+## Math.log de JavaScript, arrondi exactement.
+static func log_js(x: float) -> float:
+	if not (x > 0.0):
+		return -INF if x == 0.0 else NAN
+	if x == INF:
+		return INF
+	if x >= _ME_LOG_BAS and x < _ME_LOG_HAUT:
+		return _me_log_minuscule(x)
+	var ex := _me_exposant(x)
+	var m := _me_fois2(x, 52 - ex)
+	var c := 1 if m >= _ME_RACINE2_52 else 0
+	ex += c
+	var i := (int(m) >> 44) if c == 1 else (int(m) >> 43)
+	var y := (m * _ME_DEUX_M52) * (0.5 if c == 1 else 1.0)
+	var j := i - 362
+	var r := _me_INV[j]
+	var l1 := _me_LOGINV[2 * j]
+	var l2 := _me_LOGINV[2 * j + 1]
+	var ry := r * y
+	${dk('r', 'y', 'ry', 'ez', 1)}
+	var z := (ry - 1.0) + ez
+	var z2 := z * z
+	var p45 := _ME_LOG_P5 * z + _ME_LOG_P4
+	var p23 := _ME_LOG_P3 * z + _ME_LOG_P2
+	var ph := p45 * z2 + p23
+	ph = ph * z + _ME_LOG_P1
+	ph *= z2
+	var ee := float(ex)
+	var aa := ee * _ME_LOG2_H + l1
+	var hh := aa + z
+	var l := z - (hh - aa)
+	l = ph + (l + l2)
+	l = ee * _ME_LOG2_L + l
+	var gauche := hh + (l - _ME_LOG_ERR)
+	var droite := hh + (l + _ME_LOG_ERR)
+	if gauche == droite:
+		return gauche
+	return _me_ziv("log", x, 0.0)
+
+# ─── atan, atan2 ────────────────────────────────────────────────────────
+
+static func _me_indice_atan(ax: float) -> int:
+	var haut := _me_haut(ax)
+	var ic := 3 * ((haut >> 19) - 2030)
+	var ut := (haut >> 3) & 0xFFFF
+	var ut2 := (ut * ut) >> 16
+	return ((int(_me_CA[ic]) << 16) + ut * int(_me_CA[ic + 1]) - ut2 * int(_me_CA[ic + 2])) >> 25
+
+static var _me_ah := 0.0
+static var _me_al := 0.0
+static var _me_ae := 0.0
+
+## Les morceaux du chemin rapide de atan.c, pour ATAN_PETIT ≤ |x| < ATAN_ENORME.
+static func _me_atan_morceaux(x: float) -> void:
+	var ax := absf(x)
+	var signe := -1.0 if x < 0.0 else 1.0
+	var h := 0.0
+	if ax > _ME_ATAN_GRAND:
+		_me_ah = signe * _ME_PI2_H
+		_me_al = signe * _ME_PI2_L
+		h = -1.0 / x
+	else:
+		var i := _me_indice_atan(ax)
+		var ta := signe * _me_A[2 * i]
+		var id := signe * float(i)
+		_me_al = signe * _me_A[2 * i + 1] + _ME_ATAN_PI256_L * id
+		h = (x - ta) / (1.0 + x * ta)
+		_me_ah = _ME_ATAN_PI256_H * id
+	var h2 := h * h
+	var h4 := h2 * h2
+	var f := (1.0 + h2 * _ME_ATAN_CH1) + h4 * (_ME_ATAN_CH2 + h2 * _ME_ATAN_CH3)
+	_me_al = h * f + _me_al
+	_me_ae = h * _ME_ATAN_E
+
+static var _me_dh := 0.0
+static var _me_dl := 0.0
+static var _me_dm := 0.0
+
+## Le chemin précis de atan (as_atan_refine2 de atan.c), sur q = qh + ql, 0 ≤ q ≤ 1.
+static func _me_atan_precis(qh: float, ql: float) -> void:
+	var i := 0 if qh < _ME_ATAN_PETIT else _me_indice_atan(qh)
+	var h := 0.0
+	var hl := 0.0
+	if i == 0:
+		h = qh
+		hl = ql
+	else:
+		var ta := _me_A[2 * i]
+		var zta := qh * ta
+		var ztal := _me_reste_produit(qh, ta, zta) + ql * ta
+		var zmta := _me_somme_exacte(qh - ta, ql)
+		var zmtal := _me_bas
+		var v := 1.0 + zta
+		var dv := 1.0 - v
+		var ev := (dv + zta) - ((dv + v) - 1.0) + ztal
+		var r := 1.0 / v
+		var rv := r * v
+		var rl := (((1.0 - rv) - _me_reste_produit(r, v, rv)) - ev * r) * r
+		h = r * zmta
+		hl = _me_reste_produit(r, zmta, h) + rl * zmta + r * zmtal
+	var h2 := _me_produit_dd_renorme(h, hl, h, hl)
+	var h2l := _me_bas
+	var h4 := h2 * h2
+	var h3 := _me_produit_dd_renorme(h, hl, h2, h2l)
+	var h3l := _me_bas
+	var fl := h2 * ((_ME_ATAN_R_D0 + h2 * _ME_ATAN_R_D1) + h4 * (_ME_ATAN_R_D2 + h2 * _ME_ATAN_R_D3))
+	var ch := _ME_ATAN_R_CH2 + fl
+	var cll := (_ME_ATAN_R_CH2 - ch) + fl + _ME_ATAN_R_CL2
+	ch = _me_produit_dd_renorme(h2, h2l, ch, cll)
+	cll = _me_bas
+	var th := ch + _ME_ATAN_R_CH1
+	var tl := (_ME_ATAN_R_CH1 - th) + ch
+	ch = th
+	cll += tl + _ME_ATAN_R_CL1
+	ch = _me_produit_dd_renorme(h2, h2l, ch, cll)
+	cll = _me_bas
+	th = ch + _ME_ATAN_R_CH0
+	tl = (_ME_ATAN_R_CH0 - th) + ch
+	ch = th
+	cll += tl + _ME_ATAN_R_CL0
+	var f := _me_produit_dd_renorme(h3, h3l, ch, cll)
+	fl = _me_bas
+	var ah := 0.0
+	var al := 0.0
+	var at := 0.0
+	if i == 0:
+		ah = h
+		al = f
+		at = fl + hl
+	else:
+		var df := _me_A[2 * i + 1]
+		ah = _ME_ATAN_R_PI0 * float(i)
+		al = _ME_ATAN_R_PI1 * float(i)
+		at = _ME_ATAN_R_PI2 * float(i)
+		al = _me_somme_dd_atan(al, at, df, 0.0)
+		at = _me_bas
+		al = _me_somme_dd_atan(al, at, h, hl)
+		at = _me_bas
+		al = _me_somme_dd_atan(al, at, f, fl)
+		at = _me_bas
+	var v0 := _me_somme_rapide(ah, al)
+	var v2 := _me_bas
+	var v1 := _me_somme_exacte(v2, at)
+	v2 = _me_bas
+	_me_dh = v0
+	_me_dl = v1 + v2
+	_me_dm = absf(ah) + absf(al) + absf(h)
+
+## Math.atan de JavaScript, arrondi exactement.
+static func arc_tangente_js(x: float) -> float:
+	var ax := absf(x)
+	if is_nan(x):
+		return NAN
+	if ax < _ME_ATAN_PETIT:
+		if ax < _ME_DEUX_M27:
+			return x
+		var x2 := x * x
+		var x3 := x * x2
+		var x4 := x2 * x2
+		var f := x3 * ((_ME_ATAN_D0 + x2 * _ME_ATAN_D1) + x4 * (_ME_ATAN_D2 + x2 * _ME_ATAN_D3))
+		var ub := (f + f * _ME_ATAN_EPSP) + x
+		var lb := (f - f * _ME_ATAN_EPSM) + x
+		if ub == lb:
+			return ub
+		_me_atan_precis(ax, 0.0)
+		var r := _me_arrondi_teste(_me_dh, _me_dl, _ME_EPS_PRECIS * _me_dm)
+		if not is_nan(r):
+			return -r if x < 0.0 else r
+		return _me_ziv("atan", x, 0.0)
+	if ax >= _ME_ATAN_ENORME:
+		return -(_ME_PI2_H + _ME_PI2_L) if x < 0.0 else _ME_PI2_H + _ME_PI2_L
+	_me_atan_morceaux(x)
+	var ub2 := (_me_al + _me_ae) + _me_ah
+	var lb2 := (_me_al - _me_ae) + _me_ah
+	if ub2 == lb2:
+		return ub2
+	if ax <= 1.0:
+		_me_atan_precis(ax, 0.0)
+		var r := _me_arrondi_teste(_me_dh, _me_dl, _ME_EPS_PRECIS * _me_dm)
+		if not is_nan(r):
+			return -r if x < 0.0 else r
+	else:
+		var qh := 1.0 / ax
+		var p := qh * ax
+		var ql := ((1.0 - p) - _me_reste_produit(qh, ax, p)) / ax
+		_me_atan_precis(qh, ql)
+		var hh := _me_somme_rapide(_ME_PI2_H, -_me_dh)
+		var l := _me_bas + (_ME_PI2_L - _me_dl) + _ME_PI_L2_2
+		var r := _me_arrondi_teste(hh, l, _ME_EPS_PRECIS * (_me_dm + _ME_PI2_H))
+		if not is_nan(r):
+			return -r if x < 0.0 else r
+	return _me_ziv("atan", x, 0.0)
+
+## Math.atan2 de JavaScript (atan2(y, x)), arrondi exactement.
+static func arc_tangente2_js(y: float, x: float) -> float:
+	if is_nan(x) or is_nan(y):
+		return NAN
+	var negatif := _me_negatif(y)
+	var s := -1.0 if negatif else 1.0
+	var ax := absf(x)
+	var ay := absf(y)
+	if ay == 0.0:
+		if x > 0.0 or (x == 0.0 and not _me_negatif(x)):
+			return y
+		return s * _ME_PI_H
+	if ax == 0.0:
+		return s * _ME_PI2_H
+	if ay == INF:
+		if ax == INF:
+			return s * (_ME_PI4_H if x > 0.0 else _ME_TROIS_PI4)
+		return s * _ME_PI2_H
+	if ax == INF:
+		return s * 0.0 if x > 0.0 else s * _ME_PI_H
+	var echange := ay > ax
+	var num := ax if echange else ay
+	var den := ay if echange else ax
+	var ecart := _me_exposant(num) - _me_exposant(den)
+	if ecart <= -62:
+		if not echange and x > 0.0:
+			return s * _me_quotient_minuscule(num, den)
+		var q := num / den
+		var oh := _ME_PI2_H if echange else _ME_PI_H
+		var ol := _ME_PI2_L if echange else _ME_PI_L
+		var signe_q := (-1.0 if x > 0.0 else 1.0) if echange else -1.0
+		var hh := _me_somme_rapide(oh, signe_q * q)
+		var l := _me_bas + ol
+		var r := _me_arrondi_teste(hh, l, absf(q) * _ME_DEUX_M52 + _ME_E31)
+		if not is_nan(r):
+			return s * r
+		return _me_ziv("atan2", y, x)
+	var k := 1.0
+	if den > _ME_E150:
+		k = _ME_DEUX_M970
+	elif den < _ME_EM150:
+		k = _ME_DEUX104
+	var nn := num * k
+	var dd := den * k
+	var qh := nn / dd
+	var ph := qh * dd
+	var ql := ((nn - ph) - _me_reste_produit(qh, dd, ph)) / dd
+	var ah := 0.0
+	var al := 0.0
+	var er := 0.0
+	if qh < _ME_ATAN_PETIT:
+		var q2 := qh * qh
+		var f := qh * q2 * ((_ME_ATAN_D0 + q2 * _ME_ATAN_D1) + q2 * q2 * (_ME_ATAN_D2 + q2 * _ME_ATAN_D3))
+		ah = qh
+		al = f + ql
+		er = absf(f) * _ME_ATAN_EPSP + absf(ql) * (q2 + _ME_DEUX_M52) + qh * _ME_12E33
+	else:
+		_me_atan_morceaux(qh)
+		ah = _me_ah
+		al = _me_al + ql / (1.0 + qh * qh)
+		er = absf(_me_ae) + absf(ql) * _ME_DEUX_M52 + absf(al) * _ME_DEUX_M53
+	var oh2 := 0.0
+	var ol2 := 0.0
+	var sgn := 1.0
+	if echange:
+		oh2 = _ME_PI2_H
+		ol2 = _ME_PI2_L
+		sgn = -1.0
 	if x < 0.0:
-		sin_x = _g_neg(sin_x)
-	if quoi == 0:
-		return _g_nombre(sin_x)
-	if quoi == 1:
-		return _g_nombre(cos_x)
-	return _g_nombre(_g_div(sin_x, cos_x))
+		oh2 = _ME_PI_H - oh2
+		ol2 = _ME_PI_L - ol2
+		sgn = -sgn
+	var h := _me_somme_exacte(oh2, sgn * ah)
+	var l2 := _me_bas + (ol2 + sgn * al)
+	var r2 := _me_arrondi_teste(h, l2, er + absf(l2) * _ME_DEUX_M53 + (_ME_2E32 if oh2 != 0.0 else 0.0))
+	if not is_nan(r2):
+		return s * r2
+	_me_atan_precis(qh, ql)
+	h = _me_somme_exacte(oh2, sgn * _me_dh)
+	l2 = _me_bas + (ol2 + sgn * _me_dl)
+	r2 = _me_arrondi_teste(h, l2, _ME_EPS_PRECIS * (_me_dm + absf(oh2)) + (_ME_E32 if oh2 != 0.0 else 0.0))
+	if not is_nan(r2):
+		return s * r2
+	return _me_ziv("atan2", y, x)
 
-## atan t (t ≥ 0), lentement : 1/t au-delà de 1, trois réductions de moitié, puis la série.
-static func _g_atan(t: Array) -> Array:
-	if t[0] == 0:
-		return t
-	if _g_ordre(t) > 1 or (_g_ordre(t) == 1 and _g_approche(t) > 1.0):
-		return _g_sub(_G_PI_2, _g_atan(_g_inverse(t)))
-	var un := _g_entier(1)
-	var u := t
-	for _i in 3:
-		u = _g_div(u, _g_add(un, _g_racine(_g_add(un, _g_mul(u, u)))))
-	var u2 := _g_mul(u, u)
-	var total := u
-	var puiss := u
-	for i in range(3, 4000, 2):
-		puiss = _g_neg(_g_mul(puiss, u2))
-		var terme := _g_div_entier(puiss, i)
-		total = _g_add(total, terme)
-		if _g_negligeable(terme, _g_ordre(u)):
+# ─── asin, acos ─────────────────────────────────────────────────────────
+
+static func _me_asin_acos_precis(x: float, est_acos: bool) -> float:
+	var ax := absf(x)
+	if ax <= 0.5:
+		var p := ax * ax
+		var d := _me_somme_rapide(1.0, -p)
+		var dl := _me_bas - _me_reste_produit(ax, ax, p)
+		var c := _me_racine_dd(d, dl)
+		var cl := _me_bas
+		var q := _me_quotient_dd(ax, 0.0, c, cl)
+		_me_atan_precis(q, _me_bas)
+		if not est_acos:
+			return _me_arrondi_teste(_me_dh, _me_dl, _ME_EPS_PRECIS * _me_dm) * (-1.0 if x < 0.0 else 1.0)
+		var sg := 1.0 if x < 0.0 else -1.0
+		var hh := _me_somme_exacte(_ME_PI2_H, sg * _me_dh)
+		var l := _me_bas + (_ME_PI2_L + sg * _me_dl)
+		return _me_arrondi_teste(hh, l, _ME_EPS_PRECIS * (_me_dm + _ME_PI2_H) + _ME_E32)
+	var n := 1.0 - ax
+	var dh := _me_somme_exacte(1.0, ax)
+	var dl2 := _me_bas
+	var q2 := _me_quotient_dd(n, 0.0, dh, dl2)
+	var t := _me_racine_dd(q2, _me_bas)
+	_me_atan_precis(t, _me_bas)
+	var a2h := 2.0 * _me_dh
+	var a2l := 2.0 * _me_dl
+	if est_acos and x > 0.0:
+		return _me_arrondi_teste(a2h, a2l, 2.0 * _ME_EPS_PRECIS * _me_dm)
+	if est_acos:
+		var hh := _me_somme_rapide(_ME_PI_H, -a2h)
+		var l := _me_bas + (_ME_PI_L - a2l)
+		return _me_arrondi_teste(hh, l, 2.0 * _ME_EPS_PRECIS * _me_dm + _ME_EPS_PRECIS * _ME_PI_H + _ME_E31)
+	var hh2 := _me_somme_rapide(_ME_PI2_H, -a2h)
+	var l2 := _me_bas + (_ME_PI2_L - a2l)
+	return _me_arrondi_teste(hh2, l2, 2.0 * _ME_EPS_PRECIS * _me_dm + _ME_EPS_PRECIS * _ME_PI2_H + _ME_E32) * (-1.0 if x < 0.0 else 1.0)
+
+static func _me_asin_noyau(z: float, zl: float, t: float, jd: float, f0h: float, f0l: float, eps: float) -> float:
+	var j := 8 * int(jd)
+	var c := _me_CC
+	var t2 := t * t
+	var d := t * ((c[j + 2] + t * c[j + 3]) + t2 * ((c[j + 4] + t * c[j + 5]) + t2 * (c[j + 6] + t * c[j + 7])))
+	var fh := c[j]
+	var fl := c[j + 1] + d
+	var p := z * fh
+	${dk('z', 'fh', 'p', 'ep', 1)}
+	var pl := (z * fl + zl * fh) + ep
+	var sh := f0h + p
+	var sl := (f0l + pl) + (p - (sh - f0h))
+	var lb := sh + (sl - eps)
+	return lb if lb == sh + (sl + eps) else NAN
+
+## Math.asin de JavaScript, arrondi exactement.
+static func arc_sinus_js(x: float) -> float:
+	var ax := absf(x)
+	if not (ax <= 1.0):
+		return NAN
+	var t := 0.0
+	var z := 0.0
+	var zl := 0.0
+	var jd := 0.0
+	var f0h := 0.0
+	var f0l := 0.0
+	var eps := 0.0
+	if ax > 0.5:
+		f0h = -_ME_PI2_H if x < 0.0 else _ME_PI2_H
+		f0l = -_ME_PI2_L if x < 0.0 else _ME_PI2_L
+		if ax == 1.0:
+			return f0h + f0l
+		t = 2.0 - 2.0 * ax
+		jd = t * 32.0 + _ME_MAGIQUE - _ME_MAGIQUE
+		z = sqrt(t) * (1.0 if x < 0.0 else -1.0)
+		var zz := z * z
+		${dk('z', 'z', 'zz', 'ez', 1, '\t\t')}
+		zl = ((zz - t) + ez) * ((-0.5 / t) * z)
+		t = 0.25 * t - jd * 0.0078125
+		eps = absf(z * t) * _ME_ASIN_EPS_GRAND
+	else:
+		if ax < _ME_ASIN_TOUT_PETIT:
+			return x
+		t = x * x
+		jd = t * 128.0 + _ME_MAGIQUE - _ME_MAGIQUE
+		var xx := x * x
+		${dk('x', 'x', 'xx', 'ex2', 2, '\t\t')}
+		t = (xx - jd * 0.0078125) + ex2
+		z = x
+		zl = 0.0
+		eps = absf(z * t) * _ME_ASIN_EPS_PETIT
+	var r := _me_asin_noyau(z, zl, t, jd, f0h, f0l, eps)
+	if not is_nan(r):
+		return r
+	var p := _me_asin_acos_precis(x, false)
+	if not is_nan(p):
+		return p
+	return _me_ziv("asin", x, 0.0)
+
+## Math.acos de JavaScript, arrondi exactement.
+static func arc_cosinus_js(x: float) -> float:
+	var ax := absf(x)
+	if not (ax <= 1.0):
+		return NAN
+	var t := 0.0
+	var z := 0.0
+	var zl := 0.0
+	var jd := 0.0
+	var f0h := 0.0
+	var f0l := 0.0
+	var eps := 0.0
+	if ax > 0.5:
+		f0h = _ME_PI_H if x < 0.0 else 0.0
+		f0l = _ME_PI_L if x < 0.0 else 0.0
+		if ax == 1.0:
+			return f0h + f0l
+		t = 2.0 - 2.0 * ax
+		jd = t * 32.0 + _ME_MAGIQUE - _ME_MAGIQUE
+		z = sqrt(t) * (-1.0 if x < 0.0 else 1.0)
+		var zz := z * z
+		${dk('z', 'z', 'zz', 'ez', 1, '\t\t')}
+		zl = ((zz - t) + ez) * ((-0.5 / t) * z)
+		t = 0.25 * t - jd * 0.0078125
+		eps = absf(z * t) * _ME_ACOS_EPS_GRAND + _ME_DEUX_M105
+	else:
+		f0h = _ME_PI2_H
+		f0l = _ME_PI2_L
+		if ax <= _ME_DEUX_M15:
+			var v := 0.0 if ax <= _ME_ACOS_RIEN else (x * x) * (_ME_ACOS_C * x)
+			var hh := _me_somme_rapide(f0h, -x)
+			var l := v + (_me_bas + f0l)
+			var lb := hh + (l - _ME_ACOS_EPS1)
+			var ub := hh + (l + _ME_ACOS_EPS1)
+			if lb == ub:
+				return lb
+			var p0 := _me_asin_acos_precis(x, true)
+			return _me_ziv("acos", x, 0.0) if is_nan(p0) else p0
+		t = x * x
+		jd = t * 128.0 + _ME_MAGIQUE - _ME_MAGIQUE
+		var xx := x * x
+		${dk('x', 'x', 'xx', 'ex2', 2, '\t\t')}
+		t = (xx - jd * 0.0078125) + ex2
+		z = -x
+		zl = 0.0
+		eps = (z * t) * _ME_ACOS_EPS_PETIT
+	var r := _me_asin_noyau(z, zl, t, jd, f0h, f0l, eps)
+	if not is_nan(r):
+		return r
+	var p := _me_asin_acos_precis(x, true)
+	if not is_nan(p):
+		return p
+	return _me_ziv("acos", x, 0.0)
+
+## Le chemin lent seul (pour les essais) : il doit rendre le même résultat que la fonction.
+static func _me_chemin_lent(f: String, x: float, y: float) -> float:
+	var ax := absf(x)
+	var trivial := not (ax < INF) or x == 0.0
+	match f:
+		"sin":
+			trivial = trivial or ax < _ME_DEUX_M26
+		"tan", "cos":
+			trivial = trivial or ax < _ME_DEUX_M27
+		"atan":
+			trivial = trivial or ax < _ME_DEUX_M27 or ax >= _ME_ATAN_ENORME
+		"asin":
+			trivial = trivial or ax < _ME_ASIN_TOUT_PETIT or ax >= 1.0
+		"acos":
+			trivial = trivial or ax >= 1.0
+		"exp":
+			trivial = trivial or ax <= _ME_DEUX_M54 or x >= _ME_EXP_MAX or x <= -_ME_EXP_MIN
+		"log":
+			trivial = trivial or x < 0.0 or x == 1.0
+		"atan2":
+			trivial = trivial or not (absf(y) < INF) or y == 0.0 or (ax <= absf(y) and y > 0.0 and _me_exposant(ax) - _me_exposant(absf(y)) <= -62)
+	if f == "pow":
+		var ay := absf(y)
+		if not (ax < INF) or not (ay < INF) or x == 0.0 or y == 0.0 or ax == 1.0 or x < 0.0 or ay == 1.0 or y == 2.0 or y == 0.5:
+			return puissance_js(x, y)
+		var exacte := _me_puissance_exacte(ax, y)
+		if not is_nan(exacte):
+			return exacte
+		_me_log_dd(ax)
+		if absf(y * _me_lh) > 1500.0:
+			return puissance_js(x, y)
+		return _me_ziv("pow", ax, y)
+	if trivial:
+		match f:
+			"sin":
+				return sinus_js(x)
+			"cos":
+				return cosinus_js(x)
+			"tan":
+				return tangente_js(x)
+			"asin":
+				return arc_sinus_js(x)
+			"acos":
+				return arc_cosinus_js(x)
+			"atan":
+				return arc_tangente_js(x)
+			"exp":
+				return exp_js(x)
+			"log":
+				return log_js(x)
+			"atan2":
+				return arc_tangente2_js(x, y)
+	return _me_ziv(f, x, y)
+
+# ─── La puissance ───────────────────────────────────────────────────────
+#
+# Math.pow rend aussi la valeur exacte arrondie au plus près (voir la copie TypeScript) : log x et exp en
+# double-double, le test d'arrondi ; les résultats exacts et les milieux exacts arrondis exactement ; sinon le
+# chemin lent.
+
+static var _me_lh := 0.0
+static var _me_ll := 0.0
+
+## log a (a > 0 fini) en double-double : _me_lh + _me_ll (les opérations de logDD, en ligne).
+static func _me_log_dd(a: float) -> void:
+	var ex := _me_exposant(a)
+	var m := _me_fois2(a, 52 - ex)
+	var c := 1 if m >= _ME_RACINE2_52 else 0
+	ex += c
+	var i := (int(m) >> 44) if c == 1 else (int(m) >> 43)
+	var y := (m * _ME_DEUX_M52) * (0.5 if c == 1 else 1.0)
+	var j := i - 362
+	var r := _me_INV[j]
+	var l1 := _me_LOGINV[2 * j]
+	var l2 := _me_LOGINV[2 * j + 1]
+	var ry := r * y
+	${dk('r', 'y', 'ry', 'ez', 1)}
+	var z := (ry - 1.0) + ez
+	${coupe('z')}
+	var Q := _ME_LQ0 + z * (_ME_LQ1 + z * (_ME_LQ2 + z * (_ME_LQ3 + z * (_ME_LQ4 + z * (_ME_LQ5 + z * _ME_LQ6)))))
+	var ph := z * Q
+	${dkc('z', 'Q', 'ph', 'pl', 2)}
+	var th := -0.25 + ph
+	var tl := (ph - (th - -0.25)) + pl
+	var ph2 := z * th
+	${dkc('z', 'th', 'ph2', 'e3', 3)}
+	var pl2 := e3 + z * tl
+	var th2 := _ME_TIERS_H + ph2
+	var tl2 := (ph2 - (th2 - _ME_TIERS_H)) + (_ME_TIERS_L + pl2)
+	var ph3 := z * th2
+	${dkc('z', 'th2', 'ph3', 'e4', 4)}
+	var pl3 := e4 + z * tl2
+	var th3 := -0.5 + ph3
+	var tl3 := (ph3 - (th3 - -0.5)) + pl3
+	var ph4 := z * th3
+	${dkc('z', 'th3', 'ph4', 'e5', 5)}
+	var pl4 := e5 + z * tl3
+	var th4 := 1.0 + ph4
+	var tl4 := (ph4 - (th4 - 1.0)) + pl4
+	var L1h := z * th4
+	${dkc('z', 'th4', 'L1h', 'e6', 6)}
+	var L1l := e6 + z * tl4
+	var ee := float(ex)
+	var A := ee * _ME_LOG2_H + l1
+	var bh := ee * _ME_LOG2_L
+	${dk('ee', '_ME_LOG2_L', 'bh', 'e7', 7)}
+	var bl := e7 + ee * _ME_LOG2_LL
+	var h1 := A + L1h
+	var b1 := h1 - A
+	var e1 := (A - (h1 - b1)) + (L1h - b1)
+	var h2 := h1 + bh
+	var b2 := h2 - h1
+	var e2 := (h1 - (h2 - b2)) + (bh - b2)
+	var w := ((e1 + e2) + (l2 + L1l)) + bl
+	_me_lh = h2 + w
+	_me_ll = w - (_me_lh - h2)
+
+static var _me_xh := 0.0
+static var _me_xl := 0.0
+static var _me_xe := 0
+
+## exp(zh + zl) en double-double (|zh| ≤ 708) : (_me_xh + _me_xl) · 2^_me_xe.
+static func _me_exp_dd(zh: float, zl: float) -> void:
+	var t := zh * _ME_EXP_S + _ME_MAGIQUE - _ME_MAGIQUE
+	var jt := int(t)
+	var i0 := 2 * ((jt >> 6) & 0x3F)
+	var i1 := 2 * (jt & 0x3F)
+	_me_xe = jt >> 12
+	var th := _me_produit_dd(_me_T0[i0 + 1], _me_T0[i0], _me_T1[i1 + 1], _me_T1[i1])
+	var tl := _me_bas
+	var dx := zh - _ME_EXP_L2H * t
+	var dxl := _ME_EXP_L2L * t
+	var dxll := _ME_EXP_L2LL * t + _me_reste_produit(_ME_EXP_L2L, t, dxl)
+	var dx1 := _me_somme_exacte(dx, dxl)
+	var dxh := _me_somme_exacte(dx1, (_me_bas + dxll) + zl)
+	dxl = _me_bas
+	var fh := _ME_EXPA_H6
+	var fl := _ME_EXPA_L6
+	${coupe('dxh')}
+	for i in range(5, -1, -1):
+		var p := dxh * fh
+		${dkc('dxh', 'fh', 'p', 'ep', 1, '\t\t')}
+		var pl := (dxh * fl + dxl * fh) + ep
+		var ch := _me_EXPA_H[i]
+		var sf := ch + p
+		var bf := sf - ch
+		fl = ((ch - (sf - bf)) + (p - bf)) + (_me_EXPA_L[i] + pl)
+		fh = sf
+	var gh := _me_produit_dd(dxh, dxl, fh, fl)
+	var gl := _me_bas
+	var g2 := _me_produit_dd(gh, gl, th, tl)
+	var g2l := _me_bas
+	_me_xh = _me_somme_dd(th, tl, g2, g2l)
+	_me_xl = _me_bas
+
+## 2^E arrondi au plus près (2^-1075, milieu entre 0 et 2^-1074, va vers 0).
+static func _me_puissance_de_deux(E: int) -> float:
+	if E > 1023:
+		return INF
+	if E >= -1074:
+		return _me_deux(E)
+	return 0.0
+
+## x^y quand il est dyadique et assez court pour être un nombre ou un milieu exact : son arrondi exact ; sinon NAN.
+static func _me_puissance_exacte(a: float, y: float) -> float:
+	_g_decomposer(a)
+	var ma := int(_g_m)
+	var ea := _g_e
+	while (ma & 1) == 0:
+		ma >>= 1
+		ea += 1
+	_g_decomposer(y)
+	var my := int(_g_m)
+	var ey := _g_e
+	while (my & 1) == 0:
+		my >>= 1
+		ey += 1
+	var signe_y := -1.0 if y < 0.0 else 1.0
+	var base := ma
+	var n := 0
+	var E := 0
+	if ey >= 0:
+		if ma == 1:
+			if ey > 20:
+				return _me_puissance_de_deux(4096 if signe_y * ea > 0.0 else -4096)
+			return _me_puissance_de_deux(int(clampf(float(ea) * y, -4096.0, 4096.0)))
+		if y < 0.0 or ey > 6 or float(_me_exposant(float(ma))) * y > 54.0:
+			return NAN
+		n = int(y)
+		E = ea * n
+	else:
+		var k := -ey
+		if k > 60:
+			return NAN
+		var dk := 1 << k
+		if ea % dk != 0:
+			return NAN
+		@warning_ignore("integer_division")
+		var eak := ea / dk
+		if ma == 1:
+			return _me_puissance_de_deux(int(clampf(float(eak) * float(my) * signe_y, -4096.0, 4096.0)))
+		if k > 5 or y < 0.0:
+			return NAN
+		for i in k:
+			var sq := int(floorf(sqrt(float(base))))
+			if sq * sq != base:
+				return NAN
+			base = sq
+		if _me_exposant(float(base)) * my > 54:
+			return NAN
+		n = my
+		E = eak * my
+	var P := PackedInt64Array([1])
+	for i in n:
+		P = _g_multiplier(P, _g_depuis(base))
+	return _g_arrondi(P, -E)
+
+## a^n, 2 ≤ |n| ≤ 64 : l'élévation au carré en double-double (voir la copie TypeScript) ; NAN si l'arrondi n'est pas sûr.
+static func _me_puissance_entiere(a: float, n: int) -> float:
+	var k := absi(n)
+	var bh := a
+	var bl := 0.0
+	var rh := 1.0
+	var rl := 0.0
+	while true:
+		if (k & 1) == 1:
+			var p := rh * bh
+			${dk('rh', 'bh', 'p', 'ep', 1, '\t\t\t')}
+			var pl := (rh * bl + rl * bh) + ep
+			rh = p + pl
+			rl = pl - (rh - p)
+		k >>= 1
+		if k == 0:
 			break
-	return _g_fois_deux(total, 3)
+		var q := bh * bh
+		${dk('bh', 'bh', 'q', 'eq', 2, '\t\t')}
+		var ql := (bh * bl + bl * bh) + eq
+		bh = q + ql
+		bl = ql - (bh - q)
+	if n < 0:
+		var q2 := _me_quotient_dd(1.0, 0.0, rh, rl)
+		rh = q2 + _me_bas
+		rl = _me_bas - (rh - q2)
+	if not (rh > _ME_DEUX_M1000 and rh < _ME_DEUX1000):
+		return NAN
+	return _me_arrondi_teste(rh, rl, absf(rh) * _ME_EPS_PRECIS)
 
-static func _mx_lent_atan2(y: float, x: float) -> float:
-	var a := _g_atan(_g_div(_g_de(absf(y)), _g_de(absf(x))))
-	if x < 0.0:
-		a = _g_sub(_G_PI, a)
-	return _g_nombre(a) * (-1.0 if y < 0.0 else 1.0)
+## |x|^y, pour a = |x| > 0 fini, a ≠ 1, y fini et non nul.
+static func _me_puissance_positive(a: float, y: float) -> float:
+	if absf(y) <= 64.0 and floorf(y) == y:
+		var re := _me_puissance_entiere(a, int(y))
+		if not is_nan(re):
+			return re
+	_me_log_dd(a)
+	var zh := y * _me_lh
+	var zl := _me_reste_produit(y, _me_lh, zh) + y * _me_ll
+	if zh > 2000.0:
+		return INF
+	if zh < -2000.0:
+		return 0.0
+	if absf(zh) <= 708.0:
+		_me_exp_dd(zh, zl)
+		var eps := absf(_me_xh) * (absf(y) * _ME_EPS_LOGDD + _ME_EPS_EXPDD + absf(zh) * _ME_DEUX_M102)
+		var r := _me_arrondi_teste(_me_xh, _me_xl, eps)
+		if not is_nan(r):
+			return r * _me_deux(_me_xe)
+	var exacte := _me_puissance_exacte(a, y)
+	if not is_nan(exacte):
+		return exacte
+	return _me_ziv("pow", a, y)
 
-static func _mx_lent_asin(x: float) -> float:
-	var a := _g_de(absf(x))
-	var un := _g_entier(1)
-	var r := _g_atan(_g_div(a, _g_racine(_g_sub(un, _g_mul(a, a)))))
-	return _g_nombre(r) * (-1.0 if x < 0.0 else 1.0)
-
-static func _mx_lent_acos(x: float) -> float:
-	var a := _g_de(x)
-	var un := _g_entier(1)
-	var r := _g_atan(_g_racine(_g_div(_g_sub(un, a), _g_add(un, a))))
-	return _g_nombre(_g_fois_deux(r, 1))
-@warning_ignore_restore("integer_division")
+## Math.pow de JavaScript (Number::exponentiate), arrondi exactement.
+static func puissance_js(x: float, y: float) -> float:
+	if is_nan(y):
+		return NAN
+	if y == 0.0:
+		return 1.0
+	if is_nan(x):
+		return NAN
+	var ay := absf(y)
+	var entier := ay < INF and floorf(ay) == ay
+	var impair := entier and ay < _ME_DEUX53 and fmod(ay, 2.0) == 1.0
+	if x == INF:
+		return INF if y > 0.0 else 0.0
+	if x == -INF:
+		if y > 0.0:
+			return -INF if impair else INF
+		return _ME_MOINS_ZERO if impair else 0.0
+	if x == 0.0:
+		var negatif := _me_negatif(x) and impair
+		if y > 0.0:
+			return _ME_MOINS_ZERO if negatif else 0.0
+		return -INF if negatif else INF
+	var ax := absf(x)
+	if ay == INF:
+		if ax == 1.0:
+			return NAN
+		return INF if (ax > 1.0) == (y > 0.0) else 0.0
+	if x < 0.0 and not entier:
+		return NAN
+	var signe := -1.0 if x < 0.0 and impair else 1.0
+	if y == 1.0:
+		return x
+	if y == -1.0:
+		return 1.0 / x
+	if y == 2.0:
+		return x * x
+	if y == 0.5:
+		return sqrt(x)
+	if ax == 1.0:
+		return signe
+	return signe * _me_puissance_positive(ax, y)
 `;
