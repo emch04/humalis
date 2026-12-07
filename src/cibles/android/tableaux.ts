@@ -618,7 +618,7 @@ fun fonctionLigneTableauHumalis(nom: String, a: List<Any?>, chiffres: Int, ligne
         "valeurAbsolue" -> Math.abs(nombreTableauHumalis(x))
         "arrondiInferieur" -> Math.floor(nombreTableauHumalis(x))
         "arrondiSuperieur" -> Math.ceil(nombreTableauHumalis(x))
-        "puissance" -> Math.pow(nombreTableauHumalis(x), nombreTableauHumalis(a[1]))
+        "puissance" -> puissanceExacteHumalis(nombreTableauHumalis(x), nombreTableauHumalis(a[1]))
         "racine" -> {
             if (nombreTableauHumalis(x) < 0) throw ErreurHumalis("la racine d'un nombre négatif n'existe pas (ligne $ligne).")
             Math.sqrt(nombreTableauHumalis(x))

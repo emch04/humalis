@@ -24,13 +24,13 @@ private fun lgammaStatHumalis(z: Double): Double {
         1.5056327351493116e-7,
     )
     if (z < 0.5) {
-        return Math.log(Math.PI / Math.sin(Math.PI * z)) - lgammaStatHumalis(1.0 - z)
+        return logarithmeExactHumalis(Math.PI / sinusExactHumalis(Math.PI * z)) - lgammaStatHumalis(1.0 - z)
     }
     val zz = z - 1.0
     var x = p[0]
     for (i in 1 until p.size) x += p[i] / (zz + i)
     val t = zz + 7.5
-    return 0.5 * Math.log(2.0 * Math.PI) + (zz + 0.5) * Math.log(t) - t + Math.log(x)
+    return 0.5 * logarithmeExactHumalis(2.0 * Math.PI) + (zz + 0.5) * logarithmeExactHumalis(t) - t + logarithmeExactHumalis(x)
 }
 
 private fun betacfStatHumalis(a: Double, b: Double, x: Double): Double {
@@ -70,9 +70,9 @@ private fun betacfStatHumalis(a: Double, b: Double, x: Double): Double {
 private fun betaIncStatHumalis(a: Double, b: Double, x: Double): Double {
     if (x <= 0.0) return 0.0
     if (x >= 1.0) return 1.0
-    val bt = Math.exp(
+    val bt = exponentielleExacteHumalis(
         lgammaStatHumalis(a + b) - lgammaStatHumalis(a) - lgammaStatHumalis(b) +
-        a * Math.log(x) + b * Math.log(1.0 - x)
+        a * logarithmeExactHumalis(x) + b * logarithmeExactHumalis(1.0 - x)
     )
     return if (x < (a + 1.0) / (a + b + 2.0)) {
         (bt * betacfStatHumalis(a, b, x)) / a

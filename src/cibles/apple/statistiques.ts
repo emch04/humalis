@@ -25,13 +25,13 @@ private func lgammaStatHumalis(_ z: Double) -> Double {
         1.5056327351493116e-7,
     ]
     if z < 0.5 {
-        return Foundation.log(Double.pi / Foundation.sin(Double.pi * z)) - lgammaStatHumalis(1 - z)
+        return logarithmeExactHumalis(Double.pi / sinusExactHumalis(Double.pi * z)) - lgammaStatHumalis(1 - z)
     }
     let zz = z - 1
     var x = p[0]
     for i in 1..<p.count { x += p[i] / (zz + Double(i)) }
     let t = zz + 7.5
-    return 0.5 * Foundation.log(2 * Double.pi) + (zz + 0.5) * Foundation.log(t) - t + Foundation.log(x)
+    return 0.5 * logarithmeExactHumalis(2 * Double.pi) + (zz + 0.5) * logarithmeExactHumalis(t) - t + logarithmeExactHumalis(x)
 }
 
 private func betacfStatHumalis(_ a: Double, _ b: Double, _ x: Double) -> Double {
@@ -71,9 +71,9 @@ private func betacfStatHumalis(_ a: Double, _ b: Double, _ x: Double) -> Double 
 private func betaIncStatHumalis(_ a: Double, _ b: Double, _ x: Double) -> Double {
     if x <= 0 { return 0 }
     if x >= 1 { return 1 }
-    let bt = Foundation.exp(
+    let bt = exponentielleExacteHumalis(
         lgammaStatHumalis(a + b) - lgammaStatHumalis(a) - lgammaStatHumalis(b) +
-        a * Foundation.log(x) + b * Foundation.log(1 - x)
+        a * logarithmeExactHumalis(x) + b * logarithmeExactHumalis(1 - x)
     )
     if x < (a + 1) / (a + b + 2) {
         return (bt * betacfStatHumalis(a, b, x)) / a

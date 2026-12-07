@@ -9,6 +9,7 @@
  */
 
 import { DECIMAUX_OCTETS_KT } from './decimaux-octets.js';
+import { MATHS_EXACTES_KT } from './maths-exactes.js';
 import { ALGEBRE_KT } from './algebre.js';
 import { STATISTIQUES_KT } from './statistiques.js';
 import { FOURIER_KT } from './fourier.js';
@@ -469,7 +470,7 @@ fun trier(l: Any?, champ: String?, decroissant: Boolean, parNombre: Boolean): Li
 
 // ─── Les nombres, les dates et les motifs ────────────────────────────────
 
-fun puissanceHumalis(base: Any?, exposant: Any?): Double = Math.pow(nombre(base), nombre(exposant))
+fun puissanceHumalis(base: Any?, exposant: Any?): Double = puissanceExacteHumalis(nombre(base), nombre(exposant))
 fun valeurAbsolueHumalis(n: Any?): Double = Math.abs(nombre(n))
 
 // Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe.
@@ -513,8 +514,8 @@ fun entierDeOctetsHumalis(l: Any?, debut: Any?, fin: Any?, fort: Any?, signe: An
 }
 fun arrondiInferieurHumalis(n: Any?): Double = Math.floor(nombre(n))
 fun arrondiSuperieurHumalis(n: Any?): Double = Math.ceil(nombre(n))
-fun sinusHumalis(n: Any?): Double = Math.sin(nombre(n))
-fun cosinusHumalis(n: Any?): Double = Math.cos(nombre(n))
+fun sinusHumalis(n: Any?): Double = sinusExactHumalis(nombre(n))
+fun cosinusHumalis(n: Any?): Double = cosinusExactHumalis(nombre(n))
 fun piHumalis(): Double = Math.PI
 
 /** L'état de chaque graine : « hasard entre 1 et 6 avec la graine 42 » donne la même suite à chaque lancement. */
@@ -602,10 +603,10 @@ fun differenceHumalis(a: Any?, b: Any?): List<Any?> = collectionLueHumalis("diff
 fun logarithmeHumalis(n: Any?): Double {
     val x = nombre(n)
     if (x <= 0) throw IllegalArgumentException("« logarithme de » se calcule sur un nombre plus grand que 0 ; #{extraitHumalis(n)} ne l'est pas.")
-    return Math.log(x)
+    return logarithmeExactHumalis(x)
 }
-fun exponentielleHumalis(n: Any?): Double = Math.exp(nombre(n))
-fun tangenteHumalis(n: Any?): Double = Math.tan(nombre(n))
+fun exponentielleHumalis(n: Any?): Double = exponentielleExacteHumalis(nombre(n))
+fun tangenteHumalis(n: Any?): Double = tangenteExactHumalis(nombre(n))
 
 private fun nombresLusHumalis(mot: String, l: Any?): List<Double> {
     val n = collectionLueHumalis(mot, l).map { nombre(it) }
@@ -1207,6 +1208,7 @@ fun depuisJson(v: Any?): Any? = when (v) {
 }
 
 fun versJson(v: Any?): String = enJsonHumalis(v)
+${MATHS_EXACTES_KT}
 ${DECIMAUX_OCTETS_KT}
 ${ALGEBRE_KT}
 ${STATISTIQUES_KT}

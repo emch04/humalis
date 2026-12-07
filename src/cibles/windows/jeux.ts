@@ -772,7 +772,7 @@ public sealed class SceneHumalis : FrameworkElement
             {
                 var angle = etat.Hasard() * Math.PI * 2;
                 var vitesse = 60 + etat.Hasard() * 120;
-                source.Particules.Add(new ParticuleJeu { X = f.X, Y = f.Y, Vx = Math.Cos(angle) * vitesse, Vy = Math.Sin(angle) * vitesse, Duree = duree, Couleur = couleur });
+                source.Particules.Add(new ParticuleJeu { X = f.X, Y = f.Y, Vx = MathsExactes.Cosinus(angle) * vitesse, Vy = MathsExactes.Sinus(angle) * vitesse, Duree = duree, Couleur = couleur });
             }
         }
         foreach (var cle in etat.OrdreSources.ToArray())

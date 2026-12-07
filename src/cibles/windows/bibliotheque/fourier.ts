@@ -24,7 +24,7 @@ export const FOURIER_CS = String.raw`
         for (var len = 2; len <= n; len <<= 1)
         {
             var ang = (signe * 2.0 * Math.PI) / len;
-            double wlenRe = Math.Cos(ang), wlenIm = Math.Sin(ang);
+            double wlenRe = MathsExactes.Cosinus(ang), wlenIm = MathsExactes.Sinus(ang);
             var demi = len >> 1;
             for (var i = 0; i < n; i += len)
             {
@@ -59,8 +59,8 @@ export const FOURIER_CS = String.raw`
         {
             var k2 = ((long)k * k) % deuxN;
             var ang = (signe * Math.PI * k2) / n;
-            cosT[k] = Math.Cos(ang);
-            sinT[k] = Math.Sin(ang);
+            cosT[k] = MathsExactes.Cosinus(ang);
+            sinT[k] = MathsExactes.Sinus(ang);
         }
         double[] aRe = new double[m], aIm = new double[m], bRe = new double[m], bIm = new double[m];
         for (var k = 0; k < n; k++)
@@ -113,7 +113,7 @@ export const FOURIER_CS = String.raw`
             var g = Math.Abs(im[i]) <= seuil ? 0.0 : im[i];
             var amp = Hypot(r, g);
             if (amp <= seuil) { r = 0.0; g = 0.0; amp = 0.0; }
-            var ph = (r == 0.0 && g == 0.0) ? 0.0 : Math.Atan2(g, r);
+            var ph = (r == 0.0 && g == 0.0) ? 0.0 : MathsExactes.ArcTangente2(g, r);
             res.Add(new Fiche
             {
                 ["amplitude"] = ArrondirStat(amp),

@@ -132,9 +132,9 @@ fun resoudreEdoHumalis(fBrut: Any?, y0Brut: Any?, t0Brut: Any?, t1Brut: Any?, pa
                 if (err <= 1.0 || h <= 1e-14) {
                     t += h
                     for (i in 0 until n) { y[i] = yNew[i]; k1[i] = k7[i] }
-                    h *= Math.min(5.0, Math.max(0.2, 0.9 * Math.pow(err + 1e-16, -0.2)))
+                    h *= Math.min(5.0, Math.max(0.2, 0.9 * puissanceExacteHumalis(err + 1e-16, -0.2)))
                 } else {
-                    h *= Math.max(0.1, 0.9 * Math.pow(err, -0.25))
+                    h *= Math.max(0.1, 0.9 * puissanceExacteHumalis(err, -0.25))
                 }
             }
         } else {
@@ -210,9 +210,9 @@ fun resoudreEdoHumalis(fBrut: Any?, y0Brut: Any?, t0Brut: Any?, t1Brut: Any?, pa
                 if (err <= 1.0 || h <= 1e-14) {
                     t += h
                     for (i in 0 until n) y[i] = Y3[i]
-                    h *= Math.min(5.0, Math.max(0.2, 0.9 * Math.pow(err + 1e-16, -1.0 / 3.0)))
+                    h *= Math.min(5.0, Math.max(0.2, 0.9 * puissanceExacteHumalis(err + 1e-16, -1.0 / 3.0)))
                 } else {
-                    h *= Math.max(0.1, 0.9 * Math.pow(err, -1.0 / 3.0))
+                    h *= Math.max(0.1, 0.9 * puissanceExacteHumalis(err, -1.0 / 3.0))
                 }
             }
         }

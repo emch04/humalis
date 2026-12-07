@@ -18,6 +18,7 @@ const RESERVES = new Set([
   'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'formaterDepuis', 'formaterNombre', 'formaterTaille', 'grouper', 'hasard', 'intervalle', 'jetons', 'joursEntre', 'maintenant', 'maximum',
   'minimum', 'minuterie', 'moyenne', 'mouvementReduit', 'nombreDe', 'ouvrirExterne', 'partager', 'planificateur', 'raisonDe',
   'relances', 'retirerPremier', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'tousLesEntiers', 'positionRefusee', 'texteNombreJsHumalis', 'jsonTexteHumalis', 'extraitHumalis', 'decouperHumalis', 'joindreHumalis', 'caracteresHumalis', 'placeHumalis', 'sansEspacesHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'enJsonHumalis', 'dictionnaireHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'somme', 't', 'telechargerCsv', 'texteDe', 'texteRiche', 'textes', 'trier', 'visibilite',
+  'sinusExactHumalis', 'cosinusExactHumalis', 'tangenteExactHumalis', 'arcSinusExactHumalis', 'arcCosinusExactHumalis', 'arcTangenteExactHumalis', 'atan2ExactHumalis', 'exponentielleExacteHumalis', 'logarithmeExactHumalis', 'puissanceExacteHumalis',
 ]);
 
 /** Les types de SwiftUI, de Foundation et de la bibliothèque d'aide : une donnée ne peut pas s'appeler ainsi. */
@@ -28,7 +29,7 @@ const TYPES_PRIS = new Set([
   'List', 'Locale', 'Map', 'Marker', 'Memoire', 'Menu', 'Messages', 'Model', 'Optional', 'Page', 'Partage', 'Path',
   'Picker', 'Rectangle', 'Result', 'Route', 'Routeur', 'Scene', 'Section', 'Serveur', 'Session', 'Set', 'Shape', 'Slider',
   'Spacer', 'Stepper', 'String', 'Table', 'Task', 'Text', 'TextField', 'Theme', 'Timer', 'Toggle', 'Transaction', 'URL',
-  'UUID', 'Unit', 'View', 'Window', 'Langues', 'Confirmation', 'Planificateur',
+  'UUID', 'Unit', 'View', 'Window', 'Langues', 'Confirmation', 'Planificateur', 'MathsExactesHumalis',
 ]);
 
 /** Le nom d'une clé JSON : celui que le serveur et le web emploient (« prix_avant » → prixAvant). */

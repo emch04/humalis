@@ -113,9 +113,9 @@ private func resoudreEdoCoeurHumalis(_ f: (Double, [Double]) throws -> [Double],
                 pasTotal += 1
                 if err <= 1.0 || h <= 1e-14 {
                     t += h; y = yNew; k1 = k7
-                    h *= min(5.0, max(0.2, 0.9 * Foundation.pow(err + 1e-16, -0.2)))
+                    h *= min(5.0, max(0.2, 0.9 * puissanceExacteHumalis(err + 1e-16, -0.2)))
                 } else {
-                    h *= max(0.1, 0.9 * Foundation.pow(err, -0.25))
+                    h *= max(0.1, 0.9 * puissanceExacteHumalis(err, -0.25))
                 }
             }
         } else {
@@ -199,9 +199,9 @@ private func resoudreEdoCoeurHumalis(_ f: (Double, [Double]) throws -> [Double],
                 let err = (errSq / Double(n)).squareRoot()
                 if err <= 1.0 || h <= 1e-14 {
                     t += h; y = Y3
-                    h *= min(5.0, max(0.2, 0.9 * Foundation.pow(err + 1e-16, -1.0 / 3.0)))
+                    h *= min(5.0, max(0.2, 0.9 * puissanceExacteHumalis(err + 1e-16, -1.0 / 3.0)))
                 } else {
-                    h *= max(0.1, 0.9 * Foundation.pow(err, -1.0 / 3.0))
+                    h *= max(0.1, 0.9 * puissanceExacteHumalis(err, -1.0 / 3.0))
                 }
             }
         }

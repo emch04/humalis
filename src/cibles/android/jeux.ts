@@ -801,7 +801,7 @@ private fun avancerScene(etat: EtatScene, liste: List<FormeJeu>) {
         repeat(n) {
             val angle = etat.hasard() * Math.PI * 2
             val vitesse = 60 + etat.hasard() * 120
-            source.particules.add(ParticuleJeu(f.x, f.y, kotlin.math.cos(angle) * vitesse, kotlin.math.sin(angle) * vitesse, duree, couleur))
+            source.particules.add(ParticuleJeu(f.x, f.y, cosinusExactHumalis(angle) * vitesse, sinusExactHumalis(angle) * vitesse, duree, couleur))
         }
     }
     val parties = etat.sources.keys.filter { it !in vues }

@@ -23,8 +23,8 @@ private fun fftRadix2Humalis(re: DoubleArray, im: DoubleArray, n: Int, inverse: 
     var len = 2
     while (len <= n) {
         val ang = (signe * 2.0 * Math.PI) / len
-        val wlenRe = Math.cos(ang)
-        val wlenIm = Math.sin(ang)
+        val wlenRe = cosinusExactHumalis(ang)
+        val wlenIm = sinusExactHumalis(ang)
         val demi = len shr 1
         var i = 0
         while (i < n) {
@@ -66,8 +66,8 @@ private fun fftComplexeHumalis(re: DoubleArray, im: DoubleArray, n: Int, inverse
     for (k in 0 until n) {
         val k2 = (k.toLong() * k.toLong()) % deuxN
         val ang = (signe * Math.PI * k2.toDouble()) / n.toDouble()
-        cosT[k] = Math.cos(ang)
-        sinT[k] = Math.sin(ang)
+        cosT[k] = cosinusExactHumalis(ang)
+        sinT[k] = sinusExactHumalis(ang)
     }
     val aRe = DoubleArray(m)
     val aIm = DoubleArray(m)
@@ -120,7 +120,7 @@ fun transformeeFourierHumalis(l: Any?): List<Map<String, Any?>> {
         var g = if (Math.abs(im[i]) <= seuil) 0.0 else im[i]
         var amp = Math.hypot(r, g)
         if (amp <= seuil) { r = 0.0; g = 0.0; amp = 0.0 }
-        val ph = if (r == 0.0 && g == 0.0) 0.0 else Math.atan2(g, r)
+        val ph = if (r == 0.0 && g == 0.0) 0.0 else atan2ExactHumalis(g, r)
         linkedMapOf<String, Any?>(
             "amplitude" to arrondirStatHumalis(amp),
             "imaginaire" to arrondirStatHumalis(g),

@@ -5,6 +5,7 @@
  * écrire un nombre ou une date à la française) sont des fonctions de la classe V.
  */
 import { DECIMAUX_OCTETS_CS } from './decimaux-octets.js';
+import { MATHS_EXACTES_CS } from './maths-exactes.js';
 import { ALGEBRE_CS } from './algebre.js';
 import { STATISTIQUES_CS } from './statistiques.js';
 import { FOURIER_CS } from './fourier.js';
@@ -607,12 +608,12 @@ ${DECIMAUX_OCTETS_CS}
 
     // ─── Les nombres, les dates et les motifs ───────────────────────────
 
-    public static double Puissance(object? b, object? e) => Math.Pow(N(b), N(e));
+    public static double Puissance(object? b, object? e) => MathsExactes.Puissance(N(b), N(e));
     public static double ValeurAbsolue(object? n) => Math.Abs(N(n));
     public static double ArrondiInferieur(object? n) => Math.Floor(N(n));
     public static double ArrondiSuperieur(object? n) => Math.Ceiling(N(n));
-    public static double Sinus(object? n) => Math.Sin(N(n));
-    public static double Cosinus(object? n) => Math.Cos(N(n));
+    public static double Sinus(object? n) => MathsExactes.Sinus(N(n));
+    public static double Cosinus(object? n) => MathsExactes.Cosinus(N(n));
     public static double Pi() => Math.PI;
 
     // ─── Le niveau 4 : les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ───
@@ -706,10 +707,10 @@ ${DECIMAUX_OCTETS_CS}
     {
         var x = N(n);
         if (x <= 0) throw new ArgumentException($"« logarithme de » se calcule sur un nombre plus grand que 0 ; {Extrait(n)} ne l'est pas.");
-        return Math.Log(x);
+        return MathsExactes.Logarithme(x);
     }
-    public static double Exponentielle(object? n) => Math.Exp(N(n));
-    public static double Tangente(object? n) => Math.Tan(N(n));
+    public static double Exponentielle(object? n) => MathsExactes.Exponentielle(N(n));
+    public static double Tangente(object? n) => MathsExactes.Tangente(N(n));
 
     static List<double> NombresLus(string mot, object? l)
     {
@@ -1762,4 +1763,4 @@ ${DECIMAUX_OCTETS_CS}
     }
 ` + ALGEBRE_CS + STATISTIQUES_CS + FOURIER_CS + EDO_CS + `
 }
-`;
+` + MATHS_EXACTES_CS;

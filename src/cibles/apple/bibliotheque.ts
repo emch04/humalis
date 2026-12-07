@@ -6,6 +6,7 @@
  */
 
 import { DECIMAUX_OCTETS_SWIFT } from './decimaux-octets.js';
+import { MATHS_EXACTES_SWIFT } from './maths-exactes.js';
 import { STATISTIQUES_SWIFT } from './statistiques.js';
 import { EDO_SWIFT } from './edo.js';
 
@@ -493,7 +494,7 @@ func trier<T>(_ liste: [T], decroissant: Bool, par cle: (T) -> Double) -> [T] {
 
 // ─── Les nombres, les dates et les motifs ────────────────────────────────
 
-func puissanceHumalis(_ base: Double, _ exposant: Double) -> Double { pow(base, exposant) }
+func puissanceHumalis(_ base: Double, _ exposant: Double) -> Double { puissanceExacteHumalis(base, exposant) }
 func valeurAbsolueHumalis(_ n: Double) -> Double { Swift.abs(n) }
 
 // Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe.
@@ -541,8 +542,8 @@ func entierDeOctetsHumalis(octets donnees: Data, _ debut: Double, _ fin: Double,
 }
 func arrondiInferieurHumalis(_ n: Double) -> Double { n.rounded(.down) }
 func arrondiSuperieurHumalis(_ n: Double) -> Double { n.rounded(.up) }
-func sinusHumalis(_ n: Double) -> Double { sin(n) }
-func cosinusHumalis(_ n: Double) -> Double { cos(n) }
+func sinusHumalis(_ n: Double) -> Double { sinusExactHumalis(n) }
+func cosinusHumalis(_ n: Double) -> Double { cosinusExactHumalis(n) }
 
 /** L'état de chaque graine : « hasard entre 1 et 6 avec la graine 42 » donne la même suite à chaque lancement. */
 @MainActor var grainesHumalis: [UInt32: UInt32] = [:]
@@ -743,10 +744,10 @@ func differenceHumalis<T: Equatable>(_ a: [T], _ b: [T]) -> [T] { ensembleDeHuma
 
 func logarithmeHumalis(_ n: Double) -> Double {
     guard n > 0 else { fatalError("« logarithme de » se calcule sur un nombre plus grand que 0 ; \(formaterNombre(n)) ne l'est pas.") }
-    return Foundation.log(n)
+    return logarithmeExactHumalis(n)
 }
-func exponentielleHumalis(_ n: Double) -> Double { Foundation.exp(n) }
-func tangenteHumalis(_ n: Double) -> Double { Foundation.tan(n) }
+func exponentielleHumalis(_ n: Double) -> Double { exponentielleExacteHumalis(n) }
+func tangenteHumalis(_ n: Double) -> Double { tangenteExactHumalis(n) }
 
 func medianeHumalis(_ liste: [Double]) -> Double {
     guard !liste.isEmpty else { fatalError("« mediane de » se calcule sur une liste qui a au moins un nombre ; celle-ci est vide.") }
@@ -1342,7 +1343,7 @@ export function variantesQuiLevent(source: string): string {
   return `\n// ─── Les mêmes outils, qui lèvent l'erreur au lieu d'arrêter l'application (« essayer », « throws ») ───\n\n${variantes.join('\n\n')}\n`;
 }
 
-export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT);
+export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + MATHS_EXACTES_SWIFT + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT);
 
 export const FORMATS_SWIFT = String.raw`// Produit par Humalis : les nombres, les dates et les montants, comme sur les autres cibles.
 import Foundation

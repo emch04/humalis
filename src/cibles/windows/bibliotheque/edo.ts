@@ -142,11 +142,11 @@ export const EDO_CS = String.raw`
                     {
                         t += h;
                         for (var i = 0; i < n; i++) { y[i] = yNew[i]; k1[i] = k7[i]; }
-                        h *= Math.Min(5.0, Math.Max(0.2, 0.9 * Math.Pow(err + 1e-16, -0.2)));
+                        h *= Math.Min(5.0, Math.Max(0.2, 0.9 * MathsExactes.Puissance(err + 1e-16, -0.2)));
                     }
                     else
                     {
-                        h *= Math.Max(0.1, 0.9 * Math.Pow(err, -0.25));
+                        h *= Math.Max(0.1, 0.9 * MathsExactes.Puissance(err, -0.25));
                     }
                 }
             }
@@ -229,11 +229,11 @@ export const EDO_CS = String.raw`
                     {
                         t += h;
                         for (var i = 0; i < n; i++) y[i] = Y3[i];
-                        h *= Math.Min(5.0, Math.Max(0.2, 0.9 * Math.Pow(err + 1e-16, -1.0 / 3.0)));
+                        h *= Math.Min(5.0, Math.Max(0.2, 0.9 * MathsExactes.Puissance(err + 1e-16, -1.0 / 3.0)));
                     }
                     else
                     {
-                        h *= Math.Max(0.1, 0.9 * Math.Pow(err, -1.0 / 3.0));
+                        h *= Math.Max(0.1, 0.9 * MathsExactes.Puissance(err, -1.0 / 3.0));
                     }
                 }
             }

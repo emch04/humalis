@@ -690,7 +690,7 @@ struct SceneHumalis: View {
                 for _ in 0..<n {
                     let angle = etat.hasard() * Double.pi * 2
                     let vitesse = 60 + etat.hasard() * 120
-                    source.particules.append(ParticuleJeu(x: f.x, y: f.y, vx: cos(angle) * vitesse, vy: sin(angle) * vitesse, duree: duree, couleur: couleur))
+                    source.particules.append(ParticuleJeu(x: f.x, y: f.y, vx: cosinusExactHumalis(angle) * vitesse, vy: sinusExactHumalis(angle) * vitesse, duree: duree, couleur: couleur))
                 }
             }
             etat.sources[cle] = source

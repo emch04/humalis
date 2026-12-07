@@ -27,12 +27,12 @@ export const STATISTIQUES_CS = String.raw`
             1.5056327351493116e-7,
         };
         if (z < 0.5)
-            return Math.Log(Math.PI / Math.Sin(Math.PI * z)) - LgammaStat(1.0 - z);
+            return MathsExactes.Logarithme(Math.PI / MathsExactes.Sinus(Math.PI * z)) - LgammaStat(1.0 - z);
         var zz = z - 1.0;
         var x = p[0];
         for (var i = 1; i < p.Length; i++) x += p[i] / (zz + i);
         var t = zz + 7.5;
-        return 0.5 * Math.Log(2.0 * Math.PI) + (zz + 0.5) * Math.Log(t) - t + Math.Log(x);
+        return 0.5 * MathsExactes.Logarithme(2.0 * Math.PI) + (zz + 0.5) * MathsExactes.Logarithme(t) - t + MathsExactes.Logarithme(x);
     }
 
     static double BetacfStat(double a, double b, double x)
@@ -71,9 +71,9 @@ export const STATISTIQUES_CS = String.raw`
     {
         if (x <= 0.0) return 0.0;
         if (x >= 1.0) return 1.0;
-        var bt = Math.Exp(
+        var bt = MathsExactes.Exponentielle(
             LgammaStat(a + b) - LgammaStat(a) - LgammaStat(b) +
-            a * Math.Log(x) + b * Math.Log(1.0 - x));
+            a * MathsExactes.Logarithme(x) + b * MathsExactes.Logarithme(1.0 - x));
         if (x < (a + 1.0) / (a + b + 2.0))
             return (bt * BetacfStat(a, b, x)) / a;
         return 1.0 - (bt * BetacfStat(b, a, 1.0 - x)) / b;

@@ -58,8 +58,8 @@ private func fftRadix2Humalis(_ re: inout [Double], _ im: inout [Double], _ n: I
     var len = 2
     while len <= n {
         let ang = (signe * 2.0 * Double.pi) / Double(len)
-        let wlenRe = Foundation.cos(ang)
-        let wlenIm = Foundation.sin(ang)
+        let wlenRe = cosinusExactHumalis(ang)
+        let wlenIm = sinusExactHumalis(ang)
         let demi = len >> 1
         var i = 0
         while i < n {
@@ -101,8 +101,8 @@ private func fftComplexeHumalis(_ re: inout [Double], _ im: inout [Double], _ n:
     for k in 0..<n {
         let k2 = (UInt64(k) * UInt64(k)) % deuxN
         let ang = (signe * Double.pi * Double(k2)) / Double(n)
-        cosT[k] = Foundation.cos(ang)
-        sinT[k] = Foundation.sin(ang)
+        cosT[k] = cosinusExactHumalis(ang)
+        sinT[k] = sinusExactHumalis(ang)
     }
     var aRe = [Double](repeating: 0, count: m)
     var aIm = [Double](repeating: 0, count: m)
@@ -157,7 +157,7 @@ func transformeeFourierHumalis(_ liste: [Double]) -> [(amplitude: Double, imagin
         var g = abs(im[i]) <= seuil ? 0.0 : im[i]
         var amp = Foundation.hypot(r, g)
         if amp <= seuil { r = 0; g = 0; amp = 0 }
-        let ph = (r == 0 && g == 0) ? 0.0 : Foundation.atan2(g, r)
+        let ph = (r == 0 && g == 0) ? 0.0 : atan2ExactHumalis(g, r)
         res.append((amplitude: arrondirStatHumalis(amp), imaginaire: arrondirStatHumalis(g), phase: arrondirStatHumalis(ph), reelle: arrondirStatHumalis(r)))
     }
     return res

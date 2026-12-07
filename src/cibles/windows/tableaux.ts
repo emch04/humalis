@@ -775,7 +775,7 @@ public static class CalculsTableau
             case "valeurAbsolue": return Math.Abs(Nombre(x));
             case "arrondiInferieur": return Math.Floor(Nombre(x));
             case "arrondiSuperieur": return Math.Ceiling(Nombre(x));
-            case "puissance": return Math.Pow(Nombre(x), Nombre(a[1]));
+            case "puissance": return MathsExactes.Puissance(Nombre(x), Nombre(a[1]));
             case "racine":
                 if (Nombre(x) < 0) throw new ErreurHumalis($"la racine d'un nombre négatif n'existe pas (ligne {ligne}).");
                 return Math.Sqrt(Nombre(x));

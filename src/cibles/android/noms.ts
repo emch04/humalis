@@ -24,6 +24,7 @@ const RESERVES = new Set([
   'formaterDateLongue', 'formaterDepuis', 'formaterEnLettres', 'formaterTaille', 'avecMajuscule', 'initialesDe', 'dateDuJour',
   'enregistrerMedia', 'scannerDocument', 'recadrerPhoto', 'maintenant', 'decalerDate', 'joursEntre', 'copier', 'partager', 'confirmer', 'ouvrirExterne', 'avecChamp', 'sansPremier', 'tousLesEntiers', 'positionRefusee', 'texteNombreJsHumalis', 'brutHumalis', 'decouperHumalis', 'joindreHumalis', 'caracteresHumalis', 'placeHumalis', 'sansEspacesHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'enJsonHumalis', 'dictionnaireHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'avecValeurHumalis', 'changerValeurSurPlace', 'elementHumalis', 'avecElement', 'changerElementSurPlace', 'ajouterSurPlace', 'copieListe', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis',
   'Messages', 'Serveur', 'Session', 'Memoire', 'Coffre', 'Partage', 'Couleurs', 'Apparence', 'Routes',
+  'MathsExactesHumalis', 'sinusExactHumalis', 'cosinusExactHumalis', 'tangenteExactHumalis', 'arcSinusExactHumalis', 'arcCosinusExactHumalis', 'arcTangenteExactHumalis', 'atan2ExactHumalis', 'exponentielleExacteHumalis', 'logarithmeExactHumalis', 'puissanceExacteHumalis',
 ]);
 
 /** Le nom d'une clé JSON : celui que le serveur et le web emploient (« prix_avant » → prixAvant). */

@@ -716,7 +716,7 @@ func fonctionLigneHumalis(_ nom: String, _ a: [ValeurHumalis], _ chiffres: Int, 
     case "valeurAbsolue": return .nombre(abs(x.enNombre))
     case "arrondiInferieur": return .nombre(x.enNombre.rounded(.down))
     case "arrondiSuperieur": return .nombre(x.enNombre.rounded(.up))
-    case "puissance": return .nombre(pow(x.enNombre, a[1].enNombre))
+    case "puissance": return .nombre(puissanceExacteHumalis(x.enNombre, a[1].enNombre))
     case "racine":
         if x.enNombre < 0 { throw ErreurHumalis.refus("la racine d'un nombre négatif n'existe pas (ligne \(ligne)).") }
         return .nombre(x.enNombre.squareRoot())
