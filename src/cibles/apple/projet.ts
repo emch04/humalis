@@ -1,7 +1,8 @@
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { emploieLaRefraction, emploieLesMatieresFines } from '../commun/rendu-r4.js';
-import { utiliseMatrices, utilisePersistance, utiliseXml } from '../../ri/actions.js';
+import { utiliseFourier, utiliseMatrices, utilisePersistance, utiliseXml } from '../../ri/actions.js';
 import { MATRICES_SWIFT } from './matrices.js';
+import { FOURIER_SWIFT } from './fourier.js';
 import { PERSISTANCE_SWIFT } from './persistance.js';
 import { XML_SWIFT } from './xml.js';
 /**
@@ -1338,6 +1339,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (pagesCode.includes('HumalisJournal.')) ecrire('Humalis/Journal.swift', JOURNAL_SWIFT);
   const avecMatrices = utiliseMatrices(application);
   if (avecMatrices) ecrire('Humalis/Matrices.swift', MATRICES_SWIFT);
+  if (utiliseFourier(application)) ecrire('Humalis/Fourier.swift', FOURIER_SWIFT);
   if (utilisePersistance(application)) ecrire('Humalis/Parties.swift', PERSISTANCE_SWIFT);
   if (utiliseXml(application)) ecrire('Humalis/XmlHumalis.swift', XML_SWIFT);
   ecrire('Humalis/Formats.swift', FORMATS_SWIFT);

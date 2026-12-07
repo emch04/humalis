@@ -1,6 +1,6 @@
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
-import { utilisePersistance, utiliseXml } from '../../ri/actions.js';
+import { utiliseMatrices, utilisePersistance, utiliseXml } from '../../ri/actions.js';
 import { PERSISTANCE_KT } from './persistance.js';
 import { XML_KT } from './xml.js';
 /**
@@ -1310,7 +1310,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   fichiers.set('build.gradle.kts', CONSTRUCTION_RACINE);
   fichiers.set('gradle.properties', PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
-  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons ? [DEPENDANCE_SALONS] : [])])] }));
+  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons ? [DEPENDANCE_SALONS] : [])])] }));
   fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, notifications: avecNotifications, micro: captures.son || captures.video || avecReunion, camera: captures.video || avecReunion, audio: avecReunion, ecranCapture: captures.son || captures.video || captures.recadrage }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;

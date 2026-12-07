@@ -869,10 +869,24 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   function tailleMatriceHumalis(m) {
     return m.length + ' × ' + m[0].length;
   }
+  const puissancesDixHumalis = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];
   /** Un résultat calculé à virgule : 12 chiffres significatifs (nettoyage décimal à 14 chiffres puis moitié en s'éloignant de zéro) ; -0 devient 0. */
   function douzeChiffresHumalis(x) {
     if (!Number.isFinite(x) || x === 0) return x === 0 ? 0 : x;
-    const t = Math.abs(x).toExponential(13);
+    const ax = Math.abs(x);
+    const exp10 = Math.floor(Math.log10(ax));
+    const k = 11 - exp10;
+    if (k >= -22 && k <= 22) {
+      const p = puissancesDixHumalis[k >= 0 ? k : -k];
+      const y = k >= 0 ? ax * p : ax / p;
+      const frac = y - Math.floor(y);
+      if (Math.abs(frac - 0.5) >= 6e-3 && y < 1e12 - 1) {
+        const arr = Math.floor(y + 0.5);
+        const rRapide = k >= 0 ? arr / p : arr * p;
+        return rRapide === 0 ? 0 : (x < 0 ? -rRapide : rRapide);
+      }
+    }
+    const t = ax.toExponential(13);
     const idxE = t.indexOf('e');
     const chiffres = (t[0] + t.slice(2, idxE)).split('');
     let exposant = Number(t.slice(idxE + 1));
@@ -934,19 +948,105 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   function matriceHumalis(valeur) {
     return matriceLueHumalis('matrice', valeur);
   }
-  /** « a fois b » : le produit de deux matrices. */
+  /** Noyau WebAssembly optionnel pour les grandes matrices (chargé à la demande, § 11.1). */
+  const matricesWasmHumalis = Object.create(null);
+  function installerMatricesWasmHumalis(instance) {
+    matricesWasmHumalis.instance = instance;
+  }
+  /** « a fois b » : le produit de deux matrices sur Float64Array plat (boucle i-k-j bloquée). */
   function produitMatricesHumalis(a, b) {
     const x = matriceLueHumalis('fois', a);
     const y = matriceLueHumalis('fois', b);
-    if (x[0].length !== y.length) throw new RangeError('« a fois b » : la première matrice a ' + x[0].length + ' colonne' + (x[0].length > 1 ? 's' : '') + ', la seconde ' + y.length + ' ligne' + (y.length > 1 ? 's' : '') + ' ; il en faut autant.');
-    const entiers = matriceEntiereHumalis(x) && matriceEntiereHumalis(y);
-    const r = matriceVideHumalis(x.length, y[0].length);
-    for (let i = 0; i < x.length; i++) {
-      for (let j = 0; j < y[0].length; j++) {
-        let somme = 0;
-        for (let k = 0; k < y.length; k++) somme += x[i][k] * y[k][j];
-        r[i][j] = arrondiResultatMatriceHumalis(somme, entiers);
+    const m = x.length;
+    const k = x[0].length;
+    if (k !== y.length) throw new RangeError('« a fois b » : la première matrice a ' + k + ' colonne' + (k > 1 ? 's' : '') + ', la seconde ' + y.length + ' ligne' + (y.length > 1 ? 's' : '') + ' ; il en faut autant.');
+    const p = y[0].length;
+    let entiers = true;
+    const fa = new Float64Array(m * k);
+    for (let i = 0; i < m; i++) {
+      const lig = x[i];
+      const off = i * k;
+      for (let t = 0; t < k; t++) {
+        const v = lig[t];
+        if (entiers && !Number.isInteger(v)) entiers = false;
+        fa[off + t] = v;
       }
+    }
+    const fb = new Float64Array(k * p);
+    for (let t = 0; t < k; t++) {
+      const lig = y[t];
+      const off = t * p;
+      for (let j = 0; j < p; j++) {
+        const v = lig[j];
+        if (entiers && !Number.isInteger(v)) entiers = false;
+        fb[off + j] = v;
+      }
+    }
+    const fc = new Float64Array(m * p);
+    const inst = matricesWasmHumalis.instance;
+    if (inst && inst.exports && typeof inst.exports.dgemm === 'function' && m * k * p >= 262144) {
+      const mem = inst.exports.memory;
+      const octets = (m * k + k * p + m * p) * 8;
+      if (mem && mem.buffer.byteLength >= octets + 1024) {
+        const base = 1024;
+        const pA = base;
+        const pB = pA + m * k * 8;
+        const pC = pB + k * p * 8;
+        new Float64Array(mem.buffer, pA, m * k).set(fa);
+        new Float64Array(mem.buffer, pB, k * p).set(fb);
+        inst.exports.dgemm(pA, pB, pC, m, k, p);
+        fc.set(new Float64Array(mem.buffer, pC, m * p));
+      } else {
+        for (let i = 0; i < m; i++) {
+          const offA = i * k;
+          const offC = i * p;
+          for (let t = 0; t < k; t++) {
+            const aik = fa[offA + t];
+            if (aik === 0) continue;
+            const offB = t * p;
+            for (let j = 0; j < p; j++) fc[offC + j] += aik * fb[offB + j];
+          }
+        }
+      }
+    } else if (m >= 64 && k >= 64 && p >= 64) {
+      const B = 64;
+      for (let ii = 0; ii < m; ii += B) {
+        const iMax = ii + B < m ? ii + B : m;
+        for (let kk = 0; kk < k; kk += B) {
+          const kMax = kk + B < k ? kk + B : k;
+          for (let jj = 0; jj < p; jj += B) {
+            const jMax = jj + B < p ? jj + B : p;
+            for (let i = ii; i < iMax; i++) {
+              const offA = i * k;
+              const offC = i * p;
+              for (let t = kk; t < kMax; t++) {
+                const aik = fa[offA + t];
+                if (aik === 0) continue;
+                const offB = t * p;
+                for (let j = jj; j < jMax; j++) fc[offC + j] += aik * fb[offB + j];
+              }
+            }
+          }
+        }
+      }
+    } else {
+      for (let i = 0; i < m; i++) {
+        const offA = i * k;
+        const offC = i * p;
+        for (let t = 0; t < k; t++) {
+          const aik = fa[offA + t];
+          if (aik === 0) continue;
+          const offB = t * p;
+          for (let j = 0; j < p; j++) fc[offC + j] += aik * fb[offB + j];
+        }
+      }
+    }
+    const r = new Array(m);
+    for (let i = 0; i < m; i++) {
+      const lig = new Array(p);
+      const offC = i * p;
+      for (let j = 0; j < p; j++) lig[j] = arrondiResultatMatriceHumalis(fc[offC + j], entiers);
+      r[i] = lig;
     }
     return r;
   }
@@ -986,57 +1086,149 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
     if (x.length !== x[0].length) throw new RangeError('« ' + mot + ' » se calcule sur une matrice carrée ; celle-ci a ' + x.length + ' ligne' + (x.length > 1 ? 's' : '') + ' et ' + x[0].length + ' colonne' + (x[0].length > 1 ? 's' : '') + '.');
     return x;
   }
-  /** « determinant de a » : par la méthode de Bareiss, exacte quand les nombres sont entiers. */
+  /** « determinant de a » : Bareiss sur petits entiers (<= 12), LU avec pivotage partiel sur Float64Array plat sinon. */
   function determinantHumalis(a) {
     const m = matriceCarreeHumalis('determinant de', a);
     const entiers = matriceEntiereHumalis(m);
     const n = m.length;
+    if (entiers && n <= 12) {
+      let signe = 1;
+      let precedent = 1;
+      for (let k = 0; k < n - 1; k++) {
+        if (m[k][k] === 0) {
+          let r = k + 1;
+          while (r < n && m[r][k] === 0) r++;
+          if (r === n) return 0;
+          const echange = m[k];
+          m[k] = m[r];
+          m[r] = echange;
+          signe = -signe;
+        }
+        for (let i = k + 1; i < n; i++) {
+          for (let j = k + 1; j < n; j++) m[i][j] = (m[i][j] * m[k][k] - m[i][k] * m[k][j]) / precedent;
+        }
+        precedent = m[k][k];
+      }
+      return arrondiResultatMatriceHumalis(signe * m[n - 1][n - 1], true);
+    }
+    const lu = new Float64Array(n * n);
+    for (let i = 0; i < n; i++) {
+      const lig = m[i];
+      const off = i * n;
+      for (let j = 0; j < n; j++) lu[off + j] = lig[j];
+    }
     let signe = 1;
-    let precedent = 1;
-    for (let k = 0; k < n - 1; k++) {
-      if (m[k][k] === 0) {
-        let r = k + 1;
-        while (r < n && m[r][k] === 0) r++;
-        if (r === n) return 0;
-        const echange = m[k];
-        m[k] = m[r];
-        m[r] = echange;
+    for (let k = 0; k < n; k++) {
+      let piv = k;
+      let maxV = Math.abs(lu[k * n + k]);
+      for (let i = k + 1; i < n; i++) {
+        const av = Math.abs(lu[i * n + k]);
+        if (av > maxV) { maxV = av; piv = i; }
+      }
+      if (maxV === 0) return 0;
+      if (piv !== k) {
+        const offK = k * n;
+        const offP = piv * n;
+        for (let j = k; j < n; j++) {
+          const tmp = lu[offK + j]; lu[offK + j] = lu[offP + j]; lu[offP + j] = tmp;
+        }
         signe = -signe;
       }
+      const offK = k * n;
+      const diag = lu[offK + k];
       for (let i = k + 1; i < n; i++) {
-        for (let j = k + 1; j < n; j++) m[i][j] = (m[i][j] * m[k][k] - m[i][k] * m[k][j]) / precedent;
+        const offI = i * n;
+        const fac = lu[offI + k] / diag;
+        if (fac === 0) continue;
+        for (let j = k + 1; j < n; j++) lu[offI + j] -= fac * lu[offK + j];
       }
-      precedent = m[k][k];
     }
-    const d = signe * m[n - 1][n - 1];
-    return arrondiResultatMatriceHumalis(d, entiers);
+    let det = signe;
+    for (let i = 0; i < n; i++) det *= lu[i * n + i];
+    return arrondiResultatMatriceHumalis(det, entiers);
   }
-  /** « matrice inverse de a » : par l'élimination de Gauss-Jordan ; une erreur si la matrice n'a pas d'inverse. */
+  /** « matrice inverse de a » : factorisation LU avec pivotage partiel sur Float64Array plat. */
   function inverseMatriceHumalis(a) {
     const x = matriceCarreeHumalis('matrice inverse de', a);
     const n = x.length;
-    if (determinantHumalis(x) === 0) throw new RangeError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
-    const m = matriceVideHumalis(n, 2 * n);
+    const lu = new Float64Array(n * n);
+    const echelleLigne = new Float64Array(n);
+    let normeA = 0;
     for (let i = 0; i < n; i++) {
-      for (let j = 0; j < n; j++) m[i][j] = x[i][j];
-      m[i][n + i] = 1;
+      const lig = x[i];
+      const off = i * n;
+      let maxLig = 0;
+      for (let j = 0; j < n; j++) {
+        const v = lig[j];
+        lu[off + j] = v;
+        const av = Math.abs(v);
+        if (av > maxLig) maxLig = av;
+      }
+      echelleLigne[i] = maxLig;
+      if (maxLig > normeA) normeA = maxLig;
     }
+    if (normeA === 0) throw new RangeError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+    const piv = new Int32Array(n);
+    for (let i = 0; i < n; i++) piv[i] = i;
     for (let k = 0; k < n; k++) {
-      let pivot = k;
-      for (let i = k + 1; i < n; i++) if (Math.abs(m[i][k]) > Math.abs(m[pivot][k])) pivot = i;
-      const echange = m[k];
-      m[k] = m[pivot];
-      m[pivot] = echange;
-      const p = m[k][k];
-      for (let j = 0; j < 2 * n; j++) m[k][j] /= p;
-      for (let i = 0; i < n; i++) {
-        if (i === k || m[i][k] === 0) continue;
-        const f = m[i][k];
-        for (let j = 0; j < 2 * n; j++) m[i][j] -= f * m[k][j];
+      let maxR = k;
+      let maxV = Math.abs(lu[k * n + k]);
+      for (let i = k + 1; i < n; i++) {
+        const av = Math.abs(lu[i * n + k]);
+        if (av > maxV) { maxV = av; maxR = i; }
+      }
+      if (maxV === 0 || !Number.isFinite(maxV) || maxV <= echelleLigne[maxR] * 1e-15) {
+        throw new RangeError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+      }
+      if (maxR !== k) {
+        const tp = piv[k]; piv[k] = piv[maxR]; piv[maxR] = tp;
+        const te = echelleLigne[k]; echelleLigne[k] = echelleLigne[maxR]; echelleLigne[maxR] = te;
+        const offK = k * n;
+        const offP = maxR * n;
+        for (let j = 0; j < n; j++) {
+          const tmp = lu[offK + j]; lu[offK + j] = lu[offP + j]; lu[offP + j] = tmp;
+        }
+      }
+      const offK = k * n;
+      const diag = lu[offK + k];
+      for (let i = k + 1; i < n; i++) {
+        const offI = i * n;
+        const fac = lu[offI + k] / diag;
+        lu[offI + k] = fac;
+        if (fac === 0) continue;
+        for (let j = k + 1; j < n; j++) lu[offI + j] -= fac * lu[offK + j];
       }
     }
-    const r = matriceVideHumalis(n, n);
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) r[i][j] = m[i][n + j];
+    const inv = new Float64Array(n * n);
+    for (let i = 0; i < n; i++) inv[i * n + piv[i]] = 1;
+    for (let i = 1; i < n; i++) {
+      const offI = i * n;
+      for (let k = 0; k < i; k++) {
+        const lik = lu[offI + k];
+        if (lik === 0) continue;
+        const offK = k * n;
+        for (let j = 0; j < n; j++) inv[offI + j] -= lik * inv[offK + j];
+      }
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      const offI = i * n;
+      const diag = lu[offI + i];
+      for (let k = i + 1; k < n; k++) {
+        const uik = lu[offI + k];
+        if (uik === 0) continue;
+        const offK = k * n;
+        for (let j = 0; j < n; j++) inv[offI + j] -= uik * inv[offK + j];
+      }
+      const invDiag = 1 / diag;
+      for (let j = 0; j < n; j++) inv[offI + j] *= invDiag;
+    }
+    const r = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const lig = new Array(n);
+      const offI = i * n;
+      for (let j = 0; j < n; j++) lig[j] = inv[offI + j];
+      r[i] = lig;
+    }
     return arrondiMatriceHumalis(r);
   }
   /** « identite de 3 » : des 1 sur la diagonale, des 0 ailleurs. */

@@ -297,7 +297,7 @@ describe('Z2.5 — parité exacte sur toutes les cibles', () => {
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-z25-swift-'));
     try {
       for (const [chemin, contenu] of fichiers) {
-        if (/\/Humalis\/(Valeurs|Formats)\.swift$/.test(chemin)) writeFileSync(join(dossier, chemin.split('/').pop()!), contenu);
+        if (/\/Humalis\/(Valeurs|Formats|Fourier)\.swift$/.test(chemin)) writeFileSync(join(dossier, chemin.split('/').pop()!), contenu);
       }
       const mainSwift = `import Foundation
 func j(_ d: Double) -> String { d == d.rounded() && abs(d) < 1e15 ? String(Int64(d)) : String(d) }
@@ -331,7 +331,7 @@ err("ERR_SP_VIDE") { _ = try spectreHumalisEssai([]) }
 err("ERR_IFFT_VIDE") { _ = try transformeeInverseFourierHumalisEssai([]) }
 `;
       writeFileSync(join(dossier, 'main.swift'), mainSwift);
-      const sw = spawnSync('swiftc', ['-swift-version', '6', '-O', '-framework', 'Accelerate', 'Valeurs.swift', 'Formats.swift', 'main.swift', '-o', 'essai'], { cwd: dossier, encoding: 'utf8', timeout: 120_000 });
+      const sw = spawnSync('swiftc', ['-swift-version', '6', '-O', '-framework', 'Accelerate', 'Valeurs.swift', 'Formats.swift', 'Fourier.swift', 'main.swift', '-o', 'essai'], { cwd: dossier, encoding: 'utf8', timeout: 120_000 });
       expect(sw.stderr).toBe('');
       expect(sw.status).toBe(0);
       const exec = spawnSync(join(dossier, 'essai'), [], { cwd: dossier, encoding: 'utf8', timeout: 60_000 });

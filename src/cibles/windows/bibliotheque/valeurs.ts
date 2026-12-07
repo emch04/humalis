@@ -819,19 +819,163 @@ ${DECIMAUX_OCTETS_CS}
     }
     /// <summary>« matrice [[1, 2], [3, 4]] ».</summary>
     public static Liste Matrice(object? v) => EnMatrice(MatriceLue("matrice", v));
-    /// <summary>« a fois b » : le produit de deux matrices.</summary>
+    /// <summary>Passerelle légère vers Math.NET Numerics (licence MIT) si l'assembly est présent.</summary>
+    static class MathNetMatrices
+    {
+        static readonly bool Pret;
+        static readonly System.Reflection.MethodInfo? OfRowMajor;
+        static readonly System.Reflection.MethodInfo? Mult;
+        static readonly System.Reflection.MethodInfo? Det;
+        static readonly System.Reflection.MethodInfo? Inv;
+        static readonly System.Reflection.MethodInfo? ToRowMajor;
+
+        static MathNetMatrices()
+        {
+            try
+            {
+                var dm = Type.GetType("MathNet.Numerics.LinearAlgebra.Double.DenseMatrix, MathNet.Numerics");
+                if (dm == null) return;
+                OfRowMajor = dm.GetMethod("OfRowMajor", new[] { typeof(int), typeof(int), typeof(IEnumerable<double>) });
+                var matBase = dm.BaseType;
+                Mult = matBase?.GetMethod("Multiply", new[] { matBase });
+                Det = matBase?.GetMethod("Determinant", Type.EmptyTypes);
+                Inv = matBase?.GetMethod("Inverse", Type.EmptyTypes);
+                ToRowMajor = matBase?.GetMethod("ToRowMajorArray", Type.EmptyTypes);
+                Pret = OfRowMajor != null && Mult != null && Det != null && Inv != null && ToRowMajor != null;
+            }
+            catch { Pret = false; }
+        }
+
+        public static double[]? Produit(double[] fa, double[] fb, int m, int k, int p)
+        {
+            if (!Pret) return null;
+            try
+            {
+                var ma = OfRowMajor!.Invoke(null, new object[] { m, k, fa });
+                var mb = OfRowMajor!.Invoke(null, new object[] { k, p, fb });
+                var mc = Mult!.Invoke(ma, new[] { mb });
+                return (double[]?)ToRowMajor!.Invoke(mc, null);
+            }
+            catch { return null; }
+        }
+
+        public static double? Determinant(double[] fa, int n)
+        {
+            if (!Pret) return null;
+            try
+            {
+                var ma = OfRowMajor!.Invoke(null, new object[] { n, n, fa });
+                return (double)Det!.Invoke(ma, null)!;
+            }
+            catch { return null; }
+        }
+
+        public static double[]? Inverse(double[] fa, int n)
+        {
+            if (!Pret) return null;
+            try
+            {
+                var ma = OfRowMajor!.Invoke(null, new object[] { n, n, fa });
+                var mi = Inv!.Invoke(ma, null);
+                var arr = (double[]?)ToRowMajor!.Invoke(mi, null);
+                if (arr == null) return null;
+                foreach (var v in arr) if (!double.IsFinite(v)) return null;
+                return arr;
+            }
+            catch { return null; }
+        }
+    }
+
+    /// <summary>« a fois b » : Math.NET Numerics si présent, sinon double[] plat bloqué i-k-j.</summary>
     public static Liste ProduitMatrices(object? a, object? b)
     {
         var x = MatriceLue("fois", a);
         var y = MatriceLue("fois", b);
-        if (x[0].Length != y.Length)
+        int m = x.Length, k = x[0].Length;
+        if (k != y.Length)
         {
-            var colonnes = Pluriel(x[0].Length, "colonne");
+            var colonnes = Pluriel(k, "colonne");
             var lignes = Pluriel(y.Length, "ligne");
             throw new ArgumentException($"« a fois b » : la première matrice a {colonnes}, la seconde {lignes} ; il en faut autant.");
         }
-        var entiers = MatriceEntiere(x) && MatriceEntiere(y);
-        return EnMatrice(x.Select(ligne => Enumerable.Range(0, y[0].Length).Select(j => ArrondiResultatMatrice(Enumerable.Range(0, y.Length).Sum(k => ligne[k] * y[k][j]), entiers)).ToArray()).ToArray());
+        var p = y[0].Length;
+        var entiers = true;
+        var fa = new double[m * k];
+        for (var i = 0; i < m; i++)
+        {
+            var lig = x[i]; var off = i * k;
+            for (var t = 0; t < k; t++)
+            {
+                var v = lig[t];
+                if (entiers && (!double.IsFinite(v) || v != Math.Truncate(v))) entiers = false;
+                fa[off + t] = v;
+            }
+        }
+        var fb = new double[k * p];
+        for (var t = 0; t < k; t++)
+        {
+            var lig = y[t]; var off = t * p;
+            for (var j = 0; j < p; j++)
+            {
+                var v = lig[j];
+                if (entiers && (!double.IsFinite(v) || v != Math.Truncate(v))) entiers = false;
+                fb[off + j] = v;
+            }
+        }
+        var fc = MathNetMatrices.Produit(fa, fb, m, k, p);
+        if (fc == null)
+        {
+            fc = new double[m * p];
+            if (m >= 64 && k >= 64 && p >= 64)
+            {
+                const int B = 64;
+                for (var ii = 0; ii < m; ii += B)
+                {
+                    var iMax = Math.Min(ii + B, m);
+                    for (var kk = 0; kk < k; kk += B)
+                    {
+                        var kMax = Math.Min(kk + B, k);
+                        for (var jj = 0; jj < p; jj += B)
+                        {
+                            var jMax = Math.Min(jj + B, p);
+                            for (var i = ii; i < iMax; i++)
+                            {
+                                int offA = i * k, offC = i * p;
+                                for (var t = kk; t < kMax; t++)
+                                {
+                                    var aik = fa[offA + t];
+                                    if (aik == 0.0) continue;
+                                    var offB = t * p;
+                                    for (var j = jj; j < jMax; j++) fc[offC + j] += aik * fb[offB + j];
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else
+            {
+                for (var i = 0; i < m; i++)
+                {
+                    int offA = i * k, offC = i * p;
+                    for (var t = 0; t < k; t++)
+                    {
+                        var aik = fa[offA + t];
+                        if (aik == 0.0) continue;
+                        var offB = t * p;
+                        for (var j = 0; j < p; j++) fc[offC + j] += aik * fb[offB + j];
+                    }
+                }
+            }
+        }
+        var r = new double[m][];
+        for (var i = 0; i < m; i++)
+        {
+            var lig = new double[p]; var off = i * p;
+            for (var j = 0; j < p; j++) lig[j] = ArrondiResultatMatrice(fc[off + j], entiers);
+            r[i] = lig;
+        }
+        return EnMatrice(r);
     }
     static Liste AjoutMatrices(string mot, object? a, object? b, double signe)
     {
@@ -872,54 +1016,137 @@ ${DECIMAUX_OCTETS_CS}
         }
         return x;
     }
-    /// <summary>Le déterminant, par la méthode de Bareiss : exact quand les nombres sont entiers.</summary>
+    /// <summary>Le déterminant : Bareiss sur petits entiers (<= 12), Math.NET ou LU sur double[] plat sinon.</summary>
     static double DeterminantDe(double[][] carree)
     {
         var entiers = MatriceEntiere(carree);
-        var m = carree.Select(l => (double[])l.Clone()).ToArray();
-        var n = m.Length;
-        double signe = 1, precedent = 1;
-        for (var k = 0; k < n - 1; k++)
+        var n = carree.Length;
+        if (entiers && n <= 12)
         {
-            if (m[k][k] == 0)
+            var m = carree.Select(l => (double[])l.Clone()).ToArray();
+            double signe = 1, precedent = 1;
+            for (var k = 0; k < n - 1; k++)
             {
-                var r = k + 1;
-                while (r < n && m[r][k] == 0) r++;
-                if (r == n) return 0;
-                (m[k], m[r]) = (m[r], m[k]);
-                signe = -signe;
+                if (m[k][k] == 0)
+                {
+                    var r = k + 1;
+                    while (r < n && m[r][k] == 0) r++;
+                    if (r == n) return 0;
+                    (m[k], m[r]) = (m[r], m[k]);
+                    signe = -signe;
+                }
+                for (var i = k + 1; i < n; i++)
+                    for (var j = k + 1; j < n; j++) m[i][j] = (m[i][j] * m[k][k] - m[i][k] * m[k][j]) / precedent;
+                precedent = m[k][k];
             }
-            for (var i = k + 1; i < n; i++)
-                for (var j = k + 1; j < n; j++) m[i][j] = (m[i][j] * m[k][k] - m[i][k] * m[k][j]) / precedent;
-            precedent = m[k][k];
+            return ArrondiResultatMatrice(signe * m[n - 1][n - 1], true);
         }
-        var d = signe * m[n - 1][n - 1];
-        return ArrondiResultatMatrice(d, entiers);
+        var lu = new double[n * n];
+        for (var i = 0; i < n; i++) { var lig = carree[i]; var off = i * n; for (var j = 0; j < n; j++) lu[off + j] = lig[j]; }
+        var detMn = MathNetMatrices.Determinant(lu, n);
+        if (detMn.HasValue) return ArrondiResultatMatrice(detMn.Value, entiers);
+        var signeLu = 1.0;
+        for (var k = 0; k < n; k++)
+        {
+            var piv = k; var maxV = Math.Abs(lu[k * n + k]);
+            for (var i = k + 1; i < n; i++) { var av = Math.Abs(lu[i * n + k]); if (av > maxV) { maxV = av; piv = i; } }
+            if (maxV == 0.0) return 0.0;
+            if (piv != k)
+            {
+                int offK = k * n, offP = piv * n;
+                for (var j = k; j < n; j++) (lu[offK + j], lu[offP + j]) = (lu[offP + j], lu[offK + j]);
+                signeLu = -signeLu;
+            }
+            int offK2 = k * n; var diag = lu[offK2 + k];
+            for (var i = k + 1; i < n; i++)
+            {
+                var offI = i * n; var fac = lu[offI + k] / diag;
+                if (fac == 0.0) continue;
+                for (var j = k + 1; j < n; j++) lu[offI + j] -= fac * lu[offK2 + j];
+            }
+        }
+        var det = signeLu;
+        for (var i = 0; i < n; i++) det *= lu[i * n + i];
+        return ArrondiResultatMatrice(det, entiers);
     }
     /// <summary>« determinant de a ».</summary>
     public static double Determinant(object? a) => DeterminantDe(MatriceCarree("determinant de", a));
-    /// <summary>« matrice inverse de a » : par l'élimination de Gauss-Jordan ; une erreur si la matrice n'a pas d'inverse.</summary>
+    /// <summary>« matrice inverse de a » : Math.NET ou factorisation LU avec pivotage partiel sur double[] plat.</summary>
     public static Liste InverseMatrice(object? a)
     {
         var x = MatriceCarree("matrice inverse de", a);
         var n = x.Length;
-        if (DeterminantDe(x) == 0) throw new ArgumentException("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
-        var m = x.Select((l, i) => l.Concat(Enumerable.Range(0, n).Select(j => i == j ? 1.0 : 0.0)).ToArray()).ToArray();
+        var lu = new double[n * n];
+        var echelleLigne = new double[n];
+        var normeA = 0.0;
+        for (var i = 0; i < n; i++)
+        {
+            var lig = x[i]; var off = i * n; var maxLig = 0.0;
+            for (var j = 0; j < n; j++) { var v = lig[j]; lu[off + j] = v; var av = Math.Abs(v); if (av > maxLig) maxLig = av; }
+            echelleLigne[i] = maxLig;
+            if (maxLig > normeA) normeA = maxLig;
+        }
+        if (normeA == 0.0) throw new ArgumentException("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+        var invMn = MathNetMatrices.Inverse(lu, n);
+        if (invMn != null)
+        {
+            var resMn = new double[n][];
+            for (var i = 0; i < n; i++) { var lig = new double[n]; Array.Copy(invMn, i * n, lig, 0, n); resMn[i] = lig; }
+            return EnMatrice(ArrondiMatrice(resMn));
+        }
+        var piv = new int[n];
+        for (var i = 0; i < n; i++) piv[i] = i;
         for (var k = 0; k < n; k++)
         {
-            var pivot = k;
-            for (var i = k + 1; i < n; i++) if (Math.Abs(m[i][k]) > Math.Abs(m[pivot][k])) pivot = i;
-            (m[k], m[pivot]) = (m[pivot], m[k]);
-            var p = m[k][k];
-            for (var j = 0; j < 2 * n; j++) m[k][j] /= p;
-            for (var i = 0; i < n; i++)
+            var maxR = k; var maxV = Math.Abs(lu[k * n + k]);
+            for (var i = k + 1; i < n; i++) { var av = Math.Abs(lu[i * n + k]); if (av > maxV) { maxV = av; maxR = i; } }
+            if (maxV == 0.0 || !double.IsFinite(maxV) || maxV <= echelleLigne[maxR] * 1e-15)
+                throw new ArgumentException("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+            if (maxR != k)
             {
-                if (i == k || m[i][k] == 0) continue;
-                var f = m[i][k];
-                for (var j = 0; j < 2 * n; j++) m[i][j] -= f * m[k][j];
+                (piv[k], piv[maxR]) = (piv[maxR], piv[k]);
+                (echelleLigne[k], echelleLigne[maxR]) = (echelleLigne[maxR], echelleLigne[k]);
+                int offK = k * n, offP = maxR * n;
+                for (var j = 0; j < n; j++) (lu[offK + j], lu[offP + j]) = (lu[offP + j], lu[offK + j]);
+            }
+            int offK2 = k * n; var diag = lu[offK2 + k];
+            for (var i = k + 1; i < n; i++)
+            {
+                var offI = i * n; var fac = lu[offI + k] / diag;
+                lu[offI + k] = fac;
+                if (fac == 0.0) continue;
+                for (var j = k + 1; j < n; j++) lu[offI + j] -= fac * lu[offK2 + j];
             }
         }
-        return EnMatrice(ArrondiMatrice(m.Select(l => l.Skip(n).ToArray()).ToArray()));
+        var inv = new double[n * n];
+        for (var i = 0; i < n; i++) inv[i * n + piv[i]] = 1.0;
+        for (var i = 1; i < n; i++)
+        {
+            var offI = i * n;
+            for (var k = 0; k < i; k++)
+            {
+                var lik = lu[offI + k];
+                if (lik == 0.0) continue;
+                var offK = k * n;
+                for (var j = 0; j < n; j++) inv[offI + j] -= lik * inv[offK + j];
+            }
+        }
+        for (var i = n - 1; i >= 0; i--)
+        {
+            var offI = i * n; var diag = lu[offI + i];
+            for (var k = i + 1; k < n; k++)
+            {
+                var uik = lu[offI + k];
+                if (uik == 0.0) continue;
+                var offK = k * n;
+                for (var j = 0; j < n; j++) inv[offI + j] -= uik * inv[offK + j];
+            }
+            var invDiag = 1.0 / diag;
+            for (var j = 0; j < n; j++) inv[offI + j] *= invDiag;
+        }
+        var r = new double[n][];
+        for (var i = 0; i < n; i++) { var lig = new double[n]; Array.Copy(inv, i * n, lig, 0, n); r[i] = lig; }
+        return EnMatrice(ArrondiMatrice(r));
     }
     /// <summary>« identite de 3 » : des 1 sur la diagonale, des 0 ailleurs.</summary>
     public static Liste Identite(object? taille)

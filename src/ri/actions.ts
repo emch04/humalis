@@ -164,6 +164,14 @@ const OPERATIONS_MATRICES = new Set([
   'decompositionLu', 'decompositionQr', 'decompositionCholesky', 'decompositionSvd',
 ]);
 
+/** Les opérations de transformée de Fourier (Z2.5, accélérées par vDSP sur Apple). */
+export function utiliseFourier(objet: unknown): boolean {
+  if (!objet || typeof objet !== 'object') return false;
+  const noeud = objet as Record<string, unknown>;
+  return (noeud.type === 'generaliste' && (noeud.operation === 'transformeeFourier' || noeud.operation === 'spectre' || noeud.operation === 'transformeeInverseFourier')) ||
+    Object.values(noeud).some(utiliseFourier);
+}
+
 /** Les opérations de matrices et de produit scalaire (accélérées par BLAS/LAPACK en C et Accelerate sur Apple). */
 export function utiliseMatrices(objet: unknown): boolean {
   if (!objet || typeof objet !== 'object') return false;

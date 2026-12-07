@@ -7,15 +7,11 @@
 
 import { DECIMAUX_OCTETS_SWIFT } from './decimaux-octets.js';
 import { STATISTIQUES_SWIFT } from './statistiques.js';
-import { FOURIER_SWIFT } from './fourier.js';
 import { EDO_SWIFT } from './edo.js';
 
 const VALEURS_SWIFT_BASE = String.raw`// Produit par Humalis : les valeurs dont le type n'est connu qu'à l'exécution.
 import Foundation
 import CryptoKit
-#if canImport(Accelerate)
-import Accelerate
-#endif
 
 /** Ce qui s'écrit dans un texte : « {x} ». */
 protocol AffichableHumalis {
@@ -1286,7 +1282,7 @@ export function variantesQuiLevent(source: string): string {
   return `\n// ─── Les mêmes outils, qui lèvent l'erreur au lieu d'arrêter l'application (« essayer », « throws ») ───\n\n${variantes.join('\n\n')}\n`;
 }
 
-export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + FOURIER_SWIFT + EDO_SWIFT + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + FOURIER_SWIFT + EDO_SWIFT);
+export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT);
 
 export const FORMATS_SWIFT = String.raw`// Produit par Humalis : les nombres, les dates et les montants, comme sur les autres cibles.
 import Foundation

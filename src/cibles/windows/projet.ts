@@ -1,6 +1,6 @@
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { FICHIER_ICONE_WINDOWS } from './icone.js';
-import { utilisePersistance, utiliseXml } from '../../ri/actions.js';
+import { utiliseMatrices, utilisePersistance, utiliseXml } from '../../ri/actions.js';
 import { PAQUET_RUNTIME_SON_WINDOWS, PAQUET_SON_WINDOWS, son3dCs } from './son3d.js';
 import { emploieLeSon3d, lisezmoiSon3d, VERSION_MINIAUDIO } from '../commun/son-natif.js';
 import { JOURNAL_CS } from '../commun/journal.js';
@@ -367,6 +367,7 @@ const CONSTRUCTION_TEXTURES = `  <!-- Le transcodeur KTX2 accompagne l'exécutab
 
 function csproj(nom: string, application: Application, aDesRessources: boolean, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, reunion = false, avecKtx2 = false, icone = false): string {
   const physique = emploieLaPhysique(application);
+  const matrices = utiliseMatrices(application);
   const troisD = JSON.stringify(application.ecrans).includes('"troisD":true');
   const son3d = troisD && emploieLeSon3d(application);
   return `<Project Sdk="Microsoft.NET.Sdk">
@@ -421,6 +422,10 @@ ${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Versio
 ` : ''}${donnees?.sqlite ? `  <!-- « donnee locale » : une base SQLite sur l'appareil. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="${VERSION_SQLITE}" />
+  </ItemGroup>
+` : ''}${matrices ? `  <!-- Le calcul matriciel (Z2.2) : Math.NET Numerics (licence MIT), ajouté uniquement si le programme utilise des matrices. -->
+  <ItemGroup>
+    <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
   </ItemGroup>
 ` : ''}${avecKtx2 ? CONSTRUCTION_TEXTURES : ''}</Project>
 `;

@@ -26,6 +26,8 @@ export const VERSIONS = {
   navigateur: '1.9.0',
   travail: '2.10.5',
   firebase: '24.1.2',
+  /** Le calcul matriciel (Z2.2) : EJML (licence Apache 2.0), ajouté uniquement si le programme utilise des matrices. */
+  ejml: '0.43.1',
   sdkMinimum: 26,
   sdkCible: 36,
 } as const;
@@ -71,7 +73,7 @@ zipStoreBase=GRADLE_USER_HOME
 zipStorePath=wrapper/dists
 `;
 
-export function constructionApp(identifiant: string, nomAffiche: string, avec: { physique?: boolean; ktx2?: boolean; son?: boolean; appareil?: boolean; scanner?: boolean; qr?: boolean; lecteurs?: boolean; cartes?: boolean; google?: boolean; apple?: boolean; travail?: boolean; notifications?: boolean; paquets?: { nom: string; version: string }[]; formes?: string[]; version?: string; numero?: number } = {}): string {
+export function constructionApp(identifiant: string, nomAffiche: string, avec: { physique?: boolean; ktx2?: boolean; son?: boolean; matrices?: boolean; appareil?: boolean; scanner?: boolean; qr?: boolean; lecteurs?: boolean; cartes?: boolean; google?: boolean; apple?: boolean; travail?: boolean; notifications?: boolean; paquets?: { nom: string; version: string }[]; formes?: string[]; version?: string; numero?: number } = {}): string {
   const travail = `implementation("androidx.work:work-runtime-ktx:${VERSIONS.travail}")`;
   const formes = (avec.formes ?? []).filter((d) => !(avec.travail && d.startsWith('implementation("androidx.work:')));
   const natifCpp = Boolean(avec.physique || avec.ktx2 || avec.son);
@@ -152,6 +154,8 @@ ${avec.appareil ? `    implementation("androidx.biometric:biometric:${VERSIONS.b
 ` : ''}${avec.apple ? `    implementation("androidx.browser:browser:${VERSIONS.navigateur}")
 ` : ''}${avec.travail ? `    ${travail}
 ` : ''}${avec.notifications ? `    implementation("com.google.firebase:firebase-messaging:${VERSIONS.firebase}")
+` : ''}${avec.matrices ? `    // Calcul matriciel : EJML (licence Apache 2.0), ajouté uniquement si le programme utilise des matrices.
+    implementation("org.ejml:ejml-ddense:${VERSIONS.ejml}")
 ` : ''}${formes.length ? `    // Les formes de l'application (widget, recherche, voiture…).\n${formes.map((d) => `    ${d}\n`).join('')}` : ''}${(avec.paquets ?? []).map((p) => `    // « paquet android » : pour les vues et les styles écrits à la main.\n    implementation(${JSON.stringify(`${p.nom}:${p.version}`)})\n`).join('')}    debugImplementation("androidx.compose.ui:ui-tooling")
 }
 ${STRATE_HUMALIS}`;

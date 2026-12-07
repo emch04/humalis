@@ -716,13 +716,128 @@ private fun arrondiMatriceHumalis(m: List<List<Double>>): List<List<Double>> {
 }
 /** « matrice [[1, 2], [3, 4]] ». */
 fun matriceHumalis(v: Any?): List<List<Double>> = matriceLueHumalis("matrice", v)
-/** « a fois b » : le produit de deux matrices. */
+/** Passerelle légère vers EJML (Apache 2.0) si la dépendance est présente sur le classpath Android. */
+private object EjmlHumalis {
+    private val pret: Boolean
+    private var ctor: java.lang.reflect.Constructor<*>? = null
+    private var champData: java.lang.reflect.Field? = null
+    private var mMult: java.lang.reflect.Method? = null
+    private var mDet: java.lang.reflect.Method? = null
+    private var mInvert: java.lang.reflect.Method? = null
+
+    init {
+        var ok = false
+        try {
+            val dmat = Class.forName("org.ejml.data.DMatrixRMaj")
+            val d1 = Class.forName("org.ejml.data.DMatrix1Row")
+            val ops = Class.forName("org.ejml.dense.row.CommonOps_DDRM")
+            ctor = dmat.getConstructor(Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, DoubleArray::class.java)
+            champData = dmat.getField("data")
+            mMult = ops.getMethod("mult", d1, d1, d1)
+            mDet = ops.getMethod("det", dmat)
+            mInvert = ops.getMethod("invert", dmat, dmat)
+            ok = true
+        } catch (_: Throwable) {
+            ok = false
+        }
+        pret = ok
+    }
+
+    fun mult(fa: DoubleArray, fb: DoubleArray, m: Int, k: Int, p: Int): DoubleArray? {
+        if (!pret) return null
+        return try {
+            val ma = ctor!!.newInstance(m, k, true, fa)
+            val mb = ctor!!.newInstance(k, p, true, fb)
+            val mc = ctor!!.newInstance(m, p, true, DoubleArray(m * p))
+            mMult!!.invoke(null, ma, mb, mc)
+            champData!!.get(mc) as DoubleArray
+        } catch (_: Throwable) { null }
+    }
+
+    fun det(fa: DoubleArray, n: Int): Double? {
+        if (!pret) return null
+        return try {
+            val ma = ctor!!.newInstance(n, n, true, fa.copyOf())
+            (mDet!!.invoke(null, ma) as Number).toDouble()
+        } catch (_: Throwable) { null }
+    }
+
+    fun invert(fa: DoubleArray, n: Int): DoubleArray? {
+        if (!pret) return null
+        return try {
+            val ma = ctor!!.newInstance(n, n, true, fa.copyOf())
+            val mi = ctor!!.newInstance(n, n, true, DoubleArray(n * n))
+            val ok = mInvert!!.invoke(null, ma, mi) as Boolean
+            if (!ok) null else champData!!.get(mi) as DoubleArray
+        } catch (_: Throwable) { null }
+    }
+}
+/** « a fois b » : EJML si présent, sinon DoubleArray plat bloqué i-k-j (zéro boxing). */
 fun produitMatricesHumalis(a: Any?, b: Any?): List<List<Double>> {
     val x = matriceLueHumalis("fois", a)
     val y = matriceLueHumalis("fois", b)
-    if (x[0].size != y.size) throw IllegalArgumentException("« a fois b » : la première matrice a #{plurielHumalis(x[0].size, "colonne")}, la seconde #{plurielHumalis(y.size, "ligne")} ; il en faut autant.")
-    val entiers = matriceEntiereHumalis(x) && matriceEntiereHumalis(y)
-    return x.map { ligne -> (0 until y[0].size).map { j -> arrondiResultatMatriceHumalis((0 until y.size).sumOf { k -> ligne[k] * y[k][j] }, entiers) } }
+    val m = x.size; val k = x[0].size
+    if (k != y.size) throw IllegalArgumentException("« a fois b » : la première matrice a #{plurielHumalis(k, "colonne")}, la seconde #{plurielHumalis(y.size, "ligne")} ; il en faut autant.")
+    val p = y[0].size
+    var entiers = true
+    val fa = DoubleArray(m * k)
+    for (i in 0 until m) {
+        val lig = x[i]; val off = i * k
+        for (t in 0 until k) {
+            val v = lig[t]
+            if (entiers && (!v.isFinite() || v != Math.floor(v))) entiers = false
+            fa[off + t] = v
+        }
+    }
+    val fb = DoubleArray(k * p)
+    for (t in 0 until k) {
+        val lig = y[t]; val off = t * p
+        for (j in 0 until p) {
+            val v = lig[j]
+            if (entiers && (!v.isFinite() || v != Math.floor(v))) entiers = false
+            fb[off + j] = v
+        }
+    }
+    val fc = EjmlHumalis.mult(fa, fb, m, k, p) ?: DoubleArray(m * p).also { out ->
+        if (m >= 64 && k >= 64 && p >= 64) {
+            val bloc = 64
+            var ii = 0
+            while (ii < m) {
+                val iMax = minOf(ii + bloc, m)
+                var kk = 0
+                while (kk < k) {
+                    val kMax = minOf(kk + bloc, k)
+                    var jj = 0
+                    while (jj < p) {
+                        val jMax = minOf(jj + bloc, p)
+                        for (i in ii until iMax) {
+                            val offA = i * k; val offC = i * p
+                            for (t in kk until kMax) {
+                                val aik = fa[offA + t]
+                                if (aik == 0.0) continue
+                                val offB = t * p
+                                for (j in jj until jMax) out[offC + j] += aik * fb[offB + j]
+                            }
+                        }
+                        jj += bloc
+                    }
+                    kk += bloc
+                }
+                ii += bloc
+            }
+        } else {
+            for (i in 0 until m) {
+                val offA = i * k; val offC = i * p
+                for (t in 0 until k) {
+                    val aik = fa[offA + t]
+                    if (aik == 0.0) continue
+                    val offB = t * p
+                    for (j in 0 until p) out[offC + j] += aik * fb[offB + j]
+                }
+            }
+        }
+    }
+    return List(m) { i -> val off = i * p; List(p) { j -> arrondiResultatMatriceHumalis(fc[off + j], entiers) } }
 }
 private fun ajoutMatricesHumalis(mot: String, a: Any?, b: Any?, signe: Double): List<List<Double>> {
     val x = matriceLueHumalis(mot, a)
@@ -749,43 +864,111 @@ private fun matriceCarreeHumalis(mot: String, a: Any?): List<List<Double>> {
     if (x.size != x[0].size) throw IllegalArgumentException("« $mot » se calcule sur une matrice carrée ; celle-ci a #{plurielHumalis(x.size, "ligne")} et #{plurielHumalis(x[0].size, "colonne")}.")
     return x
 }
-/** « determinant de a » : par la méthode de Bareiss, exacte quand les nombres sont entiers. */
+/** « determinant de a » : Bareiss sur petits entiers (<= 12), EJML ou LU sur DoubleArray plat sinon. */
 fun determinantHumalis(a: Any?): Double {
-    val m = matriceCarreeHumalis("determinant de", a).map { it.toMutableList() }.toMutableList()
-    val entiers = matriceEntiereHumalis(m)
-    val n = m.size
+    val x = matriceCarreeHumalis("determinant de", a)
+    val entiers = matriceEntiereHumalis(x)
+    val n = x.size
+    if (entiers && n <= 12) {
+        val m = x.map { it.toMutableList() }.toMutableList()
+        var signe = 1.0
+        var precedent = 1.0
+        for (k in 0 until n - 1) {
+            if (m[k][k] == 0.0) {
+                val r = (k + 1 until n).firstOrNull { m[it][k] != 0.0 } ?: return 0.0
+                val echange = m[k]; m[k] = m[r]; m[r] = echange
+                signe = -signe
+            }
+            for (i in k + 1 until n) for (j in k + 1 until n) m[i][j] = (m[i][j] * m[k][k] - m[i][k] * m[k][j]) / precedent
+            precedent = m[k][k]
+        }
+        return arrondiResultatMatriceHumalis(signe * m[n - 1][n - 1], true)
+    }
+    val lu = DoubleArray(n * n)
+    for (i in 0 until n) { val lig = x[i]; val off = i * n; for (j in 0 until n) lu[off + j] = lig[j] }
+    EjmlHumalis.det(lu, n)?.let { return arrondiResultatMatriceHumalis(it, entiers) }
     var signe = 1.0
-    var precedent = 1.0
-    for (k in 0 until n - 1) {
-        if (m[k][k] == 0.0) {
-            val r = (k + 1 until n).firstOrNull { m[it][k] != 0.0 } ?: return 0.0
-            val echange = m[k]; m[k] = m[r]; m[r] = echange
+    for (k in 0 until n) {
+        var piv = k; var maxV = Math.abs(lu[k * n + k])
+        for (i in k + 1 until n) { val av = Math.abs(lu[i * n + k]); if (av > maxV) { maxV = av; piv = i } }
+        if (maxV == 0.0) return 0.0
+        if (piv != k) {
+            val offK = k * n; val offP = piv * n
+            for (j in k until n) { val tmp = lu[offK + j]; lu[offK + j] = lu[offP + j]; lu[offP + j] = tmp }
             signe = -signe
         }
-        for (i in k + 1 until n) for (j in k + 1 until n) m[i][j] = (m[i][j] * m[k][k] - m[i][k] * m[k][j]) / precedent
-        precedent = m[k][k]
+        val offK = k * n; val diag = lu[offK + k]
+        for (i in k + 1 until n) {
+            val offI = i * n; val fac = lu[offI + k] / diag
+            if (fac == 0.0) continue
+            for (j in k + 1 until n) lu[offI + j] -= fac * lu[offK + j]
+        }
     }
-    val d = signe * m[n - 1][n - 1]
-    return arrondiResultatMatriceHumalis(d, entiers)
+    var det = signe
+    for (i in 0 until n) det *= lu[i * n + i]
+    return arrondiResultatMatriceHumalis(det, entiers)
 }
-/** « matrice inverse de a » : par l'élimination de Gauss-Jordan ; une erreur si la matrice n'a pas d'inverse. */
+/** « matrice inverse de a » : EJML ou factorisation LU avec pivotage partiel sur DoubleArray plat. */
 fun inverseMatriceHumalis(a: Any?): List<List<Double>> {
     val x = matriceCarreeHumalis("matrice inverse de", a)
     val n = x.size
-    if (determinantHumalis(x) == 0.0) throw IllegalArgumentException("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).")
-    val m = x.mapIndexed { i, ligne -> (ligne + List(n) { j -> if (i == j) 1.0 else 0.0 }).toMutableList() }.toMutableList()
+    val lu = DoubleArray(n * n)
+    val echelleLigne = DoubleArray(n)
+    var normeA = 0.0
+    for (i in 0 until n) {
+        val lig = x[i]; val off = i * n; var maxLig = 0.0
+        for (j in 0 until n) { val v = lig[j]; lu[off + j] = v; val av = Math.abs(v); if (av > maxLig) maxLig = av }
+        echelleLigne[i] = maxLig
+        if (maxLig > normeA) normeA = maxLig
+    }
+    if (normeA == 0.0) throw IllegalArgumentException("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).")
+    val invEjml = EjmlHumalis.invert(lu, n)
+    if (invEjml != null && invEjml.all { it.isFinite() }) {
+        val res = List(n) { i -> val off = i * n; List(n) { j -> invEjml[off + j] } }
+        return arrondiMatriceHumalis(res)
+    }
+    val piv = IntArray(n) { it }
     for (k in 0 until n) {
-        val pivot = (k until n).maxByOrNull { Math.abs(m[it][k]) } ?: k
-        val echange = m[k]; m[k] = m[pivot]; m[pivot] = echange
-        val p = m[k][k]
-        for (j in 0 until 2 * n) m[k][j] = m[k][j] / p
-        for (i in 0 until n) {
-            if (i == k || m[i][k] == 0.0) continue
-            val f = m[i][k]
-            for (j in 0 until 2 * n) m[i][j] = m[i][j] - f * m[k][j]
+        var maxR = k; var maxV = Math.abs(lu[k * n + k])
+        for (i in k + 1 until n) { val av = Math.abs(lu[i * n + k]); if (av > maxV) { maxV = av; maxR = i } }
+        if (maxV == 0.0 || !maxV.isFinite() || maxV <= echelleLigne[maxR] * 1e-15) throw IllegalArgumentException("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).")
+        if (maxR != k) {
+            val tp = piv[k]; piv[k] = piv[maxR]; piv[maxR] = tp
+            val te = echelleLigne[k]; echelleLigne[k] = echelleLigne[maxR]; echelleLigne[maxR] = te
+            val offK = k * n; val offP = maxR * n
+            for (j in 0 until n) { val tmp = lu[offK + j]; lu[offK + j] = lu[offP + j]; lu[offP + j] = tmp }
+        }
+        val offK = k * n; val diag = lu[offK + k]
+        for (i in k + 1 until n) {
+            val offI = i * n; val fac = lu[offI + k] / diag
+            lu[offI + k] = fac
+            if (fac == 0.0) continue
+            for (j in k + 1 until n) lu[offI + j] -= fac * lu[offK + j]
         }
     }
-    return arrondiMatriceHumalis(m.map { it.subList(n, 2 * n).toList() })
+    val inv = DoubleArray(n * n)
+    for (i in 0 until n) inv[i * n + piv[i]] = 1.0
+    for (i in 1 until n) {
+        val offI = i * n
+        for (k in 0 until i) {
+            val lik = lu[offI + k]
+            if (lik == 0.0) continue
+            val offK = k * n
+            for (j in 0 until n) inv[offI + j] -= lik * inv[offK + j]
+        }
+    }
+    for (i in n - 1 downTo 0) {
+        val offI = i * n; val diag = lu[offI + i]
+        for (k in i + 1 until n) {
+            val uik = lu[offI + k]
+            if (uik == 0.0) continue
+            val offK = k * n
+            for (j in 0 until n) inv[offI + j] -= uik * inv[offK + j]
+        }
+        val invDiag = 1.0 / diag
+        for (j in 0 until n) inv[offI + j] *= invDiag
+    }
+    return arrondiMatriceHumalis(List(n) { i -> val off = i * n; List(n) { j -> inv[off + j] } })
 }
 /** « identite de 3 » : des 1 sur la diagonale, des 0 ailleurs. */
 fun identiteHumalis(taille: Any?): List<List<Double>> {

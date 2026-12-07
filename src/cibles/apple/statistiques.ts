@@ -6,7 +6,7 @@
 export const STATISTIQUES_SWIFT = String.raw`
 // ─── Statistiques avancées (Z2.7) ───
 
-private func arrondirStatHumalis(_ x: Double) -> Double {
+internal func arrondirStatHumalis(_ x: Double) -> Double {
     if !x.isFinite || x == 0 { return 0 }
     let v = Double(String(format: "%.12g", locale: Locale(identifier: "en_US_POSIX"), x)) ?? x
     return v == 0 ? 0 : v
