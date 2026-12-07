@@ -1,6 +1,18 @@
 // Les composants natifs sur le simulateur iPhone. Rejoué par scripts/essai-apple-natifs.mjs.
 import XCTest
 
+/// Le texte tel que l'application l'affiche : Humalis pose la typographie française dans tous les textes (une espace
+/// insécable devant « : », une espace fine insécable devant « ; ? ! » et dans « »). Un essai écrit « IA : Bonjour ».
+fileprivate func commeAffiche(_ texte: String) -> String {
+    texte
+        .replacingOccurrences(of: " :", with: "\u{00A0}:")
+        .replacingOccurrences(of: " ;", with: "\u{202F};")
+        .replacingOccurrences(of: " ?", with: "\u{202F}?")
+        .replacingOccurrences(of: " !", with: "\u{202F}!")
+        .replacingOccurrences(of: "« ", with: "«\u{202F}")
+        .replacingOccurrences(of: " »", with: "\u{202F}»")
+}
+
 @MainActor
 final class Natifs: XCTestCase {
     private let app = XCUIApplication()
@@ -8,7 +20,7 @@ final class Natifs: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
     private func texte(_ morceau: String) -> XCUIElement {
-        app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", morceau, morceau)).firstMatch
+        app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", commeAffiche(morceau), commeAffiche(morceau))).firstMatch
     }
 
     private func attendre(_ morceau: String, _ message: String = "") {

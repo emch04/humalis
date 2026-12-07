@@ -2,6 +2,18 @@
 // Rejoué sur iPhone, iPad et Mac par scripts/essai-apple-parcours.mjs.
 import XCTest
 
+/// Le texte tel que l'application l'affiche : Humalis pose la typographie française dans tous les textes (une espace
+/// insécable devant « : », une espace fine insécable devant « ; ? ! » et dans « »). Un essai écrit « IA : Bonjour ».
+fileprivate func commeAffiche(_ texte: String) -> String {
+    texte
+        .replacingOccurrences(of: " :", with: "\u{00A0}:")
+        .replacingOccurrences(of: " ;", with: "\u{202F};")
+        .replacingOccurrences(of: " ?", with: "\u{202F}?")
+        .replacingOccurrences(of: " !", with: "\u{202F}!")
+        .replacingOccurrences(of: "« ", with: "«\u{202F}")
+        .replacingOccurrences(of: " »", with: "\u{202F}»")
+}
+
 extension XCUIElement {
     /** Sur Mac, un vrai clic : le « toucher » d'iPhone n'atteint pas les lignes de la barre latérale. */
     func appuyer() {
@@ -49,9 +61,9 @@ final class ParcoursMagasin: XCTestCase {
     private func texte(_ morceau: String) -> XCUIElement {
         #if os(macOS)
         // Sur Mac, le texte se cherche sur l'élément lui-même : un titre n'a pas de descendant.
-        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", morceau, morceau)).firstMatch
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", commeAffiche(morceau), commeAffiche(morceau))).firstMatch
         #else
-        app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", morceau, morceau)).firstMatch
+        app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", commeAffiche(morceau), commeAffiche(morceau))).firstMatch
         #endif
     }
 
