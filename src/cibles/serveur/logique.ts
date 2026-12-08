@@ -827,7 +827,7 @@ ${ecriture.lignes(corpsAvantTx, '        ')}
           recommencer(travail);
           const ${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible, true);
           if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
-          if (JSON.stringify(${nomFiche}) !== empreinteAvant) throw new Refus("la fiche a été modifiée pendant que l'IA répondait : réessayez.");
+          if (JSON.stringify(${nomFiche}) !== empreinteAvant) throw Object.assign(new Refus("la fiche a été modifiée pendant que l'IA répondait : réessayez."), { statut: 409 });
 ${ecriture.lignes(corpsDansTx, '          ')}
           return ${nomFiche};
         });`
@@ -866,7 +866,8 @@ ${action.parametres.map((p) => `        const ${repereNom(p.nom, action.ligne)}l
           res.json(resultat);
         } catch (erreur) {
           if ((erreur as { statut?: number })?.statut === 403) res.status(403).json({ erreur: (erreur as Error).message });
-          else if (erreur instanceof Refus) res.status(400).json({ erreur: erreur.message });
+          // 409 : la fiche a changé pendant que l'IA répondait (modification concurrente) ; sinon, un refus ordinaire.
+          else if (erreur instanceof Refus) res.status((erreur as { statut?: number }).statut === 409 ? 409 : 400).json({ erreur: erreur.message });
           else next(erreur);
         }
       });

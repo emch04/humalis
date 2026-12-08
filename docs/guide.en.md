@@ -5501,7 +5501,8 @@ compile time). Inside a scheduled task (`tous les jours a 7 h :`),
 `demander a agent "veilleur" "…" dans resume` runs without a user behind it: it only has the tools
 written in its block, and any approval must name a role (`avec accord de <role>`). AI calls inside
 actions and scheduled tasks always run outside database transactions: the AI answers first, then the
-server verifies the record did not change and writes atomically.
+server verifies the record did not change and writes atomically. If it changed in the meantime,
+nothing is written and the page gets a 409 error asking to try again.
 
 **Guards, budget, memory and step journal.** Everything an agent reads (records, tool outputs,
 delegated agent replies) passes through `@astratra/ai/guards` framed as untrusted data, never

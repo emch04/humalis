@@ -5501,7 +5501,8 @@ planifiée (`tous les jours a 7 h :`), `demander a agent "veilleur" "…" dans r
 personne derrière lui : l'agent n'a que les outils écrits dans son bloc, et toute action sensible
 exige `avec accord de <role>`. Les appels à l'IA dans une action ou une tâche se font hors
 transaction : l'IA répond d'abord, puis le serveur vérifie que la fiche n'a pas changé et écrit tout
-ou rien.
+ou rien. Si elle a changé entre-temps, rien n'est écrit et la page reçoit une erreur 409 qui
+invite à réessayer.
 
 **Garde-fous, budget, mémoire et journal.** Tout ce que l'agent lit (fiches, résultats d'outils,
 réponses d'un autre agent) passe par les garde-fous de `@astratra/ai/guards` (encadré comme donnée,

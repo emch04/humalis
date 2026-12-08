@@ -362,7 +362,7 @@ r.regle6TxPendantIa = txPendantIa;
 r.regle6OkStatut = rempOk.statut;
 r.regle6Produit = rempOk.corps.produit;
 
-// Modification concurrente pendant que l'IA répond -> refus 400 et la modification concurrente est préservée !
+// Modification concurrente pendant que l'IA répond -> refus 409 (Conflict) et la modification concurrente est préservée !
 const d2 = (await appel('POST', '/api/demandes', tokGerant, { produit: 'Initial', quantite: 1, urgent: false })).corps;
 etat.surRemplir = async () => {
   await stockages.demande.modifier(d2.id, { produit: 'Modifié entre-temps' });
@@ -488,7 +488,7 @@ describe('étape IA2 : vrai serveur produit, construit et lancé sur mémoire, S
         expect(r().regle6TxPendantIa).toBe(0);
         expect(r().regle6OkStatut).toBe(200);
         expect(r().regle6Produit).toBe('Vélo');
-        expect(r().regle6ConflitStatut).toBe(400);
+        expect(r().regle6ConflitStatut).toBe(409);
         expect(r().regle6ConflitMessage).toContain('modifiée pendant que l\'IA répondait');
         expect(r().regle6ConflitPreserve).toBe('Modifié entre-temps');
       });
