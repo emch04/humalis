@@ -40,8 +40,13 @@ describe('les besoins du serveur, sans service nommé', () => {
     const paquet = JSON.parse(fichiers.get('package.json')!);
     const dependances = Object.keys({ ...paquet.dependencies, ...paquet.devDependencies });
     expect(dependances.filter((d) => /anthropic|stripe|brevo|openai/i.test(d))).toEqual([]);
-    for (const chemin of ['src/humalis/ia.ts', 'src/humalis/emails.ts', 'src/humalis/paiements.ts', '.env.exemple', 'src/humalis/coffre.ts']) {
+    for (const chemin of ['src/humalis/emails.ts', 'src/humalis/paiements.ts', 'src/humalis/coffre.ts']) {
       expect(fichiers.get(chemin), chemin).not.toMatch(/anthropic|claude|stripe|brevo|openai\.com|gpt-/i);
+    }
+    // La route IA et le .env nomment les formats que le serveur sait parler (openai, gemini, anthropic, responses) :
+    // un format n'est pas un service ; aucune adresse, aucun modèle, aucune clé de service n'y est écrit.
+    for (const chemin of ['src/humalis/ia.ts', '.env.exemple']) {
+      expect(fichiers.get(chemin), chemin).not.toMatch(/claude|stripe|brevo|openai\.com|anthropic\.com|googleapis|gpt-|gemini-\d/i);
     }
     const env = fichiers.get('.env.exemple')!;
     for (const variable of ['HUMALIS_IA_ADRESSE', 'HUMALIS_IA_MODELE', 'HUMALIS_IA_CLE', 'HUMALIS_IA_ADRESSE_2', 'HUMALIS_EMAILS_HOTE', 'HUMALIS_EMAILS_PORT', 'HUMALIS_PAIEMENT_ADRESSE', 'HUMALIS_PAIEMENT_SECRET']) {

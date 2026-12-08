@@ -52,6 +52,30 @@ export const enFluxGemini = (morceaux: string[], fin: string | null = 'STOP'): C
   res.end();
 };
 
+/** Une réponse en flux au format Responses (OpenAI, Open Responses) : événements nommés, puis response.completed. */
+export const enFluxResponses = (morceaux: string[], options: { refus?: boolean } = {}): Comportement => (res) => {
+  res.writeHead(200, { 'content-type': 'text/event-stream' });
+  const ev = (type: string, donnees: Record<string, unknown>) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...donnees })}\n\n`);
+  ev('response.created', { response: { id: 'resp_1', status: 'in_progress', output: [] } });
+  ev('response.output_item.added', { output_index: 0, item: { id: 'msg_1', type: 'message', role: 'assistant', content: [] } });
+  for (const t of morceaux) if (t) ev(options.refus ? 'response.refusal.delta' : 'response.output_text.delta', { output_index: 0, item_id: 'msg_1', content_index: 0, delta: t });
+  ev('response.completed', { response: { id: 'resp_1', status: 'completed', ...(options.refus ? { incomplete_details: { reason: 'content_filter' } } : {}), usage: { input_tokens: 3, output_tokens: morceaux.length } } });
+  res.end();
+};
+
+/** Une réponse en flux au format Messages d'Anthropic : message_start, blocs, message_delta, message_stop. */
+export const enFluxAnthropic = (morceaux: string[], fin = 'end_turn'): Comportement => (res) => {
+  res.writeHead(200, { 'content-type': 'text/event-stream' });
+  const ev = (type: string, donnees: Record<string, unknown>) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...donnees })}\n\n`);
+  ev('message_start', { message: { id: 'msg_1', type: 'message', role: 'assistant', content: [], usage: { input_tokens: 3, output_tokens: 0 } } });
+  ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+  for (const t of morceaux) if (t) ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: t } });
+  ev('content_block_stop', { index: 0 });
+  ev('message_delta', { delta: { stop_reason: fin }, usage: { output_tokens: morceaux.length } });
+  ev('message_stop', {});
+  res.end();
+};
+
 /** Une réponse en flux, morceau par morceau, au format compatible OpenAI. */
 export const enFlux = (morceaux: string[], fin: string | null = 'stop'): Comportement => (res) => {
   res.writeHead(200, { 'content-type': 'text/event-stream' });

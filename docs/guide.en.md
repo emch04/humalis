@@ -5188,9 +5188,17 @@ model, the server refuses every question and says what is missing.
 Each account has a cap shared by all servers: 30 questions an hour, changed by
 `HUMALIS_IA_PAR_HEURE`. `HUMALIS_IA_JETONS` limits the length of an answer.
 
-`HUMALIS_IA_FORMAT` tells the format of the service: empty or `openai`, the OpenAI-compatible
-format; or `gemini`, the Gemini format (the address goes up to `/models`, the key travels in the
-`x-goog-api-key` header). The server rests an overloaded service for a while (the next
+`HUMALIS_IA_FORMAT` tells the format of the service:
+
+- empty or `openai`: the OpenAI-compatible format, the address up to `/v1`;
+- `responses`: the Responses format (and Open Responses, spoken by Ollama and LM Studio), the
+  address up to `/v1`, stateless;
+- `anthropic`: the Messages format, the address up to `/v1`, the key in the `x-api-key` header;
+  the length is mandatory there: 1,200 tokens without `HUMALIS_IA_JETONS`;
+- `gemini`: the Gemini format, the address up to `/models`, the key (mandatory) in the
+  `x-goog-api-key` header.
+
+Without a key, no key header is sent (a model on your machine). The server rests an overloaded service for a while (the next
 questions go to the second service), sets aside for a few seconds a service that fails several
 times in a row, gives up on a service that does not start answering within 60 seconds and cuts
 an answer longer than 200,000 characters. An access key (API key, token, private key) that the

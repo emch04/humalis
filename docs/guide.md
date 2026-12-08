@@ -5184,9 +5184,17 @@ modèle, le serveur refuse chaque question en disant ce qui manque.
 Chaque compte a un plafond, commun à tous les serveurs : 30 questions par heure,
 `HUMALIS_IA_PAR_HEURE` le change. `HUMALIS_IA_JETONS` limite la longueur d'une réponse.
 
-`HUMALIS_IA_FORMAT` dit le format du service : vide ou `openai`, le format compatible OpenAI ;
-ou `gemini`, le format de Gemini (l'adresse va jusqu'à `/models`, la clé part dans l'en-tête
-`x-goog-api-key`). Le serveur garde un service débordé au repos un moment (les
+`HUMALIS_IA_FORMAT` dit le format du service :
+
+- vide ou `openai` : le format compatible OpenAI, l'adresse jusqu'à `/v1` ;
+- `responses` : le format Responses (et Open Responses, que parlent Ollama et LM Studio), l'adresse
+  jusqu'à `/v1`, sans état ;
+- `anthropic` : le format Messages, l'adresse jusqu'à `/v1`, la clé dans l'en-tête `x-api-key` ;
+  la longueur y est obligatoire : 1 200 jetons sans `HUMALIS_IA_JETONS` ;
+- `gemini` : le format de Gemini, l'adresse jusqu'à `/models`, la clé (obligatoire) dans l'en-tête
+  `x-goog-api-key`.
+
+Sans clé, aucun en-tête de clé ne part (un modèle sur ta machine). Le serveur garde un service débordé au repos un moment (les
 questions suivantes vont au second service), laisse de côté quelques secondes un service qui
 tombe en panne plusieurs fois de suite, abandonne un service qui ne commence pas à répondre en
 60 secondes et coupe une réponse de plus de 200 000 caractères. Une clé d'accès (clé d'API,

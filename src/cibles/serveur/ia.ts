@@ -29,8 +29,9 @@ export function envIa(serveur: ServeurRI): string {
     'HUMALIS_IA_ADRESSE=',
     'HUMALIS_IA_MODELE=',
     'HUMALIS_IA_CLE=',
-    '# Le format du service : vide ou openai (le format compatible OpenAI), ou gemini (le format de Gemini : l’adresse',
-    '# jusqu’à /models, Humalis ajoute /<modèle>:streamGenerateContent).',
+    '# Le format du service : vide ou openai (compatible OpenAI, l’adresse jusqu’à /v1) ; responses (Responses et Open',
+    '# Responses, l’adresse jusqu’à /v1) ; anthropic (Messages, l’adresse jusqu’à /v1, longueur 1 200 sans HUMALIS_IA_JETONS) ;',
+    '# gemini (l’adresse jusqu’à /models, une clé obligatoire).',
     'HUMALIS_IA_FORMAT=',
     "# Un second service, facultatif : il reprend la question si le premier refuse avant d'avoir écrit un mot.",
     'HUMALIS_IA_ADRESSE_2=',
@@ -55,15 +56,16 @@ export function envIa(serveur: ServeurRI): string {
 /** src/humalis/ia.ts */
 export const IA = String.raw`import type { RequestHandler } from 'express';
 import type pg from 'pg';
-import { askChatModel, askGeminiModel, createBreakerPool, createProviderRouter, isProviderOutage, type FetchLike, type Provider, type ProviderRouter } from '@astratra/ai';
-import { findPersonalData, type PersonalDataType } from '@astratra/ai/guards';
+import { createAnthropicProvider, createBreakerPool, createGeminiProvider, createOpenAICompatibleProvider, createProviderRouter, createResponsesProvider, isProviderOutage, type Provider, type ProviderRouter } from '@astratra/ai';
+import { createStreamingLeakFilter, findPersonalData, type PersonalDataType } from '@astratra/ai/guards';
 import { createCircuitBreaker } from '@astratra/resilience';
 
 /**
  * Produit par Humalis : une question à l'IA, sa réponse envoyée à la page au fil de l'eau.
  * Chaque IA du serveur (« ia », « ia "rapide" ») a son service, choisi dans le .env, jamais dans le programme ; la
  * question passe par le routeur de @astratra/ai : le service, puis son secours (_2) s'il échoue avant d'avoir écrit un
- * mot ; un service débordé (429) se repose ; un service en panne a son disjoncteur.
+ * mot (jamais après) ; un service débordé (429) se repose ; un service en panne a son disjoncteur ; la réponse passe le
+ * filtre des secrets des garde-fous (@astratra/ai/guards) pendant qu'elle s'écrit.
  */
 const LONGUEUR_MAX = 20000;
 // Le service doit commencer à répondre dans ce délai ; ensuite, la réponse prend le temps qu'il faut, jusqu'au plafond.
@@ -79,7 +81,7 @@ export interface ServiceIa { adresse: string; modele: string; cle: string; forma
 
 /** Le nom d'une IA dans ses réglages : « Vision 2 » se règle par HUMALIS_IA_VISION_2_…. */
 export function variableIa(nom: string): string {
-  return nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return nom.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
 
 /** L'adresse désigne cette machine : localhost (et ses sous-noms), 127.x.x.x ou ::1. */
@@ -93,33 +95,48 @@ export function surLaMachine(adresse: string): boolean {
   return hote === 'localhost' || hote.endsWith('.localhost') || /^127(\.\d{1,3}){3}$/.test(hote) || hote === '[::1]';
 }
 
-/** Ce que la route retient d'une question en cours : un mot est-il déjà parti vers la page ? */
-interface EtatQuestion { ecrit: boolean }
-/** Ce qu'un appel à un service relève en passant. */
-interface EtatAppel { refus: boolean; tropLent: boolean }
+interface Delais { premiereReponseMs: number; totalMs: number }
 
-type Demande = (service: ServiceIa, question: string, io: { fetch: FetchLike; signal?: AbortSignal; timeoutMs: number; onText?: (texte: string) => void; jetons: number }) => Promise<{ status: number; text?: string | null }>;
+/** Ce que chaque fournisseur du pack reçoit, quel que soit le format. */
+function communs(id: string, service: ServiceIa, delais: Delais) {
+  return {
+    id,
+    models: [{ id: service.modele }],
+    fetch: globalThis.fetch as never,
+    timeoutMs: delais.totalMs,
+    firstByteTimeoutMs: delais.premiereReponseMs,
+    // La température reste celle du service ; la longueur aussi, sauf HUMALIS_IA_JETONS.
+    temperature: null,
+    maxTokens: service.jetons > 0 ? Math.floor(service.jetons) : null,
+    // Sans clé (un modèle local) : aucun en-tête de clé.
+    ...(service.cle ? { getKey: () => service.cle } : {}),
+    // Un modèle sur cette machine : rien ne sort.
+    ...(surLaMachine(service.adresse) ? { external: false } : {}),
+  };
+}
+
+/** L'adresse, complétée par le chemin du format quand elle s'arrête avant (…/v1 → …/v1/chat/completions). */
+const avecChemin = (adresse: string, chemin: string) => (adresse.endsWith(chemin) ? adresse : adresse + chemin);
 
 /**
- * Les formats de service que ce serveur sait parler (HUMALIS_IA_FORMAT). Un nouveau format de @astratra/ai se
- * branche ici, sur une seule ligne.
+ * Les formats de service que ce serveur sait parler (HUMALIS_IA_FORMAT) : chacun est un fournisseur de @astratra/ai.
+ * Un nouveau format du pack se branche ici, sur une ligne.
  */
-const FORMATS: Record<string, Demande> = {
-  // Le format de discussion compatible OpenAI : la température et la longueur restent celles du service, sauf HUMALIS_IA_JETONS.
-  // Contournement (le pack impose temperature 0.4 et max_tokens 1200 ; undefined les retire du corps), retiré avec @astratra/ai 2.1.0.
-  openai: (service, question, io) => askChatModel(
-    { url: /\/chat\/completions$/.test(service.adresse) ? service.adresse : service.adresse + '/chat/completions', key: service.cle, model: service.modele, extra: { temperature: undefined, max_tokens: io.jetons > 0 ? Math.floor(io.jetons) : undefined } },
-    { messages: [{ role: 'user', text: question }] },
-    { fetch: io.fetch, signal: io.signal, timeoutMs: io.timeoutMs, onText: io.onText },
-  ),
-  // Le format de Gemini (streamGenerateContent) : l'adresse jusqu'à /models, la clé en x-goog-api-key.
-  // Contournement (le pack impose temperature 0.4 et maxOutputTokens 1200 ; extra remplace generationConfig), retiré avec @astratra/ai 2.1.0.
-  gemini: (service, question, io) => askGeminiModel(
-    service.modele,
-    { messages: [{ role: 'user', text: question }] },
-    { key: service.cle, endpoint: /\/models$/.test(service.adresse) ? service.adresse : service.adresse + '/models', fetch: io.fetch, signal: io.signal, timeoutMs: io.timeoutMs, onText: io.onText, extra: { generationConfig: io.jetons > 0 ? { maxOutputTokens: Math.floor(io.jetons) } : {} } },
-  ),
+const FORMATS: Record<string, (id: string, service: ServiceIa, delais: Delais) => Provider> = {
+  // Le format de discussion compatible OpenAI : l'adresse jusqu'à /v1.
+  openai: (id, service, delais) => createOpenAICompatibleProvider({ ...communs(id, service, delais), url: avecChemin(service.adresse, '/chat/completions') }),
+  // Le format de Gemini : l'adresse jusqu'à /models, la clé en x-goog-api-key (obligatoire pour ce format).
+  gemini: (id, service, delais) => createGeminiProvider({ ...communs(id, service, delais), getKey: () => service.cle, endpoint: avecChemin(service.adresse, '/models') }),
+  // Le format Messages d'Anthropic : l'adresse jusqu'à /v1 ; la longueur y est obligatoire (1 200 sans HUMALIS_IA_JETONS).
+  anthropic: (id, service, delais) => {
+    const { maxTokens, ...reste } = communs(id, service, delais);
+    return createAnthropicProvider({ ...reste, ...(maxTokens ? { maxTokens } : {}), url: avecChemin(service.adresse, '/messages') });
+  },
+  // Le format Responses (OpenAI, Open Responses : Ollama, LM Studio, vLLM), sans état : l'adresse jusqu'à /v1.
+  responses: (id, service, delais) => createResponsesProvider({ ...communs(id, service, delais), url: avecChemin(service.adresse, '/responses') }),
 };
+// Les formats qui ne marchent pas sans clé.
+const AVEC_CLE = new Set(['gemini']);
 
 /** Les services d'une IA (« » : l'IA sans nom), puis son secours facultatif (_2). Sinon, ce qui manque, dit exactement. */
 export function servicesIa(env: Record<string, string | undefined> = process.env, nom = ''): { services: ServiceIa[] } | { manque: string } {
@@ -139,102 +156,39 @@ export function servicesIa(env: Record<string, string | undefined> = process.env
     if (service.cle && /^http:/i.test(service.adresse) && !surLaMachine(service.adresse)) return { manque: refus + racine + '_ADRESSE' + suffixe + ' doit commencer par https:// pour recevoir la clé (http:// seulement vers cette machine : localhost, 127.0.0.1)' };
     const format = service.format.toLowerCase() || 'openai';
     if (!Object.prototype.hasOwnProperty.call(FORMATS, format)) return { manque: refus + racine + '_FORMAT' + suffixe + ' vaut « ' + service.format + " », qui n'est pas un format connu (formats : " + Object.keys(FORMATS).join(', ') + ')' };
+    if (AVEC_CLE.has(format) && !service.cle) return { manque: refus + 'le format ' + format + ' demande une clé, renseignez ' + racine + '_CLE' + suffixe + ' dans le .env' };
     services.push({ ...service, format, jetons });
   }
   return { services };
 }
 
-/** Une erreur qui porte son statut HTTP : le routeur met au repos sur un 429, le disjoncteur s'ouvre sur les pannes. */
-function erreurDuService(statut: number, raison: string): Error & { statusCode: number } {
-  return Object.assign(new Error(raison), { statusCode: statut });
-}
-
-/**
- * Le fetch d'un service : sans clé, aucun en-tête d'autorisation ; une réponse attendue au plus DELAI_PREMIERE_REPONSE ;
- * la raison de fin « content_filter » (un refus du service) relevée au passage.
- */
-function fetchDuService(service: ServiceIa, etat: EtatAppel, premiereReponseMs: number): FetchLike {
-  return async (url, init) => {
-    const entetes: Record<string, string> = { ...init.headers, accept: 'text/event-stream' };
-    // Contournement (le pack envoie toujours la clé, même vide : « Bearer », x-goog-api-key), retiré avec @astratra/ai 2.1.0.
-    if (!service.cle) {
-      delete entetes.authorization;
-      delete entetes['x-goog-api-key'];
-    }
-    // Contournement (le délai du pack couvre toute la réponse, pas la première), retiré avec @astratra/ai 2.1.0.
-    const premiere = new AbortController();
-    const minuterie = setTimeout(() => { etat.tropLent = true; premiere.abort(); }, premiereReponseMs);
-    let reponse: Response;
-    try {
-      reponse = await fetch(url, { ...init, headers: entetes, signal: init.signal ? AbortSignal.any([init.signal, premiere.signal]) : premiere.signal });
-    } finally {
-      clearTimeout(minuterie);
-    }
-    if (!reponse.ok || !reponse.body) return reponse;
-    // Contournement (le pack ne rend pas la raison de fin « content_filter »), retiré avec @astratra/ai 2.1.0.
-    const decodeur = new TextDecoder();
-    let fin = '';
-    const relever = new TransformStream<Uint8Array, Uint8Array>({
-      transform(morceau, suite) {
-        fin = (fin + decodeur.decode(morceau, { stream: true })).slice(-400);
-        if (/"finish_reason"\s*:\s*"content_filter"|"finishReason"\s*:\s*"(SAFETY|PROHIBITED_CONTENT|BLOCKLIST|SPII|RECITATION|IMAGE_SAFETY)"|"blockReason"/.test(fin)) etat.refus = true;
-        suite.enqueue(morceau);
-      },
-    });
-    return new Response(reponse.body.pipeThrough(relever), { status: reponse.status, statusText: reponse.statusText, headers: reponse.headers });
-  };
-}
-
-interface Delais { premiereReponseMs: number; totalMs: number }
-
-/**
- * Un fournisseur du routeur pour un service du .env. Contournement (createOpenAICompatibleProvider saute un service
- * sans clé : un modèle local sans clé ne serait pas pris), retiré avec @astratra/ai 2.1.0.
- */
-function fournisseur(id: string, service: ServiceIa, delais: Delais): Provider {
-  return {
-    id,
-    models: [{ id: service.modele }],
-    // Un modèle sur cette machine : rien ne sort.
-    ...(surLaMachine(service.adresse) ? { external: false } : {}),
-    async call(question, ctx) {
-      const enCours = ctx.etat as EtatQuestion;
-      const signal = ctx.signal as AbortSignal | undefined;
-      const appel: EtatAppel = { refus: false, tropLent: false };
-      try {
-        const reponse = await FORMATS[service.format]!(service, String(question), {
-          fetch: fetchDuService(service, appel, delais.premiereReponseMs),
-          signal,
-          timeoutMs: delais.totalMs,
-          onText: ctx.onText as ((texte: string) => void) | undefined,
-          jetons: service.jetons,
-        });
-        if (reponse.status < 200 || reponse.status >= 300) throw erreurDuService(reponse.status, 'le service a répondu ' + reponse.status);
-        if (!reponse.text) throw appel.refus ? erreurDuService(451, 'refus') : erreurDuService(502, 'réponse vide');
-        return reponse.text;
-      } catch (erreur) {
-        // La page partie, ou la réponse coupée par la route : ce n'est pas une panne du service.
-        if (signal?.aborted) throw Object.assign(erreur instanceof Error ? erreur : new Error(String(erreur)), { abandon: true });
-        const panne = appel.tropLent ? erreurDuService(504, 'aucune réponse en ' + delais.premiereReponseMs / 1000 + ' s') : erreur;
-        // Des mots sont déjà partis : le secours ne reprend pas, jamais deux réponses mêlées. Contournement (le routeur
-        // passerait au secours après le premier mot), retiré avec @astratra/ai 2.1.0.
-        if (enCours.ecrit) (ctx.couper as (raison: unknown) => void)(panne);
-        throw panne;
-      }
-    },
-  };
-}
-
-/** Le routeur d'une IA : ses services dans l'ordre, un disjoncteur chacun. */
+/** Le routeur d'une IA : ses services dans l'ordre, un disjoncteur chacun, jamais de secours après le premier mot. */
 function routeurDe(services: ServiceIa[], delais: Delais): ProviderRouter {
   const disjoncteurs = createBreakerPool({
     create: (id) => createCircuitBreaker({ name: id, isFailure: (erreur) => !(erreur as { abandon?: boolean } | null)?.abandon && isProviderOutage(erreur) }),
   });
+  const fournisseurs = services.map((service, i): Provider => {
+    const fournisseur = FORMATS[service.format]!('service-' + (i + 1), service, delais);
+    return {
+      ...fournisseur,
+      // La page partie, ou la réponse coupée par la route : ce n'est pas une panne du service, le disjoncteur l'ignore.
+      async call(question, ctx, modele) {
+        try {
+          return await fournisseur.call(question, ctx, modele);
+        } catch (erreur) {
+          if ((ctx.signal as AbortSignal | undefined)?.aborted) throw Object.assign(erreur instanceof Error ? erreur : new Error(String(erreur)), { abandon: true });
+          throw erreur;
+        }
+      },
+    };
+  });
   return createProviderRouter({
-    providers: services.map((service, i) => fournisseur('service-' + (i + 1), service, delais)),
+    providers: fournisseurs,
     breakers: disjoncteurs,
     // Tous au repos : on essaie quand même, plutôt que de refuser sans avoir rien demandé.
     whenAllCooling: 'try',
+    // Des mots sont déjà partis : le secours ne reprend pas, jamais deux réponses mêlées.
+    fallbackAfterText: false,
   });
 }
 
@@ -269,42 +223,12 @@ export interface OptionsIa {
   reponseMax?: number;
 }
 
-/*
- * La vérification des secrets en flux, mot par mot : contournement (les garde-fous n'ont pas de vérification en flux,
- * et le texte montré par le pack perd ses blancs de fin), retiré avec @astratra/ai 2.1.0.
- */
-
-/** Où finit le dernier mot entier ; un bloc de clé privée ne compte qu'entier, de -----BEGIN à -----END. */
-function finDesMotsEntiers(texte: string): number {
-  let bout = 0;
-  for (const m of texte.matchAll(/\s+/g)) bout = (m.index ?? 0) + m[0].length;
-  const bloc = texte.lastIndexOf('-----BEGIN');
-  if (bloc >= 0 && texte.indexOf('-----END', bloc) < 0) bout = Math.min(bout, bloc);
-  return bout;
-}
-
-// Des suites possibles d'un mot pas encore fini : si l'une en fait un secret, le mot attend d'être fini pour partir.
-const SUITES = ['A'.repeat(64), '-' + 'A'.repeat(64), '_' + 'A'.repeat(64), 'A'.repeat(64) + '.' + 'A'.repeat(64), 'A'.repeat(64) + '.eyJ' + 'A'.repeat(64) + '.' + 'A'.repeat(64)];
-
-/** Ce début de mot peut-il devenir un secret (une clé, un jeton) ? Seul son préfixe public (« sk- ») part alors. */
-function peutDevenirUnSecret(mot: string): boolean {
-  if (!mot) return false;
-  if (mot.startsWith('-')) return true;
-  return SUITES.some((suite) => findPersonalData(mot + suite, SECRETS).some((secret) => secret.start < mot.length));
-}
-
-/** Le début du mot où tombe cette position. */
-function debutDuMot(texte: string, position: number): number {
-  let debut = position;
-  while (debut > 0 && !/\s/.test(texte[debut - 1]!)) debut--;
-  return debut;
-}
-
-/** La raison d'un échec, pour la page : un refus, un service débordé, ou une panne. */
-function raisonDe(erreur: unknown): number | undefined {
+/** Ce qu'il faut dire à la page d'un échec : un refus, un service débordé, ou une panne. */
+function issueDe(erreur: unknown): 'refus' | 'occupe' | 'panne' {
   const toutes = [erreur, ...(((erreur as { errors?: unknown[] } | null)?.errors) ?? [])].filter((e) => (e as { code?: string } | null)?.code !== 'CIRCUIT_OPEN');
-  const derniere = toutes.at(-1) as { statusCode?: number } | undefined;
-  return derniere?.statusCode;
+  const derniere = toutes.at(-1) as { statusCode?: number; code?: string; refused?: boolean } | undefined;
+  if (derniere?.refused || derniere?.code === 'AI_REFUSED') return 'refus';
+  return derniere?.statusCode === 429 ? 'occupe' : 'panne';
 }
 
 export function creerIa(compter: Compter, env: Record<string, string | undefined> = process.env, options: OptionsIa = {}): RequestHandler {
@@ -352,70 +276,49 @@ export function creerIa(compter: Compter, env: Record<string, string | undefined
       const envoyer = (message: object) => res.write('data: ' + JSON.stringify(message) + '\n\n');
       const arret = new AbortController();
       res.on('close', () => arret.abort());
-      // Coupée par la route elle-même : une réponse trop longue, ou une panne après les premiers mots.
+      // Coupée par la route elle-même : une réponse trop longue.
       const coupure = new AbortController();
       const signal = AbortSignal.any([arret.signal, coupure.signal]);
       // Les secrets que la personne a donnés dans sa question peuvent revenir dans la réponse ; les autres, jamais.
       const permis = new Set(findPersonalData(question, SECRETS).map((s) => s.key));
-      const etat: EtatQuestion = { ecrit: false };
-      let recu = '';
-      let verifie = 0;
+      let ecrit = false;
+      // Le filtre des garde-fous : le texte part mot par mot, un secret est retenu jusqu'à être lu en entier, puis retiré.
+      const filtre = createStreamingLeakFilter({
+        types: SECRETS,
+        allowed: (secret) => permis.has(secret.key),
+        replacement: '[secret retiré]',
+        onText: (morceau) => {
+          if (!morceau || arret.signal.aborted) return;
+          ecrit = true;
+          envoyer({ t: morceau });
+        },
+      });
       let tropLong = false;
-      // Ce qui est fini et pas encore parti passe le détecteur des garde-fous (un secret est retiré), puis part vers la
-      // page, aussitôt : la vérification se fait mot par mot, pendant que la réponse s'écrit.
-      const avancer = (jusquAuBout: boolean) => {
-        let bout = jusquAuBout ? recu.length : finDesMotsEntiers(recu);
-        // Le mot en cours part tout de suite, sauf s'il peut encore devenir un secret.
-        if (!jusquAuBout && !peutDevenirUnSecret(recu.slice(bout))) bout = recu.length;
-        if (bout <= verifie || arret.signal.aborted) return;
-        // Vérifié depuis le début du mot en cours : un secret n'est jamais lu à moitié.
-        const debut = debutDuMot(recu, verifie);
-        const fuites = findPersonalData(recu.slice(debut, bout), SECRETS).filter((secret) => !permis.has(secret.key));
-        let sur = '';
-        let curseur = verifie;
-        for (const fuite of fuites.sort((x, y) => x.start - y.start)) {
-          const de = Math.max(debut + fuite.start, curseur);
-          const a = Math.min(debut + fuite.end, bout);
-          if (a <= curseur) continue;
-          sur += recu.slice(curseur, de) + '[secret retiré]';
-          curseur = a;
-        }
-        sur += recu.slice(curseur, bout);
-        verifie = bout;
-        etat.ecrit = true;
-        envoyer({ t: sur });
-      };
       const recevoir = (montre: string) => {
-        // Le texte montrable entier jusqu'ici ; au secours, il repart de zéro (seulement si rien n'est parti).
         if (montre.length > reponseMax) {
           tropLong = true;
           coupure.abort();
           montre = montre.slice(0, reponseMax);
         }
-        if (verifie > 0 && !montre.startsWith(recu.slice(0, verifie))) return;
-        recu = montre;
-        avancer(false);
+        filtre.push(montre);
       };
       let issue: 'ok' | 'trop-long' | 'refus' | 'occupe' | 'panne' = 'ok';
       let raison = '';
       try {
-        const reponse = await entree.routeur.ask(question, {}, { signal, onText: recevoir, etat, couper: (r: unknown) => coupure.abort(r) });
-        // La réponse entière : celle qu'on n'a pas pu montrer en cours de route (un service sans flux, un texte qui
-        // commence par du JSON) part aussi, d'un coup.
-        if (typeof reponse === 'string' && reponse.startsWith(recu.slice(0, verifie))) {
-          if (reponse.length > reponseMax) tropLong = true;
-          recu = reponse.slice(0, reponseMax);
-        }
-        avancer(true);
+        // keepTrailingSpace : les blancs de fin restent dans le texte montré, le filtre sait quand un mot est fini.
+        const reponse = await entree.routeur.ask(question, {}, { signal, onText: recevoir, keepTrailingSpace: true });
+        // La réponse entière complète ce qui est parti (un service sans flux, un texte qui commence par du JSON).
+        const entiere = typeof reponse === 'string' ? reponse : undefined;
+        if (entiere !== undefined && entiere.length > reponseMax) tropLong = true;
+        filtre.end(entiere?.slice(0, reponseMax));
         if (tropLong) issue = 'trop-long';
-        else if (!etat.ecrit) { issue = 'panne'; raison = 'réponse vide'; }
+        else if (!ecrit) { issue = 'panne'; raison = 'réponse vide'; }
       } catch (erreur) {
         if (tropLong) {
-          avancer(true);
+          filtre.end();
           issue = 'trop-long';
         } else {
-          const statut = raisonDe(erreur);
-          issue = statut === 451 ? 'refus' : statut === 429 ? 'occupe' : 'panne';
+          issue = issueDe(erreur);
           raison = erreur instanceof Error ? erreur.message : String(erreur);
         }
       }
