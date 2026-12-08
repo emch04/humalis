@@ -3,7 +3,8 @@
  * Les outils IA (étape IA1) sur Android, sur un émulateur déjà lancé : l'application de
  * scripts/essais-apple/outils-ia.humalis, construite par Gradle, interroge le faux service de
  * scripts/essais-apple/serveur-ia-outils.mjs. « Remplir » range la fiche « comme demande » (« Produit : vélo »,
- * « Quantité : 3 ») ; « Classer » range l'étiquette (« Humeur : mecontent ») ; le faux service ne répond ainsi que si
+ * « Quantité : 3 ») ; « Classer » range l'étiquette (« Humeur : mecontent ») ; un texte tapé dans « Question »
+ * relit les plus proches (« Article : Retours ») ; le faux service ne répond ainsi que si
  * la page envoie la bonne demande. Une capture de chaque réponse est gardée.
  *
  * Il faut : le SDK Android (ANDROID_HOME), Gradle et un émulateur démarré (un seul à la fois).
@@ -20,7 +21,7 @@ const travail = join(process.env.HUMALIS_ESSAI_ANDROID ?? join(tmpdir(), 'humali
 const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT ?? join(homedir(), 'Library/Android/sdk');
 const adb = join(sdk, 'platform-tools/adb');
 const PORT = 4983;
-const IDENTIFIANT = 'local.humalis.atelier';
+const IDENTIFIANT = 'local.humalis.outils_ia';
 
 /** Gradle : celui du PATH, sinon le plus récent du cache de Gradle. */
 function gradle() {
@@ -129,6 +130,15 @@ try {
   await toucher('Classer');
   verifier(await attendreTexte('Humeur : mecontent'), '« classer » : la page envoie le numéro de la liste ; l\'étiquette s\'affiche');
   console.log(`  capture : ${capture('ia-classer.png')}`);
+
+  // « les 2 plus proches de champ "Question" parmi article » : la recherche se relit quand le texte change.
+  const champ = ecran().find((e) => e.texte === 'Question' && e.y > 0);
+  if (!champ) throw new Error('le champ « Question » n\'est pas à l\'écran');
+  shell('input', 'tap', String(champ.x), String(champ.y + 80));
+  await attendre(500);
+  shell('input', 'text', 'colis%sabime');
+  verifier(await attendreTexte('Article : Retours'), '« les 2 plus proches » : la page envoie le texte tapé et le nombre ; la fiche trouvée s\'affiche');
+  console.log(`  capture : ${capture('ia-proches.png')}`);
 } catch (erreur) {
   verifier(false, erreur.message);
 } finally {

@@ -9,6 +9,13 @@ http.createServer((q, r) => {
   q.on('end', () => {
     r.setHeader('Content-Type', 'application/json');
     if (q.url === '/auth/me') return r.end(JSON.stringify({ data: null }));
+    // « les 2 plus proches de champ "Question" parmi article » : la page envoie le texte et le nombre.
+    if (q.url?.startsWith('/api/articles/proches?')) {
+      const parametres = new URL(q.url, 'http://x').searchParams;
+      console.log(JSON.stringify({ proches: Object.fromEntries(parametres) }));
+      const trouves = /colis/i.test(parametres.get('texte') ?? '') && parametres.get('nombre') === '2' ? [{ id: '1', titre: 'Retours', contenu: 'Renvoyer un colis abîmé.' }] : [];
+      return r.end(JSON.stringify(trouves));
+    }
     if (q.url === '/auth/ia') {
       let demande = {};
       try { demande = JSON.parse(corps); } catch { /* un corps illisible : refusé plus bas */ }

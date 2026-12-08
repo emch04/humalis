@@ -173,6 +173,12 @@ describe('P6 : classer', () => {
     expect(a.serveurs[0]!.iaEtiquettes).toEqual([['content', 'neutre', 'mecontent']]);
   });
 
+  it('le moteur déclare « async » la fonction du clic qui classe (elle attend le serveur)', () => {
+    const a = application(SERVEUR + '\n' + page('classer reponse parmi ["content", "neutre"] dans humeur'));
+    const code = [...genererProjetMoteur(a, { nom: 'e', source: 'e.humalis' }).values()].join('\n');
+    expect(code).toMatch(/async function quandClique\w+\(\) \{\n\s+if \(!\(await utilisateur\.demanderIaAvec\(\{ classer:/);
+  });
+
   it.each([
     ['classer reponse parmi [] dans humeur', '« classer … parmi » attend au moins deux étiquettes : classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur'],
     ['classer reponse parmi ["seul"] dans humeur', '« classer … parmi » attend au moins deux étiquettes'],

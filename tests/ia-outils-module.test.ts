@@ -86,6 +86,7 @@ function reponse(format: 'openai' | 'gemini' | 'anthropic' | 'responses', texte:
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       const ev = (type: string, d: Record<string, unknown>) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`);
       ev('response.created', { response: { id: 'r', status: 'in_progress', output: [] } });
+      ev('response.output_item.added', { output_index: 0, item: { id: 'msg', type: 'message', role: 'assistant', content: [] } });
       ev('response.output_text.delta', { output_index: 0, item_id: 'msg', content_index: 0, delta: texte });
       ev('response.completed', { response: { id: 'r', status: 'completed', usage: { input_tokens: 1, output_tokens: 1 } } });
       res.end();

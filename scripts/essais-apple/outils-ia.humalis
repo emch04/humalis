@@ -1,6 +1,6 @@
-# L'essai des outils IA (étape IA1) sur iPhone et Android : une fiche rangée « comme demande » et un « classer »,
-# contre le faux service de scripts/essais-apple/serveur-ia-outils.mjs (il ne répond que si la page envoie la bonne
-# demande : la forme, le message à part, le numéro de la liste d'étiquettes).
+# L'essai des outils IA (étape IA1) sur iPhone et Android : une fiche rangée « comme demande », un « classer » et une
+# recherche par le sens, contre le faux service de scripts/essais-apple/serveur-ia-outils.mjs (il ne répond que si la
+# page envoie la bonne demande : la forme, le message à part, le numéro de la liste d'étiquettes, le texte cherché).
 serveur "atelier" :
     ia
     connecte peut demander a ia
@@ -11,12 +11,22 @@ serveur "atelier" :
     route "demandes" :
         connecte peut lire demande
         seul admin peut modifier demande
+    donnee article :
+        titre : texte
+        contenu : texte cherchable par le sens
+    route "articles" :
+        tout le monde peut lire article
+        seul admin peut modifier article
 
 page "accueil" :
     variable message = "trois vélos, urgent"
     variable d = rien
     variable humeur = ""
+    calcul proches = les 2 plus proches de champ "Question" parmi article
     titre "Atelier"
+    champ "Question"
+    pour chaque art dans proches :
+        texte "Article : {art.titre}"
     bouton "Remplir"
     quand l'utilisateur clique sur "Remplir" :
         demander a ia "Remplis la demande : {message}" comme demande dans d

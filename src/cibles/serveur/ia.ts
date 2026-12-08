@@ -583,7 +583,9 @@ async function reponseEntiere(c: Contexte, demande: DemandeIa, compte: string, s
   const routeur = pret ?? (await preparer(c, nom, compte));
   let texte: string;
   try {
-    const reponse = await routeur.ask(invite, {}, signal ? { signal } : {});
+    // Demandée en flux, lue en silence : un modèle qui réfléchit longtemps envoie ses premiers octets tôt, et le délai de
+    // première réponse garde son sens (sans flux, rien n'arrive avant la fin).
+    const reponse = await routeur.ask(invite, {}, { ...(signal ? { signal } : {}), onText: () => undefined });
     texte = typeof reponse === 'string' ? reponse : '';
   } catch (erreur) {
     const issue = issueDe(erreur);
