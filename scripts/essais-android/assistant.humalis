@@ -1,0 +1,24 @@
+# L'essai de l'IA sur Android : la question sans nom et l'IA nommée « rapide », contre un faux service
+# (scripts/essais-apple/serveur-ia-paiement.mjs). Rejoué par scripts/essai-android-ia.mjs.
+serveur "assistant" :
+    ia
+    ia "rapide"
+    connecte peut demander a ia
+    donnee note :
+        texte : texte
+    route "notes" :
+        connecte peut lire note
+        connecte peut creer note
+        seul admin peut modifier note
+        seul admin peut supprimer note
+
+page "accueil" :
+    variable reponse = ""
+    titre "Assistant"
+    bouton "Demander"
+    quand l'utilisateur clique sur "Demander" :
+        demander a ia "Une idée" dans reponse
+    bouton "Vite"
+    quand l'utilisateur clique sur "Vite" :
+        demander a ia "rapide" "En deux mots" dans reponse
+    texte "IA : {reponse}"
