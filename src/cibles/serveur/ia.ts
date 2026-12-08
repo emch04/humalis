@@ -29,7 +29,8 @@ export function envIa(serveur: ServeurRI): string {
     'HUMALIS_IA_ADRESSE=',
     'HUMALIS_IA_MODELE=',
     'HUMALIS_IA_CLE=',
-    '# Le format du service : vide ou openai (le format compatible OpenAI, le seul branché aujourd’hui).',
+    '# Le format du service : vide ou openai (le format compatible OpenAI), ou gemini (le format de Gemini : l’adresse',
+    '# jusqu’à /models, Humalis ajoute /<modèle>:streamGenerateContent).',
     'HUMALIS_IA_FORMAT=',
     "# Un second service, facultatif : il reprend la question si le premier refuse avant d'avoir écrit un mot.",
     'HUMALIS_IA_ADRESSE_2=',
@@ -41,9 +42,10 @@ export function envIa(serveur: ServeurRI): string {
     const v = 'HUMALIS_IA_' + variableIa(nom);
     lignes.push(`# L'IA « ${nom} » (« ia "${nom}" ») : les mêmes réglages, à son nom, et son second service facultatif.`);
     for (const suffixe of ['', '_2']) for (const reglage of ['ADRESSE', 'MODELE', 'CLE', 'FORMAT']) lignes.push(`${v}_${reglage}${suffixe}=`);
+    lignes.push(`# Sa longueur maximale, et son plafond par compte et par heure, compté à part (vides : les réglages communs).`, `${v}_JETONS=`, `${v}_PAR_HEURE=`);
   }
   lignes.push(
-    `# La longueur maximale d'une réponse (celle du service si vide), et le nombre de questions par compte et par heure${nommees.length ? ', toutes IA comprises' : ''}.`,
+    `# La longueur maximale d'une réponse (celle du service si vide), et le nombre de questions par compte et par heure${nommees.length ? ' (communs aux IA qui n’ont pas les leurs)' : ''}.`,
     'HUMALIS_IA_JETONS=',
     'HUMALIS_IA_PAR_HEURE=',
   );
@@ -53,7 +55,7 @@ export function envIa(serveur: ServeurRI): string {
 /** src/humalis/ia.ts */
 export const IA = String.raw`import type { RequestHandler } from 'express';
 import type pg from 'pg';
-import { askChatModel, createBreakerPool, createProviderRouter, isProviderOutage, type FetchLike, type Provider, type ProviderRouter } from '@astratra/ai';
+import { askChatModel, askGeminiModel, createBreakerPool, createProviderRouter, isProviderOutage, type FetchLike, type Provider, type ProviderRouter } from '@astratra/ai';
 import { findPersonalData, type PersonalDataType } from '@astratra/ai/guards';
 import { createCircuitBreaker } from '@astratra/resilience';
 
@@ -72,7 +74,8 @@ const REPONSE_MAX = 200_000;
 // Les secrets qu'une réponse ne porte jamais, sauf si la personne les a écrits dans sa question.
 const SECRETS: PersonalDataType[] = ['apiKey', 'jwt', 'privateKey'];
 
-export interface ServiceIa { adresse: string; modele: string; cle: string; format: string }
+/** Un service du .env ; « jetons » : la longueur maximale d'une réponse de cette IA (0 : celle du service). */
+export interface ServiceIa { adresse: string; modele: string; cle: string; format: string; jetons: number }
 
 /** Le nom d'une IA dans ses réglages : « Vision 2 » se règle par HUMALIS_IA_VISION_2_…. */
 export function variableIa(nom: string): string {
@@ -109,6 +112,13 @@ const FORMATS: Record<string, Demande> = {
     { messages: [{ role: 'user', text: question }] },
     { fetch: io.fetch, signal: io.signal, timeoutMs: io.timeoutMs, onText: io.onText },
   ),
+  // Le format de Gemini (streamGenerateContent) : l'adresse jusqu'à /models, la clé en x-goog-api-key.
+  // Contournement (le pack impose temperature 0.4 et maxOutputTokens 1200 ; extra remplace generationConfig), retiré avec @astratra/ai 2.1.0.
+  gemini: (service, question, io) => askGeminiModel(
+    service.modele,
+    { messages: [{ role: 'user', text: question }] },
+    { key: service.cle, endpoint: /\/models$/.test(service.adresse) ? service.adresse : service.adresse + '/models', fetch: io.fetch, signal: io.signal, timeoutMs: io.timeoutMs, onText: io.onText, extra: { generationConfig: io.jetons > 0 ? { maxOutputTokens: Math.floor(io.jetons) } : {} } },
+  ),
 };
 
 /** Les services d'une IA (« » : l'IA sans nom), puis son secours facultatif (_2). Sinon, ce qui manque, dit exactement. */
@@ -116,6 +126,8 @@ export function servicesIa(env: Record<string, string | undefined> = process.env
   const racine = 'HUMALIS_IA' + (nom ? '_' + variableIa(nom) : '');
   const refus = (nom ? "l'IA « " + nom + ' »' : "l'IA") + " n'est pas réglée sur ce serveur : ";
   const lire = (reglage: string, suffixe: string) => (env[racine + '_' + reglage + suffixe] ?? '').trim();
+  // La longueur de cette IA (HUMALIS_IA_RAPIDE_JETONS) ; sans elle, la longueur commune (HUMALIS_IA_JETONS).
+  const jetons = Number(lire('JETONS', '') || (env.HUMALIS_IA_JETONS ?? '').trim()) || 0;
   const services: ServiceIa[] = [];
   for (const suffixe of ['', '_2']) {
     const service = { adresse: lire('ADRESSE', suffixe).replace(/\/+$/, ''), modele: lire('MODELE', suffixe), cle: lire('CLE', suffixe), format: lire('FORMAT', suffixe) };
@@ -127,7 +139,7 @@ export function servicesIa(env: Record<string, string | undefined> = process.env
     if (service.cle && /^http:/i.test(service.adresse) && !surLaMachine(service.adresse)) return { manque: refus + racine + '_ADRESSE' + suffixe + ' doit commencer par https:// pour recevoir la clé (http:// seulement vers cette machine : localhost, 127.0.0.1)' };
     const format = service.format.toLowerCase() || 'openai';
     if (!Object.prototype.hasOwnProperty.call(FORMATS, format)) return { manque: refus + racine + '_FORMAT' + suffixe + ' vaut « ' + service.format + " », qui n'est pas un format connu (formats : " + Object.keys(FORMATS).join(', ') + ')' };
-    services.push({ ...service, format });
+    services.push({ ...service, format, jetons });
   }
   return { services };
 }
@@ -144,8 +156,11 @@ function erreurDuService(statut: number, raison: string): Error & { statusCode: 
 function fetchDuService(service: ServiceIa, etat: EtatAppel, premiereReponseMs: number): FetchLike {
   return async (url, init) => {
     const entetes: Record<string, string> = { ...init.headers, accept: 'text/event-stream' };
-    // Contournement (le pack envoie toujours « Bearer <clé> », même vide), retiré avec @astratra/ai 2.1.0.
-    if (!service.cle) delete entetes.authorization;
+    // Contournement (le pack envoie toujours la clé, même vide : « Bearer », x-goog-api-key), retiré avec @astratra/ai 2.1.0.
+    if (!service.cle) {
+      delete entetes.authorization;
+      delete entetes['x-goog-api-key'];
+    }
     // Contournement (le délai du pack couvre toute la réponse, pas la première), retiré avec @astratra/ai 2.1.0.
     const premiere = new AbortController();
     const minuterie = setTimeout(() => { etat.tropLent = true; premiere.abort(); }, premiereReponseMs);
@@ -162,7 +177,7 @@ function fetchDuService(service: ServiceIa, etat: EtatAppel, premiereReponseMs: 
     const relever = new TransformStream<Uint8Array, Uint8Array>({
       transform(morceau, suite) {
         fin = (fin + decodeur.decode(morceau, { stream: true })).slice(-400);
-        if (/"finish_reason"\s*:\s*"content_filter"/.test(fin)) etat.refus = true;
+        if (/"finish_reason"\s*:\s*"content_filter"|"finishReason"\s*:\s*"(SAFETY|PROHIBITED_CONTENT|BLOCKLIST|SPII|RECITATION|IMAGE_SAFETY)"|"blockReason"/.test(fin)) etat.refus = true;
         suite.enqueue(morceau);
       },
     });
@@ -176,7 +191,7 @@ interface Delais { premiereReponseMs: number; totalMs: number }
  * Un fournisseur du routeur pour un service du .env. Contournement (createOpenAICompatibleProvider saute un service
  * sans clé : un modèle local sans clé ne serait pas pris), retiré avec @astratra/ai 2.1.0.
  */
-function fournisseur(id: string, service: ServiceIa, env: Record<string, string | undefined>, delais: Delais): Provider {
+function fournisseur(id: string, service: ServiceIa, delais: Delais): Provider {
   return {
     id,
     models: [{ id: service.modele }],
@@ -192,7 +207,7 @@ function fournisseur(id: string, service: ServiceIa, env: Record<string, string 
           signal,
           timeoutMs: delais.totalMs,
           onText: ctx.onText as ((texte: string) => void) | undefined,
-          jetons: Number(env.HUMALIS_IA_JETONS),
+          jetons: service.jetons,
         });
         if (reponse.status < 200 || reponse.status >= 300) throw erreurDuService(reponse.status, 'le service a répondu ' + reponse.status);
         if (!reponse.text) throw appel.refus ? erreurDuService(451, 'refus') : erreurDuService(502, 'réponse vide');
@@ -211,12 +226,12 @@ function fournisseur(id: string, service: ServiceIa, env: Record<string, string 
 }
 
 /** Le routeur d'une IA : ses services dans l'ordre, un disjoncteur chacun. */
-function routeurDe(services: ServiceIa[], env: Record<string, string | undefined>, delais: Delais): ProviderRouter {
+function routeurDe(services: ServiceIa[], delais: Delais): ProviderRouter {
   const disjoncteurs = createBreakerPool({
     create: (id) => createCircuitBreaker({ name: id, isFailure: (erreur) => !(erreur as { abandon?: boolean } | null)?.abandon && isProviderOutage(erreur) }),
   });
   return createProviderRouter({
-    providers: services.map((service, i) => fournisseur('service-' + (i + 1), service, env, delais)),
+    providers: services.map((service, i) => fournisseur('service-' + (i + 1), service, delais)),
     breakers: disjoncteurs,
     // Tous au repos : on essaie quand même, plutôt que de refuser sans avoir rien demandé.
     whenAllCooling: 'try',
@@ -317,8 +332,11 @@ export function creerIa(compter: Compter, env: Record<string, string | undefined
         return;
       }
       const compte = String((req as unknown as { user: { id: unknown } }).user.id);
-      const plafond = Number(env.HUMALIS_IA_PAR_HEURE) || 30;
-      if ((await compter(compte + '|' + new Date().toISOString().slice(0, 13))) > plafond) {
+      // Le plafond de cette IA (HUMALIS_IA_RAPIDE_PAR_HEURE) se compte à part ; sans lui, le plafond commun.
+      const propre = nom ? Number((env['HUMALIS_IA_' + variableIa(nom) + '_PAR_HEURE'] ?? '').trim()) : 0;
+      const plafond = propre > 0 ? propre : Number(env.HUMALIS_IA_PAR_HEURE) || 30;
+      const compteur = compte + '|' + (propre > 0 ? 'ia:' + variableIa(nom) + '|' : '') + new Date().toISOString().slice(0, 13);
+      if ((await compter(compteur)) > plafond) {
         res.status(429).json({ erreur: "vous avez posé beaucoup de questions : réessayez dans l'heure" });
         return;
       }
@@ -326,7 +344,7 @@ export function creerIa(compter: Compter, env: Record<string, string | undefined
       let entree = routeurs.get(nom);
       if (!entree || entree.reglages !== reglages) {
         entree?.routeur.stop();
-        entree = { reglages, routeur: routeurDe(reglage.services, env, delais) };
+        entree = { reglages, routeur: routeurDe(reglage.services, delais) };
         routeurs.set(nom, entree);
       }
 

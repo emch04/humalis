@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
-import { chargerModuleIa, enFlux, fausseReponse, fauxService, messages, texteRecu, type FauxService } from './aide-ia.js';
+import { chargerModuleIa, enFlux, enFluxGemini, fausseReponse, fauxService, messages, texteRecu, type FauxService } from './aide-ia.js';
 
 /**
  * Étape IA0 : le module IA du serveur produit passe sur @astratra/ai (routeur, secours, disjoncteurs, garde-fous),
@@ -74,6 +74,9 @@ describe('le module IA produit, sur @astratra/ai, contre un faux service', () =>
     c.secret = enFlux(['Voici la clé sk-proj-ABCDEFGH', 'IJKLMNOPQRSTUVWX', 'YZ0123 et voilà ', 'tout']);
     c.jeton = enFlux(['Jeton : e', 'yJhbGciOiJIUzI1NiJ9', '.eyJzdWIiOiIxMjM0NTY3ODkwIn0', '.SflKxwRJSMeKKF2QT4fwpM', ' fin']);
     c.pem = enFlux(['Clé : -----BEGIN PRIV', 'ATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n', '-----END PRIVATE KEY----- et la suite']);
+    c.gem = enFluxGemini(['Bon', 'jour ', 'à vous']);
+    c.gemrefus = enFluxGemini([''], 'SAFETY');
+    c.gemsecret = enFluxGemini(['Voici la clé sk-proj-ABCDEFGH', 'IJKLMNOPQRSTUVWXYZ0123 et voilà ', 'tout']);
     c.json = (res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { content: 'Tout d’un coup' }, finish_reason: 'stop' }] })); };
   });
   afterAll(() => service.fermer());
@@ -171,10 +174,80 @@ describe('le module IA produit, sur @astratra/ai, contre un faux service', () =>
       const avant = service.recus.length;
       const r = await demander(env({ HUMALIS_IA_ADRESSE: adresse + '/bon/v1', HUMALIS_IA_MODELE: 'm', HUMALIS_IA_FORMAT: 'autre' }));
       expect(r.statut).toBe(503);
-      expect(r.json).toEqual({ erreur: "l'IA n'est pas réglée sur ce serveur : HUMALIS_IA_FORMAT vaut « autre », qui n'est pas un format connu (formats : openai)" });
+      expect(r.json).toEqual({ erreur: "l'IA n'est pas réglée sur ce serveur : HUMALIS_IA_FORMAT vaut « autre », qui n'est pas un format connu (formats : openai, gemini)" });
       const r2 = await demander(env({ HUMALIS_IA_ADRESSE: adresse + '/bon/v1', HUMALIS_IA_MODELE: 'm', HUMALIS_IA_ADRESSE_2: adresse + '/bon/v1', HUMALIS_IA_MODELE_2: 'm', HUMALIS_IA_FORMAT_2: 'anthropic' }));
       expect((r2.json as { erreur: string }).erreur).toContain('HUMALIS_IA_FORMAT_2 vaut « anthropic »');
       expect(service.recus.length).toBe(avant);
+    });
+  });
+
+  describe('le format de Gemini (HUMALIS_IA_FORMAT=gemini), par askGeminiModel du pack', () => {
+    const GEM = { HUMALIS_IA_FORMAT: 'gemini', HUMALIS_IA_MODELE: 'gemini-essai' };
+
+    it('la réponse part au fil de l’eau ; la clé part en x-goog-api-key ; ni température ni longueur imposées', async () => {
+      const r = await demander(env({ ...GEM, HUMALIS_IA_ADRESSE: adresse + '/gem/v1beta/models', HUMALIS_IA_CLE: CLE }));
+      expect(r.statut).toBe(200);
+      expect(texteRecu(r.morceaux)).toBe('Bonjour à vous');
+      expect(r.morceaux.length).toBeGreaterThanOrEqual(2);
+      const recu = service.recus.at(-1)!;
+      expect(recu.chemin).toBe('/gem/v1beta/models/gemini-essai:streamGenerateContent?alt=sse');
+      expect(recu.entetes['x-goog-api-key']).toBe(CLE);
+      expect(recu.autorisation).toBeUndefined();
+      expect(recu.corps).toEqual({ contents: [{ role: 'user', parts: [{ text: 'Bonjour ?' }] }], generationConfig: {} });
+    });
+
+    it('une adresse sans /models le reçoit ; HUMALIS_IA_JETONS devient maxOutputTokens ; sans clé, aucun en-tête de clé', async () => {
+      await demander(env({ ...GEM, HUMALIS_IA_ADRESSE: adresse + '/gem/v1beta/', HUMALIS_IA_JETONS: '500' }));
+      const recu = service.recus.at(-1)!;
+      expect(recu.chemin).toBe('/gem/v1beta/models/gemini-essai:streamGenerateContent?alt=sse');
+      expect(recu.corps.generationConfig).toEqual({ maxOutputTokens: 500 });
+      expect(recu.entetes['x-goog-api-key']).toBeUndefined();
+    });
+
+    it('un refus de Gemini (SAFETY) a son message ; une panne passe au secours, même d’un autre format', async () => {
+      expect(messages((await demander(env({ ...GEM, HUMALIS_IA_ADRESSE: adresse + '/gemrefus/v1beta/models' }))).morceaux)).toEqual([{ erreur: "L'IA a refusé de répondre à cette demande." }]);
+      const r = await demander(env({ ...GEM, HUMALIS_IA_ADRESSE: adresse + '/panne/v1beta/models', HUMALIS_IA_ADRESSE_2: adresse + '/secours/v1', HUMALIS_IA_MODELE_2: 'b' }));
+      expect(texteRecu(r.morceaux)).toBe('Je reprends');
+    });
+
+    it('la clé ne part jamais en clair vers l’extérieur, et un secret dans la réponse est retiré', async () => {
+      const avant = service.recus.length;
+      const r = await demander(env({ ...GEM, HUMALIS_IA_ADRESSE: 'http://ia.exemple.fr/v1beta/models', HUMALIS_IA_CLE: CLE }));
+      expect(r.statut).toBe(503);
+      expect((r.json as { erreur: string }).erreur).toContain('HUMALIS_IA_ADRESSE doit commencer par https:// pour recevoir la clé');
+      expect(service.recus.length).toBe(avant);
+      expect(texteRecu((await demander(env({ ...GEM, HUMALIS_IA_ADRESSE: adresse + '/gemsecret/v1beta/models' }))).morceaux)).toBe('Voici la clé [secret retiré] et voilà tout');
+    });
+
+    it('un service Gemini muet est abandonné après le délai de première réponse', async () => {
+      const { valeur } = await silencieux(() => demander(env({ ...GEM, HUMALIS_IA_ADRESSE: adresse + '/muet/v1beta/models' }), { options: { premiereReponseMs: 150 } }));
+      expect(messages(valeur.morceaux)).toEqual([{ erreur: "L'IA n'a pas répondu : réessayez dans un instant." }]);
+    });
+  });
+
+  describe('le plafond et la longueur de chaque IA nommée', () => {
+    it('HUMALIS_IA_RAPIDE_JETONS vaut pour « rapide » ; sans lui, HUMALIS_IA_JETONS', async () => {
+      const reglages = env({ HUMALIS_IA_ADRESSE: adresse + '/bon/v1', HUMALIS_IA_MODELE: 'grand', HUMALIS_IA_JETONS: '500', HUMALIS_IA_RAPIDE_ADRESSE: adresse + '/rapide/v1', HUMALIS_IA_RAPIDE_MODELE: 'petit', HUMALIS_IA_RAPIDE_JETONS: '77' });
+      await demander(reglages, { corps: { question: 'x', ia: 'rapide' } });
+      expect(service.recus.at(-1)!.corps.max_tokens).toBe(77);
+      await demander(reglages);
+      expect(service.recus.at(-1)!.corps.max_tokens).toBe(500);
+      const { HUMALIS_IA_RAPIDE_JETONS: _, ...sansLongueur } = reglages;
+      await demander(sansLongueur, { corps: { question: 'x', ia: 'rapide' } });
+      expect(service.recus.at(-1)!.corps.max_tokens).toBe(500);
+    });
+
+    it('HUMALIS_IA_RAPIDE_PAR_HEURE se compte à part du plafond commun', async () => {
+      const reglages = env({ HUMALIS_IA_ADRESSE: adresse + '/bon/v1', HUMALIS_IA_MODELE: 'm', HUMALIS_IA_RAPIDE_ADRESSE: adresse + '/rapide/v1', HUMALIS_IA_RAPIDE_MODELE: 'p', HUMALIS_IA_PAR_HEURE: '2', HUMALIS_IA_RAPIDE_PAR_HEURE: '1' });
+      const gestion = ia.creerIa(ia.compterMemoire(), reglages, { ias: IAS });
+      const rapide = { question: 'x', ia: 'rapide' };
+      expect((await demander(reglages, { gestion, corps: rapide })).statut).toBe(200);
+      expect((await demander(reglages, { gestion, corps: rapide })).statut).toBe(429);
+      // Le plafond commun n'a rien perdu : l'IA sans nom a encore ses deux questions.
+      expect((await demander(reglages, { gestion })).statut).toBe(200);
+      expect((await demander(reglages, { gestion })).statut).toBe(200);
+      expect((await demander(reglages, { gestion })).statut).toBe(429);
+      expect((await demander(reglages, { gestion, user: 8, corps: rapide })).statut).toBe(200);
     });
   });
 

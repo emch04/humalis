@@ -5189,7 +5189,8 @@ Each account has a cap shared by all servers: 30 questions an hour, changed by
 `HUMALIS_IA_PAR_HEURE`. `HUMALIS_IA_JETONS` limits the length of an answer.
 
 `HUMALIS_IA_FORMAT` tells the format of the service: empty or `openai`, the OpenAI-compatible
-format, the only one wired today. The server rests an overloaded service for a while (the next
+format; or `gemini`, the Gemini format (the address goes up to `/models`, the key travels in the
+`x-goog-api-key` header). The server rests an overloaded service for a while (the next
 questions go to the second service), sets aside for a few seconds a service that fails several
 times in a row, gives up on a service that does not start answering within 60 seconds and cuts
 an answer longer than 200,000 characters. An access key (API key, token, private key) that the
@@ -5221,8 +5222,11 @@ test "l'aide résume" de page "aide" :
 `ia "rapide"` is set like `ia`, with its name: `HUMALIS_IA_RAPIDE_ADRESSE`,
 `HUMALIS_IA_RAPIDE_MODELE`, `HUMALIS_IA_RAPIDE_CLE`, `HUMALIS_IA_RAPIDE_FORMAT`, and its second
 service with `_2`. Without a name, the question goes to `ia`. The compiler refuses a name the
-server does not have. The right `connecte peut demander a ia` and the cap apply to every AI of
-the server. A named AI without settings refuses its questions and says which lines to write.
+server does not have. The right `connecte peut demander a ia` applies to every AI of the server.
+`HUMALIS_IA_RAPIDE_JETONS` and `HUMALIS_IA_RAPIDE_PAR_HEURE` give `ia "rapide"` its own length and
+its own cap, counted apart; without them, `HUMALIS_IA_JETONS` and `HUMALIS_IA_PAR_HEURE` apply, and
+that cap is shared by the AIs that have none of their own. A named AI without settings refuses its
+questions and says which lines to write.
 
 In a page test, `avec une ia simulee qui repond "…"` replaces every AI with this text, with no
 service and no network: `humalis tester` checks it in Chromium. Several lines give successive

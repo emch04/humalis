@@ -5184,8 +5184,9 @@ modèle, le serveur refuse chaque question en disant ce qui manque.
 Chaque compte a un plafond, commun à tous les serveurs : 30 questions par heure,
 `HUMALIS_IA_PAR_HEURE` le change. `HUMALIS_IA_JETONS` limite la longueur d'une réponse.
 
-`HUMALIS_IA_FORMAT` dit le format du service : vide ou `openai`, le format compatible OpenAI,
-le seul branché aujourd'hui. Le serveur garde un service débordé au repos un moment (les
+`HUMALIS_IA_FORMAT` dit le format du service : vide ou `openai`, le format compatible OpenAI ;
+ou `gemini`, le format de Gemini (l'adresse va jusqu'à `/models`, la clé part dans l'en-tête
+`x-goog-api-key`). Le serveur garde un service débordé au repos un moment (les
 questions suivantes vont au second service), laisse de côté quelques secondes un service qui
 tombe en panne plusieurs fois de suite, abandonne un service qui ne commence pas à répondre en
 60 secondes et coupe une réponse de plus de 200 000 caractères. Une clé d'accès (clé d'API,
@@ -5217,8 +5218,11 @@ test "l'aide résume" de page "aide" :
 `ia "rapide"` se règle comme `ia`, avec son nom : `HUMALIS_IA_RAPIDE_ADRESSE`,
 `HUMALIS_IA_RAPIDE_MODELE`, `HUMALIS_IA_RAPIDE_CLE`, `HUMALIS_IA_RAPIDE_FORMAT`, et son second
 service en `_2`. Sans nom, la question va à `ia`. Le compilateur refuse un nom que le serveur
-n'a pas. Le droit `connecte peut demander a ia` et le plafond valent pour toutes les IA du
-serveur. Une IA nommée sans réglage refuse ses questions en disant quelles lignes écrire.
+n'a pas. Le droit `connecte peut demander a ia` vaut pour toutes les IA du serveur.
+`HUMALIS_IA_RAPIDE_JETONS` et `HUMALIS_IA_RAPIDE_PAR_HEURE` donnent à `ia "rapide"` sa propre
+longueur et son propre plafond, compté à part ; sans eux, `HUMALIS_IA_JETONS` et
+`HUMALIS_IA_PAR_HEURE` s'appliquent, et ce plafond est commun aux IA qui n'ont pas le leur. Une IA
+nommée sans réglage refuse ses questions en disant quelles lignes écrire.
 
 Dans un essai de page, `avec une ia simulee qui repond "…"` remplace chaque IA par ce texte,
 sans service ni réseau : `humalis tester` le vérifie dans Chromium. Plusieurs lignes donnent

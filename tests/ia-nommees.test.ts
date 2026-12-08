@@ -38,10 +38,11 @@ describe('P1 : plusieurs IA nommées dans un serveur', () => {
   it('le .env.exemple liste les réglages de chaque IA nommée et le choix du format, tous vides', () => {
     const f = genererProjetServeur(application(serveur(['ia', 'ia "rapide"', 'ia "Vision 2"', 'connecte peut demander a ia'])).serveurs[0]!, { nom: 'b', source: 'b.humalis' });
     const env = f.get('.env.exemple')!;
-    for (const v of ['HUMALIS_IA_ADRESSE', 'HUMALIS_IA_FORMAT', 'HUMALIS_IA_FORMAT_2', 'HUMALIS_IA_RAPIDE_ADRESSE', 'HUMALIS_IA_RAPIDE_MODELE', 'HUMALIS_IA_RAPIDE_CLE', 'HUMALIS_IA_RAPIDE_FORMAT', 'HUMALIS_IA_RAPIDE_ADRESSE_2', 'HUMALIS_IA_RAPIDE_MODELE_2', 'HUMALIS_IA_RAPIDE_CLE_2', 'HUMALIS_IA_VISION_2_ADRESSE', 'HUMALIS_IA_VISION_2_MODELE']) {
+    for (const v of ['HUMALIS_IA_ADRESSE', 'HUMALIS_IA_FORMAT', 'HUMALIS_IA_FORMAT_2', 'HUMALIS_IA_RAPIDE_ADRESSE', 'HUMALIS_IA_RAPIDE_MODELE', 'HUMALIS_IA_RAPIDE_CLE', 'HUMALIS_IA_RAPIDE_FORMAT', 'HUMALIS_IA_RAPIDE_ADRESSE_2', 'HUMALIS_IA_RAPIDE_MODELE_2', 'HUMALIS_IA_RAPIDE_CLE_2', 'HUMALIS_IA_RAPIDE_JETONS', 'HUMALIS_IA_RAPIDE_PAR_HEURE', 'HUMALIS_IA_VISION_2_JETONS', 'HUMALIS_IA_VISION_2_ADRESSE', 'HUMALIS_IA_VISION_2_MODELE']) {
       expect(env, v).toMatch(new RegExp(`^${v}=$`, 'm'));
     }
     expect(env).toContain('openai');
+    expect(env).toContain('gemini');
     const paquet = JSON.parse(f.get('package.json')!);
     expect(paquet.dependencies['@astratra/ai']).toMatch(/^\d+\.\d+\.\d+$/);
     expect(paquet.dependencies['@astratra/resilience']).toMatch(/^\d+\.\d+\.\d+$/);

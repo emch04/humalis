@@ -45,6 +45,13 @@ export const texteRecu = (morceaux: string[]) => messages(morceaux).map((m) => m
 
 export type Comportement = (res: ServerResponse, req: IncomingMessage) => void;
 
+/** Une réponse en flux, morceau par morceau, au format de Gemini (streamGenerateContent?alt=sse). */
+export const enFluxGemini = (morceaux: string[], fin: string | null = 'STOP'): Comportement => (res) => {
+  res.writeHead(200, { 'content-type': 'text/event-stream' });
+  morceaux.forEach((t, i) => res.write(`data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts: t ? [{ text: t }] : [] }, ...(i === morceaux.length - 1 && fin ? { finishReason: fin } : {}) }] })}\r\n\r\n`));
+  res.end();
+};
+
 /** Une réponse en flux, morceau par morceau, au format compatible OpenAI. */
 export const enFlux = (morceaux: string[], fin: string | null = 'stop'): Comportement => (res) => {
   res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -54,7 +61,7 @@ export const enFlux = (morceaux: string[], fin: string | null = 'stop'): Comport
 
 export interface FauxService {
   adresse: string;
-  recus: { chemin: string; autorisation?: string; corps: Record<string, unknown> }[];
+  recus: { chemin: string; autorisation?: string; entetes: Record<string, string | string[] | undefined>; corps: Record<string, unknown> }[];
   comportement: Record<string, Comportement>;
   fermer(): Promise<void>;
 }
@@ -70,7 +77,7 @@ export async function fauxService(): Promise<FauxService> {
     req.on('end', () => {
       let corps: Record<string, unknown> = {};
       try { corps = JSON.parse(Buffer.concat(m).toString()); } catch { /* un corps illisible reste vide */ }
-      recus.push({ chemin: req.url ?? '', autorisation: req.headers.authorization, corps });
+      recus.push({ chemin: req.url ?? '', autorisation: req.headers.authorization, entetes: req.headers, corps });
       const [, nom] = /^\/([^/]+)\//.exec(req.url ?? '') ?? [];
       const jouer = comportement[nom ?? ''];
       if (jouer) jouer(res, req);
