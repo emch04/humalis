@@ -847,6 +847,13 @@ export class GenerateurPage implements HotePage {
           if (gestionnaire.declencheur === 'saisie') e.ligne(`.onChange(of: ${champ.variable}) { ${this.appel(fonction)} }`);
           else e.ligne(`.task(id: ${champ.variable}) { try? await Task.sleep(for: .milliseconds(${gestionnaire.millisecondes ?? 300})); if !Task.isCancelled { ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}() } }`);
         }
+        // « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : relue 300 ms après le dernier changement
+        // du texte ; SwiftUI annule la lecture précédente quand le texte change.
+        for (const r of this.ecran.recherchesSens ?? []) {
+          const etat = this.ecran.etat.find((x) => x.nom === r.variable);
+          const texte = this.valeurs.texte(r.texte);
+          e.ligne(`.task(id: ${texte}) { try? await Task.sleep(for: .milliseconds(300)); if Task.isCancelled { return }; if let lus = await Serveur.commun.proches(${chaineSwift('/api/' + r.adresse)}, texte: ${texte}, nombre: ${r.nombre}, comme: ${this.app.types.swift(etat?.type ?? { genre: 'inconnu' } as never, false)}.self) { ${nomSwift(r.variable)} = lus } }`);
+        }
         for (const { touches: t, fonction } of this.raccourcis) e.ligne(`.background { Button("") { ${this.appel(fonction)} }${touches(t)}.opacity(0).accessibilityHidden(true) }`);
         const code = this.fonctions.map((f) => f.code).join('') + chargements.join('');
         const fermer = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : [])];

@@ -61,6 +61,7 @@ const NOMS_ACTIONS: Partial<Record<Action['type'], string>> = {
   navigation: '« aller a »',
   confirmation: '« confirmer »',
   demandeIa: '« demander a ia »',
+  classerIa: '« classer »',
 };
 
 const NOMS_VALEURS: Partial<Record<Valeur['type'], string>> = {

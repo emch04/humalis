@@ -1228,6 +1228,47 @@ page "aide" :
         demander a ia "rapide" "Résume nos horaires" dans reponse
 ```
 
+### Les outils IA : une fiche, classer, chercher par le sens | AI tools: a record, classify, search by meaning
+```humalis complet
+serveur "atelier" :
+    roles gerant
+    ia
+    donnee demande :
+        produit : texte
+        quantite : nombre
+    donnee article :
+        titre : texte
+        contenu : texte cherchable par le sens
+    route "demandes" :
+        connecte peut lire demande
+        seul gerant peut modifier demande
+        seul gerant peut faire "remplir" sur demande avec message : texte :
+            demander a ia "Remplis la demande : {message}" comme demande dans d
+            changer demande.produit par d.produit
+            classer message parmi ["urgent", "normal"] dans priorite
+            noter priorite
+    route "articles" :
+        tout le monde peut lire article
+        seul gerant peut modifier article
+
+page "recherche" :
+    calcul proches = les 5 plus proches de champ "Question" parmi article
+    titre "Recherche"
+    champ "Question"
+    pour chaque art dans proches :
+        texte art.titre
+```
+
+### Une recherche par le sens sur un nombre | Searching a number by meaning
+```faux complet
+serveur "atelier" :
+    donnee article :
+        prix : nombre cherchable par le sens
+    route "articles" :
+        tout le monde peut lire article
+        seul admin peut modifier article
+```
+
 ## Le site, les langues et le reste | The site, languages and the rest | site
 
 ### Présenter le site | Describe the site

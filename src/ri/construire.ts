@@ -33,6 +33,7 @@ import { analyserSens, type ResultatAnalyse } from '../analyse/analyse.js';
 import { INCONNU, NOMBRE, BOOLEEN, type TypeValeur } from '../analyse/types.js';
 import { optionCanonique } from '../analyse/styles.js';
 import { adresseNormalisee, conditionsDeRoute, droitsDeRoute } from '../analyse/serveur.js';
+import { formeIa, numeroEtiquettes } from '../analyse/ia-outils.js';
 import { champsDeLaPersonne, choixSuppressionCompte } from '../analyse/suppression-compte.js';
 import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
 import { enServices, serviceDesComptes } from '../analyse/services.js';
@@ -177,7 +178,8 @@ export function construireRepresentation(
       const synchronisees = new Set((programme.formes?.donneesLocales ?? []).flatMap((d) => (d.synchronisee !== undefined ? [d.synchronisee.replace(/^\//, '')] : [])));
       for (const route of ri.routes) if (synchronisees.has(route.adresse.replace(/^\//, ''))) route.synchronisee = true;
       const passerelles = i === 0 ? programme.sources.flatMap(passerelleDe) : [];
-      return passerelles.length ? { ...ri, passerelles } : ri;
+      const avecOutils = outilsIaDuServeur(ri, serveur, programme, analyse);
+      return passerelles.length ? { ...avecOutils, passerelles } : avecOutils;
     }), programme.sources, programme.fonctions, { programme, analyser: analyserSens, construire: construireRepresentation }),
     sources: programme.sources.map(sourceRI),
     ...(programme.theme ? { theme: themeRI(programme.theme) } : {}),
@@ -398,6 +400,27 @@ function themeRI(theme: NonNullable<Programme['theme']>): ThemeRI {
   };
 }
 
+/**
+ * Les outils IA (IA1) rangés dans le serveur qui a l'IA : les schémas des formes (« comme demande ») et les listes
+ * d'étiquettes (« classer … parmi […] »), écrits par les pages et par le serveur lui-même.
+ */
+function outilsIaDuServeur(ri: ServeurRI, serveur: Serveur, programme: Programme, analyse: ResultatAnalyse): ServeurRI {
+  if (!serveur.ia && !serveur.iasNommees?.length) return ri;
+  const outils = analyse.outilsIa ?? { formes: [], etiquettes: [], imagesPages: false };
+  const schemas = outils.formes.flatMap((nom) => {
+    const forme = formeIa(nom, serveur.donnees, programme.typesDeclares ?? []);
+    return forme && !('erreur' in forme) ? [{ nom, schema: forme.schema }] : [];
+  });
+  const seSert = /"type":"(DemandeIa|ClassementIa)"/.test(JSON.stringify([serveur.routes, serveur.taches ?? [], serveur.receveurs ?? []]));
+  return {
+    ...ri,
+    ...(schemas.length ? { iaSchemas: schemas } : {}),
+    ...(outils.etiquettes.length ? { iaEtiquettes: outils.etiquettes } : {}),
+    ...(seSert ? { iaServeur: true as const } : {}),
+    ...(outils.imagesPages ? { iaImages: true as const } : {}),
+  };
+}
+
 function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
   const captureErreurs = serveur.captureErreurs ? traduireCaptureErreurs(serveur.captureErreurs, serveur, () => undefined) : undefined;
   const avantRequetes = serveur.avantRequetes?.length ? serveur.avantRequetes.map((a) => traduireAvantRequete(a, serveur, () => undefined)) : undefined;
@@ -452,7 +475,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
     nom: serveur.nom,
     ...(serveur.discussions?.length ? { discussions: serveur.discussions } : {}),
     ...(serveur.salles?.length ? { salles: serveur.salles } : {}),
-    donnees: serveur.donnees.filter((d) => !d.comptes).map((d) => ({ nom: d.nom, ...(d.ligne ? { ligne: d.ligne } : {}), ...(d.reponseSeule ? { reponseSeule: true } : {}), ...(d.par !== undefined ? { par: d.par } : {}), ...suppressionCompteRI(d, serveur), ...(d.index?.length ? { index: d.index.map((idx) => idx.champs.map((c) => champDe(d.nom, c))) } : {}), champs: d.champs.map((c) => ({ nom: c.nom, type: c.type, ...(c.regle ? { regle: reglePropre(c.regle, d.nom) } : {}), ...(c.nonVide ? { nonVide: true } : {}), ...(c.unique ? { unique: true as const } : {}), ...(c.enSecret ? { enSecret: true as const } : {}), ...(c.bornes ? { bornes: c.bornes } : {}), ...(c.avant !== undefined ? { avant: c.avant } : {}) })) })),
+    donnees: serveur.donnees.filter((d) => !d.comptes).map((d) => ({ nom: d.nom, ...(d.ligne ? { ligne: d.ligne } : {}), ...(d.reponseSeule ? { reponseSeule: true } : {}), ...(d.par !== undefined ? { par: d.par } : {}), ...suppressionCompteRI(d, serveur), ...(d.index?.length ? { index: d.index.map((idx) => idx.champs.map((c) => champDe(d.nom, c))) } : {}), champs: d.champs.map((c) => ({ nom: c.nom, type: c.type, ...(c.regle ? { regle: reglePropre(c.regle, d.nom) } : {}), ...(c.nonVide ? { nonVide: true } : {}), ...(c.unique ? { unique: true as const } : {}), ...(c.enSecret ? { enSecret: true as const } : {}), ...(c.bornes ? { bornes: c.bornes } : {}), ...(c.avant !== undefined ? { avant: c.avant } : {}), ...(c.sens ? { sens: true as const } : {}) })) })),
     ...(serveur.departs?.length
       ? { departs: serveur.departs.map((d) => ({ donnee: d.donnee, fiches: d.fiches.map((f) => Object.fromEntries(f.champs.map((c) => [champDe(d.donnee, c.champ), c.valeur]))) })) }
       : {}),
@@ -582,7 +605,15 @@ class Construction {
     const persistance = actionsPersistanceVue(this.page.corps, (instruction) => this.actions([instruction]), false);
     if (persistance.length) gestionnaires.push({ declencheur: 'chargement', cibles: [], actions: persistance, ligne: persistance[0]?.ligne ?? this.page.ligne });
 
+    const recherchesSens: NonNullable<Ecran['recherchesSens']> = [];
     for (const instruction of this.page.corps) {
+      // « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : une liste, remplie par le serveur.
+      if (instruction.type === 'Variable' && instruction.calcul && instruction.valeur.type === 'PlusProches') {
+        const p = instruction.valeur;
+        etat.push({ nom: instruction.nom, type: this.analyse.types.get(instruction) ?? INCONNU, initiale: { type: 'liste', elements: [] }, ligne: instruction.ligne });
+        recherchesSens.push({ variable: instruction.nom, adresse: adresseNormalisee(this.analyse.recherchesSens.get(p) ?? p.donnee), donnee: p.donnee, nombre: p.nombre, texte: this.valeur(p.texte), ligne: instruction.ligne });
+        continue;
+      }
       if (instruction.type === 'Variable' && instruction.calcul) {
         calculs.push({
           nom: instruction.nom,
@@ -607,6 +638,7 @@ class Construction {
       nom: this.page.nom,
       etat: [...etat, ...this.caches],
       calculs,
+      ...(recherchesSens.length ? { recherchesSens } : {}),
       vue,
       gestionnaires,
       ...(this.page.parametres.length > 0 ? { parametresAdresse: this.page.parametres } : {}),
@@ -1197,7 +1229,10 @@ class Construction {
           actions.push({ type: 'paiement', adresse: this.analyse.adressesRequetes.get(instruction) ?? '', objet: this.valeur(instruction.objet) });
           break;
         case 'DemandeIa':
-          actions.push({ type: 'demandeIa', question: this.valeur(instruction.question), variable: instruction.variable, ...(instruction.ia !== undefined ? { ia: instruction.ia } : {}) });
+          actions.push({ type: 'demandeIa', question: this.valeur(instruction.question), variable: instruction.variable, ...(instruction.ia !== undefined ? { ia: instruction.ia } : {}), ...(instruction.comme !== undefined ? { comme: instruction.comme } : {}), ...(instruction.image ? { image: this.valeur(instruction.image) } : {}) });
+          break;
+        case 'ClassementIa':
+          actions.push({ type: 'classerIa', valeur: this.valeur(instruction.valeur), parmi: numeroEtiquettes(this.analyse.outilsIa?.etiquettes ?? [], instruction.etiquettes), etiquettes: instruction.etiquettes, variable: instruction.variable });
           break;
         case 'ActivationNotifications':
           actions.push({ type: 'activationNotifications' });
@@ -1701,6 +1736,9 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       };
     case 'ListeBornee':
       return { type: 'listeBornee', de: expression.de, borne: expression.borne };
+    // « les N plus proches » : seulement dans un calcul de page, traduit par l'écran (recherchesSens).
+    case 'PlusProches':
+      return { type: 'liste', elements: [] };
     case 'AppelPilote':
       return { type: 'appelPilote', appareil: expression.appareil, fonction: expression.fonction, arguments: expression.arguments.map(valeur) };
     case 'Mesure': {

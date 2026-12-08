@@ -412,8 +412,28 @@ export class EcrivainActions {
       case 'demandeIa': {
         const reponse = this.variable(a.variable);
         if (!reponse) return this.hote.refuser(`« dans ${a.variable} » : cette variable est inconnue ici`);
+        // Les outils IA (IA1) : la forme d'une fiche, une image ; les valeurs insérées partent à part ({ d }).
+        if (a.comme !== undefined || a.image) {
+          const q = a.question;
+          const question = q.type === 'texte' && !q.versions && q.parties.some((p) => 'variable' in p)
+            ? `listOf(${q.parties.map((p) => ('variable' in p ? `fiche("d" to ${this.v.t({ type: 'texte', parties: [p] })})` : `fiche("t" to ${chaineKotlin(p.texte)})`)).join(', ')})`
+            : this.v.t(q);
+          const champs = [`"question" to ${question}`, ...(a.ia !== undefined ? [`"ia" to ${chaineKotlin(a.ia)}`] : []), ...(a.comme !== undefined ? [`"comme" to ${chaineKotlin(a.comme)}`] : []), ...(a.image ? ['"image" to imageIa'] : [])];
+          if (a.image) {
+            if (c.essai) e.ligne(`val imageIa = Serveur.imageIa(${this.v.x(a.image)})`);
+            else e.ligne(`val imageIa = try { Serveur.imageIa(${this.v.x(a.image)}) } catch (erreur: ErreurHumalis) { Messages.afficher(erreur.raison, "erreur"); return }`);
+          }
+          e.ligne(`Serveur.${c.essai ? 'demanderIaAvecOuEchouer' : 'demanderIaAvec'}(fiche(${champs.join(', ')})) { ${reponse} = it }`);
+          return;
+        }
         e.ligne(`${reponse} = ""`);
         e.ligne(`Serveur.${c.essai ? 'demanderIaOuEchouer' : 'demanderIa'}(${this.v.t(a.question)}${a.ia !== undefined ? `, ${chaineKotlin(a.ia)}` : ''}) { ${reponse} = texte(${reponse}) + it }`);
+        return;
+      }
+      case 'classerIa': {
+        const humeur = this.variable(a.variable);
+        if (!humeur) return this.hote.refuser(`« dans ${a.variable} » : cette variable est inconnue ici`);
+        e.ligne(`Serveur.${c.essai ? 'classerIaOuEchouer' : 'classerIa'}(${this.v.t(a.valeur)}, ${a.parmi}) { ${humeur} = it }`);
         return;
       }
       // « commencer activite "livraison" » : une notification « en cours » qui se met à jour (Activites.kt).

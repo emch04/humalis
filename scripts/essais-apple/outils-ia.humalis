@@ -1,0 +1,28 @@
+# L'essai des outils IA (étape IA1) sur iPhone et Android : une fiche rangée « comme demande » et un « classer »,
+# contre le faux service de scripts/essais-apple/serveur-ia-outils.mjs (il ne répond que si la page envoie la bonne
+# demande : la forme, le message à part, le numéro de la liste d'étiquettes).
+serveur "atelier" :
+    ia
+    connecte peut demander a ia
+    donnee demande :
+        produit : texte
+        quantite : nombre
+        urgent : booleen
+    route "demandes" :
+        connecte peut lire demande
+        seul admin peut modifier demande
+
+page "accueil" :
+    variable message = "trois vélos, urgent"
+    variable d = rien
+    variable humeur = ""
+    titre "Atelier"
+    bouton "Remplir"
+    quand l'utilisateur clique sur "Remplir" :
+        demander a ia "Remplis la demande : {message}" comme demande dans d
+    bouton "Classer"
+    quand l'utilisateur clique sur "Classer" :
+        classer message parmi ["content", "neutre", "mecontent"] dans humeur
+    texte "Produit : {d.produit}"
+    texte "Quantité : {d.quantite}"
+    texte "Humeur : {humeur}"

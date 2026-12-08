@@ -2393,6 +2393,38 @@ serveur "boutique" :
 - HUM-2507 Une IA simulée mal écrite : on écrit : avec une ia simulee qui repond
 - HUM-2508 Une IA simulée qui demande un outil : viendra avec les agents
 - HUM-2509 Une IA simulée dans un essai de fonctions : un essai de fonctions n’interroge pas l’IA
+- HUM-2600 Une forme de réponse inconnue : n’est ni une donnée du serveur
+- HUM-2601 Un champ qu’une IA ne peut pas remplir : ne peut pas être rempli par une IA
+- HUM-2602 Une forme de réponse à plusieurs formes : un type à plusieurs formes
+- HUM-2603 Une réponse en fiche sans « dans » : on écrit : demander a ia "…" comme demande dans d
+- HUM-2604 Changer la réponse de l’IA comme une fiche rangée : est une réponse de l’IA, pas une fiche rangée
+- HUM-1437 Une question à l’IA dans un serveur sans IA : « demander a ia » demande la ligne « ia » dans le serveur
+- HUM-2506 Une question sans nom à un serveur qui n’a que des IA nommées : sans nom demande la ligne « ia »
+- HUM-2505 Une question à une IA que le serveur n’a pas : n’existe pas dans le serveur
+- HUM-2605 Une page qui interroge l’IA d’un serveur sans droit : depuis une page demande un droit dans le serveur
+- HUM-2606 Une image annoncée sans valeur : avec l'image photo dans reponse
+- HUM-2607 Un « classer » mal écrit : la liste des étiquettes entre crochets
+- HUM-2608 Un « classer » sans « dans » : « dans » et le nom de la variable qui reçoit l’étiquette
+- HUM-2609 Un « classer » sans « parmi » : on écrit : classer avis.texte parmi
+- HUM-2610 Une étiquette sans guillemets : les étiquettes s’écrivent entre guillemets
+- HUM-2611 Des étiquettes sans virgules : les étiquettes se séparent par des virgules
+- HUM-2612 Moins de deux étiquettes : attend au moins deux étiquettes
+- HUM-2613 Trop d’étiquettes : étiquettes (ici
+- HUM-2614 Une étiquette vide : une étiquette ne peut pas être vide
+- HUM-2615 Une étiquette trop longue : une étiquette tient en 100 caractères au plus
+- HUM-2616 Une étiquette écrite deux fois : l’étiquette « content » est écrite deux fois
+- HUM-1437 Un « classer » sans IA sans nom : « classer » demande la ligne « ia »
+- HUM-0077 Un « classer » en dehors d’un événement : « classer » ne s'utilise que dans un événement
+- HUM-2617 Une recherche par le sens mal écrite : on écrit : contenu : texte cherchable par le sens
+- HUM-2618 Une recherche par le sens sur autre chose qu’un texte : se met sur un champ texte
+- HUM-2619 Une recherche par le sens sur un champ chiffré : son plongement, rangé en clair
+- HUM-2620 Une recherche par le sens sans « parmi » : on écrit : les 5 plus proches de
+- HUM-2621 Un nombre de fiches hors de 1 à 100 : le nombre va de 1 à
+- HUM-2622 Une recherche dans une donnée inconnue : » n’existe pas. Données
+- HUM-2623 Une recherche dans une donnée sans champ cherchable : n’a pas de champ « texte cherchable par le sens »
+- HUM-2624 Une recherche par le sens qu’aucune route ne permet : ne lit « article »
+- HUM-2625 Une recherche par le sens hors d’un calcul de la page : s’écrit dans un calcul de la page
+- HUM-2626 Une recherche par le sens dans une expression du serveur : s’écrit seul dans un calcul
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

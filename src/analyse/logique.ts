@@ -17,6 +17,7 @@ import { LOCALE_JOUEURS_SALON, verifierNomEvenement } from './salons.js';
 import type { BlocSalon } from '../parser/salons.js';
 import { proposerNom } from './suggestions.js';
 import { serviceDesComptes } from './services.js';
+import { formeIa, refusDonneeProches, refusEtiquettes, refusNombreProches } from './ia-outils.js';
 
 type Portee = Map<string, Donnee>;
 type Erreur = (message: string, ligne: number) => void;
@@ -423,6 +424,9 @@ class Traduction {
         return { genre: 'valeur', valeur: e.contenu ?? '' };
       case 'Premier':
         return { genre: 'premier', liste: this.valeur(e.liste, portee) };
+      case 'PlusProches':
+        this.erreur(`« les ${e.nombre} plus proches » s’écrit seul dans un calcul : calcul proches = les ${e.nombre} plus proches de "…" parmi ${e.donnee}.`, e.ligne);
+        return vide;
       case 'Premiers':
         if (e.nombre.type !== 'Nombre') break;
         return { genre: 'premiers', nombre: e.nombre.valeur, liste: this.valeur(e.liste, portee) };
@@ -797,6 +801,51 @@ class Traduction {
     }
   }
 
+  /** Les réponses de l'IA rangées « comme » une donnée (IA1, P4) : on les lit comme une fiche, on ne les change pas. */
+  private readonly reponsesIa = new Set<string>();
+
+  private reponseIa(nom: string, donnee: Donnee | undefined): string {
+    const champ = donnee?.champs.find((c) => !c.regle)?.nom ?? 'nom';
+    return `« ${nom} » est une réponse de l’IA, pas une fiche rangée : créez la fiche (creer ${donnee?.nom ?? 'demande'} avec ${champ} = ${nom}.${champ} …) ou changez une fiche lue.`;
+  }
+
+  /** « demander a ia "…" comme demande dans d » sur le serveur (IA1) : la réponse en texte, ou en fiche vérifiée. */
+  private demandeIa(i: Extract<InstructionServeur, { type: 'DemandeIa' }>, portee: Portee): InstructionServeurRI {
+    const noms = [...(this.serveur.ia ? [''] : []), ...(this.serveur.iasNommees ?? []).map((n) => n.nom)];
+    if (!noms.length) this.erreur(`« demander a ia » demande la ligne « ia » dans le serveur "${this.serveur.nom}".`, i.ligne);
+    else if (i.ia === undefined && !noms.includes('')) this.erreur(`« demander a ia » sans nom demande la ligne « ia » dans le serveur "${this.serveur.nom}" ; ou nommez une de ses IA : demander a ia "${noms[0]}" "…" dans reponse.`, i.ligne);
+    else if (i.ia !== undefined && !noms.includes(i.ia)) {
+      const nommees = noms.filter((n) => n !== '');
+      this.erreur(`l’IA « ${i.ia} » n’existe pas dans le serveur "${this.serveur.nom}". IA du serveur : ${noms.map((n) => (n ? `ia "${n}"` : 'ia')).join(', ')}.${proposerNom(i.ia, nommees)}`, i.ligne);
+    }
+    const question = this.valeur(i.question, portee);
+    const image = i.image ? this.valeur(i.image, portee) : undefined;
+    let donnee: Donnee | undefined;
+    if (i.comme !== undefined) {
+      const types = outilsTableaux?.programme.typesDeclares ?? [];
+      const forme = formeIa(i.comme, this.serveur.donnees, types);
+      if (!forme) {
+        const donnees = this.serveur.donnees.filter((d) => !d.comptes && !d.reponseSeule).map((d) => d.nom);
+        this.erreur(`« comme ${i.comme} » : « ${i.comme} » n’est ni une donnée du serveur "${this.serveur.nom}" ni un type du programme. Données : ${donnees.join(', ') || 'aucune'}.${proposerNom(i.comme, [...donnees, ...types.map((t) => t.nom)])}`, i.ligne);
+      } else if ('erreur' in forme) this.erreur(forme.erreur, i.ligne);
+      else if (forme.genre === 'donnee') donnee = this.serveur.donnees.find((d) => d.nom === i.comme);
+    }
+    const ri = { type: 'demandeIa' as const, ...(i.ia !== undefined ? { ia: i.ia } : {}), question, ...(i.comme !== undefined ? { comme: i.comme } : {}), ...(image ? { image } : {}), variable: i.variable };
+    // Une fiche d'une donnée : ses champs se lisent comme ceux d'une fiche lue (d.produit), vérifiés à la compilation.
+    if (donnee) {
+      this.declarerLocal(i.variable, portee, i.ligne);
+      this.locaux.delete(i.variable);
+      portee.set(i.variable, donnee);
+      this.reponsesIa.add(i.variable);
+      return { ...ri, sortie: 'fiche' };
+    }
+    // Un type du programme : une valeur libre, dont on lit les champs ; une réponse en texte : une valeur locale.
+    if (i.comme !== undefined) return { ...ri, sortie: 'libre', identifiant: this.lierValeur(i.variable, portee) };
+    this.declarerLocal(i.variable, portee, i.ligne);
+    this.sortes.set(i.variable, 'texte');
+    return { ...ri, sortie: 'texte' };
+  }
+
   /** Un nom de calcul : une seule fois par bloc, et jamais celui d'une fiche ou d'une valeur déjà là. */
   private declarerLocal(nom: string, portee: Portee, ligne: number): void {
     if (this.locaux.has(nom) || this.libres.has(nom) || portee.has(nom)) this.erreur(`« ${nom} » existe déjà ici : donnez un autre nom à ce calcul.`, ligne);
@@ -923,6 +972,15 @@ class Traduction {
         return { type: 'pourChaque', variable: i.variable, donnee: donnee.nom, filtres, corps: this.corps(i.corps, portee, { variable: i.variable, donnee }), ...(uneParUne ? { uneParUne: true as const } : {}) };
       }
       case 'ValeurServeur': {
+        // « calcul proches = les 5 plus proches de "…" parmi article » (IA1, P7) : les fiches au sens le plus proche.
+        if (i.valeur.type === 'PlusProches') {
+          const p = i.valeur;
+          const refus = refusNombreProches(p.nombre) ?? refusDonneeProches(p.nombre, p.donnee, this.serveur.donnees);
+          if (refus) this.erreur(refus, i.ligne);
+          const texte = this.valeur(p.texte, portee);
+          this.declarerLocal(i.nom, portee, i.ligne);
+          return { type: 'proches', nom: i.nom, donnee: p.donnee, nombre: p.nombre, texte, identifiant: ++this.prochainIdentifiant };
+        }
         // « calcul manga = premier de serie dont … » : une fiche de la donnée, qu'on peut changer ensuite.
         if (i.valeur.type === 'Premier' && i.valeur.liste.type === 'Filtre') {
           const donnee = this.donneeDuDont(i.valeur.liste.liste, portee);
@@ -974,10 +1032,22 @@ class Traduction {
         this.locaux.add(i.nom);
         return { type: 'calcul', nom: i.nom, operation: i.operation, donnee: i.donnee, ...(champ !== undefined ? { champ } : {}), filtres };
       }
+      case 'DemandeIa':
+        return this.demandeIa(i, portee);
+      case 'ClassementIa': {
+        const refus = refusEtiquettes(i.etiquettes);
+        if (refus) this.erreur(refus, i.ligne);
+        if (!this.serveur.ia) this.erreur(`« classer » demande la ligne « ia » dans le serveur "${this.serveur.nom}".`, i.ligne);
+        const valeur = this.valeur(i.valeur, portee);
+        this.declarerLocal(i.variable, portee, i.ligne);
+        this.sortes.set(i.variable, 'texte');
+        return { type: 'classerIa', valeur, etiquettes: i.etiquettes, variable: i.variable };
+      }
       case 'ChangerChamp': {
         const donnee = portee.get(i.cible);
         const champ = donnee ? champDe(donnee, i.champ) : undefined;
-        if (donnee && !this.serveur.donnees.includes(donnee)) this.erreur(this.distante(i.cible, donnee), i.ligne);
+        if (this.reponsesIa.has(i.cible)) this.erreur(this.reponseIa(i.cible, donnee), i.ligne);
+        else if (donnee && !this.serveur.donnees.includes(donnee)) this.erreur(this.distante(i.cible, donnee), i.ligne);
         else if (!donnee) this.erreur(`« ${i.cible} » n'existe pas ici. Valeurs connues : ${[...portee.keys()].join(', ')}.`, i.ligne);
         else if (!champ) this.erreur(`la donnée « ${donnee.nom} » n'a pas de champ « ${i.champ} ». Champs : ${donnee.champs.map((c) => c.nom).join(', ')}.`, i.ligne);
         else if (champ.regle?.genre === 'groupe') this.erreur(`« ${champ.nom} » désigne le groupe de la fiche : on ne le change pas.`, i.ligne);
@@ -986,7 +1056,8 @@ class Traduction {
       }
       case 'SupprimerFiche': {
         const donnee = portee.get(i.cible);
-        if (donnee && !this.serveur.donnees.includes(donnee)) this.erreur(this.distante(i.cible, donnee), i.ligne);
+        if (this.reponsesIa.has(i.cible)) this.erreur(this.reponseIa(i.cible, donnee), i.ligne);
+        else if (donnee && !this.serveur.donnees.includes(donnee)) this.erreur(this.distante(i.cible, donnee), i.ligne);
         else if (!donnee) this.erreur(`« ${i.cible} » n'existe pas ici. Valeurs connues : ${[...portee.keys()].join(', ')}.`, i.ligne);
         return { type: 'supprimer', fiche: i.cible, donnee: donnee?.nom ?? '' };
       }

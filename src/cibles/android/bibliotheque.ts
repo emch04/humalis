@@ -1867,12 +1867,91 @@ object Serveur {
         val entetes = entetesDe(url, "POST", null)
         entetes["Accept"] = "text/event-stream"
         val ecran = android.os.Handler(android.os.Looper.getMainLooper())
-        val erreur = withContext(Dispatchers.IO) { lireFlux(url, entetes, versJson(if (ia != null) fiche("question" to question, "ia" to ia) else fiche("question" to question))) { morceau -> ecran.post { recevoir(morceau) } } }
+        val erreur = withContext(Dispatchers.IO) { lireFlux(url, entetes, versJson(if (ia != null) fiche("question" to question, "ia" to ia) else fiche("question" to question))) { lue -> val morceau = texte(champ(lue, "t")); ecran.post { recevoir(morceau) } } }
         if (erreur != null) throw erreur
     }
 
+    /**
+     * Les outils IA (« comme demande », « avec l'image photo », « classer … parmi […] ») : une fiche ou une étiquette,
+     * vérifiée par le serveur, arrive d'un coup ({ v }) ; un texte arrive au fil de l'eau, rassemblé.
+     */
+    suspend fun demanderIaAvecOuEchouer(envoi: Map<String, Any?>, recevoir: (Any?) -> Unit) {
+        val url = adresseComplete("/auth/ia", null, null, emptyList())
+        val entetes = entetesDe(url, "POST", null)
+        entetes["Accept"] = "text/event-stream"
+        val ecran = android.os.Handler(android.os.Looper.getMainLooper())
+        val rassemble = StringBuilder()
+        val erreur = withContext(Dispatchers.IO) {
+            lireFlux(url, entetes, versJson(envoi)) { lue ->
+                val m = lue as? Map<*, *>
+                if (m != null && m.containsKey("v")) { val v = m["v"]; ecran.post { recevoir(v) } }
+                else { rassemble.append(texte(champ(lue, "t"))); val t = rassemble.toString(); ecran.post { recevoir(t) } }
+            }
+        }
+        if (erreur != null) throw erreur
+    }
+
+    suspend fun demanderIaAvec(envoi: Map<String, Any?>, recevoir: (Any?) -> Unit) {
+        try { demanderIaAvecOuEchouer(envoi, recevoir) } catch (e: ErreurHumalis) { Messages.afficher(e.raison, "erreur") }
+    }
+
+    /** « classer … parmi […] dans humeur » : toujours l'une des étiquettes de la liste du serveur. */
+    suspend fun classerIa(texteAClasser: String, parmi: Int, recevoir: (Any?) -> Unit) = demanderIaAvec(fiche("classer" to texteAClasser, "parmi" to parmi), recevoir)
+    suspend fun classerIaOuEchouer(texteAClasser: String, parmi: Int, recevoir: (Any?) -> Unit) = demanderIaAvecOuEchouer(fiche("classer" to texteAClasser, "parmi" to parmi), recevoir)
+
+    /**
+     * Une image jointe (« avec l'image photo ») : une photo prise ou un fichier choisi, ou une adresse data: ; 5 Mo au
+     * plus, JPEG, PNG, WebP ou GIF. Le serveur revérifie ses octets.
+     */
+    fun imageIa(valeur: Any?): Map<String, Any?> {
+        val types = listOf("image/jpeg", "image/png", "image/webp", "image/gif")
+        val texteLu = valeur as? String
+        if (texteLu != null && texteLu.startsWith("data:") && texteLu.contains(";base64,")) {
+            val type = texteLu.substring(5, texteLu.indexOf(";base64,"))
+            val donnees = texteLu.substring(texteLu.indexOf(";base64,") + 8)
+            if (type !in types) throw ErreurHumalis("L'image doit être une image JPEG, PNG, WebP ou GIF.")
+            if (donnees.length > 5 * 1024 * 1024 / 3 * 4 + 4) throw ErreurHumalis("L'image dépasse 5 Mo.")
+            return fiche("type" to type, "donnees" to donnees)
+        }
+        if (valeur == null) throw ErreurHumalis("Aucune image à joindre.")
+        val cheminLu = texte(champ(valeur, "chemin"))
+        val type: String
+        val octets: ByteArray
+        if (cheminLu.isNotEmpty()) {
+            // Une photo prise ou un fichier choisi : le fichier gardé par l'application.
+            val f = java.io.File(cheminLu)
+            if (!f.exists()) throw ErreurHumalis("Aucune image à joindre.")
+            if (f.length() > 5L * 1024 * 1024) throw ErreurHumalis("L'image dépasse 5 Mo.")
+            type = texte(champ(valeur, "mime"))
+            octets = f.readBytes()
+        } else {
+            val uri = android.net.Uri.parse((champ(valeur, "uri") ?: valeur).toString())
+            type = Appli.contexte.contentResolver.getType(uri) ?: texte(champ(valeur, "mime"))
+            octets = Appli.contexte.contentResolver.openInputStream(uri)?.use { flux ->
+                val tampon = java.io.ByteArrayOutputStream()
+                val morceau = ByteArray(65536)
+                while (true) {
+                    val n = flux.read(morceau)
+                    if (n < 0) break
+                    tampon.write(morceau, 0, n)
+                    if (tampon.size() > 5 * 1024 * 1024) throw ErreurHumalis("L'image dépasse 5 Mo.")
+                }
+                tampon.toByteArray()
+            } ?: throw ErreurHumalis("Aucune image à joindre.")
+        }
+        if (type !in types) throw ErreurHumalis("L'image doit être une image JPEG, PNG, WebP ou GIF.")
+        return fiche("type" to type, "donnees" to android.util.Base64.encodeToString(octets, android.util.Base64.NO_WRAP))
+    }
+
+    /** « calcul proches = les 5 plus proches de … parmi article » : les fiches les plus proches, lues sur le serveur. */
+    suspend fun proches(adresse: String, texteCherche: String, nombre: Int): Any? {
+        val cherche = texteCherche.trim()
+        if (cherche.isEmpty()) return emptyList<Any?>()
+        return lire(adresse + "/proches", filtres = listOf("texte" to cherche, "nombre" to nombre.toString())) ?: emptyList<Any?>()
+    }
+
     /** Lit un flux d'événements (« data: {…} ») ; rend l'erreur à dire, ou rien. */
-    private fun lireFlux(url: String, entetes: Map<String, String>, corps: String, morceau: (String) -> Unit): ErreurHumalis? {
+    private fun lireFlux(url: String, entetes: Map<String, String>, corps: String, message: (Any?) -> Unit): ErreurHumalis? {
         try {
             val connexion = URL(url).openConnection() as HttpURLConnection
             connexion.requestMethod = "POST"
@@ -1895,7 +1974,7 @@ object Serveur {
                     val lue = lireJson(ligne.substring(6))
                     val raison = texte(champ(lue, "erreur"))
                     if (raison.isNotEmpty()) return ErreurHumalis(raison)
-                    morceau(texte(champ(lue, "t")))
+                    message(lue)
                 }
                 ligne = lecteur.readLine()
             }

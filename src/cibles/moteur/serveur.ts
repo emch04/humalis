@@ -452,7 +452,22 @@ export const serveur = {
     return ${sources ? 'options?.source ? appelerSource(avecId(adresse, id), requete, undefined, options) : ' : ''}appeler(adresse + '/' + encodeURIComponent(id), requete, undefined);
   },
   telecharger,
+  // « calcul proches = les 5 plus proches de … parmi article » : relu 300 ms après le dernier changement du texte ;
+  // seule la réponse de la dernière demande est posée.
+  prochesHumalis: (cle, adresse, texte, nombre, poser) => {
+    const avant = recherchesSens.get(cle);
+    clearTimeout(avant?.minuterie);
+    const tour = (avant?.tour ?? 0) + 1;
+    const cherche = String(texte ?? '').trim();
+    if (!cherche) { recherchesSens.set(cle, { tour }); poser([]); return; }
+    const minuterie = setTimeout(async () => {
+      const liste = await appeler(adresse + '/proches?texte=' + encodeURIComponent(cherche) + '&nombre=' + nombre, { method: 'GET' }, []);
+      if (recherchesSens.get(cle)?.tour === tour) poser(Array.isArray(liste) ? liste : []);
+    }, 300);
+    recherchesSens.set(cle, { tour, minuterie });
+  },
 };
+const recherchesSens = new Map();
 `;
 }
 
@@ -465,7 +480,7 @@ export const utilisateur = {
   get pret() { return pret.v; },
   get connecte() { return personne.v !== null; },
   get admin() { return personne.v?.role === 'admin'; },
-  seConnecter, seConnecterAvecGoogle, seConnecterAvecApple, changerMotDePasse, inviter, changerRole, changerCompte, activerNotifications, demanderIa, payer,
+  seConnecter, seConnecterAvecGoogle, seConnecterAvecApple, changerMotDePasse, inviter, changerRole, changerCompte, activerNotifications, demanderIa, demanderIaAvec, imageEnvoyee, payer,
   demanderLienMotDePasse, choisirMotDePasse, seDeconnecter, supprimerMonCompte, creerMonCompte, confirmerMonAdresse,
 };
 function entetesSession() { return ajouterCsrf(new Headers({ 'Content-Type': 'application/json' })); }
@@ -592,9 +607,38 @@ async function payer(adresse, id, dansUnEssai = false) {
   return true;
 }
 // « ia » : une IA nommée du serveur (« demander a ia "rapide" … ») ; sans nom, l'IA sans nom.
-async function demanderIa(question, surTexte, dansUnEssai = false, ia) {
+function demanderIa(question, surTexte, dansUnEssai = false, ia) {
+  return demanderIaAvec({ question, ...(ia ? { ia } : {}) }, surTexte, dansUnEssai);
+}
+// Une image jointe (« avec l'image photo ») : une photo prise ou un fichier choisi, une adresse data:, ou une image du
+// site (la même origine) ; 5 Mo au plus, JPEG, PNG, WebP ou GIF. Le serveur revérifie ses octets.
+const TYPES_IMAGE_IA = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+async function imageEnvoyee(valeur, dansUnEssai = false) {
+  let fichier = valeur?.brut instanceof Blob ? valeur.brut : valeur;
+  if (typeof fichier === 'string' && !fichier.startsWith('data:')) {
+    let adresse;
+    try { adresse = new URL(fichier, location.href); } catch { adresse = null; }
+    if (!adresse || adresse.origin !== location.origin) { refuser("Cette image ne peut pas être jointe : elle n'est pas sur ce site.", dansUnEssai); return null; }
+    try { fichier = await (await fetch(adresse.href)).blob(); } catch { refuser("Cette image n'a pas pu être lue.", dansUnEssai); return null; }
+  }
+  if (typeof fichier === 'string') {
+    const m = /^data:([^;,]+);base64,(.*)$/s.exec(fichier);
+    if (!m) { refuser("Cette image n'est pas lisible.", dansUnEssai); return null; }
+    return { type: m[1], donnees: m[2] };
+  }
+  if (!(fichier instanceof Blob)) { refuser('Aucune image à joindre.', dansUnEssai); return null; }
+  if (!TYPES_IMAGE_IA.includes(fichier.type)) { refuser("L'image doit être une image JPEG, PNG, WebP ou GIF.", dansUnEssai); return null; }
+  if (fichier.size > 5 * 1024 * 1024) { refuser("L'image dépasse 5 Mo.", dansUnEssai); return null; }
+  const octets = new Uint8Array(await fichier.arrayBuffer());
+  let binaire = '';
+  for (let i = 0; i < octets.length; i += 0x8000) binaire += String.fromCharCode(...octets.subarray(i, i + 0x8000));
+  return { type: fichier.type, donnees: btoa(binaire) };
+}
+// La question à l'IA, et ce que la page joint : la forme d'une fiche (« comme »), une image, ou un « classer ».
+// Un texte arrive au fil de l'eau ({ t }) ; une fiche ou une étiquette, vérifiée par le serveur, d'un coup ({ v }).
+async function demanderIaAvec(corps, surTexte, dansUnEssai = false) {
   let reponse;
-  try { reponse = await fetch(BASE_AUTH + '/auth/ia', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ question, ...(ia ? { ia } : {}) }) }); }
+  try { reponse = await fetch(BASE_AUTH + '/auth/ia', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify(corps) }); }
   catch { return refuser(REESSAYER(), dansUnEssai); }
   if (!reponse.ok || !reponse.body) {
     const corps = await reponse.json().catch(() => null);
@@ -612,6 +656,7 @@ async function demanderIa(question, surTexte, dansUnEssai = false, ia) {
     for (const bloc of blocs) {
       const message = JSON.parse(bloc.replace(/^data: /, ''));
       if (message.erreur) return refuser(message.erreur, dansUnEssai);
+      if ('v' in message) { surTexte(message.v); continue; }
       texte += message.t ?? '';
       surTexte(texte);
     }

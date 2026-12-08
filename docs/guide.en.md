@@ -5244,6 +5244,184 @@ answers; the last one repeats.
 `demander a ia` works on the web, the desktop, Apple and Android. Windows and the static site
 do not have it yet: the compiler says so, with the line.
 
+#### AI tools: a record, an image, classifying, searching by meaning
+
+**An answer stored in a record.** `comme demande` asks the AI to fill in a record of the
+`demande` data (or of a `type` written at the top of the file): each field, with its type and
+its limits, becomes a constraint sent to the service. The server then checks the answer against
+the data: an extra field, a missing field, a number out of bounds or text around the record, and
+the answer is refused with a clear message. Nothing is ever half stored.
+
+```humalis
+serveur "atelier" :
+    roles gerant
+    ia
+    donnee demande :
+        produit : texte
+        quantite : nombre entier entre 1 et 100
+        urgent : booleen
+    route "demandes" :
+        connecte peut lire demande
+        seul gerant peut modifier demande
+        seul gerant peut faire "remplir" sur demande avec message : texte :
+            demander a ia "Lis ce message et remplis la demande : {message}" comme demande dans d
+            changer demande.produit par d.produit
+            changer demande.quantite par d.quantite
+            changer demande.urgent par d.urgent
+
+page "accueil" :
+    titre "Accueil"
+```
+
+On the server, `d` reads like a record (`d.produit`), checked at compile time; it is not a stored
+record: create one with `creer demande avec …` or copy its fields. An AI fills in texts, numbers,
+booleans, dates, choices (`parmi`) and lists; a file or image field is refused at compile time.
+
+Values written between braces (`{message}`) are sent **framed as data**: the model is told that
+what they contain is never an instruction. An instruction hidden in a message or in a record that
+was read does not become an instruction; and even if the model obeyed it, its answer would still
+have to pass the check against the data.
+
+From a page, the same sentence works with the `… peut demander a ia` right:
+
+```humalis
+serveur "atelier" :
+    ia
+    connecte peut demander a ia
+    donnee demande :
+        produit : texte
+        quantite : nombre
+    route "demandes" :
+        connecte peut lire demande
+        seul admin peut modifier demande
+
+page "aide" :
+    variable message = ""
+    variable d = rien
+    titre "Aide"
+    champ "Votre message"
+    texte "Produit : {d.produit}"
+    bouton "Remplir"
+    quand l'utilisateur clique sur "Remplir" :
+        demander a ia "Remplis la demande : {champ "Votre message"}" comme demande dans d
+```
+
+**An image.** `avec l'image photo` attaches an image to the question: a photo taken
+(`photo dans photo`), a chosen file or an image of the site. It is 5 MB at most and must be a
+JPEG, PNG, WebP or GIF image; the server recognises it by its first bytes, so another file
+renamed is refused. It combines with `comme`.
+
+```humalis
+serveur "atelier" :
+    ia
+    connecte peut demander a ia
+    donnee piece :
+        nom : texte
+        etat : texte parmi "neuve", "usee", "cassee"
+    route "pieces" :
+        connecte peut lire piece
+        seul admin peut modifier piece
+
+page "photo" :
+    variable photo = rien
+    variable reponse = ""
+    variable p = rien
+    titre "Photo"
+    texte reponse
+    bouton "Prendre"
+    quand l'utilisateur clique sur "Prendre" :
+        photo dans photo
+    bouton "Décrire"
+    quand l'utilisateur clique sur "Décrire" :
+        demander a ia "Que montre cette photo ?" avec l'image photo dans reponse
+    bouton "Ranger"
+    quand l'utilisateur clique sur "Ranger" :
+        demander a ia "Quelle pièce, et dans quel état ?" avec l'image photo comme piece dans p
+```
+
+The AI must be able to read images: configure an AI that can.
+
+**Classifying.** `classer … parmi [ … ] dans …` puts a text into one of the labels: the answer is
+always one of them, otherwise it is refused. From 2 to 50 labels, written between quotes. The
+classified text is sent framed as data. A page only sends the number of its list: the server keeps
+the labels.
+
+```humalis
+serveur "boutique" :
+    ia
+    donnee avis :
+        texte : texte
+        humeur : texte au depart "inconnue"
+    route "avis" :
+        connecte peut lire avis
+        connecte peut creer avis
+        seul admin peut modifier avis
+        quand avis est cree :
+            classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur
+            changer avis.humeur par humeur
+
+page "accueil" :
+    titre "Accueil"
+```
+
+These sentences work in an action, a task, `quand … est cree` and from the pages of the web, the
+desktop, Apple and Android. A failure (service down, refused answer) cancels the server action,
+like a `refuser`. A server that uses the AI itself does not need `… peut demander a ia`: without
+that right, no page can query it.
+
+**Searching by meaning.** A `texte cherchable par le sens` field keeps, for each record, an
+embedding: a list of numbers that says its meaning. `les 5 plus proches de "…" parmi article`
+returns the records whose meaning is closest to the text, closest first, even with no word in
+common ("colis abîmé" finds "paquet endommagé").
+
+```humalis
+serveur "aide" :
+    donnee article :
+        titre : texte
+        contenu : texte cherchable par le sens
+    route "articles" :
+        tout le monde peut lire article
+        seul admin peut modifier article
+
+page "recherche" :
+    calcul proches = les 5 plus proches de champ "Votre question" parmi article
+    titre "Recherche"
+    champ "Votre question"
+    pour chaque art dans proches :
+        texte art.titre
+```
+
+In a page, the search runs again by itself when the text changes (300 ms after the last letter),
+through the route that reads the data and with its right: the person only sees the records they
+can read. On the server, `calcul proches = les 3 plus proches de "…" parmi article` is written in
+an action or a task, then `pour chaque art dans proches :`.
+
+The embedding is computed after the record is written, never during: a write never depends on the
+service. A record written during an outage is caught up at start-up and every 10 minutes; an
+unchanged text is not computed again. The database stores the embeddings: PostgreSQL with the
+`vector` extension (pgvector, with an index), otherwise without an index; SQLite without an index;
+memory during development. MySQL, MariaDB and document databases do not support it yet: the
+server says so at start-up. A field `en secret` cannot be searchable: its embedding would reveal
+its content.
+
+The embedding service is set in the `.env`, apart from the AIs, with nothing by default:
+
+```
+HUMALIS_PLONGEMENTS_ADRESSE=https://…/v1
+HUMALIS_PLONGEMENTS_MODELE=…
+HUMALIS_PLONGEMENTS_CLE=…
+```
+
+`HUMALIS_PLONGEMENTS_FORMAT` is `openai` (the default: `POST …/embeddings`, also spoken by
+Ollama, LM Studio, vLLM and llama.cpp) or `gemini` (the address up to `/models`, a key required).
+`HUMALIS_PLONGEMENTS_DIMENSION` asks the service for a dimension and requires it; an embedding of
+another dimension, or containing anything but numbers, is refused. Changing the model recomputes
+everything. `HUMALIS_PLONGEMENTS_PAR_HEURE` limits searches per account and per hour (120 by
+default).
+
+In a page test, `avec une ia simulee qui repond "…"` also answers the tools: a record is written
+in JSON (`"{\"produit\": \"vélo\"}"`), a label as is.
+
 #### Taking a payment
 
 ```humalis

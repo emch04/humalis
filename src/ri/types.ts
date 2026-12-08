@@ -1,3 +1,4 @@
+import type { SchemaIa } from '../analyse/ia-outils.js';
 import type { BornesChamp, DonneeLocaleOptions, NiveauJournal, OperationGeneralisteNom } from '../parser/ast.js';
 import type { IconeDessinee } from '../icones-svg.js';
 /**
@@ -350,6 +351,13 @@ export interface RequeteCaptureRI {
 export type InstructionServeurRI = InstructionServeurSeule & { ligne?: number };
 
 type InstructionServeurSeule =
+  /** « demander a ia "…" comme demande dans d » sur le serveur (IA1) : la réponse, en texte ou en fiche vérifiée. */
+  /** `sortie` : « fiche » (comme une donnée : lue comme une fiche), « libre » (comme un type : `identifiant`), « texte ». */
+  | { type: 'demandeIa'; ia?: string; question: ValeurServeurRI; comme?: string; image?: ValeurServeurRI; variable: string; sortie: 'fiche' | 'libre' | 'texte'; identifiant?: number }
+  /** « classer avis.texte parmi […] dans humeur » sur le serveur (IA1, P6). */
+  | { type: 'classerIa'; valeur: ValeurServeurRI; etiquettes: string[]; variable: string }
+  /** « calcul proches = les 5 plus proches de "…" parmi article » sur le serveur (IA1, P7). */
+  | { type: 'proches'; nom: string; donnee: string; nombre: number; texte: ValeurServeurRI; identifiant: number }
   | { type: 'requete'; adresse: string; /** L'adresse lue dans le .env au démarrage (`adresse` est alors vide). */ adresseEnvironnement?: string; champs: { nom: string; valeur: ValeurServeurRI }[] }
   | { type: 'si'; test: TestServeurRI; alors: InstructionServeurRI[]; sinon: InstructionServeurRI[] }
   | {
@@ -467,7 +475,15 @@ export interface ServeurRI {
    * règle par défaut) ; absent si la donnée ne retient pas qui l'a écrite. `champsDeLaPersonne` : les champs qui la
    * désignent, ceux qui retrouvent ses fiches et ceux qu'« anonymiser » vide.
    */
-  donnees: { nom: string; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string }[]; index?: string[][] }[];
+  donnees: { nom: string; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; /** « cherchable par le sens » (IA1, P7). */ sens?: true }[]; index?: string[][] }[];
+  /** « comme demande » (IA1, P4) : les formes que l'IA peut remplir, avec leur schéma, vérifié par le serveur. */
+  iaSchemas?: { nom: string; schema: SchemaIa }[];
+  /** « classer … parmi […] » (IA1, P6) : les listes d'étiquettes ; une page envoie le numéro de la sienne. */
+  iaEtiquettes?: string[][];
+  /** Le serveur se sert lui-même de l'IA (actions, tâches) : le module IA est écrit, même sans route ouverte. */
+  iaServeur?: true;
+  /** Une page envoie une image à l'IA (« avec l'image photo ») : la route lit un corps plus grand. */
+  iaImages?: true;
   /** « donnees de depart pour produit : » : écrites au premier démarrage, seulement si la table est vide. */
   departs?: { donnee: string; fiches: Record<string, string | number | boolean>[] }[];
   routes: {
@@ -582,6 +598,11 @@ export interface Ecran {
   etat: Etat[];
   /** Les « calcul x = … » de la page : recalculés à chaque changement de l'état. */
   calculs: Calcul[];
+  /**
+   * « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : la variable (une liste, vide au départ) se
+   * remplit par la route `adresse/proches`, et se relit quand le texte change.
+   */
+  recherchesSens?: { variable: string; adresse: string; donnee: string; nombre: number; texte: Valeur; ligne: number }[];
   /** Ce qui est affiché, dans l'ordre. */
   vue: NoeudVue[];
   /** Ce qui se passe quand l'utilisateur agit, ou au chargement. */
@@ -1257,7 +1278,10 @@ type ActionSeule =
   /** « payer total pour commande ». */
   | { type: 'paiement'; adresse: string; objet: Valeur }
   /** « demander a ia "…" dans reponse ». */
-  | { type: 'demandeIa'; question: Valeur; variable: string; ia?: string }
+  /** `comme` : la forme de la réponse (IA1, P4) ; `image` : une image jointe (IA1, P5). */
+  | { type: 'demandeIa'; question: Valeur; variable: string; ia?: string; comme?: string; image?: Valeur }
+  /** « classer … parmi […] dans humeur » (IA1, P6) : `parmi` est le numéro de la liste dans le serveur. */
+  | { type: 'classerIa'; valeur: Valeur; parmi: number; etiquettes: string[]; variable: string }
   /** « activer notifications » : cet appareil reçoit celles du compte. */
   | { type: 'activationNotifications' }
   /** « photo dans image ». */

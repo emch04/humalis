@@ -419,9 +419,33 @@ export class EcrivainActions {
       case 'demandeIa': {
         const reponse = this.variable(a.variable);
         if (!reponse) return this.hote.refuser(this.hote.ligne, `« dans ${a.variable} » : cette variable est inconnue ici`);
+        // Les outils IA (IA1) : la forme d'une fiche, une image ; les valeurs insérées partent à part ({ d }).
+        if (a.comme !== undefined || a.image) {
+          const q = a.question;
+          const question = q.type === 'texte' && !q.versions && q.parties.some((p) => 'variable' in p)
+            ? `.liste([${q.parties.map((p) => ('variable' in p ? `.fiche(["d": .texte(${this.v.texte({ type: 'texte', parties: [p] })})])` : `.fiche(["t": .texte(${chaineSwift(p.texte)})])`)).join(', ')}])`
+            : `.texte(${this.v.texte(q)})`;
+          const champs = [`"question": ${question}`, ...(a.ia !== undefined ? [`"ia": .texte(${chaineSwift(a.ia)})`] : []), ...(a.comme !== undefined ? [`"comme": .texte(${chaineSwift(a.comme)})`] : []), ...(a.image ? ['"image": imageIa'] : [])];
+          const recevoir = a.comme !== undefined ? `${reponse.code} = $0` : `${reponse.code} = $0.enTexte`;
+          if (a.image) {
+            if (c.essai) e.ligne(`let imageIa = try Serveur.commun.imageIa(${this.v.expr(a.image)})`);
+            else {
+              e.ligne('let imageIa: ValeurHumalis');
+              e.ligne(`do { imageIa = try Serveur.commun.imageIa(${this.v.expr(a.image)}) } catch { Messages.commun.afficher(raisonDe(error), .erreur); return }`);
+            }
+          }
+          e.ligne(`${c.essai ? 'try await Serveur.commun.demanderIaAvecOuEchouer' : 'await Serveur.commun.demanderIaAvec'}([${champs.join(', ')}]) { ${recevoir} }`);
+          return;
+        }
         e.ligne(`${reponse.code} = ""`);
         const appel = `Serveur.commun.demanderIa(${this.v.texte(a.question)}${a.ia !== undefined ? `, ia: ${chaineSwift(a.ia)}` : ''}) { ${reponse.code} += $0 }`;
         e.ligne(c.essai ? `try await ${appel.replace('demanderIa(', 'demanderIaOuEchouer(')}` : `await ${appel}`);
+        return;
+      }
+      case 'classerIa': {
+        const humeur = this.variable(a.variable);
+        if (!humeur) return this.hote.refuser(this.hote.ligne, `« dans ${a.variable} » : cette variable est inconnue ici`);
+        e.ligne(`${c.essai ? 'try await Serveur.commun.demanderIaAvecOuEchouer' : 'await Serveur.commun.demanderIaAvec'}(["classer": .texte(${this.v.texte(a.valeur)}), "parmi": .nombre(${a.parmi})]) { ${humeur.code} = $0.enTexte }`);
         return;
       }
       case 'activationNotifications':

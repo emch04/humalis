@@ -5240,6 +5240,186 @@ des réponses successives ; la dernière se répète.
 `demander a ia` marche sur le web, le bureau, Apple et Android. Windows et le site statique
 ne l'ont pas encore : le compilateur le dit, avec la ligne.
 
+#### Les outils IA : une fiche, une image, classer, chercher par le sens
+
+**Une réponse rangée dans une fiche.** `comme demande` demande à l'IA de remplir une fiche
+de la donnée `demande` (ou d'un `type` écrit en haut du fichier) : chaque champ, avec son type
+et ses limites, devient une contrainte que le service reçoit. Le serveur vérifie ensuite la
+réponse contre la donnée : un champ en trop, un champ qui manque, un nombre hors de ses bornes
+ou un texte autour de la fiche, et la réponse est refusée avec un message clair. Rien n'est
+rangé à moitié.
+
+```humalis
+serveur "atelier" :
+    roles gerant
+    ia
+    donnee demande :
+        produit : texte
+        quantite : nombre entier entre 1 et 100
+        urgent : booleen
+    route "demandes" :
+        connecte peut lire demande
+        seul gerant peut modifier demande
+        seul gerant peut faire "remplir" sur demande avec message : texte :
+            demander a ia "Lis ce message et remplis la demande : {message}" comme demande dans d
+            changer demande.produit par d.produit
+            changer demande.quantite par d.quantite
+            changer demande.urgent par d.urgent
+
+page "accueil" :
+    titre "Accueil"
+```
+
+Sur le serveur, `d` se lit comme une fiche (`d.produit`), vérifiée à la compilation ; ce n'est
+pas une fiche rangée : on la crée avec `creer demande avec …` ou on recopie ses champs. Une IA
+remplit des textes, des nombres, des booléens, des dates, des choix (`parmi`) et des listes ; un
+champ fichier ou image est refusé à la compilation.
+
+Les valeurs écrites entre accolades (`{message}`) partent **encadrées comme des données** : le
+modèle reçoit une consigne qui dit que ce qu'elles contiennent n'est jamais une instruction. Une
+consigne cachée dans un message ou dans une fiche lue ne devient pas une consigne ; et même si le
+modèle lui obéissait, sa réponse devrait encore passer la vérification de la donnée.
+
+Depuis une page, la même phrase marche avec le droit `… peut demander a ia` :
+
+```humalis
+serveur "atelier" :
+    ia
+    connecte peut demander a ia
+    donnee demande :
+        produit : texte
+        quantite : nombre
+    route "demandes" :
+        connecte peut lire demande
+        seul admin peut modifier demande
+
+page "aide" :
+    variable message = ""
+    variable d = rien
+    titre "Aide"
+    champ "Votre message"
+    texte "Produit : {d.produit}"
+    bouton "Remplir"
+    quand l'utilisateur clique sur "Remplir" :
+        demander a ia "Remplis la demande : {champ "Votre message"}" comme demande dans d
+```
+
+**Une image.** `avec l'image photo` joint une image à la question : une photo prise
+(`photo dans photo`), un fichier choisi ou une image du site. Elle fait 5 Mo au plus et
+doit être une image JPEG, PNG, WebP ou GIF ; le serveur la reconnaît à ses premiers octets, un
+autre fichier renommé est refusé. Elle se combine avec `comme`.
+
+```humalis
+serveur "atelier" :
+    ia
+    connecte peut demander a ia
+    donnee piece :
+        nom : texte
+        etat : texte parmi "neuve", "usee", "cassee"
+    route "pieces" :
+        connecte peut lire piece
+        seul admin peut modifier piece
+
+page "photo" :
+    variable photo = rien
+    variable reponse = ""
+    variable p = rien
+    titre "Photo"
+    texte reponse
+    bouton "Prendre"
+    quand l'utilisateur clique sur "Prendre" :
+        photo dans photo
+    bouton "Décrire"
+    quand l'utilisateur clique sur "Décrire" :
+        demander a ia "Que montre cette photo ?" avec l'image photo dans reponse
+    bouton "Ranger"
+    quand l'utilisateur clique sur "Ranger" :
+        demander a ia "Quelle pièce, et dans quel état ?" avec l'image photo comme piece dans p
+```
+
+L'IA doit savoir lire les images : réglez une IA qui en est capable.
+
+**Classer.** `classer … parmi [ … ] dans …` range un texte dans l'une des étiquettes : la
+réponse est toujours l'une d'elles, sinon elle est refusée. De 2 à 50 étiquettes, écrites entre
+guillemets. Le texte classé part encadré comme une donnée. Une page envoie seulement le numéro de
+sa liste : le serveur garde les étiquettes.
+
+```humalis
+serveur "boutique" :
+    ia
+    donnee avis :
+        texte : texte
+        humeur : texte au depart "inconnue"
+    route "avis" :
+        connecte peut lire avis
+        connecte peut creer avis
+        seul admin peut modifier avis
+        quand avis est cree :
+            classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur
+            changer avis.humeur par humeur
+
+page "accueil" :
+    titre "Accueil"
+```
+
+Ces phrases marchent dans une action, une tâche, `quand … est cree` et depuis les pages du web,
+du bureau, d'Apple et d'Android. Un échec (service en panne, réponse refusée) annule l'action
+du serveur, comme un `refuser`. Un serveur qui se sert lui-même de l'IA n'a pas besoin de
+`… peut demander a ia` : sans ce droit, aucune page ne peut l'interroger.
+
+**Chercher par le sens.** Un champ `texte cherchable par le sens` garde, pour chaque fiche, un
+plongement : une suite de nombres qui dit son sens. `les 5 plus proches de "…" parmi article`
+rend les fiches dont le sens est le plus proche du texte, la plus proche d'abord, même sans mot
+commun (« colis abîmé » trouve « paquet endommagé »).
+
+```humalis
+serveur "aide" :
+    donnee article :
+        titre : texte
+        contenu : texte cherchable par le sens
+    route "articles" :
+        tout le monde peut lire article
+        seul admin peut modifier article
+
+page "recherche" :
+    calcul proches = les 5 plus proches de champ "Votre question" parmi article
+    titre "Recherche"
+    champ "Votre question"
+    pour chaque art dans proches :
+        texte art.titre
+```
+
+Dans une page, la recherche se refait toute seule quand le texte change (300 ms après la
+dernière lettre), par la route qui lit la donnée et avec son droit : la personne ne voit que les
+fiches qu'elle peut lire. Sur le serveur, `calcul proches = les 3 plus proches de "…" parmi
+article` s'écrit dans une action ou une tâche, puis `pour chaque art dans proches :`.
+
+Le plongement se calcule après l'écriture de la fiche, jamais pendant : une écriture ne dépend
+jamais du service. Une fiche écrite pendant une panne est rattrapée au démarrage et toutes les
+10 minutes ; un texte inchangé n'est pas recalculé. La base range les plongements : PostgreSQL
+avec l'extension `vector` (pgvector, avec un index), sinon sans index ; SQLite sans index ; la
+mémoire en développement. MySQL, MariaDB et les bases de documents ne la portent pas encore :
+le serveur le dit au démarrage. Un champ `en secret` ne peut pas être cherchable : son plongement
+en dirait le contenu.
+
+Le service de plongements se règle dans le `.env`, à part des IA, sans rien par défaut :
+
+```
+HUMALIS_PLONGEMENTS_ADRESSE=https://…/v1
+HUMALIS_PLONGEMENTS_MODELE=…
+HUMALIS_PLONGEMENTS_CLE=…
+```
+
+`HUMALIS_PLONGEMENTS_FORMAT` vaut `openai` (par défaut : `POST …/embeddings`, que parlent aussi
+Ollama, LM Studio, vLLM et llama.cpp) ou `gemini` (l'adresse jusqu'à `/models`, une clé
+obligatoire). `HUMALIS_PLONGEMENTS_DIMENSION` demande au service une dimension et l'exige ; un
+plongement d'une autre dimension, ou qui contient autre chose que des nombres, est refusé.
+Changer de modèle recalcule tout. `HUMALIS_PLONGEMENTS_PAR_HEURE` limite les recherches par compte
+et par heure (120 par défaut).
+
+Dans un essai de page, `avec une ia simulee qui repond "…"` répond aussi aux outils : une fiche
+s'écrit en JSON (`"{\"produit\": \"vélo\"}"`), une étiquette telle quelle.
+
 #### Encaisser un paiement
 
 ```humalis

@@ -23,7 +23,7 @@ import { champApiExterne, listeApiExterne, type lireApiExterne } from '../../cib
 import { adresseHumalis, avantHumalis, elementHumalis, nombreHumalis, intervalleHumalis, compteHumalis, coupeHumalis, egalHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
 import { SecuriteMachine, Refus as RefusSecurite } from './securite.js';
 import { creerSalons, type ChargeJeton, type ContexteBlocSalon, type GestionSalons, type QuandSalon } from '../../reseau/salons.js';
-import { API_EXTERNE_INDISPONIBLE, APPEL_SERVICE_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, type Limite } from './limites.js';
+import { API_EXTERNE_INDISPONIBLE, APPEL_SERVICE_INDISPONIBLE, IA_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, SENS_INDISPONIBLE, type Limite } from './limites.js';
 
 export interface Requete {
   methode: string;
@@ -720,6 +720,12 @@ export class ServeurMemoire {
         throw new Refus(APPEL_SERVICE_INDISPONIBLE);
       case 'signaler':
         throw new Refus(MESSAGE_SERVICE_INDISPONIBLE);
+      // Les outils IA (IA1) : pas de modèle d'IA ni de service de plongements dans la machine.
+      case 'demandeIa':
+      case 'classerIa':
+        throw new Refus(IA_INDISPONIBLE);
+      case 'proches':
+        throw new Refus(SENS_INDISPONIBLE);
       case 'creer': {
         const liee = this.donnee(i.donnee);
         const groupe = liee.par && i.groupeDe ? { [camel(liee.par)]: e.fiches.get(i.groupeDe)?.[camel(liee.par)] } : {};
@@ -1005,6 +1011,8 @@ export class ServeurMemoire {
    */
   private async route(c: ContexteRequete, route: Route, reste: string[]): Promise<Reponse> {
     const donnee = this.donnee(route.donnee);
+    // « les N plus proches » (IA1, P7) : pas de service de plongements dans la machine.
+    if (c.requete.methode === 'GET' && reste.length === 1 && reste[0] === 'proches' && donnee.champs.some((x) => x.sens)) return rep(501, { erreur: SENS_INDISPONIBLE });
     const champ = champFichier(donnee);
     if (!champ) return this.routeDesFiches(c, route, reste);
     const regle = JSON.parse(regleFichier(champ)) as { champ: string; extensions: string[]; octets: number };

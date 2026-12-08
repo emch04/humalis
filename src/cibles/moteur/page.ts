@@ -647,8 +647,27 @@ export class GenerateurMoteur extends GenerateurPage {
         e.bloc('if (await appareil.verifierIdentite()) {', () => this.ecrireActions(e, action.alors, locales, modif), action.sinon.length > 0 ? '} else {' : '}');
         if (action.sinon.length > 0) e.bloc('', () => this.ecrireActions(e, action.sinon, locales, modif), '}');
         return true;
-      case 'demandeIa':
-        e.ligne(`if (!(await utilisateur.demanderIa(${lit(action.question)}, (texte) => { ${this.lu(action.variable)} = texte; }, ${this.dansEssai}${action.ia !== undefined ? `, ${JSON.stringify(action.ia)}` : ''}))) return;`);
+      case 'demandeIa': {
+        if (action.comme === undefined && !action.image) {
+          e.ligne(`if (!(await utilisateur.demanderIa(${lit(action.question)}, (texte) => { ${this.lu(action.variable)} = texte; }, ${this.dansEssai}${action.ia !== undefined ? `, ${JSON.stringify(action.ia)}` : ''}))) return;`);
+          return true;
+        }
+        // Les outils IA (IA1) : les valeurs insérées partent à part ({ d }), lues comme des données par le serveur.
+        const morceaux = action.question.type === 'texte' && !action.question.versions && action.question.parties.some((p) => 'variable' in p)
+          ? `[${action.question.parties.map((p) => ('variable' in p ? `{ d: ${lit({ type: 'texte', parties: [p] })} }` : `{ t: ${JSON.stringify(p.texte)} }`)).join(', ')}]`
+          : lit(action.question);
+        e.bloc('{', () => {
+          if (action.image) {
+            e.ligne(`const imageIa = await utilisateur.imageEnvoyee(${x(action.image)}, ${this.dansEssai});`);
+            e.ligne('if (imageIa === null) return;');
+          }
+          const corps = `{ question: ${morceaux}${action.ia !== undefined ? `, ia: ${JSON.stringify(action.ia)}` : ''}${action.comme !== undefined ? `, comme: ${JSON.stringify(action.comme)}` : ''}${action.image ? ', image: imageIa' : ''} }`;
+          e.ligne(`if (!(await utilisateur.demanderIaAvec(${corps}, (valeur) => { ${this.lu(action.variable)} = valeur; }, ${this.dansEssai}))) return;`);
+        }, '}');
+        return true;
+      }
+      case 'classerIa':
+        e.ligne(`if (!(await utilisateur.demanderIaAvec({ classer: ${lit(action.valeur)}, parmi: ${action.parmi} }, (valeur) => { ${this.lu(action.variable)} = valeur; }, ${this.dansEssai}))) return;`);
         return true;
       case 'activationNotifications':
         e.ligne(`if (!(await utilisateur.activerNotifications(${this.dansEssai}))) return;`);
@@ -793,6 +812,13 @@ export class GenerateurMoteur extends GenerateurPage {
     }
   }
 
+  /** « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : relu par le serveur quand le texte change. */
+  private ecrireRecherchesSens(e: Ecrivain): void {
+    for (const r of this.ecran.recherchesSens ?? []) {
+      e.repere(r.ligne).ligne(`effet(() => serveur.prochesHumalis(${chaine(this.ecran.nom + ':' + r.variable)}, ${chaine('/api/' + r.adresse)}, ${expressionJs(r.texte, this.contexte)}, ${r.nombre}, (liste) => { ${this.lu(r.variable)} = liste; }));`);
+    }
+  }
+
   protected override ecrireCalcul(e: Ecrivain, nom: string, valeur: Valeur): void {
     // Un calcul qui lit un tableau de données attend ses résultats : son état (« bilan est en chargement »,
     // « erreur de bilan ») est dans bilanReq (tableaux.js).
@@ -872,6 +898,7 @@ export class GenerateurMoteur extends GenerateurPage {
     corps.indenter(() => {
       this.ecrireEtatMoteur(corps);
       for (const calcul of this.ecran.calculs) this.ecrireCalcul(corps.repere(calcul.ligne), calcul.nom, calcul.valeur);
+      this.ecrireRecherchesSens(corps);
       this.ecrireDepartsMoteur(corps);
       this.ecrireInspection(corps);
       for (const fonction of this.fonctions) this.ecrireFonction(corps, fonction);

@@ -105,7 +105,7 @@ import type {
   Boucle,
   Evenement,
   GenreEvenement,
-  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DemandeIa, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
+  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DemandeIa, ClassementIa, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
 
 /**
  * Les fautes trouvées dans des instructions pendant la lecture d'un fichier. Après une faute, la lecture
@@ -1651,6 +1651,7 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
     let nonVide = false;
     let unique = false;
     let enSecret = false;
+    let sens = false;
     let regle: RegleChamp | undefined;
     let bornes: BornesChamp | undefined;
     while (!ouverte) {
@@ -1667,6 +1668,15 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
         flux.avancer();
         flux.avancer();
         enSecret = true;
+        continue;
+      }
+      // « cherchable par le sens » : « le » est une liaison (IA1, P7).
+      if (estLeMot(flux.actuel(), 'cherchable')) {
+        flux.avancer();
+        if (!estLeMot(flux.actuel(), 'par') || !estLeMot(flux.regarder(1), 'sens')) throw new ErreurSyntaxique('on écrit : contenu : texte cherchable par le sens', flux.actuel().ligne);
+        flux.avancer();
+        flux.avancer();
+        sens = true;
         continue;
       }
       const limite = lireBornes(flux);
@@ -1686,7 +1696,7 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
       avant = flux.attendre('CHAINE', undefined, 'l\'ancien nom du champ entre guillemets : telephone : texte (avant "tel")').valeur;
       flux.attendre('PONCTUATION', ')', 'une parenthèse fermante après l\'ancien nom');
     }
-    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(unique ? { unique: true as const } : {}), ...(enSecret ? { enSecret: true as const } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ligne: champ.ligne });
+    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(unique ? { unique: true as const } : {}), ...(enSecret ? { enSecret: true as const } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ...(sens ? { sens: true as const } : {}), ligne: champ.ligne });
   });
   if (par !== undefined) champs.push({ nom: par, type: { genre: 'texte' }, regle: { genre: 'groupe' }, ligne: debut.ligne });
   return { type: 'Donnee', nom, ...(par !== undefined ? { par } : {}), champs, ...(index.length ? { index } : {}), ...(suppressionCompte ? { suppressionCompte } : {}), ligne: debut.ligne };
@@ -2759,17 +2769,9 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
 
   // « demander a ia "…" dans reponse » (« a » est déjà sauté par le lexer).
   // « demander a ia "rapide" "…" dans reponse » : un texte suivi d'une autre valeur nomme l'IA.
-  if (estLeMot(flux.actuel(), 'demander') && estLeMot(flux.regarder(1), 'ia')) {
-    const debut = flux.avancer();
-    flux.avancer();
-    const apres = flux.regarder(1);
-    const nomme = flux.actuel().type === 'CHAINE' && (apres.type === 'CHAINE' || apres.type === 'IDENTIFIANT' || apres.type === 'NOMBRE' || (apres.type === 'MOT_CLE' && !estLeMot(apres, 'dans')));
-    const ia = nomme ? flux.avancer().valeur : undefined;
-    const question = analyserOperande(flux);
-    if (!estLeMot(flux.actuel(), 'dans')) throw new ErreurSyntaxique('on écrit : demander a ia "…" dans reponse', debut.ligne);
-    flux.avancer();
-    return { type: 'DemandeIa', ...(ia !== undefined ? { ia } : {}), question, variable: flux.attendreNom('la variable qui reçoit la réponse').nom, ligne: debut.ligne } satisfies DemandeIa;
-  }
+  if (estLeMot(flux.actuel(), 'demander') && estLeMot(flux.regarder(1), 'ia')) return analyserDemandeIa(flux);
+  // « classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur » (IA1, P6).
+  if (estClassementIa(flux)) return analyserClassementIa(flux);
 
   // Les fonctions de l'appareil : ces mots restent des noms ailleurs.
   if (estLeMot(flux.actuel(), 'enregistrer') && (estLeMot(flux.regarder(1), 'audio') || estLeMot(flux.regarder(1), 'video')) && estLeMot(flux.regarder(2), 'dans')) {
@@ -4395,6 +4397,74 @@ function estBlocDeCode(flux: FluxTokens): boolean {
   return false;
 }
 
+/**
+ * « demander a ia "…" dans reponse », dans une page ou sur le serveur (« a » est déjà sauté par le lexer).
+ * « demander a ia "rapide" "…" dans reponse » : un texte suivi d'une autre valeur nomme l'IA. Après la question,
+ * dans un ordre ou dans l'autre : « avec l'image photo » (IA1, P5) et « comme demande » (IA1, P4).
+ */
+export function analyserDemandeIa(flux: FluxTokens): DemandeIa {
+  const debut = flux.avancer();
+  flux.avancer();
+  const apres = flux.regarder(1);
+  const nomme = flux.actuel().type === 'CHAINE' && (apres.type === 'CHAINE' || apres.type === 'NOMBRE' || ((apres.type === 'IDENTIFIANT' || apres.type === 'MOT_CLE') && !estLeMot(apres, 'dans') && !estLeMot(apres, 'comme') && !estLeMot(apres, 'avec')));
+  const ia = nomme ? flux.avancer().valeur : undefined;
+  const question = analyserOperande(flux);
+  let comme: string | undefined;
+  let image: Expression | undefined;
+  for (;;) {
+    if (comme === undefined && estLeMot(flux.actuel(), 'comme')) {
+      flux.avancer();
+      comme = flux.attendreNom('la donnée ou le type de la réponse : demander a ia "…" comme demande dans d').nom;
+      continue;
+    }
+    if (image === undefined && estLeMot(flux.actuel(), 'avec') && estLeMot(flux.regarder(1), 'image')) {
+      flux.avancer();
+      flux.avancer();
+      if (estLeMot(flux.actuel(), 'dans') || estLeMot(flux.actuel(), 'comme') || flux.actuel().type === 'FIN_LIGNE') throw new ErreurSyntaxique('on écrit : demander a ia "Que montre cette photo ?" avec l\'image photo dans reponse', debut.ligne);
+      image = analyserOperande(flux);
+      continue;
+    }
+    break;
+  }
+  if (!estLeMot(flux.actuel(), 'dans')) throw new ErreurSyntaxique(comme !== undefined ? 'on écrit : demander a ia "…" comme demande dans d' : 'on écrit : demander a ia "…" dans reponse', debut.ligne);
+  flux.avancer();
+  const variable = flux.attendreNom('la variable qui reçoit la réponse').nom;
+  return { type: 'DemandeIa', ...(ia !== undefined ? { ia } : {}), question, ...(comme !== undefined ? { comme } : {}), ...(image !== undefined ? { image } : {}), variable, ligne: debut.ligne } satisfies DemandeIa;
+}
+
+/** « classer … parmi [ » en tête de ligne : « classer » reste un nom ailleurs. */
+export function estClassementIa(flux: FluxTokens): boolean {
+  if (!estLeMot(flux.actuel(), 'classer')) return false;
+  for (let i = 1; i < 40; i++) {
+    const t = flux.regarder(i);
+    if (t.type === 'FIN_LIGNE' || t.type === 'FIN_FICHIER') return false;
+    if (estLeMot(t, 'parmi')) return true;
+  }
+  return false;
+}
+
+/** « classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur » (IA1, P6). */
+export function analyserClassementIa(flux: FluxTokens): ClassementIa {
+  const exemple = 'classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur';
+  const debut = flux.avancer();
+  const valeur = analyserOperande(flux);
+  if (!estLeMot(flux.actuel(), 'parmi')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, debut.ligne);
+  flux.avancer();
+  flux.attendre('PONCTUATION', '[', `la liste des étiquettes entre crochets : ${exemple}`);
+  const etiquettes: string[] = [];
+  while (!flux.verifier('PONCTUATION', ']')) {
+    const jeton = flux.actuel();
+    if (jeton.type !== 'CHAINE' || jeton.parties?.some((p) => p.type !== 'texte')) throw new ErreurSyntaxique(`les étiquettes s’écrivent entre guillemets, sans valeur insérée : ${exemple}`, debut.ligne);
+    etiquettes.push(flux.avancer().valeur);
+    if (!flux.accepter('PONCTUATION', ',') && !flux.verifier('PONCTUATION', ']')) throw new ErreurSyntaxique(`les étiquettes se séparent par des virgules : ${exemple}`, debut.ligne);
+  }
+  flux.avancer();
+  if (!estLeMot(flux.actuel(), 'dans')) throw new ErreurSyntaxique(`« dans » et le nom de la variable qui reçoit l’étiquette : ${exemple}`, debut.ligne);
+  flux.avancer();
+  const variable = flux.attendreNom(`la variable qui reçoit l’étiquette : ${exemple}`).nom;
+  return { type: 'ClassementIa', valeur, etiquettes, variable, ligne: debut.ligne };
+}
+
 export function analyserOperande(flux: FluxTokens): Expression {
   if (flux.verifier('MOT_CLE', 'champ') && flux.regarder(1).type === 'CHAINE') {
     const debut = flux.avancer();
@@ -4908,6 +4978,19 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
   if (estLeMot(token, 'premier') && commenceUneValeur(flux.regarder(1))) {
     flux.avancer();
     return { type: 'Premier', liste: analyserFacteur(flux), ligne: token.ligne };
+  }
+  // « les 5 plus proches de "…" parmi article » (IA1, P7) : « les » et « de » sont des liaisons.
+  if (token.type === 'NOMBRE' && estLeMot(flux.regarder(1), 'plus') && estLeMot(flux.regarder(2), 'proches')) {
+    const exemple = 'les 5 plus proches de "retour d\'un colis" parmi article';
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    // Le texte cherché : une valeur, ou ce qui est écrit dans un champ de la page (« de champ "Question" »).
+    const texte = flux.verifier('MOT_CLE', 'champ') && flux.regarder(1).type === 'CHAINE' ? analyserOperande(flux) : analyserValeur(flux);
+    if (!estLeMot(flux.actuel(), 'parmi')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, token.ligne);
+    flux.avancer();
+    const donnee = flux.attendreNom(`la donnée où chercher : ${exemple}`).nom;
+    return { type: 'PlusProches', nombre: Number(token.valeur), texte, donnee, ligne: token.ligne };
   }
   if (token.type === 'NOMBRE' && estLeMot(flux.regarder(1), 'premiers')) {
     flux.avancer();

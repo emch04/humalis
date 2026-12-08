@@ -8,13 +8,33 @@ import type { ServeurRI } from '../../ri/types.js';
 import { variableIa } from '../../analyse/noms-ia.js';
 import { gardeAction } from './separation.js';
 
-export const avecIa = (serveur: ServeurRI) => serveur.droitIa !== undefined;
+/** Le module IA est écrit si une page peut interroger l'IA, ou si le serveur s'en sert lui-même (IA1). */
+export const avecIa = (serveur: ServeurRI) => serveur.droitIa !== undefined || Boolean(serveur.iaServeur);
+/** La route /auth/ia des pages : seulement avec « … peut demander a ia ». */
+export const avecRouteIa = (serveur: ServeurRI) => serveur.droitIa !== undefined;
+
+/** Les formes (« comme demande ») et les listes d'étiquettes du serveur, écrites dans les options du module. */
+function outilsEcrits(serveur: ServeurRI): string {
+  const schemas = serveur.iaSchemas?.length ? `, schemas: ${JSON.stringify(Object.fromEntries(serveur.iaSchemas.map((s) => [s.nom, s.schema])))}` : '';
+  const etiquettes = serveur.iaEtiquettes?.length ? `, etiquettes: ${JSON.stringify(serveur.iaEtiquettes)}` : '';
+  return schemas + etiquettes;
+}
+
+/** Les outils IA du serveur lui-même (actions, tâches) : un échec devient un refus, l'action est annulée. */
+export const outilsIaServeur = (serveur: ServeurRI) => serveur.iaServeur ? `  // Les outils IA du serveur lui-même (actions, tâches) : la même porte que la route, la réponse vérifiée.
+  const { demanderIaHumalis, classerIaHumalis } = creerOutilsIa(compterIa, process.env, { ias: ${JSON.stringify(iasDuServeur(serveur)).replace(/,/g, ', ')}${outilsEcrits(serveur)}, refus: (message, statut) => new Refus(message, statut) });
+  void demanderIaHumalis;
+  void classerIaHumalis;
+` : '';
+
+/** Une page envoie une image (« avec l'image photo ») : la route /auth/ia lit un corps jusqu'à 8 Mo. */
+export const imagesIa = (serveur: ServeurRI) => Boolean(serveur.iaImages);
 
 /** Les IA du serveur : « » pour l'IA sans nom, puis les IA nommées. */
 export const iasDuServeur = (serveur: ServeurRI): string[] => serveur.ias ?? [''];
 
 export const routeIa = (serveur: ServeurRI) => `      const routeIa = express.Router();
-      routeIa.post('/', ${gardeAction(serveur.droitIa!)}, csrfMiddleware, creerIa(compterIa, process.env, { ias: ${JSON.stringify(iasDuServeur(serveur)).replace(/,/g, ', ')} }));
+      routeIa.post('/', ${gardeAction(serveur.droitIa!)}, csrfMiddleware, creerIa(compterIa, process.env, { ias: ${JSON.stringify(iasDuServeur(serveur)).replace(/,/g, ', ')}${outilsEcrits(serveur)} }));
       app.use('/auth/ia', routeIa);
 `;
 
@@ -56,8 +76,8 @@ export function envIa(serveur: ServeurRI): string {
 /** src/humalis/ia.ts */
 export const IA = String.raw`import type { RequestHandler } from 'express';
 import type pg from 'pg';
-import { createAnthropicProvider, createBreakerPool, createGeminiProvider, createOpenAICompatibleProvider, createProviderRouter, createResponsesProvider, isProviderOutage, type Provider, type ProviderRouter } from '@astratra/ai';
-import { createStreamingLeakFilter, findPersonalData, type PersonalDataType } from '@astratra/ai/guards';
+import { createAnthropicProvider, createBreakerPool, createGeminiProvider, createOpenAICompatibleProvider, createProviderRouter, createResponsesProvider, isProviderOutage, type ChatRequest, type Provider, type ProviderRouter } from '@astratra/ai';
+import { createStreamingLeakFilter, findPersonalData, frameUntrusted, type PersonalDataType } from '@astratra/ai/guards';
 import { createCircuitBreaker } from '@astratra/resilience';
 
 /**
@@ -66,6 +86,12 @@ import { createCircuitBreaker } from '@astratra/resilience';
  * question passe par le routeur de @astratra/ai : le service, puis son secours (_2) s'il échoue avant d'avoir écrit un
  * mot (jamais après) ; un service débordé (429) se repose ; un service en panne a son disjoncteur ; la réponse passe le
  * filtre des secrets des garde-fous (@astratra/ai/guards) pendant qu'elle s'écrit.
+ *
+ * Les outils IA (« comme demande », « avec l'image photo », « classer … parmi […] ») passent par la même porte, depuis
+ * une page (la route /auth/ia) ou depuis le serveur lui-même (actions, tâches) : la réponse d'une fiche est demandée par
+ * le schéma de sa forme, puis vérifiée ici contre lui (le pack ne valide pas) ; une réponse à côté est refusée, jamais
+ * rangée à moitié. Les valeurs insérées dans une question ({message}) partent encadrées comme des données : une
+ * consigne cachée dans une fiche lue ne devient pas une consigne.
  */
 const LONGUEUR_MAX = 20000;
 // Le service doit commencer à répondre dans ce délai ; ensuite, la réponse prend le temps qu'il faut, jusqu'au plafond.
@@ -75,6 +101,11 @@ const DELAI_TOTAL = 10 * 60_000;
 const REPONSE_MAX = 200_000;
 // Les secrets qu'une réponse ne porte jamais, sauf si la personne les a écrits dans sa question.
 const SECRETS: PersonalDataType[] = ['apiKey', 'jwt', 'privateKey'];
+// Une image jointe : 5 Mo au plus, et seulement ces types, reconnus à leurs premiers octets.
+export const IMAGE_MAX = 5 * 1024 * 1024;
+const TYPES_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+// Une question en morceaux : au plus 200 morceaux.
+const MORCEAUX_MAX = 200;
 
 /** Un service du .env ; « jetons » : la longueur maximale d'une réponse de cette IA (0 : celle du service). */
 export interface ServiceIa { adresse: string; modele: string; cle: string; format: string; jetons: number }
@@ -95,7 +126,53 @@ export function surLaMachine(adresse: string): boolean {
   return hote === 'localhost' || hote.endsWith('.localhost') || /^127(\.\d{1,3}){3}$/.test(hote) || hote === '[::1]';
 }
 
+/** Le sous-ensemble de JSON Schema qu'écrit Humalis (src/analyse/ia-outils.ts), et que ce module vérifie. */
+export type SchemaIa =
+  | { type: 'string'; minLength?: number; maxLength?: number; format?: 'date' | 'email' | 'uri'; enum?: string[] }
+  | { type: 'number' | 'integer'; minimum?: number; maximum?: number }
+  | { type: 'boolean' }
+  | { type: 'null' }
+  | { type: 'array'; items: SchemaIa; minItems?: number; maxItems?: number }
+  | { type: 'object'; properties: Record<string, SchemaIa>; required: string[]; additionalProperties: false }
+  | { anyOf: SchemaIa[] };
+
+/** Un morceau d'une question : « t », le texte écrit dans le programme ; « d », une valeur insérée, lue comme une donnée. */
+export type MorceauQuestion = { t: string } | { d: string };
+
+/** Une image jointe : son type annoncé et ses octets en base64 (ou une adresse data:image/…;base64,…). */
+export interface ImageIa { type: string; donnees: string }
+
+/** Ce qu'on demande à l'IA. « comme » : la réponse est une fiche de cette forme ; « etiquettes » : l'une d'elles. */
+export interface DemandeIa {
+  ia?: string;
+  question: string | MorceauQuestion[];
+  comme?: string;
+  image?: ImageIa | string;
+  etiquettes?: string[];
+}
+
+/** Un refus dit à la personne : son statut HTTP et son message. */
+export class ErreurIa extends Error {
+  constructor(message: string, readonly statut: number) {
+    super(message);
+    this.name = 'ErreurIa';
+  }
+}
+
 interface Delais { premiereReponseMs: number; totalMs: number }
+
+/** Ce qui part au service : le texte de la question, une image, et la forme de la réponse. */
+interface Invite { texte: string; images?: { mimeType: string; data: string }[]; sortie?: { nom: string; schema: SchemaIa } }
+
+/** La requête du pack, quel que soit le format : la sortie structurée part par « responseFormat » (Messages, Responses). */
+function versRequete(invite: unknown): ChatRequest {
+  if (typeof invite === 'string') return { messages: [{ role: 'user', text: invite }] };
+  const i = invite as Invite;
+  return {
+    messages: [{ role: 'user', text: i.texte, ...(i.images?.length ? { images: i.images } : {}) }],
+    ...(i.sortie ? { responseFormat: { schema: i.sortie.schema as Record<string, unknown>, name: i.sortie.nom } } : {}),
+  } as ChatRequest;
+}
 
 /** Ce que chaque fournisseur du pack reçoit, quel que soit le format. */
 function communs(id: string, service: ServiceIa, delais: Delais) {
@@ -108,6 +185,7 @@ function communs(id: string, service: ServiceIa, delais: Delais) {
     // La température reste celle du service ; la longueur aussi, sauf HUMALIS_IA_JETONS.
     temperature: null,
     maxTokens: service.jetons > 0 ? Math.floor(service.jetons) : null,
+    toRequest: versRequete,
     // Sans clé (un modèle local) : aucun en-tête de clé.
     ...(service.cle ? { getKey: () => service.cle } : {}),
     // Un modèle sur cette machine : rien ne sort.
@@ -137,6 +215,16 @@ const FORMATS: Record<string, (id: string, service: ServiceIa, delais: Delais) =
 };
 // Les formats qui ne marchent pas sans clé.
 const AVEC_CLE = new Set(['gemini']);
+
+/**
+ * La sortie structurée des formats qui la prennent dans le corps du modèle (« extra ») et non dans la requête :
+ * compatible OpenAI (response_format) et Gemini (generationConfig). Messages et Responses la lisent dans « responseFormat ».
+ */
+function extraDeSortie(format: string, sortie: NonNullable<Invite['sortie']>, service: ServiceIa): Record<string, unknown> | undefined {
+  if (format === 'openai') return { response_format: { type: 'json_schema', json_schema: { name: sortie.nom, strict: true, schema: sortie.schema } } };
+  if (format === 'gemini') return { generationConfig: { responseMimeType: 'application/json', responseJsonSchema: sortie.schema, ...(service.jetons > 0 ? { maxOutputTokens: Math.floor(service.jetons) } : {}) } };
+  return undefined;
+}
 
 /** Les services d'une IA (« » : l'IA sans nom), puis son secours facultatif (_2). Sinon, ce qui manque, dit exactement. */
 export function servicesIa(env: Record<string, string | undefined> = process.env, nom = ''): { services: ServiceIa[] } | { manque: string } {
@@ -173,8 +261,12 @@ function routeurDe(services: ServiceIa[], delais: Delais): ProviderRouter {
       ...fournisseur,
       // La page partie, ou la réponse coupée par la route : ce n'est pas une panne du service, le disjoncteur l'ignore.
       async call(question, ctx, modele) {
+        // Une réponse en fiche : le schéma part par le corps du modèle pour les formats qui l'y attendent.
+        const sortie = typeof question === 'object' && question ? (question as Invite).sortie : undefined;
+        const extra = sortie ? extraDeSortie(service.format, sortie, service) : undefined;
+        const choisi = extra ? { ...modele, extra: { ...((modele as { extra?: Record<string, unknown> }).extra ?? {}), ...extra } } : modele;
         try {
-          return await fournisseur.call(question, ctx, modele);
+          return await fournisseur.call(question, ctx, choisi);
         } catch (erreur) {
           if ((ctx.signal as AbortSignal | undefined)?.aborted) throw Object.assign(erreur instanceof Error ? erreur : new Error(String(erreur)), { abandon: true });
           throw erreur;
@@ -219,6 +311,10 @@ export function compterPostgres(pool: pg.Pool): Compter {
 export interface OptionsIa {
   /** Les IA du serveur : « » pour l'IA sans nom. */
   ias?: string[];
+  /** Les formes que l'IA peut remplir (« comme demande ») : leur schéma, tiré des champs par Humalis. */
+  schemas?: Record<string, SchemaIa>;
+  /** Les listes d'étiquettes des « classer … parmi […] » ; une page envoie le numéro de la sienne. */
+  etiquettes?: string[][];
   premiereReponseMs?: number;
   reponseMax?: number;
 }
@@ -231,56 +327,395 @@ function issueDe(erreur: unknown): 'refus' | 'occupe' | 'panne' {
   return derniere?.statusCode === 429 ? 'occupe' : 'panne';
 }
 
+const MESSAGES_ISSUES = {
+  refus: "L'IA a refusé de répondre à cette demande.",
+  occupe: "L'IA est très demandée : réessayez dans un instant.",
+  panne: "L'IA n'a pas répondu : réessayez dans un instant.",
+};
+const STATUTS_ISSUES = { refus: 451, occupe: 429, panne: 503 };
+
+const aLui = (objet: object, cle: string) => Object.prototype.hasOwnProperty.call(objet, cle);
+
+/** Une question en morceaux, lue de façon sûre ; undefined si elle ne convient pas. */
+function morceauxDe(valeur: unknown): MorceauQuestion[] | undefined {
+  if (!Array.isArray(valeur) || valeur.length === 0 || valeur.length > MORCEAUX_MAX) return undefined;
+  const morceaux: MorceauQuestion[] = [];
+  for (const m of valeur) {
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return undefined;
+    const cles = Object.keys(m);
+    if (cles.length !== 1) return undefined;
+    const t = (m as { t?: unknown }).t;
+    const d = (m as { d?: unknown }).d;
+    if (cles[0] === 't' && typeof t === 'string') morceaux.push({ t });
+    else if (cles[0] === 'd' && typeof d === 'string') morceaux.push({ d });
+    else return undefined;
+  }
+  return morceaux;
+}
+
+/** La longueur d'une question, avant l'encadrement des valeurs insérées. */
+const longueurDe = (question: string | MorceauQuestion[]) => (typeof question === 'string' ? question.length : question.reduce((n, m) => n + ('t' in m ? m.t.length : m.d.length), 0));
+
+/** Le texte de la question : le texte du programme tel quel, chaque valeur insérée encadrée comme une donnée. */
+export function texteDeQuestion(question: string | MorceauQuestion[]): string {
+  if (typeof question === 'string') return question;
+  return question.map((m) => ('t' in m ? m.t : '\n' + frameUntrusted(m.d, { source: 'valeur' }) + '\n')).join('');
+}
+
+/** Le texte qui ressort des secrets que la personne n'a pas écrits elle-même. */
+function sansSecrets(texte: string, question: string): string {
+  const permis = new Set(findPersonalData(question, SECRETS).map((s) => s.key));
+  let sortie = '';
+  const filtre = createStreamingLeakFilter({ types: SECRETS, allowed: (secret) => permis.has(secret.key), replacement: '[secret retiré]', onText: (m) => { sortie += m; } });
+  filtre.push(texte);
+  filtre.end();
+  return sortie;
+}
+
+/** Les premiers octets de chaque type d'image accepté. */
+function typeReconnu(octets: Uint8Array): string | undefined {
+  const debut = (...attendus: number[]) => attendus.every((o, i) => octets[i] === o);
+  if (debut(0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (debut(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
+  if (debut(0x47, 0x49, 0x46, 0x38) && (octets[4] === 0x37 || octets[4] === 0x39) && octets[5] === 0x61) return 'image/gif';
+  if (debut(0x52, 0x49, 0x46, 0x46) && octets[8] === 0x57 && octets[9] === 0x45 && octets[10] === 0x42 && octets[11] === 0x50) return 'image/webp';
+  return undefined;
+}
+
+/**
+ * Une image jointe, vérifiée : du base64 propre, 5 Mo au plus, un type accepté reconnu à ses premiers octets, et le
+ * même que celui annoncé. Un faux type (un fichier quelconque renommé, un SVG, un HTML) est refusé.
+ */
+export function lireImage(image: unknown): { mimeType: string; data: string } | { refus: string } {
+  let annonce: unknown;
+  let donnees: unknown;
+  if (typeof image === 'string') {
+    const m = /^data:([a-z0-9.+/-]+);base64,(.*)$/is.exec(image);
+    if (!m) return { refus: "l'image doit être une image en base64 (data:image/…;base64,…)" };
+    annonce = m[1]!.toLowerCase();
+    donnees = m[2];
+  } else if (image && typeof image === 'object' && !Array.isArray(image)) {
+    annonce = (image as { type?: unknown }).type;
+    donnees = (image as { donnees?: unknown }).donnees;
+  }
+  if (typeof annonce !== 'string' || typeof donnees !== 'string') return { refus: "l'image doit porter son type et ses octets en base64" };
+  if (!TYPES_IMAGE.includes(annonce.toLowerCase())) return { refus: "l'image doit être une image JPEG, PNG, WebP ou GIF (ici : « " + annonce.slice(0, 40) + ' »)' };
+  if (donnees.length > Math.ceil(IMAGE_MAX / 3) * 4 + 4) return { refus: "l'image dépasse 5 Mo" };
+  const propre = donnees.replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(propre) || propre.length % 4 !== 0) return { refus: "l'image n'est pas du base64 valide" };
+  const octets = Buffer.from(propre, 'base64');
+  if (octets.length === 0) return { refus: "l'image est vide" };
+  if (octets.length > IMAGE_MAX) return { refus: "l'image dépasse 5 Mo" };
+  const reconnu = typeReconnu(octets);
+  if (!reconnu) return { refus: "le fichier joint n'est pas une image JPEG, PNG, WebP ou GIF" };
+  if (reconnu !== annonce.toLowerCase()) return { refus: "le type annoncé de l'image (" + annonce + ") ne correspond pas à son contenu (" + reconnu + ')' };
+  return { mimeType: reconnu, data: propre };
+}
+
+const lisible = (chemin: string) => (chemin ? '« ' + chemin + ' »' : 'la réponse');
+
+/** Une date AAAA-MM-JJ qui existe. */
+function dateValide(texte: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texte);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
+
+/** La première raison pour laquelle une valeur ne suit pas le schéma ; undefined si elle le suit en entier. */
+export function ecartAuSchema(valeur: unknown, schema: SchemaIa, chemin = ''): string | undefined {
+  if ('anyOf' in schema) {
+    const ecarts = schema.anyOf.map((s) => ecartAuSchema(valeur, s, chemin));
+    return ecarts.some((e) => e === undefined) ? undefined : ecarts[0];
+  }
+  switch (schema.type) {
+    case 'null':
+      return valeur === null ? undefined : lisible(chemin) + ' doit être vide (null)';
+    case 'boolean':
+      return typeof valeur === 'boolean' ? undefined : lisible(chemin) + ' doit être vrai ou faux';
+    case 'number':
+    case 'integer': {
+      if (typeof valeur !== 'number' || !Number.isFinite(valeur)) return lisible(chemin) + ' doit être un nombre';
+      if (schema.type === 'integer' && !Number.isInteger(valeur)) return lisible(chemin) + ' doit être un nombre entier';
+      if (schema.minimum !== undefined && valeur < schema.minimum) return lisible(chemin) + ' doit valoir au moins ' + schema.minimum;
+      if (schema.maximum !== undefined && valeur > schema.maximum) return lisible(chemin) + ' doit valoir au plus ' + schema.maximum;
+      return undefined;
+    }
+    case 'string': {
+      if (typeof valeur !== 'string') return lisible(chemin) + ' doit être un texte';
+      if (schema.enum && !schema.enum.includes(valeur)) return lisible(chemin) + ' doit être l’une de ces valeurs : ' + schema.enum.join(', ');
+      if (schema.minLength !== undefined && valeur.length < schema.minLength) return lisible(chemin) + ' doit avoir au moins ' + schema.minLength + ' caractère(s)';
+      if (schema.maxLength !== undefined && valeur.length > schema.maxLength) return lisible(chemin) + ' doit avoir au plus ' + schema.maxLength + ' caractères';
+      if (schema.format === 'date' && !dateValide(valeur)) return lisible(chemin) + ' doit être une date (AAAA-MM-JJ)';
+      if (schema.format === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valeur)) return lisible(chemin) + ' doit être une adresse e-mail';
+      if (schema.format === 'uri' && !/^https?:\/\/\S+$/i.test(valeur)) return lisible(chemin) + ' doit être une adresse web';
+      return undefined;
+    }
+    case 'array': {
+      if (!Array.isArray(valeur)) return lisible(chemin) + ' doit être une liste';
+      if (schema.minItems !== undefined && valeur.length < schema.minItems) return lisible(chemin) + ' doit avoir au moins ' + schema.minItems + ' élément(s)';
+      if (schema.maxItems !== undefined && valeur.length > schema.maxItems) return lisible(chemin) + ' doit avoir au plus ' + schema.maxItems + ' éléments';
+      for (let i = 0; i < valeur.length; i++) {
+        const ecart = ecartAuSchema(valeur[i], schema.items, (chemin || 'liste') + '[' + (i + 1) + ']');
+        if (ecart) return ecart;
+      }
+      return undefined;
+    }
+    case 'object': {
+      if (!valeur || typeof valeur !== 'object' || Array.isArray(valeur)) return lisible(chemin) + ' doit être une fiche (un objet JSON)';
+      for (const cle of Object.keys(valeur)) {
+        if (!aLui(schema.properties, cle)) return 'le champ « ' + (chemin ? chemin + '.' : '') + cle.slice(0, 60) + ' » est en trop';
+      }
+      for (const cle of schema.required) {
+        if (!aLui(valeur, cle)) return 'le champ « ' + (chemin ? chemin + '.' : '') + cle + ' » manque';
+      }
+      for (const [cle, sous] of Object.entries(schema.properties)) {
+        const ecart = ecartAuSchema((valeur as Record<string, unknown>)[cle], sous, chemin ? chemin + '.' + cle : cle);
+        if (ecart) return ecart;
+      }
+      return undefined;
+    }
+  }
+}
+
+/** La réponse lue comme un seul objet JSON : seule, ou seule dans un bloc de code « json » ; jamais un texte autour. */
+export function jsonDeLaReponse(texte: string): { valeur: unknown } | undefined {
+  let t = texte.trim();
+  const bloc = /^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i.exec(t);
+  if (bloc) t = bloc[1]!.trim();
+  if (!t.startsWith('{') || !t.endsWith('}')) return undefined;
+  try {
+    return { valeur: JSON.parse(t) };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Un nom de schéma accepté par tous les formats : a-z, A-Z, 0-9, _ et -, 64 caractères au plus. */
+const nomDeSchema = (nom: string) => (nom.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 64) || 'reponse');
+
+/** La consigne d'un « classer » : écrite par Humalis ; le texte à classer part encadré comme une donnée. */
+function consigneDeClassement(texte: string, etiquettes: string[]): MorceauQuestion[] {
+  return [
+    { t: 'Classe le texte ci-dessous dans exactement une de ces étiquettes : ' + etiquettes.map((e) => JSON.stringify(e)).join(', ') + '. Réponds par un objet JSON {"etiquette": "…"}, avec une de ces étiquettes, sans rien d\'autre.' },
+    { d: texte },
+  ];
+}
+
+/** L'étiquette lue dans la réponse : l'objet {"etiquette": "…"} demandé, ou l'étiquette seule ; sinon undefined. */
+function etiquetteDe(texte: string, etiquettes: string[]): string | undefined {
+  const json = jsonDeLaReponse(texte);
+  if (json) {
+    const v = json.valeur as Record<string, unknown>;
+    return Object.keys(v).length === 1 && typeof v.etiquette === 'string' && etiquettes.includes(v.etiquette) ? v.etiquette : undefined;
+  }
+  const seule = texte.trim().replace(/^"(.*)"$/s, '$1');
+  return etiquettes.includes(seule) ? seule : undefined;
+}
+
+/** Le compte qui pose la question : la personne connectée, sinon son adresse ; une tâche compte pour le serveur. */
+function compteDe(req: unknown): string {
+  if (!req) return 'serveur';
+  const r = req as { user?: { id?: unknown }; ip?: unknown };
+  if (r.user?.id !== undefined && r.user.id !== null) return String(r.user.id);
+  return 'adresse:' + String(r.ip ?? 'inconnue');
+}
+
+/** Les routeurs des IA, partagés par la route et par le serveur, gardés tant que leurs réglages ne changent pas. */
+const routeurs = new Map<string, { reglages: string; routeur: ProviderRouter }>();
+
+function routeurPour(nom: string, services: ServiceIa[], delais: Delais): ProviderRouter {
+  const reglages = JSON.stringify([services, delais]);
+  let entree = routeurs.get(nom);
+  if (!entree || entree.reglages !== reglages) {
+    entree?.routeur.stop();
+    entree = { reglages, routeur: routeurDe(services, delais) };
+    routeurs.set(nom, entree);
+  }
+  return entree.routeur;
+}
+
+interface Contexte {
+  compter: Compter;
+  env: Record<string, string | undefined>;
+  ias: Set<string>;
+  schemas: Record<string, SchemaIa>;
+  delais: Delais;
+  reponseMax: number;
+}
+
+/** Avant d'interroger le service : l'IA existe, elle est réglée, le compte n'a pas passé son plafond. */
+async function preparer(c: Contexte, nom: string, compte: string): Promise<ProviderRouter> {
+  if (!c.ias.has(nom)) throw new ErreurIa("cette IA n'existe pas sur ce serveur", 400);
+  const reglage = servicesIa(c.env, nom);
+  if ('manque' in reglage) throw new ErreurIa(reglage.manque, 503);
+  // Le plafond de cette IA (HUMALIS_IA_RAPIDE_PAR_HEURE) se compte à part ; sans lui, le plafond commun.
+  const propre = nom ? Number((c.env['HUMALIS_IA_' + variableIa(nom) + '_PAR_HEURE'] ?? '').trim()) : 0;
+  const plafond = propre > 0 ? propre : Number(c.env.HUMALIS_IA_PAR_HEURE) || 30;
+  const compteur = compte + '|' + (propre > 0 ? 'ia:' + variableIa(nom) + '|' : '') + new Date().toISOString().slice(0, 13);
+  if ((await c.compter(compteur)) > plafond) throw new ErreurIa("vous avez posé beaucoup de questions : réessayez dans l'heure", 429);
+  return routeurPour(nom, reglage.services, c.delais);
+}
+
+/** L'invite d'une demande, vérifiée : la question, l'image et la forme de la réponse. */
+function inviteDe(c: Contexte, demande: DemandeIa): Invite {
+  const question = demande.etiquettes ? consigneDeClassement(typeof demande.question === 'string' ? demande.question : texteDeQuestion(demande.question), demande.etiquettes) : demande.question;
+  const texte = texteDeQuestion(question);
+  const invite: Invite = { texte };
+  if (demande.image !== undefined) {
+    const image = lireImage(demande.image);
+    if ('refus' in image) throw new ErreurIa(image.refus, 400);
+    invite.images = [image];
+  }
+  if (demande.comme !== undefined) {
+    if (!aLui(c.schemas, demande.comme)) throw new ErreurIa("cette forme de réponse n'existe pas sur ce serveur", 400);
+    invite.sortie = { nom: nomDeSchema(demande.comme), schema: c.schemas[demande.comme]! };
+  } else if (demande.etiquettes) {
+    invite.sortie = { nom: 'etiquette', schema: { type: 'object', properties: { etiquette: { type: 'string', enum: demande.etiquettes } }, required: ['etiquette'], additionalProperties: false } };
+  }
+  return invite;
+}
+
+/** Une réponse entière (une fiche, une étiquette, ou un texte sans flux), vérifiée avant d'être rendue. */
+async function reponseEntiere(c: Contexte, demande: DemandeIa, compte: string, signal?: AbortSignal, pret?: ProviderRouter): Promise<unknown> {
+  const nom = demande.ia ?? '';
+  const invite = inviteDe(c, demande);
+  const routeur = pret ?? (await preparer(c, nom, compte));
+  let texte: string;
+  try {
+    const reponse = await routeur.ask(invite, {}, signal ? { signal } : {});
+    texte = typeof reponse === 'string' ? reponse : '';
+  } catch (erreur) {
+    const issue = issueDe(erreur);
+    // Jamais la clé ni la question dans le journal : seulement ce qui s'est passé.
+    if (issue === 'panne') console.error("L'IA n'a pas répondu :", erreur instanceof Error ? erreur.message : String(erreur));
+    throw new ErreurIa(MESSAGES_ISSUES[issue], STATUTS_ISSUES[issue]);
+  }
+  if (texte.length > c.reponseMax) throw new ErreurIa("La réponse de l'IA était trop longue : elle a été refusée.", 502);
+  if (demande.etiquettes) {
+    const etiquette = etiquetteDe(texte, demande.etiquettes);
+    if (etiquette === undefined) throw new ErreurIa("La réponse de l'IA n'est pas une des étiquettes demandées (" + demande.etiquettes.join(', ') + "). Rien n'a été rangé.", 422);
+    return etiquette;
+  }
+  if (demande.comme !== undefined) {
+    const json = jsonDeLaReponse(texte);
+    if (!json) throw new ErreurIa("La réponse de l'IA n'est pas une fiche « " + demande.comme + " » (un objet JSON seul). Rien n'a été rangé.", 422);
+    const ecart = ecartAuSchema(json.valeur, c.schemas[demande.comme]!);
+    if (ecart) throw new ErreurIa("La réponse de l'IA ne correspond pas à « " + demande.comme + ' » : ' + ecart + ". Rien n'a été rangé.", 422);
+    return json.valeur;
+  }
+  return sansSecrets(texte, invite.texte);
+}
+
+/** Les réglages communs de la route et des outils du serveur. */
+function contexteDe(compter: Compter, env: Record<string, string | undefined>, options: OptionsIa): Contexte {
+  return {
+    compter,
+    env,
+    ias: new Set(options.ias ?? ['']),
+    schemas: options.schemas ?? {},
+    delais: { premiereReponseMs: options.premiereReponseMs ?? DELAI_PREMIERE_REPONSE, totalMs: DELAI_TOTAL },
+    reponseMax: options.reponseMax ?? REPONSE_MAX,
+  };
+}
+
+/**
+ * Les outils IA pour le serveur lui-même (actions, tâches, « quand … est cree ») : la réponse entière, vérifiée. Un
+ * échec devient le refus du serveur (« refus ») : l'action est annulée, rien n'est rangé.
+ */
+export function creerOutilsIa(compter: Compter, env: Record<string, string | undefined> = process.env, options: OptionsIa & { refus?: (message: string, statut: number) => Error } = {}) {
+  const c = contexteDe(compter, env, options);
+  const refus = options.refus ?? ((message: string, statut: number) => new ErreurIa(message, statut));
+  const enRefus = async <T>(faire: () => Promise<T>): Promise<T> => {
+    try {
+      return await faire();
+    } catch (erreur) {
+      if (erreur instanceof ErreurIa) throw refus(erreur.message, erreur.statut);
+      throw erreur;
+    }
+  };
+  return {
+    /** « demander a ia "…" dans reponse », « … comme demande dans d » : la réponse (texte ou fiche vérifiée). */
+    demanderIaHumalis: (demande: DemandeIa, req?: unknown) => enRefus(async () => {
+      if (longueurDe(demande.question) === 0 || longueurDe(demande.question) > LONGUEUR_MAX) throw new ErreurIa('cette question est vide ou trop longue', 400);
+      return reponseEntiere(c, demande, compteDe(req));
+    }),
+    /** « classer avis.texte parmi […] dans humeur » : toujours l'une des étiquettes. */
+    classerIaHumalis: (texte: string, etiquettes: string[], req?: unknown) => enRefus(async () => {
+      if (texte.length > LONGUEUR_MAX) throw new ErreurIa('ce texte est trop long pour être classé', 400);
+      return reponseEntiere(c, { question: texte, etiquettes }, compteDe(req)) as Promise<string>;
+    }),
+  };
+}
+
 export function creerIa(compter: Compter, env: Record<string, string | undefined> = process.env, options: OptionsIa = {}): RequestHandler {
-  const ias = new Set(options.ias ?? ['']);
-  const delais: Delais = { premiereReponseMs: options.premiereReponseMs ?? DELAI_PREMIERE_REPONSE, totalMs: DELAI_TOTAL };
-  const reponseMax = options.reponseMax ?? REPONSE_MAX;
-  // Un routeur par IA, gardé tant que ses réglages ne changent pas (le coffre des clés peut changer une clé en marche).
-  const routeurs = new Map<string, { reglages: string; routeur: ProviderRouter }>();
+  const c = contexteDe(compter, env, options);
+  const etiquettes = options.etiquettes ?? [];
+  const reponseMax = c.reponseMax;
   return async (req, res, next) => {
     try {
-      const corps = req.body as { question?: unknown; ia?: unknown } | undefined;
-      const question = corps?.question;
-      if (typeof question !== 'string' || question.trim() === '' || question.length > LONGUEUR_MAX) {
-        res.status(400).json({ erreur: 'cette question est vide ou trop longue' });
+      const corps = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+      // « classer … parmi […] » : le texte à classer et le numéro d'une liste du serveur, jamais les étiquettes.
+      const classement = aLui(corps, 'parmi');
+      const parmi = corps.parmi;
+      if (classement && (typeof parmi !== 'number' || !Number.isInteger(parmi) || parmi < 0 || parmi >= etiquettes.length)) {
+        res.status(400).json({ erreur: "ces étiquettes n'existent pas sur ce serveur" });
         return;
       }
-      const nom = corps?.ia === undefined ? '' : corps.ia;
-      if (typeof nom !== 'string' || !ias.has(nom)) {
+      const brute = classement ? corps.classer : corps.question;
+      const question = typeof brute === 'string' ? brute : classement ? undefined : morceauxDe(brute);
+      if (question === undefined || longueurDe(question) === 0 || (typeof question === 'string' && question.trim() === '') || longueurDe(question) > LONGUEUR_MAX) {
+        res.status(400).json({ erreur: classement ? 'ce texte est vide ou trop long' : 'cette question est vide ou trop longue' });
+        return;
+      }
+      const nom = corps.ia === undefined || classement ? '' : corps.ia;
+      if (typeof nom !== 'string' || !c.ias.has(nom)) {
         res.status(400).json({ erreur: "cette IA n'existe pas sur ce serveur" });
         return;
       }
-      const reglage = servicesIa(env, nom);
-      if ('manque' in reglage) {
-        res.status(503).json({ erreur: reglage.manque });
+      const comme = corps.comme;
+      if (comme !== undefined && (typeof comme !== 'string' || !aLui(c.schemas, comme))) {
+        res.status(400).json({ erreur: "cette forme de réponse n'existe pas sur ce serveur" });
         return;
       }
-      const compte = String((req as unknown as { user: { id: unknown } }).user.id);
-      // Le plafond de cette IA (HUMALIS_IA_RAPIDE_PAR_HEURE) se compte à part ; sans lui, le plafond commun.
-      const propre = nom ? Number((env['HUMALIS_IA_' + variableIa(nom) + '_PAR_HEURE'] ?? '').trim()) : 0;
-      const plafond = propre > 0 ? propre : Number(env.HUMALIS_IA_PAR_HEURE) || 30;
-      const compteur = compte + '|' + (propre > 0 ? 'ia:' + variableIa(nom) + '|' : '') + new Date().toISOString().slice(0, 13);
-      if ((await compter(compteur)) > plafond) {
-        res.status(429).json({ erreur: "vous avez posé beaucoup de questions : réessayez dans l'heure" });
-        return;
-      }
-      const reglages = JSON.stringify(reglage.services);
-      let entree = routeurs.get(nom);
-      if (!entree || entree.reglages !== reglages) {
-        entree?.routeur.stop();
-        entree = { reglages, routeur: routeurDe(reglage.services, delais) };
-        routeurs.set(nom, entree);
+      const demande: DemandeIa = { ia: nom, question, ...(comme !== undefined ? { comme } : {}), ...(aLui(corps, 'image') ? { image: corps.image as ImageIa } : {}), ...(classement ? { etiquettes: etiquettes[parmi as number]! } : {}) };
+      // L'image, la forme et le plafond se vérifient avant d'ouvrir la réponse : un refus garde son statut.
+      let invite: Invite;
+      let routeur: ProviderRouter;
+      try {
+        invite = inviteDe(c, demande);
+        routeur = await preparer(c, nom, compteDe(req));
+      } catch (erreur) {
+        if (erreur instanceof ErreurIa) {
+          res.status(erreur.statut).json({ erreur: erreur.message });
+          return;
+        }
+        throw erreur;
       }
 
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       const envoyer = (message: object) => res.write('data: ' + JSON.stringify(message) + '\n\n');
       const arret = new AbortController();
       res.on('close', () => arret.abort());
+
+      // Une fiche ou une étiquette : la réponse entière, vérifiée, part d'un coup ({ v }).
+      if (comme !== undefined || classement) {
+        try {
+          const valeur = await reponseEntiere(c, demande, compteDe(req), arret.signal, routeur);
+          if (!arret.signal.aborted) envoyer({ v: valeur });
+        } catch (erreur) {
+          if (!(erreur instanceof ErreurIa)) throw erreur;
+          if (!arret.signal.aborted) envoyer({ erreur: erreur.message });
+        }
+        res.end();
+        return;
+      }
+
       // Coupée par la route elle-même : une réponse trop longue.
       const coupure = new AbortController();
       const signal = AbortSignal.any([arret.signal, coupure.signal]);
       // Les secrets que la personne a donnés dans sa question peuvent revenir dans la réponse ; les autres, jamais.
-      const permis = new Set(findPersonalData(question, SECRETS).map((s) => s.key));
+      const permis = new Set(findPersonalData(invite.texte, SECRETS).map((s) => s.key));
       let ecrit = false;
       // Le filtre des garde-fous : le texte part mot par mot, un secret est retenu jusqu'à être lu en entier, puis retiré.
       const filtre = createStreamingLeakFilter({
@@ -305,8 +740,10 @@ export function creerIa(compter: Compter, env: Record<string, string | undefined
       let issue: 'ok' | 'trop-long' | 'refus' | 'occupe' | 'panne' = 'ok';
       let raison = '';
       try {
+        // Une question sans image ni morceau part telle quelle, comme avant ; sinon l'invite (image, valeurs encadrées).
+        const envoi = typeof question === 'string' && !invite.images ? question : invite;
         // keepTrailingSpace : les blancs de fin restent dans le texte montré, le filtre sait quand un mot est fini.
-        const reponse = await entree.routeur.ask(question, {}, { signal, onText: recevoir, keepTrailingSpace: true });
+        const reponse = await routeur.ask(envoi, {}, { signal, onText: recevoir, keepTrailingSpace: true });
         // La réponse entière complète ce qui est parti (un service sans flux, un texte qui commence par du JSON).
         const entiere = typeof reponse === 'string' ? reponse : undefined;
         if (entiere !== undefined && entiere.length > reponseMax) tropLong = true;
@@ -324,12 +761,11 @@ export function creerIa(compter: Compter, env: Record<string, string | undefined
       }
       if (!arret.signal.aborted) {
         if (issue === 'trop-long') envoyer({ erreur: "La réponse de l'IA était trop longue : elle a été coupée." });
-        else if (issue === 'refus') envoyer({ erreur: "L'IA a refusé de répondre à cette demande." });
-        else if (issue === 'occupe') envoyer({ erreur: "L'IA est très demandée : réessayez dans un instant." });
+        else if (issue === 'refus' || issue === 'occupe') envoyer({ erreur: MESSAGES_ISSUES[issue] });
         else if (issue === 'panne') {
           // Jamais la clé ni la question dans le journal : seulement ce qui s'est passé.
           console.error("L'IA n'a pas répondu :", raison);
-          envoyer({ erreur: "L'IA n'a pas répondu : réessayez dans un instant." });
+          envoyer({ erreur: MESSAGES_ISSUES.panne });
         }
       }
       res.end();

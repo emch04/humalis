@@ -376,10 +376,12 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
       });
     }
   }
+  // « les N plus proches » (IA1, P7) : une lecture du serveur qui se refait, pas encore en JavaScript clair.
+  for (const ecran of application.ecrans) for (const r of ecran.recherchesSens ?? []) diagnostics.push({ gravite: 'erreur', message: `la page « ${ecran.nom} » utilise « les ${r.nombre} plus proches … parmi ${r.donnee} », qui n'est pas encore produit pour le site statique. Compile-la pour le web.`, ligne: r.ligne });
   // Les invitations et les liens de mot de passe : pas encore écrits en JavaScript clair.
   for (const ecran of application.ecrans) {
     const actions = JSON.stringify(ecran.gestionnaires);
-    for (const [type, phrase] of [['invitation', 'inviter'], ['changementCompte', 'changer compte'], ['paiement', 'payer'], ['demandeIa', 'demander a ia'], ['activationNotifications', 'activer notifications'], ['changementRole', 'changer role'], ['demandeLienMotDePasse', 'demander un lien de mot de passe'], ['choixMotDePasse', 'choisir le mot de passe']]) {
+    for (const [type, phrase] of [['invitation', 'inviter'], ['changementCompte', 'changer compte'], ['paiement', 'payer'], ['demandeIa', 'demander a ia'], ['classerIa', 'classer'], ['activationNotifications', 'activer notifications'], ['changementRole', 'changer role'], ['demandeLienMotDePasse', 'demander un lien de mot de passe'], ['choixMotDePasse', 'choisir le mot de passe']]) {
       if (actions.includes(`"type":"${type}"`)) {
         diagnostics.push({ gravite: 'erreur', message: `la page « ${ecran.nom} » utilise « ${phrase} », qui n'est pas encore produit pour le site statique. Compile-la pour le web.`, ligne: ecran.ligne });
       }

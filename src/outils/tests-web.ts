@@ -68,6 +68,19 @@ async function simulerIa(page: any, etapes: CasTest['etapes']): Promise<void> {
     const croisees = { 'access-control-allow-origin': origine, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
     if (demande.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: croisees });
     const texte = reponses[Math.min(rang++, reponses.length - 1)]!;
+    // Une fiche (« comme demande ») ou une étiquette (« classer ») : la réponse simulée part d'un coup, comme celle du
+    // serveur ; une fiche s'écrit en JSON dans l'essai (avec une ia simulee qui repond "{\"produit\": \"vélo\"}").
+    let corps: { comme?: unknown; parmi?: unknown } = {};
+    try { corps = demande.postDataJSON() ?? {}; } catch { /* un corps illisible reste vide */ }
+    if (corps.comme !== undefined || corps.parmi !== undefined) {
+      let message: object;
+      if (corps.parmi !== undefined) message = { v: texte };
+      else {
+        try { message = { v: JSON.parse(texte) }; } catch { message = { erreur: "La réponse de l'IA simulée n'est pas une fiche (un objet JSON) : écrivez-la en JSON dans l'essai." }; }
+      }
+      await route.fulfill({ status: 200, headers: { ...croisees, 'content-type': 'text/event-stream', 'cache-control': 'no-store' }, body: `data: ${JSON.stringify(message)}\n\n` });
+      return;
+    }
     const morceaux = texte.match(/\S+\s*|\s+/gu) ?? [texte];
     await route.fulfill({ status: 200, headers: { ...croisees, 'content-type': 'text/event-stream', 'cache-control': 'no-store' }, body: morceaux.map((t) => `data: ${JSON.stringify({ t })}\n\n`).join('') });
   });

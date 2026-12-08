@@ -19,6 +19,8 @@ import { lireExpressionDuTexte } from '../parser/parser.js';
 import { ErreurSyntaxique } from '../parser/erreurs.js';
 import type { FaireAction, Localisation, Paiement, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
 import type { InfoMethode, AppelMethode, Affectation as AffectationAst } from '../parser/ast.js';
+import type { PlusProches, Serveur } from '../parser/ast.js';
+import { formeIa, outilsIaDuProgramme, refusDonneeProches, refusEtiquettes, refusNombreProches, routeQuiLit } from './ia-outils.js';
 import type {
   Programme,
   RegleSource,
@@ -251,6 +253,10 @@ export interface ResultatAnalyse {
   fonctions: Map<string, InfoFonction>;
   /** « type point : » : chaque type déclaré, en fiche, par nom. */
   typesDeclares: Map<string, TypeValeur>;
+  /** « calcul proches = les 5 plus proches de … parmi article » d'une page : l'adresse de la route qui lit la donnée (IA1, P7). */
+  recherchesSens: Map<Expression, string>;
+  /** Les outils IA du programme (IA1) : les formes demandées et les listes d'étiquettes, dans l'ordre de lecture. */
+  outilsIa?: { formes: string[]; etiquettes: string[][]; imagesPages: boolean };
   /** « pour chaque n dans pairs(10) » : les boucles sur une suite (parcourue à la demande). */
   bouclesDeSuite: Set<Instruction>;
   /** Les méthodes des types, dépliées en fonctions (src/parser/methodes.ts) : type, puis méthode. */
@@ -376,7 +382,11 @@ interface Liens {
   /** Chaque donnée payable, et l'adresse de sa route. */
   payees?: Map<string, string>;
   /** Les IA du serveur qui en a (« » pour l'IA sans nom), et le nom de ce serveur ; absent sans IA. */
-  ia?: { noms: string[]; serveur: string };
+  ia?: { noms: string[]; serveur: string; droit?: boolean; donnees?: Donnee[] };
+  /** Les types déclarés en haut du fichier : « comme commande_lue » (IA1, P4). */
+  typesIa?: DeclarationType[];
+  /** Les serveurs du programme : « les 5 plus proches … parmi article » lit la route de sa donnée (IA1, P7). */
+  serveursSens?: Serveur[];
   actionsDonnees?: Map<string, string>;
   actionsParametres?: Map<string, string[]>;
   resumes?: Set<string>;
@@ -496,6 +506,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     expressions: new Map(),
     fonctions: new Map(),
     typesDeclares: new Map(),
+    recherchesSens: new Map(),
     methodes: programme.methodes ?? new Map(),
     bouclesDeSuite: new Set(),
     formes: new Map(),
@@ -573,7 +584,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
 
   // Les comptes : ceux du service qui les garde (le seul serveur, ou celui sans « comptes du serveur »).
   const comptesDuProjet = serviceDesComptes(programme.serveurs) ?? programme.serveurs[0];
-  const liens: Liens = { actionsParametres: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, (a.parametres ?? []).map((p) => p.nom)] as [string, string[]])))), resumes: new Set(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.resumes ?? []).map((x) => `${adresseNormalisee(r.adresse)}/${simplifier(x.nom).replace(/_/g, '-')}`)))), champsCompte: programme.serveurs.flatMap((s) => (s.champsCompte ?? []).map((c) => c.nom)), payees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.apresPaiement ? [[r.apresPaiement.donnee, r.adresse] as [string, string]] : [])))), ia: ((s) => (s ? { noms: [...(s.ia ? [''] : []), ...(s.iasNommees ?? []).map((n) => n.nom)], serveur: s.nom } : undefined))(programme.serveurs.find((s) => s.ia || s.iasNommees?.length)), actionsDonnees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, a.donnee] as [string, string])))), documentsDonnees: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).map((d) => [d.nom, d.donnee] as [string, string]))), documents: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).flatMap((d) => { const route = s.routes.find((r) => r.regles.some((x) => x.donnee === d.donnee && x.actions.includes('lire'))); return route ? [[d.nom, route.adresse] as [string, string]] : []; }))), actions: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, r.adresse] as [string, string])))), sources: new Map(), serveur: programme.serveurs[0]?.nom, connexionGoogle: comptesDuProjet?.connexionGoogle !== undefined, connexionApple: comptesDuProjet?.connexionApple !== undefined, connexionCleAcces: comptesDuProjet?.connexionCleAcces !== undefined, doubleAuthentification: comptesDuProjet?.doubleAuthentification !== undefined, suppressionCompte: (comptesDuProjet?.routes ?? []).some((r) => r.regles.some((x) => x.soi && x.actions.includes('supprimer'))), comptes: { invitations: comptesDuProjet?.invitations !== undefined, oublie: comptesDuProjet?.motDePasseOublie !== undefined, inscription: comptesDuProjet?.inscriptionLibre !== undefined }, fidelite: programme.serveurs[0]?.fidelite, routes: new Map(), donnees: new Map() };
+  const liens: Liens = { actionsParametres: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, (a.parametres ?? []).map((p) => p.nom)] as [string, string[]])))), resumes: new Set(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.resumes ?? []).map((x) => `${adresseNormalisee(r.adresse)}/${simplifier(x.nom).replace(/_/g, '-')}`)))), champsCompte: programme.serveurs.flatMap((s) => (s.champsCompte ?? []).map((c) => c.nom)), payees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.apresPaiement ? [[r.apresPaiement.donnee, r.adresse] as [string, string]] : [])))), ia: ((s) => (s ? { noms: [...(s.ia ? [''] : []), ...(s.iasNommees ?? []).map((n) => n.nom)], serveur: s.nom, droit: s.droitIa !== undefined, donnees: s.donnees } : undefined))(programme.serveurs.find((s) => s.ia || s.iasNommees?.length)), typesIa: programme.typesDeclares ?? [], serveursSens: programme.serveurs, actionsDonnees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, a.donnee] as [string, string])))), documentsDonnees: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).map((d) => [d.nom, d.donnee] as [string, string]))), documents: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).flatMap((d) => { const route = s.routes.find((r) => r.regles.some((x) => x.donnee === d.donnee && x.actions.includes('lire'))); return route ? [[d.nom, route.adresse] as [string, string]] : []; }))), actions: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, r.adresse] as [string, string])))), sources: new Map(), serveur: programme.serveurs[0]?.nom, connexionGoogle: comptesDuProjet?.connexionGoogle !== undefined, connexionApple: comptesDuProjet?.connexionApple !== undefined, connexionCleAcces: comptesDuProjet?.connexionCleAcces !== undefined, doubleAuthentification: comptesDuProjet?.doubleAuthentification !== undefined, suppressionCompte: (comptesDuProjet?.routes ?? []).some((r) => r.regles.some((x) => x.soi && x.actions.includes('supprimer'))), comptes: { invitations: comptesDuProjet?.invitations !== undefined, oublie: comptesDuProjet?.motDePasseOublie !== undefined, inscription: comptesDuProjet?.inscriptionLibre !== undefined }, fidelite: programme.serveurs[0]?.fidelite, routes: new Map(), donnees: new Map() };
   liens.services = programme.serveurs.map((s) => s.nom);
   liens.salons = new Map(programme.serveurs.flatMap((s) => (s.salons ?? []).map((x) => [x.nom, s.nom] as [string, string])));
   liens.servicesDesRoutes = new Map(programme.serveurs.flatMap((s) => s.routes.map((r) => [adresseNormalisee(r.adresse), s.nom] as [string, string])));
@@ -612,6 +623,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   }
   // « type point : » : les types déclarés, puis les types écrits des fonctions (« avec a (point) rend nombre »).
   enregistrerTypes(programme.typesDeclares ?? [], resultat);
+  resultat.outilsIa = outilsIaDuProgramme(programme);
   for (const info of fonctions.values()) {
     const resoudre = (annote: TypeAnnote) => typeDeAnnote(annote, resultat.typesDeclares, resultat.diagnostics);
     if (info.definition.parametres.some((p) => p.type)) info.types = info.definition.parametres.map((p) => (p.type ? resoudre(p.type) : undefined));
@@ -1408,9 +1420,12 @@ class AnalysePage {
         }
         // « variable choses (liste de affichables) = […] » : le type écrit, vérifié comme celui d'un paramètre.
         const declare = instruction.typeAnnote ? typeDeAnnote(instruction.typeAnnote, this.resultat.typesDeclares, this.resultat.diagnostics) : undefined;
+        // « calcul proches = les 5 plus proches de … parmi article » : la seule place d'une recherche par le sens dans une page.
+        this.rechercheSensPermise = Boolean(instruction.calcul) && instruction.valeur.type === 'PlusProches';
         const ecrit = this.versLaCase(instruction.valeur, declare, (e) => {
           instruction.valeur = e;
         });
+        this.rechercheSensPermise = false;
         if (declare && !compatibles(declare, ecrit)) this.erreur(`« ${instruction.nom} » est ${decrireType(declare)} (${decrireAnnote(instruction.typeAnnote!)}) ; la valeur donnée est ${decrireType(ecrit)}.${manquesDeFiche(declare, ecrit)}`, instruction.ligne);
         // « variable produits = [] » remplie plus bas par une requête : son type est connu dès ici,
         // pour qu'un calcul écrit avant « quand la page se charge » lise ses champs.
@@ -1923,12 +1938,35 @@ class AnalysePage {
         return;
       }
 
+      case 'ClassementIa': {
+        this.litLaSession = true;
+        if (contexte === 'vue') this.horsEvenement('classer', instruction.ligne);
+        this.demandeUnServeur('classer', instruction.ligne);
+        this.typeDe(instruction.valeur);
+        const refus = refusEtiquettes(instruction.etiquettes);
+        if (refus) this.erreur(refus, instruction.ligne);
+        const ias = this.liens.ia;
+        if (this.liens.serveur !== undefined && (!ias || !ias.noms.includes(''))) this.erreur(`« classer » demande la ligne « ia » dans le serveur "${ias?.serveur ?? this.liens.serveur}".`, instruction.ligne);
+        else if (ias && !ias.droit) this.erreur(`« classer » depuis une page demande un droit dans le serveur "${ias.serveur}" : connecte peut demander a ia.`, instruction.ligne);
+        this.typeDe({ type: 'Reference', nom: instruction.variable, ligne: instruction.ligne });
+        return;
+      }
+
       case 'DemandeIa': {
         this.litLaSession = true;
         if (contexte === 'vue') this.horsEvenement('demander a ia', instruction.ligne);
         this.demandeUnServeur('demander a ia', instruction.ligne);
         this.typeDe(instruction.question);
+        if (instruction.image) this.typeDe(instruction.image);
         const ias = this.liens.ia;
+        if (ias && !ias.droit) this.erreur(`« demander a ia » depuis une page demande un droit dans le serveur "${ias.serveur}" : connecte peut demander a ia.`, instruction.ligne);
+        if (instruction.comme !== undefined && ias) {
+          const forme = formeIa(instruction.comme, ias.donnees ?? [], this.liens.typesIa ?? []);
+          if (!forme) {
+            const donnees = (ias.donnees ?? []).filter((d) => !d.comptes && !d.reponseSeule).map((d) => d.nom);
+            this.erreur(`« comme ${instruction.comme} » : « ${instruction.comme} » n’est ni une donnée du serveur "${ias.serveur}" ni un type du programme. Données : ${donnees.join(', ') || 'aucune'}.${proposerNom(instruction.comme, [...donnees, ...(this.liens.typesIa ?? []).map((t) => t.nom)])}`, instruction.ligne);
+          } else if ('erreur' in forme) this.erreur(forme.erreur, instruction.ligne);
+        }
         if (!ias && this.liens.serveur !== undefined) this.erreur(`« demander a ia » demande la ligne « ia » dans le serveur "${this.liens.serveur}".`, instruction.ligne);
         else if (ias && instruction.ia === undefined && !ias.noms.includes('')) {
           this.erreur(`« demander a ia » sans nom demande la ligne « ia » dans le serveur "${ias.serveur}" ; ou nommez une de ses IA : demander a ia "${ias.noms[0]}" "…" dans reponse.`, instruction.ligne);
@@ -3263,8 +3301,42 @@ class AnalysePage {
     }
   }
 
+  /** Vrai le temps d'analyser « calcul proches = les N plus proches … » au premier niveau d'une page. */
+  private rechercheSensPermise = false;
+
+  /** « les 5 plus proches de "…" parmi article » dans une page (IA1, P7) : la route qui lit la donnée, et le type rendu. */
+  private plusProches(expression: PlusProches): TypeValeur {
+    const permise = this.rechercheSensPermise;
+    this.rechercheSensPermise = false;
+    this.typeDe(expression.texte);
+    const liste: TypeValeur = { genre: 'liste', de: { genre: 'donnee', nom: expression.donnee } };
+    if (!permise) {
+      this.erreur(`« les ${expression.nombre} plus proches » s’écrit dans un calcul de la page : calcul proches = les ${expression.nombre} plus proches de "…" parmi ${expression.donnee}.`, expression.ligne);
+      return liste;
+    }
+    const refusNombre = refusNombreProches(expression.nombre);
+    if (refusNombre) this.erreur(refusNombre, expression.ligne);
+    const serveur = (this.liens.serveursSens ?? []).find((s) => s.donnees.some((d) => d.nom === expression.donnee && !d.comptes));
+    if (!serveur) {
+      const toutes = (this.liens.serveursSens ?? []).flatMap((s) => s.donnees);
+      this.erreur(refusDonneeProches(expression.nombre, expression.donnee, toutes) ?? `la donnée « ${expression.donnee} » n’existe pas.`, expression.ligne);
+      return liste;
+    }
+    const refusDonnee = refusDonneeProches(expression.nombre, expression.donnee, serveur.donnees);
+    if (refusDonnee) {
+      this.erreur(refusDonnee, expression.ligne);
+      return liste;
+    }
+    const route = routeQuiLit(serveur, expression.donnee);
+    if (route === undefined) this.erreur(`« les ${expression.nombre} plus proches … parmi ${expression.donnee} » : aucune route du serveur "${serveur.nom}" ne lit « ${expression.donnee} » ; écrivez-en une (route "${expression.donnee}s" : … peut lire ${expression.donnee}).`, expression.ligne);
+    else this.resultat.recherchesSens.set(expression, route);
+    return liste;
+  }
+
   private typeDe(expression: Expression): TypeValeur {
     switch (expression.type) {
+      case 'PlusProches':
+        return this.plusProches(expression);
       case 'Chaine':
         if ([expression.parties, ...(expression.versions?.map((v) => v.parties) ?? [])].some((parties) => parties.some((p) => p.type === 'accent')) && !['titre', 'soustitre', 'texte'].includes(this.elementEnCours ?? '')) {
           this.erreur('accent s’emploie seulement dans un titre, un soustitre ou un texte.', expression.ligne);

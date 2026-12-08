@@ -674,7 +674,8 @@ export interface Donnee {
   /** Le nom sous lequel l'analyse la connaît (« boutique_produit » si une autre donnée porte déjà « produit »). */
   cle?: string;
   /** `avant` : « telephone : texte (avant "tel") » : l'ancien nom du champ ; les fiches déjà écrites gardent leur valeur. */
-  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; ligne: number }[];
+  /** `sens` : « contenu : texte cherchable par le sens » : ses plongements sont rangés par la base (IA1, P7). */
+  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; sens?: true; ligne: number }[];
   /** « index sur statut et cree_le » : index simple ou composé sur la donnée. */
   index?: { champs: string[]; ligne: number }[];
   /** Vrai pour « comptes », les comptes de la connexion : aucune table à créer, le serveur les lit dans ses packs. */
@@ -812,7 +813,29 @@ export interface DemandeIa {
   /** « demander a ia "rapide" "…" dans reponse » : une IA nommée du serveur ; absent, l'IA sans nom. */
   ia?: string;
   question: Expression;
+  /** « comme demande » : la réponse est une fiche de cette donnée (ou de ce type), vérifiée contre ses champs (IA1, P4). */
+  comme?: string;
+  /** « avec l'image photo » : une image jointe à la question (IA1, P5). */
+  image?: Expression;
   variable: string;
+  ligne: number;
+}
+
+/** « classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur » : toujours l'une des étiquettes (IA1, P6). */
+export interface ClassementIa {
+  type: 'ClassementIa';
+  valeur: Expression;
+  etiquettes: string[];
+  variable: string;
+  ligne: number;
+}
+
+/** « les 5 plus proches de "…" parmi article » : les fiches dont le sens est le plus proche du texte (IA1, P7). */
+export interface PlusProches {
+  type: 'PlusProches';
+  nombre: number;
+  texte: Expression;
+  donnee: string;
   ligne: number;
 }
 
@@ -934,7 +957,10 @@ export type InstructionServeur =
   | { type: 'MiseAJourActivite'; nom: string; pour: EnvoiNotification['destinataire']; ligne: number }
   /** « vider le cache de "livres" » : une route ou une source en cache, quand ses données ont changé ailleurs. */
   | { type: 'ViderCache'; cible: string; ligne: number }
-  | { type: 'NotificationServeur'; envoi: EnvoiNotification; ligne: number };
+  | { type: 'NotificationServeur'; envoi: EnvoiNotification; ligne: number }
+  /** « demander a ia "…" comme demande dans d », « classer avis.texte parmi […] dans humeur » : sur le serveur (IA1). */
+  | DemandeIa
+  | ClassementIa;
 
 export interface ComposantExterne {
   type: 'ComposantExterne';
@@ -1100,6 +1126,7 @@ export type Instruction =
   | TerminerActivite
   | Dire
   | DemandeIa
+  | ClassementIa
   | Paiement
   | DemandeLienMotDePasse
   | ChoixMotDePasse
@@ -2230,6 +2257,7 @@ export type Expression =
   | ValeurBroche
   | ValeurRos
   | ListeBornee
+  | PlusProches
   | AppelPilote;
 
 /** « de 1 a 3 » dans « pour chaque n de 1 a 3 : » : les entiers de 1 à 3. */

@@ -414,6 +414,12 @@ export class GenerateurPage implements HoteActions {
       for (const id of this.saisiesSuivies.keys()) {
         if (this.saisiesSuivies.get(id)!.some((s) => s.pause !== undefined)) e.ligne(`var frappes${majuscule(this.champVariable(id) ?? 'x')} by remember { mutableIntStateOf(0) }`);
       }
+      // « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : relue 300 ms après le dernier changement
+      // du texte ; Compose annule la lecture précédente quand le texte change.
+      for (const r of this.ecran.recherchesSens ?? []) {
+        const texte = this.valeurs.t(r.texte);
+        e.ligne(`LaunchedEffect(${texte}) { delay(300); Serveur.proches(${chaineKotlin('/api/' + r.adresse)}, ${texte}, ${r.nombre})?.let { ${nomKotlin(r.variable)} = it } }`);
+      }
       for (const [id, depart] of this.visibilites) e.ligne(`var ${this.visibilite(id)} by remember { mutableStateOf(${depart}) }`);
       for (const nom of this.textesChanges.values()) e.ligne(`var ${nom} by remember { mutableStateOf<String?>(null) }`);
       for (const ancre of this.ancres) e.ligne(`val ${this.ancre(ancre)} = remember { BringIntoViewRequester() }`);

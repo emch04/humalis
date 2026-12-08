@@ -4,6 +4,7 @@ import type { Diagnostic } from './erreurs.js';
 import { simplifier } from './elements.js';
 import { proposerNom } from './suggestions.js';
 import { nomIaValide, variableIa } from './noms-ia.js';
+import { refusChampSens } from './ia-outils.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
 import { ecrireTaille, verifierAccepte } from './fichiers.js';
 import { traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
@@ -46,6 +47,11 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
       if (champ.unique && (champ.type.genre === 'fichier' || champ.type.genre === 'liste' || champ.type.genre === 'fiche')) {
         erreur(`le champ « ${champ.nom} » ne peut pas être « unique » (type ${champ.type.genre}).`, champ.ligne);
       }
+      // « cherchable par le sens » (IA1, P7) : un texte seulement ; jamais un champ chiffré (son plongement, rangé en
+      // clair, en dirait le sens).
+      const refusSens = refusChampSens(champ);
+      if (refusSens) erreur(refusSens, champ.ligne);
+      else if (champ.sens && champ.enSecret) erreur(`« ${champ.nom} » est « en secret » : son plongement, rangé en clair pour chercher par le sens, en dirait le contenu. Retirez « cherchable par le sens » ou « en secret ».`, champ.ligne);
       if (champ.enSecret && champ.unique) {
         erreur(`le champ « ${champ.nom} » est « en secret » : un champ chiffré ne peut pas être « unique ».`, champ.ligne);
       }
@@ -178,7 +184,9 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
     else reglagesIa.set(variableIa(nommee.nom), nommee);
   }
   const premiereIa = serveur.ia ?? serveur.iasNommees?.[0];
-  if (premiereIa && !serveur.droitIa) erreur(`chaque question à l'IA coûte : dites qui peut la poser, par exemple « connecte peut demander a ia ».`, premiereIa.ligne);
+  // Un serveur qui se sert lui-même de l'IA (actions, tâches) n'ouvre pas la route des pages : le droit n'y est pas obligatoire.
+  const seSertDeLIa = /"type":"(DemandeIa|ClassementIa)"/.test(JSON.stringify([serveur.routes, serveur.taches ?? [], serveur.receveurs ?? []]));
+  if (premiereIa && !serveur.droitIa && !seSertDeLIa) erreur(`chaque question à l'IA coûte : dites qui peut la poser, par exemple « connecte peut demander a ia ».`, premiereIa.ligne);
   if (serveur.droitIa && !premiereIa) erreur(`« peut demander a ia » demande la ligne « ia » dans le serveur "${serveur.nom}".`, serveur.droitIa.ligne);
   if (serveur.droitIa?.qui === 'tout_le_monde') erreur(`chaque question à l'IA coûte : réservez-la à des comptes connectés, par exemple « connecte peut demander a ia ».`, serveur.droitIa.ligne);
   // Comparés une fois écrits comme dans le serveur produit (« password_hash » devient passwordHash) : jamais un nom interne du compte.

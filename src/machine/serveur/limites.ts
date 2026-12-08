@@ -38,6 +38,11 @@ export const API_EXTERNE_INDISPONIBLE = "Les API externes sont indisponibles dan
 export const APPEL_SERVICE_INDISPONIBLE = "La machine n'exécute pas les appels entre services.";
 export const MESSAGE_SERVICE_INDISPONIBLE = "La machine ne transmet pas les messages entre services.";
 
+/** Les outils IA (IA1) dans une action ou une tâche : la machine n'a pas de modèle d'IA. */
+export const IA_INDISPONIBLE = "la machine n'a pas de modèle d'IA : cette action n'est pas disponible ici (le vrai serveur interroge l'IA réglée dans son .env)";
+/** « les N plus proches » : la machine n'a pas de service de plongements. */
+export const SENS_INDISPONIBLE = "la machine n'a pas de service de plongements : la recherche par le sens n'est pas disponible ici (le vrai serveur la fait avec le service réglé dans son .env)";
+
 export function limitesDuServeur(serveur: ServeurRI, fichiersProjet: string[] = [], avecApiExterne = false): Limite[] {
   const limites: Limite[] = [];
   const instructions = instructionsDuServeur(serveur);
@@ -51,6 +56,9 @@ export function limitesDuServeur(serveur: ServeurRI, fichiersProjet: string[] = 
     if (i.type === 'appelService') limiteSituee(`envoyer requete vers "${i.route}" du serveur "${i.serveur}"`, APPEL_SERVICE_INDISPONIBLE, i.ligne);
     if (i.type === 'faireService') limiteSituee(`faire "${i.action}" sur ${i.fiche} du serveur "${i.serveur}"`, APPEL_SERVICE_INDISPONIBLE, i.ligne);
     if (i.type === 'signaler') limiteSituee(`signaler "${i.message}" avec ${i.fiche}`, MESSAGE_SERVICE_INDISPONIBLE, i.ligne);
+    if (i.type === 'demandeIa') limiteSituee(`demander a ia … dans ${i.variable}`, IA_INDISPONIBLE, i.ligne);
+    if (i.type === 'classerIa') limiteSituee(`classer … dans ${i.variable}`, IA_INDISPONIBLE, i.ligne);
+    if (i.type === 'proches') limiteSituee(`les ${i.nombre} plus proches … parmi ${i.donnee}`, SENS_INDISPONIBLE, i.ligne);
   }
   for (const r of serveur.projet?.receveurs ?? []) {
     limiteSituee(`quand le serveur "${r.serveur}" signale "${r.message}"`, MESSAGE_SERVICE_INDISPONIBLE, r.ligne);
@@ -62,6 +70,7 @@ export function limitesDuServeur(serveur: ServeurRI, fichiersProjet: string[] = 
   if (serveur.routes.some((r) => r.apresPaiement !== undefined || r.payables?.length) || serveur.paiements) limites.push({ fonction: 'paiement (payer … pour …)', traitement: 'refuse', explication: "Pas de paiement réel : la route de paiement répond 501. Le panneau /__machine permet de marquer une fiche « payée » à la main, ce qui lance ce que le programme fait après un paiement." });
   if (serveur.routes.some((r) => r.bon) || serveur.documents?.length) limites.push({ fonction: 'documents et bons en PDF', traitement: 'refuse', explication: "Le PDF n'est pas produit par la machine : la route répond 501." });
   if (serveur.fidelite) limites.push({ fonction: 'carte de fidélité', traitement: 'refuse', explication: "La carte à tampons vient d'un pack Astratra que la machine n'embarque pas : la route répond 501." });
+  if (serveur.donnees.some((d) => d.champs.some((c) => c.sens))) limites.push({ fonction: 'recherche par le sens', traitement: 'refuse', explication: SENS_INDISPONIBLE + ' (la route des plus proches répond 501).' });
   if (serveur.droitIa) limites.push({ fonction: 'demande à l’IA', traitement: 'refuse', explication: "Pas de modèle d'IA dans la machine : la route répond 501." });
   if (serveur.connexionGoogle || serveur.connexionApple) limites.push({ fonction: 'connexion avec Google ou Apple', traitement: 'refuse', explication: "Pas d'identifiants OAuth : la route répond « pas réglée », comme un serveur sans GOOGLE_CLIENT_ID. Connectez-vous avec un compte d'essai." });
   if (serveur.donnees.some((d) => d.champs.some((c) => c.type.genre === 'fichier'))) limites.push({ fonction: 'fichiers des données', traitement: 'memoire', explication: "Les fichiers envoyés restent en mémoire, 256 Mo au plus pour tous, et disparaissent quand la machine s'arrête. Le vrai serveur les range sur le disque ou dans un seau S3 (HUMALIS_STOCKAGE)." });

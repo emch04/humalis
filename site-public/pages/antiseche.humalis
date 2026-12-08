@@ -1112,6 +1112,46 @@ page "antiseche" a l'adresse "/antiseche" :
                             bouton "Résumer"
                             quand l'utilisateur clique sur "Résumer" :
                                 demander a ia "rapide" "Résume nos horaires" dans reponse
+                bloc avec style "aide-entree" :
+                    texte "Les outils IA : une fiche, classer, chercher par le sens" en anglais "AI tools: a record, classify, search by meaning" avec style "aide-besoin"
+                    code humalis :
+                        serveur "atelier" :
+                            roles gerant
+                            ia
+                            donnee demande :
+                                produit : texte
+                                quantite : nombre
+                            donnee article :
+                                titre : texte
+                                contenu : texte cherchable par le sens
+                            route "demandes" :
+                                connecte peut lire demande
+                                seul gerant peut modifier demande
+                                seul gerant peut faire "remplir" sur demande avec message : texte :
+                                    demander a ia "Remplis la demande : {message}" comme demande dans d
+                                    changer demande.produit par d.produit
+                                    classer message parmi ["urgent", "normal"] dans priorite
+                                    noter priorite
+                            route "articles" :
+                                tout le monde peut lire article
+                                seul gerant peut modifier article
+
+                        page "recherche" :
+                            calcul proches = les 5 plus proches de champ "Question" parmi article
+                            titre "Recherche"
+                            champ "Question"
+                            pour chaque art dans proches :
+                                texte art.titre
+                bloc avec style "aide-entree" :
+                    texte "Une recherche par le sens sur un nombre" en anglais "Searching a number by meaning" avec style "aide-besoin"
+                    texte "À éviter" en anglais "Avoid" avec style "aide-eviter"
+                    code humalis :
+                        serveur "atelier" :
+                            donnee article :
+                                prix : nombre cherchable par le sens
+                            route "articles" :
+                                tout le monde peut lire article
+                                seul admin peut modifier article
         bloc avec ancre "site" et style "aide-section" :
             soustitre "Le site, les langues et le reste" en anglais "The site, languages and the rest"
             bloc avec style "aide-entrees" :

@@ -528,7 +528,7 @@ class Ecriture {
    * personne : vrai dans une action lancée par quelqu'un (« req » existe) ; ses calculs ne lisent alors que ce
    * qu'elle pourrait lire. Sans personne (paiement, tâche), ils restent dans le groupe de la fiche créée.
    */
-  constructor(private readonly serveur: ServeurRI, private readonly groupeImpose?: { champ: string; variable: string }, private readonly personne = false, private readonly annonce?: string) {}
+  constructor(private readonly serveur: ServeurRI, private readonly groupeImpose?: { champ: string; variable: string }, private readonly personne = false, private readonly annonce?: string, private readonly avecRequete = personne) {}
 
   private groupeDe(donnee: string, variable: string): string {
     const par = this.serveur.donnees.find((d) => d.nom === donnee)?.par;
@@ -566,8 +566,31 @@ class Ecriture {
     return code.split('\n').map((ligne) => (ligne.startsWith(r) && ligne[r.length] !== ' ' && !ligne.slice(r.length).startsWith('/*@') ? r + repere + ligne.slice(r.length) : ligne)).join('\n');
   }
 
+  /** Les morceaux d'une question : le texte du programme ({ t }), chaque valeur insérée lue comme une donnée ({ d }). */
+  private morceauxQuestion(v: ValeurServeurRI): string {
+    if (v.genre === 'texte') return `[${v.parties.map((p) => ('texte' in p ? `{ t: ${chaine(p.texte)} }` : `{ d: enTexte(${valeur(p.valeur)}) }`)).join(', ')}]`;
+    return `[{ t: enTexte(${valeur(v)}) }]`;
+  }
+
+  /** La requête de la personne quand il y en a une (son plafond de questions), sinon rien (le serveur). */
+  private requete(): string {
+    return this.avecRequete ? 'req' : 'undefined';
+  }
+
   private instructionSansLigne(i: InstructionServeurRI, r: string): string {
     switch (i.type) {
+      // Les outils IA (IA1) : la réponse entière, vérifiée par le module IA ; un échec est un refus (rien n'est rangé).
+      case 'demandeIa': {
+        const demande = `{ ${i.ia !== undefined ? `ia: ${chaine(i.ia)}, ` : ''}question: ${this.morceauxQuestion(i.question)}${i.comme !== undefined ? `, comme: ${chaine(i.comme)}` : ''}${i.image ? `, image: enTexte(${valeur(i.image)})` : ''} }`;
+        const appel = `await demanderIaHumalis(${demande}, ${this.requete()})`;
+        if (i.sortie === 'fiche') return `${r}const ${repereNom(i.variable)}${fiche(i.variable)} = (${appel}) as Record<string, unknown>;`;
+        if (i.sortie === 'libre') return `${r}const ${repereNom(i.variable)}json_${i.identifiant} = ${appel};`;
+        return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = ${appel};`;
+      }
+      case 'classerIa':
+        return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await classerIaHumalis(enTexte(${valeur(i.valeur)}), ${JSON.stringify(i.etiquettes)}, ${this.requete()});`;
+      case 'proches':
+        return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)}: unknown = await prochesHumalis(${chaine(i.donnee)}, enTexte(${valeur(i.texte)}), ${i.nombre}, ${lecture('s', i.donnee, [], this.egalDuGroupe(i.donnee))});`;
       case 'requete':
         return `${r}try {\n${r}  await fetch(${chaine(i.adresse)}, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ${i.champs.map((c) => `${chaine(c.nom)}: ${valeur(c.valeur)}`).join(', ')} }), signal: AbortSignal.timeout(3000) });\n${r}} catch { /* La capture ne doit jamais interrompre le serveur. */ }`;
       case 'requeteExterne': {
@@ -751,7 +774,7 @@ export function codeApresCreation(serveur: ServeurRI, route: Route, par?: string
   const nom = fiche(route.donnee);
   const groupe = par ? { champ: par, variable: nom } : undefined;
   return `            const ${nom} = cree;
-${new Ecriture(serveur, groupe).lignes(route.apresCreation, '            ')}`;
+${new Ecriture(serveur, groupe, false, undefined, true).lignes(route.apresCreation, '            ')}`;
 }
 
 export function codeActions(serveur: ServeurRI, route: Route, variable: string): string {

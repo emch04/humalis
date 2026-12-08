@@ -112,7 +112,8 @@ describe('« demander a ia "nom" "…" dans reponse » depuis une page', () => {
     const a = application(serveur(DEUX) + '\n' + page('demander a ia "rapide" "Bonjour" dans reponse'));
     const code = [...genererProjetMoteur(a, { nom: 'e', source: 'e.humalis' }).values()].join('\n');
     expect(code).toMatch(/utilisateur\.demanderIa\(String\('Bonjour'\), \(texte\) => \{[^}]*\}, false, "rapide"\)/);
-    expect(code).toMatch(/JSON\.stringify\(\{ question, \.\.\.\(ia \? \{ ia \} : \{\}\) \}\)/);
+    // IA1 : la question passe par demanderIaAvec, qui envoie aussi la forme, l'image ou le « classer » des outils.
+    expect(code).toMatch(/demanderIaAvec\(\{ question, \.\.\.\(ia \? \{ ia \} : \{\}\) \}, surTexte, dansUnEssai\)/);
     const sans = [...genererProjetMoteur(application(serveur(DEUX) + '\n' + page('demander a ia "Bonjour" dans reponse')), { nom: 'e', source: 'e.humalis' }).values()].join('\n');
     expect(sans).toMatch(/utilisateur\.demanderIa\(String\('Bonjour'\), \(texte\) => \{[^}]*\}, false\)\)/);
   });

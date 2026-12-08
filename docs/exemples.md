@@ -1808,6 +1808,60 @@ test "l'aide résume" de page "aide" :
     verifier que texte "Ouvert du lundi au samedi." est visible
 ```
 
+## Les outils IA : une fiche, une image, classer, chercher par le sens
+
+Une réponse rangée dans une fiche et vérifiée contre la donnée (`comme demande`), une image jointe
+(`avec l'image photo`), un texte classé dans une étiquette (`classer … parmi […]`), et les fiches
+les plus proches par le sens (`texte cherchable par le sens`, `les 5 plus proches de … parmi …`).
+Le service de plongements se règle dans le `.env` (`HUMALIS_PLONGEMENTS_ADRESSE`…).
+
+```humalis
+serveur "atelier" :
+    roles gerant
+    ia
+    connecte peut demander a ia
+    donnee demande :
+        produit : texte
+        quantite : nombre entier entre 1 et 100
+    donnee avis :
+        texte : texte
+        humeur : texte au depart "inconnue"
+    donnee article :
+        titre : texte
+        contenu : texte cherchable par le sens
+    route "demandes" :
+        connecte peut lire demande
+        seul gerant peut modifier demande
+        seul gerant peut faire "remplir" sur demande avec message : texte :
+            demander a ia "Remplis la demande : {message}" comme demande dans d
+            changer demande.produit par d.produit
+            changer demande.quantite par d.quantite
+    route "avis" :
+        connecte peut lire avis
+        connecte peut creer avis
+        seul gerant peut modifier avis
+        quand avis est cree :
+            classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur
+            changer avis.humeur par humeur
+    route "articles" :
+        tout le monde peut lire article
+        seul gerant peut modifier article
+
+page "aide" :
+    variable photo = rien
+    variable reponse = ""
+    calcul proches = les 5 plus proches de champ "Votre question" parmi article
+    titre "Aide"
+    champ "Votre question"
+    pour chaque art dans proches :
+        texte art.titre
+    texte reponse
+    bouton "Photo"
+    quand l'utilisateur clique sur "Photo" :
+        photo dans photo
+        demander a ia "Que montre cette photo ?" avec l'image photo dans reponse
+```
+
 ## Unicité d'un champ et index composé
 
 ```humalis

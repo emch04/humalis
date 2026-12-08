@@ -729,6 +729,28 @@ struct SourceHumalis: Sendable {
     func demanderIaOuEchouer(_ question: String, ia: String? = nil, recevoir: @MainActor (String) -> Void) async throws {
         var envoi: [String: ValeurHumalis] = ["question": .texte(question)]
         if let ia { envoi["ia"] = .texte(ia) }
+        try await fluxIa(envoi) { lue in recevoir(lue["t"].enTexte) }
+    }
+
+    /**
+     * Les outils IA (« comme demande », « avec l'image photo », « classer … parmi […] ») : une fiche ou une étiquette,
+     * vérifiée par le serveur, arrive d'un coup ({ v }) ; un texte arrive au fil de l'eau, rassemblé.
+     */
+    func demanderIaAvecOuEchouer(_ envoi: [String: ValeurHumalis], recevoir: @MainActor (ValeurHumalis) -> Void) async throws {
+        var texte = ""
+        try await fluxIa(envoi) { lue in
+            if case .fiche(let champs) = lue, let v = champs["v"] { recevoir(v); return }
+            texte += lue["t"].enTexte
+            recevoir(.texte(texte))
+        }
+    }
+
+    func demanderIaAvec(_ envoi: [String: ValeurHumalis], recevoir: @MainActor (ValeurHumalis) -> Void) async {
+        do { try await demanderIaAvecOuEchouer(envoi, recevoir: recevoir) } catch { dire(error) }
+    }
+
+    /** La question d'une page : le flux de la route /auth/ia, message par message ; une erreur arrête tout. */
+    private func fluxIa(_ envoi: [String: ValeurHumalis], message: @MainActor (ValeurHumalis) -> Void) async throws {
         var demande = try requete("/auth/ia", methode: "POST", id: nil, envoi: envoi, source: nil, filtres: [])
         demande.timeoutInterval = 300
         demande.setValue("text/event-stream", forHTTPHeaderField: "Accept")
@@ -747,7 +769,7 @@ struct SourceHumalis: Sendable {
                 guard let donnees = String(ligne.dropFirst(6)).data(using: .utf8), let lue = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { continue }
                 let erreur = lue["erreur"].enTexte
                 if !erreur.isEmpty { throw ErreurHumalis.refus(erreur) }
-                recevoir(lue["t"].enTexte)
+                await message(lue)
             }
         } catch let erreur as ErreurHumalis {
             throw erreur
@@ -758,6 +780,39 @@ struct SourceHumalis: Sendable {
 
     func demanderIa(_ question: String, ia: String? = nil, recevoir: @MainActor (String) -> Void) async {
         do { try await demanderIaOuEchouer(question, ia: ia, recevoir: recevoir) } catch { dire(error) }
+    }
+
+    /**
+     * Une image jointe (« avec l'image photo ») : une photo prise ou un fichier choisi, une adresse data:, ou une image
+     * de l'application ; 5 Mo au plus, JPEG, PNG, WebP ou GIF. Le serveur revérifie ses octets.
+     */
+    func imageIa(_ valeur: Any?) throws -> ValeurHumalis {
+        let types = ["image/jpeg", "image/png", "image/webp", "image/gif"]
+        var donnees: Data?
+        var type = ""
+        if let fichier = valeur as? FichierChoisi {
+            donnees = try? Data(contentsOf: fichier.url)
+            type = fichier.mime
+        } else if let texte = (valeur as? String) ?? (valeur as? ValeurHumalis)?.enTexte {
+            if texte.hasPrefix("data:"), let virgule = texte.firstIndex(of: ","), texte[..<virgule].hasSuffix(";base64") {
+                type = String(texte[texte.index(texte.startIndex, offsetBy: 5)..<virgule].dropLast(7))
+                donnees = Data(base64Encoded: String(texte[texte.index(after: virgule)...]))
+            } else if let url = Bundle.main.url(forResource: texte, withExtension: nil) {
+                donnees = try? Data(contentsOf: url)
+                type = texte.lowercased().hasSuffix(".png") ? "image/png" : texte.lowercased().hasSuffix(".webp") ? "image/webp" : texte.lowercased().hasSuffix(".gif") ? "image/gif" : "image/jpeg"
+            }
+        }
+        guard let octets = donnees, !octets.isEmpty else { throw ErreurHumalis.refus("Aucune image à joindre.") }
+        guard types.contains(type) else { throw ErreurHumalis.refus("L'image doit être une image JPEG, PNG, WebP ou GIF.") }
+        guard octets.count <= 5 * 1024 * 1024 else { throw ErreurHumalis.refus("L'image dépasse 5 Mo.") }
+        return .fiche(["type": .texte(type), "donnees": .texte(octets.base64EncodedString())])
+    }
+
+    /** « calcul proches = les 5 plus proches de … parmi article » : les fiches les plus proches, lues sur le serveur. */
+    func proches<T: Decodable>(_ adresse: String, texte: String, nombre: Int, comme type: T.Type) async -> T? {
+        let cherche = texte.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cherche.isEmpty { return Serveur.decoder(.liste([]), T.self) }
+        return await lire(adresse + "/proches", comme: type, filtres: [("texte", cherche), ("nombre", String(nombre))])
     }
 
     /** « en direct » : attend les annonces du serveur et appelle « changement » à chacune. */
