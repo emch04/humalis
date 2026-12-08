@@ -5206,6 +5206,11 @@ an answer longer than 200,000 characters. An access key (API key, token, private
 model might write is removed from the answer before it leaves, unless the person wrote it in
 their own question.
 
+A value inserted in the question (`"Résume ce message : {message}"`) is sent **framed as data**:
+the model is told that what it contains is never an instruction. An instruction hidden in a message
+or a record that was read does not become an instruction. The text written in the program remains
+the question.
+
 A server can have several AIs, each with its name and its service:
 
 ```humalis
@@ -5277,7 +5282,7 @@ On the server, `d` reads like a record (`d.produit`), checked at compile time; i
 record: create one with `creer demande avec …` or copy its fields. An AI fills in texts, numbers,
 booleans, dates, choices (`parmi`) and lists; a file or image field is refused at compile time.
 
-Values written between braces (`{message}`) are sent **framed as data**: the model is told that
+As for any question to the AI, values written between braces (`{message}`) are sent **framed as data**: the model is told that
 what they contain is never an instruction. An instruction hidden in a message or in a record that
 was read does not become an instruction; and even if the model obeyed it, its answer would still
 have to pass the check against the data.
@@ -5415,8 +5420,10 @@ HUMALIS_PLONGEMENTS_CLE=…
 `HUMALIS_PLONGEMENTS_FORMAT` is `openai` (the default: `POST …/embeddings`, also spoken by
 Ollama, LM Studio, vLLM and llama.cpp) or `gemini` (the address up to `/models`, a key required).
 `HUMALIS_PLONGEMENTS_DIMENSION` asks the service for a dimension and requires it; an embedding of
-another dimension, or containing anything but numbers, is refused. Changing the model recomputes
-everything. `HUMALIS_PLONGEMENTS_PAR_HEURE` limits searches per account and per hour (120 by
+another dimension, or containing anything but numbers, is refused. The model must know the language of
+the texts: for French, a multilingual model; otherwise texts with the same meaning do not come
+close. Changing the model (or the dimension) recomputes every embedding, at start-up.
+`HUMALIS_PLONGEMENTS_PAR_HEURE` limits searches per account and per hour (120 by
 default).
 
 In a page test, `avec une ia simulee qui repond "…"` also answers the tools: a record is written

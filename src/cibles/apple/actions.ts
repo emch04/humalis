@@ -420,7 +420,9 @@ export class EcrivainActions {
         const reponse = this.variable(a.variable);
         if (!reponse) return this.hote.refuser(this.hote.ligne, `« dans ${a.variable} » : cette variable est inconnue ici`);
         // Les outils IA (IA1) : la forme d'une fiche, une image ; les valeurs insérées partent à part ({ d }).
-        if (a.comme !== undefined || a.image) {
+        // Une question avec une valeur insérée part aussi en morceaux : la valeur est lue comme une donnée (encadrer partout).
+        const avecValeurs = a.question.type === 'texte' && !a.question.versions && a.question.parties.some((p) => 'variable' in p);
+        if (a.comme !== undefined || a.image || avecValeurs) {
           const q = a.question;
           const question = q.type === 'texte' && !q.versions && q.parties.some((p) => 'variable' in p)
             ? `.liste([${q.parties.map((p) => ('variable' in p ? `.fiche(["d": .texte(${this.v.texte({ type: 'texte', parties: [p] })})])` : `.fiche(["t": .texte(${chaineSwift(p.texte)})])`)).join(', ')}])`

@@ -5202,6 +5202,11 @@ tombe en panne plusieurs fois de suite, abandonne un service qui ne commence pas
 jeton, clé privée) qu'écrirait le modèle est retirée de la réponse avant de partir, sauf si la
 personne l'a écrite elle-même dans sa question.
 
+Une valeur insérée dans la question (`"Résume ce message : {message}"`) part **encadrée comme
+une donnée** : le modèle reçoit une consigne qui dit que ce qu'elle contient n'est jamais une
+instruction. Une consigne cachée dans un message ou une fiche lue ne devient pas une consigne. Le
+texte écrit dans le programme, lui, reste la question.
+
 Un serveur peut avoir plusieurs IA, chacune avec son nom et son service :
 
 ```humalis
@@ -5275,7 +5280,7 @@ pas une fiche rangée : on la crée avec `creer demande avec …` ou on recopie 
 remplit des textes, des nombres, des booléens, des dates, des choix (`parmi`) et des listes ; un
 champ fichier ou image est refusé à la compilation.
 
-Les valeurs écrites entre accolades (`{message}`) partent **encadrées comme des données** : le
+Comme pour toute question à l'IA, les valeurs écrites entre accolades (`{message}`) partent **encadrées comme des données** : le
 modèle reçoit une consigne qui dit que ce qu'elles contiennent n'est jamais une instruction. Une
 consigne cachée dans un message ou dans une fiche lue ne devient pas une consigne ; et même si le
 modèle lui obéissait, sa réponse devrait encore passer la vérification de la donnée.
@@ -5414,7 +5419,9 @@ HUMALIS_PLONGEMENTS_CLE=…
 Ollama, LM Studio, vLLM et llama.cpp) ou `gemini` (l'adresse jusqu'à `/models`, une clé
 obligatoire). `HUMALIS_PLONGEMENTS_DIMENSION` demande au service une dimension et l'exige ; un
 plongement d'une autre dimension, ou qui contient autre chose que des nombres, est refusé.
-Changer de modèle recalcule tout. `HUMALIS_PLONGEMENTS_PAR_HEURE` limite les recherches par compte
+Le modèle doit connaître la langue des textes : pour du français, un modèle multilingue ; sinon,
+des textes de même sens ne se rapprochent pas. Changer de modèle (ou de dimension) recalcule tous
+les plongements, au démarrage. `HUMALIS_PLONGEMENTS_PAR_HEURE` limite les recherches par compte
 et par heure (120 par défaut).
 
 Dans un essai de page, `avec une ia simulee qui repond "…"` répond aussi aux outils : une fiche

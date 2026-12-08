@@ -7,7 +7,10 @@
  *
  * Rien par défaut : HUMALIS_ESSAI_IA_ADRESSE (jusqu'à /v1) et HUMALIS_ESSAI_IA_MODELE sont obligatoires ;
  * HUMALIS_ESSAI_IA_FORMATS (défaut « openai,responses ») ; HUMALIS_ESSAI_IA_MODELE_IMAGE (un modèle qui voit, facultatif) ;
- * HUMALIS_ESSAI_PLONGEMENTS_MODELE (facultatif : sans lui, la recherche par le sens n'est pas essayée) ;
+ * HUMALIS_ESSAI_PLONGEMENTS_MODELE (facultatif : sans lui, la recherche par le sens n'est pas essayée ; elle tourne seule,
+ * une fois, hors des formats : HUMALIS_ESSAI_IA_FORMATS vide ne joue qu'elle) ; HUMALIS_ESSAI_PLONGEMENTS_ADRESSE (défaut :
+ * HUMALIS_ESSAI_IA_ADRESSE) ; sans format ni modèle de plongements, l'essai échoue : il ne dit jamais « Tout est passé »
+ * sans avoir rien vérifié ;
  * HUMALIS_ESSAI_IA_TRAVAIL : le dossier de travail.
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -27,6 +30,11 @@ if (!adresse || !modele) {
 const formats = (process.env.HUMALIS_ESSAI_IA_FORMATS ?? 'openai,responses').split(',').map((f) => f.trim()).filter(Boolean);
 const modeleImage = process.env.HUMALIS_ESSAI_IA_MODELE_IMAGE;
 const modelePlongements = process.env.HUMALIS_ESSAI_PLONGEMENTS_MODELE;
+const adressePlongements = process.env.HUMALIS_ESSAI_PLONGEMENTS_ADRESSE || adresse;
+if (formats.length === 0 && !modelePlongements) {
+  console.error('Il n’y a aucune vérification à faire : donnez au moins un format (HUMALIS_ESSAI_IA_FORMATS) ou un modèle de plongements (HUMALIS_ESSAI_PLONGEMENTS_MODELE).');
+  process.exit(1);
+}
 const racine = resolve(import.meta.dirname, '..');
 const travail = process.env.HUMALIS_ESSAI_IA_TRAVAIL ?? join(tmpdir(), 'humalis-essai-ia-outils');
 const PORT = 4982;
@@ -115,30 +123,39 @@ async function demander(base, jeton, corps) {
 }
 
 let echecs = 0;
+let verifications = 0;
 const verifier = (nom, ok, detail) => {
+  verifications++;
   console.log(`${ok ? '✓' : '✗'} ${nom} : ${detail}`);
   if (!ok) echecs++;
 };
 
-for (const format of formats) {
+/** Lance le serveur produit sur une base neuve avec ces réglages, connecte l'admin, joue `faire`, puis l'arrête. */
+async function avecServeur(nom, reglages, faire) {
   const base = `http://127.0.0.1:${PORT}`;
-  const fichierBase = join(travail, `base-${format}.sqlite`);
+  const fichierBase = join(travail, `base-${nom}.sqlite`);
   rmSync(fichierBase, { force: true });
   const serveur = spawn('node', ['dist/src/demarrer.js'], {
     cwd: dossier,
     stdio: ['ignore', 'ignore', 'inherit'],
-    env: {
-      ...process.env, PORT: String(PORT), JWT_SECRET: randomBytes(32).toString('hex'), HUMALIS_ADMIN_EMAIL: ADMIN, HUMALIS_ADMIN_MOT_DE_PASSE: MOT_DE_PASSE, HUMALIS_BASE: fichierBase,
-      HUMALIS_IA_ADRESSE: adresse, HUMALIS_IA_MODELE: modele, HUMALIS_IA_FORMAT: format, HUMALIS_IA_CLE: '',
-      HUMALIS_IA_VISION_ADRESSE: adresse, HUMALIS_IA_VISION_MODELE: modeleImage ?? modele, HUMALIS_IA_VISION_FORMAT: format,
-      ...(modelePlongements ? { HUMALIS_PLONGEMENTS_ADRESSE: adresse, HUMALIS_PLONGEMENTS_MODELE: modelePlongements } : {}),
-    },
+    env: { ...process.env, PORT: String(PORT), JWT_SECRET: randomBytes(32).toString('hex'), HUMALIS_ADMIN_EMAIL: ADMIN, HUMALIS_ADMIN_MOT_DE_PASSE: MOT_DE_PASSE, HUMALIS_BASE: fichierBase, ...reglages },
   });
   try {
     for (let i = 0; i < 60 && !(await fetch(base + '/sante').then((r) => r.ok, () => false)); i++) await attendre(500);
     const jeton = (await (await fetch(base + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: ADMIN, password: MOT_DE_PASSE }) })).json()).data.token;
-    console.log(`\n— format ${format}`);
+    console.log(`\n— ${nom}`);
+    await faire(base, jeton);
+  } finally {
+    serveur.kill();
+    await attendre(500);
+  }
+}
 
+for (const format of formats) {
+  await avecServeur(`format ${format}`, {
+    HUMALIS_IA_ADRESSE: adresse, HUMALIS_IA_MODELE: modele, HUMALIS_IA_FORMAT: format, HUMALIS_IA_CLE: '',
+    HUMALIS_IA_VISION_ADRESSE: adresse, HUMALIS_IA_VISION_MODELE: modeleImage ?? modele, HUMALIS_IA_VISION_FORMAT: format,
+  }, async (base, jeton) => {
     const p4 = await demander(base, jeton, { question: [{ t: 'Lis ce message et remplis la demande (le produit, la quantité, et si c’est urgent) : ' }, { d: 'Bonjour, il me faudrait trois vélos rouges, c’est urgent, merci !' }], comme: 'demande' });
     const v = p4.v;
     verifier(`P4 ${format}`, p4.statut === 200 && !p4.erreur && v && typeof v.produit === 'string' && v.quantite === 3 && v.urgent === true, `${p4.ms} ms, ${JSON.stringify(p4.v ?? p4.erreur)}`);
@@ -150,22 +167,27 @@ for (const format of formats) {
       const p5 = await demander(base, jeton, { ia: 'vision', question: 'Quelle est la couleur du carré au centre de cette image ? Réponds en un mot.', image: { type: 'image/png', donnees: carreRouge().toString('base64') } });
       verifier(`P5 ${format} (${modeleImage})`, p5.statut === 200 && !p5.erreur && /rouge|red/i.test(p5.texte ?? ''), `${p5.ms} ms, ${JSON.stringify(p5.texte ?? p5.erreur)}`);
     }
-
-    if (modelePlongements) {
-      const articles = [['Retours', 'Pour renvoyer un colis abîmé à la livraison, demandez un bon de retour.'], ['Tartes', 'La tarte aux pommes se cuit quarante minutes à 180 degrés.'], ['Garantie', 'Un appareil en panne pendant deux ans est réparé ou remplacé gratuitement.']];
-      for (const [titre, contenu] of articles) await fetch(base + '/api/articles', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + jeton }, body: JSON.stringify({ titre, contenu }) });
-      let titres = [];
-      const debut = Date.now();
-      for (let i = 0; i < 120 && titres.length < 3; i++) {
-        titres = await (await fetch(base + '/api/articles/proches?texte=' + encodeURIComponent('mon paquet est arrivé endommagé') + '&nombre=3')).json().then((l) => (Array.isArray(l) ? l.map((a) => a.titre) : []), () => []);
-        if (titres.length < 3) await attendre(500);
-      }
-      verifier(`P7 ${format} (${modelePlongements})`, titres[0] === 'Retours', `${Date.now() - debut} ms, ${JSON.stringify(titres)}`);
-    }
-  } finally {
-    serveur.kill();
-    await attendre(500);
-  }
+  });
 }
-console.log(echecs ? `\n${echecs} échec(s).` : '\nTout est passé.');
+
+// La recherche par le sens ne dépend d'aucun format d'IA : elle tourne seule, une fois, avec le service de plongements.
+if (modelePlongements) {
+  await avecServeur(`plongements (${modelePlongements})`, { HUMALIS_PLONGEMENTS_ADRESSE: adressePlongements, HUMALIS_PLONGEMENTS_MODELE: modelePlongements }, async (base, jeton) => {
+    const articles = [['Retours', 'Pour renvoyer un colis abîmé à la livraison, demandez un bon de retour.'], ['Tartes', 'La tarte aux pommes se cuit quarante minutes à 180 degrés.'], ['Garantie', 'Un appareil en panne pendant deux ans est réparé ou remplacé gratuitement.']];
+    for (const [titre, contenu] of articles) await fetch(base + '/api/articles', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + jeton }, body: JSON.stringify({ titre, contenu }) });
+    let titres = [];
+    const debut = Date.now();
+    for (let i = 0; i < 120 && titres.length < 3; i++) {
+      titres = await (await fetch(base + '/api/articles/proches?texte=' + encodeURIComponent('mon paquet est arrivé endommagé') + '&nombre=3')).json().then((l) => (Array.isArray(l) ? l.map((a) => a.titre) : []), () => []);
+      if (titres.length < 3) await attendre(500);
+    }
+    verifier(`P7 (${modelePlongements})`, titres[0] === 'Retours', `${Date.now() - debut} ms, ${JSON.stringify(titres)}`);
+  });
+}
+
+if (verifications === 0) {
+  console.error('\nAucune vérification n’a tourné : rien n’est prouvé.');
+  process.exit(1);
+}
+console.log(echecs ? `\n${echecs} échec(s) sur ${verifications}.` : `\nTout est passé (${verifications} vérifications).`);
 process.exit(echecs ? 1 : 0);

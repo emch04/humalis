@@ -648,12 +648,15 @@ export class GenerateurMoteur extends GenerateurPage {
         if (action.sinon.length > 0) e.bloc('', () => this.ecrireActions(e, action.sinon, locales, modif), '}');
         return true;
       case 'demandeIa': {
-        if (action.comme === undefined && !action.image) {
+        // Une question avec une valeur insérée ({message}) part en morceaux, même sans outil : la valeur est lue comme une
+        // donnée par le serveur (encadrer partout, décision du 8 déc.).
+        const avecValeurs = action.question.type === 'texte' && !action.question.versions && action.question.parties.some((p) => 'variable' in p);
+        if (action.comme === undefined && !action.image && !avecValeurs) {
           e.ligne(`if (!(await utilisateur.demanderIa(${lit(action.question)}, (texte) => { ${this.lu(action.variable)} = texte; }, ${this.dansEssai}${action.ia !== undefined ? `, ${JSON.stringify(action.ia)}` : ''}))) return;`);
           return true;
         }
         // Les outils IA (IA1) : les valeurs insérées partent à part ({ d }), lues comme des données par le serveur.
-        const morceaux = action.question.type === 'texte' && !action.question.versions && action.question.parties.some((p) => 'variable' in p)
+        const morceaux = avecValeurs && action.question.type === 'texte'
           ? `[${action.question.parties.map((p) => ('variable' in p ? `{ d: ${lit({ type: 'texte', parties: [p] })} }` : `{ t: ${JSON.stringify(p.texte)} }`)).join(', ')}]`
           : lit(action.question);
         e.bloc('{', () => {

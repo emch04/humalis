@@ -91,6 +91,9 @@ describe('le serveur de référence compile, avec les quatre outils', () => {
     const fichiers = new Map(serveurProduit(SERVEUR));
     expect(fichiers.get('src/humalis/sens.ts')).toContain('HUMALIS_PLONGEMENTS_ADRESSE');
     const env = fichiers.get('.env.exemple')!;
+    // Sans nommer de fournisseur : le modèle doit connaître la langue des textes ; en changer recalcule tout.
+    expect(env).toContain('connaître la langue des textes (multilingue pour du français)');
+    expect(env).toContain('Changer de modèle (ou de dimension) recalcule tous les plongements');
     for (const v of ['HUMALIS_PLONGEMENTS_ADRESSE', 'HUMALIS_PLONGEMENTS_MODELE', 'HUMALIS_PLONGEMENTS_CLE', 'HUMALIS_PLONGEMENTS_FORMAT', 'HUMALIS_PLONGEMENTS_DIMENSION', 'HUMALIS_PLONGEMENTS_PAR_HEURE']) expect(env, v).toMatch(new RegExp(`^${v}=$`, 'm'));
   });
 
@@ -226,6 +229,28 @@ describe('P7 : chercher par le sens', () => {
     expect(erreurs(sansRoute + '\n' + page('changer reponse par "x"', ['calcul proches = les 5 plus proches de reponse parmi article'])).join('\n')).toContain(
       '« les 5 plus proches … parmi article » : aucune route du serveur "boutique" ne lit « article » ; écrivez-en une (route "articles" : … peut lire article).',
     );
+  });
+});
+
+describe('encadrer partout : « demander a ia "…{x}…" » simple envoie aussi ses valeurs à part', () => {
+  const SIMPLE = SERVEUR + '\n' + page('demander a ia "Résume ce message : {reponse}" dans reponse');
+
+  it('le moteur envoie la question en morceaux ({ t } écrit, { d } inséré) ; la réponse arrive au fil de l’eau', () => {
+    const code = [...genererProjetMoteur(application(SIMPLE), { nom: 'e', source: 'e.humalis' }).values()].join('\n');
+    expect(code).toContain('utilisateur.demanderIaAvec({ question: [{ t: "Résume ce message : " }, { d: String(`${reponse.v}`) }] }');
+  });
+
+  it('une question sans valeur insérée part comme avant, en texte', () => {
+    const code = [...genererProjetMoteur(application(SERVEUR + '\n' + page('demander a ia "Bonjour" dans reponse')), { nom: 'e', source: 'e.humalis' }).values()].join('\n');
+    expect(code).toMatch(/utilisateur\.demanderIa\(String\('Bonjour'\)/);
+  });
+
+  it('Apple et Android envoient aussi les morceaux', () => {
+    const a = application(SIMPLE);
+    const swift = [...genererProjetApple(a, { nom: 'essai', source: 'essai.humalis' }).fichiers.values()].join('\n');
+    expect(swift).toContain('Serveur.commun.demanderIaAvec(["question": .liste([.fiche(["t": .texte("Résume ce message : ")]), .fiche(["d": .texte(');
+    const kotlin = [...genererProjetAndroid(a, { nom: 'essai', source: 'essai.humalis' }).fichiers.values()].join('\n');
+    expect(kotlin).toContain('Serveur.demanderIaAvec(fiche("question" to listOf(fiche("t" to "Résume ce message : "), fiche("d" to ');
   });
 });
 
