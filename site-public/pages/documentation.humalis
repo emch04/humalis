@@ -6169,6 +6169,121 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
         texte "`ia "rapide"` is set like `ia`, with its name: `HUMALIS_IA_RAPIDE_ADRESSE`, `HUMALIS_IA_RAPIDE_MODELE`, `HUMALIS_IA_RAPIDE_CLE`, `HUMALIS_IA_RAPIDE_FORMAT`, and its second service with `_2`. Without a name, the question goes to `ia`. The compiler refuses a name the server does not have. The right `connecte peut demander a ia` applies to every AI of the server. `HUMALIS_IA_RAPIDE_JETONS` and `HUMALIS_IA_RAPIDE_PAR_HEURE` give `ia "rapide"` its own length and its own cap, counted apart; without them, `HUMALIS_IA_JETONS` and `HUMALIS_IA_PAR_HEURE` apply, and that cap is shared by the AIs that have none of their own. A named AI without settings refuses its questions and says which lines to write."
         texte "In a page test, `avec une ia simulee qui repond "…"` replaces every AI with this text, with no service and no network: `humalis tester` checks it in Chromium. Several lines give successive answers; the last one repeats."
         texte "`demander a ia` works on the web, the desktop, Apple and Android. Windows and the static site do not have it yet: the compiler says so, with the line."
+        texte "#### AI tools: a record, an image, classifying, searching by meaning"
+        texte "{accent "An answer stored in a record."} `comme demande` asks the AI to fill in a record of the `demande` data (or of a `type` written at the top of the file): each field, with its type and its limits, becomes a constraint sent to the service. The server then checks the answer against the data: an extra field, a missing field, a number out of bounds or text around the record, and the answer is refused with a clear message. Nothing is ever half stored."
+        code humalis :
+            serveur "atelier" :
+                roles gerant
+                ia
+                donnee demande :
+                    produit : texte
+                    quantite : nombre entier entre 1 et 100
+                    urgent : booleen
+                route "demandes" :
+                    connecte peut lire demande
+                    seul gerant peut modifier demande
+                    seul gerant peut faire "remplir" sur demande avec message : texte :
+                        demander a ia "Lis ce message et remplis la demande : {message}" comme demande dans d
+                        changer demande.produit par d.produit
+                        changer demande.quantite par d.quantite
+                        changer demande.urgent par d.urgent
+
+            page "accueil" :
+                titre "Accueil"
+        texte "On the server, `d` reads like a record (`d.produit`), checked at compile time; it is not a stored record: create one with `creer demande avec …` or copy its fields. An AI fills in texts, numbers, booleans, dates, choices (`parmi`) and lists; a file or image field is refused at compile time."
+        texte "Values written between braces (`{message}`) are sent {accent "framed as data"}: the model is told that what they contain is never an instruction. An instruction hidden in a message or in a record that was read does not become an instruction; and even if the model obeyed it, its answer would still have to pass the check against the data."
+        texte "From a page, the same sentence works with the `… peut demander a ia` right:"
+        code humalis :
+            serveur "atelier" :
+                ia
+                connecte peut demander a ia
+                donnee demande :
+                    produit : texte
+                    quantite : nombre
+                route "demandes" :
+                    connecte peut lire demande
+                    seul admin peut modifier demande
+
+            page "aide" :
+                variable message = ""
+                variable d = rien
+                titre "Aide"
+                champ "Votre message"
+                texte "Produit : {d.produit}"
+                bouton "Remplir"
+                quand l'utilisateur clique sur "Remplir" :
+                    demander a ia "Remplis la demande : {champ "Votre message"}" comme demande dans d
+        texte "{accent "An image."} `avec l'image photo` attaches an image to the question: a photo taken (`photo dans photo`), a chosen file or an image of the site. It is 5 MB at most and must be a JPEG, PNG, WebP or GIF image; the server recognises it by its first bytes, so another file renamed is refused. It combines with `comme`."
+        code humalis :
+            serveur "atelier" :
+                ia
+                connecte peut demander a ia
+                donnee piece :
+                    nom : texte
+                    etat : texte parmi "neuve", "usee", "cassee"
+                route "pieces" :
+                    connecte peut lire piece
+                    seul admin peut modifier piece
+
+            page "photo" :
+                variable photo = rien
+                variable reponse = ""
+                variable p = rien
+                titre "Photo"
+                texte reponse
+                bouton "Prendre"
+                quand l'utilisateur clique sur "Prendre" :
+                    photo dans photo
+                bouton "Décrire"
+                quand l'utilisateur clique sur "Décrire" :
+                    demander a ia "Que montre cette photo ?" avec l'image photo dans reponse
+                bouton "Ranger"
+                quand l'utilisateur clique sur "Ranger" :
+                    demander a ia "Quelle pièce, et dans quel état ?" avec l'image photo comme piece dans p
+        texte "The AI must be able to read images: configure an AI that can."
+        texte "{accent "Classifying."} `classer … parmi [ … ] dans …` puts a text into one of the labels: the answer is always one of them, otherwise it is refused. From 2 to 50 labels, written between quotes. The classified text is sent framed as data. A page only sends the number of its list: the server keeps the labels."
+        code humalis :
+            serveur "boutique" :
+                ia
+                donnee avis :
+                    texte : texte
+                    humeur : texte au depart "inconnue"
+                route "avis" :
+                    connecte peut lire avis
+                    connecte peut creer avis
+                    seul admin peut modifier avis
+                    quand avis est cree :
+                        classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur
+                        changer avis.humeur par humeur
+
+            page "accueil" :
+                titre "Accueil"
+        texte "These sentences work in an action, a task, `quand … est cree` and from the pages of the web, the desktop, Apple and Android. A failure (service down, refused answer) cancels the server action, like a `refuser`. A server that uses the AI itself does not need `… peut demander a ia`: without that right, no page can query it."
+        texte "{accent "Searching by meaning."} A `texte cherchable par le sens` field keeps, for each record, an embedding: a list of numbers that says its meaning. `les 5 plus proches de "…" parmi article` returns the records whose meaning is closest to the text, closest first, even with no word in common (\"colis abîmé\" finds \"paquet endommagé\")."
+        code humalis :
+            serveur "aide" :
+                donnee article :
+                    titre : texte
+                    contenu : texte cherchable par le sens
+                route "articles" :
+                    tout le monde peut lire article
+                    seul admin peut modifier article
+
+            page "recherche" :
+                calcul proches = les 5 plus proches de champ "Votre question" parmi article
+                titre "Recherche"
+                champ "Votre question"
+                pour chaque art dans proches :
+                    texte art.titre
+        texte "In a page, the search runs again by itself when the text changes (300 ms after the last letter), through the route that reads the data and with its right: the person only sees the records they can read. On the server, `calcul proches = les 3 plus proches de "…" parmi article` is written in an action or a task, then `pour chaque art dans proches :`."
+        texte "The embedding is computed after the record is written, never during: a write never depends on the service. A record written during an outage is caught up at start-up and every 10 minutes; an unchanged text is not computed again. The database stores the embeddings: PostgreSQL with the `vector` extension (pgvector, with an index), otherwise without an index; SQLite without an index; memory during development. MySQL, MariaDB and document databases do not support it yet: the server says so at start-up. A field `en secret` cannot be searchable: its embedding would reveal its content."
+        texte "The embedding service is set in the `.env`, apart from the AIs, with nothing by default:"
+        code :
+            HUMALIS_PLONGEMENTS_ADRESSE=https://…/v1
+            HUMALIS_PLONGEMENTS_MODELE=…
+            HUMALIS_PLONGEMENTS_CLE=…
+        texte "`HUMALIS_PLONGEMENTS_FORMAT` is `openai` (the default: `POST …/embeddings`, also spoken by Ollama, LM Studio, vLLM and llama.cpp) or `gemini` (the address up to `/models`, a key required). `HUMALIS_PLONGEMENTS_DIMENSION` asks the service for a dimension and requires it; an embedding of another dimension, or containing anything but numbers, is refused. Changing the model recomputes everything. `HUMALIS_PLONGEMENTS_PAR_HEURE` limits searches per account and per hour (120 by default)."
+        texte "In a page test, `avec une ia simulee qui repond "…"` also answers the tools: a record is written in JSON (`"{\"produit\": \"vélo\"}"`), a label as is."
         texte "#### Taking a payment"
         code humalis :
             serveur "commerce" :
@@ -6899,6 +7014,121 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
         texte "`ia "rapide"` se règle comme `ia`, avec son nom : `HUMALIS_IA_RAPIDE_ADRESSE`, `HUMALIS_IA_RAPIDE_MODELE`, `HUMALIS_IA_RAPIDE_CLE`, `HUMALIS_IA_RAPIDE_FORMAT`, et son second service en `_2`. Sans nom, la question va à `ia`. Le compilateur refuse un nom que le serveur n'a pas. Le droit `connecte peut demander a ia` vaut pour toutes les IA du serveur. `HUMALIS_IA_RAPIDE_JETONS` et `HUMALIS_IA_RAPIDE_PAR_HEURE` donnent à `ia "rapide"` sa propre longueur et son propre plafond, compté à part ; sans eux, `HUMALIS_IA_JETONS` et `HUMALIS_IA_PAR_HEURE` s'appliquent, et ce plafond est commun aux IA qui n'ont pas le leur. Une IA nommée sans réglage refuse ses questions en disant quelles lignes écrire."
         texte "Dans un essai de page, `avec une ia simulee qui repond "…"` remplace chaque IA par ce texte, sans service ni réseau : `humalis tester` le vérifie dans Chromium. Plusieurs lignes donnent des réponses successives ; la dernière se répète."
         texte "`demander a ia` marche sur le web, le bureau, Apple et Android. Windows et le site statique ne l'ont pas encore : le compilateur le dit, avec la ligne."
+        texte "#### Les outils IA : une fiche, une image, classer, chercher par le sens"
+        texte "{accent "Une réponse rangée dans une fiche."} `comme demande` demande à l'IA de remplir une fiche de la donnée `demande` (ou d'un `type` écrit en haut du fichier) : chaque champ, avec son type et ses limites, devient une contrainte que le service reçoit. Le serveur vérifie ensuite la réponse contre la donnée : un champ en trop, un champ qui manque, un nombre hors de ses bornes ou un texte autour de la fiche, et la réponse est refusée avec un message clair. Rien n'est rangé à moitié."
+        code humalis :
+            serveur "atelier" :
+                roles gerant
+                ia
+                donnee demande :
+                    produit : texte
+                    quantite : nombre entier entre 1 et 100
+                    urgent : booleen
+                route "demandes" :
+                    connecte peut lire demande
+                    seul gerant peut modifier demande
+                    seul gerant peut faire "remplir" sur demande avec message : texte :
+                        demander a ia "Lis ce message et remplis la demande : {message}" comme demande dans d
+                        changer demande.produit par d.produit
+                        changer demande.quantite par d.quantite
+                        changer demande.urgent par d.urgent
+
+            page "accueil" :
+                titre "Accueil"
+        texte "Sur le serveur, `d` se lit comme une fiche (`d.produit`), vérifiée à la compilation ; ce n'est pas une fiche rangée : on la crée avec `creer demande avec …` ou on recopie ses champs. Une IA remplit des textes, des nombres, des booléens, des dates, des choix (`parmi`) et des listes ; un champ fichier ou image est refusé à la compilation."
+        texte "Les valeurs écrites entre accolades (`{message}`) partent {accent "encadrées comme des données"} : le modèle reçoit une consigne qui dit que ce qu'elles contiennent n'est jamais une instruction. Une consigne cachée dans un message ou dans une fiche lue ne devient pas une consigne ; et même si le modèle lui obéissait, sa réponse devrait encore passer la vérification de la donnée."
+        texte "Depuis une page, la même phrase marche avec le droit `… peut demander a ia` :"
+        code humalis :
+            serveur "atelier" :
+                ia
+                connecte peut demander a ia
+                donnee demande :
+                    produit : texte
+                    quantite : nombre
+                route "demandes" :
+                    connecte peut lire demande
+                    seul admin peut modifier demande
+
+            page "aide" :
+                variable message = ""
+                variable d = rien
+                titre "Aide"
+                champ "Votre message"
+                texte "Produit : {d.produit}"
+                bouton "Remplir"
+                quand l'utilisateur clique sur "Remplir" :
+                    demander a ia "Remplis la demande : {champ "Votre message"}" comme demande dans d
+        texte "{accent "Une image."} `avec l'image photo` joint une image à la question : une photo prise (`photo dans photo`), un fichier choisi ou une image du site. Elle fait 5 Mo au plus et doit être une image JPEG, PNG, WebP ou GIF ; le serveur la reconnaît à ses premiers octets, un autre fichier renommé est refusé. Elle se combine avec `comme`."
+        code humalis :
+            serveur "atelier" :
+                ia
+                connecte peut demander a ia
+                donnee piece :
+                    nom : texte
+                    etat : texte parmi "neuve", "usee", "cassee"
+                route "pieces" :
+                    connecte peut lire piece
+                    seul admin peut modifier piece
+
+            page "photo" :
+                variable photo = rien
+                variable reponse = ""
+                variable p = rien
+                titre "Photo"
+                texte reponse
+                bouton "Prendre"
+                quand l'utilisateur clique sur "Prendre" :
+                    photo dans photo
+                bouton "Décrire"
+                quand l'utilisateur clique sur "Décrire" :
+                    demander a ia "Que montre cette photo ?" avec l'image photo dans reponse
+                bouton "Ranger"
+                quand l'utilisateur clique sur "Ranger" :
+                    demander a ia "Quelle pièce, et dans quel état ?" avec l'image photo comme piece dans p
+        texte "L'IA doit savoir lire les images : réglez une IA qui en est capable."
+        texte "{accent "Classer."} `classer … parmi [ … ] dans …` range un texte dans l'une des étiquettes : la réponse est toujours l'une d'elles, sinon elle est refusée. De 2 à 50 étiquettes, écrites entre guillemets. Le texte classé part encadré comme une donnée. Une page envoie seulement le numéro de sa liste : le serveur garde les étiquettes."
+        code humalis :
+            serveur "boutique" :
+                ia
+                donnee avis :
+                    texte : texte
+                    humeur : texte au depart "inconnue"
+                route "avis" :
+                    connecte peut lire avis
+                    connecte peut creer avis
+                    seul admin peut modifier avis
+                    quand avis est cree :
+                        classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur
+                        changer avis.humeur par humeur
+
+            page "accueil" :
+                titre "Accueil"
+        texte "Ces phrases marchent dans une action, une tâche, `quand … est cree` et depuis les pages du web, du bureau, d'Apple et d'Android. Un échec (service en panne, réponse refusée) annule l'action du serveur, comme un `refuser`. Un serveur qui se sert lui-même de l'IA n'a pas besoin de `… peut demander a ia` : sans ce droit, aucune page ne peut l'interroger."
+        texte "{accent "Chercher par le sens."} Un champ `texte cherchable par le sens` garde, pour chaque fiche, un plongement : une suite de nombres qui dit son sens. `les 5 plus proches de "…" parmi article` rend les fiches dont le sens est le plus proche du texte, la plus proche d'abord, même sans mot commun (« colis abîmé » trouve « paquet endommagé »)."
+        code humalis :
+            serveur "aide" :
+                donnee article :
+                    titre : texte
+                    contenu : texte cherchable par le sens
+                route "articles" :
+                    tout le monde peut lire article
+                    seul admin peut modifier article
+
+            page "recherche" :
+                calcul proches = les 5 plus proches de champ "Votre question" parmi article
+                titre "Recherche"
+                champ "Votre question"
+                pour chaque art dans proches :
+                    texte art.titre
+        texte "Dans une page, la recherche se refait toute seule quand le texte change (300 ms après la dernière lettre), par la route qui lit la donnée et avec son droit : la personne ne voit que les fiches qu'elle peut lire. Sur le serveur, `calcul proches = les 3 plus proches de "…" parmi article` s'écrit dans une action ou une tâche, puis `pour chaque art dans proches :`."
+        texte "Le plongement se calcule après l'écriture de la fiche, jamais pendant : une écriture ne dépend jamais du service. Une fiche écrite pendant une panne est rattrapée au démarrage et toutes les 10 minutes ; un texte inchangé n'est pas recalculé. La base range les plongements : PostgreSQL avec l'extension `vector` (pgvector, avec un index), sinon sans index ; SQLite sans index ; la mémoire en développement. MySQL, MariaDB et les bases de documents ne la portent pas encore : le serveur le dit au démarrage. Un champ `en secret` ne peut pas être cherchable : son plongement en dirait le contenu."
+        texte "Le service de plongements se règle dans le `.env`, à part des IA, sans rien par défaut :"
+        code :
+            HUMALIS_PLONGEMENTS_ADRESSE=https://…/v1
+            HUMALIS_PLONGEMENTS_MODELE=…
+            HUMALIS_PLONGEMENTS_CLE=…
+        texte "`HUMALIS_PLONGEMENTS_FORMAT` vaut `openai` (par défaut : `POST …/embeddings`, que parlent aussi Ollama, LM Studio, vLLM et llama.cpp) ou `gemini` (l'adresse jusqu'à `/models`, une clé obligatoire). `HUMALIS_PLONGEMENTS_DIMENSION` demande au service une dimension et l'exige ; un plongement d'une autre dimension, ou qui contient autre chose que des nombres, est refusé. Changer de modèle recalcule tout. `HUMALIS_PLONGEMENTS_PAR_HEURE` limite les recherches par compte et par heure (120 par défaut)."
+        texte "Dans un essai de page, `avec une ia simulee qui repond "…"` répond aussi aux outils : une fiche s'écrit en JSON (`"{\"produit\": \"vélo\"}"`), une étiquette telle quelle."
         texte "#### Encaisser un paiement"
         code humalis :
             serveur "commerce" :
