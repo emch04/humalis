@@ -6,7 +6,7 @@ import { analyserArchive } from './xml-archives.js';
 import { estMot } from './miseEnPage.js';
 import { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
-import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp, estDecomposition, analyserDecomposition, analyserDemandeIa, estClassementIa, analyserClassementIa } from './parser.js';
+import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp, estDecomposition, analyserDecomposition, analyserDemandeIa, analyserDemandeAgent, estClassementIa, analyserClassementIa } from './parser.js';
 import { analyserEnvoiWebsocket } from './reseau.js';
 import { analyserEnvoiEvenementServeur } from './salons.js';
 import { analyserJournal, estJournal } from './journal.js';
@@ -345,8 +345,9 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
   const { ligne } = debut;
   const archive = analyserArchive(flux, analyserExpression);
   if (archive) return archive;
-  // Les outils IA sur le serveur (IA1) : la même écriture que dans les pages.
+  // Les outils IA sur le serveur (IA1) et les agents à heure fixe (IA2, P13).
   if (estLeMot(debut, 'demander') && estLeMot(flux.regarder(1), 'ia')) return analyserDemandeIa(flux);
+  if (estLeMot(debut, 'demander') && estLeMot(flux.regarder(1), 'agent')) return analyserDemandeAgent(flux);
   if (estClassementIa(flux)) return analyserClassementIa(flux);
   if (estLeMot(debut, 'ajouter')) {
     flux.avancer();

@@ -80,17 +80,33 @@ function analyserVerification(flux: FluxTokens, expression: (f: FluxTokens) => E
 const estIaSimulee = (flux: FluxTokens) => est(flux.actuel(), 'avec') && est(flux.regarder(1), 'ia') && est(flux.regarder(2), 'simulee');
 
 /**
- * « avec une ia simulee qui repond "…" » : l'IA répond ce texte pendant l'essai, sans service ni réseau. La forme
- * « qui demande "…" sur … » (un outil demandé par l'IA, pour essayer les agents) viendra avec eux.
+ * « avec une ia simulee qui repond "…" » : l'IA répond ce texte pendant l'essai, sans service ni réseau.
+ * « avec une ia simulee qui demande "rembourser" sur la commande 3 » : l'IA demande un outil (IA2, P17).
  */
 function analyserIaSimulee(flux: FluxTokens): EtapeTest {
   const debut = flux.avancer();
   flux.avancer();
   flux.avancer();
   const forme = 'on écrit : avec une ia simulee qui repond "…"';
+  const formeDemande = 'on écrit : avec une ia simulee qui demande "rembourser" sur la commande 3';
   if (!est(flux.actuel(), 'qui')) throw new ErreurSyntaxique(forme, debut.ligne);
   flux.avancer();
-  if (est(flux.actuel(), 'demande')) throw new ErreurSyntaxique('« avec une ia simulee qui demande … » viendra avec les agents : pour l’instant, l’IA simulée répond seulement (avec une ia simulee qui repond "…").', debut.ligne);
+  if (est(flux.actuel(), 'demande')) {
+    flux.avancer();
+    if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(formeDemande, debut.ligne);
+    const outil = flux.avancer().valeur;
+    if (!est(flux.actuel(), 'sur')) throw new ErreurSyntaxique(formeDemande, debut.ligne);
+    flux.avancer();
+    const tDonnee = flux.actuel();
+    if (tDonnee.type !== 'IDENTIFIANT' && tDonnee.type !== 'MOT_CLE') throw new ErreurSyntaxique(formeDemande, debut.ligne);
+    const donnee = flux.avancer().valeur;
+    let cible: string | undefined;
+    if (flux.actuel().type === 'NOMBRE' || flux.actuel().type === 'CHAINE') {
+      cible = flux.avancer().valeur;
+    }
+    if (!flux.verifier('FIN_LIGNE') && !flux.estFini() && !flux.verifier('DEDENT')) throw new ErreurSyntaxique(formeDemande, debut.ligne);
+    return { type: 'IaSimulee', geste: { genre: 'demande', outil, donnee, ...(cible !== undefined ? { cible } : {}) }, ligne: debut.ligne };
+  }
   if (!est(flux.actuel(), 'repond') || flux.regarder(1).type !== 'CHAINE') throw new ErreurSyntaxique(forme, debut.ligne);
   flux.avancer();
   const texte = flux.avancer().valeur;

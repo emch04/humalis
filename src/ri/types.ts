@@ -354,6 +354,8 @@ type InstructionServeurSeule =
   /** « demander a ia "…" comme demande dans d » sur le serveur (IA1) : la réponse, en texte ou en fiche vérifiée. */
   /** `sortie` : « fiche » (comme une donnée : lue comme une fiche), « libre » (comme un type : `identifiant`), « texte ». */
   | { type: 'demandeIa'; ia?: string; question: ValeurServeurRI; comme?: string; image?: ValeurServeurRI; variable: string; sortie: 'fiche' | 'libre' | 'texte'; identifiant?: number }
+  /** « demander a agent "veilleur" "…" dans resume » dans une tâche planifiée (IA2, P13). */
+  | { type: 'demandeAgent'; agent: string; question: ValeurServeurRI; variable: string }
   /** « classer avis.texte parmi […] dans humeur » sur le serveur (IA1, P6). */
   | { type: 'classerIa'; valeur: ValeurServeurRI; etiquettes: string[]; variable: string }
   /** « calcul proches = les 5 plus proches de "…" parmi article » sur le serveur (IA1, P7). */
@@ -562,6 +564,10 @@ export interface ServeurRI {
   droitIa?: QuiPeut;
   /** « ia », « ia "rapide" » : les IA du serveur, « » pour l'IA sans nom (absent : la seule IA sans nom, si droitIa). */
   ias?: string[];
+  /** « agent "conseiller" avec ia "rapide" : » (IA2, P10, P12, P13). */
+  agents?: AgentServeurRI[];
+  /** « route "aide" : connecte peut parler a agent "conseiller" » (IA2, P10). */
+  routesAgents?: RouteAgentRI[];
   /** « document "facture" de commande : ». */
   documents?: { nom: string; donnee: string; lignes: LigneDocumentRI[] }[];
   /** « compte : » puis ses champs. */
@@ -576,6 +582,31 @@ export interface ServeurRI {
   changeDeRole?: boolean;
   /** « fidelite par telephone de commande : » : la lecture réservée à l'admin de /api/fidelite/… */
   fidelite?: { champ: string; donnee: string; tampons: number; statut: string; objectif: number; recompense: string };
+}
+
+/** Un outil autorisé dans le bloc d'un agent sur le serveur (IA2). */
+export type OutilAgentRI =
+  | { genre: 'lire'; donnee: string }
+  | { genre: 'faire'; action: string; donnee: string; accord?: 'personne' | string }
+  | { genre: 'confier'; agent: string };
+
+/** Un agent déclaré sur le serveur (IA2, P10, P12, P13). */
+export interface AgentServeurRI {
+  nom: string;
+  /** « » pour l'IA sans nom, sinon le nom de l'IA (« rapide »). */
+  ia: string;
+  consignes: string;
+  outils: OutilAgentRI[];
+  maxEtapes?: number;
+  maxEuros?: number;
+  memoire?: true;
+}
+
+/** Une route ouvrant un agent (« route "aide" : connecte peut parler a agent "conseiller" »). */
+export interface RouteAgentRI {
+  adresse: string;
+  agent: string;
+  qui: QuiPeut;
 }
 
 export interface ComposantHumalis extends Ecran {

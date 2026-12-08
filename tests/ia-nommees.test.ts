@@ -151,8 +151,9 @@ describe('P17 : l’IA simulée des essais de page', () => {
     expect(erreurs(serveur(DEUX) + '\n' + page('demander a ia "rapide" "Bonjour" dans reponse') + '\ntest "aide" de page "aide" :\n    avec une ia simulee qui repond "Salut"\n    cliquer sur "Demander"\n    verifier que texte "Salut" est visible\n')).toEqual([]);
   });
 
-  it('« qui demande … » viendra avec les agents : refusé, le message le dit', () => {
-    expect(() => tests('test "t" de page "aide" :\n    avec une ia simulee qui demande "rembourser" sur commande\n')).toThrow('« avec une ia simulee qui demande … » viendra avec les agents : pour l’instant, l’IA simulée répond seulement (avec une ia simulee qui repond "…").');
+  it('« qui demande … » est accepté pour les agents (P17, seconde forme)', () => {
+    const [cas] = tests('test "t" de page "aide" :\n    avec une ia simulee qui demande "rembourser" sur commande\n');
+    expect(cas!.etapes[0]).toEqual({ type: 'IaSimulee', geste: { genre: 'demande', outil: 'rembourser', donnee: 'commande' }, ligne: 2 });
   });
 
   it('une forme mal écrite, ou l’IA simulée dans un essai de fonctions, sont refusées avec un message clair', () => {

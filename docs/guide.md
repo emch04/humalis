@@ -5427,6 +5427,102 @@ et par heure (120 par défaut).
 Dans un essai de page, `avec une ia simulee qui repond "…"` répond aussi aux outils : une fiche
 s'écrit en JSON (`"{\"produit\": \"vélo\"}"`), une étiquette telle quelle.
 
+#### Les agents sur le serveur
+
+Un bloc `agent` dans un `serveur` crée un agent qui répond aux personnes connectées (ou travaille à
+heure fixe) en appelant les lectures et les actions déjà écrites dans le serveur.
+
+```humalis
+serveur "boutique" :
+    roles gerant
+    emails
+    ia
+    ia "rapide"
+    donnee produit :
+        nom : texte
+        prix : nombre
+    donnee commande :
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "produits" :
+        tout le monde peut lire produit
+    route "commandes" :
+        connecte peut lire commande
+        seul gerant peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+        seul gerant peut faire "relancer" sur commande :
+            changer commande.statut par "relancee"
+
+    agent "comptable" :
+        consignes "Tu vérifies les montants des commandes."
+        peut lire commande
+        au plus 5 etapes
+
+    agent "conseiller" avec ia "rapide" :
+        consignes "Tu aides les clients à choisir un produit et à suivre leur commande."
+        peut lire produit
+        peut lire commande
+        peut faire "rembourser" sur commande avec accord
+        peut confier a agent "comptable"
+        au plus 10 etapes
+        au plus 2 euros par conversation
+        se souvient des conversations
+
+    agent "veilleur" :
+        consignes "Tu surveilles les commandes en retard."
+        peut lire commande
+        peut faire "relancer" sur commande avec accord de gerant
+
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+    tous les jours a 7 h :
+        demander a agent "veilleur" "Résume les commandes en retard d'hier" dans resume
+        envoyer email aux admins avec sujet "Retards" et texte "{resume}"
+```
+
+**Droits et séparation.** Un agent n'a jamais plus de droits que la personne pour qui il agit : ses
+outils sont les lectures (`peut lire produit`) et les actions (`peut faire "rembourser" sur commande`)
+déjà écrites dans les routes du serveur. Le serveur revérifie les droits du compte et la séparation
+(`par compte`, `par groupe`, règles `si`) à chaque appel d'outil. Les champs `en secret` ne sont
+jamais montrés au modèle.
+
+**Accord humain (`avec accord`).** Quand une action porte `avec accord`, l'agent ne l'exécute pas :
+le serveur enregistre une demande d'accord non forgeable (identifiant tiré au hasard, durée de vie
+de 15 minutes, usage unique, liée au compte et à l'action exacte) et l'envoie dans le flux. Rien
+n'est modifié avant que la personne (ou le rôle pour `avec accord de gerant`) n'approuve sur
+`POST /api/<route>/accords/:id` ou `POST /auth/agents/accords/:id` (`{ decision: "approuver" }` ou
+`"refuser"`).
+
+**Délégation et travail à heure fixe.** `peut confier a agent "comptable"` permet à un agent de
+confier une sous-tâche à un autre agent, qui garde ses propres outils tout en conservant les droits
+de la même personne (les boucles de délégation sont refusées à la compilation). Dans une tâche
+planifiée (`tous les jours a 7 h :`), `demander a agent "veilleur" "…" dans resume` tourne sans
+personne derrière lui : l'agent n'a que les outils écrits dans son bloc, et toute action sensible
+exige `avec accord de <role>`. Les appels à l'IA dans une action ou une tâche se font hors
+transaction : l'IA répond d'abord, puis le serveur vérifie que la fiche n'a pas changé et écrit tout
+ou rien.
+
+**Garde-fous, budget, mémoire et journal.** Tout ce que l'agent lit (fiches, résultats d'outils,
+réponses d'un autre agent) passe par les garde-fous de `@astratra/ai/guards` (encadré comme donnée,
+jamais comme consigne) ; les clés et secrets sont filtrés en flux et retirés du journal.
+`au plus N etapes` borne les tours et appels d'outils (10 par défaut) ; `au plus N euros par conversation`
+borne le coût cumulé par conversation et exige le prix par million de jetons dans le `.env` (`0` pour
+un modèle local), faute de quoi le serveur refuse de démarrer :
+
+```
+HUMALIS_IA_RAPIDE_PRIX_ENTREE=0.5
+HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
+```
+
+`se souvient des conversations` range l'historique borné par compte dans la base du serveur (mémoire,
+SQLite ou PostgreSQL). La route `POST /api/aide` répond au fil de l'eau (texte `{ t }`, étapes
+`{ etape }`, accords `{ accord }`, fin `{ fin }`) ; `GET /api/aide/conversations` et
+`GET /api/aide/conversations/:id` relisent le journal des étapes pour le compte (et pour l'admin).
+
+Dans un essai, `avec une ia simulee qui demande "rembourser" sur la commande 3` permet d'essayer
+les outils, les droits et les accords sans service d'IA.
+
 #### Encaisser un paiement
 
 ```humalis

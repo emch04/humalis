@@ -8,8 +8,8 @@ import type { ServeurRI } from '../../ri/types.js';
 import { variableIa } from '../../analyse/noms-ia.js';
 import { gardeAction } from './separation.js';
 
-/** Le module IA est écrit si une page peut interroger l'IA, ou si le serveur s'en sert lui-même (IA1). */
-export const avecIa = (serveur: ServeurRI) => serveur.droitIa !== undefined || Boolean(serveur.iaServeur);
+/** Le module IA est écrit si une page peut interroger l'IA, si le serveur s'en sert lui-même (IA1), ou s'il a des agents (IA2). */
+export const avecIa = (serveur: ServeurRI) => serveur.droitIa !== undefined || Boolean(serveur.iaServeur) || Boolean(serveur.agents?.length);
 /** La route /auth/ia des pages : seulement avec « … peut demander a ia ». */
 export const avecRouteIa = (serveur: ServeurRI) => serveur.droitIa !== undefined;
 
@@ -42,6 +42,7 @@ export const routeIa = (serveur: ServeurRI) => `      const routeIa = express.Ro
 export function envIa(serveur: ServeurRI): string {
   const ias = iasDuServeur(serveur);
   const nommees = ias.filter((nom) => nom !== '');
+  const iasAvecPrix = new Set((serveur.agents ?? []).filter((a) => a.maxEuros !== undefined).map((a) => a.ia));
   const lignes = [
     "# L'IA (« ia ») : un service choisi par vous, au format de discussion compatible OpenAI. Rien par défaut :",
     '# sans adresse ni modèle, les questions sont refusées.',
@@ -59,11 +60,25 @@ export function envIa(serveur: ServeurRI): string {
     'HUMALIS_IA_CLE_2=',
     'HUMALIS_IA_FORMAT_2=',
   ];
+  if (iasAvecPrix.has('')) {
+    lignes.push(
+      '# Le prix des jetons de cette IA, en euros par million de jetons (0 pour un modèle local) : exigé par « au plus … euros par conversation ».',
+      'HUMALIS_IA_PRIX_ENTREE=',
+      'HUMALIS_IA_PRIX_SORTIE=',
+    );
+  }
   for (const nom of nommees) {
     const v = 'HUMALIS_IA_' + variableIa(nom);
     lignes.push(`# L'IA « ${nom} » (« ia "${nom}" ») : les mêmes réglages, à son nom, et son second service facultatif.`);
     for (const suffixe of ['', '_2']) for (const reglage of ['ADRESSE', 'MODELE', 'CLE', 'FORMAT']) lignes.push(`${v}_${reglage}${suffixe}=`);
     lignes.push(`# Sa longueur maximale, et son plafond par compte et par heure, compté à part (vides : les réglages communs).`, `${v}_JETONS=`, `${v}_PAR_HEURE=`);
+    if (iasAvecPrix.has(nom)) {
+      lignes.push(
+        `# Le prix des jetons de l'IA « ${nom} », en euros par million de jetons (0 pour un modèle local) : exigé par « au plus … euros par conversation ».`,
+        `${v}_PRIX_ENTREE=`,
+        `${v}_PRIX_SORTIE=`,
+      );
+    }
   }
   lignes.push(
     `# La longueur maximale d'une réponse (celle du service si vide), et le nombre de questions par compte et par heure${nommees.length ? ' (communs aux IA qui n’ont pas les leurs)' : ''}.`,
@@ -174,8 +189,18 @@ function versRequete(invite: unknown): ChatRequest {
   } as ChatRequest;
 }
 
+/** La requête d'un tour d'agent : consigne système, transcription (avec appels/résultats d'outils) et outils natifs. */
+function versRequeteAgent(tour: unknown): ChatRequest {
+  const t = tour as { system?: string; messages?: unknown[]; tools?: unknown[] };
+  return {
+    ...(t.system ? { system: t.system } : {}),
+    messages: (t.messages ?? []) as ChatRequest['messages'],
+    ...(t.tools?.length ? { tools: t.tools as ChatRequest['tools'] } : {}),
+  };
+}
+
 /** Ce que chaque fournisseur du pack reçoit, quel que soit le format. */
-function communs(id: string, service: ServiceIa, delais: Delais) {
+function communs(id: string, service: ServiceIa, delais: Delais, detaille = false) {
   return {
     id,
     models: [{ id: service.modele }],
@@ -185,7 +210,8 @@ function communs(id: string, service: ServiceIa, delais: Delais) {
     // La température reste celle du service ; la longueur aussi, sauf HUMALIS_IA_JETONS.
     temperature: null,
     maxTokens: service.jetons > 0 ? Math.floor(service.jetons) : null,
-    toRequest: versRequete,
+    toRequest: detaille ? versRequeteAgent : versRequete,
+    ...(detaille ? { detailed: true } : {}),
     // Sans clé (un modèle local) : aucun en-tête de clé.
     ...(service.cle ? { getKey: () => service.cle } : {}),
     // Un modèle sur cette machine : rien ne sort.
@@ -200,18 +226,18 @@ const avecChemin = (adresse: string, chemin: string) => (adresse.endsWith(chemin
  * Les formats de service que ce serveur sait parler (HUMALIS_IA_FORMAT) : chacun est un fournisseur de @astratra/ai.
  * Un nouveau format du pack se branche ici, sur une ligne.
  */
-const FORMATS: Record<string, (id: string, service: ServiceIa, delais: Delais) => Provider> = {
+const FORMATS: Record<string, (id: string, service: ServiceIa, delais: Delais, detaille?: boolean) => Provider> = {
   // Le format de discussion compatible OpenAI : l'adresse jusqu'à /v1.
-  openai: (id, service, delais) => createOpenAICompatibleProvider({ ...communs(id, service, delais), url: avecChemin(service.adresse, '/chat/completions') }),
+  openai: (id, service, delais, detaille) => createOpenAICompatibleProvider({ ...communs(id, service, delais, detaille), url: avecChemin(service.adresse, '/chat/completions') }),
   // Le format de Gemini : l'adresse jusqu'à /models, la clé en x-goog-api-key (obligatoire pour ce format).
-  gemini: (id, service, delais) => createGeminiProvider({ ...communs(id, service, delais), getKey: () => service.cle, endpoint: avecChemin(service.adresse, '/models') }),
+  gemini: (id, service, delais, detaille) => createGeminiProvider({ ...communs(id, service, delais, detaille), getKey: () => service.cle, endpoint: avecChemin(service.adresse, '/models') }),
   // Le format Messages d'Anthropic : l'adresse jusqu'à /v1 ; la longueur y est obligatoire (1 200 sans HUMALIS_IA_JETONS).
-  anthropic: (id, service, delais) => {
-    const { maxTokens, ...reste } = communs(id, service, delais);
+  anthropic: (id, service, delais, detaille) => {
+    const { maxTokens, ...reste } = communs(id, service, delais, detaille);
     return createAnthropicProvider({ ...reste, ...(maxTokens ? { maxTokens } : {}), url: avecChemin(service.adresse, '/messages') });
   },
   // Le format Responses (OpenAI, Open Responses : Ollama, LM Studio, vLLM), sans état : l'adresse jusqu'à /v1.
-  responses: (id, service, delais) => createResponsesProvider({ ...communs(id, service, delais), url: avecChemin(service.adresse, '/responses') }),
+  responses: (id, service, delais, detaille) => createResponsesProvider({ ...communs(id, service, delais, detaille), url: avecChemin(service.adresse, '/responses') }),
 };
 // Les formats qui ne marchent pas sans clé.
 const AVEC_CLE = new Set(['gemini']);
@@ -251,12 +277,12 @@ export function servicesIa(env: Record<string, string | undefined> = process.env
 }
 
 /** Le routeur d'une IA : ses services dans l'ordre, un disjoncteur chacun, jamais de secours après le premier mot. */
-function routeurDe(services: ServiceIa[], delais: Delais): ProviderRouter {
+function routeurDe(services: ServiceIa[], delais: Delais, detaille = false): ProviderRouter {
   const disjoncteurs = createBreakerPool({
     create: (id) => createCircuitBreaker({ name: id, isFailure: (erreur) => !(erreur as { abandon?: boolean } | null)?.abandon && isProviderOutage(erreur) }),
   });
   const fournisseurs = services.map((service, i): Provider => {
-    const fournisseur = FORMATS[service.format]!('service-' + (i + 1), service, delais);
+    const fournisseur = FORMATS[service.format]!('service-' + (i + 1), service, delais, detaille);
     return {
       ...fournisseur,
       // La page partie, ou la réponse coupée par la route : ce n'est pas une panne du service, le disjoncteur l'ignore.
@@ -320,19 +346,19 @@ export interface OptionsIa {
 }
 
 /** Ce qu'il faut dire à la page d'un échec : un refus, un service débordé, ou une panne. */
-function issueDe(erreur: unknown): 'refus' | 'occupe' | 'panne' {
+export function issueDe(erreur: unknown): 'refus' | 'occupe' | 'panne' {
   const toutes = [erreur, ...(((erreur as { errors?: unknown[] } | null)?.errors) ?? [])].filter((e) => (e as { code?: string } | null)?.code !== 'CIRCUIT_OPEN');
   const derniere = toutes.at(-1) as { statusCode?: number; code?: string; refused?: boolean } | undefined;
   if (derniere?.refused || derniere?.code === 'AI_REFUSED') return 'refus';
   return derniere?.statusCode === 429 ? 'occupe' : 'panne';
 }
 
-const MESSAGES_ISSUES = {
+export const MESSAGES_ISSUES = {
   refus: "L'IA a refusé de répondre à cette demande.",
   occupe: "L'IA est très demandée : réessayez dans un instant.",
   panne: "L'IA n'a pas répondu : réessayez dans un instant.",
 };
-const STATUTS_ISSUES = { refus: 451, occupe: 429, panne: 503 };
+export const STATUTS_ISSUES = { refus: 451, occupe: 429, panne: 503 };
 
 const aLui = (objet: object, cle: string) => Object.prototype.hasOwnProperty.call(objet, cle);
 
@@ -363,7 +389,7 @@ export function texteDeQuestion(question: string | MorceauQuestion[]): string {
 }
 
 /** Le texte qui ressort des secrets que la personne n'a pas écrits elle-même. */
-function sansSecrets(texte: string, question: string): string {
+export function sansSecrets(texte: string, question = ''): string {
   const permis = new Set(findPersonalData(question, SECRETS).map((s) => s.key));
   let sortie = '';
   const filtre = createStreamingLeakFilter({ types: SECRETS, allowed: (secret) => permis.has(secret.key), replacement: '[secret retiré]', onText: (m) => { sortie += m; } });
@@ -524,15 +550,35 @@ function compteDe(req: unknown): string {
 /** Les routeurs des IA, partagés par la route et par le serveur, gardés tant que leurs réglages ne changent pas. */
 const routeurs = new Map<string, { reglages: string; routeur: ProviderRouter }>();
 
-function routeurPour(nom: string, services: ServiceIa[], delais: Delais): ProviderRouter {
-  const reglages = JSON.stringify([services, delais]);
-  let entree = routeurs.get(nom);
+function routeurPour(nom: string, services: ServiceIa[], delais: Delais, detaille = false): ProviderRouter {
+  const cle = (detaille ? 'agent:' : '') + nom;
+  const reglages = JSON.stringify([services, delais, detaille]);
+  let entree = routeurs.get(cle);
   if (!entree || entree.reglages !== reglages) {
     entree?.routeur.stop();
-    entree = { reglages, routeur: routeurDe(services, delais) };
-    routeurs.set(nom, entree);
+    entree = { reglages, routeur: routeurDe(services, delais, detaille) };
+    routeurs.set(cle, entree);
   }
   return entree.routeur;
+}
+
+/** Routeur détaillé (avec appels d'outils natifs) pour un agent, soumis au même plafond horaire par compte qu'IA0. */
+export async function preparerRouteurAgent(
+  compter: Compter,
+  env: Record<string, string | undefined>,
+  ias: Set<string>,
+  nom: string,
+  compte: string,
+  premiereReponseMs = DELAI_PREMIERE_REPONSE,
+): Promise<ProviderRouter> {
+  if (!ias.has(nom)) throw new ErreurIa("cette IA n'existe pas sur ce serveur", 400);
+  const reglage = servicesIa(env, nom);
+  if ('manque' in reglage) throw new ErreurIa(reglage.manque, 503);
+  const propre = nom ? Number((env['HUMALIS_IA_' + variableIa(nom) + '_PAR_HEURE'] ?? '').trim()) : 0;
+  const plafond = propre > 0 ? propre : Number(env.HUMALIS_IA_PAR_HEURE) || 30;
+  const compteur = compte + '|' + (propre > 0 ? 'ia:' + variableIa(nom) + '|' : '') + new Date().toISOString().slice(0, 13);
+  if ((await compter(compteur)) > plafond) throw new ErreurIa("vous avez posé beaucoup de questions : réessayez dans l'heure", 429);
+  return routeurPour(nom, reglage.services, { premiereReponseMs, totalMs: DELAI_TOTAL }, true);
 }
 
 interface Contexte {

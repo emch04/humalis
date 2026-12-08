@@ -1862,6 +1862,62 @@ page "aide" :
         demander a ia "Que montre cette photo ?" avec l'image photo dans reponse
 ```
 
+## Les agents sur le serveur
+
+Un bloc `agent` déclare ses consignes, ses lectures et actions (avec `avec accord` ou
+`avec accord de <role>`), la délégation (`peut confier a agent "…"`), son budget d'étapes et
+d'euros, et sa mémoire par compte (`se souvient des conversations`). Les droits de la personne sont
+vérifiés par le serveur à chaque appel d'outil ; le prix par jeton se règle dans le `.env`.
+
+```humalis
+serveur "boutique" :
+    roles gerant
+    emails
+    ia
+    ia "rapide"
+    donnee produit :
+        nom : texte
+        prix : nombre
+    donnee commande :
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "produits" :
+        tout le monde peut lire produit
+    route "commandes" :
+        connecte peut lire commande
+        seul gerant peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+        seul gerant peut faire "relancer" sur commande :
+            changer commande.statut par "relancee"
+
+    agent "comptable" :
+        consignes "Tu vérifies les montants des commandes."
+        peut lire commande
+        au plus 5 etapes
+
+    agent "conseiller" avec ia "rapide" :
+        consignes "Tu aides les clients à choisir un produit et à suivre leur commande."
+        peut lire produit
+        peut lire commande
+        peut faire "rembourser" sur commande avec accord
+        peut confier a agent "comptable"
+        au plus 10 etapes
+        au plus 2 euros par conversation
+        se souvient des conversations
+
+    agent "veilleur" :
+        consignes "Tu surveilles les commandes en retard."
+        peut lire commande
+        peut faire "relancer" sur commande avec accord de gerant
+
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+    tous les jours a 7 h :
+        demander a agent "veilleur" "Résume les commandes en retard d'hier" dans resume
+        envoyer email aux admins avec sujet "Retards" et texte "{resume}"
+```
+
 ## Unicité d'un champ et index composé
 
 ```humalis

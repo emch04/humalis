@@ -587,6 +587,8 @@ class Ecriture {
         if (i.sortie === 'libre') return `${r}const ${repereNom(i.variable)}json_${i.identifiant} = ${appel};`;
         return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = ${appel};`;
       }
+      case 'demandeAgent':
+        return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await demanderAgentHumalis(${chaine(i.agent)}, enTexte(${valeur(i.question)}));`;
       case 'classerIa':
         return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await classerIaHumalis(enTexte(${valeur(i.valeur)}), ${JSON.stringify(i.etiquettes)}, ${this.requete()});`;
       case 'proches':
@@ -736,7 +738,7 @@ class Ecriture {
 
   /** Qui appelle : la personne de la requête, ou personne (une tâche, un message reçu, un paiement). */
   private appel(): string {
-    return this.personne ? 'services!.appelDe(req)' : '{}';
+    return this.personne ? '(req ? services!.appelDe(req as express.Request) : {})' : '{}';
   }
 }
 
@@ -777,47 +779,99 @@ export function codeApresCreation(serveur: ServeurRI, route: Route, par?: string
 ${new Ecriture(serveur, groupe, false, undefined, true).lignes(route.apresCreation, '            ')}`;
 }
 
+/** Vrai si le bloc appelle une IA ou un agent (règle 6 : ces appels sortent de la transaction). */
+function contientAppelIa(liste: InstructionServeurRI[]): boolean {
+  let trouve = false;
+  parcourir(liste, (i) => {
+    if (i.type === 'demandeIa' || i.type === 'classerIa' || i.type === 'proches' || i.type === 'demandeAgent') trouve = true;
+  });
+  return trouve;
+}
+
+/** Vrai si le bloc modifie des données ou envoie un effet de bord. */
+function contientEcriture(liste: InstructionServeurRI[]): boolean {
+  let trouve = false;
+  parcourir(liste, (i) => {
+    if (i.type === 'changer' || i.type === 'creer' || i.type === 'supprimer' || i.type === 'email' || i.type === 'notification' || i.type === 'activite' || i.type === 'fileAttente' || i.type === 'signaler' || i.type === 'faireService' || i.type === 'viderCache') trouve = true;
+  });
+  return trouve;
+}
+
 export function codeActions(serveur: ServeurRI, route: Route, variable: string): string {
   const donnee = serveur.donnees.find((d) => d.nom === route.donnee)!;
   const nomFiche = fiche(route.donnee);
   const groupe = donnee.par ? { champ: donnee.par, variable: nomFiche } : undefined;
   return (route.actions ?? [])
-    .map((action) => `      // « ${action.nom} » : tout ou rien, dans une transaction.
+    .map((action) => {
+      const fn = `executerAction_${variable}_${simplifier(action.nom)}`;
+      // Règle 6 (décision du responsable) : l'appel à l'IA sort de la transaction de l'action.
+      // L'IA répond d'abord (hors transaction), puis l'action revérifie la fiche et écrit tout ou rien.
+      let dernierIa = -1;
+      action.corps.forEach((instr, idx) => {
+        if (contientAppelIa([instr])) dernierIa = idx;
+      });
+      const sortirIa = dernierIa >= 0 && !contientEcriture(action.corps.slice(0, dernierIa + 1));
+      const corpsAvantTx = sortirIa ? action.corps.slice(0, dernierIa + 1) : [];
+      const corpsDansTx = sortirIa ? action.corps.slice(dernierIa + 1) : action.corps;
+      const ecriture = new Ecriture(serveur, groupe, true);
+
+      const blocExecution = sortirIa
+        ? `        // L'IA répond hors transaction, puis l'action verrouille la fiche, vérifie qu'elle n'a pas changé et écrit tout ou rien.
+        const s = stockages;
+        const ${repereNom(route.donnee, action.ligne)}${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible);
+        if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
+        const empreinteAvant = JSON.stringify(${nomFiche});
+        const travail = nouveauTravail();
+${ecriture.lignes(corpsAvantTx, '        ')}
+        const resultat = await transaction(async (s) => {
+          recommencer(travail);
+          const ${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible, true);
+          if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
+          if (JSON.stringify(${nomFiche}) !== empreinteAvant) throw new Refus("la fiche a été modifiée pendant que l'IA répondait : réessayez.");
+${ecriture.lignes(corpsDansTx, '          ')}
+          return ${nomFiche};
+        });`
+        : `        const travail = nouveauTravail();
+        const resultat = await transaction(async (s) => {
+          recommencer(travail);
+          const ${repereNom(route.donnee, action.ligne)}${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible, true);
+          if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
+${ecriture.lignes(corpsDansTx, '          ')}
+          return ${nomFiche};
+        });`;
+
+      return `      // « ${action.nom} » : fonction partagée par la route HTTP et les outils d'agents (mêmes droits, séparation et transaction).
+      const ${fn} = async (idCible: string, corpsBrut: unknown, moiRecu: Record<string, unknown> | undefined, req?: unknown): Promise<Record<string, unknown> | null> => {
+        const moi: Record<string, unknown> = moiRecu ?? {};
+        void moi;
+        void req;
+${donnee.par ? `        const portee = moiRecu ? porteeDe(moiRecu as never, separation${variable}, undefined) : null;
+        if (moiRecu && !portee) throw Object.assign(new Error(REFUS_FICHES), { statut: 403 });
+` : ''}${action.parametres?.length ? `        const entrees = verifierEnvoi({ ${action.parametres.map((p) => `${chaine(camel(p.nom))}: ${schemaDe(p.type)}`).join(', ')} } as const, corpsBrut, true);
+        if ('erreur' in entrees) throw new Refus(entrees.erreur);
+${action.parametres.map((p) => `        const ${repereNom(p.nom, action.ligne)}l_${camel(p.nom)} = entrees.valeur[${chaine(camel(p.nom))}];`).join('\n')}
+` : '        void corpsBrut;\n'}${blocExecution}
+        if (!resultat) return null;
+        terminer(travail${avecAnnonces(serveur) ? ', direct.annonce' : ''});
+        return resultat;
+      };
       ${variable}.patch('/faire/${slug(action.nom)}/:id', ${gardeAction(action.qui)}, csrfMiddleware, async (req, res, next) => {
         try {
           const moi = (req as unknown as { user: Record<string, unknown> }).user;
-          void moi;
-${donnee.par ? `          const portee = porteeDe(moiDe(req), separation${variable}, undefined);
-          if (!portee) {
-            res.status(403).json({ erreur: REFUS_FICHES });
-            return;
-          }
-` : ''}${action.parametres?.length ? `          const entrees = verifierEnvoi({ ${action.parametres.map((p) => `${chaine(camel(p.nom))}: ${schemaDe(p.type)}`).join(', ')} } as const, req.body, true);
-          if ('erreur' in entrees) {
-            res.status(400).json({ erreur: entrees.erreur });
-            return;
-          }
-${action.parametres.map((p) => `          const ${repereNom(p.nom, action.ligne)}l_${camel(p.nom)} = entrees.valeur[${chaine(camel(p.nom))}];`).join('\n')}
-` : ''}          const travail = nouveauTravail();
-          const resultat = await transaction(async (s) => {
-            recommencer(travail);
-            const ${repereNom(route.donnee, action.ligne)}${nomFiche} = await s.${camel(route.donnee)}.trouver(String(req.params.id), true);
-            if (!${nomFiche}${donnee.par ? ` || !dansPortee(${nomFiche}, portee)` : ''}) return null;
-${new Ecriture(serveur, groupe, true).lignes(action.corps, '            ')}
-            return ${nomFiche};
-          });
+          const resultat = await ${fn}(String(req.params.id), req.body, moi, req);
           if (!resultat) {
             res.status(404).json({ erreur: introuvable('${route.donnee}') });
             return;
           }
-          terminer(travail${avecAnnonces(serveur) ? ', direct.annonce' : ''});
           res.json(resultat);
         } catch (erreur) {
-          if (erreur instanceof Refus) res.status(400).json({ erreur: erreur.message });
+          if ((erreur as { statut?: number })?.statut === 403) res.status(403).json({ erreur: (erreur as Error).message });
+          else if (erreur instanceof Refus) res.status(400).json({ erreur: erreur.message });
           else next(erreur);
         }
       });
-`)
+`;
+    })
     .join('');
 }
 
@@ -1198,14 +1252,15 @@ ${corps}
 export function codeTaches(serveur: ServeurRI): string {
   if (!serveur.taches?.length) return '';
   const taches = serveur.taches.map((t) => {
-    // Une tâche « une par une » ouvre elle-même une transaction par tour.
+    // Une tâche « une par une » ouvre elle-même une transaction par tour ; une tâche qui appelle l'IA ou un agent sort de la transaction globale.
     const parTour = t.corps.some((i) => i.type === 'pourChaque' && 'donnee' in i && i.uneParUne);
+    const horsTransaction = !parTour && contientAppelIa(t.corps);
     const annonce = avecAnnonces(serveur) ? 'direct.annonce' : undefined;
     return `        {
           nom: ${chaine(t.nom)},
-          frequence: ${JSON.stringify(t.frequence)},${parTour ? '\n          parTour: true,' : ''}
-          travail: async (${parTour ? '_travail, _s, enTransaction' : 'travail, s'}) => {
-${new Ecriture(serveur, undefined, false, annonce).lignes(t.corps, '            ')}
+          frequence: ${JSON.stringify(t.frequence)},${parTour ? '\n          parTour: true,' : ''}${horsTransaction ? '\n          horsTransaction: true,' : ''}
+          travail: async (${parTour ? '_travail, _s, enTransaction' : horsTransaction ? 'travail, _s, _enTransaction' : 'travail, s'}) => {
+${horsTransaction ? '            const s = stockages;\n            void s;\n            void _enTransaction;\n' : ''}${new Ecriture(serveur, undefined, false, annonce).lignes(t.corps, '            ')}
           },
         },`;
   });
@@ -1630,6 +1685,8 @@ export interface Tache<S> {
   frequence: Frequence;
   /** « , une par une » : la tâche ouvre une transaction par tour (enTransaction), au lieu d'une seule pour tout. */
   parTour?: true;
+  /** Tâche contenant un appel IA ou agent : tourne hors transaction globale (ne retient jamais de connexion en base). */
+  horsTransaction?: true;
   travail: (travail: Travail, s: S, enTransaction: <T>(corps: (s: S) => Promise<T>) => Promise<T>) => Promise<void>;
 }
 
@@ -1642,7 +1699,7 @@ export function lancerTaches<S>(taches: Tache<S>[], reclamer: Reclamer, transact
         if (periode === null || !(await reclamer(tache.nom, periode))) continue;
         prise = periode;
         const travail = nouveauTravail();
-        if (tache.parTour) await tache.travail(travail, undefined as S, transaction);
+        if (tache.parTour || tache.horsTransaction) await tache.travail(travail, undefined as S, transaction);
         else {
           await transaction((s) => {
             recommencer(travail);

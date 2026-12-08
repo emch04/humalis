@@ -1269,6 +1269,45 @@ serveur "atelier" :
         seul admin peut modifier article
 ```
 
+### Un agent sur le serveur avec accord, budget et mémoire | A server agent with approval, budget and memory
+```humalis complet
+serveur "boutique" :
+    roles gerant
+    ia "rapide"
+    donnee produit :
+        nom : texte
+        prix : nombre
+    donnee commande :
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "produits" :
+        tout le monde peut lire produit
+    route "commandes" :
+        connecte peut lire commande
+        seul gerant peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+    agent "conseiller" avec ia "rapide" :
+        consignes "Tu aides les clients à choisir un produit et à suivre leur commande."
+        peut lire produit
+        peut lire commande
+        peut faire "rembourser" sur commande avec accord
+        au plus 10 etapes
+        au plus 2 euros par conversation
+        se souvient des conversations
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+```
+
+### Un agent ouvert à tout le monde | An agent open to everyone
+```faux complet
+serveur "boutique" :
+    ia
+    agent "conseiller" :
+        consignes "Tu aides les clients."
+    route "aide" :
+        tout le monde peut parler a agent "conseiller"
+```
+
 ## Le site, les langues et le reste | The site, languages and the rest | site
 
 ### Présenter le site | Describe the site

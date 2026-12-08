@@ -184,8 +184,8 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
     else reglagesIa.set(variableIa(nommee.nom), nommee);
   }
   const premiereIa = serveur.ia ?? serveur.iasNommees?.[0];
-  // Un serveur qui se sert lui-même de l'IA (actions, tâches) n'ouvre pas la route des pages : le droit n'y est pas obligatoire.
-  const seSertDeLIa = /"type":"(DemandeIa|ClassementIa)"/.test(JSON.stringify([serveur.routes, serveur.taches ?? [], serveur.receveurs ?? []]));
+  // Un serveur qui se sert lui-même de l'IA (actions, tâches, agents) n'ouvre pas la route des pages : le droit n'y est pas obligatoire.
+  const seSertDeLIa = Boolean(serveur.agents?.length) || /"type":"(DemandeIa|ClassementIa|DemandeAgent)"/.test(JSON.stringify([serveur.routes, serveur.taches ?? [], serveur.receveurs ?? []]));
   if (premiereIa && !serveur.droitIa && !seSertDeLIa) erreur(`chaque question à l'IA coûte : dites qui peut la poser, par exemple « connecte peut demander a ia ».`, premiereIa.ligne);
   if (serveur.droitIa && !premiereIa) erreur(`« peut demander a ia » demande la ligne « ia » dans le serveur "${serveur.nom}".`, serveur.droitIa.ligne);
   if (serveur.droitIa?.qui === 'tout_le_monde') erreur(`chaque question à l'IA coûte : réservez-la à des comptes connectés, par exemple « connecte peut demander a ia ».`, serveur.droitIa.ligne);
@@ -204,6 +204,113 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
     if (document.lignes.length === 0) erreur(`le document « ${document.nom} » est vide : écrivez au moins un titre "…" ou un texte "…".`, document.ligne);
   }
 
+  // « agent "conseiller" avec ia "rapide" : » (IA2, P10, P12, P13) : noms, IA, consignes, outils, cycles et bornes.
+  const agentsDeclares = new Map<string, { nom: string; ligne: number }>();
+  const agentsParNom = new Map<string, NonNullable<Serveur['agents']>[number]>();
+  const nomsIas = [...(serveur.ia ? [''] : []), ...(serveur.iasNommees ?? []).map((n) => n.nom)];
+  const rolesConnus = new Set<string>(['admin', ...(serveur.roles ?? [])]);
+  for (const agent of serveur.agents ?? []) {
+    if (!nomIaValide(agent.nom)) {
+      erreur(`« agent "${agent.nom}" » : un nom d’agent commence par une lettre, puis des lettres, des chiffres, des espaces, - ou _ (30 caractères au plus).`, agent.ligne);
+      continue;
+    }
+    const cle = simplifier(agent.nom);
+    const deja = agentsDeclares.get(cle);
+    if (deja) {
+      erreur(`l’agent « ${agent.nom} » est déjà déclaré dans ce serveur (ligne ${deja.ligne}).`, agent.ligne);
+      continue;
+    }
+    agentsDeclares.set(cle, { nom: agent.nom, ligne: agent.ligne });
+    agentsParNom.set(agent.nom, agent);
+    if (!nomsIas.length) {
+      erreur(`l’agent « ${agent.nom} » demande la ligne « ia » dans le serveur "${serveur.nom}".`, agent.ligne);
+    } else if (agent.ia === undefined && !nomsIas.includes('')) {
+      erreur(`l’agent « ${agent.nom} » sans nom d’IA demande la ligne « ia » dans le serveur "${serveur.nom}", ou précisez une de ses IA : agent "${agent.nom}" avec ia "${nomsIas[0]}" :.`, agent.ligne);
+    } else if (agent.ia !== undefined && !nomsIas.includes(agent.ia)) {
+      const nommees = nomsIas.filter((n) => n !== '');
+      erreur(`l’IA « ${agent.ia} » de l’agent « ${agent.nom} » n’existe pas dans le serveur "${serveur.nom}". IA du serveur : ${nomsIas.map((n) => (n ? `ia "${n}"` : 'ia')).join(', ')}.${proposerNom(agent.ia, nommees)}`, agent.ligne);
+    }
+    if (!agent.consignes || agent.consignes.texte.trim() === '') {
+      erreur(`l’agent « ${agent.nom} » doit avoir des consignes non vides : consignes "…".`, agent.consignes?.ligne ?? agent.ligne);
+    }
+    if (agent.maxEtapes && (!Number.isInteger(agent.maxEtapes.valeur) || agent.maxEtapes.valeur < 1 || agent.maxEtapes.valeur > 50)) {
+      erreur(`« au plus ${agent.maxEtapes.valeur} etapes » : le nombre d’étapes d’un agent doit être un entier entre 1 et 50.`, agent.maxEtapes.ligne);
+    }
+    if (agent.maxEuros && (!Number.isFinite(agent.maxEuros.valeur) || agent.maxEuros.valeur <= 0 || agent.maxEuros.valeur > 1000)) {
+      erreur(`« au plus ${agent.maxEuros.valeur} euros par conversation » : la limite en euros doit être un nombre supérieur à 0 et au plus 1 000.`, agent.maxEuros.ligne);
+    }
+  }
+  const donneesLisibles = new Set<string>();
+  const donneesRefuseesAgent = new Set<string>();
+  const actionsDesRoutes = new Map<string, Set<string>>();
+  for (const r of serveur.routes) {
+    if (r.droitAgent) continue;
+    for (const reg of r.regles) if (reg.actions.includes('lire')) donneesLisibles.add(reg.donnee);
+    for (const a of r.actions ?? []) {
+      const s = actionsDesRoutes.get(a.donnee) ?? new Set<string>();
+      s.add(a.nom);
+      actionsDesRoutes.set(a.donnee, s);
+    }
+  }
+  for (const agent of agentsParNom.values()) {
+    const outilsVus = new Set<string>();
+    for (const outil of agent.outils) {
+      const cleOutil = outil.genre === 'lire' ? `lire:${outil.donnee}` : outil.genre === 'faire' ? `faire:${outil.action}:${outil.donnee}` : `confier:${outil.agent}`;
+      if (outilsVus.has(cleOutil)) {
+        erreur(`cet outil est déjà déclaré dans l’agent « ${agent.nom} » : retirez la ligne en trop.`, outil.ligne);
+        continue;
+      }
+      outilsVus.add(cleOutil);
+      if (outil.genre === 'lire') {
+        const cible = serveur.donnees.find((d) => d.nom === outil.donnee && !d.comptes && !d.reponseSeule);
+        if (!cible) {
+          const dispo = serveur.donnees.filter((d) => !d.comptes && !d.reponseSeule).map((d) => d.nom);
+          erreur(`l’agent « ${agent.nom} » ne peut pas lire « ${outil.donnee} » : cette donnée n’existe pas dans le serveur "${serveur.nom}". Données : ${dispo.join(', ') || 'aucune'}.${proposerNom(outil.donnee, dispo)}`, outil.ligne);
+        } else if (!donneesLisibles.has(outil.donnee)) {
+          donneesRefuseesAgent.add(outil.donnee);
+          erreur(`l’agent « ${agent.nom} » ne peut pas lire « ${outil.donnee} » : aucune route ne permet de lire cette donnée (ses droits viennent des routes du serveur).`, outil.ligne);
+        }
+      } else if (outil.genre === 'faire') {
+        const cible = serveur.donnees.find((d) => d.nom === outil.donnee && !d.comptes && !d.reponseSeule);
+        if (!cible) {
+          const dispo = serveur.donnees.filter((d) => !d.comptes && !d.reponseSeule).map((d) => d.nom);
+          erreur(`l’agent « ${agent.nom} » : la donnée « ${outil.donnee} » n’existe pas dans le serveur "${serveur.nom}". Données : ${dispo.join(', ') || 'aucune'}.${proposerNom(outil.donnee, dispo)}`, outil.ligne);
+        } else if (!actionsDesRoutes.get(outil.donnee)?.has(outil.action)) {
+          const connues = [...(actionsDesRoutes.get(outil.donnee) ?? [])];
+          erreur(`l’agent « ${agent.nom} » : l’action « ${outil.action} » n’existe sur aucune route de « ${outil.donnee} ». Actions : ${connues.join(', ') || 'aucune'}.${proposerNom(outil.action, connues)}`, outil.ligne);
+        }
+        if (outil.accord && outil.accord !== 'personne' && !rolesConnus.has(outil.accord)) {
+          erreur(`« avec accord de ${outil.accord} » : le rôle « ${outil.accord} » n’est pas déclaré dans le serveur "${serveur.nom}". Rôles : ${[...rolesConnus].join(', ')}.${proposerNom(outil.accord, rolesConnus)}`, outil.ligne);
+        }
+      } else if (outil.genre === 'confier') {
+        if (outil.agent === agent.nom) {
+          erreur(`l’agent « ${agent.nom} » ne peut pas confier du travail à lui-même.`, outil.ligne);
+        } else if (!agentsParNom.has(outil.agent)) {
+          const autres = [...agentsParNom.keys()].filter((n) => n !== agent.nom);
+          erreur(`l’agent « ${outil.agent} » n’existe pas dans le serveur "${serveur.nom}". Agents : ${autres.join(', ') || 'aucun'}.${proposerNom(outil.agent, autres)}`, outil.ligne);
+        }
+      }
+    }
+  }
+  // Détection des cycles de délégation (« peut confier a agent » : A → B → A).
+  const etatCycle = new Map<string, 'visite' | 'fini'>();
+  const verifierCycle = (nom: string, ligneDepart: number): void => {
+    etatCycle.set(nom, 'visite');
+    const a = agentsParNom.get(nom);
+    for (const o of a?.outils ?? []) {
+      if (o.genre !== 'confier' || o.agent === nom || !agentsParNom.has(o.agent)) continue;
+      if (etatCycle.get(o.agent) === 'visite') {
+        erreur(`les agents forment une boucle de délégation (« ${nom} » confie à « ${o.agent} ») : retirez l’un des « peut confier a agent ».`, o.ligne || ligneDepart);
+      } else if (!etatCycle.has(o.agent)) {
+        verifierCycle(o.agent, o.ligne);
+      }
+    }
+    etatCycle.set(nom, 'fini');
+  };
+  for (const agent of agentsParNom.values()) {
+    if (!etatCycle.has(agent.nom)) verifierCycle(agent.nom, agent.ligne);
+  }
+
   const adresses = new Map<string, number>();
   const servies = new Set<string>();
   const nomsActions = new Map<string, number>();
@@ -215,6 +322,20 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
     // L'adresse est écrite telle quelle dans le serveur produit (/api/<adresse>).
     if (!route.interne && !/^[a-z0-9]+(?:[_-][a-z0-9]+)*$/i.test(route.adresse)) {
       erreur(`« ${route.adresse} » ne peut pas servir d’adresse à une route : écris des lettres sans accent, des chiffres et des tirets, par exemple route "commandes".`, route.ligne);
+    }
+
+    if (route.droitAgent) {
+      const da = route.droitAgent;
+      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache) {
+        erreur(`la route « ${route.adresse} » ne peut pas mêler un agent (« peut parler a agent ») et des règles sur une donnée : écrivez deux routes séparées.`, da.ligne);
+      }
+      if (da.qui === 'tout_le_monde') {
+        erreur(`parler à l’agent « ${da.agent} » coûte et agit pour une personne : réservez cette route à des comptes connectés, par exemple « connecte peut parler a agent "${da.agent}" ».`, da.ligne);
+      } else if (!agentsParNom.has(da.agent)) {
+        const noms = [...agentsParNom.keys()];
+        erreur(`l’agent « ${da.agent} » n’existe pas dans le serveur "${serveur.nom}". Agents : ${noms.join(', ') || 'aucun'}.${proposerNom(da.agent, noms)}`, da.ligne);
+      }
+      continue;
     }
 
     let servie: string | undefined;
@@ -395,7 +516,7 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
   }
 
   for (const donnee of serveur.donnees) {
-    if (!servies.has(donnee.nom) && !donnee.comptes && !donnee.reponseSeule) avertissement(`aucune route ne donne accès à la donnée « ${donnee.nom} ».`, donnee.ligne);
+    if (!servies.has(donnee.nom) && !donnee.comptes && !donnee.reponseSeule && !donneesRefuseesAgent.has(donnee.nom)) avertissement(`aucune route ne donne accès à la donnée « ${donnee.nom} ».`, donnee.ligne);
   }
 }
 

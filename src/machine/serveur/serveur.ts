@@ -720,8 +720,9 @@ export class ServeurMemoire {
         throw new Refus(APPEL_SERVICE_INDISPONIBLE);
       case 'signaler':
         throw new Refus(MESSAGE_SERVICE_INDISPONIBLE);
-      // Les outils IA (IA1) : pas de modèle d'IA ni de service de plongements dans la machine.
+      // Les outils IA (IA1) et les agents (IA2) : pas de modèle d'IA ni de service de plongements dans la machine.
       case 'demandeIa':
+      case 'demandeAgent':
       case 'classerIa':
         throw new Refus(IA_INDISPONIBLE);
       case 'proches':

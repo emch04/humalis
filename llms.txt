@@ -2391,7 +2391,6 @@ serveur "boutique" :
 - HUM-2505 Une question à une IA que le serveur n’a pas : n’existe pas dans le serveur
 - HUM-2506 Une question sans nom à un serveur qui n’a que des IA nommées : sans nom demande la ligne « ia »
 - HUM-2507 Une IA simulée mal écrite : on écrit : avec une ia simulee qui repond
-- HUM-2508 Une IA simulée qui demande un outil : viendra avec les agents
 - HUM-2509 Une IA simulée dans un essai de fonctions : un essai de fonctions n’interroge pas l’IA
 - HUM-2600 Une forme de réponse inconnue : n’est ni une donnée du serveur
 - HUM-2601 Un champ qu’une IA ne peut pas remplir : ne peut pas être rempli par une IA
@@ -2425,6 +2424,47 @@ serveur "boutique" :
 - HUM-2624 Une recherche par le sens qu’aucune route ne permet : ne lit « article »
 - HUM-2625 Une recherche par le sens hors d’un calcul de la page : s’écrit dans un calcul de la page
 - HUM-2626 Une recherche par le sens dans une expression du serveur : s’écrit seul dans un calcul
+- HUM-2800 Un nom d’agent invalide : un nom d’agent commence par une lettre
+- HUM-2801 Un agent déclaré deux fois : est déjà déclaré dans ce serveur
+- HUM-2802 Un agent dans un serveur sans IA : demande la ligne « ia » dans le serveur
+- HUM-2803 Un agent sans nom d’IA dans un serveur qui n’a que des IA nommées : sans nom d’IA demande la ligne « ia »
+- HUM-2804 Une IA inconnue sur un agent : de l’agent «
+- HUM-2805 Un agent sans consignes : doit avoir des consignes non vides
+- HUM-2806 Des consignes écrites deux fois dans un agent : sont déjà écrites
+- HUM-2807 Une valeur insérée dans les consignes d’un agent : s’écrivent en texte fixe, sans valeur insérée
+- HUM-2808 Un « avec » mal écrit sur la ligne d’un agent : avec ia "rapide" :
+- HUM-2809 Un agent qui lit une donnée inconnue : ne peut pas lire «
+- HUM-2810 Un agent qui lit une donnée sans route de lecture : aucune route ne permet de lire cette donnée
+- HUM-2811 Une action d’agent sur une donnée inconnue : » : la donnée «
+- HUM-2812 Une action d’agent inconnue sur cette donnée : n’existe sur aucune route de
+- HUM-2813 Un accord demandé à un rôle inconnu : n’est pas déclaré dans le serveur
+- HUM-2814 Un accord sans rôle sur un agent appelé par une tâche planifiée : est appelé par une tâche planifiée sans personne derrière lui
+- HUM-2815 Un agent qui confie du travail à lui-même : ne peut pas confier du travail à lui-même
+- HUM-2816 Un agent inconnu dans le serveur : n’existe pas dans le serveur
+- HUM-2817 Une boucle de délégation entre agents : forment une boucle de délégation
+- HUM-2818 Un nombre d’étapes invalide sur un agent : le nombre d’étapes d’un agent doit être un entier entre 1 et 50
+- HUM-2819 Une limite en euros invalide sur un agent : la limite en euros doit être un nombre supérieur à 0
+- HUM-2820 Un outil déclaré deux fois dans un agent : cet outil est déjà déclaré dans l’agent
+- HUM-2821 Une route d’agent ouverte à tout le monde : réservez cette route à des comptes connectés
+- HUM-2822 Une route qui mêle un agent et une donnée : ne peut pas mêler un agent
+- HUM-2823 Deux agents sur la même route : ouvre déjà un agent
+- HUM-2824 « peut parler a agent » hors d’une route : s’écrit dans une route, par exemple
+- HUM-2825 « peut parler a agent » mal écrit : on écrit : connecte peut parler a agent "conseiller"
+- HUM-2826 « peut faire » sans « sur » dans un agent : on écrit : peut faire "
+- HUM-2827 « avec » mal écrit après une action d’agent : après « avec », écrivez « accord »
+- HUM-2828 « peut confier a agent » mal écrit : on écrit : peut confier a agent "comptable"
+- HUM-2829 Un droit inconnu après « peut » dans un agent : dans un agent, après « peut »
+- HUM-2830 « au plus N etapes » écrit deux fois : la limite d’étapes de l’agent
+- HUM-2831 « au plus N euros par conversation » mal écrit : on écrit : au plus 2 euros par conversation
+- HUM-2832 « au plus N euros par conversation » écrit deux fois : la limite en euros de l’agent
+- HUM-2833 Unité inconnue après « au plus » dans un agent : après « au plus <nombre> », écrivez « etapes » ou « euros par conversation »
+- HUM-2834 « se souvient des conversations » mal écrit : on écrit : se souvient des conversations
+- HUM-2835 « se souvient des conversations » écrit deux fois : est déjà écrit pour l’agent
+- HUM-2836 Ligne inconnue dans un bloc agent : ligne inconnue dans l’agent
+- HUM-2837 « demander a agent » mal écrit : on écrit : demander a agent "veilleur"
+- HUM-2838 « demander a agent » écrit dans une page : pas dans une page.
+- HUM-2839 « demander a agent » hors d’une tâche planifiée : pas dans une action ni un événement.
+- HUM-2840 Une IA simulée « qui demande » mal écrite : on écrit : avec une ia simulee qui demande "rembourser" sur la commande 3
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

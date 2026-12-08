@@ -524,6 +524,22 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
     ...(serveur.paiements ? { paiements: true } : {}),
     ...(serveur.droitIa ? { droitIa: serveur.droitIa.qui } : {}),
     ...(serveur.iasNommees?.length ? { ias: [...(serveur.ia ? [''] : []), ...serveur.iasNommees.map((n) => n.nom)] } : {}),
+    ...(serveur.agents?.length
+      ? {
+          agents: serveur.agents.map((a) => ({
+            nom: a.nom,
+            ia: a.ia ?? '',
+            consignes: a.consignes?.texte ?? '',
+            outils: a.outils.map((o) => (o.genre === 'lire' ? { genre: 'lire' as const, donnee: o.donnee } : o.genre === 'faire' ? { genre: 'faire' as const, action: o.action, donnee: o.donnee, ...(o.accord !== undefined ? { accord: o.accord } : {}) } : { genre: 'confier' as const, agent: o.agent })),
+            ...(a.maxEtapes ? { maxEtapes: a.maxEtapes.valeur } : {}),
+            ...(a.maxEuros ? { maxEuros: a.maxEuros.valeur } : {}),
+            ...(a.memoire ? { memoire: true as const } : {}),
+          })),
+        }
+      : {}),
+    ...(serveur.routes.some((r) => r.droitAgent)
+      ? { routesAgents: serveur.routes.filter((r) => r.droitAgent).map((r) => ({ adresse: r.adresse, agent: r.droitAgent!.agent, qui: r.droitAgent!.qui })) }
+      : {}),
     ...(serveur.documents?.length ? { documents: serveur.documents.map((d) => ({ nom: d.nom, donnee: d.donnee, lignes: traduireDocument(d, serveur, () => undefined) })) } : {}),
     ...(serveur.taches?.length ? { taches: serveur.taches.map((t, i) => ({ nom: `tache-${i + 1}`, frequence: t.frequence, corps: traduireTache(t, serveur, () => undefined) })) } : {}),
     ...(serveur.websockets?.length ? { websockets: serveur.websockets.map((ws) => ({ nom: ws.nom, pour: ws.pour, ...traduireWebsocket(ws, serveur, () => undefined), ligne: ws.ligne })) } : {}),

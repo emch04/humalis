@@ -801,6 +801,8 @@ class Traduction {
     }
   }
 
+  /** Dans une tâche planifiée : « demander a agent » est permis (IA2, P13). */
+  dansTache = false;
   /** Les réponses de l'IA rangées « comme » une donnée (IA1, P4) : on les lit comme une fiche, on ne les change pas. */
   private readonly reponsesIa = new Set<string>();
 
@@ -1034,6 +1036,37 @@ class Traduction {
       }
       case 'DemandeIa':
         return this.demandeIa(i, portee);
+      case 'DemandeAgent': {
+        if (!this.dansTache) {
+          this.erreur('« demander a agent » s’écrit dans une tâche planifiée du serveur (tous les jours a 7 h :), pas dans une action ni un événement.', i.ligne);
+        }
+        const agents = this.serveur.agents ?? [];
+        const cible = agents.find((a) => a.nom === i.agent);
+        if (!cible) {
+          this.erreur(`l’agent « ${i.agent} » n’existe pas dans le serveur "${this.serveur.nom}". Agents : ${agents.map((a) => a.nom).join(', ') || 'aucun'}.${proposerNom(i.agent, agents.map((a) => a.nom))}`, i.ligne);
+        } else if (this.dansTache) {
+          // Sans personne derrière un agent à heure fixe, un « avec accord » doit nommer le rôle qui décide.
+          const vus = new Set<string>();
+          const verifierAccords = (agent: typeof cible) => {
+            if (vus.has(agent.nom)) return;
+            vus.add(agent.nom);
+            for (const o of agent.outils) {
+              if (o.genre === 'faire' && o.accord === 'personne') {
+                this.erreur(`l’agent « ${agent.nom} » est appelé par une tâche planifiée sans personne derrière lui : précisez quel rôle donne son accord pour « ${o.action} », par exemple « avec accord de gerant ».`, o.ligne);
+              }
+              if (o.genre === 'confier') {
+                const suivant = agents.find((a) => a.nom === o.agent);
+                if (suivant) verifierAccords(suivant);
+              }
+            }
+          };
+          verifierAccords(cible);
+        }
+        const question = this.valeur(i.question, portee);
+        this.declarerLocal(i.variable, portee, i.ligne);
+        this.sortes.set(i.variable, 'texte');
+        return { type: 'demandeAgent', agent: i.agent, question, variable: i.variable };
+      }
       case 'ClassementIa': {
         const refus = refusEtiquettes(i.etiquettes);
         if (refus) this.erreur(refus, i.ligne);
@@ -1297,6 +1330,7 @@ export function traduireResume(resume: ResumeServeur, serveur: Serveur, erreur: 
 
 export function traduireTache(tache: TachePlanifiee, serveur: Serveur, erreur: Erreur): InstructionServeurRI[] {
   const traduction = new Traduction(serveur, erreur, false);
+  traduction.dansTache = true;
   // « , une par une » : la boucle seule de la tâche, sur une donnée.
   const [seule] = tache.corps;
   traduction.permetUneParUne = tache.corps.length === 1 && seule.type === 'PourChaqueServeur' && seule.uneParUne === true && seule.parcours.type === 'Reference' && serveur.donnees.some((d) => d.nom === (seule.parcours as { nom: string }).nom && !d.comptes);

@@ -6285,6 +6285,64 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
             HUMALIS_PLONGEMENTS_CLE=…
         texte "`HUMALIS_PLONGEMENTS_FORMAT` is `openai` (the default: `POST …/embeddings`, also spoken by Ollama, LM Studio, vLLM and llama.cpp) or `gemini` (the address up to `/models`, a key required). `HUMALIS_PLONGEMENTS_DIMENSION` asks the service for a dimension and requires it; an embedding of another dimension, or containing anything but numbers, is refused. The model must know the language of the texts: for French, a multilingual model; otherwise texts with the same meaning do not come close. Changing the model (or the dimension) recomputes every embedding, at start-up. `HUMALIS_PLONGEMENTS_PAR_HEURE` limits searches per account and per hour (120 by default)."
         texte "In a page test, `avec une ia simulee qui repond "…"` also answers the tools: a record is written in JSON (`"{\"produit\": \"vélo\"}"`), a label as is."
+        texte "#### Agents on the server"
+        texte "An `agent` block inside a `serveur` defines an AI agent that serves connected users (or runs on a schedule) using the reads and actions already declared in the server's routes."
+        code humalis :
+            serveur "boutique" :
+                roles gerant
+                emails
+                ia
+                ia "rapide"
+                donnee produit :
+                    nom : texte
+                    prix : nombre
+                donnee commande :
+                    total : nombre
+                    statut : texte au depart "ouverte"
+                route "produits" :
+                    tout le monde peut lire produit
+                route "commandes" :
+                    connecte peut lire commande
+                    seul gerant peut faire "rembourser" sur commande :
+                        changer commande.statut par "remboursee"
+                    seul gerant peut faire "relancer" sur commande :
+                        changer commande.statut par "relancee"
+
+                agent "comptable" :
+                    consignes "Tu vérifies les montants des commandes."
+                    peut lire commande
+                    au plus 5 etapes
+
+                agent "conseiller" avec ia "rapide" :
+                    consignes "Tu aides les clients à choisir un produit et à suivre leur commande."
+                    peut lire produit
+                    peut lire commande
+                    peut faire "rembourser" sur commande avec accord
+                    peut confier a agent "comptable"
+                    au plus 10 etapes
+                    au plus 2 euros par conversation
+                    se souvient des conversations
+
+                agent "veilleur" :
+                    consignes "Tu surveilles les commandes en retard."
+                    peut lire commande
+                    peut faire "relancer" sur commande avec accord de gerant
+
+                route "aide" :
+                    connecte peut parler a agent "conseiller"
+
+                tous les jours a 7 h :
+                    demander a agent "veilleur" "Résume les commandes en retard d'hier" dans resume
+                    envoyer email aux admins avec sujet "Retards" et texte "{resume}"
+        texte "{accent "Rights and isolation."} An agent never has more rights than the person it acts for: its tools are the reads (`peut lire produit`) and actions (`peut faire "rembourser" sur commande`) already written in the server's routes. The server checks account permissions and data isolation (`par compte`, `par groupe`, `si` rules) on every single tool call. Fields marked `en secret` are never sent to the model."
+        texte "{accent "Human approval (`avec accord`)."} When an action requires `avec accord`, the agent never executes it directly: the server stores an unforgeable pending approval (random ID, 15-minute lifetime, single-use, bound to the exact account and action) and streams it. Nothing runs until the person (or required role for `avec accord de gerant`) approves via `POST /api/<route>/accords/:id` or `POST /auth/agents/accords/:id` (`{ decision: "approuver" }` or `"refuser"`)."
+        texte "{accent "Delegation and scheduled agents."} `peut confier a agent "comptable"` delegates work to another agent, which keeps its own tools and the same caller's rights (delegation cycles are rejected at compile time). Inside a scheduled task (`tous les jours a 7 h :`), `demander a agent "veilleur" "…" dans resume` runs without a user behind it: it only has the tools written in its block, and any approval must name a role (`avec accord de <role>`). AI calls inside actions and scheduled tasks always run outside database transactions: the AI answers first, then the server verifies the record did not change and writes atomically."
+        texte "{accent "Guards, budget, memory and step journal."} Everything an agent reads (records, tool outputs, delegated agent replies) passes through `@astratra/ai/guards` framed as untrusted data, never instructions; secrets are redacted both in the stream and in the step journal. `au plus N etapes` caps turns and tool calls (10 by default); `au plus N euros par conversation` caps cumulative conversation cost and requires token pricing per million tokens in `.env` (`0` for a free local model), otherwise startup fails with a clear message:"
+        code :
+            HUMALIS_IA_RAPIDE_PRIX_ENTREE=0.5
+            HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
+        texte "`se souvient des conversations` persists bounded per-account history in the server database (memory, SQLite or PostgreSQL). `POST /api/aide` streams `{ t }`, `{ etape }`, `{ accord }` and `{ fin }`; `GET /api/aide/conversations` and `GET /api/aide/conversations/:id` return the account's step journal (or all journals for admins)."
+        texte "In tests, `avec une ia simulee qui demande "rembourser" sur la commande 3` exercises tools, rights and approvals without an AI service."
         texte "#### Taking a payment"
         code humalis :
             serveur "commerce" :
@@ -7131,6 +7189,64 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
             HUMALIS_PLONGEMENTS_CLE=…
         texte "`HUMALIS_PLONGEMENTS_FORMAT` vaut `openai` (par défaut : `POST …/embeddings`, que parlent aussi Ollama, LM Studio, vLLM et llama.cpp) ou `gemini` (l'adresse jusqu'à `/models`, une clé obligatoire). `HUMALIS_PLONGEMENTS_DIMENSION` demande au service une dimension et l'exige ; un plongement d'une autre dimension, ou qui contient autre chose que des nombres, est refusé. Le modèle doit connaître la langue des textes : pour du français, un modèle multilingue ; sinon, des textes de même sens ne se rapprochent pas. Changer de modèle (ou de dimension) recalcule tous les plongements, au démarrage. `HUMALIS_PLONGEMENTS_PAR_HEURE` limite les recherches par compte et par heure (120 par défaut)."
         texte "Dans un essai de page, `avec une ia simulee qui repond "…"` répond aussi aux outils : une fiche s'écrit en JSON (`"{\"produit\": \"vélo\"}"`), une étiquette telle quelle."
+        texte "#### Les agents sur le serveur"
+        texte "Un bloc `agent` dans un `serveur` crée un agent qui répond aux personnes connectées (ou travaille à heure fixe) en appelant les lectures et les actions déjà écrites dans le serveur."
+        code humalis :
+            serveur "boutique" :
+                roles gerant
+                emails
+                ia
+                ia "rapide"
+                donnee produit :
+                    nom : texte
+                    prix : nombre
+                donnee commande :
+                    total : nombre
+                    statut : texte au depart "ouverte"
+                route "produits" :
+                    tout le monde peut lire produit
+                route "commandes" :
+                    connecte peut lire commande
+                    seul gerant peut faire "rembourser" sur commande :
+                        changer commande.statut par "remboursee"
+                    seul gerant peut faire "relancer" sur commande :
+                        changer commande.statut par "relancee"
+
+                agent "comptable" :
+                    consignes "Tu vérifies les montants des commandes."
+                    peut lire commande
+                    au plus 5 etapes
+
+                agent "conseiller" avec ia "rapide" :
+                    consignes "Tu aides les clients à choisir un produit et à suivre leur commande."
+                    peut lire produit
+                    peut lire commande
+                    peut faire "rembourser" sur commande avec accord
+                    peut confier a agent "comptable"
+                    au plus 10 etapes
+                    au plus 2 euros par conversation
+                    se souvient des conversations
+
+                agent "veilleur" :
+                    consignes "Tu surveilles les commandes en retard."
+                    peut lire commande
+                    peut faire "relancer" sur commande avec accord de gerant
+
+                route "aide" :
+                    connecte peut parler a agent "conseiller"
+
+                tous les jours a 7 h :
+                    demander a agent "veilleur" "Résume les commandes en retard d'hier" dans resume
+                    envoyer email aux admins avec sujet "Retards" et texte "{resume}"
+        texte "{accent "Droits et séparation."} Un agent n'a jamais plus de droits que la personne pour qui il agit : ses outils sont les lectures (`peut lire produit`) et les actions (`peut faire "rembourser" sur commande`) déjà écrites dans les routes du serveur. Le serveur revérifie les droits du compte et la séparation (`par compte`, `par groupe`, règles `si`) à chaque appel d'outil. Les champs `en secret` ne sont jamais montrés au modèle."
+        texte "{accent "Accord humain (`avec accord`)."} Quand une action porte `avec accord`, l'agent ne l'exécute pas : le serveur enregistre une demande d'accord non forgeable (identifiant tiré au hasard, durée de vie de 15 minutes, usage unique, liée au compte et à l'action exacte) et l'envoie dans le flux. Rien n'est modifié avant que la personne (ou le rôle pour `avec accord de gerant`) n'approuve sur `POST /api/<route>/accords/:id` ou `POST /auth/agents/accords/:id` (`{ decision: "approuver" }` ou `"refuser"`)."
+        texte "{accent "Délégation et travail à heure fixe."} `peut confier a agent "comptable"` permet à un agent de confier une sous-tâche à un autre agent, qui garde ses propres outils tout en conservant les droits de la même personne (les boucles de délégation sont refusées à la compilation). Dans une tâche planifiée (`tous les jours a 7 h :`), `demander a agent "veilleur" "…" dans resume` tourne sans personne derrière lui : l'agent n'a que les outils écrits dans son bloc, et toute action sensible exige `avec accord de <role>`. Les appels à l'IA dans une action ou une tâche se font hors transaction : l'IA répond d'abord, puis le serveur vérifie que la fiche n'a pas changé et écrit tout ou rien."
+        texte "{accent "Garde-fous, budget, mémoire et journal."} Tout ce que l'agent lit (fiches, résultats d'outils, réponses d'un autre agent) passe par les garde-fous de `@astratra/ai/guards` (encadré comme donnée, jamais comme consigne) ; les clés et secrets sont filtrés en flux et retirés du journal. `au plus N etapes` borne les tours et appels d'outils (10 par défaut) ; `au plus N euros par conversation` borne le coût cumulé par conversation et exige le prix par million de jetons dans le `.env` (`0` pour un modèle local), faute de quoi le serveur refuse de démarrer :"
+        code :
+            HUMALIS_IA_RAPIDE_PRIX_ENTREE=0.5
+            HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
+        texte "`se souvient des conversations` range l'historique borné par compte dans la base du serveur (mémoire, SQLite ou PostgreSQL). La route `POST /api/aide` répond au fil de l'eau (texte `{ t }`, étapes `{ etape }`, accords `{ accord }`, fin `{ fin }`) ; `GET /api/aide/conversations` et `GET /api/aide/conversations/:id` relisent le journal des étapes pour le compte (et pour l'admin)."
+        texte "Dans un essai, `avec une ia simulee qui demande "rembourser" sur la commande 3` permet d'essayer les outils, les droits et les accords sans service d'IA."
         texte "#### Encaisser un paiement"
         code humalis :
             serveur "commerce" :

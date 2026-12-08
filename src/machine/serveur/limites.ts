@@ -57,6 +57,7 @@ export function limitesDuServeur(serveur: ServeurRI, fichiersProjet: string[] = 
     if (i.type === 'faireService') limiteSituee(`faire "${i.action}" sur ${i.fiche} du serveur "${i.serveur}"`, APPEL_SERVICE_INDISPONIBLE, i.ligne);
     if (i.type === 'signaler') limiteSituee(`signaler "${i.message}" avec ${i.fiche}`, MESSAGE_SERVICE_INDISPONIBLE, i.ligne);
     if (i.type === 'demandeIa') limiteSituee(`demander a ia … dans ${i.variable}`, IA_INDISPONIBLE, i.ligne);
+    if (i.type === 'demandeAgent') limiteSituee(`demander a agent "${i.agent}" … dans ${i.variable}`, IA_INDISPONIBLE, i.ligne);
     if (i.type === 'classerIa') limiteSituee(`classer … dans ${i.variable}`, IA_INDISPONIBLE, i.ligne);
     if (i.type === 'proches') limiteSituee(`les ${i.nombre} plus proches … parmi ${i.donnee}`, SENS_INDISPONIBLE, i.ligne);
   }
@@ -72,6 +73,7 @@ export function limitesDuServeur(serveur: ServeurRI, fichiersProjet: string[] = 
   if (serveur.fidelite) limites.push({ fonction: 'carte de fidélité', traitement: 'refuse', explication: "La carte à tampons vient d'un pack Astratra que la machine n'embarque pas : la route répond 501." });
   if (serveur.donnees.some((d) => d.champs.some((c) => c.sens))) limites.push({ fonction: 'recherche par le sens', traitement: 'refuse', explication: SENS_INDISPONIBLE + ' (la route des plus proches répond 501).' });
   if (serveur.droitIa) limites.push({ fonction: 'demande à l’IA', traitement: 'refuse', explication: "Pas de modèle d'IA dans la machine : la route répond 501." });
+  if (serveur.agents?.length) limites.push({ fonction: 'agents IA', traitement: 'refuse', explication: "Pas de modèle d'IA dans la machine : compilez le serveur pour parler aux agents." });
   if (serveur.connexionGoogle || serveur.connexionApple) limites.push({ fonction: 'connexion avec Google ou Apple', traitement: 'refuse', explication: "Pas d'identifiants OAuth : la route répond « pas réglée », comme un serveur sans GOOGLE_CLIENT_ID. Connectez-vous avec un compte d'essai." });
   if (serveur.donnees.some((d) => d.champs.some((c) => c.type.genre === 'fichier'))) limites.push({ fonction: 'fichiers des données', traitement: 'memoire', explication: "Les fichiers envoyés restent en mémoire, 256 Mo au plus pour tous, et disparaissent quand la machine s'arrête. Le vrai serveur les range sur le disque ou dans un seau S3 (HUMALIS_STOCKAGE)." });
   if (serveur.connexionCleAcces || serveur.doubleAuthentification) limites.push({ fonction: [serveur.doubleAuthentification ? 'double authentification' : '', serveur.connexionCleAcces ? 'clés d’accès' : ''].filter(Boolean).join(' et '), traitement: 'memoire', explication: "Les secrets à six chiffres et les clés d'accès sont gardés en mémoire et disparaissent quand la machine s'arrête. Une clé d'accès créée ici ne vaut que pour cette adresse (localhost) : le vrai serveur en demandera une autre." });

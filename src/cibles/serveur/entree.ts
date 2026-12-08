@@ -26,6 +26,8 @@ export function tableDesChemins(serveurs: ServeurRI[]): { chemin: string; servic
     // celle que le service sert. Elles manquaient : par le relais, tout le temps réel répondait 404, sauf les listes
     // en direct (vérifications d'avant la revue 4.0.0, sur de vrais services lancés en production).
     for (const r of s.routes) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
+    for (const r of s.routesAgents ?? []) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
+    if (s.agents?.some((a) => a.outils.some((o) => o.genre === 'faire' && o.accord !== undefined))) lignes.push({ chemin: '/auth/agents/accords', service: s.nom });
     // Les salons du multijoueur et les websockets nommés : des demandes « Upgrade » que le relais passe au service.
     for (const x of s.salons ?? []) lignes.push({ chemin: '/humalis/salons/' + x.nom, service: s.nom });
     for (const w of s.websockets ?? []) lignes.push({ chemin: '/ws/' + w.nom, service: s.nom });

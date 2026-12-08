@@ -105,7 +105,7 @@ import type {
   Boucle,
   Evenement,
   GenreEvenement,
-  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DemandeIa, ClassementIa, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
+  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DroitAgent, AgentServeur, OutilAgent, DemandeIa, DemandeAgent, ClassementIa, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
 
 /**
  * Les fautes trouvées dans des instructions pendant la lecture d'un fichier. Après une faute, la lecture
@@ -1261,6 +1261,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   const champsCompte: NonNullable<Serveur['champsCompte']> = [];
   let paiements: Serveur['paiements'];
   let droitIa: DroitIa | undefined;
+  const agents: AgentServeur[] = [];
   const departs: NonNullable<Serveur['departs']> = [];
   let captureErreurs: Serveur['captureErreurs'];
   let journal: Serveur['journal'];
@@ -1371,6 +1372,10 @@ function analyserServeur(flux: FluxTokens): Serveur {
     } else if (estDroitIa(flux)) {
       const droit = analyserRegle(flux, roles !== undefined);
       if (droit.type === 'DroitIa') droitIa = droit;
+    } else if (estDroitAgent(flux)) {
+      throw new ErreurSyntaxique('« … peut parler a agent » s’écrit dans une route, par exemple : route "aide" : puis, en dessous, connecte peut parler a agent "conseiller".', token.ligne);
+    } else if (estLeMot(token, 'agent') && flux.regarder(1).type === 'CHAINE') {
+      agents.push(analyserAgentServeur(flux));
     } else if (estLeMot(token, 'paiements')) {
       paiements = analyserBesoin(flux, 'paiements', 'stripe', 'le service de paiement se branche dans le .env');
     } else if (estLeMot(token, 'ia') && flux.regarder(1).type === 'CHAINE') {
@@ -1516,6 +1521,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(champsCompte.length ? { champsCompte } : {}),
     ...(paiements ? { paiements } : {}),
     ...(droitIa ? { droitIa } : {}),
+    ...(agents.length ? { agents } : {}),
     ...(iasNommees.length ? { iasNommees } : {}),
     ...(emails ? { emails } : {}),
     ...(invitations ? { invitations } : {}),
@@ -1831,6 +1837,7 @@ function analyserRoute(flux: FluxTokens, avecRoles = false): Route {
   let apresPaiement: ApresPaiement | undefined;
   const droitsServices: DroitService[] = [];
   let cache: Route['cache'];
+  let droitAgent: DroitAgent | undefined;
   chaqueLigne(flux, () => {
     if (estLeMot(flux.actuel(), 'en') && estLeMot(flux.regarder(1), 'cache')) {
       // « en cache pendant 5 minutes » : les lectures de la route se gardent ; une écriture les efface.
@@ -1855,10 +1862,13 @@ function analyserRoute(flux: FluxTokens, avecRoles = false): Route {
       if (lue.type === 'Regle') regles.push(lue);
       else if (lue.type === 'ActionServeur') actions.push(lue);
       else if (lue.type === 'ResumeServeur') resumes.push(lue);
-      else throw new ErreurSyntaxique('« … peut demander a ia » s’écrit directement dans le serveur, pas dans une route.', lue.ligne);
+      else if (lue.type === 'DroitAgent') {
+        if (droitAgent) throw new ErreurSyntaxique(`la route « ${adresse} » ouvre déjà un agent (ligne ${droitAgent.ligne}) : écrivez une autre route pour un autre agent.`, lue.ligne);
+        droitAgent = lue;
+      } else throw new ErreurSyntaxique('« … peut demander a ia » s’écrit directement dans le serveur, pas dans une route.', lue.ligne);
     }
   });
-  return { type: 'Route', adresse, regles, ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ligne: debut.ligne };
+  return { type: 'Route', adresse, regles, ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ...(droitAgent ? { droitAgent } : {}), ligne: debut.ligne };
 }
 
 /** « le serveur "commandes" peut lire produit » ; « le serveur "commandes" peut faire "reserver" sur produit » (sans corps : l'action existe déjà). */
@@ -2051,7 +2061,141 @@ function estDroitIa(flux: FluxTokens): boolean {
   return false;
 }
 
-function analyserRegle(flux: FluxTokens, avecRoles = false): Regle | ActionServeur | ResumeServeur | DroitIa {
+function estDroitAgent(flux: FluxTokens): boolean {
+  for (let i = 0; i < 12 && flux.regarder(i).type !== 'FIN_LIGNE'; i++) {
+    if (estLeMot(flux.regarder(i), 'peut') || estLeMot(flux.regarder(i), 'peuvent')) return estLeMot(flux.regarder(i + 1), 'parler');
+  }
+  return false;
+}
+
+/**
+ * « agent "conseiller" avec ia "rapide" : » (IA2, P10, P12, P13) : consignes, outils autorisés, budget et mémoire.
+ */
+function analyserAgentServeur(flux: FluxTokens): AgentServeur {
+  const debut = flux.avancer();
+  const nom = flux.attendre('CHAINE', undefined, 'le nom de l’agent entre guillemets : agent "conseiller" :').valeur;
+  let ia: string | undefined;
+  if (estLeMot(flux.actuel(), 'avec')) {
+    flux.avancer();
+    if (!estLeMot(flux.actuel(), 'ia') || flux.regarder(1).type !== 'CHAINE') {
+      throw new ErreurSyntaxique(`on écrit : agent "${nom}" avec ia "rapide" :`, debut.ligne);
+    }
+    flux.avancer();
+    ia = flux.avancer().valeur;
+  }
+  flux.attendre('PONCTUATION', ':', `deux-points après la déclaration de l’agent « ${nom} »`);
+  let consignes: AgentServeur['consignes'];
+  const outils: OutilAgent[] = [];
+  let maxEtapes: AgentServeur['maxEtapes'];
+  let maxEuros: AgentServeur['maxEuros'];
+  let memoire: AgentServeur['memoire'];
+  chaqueLigne(flux, () => {
+    const t = flux.actuel();
+    const { ligne } = t;
+    if (estLeMot(t, 'consignes')) {
+      flux.avancer();
+      const texte = flux.attendre('CHAINE', undefined, 'les consignes de l’agent entre guillemets : consignes "…"');
+      if (texte.parties?.some((p) => p.type !== 'texte')) throw new ErreurSyntaxique('les consignes d’un agent s’écrivent en texte fixe, sans valeur insérée.', ligne);
+      if (consignes) throw new ErreurSyntaxique(`les consignes de l’agent « ${nom} » sont déjà écrites (ligne ${consignes.ligne}).`, ligne);
+      consignes = { texte: texte.valeur, ligne };
+      return;
+    }
+    if (estLeMot(t, 'peut')) {
+      flux.avancer();
+      if (estLeMot(flux.actuel(), 'lire')) {
+        flux.avancer();
+        const donnee = flux.attendreNom('le nom de la donnée que l’agent peut lire : peut lire produit').nom;
+        outils.push({ genre: 'lire', donnee, ligne });
+        return;
+      }
+      if (estLeMot(flux.actuel(), 'faire')) {
+        flux.avancer();
+        const action = flux.attendre('CHAINE', undefined, 'le nom de l’action entre guillemets : peut faire "rembourser" sur commande').valeur;
+        if (!estLeMot(flux.actuel(), 'sur')) throw new ErreurSyntaxique(`on écrit : peut faire "${action}" sur commande`, ligne);
+        flux.avancer();
+        const donnee = flux.attendreNom('la donnée de l’action : peut faire "rembourser" sur commande').nom;
+        let accord: 'personne' | string | undefined;
+        if (estLeMot(flux.actuel(), 'avec')) {
+          flux.avancer();
+          if (!estLeMot(flux.actuel(), 'accord')) throw new ErreurSyntaxique(`après « avec », écrivez « accord » ou « accord de gerant » : peut faire "${action}" sur ${donnee} avec accord`, ligne);
+          flux.avancer();
+          // « de » est sauté par le lexer : si un nom suit sur la ligne, c'est le rôle qui donne son accord.
+          if (!flux.verifier('FIN_LIGNE') && !flux.verifier('DEDENT') && !flux.estFini()) {
+            accord = flux.attendreNom('le rôle qui donne son accord : avec accord de gerant').nom;
+          } else {
+            accord = 'personne';
+          }
+        }
+        outils.push({ genre: 'faire', action, donnee, ...(accord !== undefined ? { accord } : {}), ligne });
+        return;
+      }
+      if (estLeMot(flux.actuel(), 'confier')) {
+        flux.avancer();
+        if (!estLeMot(flux.actuel(), 'agent') || flux.regarder(1).type !== 'CHAINE') {
+          throw new ErreurSyntaxique('on écrit : peut confier a agent "comptable"', ligne);
+        }
+        flux.avancer();
+        const cible = flux.avancer().valeur;
+        outils.push({ genre: 'confier', agent: cible, ligne });
+        return;
+      }
+      throw new ErreurSyntaxique('dans un agent, après « peut », écrivez « lire <donnee> », « faire "…" sur <donnee> » ou « confier a agent "…" ».', ligne);
+    }
+    // « au plus 10 etapes » ou « au plus 2 euros par conversation » (« au » est sauté par le lexer).
+    if (estLeMot(t, 'plus')) {
+      flux.avancer();
+      const negatif = flux.accepter('PONCTUATION', '-');
+      const jetonNombre = flux.attendre('NOMBRE', undefined, 'un nombre après « au plus » : au plus 10 etapes, ou au plus 2 euros par conversation');
+      const valeur = (negatif ? -1 : 1) * Number(jetonNombre.valeur);
+      if (estLeMot(flux.actuel(), 'etapes') || estLeMot(flux.actuel(), 'etape')) {
+        flux.avancer();
+        if (maxEtapes) throw new ErreurSyntaxique(`la limite d’étapes de l’agent « ${nom} » est déjà écrite (ligne ${maxEtapes.ligne}).`, ligne);
+        maxEtapes = { valeur, ligne };
+        return;
+      }
+      if (estLeMot(flux.actuel(), 'euros') || estLeMot(flux.actuel(), 'euro')) {
+        flux.avancer();
+        if (!estLeMot(flux.actuel(), 'par') || !estLeMot(flux.regarder(1), 'conversation')) {
+          throw new ErreurSyntaxique('on écrit : au plus 2 euros par conversation', ligne);
+        }
+        flux.avancer();
+        flux.avancer();
+        if (maxEuros) throw new ErreurSyntaxique(`la limite en euros de l’agent « ${nom} » est déjà écrite (ligne ${maxEuros.ligne}).`, ligne);
+        maxEuros = { valeur, ligne };
+        return;
+      }
+      throw new ErreurSyntaxique('après « au plus <nombre> », écrivez « etapes » ou « euros par conversation ».', ligne);
+    }
+    // « se souvient des conversations » (« se » et « des » sont sautés par le lexer).
+    if (estLeMot(t, 'souvient')) {
+      flux.avancer();
+      if (!estLeMot(flux.actuel(), 'conversations') && !estLeMot(flux.actuel(), 'conversation')) {
+        throw new ErreurSyntaxique('on écrit : se souvient des conversations', ligne);
+      }
+      flux.avancer();
+      if (memoire) throw new ErreurSyntaxique(`« se souvient des conversations » est déjà écrit pour l’agent « ${nom} » (ligne ${memoire.ligne}).`, ligne);
+      memoire = { ligne };
+      return;
+    }
+    throw new ErreurSyntaxique(
+      `ligne inconnue dans l’agent « ${nom} » : « ${t.original ?? t.valeur} ». Écrivez consignes "…", peut lire …, peut faire "…" sur …, peut confier a agent "…", au plus N etapes, au plus N euros par conversation ou se souvient des conversations.`,
+      ligne,
+    );
+  });
+  return {
+    type: 'AgentServeur',
+    nom,
+    ...(ia !== undefined ? { ia } : {}),
+    ...(consignes ? { consignes } : {}),
+    outils,
+    ...(maxEtapes ? { maxEtapes } : {}),
+    ...(maxEuros ? { maxEuros } : {}),
+    ...(memoire ? { memoire } : {}),
+    ligne: debut.ligne,
+  };
+}
+
+function analyserRegle(flux: FluxTokens, avecRoles = false): Regle | ActionServeur | ResumeServeur | DroitIa | DroitAgent {
   const debut = flux.actuel();
   const mots: string[] = [];
   while (!estLeMot(flux.actuel(), 'peut') && !estLeMot(flux.actuel(), 'peuvent') && !flux.verifier('FIN_LIGNE') && !flux.estFini()) {
@@ -2082,6 +2226,15 @@ function analyserRegle(flux: FluxTokens, avecRoles = false): Regle | ActionServe
     if (!estLeMot(flux.actuel(), 'ia')) throw new ErreurSyntaxique('on écrit : connecte peut demander a ia', debut.ligne);
     flux.avancer();
     return { type: 'DroitIa', qui, ligne: debut.ligne };
+  }
+  if (estLeMot(flux.actuel(), 'parler')) {
+    flux.avancer();
+    if (!estLeMot(flux.actuel(), 'agent') || flux.regarder(1).type !== 'CHAINE') {
+      throw new ErreurSyntaxique('on écrit : connecte peut parler a agent "conseiller"', debut.ligne);
+    }
+    flux.avancer();
+    const agent = flux.avancer().valeur;
+    return { type: 'DroitAgent', qui, agent, ligne: debut.ligne };
   }
 
   const actions: ActionDonnee[] = [];
@@ -2770,6 +2923,9 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   // « demander a ia "…" dans reponse » (« a » est déjà sauté par le lexer).
   // « demander a ia "rapide" "…" dans reponse » : un texte suivi d'une autre valeur nomme l'IA.
   if (estLeMot(flux.actuel(), 'demander') && estLeMot(flux.regarder(1), 'ia')) return analyserDemandeIa(flux);
+  if (estLeMot(flux.actuel(), 'demander') && estLeMot(flux.regarder(1), 'agent')) {
+    throw new ErreurSyntaxique('« demander a agent » s’écrit dans une tâche planifiée du serveur (tous les jours a 7 h :), pas dans une page.', flux.actuel().ligne);
+  }
   // « classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur » (IA1, P6).
   if (estClassementIa(flux)) return analyserClassementIa(flux);
 
@@ -4430,6 +4586,20 @@ export function analyserDemandeIa(flux: FluxTokens): DemandeIa {
   flux.avancer();
   const variable = flux.attendreNom('la variable qui reçoit la réponse').nom;
   return { type: 'DemandeIa', ...(ia !== undefined ? { ia } : {}), question, ...(comme !== undefined ? { comme } : {}), ...(image !== undefined ? { image } : {}), variable, ligne: debut.ligne } satisfies DemandeIa;
+}
+
+/** « demander a agent "veilleur" "…" dans resume » dans une tâche planifiée du serveur (IA2, P13). */
+export function analyserDemandeAgent(flux: FluxTokens): DemandeAgent {
+  const debut = flux.avancer();
+  flux.avancer();
+  const exemple = 'demander a agent "veilleur" "Résume les commandes en retard" dans resume';
+  if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(`on écrit : ${exemple}`, debut.ligne);
+  const agent = flux.avancer().valeur;
+  const question = analyserOperande(flux);
+  if (!estLeMot(flux.actuel(), 'dans')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, debut.ligne);
+  flux.avancer();
+  const variable = flux.attendreNom(`la variable qui reçoit la réponse : ${exemple}`).nom;
+  return { type: 'DemandeAgent', agent, question, variable, ligne: debut.ligne };
 }
 
 /** « classer … parmi [ » en tête de ligne : « classer » reste un nom ailleurs. */

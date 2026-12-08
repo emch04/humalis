@@ -784,6 +784,17 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: 'serveur "s" :\n    donnee article :\n        titre : texte\n        contenu : texte cherchable par le sens\n    route "articles" :\n        tout le monde peut lire article\n        seul admin peut modifier article\n\npage "p" :\n    calcul proches = les 5 plus proches de champ "Question" parmi article\n    titre "P"\n    champ "Question"\n    pour chaque art dans proches :\n        texte art.titre\n',
   }),
   mot({
+    mot: 'agent',
+    variantes: ['consignes', 'confier', 'parler', 'accord', 'etapes', 'etape', 'euros', 'euro', 'souvient', 'conversations', 'conversation'],
+    categorie: 'structure',
+    concept: 'serveur.agentIa',
+    contextes: ['serveur'],
+    cibles: { web: null, desktop: null, serveur: t('creerAgents(…) sur @astratra/ai et @astratra/agent'), statique: null },
+    couvre: [],
+    description: '« agent "conseiller" avec ia "rapide" : » dans un serveur : déclare un agent IA avec ses consignes, ses lectures et actions (avec accord éventuel), son budget d’étapes et d’euros, sa mémoire par compte, la délégation (« peut confier a agent "…" »), sa route (« connecte peut parler a agent "…" ») et son appel à heure fixe (« demander a agent "…" "…" dans … »).',
+    exemple: 'serveur "boutique" :\n    roles gerant\n    ia "rapide"\n    donnee produit :\n        nom : texte\n    donnee commande :\n        statut : texte au depart "ouverte"\n    route "produits" :\n        tout le monde peut lire produit\n    route "commandes" :\n        connecte peut lire commande\n        seul gerant peut faire "rembourser" sur commande :\n            changer commande.statut par "remboursee"\n    agent "conseiller" avec ia "rapide" :\n        consignes "Tu aides les clients."\n        peut lire produit\n        peut faire "rembourser" sur commande avec accord\n        au plus 10 etapes\n        au plus 2 euros par conversation\n        se souvient des conversations\n    route "aide" :\n        connecte peut parler a agent "conseiller"\n',
+  }),
+  mot({
     mot: 'payer',
     variantes: ['payee', 'paiements'],
     categorie: 'action',

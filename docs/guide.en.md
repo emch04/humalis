@@ -5429,6 +5429,100 @@ default).
 In a page test, `avec une ia simulee qui repond "…"` also answers the tools: a record is written
 in JSON (`"{\"produit\": \"vélo\"}"`), a label as is.
 
+#### Agents on the server
+
+An `agent` block inside a `serveur` defines an AI agent that serves connected users (or runs on a
+schedule) using the reads and actions already declared in the server's routes.
+
+```humalis
+serveur "boutique" :
+    roles gerant
+    emails
+    ia
+    ia "rapide"
+    donnee produit :
+        nom : texte
+        prix : nombre
+    donnee commande :
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "produits" :
+        tout le monde peut lire produit
+    route "commandes" :
+        connecte peut lire commande
+        seul gerant peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+        seul gerant peut faire "relancer" sur commande :
+            changer commande.statut par "relancee"
+
+    agent "comptable" :
+        consignes "Tu vérifies les montants des commandes."
+        peut lire commande
+        au plus 5 etapes
+
+    agent "conseiller" avec ia "rapide" :
+        consignes "Tu aides les clients à choisir un produit et à suivre leur commande."
+        peut lire produit
+        peut lire commande
+        peut faire "rembourser" sur commande avec accord
+        peut confier a agent "comptable"
+        au plus 10 etapes
+        au plus 2 euros par conversation
+        se souvient des conversations
+
+    agent "veilleur" :
+        consignes "Tu surveilles les commandes en retard."
+        peut lire commande
+        peut faire "relancer" sur commande avec accord de gerant
+
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+    tous les jours a 7 h :
+        demander a agent "veilleur" "Résume les commandes en retard d'hier" dans resume
+        envoyer email aux admins avec sujet "Retards" et texte "{resume}"
+```
+
+**Rights and isolation.** An agent never has more rights than the person it acts for: its tools are
+the reads (`peut lire produit`) and actions (`peut faire "rembourser" sur commande`) already written
+in the server's routes. The server checks account permissions and data isolation (`par compte`,
+`par groupe`, `si` rules) on every single tool call. Fields marked `en secret` are never sent to the
+model.
+
+**Human approval (`avec accord`).** When an action requires `avec accord`, the agent never executes
+it directly: the server stores an unforgeable pending approval (random ID, 15-minute lifetime,
+single-use, bound to the exact account and action) and streams it. Nothing runs until the person (or
+required role for `avec accord de gerant`) approves via `POST /api/<route>/accords/:id` or
+`POST /auth/agents/accords/:id` (`{ decision: "approuver" }` or `"refuser"`).
+
+**Delegation and scheduled agents.** `peut confier a agent "comptable"` delegates work to another
+agent, which keeps its own tools and the same caller's rights (delegation cycles are rejected at
+compile time). Inside a scheduled task (`tous les jours a 7 h :`),
+`demander a agent "veilleur" "…" dans resume` runs without a user behind it: it only has the tools
+written in its block, and any approval must name a role (`avec accord de <role>`). AI calls inside
+actions and scheduled tasks always run outside database transactions: the AI answers first, then the
+server verifies the record did not change and writes atomically.
+
+**Guards, budget, memory and step journal.** Everything an agent reads (records, tool outputs,
+delegated agent replies) passes through `@astratra/ai/guards` framed as untrusted data, never
+instructions; secrets are redacted both in the stream and in the step journal. `au plus N etapes`
+caps turns and tool calls (10 by default); `au plus N euros par conversation` caps cumulative
+conversation cost and requires token pricing per million tokens in `.env` (`0` for a free local
+model), otherwise startup fails with a clear message:
+
+```
+HUMALIS_IA_RAPIDE_PRIX_ENTREE=0.5
+HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
+```
+
+`se souvient des conversations` persists bounded per-account history in the server database (memory,
+SQLite or PostgreSQL). `POST /api/aide` streams `{ t }`, `{ etape }`, `{ accord }` and `{ fin }`;
+`GET /api/aide/conversations` and `GET /api/aide/conversations/:id` return the account's step
+journal (or all journals for admins).
+
+In tests, `avec une ia simulee qui demande "rembourser" sur la commande 3` exercises tools, rights
+and approvals without an AI service.
+
 #### Taking a payment
 
 ```humalis

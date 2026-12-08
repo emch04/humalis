@@ -129,8 +129,10 @@ export type EtapeTest =
   /** « avec une ia simulee qui repond "…" » : l'IA répond ce texte pendant l'essai, sans service ni réseau. */
   | { type: 'IaSimulee'; geste: GesteIaSimulee; ligne: number };
 
-/** Ce que fait l'IA simulée : elle répond (IA0) ; « qui demande "…" sur … », pour les outils des agents, viendra à IA2. */
-export type GesteIaSimulee = { genre: 'repond'; texte: string };
+/** Ce que fait l'IA simulée : elle répond (IA0), ou elle demande un outil sur une fiche (IA2, P17). */
+export type GesteIaSimulee =
+  | { genre: 'repond'; texte: string }
+  | { genre: 'demande'; outil: string; donnee: string; cible?: string };
 
 /** « fonction remise avec prix et taux : … rendre … » : un calcul réutilisable. */
 export interface DefinitionFonction {
@@ -523,6 +525,8 @@ export interface Serveur {
   /** « ia "rapide" » : une IA nommée, réglée par HUMALIS_IA_RAPIDE_… dans le .env. */
   iasNommees?: { nom: string; ligne: number }[];
   droitIa?: DroitIa;
+  /** « agent "conseiller" avec ia "rapide" : » : un agent sur le serveur (IA2, P10, P12, P13). */
+  agents?: AgentServeur[];
   /** « document "facture" de commande : ». */
   documents?: DocumentServeur[];
   /** « tous les jours a 7 h : » : le travail que le serveur fait seul. */
@@ -709,6 +713,8 @@ export interface Route {
   droitsServices?: DroitService[];
   /** « en cache pendant 5 minutes » : le serveur garde les lectures de la route, en secondes ; une écriture les efface. */
   cache?: { secondes: number; ligne: number };
+  /** « connecte peut parler a agent "conseiller" » : cette route ouvre un agent du serveur (IA2, P10). */
+  droitAgent?: DroitAgent;
   ligne: number;
 }
 
@@ -804,6 +810,43 @@ export interface ApresPaiement {
 export interface DroitIa {
   type: 'DroitIa';
   qui: Qui;
+  ligne: number;
+}
+
+/** « connecte peut parler a agent "conseiller" » : ouvre une route vers cet agent (IA2, P10). */
+export interface DroitAgent {
+  type: 'DroitAgent';
+  qui: Qui;
+  agent: string;
+  ligne: number;
+}
+
+/** Un outil autorisé dans le bloc d'un agent : lecture, action (avec accord éventuel) ou délégation (P10, P12, P13). */
+export type OutilAgent =
+  | { genre: 'lire'; donnee: string; ligne: number }
+  | { genre: 'faire'; action: string; donnee: string; accord?: 'personne' | string; ligne: number }
+  | { genre: 'confier'; agent: string; ligne: number };
+
+/** « agent "conseiller" avec ia "rapide" : » dans un serveur (IA2, P10, P12, P13). */
+export interface AgentServeur {
+  type: 'AgentServeur';
+  nom: string;
+  /** « avec ia "rapide" » ; absent : l'IA sans nom (« ia »). */
+  ia?: string;
+  consignes?: { texte: string; ligne: number };
+  outils: OutilAgent[];
+  maxEtapes?: { valeur: number; ligne: number };
+  maxEuros?: { valeur: number; ligne: number };
+  memoire?: { ligne: number };
+  ligne: number;
+}
+
+/** « demander a agent "veilleur" "…" dans resume » dans une tâche planifiée (IA2, P13). */
+export interface DemandeAgent {
+  type: 'DemandeAgent';
+  agent: string;
+  question: Expression;
+  variable: string;
   ligne: number;
 }
 
@@ -960,7 +1003,9 @@ export type InstructionServeur =
   | { type: 'NotificationServeur'; envoi: EnvoiNotification; ligne: number }
   /** « demander a ia "…" comme demande dans d », « classer avis.texte parmi […] dans humeur » : sur le serveur (IA1). */
   | DemandeIa
-  | ClassementIa;
+  | ClassementIa
+  /** « demander a agent "veilleur" "…" dans resume » : un agent appelé dans une tâche planifiée (IA2, P13). */
+  | DemandeAgent;
 
 export interface ComposantExterne {
   type: 'ComposantExterne';

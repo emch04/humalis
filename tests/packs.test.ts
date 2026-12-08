@@ -17,6 +17,7 @@ describe('les packs Astratra du compilateur', () => {
       'pdfkit',
       '@astratra/loyalty',
       '@astratra/ai',
+      '@astratra/agent',
       '@astratra/resilience',
       '@astratra/client',
     ]);
