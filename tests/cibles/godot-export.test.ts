@@ -4,6 +4,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
+import { decoderPngRgba } from '../../src/image/png.js';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetGodot } from '../../src/cibles/godot/projet.js';
 import { nomDeFichierExporte, presetsExport } from '../../src/cibles/godot/exporter.js';
@@ -25,6 +27,28 @@ const fenetre = process.env.HUMALIS_GODOT_FENETRE === '1';
 const dossierCaptures = process.env.HUMALIS_CAPTURES;
 const cli = new URL('../../dist/cli.js', import.meta.url).pathname;
 const exemples = new URL('../../exemples/jeux/', import.meta.url).pathname;
+const bundletool = process.env.HUMALIS_BUNDLETOOL;
+
+/** Un logo d'essai, PNG RGBA de 1024 points écrit à la main : un rond orange sur fond transparent. */
+const LOGO = (() => {
+  const n = 1024;
+  const lignes = Buffer.alloc(n * (1 + n * 4));
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) < n * 0.42) lignes.set([244, 132, 36, 255], y * (1 + n * 4) + 1 + x * 4);
+  const morceau = (type: string, contenu: Buffer) => {
+    const b = Buffer.alloc(12 + contenu.length);
+    b.writeUInt32BE(contenu.length, 0);
+    b.write(type, 4, 'latin1');
+    contenu.copy(b, 8);
+    b.writeUInt32BE(crc32(b.subarray(4, 8 + contenu.length)) >>> 0, 8 + contenu.length);
+    return b;
+  };
+  const entete = Buffer.alloc(13);
+  entete.writeUInt32BE(n, 0);
+  entete.writeUInt32BE(n, 4);
+  entete[8] = 8;
+  entete[9] = 6;
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), morceau('IHDR', entete), morceau('IDAT', deflateSync(lignes)), morceau('IEND', Buffer.alloc(0))]);
+})();
 
 function compile(texte: string) {
   const r = compiler(texte);
@@ -68,7 +92,23 @@ describe('cible Godot (G9) — les préréglages d’exportation et publier.sh',
       ['Web', 'Web', 'exports/web/index.html'],
       ['Android', 'Android', 'exports/android/casse-briques.apk'],
       ['iOS', 'iOS', 'exports/ios/casse-briques.ipa'],
+      ['Play Store', 'Android', 'exports/play/casse-briques.aab'],
     ]);
+    // L'APK reste l'export Android par défaut, sans Gradle ; l'AAB du Play Store passe par la construction Gradle.
+    expect(presets.get('Android')!.options.get('gradle_build/use_gradle_build')).toBe('false');
+    expect(presets.get('Android')!.options.get('gradle_build/export_format')).toBeUndefined();
+    expect(presets.get('Play Store')!.options.get('gradle_build/use_gradle_build')).toBe('true');
+    expect(presets.get('Play Store')!.options.get('gradle_build/export_format')).toBe('1');
+    for (const option of ['package/unique_name', 'package/name', 'architectures/arm64-v8a', 'architectures/x86_64', 'package/signed', 'permissions/internet']) {
+      expect(presets.get('Play Store')!.options.get(option), option).toBe(presets.get('Android')!.options.get(option));
+    }
+    // Aucune clé dans le projet : la signature vient de l'environnement, pour l'APK comme pour l'AAB.
+    for (const preset of ['Android', 'Play Store']) for (const k of ['keystore/release', 'keystore/release_user', 'keystore/release_password']) expect(presets.get(preset)!.options.get(k)).toBe('""');
+    // Le modèle de construction Android (android/build) n'est ni exporté ni suivi par Git.
+    expect(fichiers.get('export_presets.cfg')).toContain('exclude_filter="exports/*, android/*, publier.sh, publier.ps1, LISEZMOI.md"');
+    expect(fichiers.get('.gitignore')).toContain('android/');
+    // Godot 4.6 pose lui-même l'icône et les informations du .exe (sans rcedit).
+    expect(presets.get('Windows')!.options.get('application/modify_resources')).toBe('true');
     expect(presets.get('macOS')!.options.get('binary_format/architecture')).toBe('"universal"');
     expect(presets.get('macOS')!.options.get('application/bundle_identifier')).toBe('"local.humalis.casse-briques"');
     expect(presets.get('Android')!.options.get('package/unique_name')).toBe('"local.humalis.casse_briques"');
@@ -111,7 +151,7 @@ describe('cible Godot (G9) — les préréglages d’exportation et publier.sh',
       expect(spawnSync('sh', ['-n', join(dossier, 'publier.sh')], { encoding: 'utf8' }).status).toBe(0);
       const sans = spawnSync('sh', [join(dossier, 'publier.sh')], { encoding: 'utf8', env: { ...process.env, GODOT: 'true' } });
       expect(sans.status).toBe(2);
-      expect(sans.stderr).toContain('Utilisation : sh publier.sh macos | windows | linux | web | android | ios | tout');
+      expect(sans.stderr).toContain('Utilisation : sh publier.sh macos | windows | linux | web | android | play | ios | tout');
       // Sans Godot nulle part, il le dit.
       const introuvable = spawnSync('sh', [join(dossier, 'publier.sh'), 'web'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } });
       if (!existsSync('/Applications/Godot.app/Contents/MacOS/Godot')) {
@@ -128,7 +168,8 @@ describe('cible Godot (G9) — les préréglages d’exportation et publier.sh',
       const avecVersion = spawnSync('sh', [join(dossier, 'publier.sh'), 'android'], { encoding: 'utf8', env: { ...process.env, GODOT: faux, HUMALIS_VERSION: '1.2.0', HUMALIS_NUMERO: '12' } });
       expect(avecVersion.status, avecVersion.stderr).toBe(0);
       expect(readFileSync(join(dossier, 'vu-version.txt'), 'utf8')).toContain('config/version="1.2.0"');
-      expect(readFileSync(join(dossier, 'vu-numero.txt'), 'utf8')).toBe('version/code=12\n');
+      // Le numéro passe aux deux préréglages Android : l'APK et l'AAB du Play Store.
+      expect(readFileSync(join(dossier, 'vu-numero.txt'), 'utf8')).toBe('version/code=12\nversion/code=12\n');
       expect(existsSync(join(dossier, 'override.cfg'))).toBe(false);
       expect(readFileSync(join(dossier, 'export_presets.cfg'), 'utf8')).toBe(fichiers.get('export_presets.cfg'));
       expect(avecVersion.stderr).toContain('l\'APK de débogage est produit');
@@ -137,10 +178,55 @@ describe('cible Godot (G9) — les préréglages d’exportation et publier.sh',
     }
   });
 
+  it('publier.sh play : l’AAB du Play Store, seulement quand on le demande ; signé par les clés de l’environnement, sinon refusé', () => {
+    const dossier = mkdtempSync(join(tmpdir(), 'humalis-godot-play-'));
+    try {
+      for (const nom of ['publier.sh', 'export_presets.cfg']) writeFileSync(join(dossier, nom), fichiers.get(nom)!);
+      // Un faux Godot qui note ses appels ; il « installe » le modèle de construction comme le vrai (android/build).
+      const faux = join(dossier, 'faux-godot.sh');
+      writeFileSync(faux, '#!/bin/sh\necho "$*" >> appels.txt\nfor a; do dernier="$a"; done\ncase "$*" in *--install-android-build-template*) mkdir -p android/build && touch android/build/build.gradle ;; esac\ncase "$*" in *--export-*) mkdir -p "$(dirname "$dernier")" && touch "$dernier" ;; esac\n', { mode: 0o755 });
+      const appels = () => (existsSync(join(dossier, 'appels.txt')) ? readFileSync(join(dossier, 'appels.txt'), 'utf8').trim().split('\n') : []);
+      const sansCles = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GODOT_ANDROID_KEYSTORE') && k !== 'HUMALIS_DEBOGAGE'));
+      // Sans clé : refusé avant Godot (le Play Store n'accepte qu'un AAB signé), avec la commande qui crée la clé d'envoi.
+      const refus = spawnSync('sh', [join(dossier, 'publier.sh'), 'play'], { encoding: 'utf8', env: { ...sansCles, GODOT: faux } });
+      expect(refus.status).toBe(2);
+      expect(refus.stderr).toContain('Le Play Store n\'accepte qu\'un AAB signé');
+      expect(refus.stderr).toContain('keytool -genkeypair');
+      expect(appels()).toEqual([]);
+      // Avec les clés : le modèle de construction est installé une fois, puis l'AAB est exporté par « Play Store ».
+      const cles = { GODOT_ANDROID_KEYSTORE_RELEASE_PATH: join(dossier, 'envoi.keystore'), GODOT_ANDROID_KEYSTORE_RELEASE_USER: 'envoi', GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: 'secret' };
+      const signe = spawnSync('sh', [join(dossier, 'publier.sh'), 'play'], { encoding: 'utf8', env: { ...sansCles, GODOT: faux, ...cles } });
+      expect(signe.status, signe.stderr).toBe(0);
+      expect(appels()).toEqual(['--headless --path . --import', '--headless --path . --install-android-build-template --export-release Play Store exports/play/casse-briques.aab']);
+      expect(signe.stdout).toContain('Play Store : exports/play/casse-briques.aab');
+      // Une seconde fois : le modèle est déjà là.
+      rmSync(join(dossier, 'appels.txt'));
+      expect(spawnSync('sh', [join(dossier, 'publier.sh'), 'play'], { encoding: 'utf8', env: { ...sansCles, GODOT: faux, ...cles } }).status).toBe(0);
+      expect(appels()).toEqual(['--headless --path . --import', '--headless --path . --export-release Play Store exports/play/casse-briques.aab']);
+      // HUMALIS_DEBOGAGE=1 sans clé : un AAB de débogage, pour essayer.
+      rmSync(join(dossier, 'appels.txt'));
+      const debogage = spawnSync('sh', [join(dossier, 'publier.sh'), 'play'], { encoding: 'utf8', env: { ...sansCles, GODOT: faux, HUMALIS_DEBOGAGE: '1' } });
+      expect(debogage.status, debogage.stderr).toBe(0);
+      expect(appels().at(-1)).toBe('--headless --path . --export-debug Play Store exports/play/casse-briques.aab');
+      // « tout » ne fait pas l'AAB : il ne se fait que sur demande.
+      rmSync(join(dossier, 'appels.txt'));
+      spawnSync('sh', [join(dossier, 'publier.sh'), 'tout'], { encoding: 'utf8', env: { ...sansCles, GODOT: faux, ...cles } });
+      expect(appels().some((a) => a.includes('Play Store') || a.includes('install-android-build-template'))).toBe(false);
+      // Rien de secret n'est écrit dans le projet.
+      expect(readFileSync(join(dossier, 'export_presets.cfg'), 'utf8')).toBe(fichiers.get('export_presets.cfg'));
+      expect(readFileSync(join(dossier, 'export_presets.cfg'), 'utf8')).not.toContain('secret');
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  });
+
   it('le LISEZMOI explique l’exportation ; publier.ps1 accompagne publier.sh', () => {
     expect(fichiers.get('LISEZMOI.md')).toContain('## Exporter et publier');
     expect(fichiers.get('LISEZMOI.md')).toContain('sh publier.sh macos     # exports/macos/casse-briques.zip');
-    expect(fichiers.get('publier.ps1')).toContain("[ValidateSet('windows', 'linux', 'web', 'android', 'macos', 'tout')]");
+    expect(fichiers.get('publier.ps1')).toContain("[ValidateSet('windows', 'linux', 'web', 'android', 'play', 'macos', 'tout')]");
+    expect(fichiers.get('publier.ps1')).toContain('--install-android-build-template');
+    expect(fichiers.get('publier.ps1')).toContain("'Play Store' 'exports/play/casse-briques.aab'");
+    expect(fichiers.get('LISEZMOI.md')).toContain('sh publier.sh play');
   });
 });
 
@@ -237,15 +323,36 @@ describe.skipIf(!avecExport || !existsSync(cli))('cible Godot (G9) — le casse-
   const projet = join(racine, 'sortie');
   const preparer = () => {
     if (existsSync(join(projet, 'project.godot'))) return;
-    copyFileSync(join(exemples, 'casse-briques.humalis'), join(racine, 'casse-briques.humalis'));
+    // Le casse-briques avec un bloc « site » et son logo : l'icône de chaque export en est tirée.
+    writeFileSync(join(racine, 'casse-briques.humalis'), `site :\n    nom "Casse-briques"\n    logo "./logo.png"\n\n${readFileSync(join(exemples, 'casse-briques.humalis'), 'utf8')}`);
+    writeFileSync(join(racine, 'logo.png'), LOGO);
     copyFileSync(join(exemples, 'rebond.wav'), join(racine, 'rebond.wav'));
     const fini = spawnSync(process.execPath, [cli, 'compile', 'casse-briques.humalis', '--cible', 'godot', '--sortie', 'sortie'], { cwd: racine, encoding: 'utf8', env: { ...process.env, HUMALIS_GODOT: godot }, timeout: 300_000 });
     expect(fini.status, fini.stderr).toBe(0);
   };
-  const publier = (plateforme: string) => {
-    const fini = spawnSync('sh', [join(projet, 'publier.sh'), plateforme], { encoding: 'utf8', env: { ...process.env, GODOT: godot }, timeout: 600_000, maxBuffer: 64 * 1024 * 1024 });
+  const publier = (plateforme: string, env: Record<string, string> = {}) => {
+    const fini = spawnSync('sh', [join(projet, 'publier.sh'), plateforme], { encoding: 'utf8', env: { ...process.env, GODOT: godot, ...env }, timeout: 1_200_000, maxBuffer: 64 * 1024 * 1024 });
     expect(fini.status, `${fini.stdout}\n${fini.stderr}`).toBe(0);
     return fini;
+  };
+  /** Les icônes d'un APK ou d'un AAB (Godot 4.6 les range en WebP) : celles tirées du logo, premier plan orange au milieu. */
+  const iconesAndroid = (archive: string, prefixe: string) => {
+    const liste = spawnSync('unzip', ['-Z1', archive], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout.split('\n');
+    for (const nom of ['icon_foreground', 'icon_background', 'icon_monochrome', 'icon']) expect(liste.some((f) => f.startsWith(`${prefixe}res/mipmap`) && /\.(webp|png)$/.test(f) && f.split('/').pop()!.replace(/\.(webp|png)$/, '') === nom), nom).toBe(true);
+    const chemin = liste.find((f) => f.startsWith(`${prefixe}res/mipmap-xxxhdpi`) && /\/icon_foreground\.(webp|png)$/.test(f))!;
+    const extrait = join(racine, `devant-${prefixe ? 'aab' : 'apk'}${extname(chemin)}`);
+    writeFileSync(extrait, spawnSync('unzip', ['-p', archive, chemin], { maxBuffer: 64 * 1024 * 1024 }).stdout as unknown as Buffer);
+    // sips (macOS) lit le WebP et le réécrit en PNG ; ailleurs, la présence des icônes suffit.
+    const png = join(racine, `devant-${prefixe ? 'aab' : 'apk'}.png`);
+    if (extname(chemin) === '.png') copyFileSync(extrait, png);
+    else if (spawnSync('sips', ['-s', 'format', 'png', extrait, '--out', png], { encoding: 'utf8' }).status !== 0) return;
+    const devant = decoderPngRgba(readFileSync(png))!;
+    const milieu = ((devant.hauteur >> 1) * devant.largeur + (devant.largeur >> 1)) * 4;
+    // Le WebP peut être compressé avec pertes : quelques unités d'écart au plus.
+    [244, 132, 36].forEach((c, k) => expect(Math.abs(devant.rgba[milieu + k]! - c)).toBeLessThanOrEqual(8));
+    expect(devant.rgba[milieu + 3]).toBe(255);
+    expect(devant.rgba[3]).toBe(0);
+    garder(png, `export-android-icone-${prefixe ? 'aab' : 'apk'}.png`);
   };
   const garder = (fichier: string, nom: string) => {
     if (!dossierCaptures) return;
@@ -265,6 +372,10 @@ describe.skipIf(!avecExport || !existsSync(cli))('cible Godot (G9) — le casse-
     // Universelle : les deux processeurs des Mac.
     expect(spawnSync('lipo', ['-archs', executable], { encoding: 'utf8' }).stdout.trim().split(' ').sort()).toEqual(['arm64', 'x86_64']);
     expect(spawnSync('codesign', ['--verify', '--deep', application]).status).toBe(0);
+    // L'icône tirée du logo : le .icns du projet, tel quel dans l'application.
+    const plist = readFileSync(join(application, 'Contents/Info.plist'), 'utf8');
+    const nomIcone = /<key>CFBundleIconFile<\/key>\s*<string>([^<]+)<\/string>/.exec(plist)![1]!;
+    expect(readFileSync(join(application, 'Contents/Resources', nomIcone.endsWith('.icns') ? nomIcone : `${nomIcone}.icns`))).toEqual(readFileSync(join(projet, 'icones/macos.icns')));
     // Le jeu exporté, sans écran : 120 images, aucune erreur (les données sont dans l'application, pas de projet autour).
     const seul = spawnSync(executable, ['--headless', '--quit-after', '120'], { cwd: racine, encoding: 'utf8', timeout: 120_000 });
     expect(seul.status, seul.stderr).toBe(0);
@@ -348,6 +459,11 @@ describe.skipIf(!avecExport || !existsSync(cli))('cible Godot (G9) — le casse-
     publier('linux');
     const exe = readFileSync(join(projet, 'exports/windows/casse-briques.exe'));
     expect(exe.subarray(0, 2).toString('latin1')).toBe('MZ');
+    // Godot a posé l'icône du .ico dans le .exe lui-même (sans rcedit) : l'image de 256 points y est, octet pour octet.
+    const ico = readFileSync(join(projet, 'icones/windows.ico'));
+    const derniere = 6 + 6 * 16;
+    const png256 = ico.subarray(ico.readUInt32LE(derniere + 12), ico.readUInt32LE(derniere + 12) + ico.readUInt32LE(derniere + 8));
+    expect(exe.indexOf(png256)).toBeGreaterThan(0);
     const elf = readFileSync(join(projet, 'exports/linux/casse-briques.x86_64'));
     expect([...elf.subarray(0, 4)]).toEqual([0x7f, 0x45, 0x4c, 0x46]);
   }, 900_000);
@@ -361,7 +477,42 @@ describe.skipIf(!avecExport || !existsSync(cli))('cible Godot (G9) — le casse-
     const outils = join(process.env.ANDROID_HOME!, 'build-tools');
     const apksigner = existsSync(outils) ? readdirSync(outils).sort().map((v) => join(outils, v, 'apksigner')).filter((f) => existsSync(f)).at(-1) : undefined;
     if (apksigner) expect(spawnSync(apksigner, ['verify', apk], { encoding: 'utf8' }).status).toBe(0);
+    iconesAndroid(apk, '');
   }, 900_000);
+
+  it.skipIf(!process.env.ANDROID_HOME)('Play Store : l’AAB construit par Gradle, signé par la clé d’envoi (de l’environnement), contrôlé par bundletool', () => {
+    preparer();
+    // Une clé d'envoi d'essai, hors du projet ; elle ne passe que par l'environnement.
+    const cle = join(racine, 'envoi-essai.keystore');
+    const keytool = spawnSync('keytool', ['-genkeypair', '-keystore', cle, '-alias', 'envoi', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-storepass', 'essai-envoi', '-keypass', 'essai-envoi', '-dname', 'CN=Essai Humalis'], { encoding: 'utf8' });
+    expect(keytool.status, keytool.stderr).toBe(0);
+    const fini = publier('play', { GODOT_ANDROID_KEYSTORE_RELEASE_PATH: cle, GODOT_ANDROID_KEYSTORE_RELEASE_USER: 'envoi', GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: 'essai-envoi' });
+    expect(fini.stdout).toContain('Play Store : exports/play/casse-briques.aab');
+    const aab = join(projet, 'exports/play/casse-briques.aab');
+    expect(readFileSync(aab).subarray(0, 2).toString('latin1')).toBe('PK');
+    expect(existsSync(join(projet, 'android/build/build.gradle'))).toBe(true);
+    // Rien de secret dans le projet produit.
+    for (const f of ['export_presets.cfg', 'project.godot']) expect(readFileSync(join(projet, f), 'utf8')).not.toContain('essai-envoi');
+    // Signé par la clé d'envoi (jarsigner, la signature d'un AAB).
+    const verifie = spawnSync('jarsigner', ['-verify', '-verbose', '-certs', aab], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    expect(verifie.stdout).toContain('jar verified');
+    expect(verifie.stdout).toContain('CN=Essai Humalis');
+    iconesAndroid(aab, 'base/');
+    if (!bundletool) return;
+    // bundletool : l'AAB est valide, son manifeste porte l'identifiant du jeu, et il donne des APK installables.
+    const valide = spawnSync(bundletool, ['validate', `--bundle=${aab}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    expect(valide.status, valide.stderr).toBe(0);
+    const manifeste = spawnSync(bundletool, ['dump', 'manifest', `--bundle=${aab}`], { encoding: 'utf8' });
+    expect(manifeste.status, manifeste.stderr).toBe(0);
+    expect(manifeste.stdout).toContain('package="local.humalis.casse_briques"');
+    expect(manifeste.stdout).toContain('android:icon="@mipmap/icon"');
+    const apks = join(racine, 'casse-briques.apks');
+    const outils = join(process.env.ANDROID_HOME!, 'build-tools');
+    const aapt2 = readdirSync(outils).sort().map((v) => join(outils, v, 'aapt2')).filter((f) => existsSync(f)).at(-1)!;
+    const construit = spawnSync(bundletool, ['build-apks', `--bundle=${aab}`, `--output=${apks}`, '--mode=universal', `--aapt2=${aapt2}`, `--ks=${cle}`, '--ks-key-alias=envoi', '--ks-pass=pass:essai-envoi'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    expect(construit.status, construit.stderr).toBe(0);
+    expect(spawnSync('unzip', ['-l', apks], { encoding: 'utf8' }).stdout).toContain('universal.apk');
+  }, 1_800_000);
 
   afterAll(() => rmSync(racine, { recursive: true, force: true }));
 });

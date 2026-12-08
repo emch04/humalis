@@ -1419,6 +1419,9 @@ function compileGodot(application: Application, chemin: string, sortie: string, 
   // La porte de sortie : les voisins des scripts et des scènes Godot joints (res://natif/…), lus à côté d'eux.
   const fichiersNatifs = lireVoisinsGodot(application, chemin);
   if (!fichiersNatifs) return 1;
+  // Le logo du bloc « site » : l'icône du jeu exporté en est tirée.
+  const images = lireImagesDuSite(application, chemin);
+  if (!images) return 1;
   // Les modèles glTF et les ciels panoramiques, tels qu'ils sont écrits : Godot les importe lui-même. Ceux que posent
   // les décors et les morceaux (.hscene) aussi.
   const fichiers3d = new Map<string, string>();
@@ -1453,7 +1456,7 @@ function compileGodot(application: Application, chemin: string, sortie: string, 
       fichiers3d.set(dependance, readFileSync(dep.chemin).toString('base64'));
     }
   }
-  const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin), medias, fichiers3d, ...(fichiersNatifs.size ? { fichiersNatifs } : {}), ...(serveur !== undefined ? { serveur } : {}), ...(reglages.identifiant ? { identifiant: reglages.identifiant } : {}), ...(reglages.equipe ? { equipe: reglages.equipe } : {}) });
+  const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin), medias, fichiers3d, ...(fichiersNatifs.size ? { fichiersNatifs } : {}), ...(images.size ? { images } : {}), ...(serveur !== undefined ? { serveur } : {}), ...(reglages.identifiant ? { identifiant: reglages.identifiant } : {}), ...(reglages.equipe ? { equipe: reglages.equipe } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Godot : rien n\'a été écrit.');
@@ -1479,7 +1482,7 @@ function compileGodot(application: Application, chemin: string, sortie: string, 
   } else if (godot) {
     console.error(`Godot ${godot.version} est trop ancien pour ce projet (il faut Godot ${VERSION_GODOT_CLI} ou plus récent) : rien n'a été importé.`);
   }
-  console.error(`Pour le lancer : godot --path ${sortie} ; pour l'ouvrir : Godot ${VERSION_GODOT_CLI} ou plus récent, « Importer » puis project.godot. Pour l'exporter : sh ${join(sortie, 'publier.sh')} macos | windows | linux | web | android | ios (voir LISEZMOI.md).`);
+  console.error(`Pour le lancer : godot --path ${sortie} ; pour l'ouvrir : Godot ${VERSION_GODOT_CLI} ou plus récent, « Importer » puis project.godot. Pour l'exporter : sh ${join(sortie, 'publier.sh')} macos | windows | linux | web | android | play | ios (voir LISEZMOI.md).`);
   return 0;
 }
 

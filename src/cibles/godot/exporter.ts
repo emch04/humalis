@@ -12,6 +12,7 @@
  * coroutines) : le jeu se sert chez n'importe quel hébergeur, sans les en-têtes d'isolement que demandent les fils.
  */
 import { identifiantDe } from '../android/projet.js';
+import type { IconesGodot } from './icones.js';
 
 export interface OptionsExport {
   /** Le nom du projet (celui du fichier Humalis, sans « .humalis ») : le nom des fichiers exportés. */
@@ -24,6 +25,8 @@ export interface OptionsExport {
   equipe?: string;
   /** Le jeu parle à un serveur (les salons du multijoueur) : Android demande la permission d'Internet. */
   internet?: boolean;
+  /** Les icônes tirées du logo du bloc « site » : les lignes de chaque préréglage. Sans elles, l'icône du projet. */
+  icones?: IconesGodot['presets'];
 }
 
 /** Les plateformes, dans l'ordre des préréglages : le nom donné à publier.sh, le préréglage, le fichier produit. */
@@ -34,6 +37,8 @@ export const PLATEFORMES_GODOT = [
   { cle: 'web', preset: 'Web', plateforme: 'Web', fichier: () => 'exports/web/index.html' },
   { cle: 'android', preset: 'Android', plateforme: 'Android', fichier: (nom: string) => `exports/android/${nom}.apk` },
   { cle: 'ios', preset: 'iOS', plateforme: 'iOS', fichier: (nom: string) => `exports/ios/${nom}.ipa` },
+  // L'AAB que demande le Play Store : la construction Gradle de Godot, seulement par « sh publier.sh play ».
+  { cle: 'play', preset: 'Play Store', plateforme: 'Android', fichier: (nom: string) => `exports/play/${nom}.aab` },
 ] as const;
 
 /** Un nom de fichier sûr partout (minuscules, chiffres, tirets) : celui des fichiers exportés. */
@@ -55,11 +60,38 @@ export function identifiantApple(identifiant: string): string {
 /** `export_presets.cfg` : un préréglage par plateforme. */
 export function presetsExport(options: OptionsExport): string {
   const fichier = nomDeFichierExporte(options.nom);
-  const android = identifiantDe(options.nom, options.identifiant);
-  const apple = identifiantApple(android);
+  const identifiantAndroid = identifiantDe(options.nom, options.identifiant);
+  const apple = identifiantApple(identifiantAndroid);
   // Les fichiers que le jeu lit lui-même (FileAccess) et que Godot n'exporte pas seuls : terrains, cartes navigables,
   // placements des textures des modèles.
   const inclus = '*.hterr, *.hnav, modeles/placements.json';
+  const icones = options.icones;
+  // Android : les mêmes réglages pour l'APK et pour l'AAB du Play Store.
+  const android = (gradle: boolean) => [
+    ...(gradle
+      ? [
+          '; La construction Gradle de Godot (le modèle installé dans android/build par publier.sh play), au format AAB.',
+          'gradle_build/use_gradle_build=true',
+          'gradle_build/export_format=1',
+        ]
+      : ['gradle_build/use_gradle_build=false']),
+    'architectures/armeabi-v7a=false',
+    'architectures/arm64-v8a=true',
+    'architectures/x86=false',
+    'architectures/x86_64=true',
+    `package/unique_name=${chaine(identifiantAndroid)}`,
+    `package/name=${chaine(options.titre)}`,
+    'package/signed=true',
+    '; Le numéro de version (HUMALIS_NUMERO au moment de publier) ; la version vient du projet (HUMALIS_VERSION).',
+    'version/code=1',
+    'version/name=""',
+    '; Les clés de signature viennent de l\'environnement : GODOT_ANDROID_KEYSTORE_RELEASE_PATH, _USER et _PASSWORD.',
+    'keystore/release=""',
+    'keystore/release_user=""',
+    'keystore/release_password=""',
+    `permissions/internet=${options.internet ? 'true' : 'false'}`,
+    ...(icones ? ['; Les icônes tirées du logo du bloc « site » (192 points, et l\'icône adaptative de 432).', ...icones.android] : []),
+  ];
   const reglages: Record<(typeof PLATEFORMES_GODOT)[number]['cle'], string[]> = {
     macos: [
       '; Universel : Mac à puce Apple et Mac Intel (les modèles officiels de Godot sont universels).',
@@ -69,13 +101,15 @@ export function presetsExport(options: OptionsExport): string {
       '; Signature ad hoc à l\'exportation ; publier.sh signe avec votre certificat (HUMALIS_SIGNATURE) et notarise.',
       'codesign/codesign=1',
       'notarization/notarization=0',
+      ...(icones ? ['; L\'icône tirée du logo du bloc « site », de 16 à 1024 points.', ...icones.macos] : []),
     ],
     windows: [
       'binary_format/architecture="x86_64"',
       '; Un seul fichier .exe (les données du jeu sont dedans).',
       'binary_format/embed_pck=true',
-      '; L\'icône et les informations du .exe demandent rcedit (Éditeur > Paramètres de l\'éditeur > Exporter > Windows).',
-      'application/modify_resources=false',
+      '; L\'icône et les informations du .exe (nom, version) : Godot les pose lui-même dans le .exe.',
+      'application/modify_resources=true',
+      ...(icones ? icones.windows : []),
       'codesign/enable=false',
     ],
     linux: [
@@ -91,24 +125,7 @@ export function presetsExport(options: OptionsExport): string {
       'html/focus_canvas_on_start=true',
       'progressive_web_app/enabled=false',
     ],
-    android: [
-      'gradle_build/use_gradle_build=false',
-      'architectures/armeabi-v7a=false',
-      'architectures/arm64-v8a=true',
-      'architectures/x86=false',
-      'architectures/x86_64=true',
-      `package/unique_name=${chaine(android)}`,
-      `package/name=${chaine(options.titre)}`,
-      'package/signed=true',
-      '; Le numéro de version (HUMALIS_NUMERO au moment de publier) ; la version vient du projet (HUMALIS_VERSION).',
-      'version/code=1',
-      'version/name=""',
-      '; Les clés de signature viennent de l\'environnement : GODOT_ANDROID_KEYSTORE_RELEASE_PATH, _USER et _PASSWORD.',
-      'keystore/release=""',
-      'keystore/release_user=""',
-      'keystore/release_password=""',
-      `permissions/internet=${options.internet ? 'true' : 'false'}`,
-    ],
+    android: android(false),
     ios: [
       ...(options.equipe ? [] : ['; L\'équipe Apple Developer manque : recompilez avec --equipe ABCDE12345.']),
       `application/app_store_team_id=${chaine(options.equipe ?? '')}`,
@@ -119,7 +136,9 @@ export function presetsExport(options: OptionsExport): string {
       'application/export_method_release=0',
       'application/export_method_debug=1',
       'application/export_project_only=false',
+      ...(icones ? ['; L\'icône tirée du logo du bloc « site » (opaque) ; Godot en tire les autres tailles.', ...icones.ios] : []),
     ],
+    play: android(true),
   };
   const lignes = [
     '; Produit par Humalis : les préréglages d\'exportation du jeu, un par plateforme (Projet > Exporter dans l\'éditeur).',
@@ -138,7 +157,7 @@ export function presetsExport(options: OptionsExport): string {
       'custom_features=""',
       'export_filter="all_resources"',
       `include_filter=${chaine(inclus)}`,
-      'exclude_filter="exports/*, publier.sh, publier.ps1, LISEZMOI.md"',
+      'exclude_filter="exports/*, android/*, publier.sh, publier.ps1, LISEZMOI.md"',
       `export_path=${chaine(p.fichier(fichier))}`,
       '',
       `[preset.${i}.options]`,
@@ -159,6 +178,7 @@ export function scriptPublierGodot(nom: string): string {
 #   sh publier.sh linux      exports/linux/${fichier}.x86_64
 #   sh publier.sh web        exports/web/index.html : à déposer chez un hébergeur (aucun en-tête particulier)
 #   sh publier.sh android    exports/android/${fichier}.apk
+#   sh publier.sh play       exports/play/${fichier}.aab : l'AAB du Play Store (la construction Gradle de Godot)
 #   sh publier.sh ios        exports/ios/${fichier}.ipa (sur un Mac avec Xcode ; le projet est compilé avec --equipe)
 #   sh publier.sh tout       toutes celles qui se font sur cette machine
 #
@@ -169,6 +189,8 @@ export function scriptPublierGodot(nom: string): string {
 #   HUMALIS_ASC_CLE_ID et HUMALIS_ASC_EMETTEUR (la clé d'App Store Connect), elle est aussi notarisée.
 # Android : GODOT_ANDROID_KEYSTORE_RELEASE_PATH, GODOT_ANDROID_KEYSTORE_RELEASE_USER et
 #   GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD signent la version publiée ; sans elles, l'APK de débogage est produit.
+#   L'AAB (play) demande ces clés (votre clé d'envoi du Play Store), le SDK Android et un JDK 17 dans les réglages
+#   de Godot ; GRADLE_USER_HOME choisit où Gradle range ses fichiers.
 set -eu
 cd "$(dirname "$0")"
 mode="\${1:-}"
@@ -246,6 +268,22 @@ android() {
   fi
 }
 
+# L'AAB du Play Store : la construction Gradle de Godot, dont le modèle s'installe dans android/build la première fois.
+play() {
+  if [ -z "\${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-}" ] && [ -z "\${HUMALIS_DEBOGAGE:-}" ]; then
+    echo "Le Play Store n'accepte qu'un AAB signé : donnez votre clé d'envoi dans GODOT_ANDROID_KEYSTORE_RELEASE_PATH, GODOT_ANDROID_KEYSTORE_RELEASE_USER et GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD (HUMALIS_DEBOGAGE=1 donne un AAB de débogage, pour essayer)." >&2
+    echo "Pour créer la clé d'envoi, rangée hors du projet : keytool -genkeypair -v -keystore ~/cles/envoi.keystore -alias envoi -keyalg RSA -keysize 2048 -validity 10000" >&2
+    exit 2
+  fi
+  importer
+  modele=""
+  [ -f android/build/build.gradle ] || modele="--install-android-build-template"
+  mkdir -p exports/play
+  "$godot" --headless --path . $modele "$genre" "Play Store" "exports/play/${fichier}.aab"
+  [ -e "exports/play/${fichier}.aab" ] || { echo "Godot n'a pas produit exports/play/${fichier}.aab : voir ses messages ci-dessus (le SDK Android et le JDK sont-ils dans les réglages de Godot ?)." >&2; exit 1; }
+  echo "Play Store : exports/play/${fichier}.aab"
+}
+
 ios() {
   grep -q '^application/app_store_team_id=""' export_presets.cfg && { echo "L'exportation iOS demande l'équipe Apple Developer : recompilez avec --equipe ABCDE12345." >&2; exit 2; }
   exporter iOS "exports/ios/${fichier}.ipa"
@@ -257,6 +295,7 @@ case "$mode" in
   linux) importer; exporter Linux "exports/linux/${fichier}.x86_64" ;;
   web) importer; exporter Web exports/web/index.html ;;
   android) importer; android ;;
+  play) play ;;
   ios) importer; ios ;;
   tout)
     importer
@@ -268,7 +307,7 @@ case "$mode" in
     if [ "$(uname -s)" = "Darwin" ] && ! grep -q '^application/app_store_team_id=""' export_presets.cfg; then ios; fi
     ;;
   *)
-    echo "Utilisation : sh publier.sh macos | windows | linux | web | android | ios | tout" >&2
+    echo "Utilisation : sh publier.sh macos | windows | linux | web | android | play | ios | tout" >&2
     exit 2
     ;;
 esac
@@ -283,12 +322,13 @@ export function scriptPublierGodotWindows(nom: string): string {
 #   .\\publier.ps1 linux      exports\\linux\\${fichier}.x86_64
 #   .\\publier.ps1 web        exports\\web\\index.html
 #   .\\publier.ps1 android    exports\\android\\${fichier}.apk
+#   .\\publier.ps1 play       exports\\play\\${fichier}.aab : l'AAB du Play Store (la construction Gradle de Godot)
 #   .\\publier.ps1 macos      exports\\macos\\${fichier}.zip (signature ad hoc ; la signature et la notarisation se font sur un Mac)
 #   .\\publier.ps1 tout       toutes les plateformes ci-dessus
 #
 # $env:GODOT : l'exécutable de Godot 4.6 ou plus récent (sinon « godot » du PATH).
 # $env:HUMALIS_VERSION, $env:HUMALIS_NUMERO, $env:HUMALIS_DEBOGAGE, et les clés Android comme pour publier.sh.
-param([Parameter(Mandatory = $true)][ValidateSet('windows', 'linux', 'web', 'android', 'macos', 'tout')][string]$Plateforme)
+param([Parameter(Mandatory = $true)][ValidateSet('windows', 'linux', 'web', 'android', 'play', 'macos', 'tout')][string]$Plateforme)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -322,6 +362,19 @@ function Android {
   }
 }
 
+# L'AAB du Play Store : signé par la clé d'envoi (refusé sans elle), par la construction Gradle de Godot.
+function Play {
+  if (-not $env:GODOT_ANDROID_KEYSTORE_RELEASE_PATH -and -not $env:HUMALIS_DEBOGAGE) {
+    Write-Error "Le Play Store n'accepte qu'un AAB signé : donnez votre clé d'envoi dans GODOT_ANDROID_KEYSTORE_RELEASE_PATH, _USER et _PASSWORD (HUMALIS_DEBOGAGE=1 donne un AAB de débogage). Pour la créer, hors du projet : keytool -genkeypair -v -keystore $HOME\\cles\\envoi.keystore -alias envoi -keyalg RSA -keysize 2048 -validity 10000"
+    exit 2
+  }
+  New-Item -ItemType Directory -Force -Path 'exports/play' | Out-Null
+  if (Test-Path 'android/build/build.gradle') { & $godot --headless --path . $genre 'Play Store' 'exports/play/${fichier}.aab' }
+  else { & $godot --headless --path . --install-android-build-template $genre 'Play Store' 'exports/play/${fichier}.aab' }
+  if (-not (Test-Path 'exports/play/${fichier}.aab')) { Write-Error "Godot n'a pas produit exports/play/${fichier}.aab : voir ses messages ci-dessus (le SDK Android et le JDK sont-ils dans les réglages de Godot ?)."; exit 1 }
+  Write-Output "Play Store : exports/play/${fichier}.aab"
+}
+
 try {
   if ($env:HUMALIS_VERSION) { Ecrire 'override.cfg' "[application]\`n\`nconfig/version=\`"$($env:HUMALIS_VERSION)\`"\`n" }
   if ($env:HUMALIS_NUMERO) { Ecrire 'export_presets.cfg' ($presets -replace '(?m)^version/code=.*$', "version/code=$($env:HUMALIS_NUMERO)") }
@@ -331,6 +384,7 @@ try {
     'linux' { Exporter 'Linux' 'exports/linux/${fichier}.x86_64' }
     'web' { Exporter 'Web' 'exports/web/index.html' }
     'android' { Android }
+    'play' { Play }
     'macos' { Exporter 'macOS' 'exports/macos/${fichier}.zip' }
     'tout' {
       Exporter 'Windows' 'exports/windows/${fichier}.exe'

@@ -1878,6 +1878,8 @@ export const CODES: Record<string, string> = {
   "commande-godot-natif-non-joint": "HUM-2710",
   "commande-godot-natif-meme-nom": "HUM-2711",
   "commande-godot-natif-absent": "HUM-2712",
+  "commande-godot-icone-logo": "HUM-2713",
+  "commande-godot-icone-distante": "HUM-2714",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

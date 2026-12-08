@@ -113,7 +113,7 @@ The installer is built on the target system (the `.dmg` on a Mac, the `.exe` on 
 
 ```sh
 godot --path my-game-godot
-sh my-game-godot/publier.sh macos   # or windows, linux, web, android, ios, tout
+sh my-game-godot/publier.sh macos   # or windows, linux, web, android, play (the Play Store AAB), ios, tout
 ```
 
 **Server**: a Node server, generated from the file's `serveur "…" :` block. Its `LISEZMOI.md` lists the routes and who may do what.

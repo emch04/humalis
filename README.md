@@ -111,7 +111,7 @@ L'installateur se construit sur le système visé (le `.dmg` sur un Mac, le `.ex
 
 ```sh
 godot --path mon-jeu-godot
-sh mon-jeu-godot/publier.sh macos   # ou windows, linux, web, android, ios, tout
+sh mon-jeu-godot/publier.sh macos   # ou windows, linux, web, android, play (l’AAB du Play Store), ios, tout
 ```
 
 **Serveur** : un serveur Node, produit depuis le bloc `serveur "…" :` du fichier. Son `LISEZMOI.md` liste les routes et qui a le droit de faire quoi.

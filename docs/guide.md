@@ -9455,7 +9455,46 @@ sh jardin-godot/publier.sh tout      # toutes les plateformes que cette machine 
 | `linux` | `exports/linux/<jeu>.x86_64` | un seul fichier |
 | `web` | `exports/web/index.html` | sans fils d'exécution : n'importe quel hébergeur le sert, sans en-tête particulier |
 | `android` | `exports/android/<jeu>.apk` | le SDK Android et un JDK dans les réglages de Godot ; signé par `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `…_USER`, `…_PASSWORD`, sinon l'APK de débogage |
+| `play` | `exports/play/<jeu>.aab` | l'AAB que demande le Play Store, construit par Gradle (seulement sur demande : `tout` ne le fait pas) ; signé par ta clé d'envoi, avec les mêmes variables, refusé sans elles |
 | `ios` | `exports/ios/<jeu>.ipa` | sur un Mac avec Xcode, le projet compilé avec `--equipe` |
 
 `HUMALIS_VERSION=1.2.0` donne la version du jeu, `HUMALIS_NUMERO=12` son numéro (Android), `HUMALIS_DEBOGAGE=1`
 une construction de débogage. `GODOT` donne le chemin de Godot s'il n'est pas dans le `PATH`.
+
+**L'AAB du Play Store.** Google demande un AAB pour une nouvelle application ; Godot ne le produit qu'avec sa
+construction Gradle. `sh publier.sh play` installe la première fois le modèle de construction de Godot dans
+`android/build` (ignoré par Git, jamais exporté), puis construit l'AAB. Il faut le SDK Android et un JDK 17 dans les
+réglages de Godot ; `GRADLE_USER_HOME` choisit où Gradle range ses fichiers. La clé d'envoi ne vient que de
+l'environnement, jamais du projet :
+
+```sh
+keytool -genkeypair -v -keystore ~/cles/envoi.keystore -alias envoi -keyalg RSA -keysize 2048 -validity 10000
+GODOT_ANDROID_KEYSTORE_RELEASE_PATH=~/cles/envoi.keystore GODOT_ANDROID_KEYSTORE_RELEASE_USER=envoi \
+  GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=… sh jardin-godot/publier.sh play
+```
+
+**L'icône du jeu.** Avec un bloc `site` et son logo (un PNG carré, 1024 × 1024 de préférence), l'icône de chaque
+export en est tirée, dans les tailles que chaque plateforme demande, rangées dans `icones/` :
+
+```humalis
+site :
+    nom "Le jardin"
+    logo "./logo.png"
+
+page "jardin" :
+    titre "Le jardin"
+    scene "jardin" de 640 par 360 avec description "Une abeille au-dessus d'un pré" et fond "#cdeac0" :
+        cercle a 320, 120 de rayon 14 avec couleur jaune
+```
+
+| Plateforme | Icône |
+|---|---|
+| le projet | `icone.png` (1024) : la fenêtre du jeu, et le web |
+| macOS | `macos.icns`, de 16 à 1024 points |
+| Windows | `windows.ico`, de 16 à 256 points, posé dans le `.exe` par Godot |
+| Android (APK et AAB) | 192 points, et l'icône adaptative de 432 : le logo dans la zone sûre, un fond, la silhouette (si le logo a de la transparence) |
+| iOS | 1024 points, opaques (l'App Store refuse la transparence) ; Godot en tire les autres tailles |
+
+Le fond de l'icône adaptative et d'iOS est la couleur du bord du logo s'il est opaque jusqu'au bord, sinon le fond de
+la scène. Sans logo, ou avec un logo qui n'est pas un PNG carré (dit en avertissement), le jeu garde l'icône neutre :
+une manette blanche sur le fond de la scène.

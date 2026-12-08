@@ -1384,12 +1384,13 @@ page "garage" :
         lumiere ambiante 0,25
 ```
 
-### Faire du jeu un projet Godot, puis l'exporter (bureau, web, Android, iOS) | Turn the game into a Godot project, then export it (desktop, web, Android, iOS)
+### Faire du jeu un projet Godot, puis l'exporter (bureau, web, Android et l'AAB du Play Store, iOS) | Turn the game into a Godot project, then export it (desktop, web, Android and the Play Store AAB, iOS)
 ```terminal
 humalis compile jeu.humalis --cible godot --sortie jeu-godot
 godot --path jeu-godot
 sh jeu-godot/publier.sh macos
 sh jeu-godot/publier.sh web
+sh jeu-godot/publier.sh play
 ```
 
 ### Poser dans le jeu un composant écrit à la main pour Godot | Place a hand-written component for Godot in the game

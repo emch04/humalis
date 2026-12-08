@@ -139,7 +139,7 @@ describe('cible Godot — la commande', () => {
     writeFileSync(join(dossier, 'jeu.humalis'), VIDE_3D);
     const fini = spawnSync(process.execPath, [cli, 'compile', 'jeu.humalis', '--cible', 'godot', '--sortie', 'sortie', '--sans-importer'], { cwd: dossier, encoding: 'utf8' });
     expect(fini.stderr).toContain('Projet Godot');
-    expect(fini.stderr).toContain('publier.sh macos | windows | linux | web | android | ios');
+    expect(fini.stderr).toContain('publier.sh macos | windows | linux | web | android | play | ios');
     expect(fini.stderr).not.toContain('Import des fichiers');
     expect(fini.status).toBe(0);
     expect(readdirSync(join(dossier, 'sortie')).sort()).toEqual(['.gitignore', '.humalis-fichiers.json', MARQUE_GODOT, 'LISEZMOI.md', 'export_presets.cfg', 'publier.sh', 'publier.ps1', 'icon.svg', 'humalis.gd', 'humalis_jeux.gd', 'humalis_jeux3d.gd', 'humalis_eclairage.gdshaderinc', 'humalis_eclairage.gdshader', 'humalis_eclairage_melange.gdshader', 'humalis_ciel.gdshader', 'humalis_brouillard.gdshader', 'jeu.gd', 'principale.tscn', 'project.godot'].sort());

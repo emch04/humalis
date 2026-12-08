@@ -1,49 +1,8 @@
-import { crc32, deflateSync, inflateSync } from 'node:zlib';
+import { crc32, deflateSync } from 'node:zlib';
+import { decoderPngRgba, lireMorceauxPng } from '../../image/png.js';
 import { dimensionsImage } from '../../image/entete.js';
 
 export const FICHIER_ICONE_WINDOWS = 'icone.ico';
-const DIMENSION_MAX_ICONE = 8192;
-
-interface EnTetePng {
-  largeur: number;
-  hauteur: number;
-  profondeur: number;
-  couleur: number;
-  entrelace: number;
-  palette?: Buffer;
-  transparence?: Buffer;
-  donnees: Buffer[];
-}
-
-function lireMorceauxPng(octets: Buffer): EnTetePng | undefined {
-  if (octets.length < 33 || octets.readUInt32BE(0) !== 0x89504e47 || octets.readUInt32BE(4) !== 0x0d0a1a0a) return undefined;
-  let largeur = 0, hauteur = 0, profondeur = 0, couleur = 0, entrelace = 0;
-  let ihdrVu = false, iendVu = false;
-  let palette: Buffer | undefined, transparence: Buffer | undefined;
-  const donnees: Buffer[] = [];
-  for (let i = 8; i < octets.length;) {
-    if (i + 12 > octets.length) return undefined;
-    const longueur = octets.readUInt32BE(i);
-    if (longueur > octets.length - i - 12) return undefined;
-    const type = octets.toString('latin1', i + 4, i + 8);
-    const contenu = octets.subarray(i + 8, i + 8 + longueur);
-    if (type === 'IHDR') {
-      if (ihdrVu || longueur < 13 || contenu[10] !== 0 || contenu[11] !== 0) return undefined;
-      largeur = contenu.readUInt32BE(0);
-      hauteur = contenu.readUInt32BE(4);
-      profondeur = contenu[8]!;
-      couleur = contenu[9]!;
-      entrelace = contenu[12]!;
-      ihdrVu = true;
-    } else if (type === 'PLTE') palette = contenu;
-    else if (type === 'tRNS') transparence = contenu;
-    else if (type === 'IDAT') donnees.push(contenu);
-    else if (type === 'IEND') { iendVu = true; break; }
-    i += 12 + longueur;
-  }
-  if (!ihdrVu || !iendVu || donnees.length === 0) return undefined;
-  return { largeur, hauteur, profondeur, couleur, entrelace, ...(palette ? { palette } : {}), ...(transparence ? { transparence } : {}), donnees };
-}
 
 function pngRgba256(octets: Buffer): boolean {
   const dimensions = dimensionsImage(octets);
@@ -80,62 +39,6 @@ export function formatIconeWindows(fichier: string, octets: Buffer): 'ico' | 'pn
   if (!/\.png$/i.test(fichier)) return undefined;
   if (pngRgba256(octets)) return 'png';
   return pngReduit256(octets) ? 'png-reduit' : undefined;
-}
-
-/** Un PNG lu en RGBA 8 bits : non entrelacé, 8 ou 16 bits par composante, gris, RVB, palette (8 bits), avec ou sans alpha. */
-function decoderPngRgba(octets: Buffer): { largeur: number; hauteur: number; rgba: Uint8Array } | undefined {
-  const png = lireMorceauxPng(octets);
-  if (!png) return undefined;
-  const { largeur, hauteur, profondeur, couleur, entrelace, palette, transparence, donnees } = png;
-  const composantes = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number>)[couleur];
-  if (!composantes || entrelace !== 0 || largeur === 0 || hauteur === 0 || largeur > DIMENSION_MAX_ICONE || hauteur > DIMENSION_MAX_ICONE) return undefined;
-  if (!(profondeur === 8 || (profondeur === 16 && couleur !== 3))) return undefined;
-  if (couleur === 3 && (!palette || palette.length < 3 || palette.length % 3 !== 0)) return undefined;
-  const pas = composantes * (profondeur / 8);
-  const ligne = largeur * pas;
-  const attendu = hauteur * (ligne + 1);
-  let brut: Buffer;
-  try { brut = inflateSync(Buffer.concat(donnees), { maxOutputLength: attendu }); } catch { return undefined; }
-  if (brut.length !== attendu) return undefined;
-  const lignes = new Uint8Array(hauteur * ligne);
-  for (let y = 0; y < hauteur; y++) {
-    const filtre = brut[y * (ligne + 1)]!;
-    const source = y * (ligne + 1) + 1;
-    const cible = y * ligne;
-    for (let x = 0; x < ligne; x++) {
-      const a = x >= pas ? lignes[cible + x - pas]! : 0;
-      const b = y > 0 ? lignes[cible - ligne + x]! : 0;
-      const c = x >= pas && y > 0 ? lignes[cible - ligne + x - pas]! : 0;
-      const v = brut[source + x]!;
-      let r: number;
-      if (filtre === 0) r = v;
-      else if (filtre === 1) r = v + a;
-      else if (filtre === 2) r = v + b;
-      else if (filtre === 3) r = v + ((a + b) >> 1);
-      else if (filtre === 4) { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); r = v + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c); }
-      else return undefined;
-      lignes[cible + x] = r & 0xff;
-    }
-  }
-  const rgba = new Uint8Array(largeur * hauteur * 4);
-  const octet = (i: number) => lignes[i * (profondeur / 8)]!; // le poids fort d'une composante de 16 bits
-  for (let p = 0; p < largeur * hauteur; p++) {
-    const base = p * composantes;
-    let r: number, v: number, b: number, alpha = 255;
-    if (couleur === 3) {
-      const indice = lignes[p]!;
-      r = palette![indice * 3] ?? 0; v = palette![indice * 3 + 1] ?? 0; b = palette![indice * 3 + 2] ?? 0;
-      alpha = transparence && indice < transparence.length ? transparence[indice]! : 255;
-    } else if (couleur === 0 || couleur === 4) {
-      r = v = b = octet(base);
-      if (couleur === 4) alpha = octet(base + 1);
-    } else {
-      r = octet(base); v = octet(base + 1); b = octet(base + 2);
-      if (couleur === 6) alpha = octet(base + 3);
-    }
-    rgba.set([r, v, b, alpha], p * 4);
-  }
-  return { largeur, hauteur, rgba };
 }
 
 /** Le logo ramené à 256×256 (moyenne de chaque bloc, couleurs pondérées par l'alpha), encodé en PNG RGBA. */

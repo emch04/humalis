@@ -1255,12 +1255,13 @@ page "antiseche" a l'adresse "/antiseche" :
                                 lumiere du soleil venant de 1, -2, -1 avec intensite 3
                                 lumiere ambiante 0,25
                 bloc avec style "aide-entree" :
-                    texte "Faire du jeu un projet Godot, puis l'exporter (bureau, web, Android, iOS)" en anglais "Turn the game into a Godot project, then export it (desktop, web, Android, iOS)" avec style "aide-besoin"
+                    texte "Faire du jeu un projet Godot, puis l'exporter (bureau, web, Android et l'AAB du Play Store, iOS)" en anglais "Turn the game into a Godot project, then export it (desktop, web, Android and the Play Store AAB, iOS)" avec style "aide-besoin"
                     code terminal :
                         humalis compile jeu.humalis --cible godot --sortie jeu-godot
                         godot --path jeu-godot
                         sh jeu-godot/publier.sh macos
                         sh jeu-godot/publier.sh web
+                        sh jeu-godot/publier.sh play
                 bloc avec style "aide-entree" :
                     texte "Poser dans le jeu un composant écrit à la main pour Godot" en anglais "Place a hand-written component for Godot in the game" avec style "aide-besoin"
                     code humalis :

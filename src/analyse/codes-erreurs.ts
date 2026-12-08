@@ -1797,6 +1797,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la scène «…» nomme «…», qui n’est pas joint au projet : posez-le à côté d’elle (natif/ocean.gd).", "HUM-2710"],
   ["deux fichiers différents se joindraient au projet sous le même nom (natif/ocean.gd) : donnez-leur des noms différents.", "HUM-2711"],
   ["le dessin écrit à la main «…» n’a pas de fichier pour Godot : déclarez-le avec utiliser composant \"…\" sur web \"…\" et sur godot \"…\" ; le projet s’ouvre sans lui.", "HUM-2712"],
+  ["le logo «…» ne peut pas servir d’icône au jeu, qui demande un PNG carré (0 × 0 de préférence) : le jeu exporté garde l’icône neutre (une manette).", "HUM-2713"],
+  ["le logo «…» n’est pas un fichier posé à côté du jeu : le jeu exporté garde l’icône neutre (une manette).", "HUM-2714"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1913,6 +1915,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["est de trop ; on écrit : montrer les mesures de la scene", "HUM-1513"],
   ["une fonction sur la carte graphique indique son nuanceur", "HUM-1619"],
   ["une fonction avec un nuanceur reçoit et rend des nombres", "HUM-1620"],
+  ["n’est pas un fichier posé à côté du jeu : le jeu exporté", "HUM-2714"],
   ["ne s’écrit pas pour un champ placé dans « pour chaque »", "HUM-0248"],
   ["n’est pas une image que les navigateurs savent afficher", "HUM-0292"],
   ["décrivez le son pour les personnes qui ne le voient pas", "HUM-0297"],
@@ -2766,6 +2769,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["les deux tableaux ont une colonne", "HUM-1770"],
   ["dont le chemin est écrit tel quel", "HUM-1800"],
   ["est déjà déclarée dans ce serveur", "HUM-2501"],
+  ["ne peut pas servir d’icône au jeu", "HUM-2713"],
   ["n'est pas une propriété de style", "HUM-0043"],
   ["une valeur est attendue. « des »", "HUM-0060"],
   ["une valeur seule comme condition", "HUM-0071"],

@@ -9407,10 +9407,48 @@ sh garden-godot/publier.sh tout      # every platform this machine can build
 | `linux` | `exports/linux/<game>.x86_64` | a single file |
 | `web` | `exports/web/index.html` | no threads: any host serves it, with no special header |
 | `android` | `exports/android/<game>.apk` | the Android SDK and a JDK in Godot's settings; signed with `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `…_USER`, `…_PASSWORD`, otherwise the debug APK |
+| `play` | `exports/play/<game>.aab` | the AAB the Play Store asks for, built by Gradle (only on request: `tout` does not build it); signed with your upload key, through the same variables, refused without them |
 | `ios` | `exports/ios/<game>.ipa` | on a Mac with Xcode, the project compiled with `--equipe` |
 
 `HUMALIS_VERSION=1.2.0` sets the game's version, `HUMALIS_NUMERO=12` its build number (Android), `HUMALIS_DEBOGAGE=1`
 a debug build. `GODOT` gives Godot's path if it is not in the `PATH`.
+
+**The Play Store AAB.** Google asks for an AAB for a new app; Godot only produces one with its Gradle build.
+`sh publier.sh play` installs Godot's build template into `android/build` the first time (ignored by Git, never
+exported), then builds the AAB. Godot's settings need the Android SDK and a JDK 17; `GRADLE_USER_HOME` chooses where
+Gradle keeps its files. The upload key only comes from the environment, never from the project:
+
+```sh
+keytool -genkeypair -v -keystore ~/cles/envoi.keystore -alias envoi -keyalg RSA -keysize 2048 -validity 10000
+GODOT_ANDROID_KEYSTORE_RELEASE_PATH=~/cles/envoi.keystore GODOT_ANDROID_KEYSTORE_RELEASE_USER=envoi \
+  GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=… sh jardin-godot/publier.sh play
+```
+
+**The game's icon.** With a `site` block and its logo (a square PNG, 1024 × 1024 preferably), every export's icon is
+taken from it, in the sizes each platform asks for, stored in `icones/`:
+
+```humalis
+site :
+    nom "Le jardin"
+    logo "./logo.png"
+
+page "jardin" :
+    titre "Le jardin"
+    scene "jardin" de 640 par 360 avec description "A bee above a meadow" et fond "#cdeac0" :
+        cercle a 320, 120 de rayon 14 avec couleur jaune
+```
+
+| Platform | Icon |
+|---|---|
+| the project | `icone.png` (1024): the game window, and the web |
+| macOS | `macos.icns`, from 16 to 1024 points |
+| Windows | `windows.ico`, from 16 to 256 points, placed in the `.exe` by Godot |
+| Android (APK and AAB) | 192 points, and the 432 adaptive icon: the logo in the safe zone, a background, the silhouette (if the logo has transparency) |
+| iOS | 1024 points, opaque (the App Store refuses transparency); Godot derives the other sizes |
+
+The background of the adaptive icon and of iOS is the colour of the logo's edge when it is opaque up to the edge,
+otherwise the scene's background. Without a logo, or with a logo that is not a square PNG (reported as a warning), the
+game keeps the neutral icon: a white gamepad on the scene's background.
 
 ---
 

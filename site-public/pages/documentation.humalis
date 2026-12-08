@@ -11740,8 +11740,32 @@ page "documentation_42" dans "documentation" adresse "/documentation/jeux-dans-g
             rangee "`linux`", "`exports/linux/<game>.x86_64`", "a single file"
             rangee "`web`", "`exports/web/index.html`", "no threads: any host serves it, with no special header"
             rangee "`android`", "`exports/android/<game>.apk`", "the Android SDK and a JDK in Godot's settings; signed with `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `…_USER`, `…_PASSWORD`, otherwise the debug APK"
+            rangee "`play`", "`exports/play/<game>.aab`", "the AAB the Play Store asks for, built by Gradle (only on request: `tout` does not build it); signed with your upload key, through the same variables, refused without them"
             rangee "`ios`", "`exports/ios/<game>.ipa`", "on a Mac with Xcode, the project compiled with `--equipe`"
         texte "`HUMALIS_VERSION=1.2.0` sets the game's version, `HUMALIS_NUMERO=12` its build number (Android), `HUMALIS_DEBOGAGE=1` a debug build. `GODOT` gives Godot's path if it is not in the `PATH`."
+        texte "{accent "The Play Store AAB."} Google asks for an AAB for a new app; Godot only produces one with its Gradle build. `sh publier.sh play` installs Godot's build template into `android/build` the first time (ignored by Git, never exported), then builds the AAB. Godot's settings need the Android SDK and a JDK 17; `GRADLE_USER_HOME` chooses where Gradle keeps its files. The upload key only comes from the environment, never from the project:"
+        code terminal :
+            keytool -genkeypair -v -keystore ~/cles/envoi.keystore -alias envoi -keyalg RSA -keysize 2048 -validity 10000
+            GODOT_ANDROID_KEYSTORE_RELEASE_PATH=~/cles/envoi.keystore GODOT_ANDROID_KEYSTORE_RELEASE_USER=envoi \
+              GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=… sh jardin-godot/publier.sh play
+        texte "{accent "The game's icon."} With a `site` block and its logo (a square PNG, 1024 × 1024 preferably), every export's icon is taken from it, in the sizes each platform asks for, stored in `icones/`:"
+        code humalis :
+            site :
+                nom "Le jardin"
+                logo "./logo.png"
+
+            page "jardin" :
+                titre "Le jardin"
+                scene "jardin" de 640 par 360 avec description "A bee above a meadow" et fond "#cdeac0" :
+                    cercle a 320, 120 de rayon 14 avec couleur jaune
+        tableau "Platform, Icon" :
+            colonnes "Platform", "Icon"
+            rangee "the project", "`icone.png` (1024): the game window, and the web"
+            rangee "macOS", "`macos.icns`, from 16 to 1024 points"
+            rangee "Windows", "`windows.ico`, from 16 to 256 points, placed in the `.exe` by Godot"
+            rangee "Android (APK and AAB)", "192 points, and the 432 adaptive icon: the logo in the safe zone, a background, the silhouette (if the logo has transparency)"
+            rangee "iOS", "1024 points, opaque (the App Store refuses transparency); Godot derives the other sizes"
+        texte "The background of the adaptive icon and of iOS is the colour of the logo's edge when it is opaque up to the edge, otherwise the scene's background. Without a logo, or with a logo that is not a square PNG (reported as a warning), the game keeps the neutral icon: a white gamepad on the scene's background."
     sinon :
         texte "Un jeu écrit en Humalis se compile aussi en {accent "projet Godot"} : `--cible godot` écrit un projet Godot 4.6 complet (une scène en texte, des scripts GDScript, la physique Jolt), qui s'ouvre dans l'éditeur de Godot, s'y retouche, s'y lance et s'exporte vers toutes ses plateformes. Le même fichier donne toujours le jeu web et les applications : Godot est une cible de plus, que tu choisis ou non."
         code humalis :
@@ -11840,8 +11864,32 @@ page "documentation_42" dans "documentation" adresse "/documentation/jeux-dans-g
             rangee "`linux`", "`exports/linux/<jeu>.x86_64`", "un seul fichier"
             rangee "`web`", "`exports/web/index.html`", "sans fils d'exécution : n'importe quel hébergeur le sert, sans en-tête particulier"
             rangee "`android`", "`exports/android/<jeu>.apk`", "le SDK Android et un JDK dans les réglages de Godot ; signé par `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `…_USER`, `…_PASSWORD`, sinon l'APK de débogage"
+            rangee "`play`", "`exports/play/<jeu>.aab`", "l'AAB que demande le Play Store, construit par Gradle (seulement sur demande : `tout` ne le fait pas) ; signé par ta clé d'envoi, avec les mêmes variables, refusé sans elles"
             rangee "`ios`", "`exports/ios/<jeu>.ipa`", "sur un Mac avec Xcode, le projet compilé avec `--equipe`"
         texte "`HUMALIS_VERSION=1.2.0` donne la version du jeu, `HUMALIS_NUMERO=12` son numéro (Android), `HUMALIS_DEBOGAGE=1` une construction de débogage. `GODOT` donne le chemin de Godot s'il n'est pas dans le `PATH`."
+        texte "{accent "L'AAB du Play Store."} Google demande un AAB pour une nouvelle application ; Godot ne le produit qu'avec sa construction Gradle. `sh publier.sh play` installe la première fois le modèle de construction de Godot dans `android/build` (ignoré par Git, jamais exporté), puis construit l'AAB. Il faut le SDK Android et un JDK 17 dans les réglages de Godot ; `GRADLE_USER_HOME` choisit où Gradle range ses fichiers. La clé d'envoi ne vient que de l'environnement, jamais du projet :"
+        code terminal :
+            keytool -genkeypair -v -keystore ~/cles/envoi.keystore -alias envoi -keyalg RSA -keysize 2048 -validity 10000
+            GODOT_ANDROID_KEYSTORE_RELEASE_PATH=~/cles/envoi.keystore GODOT_ANDROID_KEYSTORE_RELEASE_USER=envoi \
+              GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=… sh jardin-godot/publier.sh play
+        texte "{accent "L'icône du jeu."} Avec un bloc `site` et son logo (un PNG carré, 1024 × 1024 de préférence), l'icône de chaque export en est tirée, dans les tailles que chaque plateforme demande, rangées dans `icones/` :"
+        code humalis :
+            site :
+                nom "Le jardin"
+                logo "./logo.png"
+
+            page "jardin" :
+                titre "Le jardin"
+                scene "jardin" de 640 par 360 avec description "Une abeille au-dessus d'un pré" et fond "#cdeac0" :
+                    cercle a 320, 120 de rayon 14 avec couleur jaune
+        tableau "Plateforme, Icône" :
+            colonnes "Plateforme", "Icône"
+            rangee "le projet", "`icone.png` (1024) : la fenêtre du jeu, et le web"
+            rangee "macOS", "`macos.icns`, de 16 à 1024 points"
+            rangee "Windows", "`windows.ico`, de 16 à 256 points, posé dans le `.exe` par Godot"
+            rangee "Android (APK et AAB)", "192 points, et l'icône adaptative de 432 : le logo dans la zone sûre, un fond, la silhouette (si le logo a de la transparence)"
+            rangee "iOS", "1024 points, opaques (l'App Store refuse la transparence) ; Godot en tire les autres tailles"
+        texte "Le fond de l'icône adaptative et d'iOS est la couleur du bord du logo s'il est opaque jusqu'au bord, sinon le fond de la scène. Sans logo, ou avec un logo qui n'est pas un PNG carré (dit en avertissement), le jeu garde l'icône neutre : une manette blanche sur le fond de la scène."
     ligne avec style "doc-suite" :
         lien "← 41. Les robots : ROS 2" en anglais "← 41. Robots: ROS 2" vers "documentation_41"
         lien "Les mots-clés de Humalis en anglais →" en anglais "French keywords at a glance →" vers "documentation_43"

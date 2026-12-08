@@ -29,6 +29,7 @@ import { INTERFACE_GD } from './interface-execution.js';
 import { salonsGd, SERVEUR_PAR_DEFAUT } from './salons.js';
 import { nomDeFichierExporte, presetsExport, scriptPublierGodot, scriptPublierGodotWindows } from './exporter.js';
 import { fichiersJointsGodot } from './natifs.js';
+import { iconesDuLogo, logoUtilisable, type IconesGodot } from './icones.js';
 import { copieGltf, genererJeu3d, type Jeu3dGodot } from './jeux3d.js';
 import { fichiersDuGltf, placementsDesTextures } from '../../ri/modeles.js';
 import { BROUILLARD_GDSHADER, CIEL_GDSHADER, EAU_GDSHADER, ECLAIRAGE_GDSHADER, ECLAIRAGE_MELANGE_GDSHADER, eclairageInclus, sectionGlobales, type GlobalesShader } from './eclairage.js';
@@ -63,6 +64,8 @@ export interface OptionsGodot {
    * place dans le projet (natif/…) → leur contenu en base 64, lus par la commande à côté du fichier joint.
    */
   fichiersNatifs?: Map<string, string>;
+  /** Le logo et l'image de partage du bloc « site », lus par la commande (base 64) : l'icône du jeu vient du logo. */
+  images?: Map<string, string>;
 }
 
 /** Toutes les scènes du fichier, dans l'ordre des pages. */
@@ -100,6 +103,26 @@ function iconeDuJeu(scene: SceneRI): string {
 `;
 }
 
+/**
+ * Les icônes du jeu tirées du logo du bloc « site » : un PNG carré, lu par la commande. Un logo en ligne, ou qui n'est
+ * pas un PNG carré, est dit en avertissement (avec la ligne du bloc), et le jeu garde l'icône neutre.
+ */
+function iconesDuJeu(application: Application, options: OptionsGodot, scene: SceneRI): { icones?: IconesGodot; diagnostics: Diagnostic[] } {
+  const site = application.site;
+  const logo = site?.logo;
+  if (!site || !logo) return { diagnostics: [] };
+  const avertir = (message: string) => ({ diagnostics: [{ gravite: 'avertissement' as const, ligne: site.ligne, message }] });
+  if (/^[a-z][a-z0-9+.-]*:/i.test(logo)) return avertir(`le logo « ${logo} » n’est pas un fichier posé à côté du jeu : le jeu exporté garde l’icône neutre (une manette).`);
+  const contenu = options.images?.get(logo);
+  // Sans ses octets (un appel qui ne les donne pas), l'icône neutre ; la commande les donne toujours.
+  if (contenu === undefined) return { diagnostics: [] };
+  const image = /\.png$/i.test(logo) ? logoUtilisable(Buffer.from(contenu, 'base64')) : undefined;
+  if (!image) return avertir(`le logo « ${logo} » ne peut pas servir d’icône au jeu, qui demande un PNG carré (1024 × 1024 de préférence) : le jeu exporté garde l’icône neutre (une manette).`);
+  const fond = couleurDeFond(scene);
+  const rvb = fond ? (/Color\(([^,]+), ([^,]+), ([^,]+),/.exec(fond)!.slice(1, 4).map((c) => Math.round(Number(c) * 255)) as [number, number, number]) : ([29, 53, 87] as [number, number, number]);
+  return { icones: iconesDuLogo(image, rvb), diagnostics: [] };
+}
+
 /** Le nom d'un nœud Godot : sans les caractères qu'il refuse (. : @ / " %), avec une majuscule. */
 function nomDeNoeud(nom: string): string {
   const propre = nom.replace(/[.:@/"%\s]+/g, ' ').trim().replace(/ (\p{L})/gu, (_, l: string) => l.toUpperCase()).replace(/ /g, '');
@@ -135,7 +158,7 @@ function texteSimple(scene: SceneRI): string {
   return scene.nom;
 }
 
-function projetGodot(application: Application, options: OptionsGodot, scene: SceneRI, titre?: string, globales?: GlobalesShader): string {
+function projetGodot(application: Application, options: OptionsGodot, scene: SceneRI, titre?: string, globales?: GlobalesShader, icone = 'res://icon.svg'): string {
   const lignes = [
     `; Produit par Humalis depuis « ${options.source} » : un projet Godot ${VERSION_GODOT} (voir LISEZMOI.md).`,
     '; Ce fichier se règle aussi dans l\'éditeur de Godot (Projet > Paramètres du projet).',
@@ -148,7 +171,7 @@ function projetGodot(application: Application, options: OptionsGodot, scene: Sce
     `config/description=${chaineGodot(texteSimple(scene))}`,
     'run/main_scene="res://principale.tscn"',
     '; L\'icône du jeu (application Mac, Android, iOS, page web) : à remplacer par la vôtre, en gardant ce nom.',
-    'config/icon="res://icon.svg"',
+    `config/icon="${icone}"`,
     `config/features=PackedStringArray("${VERSION_GODOT}", "Forward Plus")`,
     '',
     '[display]',
@@ -211,7 +234,7 @@ function sceneTscn(scene: SceneRI, noeuds: string[] = [], ressources: string[] =
   ].join('\n');
 }
 
-function lisezmoi(options: OptionsGodot, scene: SceneRI, jeu2d?: Jeu2dGodot): string {
+function lisezmoi(options: OptionsGodot, scene: SceneRI, jeu2d?: Jeu2dGodot, iconeDuLogo = false): string {
   return `# ${options.nom} — projet Godot
 
 Produit par Humalis depuis \`${options.source}\` (\`humalis compile ${options.source} --cible godot --sortie …\`).
@@ -288,7 +311,8 @@ Windows, Linux, le web, Android et iOS. Il faut les **modèles d'exportation** d
 \`\`\`sh
 sh publier.sh macos     # exports/macos/${nomDeFichierExporte(options.nom)}.zip
 sh publier.sh web       # exports/web/index.html, à déposer chez un hébergeur
-sh publier.sh tout      # toutes les plateformes que cette machine sait faire
+sh publier.sh play      # exports/play/${nomDeFichierExporte(options.nom)}.aab, l'AAB du Play Store (la construction Gradle)
+sh publier.sh tout      # toutes les plateformes que cette machine sait faire (sans l'AAB)
 \`\`\`
 
 Sous Windows : \`.\\publier.ps1 windows\`. \`GODOT\` donne le chemin de Godot s'il n'est pas dans le PATH.
@@ -300,7 +324,11 @@ Sous Windows : \`.\\publier.ps1 windows\`. \`GODOT\` donne le chemin de Godot s'
   notarise.
 - **Android** : il faut le SDK Android et un JDK (Éditeur > Paramètres de l'éditeur > Exporter > Android). La version
   publiée est signée avec \`GODOT_ANDROID_KEYSTORE_RELEASE_PATH\`, \`…_USER\` et \`…_PASSWORD\` ; sans elles, l'APK de
-  débogage est produit.
+  débogage est produit. **Le Play Store** demande un AAB : \`sh publier.sh play\` installe une fois le modèle de
+  construction de Godot (\`android/build\`, ignoré par Git) et construit l'AAB avec Gradle, signé par votre clé d'envoi
+  (les mêmes variables, refusé sans elles ; \`HUMALIS_DEBOGAGE=1\` pour un AAB de débogage). Aucune clé n'est écrite
+  dans le projet.
+- **L'icône** : ${iconeDuLogo ? 'tirée du logo du bloc « site » (\`icones/\`), dans les tailles de chaque plateforme' : 'icon.svg (une manette sur le fond de la scène) ; un bloc « site » avec un logo PNG carré la remplace, dans les tailles de chaque plateforme'}.
 - **iOS** : sur un Mac avec Xcode, et le projet compilé avec \`--equipe\` (l'équipe Apple Developer).
 - \`HUMALIS_VERSION=1.2.0\` donne la version du jeu, \`HUMALIS_NUMERO=12\` son numéro (Android).
 
@@ -373,7 +401,9 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   // Étape G3 : les jeux 2D ; étape G4 : les jeux 3D, qui prolongent leur moteur.
   const ecran = application.ecrans.find((e) => scenesDe(e.vue).includes(scene)) as Ecran;
   const jeu: Jeu2dGodot & Partial<Omit<Jeu3dGodot, keyof Jeu2dGodot>> = scene.troisD ? genererJeu3d(application, ecran, scene, options.source, options.medias) : genererJeu2d(application, ecran, scene, options.source);
-  fichiers.set('project.godot', projetGodot(application, options, scene, jeu.titre, jeu.globales));
+  // L'icône : tirée du logo du bloc « site » (un PNG carré), sinon l'icône neutre (icon.svg).
+  const icone = iconesDuJeu(application, options, scene);
+  fichiers.set('project.godot', projetGodot(application, options, scene, jeu.titre, jeu.globales, icone.icones?.projet));
   fichiers.set('principale.tscn', sceneTscn(scene, jeu.noeuds, jeu.ressources ?? [], jeu.externes ?? []));
   fichiers.set('jeu.gd', jeu.jeu);
   fichiers.set('humalis.gd', EXECUTION_GD);
@@ -409,13 +439,14 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   if (jeu.cartes) fichiers.set('cartes.gd', jeu.cartes);
   // Étape G9 : les préréglages d'exportation (bureau, web, Android, iOS) et les scripts qui publient.
   const titreDuJeu = application.site?.nom ?? jeu.titre ?? options.nom;
-  fichiers.set('export_presets.cfg', presetsExport({ nom: options.nom, titre: titreDuJeu, ...(options.identifiant ? { identifiant: options.identifiant } : {}), ...(options.equipe ? { equipe: options.equipe } : {}), internet: Boolean(jeu.salons) }));
+  fichiers.set('export_presets.cfg', presetsExport({ nom: options.nom, titre: titreDuJeu, ...(options.identifiant ? { identifiant: options.identifiant } : {}), ...(options.equipe ? { equipe: options.equipe } : {}), internet: Boolean(jeu.salons), ...(icone.icones ? { icones: icone.icones.presets } : {}) }));
   fichiers.set('publier.sh', scriptPublierGodot(options.nom));
-  fichiers.set('icon.svg', iconeDuJeu(scene));
+  if (icone.icones) for (const [chemin, contenu] of icone.icones.fichiers) fichiers.set(chemin, contenuBinaire(contenu));
+  else fichiers.set('icon.svg', iconeDuJeu(scene));
   fichiers.set('publier.ps1', scriptPublierGodotWindows(options.nom));
-  fichiers.set('.gitignore', '# Le cache de Godot, recréé à chaque ouverture, et les jeux exportés.\n.godot/\nexports/\n');
-  fichiers.set('LISEZMOI.md', lisezmoi(options, scene, jeu));
-  const diagnostics = [...jeu.diagnostics];
+  fichiers.set('.gitignore', '# Le cache de Godot, recréé à chaque ouverture, les jeux exportés, et le modèle de construction Android\n# (installé par « sh publier.sh play »).\n.godot/\nexports/\nandroid/\n');
+  fichiers.set('LISEZMOI.md', lisezmoi(options, scene, jeu, Boolean(icone.icones)));
+  const diagnostics = [...jeu.diagnostics, ...icone.diagnostics];
   for (const autre of scenes.slice(1)) {
     if (!diagnostics.some((d) => d.ligne === autre.ligne && d.message.includes(autre.nom))) diagnostics.push({ gravite: 'avertissement', ligne: autre.ligne, message: `la scène « ${autre.nom} » n'est pas encore traduite pour Godot : le projet ne contient que la première scène du fichier (« ${scene.nom} »).` });
   }
