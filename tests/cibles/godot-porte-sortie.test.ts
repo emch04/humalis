@@ -96,6 +96,16 @@ describe('porte de sortie Godot — la phrase', () => {
     expect(compile(PLAGE('utiliser composant "Ocean" sur godot "./natif/ocean.tscn"')).dessins3d).toEqual([{ nom: 'Ocean', godot: './natif/ocean.tscn', ligne: 1, composant: true }]);
   });
 
+  it('« utiliser dessin 3d … et sur godot … » (phrase validée le 8 décembre) : le dessin a aussi son fichier Godot', () => {
+    expect(compile(PLAGE('utiliser dessin 3d "Ocean" sur web "./ocean.js" et sur godot "./natif/ocean.gd"')).dessins3d).toEqual([{ nom: 'Ocean', web: './ocean.js', godot: './natif/ocean.gd', ligne: 1 }]);
+    expect(compile(PLAGE('utiliser dessin 3d "Ocean" sur godot "./natif/ocean.tscn"')).dessins3d).toEqual([{ nom: 'Ocean', godot: './natif/ocean.tscn', ligne: 1 }]);
+    expect(erreursDe(PLAGE('utiliser dessin 3d "Ocean" sur web "./ocean.js" et sur godot "./ocean.cs"'))).toEqual([
+      '1 : « ./ocean.cs » : sur godot, le dessin est un script GDScript (.gd) ou une scène Godot (.tscn).',
+    ]);
+    expect(erreursDe(PLAGE('utiliser dessin 3d "Ocean" sur godot "./a.gd" et sur godot "./b.gd"'))).toEqual(['1 : « sur godot » est donné deux fois pour « Ocean ».']);
+    expect(erreursDe(PLAGE('utiliser dessin 3d "Ocean" sur linux "./ocean.c"'))[0]).toContain('web (JavaScript), apple (Swift), android (Kotlin), windows (C#) ou godot (GDScript ou scène Godot)');
+  });
+
   it('les vues de page écrites à la main restent ce qu’elles sont (sur apple, android, windows)', () => {
     const application = compile('utiliser composant "Carte" sur apple "./Carte.swift"\n\npage "a" :\n    titre "A"\n    Carte\n');
     expect(application.dessins3d ?? []).toEqual([]);
@@ -158,11 +168,16 @@ describe('porte de sortie Godot — le projet produit', () => {
     expect(avec.fichiers.get('natif/ocean.gd.uid')).toBe(contenuBinaire(Buffer.from('uid://c0a1b2c3d4e5f\n').toString('base64')));
   });
 
-  it('un dessin 3d sans fichier pour Godot reste dit en avertissement, avec la phrase à écrire', () => {
+  it('un dessin 3d avec son fichier Godot est joint et posé comme le composant ; sans lui, un avertissement avec la phrase à écrire', () => {
+    const avec = projet(PLAGE('utiliser dessin 3d "Ocean" sur web "./ocean.js" et sur godot "./ocean.gd"'), { './ocean.gd': OCEAN_GD, './ocean.js': OCEAN_JS });
+    expect(avec.diagnostics).toEqual([]);
+    expect(avec.fichiers.get('natif/ocean.gd')).toBe(OCEAN_GD);
+    expect(avec.fichiers.get('jeu.gd')).toContain('"forme": "natif", "natif": "res://natif/ocean.gd", "nom": "Ocean"');
+    expect(projet(PLAGE('utiliser dessin 3d "Ocean" sur godot "./ocean.gd"'), { './ocean.gd': 'func _ready():\n\tpass\n' }).diagnostics.map((d) => d.message)[0]).toContain('n’a pas de ligne « extends »');
     const texte = PLAGE('utiliser dessin 3d "Ocean" sur web "./ocean.js"');
     const { diagnostics } = projet(texte, { './ocean.js': OCEAN_JS });
     expect(diagnostics.map((d) => `${d.gravite} ${d.ligne} ${d.message}`)).toEqual([
-      'avertissement 10 le dessin écrit à la main « Ocean » n’a pas de fichier pour Godot : déclarez-le avec utiliser composant "Ocean" sur web "…" et sur godot "./natif/ocean.gd" ; le projet s’ouvre sans lui.',
+      'avertissement 10 le dessin écrit à la main « Ocean » n’a pas de fichier pour Godot : déclarez-le avec utiliser dessin 3d "Ocean" sur web "…" et sur godot "./natif/ocean.gd" ; le projet s’ouvre sans lui.',
     ]);
   });
 
@@ -191,6 +206,10 @@ describe.skipIf(!existsSync(cli))('porte de sortie Godot — la commande', () =>
       const fini = compilerDans(dossier);
       expect(fini.status, fini.stderr).toBe(0);
       expect(readFileSync(join(dossier, 'sortie/natif/ocean.gd'), 'utf8')).toBe(OCEAN_GD);
+      writeFileSync(join(dossier, 'plage.humalis'), PLAGE('utiliser dessin 3d "Ocean" sur web "./ocean.js" et sur godot "./ocean.gd"'));
+      const dessin = compilerDans(dossier, 'sortie-dessin');
+      expect(dessin.status, dessin.stderr).toBe(0);
+      expect(readFileSync(join(dossier, 'sortie-dessin/natif/ocean.gd'), 'utf8')).toBe(OCEAN_GD);
       // La scène et son script, rangés dans natif/.
       mkdirSync(join(dossier, 'natif'));
       writeFileSync(join(dossier, 'natif/ocean.gd'), OCEAN_GD);
@@ -221,6 +240,8 @@ describe.skipIf(!existsSync(cli))('porte de sortie Godot — la commande', () =>
         return fini.stderr;
       };
       expect(refus('utiliser composant "Ocean" sur godot "./absent.gd"')).toMatch(/ligne 1\b.*le fichier du composant « Ocean » pour godot est introuvable \(\.\/absent\.gd/);
+      expect(refus('utiliser dessin 3d "Ocean" sur godot "./absent.gd"')).toMatch(/ligne 1\b.*le fichier du dessin « Ocean » pour godot est introuvable \(\.\/absent\.gd/);
+      expect(refus('utiliser dessin 3d "Ocean" sur godot "../secret.gd"')).toMatch(/ligne 1\b/);
       expect(refus('utiliser composant "Ocean" sur godot "../secret.gd"')).toMatch(/ligne 1\b/);
       symlinkSync(join(racine, 'secret.gd'), join(dossier, 'lien.gd'));
       expect(refus('utiliser composant "Ocean" sur godot "./lien.gd"')).toMatch(/ligne 1\b/);
@@ -279,6 +300,10 @@ describe.skipIf(!avecGodot)('porte de sortie Godot — dans un vrai Godot', () =
     const scene = jouer(projet(texte, { './natif/ocean.tscn': OCEAN_TSCN_UID }, new Map([['natif/ocean.gd', Buffer.from(OCEAN_GD).toString('base64')]])).fichiers, 'scene');
     expect(scene.vus).toEqual([{ classe: 'MeshInstance3D', script: 'res://natif/ocean.gd', x: 1, y: 0, z: -2, vagues: 0.25, maillage: true, nom: 'Ocean_f4' }]);
     rmSync(scene.dossier, { recursive: true, force: true });
+    // La même mer déclarée par « utiliser dessin 3d … et sur godot … ».
+    const dessin = jouer(projet(PLAGE('utiliser dessin 3d "Ocean" sur web "./ocean.js" et sur godot "./ocean.gd"', 'Ocean a 2, 0, 0 avec hauteur des vagues 0,75'), { './ocean.gd': OCEAN_GD, './ocean.js': OCEAN_JS }).fichiers, 'dessin');
+    expect(dessin.vus).toEqual([{ classe: 'MeshInstance3D', script: 'res://natif/ocean.gd', x: 2, y: 0, z: 0, vagues: 0.75, maillage: true, nom: 'Ocean_f4' }]);
+    rmSync(dessin.dossier, { recursive: true, force: true });
   }, 300_000);
 
   it.skipIf(!fenetre)('dans une vraie fenêtre : la mer jointe se voit sous le cube (images gardées)', () => {

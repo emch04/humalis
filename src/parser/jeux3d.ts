@@ -488,9 +488,9 @@ export function analyserTourner(flux: FluxTokens, outils: Outils3d): TournerCame
   return { type: 'TournerCamera', angle: sansUnite(flux, outils, DEGRES, 'tourner la camera de 15', debut.ligne), ligne: debut.ligne };
 }
 
-const LANGUES_DESSIN = { web: ['JavaScript', '.js'], apple: ['Swift', '.swift'], android: ['Kotlin', '.kt'], windows: ['C#', '.cs'] } as const;
+const LANGUES_DESSIN = { web: ['JavaScript', '.js'], apple: ['Swift', '.swift'], android: ['Kotlin', '.kt'], windows: ['C#', '.cs'], godot: ['GDScript', '.gd'] } as const;
 
-/** « utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" … » (phrase 31). */
+/** « utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" … » (phrase 31), « … et sur godot "./natif/ocean.gd" ». */
 export function analyserDessin3d(flux: FluxTokens): Dessin3d {
   const debut = flux.avancer();
   flux.avancer();
@@ -509,12 +509,15 @@ export function analyserDessin3d(flux: FluxTokens): Dessin3d {
     flux.avancer();
     const jeton = flux.avancer();
     const plateforme = mot(jeton) as keyof typeof LANGUES_DESSIN;
-    if (!(plateforme in LANGUES_DESSIN)) throw new ErreurSyntaxique(`« ${jeton.original ?? jeton.valeur} » : un dessin écrit à la main se donne pour web (JavaScript), apple (Swift), android (Kotlin) ou windows (C#).`, jeton.ligne);
+    if (!(plateforme in LANGUES_DESSIN)) throw new ErreurSyntaxique(`« ${jeton.original ?? jeton.valeur} » : un dessin écrit à la main se donne pour web (JavaScript), apple (Swift), android (Kotlin), windows (C#) ou godot (GDScript ou scène Godot).`, jeton.ligne);
     const [langue, extension] = LANGUES_DESSIN[plateforme];
     if (dessin[plateforme] !== undefined) throw new ErreurSyntaxique(`« sur ${plateforme} » est donné deux fois pour « ${nom} ».`, jeton.ligne);
     if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(`il manque le chemin du fichier ${langue}, entre guillemets : ${exemple}`, jeton.ligne);
     const fichier = flux.avancer().valeur;
-    if (!fichier.toLowerCase().endsWith(extension)) throw new ErreurSyntaxique(`« ${fichier} » : sur ${plateforme}, le dessin s'écrit en ${langue}, dans un fichier ${extension}.`, jeton.ligne);
+    // « sur godot "./natif/ocean.gd" » ou « "….tscn" » : le script ou la scène Godot joints au projet (phrase du 8 déc.).
+    if (plateforme === 'godot') {
+      if (!/\.(gd|tscn)$/i.test(fichier)) throw new ErreurSyntaxique(`« ${fichier} » : sur godot, le dessin est un script GDScript (.gd) ou une scène Godot (.tscn).`, jeton.ligne);
+    } else if (!fichier.toLowerCase().endsWith(extension)) throw new ErreurSyntaxique(`« ${fichier} » : sur ${plateforme}, le dessin s'écrit en ${langue}, dans un fichier ${extension}.`, jeton.ligne);
     dessin[plateforme] = fichier;
     premier = false;
   }

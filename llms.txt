@@ -1763,6 +1763,7 @@ serveur "boutique" :
 - HUM-1126 Un modèle qui n’est pas en glTF : n’est pas un modèle glTF
 - HUM-1127 Un dessin écrit à la main qui n’est pas déclaré : n’est pas déclaré
 - HUM-1128 Un dessin 3d écrit à la main mal déclaré : commence par une majuscule
+- HUM-2715 Un dessin pour Godot qui n’est ni un script ni une scène : sur godot, le dessin est un script GDScript
 - HUM-1129 Un matériau hors de ses bornes : va de 0 à 1
 - HUM-1376 « sans ombre » ou la portée des ombres mal écrits : on écrit « sans ombre »
 - HUM-1377 Un ciel mal écrit dans une scène 3d : un ciel se règle avec une heure ou une image

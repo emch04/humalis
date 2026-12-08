@@ -652,7 +652,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
     const nom = f.natif?.nom ?? '';
     const dessin = this.application.dessins3d?.find((d) => d.nom === nom);
     if (dessin?.godot === undefined) {
-      this.avertir(`le dessin écrit à la main « ${nom} » n’a pas de fichier pour Godot : déclarez-le avec utiliser composant "${nom}" sur web "…" et sur godot "./natif/${nom.toLowerCase()}.gd" ; le projet s’ouvre sans lui.`);
+      this.avertir(`le dessin écrit à la main « ${nom} » n’a pas de fichier pour Godot : déclarez-le avec utiliser dessin 3d "${nom}" sur web "…" et sur godot "./natif/${nom.toLowerCase()}.gd" ; le projet s’ouvre sans lui.`);
       return undefined;
     }
     return placeDuFichierJoint(dessin.godot);

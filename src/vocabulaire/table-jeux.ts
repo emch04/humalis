@@ -362,7 +362,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
   mot({
     mot: 'dessin', categorie: 'element', concept: 'jeuTroisD.dessin', contextes: ['tournure'],
     cibles: jeu('une fonction JavaScript appelée à chaque image (humalis/dessins3d.js)'),
-    description: '« utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" » : un dessin écrit à la main dans la langue de chaque plateforme (WebGL 2, Metal), placé dans une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 » ; ses réglages sont des nombres.',
+    description: '« utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" » : un dessin écrit à la main dans la langue de chaque plateforme (WebGL 2, Metal ; un script ou une scène pour Godot avec « sur godot "./natif/ocean.gd" »), placé dans une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 » ; ses réglages sont des nombres.',
     exemple: `utiliser dessin 3d "Ocean" sur web "./natif/ocean.js"\n\n${GARAGE('        Ocean a 0, 0, 0 avec hauteur des vagues 0,5\n')}`,
   }),
   // ─── Le niveau 4 : la physique (phrases 32 à 41, Jolt) ───

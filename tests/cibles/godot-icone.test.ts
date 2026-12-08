@@ -80,6 +80,16 @@ function lireIcns(b: Buffer): Record<string, number> {
   return entrees;
 }
 
+/** Le PNG d'une entrée d'un .icns, décodé. */
+function entreeIcns(b: Buffer, cherche: string) {
+  for (let i = 8; i < b.length;) {
+    const longueur = b.readUInt32BE(i + 4);
+    if (b.toString('latin1', i, i + 4) === cherche) return image(b.subarray(i + 8, i + longueur));
+    i += longueur;
+  }
+  throw new Error(`entrée ${cherche} absente`);
+}
+
 /** Les images d'un .ico : leur côté, lu dans le répertoire et dans le PNG de chacune. */
 function lireIco(b: Buffer): number[] {
   expect([b.readUInt16LE(0), b.readUInt16LE(2)]).toEqual([0, 1]);
@@ -133,6 +143,23 @@ describe('icône du jeu Godot — tirée du logo du bloc « site »', () => {
   it('macOS : un .icns de 16 à 1024 points (et leurs versions Retina), donné au préréglage', () => {
     expect(lireIcns(octets(fichiers, 'icones/macos.icns'))).toEqual({ icp4: 16, icp5: 32, icp6: 64, ic07: 128, ic08: 256, ic09: 512, ic10: 1024, ic11: 32, ic12: 64, ic13: 256, ic14: 512 });
     expect(options(fichiers.get('export_presets.cfg')!, 'macOS').get('application/icon')).toBe('"res://icones/macos.icns"');
+  });
+
+  it('macOS : le logo sur un carré arrondi de la couleur du fond, aux proportions de macOS (824 sur 1024), sans plaque grise', () => {
+    const grande = entreeIcns(octets(fichiers, 'icones/macos.icns'), 'ic10');
+    // Hors du carré arrondi (marge de 100 points, coins de rayon 185) : transparent.
+    for (const [x, y] of [[50, 512], [512, 50], [974, 512], [512, 974], [110, 110], [914, 914]]) expect(point(grande, x, y)[3], `${x}, ${y}`).toBe(0);
+    // Dedans : le fond de la scène (le logo est transparent), puis le logo au milieu.
+    expect(point(grande, 512, 110)).toEqual([29, 53, 87, 255]);
+    expect(point(grande, 120, 512)).toEqual([29, 53, 87, 255]);
+    expect(point(grande, 512, 512)).toEqual([230, 30, 40, 255]);
+    // Un logo opaque jusqu'au bord : son bord fait le fond du carré.
+    const plein = projet(JEU(SITE('./logo.png')), new Map([['./logo.png', PLEIN()]])).fichiers;
+    const pleine = entreeIcns(octets(plein, 'icones/macos.icns'), 'ic10');
+    expect(point(pleine, 512, 110)).toEqual([20, 60, 160, 255]);
+    expect(point(pleine, 110, 110)[3]).toBe(0);
+    // Les petites tailles sont tirées du même dessin.
+    expect(point(entreeIcns(octets(fichiers, 'icones/macos.icns'), 'icp4'), 0, 0)[3]).toBe(0);
   });
 
   it('Windows : un .ico de 16 à 256 points, posé dans le .exe par Godot lui-même (sans rcedit)', () => {

@@ -1843,7 +1843,8 @@ page "atelier" :
   exports a function `Fanion({ gl, vueProjection, camera, modele, temps, reglages })` (WebGL 2); the Apple one, a class
   `Fanion: Dessin3dHumalis` drawing with the scene's Metal encoder; the Android one, a class `Fanion :
   Dessin3dHumalis` drawing with OpenGL ES 3.0, on the drawing thread; the Windows one, a class `Fanion :
-  Dessin3dHumalis` drawing with the scene's Direct3D 11 context. Settings are numbers (« vent des collines »
+  Dessin3dHumalis` drawing with the scene's Direct3D 11 context; for Godot, `sur godot "./natif/fanion.gd"` (a script
+  or a scene, see « Games in Godot »). Settings are numbers (« vent des collines »
   becomes `ventCollines`). They are drawn after the shapes, in the same pass.
 - Produced for the web and the desktop (WebGL 2), for iPhone, iPad and Mac (Metal), for Android (OpenGL ES
   3.0) and for Windows (Direct3D 11, through the Vortice packages, added only when a page has a 3d scene; without a
@@ -9378,7 +9379,10 @@ func _ready() -> void:
   `sur apple`, `sur android` and `sur windows` give the app drawings the same way.
 - Refused at compile time, with the line: a missing file, neither `.gd` nor `.tscn`, a path or a link leaving the game
   folder, a scene that does not start with `[gd_scene`, a script without `extends`, a `res://` leading nowhere in the
-  project. A `utiliser dessin 3d` drawing without a Godot file is reported as a warning.
+  project.
+- A `utiliser dessin 3d` drawing also takes its Godot file, with the same checks:
+  `utiliser dessin 3d "Fanion" sur web "./natif/fanion.js" et sur godot "./natif/fanion.gd"`. Without it, Godot opens the
+  project without the drawing, and the compiler reports it as a warning.
 
 **What the compiler says.** What Godot does not translate yet is reported with its line, never silently lost: a
 warning when the game can do without it (a second scene, another page, a keyboard shortcut, a timer, a swipe gesture,
@@ -9441,12 +9445,12 @@ page "jardin" :
 | Platform | Icon |
 |---|---|
 | the project | `icone.png` (1024): the game window, and the web |
-| macOS | `macos.icns`, from 16 to 1024 points |
+| macOS | `macos.icns`, from 16 to 1024 points: the logo on a rounded square of the background colour, in macOS proportions |
 | Windows | `windows.ico`, from 16 to 256 points, placed in the `.exe` by Godot |
 | Android (APK and AAB) | 192 points, and the 432 adaptive icon: the logo in the safe zone, a background, the silhouette (if the logo has transparency) |
 | iOS | 1024 points, opaque (the App Store refuses transparency); Godot derives the other sizes |
 
-The background of the adaptive icon and of iOS is the colour of the logo's edge when it is opaque up to the edge,
+The background of the macOS icon, of the adaptive icon and of iOS is the colour of the logo's edge when it is opaque up to the edge,
 otherwise the scene's background. Without a logo, or with a logo that is not a square PNG (reported as a warning), the
 game keeps the neutral icon: a white gamepad on the scene's background.
 

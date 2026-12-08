@@ -1820,7 +1820,8 @@ page "atelier" :
   web exporte une fonction `Fanion({ gl, vueProjection, camera, modele, temps, reglages })` (WebGL 2) ; celui d'Apple,
   une classe `Fanion: Dessin3dHumalis` qui dessine avec l'encodeur Metal de la scène ; celui d'Android, une classe
   `Fanion : Dessin3dHumalis` qui dessine avec OpenGL ES 3.0, sur le fil du dessin ; celui de Windows, une classe
-  `Fanion : Dessin3dHumalis` qui dessine avec le contexte Direct3D 11 de la scène. Les réglages sont des nombres
+  `Fanion : Dessin3dHumalis` qui dessine avec le contexte Direct3D 11 de la scène ; pour Godot, `sur godot
+  "./natif/fanion.gd"` (un script ou une scène, voir « Les jeux dans Godot »). Les réglages sont des nombres
   (« vent des collines » devient `ventCollines`). Ils sont dessinés après les formes, dans la même passe.
 - Produit pour le web et le bureau (WebGL 2), pour iPhone, iPad et Mac (Metal), pour Android (OpenGL ES 3.0) et
   pour Windows (Direct3D 11, par les paquets Vortice, ajoutés seulement quand une page a une scène 3d ; sans carte
@@ -9424,7 +9425,10 @@ func _ready() -> void:
   3d` ; `sur apple`, `sur android` et `sur windows` donnent, de la même façon, les dessins des applications.
 - Refusé à la compilation, avec la ligne : un fichier absent, ni `.gd` ni `.tscn`, un chemin ou un lien qui sort du
   dossier du jeu, une scène qui ne commence pas par `[gd_scene`, un script sans `extends`, un `res://` qui ne mène à
-  rien dans le projet. Un dessin de `utiliser dessin 3d` sans fichier pour Godot est dit en avertissement.
+  rien dans le projet.
+- Un dessin de `utiliser dessin 3d` prend aussi son fichier Godot, avec les mêmes vérifications :
+  `utiliser dessin 3d "Fanion" sur web "./natif/fanion.js" et sur godot "./natif/fanion.gd"`. Sans lui, Godot ouvre le
+  projet sans le dessin, et la compilation le dit en avertissement.
 
 **Ce que la compilation dit.** Ce que Godot ne traduit pas encore est dit avec sa ligne, jamais perdu en silence :
 un avertissement quand le jeu peut s'en passer (une deuxième scène, une autre page, un raccourci clavier, une minuterie,
@@ -9490,11 +9494,11 @@ page "jardin" :
 | Plateforme | Icône |
 |---|---|
 | le projet | `icone.png` (1024) : la fenêtre du jeu, et le web |
-| macOS | `macos.icns`, de 16 à 1024 points |
+| macOS | `macos.icns`, de 16 à 1024 points : le logo sur un carré arrondi de la couleur du fond, aux proportions de macOS |
 | Windows | `windows.ico`, de 16 à 256 points, posé dans le `.exe` par Godot |
 | Android (APK et AAB) | 192 points, et l'icône adaptative de 432 : le logo dans la zone sûre, un fond, la silhouette (si le logo a de la transparence) |
 | iOS | 1024 points, opaques (l'App Store refuse la transparence) ; Godot en tire les autres tailles |
 
-Le fond de l'icône adaptative et d'iOS est la couleur du bord du logo s'il est opaque jusqu'au bord, sinon le fond de
+Le fond de l'icône macOS, de l'icône adaptative et d'iOS est la couleur du bord du logo s'il est opaque jusqu'au bord, sinon le fond de
 la scène. Sans logo, ou avec un logo qui n'est pas un PNG carré (dit en avertissement), le jeu garde l'icône neutre :
 une manette blanche sur le fond de la scène.

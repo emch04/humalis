@@ -1796,9 +1796,10 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la scène «…» nomme «…», qui n’est pas dans le projet produit : un fichier joint nomme ses voisins par res://natif/….", "HUM-2709"],
   ["la scène «…» nomme «…», qui n’est pas joint au projet : posez-le à côté d’elle (natif/ocean.gd).", "HUM-2710"],
   ["deux fichiers différents se joindraient au projet sous le même nom (natif/ocean.gd) : donnez-leur des noms différents.", "HUM-2711"],
-  ["le dessin écrit à la main «…» n’a pas de fichier pour Godot : déclarez-le avec utiliser composant \"…\" sur web \"…\" et sur godot \"…\" ; le projet s’ouvre sans lui.", "HUM-2712"],
+  ["le dessin écrit à la main «…» n’a pas de fichier pour Godot : déclarez-le avec utiliser dessin 0d \"…\" sur web \"…\" et sur godot \"…\" ; le projet s’ouvre sans lui.", "HUM-2712"],
   ["le logo «…» ne peut pas servir d’icône au jeu, qui demande un PNG carré (0 × 0 de préférence) : le jeu exporté garde l’icône neutre (une manette).", "HUM-2713"],
   ["le logo «…» n’est pas un fichier posé à côté du jeu : le jeu exporté garde l’icône neutre (une manette).", "HUM-2714"],
+  ["«…» : sur godot, le dessin est un script GDScript (.gd) ou une scène Godot (.tscn).", "HUM-2715"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2242,6 +2243,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["le chemin d'une bibliothèque ne remonte pas", "HUM-1683"],
   ["une seule « verification humaine » par page", "HUM-1692"],
   ["cette route demande la vérification humaine", "HUM-1695"],
+  ["sur godot, le dessin est un script GDScript", "HUM-2715"],
   ["demande le nom de la page entre guillemets", "HUM-0195"],
   ["ne s'écrivent que dans une adresse externe", "HUM-0244"],
   ["« etiquettes » sert à une liste de nombres", "HUM-0362"],
