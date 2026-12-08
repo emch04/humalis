@@ -6140,6 +6140,35 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
             HUMALIS_IA_CLE=…
         texte "Humalis adds `/chat/completions` to the address. The key is optional (a model on your machine does not ask for one) and stays on the server. It never travels in clear: with a key, the address starts with `https://`, except towards your own machine (`http://localhost`, `http://127.0.0.1`). `HUMALIS_IA_ADRESSE_2`, `HUMALIS_IA_MODELE_2` and `HUMALIS_IA_CLE_2` set an optional second service, which takes the question over if the first one refuses before writing a word. Without an address or a model, the server refuses every question and says what is missing."
         texte "Each account has a cap shared by all servers: 30 questions an hour, changed by `HUMALIS_IA_PAR_HEURE`. `HUMALIS_IA_JETONS` limits the length of an answer."
+        texte "`HUMALIS_IA_FORMAT` tells the format of the service:"
+        liste :
+            texte "empty or `openai`: the OpenAI-compatible format, the address up to `/v1`;"
+            texte "`responses`: the Responses format (and Open Responses, spoken by Ollama and LM Studio), the address up to `/v1`, stateless;"
+            texte "`anthropic`: the Messages format, the address up to `/v1`, the key in the `x-api-key` header; the length is mandatory there: 1,200 tokens without `HUMALIS_IA_JETONS`;"
+            texte "`gemini`: the Gemini format, the address up to `/models`, the key (mandatory) in the `x-goog-api-key` header."
+        texte "Without a key, no key header is sent (a model on your machine). The server rests an overloaded service for a while (the next questions go to the second service), sets aside for a few seconds a service that fails several times in a row, gives up on a service that does not start answering within 60 seconds and cuts an answer longer than 200,000 characters. An access key (API key, token, private key) that the model might write is removed from the answer before it leaves, unless the person wrote it in their own question."
+        texte "A server can have several AIs, each with its name and its service:"
+        code humalis :
+            serveur "commerce" :
+                ia
+                ia "rapide"
+                connecte peut demander a ia
+
+            page "aide" :
+                variable reponse = ""
+                titre "Aide"
+                texte reponse
+                bouton "Résumer"
+                quand l'utilisateur clique sur "Résumer" :
+                    demander a ia "rapide" "Résume nos horaires en une phrase" dans reponse
+
+            test "l'aide résume" de page "aide" :
+                avec une ia simulee qui repond "Ouvert du lundi au samedi."
+                cliquer sur "Résumer"
+                verifier que texte "Ouvert du lundi au samedi." est visible
+        texte "`ia "rapide"` is set like `ia`, with its name: `HUMALIS_IA_RAPIDE_ADRESSE`, `HUMALIS_IA_RAPIDE_MODELE`, `HUMALIS_IA_RAPIDE_CLE`, `HUMALIS_IA_RAPIDE_FORMAT`, and its second service with `_2`. Without a name, the question goes to `ia`. The compiler refuses a name the server does not have. The right `connecte peut demander a ia` applies to every AI of the server. `HUMALIS_IA_RAPIDE_JETONS` and `HUMALIS_IA_RAPIDE_PAR_HEURE` give `ia "rapide"` its own length and its own cap, counted apart; without them, `HUMALIS_IA_JETONS` and `HUMALIS_IA_PAR_HEURE` apply, and that cap is shared by the AIs that have none of their own. A named AI without settings refuses its questions and says which lines to write."
+        texte "In a page test, `avec une ia simulee qui repond "…"` replaces every AI with this text, with no service and no network: `humalis tester` checks it in Chromium. Several lines give successive answers; the last one repeats."
+        texte "`demander a ia` works on the web, the desktop, Apple and Android. Windows and the static site do not have it yet: the compiler says so, with the line."
         texte "#### Taking a payment"
         code humalis :
             serveur "commerce" :
@@ -6841,6 +6870,35 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
             HUMALIS_IA_CLE=…
         texte "Humalis ajoute `/chat/completions` à l'adresse. La clé est facultative (un modèle sur ta machine n'en demande pas) et reste sur le serveur. Elle ne part jamais en clair : avec une clé, l'adresse commence par `https://`, sauf vers ta propre machine (`http://localhost`, `http://127.0.0.1`). `HUMALIS_IA_ADRESSE_2`, `HUMALIS_IA_MODELE_2` et `HUMALIS_IA_CLE_2` règlent un second service, facultatif, qui reprend la question si le premier refuse avant d'avoir écrit un mot. Sans adresse ou sans modèle, le serveur refuse chaque question en disant ce qui manque."
         texte "Chaque compte a un plafond, commun à tous les serveurs : 30 questions par heure, `HUMALIS_IA_PAR_HEURE` le change. `HUMALIS_IA_JETONS` limite la longueur d'une réponse."
+        texte "`HUMALIS_IA_FORMAT` dit le format du service :"
+        liste :
+            texte "vide ou `openai` : le format compatible OpenAI, l'adresse jusqu'à `/v1` ;"
+            texte "`responses` : le format Responses (et Open Responses, que parlent Ollama et LM Studio), l'adresse jusqu'à `/v1`, sans état ;"
+            texte "`anthropic` : le format Messages, l'adresse jusqu'à `/v1`, la clé dans l'en-tête `x-api-key` ; la longueur y est obligatoire : 1 200 jetons sans `HUMALIS_IA_JETONS` ;"
+            texte "`gemini` : le format de Gemini, l'adresse jusqu'à `/models`, la clé (obligatoire) dans l'en-tête `x-goog-api-key`."
+        texte "Sans clé, aucun en-tête de clé ne part (un modèle sur ta machine). Le serveur garde un service débordé au repos un moment (les questions suivantes vont au second service), laisse de côté quelques secondes un service qui tombe en panne plusieurs fois de suite, abandonne un service qui ne commence pas à répondre en 60 secondes et coupe une réponse de plus de 200 000 caractères. Une clé d'accès (clé d'API, jeton, clé privée) qu'écrirait le modèle est retirée de la réponse avant de partir, sauf si la personne l'a écrite elle-même dans sa question."
+        texte "Un serveur peut avoir plusieurs IA, chacune avec son nom et son service :"
+        code humalis :
+            serveur "commerce" :
+                ia
+                ia "rapide"
+                connecte peut demander a ia
+
+            page "aide" :
+                variable reponse = ""
+                titre "Aide"
+                texte reponse
+                bouton "Résumer"
+                quand l'utilisateur clique sur "Résumer" :
+                    demander a ia "rapide" "Résume nos horaires en une phrase" dans reponse
+
+            test "l'aide résume" de page "aide" :
+                avec une ia simulee qui repond "Ouvert du lundi au samedi."
+                cliquer sur "Résumer"
+                verifier que texte "Ouvert du lundi au samedi." est visible
+        texte "`ia "rapide"` se règle comme `ia`, avec son nom : `HUMALIS_IA_RAPIDE_ADRESSE`, `HUMALIS_IA_RAPIDE_MODELE`, `HUMALIS_IA_RAPIDE_CLE`, `HUMALIS_IA_RAPIDE_FORMAT`, et son second service en `_2`. Sans nom, la question va à `ia`. Le compilateur refuse un nom que le serveur n'a pas. Le droit `connecte peut demander a ia` vaut pour toutes les IA du serveur. `HUMALIS_IA_RAPIDE_JETONS` et `HUMALIS_IA_RAPIDE_PAR_HEURE` donnent à `ia "rapide"` sa propre longueur et son propre plafond, compté à part ; sans eux, `HUMALIS_IA_JETONS` et `HUMALIS_IA_PAR_HEURE` s'appliquent, et ce plafond est commun aux IA qui n'ont pas le leur. Une IA nommée sans réglage refuse ses questions en disant quelles lignes écrire."
+        texte "Dans un essai de page, `avec une ia simulee qui repond "…"` remplace chaque IA par ce texte, sans service ni réseau : `humalis tester` le vérifie dans Chromium. Plusieurs lignes donnent des réponses successives ; la dernière se répète."
+        texte "`demander a ia` marche sur le web, le bureau, Apple et Android. Windows et le site statique ne l'ont pas encore : le compilateur le dit, avec la ligne."
         texte "#### Encaisser un paiement"
         code humalis :
             serveur "commerce" :
@@ -10111,7 +10169,7 @@ page "documentation_33" dans "documentation" adresse "/documentation/ce-que-chaq
             rangee "`memorisee en secret`", "no", "no", "yes", "yes (Keychain)", "yes (Keystore)", "yes (encrypted by Windows)", "no"
             rangee "`essayer`", "yes", "no", "yes", "yes", "yes", "yes", "yes"
             rangee "Keyboard shortcuts", "yes", "yes", "yes", "yes", "yes (keyboard attached)", "yes", "no"
-            rangee "Hand-written native view", "no", "no", "no", "yes (Swift, `sur apple`)", "yes (Kotlin, `sur android`)", "yes (C#, `sur windows`)", "no"
+            rangee "Hand-written native view", "no", "no", "no", "yes (Swift, `sur apple`)", "yes (Kotlin, `sur android`)", "yes (C#, `sur windows`)", "in a 3D scene (GDScript or Godot scene, `sur godot`)"
             rangee "JavaScript modules (`utiliser module`)", "yes", "no", "yes", "no", "no", "no", "no"
             rangee "The Humalis engine", "yes", "no", "yes", "no", "no", "no", "no (Godot draws)"
             rangee "Charts, maps, audio, video, files", "yes", "yes", "yes", "yes", "yes", "yes", "no"
@@ -10220,7 +10278,7 @@ page "documentation_33" dans "documentation" adresse "/documentation/ce-que-chaq
             rangee "`memorisee en secret`", "non", "non", "oui", "oui (Keychain)", "oui (Keystore)", "oui (chiffré par Windows)", "non"
             rangee "`essayer`", "oui", "non", "oui", "oui", "oui", "oui", "oui"
             rangee "Raccourcis clavier", "oui", "oui", "oui", "oui", "oui (clavier branché)", "oui", "non"
-            rangee "Vue native écrite à la main", "non", "non", "non", "oui (Swift, `sur apple`)", "oui (Kotlin, `sur android`)", "oui (C#, `sur windows`)", "non"
+            rangee "Vue native écrite à la main", "non", "non", "non", "oui (Swift, `sur apple`)", "oui (Kotlin, `sur android`)", "oui (C#, `sur windows`)", "dans une scène 3d (GDScript ou scène Godot, `sur godot`)"
             rangee "Modules JavaScript (`utiliser module`)", "oui", "non", "oui", "non", "non", "non", "non"
             rangee "Le moteur Humalis", "oui", "non", "oui", "non", "non", "non", "non (Godot dessine)"
             rangee "Graphiques, cartes, audio, vidéo, fichiers", "oui", "oui", "oui", "oui", "oui", "oui", "non"
@@ -11639,6 +11697,35 @@ page "documentation_42" dans "documentation" adresse "/documentation/jeux-dans-g
                     changer message par "Hello {champ "Driver"}"
                 quand l'utilisateur clique sur "Go" :
                     changer message par "Off you go, {champ "Driver"}!"
+        texte "{accent "A hand-written component for Godot."} When a game needs something Humalis cannot say yet (a sea animated by a Godot shader, an effect tuned in the editor), write that piece for Godot and place it in the scene like a shape. One line gives the web drawing and the Godot file:"
+        code humalis :
+            utiliser composant "Ocean" sur web "./ocean.js" et sur godot "./ocean.gd"
+
+            page "plage" :
+                titre "La plage"
+                scene 3d "plage" de 960 par 540 avec description "A beach at sunset" et fond "#f4a261" :
+                    camera a 0, 4, 9 regardant 0, 0, 0
+                    lumiere du soleil venant de -1, -2, -0,5 avec intensite 2
+                    cube a 2, 0,5, 0 de 1 par 1 par 1 avec couleur "#e9c46a"
+                    Ocean a 0, 0, 0 avec hauteur des vagues 0,5
+        texte "For Godot, a script that extends a 3D node, or a `.tscn` scene saved by the editor:"
+        code texte :
+            extends MeshInstance3D
+
+            @export var hauteur_vagues := 0.0
+
+            func _ready() -> void:
+            	var plan := PlaneMesh.new()
+            	plan.size = Vector2(12, 12)
+            	mesh = plan
+            	var matiere := StandardMaterial3D.new()
+            	matiere.albedo_color = Color(0.05, 0.35, 0.75)
+            	material_override = matiere
+        liste :
+            texte "The file is copied into the project's `natif/` folder. The engine creates the node (`instantiate()` for a scene, `new()` for a script), places it and gives it its settings when they change: « hauteur des vagues » goes into the `hauteurVagues` property, or `hauteur_vagues`, if the node has it. A scene placed at a position written out in full is written into `principale.tscn`: you see it and move it in the editor."
+            texte "A joined scene names its neighbours with `res://natif/…` (its script, its textures): they are looked up next to it and joined too, with their `.uid` file when it is there (otherwise the uid is removed from the line, and Godot follows the path)."
+            texte "On the web, the same component is a hand-written JavaScript drawing (WebGL 2), like those of `utiliser dessin 3d`; `sur apple`, `sur android` and `sur windows` give the app drawings the same way."
+            texte "Refused at compile time, with the line: a missing file, neither `.gd` nor `.tscn`, a path or a link leaving the game folder, a scene that does not start with `[gd_scene`, a script without `extends`, a `res://` leading nowhere in the project. A `utiliser dessin 3d` drawing without a Godot file is reported as a warning."
         texte "{accent "What the compiler says."} What Godot does not translate yet is reported with its line, never silently lost: a warning when the game can do without it (a second scene, another page, a keyboard shortcut, a timer, a swipe gesture, a submitted form, a web view, a map, a video, sun rays in the fog, blending two animations), an error when the game depends on it (computing on the graphics card, `envoyer requete`, XML, archives, `en meme temps`, a sequence that waits)."
         texte "{accent "Known differences."} Logic, 2D, paths and multiplayer smoothing are identical to the Humalis engine. Physics stays within bounded differences (a vehicle steering at full lock can spin out on Jolt earlier than on the web). Realistic rendering goes through Godot's image pipeline (AgX, glow, contact shadows, exposure): close tones, adjustable in the inspector, not identical to the pixel. In a field, two keystrokes arriving within the same frame (1/60 s) count once."
         texte "{accent "Exporting and publishing."} `export_presets.cfg` prepares each platform; `publier.sh` exports it from the command line (on Windows: `.\publier.ps1`). You need Godot's {accent "export templates"} (Editor > Manage Export Templates)."
@@ -11710,6 +11797,35 @@ page "documentation_42" dans "documentation" adresse "/documentation/jeux-dans-g
                     changer message par "Bonjour {champ "Pilote"}"
                 quand l'utilisateur clique sur "Partir" :
                     changer message par "C'est parti, {champ "Pilote"} !"
+        texte "{accent "Un composant écrit à la main pour Godot."} Quand un jeu a besoin de ce que Humalis ne dit pas encore (une mer animée par un nuanceur de Godot, un effet réglé dans l'éditeur), écris ce morceau pour Godot et pose-le dans la scène comme une forme. Une seule ligne donne le dessin du web et le fichier de Godot :"
+        code humalis :
+            utiliser composant "Ocean" sur web "./ocean.js" et sur godot "./ocean.gd"
+
+            page "plage" :
+                titre "La plage"
+                scene 3d "plage" de 960 par 540 avec description "Une plage au coucher du soleil" et fond "#f4a261" :
+                    camera a 0, 4, 9 regardant 0, 0, 0
+                    lumiere du soleil venant de -1, -2, -0,5 avec intensite 2
+                    cube a 2, 0,5, 0 de 1 par 1 par 1 avec couleur "#e9c46a"
+                    Ocean a 0, 0, 0 avec hauteur des vagues 0,5
+        texte "Pour Godot, un script qui prolonge un nœud 3d, ou une scène `.tscn` enregistrée par l'éditeur :"
+        code texte :
+            extends MeshInstance3D
+
+            @export var hauteur_vagues := 0.0
+
+            func _ready() -> void:
+            	var plan := PlaneMesh.new()
+            	plan.size = Vector2(12, 12)
+            	mesh = plan
+            	var matiere := StandardMaterial3D.new()
+            	matiere.albedo_color = Color(0.05, 0.35, 0.75)
+            	material_override = matiere
+        liste :
+            texte "Le fichier est recopié dans le dossier `natif/` du projet. Le moteur crée le nœud (`instantiate()` d'une scène, `new()` d'un script), le pose à sa place et lui donne ses réglages quand ils changent : « hauteur des vagues » va dans la propriété `hauteurVagues`, ou `hauteur_vagues`, si le nœud l'a. Une scène posée à une place écrite en toutes lettres est écrite dans `principale.tscn` : on la voit et on la déplace dans l'éditeur."
+            texte "Une scène jointe nomme ses voisins par `res://natif/…` (son script, ses textures) : ils sont cherchés à côté d'elle et joints aussi, avec leur fichier `.uid` s'il est là (sinon l'uid est retiré de la ligne, et Godot suit le chemin)."
+            texte "Sur le web, le même composant est un dessin écrit à la main en JavaScript (WebGL 2), comme ceux de `utiliser dessin 3d` ; `sur apple`, `sur android` et `sur windows` donnent, de la même façon, les dessins des applications."
+            texte "Refusé à la compilation, avec la ligne : un fichier absent, ni `.gd` ni `.tscn`, un chemin ou un lien qui sort du dossier du jeu, une scène qui ne commence pas par `[gd_scene`, un script sans `extends`, un `res://` qui ne mène à rien dans le projet. Un dessin de `utiliser dessin 3d` sans fichier pour Godot est dit en avertissement."
         texte "{accent "Ce que la compilation dit."} Ce que Godot ne traduit pas encore est dit avec sa ligne, jamais perdu en silence : un avertissement quand le jeu peut s'en passer (une deuxième scène, une autre page, un raccourci clavier, une minuterie, un geste de glisse, un formulaire soumis, une vue web, une carte, une vidéo, les rayons du soleil dans le brouillard, le mélange de deux animations), une erreur quand le jeu en dépend (le calcul sur la carte graphique, `envoyer requete`, le XML, les archives, `en meme temps`, une suite qui attend)."
         texte "{accent "Les écarts connus."} La logique, la 2D, les chemins et le lissage du multijoueur sont identiques au moteur de Humalis. La physique reste à des écarts bornés (un véhicule volant à fond peut partir en tête-à-queue sur Jolt plus tôt que sur le web). Le rendu réaliste passe par la chaîne d'image de Godot (AgX, halo, ombre de contact, exposition) : des tons proches, réglables dans l'inspecteur, pas identiques au pixel. Dans un champ, deux frappes arrivées dans la même image (1/60 s) ne comptent qu'une fois."
         texte "{accent "Exporter et publier."} `export_presets.cfg` prépare chaque plateforme ; `publier.sh` l'exporte en ligne de commande (sous Windows : `.\publier.ps1`). Il faut les {accent "modèles d'exportation"} de Godot (Éditeur > Gérer les modèles d'exportation)."

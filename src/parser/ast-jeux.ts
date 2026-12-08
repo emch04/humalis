@@ -451,7 +451,8 @@ export interface ValeurJeu {
 /**
  * « utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" et sur android "…kt" et sur
  * windows "…cs" » (phrase 31, niveau 3) : un dessin écrit à la main dans la langue de chaque plateforme, placé dans
- * une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 ».
+ * une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 ». « utiliser composant "Ocean" sur web "./ocean.js" et sur
+ * godot "./ocean.gd" » (porte de sortie vers Godot) en déclare un aussi, avec son script ou sa scène Godot.
  */
 export interface Dessin3d {
   type: 'Dessin3d';
@@ -460,5 +461,9 @@ export interface Dessin3d {
   apple?: string;
   android?: string;
   windows?: string;
+  /** « sur godot "./ocean.gd" » ou « "./ocean.tscn" » : le script ou la scène Godot joints au projet (cible godot). */
+  godot?: string;
+  /** Déclaré par « utiliser composant "Ocean" sur web "…" et sur godot "…" » : le composant posé dans une scène. */
+  composant?: true;
   ligne: number;
 }

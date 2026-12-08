@@ -1220,6 +1220,10 @@ serveur "boutique" :
 - HUM-0591 Une vue écrite à la main pour une plateforme inconnue : une vue écrite à la main se donne pour
 - HUM-0592 Le fichier natif n’est pas dans la bonne langue : la vue s'écrit en
 - HUM-0593 La même plateforme donnée deux fois : est donné deux fois
+- HUM-2700 Un composant Godot qui n’est ni un script ni une scène : sur godot, le composant est un script GDScript
+- HUM-2701 Un composant de scène sans fichier JavaScript pour le web : sur web, le composant posé dans une scène est un dessin
+- HUM-2702 Un composant de scène sans majuscule : un composant posé dans une scène a un nom qui commence par une majuscule
+- HUM-2703 Un module avec un fichier pour le web ou pour Godot : vont avec « utiliser composant »
 - HUM-0594 Un paquet Android mal nommé : n'est pas un paquet Gradle
 - HUM-0595 Un paquet Windows mal nommé : n'est pas un nom de paquet NuGet
 - HUM-0596 Un numéro de version illisible : n'est pas un numéro de version
@@ -1432,6 +1436,15 @@ serveur "boutique" :
 - HUM-2400 Un identifiant de jeu mal formé (cible godot) : doit être un nom inversé d'au moins deux parties
 - HUM-2401 Une équipe Apple mal formée (cible godot) : doit être l'identifiant de votre équipe Apple Developer
 - HUM-2402 Godot n’a pas pu importer les fichiers du jeu : Godot n'a pas pu importer les fichiers du jeu
+- HUM-2704 Le fichier Godot d’un composant introuvable : le fichier du composant
+- HUM-2705 Un voisin d’une scène Godot jointe introuvable : que nomme
+- HUM-2706 Une scène Godot jointe qui n’en est pas une : n’est pas une scène Godot
+- HUM-2707 Un script Godot joint sans « extends » : n’a pas de ligne « extends »
+- HUM-2708 Un script Godot joint qui est un fichier binaire : c’est un fichier binaire
+- HUM-2709 Un fichier joint qui nomme un fichier hors du projet : qui n’est pas dans le projet produit
+- HUM-2710 Un voisin d’un fichier joint qui manque : qui n’est pas joint au projet
+- HUM-2711 Deux fichiers joints sous le même nom : sous le même nom
+- HUM-2712 Un dessin écrit à la main sans fichier pour Godot : n’a pas de fichier pour Godot
 - HUM-2403 Un Godot trop ancien pour importer le jeu : est trop ancien pour ce projet
 - HUM-0824 Une liste de fichiers : une liste de fichiers n’existe pas encore
 - HUM-0825 Deux champs fichier dans une donnée : a déjà un champ fichier

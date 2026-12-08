@@ -14,7 +14,7 @@ import { dimensionsImage } from './image/entete.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { closeSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { importsRelatifs, paquetsSansVersion, versionsDesModules, type ModuleLu } from './cibles/web/modules.js';
 import { genreAdresse, verifierBibliothequesWeb } from './cibles/commun/bibliotheques-web.js';
 import { lireReglageVerification, verifierVerificationHumaine, type ReglageVerification } from './cibles/commun/verification-humaine.js';
@@ -61,6 +61,7 @@ import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/an
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
 import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT, VERSION_GODOT as VERSION_GODOT_CLI } from './cibles/godot/projet.js';
+import { cheminsRes, DOSSIER_NATIF, estTexteGodot, placeDuFichierJoint, placeNatif } from './cibles/godot/natifs.js';
 import { iconeWindows } from './cibles/windows/icone.js';
 import { verifierAppareilPourLaCible } from './cibles/appareil.js';
 import { verifierFormesPourLaCible } from './cibles/formes.js';
@@ -787,13 +788,13 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
   // Les dessins 3d écrits à la main : le fichier de chaque plateforme, lu ici pour toutes les cibles.
   for (const d of application.dessins3d ?? []) {
     d.contenus = {};
-    for (const plateforme of ['web', 'apple', 'android', 'windows'] as const) {
+    for (const plateforme of ['web', 'apple', 'android', 'windows', 'godot'] as const) {
       const fichier = d[plateforme];
       if (fichier === undefined) continue;
       const res = resoudreFichierProjet(ici, fichier);
       if (!res.ok) {
         const message = res.motif === 'absent'
-          ? `le fichier du dessin « ${d.nom} » pour ${plateforme} est introuvable (${fichier}, cherché à côté de ${basename(chemin)}).`
+          ? `le fichier du ${d.composant ? 'composant' : 'dessin'} « ${d.nom} » pour ${plateforme} est introuvable (${fichier}, cherché à côté de ${basename(chemin)}).`
           : res.erreur;
         direCommande(`Erreur, ${position(d.ligne)} : ${message}`, 'erreur', message, d.ligne);
         return undefined;
@@ -1353,6 +1354,43 @@ function godotInstalle(): { chemin: string; version: string } | undefined {
   return undefined;
 }
 
+/**
+ * Les voisins des fichiers joints pour Godot (« sur godot "./natif/ocean.tscn" ») : chaque chemin res://natif/… qu'ils
+ * nomment est lu à côté d'eux, de proche en proche (natif/… → contenu en base 64). undefined après un refus dit.
+ */
+function lireVoisinsGodot(application: Application, chemin: string): Map<string, string> | undefined {
+  const voisins = new Map<string, string>();
+  const ici = dirname(chemin);
+  for (const d of application.dessins3d ?? []) {
+    if (d.godot === undefined || d.contenus?.godot === undefined) continue;
+    const base = posix.dirname(d.godot.replace(/\\/g, '/'));
+    const aLire = [{ texte: d.contenus.godot, nom: d.godot }];
+    const vus = new Set([placeDuFichierJoint(d.godot)]);
+    while (aLire.length) {
+      const { texte, nom } = aLire.pop()!;
+      for (const res of cheminsRes(texte)) {
+        const place = placeNatif(res);
+        if (place === undefined || vus.has(place)) continue;
+        vus.add(place);
+        const relatif = posix.join(base, place.slice(DOSSIER_NATIF.length + 1));
+        const lu = resoudreFichierProjet(ici, relatif);
+        if (!lu.ok) {
+          const message = lu.motif === 'absent' ? `le fichier « ${res} », que nomme « ${nom} », est introuvable (cherché à côté de lui : ${relatif}).` : lu.erreur;
+          direCommande(`Erreur, ${position(d.ligne)} : ${message}`, 'erreur', message, d.ligne);
+          return undefined;
+        }
+        const octets = readFileSync(lu.chemin);
+        voisins.set(place, octets.toString('base64'));
+        // Son fichier .uid (Godot 4.4 et plus), s'il est là : la scène qui le nomme par son uid le retrouve.
+        const uid = resoudreFichierProjet(ici, `${relatif}.uid`);
+        if (uid.ok) voisins.set(`${place}.uid`, readFileSync(uid.chemin).toString('base64'));
+        if (estTexteGodot(place)) aLire.push({ texte: octets.toString('utf8'), nom: relatif });
+      }
+    }
+  }
+  return voisins;
+}
+
 /** « --cible godot » : un projet Godot 4.6 (project.godot, principale.tscn, jeu.gd), réservé aux jeux. */
 function compileGodot(application: Application, chemin: string, sortie: string, serveur: string | undefined, reglages: { identifiant?: string; equipe?: string; sansImporter: boolean }): number {
   if (serveur !== undefined && !/^https?:\/\/[^/\s]+/.test(serveur)) {
@@ -1378,6 +1416,9 @@ function compileGodot(application: Application, chemin: string, sortie: string, 
   // Les images, les sons et les cartes de Tiled du jeu : lus ici, recopiés dans le projet.
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
+  // La porte de sortie : les voisins des scripts et des scènes Godot joints (res://natif/…), lus à côté d'eux.
+  const fichiersNatifs = lireVoisinsGodot(application, chemin);
+  if (!fichiersNatifs) return 1;
   // Les modèles glTF et les ciels panoramiques, tels qu'ils sont écrits : Godot les importe lui-même. Ceux que posent
   // les décors et les morceaux (.hscene) aussi.
   const fichiers3d = new Map<string, string>();
@@ -1412,7 +1453,7 @@ function compileGodot(application: Application, chemin: string, sortie: string, 
       fichiers3d.set(dependance, readFileSync(dep.chemin).toString('base64'));
     }
   }
-  const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin), medias, fichiers3d, ...(serveur !== undefined ? { serveur } : {}), ...(reglages.identifiant ? { identifiant: reglages.identifiant } : {}), ...(reglages.equipe ? { equipe: reglages.equipe } : {}) });
+  const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin), medias, fichiers3d, ...(fichiersNatifs.size ? { fichiersNatifs } : {}), ...(serveur !== undefined ? { serveur } : {}), ...(reglages.identifiant ? { identifiant: reglages.identifiant } : {}), ...(reglages.equipe ? { equipe: reglages.equipe } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Godot : rien n\'a été écrit.');

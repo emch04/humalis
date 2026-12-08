@@ -28,6 +28,7 @@ import { genererJeu2d, type Jeu2dGodot } from './jeux2d.js';
 import { INTERFACE_GD } from './interface-execution.js';
 import { salonsGd, SERVEUR_PAR_DEFAUT } from './salons.js';
 import { nomDeFichierExporte, presetsExport, scriptPublierGodot, scriptPublierGodotWindows } from './exporter.js';
+import { fichiersJointsGodot } from './natifs.js';
 import { copieGltf, genererJeu3d, type Jeu3dGodot } from './jeux3d.js';
 import { fichiersDuGltf, placementsDesTextures } from '../../ri/modeles.js';
 import { BROUILLARD_GDSHADER, CIEL_GDSHADER, EAU_GDSHADER, ECLAIRAGE_GDSHADER, ECLAIRAGE_MELANGE_GDSHADER, eclairageInclus, sectionGlobales, type GlobalesShader } from './eclairage.js';
@@ -57,6 +58,11 @@ export interface OptionsGodot {
   identifiant?: string;
   /** « --equipe » : l'équipe Apple Developer, que l'exportation iOS demande. */
   equipe?: string;
+  /**
+   * Les voisins des fichiers joints pour Godot (« sur godot "./ocean.tscn" » qui nomme « res://natif/ocean.gd ») : leur
+   * place dans le projet (natif/…) → leur contenu en base 64, lus par la commande à côté du fichier joint.
+   */
+  fichiersNatifs?: Map<string, string>;
 }
 
 /** Toutes les scènes du fichier, dans l'ordre des pages. */
@@ -448,5 +454,9 @@ export function genererProjetGodot(application: Application, options: OptionsGod
     const contenu = options.medias?.get(media.chemin)?.contenu;
     if (contenu !== undefined) fichiers.set(`${dossier}/${nomDeLaCopie(media.chemin)}`, contenuBinaire(contenu));
   }
+  // La porte de sortie : les scripts et les scènes Godot écrits à la main, joints dans natif/ avec leurs voisins.
+  const joints = fichiersJointsGodot(application, options.fichiersNatifs, (c) => fichiers.has(c));
+  for (const [chemin, { texte, base64 }] of joints.fichiers) fichiers.set(chemin, texte ?? contenuBinaire(base64!));
+  for (const e of joints.erreurs) diagnostics.push({ gravite: 'erreur', ligne: e.ligne, message: e.message });
   return { fichiers, diagnostics };
 }

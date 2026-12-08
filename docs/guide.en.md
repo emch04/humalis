@@ -7994,7 +7994,7 @@ target, the compiler says so clearly instead of producing something wrong.
 | `memorisee en secret` | no | no | yes | yes (Keychain) | yes (Keystore) | yes (encrypted by Windows) | no |
 | `essayer` | yes | no | yes | yes | yes | yes | yes |
 | Keyboard shortcuts | yes | yes | yes | yes | yes (keyboard attached) | yes | no |
-| Hand-written native view | no | no | no | yes (Swift, `sur apple`) | yes (Kotlin, `sur android`) | yes (C#, `sur windows`) | no |
+| Hand-written native view | no | no | no | yes (Swift, `sur apple`) | yes (Kotlin, `sur android`) | yes (C#, `sur windows`) | in a 3D scene (GDScript or Godot scene, `sur godot`) |
 | JavaScript modules (`utiliser module`) | yes | no | yes | no | no | no | no |
 | The Humalis engine | yes | no | yes | no | no | no | no (Godot draws) |
 | Charts, maps, audio, video, files | yes | yes | yes | yes | yes | yes | no |
@@ -9334,6 +9334,51 @@ page "track" :
     quand l'utilisateur clique sur "Go" :
         changer message par "Off you go, {champ "Driver"}!"
 ```
+
+**A hand-written component for Godot.** When a game needs something Humalis cannot say yet (a sea animated by a
+Godot shader, an effect tuned in the editor), write that piece for Godot and place it in the scene like a shape. One
+line gives the web drawing and the Godot file:
+
+```humalis
+utiliser composant "Ocean" sur web "./ocean.js" et sur godot "./ocean.gd"
+
+page "plage" :
+    titre "La plage"
+    scene 3d "plage" de 960 par 540 avec description "A beach at sunset" et fond "#f4a261" :
+        camera a 0, 4, 9 regardant 0, 0, 0
+        lumiere du soleil venant de -1, -2, -0,5 avec intensite 2
+        cube a 2, 0,5, 0 de 1 par 1 par 1 avec couleur "#e9c46a"
+        Ocean a 0, 0, 0 avec hauteur des vagues 0,5
+```
+
+For Godot, a script that extends a 3D node, or a `.tscn` scene saved by the editor:
+
+```gdscript ocean.gd
+extends MeshInstance3D
+
+@export var hauteur_vagues := 0.0
+
+func _ready() -> void:
+	var plan := PlaneMesh.new()
+	plan.size = Vector2(12, 12)
+	mesh = plan
+	var matiere := StandardMaterial3D.new()
+	matiere.albedo_color = Color(0.05, 0.35, 0.75)
+	material_override = matiere
+```
+
+- The file is copied into the project's `natif/` folder. The engine creates the node (`instantiate()` for a scene,
+  `new()` for a script), places it and gives it its settings when they change: « hauteur des vagues » goes into the
+  `hauteurVagues` property, or `hauteur_vagues`, if the node has it. A scene placed at a position written out in full
+  is written into `principale.tscn`: you see it and move it in the editor.
+- A joined scene names its neighbours with `res://natif/…` (its script, its textures): they are looked up next to it
+  and joined too, with their `.uid` file when it is there (otherwise the uid is removed from the line, and Godot follows
+  the path).
+- On the web, the same component is a hand-written JavaScript drawing (WebGL 2), like those of `utiliser dessin 3d`;
+  `sur apple`, `sur android` and `sur windows` give the app drawings the same way.
+- Refused at compile time, with the line: a missing file, neither `.gd` nor `.tscn`, a path or a link leaving the game
+  folder, a scene that does not start with `[gd_scene`, a script without `extends`, a `res://` leading nowhere in the
+  project. A `utiliser dessin 3d` drawing without a Godot file is reported as a warning.
 
 **What the compiler says.** What Godot does not translate yet is reported with its line, never silently lost: a
 warning when the game can do without it (a second scene, another page, a keyboard shortcut, a timer, a swipe gesture,

@@ -196,7 +196,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
         if (c && !/^https?:\/\//.test(c)) programme.site![cle] = verifierCheminPaquet(c, programme.site!.ligne);
       }
       for (const d of programme.dessins3d ?? []) {
-        for (const p of ['web', 'apple', 'android', 'windows'] as const) {
+        for (const p of ['web', 'apple', 'android', 'windows', 'godot'] as const) {
           if (d[p] !== undefined) d[p] = verifierCheminPaquet(d[p]!, d.ligne);
         }
       }

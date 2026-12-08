@@ -133,6 +133,17 @@
     ],
     "description": "Une vue écrite dans la langue de chaque plateforme : Swift (Apple), Kotlin (Android), C# (Windows)"
   },
+  "Composant de scène pour Godot": {
+    "prefix": [
+      "composant-godot",
+      "godot"
+    ],
+    "body": [
+      "utiliser composant \"${1:Ocean}\" sur web \"./natif/${2:ocean}.js\" et sur godot \"./natif/${2:ocean}.gd\"",
+      "$0"
+    ],
+    "description": "Un composant posé dans une scène 3d : un dessin en JavaScript pour le web, un script ou une scène pour Godot"
+  },
   "Style natif": {
     "prefix": [
       "style-natif"

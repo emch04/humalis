@@ -25,6 +25,7 @@ import { camel } from '../web/noms.js';
 import { contenuBinaire } from '../binaire.js';
 import { FORCE_CONTACT, HALO_DEFAUT, HALO_PART, RAYON_CONTACT } from '../commun/rendu-realiste.js';
 import { globalesParDefaut, type GlobalesShader } from './eclairage.js';
+import { placeDuFichierJoint } from './natifs.js';
 
 // ─── Les calculs du moteur, en TypeScript (les mêmes que humalis_jeux3d.gd) ──
 
@@ -554,9 +555,17 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         ajouter('distance', f.distance);
         ajouter('flou', f.flou);
         break;
-      case 'natif':
-        this.avertir(`le dessin écrit à la main « ${f.natif?.nom ?? ''} » n’a pas encore de version pour Godot (la phrase « sur godot "…" » est à valider) : le projet s’ouvre sans lui.`);
-        return undefined;
+      case 'natif': {
+        // La porte de sortie : le script ou la scène Godot joints (natif/…), créés par le moteur à leur place.
+        const joint = this.fichierGodot(f);
+        if (joint === undefined) return undefined;
+        champs.push(`"natif": ${chaineGd(`res://${joint}`)}`, `"nom": ${chaineGd(f.natif!.nom)}`);
+        ajouter('x', f.x);
+        ajouter('y', f.y);
+        ajouter('z', f.z);
+        champs.push(`"reglages": ${this.reglagesNatif(f, p)}`);
+        break;
+      }
       case 'terrain': {
         // Le terrain converti à la compilation (.hterr), recopié sous terrains/ ; son nom d'image pour « hauteur du terrain ».
         if (f.fichier === undefined) return void this.refuser('un terrain sans image d’altitudes');
@@ -633,6 +642,25 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         return undefined;
     }
     return `{${champs.join(', ')}}`;
+  }
+
+  /**
+   * Le fichier Godot d'un composant posé dans la scène (« utiliser composant "Ocean" … sur godot "./ocean.gd" »), à sa
+   * place dans le projet (natif/ocean.gd) ; sans lui, un avertissement avec la phrase à écrire.
+   */
+  private fichierGodot(f: FormeRI): string | undefined {
+    const nom = f.natif?.nom ?? '';
+    const dessin = this.application.dessins3d?.find((d) => d.nom === nom);
+    if (dessin?.godot === undefined) {
+      this.avertir(`le dessin écrit à la main « ${nom} » n’a pas de fichier pour Godot : déclarez-le avec utiliser composant "${nom}" sur web "…" et sur godot "./natif/${nom.toLowerCase()}.gd" ; le projet s’ouvre sans lui.`);
+      return undefined;
+    }
+    return placeDuFichierJoint(dessin.godot);
+  }
+
+  /** Les réglages d'un composant posé dans la scène, par leur nom (hauteurVagues) : un dictionnaire GDScript. */
+  private reglagesNatif(f: FormeRI, p: Portee): string {
+    return `{${(f.natif?.reglages ?? []).map((r) => `${chaineGd(r.nom)}: ${this.valeur(r.valeur, p)}`).join(', ')}}`;
   }
 
   /** Godot calcule la lumière indirecte : « lumiere indirecte » (SDFGI) ou des lieux de reflets (sondes, reflets à l'écran). */
@@ -926,6 +954,22 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         if (!k || d.some((v) => typeof v !== 'number')) return undefined;
         return this.soleilTscn([nombre(d[0], 0), nombre(d[1], -1), nombre(d[2], 0)], Math.max(0, nombre(k.intensite, 3)), lineaire(k.couleur, [1, 1, 1]), f.ombres ? Math.max(5, nombre(k.porteeOmbres, 60)) : undefined);
       }
+      case 'natif': {
+        // Une scène Godot jointe, posée à une place écrite en toutes lettres : instanciée dans principale.tscn, on la voit
+        // et on la déplace dans l'éditeur ; ses réglages sont donnés par le moteur au premier pas.
+        const nom = f.natif?.nom ?? '';
+        const dessin = this.application.dessins3d?.find((d) => d.nom === nom);
+        if (!dessin?.godot || !/\.tscn$/i.test(dessin.godot)) return undefined;
+        const k = this.constantes(f, ['x', 'y', 'z']);
+        if (!k || (f.natif?.reglages ?? []).some((r) => constante(r.valeur) === undefined)) return undefined;
+        const id = `3_natif_${nom}`;
+        this.externes.set(id, `[ext_resource type="PackedScene" path="res://${placeDuFichierJoint(dessin.godot)}" id="${id}"]`);
+        return [
+          `[node name="${nom}_${cle}" parent="Formes" instance=ExtResource("${id}")]`,
+          `transform = ${transformTscn([[1, 0, 0], [0, 1, 0], [0, 0, 1], [nombre(k.x, 0), nombre(k.y, 0), nombre(k.z, 0)]])}`,
+          ...meta('natif'),
+        ].join('\n');
+      }
       default:
         return undefined;
     }
@@ -951,6 +995,8 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
   protected override descripteurFixe(f: FormeRI, cle: string, p: Portee): string {
     // La lumière d'une lampe ou du soleil écrits dans principale.tscn : le nuanceur de l'éclairage la lit (étape G7).
     if (f.genre === 'vue' || f.physique || f.genre === 'terrain' || f.genre === 'lumiere' || f.genre === 'soleil') return this.descripteur(f, chaineGd(cle), p)!.replace(/}$/, ', "fixe": true}');
+    // Une scène jointe écrite dans principale.tscn : le moteur lui donne ses réglages.
+    if (f.genre === 'natif') return `{"cle": ${chaineGd(cle)}, "forme": "natif", "reglages": ${this.reglagesNatif(f, p)}, "fixe": true}`;
     return super.descripteurFixe(f, cle, p);
   }
 

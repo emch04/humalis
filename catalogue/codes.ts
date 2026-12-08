@@ -1865,6 +1865,19 @@ export const CODES: Record<string, string> = {
   "ia-simulee-forme": "HUM-2507",
   "ia-simulee-demande": "HUM-2508",
   "ia-simulee-essai-de-fonctions": "HUM-2509",
+  "composant-godot-extension": "HUM-2700",
+  "composant-web-extension": "HUM-2701",
+  "composant-scene-majuscule": "HUM-2702",
+  "module-sur-web-godot": "HUM-2703",
+  "commande-godot-natif-introuvable": "HUM-2704",
+  "commande-godot-natif-voisin": "HUM-2705",
+  "commande-godot-natif-scene": "HUM-2706",
+  "commande-godot-natif-extends": "HUM-2707",
+  "commande-godot-natif-binaire": "HUM-2708",
+  "commande-godot-natif-hors-projet": "HUM-2709",
+  "commande-godot-natif-non-joint": "HUM-2710",
+  "commande-godot-natif-meme-nom": "HUM-2711",
+  "commande-godot-natif-absent": "HUM-2712",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

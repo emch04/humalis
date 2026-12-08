@@ -543,7 +543,7 @@ func objet_touche(fiche) -> bool:
 
 # ─── Les formes ──────────────────────────────────────────────────────────
 
-const NOMS_3D := {"cube": "Cube", "sphere": "Sphere", "plan": "Plan", "modele": "Modele", "vehicule": "Vehicule", "modeles": "Modeles", "lumiere": "Lumiere", "terrain": "Terrain", "eau": "Eau", "reflets": "Reflets"}
+const NOMS_3D := {"cube": "Cube", "sphere": "Sphere", "plan": "Plan", "modele": "Modele", "vehicule": "Vehicule", "modeles": "Modeles", "lumiere": "Lumiere", "terrain": "Terrain", "eau": "Eau", "reflets": "Reflets", "natif": "Natif"}
 const SINGULIERES := ["vue", "poursuite", "soleil", "ambiante", "ciel", "brouillard", "miseAuPoint"]
 
 ## Accorde les nœuds de la scène avec les formes que le jeu vient de dessiner.
@@ -639,6 +639,9 @@ func accorder(liste: Array) -> void:
 				elif f.forme == "terrain":
 					# Le terrain écrit dans principale.tscn garde sa place ; sa matière suit les matériaux de la page.
 					n.reglages = _reglages_terrain(f)
+				elif f.forme == "natif":
+					# Une scène jointe écrite dans principale.tscn garde sa place ; elle reçoit ses réglages.
+					_natif_reglages(n, f)
 				if not (n is Node3D) or n.visible:
 					ordre_du_dessin.append(n)
 			continue
@@ -706,9 +709,11 @@ func _creer(f: Dictionary) -> Node:
 			r.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
 			r.enable_shadows = true
 			n = r
+		"natif":
+			n = _natif(f)
 		_:
 			n = Node3D.new()
-	n.name = "%s_%s" % [NOMS_3D.get(f.forme, "Forme"), String(f.cle).replace("/", "_")]
+	n.name = "%s_%s" % [f.get("nom", NOMS_3D.get(f.forme, "Forme")), String(f.cle).replace("/", "_")]
 	n.set_meta("forme", f.forme)
 	n.set_meta("cle", f.cle)
 	return n
@@ -729,6 +734,39 @@ func _mettre_a_jour(n: Node, f: Dictionary) -> void:
 			_eau(n, f)
 		"reflets":
 			_reflets(n, f)
+		"natif":
+			(n as Node3D).position = Vector3(_nb(f.get("x")), _nb(f.get("y")), _nb(f.get("z")))
+			_natif_reglages(n, f)
+
+## Un composant écrit à la main pour Godot (« utiliser composant "Ocean" … sur godot "./ocean.gd" ») : la scène jointe
+## instanciée, ou le script joint créé. Ce qui n'est pas un nœud 3d est dit à la console et remplacé par un Node3D vide.
+func _natif(f: Dictionary) -> Node3D:
+	var joint = load(f.natif)
+	var n = null
+	if joint is PackedScene:
+		n = joint.instantiate()
+	elif joint is Script and joint.can_instantiate():
+		n = joint.new()
+	if n is Node3D:
+		return n
+	push_error("Humalis : le composant « %s » (%s) doit être un nœud 3d : extends Node3D, MeshInstance3D…" % [f.get("nom", ""), f.natif])
+	if n is Object and not (n is RefCounted):
+		n.free()
+	return Node3D.new()
+
+## Les réglages d'un composant joint (« avec hauteur des vagues 0,5 ») : la propriété du même nom (hauteurVagues), ou
+## son nom en snake_case (hauteur_vagues), quand le nœud l'a ; donnés seulement quand ils changent.
+func _natif_reglages(n: Node, f: Dictionary) -> void:
+	var reglages: Dictionary = f.get("reglages", {})
+	if n.get_meta("reglages", {}) == reglages and n.has_meta("reglages"):
+		return
+	n.set_meta("reglages", reglages.duplicate())
+	for nom in reglages:
+		var propriete := String(nom)
+		if not (propriete in n):
+			propriete = propriete.to_snake_case()
+		if propriete in n:
+			n.set(propriete, reglages[nom])
 
 func _maillage(genre: String) -> Mesh:
 	if _maillages.has(genre):

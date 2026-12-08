@@ -152,14 +152,29 @@ function exemplesDuChapitre(guide: string, titre: string): string[] {
   return [...texte.slice(debut, fin === -1 ? undefined : fin).matchAll(/```humalis\n([\s\S]*?)```/g)].map((m) => m[1]!);
 }
 
+/** Les fichiers montrés dans un chapitre (un bloc de code suivi de son nom : ```gdscript ocean.gd), par leur nom. */
+function fichiersDuChapitre(guide: string, titre: string): Map<string, string> {
+  const texte = readFileSync(new URL(`../../${guide}`, import.meta.url), 'utf8');
+  const debut = texte.indexOf(titre);
+  const fin = texte.indexOf('\n## ', debut + titre.length);
+  return new Map([...texte.slice(debut, fin === -1 ? undefined : fin).matchAll(/```(?!humalis)\S+ (\S+)\n([\s\S]*?)```/g)].map((m) => [m[1]!, m[2]!] as const));
+}
+
 describe('cible Godot (G9) — les exemples du chapitre « Les jeux dans Godot » du guide', () => {
   const chapitres: [string, string][] = [['docs/guide.md', '## 42. Les jeux dans Godot'], ['docs/guide.en.md', '## 42. Games in Godot']];
   for (const [guide, titre] of chapitres) {
     const exemples = exemplesDuChapitre(guide, titre);
-    it(`${guide} : le chapitre a ses exemples`, () => expect(exemples.length).toBeGreaterThanOrEqual(2));
+    const montres = fichiersDuChapitre(guide, titre);
+    it(`${guide} : le chapitre a ses exemples`, () => expect(exemples.length).toBeGreaterThanOrEqual(3));
     exemples.forEach((exemple, i) => {
       it(`${guide}, exemple ${i + 1} : produit pour Godot sans aucun avertissement${avecGodot ? ', et tourne dans Godot' : ''}`, () => {
-        const { fichiers, diagnostics } = genererProjetGodot(compile(exemple), { nom: 'exemple', source: 'exemple.humalis' });
+        // Un composant écrit à la main pour Godot : son fichier est celui que le chapitre montre.
+        const application = compile(exemple);
+        for (const d of application.dessins3d ?? []) {
+          const montre = d.godot === undefined ? undefined : montres.get(d.godot.split('/').pop()!);
+          if (montre !== undefined) d.contenus = { godot: montre };
+        }
+        const { fichiers, diagnostics } = genererProjetGodot(application, { nom: 'exemple', source: 'exemple.humalis' });
         expect(diagnostics).toEqual([]);
         if (!avecGodot) return;
         const dossier = mkdtempSync(join(tmpdir(), 'humalis-godot-guide-'));

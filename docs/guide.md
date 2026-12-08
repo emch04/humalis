@@ -8008,7 +8008,7 @@ chose de faux.
 | `memorisee en secret` | non | non | oui | oui (Keychain) | oui (Keystore) | oui (chiffré par Windows) | non |
 | `essayer` | oui | non | oui | oui | oui | oui | oui |
 | Raccourcis clavier | oui | oui | oui | oui | oui (clavier branché) | oui | non |
-| Vue native écrite à la main | non | non | non | oui (Swift, `sur apple`) | oui (Kotlin, `sur android`) | oui (C#, `sur windows`) | non |
+| Vue native écrite à la main | non | non | non | oui (Swift, `sur apple`) | oui (Kotlin, `sur android`) | oui (C#, `sur windows`) | dans une scène 3d (GDScript ou scène Godot, `sur godot`) |
 | Modules JavaScript (`utiliser module`) | oui | non | oui | non | non | non | non |
 | Le moteur Humalis | oui | non | oui | non | non | non | non (Godot dessine) |
 | Graphiques, cartes, audio, vidéo, fichiers | oui | oui | oui | oui | oui | oui | non |
@@ -9381,6 +9381,50 @@ page "piste" :
     quand l'utilisateur clique sur "Partir" :
         changer message par "C'est parti, {champ "Pilote"} !"
 ```
+
+**Un composant écrit à la main pour Godot.** Quand un jeu a besoin de ce que Humalis ne dit pas encore (une mer
+animée par un nuanceur de Godot, un effet réglé dans l'éditeur), écris ce morceau pour Godot et pose-le dans la scène
+comme une forme. Une seule ligne donne le dessin du web et le fichier de Godot :
+
+```humalis
+utiliser composant "Ocean" sur web "./ocean.js" et sur godot "./ocean.gd"
+
+page "plage" :
+    titre "La plage"
+    scene 3d "plage" de 960 par 540 avec description "Une plage au coucher du soleil" et fond "#f4a261" :
+        camera a 0, 4, 9 regardant 0, 0, 0
+        lumiere du soleil venant de -1, -2, -0,5 avec intensite 2
+        cube a 2, 0,5, 0 de 1 par 1 par 1 avec couleur "#e9c46a"
+        Ocean a 0, 0, 0 avec hauteur des vagues 0,5
+```
+
+Pour Godot, un script qui prolonge un nœud 3d, ou une scène `.tscn` enregistrée par l'éditeur :
+
+```gdscript ocean.gd
+extends MeshInstance3D
+
+@export var hauteur_vagues := 0.0
+
+func _ready() -> void:
+	var plan := PlaneMesh.new()
+	plan.size = Vector2(12, 12)
+	mesh = plan
+	var matiere := StandardMaterial3D.new()
+	matiere.albedo_color = Color(0.05, 0.35, 0.75)
+	material_override = matiere
+```
+
+- Le fichier est recopié dans le dossier `natif/` du projet. Le moteur crée le nœud (`instantiate()` d'une scène,
+  `new()` d'un script), le pose à sa place et lui donne ses réglages quand ils changent : « hauteur des vagues » va dans
+  la propriété `hauteurVagues`, ou `hauteur_vagues`, si le nœud l'a. Une scène posée à une place écrite en toutes
+  lettres est écrite dans `principale.tscn` : on la voit et on la déplace dans l'éditeur.
+- Une scène jointe nomme ses voisins par `res://natif/…` (son script, ses textures) : ils sont cherchés à côté d'elle et
+  joints aussi, avec leur fichier `.uid` s'il est là (sinon l'uid est retiré de la ligne, et Godot suit le chemin).
+- Sur le web, le même composant est un dessin écrit à la main en JavaScript (WebGL 2), comme ceux de `utiliser dessin
+  3d` ; `sur apple`, `sur android` et `sur windows` donnent, de la même façon, les dessins des applications.
+- Refusé à la compilation, avec la ligne : un fichier absent, ni `.gd` ni `.tscn`, un chemin ou un lien qui sort du
+  dossier du jeu, une scène qui ne commence pas par `[gd_scene`, un script sans `extends`, un `res://` qui ne mène à
+  rien dans le projet. Un dessin de `utiliser dessin 3d` sans fichier pour Godot est dit en avertissement.
 
 **Ce que la compilation dit.** Ce que Godot ne traduit pas encore est dit avec sa ligne, jamais perdu en silence :
 un avertissement quand le jeu peut s'en passer (une deuxième scène, une autre page, un raccourci clavier, une minuterie,

@@ -605,23 +605,36 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
         flux.attendre('IDENTIFIANT', 'sur', '« sur apple », « sur android » ou « sur windows » suivi du fichier natif');
       }
       // « sur apple "Carte.swift" et sur android "Carte.kt" et sur windows "Carte.cs" » : la vue écrite à la main,
-      // dans la langue de chaque plateforme.
-      const natifs: { apple?: string; android?: string; windows?: string } = {};
-      const LANGUES = { apple: ['Swift', '.swift'], android: ['Kotlin', '.kt'], windows: ['C#', '.cs'] } as const;
+      // dans la langue de chaque plateforme. « sur web "./ocean.js" et sur godot "./ocean.gd" » : un composant posé dans
+      // une scène 3d (« Ocean a 0, 0, 0 »), dessin écrit à la main sur le web, script ou scène joints au projet Godot.
+      const natifs: { apple?: string; android?: string; windows?: string; web?: string; godot?: string } = {};
+      const LANGUES = { apple: ['Swift', '.swift'], android: ['Kotlin', '.kt'], windows: ['C#', '.cs'], web: ['JavaScript', '.js'], godot: ['GDScript', '.gd'] } as const;
       while (estLeMot(flux.actuel(), 'sur') || (Object.keys(natifs).length > 0 && estLeMot(flux.actuel(), 'et') && estLeMot(flux.regarder(1), 'sur'))) {
         if (estLeMot(flux.actuel(), 'et')) flux.avancer();
         flux.avancer();
         const jeton = flux.avancer();
         const plateforme = normaliser(jeton.original ?? jeton.valeur);
-        if (plateforme !== 'apple' && plateforme !== 'android' && plateforme !== 'windows') {
-          throw new ErreurSyntaxique(`« ${jeton.valeur} » : une vue écrite à la main se donne pour apple (Swift), android (Kotlin) ou windows (C#).`, jeton.ligne);
+        if (!(plateforme in LANGUES)) {
+          throw new ErreurSyntaxique(`« ${jeton.valeur} » : une vue écrite à la main se donne pour apple (Swift), android (Kotlin) ou windows (C#) ; un composant posé dans une scène, aussi pour web (JavaScript) et godot (GDScript ou scène Godot).`, jeton.ligne);
         }
-        const [langue, extension] = LANGUES[plateforme];
-        if (natifs[plateforme] !== undefined) throw new ErreurSyntaxique(`« sur ${plateforme} » est donné deux fois pour « ${nom} ».`, jeton.ligne);
-        const fichierNatif = flux.attendre('CHAINE', undefined, `le chemin du fichier ${langue} entre guillemets`).valeur;
-        if (!fichierNatif.toLowerCase().endsWith(extension)) throw new ErreurSyntaxique(`« ${fichierNatif} » : sur ${plateforme}, la vue s'écrit en ${langue}, dans un fichier ${extension}.`, jeton.ligne);
-        natifs[plateforme] = fichierNatif;
+        const p = plateforme as keyof typeof LANGUES;
+        const [langue, extension] = LANGUES[p];
+        if (natifs[p] !== undefined) throw new ErreurSyntaxique(`« sur ${p} » est donné deux fois pour « ${nom} ».`, jeton.ligne);
+        const fichierNatif = flux.attendre('CHAINE', undefined, p === 'godot' ? 'le chemin du script .gd ou de la scène .tscn entre guillemets' : `le chemin du fichier ${langue} entre guillemets`).valeur;
+        const minuscule = fichierNatif.toLowerCase();
+        if (p === 'godot' && !minuscule.endsWith('.gd') && !minuscule.endsWith('.tscn')) throw new ErreurSyntaxique(`« ${fichierNatif} » : sur godot, le composant est un script GDScript (.gd) ou une scène Godot (.tscn).`, jeton.ligne);
+        if (p === 'web' && !minuscule.endsWith('.js')) throw new ErreurSyntaxique(`« ${fichierNatif} » : sur web, le composant posé dans une scène est un dessin écrit en JavaScript, dans un fichier .js.`, jeton.ligne);
+        if (p !== 'godot' && !minuscule.endsWith(extension)) throw new ErreurSyntaxique(`« ${fichierNatif} » : sur ${p}, la vue s'écrit en ${langue}, dans un fichier ${extension}.`, jeton.ligne);
+        natifs[p] = fichierNatif;
       }
+      if (!estModule && (natifs.web !== undefined || natifs.godot !== undefined)) {
+        // Le composant d'une scène : il rejoint les dessins écrits à la main (même place, mêmes réglages).
+        if (!/^[A-Z][A-Za-z0-9]*$/.test(nom)) throw new ErreurSyntaxique(`un composant posé dans une scène a un nom qui commence par une majuscule, sans espace ni accent (« Ocean », « Fanion ») : c'est aussi son nom dans la scène (« ${nom.charAt(0).toUpperCase()}${nom.slice(1)} a 0, 0, 0 »).`, debut.ligne);
+        dessins3d.push({ type: 'Dessin3d', nom, ...natifs, ligne: debut.ligne, composant: true });
+        flux.sauterFinsDeLigne();
+        continue;
+      }
+      if (natifs.web !== undefined || natifs.godot !== undefined) throw new ErreurSyntaxique(`« sur web » et « sur godot » vont avec « utiliser composant » : un module a déjà son fichier JavaScript (depuis "…").`, debut.ligne);
       composantsExternes.push({ type: 'ComposantExterne', nom, ...(chemin !== undefined ? { chemin } : {}), ligne: debut.ligne, ...(estModule ? { module: true as const } : {}), ...natifs });
       flux.sauterFinsDeLigne();
       continue;

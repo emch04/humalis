@@ -1392,6 +1392,16 @@ sh jeu-godot/publier.sh macos
 sh jeu-godot/publier.sh web
 ```
 
+### Poser dans le jeu un composant écrit à la main pour Godot | Place a hand-written component for Godot in the game
+```humalis racine
+utiliser composant "Ocean" sur web "./ocean.js" et sur godot "./ocean.gd"
+
+page "plage" :
+    scene 3d "plage" de 960 par 540 avec description "Une plage au coucher du soleil" :
+        camera a 0, 4, 9 regardant 0, 0, 0
+        Ocean a 0, 0, 0 avec hauteur des vagues 0,5
+```
+
 ## Les programmes | Programs | programmes
 
 ### Écrire un programme en ligne de commande | Write a command-line program

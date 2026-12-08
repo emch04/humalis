@@ -464,6 +464,21 @@ Le module est cherché à côté du fichier Humalis et recopié dans le
 projet produit. Il exporte par défaut une fonction qui reçoit l'élément
 où dessiner et ses propriétés, et rend de quoi nettoyer.
 
+Un composant posé dans une scène 3d se donne aussi pour le web (un
+dessin écrit en JavaScript) et pour Godot (un script `.gd` ou une scène
+`.tscn`, joints au projet Godot). Il s'y place comme une forme, avec ses
+réglages :
+
+```humalis
+utiliser composant "Ocean" sur web "./ocean.js" et sur godot "./ocean.gd"
+
+page "plage" :
+    titre "La plage"
+    scene 3d "plage" de 960 par 540 avec description "Une plage au coucher du soleil" :
+        camera a 0, 4, 9 regardant 0, 0, 0
+        Ocean a 0, 0, 0 avec hauteur des vagues 0,5
+```
+
 ## Requêtes
 
 `envoyer requete vers "…"` lit des données, ou en envoie avec `avec`.
