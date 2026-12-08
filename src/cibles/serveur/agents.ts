@@ -2,7 +2,7 @@
  * Les agents sur le serveur (Zone 4, étape IA2 : P10, P12, P13, P17-2).
  * Produit `src/humalis/agents.ts`, construit sur @astratra/ai (runToolLoop, createToolCaller, validateNativeTools),
  * @astratra/ai/guards (createGuards, createStreamingLeakFilter, findPersonalData) et @astratra/agent
- * (createApprovalQueue, createMemoryApprovalStore, createPostgresApprovalStore, normalizeBudget, usageOf, budgetReason).
+ * (createApprovalQueue, createMemoryApprovalStore, createPostgresApprovalStore, createSqliteApprovalStore, normalizeBudget, usageOf, budgetReason).
  *
  * Règles garanties par le serveur produit :
  * - Un agent n'a jamais plus de droits que la personne pour qui il agit (droits et séparation vérifiés à chaque outil).
@@ -195,7 +195,7 @@ import type { Request, RequestHandler } from 'express';
 import type pg from 'pg';
 import { createToolCaller, runToolLoop, toolSpecs, validateNativeTools, type NativeTool, type NativeToolCall } from '@astratra/ai';
 import { createGuards, createStreamingLeakFilter, findPersonalData, type PersonalDataType } from '@astratra/ai/guards';
-import { ApprovalError, budgetReason, createApprovalQueue, createMemoryApprovalStore, createPostgresApprovalStore, normalizeBudget, postgresApprovalSchema, usageOf, type ApprovalAction, type ApprovalStore } from '@astratra/agent';
+import { ApprovalError, budgetReason, createApprovalQueue, createMemoryApprovalStore, createPostgresApprovalStore, createSqliteApprovalStore, normalizeBudget, postgresApprovalSchema, usageOf, type ApprovalAction, type ApprovalStore } from '@astratra/agent';
 import { ErreurIa, issueDe, MESSAGES_ISSUES, preparerRouteurAgent, sansSecrets, STATUTS_ISSUES, variableIa, type Compter } from './ia.js';
 
 /**
@@ -474,7 +474,7 @@ function magasinConversationsSql(db: BaseSql, postgres: boolean): MagasinConvers
 export const magasinConversationsPostgres = (pool: pg.Pool): MagasinConversations => magasinConversationsSql(pool as unknown as BaseSql, true);
 export const magasinConversationsSqlite = (sqlite: BaseSql): MagasinConversations => magasinConversationsSql(sqlite, false);
 
-/* ─── Magasins d'accords (PostgreSQL via @astratra/agent, SQLite en contournement propre) ──── */
+/* ─── Magasins d'accords (PostgreSQL et SQLite via @astratra/agent) ────────────────────────── */
 
 export function magasinAccordsPostgres(pool: pg.Pool): ApprovalStore {
   const table = 'humalis_agents_accords';
@@ -503,104 +503,11 @@ export function magasinAccordsPostgres(pool: pg.Pool): ApprovalStore {
 }
 
 /**
- * À retirer quand le pack l'aura : @astratra/agent 1.4.3 fournit createMemoryApprovalStore et
- * createPostgresApprovalStore, mais pas encore de magasin SQLite. Cette implémentation suit exactement le contrat
- * ApprovalStore du pack, avec des transitions atomiques conditionnelles.
+ * Magasin d'accords SQLite de @astratra/agent, branché sur l'enveloppe query() de Humalis
+ * (jamais sur DatabaseSync brute) pour que les décisions ne soient jamais prises dans une transaction en cours.
  */
 export function magasinAccordsSqlite(sqlite: BaseSql): ApprovalStore {
-  let prete: Promise<unknown> | undefined;
-  const init = () => (prete ??= sqlite.query(
-    'CREATE TABLE IF NOT EXISTS humalis_agents_accords (id TEXT PRIMARY KEY, type TEXT NOT NULL, input TEXT NOT NULL, requested_by TEXT NOT NULL, meta TEXT, status TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER, decided_by TEXT, decided_at INTEGER, executed_at INTEGER, result TEXT, reason TEXT, refusal TEXT, decision_input TEXT)',
-  ));
-  const lireJson = (v: unknown) => (v == null ? null : typeof v === 'string' ? JSON.parse(v) : v);
-  const versAction = (r: Record<string, unknown> | undefined): ApprovalAction | null => {
-    if (!r) return null;
-    return {
-      id: String(r.id),
-      type: String(r.type),
-      input: lireJson(r.input),
-      requestedBy: String(r.requested_by),
-      meta: lireJson(r.meta),
-      status: String(r.status) as ApprovalAction['status'],
-      createdAt: Number(r.created_at),
-      expiresAt: r.expires_at == null ? null : Number(r.expires_at),
-      decidedBy: r.decided_by == null ? null : String(r.decided_by),
-      decidedAt: r.decided_at == null ? null : Number(r.decided_at),
-      executedAt: r.executed_at == null ? null : Number(r.executed_at),
-      result: lireJson(r.result),
-      reason: r.reason == null ? null : String(r.reason),
-      refusal: lireJson(r.refusal),
-      decisionInput: lireJson(r.decision_input),
-    };
-  };
-  return {
-    async create(a) {
-      await init();
-      await sqlite.query(
-        'INSERT INTO humalis_agents_accords (id, type, input, requested_by, meta, status, created_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-        [a.id, a.type, JSON.stringify(a.input ?? {}), a.requestedBy, a.meta == null ? null : JSON.stringify(a.meta), 'pending', a.createdAt, a.expiresAt ?? null],
-      );
-      return (await this.get(a.id))!;
-    },
-    async get(id) {
-      await init();
-      const { rows } = await sqlite.query('SELECT * FROM humalis_agents_accords WHERE id = $1', [id]);
-      return versAction(rows[0]);
-    },
-    async list({ status, type, requestedBy, limit = 50, before } = {}) {
-      await init();
-      const clauses: string[] = [];
-      const params: unknown[] = [];
-      if (status) { params.push(status); clauses.push('status = $' + params.length); }
-      if (type) { params.push(type); clauses.push('type = $' + params.length); }
-      if (requestedBy) { params.push(requestedBy); clauses.push('requested_by = $' + params.length); }
-      if (before != null) { params.push(before); clauses.push('created_at < $' + params.length); }
-      params.push(limit);
-      const ou = clauses.length ? ' WHERE ' + clauses.join(' AND ') : '';
-      const { rows } = await sqlite.query('SELECT * FROM humalis_agents_accords' + ou + ' ORDER BY created_at DESC, id ASC LIMIT $' + params.length, params);
-      return rows.map((r) => versAction(r)!);
-    },
-    async reserve(id, by, at, decisionInput = null) {
-      await init();
-      const { rows } = await sqlite.query(
-        "UPDATE humalis_agents_accords SET status = 'approved', decided_by = $2, decided_at = $3, executed_at = NULL, decision_input = $4 WHERE id = $1 AND status = 'pending' AND (expires_at IS NULL OR expires_at > $3) RETURNING *",
-        [id, by, at, decisionInput == null ? null : JSON.stringify(decisionInput)],
-      );
-      return versAction(rows[0]);
-    },
-    async finish(id, result, at) {
-      await init();
-      const { rows } = await sqlite.query(
-        "UPDATE humalis_agents_accords SET executed_at = $2, result = $3 WHERE id = $1 AND status = 'approved' AND executed_at IS NULL RETURNING *",
-        [id, at, JSON.stringify(result ?? null)],
-      );
-      return versAction(rows[0]);
-    },
-    async revert(id, by, refusal) {
-      await init();
-      const { rows } = await sqlite.query(
-        "UPDATE humalis_agents_accords SET status = 'pending', decided_by = NULL, decided_at = NULL, decision_input = NULL, refusal = $3 WHERE id = $1 AND status = 'approved' AND decided_by = $2 AND executed_at IS NULL RETURNING *",
-        [id, by, JSON.stringify(refusal ?? null)],
-      );
-      return versAction(rows[0]);
-    },
-    async reject(id, by, reason, at) {
-      await init();
-      const { rows } = await sqlite.query(
-        "UPDATE humalis_agents_accords SET status = 'rejected', decided_by = $2, decided_at = $3, reason = $4 WHERE id = $1 AND status = 'pending' AND (expires_at IS NULL OR expires_at > $3) RETURNING *",
-        [id, by, at, reason ?? null],
-      );
-      return versAction(rows[0]);
-    },
-    async expire(at) {
-      await init();
-      const { rows } = await sqlite.query(
-        "UPDATE humalis_agents_accords SET status = 'expired', decided_at = $1 WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at <= $1 RETURNING *",
-        [at],
-      );
-      return rows.map((r) => versAction(r)!);
-    },
-  };
+  return createSqliteApprovalStore(sqlite, { table: 'humalis_agents_accords' });
 }
 
 /* ─── Cœur d'exécution des agents ──────────────────────────────────────────────────────────── */
@@ -1083,17 +990,18 @@ export function creerAgents(options: OptionsAgents) {
           filtre.push(montre);
         };
         try {
-          const brut = (await routeur!.ask(requete, {}, { signal, onText: recevoir, keepTrailingSpace: true })) as { text?: string | null; toolCalls?: NativeToolCall[]; refused?: boolean };
+          const brut = (await routeur!.ask(requete, {}, { signal, onText: recevoir, keepTrailingSpace: true })) as { text?: string | null; toolCalls?: NativeToolCall[]; refused?: boolean; usage?: { inputTokens?: number; outputTokens?: number } };
           if (brut?.refused) throw Object.assign(new Error("L'IA a refusé de répondre."), { refused: true, code: 'AI_REFUSED' });
           const calls = brut?.toolCalls ?? [];
+          const usage = brut?.usage;
           if (calls.length === 0) {
             const fini = typeof brut?.text === 'string' ? brut.text : undefined;
             if (fini !== undefined && fini.length > reponseMax) tropLong = true;
             filtre.end(fini?.slice(0, reponseMax));
-            reponse = { text: texteTour || sansSecrets((fini ?? '').slice(0, reponseMax), question), toolCalls: [] };
+            reponse = { text: texteTour || sansSecrets((fini ?? '').slice(0, reponseMax), question), toolCalls: [], ...(usage ? { usage } : {}) };
           } else {
             filtre.end();
-            reponse = { text: brut?.text ?? null, toolCalls: calls };
+            reponse = { text: brut?.text ?? null, toolCalls: calls, ...(usage ? { usage } : {}) };
           }
         } catch (erreur) {
           if (tropLong) {
@@ -1199,8 +1107,9 @@ export function creerAgents(options: OptionsAgents) {
         if (erreur.code === 'already_decided') throw new ErreurAgent("Cet accord a déjà été traité.", 409);
         if (erreur.code === 'expired') throw new ErreurAgent("Cet accord a expiré.", 410);
         if (erreur.code === 'execution_failed') {
-          const cause = (erreur as { cause?: Error }).cause;
-          throw new ErreurAgent(cause?.message || "L'action n'a pas pu s'exécuter.", 400);
+          const cause = (erreur as { cause?: Error & { statut?: number } }).cause;
+          const statut = typeof cause?.statut === 'number' && cause.statut >= 400 && cause.statut < 600 ? cause.statut : 400;
+          throw new ErreurAgent(cause?.message || "L'action n'a pas pu s'exécuter.", statut);
         }
         throw new ErreurAgent(erreur.message, 400);
       }

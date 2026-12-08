@@ -111,8 +111,8 @@ export function avecJournal(serveur: ServeurRI): boolean {
 
 export const VERSIONS_SERVEUR = {
   // @astratra/ai : la route de l'IA (routeur des services, garde-fous) ; @astratra/agent : budget et accords ; @astratra/resilience : disjoncteurs.
-  ai: '2.1.0',
-  agent: '1.4.3',
+  ai: '2.2.0',
+  agent: '1.5.0',
   resilience: '1.2.0',
   core: '1.3.2',
   notify: '1.3.1',

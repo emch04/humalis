@@ -551,4 +551,43 @@ describe('le module agents produit (4 formats, IA simulée, attaques et garde-fo
     expect(ok.statut).toBe('approuve');
     expect(commandes[0]!.statut).toBe('relancee');
   });
+
+  it('budget en euros exact au jeton près (@astratra/ai 2.2.0 streamUsage + usage) et magasin SQLite du pack (@astratra/agent 1.5.0)', async () => {
+    const { application } = compiler(SOURCE);
+    const fichiers = genererProjetServeur(application!.serveurs[0]!, { nom: 'b', source: 'b.humalis' });
+    const codeAgents = fichiers.get('src/humalis/agents.ts')!;
+    expect(codeAgents).toContain('createSqliteApprovalStore');
+    expect(codeAgents).not.toContain("À retirer quand le pack l'aura");
+
+    const recuesAvant = service.recus.length;
+    let tour = 0;
+    service.comportement.usage_exact = (res) => {
+      tour++;
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      // Réponse très courte (une estimation par caractères donnerait ~0,0001 €), mais le service renvoie un compte exact.
+      res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'OK' }, finish_reason: 'stop' }] })}\n\n`);
+      const usage = tour === 1
+        ? { prompt_tokens: 500_000, completion_tokens: 500_000 } // 0.5*1 + 0.5*2 = 1.5 €
+        : { prompt_tokens: 400_000, completion_tokens: 200_000 }; // 0.4*1 + 0.2*2 = 0.8 € -> cumul 2.3 € > 2 €
+      res.write(`data: ${JSON.stringify({ choices: [], usage })}\n\n`);
+      res.end('data: [DONE]\n\n');
+    };
+    const { systeme } = jeuBase({
+      HUMALIS_IA_RAPIDE_ADRESSE: `${adresse}/usage_exact/v1`,
+      HUMALIS_IA_RAPIDE_PRIX_ENTREE: '1',
+      HUMALIS_IA_RAPIDE_PRIX_SORTIE: '2',
+    });
+    const moi = { id: 'client-1', role: 'utilisateur' };
+    const r1 = await systeme.executer('conseiller', { message: 'Hi', moi });
+    const req1 = service.recus.slice(recuesAvant)[0]!.corps as { stream?: boolean; stream_options?: { include_usage?: boolean } };
+    expect(req1.stream).toBe(true);
+    expect(req1.stream_options?.include_usage).toBe(true);
+    expect(r1.coutEuros).toBeCloseTo(1.5, 5);
+
+    const r2 = await systeme.executer('conseiller', { message: 'Suite', conversationId: r1.conversationId, moi });
+    expect(r2.coutEuros).toBeCloseTo(2.3, 5);
+
+    // Le plafond de 2 euros est exactement atteint : la question suivante est refusée en 429 avant tout appel.
+    await expect(systeme.executer('conseiller', { message: 'Trop', conversationId: r1.conversationId, moi })).rejects.toMatchObject({ statut: 429 });
+  });
 });

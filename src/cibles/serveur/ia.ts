@@ -227,8 +227,8 @@ const avecChemin = (adresse: string, chemin: string) => (adresse.endsWith(chemin
  * Un nouveau format du pack se branche ici, sur une ligne.
  */
 const FORMATS: Record<string, (id: string, service: ServiceIa, delais: Delais, detaille?: boolean) => Provider> = {
-  // Le format de discussion compatible OpenAI : l'adresse jusqu'à /v1.
-  openai: (id, service, delais, detaille) => createOpenAICompatibleProvider({ ...communs(id, service, delais, detaille), url: avecChemin(service.adresse, '/chat/completions') }),
+  // Le format de discussion compatible OpenAI : l'adresse jusqu'à /v1 (streamUsage en mode détaillé pour le compte exact des jetons).
+  openai: (id, service, delais, detaille) => createOpenAICompatibleProvider({ ...communs(id, service, delais, detaille), ...(detaille ? { streamUsage: true } : {}), url: avecChemin(service.adresse, '/chat/completions') }),
   // Le format de Gemini : l'adresse jusqu'à /models, la clé en x-goog-api-key (obligatoire pour ce format).
   gemini: (id, service, delais, detaille) => createGeminiProvider({ ...communs(id, service, delais, detaille), getKey: () => service.cle, endpoint: avecChemin(service.adresse, '/models') }),
   // Le format Messages d'Anthropic : l'adresse jusqu'à /v1 ; la longueur y est obligatoire (1 200 sans HUMALIS_IA_JETONS).
