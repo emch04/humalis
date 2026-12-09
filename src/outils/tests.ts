@@ -37,6 +37,13 @@ import { trouverPrincipal } from './developpement.js';
 import { executerDansChromium, type ResultatVerification } from './tests-web.js';
 import { ligneVerification, resumeVerifications } from './rapport-tests.js';
 import { VERSIONS } from '../cibles/web/projet.js';
+import { adresseRouteAgent } from '../analyse/serveur.js';
+import type { Application } from '../ri/types.js';
+
+/** Les routes des agents du programme, à l'adresse que la page appelle (« parler a agent ») : l'IA simulée y répond. */
+export function routesDesAgents(application: Application): { adresse: string; agent: string }[] {
+  return application.serveurs.flatMap((s) => (s.routesAgents ?? []).map((r) => ({ adresse: adresseRouteAgent(r.adresse), agent: r.agent })));
+}
 
 /** Le fichier principal d'un projet (humalis.projet.json), ou d'un paquet (paquet.humalis). */
 function principalDe(projet: string): string {
@@ -129,7 +136,10 @@ export async function testerProjet(cible: string, detail = false): Promise<numbe
       serveur.once('error', (erreur) => { clearTimeout(minuteur); echec(erreur); });
       serveur.once('exit', () => { clearTimeout(minuteur); echec(new Error('Vite s’est arrêté avant les tests.')); });
     });
-    const resultats = [...resultatsFonctions, ...(await executerDansChromium(sortie, adresse, cas, detail))];
+    // « parler a agent » : l'IA simulée répond aussi sur les routes des agents du serveur.
+    const lu = compilerProjet(principal, (c) => { try { return readFileSync(c, 'utf8'); } catch { return undefined; } });
+    const routesAgents = lu.application ? routesDesAgents(lu.application) : [];
+    const resultats = [...resultatsFonctions, ...(await executerDansChromium(sortie, adresse, cas, detail, routesAgents))];
     for (const resultat of resultats) console.log(ligneVerification(projet, resultat));
     const echecs = resultats.filter((r) => !r.succes).length;
     console.log(resumeVerifications(resultats.length - echecs, echecs));

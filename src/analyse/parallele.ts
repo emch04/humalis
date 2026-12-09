@@ -178,7 +178,7 @@ function inspecterInstruction(
         return inspecterNoeudExpression(obj, fonctions, partages, visitees);
       }
       // Autres instructions avec sous-blocs ou expressions (ex. FaireAction, Connexion, etc.).
-      if (obj.type === 'FaireAction' || obj.type === 'Connexion' || obj.type === 'DemandeIa' || obj.type === 'Paiement') {
+      if (obj.type === 'FaireAction' || obj.type === 'Connexion' || obj.type === 'DemandeIa' || obj.type === 'ParlerAgent' || obj.type === 'Paiement') {
         return 'envoie une action extérieure';
       }
       return inspecterNoeudExpression(obj, fonctions, partages, visitees);

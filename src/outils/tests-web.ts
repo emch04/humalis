@@ -5,8 +5,10 @@ import { libelleEtape, messageEchec } from './rapport-tests.js';
 
 export interface ResultatVerification { fichier: string; test: string; page: string; ligne: number; succes: boolean; message: string }
 
+export interface RouteAgentTest { adresse: string; agent: string }
+
 /** Chaque cas repart d'un contexte isolé. */
-export async function executerDansChromium(sortie: string, adresse: string, cas: { fichier: string; test: CasTest & { page: string } }[], detail = false): Promise<ResultatVerification[]> {
+export async function executerDansChromium(sortie: string, adresse: string, cas: { fichier: string; test: CasTest & { page: string } }[], detail = false, routesAgents: RouteAgentTest[] = []): Promise<ResultatVerification[]> {
   const require = createRequire(join(sortie, 'package.json'));
   const { chromium } = require('playwright') as { chromium: { launch: () => Promise<any> } };
   const navigateur = await chromium.launch();
@@ -16,7 +18,7 @@ export async function executerDansChromium(sortie: string, adresse: string, cas:
       const contexte = await navigateur.newContext();
       try {
         const page = await contexte.newPage();
-        await simulerIa(page, test.etapes);
+        await simulerIa(page, test.etapes, routesAgents);
         try { await page.goto(`${adresse}/${test.page === 'accueil' ? '' : test.page}`, { waitUntil: 'networkidle', timeout: 5000 }); }
         catch (erreur) {
           resultats.push({ fichier, test: test.nom, page: test.page, ligne: test.ligne, succes: false, message: `la page « ${test.page} » ne s’est pas chargée (attendu 5 secondes)${detail ? `\n${(erreur as Error).message}` : ''}` });
@@ -54,34 +56,104 @@ export async function executerDansChromium(sortie: string, adresse: string, cas:
 }
 
 /**
- * « avec une ia simulee qui repond "…" » : chaque question à l'IA (toutes les IA du serveur) reçoit ce texte, au fil
- * de l'eau comme une vraie réponse, sans service ni réseau : la demande ne quitte jamais le navigateur. Plusieurs
- * lignes : les réponses suivent l'ordre des questions, la dernière se répète.
+ * « avec une ia simulee qui repond "…" » et « avec une ia simulee qui demande "rembourser" sur la commande 3 » :
+ * intercepte dans Chromium /auth/ia et chaque route d'agent (/api/<route> et /api/<route>/accords/:id),
+ * sans service ni réseau. Plusieurs lignes : les gestes suivent l'ordre des appels, la dernière réponse se répète.
  */
-async function simulerIa(page: any, etapes: CasTest['etapes']): Promise<void> {
-  const reponses = etapes.flatMap((e) => (e.type === 'IaSimulee' && e.geste.genre === 'repond' ? [e.geste.texte] : []));
-  if (reponses.length === 0) return;
-  let rang = 0;
-  await page.route((adresse: URL) => adresse.pathname.endsWith('/auth/ia'), async (route: any) => {
-    const demande = route.request();
-    const origine = (await demande.headerValue('origin')) ?? '*';
-    const croisees = { 'access-control-allow-origin': origine, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
-    if (demande.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: croisees });
-    const texte = reponses[Math.min(rang++, reponses.length - 1)]!;
-    // Une fiche (« comme demande ») ou une étiquette (« classer ») : la réponse simulée part d'un coup, comme celle du
-    // serveur ; une fiche s'écrit en JSON dans l'essai (avec une ia simulee qui repond "{\"produit\": \"vélo\"}").
-    let corps: { comme?: unknown; parmi?: unknown } = {};
-    try { corps = demande.postDataJSON() ?? {}; } catch { /* un corps illisible reste vide */ }
-    if (corps.comme !== undefined || corps.parmi !== undefined) {
-      let message: object;
-      if (corps.parmi !== undefined) message = { v: texte };
-      else {
-        try { message = { v: JSON.parse(texte) }; } catch { message = { erreur: "La réponse de l'IA simulée n'est pas une fiche (un objet JSON) : écrivez-la en JSON dans l'essai." }; }
+async function simulerIa(page: any, etapes: CasTest['etapes'], routesAgents: RouteAgentTest[] = []): Promise<void> {
+  const gestes = etapes.flatMap((e) => (e.type === 'IaSimulee' ? [e.geste] : []));
+  if (gestes.length === 0) return;
+  const reponses = gestes.filter((g) => g.genre === 'repond').map((g) => g.texte);
+  let rangIa = 0;
+  if (reponses.length > 0) {
+    await page.route((adresse: URL) => adresse.pathname.endsWith('/auth/ia'), async (route: any) => {
+      const demande = route.request();
+      const origine = (await demande.headerValue('origin')) ?? '*';
+      const croisees = { 'access-control-allow-origin': origine, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+      if (demande.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: croisees });
+      const texte = reponses[Math.min(rangIa++, reponses.length - 1)]!;
+      // Une fiche (« comme demande ») ou une étiquette (« classer ») : la réponse simulée part d'un coup, comme celle du
+      // serveur ; une fiche s'écrit en JSON dans l'essai (avec une ia simulee qui repond "{\"produit\": \"vélo\"}").
+      let corps: { comme?: unknown; parmi?: unknown } = {};
+      try { corps = demande.postDataJSON() ?? {}; } catch { /* un corps illisible reste vide */ }
+      if (corps.comme !== undefined || corps.parmi !== undefined) {
+        let message: object;
+        if (corps.parmi !== undefined) message = { v: texte };
+        else {
+          try { message = { v: JSON.parse(texte) }; } catch { message = { erreur: "La réponse de l'IA simulée n'est pas une fiche (un objet JSON) : écrivez-la en JSON dans l'essai." }; }
+        }
+        await route.fulfill({ status: 200, headers: { ...croisees, 'content-type': 'text/event-stream', 'cache-control': 'no-store' }, body: `data: ${JSON.stringify(message)}\n\n` });
+        return;
       }
-      await route.fulfill({ status: 200, headers: { ...croisees, 'content-type': 'text/event-stream', 'cache-control': 'no-store' }, body: `data: ${JSON.stringify(message)}\n\n` });
-      return;
-    }
-    const morceaux = texte.match(/\S+\s*|\s+/gu) ?? [texte];
-    await route.fulfill({ status: 200, headers: { ...croisees, 'content-type': 'text/event-stream', 'cache-control': 'no-store' }, body: morceaux.map((t) => `data: ${JSON.stringify({ t })}\n\n`).join('') });
-  });
+      const morceaux = texte.match(/\S+\s*|\s+/gu) ?? [texte];
+      await route.fulfill({ status: 200, headers: { ...croisees, 'content-type': 'text/event-stream', 'cache-control': 'no-store' }, body: morceaux.map((t) => `data: ${JSON.stringify({ t })}\n\n`).join('') });
+    });
+  }
+
+  // Routes d'agents (« parler a agent ») : intercepte POST /api/<route> et POST /api/<route>/accords/:id.
+  if (routesAgents.length > 0) {
+    let rangAgent = 0;
+    let seqAccord = 0;
+    const accords = new Map<string, { action: string; donnee: string; cible: string; statut: 'en_attente' | 'approuve' | 'refuse' }>();
+    const parAdresse = new Map(routesAgents.map((r) => [r.adresse.replace(/\/+$/, ''), r.agent]));
+    await page.route((adresse: URL) => {
+      const p = adresse.pathname.replace(/\/+$/, '');
+      if (parAdresse.has(p)) return true;
+      for (const base of parAdresse.keys()) if (p.startsWith(`${base}/accords/`)) return true;
+      return false;
+    }, async (route: any) => {
+      const demande = route.request();
+      const origine = (await demande.headerValue('origin')) ?? '*';
+      const croisees = { 'access-control-allow-origin': origine, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+      if (demande.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: croisees });
+      const chemin = new URL(demande.url()).pathname.replace(/\/+$/, '');
+
+      // Décision sur un accord simulé : POST /api/<route>/accords/:id
+      for (const base of parAdresse.keys()) {
+        if (chemin.startsWith(`${base}/accords/`)) {
+          const id = decodeURIComponent(chemin.slice(base.length + '/accords/'.length));
+          const a = accords.get(id);
+          if (!a) return route.fulfill({ status: 404, headers: { ...croisees, 'content-type': 'application/json' }, body: JSON.stringify({ erreur: 'Cet accord est introuvable.' }) });
+          if (a.statut !== 'en_attente') return route.fulfill({ status: 409, headers: { ...croisees, 'content-type': 'application/json' }, body: JSON.stringify({ erreur: 'Cet accord a déjà été traité.' }) });
+          let corps: { decision?: string } = {};
+          try { corps = demande.postDataJSON() ?? {}; } catch { /* vide */ }
+          a.statut = corps.decision === 'approuver' ? 'approuve' : 'refuse';
+          return route.fulfill({
+            status: 200,
+            headers: { ...croisees, 'content-type': 'application/json' },
+            body: JSON.stringify({ statut: a.statut, id, ...(a.statut === 'approuve' ? { resultat: { ok: true } } : {}) }),
+          });
+        }
+      }
+
+      // Conversation avec l'agent : POST /api/<route>
+      const nomAgent = parAdresse.get(chemin) ?? 'agent';
+      let corps: { conversationId?: string } = {};
+      try { corps = demande.postDataJSON() ?? {}; } catch { /* vide */ }
+      const convId = typeof corps.conversationId === 'string' && corps.conversationId ? corps.conversationId : 'conv-sim-1';
+      const evenements: object[] = [{ conversation: convId }];
+      const geste = gestes[Math.min(rangAgent++, gestes.length - 1)]!;
+      if (geste.genre === 'demande') {
+        const id = `accord-sim-${++seqAccord}`;
+        const cible = geste.cible ?? '';
+        accords.set(id, { action: geste.outil, donnee: geste.donnee, cible, statut: 'en_attente' });
+        evenements.push({
+          accord: { id, agent: nomAgent, action: geste.outil, donnee: geste.donnee, cible, parametres: {}, roleRequis: null, expireLe: null },
+        });
+        // Si le geste suivant est une réponse textuelle, l'agent la diffuse au fil de l'eau dans le même tour.
+        if (rangAgent < gestes.length && gestes[rangAgent]!.genre === 'repond') {
+          const suite = gestes[rangAgent++] as { genre: 'repond'; texte: string };
+          for (const t of suite.texte.match(/\S+\s*|\s+/gu) ?? [suite.texte]) evenements.push({ t });
+        }
+      } else {
+        for (const t of geste.texte.match(/\S+\s*|\s+/gu) ?? [geste.texte]) evenements.push({ t });
+      }
+      evenements.push({ fin: { conversation: convId, etapes: geste.genre === 'demande' ? 1 : 0, coutEuros: 0 } });
+      await route.fulfill({
+        status: 200,
+        headers: { ...croisees, 'content-type': 'text/event-stream', 'cache-control': 'no-store' },
+        body: evenements.map((ev) => `data: ${JSON.stringify(ev)}\n\n`).join(''),
+      });
+    });
+  }
 }

@@ -695,6 +695,7 @@ const NOMS_ACTIONS: Partial<Record<Action['type'], string>> = {
   invitation: 'inviter',
   changementCompte: 'changer compte',
   demandeIa: 'demander a ia',
+  parlerAgent: 'parler a agent',
   classerIa: 'classer',
   activationNotifications: 'activer notifications',
   prisePhoto: 'photo dans',

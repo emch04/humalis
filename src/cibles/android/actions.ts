@@ -438,6 +438,13 @@ export class EcrivainActions {
         e.ligne(`Serveur.${c.essai ? 'classerIaOuEchouer' : 'classerIa'}(${this.v.t(a.valeur)}, ${a.parmi}) { ${humeur} = it }`);
         return;
       }
+      case 'parlerAgent': {
+        const reponse = this.variable(a.variable);
+        if (!reponse) return this.hote.refuser(`« dans ${a.variable} » : cette variable est inconnue ici`);
+        e.ligne(`${reponse} = ""`);
+        e.ligne(`Serveur.${c.essai ? 'parlerAgentOuEchouer' : 'parlerAgent'}(${chaineKotlin(a.route)}, ${chaineKotlin(a.agent)}, ${this.v.t(a.message)}) { ${reponse} = it }`);
+        return;
+      }
       // « commencer activite "livraison" » : une notification « en cours » qui se met à jour (Activites.kt).
       case 'activite':
         e.ligne(a.mode === 'commencer' ? `Activites.commencer(${chaineKotlin(a.nom)})` : `Activites.terminer(${chaineKotlin(a.nom)})`);

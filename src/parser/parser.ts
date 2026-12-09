@@ -105,7 +105,7 @@ import type {
   Boucle,
   Evenement,
   GenreEvenement,
-  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DroitAgent, AgentServeur, OutilAgent, DemandeIa, DemandeAgent, ClassementIa, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
+  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DroitAgent, AgentServeur, OutilAgent, DemandeIa, DemandeAgent, ParlerAgent, ClassementIa, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
 
 /**
  * Les fautes trouvées dans des instructions pendant la lecture d'un fichier. Après une faute, la lecture
@@ -2926,6 +2926,8 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   if (estLeMot(flux.actuel(), 'demander') && estLeMot(flux.regarder(1), 'agent')) {
     throw new ErreurSyntaxique('« demander a agent » s’écrit dans une tâche planifiée du serveur (tous les jours a 7 h :), pas dans une page.', flux.actuel().ligne);
   }
+  // « parler a agent "conseiller" champ "question" dans reponse » (IA4, P11 ; « a » est sauté par le lexer).
+  if (estLeMot(flux.actuel(), 'parler') && estLeMot(flux.regarder(1), 'agent')) return analyserParlerAgent(flux);
   // « classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur » (IA1, P6).
   if (estClassementIa(flux)) return analyserClassementIa(flux);
 
@@ -4600,6 +4602,23 @@ export function analyserDemandeAgent(flux: FluxTokens): DemandeAgent {
   flux.avancer();
   const variable = flux.attendreNom(`la variable qui reçoit la réponse : ${exemple}`).nom;
   return { type: 'DemandeAgent', agent, question, variable, ligne: debut.ligne };
+}
+
+/** « parler a agent "conseiller" champ "question" dans reponse » dans une page (IA4, P11). */
+export function analyserParlerAgent(flux: FluxTokens): ParlerAgent {
+  const debut = flux.avancer();
+  flux.avancer();
+  const exemple = 'parler a agent "conseiller" champ "question" dans reponse';
+  if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(`on écrit : ${exemple}`, debut.ligne);
+  const agent = flux.avancer().valeur;
+  if (estLeMot(flux.actuel(), 'dans') || flux.verifier('FIN_LIGNE') || flux.estFini()) {
+    throw new ErreurSyntaxique(`on écrit : ${exemple}`, debut.ligne);
+  }
+  const message = analyserOperande(flux);
+  if (!estLeMot(flux.actuel(), 'dans')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, debut.ligne);
+  flux.avancer();
+  const variable = flux.attendreNom(`la variable qui reçoit la réponse : ${exemple}`).nom;
+  return { type: 'ParlerAgent', agent, message, variable, ligne: debut.ligne };
 }
 
 /** « classer … parmi [ » en tête de ligne : « classer » reste un nom ailleurs. */

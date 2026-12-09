@@ -5524,6 +5524,65 @@ journal (or all journals for admins).
 In tests, `avec une ia simulee qui demande "rembourser" sur la commande 3` exercises tools, rights
 and approvals without an AI service.
 
+#### Talking to an agent from a page
+
+A page talks to an agent that the server opens with a route (`connecte peut parler a agent "conseiller"`):
+
+```humalis
+serveur "boutique" :
+    ia
+    donnee commande :
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "commandes" :
+        connecte peut lire commande
+        connecte peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+    agent "conseiller" :
+        consignes "Tu aides les clients à suivre leur commande."
+        peut lire commande
+        peut faire "rembourser" sur commande avec accord
+        se souvient des conversations
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+page "aide" :
+    variable reponse = ""
+    titre "Aide"
+    champ "question"
+    bouton "Envoyer"
+    texte reponse
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "conseiller" champ "question" dans reponse
+
+test "le conseiller demande l'accord" de page "aide" :
+    avec une ia simulee qui demande "rembourser" sur la commande 3
+    avec une ia simulee qui repond "Je propose de rembourser la commande 3."
+    remplir champ "question" avec "Rembourse la commande 3"
+    cliquer sur "Envoyer"
+    verifier que texte "Je propose de rembourser la commande 3." est visible
+    cliquer sur "Accepter"
+```
+
+- The answer **streams** into the variable, as with `demander a ia`. The message is a field
+  (`champ "question"`), a text or a variable.
+- The **conversation continues** from one message to the next: the page keeps its identifier, and
+  forgets it on sign-out or when another account signs in.
+- When the agent asks for **approval**, the page shows it by itself: the agent, the action and the
+  record it targets, with two buttons, **Accepter** and **Refuser**. The action only happens after
+  "Accepter"; "Refuser" writes nothing. An expired or already decided request is said plainly.
+- **Errors** (not signed in, no right, conversation budget reached, record changed meanwhile, service
+  missing) are shown like those of `demander a ia`; inside `essayer :`, they go to `si erreur :`.
+- The page is only a screen: the server checks the session, the anti-forgery token, the rights, the
+  approval (bound to the account that received it, single use, time-limited) and the budget. No
+  approval is ever sent without the person's own click.
+- On the web, the desktop, iPhone, iPad, Mac and Android. Windows, the static site, C and Godot refuse
+  the sentence, with its line. An unknown agent, or one no route opens, is refused at compile time.
+
+In a page test, the simulated AI also answers the agent, in Chromium and without network:
+`qui repond "…"` gives its answer, `qui demande "rembourser" sur la commande 3` makes it ask for
+approval ("Accepter" and "Refuser" are then on screen).
+
 #### Taking a payment
 
 ```humalis

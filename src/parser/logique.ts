@@ -348,6 +348,9 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
   // Les outils IA sur le serveur (IA1) et les agents à heure fixe (IA2, P13).
   if (estLeMot(debut, 'demander') && estLeMot(flux.regarder(1), 'ia')) return analyserDemandeIa(flux);
   if (estLeMot(debut, 'demander') && estLeMot(flux.regarder(1), 'agent')) return analyserDemandeAgent(flux);
+  if (estLeMot(debut, 'parler') && estLeMot(flux.regarder(1), 'agent')) {
+    throw new ErreurSyntaxique('« parler a agent » s’écrit dans une page (quand l’utilisateur clique sur … :), pas sur le serveur : dans une tâche planifiée, écrivez « demander a agent "…" "…" dans … ».', debut.ligne);
+  }
   if (estClassementIa(flux)) return analyserClassementIa(flux);
   if (estLeMot(debut, 'ajouter')) {
     flux.avancer();

@@ -1918,6 +1918,49 @@ serveur "boutique" :
         envoyer email aux admins avec sujet "Retards" et texte "{resume}"
 ```
 
+## Parler à un agent depuis une page
+
+`parler a agent "conseiller" champ "question" dans reponse` envoie le message à la route de l'agent :
+la réponse arrive au fil de l'eau, la conversation continue d'un envoi à l'autre, et une demande
+d'accord s'affiche d'elle-même avec « Accepter » et « Refuser ». Droits, accords et budget restent
+vérifiés par le serveur. Web, bureau, Apple et Android.
+
+```humalis
+serveur "boutique" :
+    ia
+    donnee commande :
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "commandes" :
+        connecte peut lire commande
+        connecte peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+    agent "conseiller" :
+        consignes "Tu aides les clients à suivre leur commande."
+        peut lire commande
+        peut faire "rembourser" sur commande avec accord
+        se souvient des conversations
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+page "aide" :
+    variable reponse = ""
+    titre "Aide"
+    champ "question"
+    bouton "Envoyer"
+    texte reponse
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "conseiller" champ "question" dans reponse
+
+test "le conseiller demande l'accord" de page "aide" :
+    avec une ia simulee qui demande "rembourser" sur la commande 3
+    avec une ia simulee qui repond "Je propose de rembourser la commande 3."
+    remplir champ "question" avec "Rembourse la commande 3"
+    cliquer sur "Envoyer"
+    verifier que texte "Je propose de rembourser la commande 3." est visible
+    cliquer sur "Accepter"
+```
+
 ## Unicité d'un champ et index composé
 
 ```humalis

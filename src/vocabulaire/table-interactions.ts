@@ -789,9 +789,9 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     categorie: 'structure',
     concept: 'serveur.agentIa',
     contextes: ['serveur'],
-    cibles: { web: null, desktop: null, serveur: t('creerAgents(…) sur @astratra/ai et @astratra/agent'), statique: null },
+    cibles: { web: t('utilisateur.parlerAgent(…) : POST /api/<route>, accords sur /api/<route>/accords/:id'), desktop: { produit: 'utilisateur.parlerAgent(…)', note: 'comme la cible web : Electron affiche la page web' }, serveur: t('creerAgents(…) sur @astratra/ai et @astratra/agent'), statique: null },
     couvre: [],
-    description: '« agent "conseiller" avec ia "rapide" : » dans un serveur : déclare un agent IA avec ses consignes, ses lectures et actions (avec accord éventuel), son budget d’étapes et d’euros, sa mémoire par compte, la délégation (« peut confier a agent "…" »), sa route (« connecte peut parler a agent "…" ») et son appel à heure fixe (« demander a agent "…" "…" dans … »).',
+    description: '« agent "conseiller" avec ia "rapide" : » dans un serveur : déclare un agent IA avec ses consignes, ses lectures et actions (avec accord éventuel), son budget d’étapes et d’euros, sa mémoire par compte, la délégation (« peut confier a agent "…" »), sa route (« connecte peut parler a agent "…" ») et son appel à heure fixe (« demander a agent "…" "…" dans … »). Dans une page : « parler a agent "conseiller" champ "question" dans reponse » (la réponse au fil de l’eau, la demande d’accord affichée avec Accepter et Refuser).',
     exemple: 'serveur "boutique" :\n    roles gerant\n    ia "rapide"\n    donnee produit :\n        nom : texte\n    donnee commande :\n        statut : texte au depart "ouverte"\n    route "produits" :\n        tout le monde peut lire produit\n    route "commandes" :\n        connecte peut lire commande\n        seul gerant peut faire "rembourser" sur commande :\n            changer commande.statut par "remboursee"\n    agent "conseiller" avec ia "rapide" :\n        consignes "Tu aides les clients."\n        peut lire produit\n        peut faire "rembourser" sur commande avec accord\n        au plus 10 etapes\n        au plus 2 euros par conversation\n        se souvient des conversations\n    route "aide" :\n        connecte peut parler a agent "conseiller"\n',
   }),
   mot({

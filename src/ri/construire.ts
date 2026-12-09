@@ -1247,6 +1247,9 @@ class Construction {
         case 'DemandeIa':
           actions.push({ type: 'demandeIa', question: this.valeur(instruction.question), variable: instruction.variable, ...(instruction.ia !== undefined ? { ia: instruction.ia } : {}), ...(instruction.comme !== undefined ? { comme: instruction.comme } : {}), ...(instruction.image ? { image: this.valeur(instruction.image) } : {}) });
           break;
+        case 'ParlerAgent':
+          actions.push({ type: 'parlerAgent', agent: instruction.agent, route: this.analyse.adressesRequetes.get(instruction) ?? '', message: this.valeur(instruction.message), variable: instruction.variable, ligne: instruction.ligne });
+          break;
         case 'ClassementIa':
           actions.push({ type: 'classerIa', valeur: this.valeur(instruction.valeur), parmi: numeroEtiquettes(this.analyse.outilsIa?.etiquettes ?? [], instruction.etiquettes), etiquettes: instruction.etiquettes, variable: instruction.variable });
           break;

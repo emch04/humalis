@@ -672,6 +672,9 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'classerIa':
         e.ligne(`if (!(await utilisateur.demanderIaAvec({ classer: ${lit(action.valeur)}, parmi: ${action.parmi} }, (valeur) => { ${this.lu(action.variable)} = valeur; }, ${this.dansEssai}))) return;`);
         return true;
+      case 'parlerAgent':
+        e.ligne(`if (!(await utilisateur.parlerAgent(${chaine(action.route)}, ${chaine(action.agent)}, ${lit(action.message)}, (texte) => { ${this.lu(action.variable)} = texte; }, ${this.dansEssai}))) return;`);
+        return true;
       case 'activationNotifications':
         e.ligne(`if (!(await utilisateur.activerNotifications(${this.dansEssai}))) return;`);
         return true;

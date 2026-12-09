@@ -6343,6 +6343,50 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
             HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
         texte "`se souvient des conversations` persists bounded per-account history in the server database (memory, SQLite or PostgreSQL). `POST /api/aide` streams `{ t }`, `{ etape }`, `{ accord }` and `{ fin }`; `GET /api/aide/conversations` and `GET /api/aide/conversations/:id` return the account's step journal (or all journals for admins)."
         texte "In tests, `avec une ia simulee qui demande "rembourser" sur la commande 3` exercises tools, rights and approvals without an AI service."
+        texte "#### Talking to an agent from a page"
+        texte "A page talks to an agent that the server opens with a route (`connecte peut parler a agent "conseiller"`):"
+        code humalis :
+            serveur "boutique" :
+                ia
+                donnee commande :
+                    total : nombre
+                    statut : texte au depart "ouverte"
+                route "commandes" :
+                    connecte peut lire commande
+                    connecte peut faire "rembourser" sur commande :
+                        changer commande.statut par "remboursee"
+                agent "conseiller" :
+                    consignes "Tu aides les clients à suivre leur commande."
+                    peut lire commande
+                    peut faire "rembourser" sur commande avec accord
+                    se souvient des conversations
+                route "aide" :
+                    connecte peut parler a agent "conseiller"
+
+            page "aide" :
+                variable reponse = ""
+                titre "Aide"
+                champ "question"
+                bouton "Envoyer"
+                texte reponse
+                quand l'utilisateur clique sur "Envoyer" :
+                    parler a agent "conseiller" champ "question" dans reponse
+
+            test "le conseiller demande l'accord" de page "aide" :
+                avec une ia simulee qui demande "rembourser" sur la commande 3
+                avec une ia simulee qui repond "Je propose de rembourser la commande 3."
+                remplir champ "question" avec "Rembourse la commande 3"
+                cliquer sur "Envoyer"
+                verifier que texte "Je propose de rembourser la commande 3." est visible
+                cliquer sur "Accepter"
+        liste :
+            texte "The answer {accent "streams"} into the variable, as with `demander a ia`. The message is a field (`champ "question"`), a text or a variable."
+            texte "The {accent "conversation continues"} from one message to the next: the page keeps its identifier, and forgets it on sign-out or when another account signs in."
+            texte "When the agent asks for {accent "approval"}, the page shows it by itself: the agent, the action and the record it targets, with two buttons, {accent "Accepter"} and {accent "Refuser"}. The action only happens after \"Accepter\"; \"Refuser\" writes nothing. An expired or already decided request is said plainly."
+            texte "{accent "Errors"} (not signed in, no right, conversation budget reached, record changed meanwhile, service missing) are shown like those of `demander a ia`; inside `essayer :`, they go to `si erreur :`."
+            texte "The page is only a screen: the server checks the session, the anti-forgery token, the rights, the approval (bound to the account that received it, single use, time-limited) and the budget. No approval is ever sent without the person's own click."
+            texte "On the web, the desktop, iPhone, iPad, Mac and Android. Windows, the static site, C and Godot refuse the sentence, with its line. An unknown agent, or one no route opens, is refused at compile time."
+        texte "In a page test, the simulated AI also answers the agent, in Chromium and without network: `qui repond "…"` gives its answer, `qui demande "rembourser" sur la commande 3` makes it ask for approval (\"Accepter\" and \"Refuser\" are then on screen)."
         texte "#### Taking a payment"
         code humalis :
             serveur "commerce" :
@@ -7247,6 +7291,50 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
             HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
         texte "`se souvient des conversations` range l'historique borné par compte dans la base du serveur (mémoire, SQLite ou PostgreSQL). La route `POST /api/aide` répond au fil de l'eau (texte `{ t }`, étapes `{ etape }`, accords `{ accord }`, fin `{ fin }`) ; `GET /api/aide/conversations` et `GET /api/aide/conversations/:id` relisent le journal des étapes pour le compte (et pour l'admin)."
         texte "Dans un essai, `avec une ia simulee qui demande "rembourser" sur la commande 3` permet d'essayer les outils, les droits et les accords sans service d'IA."
+        texte "#### Parler à un agent depuis une page"
+        texte "Une page parle à un agent que le serveur ouvre par une route (`connecte peut parler a agent "conseiller"`) :"
+        code humalis :
+            serveur "boutique" :
+                ia
+                donnee commande :
+                    total : nombre
+                    statut : texte au depart "ouverte"
+                route "commandes" :
+                    connecte peut lire commande
+                    connecte peut faire "rembourser" sur commande :
+                        changer commande.statut par "remboursee"
+                agent "conseiller" :
+                    consignes "Tu aides les clients à suivre leur commande."
+                    peut lire commande
+                    peut faire "rembourser" sur commande avec accord
+                    se souvient des conversations
+                route "aide" :
+                    connecte peut parler a agent "conseiller"
+
+            page "aide" :
+                variable reponse = ""
+                titre "Aide"
+                champ "question"
+                bouton "Envoyer"
+                texte reponse
+                quand l'utilisateur clique sur "Envoyer" :
+                    parler a agent "conseiller" champ "question" dans reponse
+
+            test "le conseiller demande l'accord" de page "aide" :
+                avec une ia simulee qui demande "rembourser" sur la commande 3
+                avec une ia simulee qui repond "Je propose de rembourser la commande 3."
+                remplir champ "question" avec "Rembourse la commande 3"
+                cliquer sur "Envoyer"
+                verifier que texte "Je propose de rembourser la commande 3." est visible
+                cliquer sur "Accepter"
+        liste :
+            texte "La réponse arrive {accent "au fil de l'eau"} dans la variable, comme pour `demander a ia`. Le message est un champ (`champ "question"`), un texte ou une variable."
+            texte "La {accent "conversation continue"} d'un envoi à l'autre : la page garde son identifiant, et l'oublie à la déconnexion ou quand un autre compte se connecte."
+            texte "Quand l'agent demande un {accent "accord"}, la page le montre d'elle-même : l'agent, l'action et la fiche visée, avec deux boutons, {accent "Accepter"} et {accent "Refuser"}. L'action n'est faite qu'après « Accepter » ; « Refuser » n'écrit rien. Une demande expirée ou déjà tranchée est dite clairement."
+            texte "Les {accent "erreurs"} (pas connecté, pas le droit, budget de la conversation atteint, fiche changée entre-temps, service absent) s'affichent comme celles de `demander a ia` ; dans `essayer :`, elles passent à `si erreur :`."
+            texte "La page n'est qu'un écran : le serveur vérifie la session, le jeton contre les requêtes forgées, les droits, l'accord (lié au compte qui l'a reçu, à usage unique, borné dans le temps) et le budget. Aucun accord ne part sans le geste de la personne."
+            texte "Sur le web, le bureau, l'iPhone, l'iPad, le Mac et Android. Windows, le site statique, le C et Godot refusent la phrase, avec sa ligne. Un agent inconnu, ou qu'aucune route n'ouvre, est refusé à la compilation."
+        texte "Dans un essai de page, l'IA simulée répond aussi à l'agent, dans Chromium et sans réseau : `qui repond "…"` donne sa réponse, `qui demande "rembourser" sur la commande 3` lui fait demander l'accord (« Accepter » et « Refuser » sont alors à l'écran)."
         texte "#### Encaisser un paiement"
         code humalis :
             serveur "commerce" :

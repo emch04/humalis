@@ -1308,6 +1308,49 @@ serveur "boutique" :
         tout le monde peut parler a agent "conseiller"
 ```
 
+### Une page qui parle à un agent | A page that talks to an agent
+```humalis complet
+serveur "boutique" :
+    ia
+    donnee commande :
+        statut : texte au depart "ouverte"
+    route "commandes" :
+        connecte peut lire commande
+        connecte peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+    agent "conseiller" :
+        consignes "Tu aides les clients à suivre leur commande."
+        peut lire commande
+        peut faire "rembourser" sur commande avec accord
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+page "aide" :
+    variable reponse = ""
+    titre "Aide"
+    champ "question"
+    bouton "Envoyer"
+    texte reponse
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "conseiller" champ "question" dans reponse
+```
+
+### Parler à un agent qu'aucune route n'ouvre | Talking to an agent no route opens
+```faux complet
+serveur "boutique" :
+    ia
+    agent "conseiller" :
+        consignes "Tu aides les clients."
+
+page "aide" :
+    variable reponse = ""
+    titre "Aide"
+    bouton "Envoyer"
+    texte reponse
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "conseiller" "Bonjour" dans reponse
+```
+
 ## Le site, les langues et le reste | The site, languages and the rest | site
 
 ### Présenter le site | Describe the site

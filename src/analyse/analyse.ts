@@ -17,7 +17,7 @@ import { langueDuMot } from '../i18n/langues.js';
 import { texteSource } from '../parser/langues.js';
 import { lireExpressionDuTexte } from '../parser/parser.js';
 import { ErreurSyntaxique } from '../parser/erreurs.js';
-import type { FaireAction, Localisation, Paiement, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
+import type { FaireAction, Localisation, Paiement, ParlerAgent, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
 import type { InfoMethode, AppelMethode, Affectation as AffectationAst } from '../parser/ast.js';
 import type { PlusProches, Serveur } from '../parser/ast.js';
 import { formeIa, outilsIaDuProgramme, refusDonneeProches, refusEtiquettes, refusNombreProches, routeQuiLit } from './ia-outils.js';
@@ -103,7 +103,7 @@ import { normaliserCarteGraphique, verifierBoucleCarteGraphique, verifierCarteGr
 import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierVueWeb, verifierVueDocument, verifierPrioritairesDeLaPage, verifierGraphique, verifierDossiersMedias } from './medias.js';
 import { DEVISES } from '../cibles/format.js';
 import { COULEURS_CSS } from '../cibles/web/styles.js';
-import { analyserServeur, droitsDeRoute, adresseNormalisee, type Droits } from './serveur.js';
+import { analyserServeur, droitsDeRoute, adresseNormalisee, adresseRouteAgent, type Droits } from './serveur.js';
 import { analyserServices, serviceDesComptes } from './services.js';
 import { avecServices, verifierNomEnvironnement } from './logique.js';
 import { deplierRoles } from './roles-langage.js';
@@ -206,7 +206,7 @@ export interface ResultatAnalyse {
   champs: Map<Expression, string>;
   /** L'adresse réelle d'une requête vers une route du serveur (« /api/produits »). */
   /** L'adresse réelle (« /api/produits ») d'une requête, d'une modification ou d'une suppression. */
-  adressesRequetes: Map<Requete | Suppression | Modification | TelechargementBon | FaireAction | TelechargementDocument | Paiement | EnvoiFichier, string>;
+  adressesRequetes: Map<Requete | Suppression | Modification | TelechargementBon | FaireAction | TelechargementDocument | Paiement | ParlerAgent | EnvoiFichier, string>;
   /** « envoyer fichier … vers "tomes" » vers le serveur du projet : le nom du champ fichier de la donnée de la route. */
   champsDesEnvois: Map<EnvoiFichier, string>;
   /** Les « {…} » qui sont des calculs : « {nombre de panier} ». */
@@ -383,6 +383,8 @@ interface Liens {
   payees?: Map<string, string>;
   /** Les IA du serveur qui en a (« » pour l'IA sans nom), et le nom de ce serveur ; absent sans IA. */
   ia?: { noms: string[]; serveur: string; droit?: boolean; donnees?: Donnee[] };
+  /** Les agents déclarés sur les serveurs et leurs routes ouvertes (« connecte peut parler a agent "…" »). */
+  agents?: { noms: string[]; routes: Map<string, string>; serveur: string };
   /** Les types déclarés en haut du fichier : « comme commande_lue » (IA1, P4). */
   typesIa?: DeclarationType[];
   /** Les serveurs du programme : « les 5 plus proches … parmi article » lit la route de sa donnée (IA1, P7). */
@@ -584,7 +586,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
 
   // Les comptes : ceux du service qui les garde (le seul serveur, ou celui sans « comptes du serveur »).
   const comptesDuProjet = serviceDesComptes(programme.serveurs) ?? programme.serveurs[0];
-  const liens: Liens = { actionsParametres: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, (a.parametres ?? []).map((p) => p.nom)] as [string, string[]])))), resumes: new Set(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.resumes ?? []).map((x) => `${adresseNormalisee(r.adresse)}/${simplifier(x.nom).replace(/_/g, '-')}`)))), champsCompte: programme.serveurs.flatMap((s) => (s.champsCompte ?? []).map((c) => c.nom)), payees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.apresPaiement ? [[r.apresPaiement.donnee, r.adresse] as [string, string]] : [])))), ia: ((s) => (s ? { noms: [...(s.ia ? [''] : []), ...(s.iasNommees ?? []).map((n) => n.nom)], serveur: s.nom, droit: s.droitIa !== undefined, donnees: s.donnees } : undefined))(programme.serveurs.find((s) => s.ia || s.iasNommees?.length)), typesIa: programme.typesDeclares ?? [], serveursSens: programme.serveurs, actionsDonnees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, a.donnee] as [string, string])))), documentsDonnees: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).map((d) => [d.nom, d.donnee] as [string, string]))), documents: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).flatMap((d) => { const route = s.routes.find((r) => r.regles.some((x) => x.donnee === d.donnee && x.actions.includes('lire'))); return route ? [[d.nom, route.adresse] as [string, string]] : []; }))), actions: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, r.adresse] as [string, string])))), sources: new Map(), serveur: programme.serveurs[0]?.nom, connexionGoogle: comptesDuProjet?.connexionGoogle !== undefined, connexionApple: comptesDuProjet?.connexionApple !== undefined, connexionCleAcces: comptesDuProjet?.connexionCleAcces !== undefined, doubleAuthentification: comptesDuProjet?.doubleAuthentification !== undefined, suppressionCompte: (comptesDuProjet?.routes ?? []).some((r) => r.regles.some((x) => x.soi && x.actions.includes('supprimer'))), comptes: { invitations: comptesDuProjet?.invitations !== undefined, oublie: comptesDuProjet?.motDePasseOublie !== undefined, inscription: comptesDuProjet?.inscriptionLibre !== undefined }, fidelite: programme.serveurs[0]?.fidelite, routes: new Map(), donnees: new Map() };
+  const liens: Liens = { actionsParametres: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, (a.parametres ?? []).map((p) => p.nom)] as [string, string[]])))), resumes: new Set(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.resumes ?? []).map((x) => `${adresseNormalisee(r.adresse)}/${simplifier(x.nom).replace(/_/g, '-')}`)))), champsCompte: programme.serveurs.flatMap((s) => (s.champsCompte ?? []).map((c) => c.nom)), payees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.apresPaiement ? [[r.apresPaiement.donnee, r.adresse] as [string, string]] : [])))), ia: ((s) => (s ? { noms: [...(s.ia ? [''] : []), ...(s.iasNommees ?? []).map((n) => n.nom)], serveur: s.nom, droit: s.droitIa !== undefined, donnees: s.donnees } : undefined))(programme.serveurs.find((s) => s.ia || s.iasNommees?.length)), agents: (() => { const noms: string[] = []; const routes = new Map<string, string>(); let serveur = ''; for (const s of programme.serveurs) { if (s.agents?.length) { if (!serveur) serveur = s.nom; for (const a of s.agents) noms.push(a.nom); } for (const r of s.routes) if (r.droitAgent) routes.set(r.droitAgent.agent, adresseRouteAgent(r.adresse)); } return noms.length ? { noms, routes, serveur } : undefined; })(), typesIa: programme.typesDeclares ?? [], serveursSens: programme.serveurs, actionsDonnees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, a.donnee] as [string, string])))), documentsDonnees: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).map((d) => [d.nom, d.donnee] as [string, string]))), documents: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).flatMap((d) => { const route = s.routes.find((r) => r.regles.some((x) => x.donnee === d.donnee && x.actions.includes('lire'))); return route ? [[d.nom, route.adresse] as [string, string]] : []; }))), actions: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, r.adresse] as [string, string])))), sources: new Map(), serveur: programme.serveurs[0]?.nom, connexionGoogle: comptesDuProjet?.connexionGoogle !== undefined, connexionApple: comptesDuProjet?.connexionApple !== undefined, connexionCleAcces: comptesDuProjet?.connexionCleAcces !== undefined, doubleAuthentification: comptesDuProjet?.doubleAuthentification !== undefined, suppressionCompte: (comptesDuProjet?.routes ?? []).some((r) => r.regles.some((x) => x.soi && x.actions.includes('supprimer'))), comptes: { invitations: comptesDuProjet?.invitations !== undefined, oublie: comptesDuProjet?.motDePasseOublie !== undefined, inscription: comptesDuProjet?.inscriptionLibre !== undefined }, fidelite: programme.serveurs[0]?.fidelite, routes: new Map(), donnees: new Map() };
   liens.services = programme.serveurs.map((s) => s.nom);
   liens.salons = new Map(programme.serveurs.flatMap((s) => (s.salons ?? []).map((x) => [x.nom, s.nom] as [string, string])));
   liens.servicesDesRoutes = new Map(programme.serveurs.flatMap((s) => s.routes.map((r) => [adresseNormalisee(r.adresse), s.nom] as [string, string])));
@@ -1973,6 +1975,28 @@ class AnalysePage {
         } else if (ias && instruction.ia !== undefined && !ias.noms.includes(instruction.ia)) {
           const nommees = ias.noms.filter((n) => n !== '');
           this.erreur(`l’IA « ${instruction.ia} » n’existe pas dans le serveur "${ias.serveur}". IA du serveur : ${ias.noms.map((n) => (n ? `ia "${n}"` : 'ia')).join(', ')}.${proposerNom(instruction.ia, nommees)}`, instruction.ligne);
+        }
+        this.typeDe({ type: 'Reference', nom: instruction.variable, ligne: instruction.ligne });
+        return;
+      }
+
+      case 'ParlerAgent': {
+        this.litLaSession = true;
+        if (contexte === 'vue') this.horsEvenement('parler a agent', instruction.ligne);
+        this.demandeUnServeur('parler a agent', instruction.ligne);
+        this.typeDe(instruction.message);
+        const agents = this.liens.agents;
+        if (!agents && this.liens.serveur !== undefined) {
+          this.erreur(`« parler a agent "${instruction.agent}" » demande un agent déclaré dans le serveur "${this.liens.serveur}" (agent "${instruction.agent}" :).`, instruction.ligne);
+        } else if (agents && !agents.noms.includes(instruction.agent)) {
+          this.erreur(`« parler a agent "${instruction.agent}" » : cet agent n’existe pas dans le serveur "${agents.serveur}". Agents : ${agents.noms.join(', ')}.${proposerNom(instruction.agent, agents.noms)}`, instruction.ligne);
+        } else if (agents) {
+          const route = agents.routes.get(instruction.agent);
+          if (!route) {
+            this.erreur(`« parler a agent "${instruction.agent}" » : aucune route du serveur "${agents.serveur}" n’ouvre cet agent. Ajoutez une route : route "aide" : puis connecte peut parler a agent "${instruction.agent}".`, instruction.ligne);
+          } else {
+            this.resultat.adressesRequetes.set(instruction, route);
+          }
         }
         this.typeDe({ type: 'Reference', nom: instruction.variable, ligne: instruction.ligne });
         return;
@@ -5896,6 +5920,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'dire';
     case 'DemandeIa':
       return 'demander a ia';
+    case 'ParlerAgent':
+      return 'parler a agent';
     case 'Paiement':
       return 'payer';
     case 'TelechargementDocument':

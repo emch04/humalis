@@ -1311,6 +1311,8 @@ type ActionSeule =
   /** « demander a ia "…" dans reponse ». */
   /** `comme` : la forme de la réponse (IA1, P4) ; `image` : une image jointe (IA1, P5). */
   | { type: 'demandeIa'; question: Valeur; variable: string; ia?: string; comme?: string; image?: Valeur }
+  /** « parler a agent "conseiller" champ "question" dans reponse » (IA4, P11). */
+  | { type: 'parlerAgent'; agent: string; route: string; message: Valeur; variable: string; ligne: number }
   /** « classer … parmi […] dans humeur » (IA1, P6) : `parmi` est le numéro de la liste dans le serveur. */
   | { type: 'classerIa'; valeur: Valeur; parmi: number; etiquettes: string[]; variable: string }
   /** « activer notifications » : cet appareil reçoit celles du compte. */

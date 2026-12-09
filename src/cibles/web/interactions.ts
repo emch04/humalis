@@ -68,6 +68,7 @@ export function cssInteractions(codes: string[]): string {
   if (/humalis-voir-plus/.test(tout)) parties.push('.humalis-voir-plus { display: block; margin: 1rem auto; }\n.humalis-sentinelle { height: 1px; }');
   if (/humalis-deplacable/.test(tout)) parties.push(CSS_DEPLACER);
   if (/humalis-annonce-cachee/.test(tout)) parties.push(CSS_CACHE);
+  if (/humalis-accords-agent/.test(tout)) parties.push(CSS_ACCORDS_AGENT);
   return parties.length ? `\n/* Les interactions (fenêtres, « Voir plus », glisser-déposer). */\n${parties.join('\n')}\n` : '';
 }
 
@@ -93,3 +94,12 @@ const CSS_DEPLACER = `.humalis-liste-deplacable { list-style: none; margin: 0; p
 .humalis-insertion-avant { box-shadow: 0 -3px 0 var(--humalis-bleu); }
 .humalis-insertion-apres { box-shadow: 0 3px 0 var(--humalis-bleu); }
 ${CSS_CACHE}`;
+
+const CSS_ACCORDS_AGENT = `.humalis-accords-agent { position: fixed; right: 1rem; bottom: 1rem; z-index: 950; display: flex; flex-direction: column; gap: 0.75rem; max-width: min(28rem, calc(100vw - 2rem)); }
+.humalis-accord-agent { background: var(--humalis-page); color: var(--humalis-encre); border: 1px solid var(--humalis-bordure, #cbd5e1); border-radius: 0.75rem; padding: 1rem 1.25rem; box-shadow: 0 10px 30px rgb(0 0 0 / 0.18); }
+.humalis-accord-titre { margin: 0 0 0.35rem; font-weight: 600; }
+.humalis-accord-detail, .humalis-accord-parametres { margin: 0 0 0.75rem; font-size: 0.95rem; }
+.humalis-accord-boutons { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.humalis-accord-refuser { background: transparent; color: var(--humalis-encre); border: 1px solid var(--humalis-bordure, #cbd5e1); border-radius: 0.5rem; padding: 0.45rem 0.9rem; cursor: pointer; }
+.humalis-accord-accepter { background: var(--humalis-encre); color: var(--humalis-page); border: 1px solid transparent; border-radius: 0.5rem; padding: 0.45rem 0.9rem; cursor: pointer; font-weight: 600; }
+.humalis-accord-boutons button:disabled { opacity: 0.5; cursor: wait; }`;

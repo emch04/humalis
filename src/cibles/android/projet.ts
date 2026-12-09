@@ -52,7 +52,7 @@ import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, SCANNER_KT, SYSTEME_KT } fr
 import { CssAndroid, type Portee as PorteeCss } from './css.js';
 import { FORMATS_KT } from './formats.js';
 import { DEPENDANCE_SALONS, SALONS_KT } from './salons.js';
-import { GESTES_KT, LANGUES_KT, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, SERVEUR_KT, VALEURS_KT, kotlin } from './bibliotheque.js';
+import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, SERVEUR_KT, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { EcrivainKotlin } from './ecrivain.js';
 import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, EXTRACTION_DONNEES, SAUVEGARDE, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
 import { iconesKotlin } from './icones.js';
@@ -1100,6 +1100,15 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   // Ce que les pages emploient, lu avant d'ajouter la bibliothèque qui le définit.
   const codePages = [...fichiers.values()].join('\n');
   if (/\.(gesteHumalis|zoomHumalis)\(/.test(codePages)) ecrireCode('Gestes.kt', kotlin(paquet, GESTES_KT));
+  const avecParlerAgent = /\bparlerAgent(?:OuEchouer)?\(/.test(codePages);
+  if (avecParlerAgent) {
+    ecrireCode('Agents.kt', kotlin(paquet, AGENTS_KT));
+    const cheminServeur = `app/src/main/java/${paquet.replace(/\./g, '/')}/Serveur.kt`;
+    const contenuServeur = fichiers.get(cheminServeur);
+    if (typeof contenuServeur === 'string') {
+      fichiers.set(cheminServeur, contenuServeur.replace('\n}\n\n/** La personne connectée', `\n${AGENTS_SERVEUR_KT}\n}\n\n/** La personne connectée`));
+    }
+  }
   ecrireCode('Systeme.kt', kotlin(paquet, SYSTEME_KT));
   ecrireCode('Fichiers.kt', kotlin(paquet, FICHIERS_KT));
   const besoins = {
@@ -1228,6 +1237,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   const activite = `${dossierCode}/MainActivity.kt`;
   fichiers.set(activite, fichiers.get(activite)!.replace('        setContent { ApplicationHumalis() }', `${donneesComptes.demarrage.map((l) => `        ${l}\n`).join('')}${avecKtx2 ? '        InitTexturesKtx2Humalis.installer()\n' : ''}${avecSon3d ? '        Son3dHumalis.installer()\n' : ''}${avecGardes ? '        EnvoisGardes.demarrer()\n' : ''}${fonds.length ? '        ArrierePlan.planifier(applicationContext)\n' : ''}        setContent { ApplicationHumalis() }`));
   if (donneesComptes.fenetres) fichiers.set(activite, fichiers.get(activite)!.replace(/^( *)ConfirmationHumalis\(\)\n/m, '$1ConfirmationHumalis()\n$1FenetreSecuriteHumalis()\n'));
+  if (avecParlerAgent) fichiers.set(activite, fichiers.get(activite)!.replace(/^( *)ConfirmationHumalis\(\)\n/m, '$1ConfirmationHumalis()\n$1AccordsAgentHumalis { actions -> portee.launch { actions() } }\n'));
   // Les formes d'application spéciales : widgets, tuiles, partage, clavier, activités, voiture…
   const formes = ecrireFormes({
     application,

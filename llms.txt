@@ -2465,6 +2465,12 @@ serveur "boutique" :
 - HUM-2838 « demander a agent » écrit dans une page : pas dans une page.
 - HUM-2839 « demander a agent » hors d’une tâche planifiée : pas dans une action ni un événement.
 - HUM-2840 Une IA simulée « qui demande » mal écrite : on écrit : avec une ia simulee qui demande "rembourser" sur la commande 3
+- HUM-2900 « parler a agent » mal écrit : on écrit : parler a agent "conseiller" champ "question" dans reponse
+- HUM-2901 « parler a agent » écrit sur le serveur : pas sur le serveur : dans une tâche planifiée, écrivez « demander a agent
+- HUM-2902 « parler a agent » vers un serveur sans agent : demande un agent déclaré dans le serveur
+- HUM-2903 « parler a agent » vers un agent inconnu : cet agent n’existe pas dans le serveur
+- HUM-2904 « parler a agent » vers un agent sans route ouverte : n’ouvre cet agent. Ajoutez une route
+- HUM-0077 « parler a agent » en dehors d’un événement : « parler a agent » ne s'utilise que dans un événement
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

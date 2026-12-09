@@ -54,7 +54,7 @@ import { composantDessinable } from './composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
 import { touches } from './styles.js';
 import { langueDuStyle, stylesSwiftDu } from '../commun/styles-natifs.js';
-import { CONNEXIONS_SWIFT, ENVOIS_SWIFT, LANGUES_SWIFT, MEMOIRE_SWIFT, MESSAGES_SWIFT, MINUTERIES_SWIFT, NOTIFICATIONS_SWIFT, SERVEUR_SWIFT, SYSTEME_SWIFT } from './systeme.js';
+import { AGENTS_SERVEUR_SWIFT, AGENTS_SWIFT, CONNEXIONS_SWIFT, ENVOIS_SWIFT, LANGUES_SWIFT, MEMOIRE_SWIFT, MESSAGES_SWIFT, MINUTERIES_SWIFT, NOTIFICATIONS_SWIFT, SERVEUR_SWIFT, SYSTEME_SWIFT } from './systeme.js';
 import { Types, Valeurs, plusPrecis, type Portee } from './valeurs.js';
 import { genererFormesApple, aDesFormes, type FormesProduites } from './formes.js';
 import { captureClient } from '../capture-erreurs.js';
@@ -1365,10 +1365,22 @@ export function genererProjetApple(application: Application, options: OptionsApp
   // Le multijoueur : les salons du serveur Humalis (salons.ts).
   if (/\bSalonHumalis\b/.test(pagesCode)) ecrire('Humalis/Salons.swift', SALONS_SWIFT);
   // La session est lue par le serveur : les deux vont ensemble.
+  const avecParlerAgent = /\bparlerAgent(?:OuEchouer)?\(/.test(pagesCode);
   if (reseau || application.sources.length > 0) {
-    ecrire('Humalis/Serveur.swift', SERVEUR_SWIFT);
+    ecrire(
+      'Humalis/Serveur.swift',
+      avecParlerAgent ? SERVEUR_SWIFT.replace('\n}\n\n/** Un champ du formulaire est du texte', `\n${AGENTS_SERVEUR_SWIFT}\n}\n\n/** Un champ du formulaire est du texte`) : SERVEUR_SWIFT,
+    );
     // Les limites des données, vérifiées avant l'envoi comme sur le serveur.
     ecrire('Humalis/Limites.swift', limitesSwift(limitesDesRoutes(application.serveurs, camelJson)));
+  }
+  if (avecParlerAgent) {
+    ecrire('Humalis/Agents.swift', AGENTS_SWIFT);
+    const appPath = `${dossier}/${nom}App.swift`;
+    const contenuApp = fichiers.get(appPath);
+    if (typeof contenuApp === 'string') {
+      fichiers.set(appPath, contenuApp.replace('        .modifier(QuestionHumalis())', '        .overlay(alignment: .bottom) { PileAccordsAgentHumalis() }\n        .modifier(QuestionHumalis())'));
+    }
   }
   // Une vue Swift écrite à la main peut aussi appeler la connexion Apple ou Google.
   const codeAvecNatifs = [pagesCode, ...[...(options.natifs ?? [])].map(([, natif]) => natif.contenu)].join('\n');

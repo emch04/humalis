@@ -1,0 +1,50 @@
+# Une page parle à un agent du serveur (P11), sur le web, l'iPhone et Android : la réponse arrive au fil de l'eau ;
+# quand l'agent veut rembourser une commande, la page montre la demande d'accord (Accepter, Refuser).
+# Rejoué par scripts/essai-agents-pages.mjs.
+serveur "boutique" :
+    ia
+    donnee produit :
+        nom : texte
+        prix : nombre
+    donnee commande :
+        article : texte
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "produits" :
+        tout le monde peut lire produit
+        seul admin peut creer produit
+    route "commandes" :
+        connecte peut lire commande
+        seul admin peut creer commande
+        seul admin peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+
+    agent "conseiller" :
+        consignes "Tu es le conseiller d'une boutique de vélos. Réponds en français, en une ou deux phrases. Utilise tes outils pour lire les produits et les commandes, et pour rembourser une commande quand on te le demande."
+        peut lire produit
+        peut lire commande
+        peut faire "rembourser" sur commande avec accord
+        au plus 6 etapes
+        se souvient des conversations
+
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+page "aide" :
+    variable reponse = ""
+    titre "Conseiller"
+    si utilisateur est connecte :
+        champ "question"
+        bouton "Envoyer"
+        texte reponse
+        bouton "Se déconnecter"
+    sinon :
+        champ "email"
+        champ "mot de passe"
+        bouton "Se connecter"
+    quand l'utilisateur clique sur "Se connecter" :
+        se connecter avec champ "email" et champ "mot de passe"
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "conseiller" champ "question" dans reponse
+    quand l'utilisateur clique sur "Se déconnecter" :
+        se deconnecter

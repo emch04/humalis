@@ -1953,6 +1953,12 @@ export const CODES: Record<string, string> = {
   "demander-agent-dans-page": "HUM-2838",
   "demander-agent-hors-tache": "HUM-2839",
   "ia-simulee-demande-forme": "HUM-2840",
+  "parler-agent-forme": "HUM-2900",
+  "parler-agent-sur-serveur": "HUM-2901",
+  "parler-agent-sans-agent": "HUM-2902",
+  "parler-agent-inconnu": "HUM-2903",
+  "parler-agent-sans-route": "HUM-2904",
+  "parler-agent-hors-evenement": "HUM-0077",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

@@ -5524,6 +5524,67 @@ SQLite ou PostgreSQL). La route `POST /api/aide` répond au fil de l'eau (texte 
 Dans un essai, `avec une ia simulee qui demande "rembourser" sur la commande 3` permet d'essayer
 les outils, les droits et les accords sans service d'IA.
 
+#### Parler à un agent depuis une page
+
+Une page parle à un agent que le serveur ouvre par une route (`connecte peut parler a agent "conseiller"`) :
+
+```humalis
+serveur "boutique" :
+    ia
+    donnee commande :
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "commandes" :
+        connecte peut lire commande
+        connecte peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+    agent "conseiller" :
+        consignes "Tu aides les clients à suivre leur commande."
+        peut lire commande
+        peut faire "rembourser" sur commande avec accord
+        se souvient des conversations
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+page "aide" :
+    variable reponse = ""
+    titre "Aide"
+    champ "question"
+    bouton "Envoyer"
+    texte reponse
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "conseiller" champ "question" dans reponse
+
+test "le conseiller demande l'accord" de page "aide" :
+    avec une ia simulee qui demande "rembourser" sur la commande 3
+    avec une ia simulee qui repond "Je propose de rembourser la commande 3."
+    remplir champ "question" avec "Rembourse la commande 3"
+    cliquer sur "Envoyer"
+    verifier que texte "Je propose de rembourser la commande 3." est visible
+    cliquer sur "Accepter"
+```
+
+- La réponse arrive **au fil de l'eau** dans la variable, comme pour `demander a ia`. Le message est
+  un champ (`champ "question"`), un texte ou une variable.
+- La **conversation continue** d'un envoi à l'autre : la page garde son identifiant, et l'oublie à la
+  déconnexion ou quand un autre compte se connecte.
+- Quand l'agent demande un **accord**, la page le montre d'elle-même : l'agent, l'action et la fiche
+  visée, avec deux boutons, **Accepter** et **Refuser**. L'action n'est faite qu'après « Accepter » ;
+  « Refuser » n'écrit rien. Une demande expirée ou déjà tranchée est dite clairement.
+- Les **erreurs** (pas connecté, pas le droit, budget de la conversation atteint, fiche changée
+  entre-temps, service absent) s'affichent comme celles de `demander a ia` ; dans `essayer :`, elles
+  passent à `si erreur :`.
+- La page n'est qu'un écran : le serveur vérifie la session, le jeton contre les requêtes forgées,
+  les droits, l'accord (lié au compte qui l'a reçu, à usage unique, borné dans le temps) et le budget.
+  Aucun accord ne part sans le geste de la personne.
+- Sur le web, le bureau, l'iPhone, l'iPad, le Mac et Android. Windows, le site statique, le C et
+  Godot refusent la phrase, avec sa ligne. Un agent inconnu, ou qu'aucune route n'ouvre, est refusé
+  à la compilation.
+
+Dans un essai de page, l'IA simulée répond aussi à l'agent, dans Chromium et sans réseau :
+`qui repond "…"` donne sa réponse, `qui demande "rembourser" sur la commande 3` lui fait demander
+l'accord (« Accepter » et « Refuser » sont alors à l'écran).
+
 #### Encaisser un paiement
 
 ```humalis

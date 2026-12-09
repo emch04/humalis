@@ -761,3 +761,5 @@ export function conditionsDeRoute(route: Route): Partial<Record<ActionDonnee, { 
 
 /** « /api/produits », « /produits » et « produits » désignent la même route. */
 export const adresseNormalisee = (adresse: string) => adresse.replace(/^\/+/, '').replace(/^api\//, '');
+/** L'adresse d'une route d'agent (« route "aide" » ou « route "/aide" ») : celle du serveur et celle des pages. */
+export const adresseRouteAgent = (adresse: string) => `/api/${adresse.replace(/^\/+/, '')}`;

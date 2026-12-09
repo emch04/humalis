@@ -850,6 +850,15 @@ export interface DemandeAgent {
   ligne: number;
 }
 
+/** « parler a agent "conseiller" champ "question" dans reponse » dans une page (IA4, P11). */
+export interface ParlerAgent {
+  type: 'ParlerAgent';
+  agent: string;
+  message: Expression;
+  variable: string;
+  ligne: number;
+}
+
 /** « demander a ia "…" dans reponse » : la réponse arrive au fil de l'eau dans la variable. */
 export interface DemandeIa {
   type: 'DemandeIa';
@@ -1171,6 +1180,7 @@ export type Instruction =
   | TerminerActivite
   | Dire
   | DemandeIa
+  | ParlerAgent
   | ClassementIa
   | Paiement
   | DemandeLienMotDePasse

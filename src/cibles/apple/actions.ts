@@ -450,6 +450,14 @@ export class EcrivainActions {
         e.ligne(`${c.essai ? 'try await Serveur.commun.demanderIaAvecOuEchouer' : 'await Serveur.commun.demanderIaAvec'}(["classer": .texte(${this.v.texte(a.valeur)}), "parmi": .nombre(${a.parmi})]) { ${humeur.code} = $0.enTexte }`);
         return;
       }
+      case 'parlerAgent': {
+        const reponse = this.variable(a.variable);
+        if (!reponse) return this.hote.refuser(this.hote.ligne, `« dans ${a.variable} » : cette variable est inconnue ici`);
+        e.ligne(`${reponse.code} = ""`);
+        const appel = `Serveur.commun.parlerAgent(${chaineSwift(a.route)}, agent: ${chaineSwift(a.agent)}, message: ${this.v.texte(a.message)}) { ${reponse.code} = $0 }`;
+        e.ligne(c.essai ? `try await ${appel.replace('parlerAgent(', 'parlerAgentOuEchouer(')}` : `await ${appel}`);
+        return;
+      }
       case 'activationNotifications':
         e.ligne('await activerNotifications()');
         return;
