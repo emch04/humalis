@@ -1,33 +1,306 @@
 /**
- * IA sur l'appareil pour la cible Apple (SwiftUI, iOS / iPadOS / macOS — IA5, P2 et P3) :
+ * IA sur l'appareil pour la cible Apple (SwiftUI, iOS / iPadOS / macOS — IA5 & suites, P2 et P3) :
  * - Modèle du système : Apple FoundationModels (`SystemLanguageModel`, `LanguageModelSession`, `streamResponse`,
  *   `DynamicGenerationSchema` pour `comme <donnee>`), protégé par `#if canImport(FoundationModels)` et
  *   `@available(iOS 26.0, macOS 26.0, *)` ;
- * - Modèle GGUF / ONNX : téléchargement au premier lancement dans Application Support (exclu d'iCloud),
- *   empreinte SHA-256 vérifiée en flux par `CryptoKit`, effacement immédiat si faux, coupé ou trop gros ;
+ * - Modèle GGUF : téléchargement vérifié SHA-256 (CryptoKit) + paquet Swift local `LlamaHumalis`
+ *   liant le XCFramework officiel `llama.cpp` b10400 (MIT, version et empreinte fixées), streaming UTF-8
+ *   et génération guidée GBNF (`llama_sampler_init_grammar`) pour `comme <donnee>` ;
+ * - Modèle ONNX : téléchargement vérifié SHA-256 (CryptoKit) + paquet Swift local `OnnxHumalis`
+ *   liant le XCFramework officiel Microsoft ONNX Runtime 1.32.0 (MIT, fournisseur CoreML) ;
  * - Repli `sinon sur le serveur` : bascule vers `Serveur.commun.demanderIaAvecOuEchouer` (/auth/ia).
  */
 import type { Application } from '../../ri/types.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
-import { TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
+import { grammairesGbnfDe, TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
+import {
+  ADRESSE_LLAMA_APPLE,
+  ADRESSE_ONNX_APPLE,
+  EMPREINTE_LLAMA_APPLE,
+  EMPREINTE_ONNX_APPLE,
+  emploieModeleGguf,
+  emploieModeleOnnx,
+  LLAMA_HUMALIS_CPP,
+  LLAMA_HUMALIS_H,
+  ONNX_HUMALIS_C,
+  ONNX_HUMALIS_H,
+  VERSION_LLAMA_CPP,
+  VERSION_ONNX_RUNTIME,
+} from '../commun/ia-natif.js';
 import { chaineSwift } from './noms.js';
+import { VERSION_IOS, VERSION_MACOS } from './xcode.js';
+
+export const PAQUET_LLAMA_APPLE = 'LlamaHumalis';
+export const PAQUET_ONNX_APPLE = 'OnnxHumalis';
 
 export function utiliseIaAppareilApple(application: Application): boolean {
   return Boolean(application.iasAppareil?.length);
 }
 
+/** Paquet Swift local `LlamaHumalis` liant le XCFramework officiel llama.cpp (MIT, version et SHA-256 épinglés). */
+export function paquetLlamaApple(binaireLocal = false): Map<string, string> {
+  const fichiers = new Map<string, string>();
+  const cibleBinaire = binaireLocal
+    ? `        .binaryTarget(
+            name: "llama",
+            path: "llama.xcframework"
+        ),`
+    : `        .binaryTarget(
+            name: "llama",
+            url: "${ADRESSE_LLAMA_APPLE}",
+            checksum: "${EMPREINTE_LLAMA_APPLE}"
+        ),`;
+  fichiers.set(
+    `${PAQUET_LLAMA_APPLE}/Package.swift`,
+    `// swift-tools-version:5.9
+// Produit par Humalis : llama.cpp ${VERSION_LLAMA_CPP} (XCFramework officiel, licence MIT).
+// Adresse : ${ADRESSE_LLAMA_APPLE}
+// SHA-256 : ${EMPREINTE_LLAMA_APPLE}
+import PackageDescription
+
+let package = Package(
+    name: "${PAQUET_LLAMA_APPLE}",
+    platforms: [.iOS("${VERSION_IOS}"), .macOS("${VERSION_MACOS}")],
+    products: [.library(name: "${PAQUET_LLAMA_APPLE}", targets: ["${PAQUET_LLAMA_APPLE}"])],
+    targets: [
+${cibleBinaire}
+        .target(
+            name: "${PAQUET_LLAMA_APPLE}",
+            dependencies: ["llama"],
+            path: "Sources/${PAQUET_LLAMA_APPLE}",
+            publicHeadersPath: "include",
+            linkerSettings: [
+                .linkedLibrary("c++"),
+                .linkedFramework("Accelerate"),
+                .linkedFramework("Metal"),
+                .linkedFramework("Foundation"),
+            ]
+        ),
+    ],
+    cxxLanguageStandard: .cxx17
+)
+`,
+  );
+  fichiers.set(`${PAQUET_LLAMA_APPLE}/Sources/${PAQUET_LLAMA_APPLE}/include/llama_humalis.h`, LLAMA_HUMALIS_H);
+  fichiers.set(`${PAQUET_LLAMA_APPLE}/Sources/${PAQUET_LLAMA_APPLE}/llama_humalis.cpp`, LLAMA_HUMALIS_CPP);
+  return fichiers;
+}
+
+/** Paquet Swift local `OnnxHumalis` liant le XCFramework officiel Microsoft ONNX Runtime (MIT, CoreML). */
+export function paquetOnnxApple(binaireLocal = false): Map<string, string> {
+  const fichiers = new Map<string, string>();
+  const deps = binaireLocal
+    ? `[.target(name: "onnxruntime", condition: .when(platforms: [.iOS]))]`
+    : `[]`;
+  const cibleBinaire = binaireLocal
+    ? `        .binaryTarget(
+            name: "onnxruntime",
+            path: "onnxruntime.xcframework"
+        ),\n`
+    : '';
+  fichiers.set(
+    `${PAQUET_ONNX_APPLE}/Package.swift`,
+    `// swift-tools-version:5.9
+// Produit par Humalis : Microsoft ONNX Runtime ${VERSION_ONNX_RUNTIME} (XCFramework CoreML, licence MIT).
+// Source  : ${ADRESSE_ONNX_APPLE}
+// SHA-256 : ${EMPREINTE_ONNX_APPLE}
+import PackageDescription
+
+let package = Package(
+    name: "${PAQUET_ONNX_APPLE}",
+    platforms: [.iOS("${VERSION_IOS}"), .macOS("${VERSION_MACOS}")],
+    products: [.library(name: "${PAQUET_ONNX_APPLE}", targets: ["${PAQUET_ONNX_APPLE}"])],
+    targets: [
+${cibleBinaire}        .target(
+            name: "${PAQUET_ONNX_APPLE}",
+            dependencies: ${deps},
+            path: "Sources/${PAQUET_ONNX_APPLE}",
+            publicHeadersPath: "include",
+            linkerSettings: [
+                .linkedLibrary("c++"),
+                .linkedFramework("CoreML", .when(platforms: [.iOS])),
+                .linkedFramework("Foundation"),
+            ]
+        ),
+    ]
+)
+`,
+  );
+  fichiers.set(`${PAQUET_ONNX_APPLE}/Sources/${PAQUET_ONNX_APPLE}/include/onnx_humalis.h`, ONNX_HUMALIS_H);
+  fichiers.set(`${PAQUET_ONNX_APPLE}/Sources/${PAQUET_ONNX_APPLE}/onnx_humalis.c`, ONNX_HUMALIS_C);
+  return fichiers;
+}
+
 export function iaAppareilSwift(application: Application, modeles: TableModelesIa = {}, serveurLocal = false): string {
   const ias = application.iasAppareil ?? [];
   const avecRepli = ias.some((ia) => ia.repliServeur);
+  const avecGguf = emploieModeleGguf(application);
+  const avecOnnx = emploieModeleOnnx(application);
   const schemasJson = JSON.stringify(application.schemasIaAppareil ?? {});
-  const defsSwift = ias.map((ia) => {
-    const modele = ia.modele ? chaineSwift(ia.modele) : 'nil';
-    return `        ${chaineSwift(ia.nom)}: DefinitionIaAppareil(nom: ${chaineSwift(ia.nom)}, moteur: ${chaineSwift(ia.moteur)}, modele: ${modele}, repliServeur: ${ia.repliServeur ? 'true' : 'false'})`;
-  }).join(',\n');
-  const modelesSwift = Object.entries(modeles).map(([chemin, m]) => {
-    const maxOctets = (m.tailleMaxMo ?? TAILLE_MAX_MO_DEFAUT) * 1024 * 1024;
-    return `        ${chaineSwift(chemin)}: ReglageModeleIa(chemin: ${chaineSwift(chemin)}, adresse: ${chaineSwift(m.adresse)}, sha256: ${chaineSwift(m.sha256)}, tailleMaxOctets: ${maxOctets})`;
-  }).join(',\n');
+  const gbnfMap = grammairesGbnfDe(application.schemasIaAppareil);
+  const gbnfSwift = Object.entries(gbnfMap)
+    .map(([nom, g]) => `        ${chaineSwift(nom)}: ${chaineSwift(g)}`)
+    .join(',\n');
+  const defsSwift = ias
+    .map((ia) => {
+      const modele = ia.modele ? chaineSwift(ia.modele) : 'nil';
+      return `        ${chaineSwift(ia.nom)}: DefinitionIaAppareil(nom: ${chaineSwift(ia.nom)}, moteur: ${chaineSwift(ia.moteur)}, modele: ${modele}, repliServeur: ${ia.repliServeur ? 'true' : 'false'})`;
+    })
+    .join(',\n');
+  const modelesSwift = Object.entries(modeles)
+    .map(([chemin, m]) => {
+      const maxOctets = (m.tailleMaxMo ?? TAILLE_MAX_MO_DEFAUT) * 1024 * 1024;
+      return `        ${chaineSwift(chemin)}: ReglageModeleIa(chemin: ${chaineSwift(chemin)}, adresse: ${chaineSwift(m.adresse)}, sha256: ${chaineSwift(m.sha256)}, tailleMaxOctets: ${maxOctets})`;
+    })
+    .join(',\n');
+
+  const blocMoteurLlama = avecGguf
+    ? `
+private final class CollecteurMorceauxLlama: @unchecked Sendable {
+    var texte = ""
+    let maxCaracteres: Int
+    let surFlux: (@Sendable (String) -> Void)?
+    init(maxCaracteres: Int, surFlux: (@Sendable (String) -> Void)?) {
+        self.maxCaracteres = maxCaracteres
+        self.surFlux = surFlux
+    }
+}
+
+private func relayerMorceauLlamaC(_ morceau: UnsafePointer<CChar>?, _ ctx: UnsafeMutableRawPointer?) {
+    guard let morceau, let ctx else { return }
+    let collecteur = Unmanaged<CollecteurMorceauxLlama>.fromOpaque(ctx).takeUnretainedValue()
+    let ajout = String(cString: morceau)
+    guard !ajout.isEmpty else { return }
+    if collecteur.texte.count < collecteur.maxCaracteres {
+        collecteur.texte += ajout
+        if collecteur.texte.count > collecteur.maxCaracteres {
+            collecteur.texte = String(collecteur.texte.prefix(collecteur.maxCaracteres)) + " [réponse coupée]"
+        }
+        collecteur.surFlux?(collecteur.texte)
+    }
+}
+
+/// Moteur GGUF natif sur llama.cpp ${VERSION_LLAMA_CPP} (XCFramework officiel, licence MIT).
+final class MoteurLlamaAppleHumalis: MoteurIaAppareilHumalis, @unchecked Sendable {
+    private static func executerSynchrone(
+        chemin: String,
+        consigne: String,
+        invite: String,
+        grammaire: String,
+        surFlux: (@Sendable (String) -> Void)?
+    ) throws -> String {
+        humalis_llama_init(nil)
+        let collecteur = CollecteurMorceauxLlama(maxCaracteres: 200_000, surFlux: surFlux)
+        let pointeur = Unmanaged.passRetained(collecteur).toOpaque()
+        defer { Unmanaged<CollecteurMorceauxLlama>.fromOpaque(pointeur).release() }
+
+        var erreurBuf = [CChar](repeating: 0, count: 512)
+        let rc: Int32 = erreurBuf.withUnsafeMutableBufferPointer { errPtr in
+            chemin.withCString { cChemin in
+                consigne.withCString { cConsigne in
+                    invite.withCString { cInvite in
+                        grammaire.withCString { cGrammaire in
+                            humalis_llama_generer(
+                                cChemin,
+                                cConsigne,
+                                cInvite,
+                                cGrammaire,
+                                256,
+                                relayerMorceauLlamaC,
+                                pointeur,
+                                errPtr.baseAddress,
+                                Int32(errPtr.count)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if rc != 0 {
+            let msg = erreurBuf.withUnsafeBufferPointer { ptr in
+                ptr.baseAddress.map { String(cString: $0) } ?? ""
+            }
+            throw ErreurHumalis.refus(msg.isEmpty ? "Le modèle GGUF n'a pas pu répondre." : msg)
+        }
+        return collecteur.texte
+    }
+
+    func executer(fichier: URL, invite: String, consigne: String?, schemaJson: String?, grammaireGbnf: String?, recevoir: @escaping @MainActor (ValeurHumalis) -> Void) async throws {
+        let estGuide = (schemaJson != nil && grammaireGbnf != nil)
+        let surFlux: (@Sendable (String) -> Void)? = estGuide ? nil : { @Sendable courant in
+            _ = Task { @MainActor in recevoir(.texte(courant)) }
+        }
+        let chemin = fichier.path
+        let consigneStr = consigne ?? ""
+        let grammaireStr = grammaireGbnf ?? ""
+        let sortie: String = try await Task.detached(priority: .userInitiated) {
+            try Self.executerSynchrone(
+                chemin: chemin,
+                consigne: consigneStr,
+                invite: invite,
+                grammaire: grammaireStr,
+                surFlux: surFlux
+            )
+        }.value
+
+        if let schemaJson,
+           let sData = schemaJson.data(using: .utf8),
+           let schema = try? JSONSerialization.jsonObject(with: sData) as? [String: Any] {
+            let valeur = try IaAppareil.commun.analyserEtValiderFiche(sortie, schema: schema)
+            await recevoir(valeur)
+        } else if !sortie.isEmpty {
+            await recevoir(.texte(sortie))
+        }
+    }
+}
+`
+    : '';
+
+  const blocMoteurOnnx = avecOnnx
+    ? `
+/// Moteur ONNX natif sur Microsoft ONNX Runtime ${VERSION_ONNX_RUNTIME} (XCFramework CoreML, licence MIT).
+final class MoteurOnnxAppleHumalis: MoteurIaAppareilHumalis, @unchecked Sendable {
+    private static func executerSynchrone(chemin: String, entree: String) throws -> String {
+        var sortieBuf = [CChar](repeating: 0, count: 65_536)
+        var erreurBuf = [CChar](repeating: 0, count: 512)
+        let rc: Int32 = sortieBuf.withUnsafeMutableBufferPointer { outPtr in
+            erreurBuf.withUnsafeMutableBufferPointer { errPtr in
+                chemin.withCString { cChemin in
+                    entree.withCString { cEntree in
+                        humalis_onnx_executer(
+                            cChemin,
+                            cEntree,
+                            outPtr.baseAddress,
+                            Int32(outPtr.count),
+                            errPtr.baseAddress,
+                            Int32(errPtr.count)
+                        )
+                    }
+                }
+            }
+        }
+        if rc != 0 {
+            let msg = erreurBuf.withUnsafeBufferPointer { ptr in
+                ptr.baseAddress.map { String(cString: $0) } ?? ""
+            }
+            throw ErreurHumalis.refus(msg.isEmpty ? "Le modèle ONNX n'a pas pu répondre." : msg)
+        }
+        return sortieBuf.withUnsafeBufferPointer { ptr in
+            ptr.baseAddress.map { String(cString: $0) } ?? ""
+        }
+    }
+
+    func executer(fichier: URL, invite: String, consigne: String?, schemaJson: String?, grammaireGbnf: String?, recevoir: @escaping @MainActor (ValeurHumalis) -> Void) async throws {
+        let complet = consigne.map { "\\($0)\\n\\n\\(invite)" } ?? invite
+        let chemin = fichier.path
+        let sortie: String = try await Task.detached(priority: .userInitiated) {
+            try Self.executerSynchrone(chemin: chemin, entree: complet)
+        }.value
+        await recevoir(.texte(sortie))
+    }
+}
+`
+    : '';
 
   return `// Produit par Humalis : modèles d'IA sur l'appareil (P2 et P3).
 import Foundation
@@ -35,7 +308,7 @@ import CryptoKit
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
-
+${avecGguf ? `import ${PAQUET_LLAMA_APPLE}\n` : ''}${avecOnnx ? `import ${PAQUET_ONNX_APPLE}\n` : ''}
 struct DefinitionIaAppareil: Sendable {
     let nom: String
     let moteur: String
@@ -52,9 +325,9 @@ struct ReglageModeleIa: Sendable {
 
 /// Pont vers un moteur natif lié (llama.cpp XCFramework pour .gguf, ONNX Runtime CoreML pour .onnx).
 protocol MoteurIaAppareilHumalis: Sendable {
-    func executer(fichier: URL, invite: String, consigne: String?, schemaJson: String?, recevoir: @escaping @MainActor (ValeurHumalis) -> Void) async throws
+    func executer(fichier: URL, invite: String, consigne: String?, schemaJson: String?, grammaireGbnf: String?, recevoir: @escaping @MainActor (ValeurHumalis) -> Void) async throws
 }
-
+${blocMoteurLlama}${blocMoteurOnnx}
 private final class DrapeauEmissionIa: @unchecked Sendable {
     var emis = false
 }
@@ -80,11 +353,12 @@ final class IaAppareil: @unchecked Sendable {
     private let modeles: [String: ReglageModeleIa] = ${modelesSwift ? `[\n${modelesSwift}\n    ]` : '[:]'}
 
     private let schemasBruts: String = ${chaineSwift(schemasJson)}
+    private let grammairesGbnf: [String: String] = ${gbnfSwift ? `[\n${gbnfSwift}\n    ]` : '[:]'}
     private let autoriserLocal: Bool = ${serveurLocal ? 'true' : 'false'}
     private let caracteresMax = 200_000
 
-    var moteurGguf: MoteurIaAppareilHumalis?
-    var moteurOnnx: MoteurIaAppareilHumalis?
+    var moteurGguf: MoteurIaAppareilHumalis? = ${avecGguf ? 'MoteurLlamaAppleHumalis()' : 'nil'}
+    var moteurOnnx: MoteurIaAppareilHumalis? = ${avecOnnx ? 'MoteurOnnxAppleHumalis()' : 'nil'}
 
     static func estSha256Valide(_ valeur: String) -> Bool {
         let propre = valeur.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -155,7 +429,8 @@ final class IaAppareil: @unchecked Sendable {
         let session = URLSession(configuration: .ephemeral, delegate: delegue, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
 
-        let (octets, reponse) = try await session.bytes(from: url)
+        let (tempUrl, reponse) = try await session.download(from: url)
+        defer { try? fm.removeItem(at: tempUrl) }
         guard let http = reponse as? HTTPURLResponse else {
             throw ErreurHumalis.refus("Le téléchargement du modèle a échoué.")
         }
@@ -169,36 +444,16 @@ final class IaAppareil: @unchecked Sendable {
             throw ErreurHumalis.refus("Le modèle dépasse la taille maximale autorisée.")
         }
 
-        fm.createFile(atPath: partUrl.path, contents: nil)
-        guard let ecrivain = try? FileHandle(forWritingTo: partUrl) else {
-            throw ErreurHumalis.refus("Impossible d'enregistrer le modèle sur l'appareil.")
-        }
-        var hasher = SHA256()
-        var lus: Int64 = 0
-        var tampon = Data()
-        tampon.reserveCapacity(65_536)
         do {
-            for try await octet in octets {
-                lus += 1
-                if lus > reglage.tailleMaxOctets {
-                    throw ErreurHumalis.refus("Le modèle dépasse la taille maximale autorisée.")
-                }
-                tampon.append(octet)
-                if tampon.count >= 65_536 {
-                    hasher.update(data: tampon)
-                    try ecrivain.write(contentsOf: tampon)
-                    tampon.removeAll(keepingCapacity: true)
-                }
+            try fm.moveItem(at: tempUrl, to: partUrl)
+            let tailleRecue = (try? fm.attributesOfItem(atPath: partUrl.path)[.size] as? Int64) ?? Int64.max
+            if tailleRecue > reglage.tailleMaxOctets {
+                throw ErreurHumalis.refus("Le modèle dépasse la taille maximale autorisée.")
             }
-            if !tampon.isEmpty {
-                hasher.update(data: tampon)
-                try ecrivain.write(contentsOf: tampon)
-            }
-            try ecrivain.close()
-            if http.expectedContentLength > 0, lus != http.expectedContentLength {
+            if http.expectedContentLength > 0, tailleRecue != http.expectedContentLength {
                 throw ErreurHumalis.refus("Téléchargement du modèle interrompu avant la fin.")
             }
-            let shaCalcule = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+            let shaCalcule = try sha256Fichier(partUrl)
             guard shaCalcule == shaAttendu else {
                 throw ErreurHumalis.refus("L'empreinte SHA-256 du modèle « \\(reglage.chemin) » ne correspond pas : fichier refusé et effacé.")
             }
@@ -206,7 +461,6 @@ final class IaAppareil: @unchecked Sendable {
             try fm.moveItem(at: partUrl, to: finalUrl)
             return finalUrl
         } catch {
-            try? ecrivain.close()
             try? fm.removeItem(at: partUrl)
             try? fm.removeItem(at: finalUrl)
             throw error
@@ -239,6 +493,23 @@ final class IaAppareil: @unchecked Sendable {
               let tous = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let s = tous[nom] as? [String: Any] else { return nil }
         return s
+    }
+
+    func analyserEtValiderFiche(_ brut: String, schema: [String: Any]) throws -> ValeurHumalis {
+        var propre = brut.trimmingCharacters(in: .whitespacesAndNewlines)
+        if propre.hasPrefix("\`\`\`") {
+            if let debut = propre.firstIndex(of: "{"), let fin = propre.lastIndex(of: "}") {
+                propre = String(propre[debut...fin])
+            }
+        }
+        guard let data = propre.data(using: .utf8),
+              let valeur = try? JSONDecoder().decode(ValeurHumalis.self, from: data) else {
+            throw ErreurHumalis.refus("La réponse guidée de l'appareil n'est pas un JSON lisible.")
+        }
+        if let ecart = ecartAuSchema(valeur, schema: schema) {
+            throw ErreurHumalis.refus("Réponse non conforme au schéma : \\(ecart). Rien n'a été rangé.")
+        }
+        return valeur
     }
 
     private func ecartAuSchema(_ valeur: ValeurHumalis, schema: [String: Any], chemin: String = "") -> String? {
@@ -345,13 +616,7 @@ final class IaAppareil: @unchecked Sendable {
                 let racine = construireSchemaDynamique(nomSchema, schema: schema)
                 let generationSchema = try GenerationSchema(root: racine, dependencies: [])
                 let reponse = try await session.respond(to: invite, schema: generationSchema)
-                guard let data = reponse.content.jsonString.data(using: .utf8),
-                      let valeur = try? JSONDecoder().decode(ValeurHumalis.self, from: data) else {
-                    throw ErreurHumalis.refus("La réponse guidée de l'appareil n'est pas un JSON lisible.")
-                }
-                if let ecart = ecartAuSchema(valeur, schema: schema) {
-                    throw ErreurHumalis.refus("Réponse non conforme au schéma : \\(ecart). Rien n'a été rangé.")
-                }
+                let valeur = try analyserEtValiderFiche(reponse.content.jsonString, schema: schema)
                 await recevoir(valeur)
                 return
             }
@@ -381,6 +646,7 @@ final class IaAppareil: @unchecked Sendable {
         }
         let (invite, consigne) = preparerInvite(question)
         let schema = comme.flatMap { schemaPour($0) }
+        let gbnf = comme.flatMap { grammairesGbnf[$0] }
         let drapeau = DrapeauEmissionIa()
         let emettre: @MainActor (ValeurHumalis) -> Void = { valeur in
             drapeau.emis = true
@@ -405,7 +671,7 @@ final class IaAppareil: @unchecked Sendable {
                     throw ErreurHumalis.refus("Modèle vérifié (\\(fichier.lastPathComponent)), mais le moteur llama.cpp XCFramework n'est pas lié à l'application.")
                 }
                 let sJson = schema.flatMap { try? JSONSerialization.data(withJSONObject: $0) }.flatMap { String(data: $0, encoding: .utf8) }
-                try await moteur.executer(fichier: fichier, invite: invite, consigne: consigne, schemaJson: sJson, recevoir: emettre)
+                try await moteur.executer(fichier: fichier, invite: invite, consigne: consigne, schemaJson: sJson, grammaireGbnf: gbnf, recevoir: emettre)
             case "onnx":
                 guard let chemin = def.modele, let reglage = modeles[chemin] else {
                     throw ErreurHumalis.refus("Renseignez l'adresse https:// et l'empreinte SHA-256 du modèle dans humalis.modeles.json.")
@@ -414,7 +680,7 @@ final class IaAppareil: @unchecked Sendable {
                 guard let moteur = moteurOnnx else {
                     throw ErreurHumalis.refus("Modèle vérifié (\\(fichier.lastPathComponent)), mais le moteur ONNX Runtime n'est pas lié à l'application.")
                 }
-                try await moteur.executer(fichier: fichier, invite: invite, consigne: consigne, schemaJson: nil, recevoir: emettre)
+                try await moteur.executer(fichier: fichier, invite: invite, consigne: consigne, schemaJson: nil, grammaireGbnf: nil, recevoir: emettre)
             default:
                 throw ErreurHumalis.refus("Moteur sur l'appareil inconnu.")
             }

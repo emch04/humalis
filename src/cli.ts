@@ -59,6 +59,7 @@ import { genererProjetDesktop, adresseDesMisesAJour, MARQUE_DESKTOP, SERVEUR_PAR
 import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
 import { validerTableModelesIa, type TableModelesIa } from './cibles/commun/ia-appareil.js';
+import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, installerBinairesIaApple } from './cibles/commun/ia-natif.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
 import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT, VERSION_GODOT as VERSION_GODOT_CLI } from './cibles/godot/projet.js';
@@ -1252,15 +1253,25 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   if (miniaudio === null) return 1;
   const donneesTableaux = donneesDesPagesNatives(application, chemin);
   if (!donneesTableaux) return 1;
-  const modelesIa = lireModelesIa(application, chemin, /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(serveur ?? ''));
+  const modelesIa = lireModelesIa(application, chemin, true);
   if (modelesIa === null) return 1;
-  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const llamaApple = !controleMagasin && emploieModeleGguf(application);
+  const onnxApple = !controleMagasin && emploieModeleOnnx(application);
+  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(llamaApple ? { llamaApple: true } : {}), ...(onnxApple ? { onnxApple: true } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Apple : rien n\'a été écrit.');
     return 1;
   }
   ecrire(sortie, fichiers);
+  if (!controleMagasin && (llamaApple || onnxApple)) {
+    try {
+      installerBinairesIaApple(sortie, application, (m) => console.error(m));
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
   console.error(`Projet Apple (SwiftUI) écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le lancer : ouvrez le fichier .xcodeproj dans Xcode (voir LISEZMOI.md).`);
   return 0;
@@ -1558,7 +1569,7 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   if (miniaudio === null) return 1;
   const donneesTableaux = donneesDesPagesNatives(application, chemin);
   if (!donneesTableaux) return 1;
-  const modelesIa = lireModelesIa(application, chemin, /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)([:/]|$)/i.test(serveur ?? ''));
+  const modelesIa = lireModelesIa(application, chemin, true);
   if (modelesIa === null) return 1;
   const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
@@ -1567,6 +1578,14 @@ function compileAndroid(application: Application, chemin: string, sortie: string
     return 1;
   }
   ecrire(sortie, fichiers);
+  if (!controleMagasin && emploieModeleGguf(application)) {
+    try {
+      installerBinairesIaAndroid(sortie, application, (m) => console.error(m));
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
   console.error(`Projet Android (Kotlin et Jetpack Compose) écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le lancer : ouvrez le dossier dans Android Studio (voir LISEZMOI.md).`);
   return 0;

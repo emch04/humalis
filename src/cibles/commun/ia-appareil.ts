@@ -18,11 +18,13 @@ export const TAILLE_MAX_MO_PLAFOND = 16384;
 
 export const VERSIONS_IA_APPAREIL = {
   /** wllama (llama.cpp compilé en WebAssembly, licence MIT). */
-  wllama: '3.13.0',
+  wllama: '4.0.0',
   /** ONNX Runtime Web (WebGPU + WASM, licence MIT). */
   onnxRuntimeWeb: '1.31.1',
   /** Android ML Kit GenAI Prompt API (Gemini Nano, licence Apache 2.0). */
   mlkitGenaiPrompt: '1.0.0',
+  /** Android ONNX Runtime (licence MIT, Maven Central). */
+  onnxRuntimeAndroid: '1.32.0',
 } as const;
 
 const MOTIF_SHA256 = /^[0-9a-f]{64}$/i;
@@ -78,4 +80,95 @@ export function validerTableModelesIa(brut: unknown, autoriserLocal = false): { 
     table[chemin] = { adresse: adresse.trim(), sha256: sha256.trim().toLowerCase(), ...(maxMo !== undefined ? { tailleMaxMo: maxMo } : {}) };
   }
   return { table, erreurs };
+}
+
+function echapperChaineGbnf(valeur: string): string {
+  const json = JSON.stringify(valeur);
+  return json.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+/**
+ * Convertit un schéma JSON produit par Humalis (`type` / `donnee`) en grammaire GBNF
+ * pour `llama_sampler_init_grammar` (Apple et Android).
+ */
+export function schemaEnGbnf(schema: Record<string, unknown>): string {
+  const regles: string[] = [];
+  let compteur = 0;
+
+  const reglePour = (s: Record<string, unknown>, nomForce?: string): string => {
+    const nom = nomForce ?? `r${compteur++}`;
+    if (Array.isArray(s.anyOf) && s.anyOf.length > 0) {
+      const branches = (s.anyOf as Record<string, unknown>[]).map((b) => reglePour(b));
+      regles.push(`${nom} ::= ${branches.join(' | ')}`);
+      return nom;
+    }
+    const genre = s.type;
+    if (genre === 'null') {
+      if (nomForce) regles.push(`${nomForce} ::= null`);
+      return nomForce ?? 'null';
+    }
+    if (genre === 'boolean') {
+      if (nomForce) regles.push(`${nomForce} ::= boolean`);
+      return nomForce ?? 'boolean';
+    }
+    if (genre === 'integer') {
+      if (nomForce) regles.push(`${nomForce} ::= integer`);
+      return nomForce ?? 'integer';
+    }
+    if (genre === 'number') {
+      if (nomForce) regles.push(`${nomForce} ::= number`);
+      return nomForce ?? 'number';
+    }
+    if (genre === 'string') {
+      if (Array.isArray(s.enum) && s.enum.length > 0) {
+        const choix = (s.enum as unknown[]).filter((v): v is string => typeof v === 'string').map((v) => `"${echapperChaineGbnf(v)}"`);
+        regles.push(`${nom} ::= (${choix.join(' | ')})`);
+        return nom;
+      }
+      if (nomForce) regles.push(`${nomForce} ::= string`);
+      return nomForce ?? 'string';
+    }
+    if (genre === 'array') {
+      const itemSchema = (s.items && typeof s.items === 'object' ? s.items : { type: 'string' }) as Record<string, unknown>;
+      const item = reglePour(itemSchema);
+      regles.push(`${nom} ::= "[" ws (${item} ("," ws ${item})*)? ws "]"`);
+      return nom;
+    }
+    if (genre === 'object') {
+      const props = (s.properties && typeof s.properties === 'object' ? s.properties : {}) as Record<string, Record<string, unknown>>;
+      const cles = Object.keys(props);
+      if (cles.length === 0) {
+        regles.push(`${nom} ::= "{" ws "}"`);
+        return nom;
+      }
+      const morceaux = cles.map((cle) => {
+        const val = reglePour(props[cle]!);
+        return `"${echapperChaineGbnf(cle)}" ws ":" ws ${val}`;
+      });
+      regles.push(`${nom} ::= "{" ws ${morceaux.join(' "," ws ')} ws "}"`);
+      return nom;
+    }
+    if (nomForce) regles.push(`${nomForce} ::= string`);
+    return nomForce ?? 'string';
+  };
+
+  reglePour(schema, 'root');
+  regles.push(
+    'ws ::= [ \\t\\n]*',
+    'string ::= "\\"" ([^"\\\\\\x7F\\x00-\\x1F] | "\\\\" (["\\\\/bfnrt] | "u" [0-9a-fA-F]{4}))* "\\""',
+    'integer ::= ("-"? ([0-9] | [1-9] [0-9]*))',
+    'number ::= integer ("." [0-9]+)? ([eE] [+-]? [0-9]+)?',
+    'boolean ::= ("true" | "false")',
+    'null ::= "null"',
+  );
+  return `${regles.join('\n')}\n`;
+}
+
+export function grammairesGbnfDe(schemas: Record<string, Record<string, unknown>> | undefined): Record<string, string> {
+  if (!schemas) return {};
+  const out: Record<string, string> = {};
+  for (const [nom, s] of Object.entries(schemas)) {
+    out[nom] = schemaEnGbnf(s);
+  }
+  return out;
 }

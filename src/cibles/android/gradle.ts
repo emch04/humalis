@@ -30,6 +30,8 @@ export const VERSIONS = {
   ejml: '0.43.1',
   /** Modèle du système Android (Gemini Nano via ML Kit GenAI Prompt API, licence Apache 2.0). */
   mlkitGenaiPrompt: '1.0.0',
+  /** Modèle ONNX sur l'appareil (Microsoft ONNX Runtime Android, licence MIT). */
+  onnxRuntime: '1.32.0',
   sdkMinimum: 26,
   sdkCible: 36,
 } as const;
@@ -75,10 +77,12 @@ zipStoreBase=GRADLE_USER_HOME
 zipStorePath=wrapper/dists
 `;
 
-export function constructionApp(identifiant: string, nomAffiche: string, avec: { physique?: boolean; ktx2?: boolean; son?: boolean; matrices?: boolean; appareil?: boolean; scanner?: boolean; qr?: boolean; lecteurs?: boolean; cartes?: boolean; google?: boolean; apple?: boolean; travail?: boolean; notifications?: boolean; iaAppareil?: boolean; paquets?: { nom: string; version: string }[]; formes?: string[]; version?: string; numero?: number } = {}): string {
+export function constructionApp(identifiant: string, nomAffiche: string, avec: { physique?: boolean; ktx2?: boolean; son?: boolean; matrices?: boolean; appareil?: boolean; scanner?: boolean; qr?: boolean; lecteurs?: boolean; cartes?: boolean; google?: boolean; apple?: boolean; travail?: boolean; notifications?: boolean; iaAppareil?: boolean; iaGguf?: boolean; iaOnnx?: boolean; paquets?: { nom: string; version: string }[]; formes?: string[]; version?: string; numero?: number } = {}): string {
   const travail = `implementation("androidx.work:work-runtime-ktx:${VERSIONS.travail}")`;
   const formes = (avec.formes ?? []).filter((d) => !(avec.travail && d.startsWith('implementation("androidx.work:')));
-  const natifCpp = Boolean(avec.physique || avec.ktx2 || avec.son);
+  const natifJeu = Boolean(avec.physique || avec.ktx2 || avec.son);
+  const natifCpp = natifJeu || Boolean(avec.iaGguf);
+  const abisNatif = natifJeu ? '"arm64-v8a", "x86_64"' : '"arm64-v8a"';
   return `// Produit par Humalis.
 ${IMPORTS_STRATE}
 plugins {
@@ -98,8 +102,8 @@ android {
         versionCode = (project.findProperty("humalis.numero") as String?)?.toInt() ?: ${avec.numero ?? 1}
         versionName = (project.findProperty("humalis.version") as String?) ?: ${JSON.stringify(avec.version ?? "1.0")}
         resValue("string", "app_name", "${nomAffiche.replace(/["\\$]/g, '')}")
-${natifCpp ? `        // Les bibliothèques natives (physique Jolt / transcodeur KTX2 / son 3d miniaudio) : téléphones (arm64) et émulateurs (x86_64).
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+${natifCpp ? `        // ${avec.iaGguf && !natifJeu ? "Les bibliothèques natives (llama.cpp GGUF arm64-v8a)." : "Les bibliothèques natives (physique Jolt / transcodeur KTX2 / son 3d miniaudio) : téléphones (arm64) et émulateurs (x86_64)."}
+        ndk { abiFilters += listOf(${abisNatif}) }
 ` : ''}    }
 ${natifCpp ? `
     // Les bibliothèques natives C++, compilées par CMake avec le NDK (app/src/main/cpp).
@@ -134,7 +138,14 @@ ${natifCpp ? `
     buildFeatures {
         compose = true
         resValues = true
-    }
+    }${avec.iaGguf ? `
+
+    // Extrait les bibliothèques .so dans nativeLibraryDir pour que ggml charge le moteur CPU arm64 adapté.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }` : ''}
 }
 
 dependencies {
@@ -158,10 +169,10 @@ ${avec.appareil ? `    implementation("androidx.biometric:biometric:${VERSIONS.b
 ` : ''}${avec.notifications ? `    implementation("com.google.firebase:firebase-messaging:${VERSIONS.firebase}")
 ` : ''}${avec.matrices ? `    // Calcul matriciel : EJML (licence Apache 2.0), ajouté uniquement si le programme utilise des matrices.
     implementation("org.ejml:ejml-ddense:${VERSIONS.ejml}")
-` : ''}${avec.iaAppareil ? `    // IA sur l'appareil (ML Kit GenAI Prompt API / Gemini Nano) : activée avec -Phumalis.mlkit.genai=true.
-    if (project.findProperty("humalis.mlkit.genai") == "true") {
-        implementation("com.google.mlkit:genai-prompt:${VERSIONS.mlkitGenaiPrompt}")
-    }
+` : ''}${avec.iaAppareil ? `    // IA sur l'appareil : ML Kit GenAI Prompt API (Gemini Nano, licence Apache 2.0), activée par défaut.
+    implementation("com.google.mlkit:genai-prompt:${VERSIONS.mlkitGenaiPrompt}")
+` : ''}${avec.iaOnnx ? `    // IA sur l'appareil (.onnx) : Microsoft ONNX Runtime (licence MIT, AAR SHA-256 8e8dbb412ed4939675a157702f0c1e3621b436a645af7f7244536ac20bfad628).
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:${VERSIONS.onnxRuntime}")
 ` : ''}${formes.length ? `    // Les formes de l'application (widget, recherche, voiture…).\n${formes.map((d) => `    ${d}\n`).join('')}` : ''}${(avec.paquets ?? []).map((p) => `    // « paquet android » : pour les vues et les styles écrits à la main.\n    implementation(${JSON.stringify(`${p.nom}:${p.version}`)})\n`).join('')}    debugImplementation("androidx.compose.ui:ui-tooling")
 }
 ${STRATE_HUMALIS}`;

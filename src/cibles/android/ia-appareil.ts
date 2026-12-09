@@ -1,35 +1,241 @@
 /**
- * IA sur l'appareil pour la cible Android (Kotlin / Jetpack Compose — IA5, P2 et P3) :
- * - Modèle du système : Android ML Kit GenAI Prompt API (`com.google.mlkit.genai.prompt`, Gemini Nano via AICore) ;
- * - Modèle GGUF / ONNX : téléchargement au premier lancement dans `filesDir/humalis_modeles`,
- *   empreinte SHA-256 vérifiée en flux par `MessageDigest.getInstance("SHA-256")`, effacement immédiat si faux, coupé ou trop gros ;
+ * IA sur l'appareil pour la cible Android (Kotlin / Jetpack Compose — IA5 & suites, P2 et P3) :
+ * - Modèle du système : Android ML Kit GenAI Prompt API (`com.google.mlkit:genai-prompt:1.0.0`, activé par défaut),
+ *   vérification `FeatureStatus.AVAILABLE` et streaming `generateContentStream`, message clair + repli serveur ;
+ * - Modèle GGUF : téléchargement vérifié SHA-256 (`MessageDigest`) + pont JNI vers `llama.cpp` b10400 précompilé
+ *   (MIT, version et SHA-256 épinglés), streaming UTF-8 et grammaire GBNF pour `comme <donnee>` ;
+ * - Modèle ONNX : téléchargement vérifié SHA-256 + `com.microsoft.onnxruntime:onnxruntime-android:1.32.0` (MIT) ;
  * - Repli `sinon sur le serveur` : bascule vers `Serveur.demanderIaAvecOuEchouer` (/auth/ia, mêmes droits et session).
  */
 import type { Application } from '../../ri/types.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
-import { TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
+import { grammairesGbnfDe, TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
+import {
+  cmakeLlamaAndroid,
+  emploieIaSysteme,
+  emploieModeleGguf,
+  emploieModeleOnnx,
+  LLAMA_HUMALIS_CPP,
+  LLAMA_HUMALIS_H,
+  LLAMA_HUMALIS_JNI_CPP,
+  VERSION_LLAMA_CPP,
+  VERSION_ONNX_RUNTIME,
+} from '../commun/ia-natif.js';
 import { chaineKotlin } from './noms.js';
 
 export function utiliseIaAppareilAndroid(application: Application): boolean {
   return Boolean(application.iasAppareil?.length);
 }
 
+/** Les fichiers C++/CMake du pont JNI llama.cpp pour Android (liés aux `.so` précompilés b10400). */
+export function fichiersLlamaAndroid(paquet: string, dossierCpp = 'app/src/main/cpp'): Map<string, string> {
+  const estSousDossier = dossierCpp !== 'app/src/main/cpp';
+  const cheminPaquet = paquet.replace(/\./g, '/');
+  const fichiers = new Map<string, string>();
+  fichiers.set(`${dossierCpp}/CMakeLists.txt`, cmakeLlamaAndroid(estSousDossier));
+  fichiers.set(`${dossierCpp}/llama_humalis.h`, LLAMA_HUMALIS_H);
+  fichiers.set(`${dossierCpp}/llama_humalis.cpp`, LLAMA_HUMALIS_CPP);
+  fichiers.set(
+    `${dossierCpp}/llama_humalis_jni.cpp`,
+    LLAMA_HUMALIS_JNI_CPP
+      .replace('CLASSE_LLAMA_HUMALIS', `${cheminPaquet}/LlamaNatifHumalis`)
+      .replace('CLASSE_CALLBACK_LLAMA', `${cheminPaquet}/RecepteurMorceauLlama`),
+  );
+  return fichiers;
+}
+
 export function iaAppareilKotlin(application: Application, modeles: TableModelesIa = {}, serveurLocal = false): string {
   const ias = application.iasAppareil ?? [];
+  const avecSysteme = emploieIaSysteme(application);
+  const avecGguf = emploieModeleGguf(application);
+  const avecOnnx = emploieModeleOnnx(application);
   const schemasJson = JSON.stringify(application.schemasIaAppareil ?? {});
-  const defsKt = ias.map((ia) => {
-    const modele = ia.modele ? chaineKotlin(ia.modele) : 'null';
-    return `        ${chaineKotlin(ia.nom)} to DefinitionIaAppareil(${chaineKotlin(ia.nom)}, ${chaineKotlin(ia.moteur)}, ${modele}, ${ia.repliServeur ? 'true' : 'false'})`;
-  }).join(',\n');
-  const modelesKt = Object.entries(modeles).map(([chemin, m]) => {
-    const maxOctets = (m.tailleMaxMo ?? TAILLE_MAX_MO_DEFAUT) * 1024 * 1024;
-    return `        ${chaineKotlin(chemin)} to ReglageModeleIa(${chaineKotlin(chemin)}, ${chaineKotlin(m.adresse)}, ${chaineKotlin(m.sha256)}, ${maxOctets}L)`;
-  }).join(',\n');
+  const gbnfMap = grammairesGbnfDe(application.schemasIaAppareil);
+  const gbnfKt = Object.entries(gbnfMap)
+    .map(([nom, g]) => `        ${chaineKotlin(nom)} to ${chaineKotlin(g)}`)
+    .join(',\n');
+  const defsKt = ias
+    .map((ia) => {
+      const modele = ia.modele ? chaineKotlin(ia.modele) : 'null';
+      return `        ${chaineKotlin(ia.nom)} to DefinitionIaAppareil(${chaineKotlin(ia.nom)}, ${chaineKotlin(ia.moteur)}, ${modele}, ${ia.repliServeur ? 'true' : 'false'})`;
+    })
+    .join(',\n');
+  const modelesKt = Object.entries(modeles)
+    .map(([chemin, m]) => {
+      const maxOctets = (m.tailleMaxMo ?? TAILLE_MAX_MO_DEFAUT) * 1024 * 1024;
+      return `        ${chaineKotlin(chemin)} to ReglageModeleIa(${chaineKotlin(chemin)}, ${chaineKotlin(m.adresse)}, ${chaineKotlin(m.sha256)}, ${maxOctets}L)`;
+    })
+    .join(',\n');
+
+  const importsMlKit = avecSysteme
+    ? `import com.google.mlkit.genai.common.FeatureStatus\nimport com.google.mlkit.genai.prompt.Generation\n`
+    : '';
+  const importsOnnx = avecOnnx
+    ? `import ai.onnxruntime.OnnxTensor\nimport ai.onnxruntime.OrtEnvironment\n`
+    : '';
+
+  const blocLlama = avecGguf
+    ? `
+interface RecepteurMorceauLlama {
+    fun surMorceau(morceau: String)
+}
+
+object LlamaNatifHumalis {
+    init {
+        System.loadLibrary("ggml-base")
+        System.loadLibrary("ggml")
+        System.loadLibrary("llama")
+        System.loadLibrary("llama_humalis")
+    }
+
+    @JvmStatic
+    external fun initialiser(dossierBackends: String)
+
+    @JvmStatic
+    external fun generer(
+        chemin: String,
+        consigne: String?,
+        invite: String,
+        grammaire: String?,
+        maxTokens: Int,
+        callback: RecepteurMorceauLlama,
+    ): String?
+}
+
+/** Moteur GGUF natif sur llama.cpp ${VERSION_LLAMA_CPP} précompilé (licence MIT). */
+class MoteurLlamaAndroidHumalis : MoteurIaAppareilHumalis {
+    @Volatile
+    private var initialise = false
+
+    override suspend fun executer(
+        fichier: File,
+        invite: String,
+        consigne: String?,
+        schemaJson: String?,
+        grammaireGbnf: String?,
+        recevoir: (Any?) -> Unit,
+    ) {
+        val estGuide = schemaJson != null && grammaireGbnf != null
+        val principal = android.os.Handler(android.os.Looper.getMainLooper())
+        val sortie = withContext(Dispatchers.IO) {
+            if (!initialise) {
+                LlamaNatifHumalis.initialiser(Appli.contexte.applicationInfo.nativeLibraryDir)
+                initialise = true
+            }
+            val accum = StringBuilder()
+            val recepteur = object : RecepteurMorceauLlama {
+                override fun surMorceau(morceau: String) {
+                    if (morceau.isEmpty()) return
+                    if (accum.length < 200_000) {
+                        accum.append(morceau)
+                        val courant = if (accum.length > 200_000) accum.substring(0, 200_000) + " [réponse coupée]" else accum.toString()
+                        if (!estGuide) {
+                            principal.post { recevoir(courant) }
+                        }
+                    }
+                }
+            }
+            val err = LlamaNatifHumalis.generer(
+                fichier.absolutePath,
+                consigne,
+                invite,
+                grammaireGbnf,
+                256,
+                recepteur,
+            )
+            if (err != null) throw ErreurHumalis(err)
+            accum.toString()
+        }
+        if (schemaJson != null) {
+            val schema = JSONObject(schemaJson)
+            val ficheValide = IaAppareil.analyserEtValiderFiche(sortie, schema)
+            withContext(Dispatchers.Main) { recevoir(ficheValide) }
+        } else if (sortie.isNotEmpty()) {
+            withContext(Dispatchers.Main) { recevoir(sortie) }
+        }
+    }
+}
+`
+    : '';
+
+  const blocOnnx = avecOnnx
+    ? `
+/** Moteur ONNX natif sur Microsoft ONNX Runtime Android ${VERSION_ONNX_RUNTIME} (licence MIT). */
+class MoteurOnnxAndroidHumalis : MoteurIaAppareilHumalis {
+    override suspend fun executer(
+        fichier: File,
+        invite: String,
+        consigne: String?,
+        schemaJson: String?,
+        grammaireGbnf: String?,
+        recevoir: (Any?) -> Unit,
+    ) {
+        val complet = if (consigne != null) "\$consigne\\n\\n\$invite" else invite
+        val sortie = withContext(Dispatchers.IO) {
+            val env = OrtEnvironment.getEnvironment()
+            env.createSession(fichier.absolutePath).use { session ->
+                val nomEntree = session.inputNames.firstOrNull()
+                    ?: throw ErreurHumalis("Modèle ONNX sans entrée reconnue.")
+                OnnxTensor.createTensor(env, arrayOf(complet)).use { tenseur ->
+                    session.run(mapOf(nomEntree to tenseur)).use { res ->
+                        val v = res[0].value
+                        when (v) {
+                            is Array<*> -> v.firstOrNull()?.toString() ?: ""
+                            else -> v?.toString() ?: ""
+                        }
+                    }
+                }
+            }
+        }
+        withContext(Dispatchers.Main) { recevoir(sortie.take(200_000)) }
+    }
+}
+`
+    : '';
+
+  const corpsMlKit = avecSysteme
+    ? `        if (schema != null) {
+            throw ErreurHumalis("Le modèle du système Android (ML Kit GenAI) ne prend pas en charge la sortie structurée dynamique ; utilisez un modèle .gguf ou « sinon sur le serveur ».")
+        }
+        val modele = Generation.getClient()
+        try {
+            val statut = modele.checkStatus()
+            if (statut != FeatureStatus.AVAILABLE) {
+                val detail = when (statut) {
+                    FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING ->
+                        "Le modèle du système Android (Gemini Nano) n'est pas encore téléchargé sur cet appareil."
+                    else ->
+                        "Le modèle du système Android (Gemini Nano) n'est pas disponible sur cet appareil."
+                }
+                throw ErreurHumalis(detail)
+            }
+            val complet = if (consigne != null) "\$consigne\\n\\n\$invite" else invite
+            val accum = StringBuilder()
+            modele.generateContentStream(complet).collect { bloc ->
+                val morceau = bloc.candidates.firstOrNull()?.text ?: ""
+                if (morceau.isNotEmpty()) {
+                    accum.append(morceau)
+                    if (accum.length > CARACTERES_MAX) {
+                        recevoir(accum.substring(0, CARACTERES_MAX) + " [réponse coupée]")
+                        return@collect
+                    }
+                    recevoir(accum.toString())
+                }
+            }
+        } catch (e: ErreurHumalis) {
+            throw e
+        } catch (e: Exception) {
+            val cause = e.cause?.message ?: e.message ?: "Gemini Nano indisponible sur cet appareil."
+            throw ErreurHumalis("Le modèle du système Android n'est pas disponible : \$cause")
+        } finally {
+            try { modele.close() } catch (_: Exception) {}
+        }`
+    : `        throw ErreurHumalis("Aucune IA du système Android n'est déclarée dans ce programme.")`;
 
   return `// Produit par Humalis : modèles d'IA sur l'appareil (P2 et P3).
 package PAQUET
 
-import kotlinx.coroutines.Dispatchers
+${importsMlKit}${importsOnnx}import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -58,9 +264,9 @@ data class ReglageModeleIa(
 
 /** Pont vers un moteur natif lié (llama.cpp JNI pour .gguf, ONNX Runtime Android pour .onnx). */
 interface MoteurIaAppareilHumalis {
-    suspend fun executer(fichier: File, invite: String, consigne: String?, schemaJson: String?, recevoir: (Any?) -> Unit)
+    suspend fun executer(fichier: File, invite: String, consigne: String?, schemaJson: String?, grammaireGbnf: String?, recevoir: (Any?) -> Unit)
 }
-
+${blocLlama}${blocOnnx}
 object IaAppareil {
     private val definitions: Map<String, DefinitionIaAppareil> = mapOf(
 ${defsKt}
@@ -71,12 +277,15 @@ ${modelesKt}
     )
 
     private val schemasBruts: String = ${chaineKotlin(schemasJson)}
+    private val grammairesGbnf: Map<String, String> = mapOf(
+${gbnfKt}
+    )
     private val autoriserLocal: Boolean = ${serveurLocal ? 'true' : 'false'}
     private const val CARACTERES_MAX = 200_000
     private const val REDIRECTIONS_MAX = 5
 
-    var moteurGguf: MoteurIaAppareilHumalis? = null
-    var moteurOnnx: MoteurIaAppareilHumalis? = null
+    var moteurGguf: MoteurIaAppareilHumalis? = ${avecGguf ? 'MoteurLlamaAndroidHumalis()' : 'null'}
+    var moteurOnnx: MoteurIaAppareilHumalis? = ${avecOnnx ? 'MoteurOnnxAndroidHumalis()' : 'null'}
 
     fun estSha256Valide(valeur: String): Boolean {
         val propre = valeur.trim().lowercase()
@@ -238,6 +447,41 @@ ${modelesKt}
         }
     }
 
+    private fun jsonEnValeurHumalis(v: Any?): Any? = when (v) {
+        null, JSONObject.NULL -> null
+        is JSONObject -> {
+            val map = LinkedHashMap<String, Any?>()
+            val it = v.keys()
+            while (it.hasNext()) {
+                val cle = it.next()
+                map[cle] = jsonEnValeurHumalis(v.get(cle))
+            }
+            map
+        }
+        is JSONArray -> (0 until v.length()).map { jsonEnValeurHumalis(v.get(it)) }
+        is Int -> v.toLong()
+        else -> v
+    }
+
+    fun analyserEtValiderFiche(brut: String, schema: JSONObject): Any? {
+        var propre = brut.trim()
+        if (propre.startsWith("\`\`\`")) {
+            val debut = propre.indexOf('{')
+            val fin = propre.lastIndexOf('}')
+            if (debut >= 0 && fin > debut) propre = propre.substring(debut, fin + 1)
+        }
+        val objet = try {
+            JSONObject(propre)
+        } catch (_: Exception) {
+            throw ErreurHumalis("La réponse guidée de l'appareil n'est pas un JSON lisible.")
+        }
+        val ecart = ecartAuSchema(objet, schema)
+        if (ecart != null) {
+            throw ErreurHumalis("Réponse non conforme au schéma : \$ecart. Rien n'a été rangé.")
+        }
+        return jsonEnValeurHumalis(objet)
+    }
+
     private fun ecartAuSchema(valeur: Any?, schema: JSONObject, chemin: String = ""): String? {
         val nom = if (chemin.isEmpty()) "la réponse" else "le champ « \$chemin »"
         val anyOf = schema.optJSONArray("anyOf")
@@ -312,41 +556,16 @@ ${modelesKt}
         }
     }
 
-    /**
-     * Appel du modèle système Android : ML Kit GenAI Prompt API (com.google.mlkit.genai.prompt, Gemini Nano via AICore).
-     * Utilisé par réflexion afin que l'application compile même hors ligne et détecte proprement la disponibilité à l'exécution.
-     */
+    /** Appel du modèle système Android : ML Kit GenAI Prompt API (Gemini Nano via AICore). */
     private suspend fun executerMlKitGenAi(invite: String, consigne: String?, schema: JSONObject?, recevoir: (Any?) -> Unit) {
-        if (schema != null) {
-            throw ErreurHumalis("Le modèle du système Android (ML Kit GenAI) ne prend pas en charge la sortie structurée dynamique ; utilisez un modèle .gguf ou « sinon sur le serveur ».")
-        }
-        val generationCls = try {
-            Class.forName("com.google.mlkit.genai.prompt.Generation")
-        } catch (_: ClassNotFoundException) {
-            throw ErreurHumalis("ML Kit GenAI (Gemini Nano) n'est pas inclus dans cette construction ou cet appareil n'est pas compatible.")
-        }
-        try {
-            val client = generationCls.getMethod("getClient").invoke(null)
-                ?: throw ErreurHumalis("Le modèle du système Android (Gemini Nano) n'est pas disponible sur cet appareil.")
-            val complet = if (consigne != null) "\$consigne\\n\\n\$invite" else invite
-            val methode = client.javaClass.methods.firstOrNull { it.name == "generateContent" && it.parameterTypes.size == 1 && it.parameterTypes[0] == String::class.java }
-                ?: throw ErreurHumalis("API ML Kit GenAI (com.google.mlkit.genai.prompt) incompatible sur cet appareil.")
-            val reponse = withContext(Dispatchers.IO) { methode.invoke(client, complet) }
-            val texteReponse = reponse?.javaClass?.methods?.firstOrNull { it.name == "getText" }?.invoke(reponse) as? String
-                ?: throw ErreurHumalis("Le modèle du système Android n'a pas renvoyé de texte.")
-            recevoir(texteReponse.take(CARACTERES_MAX))
-        } catch (e: ErreurHumalis) {
-            throw e
-        } catch (e: Exception) {
-            val cause = e.cause?.message ?: e.message ?: "Gemini Nano indisponible sur cet appareil."
-            throw ErreurHumalis("Le modèle du système Android n'est pas disponible : \$cause")
-        }
+${corpsMlKit}
     }
 
     suspend fun demanderOuEchouer(nom: String, question: Any?, comme: String? = null, recevoir: (Any?) -> Unit) {
         val def = definitions[nom] ?: throw ErreurHumalis("L'IA sur l'appareil « \$nom » n'est pas déclarée.")
         val (invite, consigne) = preparerInvite(question)
         val schema = comme?.let { schemaPour(it) }
+        val gbnf = comme?.let { grammairesGbnf[it] }
         var emis = false
         val emettre: (Any?) -> Unit = { valeur ->
             emis = true
@@ -360,17 +579,19 @@ ${modelesKt}
                     val reglage = modeles[chemin] ?: throw ErreurHumalis("Renseignez l'adresse https:// et l'empreinte SHA-256 du modèle dans humalis.modeles.json.")
                     val fichier = telechargerModeleVerifie(reglage)
                     val moteur = moteurGguf ?: throw ErreurHumalis("Modèle vérifié (\${fichier.name}), mais le moteur llama.cpp n'est pas lié à l'application.")
-                    moteur.executer(fichier, invite, consigne, schema?.toString(), emettre)
+                    moteur.executer(fichier, invite, consigne, schema?.toString(), gbnf, emettre)
                 }
                 "onnx" -> {
                     val chemin = def.modele ?: throw ErreurHumalis("Aucun modèle configuré pour « \$nom ».")
                     val reglage = modeles[chemin] ?: throw ErreurHumalis("Renseignez l'adresse https:// et l'empreinte SHA-256 du modèle dans humalis.modeles.json.")
                     val fichier = telechargerModeleVerifie(reglage)
                     val moteur = moteurOnnx ?: throw ErreurHumalis("Modèle vérifié (\${fichier.name}), mais le moteur ONNX Runtime n'est pas lié à l'application.")
-                    moteur.executer(fichier, invite, consigne, null, emettre)
+                    moteur.executer(fichier, invite, consigne, null, null, emettre)
                 }
                 else -> throw ErreurHumalis("Moteur sur l'appareil inconnu.")
             }
+        } catch (e: LinkageError) {
+            throw ErreurHumalis("Impossible de charger le moteur natif sur cet appareil : \${e.message ?: "bibliothèque absente"}")
         } catch (e: Exception) {
             if (def.repliServeur && !emis) {
                 val envoi = mutableMapOf<String, Any?>("question" to question, "ia" to nom)

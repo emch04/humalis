@@ -34,6 +34,8 @@ export function iaAppareilJs(application: Application, modeles: TableModelesIa =
   );
   const schemas = application.schemasIaAppareil ?? {};
   const avecRepli = (application.iasAppareil ?? []).some((ia) => ia.repliServeur);
+  const avecGguf = (application.iasAppareil ?? []).some((ia) => ia.moteur === 'gguf');
+  const avecOnnx = (application.iasAppareil ?? []).some((ia) => ia.moteur === 'onnx');
 
   return `// Produit par Humalis : modèles d'IA sur l'appareil (P2 et P3).
 import { afficherMessage } from './outils.js';
@@ -138,20 +140,43 @@ function egaliteConstante(a, b) {
   return diff === 0;
 }
 
-// ─── Stockage du modèle dans l'application (OPFS dans le navigateur) ─────
+// ─── Stockage du modèle dans l'application (OPFS en flux dans le navigateur) ─
+async function sha256Flux(flux) {
+  const h = new Sha256();
+  const lecteur = flux.getReader();
+  for (;;) {
+    const { value, done } = await lecteur.read();
+    if (done) break;
+    h.ajouter(value);
+  }
+  return h.hex();
+}
+
 async function stockageOpfs() {
   if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) return null;
   const racine = await navigator.storage.getDirectory();
   const dossier = await racine.getDirectoryHandle('humalis-modeles', { create: true });
   return {
-    async lire(nom) {
+    async lireFichier(nom) {
       try {
         const fh = await dossier.getFileHandle(nom);
-        const f = await fh.getFile();
-        return new Uint8Array(await f.arrayBuffer());
+        return await fh.getFile();
       } catch {
         return null;
       }
+    },
+    async ouvrirEcriture(nom) {
+      const fh = await dossier.getFileHandle(nom, { create: true });
+      const w = await fh.createWritable();
+      return {
+        ecrire: (morceau) => w.write(morceau),
+        fermer: () => w.close(),
+        abandonner: async () => { try { await w.abort(); } catch { /* vide */ } },
+      };
+    },
+    async lire(nom) {
+      const f = await this.lireFichier(nom);
+      return f ? new Uint8Array(await f.arrayBuffer()) : null;
     },
     async ecrire(nom, octets) {
       const fh = await dossier.getFileHandle(nom, { create: true });
@@ -206,13 +231,22 @@ export async function telechargerModeleVerifie(reglage, options = {}) {
   const nomFichier = \`\${shaAttendu}.\${ext}\`;
   const nomPartiel = \`\${nomFichier}.part\`;
   const stockage = options.stockage ?? (await stockageOpfs());
+  const modeFluxOpfs = Boolean(options.retournerBlob && stockage && typeof stockage.lireFichier === 'function' && typeof stockage.ouvrirEcriture === 'function');
 
   // 1. Revérifie un fichier déjà rangé : s'il a été altéré, refus et effacement.
-  if (stockage) {
+  if (modeFluxOpfs) {
+    const dejaFichier = await stockage.lireFichier(nomFichier);
+    if (dejaFichier) {
+      if (dejaFichier.size <= tailleMax && egaliteConstante(await sha256Flux(dejaFichier.stream()), shaAttendu)) {
+        return dejaFichier;
+      }
+      await stockage.effacer(nomFichier);
+    }
+  } else if (stockage) {
     const deja = await stockage.lire(nomFichier);
     if (deja) {
       if (deja.byteLength <= tailleMax && egaliteConstante(sha256Octets(deja), shaAttendu)) {
-        return deja;
+        return options.retournerBlob ? new Blob([deja]) : deja;
       }
       await stockage.effacer(nomFichier);
     }
@@ -251,9 +285,14 @@ export async function telechargerModeleVerifie(reglage, options = {}) {
 
   const hacheur = new Sha256();
   const morceaux = [];
+  let ecrivainOpfs = null;
   let lus = 0;
   const lecteur = reponse.body.getReader();
   try {
+    if (modeFluxOpfs) {
+      await stockage.effacer(nomPartiel);
+      ecrivainOpfs = await stockage.ouvrirEcriture(nomPartiel);
+    }
     for (;;) {
       const { value, done } = await lecteur.read();
       if (done) break;
@@ -263,7 +302,12 @@ export async function telechargerModeleVerifie(reglage, options = {}) {
         throw new Error(\`Le modèle dépasse la taille maximale autorisée (\${Math.round(tailleMax / (1024 * 1024))} Mo).\`);
       }
       hacheur.ajouter(value);
-      morceaux.push(value);
+      if (ecrivainOpfs) await ecrivainOpfs.ecrire(value);
+      else morceaux.push(value);
+    }
+    if (ecrivainOpfs) {
+      await ecrivainOpfs.fermer();
+      ecrivainOpfs = null;
     }
     if (Number.isFinite(enteteTaille) && enteteTaille > 0 && lus !== enteteTaille) {
       throw new Error('Téléchargement du modèle interrompu avant la fin.');
@@ -271,6 +315,29 @@ export async function telechargerModeleVerifie(reglage, options = {}) {
     const shaCalcule = hacheur.hex();
     if (!egaliteConstante(shaCalcule, shaAttendu)) {
       throw new Error(\`L'empreinte SHA-256 du modèle « \${reglage?.chemin ?? ''} » ne correspond pas : fichier refusé et effacé.\`);
+    }
+    if (modeFluxOpfs) {
+      const fichierPart = await stockage.lireFichier(nomPartiel);
+      if (!fichierPart) throw new Error("Impossible d'enregistrer le modèle vérifié sur l'appareil.");
+      const ecrivainFinal = await stockage.ouvrirEcriture(nomFichier);
+      const lectCopie = fichierPart.stream().getReader();
+      try {
+        for (;;) {
+          const { value, done } = await lectCopie.read();
+          if (done) break;
+          await ecrivainFinal.ecrire(value);
+        }
+        await ecrivainFinal.fermer();
+      } catch (eCopie) {
+        await ecrivainFinal.abandonner();
+        throw eCopie;
+      }
+      await stockage.effacer(nomPartiel);
+      return await stockage.lireFichier(nomFichier);
+    }
+    if (options.retournerBlob) {
+      const blob = new Blob(morceaux);
+      return blob;
     }
     const complet = new Uint8Array(lus);
     let pos = 0;
@@ -282,6 +349,7 @@ export async function telechargerModeleVerifie(reglage, options = {}) {
     }
     return complet;
   } catch (err) {
+    if (ecrivainOpfs) await ecrivainOpfs.abandonner();
     if (stockage) {
       await stockage.effacer(nomPartiel);
       await stockage.effacer(nomFichier);
@@ -455,8 +523,8 @@ async function executerSysteme(invite, consigne, schema, surTexte) {
 const cacheWllama = new Map();
 async function executerGguf(chemin, invite, consigne, schema, nomSchema, surTexte) {
   const reglage = await lireReglageModele(chemin);
-  const octets = await telechargerModeleVerifie(reglage);
   if (typeof globalThis.__humalisMoteurGguf === 'function') {
+    const octets = await telechargerModeleVerifie(reglage);
     const res = await globalThis.__humalisMoteurGguf({ chemin, octets, invite, consigne, schema, surTexte });
     if (schema) {
       const objet = typeof res === 'string' ? extraireObjetJson(res) : res;
@@ -466,19 +534,22 @@ async function executerGguf(chemin, invite, consigne, schema, nomSchema, surText
     }
     return;
   }
+${avecGguf ? `  const blobModele = await telechargerModeleVerifie(reglage, { retournerBlob: true });
   const cle = \`\${chemin}:\${reglage.sha256}\`;
   let moteur = cacheWllama.get(cle);
   if (!moteur) {
-    const pkg = '@wllama/wllama';
-    const { Wllama } = await import(/* @vite-ignore */ pkg);
-    moteur = new Wllama({ default: '/humalis/wllama.wasm' });
-    await moteur.loadModel([new Blob([octets])]);
+    const { Wllama } = await import('@wllama/wllama');
+    moteur = new Wllama({ default: '/humalis/wllama.wasm' }, { suppressNativeLog: true });
+    moteur.setCompat(null);
+    await moteur.loadModel([blobModele], { n_ctx: 2048 });
     cacheWllama.set(cle, moteur);
   }
   const messages = [...(consigne ? [{ role: 'system', content: consigne }] : []), { role: 'user', content: invite }];
   if (schema) {
     const r = await moteur.createChatCompletion({
       messages,
+      temperature: 0.1,
+      max_tokens: 256,
       response_format: { type: 'json_schema', json_schema: { name: nomSchema ?? 'fiche', strict: true, schema } },
     });
     const brut = r?.choices?.[0]?.message?.content ?? r?.choices?.[0]?.text ?? '';
@@ -488,19 +559,23 @@ async function executerGguf(chemin, invite, consigne, schema, nomSchema, surText
     surTexte(objet);
     return;
   }
-  let texte = '';
-  const r = await moteur.createChatCompletion({
+  const flux = await moteur.createChatCompletion({
     messages,
     stream: true,
-    onNewToken: (_id, _piece, courant) => {
-      texte = String(courant ?? '');
-      if (texte.length <= CARACTERES_MAX) surTexte(texte);
-    },
+    temperature: 0.4,
+    max_tokens: 256,
   });
-  if (!texte) {
-    const final = String(r?.choices?.[0]?.message?.content ?? r?.choices?.[0]?.text ?? '');
-    if (final) surTexte(final.slice(0, CARACTERES_MAX));
-  }
+  let texte = '';
+  for await (const bloc of flux) {
+    const morceau = bloc?.choices?.[0]?.delta?.content ?? '';
+    if (!morceau) continue;
+    texte += morceau;
+    if (texte.length > CARACTERES_MAX) {
+      surTexte(texte.slice(0, CARACTERES_MAX) + ' [réponse coupée]');
+      return;
+    }
+    surTexte(texte);
+  }` : `  throw new Error("Aucun modèle GGUF n'est déclaré dans ce programme.");`}
 }
 
 async function executerOnnx(chemin, invite, surTexte) {
@@ -510,8 +585,7 @@ async function executerOnnx(chemin, invite, surTexte) {
     await globalThis.__humalisMoteurOnnx({ chemin, octets, invite, surTexte });
     return;
   }
-  const pkg = 'onnxruntime-web';
-  const ort = await import(/* @vite-ignore */ pkg);
+${avecOnnx ? `  const ort = await import('onnxruntime-web');
   const session = await ort.InferenceSession.create(octets, { executionProviders: ['webgpu', 'wasm'] });
   try {
     const entreeNom = session.inputNames?.[0];
@@ -523,7 +597,7 @@ async function executerOnnx(chemin, invite, surTexte) {
     surTexte(texte.slice(0, CARACTERES_MAX));
   } finally {
     if (typeof session.release === 'function') await session.release();
-  }
+  }` : `  throw new Error("Aucun modèle ONNX n'est déclaré dans ce programme.");`}
 }
 
 export async function demanderIaAppareil(nom, question, surTexte, dansUnEssai = false, options = {}) {

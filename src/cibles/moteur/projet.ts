@@ -590,7 +590,7 @@ document.title = ${traduit('Page introuvable')};
     ...(Object.keys(dependances).length ? { dependencies: dependances } : {}),
     devDependencies: { vite: VERSIONS.vite, ...paquets.dependancesDev },
   }, null, 2) + '\n');
-  fichiers.set('vite.config.js', viteConfig(entrees, routes.filter((r) => r.chemin !== '/'), application.serveurs.length > 0, application.serveurs.some((x) => x.projet), application.salons !== undefined));
+  fichiers.set('vite.config.js', viteConfig(entrees, routes.filter((r) => r.chemin !== '/'), application.serveurs.length > 0, application.serveurs.some((x) => x.projet), application.salons !== undefined, moteursIa.gguf));
   // Les lignes Humalis : les cartes de sources pour Vite, la table du site construit, et le script qui rend les piles d'erreurs.
   fichiers.set('humalis-vite.js', lignesViteJs());
   fichiers.set('public/humalis/lignes.js', LIGNES_NAVIGATEUR_JS);
@@ -675,11 +675,47 @@ ${balises.map((b) => `    ${b}\n`).join('')}${feuilles.map((f) => `    <link rel
 `;
 }
 
-function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, enServices = false, salons = false): string {
+function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, enServices = false, salons = false, avecWllama = false): string {
   const reecritures = adresses.map((r) => `  [/^${r.chemin.replace(/\//g, '\\/').replace(/:[A-Za-z0-9_]+/g, '[^/]+')}\\/?$/, ${chaine(`${r.fichier}index.html`)}],`);
+  const pluginWllama = avecWllama ? `
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+/** Sert /humalis/wllama.wasm en développement et l'embarque dans dist/humalis/wllama.wasm à la construction. */
+function humalisWllamaWasm() {
+  const req = createRequire(resolve(import.meta.dirname, 'package.json'));
+  const cheminWasm = () => {
+    try { return req.resolve('@wllama/wllama/esm/wasm/wllama.wasm'); }
+    catch { return null; }
+  };
+  const servir = (requete, reponse, suite) => {
+    if (requete.url?.split('?')[0] === '/humalis/wllama.wasm') {
+      const f = cheminWasm();
+      if (f) {
+        reponse.setHeader('Content-Type', 'application/wasm');
+        reponse.end(readFileSync(f));
+        return;
+      }
+    }
+    suite();
+  };
+  return {
+    name: 'humalis-wllama-wasm',
+    resolveId(id) {
+      if (id === '@wllama/wllama' && !cheminWasm()) return { id, external: true };
+    },
+    configureServer: (s) => void s.middlewares.use(servir),
+    configurePreviewServer: (s) => void s.middlewares.use(servir),
+    generateBundle() {
+      const f = cheminWasm();
+      if (f) this.emitFile({ type: 'asset', fileName: 'humalis/wllama.wasm', source: readFileSync(f) });
+    },
+  };
+}
+` : '';
   return `import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
-import { humalisLignes } from './humalis-vite.js';
+import { humalisLignes } from './humalis-vite.js';${pluginWllama}
 
 const entrees = {
 ${entrees.map(([cle, f]) => `  ${chaine(cle)}: resolve(import.meta.dirname, ${chaine(f)}),`).join('\n')}
@@ -704,7 +740,7 @@ const reecrire = (requete, _reponse, suite) => {
 ${serveur ? `\n// L'adresse du serveur Humalis : HUMALIS_SERVEUR, sinon ${enServices ? 'le relais « entree » des services (port 8080)' : 'le port 3000'}.\nconst cible = process.env.HUMALIS_SERVEUR ?? '${enServices ? 'http://localhost:8080' : 'http://localhost:3000'}';\nconst proxy = { '/api': cible, '/auth': cible${salons ? ", '/humalis/salons': { target: cible, ws: true }" : ''} };\n` : ''}
 export default defineConfig({
   appType: 'mpa',
-  plugins: [humalisLignes(), { name: 'humalis-adresses', configureServer: (s) => void s.middlewares.use(reecrire), configurePreviewServer: (s) => void s.middlewares.use(reecrire) }],
+  plugins: [humalisLignes(),${avecWllama ? ' humalisWllamaWasm(),' : ''} { name: 'humalis-adresses', configureServer: (s) => void s.middlewares.use(reecrire), configurePreviewServer: (s) => void s.middlewares.use(reecrire) }],
   build: { rollupOptions: { input: entrees } },${serveur ? '\n  server: { proxy },\n  preview: { proxy },' : ''}
 });
 `;

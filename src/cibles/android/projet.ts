@@ -64,7 +64,8 @@ import { ecrireFormes, lisezmoiFormes, VERSIONS_FORMES } from './formes.js';
 import { captureErreursKotlin } from './capture-erreurs.js';
 import { captureClient } from '../capture-erreurs.js';
 import { ecrireDonneesComptes, nomLocale, reglagesLocaleKotlin } from './donnees-comptes.js';
-import { iaAppareilKotlin, utiliseIaAppareilAndroid } from './ia-appareil.js';
+import { fichiersLlamaAndroid, iaAppareilKotlin, utiliseIaAppareilAndroid } from './ia-appareil.js';
+import { emploieIaSysteme, emploieModeleGguf, emploieModeleOnnx } from '../commun/ia-natif.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
 
 export const MARQUE_ANDROID = '.humalis-projet';
@@ -1220,6 +1221,20 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       fichiers.set('app/src/main/cpp/CMakeLists.txt', `${cmake}\nadd_subdirectory(son)\n`);
     }
   }
+  // L'IA sur l'appareil avec modèle .gguf (llama.cpp b10400 précompilé par JNI).
+  const avecIaGguf = emploieModeleGguf(application);
+  const avecIaOnnx = emploieModeleOnnx(application);
+  const avecIaSysteme = emploieIaSysteme(application);
+  if (avecIaGguf) {
+    const autreNatif = physique || avecKtx2 || avecSon3d;
+    for (const [chemin, contenu] of fichiersLlamaAndroid(paquet, autreNatif ? 'app/src/main/cpp/llama' : 'app/src/main/cpp')) {
+      fichiers.set(chemin, contenu);
+    }
+    if (autreNatif) {
+      const cmake = fichiers.get('app/src/main/cpp/CMakeLists.txt') ?? '';
+      fichiers.set('app/src/main/cpp/CMakeLists.txt', `${cmake}\nadd_subdirectory(llama)\n`);
+    }
+  }
   // La carte graphique : OpenGL ES 3.1, sinon le processeur (gpu.ts).
   if (/\bCarteGraphiqueHumalis\./.test(codePages)) ecrireCode('CarteGraphique.kt', kotlin(paquet, CARTE_KT));
   ecrireCode('Mouvement.kt', kotlin(paquet, MOUVEMENT_KT));
@@ -1342,7 +1357,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   fichiers.set('build.gradle.kts', CONSTRUCTION_RACINE);
   fichiers.set('gradle.properties', PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
-  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: Boolean(application.iasAppareil?.some((ia) => ia.moteur === 'systeme')), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons ? [DEPENDANCE_SALONS] : [])])] }));
+  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons ? [DEPENDANCE_SALONS] : [])])] }));
   fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, notifications: avecNotifications, micro: captures.son || captures.video || avecReunion, camera: captures.video || avecReunion, audio: avecReunion, ecranCapture: captures.son || captures.video || captures.recadrage }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;

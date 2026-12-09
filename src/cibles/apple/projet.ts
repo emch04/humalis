@@ -61,7 +61,8 @@ import { captureClient } from '../capture-erreurs.js';
 import { captureErreursSwift } from './capture-erreurs.js';
 import { avecClesAcces, avecCompteSecurise, avecDonneesLocales, COMPTE_SECURISE_SWIFT, domaineDesCles, DONNEES_LOCALES_SWIFT, identifierFichesLocales, lisezmoiDonneesComptes, localesDuProgramme } from './donnees-comptes.js';
 import { CONFIDENTIALITE, assets, associationSite, infoSupplementaire, type PaquetSwift, droits, projetXcode, schemaXcode } from './xcode.js';
-import { iaAppareilSwift, utiliseIaAppareilApple } from './ia-appareil.js';
+import { iaAppareilSwift, PAQUET_LLAMA_APPLE, PAQUET_ONNX_APPLE, paquetLlamaApple, paquetOnnxApple, utiliseIaAppareilApple } from './ia-appareil.js';
+import { emploieModeleGguf, emploieModeleOnnx } from '../commun/ia-natif.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
 
 export const MARQUE_APPLE = '.humalis-projet';
@@ -103,6 +104,10 @@ export interface OptionsApple {
   cadres?: boolean;
   /** Réglages des modèles IA sur l'appareil (humalis.modeles.json). */
   modelesIa?: TableModelesIa;
+  /** Vrai si le XCFramework llama.cpp b10400 est copié localement dans LlamaHumalis/llama.xcframework par la CLI. */
+  llamaApple?: boolean;
+  /** Vrai si le XCFramework ONNX Runtime 1.32.0 est copié localement dans OnnxHumalis/onnxruntime.xcframework par la CLI. */
+  onnxApple?: boolean;
 }
 
 /** Les données des pages : celles des serveurs et des sources. */
@@ -1391,10 +1396,18 @@ export function genererProjetApple(application: Application, options: OptionsApp
       fichiers.set(appPath, contenuApp.replace('        .modifier(QuestionHumalis())', '        .overlay(alignment: .bottom) { PileAccordsAgentHumalis() }\n        .modifier(QuestionHumalis())'));
     }
   }
+  const avecGgufApple = emploieModeleGguf(application);
+  const avecOnnxApple = emploieModeleOnnx(application);
+  const localIa = /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(options.serveur ?? '')
+    || Object.values(options.modelesIa ?? {}).some((m) => /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(m.adresse));
   if (avecIaAppareil) {
-    const localIa = /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(options.serveur ?? '')
-      || Object.values(options.modelesIa ?? {}).some((m) => /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(m.adresse));
     ecrire('Humalis/IaAppareil.swift', iaAppareilSwift(application, options.modelesIa, localIa));
+    if (avecGgufApple) {
+      for (const [chemin, contenu] of paquetLlamaApple(Boolean(options.llamaApple))) fichiers.set(chemin, contenu);
+    }
+    if (avecOnnxApple) {
+      for (const [chemin, contenu] of paquetOnnxApple(Boolean(options.onnxApple))) fichiers.set(chemin, contenu);
+    }
   }
   // Une vue Swift écrite à la main peut aussi appeler la connexion Apple ou Google.
   const codeAvecNatifs = [pagesCode, ...[...(options.natifs ?? [])].map(([, natif]) => natif.contenu)].join('\n');
@@ -1573,7 +1586,7 @@ import TexturesHumalis
   const nomAffiche = application.site?.nom ?? options.nom;
   // Le système refuse http:// : seul le réseau local reste permis, pour essayer.
   const adresses = [...(reseau || application.sources.length > 0 ? [options.serveur ?? application.sources.find((x) => x.session)?.adresse ?? 'http://localhost:3000'] : []), ...application.sources.map((x) => x.adresse)];
-  const serveurLocal = adresses.some((a) => /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(a));
+  const serveurLocal = adresses.some((a) => /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(a)) || (avecIaAppareil && localIa);
   for (const adresse of new Set(adresses)) {
     if (/^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(adresse)) avertir(1, `l'application Apple ne peut pas appeler « ${adresse} » : le système bloque http://. Utilisez https://.`);
   }
@@ -1597,7 +1610,7 @@ import TexturesHumalis
       ...(options.equipe ? { equipe: options.equipe } : {}),
       icone: octetsLogo !== undefined,
       serveurLocal,
-      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : [])],
+      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : []), ...(avecGgufApple ? [{ adresse: '', version: '', produit: PAQUET_LLAMA_APPLE, local: PAQUET_LLAMA_APPLE }] : []), ...(avecOnnxApple ? [{ adresse: '', version: '', produit: PAQUET_ONNX_APPLE, local: PAQUET_ONNX_APPLE }] : [])],
       droitsMac: (notifications || jetonActivite) && options.equipe !== undefined,
       essaisUi: options.essaisUi !== undefined,
       fichiers: avecFichiers,

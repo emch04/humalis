@@ -5729,7 +5729,7 @@ test "résume en local" de page "notes" :
 
 - **`ia "locale" sur l'appareil`** emploie le **modèle du système** quand il existe : Apple Foundation Models (iOS/iPadOS/macOS 26+ compatibles Apple Intelligence), Android ML Kit GenAI (Gemini Nano sur appareils compatibles), et l'API Prompt de Chrome (`LanguageModel`, ordinateur ; Origin Trial ou drapeau pour les pages web). Une application qui n'utilise que des IA sur l'appareil tourne **sans serveur**.
 - **`sinon sur le serveur`** : quand l'appareil ne peut pas (modèle absent, appareil incompatible, contexte dépassé, mémoire), la question part automatiquement à l'IA de même nom sur le serveur (`/auth/ia`), avec les mêmes droits et la même session.
-- **`avec le modele "modeles/petit.gguf"`** (ou `.onnx`) : un modèle choisi par le développeur (GGUF par llama.cpp / wllama MIT, ou ONNX par ONNX Runtime MIT), **téléchargé au premier lancement avec son empreinte SHA-256 vérifiée** et rangé dans le dossier de l'application. Son adresse `https://` et son empreinte se règlent dans un fichier `humalis.modeles.json` à côté du programme (jamais dans le code) :
+- **`avec le modele "modeles/petit.gguf"`** (ou `.onnx`) : un modèle choisi par le développeur (GGUF par llama.cpp / wllama MIT, ou ONNX par ONNX Runtime MIT), **téléchargé au premier lancement avec son empreinte SHA-256 vérifiée** et rangé dans le dossier de l'application. Les paquets précompilés épinglés (XCFramework Apple, bibliothèques Android arm64 / AAR Maven, wllama / ONNX Runtime Web) ne sont ajoutés au projet produit que lorsqu'un modèle `.gguf` ou `.onnx` est déclaré. Son adresse `https://` et son empreinte se règlent dans un fichier `humalis.modeles.json` à côté du programme (jamais dans le code) :
 
 ```json
 {
