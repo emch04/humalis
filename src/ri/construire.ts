@@ -181,6 +181,18 @@ export function construireRepresentation(
       const avecOutils = outilsIaDuServeur(ri, serveur, programme, analyse);
       return passerelles.length ? { ...avecOutils, passerelles } : avecOutils;
     }), programme.sources, programme.fonctions, { programme, analyser: analyserSens, construire: construireRepresentation }),
+    ...(programme.iasAppareil?.length ? { iasAppareil: programme.iasAppareil.map(({ type: _t, ...ia }) => ia) } : {}),
+    ...(programme.iasAppareil?.length
+      ? (() => {
+          const schemas: Record<string, import('../analyse/ia-outils.js').SchemaIa> = {};
+          const donneesServeur = programme.serveurs.find((s) => s.ia || s.iasNommees?.length)?.donnees ?? [];
+          for (const nom of analyse.outilsIa?.formes ?? []) {
+            const forme = formeIa(nom, donneesServeur, programme.typesDeclares ?? []);
+            if (forme && !('erreur' in forme)) schemas[nom] = forme.schema;
+          }
+          return Object.keys(schemas).length ? { schemasIaAppareil: schemas } : {};
+        })()
+      : {}),
     sources: programme.sources.map(sourceRI),
     ...(programme.theme ? { theme: themeRI(programme.theme) } : {}),
     ...(analyse.langues.langues.length > 1 ? { langues: analyse.langues.langues.map((l) => ({ code: l.code, nom: l.nomPropre })) } : {}),
@@ -1258,9 +1270,11 @@ class Construction {
         case 'Paiement':
           actions.push({ type: 'paiement', adresse: this.analyse.adressesRequetes.get(instruction) ?? '', objet: this.valeur(instruction.objet) });
           break;
-        case 'DemandeIa':
-          actions.push({ type: 'demandeIa', question: this.valeur(instruction.question), variable: instruction.variable, ...(instruction.ia !== undefined ? { ia: instruction.ia } : {}), ...(instruction.comme !== undefined ? { comme: instruction.comme } : {}), ...(instruction.image ? { image: this.valeur(instruction.image) } : {}) });
+        case 'DemandeIa': {
+          const estAppareil = instruction.ia !== undefined && Boolean(this.analyse.iasAppareil?.has(instruction.ia));
+          actions.push({ type: 'demandeIa', question: this.valeur(instruction.question), variable: instruction.variable, ...(instruction.ia !== undefined ? { ia: instruction.ia } : {}), ...(instruction.comme !== undefined ? { comme: instruction.comme } : {}), ...(instruction.image ? { image: this.valeur(instruction.image) } : {}), ...(estAppareil ? { appareil: true as const } : {}), ligne: instruction.ligne });
           break;
+        }
         case 'ParlerAgent':
           actions.push({ type: 'parlerAgent', agent: instruction.agent, route: this.analyse.adressesRequetes.get(instruction) ?? '', message: this.valeur(instruction.message), variable: instruction.variable, ligne: instruction.ligne });
           break;

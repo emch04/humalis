@@ -57,6 +57,8 @@ export interface Programme {
   composants: DefinitionComposant[];
   /** Les « serveur "…" : » : données, routes et règles d'accès. */
   serveurs: Serveur[];
+  /** Les « ia "locale" sur l'appareil … » déclarées en haut du fichier (IA5, P2 et P3). */
+  iasAppareil?: DeclarationIaAppareil[];
   /** Les « source "…" : » : des API existantes (adresse, jeton, forme des réponses). */
   sources: Source[];
   /** Les « utiliser fichier "./panier.humalis" » : les autres fichiers du projet. */
@@ -868,6 +870,15 @@ export interface ParlerAgent {
 }
 
 /** « demander a ia "…" dans reponse » : la réponse arrive au fil de l'eau dans la variable. */
+export interface DeclarationIaAppareil {
+  type: 'IaAppareil';
+  nom: string;
+  moteur: 'systeme' | 'gguf' | 'onnx';
+  modele?: string;
+  repliServeur: boolean;
+  ligne: number;
+}
+
 export interface DemandeIa {
   type: 'DemandeIa';
   /** « demander a ia "rapide" "…" dans reponse » : une IA nommée du serveur ; absent, l'IA sans nom. */

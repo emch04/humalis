@@ -1390,6 +1390,43 @@ serveur "boutique" :
         agent externe tout le monde peut lire produit
 ```
 
+### Une IA sur l'appareil, avec modèle ou repli serveur | An on-device AI, with a model or server fallback
+```humalis complet
+ia "locale" sur l'appareil
+ia "assistant" sur l'appareil sinon sur le serveur
+ia "maison" sur l'appareil avec le modele "modeles/petit.gguf"
+
+serveur "carnet" :
+    ia "assistant"
+    connecte peut demander a ia
+    donnee note :
+        contenu : texte
+    route "notes" :
+        connecte peut lire note
+        connecte peut modifier note
+
+page "notes" :
+    titre "Notes"
+    variable notes = "Pain et lait"
+    variable resume = ""
+    texte resume
+    bouton "Résumer"
+    quand l'utilisateur clique sur "Résumer" :
+        demander a ia "locale" "Résume mes notes : {notes}" dans resume
+```
+
+### Une IA sur l'appareil déclarée dans un serveur | An on-device AI declared inside a server
+```faux complet
+serveur "carnet" :
+    ia "locale" sur l'appareil
+    connecte peut demander a ia
+    donnee note :
+        contenu : texte
+    route "notes" :
+        connecte peut lire note
+        connecte peut modifier note
+```
+
 ## Le site, les langues et le reste | The site, languages and the rest | site
 
 ### Présenter le site | Describe the site

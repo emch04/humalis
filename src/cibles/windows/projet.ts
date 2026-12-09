@@ -125,6 +125,9 @@ function verifier(application: Application, options: OptionsWindows): { diagnost
   for (const s of application.sources) {
     if (s.passerelle) refuser(application.ecrans[0]?.ligne ?? 1, `La source « ${s.nom} » passe par la passerelle du serveur (jeton secret) : ce n'est pas encore possible sur Windows.`);
   }
+  for (const ia of application.iasAppareil ?? []) {
+    refuser(ia.ligne, `« ia "${ia.nom}" sur l'appareil » n'est pas encore disponible sur la cible Windows. Compilez pour le web, le bureau, Apple ou Android.`);
+  }
   for (const s of stylesConditionnels(application)) refuser(s.ligne, `${refusStyleConditionnel(s.classes, 'Windows')}.`);
   return { diagnostics: d, natifs };
 }

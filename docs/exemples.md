@@ -1998,6 +1998,34 @@ serveur "boutique" :
         agent externe connecte peut faire "rembourser" sur commande avec accord
 ```
 
+## Modèles sur l'appareil (et repli sur le serveur)
+
+Déclarées en haut du fichier, `ia "locale" sur l'appareil`, `sinon sur le serveur` et `avec le modele "modeles/petit.gguf"` font tourner un modèle du système (Apple Foundation Models, Android ML Kit GenAI, Chrome Prompt API) ou un modèle GGUF/ONNX téléchargé au premier lancement avec empreinte SHA-256 vérifiée (`humalis.modeles.json`). Web, bureau, Apple et Android.
+
+```humalis
+ia "locale" sur l'appareil
+ia "assistant" sur l'appareil sinon sur le serveur
+ia "maison" sur l'appareil avec le modele "modeles/petit.gguf"
+
+serveur "carnet" :
+    ia "assistant"
+    connecte peut demander a ia
+    donnee note :
+        contenu : texte
+    route "notes" :
+        connecte peut lire note
+        connecte peut modifier note
+
+page "notes" :
+    titre "Notes"
+    variable notes = "Acheter du pain et du lait"
+    variable resume = ""
+    texte resume
+    bouton "Résumer"
+    quand l'utilisateur clique sur "Résumer" :
+        demander a ia "locale" "Résume mes notes : {notes}" dans resume
+```
+
 ## Unicité d'un champ et index composé
 
 ```humalis

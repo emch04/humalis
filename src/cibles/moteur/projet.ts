@@ -60,6 +60,8 @@ import { DEPLACEMENT_JS, CHOIX_FICHIER_JS } from './interactions.js';
 
 import { PAQUET_DUCKDB_WASM, VERSION_DUCKDB_WASM, tableauxJs } from './tableaux.js';
 import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
+import { iaAppareilJs, moteursIaAppareil, utiliseIaAppareil } from './ia-appareil.js';
+import { VERSIONS_IA_APPAREIL, type TableModelesIa } from '../commun/ia-appareil.js';
 
 export const MARQUE_MOTEUR = '.humalis-projet';
 
@@ -87,6 +89,8 @@ export interface OptionsMoteur {
   donnees?: Map<string, unknown>;
   /** Option « --mesurer » : active le bandeau et les compteurs partout sans toucher au fichier. */
   mesurer?: boolean;
+  /** Réglages des modèles IA sur l'appareil (lus depuis humalis.modeles.json : adresse https et empreinte sha256). */
+  modelesIa?: TableModelesIa;
 }
 
 const ecranVide = (nom: string): Ecran => ({ nom, etat: [], calculs: [], vue: [], gestionnaires: [], ligne: 0 });
@@ -375,8 +379,17 @@ document.title = ${traduit('Page introuvable')};
   fichiers.set(MARQUE_MOTEUR, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('.gitignore', 'node_modules\ndist\n');
 
+  // IA sur l'appareil (IA5, P2 et P3) : module autonome, plus gabarit modeles.json si des modèles externes sont déclarés.
+  const avecIaAppareil = utiliseIaAppareil(application);
+  const moteursIa = moteursIaAppareil(application);
+  if (avecIaAppareil) {
+    fichiers.set('src/humalis/ia-appareil.js', iaAppareilJs(application, options.modelesIa));
+    if (moteursIa.gguf || moteursIa.onnx) {
+      fichiers.set('public/humalis/modeles.json', JSON.stringify(options.modelesIa ?? {}, null, 2) + '\n');
+    }
+  }
   // Une page réservée demande la session, même si elle ne la lit pas elle-même.
-  session ||= application.ecrans.some((e) => e.reservee);
+  session ||= application.ecrans.some((e) => e.reservee) || moteursIa.repliServeur;
   // Une donnée synchronisée suit le compte connecté ; un serveur à double authentification change la connexion.
   session ||= avecLocalesSynchro(application);
   if (session && avecSecuriteWeb(application)) fichiers.set('src/humalis/compte-securise.js', COMPTE_SECURISE_JS);
@@ -565,6 +578,8 @@ document.title = ${traduit('Page introuvable')};
     ...(sessionDuServeur ? { '@astratra/client': VERSIONS.client } : {}),
     ...(physique ? { 'jolt-physics': VERSION_JOLT_JS } : {}),
     ...(avecDuckdbWasm ? PAQUET_DUCKDB_WASM : {}),
+    ...(moteursIa.gguf ? { '@wllama/wllama': VERSIONS_IA_APPAREIL.wllama } : {}),
+    ...(moteursIa.onnx ? { 'onnxruntime-web': VERSIONS_IA_APPAREIL.onnxRuntimeWeb } : {}),
   };
   fichiers.set('package.json', JSON.stringify({
     name: simplifier(options.nom) || 'site',

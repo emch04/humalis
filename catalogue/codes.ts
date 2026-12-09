@@ -1976,6 +1976,23 @@ export const CODES: Record<string, string> = {
   "mcp-donnee-inconnue": "HUM-3014",
   "mcp-donnee-sans-route": "HUM-3015",
   "mcp-action-inconnue": "HUM-3016",
+  "ia-appareil-sans-nom": "HUM-3100",
+  "ia-appareil-forme": "HUM-3101",
+  "ia-appareil-nom-invalide": "HUM-3102",
+  "ia-appareil-deja-declaree": "HUM-3103",
+  "ia-appareil-modele-forme": "HUM-3104",
+  "ia-appareil-modele-format": "HUM-3105",
+  "ia-appareil-sinon-forme": "HUM-3106",
+  "ia-appareil-dans-serveur": "HUM-3107",
+  "ia-appareil-sinon-sans-serveur": "HUM-3108",
+  "ia-appareil-sinon-ia-absente": "HUM-3109",
+  "ia-appareil-sinon-sans-droit": "HUM-3110",
+  "ia-appareil-meme-nom-serveur": "HUM-3111",
+  "ia-appareil-image-non-supportee": "HUM-3112",
+  "ia-appareil-comme-onnx": "HUM-3113",
+  "ia-appareil-comme-inconnu": "HUM-3114",
+  "ia-appareil-modele-repete": "HUM-3115",
+  "ia-appareil-inconnue": "HUM-3116",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

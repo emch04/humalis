@@ -415,6 +415,15 @@ export class EcrivainActions {
         // Les outils IA (IA1) : la forme d'une fiche, une image ; les valeurs insérées partent à part ({ d }).
         // Une question avec une valeur insérée part aussi en morceaux : la valeur est lue comme une donnée (encadrer partout).
         const avecValeurs = a.question.type === 'texte' && !a.question.versions && a.question.parties.some((p) => 'variable' in p);
+        if (a.appareil) {
+          const q = a.question;
+          const question = avecValeurs && q.type === 'texte'
+            ? `listOf(${q.parties.map((p) => ('variable' in p ? `fiche("d" to ${this.v.t({ type: 'texte', parties: [p] })})` : `fiche("t" to ${chaineKotlin(p.texte)})`)).join(', ')})`
+            : this.v.t(q);
+          const commeArg = a.comme !== undefined ? `, ${chaineKotlin(a.comme)}` : '';
+          e.ligne(`IaAppareil.${c.essai ? 'demanderOuEchouer' : 'demander'}(${chaineKotlin(a.ia ?? '')}, ${question}${commeArg}) { ${reponse} = ${a.comme !== undefined ? 'it' : 'texte(it)'} }`);
+          return;
+        }
         if (a.comme !== undefined || a.image || avecValeurs) {
           const q = a.question;
           const question = q.type === 'texte' && !q.versions && q.parties.some((p) => 'variable' in p)

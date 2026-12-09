@@ -37,6 +37,13 @@ export function verifierPourLeProgramme(application: Application): Diagnostic[] 
     return [{ gravite: 'erreur', ligne: 1, message: 'ce fichier n\'a pas de bloc « programme : » : la cible « programme » produit un programme en ligne de commande depuis ce bloc (programme : puis ses actions, décalées).' }];
   }
   const diagnostics: Diagnostic[] = [];
+  for (const ia of application.iasAppareil ?? []) {
+    diagnostics.push({
+      gravite: 'erreur',
+      ligne: ia.ligne,
+      message: `« ia "${ia.nom}" sur l'appareil » n'est pas encore disponible dans un programme en ligne de commande.`,
+    });
+  }
   // « utiliser bibliotheque » : des fonctions C, que seule la cible C sait appeler.
   for (const f of application.fonctions) {
     if (f.externe?.web !== undefined) diagnostics.push({ gravite: 'erreur', ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque web « ${f.externe.bibliotheque} » : une bibliothèque JavaScript se charge dans une page (--cible web, --cible web --statique ou --cible linux), pas dans un programme.` });

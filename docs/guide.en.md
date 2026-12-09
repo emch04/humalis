@@ -5665,6 +5665,68 @@ waits in the same approval queue as the server's agents. The person approves it 
 With `avec accord de gerant`, a manager approves it, and the action runs on behalf of the person who
 asked, with their own rights.
 
+#### On-device models
+
+An AI can run **on the user's device** (offline, with no API key): it is declared at the top of the file, like `fonction` or `type`, and queried by name with `demander a ia`.
+
+```humalis
+ia "locale" sur l'appareil
+ia "assistant" sur l'appareil sinon sur le serveur
+ia "maison" sur l'appareil avec le modele "modeles/petit.gguf"
+
+type fiche_note :
+    sujet : texte
+    urgent : booleen
+
+serveur "carnet" :
+    ia "assistant"
+    connecte peut demander a ia
+    donnee note :
+        contenu : texte
+    route "notes" :
+        connecte peut lire note
+        connecte peut modifier note
+
+page "notes" :
+    titre "Notes"
+    variable texte_note = "Rappeler le client demain matin"
+    variable resume = ""
+    variable fiche = rien
+    texte resume
+    bouton "Résumer"
+    bouton "Extraire"
+    bouton "Aide"
+    quand l'utilisateur clique sur "Résumer" :
+        demander a ia "locale" "Résume mes notes : {texte_note}" dans resume
+    quand l'utilisateur clique sur "Extraire" :
+        demander a ia "locale" "Extrais : {texte_note}" comme fiche_note dans fiche
+    quand l'utilisateur clique sur "Aide" :
+        demander a ia "assistant" "Aide-moi sur : {texte_note}" dans resume
+
+test "résume en local" de page "notes" :
+    avec une ia simulee qui repond "Rappel client prévu demain."
+    cliquer sur "Résumer"
+    verifier que texte "Rappel client prévu demain." est visible
+```
+
+- **`ia "locale" sur l'appareil`** uses the **system model** when available: Apple Foundation Models (iOS/iPadOS/macOS 26+ with Apple Intelligence), Android ML Kit GenAI (Gemini Nano on supported devices), and Chrome's Prompt API (`LanguageModel`, desktop; Origin Trial or flag for web pages). An app using only on-device AI works **without a server**.
+- **`sinon sur le serveur`**: when the device cannot run the model (unavailable, unsupported hardware, context limit, memory), the request automatically falls back to the server AI with the same name (`/auth/ia`), enforcing the exact same session and rights.
+- **`avec le modele "modeles/petit.gguf"`** (or `.onnx`): a developer-chosen model (GGUF via llama.cpp / wllama MIT, or ONNX via ONNX Runtime MIT), **downloaded on first launch with a verified SHA-256 hash** and stored in the app's private directory. Its `https://` URL and SHA-256 hash live in a `humalis.modeles.json` file next to the program (never hardcoded in the language):
+
+```json
+{
+  "modeles/petit.gguf": {
+    "adresse": "https://example.com/modeles/petit.gguf",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tailleMaxMo": 2048
+  }
+}
+```
+
+Any file whose hash does not match, whose download is cut short, that exceeds `tailleMaxMo`, or that is served over non-`https://` is **refused and deleted**.
+- **`comme <donnee>`** works on engines that support guided generation (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via JSON schema), with strict client-side schema verification; it is refused at compile time for `.onnx` models.
+- **Targets**: web, desktop (Electron), Apple (iPhone, iPad, Mac) and Android. Windows, the static site, native C, CLI programs and Godot refuse `sur l'appareil` with its line number and a clear message.
+
 #### Taking a payment
 
 ```humalis

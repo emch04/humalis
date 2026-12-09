@@ -2635,6 +2635,13 @@ export function verifierPourC(application: Application, source = 'programme.huma
   if (!application.programme) {
     return [{ gravite: 'erreur', ligne: 1, message: 'ce fichier n\'a pas de bloc « programme : » : la cible C produit un programme depuis ce bloc (programme : puis ses actions, décalées).' }];
   }
+  if (application.iasAppareil?.length) {
+    return application.iasAppareil.map((ia) => ({
+      gravite: 'erreur' as const,
+      ligne: ia.ligne,
+      message: `cible C : « ia "${ia.nom}" sur l'appareil » n'est pas encore disponible en C natif.`,
+    }));
+  }
   // « utiliser bibliotheque … depuis web » : du JavaScript, chargé par une page ; un programme C ne le lie pas.
   const web = application.fonctions.filter((f) => f.externe?.web !== undefined);
   if (web.length > 0) {

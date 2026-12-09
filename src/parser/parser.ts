@@ -105,7 +105,7 @@ import type {
   Boucle,
   Evenement,
   GenreEvenement,
-  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DroitAgent, DroitAgentExterne, AgentServeur, OutilAgent, DemandeIa, DemandeAgent, ParlerAgent, ClassementIa, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
+  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DroitAgent, DroitAgentExterne, AgentServeur, OutilAgent, DeclarationIaAppareil, DemandeIa, DemandeAgent, ParlerAgent, ClassementIa, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
 
 /**
  * Les fautes trouvées dans des instructions pendant la lecture d'un fichier. Après une faute, la lecture
@@ -192,6 +192,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
   const fichiersHumalis: { chemin: string; ligne: number }[] = [];
   const composants: DefinitionComposant[] = [];
   const serveurs: Serveur[] = [];
+  const iasAppareil: DeclarationIaAppareil[] = [];
   const sources: Source[] = [];
   const fonctions: DefinitionFonction[] = [];
   const typesDeclares: DeclarationType[] = [];
@@ -311,6 +312,13 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
 
     if (estLeMot(flux.actuel(), 'serveur') && flux.regarder(1).type === 'CHAINE') {
       serveurs.push(analyserServeur(flux));
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
+    // « ia "locale" sur l'appareil [avec le modele "…"] [sinon sur le serveur] » (IA5, P2 et P3).
+    if (estLeMot(flux.actuel(), 'ia')) {
+      iasAppareil.push(analyserIaAppareil(flux));
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -786,7 +794,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(paquetsCarte ? { paquetsCarte } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsExternes, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(paquetsCarte ? { paquetsCarte } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsExternes, composants, serveurs, ...(iasAppareil.length ? { iasAppareil } : {}), sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les méthodes des types deviennent des fonctions du haut du fichier (src/parser/methodes.ts), avant le dépliage des actions.
   if (!garderLesMethodes) deplierMethodes(programme);
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
@@ -1384,6 +1392,9 @@ function analyserServeur(flux: FluxTokens): Serveur {
       // « ia "rapide" » : une IA nommée, réglée par HUMALIS_IA_RAPIDE_… ; rien d'autre sur la ligne.
       flux.avancer();
       const nom = flux.avancer().valeur;
+      if (estLeMot(flux.actuel(), 'sur') && estLeMot(flux.regarder(1), 'appareil')) {
+        throw new ErreurSyntaxique(`« ia "${nom}" sur l'appareil » se déclare en haut du fichier, pas dans un bloc « serveur ».`, token.ligne);
+      }
       if (!flux.verifier('FIN_LIGNE') && !flux.estFini()) throw new ErreurSyntaxique(`« ia "${nom}" » s’écrit seul : le service se choisit dans le .env (HUMALIS_IA_${variableIa(nom) || 'RAPIDE'}_ADRESSE), pas dans le programme.`, token.ligne);
       iasNommees.push({ nom, ligne: token.ligne });
     } else if (estLeMot(token, 'ia')) {
@@ -4625,6 +4636,67 @@ function estBlocDeCode(flux: FluxTokens): boolean {
     if (flux.regarder(decalage).valeur === ':') return flux.regarder(decalage + 2).type === 'CODE_BRUT' || flux.regarder(decalage + 1).type === 'CODE_BRUT';
   }
   return false;
+}
+
+/**
+ * « ia "locale" sur l'appareil [avec le modele "modeles/petit.gguf"] [sinon sur le serveur] » (IA5, P2 et P3).
+ * Déclarée en haut du fichier ; les liaisons (« l' », « le ») sont déjà sautées par le lexer/flux.
+ */
+function analyserIaAppareil(flux: FluxTokens): DeclarationIaAppareil {
+  const debut = flux.avancer();
+  if (flux.actuel().type !== 'CHAINE') {
+    throw new ErreurSyntaxique('une IA sur l’appareil porte un nom entre guillemets : ia "locale" sur l\'appareil.', debut.ligne);
+  }
+  const nom = flux.avancer().valeur;
+  if (!estLeMot(flux.actuel(), 'sur') || !estLeMot(flux.regarder(1), 'appareil')) {
+    throw new ErreurSyntaxique(`en haut du fichier, on déclare une IA sur l’appareil : ia "${nom}" sur l'appareil (une IA sur le serveur va dans le bloc « serveur »).`, debut.ligne);
+  }
+  flux.avancer();
+  flux.avancer();
+  let repliServeur = false;
+  let modele: string | undefined;
+  let moteur: DeclarationIaAppareil['moteur'] = 'systeme';
+  for (;;) {
+    if (flux.verifier('FIN_LIGNE') || flux.estFini()) break;
+    if (estLeMot(flux.actuel(), 'sinon')) {
+      if (repliServeur) throw new ErreurSyntaxique('« sinon sur le serveur » est déjà écrit sur cette ligne.', debut.ligne);
+      flux.avancer();
+      if (!estLeMot(flux.actuel(), 'sur') || !estLeMot(flux.regarder(1), 'serveur')) {
+        throw new ErreurSyntaxique('après « sinon », on écrit : sinon sur le serveur.', debut.ligne);
+      }
+      flux.avancer();
+      flux.avancer();
+      repliServeur = true;
+      continue;
+    }
+    if (estLeMot(flux.actuel(), 'avec') && estLeMot(flux.regarder(1), 'modele')) {
+      if (modele !== undefined) throw new ErreurSyntaxique('« avec le modele » est écrit deux fois sur la même ligne.', debut.ligne);
+      flux.avancer();
+      flux.avancer();
+      if (flux.actuel().type !== 'CHAINE') {
+        throw new ErreurSyntaxique('« avec le modele » attend un chemin relatif entre guillemets : avec le modele "modeles/petit.gguf".', debut.ligne);
+      }
+      const chemin = flux.avancer().valeur.trim();
+      const segments = chemin.split(/[\\/]/);
+      if (
+        chemin === ''
+        || /^(?:https?|file):/i.test(chemin)
+        || /^[/\\~]/.test(chemin)
+        || /^[A-Za-z]:/.test(chemin)
+        || segments.some((s) => s === '..' || s.includes('\0'))
+      ) {
+        throw new ErreurSyntaxique(`« avec le modele "${chemin}" » : indiquez un chemin relatif sans remonter de dossier (par exemple "modeles/petit.gguf") ; l'adresse et l'empreinte du fichier se règlent dans humalis.modeles.json.`, debut.ligne);
+      }
+      const min = chemin.toLowerCase();
+      if (min.endsWith('.gguf')) moteur = 'gguf';
+      else if (min.endsWith('.onnx')) moteur = 'onnx';
+      else throw new ErreurSyntaxique(`« avec le modele "${chemin}" » : format non pris en charge. Utilisez un modèle .gguf (llama.cpp) ou .onnx (ONNX Runtime).`, debut.ligne);
+      modele = chemin;
+      continue;
+    }
+    throw new ErreurSyntaxique('suite inattendue après « sur l\'appareil » : on écrit « sinon sur le serveur » ou « avec le modele "modeles/petit.gguf" ».', debut.ligne);
+  }
+  return { type: 'IaAppareil', nom, moteur, ...(modele !== undefined ? { modele } : {}), repliServeur, ligne: debut.ligne };
 }
 
 /**

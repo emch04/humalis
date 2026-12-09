@@ -40,6 +40,15 @@ export interface SalonRI {
   ligne: number;
 }
 
+/** Une IA déclarée sur l'appareil (IA5, P2 et P3) : « ia "locale" sur l'appareil … ». */
+export interface IaAppareilRI {
+  nom: string;
+  moteur: 'systeme' | 'gguf' | 'onnx';
+  modele?: string;
+  repliServeur: boolean;
+  ligne: number;
+}
+
 export interface Application {
   /** Le multijoueur : le serveur qui sert les salons, et leurs noms (les pages s'y connectent). */
   salons?: { serveur: string; noms: string[] };
@@ -85,6 +94,10 @@ export interface Application {
   composants: ComposantHumalis[];
   /** Les serveurs : données, routes et droits. */
   serveurs: ServeurRI[];
+  /** Les IA déclarées sur l'appareil (IA5, P2 et P3). */
+  iasAppareil?: IaAppareilRI[];
+  /** Les schémas JSON des « comme <type|donnee> » utilisés avec une IA sur l'appareil. */
+  schemasIaAppareil?: Record<string, SchemaIa>;
   /** Les API existantes que les pages appellent (« source "…" : »). */
   sources: SourceRI[];
   /** Les fonctions écrites en haut du fichier (décision L2) : des calculs réutilisables. */
@@ -1323,8 +1336,8 @@ type ActionSeule =
   /** « payer total pour commande ». */
   | { type: 'paiement'; adresse: string; objet: Valeur }
   /** « demander a ia "…" dans reponse ». */
-  /** `comme` : la forme de la réponse (IA1, P4) ; `image` : une image jointe (IA1, P5). */
-  | { type: 'demandeIa'; question: Valeur; variable: string; ia?: string; comme?: string; image?: Valeur }
+  /** `comme` : la forme de la réponse (IA1, P4) ; `image` : une image jointe (IA1, P5) ; `appareil` : IA sur l'appareil (IA5). */
+  | { type: 'demandeIa'; question: Valeur; variable: string; ia?: string; comme?: string; image?: Valeur; appareil?: true; ligne?: number }
   /** « parler a agent "conseiller" champ "question" dans reponse » (IA4, P11). */
   | { type: 'parlerAgent'; agent: string; route: string; message: Valeur; variable: string; ligne: number }
   /** « classer … parmi […] dans humeur » (IA1, P6) : `parmi` est le numéro de la liste dans le serveur. */

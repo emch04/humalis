@@ -482,6 +482,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     ...(premier.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}),
     composants: [...premier.composants],
     serveurs: [...premier.serveurs],
+    ...(premier.iasAppareil?.length ? { iasAppareil: [...premier.iasAppareil] } : {}),
     sources: [...premier.sources],
     fonctions: [...premier.fonctions],
     typesDeclares: [...(premier.typesDeclares ?? [])],
@@ -507,6 +508,12 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
           ligne: serveur.ligne,
         });
       } else tout.serveurs.push(serveur);
+    }
+    for (const ia of p.iasAppareil ?? []) {
+      const deja = (tout.iasAppareil ?? []).find((x) => x.nom === ia.nom);
+      if (deja) {
+        diagnostics.push({ gravite: 'erreur', message: `l’IA sur l’appareil « ${ia.nom} » est déjà déclarée (ligne ${deja.ligne}).`, ligne: ia.ligne });
+      } else (tout.iasAppareil ??= []).push(ia);
     }
     for (const source of p.sources) {
       const deja = tout.sources.find((x) => x.nom === source.nom);

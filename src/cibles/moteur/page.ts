@@ -43,6 +43,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite, AIDE_ZONE_DE_CODE } from '../commun/liens-et-champs.js';
 import type { Action, ComposantHumalis, Ecran, Gestionnaire, NoeudVue, Valeur, ImageRI, ArgumentsPage, Etat } from '../../ri/types.js';
 import { utiliseTableaux } from '../commun/tableaux-js.js';
+import { NOMS_IA_APPAREIL } from './ia-appareil.js';
 import type { EntreeParDessus } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
 
@@ -651,14 +652,19 @@ export class GenerateurMoteur extends GenerateurPage {
         // Une question avec une valeur insérée ({message}) part en morceaux, même sans outil : la valeur est lue comme une
         // donnée par le serveur (encadrer partout, décision du 8 déc.).
         const avecValeurs = action.question.type === 'texte' && !action.question.versions && action.question.parties.some((p) => 'variable' in p);
+        const morceaux = avecValeurs && action.question.type === 'texte'
+          ? `[${action.question.parties.map((p) => ('variable' in p ? `{ d: ${lit({ type: 'texte', parties: [p] })} }` : `{ t: ${JSON.stringify(p.texte)} }`)).join(', ')}]`
+          : lit(action.question);
+        if (action.appareil) {
+          const opts = action.comme !== undefined ? `, { comme: ${JSON.stringify(action.comme)} }` : '';
+          e.ligne(`if (!(await demanderIaAppareil(${JSON.stringify(action.ia ?? '')}, ${morceaux}, (valeur) => { ${this.lu(action.variable)} = valeur; }, ${this.dansEssai}${opts}))) return;`);
+          return true;
+        }
         if (action.comme === undefined && !action.image && !avecValeurs) {
           e.ligne(`if (!(await utilisateur.demanderIa(${lit(action.question)}, (texte) => { ${this.lu(action.variable)} = texte; }, ${this.dansEssai}${action.ia !== undefined ? `, ${JSON.stringify(action.ia)}` : ''}))) return;`);
           return true;
         }
         // Les outils IA (IA1) : les valeurs insérées partent à part ({ d }), lues comme des données par le serveur.
-        const morceaux = avecValeurs && action.question.type === 'texte'
-          ? `[${action.question.parties.map((p) => ('variable' in p ? `{ d: ${lit({ type: 'texte', parties: [p] })} }` : `{ t: ${JSON.stringify(p.texte)} }`)).join(', ')}]`
-          : lit(action.question);
         e.bloc('{', () => {
           if (action.image) {
             e.ligne(`const imageIa = await utilisateur.imageEnvoyee(${x(action.image)}, ${this.dansEssai});`);
@@ -1741,6 +1747,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(['choixFichier']), `${dossier}/fichier.js`) +
     ligne(prendre(NOMS_TABLEAUX), `${dossier}/tableaux.js`) +
     ligne(prendre(NOMS_ADAPT), `${dossier}/adaptateurs.js`) +
+    ligne(prendre(NOMS_IA_APPAREIL), `${dossier}/ia-appareil.js`) +
     ligne(prendre(NOMS_SERVEUR), `${dossier}/serveur.js`) +
     ligne(partages.filter((n) => new RegExp(`(?<![.\\w$])${n}\\.v\\b`).test(code)), `${dossier}/partages.js`) +
     ligne(fonctions, `${dossier}/fonctions.js`) +

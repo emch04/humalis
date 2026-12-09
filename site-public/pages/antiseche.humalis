@@ -1270,6 +1270,42 @@ page "antiseche" a l'adresse "/antiseche" :
                                 tout le monde peut lire produit
                             route "outils" :
                                 agent externe tout le monde peut lire produit
+                bloc avec style "aide-entree" :
+                    texte "Une IA sur l'appareil, avec modèle ou repli serveur" en anglais "An on-device AI, with a model or server fallback" avec style "aide-besoin"
+                    code humalis :
+                        ia "locale" sur l'appareil
+                        ia "assistant" sur l'appareil sinon sur le serveur
+                        ia "maison" sur l'appareil avec le modele "modeles/petit.gguf"
+
+                        serveur "carnet" :
+                            ia "assistant"
+                            connecte peut demander a ia
+                            donnee note :
+                                contenu : texte
+                            route "notes" :
+                                connecte peut lire note
+                                connecte peut modifier note
+
+                        page "notes" :
+                            titre "Notes"
+                            variable notes = "Pain et lait"
+                            variable resume = ""
+                            texte resume
+                            bouton "Résumer"
+                            quand l'utilisateur clique sur "Résumer" :
+                                demander a ia "locale" "Résume mes notes : {notes}" dans resume
+                bloc avec style "aide-entree" :
+                    texte "Une IA sur l'appareil déclarée dans un serveur" en anglais "An on-device AI declared inside a server" avec style "aide-besoin"
+                    texte "À éviter" en anglais "Avoid" avec style "aide-eviter"
+                    code humalis :
+                        serveur "carnet" :
+                            ia "locale" sur l'appareil
+                            connecte peut demander a ia
+                            donnee note :
+                                contenu : texte
+                            route "notes" :
+                                connecte peut lire note
+                                connecte peut modifier note
         bloc avec ancre "site" et style "aide-section" :
             soustitre "Le site, les langues et le reste" en anglais "The site, languages and the rest"
             bloc avec style "aide-entrees" :

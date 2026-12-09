@@ -58,6 +58,7 @@ import { transcodeurBasisWebSiPresent } from './cibles/commun/textures-web.js';
 import { genererProjetDesktop, adresseDesMisesAJour, MARQUE_DESKTOP, SERVEUR_PAR_DEFAUT } from './cibles/desktop/projet.js';
 import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
+import { validerTableModelesIa, type TableModelesIa } from './cibles/commun/ia-appareil.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
 import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT, VERSION_GODOT as VERSION_GODOT_CLI } from './cibles/godot/projet.js';
@@ -1092,7 +1093,9 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   if (!medias) return 1;
   const tableaux = donneesPourLesPages(application, chemin);
   if (!tableaux) return 1;
-  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...tableaux, ...(mesurerCommande ? { mesurer: true } : {}) };
+  const modelesIa = lireModelesIa(application, chemin, /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(serveur ?? ''));
+  if (modelesIa === null) return 1;
+  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(mesurerCommande ? { mesurer: true } : {}) };
   // Les formes spéciales : la limite du Finder.
   afficherDiagnostics(verifierFormesBureau(application));
   const fichiers = genererProjetDesktop(application, options);
@@ -1121,6 +1124,26 @@ function reglageDeLecture(chemin: string, adresse: string | undefined): ReglageL
   const serveur = adresse ?? (typeof lu.lireServeur === 'string' ? lu.lireServeur : undefined);
   const sources = Array.isArray(lu.lireSources) ? lu.lireSources.filter((s): s is string => typeof s === 'string') : [];
   return serveur !== undefined || sources.length > 0 ? { ...(serveur !== undefined ? { adresse: serveur } : {}), sources } : undefined;
+}
+
+/** Lit `humalis.modeles.json` à côté du fichier Humalis (adresse https et empreinte sha256 des modèles sur l'appareil). */
+function lireModelesIa(application: Application, chemin: string, autoriserLocal = false): TableModelesIa | undefined | null {
+  if (!application.iasAppareil?.some((ia) => ia.modele !== undefined)) return undefined;
+  const fichier = join(dirname(chemin), 'humalis.modeles.json');
+  if (!existsSync(fichier)) return undefined;
+  let brut: unknown;
+  try {
+    brut = JSON.parse(readFileSync(fichier, 'utf8'));
+  } catch {
+    console.error(`Erreur : ${fichier} n'est pas du JSON lisible.`);
+    return null;
+  }
+  const { table, erreurs } = validerTableModelesIa(brut, autoriserLocal);
+  if (erreurs.length > 0) {
+    for (const e of erreurs) console.error(`Erreur : ${e}`);
+    return null;
+  }
+  return table;
 }
 
 /** « "moteur" » dans le humalis.projet.json à côté du fichier. */
@@ -1181,7 +1204,9 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
   const basisWeb = !controleMagasin && emploieDesTexturesKtx2(application, medias) ? transcodeurBasisWebSiPresent((m) => console.error(m)) : undefined;
   const tableaux = donneesPourLesPages(application, chemin);
   if (!tableaux) return 1;
-  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
+  const modelesIa = lireModelesIa(application, chemin, true);
+  if (modelesIa === null) return 1;
+  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
   // « humalis developper » : l'aide au survol et le panneau des erreurs, dans chaque page.
   if (portDiagnostics !== undefined) {
     for (const [nom, contenu] of fichiers) {
@@ -1227,7 +1252,9 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   if (miniaudio === null) return 1;
   const donneesTableaux = donneesDesPagesNatives(application, chemin);
   if (!donneesTableaux) return 1;
-  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const modelesIa = lireModelesIa(application, chemin, /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(serveur ?? ''));
+  if (modelesIa === null) return 1;
+  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Apple : rien n\'a été écrit.');
@@ -1531,7 +1558,9 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   if (miniaudio === null) return 1;
   const donneesTableaux = donneesDesPagesNatives(application, chemin);
   if (!donneesTableaux) return 1;
-  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const modelesIa = lireModelesIa(application, chemin, /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)([:/]|$)/i.test(serveur ?? ''));
+  if (modelesIa === null) return 1;
+  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Android : rien n\'a été écrit.');

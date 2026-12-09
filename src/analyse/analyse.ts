@@ -17,7 +17,8 @@ import { langueDuMot } from '../i18n/langues.js';
 import { texteSource } from '../parser/langues.js';
 import { lireExpressionDuTexte } from '../parser/parser.js';
 import { ErreurSyntaxique } from '../parser/erreurs.js';
-import type { FaireAction, Localisation, Paiement, ParlerAgent, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
+import type { DeclarationIaAppareil, FaireAction, Localisation, Paiement, ParlerAgent, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
+import { nomIaValide } from './noms-ia.js';
 import type { InfoMethode, AppelMethode, Affectation as AffectationAst } from '../parser/ast.js';
 import type { PlusProches, Serveur } from '../parser/ast.js';
 import { formeIa, outilsIaDuProgramme, refusDonneeProches, refusEtiquettes, refusNombreProches, routeQuiLit } from './ia-outils.js';
@@ -257,6 +258,8 @@ export interface ResultatAnalyse {
   recherchesSens: Map<Expression, string>;
   /** Les outils IA du programme (IA1) : les formes demandées et les listes d'étiquettes, dans l'ordre de lecture. */
   outilsIa?: { formes: string[]; etiquettes: string[][]; imagesPages: boolean };
+  /** Les IA déclarées sur l'appareil (IA5, P2 et P3), par nom. */
+  iasAppareil?: Map<string, DeclarationIaAppareil>;
   /** « pour chaque n dans pairs(10) » : les boucles sur une suite (parcourue à la demande). */
   bouclesDeSuite: Set<Instruction>;
   /** Les méthodes des types, dépliées en fonctions (src/parser/methodes.ts) : type, puis méthode. */
@@ -383,6 +386,8 @@ interface Liens {
   payees?: Map<string, string>;
   /** Les IA du serveur qui en a (« » pour l'IA sans nom), et le nom de ce serveur ; absent sans IA. */
   ia?: { noms: string[]; serveur: string; droit?: boolean; donnees?: Donnee[] };
+  /** Les IA déclarées sur l'appareil (IA5, P2 et P3), par nom. */
+  iasAppareil?: Map<string, DeclarationIaAppareil>;
   /** Les agents déclarés sur les serveurs et leurs routes ouvertes (« connecte peut parler a agent "…" »). */
   agents?: { noms: string[]; routes: Map<string, string>; serveur: string };
   /** Les types déclarés en haut du fichier : « comme commande_lue » (IA1, P4). */
@@ -596,6 +601,60 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
       const donnee = liens.donnees.get(route.regles[0]?.donnee ?? '');
       if (donnee) liens.routes.set(adresseNormalisee(route.adresse), { adresse: route.adresse, donnee, droits: droitsDeRoute(route), ...(route.regles.some((r) => r.verificationHumaine) ? { verificationHumaine: true } : {}) });
     }
+  }
+
+  // « ia "locale" sur l'appareil … » (IA5, P2 et P3) : validation des noms, doublons et repli sur le serveur.
+  if (programme.iasAppareil?.length) {
+    const mapAppareil = new Map<string, DeclarationIaAppareil>();
+    for (const ia of programme.iasAppareil) {
+      if (!nomIaValide(ia.nom)) {
+        resultat.diagnostics.push({
+          gravite: 'erreur',
+          ligne: ia.ligne,
+          message: `« ia "${ia.nom}" sur l'appareil » : un nom d’IA commence par une lettre, puis des lettres, des chiffres, des espaces, - ou _ (30 caractères au plus).`,
+        });
+        continue;
+      }
+      const deja = mapAppareil.get(ia.nom);
+      if (deja) {
+        resultat.diagnostics.push({
+          gravite: 'erreur',
+          ligne: ia.ligne,
+          message: `l’IA sur l’appareil « ${ia.nom} » est déjà déclarée (ligne ${deja.ligne}).`,
+        });
+        continue;
+      }
+      mapAppareil.set(ia.nom, ia);
+      if (ia.repliServeur) {
+        if (!liens.ia) {
+          resultat.diagnostics.push({
+            gravite: 'erreur',
+            ligne: ia.ligne,
+            message: `« ia "${ia.nom}" sur l'appareil sinon sur le serveur » demande un serveur déclarant « ia "${ia.nom}" » et un droit « connecte peut demander a ia ».`,
+          });
+        } else if (!liens.ia.noms.includes(ia.nom)) {
+          resultat.diagnostics.push({
+            gravite: 'erreur',
+            ligne: ia.ligne,
+            message: `« ia "${ia.nom}" sur l'appareil sinon sur le serveur » : l’IA « ${ia.nom} » manque dans le serveur "${liens.ia.serveur}". Ajoutez la ligne « ia "${ia.nom}" » dans ce serveur.`,
+          });
+        } else if (!liens.ia.droit) {
+          resultat.diagnostics.push({
+            gravite: 'erreur',
+            ligne: ia.ligne,
+            message: `« ia "${ia.nom}" sur l'appareil sinon sur le serveur » demande un droit dans le serveur "${liens.ia.serveur}" : connecte peut demander a ia.`,
+          });
+        }
+      } else if (liens.ia && liens.ia.noms.includes(ia.nom)) {
+        resultat.diagnostics.push({
+          gravite: 'erreur',
+          ligne: ia.ligne,
+          message: `l’IA sur l’appareil « ${ia.nom} » porte le même nom qu’une IA du serveur "${liens.ia.serveur}" : ajoutez « sinon sur le serveur » pour le repli, ou choisissez un autre nom.`,
+        });
+      }
+    }
+    liens.iasAppareil = mapAppareil;
+    resultat.iasAppareil = mapAppareil;
   }
 
   liens.sources = indexerSources(programme.sources, liens.donnees);
@@ -1955,8 +2014,45 @@ class AnalysePage {
       }
 
       case 'DemandeIa': {
-        this.litLaSession = true;
         if (contexte === 'vue') this.horsEvenement('demander a ia', instruction.ligne);
+        const iaApp = instruction.ia !== undefined ? this.liens.iasAppareil?.get(instruction.ia) : undefined;
+        if (iaApp) {
+          if (iaApp.repliServeur) this.litLaSession = true;
+          this.typeDe(instruction.question);
+          if (instruction.image) {
+            this.typeDe(instruction.image);
+            this.erreur(`« demander a ia "${iaApp.nom}" … avec l'image » : les images ne sont pas encore prises en charge sur l’appareil. Utilisez une IA du serveur.`, instruction.ligne);
+          }
+          if (instruction.comme !== undefined) {
+            if (iaApp.moteur === 'onnx') {
+              this.erreur(`« demander a ia "${iaApp.nom}" … comme ${instruction.comme} » : un modèle ONNX ne prend pas en charge la réponse guidée par schéma. Utilisez un modèle .gguf, le modèle du système ou une IA du serveur.`, instruction.ligne);
+            } else {
+              const donneesServeur = this.liens.ia?.donnees ?? [];
+              const types = this.liens.typesIa ?? [];
+              const forme = formeIa(instruction.comme, donneesServeur, types);
+              if (!forme) {
+                const nomsTypes = types.map((t) => t.nom);
+                if (this.liens.ia) {
+                  const donnees = donneesServeur.filter((d) => !d.comptes && !d.reponseSeule).map((d) => d.nom);
+                  this.erreur(`« comme ${instruction.comme} » : « ${instruction.comme} » n’est ni une donnée du serveur "${this.liens.ia.serveur}" ni un type du programme. Données : ${donnees.join(', ') || 'aucune'}.${proposerNom(instruction.comme, [...donnees, ...nomsTypes])}`, instruction.ligne);
+                } else {
+                  this.erreur(`« comme ${instruction.comme} » : le type « ${instruction.comme} » n’existe pas dans le programme. Types : ${nomsTypes.join(', ') || 'aucun'}.${proposerNom(instruction.comme, nomsTypes)}`, instruction.ligne);
+                }
+              } else if ('erreur' in forme) this.erreur(forme.erreur, instruction.ligne);
+            }
+          }
+          this.typeDe({ type: 'Reference', nom: instruction.variable, ligne: instruction.ligne });
+          return;
+        }
+        if (this.liens.serveur === undefined && this.liens.iasAppareil && this.liens.iasAppareil.size > 0 && instruction.ia !== undefined) {
+          this.typeDe(instruction.question);
+          if (instruction.image) this.typeDe(instruction.image);
+          const nomsApp = [...this.liens.iasAppareil.keys()];
+          this.erreur(`l’IA sur l’appareil « ${instruction.ia} » n’existe pas. IA déclarées : ${nomsApp.map((n) => `ia "${n}"`).join(', ')}.${proposerNom(instruction.ia, nomsApp)}`, instruction.ligne);
+          this.typeDe({ type: 'Reference', nom: instruction.variable, ligne: instruction.ligne });
+          return;
+        }
+        this.litLaSession = true;
         this.demandeUnServeur('demander a ia', instruction.ligne);
         this.typeDe(instruction.question);
         if (instruction.image) this.typeDe(instruction.image);

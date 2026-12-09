@@ -66,6 +66,13 @@ async function simulerIa(page: any, etapes: CasTest['etapes'], routesAgents: Rou
   const reponses = gestes.filter((g) => g.genre === 'repond').map((g) => g.texte);
   let rangIa = 0;
   if (reponses.length > 0) {
+    // IA sur l'appareil (IA5) : fournit les mêmes réponses simulées sans matériel ni réseau.
+    await page.addInitScript((liste: string[]) => {
+      let i = 0;
+      (window as unknown as { __humalisIaAppareilSimulee?: () => Promise<{ texte: string }> }).__humalisIaAppareilSimulee = async () => ({
+        texte: liste[Math.min(i++, liste.length - 1)] ?? '',
+      });
+    }, reponses);
     await page.route((adresse: URL) => adresse.pathname.endsWith('/auth/ia'), async (route: any) => {
       const demande = route.request();
       const origine = (await demande.headerValue('origin')) ?? '*';

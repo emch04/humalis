@@ -75,13 +75,18 @@ function scenesDuFichier(application: Application): SceneRI[] {
 
 /** Ce qui empêche de produire un projet Godot : ici, l'absence de scène (la cible est réservée aux jeux). */
 export function verifierPourGodot(application: Application): Diagnostic[] {
-  if (scenesDuFichier(application).length > 0) return [];
+  const refusIa: Diagnostic[] = (application.iasAppareil ?? []).map((ia) => ({
+    gravite: 'erreur',
+    ligne: ia.ligne,
+    message: `la cible godot ne prend pas encore en charge « ia "${ia.nom}" sur l'appareil ».`,
+  }));
+  if (scenesDuFichier(application).length > 0) return refusIa;
   const autres = 'Pour une application, compilez avec --cible web, --cible apple, --cible android ou --cible windows.';
   if (application.ecrans.length === 0 && application.programme) {
-    return [{ gravite: 'erreur', ligne: application.programme.ligne, message: `la cible godot produit un jeu pour Godot ${VERSION_GODOT}, et ce fichier n'a qu'un bloc « programme : », sans scène. Pour un programme en ligne de commande, compilez avec --cible programme ou --cible programme --natif. ${autres}` }];
+    return [...refusIa, { gravite: 'erreur', ligne: application.programme.ligne, message: `la cible godot produit un jeu pour Godot ${VERSION_GODOT}, et ce fichier n'a qu'un bloc « programme : », sans scène. Pour un programme en ligne de commande, compilez avec --cible programme ou --cible programme --natif. ${autres}` }];
   }
   const ligne = application.ecrans[0]?.ligne ?? 1;
-  return [{ gravite: 'erreur', ligne, message: `la cible godot produit un jeu pour Godot ${VERSION_GODOT}, et ce fichier n'a aucune scène (« scene "…" de 800 par 600 avec description "…" : » dans une page). ${autres}` }];
+  return [...refusIa, { gravite: 'erreur', ligne, message: `la cible godot produit un jeu pour Godot ${VERSION_GODOT}, et ce fichier n'a aucune scène (« scene "…" de 800 par 600 avec description "…" : » dans une page). ${autres}` }];
 }
 
 /**

@@ -5669,6 +5669,68 @@ l'application (`POST /auth/agents/accords/:id`), avec sa session ; un jeton d'ag
 accès. Avec `avec accord de gerant`, un gérant l'accepte, et l'action se fait au nom de la personne
 qui l'a demandée, avec ses droits à elle.
 
+#### Modèles sur l'appareil
+
+Une IA peut tourner **sur l'appareil** de la personne (hors ligne, sans clé de service) : elle se déclare en haut du fichier, comme `fonction` ou `type`, et s'appelle par son nom avec `demander a ia`.
+
+```humalis
+ia "locale" sur l'appareil
+ia "assistant" sur l'appareil sinon sur le serveur
+ia "maison" sur l'appareil avec le modele "modeles/petit.gguf"
+
+type fiche_note :
+    sujet : texte
+    urgent : booleen
+
+serveur "carnet" :
+    ia "assistant"
+    connecte peut demander a ia
+    donnee note :
+        contenu : texte
+    route "notes" :
+        connecte peut lire note
+        connecte peut modifier note
+
+page "notes" :
+    titre "Notes"
+    variable texte_note = "Rappeler le client demain matin"
+    variable resume = ""
+    variable fiche = rien
+    texte resume
+    bouton "Résumer"
+    bouton "Extraire"
+    bouton "Aide"
+    quand l'utilisateur clique sur "Résumer" :
+        demander a ia "locale" "Résume mes notes : {texte_note}" dans resume
+    quand l'utilisateur clique sur "Extraire" :
+        demander a ia "locale" "Extrais : {texte_note}" comme fiche_note dans fiche
+    quand l'utilisateur clique sur "Aide" :
+        demander a ia "assistant" "Aide-moi sur : {texte_note}" dans resume
+
+test "résume en local" de page "notes" :
+    avec une ia simulee qui repond "Rappel client prévu demain."
+    cliquer sur "Résumer"
+    verifier que texte "Rappel client prévu demain." est visible
+```
+
+- **`ia "locale" sur l'appareil`** emploie le **modèle du système** quand il existe : Apple Foundation Models (iOS/iPadOS/macOS 26+ compatibles Apple Intelligence), Android ML Kit GenAI (Gemini Nano sur appareils compatibles), et l'API Prompt de Chrome (`LanguageModel`, ordinateur ; Origin Trial ou drapeau pour les pages web). Une application qui n'utilise que des IA sur l'appareil tourne **sans serveur**.
+- **`sinon sur le serveur`** : quand l'appareil ne peut pas (modèle absent, appareil incompatible, contexte dépassé, mémoire), la question part automatiquement à l'IA de même nom sur le serveur (`/auth/ia`), avec les mêmes droits et la même session.
+- **`avec le modele "modeles/petit.gguf"`** (ou `.onnx`) : un modèle choisi par le développeur (GGUF par llama.cpp / wllama MIT, ou ONNX par ONNX Runtime MIT), **téléchargé au premier lancement avec son empreinte SHA-256 vérifiée** et rangé dans le dossier de l'application. Son adresse `https://` et son empreinte se règlent dans un fichier `humalis.modeles.json` à côté du programme (jamais dans le code) :
+
+```json
+{
+  "modeles/petit.gguf": {
+    "adresse": "https://exemple.fr/modeles/petit.gguf",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tailleMaxMo": 2048
+  }
+}
+```
+
+Un fichier dont l'empreinte ne correspond pas, dont le téléchargement est coupé, qui dépasse `tailleMaxMo` ou qui vient d'une adresse non `https://` est **refusé et effacé**.
+- **`comme <donnee>`** fonctionne avec les modèles qui prennent en charge la sortie guidée (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via schéma JSON), avec revérification stricte du schéma ; il est refusé à la compilation pour un modèle `.onnx`.
+- **Cibles** : web, bureau (Electron), Apple (iPhone, iPad, Mac) et Android. Windows, le site statique, le C natif, le programme en ligne de commande et Godot refusent `sur l'appareil` avec la ligne et un message clair.
+
 #### Encaisser un paiement
 
 ```humalis

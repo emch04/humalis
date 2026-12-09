@@ -376,6 +376,13 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
       });
     }
   }
+  for (const ia of application.iasAppareil ?? []) {
+    diagnostics.push({
+      gravite: 'erreur',
+      ligne: ia.ligne,
+      message: `« ia "${ia.nom}" sur l'appareil » n'est pas disponible sur le site statique. Compile-le pour le web (--cible web).`,
+    });
+  }
   // « les N plus proches » (IA1, P7) : une lecture du serveur qui se refait, pas encore en JavaScript clair.
   for (const ecran of application.ecrans) for (const r of ecran.recherchesSens ?? []) diagnostics.push({ gravite: 'erreur', message: `la page « ${ecran.nom} » utilise « les ${r.nombre} plus proches … parmi ${r.donnee} », qui n'est pas encore produit pour le site statique. Compile-la pour le web.`, ligne: r.ligne });
   // Les invitations et les liens de mot de passe : pas encore écrits en JavaScript clair.

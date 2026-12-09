@@ -422,6 +422,16 @@ export class EcrivainActions {
         // Les outils IA (IA1) : la forme d'une fiche, une image ; les valeurs insérées partent à part ({ d }).
         // Une question avec une valeur insérée part aussi en morceaux : la valeur est lue comme une donnée (encadrer partout).
         const avecValeurs = a.question.type === 'texte' && !a.question.versions && a.question.parties.some((p) => 'variable' in p);
+        if (a.appareil) {
+          const q = a.question;
+          const question = avecValeurs && q.type === 'texte'
+            ? `.liste([${q.parties.map((p) => ('variable' in p ? `.fiche(["d": .texte(${this.v.texte({ type: 'texte', parties: [p] })})])` : `.fiche(["t": .texte(${chaineSwift(p.texte)})])`)).join(', ')}])`
+            : `.texte(${this.v.texte(q)})`;
+          const recevoir = a.comme !== undefined ? `${reponse.code} = $0` : `${reponse.code} = $0.enTexte`;
+          const commeArg = a.comme !== undefined ? `, comme: ${chaineSwift(a.comme)}` : '';
+          e.ligne(`${c.essai ? 'try await IaAppareil.commun.demanderOuEchouer' : 'await IaAppareil.commun.demander'}(${chaineSwift(a.ia ?? '')}, question: ${question}${commeArg}) { ${recevoir} }`);
+          return;
+        }
         if (a.comme !== undefined || a.image || avecValeurs) {
           const q = a.question;
           const question = q.type === 'texte' && !q.versions && q.parties.some((p) => 'variable' in p)

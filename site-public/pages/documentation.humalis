@@ -6429,6 +6429,62 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
         texte "{accent "Offering your actions to outside agents."} In a route, the subject `agent externe` followed by who (`connecte`, `admin`, a role) opens an MCP endpoint (`/api/outils`) whose tools are exactly those reads (`lire_produit`) and actions (`faire_annuler_commande`). The outside agent acts on behalf of an account, like a person and never with more rights: route rights and separation (`par compte`, `si` rules) are checked again on every call, the account is re-read every time, and `en secret` fields never leave. An outside agent can only read or run an action already written (never `creer`, `modifier` or `supprimer` directly), and never without an account: `agent externe tout le monde` is refused."
         texte "{accent "The outside agent's token."} The signed-in person creates a token for their agent in the app: `POST /auth/mcp/jeton` (`{ route: "outils" }`) returns `{ jeton, jti, ressource, expireLe }`. This token is only valid for that MCP endpoint, for that person only, 15 minutes by default (`HUMALIS_MCP_JETON_DUREE`, in seconds, one hour at most); it is never valid as an app session. They list their tokens with `GET /auth/mcp/jetons` and close one with `DELETE /auth/mcp/jetons/:jti`; signing out everywhere closes them all. The agent sends it in the `Authorization: Bearer …` header; without a valid token the endpoint answers 401 and points to its protected resource metadata (`/.well-known/oauth-protected-resource/api/outils`). In production, set `HUMALIS_ADRESSE` (the server's public address): the resource and the token audience start with it. A browser from another origin is refused, except those in `HUMALIS_MCP_ORIGINES`."
         texte "{accent "Approval comes from the person, never from the agent."} An action `avec accord` does not run: it waits in the same approval queue as the server's agents. The person approves it in the app (`POST /auth/agents/accords/:id`), with their session; an outside agent token has no access there. With `avec accord de gerant`, a manager approves it, and the action runs on behalf of the person who asked, with their own rights."
+        texte "#### On-device models"
+        texte "An AI can run {accent "on the user's device"} (offline, with no API key): it is declared at the top of the file, like `fonction` or `type`, and queried by name with `demander a ia`."
+        code humalis :
+            ia "locale" sur l'appareil
+            ia "assistant" sur l'appareil sinon sur le serveur
+            ia "maison" sur l'appareil avec le modele "modeles/petit.gguf"
+
+            type fiche_note :
+                sujet : texte
+                urgent : booleen
+
+            serveur "carnet" :
+                ia "assistant"
+                connecte peut demander a ia
+                donnee note :
+                    contenu : texte
+                route "notes" :
+                    connecte peut lire note
+                    connecte peut modifier note
+
+            page "notes" :
+                titre "Notes"
+                variable texte_note = "Rappeler le client demain matin"
+                variable resume = ""
+                variable fiche = rien
+                texte resume
+                bouton "Résumer"
+                bouton "Extraire"
+                bouton "Aide"
+                quand l'utilisateur clique sur "Résumer" :
+                    demander a ia "locale" "Résume mes notes : {texte_note}" dans resume
+                quand l'utilisateur clique sur "Extraire" :
+                    demander a ia "locale" "Extrais : {texte_note}" comme fiche_note dans fiche
+                quand l'utilisateur clique sur "Aide" :
+                    demander a ia "assistant" "Aide-moi sur : {texte_note}" dans resume
+
+            test "résume en local" de page "notes" :
+                avec une ia simulee qui repond "Rappel client prévu demain."
+                cliquer sur "Résumer"
+                verifier que texte "Rappel client prévu demain." est visible
+        liste :
+            texte "{accent "`ia "locale" sur l'appareil`"} uses the {accent "system model"} when available: Apple Foundation Models (iOS/iPadOS/macOS 26+ with Apple Intelligence), Android ML Kit GenAI (Gemini Nano on supported devices), and Chrome's Prompt API (`LanguageModel`, desktop; Origin Trial or flag for web pages). An app using only on-device AI works {accent "without a server"}."
+            texte "{accent "`sinon sur le serveur`"}: when the device cannot run the model (unavailable, unsupported hardware, context limit, memory), the request automatically falls back to the server AI with the same name (`/auth/ia`), enforcing the exact same session and rights."
+            texte "{accent "`avec le modele "modeles/petit.gguf"`"} (or `.onnx`): a developer-chosen model (GGUF via llama.cpp / wllama MIT, or ONNX via ONNX Runtime MIT), {accent "downloaded on first launch with a verified SHA-256 hash"} and stored in the app's private directory. Its `https://` URL and SHA-256 hash live in a `humalis.modeles.json` file next to the program (never hardcoded in the language):"
+        code texte :
+            {
+              "modeles/petit.gguf": {
+                "adresse": "https://example.com/modeles/petit.gguf",
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "tailleMaxMo": 2048
+              }
+            }
+        texte "Any file whose hash does not match, whose download is cut short, that exceeds `tailleMaxMo`, or that is served over non-`https://` is {accent "refused and deleted"}."
+        liste :
+            texte "{accent "`comme <donnee>`"} works on engines that support guided generation (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via JSON schema), with strict client-side schema verification; it is refused at compile time for `.onnx` models."
+            texte "{accent "Targets"}: web, desktop (Electron), Apple (iPhone, iPad, Mac) and Android. Windows, the static site, native C, CLI programs and Godot refuse `sur l'appareil` with its line number and a clear message."
         texte "#### Taking a payment"
         code humalis :
             serveur "commerce" :
@@ -7419,6 +7475,62 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
         texte "{accent "Offrir ses actions aux agents extérieurs."} Dans une route, le sujet `agent externe` suivi de qui (`connecte`, `admin`, un rôle) ouvre un point MCP (`/api/outils`) dont les outils sont exactement ces lectures (`lire_produit`) et ces actions (`faire_annuler_commande`). L'agent extérieur agit au nom d'un compte, comme une personne et jamais avec plus de droits : les droits des routes et la séparation (`par compte`, règles `si`) sont revérifiés à chaque appel, le compte est relu à chaque fois, et les champs `en secret` ne sortent pas. Un agent externe ne peut que lire ou faire une action déjà écrite (jamais `creer`, `modifier` ou `supprimer` directement), et jamais sans compte : `agent externe tout le monde` est refusé."
         texte "{accent "Le jeton de l'agent extérieur."} La personne connectée crée un jeton pour son agent dans l'application : `POST /auth/mcp/jeton` (`{ route: "outils" }`) rend `{ jeton, jti, ressource, expireLe }`. Ce jeton ne vaut que pour ce point MCP, pour elle seule, 15 minutes par défaut (`HUMALIS_MCP_JETON_DUREE`, en secondes, une heure au plus) ; il ne vaut jamais comme session de l'application. Elle voit ses jetons avec `GET /auth/mcp/jetons` et en ferme un avec `DELETE /auth/mcp/jetons/:jti` ; se déconnecter partout les ferme tous. L'agent l'envoie dans l'en-tête `Authorization: Bearer …` ; sans jeton valable, le point répond 401 et indique ses métadonnées de ressource protégée (`/.well-known/oauth-protected-resource/api/outils`). En production, réglez `HUMALIS_ADRESSE` (l'adresse publique du serveur) : la ressource et l'audience des jetons la commencent. Un navigateur d'une autre origine est refusé, sauf celles de `HUMALIS_MCP_ORIGINES`."
         texte "{accent "L'accord vient de la personne, jamais de l'agent."} Une action `avec accord` ne s'exécute pas : elle attend dans la même file d'accords que les agents du serveur. La personne l'accepte dans l'application (`POST /auth/agents/accords/:id`), avec sa session ; un jeton d'agent externe n'y a pas accès. Avec `avec accord de gerant`, un gérant l'accepte, et l'action se fait au nom de la personne qui l'a demandée, avec ses droits à elle."
+        texte "#### Modèles sur l'appareil"
+        texte "Une IA peut tourner {accent "sur l'appareil"} de la personne (hors ligne, sans clé de service) : elle se déclare en haut du fichier, comme `fonction` ou `type`, et s'appelle par son nom avec `demander a ia`."
+        code humalis :
+            ia "locale" sur l'appareil
+            ia "assistant" sur l'appareil sinon sur le serveur
+            ia "maison" sur l'appareil avec le modele "modeles/petit.gguf"
+
+            type fiche_note :
+                sujet : texte
+                urgent : booleen
+
+            serveur "carnet" :
+                ia "assistant"
+                connecte peut demander a ia
+                donnee note :
+                    contenu : texte
+                route "notes" :
+                    connecte peut lire note
+                    connecte peut modifier note
+
+            page "notes" :
+                titre "Notes"
+                variable texte_note = "Rappeler le client demain matin"
+                variable resume = ""
+                variable fiche = rien
+                texte resume
+                bouton "Résumer"
+                bouton "Extraire"
+                bouton "Aide"
+                quand l'utilisateur clique sur "Résumer" :
+                    demander a ia "locale" "Résume mes notes : {texte_note}" dans resume
+                quand l'utilisateur clique sur "Extraire" :
+                    demander a ia "locale" "Extrais : {texte_note}" comme fiche_note dans fiche
+                quand l'utilisateur clique sur "Aide" :
+                    demander a ia "assistant" "Aide-moi sur : {texte_note}" dans resume
+
+            test "résume en local" de page "notes" :
+                avec une ia simulee qui repond "Rappel client prévu demain."
+                cliquer sur "Résumer"
+                verifier que texte "Rappel client prévu demain." est visible
+        liste :
+            texte "{accent "`ia "locale" sur l'appareil`"} emploie le {accent "modèle du système"} quand il existe : Apple Foundation Models (iOS/iPadOS/macOS 26+ compatibles Apple Intelligence), Android ML Kit GenAI (Gemini Nano sur appareils compatibles), et l'API Prompt de Chrome (`LanguageModel`, ordinateur ; Origin Trial ou drapeau pour les pages web). Une application qui n'utilise que des IA sur l'appareil tourne {accent "sans serveur"}."
+            texte "{accent "`sinon sur le serveur`"} : quand l'appareil ne peut pas (modèle absent, appareil incompatible, contexte dépassé, mémoire), la question part automatiquement à l'IA de même nom sur le serveur (`/auth/ia`), avec les mêmes droits et la même session."
+            texte "{accent "`avec le modele "modeles/petit.gguf"`"} (ou `.onnx`) : un modèle choisi par le développeur (GGUF par llama.cpp / wllama MIT, ou ONNX par ONNX Runtime MIT), {accent "téléchargé au premier lancement avec son empreinte SHA-256 vérifiée"} et rangé dans le dossier de l'application. Son adresse `https://` et son empreinte se règlent dans un fichier `humalis.modeles.json` à côté du programme (jamais dans le code) :"
+        code texte :
+            {
+              "modeles/petit.gguf": {
+                "adresse": "https://exemple.fr/modeles/petit.gguf",
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "tailleMaxMo": 2048
+              }
+            }
+        texte "Un fichier dont l'empreinte ne correspond pas, dont le téléchargement est coupé, qui dépasse `tailleMaxMo` ou qui vient d'une adresse non `https://` est {accent "refusé et effacé"}."
+        liste :
+            texte "{accent "`comme <donnee>`"} fonctionne avec les modèles qui prennent en charge la sortie guidée (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via schéma JSON), avec revérification stricte du schéma ; il est refusé à la compilation pour un modèle `.onnx`."
+            texte "{accent "Cibles"} : web, bureau (Electron), Apple (iPhone, iPad, Mac) et Android. Windows, le site statique, le C natif, le programme en ligne de commande et Godot refusent `sur l'appareil` avec la ligne et un message clair."
         texte "#### Encaisser un paiement"
         code humalis :
             serveur "commerce" :

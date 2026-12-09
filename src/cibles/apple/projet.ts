@@ -61,6 +61,8 @@ import { captureClient } from '../capture-erreurs.js';
 import { captureErreursSwift } from './capture-erreurs.js';
 import { avecClesAcces, avecCompteSecurise, avecDonneesLocales, COMPTE_SECURISE_SWIFT, domaineDesCles, DONNEES_LOCALES_SWIFT, identifierFichesLocales, lisezmoiDonneesComptes, localesDuProgramme } from './donnees-comptes.js';
 import { CONFIDENTIALITE, assets, associationSite, infoSupplementaire, type PaquetSwift, droits, projetXcode, schemaXcode } from './xcode.js';
+import { iaAppareilSwift, utiliseIaAppareilApple } from './ia-appareil.js';
+import type { TableModelesIa } from '../commun/ia-appareil.js';
 
 export const MARQUE_APPLE = '.humalis-projet';
 
@@ -99,6 +101,8 @@ export interface OptionsApple {
    * écrit sa place quand l'application est lancée avec HUMALIS_ESSAI_CADRES=1.
    */
   cadres?: boolean;
+  /** Réglages des modèles IA sur l'appareil (humalis.modeles.json). */
+  modelesIa?: TableModelesIa;
 }
 
 /** Les données des pages : celles des serveurs et des sources. */
@@ -1361,7 +1365,9 @@ export function genererProjetApple(application: Application, options: OptionsApp
   ecrire('Humalis/Minuteries.swift', MINUTERIES_SWIFT);
   ecrire('Humalis/Memoire.swift', MEMOIRE_SWIFT);
   // « quand une erreur arrive » avec un secret : les rapports partent vers le serveur (Serveur.base), qui ajoute la clé.
-  const reseau = /\b(Serveur\.commun|Session\.commun|GardeHumalis|SalonHumalis)\b/.test(pagesCode) || captureClient(application.formes).relais;
+  const avecIaAppareil = utiliseIaAppareilApple(application);
+  const avecRepliIa = Boolean(application.iasAppareil?.some((ia) => ia.repliServeur));
+  const reseau = /\b(Serveur\.commun|Session\.commun|GardeHumalis|SalonHumalis)\b/.test(pagesCode) || captureClient(application.formes).relais || avecRepliIa;
   // Le multijoueur : les salons du serveur Humalis (salons.ts).
   if (/\bSalonHumalis\b/.test(pagesCode)) ecrire('Humalis/Salons.swift', SALONS_SWIFT);
   // La session est lue par le serveur : les deux vont ensemble.
@@ -1381,6 +1387,11 @@ export function genererProjetApple(application: Application, options: OptionsApp
     if (typeof contenuApp === 'string') {
       fichiers.set(appPath, contenuApp.replace('        .modifier(QuestionHumalis())', '        .overlay(alignment: .bottom) { PileAccordsAgentHumalis() }\n        .modifier(QuestionHumalis())'));
     }
+  }
+  if (avecIaAppareil) {
+    const localIa = /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(options.serveur ?? '')
+      || Object.values(options.modelesIa ?? {}).some((m) => /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(m.adresse));
+    ecrire('Humalis/IaAppareil.swift', iaAppareilSwift(application, options.modelesIa, localIa));
   }
   // Une vue Swift écrite à la main peut aussi appeler la connexion Apple ou Google.
   const codeAvecNatifs = [pagesCode, ...[...(options.natifs ?? [])].map(([, natif]) => natif.contenu)].join('\n');
