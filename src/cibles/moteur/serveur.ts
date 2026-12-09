@@ -776,6 +776,11 @@ const conversationsAgent = new Map();
 // La variable de chaque agent (« dans reponse ») : la conclusion après un accord y arrive aussi.
 const rappelsAgent = new Map();
 const accordsMontres = new Set();
+// Les flux en cours (questions, suites après un accord) et l'époque de la session : la déconnexion les coupe, et un
+// flux d'une époque passée n'écrit plus rien (ni texte, ni identifiant de conversation, ni demande d'accord).
+const fluxAgent = new Set();
+let epoqueAgents = 0;
+const ARRET_AGENT = Symbol('arrêt');
 function majusculePhrase(texte) {
   const s = String(texte ?? '').trim();
   if (!s) return '';
@@ -784,6 +789,9 @@ function majusculePhrase(texte) {
 }
 // Déconnexion, session expirée ou autre compte : les conversations et les demandes d'accord de ce compte s'en vont.
 function viderAgents() {
+  epoqueAgents++;
+  for (const arret of fluxAgent) arret.abort();
+  fluxAgent.clear();
   conversationsAgent.clear();
   rappelsAgent.clear();
   accordsMontres.clear();
@@ -813,7 +821,7 @@ function refusAgent(statut, corps) {
 }
 // Lit le flux d'un agent (une question, ou la suite après un accord) : le texte au fil de l'eau, les demandes d'accord,
 // l'identifiant de la conversation. Rend une erreur à dire, ou null quand le flux est allé jusqu'à sa fin.
-async function lireFluxAgent(reponse, route, agent, surTexte, surDecision) {
+async function lireFluxAgent(reponse, route, agent, surTexte, surDecision, epoque = epoqueAgents) {
   const cle = route + '|' + agent;
   let texte = '', reste = '', recuFin = false;
   const decodeur = new TextDecoder();
@@ -826,6 +834,7 @@ async function lireFluxAgent(reponse, route, agent, surTexte, surDecision) {
     let ev;
     try { ev = JSON.parse(brut); } catch { return null; }
     if (!ev || typeof ev !== 'object') return null;
+    if (epoque !== epoqueAgents) return { arret: true };
     if (ev.erreur) return { erreur: majusculePhrase(ev.erreur) };
     if (ev.decision && typeof ev.decision === 'object') surDecision?.(ev.decision);
     if (typeof ev.conversation === 'string' && ev.conversation) conversationsAgent.set(cle, ev.conversation);
@@ -848,7 +857,8 @@ async function lireFluxAgent(reponse, route, agent, surTexte, surDecision) {
   };
   for (;;) {
     let lu;
-    try { lu = await lecteur.read(); } catch { return "La connexion avec l'agent a été interrompue."; }
+    try { lu = await lecteur.read(); } catch { return epoque !== epoqueAgents ? ARRET_AGENT : "La connexion avec l'agent a été interrompue."; }
+    if (epoque !== epoqueAgents) { void lecteur.cancel().catch(() => {}); return ARRET_AGENT; }
     const { value, done } = lu;
     if (value) reste += decodeur.decode(value, { stream: !done });
     else if (done) reste += decodeur.decode();
@@ -856,6 +866,7 @@ async function lireFluxAgent(reponse, route, agent, surTexte, surDecision) {
     reste = done ? '' : (blocs.pop() ?? '');
     for (const bloc of blocs) {
       const sortie = traiterBloc(bloc);
+      if (sortie?.arret) { void lecteur.cancel().catch(() => {}); return ARRET_AGENT; }
       if (sortie?.erreur) { void lecteur.cancel().catch(() => {}); return sortie.erreur; }
       if (sortie?.coupe) { void lecteur.cancel().catch(() => {}); return "La réponse de l'agent était trop longue : elle a été coupée."; }
     }
@@ -920,6 +931,9 @@ function afficherAccordAgent(route, accord) {
     btnAccepter.disabled = true;
     btnRefuser.disabled = true;
     let reponse;
+    const epoque = epoqueAgents;
+    const arret = new AbortController();
+    fluxAgent.add(arret);
     try {
       // En flux : la décision d'abord, puis l'agent conclut dans la même conversation.
       const entetes = entetesSession();
@@ -929,8 +943,11 @@ function afficherAccordAgent(route, accord) {
         headers: entetes,
         credentials: CREDENTIALS_AUTH,
         body: JSON.stringify({ decision }),
+        signal: arret.signal,
       });
     } catch {
+      fluxAgent.delete(arret);
+      if (epoque !== epoqueAgents) return;
       rouvrir();
       dire(REESSAYER(), 'erreur');
       return;
@@ -939,12 +956,16 @@ function afficherAccordAgent(route, accord) {
       const agent = typeof accord.agent === 'string' ? accord.agent : '';
       const rappel = rappelsAgent.get(route + '|' + agent);
       let conclusion = '';
-      const erreur = await lireFluxAgent(reponse, route, agent, (texte) => { conclusion = texte; rappel?.(texte); }, () => { fermer(); dit(decision); });
+      const erreur = await lireFluxAgent(reponse, route, agent, (texte) => { conclusion = texte; rappel?.(texte); }, () => { fermer(); dit(decision); }, epoque);
+      fluxAgent.delete(arret);
+      if (erreur === ARRET_AGENT) return;
       if (carte.isConnected) { fermer(); dit(decision); }
       if (erreur) dire(erreur, 'erreur');
       else if (!rappel && conclusion) dire(conclusion, 'info');
       return;
     }
+    fluxAgent.delete(arret);
+    if (epoque !== epoqueAgents) return;
     const corps = await reponse.json().catch(() => null);
     if (reponse.ok) {
       fermer();
@@ -971,19 +992,29 @@ async function parlerAgent(route, agent, message, surTexte, dansUnEssai = false)
   rappelsAgent.set(cle, surTexte);
   const conversationId = conversationsAgent.get(cle);
   const envoi = { message: String(message ?? ''), ...(conversationId ? { conversationId } : {}) };
-  let reponse;
+  // La déconnexion coupe ce flux : il n'écrit plus rien, et la suite de l'événement ne s'exécute pas, sans message.
+  const epoque = epoqueAgents;
+  const arret = new AbortController();
+  fluxAgent.add(arret);
   try {
-    reponse = await fetch(BASE_AUTH + route, { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify(envoi) });
-  } catch {
-    return refuser(REESSAYER(), dansUnEssai);
+    let reponse;
+    try {
+      reponse = await fetch(BASE_AUTH + route, { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify(envoi), signal: arret.signal });
+    } catch {
+      return epoque !== epoqueAgents ? false : refuser(REESSAYER(), dansUnEssai);
+    }
+    if (epoque !== epoqueAgents) return false;
+    if (!reponse.ok || !reponse.body) {
+      const corps = await reponse.json().catch(() => null);
+      return refuser(refusAgent(reponse.status, corps), dansUnEssai);
+    }
+    surTexte('');
+    const erreur = await lireFluxAgent(reponse, route, agent, surTexte, undefined, epoque);
+    if (erreur === ARRET_AGENT) return false;
+    return erreur ? refuser(erreur, dansUnEssai) : true;
+  } finally {
+    fluxAgent.delete(arret);
   }
-  if (!reponse.ok || !reponse.body) {
-    const corps = await reponse.json().catch(() => null);
-    return refuser(refusAgent(reponse.status, corps), dansUnEssai);
-  }
-  surTexte('');
-  const erreur = await lireFluxAgent(reponse, route, agent, surTexte);
-  return erreur ? refuser(erreur, dansUnEssai) : true;
 }
 `;
 

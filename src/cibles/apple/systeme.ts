@@ -1646,7 +1646,11 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
             throw refus(corps, code: http.statusCode, source: nil)
         }
         recevoir("")
-        _ = try await lireFluxAgent(flux, route: route, agent: agent, compte: compte, recevoir: recevoir)
+        do {
+            _ = try await lireFluxAgent(flux, route: route, agent: agent, compte: compte, recevoir: recevoir)
+        } catch is CancellationError {
+            // La personne s'est déconnectée (ou un autre compte est là) pendant la réponse : rien n'est écrit, rien n'est dit.
+        }
     }
 
     func parlerAgent(_ route: String, agent: String, message: String, recevoir: @escaping @MainActor (String) -> Void) async {
@@ -1664,6 +1668,8 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
         let limite = 250_000
         do {
             for try await ligne in flux.lines where ligne.hasPrefix("data: ") {
+                // Un flux d'un compte qui n'est plus connecté s'arrête : ni texte, ni conversation, ni demande d'accord.
+                if (Session.commun.compteGarde ?? "") != compte { throw CancellationError() }
                 let brut = String(ligne.dropFirst(6))
                 if brut == "[DONE]" { continue }
                 guard let donnees = brut.data(using: .utf8), let lue = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { continue }
@@ -1696,9 +1702,13 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
             }
         } catch let erreur as ErreurHumalis {
             throw erreur
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
+            if (Session.commun.compteGarde ?? "") != compte { throw CancellationError() }
             throw ErreurHumalis.refus("La connexion avec l'agent a été interrompue.")
         }
+        if (Session.commun.compteGarde ?? "") != compte { throw CancellationError() }
         if !recuFin {
             throw ErreurHumalis.refus("La réponse de l'agent a été interrompue avant la fin.")
         }
@@ -1727,6 +1737,9 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
                     let conclusion = try await lireFluxAgent(flux, route: accord.route, agent: accord.agent, compte: accord.compte, recevoir: rappel, surDecision: surDecision)
                     surDecision()
                     if rappel == nil, !conclusion.isEmpty { Messages.commun.afficher(conclusion, .info) }
+                    return (http.statusCode, nil)
+                } catch is CancellationError {
+                    // Déconnexion pendant la suite : la décision est faite, rien d'autre n'est écrit ni dit.
                     return (http.statusCode, nil)
                 } catch {
                     // La décision est faite : seule la suite de l'agent manque.
@@ -1819,8 +1832,16 @@ struct AccordAgentHumalis: Identifiable, Sendable {
     }
 
     func ajouter(_ accord: AccordAgentHumalis) {
-        guard !liste.contains(where: { $0.id == accord.id }) else { return }
+        guard accord.compte == (Session.commun.compteGarde ?? ""), !liste.contains(where: { $0.id == accord.id }) else { return }
         liste.append(accord)
+    }
+
+    /** Un autre compte (ou personne) : les conversations, variables et demandes des autres comptes sont oubliées. */
+    func garderSeulement(_ compte: String) {
+        let fin = "|\(compte)"
+        conversations = conversations.filter { !compte.isEmpty && $0.key.hasSuffix(fin) }
+        rappels = rappels.filter { !compte.isEmpty && $0.key.hasSuffix(fin) }
+        liste.removeAll { $0.compte != compte }
     }
 
     /** La personne connue : les demandes encore en attente de SON compte reviennent (jamais celles d'un autre). */
@@ -1906,7 +1927,10 @@ struct PileAccordsAgentHumalis: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
         // À l'ouverture de l'application et à chaque compte connecté : les demandes encore en attente reviennent.
-        .task(id: Session.commun.compteGarde) { await AccordsAgent.commun.relire() }
+        .task(id: Session.commun.compteGarde) {
+            AccordsAgent.commun.garderSeulement(Session.commun.compteGarde ?? "")
+            await AccordsAgent.commun.relire()
+        }
     }
 }
 `;

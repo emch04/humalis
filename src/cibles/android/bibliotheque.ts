@@ -2552,7 +2552,10 @@ export const AGENTS_SERVEUR_KT = String.raw`
         val envoi = if (!conv.isNullOrEmpty()) fiche("message" to message, "conversationId" to conv) else fiche("message" to message)
         android.os.Handler(android.os.Looper.getMainLooper()).post { recevoir("") }
         val lecture = LectureFluxAgent(route, agent, compte, recevoir, null)
-        val erreur = withContext(Dispatchers.IO) { lireFlux(url, entetes, versJson(envoi)) { lue -> lecture.traiter(lue) } }
+        // Un compte qui n'est plus connecté coupe la lecture (l'exception ferme la connexion de lireFlux).
+        val erreur = withContext(Dispatchers.IO) { lireFlux(url, entetes, versJson(envoi)) { lue -> if (!lecture.traiter(lue)) throw java.io.InterruptedIOException("déconnexion") } }
+        // Déconnexion pendant la réponse : rien n'est écrit, rien n'est dit.
+        if (lecture.interrompu) return
         if (erreur != null) throw erreur
         lecture.verifierFin()
     }
@@ -2590,16 +2593,18 @@ export const AGENTS_SERVEUR_KT = String.raw`
                         var erreurFlux: String? = null
                         val lecteur = connexion.inputStream.bufferedReader(Charsets.UTF_8)
                         var ligne = lecteur.readLine()
-                        while (ligne != null && erreurFlux == null) {
+                        while (ligne != null && erreurFlux == null && !lecture.interrompu) {
                             if (ligne.startsWith("data: ")) {
                                 val lue = try { lireJson(ligne.substring(6)) } catch (_: Throwable) { null }
                                 val raison = texte(champ(lue, "erreur"))
                                 if (raison.isNotEmpty()) erreurFlux = raison else lecture.traiter(lue)
                             }
-                            if (erreurFlux == null) ligne = lecteur.readLine()
+                            if (erreurFlux == null && !lecture.interrompu) ligne = lecteur.readLine()
                         }
                         lecteur.close()
                         connexion.disconnect()
+                        // Déconnexion pendant la suite : la décision est faite, rien d'autre n'est écrit ni dit.
+                        if (lecture.interrompu) return@withContext code to null
                         // La décision est faite même si la suite de l'agent manque : la carte s'en va dans tous les cas.
                         ecran.post(surDecision)
                         if (erreurFlux == null && !lecture.recuFin) erreurFlux = "La réponse de l'agent a été interrompue avant la fin."
@@ -2693,9 +2698,17 @@ class LectureFluxAgent(
     var recuFin = false
         private set
     private var tropLong = false
+    /** Vrai quand le compte n'est plus connecté : la lecture s'arrête, plus rien n'est écrit. */
+    var interrompu = false
+        private set
     val recu: String get() = rassemble.toString()
 
-    fun traiter(lue: Any?) {
+    /** Rend faux quand la lecture doit s'arrêter (déconnexion ou autre compte). */
+    fun traiter(lue: Any?): Boolean {
+        if (interrompu || texte(Session.personne?.get("id")) != compte) {
+            interrompu = true
+            return false
+        }
         val cle = "$route|$agent|$compte"
         if (champ(lue, "decision") is Map<*, *>) surDecision?.let { ecran.post(it) }
         val conv = texte(champ(lue, "conversation"))
@@ -2719,6 +2732,7 @@ class LectureFluxAgent(
             if (idFin.isNotEmpty()) AccordsAgent.conversations[cle] = idFin
             if (texte(fin["raisonArret"]) == "trop-long") ecran.post { Messages.afficher("La réponse de l'agent était trop longue : elle a été coupée.", "avertissement") }
         }
+        return true
     }
 
     fun verifierFin() {
@@ -2756,7 +2770,15 @@ object AccordsAgent {
     }
 
     fun ajouter(accord: AccordAgentHumalis) {
-        if (liste.none { it.id == accord.id }) liste.add(accord)
+        if (accord.compte == texte(Session.personne?.get("id")) && liste.none { it.id == accord.id }) liste.add(accord)
+    }
+
+    /** Un autre compte (ou personne) : les conversations, variables et demandes des autres comptes sont oubliées. */
+    fun garderSeulement(compte: String) {
+        val fin = "|$compte"
+        conversations.keys.removeAll { compte.isEmpty() || !it.endsWith(fin) }
+        rappels.keys.removeAll { compte.isEmpty() || !it.endsWith(fin) }
+        liste.removeAll { it.compte != compte }
     }
 
     /** La personne connue : les demandes encore en attente de SON compte reviennent (jamais celles d'un autre). */
@@ -2808,7 +2830,10 @@ fun AccordsAgentHumalis(lancer: (suspend () -> Unit) -> Unit) {
     // Seules les demandes du compte connecté s'affichent : après une déconnexion, elles disparaissent.
     val compte = texte(Session.personne?.get("id"))
     // À l'ouverture de l'application et à chaque compte connecté : les demandes encore en attente reviennent.
-    LaunchedEffect(compte) { AccordsAgent.relire() }
+    LaunchedEffect(compte) {
+        AccordsAgent.garderSeulement(compte)
+        AccordsAgent.relire()
+    }
     val visibles = AccordsAgent.liste.filter { it.compte == compte }
     if (visibles.isEmpty()) return
     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomCenter) {

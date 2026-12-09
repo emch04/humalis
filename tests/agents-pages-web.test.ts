@@ -212,6 +212,8 @@ describe.skipIf(SANS_NAVIGATEUR)('IA4 — P11 : vraie page web dans Chromium con
   let urlSite = '';
   let commandesIds: string[] = [];
   let modeIa = 'flux';
+  // Les flux lents du faux service qui sont allés jusqu'au bout (ou que la page a coupés).
+  let fluxLentsFinis = 0;
   let cibleRembourser = '';
   const historiquesIa: Array<{ messages: Array<{ role: string; content: string }> }> = [];
 
@@ -263,6 +265,21 @@ describe.skipIf(SANS_NAVIGATEUR)('IA4 — P11 : vraie page web dans Chromium con
             res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Je propose de rembourser la commande ' + cibleRembourser + '.' }, finish_reason: 'stop' }] })}\n\n`);
           }
           res.end('data: [DONE]\n\n');
+          return;
+        }
+        if (modeIa === 'lent') {
+          // Un premier morceau, puis la suite une seconde et demie plus tard : le temps de se déconnecter au milieu.
+          res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Début lent ' }, finish_reason: null }] })}\n\n`);
+          let fini = false;
+          const finir = () => { if (!fini) { fini = true; fluxLentsFinis++; } };
+          res.on('close', finir);
+          setTimeout(() => {
+            if (!res.writableEnded && !res.destroyed) {
+              res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'et fin lente.' }, finish_reason: 'stop' }] })}\n\n`);
+              res.end('data: [DONE]\n\n');
+            }
+            finir();
+          }, 1500);
           return;
         }
         if (modeIa === 'injection') {
@@ -542,12 +559,15 @@ describe.skipIf(SANS_NAVIGATEUR)('IA4 — P11 : vraie page web dans Chromium con
       await page.getByLabel('question', { exact: true }).fill('Bonjour');
       await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
       await page.getByText('Première partie et suite au fil de l’eau.', { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+      modeIa = 'memoire';
       await page.getByLabel('question', { exact: true }).fill('Encore');
       await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
       await expect.poll(() => envois.length).toBe(2);
       expect(envois[0]!.conversationId).toBeUndefined();
       expect(typeof envois[1]!.conversationId).toBe('string');
-      await page.getByText('Première partie et suite au fil de l’eau.', { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+      // La seconde réponse a son propre texte : on attend qu'elle soit là (pas un texte déjà affiché par la première).
+      await page.getByText('Mémoire : Bonjour || Encore', { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+      modeIa = 'flux';
 
       // Déconnexion par la page, puis un autre compte sur le même onglet.
       await Promise.all([page.waitForResponse((r: any) => r.url().endsWith('/auth/me')), page.getByRole('button', { name: 'Sortir', exact: true }).click()]);
@@ -557,6 +577,43 @@ describe.skipIf(SANS_NAVIGATEUR)('IA4 — P11 : vraie page web dans Chromium con
       await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
       await expect.poll(() => envois.length).toBe(3);
       // L'identifiant de la conversation d'avant n'est pas renvoyé (le serveur l'aurait de toute façon refusé en 404).
+      expect(envois[2]!.conversationId).toBeUndefined();
+      await page.getByText('Première partie et suite au fil de l’eau.', { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+    } finally {
+      await contexte.close();
+    }
+  }, 30_000);
+
+  it('la déconnexion pendant une réponse en cours coupe le flux : rien de l’ancienne conversation ne revient', async () => {
+    const { contexte, page } = await ouvrirConnecte('client1@b.test');
+    const envois: Array<Record<string, unknown>> = [];
+    page.on('request', (r: any) => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/aide') envois.push(JSON.parse(r.postData() ?? '{}')); });
+    try {
+      // Une conversation existe déjà (son identifiant est gardé par la page).
+      modeIa = 'flux';
+      await page.getByLabel('question', { exact: true }).fill('Bonjour');
+      await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
+      await page.getByText('Première partie et suite au fil de l’eau.', { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+      // Une réponse lente commence ; la personne se déconnecte au milieu.
+      modeIa = 'lent';
+      const finisAvant = fluxLentsFinis;
+      await page.getByLabel('question', { exact: true }).fill('Une question longue');
+      await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
+      await page.getByText('Début lent', { exact: false }).waitFor({ state: 'visible', timeout: 5000 });
+      await Promise.all([page.waitForResponse((r: any) => r.url().endsWith('/auth/me')), page.getByRole('button', { name: 'Sortir', exact: true }).click()]);
+      // On attend que le flux lent soit terminé côté service (coupé, ou allé au bout) : plus rien ne peut arriver après.
+      await expect.poll(() => fluxLentsFinis, { timeout: 5000 }).toBe(finisAvant + 1);
+      await page.waitForTimeout(300);
+      // La suite de l'ancienne réponse n'est jamais écrite dans la page après la déconnexion, et aucune erreur n'est dite.
+      expect(await page.getByText('et fin lente.', { exact: false }).count()).toBe(0);
+      expect(await page.getByText('interrompue', { exact: false }).count()).toBe(0);
+      // Un autre compte sur le même onglet repart d'une conversation neuve.
+      const ok = await page.evaluate(async () => (await fetch('/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ email: 'gerant2@b.test', password: 'MotDePasse-Essai-2026!' }) })).ok);
+      expect(ok).toBe(true);
+      modeIa = 'flux';
+      await page.getByLabel('question', { exact: true }).fill('Je suis un autre compte');
+      await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
+      await expect.poll(() => envois.length).toBe(3);
       expect(envois[2]!.conversationId).toBeUndefined();
       await page.getByText('Première partie et suite au fil de l’eau.', { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
     } finally {
