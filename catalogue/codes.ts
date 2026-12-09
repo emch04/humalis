@@ -1959,6 +1959,23 @@ export const CODES: Record<string, string> = {
   "parler-agent-inconnu": "HUM-2903",
   "parler-agent-sans-route": "HUM-2904",
   "parler-agent-hors-evenement": "HUM-0077",
+  "mcp-utiliser-forme": "HUM-3000",
+  "mcp-nom-invalide": "HUM-3001",
+  "mcp-memes-reglages": "HUM-3002",
+  "mcp-droit-hors-route": "HUM-3003",
+  "mcp-externe-anonyme": "HUM-3004",
+  "mcp-externe-qui": "HUM-3005",
+  "mcp-externe-peut": "HUM-3006",
+  "mcp-externe-action-interdite": "HUM-3007",
+  "mcp-externe-faire-sur": "HUM-3008",
+  "mcp-externe-faire-corps": "HUM-3009",
+  "mcp-externe-accord-forme": "HUM-3010",
+  "mcp-route-mixte": "HUM-3011",
+  "mcp-accord-role-inconnu": "HUM-3012",
+  "mcp-outil-doublon": "HUM-3013",
+  "mcp-donnee-inconnue": "HUM-3014",
+  "mcp-donnee-sans-route": "HUM-3015",
+  "mcp-action-inconnue": "HUM-3016",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

@@ -1961,6 +1961,43 @@ test "le conseiller demande l'accord" de page "aide" :
     cliquer sur "Accepter"
 ```
 
+## Les outils MCP, dans les deux sens
+
+`peut utiliser les outils de "meteo"` donne à un agent les outils d'un serveur MCP extérieur, dont
+l'adresse se règle dans le `.env` (`HUMALIS_MCP_METEO_ADRESSE`, `HUMALIS_MCP_METEO_JETON`). Le sujet
+`agent externe` ouvre un point MCP qui offre aux agents extérieurs les lectures et les actions
+écrites, au nom d'un compte, avec ses droits ; un accord vient toujours de la personne.
+
+```humalis
+serveur "boutique" :
+    roles gerant
+    ia
+    donnee produit :
+        nom : texte
+        prix : nombre
+    donnee commande par compte :
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "produits" :
+        tout le monde peut lire produit
+    route "commandes" :
+        connecte peut lire commande
+        seul gerant peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+
+    agent "conseiller" :
+        consignes "Tu aides les clients."
+        peut lire produit
+        peut utiliser les outils de "meteo"
+
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+    route "outils" :
+        agent externe connecte peut lire produit
+        agent externe connecte peut faire "rembourser" sur commande avec accord
+```
+
 ## Unicité d'un champ et index composé
 
 ```humalis

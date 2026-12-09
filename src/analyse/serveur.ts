@@ -244,7 +244,7 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
   const donneesRefuseesAgent = new Set<string>();
   const actionsDesRoutes = new Map<string, Set<string>>();
   for (const r of serveur.routes) {
-    if (r.droitAgent) continue;
+    if (r.droitAgent || r.droitsMcp?.length) continue;
     for (const reg of r.regles) if (reg.actions.includes('lire')) donneesLisibles.add(reg.donnee);
     for (const a of r.actions ?? []) {
       const s = actionsDesRoutes.get(a.donnee) ?? new Set<string>();
@@ -252,10 +252,11 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
       actionsDesRoutes.set(a.donnee, s);
     }
   }
+  const sourcesMcpParVar = new Map<string, { nom: string; ligne: number }>();
   for (const agent of agentsParNom.values()) {
     const outilsVus = new Set<string>();
     for (const outil of agent.outils) {
-      const cleOutil = outil.genre === 'lire' ? `lire:${outil.donnee}` : outil.genre === 'faire' ? `faire:${outil.action}:${outil.donnee}` : `confier:${outil.agent}`;
+      const cleOutil = outil.genre === 'lire' ? `lire:${outil.donnee}` : outil.genre === 'faire' ? `faire:${outil.action}:${outil.donnee}` : outil.genre === 'mcp' ? `mcp:${outil.source}` : `confier:${outil.agent}`;
       if (outilsVus.has(cleOutil)) {
         erreur(`cet outil est déjà déclaré dans l’agent « ${agent.nom} » : retirez la ligne en trop.`, outil.ligne);
         continue;
@@ -281,6 +282,18 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
         }
         if (outil.accord && outil.accord !== 'personne' && !rolesConnus.has(outil.accord)) {
           erreur(`« avec accord de ${outil.accord} » : le rôle « ${outil.accord} » n’est pas déclaré dans le serveur "${serveur.nom}". Rôles : ${[...rolesConnus].join(', ')}.${proposerNom(outil.accord, rolesConnus)}`, outil.ligne);
+        }
+      } else if (outil.genre === 'mcp') {
+        if (!nomIaValide(outil.source)) {
+          erreur(`« peut utiliser les outils de "${outil.source}" » : un nom de serveur MCP commence par une lettre, puis des lettres, des chiffres, des espaces, - ou _ (30 caractères au plus). L’adresse se règle dans le .env, jamais dans le programme.`, outil.ligne);
+        } else {
+          const varNom = variableIa(outil.source);
+          const deja = sourcesMcpParVar.get(varNom);
+          if (deja && deja.nom !== outil.source) {
+            erreur(`les serveurs MCP « ${deja.nom} » et « ${outil.source} » ont les mêmes réglages (HUMALIS_MCP_${varNom}_ADRESSE) : choisissez un autre nom.`, outil.ligne);
+          } else if (!deja) {
+            sourcesMcpParVar.set(varNom, { nom: outil.source, ligne: outil.ligne });
+          }
         }
       } else if (outil.genre === 'confier') {
         if (outil.agent === agent.nom) {
@@ -326,7 +339,7 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
 
     if (route.droitAgent) {
       const da = route.droitAgent;
-      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache) {
+      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache || route.droitsMcp?.length) {
         erreur(`la route « ${route.adresse} » ne peut pas mêler un agent (« peut parler a agent ») et des règles sur une donnée : écrivez deux routes séparées.`, da.ligne);
       }
       if (da.qui === 'tout_le_monde') {
@@ -334,6 +347,43 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
       } else if (!agentsParNom.has(da.agent)) {
         const noms = [...agentsParNom.keys()];
         erreur(`l’agent « ${da.agent} » n’existe pas dans le serveur "${serveur.nom}". Agents : ${noms.join(', ') || 'aucun'}.${proposerNom(da.agent, noms)}`, da.ligne);
+      }
+      continue;
+    }
+
+    if (route.droitsMcp?.length) {
+      if (route.regles.length || route.actions?.length || route.resumes?.length || route.apresCreation || route.apresPaiement || route.droitsServices?.length || route.cache) {
+        erreur(`la route « ${route.adresse} » ne peut pas mêler « agent externe » et d’autres règles : écrivez une route dédiée pour les outils MCP.`, route.droitsMcp[0]!.ligne);
+      }
+      const mcpVus = new Set<string>();
+      // Les rôles de « agent externe <role> » sont vérifiés avec tous les autres (analyse/roles.ts).
+      for (const dm of route.droitsMcp) {
+        const cleMcp = dm.genre === 'lire' ? `lire:${dm.donnee}` : `faire:${dm.action}:${dm.donnee}`;
+        if (mcpVus.has(cleMcp)) {
+          erreur(`cet outil MCP est déjà déclaré dans la route « ${route.adresse} » : retirez la ligne en trop.`, dm.ligne);
+          continue;
+        }
+        mcpVus.add(cleMcp);
+        const cible = serveur.donnees.find((d) => d.nom === dm.donnee && !d.comptes && !d.reponseSeule);
+        if (!cible) {
+          const dispo = serveur.donnees.filter((d) => !d.comptes && !d.reponseSeule).map((d) => d.nom);
+          erreur(`la route MCP « ${route.adresse} » : la donnée « ${dm.donnee} » n’existe pas dans le serveur "${serveur.nom}". Données : ${dispo.join(', ') || 'aucune'}.${proposerNom(dm.donnee, dispo)}`, dm.ligne);
+          continue;
+        }
+        if (dm.genre === 'lire') {
+          if (!donneesLisibles.has(dm.donnee)) {
+            donneesRefuseesAgent.add(dm.donnee);
+            erreur(`la route MCP « ${route.adresse} » ne peut pas lire « ${dm.donnee} » : aucune route ne permet de lire cette donnée (ses droits viennent des routes du serveur).`, dm.ligne);
+          }
+        } else {
+          if (!actionsDesRoutes.get(dm.donnee)?.has(dm.action)) {
+            const connues = [...(actionsDesRoutes.get(dm.donnee) ?? [])];
+            erreur(`la route MCP « ${route.adresse} » : l’action « ${dm.action} » n’existe sur aucune route de « ${dm.donnee} ». Actions : ${connues.join(', ') || 'aucune'}.${proposerNom(dm.action, connues)}`, dm.ligne);
+          }
+          if (dm.accord && dm.accord !== 'personne' && !rolesConnus.has(dm.accord)) {
+            erreur(`la route MCP « ${route.adresse} » : dans « avec accord de ${dm.accord} », le rôle « ${dm.accord} » n’est pas déclaré dans le serveur "${serveur.nom}". Rôles : ${[...rolesConnus].join(', ')}.${proposerNom(dm.accord, rolesConnus)}`, dm.ligne);
+          }
+        }
       }
       continue;
     }

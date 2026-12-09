@@ -16,6 +16,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { camel, pascal } from '../web/noms.js';
 import { champsRendus } from './evolution.js';
 import { iasDuServeur } from './ia.js';
+import { avecAccordsMcp, avecMcpClient } from './mcp.js';
 import { conditionsDe, estSeparee, gardeAction } from './separation.js';
 
 /** Le serveur déclare au moins un agent. */
@@ -118,6 +119,7 @@ export function codeAgents(serveur: ServeurRI): string {
           },
         }`;
       }
+      if (o.genre === 'mcp') return `{ genre: 'mcp' as const, source: ${JSON.stringify(o.source)} }`;
       return `{ genre: 'confier' as const, agent: ${JSON.stringify(o.agent)} }`;
     });
     return `      ${JSON.stringify(agent.nom)}: {
@@ -142,7 +144,7 @@ export function codeAgents(serveur: ServeurRI): string {
       app.use('/api/${ra.adresse}', ${varRoute});`;
   });
 
-  const routeAccordsGlobale = avecAccordsAgents(serveur)
+  const routeAccordsGlobale = avecAccordsAgents(serveur) || avecAccordsMcp(serveur)
     ? `      const routeAccordsAgents = express.Router();
       routeAccordsAgents.get('/', ...acces.connecte, agentsHumalis.routeListerAccords());
       routeAccordsAgents.post('/:id', ...acces.connecte, csrfMiddleware, agentsHumalis.routeTrancherAccord());
@@ -157,6 +159,7 @@ ${defs.join(',\n')}
         ias: ${JSON.stringify(iasDuServeur(serveur))},
         compter: compterIa,
         env: process.env,
+        ${avecMcpClient(serveur) ? 'chargerOutilsMcp,' : ''}
         ...(magasinConversations ? { magasinConversations } : {}),
         ...(magasinAccords ? { magasinAccords } : {}),
         ...(iaSimulee ? { iaSimulee } : {}),
@@ -232,7 +235,8 @@ export interface MoiAgent { id: string; role: string; [champ: string]: unknown }
 export type OutilAgentDef =
   | { genre: 'lire'; donnee: string; lire: (id: string | undefined, moi?: MoiAgent, limite?: number) => Promise<Record<string, unknown>[]> }
   | { genre: 'faire'; action: string; donnee: string; qui: string; accord?: 'personne' | string; parametres?: Record<string, Record<string, unknown>>; executer: (id: string, parametres: Record<string, unknown>, moi?: MoiAgent, req?: unknown) => Promise<Record<string, unknown>> }
-  | { genre: 'confier'; agent: string };
+  | { genre: 'confier'; agent: string }
+  | { genre: 'mcp'; source: string };
 
 export interface AgentDef {
   nom: string;
@@ -524,6 +528,10 @@ export interface OptionsAgents {
   reponseMax?: number;
   premiereReponseMs?: number;
   iaSimulee?: TourSimule;
+  /** P15 : connecteur des outils MCP extérieurs (src/humalis/mcp.ts). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  chargerOutilsMcp?: (sources: string[], ctx: any) => Promise<{ outils: NativeTool[]; fermer: () => Promise<void> }>;
+  delaiMcpMs?: number;
 }
 
 interface MetaAccord {
@@ -553,6 +561,7 @@ export function creerAgents(options: OptionsAgents) {
   const maintenant = options.maintenant ?? Date.now;
   const dureeAccordMs = options.dureeAccordMs ?? DUREE_ACCORD_DEFAUT_MS;
   const reponseMax = options.reponseMax ?? REPONSE_MAX_DEFAUT;
+  const empreintesMcp = new Map<string, string>();
 
   // Garde-fous @astratra/ai/guards : tout résultat d'outil est encadré comme donnée, toute fuite de secret est filtrée.
   const gardes = createGuards({
@@ -905,7 +914,40 @@ export function creerAgents(options: OptionsAgents) {
       }
     }
 
-    validateNativeTools(outilsNatifs);
+    // P15 : outils des serveurs MCP extérieurs (descriptions et résultats filtrés par @astratra/ai/guards, jamais de collision locale).
+    const sourcesMcp = agent.outils.filter((o): o is Extract<OutilAgentDef, { genre: 'mcp' }> => o.genre === 'mcp').map((o) => o.source);
+    let fermerMcp: () => Promise<void> = async () => {};
+    if (sourcesMcp.length > 0 && options.chargerOutilsMcp) {
+      const nomsReserves = new Set(outilsNatifs.map((o) => o.name));
+      const mcp = await options.chargerOutilsMcp(sourcesMcp, {
+        env,
+        nomAgent,
+        gardes,
+        run,
+        nomsReserves,
+        noterEtape,
+        nettoyerArguments,
+        abregerPropre,
+        maintenant,
+        signal: entree.signal,
+        ...(options.delaiMcpMs !== undefined ? { delaiMcpMs: options.delaiMcpMs } : {}),
+        empreintesConnues: empreintesMcp,
+      });
+      fermerMcp = mcp.fermer;
+      for (const o of mcp.outils) {
+        if (!nomsReserves.has(o.name)) {
+          nomsReserves.add(o.name);
+          outilsNatifs.push(o);
+        }
+      }
+    }
+
+    try {
+      validateNativeTools(outilsNatifs);
+    } catch (erreur) {
+      await fermerMcp();
+      throw erreur;
+    }
 
     // Historique chargé seulement si « se souvient des conversations » (et pas pour une délégation ponctuelle).
     const historique: MessageAgent[] = !estDelegation && agent.memoire ? JSON.parse(JSON.stringify(conv.messages)) : [];
@@ -1062,6 +1104,8 @@ export function creerAgents(options: OptionsAgents) {
       } else {
         throw erreur;
       }
+    } finally {
+      await fermerMcp();
     }
 
     if (tropLong) raisonArret = 'trop-long';
@@ -1306,6 +1350,10 @@ export function creerAgents(options: OptionsAgents) {
     routeConversation,
     routeListerAccords,
     routeTrancherAccord,
+    accordsPartages: {
+      enregistrerExecuteur: (type: string, fn: unknown) => { executeurs[type] = fn as never; },
+      proposer: (entree: Parameters<typeof approbations.propose>[0]) => approbations.propose(entree),
+    },
   };
 }
 `;

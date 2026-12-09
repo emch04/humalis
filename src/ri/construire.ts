@@ -530,7 +530,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
             nom: a.nom,
             ia: a.ia ?? '',
             consignes: a.consignes?.texte ?? '',
-            outils: a.outils.map((o) => (o.genre === 'lire' ? { genre: 'lire' as const, donnee: o.donnee } : o.genre === 'faire' ? { genre: 'faire' as const, action: o.action, donnee: o.donnee, ...(o.accord !== undefined ? { accord: o.accord } : {}) } : { genre: 'confier' as const, agent: o.agent })),
+            outils: a.outils.map((o) => (o.genre === 'lire' ? { genre: 'lire' as const, donnee: o.donnee } : o.genre === 'faire' ? { genre: 'faire' as const, action: o.action, donnee: o.donnee, ...(o.accord !== undefined ? { accord: o.accord } : {}) } : o.genre === 'mcp' ? { genre: 'mcp' as const, source: o.source } : { genre: 'confier' as const, agent: o.agent })),
             ...(a.maxEtapes ? { maxEtapes: a.maxEtapes.valeur } : {}),
             ...(a.maxEuros ? { maxEuros: a.maxEuros.valeur } : {}),
             ...(a.memoire ? { memoire: true as const } : {}),
@@ -539,6 +539,20 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
       : {}),
     ...(serveur.routes.some((r) => r.droitAgent)
       ? { routesAgents: serveur.routes.filter((r) => r.droitAgent).map((r) => ({ adresse: r.adresse, agent: r.droitAgent!.agent, qui: r.droitAgent!.qui })) }
+      : {}),
+    ...(serveur.routes.some((r) => r.droitsMcp?.length)
+      ? {
+          routesMcp: serveur.routes
+            .filter((r) => r.droitsMcp?.length)
+            .map((r) => ({
+              adresse: r.adresse,
+              outils: r.droitsMcp!.map((d) =>
+                d.genre === 'lire'
+                  ? { genre: 'lire' as const, donnee: d.donnee, qui: d.qui }
+                  : { genre: 'faire' as const, action: d.action, donnee: d.donnee, qui: d.qui, ...(d.accord !== undefined ? { accord: d.accord } : {}) },
+              ),
+            })),
+        }
       : {}),
     ...(serveur.documents?.length ? { documents: serveur.documents.map((d) => ({ nom: d.nom, donnee: d.donnee, lignes: traduireDocument(d, serveur, () => undefined) })) } : {}),
     ...(serveur.taches?.length ? { taches: serveur.taches.map((t, i) => ({ nom: `tache-${i + 1}`, frequence: t.frequence, corps: traduireTache(t, serveur, () => undefined) })) } : {}),

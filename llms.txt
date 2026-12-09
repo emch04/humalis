@@ -2497,6 +2497,23 @@ serveur "boutique" :
 - HUM-2903 « parler a agent » vers un agent inconnu : cet agent n’existe pas dans le serveur
 - HUM-2904 « parler a agent » vers un agent sans route ouverte : n’ouvre cet agent. Ajoutez une route
 - HUM-0077 « parler a agent » en dehors d’un événement : « parler a agent » ne s'utilise que dans un événement
+- HUM-3000 « peut utiliser les outils de "…" » mal écrit : on écrit : peut utiliser les outils de "meteo"
+- HUM-3001 Un nom de serveur MCP invalide : un nom de serveur MCP commence par une lettre
+- HUM-3002 Deux serveurs MCP aux mêmes réglages .env : ont les mêmes réglages (HUMALIS_MCP_
+- HUM-3003 « agent externe … peut … » hors d’une route : « agent externe … peut … » s’écrit dans une route
+- HUM-3004 Un outil MCP ouvert sans compte connecté : un agent externe agit toujours au nom d’un compte connecté
+- HUM-3005 Sujet « agent externe » mal formé : qui peut utiliser cet outil MCP ?
+- HUM-3006 « peut » manquant après « agent externe … » : « agent externe … » doit être suivi de « peut lire <donnee> »
+- HUM-3007 Écriture brute demandée pour un agent externe : un agent externe ne peut que lire une donnée ou faire une action nommée
+- HUM-3008 « sur <donnee> » manquant dans une action MCP : on écrit : agent externe connecte peut faire
+- HUM-3009 Deux-points sur une action d’agent externe : ce droit expose une action déjà écrite dans la route de
+- HUM-3010 « avec … » mal écrit après une action MCP : après « avec », écrivez « accord » ou « accord de gerant » : agent externe connecte peut faire
+- HUM-3011 Une route qui mêle des outils MCP et d’autres règles : ne peut pas mêler « agent externe » et d’autres règles
+- HUM-3012 Un rôle inconnu dans « avec accord de <role> » d’une route MCP : dans « avec accord de directeur », le rôle « directeur » n’est pas déclaré
+- HUM-3013 Un outil MCP déclaré deux fois dans la même route : cet outil MCP est déjà déclaré dans la route
+- HUM-3014 Une donnée inconnue dans une route MCP : la route MCP « outils » : la donnée
+- HUM-3015 Une donnée sans route de lecture dans une route MCP : ne peut pas lire « secret » : aucune route ne permet de lire cette donnée
+- HUM-3016 Une action inconnue dans une route MCP : n’existe sur aucune route de
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

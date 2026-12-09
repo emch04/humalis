@@ -1351,6 +1351,45 @@ page "aide" :
         parler a agent "conseiller" "Bonjour" dans reponse
 ```
 
+### Les outils MCP dans les deux sens | MCP tools both ways
+```humalis complet
+serveur "boutique" :
+    roles gerant
+    ia
+    donnee produit :
+        nom : texte
+        prix : nombre
+    donnee commande par compte :
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "produits" :
+        tout le monde peut lire produit
+    route "commandes" :
+        connecte peut lire commande
+        seul gerant peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+    agent "conseiller" :
+        consignes "Tu aides les clients."
+        peut lire produit
+        peut utiliser les outils de "meteo"
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+    route "outils" :
+        agent externe connecte peut lire produit
+        agent externe connecte peut faire "rembourser" sur commande avec accord
+```
+
+### Un agent externe sans compte | An outside agent without an account
+```faux complet
+serveur "boutique" :
+    donnee produit :
+        nom : texte
+    route "produits" :
+        tout le monde peut lire produit
+    route "outils" :
+        agent externe tout le monde peut lire produit
+```
+
 ## Le site, les langues et le reste | The site, languages and the rest | site
 
 ### Présenter le site | Describe the site

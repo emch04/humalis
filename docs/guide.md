@@ -5585,6 +5585,90 @@ Dans un essai de page, l'IA simulée répond aussi à l'agent, dans Chromium et 
 `qui repond "…"` donne sa réponse, `qui demande "rembourser" sur la commande 3` lui fait demander
 l'accord (« Accepter » et « Refuser » sont alors à l'écran).
 
+#### Les outils MCP, dans les deux sens
+
+MCP (Model Context Protocol) est la façon commune dont les agents d'IA appellent des outils. Un
+serveur Humalis le parle dans les deux sens : ses agents utilisent les outils d'un serveur MCP
+extérieur, et il offre ses propres lectures et actions aux agents extérieurs.
+
+```humalis
+serveur "boutique" :
+    roles gerant
+    ia
+    donnee produit :
+        nom : texte
+        prix : nombre
+    donnee commande par compte :
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "produits" :
+        tout le monde peut lire produit
+    route "commandes" :
+        connecte peut lire commande
+        connecte peut faire "annuler" sur commande :
+            changer commande.statut par "annulee"
+        seul gerant peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+
+    agent "conseiller" :
+        consignes "Tu aides les clients."
+        peut lire produit
+        peut utiliser les outils de "meteo"
+
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+    route "outils" :
+        agent externe connecte peut lire produit
+        agent externe connecte peut lire commande
+        agent externe connecte peut faire "annuler" sur commande avec accord
+        agent externe connecte peut faire "rembourser" sur commande avec accord de gerant
+```
+
+**Les outils d'un serveur MCP extérieur.** `peut utiliser les outils de "meteo"` donne à l'agent les
+outils du serveur MCP nommé « meteo ». Son adresse ne s'écrit jamais dans le programme : elle se
+règle dans le `.env`, avec un jeton facultatif, et rien n'est réglé par défaut. Avec un jeton,
+l'adresse commence par `https://` (sauf vers la machine elle-même) :
+
+```
+HUMALIS_MCP_METEO_ADRESSE=https://meteo.exemple.fr/mcp
+HUMALIS_MCP_METEO_JETON=
+```
+
+Ce qu'envoie un serveur extérieur n'est pas fiable : les descriptions et les résultats de ses outils
+passent par les garde-fous de `@astratra/ai/guards`, comme tout ce que l'agent lit. Ses outils
+s'appellent `mcp_meteo_<outil>` : ils ne peuvent jamais se faire passer pour une lecture ou une
+action du programme, et ne contournent aucun droit. Leur nombre, la taille des descriptions et des
+résultats et le délai de réponse sont bornés ; un outil qui change entre sa découverte et son appel
+est refusé ; chaque appel est noté dans le journal des étapes, sans le jeton.
+
+**Offrir ses actions aux agents extérieurs.** Dans une route, le sujet `agent externe` suivi de qui
+(`connecte`, `admin`, un rôle) ouvre un point MCP (`/api/outils`) dont les outils sont exactement ces
+lectures (`lire_produit`) et ces actions (`faire_annuler_commande`). L'agent extérieur agit au nom
+d'un compte, comme une personne et jamais avec plus de droits : les droits des routes et la
+séparation (`par compte`, règles `si`) sont revérifiés à chaque appel, le compte est relu à chaque
+fois, et les champs `en secret` ne sortent pas. Un agent externe ne peut que lire ou faire une action
+déjà écrite (jamais `creer`, `modifier` ou `supprimer` directement), et jamais sans compte : `agent
+externe tout le monde` est refusé.
+
+**Le jeton de l'agent extérieur.** La personne connectée crée un jeton pour son agent dans
+l'application : `POST /auth/mcp/jeton` (`{ route: "outils" }`) rend `{ jeton, jti, ressource,
+expireLe }`. Ce jeton ne vaut que pour ce point MCP, pour elle seule, 15 minutes par défaut
+(`HUMALIS_MCP_JETON_DUREE`, en secondes, une heure au plus) ; il ne vaut jamais comme session de
+l'application. Elle voit ses jetons avec `GET /auth/mcp/jetons` et en ferme un avec
+`DELETE /auth/mcp/jetons/:jti` ; se déconnecter partout les ferme tous. L'agent l'envoie dans
+l'en-tête `Authorization: Bearer …` ; sans jeton valable, le point répond 401 et indique ses
+métadonnées de ressource protégée (`/.well-known/oauth-protected-resource/api/outils`). En
+production, réglez `HUMALIS_ADRESSE` (l'adresse publique du serveur) : la ressource et l'audience des
+jetons la commencent. Un navigateur d'une autre origine est refusé, sauf celles de
+`HUMALIS_MCP_ORIGINES`.
+
+**L'accord vient de la personne, jamais de l'agent.** Une action `avec accord` ne s'exécute pas :
+elle attend dans la même file d'accords que les agents du serveur. La personne l'accepte dans
+l'application (`POST /auth/agents/accords/:id`), avec sa session ; un jeton d'agent externe n'y a pas
+accès. Avec `avec accord de gerant`, un gérant l'accepte, et l'action se fait au nom de la personne
+qui l'a demandée, avec ses droits à elle.
+
 #### Encaisser un paiement
 
 ```humalis

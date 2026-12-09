@@ -954,6 +954,15 @@ export class ServeurMemoire {
       }
     }
     if (chemin.startsWith('/auth/') || chemin === '/auth') return this.auth(c, chemin.slice('/auth'.length).replace(/\/+$/, '') || '/');
+    if (this.serveur.routesMcp?.length && (chemin === '/.well-known/oauth-protected-resource' || chemin.startsWith('/.well-known/oauth-protected-resource/'))) {
+      return rep(501, { erreur: 'la machine ne sert pas de route MCP : compilez le serveur pour activer les outils MCP' });
+    }
+    for (const r of this.serveur.routesMcp ?? []) {
+      const base = `/api/${r.adresse.replace(/^\/+/, '')}`;
+      if (chemin === base || chemin.startsWith(`${base}/`)) {
+        return rep(501, { erreur: 'la machine ne sert pas de route MCP : compilez le serveur pour activer les outils MCP' });
+      }
+    }
     for (const route of this.serveur.routes) {
       const base = `/api/${route.adresse.replace(/^\/+/, '')}`;
       if (chemin === base || chemin.startsWith(`${base}/`)) return this.route(c, route, chemin.slice(base.length).split('/').filter(Boolean));
@@ -1401,6 +1410,7 @@ export class ServeurMemoire {
       return this.routeSecurite(c, this.securite, chemin, methode, entree);
     }
     if (chemin === '/ia' && this.serveur.droitIa) return rep(501, { erreur: "la machine n'a pas de modèle d'IA : cette demande n'est pas disponible ici" });
+    if (chemin.startsWith('/mcp') && this.serveur.routesMcp?.length) return rep(501, { erreur: 'la machine ne sert pas de route MCP : compilez le serveur pour activer les outils MCP' });
     if (chemin === '/appareils/cle') return rep(200, { cle: null });
     if (chemin === '/appareils' || chemin === '/activites') return rep(501, { erreur: "la machine ne pousse pas de notifications : cet appareil n'a pas été inscrit" });
     if (chemin.startsWith('/cles')) return rep(503, { erreur: "le coffre des clés n'est pas ouvert dans la machine" });

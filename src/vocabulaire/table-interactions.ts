@@ -795,6 +795,17 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: 'serveur "boutique" :\n    roles gerant\n    ia "rapide"\n    donnee produit :\n        nom : texte\n    donnee commande :\n        statut : texte au depart "ouverte"\n    route "produits" :\n        tout le monde peut lire produit\n    route "commandes" :\n        connecte peut lire commande\n        seul gerant peut faire "rembourser" sur commande :\n            changer commande.statut par "remboursee"\n    agent "conseiller" avec ia "rapide" :\n        consignes "Tu aides les clients."\n        peut lire produit\n        peut faire "rembourser" sur commande avec accord\n        au plus 10 etapes\n        au plus 2 euros par conversation\n        se souvient des conversations\n    route "aide" :\n        connecte peut parler a agent "conseiller"\n',
   }),
   mot({
+    mot: 'externe',
+    variantes: ['utiliser'],
+    categorie: 'structure',
+    concept: 'serveur.mcp',
+    contextes: ['serveur'],
+    cibles: { web: null, desktop: null, serveur: t('chargerOutilsMcp(…) et creerServeurMcp(…) sur @astratra/mcp'), statique: null },
+    couvre: [],
+    description: 'MCP dans les deux sens. « peut utiliser les outils de "meteo" » dans un agent : les outils d’un serveur MCP extérieur, dont l’adresse se règle dans le .env (HUMALIS_MCP_METEO_ADRESSE), passés par les garde-fous. « agent externe connecte peut lire produit » et « agent externe connecte peut faire "rembourser" sur commande avec accord » dans une route : un point MCP qui offre ces lectures et ces actions aux agents extérieurs, au nom d’un compte et avec ses droits, l’accord venant toujours de la personne.',
+    exemple: 'serveur "boutique" :\n    roles gerant\n    ia\n    donnee produit :\n        nom : texte\n    donnee commande :\n        statut : texte au depart "ouverte"\n    route "produits" :\n        tout le monde peut lire produit\n    route "commandes" :\n        connecte peut lire commande\n        seul gerant peut faire "rembourser" sur commande :\n            changer commande.statut par "remboursee"\n    agent "conseiller" :\n        consignes "Tu aides les clients."\n        peut lire produit\n        peut utiliser les outils de "meteo"\n    route "aide" :\n        connecte peut parler a agent "conseiller"\n    route "outils" :\n        agent externe connecte peut lire produit\n        agent externe connecte peut faire "rembourser" sur commande avec accord\n',
+  }),
+  mot({
     mot: 'payer',
     variantes: ['payee', 'paiements'],
     categorie: 'action',

@@ -568,6 +568,8 @@ export interface ServeurRI {
   agents?: AgentServeurRI[];
   /** « route "aide" : connecte peut parler a agent "conseiller" » (IA2, P10). */
   routesAgents?: RouteAgentRI[];
+  /** « route "outils" : agent externe connecte peut … » (IA3, P16). */
+  routesMcp?: RouteMcpRI[];
   /** « document "facture" de commande : ». */
   documents?: { nom: string; donnee: string; lignes: LigneDocumentRI[] }[];
   /** « compte : » puis ses champs. */
@@ -584,11 +586,23 @@ export interface ServeurRI {
   fidelite?: { champ: string; donnee: string; tampons: number; statut: string; objectif: number; recompense: string };
 }
 
-/** Un outil autorisé dans le bloc d'un agent sur le serveur (IA2). */
+/** Un outil autorisé dans le bloc d'un agent sur le serveur (IA2, IA3). */
 export type OutilAgentRI =
   | { genre: 'lire'; donnee: string }
   | { genre: 'faire'; action: string; donnee: string; accord?: 'personne' | string }
-  | { genre: 'confier'; agent: string };
+  | { genre: 'confier'; agent: string }
+  | { genre: 'mcp'; source: string };
+
+/** Un outil offert aux agents extérieurs sur une route MCP (IA3, P16). */
+export type OutilMcpRI =
+  | { genre: 'lire'; donnee: string; qui: QuiPeut }
+  | { genre: 'faire'; action: string; donnee: string; qui: QuiPeut; accord?: 'personne' | string };
+
+/** Une route serveur MCP (« route "outils" : agent externe connecte peut … »). */
+export interface RouteMcpRI {
+  adresse: string;
+  outils: OutilMcpRI[];
+}
 
 /** Un agent déclaré sur le serveur (IA2, P10, P12, P13). */
 export interface AgentServeurRI {

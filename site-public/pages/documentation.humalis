@@ -6387,6 +6387,48 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
             texte "The page is only a screen: the server checks the session, the anti-forgery token, the rights, the approval (bound to the account that received it, single use, time-limited) and the budget. No approval is ever sent without the person's own click."
             texte "On the web, the desktop, iPhone, iPad, Mac and Android. Windows, the static site, C and Godot refuse the sentence, with its line. An unknown agent, or one no route opens, is refused at compile time."
         texte "In a page test, the simulated AI also answers the agent, in Chromium and without network: `qui repond "…"` gives its answer, `qui demande "rembourser" sur la commande 3` makes it ask for approval (\"Accepter\" and \"Refuser\" are then on screen)."
+        texte "#### MCP tools, both ways"
+        texte "MCP (Model Context Protocol) is the common way AI agents call tools. A Humalis server speaks it both ways: its agents use the tools of an outside MCP server, and it offers its own reads and actions to outside agents."
+        code humalis :
+            serveur "boutique" :
+                roles gerant
+                ia
+                donnee produit :
+                    nom : texte
+                    prix : nombre
+                donnee commande par compte :
+                    total : nombre
+                    statut : texte au depart "ouverte"
+                route "produits" :
+                    tout le monde peut lire produit
+                route "commandes" :
+                    connecte peut lire commande
+                    connecte peut faire "annuler" sur commande :
+                        changer commande.statut par "annulee"
+                    seul gerant peut faire "rembourser" sur commande :
+                        changer commande.statut par "remboursee"
+
+                agent "conseiller" :
+                    consignes "Tu aides les clients."
+                    peut lire produit
+                    peut utiliser les outils de "meteo"
+
+                route "aide" :
+                    connecte peut parler a agent "conseiller"
+
+                route "outils" :
+                    agent externe connecte peut lire produit
+                    agent externe connecte peut lire commande
+                    agent externe connecte peut faire "annuler" sur commande avec accord
+                    agent externe connecte peut faire "rembourser" sur commande avec accord de gerant
+        texte "{accent "Tools from an outside MCP server."} `peut utiliser les outils de "meteo"` gives the agent the tools of the MCP server named \"meteo\". Its address is never written in the program: it is set in `.env`, with an optional token, and nothing is set by default. With a token, the address must start with `https://` (except towards the machine itself):"
+        code :
+            HUMALIS_MCP_METEO_ADRESSE=https://meteo.example.com/mcp
+            HUMALIS_MCP_METEO_JETON=
+        texte "What an outside server sends is not trusted: its tool descriptions and results go through `@astratra/ai/guards`, like everything the agent reads. Its tools are named `mcp_meteo_<tool>`: they can never pass for a read or an action of the program, and bypass no right. Their number, the size of descriptions and results, and the response time are bounded; a tool that changes between discovery and call is refused; every call is written to the step journal, without the token."
+        texte "{accent "Offering your actions to outside agents."} In a route, the subject `agent externe` followed by who (`connecte`, `admin`, a role) opens an MCP endpoint (`/api/outils`) whose tools are exactly those reads (`lire_produit`) and actions (`faire_annuler_commande`). The outside agent acts on behalf of an account, like a person and never with more rights: route rights and separation (`par compte`, `si` rules) are checked again on every call, the account is re-read every time, and `en secret` fields never leave. An outside agent can only read or run an action already written (never `creer`, `modifier` or `supprimer` directly), and never without an account: `agent externe tout le monde` is refused."
+        texte "{accent "The outside agent's token."} The signed-in person creates a token for their agent in the app: `POST /auth/mcp/jeton` (`{ route: "outils" }`) returns `{ jeton, jti, ressource, expireLe }`. This token is only valid for that MCP endpoint, for that person only, 15 minutes by default (`HUMALIS_MCP_JETON_DUREE`, in seconds, one hour at most); it is never valid as an app session. They list their tokens with `GET /auth/mcp/jetons` and close one with `DELETE /auth/mcp/jetons/:jti`; signing out everywhere closes them all. The agent sends it in the `Authorization: Bearer …` header; without a valid token the endpoint answers 401 and points to its protected resource metadata (`/.well-known/oauth-protected-resource/api/outils`). In production, set `HUMALIS_ADRESSE` (the server's public address): the resource and the token audience start with it. A browser from another origin is refused, except those in `HUMALIS_MCP_ORIGINES`."
+        texte "{accent "Approval comes from the person, never from the agent."} An action `avec accord` does not run: it waits in the same approval queue as the server's agents. The person approves it in the app (`POST /auth/agents/accords/:id`), with their session; an outside agent token has no access there. With `avec accord de gerant`, a manager approves it, and the action runs on behalf of the person who asked, with their own rights."
         texte "#### Taking a payment"
         code humalis :
             serveur "commerce" :
@@ -7335,6 +7377,48 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
             texte "La page n'est qu'un écran : le serveur vérifie la session, le jeton contre les requêtes forgées, les droits, l'accord (lié au compte qui l'a reçu, à usage unique, borné dans le temps) et le budget. Aucun accord ne part sans le geste de la personne."
             texte "Sur le web, le bureau, l'iPhone, l'iPad, le Mac et Android. Windows, le site statique, le C et Godot refusent la phrase, avec sa ligne. Un agent inconnu, ou qu'aucune route n'ouvre, est refusé à la compilation."
         texte "Dans un essai de page, l'IA simulée répond aussi à l'agent, dans Chromium et sans réseau : `qui repond "…"` donne sa réponse, `qui demande "rembourser" sur la commande 3` lui fait demander l'accord (« Accepter » et « Refuser » sont alors à l'écran)."
+        texte "#### Les outils MCP, dans les deux sens"
+        texte "MCP (Model Context Protocol) est la façon commune dont les agents d'IA appellent des outils. Un serveur Humalis le parle dans les deux sens : ses agents utilisent les outils d'un serveur MCP extérieur, et il offre ses propres lectures et actions aux agents extérieurs."
+        code humalis :
+            serveur "boutique" :
+                roles gerant
+                ia
+                donnee produit :
+                    nom : texte
+                    prix : nombre
+                donnee commande par compte :
+                    total : nombre
+                    statut : texte au depart "ouverte"
+                route "produits" :
+                    tout le monde peut lire produit
+                route "commandes" :
+                    connecte peut lire commande
+                    connecte peut faire "annuler" sur commande :
+                        changer commande.statut par "annulee"
+                    seul gerant peut faire "rembourser" sur commande :
+                        changer commande.statut par "remboursee"
+
+                agent "conseiller" :
+                    consignes "Tu aides les clients."
+                    peut lire produit
+                    peut utiliser les outils de "meteo"
+
+                route "aide" :
+                    connecte peut parler a agent "conseiller"
+
+                route "outils" :
+                    agent externe connecte peut lire produit
+                    agent externe connecte peut lire commande
+                    agent externe connecte peut faire "annuler" sur commande avec accord
+                    agent externe connecte peut faire "rembourser" sur commande avec accord de gerant
+        texte "{accent "Les outils d'un serveur MCP extérieur."} `peut utiliser les outils de "meteo"` donne à l'agent les outils du serveur MCP nommé « meteo ». Son adresse ne s'écrit jamais dans le programme : elle se règle dans le `.env`, avec un jeton facultatif, et rien n'est réglé par défaut. Avec un jeton, l'adresse commence par `https://` (sauf vers la machine elle-même) :"
+        code :
+            HUMALIS_MCP_METEO_ADRESSE=https://meteo.exemple.fr/mcp
+            HUMALIS_MCP_METEO_JETON=
+        texte "Ce qu'envoie un serveur extérieur n'est pas fiable : les descriptions et les résultats de ses outils passent par les garde-fous de `@astratra/ai/guards`, comme tout ce que l'agent lit. Ses outils s'appellent `mcp_meteo_<outil>` : ils ne peuvent jamais se faire passer pour une lecture ou une action du programme, et ne contournent aucun droit. Leur nombre, la taille des descriptions et des résultats et le délai de réponse sont bornés ; un outil qui change entre sa découverte et son appel est refusé ; chaque appel est noté dans le journal des étapes, sans le jeton."
+        texte "{accent "Offrir ses actions aux agents extérieurs."} Dans une route, le sujet `agent externe` suivi de qui (`connecte`, `admin`, un rôle) ouvre un point MCP (`/api/outils`) dont les outils sont exactement ces lectures (`lire_produit`) et ces actions (`faire_annuler_commande`). L'agent extérieur agit au nom d'un compte, comme une personne et jamais avec plus de droits : les droits des routes et la séparation (`par compte`, règles `si`) sont revérifiés à chaque appel, le compte est relu à chaque fois, et les champs `en secret` ne sortent pas. Un agent externe ne peut que lire ou faire une action déjà écrite (jamais `creer`, `modifier` ou `supprimer` directement), et jamais sans compte : `agent externe tout le monde` est refusé."
+        texte "{accent "Le jeton de l'agent extérieur."} La personne connectée crée un jeton pour son agent dans l'application : `POST /auth/mcp/jeton` (`{ route: "outils" }`) rend `{ jeton, jti, ressource, expireLe }`. Ce jeton ne vaut que pour ce point MCP, pour elle seule, 15 minutes par défaut (`HUMALIS_MCP_JETON_DUREE`, en secondes, une heure au plus) ; il ne vaut jamais comme session de l'application. Elle voit ses jetons avec `GET /auth/mcp/jetons` et en ferme un avec `DELETE /auth/mcp/jetons/:jti` ; se déconnecter partout les ferme tous. L'agent l'envoie dans l'en-tête `Authorization: Bearer …` ; sans jeton valable, le point répond 401 et indique ses métadonnées de ressource protégée (`/.well-known/oauth-protected-resource/api/outils`). En production, réglez `HUMALIS_ADRESSE` (l'adresse publique du serveur) : la ressource et l'audience des jetons la commencent. Un navigateur d'une autre origine est refusé, sauf celles de `HUMALIS_MCP_ORIGINES`."
+        texte "{accent "L'accord vient de la personne, jamais de l'agent."} Une action `avec accord` ne s'exécute pas : elle attend dans la même file d'accords que les agents du serveur. La personne l'accepte dans l'application (`POST /auth/agents/accords/:id`), avec sa session ; un jeton d'agent externe n'y a pas accès. Avec `avec accord de gerant`, un gérant l'accepte, et l'action se fait au nom de la personne qui l'a demandée, avec ses droits à elle."
         texte "#### Encaisser un paiement"
         code humalis :
             serveur "commerce" :

@@ -18,6 +18,7 @@ describe('les packs Astratra du compilateur', () => {
       '@astratra/loyalty',
       '@astratra/ai',
       '@astratra/agent',
+      '@astratra/mcp',
       '@astratra/resilience',
       '@astratra/client',
     ]);

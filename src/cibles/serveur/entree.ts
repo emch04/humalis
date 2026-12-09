@@ -27,7 +27,14 @@ export function tableDesChemins(serveurs: ServeurRI[]): { chemin: string; servic
     // en direct (vérifications d'avant la revue 4.0.0, sur de vrais services lancés en production).
     for (const r of s.routes) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
     for (const r of s.routesAgents ?? []) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
-    if (s.agents?.some((a) => a.outils.some((o) => o.genre === 'faire' && o.accord !== undefined))) lignes.push({ chemin: '/auth/agents/accords', service: s.nom });
+    for (const r of s.routesMcp ?? []) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
+    if (s.routesMcp?.length) {
+      lignes.push({ chemin: '/.well-known/oauth-protected-resource', service: s.nom });
+      lignes.push({ chemin: '/auth/mcp', service: s.nom });
+    }
+    if (s.agents?.some((a) => a.outils.some((o) => o.genre === 'faire' && o.accord !== undefined)) || s.routesMcp?.some((r) => r.outils.some((o) => o.genre === 'faire' && o.accord !== undefined))) {
+      lignes.push({ chemin: '/auth/agents/accords', service: s.nom });
+    }
     // Les salons du multijoueur et les websockets nommés : des demandes « Upgrade » que le relais passe au service.
     for (const x of s.salons ?? []) lignes.push({ chemin: '/humalis/salons/' + x.nom, service: s.nom });
     for (const w of s.websockets ?? []) lignes.push({ chemin: '/ws/' + w.nom, service: s.nom });

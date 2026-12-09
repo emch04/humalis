@@ -5583,6 +5583,88 @@ In a page test, the simulated AI also answers the agent, in Chromium and without
 `qui repond "…"` gives its answer, `qui demande "rembourser" sur la commande 3` makes it ask for
 approval ("Accepter" and "Refuser" are then on screen).
 
+#### MCP tools, both ways
+
+MCP (Model Context Protocol) is the common way AI agents call tools. A Humalis server speaks it both
+ways: its agents use the tools of an outside MCP server, and it offers its own reads and actions to
+outside agents.
+
+```humalis
+serveur "boutique" :
+    roles gerant
+    ia
+    donnee produit :
+        nom : texte
+        prix : nombre
+    donnee commande par compte :
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "produits" :
+        tout le monde peut lire produit
+    route "commandes" :
+        connecte peut lire commande
+        connecte peut faire "annuler" sur commande :
+            changer commande.statut par "annulee"
+        seul gerant peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+
+    agent "conseiller" :
+        consignes "Tu aides les clients."
+        peut lire produit
+        peut utiliser les outils de "meteo"
+
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+    route "outils" :
+        agent externe connecte peut lire produit
+        agent externe connecte peut lire commande
+        agent externe connecte peut faire "annuler" sur commande avec accord
+        agent externe connecte peut faire "rembourser" sur commande avec accord de gerant
+```
+
+**Tools from an outside MCP server.** `peut utiliser les outils de "meteo"` gives the agent the tools
+of the MCP server named "meteo". Its address is never written in the program: it is set in `.env`,
+with an optional token, and nothing is set by default. With a token, the address must start with
+`https://` (except towards the machine itself):
+
+```
+HUMALIS_MCP_METEO_ADRESSE=https://meteo.example.com/mcp
+HUMALIS_MCP_METEO_JETON=
+```
+
+What an outside server sends is not trusted: its tool descriptions and results go through
+`@astratra/ai/guards`, like everything the agent reads. Its tools are named `mcp_meteo_<tool>`: they
+can never pass for a read or an action of the program, and bypass no right. Their number, the size
+of descriptions and results, and the response time are bounded; a tool that changes between
+discovery and call is refused; every call is written to the step journal, without the token.
+
+**Offering your actions to outside agents.** In a route, the subject `agent externe` followed by who
+(`connecte`, `admin`, a role) opens an MCP endpoint (`/api/outils`) whose tools are exactly those reads
+(`lire_produit`) and actions (`faire_annuler_commande`). The outside agent acts on behalf of an
+account, like a person and never with more rights: route rights and separation (`par compte`, `si`
+rules) are checked again on every call, the account is re-read every time, and `en secret` fields
+never leave. An outside agent can only read or run an action already written (never `creer`,
+`modifier` or `supprimer` directly), and never without an account: `agent externe tout le monde` is
+refused.
+
+**The outside agent's token.** The signed-in person creates a token for their agent in the app:
+`POST /auth/mcp/jeton` (`{ route: "outils" }`) returns `{ jeton, jti, ressource, expireLe }`. This
+token is only valid for that MCP endpoint, for that person only, 15 minutes by default
+(`HUMALIS_MCP_JETON_DUREE`, in seconds, one hour at most); it is never valid as an app session. They
+list their tokens with `GET /auth/mcp/jetons` and close one with `DELETE /auth/mcp/jetons/:jti`;
+signing out everywhere closes them all. The agent sends it in the `Authorization: Bearer …` header;
+without a valid token the endpoint answers 401 and points to its protected resource metadata
+(`/.well-known/oauth-protected-resource/api/outils`). In production, set `HUMALIS_ADRESSE` (the
+server's public address): the resource and the token audience start with it. A browser from another
+origin is refused, except those in `HUMALIS_MCP_ORIGINES`.
+
+**Approval comes from the person, never from the agent.** An action `avec accord` does not run: it
+waits in the same approval queue as the server's agents. The person approves it in the app
+(`POST /auth/agents/accords/:id`), with their session; an outside agent token has no access there.
+With `avec accord de gerant`, a manager approves it, and the action runs on behalf of the person who
+asked, with their own rights.
+
 #### Taking a payment
 
 ```humalis

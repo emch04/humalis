@@ -715,6 +715,8 @@ export interface Route {
   cache?: { secondes: number; ligne: number };
   /** « connecte peut parler a agent "conseiller" » : cette route ouvre un agent du serveur (IA2, P10). */
   droitAgent?: DroitAgent;
+  /** « agent externe connecte peut … » : cette route expose des outils MCP aux agents extérieurs (IA3, P16). */
+  droitsMcp?: DroitAgentExterne[];
   ligne: number;
 }
 
@@ -821,11 +823,17 @@ export interface DroitAgent {
   ligne: number;
 }
 
-/** Un outil autorisé dans le bloc d'un agent : lecture, action (avec accord éventuel) ou délégation (P10, P12, P13). */
+/** « agent externe connecte peut lire produit » ou « … peut faire "rembourser" sur commande avec accord » (IA3, P16). */
+export type DroitAgentExterne =
+  | { type: 'DroitAgentExterne'; qui: Qui; genre: 'lire'; donnee: string; ligne: number }
+  | { type: 'DroitAgentExterne'; qui: Qui; genre: 'faire'; action: string; donnee: string; accord?: 'personne' | string; ligne: number };
+
+/** Un outil autorisé dans le bloc d'un agent : lecture, action (avec accord éventuel), délégation ou serveur MCP (P10, P12, P13, P15). */
 export type OutilAgent =
   | { genre: 'lire'; donnee: string; ligne: number }
   | { genre: 'faire'; action: string; donnee: string; accord?: 'personne' | string; ligne: number }
-  | { genre: 'confier'; agent: string; ligne: number };
+  | { genre: 'confier'; agent: string; ligne: number }
+  | { genre: 'mcp'; source: string; ligne: number };
 
 /** « agent "conseiller" avec ia "rapide" : » dans un serveur (IA2, P10, P12, P13). */
 export interface AgentServeur {

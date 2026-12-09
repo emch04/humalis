@@ -23,6 +23,8 @@ export const PACKS: readonly { nom: string; version: string; cible: string }[] =
   // Seulement dans le serveur d'un programme qui interroge une IA (« ia », « ia "rapide" ») ou déclare un agent.
   { nom: '@astratra/ai', version: VERSIONS_SERVEUR.ai, cible: 'serveur' },
   { nom: '@astratra/agent', version: VERSIONS_SERVEUR.agent, cible: 'serveur' },
+  // Seulement dans le serveur d'un programme qui utilise MCP (client dans un agent ou serveur MCP sur une route).
+  { nom: '@astratra/mcp', version: VERSIONS_SERVEUR.mcp, cible: 'serveur' },
   { nom: '@astratra/resilience', version: VERSIONS_SERVEUR.resilience, cible: 'serveur' },
   { nom: '@astratra/client', version: VERSIONS.client, cible: 'web' },
 ];

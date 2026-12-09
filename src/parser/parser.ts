@@ -105,7 +105,7 @@ import type {
   Boucle,
   Evenement,
   GenreEvenement,
-  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DroitAgent, AgentServeur, OutilAgent, DemandeIa, DemandeAgent, ParlerAgent, ClassementIa, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
+  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DroitAgent, DroitAgentExterne, AgentServeur, OutilAgent, DemandeIa, DemandeAgent, ParlerAgent, ClassementIa, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
 
 /**
  * Les fautes trouvées dans des instructions pendant la lecture d'un fichier. Après une faute, la lecture
@@ -1374,6 +1374,8 @@ function analyserServeur(flux: FluxTokens): Serveur {
       if (droit.type === 'DroitIa') droitIa = droit;
     } else if (estDroitAgent(flux)) {
       throw new ErreurSyntaxique('« … peut parler a agent » s’écrit dans une route, par exemple : route "aide" : puis, en dessous, connecte peut parler a agent "conseiller".', token.ligne);
+    } else if (estLeMot(token, 'agent') && estLeMot(flux.regarder(1), 'externe')) {
+      throw new ErreurSyntaxique('« agent externe … peut … » s’écrit dans une route, par exemple : route "outils" : puis, en dessous, agent externe connecte peut lire produit.', token.ligne);
     } else if (estLeMot(token, 'agent') && flux.regarder(1).type === 'CHAINE') {
       agents.push(analyserAgentServeur(flux));
     } else if (estLeMot(token, 'paiements')) {
@@ -1838,6 +1840,7 @@ function analyserRoute(flux: FluxTokens, avecRoles = false): Route {
   const droitsServices: DroitService[] = [];
   let cache: Route['cache'];
   let droitAgent: DroitAgent | undefined;
+  const droitsMcp: DroitAgentExterne[] = [];
   chaqueLigne(flux, () => {
     if (estLeMot(flux.actuel(), 'en') && estLeMot(flux.regarder(1), 'cache')) {
       // « en cache pendant 5 minutes » : les lectures de la route se gardent ; une écriture les efface.
@@ -1857,6 +1860,8 @@ function analyserRoute(flux: FluxTokens, avecRoles = false): Route {
       apresCreation = analyserApresCreation(flux);
     } else if (estLeMot(flux.actuel(), 'serveur') && flux.regarder(1).type === 'CHAINE') {
       droitsServices.push(analyserDroitService(flux));
+    } else if (estLeMot(flux.actuel(), 'agent') && estLeMot(flux.regarder(1), 'externe')) {
+      droitsMcp.push(analyserDroitAgentExterne(flux));
     } else {
       const lue = analyserRegle(flux, avecRoles);
       if (lue.type === 'Regle') regles.push(lue);
@@ -1868,7 +1873,64 @@ function analyserRoute(flux: FluxTokens, avecRoles = false): Route {
       } else throw new ErreurSyntaxique('« … peut demander a ia » s’écrit directement dans le serveur, pas dans une route.', lue.ligne);
     }
   });
-  return { type: 'Route', adresse, regles, ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ...(droitAgent ? { droitAgent } : {}), ligne: debut.ligne };
+  return { type: 'Route', adresse, regles, ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ...(droitAgent ? { droitAgent } : {}), ...(droitsMcp.length ? { droitsMcp } : {}), ligne: debut.ligne };
+}
+
+/** « agent externe connecte peut lire produit » ; « agent externe connecte peut faire "rembourser" sur commande avec accord » (IA3, P16). */
+function analyserDroitAgentExterne(flux: FluxTokens): DroitAgentExterne {
+  const debut = flux.avancer();
+  flux.avancer(); // externe
+  const mots: string[] = [];
+  while (!estLeMot(flux.actuel(), 'peut') && !estLeMot(flux.actuel(), 'peuvent') && !flux.verifier('FIN_LIGNE') && !flux.estFini()) {
+    mots.push(motDe(flux.avancer()));
+  }
+  const brut = mots.join(' ');
+  if (!brut || brut === 'tout monde') {
+    throw new ErreurSyntaxique('un agent externe agit toujours au nom d’un compte connecté : écrivez par exemple « agent externe connecte peut lire produit ».', debut.ligne);
+  }
+  const seul = mots[0] === 'seul' || mots[0] === 'seuls';
+  const nommes = mots.slice(seul ? 1 : 0).filter((m) => m !== 'et' && m !== ',' && m !== 'admin');
+  const qui: Qui | undefined = (
+    { connecte: 'connecte', 'utilisateur connecte': 'connecte', 'seul admin': 'admin', admin: 'admin' } as Record<string, Qui>
+  )[brut] ?? (nommes.length > 0 ? (`role:${nommes.join(',')}` as Qui) : undefined);
+  if (!qui) {
+    throw new ErreurSyntaxique('qui peut utiliser cet outil MCP ? Écrivez « agent externe connecte », « agent externe admin » ou « agent externe <role> ».', debut.ligne);
+  }
+  if (estLeMot(flux.actuel(), 'peuvent')) flux.avancer();
+  else if (estLeMot(flux.actuel(), 'peut')) flux.avancer();
+  else throw new ErreurSyntaxique('« agent externe … » doit être suivi de « peut lire <donnee> » ou « peut faire "…" sur <donnee> ».', debut.ligne);
+
+  if (estLeMot(flux.actuel(), 'lire')) {
+    flux.avancer();
+    const donnee = flux.attendreNom('le nom de la donnée que l’agent externe peut lire : agent externe connecte peut lire produit').nom;
+    return { type: 'DroitAgentExterne', qui, genre: 'lire', donnee, ligne: debut.ligne };
+  }
+  if (estLeMot(flux.actuel(), 'faire')) {
+    flux.avancer();
+    const action = flux.attendre('CHAINE', undefined, 'le nom de l’action entre guillemets : agent externe connecte peut faire "rembourser" sur commande').valeur;
+    if (!estLeMot(flux.actuel(), 'sur')) throw new ErreurSyntaxique(`on écrit : agent externe connecte peut faire "${action}" sur commande`, debut.ligne);
+    flux.avancer();
+    const donnee = flux.attendreNom('la donnée de l’action : agent externe connecte peut faire "rembourser" sur commande').nom;
+    if (flux.verifier('PONCTUATION', ':')) {
+      throw new ErreurSyntaxique(`ce droit expose une action déjà écrite dans la route de « ${donnee} », sans deux-points ni corps : agent externe connecte peut faire "${action}" sur ${donnee}`, debut.ligne);
+    }
+    let accord: 'personne' | string | undefined;
+    if (estLeMot(flux.actuel(), 'avec')) {
+      flux.avancer();
+      if (!estLeMot(flux.actuel(), 'accord')) throw new ErreurSyntaxique(`après « avec », écrivez « accord » ou « accord de gerant » : agent externe connecte peut faire "${action}" sur ${donnee} avec accord`, debut.ligne);
+      flux.avancer();
+      if (!flux.verifier('FIN_LIGNE') && !flux.verifier('DEDENT') && !flux.estFini() && !flux.verifier('PONCTUATION', ':')) {
+        accord = flux.attendreNom('le rôle qui donne son accord : avec accord de gerant').nom;
+      } else {
+        accord = 'personne';
+      }
+      if (flux.verifier('PONCTUATION', ':')) {
+        throw new ErreurSyntaxique(`ce droit expose une action déjà écrite dans la route de « ${donnee} », sans deux-points ni corps : agent externe connecte peut faire "${action}" sur ${donnee}`, debut.ligne);
+      }
+    }
+    return { type: 'DroitAgentExterne', qui, genre: 'faire', action, donnee, ...(accord !== undefined ? { accord } : {}), ligne: debut.ligne };
+  }
+  throw new ErreurSyntaxique('un agent externe ne peut que lire une donnée ou faire une action nommée : écrivez « lire <donnee> » ou « faire "…" sur <donnee> ».', debut.ligne);
 }
 
 /** « le serveur "commandes" peut lire produit » ; « le serveur "commandes" peut faire "reserver" sur produit » (sans corps : l'action existe déjà). */
@@ -2137,6 +2199,16 @@ function analyserAgentServeur(flux: FluxTokens): AgentServeur {
         flux.avancer();
         const cible = flux.avancer().valeur;
         outils.push({ genre: 'confier', agent: cible, ligne });
+        return;
+      }
+      if (estLeMot(flux.actuel(), 'utiliser')) {
+        flux.avancer();
+        if (!estLeMot(flux.actuel(), 'outils') || flux.regarder(1).type !== 'CHAINE') {
+          throw new ErreurSyntaxique('on écrit : peut utiliser les outils de "meteo"', ligne);
+        }
+        flux.avancer();
+        const source = flux.avancer().valeur;
+        outils.push({ genre: 'mcp', source, ligne });
         return;
       }
       throw new ErreurSyntaxique('dans un agent, après « peut », écrivez « lire <donnee> », « faire "…" sur <donnee> » ou « confier a agent "…" ».', ligne);

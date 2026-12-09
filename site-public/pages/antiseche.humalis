@@ -1232,6 +1232,44 @@ page "antiseche" a l'adresse "/antiseche" :
                             texte reponse
                             quand l'utilisateur clique sur "Envoyer" :
                                 parler a agent "conseiller" "Bonjour" dans reponse
+                bloc avec style "aide-entree" :
+                    texte "Les outils MCP dans les deux sens" en anglais "MCP tools both ways" avec style "aide-besoin"
+                    code humalis :
+                        serveur "boutique" :
+                            roles gerant
+                            ia
+                            donnee produit :
+                                nom : texte
+                                prix : nombre
+                            donnee commande par compte :
+                                total : nombre
+                                statut : texte au depart "ouverte"
+                            route "produits" :
+                                tout le monde peut lire produit
+                            route "commandes" :
+                                connecte peut lire commande
+                                seul gerant peut faire "rembourser" sur commande :
+                                    changer commande.statut par "remboursee"
+                            agent "conseiller" :
+                                consignes "Tu aides les clients."
+                                peut lire produit
+                                peut utiliser les outils de "meteo"
+                            route "aide" :
+                                connecte peut parler a agent "conseiller"
+                            route "outils" :
+                                agent externe connecte peut lire produit
+                                agent externe connecte peut faire "rembourser" sur commande avec accord
+                bloc avec style "aide-entree" :
+                    texte "Un agent externe sans compte" en anglais "An outside agent without an account" avec style "aide-besoin"
+                    texte "À éviter" en anglais "Avoid" avec style "aide-eviter"
+                    code humalis :
+                        serveur "boutique" :
+                            donnee produit :
+                                nom : texte
+                            route "produits" :
+                                tout le monde peut lire produit
+                            route "outils" :
+                                agent externe tout le monde peut lire produit
         bloc avec ancre "site" et style "aide-section" :
             soustitre "Le site, les langues et le reste" en anglais "The site, languages and the rest"
             bloc avec style "aide-entrees" :
