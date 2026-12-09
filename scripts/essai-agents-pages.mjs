@@ -76,7 +76,16 @@ const fauxIa = createServer((req, res) => {
     const question = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
     const ecrire = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
     res.writeHead(200, { 'content-type': 'text/event-stream' });
-    if (/rembours/i.test(String(question)) && dernier.role !== 'tool') {
+    // Après la décision de la personne, le serveur ajoute sa note : l'agent conclut, sans redemander l'outil.
+    const note = dernier.role === 'user' && String(dernier.content ?? '').startsWith('Note du serveur');
+    if (note) {
+      const conclusion = String(dernier.content).includes('a accepté') ? 'C’est fait : la commande du vélo rouge est remboursée.' : 'Entendu, je ne rembourse pas la commande.';
+      for (const mot of conclusion.match(/\S+\s*/g)) {
+        ecrire({ choices: [{ delta: { content: mot }, finish_reason: null }] });
+        await attendre(250);
+      }
+      ecrire({ choices: [{ delta: {}, finish_reason: 'stop' }] });
+    } else if (/rembours/i.test(String(question)) && dernier.role !== 'tool') {
       ecrire({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'appel-1', function: { name: 'faire_rembourser_commande', arguments: JSON.stringify({ id: commandeId }) } }] }, finish_reason: 'tool_calls' }] });
     } else {
       const texte = dernier.role === 'tool' ? 'Je vous propose de rembourser la commande du vélo rouge : acceptez-vous ?' : 'Votre commande du vélo rouge est bien en route, livraison prévue jeudi.';
@@ -224,7 +233,7 @@ try {
     const carte = page.locator('.humalis-accord-agent').first();
     await carte.waitFor({ state: 'visible', timeout: delai });
     const contenu = await carte.innerText();
-    if (!contenu.includes('rembourser') || !contenu.includes(commandeId)) throw new Error(`La carte d'accord ne dit pas ce qui sera fait : ${contenu}`);
+    if (!contenu.includes('rembourser') || !/v[ée]lo rouge/i.test(contenu)) throw new Error(`La carte d'accord ne dit pas ce qui sera fait : ${contenu}`);
     await attendre(1000);
     if ((await statut()) !== 'ouverte') throw new Error('La commande a changé avant l’accord.');
     console.log(`✓ 2. demande d'accord affichée, commande encore « ouverte » : ${contenu.replace(/\s+/g, ' ')}`);
@@ -237,6 +246,31 @@ try {
     const apres = await statut();
     if (apres !== 'remboursee') throw new Error(`La commande n’est pas remboursée après l’accord (« ${apres} »).`);
     console.log('✓ 3. « Accepter » : la commande est « remboursee » en base.');
+    verifications++;
+    // 4. L'agent reprend la conversation : le serveur enregistre sa conclusion après la note de l'accord, et la page la montre.
+    const lireJson = async (chemin) => {
+      let r = await fetch(base + chemin, { headers: entetes });
+      if (r.status === 401) { entetes = await connecter(); r = await fetch(base + chemin, { headers: entetes }); }
+      return r.json();
+    };
+    let conclusion = '';
+    for (const debutSuite = Date.now(); !conclusion && Date.now() - debutSuite < delai; ) {
+      const liste = await lireJson('/api/aide/conversations');
+      const derniere = Array.isArray(liste) && liste.length ? await lireJson('/api/aide/conversations/' + liste[liste.length - 1].id) : null;
+      const messages = derniere?.messages ?? [];
+      const note = messages.map((m) => m.role === 'user' && String(m.text ?? '').startsWith('Note du serveur')).lastIndexOf(true);
+      const apres = note >= 0 ? messages.slice(note + 1).find((m) => m.role === 'assistant' && String(m.text ?? '').trim()) : undefined;
+      if (apres) conclusion = String(apres.text).replace(/\s+/g, ' ').trim();
+      else await attendre(1000);
+    }
+    if (!conclusion) throw new Error('L’agent n’a pas repris la conversation après l’accord.');
+    let suite = '';
+    for (const debutVue = Date.now(); Date.now() - debutVue < 10_000; await attendre(300)) {
+      suite = await lire();
+      if (suite.includes(conclusion.slice(0, 40))) break;
+    }
+    if (!suite.includes(conclusion.slice(0, 40))) throw new Error(`La conclusion de l’agent n’est pas dans la page : « ${conclusion} »`);
+    console.log(`✓ 4. l'agent conclut après « Accepter », dans la page : ${conclusion.slice(0, 220)}`);
     verifications++;
     await page.screenshot({ path: join(travail, 'chromium-accepte.png'), fullPage: true });
     console.log(`Captures : ${travail}/chromium-*.png`);

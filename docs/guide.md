@@ -5569,8 +5569,17 @@ test "le conseiller demande l'accord" de page "aide" :
 - La **conversation continue** d'un envoi à l'autre : la page garde son identifiant, et l'oublie à la
   déconnexion ou quand un autre compte se connecte.
 - Quand l'agent demande un **accord**, la page le montre d'elle-même : l'agent, l'action et la fiche
-  visée, avec deux boutons, **Accepter** et **Refuser**. L'action n'est faite qu'après « Accepter » ;
-  « Refuser » n'écrit rien. Une demande expirée ou déjà tranchée est dite clairement.
+  visée, avec deux boutons, **Accepter** et **Refuser**. La fiche est dite par son premier champ de
+  texte (un nom, un titre…), que le serveur lit avec les droits de la personne, jamais un champ
+  `en secret` ; sans champ de texte, par son identifiant. L'action n'est faite qu'après
+  « Accepter » ; « Refuser » n'écrit rien. Une demande expirée ou déjà tranchée est dite clairement.
+- Après « Accepter », **l'agent reprend la conversation** : le serveur lui rend le résultat de l'action
+  et il conclut, au fil de l'eau, dans la même variable. Après « Refuser », il le sait aussi. Étapes et
+  budget sont comptés comme pour une question.
+- Une page **rechargée** (ou une application rouverte) montre de nouveau les demandes encore en attente
+  du compte connecté, jamais celles d'un autre compte.
+- Dans un projet **en services**, la page peut parler à l'agent d'un autre service que celui des
+  comptes : la session est la même, les droits sont ceux du service de l'agent.
 - Les **erreurs** (pas connecté, pas le droit, budget de la conversation atteint, fiche changée
   entre-temps, service absent) s'affichent comme celles de `demander a ia` ; dans `essayer :`, elles
   passent à `si erreur :`.
@@ -5583,7 +5592,12 @@ test "le conseiller demande l'accord" de page "aide" :
 
 Dans un essai de page, l'IA simulée répond aussi à l'agent, dans Chromium et sans réseau :
 `qui repond "…"` donne sa réponse, `qui demande "rembourser" sur la commande 3` lui fait demander
-l'accord (« Accepter » et « Refuser » sont alors à l'écran).
+l'accord (« Accepter » et « Refuser » sont alors à l'écran) ; une réponse simulée de plus devient la
+conclusion de l'agent après la décision.
+
+Côté serveur, `POST /api/aide/accords/:id` répond en flux quand on le lui demande
+(`Accept: text/event-stream`) : la décision `{ decision }`, puis la suite de l'agent (`{ t }`, `{ fin }`).
+`GET /api/aide/accords?pour=moi` liste les demandes en attente que la personne peut trancher.
 
 #### Les outils MCP, dans les deux sens
 
@@ -6102,6 +6116,9 @@ page "accueil" :
   id … dans produit`. **Lui demander une action** : `faire "reserver" sur produit du serveur
   "catalogue" avec quantite = 2`. L'appel se fait au nom de la personne qui a lancé l'action : l'autre
   service vérifie ses propres règles. Son refus revient tel quel, et l'action s'arrête.
+- **Parler à l'agent d'un autre service** : `parler a agent "conseiller" champ "question" dans reponse`
+  va au service qui ouvre la route de l'agent, avec la session du service des comptes ; l'agent n'a que
+  les droits écrits dans son service.
 - **Sans personne connectée** (une tâche planifiée, un message reçu), le service agit en son propre
   nom, et seulement pour ce que l'autre service lui donne :
   `le serveur "commandes" peut faire "reserver" sur produit`, ou `le serveur "commandes" peut lire produit`.

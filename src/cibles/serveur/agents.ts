@@ -62,6 +62,32 @@ function droitLectureDe(qui: string | null, aConditions: boolean): string {
   return aConditions ? '(_m: { role: string }) => true' : '(m: { role: string }) => m.role === "admin"';
 }
 
+/**
+ * IA4 : ce que la carte d'accord d'une page montre de la fiche visée, son premier champ de texte (nom, titre…), lu par
+ * le serveur avec les droits de lecture et la séparation de la personne, jamais un champ « en secret » ni un champ
+ * qu'aucune lecture ne rend. Sans route qui lit la donnée, ou sans champ de texte : rien (la page montre l'identifiant).
+ */
+function codeLibelle(serveur: ServeurRI, nomDonnee: string): string | undefined {
+  const donnee = serveur.donnees.find((d) => d.nom === nomDonnee);
+  const route = serveur.routes.find((r) => r.donnee === nomDonnee && (r.droits.lire !== null || conditionsDe(r, 'lire').length > 0));
+  if (!donnee || !route) return undefined;
+  const rendus = champsRendus(serveur, donnee, camel);
+  const champ = donnee.champs.find((c) => c.type.genre === 'texte' && !('image' in c.type && c.type.image) && !c.enSecret && (!rendus || rendus.includes(camel(c.nom))));
+  if (!champ) return undefined;
+  const routeVar = `route${pascal(route.adresse)}`;
+  const separee = estSeparee(donnee, route);
+  const verif = droitLectureDe(route.droits.lire, conditionsDe(route, 'lire').length > 0);
+  return `async (id: string, moi: Moi) => {
+            if (!(${verif})(moi)) return undefined;
+            const fiche = await stockages.${camel(nomDonnee)}.trouver(id);
+            if (!fiche) return undefined;
+            ${separee ? `const portee = porteeDe(moi, separation${routeVar}, regles${routeVar}.lire);
+            if (!portee || !dansPortee(fiche, portee)) return undefined;` : ''}
+            const valeur = (fiche as Record<string, unknown>)[${JSON.stringify(camel(champ.nom))}];
+            return typeof valeur === 'string' && valeur.trim() ? valeur.trim().slice(0, 120) : undefined;
+          }`;
+}
+
 /** Le bloc de définition et de montage des agents dans `creerServeur`. */
 export function codeAgents(serveur: ServeurRI): string {
   if (!avecAgents(serveur)) return '';
@@ -105,12 +131,14 @@ export function codeAgents(serveur: ServeurRI): string {
         const fn = identAction(routeVar, action.nom);
         const paramsSchema = Object.fromEntries((action.parametres ?? []).map((p) => [camel(p.nom), schemaParametre(p.type)]));
         const filtrer = filtreChampsRendus(serveur, o.donnee);
+        const libelle = codeLibelle(serveur, o.donnee);
         return `{
           genre: 'faire' as const,
           action: ${JSON.stringify(o.action)},
           donnee: ${JSON.stringify(o.donnee)},
           qui: ${JSON.stringify(action.qui)},
           ${o.accord !== undefined ? `accord: ${JSON.stringify(o.accord)},` : ''}
+          ${o.accord !== undefined && libelle ? `libelle: ${libelle},` : ''}
           parametres: ${JSON.stringify(paramsSchema)},
           executer: async (id: string, parametres: Record<string, unknown>, moi?: Moi, req?: unknown) => {
             const resultat = await ${fn}(id, parametres, moi, req);
@@ -234,7 +262,7 @@ export interface MoiAgent { id: string; role: string; [champ: string]: unknown }
 
 export type OutilAgentDef =
   | { genre: 'lire'; donnee: string; lire: (id: string | undefined, moi?: MoiAgent, limite?: number) => Promise<Record<string, unknown>[]> }
-  | { genre: 'faire'; action: string; donnee: string; qui: string; accord?: 'personne' | string; parametres?: Record<string, Record<string, unknown>>; executer: (id: string, parametres: Record<string, unknown>, moi?: MoiAgent, req?: unknown) => Promise<Record<string, unknown>> }
+  | { genre: 'faire'; action: string; donnee: string; qui: string; accord?: 'personne' | string; parametres?: Record<string, Record<string, unknown>>; executer: (id: string, parametres: Record<string, unknown>, moi?: MoiAgent, req?: unknown) => Promise<Record<string, unknown>>; libelle?: (id: string, moi: MoiAgent) => Promise<string | undefined> }
   | { genre: 'confier'; agent: string }
   | { genre: 'mcp'; source: string };
 
@@ -267,6 +295,18 @@ export interface AccordPropose {
   parametres: Record<string, unknown>;
   roleRequis: string | null;
   expireLe: string | null;
+  /** Un champ lisible de la fiche visée (son premier champ de texte), lu avec les droits de la personne ; absent sinon. */
+  libelle?: string;
+}
+
+/** Ce que la personne a décidé sur une demande d'accord : l'agent reprend la conversation avec (IA4). */
+export interface RepriseAccord {
+  decision: 'approuver' | 'refuser';
+  action: string;
+  donnee: string;
+  cible: string;
+  libelle?: string;
+  resultat?: unknown;
 }
 
 export interface MessageAgent {
@@ -643,6 +683,8 @@ export function creerAgents(options: OptionsAgents) {
       budgetPartage?: { coutEuros: number };
       etapesCollectees?: EtapeJournal[];
       accordsCollectes?: AccordPropose[];
+      /** Après la décision de la personne sur un accord : l'agent conclut dans la même conversation (IA4). */
+      reprise?: RepriseAccord;
     },
   ): Promise<ResultatExecutionAgent> {
     const agent = options.agents[nomAgent];
@@ -656,8 +698,9 @@ export function creerAgents(options: OptionsAgents) {
     }
     pile.add(nomAgent);
 
-    const question = entree.message.trim();
-    if (!question || question.length > QUESTION_MAX) {
+    // Une reprise n'a pas de question de la personne : la note du serveur vient plus bas, une fois les garde-fous prêts.
+    const question = entree.reprise ? '' : entree.message.trim();
+    if (!entree.reprise && (!question || question.length > QUESTION_MAX)) {
       throw new ErreurAgent('ce message est vide ou trop long', 400);
     }
 
@@ -827,6 +870,8 @@ export function creerAgents(options: OptionsAgents) {
                   qui: outil.qui,
                 } satisfies MetaAccord,
               });
+              // Ce que la page montre de la fiche : un champ lisible, lu avec les droits et la séparation de la personne.
+              const libelle = entree.moi && outil.libelle ? await outil.libelle(id, entree.moi).catch(libelleIllisible) : undefined;
               const accord: AccordPropose = {
                 id: proposee.id,
                 agent: nomAgent,
@@ -836,6 +881,7 @@ export function creerAgents(options: OptionsAgents) {
                 parametres,
                 roleRequis,
                 expireLe: proposee.expiresAt ? new Date(proposee.expiresAt).toISOString() : null,
+                ...(libelle ? { libelle } : {}),
               };
               noterAccord(accord);
               noterEtape({
@@ -951,7 +997,25 @@ export function creerAgents(options: OptionsAgents) {
 
     // Historique chargé seulement si « se souvient des conversations » (et pas pour une délégation ponctuelle).
     const historique: MessageAgent[] = !estDelegation && agent.memoire ? JSON.parse(JSON.stringify(conv.messages)) : [];
-    const messages: MessageAgent[] = [...historique, { role: 'user', text: question }];
+    let aDire = question;
+    if (entree.reprise) {
+      // La décision vient de la personne (son clic), le résultat de l'action du serveur : une note du serveur, jamais une
+      // consigne venue d'une donnée ; le résultat (la fiche) est encadré par les garde-fous comme toute donnée lue.
+      const r = entree.reprise;
+      const fiche = r.libelle ? '« ' + r.libelle + ' »' : r.cible;
+      const outilFait = nomOutilFaire(r.action, r.donnee);
+      if (r.decision === 'approuver') {
+        const encadre = await gardes.toolResult(r.resultat ?? {}, run, { tool: outilFait, external: true });
+        aDire = "Note du serveur (pas un message de la personne) : la personne a accepté l'action « " + r.action + ' » sur la fiche « ' + r.donnee + ' » ' + fiche
+          + ". L'action est faite ; voici la fiche après l'action. Dis-le-lui brièvement, sans refaire cette action.\n" + String(encadre.content);
+        noterEtape({ horodatage: new Date(maintenant()).toISOString(), agent: nomAgent, outil: outilFait, arguments: { id: r.cible }, statut: 'ok', resultat: 'Accord donné : action faite.' });
+      } else {
+        aDire = "Note du serveur (pas un message de la personne) : la personne a refusé l'action « " + r.action + ' » sur la fiche « ' + r.donnee + ' » ' + fiche
+          + ". Rien n'a été fait. Prends-en acte brièvement et ne redemande pas cette action.";
+        noterEtape({ horodatage: new Date(maintenant()).toISOString(), agent: nomAgent, outil: outilFait, arguments: { id: r.cible }, statut: 'refus', resultat: 'Accord refusé : rien n’a été fait.' });
+      }
+    }
+    const messages: MessageAgent[] = [...historique, { role: 'user', text: aDire }];
 
     const debut = maintenant();
     let tours = 0;
@@ -1161,26 +1225,45 @@ export function creerAgents(options: OptionsAgents) {
     }
   }
 
-  /** Liste les accords en attente visibles par cette personne. */
-  async function listerAccords(moi: MoiAgent, filtreAgent?: string) {
+  // Un libellé illisible (base indisponible…) n'empêche rien : la page montre l'identifiant, et le journal dit pourquoi.
+  const libelleIllisible = (erreur: unknown): undefined => {
+    console.error("Le libellé d'une fiche n'a pas pu être lu pour une demande d'accord :", erreur instanceof Error ? erreur.message : String(erreur));
+    return undefined;
+  };
+
+  /** Vrai si cette personne peut trancher l'accord (même règle que la file d'accords) : jamais celui d'un autre compte. */
+  const peutDecider = (action: ApprovalAction, moi: MoiAgent): boolean => {
+    const meta = (action.meta ?? {}) as MetaAccord;
+    if (meta.roleRequis) return (moi.role === 'admin' || moi.role === meta.roleRequis) && autorise(moi, meta.qui);
+    return meta.compteId !== null && meta.compteId === String(moi.id) && autorise(moi, meta.qui);
+  };
+
+  /**
+   * Liste les accords en attente visibles par cette personne ; « pourMoi » : seulement ceux qu'elle peut trancher et
+   * pas encore expirés (ce qu'une page réaffiche à son ouverture). Le libellé de la fiche est lu avec SES droits.
+   */
+  async function listerAccords(moi: MoiAgent, filtreAgent?: string, pourMoi = false) {
     const enAttente = await approbations.list({ status: 'pending', limit: 100 });
-    return enAttente
-      .filter((a) => peutVoirAccord(a, moi, filtreAgent))
-      .map((a) => {
-        const meta = (a.meta ?? {}) as MetaAccord;
-        const inp = (a.input ?? {}) as { id?: string; parametres?: Record<string, unknown> };
-        return {
-          id: a.id,
-          agent: meta.agent,
-          action: meta.action,
-          donnee: meta.donnee,
-          cible: meta.cible ?? inp.id ?? '',
-          parametres: inp.parametres ?? {},
-          roleRequis: meta.roleRequis,
-          creeLe: new Date(a.createdAt).toISOString(),
-          expireLe: a.expiresAt ? new Date(a.expiresAt).toISOString() : null,
-        };
-      });
+    const visibles = enAttente.filter((a) => peutVoirAccord(a, moi, filtreAgent) && (!pourMoi || (peutDecider(a, moi) && (!a.expiresAt || a.expiresAt > maintenant()))));
+    return Promise.all(visibles.map(async (a) => {
+      const meta = (a.meta ?? {}) as MetaAccord;
+      const inp = (a.input ?? {}) as { id?: string; parametres?: Record<string, unknown> };
+      const cible = meta.cible ?? inp.id ?? '';
+      const lire = outilsActionParType.get(a.type)?.libelle;
+      const libelle = lire && cible ? await lire(String(cible), moi).catch(libelleIllisible) : undefined;
+      return {
+        id: a.id,
+        agent: meta.agent,
+        action: meta.action,
+        donnee: meta.donnee,
+        cible,
+        parametres: inp.parametres ?? {},
+        roleRequis: meta.roleRequis,
+        creeLe: new Date(a.createdAt).toISOString(),
+        expireLe: a.expiresAt ? new Date(a.expiresAt).toISOString() : null,
+        ...(libelle ? { libelle } : {}),
+      };
+    }));
   }
 
   async function lireConversation(nomAgent: string, id: string, moi: MoiAgent): Promise<ConversationAgent | null> {
@@ -1298,7 +1381,7 @@ export function creerAgents(options: OptionsAgents) {
     return async (req, res, next) => {
       try {
         res.set('Cache-Control', 'no-store');
-        res.json(await listerAccords(moiDeReq(req), filtreAgent));
+        res.json(await listerAccords(moiDeReq(req), filtreAgent, (req.query as Record<string, unknown> | undefined)?.pour === 'moi'));
       } catch (erreur) { next(erreur); }
     };
   }
@@ -1314,15 +1397,45 @@ export function creerAgents(options: OptionsAgents) {
           return;
         }
         const id = String(req.params.id);
-        if (filtreAgent) {
-          const existant = await approbations.get(id);
-          if (existant && ((existant.meta as MetaAccord | null)?.agent !== filtreAgent)) {
-            res.status(404).json({ erreur: 'Cet accord est introuvable.' });
-            return;
-          }
+        const existant = await approbations.get(id);
+        if (filtreAgent && existant && ((existant.meta as MetaAccord | null)?.agent !== filtreAgent)) {
+          res.status(404).json({ erreur: 'Cet accord est introuvable.' });
+          return;
         }
         const resultat = await trancherAccord(id, { decision, raison: typeof corps.raison === 'string' ? corps.raison : undefined, moi });
-        res.json(resultat);
+        // IA4 : la page demande la suite en flux (Accept: text/event-stream). Pour un accord de SA conversation, la
+        // décision part d'abord, puis l'agent conclut au fil de l'eau (budget et étapes comptés comme d'habitude).
+        // Un accord d'un rôle ou d'une tâche planifiée n'a pas de conversation à reprendre : la réponse reste en JSON.
+        const meta = (existant?.meta ?? null) as MetaAccord | null;
+        const enFlux = String(req.headers.accept ?? '').includes('text/event-stream');
+        const reprendre = enFlux && meta !== null && meta.compteId !== null && meta.compteId === String(moi.id) && !meta.roleRequis && Boolean(meta.conversationId) && Boolean(options.agents[meta.agent]);
+        if (!reprendre) { res.json(resultat); return; }
+        const arret = new AbortController();
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+        res.on('close', () => arret.abort());
+        const envoyer = (ev: object) => { if (!arret.signal.aborted) res.write('data: ' + JSON.stringify(ev) + '\n\n'); };
+        envoyer({ decision: resultat });
+        try {
+          const lire = outilsActionParType.get(existant!.type)?.libelle;
+          const libelle = lire ? await lire(meta!.cible, moi).catch(libelleIllisible) : undefined;
+          const suite = await executerInterne(meta!.agent, {
+            message: '',
+            conversationId: meta!.conversationId,
+            moi,
+            req,
+            signal: arret.signal,
+            surEtape: (etape) => envoyer({ etape }),
+            surAccord: (accord) => envoyer({ accord }),
+            surTexte: (t) => envoyer({ t }),
+            reprise: { decision, action: meta!.action, donnee: meta!.donnee, cible: meta!.cible, ...(libelle ? { libelle } : {}), ...('resultat' in resultat ? { resultat: resultat.resultat } : {}) },
+          });
+          envoyer({ fin: { conversation: suite.conversationId, etapes: suite.etapes.length, coutEuros: suite.coutEuros, ...(suite.raisonArret ? { raisonArret: suite.raisonArret } : {}) } });
+        } catch (erreur) {
+          // La décision est déjà faite : seule la suite de l'agent manque (budget atteint, service absent…).
+          envoyer({ erreur: erreur instanceof ErreurAgent ? erreur.message : "L'agent n'a pas pu reprendre la conversation." });
+          if (!(erreur instanceof ErreurAgent)) console.error("L'agent n'a pas pu reprendre après un accord :", erreur instanceof Error ? erreur.message : String(erreur));
+        }
+        res.end();
       } catch (erreur) {
         if (erreur instanceof ErreurAgent) { res.status(erreur.statut).json({ erreur: erreur.message }); return; }
         next(erreur);

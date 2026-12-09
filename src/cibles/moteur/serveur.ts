@@ -20,6 +20,9 @@ export function serveurJs(o: { application: Application; session: boolean; sessi
     ? `import.meta.env.${variableDAdresse(sourceSession, 'VITE')} ?? ${JSON.stringify(sourceSession.adresse.replace(/\/+$/, ''))}`
     : 'import.meta.env.VITE_HUMALIS_SERVEUR ?? \'\'';
   const avecParlerAgent = JSON.stringify([application.ecrans, application.composants]).includes('"type":"parlerAgent"');
+  // Les routes d'agents que les pages appellent : leurs demandes en attente reviennent à l'ouverture de la page.
+  const routesAgents = new Map<string, string>();
+  if (avecParlerAgent) JSON.stringify([application.ecrans, application.composants], (_cle, v: { type?: string; route?: string; agent?: string } | unknown) => { const a = v as { type?: string; route?: string; agent?: string }; if (a && typeof a === 'object' && a.type === 'parlerAgent' && a.route && a.agent) routesAgents.set(a.route, a.agent); return v; });
   return `// Produit par Humalis : les requêtes et la session des pages.
 import { signal, nettoyer } from './moteur.js';
 import { afficherMessage } from './outils.js';
@@ -30,13 +33,13 @@ ${sources ? `const SOURCES = {\n${configuration}\n};\n${SOURCES}` : ''}
 ${sessionDuServeur ? RENOUVELLEMENT : ''}
 ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
 ${serveurTexte(sources, sessionDuServeur)}
-${session ? sessionTexte(baseSession, sourceSession !== undefined, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent) : ''}
+${session ? sessionTexte(baseSession, sourceSession !== undefined, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents]) : ''}
 ${avecLocalesSynchro(application) ? reseauLocal(sessionDuServeur) : ''}
 ${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}`;
 }
 
-function sessionTexte(base: string, source: boolean, renouveler: boolean, securite: boolean, avecAgents = false): string {
-  return ((avecAgents ? SESSION.replace('imageEnvoyee, payer,', 'imageEnvoyee, parlerAgent, payer,') : SESSION) + (avecAgents ? AGENTS_SESSION : '') + (securite ? SECURITE_SESSION : ''))
+function sessionTexte(base: string, source: boolean, renouveler: boolean, securite: boolean, avecAgents = false, routesAgents: [string, string][] = []): string {
+  return ((avecAgents ? SESSION.replace('imageEnvoyee, payer,', 'imageEnvoyee, parlerAgent, payer,') : SESSION) + (avecAgents ? `const ROUTES_AGENTS = ${JSON.stringify(routesAgents)};\n` + AGENTS_SESSION : '') + (securite ? SECURITE_SESSION : ''))
     .replace('ETAPE_CODE', securite ? "const etape = await reponse.clone().json().catch(() => null);\n  if (etape?.data?.etape === 'code') return securite.demanderCode(etape.data.jeton);" : '')
     .replace('BASE_SESSION', base)
     .replaceAll('CREDENTIALS_SESSION', source ? 'include' : 'same-origin')
@@ -770,6 +773,9 @@ export const reseauLocal = {
 const AGENTS_SESSION = String.raw`
 const AGENT_REPONSE_MAX = 250_000;
 const conversationsAgent = new Map();
+// La variable de chaque agent (« dans reponse ») : la conclusion après un accord y arrive aussi.
+const rappelsAgent = new Map();
+const accordsMontres = new Set();
 function majusculePhrase(texte) {
   const s = String(texte ?? '').trim();
   if (!s) return '';
@@ -779,9 +785,24 @@ function majusculePhrase(texte) {
 // Déconnexion, session expirée ou autre compte : les conversations et les demandes d'accord de ce compte s'en vont.
 function viderAgents() {
   conversationsAgent.clear();
+  rappelsAgent.clear();
+  accordsMontres.clear();
   if (typeof document !== 'undefined') document.querySelectorAll('.humalis-accords-agent').forEach((n) => n.remove());
 }
 globalThis.addEventListener?.('humalis:cache-session-vide', viderAgents);
+// La page ouverte (ou rechargée), la personne connue : les demandes encore en attente de SON compte reviennent.
+// Le serveur ne rend que celles qu'elle peut trancher (« ?pour=moi »), jamais celles d'un autre compte.
+async function relireAccordsAgent() {
+  for (const [route, agent] of ROUTES_AGENTS) {
+    try {
+      const reponse = await fetch(BASE_AUTH + route + '/accords?pour=moi', { credentials: CREDENTIALS_AUTH, cache: 'no-store' });
+      if (!reponse.ok) continue;
+      const liste = await reponse.json();
+      if (Array.isArray(liste)) for (const accord of liste) if (accord && accord.agent === agent) afficherAccordAgent(route, accord);
+    } catch { /* Sans réseau : les demandes reviendront à la prochaine ouverture. */ }
+  }
+}
+globalThis.addEventListener?.('humalis:session', (e) => { if (e?.detail !== null && e?.detail !== undefined) void relireAccordsAgent(); });
 // Le message d'une réponse refusée : celui du serveur s'il en donne un, sinon une phrase claire selon le statut.
 function refusAgent(statut, corps) {
   if (typeof corps?.erreur === 'string' && corps.erreur) return majusculePhrase(corps.erreur);
@@ -790,113 +811,11 @@ function refusAgent(statut, corps) {
   if (statut === 429) return 'Trop de questions pour le moment. Réessayez dans un instant.';
   return "L'agent n'a pas répondu.";
 }
-function afficherAccordAgent(route, accord) {
-  if (typeof document === 'undefined' || !accord || typeof accord.id !== 'string' || !accord.id) return;
-  let zone = document.querySelector('.humalis-accords-agent');
-  if (!zone) {
-    zone = document.createElement('div');
-    zone.className = 'humalis-accords-agent';
-    zone.setAttribute('role', 'region');
-    zone.setAttribute('aria-label', 'Demandes d’accord');
-    document.body.append(zone);
-  }
-  const carte = document.createElement('section');
-  carte.className = 'humalis-accord-agent';
-  carte.setAttribute('role', 'alertdialog');
-  carte.setAttribute('aria-modal', 'false');
-  const titre = document.createElement('p');
-  titre.className = 'humalis-accord-titre';
-  const nomAgent = typeof accord.agent === 'string' && accord.agent ? accord.agent : 'agent';
-  titre.textContent = 'Accord demandé par l’agent « ' + nomAgent + ' »' + (accord.roleRequis ? ' (rôle ' + accord.roleRequis + ')' : '');
-  const detail = document.createElement('p');
-  detail.className = 'humalis-accord-detail';
-  const action = typeof accord.action === 'string' ? accord.action : 'action';
-  const donnee = typeof accord.donnee === 'string' ? accord.donnee : '';
-  const cible = accord.cible !== undefined && accord.cible !== null && String(accord.cible) !== '' ? ' (' + String(accord.cible) + ')' : '';
-  detail.textContent = 'Action « ' + action + ' »' + (donnee ? ' sur ' + donnee : '') + cible;
-  carte.append(titre, detail);
-  if (accord.parametres && typeof accord.parametres === 'object' && Object.keys(accord.parametres).length > 0) {
-    const params = document.createElement('p');
-    params.className = 'humalis-accord-parametres';
-    params.textContent = Object.entries(accord.parametres).map(([k, v]) => k + ' : ' + (typeof v === 'string' ? v : JSON.stringify(v))).join(', ');
-    carte.append(params);
-  }
-  const boutons = document.createElement('div');
-  boutons.className = 'humalis-accord-boutons';
-  const btnRefuser = document.createElement('button');
-  btnRefuser.type = 'button';
-  btnRefuser.className = 'humalis-accord-refuser';
-  btnRefuser.textContent = 'Refuser';
-  const btnAccepter = document.createElement('button');
-  btnAccepter.type = 'button';
-  btnAccepter.className = 'humalis-accord-accepter';
-  btnAccepter.textContent = 'Accepter';
-  const fermer = () => {
-    carte.remove();
-    if (zone.childElementCount === 0) zone.remove();
-  };
-  let envoye = false;
-  const trancher = async (decision) => {
-    if (envoye) return;
-    envoye = true;
-    btnAccepter.disabled = true;
-    btnRefuser.disabled = true;
-    let reponse;
-    try {
-      reponse = await fetch(BASE_AUTH + route + '/accords/' + encodeURIComponent(accord.id), {
-        method: 'POST',
-        headers: entetesSession(),
-        credentials: CREDENTIALS_AUTH,
-        body: JSON.stringify({ decision }),
-      });
-    } catch {
-      envoye = false;
-      btnAccepter.disabled = false;
-      btnRefuser.disabled = false;
-      dire(REESSAYER(), 'erreur');
-      return;
-    }
-    const corps = await reponse.json().catch(() => null);
-    if (reponse.ok) {
-      fermer();
-      dire(decision === 'approuver' ? 'Accord donné : action « ' + action + ' » effectuée.' : 'Action « ' + action + ' » refusée.', decision === 'approuver' ? 'reussite' : 'info');
-      return;
-    }
-    const repli = reponse.status === 410 ? 'Cet accord a expiré.'
-      : reponse.status === 409 ? 'Cet accord a déjà été traité.'
-      : reponse.status === 403 ? "Vous n'avez pas le droit de décider cet accord."
-      : reponse.status === 401 ? 'Connectez-vous pour décider cet accord.'
-      : "Impossible d'enregistrer votre décision.";
-    dire(corps?.erreur ? majusculePhrase(corps.erreur) : repli, 'erreur');
-    if (reponse.status === 404 || reponse.status === 409 || reponse.status === 410) fermer();
-    else {
-      envoye = false;
-      btnAccepter.disabled = false;
-      btnRefuser.disabled = false;
-    }
-  };
-  btnRefuser.addEventListener('click', () => { void trancher('refuser'); });
-  btnAccepter.addEventListener('click', () => { void trancher('approuver'); });
-  boutons.append(btnRefuser, btnAccepter);
-  carte.append(boutons);
-  zone.append(carte);
-}
-async function parlerAgent(route, agent, message, surTexte, dansUnEssai = false) {
+// Lit le flux d'un agent (une question, ou la suite après un accord) : le texte au fil de l'eau, les demandes d'accord,
+// l'identifiant de la conversation. Rend une erreur à dire, ou null quand le flux est allé jusqu'à sa fin.
+async function lireFluxAgent(reponse, route, agent, surTexte, surDecision) {
   const cle = route + '|' + agent;
-  const conversationId = conversationsAgent.get(cle);
-  const envoi = { message: String(message ?? ''), ...(conversationId ? { conversationId } : {}) };
-  let reponse;
-  try {
-    reponse = await fetch(BASE_AUTH + route, { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify(envoi) });
-  } catch {
-    return refuser(REESSAYER(), dansUnEssai);
-  }
-  if (!reponse.ok || !reponse.body) {
-    const corps = await reponse.json().catch(() => null);
-    return refuser(refusAgent(reponse.status, corps), dansUnEssai);
-  }
   let texte = '', reste = '', recuFin = false;
-  surTexte('');
   const decodeur = new TextDecoder();
   const lecteur = reponse.body.getReader();
   const traiterBloc = (bloc) => {
@@ -908,6 +827,7 @@ async function parlerAgent(route, agent, message, surTexte, dansUnEssai = false)
     try { ev = JSON.parse(brut); } catch { return null; }
     if (!ev || typeof ev !== 'object') return null;
     if (ev.erreur) return { erreur: majusculePhrase(ev.erreur) };
+    if (ev.decision && typeof ev.decision === 'object') surDecision?.(ev.decision);
     if (typeof ev.conversation === 'string' && ev.conversation) conversationsAgent.set(cle, ev.conversation);
     if (ev.accord && typeof ev.accord === 'object') afficherAccordAgent(route, ev.accord);
     if (typeof ev.t === 'string' && ev.t) {
@@ -928,7 +848,7 @@ async function parlerAgent(route, agent, message, surTexte, dansUnEssai = false)
   };
   for (;;) {
     let lu;
-    try { lu = await lecteur.read(); } catch { return refuser("La connexion avec l'agent a été interrompue.", dansUnEssai); }
+    try { lu = await lecteur.read(); } catch { return "La connexion avec l'agent a été interrompue."; }
     const { value, done } = lu;
     if (value) reste += decodeur.decode(value, { stream: !done });
     else if (done) reste += decodeur.decode();
@@ -936,14 +856,134 @@ async function parlerAgent(route, agent, message, surTexte, dansUnEssai = false)
     reste = done ? '' : (blocs.pop() ?? '');
     for (const bloc of blocs) {
       const sortie = traiterBloc(bloc);
-      if (sortie?.erreur) { void lecteur.cancel().catch(() => {}); return refuser(sortie.erreur, dansUnEssai); }
-      if (sortie?.coupe) { void lecteur.cancel().catch(() => {}); return refuser("La réponse de l'agent était trop longue : elle a été coupée.", dansUnEssai); }
+      if (sortie?.erreur) { void lecteur.cancel().catch(() => {}); return sortie.erreur; }
+      if (sortie?.coupe) { void lecteur.cancel().catch(() => {}); return "La réponse de l'agent était trop longue : elle a été coupée."; }
     }
-    if (done) {
-      if (!recuFin) return refuser("La réponse de l'agent a été interrompue avant la fin.", dansUnEssai);
-      return true;
-    }
+    if (done) return recuFin ? null : "La réponse de l'agent a été interrompue avant la fin.";
   }
+}
+function afficherAccordAgent(route, accord) {
+  if (typeof document === 'undefined' || !accord || typeof accord.id !== 'string' || !accord.id || accordsMontres.has(accord.id)) return;
+  accordsMontres.add(accord.id);
+  let zone = document.querySelector('.humalis-accords-agent');
+  if (!zone) {
+    zone = document.createElement('div');
+    zone.className = 'humalis-accords-agent';
+    zone.setAttribute('role', 'region');
+    zone.setAttribute('aria-label', 'Demandes d’accord');
+    document.body.append(zone);
+  }
+  const carte = document.createElement('section');
+  carte.className = 'humalis-accord-agent';
+  carte.setAttribute('role', 'alertdialog');
+  carte.setAttribute('aria-modal', 'false');
+  const titre = document.createElement('p');
+  titre.className = 'humalis-accord-titre';
+  const nomAgent = typeof accord.agent === 'string' && accord.agent ? accord.agent : 'agent';
+  titre.textContent = 'Accord demandé par l’agent « ' + nomAgent + ' »' + (accord.roleRequis ? ' (rôle ' + accord.roleRequis + ')' : '');
+  const detail = document.createElement('p');
+  detail.className = 'humalis-accord-detail';
+  const action = typeof accord.action === 'string' ? accord.action : 'action';
+  const donnee = typeof accord.donnee === 'string' ? accord.donnee : '';
+  // La fiche visée : son champ lisible, lu par le serveur avec les droits de la personne ; l'identifiant s'il n'y en a pas.
+  const fiche = typeof accord.libelle === 'string' && accord.libelle ? ' « ' + accord.libelle + ' »'
+    : accord.cible !== undefined && accord.cible !== null && String(accord.cible) !== '' ? ' (' + String(accord.cible) + ')' : '';
+  detail.textContent = 'Action « ' + action + ' »' + (donnee ? ' sur ' + donnee : '') + fiche;
+  carte.append(titre, detail);
+  if (accord.parametres && typeof accord.parametres === 'object' && Object.keys(accord.parametres).length > 0) {
+    const params = document.createElement('p');
+    params.className = 'humalis-accord-parametres';
+    params.textContent = Object.entries(accord.parametres).map(([k, v]) => k + ' : ' + (typeof v === 'string' ? v : JSON.stringify(v))).join(', ');
+    carte.append(params);
+  }
+  const boutons = document.createElement('div');
+  boutons.className = 'humalis-accord-boutons';
+  const btnRefuser = document.createElement('button');
+  btnRefuser.type = 'button';
+  btnRefuser.className = 'humalis-accord-refuser';
+  btnRefuser.textContent = 'Refuser';
+  const btnAccepter = document.createElement('button');
+  btnAccepter.type = 'button';
+  btnAccepter.className = 'humalis-accord-accepter';
+  btnAccepter.textContent = 'Accepter';
+  const fermer = () => {
+    accordsMontres.delete(accord.id);
+    carte.remove();
+    if (zone.childElementCount === 0) zone.remove();
+  };
+  const dit = (decision) => dire(decision === 'approuver' ? 'Accord donné : action « ' + action + ' » effectuée.' : 'Action « ' + action + ' » refusée.', decision === 'approuver' ? 'reussite' : 'info');
+  let envoye = false;
+  const rouvrir = () => { envoye = false; btnAccepter.disabled = false; btnRefuser.disabled = false; };
+  const trancher = async (decision) => {
+    if (envoye) return;
+    envoye = true;
+    btnAccepter.disabled = true;
+    btnRefuser.disabled = true;
+    let reponse;
+    try {
+      // En flux : la décision d'abord, puis l'agent conclut dans la même conversation.
+      const entetes = entetesSession();
+      entetes.set('Accept', 'text/event-stream');
+      reponse = await fetch(BASE_AUTH + route + '/accords/' + encodeURIComponent(accord.id), {
+        method: 'POST',
+        headers: entetes,
+        credentials: CREDENTIALS_AUTH,
+        body: JSON.stringify({ decision }),
+      });
+    } catch {
+      rouvrir();
+      dire(REESSAYER(), 'erreur');
+      return;
+    }
+    if (reponse.ok && reponse.body && String(reponse.headers.get('content-type') ?? '').includes('text/event-stream')) {
+      const agent = typeof accord.agent === 'string' ? accord.agent : '';
+      const rappel = rappelsAgent.get(route + '|' + agent);
+      let conclusion = '';
+      const erreur = await lireFluxAgent(reponse, route, agent, (texte) => { conclusion = texte; rappel?.(texte); }, () => { fermer(); dit(decision); });
+      if (carte.isConnected) { fermer(); dit(decision); }
+      if (erreur) dire(erreur, 'erreur');
+      else if (!rappel && conclusion) dire(conclusion, 'info');
+      return;
+    }
+    const corps = await reponse.json().catch(() => null);
+    if (reponse.ok) {
+      fermer();
+      dit(decision);
+      return;
+    }
+    const repli = reponse.status === 410 ? 'Cet accord a expiré.'
+      : reponse.status === 409 ? 'Cet accord a déjà été traité.'
+      : reponse.status === 403 ? "Vous n'avez pas le droit de décider cet accord."
+      : reponse.status === 401 ? 'Connectez-vous pour décider cet accord.'
+      : "Impossible d'enregistrer votre décision.";
+    dire(corps?.erreur ? majusculePhrase(corps.erreur) : repli, 'erreur');
+    if (reponse.status === 404 || reponse.status === 409 || reponse.status === 410) fermer();
+    else rouvrir();
+  };
+  btnRefuser.addEventListener('click', () => { void trancher('refuser'); });
+  btnAccepter.addEventListener('click', () => { void trancher('approuver'); });
+  boutons.append(btnRefuser, btnAccepter);
+  carte.append(boutons);
+  zone.append(carte);
+}
+async function parlerAgent(route, agent, message, surTexte, dansUnEssai = false) {
+  const cle = route + '|' + agent;
+  rappelsAgent.set(cle, surTexte);
+  const conversationId = conversationsAgent.get(cle);
+  const envoi = { message: String(message ?? ''), ...(conversationId ? { conversationId } : {}) };
+  let reponse;
+  try {
+    reponse = await fetch(BASE_AUTH + route, { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify(envoi) });
+  } catch {
+    return refuser(REESSAYER(), dansUnEssai);
+  }
+  if (!reponse.ok || !reponse.body) {
+    const corps = await reponse.json().catch(() => null);
+    return refuser(refusAgent(reponse.status, corps), dansUnEssai);
+  }
+  surTexte('');
+  const erreur = await lireFluxAgent(reponse, route, agent, surTexte);
+  return erreur ? refuser(erreur, dansUnEssai) : true;
 }
 `;
 

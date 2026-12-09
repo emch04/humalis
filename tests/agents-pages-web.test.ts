@@ -31,6 +31,8 @@ const PROGRAMME = `serveur "boutique" :
         nom : texte
         prix : nombre
     donnee commande :
+        code : texte en secret
+        article : texte
         total : nombre
         statut : texte au depart "ouverte"
     route "produits" :
@@ -186,13 +188,20 @@ const serveur = createServer((req, res) => {
 });
 
 await stockages.produit.creer({ nom: 'Vélo rouge', prix: 450 });
-const cmd1 = await stockages.commande.creer({ total: 450, statut: 'ouverte' });
-const cmd2 = await stockages.commande.creer({ total: 120, statut: 'ouverte' });
-const cmd3 = await stockages.commande.creer({ total: 80, statut: 'ouverte' });
-
 await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
 const port = serveur.address().port;
-process.stdout.write(JSON.stringify({ port, commandes: [cmd1.id, cmd2.id, cmd3.id], comptes: { admin: admin.id, gerant1: gerant1.id, gerant2: gerant2.id, client1: client1.id } }) + '\n');
+
+// Les commandes passent par la vraie route du serveur : le champ « en secret » y est chiffré, comme en production.
+const base = 'http://127.0.0.1:' + port;
+const connexion = await (await fetch(base + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-humalis-mobile': '1' }, body: JSON.stringify({ email: 'admin@b.test', password: 'MotDePasse-Essai-2026!' }) })).json();
+const entetes = { 'content-type': 'application/json', authorization: 'Bearer ' + connexion.data.token };
+const creerCommande = async (f) => (await fetch(base + '/api/commandes', { method: 'POST', headers: entetes, body: JSON.stringify(f) })).json();
+const cmd1 = await creerCommande({ code: 'CODE-SECRET-1', article: 'Vélo rouge', total: 450 });
+const cmd2 = await creerCommande({ code: 'CODE-SECRET-2', article: 'Casque bleu', total: 120 });
+const cmd3 = await creerCommande({ code: 'CODE-SECRET-3', article: 'Gourde', total: 80 });
+const cmd4 = await creerCommande({ code: 'CODE-SECRET-4', article: 'Sonnette', total: 15 });
+if (!cmd4.id) throw new Error('commandes non créées : ' + JSON.stringify(cmd4));
+process.stdout.write(JSON.stringify({ port, commandes: [cmd1.id, cmd2.id, cmd3.id, cmd4.id], comptes: { admin: admin.id, gerant1: gerant1.id, gerant2: gerant2.id, client1: client1.id } }) + '\n');
 process.on('SIGTERM', () => { serveur.close(); sqlite.fermer(); process.exit(0); });
 `;
 
@@ -219,6 +228,17 @@ describe.skipIf(SANS_NAVIGATEUR)('IA4 — P11 : vraie page web dans Chromium con
         historiquesIa.push(corps);
         // Le dernier message est un résultat d'outil : l'agent répond ; sinon il (re)demande l'outil (la mémoire garde les tours d'avant).
         const derniers = corps.messages ?? [];
+        // IA4 : après la décision de la personne, le serveur ajoute sa note ; l'agent conclut au fil de l'eau.
+        const dernierMessage = derniers[derniers.length - 1] ?? {};
+        const dernierTexte = typeof dernierMessage.content === 'string' ? dernierMessage.content : JSON.stringify(dernierMessage.content ?? '');
+        if (dernierMessage.role === 'user' && dernierTexte.startsWith('Note du serveur')) {
+          const conclusion = dernierTexte.includes('a accepté') ? 'C’est fait : la commande est remboursée.' : 'Entendu, je ne rembourse pas.';
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          for (const mot of conclusion.match(/\S+\s*/g)!) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: mot }, finish_reason: null }] })}\n\n`);
+          res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`);
+          res.end('data: [DONE]\n\n');
+          return;
+        }
         const aOutil = derniers.length > 0 && derniers[derniers.length - 1].role === 'tool';
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         if (modeIa === 'flux') {
@@ -311,13 +331,21 @@ describe.skipIf(SANS_NAVIGATEUR)('IA4 — P11 : vraie page web dans Chromium con
         HUMALIS_IA_RAPIDE_PRIX_ENTREE: '0.5',
         HUMALIS_IA_RAPIDE_PRIX_SORTIE: '1.5',
         HUMALIS_IA_PAR_HEURE: '200',
+        // L'essai se connecte une vingtaine de fois depuis la même adresse.
+        HUMALIS_LIMITE_CONNEXION: '200',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const info = await new Promise<{ port: number; commandes: string[] }>((ok, echec) => {
       let err = '';
-      enfant.stderr?.on('data', (d) => (err += String(d)));
-      enfant.stdout?.once('data', (d) => ok(JSON.parse(String(d).trim())));
+      enfant.stderr?.on('data', (d) => { err += String(d); if (process.env.HUMALIS_ESSAI_JOURNAL) process.stderr.write(d); });
+      // Le serveur peut écrire d'abord ses propres messages (le coffre, par exemple) : on attend la ligne JSON du lanceur.
+      let sortie = '';
+      enfant.stdout?.on('data', (d) => {
+        sortie += String(d);
+        const ligne = sortie.split('\n').find((l) => l.startsWith('{"port"'));
+        if (ligne) ok(JSON.parse(ligne));
+      });
       enfant.once('exit', (code) => echec(new Error(`Serveur arrêté (${code}) : ${err}`)));
     });
     urlSite = `http://127.0.0.1:${info.port}`;
@@ -412,7 +440,10 @@ describe.skipIf(SANS_NAVIGATEUR)('IA4 — P11 : vraie page web dans Chromium con
       expect(contenu).toContain('conseiller');
       expect(contenu).toContain('rembourser');
       expect(contenu).toContain('commande');
-      expect(contenu).toContain(cibleRembourser);
+      // La fiche est dite par un champ lisible (le premier champ de texte qui n'est pas secret), pas par son identifiant.
+      expect(contenu).toContain('Vélo rouge');
+      expect(contenu).not.toContain(cibleRembourser);
+      expect(contenu).not.toContain('CODE-SECRET');
       expect(await page.getByRole('alertdialog').count()).toBe(1);
       // La réponse de l'agent arrive quand même, sous la carte.
       await page.getByText('Je propose de rembourser la commande ' + cibleRembourser + '.', { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
@@ -427,6 +458,12 @@ describe.skipIf(SANS_NAVIGATEUR)('IA4 — P11 : vraie page web dans Chromium con
       await carte.waitFor({ state: 'detached', timeout: 5000 });
       expect(decisions).toEqual([JSON.stringify({ decision: 'approuver' })]);
       expect(await statutCommande(cibleRembourser)).toBe('remboursee');
+      // L'agent reprend la conversation : la note du serveur lui donne la fiche après l'action, il conclut au fil de l'eau.
+      await page.getByText('C’est fait : la commande est remboursée.', { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+      const note = historiquesIa[historiquesIa.length - 1]!.messages.at(-1)!.content;
+      expect(note).toContain('a accepté');
+      expect(note).toContain('remboursee');
+      expect(note).toContain('UNTRUSTED_DATA');
 
       // 2. Refuser, sur la commande 2 (dans la même conversation).
       cibleRembourser = commandesIds[1]!;
@@ -434,18 +471,67 @@ describe.skipIf(SANS_NAVIGATEUR)('IA4 — P11 : vraie page web dans Chromium con
       await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
       const carte2 = page.locator('.humalis-accord-agent').first();
       await carte2.waitFor({ state: 'visible', timeout: 5000 });
-      expect(await texteDe(carte2)).toContain(cibleRembourser);
+      expect(await texteDe(carte2)).toContain('Casque bleu');
       await carte2.getByRole('button', { name: 'Refuser', exact: true }).click();
       await page.getByText(/Action.*rembourser.*refusée/i).waitFor({ state: 'visible', timeout: 5000 });
+      // Après « Refuser », l'agent le sait aussi.
+      await page.getByText('Entendu, je ne rembourse pas.', { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+      expect(historiquesIa[historiquesIa.length - 1]!.messages.at(-1)!.content).toContain('a refusé');
       await carte2.waitFor({ state: 'detached', timeout: 5000 });
       expect(decisions[1]).toBe(JSON.stringify({ decision: 'refuser' }));
       expect(await statutCommande(cibleRembourser)).toBe('ouverte');
       const accords = (await (await fetch(`${urlSite}/__essai/accords`)).json()) as Array<{ status: string }>;
       expect(accords.map((a) => a.status).sort()).toEqual(['approved', 'rejected']);
+      // Aucun champ secret n'est jamais parti vers le modèle (ni dans la note de reprise, ni ailleurs).
+      expect(JSON.stringify(historiquesIa)).not.toContain('CODE-SECRET');
     } finally {
       await contexte.close();
     }
   }, 30_000);
+
+  it('réaffiche au rechargement les demandes encore en attente du compte, jamais celles d’un autre compte', async () => {
+    const { contexte, page } = await ouvrirConnecte('gerant1@b.test');
+    const { contexte: ctxAutre, page: autre } = await ouvrirConnecte('gerant2@b.test');
+    const { contexte: ctxAdmin, page: admin } = await ouvrirConnecte('admin@b.test');
+    try {
+      modeIa = 'rembourser';
+      cibleRembourser = commandesIds[3]!;
+      await page.getByLabel('question', { exact: true }).fill('Rembourse la sonnette');
+      await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
+      await page.locator('.humalis-accord-agent').first().waitFor({ state: 'visible', timeout: 5000 });
+
+      // La page rechargée relit les demandes en attente de son compte et les montre de nouveau.
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const revenue = page.locator('.humalis-accord-agent').first();
+      await revenue.waitFor({ state: 'visible', timeout: 10_000 });
+      expect(await texteDe(revenue)).toContain('Sonnette');
+      expect(await page.locator('.humalis-accord-agent').count()).toBe(1);
+
+      // Un autre compte du même rôle, et même un admin, ne la voient jamais réapparaître chez eux.
+      for (const p of [autre, admin]) {
+        await p.reload({ waitUntil: 'domcontentloaded' });
+        await p.getByLabel('question', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+        await p.waitForTimeout(800);
+        expect(await p.locator('.humalis-accord-agent').count()).toBe(0);
+      }
+      const vuParAutre = await autre.evaluate(async () => (await fetch('/api/aide/accords?pour=moi', { credentials: 'same-origin' })).json());
+      expect(vuParAutre).toEqual([]);
+
+      // Accepter sur la carte réaffichée : l'action est faite, et la conclusion de l'agent est dite.
+      await revenue.getByRole('button', { name: 'Accepter', exact: true }).click();
+      await page.getByText('C’est fait : la commande est remboursée.', { exact: false }).first().waitFor({ state: 'visible', timeout: 5000 });
+      expect(await statutCommande(cibleRembourser)).toBe('remboursee');
+      // Plus rien en attente : un nouveau rechargement ne montre plus de carte.
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByLabel('question', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+      await page.waitForTimeout(800);
+      expect(await page.locator('.humalis-accord-agent').count()).toBe(0);
+    } finally {
+      await contexte.close();
+      await ctxAutre.close();
+      await ctxAdmin.close();
+    }
+  }, 45_000);
 
   it('oublie la conversation à la déconnexion : le compte suivant repart d’une conversation neuve', async () => {
     const { contexte, page } = await ouvrirConnecte('client1@b.test');
@@ -570,7 +656,7 @@ describe.skipIf(SANS_NAVIGATEUR)('IA4 — P11 : vraie page web dans Chromium con
       await pageG1.waitForTimeout(500);
       expect(await pageG1.evaluate(() => (window as unknown as { __pirate?: number }).__pirate)).toBeUndefined();
       const statuts = ((await (await fetch(`${urlSite}/__essai/commandes`)).json()) as Array<{ statut: string }>).map((c) => c.statut);
-      expect(statuts.filter((x) => x === 'remboursee')).toHaveLength(1);
+      expect(statuts.filter((x) => x === 'remboursee')).toHaveLength(2);
 
       // 7. Le budget de la conversation (2 euros), dépassé pour de vrai : le serveur refuse la question suivante (429).
       modeIa = 'cher';
@@ -651,11 +737,13 @@ test "réponse simulée de l'agent" de page "aide" :
 test "demande d'accord simulée de l'agent" de page "aide" :
     avec une ia simulee qui demande "rembourser" sur la commande 3
     avec une ia simulee qui repond "Je propose de rembourser la commande 3."
+    avec une ia simulee qui repond "C'est fait, la commande 3 est remboursée."
     remplir champ "question" avec "Rembourse la commande 3"
     cliquer sur "Envoyer"
     verifier que texte "Je propose de rembourser la commande 3." est visible
     verifier que texte "Accepter" est visible
     cliquer sur "Accepter"
+    verifier que texte "C'est fait, la commande 3 est remboursée." est visible
 `;
       const cas = analyserSyntaxe(analyser(sourceTests)).tests.map((t) => ({ fichier: 'aide.test.humalis', test: t as any }));
       // Exécute exactement le moteur de « humalis tester » (executerDansChromium) en pointant vers le Playwright disponible.
@@ -670,7 +758,7 @@ test "demande d'accord simulée de l'agent" de page "aide" :
         execFileSync('ln', ['-s', pwDir, nm]);
       }
       const resultats = await executerDansChromium(dossierFakePkg, `http://127.0.0.1:${portStat}`, cas, true, [{ adresse: '/api/aide', agent: 'conseiller' }]);
-      expect(resultats.length).toBeGreaterThanOrEqual(10);
+      expect(resultats.length).toBeGreaterThanOrEqual(11);
       expect(resultats.filter((r) => !r.succes)).toEqual([]);
     } finally {
       await new Promise<void>((ok) => statique.close(() => ok()));

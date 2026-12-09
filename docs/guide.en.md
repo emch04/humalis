@@ -5569,8 +5569,17 @@ test "le conseiller demande l'accord" de page "aide" :
 - The **conversation continues** from one message to the next: the page keeps its identifier, and
   forgets it on sign-out or when another account signs in.
 - When the agent asks for **approval**, the page shows it by itself: the agent, the action and the
-  record it targets, with two buttons, **Accepter** and **Refuser**. The action only happens after
-  "Accepter"; "Refuser" writes nothing. An expired or already decided request is said plainly.
+  record it targets, with two buttons, **Accepter** and **Refuser**. The record is named by its first
+  text field (a name, a title…), read by the server with the person's rights, never an `en secret`
+  field; without a text field, by its identifier. The action only happens after "Accepter";
+  "Refuser" writes nothing. An expired or already decided request is said plainly.
+- After "Accepter", **the agent resumes the conversation**: the server gives it the result of the
+  action and it concludes, streaming, in the same variable. After "Refuser", it knows too. Steps and
+  budget count as for a question.
+- A **reloaded** page (or a reopened app) shows again the requests still pending for the signed-in
+  account, never those of another account.
+- In a project **with services**, the page can talk to the agent of a service other than the accounts
+  service: the session is the same, the rights are those of the agent's service.
 - **Errors** (not signed in, no right, conversation budget reached, record changed meanwhile, service
   missing) are shown like those of `demander a ia`; inside `essayer :`, they go to `si erreur :`.
 - The page is only a screen: the server checks the session, the anti-forgery token, the rights, the
@@ -5581,7 +5590,12 @@ test "le conseiller demande l'accord" de page "aide" :
 
 In a page test, the simulated AI also answers the agent, in Chromium and without network:
 `qui repond "…"` gives its answer, `qui demande "rembourser" sur la commande 3` makes it ask for
-approval ("Accepter" and "Refuser" are then on screen).
+approval ("Accepter" and "Refuser" are then on screen); one more simulated answer becomes the agent's
+conclusion after the decision.
+
+On the server, `POST /api/aide/accords/:id` streams when asked to (`Accept: text/event-stream`): the
+decision `{ decision }`, then the agent's follow-up (`{ t }`, `{ fin }`).
+`GET /api/aide/accords?pour=moi` lists the pending requests the person can decide.
 
 #### MCP tools, both ways
 
@@ -6093,6 +6107,9 @@ page "accueil" :
   avec id … dans produit`. **Asking it for an action**: `faire "reserver" sur produit du serveur
   "catalogue" avec quantite = 2`. The call is made on behalf of the person who started the action:
   the other service checks its own rules. Its refusal comes back as is, and the action stops.
+- **Talking to the agent of another service**: `parler a agent "conseiller" champ "question" dans reponse`
+  goes to the service that opens the agent's route, with the accounts service's session; the agent only
+  has the rights written in its service.
 - **With nobody signed in** (a scheduled task, a received message), the service acts in its own name,
   and only for what the other service grants it:
   `le serveur "commandes" peut faire "reserver" sur produit`, or `le serveur "commandes" peut lire produit`.

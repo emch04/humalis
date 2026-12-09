@@ -1623,10 +1623,11 @@ final class DelegueNotifications: NSObject, DelegueSysteme, UNUserNotificationCe
 /** « parler a agent » (IA4, P11) : méthodes ajoutées dans Serveur.swift seulement si l'application parle à un agent. */
 export const AGENTS_SERVEUR_SWIFT = String.raw`
     /** « parler a agent » (IA4, P11) : flux SSE de l'agent, continuité de conversation et demandes d'accord. */
-    func parlerAgentOuEchouer(_ route: String, agent: String, message: String, recevoir: @MainActor (String) -> Void) async throws {
+    func parlerAgentOuEchouer(_ route: String, agent: String, message: String, recevoir: @escaping @MainActor (String) -> Void) async throws {
         // La conversation est celle de ce compte : après une déconnexion ou un autre compte, elle repart de zéro.
         let compte = Session.commun.compteGarde ?? ""
         let cle = "\(route)|\(agent)|\(compte)"
+        AccordsAgent.commun.rappels[cle] = recevoir
         var envoi: [String: ValeurHumalis] = ["message": .texte(message)]
         if let conv = AccordsAgent.commun.conversations[cle], !conv.isEmpty {
             envoi["conversationId"] = .texte(conv)
@@ -1644,10 +1645,23 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
             for try await octet in flux { corps.append(octet) }
             throw refus(corps, code: http.statusCode, source: nil)
         }
+        recevoir("")
+        _ = try await lireFluxAgent(flux, route: route, agent: agent, compte: compte, recevoir: recevoir)
+    }
+
+    func parlerAgent(_ route: String, agent: String, message: String, recevoir: @escaping @MainActor (String) -> Void) async {
+        do { try await parlerAgentOuEchouer(route, agent: agent, message: message, recevoir: recevoir) } catch { dire(error) }
+    }
+
+    /**
+     * Lit le flux d'un agent (une question, ou la suite après un accord) : le texte au fil de l'eau, les demandes
+     * d'accord, l'identifiant de la conversation. Rend le texte reçu ; échoue si le flux s'arrête avant sa fin.
+     */
+    private func lireFluxAgent(_ flux: URLSession.AsyncBytes, route: String, agent: String, compte: String, recevoir: (@MainActor (String) -> Void)?, surDecision: (@MainActor () -> Void)? = nil) async throws -> String {
+        let cle = "\(route)|\(agent)|\(compte)"
         var texte = ""
         var recuFin = false
         let limite = 250_000
-        await recevoir("")
         do {
             for try await ligne in flux.lines where ligne.hasPrefix("data: ") {
                 let brut = String(ligne.dropFirst(6))
@@ -1655,38 +1669,21 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
                 guard let donnees = brut.data(using: .utf8), let lue = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { continue }
                 let erreur = lue["erreur"].enTexte
                 if !erreur.isEmpty { throw ErreurHumalis.refus(erreur) }
+                if case .fiche = lue["decision"] { surDecision?() }
                 let conv = lue["conversation"].enTexte
                 if !conv.isEmpty { AccordsAgent.commun.conversations[cle] = conv }
-                if case .fiche(let champs) = lue["accord"] {
-                    let id = champs["id"]?.enTexte ?? ""
-                    if !id.isEmpty {
-                        var params = ""
-                        if case .fiche(let p) = champs["parametres"], !p.isEmpty {
-                            params = p.keys.sorted().map { "\($0) : \(p[$0]?.enTexte ?? "")" }.joined(separator: ", ")
-                        }
-                        let role = champs["roleRequis"]?.enTexte ?? ""
-                        AccordsAgent.commun.ajouter(AccordAgentHumalis(
-                            id: id,
-                            compte: compte,
-                            route: route,
-                            agent: champs["agent"]?.enTexte.isEmpty == false ? champs["agent"]!.enTexte : agent,
-                            action: champs["action"]?.enTexte ?? "action",
-                            donnee: champs["donnee"]?.enTexte ?? "",
-                            cible: champs["cible"]?.enTexte ?? "",
-                            parametres: params,
-                            roleRequis: role.isEmpty ? nil : role
-                        ))
-                    }
+                if case .fiche(let champs) = lue["accord"], let accord = AccordsAgent.accord(champs, route: route, agent: agent, compte: compte) {
+                    AccordsAgent.commun.ajouter(accord)
                 }
                 let morceau = lue["t"].enTexte
                 if !morceau.isEmpty {
                     if texte.count + morceau.count > limite {
                         texte += String(morceau.prefix(max(0, limite - texte.count)))
-                        await recevoir(texte)
+                        recevoir?(texte)
                         throw ErreurHumalis.refus("La réponse de l'agent était trop longue : elle a été coupée.")
                     }
                     texte += morceau
-                    await recevoir(texte)
+                    recevoir?(texte)
                 }
                 if case .fiche(let fin) = lue["fin"] {
                     recuFin = true
@@ -1705,22 +1702,44 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
         if !recuFin {
             throw ErreurHumalis.refus("La réponse de l'agent a été interrompue avant la fin.")
         }
+        return texte
     }
 
-    func parlerAgent(_ route: String, agent: String, message: String, recevoir: @MainActor (String) -> Void) async {
-        do { try await parlerAgentOuEchouer(route, agent: agent, message: message, recevoir: recevoir) } catch { dire(error) }
-    }
-
-    /** Envoie la décision de la personne (approuver / refuser) sur POST /api/<route>/accords/:id. */
-    func trancherAccordAgent(route: String, id: String, decision: String) async throws -> (statut: Int, erreur: String?) {
-        let echappe = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
-        let demande = try requete("\(route)/accords/\(echappe)", methode: "POST", id: nil, envoi: ["decision": .texte(decision)], source: nil, filtres: [])
-        var (donnees, reponse) = try await session.data(for: await identifiee(demande))
+    /**
+     * Envoie la décision de la personne (approuver / refuser) sur POST /api/<route>/accords/:id, en flux : la décision
+     * arrive d'abord (surDecision), puis l'agent conclut dans la même conversation (dans la variable de la page quand
+     * elle est connue, sinon dans un message). Rend le statut et, s'il y en a une, l'erreur à dire.
+     */
+    func trancherAccordAgent(_ accord: AccordAgentHumalis, decision: String, surDecision: @escaping @MainActor () -> Void) async throws -> (statut: Int, erreur: String?) {
+        let echappe = accord.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? accord.id
+        var demande = try requete("\(accord.route)/accords/\(echappe)", methode: "POST", id: nil, envoi: ["decision": .texte(decision)], source: nil, filtres: [])
+        demande.timeoutInterval = 300
+        demande.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        var (flux, reponse) = try await session.bytes(for: await identifiee(demande))
         if (reponse as? HTTPURLResponse)?.statusCode == 401, await Session.commun.renouveler() {
-            (donnees, reponse) = try await session.data(for: await identifiee(demande))
+            (flux, reponse) = try await session.bytes(for: await identifiee(demande))
         }
         guard let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
-        if (200..<300).contains(http.statusCode) { return (http.statusCode, nil) }
+        if (200..<300).contains(http.statusCode) {
+            if (http.value(forHTTPHeaderField: "Content-Type") ?? "").contains("text/event-stream") {
+                let rappel = AccordsAgent.commun.rappels["\(accord.route)|\(accord.agent)|\(accord.compte)"]
+                do {
+                    let conclusion = try await lireFluxAgent(flux, route: accord.route, agent: accord.agent, compte: accord.compte, recevoir: rappel, surDecision: surDecision)
+                    surDecision()
+                    if rappel == nil, !conclusion.isEmpty { Messages.commun.afficher(conclusion, .info) }
+                    return (http.statusCode, nil)
+                } catch {
+                    // La décision est faite : seule la suite de l'agent manque.
+                    surDecision()
+                    return (http.statusCode, raisonDe(error))
+                }
+            }
+            for try await _ in flux {}
+            surDecision()
+            return (http.statusCode, nil)
+        }
+        var donnees = Data()
+        for try await octet in flux { donnees.append(octet) }
         let msg = (try? JSONDecoder().decode(ValeurHumalis.self, from: donnees))?["erreur"].enTexte
         let repli: String
         switch http.statusCode {
@@ -1731,6 +1750,18 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
         default: repli = "Impossible d'enregistrer votre décision."
         }
         return (http.statusCode, (msg?.isEmpty == false ? msg! : repli))
+    }
+
+    /** Les demandes d'accord encore en attente que ce compte peut trancher (GET /api/<route>/accords?pour=moi). */
+    func accordsEnAttente(_ route: String) async -> [ValeurHumalis] {
+        guard let demande = try? requete("\(route)/accords", methode: "GET", id: nil, envoi: nil, source: nil, filtres: [("pour", "moi")]) else { return [] }
+        guard var (donnees, reponse) = try? await session.data(for: await identifiee(demande)) else { return [] }
+        if (reponse as? HTTPURLResponse)?.statusCode == 401, await Session.commun.renouveler(), let encore = try? await session.data(for: await identifiee(demande)) {
+            (donnees, reponse) = encore
+        }
+        guard (reponse as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) == true,
+              case .liste(let liste) = (try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)) ?? .rien else { return [] }
+        return liste
     }
 `;
 
@@ -1747,6 +1778,8 @@ struct AccordAgentHumalis: Identifiable, Sendable {
     let action: String
     let donnee: String
     let cible: String
+    /** Un champ lisible de la fiche, lu par le serveur avec les droits de la personne ; vide s'il n'y en a pas. */
+    let libelle: String
     let parametres: String
     let roleRequis: String?
     var enCours: Bool = false
@@ -1754,30 +1787,75 @@ struct AccordAgentHumalis: Identifiable, Sendable {
 
 @MainActor @Observable final class AccordsAgent {
     static let commun = AccordsAgent()
+    /** Les routes d'agents que les pages appellent : leurs demandes encore en attente reviennent à l'ouverture. */
+    static let routes: [(route: String, agent: String)] = ROUTES_AGENTS
     var liste: [AccordAgentHumalis] = []
     var conversations: [String: String] = [:]
+    /** La variable de chaque agent (« dans reponse ») : la conclusion après un accord y arrive aussi. */
+    @ObservationIgnored var rappels: [String: @MainActor (String) -> Void] = [:]
+
+    /** Une demande d'accord lue dans le flux ou dans la liste du serveur. */
+    static func accord(_ champs: [String: ValeurHumalis], route: String, agent: String, compte: String) -> AccordAgentHumalis? {
+        let id = champs["id"]?.enTexte ?? ""
+        guard !id.isEmpty else { return nil }
+        var params = ""
+        if case .fiche(let p) = champs["parametres"], !p.isEmpty {
+            params = p.keys.sorted().map { "\($0) : \(p[$0]?.enTexte ?? "")" }.joined(separator: ", ")
+        }
+        let role = champs["roleRequis"]?.enTexte ?? ""
+        let nom = champs["agent"]?.enTexte ?? ""
+        return AccordAgentHumalis(
+            id: id,
+            compte: compte,
+            route: route,
+            agent: nom.isEmpty ? agent : nom,
+            action: champs["action"]?.enTexte ?? "action",
+            donnee: champs["donnee"]?.enTexte ?? "",
+            cible: champs["cible"]?.enTexte ?? "",
+            libelle: champs["libelle"]?.enTexte ?? "",
+            parametres: params,
+            roleRequis: role.isEmpty ? nil : role
+        )
+    }
 
     func ajouter(_ accord: AccordAgentHumalis) {
         guard !liste.contains(where: { $0.id == accord.id }) else { return }
         liste.append(accord)
     }
 
-    func vider() {
-        liste.removeAll()
-        conversations.removeAll()
+    /** La personne connue : les demandes encore en attente de SON compte reviennent (jamais celles d'un autre). */
+    func relire() async {
+        let compte = Session.commun.compteGarde ?? ""
+        guard !compte.isEmpty else { return }
+        for (route, agent) in Self.routes {
+            for valeur in await Serveur.commun.accordsEnAttente(route) {
+                if case .fiche(let champs) = valeur, champs["agent"]?.enTexte == agent, let accord = Self.accord(champs, route: route, agent: agent, compte: compte) {
+                    ajouter(accord)
+                }
+            }
+        }
+    }
+
+    /** La décision est faite : la carte s'en va, une fois, et la personne le lit. */
+    func decide(_ accord: AccordAgentHumalis, approuver: Bool) {
+        guard liste.contains(where: { $0.id == accord.id }) else { return }
+        liste.removeAll { $0.id == accord.id }
+        Messages.commun.afficher(
+            approuver ? "Accord donné : action « \(accord.action) » effectuée." : "Action « \(accord.action) » refusée.",
+            approuver ? .reussite : .info
+        )
     }
 
     func trancher(_ accord: AccordAgentHumalis, approuver: Bool) async {
         guard let idx = liste.firstIndex(where: { $0.id == accord.id }), !liste[idx].enCours else { return }
         liste[idx].enCours = true
         do {
-            let res = try await Serveur.commun.trancherAccordAgent(route: accord.route, id: accord.id, decision: approuver ? "approuver" : "refuser")
+            let res = try await Serveur.commun.trancherAccordAgent(accord, decision: approuver ? "approuver" : "refuser") {
+                AccordsAgent.commun.decide(accord, approuver: approuver)
+            }
             if (200..<300).contains(res.statut) {
-                liste.removeAll { $0.id == accord.id }
-                Messages.commun.afficher(
-                    approuver ? "Accord donné : action « \(accord.action) » effectuée." : "Action « \(accord.action) » refusée.",
-                    approuver ? .reussite : .info
-                )
+                decide(accord, approuver: approuver)
+                if let erreur = res.erreur { Messages.commun.afficher(erreur, .erreur) }
             } else {
                 Messages.commun.afficher(res.erreur ?? "Impossible d'enregistrer votre décision.", .erreur)
                 if res.statut == 404 || res.statut == 409 || res.statut == 410 {
@@ -1803,7 +1881,7 @@ struct PileAccordsAgentHumalis: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(verbatim: "Accord demandé par l’agent « \(accord.agent) »\(accord.roleRequis.map { " (rôle \($0))" } ?? "")")
                         .font(.headline)
-                    Text(verbatim: "Action « \(accord.action) »\(accord.donnee.isEmpty ? "" : " sur \(accord.donnee)")\(accord.cible.isEmpty ? "" : " (\(accord.cible))")")
+                    Text(verbatim: "Action « \(accord.action) »\(accord.donnee.isEmpty ? "" : " sur \(accord.donnee)")\(!accord.libelle.isEmpty ? " « \(accord.libelle) »" : accord.cible.isEmpty ? "" : " (\(accord.cible))")")
                         .font(.subheadline)
                     if !accord.parametres.isEmpty {
                         Text(verbatim: accord.parametres).font(.footnote).foregroundStyle(.secondary)
@@ -1827,6 +1905,8 @@ struct PileAccordsAgentHumalis: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
+        // À l'ouverture de l'application et à chaque compte connecté : les demandes encore en attente reviennent.
+        .task(id: Session.commun.compteGarde) { await AccordsAgent.commun.relire() }
     }
 }
 `;

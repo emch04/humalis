@@ -125,6 +125,14 @@ async function simulerIa(page: any, etapes: CasTest['etapes'], routesAgents: Rou
           let corps: { decision?: string } = {};
           try { corps = demande.postDataJSON() ?? {}; } catch { /* vide */ }
           a.statut = corps.decision === 'approuver' ? 'approuve' : 'refuse';
+          const decision = { statut: a.statut, id, ...(a.statut === 'approuve' ? { resultat: { ok: true } } : {}) };
+          // La page demande la suite en flux : la réponse simulée suivante (« qui repond ») devient la conclusion de l'agent.
+          const suite = gestes[rangAgent];
+          if (String((await demande.headerValue('accept')) ?? '').includes('text/event-stream') && suite?.genre === 'repond') {
+            rangAgent++;
+            const evenements: object[] = [{ decision }, { conversation: 'conv-sim-1' }, ...(suite.texte.match(/\S+\s*|\s+/gu) ?? [suite.texte]).map((t) => ({ t })), { fin: { conversation: 'conv-sim-1', etapes: 1, coutEuros: 0 } }];
+            return route.fulfill({ status: 200, headers: { ...croisees, 'content-type': 'text/event-stream', 'cache-control': 'no-store' }, body: evenements.map((ev) => `data: ${JSON.stringify(ev)}\n\n`).join('') });
+          }
           return route.fulfill({
             status: 200,
             headers: { ...croisees, 'content-type': 'application/json' },

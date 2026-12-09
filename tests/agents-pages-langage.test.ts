@@ -8,6 +8,7 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { verifierPourLeStatique } from '../src/cibles/statique/projet.js';
 import { verifierPourC } from '../src/cibles/c/projet.js';
 import { genererProjetGodot } from '../src/cibles/godot/projet.js';
+import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { routesDesAgents } from '../src/outils/tests.js';
 
 /**
@@ -294,5 +295,49 @@ describe('IA4 — P11 : « humalis tester » connaît les routes des agents', ()
     const action = application!.ecrans[0]!.gestionnaires[0]!.actions[0] as { route: string };
     expect(routesDesAgents(application!)).toEqual([{ adresse: action.route, agent: 'conseiller' }]);
     expect(action.route).toBe('/api/aide');
+  });
+});
+
+describe('IA4, suites — le libellé de la fiche dans une demande d’accord (code serveur produit)', () => {
+  const serveurAvec = (donnee: string) => `serveur "boutique" :
+    roles gerant
+    ia
+${donnee}
+    route "commandes" :
+        connecte peut lire commande
+        seul gerant peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+    agent "conseiller" :
+        consignes "Tu aides."
+        peut lire commande
+        peut faire "rembourser" sur commande avec accord
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+`;
+  const codeServeur = (source: string) => {
+    const { application, diagnostics } = compiler(source);
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    return [...genererProjetServeur(application!.serveurs[0]!, { nom: 'b', source: 'b.humalis' }).values()].join('\n');
+  };
+
+  it('lit le premier champ de texte qui n’est pas secret, avec la séparation de la personne', () => {
+    const code = codeServeur(serveurAvec('    donnee commande par compte :\n        code : texte en secret\n        article : texte\n        statut : texte au depart "ouverte"'));
+    const libelle = code.slice(code.indexOf('libelle: async'), code.indexOf('parametres:', code.indexOf('libelle: async')));
+    expect(libelle).toContain('["article"]');
+    expect(libelle).not.toContain('"code"');
+    expect(libelle).toContain('porteeDe(moi, separation');
+    expect(libelle).toContain('dansPortee(fiche, portee)');
+  });
+
+  it('sans champ de texte lisible, aucun libellé : la page montre l’identifiant', () => {
+    const code = codeServeur(serveurAvec('    donnee commande :\n        code : texte en secret\n        total : nombre\n        statut : nombre'));
+    expect(code).not.toContain('libelle: async');
+  });
+
+  it('la décision en flux reprend la conversation seulement pour un accord de la personne elle-même', () => {
+    const code = codeServeur(serveurAvec('    donnee commande :\n        article : texte\n        statut : texte au depart "ouverte"'));
+    expect(code).toContain("String(req.headers.accept ?? '').includes('text/event-stream')");
+    expect(code).toContain('meta.compteId === String(moi.id) && !meta.roleRequis');
+    expect(code).toContain("(req.query as Record<string, unknown> | undefined)?.pour === 'moi'");
   });
 });

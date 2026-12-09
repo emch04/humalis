@@ -2544,92 +2544,76 @@ export const AGENTS_SERVEUR_KT = String.raw`
         // La conversation est celle de ce compte : après une déconnexion ou un autre compte, elle repart de zéro.
         val compte = texte(Session.personne?.get("id"))
         val cle = "$route|$agent|$compte"
+        AccordsAgent.rappels[cle] = recevoir
         val url = adresseComplete(route, null, null, emptyList())
         val entetes = entetesDe(url, "POST", null)
         entetes["Accept"] = "text/event-stream"
         val conv = AccordsAgent.conversations[cle]
         val envoi = if (!conv.isNullOrEmpty()) fiche("message" to message, "conversationId" to conv) else fiche("message" to message)
-        val ecran = android.os.Handler(android.os.Looper.getMainLooper())
-        val rassemble = StringBuilder()
-        var recuFin = false
-        var tropLong = false
-        val limite = 250_000
-        ecran.post { recevoir("") }
-        val erreur = withContext(Dispatchers.IO) {
-            lireFlux(url, entetes, versJson(envoi)) { lue ->
-                val convEv = texte(champ(lue, "conversation"))
-                if (convEv.isNotEmpty()) AccordsAgent.conversations[cle] = convEv
-                val accordMap = champ(lue, "accord") as? Map<*, *>
-                if (accordMap != null) {
-                    val id = texte(accordMap["id"])
-                    if (id.isNotEmpty()) {
-                        val paramsMap = accordMap["parametres"] as? Map<*, *>
-                        val paramsTexte = paramsMap?.entries?.joinToString(", ") { (k, v) -> k.toString() + " : " + texte(v) } ?: ""
-                        val role = texte(accordMap["roleRequis"]).ifEmpty { null }
-                        val item = AccordAgentHumalis(
-                            id = id,
-                            compte = compte,
-                            route = route,
-                            agent = texte(accordMap["agent"]).ifEmpty { agent },
-                            action = texte(accordMap["action"]).ifEmpty { "action" },
-                            donnee = texte(accordMap["donnee"]),
-                            cible = texte(accordMap["cible"]),
-                            parametres = paramsTexte,
-                            roleRequis = role,
-                        )
-                        ecran.post { AccordsAgent.ajouter(item) }
-                    }
-                }
-                val morceau = texte(champ(lue, "t"))
-                if (morceau.isNotEmpty() && !tropLong) {
-                    if (rassemble.length + morceau.length > limite) {
-                        rassemble.append(morceau.take((limite - rassemble.length).coerceAtLeast(0)))
-                        tropLong = true
-                    } else {
-                        rassemble.append(morceau)
-                    }
-                    val t = rassemble.toString()
-                    ecran.post { recevoir(t) }
-                }
-                val finMap = champ(lue, "fin") as? Map<*, *>
-                if (finMap != null) {
-                    recuFin = true
-                    val idFin = texte(finMap["conversation"])
-                    if (idFin.isNotEmpty()) AccordsAgent.conversations[cle] = idFin
-                    if (texte(finMap["raisonArret"]) == "trop-long") {
-                        ecran.post { Messages.afficher("La réponse de l'agent était trop longue : elle a été coupée.", "avertissement") }
-                    }
-                }
-            }
-        }
+        android.os.Handler(android.os.Looper.getMainLooper()).post { recevoir("") }
+        val lecture = LectureFluxAgent(route, agent, compte, recevoir, null)
+        val erreur = withContext(Dispatchers.IO) { lireFlux(url, entetes, versJson(envoi)) { lue -> lecture.traiter(lue) } }
         if (erreur != null) throw erreur
-        if (tropLong) throw ErreurHumalis("La réponse de l'agent était trop longue : elle a été coupée.")
-        if (!recuFin) throw ErreurHumalis("La réponse de l'agent a été interrompue avant la fin.")
+        lecture.verifierFin()
     }
 
     suspend fun parlerAgent(route: String, agent: String, message: String, recevoir: (String) -> Unit) {
         try { parlerAgentOuEchouer(route, agent, message, recevoir) } catch (e: ErreurHumalis) { Messages.afficher(e.raison, "erreur") }
     }
 
-    /** Envoie la décision de la personne (approuver / refuser) sur POST /api/<route>/accords/:id. */
-    suspend fun trancherAccordAgent(route: String, id: String, decision: String): Pair<Int, String?> {
-        val echappe = java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20")
-        val url = adresseComplete(route.trimEnd('/') + "/accords/" + echappe, null, null, emptyList())
+    /**
+     * Envoie la décision de la personne (approuver / refuser) sur POST /api/<route>/accords/:id, en flux : la décision
+     * arrive d'abord (surDecision), puis l'agent conclut dans la même conversation (dans la variable de la page quand
+     * elle est connue, sinon dans un message). Rend le statut et, s'il y en a une, l'erreur à dire.
+     */
+    suspend fun trancherAccordAgent(accord: AccordAgentHumalis, decision: String, surDecision: () -> Unit): Pair<Int, String?> {
+        val echappe = java.net.URLEncoder.encode(accord.id, "UTF-8").replace("+", "%20")
+        val url = adresseComplete(accord.route.trimEnd('/') + "/accords/" + echappe, null, null, emptyList())
         val entetes = entetesDe(url, "POST", null)
+        val rappel = AccordsAgent.rappels[accord.route + "|" + accord.agent + "|" + accord.compte]
+        val lecture = LectureFluxAgent(accord.route, accord.agent, accord.compte, rappel, surDecision)
+        val ecran = android.os.Handler(android.os.Looper.getMainLooper())
         return withContext(Dispatchers.IO) {
             try {
                 val connexion = URL(url).openConnection() as HttpURLConnection
                 connexion.requestMethod = "POST"
                 connexion.doOutput = true
                 connexion.connectTimeout = 15000
-                connexion.readTimeout = 30000
+                connexion.readTimeout = 300000
                 for ((nom, valeur) in entetes) connexion.setRequestProperty(nom, valeur)
                 connexion.setRequestProperty("Content-Type", "application/json")
+                connexion.setRequestProperty("Accept", "text/event-stream")
                 connexion.outputStream.use { it.write(versJson(fiche("decision" to decision)).toByteArray(Charsets.UTF_8)) }
                 val code = connexion.responseCode
-                val texteRecu = (if (code in 200..299) connexion.inputStream else connexion.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+                if (code in 200..299) {
+                    if ((connexion.contentType ?: "").contains("text/event-stream")) {
+                        var erreurFlux: String? = null
+                        val lecteur = connexion.inputStream.bufferedReader(Charsets.UTF_8)
+                        var ligne = lecteur.readLine()
+                        while (ligne != null && erreurFlux == null) {
+                            if (ligne.startsWith("data: ")) {
+                                val lue = try { lireJson(ligne.substring(6)) } catch (_: Throwable) { null }
+                                val raison = texte(champ(lue, "erreur"))
+                                if (raison.isNotEmpty()) erreurFlux = raison else lecture.traiter(lue)
+                            }
+                            if (erreurFlux == null) ligne = lecteur.readLine()
+                        }
+                        lecteur.close()
+                        connexion.disconnect()
+                        // La décision est faite même si la suite de l'agent manque : la carte s'en va dans tous les cas.
+                        ecran.post(surDecision)
+                        if (erreurFlux == null && !lecture.recuFin) erreurFlux = "La réponse de l'agent a été interrompue avant la fin."
+                        val conclusion = lecture.recu
+                        if (erreurFlux == null && rappel == null && conclusion.isNotEmpty()) ecran.post { Messages.afficher(conclusion, "info") }
+                        return@withContext code to erreurFlux
+                    }
+                    connexion.inputStream.close()
+                    connexion.disconnect()
+                    ecran.post(surDecision)
+                    return@withContext code to null
+                }
+                val texteRecu = connexion.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
                 connexion.disconnect()
-                if (code in 200..299) return@withContext code to null
                 val lue = try { lireJson(texteRecu) } catch (_: Throwable) { null }
                 val msg = texte(champ(lue, "erreur"))
                 val repli = when (code) {
@@ -2651,6 +2635,8 @@ export const AGENTS_SERVEUR_KT = String.raw`
 export const AGENTS_KT = String.raw`// Produit par Humalis : les demandes d'accord des agents IA (« parler a agent »).
 package PAQUET
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -2668,6 +2654,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -2683,35 +2670,127 @@ data class AccordAgentHumalis(
     val action: String,
     val donnee: String,
     val cible: String,
+    /** Un champ lisible de la fiche, lu par le serveur avec les droits de la personne ; vide s'il n'y en a pas. */
+    val libelle: String,
     val parametres: String,
     val roleRequis: String?,
     val enCours: Boolean = false,
 )
 
+/**
+ * Lit le flux d'un agent (une question, ou la suite après un accord) : le texte au fil de l'eau, les demandes d'accord,
+ * l'identifiant de la conversation. Appelée hors de l'écran ; ce qui touche l'écran y repasse.
+ */
+class LectureFluxAgent(
+    private val route: String,
+    private val agent: String,
+    private val compte: String,
+    private val recevoir: ((String) -> Unit)?,
+    private val surDecision: (() -> Unit)?,
+) {
+    private val ecran = Handler(Looper.getMainLooper())
+    private val rassemble = StringBuilder()
+    var recuFin = false
+        private set
+    private var tropLong = false
+    val recu: String get() = rassemble.toString()
+
+    fun traiter(lue: Any?) {
+        val cle = "$route|$agent|$compte"
+        if (champ(lue, "decision") is Map<*, *>) surDecision?.let { ecran.post(it) }
+        val conv = texte(champ(lue, "conversation"))
+        if (conv.isNotEmpty()) AccordsAgent.conversations[cle] = conv
+        (champ(lue, "accord") as? Map<*, *>)?.let { m -> AccordsAgent.accord(m, route, agent, compte)?.let { a -> ecran.post { AccordsAgent.ajouter(a) } } }
+        val morceau = texte(champ(lue, "t"))
+        if (morceau.isNotEmpty() && !tropLong) {
+            if (rassemble.length + morceau.length > 250_000) {
+                rassemble.append(morceau.take((250_000 - rassemble.length).coerceAtLeast(0)))
+                tropLong = true
+            } else {
+                rassemble.append(morceau)
+            }
+            val t = rassemble.toString()
+            recevoir?.let { r -> ecran.post { r(t) } }
+        }
+        val fin = champ(lue, "fin") as? Map<*, *>
+        if (fin != null) {
+            recuFin = true
+            val idFin = texte(fin["conversation"])
+            if (idFin.isNotEmpty()) AccordsAgent.conversations[cle] = idFin
+            if (texte(fin["raisonArret"]) == "trop-long") ecran.post { Messages.afficher("La réponse de l'agent était trop longue : elle a été coupée.", "avertissement") }
+        }
+    }
+
+    fun verifierFin() {
+        if (tropLong) throw ErreurHumalis("La réponse de l'agent était trop longue : elle a été coupée.")
+        if (!recuFin) throw ErreurHumalis("La réponse de l'agent a été interrompue avant la fin.")
+    }
+}
+
 object AccordsAgent {
+    /** Les routes d'agents que les pages appellent : leurs demandes encore en attente reviennent à l'ouverture. */
+    val routes: List<Pair<String, String>> = ROUTES_AGENTS
     val liste = mutableStateListOf<AccordAgentHumalis>()
     val conversations = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** La variable de chaque agent (« dans reponse ») : la conclusion après un accord y arrive aussi. */
+    val rappels = java.util.concurrent.ConcurrentHashMap<String, (String) -> Unit>()
+
+    /** Une demande d'accord lue dans le flux ou dans la liste du serveur. */
+    fun accord(champs: Map<*, *>, route: String, agent: String, compte: String): AccordAgentHumalis? {
+        val id = texte(champs["id"])
+        if (id.isEmpty()) return null
+        val paramsMap = champs["parametres"] as? Map<*, *>
+        val paramsTexte = paramsMap?.entries?.joinToString(", ") { (k, v) -> k.toString() + " : " + texte(v) } ?: ""
+        return AccordAgentHumalis(
+            id = id,
+            compte = compte,
+            route = route,
+            agent = texte(champs["agent"]).ifEmpty { agent },
+            action = texte(champs["action"]).ifEmpty { "action" },
+            donnee = texte(champs["donnee"]),
+            cible = texte(champs["cible"]),
+            libelle = texte(champs["libelle"]),
+            parametres = paramsTexte,
+            roleRequis = texte(champs["roleRequis"]).ifEmpty { null },
+        )
+    }
 
     fun ajouter(accord: AccordAgentHumalis) {
         if (liste.none { it.id == accord.id }) liste.add(accord)
     }
 
-    fun vider() {
-        liste.clear()
-        conversations.clear()
+    /** La personne connue : les demandes encore en attente de SON compte reviennent (jamais celles d'un autre). */
+    suspend fun relire() {
+        val compte = texte(Session.personne?.get("id"))
+        if (compte.isEmpty()) return
+        for ((route, agent) in routes) {
+            val reponse = Session.brut("$route/accords?pour=moi", "GET") ?: continue
+            if (reponse.first !in 200..299) continue
+            (reponse.second as? List<*>)?.forEach { v ->
+                val m = v as? Map<*, *> ?: return@forEach
+                if (texte(m["agent"]) == agent) accord(m, route, agent, compte)?.let { ajouter(it) }
+            }
+        }
+    }
+
+    /** La décision est faite : la carte s'en va, une fois, et la personne le lit. */
+    fun decide(accord: AccordAgentHumalis, approuver: Boolean) {
+        if (liste.none { it.id == accord.id }) return
+        liste.removeAll { it.id == accord.id }
+        Messages.afficher(
+            if (approuver) "Accord donné : action « " + accord.action + " » effectuée." else "Action « " + accord.action + " » refusée.",
+            if (approuver) "reussite" else "info",
+        )
     }
 
     suspend fun trancher(accord: AccordAgentHumalis, approuver: Boolean) {
         val idx = liste.indexOfFirst { it.id == accord.id }
         if (idx < 0 || liste[idx].enCours) return
         liste[idx] = liste[idx].copy(enCours = true)
-        val (statut, erreur) = Serveur.trancherAccordAgent(accord.route, accord.id, if (approuver) "approuver" else "refuser")
+        val (statut, erreur) = Serveur.trancherAccordAgent(accord, if (approuver) "approuver" else "refuser") { decide(accord, approuver) }
         if (statut in 200..299) {
-            liste.removeAll { it.id == accord.id }
-            Messages.afficher(
-                if (approuver) "Accord donné : action « " + accord.action + " » effectuée." else "Action « " + accord.action + " » refusée.",
-                if (approuver) "reussite" else "info",
-            )
+            decide(accord, approuver)
+            if (erreur != null) Messages.afficher(erreur, "erreur")
         } else {
             Messages.afficher(erreur ?: "Impossible d'enregistrer votre décision.", "erreur")
             if (statut == 404 || statut == 409 || statut == 410) {
@@ -2728,6 +2807,8 @@ object AccordsAgent {
 fun AccordsAgentHumalis(lancer: (suspend () -> Unit) -> Unit) {
     // Seules les demandes du compte connecté s'affichent : après une déconnexion, elles disparaissent.
     val compte = texte(Session.personne?.get("id"))
+    // À l'ouverture de l'application et à chaque compte connecté : les demandes encore en attente reviennent.
+    LaunchedEffect(compte) { AccordsAgent.relire() }
     val visibles = AccordsAgent.liste.filter { it.compte == compte }
     if (visibles.isEmpty()) return
     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
@@ -2746,8 +2827,9 @@ fun AccordsAgentHumalis(lancer: (suspend () -> Unit) -> Unit) {
                         Text("Accord demandé par l’agent « " + accord.agent + " »" + role, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
                         val sur = if (accord.donnee.isNotEmpty()) " sur " + accord.donnee else ""
-                        val cible = if (accord.cible.isNotEmpty()) " (" + accord.cible + ")" else ""
-                        Text("Action « " + accord.action + " »" + sur + cible)
+                        // La fiche visée : son champ lisible ; l'identifiant s'il n'y en a pas.
+                        val fiche = if (accord.libelle.isNotEmpty()) " « " + accord.libelle + " »" else if (accord.cible.isNotEmpty()) " (" + accord.cible + ")" else ""
+                        Text("Action « " + accord.action + " »" + sur + fiche)
                         if (accord.parametres.isNotEmpty()) {
                             Spacer(Modifier.height(4.dp))
                             Text(accord.parametres, style = MaterialTheme.typography.bodySmall)

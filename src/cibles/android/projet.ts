@@ -1106,7 +1106,10 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   if (/\.(gesteHumalis|zoomHumalis)\(/.test(codePages)) ecrireCode('Gestes.kt', kotlin(paquet, GESTES_KT));
   const avecParlerAgent = /\bparlerAgent(?:OuEchouer)?\(/.test(codePages);
   if (avecParlerAgent) {
-    ecrireCode('Agents.kt', kotlin(paquet, AGENTS_KT));
+    // Les routes d'agents que les pages appellent : leurs demandes encore en attente reviennent à l'ouverture.
+    const routesAgents = new Map<string, string>();
+    JSON.stringify([complete.ecrans, complete.composants], (_cle, v: unknown) => { const a = v as { type?: string; route?: string; agent?: string }; if (a && typeof a === 'object' && a.type === 'parlerAgent' && a.route && a.agent) routesAgents.set(a.route, a.agent); return v; });
+    ecrireCode('Agents.kt', kotlin(paquet, AGENTS_KT.replace('ROUTES_AGENTS', `listOf(${[...routesAgents].map(([route, agent]) => `${chaineKotlin(route)} to ${chaineKotlin(agent)}`).join(', ')})`)));
     const cheminServeur = `app/src/main/java/${paquet.replace(/\./g, '/')}/Serveur.kt`;
     const contenuServeur = fichiers.get(cheminServeur);
     if (typeof contenuServeur === 'string') {

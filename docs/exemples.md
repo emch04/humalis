@@ -1922,8 +1922,10 @@ serveur "boutique" :
 
 `parler a agent "conseiller" champ "question" dans reponse` envoie le message à la route de l'agent :
 la réponse arrive au fil de l'eau, la conversation continue d'un envoi à l'autre, et une demande
-d'accord s'affiche d'elle-même avec « Accepter » et « Refuser ». Droits, accords et budget restent
-vérifiés par le serveur. Web, bureau, Apple et Android.
+d'accord s'affiche d'elle-même avec « Accepter » et « Refuser » (la fiche dite par son premier champ
+de texte), l'agent conclut après la décision, et les demandes en attente reviennent quand la page est
+rouverte. Droits, accords et budget restent vérifiés par le serveur, y compris pour l'agent d'un autre
+service. Web, bureau, Apple et Android.
 
 ```humalis
 serveur "boutique" :
