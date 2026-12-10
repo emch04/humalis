@@ -1,5 +1,6 @@
 import { CARTE_JS } from '../commun/gpu-web.js';
 import { emploiDeLaParole } from '../commun/parole.js';
+import { utiliseVision } from '../../ri/actions.js';
 /**
  * Le site statique (« --cible web --statique ») :
  * un site en HTML, CSS et JavaScript écrit en clair, sans framework ni
@@ -351,6 +352,9 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
     }
     if (/"type":"(parallele|gpu)"/.test(JSON.stringify([ecran.vue, ecran.gestionnaires]))) {
       diagnostics.push({ gravite: 'erreur', message: `la page « ${ecran.nom} » calcule sur la carte graphique, ce que le site statique ne produit pas : compile-la pour le web, le bureau, Apple, Android ou Windows.`, ligne: ecran.ligne });
+    }
+    if (utiliseVision(ecran)) {
+      diagnostics.push({ gravite: 'erreur', message: `la page « ${ecran.nom} » emploie la vision par ordinateur, qui n'est pas produite pour le site statique : compile-la pour le web (--cible web), le bureau, Apple, Android ou Windows.`, ligne: ecran.ligne });
     }
   }
   // « se connecter avec google » : pas encore écrit en JavaScript clair.

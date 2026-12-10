@@ -21,7 +21,13 @@ function prendrePhoto() {
     champ.type = 'file';
     champ.accept = 'image/*';
     champ.capture = 'environment';
-    champ.addEventListener('change', () => ok(champ.files?.[0] ?? null), { once: true });
+    champ.addEventListener('change', async () => {
+      const f = champ.files?.[0] ?? null;
+      if (f) {
+        try { f.__humalisOctets = new Uint8Array(await f.arrayBuffer()); } catch { /* repli */ }
+      }
+      ok(f);
+    }, { once: true });
     champ.addEventListener('cancel', () => ok(null), { once: true });
     champ.click();
   });

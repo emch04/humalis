@@ -270,7 +270,9 @@ export function choixFichier(cadre, { libelle, boite, familles, maximum, plusieu
       if (adresse) apercus.push(adresse);
       // Une famille d'extensions donne l'extension pour type (« cbz »).
       const type = famille?.extensions ? extension.slice(1) : famille ? MOTS[famille.nom] : mime.startsWith('image/') ? 'image' : 'fichier';
-      gardes.push({ nom: fichier.name, taille: fichier.size, type, apercu: adresse, brut: fichier });
+      const octets = mime.startsWith('image/') ? new Uint8Array(await fichier.arrayBuffer()) : undefined;
+      if (!actif || tour !== version) return;
+      gardes.push({ nom: fichier.name, taille: fichier.size, type, apercu: adresse, brut: fichier, ...(octets ? { octets } : {}) });
     }
     if (!actif || tour !== version) return;
     erreur.textContent = refus.join(' ');

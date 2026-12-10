@@ -45,6 +45,7 @@ import type { Action, ComposantHumalis, Ecran, Gestionnaire, NoeudVue, Valeur, I
 import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { NOMS_IA_APPAREIL } from './ia-appareil.js';
 import { NOMS_PAROLE } from './parole.js';
+import { NOMS_VISION_JS } from '../commun/vision-js.js';
 import { NOMS_AGENTS_APPAREIL } from './agents-appareil.js';
 import type { EntreeParDessus } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
@@ -1790,6 +1791,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(NOMS_ADAPT), `${dossier}/adaptateurs.js`) +
     ligne(prendre(NOMS_IA_APPAREIL), `${dossier}/ia-appareil.js`) +
     ligne(prendre(NOMS_PAROLE), `${dossier}/parole.js`) +
+    ligne(prendre([...NOMS_VISION_JS]), `${dossier}/vision.js`) +
     ligne(prendre(NOMS_AGENTS_APPAREIL), `${dossier}/agents-appareil.js`) +
     ligne(prendre(NOMS_SERVEUR), `${dossier}/serveur.js`) +
     ligne(partages.filter((n) => new RegExp(`(?<![.\\w$])${n}\\.v\\b`).test(code)), `${dossier}/partages.js`) +

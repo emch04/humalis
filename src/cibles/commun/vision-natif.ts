@@ -40,11 +40,11 @@ export const EMPREINTE_OPENCV_WINDOWS_X64 = '7f3365154dcc3543eb75855e9dd1e144e94
 export const ADRESSE_OPENCV_WINDOWS_ARM64 = `https://github.com/opencv/opencv/releases/download/${VERSION_OPENCV}/opencv-${VERSION_OPENCV}-windows-arm64.exe`;
 export const EMPREINTE_OPENCV_WINDOWS_ARM64 = '171f06fbb234da354811088651bfc350b11081d581c03512aee53d6ff0935eff';
 
-/** Empreintes des fichiers WebAssembly livrés dans ressources/vision-web/ (remplies à la construction Emscripten). */
+/** Empreintes des fichiers WebAssembly livrés dans ressources/vision-web/ (scripts/construire-vision-web.mjs). */
 export const FICHIERS_VISION_WEB: Readonly<Record<string, string>> = {
-  'vision-humalis.js': '',
-  'vision-humalis.wasm': '',
-  LICENSE: '',
+  'vision-humalis.js': '3b7276103a8791edf3a60ee1f308629f36ea301623552b0801375b30a6dcaac0',
+  'vision-humalis.wasm': '7bc283e92aabd3f2aa10f191b200e72d1288e5adcb26e09e02a4f5ac1869355d',
+  LICENSE: 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
 };
 
 /** Le WebAssembly livré dans le paquet : `ressources/vision-web/` à la racine de Humalis. */

@@ -1,0 +1,156 @@
+#!/usr/bin/env node
+/**
+ * Reconstruit OpenCV 5.1.0 réduit (core, imgproc, objdetect, imgcodecs) + l'enveloppe C humalis-vision en WebAssembly
+ * pour le web, le bureau (Electron) et Node : les sources officielles 5.1.0 (empreinte vérifiée), le pont
+ * src/cibles/commun/vision-natif.ts (HUMALIS_VISION_H / HUMALIS_VISION_CPP / VISION_HUMALIS_WEB_CPP), emsdk à la
+ * version épinglée. Les fichiers obtenus sont comparés à ceux livrés dans le paquet (ressources/vision-web) et aux
+ * empreintes épinglées.
+ *
+ *   EMSDK=<dossier d'emsdk> node --experimental-loader ./scripts/charger-typescript.mjs scripts/construire-vision-web.mjs
+ *
+ * Avec --remplacer, les fichiers obtenus remplacent ceux de ressources/vision-web (après un changement du pont ou de
+ * version) ; il faut alors épingler leurs nouvelles empreintes dans FICHIERS_VISION_WEB.
+ *
+ * Il faut : emsdk (activé à la version VERSION_EMSDK), CMake, et quelques minutes.
+ */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpus } from 'node:os';
+import { join } from 'node:path';
+import {
+  FICHIERS_VISION_WEB,
+  HUMALIS_VISION_CPP,
+  HUMALIS_VISION_H,
+  VERSION_EMSDK,
+  VISION_HUMALIS_WEB_CPP,
+  dossierCacheHumalis,
+  dossierVisionWeb,
+  preparerSourcesOpenCv,
+} from '../src/cibles/commun/vision-natif.ts';
+
+const emsdk = process.env.EMSDK;
+if (!emsdk || !existsSync(join(emsdk, 'emsdk_env.sh'))) {
+  console.error(`Indiquez le dossier d'emsdk ${VERSION_EMSDK} dans la variable EMSDK.`);
+  process.exit(1);
+}
+const em = (commande, cwd) => execFileSync('bash', ['-c', `source "${emsdk}/emsdk_env.sh" >/dev/null 2>&1 && ${commande}`], { cwd, stdio: 'inherit' });
+const version = execFileSync('bash', ['-c', `source "${emsdk}/emsdk_env.sh" >/dev/null 2>&1 && emcc --version`], { encoding: 'utf8' });
+if (!version.includes(VERSION_EMSDK)) {
+  console.error(`emsdk doit être à la version ${VERSION_EMSDK} (les empreintes du résultat en dépendent) : « ./emsdk install ${VERSION_EMSDK} && ./emsdk activate ${VERSION_EMSDK} ».`);
+  process.exit(1);
+}
+
+const sources = preparerSourcesOpenCv((m) => console.log(m));
+const travail = join(dossierCacheHumalis(), 'opencv', 'construction-web');
+const conserver = process.argv.includes('--conserver-construction');
+if (!conserver) rmSync(travail, { recursive: true, force: true });
+mkdirSync(travail, { recursive: true });
+const installation = join(travail, 'install');
+
+const prefixes = [[sources, 'opencv'], [travail, 'construction'], [emsdk, 'emsdk']].flatMap(([chemin, nom]) =>
+  [...new Set([chemin, realpathSync.native(chemin)])].map((c) => `-ffile-prefix-map=${c}=${nom}`),
+);
+const drapeauxC = ['-O3 -fwasm-exceptions', ...prefixes].join(' ');
+const drapeauxCxx = ['-O3 -fwasm-exceptions', ...prefixes].join(' ');
+
+if (!conserver || !existsSync(join(installation, 'lib', 'libopencv_core.a')) || process.argv.includes('--reconfigurer')) {
+  console.log('Configuration d\'OpenCV 5.1.0 (modules réduits) pour WebAssembly…');
+  em([
+    `emcmake cmake -S "${sources}" -B construction`,
+    `-DCMAKE_BUILD_TYPE=Release`,
+    `-DCMAKE_INSTALL_PREFIX="${installation}"`,
+    `-DBUILD_SHARED_LIBS=OFF`,
+    `-DBUILD_LIST=core,imgproc,objdetect,imgcodecs`,
+    `-DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_APPS=OFF`,
+    `-DBUILD_opencv_apps=OFF -DBUILD_JAVA=OFF -DBUILD_opencv_python2=OFF -DBUILD_opencv_python3=OFF -DBUILD_opencv_js=OFF`,
+    `-DCPU_BASELINE="" -DCPU_DISPATCH="" -DCV_ENABLE_INTRINSICS=OFF`,
+    `-DWITH_PTHREADS_PF=OFF -DWITH_OPENCL=OFF -DWITH_IPP=OFF -DWITH_ITT=OFF -DWITH_EIGEN=OFF -DWITH_LAPACK=OFF`,
+    `-DWITH_TIFF=OFF -DWITH_OPENEXR=OFF -DWITH_OPENJPEG=OFF -DWITH_JASPER=OFF -DWITH_AVIF=OFF`,
+    `-DWITH_IMGCODEC_HDR=OFF -DWITH_IMGCODEC_SUNRASTER=OFF -DWITH_IMGCODEC_PXM=OFF -DWITH_IMGCODEC_PFM=OFF`,
+    `-DWITH_FLATBUFFERS=OFF -DWITH_PROTOBUF=OFF -DWITH_VTK=OFF -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF`,
+    `-DWITH_1394=OFF -DWITH_V4L=OFF -DWITH_ADE=OFF -DWITH_TBB=OFF -DWITH_OPENMP=OFF`,
+    `-DWITH_QUIRC=ON`,
+    `-DBUILD_ZLIB=ON -DBUILD_PNG=ON -DBUILD_JPEG=ON -DBUILD_WEBP=ON`,
+    `-DWITH_PNG=ON -DWITH_JPEG=ON -DWITH_WEBP=ON`,
+    `-DCMAKE_C_FLAGS="${drapeauxC}"`,
+    `-DCMAKE_CXX_FLAGS="${drapeauxCxx}"`,
+  ].join(' '), travail);
+
+  // Aucun chemin de la machine ni horodatage dans cv::getBuildInformation() : le .wasm est reproductible partout.
+  const versionInc = join(travail, 'construction', 'modules', 'core', 'version_string.inc');
+  if (existsSync(versionInc)) writeFileSync(versionInc, '"OpenCV 5.1.0 (Humalis WebAssembly)\\n"');
+
+  console.log('Compilation et installation d\'OpenCV 5.1.0 WebAssembly…');
+  const jobs = Math.max(1, Math.min(8, cpus().length - 1));
+  em(`cmake --build construction -j ${jobs}`, travail);
+  em(`cmake --install construction`, travail);
+}
+
+writeFileSync(join(travail, 'humalis-vision.h'), HUMALIS_VISION_H);
+writeFileSync(join(travail, 'humalis-vision.cpp'), HUMALIS_VISION_CPP);
+writeFileSync(join(travail, 'vision_humalis_web.cpp'), VISION_HUMALIS_WEB_CPP);
+
+const dossierLib = join(installation, 'lib');
+const ordreOpenCv = [
+  'libopencv_objdetect.a',
+  'libopencv_features.a',
+  'libopencv_geometry.a',
+  'libopencv_flann.a',
+  'libopencv_imgcodecs.a',
+  'libopencv_imgproc.a',
+  'libopencv_core.a',
+];
+const bibliotheques = ordreOpenCv.map((n) => join(dossierLib, n)).filter((p) => existsSync(p));
+const dossierTiers = join(dossierLib, 'opencv5', '3rdparty');
+if (existsSync(dossierTiers)) {
+  const tiers = readdirSync(dossierTiers).filter((n) => n.endsWith('.a')).sort();
+  // zlib en dernier pour résoudre les symboles de libpng.
+  const sansZlib = tiers.filter((n) => n !== 'libzlib.a');
+  for (const n of sansZlib) bibliotheques.push(join(dossierTiers, n));
+  if (tiers.includes('libzlib.a')) bibliotheques.push(join(dossierTiers, 'libzlib.a'));
+}
+for (const obligatoire of ['libopencv_core.a', 'libopencv_imgproc.a', 'libopencv_imgcodecs.a', 'libopencv_objdetect.a']) {
+  if (!existsSync(join(dossierLib, obligatoire))) throw new Error(`bibliothèque attendue absente : ${obligatoire}`);
+}
+
+const sortie = join(travail, 'sortie');
+mkdirSync(sortie, { recursive: true });
+console.log('Édition des liens du module WebAssembly…');
+em([
+  'em++ -std=c++17',
+  drapeauxCxx,
+  'humalis-vision.cpp vision_humalis_web.cpp',
+  `-I "${travail}" -I "${join(installation, 'include', 'opencv5')}"`,
+  ...bibliotheques.map((b) => `"${b}"`),
+  '-lembind -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1',
+  '-sINITIAL_MEMORY=32MB -sMAXIMUM_MEMORY=1GB -sSTACK_SIZE=2MB',
+  '-o sortie/vision-humalis.js',
+].join(' '), travail);
+
+const obtenus = join(travail, 'obtenus');
+mkdirSync(obtenus, { recursive: true });
+for (const nom of ['vision-humalis.js', 'vision-humalis.wasm']) cpSync(join(sortie, nom), join(obtenus, nom));
+cpSync(join(sources, 'LICENSE'), join(obtenus, 'LICENSE'));
+
+const livres = dossierVisionWeb();
+const sha = (chemin) => (existsSync(chemin) ? createHash('sha256').update(readFileSync(chemin)).digest('hex') : 'absent');
+console.log('\nRésultat :');
+let tousPareils = true;
+for (const nom of ['vision-humalis.js', 'vision-humalis.wasm', 'LICENSE']) {
+  const obtenu = sha(join(obtenus, nom));
+  const attendu = FICHIERS_VISION_WEB[nom];
+  const livre = sha(join(livres, nom));
+  if (obtenu !== attendu || obtenu !== livre) tousPareils = false;
+  console.log(`  ${nom}  ${obtenu}${obtenu === attendu && obtenu === livre ? '  (identique au fichier livré)' : `  (épinglé : ${attendu ?? 'non épinglé'} ; livré : ${livre})`}`);
+}
+if (process.argv.includes('--remplacer')) {
+  mkdirSync(livres, { recursive: true });
+  for (const nom of ['vision-humalis.js', 'vision-humalis.wasm', 'LICENSE']) cpSync(join(obtenus, nom), join(livres, nom));
+  console.log('\nLes fichiers de ressources/vision-web sont remplacés.');
+}
+if (!conserver) rmSync(travail, { recursive: true, force: true });
+if (!tousPareils) {
+  console.log('\nLes empreintes diffèrent : vérifiez la version d\'emsdk, ou épinglez les nouvelles dans src/cibles/commun/vision-natif.ts (FICHIERS_VISION_WEB).');
+  process.exitCode = 1;
+}

@@ -23,6 +23,10 @@ import { avecComptes, avecEmails, CLES_EMAILS, codeCreationComptes, codeEnvois, 
 import { codeFicheVisible, codePortee, compteRelu, conditionsDe, constantesSeparation, estSeparee, SEPARATION, testsSeparee } from './separation.js';
 import { avecIa, avecRouteIa, envIa, IA, imagesIa, outilsIaServeur, routeIa } from './ia.js';
 import { avecTranscription, demarrageTranscription, ENV_TRANSCRIPTION, outilsTranscription, TRANSCRIPTION_TS } from './transcription.js';
+import { utiliseVision } from '../../ri/actions.js';
+import { contenuBinaire } from '../binaire.js';
+import { NOMS_VISION_JS, VISION_SERVEUR_TS } from '../commun/vision-js.js';
+import { lireVisionWeb } from '../commun/vision-natif.js';
 import { AGENTS, avecAgents, codeAgents, demarrerAgents, verifDemarrageAgents } from './agents.js';
 import { avecAccordsMcp, avecAccordsOutilsMcp, avecMcp, avecMcpClient, avecMcpServeur, codeMcp, demarrerMcp, envMcp, lisezmoiMcp, mcpTs, verifDemarrageMcp } from './mcp.js';
 import { ARRET_SENS, avecSens, codeSens, demarrerSens, donneesSens, envSens, routeProches, SENS } from './sens.js';
@@ -76,6 +80,8 @@ export interface OptionsServeur {
    * écrite telle quelle, et les packs Astratra du projet suivent la même). Sans elle, VERSIONS_SERVEUR.
    */
   versions?: Partial<typeof VERSIONS_SERVEUR>;
+  /** OpenCV 5.1.0 en WebAssembly (vision S7) : lu et vérifié par la commande. */
+  visionWeb?: Map<string, Buffer>;
 }
 
 /** Une version « 1.16.0 » (ou un chemin de paquet qui la contient) au moins égale à une autre. */
@@ -295,6 +301,13 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   if (avecNotifications(serveur)) fichiers.set('src/humalis/notifications.ts', NOTIFICATIONS);
   if (avecIa(serveur)) fichiers.set('src/humalis/ia.ts', IA);
   if (avecTranscription(serveur)) fichiers.set('src/humalis/transcription.ts', TRANSCRIPTION_TS);
+  if (utiliseVision(serveur)) {
+    fichiers.set('src/humalis/vision.ts', VISION_SERVEUR_TS);
+    const visionWeb = options.visionWeb ?? lireVisionWeb();
+    for (const [nom, contenu] of visionWeb) {
+      fichiers.set(`vision/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
+    }
+  }
   if (avecAgents(serveur)) fichiers.set('src/humalis/agents.ts', AGENTS);
   if (avecMcp(serveur)) {
     fichiers.set('src/humalis/mcp.ts', mcpTs({
@@ -2302,7 +2315,7 @@ import { ${[...(serveur.connexionGoogle ? ['createGoogleIdTokenVerifier'] : []),
 import { AsyncLocalStorage } from 'node:async_hooks';
 import express, { type RequestHandler, type Response } from 'express';
 import { cacheHumalis } from './humalis/cache.js';
-${avecVerificationHumaine(serveur) ? "import { annoncerVerificationHumaine, verificationHumaine } from './humalis/verification.js';\n" : ''}${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, servirPage, type Rangement } from './humalis/fichiers.js';\n" : ''}${avecTranscription(serveur) ? "import { creerTranscription } from './humalis/transcription.js';\n" : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}${avecWebsockets(serveur) ? IMPORT_WEBSOCKETS : ''}${serveur.salons?.length ? IMPORT_SALONS : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
+${avecVerificationHumaine(serveur) ? "import { annoncerVerificationHumaine, verificationHumaine } from './humalis/verification.js';\n" : ''}${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, servirPage, type Rangement } from './humalis/fichiers.js';\n" : ''}${avecTranscription(serveur) ? "import { creerTranscription } from './humalis/transcription.js';\n" : ''}${utiliseVision(serveur) ? `import { ${NOMS_VISION_JS.join(', ')} } from './humalis/vision.js';\n` : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}${avecWebsockets(serveur) ? IMPORT_WEBSOCKETS : ''}${serveur.salons?.length ? IMPORT_SALONS : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
 ${serveur.captureErreurs ? "import { brancherErreursProcessus, rapporterErreur } from './humalis/capture-erreurs.js';\n" : ''}${serveur.documentationApi ? "import { DESCRIPTION_API, PAGE_DOCUMENTATION } from './humalis/documentation.js';\n" : ''}${avecJournal(serveur) ? `import { journalHumalis, nommerJournalHumalis, reglerJournalHumalis, requeteJournal } from './humalis/journal.js';\n\n// « journal … » : le nom du service dans chaque ligne${serveur.journal ? ', et le seuil ou le format écrits sous « serveur … : »' : ''}.\nnommerJournalHumalis(${JSON.stringify(serveur.nom)});\n${serveur.journal ? `reglerJournalHumalis({ ${[serveur.journal.seuil ? `seuil: ${JSON.stringify(serveur.journal.seuil)}` : '', serveur.journal.json ? 'json: true' : ''].filter(Boolean).join(', ')} });\n` : ''}` : ''}${serveur.relaisErreurs?.length ? "import { relaisErreurs } from './humalis/relais-erreurs.js';\n" : ''}
 ${avecAnnonces(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}import { ${schemas} } from './donnees.js';${avecCache(serveur) ? `
 
@@ -2763,6 +2776,7 @@ ${avecJournal(serveur) ? "      // « journal … » : chaque ligne écrite pend
       };
       // Les réponses des routes ci-dessous partent compressées (brotli ou gzip) quand le navigateur l'accepte.
       app.use(compresser);
+${utiliseVision(serveur) ? "      app.use((_req: express.Request, _res: express.Response, next: express.NextFunction) => { initialiserVisionHumalis().then(() => next(), next); });\n" : ''}
       if (stockagesLecture) {
         app.use((req: express.Request, _res: express.Response, next: express.NextFunction) => {
           const cle = (req as unknown as { user?: { id?: unknown } }).user?.id

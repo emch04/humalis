@@ -14,7 +14,10 @@ import { PERSISTANCE_NODE_JS } from '../commun/persistance-js.js';
 import type { Action, Application, ComposantHumalis, FonctionRI } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { refusAgentsAppareil } from '../commun/agents-appareil.js';
-import { sousActions, utiliseArchives } from '../../ri/actions.js';
+import { sousActions, utiliseArchives, utiliseVision } from '../../ri/actions.js';
+import { contenuBinaire } from '../binaire.js';
+import { IMPORTS_VISION_NODE, VISION_NODE_JS } from '../commun/vision-js.js';
+import { lireVisionWeb } from '../commun/vision-natif.js';
 import { GenerateurPage, type ContexteSite } from '../statique/page.js';
 import { LISTES_JS } from '../statique/projet.js';
 import { expressionJs, nomJs } from '../statique/valeurs.js';
@@ -30,7 +33,7 @@ import { IMPORTS_PARALLELE, PARALLELE_JS, blocParalleleProgramme } from './paral
 import { CARTE_JS } from '../commun/gpu-web.js';
 
 /** Les actions qu'un programme sait faire aujourd'hui ; les autres (pages, serveur, appareil) sont refusées avec leur ligne. */
-const PERMISES = new Set<Action['type']>(['produire', 'persistance', 'xml', 'archive', 'parallele', 'lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
+const PERMISES = new Set<Action['type']>(['produire', 'persistance', 'xml', 'archive', 'parallele', 'lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'enregistrerImage', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
 
 /** Le nom du programme lui-même, en Humalis (« programme_humalis ») ; dans le code produit, nomJs l'écrit programmeHumalis. */
 const PRINCIPAL = 'programme_humalis';
@@ -407,11 +410,11 @@ function fonctionsDuProgramme(application: Application, generateur: GenerateurPr
  * Le programme Node. `plansTableaux` (pour les essais des exécuteurs natifs) : chaque descripteur de tableau porte son
  * plan en données, que la variable HUMALIS_PLANS relève à l'exécution.
  */
-export function genererProgramme(application: Application, options: { nom: string; source: string; plansTableaux?: boolean }): Map<string, string> {
+export function genererProgramme(application: Application, options: { nom: string; source: string; plansTableaux?: boolean; visionWeb?: Map<string, Buffer> }): Map<string, string> {
   return avecPlansDeTableaux(options.plansTableaux === true, () => genererLeProgramme(application, options));
 }
 
-function genererLeProgramme(application: Application, options: { nom: string; source: string }): Map<string, string> {
+function genererLeProgramme(application: Application, options: { nom: string; source: string; visionWeb?: Map<string, Buffer> }): Map<string, string> {
   const programme = application.programme!;
   const vide: ComposantHumalis = { nom: 'programme', etat: [], calculs: [], vue: [], gestionnaires: [], parametres: [], ligne: 0 };
   const site: ContexteSite = { partages: [], cle: `humalis:${options.nom}`, fichiers: new Map(), composants: new Map() };
@@ -422,7 +425,9 @@ function genererLeProgramme(application: Application, options: { nom: string; so
   const principal: FonctionRI = { nom: PRINCIPAL, parametres: [], retour: { genre: 'inconnu' }, corps: programme.corps, ligne: programme.ligne };
   const { declarees, lues } = lectures(programme.corps);
   const reseau = avecReseau([programme.corps, ...application.fonctions.map((f) => f.corps)]);
+  const avecVision = utiliseVision([application.programme, application.fonctions]);
   const enTete = [
+    ...(avecVision ? ['  await initialiserVisionHumalis();'] : []),
     // « changer arguments par … » (les options de la ligne de commande la réduisent à ce qui reste) : une variable.
     `  let ${nomJs('arguments')} = process.argv.slice(2);`,
     ...[...lues].filter((nom) => !declarees.has(nom)).map((nom) => `  let ${nomJs(nom)} = '';`),
@@ -458,9 +463,9 @@ ${nomJs(PRINCIPAL)}().then(() => {
 // Lancez-le avec : node programme.mjs (puis ses arguments). Il ne dépend que de Node.
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync, fsyncSync, renameSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecTableaux ? IMPORTS_TABLEAUX : ''}${avecOptim ? IMPORTS_OPTIM : ''}
+${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecTableaux ? IMPORTS_TABLEAUX : ''}${avecOptim ? IMPORTS_OPTIM : ''}${avecVision ? IMPORTS_VISION_NODE : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecOptim ? OPTIM_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecVision ? VISION_NODE_JS : ''}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecOptim ? OPTIM_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
 // ─── Les fonctions du fichier ────────────────────────────────────────────
 
 ${fonctions}
@@ -494,11 +499,18 @@ npm install @duckdb/node-api
 
 \`HUMALIS_DONNEES=repli\` fait calculer sans DuckDB, même s'il est installé.
 ` : ''}`;
-  return new Map([
+  const sorties = new Map<string, string>([
     ['programme.mjs', code],
     ['LISEZMOI.md', lisezmoi],
     ...(avecOptim ? [['LICENCES-TIERCES-OPTIM.md', licencesTiercesHighs('node')] as [string, string]] : []),
   ]);
+  if (avecVision) {
+    const visionWeb = options.visionWeb ?? lireVisionWeb();
+    for (const [nom, contenu] of visionWeb) {
+      sorties.set(`vision/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
+    }
+  }
+  return sorties;
 }
 
 /** Les corps Humalis des fonctions appelées par le serveur, sans nuanceur ni lancement de programme. */
@@ -507,8 +519,9 @@ export function genererCalculsServeur(fonctions: FonctionRI[], options: { nom: s
   const site: ContexteSite = { partages: [], cle: `humalis:${options.nom}`, fichiers: new Map(), composants: new Map() };
   const generateur = new GenerateurProgramme(vide, site, '', []);
   const corps = fonctions.map((f) => generateur.fonctionGlobale(f)).join('\n');
+  const avecVision = utiliseVision(fonctions);
   return `// Produit par Humalis depuis ${options.source} : les calculs du serveur.
-${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
+${avecVision ? "import { visionGrisHumalis, visionRedimensionnerHumalis, visionFlouHumalis, visionBordsHumalis, visionTachesHumalis, visionLignesHumalis, visionCodesQrHumalis, visionPixelHumalis, visionLargeurHumalis, visionHauteurHumalis, visionEnregistrerHumalis } from './vision.js';\n" : ''}${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
 ${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(corps) ? CARTE_JS : ''}
 ${corps}
 export { ${fonctions.map((f) => nomJs(f.nom)).join(', ')} };

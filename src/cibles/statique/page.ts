@@ -908,6 +908,9 @@ ${prise}${code}}
         case 'telechargementCsv':
           e.ligne(`await telechargerCsv(${x(action.liste)}, ${chaine(action.fichier)});`);
           break;
+        case 'enregistrerImage':
+          e.ligne(`visionEnregistrerHumalis(${x(action.image)}, ${this.enTexte(action.chemin)});`);
+          break;
         case 'partage': {
           // La feuille de partage du système ; sans elle, le lien (ou le texte) est copié.
           const lien = action.lien;

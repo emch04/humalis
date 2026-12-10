@@ -64,6 +64,8 @@ import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/an
 import { validerTableModelesIa, type TableModelesIa } from './cibles/commun/ia-appareil.js';
 import { emploiDeLaParole, modeleDeTranscription, verifierParolePourCible } from './cibles/commun/parole.js';
 import { copierSourcesWhisper, lireWhisperWeb, preparerSourcesWhisper, preparerWhisperApple } from './cibles/commun/whisper-natif.js';
+import { lireVisionWeb } from './cibles/commun/vision-natif.js';
+import { utiliseVision } from './ri/actions.js';
 import { transcritAvecWhisper } from './cibles/moteur/parole.js';
 import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, installerBinairesIaApple } from './cibles/commun/ia-natif.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
@@ -1126,7 +1128,9 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   }
   const whisperWeb = whisperWebSiBesoin(application, modelesIa);
   if (whisperWeb === null) return 1;
-  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(mesurerCommande ? { mesurer: true } : {}) };
+  const visionWeb = visionWebSiBesoin(application);
+  if (visionWeb === null) return 1;
+  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(visionWeb ? { visionWeb } : {}), ...(mesurerCommande ? { mesurer: true } : {}) };
   // Les formes spéciales : la limite du Finder.
   afficherDiagnostics(verifierFormesBureau(application));
   const fichiers = genererProjetDesktop(application, options);
@@ -1246,7 +1250,9 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
   }
   const whisperWeb = whisperWebSiBesoin(application, modelesIa);
   if (whisperWeb === null) return 1;
-  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
+  const visionWeb = visionWebSiBesoin(application);
+  if (visionWeb === null) return 1;
+  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(visionWeb ? { visionWeb } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
   // « humalis developper » : l'aide au survol et le panneau des erreurs, dans chaque page.
   if (portDiagnostics !== undefined) {
     for (const [nom, contenu] of fichiers) {
@@ -1345,6 +1351,17 @@ function whisperWebSiBesoin(application: Application, modelesIa: TableModelesIa 
   if (!transcritAvecWhisper(application, modelesIa)) return undefined;
   try {
     return lireWhisperWeb();
+  } catch (erreur) {
+    console.error(`Erreur : ${(erreur as Error).message}`);
+    return null;
+  }
+}
+
+/** OpenCV 5.1.0 en WebAssembly (vision S7), livré dans le paquet et vérifié ; null s'il manque (le message est dit). */
+function visionWebSiBesoin(application: Application): Map<string, Buffer> | undefined | null {
+  if (!utiliseVision(application)) return undefined;
+  try {
+    return lireVisionWeb();
   } catch (erreur) {
     console.error(`Erreur : ${(erreur as Error).message}`);
     return null;
@@ -1899,7 +1916,8 @@ function lancerProgramme(chemin: string, args: string[]): number {
   if (refus.length > 0) return 1;
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-programme-'));
   const fichier = join(dossier, 'programme.mjs');
-  writeFileSync(fichier, genererProgramme(resultat.application, { nom: basename(chemin, '.humalis'), source: basename(chemin) }).get('programme.mjs')!);
+  const produits = genererProgramme(resultat.application, { nom: basename(chemin, '.humalis'), source: basename(chemin) });
+  ecrire(dossier, produits);
   if (utiliseOptim([resultat.application.programme, resultat.application.fonctions])) {
     const paquet = preparerHighsNpm({ dire: (m) => console.error(m) });
     const dossierHighs = join(dossier, 'highs');

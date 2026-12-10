@@ -11,6 +11,7 @@
     "src/reseau/websocket.ts",
     "src/reseau/salons.ts",
     "ressources/whisper-web",
+    "ressources/vision-web",
     "llms.txt",
     "NOTICE",
     "LICENSE.en.md",
