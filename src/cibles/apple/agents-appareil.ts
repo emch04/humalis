@@ -372,11 +372,14 @@ ${session ? `    private var suitLeCompte = false
         var etapes = 0
         while true {
             var affiche: String?
+            var tourFini = false
             let brut = try await conversation.tour(entree) { partiel in
-                guard let r = Self.reponsePartielle(partiel) else { return }
+                // Un morceau arrivé après la fin du tour ne remplace jamais la réponse complète.
+                guard !tourFini, let r = Self.reponsePartielle(partiel) else { return }
                 let t = Self.couperReponse(r)
                 if t != affiche { affiche = t; surTexte(t) }
             }
+            tourFini = true
             switch Self.decisionDe(brut, def) {
             case .erreur(let e):
                 noter(["agent": nom, "etape": String(etapes), "statut": "erreur", "detail": Self.court(e)])

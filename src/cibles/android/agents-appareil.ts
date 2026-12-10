@@ -352,13 +352,16 @@ ${reglages}
             var etapes = 0
             while (true) {
                 var affiche: String? = null
+                var tourFini = false
                 val brut = conversation.tour(entree) { partiel ->
-                    val r = reponsePartielle(partiel)
+                    // Un morceau arrivé après la fin du tour ne remplace jamais la réponse complète.
+                    val r = if (tourFini) null else reponsePartielle(partiel)
                     if (r != null) {
                         val t = couperReponse(r)
                         if (t != affiche) { affiche = t; surTexte(t) }
                     }
                 }
+                tourFini = true
                 when (val d = decisionDe(brut, def)) {
                     is DecisionAgent.Erreur -> {
                         noter(mapOf("agent" to nom, "etape" to etapes.toString(), "statut" to "erreur", "detail" to court(d.raison)))

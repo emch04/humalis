@@ -225,12 +225,16 @@ export async function executerBoucleAgent({ agent: nom, message, moteur, outils,
   try {
     for (;;) {
       let affiche;
+      let tourFini = false;
       const brut = await conversation.tour(entree, (partiel) => {
+        // Un morceau arrivé après la fin du tour ne remplace jamais la réponse complète.
+        if (tourFini) return;
         const r = reponsePartielle(partiel);
         if (r === undefined) return;
         const t = couperReponse(r);
         if (t !== affiche) { affiche = t; surTexte(t); }
       });
+      tourFini = true;
       const d = decisionDe(brut, def);
       if (d.erreur) {
         noter({ agent: nom, etape: etapes, statut: 'erreur', detail: court(d.erreur) });

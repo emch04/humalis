@@ -101,8 +101,26 @@ for s in scenarios {
         "systeme": moteur.systeme,
     ])
 }
+// Un morceau arrivé après la fin du tour ne remplace jamais la réponse complète.
+@MainActor final class ConversationTardive: ConversationAgentHumalis {
+    var rappel: (@MainActor (String) -> Void)?
+    func tour(_ entree: String, surBrut: @escaping @MainActor (String) -> Void) async throws -> String {
+        rappel = surBrut
+        return "{\\"reponse\\":\\"Réponse complète.\\"}"
+    }
+    func fermer() {}
+}
+@MainActor final class MoteurTardif: MoteurAgentHumalis {
+    let conversation = ConversationTardive()
+    func ouvrir(systeme: String, historique: [MessageAgent], decisionJson: String, grammaire: String, nomAgent: String) async throws -> ConversationAgentHumalis { conversation }
+}
+var textesTardifs: [String] = []
+let tardif = MoteurTardif()
+_ = try! await AgentsAppareil.commun.executerBoucle(agent: "coach", message: "x", moteur: tardif, outils: [:], surTexte: { textesTardifs.append($0) })
+tardif.conversation.rappel?("{\\"reponse\\":\\"Rép")
 // Les garde-fous isolés, comparés à la boucle JavaScript.
 let extras: [String: Any] = [
+    "tardifs": textesTardifs,
     "partielle1": AgentsAppareil.reponsePartielle("{\\"reponse\\":\\"Bon") ?? NSNull(),
     "partielle2": AgentsAppareil.reponsePartielle("{\\"reponse\\":\\"a\\\\\\"b\\\\u00e9") ?? NSNull(),
     "partielle3": AgentsAppareil.reponsePartielle("{\\"outil\\":\\"x\\"") ?? NSNull(),
@@ -146,6 +164,7 @@ describe('IA6 — la boucle d’agent en Swift (swiftc sur le Mac)', () => {
         if (s.attendu.etapes !== undefined) expect(obtenu.etapes, msg).toBe(s.attendu.etapes);
         expect(obtenu.systeme).toMatch(/<DONNEE_[0-9a-f]{12}>/);
       }
+      expect(extras.tardifs).toEqual(['Réponse complète.']);
       expect(extras.partielle1).toBe('Bon');
       expect(extras.partielle2).toBe('a"bé');
       expect(extras.partielle3).toBeNull();

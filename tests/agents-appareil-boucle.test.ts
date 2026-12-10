@@ -184,6 +184,15 @@ describe('IA6 — garde-fous, au-delà des scénarios', () => {
     expect(mod.reponsePartielle('{"outil":"x"')).toBeUndefined();
   });
 
+  it('un morceau arrivé après la fin du tour ne remplace jamais la réponse complète', async () => {
+    let rappel: ((b: string) => void) | undefined;
+    const textes: string[] = [];
+    const moteur = { ouvrir: async () => ({ tour: async (_e: string, surBrut: (b: string) => void) => { rappel = surBrut; return '{"reponse":"Réponse complète."}'; } }) };
+    await mod.executerBoucleAgent({ agent: 'coach', message: 'x', moteur, outils: outilsNotes().outils, surTexte: (t) => textes.push(t) });
+    rappel!('{"reponse":"Rép');
+    expect(textes).toEqual(['Réponse complète.']);
+  });
+
   it('le journal des étapes reste sur l’appareil, borné, sans dépasser 200 étapes', async () => {
     for (let i = 0; i < 70; i++) {
       const moteur = fauxMoteur(['{"outil":"ajouter_seance","arguments":{"sport":"vélo","minutes":30}}', '{"outil":"inconnu","arguments":{}}', '{"outil":"seances_de_la_semaine","arguments":{}}', '{"reponse":"ok"}']);
