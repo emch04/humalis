@@ -3646,6 +3646,67 @@ programme :
 
 See the [statistical analysis example](../exemples/calcul/analyse-statistique.humalis).
 
+### Linear and integer optimisation
+
+An `optimiser :` block finds optimal decisions under linear constraints (solved locally by HiGHS, MIT licence, in a dedicated worker thread in Node or linked natively in C).
+
+| Phrase | Meaning |
+|---|---|
+| `choisir x (nombre entre 0 et 100)` | bounded continuous variable (`au moins`, `au plus`, or unbounded) |
+| `choisir n (nombre entier entre 0 et 50)` | bounded integer variable |
+| `choisir retenu (booleen)` | yes/no decision (`vrai` or `faux`) |
+| `choisir q pour chaque p dans liste (…)` | one decision per item of a list or data table (`q de p`, returned as a `liste`) |
+| `choisir flux pour chaque e dans origines et chaque m dans destinations (…)` | two-dimensional decision (`flux de e, m`, returned as a `matrice`) |
+| `maximiser <expr>` / `minimiser <expr>` | linear objective (optional: without it, searches for any feasible solution) |
+| `contrainte <expr> est inferieur ou egal a <expr>` | linear constraint (`est superieur ou egal a`, `est egal a`, repeatable with `pour chaque`) |
+| `en au plus 5 secondes` | time limit in seconds (30 seconds by default) |
+| `resoudre fichier modele "modele.mps"` | solves a project-relative `.lp` or `.mps` file (optional `en au plus … secondes`) |
+
+The compiler checks linearity and unit homogeneity before invoking the solver and returns a record `{ statut, objectif, ecart, duree, solution }`. `statut` is `"optimal"`, `"realisable"`, `"impossible"`, `"non borne"`, or `"temps depasse"`; `objectif` is `rien` when there is no solution or no objective.
+
+```humalis
+programme :
+    variable plan = optimiser :
+        choisir chaises (nombre entier entre 0 et 100)
+        choisir tables (nombre entier entre 0 et 100)
+        maximiser 30 * chaises + 50 * tables
+        contrainte chaises + 2 * tables est inferieur ou egal a 120
+        contrainte 2 * chaises + tables est inferieur ou egal a 100
+        en au plus 5 secondes
+    si plan.statut est egal a "optimal" :
+        afficher "Gain : {plan.objectif} € ({plan.solution.chaises} chaises, {plan.solution.tables} tables)"
+    sinon :
+        afficher "Pas de solution optimale : {plan.statut}"
+```
+
+Decisions can also index directly over a data table or two lists, and units of measurement (`kilogrammes`, `grammes`, `heures`…) propagate automatically to `plan.objectif` and `plan.solution`:
+
+```humalis
+type produit :
+    nom : texte
+    marge : nombre
+    heures : nombre
+    stock_max : nombre entier
+
+programme :
+    variable catalogue (tableau de produit) = lire tableau "catalogue.csv"
+    variable plan = optimiser :
+        choisir quantite pour chaque p dans catalogue (nombre entier entre 0 et p.stock_max)
+        maximiser somme pour chaque p dans catalogue de p.marge * (quantite de p)
+        contrainte somme pour chaque p dans catalogue de p.heures * (quantite de p) est inferieur ou egal a 160
+        en au plus 10 secondes
+    variable modele = resoudre fichier modele "modeles/production.mps" en au plus 30 secondes
+    afficher "{plan.statut} ({plan.objectif}) ; fichier : {modele.statut}"
+```
+
+```csv catalogue.csv
+nom;marge;heures;stock_max
+Pain;4;1;60
+Brioche;9;2;40
+```
+
+See the [optimisation example](../exemples/optimisation/production.humalis). Available in Node command-line programs (`--cible programme`, `humalis lancer`) and native C programs (`--cible programme --natif`).
+
 ### Computing on the graphics card
 
 The graphics card does thousands of calculations at once. `sur la carte graphique`

@@ -3637,6 +3637,67 @@ programme :
 
 Voir l'[exemple d'analyse statistique](../exemples/calcul/analyse-statistique.humalis).
 
+### Optimisation linéaire et en nombres entiers
+
+Un bloc `optimiser :` choisit les meilleures décisions sous contraintes linéaires (résolu localement par HiGHS, licence MIT, dans un fil de calcul séparé en Node ou lié directement en C natif).
+
+| Phrase | Sens |
+|---|---|
+| `choisir x (nombre entre 0 et 100)` | décision continue bornée (`au moins`, `au plus`, ou sans borne) |
+| `choisir n (nombre entier entre 0 et 50)` | décision entière bornée |
+| `choisir retenu (booleen)` | décision oui/non (`vrai` ou `faux`) |
+| `choisir q pour chaque p dans liste (…)` | une décision par élément d'une liste ou d'un tableau (`q de p`, rendue en `liste`) |
+| `choisir flux pour chaque e dans origines et chaque m dans destinations (…)` | décision à deux entrées (`flux de e, m`, rendue en `matrice`) |
+| `maximiser <expr>` / `minimiser <expr>` | objectif linéaire (facultatif : sans lui, recherche d'une solution réalisable) |
+| `contrainte <expr> est inferieur ou egal a <expr>` | contrainte linéaire (`est superieur ou egal a`, `est egal a`, répétable par `pour chaque`) |
+| `en au plus 5 secondes` | délai maximal en secondes (30 secondes par défaut) |
+| `resoudre fichier modele "modele.mps"` | résout un fichier `.lp` ou `.mps` relatif au projet (`en au plus … secondes` facultatif) |
+
+Le compilateur vérifie la linéarité et l'homogénéité des unités de mesure avant d'appeler le moteur, puis rend une fiche `{ statut, objectif, ecart, duree, solution }`. `statut` vaut `"optimal"`, `"realisable"`, `"impossible"`, `"non borne"` ou `"temps depasse"` ; `objectif` vaut `rien` s'il n'y a pas de solution ou pas de but.
+
+```humalis
+programme :
+    variable plan = optimiser :
+        choisir chaises (nombre entier entre 0 et 100)
+        choisir tables (nombre entier entre 0 et 100)
+        maximiser 30 * chaises + 50 * tables
+        contrainte chaises + 2 * tables est inferieur ou egal a 120
+        contrainte 2 * chaises + tables est inferieur ou egal a 100
+        en au plus 5 secondes
+    si plan.statut est egal a "optimal" :
+        afficher "Gain : {plan.objectif} € ({plan.solution.chaises} chaises, {plan.solution.tables} tables)"
+    sinon :
+        afficher "Pas de solution optimale : {plan.statut}"
+```
+
+Les décisions peuvent porter directement sur un tableau de données ou sur deux listes (transport), et les unités de mesure (`kilogrammes`, `grammes`, `heures`…) se propagent automatiquement vers `plan.objectif` et `plan.solution` :
+
+```humalis
+type produit :
+    nom : texte
+    marge : nombre
+    heures : nombre
+    stock_max : nombre entier
+
+programme :
+    variable catalogue (tableau de produit) = lire tableau "catalogue.csv"
+    variable plan = optimiser :
+        choisir quantite pour chaque p dans catalogue (nombre entier entre 0 et p.stock_max)
+        maximiser somme pour chaque p dans catalogue de p.marge * (quantite de p)
+        contrainte somme pour chaque p dans catalogue de p.heures * (quantite de p) est inferieur ou egal a 160
+        en au plus 10 secondes
+    variable modele = resoudre fichier modele "modeles/production.mps" en au plus 30 secondes
+    afficher "{plan.statut} ({plan.objectif}) ; fichier : {modele.statut}"
+```
+
+```csv catalogue.csv
+nom;marge;heures;stock_max
+Pain;4;1;60
+Brioche;9;2;40
+```
+
+Voir l'[exemple d'optimisation](../exemples/optimisation/production.humalis). Disponible en programme Node (`--cible programme`, `humalis lancer`) et en programme C natif (`--cible programme --natif`).
+
 ### Le calcul sur la carte graphique
 
 La carte graphique fait des milliers de calculs en même temps. `sur la carte graphique`

@@ -1,0 +1,24 @@
+# Exemple O1 (Zone 6) : optimisation linéaire et en nombres entiers avec HiGHS.
+# Compilez en Node (--cible programme) ou en C natif (--cible programme --natif).
+
+type article :
+    nom : texte
+    marge : nombre
+    heures : nombre
+    stock_max : nombre entier
+
+programme :
+    variable catalogue = [article avec nom "Chaise" et marge 30 et heures 1 et stock_max 100, article avec nom "Table" et marge 50 et heures 2 et stock_max 100]
+    variable plan = optimiser :
+        choisir quantite pour chaque p dans catalogue (nombre entier entre 0 et p.stock_max)
+        maximiser somme pour chaque p dans catalogue de p.marge * (quantite de p)
+        contrainte somme pour chaque p dans catalogue de p.heures * (quantite de p) est inferieur ou egal a 120
+        contrainte 2 * (quantite de (element 1 de catalogue)) + (quantite de (element 2 de catalogue)) est inferieur ou egal a 100
+        en au plus 5 secondes
+    si plan.statut est egal a "optimal" :
+        afficher "Gain maximal : {plan.objectif} €"
+        pour chaque i de 1 a nombre de catalogue :
+            variable p = element i de catalogue
+            afficher "{p.nom} : {element i de plan.solution.quantite}"
+    sinon :
+        afficher "Pas de solution optimale : {plan.statut}"

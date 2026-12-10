@@ -2234,3 +2234,39 @@ quand une erreur arrive :
 ```terminal
 humalis developper
 ```
+
+## Optimisation | Optimisation | optimisation
+
+### Optimiser un modèle linéaire ou en nombres entiers | Optimise a linear or mixed-integer model
+
+```humalis
+programme :
+    variable plan = optimiser :
+        choisir chaises (nombre entier entre 0 et 100)
+        choisir tables (nombre entier entre 0 et 100)
+        maximiser 30 * chaises + 50 * tables
+        contrainte chaises + 2 * tables est inferieur ou egal a 120
+        contrainte 2 * chaises + tables est inferieur ou egal a 100
+        en au plus 5 secondes
+    afficher "{plan.statut} : {plan.objectif}"
+```
+
+### Résoudre un fichier modèle .lp ou .mps | Solve a .lp or .mps model file
+
+```humalis
+programme :
+    variable resultat = resoudre fichier modele "modeles/production.mps" en au plus 30 secondes
+    afficher "{resultat.statut} : {resultat.objectif}"
+```
+
+### Contrainte non linéaire dans optimiser | Non-linear constraint in optimiser
+
+```faux complet
+programme :
+    variable plan = optimiser :
+        choisir x (nombre entre 0 et 10)
+        choisir y (nombre entre 0 et 10)
+        contrainte x * y est inferieur ou egal a 20
+    afficher plan.statut
+```
+

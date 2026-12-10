@@ -2586,3 +2586,42 @@ serveur "boutique" :
 - HUM-0166 « en csv » directement dans la page : telecharger … en csv
 - HUM-0757 « en direct » sur autre chose qu’une lecture : « en direct » se met sur une lecture
 - HUM-0758 Une lecture réservée à un rôle, depuis une page ouverte : seuls certains rôles peuvent
+- HUM-4000 « resoudre fichier modele » sans chemin : « resoudre fichier modele » attend le chemin
+- HUM-4001 Ligne inconnue dans « optimiser : » : dans « optimiser : », on écrit « choisir … »
+- HUM-4002 « choisir … pour » sans « chaque » : après « pour », on écrit « chaque » : choisir quantite
+- HUM-4003 Décision à deux entrées sans « chaque » : pour une décision à deux entrées, on écrit
+- HUM-4004 Domaine invalide dans « choisir » : le domaine d’une décision commence par « nombre »
+- HUM-4005 Contrainte sans comparaison : une contrainte compare deux expressions avec
+- HUM-4006 Boucle d’intervalle sans « a » dans « optimiser : » : on écrit : pour chaque i de 1 a n : (le début
+- HUM-4007 Ligne inconnue dans une boucle de « optimiser : » : dans une boucle de « optimiser : », on écrit des lignes
+- HUM-4008 « somme pour chaque » sans « a » dans l’intervalle : on écrit : somme pour chaque i de 1 a n de
+- HUM-4009 « somme pour chaque » sans « de » : « de » suivi du terme à additionner
+- HUM-4010 Délai sans « secondes » : le délai s’écrit en secondes : en au plus 5 secondes
+- HUM-4011 Délai qui n’est pas un nombre : « en au plus … secondes » attend un nombre de secondes
+- HUM-4012 Délai avec une mauvaise unité : « en au plus … secondes » attend une durée en secondes
+- HUM-4013 Délai négatif ou nul : le délai de « en au plus … secondes » doit être strictement supérieur à 0
+- HUM-4014 Décision ou somme sur une valeur qui n’est pas une liste : attend une liste ou un tableau de données
+- HUM-4015 Chemin dynamique dans « resoudre fichier modele » : « resoudre fichier modele » n’accepte qu’un chemin écrit entre guillemets
+- HUM-4016 Chemin absolu ou « .. » dans « resoudre fichier modele » : « resoudre fichier modele » n’accepte qu’un chemin relatif au projet
+- HUM-4017 Mauvaise extension dans « resoudre fichier modele » : « resoudre fichier modele » n’accepte que les fichiers .lp ou .mps
+- HUM-4018 Bloc « optimiser : » sans « choisir » : un bloc « optimiser : » doit déclarer au moins une décision
+- HUM-4019 Deux objectifs dans « optimiser : » : ne peut contenir qu’un seul « maximiser » ou « minimiser »
+- HUM-4020 Deux délais dans « optimiser : » : ne peut contenir qu’une seule ligne « en au plus … secondes »
+- HUM-4021 Décision déclarée deux fois : est déjà déclarée dans ce bloc « optimiser : »
+- HUM-4022 Bornes non numériques dans « choisir » : les bornes de la décision «
+- HUM-4023 Bornes d’unités différentes dans « choisir » : n'ont pas la même unité
+- HUM-4024 Mélange d’unité et de nombre sans unité dans les bornes : mélangent une unité de mesure
+- HUM-4025 Bornes inversées dans « choisir » : sont inversées : la borne basse
+- HUM-4026 Borne dépendant d’une décision : ne peuvent pas dépendre d'une décision de « optimiser : »
+- HUM-4027 Unités incompatibles dans « optimiser : » : impossible de combiner des unités incompatibles
+- HUM-4028 Mélange d’une mesure et d’un nombre sans unité dans « optimiser : » : impossible de combiner une unité de mesure
+- HUM-4029 Décision indexée lue sans indice : doit être lue avec son indice
+- HUM-4030 Accès à une décision inconnue : n’est pas une décision déclarée dans ce bloc « optimiser : »
+- HUM-4031 Mauvais nombre d’indices sur une décision : attend 2 indice(s)
+- HUM-4032 Indice de décision dépendant d’une décision : ne peut pas dépendre d’une décision
+- HUM-4033 Produit de deux décisions (non linéaire) : on ne peut pas multiplier deux décisions entre elles
+- HUM-4034 Division par une décision (non linéaire) : on ne peut pas diviser par une décision
+- HUM-4035 Bornes de « somme pour chaque » dépendant d’une décision : la liste ou les bornes d’une « somme pour chaque » ne peuvent pas dépendre d’une décision
+- HUM-4036 Opération non linéaire sur une décision : cette opération ne peut pas s’appliquer à une décision
+- HUM-4037 Boucle de contraintes dépendant d’une décision : la liste ou les bornes de « pour chaque » dans « optimiser : » ne peuvent pas dépendre d’une décision
+- HUM-4038 Contrainte avec comparaison stricte : pas une comparaison stricte

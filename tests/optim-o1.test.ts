@@ -96,7 +96,7 @@ function executerSurC(source: string, fichiersExtra: Record<string, string> = {}
   }
 }
 
-describe('Zone 6 — O1 : exécution réelle Programme Node et C natif comparée à highspy', () => {
+describe('Zone 6 — O1 : exécution réelle Programme Node et C natif comparée à highspy', { timeout: 30_000 }, () => {
   it('1. LP continu : concorde sur Node, C natif et highspy', () => {
     const source = `programme :
     variable plan = optimiser :
@@ -473,5 +473,17 @@ ENDATA
     } finally {
       rmSync(dirRef, { recursive: true, force: true });
     }
+  });
+
+  it('11. Exemple documenté exemples/optimisation/production.humalis : tourne en Node et C natif', () => {
+    const source = readFileSync(new URL('../exemples/optimisation/production.humalis', import.meta.url), 'utf8');
+    const verifier = (sortie: string) => {
+      expect(sortie).toMatch(/Gain maximal : 3\s*130\s*€/);
+      expect(sortie).toContain('Chaise : 26');
+      expect(sortie).toContain('Table : 47');
+    };
+    verifier(executerSurNode(source));
+    const sortieC = executerSurC(source);
+    if (sortieC !== null) verifier(sortieC);
   });
 });

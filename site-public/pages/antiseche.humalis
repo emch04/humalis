@@ -30,6 +30,7 @@ page "antiseche" a l'adresse "/antiseche" :
             lien "Les pièges" en anglais "Common traps" vers "#pieges"
             lien "Médias" en anglais "Media" vers "#medias"
             lien "Déboguer" en anglais "Debugging" vers "#deboguer"
+            lien "Optimisation" sans traduction vers "#optimisation"
         bloc avec ancre "ecrire" et style "aide-section" :
             soustitre "Écrire" en anglais "Writing"
             bloc avec style "aide-entrees" :
@@ -2062,3 +2063,34 @@ page "antiseche" a l'adresse "/antiseche" :
                     texte "L'inspecteur : variables, requêtes, droits refusés" en anglais "The inspector: variables, requests, denied permissions" avec style "aide-besoin"
                     code terminal :
                         humalis developper
+        bloc avec ancre "optimisation" et style "aide-section" :
+            soustitre "Optimisation" sans traduction
+            bloc avec style "aide-entrees" :
+                bloc avec style "aide-entree" :
+                    texte "Optimiser un modèle linéaire ou en nombres entiers" en anglais "Optimise a linear or mixed-integer model" avec style "aide-besoin"
+                    code humalis :
+                        programme :
+                            variable plan = optimiser :
+                                choisir chaises (nombre entier entre 0 et 100)
+                                choisir tables (nombre entier entre 0 et 100)
+                                maximiser 30 * chaises + 50 * tables
+                                contrainte chaises + 2 * tables est inferieur ou egal a 120
+                                contrainte 2 * chaises + tables est inferieur ou egal a 100
+                                en au plus 5 secondes
+                            afficher "{plan.statut} : {plan.objectif}"
+                bloc avec style "aide-entree" :
+                    texte "Résoudre un fichier modèle .lp ou .mps" en anglais "Solve a .lp or .mps model file" avec style "aide-besoin"
+                    code humalis :
+                        programme :
+                            variable resultat = resoudre fichier modele "modeles/production.mps" en au plus 30 secondes
+                            afficher "{resultat.statut} : {resultat.objectif}"
+                bloc avec style "aide-entree" :
+                    texte "Contrainte non linéaire dans optimiser" en anglais "Non-linear constraint in optimiser" avec style "aide-besoin"
+                    texte "À éviter" en anglais "Avoid" avec style "aide-eviter"
+                    code humalis :
+                        programme :
+                            variable plan = optimiser :
+                                choisir x (nombre entre 0 et 10)
+                                choisir y (nombre entre 0 et 10)
+                                contrainte x * y est inferieur ou egal a 20
+                            afficher plan.statut

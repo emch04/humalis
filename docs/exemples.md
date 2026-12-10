@@ -2184,3 +2184,22 @@ programme :
 
     afficher "x={joindre sol avec ", "} ; chol={element 1, 1 de chol} ; pente={reg.pente} ; p={test.p}"
 ```
+
+## Optimisation linéaire et en nombres entiers
+
+`optimiser :` modélise un problème linéaire ou en nombres entiers (HiGHS, licence MIT) avec des décisions scalaires, sur liste/tableau ou à deux entrées (`matrice`), un objectif `maximiser` / `minimiser` facultatif, des contraintes linéaires et un délai borné (`en au plus … secondes`). `resoudre fichier modele` lit directement un modèle `.lp` ou `.mps` relatif au projet.
+
+Voir aussi [exemples/optimisation/production.humalis](../exemples/optimisation/production.humalis).
+
+```humalis
+programme :
+    variable plan = optimiser :
+        choisir chaises (nombre entier entre 0 et 100)
+        choisir tables (nombre entier entre 0 et 100)
+        maximiser 30 * chaises + 50 * tables
+        contrainte chaises + 2 * tables est inferieur ou egal a 120
+        contrainte 2 * chaises + tables est inferieur ou egal a 100
+        en au plus 5 secondes
+    variable fichier = resoudre fichier modele "modeles/production.mps" en au plus 10 secondes
+    afficher "{plan.statut} : {plan.objectif} ({plan.solution.chaises}, {plan.solution.tables}) ; {fichier.statut}"
+```
