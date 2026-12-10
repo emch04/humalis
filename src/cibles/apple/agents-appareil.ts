@@ -34,14 +34,14 @@ function reglageSwift(agent: AgentAppareilRI): string {
         )`;
 }
 
-export function agentsAppareilSwift(application: Application): string {
+/** `session` : l'application a un compte (Serveur.swift et sa Session) ; sinon, la mémoire est celle de l'appareil. */
+export function agentsAppareilSwift(application: Application, session = true): string {
   const B = BORNES_AGENT;
   const reglages = (application.agentsAppareil ?? []).map(reglageSwift).join(',\n');
   return `// Produit par Humalis : agents sur l'appareil (P14). La même boucle existe en JavaScript et en Kotlin.
 import Foundation
 import CryptoKit
-import Observation
-
+${session ? 'import Observation\n' : ''}
 /// Un message de la conversation d'un agent (« user » ou « assistant »).
 struct MessageAgent: Codable, Sendable {
     let role: String
@@ -159,19 +159,23 @@ enum DecisionAgent {
         for nom in noms where nom.hasSuffix(".json") { try? FileManager.default.removeItem(at: d.appendingPathComponent(nom)) }
     }
 
-    private var suitLeCompte = false
+${session ? `    private var suitLeCompte = false
     private func suivreLeCompte() {
         guard !suitLeCompte else { return }
         suitLeCompte = true
         observerLeCompte(Session.commun.compteGarde)
     }
+    /// Déconnexion ou autre compte : la mémoire et le journal des agents s'en vont.
     private func observerLeCompte(_ avant: String?) {
         let compte = withObservationTracking({ Session.commun.compteGarde }, onChange: {
             Task { @MainActor in AgentsAppareil.commun.observerLeCompte(avant) }
         })
         if avant != nil, compte != avant { oublier() }
     }
-
+    private var compteActuel: String { Session.commun.compteGarde ?? "appareil" }
+` : `    private func suivreLeCompte() {}
+    private var compteActuel: String { "appareil" }
+`}
     private func fichierMemoire(_ agent: String, _ compte: String) -> URL? {
         let cle = SHA256.hash(data: Data("\\(agent)\\u{0}\\(compte)".utf8)).map { String(format: "%02x", $0) }.joined()
         return fichier("memoire-\\(cle.prefix(24)).json")
@@ -427,7 +431,7 @@ enum DecisionAgent {
         let texte = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !texte.isEmpty else { throw ErreurHumalis.refus("Écrivez un message à l'agent.") }
         suivreLeCompte()
-        let r = try await executerBoucle(agent: nom, message: texte, moteur: MoteurIaAgent(ia: def.ia), outils: outils, surTexte: recevoir, compte: Session.commun.compteGarde ?? "appareil")
+        let r = try await executerBoucle(agent: nom, message: texte, moteur: MoteurIaAgent(ia: def.ia), outils: outils, surTexte: recevoir, compte: compteActuel)
         if !r.ok { throw ErreurHumalis.refus(r.erreur ?? "L'agent n'a pas répondu.") }
     }
 

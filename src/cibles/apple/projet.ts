@@ -1416,7 +1416,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (avecIaAppareil) {
     ecrire('Humalis/IaAppareil.swift', iaAppareilSwift(application, options.modelesIa, localIa) + conversationsIaSwift(application));
     // Les agents de l'appareil (IA6, P14) : la boucle portée en Swift.
-    if (utiliseAgentsAppareilApple(application)) ecrire('Humalis/AgentsAppareil.swift', agentsAppareilSwift(application));
+    if (utiliseAgentsAppareilApple(application)) ecrire('Humalis/AgentsAppareil.swift', agentsAppareilSwift(application, reseau || application.sources.length > 0));
     if (avecGgufApple) {
       for (const [chemin, contenu] of paquetLlamaApple(Boolean(options.llamaApple))) fichiers.set(chemin, contenu);
     }

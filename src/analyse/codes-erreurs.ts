@@ -1932,6 +1932,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» : le nombre d’étapes de l’agent «…» est un entier entre 0 et 0.", "HUM-3211"],
   ["l’agent «…» du serveur ne peut pas utiliser la fonction «…» : ses outils sont les lectures et les actions du serveur (peut lire …, peut faire \"…\" sur …). Une fonction du programme sert d’outil à un agent de l’appareil, écrit en haut du fichier.", "HUM-3212"],
   ["la fonction «…» ne peut pas servir d’outil à l’agent «…» : une fonction d’une bibliothèque, ou qui rend une suite, ne s’appelle pas depuis l’agent. Écrivez une fonction Humalis qui l’utilise.", "HUM-3213"],
+  ["«…» : cet agent n’existe pas. Agents du programme : secretaire.", "HUM-3214"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2437,6 +2438,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["aucune route ne permet de lire cette donnée", "HUM-2810"],
   ["on écrit : peut confier a agent \"comptable\"", "HUM-2828"],
   ["on écrit : au plus 2 euros par conversation", "HUM-2831"],
+  ["cet agent n’existe pas. Agents du programme", "HUM-3214"],
   ["demande le nom de la page entre guillemets", "HUM-0195"],
   ["ne s'écrivent que dans une adresse externe", "HUM-0244"],
   ["« etiquettes » sert à une liste de nombres", "HUM-0362"],

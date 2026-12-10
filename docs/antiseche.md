@@ -1500,6 +1500,47 @@ page "dictee" :
     bouton "Dicter"
     quand l'utilisateur clique sur "Dicter" :
         transcrire texte_dit dans texte_dit
+
+### Un agent sur l'appareil, dont les outils sont des fonctions | An on-device agent whose tools are functions
+```humalis complet
+ia "locale" sur l'appareil
+
+variable notes = [] avec partagee
+
+fonction noter avec texte_note (texte) :
+    ajouter texte_note a notes
+
+agent "secretaire" avec ia "locale" :
+    consignes "Tu ranges les notes."
+    peut utiliser noter
+    au plus 5 etapes
+
+page "carnet" :
+    titre "Carnet"
+    variable reponse = ""
+    champ "message"
+    bouton "Envoyer"
+    texte reponse
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "secretaire" champ "message" dans reponse
+```
+
+### Un agent de l'appareil avec les lectures du serveur | An on-device agent with server reads
+```faux complet
+ia "locale" sur l'appareil
+
+agent "secretaire" avec ia "locale" :
+    consignes "Tu ranges les notes."
+    peut lire note
+
+page "carnet" :
+    titre "Carnet"
+    variable reponse = ""
+    champ "message"
+    bouton "Envoyer"
+    texte reponse
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "secretaire" champ "message" dans reponse
 ```
 
 ## Le site, les langues et le reste | The site, languages and the rest | site

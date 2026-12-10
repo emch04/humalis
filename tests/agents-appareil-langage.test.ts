@@ -125,6 +125,7 @@ serveur "carnet" :
       [coach(['consignes "Tu aides."', 'au plus 2 euros par conversation']), 17, 'HUM-3210', 'euros'],
       [coach(['consignes "Tu aides."', 'au plus 0 etapes']), 17, 'HUM-3211', 'étapes'],
       [coach(['consignes "Tu aides."', 'au plus 51 etapes']), 17, 'HUM-3211', 'étapes'],
+      [CARNET.replace('parler a agent "coach"', 'parler a agent "coahc"'), 27, 'HUM-3214', 'coach'],
     ];
     for (const [source, ligneAttendue, codeAttendu, fragment] of cas) {
       const e = erreurs(source);

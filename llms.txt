@@ -2544,6 +2544,22 @@ serveur "boutique" :
 - HUM-3305 Un modèle de transcription qui n’est pas au format ggml : au format ggml (.bin) pour transcrire
 - HUM-3306 Deux modèles de transcription : un seul modèle peut transcrire
 - HUM-3307 Transcrire sur le web sans modèle : demande un modèle whisper.cpp déclaré dans humalis.modeles.json
+
+- HUM-3200 Un agent en haut du fichier sans IA : un agent écrit en haut du fichier tourne sur l’appareil
+- HUM-3201 Un agent de l’appareil avec une IA qui n’est pas sur l’appareil : qui n’est pas déclarée sur l’appareil
+- HUM-3202 Un agent de l’appareil avec un modèle ONNX : un modèle ONNX ne sait pas rendre une décision guidée
+- HUM-2805 Un agent de l’appareil sans consignes : doit avoir des consignes non vides
+- HUM-3203 Un agent déclaré deux fois : est déjà déclaré (ligne
+- HUM-3204 Un outil qui n’est pas une fonction du programme : aucune fonction de ce nom en haut du fichier
+- HUM-3205 Un paramètre d’outil sans type : n’a pas de type : un outil d’agent en a besoin
+- HUM-3206 Un paramètre d’outil d’un type que le schéma ne sait pas dire : n’est pas d’un type qu’un outil d’agent sait recevoir
+- HUM-3207 Une fonction donnée deux fois à un agent : est donnée deux fois à l’agent
+- HUM-3208 Un agent de l’appareil avec un outil du serveur : il n’a pas les lectures, les actions ni les outils MCP du serveur
+- HUM-3209 Un agent de l’appareil qui confie du travail : ne peut pas encore confier du travail à un autre agent
+- HUM-3210 Un budget en euros pour un agent de l’appareil : tourne sur l’appareil et ne paie aucun service
+- HUM-3211 Un nombre d’étapes hors des bornes : est un entier entre 1 et 50
+- HUM-3212 Une fonction comme outil d’un agent du serveur : ses outils sont les lectures et les actions du serveur
+- HUM-3213 Une fonction d’une bibliothèque comme outil d’agent : ne peut pas servir d’outil à l’agent
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

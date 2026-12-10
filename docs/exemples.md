@@ -2049,6 +2049,43 @@ page "dictee" :
         transcrire note dans texte_dit
     quand l'utilisateur clique sur "Écouter" :
         lire a voix haute texte_dit
+
+## Les agents sur l'appareil
+
+Un agent déclaré en haut du fichier, avec une IA de l'appareil, tourne dans l'application, hors ligne. Ses outils sont
+les fonctions du programme (`peut utiliser …`), dont les paramètres typés font le schéma ; elles sont dépliées dans la
+page qui parle à l'agent. Web, bureau, Apple et Android.
+
+```humalis
+ia "locale" sur l'appareil
+
+type seance :
+    sport : texte
+    minutes : nombre
+
+variable seances = [] avec partagee et memorisee
+
+fonction ajouter_seance avec sport (texte) et minutes (nombre) :
+    ajouter seance avec sport sport et minutes minutes a seances
+
+fonction seances_de_la_semaine rend liste de seance :
+    rendre seances
+
+agent "coach" avec ia "locale" :
+    consignes "Tu aides à tenir un carnet d'entraînement."
+    peut utiliser ajouter_seance
+    peut utiliser seances_de_la_semaine
+    au plus 5 etapes
+    se souvient des conversations
+
+page "coach" :
+    titre "Coach"
+    variable reponse = ""
+    champ "message"
+    bouton "Envoyer"
+    texte reponse
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "coach" champ "message" dans reponse
 ```
 
 Sur le serveur, la même phrase transcrit le fichier d'une fiche par le service réglé dans le `.env`

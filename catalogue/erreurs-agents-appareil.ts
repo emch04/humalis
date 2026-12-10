@@ -135,4 +135,10 @@ export const ENTREES_ERREURS_AGENTS_APPAREIL: EntreeErreur[] = [
     programme(['consignes "Tu ranges les notes."', 'peut utiliser compter']).replace('fonction noter avec', 'fonction compter avec n (nombre) rend suite de nombres :\n    pour chaque i de 1 a n :\n        produire i\n\nfonction noter avec'),
     OK,
     'ne peut pas servir d’outil à l’agent'),
+  e('parler-agent-appareil-inconnu', 'sens', 'Parler à un agent qui n’existe pas',
+    'Le nom écrit après « parler a agent » n’est celui d’aucun agent du programme.',
+    'Corrige le nom de l’agent.',
+    programme(['consignes "Tu ranges les notes."', 'peut utiliser noter']).replace('parler a agent "secretaire"', 'parler a agent "secretiare"'),
+    OK,
+    'cet agent n’existe pas. Agents du programme'),
 ];

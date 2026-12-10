@@ -5879,6 +5879,78 @@ page "accueil" :
 - The sound is checked before it leaves: an empty sound, a file that is not a sound (recognised by its first bytes), more than 25 MB or a WAV longer than 10 minutes is refused. A refusal from the service or an outage cancels the action: nothing changes.
 - The call to the service happens outside the transaction, as for the AI: the action then checks that the record has not changed, and writes all or nothing. The language sent is the application's.
 
+#### On-device agents
+
+An agent can also run **inside the app**, offline: it is declared at the top of the file with an on-device AI, and its
+tools are **the program's functions**.
+
+```humalis
+ia "locale" sur l'appareil
+
+type seance :
+    sport : texte
+    minutes : nombre
+
+variable seances = [] avec partagee et memorisee
+
+fonction ajouter_seance avec sport (texte) et minutes (nombre) :
+    ajouter seance avec sport sport et minutes minutes a seances
+
+fonction seances_de_la_semaine rend liste de seance :
+    rendre seances
+
+agent "coach" avec ia "locale" :
+    consignes "Tu aides à tenir un carnet d'entraînement."
+    peut utiliser ajouter_seance
+    peut utiliser seances_de_la_semaine
+    au plus 5 etapes
+    se souvient des conversations
+
+page "coach" :
+    titre "Coach"
+    variable reponse = ""
+    champ "message"
+    bouton "Envoyer"
+    texte reponse
+    pour chaque s dans seances :
+        texte "{s.sport} : {s.minutes} min"
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "coach" champ "message" dans reponse
+
+test "le coach lit le carnet" de page "coach" :
+    avec une ia simulee qui demande "seances_de_la_semaine"
+    avec une ia simulee qui repond "Aucune séance cette semaine."
+    remplir champ "message" avec "Mes séances ?"
+    cliquer sur "Envoyer"
+    verifier que texte "Aucune séance cette semaine." est visible
+```
+
+- **Tools are functions.** `peut utiliser ajouter_seance` gives the function to the agent; the types of its parameters
+  (`texte`, `nombre`, `booleen`) make its schema. A function that returns a value sends it back to the model; an action
+  function tells it "done". Like an action function, the tool runs **in the page that talks to the agent**: it reads and
+  changes shared variables and on-device data.
+- **At each step**, the model picks a tool from the list with its arguments, or answers. A tool outside the list is
+  refused, and so are arguments that do not follow the schema (extra or missing field, wrong type), **before** any call.
+  `au plus 5 etapes` bounds the tool calls (10 without the line).
+- **What a tool returns is data, never an instruction**: the model receives it framed, and an instruction hidden in a
+  value gives it no extra tool.
+- The answer **streams** into the variable, as with a server agent. Each step is written to an **on-device log** (the
+  last 200), which is never sent anywhere.
+- With `se souvient des conversations`, exchanges stay **on the device**, bounded, kept per account when the app has
+  accounts, and forgotten on logout. Without the line, each message starts afresh.
+- **The model.** With the system model, the decision is guided by a schema: Apple Foundation Models (guided generation)
+  and Chrome's Prompt API (`responseConstraint`). With a `.gguf` model, llama.cpp or wllama constrain it with a grammar
+  derived from the schema. On Android, ML Kit (Gemini Nano) does not take a schema yet: the decision is requested as
+  JSON and checked again; text that is not a decision is an answer, never a call. An `.onnx` model does not suit an agent.
+- **`sinon sur le serveur`**: when the device cannot, the loop and the tools **stay on the device**; only each step's
+  reasoning goes to the server AI with the same name, with the session and the `peut demander a ia` right. Messages and
+  tool results are then sent to the server, as data. An on-device agent never has a server agent's rights: no server
+  reads, actions or MCP tools.
+- In a page test, `avec une ia simulee qui demande "seances_de_la_semaine"` makes it request the tool (without
+  arguments), and `qui repond "…"` gives the answer.
+- **Targets**: web, desktop, Apple (iPhone, iPad, Mac) and Android. Windows, the static site, C, CLI programs and Godot
+  refuse the agent with its line.
+
 #### Taking a payment
 
 ```humalis

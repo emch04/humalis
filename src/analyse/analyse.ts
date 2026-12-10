@@ -2109,6 +2109,14 @@ class AnalysePage {
           this.typeDe({ type: 'Reference', nom: instruction.variable, ligne: instruction.ligne });
           return;
         }
+        // Un nom mal écrit, quand le programme a des agents de l'appareil : on propose le bon, sans parler de serveur.
+        if (this.liens.agentsAppareil?.size && !this.liens.agents?.noms.includes(instruction.agent)) {
+          const noms = [...this.liens.agentsAppareil.keys(), ...(this.liens.agents?.noms ?? [])];
+          this.erreur(`« parler a agent "${instruction.agent}" » : cet agent n’existe pas. Agents du programme : ${noms.join(', ')}.${proposerNom(instruction.agent, noms)}`, instruction.ligne);
+          this.typeDe(instruction.message);
+          this.typeDe({ type: 'Reference', nom: instruction.variable, ligne: instruction.ligne });
+          return;
+        }
         this.demandeUnServeur('parler a agent', instruction.ligne);
         this.typeDe(instruction.message);
         const agents = this.liens.agents;

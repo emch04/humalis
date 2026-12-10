@@ -1378,6 +1378,47 @@ page "antiseche" a l'adresse "/antiseche" :
                             bouton "Dicter"
                             quand l'utilisateur clique sur "Dicter" :
                                 transcrire texte_dit dans texte_dit
+
+                    texte "Un agent sur l'appareil, dont les outils sont des fonctions" en anglais "An on-device agent whose tools are functions" avec style "aide-besoin"
+                    code humalis :
+                        ia "locale" sur l'appareil
+
+                        variable notes = [] avec partagee
+
+                        fonction noter avec texte_note (texte) :
+                            ajouter texte_note a notes
+
+                        agent "secretaire" avec ia "locale" :
+                            consignes "Tu ranges les notes."
+                            peut utiliser noter
+                            au plus 5 etapes
+
+                        page "carnet" :
+                            titre "Carnet"
+                            variable reponse = ""
+                            champ "message"
+                            bouton "Envoyer"
+                            texte reponse
+                            quand l'utilisateur clique sur "Envoyer" :
+                                parler a agent "secretaire" champ "message" dans reponse
+                bloc avec style "aide-entree" :
+                    texte "Un agent de l'appareil avec les lectures du serveur" en anglais "An on-device agent with server reads" avec style "aide-besoin"
+                    texte "À éviter" en anglais "Avoid" avec style "aide-eviter"
+                    code humalis :
+                        ia "locale" sur l'appareil
+
+                        agent "secretaire" avec ia "locale" :
+                            consignes "Tu ranges les notes."
+                            peut lire note
+
+                        page "carnet" :
+                            titre "Carnet"
+                            variable reponse = ""
+                            champ "message"
+                            bouton "Envoyer"
+                            texte reponse
+                            quand l'utilisateur clique sur "Envoyer" :
+                                parler a agent "secretaire" champ "message" dans reponse
         bloc avec ancre "site" et style "aide-section" :
             soustitre "Le site, les langues et le reste" en anglais "The site, languages and the rest"
             bloc avec style "aide-entrees" :

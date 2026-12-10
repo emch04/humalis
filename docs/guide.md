@@ -5883,6 +5883,79 @@ page "accueil" :
 - Le son est vérifié avant de partir : un son vide, un fichier qui n'est pas un son (reconnu à ses premiers octets), plus de 25 Mo ou un WAV de plus de 10 minutes sont refusés. Un refus du service ou une panne annule l'action : rien n'est changé.
 - L'appel au service se fait hors de la transaction, comme pour l'IA : l'action vérifie ensuite que la fiche n'a pas changé, puis écrit tout ou rien. La langue envoyée est celle de l'application.
 
+#### Les agents sur l'appareil
+
+Un agent peut aussi tourner **dans l'application**, hors ligne : il se déclare en haut du fichier, avec une IA de
+l'appareil, et ses outils sont **les fonctions du programme**.
+
+```humalis
+ia "locale" sur l'appareil
+
+type seance :
+    sport : texte
+    minutes : nombre
+
+variable seances = [] avec partagee et memorisee
+
+fonction ajouter_seance avec sport (texte) et minutes (nombre) :
+    ajouter seance avec sport sport et minutes minutes a seances
+
+fonction seances_de_la_semaine rend liste de seance :
+    rendre seances
+
+agent "coach" avec ia "locale" :
+    consignes "Tu aides à tenir un carnet d'entraînement."
+    peut utiliser ajouter_seance
+    peut utiliser seances_de_la_semaine
+    au plus 5 etapes
+    se souvient des conversations
+
+page "coach" :
+    titre "Coach"
+    variable reponse = ""
+    champ "message"
+    bouton "Envoyer"
+    texte reponse
+    pour chaque s dans seances :
+        texte "{s.sport} : {s.minutes} min"
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "coach" champ "message" dans reponse
+
+test "le coach lit le carnet" de page "coach" :
+    avec une ia simulee qui demande "seances_de_la_semaine"
+    avec une ia simulee qui repond "Aucune séance cette semaine."
+    remplir champ "message" avec "Mes séances ?"
+    cliquer sur "Envoyer"
+    verifier que texte "Aucune séance cette semaine." est visible
+```
+
+- **Les outils sont des fonctions.** `peut utiliser ajouter_seance` donne la fonction à l'agent ; les types de ses
+  paramètres (`texte`, `nombre`, `booleen`) font son schéma. Une fonction qui rend une valeur la rend au modèle ; une
+  fonction d'actions lui dit « fait ». Comme une fonction d'actions, l'outil travaille **dans la page qui parle à
+  l'agent** : il lit et change les variables partagées et les données de l'appareil.
+- **À chaque étape**, le modèle choisit un outil de la liste avec ses arguments, ou répond. Un outil qui n'est pas dans
+  la liste est refusé, et des arguments qui ne suivent pas le schéma (champ en trop ou manquant, mauvais type) aussi,
+  **avant** tout appel. `au plus 5 etapes` borne les appels d'outils (10 sans la ligne).
+- **Ce que rend un outil est une donnée, jamais une consigne** : le modèle le reçoit encadré, et une consigne cachée
+  dans une valeur ne lui donne aucun outil de plus.
+- La réponse arrive **au fil de l'eau** dans la variable, comme avec un agent du serveur. Chaque étape est notée dans un
+  **journal sur l'appareil** (les 200 dernières), qui n'est jamais envoyé.
+- Avec `se souvient des conversations`, les échanges restent **sur l'appareil**, bornés, rangés par compte quand
+  l'application a des comptes, et oubliés à la déconnexion. Sans cette ligne, chaque message repart de zéro.
+- **Le modèle.** Avec le modèle du système, la décision est guidée par un schéma : Apple Foundation Models (génération
+  guidée) et l'API Prompt de Chrome (`responseConstraint`). Avec un modèle `.gguf`, llama.cpp ou wllama la contraignent
+  par une grammaire tirée du schéma. Sur Android, ML Kit (Gemini Nano) n'accepte pas encore de schéma : la décision est
+  demandée en JSON et revérifiée ; un texte qui n'en est pas une est une réponse, jamais un appel. Un modèle `.onnx` ne
+  convient pas à un agent.
+- **`sinon sur le serveur`** : si l'appareil ne peut pas, la boucle et les outils **restent sur l'appareil** ; seule la
+  réflexion de chaque étape part à l'IA de même nom du serveur, avec la session et le droit `peut demander a ia`. Les
+  messages et les résultats des outils partent alors au serveur, comme données. Un agent de l'appareil n'a jamais les
+  droits d'un agent du serveur : il n'a ni lectures, ni actions, ni outils MCP du serveur.
+- Dans un essai de page, `avec une ia simulee qui demande "seances_de_la_semaine"` fait demander l'outil (sans
+  arguments), et `qui repond "…"` donne la réponse.
+- **Cibles** : web, bureau, Apple (iPhone, iPad, Mac) et Android. Windows, le site statique, le C, le programme et Godot
+  refusent l'agent avec sa ligne.
+
 #### Encaisser un paiement
 
 ```humalis

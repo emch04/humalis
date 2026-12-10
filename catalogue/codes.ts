@@ -2020,6 +2020,7 @@ export const CODES: Record<string, string> = {
   "agent-appareil-etapes": "HUM-3211",
   "agent-serveur-fonction": "HUM-3212",
   "agent-appareil-fonction-externe": "HUM-3213",
+  "parler-agent-appareil-inconnu": "HUM-3214",
   "agent-appareil-sans-consignes": "HUM-2805",
 };
 
