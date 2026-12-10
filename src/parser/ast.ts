@@ -1055,6 +1055,7 @@ export type InstructionServeur =
   | import('./salons.js').EnvoiEvenementSalon
   | OperationArchive
   | EnregistrerImage
+  | EtalonnerCamera
   | { type: 'AjoutXmlServeur'; enfant: Expression; parent: Expression; ligne: number }
   /** « envoyer "bienvenue" au client », « envoyer message.texte a tous » : dans un bloc « websocket ». */
   | { type: 'EnvoiWebsocket'; valeur: Expression; a: 'client' | 'tous'; ligne: number }
@@ -1254,6 +1255,7 @@ export type Instruction =
   | PrisePhoto
   | EnregistrementMedia
   | EnregistrerImage
+  | EtalonnerCamera
   | ScanDocument
   | RecadragePhoto
   | Localisation
@@ -1635,6 +1637,17 @@ export interface EnregistrerImage {
   type: 'EnregistrerImage';
   image: Expression;
   chemin: Expression;
+  ligne: number;
+}
+
+/** « etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage » (Zone 5, S8). */
+export interface EtalonnerCamera {
+  type: 'EtalonnerCamera';
+  images: Expression;
+  colonnes: Expression;
+  lignes: Expression;
+  tailleCase: Expression;
+  variable: string;
   ligne: number;
 }
 
@@ -2636,9 +2649,11 @@ export type OperationGeneralisteNom =
   // « a ou exclusif b », « non binaire a », « a decale de n a gauche », « … a droite », « bit n de a » (un booléen),
   // « entier de l 1 a 2, poids fort d'abord[, signe] » (arguments : liste, début, fin, poids fort, signe).
   | 'etBinaire' | 'ouBinaire' | 'ouExclusif' | 'nonBinaire' | 'decalageGauche' | 'decalageDroite' | 'bit' | 'entierDeOctets'
-  // La vision (Zone 5, S7) : gris, redimensionnement, flou, bords, taches, lignes, codes QR, pixel, dimensions, plus grande.
+  // La vision (Zone 5, S7 et S8) : gris, redimensionnement, flou, bords, taches, lignes, codes QR, pixel, dimensions,
+  // plus grande, marqueurs (ArUco/AprilTag), objets (ONNX), mouvement (flux optique).
   | 'visionGris' | 'visionRedimensionner' | 'visionFlou' | 'visionBords' | 'visionTaches'
-  | 'visionLignes' | 'visionCodesQr' | 'visionPixel' | 'visionLargeur' | 'visionHauteur' | 'plusGrandeDe';
+  | 'visionLignes' | 'visionCodesQr' | 'visionPixel' | 'visionLargeur' | 'visionHauteur' | 'plusGrandeDe'
+  | 'visionMarqueurs' | 'visionObjets' | 'visionMouvement';
 
 /** « moyenne de notes », « somme de panier.prix », « minimum de … », « maximum de … ». */
 export interface Agregat {

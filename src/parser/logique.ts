@@ -1,5 +1,5 @@
 import { analyserArchive } from './xml-archives.js';
-import { analyserEnregistrerImage, estEnregistrerImage } from './vision.js';
+import { analyserEnregistrerImage, analyserEtalonnerCamera, estEnregistrerImage, estEtalonnerCamera } from './vision.js';
 /**
  * Ce qui s'exécute sur le serveur : « seul gerant peut faire "rembourser" sur commande : »,
  * « tous les jours a 7 h : », et les instructions écrites dedans.
@@ -7,7 +7,7 @@ import { analyserEnregistrerImage, estEnregistrerImage } from './vision.js';
 import { estMot } from './miseEnPage.js';
 import { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
-import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp, estDecomposition, analyserDecomposition, analyserDemandeIa, analyserDemandeAgent, estClassementIa, analyserClassementIa, estTranscription, analyserTranscription, estLectureVoix } from './parser.js';
+import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserFacteurSeul, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp, estDecomposition, analyserDecomposition, analyserDemandeIa, analyserDemandeAgent, estClassementIa, analyserClassementIa, estTranscription, analyserTranscription, estLectureVoix } from './parser.js';
 import { analyserEnvoiWebsocket } from './reseau.js';
 import { analyserEnvoiEvenementServeur } from './salons.js';
 import { analyserJournal, estJournal } from './journal.js';
@@ -347,6 +347,7 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
   const archive = analyserArchive(flux, analyserExpression);
   if (archive) return archive;
   if (estEnregistrerImage(flux)) return analyserEnregistrerImage(flux, analyserExpression);
+  if (estEtalonnerCamera(flux)) return analyserEtalonnerCamera(flux, analyserFacteurSeul);
   // Les outils IA sur le serveur (IA1) et les agents à heure fixe (IA2, P13).
   if (estLeMot(debut, 'demander') && estLeMot(flux.regarder(1), 'ia')) return analyserDemandeIa(flux);
   if (estLeMot(debut, 'demander') && estLeMot(flux.regarder(1), 'agent')) return analyserDemandeAgent(flux);

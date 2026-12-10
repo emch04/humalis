@@ -1,5 +1,5 @@
 import { estCombine, type Valeur, type Test, type TestCombine, type TypeValeur, type PartieVariable } from '../../ri/types.js';
-import { CODE_QR_VISION, IMAGE, LIGNE_VISION, PIXEL_VISION, TACHE_VISION } from '../../analyse/vision.js';
+import { CODE_QR_VISION, IMAGE, LIGNE_VISION, MARQUEUR_VISION, MOUVEMENT_VISION, OBJET_VISION, PIXEL_VISION, TACHE_VISION } from '../../analyse/vision.js';
 import { camel, chaine } from './noms.js';
 import { positionSure } from '../../ri/positions.js';
 
@@ -156,6 +156,12 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
           return { genre: 'liste', de: CODE_QR_VISION };
         case 'visionPixel':
           return PIXEL_VISION;
+        case 'visionMarqueurs':
+          return { genre: 'liste', de: MARQUEUR_VISION };
+        case 'visionObjets':
+          return { genre: 'liste', de: OBJET_VISION };
+        case 'visionMouvement':
+          return MOUVEMENT_VISION;
         case 'plusGrandeDe': {
           const t = typeDe(valeur.arguments[0]!, contexte);
           return t.genre === 'liste' ? t.de : { genre: 'inconnu' };

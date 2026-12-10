@@ -12,17 +12,22 @@
  * - enregistrer img dans "vue.png"
  * - la plus grande de taches
  */
-import type { EnregistrerImage, Expression, OperationGeneraliste, OperationGeneralisteNom } from '../parser/ast.js';
+import type { EnregistrerImage, EtalonnerCamera, Expression, OperationGeneraliste, OperationGeneralisteNom } from '../parser/ast.js';
 import type { Diagnostic } from './erreurs.js';
 import { lireCouleur } from './couleurs.js';
 import { typeFichierChoisi } from './fichiers.js';
 import { compatibles, decrireType, INCONNU, listeDe, NOMBRE, NOMBRE_ENTIER, TEXTE, type TypeValeur } from './types.js';
+import { memesDimensions, mesureEcrite } from './unites.js';
 
 /** Le plus grand côté et le nombre maximal de pixels permis (sécurité § 8 : bombes de décompression). */
 export const DIMENSION_MAX_IMAGE = 8192;
 export const PIXELS_MAX_IMAGE = 67_108_864;
 export const RAYON_FLOU_MAX = 255;
 export const TOLERANCE_COULEUR_DEFAUT = 30;
+export const DAMIER_CASES_MIN = 3;
+export const DAMIER_CASES_MAX = 50;
+export const TAILLE_CASE_MIN_M = 0.0005;
+export const TAILLE_CASE_MAX_M = 10;
 
 /** Formats d'image autorisés à la lecture et à l'écriture (sécurité § 8). */
 export const EXTENSIONS_IMAGES_PERMISES = ['.png', '.jpg', '.jpeg', '.webp', '.bmp'] as const;
@@ -87,6 +92,60 @@ export const PIXEL_VISION: TypeValeur = {
   ],
 };
 
+export const VECTEUR3_VISION: TypeValeur = {
+  genre: 'fiche',
+  champs: [
+    { nom: 'x', type: NOMBRE },
+    { nom: 'y', type: NOMBRE },
+    { nom: 'z', type: NOMBRE },
+  ],
+};
+
+export const MARQUEUR_VISION: TypeValeur = {
+  genre: 'fiche',
+  champs: [
+    { nom: 'numero', type: NOMBRE_ENTIER },
+    { nom: 'coins', type: listeDe(POINT_VISION) },
+    { nom: 'centre', type: POINT_VISION },
+    { nom: 'position', type: VECTEUR3_VISION },
+    { nom: 'orientation', type: VECTEUR3_VISION },
+  ],
+};
+
+export const OBJET_VISION: TypeValeur = {
+  genre: 'fiche',
+  champs: [
+    { nom: 'etiquette', type: TEXTE },
+    { nom: 'confiance', type: NOMBRE },
+    { nom: 'boite', type: BOITE_VISION },
+  ],
+};
+
+export const MOUVEMENT_VISION: TypeValeur = {
+  genre: 'fiche',
+  champs: [
+    { nom: 'x', type: NOMBRE },
+    { nom: 'y', type: NOMBRE },
+    { nom: 'amplitude', type: NOMBRE },
+    { nom: 'angle', type: NOMBRE },
+  ],
+};
+
+export const ETALONNAGE_VISION: TypeValeur = {
+  genre: 'fiche',
+  champs: [
+    { nom: 'largeur', type: NOMBRE_ENTIER },
+    { nom: 'hauteur', type: NOMBRE_ENTIER },
+    { nom: 'fx', type: NOMBRE },
+    { nom: 'fy', type: NOMBRE },
+    { nom: 'cx', type: NOMBRE },
+    { nom: 'cy', type: NOMBRE },
+    { nom: 'matrice', type: listeDe(NOMBRE) },
+    { nom: 'distorsion', type: listeDe(NOMBRE) },
+    { nom: 'erreur', type: NOMBRE },
+  ],
+};
+
 export type OperationVisionNom =
   | 'visionGris'
   | 'visionRedimensionner'
@@ -97,7 +156,10 @@ export type OperationVisionNom =
   | 'visionCodesQr'
   | 'visionPixel'
   | 'visionLargeur'
-  | 'visionHauteur';
+  | 'visionHauteur'
+  | 'visionMarqueurs'
+  | 'visionObjets'
+  | 'visionMouvement';
 
 export const OPERATIONS_VISION = new Set<string>([
   'visionGris',
@@ -110,6 +172,9 @@ export const OPERATIONS_VISION = new Set<string>([
   'visionPixel',
   'visionLargeur',
   'visionHauteur',
+  'visionMarqueurs',
+  'visionObjets',
+  'visionMouvement',
 ]);
 
 export const LIBELLES_VISION: Record<OperationVisionNom, string> = {
@@ -123,6 +188,9 @@ export const LIBELLES_VISION: Record<OperationVisionNom, string> = {
   visionPixel: 'pixel de … a',
   visionLargeur: '.largeur',
   visionHauteur: '.hauteur',
+  visionMarqueurs: 'marqueurs dans',
+  visionObjets: 'objets dans … avec le modele',
+  visionMouvement: 'mouvement entre … et',
 };
 
 export function estOperationVision(operation: OperationGeneralisteNom | string): operation is OperationVisionNom {
@@ -161,6 +229,18 @@ export function verifierCheminImage(chemin: string, ligne: number, erreur: (mess
   const minuscule = propre.toLowerCase();
   if (!EXTENSIONS_IMAGES_PERMISES.some((ext) => minuscule.endsWith(ext))) {
     erreur(`le format de « ${chemin} » n'est pas autorisé pour enregistrer une image : utilisez ${EXTENSIONS_IMAGES_PERMISES.join(', ')}.`, ligne);
+  }
+}
+
+/** Vérifie la sécurité du chemin d'un modèle ONNX : relatif au projet, sans « .. », extension .onnx. */
+export function verifierCheminModeleVision(chemin: string, ligne: number, erreur: (message: string, ligne: number) => void): void {
+  const propre = chemin.trim();
+  if (propre === '' || propre.includes('\0') || /^[a-z][a-z0-9+.-]*:/i.test(propre) || propre.startsWith('/') || propre.startsWith('\\') || propre.split(/[\\/]/).includes('..')) {
+    erreur(`« ${chemin} » n'est pas un chemin de modèle autorisé : indiquez un chemin relatif sans « .. » ni chemin absolu (par exemple "modeles/yolo.onnx") ; son empreinte SHA-256 se règle dans humalis.modeles.json.`, ligne);
+    return;
+  }
+  if (!propre.toLowerCase().endsWith('.onnx')) {
+    erreur(`le modèle « ${chemin} » doit être un fichier .onnx (par exemple "modeles/yolo.onnx").`, ligne);
   }
 }
 
@@ -241,6 +321,70 @@ export function analyserOperationVision(
       exigerNombre(1, 'la position x');
       exigerNombre(2, 'la position y');
       return PIXEL_VISION;
+    case 'visionMarqueurs':
+      return listeDe(MARQUEUR_VISION);
+    case 'visionObjets': {
+      const modeleLit = texteEcrit(expression.arguments[1]);
+      if (modeleLit === undefined) {
+        erreur('« objets dans … avec le modele » attend un chemin de modèle ONNX écrit entre guillemets (par exemple "modeles/yolo.onnx").', expression.ligne);
+      } else {
+        verifierCheminModeleVision(modeleLit, expression.ligne, erreur);
+      }
+      return listeDe(OBJET_VISION);
+    }
+    case 'visionMouvement': {
+      const typeImg2 = types[1] ?? INCONNU;
+      if (!peutEtreImage(typeImg2)) {
+        erreur(`« mouvement entre … et » attend une seconde image ; la valeur donnée est ${decrireType(typeImg2)}.`, expression.ligne);
+      }
+      return MOUVEMENT_VISION;
+    }
+  }
+}
+
+/** Analyse sémantique de « etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage ». */
+export function analyserEtalonnerCamera(
+  instruction: EtalonnerCamera,
+  typeImages: TypeValeur,
+  typeColonnes: TypeValeur,
+  typeLignes: TypeValeur,
+  typeTailleCase: TypeValeur,
+  erreur: (message: string, ligne: number) => void,
+): void {
+  if (typeImages.genre !== 'inconnu') {
+    if (typeImages.genre !== 'liste' || !peutEtreImage(typeImages.de)) {
+      erreur(`« etalonner la camera » attend une liste d'images (images, photos ou octets lus de fichiers) ; la valeur donnée est ${decrireType(typeImages)}.`, instruction.ligne);
+    }
+  }
+  if (typeColonnes.genre !== 'nombre' && typeColonnes.genre !== 'inconnu') {
+    erreur(`« etalonner la camera » attend un nombre pour les cases en largeur ; la valeur donnée est ${decrireType(typeColonnes)}.`, instruction.ligne);
+  }
+  if (typeLignes.genre !== 'nombre' && typeLignes.genre !== 'inconnu') {
+    erreur(`« etalonner la camera » attend un nombre pour les cases en hauteur ; la valeur donnée est ${decrireType(typeLignes)}.`, instruction.ligne);
+  }
+  const c = nombreEcrit(instruction.colonnes);
+  const l = nombreEcrit(instruction.lignes);
+  if (
+    (c !== undefined && (!Number.isInteger(c) || c < DAMIER_CASES_MIN || c > DAMIER_CASES_MAX)) ||
+    (l !== undefined && (!Number.isInteger(l) || l < DAMIER_CASES_MIN || l > DAMIER_CASES_MAX))
+  ) {
+    erreur(`le damier doit compter entre ${DAMIER_CASES_MIN} et ${DAMIER_CASES_MAX} cases en largeur et en hauteur.`, instruction.ligne);
+  }
+  if (instruction.tailleCase.type === 'Mesure') {
+    const info = mesureEcrite(instruction.tailleCase.unite);
+    const estLongueur = memesDimensions(info.dimension, mesureEcrite('metre').dimension);
+    if (!estLongueur) {
+      erreur('la taille d’une case du damier doit être une longueur (millimetres, centimetres ou metres).', instruction.ligne);
+    } else {
+      const metres = instruction.tailleCase.valeur * info.facteur;
+      if (metres < TAILLE_CASE_MIN_M || metres > TAILLE_CASE_MAX_M) {
+        erreur('la taille d’une case du damier doit être comprise entre 0,5 millimètre et 10 mètres.', instruction.ligne);
+      }
+    }
+  } else if (instruction.tailleCase.type === 'Nombre') {
+    erreur('précisez l’unité de la taille d’une case du damier (par exemple 25 millimetres ou 2,5 centimetres).', instruction.ligne);
+  } else if (typeTailleCase.genre !== 'nombre' && typeTailleCase.genre !== 'inconnu') {
+    erreur(`la taille d’une case du damier doit être une longueur (millimetres, centimetres ou metres) ; la valeur donnée est ${decrireType(typeTailleCase)}.`, instruction.ligne);
   }
 }
 
@@ -279,6 +423,9 @@ export function premiereVisionDans(racine: unknown): { phrase: string; ligne: nu
     if (o.type === 'EnregistrerImage' || o.type === 'enregistrerImage') {
       return { phrase: 'enregistrer … dans', ligne };
     }
+    if (o.type === 'EtalonnerCamera' || o.type === 'etalonnerCamera') {
+      return { phrase: 'etalonner la camera', ligne };
+    }
     if ((o.type === 'OperationGeneraliste' || o.type === 'generaliste') && typeof o.operation === 'string' && estOperationVision(o.operation)) {
       return { phrase: LIBELLES_VISION[o.operation], ligne };
     }
@@ -289,6 +436,33 @@ export function premiereVisionDans(racine: unknown): { phrase: string; ligne: nu
     return undefined;
   };
   return parcourir(racine, 1);
+}
+
+/** Retourne la liste dédoublonnée des chemins de modèles ONNX employés par « objets dans … avec le modele "…" ». */
+export function modelesVisionDans(racine: unknown): string[] {
+  const modeles = new Set<string>();
+  const vus = new Set<unknown>();
+  const parcourir = (x: unknown): void => {
+    if (!x || typeof x !== 'object' || vus.has(x)) return;
+    vus.add(x);
+    if (Array.isArray(x)) {
+      for (const el of x) parcourir(el);
+      return;
+    }
+    const o = x as Record<string, unknown>;
+    if ((o.type === 'generaliste' || o.genre === 'generaliste') && o.operation === 'visionObjets' && Array.isArray(o.arguments)) {
+      const arg = o.arguments[1] as Record<string, unknown> | undefined;
+      if (arg && (arg.type === 'texte' || arg.genre === 'valeur') && typeof arg.valeur === 'string' && arg.valeur.trim()) {
+        modeles.add(arg.valeur.trim());
+      } else if (arg && arg.genre === 'texte' && Array.isArray(arg.parties) && arg.parties.every((p: Record<string, unknown>) => 'texte' in p)) {
+        const s = (arg.parties as { texte: string }[]).map((p) => p.texte).join('').trim();
+        if (s) modeles.add(s);
+      }
+    }
+    for (const v of Object.values(o)) parcourir(v);
+  };
+  parcourir(racine);
+  return [...modeles];
 }
 
 /** Diagnostic de refus pour une carte embarquée (ESP32) qui ne peut pas faire tourner OpenCV. */

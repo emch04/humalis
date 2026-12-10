@@ -911,6 +911,9 @@ ${prise}${code}}
         case 'enregistrerImage':
           e.ligne(`visionEnregistrerHumalis(${x(action.image)}, ${this.enTexte(action.chemin)});`);
           break;
+        case 'etalonnerCamera':
+          e.ligne(`${nomJs(action.variable)} = visionEtalonnerHumalis(${x(action.images)}, ${x(action.colonnes)}, ${x(action.lignes)}, ${x(action.tailleCase)});`);
+          break;
         case 'partage': {
           // La feuille de partage du système ; sans elle, le lien (ou le texte) est copié.
           const lien = action.lien;
@@ -2248,7 +2251,7 @@ export function modifiees(actions: Action[], noms = new Set<string>()): Set<stri
     if (a.type === 'affectation') noms.add(a.nom);
     if (a.type === 'ajout' || a.type === 'retrait') noms.add(a.liste);
     if (a.type === 'requete' && a.resultat !== undefined) noms.add(a.resultat);
-    if (a.type === 'fichier' && a.variable !== undefined) noms.add(a.variable);
+    if ((a.type === 'fichier' || a.type === 'etalonnerCamera') && a.variable !== undefined) noms.add(a.variable);
     // Les listes qu'une boucle sur la carte graphique écrit.
     if (a.type === 'parallele') for (const l of a.noyau.listes) if (l.ecrite) noms.add(l.nom);
     for (const liste of sousActions(a)) modifiees(liste, noms);

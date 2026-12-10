@@ -680,6 +680,18 @@ export class EcrivainActions {
         e.ligne(`try VisionHumalis.enregistrer(${this.v.expr(a.image).code}, chemin: ${this.v.texte(a.chemin)})`);
         return;
       }
+      case 'etalonnerCamera': {
+        const appel = `try VisionHumalis.etalonner(${this.v.expr(a.images).code}, colonnes: Int(${this.v.nombre(a.colonnes)}), lignes: Int(${this.v.nombre(a.lignes)}), tailleCase: ${this.v.nombre(a.tailleCase)})`;
+        const cible = this.variable(a.variable);
+        if (cible) {
+          e.ligne(`${cible.code} = ${appel}`);
+        } else {
+          const nom = nomSwift(a.variable);
+          e.ligne(`var ${nom}: ValeurHumalis = ${appel}`);
+          this.v.portee.variables.set(a.variable, { code: nom, type: { genre: 'inconnu' }, opt: false });
+        }
+        return;
+      }
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;

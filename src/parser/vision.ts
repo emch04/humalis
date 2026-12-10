@@ -14,7 +14,7 @@
  * Tous les mots restent contextuels : « taches », « flou », « bords », « lignes », « pixel », « codes »,
  * « niveaux » peuvent toujours nommer une variable.
  */
-import type { EnregistrerImage, Expression, OperationGeneraliste, OperationGeneralisteNom } from './ast.js';
+import type { EnregistrerImage, EtalonnerCamera, Expression, OperationGeneraliste, OperationGeneralisteNom } from './ast.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import type { FluxTokens } from './fluxTokens.js';
 import { normaliser } from '../lexer/motsCles.js';
@@ -187,6 +187,53 @@ export function analyserExpressionVision(
     return op('plusGrandeDe', [facteur(flux)], ligne);
   }
 
+  // « marqueurs dans img » (Zone 5, S8 : ArUco et AprilTag)
+  if (estLeMot(t, 'marqueurs') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'dans') {
+    flux.avancer();
+    flux.avancer();
+    if (!commenceValeurOuPar(flux)) {
+      throw new ErreurSyntaxique('il manque l’image après « marqueurs dans » : marqueurs dans img', ligne);
+    }
+    return op('visionMarqueurs', [facteurSeul(flux)], ligne);
+  }
+
+  // « objets dans img avec le modele "modeles/yolo.onnx" » (Zone 5, S8 : OpenCV DNN)
+  if (estLeMot(t, 'objets') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'dans') {
+    flux.avancer();
+    flux.avancer();
+    if (!commenceValeurOuPar(flux)) {
+      throw new ErreurSyntaxique('il manque l’image après « objets dans » : objets dans img avec le modele "modeles/yolo.onnx"', ligne);
+    }
+    const img = facteurSeul(flux);
+    if (!flux.accepter('MOT_CLE', 'avec') || !estLeMot(flux.actuel(), 'modele')) {
+      throw new ErreurSyntaxique('précisez le modèle ONNX : objets dans img avec le modele "modeles/yolo.onnx"', flux.actuel().ligne);
+    }
+    flux.avancer();
+    if (!commenceValeurOuPar(flux)) {
+      throw new ErreurSyntaxique('il manque le chemin du modèle ONNX entre guillemets : objets dans img avec le modele "modeles/yolo.onnx"', flux.actuel().ligne);
+    }
+    const modele = facteurSeul(flux);
+    return op('visionObjets', [img, modele], ligne);
+  }
+
+  // « mouvement entre img1 et img2 » (Zone 5, S8 : flux optique moyen, en pixels)
+  if (estLeMot(t, 'mouvement') && estLeMot(flux.regarder(1), 'entre')) {
+    flux.avancer();
+    flux.avancer();
+    if (!commenceValeurOuPar(flux)) {
+      throw new ErreurSyntaxique('il manque la première image après « mouvement entre » : mouvement entre img1 et img2', ligne);
+    }
+    const img1 = facteurSeul(flux);
+    if (!flux.accepter('MOT_CLE', 'et')) {
+      throw new ErreurSyntaxique('il manque « et » suivi de la seconde image : mouvement entre img1 et img2', flux.actuel().ligne);
+    }
+    if (!commenceValeurOuPar(flux)) {
+      throw new ErreurSyntaxique('il manque la seconde image après « et » : mouvement entre img1 et img2', flux.actuel().ligne);
+    }
+    const img2 = facteurSeul(flux);
+    return op('visionMouvement', [img1, img2], ligne);
+  }
+
   return undefined;
 }
 
@@ -239,4 +286,54 @@ export function analyserEnregistrerImage(flux: FluxTokens, expression: LireExpre
   }
   const chemin = expression(flux);
   return { type: 'EnregistrerImage', image, chemin, ligne: debut.ligne };
+}
+
+/** « etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage » (S8). */
+export function estEtalonnerCamera(flux: FluxTokens): boolean {
+  return estLeMot(flux.actuel(), 'etalonner') && flux.regarder(1).valeur !== '(' && flux.regarder(1).valeur !== '=';
+}
+
+export function analyserEtalonnerCamera(flux: FluxTokens, facteurSeul: LireExpression): EtalonnerCamera {
+  const debut = flux.avancer();
+  const exemple = 'etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage';
+  if (!estLeMot(flux.actuel(), 'camera')) {
+    throw new ErreurSyntaxique(`on écrit : ${exemple}`, flux.actuel().ligne);
+  }
+  flux.avancer();
+  if (!flux.accepter('MOT_CLE', 'avec') || (!estLeMot(flux.actuel(), 'images') && !estLeMot(flux.actuel(), 'image'))) {
+    throw new ErreurSyntaxique(`précisez la liste d’images après « avec les images » : ${exemple}`, flux.actuel().ligne);
+  }
+  flux.avancer();
+  if (!commenceValeurOuPar(flux)) {
+    throw new ErreurSyntaxique(`il manque la liste d’images après « avec les images » : ${exemple}`, flux.actuel().ligne);
+  }
+  const images = facteurSeul(flux);
+  if (!flux.accepter('MOT_CLE', 'et') || !estLeMot(flux.actuel(), 'damier')) {
+    throw new ErreurSyntaxique(`précisez le damier après « et un damier de » : ${exemple}`, flux.actuel().ligne);
+  }
+  flux.avancer();
+  if (!commenceValeurOuPar(flux)) {
+    throw new ErreurSyntaxique('il manque les dimensions du damier : un damier de 9 par 6 cases de 25 millimetres', flux.actuel().ligne);
+  }
+  const colonnes = facteurSeul(flux);
+  if (!flux.accepter('MOT_CLE', 'par')) {
+    throw new ErreurSyntaxique('il manque « par » entre le nombre de cases en largeur et en hauteur : un damier de 9 par 6 cases de 25 millimetres', flux.actuel().ligne);
+  }
+  if (!commenceValeurOuPar(flux)) {
+    throw new ErreurSyntaxique('il manque le nombre de cases en hauteur après « par » : un damier de 9 par 6 cases de 25 millimetres', flux.actuel().ligne);
+  }
+  const lignes = facteurSeul(flux);
+  if (!estLeMot(flux.actuel(), 'cases') && !estLeMot(flux.actuel(), 'case')) {
+    throw new ErreurSyntaxique('il manque « cases » après les dimensions du damier : un damier de 9 par 6 cases de 25 millimetres', flux.actuel().ligne);
+  }
+  flux.avancer();
+  if (!commenceValeurOuPar(flux)) {
+    throw new ErreurSyntaxique('précisez la taille d’une case avec son unité : de 25 millimetres', flux.actuel().ligne);
+  }
+  const tailleCase = facteurSeul(flux);
+  if (!flux.accepter('MOT_CLE', 'dans')) {
+    throw new ErreurSyntaxique(`il manque « dans » suivi de la variable qui reçoit l’étalonnage : ${exemple}`, flux.actuel().ligne);
+  }
+  const variable = flux.attendreNom(`le nom de la variable après « dans » : ${exemple}`).nom;
+  return { type: 'EtalonnerCamera', images, colonnes, lignes, tailleCase, variable, ligne: debut.ligne };
 }

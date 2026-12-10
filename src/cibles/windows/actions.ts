@@ -355,6 +355,19 @@ export class EcrivainActions {
       case 'enregistrerImage':
         e.ligne(`V.VisionEnregistrer(${this.x.expr(a.image)}, ${this.x.enTexte(a.chemin)});`);
         return;
+      case 'etalonnerCamera': {
+        const appel = `V.VisionEtalonner(${this.x.expr(a.images)}, ${this.x.expr(a.colonnes)}, ${this.x.expr(a.lignes)}, ${this.x.expr(a.tailleCase)})`;
+        const lieu = this.lieu(a.variable);
+        if (lieu) {
+          const ecrire = this.affecter(lieu, a.variable, appel);
+          if (ecrire) e.ligne(ecrire);
+        } else {
+          const nom = nomCs(a.variable);
+          e.ligne(`object? ${nom} = ${appel};`);
+          this.x.portee.variables.set(a.variable, { lire: nom, locale: nom });
+        }
+        return;
+      }
       case 'transcription':
         this.hote.situer?.(a.ligne);
         return this.hote.refuser('« transcrire »');

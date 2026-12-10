@@ -680,6 +680,12 @@ export class Valeurs {
         return { code: this.leve(`VisionHumalis.largeur(${this.expr(a[0]).code})`), type: { genre: 'nombre', entier: true }, opt: false };
       case 'visionHauteur':
         return { code: this.leve(`VisionHumalis.hauteur(${this.expr(a[0]).code})`), type: { genre: 'nombre', entier: true }, opt: false };
+      case 'visionMarqueurs':
+        return { code: this.leve(`VisionHumalis.marqueurs(${this.expr(a[0]).code})`), type: INCONNU, opt: false };
+      case 'visionObjets':
+        return { code: this.leve(`VisionHumalis.objets(${this.expr(a[0]).code}, modele: ${this.texte(a[1])})`), type: INCONNU, opt: false };
+      case 'visionMouvement':
+        return { code: this.leve(`VisionHumalis.mouvement(${this.expr(a[0]).code}, ${this.expr(a[1]).code})`), type: INCONNU, opt: false };
       case 'plusGrandeDe':
         return { code: this.leve(`plusGrandeDeHumalis(${this.expr(a[0]).code})`), type: INCONNU, opt: false };
       case 'decouper':

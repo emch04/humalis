@@ -1,7 +1,7 @@
 import type { DefinitionFonction } from '../parser/ast.js';
 import { decrireType } from './types.js';
 import { SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
-import { analyserEnregistrerImage, analyserOperationVision, estOperationVision } from './vision.js';
+import { analyserEnregistrerImage, analyserEtalonnerCamera, analyserOperationVision, estOperationVision } from './vision.js';
 /**
  * Vérifie ce qui s'exécute sur le serveur et le traduit pour le générateur. Une seule passe :
  * l'analyse s'en sert pour les erreurs, la construction de la RI pour le résultat.
@@ -926,6 +926,27 @@ class Traduction {
           !s ? { genre: 'inconnu' } : s === 'listeXml' || s === 'listeDecimale' ? { genre: 'liste', de: { genre: 'inconnu' } } : { genre: s };
         analyserEnregistrerImage(i, versType(sImg), versType(sChemin), this.erreur.bind(this));
         return { type: 'enregistrerImage', image: this.valeur(i.image, portee), chemin: this.valeur(i.chemin, portee) };
+      }
+      case 'EtalonnerCamera': {
+        const versType = (s: SorteSimple | undefined): import('./types.js').TypeValeur =>
+          !s ? { genre: 'inconnu' } : s === 'listeXml' || s === 'listeDecimale' ? { genre: 'liste', de: { genre: 'inconnu' } } : { genre: s };
+        analyserEtalonnerCamera(
+          i,
+          versType(this.sorte(i.images, portee)),
+          versType(this.sorte(i.colonnes, portee)),
+          versType(this.sorte(i.lignes, portee)),
+          versType(this.sorte(i.tailleCase, portee)),
+          this.erreur.bind(this),
+        );
+        this.declarerLocal(i.variable, portee, i.ligne);
+        return {
+          type: 'etalonnerCamera',
+          images: this.valeur(i.images, portee),
+          colonnes: this.valeur(i.colonnes, portee),
+          lignes: this.valeur(i.lignes, portee),
+          tailleCase: this.valeur(i.tailleCase, portee),
+          variable: i.variable,
+        };
       }
       case 'OperationArchive': {
         if (!('variable' in i)) {

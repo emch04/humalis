@@ -2,7 +2,7 @@ import { analyserRobots } from './robots.js';
 import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux, analyserTableauMontre } from './tableaux.js';
 import { analyserOperationOptim, infoOptimVide, type HoteOptim, type InfoOptim } from './optim.js';
 import { ELEMENT_XML, ENTREES_ARCHIVE, SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
-import { IMAGE, analyserEnregistrerImage, analyserOperationVision, estOperationVision } from './vision.js';
+import { ETALONNAGE_VISION, IMAGE, analyserEnregistrerImage, analyserEtalonnerCamera, analyserOperationVision, estOperationVision } from './vision.js';
 import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, estCalculEcrit, nombreEcritEnDecimal } from './decimaux-octets.js';
 import { analyserPersistance, DESTINATIONS_PARTIES, estOperationPersistance } from './persistance.js';
 import { actionsSalon, nomPartage, salonDeLaPage, TYPES_JOUEURS, typeDesJoueurs, verifierEvenementsSalons, verifierNomEvenement } from './salons.js';
@@ -2171,6 +2171,22 @@ class AnalysePage {
         const typeImg = this.typeDe(instruction.image);
         const typeChemin = this.typeDe(instruction.chemin);
         analyserEnregistrerImage(instruction, typeImg, typeChemin, this.erreur.bind(this));
+        return;
+      }
+
+      case 'EtalonnerCamera': {
+        if (contexte === 'vue') this.horsEvenement('etalonner la camera', instruction.ligne);
+        const typeImages = this.typeDe(instruction.images);
+        const typeColonnes = this.typeDe(instruction.colonnes);
+        const typeLignes = this.typeDe(instruction.lignes);
+        const typeTaille = this.typeDe(instruction.tailleCase);
+        analyserEtalonnerCamera(instruction, typeImages, typeColonnes, typeLignes, typeTaille, this.erreur.bind(this));
+        const deja = this.portees.chercher(instruction.variable);
+        if (!deja) this.declarer(instruction.variable, instruction.ligne, ETALONNAGE_VISION);
+        else if (!estConnu(deja.type)) deja.type = ETALONNAGE_VISION;
+        else if (!compatibles(deja.type, ETALONNAGE_VISION)) {
+          this.erreur(`« ${instruction.variable} » est ${decrireType(deja.type)} : l’étalonnage donne une fiche de paramètres de caméra.`, instruction.ligne);
+        }
         return;
       }
 
@@ -6119,6 +6135,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'enregistrer';
     case 'EnregistrerImage':
       return 'enregistrer';
+    case 'EtalonnerCamera':
+      return 'etalonner la camera';
     case 'ScanDocument':
       return 'scanner document';
     case 'RecadragePhoto':

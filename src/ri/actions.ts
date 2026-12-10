@@ -111,6 +111,7 @@ export function actionsQuiLevent(actions: Action[], leve: (nom: string) => boole
         if (['caracteres', 'enNombre', 'lireJson', 'valeurDans', 'cles', 'aLaCle'].includes(String(o.operation))) return true;
         break;
       case 'enregistrerImage':
+      case 'etalonnerCamera':
         return true;
       case 'affectation':
         if (o.position !== undefined || o.cle !== undefined) return true;
@@ -148,6 +149,7 @@ export function utiliseVision(objet: unknown): boolean {
   const noeud = objet as Record<string, unknown>;
   // Pas « genre === 'image' » : ce genre désigne aussi les images des pages et les formes des jeux.
   return noeud.type === 'enregistrerImage' ||
+    noeud.type === 'etalonnerCamera' ||
     (noeud.type === 'generaliste' && estOperationVision(String(noeud.operation))) ||
     (noeud.genre === 'generaliste' && estOperationVision(String(noeud.operation))) ||
     Object.values(noeud).some(utiliseVision);

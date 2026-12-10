@@ -33,7 +33,7 @@ import { IMPORTS_PARALLELE, PARALLELE_JS, blocParalleleProgramme } from './paral
 import { CARTE_JS } from '../commun/gpu-web.js';
 
 /** Les actions qu'un programme sait faire aujourd'hui ; les autres (pages, serveur, appareil) sont refusées avec leur ligne. */
-const PERMISES = new Set<Action['type']>(['produire', 'persistance', 'xml', 'archive', 'parallele', 'lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'enregistrerImage', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
+const PERMISES = new Set<Action['type']>(['produire', 'persistance', 'xml', 'archive', 'parallele', 'lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'enregistrerImage', 'etalonnerCamera', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
 
 /** Le nom du programme lui-même, en Humalis (« programme_humalis ») ; dans le code produit, nomJs l'écrit programmeHumalis. */
 const PRINCIPAL = 'programme_humalis';
@@ -293,7 +293,7 @@ function ajouterFichierHumalis(chemin, texte) {
 function lectures(actions: Action[], declarees = new Set<string>(), lues = new Set<string>()): { declarees: Set<string>; lues: Set<string> } {
   for (const a of actions) {
     if (a.type === 'locale') declarees.add(a.nom);
-    if ((a.type === 'fichier' || a.type === 'archive') && a.variable !== undefined) lues.add(a.variable);
+    if ((a.type === 'fichier' || a.type === 'archive' || a.type === 'etalonnerCamera') && a.variable !== undefined) lues.add(a.variable);
     if (a.type === 'systeme' && a.variable !== undefined) lues.add(a.variable);
     // Un bloc « ecouter » déclare lui-même ce que le réseau y remplit : chaque client a les siens.
     if (a.type === 'reseau') {

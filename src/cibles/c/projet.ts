@@ -398,7 +398,7 @@ function nomsChanges(actions: Action[]): Set<string> {
   parcourirActions(actions, (a) => {
     if (a.type === 'affectation') noms.add(a.nom);
     else if (a.type === 'ajout' || a.type === 'retrait') noms.add(a.liste);
-    else if ((a.type === 'fichier' || a.type === 'systeme') && a.variable !== undefined) noms.add(a.variable);
+    else if ((a.type === 'fichier' || a.type === 'systeme' || a.type === 'etalonnerCamera') && a.variable !== undefined) noms.add(a.variable);
     else if (a.type === 'locale') noms.add(a.nom);
     else if (a.type === 'repetition') noms.add(a.variable);
     else if (a.type === 'essayer') noms.add('raison');
@@ -1288,6 +1288,9 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'visionPixel': return `h_vision_pixel(${a[0]}, ${a[1]}, ${a[2]})`;
       case 'visionLargeur': return `h_vision_largeur(${a[0]})`;
       case 'visionHauteur': return `h_vision_hauteur(${a[0]})`;
+      case 'visionMarqueurs': return `h_vision_marqueurs(${a[0]})`;
+      case 'visionObjets': return `h_vision_objets(${a[0]}, ${a[1]})`;
+      case 'visionMouvement': return `h_vision_mouvement(${a[0]}, ${a[1]})`;
       case 'plusGrandeDe': return `h_plus_grande_de(${a[0]})`;
       default:
         return this.refuser(`${NOMS_GENERALISTE_REFUSES[v.operation] ?? `« ${v.operation} »`} n'existe pas encore dans la cible C.`);
@@ -1703,6 +1706,9 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       case 'enregistrerImage':
         instruction(`h_vision_enregistrer(${x(a.image)}, ${x(a.chemin)});`);
         return;
+      case 'etalonnerCamera':
+        instruction(`h_changer(${this.cible(a.variable, p)}, h_vision_etalonner(${x(a.images)}, ${x(a.colonnes)}, ${x(a.lignes)}, ${x(a.tailleCase)}));`);
+        return;
       case 'systeme':
         if (a.operation === 'creerDossier') instruction(`h_creer_dossier(${x(a.chemin)});`);
         else if (a.operation === 'supprimerFichier') instruction(`h_supprimer_fichier(${x(a.chemin)});`);
@@ -2081,7 +2087,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         else proposer(a.variable, 'n');
       } else if (a.type === 'affectation' && (a.position || a.cle || a.champs?.length)) exclure(a.nom);
       else if (a.type === 'ajout' || a.type === 'retrait') exclure(a.liste);
-      else if ((a.type === 'fichier' || a.type === 'systeme') && a.variable !== undefined) exclure(a.variable);
+      else if ((a.type === 'fichier' || a.type === 'systeme' || a.type === 'etalonnerCamera') && a.variable !== undefined) exclure(a.variable);
       else if (a.type === 'essayer') essayer = true;
     });
     if (essayer) return new Map();

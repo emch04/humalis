@@ -13,6 +13,8 @@ export interface ReglageModeleIa {
   tailleMaxMo?: number;
   /** « transcrire » : le modèle whisper.cpp (ggml) de « transcrire note dans texte_dit » (IA7). */
   pour?: 'transcrire';
+  /** Étiquettes des classes d'un modèle de détection d'objets ONNX (S8 ; par défaut : 80 classes COCO). */
+  etiquettes?: string[];
 }
 
 export type TableModelesIa = Record<string, ReglageModeleIa>;
@@ -65,7 +67,7 @@ export function validerTableModelesIa(brut: unknown, autoriserLocal = false): { 
       erreurs.push(`humalis.modeles.json : l'entrée « ${chemin} » doit être un objet { "adresse", "sha256" }.`);
       continue;
     }
-    const { adresse, sha256, tailleMaxMo, pour } = entree as { adresse?: unknown; sha256?: unknown; tailleMaxMo?: unknown; pour?: unknown };
+    const { adresse, sha256, tailleMaxMo, pour, etiquettes } = entree as { adresse?: unknown; sha256?: unknown; tailleMaxMo?: unknown; pour?: unknown; etiquettes?: unknown };
     const refusPour = refusModeleParole(chemin, pour, transcription);
     if (refusPour) {
       erreurs.push(refusPour);
@@ -87,8 +89,22 @@ export function validerTableModelesIa(brut: unknown, autoriserLocal = false): { 
       }
       maxMo = tailleMaxMo;
     }
+    let listeEtiquettes: string[] | undefined;
+    if (etiquettes !== undefined) {
+      if (!Array.isArray(etiquettes) || !etiquettes.every((x) => typeof x === 'string')) {
+        erreurs.push(`humalis.modeles.json : « ${chemin} » a un champ « etiquettes » invalide (liste de textes attendue).`);
+        continue;
+      }
+      listeEtiquettes = etiquettes.map((x) => x.trim());
+    }
     if (pour === 'transcrire') transcription = chemin;
-    table[chemin] = { adresse: adresse.trim(), sha256: sha256.trim().toLowerCase(), ...(maxMo !== undefined ? { tailleMaxMo: maxMo } : {}), ...(pour === 'transcrire' ? { pour: 'transcrire' as const } : {}) };
+    table[chemin] = {
+      adresse: adresse.trim(),
+      sha256: sha256.trim().toLowerCase(),
+      ...(maxMo !== undefined ? { tailleMaxMo: maxMo } : {}),
+      ...(pour === 'transcrire' ? { pour: 'transcrire' as const } : {}),
+      ...(listeEtiquettes !== undefined ? { etiquettes: listeEtiquettes } : {}),
+    };
   }
   return { table, erreurs };
 }

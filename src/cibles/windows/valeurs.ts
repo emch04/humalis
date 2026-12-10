@@ -348,7 +348,7 @@ export class ExpressionsCs {
           etBinaire: 'EtBinaire', ouBinaire: 'OuBinaire', ouExclusif: 'OuExclusif', nonBinaire: 'NonBinaire', decalageGauche: 'DecalageGauche', decalageDroite: 'DecalageDroite', bit: 'Bit', entierDeOctets: 'EntierDeOctets',
           visionGris: 'VisionGris', visionRedimensionner: 'VisionRedimensionner', visionFlou: 'VisionFlou', visionBords: 'VisionBords',
           visionTaches: 'VisionTaches', visionLignes: 'VisionLignes', visionCodesQr: 'VisionCodesQr', visionPixel: 'VisionPixel',
-          visionLargeur: 'VisionLargeur', visionHauteur: 'VisionHauteur', plusGrandeDe: 'PlusGrandeDe',
+          visionLargeur: 'VisionLargeur', visionHauteur: 'VisionHauteur', visionMarqueurs: 'VisionMarqueurs', visionObjets: 'VisionObjets', visionMouvement: 'VisionMouvement', plusGrandeDe: 'PlusGrandeDe',
         }[v.operation];
         return `V.${nom}(${v.arguments.map((a) => this.lue(a)).join(', ')})`;
       }

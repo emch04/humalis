@@ -407,6 +407,8 @@ type InstructionServeurSeule =
   | { type: 'transcription'; audio: ValeurServeurRI; variable: string }
   /** « enregistrer img dans "vue.png" » sur le serveur (Zone 5, S7). */
   | { type: 'enregistrerImage'; image: ValeurServeurRI; chemin: ValeurServeurRI }
+  /** « etalonner la camera avec les images … dans etalonnage » sur le serveur (Zone 5, S8). */
+  | { type: 'etalonnerCamera'; images: ValeurServeurRI; colonnes: ValeurServeurRI; lignes: ValeurServeurRI; tailleCase: ValeurServeurRI; variable: string }
   /** « calcul proches = les 5 plus proches de "…" parmi article » sur le serveur (IA1, P7). */
   | { type: 'proches'; nom: string; donnee: string; nombre: number; texte: ValeurServeurRI; identifiant: number }
   | { type: 'requete'; adresse: string; /** L'adresse lue dans le .env au démarrage (`adresse` est alors vide). */ adresseEnvironnement?: string; champs: { nom: string; valeur: ValeurServeurRI }[] }
@@ -1245,6 +1247,8 @@ type ActionSeule =
   | { type: 'fichier'; operation: 'lire' | 'lireOctets' | 'ecrire' | 'ajouter'; chemin: Valeur; valeur?: Valeur; variable?: string }
   /** « enregistrer img dans "vue.png" » : écrit une image (Zone 5, S7). */
   | { type: 'enregistrerImage'; image: Valeur; chemin: Valeur; ligne: number }
+  /** « etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage » (Zone 5, S8). */
+  | { type: 'etalonnerCamera'; images: Valeur; colonnes: Valeur; lignes: Valeur; tailleCase: Valeur; variable: string; ligne: number }
   /** Dans un programme : « quitter avec le code 1 ». */
   | { type: 'quitter'; code: Valeur }
   /** « refuser "…" » : une erreur avec ce message, que « essayer … si erreur » rattrape (« raison »). */

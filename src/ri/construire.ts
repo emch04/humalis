@@ -1327,6 +1327,17 @@ class Construction {
         case 'EnregistrerImage':
           actions.push({ type: 'enregistrerImage', image: this.valeur(instruction.image), chemin: this.valeur(instruction.chemin), ligne: instruction.ligne });
           break;
+        case 'EtalonnerCamera':
+          actions.push({
+            type: 'etalonnerCamera',
+            images: this.valeur(instruction.images),
+            colonnes: this.valeur(instruction.colonnes),
+            lignes: this.valeur(instruction.lignes),
+            tailleCase: this.valeur(instruction.tailleCase),
+            variable: instruction.variable,
+            ligne: instruction.ligne,
+          });
+          break;
         case 'ScanDocument':
           actions.push({ type: 'scannerDocument', variable: instruction.variable });
           break;

@@ -67,6 +67,7 @@ import { validerTableModelesIa, type TableModelesIa } from './cibles/commun/ia-a
 import { emploiDeLaParole, modeleDeTranscription, verifierParolePourCible } from './cibles/commun/parole.js';
 import { copierSourcesWhisper, lireWhisperWeb, preparerSourcesWhisper, preparerWhisperApple } from './cibles/commun/whisper-natif.js';
 import { lireVisionWeb, preparerOpenCvAndroid, preparerOpenCvApple } from './cibles/commun/vision-natif.js';
+import { modelesVisionDans } from './analyse/vision.js';
 import { utiliseVision } from './ri/actions.js';
 import { transcritAvecWhisper } from './cibles/moteur/parole.js';
 import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, installerBinairesIaApple } from './cibles/commun/ia-natif.js';
@@ -1174,8 +1175,8 @@ function reglageDeLecture(chemin: string, adresse: string | undefined): ReglageL
 
 /** Lit `humalis.modeles.json` à côté du fichier Humalis (adresse https et empreinte sha256 des modèles sur l'appareil). */
 function lireModelesIa(application: Application, chemin: string, autoriserLocal = false): TableModelesIa | undefined | null {
-  // Les modèles des IA sur l'appareil (IA5), ou celui de « transcrire » (IA7, « pour » : « transcrire »).
-  if (!application.iasAppareil?.some((ia) => ia.modele !== undefined) && emploiDeLaParole(application).transcrire === undefined) return undefined;
+  // Les modèles des IA sur l'appareil (IA5), celui de « transcrire » (IA7), ou ceux de la vision ONNX (Z5 S8).
+  if (!application.iasAppareil?.some((ia) => ia.modele !== undefined) && emploiDeLaParole(application).transcrire === undefined && modelesVisionDans(application).length === 0) return undefined;
   const fichier = join(dirname(chemin), 'humalis.modeles.json');
   if (!existsSync(fichier)) return undefined;
   let brut: unknown;

@@ -601,6 +601,18 @@ export class EcrivainActions {
         e.ligne(`VisionHumalis.enregistrer(${this.hote.valeurs.x(a.image)}, texte(${this.hote.valeurs.x(a.chemin)}))`);
         return;
       }
+      case 'etalonnerCamera': {
+        const appel = `VisionHumalis.etalonner(${this.hote.valeurs.x(a.images)}, nombre(${this.hote.valeurs.x(a.colonnes)}).toInt(), nombre(${this.hote.valeurs.x(a.lignes)}).toInt(), nombre(${this.hote.valeurs.x(a.tailleCase)}))`;
+        const cible = this.variable(a.variable);
+        if (cible) {
+          e.ligne(`${cible} = ${appel}`);
+        } else {
+          const nom = this.nomLocal(a.variable);
+          e.ligne(`var ${nom}: Any? = ${appel}`);
+          this.v.portee.variables.set(a.variable, nom);
+        }
+        return;
+      }
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;

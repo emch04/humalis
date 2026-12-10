@@ -248,4 +248,96 @@ noeud "capteur" :
     expect(err!.message).toContain('godot');
     expect(codeDuMessage(err!.message)).toMatch(/^HUM-38\d\d$/);
   });
+
+  it('analyse et type les 4 phrases S8 : marqueurs, étalonnage, objets ONNX et mouvement', () => {
+    const source = `programme :
+    lire les octets du fichier "vue1.png" dans img1
+    lire les octets du fichier "vue2.png" dans img2
+    variable photos = [img1, img2]
+    etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage
+    afficher "{etalonnage.largeur}x{etalonnage.hauteur} fx={etalonnage.fx} err={etalonnage.erreur}"
+
+    variable tags = marqueurs dans img1
+    pour chaque m dans tags :
+        afficher "{m.numero} ({m.centre.x},{m.centre.y}) coins={nombre de m.coins}"
+        si m.position n'est pas rien :
+            afficher "{m.position.x},{m.position.y},{m.position.z} {m.orientation.z}"
+
+    variable objs = objets dans img1 avec le modele "modeles/yolo.onnx"
+    pour chaque o dans objs :
+        afficher "{o.etiquette} {o.confiance} {o.boite.largeur}x{o.boite.hauteur}"
+
+    variable flux = mouvement entre img1 et img2
+    afficher "{flux.x},{flux.y} amp={flux.amplitude} ang={flux.angle}"
+`;
+    const r = analyser(source);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(r.application).toBeDefined();
+  });
+
+  it('garde marqueurs, objets, mouvement et etalonner contextuels (variables autorisées et mouvement est reduit intact)', () => {
+    const source = `page "test" :
+    titre "Contextuel S8"
+    variable marqueurs = 1
+    variable objets = 2
+    variable mouvement = 3
+    si mouvement est reduit :
+        texte "Calme"
+    texte "{marqueurs},{objets},{mouvement}"
+`;
+    const r = analyser(source);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+  });
+
+  it('refuse un modèle ONNX hors du projet ou non .onnx, un damier hors limites et une case sans unité (sécurité S8)', () => {
+    const cas: { source: string; ligne: number }[] = [
+      {
+        source: `programme :\n    lire les octets du fichier "a.png" dans img\n    variable o = objets dans img avec le modele "../yolo.onnx"\n`,
+        ligne: 3,
+      },
+      {
+        source: `programme :\n    lire les octets du fichier "a.png" dans img\n    variable o = objets dans img avec le modele "modeles/yolo.pt"\n`,
+        ligne: 3,
+      },
+      {
+        source: `programme :\n    lire les octets du fichier "a.png" dans img\n    variable photos = [img]\n    etalonner la camera avec les images photos et un damier de 2 par 6 cases de 25 millimetres dans cam\n`,
+        ligne: 4,
+      },
+      {
+        source: `programme :\n    lire les octets du fichier "a.png" dans img\n    variable photos = [img]\n    etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 dans cam\n`,
+        ligne: 4,
+      },
+      {
+        source: `programme :\n    lire les octets du fichier "a.png" dans img\n    variable photos = [img]\n    etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 secondes dans cam\n`,
+        ligne: 4,
+      },
+    ];
+    for (const c of cas) {
+      const r = analyser(c.source);
+      const err = r.diagnostics.find((d) => d.gravite === 'erreur');
+      expect(err).toBeDefined();
+      expect(err!.ligne).toBe(c.ligne);
+      expect(codeDuMessage(err!.message)).toMatch(/^HUM-38\d\d$/);
+    }
+  });
+
+  it('refuse les nouvelles phrases S8 sur ESP32 et Godot', () => {
+    const esp32 = `branchements :
+    led sur la broche 2 en sortie
+
+micrologiciel pour "esp32-s3" :
+    allumer led
+
+noeud "capteur" :
+    recevoir vue (Image) sur "/image" :
+        variable m = marqueurs dans vue
+        si m n'est pas vide :
+            allumer led
+`;
+    const r = analyser(esp32);
+    const err = r.diagnostics.find((d) => d.gravite === 'erreur');
+    expect(err).toBeDefined();
+    expect(err!.message).toContain('cerveau');
+    expect(codeDuMessage(err!.message)).toBe('HUM-3832');
+  });
 });

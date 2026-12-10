@@ -4,7 +4,7 @@ import { lireCalculNatif } from './calcul-natif.js';
 import { lireReferenceChampRos, recenserTypesRos, restaurerMessages } from './ros.js';
 import type { MessageRos } from './messages-ros.js';
 import { analyserArchive, analyserExpressionXml, operationXml } from './xml-archives.js';
-import { analyserEnregistrerImage, analyserExpressionVision, analyserSuiteVision, estEnregistrerImage } from './vision.js';
+import { analyserEnregistrerImage, analyserEtalonnerCamera, analyserExpressionVision, analyserSuiteVision, estEnregistrerImage, estEtalonnerCamera } from './vision.js';
 import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTestSalon, analyserValeurSalon, commenceTestSalon, estLigneSalon, lireEvenementSalon } from './salons.js';
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
@@ -3079,6 +3079,7 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     return { type: 'EnregistrementMedia', media, variable: flux.attendreNom('la variable qui reçoit le fichier').nom, ligne: debut.ligne };
   }
   if (estEnregistrerImage(flux)) return analyserEnregistrerImage(flux, analyserExpression);
+  if (estEtalonnerCamera(flux)) return analyserEtalonnerCamera(flux, analyserFacteurSeul);
   if (estLeMot(flux.actuel(), 'scanner') && estLeMot(flux.regarder(1), 'document') && estLeMot(flux.regarder(2), 'dans')) {
     const debut = flux.avancer(); flux.avancer(); flux.avancer();
     return { type: 'ScanDocument', variable: flux.attendreNom('la variable qui reçoit le document').nom, ligne: debut.ligne };
@@ -5126,7 +5127,7 @@ export function dureeDeMesure(valeur: Expression): { valeur: Expression; unite: 
 /** Plus que 0 pendant la lecture du nombre de « liste de n fois v » : son « fois » n'est pas un produit de matrices. */
 let lectureDuNombreDeFois = 0;
 
-function analyserFacteurSeul(flux: FluxTokens): Expression {
+export function analyserFacteurSeul(flux: FluxTokens): Expression {
   const token = flux.actuel();
 
   // L'embarqué : « bouton est appuye », « tension de sonde », « liste de nombres de 60 au plus » (embarque.ts) ;
