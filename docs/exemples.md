@@ -1694,6 +1694,26 @@ et son paquet d'interfaces.
 L'exemple [nuanceur.humalis](../exemples/portes-natives/nuanceur.humalis) appelle le même calcul
 en WGSL, Metal et GLSL avec un corps de repli en Humalis.
 
+## Un robot dans un monde simulé
+
+Le robot à deux roues de [exemples/robotique](../exemples/robotique) : la base mobile (ESP32-S3) décrit aussi son
+robot pour le simulateur, à côté de ses branchements ; [salle.humalis](../exemples/robotique/salle.humalis) est le
+monde (un sol, un mur, une caisse) ; le cerveau lit le laser et l'odométrie et va vers la cible en évitant le mur ;
+[tests/salle.test.humalis](../exemples/robotique/tests/salle.test.humalis) le vérifie en simulation.
+
+```humalis
+monde "salle" :
+    sol de 8 par 6 metres avec frottement 0,9
+    cube "mur" a 0, -0,4, 0,25 de 0,1 par 2,4 par 0,5 metres avec couleur gris
+    cube "caisse" a 2, -2, 0,1 de 0,2 par 0,2 par 0,2 metres avec couleur rouge et masse 0,5
+    robot "base" a -2,5, 0, 0 metres regardant vers 1, 0, 0
+
+test "la base contourne le mur" dans le monde "salle" avec base_mobile et cerveau :
+    simuler pendant 40 secondes
+    verifier qu'aucun contact n'a eu lieu entre "base" et "mur"
+    verifier que la position de "base" en x est superieure a 2,2 metres
+```
+
 ## Un petit éditeur : zone de code, bibliothèque web, aperçu isolé
 
 `champ code` est une zone de code ; `utiliser bibliotheque … depuis web` appelle une bibliothèque JavaScript chargée

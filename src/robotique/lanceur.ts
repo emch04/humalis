@@ -22,6 +22,7 @@ import { appliquerLignesHumalis, avecReperes } from '../cibles/lignes-humalis.js
 import { MESSAGE_DU_CAPTEUR } from '../analyse/robots.js';
 import { ecrireMjcf } from './mjcf.js';
 import { ecrireMondeC } from './monde-simule.js';
+import { FENETRE_MAC_M } from './fenetre-mac.js';
 import type { MujocoPret } from './mujoco.js';
 
 /** Un fichier compilé : son chemin, son nom (pour le journal), son application. */
@@ -206,7 +207,8 @@ export function construireProgramme(programme: FichierCompile, dossier: string, 
 }
 
 /** Écrit le MJCF, copie les modèles 3d et compile le monde avec MuJoCo dans `dossier`. */
-export function construireMonde(assemble: MondeAssemble, dossier: string, mujoco: MujocoPret, compilateur = process.env.CC || 'cc'): { executable?: string; modele: string; erreur?: string } {
+export function construireMonde(assemble: MondeAssemble, dossier: string, mujoco: MujocoPret, options: { fenetre?: boolean; compilateur?: string } = {}): { executable?: string; modele: string; erreur?: string } {
+  const compilateur = options.compilateur ?? (process.env.CC || 'cc');
   mkdirSync(dossier, { recursive: true });
   const modele = join(dossier, 'monde.xml');
   writeFileSync(modele, assemble.mjcf);
@@ -215,7 +217,14 @@ export function construireMonde(assemble: MondeAssemble, dossier: string, mujoco
     copyFileSync(m.source, join(dossier, m.nom));
   }
   writeFileSync(join(dossier, 'monde.c'), assemble.mondeC);
-  const cc = spawnSync(compilateur, ['-std=c11', '-O2', '-o', 'monde', 'monde.c', ...mujoco.options, '-lm'], { cwd: dossier, encoding: 'utf8' });
+  // La fenêtre (« --voir ») : sur le Mac, une vue Cocoa avec le rendu OpenGL de MuJoCo ; ailleurs, pas encore.
+  const fenetre = options.fenetre === true && process.platform === 'darwin';
+  if (fenetre) {
+    writeFileSync(join(dossier, 'fenetre.m'), FENETRE_MAC_M);
+    const objet = spawnSync(compilateur, ['-c', '-O2', '-fobjc-arc', '-o', 'fenetre.o', 'fenetre.m', ...mujoco.options.filter((o) => o.startsWith('-F') || o.startsWith('-I'))], { cwd: dossier, encoding: 'utf8' });
+    if (objet.error || objet.status !== 0) return { modele, erreur: `${objet.stderr}\nLa fenêtre du monde ne se compile pas : c'est un défaut de Humalis.` };
+  }
+  const cc = spawnSync(compilateur, ['-std=c11', '-O2', ...(fenetre ? ['-DHM_AVEC_FENETRE'] : []), '-o', 'monde', 'monde.c', ...(fenetre ? ['fenetre.o', '-framework', 'Cocoa', '-framework', 'OpenGL'] : []), ...mujoco.options, '-lm'], { cwd: dossier, encoding: 'utf8' });
   if (cc.error || cc.status !== 0) {
     return { modele, erreur: cc.error ? `Le compilateur C « ${compilateur} » est introuvable : la simulation demande un compilateur C.` : `${cc.stderr}\nLe compilateur C a refusé le monde produit : c'est un défaut de Humalis.` };
   }

@@ -1995,7 +1995,7 @@ function lancerDansLeMonde(args: string[]): number {
       if (fait.erreur) { console.error(fait.erreur); return 1; }
       executables.push({ nom: assemble.noms[k]!, executable: fait.executable! });
     }
-    const construit = construireMonde(assemble, join(dossier, 'monde'), mujoco);
+    const construit = construireMonde(assemble, join(dossier, 'monde'), mujoco, { fenetre: reste.includes('--voir') });
     if (construit.erreur) { console.error(construit.erreur); return 1; }
     const fini = executerMonde({ executable: construit.executable!, modele: construit.modele }, executables, { pendant, vitesse, voir: reste.includes('--voir'), ...(scenario ? { scenario } : {}) });
     return fini.status ?? 1;

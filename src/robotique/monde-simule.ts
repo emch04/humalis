@@ -671,7 +671,11 @@ int main(int argc, char **argv) {
       prochain_point++;
     }
 #ifdef HM_AVEC_FENETRE
-    if (voir && hm_maintenant % 16000 == 0 && hm_fenetre_dessiner(hm_m, hm_d, HM_NOMBRE_ROBOTS ? hm_corps_robots[0] : 0) != 0) voir = false;
+    if (voir && hm_maintenant % 16000 == 0 && hm_fenetre_dessiner(hm_m, hm_d, HM_NOMBRE_ROBOTS ? hm_corps_robots[0] : 0) != 0) {
+      hm_journal(NULL, "la fenêtre est fermée");
+      voir = false;
+      break;
+    }
 #endif
     if (vitesse > 0 && hm_maintenant % 10000 == 0) {
       double avance = (double)hm_maintenant / 1e6 / vitesse - (hm_horloge() - debut);

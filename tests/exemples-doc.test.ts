@@ -46,7 +46,7 @@ export function envelopper(code: string): string {
 }
 
 /** Un programme complet a au moins une ligne « page », « serveur » ou « programme » sans indentation. */
-const estProgramme = (code: string) => /^(page|serveur|programme)\b/m.test(code);
+const estProgramme = (code: string) => /^(page|serveur|programme|monde|robot)\b/m.test(code);
 
 const tous = ['docs/exemples.md', 'README.md'].flatMap(blocs);
 

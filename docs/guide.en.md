@@ -10040,6 +10040,101 @@ bumper, battery) and the brain (Raspberry Pi: it reads the laser and decides the
 decision lives in two functions with written units, `avancer` and `tourner`: a model can one day replace the rules
 there, without changing the node or the supervision.
 
+### The robot in a simulated world
+
+Before building the robot, you try it in a physical world: its motors push real wheels, its encoders count wheel
+turns, its laser sees the walls, it falls if it rolls off the floor. The simulator is
+[MuJoCo](https://github.com/google-deepmind/mujoco) (Apache 2 licence): `humalis lancer` downloads it once from its
+official release, checks its SHA-256 fingerprint and keeps it in the Humalis cache; the compiler does not depend on it.
+The program does not change: only the launch does.
+
+The robot is described next to its firmware, one line per part, motor, encoder and sensor. Units are required and
+every part gives its mass; the first part is the robot's body, which faces +x (its left is +y):
+
+```humalis
+robot "base" :
+    chassis : boite de 30 par 14 par 8 centimetres, 2 kilogrammes
+    roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, 8, -2 centimetres
+    roue droite : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, -8, -2 centimetres
+    roulette : sphere de 1 centimetre de rayon, 10 grammes, a 12, 0, -4,5 centimetres
+    moteur gauche : fait tourner roue gauche, 0,3 newtons metres au plus, commande par moteur_gauche et sens_gauche
+    moteur droit : fait tourner roue droite, 0,3 newtons metres au plus, commande par moteur_droit et sens_droit
+    codeur gauche : sur roue gauche, 20 fentes par tour, vers codeur_gauche
+    codeur droit : sur roue droite, 20 fentes par tour, vers codeur_droit
+    laser : sur le chassis a 0, 0, 6 centimetres, 360 rayons, de 0,1 a 8 metres, publie sur "/scan"
+    contact : a l'avant du chassis, vers pare_chocs
+```
+
+- **Parts**: `boite de … par … par …` (box), `cylindre de … de rayon et … de large` (cylinder), `sphere de … de
+  rayon`, or `modele "roue.obj"` (OBJ or STL), then the mass (`2 kilogrammes`, `60 grammes`) and the place from the
+  body's centre (`a 0, 8, -2 centimetres`). A part turned by a motor or counted by an encoder is a wheel (it turns
+  about the left-right axis); a free sphere is a caster; other parts are fixed to the body.
+- **Links to the program**: `commande par moteur_gauche et sens_gauche` names a PWM pin (the duty cycle becomes a
+  torque, up to the written torque) and the direction output (high: reverse); `vers codeur_gauche` sends one pulse
+  per slot to the input; `vers pare_chocs` pulls the input low on contact. The compiler checks each pin's name and
+  mode.
+- **Sensors**: `laser` (`LaserScan`, ten scans per second; a ray without echo reads 0), `centrale inertielle`
+  (`Imu`), `distance` (`Range`), `articulations` (`JointState`), `contact`, and `camera` (`Image`; its simulated
+  image comes with vision). The message type is checked against the node that receives the topic.
+- **The motor** is a DC motor: the written torque is the stall torque; it drops with speed and reaches zero at the
+  no-load speed (300 revolutions per minute).
+- **Escape hatch**: `robot "bras" depuis "bras.urdf"` (or MJCF `.xml`) loads a robot described elsewhere; below it,
+  the `moteur`, `codeur` and sensor lines name its joints and links.
+
+The world reuses the shapes of 3D scenes: a floor, cubes and spheres, fixed, or free when they have a mass; a named
+shape is used by tests and by the contact log:
+
+```humalis
+monde "salle" :
+    sol de 8 par 6 metres avec frottement 0,9
+    cube "mur" a 0, -0,4, 0,25 de 0,1 par 2,4 par 0,5 metres avec couleur gris
+    cube "caisse" a 2, -2, 0,1 de 0,2 par 0,2 par 0,2 metres avec couleur rouge et masse 0,5
+    lumiere du soleil venant de 1, -2, -1
+    robot "base" a -2,5, 0, 0 metres regardant vers 1, 0, 0
+```
+
+The floor is a slab of the written size (beyond it, the robot falls). The unit at the end of a line applies to its
+place and size; a robot is placed by its lowest point. `monde "entrepot" depuis "entrepot.sdf"` (or MJCF `.xml`)
+loads a world described elsewhere. Imported files are read without DOCTYPE or entities, by relative paths, next to
+the program.
+
+```sh
+humalis lancer base-mobile.humalis --monde salle.humalis
+humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --voir
+humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --pendant 40 secondes --vitesse max
+```
+
+Each program runs with its real C, on its simulated board, step by step with the world (1 ms): duty cycles go to the
+motors, encoders, contacts and sensors come back to the inputs and to the topics. The programs' topics are linked
+together, without installing ROS. `--pendant` gives the simulated duration (10 seconds by default); `--vitesse 4`
+runs four times faster than real time, `--vitesse max` as fast as possible; `--voir` opens the world's window on the
+Mac (the camera follows the robot; closing the window ends the simulation); a `--scenario` adds events (a voltage, a
+press). The log keeps the simulated board's format:
+
+```
+[0 ms] monde : base : x -2,5 m, y 0 m, cap 0°
+[100 ms] monde : /scan : distance devant 2,44 m
+[100 ms] cerveau : /cmd_vel : lineaire.x 0,4
+[110 ms] base-mobile : moteur_gauche : 5 %
+[2350 ms] cerveau : état : arrivee
+```
+
+**Checking in a test.** A test in a `*.test.humalis` file runs a simulation without a window, in virtual time, then
+reads the pose of a robot or of a moving shape, its speed, its heading, a node's state and the contacts:
+
+```humalis
+test "la base contourne le mur et atteint la cible" dans le monde "salle" avec base_mobile et cerveau :
+    simuler pendant 40 secondes
+    verifier qu'aucun contact n'a eu lieu entre "base" et "mur"
+    verifier que la position de "base" en x est superieure a 2,2 metres
+    verifier que la vitesse de "base" est inferieure a 0,05 metres par seconde
+    verifier que le cap de "base" est inferieur a 45 degres
+    verifier que l'etat de cerveau est egal a "arrivee"
+```
+
+`humalis tester` looks for the world and the files of the named nodes in the project. The same simulation gives the
+same log every time: a test that passes always passes.
+
 ---
 
 ## 42. Games in Godot

@@ -55,7 +55,7 @@ Les listes ci-dessous donnent des tournures entières, tirées de la table du vo
 - Hors des guillemets, l’apostrophe est droite : `quand l'utilisateur clique sur`, jamais `l’utilisateur`.
 - Pour essayer un fichier sans créer de projet : `humalis lancer mon-fichier.humalis`.
 - Un jeu s’écrit avec `scene "nom" de 800 par 600 avec description "…" :` (2D) ou `scene 3d`, puis `a chaque image :`, où `ecart` est le temps écoulé en secondes.
-- Un programme en ligne de commande s’écrit dans un bloc `programme :` ; une carte, avec `branchements :` et `micrologiciel pour "esp32-s3" :` ; un robot, avec `noeud "nom" :`.
+- Un programme en ligne de commande s’écrit dans un bloc `programme :` ; une carte, avec `branchements :` et `micrologiciel pour "esp32-s3" :` ; un robot, avec `noeud "nom" :` ; sa simulation, avec `robot "base" :` (pièces avec leur masse, moteurs, codeurs et capteurs reliés aux broches), `monde "salle" :` (unités exigées) et `humalis lancer base.humalis --monde salle.humalis` ; un essai en simulation, avec `test "…" dans le monde "salle" avec base_mobile :` puis `simuler pendant 10 secondes`.
 
 ## Installer et compiler
 
@@ -2579,6 +2579,42 @@ serveur "boutique" :
 - HUM-0077 « enregistrer … dans » hors d’un événement : ne s'utilise que dans un événement
 - HUM-3832 Vision refusée sur une carte ESP32 : envoyez l'image au cerveau
 - HUM-3833 Vision refusée sur la cible Godot : la cible godot ne prend pas en charge la vision
+- HUM-3600 Une ligne de robot ou de monde mal écrite : ; la ligne s'écrit :
+- HUM-3601 Une longueur, une masse ou un couple sans unité : demande son unité (
+- HUM-3602 Une taille hors des limites de la simulation : (limite de la simulation)
+- HUM-3603 Un nom ou une valeur donné deux fois : : gardez-en un seul.
+- HUM-3604 Un nom de robot, de monde ou de forme mal écrit : s'écrit en minuscules sans accent, avec des chiffres, « - » ou « _ »
+- HUM-3605 Un sujet de capteur qui n’est pas un sujet ROS : n'est pas un sujet ROS
+- HUM-3606 Un fichier d’un format que la simulation ne lit pas : n'est pas d'un format que la simulation lit ici
+- HUM-3607 Un fichier hors du dossier du programme : doit être un chemin relatif, dans le dossier du programme
+- HUM-3608 Une ligne de robot inconnue : : une ligne de robot est une pièce
+- HUM-3609 Un moteur commandé par un sujet : la base commandée par un sujet arrive avec Gazebo
+- HUM-3610 Des pièces sous un robot importé : ses pièces sont dans ce fichier
+- HUM-3611 Un robot décrit deux fois : est déjà décrit (ligne
+- HUM-3612 Un monde décrit deux fois : le monde « salle » est déjà décrit
+- HUM-3613 Une pièce inconnue du robot : qui n'est pas une pièce du robot
+- HUM-3614 Une pièce sans masse : n'a pas de masse : le simulateur en a besoin
+- HUM-3615 Un moteur qui fait tourner le corps du robot : le corps du robot (sa première pièce) : un moteur fait tourner
+- HUM-3616 Deux moteurs sur une pièce : une pièce, un moteur.
+- HUM-3617 Un codeur sur le corps du robot : un codeur compte les tours d'une pièce qui tourne
+- HUM-3618 Un lien vers une broche qui n’existe pas : manque dans les branchements
+- HUM-3619 Un lien vers une broche du mauvais mode : demande une broche en
+- HUM-3620 Un capteur et un nœud en désaccord sur un sujet : » y reçoit des
+- HUM-3621 Un monde sans sol : n'a pas de sol : ses robots tomberaient sans fin
+- HUM-3622 Un fichier de monde sans monde : ne décrit aucun monde : il lui faut un bloc
+- HUM-3623 Un monde introuvable dans son fichier : ne décrit pas le monde
+- HUM-3624 Un robot posé mais décrit nulle part : qui n'est décrit ni dans le fichier du monde ni dans les programmes lancés
+- HUM-3625 Un robot à broches loin de son micrologiciel : décrivez-le dans le fichier de son micrologiciel
+- HUM-3626 Deux programmes en désaccord sur un sujet : ne s'accordent pas sur
+- HUM-3627 Un modèle 3d introuvable : est introuvable à côté du monde ou des programmes
+- HUM-3628 Un robot décrit dans deux programmes : est déjà décrit dans
+- HUM-3629 Un moteur ou un codeur sur une articulation inconnue d’un robot importé : qui n'est ni une articulation ni une pièce articulée de
+- HUM-3630 Un capteur sur une pièce inconnue d’un robot importé : qui n'est pas une pièce de
+- HUM-3631 Un contact sur une pièce importée sans boîte : un contact se pose sur la face d'une boîte
+- HUM-3632 Un fichier importé introuvable : ou il sort de son dossier, ou il dépasse 16 Mo
+- HUM-3633 Un fichier importé avec DOCTYPE ou ENTITY : les déclarations DOCTYPE et ENTITY sont refusées
+- HUM-3634 Un modèle importé hors du dossier, ou d’un format inconnu : doit être un chemin relatif, dans le dossier du fichier
+- HUM-3635 Un lien importé qui bouge sans masse : n'a pas de masse (<inertial>
 - HUM-3200 Un agent en haut du fichier sans IA : un agent écrit en haut du fichier tourne sur l’appareil
 - HUM-3201 Un agent de l’appareil avec une IA qui n’est pas sur l’appareil : qui n’est pas déclarée sur l’appareil
 - HUM-3202 Un agent de l’appareil avec un modèle ONNX : un modèle ONNX ne sait pas rendre une décision guidée

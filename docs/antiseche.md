@@ -1910,6 +1910,41 @@ superviser base_mobile :
         arreter les moteurs
 ```
 
+### Décrire le robot pour le simulateur | Describe the robot for the simulator
+```humalis complet
+robot "base" :
+    chassis : boite de 30 par 14 par 8 centimetres, 2 kilogrammes
+    roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, 8, -2 centimetres
+    moteur gauche : fait tourner roue gauche, 0,3 newtons metres au plus, commande par moteur_gauche et sens_gauche
+    codeur gauche : sur roue gauche, 20 fentes par tour, vers codeur_gauche
+    laser : sur le chassis a 0, 0, 6 centimetres, 360 rayons, de 0,1 a 8 metres, publie sur "/scan"
+    contact : a l'avant du chassis, vers pare_chocs
+```
+
+### Un monde simulé | A simulated world
+```humalis complet
+monde "salle" :
+    sol de 8 par 6 metres avec frottement 0,9
+    cube "mur" a 0, -0,4, 0,25 de 0,1 par 2,4 par 0,5 metres
+    cube "caisse" a 2, -2, 0,1 de 0,2 par 0,2 par 0,2 metres avec couleur rouge et masse 0,5
+    robot "base" a -2,5, 0, 0 metres regardant vers 1, 0, 0
+```
+
+### Lancer les programmes dans le monde | Run the programs in the world
+```terminal
+humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --voir
+humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --pendant 40 secondes --vitesse max
+```
+
+### Vérifier en simulation | Check in simulation
+```humalis complet
+test "la base évite le mur" dans le monde "salle" avec base_mobile et cerveau :
+    simuler pendant 10 secondes
+    verifier qu'aucun contact n'a eu lieu entre "base" et "mur"
+    verifier que la position de "base" en x est inferieure a 2,8 metres
+    verifier que l'etat de base_mobile est egal a "normal"
+```
+
 ## Les commandes | Commands | commandes
 
 ### Installer et créer un projet | Install and create a project

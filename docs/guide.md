@@ -10097,6 +10097,103 @@ odométrie, pare-chocs, batterie) et le cerveau (Raspberry Pi : il lit le laser 
 décision du cerveau tient dans deux fonctions aux unités écrites, `avancer` et `tourner` : un modèle pourra un
 jour y prendre la place des règles, sans rien changer au nœud ni à la supervision.
 
+### Le robot dans un monde simulé
+
+Avant de construire le robot, on l'essaie dans un monde physique : ses moteurs poussent de vraies roues, ses codeurs
+comptent des tours de roue, son laser voit les murs, il tombe s'il roule hors du sol. Le simulateur est
+[MuJoCo](https://github.com/google-deepmind/mujoco) (licence Apache 2) : `humalis lancer` le télécharge une fois depuis
+sa publication officielle, vérifie son empreinte SHA-256 et le garde dans le cache de Humalis ; le compilateur, lui,
+n'en dépend pas. Le programme ne change pas : seul le lancement change.
+
+Le robot se décrit à côté de son micrologiciel, une ligne par pièce, par moteur, par codeur et par capteur. Les
+unités sont exigées et chaque pièce dit sa masse ; la première pièce est le corps du robot, qui regarde vers +x (sa
+gauche est +y) :
+
+```humalis
+robot "base" :
+    chassis : boite de 30 par 14 par 8 centimetres, 2 kilogrammes
+    roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, 8, -2 centimetres
+    roue droite : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, -8, -2 centimetres
+    roulette : sphere de 1 centimetre de rayon, 10 grammes, a 12, 0, -4,5 centimetres
+    moteur gauche : fait tourner roue gauche, 0,3 newtons metres au plus, commande par moteur_gauche et sens_gauche
+    moteur droit : fait tourner roue droite, 0,3 newtons metres au plus, commande par moteur_droit et sens_droit
+    codeur gauche : sur roue gauche, 20 fentes par tour, vers codeur_gauche
+    codeur droit : sur roue droite, 20 fentes par tour, vers codeur_droit
+    laser : sur le chassis a 0, 0, 6 centimetres, 360 rayons, de 0,1 a 8 metres, publie sur "/scan"
+    contact : a l'avant du chassis, vers pare_chocs
+```
+
+- **Les pièces** : `boite de … par … par …`, `cylindre de … de rayon et … de large`, `sphere de … de rayon`, ou
+  `modele "roue.obj"` (OBJ ou STL), puis la masse (`2 kilogrammes`, `60 grammes`) et la place par rapport au centre
+  du corps (`a 0, 8, -2 centimetres`). Une pièce tournée par un moteur ou comptée par un codeur est une roue (elle
+  tourne autour de l'axe gauche-droite) ; une sphère libre est une roulette ; les autres pièces sont fixées au corps.
+- **Les liens vers le programme** : `commande par moteur_gauche et sens_gauche` nomme une broche en modulation (la
+  modulation devient un couple, jusqu'au couple écrit) et la sortie du sens (haut : marche arrière) ;
+  `vers codeur_gauche` envoie une impulsion par fente sur l'entrée ; `vers pare_chocs` met l'entrée à bas au
+  contact. Le compilateur vérifie le nom et le mode de chaque broche.
+- **Les capteurs** : `laser` (`LaserScan`, dix balayages par seconde ; un rayon sans écho vaut 0), `centrale
+  inertielle` (`Imu`), `distance` (`Range`), `articulations` (`JointState`), `contact`, et `camera` (`Image` ; son
+  image simulée arrive avec la vision). Le type de message est vérifié contre le nœud qui reçoit le sujet.
+- **Le moteur** est un moteur à courant continu : le couple écrit est celui de l'arrêt ; il baisse avec la vitesse
+  et s'annule à la vitesse à vide (300 tours par minute).
+- **Porte de sortie** : `robot "bras" depuis "bras.urdf"` (ou `.xml` en MJCF) charge un robot décrit ailleurs ; en
+  dessous, les lignes `moteur`, `codeur` et les capteurs nomment ses articulations et ses liens.
+
+Le monde reprend les formes des scènes 3d : un sol, des cubes et des sphères, fixes, ou libres quand ils ont une
+masse ; une forme nommée sert aux essais et au journal des contacts :
+
+```humalis
+monde "salle" :
+    sol de 8 par 6 metres avec frottement 0,9
+    cube "mur" a 0, -0,4, 0,25 de 0,1 par 2,4 par 0,5 metres avec couleur gris
+    cube "caisse" a 2, -2, 0,1 de 0,2 par 0,2 par 0,2 metres avec couleur rouge et masse 0,5
+    lumiere du soleil venant de 1, -2, -1
+    robot "base" a -2,5, 0, 0 metres regardant vers 1, 0, 0
+```
+
+Le sol est une dalle de la taille écrite (au-delà, le robot tombe). L'unité écrite à la fin d'une ligne vaut pour sa
+place et sa taille ; un robot est posé par son point le plus bas. `monde "entrepot" depuis "entrepot.sdf"` (ou `.xml`
+en MJCF) charge un monde décrit ailleurs. Les fichiers importés sont lus sans DOCTYPE ni entité, par des chemins
+relatifs, à côté du programme.
+
+```sh
+humalis lancer base-mobile.humalis --monde salle.humalis
+humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --voir
+humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --pendant 40 secondes --vitesse max
+```
+
+Chaque programme tourne avec son vrai C, sur sa carte simulée, pas à pas avec le monde (1 ms) : les modulations
+passent aux moteurs, les codeurs, les contacts et les capteurs reviennent sur les entrées et sur les sujets. Les
+sujets des programmes sont reliés entre eux, sans installer ROS. `--pendant` dit la durée simulée (10 secondes par
+défaut) ; `--vitesse 4` va quatre fois plus vite que le temps réel, `--vitesse max` aussi vite que possible ;
+`--voir` ouvre la fenêtre du monde sur le Mac (la caméra suit le robot ; fermer la fenêtre arrête la simulation) ;
+un `--scenario` ajoute des événements (une tension, un appui). Le journal garde le format de la carte simulée :
+
+```
+[0 ms] monde : base : x -2,5 m, y 0 m, cap 0°
+[100 ms] monde : /scan : distance devant 2,44 m
+[100 ms] cerveau : /cmd_vel : lineaire.x 0,4
+[110 ms] base-mobile : moteur_gauche : 5 %
+[2350 ms] cerveau : état : arrivee
+```
+
+**Vérifier en essai.** Un essai dans un fichier `*.test.humalis` lance une simulation sans fenêtre, en temps
+virtuel, puis lit la pose d'un robot ou d'une forme qui bouge, sa vitesse, son cap, l'état d'un nœud et les
+contacts :
+
+```humalis
+test "la base contourne le mur et atteint la cible" dans le monde "salle" avec base_mobile et cerveau :
+    simuler pendant 40 secondes
+    verifier qu'aucun contact n'a eu lieu entre "base" et "mur"
+    verifier que la position de "base" en x est superieure a 2,2 metres
+    verifier que la vitesse de "base" est inferieure a 0,05 metres par seconde
+    verifier que le cap de "base" est inferieur a 45 degres
+    verifier que l'etat de cerveau est egal a "arrivee"
+```
+
+`humalis tester` cherche le monde et les fichiers des nœuds nommés dans le projet. Une même simulation donne le même
+journal à chaque fois : un essai qui passe passe toujours.
+
 ---
 
 ## 42. Les jeux dans Godot
