@@ -390,6 +390,9 @@ export class ExpressionsCs {
         const args = [chaineCs(l.genre), ...('colonne' in l ? [chaineCs(l.colonne)] : []), ...(l.genre === 'agregat' ? [chaineCs(l.operation)] : [])];
         return `TableauxPage.Lecture(() => (${this.tableauCs(v.tableau)}).Lu(${args.join(', ')}))`;
       }
+      case 'optimiser':
+      case 'fichierModele':
+        return 'null';
       case 'themeSombre':
         return 'Apparence.Sombre';
       case 'themeAutomatique':

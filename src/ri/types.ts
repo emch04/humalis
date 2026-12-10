@@ -1550,7 +1550,9 @@ export type Valeur =
   /** Un tableau de données : son plan (src/ri/tableaux.ts). */
   | { type: 'tableau'; noeud: import('./tableaux.js').NoeudTableau }
   /** Une lecture d'un tableau qui rend autre chose qu'un tableau : « nombre de t », « t.prix », « somme de t.prix »… */
-  | { type: 'lectureTableau'; lecture: import('./tableaux.js').LectureTableauRI; tableau: import('./tableaux.js').NoeudTableau };
+  | { type: 'lectureTableau'; lecture: import('./tableaux.js').LectureTableauRI; tableau: import('./tableaux.js').NoeudTableau }
+  | import('./optim.js').ValeurOptimRI
+  | import('./optim.js').ValeurFichierModeleRI;
 
 /** Une condition : une comparaison, ou deux conditions reliées par « et » ou « ou ». */
 export type Test = TestSimple | TestCombine;

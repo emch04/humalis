@@ -1,4 +1,5 @@
 import { ConstructeurTableaux } from './tableaux.js';
+import { traduireOperationOptim } from './optim.js';
 import { SIGNATURES_XML_ARCHIVES } from '../analyse/xml-archives.js';
 import { actionsPersistanceVue, localesChargeesDansVue } from './persistance.js';
 import { DESTINATIONS_PARTIES } from '../analyse/persistance.js';
@@ -1763,6 +1764,11 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
   switch (expression.type) {
     case 'OperationTableau':
       // Une phrase de tableau refusée par l'analyse : elle n'arrive pas jusqu'ici.
+      return { type: 'rien' };
+    case 'OperationOptim':
+      return traduireOperationOptim(expression, analyse, valeur);
+    case 'SommeOptim':
+    case 'AccesDecisionOptim':
       return { type: 'rien' };
     case 'Chaine': {
       const parties = (liste: PartieChaine[]): PartiesTexte =>

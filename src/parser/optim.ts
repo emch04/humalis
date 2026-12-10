@@ -1,0 +1,553 @@
+/**
+ * Optimisation mathématique (Zone 6, étape O1) : le bloc « optimiser : » et « resoudre fichier modele "…" ».
+ *
+ * Phrases du plan validé (§ 5.1 et § 5.6) :
+ * - « optimiser : » avec :
+ *   - « choisir x (nombre [entier] [entre a et b | au moins a | au plus b]) » / « choisir b (booleen) »
+ *   - « choisir q pour chaque p dans liste (…) » (1D, lu « q de p », rendu en liste)
+ *   - « choisir flux pour chaque e dans origines et chaque m dans destinations (…) » (2D, lu « flux de e, m », rendu en matrice)
+ *   - « maximiser <expr> » / « minimiser <expr> » (facultatif)
+ *   - « contrainte <expr> est inferieur ou egal a <expr> » (ou « est superieur ou egal a », « est egal a »)
+ *   - « pour chaque p dans liste : » / « pour chaque i de a a b : » contenant des contraintes
+ *   - « somme pour chaque p dans liste de <expr> » (ou « somme pour chaque i de a a b de <expr> »)
+ *   - « en au plus <duree> secondes » (facultatif, défaut 30 s)
+ * - « resoudre fichier modele "modeles/production.mps" [en au plus 30 secondes] »
+ */
+import type { Expression } from './ast.js';
+import { ErreurSyntaxique } from './erreurs.js';
+import type { FluxTokens } from './fluxTokens.js';
+import type { Token } from '../lexer/types.js';
+import { analyserExpression, chaqueLigne, commenceUneValeur, estLeMot } from './parser.js';
+
+export interface DecisionOptim {
+  nom: string;
+  index1?: { variable: string; liste: Expression };
+  index2?: { variable: string; liste: Expression };
+  sorte: 'nombre' | 'entier' | 'booleen';
+  min?: Expression;
+  max?: Expression;
+  ligne: number;
+}
+
+export interface SommeOptim {
+  type: 'SommeOptim';
+  variable: string;
+  liste?: Expression;
+  debut?: Expression;
+  fin?: Expression;
+  corps: Expression;
+  ligne: number;
+}
+
+export interface AccesDecisionOptim {
+  type: 'AccesDecisionOptim';
+  nom: string;
+  index1: Expression;
+  index2?: Expression;
+  ligne: number;
+}
+
+export type OperateurContrainteOptim = '<=' | '>=' | '=' | '<' | '>';
+
+export type ContrainteOptim =
+  | {
+      genre: 'lineaire';
+      gauche: Expression;
+      operateur: OperateurContrainteOptim;
+      droite: Expression;
+      ligne: number;
+    }
+  | {
+      genre: 'boucle';
+      variable: string;
+      liste?: Expression;
+      debut?: Expression;
+      fin?: Expression;
+      corps: ContrainteOptim[];
+      ligne: number;
+    };
+
+export interface BlocOptimiser {
+  type: 'OperationOptim';
+  operation: 'optimiser';
+  decisions: DecisionOptim[];
+  objectif?: { sens: 'maximiser' | 'minimiser'; expression: Expression; ligne: number };
+  /** Présence d'un second objectif (signalé par l'analyse). */
+  objectifEnDouble?: number;
+  contraintes: ContrainteOptim[];
+  delai?: Expression;
+  /** Présence d'un second « en au plus … secondes » (signalé par l'analyse). */
+  delaiEnDouble?: number;
+  ligne: number;
+}
+
+export interface ResoudreFichierModele {
+  type: 'OperationOptim';
+  operation: 'fichierModele';
+  chemin: Expression;
+  delai?: Expression;
+  ligne: number;
+}
+
+export type OperationOptim = BlocOptimiser | ResoudreFichierModele;
+
+export interface OutilsOptim {
+  facteur: (flux: FluxTokens) => Expression;
+  facteurSeul: (flux: FluxTokens) => Expression;
+}
+
+/** Pile des décisions indexées (nom -> arité 1 ou 2) des blocs « optimiser : » en cours d'analyse. */
+const pileDecisionsIndexees: Map<string, 1 | 2>[] = [];
+
+const mot = (flux: FluxTokens, valeur: string, decalage = 0) => estLeMot(flux.regarder(decalage), valeur);
+const de = (flux: FluxTokens, decalage: number) => flux.liaisonA(decalage)?.valeur === 'de';
+const commenceValeurOuParenthese = (t: Token) => commenceUneValeur(t) || (t.type === 'PONCTUATION' && t.valeur === '(');
+
+function finDeLigneApres(flux: FluxTokens, decalage: number): boolean {
+  const t = flux.regarder(decalage);
+  return t.type === 'FIN_LIGNE' || t.type === 'INDENT' || t.type === 'DEDENT' || t.type === 'FIN_FICHIER';
+}
+
+function ariteDecisionCourante(nom: string): 1 | 2 | undefined {
+  for (let i = pileDecisionsIndexees.length - 1; i >= 0; i--) {
+    const a = pileDecisionsIndexees[i]!.get(nom);
+    if (a !== undefined) return a;
+  }
+  return undefined;
+}
+
+/**
+ * Une phrase d'optimisation qui commence ici, ou undefined si rien n'est lu.
+ * Appelé dans `analyserFacteurSeul` de `src/parser/parser.ts`.
+ */
+export function analyserValeurOptim(flux: FluxTokens, outils: OutilsOptim): Expression | undefined {
+  const token = flux.actuel();
+  const ligne = token.ligne;
+
+  // « optimiser : » puis un bloc indenté.
+  if (estLeMot(token, 'optimiser') && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === ':' && finDeLigneApres(flux, 2)) {
+    flux.avancer();
+    flux.avancer();
+    return lireBlocOptimiser(flux, ligne, outils);
+  }
+
+  // « resoudre fichier modele "modeles/production.mps" [en au plus 30 secondes] ».
+  if (estLeMot(token, 'resoudre') && mot(flux, 'fichier', 1) && mot(flux, 'modele', 2)) {
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique('« resoudre fichier modele » attend le chemin du fichier .lp ou .mps entre guillemets : resoudre fichier modele "modeles/production.mps"', ligne);
+    }
+    const chemin = outils.facteurSeul(flux);
+    let delai: Expression | undefined;
+    if (estLeMot(flux.actuel(), 'en') && mot(flux, 'plus', 1)) {
+      delai = lireDelai(flux);
+    }
+    return { type: 'OperationOptim', operation: 'fichierModele', chemin, ...(delai ? { delai } : {}), ligne };
+  }
+
+  // Dans un bloc « optimiser : » : « somme pour chaque p dans liste de <expr> » (ou « de 1 a n de <expr> »).
+  if (pileDecisionsIndexees.length > 0 && estLeMot(token, 'somme') && mot(flux, 'pour', 1) && mot(flux, 'chaque', 2)) {
+    return lireSommeOptim(flux, ligne, outils);
+  }
+
+  // Dans un bloc « optimiser : » : accès à une décision indexée « quantite de p » ou « flux de e, m ».
+  if (pileDecisionsIndexees.length > 0 && (token.type === 'IDENTIFIANT' || (token.type === 'MOT_CLE' && !token.reserve))) {
+    const nom = token.original ?? token.valeur;
+    const arite = ariteDecisionCourante(nom);
+    if (arite !== undefined && de(flux, 1) && commenceValeurOuParenthese(flux.regarder(1))) {
+      flux.avancer();
+      const index1 = outils.facteurSeul(flux);
+      if (arite === 2) {
+        if (flux.accepter('PONCTUATION', ',')) {
+          const index2 = outils.facteurSeul(flux);
+          return { type: 'AccesDecisionOptim', nom, index1, index2, ligne };
+        }
+        return { type: 'AccesDecisionOptim', nom, index1, ligne };
+      }
+      if (flux.accepter('PONCTUATION', ',')) {
+        const index2 = outils.facteurSeul(flux);
+        return { type: 'AccesDecisionOptim', nom, index1, index2, ligne };
+      }
+      return { type: 'AccesDecisionOptim', nom, index1, ligne };
+    }
+  }
+
+  return undefined;
+}
+
+/** Pré-scan sans avancer le flux pour connaître les décisions 1D/2D du bloc « optimiser : » avant de lire son corps. */
+function recenserDecisionsIndexees(flux: FluxTokens): Map<string, 1 | 2> {
+  const carte = new Map<string, 1 | 2>();
+  let profondeur = 0;
+  let debut = 0;
+  while (flux.regarder(debut).type === 'FIN_LIGNE') debut++;
+  if (flux.regarder(debut).type !== 'INDENT') return carte;
+  profondeur = 1;
+  for (let i = debut + 1; ; i++) {
+    const t = flux.regarder(i);
+    if (t.type === 'FIN_FICHIER') break;
+    if (t.type === 'INDENT') {
+      profondeur++;
+      continue;
+    }
+    if (t.type === 'DEDENT') {
+      profondeur--;
+      if (profondeur <= 0) break;
+      continue;
+    }
+    if (profondeur === 1 && estLeMot(t, 'choisir')) {
+      const nomToken = flux.regarder(i + 1);
+      if (nomToken.type === 'IDENTIFIANT' || (nomToken.type === 'MOT_CLE' && !nomToken.reserve)) {
+        const nom = nomToken.original ?? nomToken.valeur;
+        if (estLeMot(flux.regarder(i + 2), 'pour') && estLeMot(flux.regarder(i + 3), 'chaque')) {
+          // Cherche « et chaque » ou « et pour chaque » avant « ( » sur la même ligne.
+          let est2D = false;
+          for (let j = i + 4; ; j++) {
+            const u = flux.regarder(j);
+            if (u.type === 'FIN_LIGNE' || u.type === 'FIN_FICHIER' || (u.type === 'PONCTUATION' && u.valeur === '(')) break;
+            if (estLeMot(u, 'et') && (estLeMot(flux.regarder(j + 1), 'chaque') || (estLeMot(flux.regarder(j + 1), 'pour') && estLeMot(flux.regarder(j + 2), 'chaque')))) {
+              est2D = true;
+              break;
+            }
+          }
+          carte.set(nom, est2D ? 2 : 1);
+        }
+      }
+    }
+  }
+  return carte;
+}
+
+function lireBlocOptimiser(flux: FluxTokens, ligne: number, outils: OutilsOptim): BlocOptimiser {
+  const decisions: DecisionOptim[] = [];
+  let objectif: BlocOptimiser['objectif'];
+  let objectifEnDouble: number | undefined;
+  const contraintes: ContrainteOptim[] = [];
+  let delai: Expression | undefined;
+  let delaiEnDouble: number | undefined;
+
+  const indexees = recenserDecisionsIndexees(flux);
+  pileDecisionsIndexees.push(indexees);
+  try {
+    chaqueLigne(flux, () => {
+      const t = flux.actuel();
+      if (estLeMot(t, 'choisir')) {
+        decisions.push(lireChoisir(flux, outils));
+        return;
+      }
+      if (estLeMot(t, 'maximiser') || estLeMot(t, 'minimiser')) {
+        const sens = estLeMot(t, 'maximiser') ? 'maximiser' : 'minimiser';
+        flux.avancer();
+        const expression = analyserExpression(flux);
+        if (objectif) {
+          objectifEnDouble = t.ligne;
+        } else {
+          objectif = { sens, expression, ligne: t.ligne };
+        }
+        return;
+      }
+      if (estLeMot(t, 'contrainte')) {
+        contraintes.push(lireContrainte(flux));
+        return;
+      }
+      if (estLeMot(t, 'pour') && mot(flux, 'chaque', 1)) {
+        contraintes.push(lireBoucleContraintes(flux));
+        return;
+      }
+      if (estLeMot(t, 'en') && mot(flux, 'plus', 1)) {
+        const lu = lireDelai(flux);
+        if (delai) {
+          delaiEnDouble = t.ligne;
+        } else {
+          delai = lu;
+        }
+        return;
+      }
+      throw new ErreurSyntaxique(
+        'dans « optimiser : », on écrit « choisir … », « maximiser … » ou « minimiser … », « contrainte … », « pour chaque … : » ou « en au plus … secondes ».',
+        t.ligne,
+      );
+    });
+  } finally {
+    pileDecisionsIndexees.pop();
+  }
+
+  return {
+    type: 'OperationOptim',
+    operation: 'optimiser',
+    decisions,
+    ...(objectif ? { objectif } : {}),
+    ...(objectifEnDouble !== undefined ? { objectifEnDouble } : {}),
+    contraintes,
+    ...(delai ? { delai } : {}),
+    ...(delaiEnDouble !== undefined ? { delaiEnDouble } : {}),
+    ligne,
+  };
+}
+
+/** Lit le nom d'une liste/tableau dans « pour chaque p dans <liste> (domaine) » sans avaler « (domaine) » comme appel. */
+function lireListeChoisir(flux: FluxTokens, outils: OutilsOptim): Expression {
+  const t = flux.actuel();
+  if (t.type === 'IDENTIFIANT' || (t.type === 'MOT_CLE' && !t.reserve)) {
+    const suivant = flux.regarder(1);
+    if (suivant.type === 'PONCTUATION' && suivant.valeur === '(') {
+      flux.avancer();
+      return { type: 'Reference', nom: t.original ?? t.valeur, ligne: t.ligne };
+    }
+    if (suivant.type === 'PONCTUATION' && suivant.valeur === '.') {
+      flux.avancer();
+      let expr: Expression = { type: 'Reference', nom: t.original ?? t.valeur, ligne: t.ligne };
+      while (flux.verifier('PONCTUATION', '.')) {
+        flux.avancer();
+        const champ = flux.attendreNom('le nom du champ');
+        expr = { type: 'AccesChamp', objet: expr, champ: champ.nom, ligne: champ.ligne };
+      }
+      return expr;
+    }
+  }
+  return outils.facteur(flux);
+}
+
+function lireChoisir(flux: FluxTokens, outils: OutilsOptim): DecisionOptim {
+  const debut = flux.avancer(); // « choisir »
+  const nom = flux.attendreNom('le nom de la décision (choisir chaises (nombre entier entre 0 et 100))').nom;
+
+  let index1: DecisionOptim['index1'];
+  let index2: DecisionOptim['index2'];
+
+  if (estLeMot(flux.actuel(), 'pour')) {
+    flux.avancer();
+    if (!estLeMot(flux.actuel(), 'chaque')) {
+      throw new ErreurSyntaxique('après « pour », on écrit « chaque » : choisir quantite pour chaque p dans catalogue (…)', flux.actuel().ligne);
+    }
+    flux.avancer();
+    const var1 = flux.attendreNom('le nom de l’élément parcouru (choisir quantite pour chaque p dans catalogue (…))').nom;
+    flux.attendre('MOT_CLE', 'dans', '« dans » suivi de la liste ou du tableau (choisir quantite pour chaque p dans catalogue (…))');
+    const liste1 = lireListeChoisir(flux, outils);
+    index1 = { variable: var1, liste: liste1 };
+
+    if (estLeMot(flux.actuel(), 'et')) {
+      flux.avancer();
+      if (estLeMot(flux.actuel(), 'pour')) flux.avancer();
+      if (!estLeMot(flux.actuel(), 'chaque')) {
+        throw new ErreurSyntaxique('pour une décision à deux entrées, on écrit : choisir flux pour chaque e dans origines et chaque m dans destinations (…)', flux.actuel().ligne);
+      }
+      flux.avancer();
+      const var2 = flux.attendreNom('le nom du second élément parcouru (et chaque m dans destinations)').nom;
+      flux.attendre('MOT_CLE', 'dans', '« dans » suivi de la seconde liste (et chaque m dans destinations)');
+      const liste2 = lireListeChoisir(flux, outils);
+      index2 = { variable: var2, liste: liste2 };
+    }
+  }
+
+  flux.attendre('PONCTUATION', '(', `le domaine de « ${nom} » entre parenthèses, par exemple : (nombre entier entre 0 et 100) ou (booleen)`);
+  let sorte: DecisionOptim['sorte'];
+  let min: Expression | undefined;
+  let max: Expression | undefined;
+
+  if (estLeMot(flux.actuel(), 'booleen')) {
+    flux.avancer();
+    sorte = 'booleen';
+  } else if (estLeMot(flux.actuel(), 'nombre')) {
+    flux.avancer();
+    if (estLeMot(flux.actuel(), 'entier')) {
+      flux.avancer();
+      sorte = 'entier';
+    } else {
+      sorte = 'nombre';
+    }
+    // Bornes facultatives : « entre a et b », « au moins a », « au plus b » (et « au moins a et au plus b »).
+    if (estLeMot(flux.actuel(), 'entre')) {
+      flux.avancer();
+      min = analyserExpression(flux);
+      flux.attendre('MOT_CLE', 'et', `« et » entre les deux bornes de « ${nom} » : (nombre entre 0 et 100)`);
+      max = analyserExpression(flux);
+    } else {
+      for (let i = 0; i < 2; i++) {
+        if (estLeMot(flux.actuel(), 'moins') && min === undefined) {
+          flux.avancer();
+          min = analyserExpression(flux);
+        } else if (estLeMot(flux.actuel(), 'plus') && max === undefined) {
+          flux.avancer();
+          max = analyserExpression(flux);
+        } else {
+          break;
+        }
+        if (estLeMot(flux.actuel(), 'et') && (mot(flux, 'moins', 1) || mot(flux, 'plus', 1))) {
+          flux.avancer();
+        } else {
+          break;
+        }
+      }
+    }
+  } else {
+    throw new ErreurSyntaxique(
+      `le domaine d’une décision commence par « nombre », « nombre entier » ou « booleen » (par exemple : choisir ${nom} (nombre entier entre 0 et 100)).`,
+      flux.actuel().ligne,
+    );
+  }
+
+  flux.attendre('PONCTUATION', ')', `la parenthèse fermante « ) » après le domaine de « ${nom} »`);
+  return {
+    nom,
+    ...(index1 ? { index1 } : {}),
+    ...(index2 ? { index2 } : {}),
+    sorte,
+    ...(min ? { min } : {}),
+    ...(max ? { max } : {}),
+    ligne: debut.ligne,
+  };
+}
+
+function lireContrainte(flux: FluxTokens): Extract<ContrainteOptim, { genre: 'lineaire' }> {
+  const debut = flux.avancer(); // « contrainte »
+  const gauche = analyserExpression(flux);
+  const operateur = lireComparateurContrainte(flux, debut.ligne);
+  const droite = analyserExpression(flux);
+  return { genre: 'lineaire', gauche, operateur, droite, ligne: debut.ligne };
+}
+
+function lireComparateurContrainte(flux: FluxTokens, ligne: number): OperateurContrainteOptim {
+  if (!flux.accepter('MOT_CLE', 'est')) {
+    throw new ErreurSyntaxique(
+      'une contrainte compare deux expressions avec « est inferieur ou egal a », « est superieur ou egal a » ou « est egal a ».',
+      ligne,
+    );
+  }
+  const t = flux.actuel();
+  if (estLeMot(t, 'egal')) {
+    flux.avancer();
+    return '=';
+  }
+  if (estLeMot(t, 'inferieur')) {
+    flux.avancer();
+    if (estLeMot(flux.actuel(), 'ou') && mot(flux, 'egal', 1)) {
+      flux.avancer();
+      flux.avancer();
+      return '<=';
+    }
+    return '<';
+  }
+  if (estLeMot(t, 'superieur')) {
+    flux.avancer();
+    if (estLeMot(flux.actuel(), 'ou') && mot(flux, 'egal', 1)) {
+      flux.avancer();
+      flux.avancer();
+      return '>=';
+    }
+    return '>';
+  }
+  if (estLeMot(t, 'plus') && (mot(flux, 'petit', 1) || mot(flux, 'grand', 1))) {
+    const petit = mot(flux, 'petit', 1);
+    flux.avancer();
+    flux.avancer();
+    if (estLeMot(flux.actuel(), 'ou') && mot(flux, 'egal', 1)) {
+      flux.avancer();
+      flux.avancer();
+      return petit ? '<=' : '>=';
+    }
+    if (estLeMot(flux.actuel(), 'que')) flux.avancer();
+    return petit ? '<' : '>';
+  }
+  throw new ErreurSyntaxique(
+    'une contrainte compare deux expressions avec « est inferieur ou egal a », « est superieur ou egal a » ou « est egal a ».',
+    t.ligne,
+  );
+}
+
+function lireBoucleContraintes(flux: FluxTokens): Extract<ContrainteOptim, { genre: 'boucle' }> {
+  const debut = flux.avancer(); // « pour »
+  flux.avancer(); // « chaque »
+  const variable = flux.attendreNom('le nom de l’élément parcouru dans « pour chaque … »').nom;
+  let liste: Expression | undefined;
+  let borneDebut: Expression | undefined;
+  let borneFin: Expression | undefined;
+
+  if (flux.liaisonA(0)?.valeur === 'de' && !flux.verifier('MOT_CLE', 'dans')) {
+    borneDebut = analyserExpression(flux);
+    if (flux.liaisonA(0)?.valeur !== 'a' && !estLeMot(flux.actuel(), 'a')) {
+      throw new ErreurSyntaxique('on écrit : pour chaque i de 1 a n : (le début, « a », puis la fin)', debut.ligne);
+    }
+    if (estLeMot(flux.actuel(), 'a')) flux.avancer();
+    borneFin = analyserExpression(flux);
+  } else {
+    flux.attendre('MOT_CLE', 'dans', '« dans » suivi de la liste à parcourir, ou « de 1 a n »');
+    liste = analyserExpression(flux);
+  }
+  flux.attendre('PONCTUATION', ':', '« : » pour ouvrir le bloc de contraintes de « pour chaque »');
+
+  const corps: ContrainteOptim[] = [];
+  chaqueLigne(flux, () => {
+    const t = flux.actuel();
+    if (estLeMot(t, 'contrainte')) {
+      corps.push(lireContrainte(flux));
+      return;
+    }
+    if (estLeMot(t, 'pour') && mot(flux, 'chaque', 1)) {
+      corps.push(lireBoucleContraintes(flux));
+      return;
+    }
+    throw new ErreurSyntaxique('dans une boucle de « optimiser : », on écrit des lignes « contrainte … » ou un autre « pour chaque … : ».', t.ligne);
+  });
+
+  return {
+    genre: 'boucle',
+    variable,
+    ...(liste ? { liste } : { debut: borneDebut, fin: borneFin }),
+    corps,
+    ligne: debut.ligne,
+  };
+}
+
+function lireSommeOptim(flux: FluxTokens, ligne: number, outils: OutilsOptim): SommeOptim {
+  flux.avancer(); // « somme »
+  flux.avancer(); // « pour »
+  flux.avancer(); // « chaque »
+  const variable = flux.attendreNom('le nom de l’élément dans « somme pour chaque p dans liste de … »').nom;
+  let liste: Expression | undefined;
+  let debut: Expression | undefined;
+  let fin: Expression | undefined;
+
+  if (flux.liaisonA(0)?.valeur === 'de' && !flux.verifier('MOT_CLE', 'dans')) {
+    debut = outils.facteurSeul(flux);
+    if (flux.liaisonA(0)?.valeur !== 'a' && !estLeMot(flux.actuel(), 'a')) {
+      throw new ErreurSyntaxique('on écrit : somme pour chaque i de 1 a n de …', ligne);
+    }
+    if (estLeMot(flux.actuel(), 'a')) flux.avancer();
+    fin = outils.facteurSeul(flux);
+  } else {
+    flux.attendre('MOT_CLE', 'dans', '« dans » suivi de la liste (somme pour chaque p dans catalogue de …)');
+    liste = lireListeChoisir(flux, outils);
+  }
+
+  if (!de(flux, 0)) {
+    throw new ErreurSyntaxique('« de » suivi du terme à additionner : somme pour chaque p dans catalogue de p.marge * (quantite de p)', flux.actuel().ligne);
+  }
+  const corps = analyserExpression(flux);
+  return {
+    type: 'SommeOptim',
+    variable,
+    ...(liste ? { liste } : { debut, fin }),
+    corps,
+    ligne,
+  };
+}
+
+function lireDelai(flux: FluxTokens): Expression {
+  const debut = flux.avancer(); // « en »
+  flux.avancer(); // « plus » (après la liaison « au »)
+  const expr = analyserExpression(flux);
+  // « en au plus 5 secondes » : analyserExpression lit déjà « 5 secondes » comme une Mesure ;
+  // « en au plus delai secondes » : on consomme le mot « secondes » qui suit la variable.
+  if (expr.type !== 'Mesure') {
+    const t = flux.actuel();
+    if (estLeMot(t, 'seconde') || estLeMot(t, 'secondes')) {
+      flux.avancer();
+    } else {
+      throw new ErreurSyntaxique('le délai s’écrit en secondes : en au plus 5 secondes', debut.ligne);
+    }
+  }
+  return expr;
+}

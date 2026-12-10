@@ -10,6 +10,7 @@
  * pour que le HTML de départ et le premier dessin soient identiques.
  */
 import { lectureTableauJs, tableauJs } from '../commun/tableaux-js.js';
+import { fichierModeleJs, optimiserJs } from '../commun/optim-js.js';
 import { estCombine, type Valeur, type Test, type TypeValeur, type Action, type FonctionRI, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
 import { valeurJeuJs, valeurJeuInitiale } from '../commun/jeux-web.js';
@@ -319,6 +320,10 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
       return tableauJs(valeur.noeud, (v) => expressionJs(v, contexte));
     case 'lectureTableau':
       return lectureTableauJs(valeur.lecture, valeur.tableau, (v) => expressionJs(v, contexte));
+    case 'optimiser':
+      return optimiserJs(valeur, (v) => expressionJs(v, contexte));
+    case 'fichierModele':
+      return fichierModeleJs(valeur, (v) => expressionJs(v, contexte));
     case 'themeSombre':
       // Le thème affiché (humalis.js), relu à chaque dessin.
       return 'themeSombre()';
@@ -703,6 +708,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     // Un tableau de données ne se lit qu'à l'exécution.
     case 'tableau':
     case 'lectureTableau':
+    case 'optimiser':
+    case 'fichierModele':
       return undefined;
   }
 }

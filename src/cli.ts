@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
+import { verifierOptimPourLaCible } from './cibles/optim-refus.js';
+import { preparerHighsNpm, preparerLibHighsNative, trouverLibHighsNative } from './cibles/commun/optim-natif.js';
+import { utiliseOptim } from './ri/optim.js';
 import { donneesDesTableaux, extensionsDuckdbWasm } from './donnees/fichiers-pages.js';
 import { contenuBinaire } from './cibles/binaire.js';
 import { VERSION_DUCKDB_WASM } from './cibles/moteur/tableaux.js';
@@ -536,7 +539,15 @@ function compile(arguments_: string[]): number | Promise<number> {
     console.error(`Ce fichier est un micrologiciel (ligne ${application.micrologiciel.ligne}) : compilez-le avec --cible carte (un projet ESP-IDF), ou --cible carte --simulee pour l'essayer sur cette machine.`);
     return 1;
   }
-  if (cible === 'carte') return compileCarte(application, chemin, sortie, arguments_.includes('--simulee'), arguments_.includes('--sans-construire'), option(arguments_, 'version'));
+  if (cible === 'carte') {
+    const refusOptim = verifierOptimPourLaCible(application, cible);
+    if (refusOptim.length > 0) {
+      afficherDiagnostics(refusOptim);
+      console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
+      return 1;
+    }
+    return compileCarte(application, chemin, sortie, arguments_.includes('--simulee'), arguments_.includes('--sans-construire'), option(arguments_, 'version'));
+  }
 
   // « utiliser bibliotheque » : des fonctions C, que seule la cible C sait appeler.
   if (cible !== 'c') {
@@ -548,6 +559,14 @@ function compile(arguments_: string[]): number | Promise<number> {
     }
   }
 
+  if (cible === 'ros2' || cible === 'godot') {
+    const refusOptim = verifierOptimPourLaCible(application, cible);
+    if (refusOptim.length > 0) {
+      afficherDiagnostics(refusOptim);
+      console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
+      return 1;
+    }
+  }
   if (cible === 'ros2') return compileRos2(application, chemin, sortie, arguments_.includes('--sans-construire'));
   if (cible === 'godot') return compileGodot(application, chemin, sortie, option(arguments_, 'serveur'), { identifiant: option(arguments_, 'identifiant'), equipe: option(arguments_, 'equipe'), sansImporter: arguments_.includes('--sans-importer') });
 
@@ -555,7 +574,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
 
   // Les formes d'application spéciales (widget, tuile, clavier…) : refusées là où elles ne sont pas encore écrites.
-  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible), ...verifierSalonsPourLaCible(application, cible), ...verifierTableauxPourLaCible(application, cible)];
+  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible), ...verifierSalonsPourLaCible(application, cible), ...verifierTableauxPourLaCible(application, cible), ...verifierOptimPourLaCible(application, cible)];
   if (formes.length > 0) afficherDiagnostics(formes);
   if (formes.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
@@ -1881,6 +1900,13 @@ function lancerProgramme(chemin: string, args: string[]): number {
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-programme-'));
   const fichier = join(dossier, 'programme.mjs');
   writeFileSync(fichier, genererProgramme(resultat.application, { nom: basename(chemin, '.humalis'), source: basename(chemin) }).get('programme.mjs')!);
+  if (utiliseOptim([resultat.application.programme, resultat.application.fonctions])) {
+    const paquet = preparerHighsNpm({ dire: (m) => console.error(m) });
+    const dossierHighs = join(dossier, 'highs');
+    mkdirSync(dossierHighs, { recursive: true });
+    writeFileSync(join(dossierHighs, 'highs.mjs'), readFileSync(paquet.mjs));
+    writeFileSync(join(dossierHighs, 'highs.wasm'), readFileSync(paquet.wasm));
+  }
   try {
     return spawnSync(process.execPath, [fichier, ...args], { stdio: 'inherit' }).status ?? 1;
   } finally {
@@ -1931,6 +1957,13 @@ function compileProgramme(application: Application, chemin: string, sortie: stri
   const nom = basename(chemin).replace(/\.humalis$/, '');
   const fichiers = genererProgramme(application, { nom, source: basename(chemin) });
   ecrire(sortie, fichiers);
+  if (!aBlanc && utiliseOptim([application.programme, application.fonctions])) {
+    const paquet = preparerHighsNpm({ dire: (m) => console.error(m) });
+    const dossierHighs = join(sortie, 'highs');
+    mkdirSync(dossierHighs, { recursive: true });
+    writeFileSync(join(dossierHighs, 'highs.mjs'), readFileSync(paquet.mjs));
+    writeFileSync(join(dossierHighs, 'highs.wasm'), readFileSync(paquet.wasm));
+  }
   console.error(`Programme écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le lancer : node ${join(sortie, 'programme.mjs')}`);
   return 0;
@@ -2047,12 +2080,25 @@ function compileC(application: Application, chemin: string, sortie: string, sans
     }
     tableaux.push('humalis-tableaux.c', `-I${duckdb}`, `-L${duckdb}`, '-lduckdb', ...(process.platform === 'win32' ? [] : [`-Wl,-rpath,${duckdb}`]));
   }
+  // L'optimisation mathématique : humalis-optim.c, lié à libhighs (HiGHS 1.16.1, MIT, construit une fois dans le cache).
+  const optimC: string[] = [];
+  if (fichiers.has('humalis-optim.c')) {
+    let inst;
+    try {
+      inst = trouverLibHighsNative() ?? preparerLibHighsNative({ dire: (m) => console.error(m) });
+    } catch (erreur) {
+      console.error(`Ce programme utilise l'optimisation (HiGHS) : ${erreur instanceof Error ? erreur.message : String(erreur)}`);
+      return 1;
+    }
+    const cppLib = process.platform === 'darwin' ? '-lc++' : '-lstdc++';
+    optimC.push('humalis-optim.c', `-I${inst.dossierInclude}`, inst.bibliotheque, cppLib);
+  }
   // « --wasm » : clang de wasi-sdk (WASI_SDK_PATH, sinon /opt/wasi-sdk), lancé ensuite par Node (lancer.mjs).
   const wasiSdk = process.env.WASI_SDK_PATH || '/opt/wasi-sdk';
   const compilateur = wasm ? join(wasiSdk, 'bin', 'clang') : process.env.CC || 'cc';
   const executable = wasm ? 'programme.wasm' : process.platform === 'win32' ? 'programme.exe' : 'programme';
   const options = wasm ? ['--target=wasm32-wasip1', ...OPTIONS_WASM] : ['-O2', '-std=c11', '-ffp-contract=off', '-pthread', ...optionsBlas];
-  const fini = spawnSync(compilateur, [...options, '-o', executable, 'programme.c', 'humalis.c', ...sourcesNatives(fichiers), ...tableaux, ...liens, ...liensBlas, ...(wasm ? ['-lsetjmp'] : [])], { cwd: sortie, encoding: 'utf8' });
+  const fini = spawnSync(compilateur, [...options, '-o', executable, 'programme.c', 'humalis.c', ...sourcesNatives(fichiers), ...tableaux, ...optimC, ...liens, ...liensBlas, ...(wasm ? ['-lsetjmp'] : [])], { cwd: sortie, encoding: 'utf8' });
   if (fini.error) {
     console.error(wasm
       ? `wasi-sdk est introuvable (${compilateur}) : le code est écrit. Donnez son dossier avec la variable WASI_SDK_PATH, ou construisez avec make wasm dans « ${sortie} ».`

@@ -1,0 +1,489 @@
+/**
+ * Analyse sémantique de l'optimisation mathématique (Zone 6, étape O1) :
+ * - vérifie le bloc « optimiser : » (au moins une décision, noms uniques, au plus un objectif et un délai) ;
+ * - vérifie la linéarité stricte des objectifs et des contraintes (refus clair des produits/divisions/fonctions non linéaires) ;
+ * - vérifie l'homogénéité des unités de mesure dans les bornes, les objectifs et les contraintes, et les propage vers la fiche résultat ;
+ * - vérifie « resoudre fichier modele "…" » (chemin littéral relatif uniquement, pas de « .. », extension .lp ou .mps) ;
+ * - calcule le type de la fiche résultat ({ statut, objectif, ecart, duree, solution }).
+ */
+import type { Expression } from '../parser/ast.js';
+import type { BlocOptimiser, ContrainteOptim, DecisionOptim, OperationOptim } from '../parser/optim.js';
+import type { ColonneTableau } from './tableaux.js';
+import { BOOLEEN, INCONNU, NOMBRE, TEXTE, decrireType, listeDe, type TypeValeur } from './types.js';
+import {
+  SANS_UNITE,
+  decrireDimension,
+  diviserDimensions,
+  memesDimensions,
+  mesureEcrite,
+  multiplierDimensions,
+  sansDimension,
+  type Dimension,
+} from './unites.js';
+
+export interface InfoDecisionOptim {
+  unite?: Dimension;
+}
+
+export interface InfoBlocOptim {
+  uniteObjectif?: Dimension;
+  decisions: Map<string, InfoDecisionOptim>;
+}
+
+export interface InfoOptim {
+  blocs: Map<BlocOptimiser, InfoBlocOptim>;
+  fichiers: Map<OperationOptim, string>;
+  collectionsTableaux: Map<Expression, ColonneTableau[]>;
+}
+
+export function infoOptimVide(): InfoOptim {
+  return { blocs: new Map(), fichiers: new Map(), collectionsTableaux: new Map() };
+}
+
+export interface HoteOptim {
+  erreur: (message: string, ligne: number) => void;
+  typeDe: (expression: Expression) => TypeValeur;
+  dansPortee: <T>(variables: { nom: string; type: TypeValeur; ligne: number }[], fn: () => T) => T;
+  colonnesTableau: (expression: Expression, type: TypeValeur) => ColonneTableau[] | undefined;
+  info: InfoOptim;
+}
+
+const TEMPS_DIM = mesureEcrite('seconde').dimension;
+
+interface InfoDecisionInterne {
+  noeud: DecisionOptim;
+  arite: 0 | 1 | 2;
+  unite?: Dimension;
+}
+
+interface ResultatAffinite {
+  lineaire: boolean;
+  dimension?: Dimension;
+  estZero?: boolean;
+  erreur?: true;
+}
+
+function constanteNumerique(expr: Expression): number | undefined {
+  if (expr.type === 'Nombre') return expr.valeur;
+  if (expr.type === 'Mesure') return expr.valeur * mesureEcrite(expr.unite).facteur;
+  if (expr.type === 'Calcul' && expr.operateur === '-' && expr.gauche.type === 'Nombre' && expr.gauche.valeur === 0) {
+    const v = constanteNumerique(expr.droite);
+    return v !== undefined ? -v : undefined;
+  }
+  return undefined;
+}
+
+function dimensionDeType(t: TypeValeur): Dimension | undefined {
+  if (t.genre === 'nombre' && t.unite && !sansDimension(t.unite)) return t.unite;
+  return undefined;
+}
+
+function dimNormalisee(d?: Dimension): Dimension | undefined {
+  return d && !sansDimension(d) ? d : undefined;
+}
+
+function verifierDelai(hote: HoteOptim, delai: Expression): void {
+  const t = hote.typeDe(delai);
+  if (t.genre !== 'inconnu') {
+    if (t.genre !== 'nombre') {
+      hote.erreur(`« en au plus … secondes » attend un nombre de secondes ; ici c'est ${decrireType(t)}.`, delai.ligne);
+      return;
+    }
+    const dim = dimNormalisee(t.unite);
+    if (dim && !memesDimensions(dim, TEMPS_DIM)) {
+      hote.erreur(`« en au plus … secondes » attend une durée en secondes, et non ${decrireDimension(dim)}.`, delai.ligne);
+      return;
+    }
+  }
+  const c = constanteNumerique(delai);
+  if (c !== undefined && c <= 0) {
+    hote.erreur('le délai de « en au plus … secondes » doit être strictement supérieur à 0.', delai.ligne);
+  }
+}
+
+function verifierCollection(hote: HoteOptim, expr: Expression, contexte: string): TypeValeur {
+  const t = hote.typeDe(expr);
+  if (t.genre === 'liste') return t.de;
+  if (t.genre === 'tableau') {
+    const colonnes = hote.colonnesTableau(expr, t);
+    if (colonnes) hote.info.collectionsTableaux.set(expr, colonnes);
+    return t.de;
+  }
+  if (t.genre === 'inconnu') return INCONNU;
+  hote.erreur(`${contexte} attend une liste ou un tableau de données ; ici c'est ${decrireType(t)}.`, expr.ligne);
+  return INCONNU;
+}
+
+function contientDecision(expr: Expression, decisions: ReadonlySet<string>, masque: ReadonlySet<string>): boolean {
+  switch (expr.type) {
+    case 'Reference':
+      return !masque.has(expr.nom) && decisions.has(expr.nom);
+    case 'AccesDecisionOptim':
+      return true;
+    case 'Nombre':
+    case 'Mesure':
+    case 'Booleen':
+    case 'Rien':
+    case 'DateDuJour':
+    case 'Champ':
+      return false;
+    case 'Calcul':
+      return contientDecision(expr.gauche, decisions, masque) || contientDecision(expr.droite, decisions, masque);
+    case 'OperationNombre':
+    case 'Arrondi':
+      return contientDecision(expr.valeur, decisions, masque);
+    case 'SommeOptim': {
+      if (expr.liste && contientDecision(expr.liste, decisions, masque)) return true;
+      if (expr.debut && contientDecision(expr.debut, decisions, masque)) return true;
+      if (expr.fin && contientDecision(expr.fin, decisions, masque)) return true;
+      const sous = new Set(masque);
+      sous.add(expr.variable);
+      return contientDecision(expr.corps, decisions, sous);
+    }
+    case 'AccesChamp':
+      return contientDecision(expr.objet, decisions, masque);
+    case 'ElementDe':
+      return contientDecision(expr.position, decisions, masque) || contientDecision(expr.liste, decisions, masque);
+    case 'Appel':
+      return expr.arguments.some((a) => contientDecision(a, decisions, masque));
+    case 'OperationGeneraliste':
+      return expr.arguments.some((a) => contientDecision(a, decisions, masque));
+    case 'Agregat':
+      return contientDecision(expr.liste, decisions, masque);
+    case 'Compte':
+      return contientDecision(expr.liste, decisions, masque);
+    case 'Liste':
+      return expr.elements.some((el) => contientDecision(el, decisions, masque));
+    case 'Fiche':
+      return expr.champs.some((c) => contientDecision(c.valeur, decisions, masque));
+    default:
+      return false;
+  }
+}
+
+export function analyserOperationOptim(hote: HoteOptim, expr: OperationOptim): TypeValeur {
+  if (expr.operation === 'fichierModele') {
+    return analyserFichierModele(hote, expr);
+  }
+  return analyserBlocOptimiser(hote, expr);
+}
+
+function analyserFichierModele(hote: HoteOptim, expr: Extract<OperationOptim, { operation: 'fichierModele' }>): TypeValeur {
+  const resultat: TypeValeur = {
+    genre: 'fiche',
+    champs: [
+      { nom: 'statut', type: TEXTE },
+      { nom: 'objectif', type: NOMBRE },
+      { nom: 'ecart', type: NOMBRE },
+      { nom: 'duree', type: NOMBRE },
+      { nom: 'solution', type: INCONNU },
+    ],
+  };
+
+  if (expr.delai) verifierDelai(hote, expr.delai);
+
+  if (expr.chemin.type !== 'Chaine' || expr.chemin.parties.some((p) => p.type !== 'texte')) {
+    hote.erreur('« resoudre fichier modele » n’accepte qu’un chemin écrit entre guillemets (jamais une variable ni un texte calculé).', expr.chemin.ligne);
+    return resultat;
+  }
+  const chemin = expr.chemin.parties.map((p) => (p.type === 'texte' ? p.valeur : '')).join('');
+  if (chemin.trim() === '' || chemin.startsWith('/') || chemin.startsWith('\\') || /^[A-Za-z]:/.test(chemin) || chemin.split(/[\\/]/).includes('..')) {
+    hote.erreur(`« resoudre fichier modele » n’accepte qu’un chemin relatif au projet, sans « .. » ni chemin absolu (reçu "${chemin}").`, expr.chemin.ligne);
+    return resultat;
+  }
+  if (!/\.(lp|mps)$/i.test(chemin)) {
+    hote.erreur(`« resoudre fichier modele » n’accepte que les fichiers .lp ou .mps (reçu "${chemin}").`, expr.chemin.ligne);
+    return resultat;
+  }
+
+  hote.info.fichiers.set(expr, chemin);
+  return resultat;
+}
+
+function analyserBlocOptimiser(hote: HoteOptim, bloc: BlocOptimiser): TypeValeur {
+  if (bloc.decisions.length === 0) {
+    hote.erreur('un bloc « optimiser : » doit déclarer au moins une décision avec « choisir … ».', bloc.ligne);
+  }
+  if (bloc.objectifEnDouble !== undefined) {
+    hote.erreur('un bloc « optimiser : » ne peut contenir qu’un seul « maximiser » ou « minimiser ».', bloc.objectifEnDouble);
+  }
+  if (bloc.delaiEnDouble !== undefined) {
+    hote.erreur('un bloc « optimiser : » ne peut contenir qu’une seule ligne « en au plus … secondes ».', bloc.delaiEnDouble);
+  }
+  if (bloc.delai) verifierDelai(hote, bloc.delai);
+
+  const nomsDecisions = new Set(bloc.decisions.map((d) => d.nom));
+  const decisions = new Map<string, InfoDecisionInterne>();
+  const infosDecisions = new Map<string, InfoDecisionOptim>();
+
+  // 1. Analyse des déclarations « choisir ».
+  for (const d of bloc.decisions) {
+    if (decisions.has(d.nom)) {
+      hote.erreur(`la décision « ${d.nom} » est déjà déclarée dans ce bloc « optimiser : ».`, d.ligne);
+      continue;
+    }
+    const arite: 0 | 1 | 2 = d.index2 ? 2 : d.index1 ? 1 : 0;
+    const varsLocales: { nom: string; type: TypeValeur; ligne: number }[] = [];
+    if (d.index1) {
+      const elem1 = verifierCollection(hote, d.index1.liste, `« choisir ${d.nom} pour chaque ${d.index1.variable} dans … »`);
+      varsLocales.push({ nom: d.index1.variable, type: elem1, ligne: d.ligne });
+    }
+    if (d.index2) {
+      const elem2 = verifierCollection(hote, d.index2.liste, `« et chaque ${d.index2.variable} dans … »`);
+      varsLocales.push({ nom: d.index2.variable, type: elem2, ligne: d.ligne });
+    }
+
+    const masqueBornes = new Set<string>([
+      ...(d.index1 ? [d.index1.variable] : []),
+      ...(d.index2 ? [d.index2.variable] : []),
+    ]);
+    const minDepDecision = Boolean(d.min && contientDecision(d.min, nomsDecisions, masqueBornes));
+    const maxDepDecision = Boolean(d.max && contientDecision(d.max, nomsDecisions, masqueBornes));
+    if (minDepDecision) {
+      hote.erreur(`les bornes de « ${d.nom} » ne peuvent pas dépendre d'une décision de « optimiser : ».`, d.min!.ligne);
+    }
+    if (maxDepDecision) {
+      hote.erreur(`les bornes de « ${d.nom} » ne peuvent pas dépendre d'une décision de « optimiser : ».`, d.max!.ligne);
+    }
+
+    let uniteDecision: Dimension | undefined;
+    hote.dansPortee(varsLocales, () => {
+      const typeMin = d.min && !minDepDecision ? hote.typeDe(d.min) : undefined;
+      const typeMax = d.max && !maxDepDecision ? hote.typeDe(d.max) : undefined;
+
+      if (d.min && typeMin && typeMin.genre !== 'inconnu' && typeMin.genre !== 'nombre') {
+        hote.erreur(`les bornes de la décision « ${d.nom} » doivent être des nombres ; ici c'est ${decrireType(typeMin)}.`, d.min.ligne);
+      }
+      if (d.max && typeMax && typeMax.genre !== 'inconnu' && typeMax.genre !== 'nombre') {
+        hote.erreur(`les bornes de la décision « ${d.nom} » doivent être des nombres ; ici c'est ${decrireType(typeMax)}.`, d.max.ligne);
+      }
+
+      const dimMin = typeMin ? dimensionDeType(typeMin) : undefined;
+      const dimMax = typeMax ? dimensionDeType(typeMax) : undefined;
+      const zeroMin = d.min ? constanteNumerique(d.min) === 0 : false;
+      const zeroMax = d.max ? constanteNumerique(d.max) === 0 : false;
+
+      if (dimMin && dimMax) {
+        if (!memesDimensions(dimMin, dimMax)) {
+          hote.erreur(`les bornes de la décision « ${d.nom} » n'ont pas la même unité (${decrireDimension(dimMin)} et ${decrireDimension(dimMax)}).`, d.ligne);
+        } else {
+          uniteDecision = dimMin;
+        }
+      } else if ((dimMin && d.max && !maxDepDecision && typeMax?.genre === 'nombre' && !zeroMax) || (dimMax && d.min && !minDepDecision && typeMin?.genre === 'nombre' && !zeroMin)) {
+        hote.erreur(`les bornes de la décision « ${d.nom} » mélangent une unité de mesure (${decrireDimension((dimMin ?? dimMax)!)}) et un nombre sans unité.`, d.ligne);
+      } else {
+        uniteDecision = dimMin ?? dimMax;
+      }
+
+      if (d.min && d.max && !minDepDecision && !maxDepDecision) {
+        const cMin = constanteNumerique(d.min);
+        const cMax = constanteNumerique(d.max);
+        if (cMin !== undefined && cMax !== undefined && cMin > cMax) {
+          hote.erreur(`les bornes de « ${d.nom} » sont inversées : la borne basse (${cMin}) dépasse la borne haute (${cMax}).`, d.ligne);
+        }
+      }
+    });
+
+    decisions.set(d.nom, { noeud: d, arite, unite: uniteDecision });
+    infosDecisions.set(d.nom, { ...(uniteDecision ? { unite: uniteDecision } : {}) });
+  }
+
+  // 2. Analyse affine + homogénéité d'unités pour objectif et contraintes.
+  const verifierHomogeneite = (g: ResultatAffinite, d: ResultatAffinite, ligne: number): { dimension?: Dimension; erreur?: true } => {
+    if (g.erreur || d.erreur) return { erreur: true };
+    const dg = dimNormalisee(g.dimension);
+    const dd = dimNormalisee(d.dimension);
+    if (dg && dd) {
+      if (!memesDimensions(dg, dd)) {
+        hote.erreur(`dans « optimiser : » : impossible de combiner des unités incompatibles (${decrireDimension(dg)} et ${decrireDimension(dd)}).`, ligne);
+        return { erreur: true };
+      }
+      return { dimension: dg };
+    }
+    if (dg && !dd) {
+      if (d.estZero) return { dimension: dg };
+      hote.erreur(`dans « optimiser : » : impossible de combiner une unité de mesure (${decrireDimension(dg)}) et un nombre sans unité.`, ligne);
+      return { dimension: dg, erreur: true };
+    }
+    if (!dg && dd) {
+      if (g.estZero) return { dimension: dd };
+      hote.erreur(`dans « optimiser : » : impossible de combiner une unité de mesure (${decrireDimension(dd)}) et un nombre sans unité.`, ligne);
+      return { dimension: dd, erreur: true };
+    }
+    return {};
+  };
+
+  const analyserAffinite = (expr: Expression, masque: ReadonlySet<string>): ResultatAffinite => {
+    switch (expr.type) {
+      case 'Nombre':
+        return { lineaire: false, estZero: expr.valeur === 0 };
+
+      case 'Mesure':
+        return { lineaire: false, dimension: mesureEcrite(expr.unite).dimension, estZero: expr.valeur === 0 };
+
+      case 'Reference': {
+        if (!masque.has(expr.nom) && decisions.has(expr.nom)) {
+          const dec = decisions.get(expr.nom)!;
+          if (dec.arite !== 0) {
+            const exemple = dec.arite === 1 ? `${dec.noeud.nom} de ${dec.noeud.index1!.variable}` : `${dec.noeud.nom} de ${dec.noeud.index1!.variable}, ${dec.noeud.index2!.variable}`;
+            hote.erreur(`la décision indexée « ${dec.noeud.nom} » doit être lue avec son indice : ${exemple}.`, expr.ligne);
+          }
+          return { lineaire: true, dimension: dec.unite };
+        }
+        const t = hote.typeDe(expr);
+        return { lineaire: false, dimension: dimensionDeType(t) };
+      }
+
+      case 'AccesDecisionOptim': {
+        const dec = decisions.get(expr.nom);
+        if (!dec) {
+          hote.erreur(`« ${expr.nom} » n’est pas une décision déclarée dans ce bloc « optimiser : ».`, expr.ligne);
+          return { lineaire: true };
+        }
+        const ariteLue = expr.index2 ? 2 : 1;
+        if (dec.arite !== ariteLue) {
+          const exemple = dec.arite === 0 ? dec.noeud.nom : dec.arite === 1 ? `${dec.noeud.nom} de ${dec.noeud.index1!.variable}` : `${dec.noeud.nom} de ${dec.noeud.index1!.variable}, ${dec.noeud.index2!.variable}`;
+          hote.erreur(`la décision « ${dec.noeud.nom} » attend ${dec.arite} indice(s), par exemple : ${exemple}.`, expr.ligne);
+        }
+        if (contientDecision(expr.index1, nomsDecisions, masque) || (expr.index2 && contientDecision(expr.index2, nomsDecisions, masque))) {
+          hote.erreur(`l’indice d’une décision (« ${expr.nom} de … ») ne peut pas dépendre d’une décision.`, expr.ligne);
+        } else {
+          hote.typeDe(expr.index1);
+          if (expr.index2) hote.typeDe(expr.index2);
+        }
+        return { lineaire: true, dimension: dec.unite };
+      }
+
+      case 'Calcul': {
+        const g = analyserAffinite(expr.gauche, masque);
+        const d = analyserAffinite(expr.droite, masque);
+        if (expr.operateur === '+' || expr.operateur === '-') {
+          const hom = verifierHomogeneite(g, d, expr.ligne);
+          return { lineaire: g.lineaire || d.lineaire, ...(hom.dimension ? { dimension: hom.dimension } : {}), ...(hom.erreur ? { erreur: true as const } : {}), estZero: Boolean(g.estZero && d.estZero) };
+        }
+        if (expr.operateur === '*') {
+          if (g.lineaire && d.lineaire) {
+            hote.erreur('une expression de « optimiser : » doit être linéaire : on ne peut pas multiplier deux décisions entre elles.', expr.ligne);
+            return { lineaire: true };
+          }
+          const dg = g.dimension ?? SANS_UNITE;
+          const dd = d.dimension ?? SANS_UNITE;
+          const prod = dimNormalisee(multiplierDimensions(dg, dd));
+          return { lineaire: g.lineaire || d.lineaire, dimension: prod, estZero: Boolean(g.estZero || d.estZero) };
+        }
+        // Division « / »
+        if (d.lineaire) {
+          hote.erreur('une expression de « optimiser : » doit être linéaire : on ne peut pas diviser par une décision.', expr.ligne);
+          return { lineaire: true };
+        }
+        const dg = g.dimension ?? SANS_UNITE;
+        const dd = d.dimension ?? SANS_UNITE;
+        const quot = dimNormalisee(diviserDimensions(dg, dd));
+        return { lineaire: g.lineaire, dimension: quot, estZero: Boolean(g.estZero) };
+      }
+
+      case 'SommeOptim': {
+        if (
+          (expr.liste && contientDecision(expr.liste, nomsDecisions, masque))
+          || (expr.debut && contientDecision(expr.debut, nomsDecisions, masque))
+          || (expr.fin && contientDecision(expr.fin, nomsDecisions, masque))
+        ) {
+          hote.erreur('la liste ou les bornes d’une « somme pour chaque » ne peuvent pas dépendre d’une décision.', expr.ligne);
+          return { lineaire: true };
+        }
+        const elemType = expr.liste
+          ? verifierCollection(hote, expr.liste, `« somme pour chaque ${expr.variable} dans … »`)
+          : ({ genre: 'nombre', entier: true } as TypeValeur);
+        if (expr.debut) hote.typeDe(expr.debut);
+        if (expr.fin) hote.typeDe(expr.fin);
+        const sousMasque = new Set(masque);
+        sousMasque.add(expr.variable);
+        return hote.dansPortee([{ nom: expr.variable, type: elemType, ligne: expr.ligne }], () => analyserAffinite(expr.corps, sousMasque));
+      }
+
+      default: {
+        if (contientDecision(expr, nomsDecisions, masque)) {
+          hote.erreur('une expression de « optimiser : » doit être linéaire : cette opération ne peut pas s’appliquer à une décision.', expr.ligne);
+          return { lineaire: true, erreur: true };
+        }
+        const t = hote.typeDe(expr);
+        return { lineaire: false, dimension: dimensionDeType(t) };
+      }
+    }
+  };
+
+  const analyserContrainte = (c: ContrainteOptim, masque: ReadonlySet<string>): void => {
+    if (c.genre === 'boucle') {
+      if (
+        (c.liste && contientDecision(c.liste, nomsDecisions, masque))
+        || (c.debut && contientDecision(c.debut, nomsDecisions, masque))
+        || (c.fin && contientDecision(c.fin, nomsDecisions, masque))
+      ) {
+        hote.erreur('la liste ou les bornes de « pour chaque » dans « optimiser : » ne peuvent pas dépendre d’une décision.', c.ligne);
+        return;
+      }
+      const elemType = c.liste
+        ? verifierCollection(hote, c.liste, `« pour chaque ${c.variable} dans … »`)
+        : ({ genre: 'nombre', entier: true } as TypeValeur);
+      if (c.debut) hote.typeDe(c.debut);
+      if (c.fin) hote.typeDe(c.fin);
+      const sousMasque = new Set(masque);
+      sousMasque.add(c.variable);
+      hote.dansPortee([{ nom: c.variable, type: elemType, ligne: c.ligne }], () => {
+        for (const sous of c.corps) analyserContrainte(sous, sousMasque);
+      });
+      return;
+    }
+
+    if (c.operateur === '<' || c.operateur === '>') {
+      hote.erreur('une contrainte de « optimiser : » utilise « est inferieur ou egal a », « est superieur ou egal a » ou « est egal a » (pas une comparaison stricte).', c.ligne);
+    }
+    const g = analyserAffinite(c.gauche, masque);
+    const d = analyserAffinite(c.droite, masque);
+    verifierHomogeneite(g, d, c.ligne);
+  };
+
+  let uniteObjectif: Dimension | undefined;
+  const masqueVide = new Set<string>();
+  if (bloc.objectif) {
+    const aff = analyserAffinite(bloc.objectif.expression, masqueVide);
+    uniteObjectif = dimNormalisee(aff.dimension);
+  }
+  for (const c of bloc.contraintes) {
+    analyserContrainte(c, masqueVide);
+  }
+
+  hote.info.blocs.set(bloc, {
+    ...(uniteObjectif ? { uniteObjectif } : {}),
+    decisions: infosDecisions,
+  });
+
+  // 3. Construction du type de la fiche résultat.
+  const champsSolution = bloc.decisions.map((d) => {
+    const infoD = infosDecisions.get(d.nom);
+    const base: TypeValeur = d.sorte === 'booleen'
+      ? BOOLEEN
+      : {
+          genre: 'nombre',
+          ...(d.sorte === 'entier' ? { entier: true as const } : {}),
+          ...(infoD?.unite ? { unite: infoD.unite } : {}),
+        };
+    const type: TypeValeur = d.index2 ? listeDe(listeDe(base)) : d.index1 ? listeDe(base) : base;
+    return { nom: d.nom, type };
+  });
+
+  const typeObjectif: TypeValeur = bloc.objectif
+    ? (uniteObjectif ? { genre: 'nombre', unite: uniteObjectif } : NOMBRE)
+    : INCONNU;
+
+  return {
+    genre: 'fiche',
+    champs: [
+      { nom: 'statut', type: TEXTE },
+      { nom: 'objectif', type: typeObjectif },
+      { nom: 'ecart', type: NOMBRE },
+      { nom: 'duree', type: NOMBRE },
+      { nom: 'solution', type: { genre: 'fiche', champs: champsSolution } },
+    ],
+  };
+}

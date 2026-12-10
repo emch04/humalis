@@ -2352,6 +2352,9 @@ export type Expression =
   | Tri
   | Groupement
   | import('./tableaux.js').OperationTableau
+  | import('./optim.js').OperationOptim
+  | import('./optim.js').SommeOptim
+  | import('./optim.js').AccesDecisionOptim
   | Premier
   | Premiers
   | ElementDe

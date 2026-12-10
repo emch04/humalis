@@ -1,4 +1,7 @@
 import { IMPORTS_TABLEAUX, TABLEAUX_JS, TABLEAUX_NODE_JS, avecPlansDeTableaux, utiliseTableaux } from '../commun/tableaux-js.js';
+import { IMPORTS_OPTIM, OPTIM_NODE_JS } from '../commun/optim-js.js';
+import { licencesTiercesHighs } from '../commun/optim-natif.js';
+import { utiliseOptim } from '../../ri/optim.js';
 import { archivesProgrammeJs, IMPORTS_ARCHIVES_JS } from '../commun/archives-js.js';
 import { PERSISTANCE_NODE_JS } from '../commun/persistance-js.js';
 /**
@@ -430,6 +433,7 @@ function genererLeProgramme(application: Application, options: { nom: string; so
   const avecParallele = paralleles.length > 0;
   const avecArchives = utiliseArchives([application.programme, application.fonctions]);
   const avecTableaux = utiliseTableaux([application.programme, application.fonctions]);
+  const avecOptim = utiliseOptim([application.programme, application.fonctions]);
   const lancementPrincipal = `// Le programme attend encore quand plus rien ne peut arriver (un canal vide que personne ne remplit) : il le dit.
 let programmeFiniHumalis = false;
 process.on('exit', () => {
@@ -454,9 +458,9 @@ ${nomJs(PRINCIPAL)}().then(() => {
 // Lancez-le avec : node programme.mjs (puis ses arguments). Il ne dépend que de Node.
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync, fsyncSync, renameSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecTableaux ? IMPORTS_TABLEAUX : ''}
+${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecTableaux ? IMPORTS_TABLEAUX : ''}${avecOptim ? IMPORTS_OPTIM : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecOptim ? OPTIM_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
 // ─── Les fonctions du fichier ────────────────────────────────────────────
 
 ${fonctions}
@@ -493,6 +497,7 @@ npm install @duckdb/node-api
   return new Map([
     ['programme.mjs', code],
     ['LISEZMOI.md', lisezmoi],
+    ...(avecOptim ? [['LICENCES-TIERCES-OPTIM.md', licencesTiercesHighs('node')] as [string, string]] : []),
   ]);
 }
 
@@ -520,6 +525,7 @@ export function genererEssais(application: Application, options: { nom: string; 
   const generateur = new GenerateurProgramme(vide, site, '', []);
   const fonctions = fonctionsDuProgramme(application, generateur);
   const avecArchives = utiliseArchives([application.essais, application.fonctions]);
+  const avecOptim = utiliseOptim([application.essais, application.fonctions]);
   const x = (v: Parameters<typeof expressionJs>[0]) => expressionJs(v, generateur.contexteDesEssais());
   const verifications = (application.essais ?? []).flatMap((essai) =>
     essai.verifications.map((v) => `await verifierHumalis(${JSON.stringify(essai.nom)}, ${v.ligne}, async () => ${x(v.valeur)}, ${v.attendu ? `async () => ${x(v.attendu)}` : 'undefined'}, ${v.refus !== undefined ? JSON.stringify(v.refus) : 'undefined'});`),
@@ -527,9 +533,9 @@ export function genererEssais(application: Application, options: { nom: string; 
   return `// Produit par Humalis depuis ${options.source} : les essais de fonctions (humalis tester).
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}
+${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecOptim ? IMPORTS_OPTIM : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions) ? CARTE_JS : ''}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${avecOptim ? OPTIM_NODE_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions) ? CARTE_JS : ''}
 ${fonctions}
 
 /** Une vérification : la valeur obtenue, comparée en JSON à l'attendue ; ou une erreur dont le message contient le refus. */

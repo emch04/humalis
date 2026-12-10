@@ -1,4 +1,5 @@
 import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux, analyserTableauMontre } from './tableaux.js';
+import { analyserOperationOptim, infoOptimVide, type HoteOptim, type InfoOptim } from './optim.js';
 import { ELEMENT_XML, ENTREES_ARCHIVE, SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
 import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, estCalculEcrit, nombreEcritEnDecimal } from './decimaux-octets.js';
 import { analyserPersistance, DESTINATIONS_PARTIES, estOperationPersistance } from './persistance.js';
@@ -318,6 +319,7 @@ export interface ResultatAnalyse {
   projections: Set<AccesChamp>;
   /** Les tableaux de données : le schéma de chaque valeur qui rend un tableau, et ce que lit chaque lecture (tableaux.ts). */
   tableaux: InfoTableaux;
+  optim: InfoOptim;
   champsDeTuple: Map<Extract<Expression, { type: 'ElementDe' }>, string>;
   /** « … dont … » : les champs de chaque élément, lus par leur nom dans la condition. */
   filtres: Map<Expression, string[]>;
@@ -549,6 +551,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     fonctionsActions: new Set(programme.fonctionsActions ?? []),
     projections: new Set(),
     tableaux: infoTableauxVide(),
+    optim: infoOptimVide(),
     champsDeTuple: new Map(),
     filtres: new Map(),
     tris: new Map(),
@@ -2441,6 +2444,24 @@ class AnalysePage {
     };
   }
 
+  private hoteOptim(): HoteOptim {
+    return {
+      erreur: (message, ligne) => this.resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),
+      typeDe: (expression) => this.typeDe(expression),
+      dansPortee: (variables, fn) => {
+        this.portees.ouvrir();
+        for (const v of variables) this.portees.declarerSymbole({ nom: v.nom, ligne: v.ligne, type: v.type });
+        try {
+          return fn();
+        } finally {
+          this.portees.fermer();
+        }
+      },
+      colonnesTableau: (expression, type) => schemaConnu(this.resultat.tableaux, expression, type)?.colonnes,
+      info: this.resultat.optim,
+    };
+  }
+
   private hote(): Hote {
     return {
       erreur: (message, ligne) => this.resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),
@@ -3644,6 +3665,11 @@ class AnalysePage {
         return this.operationDeListe(expression);
       case 'OperationTableau':
         return analyserOperationTableau(this.hoteTableaux(), expression);
+      case 'OperationOptim':
+        return analyserOperationOptim(this.hoteOptim(), expression);
+      case 'SommeOptim':
+      case 'AccesDecisionOptim':
+        return NOMBRE;
       case 'OperationTexte':
       case 'Remplacement': {
         const valeurs = expression.type === 'OperationTexte' ? [expression.valeur] : [expression.cherche, expression.remplace, expression.dans];

@@ -328,6 +328,9 @@ export class Valeurs {
         const args = [chaineKotlin(l.genre), ...('colonne' in l ? [chaineKotlin(l.colonne)] : []), ...(l.genre === 'agregat' ? [chaineKotlin(l.operation)] : [])];
         return `lectureTableauHumalis { (${this.tableauKotlin(v.tableau)}).lu(${args.join(', ')}) }`;
       }
+      case 'optimiser':
+      case 'fichierModele':
+        return 'null';
       case 'themeSombre':
         return 'Apparence.sombre()';
       case 'themeAutomatique':

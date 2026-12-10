@@ -561,6 +561,9 @@ export class Valeurs {
         const args = [chaineSwift(l.genre), ...('colonne' in l ? [chaineSwift(l.colonne)] : []), ...(l.genre === 'agregat' ? [chaineSwift(l.operation)] : [])];
         return { code: `lectureTableauHumalis { try (${this.tableauSwift(valeur.tableau)}).lu(${args.join(', ')}) }`, type: INCONNU, opt: false };
       }
+      case 'optimiser':
+      case 'fichierModele':
+        return { code: 'nil', type: INCONNU, opt: true };
       case 'themeSombre':
         this.portee.besoins.add('themeSombre');
         return { code: '(apparence == .dark)', type: BOOLEEN, opt: false };

@@ -334,6 +334,9 @@ void ho_objectif(HOModele *m, HOSens sens, double constante);
  */
 int ho_ajouter_variable(HOModele *m, double borne_basse, double borne_haute, double cout, HOVarType type);
 
+/** Ajoute delta au coefficient d'objectif de la colonne col. Retourne 0 en cas de succès, -1 sinon. */
+int ho_ajouter_cout(HOModele *m, int col, double delta);
+
 /**
  * Ajoute une contrainte linéaire : borne_basse <= sum(coeffs[k] * x[indices[k]]) <= borne_haute.
  * Les indices répétés sont fusionnés automatiquement. Retourne 0 en cas de succès, -1 sinon.
@@ -389,6 +392,7 @@ struct HOModele {
   int nb_rows;
   int cap_types;
   HOVarType *types;
+  double *couts;
   int a_entier;
   char erreur[512];
 };
@@ -438,6 +442,7 @@ void ho_detruire(HOModele *m) {
   if (!m) return;
   if (m->highs) Highs_destroy(m->highs);
   free(m->types);
+  free(m->couts);
   free(m);
 }
 
@@ -448,6 +453,22 @@ void ho_objectif(HOModele *m, HOSens sens, double constante) {
   HighsInt hs = (sens == HO_SENS_MAXIMISER) ? kHighsObjSenseMaximize : kHighsObjSenseMinimize;
   Highs_changeObjectiveSense(m->highs, hs);
   Highs_changeObjectiveOffset(m->highs, sens == HO_SENS_AUCUN ? 0.0 : constante);
+  for (int i = 0; i < m->nb_vars; i++) {
+    Highs_changeColCost(m->highs, (HighsInt)i, sens == HO_SENS_AUCUN ? 0.0 : m->couts[i]);
+  }
+}
+
+int ho_ajouter_cout(HOModele *m, int col, double delta) {
+  if (!m || !m->highs) return -1;
+  if (col < 0 || col >= m->nb_vars || isnan(delta) || isinf(delta)) {
+    ho_copier_erreur(m->erreur, "indice de variable ou coefficient d'objectif invalide.");
+    return -1;
+  }
+  m->couts[col] += delta;
+  if (m->sens != HO_SENS_AUCUN) {
+    Highs_changeColCost(m->highs, (HighsInt)col, m->couts[col]);
+  }
+  return 0;
 }
 
 int ho_ajouter_variable(HOModele *m, double borne_basse, double borne_haute, double cout, HOVarType type) {
@@ -470,11 +491,15 @@ int ho_ajouter_variable(HOModele *m, double borne_basse, double borne_haute, dou
   if (m->nb_vars >= m->cap_types) {
     int ncap = m->cap_types ? m->cap_types * 2 : 16;
     HOVarType *nt = (HOVarType *)realloc(m->types, (size_t)ncap * sizeof(HOVarType));
-    if (!nt) {
+    double *nc = (double *)realloc(m->couts, (size_t)ncap * sizeof(double));
+    if (!nt || !nc) {
+      if (nt) m->types = nt;
+      if (nc) m->couts = nc;
       ho_copier_erreur(m->erreur, "memoire insuffisante.");
       return -1;
     }
     m->types = nt;
+    m->couts = nc;
     m->cap_types = ncap;
   }
   HighsInt st = Highs_addVar(m->highs, lb, ub);
@@ -484,6 +509,7 @@ int ho_ajouter_variable(HOModele *m, double borne_basse, double borne_haute, dou
   }
   int idx = m->nb_vars++;
   m->types[idx] = type;
+  m->couts[idx] = cout;
   if (m->sens != HO_SENS_AUCUN && cout != 0.0) {
     Highs_changeColCost(m->highs, (HighsInt)idx, cout);
   }

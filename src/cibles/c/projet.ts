@@ -1,6 +1,9 @@
 import { chaineC } from './noms.js';
 import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { lectureTableauC, tableauC } from './tableaux-c.js';
+import { C_OPTIM_AIDES, fichierModeleC, optimiserC } from './optim-c.js';
+import { HUMALIS_OPTIM_C, HUMALIS_OPTIM_H, licencesTiercesHighs } from '../commun/optim-natif.js';
+import { utiliseOptim } from '../../ri/optim.js';
 import { C_TABLEAUX, C_TABLEAUX_H } from './execution-tableaux.js';
 import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { C_ARCHIVES, C_ARCHIVES_EN_TETE } from './execution-archives.js';
@@ -1094,6 +1097,32 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
         this.alloue = true;
         const outils = { x, statique: (d: string) => this.statiques.push(d), numero: () => ++this.compteur, tableau: (t: string, e: string[]) => this.tableau(t, e) };
         return v.type === 'tableau' ? tableauC(v.noeud, outils) : lectureTableauC(v.lecture, v.tableau, outils);
+      }
+      // L'optimisation mathématique : HiGHS (MIT), par humalis-optim.h / humalis-optim.c (optim-c.ts).
+      case 'optimiser':
+      case 'fichierModele': {
+        if (this.wasm || carteEnCours) return this.refuser('l’optimisation demande HiGHS, dans un programme natif : compilez avec --cible programme --natif, sans --wasm.');
+        this.alloue = true;
+        if (v.type === 'fichierModele') return fichierModeleC(v, x);
+        let porteeCourante = p;
+        return optimiserC(v, {
+          x: (val) => this.valeur(val, porteeCourante),
+          statique: (d) => this.statiques.push(d),
+          numero: () => ++this.compteur,
+          capturesDisponibles: () => [...new Set(p.niveaux.flatMap((m) => [...m.keys()]))],
+          exprCapture: (nom) => this.valeur({ type: 'variable', nom }, p),
+          avecPortee: (noms, fn) => {
+            const sauve = porteeCourante;
+            const temp = new Portee(new Set(this.nomsFonctions.values()));
+            for (const [nom, c] of noms) temp.lier(nom, { c, genre: 'recu' });
+            porteeCourante = temp;
+            try {
+              return fn();
+            } finally {
+              porteeCourante = sauve;
+            }
+          },
+        });
       }
       default:
         return this.refuser(`${NOMS_VALEURS[v.type] ?? `« ${v.type} »`} n'existe pas encore dans la cible C (il n'a de sens que dans une page ou une application).`);
@@ -2516,7 +2545,7 @@ ${formes.map((f) => {
  */
 #include "humalis.h"
 #include <stddef.h>
-${utiliseTableaux([this.application.programme, this.application.fonctions]) ? '#include "humalis-tableaux.h"\n' : ''}${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}${this.formes.formes.length ? `\n${this.codeFormes()}` : ''}
+${utiliseTableaux([this.application.programme, this.application.fonctions]) ? '#include "humalis-tableaux.h"\n' : ''}${utiliseOptim([this.application.programme, this.application.fonctions]) ? C_OPTIM_AIDES + '\n' : ''}${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}${this.formes.formes.length ? `\n${this.codeFormes()}` : ''}
 /* ─── Les déclarations ─────────────────────────────────────────────── */
 
 ${this.prototypes.join('\n')}
@@ -2690,6 +2719,12 @@ export function genererProgrammeC(application: Application, options: { nom: stri
     natifs.set('humalis-tableaux.h', C_TABLEAUX_H);
     natifs.set('humalis-tableaux.c', C_TABLEAUX);
   }
+  // L'optimisation mathématique : humalis-optim.h / humalis-optim.c, liés à libhighs (HiGHS 1.16.1, MIT).
+  const avecOptim = utiliseOptim([application.programme, application.fonctions]);
+  if (avecOptim) {
+    natifs.set('humalis-optim.h', HUMALIS_OPTIM_H);
+    natifs.set('humalis-optim.c', HUMALIS_OPTIM_C);
+  }
   const avecNatifs = [...natifs.keys()].filter((f) => f.endsWith('.c')).map((f) => ' ' + f).join('');
   const prerequis = [...natifs.keys()].map((f) => ' ' + f).join('');
   const blocBlas = avecMatrices ? `
@@ -2729,7 +2764,16 @@ LDLIBS = ${bibliothequesC(application).map((b) => `-l${b}`).join(' ')}${avecTabl
 # Les tableaux de données : la bibliothèque C de DuckDB (duckdb.h et libduckdb), dans ce dossier.
 DUCKDB_C ?= duckdb
 CPPFLAGS += -I$(DUCKDB_C)
-LDLIBS += -L$(DUCKDB_C) -lduckdb -Wl,-rpath,$(abspath $(DUCKDB_C))` : ''}
+LDLIBS += -L$(DUCKDB_C) -lduckdb -Wl,-rpath,$(abspath $(DUCKDB_C))` : ''}${avecOptim ? `
+# L'optimisation mathématique : bibliothèque statique HiGHS 1.16.1 (variante MIT).
+HIGHS_C ?= highs
+CPPFLAGS += -I$(HIGHS_C)/include/highs
+UNAME_OPTIM := $(shell uname -s)
+ifeq ($(UNAME_OPTIM),Darwin)
+LDLIBS += $(HIGHS_C)/lib/libhighs.a -lc++
+else
+LDLIBS += $(HIGHS_C)/lib/libhighs.a -lstdc++
+endif` : ''}
 WASI_SDK_PATH ?= /opt/wasi-sdk
 ${blocBlas}
 programme: programme.c humalis.c humalis.h${prerequis}
@@ -2799,5 +2843,6 @@ erreur l'arrête (le message, avec sa ligne dans \`${options.source}\`, est écr
     ['LISEZMOI.md', lisezmoi],
     // Lié à la bibliothèque C de DuckDB : ses licences et celles de ce qu'elle embarque.
     ...(utiliseTableaux([application.programme, application.fonctions]) ? [['LICENCES-TIERCES.md', licencesTiercesDuckdb('c')] as [string, string]] : []),
+    ...(avecOptim ? [['LICENCES-TIERCES-OPTIM.md', licencesTiercesHighs('c')] as [string, string]] : []),
   ]);
 }

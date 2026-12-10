@@ -1,4 +1,5 @@
 import { analyserTableauDonnees, analyserValeurTableau, estTableauDonnees, suiteTableau, type OutilsTableau } from './tableaux.js';
+import { analyserValeurOptim } from './optim.js';
 import { lireCalculNatif } from './calcul-natif.js';
 import { lireReferenceChampRos, recenserTypesRos, restaurerMessages } from './ros.js';
 import type { MessageRos } from './messages-ros.js';
@@ -5120,6 +5121,9 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
   // Les tableaux de données : « lire tableau "ventes.csv" », « resume de ventes : », « joindre a et b par c »… (tableaux.ts).
   const tableau = analyserValeurTableau(flux, OUTILS_TABLEAU);
   if (tableau) return tableau;
+  // L'optimisation mathématique : « optimiser : », « resoudre fichier modele "…" » (optim.ts).
+  const optim = analyserValeurOptim(flux, OUTILS_TABLEAU);
+  if (optim) return optim;
 
   // « champ "Confirme" » partout où une valeur est attendue : à droite d'une comparaison,
   // dans « avec telephone = champ "Téléphone" », dans un calcul.
