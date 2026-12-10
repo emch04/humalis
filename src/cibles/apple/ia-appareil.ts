@@ -332,19 +332,6 @@ private final class DrapeauEmissionIa: @unchecked Sendable {
     var emis = false
 }
 
-/// Délégué URLSession qui refuse toute redirection vers http:// extérieur.
-private final class RedirectionSureIa: NSObject, URLSessionTaskDelegate, Sendable {
-    let autoriserLocal: Bool
-    init(autoriserLocal: Bool) { self.autoriserLocal = autoriserLocal }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
-        guard let url = request.url, IaAppareil.estUrlSure(url, autoriserLocal: autoriserLocal) else {
-            return nil
-        }
-        return request
-    }
-}
-
 final class IaAppareil: @unchecked Sendable {
     static let commun = IaAppareil()
 
@@ -425,36 +412,22 @@ final class IaAppareil: @unchecked Sendable {
         }
 
         try? fm.removeItem(at: partUrl)
-        let delegue = RedirectionSureIa(autoriserLocal: autoriserLocal)
-        let session = URLSession(configuration: .ephemeral, delegate: delegue, delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-
-        let (tempUrl, reponse) = try await session.download(from: url)
-        defer { try? fm.removeItem(at: tempUrl) }
-        guard let http = reponse as? HTTPURLResponse else {
-            throw ErreurHumalis.refus("Le téléchargement du modèle a échoué.")
-        }
-        if (300..<400).contains(http.statusCode) {
-            throw ErreurHumalis.refus("Redirection refusée : le modèle doit rester en https://.")
-        }
-        guard (200..<300).contains(http.statusCode) else {
-            throw ErreurHumalis.refus("Le téléchargement du modèle a échoué (statut \\(http.statusCode)).")
-        }
-        if http.expectedContentLength > 0, http.expectedContentLength > reglage.tailleMaxOctets {
-            throw ErreurHumalis.refus("Le modèle dépasse la taille maximale autorisée.")
-        }
-
         do {
-            try fm.moveItem(at: tempUrl, to: partUrl)
-            let tailleRecue = (try? fm.attributesOfItem(atPath: partUrl.path)[.size] as? Int64) ?? Int64.max
-            if tailleRecue > reglage.tailleMaxOctets {
-                throw ErreurHumalis.refus("Le modèle dépasse la taille maximale autorisée.")
+            // En flux, borné : chaque morceau est haché et écrit à son arrivée, coupé au-delà de la taille maximale.
+            let recu: (empreinte: String, octets: Int64)
+            do {
+                let local = autoriserLocal
+                recu = try await TelechargementBorneHumalis.telecharger(url, vers: partUrl, tailleMax: reglage.tailleMaxOctets, estSure: { IaAppareil.estUrlSure($0, autoriserLocal: local) })
+            } catch let refus as RefusTelechargementHumalis {
+                switch refus {
+                case .tropGrand: throw ErreurHumalis.refus("Le modèle dépasse la taille maximale autorisée.")
+                case .interrompu: throw ErreurHumalis.refus("Téléchargement du modèle interrompu avant la fin.")
+                case .redirection: throw ErreurHumalis.refus("Redirection refusée : le modèle doit rester en https://.")
+                case .statut(let code): throw ErreurHumalis.refus("Le téléchargement du modèle a échoué (statut \\(code)).")
+                case .reseau: throw ErreurHumalis.refus("Le téléchargement du modèle a échoué.")
+                }
             }
-            if http.expectedContentLength > 0, tailleRecue != http.expectedContentLength {
-                throw ErreurHumalis.refus("Téléchargement du modèle interrompu avant la fin.")
-            }
-            let shaCalcule = try sha256Fichier(partUrl)
-            guard shaCalcule == shaAttendu else {
+            guard recu.empreinte == shaAttendu else {
                 throw ErreurHumalis.refus("L'empreinte SHA-256 du modèle « \\(reglage.chemin) » ne correspond pas : fichier refusé et effacé.")
             }
             try? fm.removeItem(at: finalUrl)

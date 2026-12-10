@@ -190,7 +190,9 @@ ${defs.join(',\n')}
         ${avecMcpClient(serveur) ? 'chargerOutilsMcp,' : ''}
         ${avecAccordsOutilsMcp(serveur) ? 'appelerOutilMcpAccorde,' : ''}
         ...(magasinConversations ? { magasinConversations } : {}),
-        ...(magasinAccords ? { magasinAccords } : {}),
+        ...(magasinAccords ? { magasinAccords } : {}),${serveur.projet && serveur.projet.comptes !== serveur.nom ? '' : `
+        // Une action « avec accord de <role> » se fait au nom de la personne qui l'a demandée, relue ici.
+        lireCompte: async (id: string) => (await usersStore.findById(id)) as Record<string, unknown> | null,`}
         ...(iaSimulee ? { iaSimulee } : {}),
         ...(verrouTours ? { verrouTours } : {}),
       });
@@ -254,6 +256,9 @@ const DELAI_CONVERSATION_MS = 10 * 60_000;
 const DELAI_OUTIL_MS = 30_000;
 const DUREE_ACCORD_DEFAUT_MS = 15 * 60_000;
 const ETAPES_DEFAUT = 10;
+/** Au plus 50 demandes d'accord en attente par compte (ou par agent à heure fixe). */
+const ACCORDS_EN_ATTENTE_MAX = 50;
+const TROP_D_ACCORDS = "Trop de demandes attendent déjà un accord : elles doivent être acceptées ou refusées avant d'en faire d'autres.";
 const PROFONDEUR_CONFIER_MAX = 5;
 const MESSAGES_MAX = 60;
 const MEMOIRE_CHARS_MAX = 80_000;
@@ -382,6 +387,16 @@ export function creerIaSimulee(gestes: GesteIaSimulee[]): TourSimule {
 }
 
 /** Vérifie si un compte possède le droit requis d'une action du programme (un admin passe toujours). */
+/** Ce qu'une action peut savoir d'un compte : jamais son mot de passe ni ses secrets. */
+function sansSecretsDuCompte(compte: Record<string, unknown>): MoiAgent {
+  const moi: Record<string, unknown> = {};
+  for (const [cle, valeur] of Object.entries(compte)) {
+    if (/^(password|passwordHash|motDePasse|secret|totp|mfa)/i.test(cle)) continue;
+    moi[cle] = valeur;
+  }
+  return { ...moi, id: String(compte.id), role: String(compte.role) } as MoiAgent;
+}
+
 function autorise(moi: MoiAgent | undefined, qui: string): boolean {
   if (!moi) return true;
   if (moi.role === 'admin') return true;
@@ -701,6 +716,12 @@ export interface OptionsAgents {
   delaiMcpMs?: number;
   /** Le verrou « un tour à la fois » par conversation ; par défaut en mémoire (un seul exemplaire du serveur). */
   verrouTours?: VerrouTours;
+  /**
+   * Relit un compte (le magasin des comptes de ce service) : une action « avec accord de <role> » s'exécute au nom de
+   * la personne qui l'a demandée, relue au moment de l'accord. Sans lui (service d'un projet qui n'a pas les comptes),
+   * les droits gardés au moment de la demande.
+   */
+  lireCompte?: (id: string) => Promise<Record<string, unknown> | null | undefined>;
 }
 
 interface MetaAccord {
@@ -714,6 +735,8 @@ interface MetaAccord {
   qui: string;
   /** Un outil d'un serveur MCP extérieur (« peut utiliser les outils de "…" avec accord »). */
   source?: string;
+  /** Les droits de la personne au moment de la demande (sans secret), pour un service qui ne relit pas les comptes. */
+  demandeur?: Record<string, unknown>;
 }
 
 /** Ce que la carte d'accord montre comme « donnée » pour un outil extérieur (les cartes des pages restent les mêmes). */
@@ -765,6 +788,24 @@ export function creerAgents(options: OptionsAgents) {
 
   // Catalogue des exécuteurs pour les actions « avec accord », indexé par "<agent>:<action>:<donnee>".
   const executeurs: Record<string, (ctx: { action: ApprovalAction; input: { id: string; parametres: Record<string, unknown> }; decider: unknown }) => Promise<unknown>> = {};
+
+  /**
+   * La personne pour qui l'action a été demandée. C'est celle qui accepte (« avec accord ») : sa session. Sinon (accord
+   * d'un rôle), son compte relu (supprimé, retiré ou disparu : refus), ou, sans magasin des comptes ici, ses droits
+   * gardés au moment de la demande.
+   */
+  async function demandeurDe(meta: MetaAccord, moi: MoiAgent): Promise<MoiAgent> {
+    if (meta.compteId !== null && String(moi.id) === meta.compteId) return moi;
+    if (options.lireCompte) {
+      const compte = meta.compteId ? await options.lireCompte(meta.compteId) : null;
+      if (!compte || compte.role === 'supprime' || compte.role === 'retire') {
+        throw new ApprovalError('forbidden', "Le compte qui a demandé cette action n'existe plus.");
+      }
+      return sansSecretsDuCompte(compte);
+    }
+    if (!meta.demandeur) throw new ApprovalError('forbidden', "Le compte qui a demandé cette action est inconnu.");
+    return sansSecretsDuCompte(meta.demandeur);
+  }
   const outilsActionParType = new Map<string, Extract<OutilAgentDef, { genre: 'faire' }>>();
   for (const agent of Object.values(options.agents)) {
     for (const outil of agent.outils) {
@@ -779,7 +820,15 @@ export function creerAgents(options: OptionsAgents) {
           throw new ApprovalError('forbidden', "Vous n'avez plus le droit d'exécuter cette action.");
         }
         // Pour un agent planifié (P13, meta.compteId === null), l'action s'exécute au nom du serveur après accord du rôle.
-        return outil.executer(String(input.id), (input.parametres ?? {}) as Record<string, unknown>, meta.compteId === null ? undefined : moi);
+        if (meta.compteId === null) return outil.executer(String(input.id), (input.parametres ?? {}) as Record<string, unknown>, undefined);
+        // L'accord ne donne aucun droit : l'action se fait au nom de la personne qui l'a demandée, avec ses droits et sa
+        // séparation, jamais avec ceux de qui accepte (« avec accord de gerant » : un admin qui accepte ne prête pas
+        // ses droits à un client).
+        const demandeur = await demandeurDe(meta, moi);
+        if (!autorise(demandeur, meta.qui)) {
+          throw new ApprovalError('forbidden', "Le compte qui a demandé cette action n'a plus le droit de la faire.");
+        }
+        return outil.executer(String(input.id), (input.parametres ?? {}) as Record<string, unknown>, demandeur);
       };
     }
   }
@@ -834,6 +883,28 @@ export function creerAgents(options: OptionsAgents) {
     if (meta.roleRequis) return moi.role === meta.roleRequis;
     return meta.compteId !== null && meta.compteId === moi.id;
   };
+
+  /** Vrai si ce demandeur a déjà ACCORDS_EN_ATTENTE_MAX demandes en attente (les expirées ne comptent plus). */
+  const tropDAccordsEnAttente = async (demandeur: string): Promise<boolean> =>
+    (await approbations.list({ status: 'pending', requestedBy: demandeur, limit: ACCORDS_EN_ATTENTE_MAX })).length >= ACCORDS_EN_ATTENTE_MAX;
+
+  /**
+   * Toutes les demandes en attente, lues par pages de 100 (la plus récente d'abord) : des demandes récentes en masse ne
+   * cachent jamais les plus anciennes. Au plus 50 pages.
+   */
+  async function toutesEnAttente(): Promise<ApprovalAction[]> {
+    const toutes = new Map<string, ApprovalAction>();
+    let avant: number | undefined;
+    for (let page = 0; page < 50; page++) {
+      const lot = await approbations.list({ status: 'pending', limit: 100, ...(avant !== undefined ? { before: avant } : {}) });
+      let nouvelles = 0;
+      for (const a of lot) if (!toutes.has(a.id)) { toutes.set(a.id, a); nouvelles++; }
+      if (lot.length < 100 || nouvelles === 0) break;
+      // Le curseur garde la milliseconde de la dernière : des demandes nées au même instant ne sont pas sautées.
+      avant = lot[lot.length - 1]!.createdAt + 1;
+    }
+    return [...toutes.values()];
+  }
 
   // Un tour à la fois par conversation : une reprise après un accord attend la fin du tour qui a demandé l'accord (la
   // personne peut cliquer « Accepter » pendant que l'agent écrit encore ; sinon la reprise ne trouverait pas la
@@ -900,13 +971,14 @@ export function creerAgents(options: OptionsAgents) {
     }
 
     const compteId = entree.moi ? String(entree.moi.id) : 'serveur';
-    const estAdmin = entree.moi?.role === 'admin';
 
-    // Chargement ou création de la conversation (strictement isolée par compte, sauf admin).
+    // Chargement ou création de la conversation (strictement isolée par compte ; l'admin lit, il ne poursuit pas).
     let conv: ConversationAgent;
     if (!estDelegation && entree.conversationId) {
       const existante = await conversations.lire(entree.conversationId);
-      if (!existante || existante.agent !== nomAgent || (existante.compteId !== compteId && !estAdmin)) {
+      // Seul le compte de la conversation la poursuit : l'admin la lit (journal), mais l'agent n'agit jamais avec ses
+      // droits sur un historique écrit par quelqu'un d'autre (des consignes semées par un client y seraient suivies).
+      if (!existante || existante.agent !== nomAgent || existante.compteId !== compteId) {
         throw new ErreurAgent('cette conversation est introuvable', 404);
       }
       conv = existante;
@@ -1047,6 +1119,12 @@ export function creerAgents(options: OptionsAgents) {
 
             // Règle 2 : « avec accord » — rien n'est exécuté, une demande d'accord non forgeable est enregistrée.
             if (outil.accord !== undefined) {
+              // Pas plus de ACCORDS_EN_ATTENTE_MAX demandes en attente par compte : des demandes en masse ne noient pas
+              // celles des autres, ni la base.
+              if (await tropDAccordsEnAttente(entree.moi ? String(entree.moi.id) : 'agent:' + nomAgent)) {
+                noterEtape({ horodatage: new Date(maintenant()).toISOString(), agent: nomAgent, outil: nom, arguments: nettoyerArguments(a), statut: 'refus', resultat: TROP_D_ACCORDS });
+                throw new Error(TROP_D_ACCORDS);
+              }
               const idAccord = randomBytes(24).toString('base64url');
               const roleRequis = outil.accord === 'personne' ? null : outil.accord;
               const proposee = await approbations.propose({
@@ -1064,6 +1142,7 @@ export function creerAgents(options: OptionsAgents) {
                   action: outil.action,
                   cible: id,
                   qui: outil.qui,
+                  ...(roleRequis && entree.moi ? { demandeur: sansSecretsDuCompte(entree.moi) } : {}),
                 } satisfies MetaAccord,
               });
               // Ce que la page montre de la fiche : un champ lisible, lu avec les droits et la séparation de la personne.
@@ -1181,6 +1260,7 @@ export function creerAgents(options: OptionsAgents) {
         proposerAccordMcp: async (d: { source: string; accord: string; outil: string; nomExpose: string; arguments: Record<string, unknown>; empreinte: string }) => {
           const roleRequis = d.accord === 'personne' ? null : d.accord;
           if (!entree.moi && !roleRequis) throw new Error("Sans personne derrière l'agent, l'accord doit venir d'un rôle.");
+          if (await tropDAccordsEnAttente(entree.moi ? String(entree.moi.id) : 'agent:' + nomAgent)) throw new Error(TROP_D_ACCORDS);
           const proposee = await approbations.propose({
             id: randomBytes(24).toString('base64url'),
             type: nomAgent + ':mcp:' + d.source,
@@ -1500,7 +1580,7 @@ export function creerAgents(options: OptionsAgents) {
    * pas encore expirés (ce qu'une page réaffiche à son ouverture). Le libellé de la fiche est lu avec SES droits.
    */
   async function listerAccords(moi: MoiAgent, filtreAgent?: string, pourMoi = false) {
-    const enAttente = await approbations.list({ status: 'pending', limit: 100 });
+    const enAttente = await toutesEnAttente();
     const visibles = enAttente.filter((a) => peutVoirAccord(a, moi, filtreAgent) && (!pourMoi || (peutDecider(a, moi) && (!a.expiresAt || a.expiresAt > maintenant()))));
     return Promise.all(visibles.map(async (a) => {
       const meta = (a.meta ?? {}) as MetaAccord;
@@ -1722,7 +1802,10 @@ export function creerAgents(options: OptionsAgents) {
     routeTrancherAccord,
     accordsPartages: {
       enregistrerExecuteur: (type: string, fn: unknown) => { executeurs[type] = fn as never; },
-      proposer: (entree: Parameters<typeof approbations.propose>[0]) => approbations.propose(entree),
+      proposer: async (entree: Parameters<typeof approbations.propose>[0]) => {
+        if (await tropDAccordsEnAttente(entree.requestedBy)) throw Object.assign(new Error(TROP_D_ACCORDS), { statut: 429 });
+        return approbations.propose(entree);
+      },
     },
   };
 }

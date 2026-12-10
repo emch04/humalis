@@ -979,7 +979,25 @@ function moiDuCompte(compte: Record<string, unknown>): MoiMcp {
   return { ...moi, id: String(compte.id), role: String(compte.role) } as MoiMcp;
 }
 
-/** Un refus du programme (droit, séparation, règle « refuser ») se dit ; une panne interne ne se décrit jamais au dehors. */
+${options.accords ? `/** Au plus 50 demandes d'accord en attente par compte (comme la file des agents du serveur). */
+const ACCORDS_EN_ATTENTE_MAX = 50;
+const TROP_D_ACCORDS = "Trop de demandes attendent déjà un accord : elles doivent être acceptées ou refusées avant d'en faire d'autres.";
+
+/** Toutes les demandes en attente, lues par pages de 100 : des demandes récentes en masse ne cachent pas les autres. */
+async function toutesEnAttenteMcp(file: { list(filtre: { status: 'pending'; limit: number; before?: number }): Promise<ApprovalAction[]> }): Promise<ApprovalAction[]> {
+  const toutes = new Map<string, ApprovalAction>();
+  let avant: number | undefined;
+  for (let page = 0; page < 50; page++) {
+    const lot = await file.list({ status: 'pending', limit: 100, ...(avant !== undefined ? { before: avant } : {}) });
+    let nouvelles = 0;
+    for (const a of lot) if (!toutes.has(a.id)) { toutes.set(a.id, a); nouvelles++; }
+    if (lot.length < 100 || nouvelles === 0) break;
+    avant = lot[lot.length - 1]!.createdAt + 1;
+  }
+  return [...toutes.values()];
+}
+
+` : ''}/** Un refus du programme (droit, séparation, règle « refuser ») se dit ; une panne interne ne se décrit jamais au dehors. */
 function messageRefus(erreur: unknown): string {
   const e = erreur as { statut?: unknown; name?: unknown; message?: unknown } | null;
   if (e && typeof e.message === 'string' && (typeof e.statut === 'number' || e.name === 'Refus')) return e.message.slice(0, 500);
@@ -1312,7 +1330,8 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
         // par la file d'accords (le compte lui-même, ou le rôle de « avec accord de <role> »).
         const meta = (action.meta ?? {}) as { compteId?: string | null };
         const compte = meta.compteId ? await options.usersStore.findById(String(meta.compteId)) : null;
-        if (!compte) throw new ApprovalError('forbidden', "Le compte qui a demandé cette action n'existe plus.");
+        // Un compte supprimé ou retiré garde sa ligne (src/humalis/comptes.ts) : il ne fait plus rien faire.
+        if (!compte || compteFerme(compte as { role?: unknown })) throw new ApprovalError('forbidden', "Le compte qui a demandé cette action n'existe plus.");
         const demandeur = moiDuCompte(compte as unknown as Record<string, unknown>);
         if (!autoriseMcp(demandeur, outil.qui) || !autoriseMcp(demandeur, outil.quiAction)) {
           throw new ApprovalError('forbidden', "Le compte qui a demandé cette action n'a plus le droit de la faire.");
@@ -1339,7 +1358,12 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
       });
   proposerAccord = options.accordsPartages
     ? options.accordsPartages.proposer
-    : async (entree) => fileAutonome!.propose(entree);
+    : async (entree) => {
+        // Au plus ACCORDS_EN_ATTENTE_MAX demandes en attente par compte (comme la file des agents du serveur).
+        const enAttente = await fileAutonome!.list({ status: 'pending', requestedBy: entree.requestedBy, limit: ACCORDS_EN_ATTENTE_MAX });
+        if (enAttente.length >= ACCORDS_EN_ATTENTE_MAX) throw Object.assign(new Error(TROP_D_ACCORDS), { statut: 429 });
+        return fileAutonome!.propose(entree);
+      };
   ` : ''}
 
   const handlers = new Map<string, StreamableHttpHandler>();
@@ -1413,23 +1437,29 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
             if (outil.accord !== undefined && proposerAccord) {
               const idAccord = randomBytes(24).toString('base64url');
               const roleRequis = outil.accord === 'personne' ? null : outil.accord;
-              const proposee = await proposerAccord({
-                id: idAccord,
-                type: 'mcp:' + route.adresse + ':' + outil.action + ':' + outil.donnee,
-                input: { id, parametres },
-                requestedBy: String(moi.id),
-                ttlMs: dureeAccordMs,
-                meta: {
-                  agent: 'mcp:' + route.adresse,
-                  conversationId: '',
-                  compteId: String(moi.id),
-                  roleRequis,
-                  donnee: outil.donnee,
-                  action: outil.action,
-                  cible: id,
-                  qui: outil.quiAction,
-                },
-              });
+              let proposee: Awaited<ReturnType<NonNullable<typeof proposerAccord>>>;
+              try {
+                proposee = await proposerAccord({
+                  id: idAccord,
+                  type: 'mcp:' + route.adresse + ':' + outil.action + ':' + outil.donnee,
+                  input: { id, parametres },
+                  requestedBy: String(moi.id),
+                  ttlMs: dureeAccordMs,
+                  meta: {
+                    agent: 'mcp:' + route.adresse,
+                    conversationId: '',
+                    compteId: String(moi.id),
+                    roleRequis,
+                    donnee: outil.donnee,
+                    action: outil.action,
+                    cible: id,
+                    qui: outil.quiAction,
+                  },
+                });
+              } catch (erreur) {
+                // Trop de demandes en attente pour ce compte : l'agent externe le lit, rien n'est enregistré.
+                return { isError: true, content: [{ type: 'text', text: messageRefus(erreur) }] };
+              }
               const payload = {
                 statut: 'en_attente_accord',
                 accordId: proposee.id,
@@ -1523,7 +1553,7 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
       res.set('Cache-Control', 'no-store');
       if (!fileAutonome) { res.json([]); return; }
       const moi = moiDeReq(req);
-      const enAttente = await fileAutonome.list({ status: 'pending', limit: 100 });
+      const enAttente = await toutesEnAttenteMcp(fileAutonome);
       res.json(
         enAttente
           .filter((a) => {

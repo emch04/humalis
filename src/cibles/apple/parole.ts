@@ -268,14 +268,6 @@ function whisperSwift(w: WhisperApple): string {
 // MARK: - whisper.cpp (sur l'appareil, avec le modèle de humalis.modeles.json)
 
 #if canImport(Speech) && !os(tvOS) && !os(watchOS)
-/// Refuse toute redirection qui quitterait https://.
-private final class RedirectionSureParole: NSObject, URLSessionTaskDelegate, Sendable {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
-        guard let url = request.url, ModeleTranscriptionHumalis.estUrlSure(url) else { return nil }
-        return request
-    }
-}
-
 /// Le modèle de transcription : téléchargé au premier usage, vérifié par son empreinte ; faux, coupé ou trop gros, il est effacé.
 enum ModeleTranscriptionHumalis {
     static let chemin = ${s(w.modele.chemin)}
@@ -324,22 +316,19 @@ enum ModeleTranscriptionHumalis {
         guard let url = URL(string: adresse), estUrlSure(url) else {
             throw ErreurParoleHumalis(message: "L'adresse du modèle « \\(chemin) » doit utiliser https://.")
         }
-        let session = URLSession(configuration: .ephemeral, delegate: RedirectionSureParole(), delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        let (temporaire, reponse) = try await session.download(from: url)
-        defer { try? fm.removeItem(at: temporaire) }
-        guard let http = reponse as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw ErreurParoleHumalis(message: "Le téléchargement du modèle de transcription a échoué.")
-        }
         do {
-            try? fm.removeItem(at: partiel)
-            try fm.moveItem(at: temporaire, to: partiel)
-            let recu = taille(partiel)
-            if recu > tailleMax { throw ErreurParoleHumalis(message: "Le modèle de transcription dépasse la taille maximale autorisée.") }
-            if http.expectedContentLength > 0, recu != http.expectedContentLength {
-                throw ErreurParoleHumalis(message: "Le téléchargement du modèle de transcription a été interrompu.")
+            // En flux, borné : chaque morceau est haché et écrit à son arrivée, coupé au-delà de la taille maximale.
+            let recu: (empreinte: String, octets: Int64)
+            do {
+                recu = try await TelechargementBorneHumalis.telecharger(url, vers: partiel, tailleMax: tailleMax, estSure: { ModeleTranscriptionHumalis.estUrlSure($0) })
+            } catch let refus as RefusTelechargementHumalis {
+                switch refus {
+                case .tropGrand: throw ErreurParoleHumalis(message: "Le modèle de transcription dépasse la taille maximale autorisée.")
+                case .interrompu: throw ErreurParoleHumalis(message: "Le téléchargement du modèle de transcription a été interrompu.")
+                default: throw ErreurParoleHumalis(message: "Le téléchargement du modèle de transcription a échoué.")
+                }
             }
-            guard try empreinte(partiel) == sha256 else {
+            guard recu.empreinte == sha256 else {
                 throw ErreurParoleHumalis(message: "L'empreinte SHA-256 du modèle « \\(chemin) » ne correspond pas : fichier refusé et effacé.")
             }
             try? fm.removeItem(at: final)

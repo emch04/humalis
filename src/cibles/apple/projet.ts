@@ -1,3 +1,4 @@
+import { NOM_TELECHARGEMENT_SWIFT, TELECHARGEMENT_BORNE_SWIFT } from './telechargement.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { emploieLaRefraction, emploieLesMatieresFines } from '../commun/rendu-r4.js';
 import { utiliseFourier, utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
@@ -1421,6 +1422,8 @@ export function genererProjetApple(application: Application, options: OptionsApp
     ecrire('Humalis/Vision.swift', VISION_SWIFT);
     for (const [chemin, contenu] of paquetVisionApple(options.visionApple !== false)) fichiers.set(chemin, contenu);
   }
+  // Le téléchargement borné des modèles (en flux, coupé au-delà de la taille maximale), partagé par IA5 et IA7.
+  if (avecIaAppareil || whisperApple) ecrire(NOM_TELECHARGEMENT_SWIFT, TELECHARGEMENT_BORNE_SWIFT);
   if (avecIaAppareil) {
     ecrire('Humalis/IaAppareil.swift', iaAppareilSwift(application, options.modelesIa, localIa) + conversationsIaSwift(application));
     // Les agents de l'appareil (IA6, P14) : la boucle portée en Swift.

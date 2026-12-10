@@ -103,14 +103,30 @@ export function genreDuSon(o: Uint8Array): string | undefined {
   return undefined;
 }
 
-/** La durée d'un WAV, lue dans ses morceaux « fmt » et « data » ; undefined si elle ne se lit pas. */
+/**
+ * La durée d'un WAV, lue dans ses morceaux « fmt » et « data » ; undefined si l'en-tête ne se lit pas ou se contredit
+ * (morceau « fmt » absent ou coupé, pas de « data », débit nul). En PCM (et en flottant), le débit déclaré doit valoir
+ * fréquence × bloc : un débit faux ne fait pas passer 11 minutes pour une seconde.
+ */
 export function dureeWav(o: Uint8Array): number | undefined {
   const vue = new DataView(o.buffer, o.byteOffset, o.byteLength);
   let octetsParSeconde = 0;
   for (let p = 12; p + 8 <= o.length;) {
     const nom = String.fromCharCode(o[p]!, o[p + 1]!, o[p + 2]!, o[p + 3]!);
     const taille = vue.getUint32(p + 4, true);
-    if (nom === 'fmt ' && p + 16 <= o.length) octetsParSeconde = vue.getUint32(p + 16, true);
+    if (nom === 'fmt ') {
+      if (taille < 16 || p + 24 > o.length) return undefined;
+      const format = vue.getUint16(p + 8, true);
+      const frequence = vue.getUint32(p + 12, true);
+      const declare = vue.getUint32(p + 16, true);
+      const bloc = vue.getUint16(p + 20, true);
+      // PCM (1), flottant (3), extensible (0xFFFE) : le débit est exactement fréquence × bloc ; un autre débit déclaré
+      // est un en-tête qui se contredit.
+      const pcm = format === 1 || format === 3 || format === 0xfffe;
+      if (pcm && declare !== frequence * bloc) return undefined;
+      octetsParSeconde = declare;
+      if (octetsParSeconde <= 0) return undefined;
+    }
     if (nom === 'data') return octetsParSeconde > 0 ? Math.min(taille, o.length - p - 8) / octetsParSeconde : undefined;
     p += 8 + taille + (taille % 2);
   }
@@ -173,6 +189,8 @@ export function creerTranscription(env: Record<string, string | undefined>, opti
       const genre = genreDuSon(octets);
       if (!genre) throw options.refus("ce fichier n'est pas un son : on transcrit un WAV, MP3, FLAC, Ogg, M4A ou WebM.", 400);
       const duree = genre === 'wav' ? dureeWav(octets) : undefined;
+      // Un WAV dont l'en-tête ne se lit pas ou se contredit n'est pas envoyé : sa durée ne se vérifie pas.
+      if (genre === 'wav' && duree === undefined) throw options.refus("ce son WAV est illisible : son en-tête est incomplet ou incohérent.", 400);
       if (duree !== undefined && duree > DUREE_MAX_SECONDES) throw options.refus('le son à transcrire dure plus de 10 minutes.', 413);
       if (duree === 0) throw options.refus('le son à transcrire est vide.', 400);
       const formulaire = new FormData();
