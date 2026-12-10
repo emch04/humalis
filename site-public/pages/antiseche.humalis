@@ -1262,6 +1262,25 @@ page "antiseche" a l'adresse "/antiseche" :
                                 agent externe connecte peut lire produit
                                 agent externe connecte peut faire "rembourser" sur commande avec accord
                 bloc avec style "aide-entree" :
+                    texte "Un client demande, le gérant accepte" en anglais "A customer asks, the manager approves" avec style "aide-besoin"
+                    code humalis :
+                        serveur "boutique" :
+                            roles gerant
+                            ia
+                            donnee commande par compte :
+                                total : nombre
+                                statut : texte au depart "ouverte"
+                            route "commandes" :
+                                connecte peut lire commande
+                                connecte peut faire "annuler" sur commande :
+                                    changer commande.statut par "annulee"
+                            agent "guichet" :
+                                consignes "Tu aides les clients à suivre leur commande."
+                                peut lire commande
+                                peut faire "annuler" sur commande avec accord de gerant
+                            route "aide" :
+                                connecte peut parler a agent "guichet"
+                bloc avec style "aide-entree" :
                     texte "Un outil MCP extérieur avec accord" en anglais "An outside MCP tool with approval" avec style "aide-besoin"
                     code humalis :
                         serveur "agence" :

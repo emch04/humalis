@@ -5555,7 +5555,10 @@ model.
 it directly: the server stores an unforgeable pending approval (random ID, 15-minute lifetime,
 single-use, bound to the exact account and action) and streams it. Nothing runs until the person (or
 required role for `avec accord de gerant`) approves via `POST /api/<route>/accords/:id` or
-`POST /auth/agents/accords/:id` (`{ decision: "approuver" }` or `"refuser"`).
+`POST /auth/agents/accords/:id` (`{ decision: "approuver" }` or `"refuser"`). The approval grants no right: the
+action runs on behalf of the person the agent was working for, with their rights and separation, never with those of
+the manager or admin who approves; if their account was deleted or removed in the meantime, nothing is done. A person
+(or a scheduled agent) has at most 50 pending approvals: beyond that, the agent is refused until they are decided.
 
 **Delegation and scheduled agents.** `peut confier a agent "comptable"` delegates work to another
 agent, which keeps its own tools and the same caller's rights (delegation cycles are rejected at
@@ -5581,7 +5584,8 @@ HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
 `se souvient des conversations` persists bounded per-account history in the server database (memory,
 SQLite or PostgreSQL). `POST /api/aide` streams `{ t }`, `{ etape }`, `{ accord }` and `{ fin }`;
 `GET /api/aide/conversations` and `GET /api/aide/conversations/:id` return the account's step
-journal (or all journals for admins). A conversation answers one turn at a time: a message sent (or
+journal (or all journals for admins). Only the conversation's own account continues it: an admin reads it but cannot
+write to it, otherwise the agent would act with the admin's rights on messages written by someone else. A conversation answers one turn at a time: a message sent (or
 an approval given) while the agent is still writing waits for that turn to end, even when the app runs
 as several instances (the turn is held in Redis when `HUMALIS_CACHE_ADRESSE` is set, otherwise in
 PostgreSQL).
@@ -5799,7 +5803,7 @@ refused at the MCP endpoint, except those in `HUMALIS_MCP_ORIGINES`.
 waits in the same approval queue as the server's agents. The person approves it in the app
 (`POST /auth/agents/accords/:id`), with their session; an outside agent token has no access there.
 With `avec accord de gerant`, a manager approves it, and the action runs on behalf of the person who
-asked, with their own rights.
+asked, with their own rights; an account deleted or removed in the meantime no longer gets anything done.
 
 #### On-device models
 
@@ -5859,7 +5863,7 @@ test "résume en local" de page "notes" :
 }
 ```
 
-Any file whose hash does not match, whose download is cut short, that exceeds `tailleMaxMo`, or that is served over non-`https://` is **refused and deleted**.
+Any file whose hash does not match, whose download is cut short, that exceeds `tailleMaxMo`, or that is served over non-`https://` is **refused and deleted**. The download is streamed: it stops as soon as `tailleMaxMo` is exceeded, even when the server does not announce the file size, and the verified file is stored without being copied (it never takes twice its space).
 - **`comme <donnee>`** works on engines that support guided generation (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via JSON schema), with strict client-side schema verification; it is refused at compile time for `.onnx` models.
 - **Targets**: web, desktop (Electron), Apple (iPhone, iPad, Mac) and Android. Windows, the static site, native C, CLI programs and Godot refuse `sur l'appareil` with its line number and a clear message.
 
@@ -5938,7 +5942,7 @@ page "accueil" :
 
 - `HUMALIS_TRANSCRIPTION_ADRESSE`: the full address of the service, in the `/v1/audio/transcriptions` format (OpenAI compatible). whisper.cpp (MIT licence) serves it on your machine: `whisper-server -m ggml-base-q5_1.bin --inference-path /v1/audio/transcriptions` (WAV, MP3 and FLAC; with `--convert` and ffmpeg, the other formats). `HUMALIS_TRANSCRIPTION_MODELE` and `HUMALIS_TRANSCRIPTION_CLE` are optional; the key only goes over `https://`, except to this machine.
 - Without an address, the server says so at startup and refuses every transcription with a clear message. A badly written address stops it from starting.
-- The sound is checked before it leaves: an empty sound, a file that is not a sound (recognised by its first bytes), more than 25 MB or a WAV longer than 10 minutes is refused. A refusal from the service or an outage cancels the action: nothing changes.
+- The sound is checked before it leaves: an empty sound, a file that is not a sound (recognised by its first bytes), more than 25 MB, a WAV longer than 10 minutes or a WAV whose header is incomplete or contradicts itself is refused. A refusal from the service or an outage cancels the action: nothing changes.
 - The call to the service happens outside the transaction, as for the AI: the action then checks that the record has not changed, and writes all or nothing. The language sent is the application's.
 
 #### On-device agents
@@ -6028,6 +6032,21 @@ test "le coach note une séance" de page "coach" :
   of the wrong type is refused. `qui repond "…"` gives the answer.
 - **Targets**: web, desktop, Apple (iPhone, iPad, Mac) and Android. Windows, the static site, C, CLI programs and Godot
   refuse the agent with its line.
+
+#### A complete example: the shop and its agents
+
+The repository's `exemples/zone-ia` folder gathers this whole chapter in two files:
+
+- `boutique.humalis`: a server with an **adviser** (`agent "conseiller" avec ia "rapide"`) that reads the catalogue
+  and the person's orders and refunds, only for a manager and after their approval; a **watcher** that sums up the
+  orders still open every morning and sends it to the admins (`tous les jours a 7 h :`); an `agent externe` route
+  that offers the catalogue and the refund (with approval) to an MCP client connected through OAuth; the
+  "catalogue", "aide" and "connexion" pages, and their tests with the simulated AI;
+- `carnet.humalis`: an **offline** app (`ia "locale" sur l'appareil`) whose "rangeur" agent files the person's notes
+  into folders with two of the program's functions, without sending anything over the network.
+
+`humalis compile exemples/zone-ia/boutique.humalis --cible serveur`, then `--cible web`, `apple` or `android`;
+the notebook compiles for the web, desktop, Apple and Android.
 
 #### Taking a payment
 

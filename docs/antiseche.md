@@ -1379,6 +1379,26 @@ serveur "boutique" :
         agent externe connecte peut faire "rembourser" sur commande avec accord
 ```
 
+### Un client demande, le gérant accepte | A customer asks, the manager approves
+```humalis complet
+serveur "boutique" :
+    roles gerant
+    ia
+    donnee commande par compte :
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "commandes" :
+        connecte peut lire commande
+        connecte peut faire "annuler" sur commande :
+            changer commande.statut par "annulee"
+    agent "guichet" :
+        consignes "Tu aides les clients à suivre leur commande."
+        peut lire commande
+        peut faire "annuler" sur commande avec accord de gerant
+    route "aide" :
+        connecte peut parler a agent "guichet"
+```
+
 ### Un outil MCP extérieur avec accord | An outside MCP tool with approval
 ```humalis complet
 serveur "agence" :

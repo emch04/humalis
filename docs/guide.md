@@ -5554,7 +5554,10 @@ le serveur enregistre une demande d'accord non forgeable (identifiant tiré au h
 de 15 minutes, usage unique, liée au compte et à l'action exacte) et l'envoie dans le flux. Rien
 n'est modifié avant que la personne (ou le rôle pour `avec accord de gerant`) n'approuve sur
 `POST /api/<route>/accords/:id` ou `POST /auth/agents/accords/:id` (`{ decision: "approuver" }` ou
-`"refuser"`).
+`"refuser"`). L'accord ne donne aucun droit : l'action se fait au nom de la personne pour qui l'agent travaillait,
+avec ses droits et sa séparation, jamais avec ceux du gérant ou de l'admin qui accepte ; si son compte a été
+supprimé ou retiré entre-temps, rien n'est fait. Une personne (ou un agent à heure fixe) a au plus 50 demandes en
+attente : au-delà, l'agent reçoit un refus jusqu'à ce qu'elles soient tranchées.
 
 **Délégation et travail à heure fixe.** `peut confier a agent "comptable"` permet à un agent de
 confier une sous-tâche à un autre agent, qui garde ses propres outils tout en conservant les droits
@@ -5582,6 +5585,8 @@ HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
 SQLite ou PostgreSQL). La route `POST /api/aide` répond au fil de l'eau (texte `{ t }`, étapes
 `{ etape }`, accords `{ accord }`, fin `{ fin }`) ; `GET /api/aide/conversations` et
 `GET /api/aide/conversations/:id` relisent le journal des étapes pour le compte (et pour l'admin).
+Seul le compte d'une conversation la poursuit : l'admin la lit, mais ne peut pas y écrire, sinon l'agent agirait
+avec les droits de l'admin sur des messages écrits par quelqu'un d'autre.
 Une conversation répond un tour à la fois : un message envoyé (ou un accord donné) pendant que l'agent
 écrit encore attend la fin de ce tour, même quand l'application tourne à plusieurs exemplaires (le
 tour se garde dans Redis si `HUMALIS_CACHE_ADRESSE` est réglée, sinon dans PostgreSQL).
@@ -5803,7 +5808,7 @@ autre origine est refusé au point MCP, sauf celles de `HUMALIS_MCP_ORIGINES`.
 elle attend dans la même file d'accords que les agents du serveur. La personne l'accepte dans
 l'application (`POST /auth/agents/accords/:id`), avec sa session ; un jeton d'agent externe n'y a pas
 accès. Avec `avec accord de gerant`, un gérant l'accepte, et l'action se fait au nom de la personne
-qui l'a demandée, avec ses droits à elle.
+qui l'a demandée, avec ses droits à elle ; un compte supprimé ou retiré entre-temps ne fait plus rien faire.
 
 #### Modèles sur l'appareil
 
@@ -5863,7 +5868,7 @@ test "résume en local" de page "notes" :
 }
 ```
 
-Un fichier dont l'empreinte ne correspond pas, dont le téléchargement est coupé, qui dépasse `tailleMaxMo` ou qui vient d'une adresse non `https://` est **refusé et effacé**.
+Un fichier dont l'empreinte ne correspond pas, dont le téléchargement est coupé, qui dépasse `tailleMaxMo` ou qui vient d'une adresse non `https://` est **refusé et effacé**. Le téléchargement se fait en flux : il est coupé dès que `tailleMaxMo` est dépassé, même quand le serveur n'annonce pas la taille du fichier, et le fichier vérifié est rangé sans être copié (il ne prend jamais deux fois sa place).
 - **`comme <donnee>`** fonctionne avec les modèles qui prennent en charge la sortie guidée (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via schéma JSON), avec revérification stricte du schéma ; il est refusé à la compilation pour un modèle `.onnx`.
 - **Cibles** : web, bureau (Electron), Apple (iPhone, iPad, Mac) et Android. Windows, le site statique, le C natif, le programme en ligne de commande et Godot refusent `sur l'appareil` avec la ligne et un message clair.
 
@@ -5942,7 +5947,7 @@ page "accueil" :
 
 - `HUMALIS_TRANSCRIPTION_ADRESSE` : l'adresse complète du service, au format `/v1/audio/transcriptions` (compatible OpenAI). whisper.cpp (licence MIT) le sert sur votre machine : `whisper-server -m ggml-base-q5_1.bin --inference-path /v1/audio/transcriptions` (WAV, MP3 et FLAC ; avec `--convert` et ffmpeg, les autres formats). `HUMALIS_TRANSCRIPTION_MODELE` et `HUMALIS_TRANSCRIPTION_CLE` sont facultatifs ; la clé ne part qu'en `https://`, sauf vers cette machine.
 - Sans adresse, le serveur le dit au démarrage et refuse chaque transcription avec un message clair. Une adresse mal écrite l'empêche de démarrer.
-- Le son est vérifié avant de partir : un son vide, un fichier qui n'est pas un son (reconnu à ses premiers octets), plus de 25 Mo ou un WAV de plus de 10 minutes sont refusés. Un refus du service ou une panne annule l'action : rien n'est changé.
+- Le son est vérifié avant de partir : un son vide, un fichier qui n'est pas un son (reconnu à ses premiers octets), plus de 25 Mo, un WAV de plus de 10 minutes ou un WAV dont l'en-tête est incomplet ou se contredit sont refusés. Un refus du service ou une panne annule l'action : rien n'est changé.
 - L'appel au service se fait hors de la transaction, comme pour l'IA : l'action vérifie ensuite que la fiche n'a pas changé, puis écrit tout ou rien. La langue envoyée est celle de l'application.
 
 #### Les agents sur l'appareil
@@ -6034,6 +6039,21 @@ test "le coach note une séance" de page "coach" :
   manque ou une valeur du mauvais type est refusé. `qui repond "…"` donne la réponse.
 - **Cibles** : web, bureau, Apple (iPhone, iPad, Mac) et Android. Windows, le site statique, le C, le programme et Godot
   refusent l'agent avec sa ligne.
+
+#### Un exemple complet : la boutique et ses agents
+
+Le dossier `exemples/zone-ia` du dépôt rassemble tout ce chapitre dans deux fichiers :
+
+- `boutique.humalis` : un serveur avec un **conseiller** (`agent "conseiller" avec ia "rapide"`) qui lit le catalogue
+  et les commandes de la personne et rembourse, seulement pour un gérant et après son accord ; un **veilleur** qui
+  résume chaque matin les commandes encore ouvertes et l'envoie aux admins (`tous les jours a 7 h :`) ; une route
+  `agent externe` qui offre la lecture du catalogue et le remboursement (avec accord) à un client MCP connecté par
+  OAuth ; les pages « catalogue », « aide » et « connexion », et leurs essais avec l'IA simulée ;
+- `carnet.humalis` : une application **hors ligne** (`ia "locale" sur l'appareil`) dont l'agent « rangeur » range les
+  notes de la personne dans des dossiers avec deux fonctions du programme, sans rien envoyer sur le réseau.
+
+`humalis compile exemples/zone-ia/boutique.humalis --cible serveur` puis `--cible web`, `apple` ou `android` ;
+le carnet se compile pour le web, le bureau, Apple et Android.
 
 #### Encaisser un paiement
 
