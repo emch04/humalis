@@ -10,8 +10,11 @@ export interface RouteAgentTest { adresse: string; agent: string }
 /** Chaque cas repart d'un contexte isolé. */
 export async function executerDansChromium(sortie: string, adresse: string, cas: { fichier: string; test: CasTest & { page: string } }[], detail = false, routesAgents: RouteAgentTest[] = []): Promise<ResultatVerification[]> {
   const require = createRequire(join(sortie, 'package.json'));
-  const { chromium } = require('playwright') as { chromium: { launch: () => Promise<any> } };
-  const navigateur = await chromium.launch();
+  const { chromium } = require('playwright') as { chromium: { launch: (options?: { channel?: string }) => Promise<any> } };
+  // Le Chromium complet sans fenêtre, pas l'ancien headless shell que Playwright prend par défaut : sur un Mac dont
+  // la session est verrouillée, ce dernier ne produit plus d'images (requestAnimationFrame ne se déclenche plus) et
+  // chaque clic attend en vain que l'élément soit stable. Repli sur le shell quand il est seul installé.
+  const navigateur = await chromium.launch({ channel: 'chromium' }).catch(() => chromium.launch());
   const resultats: ResultatVerification[] = [];
   try {
     for (const { fichier, test } of cas) {
