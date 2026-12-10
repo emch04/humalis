@@ -835,7 +835,8 @@ export type OutilAgent =
   | { genre: 'lire'; donnee: string; ligne: number }
   | { genre: 'faire'; action: string; donnee: string; accord?: 'personne' | string; ligne: number }
   | { genre: 'confier'; agent: string; ligne: number }
-  | { genre: 'mcp'; source: string; ligne: number };
+  /** « peut utiliser les outils de "meteo" [avec accord [de <role>]] » : chaque appel attend l'accord d'une personne. */
+  | { genre: 'mcp'; source: string; accord?: 'personne' | string; ligne: number };
 
 /** « agent "conseiller" avec ia "rapide" : » dans un serveur (IA2, P10, P12, P13). */
 export interface AgentServeur {

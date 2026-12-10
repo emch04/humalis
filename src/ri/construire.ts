@@ -542,7 +542,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
             nom: a.nom,
             ia: a.ia ?? '',
             consignes: a.consignes?.texte ?? '',
-            outils: a.outils.map((o) => (o.genre === 'lire' ? { genre: 'lire' as const, donnee: o.donnee } : o.genre === 'faire' ? { genre: 'faire' as const, action: o.action, donnee: o.donnee, ...(o.accord !== undefined ? { accord: o.accord } : {}) } : o.genre === 'mcp' ? { genre: 'mcp' as const, source: o.source } : { genre: 'confier' as const, agent: o.agent })),
+            outils: a.outils.map((o) => (o.genre === 'lire' ? { genre: 'lire' as const, donnee: o.donnee } : o.genre === 'faire' ? { genre: 'faire' as const, action: o.action, donnee: o.donnee, ...(o.accord !== undefined ? { accord: o.accord } : {}) } : o.genre === 'mcp' ? { genre: 'mcp' as const, source: o.source, ...(o.accord !== undefined ? { accord: o.accord } : {}) } : { genre: 'confier' as const, agent: o.agent })),
             ...(a.maxEtapes ? { maxEtapes: a.maxEtapes.valeur } : {}),
             ...(a.maxEuros ? { maxEuros: a.maxEuros.valeur } : {}),
             ...(a.memoire ? { memoire: true as const } : {}),

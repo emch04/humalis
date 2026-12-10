@@ -1906,6 +1906,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» : le type «…» n’existe pas dans le programme. Types : aucun.", "HUM-3114"],
   ["«…» est écrit deux fois sur la même ligne.", "HUM-3115"],
   ["l’IA sur l’appareil «…» n’existe pas. IA déclarées : ia \"…\".", "HUM-3116"],
+  ["après «…», écrivez «…» ou «…» : peut utiliser les outils de \"…\" avec accord", "HUM-3500"],
+  ["l’agent «…» est appelé par une tâche planifiée sans personne derrière lui : précisez quel rôle donne son accord pour les outils de «…», par exemple «…».", "HUM-3501"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2078,6 +2080,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["attend une liste de points (avec reelle et imaginaire)", "HUM-1786"],
   ["dans un événement, rangez le tableau dans une variable", "HUM-1790"],
   ["ne peut pas mêler « agent externe » et d’autres règles", "HUM-3011"],
+  ["précisez quel rôle donne son accord pour les outils de", "HUM-3501"],
   ["« changer compte » ne s'utilise que dans un événement", "HUM-0077"],
   ["« parler a agent » ne s'utilise que dans un événement", "HUM-0077"],
   ["un formulaire ne peut pas être créé dans un événement", "HUM-0093"],
@@ -2235,6 +2238,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["puis le nom de la fonction dans la bibliothèque", "HUM-1686"],
   ["une moyenne glissante dit sur combien de lignes", "HUM-1771"],
   ["l’IA sans nom est déjà déclarée dans ce serveur", "HUM-2503"],
+  ["peut utiliser les outils de \"meteo\" avec accord", "HUM-3500"],
   ["un tableau contient « colonnes » et « rangee »", "HUM-0002"],
   ["« classer » ne s'utilise que dans un événement", "HUM-0077"],
   ["le nom « utilisateur » est pris par la session", "HUM-0189"],

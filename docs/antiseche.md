@@ -1379,6 +1379,41 @@ serveur "boutique" :
         agent externe connecte peut faire "rembourser" sur commande avec accord
 ```
 
+### Un outil MCP extérieur avec accord | An outside MCP tool with approval
+```humalis complet
+serveur "agence" :
+    roles gerant
+    ia
+    donnee client :
+        nom : texte
+    route "clients" :
+        connecte peut lire client
+    agent "assistant" :
+        consignes "Tu aides l'équipe."
+        peut lire client
+        peut utiliser les outils de "messagerie" avec accord
+        peut utiliser les outils de "meteo" avec accord de gerant
+    route "aide" :
+        connecte peut parler a agent "assistant"
+```
+
+### Un accord sans rôle pour un agent à heure fixe | An approval without a role for a scheduled agent
+```faux complet
+serveur "agence" :
+    roles gerant
+    ia
+    donnee client :
+        nom : texte
+    route "clients" :
+        connecte peut lire client
+    agent "veilleur" :
+        consignes "Tu surveilles."
+        peut lire client
+        peut utiliser les outils de "messagerie" avec accord
+    tous les jours a 7 h :
+        demander a agent "veilleur" "Résume" dans resume
+```
+
 ### Un agent externe sans compte | An outside agent without an account
 ```faux complet
 serveur "boutique" :

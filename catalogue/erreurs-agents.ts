@@ -130,7 +130,8 @@ export const ENTREES_ERREURS_AGENTS: EntreeErreur[] = [
     'Déclare ce rôle dans « roles » ou utilise un rôle existant.',
     base('    agent "conseiller" :\n        consignes "A"\n        peut faire "rembourser" sur commande avec accord de directeur'),
     AGENT_OK,
-    'n’est pas déclaré dans le serveur'),
+    // Deux endroits : l'accord d'une action, et celui des outils d'un serveur MCP extérieur (même message).
+    'n’est pas déclaré dans le serveur', 2),
   e('agent-accord-tache-sans-role', 'sens', 'Un accord sans rôle sur un agent appelé par une tâche planifiée',
     'Une tâche planifiée tourne sans personne connectée : un « avec accord » doit donc nommer le rôle qui décide.',
     'Écris « avec accord de gerant » (ou un autre rôle déclaré).',

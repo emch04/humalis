@@ -2219,7 +2219,21 @@ function analyserAgentServeur(flux: FluxTokens): AgentServeur {
         }
         flux.avancer();
         const source = flux.avancer().valeur;
-        outils.push({ genre: 'mcp', source, ligne });
+        let accord: 'personne' | string | undefined;
+        if (estLeMot(flux.actuel(), 'avec')) {
+          flux.avancer();
+          if (!estLeMot(flux.actuel(), 'accord')) {
+            throw new ErreurSyntaxique(`après « avec », écrivez « accord » ou « accord de gerant » : peut utiliser les outils de "${source}" avec accord`, ligne);
+          }
+          flux.avancer();
+          // « de » est sauté par le lexer : si un nom suit sur la ligne, c'est le rôle qui donne son accord.
+          if (!flux.verifier('FIN_LIGNE') && !flux.verifier('DEDENT') && !flux.estFini()) {
+            accord = flux.attendreNom('le rôle qui donne son accord : avec accord de gerant').nom;
+          } else {
+            accord = 'personne';
+          }
+        }
+        outils.push({ genre: 'mcp', source, ...(accord !== undefined ? { accord } : {}), ligne });
         return;
       }
       throw new ErreurSyntaxique('dans un agent, après « peut », écrivez « lire <donnee> », « faire "…" sur <donnee> » ou « confier a agent "…" ».', ligne);

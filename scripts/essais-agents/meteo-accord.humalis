@@ -1,0 +1,36 @@
+# Un agent utilise les outils d'un serveur MCP extérieur, avec accord : chaque appel attend l'accord de la personne,
+# montré par la carte d'accord de la page (Accepter, Refuser). Rejoué par scripts/essai-mcp-accord-pages.mjs.
+serveur "boutique" :
+    ia
+    donnee produit :
+        nom : texte
+        prix : nombre
+    route "produits" :
+        tout le monde peut lire produit
+        seul admin peut creer produit
+
+    agent "conseiller" :
+        consignes "Tu es le conseiller d'une boutique de vélos. Réponds en français, en une ou deux phrases. Pour la météo, utilise toujours l'outil de prévision du serveur meteo, puis donne la température qu'il indique."
+        peut lire produit
+        peut utiliser les outils de "meteo" avec accord
+        au plus 6 etapes
+        se souvient des conversations
+
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+page "aide" :
+    variable reponse = ""
+    titre "Conseiller"
+    si utilisateur est connecte :
+        champ "question"
+        bouton "Envoyer"
+        texte reponse
+    sinon :
+        champ "email"
+        champ "mot de passe"
+        bouton "Se connecter"
+    quand l'utilisateur clique sur "Se connecter" :
+        se connecter avec champ "email" et champ "mot de passe"
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "conseiller" champ "question" dans reponse

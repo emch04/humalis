@@ -1993,6 +1993,8 @@ export const CODES: Record<string, string> = {
   "ia-appareil-comme-inconnu": "HUM-3114",
   "ia-appareil-modele-repete": "HUM-3115",
   "ia-appareil-inconnue": "HUM-3116",
+  "mcp-accord-forme": "HUM-3500",
+  "mcp-accord-tache-sans-role": "HUM-3501",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

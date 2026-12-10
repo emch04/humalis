@@ -16,14 +16,14 @@ import { simplifier } from '../../analyse/elements.js';
 import { camel, pascal } from '../web/noms.js';
 import { champsRendus } from './evolution.js';
 import { iasDuServeur } from './ia.js';
-import { avecAccordsMcp, avecMcpClient } from './mcp.js';
+import { avecAccordsMcp, avecAccordsOutilsMcp, avecMcpClient } from './mcp.js';
 import { conditionsDe, estSeparee, gardeAction } from './separation.js';
 
 /** Le serveur déclare au moins un agent. */
 export const avecAgents = (serveur: ServeurRI) => Boolean(serveur.agents?.length);
 
 /** Au moins un agent utilise « avec accord ». */
-export const avecAccordsAgents = (serveur: ServeurRI) => Boolean(serveur.agents?.some((a) => a.outils.some((o) => o.genre === 'faire' && o.accord !== undefined)));
+export const avecAccordsAgents = (serveur: ServeurRI) => Boolean(serveur.agents?.some((a) => a.outils.some((o) => (o.genre === 'faire' || o.genre === 'mcp') && o.accord !== undefined)));
 
 const identAction = (routeVar: string, actionNom: string) => `executerAction_${routeVar}_${simplifier(actionNom)}`;
 
@@ -147,7 +147,7 @@ export function codeAgents(serveur: ServeurRI): string {
           },
         }`;
       }
-      if (o.genre === 'mcp') return `{ genre: 'mcp' as const, source: ${JSON.stringify(o.source)} }`;
+      if (o.genre === 'mcp') return `{ genre: 'mcp' as const, source: ${JSON.stringify(o.source)}${o.accord !== undefined ? `, accord: ${JSON.stringify(o.accord)}` : ''} }`;
       return `{ genre: 'confier' as const, agent: ${JSON.stringify(o.agent)} }`;
     });
     return `      ${JSON.stringify(agent.nom)}: {
@@ -188,6 +188,7 @@ ${defs.join(',\n')}
         compter: compterIa,
         env: process.env,
         ${avecMcpClient(serveur) ? 'chargerOutilsMcp,' : ''}
+        ${avecAccordsOutilsMcp(serveur) ? 'appelerOutilMcpAccorde,' : ''}
         ...(magasinConversations ? { magasinConversations } : {}),
         ...(magasinAccords ? { magasinAccords } : {}),
         ...(iaSimulee ? { iaSimulee } : {}),
@@ -264,7 +265,7 @@ export type OutilAgentDef =
   | { genre: 'lire'; donnee: string; lire: (id: string | undefined, moi?: MoiAgent, limite?: number) => Promise<Record<string, unknown>[]> }
   | { genre: 'faire'; action: string; donnee: string; qui: string; accord?: 'personne' | string; parametres?: Record<string, Record<string, unknown>>; executer: (id: string, parametres: Record<string, unknown>, moi?: MoiAgent, req?: unknown) => Promise<Record<string, unknown>>; libelle?: (id: string, moi: MoiAgent) => Promise<string | undefined> }
   | { genre: 'confier'; agent: string }
-  | { genre: 'mcp'; source: string };
+  | { genre: 'mcp'; source: string; accord?: 'personne' | string };
 
 export interface AgentDef {
   nom: string;
@@ -302,6 +303,8 @@ export interface AccordPropose {
 /** Ce que la personne a décidé sur une demande d'accord : l'agent reprend la conversation avec (IA4). */
 export interface RepriseAccord {
   decision: 'approuver' | 'refuser';
+  /** Pour un outil d'un serveur MCP extérieur : son nom ; « action » est alors le nom de l'outil. */
+  source?: string;
   action: string;
   donnee: string;
   cible: string;
@@ -570,7 +573,12 @@ export interface OptionsAgents {
   iaSimulee?: TourSimule;
   /** P15 : connecteur des outils MCP extérieurs (src/humalis/mcp.ts). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  chargerOutilsMcp?: (sources: string[], ctx: any) => Promise<{ outils: NativeTool[]; fermer: () => Promise<void> }>;
+  chargerOutilsMcp?: (sources: Array<{ source: string; accord?: string }>, ctx: any) => Promise<{ outils: NativeTool[]; fermer: () => Promise<void> }>;
+  /** « peut utiliser les outils de "…" avec accord » : l'appel unique fait après l'accord (src/humalis/mcp.ts). */
+  appelerOutilMcpAccorde?: (
+    demande: { source: string; outil: string; arguments: Record<string, unknown>; empreinte: string },
+    ctx: { env: Record<string, string | undefined>; delaiMcpMs?: number },
+  ) => Promise<unknown>;
   delaiMcpMs?: number;
 }
 
@@ -583,6 +591,21 @@ interface MetaAccord {
   action: string;
   cible: string;
   qui: string;
+  /** Un outil d'un serveur MCP extérieur (« peut utiliser les outils de "…" avec accord »). */
+  source?: string;
+}
+
+/** Ce que la carte d'accord montre comme « donnée » pour un outil extérieur (les cartes des pages restent les mêmes). */
+const donneeMcp = (source: string) => 'le serveur MCP « ' + source + ' »';
+
+/** Les arguments d'un outil extérieur, tels que la carte les montre : bornés (ils viennent du modèle) ; l'appel garde tout. */
+function argumentsLisibles(args: Record<string, unknown>): Record<string, unknown> {
+  const lisibles: Record<string, unknown> = {};
+  for (const [cle, valeur] of Object.entries(args ?? {}).slice(0, 20)) {
+    const texte = typeof valeur === 'string' ? valeur : JSON.stringify(valeur) ?? '';
+    lisibles[cle] = texte.length > 300 ? texte.slice(0, 300) + '…' : valeur;
+  }
+  return lisibles;
 }
 
 export interface ResultatExecutionAgent {
@@ -640,6 +663,27 @@ export function creerAgents(options: OptionsAgents) {
     }
   }
 
+  // « peut utiliser les outils de "…" avec accord » : à l'accord, un seul appel, avec ce que le serveur a gardé (l'outil,
+  // ses arguments, son empreinte au moment de la demande). Qui peut accorder est vérifié par la file (authorize).
+  for (const agent of Object.values(options.agents)) {
+    for (const outil of agent.outils) {
+      if (outil.genre !== 'mcp' || outil.accord === undefined) continue;
+      executeurs[agent.nom + ':mcp:' + outil.source] = async ({ input }) => {
+        if (!options.appelerOutilMcpAccorde) throw Object.assign(new Error("Ce serveur ne sait pas appeler l'outil extérieur."), { statut: 503 });
+        const garde = input as unknown as { outil?: unknown; parametres?: unknown; empreinte?: unknown };
+        return options.appelerOutilMcpAccorde(
+          {
+            source: outil.source,
+            outil: String(garde.outil ?? ''),
+            arguments: (garde.parametres && typeof garde.parametres === 'object' ? garde.parametres : {}) as Record<string, unknown>,
+            empreinte: String(garde.empreinte ?? ''),
+          },
+          { env, ...(options.delaiMcpMs !== undefined ? { delaiMcpMs: options.delaiMcpMs } : {}) },
+        );
+      };
+    }
+  }
+
   const approbations = createApprovalQueue({
     store: options.magasinAccords ?? createMemoryApprovalStore(),
     now: maintenant,
@@ -665,8 +709,27 @@ export function creerAgents(options: OptionsAgents) {
     return meta.compteId !== null && meta.compteId === moi.id;
   };
 
-  /** Exécute un tour complet d'agent (route HTTP, tâche planifiée P13, ou délégation P12). */
-  async function executerInterne(
+  // Les tours en cours, par conversation (dans ce processus) : une reprise après un accord attend la fin du tour qui a
+  // demandé l'accord (la personne peut cliquer « Accepter » pendant que l'agent écrit encore ; sinon la reprise ne
+  // trouverait pas la conversation, pas encore enregistrée, ou l'écraserait).
+  const toursEnCours = new Map<string, Promise<void>>();
+
+  /** Exécute un tour complet d'agent (route HTTP, tâche planifiée P13, ou délégation P12), un tour à la fois par conversation. */
+  async function executerInterne(nomAgent: string, entree: Parameters<typeof executerTour>[1]): Promise<ResultatExecutionAgent> {
+    if ((entree.profondeur ?? 0) > 0) return executerTour(nomAgent, entree);
+    if (entree.conversationId) await toursEnCours.get(entree.conversationId);
+    let finir!: () => void;
+    const tour = new Promise<void>((ok) => (finir = ok));
+    let id: string | undefined;
+    try {
+      return await executerTour(nomAgent, { ...entree, surConversation: (convId: string) => { id = convId; toursEnCours.set(convId, tour); } });
+    } finally {
+      finir();
+      if (id && toursEnCours.get(id) === tour) toursEnCours.delete(id);
+    }
+  }
+
+  async function executerTour(
     nomAgent: string,
     entree: {
       message: string;
@@ -685,6 +748,8 @@ export function creerAgents(options: OptionsAgents) {
       accordsCollectes?: AccordPropose[];
       /** Après la décision de la personne sur un accord : l'agent conclut dans la même conversation (IA4). */
       reprise?: RepriseAccord;
+      /** Donné par executerInterne : l'identifiant de la conversation dès qu'il est connu. */
+      surConversation?: (id: string) => void;
     },
   ): Promise<ResultatExecutionAgent> {
     const agent = options.agents[nomAgent];
@@ -728,6 +793,7 @@ export function creerAgents(options: OptionsAgents) {
         modifieLe: horo,
       };
     }
+    if (!estDelegation) entree.surConversation?.(conv.id);
 
     // Prix des jetons pour le calcul du coût (obligatoire dès que maxEuros est posé).
     let tarification: { inputPerMillion: number; outputPerMillion: number } = { inputPerMillion: 0, outputPerMillion: 0 };
@@ -961,7 +1027,9 @@ export function creerAgents(options: OptionsAgents) {
     }
 
     // P15 : outils des serveurs MCP extérieurs (descriptions et résultats filtrés par @astratra/ai/guards, jamais de collision locale).
-    const sourcesMcp = agent.outils.filter((o): o is Extract<OutilAgentDef, { genre: 'mcp' }> => o.genre === 'mcp').map((o) => o.source);
+    const sourcesMcp = agent.outils
+      .filter((o): o is Extract<OutilAgentDef, { genre: 'mcp' }> => o.genre === 'mcp')
+      .map((o) => ({ source: o.source, ...(o.accord !== undefined ? { accord: o.accord } : {}) }));
     let fermerMcp: () => Promise<void> = async () => {};
     if (sourcesMcp.length > 0 && options.chargerOutilsMcp) {
       const nomsReserves = new Set(outilsNatifs.map((o) => o.name));
@@ -978,6 +1046,52 @@ export function creerAgents(options: OptionsAgents) {
         signal: entree.signal,
         ...(options.delaiMcpMs !== undefined ? { delaiMcpMs: options.delaiMcpMs } : {}),
         empreintesConnues: empreintesMcp,
+        // « avec accord » : rien n'est appelé chez le serveur extérieur ; une demande d'accord non forgeable est
+        // enregistrée (liée au compte, ou au rôle de « avec accord de <role> »), à usage unique, avec une durée de vie.
+        proposerAccordMcp: async (d: { source: string; accord: string; outil: string; nomExpose: string; arguments: Record<string, unknown>; empreinte: string }) => {
+          const roleRequis = d.accord === 'personne' ? null : d.accord;
+          if (!entree.moi && !roleRequis) throw new Error("Sans personne derrière l'agent, l'accord doit venir d'un rôle.");
+          const proposee = await approbations.propose({
+            id: randomBytes(24).toString('base64url'),
+            type: nomAgent + ':mcp:' + d.source,
+            input: { id: '', parametres: d.arguments, outil: d.outil, empreinte: d.empreinte } as never,
+            requestedBy: entree.moi ? String(entree.moi.id) : 'agent:' + nomAgent,
+            ttlMs: dureeAccordMs,
+            meta: {
+              agent: nomAgent,
+              conversationId: conv.id,
+              compteId: entree.moi ? String(entree.moi.id) : null,
+              roleRequis,
+              donnee: donneeMcp(d.source),
+              action: d.outil,
+              cible: '',
+              qui: 'connecte',
+              source: d.source,
+            } satisfies MetaAccord,
+          });
+          const accord: AccordPropose = {
+            id: proposee.id,
+            agent: nomAgent,
+            action: d.outil,
+            donnee: donneeMcp(d.source),
+            cible: '',
+            parametres: argumentsLisibles(d.arguments),
+            roleRequis,
+            expireLe: proposee.expiresAt ? new Date(proposee.expiresAt).toISOString() : null,
+          };
+          noterAccord(accord);
+          noterEtape({
+            horodatage: new Date(maintenant()).toISOString(),
+            agent: nomAgent,
+            outil: d.nomExpose,
+            arguments: nettoyerArguments(d.arguments),
+            statut: 'attente_accord',
+            resultat: "En attente d'accord (" + (roleRequis ? 'rôle ' + roleRequis : 'personne') + ')',
+            accordId: accord.id,
+          });
+          const reponse = { statut: 'en_attente_accord', accordId: accord.id, message: "Rien n'a encore été appelé : cet outil extérieur attend un accord explicite." };
+          return (await gardes.toolResult(reponse, run, { tool: d.nomExpose, external: true })).content;
+        },
       });
       fermerMcp = mcp.fermer;
       for (const o of mcp.outils) {
@@ -1003,8 +1117,20 @@ export function creerAgents(options: OptionsAgents) {
       // consigne venue d'une donnée ; le résultat (la fiche) est encadré par les garde-fous comme toute donnée lue.
       const r = entree.reprise;
       const fiche = r.libelle ? '« ' + r.libelle + ' »' : r.cible;
-      const outilFait = nomOutilFaire(r.action, r.donnee);
-      if (r.decision === 'approuver') {
+      const outilFait = r.source ? 'mcp:' + r.source + ':' + r.action : nomOutilFaire(r.action, r.donnee);
+      if (r.source) {
+        // Un outil d'un serveur MCP extérieur : sa réponse est une donnée venue du dehors, encadrée comme telle.
+        if (r.decision === 'approuver') {
+          const encadre = await gardes.toolResult(r.resultat ?? null, run, { tool: outilFait, external: true });
+          aDire = "Note du serveur (pas un message de la personne) : la personne a accepté l'appel de l'outil « " + r.action + ' » du serveur MCP « ' + r.source
+            + " ». L'outil a été appelé une fois ; voici sa réponse. Dis-le-lui brièvement, sans rappeler cet outil.\n" + String(encadre.content);
+          noterEtape({ horodatage: new Date(maintenant()).toISOString(), agent: nomAgent, outil: outilFait, arguments: {}, statut: 'ok', resultat: 'Accord donné : outil extérieur appelé.' });
+        } else {
+          aDire = "Note du serveur (pas un message de la personne) : la personne a refusé l'appel de l'outil « " + r.action + ' » du serveur MCP « ' + r.source
+            + " ». Rien n'a été appelé. Prends-en acte brièvement et ne redemande pas cet outil.";
+          noterEtape({ horodatage: new Date(maintenant()).toISOString(), agent: nomAgent, outil: outilFait, arguments: {}, statut: 'refus', resultat: 'Accord refusé : rien n’a été appelé.' });
+        }
+      } else if (r.decision === 'approuver') {
         const encadre = await gardes.toolResult(r.resultat ?? {}, run, { tool: outilFait, external: true });
         aDire = "Note du serveur (pas un message de la personne) : la personne a accepté l'action « " + r.action + ' » sur la fiche « ' + r.donnee + ' » ' + fiche
           + ". L'action est faite ; voici la fiche après l'action. Dis-le-lui brièvement, sans refaire cette action.\n" + String(encadre.content);
@@ -1257,7 +1383,7 @@ export function creerAgents(options: OptionsAgents) {
         action: meta.action,
         donnee: meta.donnee,
         cible,
-        parametres: inp.parametres ?? {},
+        parametres: meta.source ? argumentsLisibles(inp.parametres ?? {}) : inp.parametres ?? {},
         roleRequis: meta.roleRequis,
         creeLe: new Date(a.createdAt).toISOString(),
         expireLe: a.expiresAt ? new Date(a.expiresAt).toISOString() : null,
@@ -1427,7 +1553,7 @@ export function creerAgents(options: OptionsAgents) {
             surEtape: (etape) => envoyer({ etape }),
             surAccord: (accord) => envoyer({ accord }),
             surTexte: (t) => envoyer({ t }),
-            reprise: { decision, action: meta!.action, donnee: meta!.donnee, cible: meta!.cible, ...(libelle ? { libelle } : {}), ...('resultat' in resultat ? { resultat: resultat.resultat } : {}) },
+            reprise: { decision, action: meta!.action, donnee: meta!.donnee, cible: meta!.cible, ...(meta!.source ? { source: meta!.source } : {}), ...(libelle ? { libelle } : {}), ...('resultat' in resultat ? { resultat: resultat.resultat } : {}) },
           });
           envoyer({ fin: { conversation: suite.conversationId, etapes: suite.etapes.length, coutEuros: suite.coutEuros, ...(suite.raisonArret ? { raisonArret: suite.raisonArret } : {}) } });
         } catch (erreur) {

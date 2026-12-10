@@ -5653,6 +5653,37 @@ can never pass for a read or an action of the program, and bypass no right. Thei
 of descriptions and results, and the response time are bounded; a tool that changes between
 discovery and call is refused; every call is written to the step journal, without the token.
 
+**With approval, before every call.** An outside tool may write on its side (send a message, place an
+order). `avec accord` requires a person's approval before **every** call:
+
+```humalis
+serveur "agence" :
+    roles gerant
+    ia
+    donnee client :
+        nom : texte
+    route "clients" :
+        connecte peut lire client
+
+    agent "assistant" :
+        consignes "Tu aides l'équipe."
+        peut lire client
+        peut utiliser les outils de "messagerie" avec accord
+        peut utiliser les outils de "meteo" avec accord de gerant
+
+    route "aide" :
+        connecte peut parler a agent "assistant"
+```
+
+When the agent wants to call a "messagerie" tool, nothing is called: an approval request is recorded,
+and the page shows the same card as for an action ("Action « envoyer » sur le serveur MCP
+« messagerie »", with the arguments). The person the agent acts for accepts or refuses; with `avec
+accord de gerant`, a manager (or an admin) does. The approval is single-use and expires after
+15 minutes. On approval, the tool is read again from the outside server and called, once, with the
+arguments kept by the server, only if it has not changed since the request; its answer goes back to
+the agent as data, and the agent resumes the conversation. An agent that runs on a schedule, with
+nobody behind it, must name the approving role (`avec accord de gerant`).
+
 **Offering your actions to outside agents.** In a route, the subject `agent externe` followed by who
 (`connecte`, `admin`, a role) opens an MCP endpoint (`/api/outils`) whose tools are exactly those reads
 (`lire_produit`) and actions (`faire_annuler_commande`). The outside agent acts on behalf of an
@@ -5662,16 +5693,44 @@ never leave. An outside agent can only read or run an action already written (ne
 `modifier` or `supprimer` directly), and never without an account: `agent externe tout le monde` is
 refused.
 
-**The outside agent's token.** The signed-in person creates a token for their agent in the app:
-`POST /auth/mcp/jeton` (`{ route: "outils" }`) returns `{ jeton, jti, ressource, expireLe }`. This
-token is only valid for that MCP endpoint, for that person only, 15 minutes by default
-(`HUMALIS_MCP_JETON_DUREE`, in seconds, one hour at most); it is never valid as an app session. They
-list their tokens with `GET /auth/mcp/jetons` and close one with `DELETE /auth/mcp/jetons/:jti`;
-signing out everywhere closes them all. The agent sends it in the `Authorization: Bearer …` header;
-without a valid token the endpoint answers 401 and points to its protected resource metadata
-(`/.well-known/oauth-protected-resource/api/outils`). In production, set `HUMALIS_ADRESSE` (the
-server's public address): the resource and the token audience start with it. A browser from another
-origin is refused, except those in `HUMALIS_MCP_ORIGINES`.
+**The outside agent signs in with OAuth.** The MCP endpoint is a resource protected by OAuth 2.1, as
+the MCP standard requires: the outside agent (a desktop assistant, another service) gets its token on
+its own, with nothing to copy. Without a token, the endpoint answers 401 and points to its metadata
+(`/.well-known/oauth-protected-resource/api/outils`), which lead to the app's authorization server
+(`/.well-known/oauth-authorization-server/oauth`). The agent then opens, in the person's browser, the
+app's consent screen: who is asking (the agent's address), what it will be able to do (the route's
+tools, with the person's rights), "Autoriser" or "Refuser". The person must be signed in to the app in
+that browser, and only authorizes for themselves.
+
+The rest is done by the security pack (`@astratra/security`): PKCE required, a token limited to that
+MCP endpoint (a token for `/api/catalogue` is worthless on `/api/outils`), short-lived (5 minutes by
+default, `HUMALIS_MCP_JETON_DUREE` in seconds, one hour at most), refreshed with a token that changes
+on every use (a reused refresh token brings the whole authorization down), revocable by the agent
+(`POST /oauth/revoke`). An agent token is never valid as an app session. "Sign out everywhere" cuts
+its access tokens; deleting the account cuts them all. The person sees the agents they authorized, and
+removes one's access, on the `/oauth/autorisations` page (or with `GET /oauth/grants` and
+`POST /oauth/grants`).
+
+The outside agent identifies itself with the `https://` address of a document that describes it
+("Client ID Metadata Document"): the server reads it itself, never following a private address. Known
+agents can also be declared ahead of time in `.env`, and only they accepted:
+
+```
+HUMALIS_ADRESSE=https://api.example.com
+HUMALIS_MCP_CLIENTS=[{"client_id":"https://agent.example.com/client.json","redirect_uris":["https://agent.example.com/callback"],"client_name":"Assistant"}]
+HUMALIS_MCP_CLIENTS_CONNUS_SEULEMENT=oui
+HUMALIS_LIMITE_OAUTH=60
+```
+
+`HUMALIS_ADRESSE` (the public address, `https://`) is required in production: the token issuer, the
+resource and its audience start with it; without it, only `http://127.0.0.1` is accepted (tests on
+the machine). Authorizations are stored in PostgreSQL, SQLite or in memory. `HUMALIS_LIMITE_OAUTH`
+bounds the requests per minute and per address on these routes. A browser from another origin is
+refused at the MCP endpoint, except those in `HUMALIS_MCP_ORIGINES`.
+
+Until every agent speaks OAuth, the signed-in person can still create a short token by hand for their
+agent (`POST /auth/mcp/jeton`, `{ route: "outils" }`, see `GET /auth/mcp/jetons` and
+`DELETE /auth/mcp/jetons/:jti`), sent in `Authorization: Bearer …`.
 
 **Approval comes from the person, never from the agent.** An action `avec accord` does not run: it
 waits in the same approval queue as the server's agents. The person approves it in the app

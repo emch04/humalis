@@ -604,7 +604,7 @@ export type OutilAgentRI =
   | { genre: 'lire'; donnee: string }
   | { genre: 'faire'; action: string; donnee: string; accord?: 'personne' | string }
   | { genre: 'confier'; agent: string }
-  | { genre: 'mcp'; source: string };
+  | { genre: 'mcp'; source: string; accord?: 'personne' | string };
 
 /** Un outil offert aux agents extérieurs sur une route MCP (IA3, P16). */
 export type OutilMcpRI =

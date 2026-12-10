@@ -1968,7 +1968,10 @@ test "le conseiller demande l'accord" de page "aide" :
 `peut utiliser les outils de "meteo"` donne à un agent les outils d'un serveur MCP extérieur, dont
 l'adresse se règle dans le `.env` (`HUMALIS_MCP_METEO_ADRESSE`, `HUMALIS_MCP_METEO_JETON`). Le sujet
 `agent externe` ouvre un point MCP qui offre aux agents extérieurs les lectures et les actions
-écrites, au nom d'un compte, avec ses droits ; un accord vient toujours de la personne.
+écrites, au nom d'un compte, avec ses droits ; un accord vient toujours de la personne. L'agent
+extérieur se connecte par OAuth 2.1 (consentement de la personne dans l'application, PKCE, jeton
+limité au point MCP, liste des agents autorisés sur `/oauth/autorisations`). Avec `avec accord` (ou
+`avec accord de gerant`), chaque appel d'un outil du serveur extérieur attend l'accord d'une personne.
 
 ```humalis
 serveur "boutique" :
@@ -1991,6 +1994,7 @@ serveur "boutique" :
         consignes "Tu aides les clients."
         peut lire produit
         peut utiliser les outils de "meteo"
+        peut utiliser les outils de "messagerie" avec accord
 
     route "aide" :
         connecte peut parler a agent "conseiller"

@@ -284,6 +284,10 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
           erreur(`« avec accord de ${outil.accord} » : le rôle « ${outil.accord} » n’est pas déclaré dans le serveur "${serveur.nom}". Rôles : ${[...rolesConnus].join(', ')}.${proposerNom(outil.accord, rolesConnus)}`, outil.ligne);
         }
       } else if (outil.genre === 'mcp') {
+        // Même message que pour une action : le même code, la même correction.
+        if (outil.accord && outil.accord !== 'personne' && !rolesConnus.has(outil.accord)) {
+          erreur(`« avec accord de ${outil.accord} » : le rôle « ${outil.accord} » n’est pas déclaré dans le serveur "${serveur.nom}". Rôles : ${[...rolesConnus].join(', ')}.${proposerNom(outil.accord, rolesConnus)}`, outil.ligne);
+        }
         if (!nomIaValide(outil.source)) {
           erreur(`« peut utiliser les outils de "${outil.source}" » : un nom de serveur MCP commence par une lettre, puis des lettres, des chiffres, des espaces, - ou _ (30 caractères au plus). L’adresse se règle dans le .env, jamais dans le programme.`, outil.ligne);
         } else {

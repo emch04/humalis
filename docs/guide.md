@@ -5656,6 +5656,37 @@ action du programme, et ne contournent aucun droit. Leur nombre, la taille des d
 résultats et le délai de réponse sont bornés ; un outil qui change entre sa découverte et son appel
 est refusé ; chaque appel est noté dans le journal des étapes, sans le jeton.
 
+**Avec accord, avant chaque appel.** Un outil extérieur peut écrire chez lui (envoyer un message,
+passer une commande). `avec accord` exige l'accord d'une personne avant **chaque** appel :
+
+```humalis
+serveur "agence" :
+    roles gerant
+    ia
+    donnee client :
+        nom : texte
+    route "clients" :
+        connecte peut lire client
+
+    agent "assistant" :
+        consignes "Tu aides l'équipe."
+        peut lire client
+        peut utiliser les outils de "messagerie" avec accord
+        peut utiliser les outils de "meteo" avec accord de gerant
+
+    route "aide" :
+        connecte peut parler a agent "assistant"
+```
+
+Quand l'agent veut appeler un outil de « messagerie », rien n'est appelé : une demande d'accord est
+enregistrée, et la page montre la même carte que pour une action (« Action « envoyer » sur le serveur
+MCP « messagerie » », avec les arguments). La personne pour qui l'agent agit accepte ou refuse ; avec
+`avec accord de gerant`, c'est un gérant (ou un admin). L'accord sert une fois et expire après
+15 minutes. À l'accord, l'outil est relu chez le serveur extérieur et n'est appelé, une seule fois,
+avec les arguments gardés par le serveur, que s'il n'a pas changé depuis la demande ; sa réponse
+revient à l'agent comme une donnée, et l'agent reprend la conversation. Un agent qui tourne à heure
+fixe, sans personne derrière lui, doit nommer le rôle qui accorde (`avec accord de gerant`).
+
 **Offrir ses actions aux agents extérieurs.** Dans une route, le sujet `agent externe` suivi de qui
 (`connecte`, `admin`, un rôle) ouvre un point MCP (`/api/outils`) dont les outils sont exactement ces
 lectures (`lire_produit`) et ces actions (`faire_annuler_commande`). L'agent extérieur agit au nom
@@ -5665,17 +5696,45 @@ fois, et les champs `en secret` ne sortent pas. Un agent externe ne peut que lir
 déjà écrite (jamais `creer`, `modifier` ou `supprimer` directement), et jamais sans compte : `agent
 externe tout le monde` est refusé.
 
-**Le jeton de l'agent extérieur.** La personne connectée crée un jeton pour son agent dans
-l'application : `POST /auth/mcp/jeton` (`{ route: "outils" }`) rend `{ jeton, jti, ressource,
-expireLe }`. Ce jeton ne vaut que pour ce point MCP, pour elle seule, 15 minutes par défaut
-(`HUMALIS_MCP_JETON_DUREE`, en secondes, une heure au plus) ; il ne vaut jamais comme session de
-l'application. Elle voit ses jetons avec `GET /auth/mcp/jetons` et en ferme un avec
-`DELETE /auth/mcp/jetons/:jti` ; se déconnecter partout les ferme tous. L'agent l'envoie dans
-l'en-tête `Authorization: Bearer …` ; sans jeton valable, le point répond 401 et indique ses
-métadonnées de ressource protégée (`/.well-known/oauth-protected-resource/api/outils`). En
-production, réglez `HUMALIS_ADRESSE` (l'adresse publique du serveur) : la ressource et l'audience des
-jetons la commencent. Un navigateur d'une autre origine est refusé, sauf celles de
-`HUMALIS_MCP_ORIGINES`.
+**L'agent extérieur se connecte par OAuth.** Le point MCP est une ressource protégée par OAuth 2.1,
+comme le demande la norme MCP : l'agent extérieur (un assistant de bureau, un autre service) obtient
+seul son jeton, sans rien copier. Sans jeton, le point répond 401 et indique ses métadonnées
+(`/.well-known/oauth-protected-resource/api/outils`), qui mènent au serveur d'autorisation de
+l'application (`/.well-known/oauth-authorization-server/oauth`). L'agent ouvre alors, dans le
+navigateur de la personne, l'écran de consentement de l'application : qui demande (l'adresse de
+l'agent), ce qu'il pourra faire (les outils de la route, avec les droits de la personne), « Autoriser »
+ou « Refuser ». La personne doit être connectée à l'application dans ce navigateur, et n'autorise que
+pour elle-même.
+
+Le reste est fait par le pack de sécurité (`@astratra/security`) : PKCE obligatoire, jeton limité à
+ce point MCP (un jeton pour `/api/catalogue` ne vaut rien sur `/api/outils`), court (5 minutes par
+défaut, `HUMALIS_MCP_JETON_DUREE` en secondes, une heure au plus), rafraîchi par un jeton qui change à
+chaque usage (un jeton de rafraîchissement réutilisé fait tomber toute l'autorisation), révocable par
+l'agent (`POST /oauth/revoke`). Un jeton d'agent ne vaut jamais comme session de l'application.
+« Se déconnecter partout » coupe ses jetons d'accès ; supprimer le compte les coupe tous. La personne
+voit les agents qu'elle a autorisés, et retire l'accès de l'un d'eux, sur la page
+`/oauth/autorisations` (ou par `GET /oauth/grants` et `POST /oauth/grants`).
+
+L'agent extérieur se présente par l'adresse `https://` d'un document qui le décrit (« Client ID
+Metadata Document ») : le serveur le lit lui-même, sans jamais suivre une adresse privée. On peut
+aussi déclarer d'avance les agents connus dans le `.env`, et n'accepter qu'eux :
+
+```
+HUMALIS_ADRESSE=https://api.exemple.fr
+HUMALIS_MCP_CLIENTS=[{"client_id":"https://agent.exemple.fr/client.json","redirect_uris":["https://agent.exemple.fr/retour"],"client_name":"Assistant"}]
+HUMALIS_MCP_CLIENTS_CONNUS_SEULEMENT=oui
+HUMALIS_LIMITE_OAUTH=60
+```
+
+`HUMALIS_ADRESSE` (l'adresse publique, en `https://`) est obligatoire en production : l'émetteur des
+jetons, la ressource et leur audience la commencent ; sans elle, seul `http://127.0.0.1` est accepté
+(essais sur la machine). Les autorisations se rangent dans PostgreSQL, SQLite ou en mémoire.
+`HUMALIS_LIMITE_OAUTH` borne les demandes par minute et par adresse sur ces routes. Un navigateur d'une
+autre origine est refusé au point MCP, sauf celles de `HUMALIS_MCP_ORIGINES`.
+
+En attendant que tous les agents parlent OAuth, la personne connectée peut encore créer à la main un
+jeton court pour son agent (`POST /auth/mcp/jeton`, `{ route: "outils" }`, voir `GET /auth/mcp/jetons`
+et `DELETE /auth/mcp/jetons/:jti`), qu'il envoie dans `Authorization: Bearer …`.
 
 **L'accord vient de la personne, jamais de l'agent.** Une action `avec accord` ne s'exécute pas :
 elle attend dans la même file d'accords que les agents du serveur. La personne l'accepte dans

@@ -535,7 +535,8 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
     expect(metaRes.status).toBe(200);
     const meta = await metaRes.json();
     expect(meta.resource).toBe(url + '/api/outils');
-    expect(meta.authorization_servers).toEqual([url]);
+    // Le serveur d'autorisation OAuth du pack (RFC 8414 à /.well-known/oauth-authorization-server/oauth).
+    expect(meta.authorization_servers).toEqual([url + '/oauth']);
     expect(meta.bearer_methods_supported).toEqual(['header']);
 
     // 2. Sans jeton → 401 avec WWW-Authenticate Bearer resource_metadata.

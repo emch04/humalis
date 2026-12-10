@@ -1054,6 +1054,9 @@ class Traduction {
               if (o.genre === 'faire' && o.accord === 'personne') {
                 this.erreur(`l’agent « ${agent.nom} » est appelé par une tâche planifiée sans personne derrière lui : précisez quel rôle donne son accord pour « ${o.action} », par exemple « avec accord de gerant ».`, o.ligne);
               }
+              if (o.genre === 'mcp' && o.accord === 'personne') {
+                this.erreur(`l’agent « ${agent.nom} » est appelé par une tâche planifiée sans personne derrière lui : précisez quel rôle donne son accord pour les outils de « ${o.source} », par exemple « avec accord de gerant ».`, o.ligne);
+              }
               if (o.genre === 'confier') {
                 const suivant = agents.find((a) => a.nom === o.agent);
                 if (suivant) verifierAccords(suivant);

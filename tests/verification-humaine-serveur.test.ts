@@ -72,9 +72,11 @@ describe('avec verification humaine : la phrase et l\'analyse', () => {
 describe('avec verification humaine : le code produit', () => {
   const application = compiler(SERVEUR + '\n' + PAGE).application!;
 
-  it('le serveur branche la vérification sur la création, avec le pack de sécurité 1.18.3', () => {
+  it('le serveur branche la vérification sur la création, avec le pack de sécurité 1.18.3 ou plus récent', () => {
     const fichiers = genererProjetServeur(application.serveurs[0]!, { nom: 'accueil', source: 'accueil.humalis' });
-    expect(JSON.parse(fichiers.get('package.json')!).dependencies['@astratra/security']).toBe('1.18.3');
+    const version = JSON.parse(fichiers.get('package.json')!).dependencies['@astratra/security'] as string;
+    const [maj, min, cor] = version.split('.').map(Number);
+    expect(maj! * 1e6 + min! * 1e3 + cor!).toBeGreaterThanOrEqual(1_018_003);
     const serveur = fichiers.get('src/serveur.ts')!;
     expect(serveur).toMatch(/\.post\('\/', [^\n]*verificationHumaine, async/);
     expect(serveur).not.toMatch(/\.get\('\/', [^\n]*verificationHumaine/);

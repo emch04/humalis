@@ -1260,6 +1260,40 @@ page "antiseche" a l'adresse "/antiseche" :
                                 agent externe connecte peut lire produit
                                 agent externe connecte peut faire "rembourser" sur commande avec accord
                 bloc avec style "aide-entree" :
+                    texte "Un outil MCP extérieur avec accord" en anglais "An outside MCP tool with approval" avec style "aide-besoin"
+                    code humalis :
+                        serveur "agence" :
+                            roles gerant
+                            ia
+                            donnee client :
+                                nom : texte
+                            route "clients" :
+                                connecte peut lire client
+                            agent "assistant" :
+                                consignes "Tu aides l'équipe."
+                                peut lire client
+                                peut utiliser les outils de "messagerie" avec accord
+                                peut utiliser les outils de "meteo" avec accord de gerant
+                            route "aide" :
+                                connecte peut parler a agent "assistant"
+                bloc avec style "aide-entree" :
+                    texte "Un accord sans rôle pour un agent à heure fixe" en anglais "An approval without a role for a scheduled agent" avec style "aide-besoin"
+                    texte "À éviter" en anglais "Avoid" avec style "aide-eviter"
+                    code humalis :
+                        serveur "agence" :
+                            roles gerant
+                            ia
+                            donnee client :
+                                nom : texte
+                            route "clients" :
+                                connecte peut lire client
+                            agent "veilleur" :
+                                consignes "Tu surveilles."
+                                peut lire client
+                                peut utiliser les outils de "messagerie" avec accord
+                            tous les jours a 7 h :
+                                demander a agent "veilleur" "Résume" dans resume
+                bloc avec style "aide-entree" :
                     texte "Un agent externe sans compte" en anglais "An outside agent without an account" avec style "aide-besoin"
                     texte "À éviter" en anglais "Avoid" avec style "aide-eviter"
                     code humalis :

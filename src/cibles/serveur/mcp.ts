@@ -40,6 +40,10 @@ export const avecMcpClient = (serveur: ServeurRI): boolean => sourcesMcpDuServeu
 /** Au moins une route expose des outils MCP aux agents extérieurs (P16). */
 export const avecMcpServeur = (serveur: ServeurRI): boolean => Boolean(serveur.routesMcp?.length);
 
+/** Au moins un agent attend un accord humain avant chaque appel d'un outil MCP extérieur (« … avec accord »). */
+export const avecAccordsOutilsMcp = (serveur: ServeurRI): boolean =>
+  Boolean(serveur.agents?.some((a) => a.outils.some((o) => o.genre === 'mcp' && o.accord !== undefined)));
+
 /** Le serveur utilise MCP dans un sens ou dans l'autre. */
 export const avecMcp = (serveur: ServeurRI): boolean => avecMcpClient(serveur) || avecMcpServeur(serveur);
 
@@ -95,13 +99,22 @@ export function envMcp(serveur: ServeurRI): string {
   }
   if (avecMcpServeur(serveur)) {
     lignes.push(
-      `# Routes MCP exposées aux agents extérieurs (« agent externe … ») : une personne connectée crée un jeton pour son`,
-      `# agent (POST /auth/mcp/jeton), limité à une route, court et révocable ; l'agent l'envoie en « Authorization: Bearer ».`,
-      `# En production, l'adresse publique (https://api.exemple.fr) : la ressource MCP et l'audience des jetons la commencent.`,
+      `# Routes MCP exposées aux agents extérieurs (« agent externe … ») : l'agent se connecte par OAuth 2.1 (consentement`,
+      `# de la personne dans l'application, /oauth/authorize ; ses agents autorisés : /oauth/autorisations).`,
+      `# Obligatoire en production : l'adresse publique (https://api.exemple.fr). L'émetteur OAuth, la ressource MCP et`,
+      `# l'audience des jetons la commencent ; sans elle, seul http://127.0.0.1 est accepté (essais sur cette machine).`,
       'HUMALIS_ADRESSE=',
-      `# Origines navigateur autorisées, séparées par des virgules (vide : toute origine navigateur est refusée).`,
+      `# Agents connus d'avance (jamais lus sur le réseau), en JSON : [{"client_id":"https://agent.exemple.fr/client.json",`,
+      `# "redirect_uris":["https://agent.exemple.fr/retour"],"client_name":"Assistant"}]. Les autres se décrivent par leur`,
+      `# document https:// (lu sans suivre d'adresse privée), sauf avec HUMALIS_MCP_CLIENTS_CONNUS_SEULEMENT=oui.`,
+      'HUMALIS_MCP_CLIENTS=',
+      'HUMALIS_MCP_CLIENTS_CONNUS_SEULEMENT=',
+      `# Demandes par minute et par adresse sur les routes OAuth (60 par défaut).`,
+      'HUMALIS_LIMITE_OAUTH=',
+      `# Origines navigateur autorisées au point MCP, séparées par des virgules (vide : toute origine navigateur est refusée).`,
       'HUMALIS_MCP_ORIGINES=',
-      `# Durée de vie d'un jeton d'agent externe, en secondes (900 par défaut, 3600 au plus).`,
+      `# Durée de vie d'un jeton d'accès d'agent externe, en secondes (OAuth : 300 par défaut ; jeton fait à la main par`,
+      `# POST /auth/mcp/jeton, en transition : 900 par défaut ; 3600 au plus).`,
       'HUMALIS_MCP_JETON_DUREE=',
     );
   }
@@ -114,10 +127,14 @@ export function lisezmoiMcp(serveur: ServeurRI): string {
   const sources = sourcesMcpDuServeur(serveur);
   if (sources.length) {
     lignes.push(`\nLes outils des serveurs MCP extérieurs (${sources.map((s) => `« ${s} »`).join(', ')}) : l'adresse et le jeton facultatif se règlent dans le \`.env\` (${sources.map((s) => `\`HUMALIS_MCP_${variableIa(s)}_ADRESSE\``).join(', ')} et \`…_JETON\`), rien par défaut ; https:// obligatoire hors de cette machine. Leurs descriptions et leurs résultats passent par les garde-fous de \`@astratra/ai/guards\` comme toute donnée lue ; un outil extérieur est préfixé \`mcp_<serveur>_\`, revérifié avant chaque appel (un outil qui change est refusé), et noté dans le journal des étapes (\`src/humalis/mcp.ts\`).`);
+    const avecAccord = (serveur.agents ?? []).flatMap((a) => a.outils.flatMap((o) => (o.genre === 'mcp' && o.accord !== undefined ? [{ agent: a.nom, source: o.source, accord: o.accord }] : [])));
+    for (const x of avecAccord) {
+      lignes.push(`\nL'agent « ${x.agent} » utilise les outils de « ${x.source} » avec accord${x.accord === 'personne' ? '' : ` de ${x.accord}`} : chaque appel attend ${x.accord === 'personne' ? "l'accord de la personne pour qui l'agent agit" : `l'accord d'un compte du rôle ${x.accord} (ou d'un admin)`} dans l'application (\`/auth/agents/accords\`, la carte d'accord des pages), à usage unique et 15 minutes au plus. Rien n'est appelé avant ; à l'accord, l'outil est relu et n'est appelé, une fois, avec les arguments gardés par le serveur, que s'il n'a pas changé depuis la demande.`);
+    }
   }
   for (const rm of serveur.routesMcp ?? []) {
     const adresse = '/api/' + rm.adresse.replace(/^\/+|\/+$/g, '');
-    lignes.push(`\nLe point MCP \`${adresse}\` (HTTP « streamable », norme 2026-07-28, repli 2025-11-25) offre aux agents extérieurs ${rm.outils.map((o) => (o.genre === 'lire' ? `\`lire_${simplifier(o.donnee)}\`` : `\`faire_${simplifier(o.action)}_${simplifier(o.donnee)}\``)).join(', ')}, avec les droits et la séparation des routes, vérifiés à chaque appel. L'agent agit au nom d'un compte : la personne connectée crée un jeton pour lui avec \`POST /auth/mcp/jeton\` (\`{ route: "${rm.adresse}" }\`), le voit avec \`GET /auth/mcp/jetons\` et le ferme avec \`DELETE /auth/mcp/jetons/:jti\` ; le jeton ne vaut que pour ce point (audience), 15 minutes par défaut (\`HUMALIS_MCP_JETON_DUREE\`, une heure au plus), jamais comme session. Une action « avec accord » attend l'accord de la personne dans l'application (\`/auth/agents/accords\`), jamais celui de l'agent. Les métadonnées de ressource protégée (RFC 9728) sont à \`/.well-known/oauth-protected-resource${adresse}\` ; réglez \`HUMALIS_ADRESSE\` en production.`);
+    lignes.push(`\nLe point MCP \`${adresse}\` (HTTP « streamable », norme 2026-07-28, repli 2025-11-25) offre aux agents extérieurs ${rm.outils.map((o) => (o.genre === 'lire' ? `\`lire_${simplifier(o.donnee)}\`` : `\`faire_${simplifier(o.action)}_${simplifier(o.donnee)}\``)).join(', ')}, avec les droits et la séparation des routes, vérifiés à chaque appel. L'agent agit au nom d'un compte et se connecte par OAuth 2.1 (serveur d'autorisation de \`@astratra/security\`, métadonnées à \`/.well-known/oauth-authorization-server/oauth\`) : la personne connectée consent sur \`/oauth/authorize\` (pour elle seule), PKCE S256 obligatoire, jeton d'accès limité à ce point (audience), court, rafraîchi par rotation, révocable (\`POST /oauth/revoke\`), jamais une session ; ses agents autorisés se voient et se retirent sur \`/oauth/autorisations\`. En transition, la personne peut encore créer un jeton à la main (\`POST /auth/mcp/jeton\`, \`{ route: "${rm.adresse}" }\`, \`GET /auth/mcp/jetons\`, \`DELETE /auth/mcp/jetons/:jti\`), 15 minutes par défaut. Une action « avec accord » attend l'accord de la personne dans l'application (\`/auth/agents/accords\`), jamais celui de l'agent. Les métadonnées de ressource protégée (RFC 9728) sont à \`/.well-known/oauth-protected-resource${adresse}\` ; \`HUMALIS_ADRESSE\` (https://) est obligatoire en production.`);
   }
   return lignes.join('\n');
 }
@@ -214,6 +231,10 @@ ${defs.join(',\n')}
         env: process.env,
         ${avecAccordsMcp(serveur) ? `...(magasinAccords ? { magasinAccords } : {}),` : ''}
         ${avecAgentsServeur && avecAccordsMcp(serveur) ? 'accordsPartages: agentsHumalis.accordsPartages,' : ''}
+        // OAuth 2.1 (@astratra/security) : la garde des sessions dit qui consent ; les autorisations dans la base.
+        gardeSession: authMiddleware,
+        ...(magasinOAuth ? { magasinOAuth } : {}),
+        limitesOAuth: cacheHumalis.limites('oauth') as unknown as RateLimitStore,
       });
       // Monté sur « avant » (hors mongoSanitize, qui retire les clés à points comme io.modelcontextprotocol/protocolVersion).
       const limiteMcp = createApiLimiter({
@@ -221,6 +242,8 @@ ${defs.join(',\n')}
         store: cacheHumalis.limites('api'),
       }) as unknown as RequestHandler;
       monterMcp = (cible) => {
+        // Le serveur d'autorisation OAuth (RFC 8414, consentement, jetons, révocation, liste des autorisations).
+        cible.use(mcpHumalis.routeOAuth);
 ${montages.join('\n')}
         cible.get('/.well-known/oauth-protected-resource', limiteMcp, mcpHumalis.routeMetadonnees(${JSON.stringify(premiere)}));
       };
@@ -233,10 +256,20 @@ ${accordsAutonomes}
 `;
 }
 
-/** Configuration des accords MCP dans `src/demarrer.ts` quand il y a P16 avec accord sans bloc agent. */
+/** Dans `src/demarrer.ts` : les accords MCP (P16 avec accord sans bloc agent) et les autorisations OAuth dans la base. */
 export function demarrerMcp(serveur: ServeurRI, avecAgentsServeur: boolean): string {
-  if (avecAgentsServeur || !avecAccordsMcp(serveur)) return '';
-  return `, ...(pool ? { magasinAccords: magasinAccordsMcpPostgres(pool) } : sqlite ? { magasinAccords: magasinAccordsMcpSqlite(sqlite) } : {})`;
+  const accords = avecAgentsServeur || !avecAccordsMcp(serveur) ? '' : `, ...(pool ? { magasinAccords: magasinAccordsMcpPostgres(pool) } : sqlite ? { magasinAccords: magasinAccordsMcpSqlite(sqlite) } : {})`;
+  const oauth = avecMcpServeur(serveur) ? `, ...(pool ? { magasinOAuth: magasinOAuthBase(pool) } : sqlite ? { magasinOAuth: magasinOAuthBase(sqlite) } : {})` : '';
+  return accords + oauth;
+}
+
+/** Au démarrage : les autorisations OAuth des agents extérieurs se rangent dans PostgreSQL, SQLite ou en mémoire. */
+export function verifDemarrageMcp(serveur: ServeurRI): string {
+  if (!avecMcpServeur(serveur)) return '';
+  return `if (mysql || documents) {
+  arreter("Les autorisations OAuth des agents extérieurs (route MCP « agent externe … ») se rangent dans PostgreSQL, SQLite ou en mémoire : MySQL, MariaDB et les bases de documents ne les portent pas encore.");
+}
+`;
 }
 
 /**
@@ -253,9 +286,9 @@ export function mcpTs(options: { client: boolean; serveur: boolean; accords: boo
     `import { ${[...(options.client ? ['createHash'] : []), ...(options.serveur ? ['hkdfSync', 'randomBytes', 'randomUUID'] : [])].join(', ')} } from 'node:crypto';`,
   ];
   if (options.serveur) {
-    imports.push("import type { Request, RequestHandler, Response } from 'express';");
+    imports.push("import express, { type Request, type RequestHandler, type Response } from 'express';");
     imports.push("import type { UsersStore } from '@astratra/saas-kit';");
-    imports.push("import { signJwt, verifyJwt, type RevocationStore } from '@astratra/security';");
+    imports.push("import { createMemoryOAuthStore, createOAuthAuthorizationServer, createOAuthClientMetadataReader, createPostgresOAuthStore, parseCookieHeader, postgresOAuthSchema, signJwt, verifyJwt, type OAuthClientMetadata, type OAuthConsent, type OAuthStore, type RateLimitStore, type RevocationStore } from '@astratra/security';");
   }
   const importsMcp: string[] = [];
   if (options.client) importsMcp.push('checkArguments', 'createMcpClient', 'createStreamableHttpClientTransport', 'type ToolDefinition', 'type Transport');
@@ -495,6 +528,30 @@ export interface ContexteChargementMcp {
   transportPourSource?: (source: string) => Transport | undefined;
   fetchMcp?: typeof fetch;
   empreintesConnues?: Map<string, string>;
+  /**
+   * « peut utiliser les outils de "…" avec accord » : au lieu d'appeler l'outil, la demande d'accord est enregistrée
+   * par la file d'accords des agents ; ce qui est rendu au modèle dit que rien n'est encore appelé.
+   */
+  proposerAccordMcp?: (demande: DemandeAccordMcp) => Promise<unknown>;
+}
+
+/** Un serveur MCP extérieur d'un agent, et l'accord qu'exige chacun de ses appels (« avec accord [de <role>] »). */
+export interface SourceMcp {
+  source: string;
+  accord?: 'personne' | string;
+}
+
+/** Ce que la file d'accords garde d'un appel d'outil extérieur en attente : rien d'autre ne sera appelé à l'accord. */
+export interface DemandeAccordMcp {
+  source: string;
+  accord: 'personne' | string;
+  /** Le nom de l'outil chez le serveur extérieur (au format vérifié de NOM_ORIGINE_VALIDE). */
+  outil: string;
+  /** Le nom montré au modèle (mcp_<source>_<outil>). */
+  nomExpose: string;
+  arguments: Record<string, unknown>;
+  /** L'empreinte de la définition de l'outil au moment de la demande : l'accord ne vaut que pour celle-là. */
+  empreinte: string;
 }
 
 /**
@@ -502,7 +559,7 @@ export interface ContexteChargementMcp {
  * Chaque description et chaque résultat passe par @astratra/ai/guards ; chaque outil est revérifié avant appel.
  */
 export async function chargerOutilsMcp(
-  sources: string[],
+  sources: Array<string | SourceMcp>,
   ctx: ContexteChargementMcp,
 ): Promise<{ outils: NativeTool[]; fermer: () => Promise<void> }> {
   const outils: NativeTool[] = [];
@@ -511,7 +568,8 @@ export async function chargerOutilsMcp(
   const empreintes = ctx.empreintesConnues ?? new Map<string, string>();
   const vus = new Set<string>(ctx.nomsReserves);
 
-  for (const source of sources) {
+  for (const entree of sources) {
+    const { source, accord } = typeof entree === 'string' ? { source: entree, accord: undefined } : entree;
     const transportPersonnalise = ctx.transportPourSource?.(source);
     let jeton = '';
     let transport: Transport;
@@ -608,7 +666,8 @@ export async function chargerOutilsMcp(
       const nomOriginal = def.name;
       outils.push({
         name: nomExpose,
-        description: descEncadree.content,
+        // L'avertissement est écrit par le serveur, hors de la description encadrée (qui vient du serveur extérieur).
+        description: descEncadree.content + (accord !== undefined ? ' (Chaque appel attend un accord humain dans l’application : rien n’est appelé avant.)' : ''),
         kind: 'read',
         parameters: { type: 'object' as const, ...schemaPropre },
         run: async (args) => {
@@ -675,6 +734,13 @@ export async function chargerOutilsMcp(
             throw new Error(msg);
           }
 
+          // « avec accord » : l'outil, revérifié ci-dessus, n'est pas appelé ; une demande d'accord est enregistrée.
+          if (accord !== undefined) {
+            if (!ctx.proposerAccordMcp) throw new Error('L’outil extérieur « ' + nomOriginal + ' » demande un accord que ce serveur ne sait pas recueillir.');
+            const data = await ctx.proposerAccordMcp({ source, accord, outil: nomOriginal, nomExpose, arguments: argsPropres, empreinte: empreinteActuelle });
+            return { data };
+          }
+
           try {
             const appel = await client.callTool(
               { name: nomOriginal, arguments: argsPropres },
@@ -717,6 +783,72 @@ export async function chargerOutilsMcp(
       await Promise.all(clients.map((c) => c.close().catch(() => {})));
     },
   };
+}
+
+/** Une erreur à dire à la personne qui a accordé (statut HTTP) ; le détail venu du serveur extérieur reste au journal. */
+const refusAccordMcp = (message: string, statut: number) => Object.assign(new Error(message), { statut });
+
+/**
+ * Après l'accord d'une personne (file d'accords des agents) : appelle UNE fois l'outil extérieur, avec les arguments
+ * gardés par le serveur. Nouvelle connexion, outil relu, empreinte identique à celle de la demande exigée (un outil
+ * changé entre la demande et l'accord n'est pas appelé), arguments revérifiés, résultat borné et sans le jeton. Le
+ * résultat n'est pas encadré ici : la reprise de l'agent le passe par les garde-fous comme toute donnée lue.
+ */
+export async function appelerOutilMcpAccorde(
+  demande: { source: string; outil: string; arguments: Record<string, unknown>; empreinte: string },
+  ctx: { env: Record<string, string | undefined>; delaiMcpMs?: number; transportPourSource?: (source: string) => Transport | undefined; fetchMcp?: typeof fetch },
+): Promise<unknown> {
+  const delaiMs = ctx.delaiMcpMs ?? DELAI_MCP_DEFAUT_MS;
+  const nomOriginal = String(demande.outil);
+  if (!NOM_ORIGINE_VALIDE.test(nomOriginal)) throw refusAccordMcp('Cet accord ne désigne aucun outil extérieur valable.', 400);
+  let jeton = '';
+  let transport = ctx.transportPourSource?.(demande.source);
+  if (!transport) {
+    const reglage = reglagesMcp(ctx.env, demande.source);
+    if ('manque' in reglage) throw refusAccordMcp('Le serveur MCP « ' + demande.source + ' » n’est pas réglé sur ce serveur : rien n’a été appelé.', 503);
+    jeton = reglage.jeton;
+    transport = createStreamableHttpClientTransport(reglage.adresse, {
+      ...(jeton ? { token: jeton } : {}),
+      ...(ctx.fetchMcp ? { fetch: ctx.fetchMcp } : {}),
+      maxMessageBytes: MESSAGE_MCP_MAX_OCTETS,
+      maxStreamBytes: FLUX_MCP_MAX_OCTETS,
+    });
+  }
+  const client = createMcpClient({ name: 'humalis', version: '1.0.0' }, { timeoutMs: delaiMs, probeTimeoutMs: Math.min(delaiMs, 5_000), cache: false });
+  try {
+    try {
+      await client.connect(transport, { timeoutMs: delaiMs });
+    } catch (erreur) {
+      console.error('[mcp] connexion impossible après un accord :', masquerJeton(erreur instanceof Error ? erreur.message : String(erreur), jeton));
+      throw refusAccordMcp('Le serveur MCP « ' + demande.source + ' » ne répond pas : rien n’a été appelé.', 502);
+    }
+    let outils: ToolDefinition[];
+    try {
+      outils = await client.listAllTools({ maxPages: PAGES_MCP_MAX, bypassCache: true, timeoutMs: delaiMs });
+    } catch (erreur) {
+      console.error('[mcp] outils illisibles après un accord :', masquerJeton(erreur instanceof Error ? erreur.message : String(erreur), jeton));
+      throw refusAccordMcp('Les outils du serveur MCP « ' + demande.source + ' » n’ont pas pu être relus : rien n’a été appelé.', 502);
+    }
+    const actuel = outils.find((t) => t.name === nomOriginal);
+    if (!actuel) throw refusAccordMcp('L’outil extérieur « ' + nomOriginal + ' » n’existe plus sur le serveur MCP « ' + demande.source + ' » : rien n’a été appelé.', 409);
+    if (empreinteOutilMcp(actuel) !== demande.empreinte) {
+      throw refusAccordMcp('L’outil extérieur « ' + nomOriginal + ' » a changé depuis la demande d’accord : rien n’a été appelé. Demandez-le de nouveau à l’agent.', 409);
+    }
+    const args = demande.arguments && typeof demande.arguments === 'object' && !Array.isArray(demande.arguments) ? demande.arguments : {};
+    if (checkArguments(actuel.inputSchema, args)) throw refusAccordMcp('Les arguments gardés pour l’outil extérieur « ' + nomOriginal + ' » ne sont plus valables : rien n’a été appelé.', 409);
+    let appel: Awaited<ReturnType<typeof client.callTool>>;
+    try {
+      appel = await client.callTool({ name: nomOriginal, arguments: args }, { timeoutMs: delaiMs });
+    } catch (erreur) {
+      console.error('[mcp] outil extérieur en échec après un accord :', masquerJeton(erreur instanceof Error ? erreur.message : String(erreur), jeton));
+      throw refusAccordMcp('L’outil extérieur « ' + nomOriginal + ' » n’a pas répondu correctement.', 502);
+    }
+    const valeur = sansJeton(extraireResultatMcp(appel, RESULTAT_MCP_MAX), jeton);
+    // Toujours un objet : le magasin d'accords PostgreSQL de @astratra/agent 1.5.0 relit mal un résultat qui n'est qu'un texte.
+    return appel.isError ? { erreur: 'L’outil extérieur a répondu par une erreur.', reponse: valeur } : { reponse: valeur };
+  } finally {
+    await client.close().catch(() => {});
+  }
 }
 `);
   }
@@ -821,6 +953,15 @@ export interface OptionsServeurMcp {
   dureeAccordMs?: number;
   ${options.accords ? 'magasinAccords?: ApprovalStore;' : ''}
   accordsPartages?: AccordsPartages;
+  /**
+   * OAuth 2.1 (serveur d'autorisation de @astratra/security) : la garde des sessions du pack des comptes, qui dit qui
+   * est connecté sur l'écran de consentement et sur la liste des autorisations (jamais un jeton OAuth ni un jeton MCP).
+   */
+  gardeSession?: RequestHandler;
+  /** Les autorisations OAuth (PostgreSQL ou SQLite par magasinOAuthBase) ; par défaut, en mémoire. */
+  magasinOAuth?: OAuthStore;
+  /** Les limites de requêtes partagées par tous les exemplaires (cache) ; par défaut, celles du pack, en mémoire. */
+  limitesOAuth?: RateLimitStore;
 }
 
 interface JetonEmis {
@@ -902,12 +1043,238 @@ function basePublique(req: { headers?: Record<string, unknown>; socket?: unknown
   return canonicalResourceUri(proto + '://' + host);
 }
 
+/* ─── P16 sur OAuth 2.1 : le serveur d'autorisation de @astratra/security ────────────────────── */
+
+/** La table des autorisations OAuth (le même SQL du pack sur PostgreSQL et sur SQLite). */
+const TABLE_OAUTH = 'humalis_oauth_autorisations';
+
+interface BaseOAuth { query(sql: string, valeurs: unknown[]): Promise<{ rows: Array<Record<string, unknown>>; rowCount: number | null }> }
+
+/**
+ * Le magasin des autorisations OAuth de @astratra/security sur PostgreSQL (pool) ou sur SQLite (l'enveloppe query() de
+ * Humalis, qui lie $1… et relit les colonnes jsonb) : le SQL et l'atomicité (version de chaque ligne) sont ceux du pack.
+ */
+export function magasinOAuthBase(base: BaseOAuth): OAuthStore {
+  const interne = createPostgresOAuthStore(base, { table: TABLE_OAUTH });
+  let prete: Promise<unknown> | undefined;
+  const pret = () => (prete ??= base.query(postgresOAuthSchema({ table: TABLE_OAUTH }), []).catch((erreur) => {
+    prete = undefined;
+    throw erreur;
+  }));
+  return {
+    async insert(ligne) { await pret(); return interne.insert(ligne); },
+    async read(id) { await pret(); return interne.read(id); },
+    async replace(ligne, version) { await pret(); return interne.replace(ligne, version); },
+    async listActive(emetteur, sujet, maintenant) { await pret(); return interne.listActive(emetteur, sujet, maintenant); },
+    async purgeExpired(avant) { await pret(); return interne.purgeExpired(avant); },
+  };
+}
+
+/** Le secret du serveur d'autorisation, tiré du secret des sessions par HKDF (étiquette propre) : jamais le même. */
+export function secretOAuth(secretSessions: string): Buffer {
+  if (typeof secretSessions !== 'string' || secretSessions.length < 32) {
+    throw new Error("le secret des sessions doit faire au moins 32 caractères pour l'autorisation OAuth des agents externes");
+  }
+  return Buffer.from(hkdfSync('sha256', secretSessions, 'humalis', 'humalis:mcp:oauth-agents-externes:1', 32));
+}
+
+/**
+ * Les clients d'agents connus d'avance (HUMALIS_MCP_CLIENTS, JSON) : jamais lus sur le réseau. Chacun garde l'identifiant
+ * https:// de son document de client et ses adresses de retour exactes ; le pack vérifie tout le reste.
+ */
+export function clientsConnusMcp(env: Record<string, string | undefined>): Map<string, OAuthClientMetadata> {
+  const brut = (env.HUMALIS_MCP_CLIENTS ?? '').trim();
+  const connus = new Map<string, OAuthClientMetadata>();
+  if (!brut) return connus;
+  let liste: unknown;
+  try {
+    liste = JSON.parse(brut);
+  } catch {
+    throw new Error('HUMALIS_MCP_CLIENTS doit être une liste JSON : [{"client_id":"https://…/client.json","redirect_uris":["https://…/retour"]}]');
+  }
+  if (!Array.isArray(liste) || liste.length > 50) throw new Error('HUMALIS_MCP_CLIENTS doit être une liste JSON de 50 clients au plus');
+  for (const c of liste as Array<Record<string, unknown>>) {
+    const id = c && typeof c.client_id === 'string' ? c.client_id : '';
+    const retours = c && Array.isArray(c.redirect_uris) ? c.redirect_uris : [];
+    if (!/^https:\/\/[^\s/?#]+\/[^\s?#]+$/.test(id) || id.length > 2048) throw new Error('HUMALIS_MCP_CLIENTS : « client_id » doit être une adresse https:// avec un chemin (le document du client)');
+    if (retours.length < 1 || retours.length > 10 || retours.some((r) => typeof r !== 'string' || r.length > 2048 || !/^(https:\/\/|http:\/\/(127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\])[:/])/.test(r))) {
+      throw new Error('HUMALIS_MCP_CLIENTS : « redirect_uris » de ' + id + ' : de 1 à 10 adresses https:// (ou http:// vers 127.0.0.1)');
+    }
+    const nom = typeof c.client_name === 'string' ? c.client_name.slice(0, 120) : undefined;
+    connus.set(id, { clientId: id, redirectUris: retours as string[], ...(nom ? { clientName: nom } : {}) });
+  }
+  return connus;
+}
+
+const echapperHtml = (texte: unknown): string =>
+  String(texte ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+const STYLE_OAUTH = 'body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;color:#1b1b1f}'
+  + 'h1{font-size:1.4rem}.hote{font-weight:600}.note{color:#555;font-size:.9rem}ul{padding-left:1.2rem}'
+  + 'button{font:inherit;padding:.6rem 1.2rem;border-radius:.5rem;border:1px solid #444;margin-right:.6rem;cursor:pointer}'
+  + 'button.oui{background:#1b1b1f;color:#fff}li{margin:.8rem 0}#liste li{display:flex;gap:1rem;align-items:center;justify-content:space-between}#liste button{margin:0;flex:none}';
+
+/** Une page du serveur d'autorisation : sans script (sauf nonce donné), ni cadre, ni ressource extérieure. */
+function pageOAuth(res: Response, statut: number, titre: string, corps: string, script = ''): void {
+  const nonce = randomBytes(16).toString('base64');
+  res.status(statut).set({
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Security-Policy': "default-src 'none'; style-src 'nonce-" + nonce + "'; " + (script ? "script-src 'nonce-" + nonce + "'; connect-src 'self'; " : '') + "frame-ancestors 'none'; base-uri 'none'",
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+  });
+  res.send('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'
+    + echapperHtml(titre) + '</title><style nonce="' + nonce + '">' + STYLE_OAUTH + '</style></head><body><main><h1>' + echapperHtml(titre) + '</h1>' + corps + '</main>'
+    + (script ? '<script nonce="' + nonce + '">' + script + '</script>' : '') + '</body></html>');
+}
+
+/** La liste des autorisations de la personne (GET /oauth/grants du pack) et « Retirer » (POST /oauth/grants du pack). */
+const SCRIPT_AUTORISATIONS = "(async () => {\n  const zone = document.getElementById('liste');\n  const dire = (t) => { zone.textContent = t; };\n  const r = await fetch('grants', { credentials: 'same-origin', headers: { accept: 'application/json' } });\n  if (r.status === 401) return dire('Connectez-vous d’abord à l’application dans ce navigateur, puis rechargez cette page.');\n  if (!r.ok) return dire('La liste n’a pas pu être lue.');\n  const { csrfToken, grants } = await r.json();\n  if (!grants.length) return dire('Aucun agent n’est autorisé à agir en votre nom.');\n  zone.textContent = '';\n  const ul = document.createElement('ul');\n  for (const g of grants) {\n    const li = document.createElement('li');\n    let hote = g.clientId;\n    try { hote = new URL(g.clientId).hostname; } catch {}\n    const texte = document.createElement('span');\n    texte.textContent = hote + ' — ' + g.resource + ' — autorisé le ' + new Date(g.grantedAt).toLocaleString('fr-FR') + ', jusqu’au ' + new Date(g.expiresAt).toLocaleDateString('fr-FR') + ' ';\n    const b = document.createElement('button');\n    b.type = 'button';\n    b.textContent = 'Retirer';\n    b.setAttribute('aria-label', 'Retirer l’accès de ' + hote);\n    b.addEventListener('click', async () => {\n      b.disabled = true;\n      const fait = await fetch('grants', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_id: g.id, csrf_token: csrfToken }) });\n      if (fait.status === 204) li.remove(); else { b.disabled = false; texte.textContent += '(non retiré : rechargez la page) '; }\n    });\n    li.append(texte, b);\n    ul.append(li);\n  }\n  zone.append(ul);\n})();";
+
+const CHEMINS_OAUTH = new Set(['/oauth/authorize', '/oauth/token', '/oauth/revoke', '/oauth/grants', '/oauth/autorisations', '/.well-known/oauth-authorization-server/oauth']);
+const BASES_OAUTH_MAX = 8;
+
 export function creerServeurMcp(options: OptionsServeurMcp) {
   const env = options.env ?? process.env;
   const maintenant = options.maintenant ?? Date.now;
   const cleJeton = cleJetonsMcp(options.secretSessions);
   const dureeAccordMs = options.dureeAccordMs ?? DUREE_ACCORD_MCP_MS;
   const jetonsEmis = new Map<string, JetonEmis>();
+
+  // OAuth 2.1 : un serveur d'autorisation du pack par adresse publique (une seule en production : HUMALIS_ADRESSE).
+  const secretAutorisation = secretOAuth(options.secretSessions);
+  const magasinOAuth = options.magasinOAuth ?? createMemoryOAuthStore();
+  const clientsConnus = clientsConnusMcp(env);
+  const clientsConnusSeulement = /^(oui|1|vrai)$/i.test((env.HUMALIS_MCP_CLIENTS_CONNUS_SEULEMENT ?? '').trim());
+  const lireDocumentClient = createOAuthClientMetadataReader();
+  const lireClient = async (id: string): Promise<OAuthClientMetadata> => {
+    const connu = clientsConnus.get(id);
+    if (connu) return connu;
+    if (clientsConnusSeulement) throw new Error('client inconnu');
+    return lireDocumentClient(id);
+  };
+  const dureeAccesS = (env.HUMALIS_MCP_JETON_DUREE ?? '').trim() ? dureeJetonSecondes(env) : undefined;
+  const limiteBrute = Number((env.HUMALIS_LIMITE_OAUTH ?? '').trim());
+  const limiteOAuth = (env.HUMALIS_LIMITE_OAUTH ?? '').trim() && Number.isInteger(limiteBrute) && limiteBrute >= 1 ? Math.min(limiteBrute, 10_000) : undefined;
+  setInterval(() => void Promise.resolve(magasinOAuth.purgeExpired(maintenant())).catch(() => {}), 3_600_000).unref();
+
+  // Qui est connecté (session du pack des comptes, compte relu) : jamais un jeton OAuth, un jeton MCP, ni un service.
+  const personnes = new WeakMap<object, Promise<{ moi: MoiMcp; sessionId: string } | null>>();
+  const identifierPersonne = (req: Request): Promise<{ moi: MoiMcp; sessionId: string } | null> => {
+    const deja = personnes.get(req);
+    if (deja) return deja;
+    const trouvee = (async () => {
+      if (!options.gardeSession) return null;
+      const r = req as unknown as { cookies?: Record<string, string>; user?: Record<string, unknown> };
+      r.cookies ??= parseCookieHeader(req.headers.cookie);
+      delete r.user;
+      const passe = await new Promise<boolean>((ok) => {
+        const refus: Record<string, unknown> = {};
+        for (const nom of ['status', 'set', 'setHeader', 'type']) refus[nom] = () => refus;
+        refus.json = () => { ok(false); return refus; };
+        refus.send = refus.json;
+        refus.end = refus.json;
+        try {
+          options.gardeSession!(req, refus as unknown as Response, (erreur?: unknown) => ok(!erreur));
+        } catch {
+          ok(false);
+        }
+      });
+      // Relu après la garde (qui l'a posé) : « r.user » a été retiré plus haut.
+      const session = passe ? (req as unknown as { user?: Record<string, unknown> }).user : undefined;
+      if (!session || session.mcp === true || session.id === undefined || String(session.id).startsWith('service:')) return null;
+      const sessionId = typeof session.rfid === 'string' && session.rfid ? session.rfid : typeof session.jti === 'string' && session.jti ? session.jti : '';
+      if (!sessionId) return null;
+      const compte = await options.usersStore.findById(String(session.id));
+      if (!compte) return null;
+      return { moi: moiDuCompte(compte as unknown as Record<string, unknown>), sessionId };
+    })();
+    personnes.set(req, trouvee);
+    return trouvee;
+  };
+
+  const ressourceDe = (base: string, adresseRoute: string) => canonicalResourceUri(base + '/api/' + adresseRoute.replace(/^\/+|\/+$/g, ''));
+
+  interface InstanceOAuth { emetteur: string; routeur: RequestHandler; verifier: Map<string, (jeton: string) => Promise<{ subject: string; audience: string; exp: number; scopes: string[]; clientId: string } | null>> }
+  const instancesOAuth = new Map<string, InstanceOAuth | null>();
+  const oauthPour = (base: string): InstanceOAuth | null => {
+    if (instancesOAuth.has(base)) return instancesOAuth.get(base)!;
+    let instance: InstanceOAuth | null = null;
+    try {
+      const emetteur = base + '/oauth';
+      const ressources = Object.fromEntries(Object.keys(options.routes).map((adresse) => [ressourceDe(base, adresse), ['mcp']]));
+      const serveur = createOAuthAuthorizationServer<Request, Response>({
+        issuer: emetteur,
+        resources: ressources,
+        store: magasinOAuth,
+        secret: secretAutorisation,
+        identify: async (req) => {
+          const p = await identifierPersonne(req);
+          return p ? { subject: String(p.moi.id), sessionId: p.sessionId } : null;
+        },
+        renderConsent: async (req, res, vue) => pageConsentement(req, res, vue),
+        readClient: lireClient,
+        revocationStore: options.revocations,
+        ...(options.limitesOAuth ? { rateLimitStore: options.limitesOAuth } : {}),
+        ...(dureeAccesS !== undefined ? { accessTtl: dureeAccesS } : {}),
+        // HUMALIS_LIMITE_OAUTH : les demandes par minute et par adresse sur les routes OAuth (60 par défaut, celles du pack).
+        ...(limiteOAuth !== undefined ? { rateLimit: limiteOAuth } : {}),
+        now: maintenant,
+      });
+      const routeur = express.Router();
+      serveur.mount(routeur, express);
+      const verifier = new Map(Object.keys(ressources).map((r) => [r, serveur.verifyToken(r, { requiredScopes: ['mcp'] })]));
+      instance = { emetteur, routeur: routeur as unknown as RequestHandler, verifier };
+    } catch (erreur) {
+      // Une adresse que le pack refuse (http:// hors de 127.0.0.1, « localhost »…) : pas d'OAuth pour elle.
+      if (!(erreur instanceof TypeError)) throw erreur;
+    }
+    if (instancesOAuth.size >= BASES_OAUTH_MAX) instancesOAuth.delete(instancesOAuth.keys().next().value!);
+    instancesOAuth.set(base, instance);
+    return instance;
+  };
+
+  /** L'écran de consentement (le pack donne la vue ; toutes les valeurs sont échappées ; aucun script). */
+  async function pageConsentement(req: Request, res: Response, vue: OAuthConsent): Promise<void> {
+    const p = await identifierPersonne(req);
+    const nomAnnonce = vue.clientName ? ' (il se présente comme « ' + echapperHtml(vue.clientName) + ' »)' : '';
+    const route = Object.keys(options.routes).find((a) => vue.resource.endsWith('/api/' + a.replace(/^\/+|\/+$/g, ''))) ?? '';
+    const outils = (options.routes[route]?.outils ?? []).filter((o) => p && autoriseMcp(p.moi, o.qui));
+    const liste = outils.map((o) => '<li>' + (o.genre === 'lire' ? 'lire « ' + echapperHtml(o.donnee) + ' »' : 'faire « ' + echapperHtml(o.action) + ' » sur « ' + echapperHtml(o.donnee) + ' »' + (o.accord !== undefined ? ', toujours après votre accord' + (o.accord === 'personne' ? '' : ' (ou celui du rôle ' + echapperHtml(o.accord) + ')') + ' dans l’application' : '')) + '</li>').join('');
+    pageOAuth(res, 200, 'Autoriser un agent', '<p>Un agent hébergé sur <span class="hote">' + echapperHtml(vue.clientHostname) + '</span>' + nomAnnonce
+      + ' demande à agir en votre nom sur « ' + echapperHtml(options.nomServeur) + ' ».</p>'
+      + '<p>Il pourra, avec vos droits et rien de plus :</p><ul>' + (liste || '<li>aucun outil pour votre compte</li>') + '</ul>'
+      + '<p class="note">Point visé : ' + echapperHtml(vue.resource) + '. Connecté : ' + echapperHtml(p?.moi.email ?? p?.moi.id ?? '') + '. Vous pourrez retirer cet accès à tout moment depuis la page « Mes agents autorisés » (/oauth/autorisations).</p>'
+      + '<form method="post" action="' + echapperHtml(vue.action) + '">'
+      + '<input type="hidden" name="request_id" value="' + echapperHtml(vue.requestId) + '">'
+      + '<input type="hidden" name="csrf_token" value="' + echapperHtml(vue.csrfToken) + '">'
+      + '<button class="oui" type="submit" name="decision" value="allow">Autoriser</button>'
+      + '<button type="submit" name="decision" value="deny">Refuser</button></form>');
+  }
+
+  /** Les routes OAuth, montées en tête (avant les analyseurs de corps du pack des comptes, comme le point MCP). */
+  const routeOAuth: RequestHandler = async (req, res, next) => {
+    if (!CHEMINS_OAUTH.has(req.path)) { next(); return; }
+    try {
+      const instance = oauthPour(basePublique(req, env));
+      if (!instance) {
+        res.status(503).set('Cache-Control', 'no-store').json({ erreur: "l'autorisation OAuth des agents extérieurs demande HUMALIS_ADRESSE en https:// (ou http://127.0.0.1 sur cette machine)" });
+        return;
+      }
+      if (req.path === '/oauth/autorisations' && req.method === 'GET') {
+        pageOAuth(res, 200, 'Mes agents autorisés', '<p>Les agents qui peuvent agir en votre nom, avec vos droits.</p><div id="liste" aria-live="polite">Chargement…</div>', SCRIPT_AUTORISATIONS);
+        return;
+      }
+      if (req.path === '/oauth/authorize' && req.method === 'GET' && !(await identifierPersonne(req))) {
+        pageOAuth(res, 401, 'Connectez-vous d’abord', '<p>Un agent demande à agir en votre nom. Ouvrez l’application dans ce navigateur, connectez-vous, puis rechargez cette page.</p>');
+        return;
+      }
+      instance.routeur(req, res, next);
+    } catch (erreur) {
+      next(erreur);
+    }
+  };
 
   // File d'accords : partagée avec agents.ts si le serveur a des agents, sinon autonome sur @astratra/agent.
   let proposerAccord: AccordsPartages['proposer'] | undefined;
@@ -1076,6 +1443,8 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
     const route = options.routes[adresseRoute]!;
     const adrPropre = adresseRoute.replace(/^\/+|\/+$/g, '');
     const ressource = canonicalResourceUri(base + '/api/' + adrPropre);
+    const oauth = oauthPour(base);
+    const verifierOAuth = oauth?.verifier.get(ressource);
     const handler = createStreamableHttpHandler({
       createServer: () => construireMcpServeur(route),
       allowedOrigins: originesMcp(env),
@@ -1083,11 +1452,30 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
       requestTimeoutMs: 60_000,
       auth: {
         resource: ressource,
-        authorizationServers: [base],
+        // RFC 9728 : le serveur d'autorisation OAuth du pack (RFC 8414 à /.well-known/oauth-authorization-server/oauth).
+        authorizationServers: [oauth ? oauth.emetteur : base],
         scopesSupported: ['mcp'],
         requiredScopes: ['mcp'],
         audience: ressource,
         verifyToken: async (token) => {
+          // 1. Un jeton d'accès OAuth du pack : signature, émetteur, audience (CE point), portée, autorisation encore
+          //    active, révocations (« déconnecter partout »)… vérifiés par @astratra/security ; le compte est relu.
+          if (verifierOAuth) {
+            const verifie = await verifierOAuth(token);
+            if (verifie) {
+              const compte = await options.usersStore.findById(verifie.subject);
+              if (!compte) return null;
+              return {
+                subject: String(compte.id),
+                audience: verifie.audience,
+                exp: verifie.exp,
+                scopes: verifie.scopes,
+                clientId: verifie.clientId,
+                moi: moiDuCompte(compte as unknown as Record<string, unknown>),
+              };
+            }
+          }
+          // 2. En transition : le jeton créé à la main par la personne (/auth/mcp/jeton, IA3).
           let payload: Record<string, unknown>;
           try {
             payload = verifyJwt<Record<string, unknown>>(token, cleJeton, {
@@ -1309,6 +1697,7 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
 
   return {
     creerJetonPour,
+    routeOAuth,
     routeMcp: deleguerHandler,
     routeMetadonnees: deleguerHandler,
     routeCreerJeton,

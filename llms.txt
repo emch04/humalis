@@ -2514,6 +2514,8 @@ serveur "boutique" :
 - HUM-3014 Une donnée inconnue dans une route MCP : la route MCP « outils » : la donnée
 - HUM-3015 Une donnée sans route de lecture dans une route MCP : ne peut pas lire « secret » : aucune route ne permet de lire cette donnée
 - HUM-3016 Une action inconnue dans une route MCP : n’existe sur aucune route de
+- HUM-3500 « avec » mal écrit après « peut utiliser les outils de "…" » : peut utiliser les outils de "meteo" avec accord
+- HUM-3501 Un accord sans rôle sur les outils MCP d’un agent appelé par une tâche planifiée : précisez quel rôle donne son accord pour les outils de
 - HUM-3100 Une IA sur l’appareil sans nom : une IA sur l’appareil porte un nom entre guillemets
 - HUM-3101 Une déclaration d’IA mal écrite en haut du fichier : sur l'appareil
 - HUM-3102 Un nom d’IA sur l’appareil invalide : un nom d’IA commence par une lettre
