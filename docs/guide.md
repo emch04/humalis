@@ -5520,6 +5520,9 @@ HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
 SQLite ou PostgreSQL). La route `POST /api/aide` répond au fil de l'eau (texte `{ t }`, étapes
 `{ etape }`, accords `{ accord }`, fin `{ fin }`) ; `GET /api/aide/conversations` et
 `GET /api/aide/conversations/:id` relisent le journal des étapes pour le compte (et pour l'admin).
+Une conversation répond un tour à la fois : un message envoyé (ou un accord donné) pendant que l'agent
+écrit encore attend la fin de ce tour, même quand l'application tourne à plusieurs exemplaires (le
+tour se garde dans Redis si `HUMALIS_CACHE_ADRESSE` est réglée, sinon dans PostgreSQL).
 
 Dans un essai, `avec une ia simulee qui demande "rembourser" sur la commande 3` permet d'essayer
 les outils, les droits et les accords sans service d'IA.

@@ -192,6 +192,7 @@ ${defs.join(',\n')}
         ...(magasinConversations ? { magasinConversations } : {}),
         ...(magasinAccords ? { magasinAccords } : {}),
         ...(iaSimulee ? { iaSimulee } : {}),
+        ...(verrouTours ? { verrouTours } : {}),
       });
       demanderAgentHumalis = agentsHumalis.demanderAgentHumalis;
       void demanderAgentHumalis;
@@ -203,7 +204,8 @@ ${routeAccordsGlobale}
 /** Configuration des agents au démarrage dans `src/demarrer.ts` : vérification des prix et magasins de base. */
 export function demarrerAgents(serveur: ServeurRI): string {
   if (!avecAgents(serveur)) return '';
-  return `, ...(pool ? { magasinConversations: magasinConversationsPostgres(pool), magasinAccords: magasinAccordsPostgres(pool) } : sqlite ? { magasinConversations: magasinConversationsSqlite(sqlite), magasinAccords: magasinAccordsSqlite(sqlite) } : {})`;
+  // Le verrou « un tour à la fois » : Redis s'il est réglé, sinon PostgreSQL ; en mémoire avec SQLite (un seul exemplaire).
+  return `, ...(pool ? { magasinConversations: magasinConversationsPostgres(pool), magasinAccords: magasinAccordsPostgres(pool) } : sqlite ? { magasinConversations: magasinConversationsSqlite(sqlite), magasinAccords: magasinAccordsSqlite(sqlite) } : {}), verrouTours: verrouToursPartage({ redis: cacheHumalis, ...(pool ? { base: pool } : {}) })`;
 }
 
 /** Vérification au démarrage dans `src/demarrer.ts` : refuse tout agent avec limite en euros sans prix réglé dans .env. */
@@ -557,6 +559,123 @@ export function magasinAccordsSqlite(sqlite: BaseSql): ApprovalStore {
   return createSqliteApprovalStore(sqlite, { table: 'humalis_agents_accords' });
 }
 
+/* ─── Un tour à la fois par conversation, sur un ou plusieurs exemplaires ───────────────────── */
+
+/**
+ * Le verrou « un tour à la fois » d'une conversation : une reprise après un accord attend la fin du tour qui l'a
+ * demandé (la personne peut cliquer « Accepter » pendant que l'agent écrit encore), même quand la décision arrive
+ * sur un autre exemplaire du serveur.
+ */
+export interface VerrouTours {
+  /** Attend son tour sur la conversation ; rend la fonction qui le rend. */
+  prendre(conversationId: string): Promise<() => Promise<void>>;
+}
+
+/** Dans ce processus seulement : chaque tour attend que le précédent ait rendu le verrou (dans l'ordre d'arrivée). */
+export function verrouToursMemoire(): VerrouTours {
+  const files = new Map<string, Promise<void>>();
+  return {
+    async prendre(id) {
+      const avant = files.get(id) ?? Promise.resolve();
+      let rendre!: () => void;
+      const mien = new Promise<void>((ok) => (rendre = ok));
+      const suite = avant.then(() => mien);
+      files.set(id, suite);
+      await avant;
+      return async () => {
+        rendre();
+        if (files.get(id) === suite) files.delete(id);
+      };
+    },
+  };
+}
+
+/** Un bail partagé : pris par un seul exemplaire à la fois, pour une durée, prolongé tant que le tour dure. */
+export interface BailPartage {
+  /** true : pris ; false : tenu par un autre ; null : le lieu du bail ne répond pas (on passe au suivant). */
+  prendre(cle: string, jeton: string, dureeMs: number): Promise<boolean | null>;
+  prolonger(cle: string, jeton: string, dureeMs: number): Promise<unknown>;
+  rendre(cle: string, jeton: string): Promise<unknown>;
+}
+
+const BAIL_TOUR_MS = 60_000;
+const ATTENTE_TOUR_MAX_MS = 5 * 60_000;
+
+/** Attend le bail d'une conversation (null si son lieu ne répond pas) ; il est prolongé jusqu'à ce qu'on le rende. */
+async function prendreBail(bail: BailPartage, cle: string): Promise<(() => Promise<void>) | null> {
+  const jeton = randomBytes(16).toString('base64url');
+  const debut = Date.now();
+  for (let pause = 20; ; pause = Math.min(pause * 2, 250)) {
+    const pris = await bail.prendre(cle, jeton, BAIL_TOUR_MS);
+    if (pris === null) return null;
+    if (pris) break;
+    if (Date.now() - debut > ATTENTE_TOUR_MAX_MS) throw new ErreurAgent('cette conversation répond encore : réessayez dans un instant', 409);
+    await new Promise((ok) => setTimeout(ok, pause));
+  }
+  const prolongation = setInterval(() => void Promise.resolve(bail.prolonger(cle, jeton, BAIL_TOUR_MS)).catch(() => undefined), BAIL_TOUR_MS / 3);
+  prolongation.unref?.();
+  return async () => {
+    clearInterval(prolongation);
+    await Promise.resolve(bail.rendre(cle, jeton)).catch(() => undefined);
+  };
+}
+
+/** Le bail dans PostgreSQL : une ligne par conversation, à l'heure de la base (les horloges des exemplaires diffèrent). */
+export function bailToursPostgres(db: BaseSql): BailPartage {
+  let prete: Promise<unknown> | undefined;
+  const init = () => (prete ??= db.query('CREATE TABLE IF NOT EXISTS humalis_agents_tours (cle TEXT PRIMARY KEY, jeton TEXT NOT NULL, fin BIGINT NOT NULL)').catch((erreur) => {
+    prete = undefined;
+    throw erreur;
+  }));
+  const maintenantMs = '(extract(epoch from clock_timestamp()) * 1000)::bigint';
+  return {
+    async prendre(cle, jeton, dureeMs) {
+      await init();
+      const { rows } = await db.query(
+        'INSERT INTO humalis_agents_tours (cle, jeton, fin) VALUES ($1, $2, ' + maintenantMs + ' + $3::bigint) ' +
+          'ON CONFLICT (cle) DO UPDATE SET jeton = EXCLUDED.jeton, fin = EXCLUDED.fin WHERE humalis_agents_tours.fin < ' + maintenantMs + ' RETURNING jeton',
+        [cle, jeton, dureeMs],
+      );
+      return rows[0]?.jeton === jeton;
+    },
+    async prolonger(cle, jeton, dureeMs) {
+      await db.query('UPDATE humalis_agents_tours SET fin = ' + maintenantMs + ' + $3::bigint WHERE cle = $1 AND jeton = $2', [cle, jeton, dureeMs]);
+    },
+    async rendre(cle, jeton) {
+      await db.query('DELETE FROM humalis_agents_tours WHERE cle = $1 AND jeton = $2', [cle, jeton]);
+    },
+  };
+}
+
+/** Ce que le cache du serveur (src/humalis/cache.ts) offre pour un bail dans Redis. */
+export interface BailRedis extends BailPartage {
+  /** HUMALIS_CACHE_ADRESSE est réglée (même si Redis ne répond pas en ce moment). */
+  redisRegle(): boolean;
+}
+
+/**
+ * Le verrou partagé par tous les exemplaires : Redis s'il est réglé (HUMALIS_CACHE_ADRESSE), sinon PostgreSQL ; en
+ * mémoire seulement sans l'un ni l'autre. Quand Redis est réglé mais ne répond pas, le bail se prend dans PostgreSQL
+ * (s'il y en a un) : les exemplaires qui voient encore Redis ne le voient alors pas, le temps de la panne.
+ */
+export function verrouToursPartage(o: { redis?: BailRedis; base?: BaseSql }): VerrouTours {
+  const memoire = verrouToursMemoire();
+  const bailBase = o.base ? bailToursPostgres(o.base) : undefined;
+  return {
+    async prendre(id) {
+      if (o.redis?.redisRegle()) {
+        const rendre = await prendreBail(o.redis, 'agents:tour:' + id);
+        if (rendre) return rendre;
+      }
+      if (bailBase) {
+        const rendre = await prendreBail(bailBase, id);
+        if (rendre) return rendre;
+      }
+      return memoire.prendre(id);
+    },
+  };
+}
+
 /* ─── Cœur d'exécution des agents ──────────────────────────────────────────────────────────── */
 
 export interface OptionsAgents {
@@ -580,6 +699,8 @@ export interface OptionsAgents {
     ctx: { env: Record<string, string | undefined>; delaiMcpMs?: number },
   ) => Promise<unknown>;
   delaiMcpMs?: number;
+  /** Le verrou « un tour à la fois » par conversation ; par défaut en mémoire (un seul exemplaire du serveur). */
+  verrouTours?: VerrouTours;
 }
 
 interface MetaAccord {
@@ -709,23 +830,27 @@ export function creerAgents(options: OptionsAgents) {
     return meta.compteId !== null && meta.compteId === moi.id;
   };
 
-  // Les tours en cours, par conversation (dans ce processus) : une reprise après un accord attend la fin du tour qui a
-  // demandé l'accord (la personne peut cliquer « Accepter » pendant que l'agent écrit encore ; sinon la reprise ne
-  // trouverait pas la conversation, pas encore enregistrée, ou l'écraserait).
-  const toursEnCours = new Map<string, Promise<void>>();
+  // Un tour à la fois par conversation : une reprise après un accord attend la fin du tour qui a demandé l'accord (la
+  // personne peut cliquer « Accepter » pendant que l'agent écrit encore ; sinon la reprise ne trouverait pas la
+  // conversation, pas encore enregistrée, ou l'écraserait). Partagé entre exemplaires par verrouToursPartage.
+  const verrou = options.verrouTours ?? verrouToursMemoire();
 
   /** Exécute un tour complet d'agent (route HTTP, tâche planifiée P13, ou délégation P12), un tour à la fois par conversation. */
   async function executerInterne(nomAgent: string, entree: Parameters<typeof executerTour>[1]): Promise<ResultatExecutionAgent> {
     if ((entree.profondeur ?? 0) > 0) return executerTour(nomAgent, entree);
-    if (entree.conversationId) await toursEnCours.get(entree.conversationId);
-    let finir!: () => void;
-    const tour = new Promise<void>((ok) => (finir = ok));
-    let id: string | undefined;
+    let rendre: (() => Promise<void>) | undefined;
     try {
-      return await executerTour(nomAgent, { ...entree, surConversation: (convId: string) => { id = convId; toursEnCours.set(convId, tour); } });
+      // Une conversation déjà ouverte : son tour est pris avant de la relire. Une nouvelle : dès que son identifiant
+      // existe, avant que la personne ne le reçoive.
+      if (entree.conversationId) rendre = await verrou.prendre(entree.conversationId);
+      return await executerTour(nomAgent, {
+        ...entree,
+        surConversation: async (convId: string) => {
+          if (!rendre) rendre = await verrou.prendre(convId);
+        },
+      });
     } finally {
-      finir();
-      if (id && toursEnCours.get(id) === tour) toursEnCours.delete(id);
+      await rendre?.();
     }
   }
 
@@ -748,8 +873,8 @@ export function creerAgents(options: OptionsAgents) {
       accordsCollectes?: AccordPropose[];
       /** Après la décision de la personne sur un accord : l'agent conclut dans la même conversation (IA4). */
       reprise?: RepriseAccord;
-      /** Donné par executerInterne : l'identifiant de la conversation dès qu'il est connu. */
-      surConversation?: (id: string) => void;
+      /** Donné par executerInterne : l'identifiant de la conversation dès qu'il est connu (prend son tour). */
+      surConversation?: (id: string) => Promise<void>;
     },
   ): Promise<ResultatExecutionAgent> {
     const agent = options.agents[nomAgent];
@@ -793,7 +918,7 @@ export function creerAgents(options: OptionsAgents) {
         modifieLe: horo,
       };
     }
-    if (!estDelegation) entree.surConversation?.(conv.id);
+    if (!estDelegation) await entree.surConversation?.(conv.id);
 
     // Prix des jetons pour le calcul du coût (obligatoire dès que maxEuros est posé).
     let tarification: { inputPerMillion: number; outputPerMillion: number } = { inputPerMillion: 0, outputPerMillion: 0 };

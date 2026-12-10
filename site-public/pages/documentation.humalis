@@ -6341,7 +6341,7 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
         code :
             HUMALIS_IA_RAPIDE_PRIX_ENTREE=0.5
             HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
-        texte "`se souvient des conversations` persists bounded per-account history in the server database (memory, SQLite or PostgreSQL). `POST /api/aide` streams `{ t }`, `{ etape }`, `{ accord }` and `{ fin }`; `GET /api/aide/conversations` and `GET /api/aide/conversations/:id` return the account's step journal (or all journals for admins)."
+        texte "`se souvient des conversations` persists bounded per-account history in the server database (memory, SQLite or PostgreSQL). `POST /api/aide` streams `{ t }`, `{ etape }`, `{ accord }` and `{ fin }`; `GET /api/aide/conversations` and `GET /api/aide/conversations/:id` return the account's step journal (or all journals for admins). A conversation answers one turn at a time: a message sent (or an approval given) while the agent is still writing waits for that turn to end, even when the app runs as several instances (the turn is held in Redis when `HUMALIS_CACHE_ADRESSE` is set, otherwise in PostgreSQL)."
         texte "In tests, `avec une ia simulee qui demande "rembourser" sur la commande 3` exercises tools, rights and approvals without an AI service."
         texte "#### Talking to an agent from a page"
         texte "A page talks to an agent that the server opens with a route (`connecte peut parler a agent "conseiller"`):"
@@ -7454,7 +7454,7 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
         code :
             HUMALIS_IA_RAPIDE_PRIX_ENTREE=0.5
             HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
-        texte "`se souvient des conversations` range l'historique borné par compte dans la base du serveur (mémoire, SQLite ou PostgreSQL). La route `POST /api/aide` répond au fil de l'eau (texte `{ t }`, étapes `{ etape }`, accords `{ accord }`, fin `{ fin }`) ; `GET /api/aide/conversations` et `GET /api/aide/conversations/:id` relisent le journal des étapes pour le compte (et pour l'admin)."
+        texte "`se souvient des conversations` range l'historique borné par compte dans la base du serveur (mémoire, SQLite ou PostgreSQL). La route `POST /api/aide` répond au fil de l'eau (texte `{ t }`, étapes `{ etape }`, accords `{ accord }`, fin `{ fin }`) ; `GET /api/aide/conversations` et `GET /api/aide/conversations/:id` relisent le journal des étapes pour le compte (et pour l'admin). Une conversation répond un tour à la fois : un message envoyé (ou un accord donné) pendant que l'agent écrit encore attend la fin de ce tour, même quand l'application tourne à plusieurs exemplaires (le tour se garde dans Redis si `HUMALIS_CACHE_ADRESSE` est réglée, sinon dans PostgreSQL)."
         texte "Dans un essai, `avec une ia simulee qui demande "rembourser" sur la commande 3` permet d'essayer les outils, les droits et les accords sans service d'IA."
         texte "#### Parler à un agent depuis une page"
         texte "Une page parle à un agent que le serveur ouvre par une route (`connecte peut parler a agent "conseiller"`) :"

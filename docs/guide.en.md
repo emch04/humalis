@@ -5519,7 +5519,10 @@ HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
 `se souvient des conversations` persists bounded per-account history in the server database (memory,
 SQLite or PostgreSQL). `POST /api/aide` streams `{ t }`, `{ etape }`, `{ accord }` and `{ fin }`;
 `GET /api/aide/conversations` and `GET /api/aide/conversations/:id` return the account's step
-journal (or all journals for admins).
+journal (or all journals for admins). A conversation answers one turn at a time: a message sent (or
+an approval given) while the agent is still writing waits for that turn to end, even when the app runs
+as several instances (the turn is held in Redis when `HUMALIS_CACHE_ADRESSE` is set, otherwise in
+PostgreSQL).
 
 In tests, `avec une ia simulee qui demande "rembourser" sur la commande 3` exercises tools, rights
 and approvals without an AI service.

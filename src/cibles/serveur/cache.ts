@@ -33,7 +33,8 @@ type Client = {
   on(evenement: string, faire: (...valeurs: unknown[]) => void): unknown;
   mGet(cles: string[]): Promise<(string | null)[]>;
   get(cle: string): Promise<string | null>;
-  set(cle: string, valeur: string, options: { EX: number }): Promise<unknown>;
+  set(cle: string, valeur: string, options: { EX: number } | { PX: number; NX: true }): Promise<unknown>;
+  eval(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown>;
   incr(cle: string): Promise<number>;
   publish(canal: string, message: string): Promise<number>;
   pExpire(cle: string, millisecondes: number): Promise<unknown>;
@@ -272,6 +273,34 @@ export const cacheHumalis = {
 
   /** Redis branché et prêt : il porte aussi les annonces en direct entre exemplaires. */
   pret: redisPret,
+
+  /** HUMALIS_CACHE_ADRESSE est réglée : Redis est le lieu des verrous partagés, même s'il ne répond pas en ce moment. */
+  redisRegle: (): boolean => client !== null,
+
+  /**
+   * Un bail partagé par tous les exemplaires (le verrou « un tour à la fois » des agents) : pris par un seul à la fois,
+   * pour une durée ; true pris, false tenu par un autre, null si Redis ne répond pas.
+   */
+  async prendre(cle: string, jeton: string, dureeMs: number): Promise<boolean | null> {
+    if (!redisPret()) return null;
+    try {
+      return (await borne(client!.set(PREFIXE + 'bail:' + cle, jeton, { PX: dureeMs, NX: true }))) === 'OK';
+    } catch {
+      return null;
+    }
+  },
+
+  /** Prolonge un bail, seulement s'il est encore à ce jeton. */
+  async prolonger(cle: string, jeton: string, dureeMs: number): Promise<void> {
+    if (!redisPret()) return;
+    await borne(client!.eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end", { keys: [PREFIXE + 'bail:' + cle], arguments: [jeton, String(dureeMs)] })).catch(() => undefined);
+  },
+
+  /** Rend un bail, seulement s'il est encore à ce jeton (sinon, il a expiré et un autre l'a pris). */
+  async rendre(cle: string, jeton: string): Promise<void> {
+    if (!redisPret()) return;
+    await borne(client!.eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end", { keys: [PREFIXE + 'bail:' + cle], arguments: [jeton] })).catch(() => undefined);
+  },
 
   /** Une annonce à tous les exemplaires, par Redis. */
   async publier(canal: string, message: string): Promise<void> {
