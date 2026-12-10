@@ -1340,6 +1340,31 @@ page "antiseche" a l'adresse "/antiseche" :
                             route "notes" :
                                 connecte peut lire note
                                 connecte peut modifier note
+                bloc avec style "aide-entree" :
+                    texte "Transcrire et lire à voix haute" en anglais "Transcribe and read aloud" avec style "aide-besoin"
+                    code humalis :
+                        page "dictee" :
+                            titre "Dictée"
+                            variable note = rien
+                            variable texte_dit = ""
+                            texte texte_dit
+                            bouton "Dicter"
+                            bouton "Écouter"
+                            quand l'utilisateur clique sur "Dicter" :
+                                enregistrer audio dans note
+                                transcrire note dans texte_dit
+                            quand l'utilisateur clique sur "Écouter" :
+                                lire a voix haute texte_dit
+                bloc avec style "aide-entree" :
+                    texte "Transcrire autre chose qu'un son" en anglais "Transcribing something that is not a sound" avec style "aide-besoin"
+                    texte "À éviter" en anglais "Avoid" avec style "aide-eviter"
+                    code humalis :
+                        page "dictee" :
+                            titre "Dictée"
+                            variable texte_dit = "Bonjour"
+                            bouton "Dicter"
+                            quand l'utilisateur clique sur "Dicter" :
+                                transcrire texte_dit dans texte_dit
         bloc avec ancre "site" et style "aide-section" :
             soustitre "Le site, les langues et le reste" en anglais "The site, languages and the rest"
             bloc avec style "aide-entrees" :

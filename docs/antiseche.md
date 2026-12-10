@@ -1462,6 +1462,32 @@ serveur "carnet" :
         connecte peut modifier note
 ```
 
+### Transcrire et lire à voix haute | Transcribe and read aloud
+```humalis complet
+page "dictee" :
+    titre "Dictée"
+    variable note = rien
+    variable texte_dit = ""
+    texte texte_dit
+    bouton "Dicter"
+    bouton "Écouter"
+    quand l'utilisateur clique sur "Dicter" :
+        enregistrer audio dans note
+        transcrire note dans texte_dit
+    quand l'utilisateur clique sur "Écouter" :
+        lire a voix haute texte_dit
+```
+
+### Transcrire autre chose qu'un son | Transcribing something that is not a sound
+```faux complet
+page "dictee" :
+    titre "Dictée"
+    variable texte_dit = "Bonjour"
+    bouton "Dicter"
+    quand l'utilisateur clique sur "Dicter" :
+        transcrire texte_dit dans texte_dit
+```
+
 ## Le site, les langues et le reste | The site, languages and the rest | site
 
 ### Présenter le site | Describe the site

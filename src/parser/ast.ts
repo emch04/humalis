@@ -902,6 +902,21 @@ export interface ClassementIa {
   ligne: number;
 }
 
+/** « transcrire note dans texte_dit » : la parole d'un son en texte, sur l'appareil (IA7, P8). */
+export interface Transcription {
+  type: 'Transcription';
+  audio: Expression;
+  variable: string;
+  ligne: number;
+}
+
+/** « lire a voix haute reponse » : le texte lu par les voix du système (IA7, P9). */
+export interface LectureVoix {
+  type: 'LectureVoix';
+  texte: Expression;
+  ligne: number;
+}
+
 /** « les 5 plus proches de "…" parmi article » : les fiches dont le sens est le plus proche du texte (IA1, P7). */
 export interface PlusProches {
   type: 'PlusProches';
@@ -1202,6 +1217,8 @@ export type Instruction =
   | DemandeIa
   | ParlerAgent
   | ClassementIa
+  | Transcription
+  | LectureVoix
   | Paiement
   | DemandeLienMotDePasse
   | ChoixMotDePasse

@@ -1995,6 +1995,15 @@ export const CODES: Record<string, string> = {
   "ia-appareil-inconnue": "HUM-3116",
   "mcp-accord-forme": "HUM-3500",
   "mcp-accord-tache-sans-role": "HUM-3501",
+  "parole-transcrire-forme": "HUM-3300",
+  "parole-lire-forme": "HUM-3301",
+  "parole-hors-evenement": "HUM-0077",
+  "parole-transcrire-pas-fichier": "HUM-3302",
+  "parole-dans-serveur": "HUM-3303",
+  "parole-modele-pour-inconnu": "HUM-3304",
+  "parole-modele-format": "HUM-3305",
+  "parole-modele-double": "HUM-3306",
+  "parole-web-sans-modele": "HUM-3307",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

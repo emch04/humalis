@@ -25,35 +25,12 @@ export function moteursIaAppareil(application: Application): { gguf: boolean; on
   };
 }
 
-export function iaAppareilJs(application: Application, modeles: TableModelesIa = {}): string {
-  const ias = Object.fromEntries(
-    (application.iasAppareil ?? []).map((ia) => [
-      ia.nom,
-      { moteur: ia.moteur, ...(ia.modele ? { modele: ia.modele } : {}), repliServeur: ia.repliServeur },
-    ]),
-  );
-  const schemas = application.schemasIaAppareil ?? {};
-  const avecRepli = (application.iasAppareil ?? []).some((ia) => ia.repliServeur);
-  const avecGguf = (application.iasAppareil ?? []).some((ia) => ia.moteur === 'gguf');
-  const avecOnnx = (application.iasAppareil ?? []).some((ia) => ia.moteur === 'onnx');
-
-  return `// Produit par Humalis : modèles d'IA sur l'appareil (P2 et P3).
-import { afficherMessage } from './outils.js';
-${avecRepli ? "import { utilisateur } from './serveur.js';\n" : ''}
-const IAS_APPAREIL = ${JSON.stringify(ias, null, 2)};
-const SCHEMAS_APPAREIL = ${JSON.stringify(schemas, null, 2)};
-const MODELES_COMPILES = ${JSON.stringify(modeles, null, 2)};
-const TAILLE_MAX_OCTETS_DEFAUT = ${TAILLE_MAX_MO_DEFAUT} * 1024 * 1024;
-const CARACTERES_MAX = 200000;
-const REDIRECTIONS_MAX = 5;
-
-function refuser(message, dansUnEssai) {
-  if (dansUnEssai) throw new Error(message);
-  afficherMessage(message, 'erreur');
-  return false;
-}
-
-// ─── SHA-256 incrémental (FIPS 180-4, sans dépendance) ───────────────────
+/**
+ * Le téléchargement vérifié des modèles (SHA-256 en flux, taille maximale, redirections, effacement des fichiers faux),
+ * partagé par les modèles d’IA (IA5) et le modèle de transcription (IA7, parole.js). Il emploie `TAILLE_MAX_OCTETS_DEFAUT`
+ * et `REDIRECTIONS_MAX`, déclarés par le module qui l’inclut.
+ */
+export const TELECHARGEMENT_MODELE_JS = `// ─── SHA-256 incrémental (FIPS 180-4, sans dépendance) ───────────────────
 const K256 = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
   0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -227,7 +204,7 @@ export async function telechargerModeleVerifie(reglage, options = {}) {
   const tailleMax = Number.isFinite(reglage?.tailleMaxOctets) && reglage.tailleMaxOctets > 0
     ? reglage.tailleMaxOctets
     : (Number.isFinite(reglage?.tailleMaxMo) && reglage.tailleMaxMo > 0 ? reglage.tailleMaxMo * 1024 * 1024 : TAILLE_MAX_OCTETS_DEFAUT);
-  const ext = /\\.onnx$/i.test(reglage?.chemin ?? '') ? 'onnx' : 'gguf';
+  const ext = /\\.onnx$/i.test(reglage?.chemin ?? '') ? 'onnx' : /\\.bin$/i.test(reglage?.chemin ?? '') ? 'bin' : 'gguf';
   const nomFichier = \`\${shaAttendu}.\${ext}\`;
   const nomPartiel = \`\${nomFichier}.part\`;
   const stockage = options.stockage ?? (await stockageOpfs());
@@ -357,7 +334,37 @@ export async function telechargerModeleVerifie(reglage, options = {}) {
     throw err;
   }
 }
+`;
 
+export function iaAppareilJs(application: Application, modeles: TableModelesIa = {}): string {
+  const ias = Object.fromEntries(
+    (application.iasAppareil ?? []).map((ia) => [
+      ia.nom,
+      { moteur: ia.moteur, ...(ia.modele ? { modele: ia.modele } : {}), repliServeur: ia.repliServeur },
+    ]),
+  );
+  const schemas = application.schemasIaAppareil ?? {};
+  const avecRepli = (application.iasAppareil ?? []).some((ia) => ia.repliServeur);
+  const avecGguf = (application.iasAppareil ?? []).some((ia) => ia.moteur === 'gguf');
+  const avecOnnx = (application.iasAppareil ?? []).some((ia) => ia.moteur === 'onnx');
+
+  return `// Produit par Humalis : modèles d'IA sur l'appareil (P2 et P3).
+import { afficherMessage } from './outils.js';
+${avecRepli ? "import { utilisateur } from './serveur.js';\n" : ''}
+const IAS_APPAREIL = ${JSON.stringify(ias, null, 2)};
+const SCHEMAS_APPAREIL = ${JSON.stringify(schemas, null, 2)};
+const MODELES_COMPILES = ${JSON.stringify(modeles, null, 2)};
+const TAILLE_MAX_OCTETS_DEFAUT = ${TAILLE_MAX_MO_DEFAUT} * 1024 * 1024;
+const CARACTERES_MAX = 200000;
+const REDIRECTIONS_MAX = 5;
+
+function refuser(message, dansUnEssai) {
+  if (dansUnEssai) throw new Error(message);
+  afficherMessage(message, 'erreur');
+  return false;
+}
+
+${TELECHARGEMENT_MODELE_JS}
 // ─── Validation stricte des réponses structurées « comme <donnee> » ──────
 const estObjet = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const aPropre = (o, cle) => Object.prototype.hasOwnProperty.call(o, cle);

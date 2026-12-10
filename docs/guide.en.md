@@ -5800,6 +5800,47 @@ Any file whose hash does not match, whose download is cut short, that exceeds `t
 - **`comme <donnee>`** works on engines that support guided generation (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via JSON schema), with strict client-side schema verification; it is refused at compile time for `.onnx` models.
 - **Targets**: web, desktop (Electron), Apple (iPhone, iPad, Mac) and Android. Windows, the static site, native C, CLI programs and Godot refuse `sur l'appareil` with its line number and a clear message.
 
+#### Speech
+
+Two sentences make the application speak and listen, **on the device**: the voice is never sent to a service.
+
+```humalis
+page "dictee" :
+    titre "Dictée"
+    variable note = rien
+    variable texte_dit = ""
+    texte texte_dit
+    bouton "Dicter"
+    bouton "Écouter"
+    quand l'utilisateur clique sur "Dicter" :
+        enregistrer audio dans note
+        transcrire note dans texte_dit
+    quand l'utilisateur clique sur "Écouter" :
+        lire a voix haute texte_dit
+```
+
+- **`transcrire note dans texte_dit`** recognises the speech in a sound (the one from `enregistrer audio dans note`, or a file picked with `fichier "…" dans son accepte audio`) and stores the text in the variable. The language is the application's (the first one of the `langues` block, otherwise French).
+  - **Apple**: iOS and macOS 26 and later, the system recognition model (SpeechAnalyzer), installed on first use; before that, the system recognition only when it works without the network. The application asks for the speech recognition permission.
+  - **Android**: Android 13 and later, the system recognition **on the device**; the system installs the language model when needed.
+  - **Web and desktop**: whisper.cpp (MIT licence) in WebAssembly, with a model declared in `humalis.modeles.json` (without it, compiling for the web refuses `transcrire` with the line). The browser's recognition is not used: it would send the voice to a service. The site is served isolated (`Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers, written in `public/_headers`).
+  - On Apple and Android, this model is not used yet: without on-device system recognition (the iPhone simulator, for instance), the person reads a clear message.
+
+```json
+{
+  "modeles/ggml-base-q5_1.bin": {
+    "adresse": "https://exemple.fr/modeles/ggml-base-q5_1.bin",
+    "sha256": "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
+    "tailleMaxMo": 100,
+    "pour": "transcrire"
+  }
+}
+```
+
+  The model is downloaded on first use and its fingerprint checked; a wrong or truncated file is refused and deleted, as for on-device AI models.
+- An empty sound, a file that is not a sound, or a sound longer than **10 minutes** is refused with a clear message; the variable does not change.
+- **`lire a voix haute texte_dit`** reads the text with **the system voices** (Apple, Android, Windows, and on the web only the browser's local voices). Reading starts and the rest goes on; a new reading replaces the current one. Without a voice for the language, the person reads a clear message.
+- **Targets**: `transcrire` on the web, desktop, Apple and Android; `lire a voix haute` on Windows too. Other targets (and the server) refuse these sentences with the line.
+
 #### Taking a payment
 
 ```humalis

@@ -44,6 +44,8 @@ export interface OptionsEntetes {
   apple?: boolean;
   /** « verification humaine » : ces pages acceptent aussi les scripts du fournisseur choisi (ces origines). */
   verification?: { chemins: string[]; origines: string[] };
+  /** « transcrire » avec whisper.cpp : WebAssembly à plusieurs fils, donc une page isolée (COOP et COEP). */
+  isolation?: boolean;
 }
 
 /** La politique de contenu d'un site produit. */
@@ -77,6 +79,7 @@ export function entetesDuSite(fichiers: Map<string, unknown>, options: OptionsEn
     `  Content-Security-Policy: ${politiqueDeContenu(fichiers, options)}`,
     '  X-Content-Type-Options: nosniff',
     '  Referrer-Policy: strict-origin-when-cross-origin',
+    ...(options.isolation ? ['  Cross-Origin-Opener-Policy: same-origin', '  Cross-Origin-Embedder-Policy: credentialless'] : []),
     '',
   ].join('\n')
     // Les pages du contrôle anti-robots : la même politique, plus le script du fournisseur choisi.

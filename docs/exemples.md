@@ -2032,6 +2032,25 @@ page "notes" :
         demander a ia "locale" "Résume mes notes : {notes}" dans resume
 ```
 
+## La parole : transcrire et lire à voix haute
+
+`transcrire note dans texte_dit` reconnaît la parole d'un son sur l'appareil (Apple : SpeechAnalyzer ; Android : la reconnaissance du système sur l'appareil ; web et bureau : whisper.cpp avec le modèle de `humalis.modeles.json`, `"pour": "transcrire"`). `lire a voix haute texte_dit` lit un texte avec les voix du système. Web, bureau, Apple et Android (la lecture aussi sur Windows).
+
+```humalis
+page "dictee" :
+    titre "Dictée"
+    variable note = rien
+    variable texte_dit = ""
+    texte texte_dit
+    bouton "Dicter"
+    bouton "Écouter"
+    quand l'utilisateur clique sur "Dicter" :
+        enregistrer audio dans note
+        transcrire note dans texte_dit
+    quand l'utilisateur clique sur "Écouter" :
+        lire a voix haute texte_dit
+```
+
 ## Unicité d'un champ et index composé
 
 ```humalis

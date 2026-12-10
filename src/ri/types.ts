@@ -1342,6 +1342,10 @@ type ActionSeule =
   | { type: 'parlerAgent'; agent: string; route: string; message: Valeur; variable: string; ligne: number }
   /** « classer … parmi […] dans humeur » (IA1, P6) : `parmi` est le numéro de la liste dans le serveur. */
   | { type: 'classerIa'; valeur: Valeur; parmi: number; etiquettes: string[]; variable: string }
+  /** « transcrire note dans texte_dit » (IA7, P8) : le son d'un fichier en texte, sur l'appareil. */
+  | { type: 'transcription'; audio: Valeur; variable: string; ligne: number }
+  /** « lire a voix haute texte_dit » (IA7, P9) : le texte lu par les voix du système. */
+  | { type: 'lectureVoix'; texte: Valeur; ligne: number }
   /** « activer notifications » : cet appareil reçoit celles du compte. */
   | { type: 'activationNotifications' }
   /** « photo dans image ». */

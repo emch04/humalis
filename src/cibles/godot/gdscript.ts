@@ -185,6 +185,7 @@ const NOMS_REFUSES: Partial<Record<string, string>> = {
   gpu: '« sur la carte graphique »', parallele: '« sur la carte graphique »', xml: 'le XML',
   archive: 'les archives ZIP', requete: '« envoyer requete »', reseau: 'le réseau', enMemeTemps: '« en meme temps »',
   demandeIa: '« demander a ia »', parlerAgent: '« parler a agent »', classerIa: '« classer »',
+  transcription: '« transcrire »', lectureVoix: '« lire a voix haute »',
 };
 
 export class GenerateurGd {

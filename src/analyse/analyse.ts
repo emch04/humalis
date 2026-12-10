@@ -2129,6 +2129,24 @@ class AnalysePage {
         if (contexte === 'vue') this.horsEvenement(actionInterditeDansUneFonction(instruction)!, instruction.ligne);
         return;
 
+      // « transcrire note dans texte_dit » (IA7, P8) : un son (fichier) en texte, sur l'appareil.
+      case 'Transcription': {
+        if (contexte === 'vue') this.horsEvenement('transcrire', instruction.ligne);
+        const type = this.typeDe(instruction.audio);
+        if (estConnu(type) && !compatibles(type, typeFichierChoisi(false))) {
+          const nom = instruction.audio.type === 'Reference' ? instruction.audio.nom : instruction.audio.type === 'Nombre' ? String(instruction.audio.valeur) : 'cette valeur';
+          this.erreur(`« ${nom} » ne contient pas un fichier : transcrire attend le son d’un enregistrement (enregistrer audio dans note) ou d’un fichier choisi.`, instruction.ligne);
+        }
+        this.variableDeTexte(instruction.variable, instruction.ligne, 'le texte transcrit');
+        return;
+      }
+
+      // « lire a voix haute texte_dit » (IA7, P9) : les voix du système.
+      case 'LectureVoix':
+        if (contexte === 'vue') this.horsEvenement('lire a voix haute', instruction.ligne);
+        this.typeDe(instruction.texte);
+        return;
+
       // « dire "…" » : la réponse d'une commande vocale, avec les variables qu'elle lit.
       case 'Dire':
         if (contexte === 'vue') this.horsEvenement('dire', instruction.ligne);
@@ -6014,6 +6032,10 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'terminer activite';
     case 'Dire':
       return 'dire';
+    case 'Transcription':
+      return 'transcrire';
+    case 'LectureVoix':
+      return 'lire a voix haute';
     case 'DemandeIa':
       return 'demander a ia';
     case 'ParlerAgent':

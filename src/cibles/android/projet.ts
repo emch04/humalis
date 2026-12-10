@@ -65,6 +65,8 @@ import { captureErreursKotlin } from './capture-erreurs.js';
 import { captureClient } from '../capture-erreurs.js';
 import { ecrireDonneesComptes, nomLocale, reglagesLocaleKotlin } from './donnees-comptes.js';
 import { fichiersLlamaAndroid, iaAppareilKotlin, utiliseIaAppareilAndroid } from './ia-appareil.js';
+import { paroleKotlin, utiliseParoleAndroid } from './parole.js';
+import { avertissementModeleNatif, emploiDeLaParole } from '../commun/parole.js';
 import { emploieIaSysteme, emploieModeleGguf, emploieModeleOnnx } from '../commun/ia-natif.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
 
@@ -1122,6 +1124,9 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       || Object.values(options.modelesIa ?? {}).some((m) => /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)([:/]|$)/i.test(m.adresse));
     ecrireCode('IaAppareil.kt', kotlin(paquet, iaAppareilKotlin(application, options.modelesIa, localIa)));
   }
+  // La parole (IA7, P8 et P9) : la reconnaissance et les voix du système, sur l'appareil.
+  if (utiliseParoleAndroid(application)) ecrireCode('Parole.kt', kotlin(paquet, paroleKotlin(application)));
+  diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Android'));
   ecrireCode('Systeme.kt', kotlin(paquet, SYSTEME_KT));
   ecrireCode('Fichiers.kt', kotlin(paquet, FICHIERS_KT));
   const besoins = {
@@ -1358,7 +1363,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   fichiers.set('gradle.properties', PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
   fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons ? [DEPENDANCE_SALONS] : [])])] }));
-  fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, notifications: avecNotifications, micro: captures.son || captures.video || avecReunion, camera: captures.video || avecReunion, audio: avecReunion, ecranCapture: captures.son || captures.video || captures.recadrage }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
+  fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, notifications: avecNotifications, micro: captures.son || captures.video || avecReunion, camera: captures.video || avecReunion, audio: avecReunion, ecranCapture: captures.son || captures.video || captures.recadrage, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;
   if (domaine && options.empreinte) {

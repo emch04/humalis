@@ -105,7 +105,7 @@ import type {
   Boucle,
   Evenement,
   GenreEvenement,
-  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DroitAgent, DroitAgentExterne, AgentServeur, OutilAgent, DeclarationIaAppareil, DemandeIa, DemandeAgent, ParlerAgent, ClassementIa, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
+  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DroitAgent, DroitAgentExterne, AgentServeur, OutilAgent, DeclarationIaAppareil, DemandeIa, DemandeAgent, ParlerAgent, ClassementIa, Transcription, LectureVoix, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
 
 /**
  * Les fautes trouvées dans des instructions pendant la lecture d'un fichier. Après une faute, la lecture
@@ -3027,6 +3027,9 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   if (estLeMot(flux.actuel(), 'parler') && estLeMot(flux.regarder(1), 'agent')) return analyserParlerAgent(flux);
   // « classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur » (IA1, P6).
   if (estClassementIa(flux)) return analyserClassementIa(flux);
+  // « transcrire note dans texte_dit » et « lire a voix haute texte_dit » (IA7, P8 et P9).
+  if (estTranscription(flux)) return analyserTranscription(flux);
+  if (estLectureVoix(flux)) return analyserLectureVoix(flux);
 
   // Les fonctions de l'appareil : ces mots restent des noms ailleurs.
   if (estLeMot(flux.actuel(), 'enregistrer') && (estLeMot(flux.regarder(1), 'audio') || estLeMot(flux.regarder(1), 'video')) && estLeMot(flux.regarder(2), 'dans')) {
@@ -4810,6 +4813,43 @@ export function analyserClassementIa(flux: FluxTokens): ClassementIa {
   flux.avancer();
   const variable = flux.attendreNom(`la variable qui reçoit l’étiquette : ${exemple}`).nom;
   return { type: 'ClassementIa', valeur, etiquettes, variable, ligne: debut.ligne };
+}
+
+/** « transcrire … » en tête de ligne ; « transcrire(…) » reste l'appel d'une fonction de ce nom. */
+export function estTranscription(flux: FluxTokens): boolean {
+  return estLeMot(flux.actuel(), 'transcrire') && flux.regarder(1).valeur !== '(' && flux.regarder(1).valeur !== '=';
+}
+
+/** « lire a voix haute … » en tête de ligne (« a » est sauté par le lexer). */
+export function estLectureVoix(flux: FluxTokens): boolean {
+  return estLeMot(flux.actuel(), 'lire') && estLeMot(flux.regarder(1), 'voix');
+}
+
+export const EXEMPLE_TRANSCRIPTION = 'transcrire note dans texte_dit';
+export const EXEMPLE_LECTURE_VOIX = 'lire a voix haute texte_dit';
+
+/** « transcrire note dans texte_dit » (IA7, P8) : le son, puis la variable qui reçoit le texte. */
+export function analyserTranscription(flux: FluxTokens): Transcription {
+  const refus = `on écrit : ${EXEMPLE_TRANSCRIPTION} (le son enregistré, puis la variable qui reçoit le texte).`;
+  const debut = flux.avancer();
+  if (estLeMot(flux.actuel(), 'dans') || flux.verifier('FIN_LIGNE') || flux.estFini()) throw new ErreurSyntaxique(refus, debut.ligne);
+  const audio = analyserOperande(flux);
+  if (!estLeMot(flux.actuel(), 'dans')) throw new ErreurSyntaxique(refus, debut.ligne);
+  flux.avancer();
+  if (!estUnNom(flux.actuel())) throw new ErreurSyntaxique(refus, debut.ligne);
+  const variable = flux.attendreNom(refus).nom;
+  return { type: 'Transcription', audio, variable, ligne: debut.ligne };
+}
+
+/** « lire a voix haute texte_dit » (IA7, P9) : le texte lu par les voix du système. */
+export function analyserLectureVoix(flux: FluxTokens): LectureVoix {
+  const refus = `on écrit : ${EXEMPLE_LECTURE_VOIX} (le texte à lire vient après « haute »).`;
+  const debut = flux.avancer();
+  flux.avancer();
+  if (!estLeMot(flux.actuel(), 'haute')) throw new ErreurSyntaxique(refus, debut.ligne);
+  flux.avancer();
+  if (flux.verifier('FIN_LIGNE') || flux.estFini()) throw new ErreurSyntaxique(refus, debut.ligne);
+  return { type: 'LectureVoix', texte: analyserOperande(flux), ligne: debut.ligne };
 }
 
 export function analyserOperande(flux: FluxTokens): Expression {

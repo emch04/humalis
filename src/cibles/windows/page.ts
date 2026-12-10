@@ -115,6 +115,10 @@ export class GenerateurBloc implements HoteActions {
     for (const nom of ecran.etatsRequetes ?? []) this.etatsRequetes.add(nom);
   }
 
+  situer(ligne: number): void {
+    this.ligne = ligne;
+  }
+
   refuser(quoi: string): void {
     const message = quoi.startsWith('«') || quoi.startsWith('une ') || quoi.startsWith('un ')
       ? `${quoi} n'existe pas encore sur la cible Windows : compilez avec une autre cible, ou retirez cette ligne.`

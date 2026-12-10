@@ -61,6 +61,8 @@ import { captureClient } from '../capture-erreurs.js';
 import { captureErreursSwift } from './capture-erreurs.js';
 import { avecClesAcces, avecCompteSecurise, avecDonneesLocales, COMPTE_SECURISE_SWIFT, domaineDesCles, DONNEES_LOCALES_SWIFT, identifierFichesLocales, lisezmoiDonneesComptes, localesDuProgramme } from './donnees-comptes.js';
 import { CONFIDENTIALITE, assets, associationSite, infoSupplementaire, type PaquetSwift, droits, projetXcode, schemaXcode } from './xcode.js';
+import { USAGE_RECONNAISSANCE, paroleSwift, utiliseParoleApple } from './parole.js';
+import { avertissementModeleNatif, emploiDeLaParole } from '../commun/parole.js';
 import { iaAppareilSwift, PAQUET_LLAMA_APPLE, PAQUET_ONNX_APPLE, paquetLlamaApple, paquetOnnxApple, utiliseIaAppareilApple } from './ia-appareil.js';
 import { emploieModeleGguf, emploieModeleOnnx } from '../commun/ia-natif.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
@@ -1400,6 +1402,9 @@ export function genererProjetApple(application: Application, options: OptionsApp
   const avecOnnxApple = emploieModeleOnnx(application);
   const localIa = /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(options.serveur ?? '')
     || Object.values(options.modelesIa ?? {}).some((m) => /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(m.adresse));
+  // La parole (IA7, P8 et P9) : la reconnaissance et les voix du système, sur l'appareil.
+  if (utiliseParoleApple(application)) ecrire('Humalis/Parole.swift', paroleSwift(application));
+  diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Apple'));
   if (avecIaAppareil) {
     ecrire('Humalis/IaAppareil.swift', iaAppareilSwift(application, options.modelesIa, localIa));
     if (avecGgufApple) {
@@ -1590,7 +1595,7 @@ import TexturesHumalis
   for (const adresse of new Set(adresses)) {
     if (/^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(adresse)) avertir(1, `l'application Apple ne peut pas appeler « ${adresse} » : le système bloque http://. Utilisez https://.`);
   }
-  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
+  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : {}), identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
   const jeuxExclus = [...fichiersJeux].filter((chemin) => fichiers.has(`${dossier}/${chemin}`));
   if (jeuxExclus.length) {
     for (const chemin of fichiers.keys()) {

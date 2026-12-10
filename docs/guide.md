@@ -5804,6 +5804,47 @@ Un fichier dont l'empreinte ne correspond pas, dont le téléchargement est coup
 - **`comme <donnee>`** fonctionne avec les modèles qui prennent en charge la sortie guidée (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via schéma JSON), avec revérification stricte du schéma ; il est refusé à la compilation pour un modèle `.onnx`.
 - **Cibles** : web, bureau (Electron), Apple (iPhone, iPad, Mac) et Android. Windows, le site statique, le C natif, le programme en ligne de commande et Godot refusent `sur l'appareil` avec la ligne et un message clair.
 
+#### La parole
+
+Deux phrases font parler l'application et la font écouter, **sur l'appareil** : la voix n'est jamais envoyée à un service.
+
+```humalis
+page "dictee" :
+    titre "Dictée"
+    variable note = rien
+    variable texte_dit = ""
+    texte texte_dit
+    bouton "Dicter"
+    bouton "Écouter"
+    quand l'utilisateur clique sur "Dicter" :
+        enregistrer audio dans note
+        transcrire note dans texte_dit
+    quand l'utilisateur clique sur "Écouter" :
+        lire a voix haute texte_dit
+```
+
+- **`transcrire note dans texte_dit`** reconnaît la parole d'un son (celui d'`enregistrer audio dans note`, ou un fichier choisi par `fichier "…" dans son accepte audio`) et range le texte dans la variable. La langue est celle de l'application (la première du bloc `langues`, sinon le français).
+  - **Apple** : iOS et macOS 26 et plus, le modèle de reconnaissance du système (SpeechAnalyzer), installé au premier usage ; avant, la reconnaissance du système seulement si elle sait se passer du réseau. L'application demande l'autorisation de reconnaissance de la parole.
+  - **Android** : Android 13 et plus, la reconnaissance du système **sur l'appareil** ; le modèle de la langue est installé par le système au besoin.
+  - **Web et bureau** : whisper.cpp (licence MIT) en WebAssembly, avec un modèle déclaré dans `humalis.modeles.json` (sans lui, la compilation pour le web refuse `transcrire` avec la ligne). La reconnaissance du navigateur n'est pas employée : elle enverrait la voix à un service. Le site est servi isolé (en-têtes `Cross-Origin-Opener-Policy` et `Cross-Origin-Embedder-Policy`, écrits dans `public/_headers`).
+  - Sur Apple et Android, ce modèle ne sert pas encore : sans reconnaissance du système sur l'appareil (le simulateur iPhone, par exemple), la personne lit un message clair.
+
+```json
+{
+  "modeles/ggml-base-q5_1.bin": {
+    "adresse": "https://exemple.fr/modeles/ggml-base-q5_1.bin",
+    "sha256": "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
+    "tailleMaxMo": 100,
+    "pour": "transcrire"
+  }
+}
+```
+
+  Le modèle est téléchargé au premier usage, son empreinte vérifiée ; un fichier faux ou coupé est refusé et effacé, comme pour les modèles d'IA sur l'appareil.
+- Un son vide, un fichier qui n'est pas un son ou un son de plus de **10 minutes** est refusé avec un message clair ; la variable ne change pas.
+- **`lire a voix haute texte_dit`** lit le texte avec **les voix du système** (Apple, Android, Windows, et sur le web seulement les voix locales du navigateur). La lecture démarre et la suite continue ; une nouvelle lecture remplace celle en cours. Sans voix pour la langue, la personne lit un message clair.
+- **Cibles** : `transcrire` sur le web, le bureau, Apple et Android ; `lire a voix haute` aussi sur Windows. Les autres cibles (et le serveur) refusent ces phrases avec la ligne.
+
 #### Encaisser un paiement
 
 ```humalis

@@ -63,6 +63,8 @@ const NOMS_ACTIONS: Partial<Record<Action['type'], string>> = {
   demandeIa: '« demander a ia »',
   parlerAgent: '« parler a agent »',
   classerIa: '« classer »',
+  transcription: '« transcrire »',
+  lectureVoix: '« lire a voix haute »',
 };
 
 const NOMS_VALEURS: Partial<Record<Valeur['type'], string>> = {

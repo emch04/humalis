@@ -11,6 +11,7 @@ import { formesDuBureau, applicationAvecFormes, brancherLesCouches, associations
 import { CHEMIN_RELAIS_ERREURS, captureClient, codeCaptureNode, estRelayee, requetesCapture } from '../capture-erreurs.js';
 import { CLES_MAC_SWIFT, CLES_PRINCIPAL_TS, CLES_WINDOWS_PS1, CONSTRUIRE_NATIF_MJS, LISEZMOI_CLES, PONT_CLES } from './cles.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
+import { transcritAvecWhisper } from '../moteur/parole.js';
 
 export interface OptionsDesktop {
   /** Le nom du projet, tiré du fichier Humalis (« boutique »). */
@@ -140,9 +141,10 @@ export function genererProjetDesktop(application: Application, options: OptionsD
       misesAJour: misesAJour !== undefined,
       ...mediasDuProgramme(application),
       // DuckDB-WASM ne part que si les pages lisent des tableaux et que ses extensions sont là (moteur/projet.ts).
-      webAssembly: (options.extensionsDuckdb?.size ?? 0) > 0 && web.has('src/humalis/tableaux.js'),
+      webAssembly: ((options.extensionsDuckdb?.size ?? 0) > 0 && web.has('src/humalis/tableaux.js')) || transcritAvecWhisper(application, options.modelesIa),
       captureAudio,
       captureVideo,
+      ...(transcritAvecWhisper(application, options.modelesIa) ? { isolation: true } : {}),
     }),
   );
   if (application.formes?.erreurArrive) {
@@ -337,6 +339,8 @@ interface OptionsPrincipal {
   webAssembly: boolean;
   captureAudio: boolean;
   captureVideo: boolean;
+  /** « transcrire » avec whisper.cpp (WebAssembly à plusieurs fils) : les pages sont isolées (COOP et COEP). */
+  isolation?: boolean;
 }
 
 /** Ce que la politique de contenu doit laisser passer en plus, d'après ce que les pages emploient (plan des médias). */
@@ -481,7 +485,10 @@ async function servir(requete: Request): Promise<Response> {
   if (!fichier) return new Response('', { status: 404 });
   const reponse = await net.fetch(pathToFileURL(fichier).toString());
   const entetes = new Headers(reponse.headers);
-${o.relaisDocument ? "  if (fichier.endsWith(join('humalis', 'apercu.html'))) entetes.set('Content-Security-Policy', CSP_APERCU);\n  else " : '  '}if (fichier.endsWith('.html')) entetes.set('Content-Security-Policy', CSP);
+${o.relaisDocument ? "  if (fichier.endsWith(join('humalis', 'apercu.html'))) entetes.set('Content-Security-Policy', CSP_APERCU);\n  else " : '  '}if (fichier.endsWith('.html')) entetes.set('Content-Security-Policy', CSP);${o.isolation ? `
+  // whisper.cpp (WebAssembly à plusieurs fils) : la page est isolée, comme le fichier _headers du site.
+  entetes.set('Cross-Origin-Opener-Policy', 'same-origin');
+  entetes.set('Cross-Origin-Embedder-Policy', 'credentialless');` : ''}
   return new Response(reponse.body, { status: reponse.status, headers: entetes });
 }
 ${o.secret ? COFFRE : ''}${o.reunion ? CHOIX_ECRAN : ''}${o.misesAJour ? MISES_A_JOUR : ''}${codeFormesPrincipal(f, o.slug)}

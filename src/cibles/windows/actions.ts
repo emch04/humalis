@@ -18,6 +18,8 @@ export interface HoteActions {
   /** Dans une fonction qui rend un nombre entier : « rendre » donne un long (src/cibles/commun/entiers-natifs.ts). */
   retourEntier?: { ou: string; ouRien: boolean };
   refuser(quoi: string): void;
+  /** La ligne de l'action, quand elle la connaît (« transcrire », IA7) : le refus la nomme. */
+  situer?(ligne: number): void;
   /** Les variables dont la page montre l'état de requête (« produits est en chargement »). */
   etatsRequetes: Set<string>;
   /** Les fenêtres : fermées au départ. */
@@ -349,6 +351,12 @@ export class EcrivainActions {
       }
       case 'telechargementCsv':
         e.ligne(`await Messages.TelechargerCsv(${this.x.expr(a.liste)}, ${chaineCs(a.fichier)});`);
+        return;
+      case 'transcription':
+        this.hote.situer?.(a.ligne);
+        return this.hote.refuser('« transcrire »');
+      case 'lectureVoix':
+        e.ligne(`await Parole.LireAVoixHaute(${this.x.enTexte(a.texte)});`);
         return;
       case 'enregistrerAudio':
       case 'enregistrerVideo':

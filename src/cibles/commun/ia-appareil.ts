@@ -4,11 +4,15 @@
  * et versions épinglées des moteurs permissifs (wllama MIT, ONNX Runtime MIT, ML Kit GenAI Apache 2.0).
  */
 
+import { refusModeleParole } from './parole.js';
+
 export interface ReglageModeleIa {
   adresse: string;
   sha256: string;
   /** Limite de taille en Mo (défaut : 4096 Mo). */
   tailleMaxMo?: number;
+  /** « transcrire » : le modèle whisper.cpp (ggml) de « transcrire note dans texte_dit » (IA7). */
+  pour?: 'transcrire';
 }
 
 export type TableModelesIa = Record<string, ReglageModeleIa>;
@@ -52,6 +56,7 @@ export function estAdresseModeleSure(adresse: string, autoriserLocal = false): b
 export function validerTableModelesIa(brut: unknown, autoriserLocal = false): { table: TableModelesIa; erreurs: string[] } {
   const table: TableModelesIa = {};
   const erreurs: string[] = [];
+  let transcription: string | undefined;
   if (!brut || typeof brut !== 'object' || Array.isArray(brut)) {
     return { table, erreurs: ['humalis.modeles.json doit contenir un objet JSON associant chaque chemin de modèle à { "adresse", "sha256" }.'] };
   }
@@ -60,7 +65,12 @@ export function validerTableModelesIa(brut: unknown, autoriserLocal = false): { 
       erreurs.push(`humalis.modeles.json : l'entrée « ${chemin} » doit être un objet { "adresse", "sha256" }.`);
       continue;
     }
-    const { adresse, sha256, tailleMaxMo } = entree as { adresse?: unknown; sha256?: unknown; tailleMaxMo?: unknown };
+    const { adresse, sha256, tailleMaxMo, pour } = entree as { adresse?: unknown; sha256?: unknown; tailleMaxMo?: unknown; pour?: unknown };
+    const refusPour = refusModeleParole(chemin, pour, transcription);
+    if (refusPour) {
+      erreurs.push(refusPour);
+      continue;
+    }
     if (typeof adresse !== 'string' || !estAdresseModeleSure(adresse, autoriserLocal)) {
       erreurs.push(`humalis.modeles.json : « ${chemin} » doit utiliser une adresse https:// valide (jamais http:// vers l'extérieur).`);
       continue;
@@ -77,7 +87,8 @@ export function validerTableModelesIa(brut: unknown, autoriserLocal = false): { 
       }
       maxMo = tailleMaxMo;
     }
-    table[chemin] = { adresse: adresse.trim(), sha256: sha256.trim().toLowerCase(), ...(maxMo !== undefined ? { tailleMaxMo: maxMo } : {}) };
+    if (pour === 'transcrire') transcription = chemin;
+    table[chemin] = { adresse: adresse.trim(), sha256: sha256.trim().toLowerCase(), ...(maxMo !== undefined ? { tailleMaxMo: maxMo } : {}), ...(pour === 'transcrire' ? { pour: 'transcrire' as const } : {}) };
   }
   return { table, erreurs };
 }

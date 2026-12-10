@@ -1281,6 +1281,12 @@ class Construction {
         case 'ClassementIa':
           actions.push({ type: 'classerIa', valeur: this.valeur(instruction.valeur), parmi: numeroEtiquettes(this.analyse.outilsIa?.etiquettes ?? [], instruction.etiquettes), etiquettes: instruction.etiquettes, variable: instruction.variable });
           break;
+        case 'Transcription':
+          actions.push({ type: 'transcription', audio: this.valeur(instruction.audio), variable: instruction.variable, ligne: instruction.ligne });
+          break;
+        case 'LectureVoix':
+          actions.push({ type: 'lectureVoix', texte: this.valeur(instruction.texte), ligne: instruction.ligne });
+          break;
         case 'ActivationNotifications':
           actions.push({ type: 'activationNotifications' });
           break;

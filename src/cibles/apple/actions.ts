@@ -460,6 +460,15 @@ export class EcrivainActions {
         e.ligne(`${c.essai ? 'try await Serveur.commun.demanderIaAvecOuEchouer' : 'await Serveur.commun.demanderIaAvec'}(["classer": .texte(${this.v.texte(a.valeur)}), "parmi": .nombre(${a.parmi})]) { ${humeur.code} = $0.enTexte }`);
         return;
       }
+      case 'transcription': {
+        const cible = this.variable(a.variable);
+        if (!cible) return this.hote.refuser(this.hote.ligne, `« transcrire … dans ${a.variable} » : cette variable est inconnue ici`);
+        e.bloc(`if let humalisTexte = await transcrireAudio(${this.v.expr(a.audio).code}) {`, () => e.ligne(`${cible.code} = humalisTexte`));
+        return;
+      }
+      case 'lectureVoix':
+        e.ligne(`lireAVoixHaute(${this.v.enTexte(a.texte)})`);
+        return;
       case 'parlerAgent': {
         const reponse = this.variable(a.variable);
         if (!reponse) return this.hote.refuser(this.hote.ligne, `« dans ${a.variable} » : cette variable est inconnue ici`);

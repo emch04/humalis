@@ -6517,6 +6517,41 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
         liste :
             texte "{accent "`comme <donnee>`"} works on engines that support guided generation (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via JSON schema), with strict client-side schema verification; it is refused at compile time for `.onnx` models."
             texte "{accent "Targets"}: web, desktop (Electron), Apple (iPhone, iPad, Mac) and Android. Windows, the static site, native C, CLI programs and Godot refuse `sur l'appareil` with its line number and a clear message."
+        texte "#### Speech"
+        texte "Two sentences make the application speak and listen, {accent "on the device"}: the voice is never sent to a service."
+        code humalis :
+            page "dictee" :
+                titre "Dictée"
+                variable note = rien
+                variable texte_dit = ""
+                texte texte_dit
+                bouton "Dicter"
+                bouton "Écouter"
+                quand l'utilisateur clique sur "Dicter" :
+                    enregistrer audio dans note
+                    transcrire note dans texte_dit
+                quand l'utilisateur clique sur "Écouter" :
+                    lire a voix haute texte_dit
+        liste :
+            texte "{accent "`transcrire note dans texte_dit`"} recognises the speech in a sound (the one from `enregistrer audio dans note`, or a file picked with `fichier "…" dans son accepte audio`) and stores the text in the variable. The language is the application's (the first one of the `langues` block, otherwise French)."
+            texte "{accent "Apple"}: iOS and macOS 26 and later, the system recognition model (SpeechAnalyzer), installed on first use; before that, the system recognition only when it works without the network. The application asks for the speech recognition permission."
+            texte "{accent "Android"}: Android 13 and later, the system recognition {accent "on the device"}; the system installs the language model when needed."
+            texte "{accent "Web and desktop"}: whisper.cpp (MIT licence) in WebAssembly, with a model declared in `humalis.modeles.json` (without it, compiling for the web refuses `transcrire` with the line). The browser's recognition is not used: it would send the voice to a service. The site is served isolated (`Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers, written in `public/_headers`)."
+            texte "On Apple and Android, this model is not used yet: without on-device system recognition (the iPhone simulator, for instance), the person reads a clear message."
+        code texte :
+            {
+              "modeles/ggml-base-q5_1.bin": {
+                "adresse": "https://exemple.fr/modeles/ggml-base-q5_1.bin",
+                "sha256": "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
+                "tailleMaxMo": 100,
+                "pour": "transcrire"
+              }
+            }
+        texte "The model is downloaded on first use and its fingerprint checked; a wrong or truncated file is refused and deleted, as for on-device AI models."
+        liste :
+            texte "An empty sound, a file that is not a sound, or a sound longer than {accent "10 minutes"} is refused with a clear message; the variable does not change."
+            texte "{accent "`lire a voix haute texte_dit`"} reads the text with {accent "the system voices"} (Apple, Android, Windows, and on the web only the browser's local voices). Reading starts and the rest goes on; a new reading replaces the current one. Without a voice for the language, the person reads a clear message."
+            texte "{accent "Targets"}: `transcrire` on the web, desktop, Apple and Android; `lire a voix haute` on Windows too. Other targets (and the server) refuse these sentences with the line."
         texte "#### Taking a payment"
         code humalis :
             serveur "commerce" :
@@ -7596,6 +7631,41 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
         liste :
             texte "{accent "`comme <donnee>`"} fonctionne avec les modèles qui prennent en charge la sortie guidée (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via schéma JSON), avec revérification stricte du schéma ; il est refusé à la compilation pour un modèle `.onnx`."
             texte "{accent "Cibles"} : web, bureau (Electron), Apple (iPhone, iPad, Mac) et Android. Windows, le site statique, le C natif, le programme en ligne de commande et Godot refusent `sur l'appareil` avec la ligne et un message clair."
+        texte "#### La parole"
+        texte "Deux phrases font parler l'application et la font écouter, {accent "sur l'appareil"} : la voix n'est jamais envoyée à un service."
+        code humalis :
+            page "dictee" :
+                titre "Dictée"
+                variable note = rien
+                variable texte_dit = ""
+                texte texte_dit
+                bouton "Dicter"
+                bouton "Écouter"
+                quand l'utilisateur clique sur "Dicter" :
+                    enregistrer audio dans note
+                    transcrire note dans texte_dit
+                quand l'utilisateur clique sur "Écouter" :
+                    lire a voix haute texte_dit
+        liste :
+            texte "{accent "`transcrire note dans texte_dit`"} reconnaît la parole d'un son (celui d'`enregistrer audio dans note`, ou un fichier choisi par `fichier "…" dans son accepte audio`) et range le texte dans la variable. La langue est celle de l'application (la première du bloc `langues`, sinon le français)."
+            texte "{accent "Apple"} : iOS et macOS 26 et plus, le modèle de reconnaissance du système (SpeechAnalyzer), installé au premier usage ; avant, la reconnaissance du système seulement si elle sait se passer du réseau. L'application demande l'autorisation de reconnaissance de la parole."
+            texte "{accent "Android"} : Android 13 et plus, la reconnaissance du système {accent "sur l'appareil"} ; le modèle de la langue est installé par le système au besoin."
+            texte "{accent "Web et bureau"} : whisper.cpp (licence MIT) en WebAssembly, avec un modèle déclaré dans `humalis.modeles.json` (sans lui, la compilation pour le web refuse `transcrire` avec la ligne). La reconnaissance du navigateur n'est pas employée : elle enverrait la voix à un service. Le site est servi isolé (en-têtes `Cross-Origin-Opener-Policy` et `Cross-Origin-Embedder-Policy`, écrits dans `public/_headers`)."
+            texte "Sur Apple et Android, ce modèle ne sert pas encore : sans reconnaissance du système sur l'appareil (le simulateur iPhone, par exemple), la personne lit un message clair."
+        code texte :
+            {
+              "modeles/ggml-base-q5_1.bin": {
+                "adresse": "https://exemple.fr/modeles/ggml-base-q5_1.bin",
+                "sha256": "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
+                "tailleMaxMo": 100,
+                "pour": "transcrire"
+              }
+            }
+        texte "Le modèle est téléchargé au premier usage, son empreinte vérifiée ; un fichier faux ou coupé est refusé et effacé, comme pour les modèles d'IA sur l'appareil."
+        liste :
+            texte "Un son vide, un fichier qui n'est pas un son ou un son de plus de {accent "10 minutes"} est refusé avec un message clair ; la variable ne change pas."
+            texte "{accent "`lire a voix haute texte_dit`"} lit le texte avec {accent "les voix du système"} (Apple, Android, Windows, et sur le web seulement les voix locales du navigateur). La lecture démarre et la suite continue ; une nouvelle lecture remplace celle en cours. Sans voix pour la langue, la personne lit un message clair."
+            texte "{accent "Cibles"} : `transcrire` sur le web, le bureau, Apple et Android ; `lire a voix haute` aussi sur Windows. Les autres cibles (et le serveur) refusent ces phrases avec la ligne."
         texte "#### Encaisser un paiement"
         code humalis :
             serveur "commerce" :

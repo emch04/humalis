@@ -59,6 +59,7 @@ import { genererProjetDesktop, adresseDesMisesAJour, MARQUE_DESKTOP, SERVEUR_PAR
 import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
 import { validerTableModelesIa, type TableModelesIa } from './cibles/commun/ia-appareil.js';
+import { emploiDeLaParole, verifierParolePourCible } from './cibles/commun/parole.js';
 import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, installerBinairesIaApple } from './cibles/commun/ia-natif.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
@@ -1096,6 +1097,12 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   if (!tableaux) return 1;
   const modelesIa = lireModelesIa(application, chemin, /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(serveur ?? ''));
   if (modelesIa === null) return 1;
+  // « transcrire » sur le bureau : whisper.cpp, donc un modèle déclaré (IA7).
+  const refusParoleBureau = verifierParolePourCible(application, 'desktop', modelesIa);
+  if (refusParoleBureau.length > 0) {
+    afficherDiagnostics(refusParoleBureau);
+    return 1;
+  }
   const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(mesurerCommande ? { mesurer: true } : {}) };
   // Les formes spéciales : la limite du Finder.
   afficherDiagnostics(verifierFormesBureau(application));
@@ -1129,7 +1136,8 @@ function reglageDeLecture(chemin: string, adresse: string | undefined): ReglageL
 
 /** Lit `humalis.modeles.json` à côté du fichier Humalis (adresse https et empreinte sha256 des modèles sur l'appareil). */
 function lireModelesIa(application: Application, chemin: string, autoriserLocal = false): TableModelesIa | undefined | null {
-  if (!application.iasAppareil?.some((ia) => ia.modele !== undefined)) return undefined;
+  // Les modèles des IA sur l'appareil (IA5), ou celui de « transcrire » (IA7, « pour » : « transcrire »).
+  if (!application.iasAppareil?.some((ia) => ia.modele !== undefined) && emploiDeLaParole(application).transcrire === undefined) return undefined;
   const fichier = join(dirname(chemin), 'humalis.modeles.json');
   if (!existsSync(fichier)) return undefined;
   let brut: unknown;
@@ -1207,6 +1215,12 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
   if (!tableaux) return 1;
   const modelesIa = lireModelesIa(application, chemin, true);
   if (modelesIa === null) return 1;
+  // « transcrire » sur le web : whisper.cpp, donc un modèle déclaré (IA7).
+  const refusParoleWeb = verifierParolePourCible(application, 'web', modelesIa);
+  if (refusParoleWeb.length > 0) {
+    afficherDiagnostics(refusParoleWeb);
+    return 1;
+  }
   const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
   // « humalis developper » : l'aide au survol et le panneau des erreurs, dans chaque page.
   if (portDiagnostics !== undefined) {

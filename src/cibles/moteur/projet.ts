@@ -62,6 +62,8 @@ import { PAQUET_DUCKDB_WASM, VERSION_DUCKDB_WASM, tableauxJs } from './tableaux.
 import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { iaAppareilJs, moteursIaAppareil, utiliseIaAppareil } from './ia-appareil.js';
 import { VERSIONS_IA_APPAREIL, type TableModelesIa } from '../commun/ia-appareil.js';
+import { paroleJs, transcritAvecWhisper, utiliseParole } from './parole.js';
+import { PAQUET_WHISPER_WASM, VERSIONS_PAROLE, modeleDeTranscription } from '../commun/parole.js';
 
 export const MARQUE_MOTEUR = '.humalis-projet';
 
@@ -388,6 +390,15 @@ document.title = ${traduit('Page introuvable')};
       fichiers.set('public/humalis/modeles.json', JSON.stringify(options.modelesIa ?? {}, null, 2) + '\n');
     }
   }
+  // La parole (IA7, P8 et P9) : module autonome ; whisper.cpp et son modèle seulement si la page transcrit.
+  const avecWhisper = transcritAvecWhisper(application, options.modelesIa);
+  if (utiliseParole(application)) {
+    fichiers.set('src/humalis/parole.js', paroleJs(application, options.modelesIa));
+    if (avecWhisper && !fichiers.has('public/humalis/modeles.json')) {
+      const modele = modeleDeTranscription(options.modelesIa)!;
+      fichiers.set('public/humalis/modeles.json', JSON.stringify({ [modele.chemin]: modele.reglage }, null, 2) + '\n');
+    }
+  }
   // Une page réservée demande la session, même si elle ne la lit pas elle-même.
   session ||= application.ecrans.some((e) => e.reservee) || moteursIa.repliServeur;
   // Une donnée synchronisée suit le compte connecté ; un serveur à double authentification change la connexion.
@@ -580,6 +591,7 @@ document.title = ${traduit('Page introuvable')};
     ...(avecDuckdbWasm ? PAQUET_DUCKDB_WASM : {}),
     ...(moteursIa.gguf ? { '@wllama/wllama': VERSIONS_IA_APPAREIL.wllama } : {}),
     ...(moteursIa.onnx ? { 'onnxruntime-web': VERSIONS_IA_APPAREIL.onnxRuntimeWeb } : {}),
+    ...(avecWhisper ? { [PAQUET_WHISPER_WASM]: VERSIONS_PAROLE.whisperWasm } : {}),
   };
   fichiers.set('package.json', JSON.stringify({
     name: simplifier(options.nom) || 'site',
@@ -590,7 +602,7 @@ document.title = ${traduit('Page introuvable')};
     ...(Object.keys(dependances).length ? { dependencies: dependances } : {}),
     devDependencies: { vite: VERSIONS.vite, ...paquets.dependancesDev },
   }, null, 2) + '\n');
-  fichiers.set('vite.config.js', viteConfig(entrees, routes.filter((r) => r.chemin !== '/'), application.serveurs.length > 0, application.serveurs.some((x) => x.projet), application.salons !== undefined, moteursIa.gguf));
+  fichiers.set('vite.config.js', viteConfig(entrees, routes.filter((r) => r.chemin !== '/'), application.serveurs.length > 0, application.serveurs.some((x) => x.projet), application.salons !== undefined, moteursIa.gguf, avecWhisper));
   // Les lignes Humalis : les cartes de sources pour Vite, la table du site construit, et le script qui rend les piles d'erreurs.
   fichiers.set('humalis-vite.js', lignesViteJs());
   fichiers.set('public/humalis/lignes.js', LIGNES_NAVIGATEUR_JS);
@@ -609,7 +621,7 @@ document.title = ${traduit('Page introuvable')};
   }
   // « vue document … avec scripts » : la page relais, avec sa propre politique (ajoutée à _headers).
   if (vuesDocument(application).scripts) fichiers.set(`public/${CHEMIN_RELAIS}`, RELAIS_APERCU_HTML);
-  if (peutEcrireLesEntetes()) fichiers.set('public/_headers', entetesDuSite(fichiers, { apple: application.serveurs.some((x) => x.connexionApple), ...verificationDesEntetes(fichiers, options.verification) }));
+  if (peutEcrireLesEntetes()) fichiers.set('public/_headers', entetesDuSite(fichiers, { apple: application.serveurs.some((x) => x.connexionApple), ...verificationDesEntetes(fichiers, options.verification), ...(avecWhisper ? { isolation: true } : {}) }));
   return fichiers;
 }
 
@@ -675,7 +687,7 @@ ${balises.map((b) => `    ${b}\n`).join('')}${feuilles.map((f) => `    <link rel
 `;
 }
 
-function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, enServices = false, salons = false, avecWllama = false): string {
+function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, enServices = false, salons = false, avecWllama = false, isolation = false): string {
   const reecritures = adresses.map((r) => `  [/^${r.chemin.replace(/\//g, '\\/').replace(/:[A-Za-z0-9_]+/g, '[^/]+')}\\/?$/, ${chaine(`${r.fichier}index.html`)}],`);
   const pluginWllama = avecWllama ? `
 import { readFileSync } from 'node:fs';
@@ -738,10 +750,13 @@ const reecrire = (requete, _reponse, suite) => {
   suite();
 };
 ${serveur ? `\n// L'adresse du serveur Humalis : HUMALIS_SERVEUR, sinon ${enServices ? 'le relais « entree » des services (port 8080)' : 'le port 3000'}.\nconst cible = process.env.HUMALIS_SERVEUR ?? '${enServices ? 'http://localhost:8080' : 'http://localhost:3000'}';\nconst proxy = { '/api': cible, '/auth': cible${salons ? ", '/humalis/salons': { target: cible, ws: true }" : ''} };\n` : ''}
-export default defineConfig({
+${isolation ? "const ISOLATION = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless' };\n\n" : ''}export default defineConfig({
   appType: 'mpa',
   plugins: [humalisLignes(),${avecWllama ? ' humalisWllamaWasm(),' : ''} { name: 'humalis-adresses', configureServer: (s) => void s.middlewares.use(reecrire), configurePreviewServer: (s) => void s.middlewares.use(reecrire) }],
-  build: { rollupOptions: { input: entrees } },${serveur ? '\n  server: { proxy },\n  preview: { proxy },' : ''}
+  build: { rollupOptions: { input: entrees } },${isolation ? `
+  // whisper.cpp (WebAssembly à plusieurs fils) demande une page isolée, comme le fichier _headers en ligne.
+  optimizeDeps: { exclude: [${chaine(PAQUET_WHISPER_WASM)}] },
+  worker: { format: 'es' },` : ''}${serveur || isolation ? `\n  server: { ${[serveur ? 'proxy' : '', isolation ? 'headers: ISOLATION' : ''].filter(Boolean).join(', ')} },\n  preview: { ${[serveur ? 'proxy' : '', isolation ? 'headers: ISOLATION' : ''].filter(Boolean).join(', ')} },` : ''}
 });
 `;
 }

@@ -55,6 +55,8 @@ import { SVG_CS } from './bibliotheque/svg.js';
 import { GRAPHIQUE_CS } from './bibliotheque/graphique.js';
 import { FICHIERS_CS } from './bibliotheque/fichiers.js';
 import { ENREGISTREMENT_CS, RECADRAGE_CS } from './bibliotheque/captures.js';
+import { paroleCs } from './bibliotheque/parole.js';
+import { langueParole } from '../commun/parole.js';
 import { QR_CS } from './bibliotheque/qr.js';
 import { MEDIAS_CS } from './bibliotheque/medias.js';
 import { FORMES_CS, TOASTS_CS, ZONE_CS } from './bibliotheque/formes.js';
@@ -712,6 +714,9 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const codePages = [...fichiers.values()].join('\n');
   const avecEnregistrement = /\bEnregistrement\.Media\(/.test(codePages);
   if (avecEnregistrement) fichiers.set('Humalis/Enregistrement.cs', ENREGISTREMENT_CS);
+  // « lire a voix haute … » (IA7, P9) : les voix de Windows, par les API de Windows (même TargetFramework).
+  const avecParole = /\bParole\.LireAVoixHaute\(/.test(codePages);
+  if (avecParole) fichiers.set('Humalis/Parole.cs', paroleCs(langueParole(application)));
   if (/\bRecadrage\.Photo\(/.test(codePages)) fichiers.set('Humalis/Recadrage.cs', RECADRAGE_CS);
   // Les réunions et les appels : LiveKit natif (livekit_ffi.dll), la caméra par Windows.Media.Capture.
   const avecReunion = /\bReunion\.(Vue|Rejoindre|Quitter)\(/.test(codePages);
@@ -862,7 +867,7 @@ internal static class InitTexturesKtx2Humalis
     fichiers.set('Humalis/TableauxPages.cs', TABLEAUX_PAGE_CS);
     for (const [chemin, contenu] of options.donneesTableaux ?? []) fichiers.set(`Donnees/${chemin.replace(/^\.\//, '').replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(contenu.toString('base64')));
   }
-  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion, donnees, avecReunion, avecKtx2, options.icone !== undefined);
+  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion || avecParole, donnees, avecReunion, avecKtx2, options.icone !== undefined);
   if (avecTableaux && options.donneesTableaux?.size) {
     projetCs = projetCs.replace('</Project>', `  <!-- Les fichiers que lisent les tableaux des pages : à côté de l'application, hors du fichier unique publié. -->
   <ItemGroup>
@@ -888,7 +893,7 @@ internal static class InitTexturesKtx2Humalis
   fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, avecKtx2, application.site?.version));
   fichiers.set('.config/dotnet-tools.json', OUTILS_DOTNET);
   fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, avecKtx2, application.site?.version));
-  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement, donnees, avecKtx2, application.site?.version) + (fichiers.has('Humalis/Son3D.cs')
+  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecParole, donnees, avecKtx2, application.site?.version) + (fichiers.has('Humalis/Son3D.cs')
     ? lisezmoiSon3d('il est déjà compilé dans le paquet Hexa.NET.MiniAudio, pour Windows x64 (`win-x64`) et ARM64 (`win-arm64`) ; `dotnet publish -r …` met dans le `.exe` la bibliothèque `miniaudio.dll` de cette architecture.', [{ ...PAQUET_SON_WINDOWS, licence: 'MIT' }, { ...PAQUET_RUNTIME_SON_WINDOWS, licence: 'MIT' }])
     : ''));
   // Le débogueur de Visual Studio (« Uniquement mon code ») ne s'arrête pas dans la bibliothèque produite.

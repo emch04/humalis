@@ -283,6 +283,15 @@ export class EcrivainActions {
           e.ligne(`if (!nav.popBackStack()) allerVers(nav, ${route})`);
         } else e.ligne('nav.popBackStack()');
         return;
+      case 'transcription': {
+        const cible = this.variable(a.variable);
+        if (!cible) return this.hote.refuser(`« transcrire … dans ${a.variable} » : cette variable est inconnue ici`);
+        e.ligne(`transcrireAudio(${this.v.x(a.audio)})?.let { ${cible} = it }`);
+        return;
+      }
+      case 'lectureVoix':
+        e.ligne(`lireAVoixHaute(${this.v.t(a.texte)})`);
+        return;
       case 'enregistrerAudio':
       case 'enregistrerVideo':
       case 'scannerDocument':

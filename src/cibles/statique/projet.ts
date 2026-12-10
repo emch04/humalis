@@ -1,4 +1,5 @@
 import { CARTE_JS } from '../commun/gpu-web.js';
+import { emploiDeLaParole } from '../commun/parole.js';
 /**
  * Le site statique (« --cible web --statique ») :
  * un site en HTML, CSS et JavaScript écrit en clair, sans framework ni
@@ -385,6 +386,10 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
   }
   // « les N plus proches » (IA1, P7) : une lecture du serveur qui se refait, pas encore en JavaScript clair.
   for (const ecran of application.ecrans) for (const r of ecran.recherchesSens ?? []) diagnostics.push({ gravite: 'erreur', message: `la page « ${ecran.nom} » utilise « les ${r.nombre} plus proches … parmi ${r.donnee} », qui n'est pas encore produit pour le site statique. Compile-la pour le web.`, ligne: r.ligne });
+  // La parole (IA7) : whisper.cpp et les voix locales vivent dans le module du moteur (cible web).
+  const parole = emploiDeLaParole(application);
+  if (parole.transcrire !== undefined) diagnostics.push({ gravite: 'erreur', ligne: parole.transcrire, message: "« transcrire » n'est pas disponible sur le site statique. Compile-le pour le web (--cible web)." });
+  if (parole.lire !== undefined) diagnostics.push({ gravite: 'erreur', ligne: parole.lire, message: "« lire a voix haute » n'est pas disponible sur le site statique. Compile-le pour le web (--cible web)." });
   // Les invitations et les liens de mot de passe : pas encore écrits en JavaScript clair.
   for (const ecran of application.ecrans) {
     const actions = JSON.stringify(ecran.gestionnaires);

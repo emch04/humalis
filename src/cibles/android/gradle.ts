@@ -178,7 +178,7 @@ ${avec.appareil ? `    implementation("androidx.biometric:biometric:${VERSIONS.b
 ${STRATE_HUMALIS}`;
 }
 
-export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: string }, besoins: { photo?: boolean; position?: boolean; vibration?: boolean; fichiers?: boolean; notifications?: boolean; micro?: boolean; camera?: boolean; ecranCapture?: boolean; audio?: boolean } = {}, formes?: { activite: string; application: string; permissions: string[] }): string {
+export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: string }, besoins: { photo?: boolean; position?: boolean; vibration?: boolean; fichiers?: boolean; notifications?: boolean; micro?: boolean; camera?: boolean; ecranCapture?: boolean; audio?: boolean; reconnaissance?: boolean; voix?: boolean } = {}, formes?: { activite: string; application: string; permissions: string[] }): string {
   const permissions = [...new Set([
     ...(reseau ? ['android.permission.INTERNET'] : []),
     ...(besoins.vibration ? ['android.permission.VIBRATE'] : []),
@@ -232,7 +232,17 @@ export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: s
   return `<?xml version="1.0" encoding="utf-8"?>
 <!-- Produit par Humalis. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-${permissions.map((p) => `    <uses-permission android:name="${p}" />\n`).join('')}${besoins.photo || besoins.camera ? '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n' : ''}${besoins.micro ? '    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n' : ''}
+${permissions.map((p) => `    <uses-permission android:name="${p}" />\n`).join('')}${besoins.photo || besoins.camera ? '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n' : ''}${besoins.micro ? '    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n' : ''}${besoins.reconnaissance || besoins.voix ? `
+    <!-- La parole : la reconnaissance et les voix du système (visibilité des paquets, Android 11+). -->
+    <queries>${besoins.reconnaissance ? `
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>` : ''}${besoins.voix ? `
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>` : ''}
+    </queries>
+` : ''}
     <application
         android:allowBackup="true"
         android:fullBackupContent="@xml/sauvegarde"

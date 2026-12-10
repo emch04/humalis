@@ -44,6 +44,7 @@ import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite, AIDE_ZONE_D
 import type { Action, ComposantHumalis, Ecran, Gestionnaire, NoeudVue, Valeur, ImageRI, ArgumentsPage, Etat } from '../../ri/types.js';
 import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { NOMS_IA_APPAREIL } from './ia-appareil.js';
+import { NOMS_PAROLE } from './parole.js';
 import type { EntreeParDessus } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
 
@@ -677,6 +678,12 @@ export class GenerateurMoteur extends GenerateurPage {
       }
       case 'classerIa':
         e.ligne(`if (!(await utilisateur.demanderIaAvec({ classer: ${lit(action.valeur)}, parmi: ${action.parmi} }, (valeur) => { ${this.lu(action.variable)} = valeur; }, ${this.dansEssai}))) return;`);
+        return true;
+      case 'transcription':
+        e.ligne(`if (!(await transcrireAudio(${x(action.audio)}, (texte) => { ${this.lu(action.variable)} = texte; }, ${this.dansEssai}))) return;`);
+        return true;
+      case 'lectureVoix':
+        e.ligne(`await lireAVoixHaute(${lit(action.texte)});`);
         return true;
       case 'parlerAgent':
         e.ligne(`if (!(await utilisateur.parlerAgent(${chaine(action.route)}, ${chaine(action.agent)}, ${lit(action.message)}, (texte) => { ${this.lu(action.variable)} = texte; }, ${this.dansEssai}))) return;`);
@@ -1748,6 +1755,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(NOMS_TABLEAUX), `${dossier}/tableaux.js`) +
     ligne(prendre(NOMS_ADAPT), `${dossier}/adaptateurs.js`) +
     ligne(prendre(NOMS_IA_APPAREIL), `${dossier}/ia-appareil.js`) +
+    ligne(prendre(NOMS_PAROLE), `${dossier}/parole.js`) +
     ligne(prendre(NOMS_SERVEUR), `${dossier}/serveur.js`) +
     ligne(partages.filter((n) => new RegExp(`(?<![.\\w$])${n}\\.v\\b`).test(code)), `${dossier}/partages.js`) +
     ligne(fonctions, `${dossier}/fonctions.js`) +
