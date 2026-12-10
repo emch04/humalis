@@ -38,6 +38,7 @@ import { BROUILLARD_GDSHADER, CIEL_GDSHADER, EAU_GDSHADER, ECLAIRAGE_GDSHADER, E
 export const MARQUE_GODOT = '.humalis-godot';
 
 import { VERSION_GODOT } from './version.js';
+import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 
 export { VERSION_GODOT };
 
@@ -75,11 +76,11 @@ function scenesDuFichier(application: Application): SceneRI[] {
 
 /** Ce qui empêche de produire un projet Godot : ici, l'absence de scène (la cible est réservée aux jeux). */
 export function verifierPourGodot(application: Application): Diagnostic[] {
-  const refusIa: Diagnostic[] = (application.iasAppareil ?? []).map((ia) => ({
+  const refusIa: Diagnostic[] = [...(application.iasAppareil ?? []).map((ia): Diagnostic => ({
     gravite: 'erreur',
     ligne: ia.ligne,
     message: `la cible godot ne prend pas encore en charge « ia "${ia.nom}" sur l'appareil ».`,
-  }));
+  })), ...refusAgentsAppareil(application, 'dans un jeu Godot')];
   if (scenesDuFichier(application).length > 0) return refusIa;
   const autres = 'Pour une application, compilez avec --cible web, --cible apple, --cible android ou --cible windows.';
   if (application.ecrans.length === 0 && application.programme) {

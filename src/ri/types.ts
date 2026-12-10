@@ -49,6 +49,33 @@ export interface IaAppareilRI {
   ligne: number;
 }
 
+/**
+ * Un agent de l'appareil (IA6, P14) : la boucle produite (JavaScript, Swift, Kotlin) lit ces réglages tels quels.
+ * `systeme` et `decision` sont écrits une fois ici, pour que les trois langages disent exactement la même chose ;
+ * `§NONCE§` y est remplacé, à chaque conversation, par un nonce tiré au hasard.
+ */
+export interface AgentAppareilRI {
+  nom: string;
+  ia: string;
+  consignes: string;
+  outils: { nom: string; parametres: { cle: string; type: 'texte' | 'nombre' | 'booleen'; schema: Record<string, unknown> }[]; rend: boolean }[];
+  /** La consigne système complète : les consignes, les outils, la forme d'une décision, la règle des données. */
+  systeme: string;
+  /** Le schéma JSON d'une décision : un outil de la liste avec ses arguments, ou la réponse. */
+  decision: Record<string, unknown>;
+  maxEtapes: number;
+  memoire: boolean;
+  ligne: number;
+}
+
+/** Un outil déplié dans la page qui parle à un agent de l'appareil : ses paramètres sont des variables locales du corps. */
+export interface OutilAgentAppareilRI {
+  nom: string;
+  parametres: { nom: string; cle: string; typeValeur: import('../analyse/types.js').TypeValeur }[];
+  corps: Action[];
+  rend: boolean;
+}
+
 export interface Application {
   /** Le multijoueur : le serveur qui sert les salons, et leurs noms (les pages s'y connectent). */
   salons?: { serveur: string; noms: string[] };
@@ -96,6 +123,8 @@ export interface Application {
   serveurs: ServeurRI[];
   /** Les IA déclarées sur l'appareil (IA5, P2 et P3). */
   iasAppareil?: IaAppareilRI[];
+  /** Les agents déclarés en haut du fichier, qui tournent sur l'appareil (IA6, P14). */
+  agentsAppareil?: AgentAppareilRI[];
   /** Les schémas JSON des « comme <type|donnee> » utilisés avec une IA sur l'appareil. */
   schemasIaAppareil?: Record<string, SchemaIa>;
   /** Les API existantes que les pages appellent (« source "…" : »). */
@@ -1346,7 +1375,7 @@ type ActionSeule =
   /** `comme` : la forme de la réponse (IA1, P4) ; `image` : une image jointe (IA1, P5) ; `appareil` : IA sur l'appareil (IA5). */
   | { type: 'demandeIa'; question: Valeur; variable: string; ia?: string; comme?: string; image?: Valeur; appareil?: true; ligne?: number }
   /** « parler a agent "conseiller" champ "question" dans reponse » (IA4, P11). */
-  | { type: 'parlerAgent'; agent: string; route: string; message: Valeur; variable: string; ligne: number }
+  | { type: 'parlerAgent'; agent: string; route: string; message: Valeur; variable: string; ligne: number; /** Un agent de l'appareil (IA6, P14). */ appareil?: true; outils?: OutilAgentAppareilRI[] }
   /** « classer … parmi […] dans humeur » (IA1, P6) : `parmi` est le numéro de la liste dans le serveur. */
   | { type: 'classerIa'; valeur: Valeur; parmi: number; etiquettes: string[]; variable: string }
   /** « transcrire note dans texte_dit » (IA7, P8) : le son d'un fichier en texte, sur l'appareil. */

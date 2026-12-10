@@ -95,6 +95,8 @@ function analyserIaSimulee(flux: FluxTokens): EtapeTest {
     flux.avancer();
     if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(formeDemande, debut.ligne);
     const outil = flux.avancer().valeur;
+    // « qui demande "seances_de_la_semaine" » : la fonction-outil d'un agent de l'appareil, sans arguments (IA6).
+    if (flux.verifier('FIN_LIGNE') || flux.estFini() || flux.verifier('DEDENT')) return { type: 'IaSimulee', geste: { genre: 'demande', outil }, ligne: debut.ligne };
     if (!est(flux.actuel(), 'sur')) throw new ErreurSyntaxique(formeDemande, debut.ligne);
     flux.avancer();
     const tDonnee = flux.actuel();

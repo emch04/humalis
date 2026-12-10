@@ -9,6 +9,7 @@
 import type { Application } from '../../ri/types.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
 import { TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
+import { conversationsIaJs } from './agents-appareil.js';
 
 export const NOMS_IA_APPAREIL = ['demanderIaAppareil'];
 
@@ -649,5 +650,5 @@ ${avecRepli ? `      const corps = { question, ia: nom, ...(nomSchema ? { comme:
     return refuser(msg, dansUnEssai);
   }
 }
-`;
+${conversationsIaJs(application)}`;
 }

@@ -256,6 +256,11 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
   for (const agent of agentsParNom.values()) {
     const outilsVus = new Set<string>();
     for (const outil of agent.outils) {
+      // « peut utiliser ajouter_seance » : une fonction du programme n'est un outil que pour un agent de l'appareil (IA6, P14).
+      if (outil.genre === 'fonction') {
+        erreur(`l’agent « ${agent.nom} » du serveur ne peut pas utiliser la fonction « ${outil.fonction} » : ses outils sont les lectures et les actions du serveur (peut lire …, peut faire "…" sur …). Une fonction du programme sert d’outil à un agent de l’appareil, écrit en haut du fichier.`, outil.ligne);
+        continue;
+      }
       const cleOutil = outil.genre === 'lire' ? `lire:${outil.donnee}` : outil.genre === 'faire' ? `faire:${outil.action}:${outil.donnee}` : outil.genre === 'mcp' ? `mcp:${outil.source}` : `confier:${outil.agent}`;
       if (outilsVus.has(cleOutil)) {
         erreur(`cet outil est déjà déclaré dans l’agent « ${agent.nom} » : retirez la ligne en trop.`, outil.ligne);

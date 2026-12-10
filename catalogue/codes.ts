@@ -2006,6 +2006,21 @@ export const CODES: Record<string, string> = {
   "parole-web-sans-modele": "HUM-3307",
   "parole-serveur-pas-fichier": "HUM-3308",
   "parole-serveur-pas-son": "HUM-3309",
+  "agent-appareil-sans-ia": "HUM-3200",
+  "agent-appareil-ia-inconnue": "HUM-3201",
+  "agent-appareil-ia-onnx": "HUM-3202",
+  "agent-appareil-deja-declare": "HUM-3203",
+  "agent-appareil-fonction-inconnue": "HUM-3204",
+  "agent-appareil-parametre-sans-type": "HUM-3205",
+  "agent-appareil-parametre-type": "HUM-3206",
+  "agent-appareil-outil-repete": "HUM-3207",
+  "agent-appareil-outil-serveur": "HUM-3208",
+  "agent-appareil-confier": "HUM-3209",
+  "agent-appareil-euros": "HUM-3210",
+  "agent-appareil-etapes": "HUM-3211",
+  "agent-serveur-fonction": "HUM-3212",
+  "agent-appareil-fonction-externe": "HUM-3213",
+  "agent-appareil-sans-consignes": "HUM-2805",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

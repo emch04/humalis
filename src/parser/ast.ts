@@ -59,6 +59,10 @@ export interface Programme {
   serveurs: Serveur[];
   /** Les « ia "locale" sur l'appareil … » déclarées en haut du fichier (IA5, P2 et P3). */
   iasAppareil?: DeclarationIaAppareil[];
+  /** Les « agent "coach" avec ia "locale" : » déclarés en haut du fichier : ils tournent sur l'appareil (IA6, P14). */
+  agentsAppareil?: AgentAppareil[];
+  /** Les fonctions du haut du fichier telles qu'écrites, avant le dépliage : l'analyse des outils des agents les lit. */
+  definitionsOutils?: DefinitionFonction[];
   /** Les « source "…" : » : des API existantes (adresse, jeton, forme des réponses). */
   sources: Source[];
   /** Les « utiliser fichier "./panier.humalis" » : les autres fichiers du projet. */
@@ -134,7 +138,8 @@ export type EtapeTest =
 /** Ce que fait l'IA simulée : elle répond (IA0), ou elle demande un outil sur une fiche (IA2, P17). */
 export type GesteIaSimulee =
   | { genre: 'repond'; texte: string }
-  | { genre: 'demande'; outil: string; donnee: string; cible?: string };
+  /** Sans « sur <donnee> » (« qui demande "seances_de_la_semaine" ») : une fonction-outil d'un agent de l'appareil (IA6). */
+  | { genre: 'demande'; outil: string; donnee?: string; cible?: string };
 
 /** « fonction remise avec prix et taux : … rendre … » : un calcul réutilisable. */
 export interface DefinitionFonction {
@@ -836,7 +841,9 @@ export type OutilAgent =
   | { genre: 'faire'; action: string; donnee: string; accord?: 'personne' | string; ligne: number }
   | { genre: 'confier'; agent: string; ligne: number }
   /** « peut utiliser les outils de "meteo" [avec accord [de <role>]] » : chaque appel attend l'accord d'une personne. */
-  | { genre: 'mcp'; source: string; accord?: 'personne' | string; ligne: number };
+  | { genre: 'mcp'; source: string; accord?: 'personne' | string; ligne: number }
+  /** « peut utiliser ajouter_seance » : une fonction du programme, outil d'un agent de l'appareil (IA6, P14). */
+  | { genre: 'fonction'; fonction: string; ligne: number };
 
 /** « agent "conseiller" avec ia "rapide" : » dans un serveur (IA2, P10, P12, P13). */
 export interface AgentServeur {
@@ -849,6 +856,25 @@ export interface AgentServeur {
   maxEtapes?: { valeur: number; ligne: number };
   maxEuros?: { valeur: number; ligne: number };
   memoire?: { ligne: number };
+  ligne: number;
+}
+
+/** « agent "coach" avec ia "locale" : » en haut du fichier : un agent qui tourne sur l'appareil (IA6, P14). */
+export interface AgentAppareil extends Omit<AgentServeur, 'type'> {
+  type: 'AgentAppareil';
+}
+
+/**
+ * Un outil d'un agent de l'appareil, déplié dans la page qui lui parle (IA6, P14) : les paramètres deviennent des
+ * variables locales (avec une valeur de départ du bon type, remplacée par l'argument vérifié), puis le corps de la
+ * fonction, comme pour un appel de fonction d'actions.
+ */
+export interface OutilDeplie {
+  fonction: string;
+  parametres: { nom: string; cle: string; ligne: number }[];
+  corps: Instruction[];
+  /** La fonction rend une valeur (« rendre ») : elle va au modèle. */
+  rend: boolean;
   ligne: number;
 }
 
@@ -867,6 +893,8 @@ export interface ParlerAgent {
   agent: string;
   message: Expression;
   variable: string;
+  /** Vers un agent de l'appareil : ses outils, dépliés ici (IA6, P14). */
+  outils?: OutilDeplie[];
   ligne: number;
 }
 

@@ -68,6 +68,20 @@ async function simulerIa(page: any, etapes: CasTest['etapes'], routesAgents: Rou
   if (gestes.length === 0) return;
   const reponses = gestes.filter((g) => g.genre === 'repond').map((g) => g.texte);
   let rangIa = 0;
+  // Agents de l'appareil (IA6) : chaque geste devient la décision d'un tour, dans l'ordre ; la boucle de la page tourne
+  // pour de vrai (schéma, refus, outils dépliés, journal). « qui demande "x" » demande la fonction x, sans arguments.
+  await page.addInitScript((liste: string[]) => {
+    let i = 0;
+    (window as unknown as { __humalisMoteurAgentSimule?: unknown }).__humalisMoteurAgentSimule = {
+      ouvrir: async () => ({
+        tour: async (_entree: string, surBrut: (b: string) => void) => {
+          const brut = liste[Math.min(i++, liste.length - 1)] ?? '{"reponse":""}';
+          surBrut(brut);
+          return brut;
+        },
+      }),
+    };
+  }, gestes.map((g) => (g.genre === 'repond' ? JSON.stringify({ reponse: g.texte }) : JSON.stringify({ outil: g.outil, arguments: {} }))));
   if (reponses.length > 0) {
     // IA sur l'appareil (IA5) : fournit les mêmes réponses simulées sans matériel ni réseau.
     await page.addInitScript((liste: string[]) => {
@@ -154,9 +168,9 @@ async function simulerIa(page: any, etapes: CasTest['etapes'], routesAgents: Rou
       if (geste.genre === 'demande') {
         const id = `accord-sim-${++seqAccord}`;
         const cible = geste.cible ?? '';
-        accords.set(id, { action: geste.outil, donnee: geste.donnee, cible, statut: 'en_attente' });
+        accords.set(id, { action: geste.outil, donnee: geste.donnee ?? '', cible, statut: 'en_attente' });
         evenements.push({
-          accord: { id, agent: nomAgent, action: geste.outil, donnee: geste.donnee, cible, parametres: {}, roleRequis: null, expireLe: null },
+          accord: { id, agent: nomAgent, action: geste.outil, donnee: geste.donnee ?? '', cible, parametres: {}, roleRequis: null, expireLe: null },
         });
         // Si le geste suivant est une réponse textuelle, l'agent la diffuse au fil de l'eau dans le même tour.
         if (rangAgent < gestes.length && gestes[rangAgent]!.genre === 'repond') {

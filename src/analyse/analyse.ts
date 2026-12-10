@@ -17,7 +17,7 @@ import { langueDuMot } from '../i18n/langues.js';
 import { texteSource } from '../parser/langues.js';
 import { lireExpressionDuTexte } from '../parser/parser.js';
 import { ErreurSyntaxique } from '../parser/erreurs.js';
-import type { DeclarationIaAppareil, FaireAction, Localisation, Paiement, ParlerAgent, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
+import type { AgentAppareil, DeclarationIaAppareil, FaireAction, Localisation, Paiement, ParlerAgent, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
 import { nomIaValide } from './noms-ia.js';
 import type { InfoMethode, AppelMethode, Affectation as AffectationAst } from '../parser/ast.js';
 import type { PlusProches, Serveur } from '../parser/ast.js';
@@ -115,6 +115,7 @@ import { analyserSources, indexerSources, verifierRequeteSource, verifierOperati
 import { avertirNomsDuLangage } from './noms.js';
 import { Portees, type Symbole } from './portees.js';
 import { proposerNom } from './suggestions.js';
+import { analyserAgentsAppareil } from './agents-appareil.js';
 import {
   type TypeValeur,
   typeTuple,
@@ -260,6 +261,8 @@ export interface ResultatAnalyse {
   outilsIa?: { formes: string[]; etiquettes: string[][]; imagesPages: boolean };
   /** Les IA déclarées sur l'appareil (IA5, P2 et P3), par nom. */
   iasAppareil?: Map<string, DeclarationIaAppareil>;
+  /** Les agents de l'appareil (IA6, P14), par nom. */
+  agentsAppareil?: Map<string, AgentAppareil>;
   /** « pour chaque n dans pairs(10) » : les boucles sur une suite (parcourue à la demande). */
   bouclesDeSuite: Set<Instruction>;
   /** Les méthodes des types, dépliées en fonctions (src/parser/methodes.ts) : type, puis méthode. */
@@ -388,6 +391,8 @@ interface Liens {
   ia?: { noms: string[]; serveur: string; droit?: boolean; donnees?: Donnee[] };
   /** Les IA déclarées sur l'appareil (IA5, P2 et P3), par nom. */
   iasAppareil?: Map<string, DeclarationIaAppareil>;
+  /** Les agents déclarés en haut du fichier, qui tournent sur l'appareil (IA6, P14), par nom. */
+  agentsAppareil?: Map<string, AgentAppareil>;
   /** Les agents déclarés sur les serveurs et leurs routes ouvertes (« connecte peut parler a agent "…" »). */
   agents?: { noms: string[]; routes: Map<string, string>; serveur: string };
   /** Les types déclarés en haut du fichier : « comme commande_lue » (IA1, P4). */
@@ -655,6 +660,14 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     }
     liens.iasAppareil = mapAppareil;
     resultat.iasAppareil = mapAppareil;
+  }
+
+  // « agent "coach" avec ia "locale" : » en haut du fichier (IA6, P14) : son IA, ses fonctions-outils, ses bornes.
+  if (programme.agentsAppareil?.length) {
+    const agentsServeur = new Map(programme.serveurs.flatMap((s) => (s.agents ?? []).map((a): [string, number] => [a.nom, a.ligne])));
+    const agents = analyserAgentsAppareil(programme, { erreur: (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', ligne, message }) }, liens.iasAppareil, liens.ia, agentsServeur);
+    liens.agentsAppareil = agents;
+    resultat.agentsAppareil = agents;
   }
 
   liens.sources = indexerSources(programme.sources, liens.donnees);
@@ -944,6 +957,8 @@ class AnalysePage {
 
   /** La fonction dont on analyse le corps, et les types de ce qu'elle rend. */
   private fonctionOuverte?: { info: InfoFonction; rendus: TypeValeur[] };
+  /** Le corps déplié d'une fonction-outil d'un agent de l'appareil (IA6, P14) : « rendre » y donne la valeur au modèle. */
+  private outilOuvert?: { nom: string };
 
   /** Dans « programme : » : les fichiers et « quitter » y sont permis. */
   private dansProgramme = false;
@@ -1452,7 +1467,9 @@ class AnalysePage {
         const type = this.versLaCase(instruction.valeur, this.fonctionOuverte?.info.retourDeclare, (e) => {
           instruction.valeur = e;
         });
-        if (!this.fonctionOuverte) {
+        if (!this.fonctionOuverte && this.outilOuvert) {
+          // La fonction-outil d'un agent de l'appareil, dépliée dans la page : sa valeur va au modèle (IA6, P14).
+        } else if (!this.fonctionOuverte) {
           this.erreur('« rendre » ne s\'écrit que dans une fonction (fonction … avec … :).', instruction.ligne);
         } else {
           this.fonctionOuverte.rendus.push(type);
@@ -2077,8 +2094,21 @@ class AnalysePage {
       }
 
       case 'ParlerAgent': {
-        this.litLaSession = true;
+        const agentAppareil = this.liens.agentsAppareil?.get(instruction.agent);
+        if (!agentAppareil || (agentAppareil.ia !== undefined && this.liens.iasAppareil?.get(agentAppareil.ia)?.repliServeur)) this.litLaSession = true;
         if (contexte === 'vue') this.horsEvenement('parler a agent', instruction.ligne);
+        // Vers un agent de l'appareil (IA6, P14) : aucune route ; ses outils, dépliés ici, sont des blocs de l'événement.
+        if (agentAppareil) {
+          this.typeDe(instruction.message);
+          for (const outil of instruction.outils ?? []) {
+            const avant = this.outilOuvert;
+            this.outilOuvert = { nom: outil.fonction };
+            this.sousBloc(outil.corps, contexte, place);
+            this.outilOuvert = avant;
+          }
+          this.typeDe({ type: 'Reference', nom: instruction.variable, ligne: instruction.ligne });
+          return;
+        }
         this.demandeUnServeur('parler a agent', instruction.ligne);
         this.typeDe(instruction.message);
         const agents = this.liens.agents;

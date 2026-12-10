@@ -42,6 +42,7 @@ import { chaine } from '../web/noms.js';
 import { echapperAttribut, echapperTexte } from './html.js';
 import { genererPageStatique, genererComposantStatique, genererFonctionsStatique, type ContexteSite } from './page.js';
 import { connaitreFonctions } from './valeurs.js';
+import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 
 /** « lien … vers site » dans humalis.js : le fichier d'une page connue, sinon l'adresse telle quelle (ou nom.html). */
 const ADRESSE_DU_LIEN_STATIQUE = adresseDuLienJs('adresseDuLien', (chemin) => `((chemin) => PAGES[chemin] ?? (chemin === '' ? 'index.html' : /[.?#/]/.test(chemin) ? chemin : chemin + '.html'))(${chemin})`)
@@ -384,6 +385,7 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
       message: `« ia "${ia.nom}" sur l'appareil » n'est pas disponible sur le site statique. Compile-le pour le web (--cible web).`,
     });
   }
+  diagnostics.push(...refusAgentsAppareil(application, 'sur le site statique'));
   // « les N plus proches » (IA1, P7) : une lecture du serveur qui se refait, pas encore en JavaScript clair.
   for (const ecran of application.ecrans) for (const r of ecran.recherchesSens ?? []) diagnostics.push({ gravite: 'erreur', message: `la page « ${ecran.nom} » utilise « les ${r.nombre} plus proches … parmi ${r.donnee} », qui n'est pas encore produit pour le site statique. Compile-la pour le web.`, ligne: r.ligne });
   // La parole (IA7) : whisper.cpp et les voix locales vivent dans le module du moteur (cible web).

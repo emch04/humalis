@@ -105,7 +105,7 @@ import type {
   Boucle,
   Evenement,
   GenreEvenement,
-  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DroitAgent, DroitAgentExterne, AgentServeur, OutilAgent, DeclarationIaAppareil, DemandeIa, DemandeAgent, ParlerAgent, ClassementIa, Transcription, LectureVoix, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
+  Connexion, ConnexionGoogle, ConnexionApple, ChangementMotDePasse, Invitation, ChangementRole, ChangementCompte, ResumeServeur, DroitIa, DroitAgent, DroitAgentExterne, AgentServeur, AgentAppareil, OutilAgent, DeclarationIaAppareil, DemandeIa, DemandeAgent, ParlerAgent, ClassementIa, Transcription, LectureVoix, Paiement, ApresPaiement, FaireAction, TelechargementDocument, DocumentServeur, ActionServeur, TachePlanifiee, EnvoiNotification, ConditionRegle, OperandeRegle, DemandeLienMotDePasse, ChoixMotDePasse, ApresCreation, EnvoiEmail, CreationLiee, RegleChamp, ValeurFixe, TelechargementBon, TelechargementCsv, Fidelite, Suppression, SuppressionCompte, CreationCompte, ConfirmationAdresse, Modification, EnvoiFichier, ArgumentPage } from './ast.js';
 
 /**
  * Les fautes trouvées dans des instructions pendant la lecture d'un fichier. Après une faute, la lecture
@@ -193,6 +193,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
   const composants: DefinitionComposant[] = [];
   const serveurs: Serveur[] = [];
   const iasAppareil: DeclarationIaAppareil[] = [];
+  const agentsAppareil: AgentAppareil[] = [];
   const sources: Source[] = [];
   const fonctions: DefinitionFonction[] = [];
   const typesDeclares: DeclarationType[] = [];
@@ -312,6 +313,13 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
 
     if (estLeMot(flux.actuel(), 'serveur') && flux.regarder(1).type === 'CHAINE') {
       serveurs.push(analyserServeur(flux));
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
+    // « agent "coach" avec ia "locale" : » en haut du fichier : un agent qui tourne sur l'appareil (IA6, P14).
+    if (estLeMot(flux.actuel(), 'agent') && flux.regarder(1).type === 'CHAINE') {
+      agentsAppareil.push({ ...analyserAgentServeur(flux, true), type: 'AgentAppareil' });
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -794,7 +802,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(paquetsCarte ? { paquetsCarte } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsExternes, composants, serveurs, ...(iasAppareil.length ? { iasAppareil } : {}), sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(paquetsCarte ? { paquetsCarte } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsExternes, composants, serveurs, ...(iasAppareil.length ? { iasAppareil } : {}), ...(agentsAppareil.length ? { agentsAppareil } : {}), sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les méthodes des types deviennent des fonctions du haut du fichier (src/parser/methodes.ts), avant le dépliage des actions.
   if (!garderLesMethodes) deplierMethodes(programme);
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
@@ -2143,8 +2151,10 @@ function estDroitAgent(flux: FluxTokens): boolean {
 
 /**
  * « agent "conseiller" avec ia "rapide" : » (IA2, P10, P12, P13) : consignes, outils autorisés, budget et mémoire.
+ * En haut du fichier (`appareil`), c'est un agent de l'appareil (IA6, P14) : ses outils sont des fonctions
+ * (« peut utiliser ajouter_seance ») ; l'analyse refuse ce qui ne lui va pas, avec la ligne.
  */
-function analyserAgentServeur(flux: FluxTokens): AgentServeur {
+function analyserAgentServeur(flux: FluxTokens, appareil = false): AgentServeur {
   const debut = flux.avancer();
   const nom = flux.attendre('CHAINE', undefined, 'le nom de l’agent entre guillemets : agent "conseiller" :').valeur;
   let ia: string | undefined;
@@ -2214,6 +2224,12 @@ function analyserAgentServeur(flux: FluxTokens): AgentServeur {
       }
       if (estLeMot(flux.actuel(), 'utiliser')) {
         flux.avancer();
+        // « peut utiliser ajouter_seance » : une fonction du programme (IA6, P14) ; l'analyse dit où elle est permise.
+        if (flux.actuel().type === 'IDENTIFIANT' && !(estLeMot(flux.actuel(), 'outils') && flux.regarder(1).type === 'CHAINE')) {
+          const fonction = flux.avancer().valeur;
+          outils.push({ genre: 'fonction', fonction, ligne });
+          return;
+        }
         if (!estLeMot(flux.actuel(), 'outils') || flux.regarder(1).type !== 'CHAINE') {
           throw new ErreurSyntaxique('on écrit : peut utiliser les outils de "meteo"', ligne);
         }
@@ -2236,7 +2252,7 @@ function analyserAgentServeur(flux: FluxTokens): AgentServeur {
         outils.push({ genre: 'mcp', source, ...(accord !== undefined ? { accord } : {}), ligne });
         return;
       }
-      throw new ErreurSyntaxique('dans un agent, après « peut », écrivez « lire <donnee> », « faire "…" sur <donnee> » ou « confier a agent "…" ».', ligne);
+      throw new ErreurSyntaxique(appareil ? 'dans un agent de l’appareil, après « peut », écrivez « utiliser <fonction> » : peut utiliser ajouter_seance' : 'dans un agent, après « peut », écrivez « lire <donnee> », « faire "…" sur <donnee> » ou « confier a agent "…" ».', ligne);
     }
     // « au plus 10 etapes » ou « au plus 2 euros par conversation » (« au » est sauté par le lexer).
     if (estLeMot(t, 'plus')) {

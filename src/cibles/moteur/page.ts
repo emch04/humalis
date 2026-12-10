@@ -45,6 +45,7 @@ import type { Action, ComposantHumalis, Ecran, Gestionnaire, NoeudVue, Valeur, I
 import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { NOMS_IA_APPAREIL } from './ia-appareil.js';
 import { NOMS_PAROLE } from './parole.js';
+import { NOMS_AGENTS_APPAREIL } from './agents-appareil.js';
 import type { EntreeParDessus } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
 
@@ -468,6 +469,35 @@ export class GenerateurMoteur extends GenerateurPage {
     }
   }
 
+  /**
+   * « parler a agent "coach" … » vers un agent de l'appareil (IA6, P14) : chaque outil, déplié dans la page, devient une
+   * fonction que la boucle appelle avec des arguments déjà vérifiés contre le schéma ; ses paramètres sont ses premières
+   * variables locales. Une fonction qui « rend » une valeur la rend au modèle.
+   */
+  private parlerAgentAppareil(e: Ecrivain, action: Extract<Action, { type: 'parlerAgent' }>, locales: Set<string>, modif: Set<string>): void {
+    const x = (v: Valeur) => expressionJs(v, this.contexte);
+    e.bloc('{', () => {
+      e.bloc('const outilsAgent = {', () => {
+        for (const outil of action.outils ?? []) {
+          e.bloc(`${JSON.stringify(outil.nom)}: async (argumentsOutil) => {`, () => {
+            const dedans = new Set(locales);
+            for (const p of outil.parametres) {
+              const lu = `argumentsOutil[${JSON.stringify(p.cle)}]`;
+              const valeur = p.typeValeur.genre === 'nombre' ? `Number(${lu})` : p.typeValeur.genre === 'booleen' ? `${lu} === true` : `String(${lu} ?? '')`;
+              e.ligne(`let ${nomJs(p.nom)} = ${valeur};`);
+              dedans.add(p.nom);
+              this.hors().add(p.nom);
+              this.contexte.types.set(p.nom, p.typeValeur);
+            }
+            this.ecrireActions(e, outil.corps, dedans, new Set([...modif, ...modifiees(outil.corps)]));
+            if (!outil.rend) e.ligne('return undefined;');
+          }, '},');
+        }
+      }, '};');
+      e.ligne(`if (!(await parlerAgentAppareil(${chaine(action.agent)}, String(${x(action.message)}), (texte) => { ${this.lu(action.variable)} = texte; }, outilsAgent, ${this.dansEssai}))) return;`);
+    }, '}');
+  }
+
   /** Les actions propres au moteur : rend vrai si l'action est écrite ici. */
   protected actionEnPlus(e: Ecrivain, action: Action, locales: Set<string>, modif: Set<string>): boolean {
     const x = (v: Valeur) => expressionJs(v, this.contexte);
@@ -686,6 +716,10 @@ export class GenerateurMoteur extends GenerateurPage {
         e.ligne(`await lireAVoixHaute(${lit(action.texte)});`);
         return true;
       case 'parlerAgent':
+        if (action.appareil) {
+          this.parlerAgentAppareil(e, action, locales, modif);
+          return true;
+        }
         e.ligne(`if (!(await utilisateur.parlerAgent(${chaine(action.route)}, ${chaine(action.agent)}, ${lit(action.message)}, (texte) => { ${this.lu(action.variable)} = texte; }, ${this.dansEssai}))) return;`);
         return true;
       case 'activationNotifications':
@@ -1756,6 +1790,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(NOMS_ADAPT), `${dossier}/adaptateurs.js`) +
     ligne(prendre(NOMS_IA_APPAREIL), `${dossier}/ia-appareil.js`) +
     ligne(prendre(NOMS_PAROLE), `${dossier}/parole.js`) +
+    ligne(prendre(NOMS_AGENTS_APPAREIL), `${dossier}/agents-appareil.js`) +
     ligne(prendre(NOMS_SERVEUR), `${dossier}/serveur.js`) +
     ligne(partages.filter((n) => new RegExp(`(?<![.\\w$])${n}\\.v\\b`).test(code)), `${dossier}/partages.js`) +
     ligne(fonctions, `${dossier}/fonctions.js`) +

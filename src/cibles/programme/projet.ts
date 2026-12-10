@@ -10,6 +10,7 @@ import { PERSISTANCE_NODE_JS } from '../commun/persistance-js.js';
  */
 import type { Action, Application, ComposantHumalis, FonctionRI } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
+import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 import { sousActions, utiliseArchives } from '../../ri/actions.js';
 import { GenerateurPage, type ContexteSite } from '../statique/page.js';
 import { LISTES_JS } from '../statique/projet.js';
@@ -34,9 +35,9 @@ const PRINCIPAL = 'programme_humalis';
 /** Ce qu'un programme ne sait pas encore faire : une erreur par action, avec sa ligne. */
 export function verifierPourLeProgramme(application: Application): Diagnostic[] {
   if (!application.programme) {
-    return [{ gravite: 'erreur', ligne: 1, message: 'ce fichier n\'a pas de bloc « programme : » : la cible « programme » produit un programme en ligne de commande depuis ce bloc (programme : puis ses actions, décalées).' }];
+    return [...refusAgentsAppareil(application, 'dans un programme en ligne de commande'), { gravite: 'erreur', ligne: 1, message: 'ce fichier n\'a pas de bloc « programme : » : la cible « programme » produit un programme en ligne de commande depuis ce bloc (programme : puis ses actions, décalées).' }];
   }
-  const diagnostics: Diagnostic[] = [];
+  const diagnostics: Diagnostic[] = [...refusAgentsAppareil(application, 'dans un programme en ligne de commande')];
   for (const ia of application.iasAppareil ?? []) {
     diagnostics.push({
       gravite: 'erreur',

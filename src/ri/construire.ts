@@ -34,6 +34,7 @@ import { INCONNU, NOMBRE, BOOLEEN, type TypeValeur } from '../analyse/types.js';
 import { optionCanonique } from '../analyse/styles.js';
 import { adresseNormalisee, conditionsDeRoute, droitsDeRoute } from '../analyse/serveur.js';
 import { formeIa, numeroEtiquettes } from '../analyse/ia-outils.js';
+import { agentAppareilRI } from './agents-appareil.js';
 import { champsDeLaPersonne, choixSuppressionCompte } from '../analyse/suppression-compte.js';
 import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
 import { enServices, serviceDesComptes } from '../analyse/services.js';
@@ -182,6 +183,9 @@ export function construireRepresentation(
       return passerelles.length ? { ...avecOutils, passerelles } : avecOutils;
     }), programme.sources, programme.fonctions, { programme, analyser: analyserSens, construire: construireRepresentation }),
     ...(programme.iasAppareil?.length ? { iasAppareil: programme.iasAppareil.map(({ type: _t, ...ia }) => ia) } : {}),
+    ...(analyse.agentsAppareil?.size
+      ? { agentsAppareil: [...analyse.agentsAppareil.values()].map((a) => agentAppareilRI(a, new Map((programme.definitionsOutils ?? []).map((f) => [f.nom, f])))) }
+      : {}),
     ...(programme.iasAppareil?.length
       ? (() => {
           const schemas: Record<string, import('../analyse/ia-outils.js').SchemaIa> = {};
@@ -548,7 +552,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
             nom: a.nom,
             ia: a.ia ?? '',
             consignes: a.consignes?.texte ?? '',
-            outils: a.outils.map((o) => (o.genre === 'lire' ? { genre: 'lire' as const, donnee: o.donnee } : o.genre === 'faire' ? { genre: 'faire' as const, action: o.action, donnee: o.donnee, ...(o.accord !== undefined ? { accord: o.accord } : {}) } : o.genre === 'mcp' ? { genre: 'mcp' as const, source: o.source, ...(o.accord !== undefined ? { accord: o.accord } : {}) } : { genre: 'confier' as const, agent: o.agent })),
+            outils: a.outils.filter((o) => o.genre !== 'fonction').map((o) => (o.genre === 'lire' ? { genre: 'lire' as const, donnee: o.donnee } : o.genre === 'faire' ? { genre: 'faire' as const, action: o.action, donnee: o.donnee, ...(o.accord !== undefined ? { accord: o.accord } : {}) } : o.genre === 'mcp' ? { genre: 'mcp' as const, source: o.source, ...(o.accord !== undefined ? { accord: o.accord } : {}) } : { genre: 'confier' as const, agent: (o as { agent: string }).agent })),
             ...(a.maxEtapes ? { maxEtapes: a.maxEtapes.valeur } : {}),
             ...(a.maxEuros ? { maxEuros: a.maxEuros.valeur } : {}),
             ...(a.memoire ? { memoire: true as const } : {}),
@@ -1281,9 +1285,23 @@ class Construction {
           actions.push({ type: 'demandeIa', question: this.valeur(instruction.question), variable: instruction.variable, ...(instruction.ia !== undefined ? { ia: instruction.ia } : {}), ...(instruction.comme !== undefined ? { comme: instruction.comme } : {}), ...(instruction.image ? { image: this.valeur(instruction.image) } : {}), ...(estAppareil ? { appareil: true as const } : {}), ligne: instruction.ligne });
           break;
         }
-        case 'ParlerAgent':
+        case 'ParlerAgent': {
+          // Vers un agent de l'appareil (IA6, P14) : ses outils, dépliés ; leurs premières locales sont les paramètres.
+          if (this.analyse.agentsAppareil?.has(instruction.agent)) {
+            const outils = (instruction.outils ?? []).map((outil) => {
+              const corps = this.actionsDe(outil.corps);
+              const parametres = outil.parametres.map((p, i) => {
+                const locale = corps[i];
+                return { nom: p.nom, cle: p.cle, typeValeur: locale?.type === 'locale' && locale.nom === p.nom ? locale.typeValeur : INCONNU };
+              });
+              return { nom: outil.fonction, parametres, corps: corps.slice(outil.parametres.length), rend: outil.rend };
+            });
+            actions.push({ type: 'parlerAgent', agent: instruction.agent, route: '', message: this.valeur(instruction.message), variable: instruction.variable, ligne: instruction.ligne, appareil: true, outils });
+            break;
+          }
           actions.push({ type: 'parlerAgent', agent: instruction.agent, route: this.analyse.adressesRequetes.get(instruction) ?? '', message: this.valeur(instruction.message), variable: instruction.variable, ligne: instruction.ligne });
           break;
+        }
         case 'ClassementIa':
           actions.push({ type: 'classerIa', valeur: this.valeur(instruction.valeur), parmi: numeroEtiquettes(this.analyse.outilsIa?.etiquettes ?? [], instruction.etiquettes), etiquettes: instruction.etiquettes, variable: instruction.variable });
           break;

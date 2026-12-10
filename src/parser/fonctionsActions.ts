@@ -9,7 +9,7 @@
  * cibles voient donc des actions ordinaires d'un événement, avec leurs règles
  * et leur code produit habituels.
  */
-import type { DefinitionFonction, Instruction, Programme } from './ast.js';
+import type { DefinitionFonction, Expression, Instruction, OutilDeplie, ParlerAgent, Programme, TypeAnnote } from './ast.js';
 import { ErreurSyntaxique } from './erreurs.js';
 
 /** Vrai si un « rendre » apparaît quelque part dans ces instructions. */
@@ -80,6 +80,7 @@ export function deplierFonctionsActions(programme: Programme): string[] {
   programme.definitionsActions = [...enHaut.values()];
   const noms = new Set(enHaut.keys());
   const utilises = new Map<string, number>();
+  const outilsAgents = fonctionsOutilsAgents(programme);
 
   const deplier = (instructions: Instruction[], fonctions: Map<string, DefinitionFonction>, pile: string[]): Instruction[] =>
     instructions.flatMap((instruction): Instruction[] => {
@@ -105,6 +106,30 @@ export function deplierFonctionsActions(programme: Programme): string[] {
       return [...locales, ...deplier(renommer(definition.corps, nouveaux), fonctions, [...pile, instruction.nom])];
     });
 
+  // Les outils des agents de l'appareil (IA6, P14) : dépliés dans chaque « parler a agent » qui leur parle.
+  if (outilsAgents.agents.size) {
+    for (const parler of parlersAgents([programme.pages, programme.composants, programme.entete, programme.pied, programme.ouverture])) {
+      const outils = outilsAgents.agents.get(parler.agent);
+      if (!outils) continue;
+      parler.outils = outils.flatMap(({ fonction, ligne }) => {
+        const definition = outilsAgents.definitions.get(fonction);
+        if (!definition || definition.externe || definition.retour?.genre === 'suite') return [];
+        // Chaque paramètre devient une variable locale, d'abord d'une valeur du bon type (l'analyse la voit),
+        // remplacée par l'argument vérifié dans le code produit.
+        const nouveaux = new Map(definition.parametres.map((p) => [p.nom, `${p.nom}_outil_${fonction}`]));
+        const locales: Instruction[] = definition.parametres.map((p) => ({ type: 'Variable', nom: nouveaux.get(p.nom)!, valeur: valeurDeDepart(p.type, ligne), ligne }));
+        const outil: OutilDeplie = {
+          fonction,
+          parametres: definition.parametres.map((p) => ({ nom: nouveaux.get(p.nom)!, cle: p.nom, ligne: p.ligne })),
+          corps: deplier([...locales, ...renommer(definition.corps, nouveaux)], enHaut, [fonction]),
+          rend: contientRendre(definition.corps),
+          ligne,
+        };
+        return [outil];
+      });
+    }
+  }
+
   for (const lieu of [...programme.pages, ...programme.composants, ...(programme.entete ? [programme.entete] : []), ...(programme.pied ? [programme.pied] : []), ...(programme.ouverture ? [programme.ouverture] : [])]) {
     // Les fonctions écrites dans la page : seulement des fonctions d'actions.
     const locales = lieu.corps.filter((i): i is DefinitionFonction => i.type === 'Fonction');
@@ -121,4 +146,65 @@ export function deplierFonctionsActions(programme: Programme): string[] {
   // « programme : » appelle aussi les fonctions d'actions écrites en haut du fichier.
   if (programme.programme) programme.programme.corps = deplier(programme.programme.corps, enHaut, []);
   return [...noms];
+}
+
+/** La valeur de départ d'un paramètre d'outil, du type écrit (un autre type est refusé par l'analyse). */
+function valeurDeDepart(type: TypeAnnote | undefined, ligne: number): Expression {
+  if (type?.genre === 'nombre') return { type: 'Nombre', valeur: 0, ligne };
+  if (type?.genre === 'booleen') return { type: 'Booleen', valeur: false, ligne };
+  return { type: 'Chaine', parties: [{ type: 'texte', valeur: '' }], ligne };
+}
+
+/** Les « parler a agent » écrits dans ces lieux, où qu'ils soient (événements, conditions, boucles…). */
+function parlersAgents(noeud: unknown, trouves: ParlerAgent[] = []): ParlerAgent[] {
+  if (Array.isArray(noeud)) {
+    for (const n of noeud) parlersAgents(n, trouves);
+    return trouves;
+  }
+  if (!noeud || typeof noeud !== 'object') return trouves;
+  const objet = noeud as { type?: string };
+  if (objet.type === 'ParlerAgent') trouves.push(noeud as ParlerAgent);
+  for (const valeur of Object.values(objet)) if (valeur && typeof valeur === 'object') parlersAgents(valeur, trouves);
+  return trouves;
+}
+
+/** Les noms appelés ou lus quelque part (« f(x) », « f » passée comme valeur). */
+function nomsAppeles(noeud: unknown, noms = new Set<string>()): Set<string> {
+  if (Array.isArray(noeud)) {
+    for (const n of noeud) nomsAppeles(n, noms);
+    return noms;
+  }
+  if (!noeud || typeof noeud !== 'object') return noms;
+  const objet = noeud as { type?: string; nom?: unknown };
+  if ((objet.type === 'Appel' || objet.type === 'Reference' || objet.type === 'Execution') && typeof objet.nom === 'string') noms.add(objet.nom);
+  for (const valeur of Object.values(objet)) if (valeur && typeof valeur === 'object') nomsAppeles(valeur, noms);
+  return noms;
+}
+
+/**
+ * Les outils des agents de l'appareil (IA6, P14) : pour chaque agent, ses fonctions ; et la définition de chacune.
+ * Une fonction-outil qui rend une valeur n'est plus une fonction de calcul à part si rien d'autre ne l'appelle : elle
+ * est dépliée dans la page, comme une fonction d'actions, et lit donc les variables partagées.
+ */
+function fonctionsOutilsAgents(programme: Programme): { agents: Map<string, { fonction: string; ligne: number }[]>; definitions: Map<string, DefinitionFonction> } {
+  const agents = new Map<string, { fonction: string; ligne: number }[]>();
+  const definitions = new Map<string, DefinitionFonction>();
+  if (!programme.agentsAppareil?.length) return { agents, definitions };
+  for (const f of [...programme.fonctions, ...(programme.definitionsActions ?? [])]) definitions.set(f.nom, f);
+  programme.definitionsOutils = [...definitions.values()];
+  const outils = new Set<string>();
+  for (const agent of programme.agentsAppareil) {
+    if (agents.has(agent.nom)) continue;
+    const liste = agent.outils.flatMap((o) => (o.genre === 'fonction' ? [{ fonction: o.fonction, ligne: o.ligne }] : []));
+    agents.set(agent.nom, liste);
+    for (const o of liste) outils.add(o.fonction);
+  }
+  const { agentsAppareil: _agents, ...reste } = programme;
+  const appeles = nomsAppeles(reste);
+  const retirees = programme.fonctions.filter((f) => outils.has(f.nom) && !f.externe && contientRendre(f.corps) && !appeles.has(f.nom));
+  if (retirees.length) {
+    programme.fonctions = programme.fonctions.filter((f) => !retirees.includes(f));
+    programme.definitionsActions = [...(programme.definitionsActions ?? []), ...retirees];
+  }
+  return { agents, definitions };
 }

@@ -71,6 +71,7 @@ import { ExpressionsCs, type Lieu } from './valeurs.js';
 import { lireVueNatifCs, type VueNatifCs } from './natifs.js';
 import { langueDuStyle, stylesXamlDu } from '../commun/styles-natifs.js';
 import { PAQUETS_REUNION_WINDOWS, REUNION_CS } from './bibliotheque/reunion.js';
+import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 
 export const MARQUE_WINDOWS = '.humalis-windows';
 
@@ -130,6 +131,7 @@ function verifier(application: Application, options: OptionsWindows): { diagnost
   for (const ia of application.iasAppareil ?? []) {
     refuser(ia.ligne, `« ia "${ia.nom}" sur l'appareil » n'est pas encore disponible sur la cible Windows. Compilez pour le web, le bureau, Apple ou Android.`);
   }
+  for (const refus of refusAgentsAppareil(application, 'sur la cible Windows')) refuser(refus.ligne, refus.message);
   for (const s of stylesConditionnels(application)) refuser(s.ligne, `${refusStyleConditionnel(s.classes, 'Windows')}.`);
   return { diagnostics: d, natifs };
 }

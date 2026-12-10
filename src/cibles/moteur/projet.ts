@@ -61,6 +61,7 @@ import { DEPLACEMENT_JS, CHOIX_FICHIER_JS } from './interactions.js';
 import { PAQUET_DUCKDB_WASM, VERSION_DUCKDB_WASM, tableauxJs } from './tableaux.js';
 import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { iaAppareilJs, moteursIaAppareil, utiliseIaAppareil } from './ia-appareil.js';
+import { agentsAppareilJs, utiliseAgentsAppareil } from './agents-appareil.js';
 import { VERSIONS_IA_APPAREIL, type TableModelesIa } from '../commun/ia-appareil.js';
 import { TRAVAILLEUR_WHISPER_JS, paroleJs, transcritAvecWhisper, utiliseParole } from './parole.js';
 import { modeleDeTranscription } from '../commun/parole.js';
@@ -388,6 +389,8 @@ document.title = ${traduit('Page introuvable')};
   const moteursIa = moteursIaAppareil(application);
   if (avecIaAppareil) {
     fichiers.set('src/humalis/ia-appareil.js', iaAppareilJs(application, options.modelesIa));
+    // Les agents de l'appareil (IA6, P14) : la boucle, ses garde-fous, son journal et sa mémoire sur l'appareil.
+    if (utiliseAgentsAppareil(application)) fichiers.set('src/humalis/agents-appareil.js', agentsAppareilJs(application));
     if (moteursIa.gguf || moteursIa.onnx) {
       fichiers.set('public/humalis/modeles.json', JSON.stringify(options.modelesIa ?? {}, null, 2) + '\n');
     }

@@ -7,7 +7,7 @@ export function libelleEtape(etape: EtapeTest): string {
   if (etape.type === 'IaSimulee') {
     return etape.geste.genre === 'repond'
       ? `avec une ia simulee qui repond "${etape.geste.texte}"`
-      : `avec une ia simulee qui demande "${etape.geste.outil}" sur ${etape.geste.donnee}${etape.geste.cible !== undefined ? ` ${etape.geste.cible}` : ''}`;
+      : `avec une ia simulee qui demande "${etape.geste.outil}"${etape.geste.donnee !== undefined ? ` sur ${etape.geste.donnee}` : ''}${etape.geste.cible !== undefined ? ` ${etape.geste.cible}` : ''}`;
   }
   const cible = `"${etape.cible}"`;
   switch (etape.type) {
