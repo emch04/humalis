@@ -67,7 +67,6 @@ import { TRAVAILLEUR_WHISPER_JS, paroleJs, transcritAvecWhisper, utiliseParole }
 import { modeleDeTranscription } from '../commun/parole.js';
 import { utiliseVision } from '../../ri/actions.js';
 import { VISION_WEB_JS } from '../commun/vision-js.js';
-import { lireVisionWeb } from '../commun/vision-natif.js';
 
 export const MARQUE_MOTEUR = '.humalis-projet';
 
@@ -416,11 +415,10 @@ document.title = ${traduit('Page introuvable')};
       for (const [nom, contenu] of options.whisperWeb ?? []) fichiers.set(`public/humalis/whisper/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
     }
   }
-  // La vision (S7) : OpenCV 5.1.0 WebAssembly (construit depuis ses sources, empreintes épinglées).
+  // La vision (S7) : OpenCV 5.1.0 WebAssembly (construit depuis ses sources, empreintes épinglées, fourni par la commande).
   if (utiliseVision(application)) {
     fichiers.set('src/humalis/vision.js', VISION_WEB_JS);
-    const visionWeb = options.visionWeb ?? lireVisionWeb();
-    for (const [nom, contenu] of visionWeb) {
+    for (const [nom, contenu] of options.visionWeb ?? []) {
       fichiers.set(`public/humalis/vision/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
     }
   }

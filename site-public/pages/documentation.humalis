@@ -49,7 +49,8 @@ page "documentation" a l'adresse "/documentation" :
             lien "40. Une carte connectée" en anglais "40. A connected board" vers "documentation_40"
             lien "41. Les robots : ROS 2" en anglais "41. Robots: ROS 2" vers "documentation_41"
             lien "42. Les jeux dans Godot" en anglais "42. Games in Godot" vers "documentation_42"
-            lien "Les mots-clés de Humalis en anglais" en anglais "French keywords at a glance" vers "documentation_43"
+            lien "43. La vision par ordinateur" en anglais "43. Computer vision" vers "documentation_43"
+            lien "Les mots-clés de Humalis en anglais" en anglais "French keywords at a glance" vers "documentation_44"
         bloc avec style "doc-contenu" :
             sous page
 
@@ -99,7 +100,8 @@ page "documentation_sommaire" dans "documentation" adresse "/documentation" :
         lien "Une carte connectée" en anglais "A connected board" vers "documentation_40"
         lien "Les robots : ROS 2" en anglais "Robots: ROS 2" vers "documentation_41"
         lien "Les jeux dans Godot" en anglais "Games in Godot" vers "documentation_42"
-        lien "Les mots-clés de Humalis en anglais" en anglais "French keywords at a glance" vers "documentation_43"
+        lien "La vision par ordinateur" en anglais "Computer vision" vers "documentation_43"
+        lien "Les mots-clés de Humalis en anglais" en anglais "French keywords at a glance" vers "documentation_44"
 
 page "documentation_1" dans "documentation" adresse "/documentation/installer-et-creer-un-projet" :
     apercu :
@@ -11241,6 +11243,7 @@ page "documentation_33" dans "documentation" adresse "/documentation/ce-que-chaq
             rangee "Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound)", "yes", "no", "yes", "yes", "yes", "yes", "yes"
             rangee "Games, level 4: physics (Jolt: mass, bounce, gravity, vehicle, character, ray, camera that does not go through walls)", "yes", "no", "yes", "yes", "yes", "yes", "yes"
             rangee "Graphics card", "yes (WebGPU, else the processor)", "no", "yes (WebGPU, else the processor)", "yes (Metal)", "yes (OpenGL ES 3.1, else the processor)", "yes (on the processor)", "no"
+            rangee "Computer vision (OpenCV 5.1.0)", "yes (WebAssembly)", "no", "yes (WebAssembly)", "yes (OpenCV framework)", "yes (Android NDK SDK)", "yes (C wrapper via P/Invoke)", "no"
         texte "The server (`--cible serveur`) is generated separately, from the `serveur` block. The `godot` target produces a game for Godot: see part 42."
         soustitre "The Android application"
         texte "`--cible android` writes readable Kotlin: each page is a Compose function, its variables are state, and its events are functions that wait for the server without blocking the screen. Navigation goes through Navigation Compose, and Android's back button returns to the previous page. The icons are the same as on the web."
@@ -11350,6 +11353,7 @@ page "documentation_33" dans "documentation" adresse "/documentation/ce-que-chaq
             rangee "Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé)", "oui", "non", "oui", "oui", "oui", "oui", "oui"
             rangee "Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs)", "oui", "non", "oui", "oui", "oui", "oui", "oui"
             rangee "Carte graphique", "oui (WebGPU, sinon le processeur)", "non", "oui (WebGPU, sinon le processeur)", "oui (Metal)", "oui (OpenGL ES 3.1, sinon le processeur)", "oui (sur le processeur)", "non"
+            rangee "Vision par ordinateur (OpenCV 5.1.0)", "oui (WebAssembly)", "non", "oui (WebAssembly)", "oui (framework OpenCV)", "oui (SDK Android NDK)", "oui (enveloppe C par P/Invoke)", "non"
         texte "Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`. La cible `godot` produit un jeu pour Godot : voir la partie 42."
         soustitre "L'application Android"
         texte "`--cible android` écrit du Kotlin lisible : chaque page est une fonction Compose, ses variables sont des états, ses événements des fonctions qui attendent le serveur sans bloquer l'écran. La navigation passe par Navigation Compose, et le bouton retour d'Android revient à la page d'avant. Les icônes sont celles du web."
@@ -12952,9 +12956,175 @@ page "documentation_42" dans "documentation" adresse "/documentation/jeux-dans-g
         texte "Le fond de l'icône macOS, de l'icône adaptative et d'iOS est la couleur du bord du logo s'il est opaque jusqu'au bord, sinon le fond de la scène. Sans logo, ou avec un logo qui n'est pas un PNG carré (dit en avertissement), le jeu garde l'icône neutre : une manette blanche sur le fond de la scène."
     ligne avec style "doc-suite" :
         lien "← 41. Les robots : ROS 2" en anglais "← 41. Robots: ROS 2" vers "documentation_41"
-        lien "Les mots-clés de Humalis en anglais →" en anglais "French keywords at a glance →" vers "documentation_43"
+        lien "43. La vision par ordinateur →" en anglais "43. Computer vision →" vers "documentation_43"
 
-page "documentation_43" dans "documentation" adresse "/documentation/mots-cles-de-humalis-en-anglais" :
+page "documentation_43" dans "documentation" adresse "/documentation/vision-par-ordinateur" :
+    apercu :
+        description "Les phrases de la vision traitent une image en niveaux de gris, la redimensionnent, la floutent, en extraient les bords, cherchent des taches de couleur,…" en anglais "Vision phrases turn an image to greyscale, resize or blur it, detect edges, find colour blobs, line segments and QR codes, read a pixel and save the result.…"
+    titre "43. La vision par ordinateur" en anglais "43. Computer vision"
+    si langue est anglais :
+        texte "Vision phrases turn an image to greyscale, resize or blur it, detect edges, find colour blobs, line segments and QR codes, read a pixel and save the result. The same engine — OpenCV 5.1.0, Apache 2.0 licensed — runs everywhere: compiled to WebAssembly for the web, desktop, server and Node programs, native C for `--cible programme --natif` and `ros2`, and official OpenCV builds for Apple, Android and Windows."
+        texte "Microcontrollers (`esp32`) and Godot clearly reject vision phrases at compile time."
+        soustitre "Processing an image in a program"
+        texte "An image comes from file bytes (`lire les octets du fichier "…"`), a camera photo (`photo dans …`), a chosen image file (`fichier "…" dans … accepte images`), or a ROS 2 `Image` message."
+        code humalis :
+            programme :
+                lire les octets du fichier "scene.png" dans img
+                variable gris = niveaux de gris de img
+                variable petite = gris redimensionnee a 320 par 240
+                variable douce = flou de petite de 5 pixels
+                variable contours = bords de douce
+                variable p = pixel de img a 10, 20
+                afficher "Image {petite.largeur}x{petite.hauteur}, pixel ({p.rouge}, {p.vert}, {p.bleu})"
+
+                variable rouges = taches de couleur rouge dans img
+                variable precises = taches de couleur "#d03030" a 20 pres dans img
+                si rouges n'est pas vide :
+                    variable cible = la plus grande de rouges
+                    afficher "Blob: centre ({cible.centre.x}, {cible.centre.y}), area {cible.surface}"
+
+                variable segs = lignes dans contours
+                pour chaque s dans segs :
+                    afficher "Line ({s.debut.x}, {s.debut.y}) -> ({s.fin.x}, {s.fin.y}), angle {s.angle}"
+
+                variable qrs = codes qr dans img
+                pour chaque q dans qrs :
+                    afficher "QR: {q.texte}"
+
+                enregistrer contours dans "bords.png"
+        soustitre "In a page or on a ROS 2 robot"
+        texte "In a web, desktop, Apple or Android page, the same phrases directly process a photo taken with the device or a chosen image file:"
+        code humalis :
+            page "inspection" :
+                titre "Visual inspection"
+                variable cliche = rien
+                variable resume = ""
+                texte resume
+                bouton "Analyser"
+                quand l'utilisateur clique sur "Analyser" :
+                    photo dans cliche
+                    variable gris = niveaux de gris de cliche
+                    variable taches = taches de couleur rouge dans cliche
+                    variable qrs = codes qr dans cliche
+                    changer resume par "{gris.largeur}x{gris.hauteur}: {nombre de taches} blobs, {nombre de qrs} QR codes"
+                    enregistrer gris dans "apercu.png"
+        texte "In a ROS 2 node, an incoming `Image` topic message can be passed straight to vision operations:"
+        code humalis :
+            noeud "suiveur" :
+                variable cmd (Twist)
+                recevoir img (Image) sur "/camera/image_raw" :
+                    variable taches = taches de couleur rouge dans img
+                    si taches n'est pas vide :
+                        variable cible = la plus grande de taches
+                        variable erreur = (cible.centre.x - img.largeur / 2) / img.largeur
+                        changer cmd.lineaire.x par 0,2 metres par seconde
+                        changer cmd.angulaire.z par -erreur * 1,5 radians par seconde
+                        publier cmd sur "/cmd_vel"
+        soustitre "Summary of phrases and fields"
+        tableau "Phrase, Result" :
+            colonnes "Phrase", "Result"
+            rangee "`niveaux de gris de img`", "new greyscale `image`"
+            rangee "`img redimensionnee a 320 par 240`", "new resized `image`"
+            rangee "`flou de img de 5 pixels`", "new Gaussian-blurred `image`"
+            rangee "`bords de img`", "new Canny edge `image`"
+            rangee "`taches de couleur rouge dans img`", "list of `{ centre: { x, y }, surface, boite: { x, y, largeur, hauteur } }` sorted by decreasing area"
+            rangee "`taches de couleur "#d03030" a 20 pres dans img`", "same list around a hex colour within tolerance (0 to 255)"
+            rangee "`la plus grande de taches`", "blob with the largest area"
+            rangee "`lignes dans img`", "list of `{ debut: { x, y }, fin: { x, y }, angle }` (Hough segments)"
+            rangee "`codes qr dans img`", "list of `{ texte, centre: { x, y }, boite: { x, y, largeur, hauteur } }`"
+            rangee "`img.largeur`, `img.hauteur`", "image dimensions in pixels"
+            rangee "`pixel de img a x, y`", "record `{ rouge, vert, bleu }` (integers 0–255)"
+            rangee "`enregistrer img dans "vue.png"`", "writes the image to a project-relative path"
+        soustitre "Security"
+        liste :
+            texte "{accent "Dimensions bounded before decoding"}: image headers are inspected before decoding to reject image bombs (width and height capped at 8,192 px, total pixels capped at 67,108,864)."
+            texte "{accent "Allow-listed formats"}: only PNG, JPEG (`.jpg`, `.jpeg`), WebP and BMP are accepted; disallowed formats (such as SVG) are rejected before decoding and when saving."
+            texte "{accent "Paths confined to the project"}: `enregistrer img dans "…"` rejects absolute paths, URLs and `..` traversal."
+            texte "{accent "Pinned integrity"}: OpenCV 5.1.0 sources, the bundled WebAssembly build and official archives are verified against pinned SHA-256 hashes."
+    sinon :
+        texte "Les phrases de la vision traitent une image en niveaux de gris, la redimensionnent, la floutent, en extraient les bords, cherchent des taches de couleur, des segments de droite et des codes QR, lisent un pixel et enregistrent le résultat. Le même moteur — OpenCV 5.1.0, sous licence Apache 2.0 — tourne partout : en WebAssembly sur le web, le bureau, le serveur et les programmes Node, en C natif pour `--cible programme --natif` et `ros2`, et par les distributions officielles OpenCV sur Apple, Android et Windows."
+        texte "Les microcontrôleurs (`esp32`) et Godot refusent clairement la vision à la compilation."
+        soustitre "Préparer et analyser une image dans un programme"
+        texte "Une image vient des octets d'un fichier (`lire les octets du fichier "…"`), d'une photo prise dans une page (`photo dans …`), d'un fichier image choisi (`fichier "…" dans … accepte images`), ou d'un message `Image` reçu par un nœud ROS 2."
+        code humalis :
+            programme :
+                lire les octets du fichier "scene.png" dans img
+                variable gris = niveaux de gris de img
+                variable petite = gris redimensionnee a 320 par 240
+                variable douce = flou de petite de 5 pixels
+                variable contours = bords de douce
+                variable p = pixel de img a 10, 20
+                afficher "Image {petite.largeur}x{petite.hauteur}, pixel ({p.rouge}, {p.vert}, {p.bleu})"
+
+                variable rouges = taches de couleur rouge dans img
+                variable precises = taches de couleur "#d03030" a 20 pres dans img
+                si rouges n'est pas vide :
+                    variable cible = la plus grande de rouges
+                    afficher "Tache : centre ({cible.centre.x}, {cible.centre.y}), surface {cible.surface}"
+
+                variable segs = lignes dans contours
+                pour chaque s dans segs :
+                    afficher "Ligne ({s.debut.x}, {s.debut.y}) -> ({s.fin.x}, {s.fin.y}), angle {s.angle}"
+
+                variable qrs = codes qr dans img
+                pour chaque q dans qrs :
+                    afficher "QR : {q.texte}"
+
+                enregistrer contours dans "bords.png"
+        soustitre "Dans une page ou sur un robot ROS 2"
+        texte "Dans une page web, bureau, Apple ou Android, les mêmes phrases analysent directement une photo prise par l'appareil ou un fichier image choisi :"
+        code humalis :
+            page "inspection" :
+                titre "Inspection visuelle"
+                variable cliche = rien
+                variable resume = ""
+                texte resume
+                bouton "Analyser"
+                quand l'utilisateur clique sur "Analyser" :
+                    photo dans cliche
+                    variable gris = niveaux de gris de cliche
+                    variable taches = taches de couleur rouge dans cliche
+                    variable qrs = codes qr dans cliche
+                    changer resume par "{gris.largeur}x{gris.hauteur} : {nombre de taches} taches, {nombre de qrs} codes QR"
+                    enregistrer gris dans "apercu.png"
+        texte "Dans un nœud ROS 2, un message `Image` reçu sur un sujet s'emploie directement comme image :"
+        code humalis :
+            noeud "suiveur" :
+                variable cmd (Twist)
+                recevoir img (Image) sur "/camera/image_raw" :
+                    variable taches = taches de couleur rouge dans img
+                    si taches n'est pas vide :
+                        variable cible = la plus grande de taches
+                        variable erreur = (cible.centre.x - img.largeur / 2) / img.largeur
+                        changer cmd.lineaire.x par 0,2 metres par seconde
+                        changer cmd.angulaire.z par -erreur * 1,5 radians par seconde
+                        publier cmd sur "/cmd_vel"
+        soustitre "Résumé des phrases et des champs"
+        tableau "Phrase, Résultat" :
+            colonnes "Phrase", "Résultat"
+            rangee "`niveaux de gris de img`", "une nouvelle `image` en niveaux de gris"
+            rangee "`img redimensionnee a 320 par 240`", "une nouvelle `image` aux dimensions demandées"
+            rangee "`flou de img de 5 pixels`", "une nouvelle `image` avec flou gaussien"
+            rangee "`bords de img`", "une nouvelle `image` des contours (Canny)"
+            rangee "`taches de couleur rouge dans img`", "liste de fiches `{ centre: { x, y }, surface, boite: { x, y, largeur, hauteur } }` triée par surface décroissante"
+            rangee "`taches de couleur "#d03030" a 20 pres dans img`", "même liste, autour d'une couleur hexadécimale et d'une tolérance (0 à 255)"
+            rangee "`la plus grande de taches`", "la tache de plus grande surface"
+            rangee "`lignes dans img`", "liste de fiches `{ debut: { x, y }, fin: { x, y }, angle }` (transformée de Hough)"
+            rangee "`codes qr dans img`", "liste de fiches `{ texte, centre: { x, y }, boite: { x, y, largeur, hauteur } }`"
+            rangee "`img.largeur`, `img.hauteur`", "dimensions de l'image en pixels"
+            rangee "`pixel de img a x, y`", "fiche `{ rouge, vert, bleu }` (entiers de 0 à 255)"
+            rangee "`enregistrer img dans "vue.png"`", "enregistre l'image dans un chemin relatif du projet"
+        soustitre "Sécurité"
+        liste :
+            texte "{accent "Dimensions bornées avant décodage"} : l'en-tête de l'image est lu avant le décodage pour refuser les bombes d'image (largeur et hauteur bornées à 8 192 pixels, surface bornée à 67 108 864 pixels)."
+            texte "{accent "Formats permis listés"} : seuls PNG, JPEG (`.jpg`, `.jpeg`), WebP et BMP sont acceptés ; les formats non permis (SVG, etc.) sont refusés avant décodage et à l'enregistrement."
+            texte "{accent "Chemins bornés au projet"} : `enregistrer img dans "…"` refuse les chemins absolus, les adresses et les remontées avec `..`."
+            texte "{accent "Intégrité vérifiée"} : les sources OpenCV 5.1.0, le module WebAssembly et les archives officielles sont vérifiés par empreinte SHA-256 épinglée."
+    ligne avec style "doc-suite" :
+        lien "← 42. Les jeux dans Godot" en anglais "← 42. Games in Godot" vers "documentation_42"
+        lien "Les mots-clés de Humalis en anglais →" en anglais "French keywords at a glance →" vers "documentation_44"
+
+page "documentation_44" dans "documentation" adresse "/documentation/mots-cles-de-humalis-en-anglais" :
     apercu :
         description "Chaque mot de Humalis, avec son équivalent en anglais : pratique pour expliquer le langage à quelqu’un qui lit l’anglais." en anglais "Humalis guide, French keywords at a glance."
     titre "Les mots-clés de Humalis en anglais" en anglais "French keywords at a glance"
@@ -13040,4 +13210,4 @@ page "documentation_43" dans "documentation" adresse "/documentation/mots-cles-d
             rangee "`langues`, `traductions`, `selecteur de langue`", "languages, translations, language switcher"
             rangee "`composant`, `parametre`, `utiliser`", "component, parameter, use"
     ligne avec style "doc-suite" :
-        lien "← 42. Les jeux dans Godot" en anglais "← 42. Games in Godot" vers "documentation_42"
+        lien "← 43. La vision par ordinateur" en anglais "← 43. Computer vision" vers "documentation_43"

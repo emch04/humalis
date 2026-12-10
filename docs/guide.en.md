@@ -60,6 +60,7 @@ its own.
 40. [A connected board](#40-a-connected-board)
 41. [Robots: ROS 2](#41-robots-ros-2)
 42. [Games in Godot](#42-games-in-godot)
+43. [Computer vision](#43-computer-vision)
 
 [French keywords at a glance](#french-keywords-at-a-glance)
 
@@ -8796,6 +8797,7 @@ target, the compiler says so clearly instead of producing something wrong.
 | Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | yes | yes | yes |
 | Games, level 4: physics (Jolt: mass, bounce, gravity, vehicle, character, ray, camera that does not go through walls) | yes | no | yes | yes | yes | yes | yes |
 | Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) | no |
+| Computer vision (OpenCV 5.1.0) | yes (WebAssembly) | no | yes (WebAssembly) | yes (OpenCV framework) | yes (Android NDK SDK) | yes (C wrapper via P/Invoke) | no |
 
 The server (`--cible serveur`) is generated separately, from the `serveur`
 block. The `godot` target produces a game for Godot: see [part 42](#42-games-in-godot).
@@ -10240,6 +10242,104 @@ page "jardin" :
 The background of the macOS icon, of the adaptive icon and of iOS is the colour of the logo's edge when it is opaque up to the edge,
 otherwise the scene's background. Without a logo, or with a logo that is not a square PNG (reported as a warning), the
 game keeps the neutral icon: a white gamepad on the scene's background.
+
+---
+
+## 43. Computer vision
+
+Vision phrases turn an image to greyscale, resize or blur it, detect edges, find colour blobs, line segments and QR codes, read a pixel and save the result. The same engine — OpenCV 5.1.0, Apache 2.0 licensed — runs everywhere: compiled to WebAssembly for the web, desktop, server and Node programs, native C for `--cible programme --natif` and `ros2`, and official OpenCV builds for Apple, Android and Windows.
+
+Microcontrollers (`esp32`) and Godot clearly reject vision phrases at compile time.
+
+### Processing an image in a program
+
+An image comes from file bytes (`lire les octets du fichier "…"`), a camera photo (`photo dans …`), a chosen image file (`fichier "…" dans … accepte images`), or a ROS 2 `Image` message.
+
+```humalis
+programme :
+    lire les octets du fichier "scene.png" dans img
+    variable gris = niveaux de gris de img
+    variable petite = gris redimensionnee a 320 par 240
+    variable douce = flou de petite de 5 pixels
+    variable contours = bords de douce
+    variable p = pixel de img a 10, 20
+    afficher "Image {petite.largeur}x{petite.hauteur}, pixel ({p.rouge}, {p.vert}, {p.bleu})"
+
+    variable rouges = taches de couleur rouge dans img
+    variable precises = taches de couleur "#d03030" a 20 pres dans img
+    si rouges n'est pas vide :
+        variable cible = la plus grande de rouges
+        afficher "Blob: centre ({cible.centre.x}, {cible.centre.y}), area {cible.surface}"
+
+    variable segs = lignes dans contours
+    pour chaque s dans segs :
+        afficher "Line ({s.debut.x}, {s.debut.y}) -> ({s.fin.x}, {s.fin.y}), angle {s.angle}"
+
+    variable qrs = codes qr dans img
+    pour chaque q dans qrs :
+        afficher "QR: {q.texte}"
+
+    enregistrer contours dans "bords.png"
+```
+
+### In a page or on a ROS 2 robot
+
+In a web, desktop, Apple or Android page, the same phrases directly process a photo taken with the device or a chosen image file:
+
+```humalis
+page "inspection" :
+    titre "Visual inspection"
+    variable cliche = rien
+    variable resume = ""
+    texte resume
+    bouton "Analyser"
+    quand l'utilisateur clique sur "Analyser" :
+        photo dans cliche
+        variable gris = niveaux de gris de cliche
+        variable taches = taches de couleur rouge dans cliche
+        variable qrs = codes qr dans cliche
+        changer resume par "{gris.largeur}x{gris.hauteur}: {nombre de taches} blobs, {nombre de qrs} QR codes"
+        enregistrer gris dans "apercu.png"
+```
+
+In a ROS 2 node, an incoming `Image` topic message can be passed straight to vision operations:
+
+```humalis
+noeud "suiveur" :
+    variable cmd (Twist)
+    recevoir img (Image) sur "/camera/image_raw" :
+        variable taches = taches de couleur rouge dans img
+        si taches n'est pas vide :
+            variable cible = la plus grande de taches
+            variable erreur = (cible.centre.x - img.largeur / 2) / img.largeur
+            changer cmd.lineaire.x par 0,2 metres par seconde
+            changer cmd.angulaire.z par -erreur * 1,5 radians par seconde
+            publier cmd sur "/cmd_vel"
+```
+
+### Summary of phrases and fields
+
+| Phrase | Result |
+|---|---|
+| `niveaux de gris de img` | new greyscale `image` |
+| `img redimensionnee a 320 par 240` | new resized `image` |
+| `flou de img de 5 pixels` | new Gaussian-blurred `image` |
+| `bords de img` | new Canny edge `image` |
+| `taches de couleur rouge dans img` | list of `{ centre: { x, y }, surface, boite: { x, y, largeur, hauteur } }` sorted by decreasing area |
+| `taches de couleur "#d03030" a 20 pres dans img` | same list around a hex colour within tolerance (0 to 255) |
+| `la plus grande de taches` | blob with the largest area |
+| `lignes dans img` | list of `{ debut: { x, y }, fin: { x, y }, angle }` (Hough segments) |
+| `codes qr dans img` | list of `{ texte, centre: { x, y }, boite: { x, y, largeur, hauteur } }` |
+| `img.largeur`, `img.hauteur` | image dimensions in pixels |
+| `pixel de img a x, y` | record `{ rouge, vert, bleu }` (integers 0–255) |
+| `enregistrer img dans "vue.png"` | writes the image to a project-relative path |
+
+### Security
+
+- **Dimensions bounded before decoding**: image headers are inspected before decoding to reject image bombs (width and height capped at 8,192 px, total pixels capped at 67,108,864).
+- **Allow-listed formats**: only PNG, JPEG (`.jpg`, `.jpeg`), WebP and BMP are accepted; disallowed formats (such as SVG) are rejected before decoding and when saving.
+- **Paths confined to the project**: `enregistrer img dans "…"` rejects absolute paths, URLs and `..` traversal.
+- **Pinned integrity**: OpenCV 5.1.0 sources, the bundled WebAssembly build and official archives are verified against pinned SHA-256 hashes.
 
 ---
 

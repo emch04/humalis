@@ -139,8 +139,13 @@ export function analyserExpressionVision(
     return op('visionTaches', [img, couleur, tolerance], ligne);
   }
 
-  // « lignes dans img » (ne confond pas avec « lignes du fichier » qui a « fichier » après « lignes »)
-  if (estLeMot(t, 'lignes') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'dans') {
+  // « lignes dans img » (ne confond pas avec « ecrire lignes dans le fichier "…" » ni « lignes du fichier »)
+  if (
+    estLeMot(t, 'lignes')
+    && flux.regarder(1).type === 'MOT_CLE'
+    && flux.regarder(1).valeur === 'dans'
+    && !estLeMot(flux.regarder(2), 'fichier')
+  ) {
     flux.avancer();
     flux.avancer();
     if (!commenceValeurOuPar(flux)) {

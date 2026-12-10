@@ -2203,3 +2203,38 @@ programme :
     variable fichier = resoudre fichier modele "modeles/production.mps" en au plus 10 secondes
     afficher "{plan.statut} : {plan.objectif} ({plan.solution.chaises}, {plan.solution.tables}) ; {fichier.statut}"
 ```
+
+## La vision par ordinateur
+
+Les phrases de la vision s'appuient sur OpenCV 5.1.0 (WebAssembly pour le web, le bureau, le serveur et Node ; enveloppe C native pour `--cible programme --natif` et `ros2` ; distributions officielles pour Apple, Android et Windows) : niveaux de gris, redimensionnement, flou, bords, taches de couleur, segments de droite, codes QR, lecture de pixel et enregistrement sûr.
+
+```humalis
+programme :
+    lire les octets du fichier "scene.png" dans img
+    variable gris = niveaux de gris de img
+    variable petite = gris redimensionnee a 320 par 240
+    variable douce = flou de petite de 5 pixels
+    variable contours = bords de douce
+    variable p = pixel de img a 10, 20
+    variable taches = taches de couleur rouge dans img
+    variable cible = la plus grande de taches
+    variable segs = lignes dans contours
+    variable qrs = codes qr dans img
+    afficher "{petite.largeur}x{petite.hauteur} p={p.rouge} surface={cible.surface} lignes={nombre de segs} qr={nombre de qrs}"
+    enregistrer contours dans "contours.png"
+```
+
+Sur un robot ROS 2, le même vocabulaire suit directement une tache de couleur reçue sur un sujet `Image` :
+
+```humalis
+noeud "suiveur" :
+    variable cmd (Twist)
+    recevoir img (Image) sur "/camera/image_raw" :
+        variable taches = taches de couleur "#d03030" a 20 pres dans img
+        si taches n'est pas vide :
+            variable cible = la plus grande de taches
+            variable erreur = (cible.centre.x - img.largeur / 2) / img.largeur
+            changer cmd.lineaire.x par 0,2 metres par seconde
+            changer cmd.angulaire.z par -erreur * 1,5 radians par seconde
+            publier cmd sur "/cmd_vel"
+```

@@ -53,6 +53,7 @@ qui t'intéresse.
 40. [Une carte connectée](#40-une-carte-connectée)
 41. [Les robots : ROS 2](#41-les-robots--ros-2)
 42. [Les jeux dans Godot](#42-les-jeux-dans-godot)
+43. [La vision par ordinateur](#43-la-vision-par-ordinateur)
 
 ---
 
@@ -8820,6 +8821,7 @@ chose de faux.
 | Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | oui | oui |
 | Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs) | oui | non | oui | oui | oui | oui | oui |
 | Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) | non |
+| Vision par ordinateur (OpenCV 5.1.0) | oui (WebAssembly) | non | oui (WebAssembly) | oui (framework OpenCV) | oui (SDK Android NDK) | oui (enveloppe C par P/Invoke) | non |
 
 Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`. La cible `godot` produit un jeu pour Godot : voir [la partie 42](#42-les-jeux-dans-godot).
 
@@ -10299,3 +10301,101 @@ page "jardin" :
 Le fond de l'icône macOS, de l'icône adaptative et d'iOS est la couleur du bord du logo s'il est opaque jusqu'au bord, sinon le fond de
 la scène. Sans logo, ou avec un logo qui n'est pas un PNG carré (dit en avertissement), le jeu garde l'icône neutre :
 une manette blanche sur le fond de la scène.
+
+---
+
+## 43. La vision par ordinateur
+
+Les phrases de la vision traitent une image en niveaux de gris, la redimensionnent, la floutent, en extraient les bords, cherchent des taches de couleur, des segments de droite et des codes QR, lisent un pixel et enregistrent le résultat. Le même moteur — OpenCV 5.1.0, sous licence Apache 2.0 — tourne partout : en WebAssembly sur le web, le bureau, le serveur et les programmes Node, en C natif pour `--cible programme --natif` et `ros2`, et par les distributions officielles OpenCV sur Apple, Android et Windows.
+
+Les microcontrôleurs (`esp32`) et Godot refusent clairement la vision à la compilation.
+
+### Préparer et analyser une image dans un programme
+
+Une image vient des octets d'un fichier (`lire les octets du fichier "…"`), d'une photo prise dans une page (`photo dans …`), d'un fichier image choisi (`fichier "…" dans … accepte images`), ou d'un message `Image` reçu par un nœud ROS 2.
+
+```humalis
+programme :
+    lire les octets du fichier "scene.png" dans img
+    variable gris = niveaux de gris de img
+    variable petite = gris redimensionnee a 320 par 240
+    variable douce = flou de petite de 5 pixels
+    variable contours = bords de douce
+    variable p = pixel de img a 10, 20
+    afficher "Image {petite.largeur}x{petite.hauteur}, pixel ({p.rouge}, {p.vert}, {p.bleu})"
+
+    variable rouges = taches de couleur rouge dans img
+    variable precises = taches de couleur "#d03030" a 20 pres dans img
+    si rouges n'est pas vide :
+        variable cible = la plus grande de rouges
+        afficher "Tache : centre ({cible.centre.x}, {cible.centre.y}), surface {cible.surface}"
+
+    variable segs = lignes dans contours
+    pour chaque s dans segs :
+        afficher "Ligne ({s.debut.x}, {s.debut.y}) -> ({s.fin.x}, {s.fin.y}), angle {s.angle}"
+
+    variable qrs = codes qr dans img
+    pour chaque q dans qrs :
+        afficher "QR : {q.texte}"
+
+    enregistrer contours dans "bords.png"
+```
+
+### Dans une page ou sur un robot ROS 2
+
+Dans une page web, bureau, Apple ou Android, les mêmes phrases analysent directement une photo prise par l'appareil ou un fichier image choisi :
+
+```humalis
+page "inspection" :
+    titre "Inspection visuelle"
+    variable cliche = rien
+    variable resume = ""
+    texte resume
+    bouton "Analyser"
+    quand l'utilisateur clique sur "Analyser" :
+        photo dans cliche
+        variable gris = niveaux de gris de cliche
+        variable taches = taches de couleur rouge dans cliche
+        variable qrs = codes qr dans cliche
+        changer resume par "{gris.largeur}x{gris.hauteur} : {nombre de taches} taches, {nombre de qrs} codes QR"
+        enregistrer gris dans "apercu.png"
+```
+
+Dans un nœud ROS 2, un message `Image` reçu sur un sujet s'emploie directement comme image :
+
+```humalis
+noeud "suiveur" :
+    variable cmd (Twist)
+    recevoir img (Image) sur "/camera/image_raw" :
+        variable taches = taches de couleur rouge dans img
+        si taches n'est pas vide :
+            variable cible = la plus grande de taches
+            variable erreur = (cible.centre.x - img.largeur / 2) / img.largeur
+            changer cmd.lineaire.x par 0,2 metres par seconde
+            changer cmd.angulaire.z par -erreur * 1,5 radians par seconde
+            publier cmd sur "/cmd_vel"
+```
+
+### Résumé des phrases et des champs
+
+| Phrase | Résultat |
+|---|---|
+| `niveaux de gris de img` | une nouvelle `image` en niveaux de gris |
+| `img redimensionnee a 320 par 240` | une nouvelle `image` aux dimensions demandées |
+| `flou de img de 5 pixels` | une nouvelle `image` avec flou gaussien |
+| `bords de img` | une nouvelle `image` des contours (Canny) |
+| `taches de couleur rouge dans img` | liste de fiches `{ centre: { x, y }, surface, boite: { x, y, largeur, hauteur } }` triée par surface décroissante |
+| `taches de couleur "#d03030" a 20 pres dans img` | même liste, autour d'une couleur hexadécimale et d'une tolérance (0 à 255) |
+| `la plus grande de taches` | la tache de plus grande surface |
+| `lignes dans img` | liste de fiches `{ debut: { x, y }, fin: { x, y }, angle }` (transformée de Hough) |
+| `codes qr dans img` | liste de fiches `{ texte, centre: { x, y }, boite: { x, y, largeur, hauteur } }` |
+| `img.largeur`, `img.hauteur` | dimensions de l'image en pixels |
+| `pixel de img a x, y` | fiche `{ rouge, vert, bleu }` (entiers de 0 à 255) |
+| `enregistrer img dans "vue.png"` | enregistre l'image dans un chemin relatif du projet |
+
+### Sécurité
+
+- **Dimensions bornées avant décodage** : l'en-tête de l'image est lu avant le décodage pour refuser les bombes d'image (largeur et hauteur bornées à 8 192 pixels, surface bornée à 67 108 864 pixels).
+- **Formats permis listés** : seuls PNG, JPEG (`.jpg`, `.jpeg`), WebP et BMP sont acceptés ; les formats non permis (SVG, etc.) sont refusés avant décodage et à l'enregistrement.
+- **Chemins bornés au projet** : `enregistrer img dans "…"` refuse les chemins absolus, les adresses et les remontées avec `..`.
+- **Intégrité vérifiée** : les sources OpenCV 5.1.0, le module WebAssembly et les archives officielles sont vérifiés par empreinte SHA-256 épinglée.

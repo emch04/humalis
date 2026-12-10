@@ -309,6 +309,6 @@ export function refusVisionPourGodot(racine: unknown): Diagnostic[] {
   return [{
     gravite: 'erreur',
     ligne: vue.ligne,
-    message: `la cible godot ne prend pas en charge la vision (« ${vue.phrase} ») : compilez avec --cible web, --cible apple, --cible android, --cible windows, --cible programme, --cible c ou --cible ros2.`,
+    message: `la cible godot ne prend pas en charge la vision (« ${vue.phrase} ») : compilez avec --cible web, --cible apple, --cible android, --cible windows, --cible programme, --cible programme --natif ou --cible ros2.`,
   }];
 }

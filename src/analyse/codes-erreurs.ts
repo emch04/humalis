@@ -2004,7 +2004,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» attend une liste ; la valeur donnée est un nombre.", "HUM-3830"],
   ["«…» attend une liste de taches (avec un champ «…») ou de nombres ; la liste contient un texte.", "HUM-3831"],
   ["la vision («…») ne tourne pas sur une carte ESP0-S0 : envoyez l'image au cerveau (un nœud ROS 0, compilé avec --cible ros0).", "HUM-3832"],
-  ["la cible godot ne prend pas en charge la vision («…») : compilez avec --cible web, --cible apple, --cible android, --cible windows, --cible programme, --cible c ou --cible ros0.", "HUM-3833"],
+  ["la cible godot ne prend pas en charge la vision («…») : compilez avec --cible web, --cible apple, --cible android, --cible windows, --cible programme, --cible programme --natif ou --cible ros0.", "HUM-3833"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [

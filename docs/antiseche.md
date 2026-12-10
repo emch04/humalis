@@ -2270,3 +2270,38 @@ programme :
     afficher plan.statut
 ```
 
+## La vision par ordinateur | Computer vision | vision
+
+### Traiter une image et détecter taches, lignes et codes QR | Process an image and detect blobs, lines and QR codes
+
+```humalis complet
+programme :
+    lire les octets du fichier "scene.png" dans img
+    variable gris = niveaux de gris de img
+    variable petite = gris redimensionnee a 320 par 240
+    variable douce = flou de petite de 5 pixels
+    variable contours = bords de douce
+    variable p = pixel de img a 10, 20
+    variable taches = taches de couleur rouge dans img
+    variable precises = taches de couleur "#d03030" a 20 pres dans img
+    variable cible = la plus grande de taches
+    variable segs = lignes dans contours
+    variable qrs = codes qr dans img
+    afficher "{petite.largeur}x{petite.hauteur} p={p.rouge} t={nombre de precises} s={cible.surface} l={nombre de segs} q={nombre de qrs}"
+    enregistrer contours dans "vue.png"
+```
+
+### Suivre une tache sur un robot ROS 2 | Track a colour blob on a ROS 2 robot
+
+```humalis complet
+noeud "suiveur" :
+    variable cmd (Twist)
+    recevoir img (Image) sur "/camera/image_raw" :
+        variable taches = taches de couleur rouge dans img
+        si taches n'est pas vide :
+            variable cible = la plus grande de taches
+            variable erreur = (cible.centre.x - img.largeur / 2) / img.largeur
+            changer cmd.lineaire.x par 0,2 metres par seconde
+            changer cmd.angulaire.z par -erreur * 1,5 radians par seconde
+            publier cmd sur "/cmd_vel"
+```

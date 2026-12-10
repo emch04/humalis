@@ -155,7 +155,8 @@ describe('Vision S7 — WebAssembly (Node, serveur, bureau et web Chromium)', ()
     const refusStatique = verifierPourLeStatique(resWeb.application!);
     expect(refusStatique.some((d) => /vision/i.test(d.message))).toBe(true);
 
-    const web = genererProjetMoteur(resWeb.application!, { nom: 'app-vision', source: 'app.humalis' });
+    const visionWeb = lireVisionWeb();
+    const web = genererProjetMoteur(resWeb.application!, { nom: 'app-vision', source: 'app.humalis', visionWeb });
     expect(web.has('src/humalis/vision.js')).toBe(true);
     expect(web.has('public/humalis/vision/vision-humalis.js')).toBe(true);
     expect(web.has('public/humalis/vision/vision-humalis.wasm')).toBe(true);
@@ -163,7 +164,7 @@ describe('Vision S7 — WebAssembly (Node, serveur, bureau et web Chromium)', ()
     expect(web.get('src/couches/atelier.js')).toContain('visionGrisHumalis');
     expect(web.get('src/couches/atelier.js')).toContain('visionEnregistrerHumalis');
 
-    const desktop = genererProjetDesktop(resWeb.application!, { nom: 'bureau-vision', source: 'app.humalis' });
+    const desktop = genererProjetDesktop(resWeb.application!, { nom: 'bureau-vision', source: 'app.humalis', visionWeb });
     expect(desktop.has('src/humalis/vision.js')).toBe(true);
     expect(desktop.has('public/humalis/vision/vision-humalis.wasm')).toBe(true);
 
@@ -205,7 +206,7 @@ describe('Vision S7 — WebAssembly (Node, serveur, bureau et web Chromium)', ()
 `;
     const res = compiler(sourceWeb);
     expect(res.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const fichiers = genererProjetMoteur(res.application!, { nom: 'web-vision', source: 'web.humalis' });
+    const fichiers = genererProjetMoteur(res.application!, { nom: 'web-vision', source: 'web.humalis', visionWeb: lireVisionWeb() });
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-vision-chromium-'));
     ecrireProjet(dossier, fichiers);
 
