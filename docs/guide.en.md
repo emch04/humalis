@@ -5728,10 +5728,6 @@ the machine). Authorizations are stored in PostgreSQL, SQLite or in memory. `HUM
 bounds the requests per minute and per address on these routes. A browser from another origin is
 refused at the MCP endpoint, except those in `HUMALIS_MCP_ORIGINES`.
 
-Until every agent speaks OAuth, the signed-in person can still create a short token by hand for their
-agent (`POST /auth/mcp/jeton`, `{ route: "outils" }`, see `GET /auth/mcp/jetons` and
-`DELETE /auth/mcp/jetons/:jti`), sent in `Authorization: Bearer …`.
-
 **Approval comes from the person, never from the agent.** An action `avec accord` does not run: it
 waits in the same approval queue as the server's agents. The person approves it in the app
 (`POST /auth/agents/accords/:id`), with their session; an outside agent token has no access there.

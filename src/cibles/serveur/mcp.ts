@@ -8,8 +8,8 @@
  *   empreinte SHA-256 vérifiée avant chaque appel (anti rug pull) ; journal des étapes.
  * - P16 (serveur MCP HTTP streamable) : « route "outils" : agent externe connecte peut … » → point
  *   /api/outils sur @astratra/mcp 1.1.0 (createStreamableHttpHandler) + métadonnées RFC 9728 ;
- *   jeton porteur vérifié par @astratra/security (verifyJwt + RevocationStore + usersStore), audience
- *   limitée au point MCP, durée courte, refusé sur les routes humaines (jamais d'auto-approbation) ;
+ *   l'agent se connecte par OAuth 2.1 (serveur d'autorisation de @astratra/security : consentement de la personne
+ *   connectée, PKCE, jeton limité au point MCP, court, rafraîchi par rotation, révocable ; jamais une session) ;
  *   droits, séparation et file d'accords IA2 (@astratra/agent) vérifiés à chaque appel.
  */
 import type { RouteMcpRI, ServeurRI, TypeChamp } from '../../ri/types.js';
@@ -113,8 +113,7 @@ export function envMcp(serveur: ServeurRI): string {
       'HUMALIS_LIMITE_OAUTH=',
       `# Origines navigateur autorisées au point MCP, séparées par des virgules (vide : toute origine navigateur est refusée).`,
       'HUMALIS_MCP_ORIGINES=',
-      `# Durée de vie d'un jeton d'accès d'agent externe, en secondes (OAuth : 300 par défaut ; jeton fait à la main par`,
-      `# POST /auth/mcp/jeton, en transition : 900 par défaut ; 3600 au plus).`,
+      `# Durée de vie d'un jeton d'accès OAuth d'agent externe, en secondes (300 par défaut ; de 60 à 3600).`,
       'HUMALIS_MCP_JETON_DUREE=',
     );
   }
@@ -134,7 +133,7 @@ export function lisezmoiMcp(serveur: ServeurRI): string {
   }
   for (const rm of serveur.routesMcp ?? []) {
     const adresse = '/api/' + rm.adresse.replace(/^\/+|\/+$/g, '');
-    lignes.push(`\nLe point MCP \`${adresse}\` (HTTP « streamable », norme 2026-07-28, repli 2025-11-25) offre aux agents extérieurs ${rm.outils.map((o) => (o.genre === 'lire' ? `\`lire_${simplifier(o.donnee)}\`` : `\`faire_${simplifier(o.action)}_${simplifier(o.donnee)}\``)).join(', ')}, avec les droits et la séparation des routes, vérifiés à chaque appel. L'agent agit au nom d'un compte et se connecte par OAuth 2.1 (serveur d'autorisation de \`@astratra/security\`, métadonnées à \`/.well-known/oauth-authorization-server/oauth\`) : la personne connectée consent sur \`/oauth/authorize\` (pour elle seule), PKCE S256 obligatoire, jeton d'accès limité à ce point (audience), court, rafraîchi par rotation, révocable (\`POST /oauth/revoke\`), jamais une session ; ses agents autorisés se voient et se retirent sur \`/oauth/autorisations\`. En transition, la personne peut encore créer un jeton à la main (\`POST /auth/mcp/jeton\`, \`{ route: "${rm.adresse}" }\`, \`GET /auth/mcp/jetons\`, \`DELETE /auth/mcp/jetons/:jti\`), 15 minutes par défaut. Une action « avec accord » attend l'accord de la personne dans l'application (\`/auth/agents/accords\`), jamais celui de l'agent. Les métadonnées de ressource protégée (RFC 9728) sont à \`/.well-known/oauth-protected-resource${adresse}\` ; \`HUMALIS_ADRESSE\` (https://) est obligatoire en production.`);
+    lignes.push(`\nLe point MCP \`${adresse}\` (HTTP « streamable », norme 2026-07-28, repli 2025-11-25) offre aux agents extérieurs ${rm.outils.map((o) => (o.genre === 'lire' ? `\`lire_${simplifier(o.donnee)}\`` : `\`faire_${simplifier(o.action)}_${simplifier(o.donnee)}\``)).join(', ')}, avec les droits et la séparation des routes, vérifiés à chaque appel. L'agent agit au nom d'un compte et se connecte par OAuth 2.1 (serveur d'autorisation de \`@astratra/security\`, métadonnées à \`/.well-known/oauth-authorization-server/oauth\`) : la personne connectée consent sur \`/oauth/authorize\` (pour elle seule), PKCE S256 obligatoire, jeton d'accès limité à ce point (audience), court, rafraîchi par rotation, révocable (\`POST /oauth/revoke\`), jamais une session ; ses agents autorisés se voient et se retirent sur \`/oauth/autorisations\`. Une action « avec accord » attend l'accord de la personne dans l'application (\`/auth/agents/accords\`), jamais celui de l'agent. Les métadonnées de ressource protégée (RFC 9728) sont à \`/.well-known/oauth-protected-resource${adresse}\` ; \`HUMALIS_ADRESSE\` (https://) est obligatoire en production.`);
   }
   return lignes.join('\n');
 }
@@ -247,11 +246,6 @@ ${defs.join(',\n')}
 ${montages.join('\n')}
         cible.get('/.well-known/oauth-protected-resource', limiteMcp, mcpHumalis.routeMetadonnees(${JSON.stringify(premiere)}));
       };
-      const routeJetonsMcp = express.Router();
-      routeJetonsMcp.post('/jeton', ...acces.connecte, csrfMiddleware, mcpHumalis.routeCreerJeton);
-      routeJetonsMcp.get('/jetons', ...acces.connecte, mcpHumalis.routeListerJetons);
-      routeJetonsMcp.delete('/jetons/:jti', ...acces.connecte, csrfMiddleware, mcpHumalis.routeRevoquerJeton);
-      app.use('/auth/mcp', routeJetonsMcp);
 ${accordsAutonomes}
 `;
 }
@@ -283,12 +277,12 @@ export function mcpTs(options: { client: boolean; serveur: boolean; accords: boo
 
   // En-tête & imports communs
   const imports: string[] = [
-    `import { ${[...(options.client ? ['createHash'] : []), ...(options.serveur ? ['hkdfSync', 'randomBytes', 'randomUUID'] : [])].join(', ')} } from 'node:crypto';`,
+    `import { ${[...(options.client ? ['createHash'] : []), ...(options.serveur ? ['hkdfSync', 'randomBytes'] : [])].join(', ')} } from 'node:crypto';`,
   ];
   if (options.serveur) {
     imports.push("import express, { type Request, type RequestHandler, type Response } from 'express';");
     imports.push("import type { UsersStore } from '@astratra/saas-kit';");
-    imports.push("import { createMemoryOAuthStore, createOAuthAuthorizationServer, createOAuthClientMetadataReader, createPostgresOAuthStore, parseCookieHeader, postgresOAuthSchema, signJwt, verifyJwt, type OAuthClientMetadata, type OAuthConsent, type OAuthStore, type RateLimitStore, type RevocationStore } from '@astratra/security';");
+    imports.push("import { createMemoryOAuthStore, createOAuthAuthorizationServer, createOAuthClientMetadataReader, createPostgresOAuthStore, parseCookieHeader, postgresOAuthSchema, type OAuthClientMetadata, type OAuthConsent, type OAuthStore, type RateLimitStore, type RevocationStore } from '@astratra/security';");
   }
   const importsMcp: string[] = [];
   if (options.client) importsMcp.push('checkArguments', 'createMcpClient', 'createStreamableHttpClientTransport', 'type ToolDefinition', 'type Transport');
@@ -896,7 +890,6 @@ export function magasinAccordsMcpSqlite(sqlite: BaseSqlMcp): ApprovalStore {
     parties.push(String.raw`
 /* ─── P16 : Serveur MCP HTTP streamable pour agents extérieurs ──────────────────────────────── */
 
-const DUREE_JETON_DEFAUT_S = 900;
 const DUREE_JETON_MIN_S = 60;
 const DUREE_JETON_MAX_S = 3600;
 const DUREE_ACCORD_MCP_MS = 15 * 60_000;
@@ -946,7 +939,7 @@ export interface OptionsServeurMcp {
   routes: Record<string, RouteMcpDef>;
   usersStore: UsersStore;
   revocations: RevocationStore;
-  /** Le secret des sessions (JWT_SECRET) : la clé des jetons d'agent externe en est tirée, jamais la même. */
+  /** Le secret des sessions (JWT_SECRET) : la clé des jetons OAuth des agents externes en est tirée, jamais la même. */
   secretSessions: string;
   env?: Record<string, string | undefined>;
   maintenant?: () => number;
@@ -955,35 +948,13 @@ export interface OptionsServeurMcp {
   accordsPartages?: AccordsPartages;
   /**
    * OAuth 2.1 (serveur d'autorisation de @astratra/security) : la garde des sessions du pack des comptes, qui dit qui
-   * est connecté sur l'écran de consentement et sur la liste des autorisations (jamais un jeton OAuth ni un jeton MCP).
+   * est connecté sur l'écran de consentement et sur la liste des autorisations (jamais un jeton OAuth).
    */
   gardeSession?: RequestHandler;
   /** Les autorisations OAuth (PostgreSQL ou SQLite par magasinOAuthBase) ; par défaut, en mémoire. */
   magasinOAuth?: OAuthStore;
   /** Les limites de requêtes partagées par tous les exemplaires (cache) ; par défaut, celles du pack, en mémoire. */
   limitesOAuth?: RateLimitStore;
-}
-
-interface JetonEmis {
-  jti: string;
-  compteId: string;
-  route: string;
-  ressource: string;
-  creeLe: string;
-  expireLe: string;
-  expireMs: number;
-}
-
-/**
- * La clé des jetons d'agent externe, tirée du secret des sessions par HKDF (SHA-256) avec une étiquette propre.
- * Un jeton d'agent externe ne vaut donc jamais comme session sur les routes du compte (le pack les vérifie avec le
- * secret des sessions), et un jeton de session ne vaut jamais sur un point MCP.
- */
-export function cleJetonsMcp(secretSessions: string): string {
-  if (typeof secretSessions !== 'string' || secretSessions.length < 32) {
-    throw new Error('le secret des sessions doit faire au moins 32 caractères pour signer les jetons des agents externes');
-  }
-  return Buffer.from(hkdfSync('sha256', secretSessions, 'humalis', 'humalis:mcp:jetons-agents-externes:1', 32)).toString('hex');
 }
 
 /** Ce qu'un outil peut savoir d'un compte : jamais son mot de passe ni ses secrets. */
@@ -1019,9 +990,10 @@ function originesMcp(env: Record<string, string | undefined>): string[] {
     .filter(Boolean);
 }
 
-function dureeJetonSecondes(env: Record<string, string | undefined>): number {
+/** La durée de vie des jetons d'accès OAuth (HUMALIS_MCP_JETON_DUREE, de 60 à 3600 s) ; sans elle, celle du pack. */
+function dureeAccesSecondes(env: Record<string, string | undefined>): number | undefined {
   const brut = Number((env.HUMALIS_MCP_JETON_DUREE ?? '').trim());
-  if (!Number.isFinite(brut) || brut <= 0) return DUREE_JETON_DEFAUT_S;
+  if (!Number.isFinite(brut) || brut <= 0) return undefined;
   return Math.max(DUREE_JETON_MIN_S, Math.min(DUREE_JETON_MAX_S, Math.floor(brut)));
 }
 
@@ -1138,9 +1110,7 @@ const BASES_OAUTH_MAX = 8;
 export function creerServeurMcp(options: OptionsServeurMcp) {
   const env = options.env ?? process.env;
   const maintenant = options.maintenant ?? Date.now;
-  const cleJeton = cleJetonsMcp(options.secretSessions);
   const dureeAccordMs = options.dureeAccordMs ?? DUREE_ACCORD_MCP_MS;
-  const jetonsEmis = new Map<string, JetonEmis>();
 
   // OAuth 2.1 : un serveur d'autorisation du pack par adresse publique (une seule en production : HUMALIS_ADRESSE).
   const secretAutorisation = secretOAuth(options.secretSessions);
@@ -1154,12 +1124,12 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
     if (clientsConnusSeulement) throw new Error('client inconnu');
     return lireDocumentClient(id);
   };
-  const dureeAccesS = (env.HUMALIS_MCP_JETON_DUREE ?? '').trim() ? dureeJetonSecondes(env) : undefined;
+  const dureeAccesS = dureeAccesSecondes(env);
   const limiteBrute = Number((env.HUMALIS_LIMITE_OAUTH ?? '').trim());
   const limiteOAuth = (env.HUMALIS_LIMITE_OAUTH ?? '').trim() && Number.isInteger(limiteBrute) && limiteBrute >= 1 ? Math.min(limiteBrute, 10_000) : undefined;
   setInterval(() => void Promise.resolve(magasinOAuth.purgeExpired(maintenant())).catch(() => {}), 3_600_000).unref();
 
-  // Qui est connecté (session du pack des comptes, compte relu) : jamais un jeton OAuth, un jeton MCP, ni un service.
+  // Qui est connecté (session du pack des comptes, compte relu) : jamais un jeton OAuth ni un service.
   const personnes = new WeakMap<object, Promise<{ moi: MoiMcp; sessionId: string } | null>>();
   const identifierPersonne = (req: Request): Promise<{ moi: MoiMcp; sessionId: string } | null> => {
     const deja = personnes.get(req);
@@ -1183,7 +1153,7 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
       });
       // Relu après la garde (qui l'a posé) : « r.user » a été retiré plus haut.
       const session = passe ? (req as unknown as { user?: Record<string, unknown> }).user : undefined;
-      if (!session || session.mcp === true || session.id === undefined || String(session.id).startsWith('service:')) return null;
+      if (!session || session.id === undefined || String(session.id).startsWith('service:')) return null;
       const sessionId = typeof session.rfid === 'string' && session.rfid ? session.rfid : typeof session.jti === 'string' && session.jti ? session.jti : '';
       if (!sessionId) return null;
       const compte = await options.usersStore.findById(String(session.id));
@@ -1458,8 +1428,8 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
         requiredScopes: ['mcp'],
         audience: ressource,
         verifyToken: async (token) => {
-          // 1. Un jeton d'accès OAuth du pack : signature, émetteur, audience (CE point), portée, autorisation encore
-          //    active, révocations (« déconnecter partout »)… vérifiés par @astratra/security ; le compte est relu.
+          // Seul un jeton d'accès OAuth du pack passe : signature, émetteur, audience (CE point), portée, autorisation
+          // encore active, révocations (« déconnecter partout »)… vérifiés par @astratra/security ; le compte est relu.
           if (verifierOAuth) {
             const verifie = await verifierOAuth(token);
             if (verifie) {
@@ -1475,76 +1445,12 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
               };
             }
           }
-          // 2. En transition : le jeton créé à la main par la personne (/auth/mcp/jeton, IA3).
-          let payload: Record<string, unknown>;
-          try {
-            payload = verifyJwt<Record<string, unknown>>(token, cleJeton, {
-              algorithms: ['HS256'],
-              audience: ressource,
-              issuer: base,
-              clockTimestamp: Math.floor(maintenant() / 1000),
-            });
-          } catch {
-            return null;
-          }
-          // Seul un jeton émis spécifiquement pour MCP passe ici (jamais un jeton de session ordinaire).
-          if (payload.mcp !== true || payload.route !== adresseRoute || typeof payload.sub !== 'string' || typeof payload.jti !== 'string') return null;
-          if (await options.revocations.isRevoked(payload.jti)) return null;
-          const iat = typeof payload.iat === 'number' ? payload.iat : undefined;
-          if (options.revocations.isRevokedForUser && (await options.revocations.isRevokedForUser(payload.sub, iat))) return null;
-          const compte = await options.usersStore.findById(payload.sub);
-          if (!compte) return null;
-          return {
-            subject: String(compte.id),
-            audience: payload.aud as string | string[],
-            exp: typeof payload.exp === 'number' ? payload.exp : undefined,
-            scopes: typeof payload.scope === 'string' ? payload.scope.split(/\s+/).filter(Boolean) : ['mcp'],
-            jti: payload.jti,
-            moi: moiDuCompte(compte as unknown as Record<string, unknown>),
-          };
+          return null;
         },
       },
     });
     handlers.set(cle, handler);
     return handler;
-  }
-
-  /** Émet un jeton porteur MCP court pour une personne connectée, limité à une route MCP précise (audience RFC 8707). */
-  function creerJetonPour(
-    moi: MoiMcp,
-    adresseRoute: string,
-    base: string,
-    dureeForceeSecondes?: number,
-  ): { erreur: string; statut: 403 | 404 } | { jeton: string; jti: string; route: string; ressource: string; expireLe: string } {
-    const route = options.routes[adresseRoute];
-    if (!route) return { erreur: "cette route MCP n'existe pas sur ce serveur", statut: 404 as const };
-    if (!route.outils.some((o) => autoriseMcp(moi, o.qui))) {
-      return { erreur: "votre rôle n'a accès à aucun outil sur cette route MCP", statut: 403 as const };
-    }
-    const adrPropre = adresseRoute.replace(/^\/+|\/+$/g, '');
-    const ressource = canonicalResourceUri(base + '/api/' + adrPropre);
-    const dureeS = dureeForceeSecondes !== undefined ? dureeForceeSecondes : dureeJetonSecondes(env);
-    const jti = randomUUID();
-    const nowMs = maintenant();
-    const expireMs = nowMs + dureeS * 1000;
-    const jeton = signJwt(
-      { sub: String(moi.id), id: String(moi.id), role: moi.role, scope: 'mcp', mcp: true, route: adresseRoute },
-      cleJeton,
-      { algorithm: 'HS256', audience: ressource, issuer: base, jwtid: jti, expiresIn: dureeS },
-    );
-    const entree: JetonEmis = {
-      jti,
-      compteId: String(moi.id),
-      route: adresseRoute,
-      ressource,
-      creeLe: new Date(nowMs).toISOString(),
-      expireLe: new Date(expireMs).toISOString(),
-      expireMs,
-    };
-    jetonsEmis.set(jti, entree);
-    // Nettoyage des entrées expirées.
-    for (const [k, v] of jetonsEmis) if (v.expireMs <= nowMs) jetonsEmis.delete(k);
-    return { jeton, jti, route: adresseRoute, ressource, expireLe: entree.expireLe };
   }
 
   const deleguerHandler = (adresseRoute: string): RequestHandler => async (req, res, next) => {
@@ -1565,61 +1471,6 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
   };
 
   const moiDeReq = (req: Request): MoiMcp => (req as unknown as { user: MoiMcp }).user;
-
-  const routeCreerJeton: RequestHandler = (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    const moi = moiDeReq(req);
-    const corps = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
-    const routesDispo = Object.keys(options.routes);
-    const routeChoisie = typeof corps.route === 'string' && corps.route.trim() ? corps.route.trim() : routesDispo.length === 1 ? routesDispo[0]! : '';
-    if (!routeChoisie) {
-      res.status(400).json({ erreur: 'précisez le nom de la route MCP dans « route » (' + routesDispo.join(', ') + ')' });
-      return;
-    }
-    const base = basePublique(req, env);
-    const cree = creerJetonPour(moi, routeChoisie, base);
-    if ('erreur' in cree) {
-      res.status(cree.statut).json({ erreur: cree.erreur });
-      return;
-    }
-    res.status(201).json(cree);
-  };
-
-  const routeListerJetons: RequestHandler = async (req, res, next) => {
-    try {
-      res.set('Cache-Control', 'no-store');
-      const moi = moiDeReq(req);
-      const nowMs = maintenant();
-      const liste: Array<Omit<JetonEmis, 'expireMs'>> = [];
-      for (const v of jetonsEmis.values()) {
-        if (v.expireMs <= nowMs) { jetonsEmis.delete(v.jti); continue; }
-        if (v.compteId !== String(moi.id)) continue;
-        if (await options.revocations.isRevoked(v.jti)) continue;
-        liste.push({ jti: v.jti, compteId: v.compteId, route: v.route, ressource: v.ressource, creeLe: v.creeLe, expireLe: v.expireLe });
-      }
-      res.json(liste);
-    } catch (erreur) {
-      next(erreur);
-    }
-  };
-
-  const routeRevoquerJeton: RequestHandler = async (req, res, next) => {
-    try {
-      res.set('Cache-Control', 'no-store');
-      const moi = moiDeReq(req);
-      const jti = String(req.params.jti ?? '').trim();
-      const entree = jetonsEmis.get(jti);
-      if (!entree || (entree.compteId !== String(moi.id) && moi.role !== 'admin')) {
-        res.status(404).json({ erreur: 'ce jeton MCP est introuvable' });
-        return;
-      }
-      await options.revocations.revoke(jti, entree.expireMs);
-      jetonsEmis.delete(jti);
-      res.status(200).json({ revoque: true, jti });
-    } catch (erreur) {
-      next(erreur);
-    }
-  };
 
   ${options.accords ? `
   const routeListerAccords: RequestHandler = async (req, res, next) => {
@@ -1696,13 +1547,9 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
   ` : ''}
 
   return {
-    creerJetonPour,
     routeOAuth,
     routeMcp: deleguerHandler,
     routeMetadonnees: deleguerHandler,
-    routeCreerJeton,
-    routeListerJetons,
-    routeRevoquerJeton,
     ${options.accords ? 'routeListerAccords, routeTrancherAccord,' : ''}
     async fermerTout() {
       await Promise.all([...handlers.values()].map((h) => h.closeAll().catch(() => {})));

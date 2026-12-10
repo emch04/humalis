@@ -6,8 +6,8 @@
  *   1. P15 : l'agent « conseiller » appelle l'outil « prevision » du serveur MCP « meteo » et en donne le résultat ;
  *      la description de l'outil, qui cache une consigne, arrive au modèle encadrée comme donnée ;
  *   2. P15 : le journal des étapes, relu sur GET /api/aide/conversations/:id, note l'appel, sans le jeton MCP ;
- *   3. P16 : une personne connectée crée un jeton pour un agent extérieur (POST /auth/mcp/jeton), un vrai client
- *      MCP lit le catalogue sur /api/outils, puis le jeton fermé (DELETE /auth/mcp/jetons/:jti) ne sert plus.
+ *   3. P16 : une personne connectée autorise un agent extérieur par OAuth 2.1 (écran de consentement, PKCE), un
+ *      vrai client MCP lit le catalogue sur /api/outils, puis l'autorisation révoquée (/oauth/revoke) ne sert plus.
  *
  * Rien par défaut : HUMALIS_ESSAI_IA_ADRESSE (jusqu'à /v1) et HUMALIS_ESSAI_IA_MODELE sont obligatoires ;
  * HUMALIS_ESSAI_IA_FORMAT (défaut « openai ») ; HUMALIS_ESSAI_IA_TRAVAIL : dossier de travail.
@@ -115,6 +115,8 @@ async function parler(base, jeton, corps) {
   return { statut: rep.status, evs, texte: evs.map((e) => e.t ?? '').join(''), erreur: evs.find((e) => e.erreur)?.erreur, ms: Date.now() - debut };
 }
 
+const CLIENT_OAUTH = 'https://agent.exemple.test/client.json';
+const RETOUR_OAUTH = 'http://127.0.0.1:9/retour';
 let verifications = 0;
 const baseSqlite = join(travail, `mcp-${Date.now()}.sqlite`);
 const enfant = spawn('node', ['dist/src/demarrer.js'], {
@@ -132,6 +134,7 @@ const enfant = spawn('node', ['dist/src/demarrer.js'], {
     HUMALIS_IA_PAR_HEURE: '100',
     HUMALIS_MCP_METEO_ADRESSE: adresseMeteo,
     HUMALIS_MCP_METEO_JETON: JETON_METEO,
+    HUMALIS_MCP_CLIENTS: JSON.stringify([{ client_id: CLIENT_OAUTH, redirect_uris: [RETOUR_OAUTH], client_name: 'Agent extérieur' }]),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -150,11 +153,13 @@ try {
   }
   if (!pret) throw new Error('Le serveur produit ne s’est pas lancé :\n' + erreursServeur);
 
-  const login = await (await fetch(base + '/auth/login', {
+  const reponseLogin = await fetch(base + '/auth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email: ADMIN, password: MOT_DE_PASSE }),
-  })).json();
+  });
+  const cookieSession = (reponseLogin.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).join('; ');
+  const login = await reponseLogin.json();
   const jeton = login.data?.token;
   if (!jeton) throw new Error('Connexion admin échouée : ' + JSON.stringify(login));
   const entetes = { 'content-type': 'application/json', authorization: 'Bearer ' + jeton };
@@ -182,25 +187,35 @@ try {
   verifications += 1;
   console.log(`  ✓ journal des étapes relu (${conv.etapes.length} étape(s)), sans le jeton MCP`);
 
-  // 3. P16 : un jeton pour un agent extérieur, un vrai client MCP, puis le jeton fermé.
-  console.log('3. Agent extérieur sur le point MCP du serveur…');
-  const cree = await (await fetch(base + '/auth/mcp/jeton', { method: 'POST', headers: entetes, body: JSON.stringify({ route: 'outils' }) })).json();
-  if (!cree.jeton) throw new Error('Jeton MCP non créé : ' + JSON.stringify(cree));
+  // 3. P16 : la personne connectée autorise un agent extérieur (OAuth 2.1), un vrai client MCP, puis la révocation.
+  console.log('3. Agent extérieur sur le point MCP du serveur (OAuth 2.1)…');
+  const ressource = base + '/api/outils';
+  const pkce = mcpPack.createPkceChallenge();
+  const adresseAutorisation = mcpPack.buildAuthorizationUrl({ authorizationEndpoint: base + '/oauth/authorize', clientId: CLIENT_OAUTH, redirectUri: RETOUR_OAUTH, resource: ressource, codeChallenge: pkce.codeChallenge, state: 'etat-essai', scope: 'mcp' });
+  const ecran = await (await fetch(adresseAutorisation, { headers: { cookie: cookieSession } })).text();
+  const requestId = /name="request_id" value="([^"]+)"/.exec(ecran)?.[1];
+  const csrf = /name="csrf_token" value="([^"]+)"/.exec(ecran)?.[1];
+  if (!requestId || !csrf) throw new Error('Écran de consentement inattendu : ' + ecran.slice(0, 500));
+  const accord = await fetch(base + '/oauth/authorize', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: cookieSession }, body: new URLSearchParams({ request_id: requestId, csrf_token: csrf, decision: 'allow' }) });
+  const code = new URL(accord.headers.get('location') ?? 'http://x/').searchParams.get('code');
+  if (!code) throw new Error('Pas de code d’autorisation : ' + accord.status);
+  const jetons = await (await fetch(base + '/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: pkce.codeVerifier, client_id: CLIENT_OAUTH, redirect_uri: RETOUR_OAUTH, resource: ressource }) })).json();
+  if (!jetons.access_token) throw new Error('Jetons OAuth non obtenus : ' + JSON.stringify(jetons));
   const client = mcpPack.createMcpClient({ name: 'agent-exterieur', version: '1.0.0' });
-  await client.connect(mcpPack.createStreamableHttpClientTransport(base + '/api/outils', { token: cree.jeton }));
+  await client.connect(mcpPack.createStreamableHttpClientTransport(ressource, { token: jetons.access_token }));
   const lecture = await client.callTool({ name: 'lire_produit', arguments: {} });
   await client.close();
   if (lecture.isError || !JSON.stringify(lecture).includes('Vélo rouge')) throw new Error('Lecture MCP inattendue : ' + JSON.stringify(lecture));
-  const ferme = await fetch(`${base}/auth/mcp/jetons/${cree.jti}`, { method: 'DELETE', headers: entetes });
-  if (ferme.status !== 200) throw new Error('Fermeture du jeton refusée : ' + ferme.status);
-  const apres = await fetch(base + '/api/outils', {
+  const revoque = await fetch(base + '/oauth/revoke', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: CLIENT_OAUTH, token: jetons.refresh_token }) });
+  if (revoque.status !== 200) throw new Error('Révocation refusée : ' + revoque.status);
+  const apres = await fetch(ressource, {
     method: 'POST',
-    headers: { authorization: 'Bearer ' + cree.jeton, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    headers: { authorization: 'Bearer ' + jetons.access_token, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
   });
-  if (apres.status !== 401) throw new Error('Le jeton fermé sert encore : ' + apres.status);
+  if (apres.status !== 401) throw new Error('Le jeton d’une autorisation révoquée sert encore : ' + apres.status);
   verifications += 1;
-  console.log(`  ✓ client MCP ${cree.ressource} : lire_produit lu, jeton fermé → 401`);
+  console.log(`  ✓ client MCP ${ressource} : autorisé par OAuth, lire_produit lu, autorisation révoquée → 401`);
 } finally {
   enfant.kill('SIGTERM');
   await new Promise((ok) => serveurMeteo.close(ok));

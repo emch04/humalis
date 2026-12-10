@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createHash } from 'node:crypto';
+import { createHash, hkdfSync } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -79,14 +79,15 @@ async function chargerModules(codeIa: string, codeAgents: string, codeMcp: strin
   writeFileSync(fIa, codeIa);
   writeFileSync(fAgents, codeAgents.replace(/from '\.\/ia\.js'/g, `from './ia-${cle}.ts'`));
   writeFileSync(fMcp, codeMcp);
-  const [agents, mcp, astratraMcp, astratraSecurity, astratraSaas] = await Promise.all([
+  const [agents, mcp, astratraMcp, astratraSecurity, astratraSaas, expressMod] = await Promise.all([
     import(/* @vite-ignore */ fAgents),
     import(/* @vite-ignore */ fMcp),
     import(/* @vite-ignore */ join(dossier, 'node_modules/@astratra/mcp/src/index.js')),
     import(/* @vite-ignore */ join(dossier, 'node_modules/@astratra/security/src/index.js')),
     import(/* @vite-ignore */ join(dossier, 'node_modules/@astratra/saas-kit/src/index.js')),
+    import(/* @vite-ignore */ join(dossier, 'node_modules/express/index.js')),
   ]);
-  return { agents, mcp, astratraMcp, astratraSecurity, astratraSaas };
+  return { agents, mcp, astratraMcp, astratraSecurity, astratraSaas, express: expressMod.default };
 }
 
 function ecouter(handler: (req: any, res: any) => void): Promise<{ serveur: Server; url: string }> {
@@ -105,13 +106,14 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
   let astratraMcp: Record<string, any>;
   let astratraSecurity: Record<string, any>;
   let astratraSaas: Record<string, any>;
+  let express: any;
   const serveursOuverts: Server[] = [];
 
   beforeAll(async () => {
     const { application, diagnostics } = compiler(SOURCE);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const fichiers = genererProjetServeur(application!.serveurs[0]!, { nom: 'b', source: 'b.humalis' });
-    ({ agents, mcp, astratraMcp, astratraSecurity, astratraSaas } = await chargerModules(
+    ({ agents, mcp, astratraMcp, astratraSecurity, astratraSaas, express } = await chargerModules(
       fichiers.get('src/humalis/ia.ts')!,
       fichiers.get('src/humalis/agents.ts')!,
       fichiers.get('src/humalis/mcp.ts')!,
@@ -477,19 +479,38 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
   });
 
   it('P16 : vrai client MCP @astratra/mcp + RFC 9728 + attaques (jeton, audience, révocation, Origin, version, droits)', async () => {
-    const usersStore = astratraSaas.createMemoryUsersStore();
+    const comptes = astratraSaas.createMemoryUsersStore();
+    const supprimes = new Set<string>();
+    const usersStore = { ...comptes, findById: async (id: string) => (supprimes.has(String(id)) ? null : comptes.findById(id)) };
     const gerant = await usersStore.create({ email: 'gerant@exemple.fr', passwordHash: 'x', role: 'gerant' });
     const client = await usersStore.create({ email: 'client@exemple.fr', passwordHash: 'x', role: 'membre' });
+    const fantome = await usersStore.create({ email: 'fantome@exemple.fr', passwordHash: 'x', role: 'gerant' });
     const revocations = astratraSecurity.createMemoryRevocationStore();
     const jwtSecret = 'secret-de-test-mcp-tres-long-32-caracteres-minimum';
     let remboursementExecute = false;
+    let decalageMs = 0;
+    const CLIENT = 'https://agent.exemple.test/client.json';
+    const RETOUR = 'http://127.0.0.1:9/retour';
 
     const srvMcp = mcp.creerServeurMcp({
       nomServeur: 'boutique',
       usersStore,
       revocations,
       secretSessions: jwtSecret,
+      maintenant: () => Date.now() + decalageMs,
+      env: { HUMALIS_MCP_CLIENTS: JSON.stringify([{ client_id: CLIENT, redirect_uris: [RETOUR] }]), HUMALIS_LIMITE_OAUTH: '1000' },
+      // La garde des sessions, simulée : l'en-tête x-essai-compte dit qui est connecté (l'écran de consentement la lit).
+      gardeSession: (req: any, res: any, next: any) => {
+        const id = req.headers['x-essai-compte'];
+        if (!id) return res.status(401).json({ erreur: 'non connecté' });
+        req.user = { id, jti: 'session-' + id };
+        next();
+      },
       routes: {
+        catalogue: {
+          adresse: 'catalogue',
+          outils: [{ genre: 'lire', donnee: 'produit', qui: 'connecte', lire: async () => [] }],
+        },
         outils: {
           adresse: 'outils',
           outils: [
@@ -516,19 +537,32 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
       },
     });
 
-    const { serveur, url } = await ecouter((req, res) => {
-      req.originalUrl = req.url;
-      if (req.url.startsWith('/.well-known/oauth-protected-resource')) {
-        void srvMcp.routeMetadonnees('outils')(req, res, () => {});
-        return;
-      }
-      if (req.url.startsWith('/api/outils')) {
-        void srvMcp.routeMcp('outils')(req, res, () => {});
-        return;
-      }
-      res.writeHead(404).end();
-    });
+    const app = express();
+    app.use(srvMcp.routeOAuth);
+    app.use('/.well-known/oauth-protected-resource/api/outils', srvMcp.routeMetadonnees('outils'));
+    app.use('/api/outils', srvMcp.routeMcp('outils'));
+    app.use('/api/catalogue', srvMcp.routeMcp('catalogue'));
+    const { serveur, url } = await ecouter(app);
     serveursOuverts.push(serveur);
+
+    /** Le parcours OAuth 2.1 de la personne connectée (consentement, PKCE S256, échange du code) pour une route MCP. */
+    const jetonOAuth = async (compteId: string, route = 'outils') => {
+      const pkce = astratraMcp.createPkceChallenge();
+      const ressource = url + '/api/' + route;
+      const adresse = astratraMcp.buildAuthorizationUrl({ authorizationEndpoint: url + '/oauth/authorize', clientId: CLIENT, redirectUri: RETOUR, resource: ressource, codeChallenge: pkce.codeChallenge, state: 'etat', scope: 'mcp' });
+      const page = await (await fetch(adresse, { headers: { 'x-essai-compte': compteId } })).text();
+      const champs = { request_id: /name="request_id" value="([^"]+)"/.exec(page)![1]!, csrf_token: /name="csrf_token" value="([^"]+)"/.exec(page)![1]!, decision: 'allow' };
+      const accord = await fetch(url + '/oauth/authorize', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-essai-compte': compteId }, body: new URLSearchParams(champs) });
+      const code = new URL(accord.headers.get('location')!).searchParams.get('code')!;
+      const jetons = await (await fetch(url + '/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: pkce.codeVerifier, client_id: CLIENT, redirect_uri: RETOUR, resource: ressource }) })).json();
+      expect(jetons.access_token).toBeTruthy();
+      return { jeton: jetons.access_token as string, refresh: jetons.refresh_token as string };
+    };
+    const lister = async (jeton: string) => (await fetch(url + '/api/outils', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + jeton, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    })).status;
 
     // 1. Métadonnées RFC 9728 publiques.
     const metaRes = await fetch(url + '/.well-known/oauth-protected-resource/api/outils');
@@ -549,7 +583,7 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
     expect(sansJeton.headers.get('www-authenticate')).toContain('resource_metadata=');
 
     // 3. Jeton en query string → 401.
-    const jetonGerant = srvMcp.creerJetonPour({ id: String(gerant.id), role: 'gerant' }, 'outils', url);
+    const jetonGerant = await jetonOAuth(String(gerant.id));
     const enQuery = await fetch(url + '/api/outils?access_token=' + jetonGerant.jeton, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
@@ -595,61 +629,40 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
     });
     expect(avecHumain.status).toBe(401);
 
-    // 6 bis. Jeton de la bonne forme MCP mais signé avec le secret des sessions (et non la clé dérivée) → 401.
-    const cleMcp = mcp.cleJetonsMcp(jwtSecret);
-    expect(cleMcp).not.toBe(jwtSecret);
+    // 6 bis. Jeton signé avec le secret des sessions → 401 ; et le jeton d'accès ne se vérifie pas avec ce secret
+    // (le pack des comptes le refuse donc comme session).
     const jetonClefSessions = astratraSecurity.signJwt(
       { sub: String(gerant.id), id: String(gerant.id), role: 'gerant', mcp: true, scope: 'mcp', route: 'outils' },
       jwtSecret,
       { algorithm: 'HS256', audience: url + '/api/outils', issuer: url, jwtid: 'jti-cle-sessions', expiresIn: 300 },
     );
-    const avecClefSessions = await fetch(url + '/api/outils', {
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + jetonClefSessions, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-    });
-    expect(avecClefSessions.status).toBe(401);
-    // Et l'inverse : le jeton MCP ne se vérifie pas avec le secret des sessions (le pack des comptes le refuse donc).
+    expect(await lister(jetonClefSessions)).toBe(401);
     expect(() => astratraSecurity.verifyJwt(jetonGerant.jeton, jwtSecret, { algorithms: ['HS256'] })).toThrow();
 
-    // 7. Jeton d'une autre audience → 401.
-    const jetonAutreAud = astratraSecurity.signJwt(
+    // 6 ter. L'ancien jeton fait à la main (IA3), signé avec sa clé d'alors : il ne vaut plus rien.
+    const cleAncienne = Buffer.from(hkdfSync('sha256', jwtSecret, 'humalis', 'humalis:mcp:jetons-agents-externes:1', 32)).toString('hex');
+    const ancien = astratraSecurity.signJwt(
       { sub: String(gerant.id), id: String(gerant.id), role: 'gerant', mcp: true, scope: 'mcp', route: 'outils' },
-      cleMcp,
-      { algorithm: 'HS256', audience: url + '/api/autre', issuer: url, jwtid: 'jti-autre', expiresIn: 300 },
+      cleAncienne,
+      { algorithm: 'HS256', audience: url + '/api/outils', issuer: url, jwtid: 'jti-ancien', expiresIn: 300 },
     );
-    const avecAutreAud = await fetch(url + '/api/outils', {
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + jetonAutreAud, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-    });
-    expect(avecAutreAud.status).toBe(401);
+    expect(await lister(ancien)).toBe(401);
+    expect('creerJetonPour' in srvMcp).toBe(false);
 
-    // 8. Jeton expiré → 401.
-    const jetonExpire = astratraSecurity.signJwt(
-      { sub: String(gerant.id), id: String(gerant.id), role: 'gerant', mcp: true, scope: 'mcp', route: 'outils' },
-      cleMcp,
-      { algorithm: 'HS256', audience: url + '/api/outils', issuer: url, jwtid: 'jti-exp', expiresIn: -10 },
-    );
-    const avecExpire = await fetch(url + '/api/outils', {
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + jetonExpire, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-    });
-    expect(avecExpire.status).toBe(401);
+    // 7. Jeton d'une autre audience (le point /api/catalogue) → 401 sur /api/outils.
+    expect(await lister((await jetonOAuth(String(gerant.id), 'catalogue')).jeton)).toBe(401);
 
-    // 8 bis. Jeton bien signé pour un compte qui n'existe pas (ou plus) → 401.
-    const jetonFantome = astratraSecurity.signJwt(
-      { sub: 'compte-inexistant', id: 'compte-inexistant', role: 'admin', mcp: true, scope: 'mcp', route: 'outils' },
-      cleMcp,
-      { algorithm: 'HS256', audience: url + '/api/outils', issuer: url, jwtid: 'jti-fantome', expiresIn: 300 },
-    );
-    const avecFantome = await fetch(url + '/api/outils', {
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + jetonFantome, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-    });
-    expect(avecFantome.status).toBe(401);
+    // 8. Jeton expiré (l'horloge avance au-delà de sa durée de vie) → 401.
+    const jetonVieux = await jetonOAuth(String(gerant.id));
+    decalageMs = 10 * 60_000;
+    expect(await lister(jetonVieux.jeton)).toBe(401);
+    decalageMs = 0;
+
+    // 8 bis. Jeton bien obtenu pour un compte supprimé depuis → 401.
+    const jetonFantome = await jetonOAuth(String(fantome.id));
+    expect(await lister(jetonFantome.jeton)).not.toBe(401);
+    supprimes.add(String(fantome.id));
+    expect(await lister(jetonFantome.jeton)).toBe(401);
 
     // 9. Vrai client MCP @astratra/mcp 1.1.0 (norme 2026-07-28 sans état) : lecture + action avec accord + refus client sans droit.
     const clientMcpGerant = astratraMcp.createMcpClient({ name: 'test-client', version: '1.0.0' });
@@ -668,7 +681,7 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
     await clientMcpGerant.close();
 
     // 10. Client sans droit gérant : lecture ok, action rembourser refusée (isError: true).
-    const jetonClient = srvMcp.creerJetonPour({ id: String(client.id), role: 'membre' }, 'outils', url);
+    const jetonClient = await jetonOAuth(String(client.id));
     const clientMcpMembre = astratraMcp.createMcpClient({ name: 'client-membre', version: '1.0.0' });
     await clientMcpMembre.connect(astratraMcp.createStreamableHttpClientTransport(url + '/api/outils', { token: jetonClient.jeton }));
     const refusAction = await clientMcpMembre.callTool({ name: 'faire_rembourser_commande', arguments: { id: 'cmd-1' } });
@@ -676,14 +689,10 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
     expect(refusAction.content[0].text).toContain("n'avez pas le droit");
     await clientMcpMembre.close();
 
-    // 11. Jeton révoqué → 401.
-    await revocations.revoke(jetonGerant.jti, Date.now() + 60_000);
-    const apresRevoc = await fetch(url + '/api/outils', {
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + jetonGerant.jeton, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-    });
-    expect(apresRevoc.status).toBe(401);
+    // 11. Autorisation révoquée par l'agent (RFC 7009, jeton de rafraîchissement) → son jeton d'accès vaut 401.
+    const revoque = await fetch(url + '/oauth/revoke', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: CLIENT, token: jetonGerant.refresh }) });
+    expect(revoque.status).toBe(200);
+    expect(await lister(jetonGerant.jeton)).toBe(401);
 
     await srvMcp.fermerTout();
   });

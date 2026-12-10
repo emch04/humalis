@@ -17,7 +17,7 @@ import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
  *    Attaques : code rejoué, PKCE faux ou absent, « plain », redirect_uri modifiée (autorisation et échange), autre
  *    client, autre audience, autre compte, rafraîchissement réutilisé, jeton OAuth présenté comme session ailleurs,
  *    consentement sans CSRF / avec le CSRF d'une autre session / d'un autre compte, « déconnecter partout », compte
- *    supprimé ; le jeton fait à la main (IA3) marche toujours.
+ *    supprimé ; le jeton fait à la main (IA3) n'existe plus.
  * 2. « peut utiliser les outils de "meteo" avec accord » : l'outil extérieur n'est jamais appelé sans l'accord de la
  *    personne ; accord d'un autre compte, d'un agent externe (jeton OAuth) ou sans CSRF refusé ; à l'accord, un appel et
  *    l'agent reprend (réponse encadrée) ; rejoué refusé.
@@ -434,17 +434,17 @@ r.oauthAilleurs = {
   donnees: (await avecOAuth('/api/commandes')).status,
   agent: (await avecOAuth('/api/aide', 'POST')).status,
   accords: (await avecOAuth('/auth/agents/accords')).status,
-  jetonsMcp: (await avecOAuth('/auth/mcp/jetons')).status,
-  creerJetonMcp: (await avecOAuth('/auth/mcp/jeton', 'POST')).status,
   listeOAuth: (await avecOAuth('/oauth/grants')).status,
   autoriser: (await avecOAuth(new URL(demande().adresse).pathname + new URL(demande().adresse).search)).status,
 };
 r.oauthToujoursAuPoint = (await accesMcp(jS.access_token));
 r.sessionAliceToujours = (await fetch(url + '/auth/me', { headers: { authorization: 'Bearer ' + sAlice.jeton } })).status;
 
-// ─── G. Le jeton fait à la main (IA3) marche toujours, en transition ───
-const manuel = await (await fetch(url + '/auth/mcp/jeton', { method: 'POST', headers: avecSession(sAlice, { 'content-type': 'application/json' }), body: JSON.stringify({ route: 'outils' }) })).json();
-r.jetonManuel = (await accesMcp(manuel.jeton));
+// ─── G. Le jeton fait à la main (IA3) est retiré : seul OAuth donne accès au point MCP ───
+r.jetonManuel = {
+  creer: (await fetch(url + '/auth/mcp/jeton', { method: 'POST', headers: avecSession(sAlice, { 'content-type': 'application/json' }), body: JSON.stringify({ route: 'outils' }) })).status,
+  lister: (await fetch(url + '/auth/mcp/jetons', { headers: avecSession(sAlice) })).status,
+};
 
 // ─── H. « peut utiliser les outils de "meteo" avec accord » ───
 const lireFlux = (texte) => texte.split('\n\n').filter((l) => l.startsWith('data: ')).map((l) => JSON.parse(l.slice(6)));
@@ -667,13 +667,13 @@ describe('vrai serveur produit : P16 sur OAuth 2.1 et accord sur les outils MCP 
         // F. Jamais une session ailleurs
         expect(r.oauthAilleurs).toEqual({
           me: 401, reglages: 401, deconnecterPartout: 401, donnees: 401, agent: 401, accords: 401,
-          jetonsMcp: 401, creerJetonMcp: 401, listeOAuth: 401, autoriser: 401,
+          listeOAuth: 401, autoriser: 401,
         });
         expect(r.oauthToujoursAuPoint).toBe(200);
         expect(r.sessionAliceToujours).toBe(200);
 
-        // G. Transition
-        expect(r.jetonManuel).toBe(200);
+        // G. Le jeton fait à la main n'existe plus
+        expect(r.jetonManuel).toEqual({ creer: 404, lister: 404 });
 
         // H. Accord sur l'outil extérieur
         expect(r.accordMeteo).toEqual({ action: 'prevision', donnee: 'le serveur MCP « meteo »', parametres: { ville: 'Lyon' }, roleRequis: null });

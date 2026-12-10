@@ -2733,9 +2733,7 @@ ${serveur.projet ? `      const authDuPack = contexte.authMiddleware as unknown 
       });
 ${avecJournal(serveur) ? "      // « journal … » : chaque ligne écrite pendant une requête porte son numéro.\n      app.use((req: express.Request, _res: express.Response, next: express.NextFunction) => requeteJournal.run(String((req as { requestId?: string }).requestId ?? ''), next));\n" : ''}${compteRelu(serveur) ? (() => {
   const base = serveur.projet && serveur.projet.comptes !== serveur.nom ? COMPTE_RELU_DISTANT : serveur.projet ? COMPTE_RELU.replace('        try {\n', "        try {\n          // Un autre service du projet, sans personne : il n'a pas de compte à relire.\n          if (String((req as unknown as { user?: Record<string, unknown> }).user?.id ?? '').startsWith('service:')) {\n            next();\n            return;\n          }\n") : COMPTE_RELU;
-  return avecMcpServeur(serveur)
-    ? base.replace('const session = req as unknown as { user?: Record<string, unknown> };\n', "const session = req as unknown as { user?: Record<string, unknown> };\n          if (session.user?.mcp === true) {\n            res.status(403).json({ erreur: \"un jeton d'agent externe ne peut pas accéder aux routes humaines ni donner d'accord\" });\n            return;\n          }\n")
-    : base;
+  return base;
 })() : ''}      const unSeulEnvoi = creerUnSeulEnvoi(envois);
       const acces = {
         toutLeMonde: [unSeulEnvoi] as RequestHandler[],

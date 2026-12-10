@@ -30,7 +30,9 @@ export function tableDesChemins(serveurs: ServeurRI[]): { chemin: string; servic
     for (const r of s.routesMcp ?? []) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
     if (s.routesMcp?.length) {
       lignes.push({ chemin: '/.well-known/oauth-protected-resource', service: s.nom });
-      lignes.push({ chemin: '/auth/mcp', service: s.nom });
+      // Le serveur d'autorisation OAuth des agents extérieurs (RFC 8414, consentement, jetons, liste des autorisations).
+      lignes.push({ chemin: '/.well-known/oauth-authorization-server', service: s.nom });
+      lignes.push({ chemin: '/oauth', service: s.nom });
     }
     if (s.agents?.some((a) => a.outils.some((o) => o.genre === 'faire' && o.accord !== undefined)) || s.routesMcp?.some((r) => r.outils.some((o) => o.genre === 'faire' && o.accord !== undefined))) {
       lignes.push({ chemin: '/auth/agents/accords', service: s.nom });

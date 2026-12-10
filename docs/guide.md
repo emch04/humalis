@@ -5732,10 +5732,6 @@ jetons, la ressource et leur audience la commencent ; sans elle, seul `http://12
 `HUMALIS_LIMITE_OAUTH` borne les demandes par minute et par adresse sur ces routes. Un navigateur d'une
 autre origine est refusé au point MCP, sauf celles de `HUMALIS_MCP_ORIGINES`.
 
-En attendant que tous les agents parlent OAuth, la personne connectée peut encore créer à la main un
-jeton court pour son agent (`POST /auth/mcp/jeton`, `{ route: "outils" }`, voir `GET /auth/mcp/jetons`
-et `DELETE /auth/mcp/jetons/:jti`), qu'il envoie dans `Authorization: Bearer …`.
-
 **L'accord vient de la personne, jamais de l'agent.** Une action `avec accord` ne s'exécute pas :
 elle attend dans la même file d'accords que les agents du serveur. La personne l'accepte dans
 l'application (`POST /auth/agents/accords/:id`), avec sa session ; un jeton d'agent externe n'y a pas

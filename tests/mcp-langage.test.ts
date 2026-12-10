@@ -280,11 +280,13 @@ describe('P15 et P16 : code produit, packs, .env.exemple, relais et machine', ()
     expect(env).toContain('HUMALIS_MCP_ORIGINES=');
     expect(env).toContain('HUMALIS_MCP_JETON_DUREE=');
     expect(env).toContain('HUMALIS_ADRESSE=');
-    // Le LISEZMOI du serveur dit où se règlent les serveurs extérieurs et comment une personne crée un jeton.
+    // Le LISEZMOI du serveur dit où se règlent les serveurs extérieurs et comment un agent extérieur se connecte (OAuth).
     const lisezmoi = fichiers.get('LISEZMOI.md')!;
     expect(lisezmoi).toContain('HUMALIS_MCP_METEO_ADRESSE');
-    expect(lisezmoi).toContain('POST /auth/mcp/jeton');
-    // La clé des jetons d'agent externe est tirée du secret des sessions, jamais la même.
+    expect(lisezmoi).toContain('/oauth/authorize');
+    expect(lisezmoi).not.toContain('/auth/mcp/jeton');
+    expect(env).not.toContain('/auth/mcp/jeton');
+    // La clé des jetons OAuth est tirée du secret des sessions, jamais la même.
     const module = fichiers.get('src/humalis/mcp.ts')!;
     expect(module).toContain("hkdfSync('sha256'");
     expect(fichiers.get('src/serveur.ts')!).toContain('secretSessions: jwtSecret');
@@ -310,8 +312,9 @@ describe('P15 et P16 : code produit, packs, .env.exemple, relais et machine', ()
     expect(pkg.dependencies['@astratra/ai']).toBeUndefined();
     const serveurTs = fichiers.get('src/serveur.ts')!;
     expect(serveurTs).toContain('/auth/agents/accords');
-    expect(serveurTs).toContain('/auth/mcp');
-    expect(serveurTs).toContain("'/jeton'");
+    // L'ancien jeton fait à la main (/auth/mcp/jeton) est retiré : seul OAuth donne accès au point MCP.
+    expect(serveurTs).not.toContain('/auth/mcp');
+    expect(serveurTs).toContain('mcpHumalis.routeOAuth');
     expect(serveurTs).toContain('/api/outils');
     expect(serveurTs).toContain('/.well-known/oauth-protected-resource');
   });
@@ -322,6 +325,10 @@ describe('P15 et P16 : code produit, packs, .env.exemple, relais et machine', ()
     const chemins = tableDesChemins([s]).map((c) => c.chemin);
     expect(chemins).toContain('/api/outils');
     expect(chemins).toContain('/.well-known/oauth-protected-resource');
+    // Le serveur d'autorisation OAuth passe aussi par le relais ; l'ancien jeton fait à la main n'existe plus.
+    expect(chemins).toContain('/.well-known/oauth-authorization-server');
+    expect(chemins).toContain('/oauth');
+    expect(chemins).not.toContain('/auth/mcp');
     const limites = limitesDuServeur(s);
     expect(limites.some((l) => l.fonction.toLowerCase().includes('mcp'))).toBe(true);
   });
