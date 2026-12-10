@@ -160,7 +160,7 @@ describeWeb('IA6 — agent de l’appareil dans la vraie page web (Chromium)', (
   };
 
   it('le modèle du système appelle la fonction de la page, puis répond au fil de l’eau', async () => {
-    const nav = await playwright()!.chromium.launch();
+    const nav = await playwright()!.chromium.launch({ channel: 'chromium' }).catch(() => playwright()!.chromium.launch());
     try {
       const page = await (await nav.newContext()).newPage();
       await page.addInitScript(fauxModele, [
@@ -187,7 +187,7 @@ describeWeb('IA6 — agent de l’appareil dans la vraie page web (Chromium)', (
   }, 40_000);
 
   it('un outil inconnu (demandé par une consigne cachée) est refusé, et rien ne change', async () => {
-    const nav = await playwright()!.chromium.launch();
+    const nav = await playwright()!.chromium.launch({ channel: 'chromium' }).catch(() => playwright()!.chromium.launch());
     try {
       const page = await (await nav.newContext()).newPage();
       await page.addInitScript(fauxModele, [
@@ -211,7 +211,7 @@ describeWeb('IA6 — agent de l’appareil dans la vraie page web (Chromium)', (
   it('repli « sinon sur le serveur » : l’outil reste sur l’appareil, seul le tour part à /auth/ia, avec les droits', async () => {
     appelsServeur = [];
     sortiesServeur = ['{"outil":"ajouter_seance","arguments":{"sport":"course","minutes":20}}', '{"reponse":"Noté par le serveur."}'];
-    const nav = await playwright()!.chromium.launch();
+    const nav = await playwright()!.chromium.launch({ channel: 'chromium' }).catch(() => playwright()!.chromium.launch());
     try {
       const page = await (await nav.newContext()).newPage();
       await page.addInitScript(() => { (window as any).LanguageModel = { async availability() { return 'unavailable'; } }; });
