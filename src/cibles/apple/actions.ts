@@ -58,6 +58,8 @@ interface Cadre {
   minuterie: boolean;
   /** Dans une fonction écrite en haut du fichier. */
   fonction: boolean;
+  /** Dans un outil d'agent de l'appareil, déplié dans la page : « rendre » donne la valeur au modèle, en JSON (IA6). */
+  outil?: boolean;
 }
 
 /** Vrai si l'action, ou une de ses sous-actions, est de ce genre. */
@@ -121,6 +123,38 @@ export class EcrivainActions {
     this.suite(e, actions, c, vars);
     this.v.portee.variables.clear();
     for (const [n, l] of avant) this.v.portee.variables.set(n, l);
+  }
+
+  /**
+   * « parler a agent "coach" … » vers un agent de l'appareil (IA6, P14) : chaque outil, déplié dans la page, devient une
+   * fermeture que la boucle appelle avec des arguments déjà vérifiés ; ses paramètres sont ses premières constantes.
+   */
+  private parlerAgentAppareil(e: Ecrivain, a: Extract<Action, { type: 'parlerAgent' }>, c: Cadre, reponse: string): void {
+    e.ligne(`${reponse} = ""`);
+    e.bloc('do {', () => {
+      e.bloc('let outilsAgent: [String: OutilAgentHumalis] = [', () => {
+        for (const outil of a.outils ?? []) {
+          e.bloc(`${chaineSwift(outil.nom)}: { argumentsOutil in`, () => {
+            const avant = new Map(this.v.portee.variables);
+            const vars = modifies(outil.corps);
+            for (const p of outil.parametres) {
+              const type = this.v.types.swift(p.typeValeur, false);
+              const lu = `argumentsOutil[${chaineSwift(p.cle)}]`;
+              const valeur = type === 'Double' ? `AgentsAppareil.nombre(${lu})` : type === 'Int' ? `Int(AgentsAppareil.nombre(${lu}))` : type === 'Bool' ? `AgentsAppareil.booleen(${lu})` : `AgentsAppareil.texte(${lu})`;
+              const nom = nomSwift(p.nom);
+              e.ligne(`${vars.has(p.nom) ? 'var' : 'let'} ${nom}: ${type} = ${valeur}`);
+              this.v.portee.variables.set(p.nom, { code: nom, type: p.typeValeur, opt: false });
+            }
+            this.suite(e, outil.corps, { ...c, essai: true, outil: true }, vars);
+            if (!outil.rend || !outil.corps.some((x) => x.type === 'rendre')) e.ligne(outil.rend ? 'return "null"' : 'return nil');
+            this.v.portee.variables.clear();
+            for (const [n, l] of avant) this.v.portee.variables.set(n, l);
+          }, '},');
+        }
+      }, ']');
+      const appel = `AgentsAppareil.commun.${c.essai ? 'parlerOuEchouer' : 'parler'}(${chaineSwift(a.agent)}, message: ${this.v.texte(a.message)}, outils: outilsAgent) { ${reponse} = $0 }`;
+      e.ligne(c.essai ? `try await ${appel}` : `await ${appel}`);
+    }, '}');
   }
 
   private action(e: Ecrivain, a: Action, c: Cadre, vars: Set<string>): void {
@@ -297,6 +331,10 @@ export class EcrivainActions {
         e.ligne(this.v.peutLever ? `throw ErreurHumalis.refus(${this.v.texte(a.message)})` : `fatalError(${this.v.texte(a.message)})`);
         return;
       case 'rendre': {
+        if (c.outil) {
+          e.ligne(`return AgentsAppareil.json(${this.x(a.valeur).code})`);
+          return;
+        }
         if (!c.fonction) return this.hote.refuser(this.hote.ligne, '« rendre » hors d\'une fonction');
         // « rend nombre » : la valeur rendue est convertie vers le type de la fonction (« regle(montant) » est souple).
         if (this.hote.retour && !this.hote.retourSouple) {
@@ -472,6 +510,7 @@ export class EcrivainActions {
       case 'parlerAgent': {
         const reponse = this.variable(a.variable);
         if (!reponse) return this.hote.refuser(this.hote.ligne, `« dans ${a.variable} » : cette variable est inconnue ici`);
+        if (a.appareil) return this.parlerAgentAppareil(e, a, c, reponse.code);
         e.ligne(`${reponse.code} = ""`);
         const appel = `Serveur.commun.parlerAgent(${chaineSwift(a.route)}, agent: ${chaineSwift(a.agent)}, message: ${this.v.texte(a.message)}) { ${reponse.code} = $0 }`;
         e.ligne(c.essai ? `try await ${appel.replace('parlerAgent(', 'parlerAgentOuEchouer(')}` : `await ${appel}`);

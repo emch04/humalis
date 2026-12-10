@@ -67,6 +67,7 @@ import { ecrireDonneesComptes, nomLocale, reglagesLocaleKotlin } from './donnees
 import { fichiersLlamaAndroid, iaAppareilKotlin, utiliseIaAppareilAndroid } from './ia-appareil.js';
 import { fichiersWhisperAndroid, paroleKotlin, utiliseParoleAndroid } from './parole.js';
 import { avertissementModeleNatif, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
+import { agentsAppareilKotlin, utiliseAgentsAppareilAndroid } from './agents-appareil.js';
 import { emploieIaSysteme, emploieModeleGguf, emploieModeleOnnx } from '../commun/ia-natif.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
 
@@ -1125,6 +1126,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     const localIa = /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)([:/]|$)/i.test(options.serveur ?? '')
       || Object.values(options.modelesIa ?? {}).some((m) => /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)([:/]|$)/i.test(m.adresse));
     ecrireCode('IaAppareil.kt', kotlin(paquet, iaAppareilKotlin(application, options.modelesIa, localIa)));
+    // Les agents de l'appareil (IA6, P14) : la boucle portée en Kotlin.
+    if (utiliseAgentsAppareilAndroid(application)) ecrireCode('AgentsAppareil.kt', agentsAppareilKotlin(application).replace('package PAQUET', `package ${paquet}`));
   }
   // La parole (IA7, P8 et P9) : la reconnaissance et les voix du système, sur l'appareil.
   // whisper.cpp (sources recopiées par la commande, compilées par le NDK) : seulement si la page transcrit avec un modèle.

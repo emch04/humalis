@@ -40,10 +40,12 @@ interface Cadre {
   formulaire?: boolean;
   /** Dans une fonction anonyme (la suite d'une lecture) : on en sort par son étiquette. */
   etiquette?: string;
+  /** Dans un outil d'agent de l'appareil, déplié dans la page : son étiquette ; « rendre » y donne le JSON au modèle (IA6). */
+  outil?: string;
 }
 
 /** Ce qui arrête la suite des actions : une fonction écrite en haut rend « rien ». */
-const sortie = (c: Cadre): string => (c.etiquette ? `return@${c.etiquette}` : c.fonction ? 'return null' : 'return');
+const sortie = (c: Cadre): string => (c.etiquette ? `return@${c.etiquette}` : c.outil ? `return@${c.outil} null` : c.fonction ? 'return null' : 'return');
 
 export class EcrivainActions {
   private numero = 0;
@@ -218,6 +220,10 @@ export class EcrivainActions {
         return;
       }
       case 'rendre':
+        if (c.outil && !c.etiquette) {
+          e.ligne(`return@${c.outil} AgentsAppareil.json(${this.v.lue(a.valeur)})`);
+          return;
+        }
         if (!c.fonction) return this.hote.refuser('« rendre » hors d\'une fonction');
         const entier = this.hote.retourEntier;
         e.ligne(`return ${entier ? this.v.versEntier(a.valeur, entier.ou, entier.ouRien) : this.v.lue(a.valeur)}`);
@@ -459,6 +465,7 @@ export class EcrivainActions {
       case 'parlerAgent': {
         const reponse = this.variable(a.variable);
         if (!reponse) return this.hote.refuser(`« dans ${a.variable} » : cette variable est inconnue ici`);
+        if (a.appareil) return this.parlerAgentAppareil(e, a, c, reponse);
         e.ligne(`${reponse} = ""`);
         e.ligne(`Serveur.${c.essai ? 'parlerAgentOuEchouer' : 'parlerAgent'}(${chaineKotlin(a.route)}, ${chaineKotlin(a.agent)}, ${this.v.t(a.message)}) { ${reponse} = it }`);
         return;
@@ -596,6 +603,35 @@ export class EcrivainActions {
         void oubliee;
       }
     }
+  }
+
+  /**
+   * « parler a agent "coach" … » vers un agent de l'appareil (IA6, P14) : chaque outil, déplié dans la page, devient une
+   * fonction que la boucle appelle avec des arguments déjà vérifiés ; ses paramètres sont ses premières variables.
+   */
+  private parlerAgentAppareil(e: EcrivainKotlin, a: Extract<Action, { type: 'parlerAgent' }>, c: Cadre, reponse: string): void {
+    e.ligne(`${reponse} = ""`);
+    e.bloc('run {', () => {
+      e.ligne('val outilsAgent = HashMap<String, OutilAgentHumalis>()');
+      for (const outil of a.outils ?? []) {
+        const etiquette = `outil${++this.numero}`;
+        e.bloc(`outilsAgent[${chaineKotlin(outil.nom)}] = ${etiquette}@{ argumentsOutil ->`, () => {
+          const avant = new Map(this.v.portee.variables);
+          for (const p of outil.parametres) {
+            const lu = `argumentsOutil[${chaineKotlin(p.cle)}]`;
+            const valeur = p.typeValeur.genre === 'nombre' ? `AgentsAppareil.nombre(${lu})` : p.typeValeur.genre === 'booleen' ? `AgentsAppareil.booleen(${lu})` : `AgentsAppareil.texte(${lu})`;
+            const nom = this.nomLocal(p.nom);
+            e.ligne(`var ${nom}: Any? = ${valeur}`);
+            this.v.portee.variables.set(p.nom, nom);
+          }
+          for (const x of outil.corps) this.action(e, x, { ...c, essai: true, formulaire: false, etiquette: undefined, outil: etiquette });
+          e.ligne(outil.rend ? '"null"' : 'null');
+          this.v.portee.variables.clear();
+          for (const [n, code] of avant) this.v.portee.variables.set(n, code);
+        });
+      }
+      e.ligne(`AgentsAppareil.${c.essai ? 'parlerOuEchouer' : 'parler'}(${chaineKotlin(a.agent)}, ${this.v.t(a.message)}, outilsAgent) { ${reponse} = it }`);
+    });
   }
 
   /** Un nom de variable locale qui ne cache rien de la page. */

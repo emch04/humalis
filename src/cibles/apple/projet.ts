@@ -65,6 +65,7 @@ import { PAQUET_WHISPER_APPLE, USAGE_RECONNAISSANCE, paquetWhisperApple, paroleS
 import { avertissementModeleNatif, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
 import { EMPREINTE_WHISPER_APPLE, PUBLICATION_WHISPER_APPLE } from '../commun/whisper-natif.js';
 import { iaAppareilSwift, PAQUET_LLAMA_APPLE, PAQUET_ONNX_APPLE, paquetLlamaApple, paquetOnnxApple, utiliseIaAppareilApple } from './ia-appareil.js';
+import { agentsAppareilSwift, conversationsIaSwift, utiliseAgentsAppareilApple } from './agents-appareil.js';
 import { emploieModeleGguf, emploieModeleOnnx } from '../commun/ia-natif.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
 
@@ -1413,7 +1414,9 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (whisperApple) for (const [chemin, contenu] of paquetWhisperApple(PUBLICATION_WHISPER_APPLE, EMPREINTE_WHISPER_APPLE)) fichiers.set(chemin, contenu);
   else diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Apple'));
   if (avecIaAppareil) {
-    ecrire('Humalis/IaAppareil.swift', iaAppareilSwift(application, options.modelesIa, localIa));
+    ecrire('Humalis/IaAppareil.swift', iaAppareilSwift(application, options.modelesIa, localIa) + conversationsIaSwift(application));
+    // Les agents de l'appareil (IA6, P14) : la boucle portée en Swift.
+    if (utiliseAgentsAppareilApple(application)) ecrire('Humalis/AgentsAppareil.swift', agentsAppareilSwift(application));
     if (avecGgufApple) {
       for (const [chemin, contenu] of paquetLlamaApple(Boolean(options.llamaApple))) fichiers.set(chemin, contenu);
     }

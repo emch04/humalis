@@ -201,11 +201,14 @@ describe('IA6 — code produit par cible et refus avec la ligne', () => {
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const swift = [...fichiers.entries()].find(([k]) => k.endsWith('AgentsAppareil.swift'))?.[1];
     expect(swift).toBeDefined();
-    expect(swift).toContain('func parlerAgentAppareil');
+    expect(swift).toContain('func parlerOuEchouer');
     expect(swift).toContain('ecartAuSchemaAgent');
     expect(swift).toContain('DONNEE_');
     const page = [...fichiers.entries()].find(([k]) => k.endsWith('PageCoach.swift'))?.[1] ?? '';
-    expect(page).toContain('parlerAgentAppareil(');
+    expect(page).toContain('AgentsAppareil.commun.parler(');
+    const ia = [...fichiers.entries()].find(([k]) => k.endsWith('IaAppareil.swift'))?.[1] ?? '';
+    expect(ia).toContain('ConversationFoundationModelsAgent');
+    expect(ia).toContain('DynamicGenerationSchema(name: "decision_coach", anyOf:');
   });
 
   it('Android produit AgentsAppareil.kt (même boucle)', () => {
@@ -214,10 +217,13 @@ describe('IA6 — code produit par cible et refus avec la ligne', () => {
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const kt = [...fichiers.entries()].find(([k]) => k.endsWith('AgentsAppareil.kt'))?.[1];
     expect(kt).toBeDefined();
-    expect(kt).toContain('fun parlerAgentAppareil');
+    expect(kt).toContain('fun parlerOuEchouer');
     expect(kt).toContain('ecartAuSchemaAgent');
     const page = [...fichiers.entries()].find(([k]) => k.endsWith('PageCoach.kt'))?.[1] ?? '';
-    expect(page).toContain('parlerAgentAppareil(');
+    expect(page).toContain('AgentsAppareil.parler(');
+    const ia = [...fichiers.entries()].find(([k]) => k.endsWith('IaAppareil.kt'))?.[1] ?? '';
+    expect(ia).toContain('class ConversationMlKitAgent');
+    expect(ia).toContain('fun ouvrirConversationAgent');
   });
 
   it('Windows, le site statique, le C, le programme et Godot refusent l’agent avec sa ligne', () => {

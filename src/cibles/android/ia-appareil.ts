@@ -22,6 +22,7 @@ import {
   VERSION_ONNX_RUNTIME,
 } from '../commun/ia-natif.js';
 import { chaineKotlin } from './noms.js';
+import { conversationsIaKotlin } from './agents-appareil.js';
 
 export function utiliseIaAppareilAndroid(application: Application): boolean {
   return Boolean(application.iasAppareil?.length);
@@ -39,7 +40,7 @@ export function fichiersLlamaAndroid(paquet: string, dossierCpp = 'app/src/main/
     `${dossierCpp}/llama_humalis_jni.cpp`,
     LLAMA_HUMALIS_JNI_CPP
       .replace('CLASSE_LLAMA_HUMALIS', `${cheminPaquet}/LlamaNatifHumalis`)
-      .replace('CLASSE_CALLBACK_LLAMA', `${cheminPaquet}/RecepteurMorceauLlama`),
+      .replaceAll('CLASSE_CALLBACK_LLAMA', `${cheminPaquet}/RecepteurMorceauLlama`),
   );
   return fichiers;
 }
@@ -96,6 +97,17 @@ object LlamaNatifHumalis {
         chemin: String,
         consigne: String?,
         invite: String,
+        grammaire: String?,
+        maxTokens: Int,
+        callback: RecepteurMorceauLlama,
+    ): String?
+
+    /** Une conversation entière (agents de l'appareil), mise en forme par le gabarit du modèle. */
+    @JvmStatic
+    external fun genererTours(
+        chemin: String,
+        roles: Array<String>,
+        contenus: Array<String>,
         grammaire: String?,
         maxTokens: Int,
         callback: RecepteurMorceauLlama,
@@ -232,6 +244,7 @@ class MoteurOnnxAndroidHumalis : MoteurIaAppareilHumalis {
         }`
     : `        throw ErreurHumalis("Aucune IA du système Android n'est déclarée dans ce programme.")`;
 
+  const agents = conversationsIaKotlin(application);
   return `// Produit par Humalis : modèles d'IA sur l'appareil (P2 et P3).
 package PAQUET
 
@@ -266,7 +279,7 @@ data class ReglageModeleIa(
 interface MoteurIaAppareilHumalis {
     suspend fun executer(fichier: File, invite: String, consigne: String?, schemaJson: String?, grammaireGbnf: String?, recevoir: (Any?) -> Unit)
 }
-${blocLlama}${blocOnnx}
+${blocLlama}${blocOnnx}${agents.classes}
 object IaAppareil {
     private val definitions: Map<String, DefinitionIaAppareil> = mapOf(
 ${defsKt}
@@ -611,6 +624,6 @@ ${corpsMlKit}
             Messages.afficher(e.raison, "erreur")
         }
     }
-}
+${agents.membres}}
 `;
 }

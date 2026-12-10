@@ -216,6 +216,22 @@ int humalis_llama_generer(
     char *erreur_buf,
     int erreur_cap);
 
+/**
+ * Comme humalis_llama_generer, pour une conversation entière (agents de l'appareil) : n messages, chacun avec son rôle
+ * ("system", "user" ou "assistant"), mis en forme par le gabarit de conversation du modèle.
+ */
+int humalis_llama_generer_tours(
+    const char *chemin_modele,
+    const char *const *roles,
+    const char *const *contenus,
+    int n_messages,
+    const char *grammaire_gbnf,
+    int max_tokens,
+    humalis_llama_morceau_cb sur_morceau,
+    void *cb_ctx,
+    char *erreur_buf,
+    int erreur_cap);
+
 #ifdef __cplusplus
 }
 #endif
@@ -273,13 +289,7 @@ size_t longueur_utf8_complete(const std::string &s) {
     return (n - (i - 1) >= attendu) ? n : (i - 1);
 }
 
-std::string formater_conversation(const llama_model *modele, const char *consigne, const char *invite) {
-    std::vector<llama_chat_message> msgs;
-    if (consigne && consigne[0] != '\\0') {
-        msgs.push_back({"system", consigne});
-    }
-    msgs.push_back({"user", invite ? invite : ""});
-
+std::string formater_messages(const llama_model *modele, const std::vector<llama_chat_message> &msgs) {
     const char *tmpl = llama_model_chat_template(modele, nullptr);
     if (tmpl && tmpl[0] != '\\0') {
         int32_t besoin = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, nullptr, 0);
@@ -294,16 +304,28 @@ std::string formater_conversation(const llama_model *modele, const char *consign
     }
     // Repli ChatML standard (Qwen2.5, SmolLM2, etc.) si aucun gabarit n'est embarqué.
     std::string repli;
-    if (consigne && consigne[0] != '\\0') {
-        repli += "<|im_start|>system\\n";
-        repli += consigne;
+    for (const auto &m : msgs) {
+        repli += "<|im_start|>";
+        repli += m.role;
+        repli += "\\n";
+        repli += m.content;
         repli += "<|im_end|>\\n";
     }
-    repli += "<|im_start|>user\\n";
-    repli += (invite ? invite : "");
-    repli += "<|im_end|>\\n<|im_start|>assistant\\n";
+    repli += "<|im_start|>assistant\\n";
     return repli;
 }
+
+std::string formater_conversation(const llama_model *modele, const char *consigne, const char *invite) {
+    std::vector<llama_chat_message> msgs;
+    if (consigne && consigne[0] != '\\0') {
+        msgs.push_back({"system", consigne});
+    }
+    msgs.push_back({"user", invite ? invite : ""});
+    return formater_messages(modele, msgs);
+}
+
+int executer_invite(const std::string &prompt, const char *grammaire_gbnf, int max_tokens, humalis_llama_morceau_cb sur_morceau, void *cb_ctx, char *erreur_buf, int erreur_cap);
+int preparer_modele(const char *chemin_modele, char *erreur_buf, int erreur_cap);
 
 } // namespace
 
@@ -333,8 +355,47 @@ extern "C" int humalis_llama_generer(
         ecrire_erreur(erreur_buf, erreur_cap, "Chemin du modèle GGUF manquant.");
         return -1;
     }
-
     std::lock_guard<std::mutex> verrou(g_mutex);
+    const int pret = preparer_modele(chemin_modele, erreur_buf, erreur_cap);
+    if (pret != 0) return pret;
+    return executer_invite(formater_conversation(g_modele, consigne, invite), grammaire_gbnf, max_tokens, sur_morceau, cb_ctx, erreur_buf, erreur_cap);
+}
+
+extern "C" int humalis_llama_generer_tours(
+    const char *chemin_modele,
+    const char *const *roles,
+    const char *const *contenus,
+    int n_messages,
+    const char *grammaire_gbnf,
+    int max_tokens,
+    humalis_llama_morceau_cb sur_morceau,
+    void *cb_ctx,
+    char *erreur_buf,
+    int erreur_cap) {
+    if (!chemin_modele || chemin_modele[0] == '\\0') {
+        ecrire_erreur(erreur_buf, erreur_cap, "Chemin du modèle GGUF manquant.");
+        return -1;
+    }
+    if (!roles || !contenus || n_messages <= 0 || n_messages > 512) {
+        ecrire_erreur(erreur_buf, erreur_cap, "Conversation vide ou trop longue.");
+        return -9;
+    }
+    std::vector<llama_chat_message> msgs;
+    for (int i = 0; i < n_messages; ++i) {
+        const char *role = roles[i] ? roles[i] : "user";
+        if (std::strcmp(role, "system") != 0 && std::strcmp(role, "user") != 0 && std::strcmp(role, "assistant") != 0) role = "user";
+        msgs.push_back({role, contenus[i] ? contenus[i] : ""});
+    }
+    std::lock_guard<std::mutex> verrou(g_mutex);
+    const int pret = preparer_modele(chemin_modele, erreur_buf, erreur_cap);
+    if (pret != 0) return pret;
+    return executer_invite(formater_messages(g_modele, msgs), grammaire_gbnf, max_tokens, sur_morceau, cb_ctx, erreur_buf, erreur_cap);
+}
+
+namespace {
+
+/** Charge (ou garde en cache) le modèle et son contexte ; appelée sous g_mutex. */
+int preparer_modele(const char *chemin_modele, char *erreur_buf, int erreur_cap) {
     if (!g_init) {
         ggml_backend_load_all();
         llama_backend_init();
@@ -359,7 +420,7 @@ extern "C" int humalis_llama_generer(
         }
 
         llama_context_params cparams = llama_context_default_params();
-        cparams.n_ctx = 2048;
+        cparams.n_ctx = 4096;
         cparams.n_batch = 512;
         int coeurs = static_cast<int>(std::thread::hardware_concurrency());
         int fils = std::max(2, std::min(4, coeurs > 0 ? coeurs : 4));
@@ -375,18 +436,22 @@ extern "C" int humalis_llama_generer(
         }
         g_chemin_charge = chemin_modele;
     }
+    return 0;
+}
 
+/** Décode l'invite mise en forme, puis génère au fil de l'eau (avec la grammaire si elle est donnée) ; sous g_mutex. */
+int executer_invite(const std::string &prompt, const char *grammaire_gbnf, int max_tokens, humalis_llama_morceau_cb sur_morceau, void *cb_ctx, char *erreur_buf, int erreur_cap) {
     llama_memory_clear(llama_get_memory(g_contexte), true);
 
     const llama_vocab *vocab = llama_model_get_vocab(g_modele);
-    const std::string prompt = formater_conversation(g_modele, consigne, invite);
 
     int32_t n_est = -llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()), nullptr, 0, true, true);
     if (n_est <= 0) {
         ecrire_erreur(erreur_buf, erreur_cap, "Impossible de découper la question pour ce modèle GGUF.");
         return -4;
     }
-    if (n_est >= 1900) {
+    const int limite = (max_tokens > 0 && max_tokens <= 1024) ? max_tokens : 256;
+    if (n_est >= static_cast<int32_t>(llama_n_ctx(g_contexte)) - limite - 16) {
         ecrire_erreur(erreur_buf, erreur_cap, "La question dépasse la mémoire de contexte de cet appareil.");
         return -5;
     }
@@ -427,7 +492,6 @@ extern "C" int humalis_llama_generer(
         llama_sampler_chain_add(echantillonneur, llama_sampler_init_dist(42));
     }
 
-    const int limite = (max_tokens > 0 && max_tokens <= 1024) ? max_tokens : 256;
     std::string attente_utf8;
     char piece[256];
 
@@ -459,6 +523,8 @@ extern "C" int humalis_llama_generer(
     llama_sampler_free(echantillonneur);
     return 0;
 }
+
+} // namespace
 `;
 
 // ─── Couche C ONNX Runtime CoreML pour Apple ────────────────────────────
@@ -604,6 +670,7 @@ export const LLAMA_HUMALIS_JNI_CPP = `// Produit par Humalis : pont JNI vers lla
 #include <jni.h>
 #include "llama_humalis.h"
 #include <string>
+#include <vector>
 
 struct ContexteCallbackJni {
     JNIEnv *env;
@@ -669,9 +736,69 @@ static jstring jni_generer(
     return env->NewStringUTF(erreur[0] ? erreur : "Erreur lors de l'exécution du modèle GGUF.");
 }
 
+/** Une conversation entière (agents de l'appareil) : rôles et contenus, mis en forme par le gabarit du modèle. */
+static jstring jni_generer_tours(
+    JNIEnv *env,
+    jclass,
+    jstring jChemin,
+    jobjectArray jRoles,
+    jobjectArray jContenus,
+    jstring jGrammaire,
+    jint maxTokens,
+    jobject callback) {
+    const jsize n = (jRoles && jContenus) ? env->GetArrayLength(jRoles) : 0;
+    if (n <= 0 || n != env->GetArrayLength(jContenus)) return env->NewStringUTF("Conversation vide ou mal formée.");
+    const char *chemin = jChemin ? env->GetStringUTFChars(jChemin, nullptr) : nullptr;
+    const char *grammaire = jGrammaire ? env->GetStringUTFChars(jGrammaire, nullptr) : nullptr;
+    std::vector<jstring> chaines;
+    std::vector<const char *> roles;
+    std::vector<const char *> contenus;
+    for (jsize i = 0; i < n; ++i) {
+        auto r = static_cast<jstring>(env->GetObjectArrayElement(jRoles, i));
+        auto c = static_cast<jstring>(env->GetObjectArrayElement(jContenus, i));
+        chaines.push_back(r);
+        chaines.push_back(c);
+        roles.push_back(r ? env->GetStringUTFChars(r, nullptr) : nullptr);
+        contenus.push_back(c ? env->GetStringUTFChars(c, nullptr) : nullptr);
+    }
+
+    ContexteCallbackJni cbCtx{env, callback, nullptr};
+    if (callback) {
+        jclass cls = env->GetObjectClass(callback);
+        cbCtx.methode = env->GetMethodID(cls, "surMorceau", "(Ljava/lang/String;)V");
+        env->DeleteLocalRef(cls);
+    }
+    char erreur[512] = {0};
+    int rc = humalis_llama_generer_tours(
+        chemin,
+        roles.data(),
+        contenus.data(),
+        static_cast<int>(n),
+        grammaire,
+        static_cast<int>(maxTokens),
+        cbCtx.methode ? relayer_morceau_jni : nullptr,
+        &cbCtx,
+        erreur,
+        static_cast<int>(sizeof(erreur)));
+
+    for (jsize i = 0; i < n; ++i) {
+        jstring r = chaines[static_cast<size_t>(2 * i)];
+        jstring c = chaines[static_cast<size_t>(2 * i + 1)];
+        if (r && roles[static_cast<size_t>(i)]) env->ReleaseStringUTFChars(r, roles[static_cast<size_t>(i)]);
+        if (c && contenus[static_cast<size_t>(i)]) env->ReleaseStringUTFChars(c, contenus[static_cast<size_t>(i)]);
+        if (r) env->DeleteLocalRef(r);
+        if (c) env->DeleteLocalRef(c);
+    }
+    if (chemin) env->ReleaseStringUTFChars(jChemin, chemin);
+    if (grammaire) env->ReleaseStringUTFChars(jGrammaire, grammaire);
+    if (rc == 0) return nullptr;
+    return env->NewStringUTF(erreur[0] ? erreur : "Erreur lors de l'exécution du modèle GGUF.");
+}
+
 static const JNINativeMethod METHODES[] = {
     {"initialiser", "(Ljava/lang/String;)V", reinterpret_cast<void *>(jni_init)},
     {"generer", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILCLASSE_CALLBACK_LLAMA;)Ljava/lang/String;", reinterpret_cast<void *>(jni_generer)},
+    {"genererTours", "(Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;ILCLASSE_CALLBACK_LLAMA;)Ljava/lang/String;", reinterpret_cast<void *>(jni_generer_tours)},
 };
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
@@ -679,7 +806,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
     if (vm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) != JNI_OK || !env) return JNI_ERR;
     jclass cls = env->FindClass("CLASSE_LLAMA_HUMALIS");
     if (!cls) return JNI_ERR;
-    if (env->RegisterNatives(cls, METHODES, 2) != 0) return JNI_ERR;
+    if (env->RegisterNatives(cls, METHODES, 3) != 0) return JNI_ERR;
     return JNI_VERSION_1_6;
 }
 `;
