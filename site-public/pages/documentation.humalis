@@ -12630,9 +12630,9 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
             250 ms : appel arret_urgence
             300 ms : parametre vitesse_max a 0,2
             fin a 1 seconde
-        texte "The log shows every publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), every state and every answer. The complete example is `exemples/robotique/`: the mobile base (ESP32-S3: motors, encoders, wheel control at 100 Hz, odometry, bumper, battery) and the brain (Raspberry Pi: it reads the laser and decides the command). The brain's whole decision lives in two functions with written units, `avancer` and `tourner`: a model can one day replace the rules there, without changing the node or the supervision."
+        texte "The log shows every publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), every state and every answer. The complete example is `exemples/robotique/`: the mobile base (ESP32-S3: motors, encoders, wheel control at 100 Hz, odometry, bumper, battery) and the brain (Raspberry Pi: it reads the laser and decides the command). The brain's whole decision lives in functions with written units (`avancer`, `tourner`, `meilleure_direction`); it computes its position from the base's speed and its IMU heading. A model can one day replace the rules there, without changing the node or the supervision."
         soustitre "The robot in a simulated world"
-        texte "Before building the robot, you try it in a physical world: its motors push real wheels, its encoders count wheel turns, its laser sees the walls, it falls if it rolls off the floor. The simulator is MuJoCo (Apache 2 licence): `humalis lancer` downloads it once from its official release, checks its SHA-256 fingerprint and keeps it in the Humalis cache; the compiler does not depend on it. The program does not change: only the launch does."
+        texte "Before building the robot, you try it in a physical world: its motors push real wheels, its encoders count wheel turns, its laser sees the walls, it falls if it rolls off the floor. The simulator is MuJoCo 4.1.0 (Apache 2 licence): `humalis lancer` downloads it once from its official release (the `@mujoco/mujoco` package, in WebAssembly; with `--voir`, the C library), checks its SHA-256 fingerprint and keeps it in the Humalis cache; the compiler does not depend on it. The program does not change: only the launch does."
         texte "The robot is described next to its firmware, one line per part, motor, encoder and sensor. Units are required and every part gives its mass; the first part is the robot's body, which faces +x (its left is +y):"
         code humalis :
             robot "base" :
@@ -12668,10 +12668,11 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
         texte "Each program runs with its real C, on its simulated board, step by step with the world (1 ms): duty cycles go to the motors, encoders, contacts and sensors come back to the inputs and to the topics. The programs' topics are linked together, without installing ROS. `--pendant` gives the simulated duration (10 seconds by default); `--vitesse 4` runs four times faster than real time, `--vitesse max` as fast as possible; `--voir` opens the world's window on the Mac (the camera follows the robot; closing the window ends the simulation); a `--scenario` adds events (a voltage, a press). The log keeps the simulated board's format:"
         code :
             [0 ms] monde : base : x -2,5 m, y 0 m, cap 0°
-            [100 ms] monde : /scan : distance devant 2,44 m
-            [100 ms] cerveau : /cmd_vel : lineaire.x 0,4
-            [110 ms] base-mobile : moteur_gauche : 5 %
-            [2350 ms] cerveau : état : arrivee
+            [100 ms] monde : /scan : distance devant 2,33 m
+            [200 ms] cerveau : /cmd_vel : lineaire.x 0,3999999994, angulaire.z -7,571428571e-05
+            [5000 ms] base-mobile : moteur_gauche : 32,45 %
+            [5000 ms] monde : base : x -0,872 m, y 0,26 m, cap 38,2°
+            [15200 ms] cerveau : état : arrivee
         texte "{accent "Checking in a test."} A test in a `*.test.humalis` file runs a simulation without a window, in virtual time, then reads the pose of a robot or of a moving shape, its speed, its heading, a node's state and the contacts:"
         code humalis :
             test "la base contourne le mur et atteint la cible" dans le monde "salle" avec base_mobile et cerveau :
@@ -12746,9 +12747,9 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
             250 ms : appel arret_urgence
             300 ms : parametre vitesse_max a 0,2
             fin a 1 seconde
-        texte "Le journal montre chaque publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), chaque état et chaque réponse. L'exemple complet est `exemples/robotique/` : la base mobile (ESP32-S3 : moteurs, codeurs, commande des roues à 100 Hz, odométrie, pare-chocs, batterie) et le cerveau (Raspberry Pi : il lit le laser et décide de la consigne). Toute la décision du cerveau tient dans deux fonctions aux unités écrites, `avancer` et `tourner` : un modèle pourra un jour y prendre la place des règles, sans rien changer au nœud ni à la supervision."
+        texte "Le journal montre chaque publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), chaque état et chaque réponse. L'exemple complet est `exemples/robotique/` : la base mobile (ESP32-S3 : moteurs, codeurs, commande des roues à 100 Hz, odométrie, pare-chocs, batterie) et le cerveau (Raspberry Pi : il lit le laser et décide de la consigne). Toute la décision du cerveau tient dans des fonctions aux unités écrites (`avancer`, `tourner`, `meilleure_direction`) ; il calcule sa position avec la vitesse de la base et le cap de sa centrale inertielle. Un modèle pourra un jour y prendre la place des règles, sans rien changer au nœud ni à la supervision."
         soustitre "Le robot dans un monde simulé"
-        texte "Avant de construire le robot, on l'essaie dans un monde physique : ses moteurs poussent de vraies roues, ses codeurs comptent des tours de roue, son laser voit les murs, il tombe s'il roule hors du sol. Le simulateur est MuJoCo (licence Apache 2) : `humalis lancer` le télécharge une fois depuis sa publication officielle, vérifie son empreinte SHA-256 et le garde dans le cache de Humalis ; le compilateur, lui, n'en dépend pas. Le programme ne change pas : seul le lancement change."
+        texte "Avant de construire le robot, on l'essaie dans un monde physique : ses moteurs poussent de vraies roues, ses codeurs comptent des tours de roue, son laser voit les murs, il tombe s'il roule hors du sol. Le simulateur est MuJoCo 4.1.0 (licence Apache 2) : `humalis lancer` le télécharge une fois depuis sa publication officielle (le paquet `@mujoco/mujoco`, en WebAssembly ; avec `--voir`, la bibliothèque C), vérifie son empreinte SHA-256 et le garde dans le cache de Humalis ; le compilateur, lui, n'en dépend pas. Le programme ne change pas : seul le lancement change."
         texte "Le robot se décrit à côté de son micrologiciel, une ligne par pièce, par moteur, par codeur et par capteur. Les unités sont exigées et chaque pièce dit sa masse ; la première pièce est le corps du robot, qui regarde vers +x (sa gauche est +y) :"
         code humalis :
             robot "base" :
@@ -12784,10 +12785,11 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
         texte "Chaque programme tourne avec son vrai C, sur sa carte simulée, pas à pas avec le monde (1 ms) : les modulations passent aux moteurs, les codeurs, les contacts et les capteurs reviennent sur les entrées et sur les sujets. Les sujets des programmes sont reliés entre eux, sans installer ROS. `--pendant` dit la durée simulée (10 secondes par défaut) ; `--vitesse 4` va quatre fois plus vite que le temps réel, `--vitesse max` aussi vite que possible ; `--voir` ouvre la fenêtre du monde sur le Mac (la caméra suit le robot ; fermer la fenêtre arrête la simulation) ; un `--scenario` ajoute des événements (une tension, un appui). Le journal garde le format de la carte simulée :"
         code :
             [0 ms] monde : base : x -2,5 m, y 0 m, cap 0°
-            [100 ms] monde : /scan : distance devant 2,44 m
-            [100 ms] cerveau : /cmd_vel : lineaire.x 0,4
-            [110 ms] base-mobile : moteur_gauche : 5 %
-            [2350 ms] cerveau : état : arrivee
+            [100 ms] monde : /scan : distance devant 2,33 m
+            [200 ms] cerveau : /cmd_vel : lineaire.x 0,3999999994, angulaire.z -7,571428571e-05
+            [5000 ms] base-mobile : moteur_gauche : 32,45 %
+            [5000 ms] monde : base : x -0,872 m, y 0,26 m, cap 38,2°
+            [15200 ms] cerveau : état : arrivee
         texte "{accent "Vérifier en essai."} Un essai dans un fichier `*.test.humalis` lance une simulation sans fenêtre, en temps virtuel, puis lit la pose d'un robot ou d'une forme qui bouge, sa vitesse, son cap, l'état d'un nœud et les contacts :"
         code humalis :
             test "la base contourne le mur et atteint la cible" dans le monde "salle" avec base_mobile et cerveau :

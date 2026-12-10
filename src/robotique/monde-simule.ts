@@ -465,7 +465,8 @@ static void hm_entrees(bool premier) {
     const HMCodeur *c = &hm_codeurs[i];
     int j = hm_id(mjOBJ_JOINT, c->articulation, "l'articulation");
     double angle = hm_d->qpos[hm_m->jnt_qposadr[j]];
-    int64_t demi = (int64_t)floor(angle * c->fentes / M_PI);
+    /* Les fronts tombent entre deux positions de repos (+ 0,5) : une roue qui tremble à l'arrêt ne compte rien. */
+    int64_t demi = (int64_t)floor(angle * c->fentes / M_PI + 0.5);
     if (premier) { hm_demi_fentes[i] = demi; continue; }
     /* Un codeur à un canal : chaque demi-fente franchie change le niveau, dans un sens comme dans l'autre. */
     int64_t ecart = demi - hm_demi_fentes[i];

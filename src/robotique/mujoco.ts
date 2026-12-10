@@ -178,3 +178,59 @@ export function preparerMujoco(options: OptionsMujoco = {}): MujocoPret {
   }
   return fait;
 }
+
+/* ─── MuJoCo en WebAssembly (le paquet officiel @mujoco/mujoco) ───────── */
+
+/**
+ * Le paquet npm officiel de MuJoCo 4.1.0 (Apache 2), compilé en WebAssembly par Google DeepMind : le moteur du monde
+ * simulé dans Node (`humalis lancer … --monde`, les essais), le même sur tous les systèmes. Téléchargé une fois dans
+ * le cache, vérifié par son empreinte SHA-256 et par l'intégrité SHA-512 que publie le registre npm.
+ */
+export const PAQUET_MUJOCO_WASM = {
+  adresse: `https://registry.npmjs.org/@mujoco/mujoco/-/mujoco-${VERSION_MUJOCO}.tgz`,
+  sha256: 'd312a6de29c529eb8a928f487e670346abee6e1dcd632bd3e9765b559eabc900',
+  integrite: 'sha512-o24tXKVpfg/cxTam0mw5jijh8X76yz3HFaCWmrgdV+e1/7+Fd/09HD6QXlLssF0YHSg8JlEhcfUDDwjg5k3ZZA==',
+  taille: 3475429,
+} as const;
+
+/** Le module JavaScript de MuJoCo en WebAssembly (mujoco.js, à côté de mujoco.wasm), prêt à importer. */
+export function preparerMujocoWasm(options: Omit<OptionsMujoco, 'archive' | 'plateforme' | 'architecture'> & { paquet?: { adresse: string; sha256: string; integrite: string; taille: number } } = {}): string {
+  const paquet = options.paquet ?? PAQUET_MUJOCO_WASM;
+  const parent = join(options.cache ?? dossierCacheHumalis(), 'mujoco');
+  const dossier = join(parent, `wasm-${VERSION_MUJOCO}`);
+  const module = join(dossier, 'package', 'mujoco.js');
+  if (existsSync(module) && existsSync(join(dossier, 'package', 'mujoco.wasm'))) return module;
+  mkdirSync(parent, { recursive: true });
+  const fichier = join(parent, `mujoco-npm-${VERSION_MUJOCO}.tgz`);
+  const verifie = () => {
+    const octets = readFileSync(fichier);
+    return createHash('sha256').update(octets).digest('hex') === paquet.sha256 && `sha512-${createHash('sha512').update(octets).digest('base64')}` === paquet.integrite;
+  };
+  if (!existsSync(fichier) || !verifie()) {
+    rmSync(fichier, { force: true });
+    (options.dire ?? (() => {}))(`Téléchargement de MuJoCo ${VERSION_MUJOCO} en WebAssembly (paquet officiel @mujoco/mujoco, licence Apache 2, ${Math.round(paquet.taille / 1e5) / 10} Mo), une seule fois…`);
+    try {
+      (options.telecharger ?? telechargerAvecCurl)(paquet.adresse, fichier);
+    } catch {
+      rmSync(fichier, { force: true });
+      throw new Error(`MuJoCo ${VERSION_MUJOCO} n'est pas dans le cache de Humalis et n'a pas pu être téléchargé depuis ${paquet.adresse} : vérifiez la connexion, puis relancez. La simulation n'a pas tourné.`);
+    }
+    if (!existsSync(fichier) || !verifie()) {
+      rmSync(fichier, { force: true });
+      throw new Error(`le paquet de MuJoCo ${VERSION_MUJOCO} téléchargé n'a pas l'empreinte attendue : il a été écarté. La simulation n'a pas tourné.`);
+    }
+  }
+  rmSync(dossier, { recursive: true, force: true });
+  mkdirSync(dossier, { recursive: true });
+  try {
+    execFileSync('tar', ['-xzf', fichier, '-C', dossier], { stdio: 'ignore' });
+  } catch (erreur) {
+    rmSync(dossier, { recursive: true, force: true });
+    throw new Error(`le paquet de MuJoCo ${VERSION_MUJOCO} ne s'extrait pas : ${(erreur as Error).message}`);
+  }
+  if (!existsSync(module)) {
+    rmSync(dossier, { recursive: true, force: true });
+    throw new Error(`le paquet de MuJoCo ${VERSION_MUJOCO} n'a pas la forme attendue (package/mujoco.js manque).`);
+  }
+  return module;
+}

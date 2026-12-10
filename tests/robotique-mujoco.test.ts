@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ARCHIVES_MUJOCO, VERSION_MUJOCO, archiveMujoco, preparerMujoco, type ArchiveMujoco } from '../src/robotique/mujoco.js';
+import { ARCHIVES_MUJOCO, PAQUET_MUJOCO_WASM, VERSION_MUJOCO, archiveMujoco, preparerMujoco, preparerMujocoWasm, type ArchiveMujoco } from '../src/robotique/mujoco.js';
 import { dossierDEssai } from './aide-installation.js';
 
 // Zone 5, S0 : MuJoCo 4.1.0 (Apache 2), la bibliothèque C du lanceur de simulation, téléchargée une fois dans le
@@ -95,5 +95,35 @@ describe('MuJoCo : le téléchargement vérifié', () => {
     const pret = preparerMujoco({ archive, cache, telecharger: (_a, d) => { appels++; writeFileSync(d, octets); }, plateforme: 'linux', architecture: 'x64' });
     expect(appels).toBe(1);
     expect(existsSync(join(pret.include, 'mujoco', 'mujoco.h'))).toBe(true);
+  });
+});
+
+describe('MuJoCo en WebAssembly : le paquet officiel épinglé', () => {
+  const paquetFactice = (dossier: string) => {
+    mkdirSync(join(dossier, 'source', 'package'), { recursive: true });
+    writeFileSync(join(dossier, 'source', 'package', 'mujoco.js'), 'export default async () => ({});\n');
+    writeFileSync(join(dossier, 'source', 'package', 'mujoco.wasm'), 'factice');
+    const fichier = join(dossier, 'paquet.tgz');
+    expect(spawnSync('tar', ['-czf', fichier, '-C', join(dossier, 'source'), 'package']).status).toBe(0);
+    const octets = readFileSync(fichier);
+    return { octets, paquet: { adresse: 'https://registry.npmjs.org/@mujoco/mujoco/-/mujoco-4.1.0.tgz', sha256: sha(octets), integrite: `sha512-${createHash('sha512').update(octets).digest('base64')}`, taille: octets.length } };
+  };
+
+  it('épingle le paquet 4.1.0 du registre npm : empreinte SHA-256 et intégrité SHA-512', () => {
+    expect(PAQUET_MUJOCO_WASM.adresse).toBe('https://registry.npmjs.org/@mujoco/mujoco/-/mujoco-4.1.0.tgz');
+    expect(PAQUET_MUJOCO_WASM.sha256).toBe('d312a6de29c529eb8a928f487e670346abee6e1dcd632bd3e9765b559eabc900');
+    expect(PAQUET_MUJOCO_WASM.integrite).toBe('sha512-o24tXKVpfg/cxTam0mw5jijh8X76yz3HFaCWmrgdV+e1/7+Fd/09HD6QXlLssF0YHSg8JlEhcfUDDwjg5k3ZZA==');
+  });
+
+  it('télécharge une fois, vérifie, extrait ; refuse une empreinte fausse et le hors ligne sans cache', () => {
+    const dossier = mkdtempSync(join(racine, 'wasm-'));
+    const { octets, paquet } = paquetFactice(dossier);
+    let appels = 0;
+    const module = preparerMujocoWasm({ paquet, cache: join(dossier, 'cache'), telecharger: (_a, d) => { appels++; writeFileSync(d, octets); } });
+    expect(module.endsWith(join('package', 'mujoco.js'))).toBe(true);
+    expect(preparerMujocoWasm({ paquet, cache: join(dossier, 'cache'), telecharger: () => { throw new Error('hors ligne'); } })).toBe(module);
+    expect(appels).toBe(1);
+    expect(() => preparerMujocoWasm({ paquet, cache: join(dossier, 'autre'), telecharger: (_a, d) => writeFileSync(d, 'remplacé') })).toThrow(/n'a pas l'empreinte attendue : il a été écarté/);
+    expect(() => preparerMujocoWasm({ paquet, cache: join(dossier, 'vide'), telecharger: () => { throw new Error('curl'); } })).toThrow(/n'est pas dans le cache de Humalis et n'a pas pu être téléchargé/);
   });
 });

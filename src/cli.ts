@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { assemblerMonde, construireMonde, construireProgramme, executerMonde, lireDuree } from './robotique/lanceur.js';
-import { preparerMujoco, type MujocoPret } from './robotique/mujoco.js';
+import { assemblerMonde, construireMonde, construireProgramme, executerMonde, lireDuree, simulerLeMonde } from './robotique/lanceur.js';
+import { preparerMujoco, preparerMujocoWasm, type MujocoPret } from './robotique/mujoco.js';
 import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
 import { verifierOptimPourLaCible } from './cibles/optim-refus.js';
 import { preparerHighsNpm, preparerLibHighsNative, trouverLibHighsNative } from './cibles/commun/optim-natif.js';
@@ -1933,7 +1933,7 @@ function lancerMicrologiciel(chemin: string, scenario: string | undefined): numb
  * « humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis [--pendant 30 secondes] [--vitesse 4|max]
  * [--voir] [--scenario s.txt] » : les programmes, chacun sur sa carte simulée, dans le monde simulé par MuJoCo.
  */
-function lancerDansLeMonde(args: string[]): number {
+async function lancerDansLeMonde(args: string[]): Promise<number> {
   const fichiers: string[] = [];
   let i = 0;
   while (i < args.length && !args[i]!.startsWith('--')) fichiers.push(args[i++]!);
@@ -1982,23 +1982,36 @@ function lancerDansLeMonde(args: string[]): number {
     for (const e of assemble.erreurs) console.error(`Erreur : ${e}`);
     return 1;
   }
-  let mujoco: MujocoPret;
-  try { mujoco = preparerMujoco({ dire: (m) => console.error(m) }); } catch (erreur) {
-    console.error(`Erreur : ${(erreur as Error).message}`);
-    return 1;
-  }
+  const voir = reste.includes('--voir');
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-monde-'));
   try {
-    const executables: { nom: string; executable: string }[] = [];
-    for (const [k, programme] of compiles.entries()) {
-      const fait = construireProgramme(programme, join(dossier, `programme-${k + 1}`));
-      if (fait.erreur) { console.error(fait.erreur); return 1; }
-      executables.push({ nom: assemble.noms[k]!, executable: fait.executable! });
+    // La fenêtre : le monde en C, lié à la bibliothèque native de MuJoCo (sa vue OpenGL). Sinon, et si la bibliothèque
+    // native ne s'installe pas ici, le monde tourne dans Node avec MuJoCo en WebAssembly : le même moteur, le même journal.
+    if (voir) {
+      let mujoco: MujocoPret | undefined;
+      try { mujoco = preparerMujoco({ dire: (m) => console.error(m) }); } catch (erreur) {
+        console.error(`Avertissement : ${(erreur as Error).message} La simulation tourne sans fenêtre.`);
+      }
+      if (mujoco) {
+        const executables: { nom: string; executable: string }[] = [];
+        for (const [k, programme] of compiles.entries()) {
+          const fait = construireProgramme(programme, join(dossier, `programme-${k + 1}`));
+          if (fait.erreur) { console.error(fait.erreur); return 1; }
+          executables.push({ nom: assemble.noms[k]!, executable: fait.executable! });
+        }
+        const construit = construireMonde(assemble, join(dossier, 'monde'), mujoco, { fenetre: true });
+        if (construit.erreur) { console.error(construit.erreur); return 1; }
+        return executerMonde({ executable: construit.executable!, modele: construit.modele }, executables, { pendant, vitesse, voir: true, ...(scenario ? { scenario } : {}) }).status ?? 1;
+      }
     }
-    const construit = construireMonde(assemble, join(dossier, 'monde'), mujoco, { fenetre: reste.includes('--voir') });
-    if (construit.erreur) { console.error(construit.erreur); return 1; }
-    const fini = executerMonde({ executable: construit.executable!, modele: construit.modele }, executables, { pendant, vitesse, voir: reste.includes('--voir'), ...(scenario ? { scenario } : {}) });
-    return fini.status ?? 1;
+    let module: string;
+    try { module = preparerMujocoWasm({ dire: (m) => console.error(m) }); } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+    const fini = await simulerLeMonde(assemble, compiles, dossier, module, { pendant, vitesse, ...(scenario ? { scenario } : {}) });
+    if (fini.erreur) console.error(fini.erreur);
+    return fini.code;
   } finally {
     rmSync(dossier, { recursive: true, force: true });
   }
@@ -2613,7 +2626,7 @@ if (reponse !== undefined) {
   }
 } else if (argumentsCli[0] === 'lancer' && argumentsCli.includes('--monde')) {
   // « --monde salle.humalis » : les programmes dans un monde simulé par MuJoCo (Zone 5).
-  process.exitCode = lancerDansLeMonde(argumentsCli.slice(1));
+  process.exitCode = await lancerDansLeMonde(argumentsCli.slice(1));
 } else if (argumentsCli[0] === 'lancer' && estUnMicrologiciel(argumentsCli[1])) {
   // « micrologiciel pour … » : sur la carte simulée, avec son scénario.
   process.exitCode = lancerMicrologiciel(argumentsCli[1]!, option(argumentsCli.slice(2), 'scenario'));

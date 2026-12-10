@@ -101,7 +101,7 @@ export async function testerProjet(cible: string, detail = false): Promise<numbe
   const casMonde = tousLesCas.filter((c) => c.test.monde);
   if (casMonde.length > 0) {
     const racine = estUnProjet(projet) ? projet : basename(dirname(resolve(cible))) === 'tests' ? dirname(dirname(resolve(cible))) : dirname(resolve(cible));
-    const lus = executerEssaisDuMonde(racine, casMonde, (chemin) => {
+    const lus = await executerEssaisDuMonde(racine, casMonde, (chemin) => {
       const r = compilerProjet(chemin, (c) => { try { return readFileSync(c, 'utf8'); } catch { return undefined; } });
       const erreurs = r.diagnostics.filter((d) => d.gravite === 'erreur');
       if (erreurs.length || !r.application) return erreurs.map((d) => `${relative(racine, d.fichier ? join(dirname(chemin), d.fichier) : chemin)}, ligne ${d.ligne} : ${d.message}`).join('\n');

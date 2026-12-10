@@ -10094,16 +10094,17 @@ fin a 1 seconde
 Le journal montre chaque publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), chaque état et chaque réponse.
 L'exemple complet est `exemples/robotique/` : la base mobile (ESP32-S3 : moteurs, codeurs, commande des roues à 100 Hz,
 odométrie, pare-chocs, batterie) et le cerveau (Raspberry Pi : il lit le laser et décide de la consigne). Toute la
-décision du cerveau tient dans deux fonctions aux unités écrites, `avancer` et `tourner` : un modèle pourra un
-jour y prendre la place des règles, sans rien changer au nœud ni à la supervision.
+décision du cerveau tient dans des fonctions aux unités écrites (`avancer`, `tourner`, `meilleure_direction`) ; il
+calcule sa position avec la vitesse de la base et le cap de sa centrale inertielle. Un modèle pourra un jour y prendre
+la place des règles, sans rien changer au nœud ni à la supervision.
 
 ### Le robot dans un monde simulé
 
 Avant de construire le robot, on l'essaie dans un monde physique : ses moteurs poussent de vraies roues, ses codeurs
 comptent des tours de roue, son laser voit les murs, il tombe s'il roule hors du sol. Le simulateur est
-[MuJoCo](https://github.com/google-deepmind/mujoco) (licence Apache 2) : `humalis lancer` le télécharge une fois depuis
-sa publication officielle, vérifie son empreinte SHA-256 et le garde dans le cache de Humalis ; le compilateur, lui,
-n'en dépend pas. Le programme ne change pas : seul le lancement change.
+[MuJoCo](https://github.com/google-deepmind/mujoco) 4.1.0 (licence Apache 2) : `humalis lancer` le télécharge une fois
+depuis sa publication officielle (le paquet `@mujoco/mujoco`, en WebAssembly ; avec `--voir`, la bibliothèque C),
+vérifie son empreinte SHA-256 et le garde dans le cache de Humalis ; le compilateur, lui, n'en dépend pas. Le programme ne change pas : seul le lancement change.
 
 Le robot se décrit à côté de son micrologiciel, une ligne par pièce, par moteur, par codeur et par capteur. Les
 unités sont exigées et chaque pièce dit sa masse ; la première pièce est le corps du robot, qui regarde vers +x (sa
@@ -10171,10 +10172,11 @@ un `--scenario` ajoute des événements (une tension, un appui). Le journal gard
 
 ```
 [0 ms] monde : base : x -2,5 m, y 0 m, cap 0°
-[100 ms] monde : /scan : distance devant 2,44 m
-[100 ms] cerveau : /cmd_vel : lineaire.x 0,4
-[110 ms] base-mobile : moteur_gauche : 5 %
-[2350 ms] cerveau : état : arrivee
+[100 ms] monde : /scan : distance devant 2,33 m
+[200 ms] cerveau : /cmd_vel : lineaire.x 0,3999999994, angulaire.z -7,571428571e-05
+[5000 ms] base-mobile : moteur_gauche : 32,45 %
+[5000 ms] monde : base : x -0,872 m, y 0,26 m, cap 38,2°
+[15200 ms] cerveau : état : arrivee
 ```
 
 **Vérifier en essai.** Un essai dans un fichier `*.test.humalis` lance une simulation sans fenêtre, en temps

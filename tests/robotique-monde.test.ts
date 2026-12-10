@@ -39,7 +39,8 @@ describe('le monde de l\'exemple, réuni', () => {
     expect(r.mjcf).toContain('<geom type="cylinder" size="0.035 0.01" zaxis="0 1 0" name="base/roue_gauche" mass="0.06"');
     expect(r.mjcf).toContain('<joint name="base/roulette" type="ball"');
     expect(r.mjcf).toContain('<motor name="base/moteur_gauche" joint="base/roue_gauche" gear="0.3" ctrlrange="-1 1"/>');
-    expect(r.mjcf).toContain('<site name="base/laser" pos="0 0 0.06"');
+    expect(r.mjcf).toContain('<site name="base/laser" pos="0.12 0 0.06"');
+    expect(r.mjcf).toContain('<accelerometer name="base/centrale_inertielle/accelerometre" site="base/centrale_inertielle"/>');
     expect(r.mjcf).toContain('<geom name="base/contact" type="box" pos="0.152 0 0" size="0.002 0.07 0.04" mass="0"');
   });
 
@@ -50,6 +51,7 @@ describe('le monde de l\'exemple, réuni', () => {
     expect(r.mondeC).toContain('{ 0, "base/roue_droite", 0, "codeur_droit", 20 },');
     expect(r.mondeC).toContain('{ 0, "base/contact", 0, "pare_chocs" },');
     expect(r.mondeC).toContain('{ 0, 0, "laser", "base/laser", "/scan", 360, 0.1, 8, 100000 },');
+    expect(r.mondeC).toContain('{ 0, 1, "centrale inertielle", "base/centrale_inertielle", "/imu", 1, 0, 0, 10000 },');
     expect(r.mondeC).toContain('{ "caisse", "caisse", "caisse" },');
     expect(r.mondeC).not.toContain('/*__PLAN__*/');
   });
@@ -60,8 +62,8 @@ describe('le monde de l\'exemple, réuni', () => {
     ]);
     const robotSeul = compiler(join(racine, 'robot.humalis'), `${lire(exemple('salle.humalis'))!}\n${lire(exemple('base-mobile.humalis'))!.match(/robot "base" :[\s\S]*?vers pare_chocs\n/)![0]}`);
     expect(assemblerMonde(robotSeul, [cerveau]).erreurs[0]).toMatch(/le robot « base » se commande par des broches \(moteurs, codeurs, contacts\) : décrivez-le dans le fichier de son micrologiciel/);
-    const faux = compiler(join(racine, 'faux.humalis'), lire(exemple('cerveau.humalis'))!.replace('recevoir mesure (Odometry) sur "/odom" :\n        changer ou par mesure', 'recevoir mesure (Twist) sur "/odom" :\n        changer ou.position.x par mesure.lineaire.x * 1 seconde'));
-    expect(assemblerMonde(salle, [base, faux]).erreurs).toEqual(['les programmes base-mobile et faux ne s\'accordent pas sur « /odom » : base-mobile y publie des Odometry, le nœud « cerveau » de faux y reçoit des Twist.']);
+    const faux = compiler(join(racine, 'faux.humalis'), lire(exemple('cerveau.humalis'))!.replace('recevoir mesure (Odometry) sur "/odom"', 'recevoir mesure (Odometry) sur "/odometrie"').replace('recevoir mesure_centrale (Imu) sur "/imu"', 'recevoir mesure_centrale (Imu) sur "/odom"'));
+    expect(assemblerMonde(salle, [base, faux]).erreurs).toEqual(['les programmes base-mobile et faux ne s\'accordent pas sur « /odom » : base-mobile y publie des Odometry, le nœud « cerveau » de faux y reçoit des Imu.']);
   });
 
   it('dit quand le fichier du monde n\'a pas de monde', () => {

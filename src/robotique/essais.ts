@@ -11,8 +11,8 @@ import { join, relative } from 'node:path';
 import type { CasTest, EtapeTest } from '../parser/ast.js';
 import { libelleEtape } from '../outils/rapport-tests.js';
 import type { ResultatVerification } from '../outils/tests-web.js';
-import { assemblerMonde, construireMonde, construireProgramme, executerMonde, type FichierCompile } from './lanceur.js';
-import { preparerMujoco } from './mujoco.js';
+import { assemblerMonde, simulerLeMonde, type FichierCompile } from './lanceur.js';
+import { preparerMujocoWasm } from './mujoco.js';
 
 /** Une ligne du rapport du monde. */
 export interface RapportDuMonde {
@@ -105,12 +105,12 @@ const echapper = (texte: string) => texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * Joue les essais en simulation d'un projet. `compiler` : la compilation d'un fichier du projet (avec ses fichiers
  * utilisés), qui rend l'application ou ses erreurs. Rend les résultats, ou un refus (texte) qui arrête tout.
  */
-export function executerEssaisDuMonde(projet: string, cas: { fichier: string; test: CasTest }[], compiler: (chemin: string) => FichierCompile | string): ResultatVerification[] | string {
+export async function executerEssaisDuMonde(projet: string, cas: { fichier: string; test: CasTest }[], compiler: (chemin: string) => FichierCompile | string): Promise<ResultatVerification[] | string> {
   const fichiers = fichiersDuProjet(projet);
   const sources = new Map(fichiers.map((f) => [f, readFileSync(f, 'utf8')]));
   const trouver = (motif: RegExp) => fichiers.filter((f) => motif.test(sources.get(f)!));
-  let mujoco;
-  try { mujoco = preparerMujoco({ dire: (m) => console.error(m) }); } catch (erreur) { return (erreur as Error).message; }
+  let module: string;
+  try { module = preparerMujocoWasm({ dire: (m) => console.error(m) }); } catch (erreur) { return (erreur as Error).message; }
   const compiles = new Map<string, FichierCompile>();
   const compile = (chemin: string): FichierCompile | string => {
     if (!compiles.has(chemin)) {
@@ -121,55 +121,49 @@ export function executerEssaisDuMonde(projet: string, cas: { fichier: string; te
     return compiles.get(chemin)!;
   };
   const resultats: ResultatVerification[] = [];
-  cas.forEach(({ fichier, test }, n) => {
+  essai: for (const [n, { fichier, test }] of cas.entries()) {
     const monde = test.monde!;
     const echec = (message: string) => resultats.push({ fichier, test: test.nom, page: '', ligne: test.ligne, succes: false, message });
     const fichiersMonde = trouver(new RegExp(`^monde\\s+"${echapper(monde.nom)}"`, 'm'));
     if (fichiersMonde.length !== 1) {
       echec(fichiersMonde.length === 0 ? `le monde « ${monde.nom} » n'est décrit dans aucun fichier du projet.` : `le monde « ${monde.nom} » est décrit dans plusieurs fichiers : ${fichiersMonde.map((f) => relative(projet, f)).join(', ')}.`);
-      return;
+      continue essai;
     }
     const programmes: string[] = [];
     for (const noeud of monde.avec) {
       const lesFichiers = trouver(new RegExp(`^noeud\\s+"${echapper(noeud)}"`, 'm'));
       if (lesFichiers.length !== 1) {
         echec(lesFichiers.length === 0 ? `le nœud « ${noeud} » n'est décrit dans aucun fichier du projet.` : `le nœud « ${noeud} » est décrit dans plusieurs fichiers : ${lesFichiers.map((f) => relative(projet, f)).join(', ')}.`);
-        return;
+        continue essai;
       }
       if (!programmes.includes(lesFichiers[0]!)) programmes.push(lesFichiers[0]!);
     }
     const lus: FichierCompile[] = [];
     for (const chemin of [...programmes, fichiersMonde[0]!]) {
       const r = compile(chemin);
-      if (typeof r === 'string') { echec(r); return; }
+      if (typeof r === 'string') { echec(r); continue essai; }
       lus.push(r);
     }
     const leMonde = lus.pop()!;
     const assemble = assemblerMonde(leMonde, lus, monde.nom);
-    if (assemble.erreurs.length) { echec(assemble.erreurs.join('\n')); return; }
+    if (assemble.erreurs.length) { echec(assemble.erreurs.join('\n')); continue essai; }
     const dossier = join(projet, '.humalis', 'tests', 'monde', String(n + 1));
     rmSync(dossier, { recursive: true, force: true });
     mkdirSync(dossier, { recursive: true });
-    const executables: { nom: string; executable: string }[] = [];
-    for (const [k, p] of lus.entries()) {
-      const fait = construireProgramme(p, join(dossier, `programme-${k + 1}`));
-      if (fait.erreur) { echec(fait.erreur); return; }
-      executables.push({ nom: assemble.noms[k]!, executable: fait.executable! });
-    }
-    const construit = construireMonde(assemble, join(dossier, 'monde'), mujoco);
-    if (construit.erreur) { echec(construit.erreur); return; }
     const points: number[] = [];
     let total = 0;
     for (const e of test.etapes) if (e.type === 'Simuler') points.push(total += e.duree);
     const rapport = join(dossier, 'rapport.jsonl');
-    const fini = executerMonde({ executable: construit.executable!, modele: construit.modele }, executables, { pendant: total, vitesse: 'max', rapport, points, capturer: true });
-    writeFileSync(join(dossier, 'journal.txt'), fini.stdout ?? '');
-    if (fini.status !== 0 || !existsSync(rapport)) {
-      echec(`la simulation n'a pas tourné jusqu'au bout (code ${fini.status ?? 'inconnu'}) : ${(fini.stderr ?? '').trim().split('\n').slice(-3).join(' ')}`);
-      return;
+    const journal: string[] = [];
+    const fini = await simulerLeMonde(assemble, lus, dossier, module, { pendant: total, vitesse: 'max', rapport, points, ecrire: (ligne) => journal.push(ligne) });
+    writeFileSync(join(dossier, 'journal.txt'), journal.join('\n') + '\n');
+    if (fini.erreur) { echec(fini.erreur); continue essai; }
+    if (fini.code !== 0 || !existsSync(rapport)) {
+      echec(`la simulation n'a pas tourné jusqu'au bout (code ${fini.code}).`);
+      continue essai;
     }
     const rapports = readFileSync(rapport, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as RapportDuMonde);
     resultats.push(...jugerEssai(fichier, test, rapports));
-  });
+  }
   return resultats;
 }

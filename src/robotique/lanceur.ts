@@ -20,7 +20,8 @@ import { genererMicrologiciel, verifierPourCarte } from '../cibles/carte/projet.
 import { bibliothequesDeclarees } from '../cibles/c/projet.js';
 import { appliquerLignesHumalis, avecReperes } from '../cibles/lignes-humalis.js';
 import { MESSAGE_DU_CAPTEUR } from '../analyse/robots.js';
-import { ecrireMjcf } from './mjcf.js';
+import { ecrireMjcf, type PlanDuModele } from './mjcf.js';
+import { simulerDansNode } from './monde-node.js';
 import { ecrireMondeC } from './monde-simule.js';
 import { FENETRE_MAC_M } from './fenetre-mac.js';
 import type { MujocoPret } from './mujoco.js';
@@ -40,6 +41,8 @@ export interface MondeAssemble {
   modeles: { source: string; nom: string }[];
   /** Le nom de chaque programme dans le journal, dans l'ordre. */
   noms: string[];
+  /** Le plan du modèle (les noms MuJoCo des parties reliées), pour le monde dans Node. */
+  plan: PlanDuModele;
 }
 
 export const nomDuProgramme = (chemin: string): string => chemin.replace(/\\/g, '/').split('/').pop()!.replace(/\.humalis$/, '');
@@ -68,7 +71,7 @@ function modeleSur(dossier: string, fichier: string): string | undefined {
 export function assemblerMonde(monde: FichierCompile, programmes: FichierCompile[], nomMonde?: string): MondeAssemble {
   const erreurs: string[] = [];
   const noms = programmes.map((p) => nomDuProgramme(p.chemin));
-  const vide = { erreurs, mjcf: '', mondeC: '', modeles: [], noms };
+  const vide = { erreurs, mjcf: '', mondeC: '', modeles: [], noms, plan: { robots: [], formes: [], sol: '' } };
   const mondes = monde.application.mondes ?? [];
   const choisi = nomMonde ? mondes.find((m) => m.nom === nomMonde) : mondes[0];
   if (!choisi) {
@@ -160,7 +163,7 @@ export function assemblerMonde(monde: FichierCompile, programmes: FichierCompile
     else modeles.push({ source, nom: fichier });
   }
   const commandes = programmes.map((p, i) => ({ nom: noms[i]!, robots: (p.application.robots ?? []).map((r) => r.nom) }));
-  return { erreurs, mjcf: xml, mondeC: ecrireMondeC(plan, commandes, plan.sol), modeles, noms };
+  return { erreurs, mjcf: xml, mondeC: ecrireMondeC(plan, commandes, plan.sol), modeles, noms, plan };
 }
 
 /** Le dossier d'un chemin relatif (« modeles/bras.urdf » → « modeles »). */
@@ -257,6 +260,26 @@ export function executerMonde(monde: { executable: string; modele: string }, pro
     if (i === 0 && options.scenario) args.push('--scenario', resolve(options.scenario));
   });
   return spawnSync(monde.executable, args, { encoding: 'utf8', stdio: options.capturer ? ['ignore', 'pipe', 'pipe'] : 'inherit', maxBuffer: 256 * 1024 * 1024, cwd: dirname(monde.modele) });
+}
+
+/**
+ * Joue le monde dans Node, avec MuJoCo en WebAssembly : compile les programmes (cartes simulées) dans `dossier`, puis
+ * les fait avancer avec le monde. Rend le code de sortie, ou un refus.
+ */
+export async function simulerLeMonde(assemble: MondeAssemble, programmes: FichierCompile[], dossier: string, module: string, options: OptionsDuMonde & { ecrire?: (ligne: string) => void } = {}): Promise<{ code: number; erreur?: string }> {
+  const executables: { nom: string; executable: string; robots: string[] }[] = [];
+  for (const [k, p] of programmes.entries()) {
+    const fait = construireProgramme(p, join(dossier, `programme-${k + 1}`));
+    if (fait.erreur) return { code: 1, erreur: fait.erreur };
+    executables.push({ nom: assemble.noms[k]!, executable: fait.executable!, robots: (p.application.robots ?? []).map((r) => r.nom) });
+  }
+  const code = await simulerDansNode({
+    module, mjcf: assemble.mjcf, modeles: assemble.modeles.map((m) => ({ nom: m.nom, source: m.source })), plan: assemble.plan, programmes: executables,
+    pendant: options.pendant ?? 10_000_000, vitesse: options.vitesse ?? 1, ...(options.scenario ? { scenario: resolve(options.scenario) } : {}),
+    ...(options.rapport ? { rapport: options.rapport } : {}), ...(options.points ? { points: options.points } : {}),
+    ecrire: options.ecrire ?? ((ligne) => process.stdout.write(`${ligne}\n`)),
+  });
+  return { code };
 }
 
 /** « 30 secondes », « 500 millisecondes », « 2 minutes » : en microsecondes ; undefined si ce n'en est pas une. */

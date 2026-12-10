@@ -25,7 +25,8 @@ branchements :
 chien de garde 1 seconde
 
 # Le robot, pour le monde simulé (salle.humalis) : ses pièces, ses moteurs et ses capteurs, reliés aux broches.
-# Les roues sont à 8 cm du milieu (l'entraxe de 16 cm) ; le laser est le capteur du cerveau, sur le sujet "/scan".
+# Les roues sont à 8 cm du milieu (l'entraxe de 16 cm) ; le laser (à l'avant) et la centrale inertielle sont les
+# capteurs du cerveau, sur les sujets "/scan" et "/imu".
 robot "base" :
     chassis : boite de 30 par 14 par 8 centimetres, 2 kilogrammes
     roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, 8, -2 centimetres
@@ -35,7 +36,8 @@ robot "base" :
     moteur droit : fait tourner roue droite, 0,3 newtons metres au plus, commande par moteur_droit et sens_droit
     codeur gauche : sur roue gauche, 20 fentes par tour, vers codeur_gauche
     codeur droit : sur roue droite, 20 fentes par tour, vers codeur_droit
-    laser : sur le chassis a 0, 0, 6 centimetres, 360 rayons, de 0,1 a 8 metres, publie sur "/scan"
+    laser : sur le chassis a 12, 0, 6 centimetres, 360 rayons, de 0,1 a 8 metres, publie sur "/scan"
+    centrale inertielle : sur le chassis a 0, 0, 2 centimetres, publie sur "/imu"
     contact : a l'avant du chassis, vers pare_chocs
 
 constante tour_de_roue = 0,22 metres

@@ -10037,15 +10037,17 @@ fin a 1 seconde
 The log shows every publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), every state and every answer. The
 complete example is `exemples/robotique/`: the mobile base (ESP32-S3: motors, encoders, wheel control at 100 Hz, odometry,
 bumper, battery) and the brain (Raspberry Pi: it reads the laser and decides the command). The brain's whole
-decision lives in two functions with written units, `avancer` and `tourner`: a model can one day replace the rules
-there, without changing the node or the supervision.
+decision lives in functions with written units (`avancer`, `tourner`, `meilleure_direction`); it computes its position
+from the base's speed and its IMU heading. A model can one day replace the rules there, without changing the node or
+the supervision.
 
 ### The robot in a simulated world
 
 Before building the robot, you try it in a physical world: its motors push real wheels, its encoders count wheel
 turns, its laser sees the walls, it falls if it rolls off the floor. The simulator is
-[MuJoCo](https://github.com/google-deepmind/mujoco) (Apache 2 licence): `humalis lancer` downloads it once from its
-official release, checks its SHA-256 fingerprint and keeps it in the Humalis cache; the compiler does not depend on it.
+[MuJoCo](https://github.com/google-deepmind/mujoco) 4.1.0 (Apache 2 licence): `humalis lancer` downloads it once from
+its official release (the `@mujoco/mujoco` package, in WebAssembly; with `--voir`, the C library), checks its SHA-256
+fingerprint and keeps it in the Humalis cache; the compiler does not depend on it.
 The program does not change: only the launch does.
 
 The robot is described next to its firmware, one line per part, motor, encoder and sensor. Units are required and
@@ -10113,10 +10115,11 @@ press). The log keeps the simulated board's format:
 
 ```
 [0 ms] monde : base : x -2,5 m, y 0 m, cap 0°
-[100 ms] monde : /scan : distance devant 2,44 m
-[100 ms] cerveau : /cmd_vel : lineaire.x 0,4
-[110 ms] base-mobile : moteur_gauche : 5 %
-[2350 ms] cerveau : état : arrivee
+[100 ms] monde : /scan : distance devant 2,33 m
+[200 ms] cerveau : /cmd_vel : lineaire.x 0,3999999994, angulaire.z -7,571428571e-05
+[5000 ms] base-mobile : moteur_gauche : 32,45 %
+[5000 ms] monde : base : x -0,872 m, y 0,26 m, cap 38,2°
+[15200 ms] cerveau : état : arrivee
 ```
 
 **Checking in a test.** A test in a `*.test.humalis` file runs a simulation without a window, in virtual time, then
