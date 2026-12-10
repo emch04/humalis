@@ -64,17 +64,34 @@ ${motifs.map(([m, c]) => `  [${JSON.stringify(m)}, ${JSON.stringify(c)}],`).join
 `;
 }
 
-/** Une entrée sans code reprend celui d'un gabarit vérifié ou reçoit le numéro suivant. */
-export function numeroter(codes, retires) {
+/**
+ * Une entrée sans code reprend celui d'un gabarit vérifié ou reçoit un nouveau numéro : le premier libre de sa plage
+ * réservée (catalogue/codes.ts, PLAGES_RESERVEES) si son nom en a le préfixe, sinon le suivant du plus grand pris hors
+ * des plages, en sautant les plages.
+ */
+export function numeroter(codes, retires, plages = []) {
   const messages = messagesDuCatalogue();
   const parGabarit = new Map();
   for (const e of ENTREES_ERREURS) if (codes[e.id] && messages.has(e.id)) parGabarit.set(gabaritDe(e, messages), codes[e.id]);
-  let plusGrand = Math.max(0, ...[...Object.values(codes), ...Object.values(retires)].map((c) => Number(c.slice(4))));
+  const numero = (c) => Number(c.slice(4));
+  const dansUnePlage = (n) => plages.some((p) => n >= p.debut && n <= p.fin);
+  const pris = new Set([...Object.values(codes), ...Object.values(retires)].map(numero));
+  let plusGrand = Math.max(0, ...[...pris].filter((n) => !dansUnePlage(n)));
+  const suivant = (id) => {
+    const plage = plages.find((p) => p.prefixes.some((prefixe) => id.startsWith(prefixe)));
+    if (plage) {
+      for (let n = plage.debut; n <= plage.fin; n++) if (!pris.has(n)) { pris.add(n); return n; }
+      throw new Error(`la plage ${plage.debut}-${plage.fin} (${plage.zone}) est pleine.`);
+    }
+    do plusGrand++; while (dansUnePlage(plusGrand) || pris.has(plusGrand));
+    pris.add(plusGrand);
+    return plusGrand;
+  };
   const nouveaux = { ...codes };
   for (const e of ENTREES_ERREURS) {
     if (nouveaux[e.id]) continue;
     const g = messages.has(e.id) ? gabaritDe(e, messages) : undefined;
-    const code = (g === undefined ? undefined : parGabarit.get(g)) ?? 'HUM-' + String(++plusGrand).padStart(4, '0');
+    const code = (g === undefined ? undefined : parGabarit.get(g)) ?? 'HUM-' + String(suivant(e.id)).padStart(4, '0');
     if (g !== undefined) parGabarit.set(g, code);
     nouveaux[e.id] = code;
   }
@@ -82,9 +99,9 @@ export function numeroter(codes, retires) {
 }
 
 if (process.argv[1]?.endsWith('generer-codes.mjs')) {
-  const { CODES, CODES_RETIRES } = await import('../catalogue/codes.ts');
+  const { CODES, CODES_RETIRES, PLAGES_RESERVEES } = await import('../catalogue/codes.ts');
   const ajouter = process.argv.includes('--numeroter');
-  const codes = ajouter ? numeroter(CODES, CODES_RETIRES) : CODES;
+  const codes = ajouter ? numeroter(CODES, CODES_RETIRES, PLAGES_RESERVEES) : CODES;
   const produit = await genererCodes(codes);
   if (ajouter) {
     const texte = readFileSync(new URL('../catalogue/codes.ts', import.meta.url), 'utf8');

@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { CODES, CODES_RETIRES, PLAGES_RESERVEES } from '../catalogue/codes';
+import { numeroter } from '../scripts/generer-codes.mjs';
+
+// Zone 5, S0 : une plage de codes réservée (HUM-3600 à HUM-3699 pour les robots en simulation, HUM-3700 à HUM-3799
+// pour la vision) ; « --numeroter » ne la donne qu'aux entrées de la zone et la saute pour les autres.
+
+describe('les plages de codes réservées', () => {
+  it('réserve HUM-3600 à HUM-3699 aux robots en simulation et HUM-3700 à HUM-3799 à la vision', () => {
+    expect(PLAGES_RESERVEES.map((p) => [p.debut, p.fin])).toEqual([[3600, 3699], [3700, 3799]]);
+    expect(PLAGES_RESERVEES[0]!.prefixes).toEqual(['robot-', 'monde-', 'simulation-']);
+    // Aucun code hors de la zone dans ses plages.
+    for (const [id, code] of Object.entries(CODES)) {
+      const n = Number(code.slice(4));
+      const plage = PLAGES_RESERVEES.find((p) => n >= p.debut && n <= p.fin);
+      if (plage) expect(plage.prefixes.some((prefixe) => id.startsWith(prefixe)), `${id} : ${code}`).toBe(true);
+    }
+  });
+
+  it('une entrée de la zone prend le premier numéro libre de sa plage ; une autre saute les plages', () => {
+    const sans = { ...CODES };
+    delete sans['parole-dans-serveur'];
+    delete sans['agent-appareil-euros'];
+    const plusGrand = Math.max(...Object.values(sans).map((c) => Number(c.slice(4))).filter((n) => n < 3600 || n > 3799));
+    const plages = [{ zone: 'essai', debut: 3600, fin: 3699, prefixes: ['parole-'] }, { zone: 'essai 2', debut: plusGrand + 1, fin: plusGrand + 1, prefixes: ['zzz-'] }];
+    const numerotes = numeroter(sans, CODES_RETIRES, plages);
+    expect(numerotes['parole-dans-serveur']).toBe('HUM-3600');
+    expect(numerotes['agent-appareil-euros']).toBe(`HUM-${String(plusGrand + 2).padStart(4, '0')}`);
+  });
+});

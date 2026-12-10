@@ -2102,3 +2102,12 @@ export const CODES: Record<string, string> = {
 export const CODES_RETIRES: Record<string, string> = {
   "ia-simulee-demande": "HUM-2508",
 };
+
+/**
+ * Les plages réservées à une zone du plan : une entrée dont le nom commence par un de ses préfixes reçoit le premier
+ * numéro libre de la plage ; les autres entrées n'y prennent jamais de numéro (« --numeroter » les saute).
+ */
+export const PLAGES_RESERVEES: readonly { zone: string; debut: number; fin: number; prefixes: readonly string[] }[] = [
+  { zone: 'Zone 5 : robots en simulation (robot, monde, lanceur, essais)', debut: 3600, fin: 3699, prefixes: ['robot-', 'monde-', 'simulation-'] },
+  { zone: 'Zone 5 : vision', debut: 3700, fin: 3799, prefixes: ['vision-'] },
+];
