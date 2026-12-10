@@ -146,8 +146,8 @@ export function finitToujours(actions: Action[]): boolean {
 export function utiliseVision(objet: unknown): boolean {
   if (!objet || typeof objet !== 'object') return false;
   const noeud = objet as Record<string, unknown>;
+  // Pas « genre === 'image' » : ce genre désigne aussi les images des pages et les formes des jeux.
   return noeud.type === 'enregistrerImage' ||
-    noeud.genre === 'image' ||
     (noeud.type === 'generaliste' && estOperationVision(String(noeud.operation))) ||
     (noeud.genre === 'generaliste' && estOperationVision(String(noeud.operation))) ||
     Object.values(noeud).some(utiliseVision);

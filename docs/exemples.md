@@ -2226,6 +2226,7 @@ programme :
 
 Sur un robot ROS 2, le même vocabulaire suit directement une tache de couleur reçue sur un sujet `Image` :
 
+<!-- fichier "suiveur.humalis" -->
 ```humalis
 noeud "suiveur" :
     variable cmd (Twist)
