@@ -165,6 +165,15 @@ async function stockageOpfs() {
     async effacer(nom) {
       try { await dossier.removeEntry(nom); } catch { /* déjà absent */ }
     },
+    // Renomme sans copier (FileSystemFileHandle.move, Chromium 110+, Safari 16.4+) : le modèle vérifié ne prend jamais
+    // deux fois sa taille. Faux si le navigateur ne sait pas renommer (on copie alors).
+    async renommer(depuis, vers) {
+      const fh = await dossier.getFileHandle(depuis);
+      if (typeof fh.move !== 'function') return false;
+      try { await dossier.removeEntry(vers); } catch { /* déjà absent */ }
+      await fh.move(vers);
+      return true;
+    },
   };
 }
 
@@ -293,6 +302,11 @@ export async function telechargerModeleVerifie(reglage, options = {}) {
     const shaCalcule = hacheur.hex();
     if (!egaliteConstante(shaCalcule, shaAttendu)) {
       throw new Error(\`L'empreinte SHA-256 du modèle « \${reglage?.chemin ?? ''} » ne correspond pas : fichier refusé et effacé.\`);
+    }
+    if (modeFluxOpfs && typeof stockage.renommer === 'function' && (await stockage.renommer(nomPartiel, nomFichier))) {
+      const range = await stockage.lireFichier(nomFichier);
+      if (!range) throw new Error("Impossible d'enregistrer le modèle vérifié sur l'appareil.");
+      return range;
     }
     if (modeFluxOpfs) {
       const fichierPart = await stockage.lireFichier(nomPartiel);

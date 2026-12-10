@@ -251,3 +251,56 @@ describe('IA5 — Téléchargement vérifié par empreinte SHA-256', () => {
     expect(mod.ecartAuSchema({ produit: '', quantite: 1, urgent: false }, schema)).toMatch(/caractère|vide|court/);
   });
 });
+
+/** Un stockage en flux (comme l'OPFS du navigateur) avec un quota : une écriture qui le dépasse est refusée. */
+function stockageFlux(quota: number, avecRenommer: boolean) {
+  const fichiers = new Map<string, Uint8Array>();
+  const total = () => [...fichiers.values()].reduce((n, f) => n + f.length, 0);
+  let maximum = 0;
+  const s = {
+    fichiers,
+    get maximum() { return maximum; },
+    ouvertures: 0,
+    async lireFichier(nom: string) { const f = fichiers.get(nom); return f ? new Blob([f]) : null; },
+    async ouvrirEcriture(nom: string) {
+      s.ouvertures++;
+      fichiers.set(nom, new Uint8Array(0));
+      return {
+        ecrire: async (m: Uint8Array) => {
+          if (total() + m.byteLength > quota) throw Object.assign(new Error('quota dépassé'), { name: 'QuotaExceededError' });
+          const avant = fichiers.get(nom)!;
+          const n = new Uint8Array(avant.length + m.byteLength);
+          n.set(avant);
+          n.set(m, avant.length);
+          fichiers.set(nom, n);
+          maximum = Math.max(maximum, total());
+        },
+        fermer: async () => {},
+        abandonner: async () => { fichiers.delete(nom); },
+      };
+    },
+    async lire(nom: string) { return fichiers.get(nom) ?? null; },
+    async ecrire(nom: string, octets: Uint8Array) { fichiers.set(nom, new Uint8Array(octets)); },
+    async effacer(nom: string) { fichiers.delete(nom); },
+    ...(avecRenommer ? { async renommer(de: string, vers: string) { const f = fichiers.get(de); if (!f) throw new Error('absent'); fichiers.delete(vers); fichiers.set(vers, f); fichiers.delete(de); return true; } } : {}),
+  };
+  return s;
+}
+
+describe('IA9 (D7) — le modèle vérifié est renommé, pas copié : il ne prend jamais deux fois sa taille', () => {
+  it('avec un quota d’une fois et demie la taille du modèle, le téléchargement réussit et le fichier final est seul', async () => {
+    const stockage = stockageFlux(Math.floor(CONTENU_VALIDE.length * 1.5), true);
+    const r = await (mod.telechargerModeleVerifie as any)({ chemin: 'modeles/petit.gguf', adresse: `${baseUrl}/ok.gguf`, sha256: SHA_VALIDE, autoriserLocal: true }, { stockage, retournerBlob: true });
+    expect(r.size).toBe(CONTENU_VALIDE.length);
+    expect([...stockage.fichiers.keys()]).toEqual([`${SHA_VALIDE}.gguf`]);
+    expect(stockage.maximum).toBe(CONTENU_VALIDE.length);
+    expect(stockage.ouvertures).toBe(1);
+  });
+
+  it('sans renommage (navigateur plus ancien), la copie reste possible quand la place suffit', async () => {
+    const stockage = stockageFlux(CONTENU_VALIDE.length * 3, false);
+    const r = await (mod.telechargerModeleVerifie as any)({ chemin: 'modeles/petit.gguf', adresse: `${baseUrl}/ok.gguf`, sha256: SHA_VALIDE, autoriserLocal: true }, { stockage, retournerBlob: true });
+    expect(r.size).toBe(CONTENU_VALIDE.length);
+    expect([...stockage.fichiers.keys()]).toEqual([`${SHA_VALIDE}.gguf`]);
+  });
+});
