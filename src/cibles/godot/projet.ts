@@ -39,6 +39,7 @@ export const MARQUE_GODOT = '.humalis-godot';
 
 import { VERSION_GODOT } from './version.js';
 import { refusAgentsAppareil } from '../commun/agents-appareil.js';
+import { refusVisionPourGodot } from '../../analyse/vision.js';
 
 export { VERSION_GODOT };
 
@@ -80,7 +81,7 @@ export function verifierPourGodot(application: Application): Diagnostic[] {
     gravite: 'erreur',
     ligne: ia.ligne,
     message: `la cible godot ne prend pas encore en charge « ia "${ia.nom}" sur l'appareil ».`,
-  })), ...refusAgentsAppareil(application, 'dans un jeu Godot')];
+  })), ...refusAgentsAppareil(application, 'dans un jeu Godot'), ...refusVisionPourGodot(application)];
   if (scenesDuFichier(application).length > 0) return refusIa;
   const autres = 'Pour une application, compilez avec --cible web, --cible apple, --cible android ou --cible windows.';
   if (application.ecrans.length === 0 && application.programme) {

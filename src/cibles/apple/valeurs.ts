@@ -200,6 +200,8 @@ export class Types {
         return 'Bool';
       case 'elementXml':
         return 'ElementXmlHumalis';
+      case 'image':
+        return 'ImageVisionHumalis';
       case 'liste':
         return `[${this.swiftSeul(type.de)}]`;
       case 'sorte':
@@ -658,6 +660,28 @@ export class Valeurs {
         return appelXml('aAttribut', [element(a[0]), this.texte(a[1])], BOOLEEN);
       case 'ajouterXml':
         return appelXml('ajouter', [element(a[0]), element(a[1])], ELEMENT_XML, false, true);
+      case 'visionGris':
+        return { code: this.leve(`VisionHumalis.gris(${this.expr(a[0]).code})`), type: { genre: 'image' }, opt: false };
+      case 'visionRedimensionner':
+        return { code: this.leve(`VisionHumalis.redimensionner(${this.expr(a[0]).code}, largeur: Int(${this.nombre(a[1])}), hauteur: Int(${this.nombre(a[2])}))`), type: { genre: 'image' }, opt: false };
+      case 'visionFlou':
+        return { code: this.leve(`VisionHumalis.flou(${this.expr(a[0]).code}, rayon: Int(${this.nombre(a[1])}))`), type: { genre: 'image' }, opt: false };
+      case 'visionBords':
+        return { code: this.leve(`VisionHumalis.bords(${this.expr(a[0]).code})`), type: { genre: 'image' }, opt: false };
+      case 'visionTaches':
+        return { code: this.leve(`VisionHumalis.taches(${this.expr(a[0]).code}, couleur: ${this.texte(a[1])}, tolerance: ${this.nombre(a[2])})`), type: INCONNU, opt: false };
+      case 'visionLignes':
+        return { code: this.leve(`VisionHumalis.lignes(${this.expr(a[0]).code})`), type: INCONNU, opt: false };
+      case 'visionCodesQr':
+        return { code: this.leve(`VisionHumalis.codesQr(${this.expr(a[0]).code})`), type: INCONNU, opt: false };
+      case 'visionPixel':
+        return { code: this.leve(`VisionHumalis.pixel(${this.expr(a[0]).code}, x: Int(${this.nombre(a[1])}), y: Int(${this.nombre(a[2])}))`), type: INCONNU, opt: false };
+      case 'visionLargeur':
+        return { code: this.leve(`VisionHumalis.largeur(${this.expr(a[0]).code})`), type: { genre: 'nombre', entier: true }, opt: false };
+      case 'visionHauteur':
+        return { code: this.leve(`VisionHumalis.hauteur(${this.expr(a[0]).code})`), type: { genre: 'nombre', entier: true }, opt: false };
+      case 'plusGrandeDe':
+        return { code: this.leve(`plusGrandeDeHumalis(${this.expr(a[0]).code})`), type: INCONNU, opt: false };
       case 'decouper':
         return { code: `decouperHumalis(${this.texte(a[0])}, ${this.texte(a[1])})`, type: liste, opt: false };
       case 'joindre':

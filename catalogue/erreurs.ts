@@ -37,6 +37,7 @@ import { ENTREES_ERREURS_AGENTS } from './erreurs-agents';
 import { ENTREES_ERREURS_MCP } from './erreurs-mcp';
 import { ENTREES_ERREURS_IA_APPAREIL } from './erreurs-ia-appareil';
 import { ENTREES_ERREURS_PAROLE } from './erreurs-parole';
+import { ENTREES_ERREURS_VISION } from './erreurs-vision';
 import { ENTREES_ERREURS_AGENTS_APPAREIL } from './erreurs-agents-appareil';
 import { ENTREES_ERREURS_FUSEAUX_TUPLES } from './erreurs-fuseaux-tuples';
 import { ENTREES_ERREURS_METHODES_ROLES } from './erreurs-methodes-roles';
@@ -5769,6 +5770,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_MCP,
   ...ENTREES_ERREURS_IA_APPAREIL,
   ...ENTREES_ERREURS_PAROLE,
+  ...ENTREES_ERREURS_VISION,
   ...ENTREES_ERREURS_AGENTS_APPAREIL,
   e('supposant-forme', 'grammaire', 'Écrire le bloc optimiste',
     'Le bloc annonce que la requête suivante pourrait échouer.',

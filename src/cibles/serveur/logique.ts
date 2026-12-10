@@ -594,6 +594,8 @@ class Ecriture {
       // « transcrire memo.audio dans dit » (IA7) : le service réglé dans le .env ; un échec est un refus, rien n'est rangé.
       case 'transcription':
         return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await transcrireHumalis(${valeur(i.audio)});`;
+      case 'enregistrerImage':
+        return `${r}await visionEnregistrerHumalis(${valeur(i.image)}, enTexte(${valeur(i.chemin)}));`;
       case 'proches':
         return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)}: unknown = await prochesHumalis(${chaine(i.donnee)}, enTexte(${valeur(i.texte)}), ${i.nombre}, ${lecture('s', i.donnee, [], this.egalDuGroupe(i.donnee))});`;
       case 'requete':

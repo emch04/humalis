@@ -1,4 +1,5 @@
 import { analyserArchive } from './xml-archives.js';
+import { analyserEnregistrerImage, estEnregistrerImage } from './vision.js';
 /**
  * Ce qui s'exécute sur le serveur : « seul gerant peut faire "rembourser" sur commande : »,
  * « tous les jours a 7 h : », et les instructions écrites dedans.
@@ -345,6 +346,7 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
   const { ligne } = debut;
   const archive = analyserArchive(flux, analyserExpression);
   if (archive) return archive;
+  if (estEnregistrerImage(flux)) return analyserEnregistrerImage(flux, analyserExpression);
   // Les outils IA sur le serveur (IA1) et les agents à heure fixe (IA2, P13).
   if (estLeMot(debut, 'demander') && estLeMot(flux.regarder(1), 'ia')) return analyserDemandeIa(flux);
   if (estLeMot(debut, 'demander') && estLeMot(flux.regarder(1), 'agent')) return analyserDemandeAgent(flux);

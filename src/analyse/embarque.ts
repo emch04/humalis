@@ -14,6 +14,7 @@ import type { InfoFonction } from './analyse.js';
 import type { TypeValeur } from './types.js';
 import { carteNommee, CARTES, MEMOIRE, type Carte } from '../embarque/cartes.js';
 import { analyserRos } from './ros.js';
+import { IMAGE, refusVisionPourCarte } from './vision.js';
 import { mesureEcrite, decrireDimension } from './unites.js';
 
 export interface OutilsCarte {
@@ -421,8 +422,22 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
       }
     }
   }
+  if (m.ros) {
+    for (const n of m.ros.noeuds) {
+      for (const msg of n.messages) {
+        if (msg.message === 'Image') variables.set(msg.nom, { type: IMAGE, ligne: msg.ligne });
+      }
+    }
+  }
   const sortes = new Map([...variables].map(([nom, v]) => [nom, v.type.genre === 'canal' ? 'canal' : v.type.genre === 'liste' ? 'liste' : 'simple'] as const));
   analyserRos(m, outils.erreur);
+  let visionRefusee = false;
+  if (carte.nom !== 'ros2') {
+    for (const d of refusVisionPourCarte(m, carte.titre)) {
+      outils.erreur(d.message, d.ligne);
+      visionRefusee = true;
+    }
+  }
   for (const e of m.evenements) {
     if (e.genre === 'interruption' || e.genre === 'minuterie') {
       const ou = e.genre === 'interruption' ? `une interruption (quand ${e.broche} ${e.front})` : 'une minuterie (toutes les …)';
@@ -500,7 +515,7 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
   const listes = programme.partages.flatMap((v) => (v.valeur.type === 'ListeBornee' ? [v.valeur.borne * (v.valeur.de === 'texte' ? 144 : 16) + 64] : []));
   if (canaux || listes.length) memoire.push({ nom: 'les variables de la carte', zone: canaux * MEMOIRE.canal + listes.reduce((a, b) => a + b, 0), pile: 0 });
   const total = memoire.reduce((s, x) => s + x.zone + x.pile, 0);
-  if (total > carte.memoire) {
+  if (total > carte.memoire && !visionRefusee) {
     outils.erreur(`la mémoire réservée (${ko(total)} : ${memoire.map((x) => `${x.nom} ${ko(x.zone + x.pile)}`).join(', ')}) dépasse ce que l'${carte.titre} offre aux tâches (${ko(carte.memoire)}).`, m.ligne);
   }
   return { carte, memoire, total };

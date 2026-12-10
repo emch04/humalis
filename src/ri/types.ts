@@ -402,6 +402,8 @@ type InstructionServeurSeule =
   | { type: 'classerIa'; valeur: ValeurServeurRI; etiquettes: string[]; variable: string }
   /** « transcrire memo.audio dans dit » (IA7) : le fichier d'une fiche, transcrit par le service réglé dans le .env. */
   | { type: 'transcription'; audio: ValeurServeurRI; variable: string }
+  /** « enregistrer img dans "vue.png" » sur le serveur (Zone 5, S7). */
+  | { type: 'enregistrerImage'; image: ValeurServeurRI; chemin: ValeurServeurRI }
   /** « calcul proches = les 5 plus proches de "…" parmi article » sur le serveur (IA1, P7). */
   | { type: 'proches'; nom: string; donnee: string; nombre: number; texte: ValeurServeurRI; identifiant: number }
   | { type: 'requete'; adresse: string; /** L'adresse lue dans le .env au démarrage (`adresse` est alors vide). */ adresseEnvironnement?: string; champs: { nom: string; valeur: ValeurServeurRI }[] }
@@ -1238,6 +1240,8 @@ type ActionSeule =
   | { type: 'xml'; nom: string; valeur: Valeur }
   | { type: 'archive'; operation: 'lister' | 'lire' | 'lireOctets' | 'extraire' | 'creerDossier' | 'creerFichiers'; archive: Valeur; autre?: Valeur; variable?: string }
   | { type: 'fichier'; operation: 'lire' | 'lireOctets' | 'ecrire' | 'ajouter'; chemin: Valeur; valeur?: Valeur; variable?: string }
+  /** « enregistrer img dans "vue.png" » : écrit une image (Zone 5, S7). */
+  | { type: 'enregistrerImage'; image: Valeur; chemin: Valeur; ligne: number }
   /** Dans un programme : « quitter avec le code 1 ». */
   | { type: 'quitter'; code: Valeur }
   /** « refuser "…" » : une erreur avec ce message, que « essayer … si erreur » rattrape (« raison »). */

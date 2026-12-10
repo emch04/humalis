@@ -676,6 +676,10 @@ export class EcrivainActions {
         else e.ligne(`PhysiqueHumalis.${a.operation === 'pousser' ? 'pousser' : a.operation === 'force' ? 'force' : 'deplacer'}(${place}, ${vecteur})`);
         return;
       }
+      case 'enregistrerImage': {
+        e.ligne(`try VisionHumalis.enregistrer(${this.v.expr(a.image).code}, chemin: ${this.v.texte(a.chemin)})`);
+        return;
+      }
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;

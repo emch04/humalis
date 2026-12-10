@@ -1,6 +1,7 @@
 import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux, analyserTableauMontre } from './tableaux.js';
 import { analyserOperationOptim, infoOptimVide, type HoteOptim, type InfoOptim } from './optim.js';
 import { ELEMENT_XML, ENTREES_ARCHIVE, SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
+import { IMAGE, analyserEnregistrerImage, analyserOperationVision, estOperationVision } from './vision.js';
 import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, estCalculEcrit, nombreEcritEnDecimal } from './decimaux-octets.js';
 import { analyserPersistance, DESTINATIONS_PARTIES, estOperationPersistance } from './persistance.js';
 import { actionsSalon, nomPartage, salonDeLaPage, TYPES_JOUEURS, typeDesJoueurs, verifierEvenementsSalons, verifierNomEvenement } from './salons.js';
@@ -282,6 +283,7 @@ export interface ResultatAnalyse {
   listesDecimales: Set<Expression>;
   lecturesOctets: Set<Expression>;
   nomsXml: Set<Expression>;
+  dimensionsImage: Set<Expression>;
   ajoutsXml: Set<ModificationListe>;
   champsDecimauxOctets: Map<Expression, 'decimalDuServeur' | 'octetsDuServeur'>;
   formatsDecimaux: Map<PartieChaine, { expression: Expression; devise?: FormatDevise }>;
@@ -532,6 +534,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     listesDecimales: new Set(),
     lecturesOctets: new Set(),
     nomsXml: new Set(),
+    dimensionsImage: new Set(),
     ajoutsXml: new Set(),
     champsDecimauxOctets: new Map(),
     formatsDecimaux: new Map(),
@@ -2157,6 +2160,14 @@ class AnalysePage {
       case 'Vibration':
         this.fonctionAppareil(instruction, contexte, place);
         return;
+
+      case 'EnregistrerImage': {
+        if (contexte === 'vue') this.horsEvenement('enregistrer', instruction.ligne);
+        const typeImg = this.typeDe(instruction.image);
+        const typeChemin = this.typeDe(instruction.chemin);
+        analyserEnregistrerImage(instruction, typeImg, typeChemin, this.erreur.bind(this));
+        return;
+      }
 
       case 'GesteReunion':
         if (contexte === 'vue') this.horsEvenement('geste de réunion', instruction.ligne);
@@ -4351,6 +4362,22 @@ class AnalysePage {
     if (estOperationPersistance(expression.operation)) {
       return analyserPersistance(expression, expression.operation, expression.arguments.map((argument) => this.typeDe(argument)), this.erreur.bind(this));
     }
+    if (estOperationVision(expression.operation)) {
+      return analyserOperationVision(expression, expression.operation, expression.arguments.map((argument) => this.typeDe(argument)), this.erreur.bind(this));
+    }
+    if (expression.operation === 'plusGrandeDe') {
+      const typeListe = this.typeDe(expression.arguments[0]!);
+      if (typeListe.genre !== 'liste' && typeListe.genre !== 'inconnu') {
+        this.erreur(`« la plus grande de » attend une liste ; la valeur donnée est ${decrireType(typeListe)}.`, expression.ligne);
+        return INCONNU;
+      }
+      if (typeListe.genre === 'inconnu') return INCONNU;
+      const de = typeListe.de;
+      if (de.genre === 'nombre' || de.genre === 'inconnu') return de;
+      if (de.genre === 'fiche' && de.champs.some((c) => c.nom === 'surface' && (c.type.genre === 'nombre' || c.type.genre === 'inconnu'))) return de;
+      this.erreur(`« la plus grande de » attend une liste de taches (avec un champ « surface ») ou de nombres ; la liste contient ${decrireType(de)}.`, expression.ligne);
+      return de;
+    }
     const MOTS: Record<string, string> = {
       decouper: 'decouper … par', joindre: 'joindre … avec', caracteres: 'caractere … de', place: 'place de … dans', sansEspaces: 'sans espaces de',
       enDecimal: 'en decimal de', octetsDe: 'octets de', texteDesOctets: 'texte de',
@@ -5332,6 +5359,14 @@ class AnalysePage {
       this.resultat.nomsXml.add(acces);
       return TEXTE;
     }
+    if (type.genre === 'image') {
+      if (acces.champ !== 'largeur' && acces.champ !== 'hauteur') {
+        this.erreur(`une image a deux champs : « largeur » et « hauteur » ; « ${acces.champ} » n'existe pas.`, acces.ligne);
+        return INCONNU;
+      }
+      this.resultat.dimensionsImage.add(acces);
+      return NOMBRE_ENTIER;
+    }
     // « photo.apercu » d'un PDF : il n'y a rien à montrer.
     if (acces.champ === 'apercu' && acces.objet.type === 'Reference') {
       const choisi = this.fichiers.get(acces.objet.nom);
@@ -6076,6 +6111,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'photo';
     case 'EnregistrementMedia':
       return 'enregistrer';
+    case 'EnregistrerImage':
+      return 'enregistrer';
     case 'ScanDocument':
       return 'scanner document';
     case 'RecadragePhoto':
@@ -6288,6 +6325,8 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
       return OCTETS;
     case 'elementXml':
       return ELEMENT_XML;
+    case 'image':
+      return IMAGE;
     case 'dictionnaire':
       return INCONNU;
     case 'fonction':

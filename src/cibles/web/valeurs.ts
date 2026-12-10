@@ -1,4 +1,5 @@
 import { estCombine, type Valeur, type Test, type TestCombine, type TypeValeur, type PartieVariable } from '../../ri/types.js';
+import { CODE_QR_VISION, IMAGE, LIGNE_VISION, PIXEL_VISION, TACHE_VISION } from '../../analyse/vision.js';
 import { camel, chaine } from './noms.js';
 import { positionSure } from '../../ri/positions.js';
 
@@ -139,6 +140,26 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
         case 'creerXml':
         case 'premierEnfantXml':
           return { genre: 'elementXml' };
+        case 'visionGris':
+        case 'visionRedimensionner':
+        case 'visionFlou':
+        case 'visionBords':
+          return IMAGE;
+        case 'visionLargeur':
+        case 'visionHauteur':
+          return { genre: 'nombre', entier: true };
+        case 'visionTaches':
+          return { genre: 'liste', de: TACHE_VISION };
+        case 'visionLignes':
+          return { genre: 'liste', de: LIGNE_VISION };
+        case 'visionCodesQr':
+          return { genre: 'liste', de: CODE_QR_VISION };
+        case 'visionPixel':
+          return PIXEL_VISION;
+        case 'plusGrandeDe': {
+          const t = typeDe(valeur.arguments[0]!, contexte);
+          return t.genre === 'liste' ? t.de : { genre: 'inconnu' };
+        }
         case 'enfantsXml':
         case 'enfantsXmlNom':
           return { genre: 'liste', de: { genre: 'elementXml' } };

@@ -4,6 +4,7 @@ import { lireCalculNatif } from './calcul-natif.js';
 import { lireReferenceChampRos, recenserTypesRos, restaurerMessages } from './ros.js';
 import type { MessageRos } from './messages-ros.js';
 import { analyserArchive, analyserExpressionXml, operationXml } from './xml-archives.js';
+import { analyserEnregistrerImage, analyserExpressionVision, analyserSuiteVision, estEnregistrerImage } from './vision.js';
 import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTestSalon, analyserValeurSalon, commenceTestSalon, estLigneSalon, lireEvenementSalon } from './salons.js';
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
@@ -927,7 +928,7 @@ function analyserSignature(flux: FluxTokens): { nom: string; parametres: Definit
 /** Les mots d'un type simple, au singulier et au pluriel (« liste de nombres »). */
 const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomme' | 'ensemble' | 'sorte' | 'tuple' | 'suite' | 'tableau'>> = {
   texte: 'texte', textes: 'texte', nombre: 'nombre', nombres: 'nombre', booleen: 'booleen', booleens: 'booleen',
-  decimal: 'decimal', decimaux: 'decimal', octets: 'octets',
+  decimal: 'decimal', decimaux: 'decimal', octets: 'octets', image: 'image', images: 'image',
   date: 'date', dates: 'date', dictionnaire: 'dictionnaire', dictionnaires: 'dictionnaire', fonction: 'fonction', fonctions: 'fonction',
 };
 
@@ -3055,6 +3056,7 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     flux.avancer();
     return { type: 'EnregistrementMedia', media, variable: flux.attendreNom('la variable qui reçoit le fichier').nom, ligne: debut.ligne };
   }
+  if (estEnregistrerImage(flux)) return analyserEnregistrerImage(flux, analyserExpression);
   if (estLeMot(flux.actuel(), 'scanner') && estLeMot(flux.regarder(1), 'document') && estLeMot(flux.regarder(2), 'dans')) {
     const debut = flux.avancer(); flux.avancer(); flux.avancer();
     return { type: 'ScanDocument', variable: flux.attendreNom('la variable qui reçoit le document').nom, ligne: debut.ligne };
@@ -5191,7 +5193,7 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   // « element 3 de nombres », « element (i + 1) de nombres », « liste de 10 fois 0 », « racine de x »,
   // « reste de a par b », « quotient de a par b ». Lus seulement s'ils sont écrits en entier : sinon, le mot reste un nom.
-  const operationDeNombres = analyserExpressionXml(flux, analyserFacteurSeul) ?? analyserOperationDeNombres(flux) ?? analyserOperationGeneraliste(flux);
+  const operationDeNombres = analyserExpressionVision(flux, analyserFacteurSeul, analyserFacteur, analyserExpression) ?? analyserExpressionXml(flux, analyserFacteurSeul) ?? analyserOperationDeNombres(flux) ?? analyserOperationGeneraliste(flux);
   if (operationDeNombres) return operationDeNombres;
 
   // « moyenne de notes », « somme de panier.prix » : « de » est déjà écarté.
@@ -5424,8 +5426,8 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     flux.avancer();
     valeur = { type: 'OperationGeneraliste', operation: 'produitMatrices', arguments: [valeur, analyserFacteurSeul(flux)], ligne: token.ligne };
   }
-  // « briques qui touchent balle », « … sur la carte graphique » (jeux.ts).
-  valeur = analyserSurCarteGraphique(flux, analyserSuiteJeu(flux, valeur, analyserFacteurSeul));
+  // « briques qui touchent balle », « … sur la carte graphique » (jeux.ts), « img redimensionnee a 320 par 240 » (vision.ts).
+  valeur = analyserSuiteVision(flux, analyserSurCarteGraphique(flux, analyserSuiteJeu(flux, valeur, analyserFacteurSeul)), analyserFacteurSeul);
   for (;;) {
     if (estLeMot(flux.actuel(), 'dont')) {
       flux.avancer();

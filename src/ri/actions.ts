@@ -1,4 +1,5 @@
 import { SIGNATURES_XML_ARCHIVES, estGzip } from '../analyse/xml-archives.js';
+import { estOperationVision } from '../analyse/vision.js';
 import type { OperationGeneralisteNom } from '../parser/ast.js';
 import { estOperationPersistance } from '../analyse/persistance.js';
 import type { Action, Valeur } from './types.js';
@@ -105,9 +106,12 @@ export function actionsQuiLevent(actions: Action[], leve: (nom: string) => boole
         return true;
       case 'generaliste':
         if (SIGNATURES_XML_ARCHIVES[o.operation as OperationGeneralisteNom]) return true;
+        if (estOperationVision(String(o.operation)) || o.operation === 'plusGrandeDe') return true;
         if (['enregistrerPartie', 'lirePartie', 'versionPartie', 'supprimerPartie', 'debloquerSucces'].includes(String(o.operation))) return true;
         if (['caracteres', 'enNombre', 'lireJson', 'valeurDans', 'cles', 'aLaCle'].includes(String(o.operation))) return true;
         break;
+      case 'enregistrerImage':
+        return true;
       case 'affectation':
         if (o.position !== undefined || o.cle !== undefined) return true;
         break;
@@ -136,6 +140,17 @@ export function finitToujours(actions: Action[]): boolean {
     default:
       return false;
   }
+}
+
+/** Les opérations de vision (Zone 5, S7) : OpenCV natif ou WebAssembly. */
+export function utiliseVision(objet: unknown): boolean {
+  if (!objet || typeof objet !== 'object') return false;
+  const noeud = objet as Record<string, unknown>;
+  return noeud.type === 'enregistrerImage' ||
+    noeud.genre === 'image' ||
+    (noeud.type === 'generaliste' && estOperationVision(String(noeud.operation))) ||
+    (noeud.genre === 'generaliste' && estOperationVision(String(noeud.operation))) ||
+    Object.values(noeud).some(utiliseVision);
 }
 
 /** Les opérations qui appellent zlib ou manipulent des archives sur disque. */

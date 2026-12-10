@@ -1,6 +1,7 @@
 import type { DefinitionFonction } from '../parser/ast.js';
 import { decrireType } from './types.js';
 import { SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
+import { analyserEnregistrerImage, analyserOperationVision, estOperationVision } from './vision.js';
 /**
  * Vérifie ce qui s'exécute sur le serveur et le traduit pour le générateur. Une seule passe :
  * l'analyse s'en sert pour les erreurs, la construction de la RI pour le résultat.
@@ -122,7 +123,7 @@ const champDe = (d: Donnee, c: string) => d.champs.find((x) => simplifier(x.nom)
 /** Seuls les tuples et leurs tuples imbriqués ont une forme à suivre dans les calculs souples du serveur. */
 type FormeTuple = (FormeTuple | undefined)[];
 
-type SorteSimple = 'elementXml' | 'listeXml' | 'decimal' | 'listeDecimale' | 'octets' | 'nombre' | 'texte' | 'booleen';
+type SorteSimple = 'elementXml' | 'listeXml' | 'image' | 'decimal' | 'listeDecimale' | 'octets' | 'nombre' | 'texte' | 'booleen';
 
 const generaliste = (operation: Extract<ValeurServeurRI, { genre: 'generaliste' }>['operation'], ...arguments_: ValeurServeurRI[]): ValeurServeurRI =>
   ({ genre: 'generaliste', operation, arguments: arguments_ });
@@ -315,6 +316,13 @@ class Traduction {
           if (e.champ !== 'nom') this.erreur('un élément XML a le champ « nom ». Pour lire un attribut, utilisez « attribut "…" de … ».', e.ligne);
           return generaliste('nomXml', this.valeur(e.objet, portee), { genre: 'valeur', valeur: e.ligne });
         }
+        if (this.sorte(e.objet, portee) === 'image') {
+          if (e.champ !== 'largeur' && e.champ !== 'hauteur') {
+            this.erreur(`une image a deux champs : « largeur » et « hauteur » ; « ${e.champ} » n'existe pas.`, e.ligne);
+            return vide;
+          }
+          return generaliste(e.champ === 'largeur' ? 'visionLargeur' : 'visionHauteur', this.valeur(e.objet, portee));
+        }
         if (e.objet.type === 'Reference') return this.acces(e.objet.nom, e.champ, portee, e.ligne);
         const objet = this.valeur(e.objet, portee);
         if (objet.genre !== 'erreur' && objet.genre !== 'valeur' && objet.genre !== 'aujourdhui' && objet.genre !== 'calcul' && objet.genre !== 'texte') {
@@ -460,6 +468,16 @@ class Traduction {
           });
           return generaliste(operation, ...e.arguments.map((a) => this.valeur(a, portee)), { genre: 'valeur', valeur: e.ligne });
         }
+        if (estOperationVision(operation)) {
+          const types = e.arguments.map((a) => {
+            const s = this.sorte(a, portee);
+            if (!s) return { genre: 'inconnu' as const };
+            if (s === 'listeXml' || s === 'listeDecimale') return { genre: 'liste' as const, de: { genre: 'inconnu' as const } };
+            return { genre: s } as import('./types.js').TypeValeur;
+          });
+          analyserOperationVision(e, operation, types, this.erreur.bind(this));
+          return generaliste(operation, ...e.arguments.map((a) => this.valeur(a, portee)));
+        }
         if (premier) this.verifierConversion(e.operation, premier, portee);
         return generaliste(e.operation, ...(ecrit?.arguments ?? e.arguments).map((a) => this.valeur(a, portee)));
       }
@@ -593,6 +611,8 @@ class Traduction {
     if (expression.type === 'OperationGeneraliste') {
       switch (expression.operation) {
         case 'lireXml': case 'creerXml': case 'premierEnfantXml': return 'elementXml';
+        case 'visionGris': case 'visionRedimensionner': case 'visionFlou': case 'visionBords': return 'image';
+        case 'visionLargeur': case 'visionHauteur': return 'nombre';
         case 'enfantsXml': case 'enfantsXmlNom': return 'listeXml';
         case 'attributXml': case 'enXml': case 'nomXml': case 'texteXml': return 'texte';
         case 'enDecimal': return 'decimal';
@@ -899,6 +919,14 @@ class Traduction {
     switch (i.type) {
       case 'AjoutXmlServeur':
         return { type: 'xml', valeur: generaliste('ajouterXml', this.valeur(i.enfant, portee), this.valeur(i.parent, portee), { genre: 'valeur', valeur: i.ligne }) };
+      case 'EnregistrerImage': {
+        const sImg = this.sorte(i.image, portee);
+        const sChemin = this.sorte(i.chemin, portee);
+        const versType = (s: SorteSimple | undefined): import('./types.js').TypeValeur =>
+          !s ? { genre: 'inconnu' } : s === 'listeXml' || s === 'listeDecimale' ? { genre: 'liste', de: { genre: 'inconnu' } } : { genre: s };
+        analyserEnregistrerImage(i, versType(sImg), versType(sChemin), this.erreur.bind(this));
+        return { type: 'enregistrerImage', image: this.valeur(i.image, portee), chemin: this.valeur(i.chemin, portee) };
+      }
       case 'OperationArchive': {
         if (!('variable' in i)) {
           this.erreur('le serveur peut lire une archive. Pour la créer ou l’extraire, utilisez un bloc « programme : ».', i.ligne);

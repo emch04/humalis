@@ -11,6 +11,7 @@ export type TypeValeur =
   | { genre: 'decimal' }
   | { genre: 'octets' }
   | { genre: 'elementXml' }
+  | { genre: 'image' }
   /** `entier` : « nombre entier » (un nombre sans virgule, connu à la compilation ou vérifié à l'exécution). */
   | { genre: 'nombre'; entier?: true; bornes?: { min: number; max: number }; unite?: Dimension }
   | { genre: 'booleen' }
@@ -111,6 +112,8 @@ export function decrireType(type: TypeValeur): string {
       return 'des octets';
     case 'elementXml':
       return 'un élément XML';
+    case 'image':
+      return 'une image';
     case 'texte':
       return 'un texte';
     case 'nombre':
@@ -148,6 +151,7 @@ export function decrireListe(type: TypeValeur): string {
     donnee: 'données',
     fiche: 'fiches',
     fonction: 'fonctions',
+    image: 'images',
   };
   const contenu = pluriels[type.de.genre];
   return contenu ? `une liste de ${contenu}` : 'une liste';

@@ -2,6 +2,7 @@ import { XML_JS, XML_TS } from '../commun/xml-js.js';
 import { MATHS_EXACTES_JS, MATHS_EXACTES_TS, NOMS_MATHS_EXACTES } from '../commun/maths-exactes-js.js';
 import { PERSISTANCE_JS } from '../commun/persistance-js.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
+import { estOperationVision, type OperationVisionNom } from '../../analyse/vision.js';
 /**
  * Le texte, le JSON et les dictionnaires (Humalis généraliste), en JavaScript : la même traduction pour le moteur,
  * le site statique et le programme en ligne de commande, et les mêmes règles pour le HTML de départ.
@@ -18,7 +19,7 @@ import { NOMS_TACHES, TACHES_JS } from './taches.js';
 import type { Valeur } from '../../ri/types.js';
 
 type Generaliste = Extract<Valeur, { type: 'generaliste' }>;
-type OperationOutilCommun = Exclude<Generaliste['operation'], 'compresserOctets' | 'decompresserOctets'>;
+type OperationOutilCommun = Exclude<Generaliste['operation'], 'compresserOctets' | 'decompresserOctets' | OperationVisionNom>;
 
 /** Le nom de l'outil de chaque opération (humalis.js, humalis/outils, programme.mjs). */
 const OUTILS = {
@@ -146,6 +147,7 @@ const OUTILS = {
   decalageDroite: 'decalageDroiteHumalis',
   bit: 'bitHumalis',
   entierDeOctets: 'entierDeOctetsHumalis',
+  plusGrandeDe: 'plusGrandeDeHumalis',
 } as const satisfies Record<OperationOutilCommun, string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
@@ -242,6 +244,7 @@ export function evaluerListeAvecFonction(operation: ListeAvecFonction['operation
 
 /** Le nom de l'outil d'une opération. */
 export function outilGeneraliste(operation: Generaliste['operation']): string {
+  if (estOperationVision(operation)) return `${operation}Humalis`;
   if (operation === 'compresserOctets') return 'compresserHumalis';
   if (operation === 'decompresserOctets') return 'decompresserHumalis';
   return OUTILS[operation];
@@ -1285,6 +1288,18 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   }
 
   /** Égalité par contenu : listes, listes imbriquées, dictionnaires, fiches, et dedans les décimaux exacts et les octets. */
+  function plusGrandeDeHumalis(liste) {
+    if (!Array.isArray(liste) || liste.length === 0) throw new Error('« la plus grande de » : la liste est vide.');
+    let meilleure = liste[0];
+    let score = (x) => (typeof x === 'number' ? x : (x && typeof x === 'object' && typeof x.surface === 'number' ? x.surface : -Infinity));
+    let max = score(meilleure);
+    for (let i = 1; i < liste.length; i++) {
+      const s = score(liste[i]);
+      if (s > max) { max = s; meilleure = liste[i]; }
+    }
+    return meilleure;
+  }
+
   function egauxHumalis(a, b) {
     if (a === b) return true;
     if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') return false;
@@ -1330,7 +1345,7 @@ export function appliquerGeneraliste(operation: Generaliste['operation'], args: 
  */
 export function evaluerGeneraliste(operation: Generaliste['operation'], args: unknown[]): unknown {
   // Un identifiant tiré au hasard ne s'écrit pas dans le HTML de départ : il change à chaque ouverture.
-  if (operation === 'identifiantUnique') return undefined;
+  if (operation === 'identifiantUnique' || estOperationVision(operation)) return undefined;
   if (estOperationPersistance(operation)) {
     if (operation === 'partiesSauvegardees' || operation === 'succesDebloques') return [];
     if (operation === 'partieExiste' || operation === 'succesEstDebloque') return false;

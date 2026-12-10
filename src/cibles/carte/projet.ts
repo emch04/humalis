@@ -19,6 +19,7 @@ import { CARTE_ESP32_C } from './esp32.js';
 import { produireInterfacesRos, produirePontMessages } from './messages-ros.js';
 import { CARTE_ROS2_C, fichiersPaquetRos, nomPaquetRos } from './ros2.js';
 import { carteNommee, MEMOIRE, PRIORITES, type Carte } from '../../embarque/cartes.js';
+import { refusVisionPourCarte } from '../../analyse/vision.js';
 import { simplifier } from '../../analyse/elements.js';
 
 const ko = (octets: number) => `${String(Math.round((octets / 1024) * 10) / 10).replace('.', ',')} ko`;
@@ -391,6 +392,10 @@ export function verifierPourCarte(application: Application, source = 'micrologic
   if (!m) return [{ gravite: 'erreur', ligne: 1, message: 'ce fichier n\'a pas de bloc « micrologiciel pour "esp32-s3" : » : la cible carte produit le micrologiciel d\'une carte depuis ce bloc.' }];
   const carte = carteNommee(m.carte);
   if (!carte) return [{ gravite: 'erreur', ligne: m.ligne, message: `la carte « ${m.carte} » n'est pas encore connue.` }];
+  if (carte.nom !== 'ros2') {
+    const refusVision = refusVisionPourCarte(m, carte.titre);
+    if (refusVision.length > 0) return refusVision;
+  }
   // Les nœuds ROS 2 sur une carte passent par micro-ROS, sur la liaison série UART0 : ses broches restent libres.
   if (!simulee && m.ros && carte.nom !== 'ros2') {
     const uart0 = carte.nom === 'esp32-s3' ? [43, 44] : [1, 3];

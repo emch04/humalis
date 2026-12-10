@@ -1321,6 +1321,9 @@ class Construction {
         case 'EnregistrementMedia':
           actions.push({ type: instruction.media === 'audio' ? 'enregistrerAudio' : 'enregistrerVideo', variable: instruction.variable });
           break;
+        case 'EnregistrerImage':
+          actions.push({ type: 'enregistrerImage', image: this.valeur(instruction.image), chemin: this.valeur(instruction.chemin), ligne: instruction.ligne });
+          break;
         case 'ScanDocument':
           actions.push({ type: 'scannerDocument', variable: instruction.variable });
           break;
@@ -1921,6 +1924,9 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'AccesChamp': {
       if (analyse.nomsXml.has(expression)) return { type: 'generaliste', operation: 'nomXml', arguments: [
         valeur(expression.objet), { type: 'nombre', valeur: expression.ligne },
+      ] };
+      if (analyse.dimensionsImage.has(expression)) return { type: 'generaliste', operation: expression.champ === 'largeur' ? 'visionLargeur' : 'visionHauteur', arguments: [
+        valeur(expression.objet),
       ] };
       if (analyse.projections.has(expression)) return { type: 'champs', liste: valeur(expression.objet), champ: expression.champ };
       const lu: Valeur = { type: 'champDonnee', objet: valeur(expression.objet), champ: expression.champ };

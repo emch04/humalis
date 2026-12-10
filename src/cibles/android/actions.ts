@@ -597,6 +597,10 @@ export class EcrivainActions {
         e.ligne(a.operation === 'son' ? `JeuHumalis.jouerSon(${source}${volume}${depuis})` : `JeuHumalis.jouerMusique(${source}, ${a.boucle ? 'true' : 'false'}${volume})`);
         return;
       }
+      case 'enregistrerImage': {
+        e.ligne(`VisionHumalis.enregistrer(${this.hote.valeurs.x(a.image)}, texte(${this.hote.valeurs.x(a.chemin)}))`);
+        return;
+      }
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;
