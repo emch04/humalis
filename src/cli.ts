@@ -1321,7 +1321,7 @@ function sourcesJoltSiBesoin(application: Application): Map<string, string> | un
   }
 }
 
-/** whisper.cpp en WebAssembly (« transcrire », IA7), lu dans le cache et vérifié ; null s'il manque (le message est dit). */
+/** whisper.cpp en WebAssembly (« transcrire », IA7), livré dans le paquet et vérifié ; null s'il manque (le message est dit). */
 function whisperWebSiBesoin(application: Application, modelesIa: TableModelesIa | undefined): Map<string, Buffer> | undefined | null {
   if (!transcritAvecWhisper(application, modelesIa)) return undefined;
   try {

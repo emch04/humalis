@@ -10,6 +10,7 @@
     "dist",
     "src/reseau/websocket.ts",
     "src/reseau/salons.ts",
+    "ressources/whisper-web",
     "llms.txt",
     "NOTICE",
     "LICENSE.en.md",

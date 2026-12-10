@@ -227,11 +227,11 @@ describeWeb('IA7 — la parole dans Chromium', () => {
 });
 
 /**
- * Le vrai whisper.cpp (WebAssembly construit par scripts/construire-whisper-web.mjs, empreintes vérifiées) avec un vrai
- * modèle ggml : HUMALIS_ESSAI_MODELE_WHISPER donne le chemin de ggml-base-q5_1.bin. Sans eux, l'essai est sauté.
+ * Le vrai whisper.cpp (WebAssembly livré dans ressources/whisper-web, empreintes vérifiées) avec un vrai modèle ggml :
+ * HUMALIS_ESSAI_MODELE_WHISPER donne le chemin de ggml-base-q5_1.bin. Sans lui, l'essai est sauté.
  */
 const MODELE_REEL = process.env.HUMALIS_ESSAI_MODELE_WHISPER;
-const whisperReel = (() => { try { return MODELE_REEL && existsSync(MODELE_REEL) ? lireWhisperWeb() : undefined; } catch { return undefined; } })();
+const whisperReel = MODELE_REEL && existsSync(MODELE_REEL) ? lireWhisperWeb() : undefined;
 const describeReel = SANS_NAVIGATEUR || !whisperReel ? describe.skip : describe;
 
 describeReel('IA7 — le vrai whisper.cpp dans Chromium', () => {

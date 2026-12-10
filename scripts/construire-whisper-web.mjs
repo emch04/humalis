@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 /**
- * Construit whisper.cpp en WebAssembly pour « transcrire » sur le web et le bureau (IA7), une fois par ordinateur :
- * les sources officielles v1.9.6 (empreinte vérifiée), le pont src/cibles/commun/whisper-natif.ts
- * (WHISPER_HUMALIS_WEB_CPP), emsdk à la version épinglée. Le résultat va dans le cache Humalis (HUMALIS_CACHE) ;
- * la commande le recopie dans chaque projet qui transcrit, après avoir vérifié ses empreintes.
+ * Reconstruit whisper.cpp en WebAssembly pour « transcrire » sur le web et le bureau (IA7) : les sources officielles
+ * v1.9.6 (empreinte vérifiée), le pont src/cibles/commun/whisper-natif.ts (WHISPER_HUMALIS_WEB_CPP), emsdk à la
+ * version épinglée. Les fichiers obtenus sont comparés à ceux livrés dans le paquet (ressources/whisper-web) et aux
+ * empreintes épinglées : la construction est reproductible, on retombe sur les mêmes octets.
  *
  *   EMSDK=<dossier d'emsdk> node --experimental-loader ./scripts/charger-typescript.mjs scripts/construire-whisper-web.mjs
+ *
+ * Avec --remplacer, les fichiers obtenus remplacent ceux de ressources/whisper-web (après un changement du pont ou de
+ * version) ; il faut alors épingler leurs nouvelles empreintes dans FICHIERS_WHISPER_WEB.
  *
  * Il faut : emsdk (activé à la version VERSION_EMSDK), CMake, et quelques minutes.
  */
@@ -57,21 +60,28 @@ em([
   '-o sortie/whisper-humalis.js',
 ].join(' '), travail);
 
-const destination = dossierWhisperWeb();
-rmSync(destination, { recursive: true, force: true });
-mkdirSync(destination, { recursive: true });
-for (const nom of ['whisper-humalis.js', 'whisper-humalis.wasm']) cpSync(join(sortie, nom), join(destination, nom));
-cpSync(join(sources, 'LICENSE'), join(destination, 'LICENSE'));
-console.log(`\nConstruit dans ${destination} :`);
+const obtenus = join(travail, 'obtenus');
+mkdirSync(obtenus, { recursive: true });
+for (const nom of ['whisper-humalis.js', 'whisper-humalis.wasm']) cpSync(join(sortie, nom), join(obtenus, nom));
+cpSync(join(sources, 'LICENSE'), join(obtenus, 'LICENSE'));
+const livres = dossierWhisperWeb();
+const sha = (chemin) => (existsSync(chemin) ? createHash('sha256').update(readFileSync(chemin)).digest('hex') : 'absent');
+console.log('\nRésultat :');
 let tousPareils = true;
 for (const nom of ['whisper-humalis.js', 'whisper-humalis.wasm', 'LICENSE']) {
-  const sha = createHash('sha256').update(readFileSync(join(destination, nom))).digest('hex');
+  const obtenu = sha(join(obtenus, nom));
   const attendu = FICHIERS_WHISPER_WEB[nom];
-  if (attendu !== sha) tousPareils = false;
-  console.log(`  ${nom}  ${sha}${attendu === sha ? '  (conforme)' : `  (attendu : ${attendu ?? 'non épinglé'})`}`);
+  const livre = sha(join(livres, nom));
+  if (obtenu !== attendu || obtenu !== livre) tousPareils = false;
+  console.log(`  ${nom}  ${obtenu}${obtenu === attendu && obtenu === livre ? '  (identique au fichier livré)' : `  (épinglé : ${attendu ?? 'non épinglé'} ; livré : ${livre})`}`);
+}
+if (process.argv.includes('--remplacer')) {
+  mkdirSync(livres, { recursive: true });
+  for (const nom of ['whisper-humalis.js', 'whisper-humalis.wasm', 'LICENSE']) cpSync(join(obtenus, nom), join(livres, nom));
+  console.log('\nLes fichiers de ressources/whisper-web sont remplacés.');
 }
 rmSync(travail, { recursive: true, force: true });
 if (!tousPareils) {
-  console.log('\nLes empreintes diffèrent de celles épinglées dans src/cibles/commun/whisper-natif.ts (FICHIERS_WHISPER_WEB).');
+  console.log('\nLes empreintes diffèrent : vérifiez la version d\'emsdk, ou épinglez les nouvelles dans src/cibles/commun/whisper-natif.ts (FICHIERS_WHISPER_WEB).');
   process.exitCode = 1;
 }

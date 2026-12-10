@@ -3,16 +3,20 @@
  * - Apple : XCFramework officiel `whisper-b5907-xcframework.zip` (ios-arm64, simulateur, macOS…), empreinte fixée ;
  * - Android : sources officielles v1.9.6, empreinte fixée, compilées par le NDK dans le projet produit ;
  * - web et bureau : le WebAssembly construit depuis ces mêmes sources par `scripts/construire-whisper-web.mjs`
- *   (emsdk épinglé), avec le pont `whisper_humalis_web.cpp` ci-dessous ; ses fichiers sont épinglés par empreinte.
+ *   (emsdk épinglé), avec le pont `whisper_humalis_web.cpp` ci-dessous. Il est livré dans le paquet de Humalis
+ *   (`ressources/whisper-web/`, licence de whisper.cpp comprise) : personne n'a besoin d'emsdk. Le script reconstruit
+ *   les mêmes fichiers, aux mêmes empreintes.
  *
- * Tout est rangé une fois dans le cache Humalis (HUMALIS_CACHE), vérifié par son empreinte SHA-256, et ajouté au projet
- * produit seulement si la page transcrit avec un modèle déclaré (`"pour": "transcrire"` dans humalis.modeles.json).
+ * Apple et Android : téléchargés une fois dans le cache Humalis (HUMALIS_CACHE). Tout est vérifié par son empreinte
+ * SHA-256, et ajouté au projet produit seulement si la page transcrit avec un modèle déclaré (`"pour": "transcrire"`
+ * dans humalis.modeles.json).
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** La version de whisper.cpp (sources) et la publication dont vient le XCFramework (le commit juste avant v1.9.6). */
 export const VERSION_WHISPER = '1.9.6';
@@ -29,7 +33,7 @@ export const EMPREINTE_SOURCES_WHISPER = '7ab15dc88022d2425ad94dcffd8abbf1b6d701
 /** La version d'emsdk qui construit le WebAssembly (le résultat en dépend : ses empreintes sont fixées pour elle). */
 export const VERSION_EMSDK = '7.0.4';
 
-/** Les fichiers du WebAssembly construit, et leur empreinte (scripts/construire-whisper-web.mjs les donne). */
+/** Les fichiers du WebAssembly livré, et leur empreinte (scripts/construire-whisper-web.mjs retombe sur les mêmes). */
 export const FICHIERS_WHISPER_WEB: Readonly<Record<string, string>> = {
   'whisper-humalis.js': 'a1b311c0ca92da8f357a89215a93cef1572e9fe053868f8f1e75dc6cdb1acc61',
   'whisper-humalis.wasm': '194aab18e1059c5b0fc0eca79366dd396061eceafe758cbee9753b8e53ffa0fa',
@@ -44,7 +48,11 @@ export function dossierCacheHumalis(): string {
   return join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'humalis');
 }
 
-export const dossierWhisperWeb = (): string => join(dossierCacheHumalis(), 'whisper', `web-${VERSION_WHISPER}-emsdk-${VERSION_EMSDK}`);
+/**
+ * Le WebAssembly livré dans le paquet : `ressources/whisper-web/` à la racine de Humalis (le même chemin depuis src/ et
+ * depuis dist/, qui ont la même profondeur).
+ */
+export const dossierWhisperWeb = (): string => fileURLToPath(new URL('../../../ressources/whisper-web/', import.meta.url));
 
 const empreinte = (donnees: Buffer): string => createHash('sha256').update(donnees).digest('hex');
 
@@ -109,17 +117,16 @@ export function copierSourcesWhisper(sources: string, destination: string): void
  * Les fichiers du WebAssembly de whisper.cpp, lus dans le cache et vérifiés par leur empreinte. Absents ou faux :
  * une erreur qui dit comment les construire.
  */
-export function lireWhisperWeb(): Map<string, Buffer> {
-  const dossier = dossierWhisperWeb();
+export function lireWhisperWeb(dossier = dossierWhisperWeb()): Map<string, Buffer> {
   const fichiers = new Map<string, Buffer>();
   for (const [nom, sha] of Object.entries(FICHIERS_WHISPER_WEB)) {
     const chemin = join(dossier, nom);
     if (!existsSync(chemin)) {
-      throw new Error(`whisper.cpp en WebAssembly n'est pas encore construit sur cet ordinateur : lancez une fois « node --experimental-loader ./scripts/charger-typescript.mjs scripts/construire-whisper-web.mjs » avec emsdk ${VERSION_EMSDK} (variable EMSDK).`);
+      throw new Error(`« ${nom} » (whisper.cpp en WebAssembly) manque dans le paquet de Humalis (ressources/whisper-web) : réinstallez Humalis.`);
     }
     const donnees = readFileSync(chemin);
     if (empreinte(donnees) !== sha) {
-      throw new Error(`« ${nom} » (whisper.cpp en WebAssembly) n'a pas l'empreinte attendue : reconstruisez-le avec emsdk ${VERSION_EMSDK}.`);
+      throw new Error(`« ${nom} » (whisper.cpp en WebAssembly) n'a pas l'empreinte attendue : le fichier est abîmé ou a été remplacé. Réinstallez Humalis.`);
     }
     fichiers.set(nom, donnees);
   }

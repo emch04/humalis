@@ -23,3 +23,9 @@ La construction des cartes navigables des jeux 3d (src/ri/navigation/) suit les
 algorithmes de Recast, et la recherche de chemins (src/cibles/commun/navigation3d.ts)
 ceux de Detour (recastnavigation, licence zlib) : ils sont réécrits ici, aucun
 fichier de ces bibliothèques n'est recopié.
+
+« transcrire » sur le web et le bureau emploie whisper.cpp (ggml-org/whisper.cpp,
+version 1.9.6, licence MIT, copyright The ggml authors), construit en
+WebAssembly depuis ses sources officielles : ressources/whisper-web/ contient le
+module construit et sa licence (ressources/whisper-web/LICENSE). Les projets
+produits qui transcrivent recopient ces fichiers avec cette licence.
