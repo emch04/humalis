@@ -5,7 +5,8 @@ import { preparerSimulationsDeLaPage, simulationsDeLApplication, verifierSimulat
 import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
 import { verifierOptimPourLaCible } from './cibles/optim-refus.js';
 import { preparerHighsNpm, preparerLibHighsNative, trouverLibHighsNative } from './cibles/commun/optim-natif.js';
-import { utiliseOptim } from './ri/optim.js';
+import { preparerEnveloppeOrTools } from './cibles/commun/optim-ortools-natif.js';
+import { utiliseHighs, utiliseOrTools } from './ri/optim.js';
 import { donneesDesTableaux, extensionsDuckdbWasm } from './donnees/fichiers-pages.js';
 import { contenuBinaire } from './cibles/binaire.js';
 import { VERSION_DUCKDB_WASM } from './cibles/moteur/tableaux.js';
@@ -2065,15 +2066,20 @@ function lancerProgramme(chemin: string, args: string[]): number {
   const fichier = join(dossier, 'programme.mjs');
   const produits = genererProgramme(resultat.application, { nom: basename(chemin, '.humalis'), source: basename(chemin) });
   ecrire(dossier, produits);
-  if (utiliseOptim([resultat.application.programme, resultat.application.fonctions])) {
+  if (utiliseHighs([resultat.application.programme, resultat.application.fonctions])) {
     const paquet = preparerHighsNpm({ dire: (m) => console.error(m) });
     const dossierHighs = join(dossier, 'highs');
     mkdirSync(dossierHighs, { recursive: true });
     writeFileSync(join(dossierHighs, 'highs.mjs'), readFileSync(paquet.mjs));
     writeFileSync(join(dossierHighs, 'highs.wasm'), readFileSync(paquet.wasm));
   }
+  const envLancer: NodeJS.ProcessEnv = { ...process.env };
+  if (utiliseOrTools([resultat.application.programme, resultat.application.fonctions])) {
+    const envOr = preparerEnveloppeOrTools({ dire: (m) => console.error(m) });
+    envLancer.HUMALIS_ORTOOLS_CLI = envOr.binaireCli;
+  }
   try {
-    return spawnSync(process.execPath, [fichier, ...args], { stdio: 'inherit' }).status ?? 1;
+    return spawnSync(process.execPath, [fichier, ...args], { stdio: 'inherit', env: envLancer }).status ?? 1;
   } finally {
     rmSync(dossier, { recursive: true, force: true });
   }
@@ -2122,12 +2128,18 @@ function compileProgramme(application: Application, chemin: string, sortie: stri
   const nom = basename(chemin).replace(/\.humalis$/, '');
   const fichiers = genererProgramme(application, { nom, source: basename(chemin) });
   ecrire(sortie, fichiers);
-  if (!aBlanc && utiliseOptim([application.programme, application.fonctions])) {
+  if (!aBlanc && utiliseHighs([application.programme, application.fonctions])) {
     const paquet = preparerHighsNpm({ dire: (m) => console.error(m) });
     const dossierHighs = join(sortie, 'highs');
     mkdirSync(dossierHighs, { recursive: true });
     writeFileSync(join(dossierHighs, 'highs.mjs'), readFileSync(paquet.mjs));
     writeFileSync(join(dossierHighs, 'highs.wasm'), readFileSync(paquet.wasm));
+  }
+  if (!aBlanc && utiliseOrTools([application.programme, application.fonctions])) {
+    const envOr = preparerEnveloppeOrTools({ dire: (m) => console.error(m) });
+    const dossierOr = join(sortie, 'ortools');
+    mkdirSync(dossierOr, { recursive: true });
+    cpSync(envOr.binaireCli, join(dossierOr, basename(envOr.binaireCli)));
   }
   console.error(`Programme écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le lancer : node ${join(sortie, 'programme.mjs')}`);
@@ -2245,7 +2257,7 @@ function compileC(application: Application, chemin: string, sortie: string, sans
     }
     tableaux.push('humalis-tableaux.c', `-I${duckdb}`, `-L${duckdb}`, '-lduckdb', ...(process.platform === 'win32' ? [] : [`-Wl,-rpath,${duckdb}`]));
   }
-  // L'optimisation mathématique : humalis-optim.c, lié à libhighs (HiGHS 1.16.1, MIT, construit une fois dans le cache).
+  // L'optimisation mathématique : HiGHS (humalis-optim.c) et/ou OR-Tools (humalis-ortools.cpp).
   const optimC: string[] = [];
   if (fichiers.has('humalis-optim.c')) {
     let inst;
@@ -2257,6 +2269,16 @@ function compileC(application: Application, chemin: string, sortie: string, sans
     }
     const cppLib = process.platform === 'darwin' ? '-lc++' : '-lstdc++';
     optimC.push('humalis-optim.c', `-I${inst.dossierInclude}`, inst.bibliotheque, cppLib);
+  }
+  if (fichiers.has('humalis-ortools.cpp')) {
+    let envOr;
+    try {
+      envOr = preparerEnveloppeOrTools({ dire: (m) => console.error(m) });
+    } catch (erreur) {
+      console.error(`Ce programme utilise l'optimisation (OR-Tools) : ${erreur instanceof Error ? erreur.message : String(erreur)}`);
+      return 1;
+    }
+    optimC.push(envOr.objetWrapper, ...envOr.drapeauxLien);
   }
   // « --wasm » : clang de wasi-sdk (WASI_SDK_PATH, sinon /opt/wasi-sdk), lancé ensuite par Node (lancer.mjs).
   const wasiSdk = process.env.WASI_SDK_PATH || '/opt/wasi-sdk';

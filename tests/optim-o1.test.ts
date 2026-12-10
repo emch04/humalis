@@ -25,6 +25,7 @@ import { compiler } from '../src/compilateur.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
 import { genererProgrammeC } from '../src/cibles/c/projet.js';
 import { preparerHighsNpm, trouverLibHighsNative } from '../src/cibles/commun/optim-natif.js';
+import { preparerEnveloppeOrTools, trouverOrToolsNatif } from '../src/cibles/commun/optim-ortools-natif.js';
 import { resoudreAvecHighspy, resoudreFichierAvecHighspy } from './outils-optim.js';
 
 function executerSurNode(source: string, fichiersExtra: Record<string, string> = {}): string {
@@ -52,15 +53,20 @@ function executerSurNode(source: string, fichiersExtra: Record<string, string> =
 }
 
 function executerSurC(source: string, fichiersExtra: Record<string, string> = {}): string | null {
-  const inst = trouverLibHighsNative();
-  if (!inst) return null;
   const res = compiler(source);
   const erreurs = res.diagnostics.filter((d) => d.gravite === 'erreur');
   expect(erreurs, erreurs.map((e) => `L${e.ligne}: ${e.message}`).join('\n')).toEqual([]);
 
+  const produits = genererProgrammeC(res.application!, { nom: 'essai', source: 'essai.humalis' });
+  const aHighs = produits.has('humalis-optim.c');
+  const aOrTools = produits.has('humalis-ortools.cpp');
+  const inst = aHighs ? trouverLibHighsNative() : undefined;
+  if (aHighs && !inst) return null;
+  const envOr = aOrTools && trouverOrToolsNatif() ? preparerEnveloppeOrTools() : undefined;
+  if (aOrTools && !envOr) return null;
+
   const dir = mkdtempSync(join(tmpdir(), 'humalis-optim-o1-c-'));
   try {
-    const produits = genererProgrammeC(res.application!, { nom: 'essai', source: 'essai.humalis' });
     for (const [nom, contenu] of produits) writeFileSync(join(dir, nom), contenu);
     for (const [nom, contenu] of Object.entries(fichiersExtra)) {
       const dest = join(dir, nom);
@@ -70,6 +76,9 @@ function executerSurC(source: string, fichiersExtra: Record<string, string> = {}
     const cppLib = process.platform === 'darwin' ? '-lc++' : '-lstdc++';
     const bin = join(dir, 'programme');
     const cSources = [...produits.keys()].filter((f) => f.endsWith('.c'));
+    const extraFlags: string[] = [];
+    if (inst) extraFlags.push(`-I${inst.dossierInclude}`, inst.bibliotheque, cppLib);
+    if (envOr) extraFlags.push(envOr.objetWrapper, ...envOr.drapeauxLien);
     execFileSync(
       process.env.CC || 'cc',
       [
@@ -79,10 +88,8 @@ function executerSurC(source: string, fichiersExtra: Record<string, string> = {}
         '-Wall',
         '-pthread',
         `-I${dir}`,
-        `-I${inst.dossierInclude}`,
         ...cSources.map((f) => join(dir, f)),
-        inst.bibliotheque,
-        cppLib,
+        ...extraFlags,
         '-lm',
         '-lpthread',
         '-o',

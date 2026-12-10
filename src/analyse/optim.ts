@@ -7,7 +7,7 @@
  * - calcule le type de la fiche résultat ({ statut, objectif, ecart, duree, solution }).
  */
 import type { Expression } from '../parser/ast.js';
-import type { BlocOptimiser, ContrainteOptim, DecisionOptim, OperationOptim } from '../parser/optim.js';
+import type { BlocOptimiser, ConditionOptim, ContrainteOptim, DecisionOptim, OperationOptim } from '../parser/optim.js';
 import type { ColonneTableau } from './tableaux.js';
 import { BOOLEEN, INCONNU, NOMBRE, TEXTE, decrireType, listeDe, type TypeValeur } from './types.js';
 import {
@@ -25,7 +25,10 @@ export interface InfoDecisionOptim {
   unite?: Dimension;
 }
 
+export type MoteurOptim = 'highs' | 'cpsat';
+
 export interface InfoBlocOptim {
+  moteur: MoteurOptim;
   uniteObjectif?: Dimension;
   decisions: Map<string, InfoDecisionOptim>;
 }
@@ -412,6 +415,71 @@ function analyserBlocOptimiser(hote: HoteOptim, bloc: BlocOptimiser): TypeValeur
     }
   };
 
+  let aContrainteCombinatoire = false;
+
+  const analyserCondition = (cond: ConditionOptim, masque: ReadonlySet<string>): void => {
+    switch (cond.genre) {
+      case 'ou':
+      case 'et':
+        analyserCondition(cond.gauche, masque);
+        analyserCondition(cond.droite, masque);
+        return;
+      case 'non':
+        analyserCondition(cond.valeur, masque);
+        return;
+      case 'comparaison': {
+        const g = analyserAffinite(cond.gauche, masque);
+        const d = analyserAffinite(cond.droite, masque);
+        verifierHomogeneite(g, d, cond.ligne);
+        return;
+      }
+      case 'booleen': {
+        const expr = cond.valeur;
+        if (expr.type === 'Reference' && !masque.has(expr.nom) && decisions.has(expr.nom)) {
+          const dec = decisions.get(expr.nom)!;
+          if (dec.arite !== 0) {
+            const exemple = dec.arite === 1 ? `${dec.noeud.nom} de ${dec.noeud.index1!.variable}` : `${dec.noeud.nom} de ${dec.noeud.index1!.variable}, ${dec.noeud.index2!.variable}`;
+            hote.erreur(`la décision indexée « ${dec.noeud.nom} » doit être lue avec son indice : ${exemple}.`, expr.ligne);
+          } else if (dec.noeud.sorte !== 'booleen') {
+            hote.erreur(`dans une condition logique de « optimiser : », « ${dec.noeud.nom} » n’est pas un booléen : écrivez une comparaison (par exemple « ${dec.noeud.nom} est egal a 1 »).`, expr.ligne);
+          }
+          return;
+        }
+        if (expr.type === 'AccesDecisionOptim') {
+          const dec = decisions.get(expr.nom);
+          if (!dec) {
+            hote.erreur(`« ${expr.nom} » n’est pas une décision déclarée dans ce bloc « optimiser : ».`, expr.ligne);
+            return;
+          }
+          const ariteLue = expr.index2 ? 2 : 1;
+          if (dec.arite !== ariteLue) {
+            const exemple = dec.arite === 0 ? dec.noeud.nom : dec.arite === 1 ? `${dec.noeud.nom} de ${dec.noeud.index1!.variable}` : `${dec.noeud.nom} de ${dec.noeud.index1!.variable}, ${dec.noeud.index2!.variable}`;
+            hote.erreur(`la décision « ${dec.noeud.nom} » attend ${dec.arite} indice(s), par exemple : ${exemple}.`, expr.ligne);
+          }
+          if (contientDecision(expr.index1, nomsDecisions, masque) || (expr.index2 && contientDecision(expr.index2, nomsDecisions, masque))) {
+            hote.erreur(`l’indice d’une décision (« ${expr.nom} de … ») ne peut pas dépendre d’une décision.`, expr.ligne);
+          } else {
+            hote.typeDe(expr.index1);
+            if (expr.index2) hote.typeDe(expr.index2);
+          }
+          if (dec.noeud.sorte !== 'booleen') {
+            hote.erreur(`dans une condition logique de « optimiser : », « ${dec.noeud.nom} » n’est pas un booléen : écrivez une comparaison (par exemple « ${dec.noeud.nom} de … est egal a 1 »).`, expr.ligne);
+          }
+          return;
+        }
+        if (contientDecision(expr, nomsDecisions, masque)) {
+          hote.erreur('une condition logique attend une décision booléenne ou une comparaison entre expressions linéaires.', expr.ligne);
+          return;
+        }
+        const t = hote.typeDe(expr);
+        if (t.genre !== 'inconnu' && t.genre !== 'booleen') {
+          hote.erreur(`une condition logique de « optimiser : » attend vrai/faux ou une comparaison ; ici c'est ${decrireType(t)}.`, expr.ligne);
+        }
+        return;
+      }
+    }
+  };
+
   const analyserContrainte = (c: ContrainteOptim, masque: ReadonlySet<string>): void => {
     if (c.genre === 'boucle') {
       if (
@@ -435,6 +503,54 @@ function analyserBlocOptimiser(hote: HoteOptim, bloc: BlocOptimiser): TypeValeur
       return;
     }
 
+    if (c.genre === 'tousDifferents') {
+      aContrainteCombinatoire = true;
+      if (c.elements) {
+        for (const el of c.elements) analyserAffinite(el, masque);
+        return;
+      }
+      if (
+        (c.liste && contientDecision(c.liste, nomsDecisions, masque))
+        || (c.debut && contientDecision(c.debut, nomsDecisions, masque))
+        || (c.fin && contientDecision(c.fin, nomsDecisions, masque))
+      ) {
+        hote.erreur('la liste ou les bornes de « tous differents pour chaque » ne peuvent pas dépendre d’une décision.', c.ligne);
+        return;
+      }
+      const elemType = c.liste
+        ? verifierCollection(hote, c.liste, `« tous differents pour chaque ${c.variable!} dans … »`)
+        : ({ genre: 'nombre', entier: true } as TypeValeur);
+      if (c.debut) hote.typeDe(c.debut);
+      if (c.fin) hote.typeDe(c.fin);
+      const sousMasque = new Set(masque);
+      sousMasque.add(c.variable!);
+      hote.dansPortee([{ nom: c.variable!, type: elemType, ligne: c.ligne }], () => {
+        analyserAffinite(c.corps!, sousMasque);
+      });
+      return;
+    }
+
+    if (c.genre === 'implication') {
+      aContrainteCombinatoire = true;
+      analyserCondition(c.condition, masque);
+      analyserCondition(c.consequence, masque);
+      return;
+    }
+
+    if (c.genre === 'cardinalite') {
+      aContrainteCombinatoire = true;
+      if (contientDecision(c.seuil, nomsDecisions, masque)) {
+        hote.erreur('le nombre dans « au moins / au plus / exactement … parmi » ne peut pas dépendre d’une décision.', c.seuil.ligne);
+      } else {
+        const ts = hote.typeDe(c.seuil);
+        if (ts.genre !== 'inconnu' && ts.genre !== 'nombre') {
+          hote.erreur(`le seuil de « au moins / au plus / exactement … parmi » doit être un nombre entier ; ici c'est ${decrireType(ts)}.`, c.seuil.ligne);
+        }
+      }
+      for (const el of c.elements) analyserCondition(el, masque);
+      return;
+    }
+
     if (c.operateur === '<' || c.operateur === '>') {
       hote.erreur('une contrainte de « optimiser : » utilise « est inferieur ou egal a », « est superieur ou egal a » ou « est egal a » (pas une comparaison stricte).', c.ligne);
     }
@@ -453,7 +569,28 @@ function analyserBlocOptimiser(hote: HoteOptim, bloc: BlocOptimiser): TypeValeur
     analyserContrainte(c, masqueVide);
   }
 
+  // Routage automatique HiGHS vs OR-Tools CP-SAT et vérification des domaines entiers bornés.
+  let moteur: MoteurOptim = 'highs';
+  if (aContrainteCombinatoire) {
+    moteur = 'cpsat';
+    for (const d of bloc.decisions) {
+      if (d.sorte === 'nombre') {
+        hote.erreur(`les contraintes combinatoires (« tous differents », « si … alors », « … parmi ») exigent des décisions entières ou booléennes : « ${d.nom} » est un nombre continu.`, d.ligne);
+      } else if (d.sorte === 'entier' && (!d.min || !d.max)) {
+        hote.erreur(`pour une résolution combinatoire, la décision entière « ${d.nom} » doit indiquer une borne basse et une borne haute (entre … et …).`, d.ligne);
+      }
+    }
+  } else if (
+    !bloc.objectif
+    && bloc.decisions.length > 0
+    && bloc.decisions.every((d) => d.sorte === 'booleen' || (d.sorte === 'entier' && Boolean(d.min) && Boolean(d.max)))
+    && [...infosDecisions.values()].every((info) => !info.unite)
+  ) {
+    moteur = 'cpsat';
+  }
+
   hote.info.blocs.set(bloc, {
+    moteur,
     ...(uniteObjectif ? { uniteObjectif } : {}),
     decisions: infosDecisions,
   });

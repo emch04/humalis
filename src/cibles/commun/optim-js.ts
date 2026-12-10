@@ -3,17 +3,17 @@
  * - génère le code JavaScript d'un bloc `optimiser :` et de `resoudre fichier modele "…"` ;
  * - exécute HiGHS (`highs` 1.16.0 WebAssembly, MIT) dans un `worker_threads` avec `Atomics.wait` et garde-fou de délai.
  */
-import type { ContrainteOptimRI, ExprLineaireRI, ValeurFichierModeleRI, ValeurOptimRI } from '../../ri/optim.js';
+import type { ConditionOptimRI, ContrainteOptimRI, ExprLineaireRI, ValeurFichierModeleRI, ValeurOptimRI } from '../../ri/optim.js';
 import type { Valeur } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
 import { nomJs } from '../statique/valeurs.js';
 
-export const IMPORTS_OPTIM = `import { statSync as statOptimHumalis } from 'node:fs';
+export const IMPORTS_OPTIM = `import { statSync as statOptimHumalis, readdirSync as listerDossierOptimHumalis } from 'node:fs';
 import { Worker as WorkerOptimHumalis, MessageChannel as CanalOptimHumalis, receiveMessageOnPort as lirePortOptimHumalis } from 'node:worker_threads';
 import { createRequire as requireOptimHumalis } from 'node:module';
 import { fileURLToPath as cheminDeUrlOptimHumalis, pathToFileURL as urlDeCheminOptimHumalis } from 'node:url';
 import { dirname as dossierOptimHumalis, join as joindreOptimHumalis } from 'node:path';
-import { homedir as accueilOptimHumalis, platform as plateformeOptimHumalis } from 'node:os';
+import { homedir as accueilOptimHumalis, platform as plateformeOptimHumalis, arch as archOptimHumalis } from 'node:os';
 `;
 
 let compteurOptimJs = 0;
@@ -77,6 +77,39 @@ function exprAvecRangs(
   }
 }
 
+function conditionJs(
+  cond: ConditionOptimRI,
+  rangs: ReadonlyMap<string, { listeVar: string; idxVar: string }>,
+  x: (v: Valeur) => string,
+): string {
+  switch (cond.genre) {
+    case 'ou':
+      return `{ genre: 'ou', elements: [${conditionJs(cond.gauche, rangs, x)}, ${conditionJs(cond.droite, rangs, x)}] }`;
+    case 'et':
+      return `{ genre: 'et', elements: [${conditionJs(cond.gauche, rangs, x)}, ${conditionJs(cond.droite, rangs, x)}] }`;
+    case 'non':
+      return `{ genre: 'non', valeur: ${conditionJs(cond.valeur, rangs, x)} }`;
+    case 'constanteBool':
+      return `{ genre: 'constante', valeur: Boolean(${x(cond.valeur)}) }`;
+    case 'decisionBool': {
+      const arg1 = cond.index1 ? x(cond.index1) : 'undefined';
+      const arg2 = cond.index2 ? x(cond.index2) : 'undefined';
+      const r1 = cond.index1?.type === 'variable' ? rangs.get(cond.index1.nom) : undefined;
+      const r2 = cond.index2?.type === 'variable' ? rangs.get(cond.index2.nom) : undefined;
+      const rang1 = r1 ? `{ liste: ${r1.listeVar}, rang: ${r1.idxVar} }` : 'null';
+      const rang2 = r2 ? `{ liste: ${r2.listeVar}, rang: ${r2.idxVar} }` : 'null';
+      return `{ genre: 'varBool', var: __ctx.col(${chaine(cond.nom)}, ${arg1}, ${rang1}, ${arg2}, ${rang2}, ${cond.ligne}) }`;
+    }
+    case 'comparaison': {
+      const tVar = tmpJs('ct');
+      const kVar = tmpJs('ck');
+      const g = exprAvecRangs(cond.gauche, '1', tVar, kVar, rangs, x);
+      const d = exprAvecRangs(cond.droite, '-1', tVar, kVar, rangs, x);
+      return `(() => { const ${tVar} = new Map(); let ${kVar} = 0; ${g} ${d} return __ctx.comparaison(${tVar}, ${chaine(cond.operateur)}, -${kVar}, ${cond.ligne}); })()`;
+    }
+  }
+}
+
 function contrainteJs(
   c: ContrainteOptimRI,
   rangs: ReadonlyMap<string, { listeVar: string; idxVar: string }>,
@@ -98,6 +131,44 @@ function contrainteJs(
     sousRangs.delete(c.variable);
     const corps = c.corps.map((s) => contrainteJs(s, sousRangs, x)).join('\n');
     return `{ const ${deb} = Math.trunc(Number(${x(c.debut!)})); const ${fin} = Math.trunc(Number(${x(c.fin!)})); for (let ${vJs} = ${deb}; ${vJs} <= ${fin}; ${vJs}++) { ${corps} } }`;
+  }
+  if (c.genre === 'tousDifferents') {
+    const arrVar = tmpJs('td');
+    if (c.elements) {
+      const items = c.elements.map((el) => {
+        const tVar = tmpJs('t');
+        const kVar = tmpJs('k');
+        const body = exprAvecRangs(el, '1', tVar, kVar, rangs, x);
+        return `{ const ${tVar} = new Map(); let ${kVar} = 0; ${body} ${arrVar}.push(__ctx.exprAffine(${tVar}, ${kVar}, ${c.ligne})); }`;
+      }).join('\n');
+      return `{ const ${arrVar} = []; ${items} __ctx.tousDifferents(${arrVar}, ${c.ligne}); }`;
+    }
+    const vJs = nomJs(c.variable!);
+    const tVar = tmpJs('t');
+    const kVar = tmpJs('k');
+    if (c.liste) {
+      const lVar = tmpJs('tdl');
+      const iVar = tmpJs('tdi');
+      const sousRangs = new Map(rangs);
+      sousRangs.set(c.variable!, { listeVar: lVar, idxVar: iVar });
+      const body = exprAvecRangs(c.corps!, '1', tVar, kVar, sousRangs, x);
+      return `{ const ${arrVar} = []; const ${lVar} = ${x(c.liste)}; for (let ${iVar} = 0; ${iVar} < ${lVar}.length; ${iVar}++) { const ${vJs} = ${lVar}[${iVar}]; const ${tVar} = new Map(); let ${kVar} = 0; ${body} ${arrVar}.push(__ctx.exprAffine(${tVar}, ${kVar}, ${c.ligne})); } __ctx.tousDifferents(${arrVar}, ${c.ligne}); }`;
+    }
+    const deb = tmpJs('tddeb');
+    const fin = tmpJs('tdfin');
+    const sousRangs = new Map(rangs);
+    sousRangs.delete(c.variable!);
+    const body = exprAvecRangs(c.corps!, '1', tVar, kVar, sousRangs, x);
+    return `{ const ${arrVar} = []; const ${deb} = Math.trunc(Number(${x(c.debut!)})); const ${fin} = Math.trunc(Number(${x(c.fin!)})); for (let ${vJs} = ${deb}; ${vJs} <= ${fin}; ${vJs}++) { const ${tVar} = new Map(); let ${kVar} = 0; ${body} ${arrVar}.push(__ctx.exprAffine(${tVar}, ${kVar}, ${c.ligne})); } __ctx.tousDifferents(${arrVar}, ${c.ligne}); }`;
+  }
+  if (c.genre === 'implication') {
+    const condCode = conditionJs(c.condition, rangs, x);
+    const conseqCode = conditionJs(c.consequence, rangs, x);
+    return `__ctx.implication(${condCode}, ${conseqCode}, ${c.ligne});`;
+  }
+  if (c.genre === 'cardinalite') {
+    const elems = c.elements.map((el) => conditionJs(el, rangs, x)).join(', ');
+    return `__ctx.cardinalite(${chaine(c.mode)}, Number(${x(c.seuil)}), [${elems}], ${c.ligne});`;
   }
   const tVar = tmpJs('t');
   const kVar = tmpJs('k');
@@ -132,7 +203,7 @@ export function optimiserJs(valeur: ValeurOptimRI, x: (v: Valeur) => string): st
   const contraintesCode = `(__ctx) => {\n${valeur.contraintes.map((c) => contrainteJs(c, rangsVides, x)).join('\n')}\n}`;
   const delaiCode = valeur.delai ? `Number(${x(valeur.delai)})` : '30';
 
-  return `optimiserHumalis({ decisions: [${decisionsCode}], objectif: ${objectifCode}, contraintes: ${contraintesCode}, delai: ${delaiCode}, ligne: ${valeur.ligne} })`;
+  return `optimiserHumalis({ moteur: ${chaine(valeur.moteur)}, decisions: [${decisionsCode}], objectif: ${objectifCode}, contraintes: ${contraintesCode}, delai: ${delaiCode}, ligne: ${valeur.ligne} })`;
 }
 
 /** Traduit `resoudre fichier modele "…"` en appel JS synchrone. */
@@ -353,11 +424,85 @@ function appelerHighsHumalis(requete, delaiSec) {
   return msg;
 }
 
+function trouverCliOrToolsHumalis() {
+  const exe = plateformeOptimHumalis() === 'win32' ? 'humalis-ortools-cli.exe' : 'humalis-ortools-cli';
+  const ici = dossierOptimHumalis(cheminDeUrlOptimHumalis(import.meta.url));
+  const candidats = [joindreOptimHumalis(ici, 'ortools', exe)];
+  if (process.env.HUMALIS_ORTOOLS_CLI) candidats.push(process.env.HUMALIS_ORTOOLS_CLI);
+  const cache = process.env.HUMALIS_CACHE
+    || (plateformeOptimHumalis() === 'darwin'
+      ? joindreOptimHumalis(accueilOptimHumalis(), 'Library', 'Caches', 'humalis')
+      : plateformeOptimHumalis() === 'win32'
+        ? joindreOptimHumalis(process.env.LOCALAPPDATA || joindreOptimHumalis(accueilOptimHumalis(), 'AppData', 'Local'), 'humalis')
+        : joindreOptimHumalis(process.env.XDG_CACHE_HOME || joindreOptimHumalis(accueilOptimHumalis(), '.cache'), 'humalis'));
+  const dossierOr = joindreOptimHumalis(cache, 'ortools');
+  const suffixe = '-' + plateformeOptimHumalis() + '-' + archOptimHumalis();
+  if (existsSync(dossierOr)) {
+    try {
+      const entrees = listerDossierOptimHumalis(dossierOr)
+        .filter((n) => n.startsWith('enveloppe-') && n.endsWith(suffixe))
+        .map((n) => {
+          const p = joindreOptimHumalis(dossierOr, n, exe);
+          return existsSync(p) ? { p, m: statOptimHumalis(p).mtimeMs } : null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.m - a.m);
+      for (const e of entrees) candidats.push(e.p);
+    } catch {}
+  }
+  for (const c of candidats) {
+    if (existsSync(c)) return c;
+  }
+  throw new Error("le moteur d'optimisation OR-Tools (humalis-ortools-cli) est introuvable : compilez avec « humalis compile --cible programme » ou placez le dossier « ortools » à côté du programme.");
+}
+
+function appelerOrToolsHumalis(requete, delaiSec) {
+  const cli = trouverCliOrToolsHumalis();
+  const debut = performance.now();
+  const gardeFouMs = Math.max(3000, Math.ceil(delaiSec * 1000) + 5000);
+  const fini = spawnSync(cli, [], {
+    input: JSON.stringify(requete),
+    encoding: 'utf8',
+    timeout: gardeFouMs,
+    killSignal: 'SIGKILL',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (fini.error) {
+    if (fini.error.code === 'ETIMEDOUT') {
+      return { statut: 'temps depasse', objectif: null, ecart: 0, duree: (performance.now() - debut) / 1000, valeurs: null, tournees: [], debuts: null, fins: null };
+    }
+    throw new Error("impossible de lancer le moteur OR-Tools : " + fini.error.message);
+  }
+  const brut = (fini.stdout || '').trim();
+  if (!brut) {
+    throw new Error("le moteur OR-Tools n'a renvoyé aucune réponse" + (fini.stderr ? ' (' + fini.stderr.trim().slice(0, 200) + ')' : '') + '.');
+  }
+  const rep = JSON.parse(brut);
+  if (rep.erreur) throw new Error(rep.erreur);
+  return rep;
+}
+
+function echelleEntiereHumalis(nombres) {
+  let echelle = 1;
+  for (let k = 0; k <= 6; k++) {
+    let ok = true;
+    for (const v of nombres) {
+      if (!Number.isFinite(v)) continue;
+      const prod = v * echelle;
+      if (Math.abs(prod - Math.round(prod)) > 1e-6) { ok = false; break; }
+    }
+    if (ok) return echelle;
+    echelle *= 10;
+  }
+  return 1000000;
+}
+
 function optimiserHumalis(spec) {
   const delai = spec.delai;
   if (!Number.isFinite(delai) || delai <= 0) {
     throw new Error('le délai de « en au plus … secondes » doit être strictement supérieur à 0 (ligne ' + spec.ligne + ').');
   }
+  const estCpSat = spec.moteur === 'cpsat';
   const variables = [];
   const infos = new Map();
   for (const d of spec.decisions) {
@@ -372,10 +517,17 @@ function optimiserHumalis(spec) {
       if ((lb !== null && !Number.isFinite(lb)) || (ub !== null && !Number.isFinite(ub))) {
         throw new Error('borne invalide pour la décision « ' + d.nom + ' » (ligne ' + d.ligne + ').');
       }
+      if (estCpSat) {
+        if (lb === null || ub === null) {
+          throw new Error('la décision « ' + d.nom + ' » doit avoir une borne basse et une borne haute pour une résolution combinatoire (ligne ' + d.ligne + ').');
+        }
+        lb = Math.ceil(lb - 1e-9);
+        ub = Math.floor(ub + 1e-9);
+      }
       if (lb !== null && ub !== null && lb > ub) {
         throw new Error('les bornes de la décision « ' + d.nom + ' » sont inversées (' + lb + ' > ' + ub + ', ligne ' + d.ligne + ').');
       }
-      variables.push({ basse: lb, haute: ub, cout: 0, type: d.sorte === 'nombre' ? 'continu' : d.sorte });
+      variables.push({ basse: lb, haute: ub, cout: 0, type: d.sorte === 'nombre' ? 'continu' : d.sorte, booleen: d.sorte === 'booleen' });
     };
     if (d.arite === 0) {
       const [mn, mx] = d.bornes();
@@ -413,28 +565,59 @@ function optimiserHumalis(spec) {
     throw new Error('élément introuvable dans l’index de la décision « ' + nom + ' » (ligne ' + ligne + ').');
   };
 
+  const resoudreCol = (nom, idx1, rang1, idx2, rang2, ligne) => {
+    const info = infos.get(nom);
+    if (!info) throw new Error('décision inconnue « ' + nom + ' » (ligne ' + ligne + ').');
+    if (info.arite === 0) return info.debut;
+    if (info.arite === 1) return info.debut + trouverIndice(info.liste1, idx1, rang1, nom, ligne);
+    const i = trouverIndice(info.liste1, idx1, rang1, nom, ligne);
+    const j = trouverIndice(info.liste2, idx2, rang2, nom, ligne);
+    return info.debut + i * info.n2 + j;
+  };
+
   const contraintes = [];
+  const contraintesCp = [];
   const ctx = {
+    col: resoudreCol,
     terme(termes, nom, coeff, idx1, rang1, idx2, rang2, ligne) {
       if (coeff === 0) return;
       if (!Number.isFinite(coeff)) throw new Error('coefficient invalide dans « optimiser : » (ligne ' + ligne + ').');
-      const info = infos.get(nom);
-      if (!info) throw new Error('décision inconnue « ' + nom + ' » (ligne ' + ligne + ').');
-      let col;
-      if (info.arite === 0) {
-        col = info.debut;
-      } else if (info.arite === 1) {
-        const i = trouverIndice(info.liste1, idx1, rang1, nom, ligne);
-        col = info.debut + i;
-      } else {
-        const i = trouverIndice(info.liste1, idx1, rang1, nom, ligne);
-        const j = trouverIndice(info.liste2, idx2, rang2, nom, ligne);
-        col = info.debut + i * info.n2 + j;
-      }
+      const col = resoudreCol(nom, idx1, rang1, idx2, rang2, ligne);
       termes.set(col, (termes.get(col) ?? 0) + coeff);
     },
+    exprAffine(termes, constante, ligne) {
+      if (!Number.isFinite(constante)) throw new Error('constante invalide dans « optimiser : » (ligne ' + ligne + ').');
+      const indices = [];
+      const bruts = [];
+      for (const [k, v] of termes) { if (v !== 0) { indices.push(k); bruts.push(v); } }
+      const ech = echelleEntiereHumalis([...bruts, constante]);
+      return { indices, coeffs: bruts.map((v) => Math.round(v * ech)), constante: Math.round(constante * ech) };
+    },
+    comparaison(termes, op, rhs, ligne) {
+      if (!Number.isFinite(rhs)) throw new Error('constante invalide dans une condition (ligne ' + ligne + ').');
+      const indices = [];
+      const bruts = [];
+      for (const [k, v] of termes) { if (v !== 0) { indices.push(k); bruts.push(v); } }
+      const ech = echelleEntiereHumalis([...bruts, rhs]);
+      return { genre: 'comparaison', indices, coeffs: bruts.map((v) => Math.round(v * ech)), rhs: Math.round(rhs * ech), op };
+    },
+    tousDifferents(expressions, ligne) {
+      if (contraintesCp.length >= OPTIM_MAX_ROWS_HUMALIS) throw new Error('le modèle dépasse le plafond de contraintes autorisé (ligne ' + ligne + ').');
+      contraintesCp.push({ genre: 'tousDifferents', expressions });
+    },
+    implication(condition, consequence, ligne) {
+      if (contraintesCp.length >= OPTIM_MAX_ROWS_HUMALIS) throw new Error('le modèle dépasse le plafond de contraintes autorisé (ligne ' + ligne + ').');
+      contraintesCp.push({ genre: 'implication', condition, consequence });
+    },
+    cardinalite(mode, seuil, elements, ligne) {
+      if (!Number.isFinite(seuil)) throw new Error('seuil invalide dans une contrainte de cardinalité (ligne ' + ligne + ').');
+      const k = Math.round(seuil);
+      const basse = mode === 'auPlus' ? 0 : k;
+      const haute = mode === 'auMoins' ? elements.length : k;
+      contraintesCp.push({ genre: 'cardinalite', elements, basse, haute });
+    },
     contrainte(termes, op, rhs, ligne) {
-      if (contraintes.length >= OPTIM_MAX_ROWS_HUMALIS) {
+      if (contraintes.length + contraintesCp.length >= OPTIM_MAX_ROWS_HUMALIS) {
         throw new Error('le modèle dépasse le plafond de contraintes autorisé (ligne ' + ligne + ').');
       }
       if (!Number.isFinite(rhs)) throw new Error('constante invalide dans une contrainte (ligne ' + ligne + ').');
@@ -443,33 +626,72 @@ function optimiserHumalis(spec) {
       for (const [k, v] of termes) {
         if (v !== 0) { indices.push(k); valeurs.push(v); }
       }
-      const basse = op === '<=' ? null : rhs;
-      const haute = op === '>=' ? null : rhs;
-      contraintes.push({ indices, valeurs, basse, haute });
+      if (estCpSat) {
+        const ech = echelleEntiereHumalis([...valeurs, rhs]);
+        const coeffs = valeurs.map((v) => Math.round(v * ech));
+        const r = Math.round(rhs * ech);
+        contraintesCp.push({
+          genre: 'lineaire',
+          indices,
+          coeffs,
+          basse: op === '<=' ? null : r,
+          haute: op === '>=' ? null : r,
+        });
+      } else {
+        const basse = op === '<=' ? null : rhs;
+        const haute = op === '>=' ? null : rhs;
+        contraintes.push({ indices, valeurs, basse, haute });
+      }
     },
   };
 
   let sens = 'aucun';
   let constanteObj = 0;
+  let objCp = null;
   if (spec.objectif) {
     sens = spec.objectif.sens;
     const obj = spec.objectif.remplir(ctx);
     constanteObj = obj.constante;
-    for (const [col, coeff] of obj.termes) {
-      variables[col].cout = coeff;
+    if (estCpSat) {
+      const indices = [];
+      const bruts = [];
+      for (const [col, coeff] of obj.termes) {
+        if (coeff !== 0) { indices.push(col); bruts.push(coeff); }
+      }
+      const ech = echelleEntiereHumalis([...bruts, constanteObj]);
+      objCp = {
+        sens,
+        indices,
+        coeffs: bruts.map((v) => Math.round(v * ech)),
+        constante: Math.round(constanteObj * ech),
+        echelle: ech,
+      };
+    } else {
+      for (const [col, coeff] of obj.termes) {
+        variables[col].cout = coeff;
+      }
     }
   }
   spec.contraintes(ctx);
 
-  const rep = appelerHighsHumalis({
-    genre: 'modele',
-    sens,
-    constante: constanteObj,
-    variables,
-    contraintes,
-    delai,
-    deterministe: true,
-  }, delai);
+  const rep = estCpSat
+    ? appelerOrToolsHumalis({
+        genre: 'cpsat',
+        variables: variables.map((v) => ({ basse: v.basse, haute: v.haute, booleen: v.booleen })),
+        contraintes: contraintesCp,
+        objectif: objCp,
+        delai,
+        deterministe: true,
+      }, delai)
+    : appelerHighsHumalis({
+        genre: 'modele',
+        sens,
+        constante: constanteObj,
+        variables,
+        contraintes,
+        delai,
+        deterministe: true,
+      }, delai);
 
   const solution = {};
   for (const d of spec.decisions) {

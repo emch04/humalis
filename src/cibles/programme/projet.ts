@@ -1,7 +1,8 @@
 import { IMPORTS_TABLEAUX, TABLEAUX_JS, TABLEAUX_NODE_JS, avecPlansDeTableaux, utiliseTableaux } from '../commun/tableaux-js.js';
 import { IMPORTS_OPTIM, OPTIM_NODE_JS } from '../commun/optim-js.js';
 import { licencesTiercesHighs } from '../commun/optim-natif.js';
-import { utiliseOptim } from '../../ri/optim.js';
+import { licencesTiercesOrTools } from '../commun/optim-ortools-natif.js';
+import { utiliseHighs, utiliseOptim, utiliseOrTools } from '../../ri/optim.js';
 import { archivesProgrammeJs, IMPORTS_ARCHIVES_JS } from '../commun/archives-js.js';
 import { PERSISTANCE_NODE_JS } from '../commun/persistance-js.js';
 /**
@@ -438,7 +439,9 @@ function genererLeProgramme(application: Application, options: { nom: string; so
   const avecParallele = paralleles.length > 0;
   const avecArchives = utiliseArchives([application.programme, application.fonctions]);
   const avecTableaux = utiliseTableaux([application.programme, application.fonctions]);
-  const avecOptim = utiliseOptim([application.programme, application.fonctions]);
+  const avecHighs = utiliseHighs([application.programme, application.fonctions]);
+  const avecOrTools = utiliseOrTools([application.programme, application.fonctions]);
+  const avecOptim = avecHighs || avecOrTools;
   const lancementPrincipal = `// Le programme attend encore quand plus rien ne peut arriver (un canal vide que personne ne remplit) : il le dit.
 let programmeFiniHumalis = false;
 process.on('exit', () => {
@@ -502,7 +505,9 @@ npm install @duckdb/node-api
   const sorties = new Map<string, string>([
     ['programme.mjs', code],
     ['LISEZMOI.md', lisezmoi],
-    ...(avecOptim ? [['LICENCES-TIERCES-OPTIM.md', licencesTiercesHighs('node')] as [string, string]] : []),
+    ...(avecOptim
+      ? [['LICENCES-TIERCES-OPTIM.md', [avecHighs ? licencesTiercesHighs('node') : '', avecOrTools ? licencesTiercesOrTools() : ''].filter(Boolean).join('\n\n')] as [string, string]]
+      : []),
   ]);
   if (avecVision) {
     const visionWeb = options.visionWeb ?? lireVisionWeb();

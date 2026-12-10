@@ -48,6 +48,14 @@ export interface AccesDecisionOptim {
 }
 
 export type OperateurContrainteOptim = '<=' | '>=' | '=' | '<' | '>';
+export type OperateurConditionOptim = '<=' | '>=' | '=' | '!=' | '<' | '>';
+
+export type ConditionOptim =
+  | { genre: 'ou'; gauche: ConditionOptim; droite: ConditionOptim; ligne: number }
+  | { genre: 'et'; gauche: ConditionOptim; droite: ConditionOptim; ligne: number }
+  | { genre: 'non'; valeur: ConditionOptim; ligne: number }
+  | { genre: 'comparaison'; gauche: Expression; operateur: OperateurConditionOptim; droite: Expression; ligne: number }
+  | { genre: 'booleen'; valeur: Expression; ligne: number };
 
 export type ContrainteOptim =
   | {
@@ -55,6 +63,29 @@ export type ContrainteOptim =
       gauche: Expression;
       operateur: OperateurContrainteOptim;
       droite: Expression;
+      ligne: number;
+    }
+  | {
+      genre: 'tousDifferents';
+      variable?: string;
+      liste?: Expression;
+      debut?: Expression;
+      fin?: Expression;
+      corps?: Expression;
+      elements?: Expression[];
+      ligne: number;
+    }
+  | {
+      genre: 'implication';
+      condition: ConditionOptim;
+      consequence: ConditionOptim;
+      ligne: number;
+    }
+  | {
+      genre: 'cardinalite';
+      mode: 'auMoins' | 'auPlus' | 'exactement';
+      seuil: Expression;
+      elements: ConditionOptim[];
       ligne: number;
     }
   | {
@@ -159,14 +190,7 @@ export function analyserValeurOptim(flux: FluxTokens, outils: OutilsOptim): Expr
     if (arite !== undefined && de(flux, 1) && commenceValeurOuParenthese(flux.regarder(1))) {
       flux.avancer();
       const index1 = outils.facteurSeul(flux);
-      if (arite === 2) {
-        if (flux.accepter('PONCTUATION', ',')) {
-          const index2 = outils.facteurSeul(flux);
-          return { type: 'AccesDecisionOptim', nom, index1, index2, ligne };
-        }
-        return { type: 'AccesDecisionOptim', nom, index1, ligne };
-      }
-      if (flux.accepter('PONCTUATION', ',')) {
+      if (arite === 2 && flux.accepter('PONCTUATION', ',')) {
         const index2 = outils.facteurSeul(flux);
         return { type: 'AccesDecisionOptim', nom, index1, index2, ligne };
       }
@@ -249,11 +273,11 @@ function lireBlocOptimiser(flux: FluxTokens, ligne: number, outils: OutilsOptim)
         return;
       }
       if (estLeMot(t, 'contrainte')) {
-        contraintes.push(lireContrainte(flux));
+        contraintes.push(lireContrainte(flux, outils));
         return;
       }
       if (estLeMot(t, 'pour') && mot(flux, 'chaque', 1)) {
-        contraintes.push(lireBoucleContraintes(flux));
+        contraintes.push(lireBoucleContraintes(flux, outils));
         return;
       }
       if (estLeMot(t, 'en') && mot(flux, 'plus', 1)) {
@@ -401,12 +425,237 @@ function lireChoisir(flux: FluxTokens, outils: OutilsOptim): DecisionOptim {
   };
 }
 
-function lireContrainte(flux: FluxTokens): Extract<ContrainteOptim, { genre: 'lineaire' }> {
+function estDifferentMot(t: Token): boolean {
+  return estLeMot(t, 'different') || estLeMot(t, 'differents') || estLeMot(t, 'differentes');
+}
+
+function lireContrainte(flux: FluxTokens, outils: OutilsOptim): ContrainteOptim {
   const debut = flux.avancer(); // « contrainte »
+  const t = flux.actuel();
+
+  // « contrainte tous differents pour chaque t dans liste : expr » ou « contrainte tous differents parmi [...] ».
+  if ((estLeMot(t, 'tous') || estLeMot(t, 'toutes')) && estDifferentMot(flux.regarder(1))) {
+    return lireTousDifferents(flux, debut.ligne, outils);
+  }
+
+  // « contrainte si <condition> alors <condition> ».
+  if (estLeMot(t, 'si')) {
+    return lireImplication(flux, debut.ligne);
+  }
+
+  // « contrainte au moins k parmi [...] » / « au plus k parmi [...] » / « exactement k parmi [...] ».
+  if (
+    estLeMot(t, 'exactement')
+    || (flux.liaisonAvant()?.valeur === 'au' && (estLeMot(t, 'moins') || estLeMot(t, 'plus')))
+  ) {
+    return lireCardinalite(flux, debut.ligne);
+  }
+
   const gauche = analyserExpression(flux);
   const operateur = lireComparateurContrainte(flux, debut.ligne);
   const droite = analyserExpression(flux);
   return { genre: 'lineaire', gauche, operateur, droite, ligne: debut.ligne };
+}
+
+function lireTousDifferents(flux: FluxTokens, ligne: number, outils: OutilsOptim): Extract<ContrainteOptim, { genre: 'tousDifferents' }> {
+  flux.avancer(); // « tous » / « toutes »
+  flux.avancer(); // « differents »
+  if (estLeMot(flux.actuel(), 'parmi')) {
+    flux.avancer();
+    flux.attendre('PONCTUATION', '[', 'une liste entre crochets après « tous differents parmi » : contrainte tous differents parmi [x, y, z]');
+    const elements: Expression[] = [];
+    if (!flux.verifier('PONCTUATION', ']')) {
+      for (;;) {
+        elements.push(analyserExpression(flux));
+        if (!flux.accepter('PONCTUATION', ',')) break;
+      }
+    }
+    flux.attendre('PONCTUATION', ']', '« ] » à la fin de « tous differents parmi […] »');
+    return { genre: 'tousDifferents', elements, ligne };
+  }
+  if (estLeMot(flux.actuel(), 'pour') && mot(flux, 'chaque', 1)) {
+    flux.avancer();
+    flux.avancer();
+    const variable = flux.attendreNom('le nom de l’élément dans « tous differents pour chaque t dans … : … »').nom;
+    let liste: Expression | undefined;
+    let borneDebut: Expression | undefined;
+    let borneFin: Expression | undefined;
+    if (flux.liaisonA(0)?.valeur === 'de' && !flux.verifier('MOT_CLE', 'dans')) {
+      borneDebut = outils.facteurSeul(flux);
+      if (flux.liaisonA(0)?.valeur !== 'a' && !estLeMot(flux.actuel(), 'a')) {
+        throw new ErreurSyntaxique('on écrit : tous differents pour chaque i de 1 a n : …', ligne);
+      }
+      if (estLeMot(flux.actuel(), 'a')) flux.avancer();
+      borneFin = outils.facteurSeul(flux);
+    } else {
+      flux.attendre('MOT_CLE', 'dans', '« dans » suivi de la liste (tous differents pour chaque t dans taches : …)');
+      liste = analyserExpression(flux);
+    }
+    flux.attendre('PONCTUATION', ':', '« : » suivi de l’expression dans « tous differents pour chaque … : … »');
+    const corps = analyserExpression(flux);
+    return {
+      genre: 'tousDifferents',
+      variable,
+      ...(liste ? { liste } : { debut: borneDebut, fin: borneFin }),
+      corps,
+      ligne,
+    };
+  }
+  throw new ErreurSyntaxique(
+    'après « tous differents », on écrit « pour chaque t dans liste : … » ou « parmi [x, y, z] ».',
+    flux.actuel().ligne,
+  );
+}
+
+function lireImplication(flux: FluxTokens, ligne: number): Extract<ContrainteOptim, { genre: 'implication' }> {
+  flux.avancer(); // « si »
+  const condition = lireConditionOu(flux);
+  if (!estLeMot(flux.actuel(), 'alors')) {
+    throw new ErreurSyntaxique('dans une contrainte logique, on écrit « alors » après la condition : contrainte si <condition> alors <condition>', flux.actuel().ligne);
+  }
+  flux.avancer();
+  const consequence = lireConditionOu(flux);
+  return { genre: 'implication', condition, consequence, ligne };
+}
+
+function lireCardinalite(flux: FluxTokens, ligne: number): Extract<ContrainteOptim, { genre: 'cardinalite' }> {
+  const t = flux.avancer();
+  const mode: 'auMoins' | 'auPlus' | 'exactement' = estLeMot(t, 'exactement')
+    ? 'exactement'
+    : estLeMot(t, 'moins')
+      ? 'auMoins'
+      : 'auPlus';
+  const seuil = analyserExpression(flux);
+  if (!estLeMot(flux.actuel(), 'parmi')) {
+    throw new ErreurSyntaxique('on écrit « parmi […] » après le nombre : contrainte au moins 2 parmi [a, b, c]', flux.actuel().ligne);
+  }
+  flux.avancer();
+  flux.attendre('PONCTUATION', '[', 'une liste entre crochets après « parmi » : contrainte au moins 2 parmi [a, b, c]');
+  const elements: ConditionOptim[] = [];
+  if (!flux.verifier('PONCTUATION', ']')) {
+    for (;;) {
+      elements.push(lireConditionOu(flux));
+      if (!flux.accepter('PONCTUATION', ',')) break;
+    }
+  }
+  flux.attendre('PONCTUATION', ']', '« ] » à la fin de la liste après « parmi »');
+  return { genre: 'cardinalite', mode, seuil, elements, ligne };
+}
+
+function lireConditionOu(flux: FluxTokens): ConditionOptim {
+  let gauche = lireConditionEt(flux);
+  while (estLeMot(flux.actuel(), 'ou')) {
+    const l = flux.avancer().ligne;
+    const droite = lireConditionEt(flux);
+    gauche = { genre: 'ou', gauche, droite, ligne: l };
+  }
+  return gauche;
+}
+
+function lireConditionEt(flux: FluxTokens): ConditionOptim {
+  let gauche = lireConditionAtome(flux);
+  while (estLeMot(flux.actuel(), 'et')) {
+    const l = flux.avancer().ligne;
+    const droite = lireConditionAtome(flux);
+    gauche = { genre: 'et', gauche, droite, ligne: l };
+  }
+  return gauche;
+}
+
+function lireConditionAtome(flux: FluxTokens): ConditionOptim {
+  const t = flux.actuel();
+  if (estLeMot(t, 'non')) {
+    flux.avancer();
+    return { genre: 'non', valeur: lireConditionAtome(flux), ligne: t.ligne };
+  }
+  if (flux.verifier('PONCTUATION', '(')) {
+    const m = flux.marque();
+    flux.avancer();
+    try {
+      const dedans = lireConditionOu(flux);
+      if (flux.accepter('PONCTUATION', ')')) {
+        const suiv = flux.actuel();
+        const suiteArith = (suiv.type === 'PONCTUATION' && ['+', '-', '*', '/'].includes(suiv.valeur))
+          || estLeMot(suiv, 'est');
+        if (!suiteArith) return dedans;
+      }
+    } catch {
+      // C'était une expression parenthésée dans une comparaison (ex. (a + b) est egal a 5).
+    }
+    flux.revenir(m);
+  }
+  const gauche = analyserExpression(flux);
+  if (flux.verifier('MOT_CLE', 'est')) {
+    const negLiaison = flux.liaisonAvant()?.valeur === 'n';
+    flux.avancer(); // « est »
+    let inverser = negLiaison;
+    if (estLeMot(flux.actuel(), 'pas')) {
+      flux.avancer();
+      inverser = true;
+    }
+    if (estLeMot(flux.actuel(), 'vrai')) {
+      flux.avancer();
+      const base: ConditionOptim = { genre: 'booleen', valeur: gauche, ligne: t.ligne };
+      return inverser ? { genre: 'non', valeur: base, ligne: t.ligne } : base;
+    }
+    if (estLeMot(flux.actuel(), 'faux')) {
+      flux.avancer();
+      const base: ConditionOptim = { genre: 'booleen', valeur: gauche, ligne: t.ligne };
+      return inverser ? base : { genre: 'non', valeur: base, ligne: t.ligne };
+    }
+    let operateur: OperateurConditionOptim;
+    if (estDifferentMot(flux.actuel())) {
+      flux.avancer();
+      operateur = inverser ? '=' : '!=';
+    } else {
+      const m = flux.marque();
+      const u = flux.actuel();
+      if (estLeMot(u, 'egal')) {
+        flux.avancer();
+        operateur = inverser ? '!=' : '=';
+      } else if (estLeMot(u, 'inferieur')) {
+        flux.avancer();
+        if (estLeMot(flux.actuel(), 'ou') && mot(flux, 'egal', 1)) {
+          flux.avancer(); flux.avancer();
+          operateur = inverser ? '>' : '<=';
+        } else {
+          operateur = inverser ? '>=' : '<';
+        }
+      } else if (estLeMot(u, 'superieur')) {
+        flux.avancer();
+        if (estLeMot(flux.actuel(), 'ou') && mot(flux, 'egal', 1)) {
+          flux.avancer(); flux.avancer();
+          operateur = inverser ? '<' : '>=';
+        } else {
+          operateur = inverser ? '<=' : '>';
+        }
+      } else if (estLeMot(u, 'plus') && (mot(flux, 'petit', 1) || mot(flux, 'grand', 1))) {
+        const petit = mot(flux, 'petit', 1);
+        flux.avancer(); flux.avancer();
+        if (estLeMot(flux.actuel(), 'ou') && mot(flux, 'egal', 1)) {
+          flux.avancer(); flux.avancer();
+          operateur = petit ? (inverser ? '>' : '<=') : (inverser ? '<' : '>=');
+        } else {
+          if (estLeMot(flux.actuel(), 'que')) flux.avancer();
+          operateur = petit ? (inverser ? '>=' : '<') : (inverser ? '<=' : '>');
+        }
+      } else {
+        flux.revenir(m);
+        throw new ErreurSyntaxique(
+          'dans une condition de « optimiser : », on compare avec « est egal a », « est different de », « est inferieur ou egal a », « est superieur ou egal a », « est vrai » ou « est faux ».',
+          u.ligne,
+        );
+      }
+    }
+    const droite = analyserExpression(flux);
+    if (droite.type === 'Booleen' && (operateur === '=' || operateur === '!=')) {
+      const base: ConditionOptim = { genre: 'booleen', valeur: gauche, ligne: t.ligne };
+      const vraiAttendu = operateur === '=' ? droite.valeur : !droite.valeur;
+      return vraiAttendu ? base : { genre: 'non', valeur: base, ligne: t.ligne };
+    }
+    return { genre: 'comparaison', gauche, operateur, droite, ligne: t.ligne };
+  }
+  return { genre: 'booleen', valeur: gauche, ligne: t.ligne };
 }
 
 function lireComparateurContrainte(flux: FluxTokens, ligne: number): OperateurContrainteOptim {
@@ -457,7 +706,7 @@ function lireComparateurContrainte(flux: FluxTokens, ligne: number): OperateurCo
   );
 }
 
-function lireBoucleContraintes(flux: FluxTokens): Extract<ContrainteOptim, { genre: 'boucle' }> {
+function lireBoucleContraintes(flux: FluxTokens, outils: OutilsOptim): Extract<ContrainteOptim, { genre: 'boucle' }> {
   const debut = flux.avancer(); // « pour »
   flux.avancer(); // « chaque »
   const variable = flux.attendreNom('le nom de l’élément parcouru dans « pour chaque … »').nom;
@@ -482,11 +731,11 @@ function lireBoucleContraintes(flux: FluxTokens): Extract<ContrainteOptim, { gen
   chaqueLigne(flux, () => {
     const t = flux.actuel();
     if (estLeMot(t, 'contrainte')) {
-      corps.push(lireContrainte(flux));
+      corps.push(lireContrainte(flux, outils));
       return;
     }
     if (estLeMot(t, 'pour') && mot(flux, 'chaque', 1)) {
-      corps.push(lireBoucleContraintes(flux));
+      corps.push(lireBoucleContraintes(flux, outils));
       return;
     }
     throw new ErreurSyntaxique('dans une boucle de « optimiser : », on écrit des lignes « contrainte … » ou un autre « pour chaque … : ».', t.ligne);

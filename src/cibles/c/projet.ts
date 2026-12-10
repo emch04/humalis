@@ -1,9 +1,10 @@
 import { chaineC } from './noms.js';
 import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { lectureTableauC, tableauC } from './tableaux-c.js';
-import { C_OPTIM_AIDES, fichierModeleC, optimiserC } from './optim-c.js';
+import { C_OPTIM_COMMUN_AIDES, C_OPTIM_HIGHS_AIDES, C_OPTIM_ORTOOLS_AIDES, fichierModeleC, optimiserC } from './optim-c.js';
 import { HUMALIS_OPTIM_C, HUMALIS_OPTIM_H, licencesTiercesHighs } from '../commun/optim-natif.js';
-import { utiliseOptim } from '../../ri/optim.js';
+import { HUMALIS_ORTOOLS_CPP, HUMALIS_ORTOOLS_H, licencesTiercesOrTools } from '../commun/optim-ortools-natif.js';
+import { utiliseHighs, utiliseOrTools } from '../../ri/optim.js';
 import { C_TABLEAUX, C_TABLEAUX_H } from './execution-tableaux.js';
 import { C_VISION_C, C_VISION_H } from './execution-vision.js';
 import { HUMALIS_VISION_CPP, HUMALIS_VISION_H } from '../commun/vision-natif.js';
@@ -2575,7 +2576,13 @@ ${formes.map((f) => {
  */
 #include "humalis.h"
 #include <stddef.h>
-${utiliseTableaux([this.application.programme, this.application.fonctions]) ? '#include "humalis-tableaux.h"\n' : ''}${utiliseOptim([this.application.programme, this.application.fonctions]) ? C_OPTIM_AIDES + '\n' : ''}${utiliseVision([this.application.programme, this.application.fonctions]) ? '#include "humalis-vision-c.h"\n' : ''}${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}${this.formes.formes.length ? `\n${this.codeFormes()}` : ''}
+${utiliseTableaux([this.application.programme, this.application.fonctions]) ? '#include "humalis-tableaux.h"\n' : ''}${(() => {
+  const racines = [this.application.programme, this.application.fonctions];
+  const h = utiliseHighs(racines);
+  const o = utiliseOrTools(racines);
+  if (!h && !o) return '';
+  return C_OPTIM_COMMUN_AIDES + (h ? C_OPTIM_HIGHS_AIDES : '') + (o ? C_OPTIM_ORTOOLS_AIDES : '') + '\n';
+})()}${utiliseVision([this.application.programme, this.application.fonctions]) ? '#include "humalis-vision-c.h"\n' : ''}${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}${this.formes.formes.length ? `\n${this.codeFormes()}` : ''}
 /* ─── Les déclarations ─────────────────────────────────────────────── */
 
 ${this.prototypes.join('\n')}
@@ -2749,11 +2756,16 @@ export function genererProgrammeC(application: Application, options: { nom: stri
     natifs.set('humalis-tableaux.h', C_TABLEAUX_H);
     natifs.set('humalis-tableaux.c', C_TABLEAUX);
   }
-  // L'optimisation mathématique : humalis-optim.h / humalis-optim.c, liés à libhighs (HiGHS 1.16.1, MIT).
-  const avecOptim = utiliseOptim([application.programme, application.fonctions]);
-  if (avecOptim) {
+  // L'optimisation mathématique : HiGHS (humalis-optim.c) et/ou OR-Tools (humalis-ortools.cpp), uniquement si utilisés.
+  const avecHighs = utiliseHighs([application.programme, application.fonctions]);
+  const avecOrTools = utiliseOrTools([application.programme, application.fonctions]);
+  if (avecHighs) {
     natifs.set('humalis-optim.h', HUMALIS_OPTIM_H);
     natifs.set('humalis-optim.c', HUMALIS_OPTIM_C);
+  }
+  if (avecOrTools) {
+    natifs.set('humalis-ortools.h', HUMALIS_ORTOOLS_H);
+    natifs.set('humalis-ortools.cpp', HUMALIS_ORTOOLS_CPP);
   }
   // La vision (Zone 5, S7) : enveloppe C autour d'OpenCV 5.1.0 (humalis-vision.h/.cpp + humalis-vision-c.h/.c).
   const avecVision = utiliseVision([application.programme, application.fonctions]);
@@ -2763,6 +2775,7 @@ export function genererProgrammeC(application: Application, options: { nom: stri
     natifs.set('humalis-vision-c.h', C_VISION_H);
     natifs.set('humalis-vision-c.c', C_VISION_C);
   }
+  const avecCpp = avecVision || avecOrTools;
   const avecNatifs = [...natifs.keys()].filter((f) => f.endsWith('.c')).map((f) => ' ' + f).join('');
   const prerequis = [...natifs.keys()].map((f) => ' ' + f).join('');
   const blocBlas = avecMatrices ? `
@@ -2791,11 +2804,13 @@ endif
 ` : '';
   const cflagsBlas = avecMatrices ? ' $(BLAS_CFLAGS)' : '';
   const ldlibsBlas = avecMatrices ? ' $(BLAS_LDLIBS)' : '';
+  const blocCpp = avecCpp ? `
+CXX ?= c++
+CXXFLAGS ?= -O2 -std=c++17 -Wall
+` : '';
   const blocVision = avecVision ? `
 # Vision par ordinateur : enveloppe C++ autour d'OpenCV 5.1.0 (core, imgproc, objdetect, imgcodecs, calib, video, dnn).
 # Indiquez OPENCV_PREFIX=/dossier/opencv-5.1.0 (sinon pkg-config opencv5/opencv4 est interrogé).
-CXX ?= c++
-CXXFLAGS ?= -O2 -std=c++17 -Wall
 ifdef OPENCV_PREFIX
 VISION_CXXFLAGS := -I$(OPENCV_PREFIX)/include/opencv5 -I$(OPENCV_PREFIX)/include/opencv4 -I$(OPENCV_PREFIX)/include
 VISION_LIBDIR := $(OPENCV_PREFIX)/lib
@@ -2811,25 +2826,31 @@ VISION_CXXFLAGS := $(shell pkg-config --cflags opencv5 2>/dev/null || pkg-config
 VISION_LDLIBS := $(shell pkg-config --libs opencv5 2>/dev/null || pkg-config --libs opencv4 2>/dev/null)
 endif
 ` : '';
+  const ldlibsVision = avecVision ? ' $(VISION_LDLIBS)' : '';
   const cSources = [...natifs.keys()].filter((f) => f.endsWith('.c'));
-  const reglesCompilation = avecVision
+  const cppObjets = (suffixe: string) => [
+    ...(avecVision ? [`humalis-vision${suffixe}.o`] : []),
+    ...(avecOrTools ? [`humalis-ortools${suffixe}.o`] : []),
+  ];
+  const cppEtapes = (optionsCpp: string, suffixe: string) => [
+    ...(avecVision ? [`\t$(CXX) ${optionsCpp} $(VISION_CXXFLAGS) -c humalis-vision.cpp -o humalis-vision${suffixe}.o\n`] : []),
+    ...(avecOrTools ? [`\t$(CXX) ${optionsCpp} $(ORTOOLS_CXXFLAGS) -c humalis-ortools.cpp -o humalis-ortools${suffixe}.o\n`] : []),
+  ].join('');
+  const reglesCompilation = avecCpp
     ? `programme: programme.c humalis.c humalis.h${prerequis}
-\t$(CXX) $(CXXFLAGS) $(VISION_CXXFLAGS) -c humalis-vision.cpp -o humalis-vision.o
-\t$(CC) $(CPPFLAGS) $(CFLAGS)${cflagsBlas} -c programme.c -o programme.o
+${cppEtapes('$(CXXFLAGS)', '')}\t$(CC) $(CPPFLAGS) $(CFLAGS)${cflagsBlas} -c programme.c -o programme.o
 \t$(CC) $(CPPFLAGS) $(CFLAGS)${cflagsBlas} -c humalis.c -o humalis.o
-${cSources.map((f) => `\t$(CC) $(CPPFLAGS) $(CFLAGS)${cflagsBlas} -c ${f} -o ${f.replace(/\.c$/, '.o')}\n`).join('')}\t$(CXX) -pthread -o programme programme.o humalis.o${cSources.map((f) => ' ' + f.replace(/\.c$/, '.o')).join('')} humalis-vision.o $(LDLIBS)${ldlibsBlas} $(VISION_LDLIBS)
+${cSources.map((f) => `\t$(CC) $(CPPFLAGS) $(CFLAGS)${cflagsBlas} -c ${f} -o ${f.replace(/\.c$/, '.o')}\n`).join('')}\t$(CXX) -pthread -o programme programme.o humalis.o${cSources.map((f) => ' ' + f.replace(/\.c$/, '.o')).join('')} ${cppObjets('').join(' ')} $(LDLIBS)${ldlibsBlas}${ldlibsVision}
 
 verifier: programme.c humalis.c humalis.h${prerequis}
-\t$(CXX) -O1 -g -std=c++17 -fsanitize=address,undefined -fno-omit-frame-pointer $(VISION_CXXFLAGS) -c humalis-vision.cpp -o humalis-vision-verif.o
-\t$(CC) $(CPPFLAGS) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -c programme.c -o programme-verif.o
+${cppEtapes('-O1 -g -std=c++17 -fsanitize=address,undefined -fno-omit-frame-pointer', '-verif')}\t$(CC) $(CPPFLAGS) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -c programme.c -o programme-verif.o
 \t$(CC) $(CPPFLAGS) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -c humalis.c -o humalis-verif.o
-${cSources.map((f) => `\t$(CC) $(CPPFLAGS) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -c ${f} -o ${f.replace(/\.c$/, '-verif.o')}\n`).join('')}\t$(CXX) -pthread -fsanitize=address,undefined -o programme-verifie programme-verif.o humalis-verif.o${cSources.map((f) => ' ' + f.replace(/\.c$/, '-verif.o')).join('')} humalis-vision-verif.o $(LDLIBS)${ldlibsBlas} $(VISION_LDLIBS)
+${cSources.map((f) => `\t$(CC) $(CPPFLAGS) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -c ${f} -o ${f.replace(/\.c$/, '-verif.o')}\n`).join('')}\t$(CXX) -pthread -fsanitize=address,undefined -o programme-verifie programme-verif.o humalis-verif.o${cSources.map((f) => ' ' + f.replace(/\.c$/, '-verif.o')).join('')} ${cppObjets('-verif').join(' ')} $(LDLIBS)${ldlibsBlas}${ldlibsVision}
 
 deboguer: programme.c humalis.c humalis.h${prerequis}
-\t$(CXX) -O0 -g -std=c++17 $(VISION_CXXFLAGS) -c humalis-vision.cpp -o humalis-vision-debog.o
-\t$(CC) $(CPPFLAGS) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -c programme.c -o programme-debog.o
+${cppEtapes('-O0 -g -std=c++17', '-debog')}\t$(CC) $(CPPFLAGS) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -c programme.c -o programme-debog.o
 \t$(CC) $(CPPFLAGS) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -c humalis.c -o humalis-debog.o
-${cSources.map((f) => `\t$(CC) $(CPPFLAGS) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -c ${f} -o ${f.replace(/\.c$/, '-debog.o')}\n`).join('')}\t$(CXX) -pthread -o programme-debogue programme-debog.o humalis-debog.o${cSources.map((f) => ' ' + f.replace(/\.c$/, '-debog.o')).join('')} humalis-vision-debog.o $(LDLIBS)${ldlibsBlas} $(VISION_LDLIBS)`
+${cSources.map((f) => `\t$(CC) $(CPPFLAGS) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -c ${f} -o ${f.replace(/\.c$/, '-debog.o')}\n`).join('')}\t$(CXX) -pthread -o programme-debogue programme-debog.o humalis-debog.o${cSources.map((f) => ' ' + f.replace(/\.c$/, '-debog.o')).join('')} ${cppObjets('-debog').join(' ')} $(LDLIBS)${ldlibsBlas}${ldlibsVision}`
     : `programme: programme.c humalis.c humalis.h${prerequis}
 \t$(CC) $(CPPFLAGS) $(CFLAGS)${cflagsBlas} -o programme programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
 
@@ -2849,8 +2870,8 @@ LDLIBS = ${bibliothequesC(application).map((b) => `-l${b}`).join(' ')}${avecTabl
 # Les tableaux de données : la bibliothèque C de DuckDB (duckdb.h et libduckdb), dans ce dossier.
 DUCKDB_C ?= duckdb
 CPPFLAGS += -I$(DUCKDB_C)
-LDLIBS += -L$(DUCKDB_C) -lduckdb -Wl,-rpath,$(abspath $(DUCKDB_C))` : ''}${avecOptim ? `
-# L'optimisation mathématique : bibliothèque statique HiGHS 1.16.1 (variante MIT).
+LDLIBS += -L$(DUCKDB_C) -lduckdb -Wl,-rpath,$(abspath $(DUCKDB_C))` : ''}${avecHighs ? `
+# L'optimisation linéaire et entière : bibliothèque statique HiGHS 1.16.1 (variante MIT).
 HIGHS_C ?= highs
 CPPFLAGS += -I$(HIGHS_C)/include/highs
 UNAME_OPTIM := $(shell uname -s)
@@ -2858,16 +2879,20 @@ ifeq ($(UNAME_OPTIM),Darwin)
 LDLIBS += $(HIGHS_C)/lib/libhighs.a -lc++
 else
 LDLIBS += $(HIGHS_C)/lib/libhighs.a -lstdc++
-endif` : ''}
+endif` : ''}${avecOrTools ? `
+# L'optimisation combinatoire, tournées et emplois du temps : Google OR-Tools 9.15 (Apache 2.0).
+ORTOOLS_C ?= ortools
+ORTOOLS_CXXFLAGS ?= -DOR_PROTO_DLL= -I. -I$(ORTOOLS_C)/include
+LDLIBS += -L$(ORTOOLS_C)/lib -lortools -lprotobuf -labsl_log_internal_message -labsl_log_internal_check_op -labsl_raw_logging_internal -labsl_strings -labsl_time -Wl,-rpath,$(abspath $(ORTOOLS_C)/lib)` : ''}
 WASI_SDK_PATH ?= /opt/wasi-sdk
-${blocBlas}${blocVision}
+${blocBlas}${blocCpp}${blocVision}
 ${reglesCompilation}
 
 wasm: programme.c humalis.c humalis.h${prerequis}
 \t$(WASI_SDK_PATH)/bin/clang --target=wasm32-wasip1 ${OPTIONS_WASM.join(' ')} -o programme.wasm programme.c humalis.c${avecNatifs} $(LDLIBS) -lsetjmp
 
 clean:
-\trm -f programme programme-verifie programme-debogue programme.wasm${avecVision ? ' *.o' : ''}
+\trm -f programme programme-verifie programme-debogue programme.wasm${avecCpp ? ' *.o' : ''}
 
 .PHONY: verifier deboguer clean
 `;
@@ -2921,6 +2946,8 @@ erreur l'arrête (le message, avec sa ligne dans \`${options.source}\`, est écr
     ['LISEZMOI.md', lisezmoi],
     // Lié à la bibliothèque C de DuckDB : ses licences et celles de ce qu'elle embarque.
     ...(utiliseTableaux([application.programme, application.fonctions]) ? [['LICENCES-TIERCES.md', licencesTiercesDuckdb('c')] as [string, string]] : []),
-    ...(avecOptim ? [['LICENCES-TIERCES-OPTIM.md', licencesTiercesHighs('c')] as [string, string]] : []),
+    ...(avecHighs || avecOrTools
+      ? [['LICENCES-TIERCES-OPTIM.md', [avecHighs ? licencesTiercesHighs('c') : '', avecOrTools ? licencesTiercesOrTools() : ''].filter(Boolean).join('\n\n')] as [string, string]]
+      : []),
   ]);
 }

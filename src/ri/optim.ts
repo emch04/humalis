@@ -7,8 +7,9 @@
  * évaluent les coefficients et constantes de manière identique et exacte.
  */
 import type { Expression } from '../parser/ast.js';
-import type { BlocOptimiser, ContrainteOptim, OperationOptim } from '../parser/optim.js';
+import type { BlocOptimiser, ConditionOptim, ContrainteOptim, OperationOptim, OperateurConditionOptim } from '../parser/optim.js';
 import type { ResultatAnalyse } from '../analyse/analyse.js';
+import type { MoteurOptim } from '../analyse/optim.js';
 import type { Valeur } from './types.js';
 
 export type ExprLineaireRI =
@@ -30,12 +31,43 @@ export interface DecisionOptimRI {
   ligne: number;
 }
 
+export type ConditionOptimRI =
+  | { genre: 'ou'; gauche: ConditionOptimRI; droite: ConditionOptimRI; ligne: number }
+  | { genre: 'et'; gauche: ConditionOptimRI; droite: ConditionOptimRI; ligne: number }
+  | { genre: 'non'; valeur: ConditionOptimRI; ligne: number }
+  | { genre: 'comparaison'; gauche: ExprLineaireRI; operateur: OperateurConditionOptim; droite: ExprLineaireRI; ligne: number }
+  | { genre: 'decisionBool'; nom: string; index1?: Valeur; index2?: Valeur; ligne: number }
+  | { genre: 'constanteBool'; valeur: Valeur; ligne: number };
+
 export type ContrainteOptimRI =
   | {
       genre: 'lineaire';
       gauche: ExprLineaireRI;
       operateur: '<=' | '>=' | '=';
       droite: ExprLineaireRI;
+      ligne: number;
+    }
+  | {
+      genre: 'tousDifferents';
+      variable?: string;
+      liste?: Valeur;
+      debut?: Valeur;
+      fin?: Valeur;
+      corps?: ExprLineaireRI;
+      elements?: ExprLineaireRI[];
+      ligne: number;
+    }
+  | {
+      genre: 'implication';
+      condition: ConditionOptimRI;
+      consequence: ConditionOptimRI;
+      ligne: number;
+    }
+  | {
+      genre: 'cardinalite';
+      mode: 'auMoins' | 'auPlus' | 'exactement';
+      seuil: Valeur;
+      elements: ConditionOptimRI[];
       ligne: number;
     }
   | {
@@ -50,6 +82,7 @@ export type ContrainteOptimRI =
 
 export interface ValeurOptimRI {
   type: 'optimiser';
+  moteur: MoteurOptim;
   decisions: DecisionOptimRI[];
   objectif?: { sens: 'maximiser' | 'minimiser'; expression: ExprLineaireRI; ligne: number };
   contraintes: ContrainteOptimRI[];
@@ -171,6 +204,41 @@ function traduireBlocOptimiser(
     }
   };
 
+  const traduireCondition = (cond: ConditionOptim, masque: ReadonlySet<string>): ConditionOptimRI => {
+    switch (cond.genre) {
+      case 'ou':
+        return { genre: 'ou', gauche: traduireCondition(cond.gauche, masque), droite: traduireCondition(cond.droite, masque), ligne: cond.ligne };
+      case 'et':
+        return { genre: 'et', gauche: traduireCondition(cond.gauche, masque), droite: traduireCondition(cond.droite, masque), ligne: cond.ligne };
+      case 'non':
+        return { genre: 'non', valeur: traduireCondition(cond.valeur, masque), ligne: cond.ligne };
+      case 'comparaison':
+        return {
+          genre: 'comparaison',
+          gauche: traduireLineaire(cond.gauche, masque),
+          operateur: cond.operateur,
+          droite: traduireLineaire(cond.droite, masque),
+          ligne: cond.ligne,
+        };
+      case 'booleen': {
+        const e = cond.valeur;
+        if (e.type === 'Reference' && !masque.has(e.nom) && nomsDecisions.has(e.nom)) {
+          return { genre: 'decisionBool', nom: e.nom, ligne: e.ligne };
+        }
+        if (e.type === 'AccesDecisionOptim') {
+          return {
+            genre: 'decisionBool',
+            nom: e.nom,
+            index1: traduireValeur(e.index1),
+            ...(e.index2 ? { index2: traduireValeur(e.index2) } : {}),
+            ligne: e.ligne,
+          };
+        }
+        return { genre: 'constanteBool', valeur: traduireValeur(e), ligne: e.ligne };
+      }
+    }
+  };
+
   const traduireContrainte = (c: ContrainteOptim, masque: ReadonlySet<string>): ContrainteOptimRI => {
     if (c.genre === 'boucle') {
       const sous = new Set(masque);
@@ -180,6 +248,41 @@ function traduireBlocOptimiser(
         variable: c.variable,
         ...(c.liste ? { liste: traduireCollection(c.liste, analyse, traduireValeur) } : { debut: traduireValeur(c.debut!), fin: traduireValeur(c.fin!) }),
         corps: c.corps.map((s) => traduireContrainte(s, sous)),
+        ligne: c.ligne,
+      };
+    }
+    if (c.genre === 'tousDifferents') {
+      if (c.elements) {
+        return {
+          genre: 'tousDifferents',
+          elements: c.elements.map((el) => traduireLineaire(el, masque)),
+          ligne: c.ligne,
+        };
+      }
+      const sous = new Set(masque);
+      sous.add(c.variable!);
+      return {
+        genre: 'tousDifferents',
+        variable: c.variable,
+        ...(c.liste ? { liste: traduireCollection(c.liste, analyse, traduireValeur) } : { debut: traduireValeur(c.debut!), fin: traduireValeur(c.fin!) }),
+        corps: traduireLineaire(c.corps!, sous),
+        ligne: c.ligne,
+      };
+    }
+    if (c.genre === 'implication') {
+      return {
+        genre: 'implication',
+        condition: traduireCondition(c.condition, masque),
+        consequence: traduireCondition(c.consequence, masque),
+        ligne: c.ligne,
+      };
+    }
+    if (c.genre === 'cardinalite') {
+      return {
+        genre: 'cardinalite',
+        mode: c.mode,
+        seuil: traduireValeur(c.seuil),
+        elements: c.elements.map((el) => traduireCondition(el, masque)),
         ligne: c.ligne,
       };
     }
@@ -203,9 +306,11 @@ function traduireBlocOptimiser(
     ligne: d.ligne,
   }));
 
+  const moteur: MoteurOptim = analyse.optim.blocs.get(bloc)?.moteur ?? 'highs';
   const masqueVide = new Set<string>();
   return {
     type: 'optimiser',
+    moteur,
     decisions,
     ...(bloc.objectif
       ? {
@@ -222,8 +327,8 @@ function traduireBlocOptimiser(
   };
 }
 
-/** Vrai si la RI contient au moins un bloc « optimiser : » ou « resoudre fichier modele ». */
-export function utiliseOptim(racine: unknown): boolean {
+/** Vrai si la RI emploie HiGHS (optimiser linéaire/MIP, fichier .lp/.mps, ou affecter linéaire). */
+export function utiliseHighs(racine: unknown): boolean {
   let trouve = false;
   const vus = new Set<unknown>();
   const visiter = (noeud: unknown): void => {
@@ -234,7 +339,7 @@ export function utiliseOptim(racine: unknown): boolean {
       return;
     }
     const o = noeud as Record<string, unknown>;
-    if (o.type === 'optimiser' || o.type === 'fichierModele') {
+    if (o.type === 'fichierModele' || (o.type === 'optimiser' && o.moteur !== 'cpsat') || (o.type === 'affecter' && o.moteur !== 'cpsat')) {
       trouve = true;
       return;
     }
@@ -242,4 +347,31 @@ export function utiliseOptim(racine: unknown): boolean {
   };
   visiter(racine);
   return trouve;
+}
+
+/** Vrai si la RI emploie OR-Tools (optimiser CP-SAT, tournées, emploi du temps, ou affecter combinatoire). */
+export function utiliseOrTools(racine: unknown): boolean {
+  let trouve = false;
+  const vus = new Set<unknown>();
+  const visiter = (noeud: unknown): void => {
+    if (trouve || !noeud || typeof noeud !== 'object' || vus.has(noeud)) return;
+    vus.add(noeud);
+    if (Array.isArray(noeud)) {
+      for (const el of noeud) visiter(el);
+      return;
+    }
+    const o = noeud as Record<string, unknown>;
+    if ((o.type === 'optimiser' && o.moteur === 'cpsat') || o.type === 'tournees' || o.type === 'emploiDuTemps' || (o.type === 'affecter' && o.moteur === 'cpsat')) {
+      trouve = true;
+      return;
+    }
+    for (const v of Object.values(o)) visiter(v);
+  };
+  visiter(racine);
+  return trouve;
+}
+
+/** Vrai si la RI contient au moins une opération d'optimisation (HiGHS ou OR-Tools). */
+export function utiliseOptim(racine: unknown): boolean {
+  return utiliseHighs(racine) || utiliseOrTools(racine);
 }
