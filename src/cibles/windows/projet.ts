@@ -1,6 +1,7 @@
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { FICHIER_ICONE_WINDOWS } from './icone.js';
-import { utiliseMatrices, utilisePersistance, utiliseXml } from '../../ri/actions.js';
+import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
+import { VISION_CS, fichiersVisionWindows } from './vision.js';
 import { PAQUET_RUNTIME_SON_WINDOWS, PAQUET_SON_WINDOWS, son3dCs } from './son3d.js';
 import { emploieLeSon3d, lisezmoiSon3d, VERSION_MINIAUDIO } from '../commun/son-natif.js';
 import { JOURNAL_CS } from '../commun/journal.js';
@@ -868,6 +869,11 @@ internal static class InitTexturesKtx2Humalis
     fichiers.set('Humalis/Tableaux.cs', TABLEAUX_CS);
     fichiers.set('Humalis/TableauxPages.cs', TABLEAUX_PAGE_CS);
     for (const [chemin, contenu] of options.donneesTableaux ?? []) fichiers.set(`Donnees/${chemin.replace(/^\.\//, '').replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(contenu.toString('base64')));
+  }
+  const avecVisionWindows = utiliseVision(application);
+  if (avecVisionWindows) {
+    fichiers.set('Humalis/Vision.cs', VISION_CS);
+    for (const [chemin, contenu] of fichiersVisionWindows('natif/vision')) fichiers.set(chemin, contenu);
   }
   let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion || avecParole, donnees, avecReunion, avecKtx2, options.icone !== undefined);
   if (avecTableaux && options.donneesTableaux?.size) {

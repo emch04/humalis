@@ -1,6 +1,7 @@
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { emploieLaRefraction, emploieLesMatieresFines } from '../commun/rendu-r4.js';
-import { utiliseFourier, utiliseMatrices, utilisePersistance, utiliseXml } from '../../ri/actions.js';
+import { utiliseFourier, utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
+import { PAQUET_VISION_APPLE, VISION_SWIFT, paquetVisionApple } from './vision.js';
 import { MATRICES_SWIFT } from './matrices.js';
 import { FOURIER_SWIFT } from './fourier.js';
 import { PERSISTANCE_SWIFT } from './persistance.js';
@@ -112,6 +113,8 @@ export interface OptionsApple {
   llamaApple?: boolean;
   /** Vrai si le XCFramework de whisper.cpp est recopié dans WhisperHumalis/whisper.xcframework par la commande (IA7). */
   whisperApple?: boolean;
+  /** Vrai si le framework officiel OpenCV 5.1.0 est recopié dans VisionHumalis/opencv2.xcframework par la commande (S7). */
+  visionApple?: boolean;
   /** Vrai si le XCFramework ONNX Runtime 1.32.0 est copié localement dans OnnxHumalis/onnxruntime.xcframework par la CLI. */
   onnxApple?: boolean;
 }
@@ -1413,6 +1416,11 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (utiliseParoleApple(application)) ecrire('Humalis/Parole.swift', paroleSwift(application, whisperApple));
   if (whisperApple) for (const [chemin, contenu] of paquetWhisperApple(PUBLICATION_WHISPER_APPLE, EMPREINTE_WHISPER_APPLE)) fichiers.set(chemin, contenu);
   else diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Apple'));
+  const avecVisionApple = utiliseVision(application);
+  if (avecVisionApple) {
+    ecrire('Humalis/Vision.swift', VISION_SWIFT);
+    for (const [chemin, contenu] of paquetVisionApple(options.visionApple !== false)) fichiers.set(chemin, contenu);
+  }
   if (avecIaAppareil) {
     ecrire('Humalis/IaAppareil.swift', iaAppareilSwift(application, options.modelesIa, localIa) + conversationsIaSwift(application));
     // Les agents de l'appareil (IA6, P14) : la boucle portée en Swift.
@@ -1625,7 +1633,7 @@ import TexturesHumalis
       ...(options.equipe ? { equipe: options.equipe } : {}),
       icone: octetsLogo !== undefined,
       serveurLocal,
-      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : []), ...(avecGgufApple ? [{ adresse: '', version: '', produit: PAQUET_LLAMA_APPLE, local: PAQUET_LLAMA_APPLE }] : []), ...(avecOnnxApple ? [{ adresse: '', version: '', produit: PAQUET_ONNX_APPLE, local: PAQUET_ONNX_APPLE }] : []), ...(whisperApple ? [{ adresse: '', version: '', produit: PAQUET_WHISPER_APPLE, local: PAQUET_WHISPER_APPLE }] : [])],
+      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : []), ...(avecGgufApple ? [{ adresse: '', version: '', produit: PAQUET_LLAMA_APPLE, local: PAQUET_LLAMA_APPLE }] : []), ...(avecOnnxApple ? [{ adresse: '', version: '', produit: PAQUET_ONNX_APPLE, local: PAQUET_ONNX_APPLE }] : []), ...(whisperApple ? [{ adresse: '', version: '', produit: PAQUET_WHISPER_APPLE, local: PAQUET_WHISPER_APPLE }] : []), ...(avecVisionApple ? [{ adresse: '', version: '', produit: PAQUET_VISION_APPLE, local: PAQUET_VISION_APPLE }] : [])],
       droitsMac: (notifications || jetonActivite) && options.equipe !== undefined,
       essaisUi: options.essaisUi !== undefined,
       fichiers: avecFichiers,

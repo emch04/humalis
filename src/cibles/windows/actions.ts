@@ -352,6 +352,9 @@ export class EcrivainActions {
       case 'telechargementCsv':
         e.ligne(`await Messages.TelechargerCsv(${this.x.expr(a.liste)}, ${chaineCs(a.fichier)});`);
         return;
+      case 'enregistrerImage':
+        e.ligne(`V.VisionEnregistrer(${this.x.expr(a.image)}, ${this.x.enTexte(a.chemin)});`);
+        return;
       case 'transcription':
         this.hote.situer?.(a.ligne);
         return this.hote.refuser('« transcrire »');

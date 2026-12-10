@@ -56,7 +56,7 @@ public sealed class FonctionHumalis
     public override string ToString() => "une fonction";
 }
 
-public static class V
+public static partial class V
 {
     public static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
     private static readonly Random hasard = new();

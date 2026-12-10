@@ -64,7 +64,7 @@ import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/an
 import { validerTableModelesIa, type TableModelesIa } from './cibles/commun/ia-appareil.js';
 import { emploiDeLaParole, modeleDeTranscription, verifierParolePourCible } from './cibles/commun/parole.js';
 import { copierSourcesWhisper, lireWhisperWeb, preparerSourcesWhisper, preparerWhisperApple } from './cibles/commun/whisper-natif.js';
-import { lireVisionWeb } from './cibles/commun/vision-natif.js';
+import { lireVisionWeb, preparerOpenCvAndroid, preparerOpenCvApple } from './cibles/commun/vision-natif.js';
 import { utiliseVision } from './ri/actions.js';
 import { transcritAvecWhisper } from './cibles/moteur/parole.js';
 import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, installerBinairesIaApple } from './cibles/commun/ia-natif.js';
@@ -1322,6 +1322,18 @@ function compileApple(application: Application, chemin: string, sortie: string, 
       return 1;
     }
   }
+  if (!controleMagasin && utiliseVision(application)) {
+    try {
+      const framework = preparerOpenCvApple((m) => console.error(m));
+      const nomCadre = basename(framework);
+      const destination = join(sortie, 'VisionHumalis', nomCadre);
+      rmSync(destination, { recursive: true, force: true });
+      cpSync(framework, destination, { recursive: true });
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
   if (!controleMagasin && (llamaApple || onnxApple)) {
     try {
       installerBinairesIaApple(sortie, application, (m) => console.error(m));
@@ -1663,6 +1675,17 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   if (whisperAndroid) {
     try {
       copierSourcesWhisper(preparerSourcesWhisper((m) => console.error(m)), join(sortie, 'app', 'src', 'main', 'cpp', 'whisper', 'whisper.cpp'));
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
+  if (!controleMagasin && utiliseVision(application)) {
+    try {
+      const sdk = preparerOpenCvAndroid((m) => console.error(m));
+      const destination = join(sortie, 'app', 'src', 'main', 'cpp', 'vision', 'OpenCV-android-sdk');
+      rmSync(destination, { recursive: true, force: true });
+      cpSync(sdk, destination, { recursive: true });
     } catch (erreur) {
       console.error(`Erreur : ${(erreur as Error).message}`);
       return 1;

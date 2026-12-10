@@ -669,7 +669,7 @@ export class Valeurs {
       case 'visionBords':
         return { code: this.leve(`VisionHumalis.bords(${this.expr(a[0]).code})`), type: { genre: 'image' }, opt: false };
       case 'visionTaches':
-        return { code: this.leve(`VisionHumalis.taches(${this.expr(a[0]).code}, couleur: ${this.texte(a[1])}, tolerance: ${this.nombre(a[2])})`), type: INCONNU, opt: false };
+        return { code: this.leve(`VisionHumalis.taches(${this.expr(a[0]).code}, couleur: ${this.texte(a[1])}, tolerance: ${a[2] ? this.nombre(a[2]) : '-1'})`), type: INCONNU, opt: false };
       case 'visionLignes':
         return { code: this.leve(`VisionHumalis.lignes(${this.expr(a[0]).code})`), type: INCONNU, opt: false };
       case 'visionCodesQr':
