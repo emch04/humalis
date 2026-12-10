@@ -518,10 +518,9 @@ static void hm_echapper_json(FILE *f, const char *t) {
   fputc('"', f);
 }
 
-/** Le rapport de fin, pour les essais : la pose et la vitesse de chaque robot, les contacts, l'état de chaque nœud. */
-static void hm_rapport(const char *chemin) {
-  FILE *f = fopen(chemin, "w");
-  if (!f) { fprintf(stderr, "monde : le rapport « %s » ne s'écrit pas.\n", chemin); return; }
+/** Une ligne du rapport, pour les essais : la pose et la vitesse de chaque robot et des formes qui bougent, les
+ * contacts vus depuis le début, l'état de chaque nœud. */
+static void hm_rapport(FILE *f) {
   fprintf(f, "{\"temps\":%.6f,\"robots\":{", (double)hm_maintenant / 1e6);
   for (int r = 0; r < HM_NOMBRE_ROBOTS; r++) {
     int b = hm_corps_robots[r];
@@ -573,7 +572,7 @@ static void hm_rapport(const char *chemin) {
     else fprintf(f, ":{}");
   }
   fprintf(f, "}}\n");
-  fclose(f);
+  fflush(f);
 }
 
 #ifdef HM_AVEC_FENETRE
@@ -591,6 +590,8 @@ static double hm_horloge(void) {
 int main(int argc, char **argv) {
   if (argc < 2) { fprintf(stderr, "monde : il manque le modèle.\n"); return 2; }
   const char *modele = argv[1], *rapport = NULL;
+  int64_t points[64];
+  int nombre_points = 0, prochain_point = 0;
   int64_t pendant = 10000000;
   double vitesse = 1;
   bool voir = false;
@@ -598,6 +599,14 @@ int main(int argc, char **argv) {
     if (strcmp(argv[i], "--pendant") == 0 && i + 1 < argc) pendant = strtoll(argv[++i], NULL, 10);
     else if (strcmp(argv[i], "--vitesse") == 0 && i + 1 < argc) { i++; vitesse = strcmp(argv[i], "max") == 0 ? 0 : strtod(argv[i], NULL); }
     else if (strcmp(argv[i], "--rapport") == 0 && i + 1 < argc) rapport = argv[++i];
+    else if (strcmp(argv[i], "--points") == 0 && i + 1 < argc) {
+      /* Les temps (en microsecondes, croissants) où le rapport s'écrit : la fin de chaque « simuler pendant ». */
+      char *p = argv[++i];
+      while (*p && nombre_points < 64) {
+        points[nombre_points++] = strtoll(p, &p, 10);
+        if (*p == ',') p++;
+      }
+    }
     else if (strcmp(argv[i], "--voir") == 0) voir = true;
     else if (strcmp(argv[i], "--programme") == 0 && i + 2 < argc && hm_nombre_programmes < HM_PROGRAMMES) {
       HMProgramme *p = &hm_programmes[hm_nombre_programmes++];
@@ -608,6 +617,11 @@ int main(int argc, char **argv) {
     }
   }
   hm_plusieurs = hm_nombre_programmes > 1;
+  FILE *fichier_rapport = NULL;
+  if (rapport) {
+    fichier_rapport = fopen(rapport, "w");
+    if (!fichier_rapport) { fprintf(stderr, "monde : le rapport « %s » ne s'écrit pas.\n", rapport); return 1; }
+  }
   signal(SIGPIPE, SIG_IGN);
   char erreur[1000] = "";
   hm_m = mj_loadXML(modele, NULL, erreur, sizeof erreur);
@@ -652,6 +666,10 @@ int main(int argc, char **argv) {
     hm_suivre_contacts();
     hm_entrees(false);
     if (hm_maintenant % 1000000 == 0) for (int r = 0; r < HM_NOMBRE_ROBOTS; r++) hm_ecrire_pose(r);
+    while (fichier_rapport && prochain_point < nombre_points && points[prochain_point] <= hm_maintenant) {
+      hm_rapport(fichier_rapport);
+      prochain_point++;
+    }
 #ifdef HM_AVEC_FENETRE
     if (voir && hm_maintenant % 16000 == 0 && hm_fenetre_dessiner(hm_m, hm_d, HM_NOMBRE_ROBOTS ? hm_corps_robots[0] : 0) != 0) voir = false;
 #endif
@@ -665,7 +683,10 @@ int main(int argc, char **argv) {
   }
   hm_journal(NULL, "fin de la simulation");
   fflush(stdout);
-  if (rapport) hm_rapport(rapport);
+  if (fichier_rapport) {
+    if (nombre_points == 0) hm_rapport(fichier_rapport);
+    fclose(fichier_rapport);
+  }
   for (int i = 0; i < hm_nombre_programmes; i++) {
     HMProgramme *p = &hm_programmes[i];
     if (p->fini) continue;

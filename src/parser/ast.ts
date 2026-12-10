@@ -121,6 +121,8 @@ export interface CasTest {
   nom: string;
   /** La page visitée ; absente pour un essai de fonctions (« test "double" : »), lancé par Node. */
   page?: string;
+  /** « test "…" dans le monde "salle" avec base_mobile et cerveau : » : un essai en simulation (Zone 5, S4), les nœuds lancés. */
+  monde?: { nom: string; avec: string[] };
   etapes: EtapeTest[];
   ligne: number;
 }
@@ -138,7 +140,17 @@ export type EtapeTest =
   | { type: 'VerifierPage'; cible: string; ligne: number }
   | { type: 'VerifierChamp'; cible: string; valeur: string; ligne: number }
   /** « avec une ia simulee qui repond "…" » : l'IA répond ce texte pendant l'essai, sans service ni réseau. */
-  | { type: 'IaSimulee'; geste: GesteIaSimulee; ligne: number };
+  | { type: 'IaSimulee'; geste: GesteIaSimulee; ligne: number }
+  /** Dans un essai en simulation (Zone 5, S4) : « simuler pendant 10 secondes » (en microsecondes). */
+  | { type: 'Simuler'; duree: number; ligne: number }
+  /**
+   * « verifier que la position de "base" en x est inferieure a 2,8 metres », « … la vitesse de "base" … »,
+   * « … le cap de "base" … » (en unités du système international : mètres, mètres par seconde, radians),
+   * « verifier que l'etat de base_mobile est egal a "normal" ».
+   */
+  | { type: 'VerifierMonde'; grandeur: 'position' | 'vitesse' | 'cap' | 'etat'; objet: string; axe?: 'x' | 'y' | 'z'; comparaison: 'inferieur' | 'superieur' | 'egal'; attendu: number | string; ligne: number }
+  /** « verifier qu'aucun contact n'a eu lieu entre "base" et "mur" ». */
+  | { type: 'AucunContact'; a: string; b: string; ligne: number };
 
 /** Ce que fait l'IA simulée : elle répond (IA0), ou elle demande un outil sur une fiche (IA2, P17). */
 export type GesteIaSimulee =

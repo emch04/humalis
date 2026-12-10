@@ -10,7 +10,9 @@
  * 3. Lancer le monde, qui lance les programmes et les fait avancer pas à pas.
  */
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { ErreurXml } from './xml.js';
+import { importerMjcfMonde, importerMjcfRobot, importerSdf, importerUrdf, type Importe, type MondeImporte } from './import.js';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { Application } from '../ri/types.js';
 import type { Robot } from '../parser/ast-robots.js';
@@ -74,9 +76,19 @@ export function assemblerMonde(monde: FichierCompile, programmes: FichierCompile
       : `${nomDuProgramme(monde.chemin)}.humalis ne décrit aucun monde : il lui faut un bloc « monde "salle" : » (un sol, des formes, les robots posés).`);
     return vide;
   }
+  const importes: { robots: Map<string, Importe & { dossier: string; fichier: string }>; monde?: { donnees: MondeImporte; dossier: string } } = { robots: new Map() };
   if (choisi.depuis) {
-    erreurs.push(`${ou(monde.chemin, choisi.ligne)} : le monde « ${choisi.nom} » vient de « ${choisi.depuis} » : l'import d'un monde SDF ou MJCF n'est pas encore relié au lanceur.`);
-    return vide;
+    const lu = lireImporte(monde.chemin, choisi.depuis, choisi.ligne);
+    if (typeof lu !== 'string') erreurs.push(lu.erreur);
+    else {
+      try {
+        const donnees = /\.xml$/i.test(choisi.depuis) ? importerMjcfMonde(lu, choisi.depuis) : importerSdf(lu, choisi.depuis);
+        importes.monde = { donnees, dossier: dossierRelatif(choisi.depuis) };
+      } catch (erreur) {
+        if (!(erreur instanceof ErreurXml)) throw erreur;
+        erreurs.push(erreur.message);
+      }
+    }
   }
   // Les robots : dans les programmes (avec le programme qui les commande), puis dans le fichier du monde.
   const robots = new Map<string, { robot: Robot; fichier: string; programme?: number }>();
@@ -95,8 +107,18 @@ export function assemblerMonde(monde: FichierCompile, programmes: FichierCompile
       continue;
     }
     if (trouve.robot.depuis) {
-      erreurs.push(`${ou(trouve.fichier, trouve.robot.ligne)} : le robot « ${pose.nom} » vient de « ${trouve.robot.depuis} » : l'import d'un robot URDF ou MJCF n'est pas encore relié au lanceur.`);
-      continue;
+      const depuis = trouve.robot.depuis;
+      const lu = lireImporte(trouve.fichier, depuis, trouve.robot.ligne);
+      if (typeof lu !== 'string') erreurs.push(lu.erreur);
+      else {
+        try {
+          const importe = /\.urdf$/i.test(depuis) ? importerUrdf(lu, depuis, pose.nom) : importerMjcfRobot(lu, depuis, pose.nom);
+          importes.robots.set(pose.nom, { ...importe, dossier: dossierRelatif(depuis), fichier: depuis });
+        } catch (erreur) {
+          if (!(erreur instanceof ErreurXml)) throw erreur;
+          erreurs.push(erreur.message);
+        }
+      }
     }
     const micro = trouve.programme === undefined ? undefined : programmes[trouve.programme]!.application.micrologiciel;
     if (aDesLiens(trouve.robot) && (!micro || micro.broches.length === 0)) {
@@ -127,7 +149,9 @@ export function assemblerMonde(monde: FichierCompile, programmes: FichierCompile
   }
   if (erreurs.length) return vide;
   const parNom = new Map([...robots].map(([nom, r]) => [nom, r.robot]));
-  const { xml, plan, fichiers } = ecrireMjcf(choisi, parNom);
+  const { xml, plan, fichiers, erreurs: erreursModele } = ecrireMjcf(choisi, parNom, importes);
+  for (const e of erreursModele) erreurs.push(e);
+  if (erreurs.length) return vide;
   const modeles: MondeAssemble['modeles'] = [];
   for (const fichier of fichiers) {
     const source = modeleSur(dirname(resolve(monde.chemin)), fichier) ?? programmes.map((p) => modeleSur(dirname(resolve(p.chemin)), fichier)).find(Boolean);
@@ -136,6 +160,21 @@ export function assemblerMonde(monde: FichierCompile, programmes: FichierCompile
   }
   const commandes = programmes.map((p, i) => ({ nom: noms[i]!, robots: (p.application.robots ?? []).map((r) => r.nom) }));
   return { erreurs, mjcf: xml, mondeC: ecrireMondeC(plan, commandes, plan.sol), modeles, noms };
+}
+
+/** Le dossier d'un chemin relatif (« modeles/bras.urdf » → « modeles »). */
+const dossierRelatif = (chemin: string) => chemin.replace(/\\/g, '/').split('/').slice(0, -1).join('/');
+
+/** Le texte d'un fichier importé (URDF, MJCF, SDF), à côté du fichier Humalis qui le nomme, sans en sortir, 16 Mo au plus. */
+function lireImporte(cheminHumalis: string, depuis: string, ligne: number): string | { erreur: string } {
+  const dossier = dirname(resolve(cheminHumalis));
+  const chemin = resolve(dossier, depuis);
+  const rel = relative(dossier, chemin);
+  const refus = { erreur: `${ou(cheminHumalis, ligne)} : « ${depuis} » est introuvable à côté de ${nomDuProgramme(cheminHumalis)}.humalis (ou il sort de son dossier, ou il dépasse 16 Mo).` };
+  if (!rel || rel.startsWith('..' + sep) || rel === '..' || isAbsolute(rel) || !existsSync(chemin) || lstatSync(chemin).isSymbolicLink()) return refus;
+  const reel = relative(realpathSync(dossier), realpathSync(chemin));
+  if (reel.startsWith('..' + sep) || isAbsolute(reel) || statSync(chemin).size > 16 * 1024 * 1024) return refus;
+  return readFileSync(chemin, 'utf8');
 }
 
 /** Les fichiers C apportés par « utiliser code c », et la mise à jour hybride (comme `humalis lancer` sur la carte simulée). */
@@ -192,6 +231,8 @@ export interface OptionsDuMonde {
   /** Un scénario en plus, donné au premier programme (des événements : un appui, une panne de capteur). */
   scenario?: string;
   rapport?: string;
+  /** Les temps (en microsecondes) où le rapport s'écrit, une ligne JSON chacun ; sans eux, une ligne à la fin. */
+  points?: number[];
   /** Rendre le journal au lieu de l'écrire (les essais). */
   capturer?: boolean;
 }
@@ -201,6 +242,7 @@ export function executerMonde(monde: { executable: string; modele: string }, pro
   const args = [monde.modele, '--pendant', String(options.pendant ?? 10_000_000), '--vitesse', String(options.vitesse ?? 1)];
   if (options.voir) args.push('--voir');
   if (options.rapport) args.push('--rapport', options.rapport);
+  if (options.points?.length) args.push('--points', options.points.join(','));
   programmes.forEach((p, i) => {
     args.push('--programme', p.nom, p.executable);
     if (i === 0 && options.scenario) args.push('--scenario', resolve(options.scenario));

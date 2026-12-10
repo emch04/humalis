@@ -187,3 +187,38 @@ describe('l\'analyse : masses, pièces et liens vers le programme', () => {
     expect(diagnostics('monde "vide" :\n    cube a 1, 0, 0 de 1 par 1 par 1 metres\n')).toEqual(['1 : le monde « vide » n\'a pas de sol : ses robots tomberaient sans fin. Ajoutez en dessous : sol de 6 par 6 metres.']);
   });
 });
+
+describe('test "…" dans le monde "…" avec … : (S4)', () => {
+  it('lit le monde, les nœuds, simuler pendant, la position, la vitesse, le cap, l\'état et les contacts', () => {
+    const [test] = lire([
+      'test "la base s\'arrête devant le mur" dans le monde "salle" avec base_mobile et cerveau :',
+      '    simuler pendant 10 secondes',
+      '    verifier que la position de "base" en x est inferieure a 2,8 metres',
+      '    verifier que la vitesse de "base" est inferieure a 5 centimetres par seconde',
+      '    verifier que le cap de "base" est superieur a -10 degres',
+      '    verifier que l\'etat de base_mobile est egal a "normal"',
+      '    verifier qu\'aucun contact n\'a eu lieu entre "base" et le mur',
+      '    simuler pendant 500 millisecondes',
+      '    verifier qu\'aucun contact n\'a eu lieu entre "base" et "mur"',
+    ].join('\n')).tests;
+    expect(test!.monde).toEqual({ nom: 'salle', avec: ['base_mobile', 'cerveau'] });
+    const e = test!.etapes;
+    expect(e[0]).toEqual({ type: 'Simuler', duree: 10_000_000, ligne: 2 });
+    expect(e[1]).toEqual({ type: 'VerifierMonde', grandeur: 'position', objet: 'base', axe: 'x', comparaison: 'inferieur', attendu: 2.8, ligne: 3 });
+    expect(e[2]).toMatchObject({ grandeur: 'vitesse', comparaison: 'inferieur' });
+    proche(e[2]!.type === 'VerifierMonde' ? e[2].attendu as number : 0, 0.05);
+    proche(e[3]!.type === 'VerifierMonde' ? e[3].attendu as number : 0, -Math.PI / 18);
+    expect(e[4]).toEqual({ type: 'VerifierMonde', grandeur: 'etat', objet: 'base_mobile', comparaison: 'egal', attendu: 'normal', ligne: 6 });
+    expect(e[5]).toEqual({ type: 'AucunContact', a: 'base', b: 'mur', ligne: 7 });
+    expect(e[6]).toEqual({ type: 'Simuler', duree: 500_000, ligne: 8 });
+    // Un essai en simulation n'est pas un essai de fonctions : le compilateur ne l'analyse pas comme tel.
+    expect(compiler(`${MONDE_SALLE}\n\ntest "t" dans le monde "salle" :\n    simuler pendant 1 seconde\n`).diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+  });
+
+  it('refuse un essai qui ne simule rien, une vérification avant la simulation, une comparaison sans unité', () => {
+    expect(erreur('test "t" dans le monde "salle" :\n    verifier que l\'etat de base_mobile est egal a "normal"\n')).toMatch(/rien n'a encore été simulé : écrivez d'abord simuler pendant 10 secondes/);
+    expect(erreur('test "t" dans le monde "salle" avec base_mobile :\n')).toMatch(/le test « t » ne simule rien/);
+    expect(erreur('test "t" dans le monde "salle" :\n    simuler pendant 1 seconde\n    verifier que la position de "base" en x est inferieure a 2\n')).toMatch(/le nombre attendu demande son unité \(metres, centimetres ou millimetres\)/);
+    expect(erreur('test "t" dans le monde "salle" :\n    simuler pendant 1 seconde\n    verifier que la position de "base" en x est egale a 2 metres\n')).toMatch(/une simulation ne tombe jamais pile sur un nombre/);
+  });
+});

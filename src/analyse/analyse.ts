@@ -826,6 +826,8 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
 
   // Un test (décision O3) vise une page de l'application.
   for (const test of programme.tests) {
+    // « test "…" dans le monde "…" : » (Zone 5) : vérifié par « humalis tester », qui réunit le monde et les nœuds.
+    if (test.monde) continue;
     // « test "double" : » : un essai de fonctions ; ses valeurs s'analysent comme celles d'un programme.
     if (test.page === undefined) {
       const page: Page = { type: 'Page', nom: `test ${test.nom}`, parametres: [], corps: [], ligne: test.ligne };

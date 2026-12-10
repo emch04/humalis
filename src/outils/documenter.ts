@@ -96,7 +96,7 @@ function blocEcrit(lignes: string[], ligne: number): string {
 export function documenter(source: string, nomFichier: string): Documentation {
   const programme: Programme = analyserSyntaxe(analyser(source), { garderMethodes: true });
   const lignes = source.split(/\r?\n/);
-  const essais = programme.tests.filter((t) => !t.page).map((t) => blocEcrit(lignes, t.ligne));
+  const essais = programme.tests.filter((t) => !t.page && !t.monde).map((t) => blocEcrit(lignes, t.ligne));
   const fonction = (f: DefinitionFonction): FonctionDocumentee => {
     const description = commentaireAuDessus(source, f.ligne);
     return {

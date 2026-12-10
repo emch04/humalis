@@ -271,7 +271,7 @@ export function construireRepresentation(
   };
   // « test "double" : » : les essais de fonctions, traduits avant les espaces du français, comme les fonctions qu'ils
   // appellent (un texte attendu et un texte rendu passent par la même typographie).
-  const essais = programme.tests.filter((t) => t.page === undefined);
+  const essais = programme.tests.filter((t) => t.page === undefined && !t.monde);
   if (essais.length > 0) {
     const construction = new Construction({ type: 'Page', nom: 'essais', parametres: [], corps: [], ligne: 0 }, analyse);
     application.essais = essais.map((t) => ({

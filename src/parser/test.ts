@@ -37,6 +37,8 @@ export function analyserTest(flux: FluxTokens, expression: (f: FluxTokens) => Ex
     if (etapes.length === 0) throw new ErreurSyntaxique(`le test « ${nom} » ne vérifie rien : écrivez en dessous, décalé, verifier que double(2) vaut 4.`, debut.ligne);
     return { type: 'Test', nom, etapes, ligne: debut.ligne };
   }
+  // « test "…" dans le monde "salle" avec base_mobile et cerveau : » : un essai en simulation (Zone 5, S4).
+  if (flux.verifier('MOT_CLE', 'dans') && est(flux.regarder(1), 'monde')) return analyserTestMonde(flux, nom, debut.ligne);
   flux.attendre('MOT_CLE', 'page', '« de page » suivi du nom de la page testée, ou deux-points pour un essai de fonctions (test "double" :)');
   const page = flux.attendre('CHAINE', undefined, 'le nom de la page testée entre guillemets').valeur;
   flux.attendre('PONCTUATION', ':', 'deux-points après le nom de la page, puis les étapes du test en dessous, décalées');
@@ -204,4 +206,136 @@ function analyserEtape(flux: FluxTokens): EtapeTest {
     `étape de test inconnue : « ${debut.original ?? debut.valeur} ». Étapes possibles : cliquer sur, remplir champ … avec, aller vers, verifier que …, avec une ia simulee qui repond "…"`,
     ligne,
   );
+}
+
+/* ─── Les essais en simulation (Zone 5, S4) ──────────────────────────── */
+
+const EXEMPLE_MONDE = 'test "la base évite le mur" dans le monde "salle" avec base_mobile et cerveau :';
+const DUREES: Record<string, number> = { milliseconde: 1e3, millisecondes: 1e3, seconde: 1e6, secondes: 1e6, minute: 6e7, minutes: 6e7 };
+const LONGUEURS: Record<string, number> = { metre: 1, metres: 1, centimetre: 0.01, centimetres: 0.01, millimetre: 0.001, millimetres: 0.001 };
+const ANGLES: Record<string, number> = { degre: Math.PI / 180, degres: Math.PI / 180, radian: 1, radians: 1 };
+const finDeLigneTest = (flux: FluxTokens) => flux.verifier('FIN_LIGNE') || flux.estFini() || flux.verifier('DEDENT');
+
+function analyserTestMonde(flux: FluxTokens, nom: string, ligne: number): CasTest {
+  flux.avancer();
+  flux.avancer();
+  const monde = flux.attendre('CHAINE', undefined, `le nom du monde entre guillemets : ${EXEMPLE_MONDE}`).valeur;
+  const avec: string[] = [];
+  if (flux.accepter('MOT_CLE', 'avec')) {
+    do {
+      const t = flux.actuel();
+      if (t.type !== 'IDENTIFIANT' && t.type !== 'MOT_CLE') throw new ErreurSyntaxique(`après « avec », les nœuds lancés dans le monde, par leur nom : ${EXEMPLE_MONDE}`, t.ligne);
+      avec.push(flux.avancer().valeur);
+    } while (flux.accepter('MOT_CLE', 'et'));
+  }
+  flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne : ${EXEMPLE_MONDE}`);
+  const etapes: EtapeTest[] = [];
+  flux.sauterFinsDeLigne();
+  if (flux.accepter('INDENT')) {
+    flux.sauterFinsDeLigne();
+    while (!flux.verifier('DEDENT') && !flux.estFini()) {
+      etapes.push(analyserEtapeMonde(flux, etapes.some((e) => e.type === 'Simuler')));
+      flux.sauterFinsDeLigne();
+    }
+    flux.accepter('DEDENT');
+  }
+  if (!etapes.some((e) => e.type === 'Simuler')) throw new ErreurSyntaxique(`le test « ${nom} » ne simule rien : écrivez en dessous, décalé, simuler pendant 10 secondes, puis ce qu'il vérifie.`, ligne);
+  return { type: 'Test', nom, monde: { nom: monde, avec }, etapes, ligne };
+}
+
+/** « 10 secondes » : en microsecondes. */
+function lireDureeTest(flux: FluxTokens, ligne: number): number {
+  const forme = 'simuler pendant 10 secondes (ou millisecondes, minutes)';
+  const t = flux.actuel();
+  if (t.type !== 'NOMBRE') throw new ErreurSyntaxique(`la durée est un nombre et son unité : ${forme}`, ligne);
+  flux.avancer();
+  const u = flux.actuel();
+  const facteur = DUREES[normaliser(u.original ?? u.valeur)];
+  if (facteur === undefined) throw new ErreurSyntaxique(`la durée demande son unité : ${forme}`, ligne);
+  flux.avancer();
+  const duree = Math.round(Number(String(t.valeur).replace(',', '.')) * facteur / 1000) * 1000;
+  if (!(duree > 0 && duree <= 6e8)) throw new ErreurSyntaxique('une simulation dure de 1 milliseconde à 10 minutes.', ligne);
+  return duree;
+}
+
+function analyserEtapeMonde(flux: FluxTokens, dejaSimule: boolean): EtapeTest {
+  const debut = flux.actuel();
+  const ligne = debut.ligne;
+  if (est(debut, 'simuler')) {
+    flux.avancer();
+    if (!est(flux.actuel(), 'pendant')) throw new ErreurSyntaxique('on écrit : simuler pendant 10 secondes', ligne);
+    flux.avancer();
+    return { type: 'Simuler', duree: lireDureeTest(flux, ligne), ligne };
+  }
+  const formes = 'verifier que la position de "base" en x est inferieure a 2,8 metres, verifier que l\'etat de base_mobile est egal a "normal", ou verifier qu\'aucun contact n\'a eu lieu entre "base" et "mur"';
+  if (!est(debut, 'verifier')) throw new ErreurSyntaxique(`un essai en simulation simule (simuler pendant 10 secondes) puis vérifie : ${formes}`, ligne);
+  if (!dejaSimule) throw new ErreurSyntaxique('rien n\'a encore été simulé : écrivez d\'abord simuler pendant 10 secondes.', ligne);
+  flux.avancer();
+  // « qu'aucun contact n'a eu lieu entre "base" et "mur" » (le « mur » peut s'écrire sans guillemets).
+  if (est(flux.actuel(), 'qu') && flux.regarder(1).valeur === '\'' && est(flux.regarder(2), 'aucun')) {
+    flux.avancer(); flux.avancer(); flux.avancer();
+    const forme = 'verifier qu\'aucun contact n\'a eu lieu entre "base" et "mur"';
+    for (const m of ['contact', 'eu', 'lieu', 'entre']) {
+      if (!est(flux.actuel(), m)) throw new ErreurSyntaxique(`on écrit : ${forme}`, ligne);
+      flux.avancer();
+    }
+    const nomContact = () => {
+      const t = flux.actuel();
+      if (t.type === 'CHAINE' || t.type === 'IDENTIFIANT') return flux.avancer().valeur;
+      throw new ErreurSyntaxique(`on écrit : ${forme}`, ligne);
+    };
+    const a = nomContact();
+    if (!flux.accepter('MOT_CLE', 'et')) throw new ErreurSyntaxique(`on écrit : ${forme}`, ligne);
+    const b = nomContact();
+    if (!finDeLigneTest(flux)) throw new ErreurSyntaxique(`on écrit : ${forme}`, ligne);
+    return { type: 'AucunContact', a, b, ligne };
+  }
+  if (!est(flux.actuel(), 'que')) throw new ErreurSyntaxique(`on écrit : ${formes}`, ligne);
+  flux.avancer();
+  const grandeur = normaliser(flux.actuel().original ?? flux.actuel().valeur);
+  if (!['position', 'vitesse', 'cap', 'etat'].includes(grandeur)) throw new ErreurSyntaxique(`un essai en simulation lit la position, la vitesse ou le cap d'un robot ou d'une forme, ou l'état d'un nœud : ${formes}`, ligne);
+  flux.avancer();
+  let objet: string;
+  let axe: 'x' | 'y' | 'z' | undefined;
+  if (grandeur === 'etat') {
+    const t = flux.actuel();
+    if (t.type !== 'IDENTIFIANT' && t.type !== 'MOT_CLE') throw new ErreurSyntaxique('l\'état se lit par le nom du nœud : verifier que l\'etat de base_mobile est egal a "normal"', ligne);
+    objet = flux.avancer().valeur;
+  } else {
+    objet = flux.attendre('CHAINE', undefined, `le nom du robot ou de la forme entre guillemets : ${formes}`).valeur;
+    if (grandeur === 'position') {
+      if (!est(flux.actuel(), 'en') || !['x', 'y', 'z'].includes(flux.regarder(1).valeur)) throw new ErreurSyntaxique('la position se lit sur un axe : verifier que la position de "base" en x est inferieure a 2,8 metres', ligne);
+      flux.avancer();
+      axe = flux.avancer().valeur as 'x' | 'y' | 'z';
+    }
+  }
+  if (!flux.accepter('MOT_CLE', 'est')) throw new ErreurSyntaxique(`il manque « est » : ${formes}`, ligne);
+  const c = normaliser(flux.actuel().original ?? flux.actuel().valeur).replace(/e$/, '');
+  if (!['inferieur', 'superieur', 'egal'].includes(c)) throw new ErreurSyntaxique('on compare avec « est inferieur a », « est superieur a » ou « est egal a ».', ligne);
+  flux.avancer();
+  const comparaison = c as 'inferieur' | 'superieur' | 'egal';
+  if (grandeur === 'etat') {
+    if (comparaison !== 'egal') throw new ErreurSyntaxique('un état se compare avec « est egal a » : verifier que l\'etat de base_mobile est egal a "normal"', ligne);
+    const attendu = flux.attendre('CHAINE', undefined, 'l\'état attendu entre guillemets : verifier que l\'etat de base_mobile est egal a "normal"').valeur;
+    return { type: 'VerifierMonde', grandeur: 'etat', objet, comparaison, attendu, ligne };
+  }
+  if (comparaison === 'egal') throw new ErreurSyntaxique('une position, une vitesse ou un cap se compare avec « est inferieur a » ou « est superieur a » (une simulation ne tombe jamais pile sur un nombre).', ligne);
+  const negatif = flux.accepter('PONCTUATION', '-');
+  const t = flux.actuel();
+  if (t.type !== 'NOMBRE') throw new ErreurSyntaxique(`il manque le nombre attendu, avec son unité : ${formes}`, ligne);
+  flux.avancer();
+  const n = (negatif ? -1 : 1) * Number(String(t.valeur).replace(',', '.'));
+  const u = normaliser(flux.actuel().original ?? flux.actuel().valeur);
+  let facteur: number | undefined;
+  if (grandeur === 'cap') facteur = ANGLES[u];
+  else facteur = LONGUEURS[u];
+  const unites = grandeur === 'cap' ? 'degres ou radians' : grandeur === 'vitesse' ? 'metres par seconde' : 'metres, centimetres ou millimetres';
+  if (facteur === undefined) throw new ErreurSyntaxique(`le nombre attendu demande son unité (${unites}).`, ligne);
+  flux.avancer();
+  if (grandeur === 'vitesse') {
+    if (!flux.accepter('MOT_CLE', 'par') || !est(flux.actuel(), 'seconde')) throw new ErreurSyntaxique(`une vitesse s'écrit en ${unites} : verifier que la vitesse de "base" est inferieure a 0,05 metres par seconde`, ligne);
+    flux.avancer();
+  }
+  if (!finDeLigneTest(flux)) throw new ErreurSyntaxique(`la ligne est finie après l'unité : ${formes}`, ligne);
+  return { type: 'VerifierMonde', grandeur: grandeur as 'position' | 'vitesse' | 'cap', objet, ...(axe ? { axe } : {}), comparaison, attendu: n * facteur, ligne };
 }

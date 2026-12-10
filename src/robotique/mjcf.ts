@@ -13,6 +13,7 @@
  * - Un robot est posé par son point le plus bas, à la place écrite (un millimètre au-dessus).
  */
 import type { CapteurRobot, FaceContact, FormeMonde, Monde, PieceRobot, Robot, Vecteur3 } from '../parser/ast-robots.js';
+import { ecrireCorps, tousLesCorps, type CorpsMjcf, type Importe, type MondeImporte } from './import.js';
 
 /** Le pas de la simulation, en secondes (1 ms par défaut, plan § 5.3). */
 export const PAS_SIMULATION = 0.001;
@@ -129,7 +130,8 @@ function quaternionDuRegard(regard: Vecteur3): string {
  * Le MJCF d'un monde, avec ses robots (déjà trouvés par leur nom). `fichiers` : les modèles 3d (OBJ, STL) nommés par
  * le monde et les robots, qui seront copiés à côté du MJCF.
  */
-export function ecrireMjcf(monde: Monde, robots: ReadonlyMap<string, Robot>): { xml: string; plan: PlanDuModele; fichiers: string[] } {
+export function ecrireMjcf(monde: Monde, robots: ReadonlyMap<string, Robot>, importes: ImportsDuMonde = { robots: new Map() }): { xml: string; plan: PlanDuModele; fichiers: string[]; erreurs: string[] } {
+  const erreurs: string[] = [];
   const plan: PlanDuModele = { robots: [], formes: [], sol: '' };
   const capteursMujoco: string[] = [];
   const fichiers: string[] = [];
@@ -143,8 +145,25 @@ export function ecrireMjcf(monde: Monde, robots: ReadonlyMap<string, Robot>): { 
     }
     corps.push(formeDuMonde(forme, i, plan));
   });
+  // « monde "entrepot" depuis "entrepot.sdf" » : ses géométries et ses corps, avant les lignes écrites en Humalis.
+  if (importes.monde) {
+    const m = importes.monde;
+    corps.unshift(...m.donnees.lignes);
+    for (const x of m.donnees.maillages) {
+      const chemin = joindreRelatif(m.dossier, x.fichier);
+      fichiers.push(chemin);
+      maillages.push(`    <mesh name="${echapper(x.nom)}" file="${echapper(chemin)}"${x.echelle ? ` scale="${x.echelle}"` : ''}/>`);
+    }
+    plan.formes.push(...m.donnees.formes);
+    if (!plan.sol && m.donnees.sol) plan.sol = m.donnees.sol;
+  }
   for (const pose of monde.robots) {
     const robot = robots.get(pose.nom)!;
+    const importe = importes.robots.get(pose.nom);
+    if (robot.depuis && importe) {
+      ecrireRobotImporte(robot, importe, pose, { corps, actionneurs, maillages, fichiers, capteursMujoco, plan, erreurs });
+      continue;
+    }
     const tournent = piecesQuiTournent(robot);
     const [premiere, ...autres] = robot.pieces;
     if (!premiere) continue;
@@ -239,5 +258,101 @@ export function ecrireMjcf(monde: Monde, robots: ReadonlyMap<string, Robot>): { 
     '</mujoco>',
     '',
   ].join('\n');
-  return { xml, plan, fichiers: [...new Set(fichiers)] };
+  return { xml, plan, fichiers: [...new Set(fichiers)], erreurs };
+}
+
+/** Les fichiers importés d'un monde : ses robots (par nom) et le monde lui-même, avec le dossier relatif de chacun. */
+export interface ImportsDuMonde {
+  robots: ReadonlyMap<string, Importe & { dossier: string; fichier: string }>;
+  monde?: { donnees: MondeImporte; dossier: string };
+}
+
+/** « dossier/fichier », sans « ./ » ni dossier vide. */
+function joindreRelatif(dossier: string, fichier: string): string {
+  return [...dossier.split('/'), ...fichier.split('/')].filter((x) => x && x !== '.').join('/');
+}
+
+interface Sorties {
+  corps: string[];
+  actionneurs: string[];
+  maillages: string[];
+  fichiers: string[];
+  capteursMujoco: string[];
+  plan: PlanDuModele;
+  erreurs: string[];
+}
+
+/** Un robot importé (URDF, MJCF) : son arbre, posé ; ses moteurs, codeurs et capteurs nomment ses articulations et ses liens. */
+function ecrireRobotImporte(robot: Robot, importe: Importe & { dossier: string; fichier: string }, pose: { place: Vecteur3; regard: Vecteur3; ligne: number }, s: Sorties): void {
+  const racine = importe.racine;
+  const corpsListe = tousLesCorps(racine);
+  // Le point le plus bas : les places des corps s'ajoutent (sans leurs rotations), plus le bas de leurs géométries.
+  let bas = Infinity;
+  const parcourir = (c: CorpsMjcf, z: number) => {
+    const zc = z + (c === racine ? 0 : c.pos[2]);
+    if (c.bas !== undefined) bas = Math.min(bas, zc + c.bas);
+    for (const e of c.enfants) parcourir(e, zc);
+  };
+  parcourir(racine, 0);
+  if (!Number.isFinite(bas)) bas = 0;
+  racine.pos = [pose.place.x, pose.place.y, pose.place.z - bas + 0.001];
+  const cap = Math.atan2(pose.regard.y, pose.regard.x);
+  racine.quat = [Math.cos(cap / 2), 0, 0, Math.sin(cap / 2)];
+  racine.articulation = { nom: robot.nom, genre: 'free', axe: [0, 0, 1] };
+  const entree: PlanDuModele['robots'][number] = { nom: robot.nom, corps: racine.nom, moteurs: [], codeurs: [], contacts: [], capteurs: [], articulations: [] };
+  const texte = corpsListe.flatMap((c) => c.geoms).join('\n');
+  const articulationsMjcf = [...texte.matchAll(/<joint\b[^>]*\bname="([^"]+)"/g)].map((m) => m[1]!);
+  const articulations = [...corpsListe.flatMap((c) => (c.articulation && c.articulation.genre !== 'free' && c !== racine ? [c.articulation.nom] : [])), ...articulationsMjcf];
+  entree.articulations.push(...articulations);
+  const ou = `${importe.fichier}`;
+  /** « epaule » : une articulation de ce nom, ou la pièce (le lien, le corps) qu'une articulation fait tourner. */
+  const articulationDe = (piece: string, qui: string, ligne: number): string | undefined => {
+    const nom = nomMujoco(robot.nom, piece);
+    if (articulations.includes(nom)) return nom;
+    const c = corpsListe.find((x) => x.nom === nom);
+    if (c?.articulation && c !== racine) return c.articulation.nom;
+    s.erreurs.push(`ligne ${ligne} : ${qui} nomme « ${piece} », qui n'est ni une articulation ni une pièce articulée de ${ou}. Articulations : ${articulations.map((a) => a.split('/').slice(1).join('/')).join(', ') || 'aucune'}.`);
+    return undefined;
+  };
+  const corpsDe = (piece: string, qui: string, ligne: number): CorpsMjcf | undefined => {
+    const c = corpsListe.find((x) => x.nom === nomMujoco(robot.nom, piece));
+    if (!c) s.erreurs.push(`ligne ${ligne} : ${qui} est posé sur « ${piece} », qui n'est pas une pièce de ${ou}. Pièces : ${corpsListe.map((x) => x.nom.split('/').slice(1).join('/')).join(', ')}.`);
+    return c;
+  };
+  for (const moteur of robot.moteurs) {
+    const articulation = articulationDe(moteur.piece, `le moteur « ${moteur.nom} »`, moteur.ligne);
+    if (!articulation) continue;
+    const actionneur = nomMujoco(robot.nom, moteur.nom);
+    s.actionneurs.push(`    <motor name="${echapper(actionneur)}" joint="${echapper(articulation)}" gear="${n(moteur.coupleMax)}" ctrlrange="-1 1"/>`);
+    entree.moteurs.push({ nom: moteur.nom, articulation, actionneur, coupleMax: moteur.coupleMax, ...(moteur.modulation ? { modulation: moteur.modulation } : {}), ...(moteur.sens ? { sens: moteur.sens } : {}) });
+  }
+  for (const codeur of robot.codeurs) {
+    const articulation = articulationDe(codeur.piece, `le codeur « ${codeur.nom} »`, codeur.ligne);
+    if (articulation) entree.codeurs.push({ nom: codeur.nom, articulation, fentes: codeur.fentes, entree: codeur.entree });
+  }
+  for (const capteur of robot.capteurs) {
+    if (capteur.genre === 'articulations') { entree.capteurs.push(capteur); continue; }
+    const c = corpsDe(capteur.piece, `le capteur « ${capteur.nom} »`, capteur.ligne);
+    if (!c) continue;
+    const nom = nomMujoco(robot.nom, capteur.nom);
+    if (capteur.genre === 'contact') {
+      const boite = c.boites[0];
+      if (!boite) { s.erreurs.push(`ligne ${capteur.ligne} : le contact « ${capteur.nom} » est sur « ${capteur.piece} », qui n'a pas de boîte de collision dans ${ou} : un contact se pose sur la face d'une boîte.`); continue; }
+      const piece: PieceRobot = { nom: capteur.piece, forme: { genre: 'boite', longueur: boite.taille[0], largeur: boite.taille[1], hauteur: boite.taille[2] }, place: { x: boite.pos[0], y: boite.pos[1], z: boite.pos[2] }, ligne: capteur.ligne };
+      c.ajouts.push(geomContact(robot, capteur.nom, piece, capteur.face));
+      entree.contacts.push({ nom: capteur.nom, geom: nom, entree: capteur.entree });
+      continue;
+    }
+    c.ajouts.push(`<site name="${echapper(nom)}" pos="${v3(capteur.place)}" size="0.005" rgba="0.1 0.6 0.9 1"/>`);
+    if (capteur.genre === 'camera') c.ajouts.push(`<camera name="${echapper(nom)}" pos="${v3(capteur.place)}" xyaxes="0 -1 0 0 0 1" fovy="${n(capteur.champ * 180 / Math.PI)}" resolution="${capteur.largeur} ${capteur.hauteur}"/>`);
+    if (capteur.genre === 'centrale') s.capteursMujoco.push(`    <accelerometer name="${echapper(nom)}/accelerometre" site="${echapper(nom)}"/>`, `    <gyro name="${echapper(nom)}/gyroscope" site="${echapper(nom)}"/>`);
+    entree.capteurs.push({ ...capteur, site: nom, corpsMujoco: racine.nom });
+  }
+  for (const m of importe.maillages) {
+    const chemin = joindreRelatif(importe.dossier, m.fichier);
+    s.fichiers.push(chemin);
+    s.maillages.push(`    <mesh name="${echapper(m.nom)}" file="${echapper(chemin)}"${m.echelle ? ` scale="${m.echelle}"` : ''}/>`);
+  }
+  s.corps.push(ecrireCorps(racine, '    ').join('\n'));
+  s.plan.robots.push(entree);
 }

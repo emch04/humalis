@@ -29,7 +29,8 @@ export function lireCasTests(fichier: string): CasTest[] {
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, relative, resolve, sep } from 'node:path';
+import { basename, dirname, relative, resolve, sep } from 'node:path';
+import { executerEssaisDuMonde } from '../robotique/essais.js';
 import { compilerProjet, DECALAGE, ligneLocale } from '../fichiers.js';
 import { genererEssais } from '../cibles/programme/projet.js';
 import { fileURLToPath } from 'node:url';
@@ -95,7 +96,21 @@ export async function testerProjet(cible: string, detail = false): Promise<numbe
   const tousLesCas = [...fichiers, ...(fichierUnique ? [] : [principal])].flatMap((fichier) => lireCasTests(fichier).map((test) => ({ fichier, test })));
   if (tousLesCas.length === 0) { console.error(fichiers.length === 0 ? `Aucun fichier *.test.humalis trouvé dans « ${cible} ».` : 'Aucun bloc test trouvé.'); return 1; }
   const resultatsFonctions: ResultatVerification[] = [];
-  const avecFonctions = [...new Set(tousLesCas.filter((c) => c.test.page === undefined).map((c) => c.fichier))];
+  // « test "…" dans le monde "…" » (Zone 5) : joués par MuJoCo, sans navigateur ; le monde et les nœuds sont cherchés
+  // dans le projet (ou, pour un fichier d'essais seul rangé dans tests/, dans le dossier au-dessus).
+  const casMonde = tousLesCas.filter((c) => c.test.monde);
+  if (casMonde.length > 0) {
+    const racine = estUnProjet(projet) ? projet : basename(dirname(resolve(cible))) === 'tests' ? dirname(dirname(resolve(cible))) : dirname(resolve(cible));
+    const lus = executerEssaisDuMonde(racine, casMonde, (chemin) => {
+      const r = compilerProjet(chemin, (c) => { try { return readFileSync(c, 'utf8'); } catch { return undefined; } });
+      const erreurs = r.diagnostics.filter((d) => d.gravite === 'erreur');
+      if (erreurs.length || !r.application) return erreurs.map((d) => `${relative(racine, d.fichier ? join(dirname(chemin), d.fichier) : chemin)}, ligne ${d.ligne} : ${d.message}`).join('\n');
+      return { chemin, application: r.application };
+    });
+    if (typeof lus === 'string') { console.error(lus); return 1; }
+    resultatsFonctions.push(...lus);
+  }
+  const avecFonctions = [...new Set(tousLesCas.filter((c) => c.test.page === undefined && !c.test.monde).map((c) => c.fichier))];
   if (avecFonctions.length > 0) {
     const lus = executerEssaisDeFonctions(projet, principal, avecFonctions);
     if (typeof lus === 'string') { console.error(lus); return 1; }
