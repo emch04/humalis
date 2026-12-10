@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { assemblerMonde, construireMonde, construireProgramme, executerMonde, lireDuree } from './robotique/lanceur.js';
+import { preparerMujoco, type MujocoPret } from './robotique/mujoco.js';
 import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
 import { verifierOptimPourLaCible } from './cibles/optim-refus.js';
 import { preparerHighsNpm, preparerLibHighsNative, trouverLibHighsNative } from './cibles/commun/optim-natif.js';
@@ -104,6 +106,7 @@ const AIDE = `Utilisation :
   humalis lancer [<fichier.humalis>] [--port <nombre>] [--ouvrir] [--mesurer]
   humalis lancer <programme.humalis> [-- <arguments du programme>…]
   humalis lancer <micrologiciel.humalis> [--scenario <fichier>]
+  humalis lancer <programme.humalis>… --monde <monde.humalis> [--pendant 30 secondes] [--vitesse 4|max] [--voir]
   humalis editer <jeu.humalis> [--port <nombre>] [--sans-ouvrir]
   humalis signer cles <dossier>
   humalis signer <micrologiciel.bin> --cle <dossier-des-cles> --version <numéro> [--sortie <fichier>]
@@ -139,6 +142,12 @@ lancer    fait tourner un fichier tout de suite, sans projet produit, sans
           /__machine au lieu de partir ; paiement, PDF et IA ne sont pas
           simulés (la commande le dit au démarrage). Rien n'est écrit sur
           le disque. Pour un vrai projet avec npm, voir developper.
+          Avec --monde, les micrologiciels et les nœuds donnés tournent
+          ensemble, chacun sur sa carte simulée, dans le monde simulé par
+          MuJoCo (téléchargé une fois, empreinte vérifiée) : pas de 1 ms,
+          moteurs, codeurs, contacts et capteurs reliés, sujets reliés sans
+          ROS ; --pendant (10 secondes par défaut), --vitesse (1 : temps
+          réel, max : aussi vite que possible), --voir (la fenêtre).
 editer    ouvre l'éditeur de scène dans le navigateur, sur la machine
           locale : les fichiers .hscene que le jeu pose (« decor »,
           « morceau ») s'y préparent à la souris (poser, déplacer, tourner,
@@ -1920,6 +1929,81 @@ function lancerMicrologiciel(chemin: string, scenario: string | undefined): numb
   }
 }
 
+/**
+ * « humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis [--pendant 30 secondes] [--vitesse 4|max]
+ * [--voir] [--scenario s.txt] » : les programmes, chacun sur sa carte simulée, dans le monde simulé par MuJoCo.
+ */
+function lancerDansLeMonde(args: string[]): number {
+  const fichiers: string[] = [];
+  let i = 0;
+  while (i < args.length && !args[i]!.startsWith('--')) fichiers.push(args[i++]!);
+  const reste = args.slice(i);
+  const cheminMonde = option(reste, 'monde');
+  if (!cheminMonde || !cheminMonde.endsWith('.humalis')) {
+    console.error('« --monde » attend le fichier du monde : humalis lancer base-mobile.humalis --monde salle.humalis');
+    return 2;
+  }
+  if (fichiers.length === 0) {
+    console.error('Il manque le programme à lancer dans le monde : humalis lancer base-mobile.humalis --monde salle.humalis');
+    return 2;
+  }
+  const ip = reste.indexOf('--pendant');
+  const pendant = ip < 0 ? 10_000_000 : lireDuree(reste[ip + 1], reste[ip + 2]);
+  if (pendant === undefined) {
+    console.error('« --pendant » attend une durée et son unité : --pendant 30 secondes (ou millisecondes, minutes).');
+    return 2;
+  }
+  const texteVitesse = option(reste, 'vitesse');
+  const vitesse = texteVitesse === undefined ? 1 : texteVitesse === 'max' ? 'max' : Number(texteVitesse.replace(',', '.'));
+  if (vitesse !== 'max' && !(vitesse > 0 && vitesse <= 1000)) {
+    console.error('« --vitesse » attend un nombre (4 : quatre fois plus vite que le temps réel) ou « max » (aussi vite que possible).');
+    return 2;
+  }
+  const scenario = option(reste, 'scenario');
+  if (scenario !== undefined && !existsSync(scenario)) {
+    console.error(`Le scénario « ${scenario} » est introuvable.`);
+    return 2;
+  }
+  activerReperes(true);
+  const compiles: { chemin: string; application: Application }[] = [];
+  for (const chemin of [...fichiers, cheminMonde]) {
+    const source = lire(chemin);
+    if (source === undefined) return 2;
+    const resultat = compilerLeFichier(chemin, source);
+    const erreurs = resultat.diagnostics.filter((d) => d.gravite === 'erreur');
+    if (erreurs.length) console.error(`${basename(chemin)} :`);
+    afficherDiagnostics(erreurs);
+    if (!resultat.application || erreurs.length) return 1;
+    compiles.push({ chemin, application: resultat.application });
+  }
+  const monde = compiles.pop()!;
+  const assemble = assemblerMonde(monde, compiles);
+  if (assemble.erreurs.length) {
+    for (const e of assemble.erreurs) console.error(`Erreur : ${e}`);
+    return 1;
+  }
+  let mujoco: MujocoPret;
+  try { mujoco = preparerMujoco({ dire: (m) => console.error(m) }); } catch (erreur) {
+    console.error(`Erreur : ${(erreur as Error).message}`);
+    return 1;
+  }
+  const dossier = mkdtempSync(join(tmpdir(), 'humalis-monde-'));
+  try {
+    const executables: { nom: string; executable: string }[] = [];
+    for (const [k, programme] of compiles.entries()) {
+      const fait = construireProgramme(programme, join(dossier, `programme-${k + 1}`));
+      if (fait.erreur) { console.error(fait.erreur); return 1; }
+      executables.push({ nom: assemble.noms[k]!, executable: fait.executable! });
+    }
+    const construit = construireMonde(assemble, join(dossier, 'monde'), mujoco);
+    if (construit.erreur) { console.error(construit.erreur); return 1; }
+    const fini = executerMonde({ executable: construit.executable!, modele: construit.modele }, executables, { pendant, vitesse, voir: reste.includes('--voir'), ...(scenario ? { scenario } : {}) });
+    return fini.status ?? 1;
+  } finally {
+    rmSync(dossier, { recursive: true, force: true });
+  }
+}
+
 /** Un fichier qui a un bloc « programme : » et aucune page : « humalis lancer » le fait tourner au lieu d'ouvrir un site. */
 function estUnProgramme(chemin: string | undefined): boolean {
   if (!chemin || !chemin.endsWith('.humalis') || !existsSync(chemin)) return false;
@@ -2527,6 +2611,9 @@ if (reponse !== undefined) {
     console.error(fichiersProfil.length === 1 && fichiersProfil[0]!.endsWith('.humalis') && existsSync(fichiersProfil[0]!) ? `« humalis profiler » mesure un programme ou un jeu : ${fichiersProfil[0]} n'a pas de bloc « programme : » et les options passées sont invalides.` : AIDE);
     process.exitCode = 2;
   }
+} else if (argumentsCli[0] === 'lancer' && argumentsCli.includes('--monde')) {
+  // « --monde salle.humalis » : les programmes dans un monde simulé par MuJoCo (Zone 5).
+  process.exitCode = lancerDansLeMonde(argumentsCli.slice(1));
 } else if (argumentsCli[0] === 'lancer' && estUnMicrologiciel(argumentsCli[1])) {
   // « micrologiciel pour … » : sur la carte simulée, avec son scénario.
   process.exitCode = lancerMicrologiciel(argumentsCli[1]!, option(argumentsCli.slice(2), 'scenario'));

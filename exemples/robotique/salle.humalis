@@ -1,0 +1,14 @@
+# La salle du robot à deux roues : un sol de 8 m sur 6, un mur au milieu, une caisse rouge dans un coin. La base
+# part de l'ouest, regarde vers l'est ; sa cible est 5 m plus loin, derrière le mur (le paramètre cible_x du
+# cerveau). Le cerveau voit le mur par le laser et le contourne par le nord, où le passage est libre.
+#
+#   humalis lancer exemples/robotique/base-mobile.humalis exemples/robotique/cerveau.humalis --monde exemples/robotique/salle.humalis
+#   humalis lancer exemples/robotique/base-mobile.humalis exemples/robotique/cerveau.humalis --monde exemples/robotique/salle.humalis --pendant 40 secondes --vitesse max
+#   humalis tester exemples/robotique/tests/salle.test.humalis
+
+monde "salle" :
+    sol de 8 par 6 metres avec frottement 0,9
+    cube "mur" a 0, -0,4, 0,25 de 0,1 par 2,4 par 0,5 metres avec couleur gris
+    cube "caisse" a 2, -2, 0,1 de 0,2 par 0,2 par 0,2 metres avec couleur rouge et masse 0,5
+    lumiere du soleil venant de 1, -2, -1
+    robot "base" a -2,5, 0, 0 metres regardant vers 1, 0, 0

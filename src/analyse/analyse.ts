@@ -1,3 +1,4 @@
+import { analyserRobots } from './robots.js';
 import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux, analyserTableauMontre } from './tableaux.js';
 import { analyserOperationOptim, infoOptimVide, type HoteOptim, type InfoOptim } from './optim.js';
 import { ELEMENT_XML, ENTREES_ARCHIVE, SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
@@ -758,6 +759,8 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     // Niveau 5 : un champ de message s'écrit « commande.lineaire.x » dans les messages, comme dans le fichier.
     if (programme.micrologiciel.ros) for (const d of resultat.diagnostics) d.message = nomsLisibles(d.message);
   }
+  // « robot "…" : » et « monde "…" : » (Zone 5) : masses, pièces, liens vers les broches et les sujets (src/analyse/robots.ts).
+  if (programme.robots?.length || programme.mondes?.length) analyserRobots(programme, (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
 
 
   // Un composant écrit en Humalis s'analyse comme une page dont les
@@ -807,7 +810,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   }
 
   // Un fichier vide, ou qui ne déclare ni page, ni serveur, ni composant, ni programme : rien ne serait produit.
-  if (programme.pages.length === 0 && programme.serveurs.length === 0 && programme.composants.length === 0 && (programme.sources ?? []).length === 0 && !programme.programme && !programme.micrologiciel) {
+  if (programme.pages.length === 0 && programme.serveurs.length === 0 && programme.composants.length === 0 && (programme.sources ?? []).length === 0 && !programme.programme && !programme.micrologiciel && !programme.robots?.length && !programme.mondes?.length) {
     resultat.diagnostics.push({ gravite: 'avertissement', ligne: 1, message: 'ce programme n’a aucune page : rien ne s’afficherait. Commencez par : page "accueil" :, puis, en dessous et décalé, titre "Bonjour".' });
   }
   // Plusieurs blocs « serveur » : autant de services, qui se connaissent les uns les autres.

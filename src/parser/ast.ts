@@ -1,3 +1,4 @@
+import type { Monde, Robot } from './ast-robots.js';
 import type { IconeDessinee } from '../icones-svg.js';
 import type { PartieChaine } from '../lexer/types.js';
 import type { Dessin3d, Etalonnage, FormeScene, LumiereIndirecte, Vent, Materiau, MesuresScene, RenduRealiste, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
@@ -75,6 +76,10 @@ export interface Programme {
   micrologiciel?: Micrologiciel;
   /** « pilote bme280 sur i2c a l'adresse 0x76 : » : les pilotes de composants (dans un paquet, ou dans le fichier). */
   pilotes?: Pilote[];
+  /** « robot "base" : » : les robots décrits pour la simulation (Zone 5, src/parser/robots.ts). */
+  robots?: Robot[];
+  /** « monde "salle" : » : les mondes simulés (Zone 5). */
+  mondes?: Monde[];
   /** « type point : » : les types déclarés en haut du fichier. */
   typesDeclares?: DeclarationType[];
   /** « role affichable : » puis des signatures : ce qu'un type promet de savoir faire (« type compte qui respecte affichable »). */

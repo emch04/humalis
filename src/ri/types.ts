@@ -135,6 +135,9 @@ export interface Application {
   programme?: { corps: Action[]; ligne: number };
   /** « micrologiciel pour "esp32-s3" : » : le micrologiciel d'une carte (cible « carte »). */
   micrologiciel?: MicrologicielRI;
+  /** « robot "base" : » et « monde "salle" : » : pour la simulation (Zone 5), tels que lus (en unités du système international). */
+  robots?: import('../parser/ast-robots.js').Robot[];
+  mondes?: import('../parser/ast-robots.js').Monde[];
   /** « pilote bme280 sur i2c … » : les pilotes de composants, avec leurs champs et leurs fonctions. */
   pilotes?: PiloteRI[];
   /**

@@ -22,9 +22,9 @@ describe('les plages de codes réservées', () => {
     delete sans['parole-dans-serveur'];
     delete sans['agent-appareil-euros'];
     const plusGrand = Math.max(...Object.values(sans).map((c) => Number(c.slice(4))).filter((n) => n < 3600 || n > 3799));
-    const plages = [{ zone: 'essai', debut: 3600, fin: 3699, prefixes: ['parole-'] }, { zone: 'essai 2', debut: plusGrand + 1, fin: plusGrand + 1, prefixes: ['zzz-'] }];
+    const plages = [{ zone: 'essai', debut: 3900, fin: 3999, prefixes: ['parole-'] }, ...PLAGES_RESERVEES, { zone: 'essai 2', debut: plusGrand + 1, fin: plusGrand + 1, prefixes: ['zzz-'] }];
     const numerotes = numeroter(sans, CODES_RETIRES, plages);
-    expect(numerotes['parole-dans-serveur']).toBe('HUM-3600');
+    expect(numerotes['parole-dans-serveur']).toBe('HUM-3900');
     expect(numerotes['agent-appareil-euros']).toBe(`HUM-${String(plusGrand + 2).padStart(4, '0')}`);
   });
 });

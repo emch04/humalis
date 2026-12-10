@@ -4,8 +4,10 @@
 # commande chaque roue à 100 Hz, publie l'odométrie et la batterie ; sa supervision arrête les moteurs sans
 # consigne depuis 500 ms, sur un choc, ou quand la batterie faiblit.
 #
-# Sur la carte simulée, puis sur l'ESP32-S3 (les nœuds par micro-ROS, l'agent sur la liaison série UART0) :
+# Sur la carte simulée, dans le monde simulé (avec le cerveau), puis sur l'ESP32-S3 (les nœuds par micro-ROS,
+# l'agent sur la liaison série UART0) :
 #   humalis lancer exemples/robotique/base-mobile.humalis --scenario exemples/robotique/base-mobile-scenario.txt
+#   humalis lancer exemples/robotique/base-mobile.humalis exemples/robotique/cerveau.humalis --monde exemples/robotique/salle.humalis
 #   humalis compile exemples/robotique/base-mobile.humalis --cible carte --sortie base-mobile-esp32
 
 utiliser paquet "@humalis/robotique" version "2.0"
@@ -21,6 +23,20 @@ branchements :
     batterie_pont sur la broche 1 en analogique
 
 chien de garde 1 seconde
+
+# Le robot, pour le monde simulé (salle.humalis) : ses pièces, ses moteurs et ses capteurs, reliés aux broches.
+# Les roues sont à 8 cm du milieu (l'entraxe de 16 cm) ; le laser est le capteur du cerveau, sur le sujet "/scan".
+robot "base" :
+    chassis : boite de 30 par 14 par 8 centimetres, 2 kilogrammes
+    roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, 8, -2 centimetres
+    roue droite : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, -8, -2 centimetres
+    roulette : sphere de 1 centimetre de rayon, 10 grammes, a 12, 0, -4,5 centimetres
+    moteur gauche : fait tourner roue gauche, 0,3 newtons metres au plus, commande par moteur_gauche et sens_gauche
+    moteur droit : fait tourner roue droite, 0,3 newtons metres au plus, commande par moteur_droit et sens_droit
+    codeur gauche : sur roue gauche, 20 fentes par tour, vers codeur_gauche
+    codeur droit : sur roue droite, 20 fentes par tour, vers codeur_droit
+    laser : sur le chassis a 0, 0, 6 centimetres, 360 rayons, de 0,1 a 8 metres, publie sur "/scan"
+    contact : a l'avant du chassis, vers pare_chocs
 
 constante tour_de_roue = 0,22 metres
 constante fentes = 20

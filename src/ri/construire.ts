@@ -294,6 +294,9 @@ export function construireRepresentation(
       ligne: programme.programme.ligne,
     };
   }
+  // « robot "…" : » et « monde "…" : » (Zone 5) : déjà en unités du système international, gardés tels quels pour le lanceur.
+  if (programme.robots?.length) application.robots = programme.robots;
+  if (programme.mondes?.length) application.mondes = programme.mondes;
   // « micrologiciel pour "…" : » : construit comme le programme (ses textes vont au port série, sans espace insécable).
   if (programme.micrologiciel && analyse.carte) {
     application.micrologiciel = construireMicrologiciel(programme, analyse, (corps, ligne) => new Construction({ type: 'Page', nom: 'micrologiciel', parametres: [], corps: [], ligne }, analyse).actionsDe(corps), (e) => traduireValeur(e, analyse));

@@ -1,0 +1,243 @@
+/**
+ * L'écriture MJCF (le format de modèle de MuJoCo) d'un monde et de ses robots (Zone 5, S1).
+ *
+ * - Les longueurs en mètres, les masses en kilogrammes, les angles en radians ; z vers le haut ; un robot regarde
+ *   vers +x, sa gauche est +y.
+ * - Le sol est une dalle de la taille écrite, son dessus à z = 0 : un robot qui roule au-delà tombe.
+ * - Une forme du monde sans masse est fixe ; avec une masse, elle bouge (on la pousse).
+ * - La première pièce d'un robot est son corps, libre dans le monde ; une pièce tournée par un moteur, ou comptée
+ *   par un codeur, tourne autour de l'axe latéral du robot (une roue) ; une sphère qui n'est ni l'un ni l'autre
+ *   roule librement (une roulette) ; les autres pièces sont fixées au corps.
+ * - Un moteur est un moteur à courant continu : le couple écrit est celui de l'arrêt, il baisse avec la vitesse et
+ *   s'annule à la vitesse à vide (VITESSE_A_VIDE) ; la commande va de -1 à 1 (la modulation, signée par le sens).
+ * - Un robot est posé par son point le plus bas, à la place écrite (un millimètre au-dessus).
+ */
+import type { CapteurRobot, FaceContact, FormeMonde, Monde, PieceRobot, Robot, Vecteur3 } from '../parser/ast-robots.js';
+
+/** Le pas de la simulation, en secondes (1 ms par défaut, plan § 5.3). */
+export const PAS_SIMULATION = 0.001;
+/** La vitesse à vide des moteurs, en radians par seconde (environ 300 tours par minute). */
+export const VITESSE_A_VIDE = 10 * Math.PI;
+/** Le frottement d'une roue (caoutchouc) et des autres pièces, quand le monde n'en donne pas. */
+const FROTTEMENT_PIECE = 1;
+
+const echapper = (texte: string): string => texte.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Un nombre pour MJCF : court, sans exposant inutile, le même d'une fois à l'autre. */
+export function n(x: number): string {
+  if (Object.is(x, -0) || Math.abs(x) < 1e-12) return '0';
+  const t = Number(x.toPrecision(10)).toString();
+  return t;
+}
+const v3 = (v: Vecteur3): string => `${n(v.x)} ${n(v.y)} ${n(v.z)}`;
+
+/** Le nom MuJoCo d'une pièce : « base/roue_gauche ». */
+export const nomMujoco = (robot: string, nom: string): string => `${robot}/${nom.replace(/\s+/g, '_')}`;
+
+/** La couleur « #c62828 » en rgba MJCF. */
+function rgba(couleur: string | undefined, defaut: string): string {
+  if (!couleur) return defaut;
+  const h = couleur.length === 4 ? [...couleur.slice(1)].map((c) => c + c).join('') : couleur.slice(1);
+  return [0, 2, 4].map((i) => n(parseInt(h.slice(i, i + 2), 16) / 255)).join(' ') + ' 1';
+}
+
+/** Les pièces qui tournent (une articulation à charnière autour de l'axe latéral). */
+function piecesQuiTournent(robot: Robot): Set<string> {
+  return new Set([...robot.moteurs.map((m) => m.piece), ...robot.codeurs.map((c) => c.piece)]);
+}
+
+/** Le point le plus bas d'une pièce, par rapport au centre du corps. */
+function basDeLaPiece(piece: PieceRobot, tourne: boolean): number {
+  const f = piece.forme;
+  if (f.genre === 'boite') return piece.place.z - f.hauteur / 2;
+  if (f.genre === 'sphere') return piece.place.z - f.rayon;
+  if (f.genre === 'cylindre') return piece.place.z - (tourne ? f.rayon : f.largeur / 2);
+  return piece.place.z;
+}
+
+/** Ce que le lanceur doit savoir du modèle écrit : les noms MuJoCo de chaque partie reliée au programme. */
+export interface PlanDuModele {
+  robots: {
+    nom: string;
+    /** Le nom MuJoCo du corps du robot (sa première pièce). */
+    corps: string;
+    moteurs: { nom: string; articulation: string; actionneur: string; coupleMax: number; modulation?: string; sens?: string }[];
+    codeurs: { nom: string; articulation: string; fentes: number; entree: string }[];
+    contacts: { nom: string; geom: string; entree: string }[];
+    capteurs: (Exclude<CapteurRobot, { genre: 'contact' }> & { site?: string; corpsMujoco?: string })[];
+    articulations: string[];
+  }[];
+  /** Les formes nommées du monde (pour les contacts des essais), et le nom MuJoCo de leur corps ou de leur géométrie. */
+  formes: { nom: string; geom: string; corps?: string }[];
+  /** Le nom MuJoCo du sol (ses contacts avec les robots ne comptent pas). */
+  sol: string;
+}
+
+function geomPiece(robot: Robot, piece: PieceRobot, tourne: boolean, roulette: boolean): string {
+  const f = piece.forme;
+  const nom = echapper(nomMujoco(robot.nom, piece.nom));
+  const commun = `name="${nom}" mass="${n(piece.masse ?? 0)}" friction="${n(FROTTEMENT_PIECE)} 0.005 0.0001" rgba="${roulette ? '0.2 0.2 0.2 1' : tourne ? '0.12 0.12 0.12 1' : '0.85 0.55 0.15 1'}" group="1"`;
+  if (f.genre === 'boite') return `<geom type="box" size="${n(f.longueur / 2)} ${n(f.largeur / 2)} ${n(f.hauteur / 2)}" ${commun}/>`;
+  if (f.genre === 'sphere') return `<geom type="sphere" size="${n(f.rayon)}" ${commun}/>`;
+  if (f.genre === 'cylindre') return `<geom type="cylinder" size="${n(f.rayon)} ${n(f.largeur / 2)}"${tourne ? ' zaxis="0 1 0"' : ''} ${commun}/>`;
+  return `<geom type="mesh" mesh="${nom}" ${commun}/>`;
+}
+
+/** La géométrie sans masse qui couvre une face d'une pièce : elle signale le contact. */
+function geomContact(robot: Robot, nom: string, piece: PieceRobot, face: FaceContact): string {
+  const f = piece.forme;
+  const [lx, ly, lz] = f.genre === 'boite' ? [f.longueur, f.largeur, f.hauteur] : f.genre === 'sphere' ? [2 * f.rayon, 2 * f.rayon, 2 * f.rayon] : f.genre === 'cylindre' ? [2 * f.rayon, f.largeur, 2 * f.rayon] : [0.02, 0.02, 0.02];
+  const e = 0.002;
+  const p = { ...piece.place };
+  let taille: [number, number, number];
+  if (face === 'avant' || face === 'arriere') { p.x += (face === 'avant' ? 1 : -1) * (lx / 2 + e); taille = [e, ly / 2, lz / 2]; }
+  else if (face === 'gauche' || face === 'droite') { p.y += (face === 'gauche' ? 1 : -1) * (ly / 2 + e); taille = [lx / 2, e, lz / 2]; }
+  else { p.z += (face === 'dessus' ? 1 : -1) * (lz / 2 + e); taille = [lx / 2, ly / 2, e]; }
+  return `<geom name="${echapper(nomMujoco(robot.nom, nom))}" type="box" pos="${v3(p)}" size="${taille.map(n).join(' ')}" mass="0" rgba="0.9 0.2 0.2 0.6" group="1"/>`;
+}
+
+function formeDuMonde(forme: FormeMonde, i: number, plan: PlanDuModele): string {
+  const nom = echapper(forme.nom ?? `${forme.genre}-${i + 1}`);
+  const friction = forme.frottement !== undefined ? ` friction="${n(forme.frottement)} 0.005 0.0001" priority="1"` : '';
+  const rebond = forme.rebond !== undefined && forme.rebond > 0 ? ` solref="${n(-20000 * (1 - forme.rebond) - 100)} ${n(-50 * (1 - forme.rebond))}"` : '';
+  const couleur = ` rgba="${rgba(forme.couleur, forme.genre === 'sol' ? '0.75 0.75 0.72 1' : '0.55 0.6 0.68 1')}"`;
+  let geom: string;
+  if (forme.genre === 'sol') {
+    plan.sol = forme.nom ?? `${forme.genre}-${i + 1}`;
+    return `    <geom name="${nom}" type="box" pos="0 0 -0.05" size="${n(forme.taille!.x / 2)} ${n(forme.taille!.y / 2)} 0.05"${friction}${rebond}${couleur}/>`;
+  }
+  if (forme.genre === 'cube') geom = `type="box" size="${n(forme.taille!.x / 2)} ${n(forme.taille!.y / 2)} ${n(forme.taille!.z / 2)}"`;
+  else if (forme.genre === 'sphere') geom = `type="sphere" size="${n(forme.rayon!)}"`;
+  else geom = `type="mesh" mesh="${nom}"`;
+  if (forme.nom) plan.formes.push({ nom: forme.nom, geom: forme.nom, ...(forme.masse !== undefined ? { corps: forme.nom } : {}) });
+  if (forme.masse === undefined) return `    <geom name="${nom}" ${geom} pos="${v3(forme.place)}"${friction}${rebond}${couleur}/>`;
+  return [
+    `    <body name="${nom}" pos="${v3(forme.place)}">`,
+    '      <freejoint/>',
+    `      <geom name="${nom}" ${geom} mass="${n(forme.masse)}"${friction}${rebond}${couleur}/>`,
+    '    </body>',
+  ].join('\n');
+}
+
+/** Le quaternion d'un robot qui regarde vers `regard` (seule la direction horizontale compte). */
+function quaternionDuRegard(regard: Vecteur3): string {
+  const cap = Math.atan2(regard.y, regard.x);
+  return `${n(Math.cos(cap / 2))} 0 0 ${n(Math.sin(cap / 2))}`;
+}
+
+/**
+ * Le MJCF d'un monde, avec ses robots (déjà trouvés par leur nom). `fichiers` : les modèles 3d (OBJ, STL) nommés par
+ * le monde et les robots, qui seront copiés à côté du MJCF.
+ */
+export function ecrireMjcf(monde: Monde, robots: ReadonlyMap<string, Robot>): { xml: string; plan: PlanDuModele; fichiers: string[] } {
+  const plan: PlanDuModele = { robots: [], formes: [], sol: '' };
+  const capteursMujoco: string[] = [];
+  const fichiers: string[] = [];
+  const maillages: string[] = [];
+  const corps: string[] = [];
+  const actionneurs: string[] = [];
+  monde.formes.forEach((forme, i) => {
+    if (forme.genre === 'modele') {
+      fichiers.push(forme.fichier!);
+      maillages.push(`    <mesh name="${echapper(forme.nom ?? `modele-${i + 1}`)}" file="${echapper(forme.fichier!)}"/>`);
+    }
+    corps.push(formeDuMonde(forme, i, plan));
+  });
+  for (const pose of monde.robots) {
+    const robot = robots.get(pose.nom)!;
+    const tournent = piecesQuiTournent(robot);
+    const [premiere, ...autres] = robot.pieces;
+    if (!premiere) continue;
+    const bas = Math.min(...robot.pieces.map((p) => basDeLaPiece(p, tournent.has(p.nom))));
+    const place = { x: pose.place.x, y: pose.place.y, z: pose.place.z - bas + 0.001 };
+    const nomCorps = nomMujoco(robot.nom, premiere.nom);
+    const entree: PlanDuModele['robots'][number] = { nom: robot.nom, corps: nomCorps, moteurs: [], codeurs: [], contacts: [], capteurs: [], articulations: [] };
+    const lignes: string[] = [
+      `    <body name="${echapper(nomCorps)}" pos="${v3(place)}" quat="${quaternionDuRegard(pose.regard)}">`,
+      `      <freejoint name="${echapper(robot.nom)}"/>`,
+      `      ${geomPiece(robot, premiere, false, false)}`,
+    ];
+    for (const piece of robot.pieces) if (piece.forme.genre === 'modele') {
+      fichiers.push(piece.forme.fichier);
+      maillages.push(`    <mesh name="${echapper(nomMujoco(robot.nom, piece.nom))}" file="${echapper(piece.forme.fichier)}"/>`);
+    }
+    // Les capteurs : un site à leur place, sur leur pièce.
+    for (const capteur of robot.capteurs) {
+      if (capteur.genre === 'contact') {
+        const piece = robot.pieces.find((p) => p.nom === capteur.piece)!;
+        const geom = nomMujoco(robot.nom, capteur.nom);
+        // Une géométrie du corps, collée à la face de la pièce (une roue qui porte un contact le porte fixe).
+        lignes.push(`      ${geomContact(robot, capteur.nom, { ...piece, place: piece === premiere ? { x: 0, y: 0, z: 0 } : piece.place }, capteur.face)}`);
+        entree.contacts.push({ nom: capteur.nom, geom, entree: capteur.entree });
+        continue;
+      }
+      if (capteur.genre === 'articulations') {
+        entree.capteurs.push(capteur);
+        continue;
+      }
+      const site = nomMujoco(robot.nom, capteur.nom);
+      const piece = robot.pieces.find((p) => p.nom === capteur.piece)!;
+      const sur = piece === premiere ? capteur.place : { x: piece.place.x + capteur.place.x, y: piece.place.y + capteur.place.y, z: piece.place.z + capteur.place.z };
+      lignes.push(`      <site name="${echapper(site)}" pos="${v3(sur)}" size="0.005" rgba="0.1 0.6 0.9 1"/>`);
+      if (capteur.genre === 'camera') {
+        lignes.push(`      <camera name="${echapper(site)}" pos="${v3(sur)}" xyaxes="0 -1 0 0 0 1" fovy="${n(capteur.champ * 180 / Math.PI)}" resolution="${capteur.largeur} ${capteur.hauteur}"/>`);
+      }
+      if (capteur.genre === 'centrale') {
+        capteursMujoco.push(`    <accelerometer name="${echapper(site)}/accelerometre" site="${echapper(site)}"/>`, `    <gyro name="${echapper(site)}/gyroscope" site="${echapper(site)}"/>`);
+      }
+      entree.capteurs.push({ ...capteur, site, corpsMujoco: nomCorps });
+    }
+    for (const piece of autres) {
+      const tourne = tournent.has(piece.nom);
+      const roulette = !tourne && piece.forme.genre === 'sphere';
+      const nom = nomMujoco(robot.nom, piece.nom);
+      if (!tourne && !roulette) {
+        // Fixée au corps : une géométrie du corps, à sa place.
+        lignes.push(`      ${geomPiece(robot, piece, false, false).replace('<geom ', `<geom pos="${v3(piece.place)}" `)}`);
+        continue;
+      }
+      lignes.push(`      <body name="${echapper(nom)}" pos="${v3(piece.place)}">`);
+      if (tourne) {
+        const moteur = robot.moteurs.find((m) => m.piece === piece.nom);
+        // Le moteur à courant continu : son frein électrique (la force contre-électromotrice) est un amortissement.
+        const amortissement = moteur ? moteur.coupleMax / VITESSE_A_VIDE : 0.0002;
+        lignes.push(`        <joint name="${echapper(nom)}" type="hinge" axis="0 1 0" damping="${n(amortissement)}" armature="0.00002"/>`);
+        entree.articulations.push(nom);
+      } else {
+        lignes.push(`        <joint name="${echapper(nom)}" type="ball" damping="0.00002"/>`);
+      }
+      lignes.push(`        ${geomPiece(robot, piece, tourne, roulette)}`, '      </body>');
+    }
+    lignes.push('    </body>');
+    corps.push(lignes.join('\n'));
+    for (const moteur of robot.moteurs) {
+      const articulation = nomMujoco(robot.nom, moteur.piece);
+      const actionneur = nomMujoco(robot.nom, moteur.nom);
+      actionneurs.push(`    <motor name="${echapper(actionneur)}" joint="${echapper(articulation)}" gear="${n(moteur.coupleMax)}" ctrlrange="-1 1"/>`);
+      entree.moteurs.push({ nom: moteur.nom, articulation, actionneur, coupleMax: moteur.coupleMax, ...(moteur.modulation ? { modulation: moteur.modulation } : {}), ...(moteur.sens ? { sens: moteur.sens } : {}) });
+    }
+    for (const codeur of robot.codeurs) entree.codeurs.push({ nom: codeur.nom, articulation: nomMujoco(robot.nom, codeur.piece), fentes: codeur.fentes, entree: codeur.entree });
+    plan.robots.push(entree);
+  }
+  const soleil = monde.soleil ?? { x: 1, y: -1, z: -2 };
+  const xml = [
+    `<mujoco model="${echapper(monde.nom)}">`,
+    '  <!-- Produit par Humalis : le monde et ses robots, pour MuJoCo. -->',
+    '  <compiler angle="radian" autolimits="true"/>',
+    `  <option timestep="${n(PAS_SIMULATION)}" integrator="implicitfast" gravity="0 0 -9.81"/>`,
+    '  <visual>',
+    '    <headlight ambient="0.35 0.35 0.35" diffuse="0.5 0.5 0.5"/>',
+    '    <global offwidth="1280" offheight="720"/>',
+    '  </visual>',
+    ...(maillages.length ? ['  <asset>', ...maillages, '  </asset>'] : []),
+    '  <worldbody>',
+    `    <light name="soleil" directional="true" dir="${v3(soleil)}" pos="0 0 5" diffuse="0.8 0.8 0.8"/>`,
+    ...corps,
+    '  </worldbody>',
+    ...(actionneurs.length ? ['  <actuator>', ...actionneurs, '  </actuator>'] : []),
+    ...(capteursMujoco.length ? ['  <sensor>', ...capteursMujoco, '  </sensor>'] : []),
+    '</mujoco>',
+    '',
+  ].join('\n');
+  return { xml, plan, fichiers: [...new Set(fichiers)] };
+}

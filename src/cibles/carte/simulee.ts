@@ -7,6 +7,10 @@
  *   priorité (puis la première écrite) ; la tâche des événements (interruptions, minuteries) passe avant toutes.
  * - Un scénario donne les entrées : « 120 ms : bouton descend », « 0 ms : sonde a 1,65 volts », « fin a 3 secondes ».
  * - Le journal porte le temps : « [120 ms] led : haut ».
+ * - Liée à un monde (« ./micrologiciel --monde », Zone 5) : le lanceur de simulation donne le temps pas à pas et les
+ *   entrées par l'entrée standard (« E codeur_gauche monte », « E /scan recoit … », « T 1000 ») ; la carte rend son
+ *   journal, ses broches de sortie, ses publications et son état sur la sortie standard (« J », « B », « P », « X »),
+ *   puis « F » à la fin de chaque pas.
  *
  * Écrit avec String.raw : le C s'écrit tel quel.
  */
@@ -65,6 +69,9 @@ static int64_t hs_maintenant = 0;
 static int64_t hs_fin = 10 * 1000000LL;
 static int64_t hs_chien = 0;
 static const HMicrologiciel *hs_m = NULL;
+/* Liée à un monde (Zone 5) : le temps avance jusqu'à la cible que donne le lanceur de simulation. */
+static bool hs_lie = false;
+static int64_t hs_cible = 0;
 
 static void hs_temps(char *dans, size_t n, int64_t us) {
   if (us % 1000 == 0) snprintf(dans, n, "%lld ms", (long long)(us / 1000));
@@ -80,6 +87,11 @@ static void hs_temps(char *dans, size_t n, int64_t us) {
 
 void hcs_ligne(const char *texte, size_t octets, bool erreur) {
   (void)erreur;
+  if (hs_lie) {
+    printf("J %lld %.*s\n", (long long)hs_maintenant, (int)octets, texte);
+    fflush(stdout);
+    return;
+  }
   char t[48];
   hs_temps(t, sizeof t, hs_maintenant);
   printf("[%s] %.*s\n", t, (int)octets, texte);
@@ -88,6 +100,10 @@ void hcs_ligne(const char *texte, size_t octets, bool erreur) {
 
 /* « journal … » : comme une ligne du port série ; avertissement et erreur sur la sortie d'erreur. */
 void hcs_journal(int niveau, const char *texte, size_t octets) {
+  if (hs_lie) {
+    hcs_ligne(texte, octets, niveau >= 2);
+    return;
+  }
   char t[48];
   hs_temps(t, sizeof t, hs_maintenant);
   FILE *f = niveau >= 2 ? stderr : stdout;
@@ -277,6 +293,7 @@ void hcs_ecrire(const HBroche *b, int i, bool niveau) {
   if (hs_sorties_vues[i] && hs_niveaux[i] == niveau) return;
   hs_sorties_vues[i] = true;
   hs_niveaux[i] = niveau;
+  if (hs_lie) printf("B %s %d\n", b->nom, niveau ? 1 : 0);
   hs_dire("%s : %s", b->nom, niveau ? "haut" : "bas");
 }
 
@@ -286,6 +303,7 @@ void hcs_regler(const HBroche *b, int i, double rapport) {
   if (hs_sorties_vues[i] && fabs(hs_rapports[i] - rapport) < 1e-9) return;
   hs_sorties_vues[i] = true;
   hs_rapports[i] = rapport;
+  if (hs_lie) printf("B %s %.9g\n", b->nom, rapport);
   char p[40];
   snprintf(p, sizeof p, "%.4g", rapport * 100.0);
   char *v = strchr(p, '.');
@@ -711,6 +729,14 @@ static bool hs_lire_entree_ros(HEntree *e, const char *nom, size_t n, const char
       size_t longueur = (size_t)(p - nom_champ);
       int k = 0;
       while (k < r->nombre_champs && (strlen(r->champs[k].chemin) != longueur || strncmp(r->champs[k].chemin, nom_champ, longueur) != 0)) k++;
+      if (k == r->nombre_champs && hs_lie) {
+        /* Liée à un monde : un champ que ce nœud ne lit pas (le message vient d'un autre programme) est sauté. */
+        while (*p == ' ') p++;
+        if (*p == '[') { const char *f = strchr(p, ']'); p = f ? f + 1 : p + strlen(p); }
+        else if (*p == '"') { const char *f = strchr(p + 1, '"'); p = f ? f + 1 : p + strlen(p); }
+        else while (*p && *p != ',') p++;
+        continue;
+      }
       if (k == r->nombre_champs) {
         snprintf(pourquoi, sizeof pourquoi, "« %.*s » n'est pas un champ d'un %s", (int)longueur, nom_champ, r->message);
         hs_refuser_scenario(numero, ligne, pourquoi);
@@ -788,6 +814,44 @@ static int hs_comparer_entrees(const void *a, const void *b) {
   return x->quand < y->quand ? -1 : x->quand > y->quand ? 1 : x->ordre < y->ordre ? -1 : 1;
 }
 
+/* Une entrée, après son temps : « bouton descend », « sonde a 1,65 volts », « /cmd_vel recoit … »… Refusée (le
+ * programme s'arrête) si elle ne se lit pas. */
+static void hs_lire_entree(HEntree *e, const char *p, int numero, const char *ligne) {
+  while (*p == ' ') p++;
+  const char *nom = p;
+  while (*p && *p != ' ') p++;
+  size_t long_nom = (size_t)(p - nom);
+  if (hs_lire_entree_ros(e, nom, long_nom, p, numero, ligne)) return;
+  if (hs_lire_entree_connectee(e, nom, long_nom, p, numero, ligne)) return;
+  int bus = hs_bus_nomme(nom, long_nom);
+  if (bus >= 0) {
+    hs_lire_entree_bus(e, bus, p, numero, ligne);
+    return;
+  }
+  int b = hs_broche_nommee(nom, (size_t)(p - nom));
+  if (b < 0) hs_refuser_scenario(numero, ligne, "ce nom n'est ni une broche ni un bus des branchements");
+  while (*p == ' ') p++;
+  e->broche = b;
+  if (strcmp(p, "descend") == 0 || strcmp(p, "monte") == 0) {
+    if (hs_m->broches[b].mode != HC_ENTREE) hs_refuser_scenario(numero, ligne, "« monte » et « descend » vont à une entrée");
+    e->valeur = strcmp(p, "monte") == 0;
+  } else if (p[0] == 'a' && p[1] == ' ') {
+    if (hs_m->broches[b].mode != HC_ANALOGIQUE) hs_refuser_scenario(numero, ligne, "« a … volts » va à une entrée analogique");
+    p += 2;
+    char nombre[64];
+    size_t n = 0;
+    while ((isdigit((unsigned char)*p) || *p == ',' || *p == '.' || *p == '-') && n < sizeof nombre - 1) { nombre[n++] = *p == ',' ? '.' : *p; p++; }
+    nombre[n] = 0;
+    while (*p == ' ') p++;
+    double facteur = strncmp(p, "millivolt", 9) == 0 ? 1e-3 : strncmp(p, "volt", 4) == 0 ? 1.0 : -1.0;
+    if (!n || facteur < 0) hs_refuser_scenario(numero, ligne, "une tension s'écrit en volts : sonde a 1,65 volts");
+    e->genre = 1;
+    e->valeur = strtod(nombre, NULL) * facteur;
+  } else {
+    hs_refuser_scenario(numero, ligne, "une entrée « monte » ou « descend » ; une entrée analogique est « a 1,65 volts »");
+  }
+}
+
 static void hs_lire_scenario(const char *chemin) {
   FILE *f = fopen(chemin, "r");
   if (!f) {
@@ -807,7 +871,8 @@ static void hs_lire_scenario(const char *chemin) {
       p += p[4] == 'a' ? 6 : 7;
       int64_t d = hs_duree(&p);
       if (d < 0) hs_refuser_scenario(numero, ligne, "la fin s'écrit avec sa durée : fin a 3 secondes");
-      hs_fin = d;
+      /* Liée à un monde : le lanceur décide de la fin (« --pendant ») ; « fin a » du scénario n'y compte pas. */
+      if (!hs_lie) hs_fin = d;
       continue;
     }
     int64_t quand = hs_duree(&p);
@@ -815,47 +880,8 @@ static void hs_lire_scenario(const char *chemin) {
     while (*p == ' ') p++;
     if (*p != ':') hs_refuser_scenario(numero, ligne, "il manque les deux-points après le temps");
     p++;
-    while (*p == ' ') p++;
-    const char *nom = p;
-    while (*p && *p != ' ') p++;
     HEntree e = { quand, 0, 0, 0, 0, 0, NULL, 0, 0 };
-    size_t long_nom = (size_t)(p - nom);
-    if (hs_lire_entree_ros(&e, nom, long_nom, p, numero, ligne)) {
-      hs_ajouter_entree(e, &places);
-      continue;
-    }
-    if (hs_lire_entree_connectee(&e, nom, long_nom, p, numero, ligne)) {
-      hs_ajouter_entree(e, &places);
-      continue;
-    }
-    int bus = hs_bus_nomme(nom, long_nom);
-    if (bus >= 0) {
-      hs_lire_entree_bus(&e, bus, p, numero, ligne);
-      hs_ajouter_entree(e, &places);
-      continue;
-    }
-    int b = hs_broche_nommee(nom, (size_t)(p - nom));
-    if (b < 0) hs_refuser_scenario(numero, ligne, "ce nom n'est ni une broche ni un bus des branchements");
-    while (*p == ' ') p++;
-    e.broche = b;
-    if (strcmp(p, "descend") == 0 || strcmp(p, "monte") == 0) {
-      if (hs_m->broches[b].mode != HC_ENTREE) hs_refuser_scenario(numero, ligne, "« monte » et « descend » vont à une entrée");
-      e.valeur = strcmp(p, "monte") == 0;
-    } else if (p[0] == 'a' && p[1] == ' ') {
-      if (hs_m->broches[b].mode != HC_ANALOGIQUE) hs_refuser_scenario(numero, ligne, "« a … volts » va à une entrée analogique");
-      p += 2;
-      char nombre[64];
-      size_t n = 0;
-      while ((isdigit((unsigned char)*p) || *p == ',' || *p == '.' || *p == '-') && n < sizeof nombre - 1) { nombre[n++] = *p == ',' ? '.' : *p; p++; }
-      nombre[n] = 0;
-      while (*p == ' ') p++;
-      double facteur = strncmp(p, "millivolt", 9) == 0 ? 1e-3 : strncmp(p, "volt", 4) == 0 ? 1.0 : -1.0;
-      if (!n || facteur < 0) hs_refuser_scenario(numero, ligne, "une tension s'écrit en volts : sonde a 1,65 volts");
-      e.genre = 1;
-      e.valeur = strtod(nombre, NULL) * facteur;
-    } else {
-      hs_refuser_scenario(numero, ligne, "une entrée « monte » ou « descend » ; une entrée analogique est « a 1,65 volts »");
-    }
+    hs_lire_entree(&e, p, numero, ligne);
     hs_ajouter_entree(e, &places);
   }
   fclose(f);
@@ -1314,7 +1340,55 @@ void hcs_ros_lancer(const HMicrologiciel *m) {
   hs_nombre_differes = 0;
 }
 
+/* Liée à un monde : la publication, entière, au format du scénario (« P /cmd_vel recoit lineaire.x 0,3, … »), pour
+ * que le lanceur la donne aux nœuds qui reçoivent ce sujet. */
+static size_t hs_lie_nombre(char *t, size_t place, const HValeur *v) {
+  double x = v->genre == H_ENTIER ? (double)v->v.e : v->genre == H_BOOLEEN ? (double)v->v.b : v->v.n;
+  if (!isfinite(x)) x = 0;
+  int n = snprintf(t, place, "%.10f", x);
+  if (n < 0 || (size_t)n >= place) return 0;
+  char *point = strchr(t, '.');
+  if (point) {
+    char *fin = t + n;
+    while (fin > point + 1 && fin[-1] == '0') *--fin = 0;
+    if (fin == point + 1) *--fin = 0;
+    else *point = ',';
+    n = (int)(fin - t);
+  }
+  if (strcmp(t, "-0") == 0) { t[0] = '0'; t[1] = 0; n = 1; }
+  return (size_t)n;
+}
+
+static void hs_lie_publier(int p) {
+  const HPublicationRos *x = &hs_m->ros->publications[p];
+  static char ligne[1 << 17];
+  size_t k = (size_t)snprintf(ligne, sizeof ligne, "P %s recoit", x->sujet);
+  for (int i = 0; i < x->nombre_champs && k < sizeof ligne - 256; i++) {
+    const HChampRos *c = &x->champs[i];
+    k += (size_t)snprintf(ligne + k, sizeof ligne - k, "%s %s ", i ? "," : "", c->chemin);
+    if (c->texte) {
+      k += (size_t)snprintf(ligne + k, sizeof ligne - k, "\"%s\"", c->texte->octets);
+    } else if (c->liste) {
+      const HListe *l = (const HListe *)c->variable->v.o;
+      ligne[k++] = '[';
+      for (size_t j = 0; j < l->nombre && k < sizeof ligne - 256; j++) {
+        if (j) { ligne[k++] = ';'; ligne[k++] = ' '; }
+        if (c->liste_textes) k += (size_t)snprintf(ligne + k, sizeof ligne - k, "\"%s\"", ((const HTexteCarte *)l->textes_carte)[j].octets);
+        else k += hs_lie_nombre(ligne + k, sizeof ligne - k, &l->elements[j]);
+      }
+      ligne[k++] = ']';
+      ligne[k] = 0;
+    } else if (c->booleen) {
+      k += (size_t)snprintf(ligne + k, sizeof ligne - k, "%s", c->variable->v.b ? "vrai" : "faux");
+    } else {
+      k += hs_lie_nombre(ligne + k, sizeof ligne - k, c->variable);
+    }
+  }
+  printf("%s\n", ligne);
+}
+
 bool hcs_ros_publier_champs(int p) {
+  if (hs_lie) hs_lie_publier(p);
   const HPublicationRos *x = &hs_m->ros->publications[p];
   if (strcmp(x->message, "Twist") == 0 || strcmp(x->message, "Odometry") == 0
       || strcmp(x->message, "Imu") == 0 || strcmp(x->message, "BatteryState") == 0
@@ -1364,7 +1438,10 @@ void hcs_ros_publier(int p, const double *valeurs, const double *liste, size_t n
   hs_dire("%s : %s", x->sujet, k ? ligne : "tout à zéro");
 }
 
-void hcs_ros_etat(int etat) { hs_dire("état : %s", hs_m->ros->etats[etat]); }
+void hcs_ros_etat(int etat) {
+  if (hs_lie) printf("X %s\n", hs_m->ros->etats[etat]);
+  hs_dire("état : %s", hs_m->ros->etats[etat]);
+}
 
 void hcs_ros_repondre(int service, bool reussi, const char *texte, size_t octets) {
   const char *nom = hs_m->ros->services[service].nom;
@@ -1392,10 +1469,41 @@ static HFil *hs_choisir(void) {
   return choisi;
 }
 
+/* Liée à un monde : la fin d'un pas. La carte dit « F », puis lit les entrées du monde (posées à ce temps) jusqu'au
+ * temps suivant (« T … ») ; l'entrée standard fermée termine la simulation. */
+static void hs_lie_pas(void) {
+  printf("F\n");
+  fflush(stdout);
+  static char *ligne = NULL;
+  static size_t place = 0;
+  for (;;) {
+    ssize_t n = getline(&ligne, &place, stdin);
+    if (n < 0) exit(0);
+    while (n > 0 && (ligne[n - 1] == '\n' || ligne[n - 1] == '\r')) ligne[--n] = 0;
+    if (ligne[0] == 'T' && ligne[1] == ' ') {
+      int64_t t = strtoll(ligne + 2, NULL, 10);
+      hs_cible = t > hs_maintenant ? t : hs_maintenant;
+      return;
+    }
+    if (ligne[0] == 'Q') exit(0);
+    if (ligne[0] == 'E' && ligne[1] == ' ') {
+      HEntree e = { hs_maintenant, 0, 0, 0, 0, 0, NULL, 0, 0 };
+      hs_lire_entree(&e, ligne + 2, 0, ligne + 2);
+      hs_appliquer(&e);
+      free(e.octets);
+    }
+  }
+}
+
 int hcs_tourner(const HMicrologiciel *m) {
   (void)m;
   /* Les entrées du temps 0 sont posées avant tout ; celles d'après arrivent à leur heure. */
   hs_demarre = true;
+  if (hs_lie) {
+    /* Ce que le lanceur doit savoir : les nœuds, et les sujets qu'ils reçoivent. */
+    for (int i = 0; hs_m->ros && i < hs_m->ros->nombre_noeuds; i++) printf("N %s\n", hs_m->ros->noeuds[i]);
+    for (int i = 0; hs_m->ros && i < hs_m->ros->nombre_recevoirs; i++) printf("R %s\n", hs_m->ros->recevoirs[i].sujet);
+  }
   pthread_mutex_lock(&hs_verrou);
   for (;;) {
     HFil *f = hs_choisir();
@@ -1409,6 +1517,7 @@ int hcs_tourner(const HMicrologiciel *m) {
     if (hs_prochaine_entree < hs_nombre_entrees && hs_entrees[hs_prochaine_entree].quand < prochain) prochain = hs_entrees[hs_prochaine_entree].quand;
     for (int i = 0; hs_minuteries && i < m->nombre_evenements; i++) if (hs_minuteries[i] >= 0 && hs_minuteries[i] < prochain) prochain = hs_minuteries[i];
     if (prochain < hs_maintenant) prochain = hs_maintenant;
+    if (hs_lie && prochain > hs_cible) prochain = hs_cible + 1;
     /* Le chien de garde : un tour suivi qui dure plus que lui fait redémarrer la carte. */
     if (hs_chien) {
       for (int i = 0; i < hs_nombre_fils; i++) {
@@ -1422,6 +1531,11 @@ int hcs_tourner(const HMicrologiciel *m) {
           exit(3);
         }
       }
+    }
+    if (hs_lie && prochain > hs_cible) {
+      hs_maintenant = hs_cible;
+      hs_lie_pas();
+      continue;
     }
     if (prochain >= hs_fin) {
       hs_maintenant = hs_fin;
@@ -1447,7 +1561,13 @@ extern HMicrologiciel hc_micrologiciel;
 int main(int argc, char **argv) {
   hs_m = &hc_micrologiciel;
   hs_arguments = argv;
-  if (argc > 1) hs_lire_scenario(argv[1]);
+  int a = 1;
+  if (argc > a && strcmp(argv[a], "--monde") == 0) {
+    hs_lie = true;
+    hs_fin = INT64_MAX;
+    a++;
+  }
+  if (argc > a) hs_lire_scenario(argv[a]);
   hs_reprendre();
   return hc_lancer(&hc_micrologiciel);
 }

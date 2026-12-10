@@ -1,12 +1,14 @@
-# Le cerveau du robot à deux roues, sur le Raspberry Pi 5 (ROS 2 Jazzy). Il lit le balayage laser (/scan) et décide
-# de la consigne (/cmd_vel) que la base mobile applique.
+# Le cerveau du robot à deux roues, sur le Raspberry Pi 5 (ROS 2 Jazzy). Il lit le balayage laser (/scan) et
+# l'odométrie de la base (/odom), et décide de la consigne (/cmd_vel) que la base mobile applique : aller vers la
+# cible sans toucher les obstacles.
 #
-# Toute la décision tient dans les fonctions « avancer » et « tourner » : des perceptions avec leurs unités en
-# entrée, une vitesse avec son unité en sortie. Aujourd'hui, des règles ; plus tard, un modèle (vision, choix de
-# trajectoire, consigne parlée) prendra leur place sans rien changer au nœud ni à la supervision. La supervision ne
-# fait confiance à aucun ordre : un laser muet arrête le robot.
+# Toute la décision tient dans les fonctions « avancer », « tourner » et « meilleure_direction » : des perceptions
+# avec leurs unités en entrée, une vitesse ou une direction avec son unité en sortie. Aujourd'hui, des règles ; plus
+# tard, un modèle (vision, choix de trajectoire, consigne parlée) prendra leur place sans rien changer au nœud ni à la
+# supervision. La supervision ne fait confiance à aucun ordre : un laser muet arrête le robot.
 #
 #   humalis lancer exemples/robotique/cerveau.humalis --scenario exemples/robotique/cerveau-scenario.txt
+#   humalis lancer exemples/robotique/base-mobile.humalis exemples/robotique/cerveau.humalis --monde exemples/robotique/salle.humalis
 #   humalis compile exemples/robotique/cerveau.humalis --cible ros2 --sortie cerveau-ros2
 
 constante distance_sure = 0,6 metres
@@ -14,6 +16,11 @@ constante distance_arret = 0,25 metres
 constante rotation = 0,8 radians par seconde
 # Le cône regardé devant, et les côtés.
 constante cone = 0,35 radians
+# Une direction est libre quand rien n'y est plus près que distance_libre, sur une demi-largeur de 0,3 radian.
+constante distance_libre = 0,7
+constante demi_largeur = 0,3 radians
+# La cible est atteinte à 15 cm près.
+constante tolerance = 0,15 metres
 
 # La distance la plus courte entre deux angles. Une distance de moins de 2 cm est une mesure manquée.
 fonction plus_proche avec distances (liste de nombres) et debut (radians) et pas (radians) et angle_bas (radians) et angle_haut (radians) rend metres :
@@ -41,18 +48,90 @@ fonction tourner avec devant (metres) et gauche (metres) et droite (metres) rend
         rendre rotation
     rendre 0 radians par seconde - rotation
 
+# La direction libre qui regarde le plus vers la cible, dans le repère du robot (vers_x devant, vers_y à gauche) :
+# parmi les rayons dont les voisins, sur la demi-largeur, ne voient rien de plus près que distance_libre. Rend
+# 0 radian quand aucune direction n'est libre (la fonction « tourner » prend alors la main).
+fonction meilleure_direction avec distances (liste de nombres) et debut (radians) et pas (radians) et vers_x (metres) et vers_y (metres) rend radians :
+    variable n = nombre de distances
+    variable fenetre = arrondi de (demi_largeur / pas)
+    variable meilleur = 0 radians
+    variable trouve = faux
+    variable score_max = 0 metres
+    pour chaque i de 1 a n :
+        variable libre = vrai
+        pour chaque k de i - fenetre a i + fenetre :
+            variable j = k
+            si j est inferieur a 1 :
+                changer j par j + n
+            si j est superieur a n :
+                changer j par j - n
+            variable d = element j de distances
+            si d est superieur a 0,02 et d est inferieur a distance_libre :
+                changer libre par faux
+        si libre :
+            variable angle = debut + pas * (i - 1)
+            variable score = vers_x * cosinus de angle + vers_y * sinus de angle
+            si non trouve ou score est superieur a score_max :
+                changer score_max par score
+                changer meilleur par angle
+                changer trouve par vrai
+    rendre meilleur
+
+# La cible vue par le robot : sa distance devant (x) et à gauche (y), pour un écart dx, dy et un cap.
+fonction cible_devant avec dx (metres) et dy (metres) et cap (radians) rend metres :
+    rendre dx * cosinus de cap + dy * sinus de cap
+
+fonction cible_a_gauche avec dx (metres) et dy (metres) et cap (radians) rend metres :
+    rendre dy * cosinus de cap - dx * sinus de cap
+
+# Le virage vers une direction : en 0,7 seconde, sans dépasser la rotation permise.
+fonction virage_vers avec direction (radians) rend radians par seconde :
+    variable virage = direction / 0,7 secondes
+    si virage est superieur a rotation :
+        rendre rotation
+    si virage est inferieur a 0 radians par seconde - rotation :
+        rendre 0 radians par seconde - rotation
+    rendre virage
+
+# L'allure vers une direction : celle de « avancer », réduite quand la direction s'écarte de l'avant.
+fonction allure_vers avec direction (radians) et devant (metres) et plafond (metres par seconde) rend metres par seconde :
+    variable allure = avancer(devant, plafond) * cosinus de direction
+    si allure est inferieur a 0 metres par seconde :
+        rendre 0 metres par seconde
+    rendre allure
+
 noeud "cerveau" :
     parametre vitesse_max = 0,4 metres par seconde
+    # La cible, par rapport au point de départ de la base (son odométrie).
+    parametre cible_x = 5 metres
+    parametre cible_y = 0 metres
     variable ordre (Twist)
+    variable ou (Odometry)
+
+    recevoir mesure (Odometry) sur "/odom" :
+        changer ou par mesure
 
     recevoir lecture (LaserScan) sur "/scan" :
         variable devant = plus_proche(lecture.distances, lecture.angle_min, lecture.pas, 0 radians - cone, cone)
         variable gauche = plus_proche(lecture.distances, lecture.angle_min, lecture.pas, cone, 3 * cone)
         variable droite = plus_proche(lecture.distances, lecture.angle_min, lecture.pas, 0 radians - 3 * cone, 0 radians - cone)
+        # La cible dans le repère du robot : devant (vers_x) et à gauche (vers_y).
+        variable dx = cible_x - ou.position.x
+        variable dy = cible_y - ou.position.y
+        variable vers_x = cible_devant(dx, dy, ou.cap)
+        variable vers_y = cible_a_gauche(dx, dy, ou.cap)
         # Après un arrêt, aucun ordre tant que le service « reprendre » n'a pas été appelé.
-        si etat est egal a "normal" :
+        si etat est egal a "normal" et racine de (vers_x * vers_x + vers_y * vers_y) est inferieur a tolerance :
+            changer ordre.lineaire.x par 0 metres par seconde
+            changer ordre.angulaire.z par 0 radians par seconde
+            passer en etat "arrivee"
+        si etat est egal a "normal" et devant est inferieur a distance_sure :
             changer ordre.lineaire.x par avancer(devant, vitesse_max)
             changer ordre.angulaire.z par tourner(devant, gauche, droite)
+        si etat est egal a "normal" et devant est superieur ou egal a distance_sure :
+            variable direction = meilleure_direction(lecture.distances, lecture.angle_min, lecture.pas, vers_x, vers_y)
+            changer ordre.lineaire.x par allure_vers(direction, devant, vitesse_max)
+            changer ordre.angulaire.z par virage_vers(direction)
 
     publier ordre sur "/cmd_vel" toutes les 100 millisecondes
 

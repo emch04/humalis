@@ -33,6 +33,8 @@ import { analyserEntetePage, analyserAvecPage } from './navigation.js';
 import { lirePlace } from './par-dessus.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import { estUnTest, analyserTest } from './test.js';
+import { analyserMonde, analyserRobot, estUnMonde, estUnRobot } from './robots.js';
+import type { Monde, Robot } from './ast-robots.js';
 import { normaliser } from '../lexer/motsCles.js';
 import { langueDuStyle, PLATEFORMES_DU_STYLE } from '../cibles/commun/styles-natifs.js';
 import { analyserForme, estUneForme, formesVides, variableDeDonneeLocale } from './formes.js';
@@ -206,6 +208,8 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
   commencerLectureEmbarque();
   restaurerMessages(undefined, typesRos ?? recenserTypesRos([tokens]));
   const tests: CasTest[] = [];
+  const robots: Robot[] = [];
+  const mondes: Monde[] = [];
   let theme: Programme['theme'];
   let site: Programme['site'];
   let langues: Programme['langues'];
@@ -329,6 +333,24 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
     // « ia "locale" sur l'appareil [avec le modele "…"] [sinon sur le serveur] » (IA5, P2 et P3).
     if (estLeMot(flux.actuel(), 'ia')) {
       iasAppareil.push(analyserIaAppareil(flux));
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
+    // « robot "base" : » et « monde "salle" : » : la simulation (Zone 5, robots.ts).
+    if (estUnRobot(flux)) {
+      const robot = analyserRobot(flux);
+      const deja = robots.find((r) => r.nom === robot.nom);
+      if (deja) throw new ErreurSyntaxique(`le robot « ${robot.nom} » est déjà décrit (ligne ${deja.ligne}).`, robot.ligne);
+      robots.push(robot);
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+    if (estUnMonde(flux)) {
+      const monde = analyserMonde(flux);
+      const deja = mondes.find((m) => m.nom === monde.nom);
+      if (deja) throw new ErreurSyntaxique(`le monde « ${monde.nom} » est déjà décrit (ligne ${deja.ligne}).`, monde.ligne);
+      mondes.push(monde);
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -804,7 +826,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(paquetsCarte ? { paquetsCarte } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsExternes, composants, serveurs, ...(iasAppareil.length ? { iasAppareil } : {}), ...(agentsAppareil.length ? { agentsAppareil } : {}), sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(paquetsCarte ? { paquetsCarte } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsExternes, composants, serveurs, ...(iasAppareil.length ? { iasAppareil } : {}), ...(agentsAppareil.length ? { agentsAppareil } : {}), sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(robots.length ? { robots } : {}), ...(mondes.length ? { mondes } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les méthodes des types deviennent des fonctions du haut du fichier (src/parser/methodes.ts), avant le dépliage des actions.
   if (!garderLesMethodes) deplierMethodes(programme);
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).

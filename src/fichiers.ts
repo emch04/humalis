@@ -490,6 +490,8 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     roles: [...(premier.roles ?? [])],
     methodes: new Map(premier.methodes ?? []),
     tests: [...premier.tests],
+    robots: [...(premier.robots ?? [])],
+    mondes: [...(premier.mondes ?? [])],
   };
   for (const p of autres) {
     for (const page of p.pages) {
@@ -535,6 +537,17 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     tout.roles!.push(...(p.roles ?? []));
     for (const [type, methodes] of p.methodes ?? []) tout.methodes!.set(type, methodes);
     tout.tests.push(...p.tests);
+    // Les robots et les mondes (Zone 5) : un nom ne sert qu'une fois dans le projet.
+    for (const robot of p.robots ?? []) {
+      const deja = tout.robots!.find((r) => r.nom === robot.nom);
+      if (deja) diagnostics.push({ gravite: 'erreur', message: `le robot « ${robot.nom} » est déjà décrit (ligne ${deja.ligne}).`, ligne: robot.ligne });
+      else tout.robots!.push(robot);
+    }
+    for (const monde of p.mondes ?? []) {
+      const deja = tout.mondes!.find((m) => m.nom === monde.nom);
+      if (deja) diagnostics.push({ gravite: 'erreur', message: `le monde « ${monde.nom} » est déjà décrit (ligne ${deja.ligne}).`, ligne: monde.ligne });
+      else tout.mondes!.push(monde);
+    }
     if (p.site) {
       if (tout.site) {
         diagnostics.push({ gravite: 'erreur', message: `un seul bloc « site » par application : il est déjà déclaré (ligne ${tout.site.ligne}).`, ligne: p.site.ligne });
