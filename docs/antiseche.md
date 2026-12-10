@@ -1500,6 +1500,7 @@ page "dictee" :
     bouton "Dicter"
     quand l'utilisateur clique sur "Dicter" :
         transcrire texte_dit dans texte_dit
+```
 
 ### Un agent sur l'appareil, dont les outils sont des fonctions | An on-device agent whose tools are functions
 ```humalis complet
