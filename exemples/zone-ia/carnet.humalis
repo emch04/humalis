@@ -1,0 +1,51 @@
+# L'exemple de la Zone 4, côté appareil : un carnet qui marche hors ligne.
+# L'agent « rangeur » tourne dans l'application, avec le modèle de l'appareil (Apple, Android, Chrome) ;
+# ses outils sont deux fonctions du programme : il range une note dans un dossier, et relit le carnet.
+# Rien ne part sur le réseau : les notes, la conversation et le journal des étapes restent sur l'appareil.
+
+ia "locale" sur l'appareil
+
+type fiche_note :
+    contenu : texte
+    dossier : texte
+
+variable notes = [] avec partagee et memorisee
+
+fonction ranger_note avec contenu (texte) et dossier (texte) :
+    ajouter fiche_note avec contenu contenu et dossier dossier a notes
+
+fonction notes_du_carnet rend liste de fiche_note :
+    rendre notes
+
+agent "rangeur" avec ia "locale" :
+    consignes "Tu ranges chaque note de la personne dans un dossier : courses, travail, maison ou autre. Tu relis le carnet quand on te le demande."
+    peut utiliser ranger_note
+    peut utiliser notes_du_carnet
+    au plus 5 etapes
+    se souvient des conversations
+
+page "carnet" :
+    titre "Carnet"
+    variable reponse = ""
+    champ "note"
+    bouton "Ranger"
+    texte reponse
+    pour chaque n dans notes :
+        texte "{n.dossier} : {n.contenu}"
+    quand l'utilisateur clique sur "Ranger" :
+        parler a agent "rangeur" champ "note" dans reponse
+
+test "le rangeur range une note" de page "carnet" :
+    avec une ia simulee qui demande "ranger_note" avec contenu "Acheter du pain" et dossier "courses"
+    avec une ia simulee qui repond "C'est rangé dans courses."
+    remplir champ "note" avec "Acheter du pain"
+    cliquer sur "Ranger"
+    verifier que texte "courses : Acheter du pain" est visible
+    verifier que texte "C'est rangé dans courses." est visible
+
+test "le rangeur relit le carnet" de page "carnet" :
+    avec une ia simulee qui demande "notes_du_carnet"
+    avec une ia simulee qui repond "Le carnet est vide."
+    remplir champ "note" avec "Qu'y a-t-il dans mon carnet ?"
+    cliquer sur "Ranger"
+    verifier que texte "Le carnet est vide." est visible

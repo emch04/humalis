@@ -1,0 +1,101 @@
+# L'exemple de la Zone 4 : une boutique et ses agents.
+# - le conseiller répond aux clients (catalogue, commandes) et rembourse, seulement pour un gérant et après son accord ;
+# - le veilleur résume chaque matin les commandes encore ouvertes et l'envoie aux admins ;
+# - un agent extérieur (client MCP, connecté par OAuth) lit le catalogue et demande un remboursement, toujours avec accord.
+# Le service d'IA se choisit au déploiement (HUMALIS_IA_RAPIDE_ADRESSE, …_MODELE, …_CLE dans le .env) : rien par défaut.
+
+serveur "boutique" :
+    roles gerant
+    emails
+    ia "rapide"
+    donnee produit :
+        nom : texte
+        prix : nombre
+        description : texte
+    donnee commande :
+        email : texte
+        produit : texte
+        total : nombre
+        statut : texte au depart "ouverte"
+    route "produits" :
+        tout le monde peut lire produit
+        seul gerant peut modifier produit
+    route "commandes" :
+        seul gerant peut lire commande
+        connecte peut lire commande si utilisateur.email est commande.email
+        seul gerant peut modifier commande
+        seul gerant peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+    donnees de depart pour produit :
+        nom "Vélo rouge", prix 450, description "Vélo de ville, cadre acier, 7 vitesses."
+        nom "Casque bleu", prix 60, description "Casque léger, taille réglable."
+        nom "Antivol", prix 35, description "Antivol en U, acier trempé."
+
+    agent "conseiller" avec ia "rapide" :
+        consignes "Tu aides les clients à choisir un produit et à suivre leur commande. Tu ne promets jamais un remboursement : seul un gérant peut le faire."
+        peut lire produit
+        peut lire commande
+        peut faire "rembourser" sur commande avec accord
+        au plus 8 etapes
+        se souvient des conversations
+
+    agent "veilleur" avec ia "rapide" :
+        consignes "Chaque matin, tu résumes en quelques lignes les commandes encore ouvertes."
+        peut lire commande
+        au plus 4 etapes
+
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+    route "outils" :
+        agent externe connecte peut lire produit
+        agent externe connecte peut lire commande
+        agent externe gerant peut faire "rembourser" sur commande avec accord
+
+    tous les jours a 7 h :
+        demander a agent "veilleur" "Résume les commandes encore ouvertes." dans resume
+        envoyer email aux admins avec sujet "Le point du matin" et texte "{resume}"
+
+page "catalogue" :
+    variable produits = []
+    titre "Catalogue"
+    quand la page se charge :
+        envoyer requete vers "produits" dans produits
+    pour chaque p dans produits :
+        texte "{p.nom} : {p.prix en euros}"
+    lien "Une question ? Le conseiller vous répond" vers "aide"
+
+page "aide" :
+    variable reponse = ""
+    titre "Le conseiller"
+    si utilisateur n'est pas connecte :
+        lien "Connectez-vous pour parler au conseiller" vers "connexion"
+    champ "question"
+    bouton "Envoyer"
+    texte reponse
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "conseiller" champ "question" dans reponse
+
+page "connexion" :
+    titre "Connexion"
+    formulaire "connexion" :
+        champ email "email" avec obligatoire
+        champ mot de passe "mot de passe" avec obligatoire
+        bouton "Se connecter"
+    quand le formulaire "connexion" est soumis :
+        se connecter avec champ "email" et champ "mot de passe"
+        rediriger vers "aide"
+
+test "le conseiller présente le vélo" de page "aide" :
+    avec une ia simulee qui repond "Je vous conseille le vélo rouge, à 450 €."
+    remplir champ "question" avec "Quel vélo pour la ville ?"
+    cliquer sur "Envoyer"
+    verifier que texte "Je vous conseille le vélo rouge, à 450 €." est visible
+
+test "le remboursement attend l'accord" de page "aide" :
+    avec une ia simulee qui demande "rembourser" sur la commande 1
+    avec une ia simulee qui repond "Je propose de rembourser la commande 1 : à vous de confirmer."
+    remplir champ "question" avec "Rembourse la commande 1"
+    cliquer sur "Envoyer"
+    verifier que texte "Je propose de rembourser la commande 1 : à vous de confirmer." est visible
+    verifier que texte "Accepter" est visible
