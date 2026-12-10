@@ -2560,6 +2560,7 @@ serveur "boutique" :
 - HUM-3211 Un nombre d’étapes hors des bornes : est un entier entre 1 et 50
 - HUM-3212 Une fonction comme outil d’un agent du serveur : ses outils sont les lectures et les actions du serveur
 - HUM-3213 Une fonction d’une bibliothèque comme outil d’agent : ne peut pas servir d’outil à l’agent
+- HUM-3214 Parler à un agent qui n’existe pas : cet agent n’existe pas. Agents du programme
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

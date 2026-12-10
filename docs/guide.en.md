@@ -5923,6 +5923,13 @@ test "le coach lit le carnet" de page "coach" :
     remplir champ "message" avec "Mes séances ?"
     cliquer sur "Envoyer"
     verifier que texte "Aucune séance cette semaine." est visible
+
+test "le coach note une séance" de page "coach" :
+    avec une ia simulee qui demande "ajouter_seance" avec sport "vélo" et minutes 30
+    avec une ia simulee qui repond "C'est noté."
+    remplir champ "message" avec "J'ai fait 30 minutes de vélo"
+    cliquer sur "Envoyer"
+    verifier que texte "vélo : 30 min" est visible
 ```
 
 - **Tools are functions.** `peut utiliser ajouter_seance` gives the function to the agent; the types of its parameters
@@ -5942,12 +5949,21 @@ test "le coach lit le carnet" de page "coach" :
   and Chrome's Prompt API (`responseConstraint`). With a `.gguf` model, llama.cpp or wllama constrain it with a grammar
   derived from the schema. On Android, ML Kit (Gemini Nano) does not take a schema yet: the decision is requested as
   JSON and checked again; text that is not a decision is an answer, never a call. An `.onnx` model does not suit an agent.
-- **`sinon sur le serveur`**: when the device cannot, the loop and the tools **stay on the device**; only each step's
-  reasoning goes to the server AI with the same name, with the session and the `peut demander a ia` right. Messages and
-  tool results are then sent to the server, as data. An on-device agent never has a server agent's rights: no server
-  reads, actions or MCP tools.
-- In a page test, `avec une ia simulee qui demande "seances_de_la_semaine"` makes it request the tool (without
-  arguments), and `qui repond "…"` gives the answer.
+- **`sinon sur le serveur`**: when the device cannot run the model (no system model, device too old, model not
+  downloaded), here is what happens:
+  - the loop, the schema, the refusals, the tools and the log **stay on the device**: tools read and change on-device
+    data, as without the fallback;
+  - only **each step's reasoning** goes to the server AI with the same name (`/auth/ia`), with the session and the
+    `peut demander a ia` right: without a session or that right, the server refuses and the person reads why;
+  - the message, the history and **the tool results are then sent to the server, framed as data**, never as
+    instructions; the decision coming back is checked again on the device, like a local model's;
+  - the person reads once that the device AI is unavailable, that the agent thinks with the server and that its tools
+    stay on the device;
+  - an on-device agent never has a server agent's rights: no server reads, actions or MCP tools, even in fallback.
+- In a page test, `avec une ia simulee qui demande "seances_de_la_semaine"` makes it request the tool, and
+  `qui demande "ajouter_seance" avec sport "vélo" et minutes 30` makes it request it with arguments (text, a number,
+  `vrai` or `faux`, joined by `et`). The arguments go through the same schema as the model's: a missing name or a value
+  of the wrong type is refused. `qui repond "…"` gives the answer.
 - **Targets**: web, desktop, Apple (iPhone, iPad, Mac) and Android. Windows, the static site, C, CLI programs and Godot
   refuse the agent with its line.
 

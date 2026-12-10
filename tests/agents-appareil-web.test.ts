@@ -17,7 +17,8 @@ import { playwright, SANS_NAVIGATEUR } from './revue-400/aide-z7.js';
  *   schéma de l'agent, outil déplié dans la page (la liste partagée change à l'écran), réponse au fil de l'eau, journal ;
  * - un outil inconnu demandé par le modèle : refusé, rien ne change ;
  * - le repli « sinon sur le serveur » : la boucle reste sur l'appareil, seul le tour part à /auth/ia (avec les droits) ;
- * - humalis tester : « qui demande "seances_de_la_semaine" » puis « qui repond "…" ».
+ * - humalis tester : « qui demande "seances_de_la_semaine" » puis « qui repond "…" », et
+ *   « qui demande "ajouter_seance" avec sport "vélo" et minutes 30 » (la séance s'ajoute vraiment à l'écran).
  */
 
 const PROGRAMME = `ia "locale" sur l'appareil sinon sur le serveur
@@ -237,7 +238,7 @@ describeWeb('IA6 — agent de l’appareil dans la vraie page web (Chromium)', (
     }
   }, 40_000);
 
-  it('humalis tester : l’IA simulée demande la fonction, puis répond', async () => {
+  it('humalis tester : l’IA simulée demande la fonction (avec ou sans arguments), puis répond', async () => {
     const sourceTest = `${PROGRAMME}
 test "le coach lit le carnet" de page "coach" :
     avec une ia simulee qui demande "seances_de_la_semaine"
@@ -245,6 +246,14 @@ test "le coach lit le carnet" de page "coach" :
     remplir champ "message" avec "Mes séances ?"
     cliquer sur "Envoyer"
     verifier que texte "Réponse : Aucune séance cette semaine." est visible
+
+test "le coach note une séance" de page "coach" :
+    avec une ia simulee qui demande "ajouter_seance" avec sport "vélo" et minutes 30
+    avec une ia simulee qui repond "C'est noté."
+    remplir champ "message" avec "J'ai fait 30 minutes de vélo"
+    cliquer sur "Envoyer"
+    verifier que texte "Séances : 1" est visible
+    verifier que texte "Réponse : C'est noté." est visible
 `;
     const ast = analyserSyntaxe(analyser(sourceTest));
     const cas = ast.tests.map((t) => ({ fichier: 'carnet.humalis', test: t as typeof t & { page: string } }));
@@ -271,6 +280,7 @@ test "le coach lit le carnet" de page "coach" :
     try {
       const res = await executerDansChromium(dossierSim, `http://127.0.0.1:${(srv.address() as { port: number }).port}`, cas, true);
       expect(res.every((x) => x.succes), res.map((x) => x.message).join('\n')).toBe(true);
+      expect(res.filter((x) => x.message.includes(`demande "ajouter_seance" avec sport "vélo" et minutes 30`))).toHaveLength(1);
     } finally {
       await new Promise<void>((ok) => srv.close(() => ok()));
     }

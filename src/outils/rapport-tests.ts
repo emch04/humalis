@@ -2,12 +2,18 @@ import { relative } from 'node:path';
 import type { EtapeTest } from '../parser/ast.js';
 import type { ResultatVerification } from './tests-web.js';
 
+/** « avec sport "vélo" et minutes 30 », tel qu'on l'écrit dans l'essai. */
+const argumentsLisibles = (args?: Record<string, string | number | boolean>) => {
+  const paires = Object.entries(args ?? {});
+  return paires.length === 0 ? '' : ` avec ${paires.map(([n, v]) => `${n} ${typeof v === 'string' ? `"${v}"` : v === true ? 'vrai' : v === false ? 'faux' : v}`).join(' et ')}`;
+};
+
 export function libelleEtape(etape: EtapeTest): string {
   if (etape.type === 'VerifierValeur' || etape.type === 'VerifierRefus') return `verifier que … (ligne ${etape.ligne})`;
   if (etape.type === 'IaSimulee') {
     return etape.geste.genre === 'repond'
       ? `avec une ia simulee qui repond "${etape.geste.texte}"`
-      : `avec une ia simulee qui demande "${etape.geste.outil}"${etape.geste.donnee !== undefined ? ` sur ${etape.geste.donnee}` : ''}${etape.geste.cible !== undefined ? ` ${etape.geste.cible}` : ''}`;
+      : `avec une ia simulee qui demande "${etape.geste.outil}"${etape.geste.donnee !== undefined ? ` sur ${etape.geste.donnee}` : ''}${etape.geste.cible !== undefined ? ` ${etape.geste.cible}` : ''}${argumentsLisibles(etape.geste.arguments)}`;
   }
   const cible = `"${etape.cible}"`;
   switch (etape.type) {

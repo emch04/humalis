@@ -2049,6 +2049,24 @@ page "dictee" :
         transcrire note dans texte_dit
     quand l'utilisateur clique sur "Écouter" :
         lire a voix haute texte_dit
+```
+
+Sur le serveur, la même phrase transcrit le fichier d'une fiche par le service réglé dans le `.env`
+(`HUMALIS_TRANSCRIPTION_ADRESSE`, au format `/v1/audio/transcriptions` ; whisper.cpp le sert avec `whisper-server`).
+Rien n'est réglé par défaut : sans adresse, la transcription est refusée avec un message clair.
+
+```humalis
+serveur "carnet" :
+    donnee memo par compte :
+        audio : fichier accepte audio avec maximum 25 Mo
+        texte : texte au depart ""
+    route "memos" :
+        connecte peut lire memo
+        connecte peut creer memo
+        connecte peut faire "transcrire" sur memo :
+            transcrire memo.audio dans dit
+            changer memo.texte par dit
+```
 
 ## Les agents sur l'appareil
 
@@ -2084,26 +2102,21 @@ page "coach" :
     champ "message"
     bouton "Envoyer"
     texte reponse
+    pour chaque s dans seances :
+        texte "{s.sport} : {s.minutes} min"
     quand l'utilisateur clique sur "Envoyer" :
         parler a agent "coach" champ "message" dans reponse
+
+test "le coach note une séance" de page "coach" :
+    avec une ia simulee qui demande "ajouter_seance" avec sport "vélo" et minutes 30
+    avec une ia simulee qui repond "C'est noté."
+    remplir champ "message" avec "J'ai fait 30 minutes de vélo"
+    cliquer sur "Envoyer"
+    verifier que texte "vélo : 30 min" est visible
 ```
 
-Sur le serveur, la même phrase transcrit le fichier d'une fiche par le service réglé dans le `.env`
-(`HUMALIS_TRANSCRIPTION_ADRESSE`, au format `/v1/audio/transcriptions` ; whisper.cpp le sert avec `whisper-server`).
-Rien n'est réglé par défaut : sans adresse, la transcription est refusée avec un message clair.
-
-```humalis
-serveur "carnet" :
-    donnee memo par compte :
-        audio : fichier accepte audio avec maximum 25 Mo
-        texte : texte au depart ""
-    route "memos" :
-        connecte peut lire memo
-        connecte peut creer memo
-        connecte peut faire "transcrire" sur memo :
-            transcrire memo.audio dans dit
-            changer memo.texte par dit
-```
+Dans l'essai, `qui demande "ajouter_seance" avec sport "vélo" et minutes 30` fait demander l'outil avec ses arguments,
+qui passent par le même schéma que ceux du modèle.
 
 ## Unicité d'un champ et index composé
 

@@ -5927,6 +5927,13 @@ test "le coach lit le carnet" de page "coach" :
     remplir champ "message" avec "Mes séances ?"
     cliquer sur "Envoyer"
     verifier que texte "Aucune séance cette semaine." est visible
+
+test "le coach note une séance" de page "coach" :
+    avec une ia simulee qui demande "ajouter_seance" avec sport "vélo" et minutes 30
+    avec une ia simulee qui repond "C'est noté."
+    remplir champ "message" avec "J'ai fait 30 minutes de vélo"
+    cliquer sur "Envoyer"
+    verifier que texte "vélo : 30 min" est visible
 ```
 
 - **Les outils sont des fonctions.** `peut utiliser ajouter_seance` donne la fonction à l'agent ; les types de ses
@@ -5947,12 +5954,22 @@ test "le coach lit le carnet" de page "coach" :
   par une grammaire tirée du schéma. Sur Android, ML Kit (Gemini Nano) n'accepte pas encore de schéma : la décision est
   demandée en JSON et revérifiée ; un texte qui n'en est pas une est une réponse, jamais un appel. Un modèle `.onnx` ne
   convient pas à un agent.
-- **`sinon sur le serveur`** : si l'appareil ne peut pas, la boucle et les outils **restent sur l'appareil** ; seule la
-  réflexion de chaque étape part à l'IA de même nom du serveur, avec la session et le droit `peut demander a ia`. Les
-  messages et les résultats des outils partent alors au serveur, comme données. Un agent de l'appareil n'a jamais les
-  droits d'un agent du serveur : il n'a ni lectures, ni actions, ni outils MCP du serveur.
-- Dans un essai de page, `avec une ia simulee qui demande "seances_de_la_semaine"` fait demander l'outil (sans
-  arguments), et `qui repond "…"` donne la réponse.
+- **`sinon sur le serveur`** : si l'appareil ne peut pas faire tourner le modèle (modèle du système absent, appareil
+  trop ancien, modèle non téléchargé), voici ce qui se passe :
+  - la boucle, le schéma, les refus, les outils et le journal **restent sur l'appareil** : les outils lisent et changent
+    les données de l'appareil, comme sans repli ;
+  - seule **la réflexion de chaque étape** part à l'IA de même nom du serveur (`/auth/ia`), avec la session et le droit
+    `peut demander a ia` : sans session ou sans ce droit, le serveur refuse et la personne le lit ;
+  - le message, l'historique et **les résultats des outils partent alors au serveur, encadrés comme données**, jamais
+    comme consignes ; la décision revenue du serveur est revérifiée sur l'appareil comme celle d'un modèle local ;
+  - la personne lit une fois « L'IA de l'appareil n'est pas disponible : l'agent réfléchit avec le serveur ; ses outils
+    restent sur l'appareil. » ;
+  - un agent de l'appareil n'a jamais les droits d'un agent du serveur : ni lectures, ni actions, ni outils MCP du
+    serveur, même en repli.
+- Dans un essai de page, `avec une ia simulee qui demande "seances_de_la_semaine"` fait demander l'outil, et
+  `qui demande "ajouter_seance" avec sport "vélo" et minutes 30` le fait demander avec ses arguments (un texte, un
+  nombre, `vrai` ou `faux`, séparés par `et`). Les arguments passent par le même schéma que ceux du modèle : un nom qui
+  manque ou une valeur du mauvais type est refusé. `qui repond "…"` donne la réponse.
 - **Cibles** : web, bureau, Apple (iPhone, iPad, Mac) et Android. Windows, le site statique, le C, le programme et Godot
   refusent l'agent avec sa ligne.
 

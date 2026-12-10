@@ -69,7 +69,7 @@ async function simulerIa(page: any, etapes: CasTest['etapes'], routesAgents: Rou
   const reponses = gestes.filter((g) => g.genre === 'repond').map((g) => g.texte);
   let rangIa = 0;
   // Agents de l'appareil (IA6) : chaque geste devient la décision d'un tour, dans l'ordre ; la boucle de la page tourne
-  // pour de vrai (schéma, refus, outils dépliés, journal). « qui demande "x" » demande la fonction x, sans arguments.
+  // pour de vrai (schéma, refus, outils dépliés, journal). « qui demande "x" » demande la fonction x (avec ses arguments éventuels).
   await page.addInitScript((liste: string[]) => {
     let i = 0;
     (window as unknown as { __humalisMoteurAgentSimule?: unknown }).__humalisMoteurAgentSimule = {
@@ -81,7 +81,7 @@ async function simulerIa(page: any, etapes: CasTest['etapes'], routesAgents: Rou
         },
       }),
     };
-  }, gestes.map((g) => (g.genre === 'repond' ? JSON.stringify({ reponse: g.texte }) : JSON.stringify({ outil: g.outil, arguments: {} }))));
+  }, gestes.map((g) => (g.genre === 'repond' ? JSON.stringify({ reponse: g.texte }) : JSON.stringify({ outil: g.outil, arguments: g.arguments ?? {} }))));
   if (reponses.length > 0) {
     // IA sur l'appareil (IA5) : fournit les mêmes réponses simulées sans matériel ni réseau.
     await page.addInitScript((liste: string[]) => {

@@ -1523,6 +1523,13 @@ page "carnet" :
     texte reponse
     quand l'utilisateur clique sur "Envoyer" :
         parler a agent "secretaire" champ "message" dans reponse
+
+test "la secrétaire note" de page "carnet" :
+    avec une ia simulee qui demande "noter" avec texte_note "Appeler le garage"
+    avec une ia simulee qui repond "C'est noté."
+    remplir champ "message" avec "Note : appeler le garage"
+    cliquer sur "Envoyer"
+    verifier que texte "C'est noté." est visible
 ```
 
 ### Un agent de l'appareil avec les lectures du serveur | An on-device agent with server reads

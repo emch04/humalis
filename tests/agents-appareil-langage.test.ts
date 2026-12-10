@@ -11,6 +11,9 @@ import { verifierPourC } from '../src/cibles/c/projet.js';
 import { genererProjetGodot } from '../src/cibles/godot/projet.js';
 import { verifierPourLeProgramme } from '../src/cibles/programme/projet.js';
 import { CARNET } from './agents-appareil-scenarios.js';
+import { analyser } from '../src/lexer/lexer.js';
+import { analyserSyntaxe } from '../src/parser/parser.js';
+import { libelleEtape } from '../src/outils/rapport-tests.js';
 
 /**
  * Étape IA6 (P14) : un agent sur l'appareil, déclaré en haut du fichier, dont les outils sont les fonctions du programme.
@@ -236,5 +239,50 @@ describe('IA6 — code produit par cible et refus avec la ligne', () => {
     expect(surLAgent(verifierPourC(app))).toBe(true);
     expect(surLAgent(verifierPourLeProgramme(app))).toBe(true);
     expect(surLAgent(genererProjetGodot(app, { nom: 'carnet', source: 'carnet.humalis' }).diagnostics)).toBe(true);
+  });
+});
+
+describe('IA6 — « avec une ia simulee qui demande "ajouter_seance" avec sport "vélo" et minutes 30 »', () => {
+  const tests = (source: string) => analyserSyntaxe(analyser(source)).tests ?? [];
+
+  it('analyse les arguments de l’outil demandé (texte, nombre, booléen)', () => {
+    const cas = tests(`test "t" de page "coach" :
+    avec une ia simulee qui demande "ajouter_seance" avec sport "vélo" et minutes 30
+    avec une ia simulee qui demande "noter" avec fait vrai et ecart -2.5
+`);
+    expect(cas[0]!.etapes[0]).toEqual({
+      type: 'IaSimulee',
+      geste: { genre: 'demande', outil: 'ajouter_seance', arguments: { sport: 'vélo', minutes: 30 } },
+      ligne: 2,
+    });
+    expect(cas[0]!.etapes[1]).toEqual({
+      type: 'IaSimulee',
+      geste: { genre: 'demande', outil: 'noter', arguments: { fait: true, ecart: -2.5 } },
+      ligne: 3,
+    });
+    expect(libelleEtape(cas[0]!.etapes[0]!)).toBe('avec une ia simulee qui demande "ajouter_seance" avec sport "vélo" et minutes 30');
+  });
+
+  it('le programme complet avec cet essai compile sans erreur', () => {
+    const source = `${CARNET}
+test "le coach note une séance" de page "coach" :
+    avec une ia simulee qui demande "ajouter_seance" avec sport "vélo" et minutes 30
+    avec une ia simulee qui repond "C'est noté."
+    remplir champ "message" avec "J'ai fait 30 minutes de vélo"
+    cliquer sur "Envoyer"
+    verifier que texte "C'est noté." est visible
+`;
+    expect(erreurs(source)).toEqual([]);
+  });
+
+  it('refuse une forme mal écrite avec la forme attendue', () => {
+    const forme = /qui demande "ajouter_seance" avec sport "vélo" et minutes 30/;
+    const ligne = (fin: string) => () => tests(`test "t" de page "coach" :\n    avec une ia simulee qui demande "ajouter_seance" ${fin}\n`);
+    expect(ligne('avec sport')).toThrow(forme);
+    expect(ligne('avec sport "vélo" minutes 30')).toThrow(forme);
+    expect(ligne('avec sport "vélo" et')).toThrow(forme);
+    expect(ligne('avec "vélo"')).toThrow(forme);
+    expect(ligne('avec sport "vélo" et sport "course"')).toThrow(/« sport » est donné deux fois/);
+    expect(ligne('avec sport seances')).toThrow(forme);
   });
 });

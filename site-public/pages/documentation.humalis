@@ -6626,6 +6626,13 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
                 remplir champ "message" avec "Mes séances ?"
                 cliquer sur "Envoyer"
                 verifier que texte "Aucune séance cette semaine." est visible
+
+            test "le coach note une séance" de page "coach" :
+                avec une ia simulee qui demande "ajouter_seance" avec sport "vélo" et minutes 30
+                avec une ia simulee qui repond "C'est noté."
+                remplir champ "message" avec "J'ai fait 30 minutes de vélo"
+                cliquer sur "Envoyer"
+                verifier que texte "vélo : 30 min" est visible
         liste :
             texte "{accent "Tools are functions."} `peut utiliser ajouter_seance` gives the function to the agent; the types of its parameters (`texte`, `nombre`, `booleen`) make its schema. A function that returns a value sends it back to the model; an action function tells it \"done\". Like an action function, the tool runs {accent "in the page that talks to the agent"}: it reads and changes shared variables and on-device data."
             texte "{accent "At each step"}, the model picks a tool from the list with its arguments, or answers. A tool outside the list is refused, and so are arguments that do not follow the schema (extra or missing field, wrong type), {accent "before"} any call. `au plus 5 etapes` bounds the tool calls (10 without the line)."
@@ -6633,8 +6640,13 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
             texte "The answer {accent "streams"} into the variable, as with a server agent. Each step is written to an {accent "on-device log"} (the last 200), which is never sent anywhere."
             texte "With `se souvient des conversations`, exchanges stay {accent "on the device"}, bounded, kept per account when the app has accounts, and forgotten on logout. Without the line, each message starts afresh."
             texte "{accent "The model."} With the system model, the decision is guided by a schema: Apple Foundation Models (guided generation) and Chrome's Prompt API (`responseConstraint`). With a `.gguf` model, llama.cpp or wllama constrain it with a grammar derived from the schema. On Android, ML Kit (Gemini Nano) does not take a schema yet: the decision is requested as JSON and checked again; text that is not a decision is an answer, never a call. An `.onnx` model does not suit an agent."
-            texte "{accent "`sinon sur le serveur`"}: when the device cannot, the loop and the tools {accent "stay on the device"}; only each step's reasoning goes to the server AI with the same name, with the session and the `peut demander a ia` right. Messages and tool results are then sent to the server, as data. An on-device agent never has a server agent's rights: no server reads, actions or MCP tools."
-            texte "In a page test, `avec une ia simulee qui demande "seances_de_la_semaine"` makes it request the tool (without arguments), and `qui repond "…"` gives the answer."
+            texte "{accent "`sinon sur le serveur`"}: when the device cannot run the model (no system model, device too old, model not downloaded), here is what happens:"
+            texte "the loop, the schema, the refusals, the tools and the log {accent "stay on the device"}: tools read and change on-device data, as without the fallback;"
+            texte "only {accent "each step's reasoning"} goes to the server AI with the same name (`/auth/ia`), with the session and the `peut demander a ia` right: without a session or that right, the server refuses and the person reads why;"
+            texte "the message, the history and {accent "the tool results are then sent to the server, framed as data"}, never as instructions; the decision coming back is checked again on the device, like a local model's;"
+            texte "the person reads once that the device AI is unavailable, that the agent thinks with the server and that its tools stay on the device;"
+            texte "an on-device agent never has a server agent's rights: no server reads, actions or MCP tools, even in fallback."
+            texte "In a page test, `avec une ia simulee qui demande "seances_de_la_semaine"` makes it request the tool, and `qui demande "ajouter_seance" avec sport "vélo" et minutes 30` makes it request it with arguments (text, a number, `vrai` or `faux`, joined by `et`). The arguments go through the same schema as the model's: a missing name or a value of the wrong type is refused. `qui repond "…"` gives the answer."
             texte "{accent "Targets"}: web, desktop, Apple (iPhone, iPad, Mac) and Android. Windows, the static site, C, CLI programs and Godot refuse the agent with its line."
         texte "#### Taking a payment"
         code humalis :
@@ -7824,6 +7836,13 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
                 remplir champ "message" avec "Mes séances ?"
                 cliquer sur "Envoyer"
                 verifier que texte "Aucune séance cette semaine." est visible
+
+            test "le coach note une séance" de page "coach" :
+                avec une ia simulee qui demande "ajouter_seance" avec sport "vélo" et minutes 30
+                avec une ia simulee qui repond "C'est noté."
+                remplir champ "message" avec "J'ai fait 30 minutes de vélo"
+                cliquer sur "Envoyer"
+                verifier que texte "vélo : 30 min" est visible
         liste :
             texte "{accent "Les outils sont des fonctions."} `peut utiliser ajouter_seance` donne la fonction à l'agent ; les types de ses paramètres (`texte`, `nombre`, `booleen`) font son schéma. Une fonction qui rend une valeur la rend au modèle ; une fonction d'actions lui dit « fait ». Comme une fonction d'actions, l'outil travaille {accent "dans la page qui parle à l'agent"} : il lit et change les variables partagées et les données de l'appareil."
             texte "{accent "À chaque étape"}, le modèle choisit un outil de la liste avec ses arguments, ou répond. Un outil qui n'est pas dans la liste est refusé, et des arguments qui ne suivent pas le schéma (champ en trop ou manquant, mauvais type) aussi, {accent "avant"} tout appel. `au plus 5 etapes` borne les appels d'outils (10 sans la ligne)."
@@ -7831,8 +7850,13 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
             texte "La réponse arrive {accent "au fil de l'eau"} dans la variable, comme avec un agent du serveur. Chaque étape est notée dans un {accent "journal sur l'appareil"} (les 200 dernières), qui n'est jamais envoyé."
             texte "Avec `se souvient des conversations`, les échanges restent {accent "sur l'appareil"}, bornés, rangés par compte quand l'application a des comptes, et oubliés à la déconnexion. Sans cette ligne, chaque message repart de zéro."
             texte "{accent "Le modèle."} Avec le modèle du système, la décision est guidée par un schéma : Apple Foundation Models (génération guidée) et l'API Prompt de Chrome (`responseConstraint`). Avec un modèle `.gguf`, llama.cpp ou wllama la contraignent par une grammaire tirée du schéma. Sur Android, ML Kit (Gemini Nano) n'accepte pas encore de schéma : la décision est demandée en JSON et revérifiée ; un texte qui n'en est pas une est une réponse, jamais un appel. Un modèle `.onnx` ne convient pas à un agent."
-            texte "{accent "`sinon sur le serveur`"} : si l'appareil ne peut pas, la boucle et les outils {accent "restent sur l'appareil"} ; seule la réflexion de chaque étape part à l'IA de même nom du serveur, avec la session et le droit `peut demander a ia`. Les messages et les résultats des outils partent alors au serveur, comme données. Un agent de l'appareil n'a jamais les droits d'un agent du serveur : il n'a ni lectures, ni actions, ni outils MCP du serveur."
-            texte "Dans un essai de page, `avec une ia simulee qui demande "seances_de_la_semaine"` fait demander l'outil (sans arguments), et `qui repond "…"` donne la réponse."
+            texte "{accent "`sinon sur le serveur`"} : si l'appareil ne peut pas faire tourner le modèle (modèle du système absent, appareil trop ancien, modèle non téléchargé), voici ce qui se passe :"
+            texte "la boucle, le schéma, les refus, les outils et le journal {accent "restent sur l'appareil"} : les outils lisent et changent les données de l'appareil, comme sans repli ;"
+            texte "seule {accent "la réflexion de chaque étape"} part à l'IA de même nom du serveur (`/auth/ia`), avec la session et le droit `peut demander a ia` : sans session ou sans ce droit, le serveur refuse et la personne le lit ;"
+            texte "le message, l'historique et {accent "les résultats des outils partent alors au serveur, encadrés comme données"}, jamais comme consignes ; la décision revenue du serveur est revérifiée sur l'appareil comme celle d'un modèle local ;"
+            texte "la personne lit une fois « L'IA de l'appareil n'est pas disponible : l'agent réfléchit avec le serveur ; ses outils restent sur l'appareil. » ;"
+            texte "un agent de l'appareil n'a jamais les droits d'un agent du serveur : ni lectures, ni actions, ni outils MCP du serveur, même en repli."
+            texte "Dans un essai de page, `avec une ia simulee qui demande "seances_de_la_semaine"` fait demander l'outil, et `qui demande "ajouter_seance" avec sport "vélo" et minutes 30` le fait demander avec ses arguments (un texte, un nombre, `vrai` ou `faux`, séparés par `et`). Les arguments passent par le même schéma que ceux du modèle : un nom qui manque ou une valeur du mauvais type est refusé. `qui repond "…"` donne la réponse."
             texte "{accent "Cibles"} : web, bureau, Apple (iPhone, iPad, Mac) et Android. Windows, le site statique, le C, le programme et Godot refusent l'agent avec sa ligne."
         texte "#### Encaisser un paiement"
         code humalis :

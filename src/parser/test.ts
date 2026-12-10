@@ -97,6 +97,11 @@ function analyserIaSimulee(flux: FluxTokens): EtapeTest {
     const outil = flux.avancer().valeur;
     // « qui demande "seances_de_la_semaine" » : la fonction-outil d'un agent de l'appareil, sans arguments (IA6).
     if (flux.verifier('FIN_LIGNE') || flux.estFini() || flux.verifier('DEDENT')) return { type: 'IaSimulee', geste: { genre: 'demande', outil }, ligne: debut.ligne };
+    // « qui demande "ajouter_seance" avec sport "vélo" et minutes 30 » : avec ses arguments (IA6).
+    if (est(flux.actuel(), 'avec')) {
+      flux.avancer();
+      return { type: 'IaSimulee', geste: { genre: 'demande', outil, arguments: argumentsSimules(flux, outil, debut.ligne) }, ligne: debut.ligne };
+    }
     if (!est(flux.actuel(), 'sur')) throw new ErreurSyntaxique(formeDemande, debut.ligne);
     flux.avancer();
     const tDonnee = flux.actuel();
@@ -114,6 +119,30 @@ function analyserIaSimulee(flux: FluxTokens): EtapeTest {
   const texte = flux.avancer().valeur;
   if (!flux.verifier('FIN_LIGNE') && !flux.estFini() && !flux.verifier('DEDENT')) throw new ErreurSyntaxique(forme, debut.ligne);
   return { type: 'IaSimulee', geste: { genre: 'repond', texte }, ligne: debut.ligne };
+}
+
+/** « sport "vélo" et minutes 30 » : des paires nom et valeur (texte, nombre, vrai ou faux), séparées par « et ». */
+function argumentsSimules(flux: FluxTokens, outil: string, ligne: number): Record<string, string | number | boolean> {
+  const forme = `on écrit : avec une ia simulee qui demande "${outil}" avec sport "vélo" et minutes 30`;
+  const finDeLigne = () => flux.verifier('FIN_LIGNE') || flux.estFini() || flux.verifier('DEDENT');
+  const resultat: Record<string, string | number | boolean> = {};
+  for (;;) {
+    const tNom = flux.actuel();
+    if (tNom.type !== 'IDENTIFIANT' && tNom.type !== 'MOT_CLE') throw new ErreurSyntaxique(forme, ligne);
+    const nom = flux.avancer().valeur;
+    if (Object.hasOwn(resultat, nom)) throw new ErreurSyntaxique(`« ${nom} » est donné deux fois à l’outil « ${outil} » : gardez une seule valeur.`, ligne);
+    const t = flux.actuel();
+    let valeur: string | number | boolean;
+    if (t.type === 'CHAINE') valeur = flux.avancer().valeur;
+    else if (t.type === 'NOMBRE') valeur = Number(flux.avancer().valeur);
+    else if (t.valeur === '-' && flux.regarder(1).type === 'NOMBRE') { flux.avancer(); valeur = -Number(flux.avancer().valeur); }
+    else if (est(t, 'vrai') || est(t, 'faux')) valeur = flux.avancer().valeur === 'vrai';
+    else throw new ErreurSyntaxique(forme, ligne);
+    resultat[nom] = valeur;
+    if (finDeLigne()) return resultat;
+    if (!est(flux.actuel(), 'et')) throw new ErreurSyntaxique(forme, ligne);
+    flux.avancer();
+  }
 }
 
 function analyserEtape(flux: FluxTokens): EtapeTest {

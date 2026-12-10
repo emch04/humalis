@@ -138,8 +138,11 @@ export type EtapeTest =
 /** Ce que fait l'IA simulée : elle répond (IA0), ou elle demande un outil sur une fiche (IA2, P17). */
 export type GesteIaSimulee =
   | { genre: 'repond'; texte: string }
-  /** Sans « sur <donnee> » (« qui demande "seances_de_la_semaine" ») : une fonction-outil d'un agent de l'appareil (IA6). */
-  | { genre: 'demande'; outil: string; donnee?: string; cible?: string };
+  /**
+   * Sans « sur <donnee> » (« qui demande "seances_de_la_semaine" ») : une fonction-outil d'un agent de l'appareil (IA6),
+   * avec ses arguments éventuels (« avec sport "vélo" et minutes 30 »).
+   */
+  | { genre: 'demande'; outil: string; donnee?: string; cible?: string; arguments?: Record<string, string | number | boolean> };
 
 /** « fonction remise avec prix et taux : … rendre … » : un calcul réutilisable. */
 export interface DefinitionFonction {
