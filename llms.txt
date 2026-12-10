@@ -2544,7 +2544,6 @@ serveur "boutique" :
 - HUM-3305 Un modèle de transcription qui n’est pas au format ggml : au format ggml (.bin) pour transcrire
 - HUM-3306 Deux modèles de transcription : un seul modèle peut transcrire
 - HUM-3307 Transcrire sur le web sans modèle : demande un modèle whisper.cpp déclaré dans humalis.modeles.json
-
 - HUM-3200 Un agent en haut du fichier sans IA : un agent écrit en haut du fichier tourne sur l’appareil
 - HUM-3201 Un agent de l’appareil avec une IA qui n’est pas sur l’appareil : qui n’est pas déclarée sur l’appareil
 - HUM-3202 Un agent de l’appareil avec un modèle ONNX : un modèle ONNX ne sait pas rendre une décision guidée
