@@ -22,6 +22,7 @@ import { codeEffacerLesDonnees } from './suppression.js';
 import { avecComptes, avecEmails, CLES_EMAILS, codeCreationComptes, codeEnvois, codeRoutesComptes, COMPTES, EMAILS, ENV_EMAILS, ENV_LIENS, testsComptes } from './comptes.js';
 import { codeFicheVisible, codePortee, compteRelu, conditionsDe, constantesSeparation, estSeparee, SEPARATION, testsSeparee } from './separation.js';
 import { avecIa, avecRouteIa, envIa, IA, imagesIa, outilsIaServeur, routeIa } from './ia.js';
+import { avecTranscription, demarrageTranscription, ENV_TRANSCRIPTION, outilsTranscription, TRANSCRIPTION_TS } from './transcription.js';
 import { AGENTS, avecAgents, codeAgents, demarrerAgents, verifDemarrageAgents } from './agents.js';
 import { avecAccordsMcp, avecAccordsOutilsMcp, avecMcp, avecMcpClient, avecMcpServeur, codeMcp, demarrerMcp, envMcp, lisezmoiMcp, mcpTs, verifDemarrageMcp } from './mcp.js';
 import { ARRET_SENS, avecSens, codeSens, demarrerSens, donneesSens, envSens, routeProches, SENS } from './sens.js';
@@ -293,6 +294,7 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   if (serveur.documents?.length) fichiers.set('src/humalis/document.ts', DOCUMENT);
   if (avecNotifications(serveur)) fichiers.set('src/humalis/notifications.ts', NOTIFICATIONS);
   if (avecIa(serveur)) fichiers.set('src/humalis/ia.ts', IA);
+  if (avecTranscription(serveur)) fichiers.set('src/humalis/transcription.ts', TRANSCRIPTION_TS);
   if (avecAgents(serveur)) fichiers.set('src/humalis/agents.ts', AGENTS);
   if (avecMcp(serveur)) {
     fichiers.set('src/humalis/mcp.ts', mcpTs({
@@ -666,6 +668,7 @@ function envExemple(serveur: ServeurRI, politiqueParDefaut?: PolitiqueParDefaut,
     `# Le pare-feu. « strict » (par défaut) refuse aussi un texte envoyé qui contient une balise de script, « javascript: »,\n# « \${…} », « ../../../ » ou « eval( ». « adresses » ne lit que l'adresse pour ces motifs : à choisir pour un cours\n# d'informatique, un forum technique, un support où l'on colle du code. Les injections SQL restent refusées partout.\nHUMALIS_PARE_FEU=`,
     `# Requêtes par adresse et par 15 minutes (300 par défaut), tentatives de connexion (10 par défaut). À monter si beaucoup de personnes partagent une même adresse.\nHUMALIS_LIMITE_API=\nHUMALIS_LIMITE_CONNEXION=\n# HUMALIS_BASE_CONNEXIONS=20 : taille du pool PostgreSQL, MySQL ou MariaDB.\nHUMALIS_BASE_CONNEXIONS=\n# DATABASE_URL_LECTURE= : copie en lecture ; une personne qui vient d'écrire relit la base principale.\nDATABASE_URL_LECTURE=\n`,
     ...(avecIa(serveur) ? [envIa(serveur)] : []),
+    ...(avecTranscription(serveur) ? [ENV_TRANSCRIPTION] : []),
     ...(avecMcp(serveur) ? [envMcp(serveur)] : []),
     ...(avecSens(serveur) ? [envSens()] : []),
     ...(avecVerificationHumaine(serveur) ? [ENV_VERIFICATION] : []),
@@ -2299,7 +2302,7 @@ import { ${[...(serveur.connexionGoogle ? ['createGoogleIdTokenVerifier'] : []),
 import { AsyncLocalStorage } from 'node:async_hooks';
 import express, { type RequestHandler, type Response } from 'express';
 import { cacheHumalis } from './humalis/cache.js';
-${avecVerificationHumaine(serveur) ? "import { annoncerVerificationHumaine, verificationHumaine } from './humalis/verification.js';\n" : ''}${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, servirPage, type Rangement } from './humalis/fichiers.js';\n" : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}${avecWebsockets(serveur) ? IMPORT_WEBSOCKETS : ''}${serveur.salons?.length ? IMPORT_SALONS : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
+${avecVerificationHumaine(serveur) ? "import { annoncerVerificationHumaine, verificationHumaine } from './humalis/verification.js';\n" : ''}${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, servirPage, type Rangement } from './humalis/fichiers.js';\n" : ''}${avecTranscription(serveur) ? "import { creerTranscription } from './humalis/transcription.js';\n" : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}${avecWebsockets(serveur) ? IMPORT_WEBSOCKETS : ''}${serveur.salons?.length ? IMPORT_SALONS : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
 ${serveur.captureErreurs ? "import { brancherErreursProcessus, rapporterErreur } from './humalis/capture-erreurs.js';\n" : ''}${serveur.documentationApi ? "import { DESCRIPTION_API, PAGE_DOCUMENTATION } from './humalis/documentation.js';\n" : ''}${avecJournal(serveur) ? `import { journalHumalis, nommerJournalHumalis, reglerJournalHumalis, requeteJournal } from './humalis/journal.js';\n\n// « journal … » : le nom du service dans chaque ligne${serveur.journal ? ', et le seuil ou le format écrits sous « serveur … : »' : ''}.\nnommerJournalHumalis(${JSON.stringify(serveur.nom)});\n${serveur.journal ? `reglerJournalHumalis({ ${[serveur.journal.seuil ? `seuil: ${JSON.stringify(serveur.journal.seuil)}` : '', serveur.journal.json ? 'json: true' : ''].filter(Boolean).join(', ')} });\n` : ''}` : ''}${serveur.relaisErreurs?.length ? "import { relaisErreurs } from './humalis/relais-erreurs.js';\n" : ''}
 ${avecAnnonces(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}import { ${schemas} } from './donnees.js';${avecCache(serveur) ? `
 
@@ -2598,7 +2601,7 @@ ${serveur.captureErreurs ? '  brancherErreursProcessus();\n' : ''}
     }
     return undefined;
   };` : ''}
-${comptes ? codeCreationComptes(serveur, chemins).replace('usersStore,', 'usersStore: tousLesComptes,') + '  // Pour les packs, un compte retiré n\'existe plus.\n  const usersStore = sansLesRetires(tousLesComptes);\n' : ''}${envoisDansRoutes || employe(serveur, (i) => i.type === 'email' && i.a.genre === 'admins') ? `  const adressesDesAdmins = async () => (await usersStore.list({ role: 'admin', limit: 100 })).map((compte) => String(compte.email)).filter(Boolean);\n` : ''}${avecNotifications(serveur) ? '  const notifications = creerNotifications({ usersStore, appareils });\n' : ''}${outilsIaServeur(serveur)}${avecFileAttente(serveur) ? codeGestionnairesFileAttente(serveur) : ''}${avecPaiements(serveur) ? `  let surPaiement: SurPaiement<ReturnType<typeof nouveauTravail>, OptionsDuServeur['stockages']> = {};
+${comptes ? codeCreationComptes(serveur, chemins).replace('usersStore,', 'usersStore: tousLesComptes,') + '  // Pour les packs, un compte retiré n\'existe plus.\n  const usersStore = sansLesRetires(tousLesComptes);\n' : ''}${envoisDansRoutes || employe(serveur, (i) => i.type === 'email' && i.a.genre === 'admins') ? `  const adressesDesAdmins = async () => (await usersStore.list({ role: 'admin', limit: 100 })).map((compte) => String(compte.email)).filter(Boolean);\n` : ''}${avecNotifications(serveur) ? '  const notifications = creerNotifications({ usersStore, appareils });\n' : ''}${outilsIaServeur(serveur)}${outilsTranscription(serveur)}${avecFileAttente(serveur) ? codeGestionnairesFileAttente(serveur) : ''}${avecPaiements(serveur) ? `  let surPaiement: SurPaiement<ReturnType<typeof nouveauTravail>, OptionsDuServeur['stockages']> = {};
   const paiements = creerPaiements({
 ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part aussi à « quand une erreur arrive », pour que quelqu'un le voie.
     surErreur: (erreur) => void rapporterErreur(erreur, '/paiements/webhook'),` : ''}
@@ -2891,7 +2894,7 @@ import { createPostgresUsersStore } from '@astratra/store-postgres';
 import pg from 'pg';
 import { reglagesPostgres, relaisDeConnexions } from './humalis/postgres.js';${serveur.projet ? "\nimport { createPrivateKey, createPublicKey } from 'node:crypto';\nimport { adressesDesServices, idDeCle } from './humalis/services.js';" : ''}
 import { creerServeur } from './serveur.js';
-${avecVerificationHumaine(serveur) ? "import { annoncerVerificationHumaine } from './humalis/verification.js';\n" : ''}${avecDirect(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}${avecModuleCache(serveur) ? "import { cacheHumalis } from './humalis/cache.js';\n" : ''}${avecIa(serveur) ? "import { compterPostgres } from './humalis/ia.js';\n" : ''}${avecAgents(serveur) ? "import { magasinAccordsPostgres, magasinAccordsSqlite, magasinConversationsPostgres, magasinConversationsSqlite, verifierReglagesAgents, verrouToursPartage } from './humalis/agents.js';\n" : ''}${(!avecAgents(serveur) && avecAccordsMcp(serveur)) || avecMcpServeur(serveur) ? `import { ${[...(!avecAgents(serveur) && avecAccordsMcp(serveur) ? ['magasinAccordsMcpPostgres', 'magasinAccordsMcpSqlite'] : []), ...(avecMcpServeur(serveur) ? ['magasinOAuthBase'] : [])].join(', ')} } from './humalis/mcp.js';\n` : ''}${avecSens(serveur) ? "import { magasinSensBase } from './humalis/sens.js';\n" : ''}${avecLogique(serveur) ? `import { transactionPostgres${serveur.taches?.length ? ', reclamerMemoire, reclamerPostgres' : ''} } from './humalis/logique.js';\n` : ''}import { creerEnvoisPostgres } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteDocuments, creerFileAttenteMemoire, creerFileAttenteMysql, creerFileAttentePostgres, creerFileAttenteSqlite } from './humalis/file-attente.js';" : ''}
+${avecVerificationHumaine(serveur) ? "import { annoncerVerificationHumaine } from './humalis/verification.js';\n" : ''}${avecDirect(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}${avecModuleCache(serveur) ? "import { cacheHumalis } from './humalis/cache.js';\n" : ''}${avecIa(serveur) ? "import { compterPostgres } from './humalis/ia.js';\n" : ''}${avecTranscription(serveur) ? "import { reglageTranscription } from './humalis/transcription.js';\n" : ''}${avecAgents(serveur) ? "import { magasinAccordsPostgres, magasinAccordsSqlite, magasinConversationsPostgres, magasinConversationsSqlite, verifierReglagesAgents, verrouToursPartage } from './humalis/agents.js';\n" : ''}${(!avecAgents(serveur) && avecAccordsMcp(serveur)) || avecMcpServeur(serveur) ? `import { ${[...(!avecAgents(serveur) && avecAccordsMcp(serveur) ? ['magasinAccordsMcpPostgres', 'magasinAccordsMcpSqlite'] : []), ...(avecMcpServeur(serveur) ? ['magasinOAuthBase'] : [])].join(', ')} } from './humalis/mcp.js';\n` : ''}${avecSens(serveur) ? "import { magasinSensBase } from './humalis/sens.js';\n" : ''}${avecLogique(serveur) ? `import { transactionPostgres${serveur.taches?.length ? ', reclamerMemoire, reclamerPostgres' : ''} } from './humalis/logique.js';\n` : ''}import { creerEnvoisPostgres } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteDocuments, creerFileAttenteMemoire, creerFileAttenteMysql, creerFileAttentePostgres, creerFileAttenteSqlite } from './humalis/file-attente.js';" : ''}
 import { ouvrirCoffre } from './humalis/coffre.js';${avecSynchro(serveur) ? "\nimport { creerJournalPostgres } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? `\nimport { creerMagasinSecuritePostgres${serveur.doubleAuthentification ? ', reecrireSecretsDouble' : ''} } from './humalis/securite.js';` : ''}${comptes ? "\nimport { creerMagasinJetons } from './humalis/comptes.js';" : ''}
 import { creerMagasinMemoire, creerMagasinPostgres, creerRevocationsPostgres } from './humalis/renouvellements.js';
 import { reglagesDeSession, type ReglagesSession } from './humalis/sessions.js';
@@ -3008,7 +3011,7 @@ try {
 } catch (erreur) {
   arreter('HUMALIS_CACHE_ADRESSE : ' + (erreur instanceof Error ? erreur.message : String(erreur)));
 }
-` : ''}${avecDirect(serveur) ? "if (pool) await direct.brancher(pool);\nelse if (mysql) direct.sonder(canalMysql(mysql));\nelse if (documents) direct.sonder(canalDocuments(documents));\ndirect.relayer(cacheHumalis);\n" : ''}const usersStore = (${serveur.projet && serveur.projet.comptes !== serveur.nom ? "createMemoryUsersStore()" : "documents ? creerComptesDocuments(documents) : sql ? createPostgresUsersStore({ pool: sql }) : createMemoryUsersStore()"}) as UsersStore;
+` : ''}${demarrageTranscription(serveur)}${avecDirect(serveur) ? "if (pool) await direct.brancher(pool);\nelse if (mysql) direct.sonder(canalMysql(mysql));\nelse if (documents) direct.sonder(canalDocuments(documents));\ndirect.relayer(cacheHumalis);\n" : ''}const usersStore = (${serveur.projet && serveur.projet.comptes !== serveur.nom ? "createMemoryUsersStore()" : "documents ? creerComptesDocuments(documents) : sql ? createPostgresUsersStore({ pool: sql }) : createMemoryUsersStore()"}) as UsersStore;
 const stockages = {
 ${stockages}
 };
@@ -3516,6 +3519,9 @@ function lisezmoiEnPlus(serveur: ServeurRI): string {
     lignes.push(`\nLes liens envoyés par e-mail ont besoin du serveur d'envoi (\`HUMALIS_EMAILS_HOTE\`, \`HUMALIS_EMAILS_PORT\`, \`HUMALIS_EMAILS_EXPEDITEUR\`) et de \`HUMALIS_ADRESSE_SITE\`. Le jeton est dans le fragment de l'adresse, le serveur n'en garde que l'empreinte, et il ne sert qu'une fois (\`src/humalis/comptes.ts\`).`);
   } else if (serveur.emails) {
     lignes.push(`\nLes e-mails partent par SMTP, vers le serveur d'envoi choisi dans le \`.env\` : \`HUMALIS_EMAILS_HOTE\`, \`HUMALIS_EMAILS_PORT\`, \`HUMALIS_EMAILS_EXPEDITEUR\`, et si besoin \`HUMALIS_EMAILS_UTILISATEUR\` et \`HUMALIS_EMAILS_MOT_DE_PASSE\` (\`src/humalis/emails.ts\`).`);
+  }
+  if (serveur.transcription) {
+    lignes.push(`\n« transcrire » envoie le fichier d'une fiche au service de transcription choisi dans le \`.env\` : \`HUMALIS_TRANSCRIPTION_ADRESSE\` (au format \`/v1/audio/transcriptions\` ; whisper.cpp le sert avec \`whisper-server --inference-path /v1/audio/transcriptions\`), et si besoin \`HUMALIS_TRANSCRIPTION_MODELE\` et \`HUMALIS_TRANSCRIPTION_CLE\`. Rien par défaut : sans adresse, chaque transcription est refusée avec un message clair (\`src/humalis/transcription.ts\`).`);
   }
   return lignes.length > 0 ? lignes.join('\n') + '\n' : '';
 }

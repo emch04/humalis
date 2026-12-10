@@ -777,9 +777,9 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     categorie: 'action',
     concept: 'action.transcription',
     contextes: ['option'],
-    cibles: { web: t('transcrireAudio(fichier, …)'), desktop: { produit: 'transcrireAudio(fichier, …)', note: 'comme la cible web : Electron affiche la page web' }, serveur: null, statique: null },
+    cibles: { web: t('transcrireAudio(fichier, …)'), desktop: { produit: 'transcrireAudio(fichier, …)', note: 'comme la cible web : Electron affiche la page web' }, serveur: t('transcrireHumalis(fiche.fichier)'), statique: null },
     couvre: [],
-    description: '« transcrire note dans texte_dit » : la parole d’un son (enregistré ou choisi) en texte, sur l’appareil : la reconnaissance du système (Apple, Android) ou whisper.cpp avec le modèle de humalis.modeles.json.',
+    description: '« transcrire note dans texte_dit » : la parole d’un son (enregistré ou choisi) en texte, sur l’appareil : la reconnaissance du système (Apple, Android) ou whisper.cpp avec le modèle de humalis.modeles.json. Sur le serveur, le fichier d’une fiche, par le service réglé dans le .env (HUMALIS_TRANSCRIPTION_ADRESSE).',
     exemple: AU_CLIC('        enregistrer audio dans note\n        transcrire note dans texte_dit', '    variable note = rien\n    variable texte_dit = ""\n'),
   }),
   mot({

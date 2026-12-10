@@ -1478,6 +1478,20 @@ page "dictee" :
         lire a voix haute texte_dit
 ```
 
+### Transcrire sur le serveur | Transcribe on the server
+```humalis complet
+serveur "carnet" :
+    donnee memo par compte :
+        audio : fichier accepte audio avec maximum 25 Mo
+        texte : texte au depart ""
+    route "memos" :
+        connecte peut lire memo
+        connecte peut creer memo
+        connecte peut faire "transcrire" sur memo :
+            transcrire memo.audio dans dit
+            changer memo.texte par dit
+```
+
 ### Transcrire autre chose qu'un son | Transcribing something that is not a sound
 ```faux complet
 page "dictee" :

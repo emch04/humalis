@@ -1048,6 +1048,8 @@ export type InstructionServeur =
   /** « demander a ia "…" comme demande dans d », « classer avis.texte parmi […] dans humeur » : sur le serveur (IA1). */
   | DemandeIa
   | ClassementIa
+  /** « transcrire memo.audio dans dit » : le fichier d'une fiche, par le service réglé dans le .env (IA7). */
+  | Transcription
   /** « demander a agent "veilleur" "…" dans resume » : un agent appelé dans une tâche planifiée (IA2, P13). */
   | DemandeAgent;
 

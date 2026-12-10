@@ -371,6 +371,8 @@ type InstructionServeurSeule =
   | { type: 'demandeAgent'; agent: string; question: ValeurServeurRI; variable: string }
   /** « classer avis.texte parmi […] dans humeur » sur le serveur (IA1, P6). */
   | { type: 'classerIa'; valeur: ValeurServeurRI; etiquettes: string[]; variable: string }
+  /** « transcrire memo.audio dans dit » (IA7) : le fichier d'une fiche, transcrit par le service réglé dans le .env. */
+  | { type: 'transcription'; audio: ValeurServeurRI; variable: string }
   /** « calcul proches = les 5 plus proches de "…" parmi article » sur le serveur (IA1, P7). */
   | { type: 'proches'; nom: string; donnee: string; nombre: number; texte: ValeurServeurRI; identifiant: number }
   | { type: 'requete'; adresse: string; /** L'adresse lue dans le .env au démarrage (`adresse` est alors vide). */ adresseEnvironnement?: string; champs: { nom: string; valeur: ValeurServeurRI }[] }
@@ -499,6 +501,11 @@ export interface ServeurRI {
   iaServeur?: true;
   /** Une page envoie une image à l'IA (« avec l'image photo ») : la route lit un corps plus grand. */
   iaImages?: true;
+  /**
+   * « transcrire memo.audio dans dit » dans le serveur (IA7) : le module de transcription est écrit, avec la langue de
+   * l'application (la première du bloc « langues », sinon le français).
+   */
+  transcription?: { langue: string };
   /** « donnees de depart pour produit : » : écrites au premier démarrage, seulement si la table est vide. */
   departs?: { donnee: string; fiches: Record<string, string | number | boolean>[] }[];
   routes: {

@@ -2,7 +2,7 @@
  * Les messages de la parole (Zone 4, étape IA7, P8 et P9) :
  * - « transcrire note dans texte_dit »
  * - « lire a voix haute texte_dit »
- * Codes : HUM-3300 à HUM-3307 ; hors d’un événement, le code commun HUM-0077. Les quatre derniers viennent de la commande (humalis.modeles.json, cible web).
+ * Codes : HUM-3300 à HUM-3309 ; hors d’un événement, le code commun HUM-0077. Les quatre derniers viennent de la commande (humalis.modeles.json, cible web).
  */
 import type { EntreeErreur, GroupeErreur } from './erreurs';
 
@@ -31,6 +31,23 @@ const SERVEUR = (action: string) => [
   '    tous les jours a 7 h :',
   `        ${action}`,
 ].join('\n') + '\n';
+
+/** Un serveur qui transcrit le fichier d'une fiche, dans une action. */
+const CARNET = (champ: string, action: string) => [
+  'serveur "carnet" :',
+  '    donnee memo par compte :',
+  `        ${champ}`,
+  '        texte : texte au depart ""',
+  '    route "memos" :',
+  '        connecte peut lire memo',
+  '        connecte peut creer memo',
+  '        connecte peut modifier memo',
+  '        connecte peut supprimer memo',
+  '        connecte peut faire "transcrire" sur memo :',
+  `            ${action}`,
+  '            changer memo.texte par dit',
+].join('\n') + '\n';
+const AUDIO = 'audio : fichier accepte audio avec maximum 25 Mo';
 
 
 const commande = (id: string, titre: string, explication: string, correction: string, exemple: string, motif: string): EntreeErreur => ({
@@ -95,12 +112,32 @@ export const ENTREES_ERREURS_PAROLE: EntreeErreur[] = [
   e(
     'parole-dans-serveur',
     'sens',
-    'La parole écrite dans le serveur',
-    'La voix est enregistrée, transcrite et lue sur l’appareil de la personne : le serveur n’a ni micro ni haut-parleur.',
+    '« lire a voix haute » écrit dans le serveur',
+    'La lecture à voix haute se fait sur l’appareil de la personne, avec ses voix : le serveur n’a pas de haut-parleur.',
     'Place la phrase dans une page, dans un événement (quand l’utilisateur clique sur … :).',
-    SERVEUR('transcrire "x" dans y'),
-    PAGE('transcrire note dans texte_dit'),
+    SERVEUR('lire a voix haute "Bonjour"'),
+    PAGE('lire a voix haute texte_dit'),
     'se fait sur l’appareil de la personne, dans une page',
+  ),
+  e(
+    'parole-serveur-pas-fichier',
+    'sens',
+    'Transcrire, sur le serveur, autre chose que le fichier d’une fiche',
+    'Sur le serveur, « transcrire » envoie au service de transcription le fichier rangé dans une fiche : un champ « fichier » qui accepte des sons, comme memo.audio.',
+    'Transcris le champ fichier de la fiche : transcrire memo.audio dans dit.',
+    CARNET(AUDIO, 'transcrire memo.texte dans dit'),
+    CARNET(AUDIO, 'transcrire memo.audio dans dit'),
+    'n’est pas le fichier d’une fiche : sur le serveur, « transcrire » prend un champ « fichier »',
+  ),
+  e(
+    'parole-serveur-pas-son',
+    'sens',
+    'Transcrire un champ fichier qui n’accepte aucun son',
+    'Le service de transcription reçoit un son : le champ « fichier » transcrit doit accepter des sons (la famille audio, ou des extensions comme .wav, .mp3, .m4a, .webm).',
+    'Écris « accepte audio » dans le champ fichier.',
+    CARNET('audio : fichier accepte ".pdf" avec maximum 25 Mo', 'transcrire memo.audio dans dit'),
+    CARNET(AUDIO, 'transcrire memo.audio dans dit'),
+    'n’accepte aucun son : pour le transcrire',
   ),
   commande(
     'parole-modele-pour-inconnu',

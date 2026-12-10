@@ -591,6 +591,9 @@ class Ecriture {
         return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await demanderAgentHumalis(${chaine(i.agent)}, enTexte(${valeur(i.question)}));`;
       case 'classerIa':
         return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await classerIaHumalis(enTexte(${valeur(i.valeur)}), ${JSON.stringify(i.etiquettes)}, ${this.requete()});`;
+      // « transcrire memo.audio dans dit » (IA7) : le service réglé dans le .env ; un échec est un refus, rien n'est rangé.
+      case 'transcription':
+        return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await transcrireHumalis(${valeur(i.audio)});`;
       case 'proches':
         return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)}: unknown = await prochesHumalis(${chaine(i.donnee)}, enTexte(${valeur(i.texte)}), ${i.nombre}, ${lecture('s', i.donnee, [], this.egalDuGroupe(i.donnee))});`;
       case 'requete':
@@ -779,11 +782,14 @@ export function codeApresCreation(serveur: ServeurRI, route: Route, par?: string
 ${new Ecriture(serveur, groupe, false, undefined, true).lignes(route.apresCreation, '            ')}`;
 }
 
-/** Vrai si le bloc appelle une IA ou un agent (règle 6 : ces appels sortent de la transaction). */
+/**
+ * Vrai si le bloc appelle une IA, un agent ou le service de transcription (règle 6 : ces appels, qui peuvent durer,
+ * sortent de la transaction).
+ */
 function contientAppelIa(liste: InstructionServeurRI[]): boolean {
   let trouve = false;
   parcourir(liste, (i) => {
-    if (i.type === 'demandeIa' || i.type === 'classerIa' || i.type === 'proches' || i.type === 'demandeAgent') trouve = true;
+    if (i.type === 'demandeIa' || i.type === 'classerIa' || i.type === 'proches' || i.type === 'demandeAgent' || i.type === 'transcription') trouve = true;
   });
   return trouve;
 }
@@ -816,7 +822,7 @@ export function codeActions(serveur: ServeurRI, route: Route, variable: string):
       const ecriture = new Ecriture(serveur, groupe, true);
 
       const blocExecution = sortirIa
-        ? `        // L'IA répond hors transaction, puis l'action verrouille la fiche, vérifie qu'elle n'a pas changé et écrit tout ou rien.
+        ? `        // Le service (IA, transcription) répond hors transaction, puis l'action verrouille la fiche, vérifie qu'elle n'a pas changé et écrit tout ou rien.
         const s = stockages;
         const ${repereNom(route.donnee, action.ligne)}${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible);
         if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
@@ -827,7 +833,7 @@ ${ecriture.lignes(corpsAvantTx, '        ')}
           recommencer(travail);
           const ${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible, true);
           if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
-          if (JSON.stringify(${nomFiche}) !== empreinteAvant) throw Object.assign(new Refus("la fiche a été modifiée pendant que l'IA répondait : réessayez."), { statut: 409 });
+          if (JSON.stringify(${nomFiche}) !== empreinteAvant) throw Object.assign(new Refus(${chaine(corpsAvantTx.some((x) => x.type === 'transcription') && !corpsAvantTx.some((x) => x.type !== 'transcription' && contientAppelIa([x])) ? 'la fiche a été modifiée pendant la transcription : réessayez.' : "la fiche a été modifiée pendant que l'IA répondait : réessayez.")}), { statut: 409 });
 ${ecriture.lignes(corpsDansTx, '          ')}
           return ${nomFiche};
         });`

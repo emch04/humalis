@@ -2537,7 +2537,9 @@ serveur "boutique" :
 - HUM-3301 « lire a voix haute » sans texte : on écrit : lire a voix haute texte_dit
 - HUM-0077 La parole hors d’un événement : « lire a voix haute » ne s'utilise que dans un événement
 - HUM-3302 Transcrire autre chose qu’un son : ne contient pas un fichier : transcrire attend le son
-- HUM-3303 La parole écrite dans le serveur : se fait sur l’appareil de la personne, dans une page
+- HUM-3303 « lire a voix haute » écrit dans le serveur : se fait sur l’appareil de la personne, dans une page
+- HUM-3308 Transcrire, sur le serveur, autre chose que le fichier d’une fiche : n’est pas le fichier d’une fiche : sur le serveur, « transcrire » prend un champ « fichier »
+- HUM-3309 Transcrire un champ fichier qui n’accepte aucun son : n’accepte aucun son : pour le transcrire
 - HUM-3304 Un « pour » inconnu dans humalis.modeles.json : a un « pour » inconnu
 - HUM-3305 Un modèle de transcription qui n’est pas au format ggml : au format ggml (.bin) pour transcrire
 - HUM-3306 Deux modèles de transcription : un seul modèle peut transcrire

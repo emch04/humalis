@@ -178,7 +178,7 @@ export function construireRepresentation(
       const synchronisees = new Set((programme.formes?.donneesLocales ?? []).flatMap((d) => (d.synchronisee !== undefined ? [d.synchronisee.replace(/^\//, '')] : [])));
       for (const route of ri.routes) if (synchronisees.has(route.adresse.replace(/^\//, ''))) route.synchronisee = true;
       const passerelles = i === 0 ? programme.sources.flatMap(passerelleDe) : [];
-      const avecOutils = outilsIaDuServeur(ri, serveur, programme, analyse);
+      const avecOutils = transcriptionDuServeur(outilsIaDuServeur(ri, serveur, programme, analyse), serveur, analyse);
       return passerelles.length ? { ...avecOutils, passerelles } : avecOutils;
     }), programme.sources, programme.fonctions, { programme, analyser: analyserSens, construire: construireRepresentation }),
     ...(programme.iasAppareil?.length ? { iasAppareil: programme.iasAppareil.map(({ type: _t, ...ia }) => ia) } : {}),
@@ -410,6 +410,12 @@ function themeRI(theme: NonNullable<Programme['theme']>): ThemeRI {
     mode: (theme.mode?.valeur ?? 'automatique') as ThemeRI['mode'],
     largeur: (theme.largeur?.valeur ?? 'pleine') as ThemeRI['largeur'],
   };
+}
+
+/** « transcrire » dans le serveur (IA7) : le module de transcription, avec la langue de l'application. */
+function transcriptionDuServeur(ri: ServeurRI, serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
+  if (!/"type":"Transcription"/.test(JSON.stringify([serveur.routes, serveur.taches ?? [], serveur.receveurs ?? []]))) return ri;
+  return { ...ri, transcription: { langue: analyse.langues.langues[0]?.code ?? 'fr' } };
 }
 
 /**

@@ -2051,6 +2051,23 @@ page "dictee" :
         lire a voix haute texte_dit
 ```
 
+Sur le serveur, la même phrase transcrit le fichier d'une fiche par le service réglé dans le `.env`
+(`HUMALIS_TRANSCRIPTION_ADRESSE`, au format `/v1/audio/transcriptions` ; whisper.cpp le sert avec `whisper-server`).
+Rien n'est réglé par défaut : sans adresse, la transcription est refusée avec un message clair.
+
+```humalis
+serveur "carnet" :
+    donnee memo par compte :
+        audio : fichier accepte audio avec maximum 25 Mo
+        texte : texte au depart ""
+    route "memos" :
+        connecte peut lire memo
+        connecte peut creer memo
+        connecte peut faire "transcrire" sur memo :
+            transcrire memo.audio dans dit
+            changer memo.texte par dit
+```
+
 ## Unicité d'un champ et index composé
 
 ```humalis

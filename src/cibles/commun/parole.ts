@@ -34,6 +34,17 @@ export const MESSAGES_PAROLE = {
 } as const;
 
 /** La langue de la parole : la première langue du bloc « langues », sinon le français. */
+/**
+ * Les sons qu'un champ « fichier » du serveur peut garder pour « transcrire » : la famille « audio », et .webm (ce
+ * qu'enregistre un navigateur).
+ */
+export const EXTENSIONS_SONS = ['.mp3', '.ogg', '.oga', '.wav', '.m4a', '.aac', '.flac', '.weba', '.webm', '.opus'];
+
+/** Vrai si un champ « fichier » accepte au moins un son. */
+export function accepteUnSon(type: { accepte: string[]; extensions: string[] }): boolean {
+  return type.accepte.includes('audio') || type.extensions.some((e) => EXTENSIONS_SONS.includes(e.toLowerCase()));
+}
+
 export function langueParole(application: Application): string {
   return application.langues?.[0]?.code ?? 'fr';
 }

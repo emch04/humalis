@@ -5807,7 +5807,7 @@ Un fichier dont l'empreinte ne correspond pas, dont le téléchargement est coup
 
 #### La parole
 
-Deux phrases font parler l'application et la font écouter, **sur l'appareil** : la voix n'est jamais envoyée à un service.
+Deux phrases font parler l'application et la font écouter, **sur l'appareil** : dans une page, la voix n'est jamais envoyée à un service.
 
 ```humalis
 page "dictee" :
@@ -5844,7 +5844,44 @@ page "dictee" :
   Le modèle est téléchargé au premier usage, son empreinte vérifiée ; un fichier faux ou coupé est refusé et effacé, comme pour les modèles d'IA sur l'appareil.
 - Un son vide, un fichier qui n'est pas un son ou un son de plus de **10 minutes** est refusé avec un message clair ; la variable ne change pas.
 - **`lire a voix haute texte_dit`** lit le texte avec **les voix du système** (Apple, Android, Windows, et sur le web seulement les voix locales du navigateur). La lecture démarre et la suite continue ; une nouvelle lecture remplace celle en cours. Sans voix pour la langue, la personne lit un message clair.
-- **Cibles** : `transcrire` sur le web, le bureau, Apple et Android ; `lire a voix haute` aussi sur Windows. Les autres cibles (et le serveur) refusent ces phrases avec la ligne.
+- **Cibles** : `transcrire` sur le web, le bureau, Apple et Android ; `lire a voix haute` aussi sur Windows. Les autres cibles refusent ces phrases avec la ligne. Le serveur accepte `transcrire` (ci-dessous) et refuse `lire a voix haute`.
+
+**Transcrire sur le serveur.** La même phrase s'écrit dans le serveur, dans une action, `quand … est cree :` ou une tâche. Elle transcrit le fichier d'une fiche : un champ `fichier` qui accepte des sons. Le serveur l'envoie au service de transcription que vous choisissez, réglé dans le `.env` ; rien n'est réglé par défaut.
+
+```humalis
+serveur "carnet" :
+    donnee memo par compte :
+        audio : fichier accepte audio avec maximum 25 Mo
+        texte : texte au depart ""
+    route "memos" :
+        connecte peut lire memo
+        connecte peut creer memo
+        connecte peut faire "transcrire" sur memo :
+            transcrire memo.audio dans dit
+            changer memo.texte par dit
+
+page "carnet" reservee a connecte sinon vers "accueil" :
+    variable note = rien
+    variable memo = rien
+    titre "Carnet"
+    si memo est different de rien :
+        texte memo.texte
+    bouton "Enregistrer"
+    bouton "Transcrire"
+    quand l'utilisateur clique sur "Enregistrer" :
+        enregistrer audio dans note
+    quand l'utilisateur clique sur "Transcrire" :
+        envoyer fichier note vers "memos" fichier dans memo
+        faire "transcrire" sur memo
+
+page "accueil" :
+    titre "Accueil"
+```
+
+- `HUMALIS_TRANSCRIPTION_ADRESSE` : l'adresse complète du service, au format `/v1/audio/transcriptions` (compatible OpenAI). whisper.cpp (licence MIT) le sert sur votre machine : `whisper-server -m ggml-base-q5_1.bin --inference-path /v1/audio/transcriptions` (WAV, MP3 et FLAC ; avec `--convert` et ffmpeg, les autres formats). `HUMALIS_TRANSCRIPTION_MODELE` et `HUMALIS_TRANSCRIPTION_CLE` sont facultatifs ; la clé ne part qu'en `https://`, sauf vers cette machine.
+- Sans adresse, le serveur le dit au démarrage et refuse chaque transcription avec un message clair. Une adresse mal écrite l'empêche de démarrer.
+- Le son est vérifié avant de partir : un son vide, un fichier qui n'est pas un son (reconnu à ses premiers octets), plus de 25 Mo ou un WAV de plus de 10 minutes sont refusés. Un refus du service ou une panne annule l'action : rien n'est changé.
+- L'appel au service se fait hors de la transaction, comme pour l'IA : l'action vérifie ensuite que la fiche n'a pas changé, puis écrit tout ou rien. La langue envoyée est celle de l'application.
 
 #### Encaisser un paiement
 

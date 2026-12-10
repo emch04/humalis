@@ -86,6 +86,7 @@ describe('IA7 — P8 et P9 : langage, analyse, codes (HUM-3300+) et RI', () => {
 
   it('refuse chaque écriture fautive avec la ligne exacte et les codes HUM-3300+', () => {
     const page = (lignes: string[], avant: string[] = []) => ['page "p" :', '    titre "P"', '    variable note = rien', '    variable dit = ""', ...avant, '    bouton "Go"', '    quand l\'utilisateur clique sur "Go" :', ...lignes.map((l) => `        ${l}`)].join('\n') + '\n';
+    const carnet = (champ: string, action: string) => ['serveur "carnet" :', '    donnee memo par compte :', `        ${champ}`, '        texte : texte au depart ""', '    route "memos" :', '        connecte peut lire memo', '        connecte peut creer memo', '        connecte peut faire "transcrire" sur memo :', `            ${action}`, '            changer memo.texte par dit'].join('\n') + '\n';
     const cas: [string, number, string, string][] = [
       [page(['transcrire note']), 7, 'HUM-3300', 'transcrire note dans texte_dit'],
       [page(['transcrire dans dit']), 7, 'HUM-3300', 'transcrire note dans texte_dit'],
@@ -94,8 +95,11 @@ describe('IA7 — P8 et P9 : langage, analyse, codes (HUM-3300+) et RI', () => {
       [page(['lire a voix']), 7, 'HUM-3301', 'lire a voix haute texte_dit'],
       [page(['transcrire dit dans dit']), 7, 'HUM-3302', 'fichier'],
       [page(['transcrire 12 dans dit']), 7, 'HUM-3302', 'fichier'],
-      [`serveur "s" :\n    donnee note :\n        texte : texte\n    route "notes" :\n        connecte peut lire note\n    tous les jours a 7 h :\n        transcrire "x" dans y\n`, 7, 'HUM-3303', 'serveur'],
+      [`serveur "s" :\n    donnee note :\n        texte : texte\n    route "notes" :\n        connecte peut lire note\n    tous les jours a 7 h :\n        transcrire "x" dans y\n`, 7, 'HUM-3308', 'n’est pas le fichier d’une fiche'],
       [`serveur "s" :\n    donnee note :\n        texte : texte\n    route "notes" :\n        connecte peut lire note\n    tous les jours a 7 h :\n        lire a voix haute "x"\n`, 7, 'HUM-3303', 'serveur'],
+      [carnet('audio : fichier accepte audio avec maximum 25 Mo', 'transcrire memo.texte dans dit'), 9, 'HUM-3308', '« memo.texte » n’est pas le fichier d’une fiche'],
+      [carnet('audio : fichier accepte ".pdf", ".txt" avec maximum 25 Mo', 'transcrire memo.audio dans dit'), 9, 'HUM-3309', 'le champ « memo.audio » n’accepte aucun son'],
+      [carnet('audio : fichier accepte images avec maximum 25 Mo', 'transcrire memo.audio dans dit'), 9, 'HUM-3309', 'n’accepte aucun son'],
     ];
     for (const [source, ligneAttendue, codeAttendu, fragment] of cas) {
       const e = erreurs(source);

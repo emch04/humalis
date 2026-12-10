@@ -6517,7 +6517,7 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
             texte "{accent "`comme <donnee>`"} works on engines that support guided generation (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via JSON schema), with strict client-side schema verification; it is refused at compile time for `.onnx` models."
             texte "{accent "Targets"}: web, desktop (Electron), Apple (iPhone, iPad, Mac) and Android. Windows, the static site, native C, CLI programs and Godot refuse `sur l'appareil` with its line number and a clear message."
         texte "#### Speech"
-        texte "Two sentences make the application speak and listen, {accent "on the device"}: the voice is never sent to a service."
+        texte "Two sentences make the application speak and listen, {accent "on the device"}: in a page, the voice is never sent to a service."
         code humalis :
             page "dictee" :
                 titre "Dictée"
@@ -6550,7 +6550,41 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
         liste :
             texte "An empty sound, a file that is not a sound, or a sound longer than {accent "10 minutes"} is refused with a clear message; the variable does not change."
             texte "{accent "`lire a voix haute texte_dit`"} reads the text with {accent "the system voices"} (Apple, Android, Windows, and on the web only the browser's local voices). Reading starts and the rest goes on; a new reading replaces the current one. Without a voice for the language, the person reads a clear message."
-            texte "{accent "Targets"}: `transcrire` on the web, desktop, Apple and Android; `lire a voix haute` on Windows too. Other targets (and the server) refuse these sentences with the line."
+            texte "{accent "Targets"}: `transcrire` on the web, desktop, Apple and Android; `lire a voix haute` on Windows too. Other targets refuse these sentences with the line. The server accepts `transcrire` (below) and refuses `lire a voix haute`."
+        texte "{accent "Transcribing on the server."} The same sentence is written in the server, in an action, `quand … est cree :` or a task. It transcribes the file of a record: a `fichier` field that accepts sounds. The server sends it to the transcription service you choose, set in the `.env`; nothing is set by default."
+        code humalis :
+            serveur "carnet" :
+                donnee memo par compte :
+                    audio : fichier accepte audio avec maximum 25 Mo
+                    texte : texte au depart ""
+                route "memos" :
+                    connecte peut lire memo
+                    connecte peut creer memo
+                    connecte peut faire "transcrire" sur memo :
+                        transcrire memo.audio dans dit
+                        changer memo.texte par dit
+
+            page "carnet" reservee a connecte sinon vers "accueil" :
+                variable note = rien
+                variable memo = rien
+                titre "Carnet"
+                si memo est different de rien :
+                    texte memo.texte
+                bouton "Enregistrer"
+                bouton "Transcrire"
+                quand l'utilisateur clique sur "Enregistrer" :
+                    enregistrer audio dans note
+                quand l'utilisateur clique sur "Transcrire" :
+                    envoyer fichier note vers "memos" fichier dans memo
+                    faire "transcrire" sur memo
+
+            page "accueil" :
+                titre "Accueil"
+        liste :
+            texte "`HUMALIS_TRANSCRIPTION_ADRESSE`: the full address of the service, in the `/v1/audio/transcriptions` format (OpenAI compatible). whisper.cpp (MIT licence) serves it on your machine: `whisper-server -m ggml-base-q5_1.bin --inference-path /v1/audio/transcriptions` (WAV, MP3 and FLAC; with `--convert` and ffmpeg, the other formats). `HUMALIS_TRANSCRIPTION_MODELE` and `HUMALIS_TRANSCRIPTION_CLE` are optional; the key only goes over `https://`, except to this machine."
+            texte "Without an address, the server says so at startup and refuses every transcription with a clear message. A badly written address stops it from starting."
+            texte "The sound is checked before it leaves: an empty sound, a file that is not a sound (recognised by its first bytes), more than 25 MB or a WAV longer than 10 minutes is refused. A refusal from the service or an outage cancels the action: nothing changes."
+            texte "The call to the service happens outside the transaction, as for the AI: the action then checks that the record has not changed, and writes all or nothing. The language sent is the application's."
         texte "#### Taking a payment"
         code humalis :
             serveur "commerce" :
@@ -7630,7 +7664,7 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
             texte "{accent "`comme <donnee>`"} fonctionne avec les modèles qui prennent en charge la sortie guidée (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via schéma JSON), avec revérification stricte du schéma ; il est refusé à la compilation pour un modèle `.onnx`."
             texte "{accent "Cibles"} : web, bureau (Electron), Apple (iPhone, iPad, Mac) et Android. Windows, le site statique, le C natif, le programme en ligne de commande et Godot refusent `sur l'appareil` avec la ligne et un message clair."
         texte "#### La parole"
-        texte "Deux phrases font parler l'application et la font écouter, {accent "sur l'appareil"} : la voix n'est jamais envoyée à un service."
+        texte "Deux phrases font parler l'application et la font écouter, {accent "sur l'appareil"} : dans une page, la voix n'est jamais envoyée à un service."
         code humalis :
             page "dictee" :
                 titre "Dictée"
@@ -7663,7 +7697,41 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
         liste :
             texte "Un son vide, un fichier qui n'est pas un son ou un son de plus de {accent "10 minutes"} est refusé avec un message clair ; la variable ne change pas."
             texte "{accent "`lire a voix haute texte_dit`"} lit le texte avec {accent "les voix du système"} (Apple, Android, Windows, et sur le web seulement les voix locales du navigateur). La lecture démarre et la suite continue ; une nouvelle lecture remplace celle en cours. Sans voix pour la langue, la personne lit un message clair."
-            texte "{accent "Cibles"} : `transcrire` sur le web, le bureau, Apple et Android ; `lire a voix haute` aussi sur Windows. Les autres cibles (et le serveur) refusent ces phrases avec la ligne."
+            texte "{accent "Cibles"} : `transcrire` sur le web, le bureau, Apple et Android ; `lire a voix haute` aussi sur Windows. Les autres cibles refusent ces phrases avec la ligne. Le serveur accepte `transcrire` (ci-dessous) et refuse `lire a voix haute`."
+        texte "{accent "Transcrire sur le serveur."} La même phrase s'écrit dans le serveur, dans une action, `quand … est cree :` ou une tâche. Elle transcrit le fichier d'une fiche : un champ `fichier` qui accepte des sons. Le serveur l'envoie au service de transcription que vous choisissez, réglé dans le `.env` ; rien n'est réglé par défaut."
+        code humalis :
+            serveur "carnet" :
+                donnee memo par compte :
+                    audio : fichier accepte audio avec maximum 25 Mo
+                    texte : texte au depart ""
+                route "memos" :
+                    connecte peut lire memo
+                    connecte peut creer memo
+                    connecte peut faire "transcrire" sur memo :
+                        transcrire memo.audio dans dit
+                        changer memo.texte par dit
+
+            page "carnet" reservee a connecte sinon vers "accueil" :
+                variable note = rien
+                variable memo = rien
+                titre "Carnet"
+                si memo est different de rien :
+                    texte memo.texte
+                bouton "Enregistrer"
+                bouton "Transcrire"
+                quand l'utilisateur clique sur "Enregistrer" :
+                    enregistrer audio dans note
+                quand l'utilisateur clique sur "Transcrire" :
+                    envoyer fichier note vers "memos" fichier dans memo
+                    faire "transcrire" sur memo
+
+            page "accueil" :
+                titre "Accueil"
+        liste :
+            texte "`HUMALIS_TRANSCRIPTION_ADRESSE` : l'adresse complète du service, au format `/v1/audio/transcriptions` (compatible OpenAI). whisper.cpp (licence MIT) le sert sur votre machine : `whisper-server -m ggml-base-q5_1.bin --inference-path /v1/audio/transcriptions` (WAV, MP3 et FLAC ; avec `--convert` et ffmpeg, les autres formats). `HUMALIS_TRANSCRIPTION_MODELE` et `HUMALIS_TRANSCRIPTION_CLE` sont facultatifs ; la clé ne part qu'en `https://`, sauf vers cette machine."
+            texte "Sans adresse, le serveur le dit au démarrage et refuse chaque transcription avec un message clair. Une adresse mal écrite l'empêche de démarrer."
+            texte "Le son est vérifié avant de partir : un son vide, un fichier qui n'est pas un son (reconnu à ses premiers octets), plus de 25 Mo ou un WAV de plus de 10 minutes sont refusés. Un refus du service ou une panne annule l'action : rien n'est changé."
+            texte "L'appel au service se fait hors de la transaction, comme pour l'IA : l'action vérifie ensuite que la fiche n'a pas changé, puis écrit tout ou rien. La langue envoyée est celle de l'application."
         texte "#### Encaisser un paiement"
         code humalis :
             serveur "commerce" :

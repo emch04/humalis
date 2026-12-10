@@ -16,6 +16,8 @@ import { simplifier } from './elements.js';
 import { LOCALE_JOUEURS_SALON, verifierNomEvenement } from './salons.js';
 import type { BlocSalon } from '../parser/salons.js';
 import { proposerNom } from './suggestions.js';
+import { cheminTexte } from './physique.js';
+import { accepteUnSon } from '../cibles/commun/parole.js';
 import { serviceDesComptes } from './services.js';
 import { formeIa, refusDonneeProches, refusEtiquettes, refusNombreProches } from './ia-outils.js';
 
@@ -1078,6 +1080,20 @@ class Traduction {
         this.declarerLocal(i.variable, portee, i.ligne);
         this.sortes.set(i.variable, 'texte');
         return { type: 'classerIa', valeur, etiquettes: i.etiquettes, variable: i.variable };
+      }
+      // « transcrire memo.audio dans dit » (IA7) : le fichier d'une fiche, envoyé au service réglé dans le .env.
+      case 'Transcription': {
+        const type = this.typeChampServeur(i.audio, portee);
+        const ecrit = cheminTexte(i.audio);
+        if (type?.genre !== 'fichier') {
+          this.erreur(`${ecrit ? `« ${ecrit} »` : 'cette valeur'} n’est pas le fichier d’une fiche : sur le serveur, « transcrire » prend un champ « fichier » (par exemple : transcrire memo.audio dans dit).`, i.ligne);
+        } else if (!accepteUnSon(type)) {
+          this.erreur(`le champ « ${ecrit} » n’accepte aucun son : pour le transcrire, écrivez « accepte audio » (ou des extensions comme ".wav", ".mp3", ".m4a").`, i.ligne);
+        }
+        const audio = this.valeur(i.audio, portee);
+        this.declarerLocal(i.variable, portee, i.ligne);
+        this.sortes.set(i.variable, 'texte');
+        return { type: 'transcription', audio, variable: i.variable };
       }
       case 'ChangerChamp': {
         const donnee = portee.get(i.cible);

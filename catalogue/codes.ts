@@ -2004,6 +2004,8 @@ export const CODES: Record<string, string> = {
   "parole-modele-format": "HUM-3305",
   "parole-modele-double": "HUM-3306",
   "parole-web-sans-modele": "HUM-3307",
+  "parole-serveur-pas-fichier": "HUM-3308",
+  "parole-serveur-pas-son": "HUM-3309",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

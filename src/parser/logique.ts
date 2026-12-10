@@ -6,7 +6,7 @@ import { analyserArchive } from './xml-archives.js';
 import { estMot } from './miseEnPage.js';
 import { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
-import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp, estDecomposition, analyserDecomposition, analyserDemandeIa, analyserDemandeAgent, estClassementIa, analyserClassementIa, estTranscription, estLectureVoix } from './parser.js';
+import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp, estDecomposition, analyserDecomposition, analyserDemandeIa, analyserDemandeAgent, estClassementIa, analyserClassementIa, estTranscription, analyserTranscription, estLectureVoix } from './parser.js';
 import { analyserEnvoiWebsocket } from './reseau.js';
 import { analyserEnvoiEvenementServeur } from './salons.js';
 import { analyserJournal, estJournal } from './journal.js';
@@ -352,9 +352,11 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
     throw new ErreurSyntaxique('« parler a agent » s’écrit dans une page (quand l’utilisateur clique sur … :), pas sur le serveur : dans une tâche planifiée, écrivez « demander a agent "…" "…" dans … ».', debut.ligne);
   }
   if (estClassementIa(flux)) return analyserClassementIa(flux);
-  // La parole (IA7) : sur l'appareil de la personne, jamais sur le serveur.
-  if (estTranscription(flux) || estLectureVoix(flux)) {
-    throw new ErreurSyntaxique(`« ${estTranscription(flux) ? 'transcrire' : 'lire a voix haute'} » se fait sur l’appareil de la personne, dans une page (quand l’utilisateur clique sur … :) : le serveur n’a ni micro ni haut-parleur.`, debut.ligne);
+  // La parole (IA7) : « transcrire » le fichier d'une fiche passe par le service réglé dans le .env
+  // (HUMALIS_TRANSCRIPTION_ADRESSE) ; « lire a voix haute » se fait sur l'appareil de la personne.
+  if (estTranscription(flux)) return analyserTranscription(flux);
+  if (estLectureVoix(flux)) {
+    throw new ErreurSyntaxique('« lire a voix haute » se fait sur l’appareil de la personne, dans une page (quand l’utilisateur clique sur … :) : le serveur n’a pas de haut-parleur.', debut.ligne);
   }
   if (estLeMot(debut, 'ajouter')) {
     flux.avancer();
