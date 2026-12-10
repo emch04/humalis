@@ -1,67 +1,15 @@
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants, existsSync, globSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { compiler } from '../src/compilateur.js';
 import { CARNET, SCENARIOS_BOUCLE } from './agents-appareil-scenarios.js';
 
-function executable(nom: string): string | undefined {
-  const candidats = nom.includes('/') ? [nom] : (process.env.PATH ?? '').split(delimiter).map(d => resolve(d, nom));
-  return candidats.find(c => {
-    try {
-      accessSync(c, constants.X_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-}
+import { outilsJvm } from './aide-kotlin-jvm.js';
 
-function outilsJvm() {
-  const cache = process.env.GRADLE_USER_HOME ?? join(homedir(), '.gradle');
-  const bibliotheques = join(cache, 'caches', 'modules-2', 'files-2.1');
-  const recents = (motif: string) => globSync(motif).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
-  const kotlinc = executable(process.env.HUMALIS_KOTLINC ?? 'kotlinc');
-  const gradle = executable('gradle');
-  const distributions = [
-    ...(gradle ? [dirname(dirname(realpathSync(gradle)))] : []),
-    ...recents(join(cache, 'wrapper', 'dists', 'gradle-*-bin', '*', 'gradle-*')),
-    ...recents(join(cache, 'wrapper', 'dists', 'gradle-*-all', '*', 'gradle-*')),
-  ];
-  const distribution = distributions.find(d =>
-    existsSync(join(d, 'bin', 'gradle')) && globSync(join(d, 'lib', 'kotlin-compiler-embeddable-*.jar')).length > 0);
-  const java = (process.env.JAVA_HOME && executable(join(process.env.JAVA_HOME, 'bin', 'java'))) || executable('java');
-  const json = process.env.HUMALIS_JSON_JAR ?? recents(join(bibliotheques, 'org.json', 'json', '*', '*', 'json-[0-9]*.jar'))
-    .find(j => !j.endsWith('-sources.jar') && !j.endsWith('-javadoc.jar'));
-  const coroutines = [
-    ...(kotlinc ? [join(dirname(dirname(realpathSync(kotlinc))), 'lib', 'kotlinx-coroutines-core-jvm.jar')] : []),
-    ...(distribution ? recents(join(distribution, 'lib', 'kotlinx-coroutines-core-jvm-*.jar')) : []),
-    ...recents(join(bibliotheques, 'org.jetbrains.kotlinx', 'kotlinx-coroutines-core-jvm', '*', '*', '*.jar')),
-  ].find(j => existsSync(j) && !j.endsWith('-sources.jar') && !j.endsWith('-javadoc.jar'));
-  if (!kotlinc && !distribution) return { raison: 'kotlinc et distribution Gradle avec compilateur Kotlin absents' } as const;
-  if (!java) return { raison: 'Java absent' } as const;
-  if (!json || !existsSync(json)) return { raison: 'org.json absent du cache Gradle (ou de HUMALIS_JSON_JAR)' } as const;
-  if (!coroutines) return { raison: 'kotlinx-coroutines-core-jvm absent' } as const;
-
-  const dependances = [json, coroutines];
-  if (kotlinc) return { java, commande: kotlinc, options: ['-include-runtime'], dependances } as const;
-
-  // Gradle fournit déjà le compilateur de ses scripts. L’appeler depuis la distribution en cache
-  // permet de rester hors ligne, sans résolution de modules, démon ni SDK Android.
-  const lib = join(distribution!, 'lib');
-  const stdlib = globSync(join(lib, 'kotlin-stdlib-*.jar')).find(j => /kotlin-stdlib-[\d.]+\.jar$/.test(j));
-  if (!stdlib) return { raison: 'kotlin-stdlib absent de la distribution Gradle' } as const;
-  return {
-    java,
-    commande: java,
-    options: ['-cp', join(lib, '*'), 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect'],
-    dependances: [stdlib, ...dependances],
-  } as const;
-}
-
-const OUTILS_JVM = outilsJvm();
+const OUTILS_JVM = outilsJvm(true);
 
 const PRINCIPAL = String.raw`
 import java.io.File
@@ -72,7 +20,6 @@ import org.json.JSONObject
 // Les accès Android lèvent une erreur en JVM. L'essai passe par les points d'injection de la boucle.
 object Appli { val contexte: Contexte get() = error("contexte Android indisponible") }
 class Contexte(val filesDir: File)
-class ErreurHumalis(val raison: String) : Exception(raison)
 object Messages {
     fun afficher(texte: String, genre: String): Unit = error(genre + " : " + texte)
 }
@@ -136,6 +83,9 @@ suspend fun rejouer(s: JSONObject, dossier: File): Map<String, Any?> {
 }
 
 fun main() = runBlocking {
+    File("nombres.json").writeText(AgentsAppareil.json(mapOf(
+        "nombres" to listOf(1e-13, 1e21, Double.MIN_VALUE, -0.0, Double.NaN, Double.POSITIVE_INFINITY)
+    )))
     val scenarios = JSONArray(File("scenarios.json").readText())
     val resultats = (0 until scenarios.length()).map { i ->
         rejouer(scenarios.getJSONObject(i), File("stockage", i.toString()))
@@ -158,7 +108,7 @@ interface Resultat {
   journal: Record<string, string>[];
 }
 
-function rejouer(outils: Exclude<typeof OUTILS_JVM, { raison: string }>): Resultat[] {
+function rejouer(outils: Exclude<typeof OUTILS_JVM, { raison: string }>) {
   const r = compiler(CARNET);
   expect(r.diagnostics.filter(d => d.gravite === 'erreur')).toEqual([]);
   const projet = genererProjetAndroid(r.application!, { nom: 'carnet', source: 'carnet.humalis' });
@@ -169,6 +119,11 @@ function rejouer(outils: Exclude<typeof OUTILS_JVM, { raison: string }>): Result
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-ia6-kotlin-'));
   try {
     writeFileSync(join(dossier, 'AgentsAppareil.kt'), agents!);
+    for (const nom of ['Valeurs.kt', 'Formats.kt']) {
+      const code = projet.fichiers.get(`app/src/main/java/local/humalis/carnet/${nom}`);
+      expect(code, nom).toBeDefined();
+      writeFileSync(join(dossier, nom), code!);
+    }
     writeFileSync(join(dossier, 'Essai.kt'), 'package local.humalis.carnet\n' + PRINCIPAL);
     // L’outil Android rend du JSON déjà sérialisé. Garder l’ordre des champs du scénario,
     // que l’implémentation JVM de JSONObject ne préserve pas à la lecture.
@@ -177,14 +132,18 @@ function rejouer(outils: Exclude<typeof OUTILS_JVM, { raison: string }>): Result
     )));
     const commun = { cwd: dossier, encoding: 'utf8' as const, timeout: 180_000, maxBuffer: 8 * 1024 * 1024 };
     const compilerJvm = spawnSync(outils.commande, [
-      ...outils.options, '-cp', outils.dependances.join(delimiter), '-d', 'essai.jar', 'AgentsAppareil.kt', 'Essai.kt',
+      ...outils.options, '-cp', outils.dependances.join(delimiter), '-d', 'essai.jar',
+      'AgentsAppareil.kt', 'Valeurs.kt', 'Formats.kt', 'Essai.kt',
     ], commun);
     expect(compilerJvm.status, compilerJvm.error?.message ?? compilerJvm.stderr).toBe(0);
     const execution = spawnSync(outils.java, [
       '-cp', ['essai.jar', ...outils.dependances].join(delimiter), 'local.humalis.carnet.EssaiKt',
     ], { ...commun, timeout: 30_000 });
     expect(execution.status, execution.error?.message ?? execution.stderr).toBe(0);
-    return JSON.parse(execution.stdout) as Resultat[];
+    return {
+      scenarios: JSON.parse(execution.stdout) as Resultat[],
+      nombresJson: readFileSync(join(dossier, 'nombres.json'), 'utf8'),
+    };
   } finally {
     rmSync(dossier, { recursive: true, force: true });
   }
@@ -192,17 +151,21 @@ function rejouer(outils: Exclude<typeof OUTILS_JVM, { raison: string }>): Result
 
 const raison = 'raison' in OUTILS_JVM ? OUTILS_JVM.raison : undefined;
 describe.skipIf(raison !== undefined)(`IA6 — boucle d’agent Kotlin sur la JVM${raison ? ' (sauté : ' + raison + ')' : ''}`, () => {
-  let resultats: Resultat[];
+  let resultats: ReturnType<typeof rejouer>;
 
   beforeAll(() => {
     if ('raison' in OUTILS_JVM) return;
     resultats = rejouer(OUTILS_JVM);
-    expect(resultats).toHaveLength(SCENARIOS_BOUCLE.length);
+    expect(resultats.scenarios).toHaveLength(SCENARIOS_BOUCLE.length);
   }, 240_000);
+
+  it('écrit les nombres en JSON comme le web jusque dans les échanges avec un agent', () => {
+    expect(resultats.nombresJson).toBe('{"nombres":[1e-13,1e+21,5e-324,0,null,null]}');
+  });
 
   for (const [i, s] of SCENARIOS_BOUCLE.entries()) {
     it(s.nom, () => {
-      const obtenu = resultats[i]!;
+      const obtenu = resultats.scenarios[i]!;
       const a = s.attendu;
       expect(obtenu.ok).toBe(a.ok);
       if (a.reponse !== undefined) expect(obtenu.reponse).toBe(a.reponse);

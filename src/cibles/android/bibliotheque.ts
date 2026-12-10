@@ -71,8 +71,8 @@ fun texte(v: Any?): String = when (v) {
     is String -> v
     is BigDecimal -> formaterDecimalHumalis(v)
     is ByteArray -> v.joinToString(", ") { octetNonSigne(it).toString() }
-    is Long -> formaterNombre(v)
-    is Number -> formaterNombre(v.toDouble())
+    is Long -> v.toString()
+    is Number -> texteNombreJsHumalis(v.toDouble())
     is Boolean -> if (v) "vrai" else "faux"
     is List<*> -> v.joinToString(", ") { texte(it) }
     else -> ""
@@ -194,10 +194,19 @@ fun texteNombreJsHumalis(x: Double): String {
     val exact = BigDecimal(absolu)
     var court = exact
     for (precision in 1..17) {
-        val pair = exact.round(MathContext(precision, RoundingMode.HALF_EVEN))
-        if (pair.toDouble() == absolu) { court = pair; break }
-        val haut = exact.round(MathContext(precision, RoundingMode.HALF_UP))
-        if (haut.toDouble() == absolu) { court = haut; break }
+        val proche = exact.round(MathContext(precision, RoundingMode.HALF_EVEN))
+        if (proche.toDouble() == absolu) {
+            court = proche
+            break
+        }
+        // Aux puissances de deux, les voisins binaires peuvent être à des distances différentes.
+        // L'autre décimal à cette précision peut alors se relire exactement.
+        val sens = if (proche < exact) RoundingMode.UP else RoundingMode.DOWN
+        val voisin = exact.round(MathContext(precision, sens))
+        if (voisin.toDouble() == absolu) {
+            court = voisin
+            break
+        }
     }
     court = court.stripTrailingZeros()
     val chiffres = court.unscaledValue().toString()

@@ -43,7 +43,7 @@ export const DECIMAUX_OCTETS_CS = String.raw`
         var ecrit = valeur switch
         {
             string t => EspacesDecimaux.Replace(t, ""),
-            double n when double.IsFinite(n) => n.ToString("R", culture),
+            double n when double.IsFinite(n) => TexteNombreJs(n),
             int n => n.ToString(culture),
             long n => n.ToString(culture),
             _ => "",

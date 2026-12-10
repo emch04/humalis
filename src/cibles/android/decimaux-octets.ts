@@ -21,23 +21,12 @@ private fun arrondirDecimal(v: BigDecimal, diviseur: BigDecimal = BigDecimal.ONE
     throw ArithmeticException(erreurPrecisionDecimale)
 }
 
-/** L'écriture courte d'un nombre binaire qui redonne le même Double à la lecture. */
-private fun ecritNombrePourDecimal(v: Double): String {
-    if (!v.isFinite()) return ""
-    val exact = BigDecimal(v)
-    for (precision in 1..17) {
-        val court = exact.round(MathContext(precision, RoundingMode.HALF_EVEN))
-        if (court.toDouble() == v) return court.toString()
-    }
-    return v.toString()
-}
-
 /** « en decimal de » : conserve les chiffres du texte et traite les exposants avant de changer d'échelle. */
 fun enDecimalHumalis(v: Any?): BigDecimal {
     if (v is BigDecimal) return v
     val ecrit = when (v) {
         is String -> v.replace(espacesDecimaux, "").replaceFirst(',', '.')
-        is Double -> ecritNombrePourDecimal(v)
+        is Double -> if (v.isFinite()) texteNombreJsHumalis(v) else ""
         is Number -> v.toString()
         else -> ""
     }

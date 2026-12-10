@@ -194,16 +194,13 @@ ${reglages}
 
     fun couperReponse(texte: String): String = if (texte.length > REPONSE_MAX) texte.substring(0, REPONSE_MAX) + " [réponse coupée]" else texte
 
-    private fun nombreEcrit(d: Double): String = if (d == Math.rint(d) && Math.abs(d) < 1e15) d.toLong().toString() else d.toString()
-
     /** Une valeur Humalis (texte, nombre, booléen, liste, fiche, rien) en JSON, pour le modèle. */
     fun json(v: Any?): String = when (v) {
         null, JSONObject.NULL -> "null"
         is String -> JSONObject.quote(v)
         is Boolean -> v.toString()
-        is Double -> if (v.isFinite()) nombreEcrit(v) else "null"
-        is Float -> json(v.toDouble())
-        is Number -> nombreEcrit(v.toDouble())
+        is Double -> if (v.isFinite()) texteNombreJsHumalis(v) else "null"
+        is Number -> json(v.toDouble())
         is Map<*, *> -> v.entries.joinToString(",", "{", "}") { JSONObject.quote(it.key.toString()) + ":" + json(it.value) }
         is Iterable<*> -> v.joinToString(",", "[", "]") { json(it) }
         is Array<*> -> v.joinToString(",", "[", "]") { json(it) }
@@ -241,8 +238,8 @@ ${reglages}
                 if (valeur !is Number || !valeur.toDouble().isFinite()) return nom + " devait être un nombre"
                 val d = valeur.toDouble()
                 if (schema.optString("type") == "integer" && Math.rint(d) != d) return nom + " devait être un entier"
-                if (schema.has("minimum") && d < schema.getDouble("minimum")) return nom + " est inférieur à " + nombreEcrit(schema.getDouble("minimum"))
-                if (schema.has("maximum") && d > schema.getDouble("maximum")) return nom + " dépasse " + nombreEcrit(schema.getDouble("maximum"))
+                if (schema.has("minimum") && d < schema.getDouble("minimum")) return nom + " est inférieur à " + texteNombreJsHumalis(schema.getDouble("minimum"))
+                if (schema.has("maximum") && d > schema.getDouble("maximum")) return nom + " dépasse " + texteNombreJsHumalis(schema.getDouble("maximum"))
                 return null
             }
             "string" -> {

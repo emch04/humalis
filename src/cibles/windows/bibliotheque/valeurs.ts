@@ -101,9 +101,8 @@ ${DECIMAUX_OCTETS_CS}
         bool b => b ? "vrai" : "faux",
         decimal d => FormaterDecimal(d),
         byte[] o => string.Join(", ", o),
-        double d => Nombre(d),
-        int i => Nombre(i),
-        long l => Nombre(l),
+        double d => TexteNombreJs(d),
+        int or long => Brut(v),
         Liste l => string.Join(", ", l.Select(T)),
         Fiche f => f.TryGetValue("nom", out var nom) ? T(nom) : "",
         _ => v.ToString() ?? "",
@@ -327,9 +326,35 @@ ${DECIMAUX_OCTETS_CS}
 
     // ─── Le texte, le JSON et les dictionnaires ──────────────────────────
 
+    // Les puissances de deux normales peuvent avoir des marges d'arrondi inégales.
+    // Examiner leurs deux décimaux voisins évite de dépendre de ces marges dans le formateur natif.
+    private static string EcritPuissanceDeDeux(double nombre)
+    {
+        var exposant = Math.ILogB(nombre);
+        var echelle = Math.Max(0, -exposant);
+        var coefficient = exposant < 0 ? BigInteger.Pow(5, echelle) : BigInteger.One << exposant;
+        var culture = CultureInfo.InvariantCulture;
+        var chiffres = coefficient.ToString(culture);
+        var decalage = chiffres.Length - 1;
+        var diviseur = BigInteger.Pow(10, decalage);
+        for (var precision = 1; precision <= 17 && decalage >= 0; precision++, decalage--, diviseur /= 10)
+        {
+            var bas = BigInteger.DivRem(coefficient, diviseur, out var reste);
+            var haut = bas + 1;
+            var milieu = (reste * 2).CompareTo(diviseur);
+            var arrondirEnHaut = milieu > 0 || (milieu == 0 && !bas.IsEven);
+            var suffixe = "e" + (decalage - echelle).ToString(culture);
+            var proche = (arrondirEnHaut ? haut : bas).ToString(culture) + suffixe;
+            if (double.Parse(proche, culture) == nombre) return proche;
+            var voisin = (arrondirEnHaut ? bas : haut).ToString(culture) + suffixe;
+            if (double.Parse(voisin, culture) == nombre) return voisin;
+        }
+        return chiffres + "e" + (-echelle).ToString(culture);
+    }
+
     /// <summary>
     /// Un nombre écrit comme JavaScript l'écrit (String(x)) : les chiffres les plus courts qui redonnent le nombre
-    /// (format « G » IEEE 754 de .NET), puis la forme de JavaScript (1e+21, 1e-7, 0.000001, 100), toujours avec un « e » minuscule.
+    /// (format général sans précision de .NET), puis les seuils et l'exposant de JavaScript (1e+21, 1e-7, 0.000001, 100).
     /// </summary>
     public static string TexteNombreJs(double x)
     {
@@ -337,11 +362,13 @@ ${DECIMAUX_OCTETS_CS}
         if (double.IsInfinity(x)) return x < 0 ? "-Infinity" : "Infinity";
         if (x == 0) return "0";
         var absolu = Math.Abs(x);
-        var ecrit = absolu.ToString("G", CultureInfo.InvariantCulture);
-        if (double.Parse(ecrit, CultureInfo.InvariantCulture) != absolu) ecrit = absolu.ToString("G17", CultureInfo.InvariantCulture);
+        var mantisseBinaire = BitConverter.DoubleToInt64Bits(absolu) & 0x000f_ffff_ffff_ffffL;
+        var ecrit = mantisseBinaire == 0 && (absolu < 1 || absolu >= 9007199254740992d)
+            ? EcritPuissanceDeDeux(absolu)
+            : absolu.ToString("g", CultureInfo.InvariantCulture);
         var mantisse = ecrit;
         var exposant = 0;
-        var e = ecrit.IndexOfAny(new[] { 'E', 'e' });
+        var e = ecrit.IndexOf('e');
         if (e >= 0)
         {
             mantisse = ecrit[..e];

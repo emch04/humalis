@@ -186,7 +186,8 @@ let fiche = ValeurHumalis.fiche([
 ])
 let sortie = enJsonHumalis(fiche)
 print(sortie)
-try sortie.write(toFile: ${JSON.stringify(cheminJson)}, atomically: true, encoding: .utf8)
+// La comparaison porte sur les octets, dans le dossier temporaire de l'essai.
+try sortie.write(toFile: ${JSON.stringify(cheminJson)}, atomically: false, encoding: .utf8)
 `;
       writeFileSync(join(dossier, 'main.swift'), mainSwift);
       const sw = spawnSync('swiftc', ['-swift-version', '6', '-O', 'Valeurs.swift', 'Formats.swift', 'main.swift', '-o', 'essai'], { cwd: dossier, encoding: 'utf8', timeout: 120_000 });
@@ -254,6 +255,7 @@ fun main() {
       writeFileSync(join(dossier, 'Langues.cs'), 'namespace Humalis;\npublic static class Langues { public static System.Globalization.CultureInfo Culture => V.Fr; public static string Actuelle => "fr"; }\n');
       const mainCs = `using System;
 using System.IO;
+using System.Linq;
 using Humalis;
 var valeurs = new double[] { ${NOMBRES_JSON.map((n) => (n === '-0' ? '-0.0' : n.includes('.') || n.includes('e') ? n : `${n}.0`)).join(', ')} };
 foreach (var n in valeurs) Console.WriteLine(V.Brut(n));
@@ -264,6 +266,7 @@ var sortie = V.EcrireJson(fiche);
 Console.WriteLine(sortie);
 File.WriteAllText(${JSON.stringify(cheminJson)}, sortie);
 File.WriteAllText(${JSON.stringify(cheminEn)}, V.EnJson(fiche));
+File.WriteAllLines("puissances.txt", Enumerable.Range(-1074, 2098).Select(e => V.Brut(Math.ScaleB(1.0, e))));
 `;
       writeFileSync(join(dossier, 'Program.cs'), mainCs);
       const env = { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' };
@@ -274,6 +277,8 @@ File.WriteAllText(${JSON.stringify(cheminEn)}, V.EnJson(fiche));
       expect(exec.stdout.trim()).toBe(ref.ecran);
       expect(readFileSync(cheminJson, 'utf8')).toBe(ref.fichier);
       expect(readFileSync(cheminEn, 'utf8')).toBe(ref.fichier);
+      const puissances = Array.from({ length: 2098 }, (_, i) => String(2 ** (i - 1074)));
+      expect(readFileSync(join(dossier, 'puissances.txt'), 'utf8').trimEnd().split(/\r?\n/)).toEqual(puissances);
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }

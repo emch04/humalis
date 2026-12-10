@@ -1,0 +1,57 @@
+import { accessSync, constants, existsSync, globSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
+
+function executable(nom: string): string | undefined {
+  const candidats = nom.includes('/') ? [nom] : (process.env.PATH ?? '').split(delimiter).map(d => resolve(d, nom));
+  return candidats.find(c => {
+    try {
+      accessSync(c, constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+export function outilsJvm(avecCoroutines = false) {
+  const cache = process.env.GRADLE_USER_HOME ?? join(homedir(), '.gradle');
+  const bibliotheques = join(cache, 'caches', 'modules-2', 'files-2.1');
+  const recents = (motif: string) => globSync(motif).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+  const kotlinc = executable(process.env.HUMALIS_KOTLINC ?? 'kotlinc');
+  const gradle = executable('gradle');
+  const distributions = [
+    ...(gradle ? [dirname(dirname(realpathSync(gradle)))] : []),
+    ...recents(join(cache, 'wrapper', 'dists', 'gradle-*-bin', '*', 'gradle-*')),
+    ...recents(join(cache, 'wrapper', 'dists', 'gradle-*-all', '*', 'gradle-*')),
+  ];
+  const distribution = distributions.find(d =>
+    existsSync(join(d, 'bin', 'gradle')) && globSync(join(d, 'lib', 'kotlin-compiler-embeddable-*.jar')).length > 0);
+  const java = (process.env.JAVA_HOME && executable(join(process.env.JAVA_HOME, 'bin', 'java'))) || executable('java');
+  const json = process.env.HUMALIS_JSON_JAR ?? recents(join(bibliotheques, 'org.json', 'json', '*', '*', 'json-[0-9]*.jar'))
+    .find(j => !j.endsWith('-sources.jar') && !j.endsWith('-javadoc.jar'));
+  const coroutines = avecCoroutines ? [
+    ...(kotlinc ? [join(dirname(dirname(realpathSync(kotlinc))), 'lib', 'kotlinx-coroutines-core-jvm.jar')] : []),
+    ...(distribution ? recents(join(distribution, 'lib', 'kotlinx-coroutines-core-jvm-*.jar')) : []),
+    ...recents(join(bibliotheques, 'org.jetbrains.kotlinx', 'kotlinx-coroutines-core-jvm', '*', '*', '*.jar')),
+  ].find(j => existsSync(j) && !j.endsWith('-sources.jar') && !j.endsWith('-javadoc.jar')) : undefined;
+  if (!kotlinc && !distribution) return { raison: 'kotlinc et distribution Gradle avec compilateur Kotlin absents' } as const;
+  if (!java) return { raison: 'Java absent' } as const;
+  if (!json || !existsSync(json)) return { raison: 'org.json absent du cache Gradle (ou de HUMALIS_JSON_JAR)' } as const;
+  if (avecCoroutines && !coroutines) return { raison: 'kotlinx-coroutines-core-jvm absent' } as const;
+
+  const dependances = avecCoroutines && coroutines ? [json, coroutines] : [json];
+  if (kotlinc) return { java, commande: kotlinc, options: ['-include-runtime'], dependances } as const;
+
+  // Gradle fournit déjà le compilateur de ses scripts. L’appeler depuis la distribution en cache
+  // permet de rester hors ligne, sans résolution de modules, démon ni SDK Android.
+  const lib = join(distribution!, 'lib');
+  const stdlib = globSync(join(lib, 'kotlin-stdlib-*.jar')).find(j => /kotlin-stdlib-[\d.]+\.jar$/.test(j));
+  if (!stdlib) return { raison: 'kotlin-stdlib absent de la distribution Gradle' } as const;
+  return {
+    java,
+    commande: java,
+    options: ['-cp', join(lib, '*'), 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect'],
+    dependances: [stdlib, ...dependances],
+  } as const;
+}
