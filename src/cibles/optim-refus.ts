@@ -23,7 +23,7 @@ function lignesOptim(racine: unknown): number[] {
       return;
     }
     const objet = noeud as Record<string, unknown>;
-    if ((objet.type === 'optimiser' || objet.type === 'fichierModele') && typeof objet.ligne === 'number') {
+    if ((objet.type === 'optimiser' || objet.type === 'fichierModele' || objet.type === 'tournees' || objet.type === 'emploiDuTemps' || objet.type === 'affecter') && typeof objet.ligne === 'number') {
       lignes.add(objet.ligne);
       return;
     }

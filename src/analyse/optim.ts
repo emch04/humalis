@@ -7,7 +7,7 @@
  * - calcule le type de la fiche résultat ({ statut, objectif, ecart, duree, solution }).
  */
 import type { Expression } from '../parser/ast.js';
-import type { BlocOptimiser, ConditionOptim, ContrainteOptim, DecisionOptim, OperationOptim } from '../parser/optim.js';
+import type { BlocOptimiser, BlocTournees, ConditionOptim, ContrainteOptim, DecisionOptim, OperationOptim } from '../parser/optim.js';
 import type { ColonneTableau } from './tableaux.js';
 import { BOOLEEN, INCONNU, NOMBRE, TEXTE, decrireType, listeDe, type TypeValeur } from './types.js';
 import {
@@ -168,7 +168,137 @@ export function analyserOperationOptim(hote: HoteOptim, expr: OperationOptim): T
   if (expr.operation === 'fichierModele') {
     return analyserFichierModele(hote, expr);
   }
+  if (expr.operation === 'tournees') {
+    return analyserBlocTournees(hote, expr);
+  }
   return analyserBlocOptimiser(hote, expr);
+}
+
+function verifierChampNumeriqueFiche(hote: HoteOptim, typeElem: TypeValeur, champ: { nom: string; ligne: number }, contexte: string): void {
+  if (typeElem.genre !== 'fiche') return;
+  const trouve = typeElem.champs.find((c) => c.nom === champ.nom);
+  if (!trouve) {
+    hote.erreur(`le champ « ${champ.nom} » indiqué dans ${contexte} n’existe pas sur ces fiches.`, champ.ligne);
+    return;
+  }
+  if (trouve.type.genre !== 'inconnu' && trouve.type.genre !== 'nombre') {
+    hote.erreur(`le champ « ${champ.nom} » indiqué dans ${contexte} doit être un nombre ; ici c'est ${decrireType(trouve.type)}.`, champ.ligne);
+  }
+}
+
+function verifierMatriceNombres(hote: HoteOptim, expr: Expression, libelle: string): void {
+  const t = hote.typeDe(expr);
+  if (t.genre === 'inconnu') return;
+  if (t.genre !== 'liste' || (t.de.genre !== 'inconnu' && t.de.genre !== 'liste')) {
+    hote.erreur(`${libelle} attend une matrice de nombres ; ici c'est ${decrireType(t)}.`, expr.ligne);
+  }
+}
+
+function analyserBlocTournees(hote: HoteOptim, bloc: BlocTournees): TypeValeur {
+  const resultat: TypeValeur = {
+    genre: 'fiche',
+    champs: [
+      { nom: 'statut', type: TEXTE },
+      { nom: 'distance_totale', type: NOMBRE },
+      { nom: 'duree', type: NOMBRE },
+      {
+        nom: 'tournees',
+        type: listeDe({
+          genre: 'fiche',
+          champs: [
+            { nom: 'vehicule', type: { genre: 'nombre', entier: true } },
+            { nom: 'etapes', type: listeDe(TEXTE) },
+            { nom: 'indices', type: listeDe({ genre: 'nombre', entier: true }) },
+            { nom: 'distance', type: NOMBRE },
+            { nom: 'charge', type: NOMBRE },
+            { nom: 'horaires', type: listeDe(NOMBRE) },
+          ],
+        }),
+      },
+    ],
+  };
+
+  if (bloc.delaiEnDouble !== undefined) {
+    hote.erreur('un bloc « planifier tournees : » ne peut contenir qu’une seule ligne « en au plus … secondes ».', bloc.delaiEnDouble);
+  }
+  if (bloc.delai) verifierDelai(hote, bloc.delai);
+
+  if (!bloc.distances) {
+    hote.erreur('un bloc « planifier tournees : » doit indiquer la matrice des trajets avec « distances … ».', bloc.ligne);
+  } else {
+    verifierMatriceNombres(hote, bloc.distances, '« distances »');
+  }
+
+  if (bloc.durees) {
+    verifierMatriceNombres(hote, bloc.durees, '« durees »');
+  }
+
+  if (!bloc.nbVehicules && !bloc.capacitesListe) {
+    hote.erreur('un bloc « planifier tournees : » doit indiquer les véhicules avec « vehicules N » ou « vehicules avec capacites […] ».', bloc.ligne);
+  }
+  if (bloc.nbVehicules) {
+    const tv = hote.typeDe(bloc.nbVehicules);
+    if (tv.genre !== 'inconnu' && tv.genre !== 'nombre') {
+      hote.erreur(`« vehicules » attend un nombre de véhicules ; ici c'est ${decrireType(tv)}.`, bloc.nbVehicules.ligne);
+    }
+    const cv = constanteNumerique(bloc.nbVehicules);
+    if (cv !== undefined && cv < 1) {
+      hote.erreur('le nombre de véhicules dans « planifier tournees : » doit être au moins 1.', bloc.nbVehicules.ligne);
+    }
+  }
+  if (bloc.capaciteUniforme) {
+    const tc = hote.typeDe(bloc.capaciteUniforme);
+    if (tc.genre !== 'inconnu' && tc.genre !== 'nombre') {
+      hote.erreur(`« avec capacite » attend un nombre ; ici c'est ${decrireType(tc)}.`, bloc.capaciteUniforme.ligne);
+    }
+  }
+  if (bloc.capacitesListe) {
+    const tl = hote.typeDe(bloc.capacitesListe);
+    if (tl.genre !== 'inconnu' && tl.genre !== 'liste') {
+      hote.erreur(`« vehicules avec capacites » attend une liste de nombres ; ici c'est ${decrireType(tl)}.`, bloc.capacitesListe.ligne);
+    }
+  }
+
+  if (bloc.depot) {
+    const td = hote.typeDe(bloc.depot);
+    if (td.genre !== 'inconnu' && td.genre !== 'nombre') {
+      hote.erreur(`« depot » attend un indice entier à partir de 1 ; ici c'est ${decrireType(td)}.`, bloc.depot.ligne);
+    }
+    const cd = constanteNumerique(bloc.depot);
+    if (cd !== undefined && cd < 1) {
+      hote.erreur('l’indice de « depot » commence à 1.', bloc.depot.ligne);
+    }
+  }
+
+  let typeArret: TypeValeur = INCONNU;
+  if (bloc.arrets) {
+    typeArret = verifierCollection(hote, bloc.arrets, '« arrets »');
+  } else if (bloc.champDemande || bloc.champFenetreDebut) {
+    hote.erreur('« demande » et « fenetres » nécessitent une liste d’arrêts déclarée avec « arrets … ».', (bloc.champDemande ?? bloc.champFenetreDebut)!.ligne);
+  }
+
+  if (bloc.champDemande) {
+    verifierChampNumeriqueFiche(hote, typeArret, bloc.champDemande, '« demande »');
+  }
+  if (bloc.champFenetreDebut && bloc.champFenetreFin) {
+    verifierChampNumeriqueFiche(hote, typeArret, bloc.champFenetreDebut, '« fenetres »');
+    verifierChampNumeriqueFiche(hote, typeArret, bloc.champFenetreFin, '« fenetres »');
+  }
+
+  if (bloc.dureeService) {
+    const ts = hote.typeDe(bloc.dureeService);
+    if (ts.genre !== 'inconnu' && ts.genre !== 'nombre') {
+      hote.erreur(`« duree de service » attend un nombre ; ici c'est ${decrireType(ts)}.`, bloc.dureeService.ligne);
+    }
+  }
+  if (bloc.coutFixeVehicule) {
+    const tf = hote.typeDe(bloc.coutFixeVehicule);
+    if (tf.genre !== 'inconnu' && tf.genre !== 'nombre') {
+      hote.erreur(`« cout fixe … par vehicule » attend un nombre ; ici c'est ${decrireType(tf)}.`, bloc.coutFixeVehicule.ligne);
+    }
+  }
+
+  return resultat;
 }
 
 function analyserFichierModele(hote: HoteOptim, expr: Extract<OperationOptim, { operation: 'fichierModele' }>): TypeValeur {

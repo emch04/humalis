@@ -1,7 +1,7 @@
 import { chaineC } from './noms.js';
 import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { lectureTableauC, tableauC } from './tableaux-c.js';
-import { C_OPTIM_COMMUN_AIDES, C_OPTIM_HIGHS_AIDES, C_OPTIM_ORTOOLS_AIDES, fichierModeleC, optimiserC } from './optim-c.js';
+import { C_OPTIM_COMMUN_AIDES, C_OPTIM_HIGHS_AIDES, C_OPTIM_ORTOOLS_AIDES, fichierModeleC, optimiserC, tourneesC } from './optim-c.js';
 import { HUMALIS_OPTIM_C, HUMALIS_OPTIM_H, licencesTiercesHighs } from '../commun/optim-natif.js';
 import { HUMALIS_ORTOOLS_CPP, HUMALIS_ORTOOLS_H, licencesTiercesOrTools } from '../commun/optim-ortools-natif.js';
 import { utiliseHighs, utiliseOrTools } from '../../ri/optim.js';
@@ -1108,12 +1108,14 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
         const outils = { x, statique: (d: string) => this.statiques.push(d), numero: () => ++this.compteur, tableau: (t: string, e: string[]) => this.tableau(t, e) };
         return v.type === 'tableau' ? tableauC(v.noeud, outils) : lectureTableauC(v.lecture, v.tableau, outils);
       }
-      // L'optimisation mathématique : HiGHS (MIT), par humalis-optim.h / humalis-optim.c (optim-c.ts).
+      // L'optimisation mathématique : HiGHS (MIT) et OR-Tools (Apache 2.0) (optim-c.ts).
       case 'optimiser':
-      case 'fichierModele': {
-        if (this.wasm || carteEnCours) return this.refuser('l’optimisation demande HiGHS, dans un programme natif : compilez avec --cible programme --natif, sans --wasm.');
+      case 'fichierModele':
+      case 'tournees': {
+        if (this.wasm || carteEnCours) return this.refuser('l’optimisation demande un programme natif : compilez avec --cible programme --natif, sans --wasm.');
         this.alloue = true;
         if (v.type === 'fichierModele') return fichierModeleC(v, x);
+        if (v.type === 'tournees') return tourneesC(v, x);
         let porteeCourante = p;
         return optimiserC(v, {
           x: (val) => this.valeur(val, porteeCourante),

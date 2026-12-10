@@ -1567,7 +1567,8 @@ export type Valeur =
   /** Une lecture d'un tableau qui rend autre chose qu'un tableau : « nombre de t », « t.prix », « somme de t.prix »… */
   | { type: 'lectureTableau'; lecture: import('./tableaux.js').LectureTableauRI; tableau: import('./tableaux.js').NoeudTableau }
   | import('./optim.js').ValeurOptimRI
-  | import('./optim.js').ValeurFichierModeleRI;
+  | import('./optim.js').ValeurFichierModeleRI
+  | import('./optim.js').ValeurTourneesRI;
 
 /** Une condition : une comparaison, ou deux conditions reliées par « et » ou « ou ». */
 export type Test = TestSimple | TestCombine;

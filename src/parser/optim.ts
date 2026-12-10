@@ -120,7 +120,28 @@ export interface ResoudreFichierModele {
   ligne: number;
 }
 
-export type OperationOptim = BlocOptimiser | ResoudreFichierModele;
+export interface BlocTournees {
+  type: 'OperationOptim';
+  operation: 'tournees';
+  depot?: Expression;
+  arrets?: Expression;
+  nbVehicules?: Expression;
+  capaciteUniforme?: Expression;
+  capacitesListe?: Expression;
+  distances?: Expression;
+  durees?: Expression;
+  champDemande?: { nom: string; ligne: number };
+  champFenetreDebut?: { nom: string; ligne: number };
+  champFenetreFin?: { nom: string; ligne: number };
+  dureeService?: Expression;
+  sansRetourAuDepot: boolean;
+  coutFixeVehicule?: Expression;
+  delai?: Expression;
+  delaiEnDouble?: number;
+  ligne: number;
+}
+
+export type OperationOptim = BlocOptimiser | ResoudreFichierModele | BlocTournees;
 
 export interface OutilsOptim {
   facteur: (flux: FluxTokens) => Expression;
@@ -160,6 +181,19 @@ export function analyserValeurOptim(flux: FluxTokens, outils: OutilsOptim): Expr
     flux.avancer();
     flux.avancer();
     return lireBlocOptimiser(flux, ligne, outils);
+  }
+
+  // « planifier tournees : » puis un bloc indenté.
+  if (
+    estLeMot(token, 'planifier')
+    && (mot(flux, 'tournees', 1) || mot(flux, 'tournee', 1))
+    && flux.regarder(2).type === 'PONCTUATION' && flux.regarder(2).valeur === ':'
+    && finDeLigneApres(flux, 3)
+  ) {
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    return lireBlocTournees(flux, ligne);
   }
 
   // « resoudre fichier modele "modeles/production.mps" [en au plus 30 secondes] ».
@@ -799,4 +833,141 @@ function lireDelai(flux: FluxTokens): Expression {
     }
   }
   return expr;
+}
+
+function lireBlocTournees(flux: FluxTokens, ligne: number): BlocTournees {
+  let depot: Expression | undefined;
+  let arrets: Expression | undefined;
+  let nbVehicules: Expression | undefined;
+  let capaciteUniforme: Expression | undefined;
+  let capacitesListe: Expression | undefined;
+  let distances: Expression | undefined;
+  let durees: Expression | undefined;
+  let champDemande: { nom: string; ligne: number } | undefined;
+  let champFenetreDebut: { nom: string; ligne: number } | undefined;
+  let champFenetreFin: { nom: string; ligne: number } | undefined;
+  let dureeService: Expression | undefined;
+  let sansRetourAuDepot = false;
+  let coutFixeVehicule: Expression | undefined;
+  let delai: Expression | undefined;
+  let delaiEnDouble: number | undefined;
+
+  chaqueLigne(flux, () => {
+    const t = flux.actuel();
+    if (estLeMot(t, 'depot')) {
+      flux.avancer();
+      depot = analyserExpression(flux);
+      return;
+    }
+    if (estLeMot(t, 'arrets') || estLeMot(t, 'arret')) {
+      flux.avancer();
+      arrets = analyserExpression(flux);
+      return;
+    }
+    if (estLeMot(t, 'vehicules') || estLeMot(t, 'vehicule')) {
+      flux.avancer();
+      if (estLeMot(flux.actuel(), 'avec')) {
+        flux.avancer();
+        if (!estLeMot(flux.actuel(), 'capacites') && !estLeMot(flux.actuel(), 'capacite')) {
+          throw new ErreurSyntaxique('après « vehicules avec », on écrit « capacites [20, 35] ».', flux.actuel().ligne);
+        }
+        flux.avancer();
+        capacitesListe = analyserExpression(flux);
+        return;
+      }
+      nbVehicules = analyserExpression(flux);
+      if (estLeMot(flux.actuel(), 'avec')) {
+        flux.avancer();
+        if (!estLeMot(flux.actuel(), 'capacite') && !estLeMot(flux.actuel(), 'capacites')) {
+          throw new ErreurSyntaxique('après « vehicules N avec », on écrit « capacite 25 ».', flux.actuel().ligne);
+        }
+        flux.avancer();
+        capaciteUniforme = analyserExpression(flux);
+      }
+      return;
+    }
+    if (estLeMot(t, 'distances') || estLeMot(t, 'distance')) {
+      flux.avancer();
+      distances = analyserExpression(flux);
+      return;
+    }
+    if (estLeMot(t, 'durees')) {
+      flux.avancer();
+      durees = analyserExpression(flux);
+      return;
+    }
+    if (estLeMot(t, 'demande')) {
+      flux.avancer();
+      const ch = flux.attendreNom('le nom du champ de demande sur les clients (demande colis)');
+      champDemande = { nom: ch.nom, ligne: ch.ligne };
+      return;
+    }
+    if (estLeMot(t, 'fenetres') || estLeMot(t, 'fenetre')) {
+      flux.avancer();
+      const chDeb = flux.attendreNom('le champ d’ouverture des fenêtres horaires (fenetres de ouverture a fermeture)');
+      if (flux.liaisonAvant()?.valeur !== 'a' && !estLeMot(flux.actuel(), 'a')) {
+        throw new ErreurSyntaxique('on écrit : fenetres de ouverture a fermeture (avec « a » entre les deux champs)', t.ligne);
+      }
+      if (estLeMot(flux.actuel(), 'a')) flux.avancer();
+      const chFin = flux.attendreNom('le champ de fermeture des fenêtres horaires (fenetres de ouverture a fermeture)');
+      champFenetreDebut = { nom: chDeb.nom, ligne: chDeb.ligne };
+      champFenetreFin = { nom: chFin.nom, ligne: chFin.ligne };
+      return;
+    }
+    if (estLeMot(t, 'duree') && mot(flux, 'service', 1)) {
+      flux.avancer();
+      flux.avancer();
+      dureeService = analyserExpression(flux);
+      return;
+    }
+    if (estLeMot(t, 'sans') && mot(flux, 'retour', 1) && mot(flux, 'depot', 2)) {
+      flux.avancer();
+      flux.avancer();
+      flux.avancer();
+      sansRetourAuDepot = true;
+      return;
+    }
+    if (estLeMot(t, 'cout') && mot(flux, 'fixe', 1)) {
+      flux.avancer();
+      flux.avancer();
+      coutFixeVehicule = analyserExpression(flux);
+      if (!estLeMot(flux.actuel(), 'par') || !(mot(flux, 'vehicule', 1) || mot(flux, 'vehicules', 1))) {
+        throw new ErreurSyntaxique('on écrit : cout fixe 50 par vehicule', t.ligne);
+      }
+      flux.avancer();
+      flux.avancer();
+      return;
+    }
+    if (estLeMot(t, 'en') && mot(flux, 'plus', 1)) {
+      const lu = lireDelai(flux);
+      if (delai) delaiEnDouble = t.ligne;
+      else delai = lu;
+      return;
+    }
+    throw new ErreurSyntaxique(
+      'dans « planifier tournees : », on écrit « depot », « arrets », « vehicules », « distances », « durees », « demande », « fenetres de … a … », « duree de service », « sans retour au depot », « cout fixe … par vehicule » ou « en au plus … secondes ».',
+      t.ligne,
+    );
+  });
+
+  return {
+    type: 'OperationOptim',
+    operation: 'tournees',
+    ...(depot ? { depot } : {}),
+    ...(arrets ? { arrets } : {}),
+    ...(nbVehicules ? { nbVehicules } : {}),
+    ...(capaciteUniforme ? { capaciteUniforme } : {}),
+    ...(capacitesListe ? { capacitesListe } : {}),
+    ...(distances ? { distances } : {}),
+    ...(durees ? { durees } : {}),
+    ...(champDemande ? { champDemande } : {}),
+    ...(champFenetreDebut ? { champFenetreDebut } : {}),
+    ...(champFenetreFin ? { champFenetreFin } : {}),
+    ...(dureeService ? { dureeService } : {}),
+    sansRetourAuDepot,
+    ...(coutFixeVehicule ? { coutFixeVehicule } : {}),
+    ...(delai ? { delai } : {}),
+    ...(delaiEnDouble !== undefined ? { delaiEnDouble } : {}),
+    ligne,
+  };
 }

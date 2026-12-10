@@ -2,7 +2,7 @@
  * Optimisation mathématique (Zone 6, étape O1) pour la cible C natif (--cible programme --natif) :
  * génère le code C11 appelant notre enveloppe mince `humalis-optim.h` (liée à `libhighs.a`, HiGHS 1.16.1 MIT).
  */
-import type { ConditionOptimRI, ContrainteOptimRI, ExprLineaireRI, ValeurFichierModeleRI, ValeurOptimRI } from '../../ri/optim.js';
+import type { ConditionOptimRI, ContrainteOptimRI, ExprLineaireRI, ValeurFichierModeleRI, ValeurOptimRI, ValeurTourneesRI } from '../../ri/optim.js';
 import type { Valeur } from '../../ri/types.js';
 import { camel } from '../web/noms.js';
 import { chaineC } from './noms.js';
@@ -240,6 +240,251 @@ static H_PEUT_SERVIR int ho_cpsat_obj_double(HOCpSat *m, int sens, const HOptimT
   free(ci);
   return rc;
 }
+
+static H_PEUT_SERVIR HValeur ho_libelle_arret_c(HValeur fiche, int idx0, int depot0) {
+  if (fiche.genre == H_DICO) {
+    HValeur nom = h_champ_facultatif(fiche, "nom");
+    if (nom.genre == H_TEXTE && ((const HTexte *)nom.v.o)->octets > 0) return nom;
+  } else if (fiche.genre == H_TEXTE && ((const HTexte *)fiche.v.o)->octets > 0) {
+    return fiche;
+  }
+  if (idx0 == depot0) return h_texte("D\\xc3\\xa9p\\xc3\\xb4t");
+  char buf[48];
+  snprintf(buf, sizeof(buf), "Arr\\xc3\\xaat %d", idx0 + 1);
+  return h_texte_n(buf, strlen(buf));
+}
+
+static H_PEUT_SERVIR double *ho_lire_matrice_c(HValeur v, int *n_out, const char *quoi, int ligne) {
+  const HListe *l = ho_exiger_liste(v, quoi, ligne);
+  int n = (int)l->nombre;
+  if (n <= 0) h_erreur("la matrice « %s » est vide.", quoi);
+  double *m = (double *)malloc((size_t)n * (size_t)n * sizeof(double));
+  if (!m) h_erreur("memoire insuffisante pour « %s ».", quoi);
+  for (int i = 0; i < n; i++) {
+    const HListe *row = ho_exiger_liste(l->elements[i], quoi, ligne);
+    if ((int)row->nombre != n) { free(m); h_erreur("la matrice « %s » doit etre carree.", quoi); }
+    for (int j = 0; j < n; j++) {
+      double val = h_en_double(row->elements[j]);
+      if (isnan(val) || isinf(val) || val < 0.0) { free(m); h_erreur("valeur invalide dans « %s ».", quoi); }
+      m[i * n + j] = val;
+    }
+  }
+  *n_out = n;
+  return m;
+}
+
+static H_PEUT_SERVIR HValeur h_optim_tournees(
+  double depot_d,
+  HValeur arrets_v,
+  int a_nb_veh,
+  double nb_veh_d,
+  int a_cap_uni,
+  double cap_uni_d,
+  HValeur caps_liste_v,
+  HValeur dist_v,
+  HValeur dur_v,
+  const char *champ_dem,
+  const char *champ_fdeb,
+  const char *champ_ffin,
+  double duree_service_d,
+  int sans_retour,
+  double cout_fixe_d,
+  double delai,
+  int ligne
+) {
+  h_ligne = ligne;
+  if (isnan(delai) || isinf(delai) || delai <= 0.0) {
+    h_erreur("le delai de « en au plus ... secondes » doit etre strictement superieur a 0.");
+  }
+  int n = 0;
+  double *dist_brut = ho_lire_matrice_c(dist_v, &n, "distances", ligne);
+  double *dur_brut = NULL;
+  if (dur_v.genre != H_RIEN) {
+    int nd = 0;
+    dur_brut = ho_lire_matrice_c(dur_v, &nd, "durees", ligne);
+    if (nd != n) { free(dist_brut); free(dur_brut); h_erreur("la matrice « durees » doit avoir la meme taille que « distances »."); }
+  }
+  int depot0 = (int)llround(depot_d) - 1;
+  if (depot0 < 0 || depot0 >= n) {
+    free(dist_brut); free(dur_brut);
+    h_erreur("l'indice de « depot » doit etre compris entre 1 et %d.", n);
+  }
+
+  int nv = 0;
+  int64_t *caps = NULL;
+  if (caps_liste_v.genre != H_RIEN) {
+    const HListe *cl = ho_exiger_liste(caps_liste_v, "vehicules avec capacites", ligne);
+    nv = (int)cl->nombre;
+    if (nv <= 0) { free(dist_brut); free(dur_brut); h_erreur("« vehicules avec capacites » attend une liste non vide."); }
+    caps = (int64_t *)calloc((size_t)nv, sizeof(int64_t));
+    for (int i = 0; i < nv; i++) {
+      double c = h_en_double(cl->elements[i]);
+      if (isnan(c) || isinf(c) || c < 0.0) { free(dist_brut); free(dur_brut); free(caps); h_erreur("capacite invalide."); }
+      caps[i] = (int64_t)llround(c);
+    }
+  } else {
+    nv = a_nb_veh ? (int)llround(nb_veh_d) : 0;
+    if (nv < 1) { free(dist_brut); free(dur_brut); h_erreur("le nombre de vehicules doit etre au moins 1."); }
+    if (a_cap_uni) {
+      if (isnan(cap_uni_d) || isinf(cap_uni_d) || cap_uni_d < 0.0) { free(dist_brut); free(dur_brut); h_erreur("capacite de vehicule invalide."); }
+      caps = (int64_t *)calloc((size_t)nv, sizeof(int64_t));
+      int64_t cap_i = (int64_t)llround(cap_uni_d);
+      for (int i = 0; i < nv; i++) caps[i] = cap_i;
+    }
+  }
+
+  HValeur *fiches = (HValeur *)calloc((size_t)n, sizeof(HValeur));
+  for (int i = 0; i < n; i++) fiches[i] = H_RIEN_V;
+  if (arrets_v.genre != H_RIEN) {
+    const HListe *al = ho_exiger_liste(arrets_v, "arrets", ligne);
+    if ((int)al->nombre == n) {
+      for (int i = 0; i < n; i++) fiches[i] = al->elements[i];
+    } else if ((int)al->nombre == n - 1) {
+      int k = 0;
+      for (int i = 0; i < n; i++) {
+        if (i == depot0) continue;
+        fiches[i] = al->elements[k++];
+      }
+    } else {
+      free(dist_brut); free(dur_brut); free(caps); free(fiches);
+      h_erreur("le nombre d'arrets ne correspond pas a la matrice « distances ».");
+    }
+  }
+
+  int64_t *demandes = NULL;
+  if (champ_dem) {
+    demandes = (int64_t *)calloc((size_t)n, sizeof(int64_t));
+    for (int i = 0; i < n; i++) {
+      if (i == depot0) continue;
+      double d = h_en_double(h_champ_facultatif(fiches[i], champ_dem));
+      if (isnan(d) || isinf(d) || d < 0.0) { free(dist_brut); free(dur_brut); free(caps); free(fiches); free(demandes); h_erreur("demande invalide sur un arret."); }
+      demandes[i] = (int64_t)llround(d);
+    }
+  }
+
+  double *fdeb_b = NULL, *ffin_b = NULL;
+  if (champ_fdeb && champ_ffin) {
+    fdeb_b = (double *)calloc((size_t)n, sizeof(double));
+    ffin_b = (double *)calloc((size_t)n, sizeof(double));
+    for (int i = 0; i < n; i++) {
+      if (fiches[i].genre == H_RIEN && i == depot0) continue;
+      double d0 = h_en_double(h_champ_facultatif(fiches[i], champ_fdeb));
+      double d1 = h_en_double(h_champ_facultatif(fiches[i], champ_ffin));
+      if (isnan(d0) || isinf(d0) || isnan(d1) || isinf(d1)) {
+        free(dist_brut); free(dur_brut); free(caps); free(fiches); free(demandes); free(fdeb_b); free(ffin_b);
+        h_erreur("fenetre horaire invalide sur un arret.");
+      }
+      fdeb_b[i] = d0;
+      ffin_b[i] = d1;
+    }
+  }
+
+  double ech_dist = ho_echelle_entiere(dist_brut, n * n, cout_fixe_d);
+  int64_t *distances_i = (int64_t *)malloc((size_t)(n * n) * sizeof(int64_t));
+  for (int i = 0; i < n * n; i++) distances_i[i] = (int64_t)llround(dist_brut[i] * ech_dist);
+  int64_t cout_fixe_i = (int64_t)llround(cout_fixe_d * ech_dist);
+
+  const double *base_dur = dur_brut ? dur_brut : dist_brut;
+  double ech_dur = ho_echelle_entiere(base_dur, n * n, duree_service_d);
+  if (fdeb_b && ffin_b) {
+    double e1 = ho_echelle_entiere(fdeb_b, n, 0.0);
+    double e2 = ho_echelle_entiere(ffin_b, n, 0.0);
+    if (e1 > ech_dur) ech_dur = e1;
+    if (e2 > ech_dur) ech_dur = e2;
+  }
+  int64_t *durees_i = NULL;
+  if (dur_brut || ech_dur != ech_dist) {
+    durees_i = (int64_t *)malloc((size_t)(n * n) * sizeof(int64_t));
+    for (int i = 0; i < n * n; i++) durees_i[i] = (int64_t)llround(base_dur[i] * ech_dur);
+  }
+  int64_t *fdeb_i = NULL, *ffin_i = NULL;
+  if (fdeb_b && ffin_b) {
+    fdeb_i = (int64_t *)malloc((size_t)n * sizeof(int64_t));
+    ffin_i = (int64_t *)malloc((size_t)n * sizeof(int64_t));
+    for (int i = 0; i < n; i++) {
+      fdeb_i[i] = (int64_t)llround(fdeb_b[i] * ech_dur);
+      ffin_i[i] = (int64_t)llround(ffin_b[i] * ech_dur);
+    }
+  }
+
+  HOTourneesSpec spec;
+  memset(&spec, 0, sizeof(spec));
+  spec.nb_noeuds = n;
+  spec.depot = depot0;
+  spec.nb_vehicules = nv;
+  spec.distances = distances_i;
+  spec.echelle_distance = ech_dist;
+  spec.durees = durees_i;
+  spec.echelle_duree = ech_dur;
+  spec.demandes = (demandes && caps) ? demandes : NULL;
+  spec.capacites = (demandes && caps) ? caps : NULL;
+  spec.a_fenetres = (fdeb_i && ffin_i) ? 1 : 0;
+  spec.fenetre_debut = fdeb_i;
+  spec.fenetre_fin = ffin_i;
+  spec.duree_service = (int64_t)llround(duree_service_d * ech_dur);
+  spec.sans_retour_au_depot = sans_retour;
+  spec.cout_fixe_vehicule = cout_fixe_i;
+  spec.delai_secondes = delai;
+  spec.deterministe = 1;
+
+  HOTourneesResultat res = ho_tournees_resoudre(&spec);
+  free(dist_brut); free(dur_brut); free(caps); free(demandes); free(fdeb_b); free(ffin_b);
+  free(distances_i); free(durees_i); free(fdeb_i); free(ffin_i);
+
+  if (res.statut == HO_OR_ERREUR) {
+    char err[512];
+    snprintf(err, sizeof(err), "%s", res.erreur);
+    ho_tournees_liberer(&res);
+    free(fiches);
+    h_erreur("%s", err);
+  }
+
+  HValeur *routes_v = res.nb_tournees > 0 ? (HValeur *)malloc((size_t)res.nb_tournees * sizeof(HValeur)) : NULL;
+  size_t nb_actives = 0;
+  for (int i = 0; i < res.nb_tournees; i++) {
+    const HOTourneeRoute *tr = &res.tournees[i];
+    int a_client = 0;
+    for (int k = 0; k < tr->nb_etapes; k++) {
+      if (tr->indices[k] != depot0) { a_client = 1; break; }
+    }
+    if (!a_client) continue;
+    HValeur *etapes = tr->nb_etapes > 0 ? (HValeur *)malloc((size_t)tr->nb_etapes * sizeof(HValeur)) : NULL;
+    HValeur *indices = tr->nb_etapes > 0 ? (HValeur *)malloc((size_t)tr->nb_etapes * sizeof(HValeur)) : NULL;
+    HValeur *horaires = (tr->horaires && tr->nb_etapes > 0) ? (HValeur *)malloc((size_t)tr->nb_etapes * sizeof(HValeur)) : NULL;
+    for (int k = 0; k < tr->nb_etapes; k++) {
+      etapes[k] = ho_libelle_arret_c(fiches[tr->indices[k]], tr->indices[k], depot0);
+      indices[k] = h_entier((int64_t)(tr->indices[k] + 1));
+      if (horaires) horaires[k] = h_nombre(tr->horaires[k]);
+    }
+    HValeur l_etapes = h_liste((size_t)tr->nb_etapes, etapes);
+    HValeur l_indices = h_liste((size_t)tr->nb_etapes, indices);
+    HValeur l_horaires = horaires ? h_liste((size_t)tr->nb_etapes, horaires) : h_liste(0, NULL);
+    free(etapes); free(indices); free(horaires);
+    routes_v[nb_actives++] = h_fiche(6, (HChamp[]){
+      { "vehicule", h_entier(tr->vehicule) },
+      { "etapes", l_etapes },
+      { "indices", l_indices },
+      { "distance", h_nombre(tr->distance) },
+      { "charge", h_entier(tr->charge) },
+      { "horaires", l_horaires },
+    });
+  }
+  HValeur l_tournees = h_liste(nb_actives, routes_v);
+  free(routes_v);
+  free(fiches);
+
+  const char *lib = ho_tournees_libelle_statut(res.statut);
+  double dtot = res.distance_totale;
+  double dur = res.duree;
+  ho_tournees_liberer(&res);
+
+  return h_fiche(4, (HChamp[]){
+    { "statut", h_texte(lib) },
+    { "distanceTotale", h_nombre(dtot) },
+    { "duree", h_nombre(dur) },
+    { "tournees", l_tournees },
+  });
+}
 `;
 
 /** Rétrocompatibilité interne : toutes les aides HiGHS. */
@@ -296,6 +541,27 @@ interface InfoDecC {
 export function fichierModeleC(valeur: ValeurFichierModeleRI, x: (v: Valeur) => string): string {
   const delai = valeur.delai ? `h_en_double(${x(valeur.delai)})` : '30.0';
   return `h_optim_fichier_modele(${chaineC(valeur.chemin)}, ${delai}, ${valeur.ligne})`;
+}
+
+/** Traduit `planifier tournees :` en appel C vers `h_optim_tournees(...)`. */
+export function tourneesC(valeur: ValeurTourneesRI, x: (v: Valeur) => string): string {
+  const depot = valeur.depot ? `h_en_double(${x(valeur.depot)})` : '1.0';
+  const arrets = valeur.arrets ? x(valeur.arrets) : 'H_RIEN_V';
+  const aNbVeh = valeur.nbVehicules ? '1' : '0';
+  const nbVeh = valeur.nbVehicules ? `h_en_double(${x(valeur.nbVehicules)})` : '0.0';
+  const aCapUni = valeur.capaciteUniforme ? '1' : '0';
+  const capUni = valeur.capaciteUniforme ? `h_en_double(${x(valeur.capaciteUniforme)})` : '0.0';
+  const capsListe = valeur.capacitesListe ? x(valeur.capacitesListe) : 'H_RIEN_V';
+  const dist = x(valeur.distances);
+  const dur = valeur.durees ? x(valeur.durees) : 'H_RIEN_V';
+  const dem = valeur.champDemande ? chaineC(camel(valeur.champDemande)) : 'NULL';
+  const fdeb = valeur.champFenetreDebut ? chaineC(camel(valeur.champFenetreDebut)) : 'NULL';
+  const ffin = valeur.champFenetreFin ? chaineC(camel(valeur.champFenetreFin)) : 'NULL';
+  const service = valeur.dureeService ? `h_en_double(${x(valeur.dureeService)})` : '0.0';
+  const sansRetour = valeur.sansRetourAuDepot ? '1' : '0';
+  const coutFixe = valeur.coutFixeVehicule ? `h_en_double(${x(valeur.coutFixeVehicule)})` : '0.0';
+  const delai = valeur.delai ? `h_en_double(${x(valeur.delai)})` : '30.0';
+  return `h_optim_tournees(${depot}, ${arrets}, ${aNbVeh}, ${nbVeh}, ${aCapUni}, ${capUni}, ${capsListe}, ${dist}, ${dur}, ${dem}, ${fdeb}, ${ffin}, ${service}, ${sansRetour}, ${coutFixe}, ${delai}, ${valeur.ligne})`;
 }
 
 /** Traduit un bloc `optimiser :` en une fonction C statique `h_optim_<n>(...)` + son appel. */

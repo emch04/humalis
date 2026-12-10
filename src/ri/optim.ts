@@ -7,7 +7,7 @@
  * évaluent les coefficients et constantes de manière identique et exacte.
  */
 import type { Expression } from '../parser/ast.js';
-import type { BlocOptimiser, ConditionOptim, ContrainteOptim, OperationOptim, OperateurConditionOptim } from '../parser/optim.js';
+import type { BlocOptimiser, BlocTournees, ConditionOptim, ContrainteOptim, OperationOptim, OperateurConditionOptim } from '../parser/optim.js';
 import type { ResultatAnalyse } from '../analyse/analyse.js';
 import type { MoteurOptim } from '../analyse/optim.js';
 import type { Valeur } from './types.js';
@@ -97,6 +97,25 @@ export interface ValeurFichierModeleRI {
   ligne: number;
 }
 
+export interface ValeurTourneesRI {
+  type: 'tournees';
+  depot?: Valeur;
+  arrets?: Valeur;
+  nbVehicules?: Valeur;
+  capaciteUniforme?: Valeur;
+  capacitesListe?: Valeur;
+  distances: Valeur;
+  durees?: Valeur;
+  champDemande?: string;
+  champFenetreDebut?: string;
+  champFenetreFin?: string;
+  dureeService?: Valeur;
+  sansRetourAuDepot: boolean;
+  coutFixeVehicule?: Valeur;
+  delai?: Valeur;
+  ligne: number;
+}
+
 function contientDecisionAst(expr: Expression, decisions: ReadonlySet<string>, masque: ReadonlySet<string>): boolean {
   switch (expr.type) {
     case 'Reference':
@@ -119,7 +138,7 @@ export function traduireOperationOptim(
   expression: OperationOptim,
   analyse: ResultatAnalyse,
   traduireValeur: (e: Expression) => Valeur,
-): ValeurOptimRI | ValeurFichierModeleRI {
+): ValeurOptimRI | ValeurFichierModeleRI | ValeurTourneesRI {
   if (expression.operation === 'fichierModele') {
     const chemin = analyse.optim.fichiers.get(expression) ?? '';
     return {
@@ -129,7 +148,35 @@ export function traduireOperationOptim(
       ligne: expression.ligne,
     };
   }
+  if (expression.operation === 'tournees') {
+    return traduireBlocTournees(expression, analyse, traduireValeur);
+  }
   return traduireBlocOptimiser(expression, analyse, traduireValeur);
+}
+
+function traduireBlocTournees(
+  bloc: BlocTournees,
+  analyse: ResultatAnalyse,
+  traduireValeur: (e: Expression) => Valeur,
+): ValeurTourneesRI {
+  return {
+    type: 'tournees',
+    ...(bloc.depot ? { depot: traduireValeur(bloc.depot) } : {}),
+    ...(bloc.arrets ? { arrets: traduireCollection(bloc.arrets, analyse, traduireValeur) } : {}),
+    ...(bloc.nbVehicules ? { nbVehicules: traduireValeur(bloc.nbVehicules) } : {}),
+    ...(bloc.capaciteUniforme ? { capaciteUniforme: traduireValeur(bloc.capaciteUniforme) } : {}),
+    ...(bloc.capacitesListe ? { capacitesListe: traduireValeur(bloc.capacitesListe) } : {}),
+    distances: bloc.distances ? traduireValeur(bloc.distances) : { type: 'liste', elements: [] },
+    ...(bloc.durees ? { durees: traduireValeur(bloc.durees) } : {}),
+    ...(bloc.champDemande ? { champDemande: bloc.champDemande.nom } : {}),
+    ...(bloc.champFenetreDebut ? { champFenetreDebut: bloc.champFenetreDebut.nom } : {}),
+    ...(bloc.champFenetreFin ? { champFenetreFin: bloc.champFenetreFin.nom } : {}),
+    ...(bloc.dureeService ? { dureeService: traduireValeur(bloc.dureeService) } : {}),
+    sansRetourAuDepot: bloc.sansRetourAuDepot,
+    ...(bloc.coutFixeVehicule ? { coutFixeVehicule: traduireValeur(bloc.coutFixeVehicule) } : {}),
+    ...(bloc.delai ? { delai: traduireValeur(bloc.delai) } : {}),
+    ligne: bloc.ligne,
+  };
 }
 
 function traduireCollection(expr: Expression, analyse: ResultatAnalyse, traduireValeur: (e: Expression) => Valeur): Valeur {

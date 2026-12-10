@@ -3,7 +3,7 @@
  * - génère le code JavaScript d'un bloc `optimiser :` et de `resoudre fichier modele "…"` ;
  * - exécute HiGHS (`highs` 1.16.0 WebAssembly, MIT) dans un `worker_threads` avec `Atomics.wait` et garde-fou de délai.
  */
-import type { ConditionOptimRI, ContrainteOptimRI, ExprLineaireRI, ValeurFichierModeleRI, ValeurOptimRI } from '../../ri/optim.js';
+import type { ConditionOptimRI, ContrainteOptimRI, ExprLineaireRI, ValeurFichierModeleRI, ValeurOptimRI, ValeurTourneesRI } from '../../ri/optim.js';
 import type { Valeur } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
 import { nomJs } from '../statique/valeurs.js';
@@ -210,6 +210,24 @@ export function optimiserJs(valeur: ValeurOptimRI, x: (v: Valeur) => string): st
 export function fichierModeleJs(valeur: ValeurFichierModeleRI, x: (v: Valeur) => string): string {
   const delaiCode = valeur.delai ? `Number(${x(valeur.delai)})` : '30';
   return `resoudreFichierModeleHumalis(${chaine(valeur.chemin)}, ${delaiCode}, ${valeur.ligne})`;
+}
+
+/** Traduit `planifier tournees :` en appel JS synchrone (`planifierTourneesHumalis(...)`). */
+export function tourneesJs(valeur: ValeurTourneesRI, x: (v: Valeur) => string): string {
+  const depotCode = valeur.depot ? `Number(${x(valeur.depot)})` : '1';
+  const arretsCode = valeur.arrets ? x(valeur.arrets) : 'null';
+  const nbVehCode = valeur.nbVehicules ? `Number(${x(valeur.nbVehicules)})` : 'null';
+  const capUniCode = valeur.capaciteUniforme ? `Number(${x(valeur.capaciteUniforme)})` : 'null';
+  const capsListeCode = valeur.capacitesListe ? x(valeur.capacitesListe) : 'null';
+  const distCode = x(valeur.distances);
+  const durCode = valeur.durees ? x(valeur.durees) : 'null';
+  const demCode = valeur.champDemande ? chaine(camel(valeur.champDemande)) : 'null';
+  const fenDebCode = valeur.champFenetreDebut ? chaine(camel(valeur.champFenetreDebut)) : 'null';
+  const fenFinCode = valeur.champFenetreFin ? chaine(camel(valeur.champFenetreFin)) : 'null';
+  const serviceCode = valeur.dureeService ? `Number(${x(valeur.dureeService)})` : '0';
+  const coutFixeCode = valeur.coutFixeVehicule ? `Number(${x(valeur.coutFixeVehicule)})` : '0';
+  const delaiCode = valeur.delai ? `Number(${x(valeur.delai)})` : '30';
+  return `planifierTourneesHumalis({ depot: ${depotCode}, arrets: ${arretsCode}, nbVehicules: ${nbVehCode}, capaciteUniforme: ${capUniCode}, capacitesListe: ${capsListeCode}, distances: ${distCode}, durees: ${durCode}, champDemande: ${demCode}, champFenetreDebut: ${fenDebCode}, champFenetreFin: ${fenFinCode}, dureeService: ${serviceCode}, sansRetour: ${valeur.sansRetourAuDepot}, coutFixe: ${coutFixeCode}, delai: ${delaiCode}, ligne: ${valeur.ligne} })`;
 }
 
 /**
@@ -766,6 +784,184 @@ function resoudreFichierModeleHumalis(chemin, delai, ligne) {
     ecart: rep.ecart,
     duree: rep.duree,
     solution,
+  };
+}
+
+function planifierTourneesHumalis(spec) {
+  const delai = spec.delai;
+  if (!Number.isFinite(delai) || delai <= 0) {
+    throw new Error('le délai de « en au plus … secondes » doit être strictement supérieur à 0 (ligne ' + spec.ligne + ').');
+  }
+  const matDist = spec.distances;
+  if (!Array.isArray(matDist) || matDist.length === 0 || !Array.isArray(matDist[0])) {
+    throw new Error('« distances » doit être une matrice carrée non vide (ligne ' + spec.ligne + ').');
+  }
+  const n = matDist.length;
+  const distBrut = new Array(n * n);
+  for (let i = 0; i < n; i++) {
+    if (!Array.isArray(matDist[i]) || matDist[i].length !== n) {
+      throw new Error('la matrice « distances » doit être carrée (' + n + ' × ' + n + ', ligne ' + spec.ligne + ').');
+    }
+    for (let j = 0; j < n; j++) {
+      const v = Number(matDist[i][j]);
+      if (!Number.isFinite(v) || v < 0) throw new Error('distance invalide dans « distances » (ligne ' + spec.ligne + ').');
+      distBrut[i * n + j] = v;
+    }
+  }
+
+  let durBrut = null;
+  if (spec.durees !== null) {
+    const matDur = spec.durees;
+    if (!Array.isArray(matDur) || matDur.length !== n) {
+      throw new Error('la matrice « durees » doit avoir la même taille que « distances » (' + n + ' × ' + n + ', ligne ' + spec.ligne + ').');
+    }
+    durBrut = new Array(n * n);
+    for (let i = 0; i < n; i++) {
+      if (!Array.isArray(matDur[i]) || matDur[i].length !== n) {
+        throw new Error('la matrice « durees » doit être carrée (' + n + ' × ' + n + ', ligne ' + spec.ligne + ').');
+      }
+      for (let j = 0; j < n; j++) {
+        const v = Number(matDur[i][j]);
+        if (!Number.isFinite(v) || v < 0) throw new Error('durée invalide dans « durees » (ligne ' + spec.ligne + ').');
+        durBrut[i * n + j] = v;
+      }
+    }
+  }
+
+  const depot0 = Math.trunc(spec.depot) - 1;
+  if (!Number.isFinite(depot0) || depot0 < 0 || depot0 >= n) {
+    throw new Error('l’indice de « depot » doit être compris entre 1 et ' + n + ' (ligne ' + spec.ligne + ').');
+  }
+
+  let nbVehicules;
+  let capacites = null;
+  if (spec.capacitesListe !== null) {
+    if (!Array.isArray(spec.capacitesListe) || spec.capacitesListe.length === 0) {
+      throw new Error('« vehicules avec capacites » attend une liste non vide de capacités (ligne ' + spec.ligne + ').');
+    }
+    nbVehicules = spec.capacitesListe.length;
+    capacites = spec.capacitesListe.map((c) => {
+      const v = Number(c);
+      if (!Number.isFinite(v) || v < 0) throw new Error('capacité invalide dans « vehicules avec capacites » (ligne ' + spec.ligne + ').');
+      return Math.round(v);
+    });
+  } else {
+    nbVehicules = Math.trunc(spec.nbVehicules);
+    if (!Number.isFinite(nbVehicules) || nbVehicules < 1) {
+      throw new Error('le nombre de véhicules doit être au moins 1 (ligne ' + spec.ligne + ').');
+    }
+    if (spec.capaciteUniforme !== null) {
+      const cap = Number(spec.capaciteUniforme);
+      if (!Number.isFinite(cap) || cap < 0) throw new Error('capacité de véhicule invalide (ligne ' + spec.ligne + ').');
+      capacites = new Array(nbVehicules).fill(Math.round(cap));
+    }
+  }
+
+  // Association des fiches d'arrêts aux nœuds 0..n-1.
+  const fiches = new Array(n).fill(null);
+  if (spec.arrets !== null) {
+    if (!Array.isArray(spec.arrets)) throw new Error('« arrets » attend une liste (ligne ' + spec.ligne + ').');
+    if (spec.arrets.length === n) {
+      for (let i = 0; i < n; i++) fiches[i] = spec.arrets[i];
+    } else if (spec.arrets.length === n - 1) {
+      let k = 0;
+      for (let i = 0; i < n; i++) {
+        if (i === depot0) continue;
+        fiches[i] = spec.arrets[k++];
+      }
+    } else {
+      throw new Error('le nombre d’arrêts (' + spec.arrets.length + ') ne correspond pas à la matrice « distances » (' + n + ' × ' + n + ', ligne ' + spec.ligne + ').');
+    }
+  }
+
+  const libelleNoeud = (i) => {
+    const f = fiches[i];
+    if (f && typeof f === 'object' && typeof f.nom === 'string' && f.nom.length > 0) return f.nom;
+    if (typeof f === 'string' && f.length > 0) return f;
+    if (i === depot0) return 'Dépôt';
+    return 'Arrêt ' + (i + 1);
+  };
+
+  let demandes = null;
+  if (spec.champDemande !== null) {
+    demandes = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      if (i === depot0) continue;
+      const f = fiches[i];
+      const v = Number(f?.[spec.champDemande]);
+      if (!Number.isFinite(v) || v < 0) throw new Error('demande invalide sur l’arrêt ' + (i + 1) + ' (ligne ' + spec.ligne + ').');
+      demandes[i] = Math.round(v);
+    }
+  }
+
+  const echDist = echelleEntiereHumalis([...distBrut, spec.coutFixe]);
+  const distances = distBrut.map((v) => Math.round(v * echDist));
+  const coutFixe = Math.round(spec.coutFixe * echDist);
+
+  let fenetresDebutBrut = null;
+  let fenetresFinBrut = null;
+  if (spec.champFenetreDebut !== null && spec.champFenetreFin !== null) {
+    fenetresDebutBrut = new Array(n).fill(0);
+    fenetresFinBrut = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      const f = fiches[i];
+      if (!f && i === depot0) continue;
+      const d0 = Number(f?.[spec.champFenetreDebut]);
+      const d1 = Number(f?.[spec.champFenetreFin]);
+      if (!Number.isFinite(d0) || !Number.isFinite(d1)) throw new Error('fenêtre horaire invalide sur l’arrêt ' + (i + 1) + ' (ligne ' + spec.ligne + ').');
+      fenetresDebutBrut[i] = d0;
+      fenetresFinBrut[i] = d1;
+    }
+  }
+
+  const baseDur = durBrut ?? distBrut;
+  const echDur = echelleEntiereHumalis([
+    ...baseDur,
+    spec.dureeService,
+    ...(fenetresDebutBrut ?? []),
+    ...(fenetresFinBrut ?? []),
+  ]);
+  const durees = durBrut ? durBrut.map((v) => Math.round(v * echDur)) : (echDur !== echDist ? distBrut.map((v) => Math.round(v * echDur)) : null);
+  const fenetresDebut = fenetresDebutBrut ? fenetresDebutBrut.map((v) => Math.round(v * echDur)) : null;
+  const fenetresFin = fenetresFinBrut ? fenetresFinBrut.map((v) => Math.round(v * echDur)) : null;
+  const dureeService = Math.round(spec.dureeService * echDur);
+
+  const req = {
+    genre: 'tournees',
+    nbNoeuds: n,
+    depot: depot0,
+    nbVehicules,
+    distances,
+    echelleDistance: echDist,
+    echelleDuree: echDur,
+    dureeService,
+    sansRetour: Boolean(spec.sansRetour),
+    coutFixe,
+    delai,
+    deterministe: true,
+  };
+  if (durees) req.durees = durees;
+  if (demandes && capacites) { req.demandes = demandes; req.capacites = capacites; }
+  if (fenetresDebut && fenetresFin) { req.fenetresDebut = fenetresDebut; req.fenetresFin = fenetresFin; }
+
+  const rep = appelerOrToolsHumalis(req, delai);
+  const tournees = [];
+  for (const t of (rep.tournees || [])) {
+    if (!t.indices.some((idx) => idx !== depot0)) continue;
+    tournees.push({
+      vehicule: t.vehicule,
+      etapes: t.indices.map(libelleNoeud),
+      indices: t.indices.map((idx) => idx + 1),
+      distance: t.distance,
+      charge: t.charge,
+      horaires: t.horaires || [],
+    });
+  }
+  return {
+    statut: rep.statut,
+    distanceTotale: rep.distance_totale ?? 0,
+    duree: rep.duree ?? 0,
+    tournees,
   };
 }
 `;

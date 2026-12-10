@@ -330,6 +330,7 @@ export class Valeurs {
       }
       case 'optimiser':
       case 'fichierModele':
+      case 'tournees':
         return 'null';
       case 'themeSombre':
         return 'Apparence.sombre()';
