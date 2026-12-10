@@ -5,6 +5,8 @@ import { C_OPTIM_AIDES, fichierModeleC, optimiserC } from './optim-c.js';
 import { HUMALIS_OPTIM_C, HUMALIS_OPTIM_H, licencesTiercesHighs } from '../commun/optim-natif.js';
 import { utiliseOptim } from '../../ri/optim.js';
 import { C_TABLEAUX, C_TABLEAUX_H } from './execution-tableaux.js';
+import { C_VISION_C, C_VISION_H } from './execution-vision.js';
+import { HUMALIS_VISION_CPP, HUMALIS_VISION_H } from '../commun/vision-natif.js';
 import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { C_ARCHIVES, C_ARCHIVES_EN_TETE } from './execution-archives.js';
 import { estGzip } from '../../analyse/xml-archives.js';
@@ -24,7 +26,7 @@ import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import { C_CARTE_INCLURE } from './execution-carte.js';
 import type { Action, Application, FonctionRI, PartieVariable, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
-import { sousActions, utiliseArchives, utiliseMatrices } from '../../ri/actions.js';
+import { sousActions, utiliseArchives, utiliseMatrices, utiliseVision } from '../../ri/actions.js';
 import { suiteSansEffetVisible } from '../../ri/suites.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { typeDe } from '../web/valeurs.js';
@@ -173,6 +175,8 @@ export interface RosEnCours {
   recevoirs: Map<string, number>;
   /** Chaque message (variable d'un nœud, message reçu) → le tableau C de ses champs. */
   messages: Map<string, string>;
+  /** Les messages ROS de type Image (nom Humalis → préfixe C de ses champs). */
+  images?: Map<string, string>;
 }
 
 /** Pendant `f` : « message » est le texte reçu par la messagerie (le corps d'un abonnement). */
@@ -666,6 +670,11 @@ export class GenerateurC {
   private variable(nom: string, p: Portee): string {
     const renomme = p.renommes.get(nom);
     if (renomme !== undefined) return renomme;
+    const imgPrefixe = carteEnCours?.ros?.images?.get(nom);
+    if (imgPrefixe !== undefined) {
+      this.alloue = true;
+      return `h_vision_depuis_ros(hc_lire(&hcv_${imgPrefixe}__largeur), hc_lire(&hcv_${imgPrefixe}__hauteur), hc_lire_texte(&hct_${imgPrefixe}__codage), hc_lire(&hcv_${imgPrefixe}__pas), hc_lire_liste(&hcv_${imgPrefixe}__donnees))`;
+    }
     const l = p.lien(nom);
     if (l !== undefined) return this.lire(l);
     if (this.fonctions.has(nom)) {
@@ -1268,6 +1277,18 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'decompositionQr': return `h_decomposition_qr(${a[0]})`;
       case 'decompositionCholesky': return `h_decomposition_cholesky(${a[0]})`;
       case 'decompositionSvd': return `h_decomposition_svd(${a[0]})`;
+      // La vision (Zone 5, S7) : enveloppe C autour d'OpenCV 5.1.0.
+      case 'visionGris': return `h_vision_gris(${a[0]})`;
+      case 'visionRedimensionner': return `h_vision_redimensionner(${a[0]}, ${a[1]}, ${a[2]})`;
+      case 'visionFlou': return `h_vision_flou(${a[0]}, ${a[1]})`;
+      case 'visionBords': return `h_vision_bords(${a[0]})`;
+      case 'visionTaches': return `h_vision_taches(${a[0]}, ${a[1]}, ${a[2]})`;
+      case 'visionLignes': return `h_vision_lignes(${a[0]})`;
+      case 'visionCodesQr': return `h_vision_codes_qr(${a[0]})`;
+      case 'visionPixel': return `h_vision_pixel(${a[0]}, ${a[1]}, ${a[2]})`;
+      case 'visionLargeur': return `h_vision_largeur(${a[0]})`;
+      case 'visionHauteur': return `h_vision_hauteur(${a[0]})`;
+      case 'plusGrandeDe': return `h_plus_grande_de(${a[0]})`;
       default:
         return this.refuser(`${NOMS_GENERALISTE_REFUSES[v.operation] ?? `« ${v.operation} »`} n'existe pas encore dans la cible C.`);
     }
@@ -1678,6 +1699,9 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
           const chemin = x(a.chemin);
           instruction(`h_changer(${this.cible(a.variable!, p)}, h_lire_fichier(${chemin}, ${a.operation === 'lireOctets'}));`);
         } else instruction(`h_ecrire_fichier(${x(a.chemin)}, ${x(a.valeur!)}, ${a.operation === 'ajouter'});`);
+        return;
+      case 'enregistrerImage':
+        instruction(`h_vision_enregistrer(${x(a.image)}, ${x(a.chemin)});`);
         return;
       case 'systeme':
         if (a.operation === 'creerDossier') instruction(`h_creer_dossier(${x(a.chemin)});`);
@@ -2545,7 +2569,7 @@ ${formes.map((f) => {
  */
 #include "humalis.h"
 #include <stddef.h>
-${utiliseTableaux([this.application.programme, this.application.fonctions]) ? '#include "humalis-tableaux.h"\n' : ''}${utiliseOptim([this.application.programme, this.application.fonctions]) ? C_OPTIM_AIDES + '\n' : ''}${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}${this.formes.formes.length ? `\n${this.codeFormes()}` : ''}
+${utiliseTableaux([this.application.programme, this.application.fonctions]) ? '#include "humalis-tableaux.h"\n' : ''}${utiliseOptim([this.application.programme, this.application.fonctions]) ? C_OPTIM_AIDES + '\n' : ''}${utiliseVision([this.application.programme, this.application.fonctions]) ? '#include "humalis-vision-c.h"\n' : ''}${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}${this.formes.formes.length ? `\n${this.codeFormes()}` : ''}
 /* ─── Les déclarations ─────────────────────────────────────────────── */
 
 ${this.prototypes.join('\n')}
@@ -2588,7 +2612,7 @@ ${this.formes.formes.length ? '  h_formes_liberer = hf_liberer;\n' : ''}  return
  */
 #include "humalis.h"
 #include <stddef.h>
-${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}
+${utiliseVision([this.application.micrologiciel, this.application.fonctions]) ? '#include "humalis-vision-c.h"\n' : ''}${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}
 /* ─── Les variables de la carte ────────────────────────────────────── */
 
 ${variables}
@@ -2725,6 +2749,14 @@ export function genererProgrammeC(application: Application, options: { nom: stri
     natifs.set('humalis-optim.h', HUMALIS_OPTIM_H);
     natifs.set('humalis-optim.c', HUMALIS_OPTIM_C);
   }
+  // La vision (Zone 5, S7) : enveloppe C autour d'OpenCV 5.1.0 (humalis-vision.h/.cpp + humalis-vision-c.h/.c).
+  const avecVision = utiliseVision([application.programme, application.fonctions]);
+  if (avecVision) {
+    natifs.set('humalis-vision.h', HUMALIS_VISION_H);
+    natifs.set('humalis-vision.cpp', HUMALIS_VISION_CPP);
+    natifs.set('humalis-vision-c.h', C_VISION_H);
+    natifs.set('humalis-vision-c.c', C_VISION_C);
+  }
   const avecNatifs = [...natifs.keys()].filter((f) => f.endsWith('.c')).map((f) => ' ' + f).join('');
   const prerequis = [...natifs.keys()].map((f) => ' ' + f).join('');
   const blocBlas = avecMatrices ? `
@@ -2753,6 +2785,50 @@ endif
 ` : '';
   const cflagsBlas = avecMatrices ? ' $(BLAS_CFLAGS)' : '';
   const ldlibsBlas = avecMatrices ? ' $(BLAS_LDLIBS)' : '';
+  const blocVision = avecVision ? `
+# Vision par ordinateur : enveloppe C++ autour d'OpenCV 5.1.0 (core, imgproc, objdetect, imgcodecs).
+# Indiquez OPENCV_PREFIX=/dossier/opencv-5.1.0 (sinon pkg-config opencv5/opencv4 est interrogé).
+CXX ?= c++
+CXXFLAGS ?= -O2 -std=c++17 -Wall
+ifdef OPENCV_PREFIX
+VISION_CXXFLAGS := -I$(OPENCV_PREFIX)/include/opencv5 -I$(OPENCV_PREFIX)/include/opencv4 -I$(OPENCV_PREFIX)/include
+VISION_LIBDIR := $(OPENCV_PREFIX)/lib
+VISION_3PDIR := $(OPENCV_PREFIX)/lib/opencv5/3rdparty
+VISION_3PDIR4 := $(OPENCV_PREFIX)/lib/opencv4/3rdparty
+VISION_LIBS_CANDIDATES := opencv_objdetect opencv_features opencv_geometry opencv_flann opencv_imgcodecs opencv_imgproc opencv_core
+VISION_LDLIBS := -L$(VISION_LIBDIR) -L$(VISION_3PDIR) -L$(VISION_3PDIR4) $(foreach l,$(VISION_LIBS_CANDIDATES),$(if $(wildcard $(VISION_LIBDIR)/lib$(l).*),-l$(l))) $(wildcard $(VISION_3PDIR)/lib*.a $(VISION_3PDIR4)/lib*.a) -Wl,-rpath,$(abspath $(VISION_LIBDIR))
+else
+VISION_CXXFLAGS := $(shell pkg-config --cflags opencv5 2>/dev/null || pkg-config --cflags opencv4 2>/dev/null)
+VISION_LDLIBS := $(shell pkg-config --libs opencv5 2>/dev/null || pkg-config --libs opencv4 2>/dev/null)
+endif
+` : '';
+  const cSources = [...natifs.keys()].filter((f) => f.endsWith('.c'));
+  const reglesCompilation = avecVision
+    ? `programme: programme.c humalis.c humalis.h${prerequis}
+\t$(CXX) $(CXXFLAGS) $(VISION_CXXFLAGS) -c humalis-vision.cpp -o humalis-vision.o
+\t$(CC) $(CPPFLAGS) $(CFLAGS)${cflagsBlas} -c programme.c -o programme.o
+\t$(CC) $(CPPFLAGS) $(CFLAGS)${cflagsBlas} -c humalis.c -o humalis.o
+${cSources.map((f) => `\t$(CC) $(CPPFLAGS) $(CFLAGS)${cflagsBlas} -c ${f} -o ${f.replace(/\.c$/, '.o')}\n`).join('')}\t$(CXX) -pthread -o programme programme.o humalis.o${cSources.map((f) => ' ' + f.replace(/\.c$/, '.o')).join('')} humalis-vision.o $(LDLIBS)${ldlibsBlas} $(VISION_LDLIBS)
+
+verifier: programme.c humalis.c humalis.h${prerequis}
+\t$(CXX) -O1 -g -std=c++17 -fsanitize=address,undefined -fno-omit-frame-pointer $(VISION_CXXFLAGS) -c humalis-vision.cpp -o humalis-vision-verif.o
+\t$(CC) $(CPPFLAGS) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -c programme.c -o programme-verif.o
+\t$(CC) $(CPPFLAGS) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -c humalis.c -o humalis-verif.o
+${cSources.map((f) => `\t$(CC) $(CPPFLAGS) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -c ${f} -o ${f.replace(/\.c$/, '-verif.o')}\n`).join('')}\t$(CXX) -pthread -fsanitize=address,undefined -o programme-verifie programme-verif.o humalis-verif.o${cSources.map((f) => ' ' + f.replace(/\.c$/, '-verif.o')).join('')} humalis-vision-verif.o $(LDLIBS)${ldlibsBlas} $(VISION_LDLIBS)
+
+deboguer: programme.c humalis.c humalis.h${prerequis}
+\t$(CXX) -O0 -g -std=c++17 $(VISION_CXXFLAGS) -c humalis-vision.cpp -o humalis-vision-debog.o
+\t$(CC) $(CPPFLAGS) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -c programme.c -o programme-debog.o
+\t$(CC) $(CPPFLAGS) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -c humalis.c -o humalis-debog.o
+${cSources.map((f) => `\t$(CC) $(CPPFLAGS) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -c ${f} -o ${f.replace(/\.c$/, '-debog.o')}\n`).join('')}\t$(CXX) -pthread -o programme-debogue programme-debog.o humalis-debog.o${cSources.map((f) => ' ' + f.replace(/\.c$/, '-debog.o')).join('')} humalis-vision-debog.o $(LDLIBS)${ldlibsBlas} $(VISION_LDLIBS)`
+    : `programme: programme.c humalis.c humalis.h${prerequis}
+\t$(CC) $(CPPFLAGS) $(CFLAGS)${cflagsBlas} -o programme programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
+
+verifier: programme.c humalis.c humalis.h${prerequis}
+\t$(CC) $(CPPFLAGS) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -o programme-verifie programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
+
+deboguer: programme.c humalis.c humalis.h${prerequis}
+\t$(CC) $(CPPFLAGS) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -o programme-debogue programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}`;
   const makefile = `# Produit par Humalis depuis ${options.source}.
 #   make            le programme (./programme)
 #   make verifier   avec AddressSanitizer et LeakSanitizer (fuites et accès hors des bornes)
@@ -2775,21 +2851,14 @@ else
 LDLIBS += $(HIGHS_C)/lib/libhighs.a -lstdc++
 endif` : ''}
 WASI_SDK_PATH ?= /opt/wasi-sdk
-${blocBlas}
-programme: programme.c humalis.c humalis.h${prerequis}
-\t$(CC) $(CPPFLAGS) $(CFLAGS)${cflagsBlas} -o programme programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
-
-verifier: programme.c humalis.c humalis.h${prerequis}
-\t$(CC) $(CPPFLAGS) -O1 -g -std=c11 -ffp-contract=off -pthread -fsanitize=address,undefined -fno-omit-frame-pointer${cflagsBlas} -o programme-verifie programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
-
-deboguer: programme.c humalis.c humalis.h${prerequis}
-\t$(CC) $(CPPFLAGS) -O0 -g -std=c11 -ffp-contract=off -pthread${cflagsBlas} -o programme-debogue programme.c humalis.c${avecNatifs} $(LDLIBS)${ldlibsBlas}
+${blocBlas}${blocVision}
+${reglesCompilation}
 
 wasm: programme.c humalis.c humalis.h${prerequis}
 \t$(WASI_SDK_PATH)/bin/clang --target=wasm32-wasip1 ${OPTIONS_WASM.join(' ')} -o programme.wasm programme.c humalis.c${avecNatifs} $(LDLIBS) -lsetjmp
 
 clean:
-\trm -f programme programme-verifie programme-debogue programme.wasm
+\trm -f programme programme-verifie programme-debogue programme.wasm${avecVision ? ' *.o' : ''}
 
 .PHONY: verifier deboguer clean
 `;

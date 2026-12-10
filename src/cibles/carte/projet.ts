@@ -20,6 +20,9 @@ import { produireInterfacesRos, produirePontMessages } from './messages-ros.js';
 import { CARTE_ROS2_C, fichiersPaquetRos, nomPaquetRos } from './ros2.js';
 import { carteNommee, MEMOIRE, PRIORITES, type Carte } from '../../embarque/cartes.js';
 import { refusVisionPourCarte } from '../../analyse/vision.js';
+import { utiliseVision } from '../../ri/actions.js';
+import { C_VISION_C, C_VISION_H } from '../c/execution-vision.js';
+import { HUMALIS_VISION_CPP, HUMALIS_VISION_H } from '../commun/vision-natif.js';
 import { simplifier } from '../../analyse/elements.js';
 
 const ko = (octets: number) => `${String(Math.round((octets / 1024) * 10) / 10).replace('.', ',')} ko`;
@@ -141,11 +144,15 @@ function champRosC(c: ChampRosRI): string {
 /** Ce que l'écriture des corps connaît d'un nœud : les places des publications, des états, des messages reçus. */
 function rosEnCours(m: MicrologicielRI): RosEnCours {
   const ros = m.ros!;
+  const images = new Map<string, string>();
+  for (const r of ros.recevoirs) if (r.message === 'Image') images.set(r.nom, nomC(r.nom));
+  for (const p of ros.publications) if (p.message === 'Image') images.set(p.variable, nomC(p.variable));
   return {
     publications: new Map(ros.publications.map((p, i) => [`${p.variable}\0${p.sujet}`, i])),
     etats: new Map(ros.etats.map((e, i) => [e, i])),
     recevoirs: new Map(ros.recevoirs.map((r, i) => [r.nom, i])),
     messages: new Map(ros.messages.map(({ nom }) => [nom, `hcr_${nomC(nom)}`])),
+    ...(images.size > 0 ? { images } : {}),
   };
 }
 
@@ -532,10 +539,18 @@ export function genererMicrologiciel(application: Application, options: { nom: s
     const interfaces = produireInterfacesRos(m.ros!);
     const externes = [...new Set(Object.values(m.ros!.types).filter((t) => t.externe).map((t) => t.ros.split('/')[0]!))];
     const paquet = nomPaquetRos(options.nom, [...interfaces.dependances, ...externes]);
+    const avecVision = utiliseVision([m, application.fonctions]);
+    const fichiersVision: [string, string][] = avecVision ? [
+      ['src/humalis-vision.h', HUMALIS_VISION_H],
+      ['src/humalis-vision.cpp', HUMALIS_VISION_CPP],
+      ['src/humalis-vision-c.h', C_VISION_H],
+      ['src/humalis-vision-c.c', C_VISION_C],
+    ] : [];
     return new Map([
       ...interfaces.fichiers,
-      ...fichiersPaquetRos(paquet, options.source, interfaces.dependances, externes, sourcesMaths),
+      ...fichiersPaquetRos(paquet, options.source, interfaces.dependances, externes, sourcesMaths, avecVision),
       ...[...maths].map(([nom, contenu]): [string, string] => [`src/${nom}`, contenu]),
+      ...fichiersVision,
       ['src/programme.c', code],
       ['src/humalis.h', humalisH],
       ['src/humalis-carte.h', HUMALIS_CARTE_H],

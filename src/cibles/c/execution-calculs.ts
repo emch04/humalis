@@ -828,6 +828,26 @@ static HValeur h_extreme(HValeur liste, const char *mot, int sens) {
 HValeur h_minimum(HValeur liste) { return h_extreme(liste, "minimum de", -1); }
 HValeur h_maximum(HValeur liste) { return h_extreme(liste, "maximum de", 1); }
 
+HValeur h_plus_grande_de(HValeur liste) {
+  if (liste.genre != H_LISTE) h_erreur("« la plus grande de » attend une liste.");
+  HListe *l = h_l(liste);
+  if (l->nombre == 0) h_erreur("« la plus grande de » : la liste est vide.");
+  HValeur meilleure = l->elements[0];
+  double max = -INFINITY;
+  for (size_t i = 0; i < l->nombre; i++) {
+    HValeur el = l->elements[i];
+    double s = -INFINITY;
+    if (h_est_nombre(el)) s = h_double(el);
+    else if (el.genre == H_DICO) {
+      HValeur surf = h_champ(el, "surface");
+      if (h_est_nombre(surf)) s = h_double(surf);
+    }
+    if (i == 0 || s > max) { max = s; meilleure = el; }
+  }
+  h_garder(meilleure);
+  return h_temporaire(meilleure);
+}
+
 HValeur h_agregat_decimal(HValeur liste, HValeur operation) {
   const char *nom = h_t(h_en_texte(operation))->car;
   HListe *l = h_liste_lue(liste, nom);

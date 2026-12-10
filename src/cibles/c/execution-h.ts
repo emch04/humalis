@@ -104,6 +104,7 @@ typedef struct HObjetExterne {
   void (*ecrire)(HObjet *o, HValeur chemin);
 } HObjetExterne;
 #define H_EXTERNE_TABLEAU 1
+#define H_EXTERNE_IMAGE 2
 typedef struct { HObjet tete; HCode code; const char *nom; size_t captures; HValeur valeurs[]; } HFonction;
 
 /** Un champ d'une fiche écrite dans le programme : « fiche avec nom "Livre" et prix 12 ». */
@@ -392,6 +393,8 @@ HValeur h_somme(HValeur liste);
 HValeur h_moyenne(HValeur liste);
 HValeur h_minimum(HValeur liste);
 HValeur h_maximum(HValeur liste);
+HValeur h_plus_grande_de(HValeur liste);
+const unsigned char *h_octets_donnees(HValeur v, size_t *nombre);
 HValeur h_trier_nombres(HValeur liste, bool decroissant);
 HValeur h_trier_textes(HValeur liste, bool decroissant);
 HValeur h_trier_par(HValeur liste, const char *champ, bool textes, bool decroissant);

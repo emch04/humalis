@@ -421,6 +421,15 @@ static void h_ecrit_octets_texte(HEcrit *e, HValeur v, const char *separateur) {
   }
 }
 
+const unsigned char *h_octets_donnees(HValeur v, size_t *nombre) {
+  if (v.genre != H_OCTETS) {
+    if (nombre) *nombre = 0;
+    return NULL;
+  }
+  if (nombre) *nombre = h_o(v)->nombre;
+  return h_o(v)->donnees;
+}
+
 static const unsigned char *h_donnees_ou_texte(HValeur v, size_t *n) {
   if (v.genre == H_OCTETS) {
     *n = h_o(v)->nombre;

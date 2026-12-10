@@ -4,6 +4,8 @@
  * programme produit, dans un paquet ROS 2 (colcon) et son Dockerfile.
  */
 
+import { ADRESSE_SOURCES_OPENCV, EMPREINTE_SOURCES_OPENCV, VERSION_OPENCV } from '../commun/vision-natif.js';
+
 /** Les nœuds ROS 2 en C sur rclc : communs à la carte Linux (ROS 2) et à l'ESP32 (micro-ROS). */
 export const NOEUDS_RCLC_C = String.raw`/*
  * Les nœuds ROS 2 en C sur rclc, communs à la carte Linux (ROS 2) et à l'ESP32 (micro-ROS). La carte fournit avant
@@ -930,7 +932,7 @@ export function nomPaquetRos(titre: string, interfaces: string[] = []): string {
 }
 
 /** Les fichiers du paquet ROS 2 (colcon), autour du programme produit. */
-export function fichiersPaquetRos(nom: string, source: string, interfaces: string[] = [], externes: string[] = [], sourcesMaths: readonly string[] = []): [string, string][] {
+export function fichiersPaquetRos(nom: string, source: string, interfaces: string[] = [], externes: string[] = [], sourcesMaths: readonly string[] = [], avecVision = false): [string, string][] {
   const dependances = [...new Set(['rcl', 'rclc', 'rclc_parameter', 'rosidl_runtime_c', 'geometry_msgs', 'nav_msgs', 'sensor_msgs', 'std_srvs', 'diagnostic_msgs', ...interfaces, ...externes])];
   const packageXml = [
     '<?xml version="1.0"?>',
@@ -949,28 +951,54 @@ export function fichiersPaquetRos(nom: string, source: string, interfaces: strin
     '</package>',
     '',
   ].join('\n');
+  const sourcesVision = avecVision ? ' src/humalis-vision.cpp src/humalis-vision-c.c' : '';
   const cmake = [
     `# Produit par Humalis depuis ${source} : le paquet ROS 2 (colcon build).`,
     'cmake_minimum_required(VERSION 3.8)',
-    `project(${nom} C)`,
+    `project(${nom} ${avecVision ? 'C CXX' : 'C'})`,
     'set(CMAKE_C_STANDARD 11)',
     'set(CMAKE_C_EXTENSIONS ON)',
+    ...(avecVision ? ['set(CMAKE_CXX_STANDARD 17)', 'set(CMAKE_CXX_STANDARD_REQUIRED ON)'] : []),
     'find_package(ament_cmake REQUIRED)',
     ...dependances.map((d) => `find_package(${d} REQUIRED)`),
-    `add_executable(${nom} src/programme.c src/humalis.c src/carte-ros2.c${sourcesMaths.map((f) => ` src/${f}`).join('')})`,
+    ...(avecVision ? [`find_package(OpenCV ${VERSION_OPENCV} REQUIRED COMPONENTS core imgproc objdetect imgcodecs)`] : []),
+    `add_executable(${nom} src/programme.c src/humalis.c src/carte-ros2.c${sourcesMaths.map((f) => ` src/${f}`).join('')}${sourcesVision})`,
     `target_compile_definitions(${nom} PRIVATE H_CARTE H_CARTE_ROS2)`,
-    `target_compile_options(${nom} PRIVATE -Wall -Wextra -O2 -ffp-contract=off)`,
+    ...(avecVision
+      ? [`target_include_directories(${nom} PRIVATE \${OpenCV_INCLUDE_DIRS})`, `target_compile_options(${nom} PRIVATE $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra -O2 -ffp-contract=off> $<$<COMPILE_LANGUAGE:CXX>:-O2>)`]
+      : [`target_compile_options(${nom} PRIVATE -Wall -Wextra -O2 -ffp-contract=off)`]),
     `ament_target_dependencies(${nom} ${dependances.join(' ')})`,
-    `target_link_libraries(${nom} m)`,
+    `target_link_libraries(${nom} ${avecVision ? '${OpenCV_LIBS} ' : ''}m)`,
     `install(TARGETS ${nom} DESTINATION lib/\${PROJECT_NAME})`,
     'ament_package()',
     '',
   ].join('\n');
+  const etapeOpenCv = avecVision ? [
+    `# Étape de construction d'OpenCV ${VERSION_OPENCV} réduit (core, imgproc, objdetect, imgcodecs), empreinte SHA-256 vérifiée.`,
+    'FROM ros:jazzy-ros-base AS opencv',
+    'RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake curl ca-certificates && rm -rf /var/lib/apt/lists/*',
+    'WORKDIR /tmp/opencv',
+    `RUN curl -sSfL -o opencv.tar.gz ${ADRESSE_SOURCES_OPENCV} && \\`,
+    `    echo "${EMPREINTE_SOURCES_OPENCV}  opencv.tar.gz" | sha256sum -c - && \\`,
+    '    tar -xzf opencv.tar.gz && \\',
+    `    cmake -S opencv-${VERSION_OPENCV} -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local \\`,
+    '      -DBUILD_SHARED_LIBS=ON -DBUILD_LIST=core,imgproc,objdetect,imgcodecs \\',
+    '      -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_DOCS=OFF \\',
+    '      -DBUILD_opencv_apps=OFF -DBUILD_opencv_java=OFF -DBUILD_opencv_python2=OFF -DBUILD_opencv_python3=OFF \\',
+    '      -DBUILD_ZLIB=ON -DBUILD_PNG=ON -DBUILD_JPEG=ON -DBUILD_WEBP=ON \\',
+    '      -DWITH_PNG=ON -DWITH_JPEG=ON -DWITH_WEBP=ON -DWITH_QUIRC=ON \\',
+    '      -DWITH_TIFF=OFF -DWITH_OPENEXR=OFF -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF -DWITH_GTK=OFF -DWITH_QT=OFF -DWITH_VTK=OFF && \\',
+    '    cmake --build build --target install -j"$(nproc)" && \\',
+    '    rm -rf /tmp/opencv',
+    '',
+  ] : [];
   const dockerfile = [
     `# Produit par Humalis depuis ${source} : le paquet construit et lancé dans ROS 2 Jazzy.`,
     '#   docker build -t ' + nom + ' .',
     '#   docker run --rm -it --network host ' + nom,
+    ...etapeOpenCv,
     'FROM ros:jazzy-ros-base',
+    ...(avecVision ? ['COPY --from=opencv /usr/local /usr/local', 'RUN ldconfig'] : []),
     'RUN apt-get update && apt-get install -y --no-install-recommends ros-jazzy-rclc ros-jazzy-rclc-parameter && rm -rf /var/lib/apt/lists/*',
     'WORKDIR /ws',
     ...(interfaces.length

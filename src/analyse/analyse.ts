@@ -5184,6 +5184,7 @@ class AnalysePage {
       let expression: Expression = { type: 'Reference', nom: racine, ligne: chaine.ligne };
       for (const champ of champs) expression = { type: 'AccesChamp', objet: expression, champ, ligne: chaine.ligne };
       const type = champs.length > 0 ? this.typeDe(expression) : this.portees.chercher(racine)!.type;
+      if (this.resultat.dimensionsImage.has(expression)) this.resultat.expressions.set(partie, expression);
       if (type.genre === 'decimal' && !habillage.pluriel && !('forme' in habillage && habillage.forme) && !('depuis' in habillage && habillage.depuis)) {
         this.resultat.formatsDecimaux.set(partie, { expression, devise: habillage.devise });
         continue;
