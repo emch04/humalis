@@ -38,6 +38,10 @@ export const MONDE_SIMULE_C = String.raw`/*
 #include <sys/types.h>
 #include <sys/wait.h>
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 /* ─── Le plan du modèle (écrit par Humalis) ───────────────────────────── */
 
 typedef struct { const char *nom, *corps; } HMRobot;
