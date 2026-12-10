@@ -235,6 +235,10 @@ ${defs.join(',\n')}
         ...(magasinOAuth ? { magasinOAuth } : {}),
         limitesOAuth: cacheHumalis.limites('oauth') as unknown as RateLimitStore,
       });
+      // « Se déconnecter partout », un compte supprimé ou retiré : ses agents autorisés perdent leur accès.
+      retirerAutorisationsOAuth = async (id) => {
+        await mcpHumalis.retirerAutorisations(id);
+      };
       // Monté sur « avant » (hors mongoSanitize, qui retire les clés à points comme io.modelcontextprotocol/protocolVersion).
       const limiteMcp = createApiLimiter({
         ...(process.env.HUMALIS_LIMITE_API ? { max: Number(process.env.HUMALIS_LIMITE_API) } : {}),
@@ -957,6 +961,14 @@ export interface OptionsServeurMcp {
   limitesOAuth?: RateLimitStore;
 }
 
+/**
+ * Un compte supprimé (vidé sur place) ou retiré garde sa ligne, sous un rôle de fermeture (src/humalis/comptes.ts) :
+ * il n'ouvre plus rien, ni au point MCP, ni sur l'écran de consentement.
+ */
+function compteFerme(compte: { role?: unknown } | null | undefined): boolean {
+  return !compte || compte.role === 'retire' || compte.role === 'supprime';
+}
+
 /** Ce qu'un outil peut savoir d'un compte : jamais son mot de passe ni ses secrets. */
 function moiDuCompte(compte: Record<string, unknown>): MoiMcp {
   const moi: Record<string, unknown> = {};
@@ -1157,7 +1169,7 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
       const sessionId = typeof session.rfid === 'string' && session.rfid ? session.rfid : typeof session.jti === 'string' && session.jti ? session.jti : '';
       if (!sessionId) return null;
       const compte = await options.usersStore.findById(String(session.id));
-      if (!compte) return null;
+      if (compteFerme(compte as { role?: unknown } | null)) return null;
       return { moi: moiDuCompte(compte as unknown as Record<string, unknown>), sessionId };
     })();
     personnes.set(req, trouvee);
@@ -1166,7 +1178,13 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
 
   const ressourceDe = (base: string, adresseRoute: string) => canonicalResourceUri(base + '/api/' + adresseRoute.replace(/^\/+|\/+$/g, ''));
 
-  interface InstanceOAuth { emetteur: string; routeur: RequestHandler; verifier: Map<string, (jeton: string) => Promise<{ subject: string; audience: string; exp: number; scopes: string[]; clientId: string } | null>> }
+  interface InstanceOAuth {
+    emetteur: string;
+    routeur: RequestHandler;
+    verifier: Map<string, (jeton: string) => Promise<{ subject: string; audience: string; exp: number; scopes: string[]; clientId: string } | null>>;
+    /** revokeSubject de @astratra/security (1.20.0 et plus) : toutes les autorisations d'une personne pour cet émetteur. */
+    retirer?: (sujet: string) => Promise<number>;
+  }
   const instancesOAuth = new Map<string, InstanceOAuth | null>();
   const oauthPour = (base: string): InstanceOAuth | null => {
     if (instancesOAuth.has(base)) return instancesOAuth.get(base)!;
@@ -1195,7 +1213,9 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
       const routeur = express.Router();
       serveur.mount(routeur, express);
       const verifier = new Map(Object.keys(ressources).map((r) => [r, serveur.verifyToken(r, { requiredScopes: ['mcp'] })]));
-      instance = { emetteur, routeur: routeur as unknown as RequestHandler, verifier };
+      // Vérification de version : revokeSubject n'existe qu'à partir de @astratra/security 1.20.0.
+      const revokeSubject = (serveur as { revokeSubject?: (sujet: string) => Promise<number> }).revokeSubject;
+      instance = { emetteur, routeur: routeur as unknown as RequestHandler, verifier, ...(typeof revokeSubject === 'function' ? { retirer: (sujet: string) => revokeSubject(sujet) } : {}) };
     } catch (erreur) {
       // Une adresse que le pack refuse (http:// hors de 127.0.0.1, « localhost »…) : pas d'OAuth pour elle.
       if (!(erreur instanceof TypeError)) throw erreur;
@@ -1204,6 +1224,31 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
     instancesOAuth.set(base, instance);
     return instance;
   };
+
+  /**
+   * « Se déconnecter partout », un compte supprimé ou retiré : toutes les autorisations OAuth de la personne sont
+   * retirées par le pack (revokeSubject, @astratra/security 1.20.0), pour l'adresse publique (HUMALIS_ADRESSE) et pour
+   * chaque adresse déjà servie. Avec un pack plus ancien, rien n'est retiré : ses jetons d'accès restent coupés par les
+   * révocations, mais l'agent peut encore en demander par rafraîchissement ; le serveur le dit une fois.
+   */
+  let avertiSansRetrait = false;
+  async function retirerAutorisations(sujet: string): Promise<number> {
+    const bases = new Set<string>();
+    if ((env.HUMALIS_ADRESSE ?? '').trim()) bases.add(basePublique({}, env));
+    for (const [base, instance] of instancesOAuth) if (instance) bases.add(base);
+    let retirees = 0;
+    for (const base of bases) {
+      const instance = oauthPour(base);
+      if (!instance) continue;
+      if (!instance.retirer) {
+        if (!avertiSansRetrait) console.warn('[mcp] @astratra/security 1.20.0 est nécessaire pour retirer les autorisations OAuth des agents quand une personne se déconnecte partout ou supprime son compte.');
+        avertiSansRetrait = true;
+        continue;
+      }
+      retirees += await instance.retirer(sujet);
+    }
+    return retirees;
+  }
 
   /** L'écran de consentement (le pack donne la vue ; toutes les valeurs sont échappées ; aucun script). */
   async function pageConsentement(req: Request, res: Response, vue: OAuthConsent): Promise<void> {
@@ -1434,7 +1479,7 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
             const verifie = await verifierOAuth(token);
             if (verifie) {
               const compte = await options.usersStore.findById(verifie.subject);
-              if (!compte) return null;
+              if (!compte || compteFerme(compte as { role?: unknown })) return null;
               return {
                 subject: String(compte.id),
                 audience: verifie.audience,
@@ -1548,6 +1593,7 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
 
   return {
     routeOAuth,
+    retirerAutorisations,
     routeMcp: deleguerHandler,
     routeMetadonnees: deleguerHandler,
     ${options.accords ? 'routeListerAccords, routeTrancherAccord,' : ''}

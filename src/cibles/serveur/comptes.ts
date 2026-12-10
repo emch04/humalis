@@ -10,6 +10,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { camel } from '../web/noms.js';
 import { champsDeGroupe } from './separation.js';
 import { avecNotifications } from './logique.js';
+import { avecMcpServeur } from './mcp.js';
 
 const chaine = (texte: string) => JSON.stringify(texte);
 
@@ -49,6 +50,18 @@ ${lignes.join('\n')}
           })().catch((erreur: unknown) => console.error('Un e-mail du serveur « ${serveur.nom.replace(/[\\'`$]/g, '')} » n\\'est pas parti :', erreur instanceof Error ? erreur.message : erreur));`;
 }
 
+/**
+ * Ce qui part avec un compte supprimé ou retiré : ses clés d'accès et sa double authentification, et ses autorisations
+ * OAuth d'agents extérieurs (route MCP « agent externe … »).
+ */
+function surRetraitDuCompte(serveur: ServeurRI): string {
+  const securite = serveur.connexionCleAcces || serveur.doubleAuthentification;
+  const oauth = avecMcpServeur(serveur);
+  if (!securite && !oauth) return '';
+  if (!oauth) return '\n    surRetrait: (id) => oublierCompte(magasinSecurite, id),';
+  return '\n    surRetrait: async (id) => {' + (securite ? '\n      await oublierCompte(magasinSecurite, id);' : '') + '\n      await retirerAutorisationsOAuth(id);\n    },';
+}
+
 /** Ce que serveur.ts met dans createSaasApp et autour, quand le serveur a des comptes. */
 export function codeCreationComptes(serveur: ServeurRI, chemins?: Map<string, string>): string {
   return `  const comptes = creerComptes({
@@ -64,7 +77,7 @@ export function codeCreationComptes(serveur: ServeurRI, chemins?: Map<string, st
     rolesPermis: ${JSON.stringify(serveur.roles ?? [])},
     champsDeGroupe: ${JSON.stringify(champsDeGroupe(serveur))},
     schemaCompte: { ${(serveur.champsCompte ?? []).map((c) => `${chaine(camel(c.nom))}: ${schemaCompte(c.type)}`).join(', ')} },
-    pageOublie: ${cheminDe(serveur.motDePasseOublie, chemins)},${serveur.connexionCleAcces || serveur.doubleAuthentification ? '\n    surRetrait: (id) => oublierCompte(magasinSecurite, id),' : ''}${serveur.routeMonCompte?.supprimer ? (avecNotifications(serveur) ? "\n    // Ses fiches, puis ses appareils inscrits aux notifications : plus rien ne part vers ce compte.\n    effacerLesDonnees: async (id) => {\n      await effacerLesDonnees(id, transaction" + rangementDesFichiers(serveur) + ");\n      for (const appareil of await appareils.lister({ egal: { compte: id } })) await appareils.supprimer(appareil.id);\n    }," : '\n    effacerLesDonnees: (id) => effacerLesDonnees(id, transaction' + rangementDesFichiers(serveur) + '),') : ''}
+    pageOublie: ${cheminDe(serveur.motDePasseOublie, chemins)},${surRetraitDuCompte(serveur)}${serveur.routeMonCompte?.supprimer ? (avecNotifications(serveur) ? "\n    // Ses fiches, puis ses appareils inscrits aux notifications : plus rien ne part vers ce compte.\n    effacerLesDonnees: async (id) => {\n      await effacerLesDonnees(id, transaction" + rangementDesFichiers(serveur) + ");\n      for (const appareil of await appareils.lister({ egal: { compte: id } })) await appareils.supprimer(appareil.id);\n    }," : '\n    effacerLesDonnees: (id) => effacerLesDonnees(id, transaction' + rangementDesFichiers(serveur) + '),') : ''}
   });
 `;
 }

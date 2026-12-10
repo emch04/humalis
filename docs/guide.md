@@ -5687,7 +5687,8 @@ MCP « messagerie » », avec les arguments). La personne pour qui l'agent agit 
 `avec accord de gerant`, c'est un gérant (ou un admin). L'accord sert une fois et expire après
 15 minutes. À l'accord, l'outil est relu chez le serveur extérieur et n'est appelé, une seule fois,
 avec les arguments gardés par le serveur, que s'il n'a pas changé depuis la demande ; sa réponse
-revient à l'agent comme une donnée, et l'agent reprend la conversation. Un agent qui tourne à heure
+revient à l'agent comme une donnée, et l'agent reprend la conversation. S'il a changé, ou si l'appel
+échoue, la demande est close : l'agent doit en refaire une. Un agent qui tourne à heure
 fixe, sans personne derrière lui, doit nommer le rôle qui accorde (`avec accord de gerant`).
 
 **Offrir ses actions aux agents extérieurs.** Dans une route, le sujet `agent externe` suivi de qui
@@ -5714,7 +5715,8 @@ ce point MCP (un jeton pour `/api/catalogue` ne vaut rien sur `/api/outils`), co
 défaut, `HUMALIS_MCP_JETON_DUREE` en secondes, une heure au plus), rafraîchi par un jeton qui change à
 chaque usage (un jeton de rafraîchissement réutilisé fait tomber toute l'autorisation), révocable par
 l'agent (`POST /oauth/revoke`). Un jeton d'agent ne vaut jamais comme session de l'application.
-« Se déconnecter partout » coupe ses jetons d'accès ; supprimer le compte les coupe tous. La personne
+« Se déconnecter partout », supprimer son compte ou un compte retiré : toutes les autorisations de la
+personne sont retirées, et ses agents doivent lui redemander son accord. La personne
 voit les agents qu'elle a autorisés, et retire l'accès de l'un d'eux, sur la page
 `/oauth/autorisations` (ou par `GET /oauth/grants` et `POST /oauth/grants`).
 

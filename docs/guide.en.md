@@ -5684,7 +5684,8 @@ and the page shows the same card as for an action ("Action « envoyer » sur le 
 accord de gerant`, a manager (or an admin) does. The approval is single-use and expires after
 15 minutes. On approval, the tool is read again from the outside server and called, once, with the
 arguments kept by the server, only if it has not changed since the request; its answer goes back to
-the agent as data, and the agent resumes the conversation. An agent that runs on a schedule, with
+the agent as data, and the agent resumes the conversation. If it has changed, or if the call fails, the
+request is closed: the agent must make a new one. An agent that runs on a schedule, with
 nobody behind it, must name the approving role (`avec accord de gerant`).
 
 **Offering your actions to outside agents.** In a route, the subject `agent externe` followed by who
@@ -5709,8 +5710,9 @@ The rest is done by the security pack (`@astratra/security`): PKCE required, a t
 MCP endpoint (a token for `/api/catalogue` is worthless on `/api/outils`), short-lived (5 minutes by
 default, `HUMALIS_MCP_JETON_DUREE` in seconds, one hour at most), refreshed with a token that changes
 on every use (a reused refresh token brings the whole authorization down), revocable by the agent
-(`POST /oauth/revoke`). An agent token is never valid as an app session. "Sign out everywhere" cuts
-its access tokens; deleting the account cuts them all. The person sees the agents they authorized, and
+(`POST /oauth/revoke`). An agent token is never valid as an app session. "Sign out everywhere",
+deleting one's account or a removed account: all of the person's authorizations are withdrawn, and
+their agents must ask for their consent again. The person sees the agents they authorized, and
 removes one's access, on the `/oauth/autorisations` page (or with `GET /oauth/grants` and
 `POST /oauth/grants`).
 

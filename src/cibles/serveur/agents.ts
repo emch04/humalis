@@ -805,7 +805,12 @@ export function creerAgents(options: OptionsAgents) {
     }
   }
 
+  // Un outil extérieur (« peut utiliser les outils de "…" avec accord ») dont l'appel échoue après l'accord : la demande
+  // est close (refusée), l'agent doit en refaire une (l'outil a pu changer). Les actions du programme reviennent en
+  // attente. L'option est celle de @astratra/agent 1.6.0 ; un pack plus ancien l'ignore (la demande revient en attente).
+  const fermerApresEchec = { closeOnFailure: ({ action }: { action: { type: string } }) => String(action.type).includes(':mcp:') };
   const approbations = createApprovalQueue({
+    ...fermerApresEchec,
     store: options.magasinAccords ?? createMemoryApprovalStore(),
     now: maintenant,
     executors: executeurs as never,
@@ -1468,7 +1473,8 @@ export function creerAgents(options: OptionsAgents) {
         if (erreur.code === 'execution_failed') {
           const cause = (erreur as { cause?: Error & { statut?: number } }).cause;
           const statut = typeof cause?.statut === 'number' && cause.statut >= 400 && cause.statut < 600 ? cause.statut : 400;
-          throw new ErreurAgent(cause?.message || "L'action n'a pas pu s'exécuter.", statut);
+          const close = (erreur as { closed?: boolean }).closed === true;
+          throw new ErreurAgent((cause?.message || "L'action n'a pas pu s'exécuter.") + (close ? " La demande est close : demandez à l'agent de recommencer." : ''), statut);
         }
         throw new ErreurAgent(erreur.message, 400);
       }

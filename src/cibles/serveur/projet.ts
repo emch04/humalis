@@ -2641,7 +2641,19 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
     }, 60_000);
     resumeDeSecurite.unref?.();
   };
-  const serveur = createSaasApp({
+${avecMcpServeur(serveur) ? `  // « Se déconnecter partout » (route du pack des comptes), un compte supprimé ou retiré : ses agents autorisés (OAuth)
+  // perdent aussi leur accès. Branché dès que le serveur MCP existe (plus bas) ; un changement de rôle ne les retire pas.
+  let retirerAutorisationsOAuth: (id: string) => Promise<void> = async () => {};
+  const revocationsDesSessions: RevocationStore = {
+    revoke: (jti, fin) => revocations.revoke(jti, fin),
+    isRevoked: (jti) => revocations.isRevoked(jti),
+    revokeAllForUser: async (utilisateur, avant) => {
+      await revocations.revokeAllForUser?.(utilisateur, avant);
+      await retirerAutorisationsOAuth(String(utilisateur));
+    },
+    isRevokedForUser: async (utilisateur, emis) => (await revocations.isRevokedForUser?.(utilisateur, emis)) ?? false,
+  };
+` : ''}  const serveur = createSaasApp({
     jwtSecret${serveur.projet && hybride ? `: jetonsComposites ? (jetonsComposites.cle as unknown as import('@astratra/security').Jwk) : cleDesJetons ?? jwtSecret,
     // Jetons composites ML-DSA-65-ES256 (post-quantiques et classiques) : vérifiés par le jeu des clés publiques (le
     // « kid » choisit), et gardés côté serveur ; le cookie et le « token » rendu ne portent qu'un identifiant de session.
@@ -2700,7 +2712,7 @@ ${serveur.projet ? `    // Une requête signée par un autre service du projet n
     },
     notify: async () => {},
     // Un jeton fermé (déconnexion, compte retiré) le reste sur tous les exemplaires du serveur, et après un redémarrage.
-    revocationStore: revocations,${comptes ? `
+    revocationStore: ${avecMcpServeur(serveur) ? 'revocationsDesSessions' : 'revocations'},${comptes ? `
     // Le mot de passe oublié et la consommation d'un lien (invitation comprise) : les routes du pack, jeton haché et usage unique.
     hashPassword,
     passwordReset: { send: comptes.envoyerLienOublie, store: jetons },` : ''}
