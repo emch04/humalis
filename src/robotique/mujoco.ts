@@ -110,7 +110,12 @@ function extraire(fichier: string, archive: ArchiveMujoco, destination: string):
   if (archive.systeme === 'darwin') {
     // L'image disque, montée en lecture seule et sans fenêtre du Finder, le temps d'en copier le framework.
     const montage = mkdtempSync(join(destination, '..', 'montage-'));
-    execFileSync('hdiutil', ['attach', '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', montage, fichier], { stdio: 'ignore' });
+    try {
+      execFileSync('hdiutil', ['attach', '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', montage, fichier], { stdio: 'ignore', timeout: 120_000 });
+    } catch {
+      rmSync(montage, { recursive: true, force: true });
+      throw new Error('macOS refuse de monter l\'image disque (la session du Mac est peut-être verrouillée, ou l\'accès aux volumes est refusé à ce programme) ; ouvrez la session et relancez.');
+    }
     try {
       const framework = chercher(montage, 'mujoco.framework');
       if (!framework) throw new Error(`l'image disque de MuJoCo ${VERSION_MUJOCO} ne contient pas mujoco.framework.`);

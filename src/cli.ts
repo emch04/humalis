@@ -144,10 +144,12 @@ lancer    fait tourner un fichier tout de suite, sans projet produit, sans
           le disque. Pour un vrai projet avec npm, voir developper.
           Avec --monde, les micrologiciels et les nœuds donnés tournent
           ensemble, chacun sur sa carte simulée, dans le monde simulé par
-          MuJoCo (téléchargé une fois, empreinte vérifiée) : pas de 1 ms,
+          MuJoCo 4.1.0 (en WebAssembly ; avec --voir, la bibliothèque C ;
+          téléchargé une fois, empreinte vérifiée) : pas de 1 ms,
           moteurs, codeurs, contacts et capteurs reliés, sujets reliés sans
           ROS ; --pendant (10 secondes par défaut), --vitesse (1 : temps
-          réel, max : aussi vite que possible), --voir (la fenêtre).
+          réel, max : aussi vite que possible), --voir (la fenêtre, sur
+          le Mac).
 editer    ouvre l'éditeur de scène dans le navigateur, sur la machine
           locale : les fichiers .hscene que le jeu pose (« decor »,
           « morceau ») s'y préparent à la souris (poser, déplacer, tourner,
