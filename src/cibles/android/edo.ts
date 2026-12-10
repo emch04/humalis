@@ -25,10 +25,15 @@ private fun luFactoriserEdoHumalis(mat: DoubleArray, piv: IntArray, n: Int): Boo
             }
         }
         val diag = mat[k * n + k]
+        // Les zéros exacts de la ligne pivot ne contribuent pas à l'élimination.
+        var dernier = n - 1
+        while (dernier > k && mat[k * n + dernier] == 0.0) dernier--
         for (i in k + 1 until n) {
-            val fac = mat[i * n + k] / diag
+            val coef = mat[i * n + k]
+            if (coef == 0.0) continue
+            val fac = coef / diag
             mat[i * n + k] = fac
-            for (j in k + 1 until n) mat[i * n + j] -= fac * mat[k * n + j]
+            for (j in k + 1..dernier) mat[i * n + j] -= fac * mat[k * n + j]
         }
     }
     return true

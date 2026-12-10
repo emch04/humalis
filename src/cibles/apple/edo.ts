@@ -22,10 +22,15 @@ private func luFactoriserEdoHumalis(_ mat: inout [Double], _ piv: inout [Int], _
             for j in 0..<n { mat.swapAt(k * n + j, maxR * n + j) }
         }
         let diag = mat[k * n + k]
+        // Les zéros exacts de la ligne pivot ne contribuent pas à l'élimination.
+        var dernier = n - 1
+        while dernier > k && mat[k * n + dernier] == 0 { dernier -= 1 }
         for i in (k + 1)..<n {
-            let f = mat[i * n + k] / diag
+            let coef = mat[i * n + k]
+            if coef == 0 { continue }
+            let f = coef / diag
             mat[i * n + k] = f
-            for j in (k + 1)..<n { mat[i * n + j] -= f * mat[k * n + j] }
+            for j in (k + 1)..<(dernier + 1) { mat[i * n + j] -= f * mat[k * n + j] }
         }
     }
     return true

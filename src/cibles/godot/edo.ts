@@ -28,10 +28,17 @@ static func _edo_lu_fact(mat: Array, piv: Array, n: int) -> bool:
 				mat[k * n + j] = mat[max_r * n + j]
 				mat[max_r * n + j] = tmp
 		var diag: float = mat[k * n + k]
+		# Les zéros exacts de la ligne pivot ne contribuent pas à l'élimination.
+		var dernier: int = n - 1
+		while dernier > k and mat[k * n + dernier] == 0.0:
+			dernier -= 1
 		for i in range(k + 1, n):
-			var fac: float = mat[i * n + k] / diag
+			var coef: float = mat[i * n + k]
+			if coef == 0.0:
+				continue
+			var fac: float = coef / diag
 			mat[i * n + k] = fac
-			for j in range(k + 1, n):
+			for j in range(k + 1, dernier + 1):
 				mat[i * n + j] -= fac * mat[k * n + j]
 	return true
 

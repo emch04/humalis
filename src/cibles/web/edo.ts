@@ -29,10 +29,15 @@ export const EDO_JS = String.raw`
         }
       }
       const diag = mat[k * n + k];
+      // Les zéros exacts de la ligne pivot ne contribuent pas à l'élimination.
+      let dernier = n - 1;
+      while (dernier > k && mat[k * n + dernier] === 0) dernier--;
       for (let i = k + 1; i < n; i++) {
-        const f = mat[i * n + k] / diag;
+        const coef = mat[i * n + k];
+        if (coef === 0) continue;
+        const f = coef / diag;
         mat[i * n + k] = f;
-        for (let j = k + 1; j < n; j++) mat[i * n + j] -= f * mat[k * n + j];
+        for (let j = k + 1; j <= dernier; j++) mat[i * n + j] -= f * mat[k * n + j];
       }
     }
     return true;

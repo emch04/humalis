@@ -24,11 +24,16 @@ export const EDO_CS = String.raw`
                 for (var j = 0; j < n; j++) (mat[k * n + j], mat[maxR * n + j]) = (mat[maxR * n + j], mat[k * n + j]);
             }
             var diag = mat[k * n + k];
+            // Les zéros exacts de la ligne pivot ne contribuent pas à l'élimination.
+            var dernier = n - 1;
+            while (dernier > k && mat[k * n + dernier] == 0.0) dernier--;
             for (var i = k + 1; i < n; i++)
             {
-                var fac = mat[i * n + k] / diag;
+                var coef = mat[i * n + k];
+                if (coef == 0.0) continue;
+                var fac = coef / diag;
                 mat[i * n + k] = fac;
-                for (var j = k + 1; j < n; j++) mat[i * n + j] -= fac * mat[k * n + j];
+                for (var j = k + 1; j <= dernier; j++) mat[i * n + j] -= fac * mat[k * n + j];
             }
         }
         return true;

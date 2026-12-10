@@ -76,6 +76,7 @@ const asanDisponible = ccPresent && (() => {
   }
 })();
 
+// Le bloc raide 2 × 2 est couplé et la troisième équation est indépendante.
 const SOURCE_PARITE = programme(
   'fonction ressort avec t (nombre) et y (liste de nombres) rend liste de nombres :',
   '>variable pos = element 1 de y',
@@ -83,11 +84,13 @@ const SOURCE_PARITE = programme(
   '>rendre [vit, -4 * pos - 0,2 * vit]',
   'fonction raide_lin avec t (nombre) et y (liste de nombres) rend liste de nombres :',
   '>variable u = element 1 de y',
-  '>rendre [-1000 * (u - cosinus de t)]',
+  '>variable v = element 2 de y',
+  '>variable w = element 3 de y',
+  '>rendre [-1000 * (u - cosinus de t) + 5 * v, 4000 * u - 2000 * v, -2 * w]',
   'programme :',
   '>variable tr1 = resoudre equation differentielle ressort depuis [1, 0] de 0 a 2 avec pas 0,5',
   '>afficher "TR1={en json de tr1}"',
-  '>variable tr2 = resoudre equation differentielle raide_lin depuis [0] de 0 a 1 avec pas 0,5 methode raide',
+  '>variable tr2 = resoudre equation differentielle raide_lin depuis [0, 0, 1] de 0 a 1 avec pas 0,5 methode raide',
   '>afficher "TR2={en json de tr2}"',
   '>variable tr0 = resoudre equation differentielle ressort depuis [1, 0] de 0 a 0 avec pas 0,1',
   '>afficher "TR0={en json de tr0}"',
@@ -344,9 +347,12 @@ func jTr(_ pts: [(t: Double, y: [Double])]) -> String {
     "[" + pts.map { "{\\"t\\":\\(j($0.t)),\\"y\\":\\(jListe($0.y))}" }.joined(separator: ",") + "]"
 }
 let ressort: (Double, [Double]) -> [Double] = { _, y in [y[1], -4 * y[0] - 0.2 * y[1]] }
-let raideLin: (Double, [Double]) -> [Double] = { t, y in [-1000 * (y[0] - Foundation.cos(t))] }
+let raideLin: (Double, [Double]) -> [Double] = { t, y in
+    let u = y[0], v = y[1], w = y[2]
+    return [-1000 * (u - Foundation.cos(t)) + 5 * v, 4000 * u - 2000 * v, -2 * w]
+}
 print("TR1=" + jTr(resoudreEdoHumalis(ressort, [1, 0], 0, 2, 0.5, false)))
-print("TR2=" + jTr(resoudreEdoHumalis(raideLin, [0], 0, 1, 0.5, true)))
+print("TR2=" + jTr(resoudreEdoHumalis(raideLin, [0, 0, 1], 0, 1, 0.5, true)))
 print("TR0=" + jTr(resoudreEdoHumalis(ressort, [1, 0], 0, 0, 0.1, false)))
 func err(_ cle: String, _ f: () throws -> Void) {
     do { try f(); print("\\(cle)=AUCUNE") } catch ErreurHumalis.refus(let m) { print("\\(cle)=\\(m)") } catch { print("\\(cle)=\\(error)") }
@@ -395,10 +401,11 @@ fun main() {
     val raideLin = FonctionHumalis(2) { args ->
         val t = nombre(args[0])
         val y = args[1] as List<*>
-        listOf(-1000.0 * (nombre(y[0]) - Math.cos(t)))
+        val u = nombre(y[0]); val v = nombre(y[1]); val w = nombre(y[2])
+        listOf(-1000.0 * (u - Math.cos(t)) + 5 * v, 4000 * u - 2000 * v, -2 * w)
     }
     println("TR1=" + enJsonHumalis(resoudreEdoHumalis(ressort, listOf(1.0, 0.0), 0.0, 2.0, 0.5, false)))
-    println("TR2=" + enJsonHumalis(resoudreEdoHumalis(raideLin, listOf(0.0), 0.0, 1.0, 0.5, true)))
+    println("TR2=" + enJsonHumalis(resoudreEdoHumalis(raideLin, listOf(0.0, 0.0, 1.0), 0.0, 1.0, 0.5, true)))
     println("TR0=" + enJsonHumalis(resoudreEdoHumalis(ressort, listOf(1.0, 0.0), 0.0, 0.0, 0.1, false)))
     fun err(cle: String, bloc: () -> Unit) {
         try { bloc(); println("\$cle=AUCUNE") } catch (e: Exception) { println("\$cle=" + (e.message ?: e.toString())) }
@@ -449,10 +456,11 @@ var ressort = new FonctionHumalis(2, args => {
 var raideLin = new FonctionHumalis(2, args => {
     double t = V.N(args[0]);
     var y = (Liste)args[1]!;
-    return L(-1000.0 * (V.N(y[0]) - Math.Cos(t)));
+    double u = V.N(y[0]), v = V.N(y[1]), w = V.N(y[2]);
+    return L(-1000.0 * (u - Math.Cos(t)) + 5 * v, 4000 * u - 2000 * v, -2 * w);
 });
 Console.WriteLine("TR1=" + V.EcrireJson(V.ResoudreEdo(ressort, L(1.0, 0.0), 0.0, 2.0, 0.5, false)));
-Console.WriteLine("TR2=" + V.EcrireJson(V.ResoudreEdo(raideLin, L(0.0), 0.0, 1.0, 0.5, true)));
+Console.WriteLine("TR2=" + V.EcrireJson(V.ResoudreEdo(raideLin, L(0.0, 0.0, 1.0), 0.0, 1.0, 0.5, true)));
 Console.WriteLine("TR0=" + V.EcrireJson(V.ResoudreEdo(ressort, L(1.0, 0.0), 0.0, 0.0, 0.1, false)));
 static void Err(string cle, Action bloc) { try { bloc(); Console.WriteLine(cle + "=AUCUNE"); } catch (Exception e) { Console.WriteLine(cle + "=" + e.Message); } }
 Err("ERR_Y0", () => V.ResoudreEdo(ressort, L(), 0.0, 1.0, 0.1, false));

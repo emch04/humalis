@@ -27,10 +27,15 @@ static bool h_edo_lu_fact(double *mat, size_t *piv, size_t n) {
       }
     }
     double diag = mat[k * n + k];
+    /* Les zéros exacts de la ligne pivot ne contribuent pas à l'élimination. */
+    size_t dernier = n - 1;
+    while (dernier > k && mat[k * n + dernier] == 0.0) dernier--;
     for (size_t i = k + 1; i < n; i++) {
-      double f = mat[i * n + k] / diag;
+      double coef = mat[i * n + k];
+      if (coef == 0.0) continue;
+      double f = coef / diag;
       mat[i * n + k] = f;
-      for (size_t j = k + 1; j < n; j++) mat[i * n + j] -= f * mat[k * n + j];
+      for (size_t j = k + 1; j <= dernier; j++) mat[i * n + j] -= f * mat[k * n + j];
     }
   }
   return true;
