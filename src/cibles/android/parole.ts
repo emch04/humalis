@@ -3,11 +3,15 @@
  * - « transcrire note dans texte_dit » : Android 13+ et `SpeechRecognizer.isOnDeviceRecognitionAvailable` :
  *   `createOnDeviceSpeechRecognizer` reçoit le son décodé (PCM 16 bits mono 16 kHz, `EXTRA_AUDIO_SOURCE`) ; le modèle
  *   de la langue est installé par le système au besoin (`triggerModelDownload`). Jamais la reconnaissance par le
- *   réseau. (whisper.cpp n'est pas encore lié sur Android : un modèle déclaré n'y sert pas encore.)
+ *   réseau. Sinon whisper.cpp (sources officielles compilées par le NDK, pont JNI) avec le modèle déclaré dans
+ *   humalis.modeles.json, téléchargé au premier usage et vérifié par son empreinte.
  * - « lire a voix haute texte_dit » : `TextToSpeech`, avec une voix qui n'a pas besoin du réseau.
  */
 import type { Application } from '../../ri/types.js';
 import { DUREE_MAX_SECONDES, MESSAGES_PAROLE, TAUX_PAROLE, emploiDeLaParole, langueParole } from '../commun/parole.js';
+import { TAILLE_MAX_MO_DEFAUT, type ReglageModeleIa } from '../commun/ia-appareil.js';
+import { adresseServeur } from './projet.js';
+import { VERSION_WHISPER } from '../commun/whisper-natif.js';
 import { chaineKotlin } from './noms.js';
 
 export const utiliseParoleAndroid = (application: Application): boolean => {
@@ -17,9 +21,15 @@ export const utiliseParoleAndroid = (application: Application): boolean => {
 
 const k = chaineKotlin;
 
-export function paroleKotlin(application: Application): string {
+/** whisper.cpp sur Android : le modèle déclaré (ses sources sont compilées par le NDK dans le projet). */
+export interface WhisperAndroid {
+  modele: { chemin: string; reglage: ReglageModeleIa };
+}
+
+export function paroleKotlin(application: Application, whisper?: WhisperAndroid): string {
   const emploi = emploiDeLaParole(application);
   const transcrire = emploi.transcrire !== undefined;
+  const avecWhisper = transcrire && whisper !== undefined;
   return `// Produit par Humalis : la parole (« transcrire … dans … », « lire a voix haute … »), sur l'appareil.
 package PAQUET
 
@@ -100,16 +110,17 @@ object LecteurVoixHumalis {
 
 /** « lire a voix haute texte ». */
 suspend fun lireAVoixHaute(texte: String) = LecteurVoixHumalis.lire(texte)
-${transcrire ? transcriptionKotlin() : ''}`;
+${transcrire ? transcriptionKotlin(avecWhisper) : ''}${avecWhisper ? whisperKotlin(whisper!) : ''}`;
 }
 
-function transcriptionKotlin(): string {
+function transcriptionKotlin(avecWhisper: boolean): string {
   return `
 // ─── Transcrire : sur l'appareil seulement ───────────────────────────────
 
 class ErreurParoleHumalis(message: String) : Exception(message)
 
 object TranscriptionHumalis {
+    private const val WHISPER_DANS_L_APPLICATION = ${avecWhisper ? 'true' : 'false'}
     private const val DUREE_MAX_US = ${DUREE_MAX_SECONDES}_000_000L
     private const val TAUX = ${TAUX_PAROLE}
     private val vide = ErreurParoleHumalis(${k(MESSAGES_PAROLE.vide)})
@@ -127,10 +138,19 @@ object TranscriptionHumalis {
         val fichier = File(chemin)
         if (!fichier.exists() || fichier.length() == 0L) throw vide
         val pcm = withContext(Dispatchers.IO) { pcm16k(fichier) }
+        var enInstallation = false
         if (Build.VERSION.SDK_INT < 33) Log.i("Humalis", "transcrire : la reconnaissance sur l'appareil à partir d'un son demande Android 13")
         else if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(Appli.contexte)) Log.i("Humalis", "transcrire : aucune reconnaissance sur l'appareil ici")
-        else avecReconnaissanceAndroid(pcm)?.let { return it }
-        throw indisponible
+        else try {
+            avecReconnaissanceAndroid(pcm)?.let { return it }
+        } catch (e: ErreurParoleHumalis) {
+            if (e !== installation) throw e
+            enInstallation = true
+        }${avecWhisper ? `
+        // Sans reconnaissance du système prête : whisper.cpp et le modèle de humalis.modeles.json.
+        return TranscriptionWhisperHumalis.transcrire(pcm)` : `
+        if (enInstallation) throw installation
+        throw indisponible`}
     }
 
     /** Le son décodé (MediaExtractor, MediaCodec), ramené en PCM 16 bits mono 16 kHz. */
@@ -244,6 +264,11 @@ object TranscriptionHumalis {
                 .sortedByDescending { it.endsWith("-$region", true) }.firstOrNull()
         }
         trouver(soutien.installedOnDeviceLanguages)?.let { return it }
+        // Avec whisper.cpp dans l'application, rien à installer : il prend le relais sans demander de téléchargement.
+        if (WHISPER_DANS_L_APPLICATION) {
+            Log.i("Humalis", "transcrire : le modèle de la langue $langue n'est pas installé sur l'appareil ; whisper.cpp prend le relais")
+            return null
+        }
         val aInstaller = trouver(soutien.pendingOnDeviceLanguages) ?: trouver(soutien.supportedOnDeviceLanguages)
         if (aInstaller == null) {
             Log.i("Humalis", "transcrire : la reconnaissance sur l'appareil ne connaît pas la langue $langue")
@@ -345,4 +370,205 @@ suspend fun transcrireAudio(valeur: Any?): String? = try {
     null
 }
 `;
+}
+
+/** whisper.cpp sur Android : le modèle vérifié (comme à IA5), puis le pont JNI. */
+function whisperKotlin(w: WhisperAndroid): string {
+  const r = w.modele.reglage;
+  return `
+// ─── whisper.cpp (sur l'appareil, avec le modèle de humalis.modeles.json) ─
+
+object WhisperNatifHumalis {
+    init { System.loadLibrary("whisper_humalis") }
+
+    /** Le texte reconnu, ou null si whisper.cpp échoue (modèle illisible). */
+    @JvmStatic external fun transcrire(chemin: String, audio: FloatArray, langue: String, fils: Int): String?
+}
+
+/** Le modèle de transcription : téléchargé au premier usage, vérifié par son empreinte ; faux, coupé ou trop gros, il est effacé. */
+object ModeleTranscriptionHumalis {
+    const val CHEMIN = ${k(w.modele.chemin)}
+    private const val ADRESSE = ${k(adresseServeur(r.adresse))}
+    private const val SHA256 = ${k(r.sha256)}
+    private const val TAILLE_MAX = ${(r.tailleMaxMo ?? TAILLE_MAX_MO_DEFAUT) * 1024 * 1024}L
+
+    private fun estSure(url: java.net.URL): Boolean {
+        if (url.userInfo != null) return false
+        if (url.protocol == "https") return true
+        // Un essai sur l'ordinateur : l'émulateur l'appelle 10.0.2.2.
+        return url.protocol == "http" && url.host in setOf("10.0.2.2", "localhost", "127.0.0.1")
+    }
+
+    private fun empreinte(fichier: File): String {
+        val hachage = java.security.MessageDigest.getInstance("SHA-256")
+        fichier.inputStream().use { entree ->
+            val tampon = ByteArray(1 shl 16)
+            while (true) {
+                val n = entree.read(tampon)
+                if (n < 0) break
+                hachage.update(tampon, 0, n)
+            }
+        }
+        return hachage.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    fun cheminVerifie(): File {
+        val dossier = File(Appli.contexte.filesDir, "humalis_modeles").apply { mkdirs() }
+        val final = File(dossier, "#{SHA256}.bin")
+        val partiel = File(dossier, "#{SHA256}.bin.part")
+        // Un fichier déjà rangé est revérifié : altéré, il est effacé et téléchargé de nouveau.
+        if (final.exists()) {
+            if (final.length() <= TAILLE_MAX && empreinte(final) == SHA256) return final
+            final.delete()
+        }
+        var url = java.net.URL(ADRESSE)
+        if (!estSure(url)) throw ErreurParoleHumalis("L'adresse du modèle « #{CHEMIN} » doit utiliser https://.")
+        try {
+            var connexion: java.net.HttpURLConnection
+            var sauts = 0
+            while (true) {
+                connexion = url.openConnection() as java.net.HttpURLConnection
+                connexion.instanceFollowRedirects = false
+                connexion.connectTimeout = 15_000
+                connexion.readTimeout = 60_000
+                val statut = connexion.responseCode
+                if (statut in 300..399) {
+                    val suivante = connexion.getHeaderField("Location")?.let { java.net.URL(url, it) }
+                    connexion.disconnect()
+                    if (suivante == null || !estSure(suivante) || ++sauts > 5) throw ErreurParoleHumalis("Redirection refusée : le modèle doit rester en https://.")
+                    url = suivante
+                    continue
+                }
+                if (statut !in 200..299) throw ErreurParoleHumalis("Le téléchargement du modèle de transcription a échoué (statut #{statut}).")
+                break
+            }
+            val attendu = connexion.contentLengthLong
+            if (attendu > TAILLE_MAX) throw ErreurParoleHumalis("Le modèle de transcription dépasse la taille maximale autorisée.")
+            var lus = 0L
+            connexion.inputStream.use { entree ->
+                partiel.outputStream().use { sortie ->
+                    val tampon = ByteArray(1 shl 16)
+                    while (true) {
+                        val n = entree.read(tampon)
+                        if (n < 0) break
+                        lus += n
+                        if (lus > TAILLE_MAX) throw ErreurParoleHumalis("Le modèle de transcription dépasse la taille maximale autorisée.")
+                        sortie.write(tampon, 0, n)
+                    }
+                }
+            }
+            connexion.disconnect()
+            if (attendu > 0 && lus != attendu) throw ErreurParoleHumalis("Le téléchargement du modèle de transcription a été interrompu.")
+            if (empreinte(partiel) != SHA256) throw ErreurParoleHumalis("L'empreinte SHA-256 du modèle « #{CHEMIN} » ne correspond pas : fichier refusé et effacé.")
+            if (!partiel.renameTo(final)) throw ErreurParoleHumalis("Le modèle de transcription ne peut pas être rangé sur l'appareil.")
+            return final
+        } catch (e: Exception) {
+            partiel.delete()
+            final.delete()
+            if (e is ErreurParoleHumalis) throw e
+            throw ErreurParoleHumalis("Le téléchargement du modèle de transcription a échoué.")
+        }
+    }
+}
+
+object TranscriptionWhisperHumalis {
+    suspend fun transcrire(pcm: ShortArray): String = withContext(Dispatchers.Default) {
+        val modele = withContext(Dispatchers.IO) { ModeleTranscriptionHumalis.cheminVerifie() }
+        val audio = FloatArray(pcm.size) { pcm[it] / 32768f }
+        val fils = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 8)
+        val brut = WhisperNatifHumalis.transcrire(modele.absolutePath, audio, ParoleHumalis.LANGUE, fils)
+            ?: throw ErreurParoleHumalis(${k(MESSAGES_PAROLE.echec)})
+        // Les marques de whisper.cpp pour un passage sans parole ([BLANK_AUDIO], (musique)…) ne sont pas du texte dit.
+        val propre = brut.replace(Regex("\\\\[[^\\\\]]*\\\\]|\\\\([^)]*\\\\)"), " ").trim().split(Regex("\\\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+        if (propre.isEmpty()) throw ErreurParoleHumalis(${k(MESSAGES_PAROLE.rienEntendu)})
+        propre
+    }
+}
+`;
+}
+
+/** Le pont JNI entre Kotlin et whisper.cpp (enregistré par RegisterNatives : le nom du paquet n'importe pas). */
+export const WHISPER_HUMALIS_JNI_CPP = String.raw`// Produit par Humalis : whisper.cpp (licence MIT) pour « transcrire », par JNI.
+#include <jni.h>
+#include <string>
+#include <vector>
+
+#include "whisper.h"
+
+// whisper.cpp et ggml écrivent leur journal : rien dans le journal de l'application.
+static void silence(enum ggml_log_level, const char *, void *) {}
+
+static jstring transcrire(JNIEnv * env, jclass, jstring chemin, jfloatArray audio, jstring langue, jint fils) {
+    whisper_log_set(silence, nullptr);
+    const char * cheminC = env->GetStringUTFChars(chemin, nullptr);
+    whisper_context_params reglages = whisper_context_default_params();
+    reglages.use_gpu = false;
+    whisper_context * contexte = whisper_init_from_file_with_params(cheminC, reglages);
+    env->ReleaseStringUTFChars(chemin, cheminC);
+    if (contexte == nullptr) return nullptr;
+
+    const jsize n = env->GetArrayLength(audio);
+    std::vector<float> echantillons(static_cast<size_t>(n));
+    env->GetFloatArrayRegion(audio, 0, n, echantillons.data());
+    const char * langueC = env->GetStringUTFChars(langue, nullptr);
+    std::string nomLangue(langueC);
+    env->ReleaseStringUTFChars(langue, langueC);
+
+    whisper_full_params parametres = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    parametres.print_realtime = false;
+    parametres.print_progress = false;
+    parametres.print_timestamps = false;
+    parametres.print_special = false;
+    parametres.translate = false;
+    parametres.no_context = true;
+    parametres.language = nomLangue.c_str();
+    parametres.n_threads = fils > 0 ? fils : 1;
+    std::string texte;
+    const bool reussi = whisper_full(contexte, parametres, echantillons.data(), static_cast<int>(echantillons.size())) == 0;
+    if (reussi) {
+        const int segments = whisper_full_n_segments(contexte);
+        for (int i = 0; i < segments; ++i) texte += whisper_full_get_segment_text(contexte, i);
+    }
+    whisper_free(contexte);
+    return reussi ? env->NewStringUTF(texte.c_str()) : nullptr;
+}
+
+JNIEXPORT jint JNI_OnLoad(JavaVM * vm, void *) {
+    JNIEnv * env = nullptr;
+    if (vm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
+    jclass classe = env->FindClass("CLASSE_WHISPER_HUMALIS");
+    if (classe == nullptr) return JNI_ERR;
+    static const JNINativeMethod methodes[] = {
+        {"transcrire", "(Ljava/lang/String;[FLjava/lang/String;I)Ljava/lang/String;", reinterpret_cast<void *>(transcrire)},
+    };
+    if (env->RegisterNatives(classe, methodes, 1) != JNI_OK) return JNI_ERR;
+    return JNI_VERSION_1_6;
+}
+`;
+
+/** Le CMake du pont : whisper.cpp (sources recopiées par la commande) compilé optimisé, même en Debug. */
+export const CMAKE_WHISPER_ANDROID = `# Produit par Humalis : whisper.cpp ${VERSION_WHISPER} (sources officielles, licence MIT) et son pont JNI.
+cmake_minimum_required(VERSION 3.22.1)
+project(whisper_humalis C CXX)
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+# La reconnaissance est lente sans optimisation : -O3 l'emporte sur le -O0 d'une construction Debug.
+add_compile_options(-O3)
+add_subdirectory(whisper.cpp)
+
+add_library(whisper_humalis SHARED whisper_humalis_jni.cpp)
+target_link_libraries(whisper_humalis PRIVATE whisper log)
+`;
+
+/** Les fichiers C++ du pont (les sources de whisper.cpp sont recopiées par la commande dans whisper.cpp/). */
+export function fichiersWhisperAndroid(paquet: string, dossier: string): Map<string, string> {
+  return new Map([
+    [`${dossier}/CMakeLists.txt`, CMAKE_WHISPER_ANDROID],
+    [`${dossier}/whisper_humalis_jni.cpp`, WHISPER_HUMALIS_JNI_CPP.replace('CLASSE_WHISPER_HUMALIS', `${paquet.replace(/\./g, '/')}/WhisperNatifHumalis`)],
+  ]);
 }

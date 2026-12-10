@@ -13,7 +13,7 @@ import { estFichierLocal, lireDossiersMedias, mediasLocaux, type InfoMedia } fro
 import { dimensionsImage } from './image/entete.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { closeSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { importsRelatifs, paquetsSansVersion, versionsDesModules, type ModuleLu } from './cibles/web/modules.js';
 import { genreAdresse, verifierBibliothequesWeb } from './cibles/commun/bibliotheques-web.js';
@@ -59,7 +59,9 @@ import { genererProjetDesktop, adresseDesMisesAJour, MARQUE_DESKTOP, SERVEUR_PAR
 import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
 import { validerTableModelesIa, type TableModelesIa } from './cibles/commun/ia-appareil.js';
-import { emploiDeLaParole, verifierParolePourCible } from './cibles/commun/parole.js';
+import { emploiDeLaParole, modeleDeTranscription, verifierParolePourCible } from './cibles/commun/parole.js';
+import { copierSourcesWhisper, lireWhisperWeb, preparerSourcesWhisper, preparerWhisperApple } from './cibles/commun/whisper-natif.js';
+import { transcritAvecWhisper } from './cibles/moteur/parole.js';
 import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, installerBinairesIaApple } from './cibles/commun/ia-natif.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
@@ -1103,7 +1105,9 @@ function compileDesktop(application: Application, chemin: string, sortie: string
     afficherDiagnostics(refusParoleBureau);
     return 1;
   }
-  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(mesurerCommande ? { mesurer: true } : {}) };
+  const whisperWeb = whisperWebSiBesoin(application, modelesIa);
+  if (whisperWeb === null) return 1;
+  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(mesurerCommande ? { mesurer: true } : {}) };
   // Les formes spéciales : la limite du Finder.
   afficherDiagnostics(verifierFormesBureau(application));
   const fichiers = genererProjetDesktop(application, options);
@@ -1221,7 +1225,9 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
     afficherDiagnostics(refusParoleWeb);
     return 1;
   }
-  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
+  const whisperWeb = whisperWebSiBesoin(application, modelesIa);
+  if (whisperWeb === null) return 1;
+  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
   // « humalis developper » : l'aide au survol et le panneau des erreurs, dans chaque page.
   if (portDiagnostics !== undefined) {
     for (const [nom, contenu] of fichiers) {
@@ -1271,13 +1277,26 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   if (modelesIa === null) return 1;
   const llamaApple = !controleMagasin && emploieModeleGguf(application);
   const onnxApple = !controleMagasin && emploieModeleOnnx(application);
-  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(llamaApple ? { llamaApple: true } : {}), ...(onnxApple ? { onnxApple: true } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  // « transcrire » avec un modèle déclaré : le XCFramework officiel de whisper.cpp, vérifié puis recopié (IA7).
+  const whisperApple = !controleMagasin && emploiDeLaParole(application).transcrire !== undefined && modeleDeTranscription(modelesIa) !== undefined;
+  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(llamaApple ? { llamaApple: true } : {}), ...(onnxApple ? { onnxApple: true } : {}), ...(whisperApple ? { whisperApple: true } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Apple : rien n\'a été écrit.');
     return 1;
   }
   ecrire(sortie, fichiers);
+  if (whisperApple) {
+    try {
+      const xcframework = preparerWhisperApple((m) => console.error(m));
+      const destination = join(sortie, 'WhisperHumalis', 'whisper.xcframework');
+      rmSync(destination, { recursive: true, force: true });
+      cpSync(xcframework, destination, { recursive: true });
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
   if (!controleMagasin && (llamaApple || onnxApple)) {
     try {
       installerBinairesIaApple(sortie, application, (m) => console.error(m));
@@ -1296,6 +1315,17 @@ function sourcesJoltSiBesoin(application: Application): Map<string, string> | un
   if (controleMagasin || !emploieLaPhysique(application)) return undefined;
   try {
     return sourcesDeJoltTexte((m) => console.error(m));
+  } catch (erreur) {
+    console.error(`Erreur : ${(erreur as Error).message}`);
+    return null;
+  }
+}
+
+/** whisper.cpp en WebAssembly (« transcrire », IA7), lu dans le cache et vérifié ; null s'il manque (le message est dit). */
+function whisperWebSiBesoin(application: Application, modelesIa: TableModelesIa | undefined): Map<string, Buffer> | undefined | null {
+  if (!transcritAvecWhisper(application, modelesIa)) return undefined;
+  try {
+    return lireWhisperWeb();
   } catch (erreur) {
     console.error(`Erreur : ${(erreur as Error).message}`);
     return null;
@@ -1585,13 +1615,23 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   if (!donneesTableaux) return 1;
   const modelesIa = lireModelesIa(application, chemin, true);
   if (modelesIa === null) return 1;
-  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  // « transcrire » avec un modèle déclaré : les sources de whisper.cpp, vérifiées puis recopiées (IA7).
+  const whisperAndroid = !controleMagasin && emploiDeLaParole(application).transcrire !== undefined && modeleDeTranscription(modelesIa) !== undefined;
+  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(whisperAndroid ? { whisperAndroid: true } : {}), ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Android : rien n\'a été écrit.');
     return 1;
   }
   ecrire(sortie, fichiers);
+  if (whisperAndroid) {
+    try {
+      copierSourcesWhisper(preparerSourcesWhisper((m) => console.error(m)), join(sortie, 'app', 'src', 'main', 'cpp', 'whisper', 'whisper.cpp'));
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
   if (!controleMagasin && emploieModeleGguf(application)) {
     try {
       installerBinairesIaAndroid(sortie, application, (m) => console.error(m));

@@ -2034,7 +2034,7 @@ page "notes" :
 
 ## La parole : transcrire et lire à voix haute
 
-`transcrire note dans texte_dit` reconnaît la parole d'un son sur l'appareil (Apple : SpeechAnalyzer ; Android : la reconnaissance du système sur l'appareil ; web et bureau : whisper.cpp avec le modèle de `humalis.modeles.json`, `"pour": "transcrire"`). `lire a voix haute texte_dit` lit un texte avec les voix du système. Web, bureau, Apple et Android (la lecture aussi sur Windows).
+`transcrire note dans texte_dit` reconnaît la parole d'un son sur l'appareil (Apple : SpeechAnalyzer ; Android : la reconnaissance du système sur l'appareil ; partout, whisper.cpp avec le modèle de `humalis.modeles.json`, `"pour": "transcrire"`, obligatoire sur le web et le bureau, en relais sur Apple et Android). `lire a voix haute texte_dit` lit un texte avec les voix du système. Web, bureau, Apple et Android (la lecture aussi sur Windows).
 
 ```humalis
 page "dictee" :

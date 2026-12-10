@@ -77,12 +77,13 @@ zipStoreBase=GRADLE_USER_HOME
 zipStorePath=wrapper/dists
 `;
 
-export function constructionApp(identifiant: string, nomAffiche: string, avec: { physique?: boolean; ktx2?: boolean; son?: boolean; matrices?: boolean; appareil?: boolean; scanner?: boolean; qr?: boolean; lecteurs?: boolean; cartes?: boolean; google?: boolean; apple?: boolean; travail?: boolean; notifications?: boolean; iaAppareil?: boolean; iaGguf?: boolean; iaOnnx?: boolean; paquets?: { nom: string; version: string }[]; formes?: string[]; version?: string; numero?: number } = {}): string {
+export function constructionApp(identifiant: string, nomAffiche: string, avec: { physique?: boolean; ktx2?: boolean; son?: boolean; matrices?: boolean; appareil?: boolean; scanner?: boolean; qr?: boolean; lecteurs?: boolean; cartes?: boolean; google?: boolean; apple?: boolean; travail?: boolean; notifications?: boolean; iaAppareil?: boolean; iaGguf?: boolean; iaOnnx?: boolean; whisper?: boolean; paquets?: { nom: string; version: string }[]; formes?: string[]; version?: string; numero?: number } = {}): string {
   const travail = `implementation("androidx.work:work-runtime-ktx:${VERSIONS.travail}")`;
   const formes = (avec.formes ?? []).filter((d) => !(avec.travail && d.startsWith('implementation("androidx.work:')));
   const natifJeu = Boolean(avec.physique || avec.ktx2 || avec.son);
-  const natifCpp = natifJeu || Boolean(avec.iaGguf);
-  const abisNatif = natifJeu ? '"arm64-v8a", "x86_64"' : '"arm64-v8a"';
+  const natifCpp = natifJeu || Boolean(avec.iaGguf) || Boolean(avec.whisper);
+  // whisper.cpp est compilé depuis ses sources : téléphones (arm64) et émulateurs (x86_64), comme les jeux.
+  const abisNatif = natifJeu || avec.whisper ? '"arm64-v8a", "x86_64"' : '"arm64-v8a"';
   return `// Produit par Humalis.
 ${IMPORTS_STRATE}
 plugins {
@@ -102,7 +103,7 @@ android {
         versionCode = (project.findProperty("humalis.numero") as String?)?.toInt() ?: ${avec.numero ?? 1}
         versionName = (project.findProperty("humalis.version") as String?) ?: ${JSON.stringify(avec.version ?? "1.0")}
         resValue("string", "app_name", "${nomAffiche.replace(/["\\$]/g, '')}")
-${natifCpp ? `        // ${avec.iaGguf && !natifJeu ? "Les bibliothèques natives (llama.cpp GGUF arm64-v8a)." : "Les bibliothèques natives (physique Jolt / transcodeur KTX2 / son 3d miniaudio) : téléphones (arm64) et émulateurs (x86_64)."}
+${natifCpp ? `        // ${avec.whisper && !natifJeu ? "Les bibliothèques natives (whisper.cpp compilé depuis ses sources) : téléphones (arm64) et émulateurs (x86_64)." : avec.iaGguf && !natifJeu ? "Les bibliothèques natives (llama.cpp GGUF arm64-v8a)." : "Les bibliothèques natives (physique Jolt / transcodeur KTX2 / son 3d miniaudio) : téléphones (arm64) et émulateurs (x86_64)."}
         ndk { abiFilters += listOf(${abisNatif}) }
 ` : ''}    }
 ${natifCpp ? `

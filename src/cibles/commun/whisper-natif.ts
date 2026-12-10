@@ -1,0 +1,200 @@
+/**
+ * whisper.cpp (licence MIT, https://github.com/ggml-org/whisper.cpp) pour « transcrire » (IA7) :
+ * - Apple : XCFramework officiel `whisper-b5907-xcframework.zip` (ios-arm64, simulateur, macOS…), empreinte fixée ;
+ * - Android : sources officielles v1.9.6, empreinte fixée, compilées par le NDK dans le projet produit ;
+ * - web et bureau : le WebAssembly construit depuis ces mêmes sources par `scripts/construire-whisper-web.mjs`
+ *   (emsdk épinglé), avec le pont `whisper_humalis_web.cpp` ci-dessous ; ses fichiers sont épinglés par empreinte.
+ *
+ * Tout est rangé une fois dans le cache Humalis (HUMALIS_CACHE), vérifié par son empreinte SHA-256, et ajouté au projet
+ * produit seulement si la page transcrit avec un modèle déclaré (`"pour": "transcrire"` dans humalis.modeles.json).
+ */
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { homedir, platform } from 'node:os';
+import { join } from 'node:path';
+
+/** La version de whisper.cpp (sources) et la publication dont vient le XCFramework (le commit juste avant v1.9.6). */
+export const VERSION_WHISPER = '1.9.6';
+export const PUBLICATION_WHISPER_APPLE = 'b5907';
+
+export const ADRESSE_WHISPER_APPLE = `https://github.com/ggml-org/whisper.cpp/releases/download/${PUBLICATION_WHISPER_APPLE}/whisper-${PUBLICATION_WHISPER_APPLE}-xcframework.zip`;
+/** L'empreinte publiée par GitHub pour cette archive. */
+export const EMPREINTE_WHISPER_APPLE = '2482ad38f3c8f25a0521d284c9ad3e5838aaa812f57c936f32624b9b7b1bc36c';
+
+/** L'archive des sources du tag v1.9.6 (commit 96ec4d9823e9d0211944172da35f9f29134af990). */
+export const ADRESSE_SOURCES_WHISPER = `https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v${VERSION_WHISPER}.tar.gz`;
+export const EMPREINTE_SOURCES_WHISPER = '7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445';
+
+/** La version d'emsdk qui construit le WebAssembly (le résultat en dépend : ses empreintes sont fixées pour elle). */
+export const VERSION_EMSDK = '7.0.4';
+
+/** Les fichiers du WebAssembly construit, et leur empreinte (scripts/construire-whisper-web.mjs les donne). */
+export const FICHIERS_WHISPER_WEB: Readonly<Record<string, string>> = {
+  'whisper-humalis.js': 'a1b311c0ca92da8f357a89215a93cef1572e9fe053868f8f1e75dc6cdb1acc61',
+  'whisper-humalis.wasm': '194aab18e1059c5b0fc0eca79366dd396061eceafe758cbee9753b8e53ffa0fa',
+  /** La licence MIT de whisper.cpp et de ggml, recopiée avec le module. */
+  LICENSE: '94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d',
+};
+
+export function dossierCacheHumalis(): string {
+  if (process.env.HUMALIS_CACHE) return process.env.HUMALIS_CACHE;
+  if (platform() === 'darwin') return join(homedir(), 'Library', 'Caches', 'humalis');
+  if (platform() === 'win32') return join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'humalis');
+  return join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'humalis');
+}
+
+export const dossierWhisperWeb = (): string => join(dossierCacheHumalis(), 'whisper', `web-${VERSION_WHISPER}-emsdk-${VERSION_EMSDK}`);
+
+const empreinte = (donnees: Buffer): string => createHash('sha256').update(donnees).digest('hex');
+
+function telechargerEtVerifier(adresse: string, destination: string, shaAttendu: string, libelle: string, dire: (m: string) => void): void {
+  if (existsSync(destination) && empreinte(readFileSync(destination)) === shaAttendu) return;
+  mkdirSync(join(destination, '..'), { recursive: true });
+  dire(`Téléchargement de ${libelle}, une seule fois…`);
+  try {
+    execFileSync('curl', ['-sSfL', '-o', destination, adresse], { stdio: ['ignore', 'ignore', 'pipe'] });
+  } catch {
+    rmSync(destination, { force: true });
+    throw new Error(`${libelle} n'a pas pu être téléchargé depuis ${adresse} : vérifiez la connexion, puis recompilez.`);
+  }
+  if (empreinte(readFileSync(destination)) !== shaAttendu) {
+    rmSync(destination, { force: true });
+    throw new Error(`l'archive de ${libelle} téléchargée n'a pas l'empreinte SHA-256 attendue : elle a été écartée.`);
+  }
+}
+
+/** Télécharge (si absent), vérifie et extrait `whisper.xcframework`. Rend son chemin. */
+export function preparerWhisperApple(dire: (message: string) => void = () => {}): string {
+  const parent = join(dossierCacheHumalis(), 'whisper');
+  const extrait = join(parent, PUBLICATION_WHISPER_APPLE, 'whisper.xcframework');
+  if (!existsSync(join(extrait, 'Info.plist'))) {
+    const archive = join(parent, `whisper-${PUBLICATION_WHISPER_APPLE}-xcframework.zip`);
+    telechargerEtVerifier(ADRESSE_WHISPER_APPLE, archive, EMPREINTE_WHISPER_APPLE, `whisper.cpp ${PUBLICATION_WHISPER_APPLE} (XCFramework Apple, licence MIT)`, dire);
+    const cible = join(parent, PUBLICATION_WHISPER_APPLE);
+    rmSync(cible, { recursive: true, force: true });
+    mkdirSync(cible, { recursive: true });
+    execFileSync('unzip', ['-q', '-o', archive, '-d', cible], { stdio: 'ignore' });
+    cpSync(join(cible, 'build-apple', 'whisper.xcframework'), extrait, { recursive: true });
+    rmSync(join(cible, 'build-apple'), { recursive: true, force: true });
+  }
+  return extrait;
+}
+
+/** Télécharge (si absentes), vérifie et extrait les sources de whisper.cpp v1.9.6. Rend leur dossier. */
+export function preparerSourcesWhisper(dire: (message: string) => void = () => {}): string {
+  const parent = join(dossierCacheHumalis(), 'whisper');
+  const dossier = join(parent, `sources-${VERSION_WHISPER}`, `whisper.cpp-${VERSION_WHISPER}`);
+  if (!existsSync(join(dossier, 'include', 'whisper.h'))) {
+    const archive = join(parent, `whisper.cpp-v${VERSION_WHISPER}.tar.gz`);
+    telechargerEtVerifier(ADRESSE_SOURCES_WHISPER, archive, EMPREINTE_SOURCES_WHISPER, `whisper.cpp ${VERSION_WHISPER} (sources, licence MIT)`, dire);
+    const cible = join(parent, `sources-${VERSION_WHISPER}`);
+    rmSync(cible, { recursive: true, force: true });
+    mkdirSync(cible, { recursive: true });
+    execFileSync('tar', ['-xzf', archive, '-C', cible], { stdio: 'ignore' });
+  }
+  return dossier;
+}
+
+/** Recopie dans un projet Android ce que CMake compile : whisper.cpp et ggml (sources, en-têtes, CMake, licence). */
+export function copierSourcesWhisper(sources: string, destination: string): void {
+  rmSync(destination, { recursive: true, force: true });
+  mkdirSync(destination, { recursive: true });
+  for (const element of ['CMakeLists.txt', 'LICENSE', 'cmake', 'include', 'src', 'ggml']) {
+    cpSync(join(sources, element), join(destination, element), { recursive: true });
+  }
+}
+
+/**
+ * Les fichiers du WebAssembly de whisper.cpp, lus dans le cache et vérifiés par leur empreinte. Absents ou faux :
+ * une erreur qui dit comment les construire.
+ */
+export function lireWhisperWeb(): Map<string, Buffer> {
+  const dossier = dossierWhisperWeb();
+  const fichiers = new Map<string, Buffer>();
+  for (const [nom, sha] of Object.entries(FICHIERS_WHISPER_WEB)) {
+    const chemin = join(dossier, nom);
+    if (!existsSync(chemin)) {
+      throw new Error(`whisper.cpp en WebAssembly n'est pas encore construit sur cet ordinateur : lancez une fois « node --experimental-loader ./scripts/charger-typescript.mjs scripts/construire-whisper-web.mjs » avec emsdk ${VERSION_EMSDK} (variable EMSDK).`);
+    }
+    const donnees = readFileSync(chemin);
+    if (empreinte(donnees) !== sha) {
+      throw new Error(`« ${nom} » (whisper.cpp en WebAssembly) n'a pas l'empreinte attendue : reconstruisez-le avec emsdk ${VERSION_EMSDK}.`);
+    }
+    fichiers.set(nom, donnees);
+  }
+  return fichiers;
+}
+
+/**
+ * Le pont entre la page et whisper.cpp, compilé avec ses sources par emsdk : il tourne dans un Web Worker, charge le
+ * modèle depuis la mémoire (aucun fichier) et rend le texte reconnu, sans lire la sortie de whisper.cpp.
+ */
+export const WHISPER_HUMALIS_WEB_CPP = String.raw`// Produit par Humalis : whisper.cpp dans un Web Worker (licence MIT).
+#include "whisper.h"
+
+#include <emscripten/bind.h>
+#include <emscripten/val.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+using emscripten::val;
+
+static whisper_context * contexte = nullptr;
+
+// whisper.cpp et ggml écrivent leur journal sur la sortie d'erreur : la console de la page reste propre.
+static void silence(enum ggml_log_level, const char *, void *) {}
+
+// Le modèle ggml, reçu en octets (vérifiés par la page avant l'envoi).
+static bool charger(const val & octets) {
+    whisper_log_set(silence, nullptr);
+    std::vector<uint8_t> donnees = emscripten::convertJSArrayToNumberVector<uint8_t>(octets);
+    if (contexte != nullptr) {
+        whisper_free(contexte);
+        contexte = nullptr;
+    }
+    whisper_context_params reglages = whisper_context_default_params();
+    reglages.use_gpu = false;
+    contexte = whisper_init_from_buffer_with_params(donnees.data(), donnees.size(), reglages);
+    return contexte != nullptr;
+}
+
+// Le son en 16 kHz mono (Float32Array), la langue (« fr ») et le nombre de fils.
+static val transcrire(const val & audio, const std::string & langue, int fils) {
+    val resultat = val::object();
+    if (contexte == nullptr) {
+        resultat.set("ok", false);
+        resultat.set("message", std::string("aucun modèle chargé"));
+        return resultat;
+    }
+    std::vector<float> echantillons = emscripten::convertJSArrayToNumberVector<float>(audio);
+    whisper_full_params parametres = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    parametres.print_realtime = false;
+    parametres.print_progress = false;
+    parametres.print_timestamps = false;
+    parametres.print_special = false;
+    parametres.translate = false;
+    parametres.no_context = true;
+    parametres.language = langue.c_str();
+    parametres.n_threads = std::max(1, fils);
+    if (whisper_full(contexte, parametres, echantillons.data(), static_cast<int>(echantillons.size())) != 0) {
+        resultat.set("ok", false);
+        resultat.set("message", std::string("whisper_full a échoué"));
+        return resultat;
+    }
+    std::string texte;
+    const int segments = whisper_full_n_segments(contexte);
+    for (int i = 0; i < segments; ++i) texte += whisper_full_get_segment_text(contexte, i);
+    resultat.set("ok", true);
+    resultat.set("texte", texte);
+    return resultat;
+}
+
+EMSCRIPTEN_BINDINGS(whisper_humalis) {
+    emscripten::function("charger", &charger);
+    emscripten::function("transcrire", &transcrire);
+}
+`;

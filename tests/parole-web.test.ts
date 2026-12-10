@@ -6,6 +6,8 @@ import { extname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
+import { lireWhisperWeb } from '../src/cibles/commun/whisper-natif.js';
+import { octetsAEcrire } from '../src/cibles/binaire.js';
 import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
 import { playwright, SANS_NAVIGATEUR } from './revue-400/aide-z7.js';
 
@@ -54,12 +56,16 @@ function wav(secondes: number, taux = 8000, ton = false): Buffer {
 }
 
 /** Une vraie phrase française, dite par une voix française du Mac (absente ailleurs : la partie est sautée). */
-function phraseFrancaise(dossier: string): string | undefined {
+function phraseFrancaise(dossier: string, nette = false): string | undefined {
   try {
-    const voix = execFileSync('say', ['-v', '?'], { encoding: 'utf8' }).split('\n').find((l) => /\bfr_FR\b/.test(l))?.split(/\s{2,}/)[0]?.replace(/\s*\(.*$/, '').trim();
+    const lignes = execFileSync('say', ['-v', '?'], { encoding: 'utf8' }).split('\n');
+    const voix = (nette ? lignes.find((l) => /^Thomas\s/.test(l)) : undefined) ?? lignes.find((l) => /\bfr_FR\b/.test(l));
     if (!voix) return undefined;
+    const nom = voix.split(/\s{2,}/)[0]?.replace(/\s*\(.*$/, '').trim();
+    if (!nom) return undefined;
+    mkdirSync(dossier, { recursive: true });
     const chemin = join(dossier, 'phrase.wav');
-    execFileSync('say', ['-v', voix, '-o', chemin, '--data-format=LEI16@48000', 'Bonjour, je voudrais réserver une table pour deux personnes demain soir.']);
+    execFileSync('say', ['-v', nom, '-o', chemin, '--data-format=LEI16@48000', 'Bonjour, je voudrais réserver une table pour deux personnes demain soir.']);
     return chemin;
   } catch {
     return undefined;
@@ -100,10 +106,6 @@ describeWeb('IA7 — la parole dans Chromium', () => {
     for (const d of ['src', 'public', 'dist']) rmSync(join(dossierWeb, d), { recursive: true, force: true });
     const fichiers = genererProjetMoteur(r.application!, { nom: 'dictee', source: 'dictee.humalis', modelesIa: { 'modeles/ggml-base-q5_1.bin': { adresse: `${baseUrl}/modeles/ggml-base-q5_1.bin`, sha256: SHA, tailleMaxMo: 1, pour: 'transcrire' } } });
     expect(fichiers.get('public/_headers')).toContain('Cross-Origin-Embedder-Policy: credentialless');
-    // L'essai remplace whisper.cpp : le paquet n'est pas installé (construction hors ligne).
-    const pkg = JSON.parse(fichiers.get('package.json')!);
-    delete pkg.dependencies['@timur00kh/whisper.wasm'];
-    fichiers.set('package.json', JSON.stringify(pkg, null, 2) + '\n');
     for (const [chemin, contenu] of fichiers) {
       mkdirSync(join(dossierWeb, chemin, '..'), { recursive: true });
       writeFileSync(join(dossierWeb, chemin), contenu);
@@ -115,11 +117,6 @@ describeWeb('IA7 — la parole dans Chromium', () => {
     writeFileSync(join(dossierWeb, 'pas-un-son.wav'), 'ceci est du texte, pas un son');
     phrase = phraseFrancaise(dossierWeb);
     installerSiBesoin(dossierWeb);
-    // Un paquet de remplacement : la page le charge seulement si l'essai n'a pas donné son moteur.
-    const remplacant = join(dossierWeb, 'node_modules', '@timur00kh', 'whisper.wasm');
-    mkdirSync(remplacant, { recursive: true });
-    writeFileSync(join(remplacant, 'package.json'), JSON.stringify({ name: '@timur00kh/whisper.wasm', version: '0.0.0-essai', type: 'module', main: 'index.js' }));
-    writeFileSync(join(remplacant, 'index.js'), "export class WhisperWasmService { constructor() { throw new Error('whisper.cpp remplacé dans cet essai'); } }\n");
     execFileSync('npx', ['vite', 'build'], { cwd: dossierWeb, stdio: 'pipe' });
   }, 180_000);
 
@@ -227,4 +224,69 @@ describeWeb('IA7 — la parole dans Chromium', () => {
       await nav.close();
     }
   }, 30_000);
+});
+
+/**
+ * Le vrai whisper.cpp (WebAssembly construit par scripts/construire-whisper-web.mjs, empreintes vérifiées) avec un vrai
+ * modèle ggml : HUMALIS_ESSAI_MODELE_WHISPER donne le chemin de ggml-base-q5_1.bin. Sans eux, l'essai est sauté.
+ */
+const MODELE_REEL = process.env.HUMALIS_ESSAI_MODELE_WHISPER;
+const whisperReel = (() => { try { return MODELE_REEL && existsSync(MODELE_REEL) ? lireWhisperWeb() : undefined; } catch { return undefined; } })();
+const describeReel = SANS_NAVIGATEUR || !whisperReel ? describe.skip : describe;
+
+describeReel('IA7 — le vrai whisper.cpp dans Chromium', () => {
+  it('enregistre une vraie phrase française par le micro et la transcrit avec whisper.cpp, sur l’appareil', async (ctx) => {
+    const dossier = dossierDEssai('ia7-whisper-reel');
+    const phrase = phraseFrancaise(dossier, true);
+    if (!phrase) return ctx.skip();
+    const modele = readFileSync(MODELE_REEL!);
+    const sha = createHash('sha256').update(modele).digest('hex');
+    const serveur = createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (url.pathname === '/modeles/ggml-base-q5_1.bin') {
+        res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': String(modele.length) });
+        res.end(modele);
+        return;
+      }
+      let chemin = join(dossier, 'dist', url.pathname === '/' ? 'index.html' : url.pathname);
+      if (existsSync(chemin) && !extname(chemin)) chemin = join(chemin, 'index.html');
+      if (!existsSync(chemin)) { res.writeHead(404); res.end(); return; }
+      const types: Record<string, string> = { ...MIME, '.wasm': 'application/wasm' };
+      res.writeHead(200, { 'content-type': types[extname(chemin)] ?? 'application/octet-stream', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'credentialless' });
+      res.end(readFileSync(chemin));
+    });
+    await new Promise<void>((ok) => serveur.listen(0, '127.0.0.1', () => ok()));
+    const base = `http://127.0.0.1:${(serveur.address() as { port: number }).port}`;
+    try {
+      for (const d of ['src', 'public', 'dist']) rmSync(join(dossier, d), { recursive: true, force: true });
+      const r = compiler(PROGRAMME);
+      const fichiers = genererProjetMoteur(r.application!, { nom: 'dictee', source: 'dictee.humalis', whisperWeb: whisperReel!, modelesIa: { 'modeles/ggml-base-q5_1.bin': { adresse: `${base}/modeles/ggml-base-q5_1.bin`, sha256: sha, tailleMaxMo: 100, pour: 'transcrire' } } });
+      for (const [chemin, contenu] of fichiers) {
+        mkdirSync(join(dossier, chemin, '..'), { recursive: true });
+        writeFileSync(join(dossier, chemin), octetsAEcrire(contenu));
+      }
+      installerSiBesoin(dossier);
+      execFileSync('npx', ['vite', 'build'], { cwd: dossier, stdio: 'pipe' });
+      const nav = await playwright()!.chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${phrase}`] });
+      try {
+        const page = await (await nav.newContext({ permissions: ['microphone'] })).newPage();
+        const consoleErreurs: string[] = [];
+        page.on('console', (m) => { if (m.type() === 'error') consoleErreurs.push(m.text()); });
+        await page.goto(base, { waitUntil: 'networkidle' });
+        await page.getByRole('button', { name: 'Dicter' }).click();
+        await page.getByRole('button', { name: 'Démarrer' }).click();
+        await page.waitForTimeout(6000);
+        await page.getByRole('button', { name: 'Arrêter' }).click();
+        await page.getByRole('button', { name: 'Valider' }).click();
+        const texte = page.getByText(/Texte\s*:.*réserver une table/i);
+        await texte.waitFor({ timeout: 180_000 }).catch(async (e) => { throw new Error(`${e.message}\nPage : ${(await page.textContent('body'))?.replace(/\s+/g, ' ')}\nConsole : ${consoleErreurs.join(' | ')}`); });
+        expect(await texte.textContent()).toMatch(/bonjour/i);
+        expect(consoleErreurs).toEqual([]);
+      } finally {
+        await nav.close();
+      }
+    } finally {
+      await new Promise<void>((ok) => serveur.close(() => ok()));
+    }
+  }, 300_000);
 });

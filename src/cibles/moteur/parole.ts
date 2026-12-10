@@ -1,6 +1,7 @@
 /**
  * La parole sur le web et le bureau (IA7, P8 et P9) : le module `src/humalis/parole.js`.
- * - « transcrire note dans texte_dit » : whisper.cpp en WebAssembly, avec le modèle déclaré dans
+ * - « transcrire note dans texte_dit » : whisper.cpp en WebAssembly (construit depuis ses sources officielles, épinglé
+ *   par empreinte, dans un Web Worker : public/humalis/whisper/), avec le modèle déclaré dans
  *   `humalis.modeles.json` (« pour » : « transcrire »), téléchargé au premier usage et vérifié par son empreinte.
  *   La reconnaissance du navigateur n'est pas employée : dans Chrome, elle envoie la voix à un service par défaut,
  *   et son mode local n'écoute que le micro en direct, pas un fichier.
@@ -9,7 +10,7 @@
  */
 import type { Application } from '../../ri/types.js';
 import { TAILLE_MAX_MO_DEFAUT, type TableModelesIa } from '../commun/ia-appareil.js';
-import { DUREE_MAX_SECONDES, MESSAGES_PAROLE, PAQUET_WHISPER_WASM, TAUX_PAROLE, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
+import { DUREE_MAX_SECONDES, MESSAGES_PAROLE, TAUX_PAROLE, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
 import { TELECHARGEMENT_MODELE_JS } from './ia-appareil.js';
 
 export const NOMS_PAROLE = ['transcrireAudio', 'lireAVoixHaute'];
@@ -154,38 +155,63 @@ export async function decoderSon(valeur) {
 }
 
 ${avecWhisper ? `
-let whisper = null;
-async function moteurWhisper(octets) {
-  if (whisper) return whisper;
-  // whisper.cpp en WebAssembly emploie plusieurs fils : la page doit être isolée (en-têtes COOP et COEP).
-  if (typeof crossOriginIsolated !== 'undefined' && !crossOriginIsolated) {
-    throw new ErreurParole("La page n'est pas isolée (en-têtes Cross-Origin-Opener-Policy et Cross-Origin-Embedder-Policy) : whisper.cpp ne peut pas tourner.");
+// whisper.cpp tourne dans un Web Worker (public/humalis/whisper/travailleur.js) : la page reste fluide.
+let travailleur = null;
+let modeleCharge = false;
+let numero = 0;
+const enAttente = new Map();
+
+function demanderAuTravailleur(type, donnees, transferts = []) {
+  if (!travailleur) {
+    // whisper.cpp emploie plusieurs fils : la page doit être isolée (en-têtes COOP et COEP).
+    if (typeof crossOriginIsolated !== 'undefined' && !crossOriginIsolated) {
+      return Promise.reject(new ErreurParole("La page n'est pas isolée (en-têtes Cross-Origin-Opener-Policy et Cross-Origin-Embedder-Policy) : whisper.cpp ne peut pas tourner."));
+    }
+    travailleur = new Worker('/humalis/whisper/travailleur.js', { type: 'module', name: 'humalis-whisper' });
+    travailleur.onmessage = (e) => {
+      const attente = enAttente.get(e.data.id);
+      if (!attente) return;
+      enAttente.delete(e.data.id);
+      if (e.data.ok) attente.ok(e.data);
+      else attente.non(new ErreurParole(e.data.message || MESSAGES.echec));
+    };
+    travailleur.onerror = () => {
+      for (const attente of enAttente.values()) attente.non(new ErreurParole(MESSAGES.echec));
+      enAttente.clear();
+      travailleur = null;
+      modeleCharge = false;
+    };
   }
-  const { WhisperWasmService } = await import(${js(PAQUET_WHISPER_WASM)});
-  const service = new WhisperWasmService({ logLevel: 0 });
-  if (!(await service.checkWasmSupport())) throw new ErreurParole('Ce navigateur ne sait pas exécuter whisper.cpp (WebAssembly SIMD).');
-  await service.initModel(octets);
-  whisper = service;
-  return service;
+  const id = ++numero;
+  return new Promise((ok, non) => {
+    // Charger le module et le modèle ne prend pas plus de deux minutes ; la transcription, elle, dure ce qu'elle dure.
+    const delai = type === 'charger' ? setTimeout(() => {
+      enAttente.delete(id);
+      travailleur?.terminate();
+      travailleur = null;
+      non(new ErreurParole("whisper.cpp n'a pas pu démarrer dans cette page."));
+    }, 120000) : undefined;
+    enAttente.set(id, { ok: (r) => { clearTimeout(delai); ok(r); }, non: (e) => { clearTimeout(delai); non(e); } });
+    travailleur.postMessage({ id, type, donnees }, transferts);
+  });
 }
 
 async function transcrireAvecWhisper(echantillons, langue) {
-  // Le modèle est revérifié par son empreinte à chaque usage ; un fichier faux ou coupé est effacé.
-  const octets = whisper ? null : await telechargerModeleVerifie(MODELE_TRANSCRIPTION);
-  // Un essai peut remplacer whisper.cpp (le modèle, lui, est téléchargé et vérifié pour de vrai).
+  // Un essai peut remplacer whisper.cpp ; le modèle, lui, est téléchargé et vérifié pour de vrai.
   if (typeof globalThis.__humalisMoteurTranscription === 'function') {
-    return globalThis.__humalisMoteurTranscription({ echantillons, langue, octets: octets ?? await telechargerModeleVerifie(MODELE_TRANSCRIPTION) });
+    return globalThis.__humalisMoteurTranscription({ echantillons, langue, octets: await telechargerModeleVerifie(MODELE_TRANSCRIPTION) });
   }
-  const service = await moteurWhisper(octets);
+  if (!modeleCharge) {
+    // Le modèle est revérifié par son empreinte avant d'être chargé ; un fichier faux ou coupé est effacé.
+    const octets = await telechargerModeleVerifie(MODELE_TRANSCRIPTION);
+    await demanderAuTravailleur('charger', { octets }, [octets.buffer]);
+    modeleCharge = true;
+  }
   const fils = Math.max(1, Math.min(8, (navigator.hardwareConcurrency ?? 4) - 1));
-  // Par morceaux de 110 secondes : le paquet abandonne une transcription qui dure plus de quatre minutes.
-  const morceau = TAUX * 110;
-  const textes = [];
-  for (let debut = 0; debut < echantillons.length; debut += morceau) {
-    const { segments } = await service.transcribe(echantillons.subarray(debut, debut + morceau), undefined, { language: langue, threads: fils, translate: false });
-    textes.push(...segments.map((s) => s.text));
-  }
-  return textes.join(' ');
+  // Une copie : les échantillons d'un AudioBuffer ne se transfèrent pas.
+  const copie = new Float32Array(echantillons);
+  const { texte } = await demanderAuTravailleur('transcrire', { echantillons: copie, langue, fils }, [copie.buffer]);
+  return texte;
 }
 ` : ''}
 /** « transcrire note dans texte_dit » : la variable reçoit le texte reconnu ; en cas d'échec, elle ne change pas. */
@@ -210,3 +236,39 @@ export async function transcrireAudio(fichier, recevoir, dansUnEssai = false) {
 }
 `;
 }
+
+/** Le Web Worker de la page : il charge le module construit et répond aux demandes de parole.js. */
+export const TRAVAILLEUR_WHISPER_JS = `// Produit par Humalis : whisper.cpp hors du fil de la page.
+import creerWhisperHumalis from './whisper-humalis.js';
+
+let module = null;
+
+self.onmessage = async (evenement) => {
+  const { id, type, donnees } = evenement.data;
+  try {
+    // Un module qui ne démarre pas (fichier abîmé, mémoire) s'arrête par onAbort : la page le dit au lieu d'attendre.
+    module ??= await new Promise((ok, non) => {
+      creerWhisperHumalis({
+        onAbort: (raison) => {
+          console.error('whisper.cpp :', raison);
+          non(new Error("La transcription n'a pas pu démarrer sur cet appareil."));
+        },
+      }).then(ok, non);
+    }).catch((erreur) => { module = null; throw erreur; });
+    if (type === 'charger') {
+      if (!module.charger(donnees.octets)) throw new Error('Le modèle de transcription ne peut pas être chargé.');
+      self.postMessage({ id, ok: true });
+      return;
+    }
+    if (type === 'transcrire') {
+      const resultat = module.transcrire(donnees.echantillons, donnees.langue, donnees.fils);
+      if (!resultat.ok) throw new Error('La transcription a échoué (' + resultat.message + ').');
+      self.postMessage({ id, ok: true, texte: resultat.texte });
+      return;
+    }
+    throw new Error('demande inconnue : ' + type);
+  } catch (erreur) {
+    self.postMessage({ id, ok: false, message: String(erreur?.message ?? erreur) });
+  }
+};
+`;

@@ -65,8 +65,8 @@ import { captureErreursKotlin } from './capture-erreurs.js';
 import { captureClient } from '../capture-erreurs.js';
 import { ecrireDonneesComptes, nomLocale, reglagesLocaleKotlin } from './donnees-comptes.js';
 import { fichiersLlamaAndroid, iaAppareilKotlin, utiliseIaAppareilAndroid } from './ia-appareil.js';
-import { paroleKotlin, utiliseParoleAndroid } from './parole.js';
-import { avertissementModeleNatif, emploiDeLaParole } from '../commun/parole.js';
+import { fichiersWhisperAndroid, paroleKotlin, utiliseParoleAndroid } from './parole.js';
+import { avertissementModeleNatif, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
 import { emploieIaSysteme, emploieModeleGguf, emploieModeleOnnx } from '../commun/ia-natif.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
 
@@ -106,6 +106,8 @@ export interface OptionsAndroid {
   miniaudio?: ReadonlyMap<string, string>;
   /** Réglages des modèles IA sur l'appareil (humalis.modeles.json). */
   modelesIa?: TableModelesIa;
+  /** Vrai si la commande recopie les sources de whisper.cpp dans app/src/main/cpp/whisper/whisper.cpp (IA7). */
+  whisperAndroid?: boolean;
 }
 
 const PAS_ENCORE = "cela n'est pas encore disponible sur la cible Android";
@@ -1125,8 +1127,11 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     ecrireCode('IaAppareil.kt', kotlin(paquet, iaAppareilKotlin(application, options.modelesIa, localIa)));
   }
   // La parole (IA7, P8 et P9) : la reconnaissance et les voix du système, sur l'appareil.
-  if (utiliseParoleAndroid(application)) ecrireCode('Parole.kt', kotlin(paquet, paroleKotlin(application)));
-  diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Android'));
+  // whisper.cpp (sources recopiées par la commande, compilées par le NDK) : seulement si la page transcrit avec un modèle.
+  const modeleParole = emploiDeLaParole(application).transcrire !== undefined ? modeleDeTranscription(options.modelesIa) : undefined;
+  const whisperAndroid = modeleParole && options.whisperAndroid ? { modele: modeleParole } : undefined;
+  if (utiliseParoleAndroid(application)) ecrireCode('Parole.kt', kotlin(paquet, paroleKotlin(application, whisperAndroid)));
+  if (!whisperAndroid) diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Android'));
   ecrireCode('Systeme.kt', kotlin(paquet, SYSTEME_KT));
   ecrireCode('Fichiers.kt', kotlin(paquet, FICHIERS_KT));
   const besoins = {
@@ -1239,6 +1244,12 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       const cmake = fichiers.get('app/src/main/cpp/CMakeLists.txt') ?? '';
       fichiers.set('app/src/main/cpp/CMakeLists.txt', `${cmake}\nadd_subdirectory(llama)\n`);
     }
+  }
+  // « transcrire » avec whisper.cpp : son pont JNI dans cpp/whisper (les sources, recopiées par la commande, à côté).
+  if (whisperAndroid) {
+    for (const [chemin, contenu] of fichiersWhisperAndroid(paquet, 'app/src/main/cpp/whisper')) fichiers.set(chemin, contenu);
+    const cmake = fichiers.get('app/src/main/cpp/CMakeLists.txt') ?? '# Produit par Humalis : les bibliothèques natives.\ncmake_minimum_required(VERSION 3.22.1)\nproject(natifs_humalis C CXX)\n';
+    fichiers.set('app/src/main/cpp/CMakeLists.txt', `${cmake}\nadd_subdirectory(whisper)\n`);
   }
   // La carte graphique : OpenGL ES 3.1, sinon le processeur (gpu.ts).
   if (/\bCarteGraphiqueHumalis\./.test(codePages)) ecrireCode('CarteGraphique.kt', kotlin(paquet, CARTE_KT));
@@ -1362,7 +1373,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   fichiers.set('build.gradle.kts', CONSTRUCTION_RACINE);
   fichiers.set('gradle.properties', PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
-  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons ? [DEPENDANCE_SALONS] : [])])] }));
+  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons ? [DEPENDANCE_SALONS] : [])])] }));
   fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, notifications: avecNotifications, micro: captures.son || captures.video || avecReunion, camera: captures.video || avecReunion, audio: avecReunion, ecranCapture: captures.son || captures.video || captures.recadrage, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;

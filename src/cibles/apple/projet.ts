@@ -61,8 +61,9 @@ import { captureClient } from '../capture-erreurs.js';
 import { captureErreursSwift } from './capture-erreurs.js';
 import { avecClesAcces, avecCompteSecurise, avecDonneesLocales, COMPTE_SECURISE_SWIFT, domaineDesCles, DONNEES_LOCALES_SWIFT, identifierFichesLocales, lisezmoiDonneesComptes, localesDuProgramme } from './donnees-comptes.js';
 import { CONFIDENTIALITE, assets, associationSite, infoSupplementaire, type PaquetSwift, droits, projetXcode, schemaXcode } from './xcode.js';
-import { USAGE_RECONNAISSANCE, paroleSwift, utiliseParoleApple } from './parole.js';
-import { avertissementModeleNatif, emploiDeLaParole } from '../commun/parole.js';
+import { PAQUET_WHISPER_APPLE, USAGE_RECONNAISSANCE, paquetWhisperApple, paroleSwift, utiliseParoleApple } from './parole.js';
+import { avertissementModeleNatif, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
+import { EMPREINTE_WHISPER_APPLE, PUBLICATION_WHISPER_APPLE } from '../commun/whisper-natif.js';
 import { iaAppareilSwift, PAQUET_LLAMA_APPLE, PAQUET_ONNX_APPLE, paquetLlamaApple, paquetOnnxApple, utiliseIaAppareilApple } from './ia-appareil.js';
 import { emploieModeleGguf, emploieModeleOnnx } from '../commun/ia-natif.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
@@ -108,6 +109,8 @@ export interface OptionsApple {
   modelesIa?: TableModelesIa;
   /** Vrai si le XCFramework llama.cpp b10400 est copié localement dans LlamaHumalis/llama.xcframework par la CLI. */
   llamaApple?: boolean;
+  /** Vrai si le XCFramework de whisper.cpp est recopié dans WhisperHumalis/whisper.xcframework par la commande (IA7). */
+  whisperApple?: boolean;
   /** Vrai si le XCFramework ONNX Runtime 1.32.0 est copié localement dans OnnxHumalis/onnxruntime.xcframework par la CLI. */
   onnxApple?: boolean;
 }
@@ -1403,8 +1406,12 @@ export function genererProjetApple(application: Application, options: OptionsApp
   const localIa = /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(options.serveur ?? '')
     || Object.values(options.modelesIa ?? {}).some((m) => /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(m.adresse));
   // La parole (IA7, P8 et P9) : la reconnaissance et les voix du système, sur l'appareil.
-  if (utiliseParoleApple(application)) ecrire('Humalis/Parole.swift', paroleSwift(application));
-  diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Apple'));
+  // whisper.cpp (XCFramework officiel recopié par la commande) : seulement si la page transcrit avec un modèle déclaré.
+  const modeleParole = emploiDeLaParole(application).transcrire !== undefined ? modeleDeTranscription(options.modelesIa) : undefined;
+  const whisperApple = modeleParole && options.whisperApple ? { modele: modeleParole, autoriserLocal: /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(modeleParole.reglage.adresse) } : undefined;
+  if (utiliseParoleApple(application)) ecrire('Humalis/Parole.swift', paroleSwift(application, whisperApple));
+  if (whisperApple) for (const [chemin, contenu] of paquetWhisperApple(PUBLICATION_WHISPER_APPLE, EMPREINTE_WHISPER_APPLE)) fichiers.set(chemin, contenu);
+  else diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Apple'));
   if (avecIaAppareil) {
     ecrire('Humalis/IaAppareil.swift', iaAppareilSwift(application, options.modelesIa, localIa));
     if (avecGgufApple) {
@@ -1591,7 +1598,7 @@ import TexturesHumalis
   const nomAffiche = application.site?.nom ?? options.nom;
   // Le système refuse http:// : seul le réseau local reste permis, pour essayer.
   const adresses = [...(reseau || application.sources.length > 0 ? [options.serveur ?? application.sources.find((x) => x.session)?.adresse ?? 'http://localhost:3000'] : []), ...application.sources.map((x) => x.adresse)];
-  const serveurLocal = adresses.some((a) => /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(a)) || (avecIaAppareil && localIa);
+  const serveurLocal = adresses.some((a) => /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(a)) || (avecIaAppareil && localIa) || Boolean(whisperApple?.autoriserLocal);
   for (const adresse of new Set(adresses)) {
     if (/^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(adresse)) avertir(1, `l'application Apple ne peut pas appeler « ${adresse} » : le système bloque http://. Utilisez https://.`);
   }
@@ -1615,7 +1622,7 @@ import TexturesHumalis
       ...(options.equipe ? { equipe: options.equipe } : {}),
       icone: octetsLogo !== undefined,
       serveurLocal,
-      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : []), ...(avecGgufApple ? [{ adresse: '', version: '', produit: PAQUET_LLAMA_APPLE, local: PAQUET_LLAMA_APPLE }] : []), ...(avecOnnxApple ? [{ adresse: '', version: '', produit: PAQUET_ONNX_APPLE, local: PAQUET_ONNX_APPLE }] : [])],
+      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : []), ...(avecGgufApple ? [{ adresse: '', version: '', produit: PAQUET_LLAMA_APPLE, local: PAQUET_LLAMA_APPLE }] : []), ...(avecOnnxApple ? [{ adresse: '', version: '', produit: PAQUET_ONNX_APPLE, local: PAQUET_ONNX_APPLE }] : []), ...(whisperApple ? [{ adresse: '', version: '', produit: PAQUET_WHISPER_APPLE, local: PAQUET_WHISPER_APPLE }] : [])],
       droitsMac: (notifications || jetonActivite) && options.equipe !== undefined,
       essaisUi: options.essaisUi !== undefined,
       fichiers: avecFichiers,

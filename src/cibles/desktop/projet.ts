@@ -38,6 +38,8 @@ export interface OptionsDesktop {
   extensionsDuckdb?: ReadonlyMap<string, Buffer>;
   /** Réglages des modèles IA sur l'appareil (humalis.modeles.json). */
   modelesIa?: TableModelesIa;
+  /** whisper.cpp en WebAssembly (« transcrire », IA7), lu et vérifié par la commande. */
+  whisperWeb?: Map<string, Buffer>;
 }
 
 /**
@@ -78,7 +80,7 @@ export function genererProjetDesktop(application: Application, options: OptionsD
   // Les formes spéciales (barre du système, fichiers ouverts, démarrage, menu clic droit) : des pages de plus pour le moteur.
   const formes = formesDuBureau(application);
   const avecFormes = applicationAvecFormes(application, formes);
-  const web = genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.modules?.size ? { externes: options.modules } : {}), ...(options.mesurer ? { mesurer: true } : {}), ...(options.donneesTableaux?.size ? { donneesTableaux: options.donneesTableaux } : {}), ...(options.extensionsDuckdb?.size ? { extensionsDuckdb: options.extensionsDuckdb } : {}), ...(options.modelesIa ? { modelesIa: options.modelesIa } : {}), adresse: 'http://localhost' });
+  const web = genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.modules?.size ? { externes: options.modules } : {}), ...(options.mesurer ? { mesurer: true } : {}), ...(options.donneesTableaux?.size ? { donneesTableaux: options.donneesTableaux } : {}), ...(options.extensionsDuckdb?.size ? { extensionsDuckdb: options.extensionsDuckdb } : {}), ...(options.modelesIa ? { modelesIa: options.modelesIa } : {}), ...(options.whisperWeb ? { whisperWeb: options.whisperWeb } : {}), adresse: 'http://localhost' });
   const fichiers = new Map<string, string>();
   // Les pages du moteur : une page HTML par adresse, son script, ses outils. Les en-têtes de l'hébergeur
   // (public/_headers) n'ont pas de sens dans l'application : sa politique de contenu est posée par le processus principal.

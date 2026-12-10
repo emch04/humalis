@@ -3,11 +3,13 @@
  * - « transcrire note dans texte_dit » : iOS et macOS 26+, SpeechAnalyzer et SpeechTranscriber (modèle du système,
  *   installé par AssetInventory) ; avant, ou sans ce modèle, SFSpeechRecognizer avec `requiresOnDeviceRecognition`
  *   (seulement s'il sait reconnaître sans réseau). Jamais d'envoi aux
- *   serveurs d'Apple. (whisper.cpp n'est pas encore lié sur Apple : un modèle déclaré n'y sert pas encore.)
+ *   serveurs d'Apple. Sinon whisper.cpp (XCFramework officiel lié par le paquet local WhisperHumalis) avec le modèle
+ *   déclaré dans humalis.modeles.json, téléchargé au premier usage et vérifié par son empreinte.
  * - « lire a voix haute texte_dit » : AVSpeechSynthesizer, avec une voix du système de la langue de l'application.
  */
 import type { Application } from '../../ri/types.js';
 import { DUREE_MAX_SECONDES, MESSAGES_PAROLE, TAUX_PAROLE, emploiDeLaParole, langueParole } from '../commun/parole.js';
+import { TAILLE_MAX_MO_DEFAUT, type ReglageModeleIa } from '../commun/ia-appareil.js';
 
 const s = (texte: string): string => JSON.stringify(texte);
 
@@ -19,14 +21,21 @@ export const utiliseParoleApple = (application: Application): boolean => {
 /** La phrase de l'autorisation de reconnaissance, demandée seulement si l'application transcrit. */
 export const USAGE_RECONNAISSANCE = "L'application transcrit vos enregistrements en texte, sur l'appareil.";
 
-export function paroleSwift(application: Application): string {
+/** whisper.cpp sur Apple : le modèle déclaré, et vrai si son XCFramework est lié (paquet WhisperHumalis). */
+export interface WhisperApple {
+  modele: { chemin: string; reglage: ReglageModeleIa };
+  autoriserLocal: boolean;
+}
+
+export function paroleSwift(application: Application, whisper?: WhisperApple): string {
   const emploi = emploiDeLaParole(application);
   const langue = langueParole(application);
   const transcrire = emploi.transcrire !== undefined;
+  const avecWhisper = transcrire && whisper !== undefined;
   return `// Produit par Humalis : la parole (« transcrire … dans … », « lire a voix haute … »), sur l'appareil.
 import Foundation
 import AVFoundation
-${transcrire ? '#if canImport(Speech)\nimport Speech\n#endif\n' : ''}
+${transcrire ? '#if canImport(Speech)\nimport Speech\n#endif\n' : ''}${avecWhisper ? 'import CryptoKit\n#if canImport(whisper)\nimport whisper\n#endif\n' : ''}
 /// La langue de la parole : celle de l'application.
 enum ParoleHumalis {
     static let langue = ${s(langue)}
@@ -75,10 +84,10 @@ enum ParoleHumalis {
 @MainActor func lireAVoixHaute(_ texte: String) {
     LecteurVoixHumalis.commun.lire(texte)
 }
-${transcrire ? transcriptionSwift() : ''}`;
+${transcrire ? transcriptionSwift(avecWhisper) : ''}${avecWhisper ? whisperSwift(whisper!) : ''}`;
 }
 
-function transcriptionSwift(): string {
+function transcriptionSwift(avecWhisper: boolean): string {
   return `
 // MARK: - Transcrire (sur l'appareil seulement)
 
@@ -123,7 +132,9 @@ enum TranscriptionHumalis {
         if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
             if let texte = try await avecSpeechAnalyzer(audio, locale: locale) { return texte }
         }
-        if let texte = try await avecSFSpeechRecognizer(fichier.url, locale: locale) { return texte }
+        if let texte = try await avecSFSpeechRecognizer(fichier.url, locale: locale) { return texte }${avecWhisper ? `
+        // Sans reconnaissance du système sur l'appareil : whisper.cpp et le modèle de humalis.modeles.json.
+        if let texte = try await TranscriptionWhisperHumalis.transcrire(fichier.url) { return texte }` : ''}
         throw ErreurParoleHumalis.indisponible
     }
 
@@ -225,6 +236,195 @@ enum TranscriptionHumalis {
 @MainActor func transcrireAudio(_ fichier: FichierChoisi?) async -> String? {
     Messages.commun.afficher(${s(MESSAGES_PAROLE.indisponible)}, .erreur)
     return nil
+}
+#endif
+`;
+}
+
+/** Le paquet Swift local qui lie le XCFramework officiel de whisper.cpp (recopié par la commande, empreinte vérifiée). */
+export const PAQUET_WHISPER_APPLE = 'WhisperHumalis';
+
+export function paquetWhisperApple(publication: string, empreinte: string): Map<string, string> {
+  return new Map([[`${PAQUET_WHISPER_APPLE}/Package.swift`, `// swift-tools-version:5.9
+// Produit par Humalis : whisper.cpp ${publication} (XCFramework officiel ggml-org, licence MIT).
+// SHA-256 de l'archive : ${empreinte}
+import PackageDescription
+
+let package = Package(
+    name: "${PAQUET_WHISPER_APPLE}",
+    products: [.library(name: "${PAQUET_WHISPER_APPLE}", targets: ["whisper"])],
+    targets: [
+        .binaryTarget(name: "whisper", path: "whisper.xcframework"),
+    ]
+)
+`]]);
+}
+
+/** whisper.cpp sur Apple : le modèle vérifié, le son à 16 kHz mono, puis l'API C de whisper.cpp. */
+function whisperSwift(w: WhisperApple): string {
+  const r = w.modele.reglage;
+  const tailleMax = (r.tailleMaxMo ?? TAILLE_MAX_MO_DEFAUT) * 1024 * 1024;
+  return `
+// MARK: - whisper.cpp (sur l'appareil, avec le modèle de humalis.modeles.json)
+
+#if canImport(Speech) && !os(tvOS) && !os(watchOS)
+/// Refuse toute redirection qui quitterait https://.
+private final class RedirectionSureParole: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
+        guard let url = request.url, ModeleTranscriptionHumalis.estUrlSure(url) else { return nil }
+        return request
+    }
+}
+
+/// Le modèle de transcription : téléchargé au premier usage, vérifié par son empreinte ; faux, coupé ou trop gros, il est effacé.
+enum ModeleTranscriptionHumalis {
+    static let chemin = ${s(w.modele.chemin)}
+    static let adresse = ${s(r.adresse)}
+    static let sha256 = ${s(r.sha256)}
+    static let tailleMax: Int64 = ${tailleMax}
+    static let autoriserLocal = ${w.autoriserLocal ? 'true' : 'false'}
+
+    static func estUrlSure(_ url: URL) -> Bool {
+        guard url.user == nil, url.password == nil else { return false }
+        let schema = (url.scheme ?? "").lowercased()
+        if schema == "https" { return url.host != nil }
+        if autoriserLocal, schema == "http", let hote = url.host?.lowercased() {
+            return hote == "localhost" || hote == "127.0.0.1" || hote == "::1"
+        }
+        return false
+    }
+
+    private static func empreinte(_ url: URL) throws -> String {
+        let fichier = try FileHandle(forReadingFrom: url)
+        defer { try? fichier.close() }
+        var hachage = SHA256()
+        while let bloc = try fichier.read(upToCount: 1 << 20), !bloc.isEmpty { hachage.update(data: bloc) }
+        return hachage.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func taille(_ url: URL) -> Int64 {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? Int64.max
+    }
+
+    static func cheminVerifie() async throws -> URL {
+        let fm = FileManager.default
+        var dossier = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("HumalisModeles", isDirectory: true)
+        try fm.createDirectory(at: dossier, withIntermediateDirectories: true)
+        var valeurs = URLResourceValues()
+        valeurs.isExcludedFromBackup = true
+        try? dossier.setResourceValues(valeurs)
+        let final = dossier.appendingPathComponent("\\(sha256).bin")
+        let partiel = dossier.appendingPathComponent("\\(sha256).bin.part")
+        // Un fichier déjà rangé est revérifié : altéré, il est effacé et téléchargé de nouveau.
+        if fm.fileExists(atPath: final.path) {
+            if taille(final) <= tailleMax, (try? empreinte(final)) == sha256 { return final }
+            try? fm.removeItem(at: final)
+        }
+        guard let url = URL(string: adresse), estUrlSure(url) else {
+            throw ErreurParoleHumalis(message: "L'adresse du modèle « \\(chemin) » doit utiliser https://.")
+        }
+        let session = URLSession(configuration: .ephemeral, delegate: RedirectionSureParole(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        let (temporaire, reponse) = try await session.download(from: url)
+        defer { try? fm.removeItem(at: temporaire) }
+        guard let http = reponse as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw ErreurParoleHumalis(message: "Le téléchargement du modèle de transcription a échoué.")
+        }
+        do {
+            try? fm.removeItem(at: partiel)
+            try fm.moveItem(at: temporaire, to: partiel)
+            let recu = taille(partiel)
+            if recu > tailleMax { throw ErreurParoleHumalis(message: "Le modèle de transcription dépasse la taille maximale autorisée.") }
+            if http.expectedContentLength > 0, recu != http.expectedContentLength {
+                throw ErreurParoleHumalis(message: "Le téléchargement du modèle de transcription a été interrompu.")
+            }
+            guard try empreinte(partiel) == sha256 else {
+                throw ErreurParoleHumalis(message: "L'empreinte SHA-256 du modèle « \\(chemin) » ne correspond pas : fichier refusé et effacé.")
+            }
+            try? fm.removeItem(at: final)
+            try fm.moveItem(at: partiel, to: final)
+            return final
+        } catch {
+            try? fm.removeItem(at: partiel)
+            try? fm.removeItem(at: final)
+            throw error
+        }
+    }
+}
+
+enum TranscriptionWhisperHumalis {
+    /// Le texte reconnu par whisper.cpp, ou rien si son XCFramework n'est pas lié à cette application.
+    static func transcrire(_ url: URL) async throws -> String? {
+        #if canImport(whisper)
+        let echantillons = try echantillons16k(url)
+        let modele = try await ModeleTranscriptionHumalis.cheminVerifie()
+        let langue = ParoleHumalis.langue
+        return try await Task.detached(priority: .userInitiated) { () throws -> String in
+            var reglages = whisper_context_default_params()
+            // Metal sur un vrai appareil ; le simulateur n'a pas le Metal qu'il faut (whisper.cpp y calcule sur le processeur).
+            #if targetEnvironment(simulator)
+            reglages.use_gpu = false
+            #else
+            reglages.use_gpu = true
+            #endif
+            guard let contexte = whisper_init_from_file_with_params(modele.path, reglages) else {
+                throw ErreurParoleHumalis(message: "Le modèle de transcription ne peut pas être chargé.")
+            }
+            defer { whisper_free(contexte) }
+            var parametres = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
+            parametres.print_progress = false
+            parametres.print_realtime = false
+            parametres.print_timestamps = false
+            parametres.print_special = false
+            parametres.translate = false
+            parametres.no_context = true
+            parametres.n_threads = Int32(max(1, min(8, ProcessInfo.processInfo.activeProcessorCount - 1)))
+            let code = langue.withCString { nom -> Int32 in
+                parametres.language = nom
+                return echantillons.withUnsafeBufferPointer { whisper_full(contexte, parametres, $0.baseAddress, Int32($0.count)) }
+            }
+            guard code == 0 else { throw ErreurParoleHumalis(message: ${s(MESSAGES_PAROLE.echec)}) }
+            var texte = ""
+            for i in 0..<whisper_full_n_segments(contexte) {
+                if let morceau = whisper_full_get_segment_text(contexte, i) { texte += String(cString: morceau) }
+            }
+            // Les marques de whisper.cpp pour un passage sans parole ([BLANK_AUDIO], (musique)…) ne sont pas du texte dit.
+            let propre = texte.replacingOccurrences(of: "\\\\[[^\\\\]]*\\\\]|\\\\([^)]*\\\\)", with: " ", options: .regularExpression)
+                .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            if propre.isEmpty { throw ErreurParoleHumalis.rienEntendu }
+            return propre
+        }.value
+        #else
+        NSLog("%@", "[humalis] transcrire : whisper.cpp n'est pas lié à cette application")
+        return nil
+        #endif
+    }
+
+    /// Le son en 16 kHz mono (Float), ce que whisper.cpp attend.
+    static func echantillons16k(_ url: URL) throws -> [Float] {
+        let source: AVAudioFile
+        do { source = try AVAudioFile(forReading: url) } catch { throw ErreurParoleHumalis.pasUnSon }
+        guard let cible = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: TranscriptionHumalis.taux, channels: 1, interleaved: false),
+              let convertisseur = AVAudioConverter(from: source.processingFormat, to: cible),
+              let entree = AVAudioPCMBuffer(pcmFormat: source.processingFormat, frameCapacity: AVAudioFrameCount(source.length)) else { throw ErreurParoleHumalis.pasUnSon }
+        try source.read(into: entree)
+        let capacite = AVAudioFrameCount(Double(source.length) * TranscriptionHumalis.taux / source.processingFormat.sampleRate) + 4096
+        guard let sortie = AVAudioPCMBuffer(pcmFormat: cible, frameCapacity: capacite) else { throw ErreurParoleHumalis.pasUnSon }
+        let fourni = ReponseUniqueHumalis()
+        var erreur: NSError?
+        convertisseur.convert(to: sortie, error: &erreur) { _, etat in
+            guard fourni.prendre() else {
+                etat.pointee = .endOfStream
+                return nil
+            }
+            etat.pointee = .haveData
+            return entree
+        }
+        if erreur != nil { throw ErreurParoleHumalis.pasUnSon }
+        guard let canal = sortie.floatChannelData?[0], sortie.frameLength > 0 else { throw ErreurParoleHumalis.vide }
+        return Array(UnsafeBufferPointer(start: canal, count: Int(sortie.frameLength)))
+    }
 }
 #endif
 `;

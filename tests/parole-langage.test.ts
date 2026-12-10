@@ -41,6 +41,8 @@ const LECTURE_SEULE = `page "lecture" :
 
 const MODELE = { 'modeles/ggml-base-q5_1.bin': { adresse: 'https://exemple.fr/ggml-base-q5_1.bin', sha256: 'a'.repeat(64), tailleMaxMo: 100, pour: 'transcrire' as const } };
 
+const WHISPER_WEB = new Map([['whisper-humalis.js', Buffer.from('// module')], ['whisper-humalis.wasm', Buffer.from([0, 97, 115, 109])], ['LICENSE', Buffer.from('MIT')]]);
+
 const erreurs = (source: string) => compiler(source).diagnostics.filter((d) => d.gravite === 'erreur');
 const application = (source: string) => {
   const r = compiler(source);
@@ -151,17 +153,21 @@ describe('IA7 — humalis.modeles.json : le modèle de transcription (« pour »
 describe('IA7 — Code produit par cible et refus avec la ligne', () => {
   it('Web : parole.js avec whisper.cpp en WebAssembly (modèle vérifié), voix locales seulement', () => {
     const app = application(DICTEE);
-    const web = genererProjetMoteur(app, { ...options, modelesIa: MODELE });
+    const web = genererProjetMoteur(app, { ...options, modelesIa: MODELE, whisperWeb: WHISPER_WEB });
     const js = web.get('src/humalis/parole.js');
     expect(js).toBeDefined();
     expect(js).toContain('speechSynthesis');
     expect(js).toContain('localService');
     expect(js).toContain('OfflineAudioContext');
     expect(js).toContain('telechargerModeleVerifie');
-    expect(js).toContain('whisper');
+    expect(js).toContain("new Worker('/humalis/whisper/travailleur.js'");
     expect(js).not.toContain('webkitSpeechRecognition');
+    // whisper.cpp construit depuis ses sources (aucun paquet npm), recopié tel que la commande l'a vérifié.
     const pkg = JSON.parse(web.get('package.json')!);
-    expect(pkg.dependencies['@timur00kh/whisper.wasm']).toBe('0.1.1');
+    expect(JSON.stringify(pkg)).not.toContain('whisper');
+    expect(web.get('public/humalis/whisper/travailleur.js')).toContain("import creerWhisperHumalis from './whisper-humalis.js'");
+    expect(web.get('public/humalis/whisper/whisper-humalis.js')).toBe('// module');
+    expect(web.get('public/humalis/whisper/LICENSE')).toBe('MIT');
     expect(web.get('public/humalis/modeles.json')).toContain('ggml-base-q5_1.bin');
     // La page appelle les deux fonctions.
     const pages = [...web.entries()].filter(([k]) => k.startsWith('src/') && k.endsWith('.js')).map(([, v]) => v).join('\n');
@@ -174,7 +180,7 @@ describe('IA7 — Code produit par cible et refus avec la ligne', () => {
     const js = web.get('src/humalis/parole.js')!;
     expect(js).toContain('speechSynthesis');
     expect(js).not.toContain('whisper');
-    expect(JSON.parse(web.get('package.json')!).dependencies?.['@timur00kh/whisper.wasm']).toBeUndefined();
+    expect([...web.keys()].some((k) => k.includes('whisper'))).toBe(false);
   });
 
   it('Web et bureau : « transcrire » sans modèle déclaré est refusé à la compilation avec la ligne (HUM-3307)', () => {
@@ -191,10 +197,10 @@ describe('IA7 — Code produit par cible et refus avec la ligne', () => {
   });
 
   it('Bureau (Electron) : le même module et le paquet', () => {
-    const desk = genererProjetDesktop(application(DICTEE), { ...options, modelesIa: MODELE });
+    const desk = genererProjetDesktop(application(DICTEE), { ...options, modelesIa: MODELE, whisperWeb: WHISPER_WEB });
     expect(desk.get('src/humalis/parole.js')).toContain('speechSynthesis');
-    const pkg = JSON.parse(desk.get('package.json')!);
-    expect(pkg.devDependencies['@timur00kh/whisper.wasm']).toBe('0.1.1');
+    expect(desk.get('public/humalis/whisper/travailleur.js')).toBeDefined();
+    expect(desk.get('electron/principal.ts')).toContain("'Cross-Origin-Embedder-Policy', 'credentialless'");
   });
 
   it('Apple : Parole.swift (SpeechAnalyzer, SFSpeechRecognizer sur l’appareil, AVSpeechSynthesizer) et les autorisations', () => {
@@ -222,9 +228,32 @@ describe('IA7 — Code produit par cible et refus avec la ligne', () => {
     expect(tout).not.toContain('SpeechTranscriber');
   });
 
-  it('Apple et Android avec un modèle de transcription : un avertissement, la reconnaissance du système reste seule', () => {
+  it('Apple avec un modèle de transcription : whisper.cpp lié par le paquet WhisperHumalis, après la reconnaissance du système', () => {
+    const { fichiers, diagnostics } = genererProjetApple(application(DICTEE), { ...options, modelesIa: MODELE, whisperApple: true });
+    expect(diagnostics.filter((d) => d.gravite !== 'erreur' && d.message.includes('ggml'))).toEqual([]);
+    const swift = [...fichiers.entries()].find(([k]) => k.endsWith('Parole.swift'))![1];
+    for (const attendu of ['import whisper', 'whisper_init_from_file_with_params', 'whisper_full(', 'ModeleTranscriptionHumalis', 'SHA256()', 'ggml-base-q5_1.bin', '"' + 'a'.repeat(64) + '"']) expect(swift, attendu).toContain(attendu);
+    expect(swift.indexOf('avecSFSpeechRecognizer(fichier.url')).toBeLessThan(swift.indexOf('TranscriptionWhisperHumalis.transcrire('));
+    expect(fichiers.get('WhisperHumalis/Package.swift')).toContain('.binaryTarget(name: "whisper", path: "whisper.xcframework")');
+    expect([...fichiers.entries()].filter(([k]) => k.endsWith('project.pbxproj')).map(([, v]) => v).join('')).toContain('WhisperHumalis');
+  });
+
+  it('Android avec un modèle de transcription : whisper.cpp compilé par le NDK, pont JNI, sans demande de téléchargement au système', () => {
+    const { fichiers, diagnostics } = genererProjetAndroid(application(DICTEE), { ...options, modelesIa: MODELE, whisperAndroid: true });
+    expect(diagnostics.filter((d) => d.message.includes('ggml'))).toEqual([]);
+    const kt = [...fichiers.entries()].find(([k]) => k.endsWith('Parole.kt'))![1];
+    for (const attendu of ['WhisperNatifHumalis', 'System.loadLibrary("whisper_humalis")', 'MessageDigest.getInstance("SHA-256")', 'WHISPER_DANS_L_APPLICATION = true', 'TranscriptionWhisperHumalis.transcrire(pcm)']) expect(kt, attendu).toContain(attendu);
+    expect(fichiers.get('app/src/main/cpp/CMakeLists.txt')).toContain('add_subdirectory(whisper)');
+    expect(fichiers.get('app/src/main/cpp/whisper/CMakeLists.txt')).toContain('add_subdirectory(whisper.cpp)');
+    expect(fichiers.get('app/src/main/cpp/whisper/whisper_humalis_jni.cpp')).toContain('/WhisperNatifHumalis"');
+    const gradle = fichiers.get('app/build.gradle.kts')!;
+    expect(gradle).toContain('externalNativeBuild');
+    expect(gradle).toContain('"arm64-v8a", "x86_64"');
+  });
+
+  it('Apple sans le XCFramework, et Android : un avertissement, la reconnaissance du système reste seule', () => {
     const apple = genererProjetApple(application(DICTEE), { ...options, modelesIa: MODELE });
-    expect([...apple.fichiers.values()].join('\n')).not.toContain('whisper');
+    expect([...apple.fichiers.values()].join('\n')).not.toContain('import whisper');
     expect(apple.diagnostics.find((d) => d.gravite === 'avertissement' && d.message.includes('ggml-base-q5_1.bin'))?.ligne).toBe(10);
     const android = genererProjetAndroid(application(DICTEE), { ...options, modelesIa: MODELE });
     expect(android.diagnostics.find((d) => d.gravite === 'avertissement' && d.message.includes('ggml-base-q5_1.bin'))?.ligne).toBe(10);

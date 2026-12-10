@@ -14,24 +14,6 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import type { Application } from '../../ri/types.js';
 import type { ReglageModeleIa, TableModelesIa } from './ia-appareil.js';
 
-/** Les versions épinglées des moteurs de la parole (licence MIT). */
-export const VERSIONS_PAROLE = {
-  /** whisper.cpp compilé en WebAssembly (paquet npm, construit sur whisper.cpp 1.9.6). */
-  whisperWasm: '0.1.1',
-  /** La publication de ggml-org/whisper.cpp dont vient le XCFramework Apple. */
-  whisperApple: 'b5907',
-} as const;
-
-/** Le paquet npm de whisper.cpp en WebAssembly (MIT). */
-export const PAQUET_WHISPER_WASM = '@timur00kh/whisper.wasm';
-
-/** Le XCFramework officiel de whisper.cpp (ggml-org, MIT), épinglé par son empreinte publiée. */
-export const WHISPER_XCFRAMEWORK = {
-  nom: `whisper-${VERSIONS_PAROLE.whisperApple}-xcframework.zip`,
-  adresse: `https://github.com/ggml-org/whisper.cpp/releases/download/${VERSIONS_PAROLE.whisperApple}/whisper-${VERSIONS_PAROLE.whisperApple}-xcframework.zip`,
-  sha256: '2482ad38f3c8f25a0521d284c9ad3e5838aaa812f57c936f32624b9b7b1bc36c',
-} as const;
-
 /** Au-delà, un son n'est pas transcrit : sur l'appareil, dix minutes prennent déjà du temps. */
 export const DUREE_MAX_SECONDES = 600;
 /** Le taux d'échantillonnage attendu par whisper.cpp et par la reconnaissance d'Android. */
@@ -107,8 +89,8 @@ export function verifierParolePourCible(application: Application, cible: string,
 }
 
 /**
- * Apple et Android transcrivent avec la reconnaissance du système : whisper.cpp n'y est pas encore lié, donc un modèle
- * déclaré pour transcrire n'y sert pas encore. La commande le dit, sans refuser.
+ * Apple et Android lient whisper.cpp quand la commande le fournit (XCFramework, sources). Sans lui (projet produit
+ * hors de la commande, contrôle du magasin), un modèle déclaré ne sert pas : la commande le dit, sans refuser.
  */
 export function avertissementModeleNatif(application: Application, table: TableModelesIa | undefined, cible: 'Apple' | 'Android'): Diagnostic[] {
   const { transcrire } = emploiDeLaParole(application);
@@ -117,6 +99,6 @@ export function avertissementModeleNatif(application: Application, table: TableM
   return [{
     gravite: 'avertissement',
     ligne: transcrire,
-    message: `sur la cible ${cible}, « transcrire » emploie la reconnaissance du système sur l'appareil ; le modèle whisper.cpp « ${modele.chemin} » sert sur le web et le bureau seulement.`,
+    message: `sur la cible ${cible}, whisper.cpp n'est pas lié à ce projet : le modèle « ${modele.chemin} » ne sert pas, « transcrire » emploie seulement la reconnaissance du système sur l'appareil.`,
   }];
 }
