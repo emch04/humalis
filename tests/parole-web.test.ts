@@ -271,7 +271,8 @@ describeReel('IA7 — le vrai whisper.cpp dans Chromium', () => {
       try {
         const page = await (await nav.newContext({ permissions: ['microphone'] })).newPage();
         const consoleErreurs: string[] = [];
-        page.on('console', (m) => { if (m.type() === 'error') consoleErreurs.push(m.text()); });
+        // Le Chromium complet demande l'icône de l'onglet (/favicon.ico), que ce petit serveur n'a pas : seul ce 404-là est permis.
+        page.on('console', (m) => { if (m.type() === 'error' && !m.location().url.endsWith('/favicon.ico')) consoleErreurs.push(`${m.text()} (${m.location().url})`); });
         await page.goto(base, { waitUntil: 'networkidle' });
         await page.getByRole('button', { name: 'Dicter' }).click();
         await page.getByRole('button', { name: 'Démarrer' }).click();

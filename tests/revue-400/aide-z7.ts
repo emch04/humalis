@@ -172,12 +172,38 @@ export async function siteAttaquant(contexte: any, origine: string, pages: Recor
   return recues;
 }
 
+type Playwright = { chromium: { launch: (o?: unknown) => Promise<any> } };
+
+/**
+ * « chromium.launch » lance le Chromium complet sans fenêtre (channel « chromium »), pas l'ancien headless shell que
+ * Playwright prend par défaut : sur un Mac dont la session est verrouillée, ce dernier ne produit plus d'images
+ * (requestAnimationFrame ne se déclenche plus) et chaque clic attend en vain que l'élément soit stable. Un essai qui
+ * choisit lui-même son canal le garde ; repli sur le shell quand il est seul installé (comme src/outils/tests-web.ts).
+ */
+function avecChromiumComplet(module: Playwright): Playwright {
+  const lancer = module.chromium.launch.bind(module.chromium);
+  const chromium = new Proxy(module.chromium, {
+    get: (cible, nom) => {
+      if (nom === 'launch') {
+        return (options?: { channel?: string }) => (options?.channel !== undefined ? lancer(options) : lancer({ ...options, channel: 'chromium' }).catch(() => lancer(options)));
+      }
+      const valeur = Reflect.get(cible, nom, cible);
+      return typeof valeur === 'function' ? valeur.bind(cible) : valeur;
+    },
+  });
+  return new Proxy(module, { get: (cible, nom) => (nom === 'chromium' ? chromium : Reflect.get(cible, nom, cible)) });
+}
+
+let playwrightTrouve: Playwright | null | undefined;
+
 /** Playwright, cherché dans NODE_PATH puis dans le dossier personnel (comme scripts/outils-essai.mjs) ; undefined s'il manque. */
-export function playwright(): { chromium: { launch: (o?: unknown) => Promise<any> } } | undefined {
+export function playwright(): Playwright | undefined {
+  if (playwrightTrouve !== undefined) return playwrightTrouve ?? undefined;
   const dossiers = [...(process.env.NODE_PATH ?? '').split(':').filter(Boolean), join(process.env.HOME ?? '', 'astratra/node_modules')];
   for (const dossier of dossiers) {
-    if (existsSync(join(dossier, 'playwright'))) return createRequire(join(dossier, 'x.js'))('playwright');
+    if (existsSync(join(dossier, 'playwright'))) return (playwrightTrouve = avecChromiumComplet(createRequire(join(dossier, 'x.js'))('playwright')));
   }
+  playwrightTrouve = null;
   return undefined;
 }
 
