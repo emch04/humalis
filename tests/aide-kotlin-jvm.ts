@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, globSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
@@ -35,7 +36,9 @@ export function outilsJvm(avecCoroutines = false) {
     ...(distribution ? recents(join(distribution, 'lib', 'kotlinx-coroutines-core-jvm-*.jar')) : []),
     ...recents(join(bibliotheques, 'org.jetbrains.kotlinx', 'kotlinx-coroutines-core-jvm', '*', '*', '*.jar')),
   ].find(j => existsSync(j) && !j.endsWith('-sources.jar') && !j.endsWith('-javadoc.jar')) : undefined;
-  if (!kotlinc && !distribution) return { raison: 'kotlinc et distribution Gradle avec compilateur Kotlin absents' } as const;
+  if (!kotlinc && !distribution) {
+    return { compilateurAbsent: true, raison: 'kotlinc et distribution Gradle avec compilateur Kotlin absents' } as const;
+  }
   if (!java) return { raison: 'Java absent' } as const;
   if (!json || !existsSync(json)) return { raison: 'org.json absent du cache Gradle (ou de HUMALIS_JSON_JAR)' } as const;
   if (avecCoroutines && !coroutines) return { raison: 'kotlinx-coroutines-core-jvm absent' } as const;
@@ -54,4 +57,23 @@ export function outilsJvm(avecCoroutines = false) {
     options: ['-cp', join(lib, '*'), 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect'],
     dependances: [stdlib, ...dependances],
   } as const;
+}
+
+export function executerKotlinJvm(
+  outils: ReturnType<typeof outilsJvm>, dossier: string, fichiers: string[], classePrincipale: string,
+): string {
+  if ('raison' in outils) throw new Error(outils.raison);
+  const commun = { cwd: dossier, encoding: 'utf8' as const };
+  const compilation = spawnSync(outils.commande, [
+    ...outils.options, '-cp', outils.dependances.join(delimiter), '-d', 'essai.jar', ...fichiers,
+  ], { ...commun, timeout: 180_000 });
+  if (compilation.error) throw compilation.error;
+  if (compilation.status !== 0) throw new Error(`Compilation Kotlin JVM (${compilation.status ?? compilation.signal}) :\n${compilation.stderr}`);
+
+  const execution = spawnSync(outils.java, [
+    '-cp', ['essai.jar', ...outils.dependances].join(delimiter), classePrincipale,
+  ], { ...commun, timeout: 30_000 });
+  if (execution.error) throw execution.error;
+  if (execution.status !== 0) throw new Error(`Exécution Kotlin JVM (${execution.status ?? execution.signal}) :\n${execution.stderr}`);
+  return execution.stdout;
 }

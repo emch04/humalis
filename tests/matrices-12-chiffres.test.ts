@@ -10,6 +10,7 @@ import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProgrammeGodot, verifierLogiqueGodot } from '../src/cibles/godot/gdscript.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { executerKotlinJvm, outilsJvm } from './aide-kotlin-jvm.js';
 import { programme } from './analyse/aide.js';
 
 // Essais de l'arrondi à 12 chiffres significatifs des résultats à virgule des matrices
@@ -28,8 +29,8 @@ const surMac = process.platform === 'darwin';
 const cheminGodot = process.env.HUMALIS_GODOT;
 const godotPresent = Boolean(cheminGodot && existsSync(cheminGodot));
 
-const cheminKotlinc = process.env.HUMALIS_KOTLINC || 'kotlinc';
-const kotlincPresent = spawnSync(cheminKotlinc, ['-version'], { encoding: 'utf8' }).status === 0;
+const jvm = outilsJvm();
+const raisonSautJvm = 'compilateurAbsent' in jvm ? jvm.raison : undefined;
 
 const cheminDotnet = process.env.HUMALIS_DOTNET || 'dotnet';
 const dotnetPresent = spawnSync(cheminDotnet, ['--version'], { encoding: 'utf8' }).status === 0;
@@ -357,69 +358,59 @@ for c in corpus {
     expect(valeursKt).toContain('douzeChiffresHumalis');
   });
 
-  it.skipIf(!kotlincPresent)('cible Android (Kotlin via kotlinc) : même texte caractère pour caractère que Node', () => {
-    const lignesNode = executerNode(SOURCE_12_CHIFFRES).trim().split('\n');
+  it.skipIf(raisonSautJvm !== undefined)(`cible Android (Kotlin sur la JVM) : mêmes valeurs et même JSON que Node${raisonSautJvm ? ' (sauté : ' + raisonSautJvm + ')' : ''}`, () => {
+    // Node affiche les matrices brutes avec des espaces. Android les affiche en JSON compact.
+    const lignesNode = executerNode(SOURCE_12_CHIFFRES).trim().split('\n')
+      .map(ligne => ligne.startsWith('[ [') ? ligne.replaceAll(' ', '') : ligne);
     const r = compiler(programme('page "accueil" :', '>titre "M"', '>calcul m = matrice [[1, 2], [3, 4]]', '>texte "{determinant de m}"'));
     const projet = genererProjetAndroid(r.application!, { nom: 'Douze', source: 'douze.humalis' }).fichiers;
     const valeursKt = [...projet.entries()].find(([k]) => k.endsWith('/Valeurs.kt'))![1];
-    const debut = valeursKt.indexOf('// ─── Les matrices (niveau 5)');
-    const fin = valeursKt.indexOf('\nfun anneeHumalis(', debut);
-    const extraitMatrices = valeursKt.slice(debut, fin);
+    const formatsKt = [...projet.entries()].find(([k]) => k.endsWith('/Formats.kt'))![1];
+    const paquet = valeursKt.match(/^package (.+)$/m)![1]!;
 
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-12-kt-'));
     try {
-      const codeKt = `
-fun nombre(v: Any?): Double = when (v) { is Number -> v.toDouble(); else -> 0.0 }
-fun formaterNombre(x: Double): String = x.toString()
-private fun extraitHumalis(v: Any?): String = v.toString()
-private fun collectionLueHumalis(mot: String, v: Any?): List<Any?> = v as List<Any?>
-${extraitMatrices}
+      const codeKt = `package ${paquet}
 
-fun formaterJs(x: Double): String {
-    if (x == 0.0) return "0"
-    if (x == Math.floor(x) && Math.abs(x) < 1e21) return java.math.BigDecimal.valueOf(x).toBigInteger().toString()
-    var s = String.format(java.util.Locale.ROOT, "%.15g", x)
-    val idx = s.indexOf('e')
-    if (idx >= 0) {
-        val mant = s.substring(0, idx).trimEnd('0').trimEnd('.')
-        val signe = s[idx + 1]
-        val exp = s.substring(idx + 2).toInt()
-        s = "\${mant}e\${signe}\${exp}"
-    } else if (s.contains('.')) {
-        s = s.trimEnd('0').trimEnd('.')
-    }
-    return s
-}
-fun formaterMat(m: List<List<Double>>): String = m.joinToString(", ", "[ ", " ]") { l -> l.joinToString(", ", "[ ", " ]") { formaterJs(it) } }
-fun jsonMat(m: List<List<Double>>): String = m.joinToString(",", "[", "]") { l -> l.joinToString(",", "[", "]") { formaterJs(it) } }
+import java.io.File
+
 fun main() {
-    println(formaterMat(inverseMatriceHumalis(listOf(listOf(1.0, 2.0, 3.0), listOf(0.0, 1.0, 4.0), listOf(5.0, 6.0, 0.0)))))
-    println(formaterMat(inverseMatriceHumalis(listOf(listOf(4.0, 7.0), listOf(2.0, 6.0)))))
-    println(formaterMat(produitMatricesHumalis(listOf(listOf(123456789.0, 1.0), listOf(0.0, 1.0)), listOf(listOf(1000000.0, 0.0), listOf(12345.0, 1.0)))))
-    println(formaterJs(determinantHumalis(listOf(listOf(123456789012345.0, 7.0), listOf(0.0, 1.0)))))
-    println(formaterJs(determinantHumalis(listOf(listOf(1000003.0, 1.0, 2.0), listOf(0.0, 1000033.0, 3.0), listOf(0.0, 0.0, 123.0)))))
-    println(formaterJs(produitScalaireHumalis(listOf(123456789.0, 12345.0), listOf(1000000.0, 1.0))))
-    println(formaterJs(produitScalaireHumalis(listOf(0.999999999999999), listOf(1.0))))
-    println(formaterJs(produitScalaireHumalis(listOf(4.000000000000001), listOf(1.0))))
-    println(formaterJs(produitScalaireHumalis(listOf(123456789012.5), listOf(1.0))))
-    println(formaterJs(produitScalaireHumalis(listOf(-123456789012.5), listOf(1.0))))
-    println(formaterJs(produitScalaireHumalis(listOf(123456789011.5), listOf(1.0))))
-    println(formaterJs(produitScalaireHumalis(listOf(-0.5, 0.5), listOf(0.0, 0.0))))
-    println(formaterMat(inverseMatriceHumalis(listOf(listOf(1.0, 0.0), listOf(0.0, 1e-300)))))
-    println(formaterMat(inverseMatriceHumalis(listOf(listOf(1e-200, 0.0), listOf(0.0, 1.0)))))
+    println(brutHumalis(inverseMatriceHumalis(listOf(listOf(1.0, 2.0, 3.0), listOf(0.0, 1.0, 4.0), listOf(5.0, 6.0, 0.0)))))
+    println(brutHumalis(inverseMatriceHumalis(listOf(listOf(4.0, 7.0), listOf(2.0, 6.0)))))
+    println(brutHumalis(produitMatricesHumalis(listOf(listOf(123456789.0, 1.0), listOf(0.0, 1.0)), listOf(listOf(1000000.0, 0.0), listOf(12345.0, 1.0)))))
+    println(brutHumalis(determinantHumalis(listOf(listOf(123456789012345.0, 7.0), listOf(0.0, 1.0)))))
+    println(brutHumalis(determinantHumalis(listOf(listOf(1000003.0, 1.0, 2.0), listOf(0.0, 1000033.0, 3.0), listOf(0.0, 0.0, 123.0)))))
+    println(brutHumalis(produitScalaireHumalis(listOf(123456789.0, 12345.0), listOf(1000000.0, 1.0))))
+    println(brutHumalis(produitScalaireHumalis(listOf(0.999999999999999), listOf(1.0))))
+    println(brutHumalis(produitScalaireHumalis(listOf(4.000000000000001), listOf(1.0))))
+    println(brutHumalis(produitScalaireHumalis(listOf(123456789012.5), listOf(1.0))))
+    println(brutHumalis(produitScalaireHumalis(listOf(-123456789012.5), listOf(1.0))))
+    println(brutHumalis(produitScalaireHumalis(listOf(123456789011.5), listOf(1.0))))
+    println(brutHumalis(produitScalaireHumalis(listOf(-0.5, 0.5), listOf(0.0, 0.0))))
+    println(brutHumalis(inverseMatriceHumalis(listOf(listOf(1.0, 0.0), listOf(0.0, 1e-300)))))
+    println(brutHumalis(inverseMatriceHumalis(listOf(listOf(1e-200, 0.0), listOf(0.0, 1.0)))))
+    val corpus = lireJsonHumalis(File("corpus.json").readText()) as List<*>
+    for (cas in corpus) {
+        val c = cas as Map<*, *>
+        println(enJsonHumalis(produitMatricesHumalis(c["a"], c["b"])))
+        println(enJsonHumalis(inverseMatriceHumalis(c["a"])))
+        println(enJsonHumalis(determinantHumalis(c["a"])))
+        println(enJsonHumalis(produitScalaireHumalis(c["u"], c["v"])))
+    }
 }
 `;
+      writeFileSync(join(dossier, 'Valeurs.kt'), valeursKt);
+      writeFileSync(join(dossier, 'Formats.kt'), formatsKt);
+      writeFileSync(join(dossier, 'corpus.json'), JSON.stringify(CORPUS_ALEATOIRE));
       writeFileSync(join(dossier, 'Essai.kt'), codeKt);
-      const jar = join(dossier, 'essai.jar');
-      const comp = spawnSync(cheminKotlinc, ['Essai.kt', '-include-runtime', '-d', jar], { cwd: dossier, encoding: 'utf8', timeout: 120_000 });
-      expect(comp.status, comp.stderr).toBe(0);
-      const exec = spawnSync('java', ['-jar', jar], { cwd: dossier, encoding: 'utf8', timeout: 30_000 });
-      expect(exec.status, exec.stderr).toBe(0);
-      expect(exec.stdout.trim().split('\n')).toEqual(lignesNode.slice(0, ENTETE_ATTENDU.length));
+      const sortie = executerKotlinJvm(jvm, dossier, ['Valeurs.kt', 'Formats.kt', 'Essai.kt'], `${paquet}.EssaiKt`);
+      const lignesKt = sortie.trimEnd().split('\n');
+      expect(lignesKt.slice(0, ENTETE_ATTENDU.length)).toEqual(ENTETE_ATTENDU.map(ligne => ligne.replaceAll(' ', '')));
+      expect(lignesKt).toEqual(lignesNode);
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
-  }, 120_000);
+  }, 240_000);
 
   it('cible Windows (C#) : arrondit à 12 chiffres significatifs tout en gardant les entiers exacts', () => {
     const r = compiler(programme('page "accueil" :', '>titre "M"', '>calcul m = matrice [[1, 2], [3, 4]]', '>texte "{determinant de m}"'));

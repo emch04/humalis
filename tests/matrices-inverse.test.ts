@@ -10,12 +10,13 @@ import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProgrammeGodot, verifierLogiqueGodot } from '../src/cibles/godot/gdscript.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { executerKotlinJvm, outilsJvm } from './aide-kotlin-jvm.js';
 import { programme } from './analyse/aide.js';
 
 // Essais de « matrice inverse de » sur les matrices aux échelles mêlées, les matrices ordinaires
 // (non-régression des sorties propres de main) et la parité exacte sur toutes les cibles :
 // --cible programme (Node), C (Accelerate et -DH_SANS_BLAS), Apple (Swift 6), Godot (HUMALIS_GODOT),
-// Android (Kotlin si kotlinc est présent) et Windows (C# si dotnet / HUMALIS_DOTNET est présent).
+// Android (Kotlin sur la JVM) et Windows (C# si dotnet / HUMALIS_DOTNET est présent).
 
 const compilateurC = process.env.CC || 'cc';
 const ccPresent = spawnSync(compilateurC, ['--version'], { encoding: 'utf8' }).status === 0;
@@ -26,8 +27,8 @@ const surMac = process.platform === 'darwin';
 const cheminGodot = process.env.HUMALIS_GODOT;
 const godotPresent = Boolean(cheminGodot && existsSync(cheminGodot));
 
-const cheminKotlinc = process.env.HUMALIS_KOTLINC || 'kotlinc';
-const kotlincPresent = spawnSync(cheminKotlinc, ['-version'], { encoding: 'utf8' }).status === 0;
+const jvm = outilsJvm();
+const raisonSautJvm = 'compilateurAbsent' in jvm ? jvm.raison : undefined;
 
 const cheminDotnet = process.env.HUMALIS_DOTNET || 'dotnet';
 const dotnetPresent = spawnSync(cheminDotnet, ['--version'], { encoding: 'utf8' }).status === 0;
@@ -369,41 +370,20 @@ print("H6=" + jsonMatJs(inverseMatriceHumalis(h6)))
     expect(valeursKt).toContain('minOf(maxLigne[i], maxColonne[j]) * 1e-13');
   });
 
-  it.skipIf(!kotlincPresent)('cible Android (Kotlin via kotlinc) : exactement les mêmes sorties que Node + Hilbert 6×6 conforme à NumPy', () => {
-    const lignesNode = executerNode(SOURCE_PARITE).trim().split('\n');
+  it.skipIf(raisonSautJvm !== undefined)(`cible Android (Kotlin sur la JVM) : mêmes valeurs et même JSON que Node + Hilbert 6×6 conforme à NumPy${raisonSautJvm ? ' (sauté : ' + raisonSautJvm + ')' : ''}`, () => {
+    // Node affiche les matrices brutes avec des espaces. Android les affiche en JSON compact.
+    const lignesNode = executerNode(SOURCE_PARITE).trim().split('\n')
+      .map(ligne => ligne.startsWith('[ [') ? ligne.replaceAll(' ', '') : ligne);
     const r = compiler(programme('page "accueil" :', '>titre "M"', '>calcul m = matrice [[1, 0], [0, 0,0000000000000001]]', '>texte "{matrice inverse de m}"'));
     const projet = genererProjetAndroid(r.application!, { nom: 'Parite', source: 'parite.humalis' }).fichiers;
     const valeursKt = [...projet.entries()].find(([k]) => k.endsWith('/Valeurs.kt'))![1];
-    const debut = valeursKt.indexOf('// ─── Les matrices (niveau 5)');
-    const fin = valeursKt.indexOf('\nfun anneeHumalis(', debut);
-    const extraitMatrices = valeursKt.slice(debut, fin);
+    const formatsKt = [...projet.entries()].find(([k]) => k.endsWith('/Formats.kt'))![1];
+    const paquet = valeursKt.match(/^package (.+)$/m)![1]!;
 
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-inv-kt-'));
     try {
-      const codeKt = `
-fun nombre(v: Any?): Double = when (v) { is Number -> v.toDouble(); else -> 0.0 }
-fun formaterNombre(x: Double): String = x.toString()
-private fun extraitHumalis(v: Any?): String = v.toString()
-private fun collectionLueHumalis(mot: String, v: Any?): List<Any?> = v as List<Any?>
-${extraitMatrices}
+      const codeKt = `package ${paquet}
 
-fun formaterJs(x: Double): String {
-    if (x == 0.0) return "0"
-    if (x == Math.floor(x) && Math.abs(x) < 1e21) return java.math.BigDecimal.valueOf(x).toBigInteger().toString()
-    var s = String.format(java.util.Locale.ROOT, "%.15g", x)
-    val idx = s.indexOf('e')
-    if (idx >= 0) {
-        val mant = s.substring(0, idx).trimEnd('0').trimEnd('.')
-        val signe = s[idx + 1]
-        val exp = s.substring(idx + 2).toInt()
-        s = "\${mant}e\${signe}\${exp}"
-    } else if (s.contains('.')) {
-        s = s.trimEnd('0').trimEnd('.')
-    }
-    return s
-}
-fun formaterMat(m: List<List<Double>>): String = m.joinToString(", ", "[ ", " ]") { l -> l.joinToString(", ", "[ ", " ]") { formaterJs(it) } }
-fun jsonMat(m: List<List<Double>>): String = m.joinToString(",", "[", "]") { l -> l.joinToString(",", "[", "]") { formaterJs(it) } }
 fun main() {
     val ordinaires = listOf(
         listOf(listOf(4.0, 7.0), listOf(2.0, 6.0)),
@@ -412,8 +392,8 @@ fun main() {
         listOf(listOf(3.0, 0.0, 2.0), listOf(2.0, 0.0, -2.0), listOf(0.0, 1.0, 1.0)),
         listOf(listOf(0.0, 1.0), listOf(1.0, 0.0)),
     )
-    for (m in ordinaires) println(formaterMat(inverseMatriceHumalis(m)))
-    println(jsonMat(inverseMatriceHumalis(listOf(listOf(0.3, 0.6, 0.1), listOf(0.2, 0.4, 0.5), listOf(0.7, 0.1, 0.3)))))
+    for (m in ordinaires) println(brutHumalis(inverseMatriceHumalis(m)))
+    println(enJsonHumalis(inverseMatriceHumalis(listOf(listOf(0.3, 0.6, 0.1), listOf(0.2, 0.4, 0.5), listOf(0.7, 0.1, 0.3)))))
     val mixtes = listOf(
         listOf(listOf(1.0, 0.0), listOf(0.0, 1e-16)),
         listOf(listOf(1e-200, 0.0), listOf(0.0, 1.0)),
@@ -422,21 +402,19 @@ fun main() {
         listOf(listOf(1e10, 0.0, 1.0), listOf(0.0, 1.0, 0.0), listOf(0.0, 0.0, 1e-10)),
         listOf(listOf(1.0, 2.0, 0.0), listOf(3.0, 4.0, 0.0), listOf(0.0, 0.0, 1e-16)),
     )
-    for (m in mixtes) println(formaterMat(inverseMatriceHumalis(m)))
-    for (m in mixtes) println(jsonMat(inverseMatriceHumalis(m)))
+    for (m in mixtes) println(brutHumalis(inverseMatriceHumalis(m)))
+    for (m in mixtes) println(enJsonHumalis(inverseMatriceHumalis(m)))
     val h6 = List(6) { i -> List(6) { j -> 1.0 / (i + j + 1) } }
-    println("H6=" + jsonMat(inverseMatriceHumalis(h6)))
+    println("H6=" + enJsonHumalis(inverseMatriceHumalis(h6)))
 }
 `;
+      writeFileSync(join(dossier, 'Valeurs.kt'), valeursKt);
+      writeFileSync(join(dossier, 'Formats.kt'), formatsKt);
       writeFileSync(join(dossier, 'Essai.kt'), codeKt);
-      const jar = join(dossier, 'essai.jar');
-      const comp = spawnSync(cheminKotlinc, ['Essai.kt', '-include-runtime', '-d', jar], { cwd: dossier, encoding: 'utf8', timeout: 120_000 });
-      expect(comp.status, comp.stderr).toBe(0);
-      const exec = spawnSync('java', ['-jar', jar], { cwd: dossier, encoding: 'utf8', timeout: 30_000 });
-      expect(exec.status, exec.stderr).toBe(0);
-      const lignesKt = exec.stdout.trim().split('\n');
-      expect(lignesKt.slice(0, LIGNES_PARITE_ATTENDUES.length)).toEqual(LIGNES_PARITE_ATTENDUES);
-      expect(lignesKt.slice(0, lignesNode.length)).toEqual(lignesNode);
+      const sortie = executerKotlinJvm(jvm, dossier, ['Valeurs.kt', 'Formats.kt', 'Essai.kt'], `${paquet}.EssaiKt`);
+      const lignesKt = sortie.trimEnd().split('\n');
+      expect(lignesKt.slice(0, -1)).toEqual(LIGNES_PARITE_ATTENDUES.map(ligne => ligne.replaceAll(' ', '')));
+      expect(lignesKt.slice(0, -1)).toEqual(lignesNode);
 
       if (numpyPresent) {
         const ref = calculerReferencesNumpy();
@@ -446,7 +424,7 @@ fun main() {
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
-  }, 120_000);
+  }, 240_000);
 
   it('cible Windows (C#) : utilise la règle par ligne et colonne', () => {
     const r = compiler(programme('page "accueil" :', '>titre "M"', '>calcul m = matrice [[1, 0], [0, 0,0000000000000001]]', '>texte "{matrice inverse de m}"'));
