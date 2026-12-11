@@ -38,7 +38,7 @@ import { camel } from '../web/noms.js';
 import { simplifier } from '../../analyse/elements.js';
 import { ligneLocale } from '../../fichiers.js';
 import { repereLigne } from '../lignes-humalis.js';
-import { HUMALIS_C, HUMALIS_H } from './execution.js';
+import { executionC, HUMALIS_C, HUMALIS_H } from './execution.js';
 import { FICHIERS_MATHS_C } from './maths-core-math.js';
 import { aiguillage, fonctionsEntieres, versionEntiere } from './entiers-rapides.js';
 import { analyserFormes, AUCUNE_FORME, PROGRAMME, type AnalyseFormes, type Forme } from './formes.js';
@@ -2965,11 +2965,12 @@ erreur l'arrête (le message, avec sa ligne dans \`${options.source}\`, est écr
   const fils = application.fonctions.some((f) => f.suite) || /"type":"(lancementTache|tacheLancee)"/.test(jsonProgramme) || /"parallele":true/.test(jsonProgramme);
   const prefixeMaths = avecMaths ? '#ifndef H_MATHS_EXACTES\n#define H_MATHS_EXACTES 1\n#endif\n' : '';
   const entete = prefixeMaths + (fils ? HUMALIS_H : `/* Ce programme ne lance pas de tâche : un seul fil d'exécution. */\n#ifndef H_SANS_FILS\n#define H_SANS_FILS 1\n#endif\n${HUMALIS_H}`);
+  const execution = nomme(code, 'h_trier_nombres') ? executionC(true) : HUMALIS_C;
   return new Map([
     ...natifs,
     ['programme.c', code],
     ['humalis.h', entete],
-    ['humalis.c', avecArchives ? C_ARCHIVES_EN_TETE + HUMALIS_C + C_ARCHIVES : HUMALIS_C],
+    ['humalis.c', avecArchives ? C_ARCHIVES_EN_TETE + execution + C_ARCHIVES : execution],
     ['Makefile', makefile],
     ['LISEZMOI.md', lisezmoi],
     // Lié à la bibliothèque C de DuckDB : ses licences et celles de ce qu'elle embarque.

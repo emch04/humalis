@@ -254,6 +254,25 @@ describe.skipIf(!ccPresent)('la cible C : la même sortie que la cible programme
   }, 60_000);
 
   const corpus = new URL('./cible-c/', import.meta.url).pathname;
+  it('le tri numérique C conserve les représentations et l’ordre des égalités', () => {
+    const source = programme('programme :', '>afficher trier [2, 1]');
+    const { dossier } = produire(source, 'tri-nombres-binaire');
+    try {
+      const cwd = join(dossier, 'c');
+      const sonde = join(corpus, 'tri-nombres-binaire.c');
+      const options = asan ? ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] : [];
+      const cc = spawnSync(compilateurC, [...options, '-O1', '-std=c11', '-pthread', '-Wall', '-Wextra',
+        '-I.', '-o', 'sonde', sonde, 'humalis.c'], { cwd, encoding: 'utf8' });
+      expect(cc.stderr).toBe('');
+      expect(cc.status).toBe(0);
+      const resultat = lancer([join(cwd, 'sonde')], [], {}, join(dossier, 'lance-sonde'));
+      expect(resultat.erreur).toBe('');
+      expect(resultat.code).toBe(0);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   for (const fichier of readdirSync(corpus).filter((f) => f.endsWith('.humalis')).sort()) {
     it(`${fichier}`, () => {
       const source = readFileSync(join(corpus, fichier), 'utf8');
@@ -264,6 +283,16 @@ describe.skipIf(!ccPresent)('la cible C : la même sortie que la cible programme
 });
 
 describe.skipIf(!ccPresent)('la cible C : le code produit', () => {
+  it('inclut la voie rapide seulement pour un tri numérique direct', () => {
+    const execution = (action: string) => genererProgrammeC(
+      compiler(programme('programme :', `>${action}`)).application!,
+      { nom: 'tri', source: 'tri.humalis' },
+    ).get('humalis.c');
+    expect(execution('afficher trier [2, 1]')).toContain('static void h_tri_entiers_32(');
+    expect(execution('afficher trier ["b", "a"]')).not.toContain('static void h_tri_entiers_32(');
+    expect(execution('afficher "h_trier_nombres"')).not.toContain('static void h_tri_entiers_32(');
+  });
+
   it('se lit : une fonction C par fonction Humalis, une variable par case, une ligne par action', () => {
     const r = compiler(readFileSync(new URL('../exemples/compter-mots.humalis', import.meta.url), 'utf8'));
     const c = genererProgrammeC(r.application!, { nom: 'compter-mots', source: 'compter-mots.humalis' }).get('programme.c')!;

@@ -6,8 +6,11 @@
 import { C_STATISTIQUES } from './execution-statistiques.js';
 import { C_FOURIER } from './execution-fourier.js';
 import { C_EDO } from './execution-edo.js';
+import { C_TRI_NUMERIQUE } from './execution-tri-numerique.js';
 
-export const C_CALCULS = String.raw`
+const C_TRI_GENERIQUE = 'HValeur h_trier_nombres(HValeur liste, bool decroissant) { return h_liste_triee(liste, "trier", h_comparer_nombres, &decroissant); }';
+
+export const calculsC = (triNumerique: boolean) => String.raw`
 /* ─── Number() de JavaScript ──────────────────────────────────────────── */
 
 static bool h_espace_js(uint32_t c) {
@@ -914,7 +917,7 @@ static HValeur h_liste_triee(HValeur liste, const char *mot, HComparer comparer,
   return r;
 }
 
-HValeur h_trier_nombres(HValeur liste, bool decroissant) { return h_liste_triee(liste, "trier", h_comparer_nombres, &decroissant); }
+${triNumerique ? C_TRI_NUMERIQUE : C_TRI_GENERIQUE}
 HValeur h_trier_decimaux(HValeur liste, bool decroissant) { return h_liste_triee(liste, "trier", h_tri_decimaux, &decroissant); }
 HValeur h_trier_textes(HValeur liste, bool decroissant) { return h_liste_triee(liste, "trier", h_comparer_textes, &decroissant); }
 

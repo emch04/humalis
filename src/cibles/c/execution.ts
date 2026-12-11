@@ -7,7 +7,7 @@ import { C_BASE } from './execution-base.js';
 import { C_TEXTES } from './execution-textes.js';
 import { C_DECIMAUX_OCTETS } from './execution-decimaux-octets.js';
 import { C_LISTES } from './execution-listes.js';
-import { C_CALCULS } from './execution-calculs.js';
+import { calculsC } from './execution-calculs.js';
 import { C_JSON } from './execution-json.js';
 import { C_SYSTEME } from './execution-systeme.js';
 import { C_MATRICES } from './execution-matrices.js';
@@ -27,4 +27,9 @@ export { HUMALIS_CARTE_H } from './execution-micrologiciel.js';
  * les tâches de l'ordinateur, et les suites et le calcul en parallèle qui reposent sur elles, n'y sont pas.
  * C_CARTE est la carte graphique des jeux (execution-carte.ts), calculée sur le processeur.
  */
-export const HUMALIS_C = C_BASE + C_TEXTES + C_DECIMAUX_OCTETS + C_LISTES + C_CALCULS + C_JSON + C_MATRICES + C_SYSTEME + '\n#ifndef H_CARTE\n' + C_TACHES + C_SUITES + C_PARALLELE + '\n#endif\n' + C_MOTIFS + C_CARTE + C_MICROLOGICIEL + C_PERSISTANCE + C_XML;
+export const executionC = (triNumerique: boolean) =>
+  C_BASE + C_TEXTES + C_DECIMAUX_OCTETS + C_LISTES + calculsC(triNumerique) + C_JSON + C_MATRICES + C_SYSTEME
+  + '\n#ifndef H_CARTE\n' + C_TACHES + C_SUITES + C_PARALLELE + '\n#endif\n'
+  + C_MOTIFS + C_CARTE + C_MICROLOGICIEL + C_PERSISTANCE + C_XML;
+
+export const HUMALIS_C = executionC(false);
