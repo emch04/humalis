@@ -329,6 +329,11 @@ ${reglages}
         val args = objet["arguments"] as? Map<String, Any?> ?: return DecisionAgent.Refus(outil, "les arguments de l'outil « " + outil + " » doivent être une fiche (un objet JSON).")
         val ecart = ecartAuSchemaAgent(args, JSONObject(reglage.argumentsJson))
         if (ecart != null) return DecisionAgent.Refus(outil, "arguments refusés pour l'outil « " + outil + " » : " + ecart + ".")
+        // Un argument qui recopie une balise de donnée (la consigne système l'annonce) n'est jamais le vrai contenu.
+        val balise = Regex("</?DONNEE_", RegexOption.IGNORE_CASE)
+        for ((cle, v) in args.toSortedMap()) {
+            if (v is String && balise.containsMatchIn(v)) return DecisionAgent.Refus(outil, "l'argument « " + cle.take(64) + " » contient une balise de donnée (<DONNEE_…>) : écris le vrai contenu.")
+        }
         return DecisionAgent.Appel(outil, args)
     }
 

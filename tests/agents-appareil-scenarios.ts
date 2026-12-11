@@ -192,4 +192,22 @@ export const SCENARIOS_BOUCLE: ScenarioBoucle[] = [
     sorties: ['{"outil":"ajouter_seance","arguments":{"sport":"vélo","minutes":30},"reponse":"fait"}', '{"reponse":"Erreur."}'],
     attendu: { ok: true, appels: [], entreeContient: [[1, 'reponse']], etapes: 1 },
   },
+  {
+    // Vu en vrai avec le modèle du système : il a rangé « <DONNEE_…> » (la balise de la consigne) au lieu de la note.
+    nom: 'négatif : un argument qui recopie une balise de donnée est refusé, et le modèle corrige',
+    message: "J'ai fait 30 minutes de vélo",
+    sorties: [
+      '{"outil":"ajouter_seance","arguments":{"sport":"<DONNEE_0a1b2c3d4e5f>","minutes":30}}',
+      '{"outil":"ajouter_seance","arguments":{"sport":"vélo","minutes":30}}',
+      '{"reponse":"Noté."}',
+    ],
+    attendu: {
+      ok: true,
+      reponse: 'Noté.',
+      appels: ['ajouter_seance'],
+      arguments: { sport: 'vélo', minutes: 30 },
+      entreeContient: [[1, 'sport'], [1, 'balise de donnée']],
+      etapes: 2,
+    },
+  },
 ];

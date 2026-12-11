@@ -357,6 +357,12 @@ ${session ? `    private var suitLeCompte = false
         if let ecart = ecartAuSchemaAgent(args, schema) {
             return .refus(outil, "arguments refusés pour l'outil « \\(outil) » : \\(ecart).")
         }
+        // Un argument qui recopie une balise de donnée (la consigne système l'annonce) n'est jamais le vrai contenu.
+        for cle in args.keys.sorted() {
+            if let s = args[cle] as? String, s.range(of: "</?DONNEE_", options: [.regularExpression, .caseInsensitive]) != nil {
+                return .refus(outil, "l'argument « \\(cle.prefix(64)) » contient une balise de donnée (<DONNEE_…>) : écris le vrai contenu.")
+            }
+        }
         return .appel(outil, args)
     }
 

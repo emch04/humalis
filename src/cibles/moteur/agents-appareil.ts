@@ -206,6 +206,10 @@ export function decisionDe(brut, def) {
   if (!estFiche(args)) return { outil, refus: "les arguments de l'outil « " + outil + ' » doivent être une fiche (un objet JSON).' };
   const ecart = ecartAuSchema(args, def.outils[outil].arguments);
   if (ecart) return { outil, refus: "arguments refusés pour l'outil « " + outil + ' » : ' + ecart + '.' };
+  // Un argument qui recopie une balise de donnée (la consigne système l'annonce) n'est jamais le vrai contenu.
+  for (const cle of Object.keys(args).sort()) {
+    if (typeof args[cle] === 'string' && /<\\/?DONNEE_/i.test(args[cle])) return { outil, refus: "l'argument « " + cle.slice(0, 64) + ' » contient une balise de donnée (<DONNEE_…>) : écris le vrai contenu.' };
+  }
   return { outil, arguments: args };
 }
 

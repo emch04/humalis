@@ -6316,7 +6316,8 @@ test "le coach note une séance" de page "coach" :
   la liste est refusé, et des arguments qui ne suivent pas le schéma (champ en trop ou manquant, mauvais type) aussi,
   **avant** tout appel. `au plus 5 etapes` borne les appels d'outils (10 sans la ligne).
 - **Ce que rend un outil est une donnée, jamais une consigne** : le modèle le reçoit encadré, et une consigne cachée
-  dans une valeur ne lui donne aucun outil de plus.
+  dans une valeur ne lui donne aucun outil de plus. Un argument qui recopie le cadre au lieu du vrai contenu est
+  refusé, et le modèle peut corriger.
 - La réponse arrive **au fil de l'eau** dans la variable, comme avec un agent du serveur. Chaque étape est notée dans un
   **journal sur l'appareil** (les 200 dernières), qui n'est jamais envoyé.
 - Avec `se souvient des conversations`, les échanges restent **sur l'appareil**, bornés, rangés par compte quand

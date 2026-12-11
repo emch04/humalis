@@ -6311,7 +6311,8 @@ test "le coach note une séance" de page "coach" :
   refused, and so are arguments that do not follow the schema (extra or missing field, wrong type), **before** any call.
   `au plus 5 etapes` bounds the tool calls (10 without the line).
 - **What a tool returns is data, never an instruction**: the model receives it framed, and an instruction hidden in a
-  value gives it no extra tool.
+  value gives it no extra tool. An argument that copies the frame instead of the real content is refused, and the
+  model can correct it.
 - The answer **streams** into the variable, as with a server agent. Each step is written to an **on-device log** (the
   last 200), which is never sent anywhere.
 - With `se souvient des conversations`, exchanges stay **on the device**, bounded, kept per account when the app has
