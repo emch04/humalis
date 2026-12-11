@@ -1,0 +1,253 @@
+/**
+ * Découverte des outils externes de la cible Unreal Engine 5 (Zone 8, étape U0) :
+ * - Unreal Engine 5.9+ (`HUMALIS_UNREAL`, `UNREAL_ENGINE`, `UE_ROOT`, dossier standard ou `PATH`),
+ * - réglage `BuildConfiguration.xml` plafonné pour 16 Go de mémoire unifiée,
+ * - Blender (5.2 LTS / 5.3+) et FFmpeg s'ils sont installés.
+ *
+ * Aucun outil externe n'est requis pour compiler un projet texte : ils n'interviennent qu'à l'importation,
+ * la construction ou le rendu hors écran, et sont toujours appelés sans shell (`spawnSync` avec tableau d'arguments).
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import { VERSION_UNREAL, VERSION_UNREAL_MAJEURE, VERSION_UNREAL_MINEURE } from './version.js';
+
+export interface InstallationUnreal {
+  ok: true;
+  racine: string;
+  editeurCmd: string;
+  runUat?: string;
+  version: string;
+  majeure: number;
+  mineure: number;
+  correctif: number;
+}
+
+export interface RefusUnreal {
+  ok: false;
+  raison: 'variable-invalide' | 'trop-ancien' | 'absent';
+  version?: string;
+  message: string;
+}
+
+export type ResultatUnreal = InstallationUnreal | RefusUnreal;
+
+export interface OptionsDecouverteUnreal {
+  env?: Record<string, string | undefined>;
+  plateforme?: NodeJS.Platform;
+  dossierPersonnel?: string;
+  existe?: (chemin: string) => boolean;
+  lire?: (chemin: string) => string | undefined;
+}
+
+export interface OutilExterne {
+  chemin: string;
+  version: string;
+}
+
+function sousDossierBinaires(plateforme: NodeJS.Platform): { dossier: string; editeurCmd: string; runUat: string } {
+  if (plateforme === 'win32') return { dossier: 'Win64', editeurCmd: 'UnrealEditor-Cmd.exe', runUat: 'RunUAT.bat' };
+  if (plateforme === 'linux') return { dossier: 'Linux', editeurCmd: 'UnrealEditor-Cmd', runUat: 'RunUAT.sh' };
+  return { dossier: 'Mac', editeurCmd: 'UnrealEditor-Cmd', runUat: 'RunUAT.sh' };
+}
+
+/** Déduit le dossier racine d'Unreal depuis un chemin (racine UE_5.9, UnrealEditor-Cmd, ou UnrealEditor.app). */
+function normaliserRacine(candidat: string, plateforme: NodeJS.Platform): string {
+  const propre = candidat.replace(/[\\/]+$/, '');
+  const nom = basename(propre);
+  const { editeurCmd } = sousDossierBinaires(plateforme);
+  if (nom === editeurCmd || nom === 'UnrealEditor' || nom === 'UnrealEditor.exe' || nom === 'UnrealEditor.app') {
+    // .../Engine/Binaries/<Plateforme>/UnrealEditor-Cmd → remonte de 3 niveaux vers la racine UE
+    return dirname(dirname(dirname(dirname(propre))));
+  }
+  if (nom === 'Engine') return dirname(propre);
+  return propre;
+}
+
+function lireVersionBuild(racine: string, lire: (chemin: string) => string | undefined): { majeure: number; mineure: number; correctif: number; version: string } | undefined {
+  const texte = lire(join(racine, 'Engine', 'Build', 'Build.version'));
+  if (!texte) return undefined;
+  try {
+    const json = JSON.parse(texte) as { MajorVersion?: unknown; MinorVersion?: unknown; PatchVersion?: unknown };
+    if (typeof json.MajorVersion !== 'number' || typeof json.MinorVersion !== 'number') return undefined;
+    const correctif = typeof json.PatchVersion === 'number' ? json.PatchVersion : 0;
+    return {
+      majeure: json.MajorVersion,
+      mineure: json.MinorVersion,
+      correctif,
+      version: `${json.MajorVersion}.${json.MinorVersion}.${correctif}`,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function versionSuffisante(majeure: number, mineure: number): boolean {
+  return majeure > VERSION_UNREAL_MAJEURE || (majeure === VERSION_UNREAL_MAJEURE && mineure >= VERSION_UNREAL_MINEURE);
+}
+
+/** Emplacements connus d'Unreal Engine 5.9+ selon le système (sans chemin propre à une machine). */
+function candidatsStandards(plateforme: NodeJS.Platform, env: Record<string, string | undefined>, dossierPersonnel: string): string[] {
+  const versions = ['UE_5.10', 'UE_5.9'];
+  const liste: string[] = [];
+  if (plateforme === 'darwin') {
+    const racineComptes = dirname(dossierPersonnel);
+    for (const v of versions) {
+      liste.push(join(racineComptes, 'Shared', 'Epic Games', v));
+      liste.push(join('/Applications', 'Epic Games', v));
+    }
+    liste.push('/opt/UnrealEngine');
+  } else if (plateforme === 'win32') {
+    const base = env.ProgramFiles ?? 'C:/Program Files';
+    for (const v of versions) liste.push(join(base, 'Epic Games', v));
+  } else {
+    for (const v of versions) {
+      liste.push(join(dossierPersonnel, 'UnrealEngine', v));
+      liste.push(join('/opt', 'UnrealEngine', v));
+    }
+    liste.push(join(dossierPersonnel, 'UnrealEngine'), '/opt/UnrealEngine');
+  }
+  return liste;
+}
+
+function lireFichierUtf8(chemin: string): string | undefined {
+  try {
+    return readFileSync(chemin, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+function verifierCandidat(
+  candidat: string,
+  plateforme: NodeJS.Platform,
+  existe: (chemin: string) => boolean,
+  lire: (chemin: string) => string | undefined,
+): ResultatUnreal | undefined {
+  const { dossier, editeurCmd, runUat } = sousDossierBinaires(plateforme);
+  const racine = normaliserRacine(candidat, plateforme);
+  const binaire = join(racine, 'Engine', 'Binaries', dossier, editeurCmd);
+  const binaireDirect = existe(candidat) && basename(candidat) === editeurCmd ? candidat : undefined;
+  const cmd = binaireDirect ?? (existe(binaire) ? binaire : undefined);
+  if (!cmd) return undefined;
+
+  const infoVersion = lireVersionBuild(racine, lire);
+  const uat = join(racine, 'Engine', 'Build', 'BatchFiles', runUat);
+  if (infoVersion && !versionSuffisante(infoVersion.majeure, infoVersion.mineure)) {
+    return {
+      ok: false,
+      raison: 'trop-ancien',
+      version: infoVersion.version,
+      message: `Unreal Engine ${infoVersion.version} est trop ancien pour ce projet (il faut Unreal Engine ${VERSION_UNREAL} ou plus récent) : indiquez une installation plus récente dans HUMALIS_UNREAL ou compilez avec --sans-importer.`,
+    };
+  }
+  const version = infoVersion?.version ?? `${VERSION_UNREAL}.0`;
+  return {
+    ok: true,
+    racine,
+    editeurCmd: cmd,
+    ...(existe(uat) ? { runUat: uat } : {}),
+    version,
+    majeure: infoVersion?.majeure ?? VERSION_UNREAL_MAJEURE,
+    mineure: infoVersion?.mineure ?? VERSION_UNREAL_MINEURE,
+    correctif: infoVersion?.correctif ?? 0,
+  };
+}
+
+/**
+ * Cherche Unreal Engine 5.9+ sur la machine : `HUMALIS_UNREAL`, sinon `UNREAL_ENGINE` / `UE_ROOT`, sinon les
+ * emplacements standard de la plateforme. Rend toujours un résultat structuré (installation ou refus clair).
+ */
+export function trouverUnreal(options: OptionsDecouverteUnreal = {}): ResultatUnreal {
+  const env = options.env ?? process.env;
+  const plateforme = options.plateforme ?? process.platform;
+  const dossierPersonnel = options.dossierPersonnel ?? homedir();
+  const existe = options.existe ?? existsSync;
+  const lire = options.lire ?? lireFichierUtf8;
+
+  const explicite = env.HUMALIS_UNREAL?.trim();
+  if (explicite) {
+    const verif = verifierCandidat(explicite, plateforme, existe, lire);
+    if (verif) return verif;
+    return {
+      ok: false,
+      raison: 'variable-invalide',
+      message: `La variable HUMALIS_UNREAL (« ${explicite} ») ne pointe pas vers une installation Unreal Engine ${VERSION_UNREAL}+ valide (UnrealEditor-Cmd introuvable). Corrigez HUMALIS_UNREAL ou compilez avec --sans-importer.`,
+    };
+  }
+
+  let tropAncien: RefusUnreal | undefined;
+  const variables = [env.UNREAL_ENGINE?.trim(), env.UE_ROOT?.trim()].filter((v): v is string => Boolean(v));
+  const candidats = [...variables, ...candidatsStandards(plateforme, env, dossierPersonnel)];
+  for (const candidat of candidats) {
+    const verif = verifierCandidat(candidat, plateforme, existe, lire);
+    if (!verif) continue;
+    if (verif.ok) return verif;
+    if (verif.raison === 'trop-ancien' && !tropAncien) tropAncien = verif;
+  }
+
+  if (tropAncien) return tropAncien;
+  return {
+    ok: false,
+    raison: 'absent',
+    message: `Unreal Engine ${VERSION_UNREAL} ou plus récent est introuvable sur cette machine : installez Unreal Engine ${VERSION_UNREAL} ou indiquez son chemin dans HUMALIS_UNREAL (ou compilez avec --sans-importer).`,
+  };
+}
+
+/**
+ * Réglage `BuildConfiguration.xml` d'UnrealBuildTool pour les machines à 16 Go de mémoire unifiée :
+ * plafonne le parallélisme de compilation C++ afin d'éviter la saturation mémoire.
+ */
+export function configurationConstruction16Go(maxActions = 2): string {
+  const actions = Math.max(1, Math.min(8, Math.trunc(maxActions)));
+  return [
+    '<?xml version="1.0" encoding="utf-8" ?>',
+    '<Configuration xmlns="https://www.unrealengine.com/BuildConfiguration">',
+    '  <ParallelExecutor>',
+    `    <MaxProcessorCount>${actions}</MaxProcessorCount>`,
+    '  </ParallelExecutor>',
+    '  <BuildConfiguration>',
+    `    <MaxParallelActions>${actions}</MaxParallelActions>`,
+    '    <bAllowUBAExecutor>false</bAllowUBAExecutor>',
+    '  </BuildConfiguration>',
+    '</Configuration>',
+    '',
+  ].join('\n');
+}
+
+/** Emplacement standard de `BuildConfiguration.xml` pour l'utilisateur courant. */
+export function cheminBuildConfiguration(plateforme: NodeJS.Platform = process.platform, dossierPersonnel: string = homedir(), env: Record<string, string | undefined> = process.env): string {
+  if (plateforme === 'win32') {
+    const appData = env.APPDATA ?? join(dossierPersonnel, 'AppData', 'Roaming');
+    return join(appData, 'Unreal Engine', 'UnrealBuildTool', 'BuildConfiguration.xml');
+  }
+  return join(dossierPersonnel, '.config', 'Unreal Engine', 'UnrealBuildTool', 'BuildConfiguration.xml');
+}
+
+/** Détecte Blender (optionnel : parcours Blender → glTF) sans jamais passer par un shell. */
+export function trouverBlender(env: Record<string, string | undefined> = process.env, plateforme: NodeJS.Platform = process.platform): OutilExterne | undefined {
+  const candidats = [
+    env.HUMALIS_BLENDER,
+    env.BLENDER,
+    'blender',
+    ...(plateforme === 'darwin' ? ['/Applications/Blender.app/Contents/MacOS/Blender'] : []),
+  ].filter((c): c is string => Boolean(c));
+  for (const chemin of candidats) {
+    const r = spawnSync(chemin, ['--version'], { encoding: 'utf8', timeout: 15_000 });
+    const m = /^Blender\s+(\d+\.\d+(?:\.\d+)?(?:\s+LTS)?)/m.exec(r.stdout ?? '');
+    if (!r.error && r.status === 0 && m) return { chemin: chemin.includes('/') || chemin.includes('\\') ? resolve(chemin) : chemin, version: m[1]! };
+  }
+  return undefined;
+}
+
+/** Détecte FFmpeg (optionnel : encodage vidéo en aval) sans jamais passer par un shell. */
+export function trouverFfmpeg(env: Record<string, string | undefined> = process.env): OutilExterne | undefined {
+  const candidats = [env.HUMALIS_FFMPEG, env.FFMPEG, 'ffmpeg'].filter((c): c is string => Boolean(c));
+  for (const chemin of candidats) {
+    const r = spawnSync(chemin, ['-version'], { encoding: 'utf8', timeout: 15_000 });
+    const m = /^ffmpeg version\s+([^\s]+)/m.exec(r.stdout ?? '');
+    if (!r.error && r.status === 0 && m) return { chemin: chemin.includes('/') || chemin.includes('\\') ? resolve(chemin) : chemin, version: m[1]! };
+  }
+  return undefined;
+}
