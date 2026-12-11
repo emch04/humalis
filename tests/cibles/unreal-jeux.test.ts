@@ -189,6 +189,36 @@ describe('cible Unreal (U6) : le projet d\'un jeu interactif', () => {
     expect(logique).toContain('jeu_.jouer_son_3d("/Game/Sons/choc.choc"');
   });
 
+  it('les manettes 2 à 4 : un joueur local par manette lue, sans écran partagé', () => {
+    const source = [
+      'page "duel" :',
+      '    variable gauche = fiche avec x -2 et y 0,5 et z 0',
+      '    variable droite = fiche avec x 2 et y 0,5 et z 0',
+      '    titre "Duel"',
+      '    scene 3d "duel" de 800 par 500 avec description "Deux cubes, un par manette" :',
+      '        cube a gauche.x, gauche.y, gauche.z de 1 par 1 par 1',
+      '        cube a droite.x, droite.y, droite.z de 1 par 1 par 1',
+      '    a chaque image :',
+      '        changer gauche.x par gauche.x + axe horizontal de la manette * ecart',
+      '        changer droite.x par droite.x + axe horizontal de la manette 2 * ecart',
+      '        si le bouton "a" de la manette 3 est enfonce :',
+      '            faire vibrer la manette 3 pendant 0,2 seconde',
+      '',
+    ].join('\n');
+    const { fichiers, diagnostics } = projet(source, 'duel');
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(fichiers.get('Source/Duel/HumalisLogique.h')!).toContain('static constexpr int manettes = 3;');
+    const logique = fichiers.get('Source/Duel/HumalisLogique.cpp')!;
+    expect(logique).toContain('jeu_.axe("horizontal", 2)');
+    expect(logique).toContain('jeu_.bouton("a", 3)');
+    expect(logique).toContain('jeu_.vibrer(hm::Valeur(0.2), 3)');
+    const moteur = fichiers.get('Source/Duel/HumalisJeu.cpp')!;
+    expect(moteur).toContain('UGameplayStatics::CreatePlayer(&Jeu, i, true)');
+    expect(moteur).toContain('SetForceDisableSplitscreen(true)');
+    // Un jeu qui ne lit que la première manette n'a qu'un joueur.
+    expect(projet(lire('garage/garage.humalis'), 'garage').fichiers.get('Source/Garage/HumalisLogique.h')!).toContain('static constexpr int manettes = 1;');
+  });
+
   it('une scène sans interaction reste sans C++ (profil « mise en scène et vidéo »)', () => {
     const { fichiers } = projet(lire('vitrine/vitrine.humalis'), 'vitrine');
     expect([...fichiers.keys()].some((k) => k.startsWith('Source/'))).toBe(false);

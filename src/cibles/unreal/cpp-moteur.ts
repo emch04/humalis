@@ -730,6 +730,7 @@ const JEU_CPP = String.raw`// Produit par Humalis : l'acteur du jeu (voir Humali
 #include "EngineUtils.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/PointLight.h"
@@ -1185,13 +1186,42 @@ public:
 			if (UEnhancedInputLocalPlayerSubsystem* Sous = Local->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>()) Sous->AddMappingContext(Contexte, 0);
 		}
 		Jeu.EnableInput(Joueur);
+		Joueurs.Reset();
+		Joueurs.Add(Joueur);
+		// Les manettes 2 à 4 : un joueur local chacune (Unreal donne la manette N au joueur N), sans écran partagé — la
+		// scène reste une seule vue. Chacun reçoit le même contexte d'Enhanced Input.
+		if (HumalisLogique::manettes > 1)
+		{
+			if (UGameViewportClient* Vue = Monde->GetGameViewport()) Vue->SetForceDisableSplitscreen(true);
+			for (int32 i = 1; i < HumalisLogique::manettes; ++i)
+			{
+				APlayerController* Autre = UGameplayStatics::GetPlayerController(&Jeu, i);
+				if (!Autre) Autre = UGameplayStatics::CreatePlayer(&Jeu, i, true);
+				if (!Autre) { UE_LOG(LogHumalis, Warning, TEXT("Humalis : le joueur de la manette %d n'a pas pu être créé."), i + 1); continue; }
+				if (ULocalPlayer* Local = Autre->GetLocalPlayer())
+				{
+					if (UEnhancedInputLocalPlayerSubsystem* Sous = Local->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>()) Sous->AddMappingContext(Contexte, 0);
+				}
+				Joueurs.Add(Autre);
+			}
+			UE_LOG(LogHumalis, Display, TEXT("Humalis : %d joueurs locaux (une manette chacun)."), Joueurs.Num());
+		}
 	}
 
-	FInputActionValue Valeur(const FString& Nom) const
+	/** Le joueur local de la manette N (1 à 4), s'il existe. */
+	TArray<TWeakObjectPtr<APlayerController>> Joueurs;
+	APlayerController* JoueurDe(int Manette) const
+	{
+		const int32 i = Manette - 1;
+		return Joueurs.IsValidIndex(i) ? Joueurs[i].Get() : nullptr;
+	}
+
+	FInputActionValue Valeur(const FString& Nom, int Manette = 1) const
 	{
 		const TObjectPtr<UInputAction>* Action = Actions.Find(Nom);
-		if (!Action || !Joueur) return FInputActionValue();
-		const UEnhancedPlayerInput* Entree = Cast<UEnhancedPlayerInput>(Joueur->PlayerInput);
+		const APlayerController* Lui = Manette == 1 ? Joueur : JoueurDe(Manette);
+		if (!Action || !Lui) return FInputActionValue();
+		const UEnhancedPlayerInput* Entree = Cast<UEnhancedPlayerInput>(Lui->PlayerInput);
 		return Entree ? Entree->GetActionValue(*Action) : FInputActionValue();
 	}
 
@@ -1216,11 +1246,10 @@ public:
 	}
 
 	bool touche(const std::string& Nom) override { return Valeur(FString(TEXT("touche:")) + VersFString(Nom)).Get<bool>(); }
-	bool bouton(const std::string& Nom, int Manette) override { return Manette == 1 && Valeur(FString(TEXT("bouton:")) + VersFString(Nom)).Get<bool>(); }
+	bool bouton(const std::string& Nom, int Manette) override { return Valeur(FString(TEXT("bouton:")) + VersFString(Nom), Manette).Get<bool>(); }
 	double axe(const std::string& Nom, int Manette) override
 	{
-		if (Manette != 1) return 0.0;
-		double V = Valeur(FString(TEXT("axe:")) + VersFString(Nom)).Get<FInputActionValue::Axis1D>();
+		double V = Valeur(FString(TEXT("axe:")) + VersFString(Nom), Manette).Get<FInputActionValue::Axis1D>();
 		// Le levier d'Unreal compte le haut en positif ; celui de Humalis, le bas (comme le web et Godot).
 		if (Nom == "vertical") V = -V;
 		V = std::fabs(V) < 0.15 ? 0.0 : FMath::Clamp(V, -1.0, 1.0);
@@ -1349,9 +1378,10 @@ public:
 
 	void vibrer(const hm::Valeur& Duree, int Manette) override
 	{
-		if (!Joueur || Manette != 1) return;
+		APlayerController* Lui = Manette == 1 ? Joueur : JoueurDe(Manette);
+		if (!Lui) return;
 		const float S = float(FMath::Clamp(hm::nombre_ou(Duree, 0.0), 0.0, 5.0));
-		Joueur->PlayDynamicForceFeedback(0.7f, S, true, true, true, true);
+		Lui->PlayDynamicForceFeedback(0.7f, S, true, true, true, true);
 	}
 
 	void tourner_camera(const hm::Valeur& Degres) override { AngleCamera += hm::nombre_ou(Degres, 0.0); }

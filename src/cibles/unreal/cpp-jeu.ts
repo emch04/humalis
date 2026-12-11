@@ -149,6 +149,12 @@ export class GenerateurJeuCpp extends GenerateurCpp {
     return r;
   }
 
+  /** Le plus grand numéro de manette lu (1 à 4) : le jeu crée autant de joueurs locaux. */
+  private manettes = 1;
+  private manette(n: number | undefined): void {
+    if (n !== undefined) this.manettes = Math.max(this.manettes, Math.min(4, Math.max(1, Math.floor(n))));
+  }
+
   private avertir(message: string, ligne = this.ligne): void {
     if (!this.diagnostics.some((d) => d.ligne === ligne && d.message === message)) this.diagnostics.push({ gravite: 'avertissement', ligne, message });
   }
@@ -186,8 +192,8 @@ export class GenerateurJeuCpp extends GenerateurCpp {
     const memeScene = (): string | undefined => (v.scene !== undefined && v.scene !== this.scene.id ? this.refuser(`la scène « ${v.scene.replace(/^scene-/, '')} » (le projet Unreal ne traduit que la première scène 3d du fichier)`) : undefined);
     switch (v.operation) {
       case 'touche': return `hm::Valeur(jeu_.touche(${chaineCpp(v.touche ?? '')}))`;
-      case 'bouton': return `hm::Valeur(jeu_.bouton(${chaineCpp(v.bouton ?? 'a')}, ${v.manette ?? 1}))`;
-      case 'axe': return `hm::Valeur(jeu_.axe(${chaineCpp(v.axe ?? 'horizontal')}, ${v.manette ?? 1}))`;
+      case 'bouton': this.manette(v.manette); return `hm::Valeur(jeu_.bouton(${chaineCpp(v.bouton ?? 'a')}, ${v.manette ?? 1}))`;
+      case 'axe': this.manette(v.manette); return `hm::Valeur(jeu_.axe(${chaineCpp(v.axe ?? 'horizontal')}, ${v.manette ?? 1}))`;
       case 'souris': return `hm::Valeur(jeu_.souris(${chaineCpp(v.axe ?? 'horizontal')}))`;
       case 'sceneTouchee': return memeScene() ?? 'hm::Valeur(jeu_.scene_touchee())';
       case 'point': return memeScene() ?? 'jeu_.point()';
@@ -257,7 +263,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
         return;
       }
       case 'arreterMusique': instruction('jeu_.arreter_musique()'); return;
-      case 'vibrer': instruction(`jeu_.vibrer(${s.duree ? x(s.duree) : 'hm::Valeur(0.2)'}, ${s.manette ?? 1})`); return;
+      case 'vibrer': this.manette(s.manette); instruction(`jeu_.vibrer(${s.duree ? x(s.duree) : 'hm::Valeur(0.2)'}, ${s.manette ?? 1})`); return;
       case 'tourner': instruction(`jeu_.tourner_camera(${x(s.angle)})`); return;
     }
   }
@@ -763,6 +769,8 @@ export class GenerateurJeuCpp extends GenerateurCpp {
       '\thm::Liste interface_humalis();',
       '\thm::Valeur gravite();',
       `\tstatic constexpr bool a_des_images = ${images.length > 0};`,
+      `\t/** Les manettes lues (1 à 4) : un joueur local par manette. */`,
+      `\tstatic constexpr int manettes = ${this.manettes};`,
       `\tstatic constexpr bool a_une_interface = ${entrees.length > 0};`,
       `\tstatic constexpr double largeur = ${nombreCpp(scene.largeur)};`,
       `\tstatic constexpr double hauteur = ${nombreCpp(scene.hauteur)};`,
