@@ -1796,6 +1796,26 @@ page "plage" :
         Ocean a 0, 0, 0 avec hauteur des vagues 0,5
 ```
 
+### Faire du jeu un projet Unreal Engine (module C++), le compiler puis le lancer | Turn the game into an Unreal Engine project (C++ module), build it, then run it
+```terminal
+humalis compile jeu.humalis --cible unreal --sortie jeu-unreal
+sh jeu-unreal/construire.sh
+sh jeu-unreal/jouer.sh
+sh jeu-unreal/jouer.sh --hors-ecran 300
+```
+
+### Poser dans le jeu un acteur C++ écrit à la main pour Unreal | Place a hand-written C++ actor for Unreal in the game
+```humalis racine
+utiliser composant "Ocean" sur web "./ocean.js" et sur unreal "./natif/Ocean.cpp"
+
+page "plage" :
+    scene 3d "plage" de 960 par 540 avec description "Une plage au coucher du soleil" :
+        camera a 0, 4, 9 regardant 0, 0, 0
+        Ocean a 0, 0, 0 avec hauteur des vagues 0,5
+    a chaque image :
+        tourner la camera de 0,1
+```
+
 ## Les programmes | Programs | programmes
 
 ### Écrire un programme en ligne de commande | Write a command-line program

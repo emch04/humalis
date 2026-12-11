@@ -13906,7 +13906,53 @@ page "documentation_44" dans "documentation" adresse "/documentation/scenes-3d-d
             rangee "`filmer.sh`, `filmer.ps1`", "offscreen sequence rendering followed by FFmpeg encoding (`.mp4`, `.mov` ProRes or `images`)"
             rangee "`LISEZMOI.md`", "instructions and transparent Epic Games license summary"
         texte "{accent "Unreal Engine license (Epic Games)."} Unlike Godot (MIT open source), Unreal Engine is distributed under Epic Games' proprietary license (`unrealengine.com/license`): free under $1M gross revenue; 5% royalty above $1M for games and interactive apps; $1,850/seat/year for non-game use (linear video, architecture, automotive) only when company annual gross revenue exceeds $1M (free below that, with no royalties on rendered videos). Unreal is never required."
-        texte "{accent "Current status (steps U0 to U5)."} The target already produces a complete Unreal Engine 5.9 project and assembles static 3D levels: primitives (`cube`, `sphere`, `plan`), `.glb`/`.gltf` models via Interchange with automatic Nanite, full PBR materials (albedo, metallic, roughness, normal, emissive, transparency, alpha clip, `ClearCoat` varnish, translucency/glass), camera and `mise au point` (`CineCameraActor`), sun, point lights, ambient light, `projecteur` (`ASpotLight`), `panneau lumineux` (`ARectLight`), physical or HDR sky, fog (including volumetric rays), `rendu realiste` (Lumen, Virtual Shadow Maps, exposure, bloom, ambient occlusion, `.cube` colour table converted to a 256×16 PNG LUT), `lumiere indirecte` (and `qui suit le soleil`), `reflets` (`BoxReflectionCapture`), `eau` (translucent water material with refraction and waves), `vent` (`WindDirectionalSource` + `avec feuillage`), `terrain` (`.glb` mesh and 35°–45° slope blend), `.hscene` sets (`decor` / `morceau` + `repere`), and instances (`HierarchicalInstancedStaticMeshComponent`). It also assembles `ULevelSequence` assets (`/Game/Sequences/`) and renders offscreen videos through Movie Render Queue + FFmpeg (`humalis filmer`, `humalis importer-blender`). C++ interactive logic (`a chaque image`, U6), Chaos physics and packaging (U7–U8) arrive in the following steps."
+        texte "{accent "Current status (steps U0 to U7)."} The target already produces a complete Unreal Engine 5.9 project and assembles static 3D levels: primitives (`cube`, `sphere`, `plan`), `.glb`/`.gltf` models via Interchange with automatic Nanite, full PBR materials (albedo, metallic, roughness, normal, emissive, transparency, alpha clip, `ClearCoat` varnish, translucency/glass), camera and `mise au point` (`CineCameraActor`), sun, point lights, ambient light, `projecteur` (`ASpotLight`), `panneau lumineux` (`ARectLight`), physical or HDR sky, fog (including volumetric rays), `rendu realiste` (Lumen, Virtual Shadow Maps, exposure, bloom, ambient occlusion, `.cube` colour table converted to a 256×16 PNG LUT), `lumiere indirecte` (and `qui suit le soleil`), `reflets` (`BoxReflectionCapture`), `eau` (translucent water material with refraction and waves), `vent` (`WindDirectionalSource` + `avec feuillage`), `terrain` (`.glb` mesh and 35°–45° slope blend), `.hscene` sets (`decor` / `morceau` + `repere`), and instances (`HierarchicalInstancedStaticMeshComponent`). It also assembles `ULevelSequence` assets (`/Game/Sequences/`) and renders offscreen videos through Movie Render Queue + FFmpeg (`humalis filmer`, `humalis importer-blender`). An interactive game also gets a C++ module (U6 and U7, below): logic, input, interface, sounds, sequences, saved games and Chaos physics. Packaging (U8) arrives in the next step."
+        soustitre "Interactive games in Unreal (C++ module)"
+        texte "An {accent "interactive"} program — `a chaque image`, events, keys, an interface `par-dessus la scene`, physics — also gets a {accent "C++ module"} (`Source/<Name>/`), compiled by Unreal (UnrealBuildTool, with Xcode on macOS, Visual Studio on Windows, Clang on Linux). A scene without interaction stays C++-free: it opens and renders without a compiler. The same file as a game for the web or Godot compiles as is:"
+        code humalis :
+            page "escalier" :
+                materiau "pierre" avec couleur "#8d8a84" et rugosite 0,9
+                variable heros = fiche avec x 0 et y 0 et z -2 et au_sol faux
+                variable balle = fiche avec x 3 et y 2 et z 0
+                titre "Escalier"
+                scene 3d "escalier" de 800 par 500 avec description "Un personnage au pied d'un mur, une balle à sa droite" et fond "ciel" :
+                    camera qui suit heros a 6 metres derriere sans traverser les murs
+                    plan a 0, 0, 0 de 30 par 30 avec materiau "pierre"
+                    cube a -1,8, 1, 2 de 0,4 par 2 par 6 avec materiau "pierre"
+                    personnage a heros.x, heros.y, heros.z de 1,8 metres
+                    sphere a balle.x, balle.y, balle.z de rayon 0,4 avec couleur "#e8a33c" et masse 1 et rebond 0,6
+                a chaque image :
+                    si la touche "gauche" est enfoncee :
+                        deplacer heros de 3 * ecart, 0, 0
+                    si la touche "espace" est enfoncee et heros.au_sol est vrai :
+                        pousser heros de 0, 5, 0
+                    appliquer une force de -4, 0, 0 a balle
+        code terminal :
+            humalis compile escalier.humalis --cible unreal --sortie escalier-ue
+            sh escalier-ue/construire.sh       # compiles the module, assembles the level, imports models and sounds
+            sh escalier-ue/jouer.sh            # runs the game (or: sh jouer.sh --hors-ecran 300)
+        liste :
+            texte "{accent "The logic"} (`HumalisLogique.cpp`) is translated to readable C++20: variables, records, lists, functions, texts, JSON, files, errors with their Humalis line, exact mathematics (the same results, bit for bit, as the other targets). `a chaque image` runs 60 times per second, at a fixed step, before physics."
+            texte "{accent "Input"} goes through Enhanced Input: the language's named keys, the gamepad (buttons, triggers, sticks), the mouse and the finger (`l'utilisateur touche …`, `point`)."
+            texte "{accent "The interface"} (`par-dessus la scene` and the page around the scene) is built with UMG: titles, texts, buttons, fields, progress bars, badges and counters, laid out at the nine screen places."
+            texte "{accent "Sounds"}: `jouer le son "choc.wav"`, `… depuis mur` (3D sound attenuated with distance), music, placed sources (`son "…" a x, y, z`), `murs qui etouffent le son` (ray occlusion). Unreal imports sounds as WAV."
+            texte "{accent "Sequences"}: `jouer la sequence "presentation"` plays the `/Game/Sequences/<Name>` asset (ULevelSequence)."
+            texte "{accent "Saved games and achievements"}, and remembered variables, are kept in an Unreal save game (`USaveGame`)."
+            texte "{accent "Physics"} is {accent "Chaos"}: rigid bodies (mass, `rebond`, `frottement`), vehicles from the `ChaosVehiclesPlugin` (engine, automatic gearbox, suspension and brakes tuned like the Humalis engine's), characters (`ACharacter`), `pousser`, `appliquer une force`, `conduire`, `deplacer`, `vitesse de`, `ce que touche le rayon depuis …`, `si caisse touche mur`, and the follow camera `sans traverser les murs`."
+            texte "{accent "What is not translated is refused with its line"}, before anything is written: tasks and channels (a game never waits), dates, networking, GPU compute, multiplayer rooms (keep `--cible web`, `apple`, `android`, `windows` or `godot` for a room-based game)."
+        texte "{accent "Measured differences with the Humalis engine (Jolt)."} A free fall follows the same trajectory within a millimetre; a bounce reaches the same height within 7 cm; at rest, Chaos places a ball in contact with the ground, Jolt 2 cm lower (its collision margin). A car tuned the same way (500 N·m, five gears, 1,500 N·m brakes per wheel) reaches the same speed after 3 seconds (within 0.2%) and brakes over a similar distance (within 5%); a character jumps within 6 cm. Chaos's engine, gearbox and tyres remain its own: trajectories are close, not bit-identical."
+        soustitre "The way out to Unreal (`sur unreal`)"
+        texte "What Humalis cannot draw is written in C++, in an Unreal class that inherits from `AActor`:"
+        code humalis :
+            utiliser composant "Ocean" sur web "./ocean.js" et sur unreal "./natif/Ocean.cpp"
+
+            page "plage" :
+                titre "Plage"
+                scene 3d "plage" de 800 par 500 avec description "Une mer qui ondule" :
+                    Ocean a 0, 0, 0 avec hauteur des vagues 0,5
+                a chaque image :
+                    tourner la camera de 0,1
+        texte "`Ocean.cpp` and its neighbouring header `Ocean.h` are copied to `Source/<Name>/Natif/`; the game places the actor in the scene and gives each setting to the property of the same name, in title case: `hauteur des vagues` sets `UPROPERTY() double HauteurVagues`. The phrase also works with `utiliser dessin 3d "Fanion" … et sur unreal "./natif/Fanion.cpp"`."
     sinon :
         texte "Une scène 3D écrite en Humalis se compile aussi en {accent "projet Unreal Engine 5.9"} : `--cible unreal` écrit un projet natif en texte (`.uproject`, `Config/*.ini` avec Lumen, Nanite et Virtual Shadow Maps, scripts Python d'éditeur, `construire.sh`, `construire.ps1`, `LISEZMOI.md`), sans code C++ requis pour la mise en scène statique. Le même fichier continue de se compiler vers `--cible web`, `--cible godot`, `--cible apple`, `--cible android` et `--cible windows`."
         code humalis :
@@ -13953,7 +13999,53 @@ page "documentation_44" dans "documentation" adresse "/documentation/scenes-3d-d
             rangee "`filmer.sh`, `filmer.ps1`", "rendu vidéo hors écran d'une séquence puis assemblage FFmpeg (`.mp4`, `.mov` ProRes ou `images`)"
             rangee "`LISEZMOI.md`", "mode d'emploi et rappel transparent de la licence Epic Games"
         texte "{accent "Licence d'Unreal Engine (Epic Games)."} Contrairement à Godot (licence libre MIT), Unreal Engine est soumis à la licence propriétaire d'Epic Games (`unrealengine.com/license`) : gratuit sous 1 M$ de recettes brutes ; 5 % de redevance au-delà d'1 M$ pour les jeux et applications interactives ; 1 850 $/poste/an hors jeu (vidéo linéaire, architecture, automobile) uniquement au-delà d'1 M$ de chiffre d'affaires annuel brut (gratuit en dessous, sans redevance sur les vidéos). Unreal n'est jamais imposé."
-        texte "{accent "État actuel (étapes U0 à U5)."} La cible produit déjà le projet Unreal Engine 5.9 complet et assemble les niveaux 3D statiques : primitives (`cube`, `sphere`, `plan`), modèles `.glb`/`.gltf` via Interchange avec Nanite automatique, matériaux PBR complets (albedo, métal, rugosité, relief, lueur, transparence, découpe, vernis `ClearCoat`, translucidité/verre), caméra et `mise au point` (`CineCameraActor`), soleil, lumières ponctuelles, lumière ambiante, `projecteur` (`ASpotLight`), `panneau lumineux` (`ARectLight`), ciel physique ou HDR, brouillard (y compris rayons volumétriques), `rendu realiste` (Lumen, ombres virtuelles, exposition, halo, occlusion, table de couleurs `.cube` convertie en LUT PNG 256×16), `lumiere indirecte` (et `qui suit le soleil`), `reflets` (`BoxReflectionCapture`), `eau` (matériau translucide avec réfraction et vagues), `vent` (`WindDirectionalSource` + `avec feuillage`), `terrain` (maillage `.glb` et mélange de pente 35°–45°), décors `.hscene` (`decor` / `morceau` + `repere`) et instances (`HierarchicalInstancedStaticMeshComponent`). Elle assemble aussi les séquences `ULevelSequence` (`/Game/Sequences/`) et rend les vidéos hors écran par Movie Render Queue + FFmpeg (`humalis filmer`, `humalis importer-blender`). La logique interactive C++ (`a chaque image`, U6), la physique Chaos et l'empaquetage (U7–U8) arrivent aux étapes suivantes."
+        texte "{accent "État actuel (étapes U0 à U7)."} La cible produit déjà le projet Unreal Engine 5.9 complet et assemble les niveaux 3D statiques : primitives (`cube`, `sphere`, `plan`), modèles `.glb`/`.gltf` via Interchange avec Nanite automatique, matériaux PBR complets (albedo, métal, rugosité, relief, lueur, transparence, découpe, vernis `ClearCoat`, translucidité/verre), caméra et `mise au point` (`CineCameraActor`), soleil, lumières ponctuelles, lumière ambiante, `projecteur` (`ASpotLight`), `panneau lumineux` (`ARectLight`), ciel physique ou HDR, brouillard (y compris rayons volumétriques), `rendu realiste` (Lumen, ombres virtuelles, exposition, halo, occlusion, table de couleurs `.cube` convertie en LUT PNG 256×16), `lumiere indirecte` (et `qui suit le soleil`), `reflets` (`BoxReflectionCapture`), `eau` (matériau translucide avec réfraction et vagues), `vent` (`WindDirectionalSource` + `avec feuillage`), `terrain` (maillage `.glb` et mélange de pente 35°–45°), décors `.hscene` (`decor` / `morceau` + `repere`) et instances (`HierarchicalInstancedStaticMeshComponent`). Elle assemble aussi les séquences `ULevelSequence` (`/Game/Sequences/`) et rend les vidéos hors écran par Movie Render Queue + FFmpeg (`humalis filmer`, `humalis importer-blender`). Un jeu interactif y reçoit un module C++ (U6 et U7, ci-dessous) : logique, entrées, interface, sons, séquences, sauvegardes et physique Chaos. L'empaquetage (U8) arrive à l'étape suivante."
+        soustitre "Les jeux interactifs dans Unreal (module C++)"
+        texte "Un programme {accent "interactif"} — `a chaque image`, des événements, des touches, une interface `par-dessus la scene`, de la physique — reçoit en plus un {accent "module C++"} (`Source/<Nom>/`), compilé par Unreal (UnrealBuildTool, avec Xcode sur macOS, Visual Studio sur Windows, Clang sur Linux). Une scène sans interaction reste sans C++ : elle s'ouvre et se filme sans compilateur. Le même fichier qu'un jeu pour le web ou Godot se compile tel quel :"
+        code humalis :
+            page "escalier" :
+                materiau "pierre" avec couleur "#8d8a84" et rugosite 0,9
+                variable heros = fiche avec x 0 et y 0 et z -2 et au_sol faux
+                variable balle = fiche avec x 3 et y 2 et z 0
+                titre "Escalier"
+                scene 3d "escalier" de 800 par 500 avec description "Un personnage au pied d'un mur, une balle à sa droite" et fond "ciel" :
+                    camera qui suit heros a 6 metres derriere sans traverser les murs
+                    plan a 0, 0, 0 de 30 par 30 avec materiau "pierre"
+                    cube a -1,8, 1, 2 de 0,4 par 2 par 6 avec materiau "pierre"
+                    personnage a heros.x, heros.y, heros.z de 1,8 metres
+                    sphere a balle.x, balle.y, balle.z de rayon 0,4 avec couleur "#e8a33c" et masse 1 et rebond 0,6
+                a chaque image :
+                    si la touche "gauche" est enfoncee :
+                        deplacer heros de 3 * ecart, 0, 0
+                    si la touche "espace" est enfoncee et heros.au_sol est vrai :
+                        pousser heros de 0, 5, 0
+                    appliquer une force de -4, 0, 0 a balle
+        code terminal :
+            humalis compile escalier.humalis --cible unreal --sortie escalier-ue
+            sh escalier-ue/construire.sh       # compile le module, assemble le niveau, importe modèles et sons
+            sh escalier-ue/jouer.sh            # lance le jeu (ou : sh jouer.sh --hors-ecran 300)
+        liste :
+            texte "{accent "La logique"} (`HumalisLogique.cpp`) est traduite en C++20 lisible : variables, fiches, listes, fonctions, textes, JSON, fichiers, erreurs avec leur ligne Humalis, mathématiques exactes (les mêmes résultats, au bit près, que les autres cibles). `a chaque image` joue 60 fois par seconde, au pas fixe, avant la physique."
+            texte "{accent "Les entrées"} passent par Enhanced Input : les touches nommées du langage, la manette (boutons, gâchettes, leviers), la souris et le doigt (`l'utilisateur touche …`, `point`)."
+            texte "{accent "L'interface"} (`par-dessus la scene` et la page autour de la scène) est construite en UMG : titres, textes, boutons, champs, barres de progression, badges et compteurs, posés aux neuf places de l'écran."
+            texte "{accent "Les sons"} : `jouer le son "choc.wav"`, `… depuis mur` (son 3d atténué avec la distance), la musique, les sources placées (`son "…" a x, y, z`), `murs qui etouffent le son` (occlusion par rayon). Unreal importe les sons en WAV."
+            texte "{accent "Les séquences"} : `jouer la sequence "presentation"` lit l'actif `/Game/Sequences/<Nom>` (ULevelSequence)."
+            texte "{accent "Les parties et les succès"}, et les variables mémorisées, sont gardés dans une sauvegarde d'Unreal (`USaveGame`)."
+            texte "{accent "La physique"} est celle de {accent "Chaos"} : corps rigides (masse, `rebond`, `frottement`), véhicules du greffon `ChaosVehiclesPlugin` (moteur, boîte automatique, suspension et freins réglés comme ceux du moteur Humalis), personnages (`ACharacter`), `pousser`, `appliquer une force`, `conduire`, `deplacer`, `vitesse de`, `ce que touche le rayon depuis …`, `si caisse touche mur`, et la caméra qui suit `sans traverser les murs`."
+            texte "{accent "Ce qui n'est pas traduit est refusé avec sa ligne"}, avant d'écrire quoi que ce soit : les tâches et les canaux (un jeu n'attend jamais), les dates, le réseau, le calcul sur la carte graphique, le multijoueur par les salons (gardez `--cible web`, `apple`, `android`, `windows` ou `godot` pour un jeu en salon)."
+        texte "{accent "Écarts mesurés avec le moteur Humalis (Jolt)."} Une chute libre suit la même trajectoire à moins d'un millimètre ; un rebond monte à la même hauteur à 7 cm près ; au repos, Chaos pose une boule au contact du sol, Jolt 2 cm plus bas (sa marge de collision). Une voiture réglée de même (500 N·m, cinq rapports, freins de 1 500 N·m par roue) atteint la même vitesse après 3 secondes (à 0,2 % près) et freine sur une distance voisine (à 5 % près) ; un personnage saute à 6 cm près. Le moteur, la boîte et les pneus de Chaos restent les siens : les trajectoires sont voisines, pas identiques au bit près."
+        soustitre "La porte de sortie vers Unreal (`sur unreal`)"
+        texte "Ce que Humalis ne sait pas dessiner s'écrit en C++, dans une classe d'Unreal qui hérite de `AActor` :"
+        code humalis :
+            utiliser composant "Ocean" sur web "./ocean.js" et sur unreal "./natif/Ocean.cpp"
+
+            page "plage" :
+                titre "Plage"
+                scene 3d "plage" de 800 par 500 avec description "Une mer qui ondule" :
+                    Ocean a 0, 0, 0 avec hauteur des vagues 0,5
+                a chaque image :
+                    tourner la camera de 0,1
+        texte "`Ocean.cpp` et son en-tête voisin `Ocean.h` sont recopiés dans `Source/<Nom>/Natif/` ; le jeu pose l'acteur dans la scène et donne à chaque réglage la propriété du même nom, en majuscules de mots : `hauteur des vagues` renseigne `UPROPERTY() double HauteurVagues`. La phrase vaut aussi pour `utiliser dessin 3d "Fanion" … et sur unreal "./natif/Fanion.cpp"`."
     ligne avec style "doc-suite" :
         lien "← 43. La vision par ordinateur" en anglais "← 43. Computer vision" vers "documentation_43"
         lien "Les mots-clés de Humalis en anglais →" en anglais "French keywords at a glance →" vers "documentation_45"
