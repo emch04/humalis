@@ -30,6 +30,7 @@ import { NOMS_JEUX, physiqueJs, reglagesSceneJs, sonJs, variablesDesFormes } fro
 import { NOMS_PHYSIQUE } from '../commun/physique-web.js';
 import { NOMS_CHEMINS } from '../commun/navigation3d.js';
 import { NOMS_JEUX3D, litLaSouris, reglagesScene3dJs } from '../commun/jeux3d-web.js';
+import { NOMS_SEQUENCE, sequencesJs } from '../commun/sequence-web.js';
 import { NOMS_MESURES_JS, placeBandeauMesures } from '../commun/mesures-scene.js';
 import { NOMS_CARTE } from '../commun/gpu-web.js';
 import { lieuNote } from '../commun/noter.js';
@@ -683,6 +684,9 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'physique':
         e.ligne(physiqueJs(action, x));
         return true;
+      case 'jouerSequence':
+        e.ligne(`jouerSequenceHumalis(${chaine(action.nom)});`);
+        return true;
       case 'verificationIdentite':
         e.bloc('if (await appareil.verifierIdentite()) {', () => this.ecrireActions(e, action.alors, locales, modif), action.sinon.length > 0 ? '} else {' : '}');
         if (action.sinon.length > 0) e.bloc('', () => this.ecrireActions(e, action.sinon, locales, modif), '}');
@@ -1266,9 +1270,13 @@ ${this.avecPlanificateur(corps.texte())}}
         const avecBandeau = Boolean(noeud.bandeauMesures || this.moteur.mesurer);
         const avecMesures = Boolean(avecBandeau || noeud.mesurer);
         const placeMesures = avecBandeau ? placeBandeauMesures((noeud.parDessus ?? []).map((e) => e.place)) : undefined;
+        const aJouerSequence = /"type":"jouerSequence"/.test(JSON.stringify(this.ecran.gestionnaires));
         this.avecHors(variablesDesFormes(noeud.corps), () => {
+          const sequence = noeud.troisD && this.ecran.sequences?.length
+            ? sequencesJs(this.ecran.sequences, traduire, !aJouerSequence)
+            : undefined;
           reglages = noeud.troisD
-            ? reglagesScene3dJs(noeud, traduire, { boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte), souris: litLaSouris(JSON.stringify(this.ecran.gestionnaires)), ...(avecMesures ? { mesurer: true } : {}), ...(avecBandeau ? { bandeauMesures: true, placeMesures } : {}) })
+            ? reglagesScene3dJs(noeud, traduire, { boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte), souris: litLaSouris(JSON.stringify(this.ecran.gestionnaires)), ...(avecMesures ? { mesurer: true } : {}), ...(avecBandeau ? { bandeauMesures: true, placeMesures } : {}), ...(sequence ? { sequence } : {}) })
             : reglagesSceneJs(noeud, traduire, { touche: this.jeu?.touches.get(noeud.id), boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte), ...(avecMesures ? { mesurer: true } : {}), ...(avecBandeau ? { bandeauMesures: true, placeMesures } : {}) });
         });
         const description = env ? this.texteInitial(noeud.description, env) : '';
@@ -1767,7 +1775,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 };
 
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
-export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
+export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
 const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
@@ -1807,6 +1815,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(NOMS_JEUX), `${dossier}/jeux.js`) +
     ligne(prendre(NOMS_SALONS), `${dossier}/salons.js`) +
     ligne(prendre(NOMS_JEUX3D), `${dossier}/jeux3d.js`) +
+    ligne(prendre(NOMS_SEQUENCE), `${dossier}/sequence.js`) +
     ligne(prendre(['simulationHumalis', 'recommencerSimulationHumalis']), `${dossier}/simulation.js`) +
     ligne(prendre(NOMS_PHYSIQUE), `${dossier}/physique.js`) +
     ligne(prendre(NOMS_CHEMINS), `${dossier}/chemins.js`) +

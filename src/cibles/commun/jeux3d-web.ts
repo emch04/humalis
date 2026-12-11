@@ -1806,7 +1806,11 @@ function dessiner(m, etat, options, listeBrute, toile) {
   };
   // @mesures:fin
   m.drainerEnvoisGpu();
-  const liste = evaluerZonesWeb(m, etat, options, listeBrute);
+  const liste = evaluerZonesWeb(m, etat, options, listeBrute); // @!sequence
+  const listeBruteActive = evaluerZonesWeb(m, etat, options, listeBrute); // @sequence
+  const seqRes = options.sequence ? options.sequence.appliquer(listeBruteActive) : null; // @sequence
+  if (seqRes && seqRes.exposition !== undefined && options.realiste) options.realiste.exposition = seqRes.exposition; // @sequence
+  const liste = seqRes ? seqRes.liste : listeBruteActive; // @sequence
   const ratio = window.devicePixelRatio || 1;
   const largeur = Math.max(1, Math.round(toile.clientWidth * ratio)), hauteur = Math.max(1, Math.round((largeur * options.hauteur) / options.largeur));
   if (toile.width !== largeur || toile.height !== hauteur) { toile.width = largeur; toile.height = hauteur; }
@@ -2550,6 +2554,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
   }
   // @realiste:fin
   dessinerVuesDessus(m, liste, listeBrute, toile, largeur, hauteur, fond, passeCouleur);
+  if (seqRes && seqRes.fonduNoir > 0) dessinerFonduNoir(m, seqRes.fonduNoir); // @sequence
   // @mesures:debut
   if (options.mesurer) {
     const dessinMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDessin;
@@ -2692,6 +2697,23 @@ function copierVueDessus(gl, m, tex) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.enable(gl.DEPTH_TEST);
 }
+// @sequence:debut
+const FONDU_NOIR_PIXELS = ${JSON.stringify('#version 300 es\nprecision mediump float;\nuniform float uAlpha;\nout vec4 sortie;\nvoid main() { sortie = vec4(0.0, 0.0, 0.0, uAlpha); }\n')};
+function dessinerFonduNoir(m, alpha) {
+  const gl = m.gl;
+  m.fonduNoir ??= programme(gl, COPIE_SOMMETS, FONDU_NOIR_PIXELS);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.disable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(m.fonduNoir.p);
+  gl.uniform1f(m.fonduNoir.u.uAlpha, Math.max(0, Math.min(1, alpha)));
+  gl.bindVertexArray(null);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.disable(gl.BLEND);
+  gl.enable(gl.DEPTH_TEST);
+}
+// @sequence:fin
 
 /** Le rayon de l'œil vers le point touché (coordonnées de la scène à l'écran) : son départ et sa direction. */
 function rayon(etat, options, x, y) {
@@ -3456,6 +3478,7 @@ export function scene3dHumalis(toile, options) {
     });
   };
   options.redessiner = redessiner;
+  if (options.sequence) options.sequence.attacher(redessiner); // @sequence
   effet(() => {
     if (options.boucle) void tic.v;
     void terrainsRevision.v;
@@ -3500,6 +3523,7 @@ export function scene3dHumalis(toile, options) {
       reste -= PAS;
       n++;
       avancer(etat);
+      if (options.sequence) options.sequence.avancer(); // @sequence
       // Le son 3d (niveau 5G) : l'auditeur suit la caméra, chaque source suit sa place, à chaque pas.
       if (etat.camera && (aDuSon || etat.acoustique)) sonsScene3d(idSon, { oeil: etat.camera.oeil, cible: etat.camera.cible, sources: sonsLus, acoustique: etat.acoustique, occulte: etat.monde ? (a, b) => etat.monde.occulte(a, b) : undefined });
     }
@@ -3528,6 +3552,7 @@ export function scene3dHumalis(toile, options) {
     retirerBandeau?.(); // @mesures
     scenes.delete(entree);
     sonsScene3d(idSon, undefined);
+    if (options.sequence) options.sequence.detacher(); // @sequence
     m?.detruireTout();
     etat.monde?.fermer();
     suivi?.disconnect();
@@ -3576,9 +3601,9 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_HD, 'glsl'), 'glsl'), 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl'), 'glsl')));
 
-export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false), 'fines', false), 'vent', false), 'sources', false), 'cinema', false);
+export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false), 'fines', false), 'vent', false), 'sources', false), 'cinema', false), 'sequence', false);
 /** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
-export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false, avecFines = false, avecRefraction = false, avecVent = false, avecCinema = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons || avecRefraction), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets)), 'fines', avecFines || avecRefraction), 'vent', avecVent), 'sources', avecFines || avecRefraction || avecVent), 'cinema', avecCinema);
+export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false, avecFines = false, avecRefraction = false, avecVent = false, avecCinema = false, avecSequence = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons || avecRefraction), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets)), 'fines', avecFines || avecRefraction), 'vent', avecVent), 'sources', avecFines || avecRefraction || avecVent), 'cinema', avecCinema), 'sequence', avecSequence);
 
 // ─── Les formes 3d en JavaScript ───
 
@@ -3633,6 +3658,7 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['po', x(f.porteeOmbres)],
     ['so', f.sansOmbre ? 'true' : undefined],
     ['fe', f.feuillage ? 'true' : undefined],
+    ['an', f.ancre !== undefined ? chaine(f.ancre) : undefined],
     ['he', x(f.heure)],
     ['vg', x(f.vagues)],
     ['ra', f.rayons ? 'true' : undefined],
@@ -3724,7 +3750,7 @@ export function litLaSouris(texte: string): boolean {
 }
 
 /** La scène 3d en appel de `scene3dHumalis`. */
-export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle: boolean; description: string; souris: boolean; mesurer?: boolean; bandeauMesures?: boolean; placeMesures?: string }, racine: '/' | '' = '/'): string {
+export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle: boolean; description: string; souris: boolean; mesurer?: boolean; bandeauMesures?: boolean; placeMesures?: string; sequence?: string }, racine: '/' | '' = '/'): string {
   return [
     `id: ${chaine(scene.id)}`,
     `racine: ${chaine(racine)}`,
@@ -3746,6 +3772,7 @@ export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle
     ...(scene.indirecte ? [`indirecte: ${chaine(`${racine}lumiere/${nomLumiereScene(scene.id)}`)}`] : []),
     // Niveau 4 : le monde de la physique (Jolt), sa gravité relue à chaque pas.
     ...(scene.physique ? [`monde: mondePhysique(() => ${scene.gravite ? t.x(scene.gravite) : '9.81'})`] : []),
+    ...(extra.sequence ? [`sequence: ${extra.sequence}`] : []),
     `get materiaux() { return ${materiauxJs(scene.materiaux, t, racine)}; }`,
     `dessiner: () => ${formes3dJs(scene.corps, t, racine)}`,
   ].join(', ');

@@ -66,13 +66,16 @@ const SCENE_RELEVEE = String.raw`export function scene3dHumalis(toile, options) 
   globalThis.__scene3d = {
     pas() {
       avancer(etat);
+      if (options.sequence) options.sequence.avancer();
       // Le son 3d (G6), comme l'horloge de la scène : après le pas, l'auditeur suit la caméra.
       if (etat.camera && (aDuSon || etat.acoustique)) sonsScene3d('releve', { oeil: etat.camera.oeil, cible: etat.camera.cible, sources: sonsLus, acoustique: etat.acoustique, occulte: etat.monde ? (a, b) => etat.monde.occulte(a, b) : undefined });
     },
     releve() {
       // Les zones, les morceaux et les décors (G6) : les formes actives, comme au dessin du moteur.
       const brute = options.dessiner();
-      const liste = evaluerZonesWeb(null, etat, options, brute);
+      const actives = evaluerZonesWeb(null, etat, options, brute);
+      const seqRes = options.sequence ? options.sequence.appliquer(actives) : null;
+      const liste = seqRes ? seqRes.liste : actives;
       for (const f of liste) {
         if (f.g === 'terrain' && f.ht && f.hf) {
           placementsTerrains.set(f.hf, { url: f.ht, ox: nombre(f.x), oy: nombre(f.y), oz: nombre(f.z), largeur: Math.max(0.1, nombre(f.l, 100)), profondeur: Math.max(0.1, nombre(f.p, 100)), hauteur: Math.max(0.01, nombre(f.h, 20)) });
