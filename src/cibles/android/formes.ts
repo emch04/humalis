@@ -22,7 +22,7 @@ import { Valeurs, type Portee } from './valeurs.js';
 /** Les versions des bibliothèques des formes, épinglées comme les autres. */
 export const VERSIONS_FORMES = {
   glance: '1.2.0',
-  travail: '2.10.5',
+  travail: '2.12.0',
   appsearch: '1.1.0',
   voiture: '1.7.0',
   montre: '1.6.2',

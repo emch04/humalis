@@ -66,7 +66,7 @@ describe('la commande recopie les fichiers voisins d’un module', () => {
     const source = projet('voisins', {
       'modules/badge.js': BADGE,
       'modules/mon-badge.js': "customElements.define('mon-badge', class extends HTMLElement {});\n",
-      'modules/aides/libelle.js': "import { gsap } from 'gsap';\nimport './libelle.css';\nexport const libelle = (t) => t;\n",
+      'modules/aides/libelle.js': "import { gsap } from 'gsap';\nimport Lenis from 'lenis';\nimport './libelle.css';\nexport const libelle = (t) => t;\n",
       'modules/aides/libelle.css': 'mon-badge { color: teal; }\n',
     });
     for (const cible of ['web', 'desktop']) {
@@ -81,7 +81,8 @@ describe('la commande recopie les fichiers voisins d’un module', () => {
       // Le paquet importé par un fichier voisin entre dans le package.json, avec sa version (sur le bureau, Vite
       // l'emballe : il est parmi les devDependencies).
       const paquet = JSON.parse(readFileSync(join(sortie, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>;
-      expect(paquet[cible === 'web' ? 'dependencies' : 'devDependencies']?.gsap).toBe('3.15.0');
+      expect(paquet[cible === 'web' ? 'dependencies' : 'devDependencies']?.gsap).toBe('3.15.1');
+      expect(paquet[cible === 'web' ? 'dependencies' : 'devDependencies']?.lenis).toBe('1.3.30');
     }
   });
 

@@ -6,9 +6,9 @@
  * écran, main) s'écrit en Humalis ; ici, l'image des participants et les gestes, comme Reunion.swift.
  */
 
-/** Versions épinglées. 0.1.7 : les versions 0.1.5 et 0.1.6 corrigent des plantages natifs en capturant des images, et 0.1.6 ajoute les attributs des participants. */
+/** Versions épinglées pour le transport LiveKit natif et la capture audio Windows. */
 export const PAQUETS_REUNION_WINDOWS = [
-  { nom: 'Livekit.Rtc.Dotnet', version: '0.1.7' },
+  { nom: 'Livekit.Rtc.Dotnet', version: '0.1.9' },
   { nom: 'NAudio.WinMM', version: '2.2.1' },
 ] as const;
 

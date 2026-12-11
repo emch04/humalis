@@ -10,7 +10,7 @@ import { slugTempsReel } from '../../parser/temps-reel.js';
 import { champsDeGroupe } from './separation.js';
 
 /** LiveKit : le SDK du serveur, publié avant le 1er novembre 2026. */
-export const VERSION_LIVEKIT_SERVEUR = '2.19.2';
+export const VERSION_LIVEKIT_SERVEUR = '2.20.2';
 
 /** Le programme parle de temps réel. */
 export function avecTempsReel(serveur: ServeurRI): boolean {

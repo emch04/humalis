@@ -69,6 +69,7 @@ describe('cible serveur — projet produit', () => {
     for (const version of [...Object.values(paquet.dependencies), ...Object.values(paquet.devDependencies)]) {
       expect(version).toMatch(/^\d+\.\d+\.\d+$/);
     }
+    expect(paquet.dependencies.mongodb).toBe('7.9.0');
   });
 
   it('produit une vérification par action et par route', () => {

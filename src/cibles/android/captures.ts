@@ -13,7 +13,7 @@
  * l'a ouverte : tourner le téléphone ne recrée pas la page qui attend le résultat.
  */
 
-export const VERSIONS_CAPTURES = { camera: '1.5.3', scanner: '16.0.0' } as const;
+export const VERSIONS_CAPTURES = { camera: '1.7.0', scanner: '16.0.0' } as const;
 
 /** Ce que le code Kotlin des pages emploie. */
 export const besoinsCaptures = (code: string): { son: boolean; video: boolean; scan: boolean; recadrage: boolean } => ({

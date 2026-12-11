@@ -161,7 +161,7 @@ describe('le temps réel : les cibles', () => {
     expect(reunion).toContain('LiveKit.create(Appli.contexte, RoomOptions(adaptiveStream = false, dynacast = true))');
     expect(reunion).toContain('ScreenCaptureParams');
     expect(avec.get('settings.gradle.kts')).toContain('includeGroup("com.github.davidliu")');
-    expect(avec.get('app/build.gradle.kts')).toContain('io.livekit:livekit-android:2.29.2');
+    expect(avec.get('app/build.gradle.kts')).toContain('io.livekit:livekit-android:2.32.0');
     expect(avec.get('app/src/main/AndroidManifest.xml')).toContain('android.permission.RECORD_AUDIO');
     expect(avec.get('app/src/main/AndroidManifest.xml')).toContain('android.permission.MODIFY_AUDIO_SETTINGS');
   });
@@ -180,7 +180,7 @@ describe('le temps réel : les cibles', () => {
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     expect(fichiers.get('Humalis/Reunion.cs')).toContain('VideoStream.FromTrack');
     const projet = [...fichiers.entries()].find(([f]) => f.endsWith('.csproj'))![1];
-    expect(projet).toContain('Livekit.Rtc.Dotnet');
+    expect(projet).toContain('<PackageReference Include="Livekit.Rtc.Dotnet" Version="0.1.9" />');
     expect(projet).toContain('net10.0-windows10.0.19041.0');
     expect([...fichiers.entries()].some(([f, c]) => f.startsWith('Pages/') && c.includes('Reunion.Vue()'))).toBe(true);
   });

@@ -6,7 +6,7 @@
 import type { Application } from '../../ri/types.js';
 
 /** Version publiée le 26 octobre 2026, épinglée : aucune mise à jour sans qu'on la décide. */
-export const VERSION_LIVEKIT_ANDROID = '2.29.2';
+export const VERSION_LIVEKIT_ANDROID = '2.32.0';
 
 /** LiveKit passe par audioswitch, publié sur JitPack seulement : ce dépôt ne sert qu'à ce paquet. */
 export const DEPOT_JITPACK = `        maven("https://jitpack.io") {

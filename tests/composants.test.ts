@@ -146,7 +146,7 @@ describe('utiliser module — JavaScript sans framework', () => {
     expect(fichiers.get('src/couches/accueil.js')).toContain("import('../externes/Scene3D.js')");
     const paquet = JSON.parse(fichiers.get('package.json')!);
     expect(paquet.dependencies.three).toBe('0.187.0');
-    expect(paquet.dependencies.gsap).toBe('3.15.0');
+    expect(paquet.dependencies.gsap).toBe('3.15.1');
     expect(paquet.devDependencies['@types/three']).toBe('0.187.0');
     expect(fichiers.get('vite.config.js')).not.toMatch(/react|vue|svelte/i);
   });

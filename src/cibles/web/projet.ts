@@ -31,10 +31,10 @@ export function nomsDesStyles(chemins: string[], reserves: string[] = []): Map<s
 
 /** Versions épinglées des dépendances du site produit. */
 export const VERSIONS = {
-  vite: '8.3.4',
+  vite: '8.4.2',
   typescript: '7.0.2',
   client: '1.2.0',
-  playwright: '1.63.0',
+  playwright: '1.66.0',
 };
 
 /** Le fichier qui marque un dossier produit par Humalis (voir la commande compile). */

@@ -39,7 +39,7 @@ describe('cible desktop — le projet Electron', () => {
     expect(paquet.devDependencies['electron-builder']).toBe('26.18.1');
     expect(paquet.devDependencies.electron).toBe(VERSIONS_DESKTOP.electron);
     expect(Object.keys(paquet.devDependencies).filter((nom) => /react/.test(nom))).toEqual([]);
-    expect(paquet.devDependencies.vite).toBe('8.3.4');
+    expect(paquet.devDependencies.vite).toBe('8.4.2');
     expect(paquet.dependencies).toBeUndefined();
     for (const version of Object.values(paquet.devDependencies)) expect(version).toMatch(/^\d+\.\d+\.\d+$/);
   });

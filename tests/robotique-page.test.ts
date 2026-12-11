@@ -91,7 +91,7 @@ describe.skipIf(!possible)('simulation "…" dans Chromium (emsdk, Playwright)',
     expect(cli.status, cli.stderr).toBe(0);
     for (const f of ['base-mobile.mjs', 'base-mobile.wasm', 'cerveau.mjs', 'cerveau.wasm', 'monde.json']) expect(existsSync(join(sortie, 'public/humalis/simulation/salle', f))).toBe(true);
     expect(spawnSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: sortie, encoding: 'utf8' }).status).toBe(0);
-    expect(spawnSync('npm', ['install', '--no-save', '--no-audit', '--no-fund', 'playwright@1.63.0'], { cwd: sortie, encoding: 'utf8' }).status).toBe(0);
+    expect(spawnSync('npm', ['install', '--no-save', '--no-audit', '--no-fund', 'playwright@1.66.0'], { cwd: sortie, encoding: 'utf8' }).status).toBe(0);
     expect(spawnSync('npm', ['run', 'build'], { cwd: sortie, encoding: 'utf8' }).status).toBe(0);
     const serveur = spawn(join(sortie, 'node_modules/.bin/vite'), ['preview', '--host', '127.0.0.1', '--port', '4318', '--strictPort'], { cwd: sortie });
     const { chromium } = createRequire(join(sortie, 'package.json'))('playwright') as { chromium: { launch: (o: object) => Promise<any> } };

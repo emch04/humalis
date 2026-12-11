@@ -10,8 +10,8 @@
 export const VERSIONS_PAQUETS: Record<string, string> = {
   three: '0.187.0',
   postprocessing: '6.39.6',
-  gsap: '3.15.0',
-  lenis: '1.3.27',
+  gsap: '3.15.1',
+  lenis: '1.3.30',
 };
 const VERSION_TYPES_THREE = '0.187.0';
 

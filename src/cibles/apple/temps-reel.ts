@@ -6,7 +6,7 @@ import type { Application } from '../../ri/types.js';
 import type { PaquetSwift } from './xcode.js';
 
 /** Version publiée le 27 octobre 2026, épinglée : aucune mise à jour sans qu'on la décide. */
-export const PAQUET_LIVEKIT: PaquetSwift = { adresse: 'https://github.com/livekit/client-sdk-swift', version: '2.19.0', produit: 'LiveKit', exacte: true };
+export const PAQUET_LIVEKIT: PaquetSwift = { adresse: 'https://github.com/livekit/client-sdk-swift', version: '2.21.0', produit: 'LiveKit', exacte: true };
 
 export const avecReunion = (application: Application): boolean => JSON.stringify([application.ecrans, application.composants]).includes('"type":"gesteReunion"');
 

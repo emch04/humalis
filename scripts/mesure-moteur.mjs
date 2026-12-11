@@ -19,7 +19,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 
 if (!existsSync(join(travail, 'node_modules/vite'))) {
   writeFileSync(join(travail, 'package.json'), '{"private":true}');
-  execFileSync('npm', ['i', 'vite@8.3.4', '--no-audit', '--no-fund', '--silent'], { cwd: travail, stdio: 'inherit' });
+  execFileSync('npm', ['i', 'vite@8.4.2', '--no-audit', '--no-fund', '--silent'], { cwd: travail, stdio: 'inherit' });
 }
 
 function produire(fichier, nom, sorte) {

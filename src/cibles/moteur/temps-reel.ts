@@ -6,7 +6,7 @@
 import type { Application } from '../../ri/types.js';
 
 /** Publiée avant le 1er novembre 2026. */
-export const VERSION_LIVEKIT_WEB = '2.23.0';
+export const VERSION_LIVEKIT_WEB = '2.26.3';
 
 export const utiliseReunion = (application: Application): boolean => JSON.stringify([application.ecrans, application.composants]).includes('"type":"gesteReunion"');
 
