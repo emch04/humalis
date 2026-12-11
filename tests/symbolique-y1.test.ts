@@ -13,7 +13,9 @@ import { verifierSymboliquePourLaCible } from '../src/cibles/symbolique-refus.js
 import { codeDuMessage } from '../src/analyse/codes.js';
 import { executerNodeEtC } from './outils-symbolique.js';
 
-describe('Zone 7 — Y1 : type formule, symbole, lire formule, constantes, propagation exacte, LaTeX', () => {
+// Ces essais compilent et lancent du C et du WebAssembly : seuls, 1,6 à 4,9 s chacun ; dans la suite complète, en
+// parallèle, ils dépassaient le délai de 5 s par défaut (finitions du 11 déc.).
+describe('Zone 7 — Y1 : type formule, symbole, lire formule, constantes, propagation exacte, LaTeX', { timeout: 60_000 }, () => {
   it('construit des formules exactes en Humalis pur (propagation rationnelle) en Node et en C', () => {
     const source = `
 programme :

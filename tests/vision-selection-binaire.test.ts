@@ -171,7 +171,9 @@ const PROGRAMME_DNN = `programme :
     afficher "{nombre de objs}"
 `;
 
-describe('Vision WebAssembly — choix du binaire (noyau vs dnn) selon le programme', () => {
+// Ces essais compilent et lancent du C et du WebAssembly : seuls, 1,6 à 4,9 s chacun ; dans la suite complète, en
+// parallèle, ils dépassaient le délai de 5 s par défaut (finitions du 11 déc.).
+describe('Vision WebAssembly — choix du binaire (noyau vs dnn) selon le programme', { timeout: 60_000 }, () => {
   it('programme sans « objets dans » : web, bureau, serveur et programme Node recopient uniquement le noyau (jamais dnn)', () => {
     const resPage = compiler(PAGE_NOYAU);
     expect(resPage.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);

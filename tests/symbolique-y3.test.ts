@@ -37,7 +37,9 @@ function esc(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
-describe('Zone 7 — Y3 : simplifier et factoriser (Node et C vs SymPy)', () => {
+// Ces essais compilent et lancent du C et du WebAssembly : seuls, 1,6 à 4,9 s chacun ; dans la suite complète, en
+// parallèle, ils dépassaient le délai de 5 s par défaut (finitions du 11 déc.).
+describe('Zone 7 — Y3 : simplifier et factoriser (Node et C vs SymPy)', { timeout: 60_000 }, () => {
   it('exécute les phrases du § 5.2 avec sorties identiques entre Node (WASM) et C (natif)', () => {
     const source = `
 programme :

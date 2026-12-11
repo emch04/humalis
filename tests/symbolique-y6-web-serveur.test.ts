@@ -121,7 +121,9 @@ const SOURCE_SERVEUR_SYM = `serveur "labo" :
             changer etude.statut par "fini"
 `;
 
-describe('Zone 7 — Y6 : en fonction de, web/bureau (Web Worker WASM) et serveur (worker_threads)', () => {
+// Ces essais compilent et lancent du C et du WebAssembly : seuls, 1,6 à 4,9 s chacun ; dans la suite complète, en
+// parallèle, ils dépassaient le délai de 5 s par défaut (finitions du 11 déc.).
+describe('Zone 7 — Y6 : en fonction de, web/bureau (Web Worker WASM) et serveur (worker_threads)', { timeout: 60_000 }, () => {
   it('1. « en fonction de » (1 et 2 variables) + pont Zone 2 (transformer, EDO) : résultats identiques en Node et C', () => {
     const source = `
 programme :
