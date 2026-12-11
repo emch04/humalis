@@ -1635,6 +1635,10 @@ export class GenerateurPage implements HotePage {
       case 'soustitre': {
         const premier = noeud.genre === 'titre' && !this.titreVu;
         if (noeud.genre === 'titre') this.titreVu = true;
+        // Sur la montre et la télé, la barre du haut montre déjà le titre de la page : le premier titre n'y est pas
+        // répété (sur l'iPhone, c'est la barre qui s'efface).
+        const seulDansLaBarre = premier && !(this.parametres || this.nomForce);
+        if (seulDansLaBarre) e.ligne('#if !os(watchOS) && !os(tvOS)');
         e.ligne(this.contenuTexte(noeud.contenu, noeud.id));
         e.indenter(() => {
           const aTaille = noeud.options.some((o) => o.nom === 'taille');
@@ -1644,6 +1648,7 @@ export class GenerateurPage implements HotePage {
           e.ligne('.accessibilityAddTraits(.isHeader)');
         });
         this.modifieurs(e, noeud.options, 'texte', [...this.toucher(clics), ...survol, ...annonce, id, ...ancre], noeud.classesSi);
+        if (seulDansLaBarre) e.ligne('#endif');
         return;
       }
       case 'texte':

@@ -656,9 +656,12 @@ const CADRE_MONTRE_KT = String.raw`// Produit par Humalis : le cadre de l'applic
 package PAQUET
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
@@ -667,22 +670,39 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.TimeText
 
-/** L'heure en haut de l'écran rond, et des marges qui suivent sa courbe ; on revient en arrière en glissant vers la droite. */
+/** Les marges du haut et du bas de l'écran rond (sous l'heure, dans la courbe), posées dans le contenu qui défile. */
+private val LocalMargesMontre = staticCompositionLocalOf { PaddingValues(0.dp) }
+
+/** Les marges du haut et du bas de la montre, pour la colonne qui défile d'une page. */
+@Composable
+fun margesMontre(): PaddingValues = LocalMargesMontre.current
+
+/**
+ * L'heure en haut de l'écran rond, et des marges qui suivent sa courbe ; on revient en arrière en glissant vers la droite.
+ * Les marges du haut et du bas vont dans la page qui défile (margesMontre) : une ligne passe sous l'heure et jusqu'au
+ * bord de l'écran au lieu d'être rognée par un cadre fixe.
+ */
 @Composable
 fun CadreMontre(contenu: @Composable () -> Unit) {
     val rond = LocalConfiguration.current.isScreenRound
     val largeur = LocalConfiguration.current.screenWidthDp
+    val enPlus = if (rond) 18.dp else 4.dp
     MaterialTheme {
         AppScaffold(timeText = { TimeText() }) {
             ScreenScaffold { marges ->
-                Box(Modifier.fillMaxSize().padding(marges).padding(horizontal = if (rond) (largeur * 0.08f).dp else 4.dp, vertical = if (rond) 18.dp else 4.dp)) {
-                    contenu()
+                CompositionLocalProvider(LocalMargesMontre provides PaddingValues(top = marges.calculateTopPadding() + enPlus, bottom = marges.calculateBottomPadding() + enPlus)) {
+                    Box(Modifier.fillMaxSize().padding(horizontal = if (rond) (largeur * 0.08f).dp else 4.dp)) {
+                        contenu()
+                    }
                 }
             }
         }
     }
 }
 `;
+
+/** La colonne qui défile d'une page (src/cibles/android/page.ts), où la montre ajoute les marges de son écran rond. */
+const DEFILEMENT_PAGE = '.verticalScroll(rememberScrollState()).padding(16.dp)';
 
 const CADRE_TELE_KT = String.raw`// Produit par Humalis : le cadre de l'application de la télévision.
 package PAQUET
@@ -774,6 +794,12 @@ function moduleAppareil(application: Application, options: OptionsAndroid, appar
         .replace(/\bNavHost\(nav, /, 'SwipeDismissableNavHost(nav, ')
         .replace('setContent { ApplicationHumalis() }', 'setContent { CadreMontre { ApplicationHumalis() } }'),
     );
+    // Les marges du cadre rond vont dans la colonne qui défile de chaque page (voir CadreMontre).
+    for (const [chemin, texte] of fichiers) {
+      if (chemin.startsWith(`${code}/`) && chemin.endsWith('.kt') && texte.includes(DEFILEMENT_PAGE)) {
+        fichiers.set(chemin, texte.split(DEFILEMENT_PAGE).join('.verticalScroll(rememberScrollState()).padding(margesMontre()).padding(16.dp)'));
+      }
+    }
     fichiers.set(`${code}/CadreMontre.kt`, kotlin(paquet, CADRE_MONTRE_KT));
   } else {
     ecrire(`${code}/MainActivity.kt`, (t) => t.replace('setContent { ApplicationHumalis() }', 'setContent { CadreTele { ApplicationHumalis() } }'));

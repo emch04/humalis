@@ -119,6 +119,12 @@ describe('cible Android — les formes d’application spéciales', () => {
     expect(f.get(`${montre}/MainActivity.kt`)).toContain('SwipeDismissableNavHost(nav, ');
     expect(f.get(`${montre}/MainActivity.kt`)).toContain('setContent { CadreMontre { ApplicationHumalis() } }');
     expect(f.get(`${montre}/CadreMontre.kt`)).toContain('TimeText');
+    // Reste de l'essai du 4 déc. : les marges du cadre rond étaient hors du défilement et rognaient les lignes. Elles
+    // vont maintenant dans la colonne qui défile de chaque page de la montre ; le téléphone n'en sait rien.
+    expect(f.get(`${montre}/CadreMontre.kt`)).toContain('CompositionLocalProvider(LocalMargesMontre provides');
+    expect(f.get(`${montre}/CadreMontre.kt`)).not.toContain('.padding(marges)');
+    expect(f.get(`${montre}/PagePoignet.kt`)).toContain('.verticalScroll(rememberScrollState()).padding(margesMontre()).padding(16.dp)');
+    expect([...f.entries()].filter(([k]) => k.startsWith(`${CODE}/`)).some(([, v]) => v.includes('margesMontre'))).toBe(false);
     // Essai du 4 déc. sur Wear OS 5 : le système n'est pas « en mode sombre », mais l'écran de la montre est toujours noir ;
     // le thème clair du téléphone y écrivait un texte presque noir, illisible. La montre est toujours sombre.
     const theme = f.get(`${montre}/Theme.kt`)!;
