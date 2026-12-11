@@ -335,9 +335,14 @@ export async function telechargerModeleVerifie(reglage, options = {}) {
     let pos = 0;
     for (const m of morceaux) { complet.set(m, pos); pos += m.byteLength; }
     if (stockage) {
-      await stockage.ecrire(nomPartiel, complet);
-      await stockage.ecrire(nomFichier, complet);
-      await stockage.effacer(nomPartiel);
+      // Une seule copie : le fichier rangé est revérifié par son empreinte à chaque lecture (étape 1). Si le
+      // navigateur refuse de le garder (place), le modèle vérifié sert quand même pour cette visite.
+      try {
+        await stockage.ecrire(nomFichier, complet);
+      } catch {
+        await stockage.effacer(nomFichier);
+        console.warn(\`Le navigateur n'a pas gardé le modèle « \${reglage?.chemin ?? ''} » (place insuffisante) : il sera retéléchargé à la prochaine visite.\`);
+      }
     }
     return complet;
   } catch (err) {
@@ -462,6 +467,13 @@ function nonceAleatoire() {
   const b = new Uint8Array(6);
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(b);
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+// Un modèle .onnx n'est pas un modèle de langue : il reçoit le texte tel quel, sans balises de donnée ni consigne
+// (elles changeraient ce qu'il classe).
+function texteDeLaQuestion(question) {
+  if (!Array.isArray(question)) return String(question ?? '');
+  return question.map((m) => (m && typeof m === 'object' && 'd' in m ? String(m.d ?? '') : String(m?.t ?? ''))).join('');
 }
 
 function preparerInvite(question) {
@@ -600,7 +612,13 @@ ${avecGguf ? `  const blobModele = await telechargerModeleVerifie(reglage, { ret
   }` : `  throw new Error("Aucun modèle GGUF n'est déclaré dans ce programme.");`}
 }
 
-async function executerOnnx(chemin, invite, surTexte) {
+${avecOnnx ? `const CONTRAT_ONNX = "Sur l'appareil, Humalis lance un modèle .onnx qui reçoit un seul texte et rend un texte (un classeur de messages, par exemple) ; pour un modèle de langue, prenez un fichier .gguf.";
+function messageOnnxEntrees(noms) {
+  const liste = noms.map((n) => \`« \${n} »\`).join(', ');
+  return \`Ce modèle ONNX attend \${liste} au lieu d'un seul texte (un modèle qui attend des jetons a besoin d'un tokeniseur, que Humalis ne fournit pas). \${CONTRAT_ONNX}\`;
+}
+
+` : ''}async function executerOnnx(chemin, invite, surTexte) {
   const reglage = await lireReglageModele(chemin);
   const octets = await telechargerModeleVerifie(reglage);
   if (typeof globalThis.__humalisMoteurOnnx === 'function') {
@@ -610,11 +628,22 @@ async function executerOnnx(chemin, invite, surTexte) {
 ${avecOnnx ? `  const ort = await import('onnxruntime-web');
   const session = await ort.InferenceSession.create(octets, { executionProviders: ['webgpu', 'wasm'] });
   try {
+    // Un modèle .onnx reçoit un seul texte et rend un texte (un classeur de messages, par exemple) ; un modèle qui
+    // attend des jetons (« input_ids », « attention_mask ») est refusé clairement, avant de le lancer.
+    const entrees = session.inputMetadata ?? [];
     const entreeNom = session.inputNames?.[0];
     if (!entreeNom) throw new Error('Modèle ONNX sans entrée reconnue.');
+    const typeEntree = entrees[0]?.isTensor ? entrees[0].type : undefined;
+    if (session.inputNames.length !== 1 || (typeEntree && typeEntree !== 'string')) {
+      throw new Error(messageOnnxEntrees(session.inputNames));
+    }
+    const sortie = (session.outputMetadata ?? [])[0];
+    if (sortie?.isTensor && sortie.type !== 'string') {
+      throw new Error(\`Ce modèle ONNX ne rend pas de texte (sa première sortie « \${sortie.name} » est de type \${sortie.type}). \${CONTRAT_ONNX}\`);
+    }
     const tenseur = new ort.Tensor('string', [invite], [1]);
     const sorties = await session.run({ [entreeNom]: tenseur });
-    const premiere = Object.values(sorties)[0];
+    const premiere = sorties[session.outputNames?.[0]] ?? Object.values(sorties)[0];
     const texte = Array.isArray(premiere?.data) || ArrayBuffer.isView(premiere?.data) ? String(premiere.data[0] ?? '') : String(premiere ?? '');
     surTexte(texte.slice(0, CARACTERES_MAX));
   } finally {
@@ -652,7 +681,7 @@ export async function demanderIaAppareil(nom, question, surTexte, dansUnEssai = 
   try {
     if (def.moteur === 'systeme') await executerSysteme(invite, consigne, schema, emettre);
     else if (def.moteur === 'gguf') await executerGguf(def.modele, invite, consigne, schema, nomSchema, emettre);
-    else if (def.moteur === 'onnx') await executerOnnx(def.modele, invite, emettre);
+    else if (def.moteur === 'onnx') await executerOnnx(def.modele, texteDeLaQuestion(question), emettre);
     return true;
   } catch (erreur) {
     // Repli « sinon sur le serveur » : uniquement si rien n'a encore été affiché.

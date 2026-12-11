@@ -116,9 +116,13 @@ ${cibleBinaire}        .target(
             dependencies: ${deps},
             path: "Sources/${PAQUET_ONNX_APPLE}",
             publicHeadersPath: "include",
+            // Le XCFramework statique d'ONNX Runtime appelle aussi zlib, SQLite et Network (fournisseur CoreML).
             linkerSettings: [
                 .linkedLibrary("c++"),
+                .linkedLibrary("z", .when(platforms: [.iOS])),
+                .linkedLibrary("sqlite3", .when(platforms: [.iOS])),
                 .linkedFramework("CoreML", .when(platforms: [.iOS])),
+                .linkedFramework("Network", .when(platforms: [.iOS])),
                 .linkedFramework("Foundation"),
             ]
         ),
@@ -262,7 +266,7 @@ final class MoteurLlamaAppleHumalis: MoteurIaAppareilHumalis, @unchecked Sendabl
 final class MoteurOnnxAppleHumalis: MoteurIaAppareilHumalis, @unchecked Sendable {
     private static func executerSynchrone(chemin: String, entree: String) throws -> String {
         var sortieBuf = [CChar](repeating: 0, count: 65_536)
-        var erreurBuf = [CChar](repeating: 0, count: 512)
+        var erreurBuf = [CChar](repeating: 0, count: 1024)
         let rc: Int32 = sortieBuf.withUnsafeMutableBufferPointer { outPtr in
             erreurBuf.withUnsafeMutableBufferPointer { errPtr in
                 chemin.withCString { cChemin in
@@ -291,7 +295,8 @@ final class MoteurOnnxAppleHumalis: MoteurIaAppareilHumalis, @unchecked Sendable
     }
 
     func executer(fichier: URL, invite: String, consigne: String?, schemaJson: String?, grammaireGbnf: String?, recevoir: @escaping @MainActor (ValeurHumalis) -> Void) async throws {
-        let complet = consigne.map { "\\($0)\\n\\n\\(invite)" } ?? invite
+        // Un modèle .onnx reçoit le texte tel quel (ni balises de donnée ni consigne : elles changeraient ce qu'il classe).
+        let complet = invite
         let chemin = fichier.path
         let sortie: String = try await Task.detached(priority: .userInitiated) {
             try Self.executerSynchrone(chemin: chemin, entree: complet)
@@ -438,6 +443,16 @@ final class IaAppareil: @unchecked Sendable {
             try? fm.removeItem(at: finalUrl)
             throw error
         }
+    }
+
+    /// Le texte de la question tel quel, sans balises de donnée : pour un modèle .onnx, qui n'est pas un modèle de langue.
+    private func texteDeLaQuestion(_ question: ValeurHumalis) -> String {
+        guard case .liste(let morceaux) = question else { return question.enTexte }
+        return morceaux.map { m -> String in
+            if case .fiche(let champs) = m, let d = champs["d"] { return d.enTexte }
+            if case .fiche(let champs) = m, let t = champs["t"] { return t.enTexte }
+            return m.enTexte
+        }.joined()
     }
 
     private func preparerInvite(_ question: ValeurHumalis) -> (invite: String, consigne: String?) {
@@ -653,7 +668,7 @@ final class IaAppareil: @unchecked Sendable {
                 guard let moteur = moteurOnnx else {
                     throw ErreurHumalis.refus("Modèle vérifié (\\(fichier.lastPathComponent)), mais le moteur ONNX Runtime n'est pas lié à l'application.")
                 }
-                try await moteur.executer(fichier: fichier, invite: invite, consigne: consigne, schemaJson: nil, grammaireGbnf: nil, recevoir: emettre)
+                try await moteur.executer(fichier: fichier, invite: texteDeLaQuestion(question), consigne: nil, schemaJson: nil, grammaireGbnf: nil, recevoir: emettre)
             default:
                 throw ErreurHumalis.refus("Moteur sur l'appareil inconnu.")
             }

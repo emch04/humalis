@@ -72,7 +72,7 @@ export function iaAppareilKotlin(application: Application, modeles: TableModeles
     ? `import com.google.mlkit.genai.common.FeatureStatus\nimport com.google.mlkit.genai.prompt.Generation\n`
     : '';
   const importsOnnx = avecOnnx
-    ? `import ai.onnxruntime.OnnxTensor\nimport ai.onnxruntime.OrtEnvironment\n`
+    ? `import ai.onnxruntime.OnnxJavaType\nimport ai.onnxruntime.OnnxTensor\nimport ai.onnxruntime.OrtEnvironment\nimport ai.onnxruntime.TensorInfo\n`
     : '';
 
   const blocLlama = avecGguf
@@ -174,6 +174,10 @@ class MoteurLlamaAndroidHumalis : MoteurIaAppareilHumalis {
     ? `
 /** Moteur ONNX natif sur Microsoft ONNX Runtime Android ${VERSION_ONNX_RUNTIME} (licence MIT). */
 class MoteurOnnxAndroidHumalis : MoteurIaAppareilHumalis {
+    private companion object {
+        const val CONTRAT_ONNX = "Sur l'appareil, Humalis lance un modèle .onnx qui reçoit un seul texte et rend un texte (un classeur de messages, par exemple) ; pour un modèle de langue, prenez un fichier .gguf."
+    }
+
     override suspend fun executer(
         fichier: File,
         invite: String,
@@ -182,12 +186,24 @@ class MoteurOnnxAndroidHumalis : MoteurIaAppareilHumalis {
         grammaireGbnf: String?,
         recevoir: (Any?) -> Unit,
     ) {
-        val complet = if (consigne != null) "\$consigne\\n\\n\$invite" else invite
+        // Un modèle .onnx reçoit le texte tel quel (ni balises de donnée ni consigne : elles changeraient ce qu'il classe).
+        val complet = invite
         val sortie = withContext(Dispatchers.IO) {
             val env = OrtEnvironment.getEnvironment()
             env.createSession(fichier.absolutePath).use { session ->
                 val nomEntree = session.inputNames.firstOrNull()
                     ?: throw ErreurHumalis("Modèle ONNX sans entrée reconnue.")
+                // Un modèle .onnx reçoit un seul texte et rend un texte (un classeur de messages, par exemple) ; un
+                // modèle qui attend des jetons (« input_ids », « attention_mask ») est refusé clairement, avant de le lancer.
+                val entreeTexte = (session.inputInfo[nomEntree]?.info as? TensorInfo)?.type == OnnxJavaType.STRING
+                if (session.inputNames.size != 1 || !entreeTexte) {
+                    val liste = session.inputNames.take(6).joinToString(", ") { "« \$it »" }
+                    throw ErreurHumalis("Ce modèle ONNX attend \$liste au lieu d'un seul texte (un modèle qui attend des jetons a besoin d'un tokeniseur, que Humalis ne fournit pas). \$CONTRAT_ONNX")
+                }
+                val nomSortie = session.outputNames.firstOrNull()
+                if (nomSortie == null || (session.outputInfo[nomSortie]?.info as? TensorInfo)?.type != OnnxJavaType.STRING) {
+                    throw ErreurHumalis("Ce modèle ONNX ne rend pas de texte (sa première sortie « \${nomSortie ?: ""} » n'est pas un texte). \$CONTRAT_ONNX")
+                }
                 OnnxTensor.createTensor(env, arrayOf(complet)).use { tenseur ->
                     session.run(mapOf(nomEntree to tenseur)).use { res ->
                         val v = res[0].value
@@ -431,6 +447,19 @@ ${gbnfKt}
         }
     }
 
+    /** Le texte de la question tel quel, sans balises de donnée : pour un modèle .onnx, qui n'est pas un modèle de langue. */
+    private fun texteDeLaQuestion(question: Any?): String {
+        if (question !is List<*>) return texte(question)
+        return question.joinToString("") { m ->
+            val map = m as? Map<*, *>
+            when {
+                map != null && map.containsKey("d") -> texte(map["d"])
+                map != null && map.containsKey("t") -> texte(map["t"])
+                else -> texte(m)
+            }
+        }
+    }
+
     private fun preparerInvite(question: Any?): Pair<String, String?> {
         if (question !is List<*>) return texte(question) to null
         val nonce = UUID.randomUUID().toString().replace("-", "").take(12)
@@ -599,7 +628,7 @@ ${corpsMlKit}
                     val reglage = modeles[chemin] ?: throw ErreurHumalis("Renseignez l'adresse https:// et l'empreinte SHA-256 du modèle dans humalis.modeles.json.")
                     val fichier = telechargerModeleVerifie(reglage)
                     val moteur = moteurOnnx ?: throw ErreurHumalis("Modèle vérifié (\${fichier.name}), mais le moteur ONNX Runtime n'est pas lié à l'application.")
-                    moteur.executer(fichier, invite, consigne, null, null, emettre)
+                    moteur.executer(fichier, texteDeLaQuestion(question), null, null, null, emettre)
                 }
                 else -> throw ErreurHumalis("Moteur sur l'appareil inconnu.")
             }

@@ -270,11 +270,12 @@ public sealed class MoteurOnnxWindowsHumalis : IMoteurIaAppareilHumalis
 {
     public async Task Executer(string cheminFichier, string invite, string? consigne, string? nomSchema, string? grammaireGbnf, Action<object?> recevoir)
     {
-        var entree = consigne is { Length: > 0 } ? $"{consigne}\\n\\n{invite}" : invite;
+        // Un modèle .onnx reçoit le texte tel quel (ni balises de donnée ni consigne : elles changeraient ce qu'il classe).
+        var entree = invite;
         var sortie = await Task.Run(() =>
         {
             var sortieBuf = new byte[65_536];
-            var erreurBuf = new byte[512];
+            var erreurBuf = new byte[1024];
             int rc;
             try
             {
@@ -462,6 +463,20 @@ ${gbnfCs}
             try { if (File.Exists(cheminFinal)) File.Delete(cheminFinal); } catch (Exception) { }
             throw;
         }
+    }
+
+    /// <summary>Le texte de la question tel quel, sans balises de donnée : pour un modèle .onnx, qui n'est pas un modèle de langue.</summary>
+    private static string TexteDeLaQuestion(object? question)
+    {
+        if (question is not Liste morceaux) return V.T(question);
+        var texte = new StringBuilder();
+        foreach (var m in morceaux)
+        {
+            if (m is Fiche f && f.TryGetValue("d", out var d)) texte.Append(V.T(d));
+            else if (m is Fiche ft && ft.TryGetValue("t", out var t)) texte.Append(V.T(t));
+            else texte.Append(V.T(m));
+        }
+        return texte.ToString();
     }
 
     private static (string invite, string? consigne) PreparerInvite(object? question)
@@ -676,7 +691,7 @@ ${gbnfCs}
                     var fichierOnnx = await TelechargerModeleVerifie(reglageOnnx);
                     if (MoteurOnnx is null)
                         throw new ErreurHumalis($"Modèle vérifié ({Path.GetFileName(fichierOnnx)}), mais le moteur ONNX Runtime n'est pas lié à l'application.");
-                    await MoteurOnnx.Executer(fichierOnnx, invite, consigne, null, null, Emettre);
+                    await MoteurOnnx.Executer(fichierOnnx, TexteDeLaQuestion(question), null, null, null, Emettre);
                     return;
                 default:
                     throw new ErreurHumalis("Moteur sur l'appareil inconnu.");

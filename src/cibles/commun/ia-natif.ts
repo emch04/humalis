@@ -624,6 +624,29 @@ static void ecrire_msg(char *buf, int cap, const char *msg) {
     snprintf(buf, (size_t)cap, "%s", msg ? msg : "Erreur ONNX Runtime.");
 }
 
+#ifdef HUMALIS_ORT_DISPO
+#define HUMALIS_CONTRAT_ONNX "Sur l'appareil, Humalis lance un modèle .onnx qui reçoit un seul texte et rend un texte (un classeur de messages, par exemple) ; pour un modèle de langue, prenez un fichier .gguf."
+
+/* 1 si l'entrée (entree = 1) ou la sortie (entree = 0) numéro « indice » est un tenseur de textes, 0 sinon, -1 si illisible. */
+static int humalis_onnx_type_est_texte(const OrtApi *api, OrtSession *session, int entree, size_t indice) {
+    OrtTypeInfo *info = NULL;
+    OrtStatus *st = entree ? api->SessionGetInputTypeInfo(session, indice, &info) : api->SessionGetOutputTypeInfo(session, indice, &info);
+    if (st) { api->ReleaseStatus(st); return -1; }
+    int resultat = 0;
+    const OrtTensorTypeAndShapeInfo *tenseur = NULL;
+    st = api->CastTypeInfoToTensorInfo(info, &tenseur);
+    if (st) { api->ReleaseStatus(st); resultat = -1; }
+    else if (tenseur) {
+        ONNXTensorElementDataType type = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+        st = api->GetTensorElementType(tenseur, &type);
+        if (st) { api->ReleaseStatus(st); resultat = -1; }
+        else resultat = type == ONNX_TENSOR_ELEMENT_DATA_TYPE_STRING ? 1 : 0;
+    }
+    api->ReleaseTypeInfo(info);
+    return resultat;
+}
+#endif
+
 int humalis_onnx_executer(
     const char *chemin_modele,
     const char *entree_utf8,
@@ -675,13 +698,51 @@ int humalis_onnx_executer(
 #else
     st = api->CreateSession(env, chemin_modele, opts, &session);
 #endif
-    if (st) { ecrire_msg(erreur_buf, erreur_cap, api->GetErrorMessage(st)); api->ReleaseStatus(st); goto fin; }
+    if (st) {
+        // Sur iPhone et iPad, StringNormalizer sans locale précisée cherche « en-US.UTF-8 », absente d'iOS.
+        if (strstr(api->GetErrorMessage(st), "Failed to construct locale")) {
+            ecrire_msg(erreur_buf, erreur_cap, "Ce modèle ONNX normalise le texte sans préciser sa langue (attribut « locale » de StringNormalizer) : sur cet appareil, ONNX Runtime demande une locale écrite dans le modèle, par exemple « en_US.UTF-8 ». Convertissez de nouveau le modèle avec cette locale.");
+        } else {
+            ecrire_msg(erreur_buf, erreur_cap, api->GetErrorMessage(st));
+        }
+        api->ReleaseStatus(st);
+        goto fin;
+    }
     st = api->GetAllocatorWithDefaultOptions(&alloc);
     if (st) { ecrire_msg(erreur_buf, erreur_cap, api->GetErrorMessage(st)); api->ReleaseStatus(st); goto fin; }
     st = api->SessionGetInputName(session, 0, alloc, &nom_entree);
     if (st) { ecrire_msg(erreur_buf, erreur_cap, api->GetErrorMessage(st)); api->ReleaseStatus(st); goto fin; }
     st = api->SessionGetOutputName(session, 0, alloc, &nom_sortie);
     if (st) { ecrire_msg(erreur_buf, erreur_cap, api->GetErrorMessage(st)); api->ReleaseStatus(st); goto fin; }
+
+    // Un modèle .onnx reçoit un seul texte et rend un texte (un classeur de messages, par exemple) ; un modèle qui
+    // attend des jetons (« input_ids », « attention_mask ») est refusé clairement, avant de le lancer.
+    {
+        size_t nb_entrees = 0;
+        st = api->SessionGetInputCount(session, &nb_entrees);
+        if (st) { ecrire_msg(erreur_buf, erreur_cap, api->GetErrorMessage(st)); api->ReleaseStatus(st); goto fin; }
+        int entree_texte = humalis_onnx_type_est_texte(api, session, 1, 0);
+        if (nb_entrees != 1 || entree_texte != 1) {
+            char liste[256] = "";
+            for (size_t i = 0; i < nb_entrees && i < 6; i++) {
+                char *nom = NULL;
+                OrtStatus *stn = api->SessionGetInputName(session, i, alloc, &nom);
+                if (stn) { api->ReleaseStatus(stn); continue; }
+                size_t deja = strlen(liste);
+                snprintf(liste + deja, sizeof(liste) - deja, "%s« %s »", deja ? ", " : "", nom);
+                (void)api->AllocatorFree(alloc, nom);
+            }
+            snprintf(erreur_buf, (size_t)erreur_cap,
+                "Ce modèle ONNX attend %s au lieu d'un seul texte (un modèle qui attend des jetons a besoin d'un tokeniseur, que Humalis ne fournit pas). %s",
+                liste, HUMALIS_CONTRAT_ONNX);
+            goto fin;
+        }
+        if (humalis_onnx_type_est_texte(api, session, 0, 0) != 1) {
+            snprintf(erreur_buf, (size_t)erreur_cap, "Ce modèle ONNX ne rend pas de texte (sa première sortie « %s » n'est pas un texte). %s",
+                nom_sortie, HUMALIS_CONTRAT_ONNX);
+            goto fin;
+        }
+    }
 
     {
         int64_t forme[1] = {1};
