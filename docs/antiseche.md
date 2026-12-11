@@ -1804,6 +1804,13 @@ sh jeu-unreal/jouer.sh
 sh jeu-unreal/jouer.sh --hors-ecran 300
 ```
 
+### Empaqueter le jeu Unreal pour macOS, iOS ou Android (Windows : publier.ps1) | Package the Unreal game for macOS, iOS or Android (Windows: publier.ps1)
+```terminal
+sh jeu-unreal/publier.sh macos
+HUMALIS_EQUIPE=ABCDE12345 sh jeu-unreal/publier.sh ios
+sh jeu-unreal/publier.sh android
+```
+
 ### Poser dans le jeu un acteur C++ écrit à la main pour Unreal | Place a hand-written C++ actor for Unreal in the game
 ```humalis racine
 utiliser composant "Ocean" sur web "./ocean.js" et sur unreal "./natif/Ocean.cpp"

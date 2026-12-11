@@ -1661,6 +1661,12 @@ page "antiseche" a l'adresse "/antiseche" :
                         sh jeu-unreal/jouer.sh
                         sh jeu-unreal/jouer.sh --hors-ecran 300
                 bloc avec style "aide-entree" :
+                    texte "Empaqueter le jeu Unreal pour macOS, iOS ou Android (Windows : publier.ps1)" en anglais "Package the Unreal game for macOS, iOS or Android (Windows: publier.ps1)" avec style "aide-besoin"
+                    code terminal :
+                        sh jeu-unreal/publier.sh macos
+                        HUMALIS_EQUIPE=ABCDE12345 sh jeu-unreal/publier.sh ios
+                        sh jeu-unreal/publier.sh android
+                bloc avec style "aide-entree" :
                     texte "Poser dans le jeu un acteur C++ écrit à la main pour Unreal" en anglais "Place a hand-written C++ actor for Unreal in the game" avec style "aide-besoin"
                     code humalis :
                         utiliser composant "Ocean" sur web "./ocean.js" et sur unreal "./natif/Ocean.cpp"

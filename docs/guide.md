@@ -11013,7 +11013,7 @@ redevance au-delà d'1 M$ pour les jeux et applications interactives ; 1 850 $/p
 architecture, automobile) uniquement au-delà d'1 M$ de chiffre d'affaires annuel brut (gratuit en dessous, sans
 redevance sur les vidéos). Unreal n'est jamais imposé.
 
-**État actuel (étapes U0 à U7).** La cible produit déjà le projet Unreal Engine 5.9 complet et assemble les niveaux 3D
+**État actuel (étapes U0 à U8).** La cible produit déjà le projet Unreal Engine 5.9 complet et assemble les niveaux 3D
 statiques : primitives (`cube`, `sphere`, `plan`), modèles `.glb`/`.gltf` via Interchange avec Nanite automatique,
 matériaux PBR complets (albedo, métal, rugosité, relief, lueur, transparence, découpe, vernis `ClearCoat`,
 translucidité/verre), caméra et `mise au point` (`CineCameraActor`), soleil, lumières ponctuelles, lumière ambiante,
@@ -11025,7 +11025,7 @@ convertie en LUT PNG 256×16), `lumiere indirecte` (et `qui suit le soleil`), `r
 (`HierarchicalInstancedStaticMeshComponent`). Elle assemble aussi les séquences `ULevelSequence` (`/Game/Sequences/`) et rend les vidéos hors
 écran par Movie Render Queue + FFmpeg (`humalis filmer`, `humalis importer-blender`). Un jeu
 interactif y reçoit un module C++ (U6 et U7, ci-dessous) : logique, entrées, interface, sons, séquences, sauvegardes et
-physique Chaos. L'empaquetage (U8) arrive à l'étape suivante.
+physique Chaos. Chaque projet s'empaquette (U8) pour macOS, Windows, Linux, iOS et Android.
 
 ### Les jeux interactifs dans Unreal (module C++)
 
@@ -11095,6 +11095,30 @@ rebond monte à la même hauteur à 7 cm près ; au repos, Chaos pose une boule 
 marge de collision). Une voiture réglée de même (500 N·m, cinq rapports, freins de 1 500 N·m par roue) atteint la même
 vitesse après 3 secondes (à 0,2 % près) et freine sur une distance voisine (à 5 % près) ; un personnage saute à 6 cm près.
 Le moteur, la boîte et les pneus de Chaos restent les siens : les trajectoires sont voisines, pas identiques au bit près.
+
+### Empaqueter le jeu (macOS, Windows, Linux, iOS, Android)
+
+Chaque projet Unreal produit a `publier.sh` (macOS, Linux) et `publier.ps1` (Windows), qui empaquettent le jeu en
+application autonome par `RunUAT BuildCookRun` :
+
+```sh
+sh jeu-ue/publier.sh macos          # Empaquetage/Mac/<Nom>.app
+sh jeu-ue/publier.sh ios            # sur un Mac, avec HUMALIS_EQUIPE (l'équipe Apple Developer)
+sh jeu-ue/publier.sh android        # avec ANDROID_HOME et NDKROOT
+.\jeu-ue\publier.ps1 windows        # sur Windows
+```
+
+- Une plateforme dont Unreal n'a pas le module installé (Epic Games Launcher : Options > Plateformes cibles), ou que
+  la machine ne peut pas construire (Windows depuis un Mac, iOS hors d'un Mac), est refusée clairement, avant de lancer
+  quoi que ce soit.
+- `HUMALIS_CONFIGURATION` : `Shipping` par défaut, ou `Development` (journaux et console) ; `HUMALIS_VERSION` : la
+  version du jeu. Son identifiant se donne à la compilation, comme pour Godot (`--identifiant org.exemple.jeu`,
+  `local.humalis.<nom>` sans lui).
+- **Les icônes** viennent du logo du bloc `site` (un PNG carré, 1024 × 1024 de préférence), comme pour Godot :
+  catalogue d'icônes de macOS, `Application.ico` de Windows, icône iOS sans transparence, icônes d'Android et de Linux.
+- **La signature macOS** : `HUMALIS_SIGNATURE="Developer ID Application: …"` signe le code imbriqué puis l'application,
+  avec le moteur durci ; `HUMALIS_ASC_CLE`, `HUMALIS_ASC_CLE_ID` et `HUMALIS_ASC_EMETTEUR` (la clé d'App Store Connect)
+  la notarisent. Aucun certificat, aucune équipe ni aucun mot de passe n'est écrit dans le projet.
 
 ### La porte de sortie vers Unreal (`sur unreal`)
 

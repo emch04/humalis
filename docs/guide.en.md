@@ -10950,7 +10950,7 @@ proprietary license (`unrealengine.com/license`): free under $1M gross revenue; 
 interactive apps; $1,850/seat/year for non-game use (linear video, architecture, automotive) only when company annual
 gross revenue exceeds $1M (free below that, with no royalties on rendered videos). Unreal is never required.
 
-**Current status (steps U0 to U7).** The target already produces a complete Unreal Engine 5.9 project and assembles
+**Current status (steps U0 to U8).** The target already produces a complete Unreal Engine 5.9 project and assembles
 static 3D levels: primitives (`cube`, `sphere`, `plan`), `.glb`/`.gltf` models via Interchange with automatic Nanite,
 full PBR materials (albedo, metallic, roughness, normal, emissive, transparency, alpha clip, `ClearCoat` varnish,
 translucency/glass), camera and `mise au point` (`CineCameraActor`), sun, point lights, ambient light, `projecteur`
@@ -10962,7 +10962,7 @@ slope blend), `.hscene` sets (`decor` / `morceau` + `repere`), and instances (`H
 It also assembles `ULevelSequence` assets (`/Game/Sequences/`) and renders offscreen videos through Movie Render
 Queue + FFmpeg (`humalis filmer`, `humalis importer-blender`). An interactive
 game also gets a C++ module (U6 and U7, below): logic, input, interface, sounds, sequences, saved games and Chaos physics.
-Packaging (U8) arrives in the next step.
+Every project packages (U8) for macOS, Windows, Linux, iOS and Android.
 
 ### Interactive games in Unreal (C++ module)
 
@@ -11032,6 +11032,29 @@ bounce reaches the same height within 7 cm; at rest, Chaos places a ball in cont
 collision margin). A car tuned the same way (500 N·m, five gears, 1,500 N·m brakes per wheel) reaches the same speed
 after 3 seconds (within 0.2%) and brakes over a similar distance (within 5%); a character jumps within 6 cm. Chaos's
 engine, gearbox and tyres remain its own: trajectories are close, not bit-identical.
+
+### Packaging the game (macOS, Windows, Linux, iOS, Android)
+
+Every Unreal project produced has `publier.sh` (macOS, Linux) and `publier.ps1` (Windows), which package the game as a
+standalone application through `RunUAT BuildCookRun`:
+
+```sh
+sh jeu-ue/publier.sh macos          # Empaquetage/Mac/<Name>.app
+sh jeu-ue/publier.sh ios            # on a Mac, with HUMALIS_EQUIPE (the Apple Developer team)
+sh jeu-ue/publier.sh android        # with ANDROID_HOME and NDKROOT
+.\jeu-ue\publier.ps1 windows        # on Windows
+```
+
+- A platform whose Unreal module is not installed (Epic Games Launcher: Options > Target Platforms), or that the
+  machine cannot build (Windows from a Mac, iOS outside a Mac), is refused clearly, before anything runs.
+- `HUMALIS_CONFIGURATION`: `Shipping` by default, or `Development` (logs and console); `HUMALIS_VERSION`: the game's
+  version. Its identifier is given at compile time, as for Godot (`--identifiant org.exemple.jeu`,
+  `local.humalis.<name>` without it).
+- **Icons** come from the `site` block logo (a square PNG, 1024 × 1024 ideally), as for Godot: macOS icon catalog,
+  Windows `Application.ico`, iOS icon without transparency, Android and Linux icons.
+- **macOS signing**: `HUMALIS_SIGNATURE="Developer ID Application: …"` signs the nested code, then the application, with
+  the hardened runtime; `HUMALIS_ASC_CLE`, `HUMALIS_ASC_CLE_ID` and `HUMALIS_ASC_EMETTEUR` (the App Store Connect key)
+  notarize it. No certificate, team or password is ever written into the project.
 
 ### The way out to Unreal (`sur unreal`)
 
