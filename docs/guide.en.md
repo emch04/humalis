@@ -61,6 +61,7 @@ its own.
 41. [Robots: ROS 2](#41-robots-ros-2)
 42. [Games in Godot](#42-games-in-godot)
 43. [Computer vision](#43-computer-vision)
+44. [3D scenes in Unreal Engine 5](#44-3d-scenes-in-unreal-engine-5)
 
 [French keywords at a glance](#french-keywords-at-a-glance)
 
@@ -9030,33 +9031,33 @@ itself).
 The same file produces every target. When a construct does not exist on a
 target, the compiler says so clearly instead of producing something wrong.
 
-| | web | web --statique | linux | apple | android | windows | godot |
-|---|---|---|---|---|---|---|---|
-| Pages, elements, styles, theme | yes | yes | yes | yes | yes | yes | games only: the scene's page, in the interface |
-| Your own CSS | yes | yes | yes | partly (single-class rules; the rest is listed); to the point in a `dessinee pour` page, `@media` and dark mode included | partly (single-class rules; the rest is listed) | partly (single-class rules; the rest is listed) | no |
-| Requests to a server | yes | yes | yes | yes | yes | yes | no (multiplayer rooms: yes) |
-| `memorisee` | yes | yes | yes | yes | yes | yes | yes |
-| `memorisee en secret` | no | no | yes | yes (Keychain) | yes (Keystore) | yes (encrypted by Windows) | no |
-| `essayer` | yes | no | yes | yes | yes | yes | yes |
-| Keyboard shortcuts | yes | yes | yes | yes | yes (keyboard attached) | yes | no |
-| Hand-written native view | no | no | no | yes (Swift, `sur apple`) | yes (Kotlin, `sur android`) | yes (C#, `sur windows`) | in a 3D scene (GDScript or Godot scene, `sur godot`) |
-| JavaScript modules (`utiliser module`) | yes | no | yes | no | no | no | no |
-| The Humalis engine | yes | no | yes | no | no | no | no (Godot draws) |
-| Charts, maps, audio, video, files | yes | yes | yes | yes | yes | yes | no |
-| Data tables in a page (`tableau t par 50`) | yes (DuckDB-WASM, otherwise in memory) | no | yes (likewise) | yes (in memory, no Parquet or SQL) | yes (in memory, no Parquet or SQL) | yes (in memory, no Parquet or SQL) | no |
-| Several languages | yes | yes | yes | yes | yes | yes | first language only |
-| Photo, scanner, Face ID, vibration, signature, offline | yes (vibration: Android) | no | no | yes | yes | no | no |
-| `en arriere plan` | no | no | no | yes | yes | yes (scheduled task) | no |
-| Sitemap, share preview | yes | yes | no | no | no | no | no |
-| Games: scene, `a chaque image`, keys, gamepad, sounds | yes | no | yes | yes | yes | yes | yes |
-| Games, level 2: camera, Tiled tiles, animation, particles, `deplacer`, `rebondir`, fingers, vibration | yes | no | yes | yes | yes | yes | yes (gamepad vibration) |
-| Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | yes | yes | yes |
-| Games, level 4: physics (Jolt: mass, bounce, gravity, vehicle, character, ray, camera that does not go through walls) | yes | no | yes | yes | yes | yes | yes |
-| Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) | no |
-| Computer vision (OpenCV 5.1.0) | yes (WebAssembly) | no | yes (WebAssembly) | yes (OpenCV framework) | yes (Android NDK SDK) | yes (C wrapper via P/Invoke) | no |
+| | web | web --statique | linux | apple | android | windows | godot | unreal |
+|---|---|---|---|---|---|---|---|---|
+| Pages, elements, styles, theme | yes | yes | yes | yes | yes | yes | games only: the scene's page, in the interface | 3D scenes only (U1: static level) |
+| Your own CSS | yes | yes | yes | partly (single-class rules; the rest is listed); to the point in a `dessinee pour` page, `@media` and dark mode included | partly (single-class rules; the rest is listed) | partly (single-class rules; the rest is listed) | no | no |
+| Requests to a server | yes | yes | yes | yes | yes | yes | no (multiplayer rooms: yes) | no |
+| `memorisee` | yes | yes | yes | yes | yes | yes | yes | not yet (U6) |
+| `memorisee en secret` | no | no | yes | yes (Keychain) | yes (Keystore) | yes (encrypted by Windows) | no | no |
+| `essayer` | yes | no | yes | yes | yes | yes | yes | not yet (U6) |
+| Keyboard shortcuts | yes | yes | yes | yes | yes (keyboard attached) | yes | no | no |
+| Hand-written native view | no | no | no | yes (Swift, `sur apple`) | yes (Kotlin, `sur android`) | yes (C#, `sur windows`) | in a 3D scene (GDScript or Godot scene, `sur godot`) | not yet (U7) |
+| JavaScript modules (`utiliser module`) | yes | no | yes | no | no | no | no | no |
+| The Humalis engine | yes | no | yes | no | no | no | no (Godot draws) | no (Unreal draws: Lumen, Nanite) |
+| Charts, maps, audio, video, files | yes | yes | yes | yes | yes | yes | no | no |
+| Data tables in a page (`tableau t par 50`) | yes (DuckDB-WASM, otherwise in memory) | no | yes (likewise) | yes (in memory, no Parquet or SQL) | yes (in memory, no Parquet or SQL) | yes (in memory, no Parquet or SQL) | no | no |
+| Several languages | yes | yes | yes | yes | yes | yes | first language only | first language only |
+| Photo, scanner, Face ID, vibration, signature, offline | yes (vibration: Android) | no | no | yes | yes | no | no | no |
+| `en arriere plan` | no | no | no | yes | yes | yes (scheduled task) | no | no |
+| Sitemap, share preview | yes | yes | no | no | no | no | no | no |
+| Games: scene, `a chaque image`, keys, gamepad, sounds | yes | no | yes | yes | yes | yes | yes | 3D scenes only (`a chaque image` in U6; 2D refused → Godot) |
+| Games, level 2: camera, Tiled tiles, animation, particles, `deplacer`, `rebondir`, fingers, vibration | yes | no | yes | yes | yes | yes | yes (gamepad vibration) | no (2D refused → Godot) |
+| Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | yes | yes | yes | yes (U1: static level, glTF Interchange, camera, lights, sky, fog; U2+ for the rest) |
+| Games, level 4: physics (Jolt: mass, bounce, gravity, vehicle, character, ray, camera that does not go through walls) | yes | no | yes | yes | yes | yes | yes | not yet (Chaos in U7) |
+| Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) | no | no |
+| Computer vision (OpenCV 5.1.0) | yes (WebAssembly) | no | yes (WebAssembly) | yes (OpenCV framework) | yes (Android NDK SDK) | yes (C wrapper via P/Invoke) | no | no |
 
 The server (`--cible serveur`) is generated separately, from the `serveur`
-block. The `godot` target produces a game for Godot: see [part 42](#42-games-in-godot).
+block. The `godot` target produces a game for Godot: see [part 42](#42-games-in-godot). The `unreal` target produces an Unreal Engine 5.9 project for a 3D scene: see [part 44](#44-3d-scenes-in-unreal-engine-5).
 
 ### The Android application
 
@@ -10792,6 +10793,72 @@ noeud "suiveur" :
 - **Allow-listed formats**: only PNG, JPEG (`.jpg`, `.jpeg`), WebP and BMP are accepted; disallowed formats (such as SVG) are rejected before decoding and when saving.
 - **Paths confined to the project**: `enregistrer img dans "…"` rejects absolute paths, URLs and `..` traversal.
 - **Pinned integrity**: OpenCV 5.1.0 sources, the bundled WebAssembly build and official archives are verified against pinned SHA-256 hashes; every ONNX model passed to `objets dans … avec le modele "…"` is verified against its SHA-256 hash in `humalis.modeles.json` before loading.
+
+---
+
+## 44. 3D scenes in Unreal Engine 5
+
+A 3D scene written in Humalis also compiles to an **Unreal Engine 5.9 project**: `--cible unreal` writes a native
+text-based project (`.uproject`, `Config/*.ini` with Lumen, Nanite and Virtual Shadow Maps, editor Python scripts,
+`construire.sh`, `construire.ps1`, `LISEZMOI.md`), with no C++ required for static staging. The same file still compiles
+to `--cible web`, `--cible godot`, `--cible apple`, `--cible android` and `--cible windows`.
+
+```humalis
+page "studio" :
+    materiau "chrome" avec couleur "#dce2ea" et metal 1 et rugosite 0,15
+    materiau "neon" avec couleur "#101010" et lueur 5 de couleur "#3cc8ff"
+    titre "My studio"
+    scene 3d "studio" de 1280 par 720 avec description "A 3D scene lit by the sun" :
+        rendu realiste avec halo 0,4
+        camera a 0, 2,5, 8 regardant 0, 1, 0 avec champ de vision 55 degres
+        ciel avec heure 17 et nuages 0,3
+        lumiere du soleil venant de 0,6, -1, -0,5 avec intensite 3 et ombres sur 40 metres
+        lumiere a 2, 2,5, 1 avec couleur "#ffd2a0" et portee 10
+        plan a 0, 0, 0 de 20 par 20 avec couleur "#8a8072"
+        cube a -1,5, 1, 0 de 2 par 2 par 2 avec materiau "chrome" et rotation 0, 45, 0 degres
+        sphere a 2, 1, -1 de rayon 1 avec materiau "neon" sans ombre
+```
+
+```sh
+humalis compile studio.humalis --cible unreal --sortie studio-ue
+sh studio-ue/construire.sh --apercu
+```
+
+- **Unreal Engine 5.9 or newer.** When Unreal Engine is installed on the machine, the command automatically runs
+  `UnrealEditor-Cmd` headless to import `.glb`/`.gltf` models via Interchange and assemble `/Game/Cartes/Principale.umap`.
+  It looks in `HUMALIS_UNREAL`, `UNREAL_ENGINE`, `UE_ROOT`, then standard locations; `--sans-importer` skips this step.
+- **3D scenes only.** A file without a scene is refused (pointing to `web`, `apple`, `android`, `windows` or
+  `programme`); a 2D scene (`scene "…"`) is refused with a pointer to `--cible godot` or `--cible web`.
+- **Automatic coordinate conversion.** Humalis coordinates (metres, +Y up, right-handed) are converted exactly into
+  Unreal Engine's space (centimetres, +Z up, +X forward, left-handed), along with rotations (`FRotator`) and linear
+  colours (`FLinearColor`).
+- **Memory (16 GB) and macOS.** The generated project includes `Config/BuildConfiguration.xml` (capped at 2 parallel
+  actions for 16 GB unified-memory machines). On macOS with recent Xcode releases, Metal offscreen rendering
+  (`-RenderOffScreen`) requires Xcode's *Metal Toolchain* component (`xcodebuild -downloadComponent MetalToolchain`).
+
+**What the project contains.**
+
+| File | Role |
+|---|---|
+| `<Name>.uproject` | Unreal Engine 5.9 descriptor, no C++ module, `PythonScriptPlugin`, `EditorScriptingUtilities` and `Interchange` enabled |
+| `Config/DefaultEngine.ini` | Lumen (GI & reflections), Nanite, Virtual Shadow Maps, SM6 (Metal, DirectX 12, Vulkan), default map `/Game/Cartes/Principale` |
+| `Config/BuildConfiguration.xml` | recommended cap for 16 GB unified-memory machines |
+| `Scripts/donnees_scene.json` | scene data serialized as strict JSON, with no manual string interpolation in Python |
+| `Scripts/construire_projet.py` | editor Python script that imports glTF models and assembles `/Game/Cartes/Principale.umap` |
+| `Scripts/capturer_apercu.py` | offscreen capture (`-RenderOffScreen`) from the scene camera to `Rendus/apercu.png` |
+| `construire.sh`, `construire.ps1` | command-line assembly (and `--apercu` / `-Apercu` for offscreen capture) |
+| `LISEZMOI.md` | instructions and transparent Epic Games license summary |
+
+**Unreal Engine license (Epic Games).** Unlike Godot (MIT open source), Unreal Engine is distributed under Epic Games'
+proprietary license (`unrealengine.com/license`): free under $1M gross revenue; 5% royalty above $1M for games and
+interactive apps; $1,850/seat/year for non-game use (linear video, architecture, automotive) only when company annual
+gross revenue exceeds $1M (free below that, with no royalties on rendered videos). Unreal is never required.
+
+**Current status (steps U0 and U1).** The target already produces a complete Unreal Engine 5.9 project and assembles
+the static 3D level (`cube`, `sphere`, `plan`, `eau` primitives, `.glb`/`.gltf` models via Interchange, base materials,
+camera, sun, point lights, ambient light, sky, fog). Features not yet translated (`a chaque image`, extra scenes,
+advanced shapes) are reported as warnings with line numbers: advanced Substrate materials, cinematic video rendering
+(Movie Render Queue / FFmpeg), C++ interactive logic, Chaos physics and packaging arrive in the following steps.
 
 ---
 

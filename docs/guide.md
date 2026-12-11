@@ -54,6 +54,7 @@ qui t'intéresse.
 41. [Les robots : ROS 2](#41-les-robots--ros-2)
 42. [Les jeux dans Godot](#42-les-jeux-dans-godot)
 43. [La vision par ordinateur](#43-la-vision-par-ordinateur)
+44. [Les scènes 3D dans Unreal Engine 5](#44-les-scènes-3d-dans-unreal-engine-5)
 
 ---
 
@@ -9054,32 +9055,32 @@ Le même fichier donne toutes les cibles. Quand une construction n'existe pas
 sur une cible, le compilateur le dit clairement au lieu de produire quelque
 chose de faux.
 
-| | web | web --statique | linux | apple | android | windows | godot |
-|---|---|---|---|---|---|---|---|
-| Pages, éléments, styles, thème | oui | oui | oui | oui | oui | oui | jeux seulement : la page de la scène, dans l'interface |
-| Ton propre CSS | oui | oui | oui | en partie (règles d'une classe ; le reste est listé) ; au point près dans une page `dessinee pour`, `@media` et mode sombre compris | en partie (règles d'une classe ; le reste est listé) | en partie (règles d'une classe ; le reste est listé) | non |
-| Requêtes vers un serveur | oui | oui | oui | oui | oui | oui | non (les salons du multijoueur : oui) |
-| `memorisee` | oui | oui | oui | oui | oui | oui | oui |
-| `memorisee en secret` | non | non | oui | oui (Keychain) | oui (Keystore) | oui (chiffré par Windows) | non |
-| `essayer` | oui | non | oui | oui | oui | oui | oui |
-| Raccourcis clavier | oui | oui | oui | oui | oui (clavier branché) | oui | non |
-| Vue native écrite à la main | non | non | non | oui (Swift, `sur apple`) | oui (Kotlin, `sur android`) | oui (C#, `sur windows`) | dans une scène 3d (GDScript ou scène Godot, `sur godot`) |
-| Modules JavaScript (`utiliser module`) | oui | non | oui | non | non | non | non |
-| Le moteur Humalis | oui | non | oui | non | non | non | non (Godot dessine) |
-| Graphiques, cartes, audio, vidéo, fichiers | oui | oui | oui | oui | oui | oui | non |
-| Tableaux de données dans une page (`tableau t par 50`) | oui (DuckDB-WASM, sinon en mémoire) | non | oui (de même) | oui (en mémoire, sans Parquet ni SQL) | oui (en mémoire, sans Parquet ni SQL) | oui (en mémoire, sans Parquet ni SQL) | non |
-| Plusieurs langues | oui | oui | oui | oui | oui | oui | la première langue seulement |
-| Photo, scanner, Face ID, vibration, signature, hors ligne | oui (vibration : Android) | non | non | oui | oui | non | non |
-| `en arriere plan` | non | non | non | oui | oui | oui (tâche planifiée) | non |
-| Plan du site, aperçu de partage | oui | oui | non | non | non | non | non |
-| Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui | oui |
-| Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration | oui | non | oui | oui | oui | oui | oui (vibration de la manette) |
-| Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | oui | oui |
-| Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs) | oui | non | oui | oui | oui | oui | oui |
-| Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) | non |
-| Vision par ordinateur (OpenCV 5.1.0) | oui (WebAssembly) | non | oui (WebAssembly) | oui (framework OpenCV) | oui (SDK Android NDK) | oui (enveloppe C par P/Invoke) | non |
+| | web | web --statique | linux | apple | android | windows | godot | unreal |
+|---|---|---|---|---|---|---|---|---|
+| Pages, éléments, styles, thème | oui | oui | oui | oui | oui | oui | jeux seulement : la page de la scène, dans l'interface | scènes 3d seulement (U1 : niveau statique) |
+| Ton propre CSS | oui | oui | oui | en partie (règles d'une classe ; le reste est listé) ; au point près dans une page `dessinee pour`, `@media` et mode sombre compris | en partie (règles d'une classe ; le reste est listé) | en partie (règles d'une classe ; le reste est listé) | non | non |
+| Requêtes vers un serveur | oui | oui | oui | oui | oui | oui | non (les salons du multijoueur : oui) | non |
+| `memorisee` | oui | oui | oui | oui | oui | oui | oui | pas encore (U6) |
+| `memorisee en secret` | non | non | oui | oui (Keychain) | oui (Keystore) | oui (chiffré par Windows) | non | non |
+| `essayer` | oui | non | oui | oui | oui | oui | oui | pas encore (U6) |
+| Raccourcis clavier | oui | oui | oui | oui | oui (clavier branché) | oui | non | non |
+| Vue native écrite à la main | non | non | non | oui (Swift, `sur apple`) | oui (Kotlin, `sur android`) | oui (C#, `sur windows`) | dans une scène 3d (GDScript ou scène Godot, `sur godot`) | pas encore (U7) |
+| Modules JavaScript (`utiliser module`) | oui | non | oui | non | non | non | non | non |
+| Le moteur Humalis | oui | non | oui | non | non | non | non (Godot dessine) | non (Unreal dessine : Lumen, Nanite) |
+| Graphiques, cartes, audio, vidéo, fichiers | oui | oui | oui | oui | oui | oui | non | non |
+| Tableaux de données dans une page (`tableau t par 50`) | oui (DuckDB-WASM, sinon en mémoire) | non | oui (de même) | oui (en mémoire, sans Parquet ni SQL) | oui (en mémoire, sans Parquet ni SQL) | oui (en mémoire, sans Parquet ni SQL) | non | non |
+| Plusieurs langues | oui | oui | oui | oui | oui | oui | la première langue seulement | la première langue seulement |
+| Photo, scanner, Face ID, vibration, signature, hors ligne | oui (vibration : Android) | non | non | oui | oui | non | non | non |
+| `en arriere plan` | non | non | non | oui | oui | oui (tâche planifiée) | non | non |
+| Plan du site, aperçu de partage | oui | oui | non | non | non | non | non | non |
+| Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui | oui | scènes 3d seulement (`a chaque image` en U6 ; 2d refusée → Godot) |
+| Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration | oui | non | oui | oui | oui | oui | oui (vibration de la manette) | non (2d refusée → Godot) |
+| Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | oui | oui | oui (U1 : niveau statique, glTF Interchange, caméra, lumières, ciel, brouillard ; U2+ pour le reste) |
+| Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs) | oui | non | oui | oui | oui | oui | oui | pas encore (Chaos en U7) |
+| Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) | non | non |
+| Vision par ordinateur (OpenCV 5.1.0) | oui (WebAssembly) | non | oui (WebAssembly) | oui (framework OpenCV) | oui (SDK Android NDK) | oui (enveloppe C par P/Invoke) | non | non |
 
-Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`. La cible `godot` produit un jeu pour Godot : voir [la partie 42](#42-les-jeux-dans-godot).
+Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`. La cible `godot` produit un jeu pour Godot : voir [la partie 42](#42-les-jeux-dans-godot). La cible `unreal` produit un projet Unreal Engine 5.9 pour une scène 3d : voir [la partie 44](#44-les-scènes-3d-dans-unreal-engine-5).
 
 ### L'application Android
 
@@ -10852,3 +10853,72 @@ noeud "suiveur" :
 - **Formats permis listés** : seuls PNG, JPEG (`.jpg`, `.jpeg`), WebP et BMP sont acceptés ; les formats non permis (SVG, etc.) sont refusés avant décodage et à l'enregistrement.
 - **Chemins bornés au projet** : `enregistrer img dans "…"` refuse les chemins absolus, les adresses et les remontées avec `..`.
 - **Intégrité vérifiée** : les sources OpenCV 5.1.0, le module WebAssembly et les archives officielles sont vérifiés par empreinte SHA-256 épinglée ; chaque modèle ONNX passé à `objets dans … avec le modele "…"` est vérifié par son empreinte SHA-256 dans `humalis.modeles.json` avant chargement.
+
+---
+
+## 44. Les scènes 3D dans Unreal Engine 5
+
+Une scène 3D écrite en Humalis se compile aussi en **projet Unreal Engine 5.9** : `--cible unreal` écrit un projet
+natif en texte (`.uproject`, `Config/*.ini` avec Lumen, Nanite et Virtual Shadow Maps, scripts Python d'éditeur,
+`construire.sh`, `construire.ps1`, `LISEZMOI.md`), sans code C++ requis pour la mise en scène statique. Le même fichier
+continue de se compiler vers `--cible web`, `--cible godot`, `--cible apple`, `--cible android` et `--cible windows`.
+
+```humalis
+page "studio" :
+    materiau "chrome" avec couleur "#dce2ea" et metal 1 et rugosite 0,15
+    materiau "neon" avec couleur "#101010" et lueur 5 de couleur "#3cc8ff"
+    titre "Mon studio"
+    scene 3d "studio" de 1280 par 720 avec description "Une scène 3D éclairée par le soleil" :
+        rendu realiste avec halo 0,4
+        camera a 0, 2,5, 8 regardant 0, 1, 0 avec champ de vision 55 degres
+        ciel avec heure 17 et nuages 0,3
+        lumiere du soleil venant de 0,6, -1, -0,5 avec intensite 3 et ombres sur 40 metres
+        lumiere a 2, 2,5, 1 avec couleur "#ffd2a0" et portee 10
+        plan a 0, 0, 0 de 20 par 20 avec couleur "#8a8072"
+        cube a -1,5, 1, 0 de 2 par 2 par 2 avec materiau "chrome" et rotation 0, 45, 0 degres
+        sphere a 2, 1, -1 de rayon 1 avec materiau "neon" sans ombre
+```
+
+```sh
+humalis compile studio.humalis --cible unreal --sortie studio-ue
+sh studio-ue/construire.sh --apercu
+```
+
+- **Unreal Engine 5.9 ou plus récent.** Quand Unreal Engine est installé sur la machine, la commande lance
+  automatiquement `UnrealEditor-Cmd` sans fenêtre pour importer les modèles `.glb`/`.gltf` via Interchange et assembler
+  `/Game/Cartes/Principale.umap`. Elle le cherche dans `HUMALIS_UNREAL`, `UNREAL_ENGINE`, `UE_ROOT`, puis les
+  emplacements standard ; `--sans-importer` saute cette étape.
+- **Réservée aux scènes 3D.** Un fichier sans scène est refusé (renvoyé vers `web`, `apple`, `android`, `windows` ou
+  `programme`) ; une scène 2D (`scene "…"`) est refusée avec renvoi vers `--cible godot` ou `--cible web`.
+- **Conversion de repère automatique.** Les coordonnées Humalis (mètres, +Y vers le haut, main droite) sont converties
+  exactement dans le repère d'Unreal Engine (centimètres, +Z vers le haut, +X vers l'avant, main gauche), ainsi que les
+  rotations (`FRotator`) et les couleurs linéaires (`FLinearColor`).
+- **Mémoire (16 Go) et macOS.** Le projet fournit `Config/BuildConfiguration.xml` (plafonné à 2 actions parallèles pour
+  les machines à 16 Go de mémoire unifiée). Sur macOS avec Xcode récent, le rendu hors écran Metal (`-RenderOffScreen`)
+  demande le composant Xcode *Metal Toolchain* (`xcodebuild -downloadComponent MetalToolchain`).
+
+**Ce que contient le projet.**
+
+| Fichier | Rôle |
+|---|---|
+| `<Nom>.uproject` | descripteur Unreal Engine 5.9, sans module C++, plugins `PythonScriptPlugin`, `EditorScriptingUtilities` et `Interchange` |
+| `Config/DefaultEngine.ini` | Lumen (GI et reflets), Nanite, Virtual Shadow Maps, SM6 (Metal, DirectX 12, Vulkan), carte par défaut `/Game/Cartes/Principale` |
+| `Config/BuildConfiguration.xml` | réglage recommandé pour les machines à 16 Go de mémoire unifiée |
+| `Scripts/donnees_scene.json` | données de la scène sérialisées en JSON strict, sans interpolation manuelle dans le Python |
+| `Scripts/construire_projet.py` | script Python d'éditeur qui importe les modèles glTF et assemble `/Game/Cartes/Principale.umap` |
+| `Scripts/capturer_apercu.py` | capture hors écran (`-RenderOffScreen`) de la caméra de la scène vers `Rendus/apercu.png` |
+| `construire.sh`, `construire.ps1` | assemblage en ligne de commande (et `--apercu` / `-Apercu` pour le rendu hors écran) |
+| `LISEZMOI.md` | mode d'emploi et rappel transparent de la licence Epic Games |
+
+**Licence d'Unreal Engine (Epic Games).** Contrairement à Godot (licence libre MIT), Unreal Engine est soumis à la
+licence propriétaire d'Epic Games (`unrealengine.com/license`) : gratuit sous 1 M$ de recettes brutes ; 5 % de
+redevance au-delà d'1 M$ pour les jeux et applications interactives ; 1 850 $/poste/an hors jeu (vidéo linéaire,
+architecture, automobile) uniquement au-delà d'1 M$ de chiffre d'affaires annuel brut (gratuit en dessous, sans
+redevance sur les vidéos). Unreal n'est jamais imposé.
+
+**État actuel (étapes U0 et U1).** La cible produit déjà le projet Unreal Engine 5.9 complet et assemble le niveau 3D
+statique (primitives `cube`, `sphere`, `plan`, `eau`, modèles `.glb`/`.gltf` via Interchange, matériaux de base, caméra,
+soleil, lumières ponctuelles, lumière ambiante, ciel, brouillard). Ce qui n'est pas encore traduit (`a chaque image`,
+scènes supplémentaires, formes avancées) est signalé par un avertissement avec sa ligne : les matériaux Substrate
+avancés, le rendu vidéo cinématographique (Movie Render Queue / FFmpeg), la logique interactive C++, la physique Chaos
+et l'empaquetage arrivent aux étapes suivantes.
