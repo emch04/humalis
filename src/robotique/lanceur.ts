@@ -215,7 +215,7 @@ export function construireProgramme(programme: FichierCompile, dossier: string, 
     const cxx = spawnSync(process.env.CXX || 'c++', ['-O2', '-std=c++17', `-I${join(prefixe, 'include', 'opencv5')}`, `-I${join(prefixe, 'include')}`, '-c', 'humalis-vision.cpp', '-o', 'humalis-vision.o'], { cwd: dossier, encoding: 'utf8' });
     if (cxx.error || cxx.status !== 0) return { erreur: `${cxx.stderr}\nLe compilateur C++ a refusé l'enveloppe de la vision : c'est un défaut de Humalis.` };
     const tiers = join(lib, 'opencv5', '3rdparty');
-    const bibliothequesOpenCv = ['opencv_objdetect', 'opencv_features', 'opencv_geometry', 'opencv_flann', 'opencv_imgcodecs', 'opencv_imgproc', 'opencv_core'].filter((b) => existsSync(join(lib, `lib${b}.a`)) || existsSync(join(lib, `lib${b}.dylib`)) || existsSync(join(lib, `lib${b}.so`)));
+    const bibliothequesOpenCv = ['opencv_dnn', 'opencv_calib', 'opencv_video', 'opencv_objdetect', 'opencv_features', 'opencv_geometry', 'opencv_flann', 'opencv_imgcodecs', 'opencv_imgproc', 'opencv_core'].filter((b) => existsSync(join(lib, `lib${b}.a`)) || existsSync(join(lib, `lib${b}.dylib`)) || existsSync(join(lib, `lib${b}.so`)));
     const tiersA = existsSync(tiers) ? readdirSync(tiers).filter((f) => f.endsWith('.a')).map((f) => join(tiers, f)) : [];
     vision = ['humalis-vision.o', 'humalis-vision-c.c', `-L${lib}`, ...bibliothequesOpenCv.map((b) => `-l${b}`), ...tiersA, process.platform === 'darwin' ? '-lc++' : '-lstdc++', ...(process.platform === 'darwin' ? ['-framework', 'Accelerate'] : []), `-Wl,-rpath,${lib}`];
   }
