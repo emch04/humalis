@@ -146,73 +146,73 @@ internal static class VisionNatif
         public double Angle;
     }
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hv_decoder(byte[] octets, nuint taille, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hv_liberer_image(IntPtr img);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hv_largeur(IntPtr img);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hv_hauteur(IntPtr img);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hv_gris(IntPtr img, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hv_redimensionner(IntPtr img, int largeur, int hauteur, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hv_flou(IntPtr img, int rayon, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hv_bords(IntPtr img, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hv_taches(IntPtr img, string couleur, double tolerance, out IntPtr outTaches, out nuint outNb, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hv_liberer_taches(IntPtr taches);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hv_lignes(IntPtr img, out IntPtr outLignes, out nuint outNb, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hv_liberer_lignes(IntPtr lignes);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hv_codes_qr(IntPtr img, out IntPtr outCodes, out nuint outNb, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hv_liberer_codes_qr(IntPtr codes, nuint nb);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hv_pixel(IntPtr img, int x, int y, out HumalisPixel pixel, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hv_encoder(IntPtr img, string extension, out IntPtr outOctets, out nuint outTaille, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hv_liberer_octets(IntPtr octets);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hv_etalonner_camera(IntPtr[] images, nuint nbImages, int colonnes, int lignes, double tailleCaseM, out HumalisEtalonnage sortie, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hv_marqueurs(IntPtr img, out IntPtr outMarqueurs, out nuint outNb, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hv_liberer_marqueurs(IntPtr marqueurs);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hv_objets(IntPtr img, byte[] modeleOctets, nuint modeleTaille, string sha256, string? etiquettes, out IntPtr outObjets, out nuint outNb, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hv_liberer_objets(IntPtr objets, nuint nb);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hv_mouvement(IntPtr img1, IntPtr img2, out HumalisMouvement sortie, byte[] erreur, nuint tailleErreur);
 }
 

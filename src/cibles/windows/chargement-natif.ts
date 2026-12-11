@@ -18,7 +18,7 @@
 export const DLL_DU_SYSTEME_WINDOWS = ['user32', 'shell32', 'crypt32', 'kernel32', 'gdi32', 'webauthn', 'xinput1_4'];
 
 /** Les bibliothèques livrées à côté du .exe. */
-export const DLL_DE_L_APPLICATION_WINDOWS = ['textures_humalis'];
+export const DLL_DE_L_APPLICATION_WINDOWS = ['textures_humalis', 'humalis-optim', 'humalis-ortools', 'humalis-vision', 'humalis-symbolique'];
 
 /** L'attribut qui accompagne chaque `[DllImport]` d'une bibliothèque de Windows. */
 export const SYSTEME32 = 'DefaultDllImportSearchPaths(DllImportSearchPath.System32)';

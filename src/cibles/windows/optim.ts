@@ -100,64 +100,64 @@ internal static class OptimNatifHighs
 {
     private const string DLL = "humalis-optim";
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr ho_version_highs();
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr ho_creer();
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void ho_detruire(IntPtr m);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void ho_objectif(IntPtr m, int sens, double constante);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int ho_ajouter_variable(IntPtr m, double basse, double haute, double cout, int type);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int ho_ajouter_contrainte(IntPtr m, int nbTermes, int[] indices, double[] coeffs, double basse, double haute);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr ho_resoudre_ptr(IntPtr m, double delai, int deterministe);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr ho_resoudre_fichier_modele_ptr([MarshalAs(UnmanagedType.LPUTF8Str)] string chemin, double delai, UIntPtr tailleMax, int deterministe);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int ho_res_statut(IntPtr res);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int ho_res_a_solution(IntPtr res);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int ho_res_a_objectif(IntPtr res);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern double ho_res_objectif(IntPtr res);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern double ho_res_ecart(IntPtr res);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern double ho_res_duree(IntPtr res);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int ho_res_nb_variables(IntPtr res);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern double ho_res_valeur(IntPtr res, int idx);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr ho_res_nom(IntPtr res, int idx);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr ho_res_erreur(IntPtr res);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr ho_libelle_statut(int statut);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void ho_res_detruire(IntPtr res);
 }
 
@@ -165,10 +165,10 @@ internal static class OptimNatifOrTools
 {
     private const string DLL = "humalis-ortools";
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr ho_ortools_executer_json([MarshalAs(UnmanagedType.LPUTF8Str)] string requeteJson);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void ho_ortools_liberer_texte(IntPtr texte);
 }
 

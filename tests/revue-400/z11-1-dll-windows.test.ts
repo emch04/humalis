@@ -51,9 +51,15 @@ function importations() {
   const trouvees: Array<{ fichier: string; attribut: string; bibliotheque: string }> = [];
   for (const [fichier, texte] of sources()) {
     if (fichier.endsWith('chargement-natif.ts')) continue;
-    const constante = /const string Dll = "([^"]+)"/.exec(texte)?.[1];
-    for (const m of texte.matchAll(/\[DllImport\(\s*("[^"\n]+"|Dll)[^\]\n]*\]/g)) {
-      const nom = m[1] === 'Dll' ? constante! : m[1]!.slice(1, -1);
+    for (const m of texte.matchAll(/\[DllImport\(\s*("[^"\n]+"|[A-Za-z_]\w*)[^\]\n]*\]/g)) {
+      let nom = m[1]!;
+      if (nom.startsWith('"')) nom = nom.slice(1, -1);
+      else {
+        // Une constante : la dernière déclarée avant l'attribut (deux classes d'un fichier peuvent nommer DLL).
+        const avant = texte.slice(0, m.index);
+        const declarations = [...avant.matchAll(new RegExp(`const string ${nom} = "([^"]+)"`, 'g'))];
+        nom = declarations.at(-1)?.[1] ?? `?${nom}`;
+      }
       trouvees.push({ fichier, attribut: m[0], bibliotheque: nom.replace(/\.dll$/i, '').toLowerCase() });
     }
   }
@@ -79,8 +85,9 @@ describe('revue 4.0.0, Z11-1 — les DLL de Windows ne se chargent que depuis Sy
     expect(inconnues.map((i) => `${i.fichier} : ${i.attribut}`)).toEqual([]);
   });
 
-  it('textures_humalis ne se cherche que dans le dossier de l\'assembly', () => {
-    const textures = liste.filter((i) => i.bibliotheque === 'textures_humalis');
+  it('les DLL livrées avec l\'application ne se cherchent que dans le dossier de l\'assembly', () => {
+    const textures = liste.filter((i) => DLL_DE_L_APPLICATION_WINDOWS.includes(i.bibliotheque));
+    for (const n of DLL_DE_L_APPLICATION_WINDOWS) expect(textures.map((t) => t.bibliotheque), n).toContain(n);
     expect(textures.length).toBeGreaterThan(0);
     for (const t of textures) expect(t.attribut).toContain('DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)');
   });

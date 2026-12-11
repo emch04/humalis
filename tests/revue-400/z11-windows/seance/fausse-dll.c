@@ -5,6 +5,9 @@
  * d'autre : ses fonctions repondent comme une manette absente ou un chiffrement refuse.
  * Il n'appelle que kernel32.dll (une DLL connue de Windows, jamais remplacable par une copie).
  */
+/* Sans wincrypt.h ni dpapi.h : leurs déclarations de CryptProtectData gêneraient les fausses ci-dessous. */
+#define WIN32_LEAN_AND_MEAN
+#define NOCRYPT
 #include <windows.h>
 
 static void temoin(HMODULE module)

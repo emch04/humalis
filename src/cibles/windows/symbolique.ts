@@ -78,112 +78,112 @@ internal static class SymboliqueNatif
 {
     private const string DLL = "humalis-symbolique";
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_version_symengine();
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_derniere_erreur();
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hs_fixer_delai_ms(int delaiMs);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hs_liberer(IntPtr f);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hs_liberer_texte(IntPtr s);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hs_liberer_liste(IntPtr liste, int nb);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_liste_element(IntPtr liste, int idx);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_symbole([MarshalAs(UnmanagedType.LPUTF8Str)] string nom);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_constante(int genre);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_decimal_texte([MarshalAs(UnmanagedType.LPUTF8Str)] string ecriture);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_nombre_double(double v);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_oppose(IntPtr a);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_ajouter(IntPtr a, IntPtr b);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_soustraire(IntPtr a, IntPtr b);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_multiplier(IntPtr a, IntPtr b);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_diviser(IntPtr a, IntPtr b);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_puissance(IntPtr a, IntPtr b);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_fonction_unaire(int fn, IntPtr a);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_lire_formule([MarshalAs(UnmanagedType.LPUTF8Str)] string texte);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_en_texte(IntPtr f);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_en_latex(IntPtr f);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hs_verifier_parametres(IntPtr f, int nb, IntPtr[] vars);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_derivee(IntPtr f, IntPtr variable, int ordre);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_developper(IntPtr f);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_simplifier(IntPtr f);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_factoriser(IntPtr f);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_substituer(IntPtr f, int nb, IntPtr[] anciens, IntPtr[] nouveaux);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hs_evaluer(IntPtr f, int nb, IntPtr[] vars, IntPtr[] vals, out double sortie);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hs_valeur_numerique(IntPtr f, out double sortie);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hs_est_equivalente(IntPtr a, IntPtr b);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hs_resoudre_equation(IntPtr gauche, IntPtr droite, IntPtr variable, int complexes, out IntPtr racines, out int nb);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hs_resoudre_systeme(int nbEq, IntPtr[] gauches, IntPtr[] droites, int nbVars, IntPtr[] vars, out IntPtr vals, out int statut);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_primitive(IntPtr f, IntPtr variable);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_integrale(IntPtr f, IntPtr variable, IntPtr debut, IntPtr fin);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_serie(IntPtr f, IntPtr variable, IntPtr centre, int ordre);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hs_limite(IntPtr f, IntPtr variable, IntPtr cible, int cote);
 }
 
