@@ -10223,10 +10223,12 @@ robot "base" :
 - **Links to the program**: `commande par moteur_gauche et sens_gauche` names a PWM pin (the duty cycle becomes a
   torque, up to the written torque) and the direction output (high: reverse); `vers codeur_gauche` sends one pulse
   per slot to the input; `vers pare_chocs` pulls the input low on contact. The compiler checks each pin's name and
-  mode.
+  mode. A robot without a board, driven only by nodes, has a differential base: `commande par "/cmd_vel"` on the
+  motors of its two wheels (two cylinders of the same radius, one on the left, one on the right); each command
+  (`Twist`: `lineaire.x`, `angulaire.z`) gives each wheel's speed, which its motor follows; the last command stays.
 - **Sensors**: `laser` (`LaserScan`, ten scans per second; a ray without echo reads 0), `centrale inertielle`
-  (`Imu`), `distance` (`Range`), `articulations` (`JointState`), `contact`, and `camera` (`Image`; its simulated
-  image comes with vision). The message type is checked against the node that receives the topic.
+  (`Imu`), `distance` (`Range`), `articulations` (`JointState`), `contact`, and `camera` (`Image`, see
+  "The simulated camera" below). The message type is checked against the node that receives the topic.
 - **The motor** is a DC motor: the written torque is the stall torque; it drops with speed and reaches zero at the
   no-load speed (300 revolutions per minute).
 - **Escape hatch**: `robot "bras" depuis "bras.urdf"` (or MJCF `.xml`) loads a robot described elsewhere; below it,

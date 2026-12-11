@@ -2052,13 +2052,14 @@ export const CODES: Record<string, string> = {
   "robot-format": "HUM-3606",
   "robot-chemin": "HUM-3607",
   "robot-ligne-inconnue": "HUM-3608",
-  "robot-commande-sujet": "HUM-3609",
   "robot-depuis-pieces": "HUM-3610",
   "robot-double": "HUM-3611",
   "monde-double": "HUM-3612",
   "robot-piece-inconnue": "HUM-3613",
   "robot-piece-sans-masse": "HUM-3614",
   "robot-moteur-sur-le-corps": "HUM-3615",
+  "robot-base-sujet-paire": "HUM-3643",
+  "robot-base-sujet-roues": "HUM-3644",
   "robot-piece-deux-moteurs": "HUM-3616",
   "robot-codeur-sur-le-corps": "HUM-3617",
   "robot-broche-inconnue": "HUM-3618",
@@ -2256,6 +2257,7 @@ export const CODES: Record<string, string> = {
 
 /** Les codes des messages retirés : jamais redonnés. */
 export const CODES_RETIRES: Record<string, string> = {
+  "robot-commande-sujet": "HUM-3609",
   "ia-simulee-demande": "HUM-2508",
 };
 

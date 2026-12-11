@@ -6,7 +6,7 @@
  * le monde et les programmes sont dans des fichiers différents.
  */
 import type { Expression, ModeBroche, Programme } from '../parser/ast.js';
-import type { CapteurRobot, Monde, Robot } from '../parser/ast-robots.js';
+import type { CapteurRobot, Monde, PieceRobot, Robot } from '../parser/ast-robots.js';
 import { proposerNom } from './suggestions.js';
 
 /** Ce que le programme d'un robot offre à ses liens : les broches de ses branchements et les sujets que ses nœuds reçoivent. */
@@ -70,12 +70,37 @@ export function verifierRobot(robot: Robot, liens: LiensDuProgramme | undefined,
     if (deja) erreur(`« ${moteur.piece} » est déjà tournée par « ${deja.nom} » (ligne ${deja.ligne}) : une pièce, un moteur.`, moteur.ligne);
     else tournees.set(moteur.piece, { nom: moteur.nom, ligne: moteur.ligne });
   }
+  verifierBaseParSujet(robot, erreur);
   for (const codeur of robot.codeurs) {
     if (!connue(codeur.piece, codeur.ligne, `le codeur « ${codeur.nom} »`)) continue;
     if (codeur.piece === corps) erreur(`le codeur « ${codeur.nom} » compte les tours de « ${corps} », le corps du robot (sa première pièce) : un codeur compte les tours d'une pièce qui tourne, une roue ou un bras.`, codeur.ligne);
   }
   for (const capteur of robot.capteurs) if ('piece' in capteur) connue(capteur.piece, capteur.ligne, `le capteur « ${capteur.nom} »`);
   if (liens) verifierLiens(robot, liens, erreur);
+}
+
+/**
+ * « commande par "/cmd_vel" » : une base différentielle. Deux moteurs, commandés par le même sujet, font tourner deux
+ * roues de même rayon (des cylindres), l'une à gauche (y > 0), l'autre à droite (y < 0), sur le même axe.
+ */
+export function verifierBaseParSujet(robot: Robot, erreur: Signaler): void {
+  const roues = robot.moteurs.filter((m) => m.sujet);
+  if (roues.length === 0) return;
+  const exemple = 'moteur gauche : fait tourner roue gauche, 0,3 newtons metres au plus, commande par "/cmd_vel"';
+  const sujets = [...new Set(roues.map((m) => m.sujet))];
+  if (roues.length !== 2 || sujets.length !== 1) {
+    erreur(`une base commandée par un sujet a deux moteurs, un par roue, commandés par le même sujet (${exemple}) : ici, ${roues.length} moteur${roues.length > 1 ? 's' : ''} sur ${sujets.map((s) => `« ${s} »`).join(', ')}.`, roues[roues.length > 2 ? 2 : 0]!.ligne);
+    return;
+  }
+  if (robot.depuis) return;
+  const pieces = roues.map((m) => robot.pieces.find((p) => p.nom === m.piece));
+  if (pieces.some((p) => !p)) return;
+  const [a, b] = pieces as [PieceRobot, PieceRobot];
+  const fa = a.forme, fb = b.forme;
+  const memeAxe = Math.abs(a.place.x - b.place.x) < 1e-6 && Math.abs(a.place.z - b.place.z) < 1e-6;
+  if (fa.genre !== 'cylindre' || fb.genre !== 'cylindre' || Math.abs(fa.rayon - fb.rayon) > 1e-9 || !memeAxe || Math.sign(a.place.y) * Math.sign(b.place.y) !== -1) {
+    erreur(`les roues d'une base commandée par « ${sujets[0]} » sont deux cylindres de même rayon, sur le même axe (même x, même z), l'une à gauche (y plus grand que 0), l'autre à droite (y plus petit que 0) : « ${a.nom} » et « ${b.nom} » ne le sont pas.`, roues[1]!.ligne);
+  }
 }
 
 /** Les liens d'un robot vers les broches des branchements et vers les sujets des nœuds. */

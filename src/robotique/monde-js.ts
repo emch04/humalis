@@ -35,6 +35,8 @@ const HYSTERESIS = 0.1;
 const PERIODES = { laser: 100000, centrale: 10000, distance: 50000, articulations: 20000, camera: 200000 };
 /** Les octets d'une image au plus (la borne des données du message Image) : une caméra plus fine est rendue plus petite. */
 const OCTETS_IMAGE = 65536;
+/** La vitesse à vide des moteurs (radians par seconde) : celle du modèle MJCF (VITESSE_A_VIDE). */
+const VITESSE_A_VIDE = 10 * Math.PI;
 /** Le ciel, vu par une caméra là où aucun rayon ne touche rien (rouge, vert, bleu de 0 à 1). */
 const CIEL = [0.62, 0.74, 0.86];
 
@@ -110,7 +112,26 @@ export async function simulerMonde(o) {
   // Les tables du plan, avec les numéros MuJoCo.
   const robots = o.plan.robots.map((r) => ({ ...r, corps: id(CORPS, r.corps, 'le robot') }));
   const programmeDe = (robot) => o.programmes.findIndex((p) => p.robots.includes(robot));
-  const moteurs = o.plan.robots.flatMap((r) => r.moteurs.map((x) => ({ ...x, actionneur: id(ACTIONNEUR, x.actionneur, 'le moteur'), programme: programmeDe(r.nom) })));
+  const moteurs = o.plan.robots.flatMap((r, ir) => r.moteurs.map((x) => ({ ...x, robot: ir, actionneur: id(ACTIONNEUR, x.actionneur, 'le moteur'), dof: m.jnt_dofadr[id(ARTICULATION, x.articulation, "l'articulation")], programme: programmeDe(r.nom), cible: 0 })));
+  // Les bases commandées par un sujet : deux roues, la gauche (y > 0) et la droite ; chaque consigne (Twist) donne la
+  // vitesse de chaque roue, que son moteur suit ; la dernière consigne reste.
+  const bases = o.plan.robots.flatMap((_, ir) => {
+    const roues = moteurs.filter((x) => x.sujet && x.robot === ir);
+    if (roues.length !== 2) return [];
+    const [a, b] = roues;
+    const [gauche, droite] = a.y > b.y ? [a, b] : [b, a];
+    return [{ sujet: a.sujet, gauche, droite, rayon: a.rayon, entraxe: Math.abs(a.y - b.y) }];
+  });
+  const consigne = (sujet, champs) => {
+    const valeurs = {};
+    for (const x of champs.matchAll(/(?:^|, )([a-z_.]+) (-?\d+(?:,\d+)?(?:e[+-]?\d+)?)/g)) valeurs[x[1]] = Number(x[2].replace(',', '.'));
+    for (const b of bases) {
+      if (b.sujet !== sujet) continue;
+      const v = valeurs['lineaire.x'] ?? 0, w = valeurs['angulaire.z'] ?? 0;
+      b.gauche.cible = (v - w * b.entraxe / 2) / b.rayon;
+      b.droite.cible = (v + w * b.entraxe / 2) / b.rayon;
+    }
+  };
   const codeurs = o.plan.robots.flatMap((r) => r.codeurs.map((x) => ({ ...x, adresse: m.jnt_qposadr[id(ARTICULATION, x.articulation, "l'articulation")], programme: programmeDe(r.nom), demi: 0 })));
   const contacts = o.plan.robots.flatMap((r, ir) => r.contacts.map((x) => ({ ...x, robot: ir, geom: id(GEOM, x.geom, 'le contact'), programme: programmeDe(r.nom), actif: false })));
   const capteurs = o.plan.robots.flatMap((r, ir) => r.capteurs.map((c) => ({ c, robot: ir, periode: PERIODES[c.genre] })));
@@ -161,6 +182,7 @@ export async function simulerMonde(o) {
           p.broches.set(reste.slice(0, espace), Number(reste.slice(espace + 1)));
         } else if (genre === 'P') {
           const sujet = reste.slice(0, reste.indexOf(' '));
+          if (bases.length) consigne(sujet, reste.slice(reste.indexOf(' recoit') + 8));
           for (const autre of programmes) if (autre !== p && !autre.fini && autre.recus.has(sujet)) autre.prochain.push('E ' + reste);
         } else if (genre === 'X') p.etat = reste;
         else if (genre === 'N') p.noeuds.push(reste);
@@ -398,7 +420,10 @@ export async function simulerMonde(o) {
     for (const x of moteurs) {
       let u = 0;
       const p = programmes[x.programme];
-      if (p && x.modulation) {
+      if (x.sujet) {
+        // Le moteur suit la vitesse demandée : sa part à vide, plus une correction de l'écart.
+        u = (x.cible + 20 * (x.cible - d.qvel[x.dof])) / VITESSE_A_VIDE;
+      } else if (p && x.modulation) {
         u = p.broches.get(x.modulation) ?? 0;
         if (x.sens && (p.broches.get(x.sens) ?? 0) > 0.5) u = -u;
       }

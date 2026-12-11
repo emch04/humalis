@@ -2616,13 +2616,14 @@ serveur "boutique" :
 - HUM-3606 Un fichier d’un format que la simulation ne lit pas : n'est pas d'un format que la simulation lit ici
 - HUM-3607 Un fichier hors du dossier du programme : doit être un chemin relatif, dans le dossier du programme
 - HUM-3608 Une ligne de robot inconnue : : une ligne de robot est une pièce
-- HUM-3609 Un moteur commandé par un sujet : la base commandée par un sujet arrive avec Gazebo
 - HUM-3610 Des pièces sous un robot importé : ses pièces sont dans ce fichier
 - HUM-3611 Un robot décrit deux fois : est déjà décrit (ligne
 - HUM-3612 Un monde décrit deux fois : le monde « salle » est déjà décrit
 - HUM-3613 Une pièce inconnue du robot : qui n'est pas une pièce du robot
 - HUM-3614 Une pièce sans masse : n'a pas de masse : le simulateur en a besoin
 - HUM-3615 Un moteur qui fait tourner le corps du robot : le corps du robot (sa première pièce) : un moteur fait tourner
+- HUM-3643 Une base commandée par un sujet sans ses deux roues : une base commandée par un sujet a deux moteurs
+- HUM-3644 Les roues d’une base commandée par un sujet mal placées : les roues d'une base commandée par
 - HUM-3616 Deux moteurs sur une pièce : une pièce, un moteur.
 - HUM-3617 Un codeur sur le corps du robot : un codeur compte les tours d'une pièce qui tourne
 - HUM-3618 Un lien vers une broche qui n’existe pas : manque dans les branchements

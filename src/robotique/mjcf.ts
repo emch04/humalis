@@ -62,7 +62,8 @@ export interface PlanDuModele {
     nom: string;
     /** Le nom MuJoCo du corps du robot (sa première pièce). */
     corps: string;
-    moteurs: { nom: string; articulation: string; actionneur: string; coupleMax: number; modulation?: string; sens?: string }[];
+    /** Une roue d'une base commandée par un sujet porte ce sujet, son rayon et son écart au milieu (y, en mètres). */
+    moteurs: { nom: string; articulation: string; actionneur: string; coupleMax: number; modulation?: string; sens?: string; sujet?: string; rayon?: number; y?: number }[];
     codeurs: { nom: string; articulation: string; fentes: number; entree: string }[];
     contacts: { nom: string; geom: string; entree: string }[];
     capteurs: (Exclude<CapteurRobot, { genre: 'contact' }> & { site?: string; corpsMujoco?: string })[];
@@ -233,7 +234,9 @@ export function ecrireMjcf(monde: Monde, robots: ReadonlyMap<string, Robot>, imp
       const articulation = nomMujoco(robot.nom, moteur.piece);
       const actionneur = nomMujoco(robot.nom, moteur.nom);
       actionneurs.push(`    <motor name="${echapper(actionneur)}" joint="${echapper(articulation)}" gear="${n(moteur.coupleMax)}" ctrlrange="-1 1"/>`);
-      entree.moteurs.push({ nom: moteur.nom, articulation, actionneur, coupleMax: moteur.coupleMax, ...(moteur.modulation ? { modulation: moteur.modulation } : {}), ...(moteur.sens ? { sens: moteur.sens } : {}) });
+      const roue = robot.pieces.find((p) => p.nom === moteur.piece);
+      const base = moteur.sujet && roue?.forme.genre === 'cylindre' ? { sujet: moteur.sujet, rayon: roue.forme.rayon, y: roue.place.y } : {};
+      entree.moteurs.push({ nom: moteur.nom, articulation, actionneur, coupleMax: moteur.coupleMax, ...(moteur.modulation ? { modulation: moteur.modulation } : {}), ...(moteur.sens ? { sens: moteur.sens } : {}), ...base });
     }
     for (const codeur of robot.codeurs) entree.codeurs.push({ nom: codeur.nom, articulation: nomMujoco(robot.nom, codeur.piece), fentes: codeur.fentes, entree: codeur.entree });
     plan.robots.push(entree);

@@ -2024,6 +2024,9 @@ async function lancerDansLeMonde(args: string[]): Promise<number> {
       try { mujoco = preparerMujoco({ dire: (m) => console.error(m) }); } catch (erreur) {
         console.error(`Avertissement : ${(erreur as Error).message} La simulation tourne sans fenêtre.`);
       }
+      if (mujoco && assemble.plan.robots.some((r) => r.moteurs.some((m) => m.sujet))) {
+        console.error('Avertissement : dans la fenêtre (--voir), une base commandée par un sujet reste immobile ; sans --voir, le monde la joue.');
+      }
       if (mujoco) {
         const executables: { nom: string; executable: string }[] = [];
         for (const [k, programme] of compiles.entries()) {

@@ -47,7 +47,6 @@ const sujetInvalide = (sujet: string, ligne: number) => new ErreurSyntaxique(`«
 const formatRefuse = (fichier: string, formats: string, ligne: number) => new ErreurSyntaxique(`« ${fichier} » n'est pas d'un format que la simulation lit ici (${formats}).`, ligne);
 const cheminRefuse = (fichier: string, ligne: number) => new ErreurSyntaxique(`« ${fichier} » doit être un chemin relatif, dans le dossier du programme (ni adresse, ni chemin absolu, ni « .. »).`, ligne);
 const ligneInconnue = (detail: string, ligne: number) => new ErreurSyntaxique(`${detail}.`, ligne);
-const commandeParSujet = (ligne: number) => new ErreurSyntaxique('un moteur se commande par une broche des branchements (« commande par moteur_gauche et sens_gauche ») : la base commandée par un sujet arrive avec Gazebo.', ligne);
 const piecesDuFichier = (robot: string, fichier: string, ligne: number) => new ErreurSyntaxique(`le robot « ${robot} » vient de « ${fichier} » : ses pièces sont dans ce fichier ; ici, seulement les moteurs, les codeurs et les capteurs.`, ligne);
 
 /* ─── Les unités ──────────────────────────────────────────────────────── */
@@ -351,6 +350,7 @@ function lireMoteur(flux: FluxTokens, nom: string, ligne: number): MoteurRobot {
   let coupleMax: number | undefined;
   let modulation: string | undefined;
   let sens: string | undefined;
+  let sujet: string | undefined;
   while (partieSuivante(flux, exemple)) {
     if (flux.actuel().type === 'NOMBRE') {
       const l = flux.actuel().ligne;
@@ -370,7 +370,11 @@ function lireMoteur(flux: FluxTokens, nom: string, ligne: number): MoteurRobot {
       flux.avancer();
       if (!flux.accepter('MOT_CLE', 'par') && !(estMot(flux.actuel(), 'par') && flux.avancer())) throw malEcrit(`il manque « par »`, exemple, flux.actuel().ligne);
       if (flux.actuel().type === 'CHAINE') {
-        throw commandeParSujet(flux.actuel().ligne);
+        // « commande par "/cmd_vel" » : une roue d'une base différentielle (l'analyse vérifie la paire).
+        const t = flux.avancer();
+        if (!/^\/[A-Za-z0-9_/]+$/.test(t.valeur)) throw sujetInvalide(t.valeur, t.ligne);
+        sujet = t.valeur;
+        continue;
       }
       if (!estNomDeBroche(flux.actuel())) throw malEcrit(`il manque la broche en modulation, par son nom`, exemple, flux.actuel().ligne);
       modulation = flux.avancer().valeur;
@@ -383,7 +387,7 @@ function lireMoteur(flux: FluxTokens, nom: string, ligne: number): MoteurRobot {
     throw malEcrit(`un moteur dit son couple et sa commande`, exemple, flux.actuel().ligne);
   }
   if (coupleMax === undefined) throw malEcrit(`le moteur « ${nom} » ne dit pas son couple`, exemple, ligne);
-  return { nom, piece, coupleMax, ...(modulation ? { modulation } : {}), ...(sens ? { sens } : {}), ligne };
+  return { nom, piece, coupleMax, ...(modulation ? { modulation } : {}), ...(sens ? { sens } : {}), ...(sujet ? { sujet } : {}), ligne };
 }
 
 function lireCodeur(flux: FluxTokens, nom: string, ligne: number): CodeurRobot {

@@ -10281,10 +10281,13 @@ robot "base" :
 - **Les liens vers le programme** : `commande par moteur_gauche et sens_gauche` nomme une broche en modulation (la
   modulation devient un couple, jusqu'au couple écrit) et la sortie du sens (haut : marche arrière) ;
   `vers codeur_gauche` envoie une impulsion par fente sur l'entrée ; `vers pare_chocs` met l'entrée à bas au
-  contact. Le compilateur vérifie le nom et le mode de chaque broche.
+  contact. Le compilateur vérifie le nom et le mode de chaque broche. Un robot sans carte, commandé seulement par
+  des nœuds, a une base différentielle : `commande par "/cmd_vel"` sur les moteurs de ses deux roues (deux cylindres
+  de même rayon, l'une à gauche, l'autre à droite) ; chaque consigne (`Twist` : `lineaire.x`, `angulaire.z`) donne
+  la vitesse de chaque roue, que son moteur suit ; la dernière consigne reste.
 - **Les capteurs** : `laser` (`LaserScan`, dix balayages par seconde ; un rayon sans écho vaut 0), `centrale
-  inertielle` (`Imu`), `distance` (`Range`), `articulations` (`JointState`), `contact`, et `camera` (`Image` ; son
-  image simulée arrive avec la vision). Le type de message est vérifié contre le nœud qui reçoit le sujet.
+  inertielle` (`Imu`), `distance` (`Range`), `articulations` (`JointState`), `contact`, et `camera` (`Image`, voir
+  « La caméra simulée » plus bas). Le type de message est vérifié contre le nœud qui reçoit le sujet.
 - **Le moteur** est un moteur à courant continu : le couple écrit est celui de l'arrêt ; il baisse avec la vitesse
   et s'annule à la vitesse à vide (300 tours par minute).
 - **Porte de sortie** : `robot "bras" depuis "bras.urdf"` (ou `.xml` en MJCF) charge un robot décrit ailleurs ; en

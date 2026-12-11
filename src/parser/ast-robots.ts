@@ -50,6 +50,8 @@ export interface MoteurRobot {
   /** La broche en modulation qui donne la force du moteur, et la sortie qui donne son sens (pont en H). */
   modulation?: string;
   sens?: string;
+  /** « commande par "/cmd_vel" » : une roue d'une base différentielle, commandée par les consignes (Twist) d'un sujet. */
+  sujet?: string;
   ligne: number;
 }
 
