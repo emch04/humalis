@@ -2240,4 +2240,5 @@ export const CODES_RETIRES: Record<string, string> = {
 export const PLAGES_RESERVEES: readonly { zone: string; debut: number; fin: number; prefixes: readonly string[] }[] = [
   { zone: 'Zone 5 : robots en simulation (robot, monde, lanceur, essais)', debut: 3600, fin: 3699, prefixes: ['robot-', 'monde-', 'simulation-'] },
   { zone: 'Zone 5 : vision', debut: 3800, fin: 3899, prefixes: ['vision-'] },
+  { zone: 'Zone 7 : calcul symbolique', debut: 4300, fin: 4399, prefixes: ['symbolique-'] },
 ];
