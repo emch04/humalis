@@ -1,0 +1,83 @@
+# Le suiveur : un cerveau qui va jusqu'à la caisse rouge, vue par la caméra de la base (/image), en évitant les murs,
+# vus par le laser (/scan). La vision (OpenCV) cherche les taches rouges de chaque image ; le laser regarde le couloir
+# du robot devant lui. Sans caisse en vue, il tourne sur place pour la chercher ; arrivé tout près, il s'arrête.
+#
+#   humalis lancer exemples/robotique/base-mobile.humalis exemples/robotique/suiveur.humalis --monde exemples/robotique/salle.humalis
+#   humalis compile exemples/robotique/suiveur.humalis --cible ros2 --sortie suiveur-ros2
+
+constante allure = 0,25 metres par seconde
+constante recherche = 0,5 radians par seconde
+constante rotation = 0,8 radians par seconde
+constante distance_sure = 0,5 metres
+constante distance_arret = 0,25 metres
+constante demi_couloir = 0,16
+# Arrivé : la caisse occupe plus de ce nombre de points de l'image (elle est tout près).
+constante surface_arrivee = 3000
+
+# Ce que la caméra a vu à la dernière image : la caisse, son écart au milieu (en points), sa surface.
+variable caisse_vue = faux
+variable ecart = 0
+variable surface = 0
+
+# L'écho le plus proche dans le couloir du robot, droit devant (sa demi-largeur de chaque côté) : 100 mètres si rien
+# n'y est. Une distance de moins de 2 cm est une mesure manquée.
+fonction devant_dans_couloir avec distances (liste de nombres) et debut (radians) et pas (radians) rend metres :
+    variable proche = 100
+    pour chaque j de 1 a nombre de distances :
+        variable d = element j de distances
+        variable angle = debut + pas * (j - 1)
+        variable avant = d * cosinus de angle
+        variable cote = valeur absolue de (d * sinus de angle)
+        si d est superieur a 0,02 et avant est superieur a 0 et cote est inferieur a demi_couloir et avant est inferieur a proche :
+            changer proche par avant
+    rendre proche * 1 metre
+
+# La distance la plus courte entre deux angles (100 mètres si rien).
+fonction plus_proche avec distances (liste de nombres) et debut (radians) et pas (radians) et angle_bas (radians) et angle_haut (radians) rend metres :
+    variable proche = 100
+    pour chaque i de 1 a nombre de distances :
+        variable angle = debut + pas * (i - 1)
+        variable d = element i de distances
+        si angle est superieur ou egal a angle_bas et angle est inferieur ou egal a angle_haut et d est superieur a 0,02 et d est inferieur a proche :
+            changer proche par d
+    rendre proche * 1 metre
+
+noeud "suiveur" :
+    variable ordre (Twist)
+
+    recevoir vue (Image) sur "/image" :
+        variable taches = taches de couleur rouge dans vue
+        changer caisse_vue par faux
+        si taches n'est pas vide :
+            variable cible = la plus grande de taches
+            changer caisse_vue par vrai
+            changer ecart par cible.centre.x - vue.largeur / 2
+            changer surface par cible.surface
+
+    recevoir lecture (LaserScan) sur "/scan" :
+        variable devant = devant_dans_couloir(lecture.distances, lecture.angle_min, lecture.pas)
+        variable gauche = plus_proche(lecture.distances, lecture.angle_min, lecture.pas, 0,35 radians, 1,4 radians)
+        variable droite = plus_proche(lecture.distances, lecture.angle_min, lecture.pas, -1,4 radians, -0,35 radians)
+        si etat est egal a "normal" et caisse_vue et surface est superieur a surface_arrivee :
+            changer ordre.lineaire.x par 0 metres par seconde
+            changer ordre.angulaire.z par 0 radians par seconde
+            passer en etat "arrivee"
+        # La caisse tout près, juste devant : ce n'est pas un mur à éviter.
+        variable proche_de_la_caisse = caisse_vue et surface est superieur a surface_arrivee / 4
+        variable mur = devant est inferieur a distance_sure et non proche_de_la_caisse
+        si etat est egal a "normal" et mur :
+            # Un mur dans le couloir : on ralentit et on tourne vers le côté le plus dégagé.
+            changer ordre.lineaire.x par allure * ((devant - distance_arret) / (distance_sure - distance_arret))
+            si devant est inferieur a distance_arret :
+                changer ordre.lineaire.x par 0 metres par seconde
+            changer ordre.angulaire.z par rotation
+            si droite est superieur a gauche :
+                changer ordre.angulaire.z par 0 radians par seconde - rotation
+        si etat est egal a "normal" et non mur et caisse_vue :
+            changer ordre.lineaire.x par allure
+            changer ordre.angulaire.z par ecart * -0,01 radians par seconde
+        si etat est egal a "normal" et non mur et non caisse_vue :
+            changer ordre.lineaire.x par 0 metres par seconde
+            changer ordre.angulaire.z par recherche
+
+    publier ordre sur "/cmd_vel" toutes les 100 millisecondes

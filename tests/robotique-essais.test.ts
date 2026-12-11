@@ -20,21 +20,22 @@ const rapport = (x: number, autre: Partial<RapportDuMonde> = {}): RapportDuMonde
 const essais = analyserSyntaxe(analyser(readFileSync(new URL('../exemples/robotique/tests/salle.test.humalis', import.meta.url), 'utf8'))).tests;
 
 describe('le jugement d\'un essai en simulation', () => {
-  it('l\'essai de l\'exemple se lit : deux essais dans le monde « salle » avec la base et le cerveau', () => {
+  it('l\'essai de l\'exemple se lit : trois essais dans le monde « salle », avec le cerveau puis le suiveur', () => {
     expect(essais.map((t) => [t.nom, t.monde])).toEqual([
       ['la base roule vers le mur sans le toucher', { nom: 'salle', avec: ['base_mobile', 'cerveau'] }],
       ['la base contourne le mur et atteint la cible', { nom: 'salle', avec: ['base_mobile', 'cerveau'] }],
+      ['le suiveur voit la caisse rouge et va jusqu\'à elle sans toucher le mur', { nom: 'salle', avec: ['base_mobile', 'suiveur'] }],
     ]);
   });
 
   it('chaque étape réussie est écrite comme dans l\'essai', () => {
     const r = jugerEssai('salle.test.humalis', essais[0]!, [rapport(-1)]);
     expect(r.map((x) => [x.ligne, x.succes, x.message])).toEqual([
-      [7, true, 'simuler pendant 4 secondes'],
-      [8, true, 'verifier que la position de "base" en x est superieur a -2 metres'],
-      [9, true, 'verifier que la position de "base" en x est inferieur a -0,1 metres'],
-      [10, true, 'verifier qu\'aucun contact n\'a eu lieu entre "base" et "mur"'],
-      [11, true, 'verifier que l\'etat de base_mobile est egal a "normal"'],
+      [8, true, 'simuler pendant 4 secondes'],
+      [9, true, 'verifier que la position de "base" en x est superieur a -2 metres'],
+      [10, true, 'verifier que la position de "base" en x est inferieur a -0,1 metres'],
+      [11, true, 'verifier qu\'aucun contact n\'a eu lieu entre "base" et "mur"'],
+      [12, true, 'verifier que l\'etat de base_mobile est egal a "normal"'],
     ]);
   });
 

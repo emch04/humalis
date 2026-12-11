@@ -10296,7 +10296,7 @@ shape is used by tests and by the contact log:
 monde "salle" :
     sol de 8 par 6 metres avec frottement 0,9
     cube "mur" a 0, -0,4, 0,25 de 0,1 par 2,4 par 0,5 metres avec couleur gris
-    cube "caisse" a 2, -2, 0,1 de 0,2 par 0,2 par 0,2 metres avec couleur rouge et masse 0,5
+    cube "caisse" a 2, 1,6, 0,1 de 0,2 par 0,2 par 0,2 metres avec couleur rouge et masse 0,5
     lumiere du soleil venant de 1, -2, -1
     robot "base" a -2,5, 0, 0 metres regardant vers 1, 0, 0
 ```

@@ -91,8 +91,11 @@ describe.skipIf(!avecMujoco)('la caméra simulée', { timeout: 120_000 }, () => 
     expect(journal.join('\n')).not.toContain('pas encore rendue');
   });
 
-  it('ne voit pas la caisse cachée par le mur de la salle', async () => {
-    const { images: vues } = await images(exemple('salle'), exemple('base-mobile'), 300_000);
+  it('ne voit pas une caisse cachée par le mur', async () => {
+    // La salle, la caisse posée derrière le mur (2, -2), hors de vue de la base.
+    const chemin = 'exemples/robotique/salle.humalis';
+    const cachee = compiler(chemin, lire(chemin)!.replace('a 2, 1,6, 0,1 de', 'a 2, -2, 0,1 de'));
+    const { images: vues } = await images(cachee, exemple('base-mobile'), 300_000);
     expect(vues.length).toBe(1);
     expect(rouges(vues[0]!).n).toBe(0);
     // Le mur gris, droit devant, au milieu de l'image.

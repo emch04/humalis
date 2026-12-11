@@ -1,5 +1,6 @@
 # Les essais du robot à deux roues dans la salle (exemples/robotique/salle.humalis), joués par le simulateur, sans
-# fenêtre et aussi vite que possible : la base et le cerveau tournent avec leur vrai C, le monde avec MuJoCo.
+# fenêtre et aussi vite que possible : la base, le cerveau et le suiveur tournent avec leur vrai C, le monde avec
+# MuJoCo (le suiveur voit par OpenCV).
 #
 #   humalis tester exemples/robotique/tests/salle.test.humalis
 
@@ -19,3 +20,12 @@ test "la base contourne le mur et atteint la cible" dans le monde "salle" avec b
     verifier que la vitesse de "base" est inferieure a 0,05 metres par seconde
     verifier que l'etat de cerveau est egal a "arrivee"
     verifier que l'etat de base_mobile est egal a "normal"
+
+test "le suiveur voit la caisse rouge et va jusqu'à elle sans toucher le mur" dans le monde "salle" avec base_mobile et suiveur :
+    simuler pendant 30 secondes
+    verifier qu'aucun contact n'a eu lieu entre "base" et "mur"
+    verifier qu'aucun contact n'a eu lieu entre "base" et "caisse"
+    verifier que la position de "base" en x est superieure a 1,2 metres
+    verifier que la position de "base" en y est superieure a 1,2 metres
+    verifier que la vitesse de "base" est inferieure a 0,05 metres par seconde
+    verifier que l'etat de suiveur est egal a "arrivee"

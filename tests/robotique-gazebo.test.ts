@@ -49,7 +49,7 @@ describe('--cible gazebo : le dossier produit', () => {
     expect([...modeles.keys()]).toEqual(['sol_1', 'mur', 'caisse']);
     expect(texte(modeles.get('mur'), 'static')).toBe('true');
     expect(texte(modeles.get('caisse'), 'static')).toBe('false');
-    expect(texte(modeles.get('caisse'), 'pose')).toBe('2 -2 0.1 0 0 0');
+    expect(texte(modeles.get('caisse'), 'pose')).toBe('2 1.6 0.1 0 0 0');
     const inclus = enfant(monde, 'include')!;
     expect(texte(inclus, 'uri')).toBe('model://base');
     // Les roues de 3,5 cm sous le châssis (à -2 cm) : le bas est à 5,5 cm sous le centre, plus 1 mm.

@@ -32,7 +32,7 @@ describe('le monde de l\'exemple, réuni', () => {
     expect(r.mjcf).toContain('<option timestep="0.001" integrator="implicitfast" gravity="0 0 -9.81"/>');
     expect(r.mjcf).toContain('<geom name="sol-1" type="box" pos="0 0 -0.05" size="4 3 0.05" friction="0.9 0.005 0.0001" priority="1"');
     expect(r.mjcf).toContain('<geom name="mur" type="box" size="0.05 1.2 0.25" pos="0 -0.4 0.25"');
-    expect(r.mjcf).toMatch(/<body name="caisse" pos="2 -2 0.1">\s*<freejoint\/>\s*<geom name="caisse" type="box" size="0.1 0.1 0.1" mass="0.5"/);
+    expect(r.mjcf).toMatch(/<body name="caisse" pos="2 1.6 0.1">\s*<freejoint\/>\s*<geom name="caisse" type="box" size="0.1 0.1 0.1" mass="0.5"/);
     // Les roues (rayon 3,5 cm, à 2 cm sous le centre) touchent le sol : le corps est à 5,5 cm, plus un millimètre.
     expect(r.mjcf).toContain('<body name="base/chassis" pos="-2.5 0 0.056" quat="1 0 0 0">');
     expect(r.mjcf).toContain('<joint name="base/roue_gauche" type="hinge" axis="0 1 0" damping="0.009549296586"');
@@ -58,7 +58,7 @@ describe('le monde de l\'exemple, réuni', () => {
 
   it('refuse un robot introuvable, un robot à broches sans son micrologiciel, des sujets mal accordés', () => {
     expect(assemblerMonde(salle, [cerveau]).erreurs).toEqual([
-      'salle.humalis, ligne 14 : le monde « salle » pose le robot « base », qui n\'est décrit ni dans le fichier du monde ni dans les programmes lancés. Robots : aucun.',
+      'salle.humalis, ligne 16 : le monde « salle » pose le robot « base », qui n\'est décrit ni dans le fichier du monde ni dans les programmes lancés. Robots : aucun.',
     ]);
     const robotSeul = compiler(join(racine, 'robot.humalis'), `${lire(exemple('salle.humalis'))!}\n${lire(exemple('base-mobile.humalis'))!.match(/robot "base" :[\s\S]*?vers pare_chocs\n/)![0]}`);
     expect(assemblerMonde(robotSeul, [cerveau]).erreurs[0]).toMatch(/le robot « base » se commande par des broches \(moteurs, codeurs, contacts\) : décrivez-le dans le fichier de son micrologiciel/);
