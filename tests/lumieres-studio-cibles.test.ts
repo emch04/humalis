@@ -1,4 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
@@ -202,4 +206,29 @@ describe('P2 et P3 sur toutes les cibles 3D (web, Apple, Android, Windows, Godot
     expect(gd).toContain('"projecteur"');
     expect(gd).toContain('"panneau"');
   });
+});
+
+// Un projecteur ou un panneau lumineux doit compiler pour de vrai, pas seulement apparaître dans le texte produit :
+// le bloc des lumières de studio nommait un type qui n'existait sur aucune cible native (trouvé le 11 déc. 2026).
+// Le projet Windows est compilé par .NET (le plus rapide des compilateurs natifs disponibles sur un Mac).
+const DOTNET_STUDIO = process.env.HUMALIS_DOTNET ?? 'dotnet';
+const dotnetStudio = () => spawnSync(DOTNET_STUDIO, ['--version'], { stdio: 'ignore' }).status === 0;
+describe.skipIf(!dotnetStudio())('P2 et P3 : le projet Windows avec projecteur et panneau se compile (.NET)', () => {
+  it('dotnet build réussit', () => {
+    const { application, diagnostics } = compiler(SOURCE_STUDIO);
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const { fichiers } = genererProjetWindows(application!, { nom: 'studio', source: 'studio.humalis' });
+    const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'humalis-studio-win-'));
+    try {
+      for (const [chemin, contenu] of fichiers) {
+        mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
+        writeFileSync(join(dossier, chemin), contenu.startsWith('__HUMALIS_BINAIRE__:') ? Buffer.from(contenu.slice(20), 'base64') : contenu);
+      }
+      const csproj = [...fichiers.keys()].find((k) => k.endsWith('.csproj'))!;
+      const r = spawnSync(DOTNET_STUDIO, ['build', join(dossier, csproj), '-p:EnableWindowsTargeting=true', '-nologo', '-v', 'q'], { encoding: 'utf8' });
+      expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 600_000);
 });

@@ -926,7 +926,7 @@ private func bibStudioMsl(_ dev: MTLDevice, source: String, options: MTLCompileO
     let s = source.contains("fragment float4 pixelsHumalis(") ? versStudioMsl(source) : source
     return try dev.makeLibrary(source: s, options: options)
 }
-private func preparerStudioMetal(_ liste: [Forme3dHumalis]) -> [SIMD4<Float>] {
+@MainActor private func preparerStudioMetal(_ liste: [Forme3dJeu]) -> [SIMD4<Float>] {
     var tampon = [SIMD4<Float>](repeating: .zero, count: 1 + ${LUMIERES_STUDIO_MAX} * 5)
     let studio = Array(liste.filter { $0.genre == "projecteur" || $0.genre == "panneau" }.prefix(${LUMIERES_STUDIO_MAX}))
     tampon[0] = SIMD4<Float>(Float(studio.count), 0, 0, 0)

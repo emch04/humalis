@@ -1250,7 +1250,7 @@ private val STUDIO_GLSL: Array<Pair<String, String>> = arrayOf(${remplacementsSt
 private fun studioGlsl(source: String): String =
     if (source.contains("eclairementStudioHumalis")) source else STUDIO_GLSL.fold(source) { s, (avant, apres) -> s.replace(avant, apres) }
 private class LumieresStudioGl(val n: Int, val pos: FloatArray, val dir: FloatArray, val col: FloatArray, val axeU: FloatArray, val axeV: FloatArray)
-private fun preparerStudioGl(liste: List<Forme3dHumalis>): LumieresStudioGl? {
+private fun preparerStudioGl(liste: List<Forme3dJeu>): LumieresStudioGl? {
     val studio = liste.filter { it.genre == "projecteur" || it.genre == "panneau" }.take(${LUMIERES_STUDIO_MAX})
     if (studio.isEmpty()) return null
     val pos = FloatArray(studio.size * 4)
@@ -1267,7 +1267,7 @@ private fun preparerStudioGl(liste: List<Forme3dHumalis>): LumieresStudioGl? {
         val o = i * 4
         pos[o] = s.x.toFloat(); pos[o + 1] = s.y.toFloat(); pos[o + 2] = s.z.toFloat(); pos[o + 3] = portee
         if (estPanneau) {
-            val ref = if (abs(d[1]) > 0.99) doubleArrayOf(0.0, 0.0, 1.0) else doubleArrayOf(0.0, 1.0, 0.0)
+            val ref = if (kotlin.math.abs(d[1]) > 0.99) doubleArrayOf(0.0, 0.0, 1.0) else doubleArrayOf(0.0, 1.0, 0.0)
             val u = unite(croix(ref, d))
             val v = unite(croix(d, u))
             dir[o] = d[0].toFloat(); dir[o + 1] = d[1].toFloat(); dir[o + 2] = d[2].toFloat(); dir[o + 3] = -2f

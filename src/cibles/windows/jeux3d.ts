@@ -1218,7 +1218,7 @@ public sealed record Matiere3dHumalis(float[] Valeurs, int Mode, bool DoubleFace
     // @studio:debut
     private static readonly (string Avant, string Apres)[] StudioHlsl = { ${remplacementsStudio('hlsl').map((r) => `(${JSON.stringify(r.avant)}, ${JSON.stringify(r.apres)})`).join(', ')} };
     public static string VersStudio(string source) => source.Contains("eclairementStudioHumalis") ? source : StudioHlsl.Aggregate(source, (s, r) => s.Replace(r.Avant, r.Apres));
-    public static float[] PreparerStudio(List<Forme3dHumalis> liste)
+    public static float[] PreparerStudio(List<Forme3dJeu> liste)
     {
         var tampon = new float[(1 + 5 * ${LUMIERES_STUDIO_MAX}) * 4];
         var studio = liste.Where(f => f.Genre == "projecteur" || f.Genre == "panneau").Take(${LUMIERES_STUDIO_MAX}).ToList();

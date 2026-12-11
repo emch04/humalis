@@ -76,7 +76,10 @@ function extraireWebHlut(buf: ArrayBuffer): { taille: number } {
 function extraireSwiftLecteurs(): string {
   const debut = JEUX3D_SWIFT.indexOf('import SwiftUI');
   const fin = JEUX3D_SWIFT.indexOf('final class DureesR3Humalis');
-  const extrait = JEUX3D_SWIFT.slice(debut, fin)
+  // Le bloc des lumières de studio (projecteur, panneau) n'est pas un lecteur : retiré, comme dans une application sans
+  // projecteur ; il est compilé pour de vrai par l'essai de la cible Apple.
+  const sansStudio = JEUX3D_SWIFT.slice(debut, fin).replace(/\/\/ @studio:debut[\s\S]*?\/\/ @studio:fin\n?/g, '');
+  const extrait = sansStudio
     .split('\n')
     .filter((l) => !l.includes('// @!vent') && !l.includes('// @!fines') && !l.includes('// @!realiste'))
     .join('\n');
