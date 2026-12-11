@@ -178,6 +178,7 @@ page "villa" :
             regler focale a 50 millimetres
 `),
     'existe déjà dans cette page',
+    { sites: 2 },
   ),
   e(
     'sequence-sans-plan',
@@ -337,6 +338,7 @@ page "villa" :
             regler focale a 35 millimetres
 `),
     'choisissez apercu, haute, cinema ou photo',
+    { sites: 78 },
   ),
   e(
     'sequence-musique-extension',
@@ -365,6 +367,7 @@ page "villa" :
             regler focale a 35 millimetres
 `),
     'n’est pas un fichier audio accepté pour une séquence',
+    { sites: 2 },
   ),
   e(
     'sequence-musique-volume-bornes',
@@ -531,6 +534,7 @@ page "villa" :
             fondu depuis noir pendant 0,8 seconde
 `),
     'est plus long que le plan',
+    { sites: 3 },
   ),
   e(
     'sequence-deux-mouvements-camera',
@@ -560,6 +564,7 @@ page "villa" :
             deplacer camera de 0, 2, 8 vers 4, 2, 8 regardant 0, 0, 0
 `),
     'un plan n’accepte qu’un seul mouvement de caméra',
+    { sites: 11 },
   ),
   e(
     'sequence-chemin-moins-de-2-points',
@@ -588,6 +593,7 @@ page "villa" :
             deplacer camera sur chemin parcours regardant 0, 0, 0
 `),
     'doit contenir au moins 2 points',
+    { sites: 4 },
   ),
   e(
     'sequence-orbite-rayon-positif',
@@ -644,6 +650,7 @@ page "villa" :
             jouer animation "phares" sur voiture a 3 secondes
 `),
     'hors du plan',
+    { sites: 2 },
   ),
   e(
     'sequence-inconnue',

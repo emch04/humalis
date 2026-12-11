@@ -220,12 +220,15 @@ static func evaluer(seq: Dictionary, t: float) -> Dictionary:
 		else:
 			fondu_noir = 1.0 if (p.has("fv") and float(p.fv) > 0.0) else 0.0
 
+	var champ_courant = null
+	if focale != null:
+		champ_courant = focale_en_champ(focale)
 	return {
 		"plan": plan_actif.nom if plan_actif != null else "",
 		"temps": tc,
 		"camera": camera,
 		"focale": focale,
-		"champ": focale_en_champ(focale) if focale != null else null,
+		"champ": champ_courant,
 		"ouverture": ouverture,
 		"heure": heure,
 		"exposition": exposition,

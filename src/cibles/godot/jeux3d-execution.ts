@@ -444,7 +444,9 @@ func _camera_3d(cam) -> Dictionary:
 		champ = 2.0 * H.arc_tangente_js(12.0 / maxf(10.0, minf(300.0, _nb(cam.get("focale"), 50.0)))) * (180.0 / PI)
 	elif cam != null and cam.get("champ") != null:
 		champ = maxf(10.0, minf(170.0, _nb(cam.get("champ"), 60.0)))
-	var ouverture = clampf(_nb(cam.get("ouverture"), 2.8), 1.0, 22.0) if cam != null and cam.get("ouverture") != null else null
+	var ouverture = null
+	if cam != null and cam.get("ouverture") != null:
+		ouverture = clampf(_nb(cam.get("ouverture"), 2.8), 1.0, 22.0)
 	if cam != null and cam.forme == "poursuite":
 		var b = boite3d(cam.get("suit"))
 		var vise: Array = b.c if b != null else [0.0, 0.0, 0.0]
