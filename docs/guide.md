@@ -10389,6 +10389,23 @@ compile les programmes avec [emsdk](https://emscripten.org) (son dossier dans la
 monde et les programmes dans le site produit. La caméra suit le premier robot ; une roue se dessine en boîte. Seule la
 cible web montre une simulation pour l'instant ; les autres cibles le disent avec la ligne.
 
+**Dans Gazebo.** Le même monde et ses robots s'écrivent pour [Gazebo](https://gazebosim.org) Harmonic, le simulateur de
+l'écosystème ROS, avec les vrais nœuds ROS 2 Jazzy :
+
+```sh
+humalis compile salle.humalis --cible gazebo --sortie salle-gz
+cd salle-gz && docker compose up
+```
+
+Le dossier contient le monde en SDF (`monde.sdf`), chaque robot en SDF (`modeles/`) et en URDF (`robots/`), le pont
+`ros_gz` (`pont.yaml` : les sujets des capteurs et de la base), le lancement ROS 2 (`simulation.launch.py`), et un
+`compose.yaml` qui démarre Gazebo (sans fenêtre, les capteurs rendus sans écran) et un conteneur par fichier de nœuds.
+Depuis le fichier d'un monde, la commande cherche dans le projet les robots qu'il pose ; depuis le fichier d'un robot,
+le monde qui le pose. Un nœud d'une carte (l'ESP32) ne va pas dans Gazebo : la base y est jouée par la base
+différentielle de Gazebo, qui suit les consignes que le nœud recevait (`/cmd_vel`) et publie son odométrie à sa place.
+Le laser, la centrale inertielle, la caméra (à la même taille que dans le monde MuJoCo) et les articulations passent
+par le pont ; un capteur de distance et un robot importé se jouent avec `humalis lancer`.
+
 ---
 
 ## 42. Les jeux dans Godot

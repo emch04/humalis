@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { assemblerMonde, construireMonde, construireProgramme, executerMonde, lireDuree, simulerLeMonde } from './robotique/lanceur.js';
+import { preparerGazebo } from './robotique/gazebo-commande.js';
 import { preparerMujoco, preparerMujocoWasm, type MujocoPret } from './robotique/mujoco.js';
 import { preparerSimulationsDeLaPage, simulationsDeLApplication, verifierSimulationPourLaCible } from './robotique/simulation-page.js';
 import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
@@ -136,6 +137,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible programme --wasm --sortie <dossier> [--sans-construire]
   humalis compile <fichier.humalis> --cible carte --sortie <dossier> [--simulee] [--sans-construire] [--version <numéro>]
   humalis compile <fichier.humalis> --cible ros2 --sortie <dossier> [--sans-construire]
+  humalis compile <robot ou monde.humalis> --cible gazebo --sortie <dossier>
   humalis packs [--verifier <dossier>]
   humalis editeur --stdio
 
@@ -179,7 +181,9 @@ compile   produit un projet complet pour la cible choisie : web (un site
           packs Astratra), programme (en ligne de commande : Node ; avec
           --natif, du C compilé en code machine ; avec --wasm, en
           WebAssembly), carte (le micrologiciel d'une carte ESP32), ros2
-          (un paquet ROS 2) ou godot (un jeu en projet Godot 4.6).
+          (un paquet ROS 2), gazebo (un robot et son monde pour Gazebo
+          Harmonic, avec les nœuds, par docker compose) ou godot (un jeu en
+          projet Godot 4.6).
 packs     compare les packs Astratra du compilateur à leur dernière version
           sur npm. Avec --verifier, dit si un projet déjà produit est en retard.
 editeur   le serveur de langage Humalis (LSP), sur l'entrée et la sortie
@@ -511,6 +515,7 @@ function compile(arguments_: string[]): number | Promise<number> {
     console.error('\nLe programme a des erreurs : rien n\'a été écrit.');
     return 1;
   }
+  if (cible === 'gazebo') return compileGazebo({ chemin, application }, sortie);
 
   // « avec animation » n'existe que sur le web et Apple et Android ; « en direct » partout sauf les pages statiques : dit plutôt que perdu en silence.
   const programme = JSON.stringify(application.ecrans);
@@ -1807,6 +1812,33 @@ function compileCarte(application: Application, chemin: string, sortie: string, 
     }
   }
   console.error(`Pour l'envoyer sur la carte : cd ${sortie} && idf.py -p <port série> flash monitor`);
+  return 0;
+}
+
+/**
+ * « humalis compile robot.humalis --cible gazebo --sortie robot-gz » : le monde et ses robots pour Gazebo Harmonic, le
+ * pont ros_gz et les paquets ROS 2 des nœuds ; « cd robot-gz && docker compose up » les lance.
+ */
+function compileGazebo(principal: { chemin: string; application: Application }, sortie: string): number {
+  const compilerAutre = (fichier: string): { chemin: string; application: Application } | string => {
+    const texte = lire(fichier);
+    if (texte === undefined) return `${basename(fichier)} ne se lit pas.`;
+    const r = compilerLeFichier(fichier, texte);
+    const erreurs = r.diagnostics.filter((d) => d.gravite === 'erreur');
+    if (!r.application || erreurs.length) return `${basename(fichier)} a des erreurs :\n${erreurs.map((d) => `  ligne ${d.ligne} : ${d.message}`).join('\n')}`;
+    return { chemin: fichier, application: r.application };
+  };
+  const projet = preparerGazebo(principal, compilerAutre);
+  if (typeof projet === 'string' || projet.erreurs.length) {
+    for (const e of typeof projet === 'string' ? [projet] : projet.erreurs) console.error(`Erreur : ${e}`);
+    console.error('\nLe dossier pour Gazebo ne peut pas être produit : rien n\'a été écrit.');
+    return 1;
+  }
+  ecrire(sortie, projet.fichiers);
+  if (aBlanc) return 0;
+  for (const note of projet.notes) console.error(note);
+  console.error(`Monde pour Gazebo Harmonic écrit dans « ${sortie} » (${projet.fichiers.size} fichiers${projet.noeuds.length ? `, nœuds : ${projet.noeuds.join(', ')}` : ''}).`);
+  console.error(`Pour le lancer : cd ${sortie} && docker compose up`);
   return 0;
 }
 

@@ -6,8 +6,8 @@ import { join, relative } from 'node:path';
 import { lireLaCible, nomMontre, NOMS_DES_CIBLES, ANCIENS_NOMS } from '../src/outils/cibles.js';
 
 /**
- * Les noms des cibles : dix noms montrés (web, apple, android, windows, linux, serveur, programme, carte, ros2,
- * godot), une traduction unique à l'entrée (lireLaCible), et les anciens noms (statique,
+ * Les noms des cibles : onze noms montrés (web, apple, android, windows, linux, serveur, programme, carte, ros2,
+ * gazebo, godot), une traduction unique à l'entrée (lireLaCible), et les anciens noms (statique,
  * desktop, c) acceptés pour toujours, sans avertissement : ils produisent exactement le même projet.
  */
 
@@ -98,7 +98,7 @@ describe('lireLaCible : les erreurs', () => {
 
 describe('les noms montrés', () => {
   it('la liste des noms : un nom par plateforme, aucun ancien nom', () => {
-    expect(NOMS_DES_CIBLES).toEqual(['web', 'apple', 'android', 'windows', 'linux', 'serveur', 'programme', 'carte', 'ros2', 'godot']);
+    expect(NOMS_DES_CIBLES).toEqual(['web', 'apple', 'android', 'windows', 'linux', 'serveur', 'programme', 'carte', 'ros2', 'gazebo', 'godot']);
     for (const ancien of Object.keys(ANCIENS_NOMS)) expect(NOMS_DES_CIBLES).not.toContain(ancien);
   });
   it('nomMontre traduit le nom interne en nom de la commande', () => {
@@ -241,7 +241,7 @@ describe('de bout en bout : les anciens noms donnent exactement le même projet'
     } finally { rmSync(dossier, { recursive: true, force: true }); }
   }, 60_000);
 
-  it('--cible godot : un des dix noms, le projet Godot est écrit', () => {
+  it('--cible godot : un des onze noms, le projet Godot est écrit', () => {
     const dossier = dossierAvec('page "jeu" :\n    titre "Le plateau"\n    scene "plateau" de 640 par 360 avec description "Un rectangle" :\n        rectangle a 0, 0 de 10 par 10 avec couleur "#000000"\n');
     try {
       const r = lancer(dossier, 'compile', 'essai.humalis', '--cible', 'godot', '--sortie', 'sortie', '--sans-importer');
@@ -250,7 +250,7 @@ describe('de bout en bout : les anciens noms donnent exactement le même projet'
       for (const fichier of ['project.godot', 'principale.tscn', 'jeu.gd']) expect(existsSync(join(dossier, 'sortie', fichier)), fichier).toBe(true);
       // Une option d'une autre cible est refusée, et une cible inconnue cite godot parmi les noms.
       expect(lancer(dossier, 'compile', 'essai.humalis', '--cible', 'godot', '--statique', '--sortie', 'autre').code).toBe(2);
-      expect(lancer(dossier, 'compile', 'essai.humalis', '--cible', 'jeu', '--sortie', 'autre').texte).toContain('ros2, godot');
+      expect(lancer(dossier, 'compile', 'essai.humalis', '--cible', 'jeu', '--sortie', 'autre').texte).toContain('ros2, gazebo, godot');
     } finally { rmSync(dossier, { recursive: true, force: true }); }
   }, 60_000);
 

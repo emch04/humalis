@@ -2087,6 +2087,10 @@ export const CODES: Record<string, string> = {
   "simulation-recommencer-sans-monde": "HUM-3639",
   "simulation-page-emsdk": "HUM-3640",
   "simulation-page-introuvable": "HUM-3641",
+  "gazebo-sans-equivalent": "HUM-3645",
+  "gazebo-base-de-carte": "HUM-3646",
+  "gazebo-monde-ambigu": "HUM-3647",
+  "gazebo-sans-robot": "HUM-3648",
   "simulation-page-vision": "HUM-3642",
   "agent-appareil-sans-ia": "HUM-3200",
   "agent-appareil-ia-inconnue": "HUM-3201",
@@ -2266,7 +2270,7 @@ export const CODES_RETIRES: Record<string, string> = {
  * numéro libre de la plage ; les autres entrées n'y prennent jamais de numéro (« --numeroter » les saute).
  */
 export const PLAGES_RESERVEES: readonly { zone: string; debut: number; fin: number; prefixes: readonly string[] }[] = [
-  { zone: 'Zone 5 : robots en simulation (robot, monde, lanceur, essais)', debut: 3600, fin: 3699, prefixes: ['robot-', 'monde-', 'simulation-'] },
+  { zone: 'Zone 5 : robots en simulation (robot, monde, lanceur, essais, Gazebo)', debut: 3600, fin: 3699, prefixes: ['robot-', 'monde-', 'simulation-', 'gazebo-'] },
   { zone: 'Zone 5 : vision', debut: 3800, fin: 3899, prefixes: ['vision-'] },
   { zone: 'Zone 7 : calcul symbolique', debut: 4300, fin: 4399, prefixes: ['symbolique-'] },
 ];

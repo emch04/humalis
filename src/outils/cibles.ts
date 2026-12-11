@@ -1,7 +1,8 @@
 /**
  * Les noms des cibles de « humalis compile --cible … » (et de « verifier --cible … »).
  *
- * Un nom par plateforme est montré partout : web, apple, android, windows, linux, serveur, programme, carte, ros2, godot.
+ * Un nom par plateforme est montré partout : web, apple, android, windows, linux, serveur, programme, carte, ros2, gazebo,
+ * godot.
  * Trois formes sont des options de deux d'entre elles : le site statique (« --cible web --statique »), le programme
  * natif (« --cible programme --natif ») et le programme en WebAssembly (« --cible programme --wasm »).
  *
@@ -11,10 +12,10 @@
  */
 
 /** Le nom interne d'une cible, celui que le reste du compilateur connaît. */
-export type CibleInterne = 'web' | 'statique' | 'desktop' | 'apple' | 'android' | 'windows' | 'serveur' | 'programme' | 'c' | 'carte' | 'ros2' | 'godot';
+export type CibleInterne = 'web' | 'statique' | 'desktop' | 'apple' | 'android' | 'windows' | 'serveur' | 'programme' | 'c' | 'carte' | 'ros2' | 'gazebo' | 'godot';
 
 /** Les noms montrés dans l'aide, les guides et les messages, dans cet ordre. */
-export const NOMS_DES_CIBLES = ['web', 'apple', 'android', 'windows', 'linux', 'serveur', 'programme', 'carte', 'ros2', 'godot'] as const;
+export const NOMS_DES_CIBLES = ['web', 'apple', 'android', 'windows', 'linux', 'serveur', 'programme', 'carte', 'ros2', 'gazebo', 'godot'] as const;
 
 /** Les anciens noms, toujours acceptés, et ce qu'on écrit aujourd'hui à leur place. */
 export const ANCIENS_NOMS: Readonly<Record<'statique' | 'desktop' | 'c', string>> = { statique: 'web --statique', desktop: 'linux', c: 'programme --natif' };

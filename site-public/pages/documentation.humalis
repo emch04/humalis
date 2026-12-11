@@ -12940,6 +12940,11 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
                 quand l'utilisateur clique sur "Recommencer" :
                     recommencer la simulation "salle"
         texte "`humalis compile atelier.humalis --cible web` looks for the world and the files of the named nodes in the project, compiles the programs with emsdk (its folder in the `EMSDK` variable) and puts MuJoCo, the world and the programs in the produced site. The camera follows the first robot; a wheel is drawn as a box. Only the web target shows a simulation for now; the other targets say so, with the line."
+        texte "{accent "In Gazebo."} The same world and its robots are written for Gazebo Harmonic, the simulator of the ROS ecosystem, with the real ROS 2 Jazzy nodes:"
+        code terminal :
+            humalis compile salle.humalis --cible gazebo --sortie salle-gz
+            cd salle-gz && docker compose up
+        texte "The folder holds the world in SDF (`monde.sdf`), each robot in SDF (`modeles/`) and in URDF (`robots/`), the `ros_gz` bridge (`pont.yaml`: the sensor and base topics), the ROS 2 launch file (`simulation.launch.py`), and a `compose.yaml` that starts Gazebo (without a window, sensors rendered off-screen) and one container per node file. From a world's file, the command looks in the project for the robots it places; from a robot's file, for the world that places it. A board's node (the ESP32) does not go into Gazebo: the base is played there by Gazebo's differential drive, which follows the commands the node received (`/cmd_vel`) and publishes its odometry in its place. The laser, the IMU, the camera (at the same size as in the MuJoCo world) and the joints go through the bridge; a distance sensor and an imported robot are played with `humalis lancer`."
     sinon :
         texte "Humalis écrit des nœuds ROS 2 : ce qu'un nœud reçoit, ce qu'il publie, ses services et ses paramètres, avec les unités dans les messages ; et une supervision qui a le dernier mot."
         code humalis :
@@ -13080,6 +13085,11 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
                 quand l'utilisateur clique sur "Recommencer" :
                     recommencer la simulation "salle"
         texte "`humalis compile atelier.humalis --cible web` cherche le monde et les fichiers des nœuds nommés dans le projet, compile les programmes avec emsdk (son dossier dans la variable `EMSDK`) et range MuJoCo, le monde et les programmes dans le site produit. La caméra suit le premier robot ; une roue se dessine en boîte. Seule la cible web montre une simulation pour l'instant ; les autres cibles le disent avec la ligne."
+        texte "{accent "Dans Gazebo."} Le même monde et ses robots s'écrivent pour Gazebo Harmonic, le simulateur de l'écosystème ROS, avec les vrais nœuds ROS 2 Jazzy :"
+        code terminal :
+            humalis compile salle.humalis --cible gazebo --sortie salle-gz
+            cd salle-gz && docker compose up
+        texte "Le dossier contient le monde en SDF (`monde.sdf`), chaque robot en SDF (`modeles/`) et en URDF (`robots/`), le pont `ros_gz` (`pont.yaml` : les sujets des capteurs et de la base), le lancement ROS 2 (`simulation.launch.py`), et un `compose.yaml` qui démarre Gazebo (sans fenêtre, les capteurs rendus sans écran) et un conteneur par fichier de nœuds. Depuis le fichier d'un monde, la commande cherche dans le projet les robots qu'il pose ; depuis le fichier d'un robot, le monde qui le pose. Un nœud d'une carte (l'ESP32) ne va pas dans Gazebo : la base y est jouée par la base différentielle de Gazebo, qui suit les consignes que le nœud recevait (`/cmd_vel`) et publie son odométrie à sa place. Le laser, la centrale inertielle, la caméra (à la même taille que dans le monde MuJoCo) et les articulations passent par le pont ; un capteur de distance et un robot importé se jouent avec `humalis lancer`."
     ligne avec style "doc-suite" :
         lien "← 40. Une carte connectée" en anglais "← 40. A connected board" vers "documentation_40"
         lien "42. Les jeux dans Godot →" en anglais "42. Games in Godot →" vers "documentation_42"

@@ -36,19 +36,19 @@ const v3 = (v: Vecteur3): string => `${n(v.x)} ${n(v.y)} ${n(v.z)}`;
 export const nomMujoco = (robot: string, nom: string): string => `${robot}/${nom.replace(/\s+/g, '_')}`;
 
 /** La couleur « #c62828 » en rgba MJCF. */
-function rgba(couleur: string | undefined, defaut: string): string {
+export function rgba(couleur: string | undefined, defaut: string): string {
   if (!couleur) return defaut;
   const h = couleur.length === 4 ? [...couleur.slice(1)].map((c) => c + c).join('') : couleur.slice(1);
   return [0, 2, 4].map((i) => n(parseInt(h.slice(i, i + 2), 16) / 255)).join(' ') + ' 1';
 }
 
 /** Les pièces qui tournent (une articulation à charnière autour de l'axe latéral). */
-function piecesQuiTournent(robot: Robot): Set<string> {
+export function piecesQuiTournent(robot: Robot): Set<string> {
   return new Set([...robot.moteurs.map((m) => m.piece), ...robot.codeurs.map((c) => c.piece)]);
 }
 
 /** Le point le plus bas d'une pièce, par rapport au centre du corps. */
-function basDeLaPiece(piece: PieceRobot, tourne: boolean): number {
+export function basDeLaPiece(piece: PieceRobot, tourne: boolean): number {
   const f = piece.forme;
   if (f.genre === 'boite') return piece.place.z - f.hauteur / 2;
   if (f.genre === 'sphere') return piece.place.z - f.rayon;

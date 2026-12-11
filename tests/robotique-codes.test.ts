@@ -8,7 +8,7 @@ import { numeroter } from '../scripts/generer-codes.mjs';
 describe('les plages de codes réservées', () => {
   it('réserve HUM-3600 à HUM-3699 aux robots en simulation et HUM-3800 à HUM-3899 à la vision', () => {
     expect(PLAGES_RESERVEES.map((p) => [p.debut, p.fin])).toEqual(expect.arrayContaining([[3600, 3699], [3800, 3899]]));
-    expect(PLAGES_RESERVEES[0]!.prefixes).toEqual(['robot-', 'monde-', 'simulation-']);
+    expect(PLAGES_RESERVEES[0]!.prefixes).toEqual(['robot-', 'monde-', 'simulation-', 'gazebo-']);
     // Aucun code hors de la zone dans ses plages.
     for (const [id, code] of Object.entries(CODES)) {
       const n = Number(code.slice(4));
