@@ -961,7 +961,7 @@ export function fichiersPaquetRos(nom: string, source: string, interfaces: strin
     ...(avecVision ? ['set(CMAKE_CXX_STANDARD 17)', 'set(CMAKE_CXX_STANDARD_REQUIRED ON)'] : []),
     'find_package(ament_cmake REQUIRED)',
     ...dependances.map((d) => `find_package(${d} REQUIRED)`),
-    ...(avecVision ? [`find_package(OpenCV ${VERSION_OPENCV} REQUIRED COMPONENTS core imgproc objdetect imgcodecs)`] : []),
+    ...(avecVision ? [`find_package(OpenCV ${VERSION_OPENCV} REQUIRED COMPONENTS core imgproc objdetect imgcodecs calib video dnn)`] : []),
     `add_executable(${nom} src/programme.c src/humalis.c src/carte-ros2.c${sourcesMaths.map((f) => ` src/${f}`).join('')}${sourcesVision})`,
     `target_compile_definitions(${nom} PRIVATE H_CARTE H_CARTE_ROS2)`,
     ...(avecVision
@@ -974,7 +974,7 @@ export function fichiersPaquetRos(nom: string, source: string, interfaces: strin
     '',
   ].join('\n');
   const etapeOpenCv = avecVision ? [
-    `# Étape de construction d'OpenCV ${VERSION_OPENCV} réduit (core, imgproc, objdetect, imgcodecs), empreinte SHA-256 vérifiée.`,
+    `# Étape de construction d'OpenCV ${VERSION_OPENCV} réduit (core, imgproc, objdetect, imgcodecs, calib, video, dnn), empreinte SHA-256 vérifiée.`,
     'FROM ros:jazzy-ros-base AS opencv',
     'RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake curl ca-certificates && rm -rf /var/lib/apt/lists/*',
     'WORKDIR /tmp/opencv',
@@ -982,7 +982,8 @@ export function fichiersPaquetRos(nom: string, source: string, interfaces: strin
     `    echo "${EMPREINTE_SOURCES_OPENCV}  opencv.tar.gz" | sha256sum -c - && \\`,
     '    tar -xzf opencv.tar.gz && \\',
     `    cmake -S opencv-${VERSION_OPENCV} -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local \\`,
-    '      -DBUILD_SHARED_LIBS=ON -DBUILD_LIST=core,imgproc,objdetect,imgcodecs \\',
+    '      -DBUILD_SHARED_LIBS=ON -DBUILD_LIST=core,imgproc,objdetect,imgcodecs,calib,video,dnn \\',
+    '      -DWITH_PROTOBUF=ON -DBUILD_PROTOBUF=ON -DUPDATE_PROTO_FILES=OFF -DWITH_ONNXRUNTIME=OFF \\',
     '      -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_DOCS=OFF \\',
     '      -DBUILD_opencv_apps=OFF -DBUILD_opencv_java=OFF -DBUILD_opencv_python2=OFF -DBUILD_opencv_python3=OFF \\',
     '      -DBUILD_ZLIB=ON -DBUILD_PNG=ON -DBUILD_JPEG=ON -DBUILD_WEBP=ON \\',

@@ -136,8 +136,8 @@ export function lireVisionWeb(dossier = dossierVisionWeb()): Map<string, Buffer>
  * utilisée telle quelle par la cible C, la cible ROS 2, le pont Windows P/Invoke (DLL) et le pont WebAssembly.
  */
 export const HUMALIS_VISION_H = String.raw`/*
- * humalis-vision.h : enveloppe C (extern "C") autour d'OpenCV 5.1.0 pour Humalis (Zone 5, étape S7).
- * Modules OpenCV requis : core, imgproc, objdetect, imgcodecs.
+ * humalis-vision.h : enveloppe C (extern "C") autour d'OpenCV 5.1.0 pour Humalis (Zone 5, étapes S7 et S8).
+ * Modules OpenCV requis : core, imgproc, objdetect, imgcodecs, calib, geometry, video, dnn.
  */
 #ifndef HUMALIS_VISION_H
 #define HUMALIS_VISION_H
@@ -199,6 +199,49 @@ typedef struct {
   int bleu;
 } HumalisPixel;
 
+typedef struct {
+  int numero;
+  double coins_x[4];
+  double coins_y[4];
+  double centre_x;
+  double centre_y;
+  int a_pose;
+  double pos_x;
+  double pos_y;
+  double pos_z;
+  double orient_x;
+  double orient_y;
+  double orient_z;
+} HumalisMarqueur;
+
+typedef struct {
+  int largeur;
+  int hauteur;
+  double fx;
+  double fy;
+  double cx;
+  double cy;
+  double matrice[9];
+  double distorsion[5];
+  double erreur;
+} HumalisEtalonnage;
+
+typedef struct {
+  char *etiquette;
+  double confiance;
+  double boite_x;
+  double boite_y;
+  double boite_largeur;
+  double boite_hauteur;
+} HumalisObjet;
+
+typedef struct {
+  double x;
+  double y;
+  double amplitude;
+  double angle;
+} HumalisMouvement;
+
 /* Décode une image PNG, JPEG, BMP ou WebP après vérification de l'en-tête et des dimensions. */
 HV_API HumalisImage *hv_decoder(const uint8_t *octets, size_t taille, char *erreur, size_t taille_erreur);
 
@@ -239,6 +282,36 @@ HV_API void hv_liberer_octets(uint8_t *octets);
 /* Enregistre l'image dans un fichier relatif au projet, dans un format permis. */
 HV_API int hv_enregistrer(const HumalisImage *img, const char *chemin, char *erreur, size_t taille_erreur);
 
+/* Étalonnage de caméra sur une liste d'images d'un damier (colonnes x lignes cases, taille d'une case en mètres).
+ * Active automatiquement l'étalonnage obtenu pour la pose 3D des marqueurs. */
+HV_API int hv_etalonner_camera(const HumalisImage *const *images, size_t nb_images,
+                               int colonnes_cases, int lignes_cases, double taille_case_m,
+                               HumalisEtalonnage *sortie, char *erreur, size_t taille_erreur);
+
+/* Définit ou efface l'étalonnage actif de la caméra (taille_marqueur_m <= 0 => 0,05 m par défaut). */
+HV_API int hv_definir_etalonnage(const HumalisEtalonnage *etalonnage, double taille_marqueur_m,
+                                 char *erreur, size_t taille_erreur);
+HV_API void hv_effacer_etalonnage(void);
+
+/* Détection des marqueurs ArUco et AprilTag ; calcule position (m) et orientation (°) si la caméra est étalonnée. */
+HV_API int hv_marqueurs(const HumalisImage *img, HumalisMarqueur **sortie, size_t *nombre,
+                        char *erreur, size_t taille_erreur);
+HV_API void hv_liberer_marqueurs(HumalisMarqueur *marqueurs);
+
+/* Détection d'objets par un modèle ONNX (cv::dnn::readNetFromONNX) vérifié par son empreinte SHA-256.
+ * etiquettes_lignes (optionnel, noms séparés par '\n') remplace les 80 classes COCO par défaut. */
+HV_API int hv_objets(const HumalisImage *img, const uint8_t *modele_octets, size_t modele_taille,
+                     const char *sha256_attendu, const char *etiquettes_lignes,
+                     HumalisObjet **sortie, size_t *nombre, char *erreur, size_t taille_erreur);
+HV_API int hv_objets_fichier(const HumalisImage *img, const char *chemin_modele,
+                             const char *sha256_attendu, const char *etiquettes_lignes,
+                             HumalisObjet **sortie, size_t *nombre, char *erreur, size_t taille_erreur);
+HV_API void hv_liberer_objets(HumalisObjet *objets, size_t nombre);
+
+/* Flux optique moyen (Farneback, en pixels) entre deux images de même taille. */
+HV_API int hv_mouvement(const HumalisImage *img1, const HumalisImage *img2,
+                        HumalisMouvement *sortie, char *erreur, size_t taille_erreur);
+
 #ifdef __cplusplus
 }
 #endif
@@ -256,17 +329,25 @@ export const HUMALIS_VISION_CPP = String.raw`/*
 #include "humalis-vision.h"
 
 #include <opencv2/core.hpp>
+#include <opencv2/calib.hpp>
+#include <opencv2/dnn.hpp>
+#include <opencv2/geometry.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/objdetect.hpp>
+#include <opencv2/objdetect/aruco_detector.hpp>
+#include <opencv2/video/tracking.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct HumalisImage {
@@ -960,6 +1041,821 @@ HV_API int hv_enregistrer(const HumalisImage *img, const char *chemin, char *err
   }
   return 0;
 }
+
+/* ─── Zone 5, étape S8 : étalonnage, marqueurs ArUco/AprilTag, objets ONNX (dnn), flux optique ─── */
+
+struct EtalonnageActif {
+  bool valide = false;
+  cv::Mat K;
+  cv::Mat D;
+  double taille_marqueur_m = 0.05;
+};
+
+static std::mutex g_mutex_vision;
+static EtalonnageActif g_etalonnage;
+
+static void matrice_en_euler_degres(const cv::Mat &R, double &rx, double &ry, double &rz) {
+  double r00 = R.at<double>(0, 0), r10 = R.at<double>(1, 0);
+  double r20 = R.at<double>(2, 0), r21 = R.at<double>(2, 1), r22 = R.at<double>(2, 2);
+  double sy = std::hypot(r00, r10);
+  double x = 0.0, y = 0.0, z = 0.0;
+  if (sy > 1e-6) {
+    x = std::atan2(r21, r22);
+    y = std::atan2(-r20, sy);
+    z = std::atan2(r10, r00);
+  } else {
+    x = std::atan2(-R.at<double>(1, 2), R.at<double>(1, 1));
+    y = std::atan2(-r20, sy);
+    z = 0.0;
+  }
+  const double rad2deg = 180.0 / CV_PI;
+  rx = x * rad2deg;
+  ry = y * rad2deg;
+  rz = z * rad2deg;
+}
+
+HV_API int hv_definir_etalonnage(const HumalisEtalonnage *etalonnage, double taille_marqueur_m,
+                                 char *erreur, size_t taille_erreur) {
+  if (!etalonnage || etalonnage->fx <= 0.0 || etalonnage->fy <= 0.0) {
+    definir_erreur(erreur, taille_erreur, "paramètres d'étalonnage invalides (focales fx et fy positives requises)");
+    return -1;
+  }
+  std::lock_guard<std::mutex> verrou(g_mutex_vision);
+  g_etalonnage.K = cv::Mat::zeros(3, 3, CV_64F);
+  g_etalonnage.K.at<double>(0, 0) = etalonnage->fx;
+  g_etalonnage.K.at<double>(0, 2) = etalonnage->cx;
+  g_etalonnage.K.at<double>(1, 1) = etalonnage->fy;
+  g_etalonnage.K.at<double>(1, 2) = etalonnage->cy;
+  g_etalonnage.K.at<double>(2, 2) = 1.0;
+  g_etalonnage.D = cv::Mat::zeros(1, 5, CV_64F);
+  for (int i = 0; i < 5; i++) g_etalonnage.D.at<double>(0, i) = etalonnage->distorsion[i];
+  g_etalonnage.taille_marqueur_m = (taille_marqueur_m > 0.0) ? taille_marqueur_m : 0.05;
+  g_etalonnage.valide = true;
+  return 0;
+}
+
+HV_API void hv_effacer_etalonnage(void) {
+  std::lock_guard<std::mutex> verrou(g_mutex_vision);
+  g_etalonnage.valide = false;
+  g_etalonnage.K.release();
+  g_etalonnage.D.release();
+}
+
+HV_API int hv_etalonner_camera(const HumalisImage *const *images, size_t nb_images,
+                               int colonnes_cases, int lignes_cases, double taille_case_m,
+                               HumalisEtalonnage *sortie, char *erreur, size_t taille_erreur) {
+  if (!sortie) return -1;
+  std::memset(sortie, 0, sizeof(*sortie));
+  if (!images || nb_images == 0) {
+    definir_erreur(erreur, taille_erreur, "aucune image fournie pour l'étalonnage de la caméra");
+    return -1;
+  }
+  if (colonnes_cases < 3 || colonnes_cases > 50 || lignes_cases < 3 || lignes_cases > 50) {
+    definir_erreur(erreur, taille_erreur, "le damier doit compter entre 3 et 50 cases en largeur et en hauteur");
+    return -1;
+  }
+  if (!(taille_case_m >= 0.0005 && taille_case_m <= 10.0)) {
+    definir_erreur(erreur, taille_erreur, "la taille d'une case du damier doit être comprise entre 0,5 millimètre et 10 mètres");
+    return -1;
+  }
+  try {
+    /* Un damier de C x L cases possède (C - 1) x (L - 1) coins intérieurs. */
+    const cv::Size motif(colonnes_cases - 1, lignes_cases - 1);
+    std::vector<cv::Point3f> points_damier;
+    points_damier.reserve(static_cast<size_t>(motif.width * motif.height));
+    for (int r = 0; r < motif.height; r++) {
+      for (int c = 0; c < motif.width; c++) {
+        points_damier.emplace_back(static_cast<float>(c * taille_case_m), static_cast<float>(r * taille_case_m), 0.0f);
+      }
+    }
+
+    std::vector<std::vector<cv::Point3f>> obj_points;
+    std::vector<std::vector<cv::Point2f>> img_points;
+    cv::Size taille_img(0, 0);
+
+    for (size_t i = 0; i < nb_images; i++) {
+      if (!images[i] || images[i]->mat.empty()) continue;
+      cv::Mat gris;
+      if (images[i]->mat.channels() == 1) gris = images[i]->mat;
+      else cv::cvtColor(images[i]->mat, gris, cv::COLOR_BGR2GRAY);
+      if (taille_img.width == 0) {
+        taille_img = gris.size();
+      } else if (gris.size() != taille_img) {
+        definir_erreur(erreur, taille_erreur, "toutes les images d'étalonnage doivent avoir la même taille");
+        return -1;
+      }
+      std::vector<cv::Point2f> coins;
+      bool trouve = cv::findChessboardCorners(
+        gris, motif, coins,
+        cv::CALIB_CB_ADAPTIVE_THRESH | cv::CALIB_CB_NORMALIZE_IMAGE | cv::CALIB_CB_FAST_CHECK
+      );
+      if (!trouve) {
+        trouve = cv::findChessboardCorners(
+          gris, motif, coins,
+          cv::CALIB_CB_ADAPTIVE_THRESH | cv::CALIB_CB_NORMALIZE_IMAGE
+        );
+      }
+      if (!trouve) continue;
+      cv::cornerSubPix(
+        gris, coins, cv::Size(11, 11), cv::Size(-1, -1),
+        cv::TermCriteria(cv::TermCriteria::EPS + cv::TermCriteria::MAX_ITER, 30, 0.001)
+      );
+      obj_points.push_back(points_damier);
+      img_points.push_back(std::move(coins));
+    }
+
+    if (img_points.empty()) {
+      definir_erreur(erreur, taille_erreur,
+        "damier introuvable dans les images fournies (vérifiez le nombre de cases : " +
+        std::to_string(colonnes_cases) + " par " + std::to_string(lignes_cases) + ")");
+      return -1;
+    }
+
+    cv::Mat K = cv::Mat::eye(3, 3, CV_64F);
+    cv::Mat D = cv::Mat::zeros(1, 5, CV_64F);
+    std::vector<cv::Mat> rvecs, tvecs;
+    double rms = cv::calibrateCamera(obj_points, img_points, taille_img, K, D, rvecs, tvecs);
+
+    sortie->largeur = taille_img.width;
+    sortie->hauteur = taille_img.height;
+    sortie->fx = K.at<double>(0, 0);
+    sortie->fy = K.at<double>(1, 1);
+    sortie->cx = K.at<double>(0, 2);
+    sortie->cy = K.at<double>(1, 2);
+    for (int r = 0; r < 3; r++) {
+      for (int c = 0; c < 3; c++) sortie->matrice[r * 3 + c] = K.at<double>(r, c);
+    }
+    int nd = std::min(5, static_cast<int>(D.total()));
+    cv::Mat d_plat = D.reshape(1, 1);
+    for (int i = 0; i < 5; i++) sortie->distorsion[i] = (i < nd) ? d_plat.at<double>(0, i) : 0.0;
+    sortie->erreur = rms;
+
+    hv_definir_etalonnage(sortie, 0.05, erreur, taille_erreur);
+    return 0;
+  } catch (const std::exception &ex) {
+    definir_erreur(erreur, taille_erreur, ex.what());
+    return -1;
+  }
+}
+
+HV_API int hv_marqueurs(const HumalisImage *img, HumalisMarqueur **sortie, size_t *nombre,
+                        char *erreur, size_t taille_erreur) {
+  if (!sortie || !nombre) return -1;
+  *sortie = nullptr;
+  *nombre = 0;
+  if (!img || img->mat.empty()) {
+    definir_erreur(erreur, taille_erreur, "image vide pour « marqueurs »");
+    return -1;
+  }
+  try {
+    cv::Mat gris;
+    if (img->mat.channels() == 1) gris = img->mat;
+    else cv::cvtColor(img->mat, gris, cv::COLOR_BGR2GRAY);
+
+    static const cv::aruco::PredefinedDictionaryType dicts[] = {
+      cv::aruco::DICT_4X4_250,
+      cv::aruco::DICT_5X5_250,
+      cv::aruco::DICT_6X6_250,
+      cv::aruco::DICT_APRILTAG_36h11,
+      cv::aruco::DICT_APRILTAG_16h5,
+      cv::aruco::DICT_APRILTAG_25h9,
+    };
+
+    cv::aruco::DetectorParameters params;
+    params.cornerRefinementMethod = cv::aruco::CORNER_REFINE_SUBPIX;
+
+    EtalonnageActif etal;
+    {
+      std::lock_guard<std::mutex> verrou(g_mutex_vision);
+      if (g_etalonnage.valide) {
+        etal.valide = true;
+        etal.K = g_etalonnage.K.clone();
+        etal.D = g_etalonnage.D.clone();
+        etal.taille_marqueur_m = g_etalonnage.taille_marqueur_m;
+      }
+    }
+
+    std::vector<HumalisMarqueur> trouvees;
+    for (cv::aruco::PredefinedDictionaryType dt : dicts) {
+      cv::aruco::Dictionary dict = cv::aruco::getPredefinedDictionary(dt);
+      cv::aruco::ArucoDetector detecteur(dict, params);
+      std::vector<int> ids;
+      std::vector<std::vector<cv::Point2f>> coins;
+      detecteur.detectMarkers(gris, coins, ids);
+      for (size_t i = 0; i < ids.size(); i++) {
+        if (coins[i].size() != 4) continue;
+        double cx = 0.0, cy = 0.0;
+        for (int k = 0; k < 4; k++) { cx += coins[i][k].x; cy += coins[i][k].y; }
+        cx /= 4.0;
+        cy /= 4.0;
+        bool doublon = false;
+        for (const auto &existant : trouvees) {
+          if (std::hypot(existant.centre_x - cx, existant.centre_y - cy) < 10.0) {
+            doublon = true;
+            break;
+          }
+        }
+        if (doublon) continue;
+
+        HumalisMarqueur m;
+        std::memset(&m, 0, sizeof(m));
+        m.numero = ids[i];
+        m.centre_x = cx;
+        m.centre_y = cy;
+        for (int k = 0; k < 4; k++) {
+          m.coins_x[k] = coins[i][k].x;
+          m.coins_y[k] = coins[i][k].y;
+        }
+        if (etal.valide) {
+          double s = etal.taille_marqueur_m * 0.5;
+          std::vector<cv::Point3f> obj = {
+            cv::Point3f(static_cast<float>(-s), static_cast<float>(s), 0.0f),
+            cv::Point3f(static_cast<float>(s),  static_cast<float>(s), 0.0f),
+            cv::Point3f(static_cast<float>(s),  static_cast<float>(-s), 0.0f),
+            cv::Point3f(static_cast<float>(-s), static_cast<float>(-s), 0.0f),
+          };
+          cv::Mat rvec, tvec;
+          if (cv::solvePnP(obj, coins[i], etal.K, etal.D, rvec, tvec, false, cv::SOLVEPNP_IPPE_SQUARE)) {
+            m.a_pose = 1;
+            m.pos_x = tvec.at<double>(0);
+            m.pos_y = tvec.at<double>(1);
+            m.pos_z = tvec.at<double>(2);
+            cv::Mat R;
+            cv::Rodrigues(rvec, R);
+            matrice_en_euler_degres(R, m.orient_x, m.orient_y, m.orient_z);
+          }
+        }
+        trouvees.push_back(m);
+      }
+    }
+
+    std::sort(trouvees.begin(), trouvees.end(), [](const HumalisMarqueur &a, const HumalisMarqueur &b) {
+      if (a.numero != b.numero) return a.numero < b.numero;
+      if (a.centre_x != b.centre_x) return a.centre_x < b.centre_x;
+      return a.centre_y < b.centre_y;
+    });
+    if (!trouvees.empty()) {
+      *sortie = static_cast<HumalisMarqueur *>(std::malloc(trouvees.size() * sizeof(HumalisMarqueur)));
+      if (!*sortie) {
+        definir_erreur(erreur, taille_erreur, "mémoire insuffisante");
+        return -1;
+      }
+      std::memcpy(*sortie, trouvees.data(), trouvees.size() * sizeof(HumalisMarqueur));
+      *nombre = trouvees.size();
+    }
+    return 0;
+  } catch (const std::exception &ex) {
+    definir_erreur(erreur, taille_erreur, ex.what());
+    return -1;
+  }
+}
+
+HV_API void hv_liberer_marqueurs(HumalisMarqueur *marqueurs) {
+  std::free(marqueurs);
+}
+
+/* ─── SHA-256 (FIPS 180-4) pour vérifier l'empreinte des modèles ONNX ─── */
+static std::string calculer_sha256_hex(const uint8_t *donnees, size_t taille) {
+  static const uint32_t K[64] = {
+    0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
+    0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u, 0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
+    0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu, 0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
+    0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u, 0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u,
+    0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u, 0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
+    0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
+    0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
+    0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u,
+  };
+  uint32_t h[8] = {
+    0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+    0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u,
+  };
+  auto rotr = [](uint32_t x, uint32_t n) -> uint32_t { return (x >> n) | (x << (32 - n)); };
+  auto traiter_bloc = [&](const uint8_t *b) {
+    uint32_t w[64];
+    for (int i = 0; i < 16; i++) {
+      w[i] = (static_cast<uint32_t>(b[i * 4]) << 24) | (static_cast<uint32_t>(b[i * 4 + 1]) << 16) |
+             (static_cast<uint32_t>(b[i * 4 + 2]) << 8) | static_cast<uint32_t>(b[i * 4 + 3]);
+    }
+    for (int i = 16; i < 64; i++) {
+      uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
+      uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    uint32_t a = h[0], b1 = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (int i = 0; i < 64; i++) {
+      uint32_t S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      uint32_t ch = (e & f) ^ ((~e) & g);
+      uint32_t t1 = hh + S1 + ch + K[i] + w[i];
+      uint32_t S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      uint32_t maj = (a & b1) ^ (a & c) ^ (b1 & c);
+      uint32_t t2 = S0 + maj;
+      hh = g; g = f; f = e; e = d + t1;
+      d = c; c = b1; b1 = a; a = t1 + t2;
+    }
+    h[0] += a; h[1] += b1; h[2] += c; h[3] += d;
+    h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+  };
+  size_t pos = 0;
+  while (pos + 64 <= taille) {
+    traiter_bloc(donnees + pos);
+    pos += 64;
+  }
+  uint8_t fin[128];
+  std::memset(fin, 0, sizeof(fin));
+  size_t reste = taille - pos;
+  if (reste > 0) std::memcpy(fin, donnees + pos, reste);
+  fin[reste] = 0x80;
+  size_t total_blocs = (reste < 56) ? 64 : 128;
+  uint64_t bits = static_cast<uint64_t>(taille) * 8ULL;
+  for (int i = 0; i < 8; i++) fin[total_blocs - 1 - i] = static_cast<uint8_t>((bits >> (i * 8)) & 0xFFu);
+  traiter_bloc(fin);
+  if (total_blocs == 128) traiter_bloc(fin + 64);
+  static const char *hex = "0123456789abcdef";
+  std::string out(64, '0');
+  for (int i = 0; i < 8; i++) {
+    for (int j = 0; j < 8; j++) out[i * 8 + j] = hex[(h[i] >> ((7 - j) * 4)) & 0xFu];
+  }
+  return out;
+}
+
+static bool egalite_constante_hex(const std::string &a, const std::string &b) {
+  if (a.size() != 64 || b.size() != 64) return false;
+  unsigned char diff = 0;
+  for (size_t i = 0; i < 64; i++) {
+    unsigned char ca = static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(a[i])));
+    unsigned char cb = static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(b[i])));
+    diff |= static_cast<unsigned char>(ca ^ cb);
+  }
+  return diff == 0;
+}
+
+/* Lecture minimale de la forme d'entrée [1, C, H, W] d'un fichier ONNX (wire format protobuf). */
+static bool lire_varint_pb(const uint8_t *p, size_t n, size_t &i, uint64_t &out) {
+  out = 0;
+  int decal = 0;
+  while (i < n && decal < 64) {
+    uint8_t b = p[i++];
+    out |= static_cast<uint64_t>(b & 0x7Fu) << decal;
+    if ((b & 0x80u) == 0) return true;
+    decal += 7;
+  }
+  return false;
+}
+
+static bool sauter_champ_pb(const uint8_t *p, size_t n, size_t &i, uint64_t wt) {
+  if (wt == 0) { uint64_t v = 0; return lire_varint_pb(p, n, i, v); }
+  if (wt == 1) { if (i + 8 > n) return false; i += 8; return true; }
+  if (wt == 2) { uint64_t l = 0; if (!lire_varint_pb(p, n, i, l) || i + l > n) return false; i += static_cast<size_t>(l); return true; }
+  if (wt == 5) { if (i + 4 > n) return false; i += 4; return true; }
+  return false;
+}
+
+static void extraire_dims_shape_onnx(const uint8_t *p, size_t n, std::vector<int64_t> &dims) {
+  size_t i = 0;
+  while (i < n) {
+    uint64_t tag = 0;
+    if (!lire_varint_pb(p, n, i, tag)) break;
+    uint64_t fn = tag >> 3, wt = tag & 7u;
+    if (fn == 1 && wt == 2) {
+      uint64_t l = 0;
+      if (!lire_varint_pb(p, n, i, l) || i + l > n) break;
+      const uint8_t *dp = p + i;
+      size_t j = 0;
+      int64_t val = -1;
+      while (j < l) {
+        uint64_t dt = 0;
+        if (!lire_varint_pb(dp, static_cast<size_t>(l), j, dt)) break;
+        if ((dt >> 3) == 1 && (dt & 7u) == 0) {
+          uint64_t v = 0;
+          if (lire_varint_pb(dp, static_cast<size_t>(l), j, v)) val = static_cast<int64_t>(v);
+        } else if (!sauter_champ_pb(dp, static_cast<size_t>(l), j, dt & 7u)) break;
+      }
+      dims.push_back(val);
+      i += static_cast<size_t>(l);
+    } else if (!sauter_champ_pb(p, n, i, wt)) break;
+  }
+}
+
+static void deviner_taille_entree_onnx(const uint8_t *p, size_t n, int &in_w, int &in_h) {
+  in_w = 640;
+  in_h = 640;
+  size_t i = 0;
+  while (i < n) {
+    uint64_t tag = 0;
+    if (!lire_varint_pb(p, n, i, tag)) break;
+    uint64_t fn = tag >> 3, wt = tag & 7u;
+    if (fn == 7 && wt == 2) { /* ModelProto.graph */
+      uint64_t gl = 0;
+      if (!lire_varint_pb(p, n, i, gl) || i + gl > n) break;
+      const uint8_t *gp = p + i;
+      size_t gi = 0;
+      while (gi < gl) {
+        uint64_t gt = 0;
+        if (!lire_varint_pb(gp, static_cast<size_t>(gl), gi, gt)) break;
+        if ((gt >> 3) == 11 && (gt & 7u) == 2) { /* GraphProto.input[0] */
+          uint64_t vl = 0;
+          if (!lire_varint_pb(gp, static_cast<size_t>(gl), gi, vl) || gi + vl > gl) break;
+          const uint8_t *vp = gp + gi;
+          size_t vi = 0;
+          while (vi < vl) {
+            uint64_t vt = 0;
+            if (!lire_varint_pb(vp, static_cast<size_t>(vl), vi, vt)) break;
+            if ((vt >> 3) == 2 && (vt & 7u) == 2) { /* ValueInfoProto.type */
+              uint64_t tl = 0;
+              if (!lire_varint_pb(vp, static_cast<size_t>(vl), vi, tl) || vi + tl > vl) break;
+              const uint8_t *tp = vp + vi;
+              size_t ti = 0;
+              while (ti < tl) {
+                uint64_t tt = 0;
+                if (!lire_varint_pb(tp, static_cast<size_t>(tl), ti, tt)) break;
+                if ((tt >> 3) == 1 && (tt & 7u) == 2) { /* TypeProto.tensor_type */
+                  uint64_t tsl = 0;
+                  if (!lire_varint_pb(tp, static_cast<size_t>(tl), ti, tsl) || ti + tsl > tl) break;
+                  const uint8_t *tsp = tp + ti;
+                  size_t tsi = 0;
+                  while (tsi < tsl) {
+                    uint64_t tst = 0;
+                    if (!lire_varint_pb(tsp, static_cast<size_t>(tsl), tsi, tst)) break;
+                    if ((tst >> 3) == 2 && (tst & 7u) == 2) { /* Tensor.shape */
+                      uint64_t sl = 0;
+                      if (!lire_varint_pb(tsp, static_cast<size_t>(tsl), tsi, sl) || tsi + sl > tsl) break;
+                      std::vector<int64_t> dims;
+                      extraire_dims_shape_onnx(tsp + tsi, static_cast<size_t>(sl), dims);
+                      if (dims.size() >= 4 && dims[2] >= 8 && dims[2] <= 2048 && dims[3] >= 8 && dims[3] <= 2048) {
+                        in_h = static_cast<int>(dims[2]);
+                        in_w = static_cast<int>(dims[3]);
+                        return;
+                      }
+                      tsi += static_cast<size_t>(sl);
+                    } else if (!sauter_champ_pb(tsp, static_cast<size_t>(tsl), tsi, tst & 7u)) break;
+                  }
+                  ti += static_cast<size_t>(tsl);
+                } else if (!sauter_champ_pb(tp, static_cast<size_t>(tl), ti, tt & 7u)) break;
+              }
+              vi += static_cast<size_t>(tl);
+            } else if (!sauter_champ_pb(vp, static_cast<size_t>(vl), vi, vt & 7u)) break;
+          }
+          return;
+        } else if (!sauter_champ_pb(gp, static_cast<size_t>(gl), gi, gt & 7u)) break;
+      }
+      return;
+    } else if (!sauter_champ_pb(p, n, i, wt)) break;
+  }
+}
+
+static const char *const ETIQUETTES_COCO[80] = {
+  "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat", "traffic light",
+  "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat", "dog", "horse", "sheep", "cow",
+  "elephant", "bear", "zebra", "giraffe", "backpack", "umbrella", "handbag", "tie", "suitcase", "frisbee",
+  "skis", "snowboard", "sports ball", "kite", "baseball bat", "baseball glove", "skateboard", "surfboard",
+  "tennis racket", "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple",
+  "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch",
+  "potted plant", "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote", "keyboard", "cell phone",
+  "microwave", "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase", "scissors", "teddy bear",
+  "hair drier", "toothbrush"
+};
+
+struct EntreeCacheDnn {
+  std::string sha256;
+  cv::dnn::Net net;
+  int in_w = 640;
+  int in_h = 640;
+};
+
+static std::vector<EntreeCacheDnn> g_cache_dnn;
+
+static std::vector<std::string> decouper_etiquettes(const char *etiquettes_lignes) {
+  std::vector<std::string> out;
+  if (etiquettes_lignes && etiquettes_lignes[0] != '\0') {
+    std::string s(etiquettes_lignes);
+    size_t debut = 0;
+    while (debut <= s.size()) {
+      size_t fin = s.find('\n', debut);
+      std::string ligne = (fin == std::string::npos) ? s.substr(debut) : s.substr(debut, fin - debut);
+      while (!ligne.empty() && (ligne.back() == '\r' || ligne.back() == ' ')) ligne.pop_back();
+      if (!ligne.empty()) out.push_back(ligne);
+      if (fin == std::string::npos) break;
+      debut = fin + 1;
+    }
+  }
+  if (out.empty()) {
+    out.reserve(80);
+    for (int i = 0; i < 80; i++) out.emplace_back(ETIQUETTES_COCO[i]);
+  }
+  return out;
+}
+
+static bool chemin_modele_sur(const char *chemin, char *erreur, size_t taille_erreur) {
+  if (!chemin || chemin[0] == '\0') {
+    definir_erreur(erreur, taille_erreur, "le chemin du modèle ONNX est vide");
+    return false;
+  }
+  std::string s(chemin);
+  if (s[0] == '/' || s[0] == '\\' || (s.size() >= 2 && std::isalpha(static_cast<unsigned char>(s[0])) && s[1] == ':') || s.find("://") != std::string::npos) {
+    definir_erreur(erreur, taille_erreur, "chemin de modèle absolu ou adresse interdits : utilisez un chemin relatif dans le projet");
+    return false;
+  }
+  size_t debut = 0;
+  while (debut <= s.size()) {
+    size_t fin = s.find_first_of("/\\", debut);
+    std::string part = (fin == std::string::npos) ? s.substr(debut) : s.substr(debut, fin - debut);
+    if (part == "..") {
+      definir_erreur(erreur, taille_erreur, "le chemin du modèle ne peut pas sortir du projet avec « .. »");
+      return false;
+    }
+    if (fin == std::string::npos) break;
+    debut = fin + 1;
+  }
+  std::string m = minuscule(s);
+  if (m.size() < 5 || m.substr(m.size() - 5) != ".onnx") {
+    definir_erreur(erreur, taille_erreur, "le modèle doit être un fichier .onnx");
+    return false;
+  }
+  return true;
+}
+
+HV_API int hv_objets(const HumalisImage *img, const uint8_t *modele_octets, size_t modele_taille,
+                     const char *sha256_attendu, const char *etiquettes_lignes,
+                     HumalisObjet **sortie, size_t *nombre, char *erreur, size_t taille_erreur) {
+  if (!sortie || !nombre) return -1;
+  *sortie = nullptr;
+  *nombre = 0;
+  if (!img || img->mat.empty()) {
+    definir_erreur(erreur, taille_erreur, "image vide pour « objets »");
+    return -1;
+  }
+  if (!modele_octets || modele_taille == 0) {
+    definir_erreur(erreur, taille_erreur, "octets du modèle ONNX absents");
+    return -1;
+  }
+  if (!sha256_attendu || std::strlen(sha256_attendu) != 64) {
+    definir_erreur(erreur, taille_erreur, "empreinte SHA-256 attendue absente ou invalide dans humalis.modeles.json");
+    return -1;
+  }
+  std::string attendu(sha256_attendu);
+  std::string observe = calculer_sha256_hex(modele_octets, modele_taille);
+  if (!egalite_constante_hex(observe, attendu)) {
+    definir_erreur(erreur, taille_erreur,
+      "l'empreinte SHA-256 du modèle ONNX ne correspond pas à humalis.modeles.json : le modèle a été refusé");
+    return -1;
+  }
+  try {
+    cv::Mat bgr;
+    if (img->mat.channels() == 1) cv::cvtColor(img->mat, bgr, cv::COLOR_GRAY2BGR);
+    else bgr = img->mat;
+
+    std::lock_guard<std::mutex> verrou(g_mutex_vision);
+    EntreeCacheDnn *entree = nullptr;
+    for (auto &c : g_cache_dnn) {
+      if (c.sha256 == observe) { entree = &c; break; }
+    }
+    if (!entree) {
+      int in_w = 640, in_h = 640;
+      deviner_taille_entree_onnx(modele_octets, modele_taille, in_w, in_h);
+      cv::dnn::Net net = cv::dnn::readNetFromONNX(reinterpret_cast<const char *>(modele_octets), modele_taille);
+      if (net.empty()) {
+        definir_erreur(erreur, taille_erreur, "OpenCV DNN n'a pas pu charger le modèle ONNX");
+        return -1;
+      }
+      net.setPreferableBackend(cv::dnn::DNN_BACKEND_OPENCV);
+      net.setPreferableTarget(cv::dnn::DNN_TARGET_CPU);
+      if (g_cache_dnn.size() >= 4) g_cache_dnn.erase(g_cache_dnn.begin());
+      g_cache_dnn.push_back(EntreeCacheDnn{ observe, std::move(net), in_w, in_h });
+      entree = &g_cache_dnn.back();
+    }
+
+    cv::Mat blob = cv::dnn::blobFromImage(bgr, 1.0 / 255.0, cv::Size(entree->in_w, entree->in_h), cv::Scalar(), true, false, CV_32F);
+    entree->net.setInput(blob);
+    cv::Mat out = entree->net.forward();
+    if (out.empty()) return 0;
+
+    std::vector<std::string> etiquettes = decouper_etiquettes(etiquettes_lignes);
+    const float seuil_conf = 0.25f;
+    const float seuil_nms = 0.45f;
+    const double img_w = static_cast<double>(bgr.cols);
+    const double img_h = static_cast<double>(bgr.rows);
+
+    std::vector<cv::Rect2d> boites;
+    std::vector<float> scores;
+    std::vector<int> classes;
+
+    auto ajouter_candidat = [&](float cx, float cy, float w, float h, float conf, int cls) {
+      if (!(conf >= seuil_conf) || !(w > 0.0f) || !(h > 0.0f)) return;
+      double sx = img_w / static_cast<double>(entree->in_w);
+      double sy = img_h / static_cast<double>(entree->in_h);
+      double dcx = cx, dcy = cy, dw = w, dh = h;
+      if (dcx <= 2.0 && dcy <= 2.0 && dw <= 2.0 && dh <= 2.0) {
+        dcx *= img_w; dcy *= img_h; dw *= img_w; dh *= img_h;
+      } else {
+        dcx *= sx; dcy *= sy; dw *= sx; dh *= sy;
+      }
+      double bx = std::clamp(dcx - dw * 0.5, 0.0, img_w);
+      double by = std::clamp(dcy - dh * 0.5, 0.0, img_h);
+      double bw = std::clamp(dw, 0.0, img_w - bx);
+      double bh = std::clamp(dh, 0.0, img_h - by);
+      if (bw < 1.0 || bh < 1.0) return;
+      boites.emplace_back(bx, by, bw, bh);
+      scores.push_back(std::min(1.0f, conf));
+      classes.push_back(cls);
+    };
+
+    cv::Mat out32;
+    if (out.depth() != CV_32F) out.convertTo(out32, CV_32F);
+    else out32 = out;
+
+    if (out32.dims == 3 && out32.size[0] == 1) {
+      int d1 = out32.size[1];
+      int d2 = out32.size[2];
+      cv::Mat m2d(d1, d2, CV_32F, out32.ptr<float>());
+      bool format_yolov8 = (d1 == 84) || (d1 >= 5 && (d2 == 1 || d1 <= d2));
+      if (format_yolov8) {
+        int nb_classes = d1 - 4;
+        for (int j = 0; j < d2; j++) {
+          float best_s = 0.0f;
+          int best_c = 0;
+          for (int c = 0; c < nb_classes; c++) {
+            float sc = m2d.at<float>(4 + c, j);
+            if (sc > best_s) { best_s = sc; best_c = c; }
+          }
+          if (best_s >= seuil_conf) {
+            ajouter_candidat(m2d.at<float>(0, j), m2d.at<float>(1, j), m2d.at<float>(2, j), m2d.at<float>(3, j), best_s, best_c);
+          }
+        }
+      } else if (d2 >= 6) {
+        int nb_classes = d2 - 5;
+        for (int i = 0; i < d1; i++) {
+          const float *row = m2d.ptr<float>(i);
+          float obj = row[4];
+          if (obj < seuil_conf) continue;
+          float best_s = 0.0f;
+          int best_c = 0;
+          for (int c = 0; c < nb_classes; c++) {
+            float sc = row[5 + c] * obj;
+            if (sc > best_s) { best_s = sc; best_c = c; }
+          }
+          if (best_s >= seuil_conf) {
+            ajouter_candidat(row[0], row[1], row[2], row[3], best_s, best_c);
+          }
+        }
+      }
+    } else if (out32.dims == 2 && out32.cols >= 6) {
+      int nb_classes = out32.cols - 5;
+      for (int i = 0; i < out32.rows; i++) {
+        const float *row = out32.ptr<float>(i);
+        float obj = row[4];
+        float best_s = 0.0f;
+        int best_c = 0;
+        for (int c = 0; c < nb_classes; c++) {
+          float sc = row[5 + c] * obj;
+          if (sc > best_s) { best_s = sc; best_c = c; }
+        }
+        if (best_s >= seuil_conf) {
+          ajouter_candidat(row[0], row[1], row[2], row[3], best_s, best_c);
+        }
+      }
+    }
+
+    std::vector<int> indices;
+    if (!boites.empty()) {
+      cv::dnn::NMSBoxes(boites, scores, seuil_conf, seuil_nms, indices);
+    }
+
+    struct DetTemp {
+      std::string etiquette;
+      double confiance;
+      cv::Rect2d boite;
+    };
+    std::vector<DetTemp> dets;
+    dets.reserve(indices.size());
+    for (int idx : indices) {
+      int cls = classes[idx];
+      std::string etiq = (cls >= 0 && static_cast<size_t>(cls) < etiquettes.size())
+        ? etiquettes[static_cast<size_t>(cls)]
+        : ("classe_" + std::to_string(cls));
+      dets.push_back(DetTemp{ std::move(etiq), static_cast<double>(scores[idx]), boites[idx] });
+    }
+    std::sort(dets.begin(), dets.end(), [](const DetTemp &a, const DetTemp &b) {
+      if (a.confiance != b.confiance) return a.confiance > b.confiance;
+      if (a.etiquette != b.etiquette) return a.etiquette < b.etiquette;
+      if (a.boite.x != b.boite.x) return a.boite.x < b.boite.x;
+      return a.boite.y < b.boite.y;
+    });
+
+    if (!dets.empty()) {
+      *sortie = static_cast<HumalisObjet *>(std::malloc(dets.size() * sizeof(HumalisObjet)));
+      if (!*sortie) {
+        definir_erreur(erreur, taille_erreur, "mémoire insuffisante");
+        return -1;
+      }
+      for (size_t i = 0; i < dets.size(); i++) {
+        HumalisObjet &o = (*sortie)[i];
+        o.etiquette = static_cast<char *>(std::malloc(dets[i].etiquette.size() + 1));
+        if (o.etiquette) {
+          std::memcpy(o.etiquette, dets[i].etiquette.data(), dets[i].etiquette.size());
+          o.etiquette[dets[i].etiquette.size()] = '\0';
+        }
+        o.confiance = dets[i].confiance;
+        o.boite_x = dets[i].boite.x;
+        o.boite_y = dets[i].boite.y;
+        o.boite_largeur = dets[i].boite.width;
+        o.boite_hauteur = dets[i].boite.height;
+      }
+      *nombre = dets.size();
+    }
+    return 0;
+  } catch (const std::exception &ex) {
+    definir_erreur(erreur, taille_erreur, ex.what());
+    return -1;
+  }
+}
+
+HV_API int hv_objets_fichier(const HumalisImage *img, const char *chemin_modele,
+                             const char *sha256_attendu, const char *etiquettes_lignes,
+                             HumalisObjet **sortie, size_t *nombre, char *erreur, size_t taille_erreur) {
+  if (!chemin_modele_sur(chemin_modele, erreur, taille_erreur)) return -1;
+  FILE *f = std::fopen(chemin_modele, "rb");
+  if (!f) {
+    definir_erreur(erreur, taille_erreur, std::string("impossible d'ouvrir le modèle ONNX « ") + chemin_modele + " »");
+    return -1;
+  }
+  if (std::fseek(f, 0, SEEK_END) != 0) {
+    std::fclose(f);
+    definir_erreur(erreur, taille_erreur, "impossible de lire la taille du modèle ONNX");
+    return -1;
+  }
+  long taille = std::ftell(f);
+  if (taille <= 0 || taille > 512L * 1024L * 1024L) {
+    std::fclose(f);
+    definir_erreur(erreur, taille_erreur, "taille du modèle ONNX invalide ou supérieure à 512 Mo");
+    return -1;
+  }
+  std::rewind(f);
+  std::vector<uint8_t> octets(static_cast<size_t>(taille));
+  size_t lu = std::fread(octets.data(), 1, octets.size(), f);
+  std::fclose(f);
+  if (lu != octets.size()) {
+    definir_erreur(erreur, taille_erreur, "lecture incomplète du modèle ONNX");
+    return -1;
+  }
+  return hv_objets(img, octets.data(), octets.size(), sha256_attendu, etiquettes_lignes, sortie, nombre, erreur, taille_erreur);
+}
+
+HV_API void hv_liberer_objets(HumalisObjet *objets, size_t nombre) {
+  if (!objets) return;
+  for (size_t i = 0; i < nombre; i++) std::free(objets[i].etiquette);
+  std::free(objets);
+}
+
+HV_API int hv_mouvement(const HumalisImage *img1, const HumalisImage *img2,
+                        HumalisMouvement *sortie, char *erreur, size_t taille_erreur) {
+  if (!sortie) return -1;
+  std::memset(sortie, 0, sizeof(*sortie));
+  if (!img1 || img1->mat.empty() || !img2 || img2->mat.empty()) {
+    definir_erreur(erreur, taille_erreur, "images vides pour « mouvement entre … et … »");
+    return -1;
+  }
+  if (img1->mat.cols != img2->mat.cols || img1->mat.rows != img2->mat.rows) {
+    definir_erreur(erreur, taille_erreur, "les deux images doivent avoir la même taille pour calculer le mouvement");
+    return -1;
+  }
+  try {
+    cv::Mat g1, g2;
+    if (img1->mat.channels() == 1) g1 = img1->mat;
+    else cv::cvtColor(img1->mat, g1, cv::COLOR_BGR2GRAY);
+    if (img2->mat.channels() == 1) g2 = img2->mat;
+    else cv::cvtColor(img2->mat, g2, cv::COLOR_BGR2GRAY);
+
+    cv::Mat flow;
+    cv::calcOpticalFlowFarneback(g1, g2, flow, 0.5, 3, 15, 3, 5, 1.2, 0);
+
+    int mx = (flow.cols >= 40) ? (flow.cols / 10) : 0;
+    int my = (flow.rows >= 40) ? (flow.rows / 10) : 0;
+    double sx = 0.0, sy = 0.0;
+    uint64_t compte = 0;
+    for (int y = my; y < flow.rows - my; y++) {
+      const cv::Point2f *ligne = flow.ptr<cv::Point2f>(y);
+      for (int x = mx; x < flow.cols - mx; x++) {
+        sx += static_cast<double>(ligne[x].x);
+        sy += static_cast<double>(ligne[x].y);
+        compte++;
+      }
+    }
+    if (compte > 0) {
+      double dx = sx / static_cast<double>(compte);
+      double dy = sy / static_cast<double>(compte);
+      double amp = std::hypot(dx, dy);
+      sortie->x = dx;
+      sortie->y = dy;
+      sortie->amplitude = amp;
+      sortie->angle = (amp > 1e-9) ? (std::atan2(dy, dx) * (180.0 / CV_PI)) : 0.0;
+    }
+    return 0;
+  } catch (const std::exception &ex) {
+    definir_erreur(erreur, taille_erreur, ex.what());
+    return -1;
+  }
+}
 `;
 
 /**
@@ -972,7 +1868,9 @@ export const VISION_HUMALIS_WEB_CPP = String.raw`// Produit par Humalis : OpenCV
 #include <emscripten/bind.h>
 #include <emscripten/val.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -1199,6 +2097,171 @@ static val js_encoder(const val &octets, const std::string &extension) {
   return out;
 }
 
+static val js_etalonner(const val &images_js, int colonnes, int lignes, double taille_case_m) {
+  char err[512] = {0};
+  unsigned nb = images_js["length"].as<unsigned>();
+  std::vector<HumalisImage *> imgs;
+  imgs.reserve(nb);
+  for (unsigned i = 0; i < nb; i++) {
+    HumalisImage *im = decoder_ou_erreur(images_js[i], err, sizeof(err));
+    if (!im) {
+      for (auto *p : imgs) hv_liberer_image(p);
+      return erreur_js(err);
+    }
+    imgs.push_back(im);
+  }
+  HumalisEtalonnage etal;
+  int rc = hv_etalonner_camera(imgs.data(), imgs.size(), colonnes, lignes, taille_case_m, &etal, err, sizeof(err));
+  for (auto *p : imgs) hv_liberer_image(p);
+  if (rc != 0) return erreur_js(err);
+
+  val mat = val::array();
+  for (int i = 0; i < 9; i++) mat.set(i, etal.matrice[i]);
+  val dist = val::array();
+  for (int i = 0; i < 5; i++) dist.set(i, etal.distorsion[i]);
+  val e = val::object();
+  e.set("largeur", etal.largeur);
+  e.set("hauteur", etal.hauteur);
+  e.set("fx", etal.fx);
+  e.set("fy", etal.fy);
+  e.set("cx", etal.cx);
+  e.set("cy", etal.cy);
+  e.set("matrice", mat);
+  e.set("distorsion", dist);
+  e.set("erreur", etal.erreur);
+  val r = val::object();
+  r.set("ok", true);
+  r.set("etalonnage", e);
+  return r;
+}
+
+static val js_definir_etalonnage(const val &e, double taille_marqueur_m) {
+  char err[512] = {0};
+  HumalisEtalonnage etal;
+  std::memset(&etal, 0, sizeof(etal));
+  etal.largeur = e["largeur"].as<int>();
+  etal.hauteur = e["hauteur"].as<int>();
+  etal.fx = e["fx"].as<double>();
+  etal.fy = e["fy"].as<double>();
+  etal.cx = e["cx"].as<double>();
+  etal.cy = e["cy"].as<double>();
+  val dist = e["distorsion"];
+  if (!dist.isUndefined() && !dist.isNull()) {
+    unsigned nd = std::min(5u, dist["length"].as<unsigned>());
+    for (unsigned i = 0; i < nd; i++) etal.distorsion[i] = dist[i].as<double>();
+  }
+  int rc = hv_definir_etalonnage(&etal, taille_marqueur_m, err, sizeof(err));
+  if (rc != 0) return erreur_js(err);
+  val r = val::object();
+  r.set("ok", true);
+  return r;
+}
+
+static void js_effacer_etalonnage() {
+  hv_effacer_etalonnage();
+}
+
+static val js_marqueurs(const val &octets) {
+  char err[512] = {0};
+  HumalisImage *img = decoder_ou_erreur(octets, err, sizeof(err));
+  if (!img) return erreur_js(err);
+  HumalisMarqueur *marqueurs = nullptr;
+  size_t n = 0;
+  int rc = hv_marqueurs(img, &marqueurs, &n, err, sizeof(err));
+  hv_liberer_image(img);
+  if (rc != 0) return erreur_js(err);
+  val liste = val::array();
+  for (size_t i = 0; i < n; i++) {
+    val item = val::object();
+    item.set("numero", marqueurs[i].numero);
+    val coins = val::array();
+    for (int k = 0; k < 4; k++) {
+      val pt = val::object();
+      pt.set("x", marqueurs[i].coins_x[k]);
+      pt.set("y", marqueurs[i].coins_y[k]);
+      coins.set(k, pt);
+    }
+    item.set("coins", coins);
+    val centre = val::object();
+    centre.set("x", marqueurs[i].centre_x);
+    centre.set("y", marqueurs[i].centre_y);
+    item.set("centre", centre);
+    if (marqueurs[i].a_pose) {
+      val pos = val::object();
+      pos.set("x", marqueurs[i].pos_x);
+      pos.set("y", marqueurs[i].pos_y);
+      pos.set("z", marqueurs[i].pos_z);
+      val ori = val::object();
+      ori.set("x", marqueurs[i].orient_x);
+      ori.set("y", marqueurs[i].orient_y);
+      ori.set("z", marqueurs[i].orient_z);
+      item.set("position", pos);
+      item.set("orientation", ori);
+    } else {
+      item.set("position", val::null());
+      item.set("orientation", val::null());
+    }
+    liste.set(i, item);
+  }
+  hv_liberer_marqueurs(marqueurs);
+  val r = val::object();
+  r.set("ok", true);
+  r.set("marqueurs", liste);
+  return r;
+}
+
+static val js_objets(const val &octets, const val &modele_octets, const std::string &sha256, const std::string &etiquettes) {
+  char err[512] = {0};
+  HumalisImage *img = decoder_ou_erreur(octets, err, sizeof(err));
+  if (!img) return erreur_js(err);
+  std::vector<uint8_t> mod = depuis_octets_js(modele_octets);
+  HumalisObjet *objets = nullptr;
+  size_t n = 0;
+  int rc = hv_objets(img, mod.data(), mod.size(), sha256.c_str(), etiquettes.empty() ? nullptr : etiquettes.c_str(), &objets, &n, err, sizeof(err));
+  hv_liberer_image(img);
+  if (rc != 0) return erreur_js(err);
+  val liste = val::array();
+  for (size_t i = 0; i < n; i++) {
+    val item = val::object();
+    val boite = val::object();
+    boite.set("x", objets[i].boite_x);
+    boite.set("y", objets[i].boite_y);
+    boite.set("largeur", objets[i].boite_largeur);
+    boite.set("hauteur", objets[i].boite_hauteur);
+    item.set("etiquette", std::string(objets[i].etiquette ? objets[i].etiquette : ""));
+    item.set("confiance", objets[i].confiance);
+    item.set("boite", boite);
+    liste.set(i, item);
+  }
+  hv_liberer_objets(objets, n);
+  val r = val::object();
+  r.set("ok", true);
+  r.set("objets", liste);
+  return r;
+}
+
+static val js_mouvement(const val &octets1, const val &octets2) {
+  char err[512] = {0};
+  HumalisImage *img1 = decoder_ou_erreur(octets1, err, sizeof(err));
+  if (!img1) return erreur_js(err);
+  HumalisImage *img2 = decoder_ou_erreur(octets2, err, sizeof(err));
+  if (!img2) { hv_liberer_image(img1); return erreur_js(err); }
+  HumalisMouvement mv;
+  int rc = hv_mouvement(img1, img2, &mv, err, sizeof(err));
+  hv_liberer_image(img1);
+  hv_liberer_image(img2);
+  if (rc != 0) return erreur_js(err);
+  val m = val::object();
+  m.set("x", mv.x);
+  m.set("y", mv.y);
+  m.set("amplitude", mv.amplitude);
+  m.set("angle", mv.angle);
+  val r = val::object();
+  r.set("ok", true);
+  r.set("mouvement", m);
+  return r;
+}
+
 EMSCRIPTEN_BINDINGS(vision_humalis) {
   emscripten::function("infos", &js_infos);
   emscripten::function("gris", &js_gris);
@@ -1210,5 +2273,11 @@ EMSCRIPTEN_BINDINGS(vision_humalis) {
   emscripten::function("codesQr", &js_codes_qr);
   emscripten::function("pixel", &js_pixel);
   emscripten::function("encoder", &js_encoder);
+  emscripten::function("etalonner", &js_etalonner);
+  emscripten::function("definirEtalonnage", &js_definir_etalonnage);
+  emscripten::function("effacerEtalonnage", &js_effacer_etalonnage);
+  emscripten::function("marqueurs", &js_marqueurs);
+  emscripten::function("objets", &js_objets);
+  emscripten::function("mouvement", &js_mouvement);
 }
 `;

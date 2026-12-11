@@ -2792,7 +2792,7 @@ endif
   const cflagsBlas = avecMatrices ? ' $(BLAS_CFLAGS)' : '';
   const ldlibsBlas = avecMatrices ? ' $(BLAS_LDLIBS)' : '';
   const blocVision = avecVision ? `
-# Vision par ordinateur : enveloppe C++ autour d'OpenCV 5.1.0 (core, imgproc, objdetect, imgcodecs).
+# Vision par ordinateur : enveloppe C++ autour d'OpenCV 5.1.0 (core, imgproc, objdetect, imgcodecs, calib, video, dnn).
 # Indiquez OPENCV_PREFIX=/dossier/opencv-5.1.0 (sinon pkg-config opencv5/opencv4 est interrogé).
 CXX ?= c++
 CXXFLAGS ?= -O2 -std=c++17 -Wall
@@ -2801,8 +2801,11 @@ VISION_CXXFLAGS := -I$(OPENCV_PREFIX)/include/opencv5 -I$(OPENCV_PREFIX)/include
 VISION_LIBDIR := $(OPENCV_PREFIX)/lib
 VISION_3PDIR := $(OPENCV_PREFIX)/lib/opencv5/3rdparty
 VISION_3PDIR4 := $(OPENCV_PREFIX)/lib/opencv4/3rdparty
-VISION_LIBS_CANDIDATES := opencv_objdetect opencv_features opencv_geometry opencv_flann opencv_imgcodecs opencv_imgproc opencv_core
-VISION_LDLIBS := -L$(VISION_LIBDIR) -L$(VISION_3PDIR) -L$(VISION_3PDIR4) $(foreach l,$(VISION_LIBS_CANDIDATES),$(if $(wildcard $(VISION_LIBDIR)/lib$(l).*),-l$(l))) $(wildcard $(VISION_3PDIR)/lib*.a $(VISION_3PDIR4)/lib*.a) -Wl,-rpath,$(abspath $(VISION_LIBDIR))
+VISION_LIBS_CANDIDATES := opencv_dnn opencv_calib opencv_video opencv_objdetect opencv_features opencv_geometry opencv_flann opencv_imgcodecs opencv_imgproc opencv_core
+VISION_3P_ALL := $(wildcard $(VISION_3PDIR)/lib*.a $(VISION_3PDIR4)/lib*.a)
+VISION_3P_ZLIB := $(filter %/libzlib.a,$(VISION_3P_ALL))
+VISION_3P_RESTE := $(filter-out %/libzlib.a,$(VISION_3P_ALL))
+VISION_LDLIBS := -L$(VISION_LIBDIR) -L$(VISION_3PDIR) -L$(VISION_3PDIR4) $(foreach l,$(VISION_LIBS_CANDIDATES),$(if $(wildcard $(VISION_LIBDIR)/lib$(l).*),-l$(l))) $(VISION_3P_RESTE) $(VISION_3P_ZLIB) -Wl,-rpath,$(abspath $(VISION_LIBDIR))
 else
 VISION_CXXFLAGS := $(shell pkg-config --cflags opencv5 2>/dev/null || pkg-config --cflags opencv4 2>/dev/null)
 VISION_LDLIBS := $(shell pkg-config --libs opencv5 2>/dev/null || pkg-config --libs opencv4 2>/dev/null)
