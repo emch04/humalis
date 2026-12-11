@@ -7,6 +7,8 @@ import { compiler } from '../../src/compilateur.js';
 import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
 import { BINAIRE } from '../../src/cibles/binaire.js';
 import { commentaireCpp } from '../../src/cibles/unreal/cpp-logique.js';
+import { SCRIPT_CONSTRUIRE_PROJET_PY } from '../../src/cibles/unreal/scripts-python.js';
+import { SCRIPT_CONSTRUIRE_JEU_PY } from '../../src/cibles/unreal/jeu-projet.js';
 
 // Zone 8, étape U9 : la revue d'attaque (plan § 10). Un programme dont chaque nom et chaque texte est piégé (guillemets
 // de Python, triples guillemets, retours à la ligne, sections d'ini, commandes du shell, antislashs) : chaque fichier du
@@ -213,4 +215,21 @@ describe('cible Unreal (U9) : l\'exemple de la zone, la Villa et le Coupé', () 
     const sequences = JSON.parse(readFileSync(join(racine, 'unreal', 'Scripts', 'donnees_sequences.json'), 'utf8'));
     expect(JSON.stringify(sequences)).toContain('"phares"');
   }, 600_000);
+});
+
+// Le repère des modèles (trouvé par l'exemple de la zone, mesuré dans Unreal 5.9) : Interchange range le z de glTF
+// sur l'axe Y d'Unreal, quand Humalis le range sur -X (ses positions, ses rotations, la caméra). Un quart de tour en
+// lacet à l'import remet chaque modèle dans le repère de Humalis, sans toucher à la pose des acteurs.
+describe('cible Unreal (U9) : les modèles importés dans le repère de Humalis', () => {
+  it('chaque import glTF (niveau, terrain, jeu) passe par le quart de tour, et rend le réglage d\'Unreal après', () => {
+    for (const script of [SCRIPT_CONSTRUIRE_PROJET_PY, SCRIPT_CONSTRUIRE_JEU_PY]) {
+      expect(script).toContain('"/Interchange/Pipelines/DefaultGLTFAssetsPipeline"');
+      expect(script).toContain('unreal.Rotator(pitch=0.0, yaw=90.0, roll=0.0)');
+      expect(script).toMatch(/finally:\n\s+if pipeline is not None:\n\s+pipeline\.set_editor_property\("import_offset_rotation", avant\)/);
+    }
+    // Les imports de modèles passent tous par l'aide.
+    expect(SCRIPT_CONSTRUIRE_PROJET_PY.match(/import_asset_tasks\(/g)!.length).toBe(2);
+    expect(SCRIPT_CONSTRUIRE_PROJET_PY).toContain('_importer_gltf_humalis([tache])');
+    expect(SCRIPT_CONSTRUIRE_JEU_PY).toContain('_importer_gltf_humalis([tache]) if prefixe == "Modele"');
+  });
 });

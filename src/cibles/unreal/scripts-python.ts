@@ -261,6 +261,24 @@ def _activer_nanite_si_opaque(mesh):
     return False
 
 
+def _importer_gltf_humalis(taches):
+    """Importe des modèles glTF dans le repère de Humalis.
+
+    Interchange range le z de glTF sur l'axe Y d'Unreal, quand Humalis (ses positions, ses rotations, la caméra) le
+    range sur -X : un quart de tour en lacet, appliqué à toute la scène importée, remet chaque modèle dans le repère
+    de Humalis. Le réglage d'Unreal n'est changé que le temps de l'import, et jamais enregistré.
+    """
+    pipeline = unreal.load_asset("/Interchange/Pipelines/DefaultGLTFAssetsPipeline")
+    avant = pipeline.get_editor_property("import_offset_rotation") if pipeline is not None else None
+    if pipeline is not None:
+        pipeline.set_editor_property("import_offset_rotation", unreal.Rotator(pitch=0.0, yaw=90.0, roll=0.0))
+    try:
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(taches)
+    finally:
+        if pipeline is not None:
+            pipeline.set_editor_property("import_offset_rotation", avant)
+
+
 def _importer_modele(racine_projet, chemin_relatif):
     chemin_disque = os.path.normpath(os.path.join(racine_projet, chemin_relatif))
     if not os.path.isfile(chemin_disque):
@@ -275,7 +293,7 @@ def _importer_modele(racine_projet, chemin_relatif):
     tache.automated = True
     tache.replace_existing = True
     tache.save = True
-    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([tache])
+    _importer_gltf_humalis([tache])
 
     actifs = unreal.EditorAssetLibrary.list_assets(dest, recursive=True, include_folder=False)
     statiques = []
