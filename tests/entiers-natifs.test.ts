@@ -121,7 +121,8 @@ const essaisCommuns = (langage: 'cs' | 'kt') => {
   return [
     [`${f('factorielle')}(20) == 2432902008176640000${L}`, '20! exact'],
     [`Sans(${v('V.Nombre(V.PlusEntier(Fonctions.PuissanceDeDeux(53), 1))', 'formaterNombre(plusEntierHumalis(puissanceDeDeux(53), 1) as Any?)')}) == "9 007 199 254 740 993"`, 'au-delà de 2⁵³, chaque chiffre exact'],
-    [`Sans(${v('V.T(9007199254740993L)', 'texte(9007199254740993L)')}) == "9 007 199 254 740 993"`, 'le texte d’un entier'],
+    // Une valeur sans type connu s'écrit comme sur le web (String(x) : sans espaces) ; « {n} » d'un entier typé passe par formaterNombre (ci-dessus).
+    [`${v('V.T(9007199254740993L)', 'texte(9007199254740993L)')} == "9007199254740993"`, 'le texte brut d’un entier, chaque chiffre exact'],
     [`Erreur(${v('() => Fonctions.Factorielle(21)', '{ factorielle(21) }')}) == "« * » : le résultat dépasse le plus grand nombre entier (9 223 372 036 854 775 807)."`, 'le dépassement dit en français'],
     [`Erreur(${v('() => V.Entier(2.5, "la fonction « factorielle » (n)")', '{ entierHumalis(2.5, "la fonction « factorielle » (n)") }')}) == "la fonction « factorielle » (n) attend un nombre entier ; 2.5 n\'en est pas un."`, 'une virgule refusée, la fonction nommée'],
     [`${f('paquetsDe')}(-7, 2) == -3${L} && ${f('restantsDe')}(-7, 2) == -1${L}`, 'quotient vers zéro, reste du signe de a'],
