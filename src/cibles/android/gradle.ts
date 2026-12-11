@@ -77,13 +77,13 @@ zipStoreBase=GRADLE_USER_HOME
 zipStorePath=wrapper/dists
 `;
 
-export function constructionApp(identifiant: string, nomAffiche: string, avec: { physique?: boolean; ktx2?: boolean; son?: boolean; matrices?: boolean; appareil?: boolean; scanner?: boolean; qr?: boolean; lecteurs?: boolean; cartes?: boolean; google?: boolean; apple?: boolean; travail?: boolean; notifications?: boolean; iaAppareil?: boolean; iaGguf?: boolean; iaOnnx?: boolean; whisper?: boolean; vision?: boolean; paquets?: { nom: string; version: string }[]; formes?: string[]; version?: string; numero?: number } = {}): string {
+export function constructionApp(identifiant: string, nomAffiche: string, avec: { physique?: boolean; ktx2?: boolean; son?: boolean; matrices?: boolean; appareil?: boolean; scanner?: boolean; qr?: boolean; lecteurs?: boolean; cartes?: boolean; google?: boolean; apple?: boolean; travail?: boolean; notifications?: boolean; iaAppareil?: boolean; iaGguf?: boolean; iaOnnx?: boolean; whisper?: boolean; vision?: boolean; optim?: boolean; paquets?: { nom: string; version: string }[]; formes?: string[]; version?: string; numero?: number } = {}): string {
   const travail = `implementation("androidx.work:work-runtime-ktx:${VERSIONS.travail}")`;
   const formes = (avec.formes ?? []).filter((d) => !(avec.travail && d.startsWith('implementation("androidx.work:')));
   const natifJeu = Boolean(avec.physique || avec.ktx2 || avec.son);
-  const natifCpp = natifJeu || Boolean(avec.iaGguf) || Boolean(avec.whisper) || Boolean(avec.vision);
-  // whisper.cpp et la vision OpenCV 5.1.0 : téléphones (arm64) et émulateurs (x86_64), comme les jeux.
-  const abisNatif = natifJeu || avec.whisper || avec.vision ? '"arm64-v8a", "x86_64"' : '"arm64-v8a"';
+  const natifCpp = natifJeu || Boolean(avec.iaGguf) || Boolean(avec.whisper) || Boolean(avec.vision) || Boolean(avec.optim);
+  // whisper.cpp, la vision OpenCV 5.1.0 et HiGHS : téléphones (arm64) et émulateurs (x86_64), comme les jeux.
+  const abisNatif = natifJeu || avec.whisper || avec.vision || avec.optim ? '"arm64-v8a", "x86_64"' : '"arm64-v8a"';
   return `// Produit par Humalis.
 ${IMPORTS_STRATE}
 plugins {

@@ -241,6 +241,16 @@ export const HUMALIS_ORTOOLS_H = `/* Produit par Humalis : enveloppe C mince sur
 #include <stddef.h>
 #include <stdint.h>
 
+#if defined(_WIN32)
+#  if defined(HUMALIS_ORTOOLS_EXPORTS)
+#    define HUMALIS_ORTOOLS_API __declspec(dllexport)
+#  else
+#    define HUMALIS_ORTOOLS_API __declspec(dllimport)
+#  endif
+#else
+#  define HUMALIS_ORTOOLS_API
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -265,13 +275,13 @@ typedef enum {
 } HOCpOp;
 
 /** Version d'OR-Tools liée. */
-const char *ho_version_ortools(void);
+HUMALIS_ORTOOLS_API const char *ho_version_ortools(void);
 
 /** Libellé Humalis du statut CP-SAT / emploi du temps. */
-const char *ho_or_libelle_statut(HOOrStatut statut);
+HUMALIS_ORTOOLS_API const char *ho_or_libelle_statut(HOOrStatut statut);
 
 /** Libellé Humalis du statut de tournées ("trouve", "impossible", "temps depasse"). */
-const char *ho_tournees_libelle_statut(HOOrStatut statut);
+HUMALIS_ORTOOLS_API const char *ho_tournees_libelle_statut(HOOrStatut statut);
 
 /* ─── 1. Programmation par contraintes CP-SAT (O2 + O4 affectations) ─── */
 
@@ -289,40 +299,40 @@ typedef struct {
   char erreur[512];
 } HOCpResultat;
 
-HOCpSat *ho_cpsat_creer(void);
-void ho_cpsat_detruire(HOCpSat *m);
+HUMALIS_ORTOOLS_API HOCpSat *ho_cpsat_creer(void);
+HUMALIS_ORTOOLS_API void ho_cpsat_detruire(HOCpSat *m);
 
 /** Ajoute une variable entière [borne_basse, borne_haute] (ou booléenne [0, 1]). Retourne l'indice >= 0, ou -1. */
-int ho_cpsat_ajouter_var(HOCpSat *m, int64_t borne_basse, int64_t borne_haute, int est_booleen);
+HUMALIS_ORTOOLS_API int ho_cpsat_ajouter_var(HOCpSat *m, int64_t borne_basse, int64_t borne_haute, int est_booleen);
 
 /** Ajoute borne_basse <= sum(coeffs[k] * x[vars[k]]) <= borne_haute. Utiliser INT64_MIN / INT64_MAX pour une borne absente. */
-int ho_cpsat_ajouter_lineaire(HOCpSat *m, int nb_termes, const int *vars, const int64_t *coeffs, int64_t borne_basse, int64_t borne_haute);
+HUMALIS_ORTOOLS_API int ho_cpsat_ajouter_lineaire(HOCpSat *m, int nb_termes, const int *vars, const int64_t *coeffs, int64_t borne_basse, int64_t borne_haute);
 
 /**
  * Ajoute « tous differents » sur nb_exprs expressions linéaires.
  * La k-ième expression (0 <= k < nb_exprs) est : constantes[k] + sum_{j=offsets[k]..offsets[k+1]-1} coeffs[j] * x[vars[j]].
  */
-int ho_cpsat_ajouter_tous_differents(HOCpSat *m, int nb_exprs, const int *offsets, const int *vars, const int64_t *coeffs, const int64_t *constantes);
+HUMALIS_ORTOOLS_API int ho_cpsat_ajouter_tous_differents(HOCpSat *m, int nb_exprs, const int *offsets, const int *vars, const int64_t *coeffs, const int64_t *constantes);
 
 /** Littéraux booléens réifiés (retournent un identifiant >= 0, ou -1 en cas d'erreur). */
-int ho_cpsat_lit_var_bool(HOCpSat *m, int var_id);
-int ho_cpsat_lit_constante(HOCpSat *m, int valeur);
-int ho_cpsat_lit_comparaison(HOCpSat *m, int nb_termes, const int *vars, const int64_t *coeffs, int64_t rhs, HOCpOp op);
-int ho_cpsat_lit_non(HOCpSat *m, int lit);
-int ho_cpsat_lit_et(HOCpSat *m, int nb_lits, const int *lits);
-int ho_cpsat_lit_ou(HOCpSat *m, int nb_lits, const int *lits);
+HUMALIS_ORTOOLS_API int ho_cpsat_lit_var_bool(HOCpSat *m, int var_id);
+HUMALIS_ORTOOLS_API int ho_cpsat_lit_constante(HOCpSat *m, int valeur);
+HUMALIS_ORTOOLS_API int ho_cpsat_lit_comparaison(HOCpSat *m, int nb_termes, const int *vars, const int64_t *coeffs, int64_t rhs, HOCpOp op);
+HUMALIS_ORTOOLS_API int ho_cpsat_lit_non(HOCpSat *m, int lit);
+HUMALIS_ORTOOLS_API int ho_cpsat_lit_et(HOCpSat *m, int nb_lits, const int *lits);
+HUMALIS_ORTOOLS_API int ho_cpsat_lit_ou(HOCpSat *m, int nb_lits, const int *lits);
 
 /** Ajoute « si lit_si alors lit_alors ». */
-int ho_cpsat_ajouter_implication(HOCpSat *m, int lit_si, int lit_alors);
+HUMALIS_ORTOOLS_API int ho_cpsat_ajouter_implication(HOCpSat *m, int lit_si, int lit_alors);
 
 /** Ajoute borne_basse <= sum(lits[k]) <= borne_haute (au moins / au plus / exactement k parmi ...). */
-int ho_cpsat_ajouter_cardinalite(HOCpSat *m, int nb_lits, const int *lits, int64_t borne_basse, int64_t borne_haute);
+HUMALIS_ORTOOLS_API int ho_cpsat_ajouter_cardinalite(HOCpSat *m, int nb_lits, const int *lits, int64_t borne_basse, int64_t borne_haute);
 
 /** Fixe l'objectif : sens = 0 (aucun), 1 (minimiser), -1 (maximiser). L'objectif est divisé par echelle (> 0) à la sortie. */
-int ho_cpsat_objectif(HOCpSat *m, int sens, int nb_termes, const int *vars, const int64_t *coeffs, int64_t constante, double echelle);
+HUMALIS_ORTOOLS_API int ho_cpsat_objectif(HOCpSat *m, int sens, int nb_termes, const int *vars, const int64_t *coeffs, int64_t constante, double echelle);
 
-HOCpResultat ho_cpsat_resoudre(HOCpSat *m, double delai_secondes, int deterministe);
-void ho_cpsat_liberer_resultat(HOCpResultat *res);
+HUMALIS_ORTOOLS_API HOCpResultat ho_cpsat_resoudre(HOCpSat *m, double delai_secondes, int deterministe);
+HUMALIS_ORTOOLS_API void ho_cpsat_liberer_resultat(HOCpResultat *res);
 
 /* ─── 2. Tournées de véhicules — OR-Tools Routing (O3) ───────────────── */
 
@@ -365,8 +375,8 @@ typedef struct {
   char erreur[512];
 } HOTourneesResultat;
 
-HOTourneesResultat ho_tournees_resoudre(const HOTourneesSpec *spec);
-void ho_tournees_liberer(HOTourneesResultat *res);
+HUMALIS_ORTOOLS_API HOTourneesResultat ho_tournees_resoudre(const HOTourneesSpec *spec);
+HUMALIS_ORTOOLS_API void ho_tournees_liberer(HOTourneesResultat *res);
 
 /* ─── 3. Emploi du temps — CP-SAT Intervalles & NoOverlap (O4) ───────── */
 
@@ -408,8 +418,12 @@ typedef struct {
   char erreur[512];
 } HOEdtResultat;
 
-HOEdtResultat ho_edt_resoudre(const HOEdtSpec *spec);
-void ho_edt_liberer(HOEdtResultat *res);
+HUMALIS_ORTOOLS_API HOEdtResultat ho_edt_resoudre(const HOEdtSpec *spec);
+HUMALIS_ORTOOLS_API void ho_edt_liberer(HOEdtResultat *res);
+
+/** Point d'entrée JSON unique pour P/Invoke (Windows C#) : exécute CP-SAT, tournées ou emploi du temps. */
+HUMALIS_ORTOOLS_API char *ho_ortools_executer_json(const char *requete_json);
+HUMALIS_ORTOOLS_API void ho_ortools_liberer_texte(char *texte);
 
 #ifdef __cplusplus
 }
@@ -1484,9 +1498,9 @@ int construire_cond(HOCpSat *m, const JVal &cond) {
   return -1;
 }
 
-void executer_cpsat(const JVal &req) {
+void executer_cpsat(const JVal &req, std::ostream &out) {
   HOCpSat *m = ho_cpsat_creer();
-  if (!m) { std::cout << "{\\"erreur\\":\\"impossible d'initialiser CP-SAT.\\"}\\n"; return; }
+  if (!m) { out << "{\\"erreur\\":\\"impossible d'initialiser CP-SAT.\\"}\\n"; return; }
   for (const auto &v : req.at("variables").arr) {
     int64_t lb = v.at("basse").as_i64();
     int64_t ub = v.at("haute").as_i64();
@@ -1554,30 +1568,30 @@ void executer_cpsat(const JVal &req) {
   ho_cpsat_detruire(m);
 
   if (res.statut == HO_OR_ERREUR) {
-    std::cout << "{\\"erreur\\":" << json_str(res.erreur) << "}\\n";
+    out << "{\\"erreur\\":" << json_str(res.erreur) << "}\\n";
     ho_cpsat_liberer_resultat(&res);
     return;
   }
-  std::cout << "{\\"statut\\":" << json_str(ho_or_libelle_statut(res.statut))
-            << ",\\"objectif\\":" << (res.a_objectif ? json_num(res.objectif) : "null")
-            << ",\\"ecart\\":" << json_num(res.ecart)
-            << ",\\"duree\\":" << json_num(res.duree)
-            << ",\\"valeurs\\":";
+  out << "{\\"statut\\":" << json_str(ho_or_libelle_statut(res.statut))
+      << ",\\"objectif\\":" << (res.a_objectif ? json_num(res.objectif) : "null")
+      << ",\\"ecart\\":" << json_num(res.ecart)
+      << ",\\"duree\\":" << json_num(res.duree)
+      << ",\\"valeurs\\":";
   if (!res.a_solution) {
-    std::cout << "null";
+    out << "null";
   } else {
-    std::cout << "[";
+    out << "[";
     for (int i = 0; i < res.nb_variables; i++) {
-      if (i > 0) std::cout << ",";
-      std::cout << res.valeurs[i];
+      if (i > 0) out << ",";
+      out << res.valeurs[i];
     }
-    std::cout << "]";
+    out << "]";
   }
-  std::cout << "}\\n";
+  out << "}\\n";
   ho_cpsat_liberer_resultat(&res);
 }
 
-void executer_tournees(const JVal &req) {
+void executer_tournees(const JVal &req, std::ostream &out) {
   HOTourneesSpec spec;
   std::memset(&spec, 0, sizeof(spec));
   spec.nb_noeuds = (int)req.at("nbNoeuds").as_i64();
@@ -1614,39 +1628,39 @@ void executer_tournees(const JVal &req) {
 
   HOTourneesResultat res = ho_tournees_resoudre(&spec);
   if (res.statut == HO_OR_ERREUR) {
-    std::cout << "{\\"erreur\\":" << json_str(res.erreur) << "}\\n";
+    out << "{\\"erreur\\":" << json_str(res.erreur) << "}\\n";
     ho_tournees_liberer(&res);
     return;
   }
-  std::cout << "{\\"statut\\":" << json_str(ho_tournees_libelle_statut(res.statut))
-            << ",\\"distance_totale\\":" << json_num(res.distance_totale)
-            << ",\\"duree\\":" << json_num(res.duree)
-            << ",\\"tournees\\":[";
+  out << "{\\"statut\\":" << json_str(ho_tournees_libelle_statut(res.statut))
+      << ",\\"distance_totale\\":" << json_num(res.distance_totale)
+      << ",\\"duree\\":" << json_num(res.duree)
+      << ",\\"tournees\\":[";
   for (int i = 0; i < res.nb_tournees; i++) {
-    if (i > 0) std::cout << ",";
+    if (i > 0) out << ",";
     const auto &tr = res.tournees[i];
-    std::cout << "{\\"vehicule\\":" << tr.vehicule
-              << ",\\"distance\\":" << json_num(tr.distance)
-              << ",\\"charge\\":" << tr.charge
-              << ",\\"indices\\":[";
+    out << "{\\"vehicule\\":" << tr.vehicule
+        << ",\\"distance\\":" << json_num(tr.distance)
+        << ",\\"charge\\":" << tr.charge
+        << ",\\"indices\\":[";
     for (int k = 0; k < tr.nb_etapes; k++) {
-      if (k > 0) std::cout << ",";
-      std::cout << tr.indices[k];
+      if (k > 0) out << ",";
+      out << tr.indices[k];
     }
-    std::cout << "],\\"horaires\\":[";
+    out << "],\\"horaires\\":[";
     if (tr.horaires) {
       for (int k = 0; k < tr.nb_etapes; k++) {
-        if (k > 0) std::cout << ",";
-        std::cout << json_num(tr.horaires[k]);
+        if (k > 0) out << ",";
+        out << json_num(tr.horaires[k]);
       }
     }
-    std::cout << "]}";
+    out << "]}";
   }
-  std::cout << "]}\\n";
+  out << "]}\\n";
   ho_tournees_liberer(&res);
 }
 
-void executer_edt(const JVal &req) {
+void executer_edt(const JVal &req, std::ostream &out) {
   HOEdtSpec spec;
   std::memset(&spec, 0, sizeof(spec));
   spec.nb_taches = (int)req.at("nbTaches").as_i64();
@@ -1691,52 +1705,75 @@ void executer_edt(const JVal &req) {
 
   HOEdtResultat res = ho_edt_resoudre(&spec);
   if (res.statut == HO_OR_ERREUR) {
-    std::cout << "{\\"erreur\\":" << json_str(res.erreur) << "}\\n";
+    out << "{\\"erreur\\":" << json_str(res.erreur) << "}\\n";
     ho_edt_liberer(&res);
     return;
   }
-  std::cout << "{\\"statut\\":" << json_str(ho_or_libelle_statut(res.statut))
-            << ",\\"duree_totale\\":" << res.duree_totale
-            << ",\\"retard_total\\":" << res.retard_total
-            << ",\\"duree\\":" << json_num(res.duree)
-            << ",\\"debuts\\":";
+  out << "{\\"statut\\":" << json_str(ho_or_libelle_statut(res.statut))
+      << ",\\"duree_totale\\":" << res.duree_totale
+      << ",\\"retard_total\\":" << res.retard_total
+      << ",\\"duree\\":" << json_num(res.duree)
+      << ",\\"debuts\\":";
   if (!res.a_solution) {
-    std::cout << "null,\\"fins\\":null";
+    out << "null,\\"fins\\":null";
   } else {
-    std::cout << "[";
-    for (int i = 0; i < res.nb_taches; i++) { if (i > 0) std::cout << ","; std::cout << res.debuts[i]; }
-    std::cout << "],\\"fins\\":[";
-    for (int i = 0; i < res.nb_taches; i++) { if (i > 0) std::cout << ","; std::cout << res.fins[i]; }
-    std::cout << "]";
+    out << "[";
+    for (int i = 0; i < res.nb_taches; i++) { if (i > 0) out << ","; out << res.debuts[i]; }
+    out << "],\\"fins\\":[";
+    for (int i = 0; i < res.nb_taches; i++) { if (i > 0) out << ","; out << res.fins[i]; }
+    out << "]";
   }
-  std::cout << "}\\n";
+  out << "}\\n";
   ho_edt_liberer(&res);
 }
 
-}  // namespace
-
-int main() {
+std::string executer_requete_json(const std::string &input) {
+  std::ostringstream out;
   try {
-    std::ostringstream ss;
-    ss << std::cin.rdbuf();
-    std::string input = ss.str();
     JParser parser(input);
     JVal req = parser.parse();
     std::string genre = req.at("genre").as_str();
     if (genre == "version") {
-      std::cout << "{\\"version\\":" << json_str(ho_version_ortools()) << "}\\n";
+      out << "{\\"version\\":" << json_str(ho_version_ortools()) << "}\\n";
     } else if (genre == "cpsat") {
-      executer_cpsat(req);
+      executer_cpsat(req, out);
     } else if (genre == "tournees") {
-      executer_tournees(req);
+      executer_tournees(req, out);
     } else if (genre == "edt") {
-      executer_edt(req);
+      executer_edt(req, out);
     } else {
-      std::cout << "{\\"erreur\\":\\"genre de requete OR-Tools inconnu.\\"}\\n";
+      out << "{\\"erreur\\":\\"genre de requete OR-Tools inconnu.\\"}\\n";
     }
   } catch (const std::exception &e) {
-    std::cout << "{\\"erreur\\":" << json_str(e.what()) << "}\\n";
+    out << "{\\"erreur\\":" << json_str(e.what()) << "}\\n";
   }
+  return out.str();
+}
+
+}  // namespace
+
+extern "C" {
+
+HUMALIS_ORTOOLS_API char *ho_ortools_executer_json(const char *requete_json) {
+  std::string rep = executer_requete_json(requete_json ? std::string(requete_json) : std::string());
+  char *buf = static_cast<char *>(std::malloc(rep.size() + 1));
+  if (!buf) return nullptr;
+  std::memcpy(buf, rep.data(), rep.size() + 1);
+  return buf;
+}
+
+HUMALIS_ORTOOLS_API void ho_ortools_liberer_texte(char *texte) {
+  std::free(texte);
+}
+
+}  // extern "C"
+
+#ifndef HUMALIS_ORTOOLS_SANS_MAIN
+int main() {
+  std::ostringstream ss;
+  ss << std::cin.rdbuf();
+  std::cout << executer_requete_json(ss.str());
   return 0;
 }
+#endif
 `;

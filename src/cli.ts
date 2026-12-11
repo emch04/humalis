@@ -6,7 +6,7 @@ import { preparerSimulationsDeLaPage, simulationsDeLApplication, verifierSimulat
 import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
 import { verifierOptimPourLaCible } from './cibles/optim-refus.js';
 import { verifierSymboliquePourLaCible } from './cibles/symbolique-refus.js';
-import { lireHighsWeb, preparerHighsNpm, preparerLibHighsNative, trouverLibHighsNative } from './cibles/commun/optim-natif.js';
+import { lireHighsWeb, preparerHighsAndroidNdk, preparerHighsNpm, preparerHighsXcframework, preparerLibHighsNative, trouverHighsXcframework, trouverLibHighsNative, trouverNdkAndroid } from './cibles/commun/optim-natif.js';
 import { preparerEnveloppeOrTools } from './cibles/commun/optim-ortools-natif.js';
 import { lireOrToolsWasm } from './cibles/commun/optim-ortools-wasm.js';
 import { preparerEnveloppeSymEngine, preparerSymboliqueWasm } from './cibles/commun/symbolique-natif.js';
@@ -1384,6 +1384,18 @@ function compileApple(application: Application, chemin: string, sortie: string, 
       return 1;
     }
   }
+  const clientOptimApple = { ecrans: application.ecrans, composants: application.composants, fonctions: application.fonctions, partages: application.partages };
+  if (!controleMagasin && utiliseHighs(clientOptimApple)) {
+    try {
+      const xcf = trouverHighsXcframework() ?? preparerHighsXcframework({ dire: (m) => console.error(m) });
+      const destination = join(sortie, 'OptimHumalis', 'Highs.xcframework');
+      rmSync(destination, { recursive: true, force: true });
+      cpSync(xcf, destination, { recursive: true });
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
   if (!controleMagasin && (llamaApple || onnxApple)) {
     try {
       installerBinairesIaApple(sortie, application, (m) => console.error(m));
@@ -1824,6 +1836,20 @@ function compileAndroid(application: Application, chemin: string, sortie: string
       const destination = join(sortie, 'app', 'src', 'main', 'cpp', 'vision', 'OpenCV-android-sdk');
       rmSync(destination, { recursive: true, force: true });
       cpSync(sdk, destination, { recursive: true });
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
+  const clientOptimAndroid = { ecrans: application.ecrans, composants: application.composants, fonctions: application.fonctions, partages: application.partages };
+  if (!controleMagasin && utiliseHighs(clientOptimAndroid) && trouverNdkAndroid()) {
+    try {
+      for (const abi of ['arm64-v8a', 'x86_64'] as const) {
+        const inst = preparerHighsAndroidNdk(abi, { dire: (m) => console.error(m) });
+        const destination = join(sortie, 'app', 'src', 'main', 'cpp', 'optim', 'highs-prebuilt', abi);
+        rmSync(destination, { recursive: true, force: true });
+        cpSync(inst.dossierInstall, destination, { recursive: true });
+      }
     } catch (erreur) {
       console.error(`Erreur : ${(erreur as Error).message}`);
       return 1;

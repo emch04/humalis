@@ -2,6 +2,10 @@ import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signat
 import { FICHIER_ICONE_WINDOWS } from './icone.js';
 import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
 import { VISION_CS, fichiersVisionWindows } from './vision.js';
+import { OPTIM_CS, fichiersOptimWindows } from './optim.js';
+import { utiliseHighs, utiliseOptim, utiliseOrTools } from '../../ri/optim.js';
+import { licencesTiercesHighs } from '../commun/optim-natif.js';
+import { licencesTiercesOrTools } from '../commun/optim-ortools-natif.js';
 import { PAQUET_RUNTIME_SON_WINDOWS, PAQUET_SON_WINDOWS, son3dCs } from './son3d.js';
 import { emploieLeSon3d, lisezmoiSon3d, VERSION_MINIAUDIO } from '../commun/son-natif.js';
 import { JOURNAL_CS } from '../commun/journal.js';
@@ -874,6 +878,27 @@ internal static class InitTexturesKtx2Humalis
   if (avecVisionWindows) {
     fichiers.set('Humalis/Vision.cs', VISION_CS);
     for (const [chemin, contenu] of fichiersVisionWindows('natif/vision')) fichiers.set(chemin, contenu);
+  }
+  const partieClientWindows = {
+    ecrans: application.ecrans,
+    composants: application.composants,
+    fonctions: application.fonctions,
+    partages: application.partages,
+  };
+  const avecOptimWindows = utiliseOptim(partieClientWindows);
+  if (avecOptimWindows) {
+    const highs = utiliseHighs(partieClientWindows);
+    const ortools = utiliseOrTools(partieClientWindows);
+    fichiers.set('Humalis/Optim.cs', OPTIM_CS);
+    for (const [chemin, contenu] of fichiersOptimWindows('natif/optim', { highs: highs || !ortools, ortools })) {
+      fichiers.set(chemin, contenu);
+    }
+    const notices = [
+      ...(fichiers.has('LICENCES-TIERCES.md') ? [fichiers.get('LICENCES-TIERCES.md')!] : []),
+      ...(highs || !ortools ? [licencesTiercesHighs('windows')] : []),
+      ...(ortools ? [licencesTiercesOrTools()] : []),
+    ];
+    if (notices.length > 0) fichiers.set('LICENCES-TIERCES.md', notices.join('\n\n'));
   }
   let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion || avecParole, donnees, avecReunion, avecKtx2, options.icone !== undefined);
   if (avecTableaux && options.donneesTableaux?.size) {

@@ -3,6 +3,10 @@ import { parametresNoyau } from '../commun/calcul-natif.js';
 import { emploieLaRefraction, emploieLesMatieresFines } from '../commun/rendu-r4.js';
 import { utiliseFourier, utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
 import { PAQUET_VISION_APPLE, VISION_SWIFT, paquetVisionApple } from './vision.js';
+import { OPTIM_SWIFT, PAQUET_OPTIM_APPLE, paquetOptimApple } from './optim.js';
+import { utiliseHighs } from '../../ri/optim.js';
+import { verifierOptimPourLaCible } from '../optim-refus.js';
+import { licencesTiercesHighs } from '../commun/optim-natif.js';
 import { MATRICES_SWIFT } from './matrices.js';
 import { FOURIER_SWIFT } from './fourier.js';
 import { PERSISTANCE_SWIFT } from './persistance.js';
@@ -118,6 +122,8 @@ export interface OptionsApple {
   visionApple?: boolean;
   /** Vrai si le XCFramework ONNX Runtime 1.32.0 est copié localement dans OnnxHumalis/onnxruntime.xcframework par la CLI. */
   onnxApple?: boolean;
+  /** Vrai si Highs.xcframework (HiGHS 1.16.1 MIT) est copié localement dans OptimHumalis/Highs.xcframework par la CLI (O6). */
+  optimApple?: boolean;
 }
 
 /** Les données des pages : celles des serveurs et des sources. */
@@ -131,6 +137,8 @@ function donneesDe(a: Application) {
 /** Ce qui n'a pas d'équivalent ici : rien n'est écrit, ou la différence est dite. */
 function verifier(application: Application): Diagnostic[] {
   const d: Diagnostic[] = [];
+  // OR-Tools est refusé sur Apple (HUM-4093) : HiGHS local est autorisé en O6.
+  d.push(...verifierOptimPourLaCible(application, 'apple'));
   // « lien … vers "/images/logo.svg" » : sans l'adresse du site, le fichier s'ouvre sur le serveur.
   d.push(...avertissementsLiensVersUnFichier(application, 'Apple'));
   const avertir = (ligne: number, message: string) => d.push({ gravite: 'avertissement', ligne, message });
@@ -1422,6 +1430,18 @@ export function genererProjetApple(application: Application, options: OptionsApp
     ecrire('Humalis/Vision.swift', VISION_SWIFT);
     for (const [chemin, contenu] of paquetVisionApple(options.visionApple !== false)) fichiers.set(chemin, contenu);
   }
+  const avecOptimApple = utiliseHighs({
+    ecrans: application.ecrans,
+    composants: application.composants,
+    fonctions: application.fonctions,
+    partages: application.partages,
+  });
+  if (avecOptimApple) {
+    ecrire('Humalis/Optim.swift', OPTIM_SWIFT);
+    for (const [chemin, contenu] of paquetOptimApple(options.optimApple !== false)) fichiers.set(chemin, contenu);
+    const existant = fichiers.get('LICENCES-TIERCES.md');
+    fichiers.set('LICENCES-TIERCES.md', existant ? `${existant}\n\n${licencesTiercesHighs('mobile')}` : licencesTiercesHighs('mobile'));
+  }
   // Le téléchargement borné des modèles (en flux, coupé au-delà de la taille maximale), partagé par IA5 et IA7.
   if (avecIaAppareil || whisperApple) ecrire(NOM_TELECHARGEMENT_SWIFT, TELECHARGEMENT_BORNE_SWIFT);
   if (avecIaAppareil) {
@@ -1636,7 +1656,7 @@ import TexturesHumalis
       ...(options.equipe ? { equipe: options.equipe } : {}),
       icone: octetsLogo !== undefined,
       serveurLocal,
-      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : []), ...(avecGgufApple ? [{ adresse: '', version: '', produit: PAQUET_LLAMA_APPLE, local: PAQUET_LLAMA_APPLE }] : []), ...(avecOnnxApple ? [{ adresse: '', version: '', produit: PAQUET_ONNX_APPLE, local: PAQUET_ONNX_APPLE }] : []), ...(whisperApple ? [{ adresse: '', version: '', produit: PAQUET_WHISPER_APPLE, local: PAQUET_WHISPER_APPLE }] : []), ...(avecVisionApple ? [{ adresse: '', version: '', produit: PAQUET_VISION_APPLE, local: PAQUET_VISION_APPLE }] : [])],
+      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : []), ...(avecGgufApple ? [{ adresse: '', version: '', produit: PAQUET_LLAMA_APPLE, local: PAQUET_LLAMA_APPLE }] : []), ...(avecOnnxApple ? [{ adresse: '', version: '', produit: PAQUET_ONNX_APPLE, local: PAQUET_ONNX_APPLE }] : []), ...(whisperApple ? [{ adresse: '', version: '', produit: PAQUET_WHISPER_APPLE, local: PAQUET_WHISPER_APPLE }] : []), ...(avecVisionApple ? [{ adresse: '', version: '', produit: PAQUET_VISION_APPLE, local: PAQUET_VISION_APPLE }] : []), ...(avecOptimApple ? [{ adresse: '', version: '', produit: PAQUET_OPTIM_APPLE, local: PAQUET_OPTIM_APPLE }] : [])],
       droitsMac: (notifications || jetonActivite) && options.equipe !== undefined,
       essaisUi: options.essaisUi !== undefined,
       fichiers: avecFichiers,

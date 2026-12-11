@@ -16,7 +16,7 @@ import { ANCIENS_NOMS } from '../outils/cibles.js';
 const CIBLES_REFUSEES_DEFINITIVEMENT = new Set(['statique', 'carte', 'godot', 'ros2']);
 const CIBLES_WEB_BUREAU = new Set(['web', 'desktop']);
 const CIBLES_MOBILE = new Set(['apple', 'android']);
-const CIBLES_TOUT_PERMIS = new Set(['programme', 'c', 'serveur']);
+const CIBLES_TOUT_PERMIS = new Set(['programme', 'c', 'serveur', 'windows']);
 
 export interface OptionsVerificationOptimCible {
   /** Vrai si `or-tools-wasm` est fourni localement (ex. `HUMALIS_ORTOOLS_WASM`). */
@@ -96,23 +96,13 @@ export function verifierOptimPourLaCible(
   }
 
   if (CIBLES_MOBILE.has(cible)) {
-    const diags: Diagnostic[] = [];
-    for (const occ of occurrencesOptim(partieClient(application))) {
-      if (occ.moteur === 'ortools') {
-        diags.push({
-          gravite: 'erreur' as const,
-          ligne: occ.ligne,
-          message: `cette optimisation OR-Tools (tournées, emploi du temps ou contraintes combinatoires) n'est pas disponible en local sur la cible « ${montre} » : placez ce calcul dans une action du serveur (« serveur "…" : »).`,
-        });
-      } else {
-        diags.push({
-          gravite: 'erreur' as const,
-          ligne: occ.ligne,
-          message: `l'optimisation HiGHS sur la cible « ${montre} » arrive à l'étape O6.`,
-        });
-      }
-    }
-    return diags;
+    return occurrencesOptim(partieClient(application))
+      .filter((occ) => occ.moteur === 'ortools')
+      .map((occ) => ({
+        gravite: 'erreur' as const,
+        ligne: occ.ligne,
+        message: `cette optimisation OR-Tools (tournées, emploi du temps ou contraintes combinatoires) n'est pas disponible en local sur la cible « ${montre} » : placez ce calcul dans une action du serveur (« serveur "…" : »).`,
+      }));
   }
 
   return occurrencesOptim(partieClient(application)).map((occ) => ({

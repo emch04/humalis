@@ -1,3 +1,4 @@
+import { affecterSwift, fichierModeleSwift, optimiserSwift } from './optim.js';
 import { defautsSwift } from './salons.js';
 import { ELEMENT_XML } from '../../analyse/xml-archives.js';
 import { estOperationPersistance, TYPE_EMPLACEMENTS, TYPE_SUCCES } from '../../analyse/persistance.js';
@@ -143,6 +144,14 @@ export class Types {
     if (type.genre === 'fiche' && !estFichierChoisi(type)) this.identifiees.add(this.cleFiche(type));
   }
 
+  private enregistrerSousFiches(t: TypeValeur): void {
+    if (t.genre === 'fiche' && !estFichierChoisi(t)) {
+      this.structFiche(t);
+    } else if (t.genre === 'liste' || t.genre === 'suite' || t.genre === 'tableau') {
+      this.enregistrerSousFiches(t.de);
+    }
+  }
+
   private structFiche(type: Extract<TypeValeur, { genre: 'fiche' }>): StructSwift {
     const cle = this.cleFiche(type);
     let fiche = this.fiches.get(cle);
@@ -150,6 +159,7 @@ export class Types {
     if (fiche && fiche.champs.length === 0 && !type.recursif && type.champs.length > 0) {
       fiche.champs = type.champs.map((c) => ({ nom: c.nom, swift: nomSwift(c.nom), cle: cleJson(c.nom), type: c.type, opt: false }));
       fiche.commentaire = `Une fiche : ${type.champs.map((c) => c.nom).join(', ')}.`;
+      for (const c of fiche.champs) this.enregistrerSousFiches(c.type);
     }
     if (!fiche) {
       fiche = {
@@ -162,6 +172,7 @@ export class Types {
         fiche.identifiee = true;
       }
       this.fiches.set(cle, fiche);
+      for (const c of fiche.champs) this.enregistrerSousFiches(c.type);
     }
     return fiche;
   }
@@ -566,10 +577,13 @@ export class Valeurs {
         return { code: `lectureTableauHumalis { try (${this.tableauSwift(valeur.tableau)}).lu(${args.join(', ')}) }`, type: INCONNU, opt: false };
       }
       case 'optimiser':
+        return { code: this.leve(optimiserSwift(valeur, this.ctxOptim())), type: INCONNU, opt: false };
       case 'fichierModele':
+        return { code: this.leve(fichierModeleSwift(valeur, this.ctxOptim())), type: INCONNU, opt: false };
+      case 'affecter':
+        return { code: this.leve(affecterSwift(valeur, this.ctxOptim())), type: INCONNU, opt: false };
       case 'tournees':
       case 'emploiDuTemps':
-      case 'affecter':
       case 'symbolique':
         return { code: 'nil', type: INCONNU, opt: true };
       case 'themeSombre':
@@ -1290,6 +1304,17 @@ export class Valeurs {
   // ─── La carte graphique (src/cibles/apple/gpu.ts) ────────────────────────
 
   /** « m fois n », « transformer … avec f », « somme de … » sur la carte graphique : Metal, attendu. */
+  private ctxOptim() {
+    return {
+      expr: (v: Valeur, attendu?: TypeValeur) => this.expr(v, attendu),
+      nombre: (v: Valeur) => this.nombre(v),
+      texte: (v: Valeur) => this.texte(v),
+      souple: (v: Valeur) => this.vers(this.expr(v), INCONNU),
+      avecLocales: <T>(noms: { nom: string; code: string; type: TypeValeur }[], f: () => T): T =>
+        this.dansUneFermeture(noms, f).corps,
+    };
+  }
+
   private valeurGpu(v: Extract<Valeur, { type: 'gpu' }>): Expr {
     switch (v.operation) {
       case 'somme':

@@ -1,3 +1,4 @@
+import { affecterKotlin, fichierModeleKotlin, optimiserKotlin } from './optim.js';
 import { defautsKotlin } from './salons.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
@@ -59,6 +60,22 @@ export class Valeurs {
   }
 
   /** « m fois n », « transformer … avec f », « somme de … » sur la carte graphique (CarteGraphique.kt). */
+  private ctxOptim() {
+    return {
+      x: (v: Valeur) => this.x(v),
+      avecLocales: <T>(noms: { nom: string; code: string }[], f: () => T): T => {
+        const avant = new Map(this.portee.variables);
+        for (const n of noms) this.portee.variables.set(n.nom, n.code);
+        try {
+          return f();
+        } finally {
+          this.portee.variables.clear();
+          for (const [k, val] of avant) this.portee.variables.set(k, val);
+        }
+      },
+    };
+  }
+
   private valeurGpu(v: Extract<Valeur, { type: 'gpu' }>): string {
     switch (v.operation) {
       case 'somme':
@@ -329,10 +346,13 @@ export class Valeurs {
         return `lectureTableauHumalis { (${this.tableauKotlin(v.tableau)}).lu(${args.join(', ')}) }`;
       }
       case 'optimiser':
+        return optimiserKotlin(v, this.ctxOptim());
       case 'fichierModele':
+        return fichierModeleKotlin(v, this.ctxOptim());
+      case 'affecter':
+        return affecterKotlin(v, this.ctxOptim());
       case 'tournees':
       case 'emploiDuTemps':
-      case 'affecter':
       case 'symbolique':
         return 'null';
       case 'themeSombre':

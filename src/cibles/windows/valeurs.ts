@@ -1,3 +1,4 @@
+import { affecterCs, emploiDuTempsCs, fichierModeleCs, optimiserCs, tourneesCs } from './optim.js';
 import { defautsCs } from './salons.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
@@ -104,6 +105,22 @@ export class ExpressionsCs {
   }
 
   /** « m fois n », « transformer … avec f », « somme de … » sur la carte graphique : en C#, sur le processeur (CarteGraphique.cs). */
+  private ctxOptim() {
+    return {
+      expr: (v: Valeur) => this.expr(v),
+      avecLocales: <T>(noms: { nom: string; code: string }[], f: () => T): T => {
+        const avant = new Map(this.portee.variables);
+        for (const n of noms) this.portee.variables.set(n.nom, { lire: n.code, locale: n.code });
+        try {
+          return f();
+        } finally {
+          this.portee.variables.clear();
+          for (const [k, val] of avant) this.portee.variables.set(k, val);
+        }
+      },
+    };
+  }
+
   private valeurGpu(v: Extract<Valeur, { type: 'gpu' }>): string {
     switch (v.operation) {
       case 'somme':
@@ -394,10 +411,15 @@ export class ExpressionsCs {
         return `TableauxPage.Lecture(() => (${this.tableauCs(v.tableau)}).Lu(${args.join(', ')}))`;
       }
       case 'optimiser':
+        return optimiserCs(v, this.ctxOptim());
       case 'fichierModele':
+        return fichierModeleCs(v, this.ctxOptim());
       case 'tournees':
+        return tourneesCs(v, this.ctxOptim());
       case 'emploiDuTemps':
+        return emploiDuTempsCs(v, this.ctxOptim());
       case 'affecter':
+        return affecterCs(v, this.ctxOptim());
       case 'symbolique':
         return 'null';
       case 'themeSombre':

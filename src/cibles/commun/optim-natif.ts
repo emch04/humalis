@@ -12,7 +12,7 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { arch, cpus, homedir, platform } from 'node:os';
 import { join } from 'node:path';
 
@@ -285,6 +285,16 @@ export const HUMALIS_OPTIM_H = `/* Produit par Humalis : enveloppe C mince d'opt
 
 #include <stddef.h>
 
+#if defined(_WIN32)
+#  if defined(HUMALIS_OPTIM_EXPORTS)
+#    define HUMALIS_OPTIM_API __declspec(dllexport)
+#  else
+#    define HUMALIS_OPTIM_API __declspec(dllimport)
+#  endif
+#else
+#  define HUMALIS_OPTIM_API
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -329,50 +339,65 @@ typedef struct {
 } HOResultat;
 
 /** Version du solveur HiGHS lié (ex. "1.16.1"). */
-const char *ho_version_highs(void);
+HUMALIS_OPTIM_API const char *ho_version_highs(void);
 
 /** Crée un modèle linéaire / en nombres entiers vide. */
-HOModele *ho_creer(void);
+HUMALIS_OPTIM_API HOModele *ho_creer(void);
 
 /** Libère le modèle. */
-void ho_detruire(HOModele *m);
+HUMALIS_OPTIM_API void ho_detruire(HOModele *m);
 
 /** Fixe le sens de l'objectif et son terme constant. */
-void ho_objectif(HOModele *m, HOSens sens, double constante);
+HUMALIS_OPTIM_API void ho_objectif(HOModele *m, HOSens sens, double constante);
 
 /**
  * Ajoute une variable de décision (utiliser -INFINITY / +INFINITY pour une borne absente).
  * Retourne l'indice de la colonne (>= 0), ou -1 si erreur ou plafond dépassé.
  */
-int ho_ajouter_variable(HOModele *m, double borne_basse, double borne_haute, double cout, HOVarType type);
+HUMALIS_OPTIM_API int ho_ajouter_variable(HOModele *m, double borne_basse, double borne_haute, double cout, HOVarType type);
 
 /** Ajoute delta au coefficient d'objectif de la colonne col. Retourne 0 en cas de succès, -1 sinon. */
-int ho_ajouter_cout(HOModele *m, int col, double delta);
+HUMALIS_OPTIM_API int ho_ajouter_cout(HOModele *m, int col, double delta);
 
 /**
  * Ajoute une contrainte linéaire : borne_basse <= sum(coeffs[k] * x[indices[k]]) <= borne_haute.
  * Les indices répétés sont fusionnés automatiquement. Retourne 0 en cas de succès, -1 sinon.
  */
-int ho_ajouter_contrainte(HOModele *m, int nb_termes, const int *indices, const double *coeffs, double borne_basse, double borne_haute);
+HUMALIS_OPTIM_API int ho_ajouter_contrainte(HOModele *m, int nb_termes, const int *indices, const double *coeffs, double borne_basse, double borne_haute);
 
 /**
  * Résout le modèle avec HiGHS.
  * delai_secondes <= 0 utilise 30.0 s par défaut.
  * deterministe != 0 fixe threads=1 et random_seed=42.
  */
-HOResultat ho_resoudre(HOModele *m, double delai_secondes, int deterministe);
+HUMALIS_OPTIM_API HOResultat ho_resoudre(HOModele *m, double delai_secondes, int deterministe);
 
 /**
  * Résout un fichier modèle .lp ou .mps (chemin relatif uniquement, pas de "..", taille bornée).
  * taille_max_octets == 0 utilise 10 Mo par défaut.
  */
-HOResultat ho_resoudre_fichier_modele(const char *chemin, double delai_secondes, size_t taille_max_octets, int deterministe);
+HUMALIS_OPTIM_API HOResultat ho_resoudre_fichier_modele(const char *chemin, double delai_secondes, size_t taille_max_octets, int deterministe);
 
 /** Libère la mémoire portée par un HOResultat. */
-void ho_liberer_resultat(HOResultat *res);
+HUMALIS_OPTIM_API void ho_liberer_resultat(HOResultat *res);
 
 /** Libellé Humalis du statut ("optimal", "realisable", "impossible", "non borne", "temps depasse"). */
-const char *ho_libelle_statut(HOStatut statut);
+HUMALIS_OPTIM_API const char *ho_libelle_statut(HOStatut statut);
+
+/** Variantes par pointeur opaque pour P/Invoke (Windows C#) et ponts FFI. */
+HUMALIS_OPTIM_API HOResultat *ho_resoudre_ptr(HOModele *m, double delai_secondes, int deterministe);
+HUMALIS_OPTIM_API HOResultat *ho_resoudre_fichier_modele_ptr(const char *chemin, double delai_secondes, size_t taille_max_octets, int deterministe);
+HUMALIS_OPTIM_API int ho_res_statut(const HOResultat *res);
+HUMALIS_OPTIM_API int ho_res_a_solution(const HOResultat *res);
+HUMALIS_OPTIM_API int ho_res_a_objectif(const HOResultat *res);
+HUMALIS_OPTIM_API double ho_res_objectif(const HOResultat *res);
+HUMALIS_OPTIM_API double ho_res_ecart(const HOResultat *res);
+HUMALIS_OPTIM_API double ho_res_duree(const HOResultat *res);
+HUMALIS_OPTIM_API int ho_res_nb_variables(const HOResultat *res);
+HUMALIS_OPTIM_API double ho_res_valeur(const HOResultat *res, int idx);
+HUMALIS_OPTIM_API const char *ho_res_nom(const HOResultat *res, int idx);
+HUMALIS_OPTIM_API const char *ho_res_erreur(const HOResultat *res);
+HUMALIS_OPTIM_API void ho_res_detruire(HOResultat *res);
 
 #ifdef __cplusplus
 }
@@ -391,6 +416,9 @@ export const HUMALIS_OPTIM_C = `/* Produit par Humalis : enveloppe C mince d'opt
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#if defined(_WIN32) && !defined(S_ISREG)
+#  define S_ISREG(m) (((m) & _S_IFMT) == _S_IFREG)
+#endif
 
 #define HO_MAX_VARS 500000
 #define HO_MAX_ROWS 1000000
@@ -848,4 +876,194 @@ void ho_liberer_resultat(HOResultat *res) {
   }
   res->nb_variables = 0;
 }
+
+HOResultat *ho_resoudre_ptr(HOModele *m, double delai_secondes, int deterministe) {
+  HOResultat *p = (HOResultat *)calloc(1, sizeof(HOResultat));
+  if (!p) return NULL;
+  *p = ho_resoudre(m, delai_secondes, deterministe);
+  return p;
+}
+
+HOResultat *ho_resoudre_fichier_modele_ptr(const char *chemin, double delai_secondes, size_t taille_max_octets, int deterministe) {
+  HOResultat *p = (HOResultat *)calloc(1, sizeof(HOResultat));
+  if (!p) return NULL;
+  *p = ho_resoudre_fichier_modele(chemin, delai_secondes, taille_max_octets, deterministe);
+  return p;
+}
+
+int ho_res_statut(const HOResultat *res) { return res ? (int)res->statut : (int)HO_STATUT_ERREUR; }
+int ho_res_a_solution(const HOResultat *res) { return res ? res->a_solution : 0; }
+int ho_res_a_objectif(const HOResultat *res) { return res ? res->a_objectif : 0; }
+double ho_res_objectif(const HOResultat *res) { return res ? res->objectif : 0.0; }
+double ho_res_ecart(const HOResultat *res) { return res ? res->ecart : 0.0; }
+double ho_res_duree(const HOResultat *res) { return res ? res->duree : 0.0; }
+int ho_res_nb_variables(const HOResultat *res) { return res ? res->nb_variables : 0; }
+double ho_res_valeur(const HOResultat *res, int idx) { return (res && res->valeurs && idx >= 0 && idx < res->nb_variables) ? res->valeurs[idx] : 0.0; }
+const char *ho_res_nom(const HOResultat *res, int idx) { return (res && res->noms && idx >= 0 && idx < res->nb_variables && res->noms[idx]) ? res->noms[idx] : ""; }
+const char *ho_res_erreur(const HOResultat *res) { return res ? res->erreur : "resultat nul"; }
+void ho_res_detruire(HOResultat *res) {
+  if (!res) return;
+  ho_liberer_resultat(res);
+  free(res);
+}
 `;
+
+// ─── Construction Apple XCFramework & Android NDK de HiGHS 1.16.1 (O6) ──
+
+/** Cherche `Highs.xcframework` déjà préparé dans le cache Humalis (ou `HUMALIS_HIGHS_XCFRAMEWORK`). */
+export function trouverHighsXcframework(options?: { cache?: string }): string | undefined {
+  const candidats = [
+    ...(process.env.HUMALIS_HIGHS_XCFRAMEWORK ? [process.env.HUMALIS_HIGHS_XCFRAMEWORK] : []),
+    join(dossierCacheOptim(options?.cache), 'highs', `Highs-${VERSION_HIGHS}.xcframework`),
+  ];
+  for (const c of candidats) {
+    if (existsSync(join(c, 'Info.plist'))) return c;
+  }
+  return undefined;
+}
+
+/**
+ * Compile HiGHS 1.16.1 (variante MIT, sans HiPO) en `Highs.xcframework` pour Apple (iOS Simulateur, macOS,
+ * et iOS appareil si demandé) dans le cache Humalis.
+ */
+export function preparerHighsXcframework(
+  options?: OptionsPreparationOptim & { tranches?: ('iphonesimulator' | 'iphoneos' | 'macos')[] },
+): string {
+  const existant = trouverHighsXcframework(options);
+  if (existant) return existant;
+  if (platform() !== 'darwin') {
+    throw new Error('la construction de Highs.xcframework exige macOS avec Xcode.');
+  }
+  const sources = preparerSourcesHighs(options);
+  const parent = join(dossierCacheOptim(options?.cache), 'highs');
+  const destination = join(parent, `Highs-${VERSION_HIGHS}.xcframework`);
+  const tranches = options?.tranches ?? ['iphonesimulator', 'macos'];
+  const dire = options?.dire ?? (() => {});
+  const jobs = String(Math.max(1, Math.min(cpus().length, 6)));
+
+  const argsXcf: string[] = ['-create-xcframework'];
+  for (const tranche of tranches) {
+    const buildDir = join(parent, `build-apple-${VERSION_HIGHS}-${tranche}`);
+    const installDir = join(parent, `install-apple-${VERSION_HIGHS}-${tranche}`);
+    const lib = join(installDir, 'lib', 'libhighs.a');
+    const inc = join(installDir, 'include', 'highs');
+    if (!existsSync(lib) || !existsSync(join(inc, 'interfaces', 'highs_c_api.h'))) {
+      dire(`Compilation de HiGHS ${VERSION_HIGHS} (MIT) pour Apple (${tranche})…`);
+      const cmakeArgs = [
+        '-S', sources,
+        '-B', buildDir,
+        '-DCMAKE_BUILD_TYPE=Release',
+        `-DCMAKE_INSTALL_PREFIX=${installDir}`,
+        '-DBUILD_SHARED_LIBS=OFF',
+        '-DBUILD_TESTING=OFF',
+        '-DBUILD_CXX_EXE=OFF',
+        '-DBUILD_EXAMPLES=OFF',
+        '-DFAST_BUILD=ON',
+        '-DFORTRAN=OFF',
+        '-DCSHARP=OFF',
+        '-DPYTHON=OFF',
+        '-DHIPO=OFF',
+        '-DZLIB=OFF',
+        '-DCMAKE_OSX_ARCHITECTURES=arm64',
+      ];
+      if (tranche === 'iphonesimulator') {
+        const sdk = execFileSync('xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-path'], { encoding: 'utf8' }).trim();
+        cmakeArgs.push(
+          '-DCMAKE_SYSTEM_NAME=iOS',
+          `-DCMAKE_OSX_SYSROOT=${sdk}`,
+          '-DCMAKE_OSX_DEPLOYMENT_TARGET=17.0',
+          '-DCMAKE_C_FLAGS=-target arm64-apple-ios17.0-simulator',
+          '-DCMAKE_CXX_FLAGS=-target arm64-apple-ios17.0-simulator',
+        );
+      } else if (tranche === 'iphoneos') {
+        const sdk = execFileSync('xcrun', ['--sdk', 'iphoneos', '--show-sdk-path'], { encoding: 'utf8' }).trim();
+        cmakeArgs.push(
+          '-DCMAKE_SYSTEM_NAME=iOS',
+          `-DCMAKE_OSX_SYSROOT=${sdk}`,
+          '-DCMAKE_OSX_DEPLOYMENT_TARGET=17.0',
+        );
+      } else {
+        cmakeArgs.push('-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0');
+      }
+      execFileSync('cmake', cmakeArgs, { stdio: 'pipe' });
+      execFileSync('cmake', ['--build', buildDir, '--target', 'install', '-j', jobs], { stdio: 'pipe' });
+      rmSync(buildDir, { recursive: true, force: true });
+    }
+    argsXcf.push('-library', lib, '-headers', inc);
+  }
+  argsXcf.push('-output', destination);
+  rmSync(destination, { recursive: true, force: true });
+  execFileSync('xcodebuild', argsXcf, { stdio: 'pipe' });
+  return destination;
+}
+
+/** Trouve le dossier Android NDK (`ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, ou `~/Library/Android/sdk/ndk/*`). */
+export function trouverNdkAndroid(): string | undefined {
+  for (const v of [process.env.ANDROID_NDK_HOME, process.env.ANDROID_NDK_ROOT]) {
+    if (v && existsSync(join(v, 'build', 'cmake', 'android.toolchain.cmake'))) return v;
+  }
+  const sdkDirs = [
+    process.env.ANDROID_HOME,
+    process.env.ANDROID_SDK_ROOT,
+    join(homedir(), 'Library', 'Android', 'sdk'),
+    join(homedir(), 'Android', 'Sdk'),
+  ].filter((x): x is string => Boolean(x));
+  for (const sdk of sdkDirs) {
+    const ndkRoot = join(sdk, 'ndk');
+    if (!existsSync(ndkRoot)) continue;
+    try {
+      const versions = readdirSync(ndkRoot).sort().reverse();
+      for (const ver of versions) {
+        const cand = join(ndkRoot, ver);
+        if (existsSync(join(cand, 'build', 'cmake', 'android.toolchain.cmake'))) return cand;
+      }
+    } catch {}
+  }
+  return undefined;
+}
+
+/** Compile HiGHS 1.16.1 (variante MIT) en `libhighs.a` pour une ABI Android NDK dans le cache Humalis. */
+export function preparerHighsAndroidNdk(
+  abi: 'arm64-v8a' | 'x86_64' = 'arm64-v8a',
+  options?: OptionsPreparationOptim & { ndk?: string },
+): InstallationHighsNative {
+  const parent = join(dossierCacheOptim(options?.cache), 'highs');
+  const installDir = join(parent, `android-${VERSION_HIGHS}`, abi);
+  const inc = join(installDir, 'include', 'highs');
+  const libDir = join(installDir, 'lib');
+  const lib = join(libDir, 'libhighs.a');
+  if (existsSync(lib) && existsSync(join(inc, 'interfaces', 'highs_c_api.h'))) {
+    return { dossierInstall: installDir, dossierInclude: inc, dossierLib: libDir, bibliotheque: lib };
+  }
+  const ndk = options?.ndk ?? trouverNdkAndroid();
+  if (!ndk) {
+    throw new Error('Android NDK est introuvable (définissez ANDROID_NDK_HOME).');
+  }
+  const sources = preparerSourcesHighs(options);
+  const buildDir = join(parent, `build-android-${VERSION_HIGHS}-${abi}`);
+  const jobs = String(Math.max(1, Math.min(cpus().length, 6)));
+  (options?.dire ?? (() => {}))(`Compilation de HiGHS ${VERSION_HIGHS} (MIT) pour Android NDK (${abi})…`);
+  execFileSync('cmake', [
+    '-S', sources,
+    '-B', buildDir,
+    `-DCMAKE_TOOLCHAIN_FILE=${join(ndk, 'build', 'cmake', 'android.toolchain.cmake')}`,
+    `-DANDROID_ABI=${abi}`,
+    '-DANDROID_PLATFORM=android-26',
+    '-DCMAKE_BUILD_TYPE=Release',
+    `-DCMAKE_INSTALL_PREFIX=${installDir}`,
+    '-DBUILD_SHARED_LIBS=OFF',
+    '-DBUILD_TESTING=OFF',
+    '-DBUILD_CXX_EXE=OFF',
+    '-DBUILD_EXAMPLES=OFF',
+    '-DFAST_BUILD=ON',
+    '-DFORTRAN=OFF',
+    '-DCSHARP=OFF',
+    '-DPYTHON=OFF',
+    '-DHIPO=OFF',
+    '-DZLIB=OFF',
+  ], { stdio: 'pipe' });
+  execFileSync('cmake', ['--build', buildDir, '--target', 'install', '-j', jobs], { stdio: 'pipe' });
+  rmSync(buildDir, { recursive: true, force: true });
+  return { dossierInstall: installDir, dossierInclude: inc, dossierLib: libDir, bibliotheque: lib };
+}
+
