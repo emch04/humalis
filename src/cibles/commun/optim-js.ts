@@ -545,7 +545,7 @@ function resoudreFichierModeleHumalis(chemin, delaiBrut, ligne) {
     throw new Error('le fichier modèle « ' + texte + ' » dépasse la taille maximale autorisée de ' + Math.round(limites.tailleMaxFichier / (1024 * 1024)) + ' Mo (ligne ' + ligne + ').');
   }
   const donnees = ext === 'lp' ? readFileSync(vrai, 'utf8') : new Uint8Array(readFileSync(vrai));
-  const rep = appelerHighsHumalis({ genre: 'fichier', format: ext, donnees, delai, deterministe: true }, delai);
+  const rep = appelerHighsHumalis({ genre: 'fichier', format: ext, donnees, delai, deterministe: true, maxVars: limites.maxVars, maxRows: limites.maxRows }, delai);
   return extraireFichierModeleHumalis(rep);
 }
 

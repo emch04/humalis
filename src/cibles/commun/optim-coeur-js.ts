@@ -89,7 +89,37 @@ function executerModeleHighsHumalis(highs, req) {
   if (req.genre === 'fichier') {
     const format = req.format;
     const data = req.donnees;
+    const estVide = !data || (typeof data === 'string' ? data.trim().length === 0 : data.byteLength === 0);
+    if (estVide) {
+      return { erreur: 'le fichier modèle est vide.' };
+    }
+    if (typeof data === 'string') {
+      if (data.indexOf('\0') >= 0) return { erreur: 'le fichier modèle contient des octets nuls et n’est pas un fichier texte .lp/.mps valide.' };
+    } else if (data instanceof Uint8Array || ArrayBuffer.isView(data)) {
+      const octets = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      let blanc = true;
+      for (let i = 0; i < octets.length; i++) {
+        if (octets[i] === 0) return { erreur: 'le fichier modèle contient des octets nuls et n’est pas un fichier texte .lp/.mps valide.' };
+        if (octets[i] > 32) blanc = false;
+      }
+      if (blanc) return { erreur: 'le fichier modèle est vide.' };
+    }
+    const maxVars = req.maxVars > 0 ? req.maxVars : 500000;
+    const maxRows = req.maxRows > 0 ? req.maxRows : 1000000;
     return highs.withModel({ format, data }, (model) => {
+      let nbCol = 0;
+      let nbRow = 0;
+      try {
+        const dims = model.getDimensions();
+        nbCol = Number(dims?.numCols ?? dims?.numCol ?? 0) || 0;
+        nbRow = Number(dims?.numRows ?? dims?.numRow ?? 0) || 0;
+      } catch {}
+      if (nbCol > maxVars) {
+        return { erreur: 'le fichier modèle dépasse le plafond autorisé de ' + maxVars + ' variables (' + nbCol + ').' };
+      }
+      if (nbRow > maxRows) {
+        return { erreur: 'le fichier modèle dépasse le plafond autorisé de ' + maxRows + ' contraintes (' + nbRow + ').' };
+      }
       model.options.set(opts);
       model.run();
       return extraireResultatHighsHumalis(highs, model, true, null, true, true);

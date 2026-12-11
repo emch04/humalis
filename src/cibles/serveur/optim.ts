@@ -373,17 +373,27 @@ export async function optimiserHumalis(spec) {
 }
 
 export async function resoudreFichierModeleHumalis(chemin, delaiBrut, ligne) {
-  const { delai, ext, donnees } = erreurEntreeOptimServeur(() => {
+  const { delai, ext, donnees, maxVars, maxRows } = erreurEntreeOptimServeur(() => {
     const limites = limitesOptimServeur();
     const delai = bornerDelaiOptimHumalis(delaiBrut, limites, ligne);
     const { vrai, ext, taille, texte } = cheminModeleSurServeur(chemin, ligne);
+    if (taille <= 0) {
+      throw new Error('le fichier modèle « ' + texte + ' » est vide (ligne ' + ligne + ').');
+    }
     if (taille > limites.tailleMaxFichier) {
       throw new Error('le fichier modèle « ' + texte + ' » dépasse la taille maximale autorisée de ' + Math.round(limites.tailleMaxFichier / (1024 * 1024)) + ' Mo (ligne ' + ligne + ').');
     }
     const donnees = ext === 'lp' ? readFileSync(vrai, 'utf8') : new Uint8Array(readFileSync(vrai));
-    return { delai, ext, donnees };
+    return { delai, ext, donnees, maxVars: limites.maxVars, maxRows: limites.maxRows };
   });
-  const rep = await appelerHighsServeur({ genre: 'fichier', format: ext, donnees, delai, deterministe: true }, delai);
+  let rep;
+  try {
+    rep = await appelerHighsServeur({ genre: 'fichier', format: ext, donnees, delai, deterministe: true, maxVars, maxRows }, delai);
+  } catch (err) {
+    const e = err instanceof Error ? err : new Error(String(err));
+    if (typeof e.statut !== 'number') e.statut = 400;
+    throw e;
+  }
   return extraireFichierModeleHumalis(rep);
 }
 

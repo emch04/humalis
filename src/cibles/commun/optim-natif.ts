@@ -416,8 +416,13 @@ export const HUMALIS_OPTIM_C = `/* Produit par Humalis : enveloppe C mince d'opt
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#if defined(_WIN32) && !defined(S_ISREG)
-#  define S_ISREG(m) (((m) & _S_IFMT) == _S_IFREG)
+#if defined(_WIN32)
+#  if !defined(S_ISREG)
+#    define S_ISREG(m) (((m) & _S_IFMT) == _S_IFREG)
+#  endif
+#else
+#  include <limits.h>
+#  include <unistd.h>
 #endif
 
 #define HO_MAX_VARS 500000
@@ -834,10 +839,60 @@ HOResultat ho_resoudre_fichier_modele(const char *chemin, double delai_secondes,
     snprintf(res.erreur, sizeof(res.erreur), "« %s » n'est pas un fichier ordinaire.", chemin);
     return res;
   }
+  if (st.st_size <= 0) {
+    res.statut = HO_STATUT_ERREUR;
+    snprintf(res.erreur, sizeof(res.erreur), "le fichier modele « %s » est vide.", chemin);
+    return res;
+  }
   if ((size_t)st.st_size > limite) {
     res.statut = HO_STATUT_ERREUR;
     snprintf(res.erreur, sizeof(res.erreur), "le fichier modele « %s » depasse la taille maximale autorisee (%zu octets).", chemin, limite);
     return res;
+  }
+#ifndef _WIN32
+  {
+    char racine[PATH_MAX];
+    char reel[PATH_MAX];
+    if (realpath(".", racine) && realpath(chemin, reel)) {
+      size_t lr = strlen(racine);
+      int dans_racine = (strncmp(reel, racine, lr) == 0) && (reel[lr] == '/' || reel[lr] == '\\0' || (lr == 1 && racine[0] == '/'));
+      if (!dans_racine) {
+        res.statut = HO_STATUT_ERREUR;
+        ho_copier_erreur(res.erreur, "« resoudre fichier modele » refuse un lien symbolique sortant hors du projet.");
+        return res;
+      }
+    }
+  }
+#endif
+  {
+    FILE *fp = fopen(chemin, "rb");
+    if (!fp) {
+      res.statut = HO_STATUT_ERREUR;
+      snprintf(res.erreur, sizeof(res.erreur), "impossible d'ouvrir le fichier modele : « %s ».", chemin);
+      return res;
+    }
+    unsigned char buf[4096];
+    size_t lu;
+    int contient_nul = 0;
+    int non_blanc = 0;
+    while ((lu = fread(buf, 1, sizeof(buf), fp)) > 0) {
+      for (size_t i = 0; i < lu; i++) {
+        if (buf[i] == 0) { contient_nul = 1; break; }
+        if (buf[i] > 32) non_blanc = 1;
+      }
+      if (contient_nul) break;
+    }
+    fclose(fp);
+    if (contient_nul) {
+      res.statut = HO_STATUT_ERREUR;
+      ho_copier_erreur(res.erreur, "le fichier modele contient des octets nuls et n'est pas un fichier texte .lp/.mps valide.");
+      return res;
+    }
+    if (!non_blanc) {
+      res.statut = HO_STATUT_ERREUR;
+      snprintf(res.erreur, sizeof(res.erreur), "le fichier modele « %s » est vide.", chemin);
+      return res;
+    }
   }
   void *highs = Highs_create();
   if (!highs) {
@@ -851,6 +906,12 @@ HOResultat ho_resoudre_fichier_modele(const char *chemin, double delai_secondes,
     Highs_destroy(highs);
     res.statut = HO_STATUT_ERREUR;
     snprintf(res.erreur, sizeof(res.erreur), "fichier modele invalide ou illisible par HiGHS : « %s ».", chemin);
+    return res;
+  }
+  if (Highs_getNumCol(highs) > HO_MAX_VARS || Highs_getNumRow(highs) > HO_MAX_ROWS) {
+    Highs_destroy(highs);
+    res.statut = HO_STATUT_ERREUR;
+    snprintf(res.erreur, sizeof(res.erreur), "le fichier modele « %s » depasse le plafond autorise (%d variables / %d contraintes).", chemin, HO_MAX_VARS, HO_MAX_ROWS);
     return res;
   }
   HighsInt run_st = Highs_run(highs);

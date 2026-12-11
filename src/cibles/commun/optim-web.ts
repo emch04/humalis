@@ -510,7 +510,7 @@ self.addEventListener('message', async (ev) => {
         throw new Error('le fichier modèle « ' + requete.chemin + ' » dépasse la taille maximale autorisée de 10 Mo.');
       }
       const donnees = requete.format === 'lp' ? new TextDecoder('utf-8').decode(buf) : buf;
-      resultat = executerModeleHighsHumalis(highs, { genre: 'fichier', format: requete.format, donnees, delai: requete.delai, deterministe: requete.deterministe });
+      resultat = executerModeleHighsHumalis(highs, { genre: 'fichier', format: requete.format, donnees, delai: requete.delai, deterministe: requete.deterministe, maxVars: 50000, maxRows: 100000 });
     } else if (requete.genre === 'cpsat') {
       resultat = await resoudreCpSatWasm(requete);
     } else if (requete.genre === 'edt') {
