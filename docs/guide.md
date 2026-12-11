@@ -10286,6 +10286,28 @@ un `--scenario` ajoute des événements (une tension, un appui). Le journal gard
 [15200 ms] cerveau : état : arrivee
 ```
 
+**La caméra simulée.** Une `camera` de robot voit le monde : toutes les 200 ms, le monde rend son image (un rayon
+MuJoCo par point, la couleur de la forme touchée éclairée par le soleil, le ciel derrière) et la publie sur son sujet,
+un message `Image` en `rgb8`. Un nœud la lit comme celle d'une vraie caméra, avec les mêmes phrases de vision :
+
+```humalis
+noeud "chercheur" :
+    variable consigne (Twist)
+
+    recevoir vue (Image) sur "/image" :
+        variable taches = taches de couleur rouge dans vue
+        changer consigne.angulaire.z par 0 radians par seconde
+        si taches n'est pas vide :
+            variable cible = la plus grande de taches
+            changer consigne.angulaire.z par (cible.centre.x - vue.largeur / 2) * -0,01 radians par seconde
+
+    publier consigne sur "/cmd_vel" toutes les 100 millisecondes
+```
+
+Une image tient en 65 536 octets (la borne du message `Image`) : une caméra plus fine est rendue plus petite, à la
+même proportion, et le journal le dit une fois (`640 par 480` devient `170 par 128`). La caméra est rendue dans le
+monde lancé par `humalis lancer` et dans les essais ; pas encore avec `--voir`, ni dans une page.
+
 **Vérifier en essai.** Un essai dans un fichier `*.test.humalis` lance une simulation sans fenêtre, en temps
 virtuel, puis lit la pose d'un robot ou d'une forme qui bouge, sa vitesse, son cap, l'état d'un nœud et les
 contacts :

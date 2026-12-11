@@ -2058,6 +2058,7 @@ export const CODES: Record<string, string> = {
   "simulation-recommencer-sans-monde": "HUM-3639",
   "simulation-page-emsdk": "HUM-3640",
   "simulation-page-introuvable": "HUM-3641",
+  "simulation-page-vision": "HUM-3642",
   "agent-appareil-sans-ia": "HUM-3200",
   "agent-appareil-ia-inconnue": "HUM-3201",
   "agent-appareil-ia-onnx": "HUM-3202",

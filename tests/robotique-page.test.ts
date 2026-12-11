@@ -8,6 +8,7 @@ import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { simulationsDeLApplication, verifierSimulationPourLaCible } from '../src/robotique/simulation-page.js';
+import { construireProgrammeWasm } from '../src/robotique/lanceur.js';
 import { dossierCacheHumalis } from '../src/cibles/commun/whisper-natif.js';
 import { VERSION_MUJOCO } from '../src/robotique/mujoco.js';
 import { dossierDEssai } from './aide-installation.js';
@@ -64,6 +65,14 @@ describe('simulation "…" dans une page : la langue', () => {
     expect(fichiers.has('src/humalis/jeux3d.js')).toBe(true);
     expect(fichiers.get('public/humalis/simulation/salle/monde.json')).toBe('{}');
     expect(fichiers.has('public/humalis/mujoco/mujoco.wasm')).toBe(true);
+  });
+
+  it('refuse clairement un nœud qui voit : la vision (OpenCV) ne tourne pas encore dans une page', () => {
+    const chemin = 'exemples/robotique/chercheur.humalis';
+    const r = compiler(readFileSync(chemin, 'utf8'));
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const fait = construireProgrammeWasm({ chemin, application: r.application! }, join(dossierDEssai('robotique-page'), 'vision'), '/emsdk-absent', '/cache-absent');
+    expect(fait.erreur).toBe("chercheur.humalis : la vision (taches, lignes, marqueurs…) ne tourne pas encore dans une page : OpenCV n'y est pas compilé en WebAssembly. Lancez ce nœud dans le monde avec « humalis lancer … --monde … ».");
   });
 });
 

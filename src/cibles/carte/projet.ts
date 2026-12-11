@@ -223,7 +223,9 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
   // Un ordinateur sous Linux a de la mémoire : des zones plus grandes (un balayage laser compte 720 distances).
   const linux = carte.nom === 'ros2';
   const zoneTache = (octets: number) => (linux && octets === MEMOIRE.zoneTache ? 256 * 1024 : octets);
-  const zoneEvenements = linux ? 1024 * 1024 : MEMOIRE.zoneEvenements;
+  // Une image (65 536 octets au plus, chacun une valeur de la liste) et son traitement par la vision : 16 Mo.
+  const images = [...(m.ros?.recevoirs ?? []), ...(m.ros?.publications ?? [])].some((x) => x.message === 'Image');
+  const zoneEvenements = linux ? (images ? 16 * 1024 * 1024 : 1024 * 1024) : MEMOIRE.zoneEvenements;
   // Le démarrage : les variables de la carte d'abord, puis le bloc « micrologiciel ».
   l.push('static void hc_demarrage(void) {', ...preparations, '  hc_corps_demarrage();', '}', '');
   reserver('hc_zone_demarrage', MEMOIRE.zoneDemarrage);
@@ -521,10 +523,19 @@ export function genererMicrologiciel(application: Application, options: { nom: s
   // Le plancher de l'anti-retour, et le repère que « humalis signer » relit dans le binaire.
   const avecVersion = (carte: string) => version === undefined ? carte : `#define HM_VERSION_PROPRE ${version}u\n#define HM_VERSION_TEXTE "${REPERE_VERSION}${version}"\n${carte}`;
   if (options.simulee) {
+    // La vision d'un nœud ROS 2 joué sur la carte simulée (dans un monde simulé, Zone 5) : l'enveloppe OpenCV de la
+    // cible ros2, liée par le lanceur (humalis lancer --monde).
+    const visionSimulee: [string, string][] = carte.nom === 'ros2' && utiliseVision([m, application.fonctions]) ? [
+      ['humalis-vision.h', HUMALIS_VISION_H],
+      ['humalis-vision.cpp', HUMALIS_VISION_CPP],
+      ['humalis-vision-c.h', C_VISION_H],
+      ['humalis-vision-c.c', C_VISION_C],
+    ] : [];
     return new Map([
       ...natifs,
       ...maths,
       ...mldsa,
+      ...visionSimulee,
       ['programme.c', code],
       ['humalis.h', humalisH],
       ['humalis-carte.h', HUMALIS_CARTE_H],

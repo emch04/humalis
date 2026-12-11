@@ -279,4 +279,9 @@ export const ENTREES_ERREURS_ROBOTS: EntreeErreur[] = [
     'Ajoute le fichier qui décrit le monde ou le nœud au projet, ou corrige son nom.',
     'ligne 8 : le nœud « cerveau » n\'est décrit dans aucun fichier du projet.',
     'n\'est décrit dans aucun fichier du projet'),
+  commande('simulation-page-vision', 'Un nœud qui voit, dans une simulation de page',
+    'La simulation dans une page compile ses nœuds en WebAssembly ; la vision (OpenCV) n’y est pas encore compilée. Le même nœud voit dans le monde lancé par « humalis lancer … --monde … ».',
+    'Montre la simulation avec des nœuds sans vision, ou lance le nœud qui voit avec « humalis lancer ».',
+    'chercheur.humalis : la vision (taches, lignes, marqueurs…) ne tourne pas encore dans une page : OpenCV n\'y est pas compilé en WebAssembly. Lancez ce nœud dans le monde avec « humalis lancer … --monde … ».',
+    'ne tourne pas encore dans une page'),
 ];

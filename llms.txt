@@ -2650,6 +2650,7 @@ serveur "boutique" :
 - HUM-3639 Recommencer un monde qu’aucune page ne montre : aucune page ne montre ce monde
 - HUM-3640 Une simulation de page sans emsdk : donnez son dossier dans la variable EMSDK
 - HUM-3641 Un monde ou un nœud introuvable dans le projet : n'est décrit dans aucun fichier du projet
+- HUM-3642 Un nœud qui voit, dans une simulation de page : ne tourne pas encore dans une page
 - HUM-3200 Un agent en haut du fichier sans IA : un agent écrit en haut du fichier tourne sur l’appareil
 - HUM-3201 Un agent de l’appareil avec une IA qui n’est pas sur l’appareil : qui n’est pas déclarée sur l’appareil
 - HUM-3202 Un agent de l’appareil avec un modèle ONNX : un modèle ONNX ne sait pas rendre une décision guidée

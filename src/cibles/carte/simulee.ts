@@ -737,8 +737,8 @@ typedef struct {
   HTexteCarte texte;
 } HChampRosSimule;
 
-#define HS_ROS_LISTES 2048
-
+/* Les nombres des listes d'un message : autant que la ligne peut en porter (un chiffre et un « ; » chacun au moins),
+   pour qu'une image entière (des dizaines de milliers d'octets) passe. Rangés après les champs et les textes. */
 #define HS_ROS_TEXTES_PAR_LISTE 32
 
 static bool hs_lire_texte_ros(const char **debut, HTexteCarte *texte) {
@@ -771,10 +771,11 @@ static bool hs_lire_entree_ros(HEntree *e, const char *nom, size_t n, const char
     size_t champs = (size_t)r->nombre_champs;
     size_t place_textes = 0;
     for (size_t k = 0; k < champs; k++) if (r->champs[k].liste_textes) place_textes += HS_ROS_TEXTES_PAR_LISTE;
-    HChampRosSimule *contenu = calloc(1, champs * sizeof *contenu + HS_ROS_LISTES * sizeof(double) + place_textes * sizeof(HTexteCarte));
+    size_t capacite = strlen(p) / 2 + 1;
+    HChampRosSimule *contenu = calloc(1, champs * sizeof *contenu + place_textes * sizeof(HTexteCarte) + capacite * sizeof(double));
     if (!contenu) hs_refuser_scenario(numero, ligne, "la mémoire du scénario est pleine");
-    double *listes = (double *)(contenu + champs);
-    HTexteCarte *textes = (HTexteCarte *)(listes + HS_ROS_LISTES);
+    HTexteCarte *textes = (HTexteCarte *)(contenu + champs);
+    double *listes = (double *)(textes + place_textes);
     size_t place = 0, places_textes_lues = 0;
     for (;;) {
       while (*p == ' ' || *p == ',') p++;
@@ -813,7 +814,7 @@ static bool hs_lire_entree_ros(HEntree *e, const char *nom, size_t n, const char
             }
             places_textes_lues++;
           } else {
-            if (place == HS_ROS_LISTES || !hs_lire_nombre(&p, &listes[place])) hs_refuser_scenario(numero, ligne, "une liste s'écrit entre crochets, séparée par « ; » : distances [3; 2; 0,4]");
+            if (place == capacite || !hs_lire_nombre(&p, &listes[place])) hs_refuser_scenario(numero, ligne, "une liste s'écrit entre crochets, séparée par « ; » : distances [3; 2; 0,4]");
             place++;
           }
           valeur->longueur++;
@@ -1359,8 +1360,10 @@ static void hs_appliquer_ros(const HEntree *e) {
   if (e->genre == 9) {
     const HRecevoirRos *x = &ros->recevoirs[e->registre];
     const HChampRosSimule *valeurs = (const HChampRosSimule *)e->octets;
-    const double *listes = (const double *)(valeurs + x->nombre_champs);
-    const HTexteCarte *textes = (const HTexteCarte *)(listes + HS_ROS_LISTES);
+    size_t place_textes = 0;
+    for (int k = 0; k < x->nombre_champs; k++) if (x->champs[k].liste_textes) place_textes += HS_ROS_TEXTES_PAR_LISTE;
+    const HTexteCarte *textes = (const HTexteCarte *)(valeurs + x->nombre_champs);
+    const double *listes = (const double *)(textes + place_textes);
     hcs_verrouiller();
     for (int k = 0; k < x->nombre_champs; k++) {
       const HChampRos *champ = &x->champs[k];

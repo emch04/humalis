@@ -1,0 +1,17 @@
+# Le chercheur : un cerveau qui se tourne vers la caisse rouge qu'il voit par la caméra de la base (le sujet
+# "/image"). La vision (OpenCV) cherche les taches rouges de chaque image ; le nœud tourne vers la plus grande.
+#
+#   humalis lancer exemples/robotique/base-mobile.humalis exemples/robotique/chercheur.humalis --monde exemples/robotique/coin-rouge.humalis
+#   humalis compile exemples/robotique/chercheur.humalis --cible ros2 --sortie chercheur-ros2
+
+noeud "chercheur" :
+    variable consigne (Twist)
+
+    recevoir vue (Image) sur "/image" :
+        variable taches = taches de couleur rouge dans vue
+        changer consigne.angulaire.z par 0 radians par seconde
+        si taches n'est pas vide :
+            variable cible = la plus grande de taches
+            changer consigne.angulaire.z par (cible.centre.x - vue.largeur / 2) * -0,01 radians par seconde
+
+    publier consigne sur "/cmd_vel" toutes les 100 millisecondes

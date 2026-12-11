@@ -1,0 +1,10 @@
+# Le coin rouge : un sol de 6 m sur 4 et une caisse rouge, en avant et à droite de la base (à 25° environ), dans
+# le champ de sa caméra. Le chercheur tourne la base vers elle.
+#
+#   humalis lancer exemples/robotique/base-mobile.humalis exemples/robotique/chercheur.humalis --monde exemples/robotique/coin-rouge.humalis
+
+monde "coin_rouge" :
+    sol de 6 par 4 metres avec frottement 0,9
+    cube "caisse" a 0,5, -1,2, 0,15 de 0,3 par 0,3 par 0,3 metres avec couleur rouge et masse 0,5
+    lumiere du soleil venant de 1, -2, -1
+    robot "base" a -2, 0, 0 metres regardant vers 1, 0, 0

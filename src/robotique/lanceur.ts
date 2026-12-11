@@ -10,7 +10,9 @@
  * 3. Lancer le monde, qui lance les programmes et les fait avancer pas à pas.
  */
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { dossierCacheHumalis } from '../cibles/commun/whisper-natif.js';
+import { VERSION_OPENCV } from '../cibles/commun/vision-natif.js';
 import { ErreurXml } from './xml.js';
 import { importerMjcfMonde, importerMjcfRobot, importerSdf, importerUrdf, type Importe, type MondeImporte } from './import.js';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -202,7 +204,22 @@ export function construireProgramme(programme: FichierCompile, dossier: string, 
     mkdirSync(dirname(destination), { recursive: true });
     writeFileSync(destination, contenu);
   }
-  const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-ffp-contract=off', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), ...optionsMiseAJour(fichiers), '-lm', ...bibliothequesDeclarees(programme.application).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
+  // La vision d'un nœud ROS 2 (Zone 5) : l'enveloppe C++ d'OpenCV 5.1, compilée à part puis liée.
+  let vision: string[] = [];
+  if (fichiers.has('humalis-vision.cpp')) {
+    const prefixe = process.env.OPENCV_PREFIX ?? join(dossierCacheHumalis(), 'opencv', `natif-${VERSION_OPENCV}`);
+    const lib = join(prefixe, 'lib');
+    if (!existsSync(join(lib, 'libopencv_core.a')) && !existsSync(join(lib, 'libopencv_core.dylib')) && !existsSync(join(lib, 'libopencv_core.so'))) {
+      return { erreur: `${nom}.humalis emploie la vision : sur la carte simulée, elle demande OpenCV ${VERSION_OPENCV} construit pour cette machine (son dossier dans la variable OPENCV_PREFIX).` };
+    }
+    const cxx = spawnSync(process.env.CXX || 'c++', ['-O2', '-std=c++17', `-I${join(prefixe, 'include', 'opencv5')}`, `-I${join(prefixe, 'include')}`, '-c', 'humalis-vision.cpp', '-o', 'humalis-vision.o'], { cwd: dossier, encoding: 'utf8' });
+    if (cxx.error || cxx.status !== 0) return { erreur: `${cxx.stderr}\nLe compilateur C++ a refusé l'enveloppe de la vision : c'est un défaut de Humalis.` };
+    const tiers = join(lib, 'opencv5', '3rdparty');
+    const bibliothequesOpenCv = ['opencv_objdetect', 'opencv_features', 'opencv_geometry', 'opencv_flann', 'opencv_imgcodecs', 'opencv_imgproc', 'opencv_core'].filter((b) => existsSync(join(lib, `lib${b}.a`)) || existsSync(join(lib, `lib${b}.dylib`)) || existsSync(join(lib, `lib${b}.so`)));
+    const tiersA = existsSync(tiers) ? readdirSync(tiers).filter((f) => f.endsWith('.a')).map((f) => join(tiers, f)) : [];
+    vision = ['humalis-vision.o', 'humalis-vision-c.c', `-L${lib}`, ...bibliothequesOpenCv.map((b) => `-l${b}`), ...tiersA, process.platform === 'darwin' ? '-lc++' : '-lstdc++', ...(process.platform === 'darwin' ? ['-framework', 'Accelerate'] : []), `-Wl,-rpath,${lib}`];
+  }
+  const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-ffp-contract=off', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), ...optionsMiseAJour(fichiers), ...vision, '-lm', ...bibliothequesDeclarees(programme.application).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
   if (cc.error || cc.status !== 0) {
     return { erreur: cc.error ? `Le compilateur C « ${compilateur} » est introuvable : la simulation demande un compilateur C.` : `${cc.stderr}\nLe compilateur C a refusé le code produit pour ${nom} : c'est un défaut de Humalis.` };
   }
@@ -220,10 +237,13 @@ export const OPTIONS_EMCC_CARTE = ['-O2', '-std=c11', '-ffp-contract=off', '-Wno
 export function construireProgrammeWasm(programme: FichierCompile, dossier: string, emsdk: string, cacheEmscripten: string): { module?: string; erreur?: string } {
   const refus = verifierPourCarte(programme.application, nomDuProgramme(programme.chemin) + '.humalis');
   if (refus.length) return { erreur: refus.map((d) => `${nomDuProgramme(programme.chemin)}.humalis, ligne ${d.ligne} : ${d.message}`).join('\n') };
-  if (!existsSync(join(emsdk, 'emsdk_env.sh'))) return { erreur: `emsdk est introuvable dans « ${emsdk} » : une simulation dans une page compile ses programmes en WebAssembly avec Emscripten. Installez emsdk et donnez son dossier dans la variable EMSDK.` };
-  mkdirSync(dossier, { recursive: true });
   const nom = nomDuProgramme(programme.chemin);
   const fichiers = genererMicrologiciel(programme.application, { nom, source: `${nom}.humalis`, simulee: true });
+  if (fichiers.has('humalis-vision.cpp')) {
+    return { erreur: `${nom}.humalis : la vision (taches, lignes, marqueurs…) ne tourne pas encore dans une page : OpenCV n'y est pas compilé en WebAssembly. Lancez ce nœud dans le monde avec « humalis lancer … --monde … ».` };
+  }
+  if (!existsSync(join(emsdk, 'emsdk_env.sh'))) return { erreur: `emsdk est introuvable dans « ${emsdk} » : une simulation dans une page compile ses programmes en WebAssembly avec Emscripten. Installez emsdk et donnez son dossier dans la variable EMSDK.` };
+  mkdirSync(dossier, { recursive: true });
   for (const [relatif, contenu] of fichiers) {
     const destination = join(dossier, relatif);
     mkdirSync(dirname(destination), { recursive: true });

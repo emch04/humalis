@@ -32,7 +32,11 @@ export function nombreFr(x, decimales = 6) {
 /** L'hystérésis du comparateur d'un codeur, en demi-fentes. */
 const HYSTERESIS = 0.1;
 /** Les périodes des capteurs, en microsecondes. */
-const PERIODES = { laser: 100000, centrale: 10000, distance: 50000, articulations: 20000, camera: 0 };
+const PERIODES = { laser: 100000, centrale: 10000, distance: 50000, articulations: 20000, camera: 200000 };
+/** Les octets d'une image au plus (la borne des données du message Image) : une caméra plus fine est rendue plus petite. */
+const OCTETS_IMAGE = 65536;
+/** Le ciel, vu par une caméra là où aucun rayon ne touche rien (rouge, vert, bleu de 0 à 1). */
+const CIEL = [0.62, 0.74, 0.86];
 
 /**
  * Un programme compilé en WebAssembly (la carte simulée par Emscripten) : un adaptateur pour le monde. « fabrique »
@@ -220,6 +224,83 @@ export async function simulerMonde(o) {
     }
     return -1;
   };
+  // La caméra : un rayon par point de l'image, lancés ensemble (mj_multiRay) depuis la caméra MuJoCo du capteur ; la
+  // couleur de la forme touchée, éclairée par le soleil du monde (lumière ambiante et diffuse), le ciel sinon.
+  const cameras = new Map();
+  const lumiere = (() => {
+    if (m.nlight > 0) {
+      const l = [-d.light_xdir[0], -d.light_xdir[1], -d.light_xdir[2]];
+      const n = Math.hypot(l[0], l[1], l[2]) || 1;
+      return [l[0] / n, l[1] / n, l[2] / n];
+    }
+    return [0.3, 0.2, 0.93];
+  });
+  const preparerCamera = (c) => {
+    let largeur = c.largeur, hauteur = c.hauteur;
+    if (largeur * hauteur * 3 > OCTETS_IMAGE) {
+      const k = Math.sqrt(OCTETS_IMAGE / (largeur * hauteur * 3));
+      largeur = Math.max(1, Math.floor(largeur * k));
+      hauteur = Math.max(1, Math.floor(hauteur * k));
+      journal(undefined, 'la caméra « ' + c.nom + ' » est rendue en ' + largeur + ' par ' + hauteur + ' (au plus ' + OCTETS_IMAGE + ' octets par image, la borne du message Image)');
+    }
+    const n = largeur * hauteur;
+    const x = { id: id(objet('mjOBJ_CAMERA'), c.site, 'la caméra'), largeur, hauteur, n, directions: new Float64Array(3 * n),
+      geoms: new mj.IntBuffer(n), distances: new mj.DoubleBuffer(n), normales: new mj.DoubleBuffer(3 * n) };
+    cameras.set(c, x);
+    return x;
+  };
+  const geomSeul = new mj.IntBuffer(1);
+  const normaleSeule = new mj.DoubleBuffer(3);
+  const rendreCamera = (c, robot) => {
+    const x = cameras.get(c) ?? preparerCamera(c);
+    const M = d.cam_xmat.slice(9 * x.id, 9 * x.id + 9);
+    const p = [d.cam_xpos[3 * x.id], d.cam_xpos[3 * x.id + 1], d.cam_xpos[3 * x.id + 2]];
+    // Les axes de la caméra : x à droite, y en haut ; elle regarde vers -z.
+    const droite = [M[0], M[3], M[6]], haut = [M[1], M[4], M[7]], avant = [-M[2], -M[5], -M[8]];
+    const ty = Math.tan(m.cam_fovy[x.id] * Math.PI / 360);
+    const tx = ty * x.largeur / x.hauteur;
+    const v = x.directions;
+    for (let j = 0; j < x.hauteur; j++) {
+      const b = (1 - (2 * j + 1) / x.hauteur) * ty;
+      for (let i = 0; i < x.largeur; i++) {
+        const a = ((2 * i + 1) / x.largeur - 1) * tx;
+        const k = 3 * (j * x.largeur + i);
+        const vx = avant[0] + a * droite[0] + b * haut[0], vy = avant[1] + a * droite[1] + b * haut[1], vz = avant[2] + a * droite[2] + b * haut[2];
+        const l = Math.hypot(vx, vy, vz);
+        v[k] = vx / l; v[k + 1] = vy / l; v[k + 2] = vz / l;
+      }
+    }
+    mj.mj_multiRay(m, d, p, v, groupes, true, -1, x.geoms, x.distances, x.normales, x.n, 1e6);
+    const geoms = x.geoms.GetView(), distances = x.distances.GetView(), normales = x.normales.GetView();
+    const L = lumiere();
+    const octets = new Array(3 * x.n);
+    for (let k = 0; k < x.n; k++) {
+      let g = geoms[k], nx = normales[3 * k], ny = normales[3 * k + 1], nz = normales[3 * k + 2];
+      // Le robot ne se voit pas lui-même (la caméra est dans son châssis) : le rayon repart derrière la pièce touchée.
+      if (g >= 0 && distances[k] >= 0 && robotDuGeom(g) === robot) {
+        let parcouru = distances[k] + 1e-4;
+        g = -1;
+        for (let essai = 0; essai < 8; essai++) {
+          const depart = [p[0] + v[3 * k] * parcouru, p[1] + v[3 * k + 1] * parcouru, p[2] + v[3 * k + 2] * parcouru];
+          const dist = mj.mj_ray(m, d, depart, [v[3 * k], v[3 * k + 1], v[3 * k + 2]], groupes, true, -1, geomSeul, normaleSeule);
+          const h = geomSeul.GetView()[0];
+          if (dist < 0 || h < 0) break;
+          if (robotDuGeom(h) !== robot) { g = h; const nn = normaleSeule.GetView(); nx = nn[0]; ny = nn[1]; nz = nn[2]; break; }
+          parcouru += dist + 1e-4;
+        }
+      }
+      let r = CIEL[0], vert = CIEL[1], bleu = CIEL[2];
+      if (g >= 0 && distances[k] >= 0) {
+        const lambert = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+        const e = 0.45 + 0.55 * lambert;
+        r = m.geom_rgba[4 * g] * e; vert = m.geom_rgba[4 * g + 1] * e; bleu = m.geom_rgba[4 * g + 2] * e;
+      }
+      octets[3 * k] = Math.min(255, Math.round(r * 255));
+      octets[3 * k + 1] = Math.min(255, Math.round(vert * 255));
+      octets[3 * k + 2] = Math.min(255, Math.round(bleu * 255));
+    }
+    publier(c.sujet, 'hauteur ' + x.hauteur + ', largeur ' + x.largeur + ', codage "rgb8", poids_fort 0, pas ' + 3 * x.largeur + ', donnees [' + octets.join('; ') + ']');
+  };
   const lireCapteurs = (t) => {
     for (const { c, robot, periode } of capteurs) {
       if (periode <= 0 || t === 0 || t % periode !== 0) continue;
@@ -263,6 +344,9 @@ export async function simulerMonde(o) {
         ['x', 'y', 'z'].forEach((axe, k) => champ('rotation.' + axe, d.sensordata[gyr + k]));
         champ('roulis', roulis); champ('tangage', tangage); champ('cap', cap(corps));
         publier(c.sujet, champs.join(', '));
+      } else if (c.genre === 'camera') {
+        // Une image ne se rend que pour un programme qui la reçoit.
+        if (programmes.some((p) => !p.fini && p.recus.has(c.sujet))) rendreCamera(c, robot);
       } else if (c.genre === 'articulations') {
         const siennes = articulations.filter((a) => a.robot === robot);
         const noms = siennes.map((a) => '"' + a.nom.split('/').slice(1).join('/') + '"').join('; ');
@@ -342,6 +426,9 @@ export async function simulerMonde(o) {
     for (const p of programmes) p.a.arreter?.();
     vfs.delete?.();
     geomTouche.delete?.();
+    geomSeul.delete?.();
+    normaleSeule.delete?.();
+    for (const x of cameras.values()) { x.geoms.delete?.(); x.distances.delete?.(); x.normales.delete?.(); }
     d.delete();
     m.delete();
     return code;
@@ -352,7 +439,6 @@ export async function simulerMonde(o) {
     lireEntrees(true);
     await Promise.all(programmes.map(lirePas));
     traiter();
-    for (const { c } of capteurs) if (c.genre === 'camera') journal(undefined, 'la caméra « ' + c.nom + " » n'est pas encore rendue : rien n'est publié sur " + c.sujet + " (l'image simulée arrive avec la vision)");
     const pas = Math.round(m.opt.timestep * 1e6);
     let debut = maintenantMs();
     o.pret?.({ mj, m, d, temps: () => maintenant, rapport });

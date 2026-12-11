@@ -10228,6 +10228,28 @@ press). The log keeps the simulated board's format:
 [15200 ms] cerveau : état : arrivee
 ```
 
+**The simulated camera.** A robot's `camera` sees the world: every 200 ms, the world renders its image (one MuJoCo
+ray per pixel, the colour of the shape hit, lit by the sun, the sky behind) and publishes it on its topic, an `Image`
+message in `rgb8`. A node reads it like a real camera's, with the same vision phrases:
+
+```humalis
+noeud "chercheur" :
+    variable consigne (Twist)
+
+    recevoir vue (Image) sur "/image" :
+        variable taches = taches de couleur rouge dans vue
+        changer consigne.angulaire.z par 0 radians par seconde
+        si taches n'est pas vide :
+            variable cible = la plus grande de taches
+            changer consigne.angulaire.z par (cible.centre.x - vue.largeur / 2) * -0,01 radians par seconde
+
+    publier consigne sur "/cmd_vel" toutes les 100 millisecondes
+```
+
+An image fits in 65,536 bytes (the bound of the `Image` message): a finer camera is rendered smaller, with the same
+proportions, and the log says so once (`640 par 480` becomes `170 par 128`). The camera is rendered in the world started
+by `humalis lancer` and in tests; not yet with `--voir`, nor in a page.
+
 **Checking in a test.** A test in a `*.test.humalis` file runs a simulation without a window, in virtual time, then
 reads the pose of a robot or of a moving shape, its speed, its heading, a node's state and the contacts:
 

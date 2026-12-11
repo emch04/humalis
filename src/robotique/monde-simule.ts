@@ -648,7 +648,7 @@ int main(int argc, char **argv) {
   for (int i = 0; i < HM_NOMBRE_CAPTEURS; i++) {
     if (hm_capteurs_plan[i].genre == 4) {
       char texte[300];
-      snprintf(texte, sizeof texte, "la caméra « %s » n'est pas encore rendue : rien n'est publié sur %s (l'image simulée arrive avec la vision)", hm_capteurs_plan[i].nom, hm_capteurs_plan[i].sujet);
+      snprintf(texte, sizeof texte, "la caméra « %s » n'est rendue que dans le monde en WebAssembly (sans --voir) : rien n'est publié sur %s", hm_capteurs_plan[i].nom, hm_capteurs_plan[i].sujet);
       hm_journal(NULL, texte);
     }
   }

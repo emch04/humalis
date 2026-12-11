@@ -66,6 +66,13 @@ describe('vision S7 — cible C et ROS 2 (enveloppe OpenCV 5.1.0)', () => {
     expect(fichiers.get('src/programme.c')).toContain('h_vision_depuis_ros(');
     expect(fichiers.get('src/programme.c')).toContain('h_vision_taches(');
     expect(fichiers.get('src/programme.c')).toContain('h_plus_grande_de(');
+    // Chaque champ de l'image lu par la vision est une variable déclarée du programme.
+    const programme = fichiers.get('src/programme.c')!;
+    const lus = [...programme.matchAll(/h_vision_depuis_ros\(([^;]*)\)/g)].flatMap((m) => [...m[1]!.matchAll(/&(hc[vt]_\w+)/g)].map((x) => x[1]!));
+    expect(lus.length).toBe(5);
+    for (const nom of lus) expect(programme).toMatch(new RegExp(`static [^;]*\\b${nom}\\b`));
+    // Une image entière et son traitement tiennent dans la zone des événements du nœud.
+    expect(programme).toContain(`hc_zone_evenements[${16 * 1024 * 1024}]`);
     const cmake = fichiers.get('CMakeLists.txt')!;
     expect(cmake).toContain(`find_package(OpenCV ${VERSION_OPENCV} REQUIRED COMPONENTS core imgproc objdetect imgcodecs calib video dnn)`);
     expect(cmake).toContain('src/humalis-vision.cpp');

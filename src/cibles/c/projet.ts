@@ -674,7 +674,7 @@ export class GenerateurC {
     const imgPrefixe = carteEnCours?.ros?.images?.get(nom);
     if (imgPrefixe !== undefined) {
       this.alloue = true;
-      return `h_vision_depuis_ros(hc_lire(&hcv_${imgPrefixe}__largeur), hc_lire(&hcv_${imgPrefixe}__hauteur), hc_lire_texte(&hct_${imgPrefixe}__codage), hc_lire(&hcv_${imgPrefixe}__pas), hc_lire_liste(&hcv_${imgPrefixe}__donnees))`;
+      return `h_vision_depuis_ros(hc_lire(&hcv_${imgPrefixe}_largeur), hc_lire(&hcv_${imgPrefixe}_hauteur), hc_lire_texte(&hct_${imgPrefixe}_codage), hc_lire(&hcv_${imgPrefixe}_pas), hc_lire_liste(&hcv_${imgPrefixe}_donnees))`;
     }
     const l = p.lien(nom);
     if (l !== undefined) return this.lire(l);
