@@ -129,6 +129,7 @@ function sansUnite(flux: FluxTokens, outils: Outils3d, unites: string[], exemple
 }
 
 const DEGRES = ['degre', 'degres'];
+const MILLIMETRES = ['millimetre', 'millimetres', 'mm'];
 
 /** Une forme d'une scène 3d, ou undefined pour les autres lignes (pour chaque, si, variable…). */
 export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene | undefined {
@@ -297,8 +298,8 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
 function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, exemple: string): void {
   if (!flux.accepter('MOT_CLE', 'avec')) return;
   const permis: Record<string, string[]> = {
-    vue: ['champ'],
-    poursuite: ['champ'],
+    vue: ['champ', 'focale', 'ouverture'],
+    poursuite: ['champ', 'focale', 'ouverture'],
     modele: ['rotation', 'echelle', 'animation', 'melange', 'vitesse', 'masse', 'rebond', 'frottement', 'modele', 'feuillage'],
     cube: ['couleur', 'materiau', 'rotation', 'echelle', 'masse', 'rebond', 'frottement'],
     sphere: ['couleur', 'materiau', 'rotation', 'echelle', 'masse', 'rebond', 'frottement'],
@@ -343,6 +344,11 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
       if (!estLeMot(flux.actuel(), 'vision')) throw new ErreurSyntaxique('on écrit : avec champ de vision 60 degres', option.ligne);
       flux.avancer();
       forme.champ = sansUnite(flux, outils, DEGRES, 'avec champ de vision 60 degres', option.ligne);
+    } else if (nom === 'focale') {
+      forme.focale = sansUnite(flux, outils, MILLIMETRES, 'avec focale 35 millimetres', option.ligne);
+    } else if (nom === 'ouverture') {
+      if (!valeurSuit(flux.actuel())) throw new ErreurSyntaxique('il manque la valeur de l’ouverture : avec ouverture 2,8', option.ligne);
+      forme.ouverture = outils.expression(flux);
     } else if (nom === 'modele') {
       if (forme.genre === 'modele') {
         lireOptionModeleLointain(flux, outils, forme, option.ligne);

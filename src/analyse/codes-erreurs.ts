@@ -2205,6 +2205,10 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la scène «…» n'est pas encore traduite pour Unreal : le projet ne contient que la première scène 0d du fichier («…»).", "HUM-4509"],
   ["la boucle «…» et la logique interactive arrivent à l'étape U0 de la cible unreal : seul le niveau statique est assemblé ici.", "HUM-4510"],
   ["«…» n'est pas encore traduit dans le squelette U0 de la cible unreal : la scène est assemblée sans cet élément (étapes U0 à U0).", "HUM-4511"],
+  ["il manque la valeur de l’ouverture : avec ouverture 0", "HUM-4600"],
+  ["la caméra prend «…» ou «…», pas les deux : gardez l’un ou l’autre.", "HUM-4601"],
+  ["la focale va de 0 à 0 millimètres : 0 n’en est pas une.", "HUM-4602"],
+  ["l’ouverture va de 0 à 0 (par exemple 0) : 0 n’en est pas une.", "HUM-4603"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2311,6 +2315,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["demande un modèle whisper.cpp déclaré dans humalis.modeles.json", "HUM-3307"],
   ["il manque la nouvelle taille : img redimensionnee a 320 par 240", "HUM-3811"],
   ["il manque « dans » suivi de la variable qui reçoit l’étalonnage", "HUM-3850"],
+  ["la caméra prend « champ de vision » ou « focale », pas les deux", "HUM-4601"],
   ["« changer le mot de passe » ne s'utilise que dans un événement", "HUM-0077"],
   ["Une fiche ou une liste s'envoie en texte avec « en json de … »", "HUM-0989"],
   ["s’écrit dans un événement ou dans « a chaque image » : pousser", "HUM-1170"],
@@ -3282,6 +3287,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["on écrit : interdit \"Awa\" sur \"Soir\"", "HUM-4076"],
   ["après « par rapport », écrivez « a »", "HUM-4316"],
   ["dans « substituer », écrivez « par »", "HUM-4317"],
+  ["la focale va de 10 à 300 millimètres", "HUM-4602"],
   ["est un petit mot ignoré par Humalis", "HUM-0059"],
   ["a déjà son événement « est soumis »", "HUM-0091"],
   ["n'est pas un paramètre du composant", "HUM-0143"],
@@ -3449,6 +3455,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["division par zéro dans une formule", "HUM-4309"],
   ["« gradient de » attend une formule", "HUM-4314"],
   ["attend « par rapport a <symbole> »", "HUM-4315"],
+  ["il manque la valeur de l’ouverture", "HUM-4600"],
   ["après la largeur, il faut « par »", "HUM-0119"],
   ["écrivez « tampon » ou « tampons »", "HUM-0153"],
   ["le champ « nom » est déjà déclaré", "HUM-0174"],
@@ -4112,6 +4119,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["la force du vent va de 0", "HUM-1674"],
   ["ne sont pas du même type", "HUM-1769"],
   ["c’est un fichier binaire", "HUM-2708"],
+  ["l’ouverture va de 1 à 22", "HUM-4603"],
   ["apparaît avant le titre", "HUM-0022"],
   ["dit déjà quelles fiches", "HUM-0040"],
   ["après « plus grand ou »", "HUM-0052"],

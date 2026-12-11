@@ -14,7 +14,7 @@ import { formeInstances } from './instances.js';
 import { formeSon3d } from './son3d.js';
 import { formeZone } from './zones.js';
 import { formeNavigation } from './navigation3d.js';
-import { formeMiseAuPoint } from './rendu-realiste.js';
+import { formeMiseAuPoint, nombreEcrit } from './rendu-realiste.js';
 import { formeR3 } from './rendu-r3.js';
 import { materiauR4, terrainR4 } from './rendu-r4.js';
 
@@ -60,6 +60,8 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
     ['le rayon', forme.rayon],
     ['l’échelle', forme.echelle],
     ['le champ de vision', forme.champ],
+    ['la focale', forme.focale],
+    ['l’ouverture', forme.ouverture],
     ['la distance de la caméra', forme.distance],
     ['l’intensité', forme.intensite],
     ['la portée', forme.portee],
@@ -74,6 +76,11 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
   for (const [quoi, e] of [['la largeur', forme.largeur], ['la hauteur', forme.hauteur], ['la profondeur', forme.profondeur], ['le rayon', forme.rayon], ['l’échelle', forme.echelle], ['la distance de la caméra', forme.distance], ['la portée', forme.portee]] as const) positif(hote, e, quoi, forme.ligne);
   positif(hote, forme.intensite, 'l’intensité d’une lumière', forme.ligne, true);
   if (forme.champ?.type === 'Nombre' && (forme.champ.valeur < 10 || forme.champ.valeur > 170)) hote.erreur(`le champ de vision va de 10 à 170 degrés : ${forme.champ.valeur} n’en est pas un.`, forme.ligne);
+  if (forme.champ && forme.focale) hote.erreur('la caméra prend « champ de vision » ou « focale », pas les deux : gardez l’un ou l’autre.', forme.ligne);
+  const focaleEcrite = nombreEcrit(forme.focale);
+  if (focaleEcrite !== undefined && (focaleEcrite < 10 || focaleEcrite > 300)) hote.erreur(`la focale va de 10 à 300 millimètres : ${focaleEcrite} n’en est pas une.`, forme.ligne);
+  const ouvertureEcrite = nombreEcrit(forme.ouverture);
+  if (ouvertureEcrite !== undefined && (ouvertureEcrite < 1 || ouvertureEcrite > 22)) hote.erreur(`l’ouverture va de 1 à 22 (par exemple 2,8) : ${ouvertureEcrite} n’en est pas une.`, forme.ligne);
   if (forme.genre === 'soleil' && forme.direction?.every((e) => e.type === 'Nombre' && e.valeur === 0)) hote.erreur('le soleil vient d’une direction : 0, 0, 0 n’en est pas une. Par exemple : lumiere du soleil venant de 1, -1, 0,5', forme.ligne);
   if (forme.genre === 'ambiante' && forme.intensite?.type === 'Nombre' && forme.intensite.valeur > 1) hote.erreur(`la lumière ambiante va de 0 à 1 : ${forme.intensite.valeur} n’en est pas une.`, forme.ligne);
   if (forme.couleur) o.couleur(forme.couleur);

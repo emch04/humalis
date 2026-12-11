@@ -361,6 +361,7 @@ data class Forme3dJeu(
     val rx: Double = 0.0, val ry: Double = 0.0, val rz: Double = 0.0,
     val couleur: String? = null, val materiau: String? = null, val modele: String? = null, val animation: String? = null,
     val suivi: Any? = null, val d: Double = 6.0, val champ: Double = 60.0,
+    val focale: Double? = null, val ouverture: Double? = null, // @cinema
     val cx: Double = 0.0, val cy: Double = 0.0, val cz: Double = 0.0,
     val dx: Double = 1.0, val dy: Double = -1.0, val dz: Double = -0.5,
     val i: Double? = null, val portee: Double = 10.0,
@@ -2736,7 +2737,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     /** La caméra à ce pas : l'œil, ce qu'il regarde, le champ de vision. */
     private fun cameraDe(liste: List<Forme3dJeu>): Triple<DoubleArray, DoubleArray, Double> {
         val cam = liste.lastOrNull { it.genre == "vue" || it.genre == "suit" }
-        val champ = max(10.0, min(170.0, cam?.champ ?: 60.0))
+        val champ = max(10.0, min(170.0, cam?.champ ?: 60.0)) // @!cinema
+        val champ = if (cam?.focale != null) 2.0 * arcTangenteExactHumalis(12.0 / max(10.0, min(300.0, cam.focale))) * (180.0 / Math.PI) else max(10.0, min(170.0, cam?.champ ?: 60.0)) // @cinema
         if (cam != null && cam.genre == "suit") {
             val b = boite3d(cam.suivi)
             val cible = b?.c ?: doubleArrayOf(0.0, 0.0, 0.0)
@@ -3423,7 +3425,9 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             val miseAuPoint = map?.let { m ->
                 val b = boite3d(m.suivi)
                 val nette = if (b != null) sqrt((b.c[0] - o[0]) * (b.c[0] - o[0]) + (b.c[1] - o[1]) * (b.c[1] - o[1]) + (b.c[2] - o[2]) * (b.c[2] - o[2])) else max(0.05, m.d)
-                doubleArrayOf(nette, max(0.0, min(1.0, m.flou ?: ${FLOU_DEFAUT})))
+                doubleArrayOf(nette, max(0.0, min(1.0, m.flou ?: ${FLOU_DEFAUT}))) // @!cinema
+                val ouvCam = liste.lastOrNull { it.genre == "vue" || it.genre == "suit" }?.ouverture // @cinema
+                doubleArrayOf(nette, max(0.0, min(1.0, m.flou ?: (if (ouvCam != null) 1.4 / max(1.0, min(22.0, ouvCam)) else ${FLOU_DEFAUT})))) // @cinema
             }
             val proj = perspective(champ, largeur / hauteur, 0.1, 1000.0)
             val invProj = inverser(proj).let { d -> FloatArray(16) { d[it].toFloat() } }

@@ -342,6 +342,8 @@ struct Forme3dJeu {
     var suivi: BoiteJeu? = nil
     var d = 6.0
     var champ = 60.0
+    var focale: Double? = nil // @cinema
+    var ouverture: Double? = nil // @cinema
     var cx = 0.0
     var cy = 0.0
     var cz = 0.0
@@ -2739,7 +2741,8 @@ final class DureesR3Humalis: @unchecked Sendable {
     /// La caméra à ce pas : l'œil, ce qu'il regarde, le champ de vision.
     private func cameraDe(_ liste: [Forme3dJeu]) -> (oeil: SIMD3<Double>, cible: SIMD3<Double>, champ: Double) {
         let cam = liste.last { $0.genre == "vue" || $0.genre == "suit" }
-        let champ = max(10, min(170, cam?.champ ?? 60))
+        let champ = max(10, min(170, cam?.champ ?? 60)) // @!cinema
+        let champ = cam?.focale.map { 2 * arcTangenteExactHumalis(12 / max(10, min(300, $0))) * (180 / .pi) } ?? max(10, min(170, cam?.champ ?? 60)) // @cinema
         if let cam, cam.genre == "suit" {
             let b = cam.suivi
             let cible = SIMD3(b?.x ?? 0, b?.y ?? 0, b?.z ?? 0)
@@ -3633,7 +3636,9 @@ final class DureesR3Humalis: @unchecked Sendable {
             var miseAuPoint: (nette: Double, flou: Double)? = nil
             if let map = liste.first(where: { $0.genre == "map" }) {
                 let nette = map.suivi.map { simd_length(SIMD3($0.x, $0.y, $0.z ?? 0) - cam.oeil) } ?? max(0.05, map.d)
-                miseAuPoint = (nette, max(0, min(1, map.flou ?? ${FLOU_DEFAUT})))
+                miseAuPoint = (nette, max(0, min(1, map.flou ?? ${FLOU_DEFAUT}))) // @!cinema
+                let ouvCam = liste.last { $0.genre == "vue" || $0.genre == "suit" }?.ouverture // @cinema
+                miseAuPoint = (nette, max(0, min(1, map.flou ?? ouvCam.map { 1.4 / max(1, min(22, $0)) } ?? ${FLOU_DEFAUT}))) // @cinema
             }
             let proj = versSimd(enFloat(perspective(cam.champ, largeur / hauteur, 0.1, 1000)))
             let mesurerChaine = mesurer // @mesures

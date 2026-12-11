@@ -374,6 +374,8 @@ public sealed class Forme3dJeu
     public object? Suivi { get; init; }
     public double D { get; init; } = 6;
     public double Champ { get; init; } = 60;
+    public double? Focale { get; init; } // @cinema
+    public double? Ouverture { get; init; } // @cinema
     public double Cx { get; init; }
     public double Cy { get; init; }
     public double Cz { get; init; }
@@ -3101,7 +3103,8 @@ public sealed class Scene3dHumalis : FrameworkElement
     private (double[] Oeil, double[] Cible, double Champ) CameraDe(List<Forme3dJeu> liste)
     {
         var cam = liste.LastOrDefault(f => f.Genre is "vue" or "suit");
-        var champ = Math.Max(10, Math.Min(170, cam?.Champ ?? 60));
+        var champ = Math.Max(10, Math.Min(170, cam?.Champ ?? 60)); // @!cinema
+        var champ = cam?.Focale is double fc ? 2.0 * MathsExactes.ArcTangente(12.0 / Math.Clamp(fc, 10.0, 300.0)) * (180.0 / Math.PI) : Math.Max(10, Math.Min(170, cam?.Champ ?? 60)); // @cinema
         if (cam is { Genre: "suit" })
         {
             var b = Boite3d.De(cam.Suivi);
@@ -4109,7 +4112,9 @@ public sealed class Scene3dHumalis : FrameworkElement
             if (map is not null)
             {
                 var nette = Boite3d.De(map.Suivi) is Boite3d bm ? Math.Sqrt(Math.Pow(bm.C[0] - o[0], 2) + Math.Pow(bm.C[1] - o[1], 2) + Math.Pow(bm.C[2] - o[2], 2)) : Math.Max(0.05, map.D);
-                miseAuPoint = (nette, Math.Clamp(map.Flou ?? ${FLOU_DEFAUT}, 0, 1));
+                miseAuPoint = (nette, Math.Clamp(map.Flou ?? ${FLOU_DEFAUT}, 0, 1)); // @!cinema
+                var ouvCam = liste.LastOrDefault(f => f.Genre is "vue" or "suit")?.Ouverture; // @cinema
+                miseAuPoint = (nette, Math.Clamp(map.Flou ?? (ouvCam is double ou ? 1.4 / Math.Clamp(ou, 1.0, 22.0) : ${FLOU_DEFAUT}), 0, 1)); // @cinema
             }
             var proj = M3.Perspective(champ, largeur / hauteur, 0.1, 1000);
             chaine.Terminer(vueCible!, l, h, vp, invVp, proj, M3.Inverser(proj), miseAuPoint, idScene);

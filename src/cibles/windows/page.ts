@@ -641,7 +641,7 @@ export class GenerateurBloc implements HoteActions {
       ['Modele', (f.genre === 'modele' || f.genre === 'vehicule' || f.genre === 'modeles') && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hmod`) : undefined],
       ['Animation', f.animationModele ? this.x.enTexte(f.animationModele) : undefined],
       ['Suivi', f.suivi ? this.x.expr(f.suivi) : undefined],
-      ['D', n(f.distance)], ['Champ', n(f.champ)],
+      ['D', n(f.distance)], ['Champ', n(f.champ)], ['Focale', n(f.focale)], ['Ouverture', n(f.ouverture)],
       ['Cx', n(f.cible?.[0])], ['Cy', n(f.cible?.[1])], ['Cz', n(f.cible?.[2])],
       ['Dx', n(f.direction?.[0])], ['Dy', n(f.direction?.[1])], ['Dz', n(f.direction?.[2])],
       ['I', n(f.intensite)], ['Portee', f.genre === 'lumiere' ? n(f.portee) : f.genre === 'son' ? (n(f.portee) ?? 'FormulesSonHumalis.PorteeDefaut') : undefined],

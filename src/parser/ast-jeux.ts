@@ -108,6 +108,10 @@ export interface FormeScene {
   cible?: [Expression, Expression, Expression];
   /** « avec champ de vision 60 degres ». */
   champ?: Expression;
+  /** « avec focale 35 millimetres » (Zone 8, P1 — exclusif avec champ de vision, capteur plein format 36 × 24 mm). */
+  focale?: Expression;
+  /** « et ouverture 2,8 » (Zone 8, P1 — diaphragme f-stop de 1 à 22, règle la profondeur de champ). */
+  ouverture?: Expression;
   /** « camera qui suit voiture a 6 metres derriere ». */
   distance?: Expression;
   /** « lumiere du soleil venant de 1, -1, 0,5 » : la direction de la lumière. */

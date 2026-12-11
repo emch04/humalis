@@ -921,7 +921,7 @@ export class GenerateurPage implements HoteActions {
       ['modele', (f.genre === 'modele' || f.genre === 'vehicule' || f.genre === 'modeles') && f.fichier !== undefined ? chaineKotlin(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hmod`)) : undefined],
       ['animation', f.animationModele ? this.valeurs.t(f.animationModele) : undefined],
       ['suivi', f.suivi ? this.valeurs.x(f.suivi) : undefined],
-      ['d', n(f.distance)], ['champ', n(f.champ)],
+      ['d', n(f.distance)], ['champ', n(f.champ)], ['focale', n(f.focale)], ['ouverture', n(f.ouverture)],
       ['cx', n(f.cible?.[0])], ['cy', n(f.cible?.[1])], ['cz', n(f.cible?.[2])],
       ['dx', n(f.direction?.[0])], ['dy', n(f.direction?.[1])], ['dz', n(f.direction?.[2])],
       ['i', n(f.intensite)], ['portee', f.genre === 'lumiere' ? n(f.portee) : f.genre === 'son' ? (n(f.portee) ?? 'FormulesSonHumalis.PORTEE_DEFAUT') : undefined],

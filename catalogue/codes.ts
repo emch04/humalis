@@ -2307,6 +2307,10 @@ export const CODES: Record<string, string> = {
   "symbolique-serie-ordre-type": "HUM-4323",
   "symbolique-serie-ordre-bornes": "HUM-4324",
   "symbolique-en-fonction-symbole-doublon": "HUM-4356",
+  "camera-cinema-ouverture-manquante": "HUM-4600",
+  "camera-cinema-champ-et-focale": "HUM-4601",
+  "camera-cinema-focale-bornes": "HUM-4602",
+  "camera-cinema-ouverture-bornes": "HUM-4603",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */
@@ -2325,4 +2329,5 @@ export const PLAGES_RESERVEES: readonly { zone: string; debut: number; fin: numb
   { zone: 'Zone 7 : calcul symbolique', debut: 4300, fin: 4399, prefixes: ['symbolique-'] },
   { zone: 'Zone 6 : optimisation', debut: 4000, fin: 4199, prefixes: ['optim-'] },
   { zone: 'Zone 8 : Unreal Engine 5', debut: 4500, fin: 4599, prefixes: ['unreal-'] },
+  { zone: 'Zone 8 : séquences et caméra cinéma', debut: 4600, fin: 4699, prefixes: ['sequence-', 'camera-cinema-'] },
 ];

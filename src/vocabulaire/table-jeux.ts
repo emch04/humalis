@@ -729,4 +729,17 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« montrer les mesures de la scene » (dans une scène 2d ou 3d) affiche un bandeau discret et accessible ; « mesures de la scene » (ou « mesures de la scene "nom" ») rend la fiche des 8 mesures moyennées sur une demi-seconde.',
     exemple: GARAGE(`${CUBE3D}        montrer les mesures de la scene\n`, '    a chaque image :\n        variable perf = mesures de la scene\n        si perf.images_par_seconde est inferieur a 30 :\n            changer qualite par 1\n', '    variable qualite = 3\n'),
   }),
+  // ─── Zone 8 (P1) : caméra cinéma (focale et ouverture) ───
+  mot({
+    mot: 'focale', categorie: 'option', concept: 'jeuTroisD.focale', contextes: ['option'],
+    cibles: jeu('fov = 2·atan(12 / focale) en degrés (capteur plein format 36 × 24 mm, 10 à 300 mm)'),
+    description: '« avec focale 35 millimetres » sur une caméra 3d (exclusive avec « champ de vision ») : règle l’angle de champ comme un objectif plein format (10 à 300 mm).',
+    exemple: GARAGE(`        camera a 12, 2,5, 16 regardant 0, 1,5, 0 avec focale 35 millimetres\n${CUBE3D}`),
+  }),
+  mot({
+    mot: 'ouverture', categorie: 'option', concept: 'jeuTroisD.ouverture', contextes: ['option'],
+    cibles: jeu('diaphragme f-stop (1 à 22) : règle le flou de « mise au point » quand il n’est pas écrit'),
+    description: '« et ouverture 2,8 » sur une caméra 3d (de 1 à 22) : règle la profondeur de champ quand « mise au point » est présente.',
+    exemple: GARAGE(`        rendu realiste\n        mise au point a 8 metres\n        camera a 12, 2,5, 16 regardant 0, 1,5, 0 avec focale 35 millimetres et ouverture 2,8\n${CUBE3D}`),
+  }),
 ];

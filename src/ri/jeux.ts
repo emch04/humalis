@@ -166,6 +166,9 @@ export interface FormeRI {
   animationModele?: Valeur;
   cible?: [Valeur, Valeur, Valeur];
   champ?: Valeur;
+  /** Zone 8 (P1) : focale plein format en mm (10 à 300) et ouverture f-stop (1 à 22). */
+  focale?: Valeur;
+  ouverture?: Valeur;
   distance?: Valeur;
   direction?: [Valeur, Valeur, Valeur];
   intensite?: Valeur;
@@ -537,6 +540,8 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.animationModele ? { animationModele: t.valeur(forme.animationModele) } : {}),
     ...(forme.cible ? { cible: forme.cible.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
     ...(forme.champ ? { champ: t.valeur(forme.champ) } : {}),
+    ...(forme.focale ? { focale: t.valeur(forme.focale) } : {}),
+    ...(forme.ouverture ? { ouverture: t.valeur(forme.ouverture) } : {}),
     ...(forme.distance ? { distance: t.valeur(forme.distance) } : {}),
     ...(forme.direction ? { direction: forme.direction.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
     ...(forme.intensite ? { intensite: t.valeur(forme.intensite) } : {}),

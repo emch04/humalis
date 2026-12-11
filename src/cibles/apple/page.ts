@@ -2191,6 +2191,8 @@ export class GenerateurPage implements HotePage {
       ['suivi', f.suivi ? this.valeurs.boiteJeu(this.valeurs.expr(f.suivi)) : undefined],
       ['d', n(f.distance)],
       ['champ', n(f.champ)],
+      ['focale', n(f.focale)],
+      ['ouverture', n(f.ouverture)],
       ['cx', n(f.cible?.[0])],
       ['cy', n(f.cible?.[1])],
       ['cz', n(f.cible?.[2])],

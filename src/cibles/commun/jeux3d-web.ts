@@ -35,7 +35,8 @@ const chaine = (t: string) => JSON.stringify(t);
 
 const JEUX3D_JS_SOURCE = String.raw`// Produit par Humalis : la 3D (modèles glTF convertis, formes, terrains, lumières, caméra), dessinée avec WebGL 2.
 import { effet, nettoyer, signal, signalerErreur } from './moteur.js';
-import { sinusExactHumalis, cosinusExactHumalis, tangenteExactHumalis, arcCosinusExactHumalis, atan2ExactHumalis, puissanceExacteHumalis } from './outils.js';
+import { sinusExactHumalis, cosinusExactHumalis, tangenteExactHumalis, arcCosinusExactHumalis, atan2ExactHumalis, puissanceExacteHumalis } from './outils.js'; // @!cinema
+import { sinusExactHumalis, cosinusExactHumalis, tangenteExactHumalis, arcCosinusExactHumalis, arcTangenteExactHumalis, atan2ExactHumalis, puissanceExacteHumalis } from './outils.js'; // @cinema
 import { tic, definirEcouteur, sonsScene3d, caseVueDessus } from './jeux.js';
 import { DESSINS } from './dessins3d.js';
 import { enregistrerImageMesures, enregistrerActifsMesures, attacherBandeauMesures } from './mesures.js'; // @mesures
@@ -1604,7 +1605,9 @@ function boite3d(f) {
 function cameraDe(etat, liste) {
   let cam;
   for (const f of liste) if (f.g === 'vue' || f.g === 'suit') cam = f;
-  const champ = cam && cam.ch !== undefined ? Math.max(10, Math.min(170, nombre(cam.ch, 60))) : 60;
+  const champ = cam && cam.ch !== undefined ? Math.max(10, Math.min(170, nombre(cam.ch, 60))) : 60; // @!cinema
+  const champ = cam && cam.fc !== undefined ? 2 * arcTangenteExactHumalis(12 / Math.max(10, Math.min(300, nombre(cam.fc, 50)))) * (180 / Math.PI) : cam && cam.ch !== undefined ? Math.max(10, Math.min(170, nombre(cam.ch, 60))) : 60; // @cinema
+  const ouverture = cam && cam.ou !== undefined ? Math.max(1, Math.min(22, nombre(cam.ou, 2.8))) : undefined; // @cinema
   if (cam?.g === 'suit') {
     const b = boite3d(cam.s);
     const cible = b ? b.c : [0, 0, 0];
@@ -1617,7 +1620,8 @@ function cameraDe(etat, liste) {
     // Un lissage à pas fixe : la caméra rejoint sa place sans à-coups, la même chose sur chaque appareil.
     if (!etat.oeil || etat.sauter) { etat.oeil = voulu; etat.sauter = false; }
     const oeil = cam.st && etat.monde ? etat.monde.camera(vise, etat.oeil) : etat.oeil;
-    return { oeil, cible, voulu, champ };
+    return { oeil, cible, voulu, champ }; // @!cinema
+    return { oeil, cible, voulu, champ, ouverture }; // @cinema
   }
   const oeil = cam ? [nombre(cam.x), nombre(cam.y, 2), nombre(cam.z, 8)] : [0, 2, 8];
   let cible = cam ? [nombre(cam.cx), nombre(cam.cy), nombre(cam.cz)] : [0, 0, 0];
@@ -1625,7 +1629,8 @@ function cameraDe(etat, liste) {
     const v = sous(cible, oeil), a = -angleCamera * RAD;
     cible = [oeil[0] + v[0] * cosinusExactHumalis(a) - v[2] * sinusExactHumalis(a), cible[1], oeil[2] + v[0] * sinusExactHumalis(a) + v[2] * cosinusExactHumalis(a)];
   }
-  return { oeil, cible, champ };
+  return { oeil, cible, champ }; // @!cinema
+  return { oeil, cible, champ, ouverture }; // @cinema
 }
 
 /** Le pas d'une scène (60 par seconde) : le temps des animations, le lissage de la caméra qui suit. */
@@ -2538,7 +2543,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
     if (map) {
       const b = map.s ? boite3d(map.s) : undefined;
       const nette = b ? Math.hypot(b.c[0] - camera.oeil[0], b.c[1] - camera.oeil[1], b.c[2] - camera.oeil[2]) : Math.max(0.05, nombre(map.d, 10));
-      miseAuPoint = { nette, flou: clamp(nombre(map.fl, ${FLOU_DEFAUT}), 0, 1) };
+      miseAuPoint = { nette, flou: clamp(nombre(map.fl, ${FLOU_DEFAUT}), 0, 1) }; // @!cinema
+      miseAuPoint = { nette, flou: clamp(map.fl !== undefined ? nombre(map.fl, ${FLOU_DEFAUT}) : camera.ouverture !== undefined ? 1.4 / camera.ouverture : ${FLOU_DEFAUT}, 0, 1) }; // @cinema
     }
     chaineImage.terminer({ vueProjection: etat.vueProjection, invVueProjection: invVueProj, projection, invProjection: inverser(projection), miseAuPoint, largeurEcran: largeur, hauteurEcran: hauteur });
   }
@@ -3570,9 +3576,9 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_HD, 'glsl'), 'glsl'), 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl'), 'glsl')));
 
-export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false), 'fines', false), 'vent', false), 'sources', false);
+export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false), 'fines', false), 'vent', false), 'sources', false), 'cinema', false);
 /** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
-export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false, avecFines = false, avecRefraction = false, avecVent = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons || avecRefraction), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets)), 'fines', avecFines || avecRefraction), 'vent', avecVent), 'sources', avecFines || avecRefraction || avecVent);
+export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false, avecFines = false, avecRefraction = false, avecVent = false, avecCinema = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons || avecRefraction), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets)), 'fines', avecFines || avecRefraction), 'vent', avecVent), 'sources', avecFines || avecRefraction || avecVent), 'cinema', avecCinema);
 
 // ─── Les formes 3d en JavaScript ───
 
@@ -3602,6 +3608,8 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['s', x(f.suivi)],
     ['d', x(f.distance)],
     ['ch', x(f.champ)],
+    ['fc', x(f.focale)],
+    ['ou', x(f.ouverture)],
     ['cx', x(f.cible?.[0])],
     ['cy', x(f.cible?.[1])],
     ['cz', x(f.cible?.[2])],

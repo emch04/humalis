@@ -24,6 +24,7 @@ import { navigationTscn } from './chemins.js';
 import { camel } from '../web/noms.js';
 import { contenuBinaire } from '../binaire.js';
 import { FORCE_CONTACT, HALO_DEFAUT, HALO_PART, RAYON_CONTACT } from '../commun/rendu-realiste.js';
+import { focaleEnChamp } from '../commun/camera-cinema.js';
 import { globalesParDefaut, type GlobalesShader } from './eclairage.js';
 import { placeDuFichierJoint } from './natifs.js';
 
@@ -437,11 +438,15 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         ajouter('cy', f.cible?.[1]);
         ajouter('cz', f.cible?.[2]);
         ajouter('champ', f.champ);
+        ajouter('focale', f.focale);
+        ajouter('ouverture', f.ouverture);
         break;
       case 'poursuite':
         ajouter('suit', f.suivi);
         ajouter('distance', f.distance);
         ajouter('champ', f.champ);
+        ajouter('focale', f.focale);
+        ajouter('ouverture', f.ouverture);
         drapeau('sans_traverser', f.sansTraverser);
         break;
       case 'cube':
@@ -907,16 +912,17 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       }
       case 'vue': {
         if (this.tourne) return undefined;
-        const k = this.constantes(f, ['x', 'y', 'z', 'champ']);
+        const k = this.constantes(f, ['x', 'y', 'z', 'champ', 'focale']);
         const c = f.cible?.map((v) => constante(v)) ?? [0, 0, 0];
         if (!k || c.some((v) => typeof v !== 'number')) return undefined;
         const oeil = [nombre(k.x, 0), nombre(k.y, 2), nombre(k.z, 8)];
         const [ax, ay, az] = axesVue(oeil, c.map((v) => nombre(v, 0)));
+        const champFixe = f.focale ? focaleEnChamp(nombre(k.focale, 50)) : f.champ ? Math.max(10, Math.min(170, nombre(k.champ, 60))) : 60;
         return [
           '[node name="Camera" type="Camera3D" parent="."]',
           `transform = ${transformTscn([ax!, ay!, az!, oeil])}`,
           'current = true',
-          `fov = ${n32(f.champ ? Math.max(10, Math.min(170, nombre(k.champ, 60))) : 60)}`,
+          `fov = ${n32(champFixe)}`,
           'near = 0.1',
           'far = 1000.0',
           'metadata/forme = "vue"',

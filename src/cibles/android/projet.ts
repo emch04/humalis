@@ -23,6 +23,7 @@ import { fichiersSonAndroid, son3dKotlin } from './son3d.js';
 import { emploieLeSon3d, lisezmoiSon3d } from '../commun/son-natif.js';
 import { JEUX_KT, cartesKotlin } from './jeux.js';
 import { JEUX3D_KT, dessins3dKotlin } from './jeux3d.js';
+import { emploieCameraCinema } from '../commun/camera-cinema.js';
 import { MESURES_KT, emploieLesMesures, filtrerMesures, filtrerEffetsMesures } from '../commun/mesures-scene.js';
 import { emploieLeRenduRealiste, filtrerRealiste } from '../commun/rendu-realiste.js';
 import { realisteKotlin } from './rendu-realiste.js';
@@ -1200,7 +1201,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   // La 3d : OpenGL ES 3.0 (jeux3d.ts), les dessins écrits à la main et leur registre.
   if (/\bScene3dHumalis\b/.test(codePages)) {
     // La lumière indirecte (palier R3) : seulement si une scène a « lumiere indirecte ».
-    ecrireCode('Jeux3D.kt', kotlin(paquet, filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_KT, avecMesures), avecRealiste), 'indirecte', emploieLaLumiereIndirecte(application)), 'suitsoleil', emploieLeSuiviDuSoleil(application)), 'eau', emploieLEau(application) || emploieLesRayons(application) || emploieLaRefraction(application, options.medias)), 'rayons', emploieLesRayons(application)), 'reflets', emploieLesReflets(application)), 'r3mesures', avecMesures && emploieLeR3(application)), 'fines', emploieLesMatieresFines(application, options.medias)), 'vent', emploieLeVent(application)), 'sources', emploieLesMatieresFines(application, options.medias) || emploieLeVent(application))));
+    ecrireCode('Jeux3D.kt', kotlin(paquet, filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_KT, avecMesures), avecRealiste), 'indirecte', emploieLaLumiereIndirecte(application)), 'suitsoleil', emploieLeSuiviDuSoleil(application)), 'eau', emploieLEau(application) || emploieLesRayons(application) || emploieLaRefraction(application, options.medias)), 'rayons', emploieLesRayons(application)), 'reflets', emploieLesReflets(application)), 'r3mesures', avecMesures && emploieLeR3(application)), 'fines', emploieLesMatieresFines(application, options.medias)), 'vent', emploieLeVent(application)), 'sources', emploieLesMatieresFines(application, options.medias) || emploieLeVent(application)), 'cinema', emploieCameraCinema(application))));
     if (avecRealiste) ecrireCode('Realiste.kt', kotlin(paquet, realisteKotlin(avecMesures)));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     ecrireCode('Navigation3D.kt', kotlin(paquet, NAVIGATION_KOTLIN));

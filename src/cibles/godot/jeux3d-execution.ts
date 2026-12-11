@@ -427,8 +427,11 @@ static func boite3d(f):
 ## La caméra d'une scène à ce pas : l'œil, ce qu'il regarde, le champ de vision (cameraDe du moteur de Humalis).
 func _camera_3d(cam) -> Dictionary:
 	var champ := 60.0
-	if cam != null and cam.get("champ") != null:
+	if cam != null and cam.get("focale") != null:
+		champ = 2.0 * H.arc_tangente_js(12.0 / maxf(10.0, minf(300.0, _nb(cam.get("focale"), 50.0)))) * (180.0 / PI)
+	elif cam != null and cam.get("champ") != null:
 		champ = maxf(10.0, minf(170.0, _nb(cam.get("champ"), 60.0)))
+	var ouverture = clampf(_nb(cam.get("ouverture"), 2.8), 1.0, 22.0) if cam != null and cam.get("ouverture") != null else null
 	if cam != null and cam.forme == "poursuite":
 		var b = boite3d(cam.get("suit"))
 		var vise: Array = b.c if b != null else [0.0, 0.0, 0.0]
@@ -444,7 +447,7 @@ func _camera_3d(cam) -> Dictionary:
 		if _oeil == null or _sauter:
 			_oeil = voulu
 			_sauter = false
-		return {"oeil": monde.camera(regard, _oeil) if murs else _oeil, "cible": vise, "voulu": voulu, "champ": champ}
+		return {"oeil": monde.camera(regard, _oeil) if murs else _oeil, "cible": vise, "voulu": voulu, "champ": champ, "ouverture": ouverture}
 	var oeil := [0.0, 2.0, 8.0]
 	var cible := [0.0, 0.0, 0.0]
 	if cam != null:
@@ -454,7 +457,7 @@ func _camera_3d(cam) -> Dictionary:
 		var v := _sous(cible, oeil)
 		var a := -angle_camera * RAD
 		cible = [oeil[0] + v[0] * H.cosinus_js(a) - v[2] * H.sinus_js(a), cible[1], oeil[2] + v[0] * H.sinus_js(a) + v[2] * H.cosinus_js(a)]
-	return {"oeil": oeil, "cible": cible, "champ": champ}
+	return {"oeil": oeil, "cible": cible, "champ": champ, "ouverture": ouverture}
 
 ## Un pas de la scène : la caméra qui suit rejoint sa place de 15 %.
 func avancer() -> void:
@@ -1747,7 +1750,7 @@ func _accorder_realiste(mise_au_point) -> void:
 		var b = boite3d(mise_au_point.get("suit"))
 		if b != null:
 			nette = _hypot(b.c[0] - camera3d.oeil[0], b.c[1] - camera3d.oeil[1], b.c[2] - camera3d.oeil[2])
-		var flou := clampf(_nb(mise_au_point.get("flou"), 0.5), 0.0, 1.0) if mise_au_point.get("flou") != null else 0.5
+		var flou := clampf(_nb(mise_au_point.get("flou"), 0.5), 0.0, 1.0) if mise_au_point.get("flou") != null else (clampf(1.4 / _nb(camera3d.get("ouverture"), 2.8), 0.0, 1.0) if camera3d.get("ouverture") != null else 0.5)
 		attributs.dof_blur_far_enabled = true
 		attributs.dof_blur_near_enabled = true
 		attributs.dof_blur_far_distance = nette
