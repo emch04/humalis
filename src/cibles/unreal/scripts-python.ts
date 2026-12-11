@@ -332,49 +332,203 @@ def _poser_primitive(racine_projet, actor_sub, forme, materiaux_crees, index):
     return acteur
 
 
-def _construire():
-    racine_projet = os.path.normpath(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
-    chemin_json = os.path.join(racine_projet, "Scripts", "donnees_scene.json")
-    with open(chemin_json, "r", encoding="utf-8") as f:
-        donnees = json.load(f)
+def _importer_lut(racine_projet, chemin_relatif):
+    tex = _importer_texture(racine_projet, chemin_relatif, dest="/Game/Etalonnages", srgb=False)
+    if tex is not None:
+        try:
+            tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_COLOR_LOOKUP_TABLE)
+        except Exception:
+            pass
+        try:
+            tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+        except Exception:
+            pass
+        try:
+            tex.set_editor_property("srgb", False)
+            unreal.EditorAssetLibrary.save_loaded_asset(tex)
+        except Exception:
+            pass
+    return tex
 
-    level_sub = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    actor_sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 
-    if unreal.EditorAssetLibrary.does_asset_exist(CHEMIN_CARTE):
-        if not level_sub.load_level(CHEMIN_CARTE):
-            raise RuntimeError(f"Impossible d'ouvrir le niveau {CHEMIN_CARTE}")
+def _creer_materiau_eau(nom_actif, couleur_eau, vagues, vent):
+    chemin_dossier = "/Game/Materiaux"
+    chemin_complet = f"{chemin_dossier}/{nom_actif}"
+    if unreal.EditorAssetLibrary.does_asset_exist(chemin_complet):
+        unreal.EditorAssetLibrary.delete_asset(chemin_complet)
+    asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
+    mat = asset_tools.create_asset(nom_actif, chemin_dossier, unreal.Material, unreal.MaterialFactoryNew())
+    if not mat:
+        return None, {}
+    mel = unreal.MaterialEditingLibrary
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    mat.set_editor_property("two_sided", True)
+    try:
+        mat.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_FORWARD_SHADING)
+    except Exception:
+        pass
+
+    n_col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -360, -140)
+    n_col.set_editor_property("constant", _couleur(couleur_eau))
+    mel.connect_material_property(n_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    n_rug = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, 20)
+    n_rug.set_editor_property("r", max(0.02, min(0.35, 0.04 + float(vagues) * 0.15)))
+    mel.connect_material_property(n_rug, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    n_spec = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, 100)
+    n_spec.set_editor_property("r", 0.9)
+    mel.connect_material_property(n_spec, "", unreal.MaterialProperty.MP_SPECULAR)
+
+    n_op = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, 180)
+    n_op.set_editor_property("r", 0.78)
+    mel.connect_material_property(n_op, "", unreal.MaterialProperty.MP_OPACITY)
+
+    try:
+        n_ior = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -360, 260)
+        n_ior.set_editor_property("r", 1.333)
+        mel.connect_material_property(n_ior, "", unreal.MaterialProperty.MP_REFRACTION)
+    except Exception:
+        pass
+
+    if float(vagues) > 0.0:
+        try:
+            force_vent = float(vent.get("force", 0.0)) if vent else 0.0
+            amp = float(vagues) * 8.0 * (0.5 + force_vent)
+            n_time = mel.create_material_expression(mat, unreal.MaterialExpressionTime, -700, 360)
+            n_sin = mel.create_material_expression(mat, unreal.MaterialExpressionSine, -520, 360)
+            mel.connect_material_expressions(n_time, "", n_sin, "")
+            n_amp = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -520, 460)
+            n_amp.set_editor_property("constant", unreal.LinearColor(0.0, 0.0, amp, 1.0))
+            n_mul = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -320, 380)
+            mel.connect_material_expressions(n_sin, "", n_mul, "A")
+            mel.connect_material_expressions(n_amp, "", n_mul, "B")
+            mel.connect_material_property(n_mul, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+        except Exception:
+            pass
+
+    try:
+        mel.recompile_material(mat)
+    except RuntimeError:
+        pass
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat, {"blend_mode": str(mat.get_editor_property("blend_mode"))}
+
+
+def _creer_materiau_terrain(racine_projet, nom_actif, spec_plat, spec_pente):
+    chemin_dossier = "/Game/Materiaux"
+    chemin_complet = f"{chemin_dossier}/{nom_actif}"
+    if unreal.EditorAssetLibrary.does_asset_exist(chemin_complet):
+        unreal.EditorAssetLibrary.delete_asset(chemin_complet)
+    asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
+    mat = asset_tools.create_asset(nom_actif, chemin_dossier, unreal.Material, unreal.MaterialFactoryNew())
+    if not mat:
+        return None
+    mel = unreal.MaterialEditingLibrary
+
+    def _source_couleur(spec, y_off):
+        if spec and spec.get("texture"):
+            tex = _importer_texture(racine_projet, spec["texture"])
+            if tex:
+                n_tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -620, y_off)
+                n_tex.set_editor_property("texture", tex)
+                rep = float(spec.get("repetition", 1.0))
+                if rep != 1.0 and rep > 0.0:
+                    uv = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -860, y_off)
+                    uv.set_editor_property("u_tiling", rep)
+                    uv.set_editor_property("v_tiling", rep)
+                    mel.connect_material_expressions(uv, "", n_tex, "UVs")
+                return n_tex, "RGB"
+        coul = (spec or {}).get("couleur", {"r": 0.4, "g": 0.55, "b": 0.3, "a": 1.0})
+        n_col = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -620, y_off)
+        n_col.set_editor_property("constant", _couleur(coul))
+        return n_col, ""
+
+    n_plat, pin_plat = _source_couleur(spec_plat, -240)
+    n_pente, pin_pente = _source_couleur(spec_pente, 40)
+
+    # Mélange selon la pente (35° à 45° : cos(45°)=0.707, cos(35°)=0.819 sur VertexNormalWS.B = Z_UE)
+    n_vn = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -860, 260)
+    n_mask = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -640, 260)
+    n_mask.set_editor_property("r", False)
+    n_mask.set_editor_property("g", False)
+    n_mask.set_editor_property("b", True)
+    n_mask.set_editor_property("a", False)
+    mel.connect_material_expressions(n_vn, "", n_mask, "")
+
+    n_sub = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, -460, 260)
+    n_c45 = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -640, 360)
+    n_c45.set_editor_property("r", 0.7071)
+    mel.connect_material_expressions(n_mask, "", n_sub, "A")
+    mel.connect_material_expressions(n_c45, "", n_sub, "B")
+
+    n_div = mel.create_material_expression(mat, unreal.MaterialExpressionDivide, -320, 260)
+    n_span = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -460, 360)
+    n_span.set_editor_property("r", 0.112)
+    mel.connect_material_expressions(n_sub, "", n_div, "A")
+    mel.connect_material_expressions(n_span, "", n_div, "B")
+
+    n_clamp = mel.create_material_expression(mat, unreal.MaterialExpressionClamp, -180, 260)
+    mel.connect_material_expressions(n_div, "", n_clamp, "")
+
+    n_lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -40, -80)
+    mel.connect_material_expressions(n_pente, pin_pente, n_lerp, "A")
+    mel.connect_material_expressions(n_plat, pin_plat, n_lerp, "B")
+    mel.connect_material_expressions(n_clamp, "", n_lerp, "Alpha")
+    mel.connect_material_property(n_lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    n_rug = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -220, 120)
+    n_rug.set_editor_property("r", float((spec_plat or {}).get("rugosite", 0.85)))
+    mel.connect_material_property(n_rug, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    try:
+        mel.recompile_material(mat)
+    except RuntimeError:
+        pass
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
+def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_importes, materiaux_crees, materiaux_meta):
+    chemin_carte = donnees.get("carte", CHEMIN_CARTE)
+    if unreal.EditorAssetLibrary.does_asset_exist(chemin_carte):
+        if not level_sub.load_level(chemin_carte):
+            raise RuntimeError(f"Impossible d'ouvrir le niveau {chemin_carte}")
+        classes_nettoyage = tuple(
+            c
+            for c in (
+                unreal.StaticMeshActor,
+                unreal.SkeletalMeshActor,
+                unreal.CineCameraActor,
+                unreal.Light,
+                unreal.SkyLight,
+                unreal.SkyAtmosphere,
+                unreal.VolumetricCloud,
+                unreal.ExponentialHeightFog,
+                unreal.PostProcessVolume,
+                getattr(unreal, "BoxReflectionCapture", None),
+                getattr(unreal, "WindDirectionalSource", None),
+            )
+            if c is not None
+        )
         for ancien in list(actor_sub.get_all_level_actors()):
-            if isinstance(
-                ancien,
-                (
-                    unreal.StaticMeshActor,
-                    unreal.SkeletalMeshActor,
-                    unreal.CineCameraActor,
-                    unreal.Light,
-                    unreal.SkyLight,
-                    unreal.SkyAtmosphere,
-                    unreal.VolumetricCloud,
-                    unreal.ExponentialHeightFog,
-                    unreal.PostProcessVolume,
-                ),
-            ):
+            if isinstance(ancien, classes_nettoyage) or "HumalisInstances" in list(ancien.tags):
                 actor_sub.destroy_actor(ancien)
     else:
-        if not level_sub.new_level(CHEMIN_CARTE):
-            raise RuntimeError(f"Impossible de créer le niveau {CHEMIN_CARTE}")
+        if not level_sub.new_level(chemin_carte):
+            raise RuntimeError(f"Impossible de créer le niveau {chemin_carte}")
 
-    materiaux_crees = {}
-    materiaux_meta = {}
-    for nom, spec in donnees.get("materiaux", {}).items():
-        mat, meta = _creer_materiau(racine_projet, _nom_actif(nom, "Mat"), spec)
-        materiaux_crees[nom] = mat
-        materiaux_meta[nom] = meta
+    specs_materiaux = donnees.get("materiaux", {})
+    for nom, spec in specs_materiaux.items():
+        if nom not in materiaux_crees:
+            mat, meta = _creer_materiau(racine_projet, _nom_actif(nom, "Mat"), spec)
+            materiaux_crees[nom] = mat
+            materiaux_meta[nom] = meta
 
-    modeles_importes = {}
     acteurs_poses = 0
+    scene_info = donnees["scene"]
 
-    # Caméra cinéma (capteur 24 mm vertical, largeur adaptée au ratio de la scène)
+    # Caméra cinéma (capteur 24 mm vertical, largeur adaptée au ratio de la scène + mise au point U3)
     cam_data = donnees["camera"]
     cam = actor_sub.spawn_actor_from_class(
         unreal.CineCameraActor,
@@ -384,8 +538,8 @@ def _construire():
     if cam:
         cam.set_actor_label("CameraHumalis")
         comp_cam = cam.get_cine_camera_component()
-        largeur = max(1.0, float(donnees["scene"]["largeur"]))
-        hauteur = max(1.0, float(donnees["scene"]["hauteur"]))
+        largeur = max(1.0, float(scene_info["largeur"]))
+        hauteur = max(1.0, float(scene_info["hauteur"]))
         ratio = largeur / hauteur
         capteur_h = 24.0
         capteur_l = capteur_h * ratio
@@ -396,15 +550,23 @@ def _construire():
         fov_v = max(5.0, min(160.0, float(cam_data.get("champ", 60.0))))
         focale = (capteur_h * 0.5) / math.tan(math.radians(fov_v) * 0.5)
         comp_cam.current_focal_length = focale
+        map_data = cam_data.get("miseAuPoint")
+        if map_data:
+            fs = comp_cam.focus_settings
+            fs.focus_method = unreal.CameraFocusMethod.MANUAL
+            fs.manual_focus_distance = max(10.0, float(map_data.get("distanceCm", 1000.0)))
+            comp_cam.focus_settings = fs
+            flou = max(0.0, min(1.0, float(map_data.get("flou", 0.5))))
+            comp_cam.current_aperture = max(1.4, min(16.0, 1.4 + (1.0 - flou) * 8.0))
         acteurs_poses += 1
 
-    # Ciel HDR éventuel (importé avant les lumières pour pouvoir le brancher sur SkyLight)
+    # Ciel HDR éventuel
     ciel = donnees.get("ciel")
     tex_ciel = None
     if ciel and ciel.get("image"):
         tex_ciel = _importer_texture(racine_projet, ciel["image"], dest="/Game/Ciels", srgb=False)
 
-    # Lumières : soleil, ponctuelle, projecteur (ASpotLight), panneau lumineux (ARectLight), ambiante (ASkyLight)
+    # Lumières
     a_soleil = False
     a_ciel_lum = False
     a_lumiere_locale = False
@@ -595,16 +757,174 @@ def _construire():
                     pass
             acteurs_poses += 1
 
+    # Vent directionnel (U3)
+    vent = scene_info.get("vent")
+    vent_lu = None
+    if vent and hasattr(unreal, "WindDirectionalSource"):
+        w_act = actor_sub.spawn_actor_from_class(
+            unreal.WindDirectionalSource,
+            unreal.Vector(0.0, 0.0, 200.0),
+            _rotateur(vent["rotation"]),
+        )
+        if w_act:
+            w_act.set_actor_label("VentHumalis")
+            w_comp = w_act.component
+            force = max(0.0, float(vent.get("force", 0.4)))
+            try:
+                w_comp.set_strength(force)
+                w_comp.set_speed(0.5 + force * 1.5)
+            except Exception:
+                pass
+            vent_lu = {"strength": force, "speed": 0.5 + force * 1.5}
+            acteurs_poses += 1
+
+    # PostProcessVolume : rendu realiste (Lumen, exposition, halo, AO, LUT .cube) et lumiere indirecte
     ppv = actor_sub.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0.0, 0.0, 0.0), unreal.Rotator(0.0, 0.0, 0.0))
     if ppv:
         ppv.set_actor_label("PostTraitementHumalis")
         ppv.set_editor_property("unbound", True)
+        settings = ppv.get_editor_property("settings")
+        if scene_info.get("realiste") or scene_info.get("lumiereIndirecte"):
+            try:
+                settings.set_editor_property("override_dynamic_global_illumination_method", True)
+                settings.set_editor_property("dynamic_global_illumination_method", unreal.DynamicGlobalIlluminationMethod.LUMEN)
+                settings.set_editor_property("override_reflection_method", True)
+                settings.set_editor_property("reflection_method", unreal.ReflectionMethod.LUMEN)
+            except Exception:
+                pass
+        if scene_info.get("lumiereIndirecteSuitSoleil"):
+            try:
+                settings.set_editor_property("override_lumen_scene_lighting_update_speed", True)
+                settings.set_editor_property("lumen_scene_lighting_update_speed", 4.0)
+                settings.set_editor_property("override_lumen_final_gather_lighting_update_speed", True)
+                settings.set_editor_property("lumen_final_gather_lighting_update_speed", 4.0)
+            except Exception:
+                pass
+        reg = scene_info.get("reglagesRealiste")
+        if reg:
+            try:
+                if "exposition" in reg:
+                    settings.set_editor_property("override_auto_exposure_method", True)
+                    settings.set_editor_property("auto_exposure_method", unreal.AutoExposureMethod.AEM_MANUAL)
+                    settings.set_editor_property("override_auto_exposure_bias", True)
+                    settings.set_editor_property("auto_exposure_bias", math.log2(max(0.05, float(reg["exposition"]))))
+                else:
+                    settings.set_editor_property("override_auto_exposure_method", True)
+                    settings.set_editor_property("auto_exposure_method", unreal.AutoExposureMethod.AEM_HISTOGRAM)
+            except Exception:
+                pass
+            try:
+                settings.set_editor_property("override_bloom_intensity", True)
+                settings.set_editor_property("bloom_intensity", 0.0 if reg.get("sansHalo") else float(reg.get("halo", 0.4)) * 1.2)
+            except Exception:
+                pass
+            try:
+                settings.set_editor_property("override_ambient_occlusion_intensity", True)
+                settings.set_editor_property("ambient_occlusion_intensity", 0.0 if reg.get("sansContact") else 0.6)
+            except Exception:
+                pass
+            et = reg.get("etalonnage")
+            if et and et.get("image"):
+                tex_lut = _importer_lut(racine_projet, et["image"])
+                if tex_lut is not None:
+                    try:
+                        settings.set_editor_property("override_color_grading_lut", True)
+                        settings.set_editor_property("color_grading_lut", tex_lut)
+                        settings.set_editor_property("override_color_grading_intensity", True)
+                        settings.set_editor_property("color_grading_intensity", max(0.0, min(1.0, float(et.get("force", 1.0)))))
+                    except Exception:
+                        pass
+        ppv.set_editor_property("settings", settings)
         acteurs_poses += 1
+
+    # Lieux de reflets (BoxReflectionCapture, U3)
+    reflets_lus = []
+    for i, ref in enumerate(donnees.get("reflets", [])):
+        if hasattr(unreal, "BoxReflectionCapture"):
+            cap = actor_sub.spawn_actor_from_class(
+                unreal.BoxReflectionCapture,
+                _vecteur(ref["position"]),
+                unreal.Rotator(0.0, 0.0, 0.0),
+            )
+            if cap:
+                cap.set_actor_label(f"Reflets_{i}")
+                cap.set_actor_scale3d(_vecteur(ref["echelle"]))
+                pos = cap.get_actor_location()
+                reflets_lus.append({
+                    "label": cap.get_actor_label(),
+                    "position": {"x": pos.x, "y": pos.y, "z": pos.z},
+                })
+                acteurs_poses += 1
+
+    # Surfaces d'eau (U3)
+    eaux_lues = []
+    mesh_plan = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Plane.Plane")
+    for i, eau in enumerate(donnees.get("eaux", [])):
+        if not mesh_plan:
+            continue
+        act = actor_sub.spawn_actor_from_class(
+            unreal.StaticMeshActor,
+            _vecteur(eau["position"]),
+            _rotateur(eau["rotation"]),
+        )
+        if act:
+            act.set_actor_label(f"Eau_{i}")
+            act.static_mesh_component.set_static_mesh(mesh_plan)
+            act.set_actor_scale3d(_vecteur(eau["echelle"]))
+            act.static_mesh_component.set_editor_property("cast_shadow", False)
+            mat_eau, meta_eau = _creer_materiau_eau(f"Eau_{_nom_actif(scene_info['nom'], 'S')}_{i}", eau["couleur"], eau.get("vagues", 0.15), vent)
+            if mat_eau:
+                act.static_mesh_component.set_material(0, mat_eau)
+            eaux_lues.append({
+                "label": act.get_actor_label(),
+                "vagues": float(eau.get("vagues", 0.15)),
+                "blend_mode": meta_eau.get("blend_mode", ""),
+            })
+            acteurs_poses += 1
+
+    # Terrains (.glb généré depuis .hterr + matériau de pente 35°–45°, U3)
+    terrains_lus = []
+    for i, ter in enumerate(donnees.get("terrains", [])):
+        fichier = ter.get("fichier")
+        if not fichier:
+            continue
+        if fichier not in modeles_importes:
+            modeles_importes[fichier] = _importer_modele(racine_projet, fichier)
+        info = modeles_importes[fichier]
+        mat_ter = None
+        nom_plat = ter.get("materiau")
+        nom_pente = ter.get("materiauPente")
+        if nom_pente:
+            mat_ter = _creer_materiau_terrain(
+                racine_projet,
+                f"Terrain_{_nom_actif(scene_info['nom'], 'S')}_{i}",
+                specs_materiaux.get(nom_plat) if nom_plat else None,
+                specs_materiaux.get(nom_pente),
+            )
+        elif nom_plat and nom_plat in materiaux_crees:
+            mat_ter = materiaux_crees[nom_plat]
+        for j, mesh in enumerate(info["static"]):
+            act = actor_sub.spawn_actor_from_class(
+                unreal.StaticMeshActor,
+                _vecteur(ter["position"]),
+                unreal.Rotator(0.0, 0.0, 0.0),
+            )
+            if act:
+                act.set_actor_label(f"Terrain_{i}_{j}")
+                act.static_mesh_component.set_static_mesh(mesh)
+                if mat_ter:
+                    act.static_mesh_component.set_material(0, mat_ter)
+                terrains_lus.append({
+                    "label": act.get_actor_label(),
+                    "materiau": nom_plat,
+                    "materiau_pente": nom_pente,
+                })
+                acteurs_poses += 1
 
     # Formes et modèles glTF
     for i, forme in enumerate(donnees.get("formes", [])):
         genre = forme["genre"]
-        if genre in ("cube", "sphere", "plan", "eau"):
+        if genre in ("cube", "sphere", "plan"):
             if _poser_primitive(racine_projet, actor_sub, forme, materiaux_crees, i):
                 acteurs_poses += 1
         elif genre == "modele":
@@ -626,6 +946,8 @@ def _construire():
                     act.set_actor_scale3d(_vecteur(forme["echelle"]))
                     if forme.get("sansOmbre"):
                         act.static_mesh_component.set_editor_property("cast_shadow", False)
+                    if forme.get("feuillage"):
+                        act.tags = list(act.tags) + ["HumalisFeuillage"]
                     nom_mat = forme.get("materiau")
                     if nom_mat and nom_mat in materiaux_crees and materiaux_crees[nom_mat]:
                         act.static_mesh_component.set_material(0, materiaux_crees[nom_mat])
@@ -644,15 +966,72 @@ def _construire():
                         act.skeletal_mesh_component.set_editor_property("cast_shadow", False)
                     acteurs_poses += 1
 
-    if not level_sub.save_current_level():
-        raise RuntimeError(f"Impossible d'enregistrer le niveau {CHEMIN_CARTE}")
-    unreal.EditorAssetLibrary.save_directory("/Game", only_if_is_dirty=False, recursive=True)
+    # Instances HISM (modeles ... selon, U3)
+    instances_lues = []
+    for i, grp in enumerate(donnees.get("instances", [])):
+        fichier = grp.get("fichier")
+        transfos = grp.get("transformations", [])
+        if not fichier:
+            continue
+        if fichier not in modeles_importes:
+            modeles_importes[fichier] = _importer_modele(racine_projet, fichier)
+        if grp.get("modeleLointain") and grp["modeleLointain"] not in modeles_importes:
+            modeles_importes[grp["modeleLointain"]] = _importer_modele(racine_projet, grp["modeleLointain"])
+        info = modeles_importes[fichier]
+        portee_cm = int(max(100.0, float(grp.get("portee", 200.0)) * 100.0))
+        for j, mesh in enumerate(info["static"]):
+            act = actor_sub.spawn_actor_from_class(unreal.Actor, unreal.Vector(0.0, 0.0, 0.0), unreal.Rotator(0.0, 0.0, 0.0))
+            if not act:
+                continue
+            act.set_actor_label(f"Instances_{i}_{j}")
+            tags = ["HumalisInstances"]
+            if grp.get("feuillage"):
+                tags.append("HumalisFeuillage")
+            act.tags = tags
+            comp_cls = getattr(unreal, "HierarchicalInstancedStaticMeshComponent", unreal.InstancedStaticMeshComponent)
+            comp = None
+            if hasattr(unreal, "SubobjectDataSubsystem"):
+                sub = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+                lib = unreal.SubobjectDataBlueprintFunctionLibrary
+                handles = sub.k2_gather_subobject_data_for_instance(act)
+                if handles:
+                    params = unreal.AddNewSubobjectParams(parent_handle=handles[0], new_class=comp_cls)
+                    new_handle, _fail = sub.add_new_subobject(params)
+                    comp = lib.get_object(lib.get_data(new_handle))
+            if comp:
+                comp.set_static_mesh(mesh)
+                try:
+                    comp.set_cull_distances(0, portee_cm)
+                except Exception:
+                    pass
+                if grp.get("sansOmbre"):
+                    comp.set_editor_property("cast_shadow", False)
+                for tr in transfos:
+                    t = unreal.Transform(
+                        location=_vecteur(tr["position"]),
+                        rotation=_rotateur(tr["rotation"]),
+                        scale=_vecteur(tr["echelle"]),
+                    )
+                    comp.add_instance(t, True)
+                instances_lues.append({
+                    "label": act.get_actor_label(),
+                    "count": int(comp.get_instance_count()),
+                    "cull_distance_max": portee_cm,
+                    "feuillage": bool(grp.get("feuillage", False)),
+                    "modele_lointain": grp.get("modeleLointain"),
+                })
+                acteurs_poses += 1
 
-    # Relecture directe des acteurs et réglages depuis l'éditeur Unreal pour le rapport
+    if not level_sub.save_current_level():
+        raise RuntimeError(f"Impossible d'enregistrer le niveau {chemin_carte}")
+
+    # Relecture directe des acteurs et réglages depuis l'éditeur Unreal
     projecteurs_lus = []
     panneaux_lus = []
     classes_lues = {}
     brouillard_lu = None
+    ppv_lu = None
+    cam_lue = None
     for act in actor_sub.get_all_level_actors():
         cls = act.get_class().get_name()
         classes_lues[cls] = classes_lues.get(cls, 0) + 1
@@ -686,25 +1065,95 @@ def _construire():
                 "start_distance": float(c.get_editor_property("start_distance")),
                 "volumetric_fog": bool(c.get_editor_property("enable_volumetric_fog")),
             }
+        elif isinstance(act, unreal.PostProcessVolume):
+            st = act.get_editor_property("settings")
+            lumen_gi = "LUMEN" in str(st.get_editor_property("dynamic_global_illumination_method"))
+            lut_obj = None
+            try:
+                lut_obj = st.get_editor_property("color_grading_lut")
+            except Exception:
+                pass
+            lumen_speed = 1.0
+            try:
+                lumen_speed = float(st.get_editor_property("lumen_scene_lighting_update_speed"))
+            except Exception:
+                pass
+            ppv_lu = {
+                "lumen_gi": lumen_gi,
+                "lumen_update_speed": lumen_speed,
+                "bloom_intensity": float(st.get_editor_property("bloom_intensity")),
+                "color_grading_intensity": float(st.get_editor_property("color_grading_intensity")),
+                "color_grading_lut": lut_obj is not None,
+            }
+        elif isinstance(act, unreal.CineCameraActor):
+            cc = act.get_cine_camera_component()
+            fs = cc.focus_settings
+            cam_lue = {
+                "position": cam_data["position"],
+                "rotation": cam_data["rotation"],
+                "champ": cam_data.get("champ", 60.0),
+                "focal_length": float(cc.current_focal_length),
+                "current_aperture": float(cc.current_aperture),
+                "focus_method": str(fs.focus_method),
+                "manual_focus_distance": float(fs.manual_focus_distance),
+            }
 
-    rapport = {
-        "niveau": CHEMIN_CARTE,
+    return {
+        "niveau": chemin_carte,
+        "nom": scene_info["nom"],
         "acteurs": acteurs_poses,
         "classes": classes_lues,
-        "modeles_importes": {k: len(v["static"]) + len(v["skeletal"]) for k, v in modeles_importes.items()},
-        "nanite_actifs": sum(v["nanite_actifs"] for v in modeles_importes.values()),
         "projecteurs": projecteurs_lus,
         "panneaux": panneaux_lus,
-        "materiaux": materiaux_meta,
+        "reflets": reflets_lus,
+        "eaux": eaux_lues,
+        "terrains": terrains_lus,
+        "instances": instances_lues,
         "brouillard": brouillard_lu,
-        "camera": cam_data,
+        "vent": vent_lu,
+        "post_process": ppv_lu,
+        "camera": cam_lue or cam_data,
+    }
+
+
+def _construire():
+    racine_projet = os.path.normpath(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
+    chemin_json = os.path.join(racine_projet, "Scripts", "donnees_scene.json")
+    with open(chemin_json, "r", encoding="utf-8") as f:
+        donnees = json.load(f)
+
+    level_sub = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    actor_sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+
+    modeles_importes = {}
+    materiaux_crees = {}
+    materiaux_meta = {}
+    liste_scenes = donnees.get("scenes") or [donnees]
+    cartes = {}
+    premier = None
+    for sc in liste_scenes:
+        res = _assembler_carte(racine_projet, sc, level_sub, actor_sub, modeles_importes, materiaux_crees, materiaux_meta)
+        cartes[sc["scene"]["nom"]] = res
+        if premier is None:
+            premier = res
+
+    if len(liste_scenes) > 1 and unreal.EditorAssetLibrary.does_asset_exist(CHEMIN_CARTE):
+        level_sub.load_level(CHEMIN_CARTE)
+    unreal.EditorAssetLibrary.save_directory("/Game", only_if_is_dirty=False, recursive=True)
+
+    rapport = {
+        **premier,
+        "cartes": cartes,
+        "modeles_importes": {k: len(v["static"]) + len(v["skeletal"]) for k, v in modeles_importes.items()},
+        "nanite_actifs": sum(v["nanite_actifs"] for v in modeles_importes.values()),
+        "materiaux": materiaux_meta,
         "version_ue": unreal.SystemLibrary.get_engine_version(),
     }
     dossier_saved = os.path.join(racine_projet, "Saved")
     os.makedirs(dossier_saved, exist_ok=True)
     with open(os.path.join(dossier_saved, "humalis-import.json"), "w", encoding="utf-8") as f:
         json.dump(rapport, f, indent=2, ensure_ascii=False)
-    unreal.log(f"Humalis : niveau {CHEMIN_CARTE} assemblé ({acteurs_poses} acteurs).")
+    unreal.log(f"Humalis : {len(cartes)} niveau(x) assemblé(s) ({premier['acteurs']} acteurs sur {CHEMIN_CARTE}).")
 
 
 _construire()

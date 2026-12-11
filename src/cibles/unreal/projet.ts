@@ -15,10 +15,12 @@ import type { Application, Ecran, NoeudVue, Valeur } from '../../ri/types.js';
 import { scenesDe, type FormeRI, type MateriauRI, type SceneRI } from '../../ri/jeux.js';
 import { mediasLocaux, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import { fichiersDuGltf } from '../../ri/modeles.js';
+import { lireHscene, type FormeHscene } from '../../ri/hscene.js';
 import { contenuBinaire } from '../binaire.js';
 import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 import { refusVisionPourUnreal } from '../../analyse/vision.js';
 import { configurationConstruction16Go } from './outils.js';
+import { hlutVersLutPng256x16, hterrVersGlb } from './ressources.js';
 import {
   couleurVersLineaire,
   echelleBoiteVersUnreal,
@@ -152,8 +154,9 @@ export function fichiers3dPourUnreal(application: Application): { fichier: strin
     }
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
   };
-  const scene3d = scenesDuFichier(application).find((s) => s.troisD);
-  if (scene3d) voir(scene3d.corps, scene3d.ligne);
+  for (const scene3d of scenesDuFichier(application).filter((s) => s.troisD)) {
+    voir(scene3d.corps, scene3d.ligne);
+  }
   return [...trouves].map(([fichier, ligne]) => ({ fichier, ligne }));
 }
 
@@ -291,8 +294,58 @@ interface LumiereUnrealJson {
   hauteur?: number;
 }
 
+interface ReglagesRealisteUnrealJson {
+  exposition?: number;
+  halo?: number;
+  sansHalo?: boolean;
+  sansContact?: boolean;
+  etalonnage?: { image: string; force: number };
+}
+
+interface RefletsUnrealJson {
+  position: Vecteur3;
+  echelle: Vecteur3;
+  largeur: number;
+  hauteur: number;
+  profondeur: number;
+}
+
+interface EauUnrealJson {
+  position: Vecteur3;
+  rotation: RotateurUnreal;
+  echelle: Vecteur3;
+  couleur: CouleurLineaire;
+  vagues: number;
+}
+
+interface TerrainUnrealJson {
+  fichier: string;
+  position: Vecteur3;
+  largeur: number;
+  profondeur: number;
+  hauteur: number;
+  materiau?: string;
+  materiauPente?: string;
+  couleur?: CouleurLineaire;
+}
+
+interface InstanceUnrealJson {
+  fichier: string;
+  portee: number;
+  modeleLointain?: string;
+  distanceLointain?: number;
+  feuillage?: boolean;
+  sansOmbre?: boolean;
+  transformations: Array<{
+    position: Vecteur3;
+    rotation: RotateurUnreal;
+    echelle: Vecteur3;
+  }>;
+}
+
 interface DonneesSceneUnreal {
   version: number;
+  carte: string;
   scene: {
     nom: string;
     titre: string;
@@ -301,16 +354,24 @@ interface DonneesSceneUnreal {
     hauteur: number;
     fond?: CouleurLineaire;
     realiste: boolean;
+    reglagesRealiste?: ReglagesRealisteUnrealJson;
     lumiereIndirecte: boolean;
+    lumiereIndirecteSuitSoleil?: boolean;
+    vent?: { rotation: RotateurUnreal; force: number; x: number; z: number };
   };
   camera: {
     position: Vecteur3;
     rotation: RotateurUnreal;
     champ: number;
+    miseAuPoint?: { distanceCm: number; flou: number };
   };
   materiaux: Record<string, MateriauUnrealJson>;
   formes: FormeUnrealJson[];
   lumieres: LumiereUnrealJson[];
+  reflets: RefletsUnrealJson[];
+  eaux: EauUnrealJson[];
+  terrains: TerrainUnrealJson[];
+  instances: InstanceUnrealJson[];
   ciel?: {
     heure?: number;
     nuages?: number;
@@ -402,6 +463,9 @@ function extraireSceneUnreal(
   ecran: Ecran,
   scene: SceneRI,
   nom: string,
+  carte: string,
+  options: OptionsUnreal,
+  ressourcesGenerees: Map<string, string>,
 ): { donnees: DonneesSceneUnreal; copies3d: { fichier: string; vers: string }[]; diagnostics: Diagnostic[] } {
   const env = construireEnvironnementPage(ecran);
   const diagnostics: Diagnostic[] = [];
@@ -418,21 +482,167 @@ function extraireSceneUnreal(
     return vers;
   };
 
+  const resoudreModeleHscene = (copieHmod: string | undefined): string | undefined => {
+    if (!copieHmod) return undefined;
+    const sansHmod = copieHmod.replace(/\.hmod$/i, '');
+    if (options.fichiers3d?.has(sansHmod)) return sansHmod;
+    for (const cle of options.fichiers3d?.keys() ?? []) {
+      if (nomDeLaCopie(cle) === sansHmod || cle === sansHmod) return cle;
+    }
+    return sansHmod;
+  };
+
   const titre = application.site?.nom ?? extraireTitre(ecran, env, nom);
   const description = texteStatique(scene.description, env) ?? scene.nom;
   const fondTexte = texteStatique(scene.fond, env);
   const fond = fondTexte && fondTexte !== 'ciel' ? couleurVersLineaire(fondTexte) : undefined;
 
+  let cameraOeil: [number, number, number] = [0, 2, 8];
   let camera: DonneesSceneUnreal['camera'] = {
     position: positionVersUnreal(0, 2, 8),
     rotation: rotateurRegardVersUnreal([0, 2, 8], [0, 0, 0]),
     champ: 60,
   };
+  let miseAuPointBrute: { suivi?: [number, number, number]; distance?: number; flou: number } | undefined;
   const formes: FormeUnrealJson[] = [];
   const lumieres: LumiereUnrealJson[] = [];
+  const reflets: RefletsUnrealJson[] = [];
+  const eaux: EauUnrealJson[] = [];
+  const terrains: TerrainUnrealJson[] = [];
+  const instances: InstanceUnrealJson[] = [];
   let ciel: DonneesSceneUnreal['ciel'];
   let brouillard: DonneesSceneUnreal['brouillard'];
   const genresAvertis = new Set<string>();
+
+  const ajouterTerrain = (
+    fichier: string,
+    ox: number,
+    oy: number,
+    oz: number,
+    largeur: number,
+    profondeur: number,
+    hauteur: number,
+    materiau?: string,
+    materiauPente?: string,
+    couleurHex?: string,
+  ): void => {
+    const info = options.medias?.get(fichier);
+    if (!info || info.genre !== 'terrain' || info.contenu === undefined) return;
+    const octetsHterr = Uint8Array.from(Buffer.from(info.contenu, 'base64'));
+    const glb = hterrVersGlb(octetsHterr, { ox, oy, oz, largeur, profondeur, hauteur });
+    const nomGlb = `${nomDeLaCopie(fichier).replace(/\.[^.]+$/, '')}_${terrains.length}.glb`;
+    const chemin = `Medias/terrains/${nomGlb}`;
+    ressourcesGenerees.set(chemin, contenuBinaire(Buffer.from(glb).toString('base64')));
+    terrains.push({
+      fichier: chemin,
+      position: positionVersUnreal(ox, oy, oz),
+      largeur,
+      profondeur,
+      hauteur,
+      ...(materiau ? { materiau } : {}),
+      ...(materiauPente ? { materiauPente } : {}),
+      ...(couleurHex ? { couleur: couleurVersLineaire(couleurHex) } : {}),
+    });
+  };
+
+  const traiterFormeHscene = (fh: FormeHscene): void => {
+    const x = fh.x ?? 0;
+    const y = fh.y ?? 0;
+    const z = fh.z ?? 0;
+    const ec = fh.e ?? 1;
+    const rot = rotationVersUnreal(fh.rx ?? 0, fh.ry ?? 0, fh.rz ?? 0);
+    switch (fh.g) {
+      case 'cube':
+        formes.push({
+          genre: 'cube',
+          position: positionVersUnreal(x, y, z),
+          rotation: rot,
+          echelle: echelleBoiteVersUnreal((fh.l ?? 1) * ec, (fh.h ?? 1) * ec, (fh.p ?? 1) * ec),
+          ...(fh.mat ? { materiau: fh.mat } : {}),
+          ...(fh.c ? { couleur: couleurVersLineaire(fh.c) } : {}),
+          ...(fh.so ? { sansOmbre: true } : {}),
+        });
+        return;
+      case 'sphere':
+        formes.push({
+          genre: 'sphere',
+          position: positionVersUnreal(x, y, z),
+          rotation: rot,
+          echelle: echelleSphereVersUnreal((fh.r ?? 0.5) * ec),
+          ...(fh.mat ? { materiau: fh.mat } : {}),
+          ...(fh.c ? { couleur: couleurVersLineaire(fh.c) } : {}),
+          ...(fh.so ? { sansOmbre: true } : {}),
+        });
+        return;
+      case 'plan':
+        formes.push({
+          genre: 'plan',
+          position: positionVersUnreal(x, y, z),
+          rotation: rot,
+          echelle: echellePlanVersUnreal((fh.l ?? 10) * ec, (fh.p ?? fh.h ?? 10) * ec),
+          ...(fh.mat ? { materiau: fh.mat } : {}),
+          ...(fh.c ? { couleur: couleurVersLineaire(fh.c) } : {}),
+          ...(fh.so ? { sansOmbre: true } : {}),
+        });
+        return;
+      case 'mod': {
+        const src = resoudreModeleHscene(fh.m);
+        if (!src) return;
+        const vers = enregistrerCopie3d(src, 'modeles');
+        if (!vers) return;
+        const lointainSrc = resoudreModeleHscene(fh.ml);
+        const lointain = lointainSrc ? enregistrerCopie3d(lointainSrc, 'modeles') : undefined;
+        formes.push({
+          genre: 'modele',
+          fichier: vers,
+          position: positionVersUnreal(x, y, z),
+          rotation: rot,
+          echelle: { x: ec, y: ec, z: ec },
+          ...(fh.so ? { sansOmbre: true } : {}),
+          ...(lointain ? { modeleLointain: lointain, distanceLointain: fh.dl ?? 80 } : {}),
+        });
+        return;
+      }
+      case 'mods': {
+        const src = resoudreModeleHscene(fh.m);
+        if (!src) return;
+        const vers = enregistrerCopie3d(src, 'modeles');
+        if (!vers) return;
+        const lointainSrc = resoudreModeleHscene(fh.ml);
+        const lointain = lointainSrc ? enregistrerCopie3d(lointainSrc, 'modeles') : undefined;
+        const transformations = (fh.src ?? []).map(([ix, iy, iz, irx, iry, irz, iec]) => ({
+          position: positionVersUnreal(ix, iy, iz),
+          rotation: rotationVersUnreal(irx, iry, irz),
+          echelle: { x: iec, y: iec, z: iec },
+        }));
+        if (transformations.length > 0) {
+          instances.push({
+            fichier: vers,
+            portee: fh.pt ?? 200,
+            ...(lointain ? { modeleLointain: lointain, distanceLointain: fh.dl ?? 80 } : {}),
+            ...(fh.so ? { sansOmbre: true } : {}),
+            transformations,
+          });
+        }
+        return;
+      }
+      case 'terrain': {
+        if (fh.hf) {
+          ajouterTerrain(fh.hf, x, y, z, fh.l ?? 100, fh.p ?? 100, fh.h ?? 20, fh.mat, fh.mp, fh.c);
+        }
+        return;
+      }
+      case 'lum':
+        lumieres.push({
+          genre: 'point',
+          position: positionVersUnreal(x, y, z),
+          intensite: fh.i ?? 1,
+          portee: fh.p ?? 10,
+          ...(fh.c ? { couleur: couleurVersLineaire(fh.c) } : {}),
+        });
+        return;
+    }
+  };
 
   const traiterForme = (f: FormeRI, envLocal: Map<string, ValeurStatique>): void => {
     const x = nombreStatique(f.x, envLocal, 0);
@@ -446,6 +656,7 @@ function extraireSceneUnreal(
       case 'vue': {
         const champ = nombreStatique(f.champ, envLocal, 60);
         const cible = tripletStatique(f.cible, envLocal, [0, 0, 0]);
+        cameraOeil = [x, y, z];
         camera = {
           position: positionVersUnreal(x, y, z),
           rotation: rotateurRegardVersUnreal([x, y, z], cible),
@@ -462,11 +673,27 @@ function extraireSceneUnreal(
         const sy = suivi && typeof suivi === 'object' && !Array.isArray(suivi) && typeof suivi.y === 'number' ? suivi.y : 0;
         const sz = suivi && typeof suivi === 'object' && !Array.isArray(suivi) && typeof suivi.z === 'number' ? suivi.z : 0;
         const oeil: [number, number, number] = [sx, sy + dist / 3, sz + dist];
+        cameraOeil = oeil;
         camera = {
           position: positionVersUnreal(oeil[0], oeil[1], oeil[2]),
           rotation: rotateurRegardVersUnreal(oeil, [sx, sy, sz]),
           champ,
         };
+        return;
+      }
+      case 'miseAuPoint': {
+        const flou = Math.max(0, Math.min(1, nombreStatique(f.flou, envLocal, 0.5)));
+        if (f.suivi) {
+          const suivi = evaluerValeur(f.suivi, envLocal);
+          if (suivi && typeof suivi === 'object' && !Array.isArray(suivi)) {
+            const sx = typeof suivi.x === 'number' ? suivi.x : 0;
+            const sy = typeof suivi.y === 'number' ? suivi.y : 0;
+            const sz = typeof suivi.z === 'number' ? suivi.z : 0;
+            miseAuPointBrute = { suivi: [sx, sy, sz], flou };
+          }
+        } else if (f.distance) {
+          miseAuPointBrute = { distance: Math.max(0.1, nombreStatique(f.distance, envLocal, 10)), flou };
+        }
         return;
       }
       case 'cube': {
@@ -497,12 +724,11 @@ function extraireSceneUnreal(
         });
         return;
       }
-      case 'plan':
-      case 'eau': {
+      case 'plan': {
         const l = nombreStatique(f.largeur, envLocal, 10) * echelle;
         const p = nombreStatique(f.profondeur ?? f.hauteur, envLocal, 10) * echelle;
         formes.push({
-          genre: f.genre,
+          genre: 'plan',
           position: positionVersUnreal(x, y, z),
           rotation: rotationVersUnreal(rot3[0], rot3[1], rot3[2]),
           echelle: echellePlanVersUnreal(l, p),
@@ -510,6 +736,39 @@ function extraireSceneUnreal(
           ...(couleurHex ? { couleur: couleurVersLineaire(couleurHex) } : {}),
           ...(f.sansOmbre ? { sansOmbre: true } : {}),
         });
+        return;
+      }
+      case 'eau': {
+        const l = nombreStatique(f.largeur, envLocal, 10) * echelle;
+        const p = nombreStatique(f.profondeur ?? f.hauteur, envLocal, 10) * echelle;
+        eaux.push({
+          position: positionVersUnreal(x, y, z),
+          rotation: rotationVersUnreal(rot3[0], rot3[1], rot3[2]),
+          echelle: echellePlanVersUnreal(l, p),
+          couleur: couleurVersLineaire(couleurHex ?? '#2f6f73'),
+          vagues: Math.max(0, Math.min(1, nombreStatique(f.vagues, envLocal, 0.15))),
+        });
+        return;
+      }
+      case 'reflets': {
+        const l = Math.max(0.5, nombreStatique(f.largeur, envLocal, 10));
+        const h = Math.max(0.5, nombreStatique(f.hauteur, envLocal, 4));
+        const p = Math.max(0.5, nombreStatique(f.profondeur, envLocal, 10));
+        reflets.push({
+          position: positionVersUnreal(x, y, z),
+          echelle: echelleBoiteVersUnreal(l, h, p),
+          largeur: l,
+          hauteur: h,
+          profondeur: p,
+        });
+        return;
+      }
+      case 'terrain': {
+        if (!f.fichier) return;
+        const l = Math.max(1, nombreStatique(f.largeur, envLocal, 100));
+        const p = Math.max(1, nombreStatique(f.profondeur, envLocal, 100));
+        const h = Math.max(0.1, nombreStatique(f.hauteur, envLocal, 20));
+        ajouterTerrain(f.fichier, x, y, z, l, p, h, f.materiau, f.materiauPente, couleurHex);
         return;
       }
       case 'modele': {
@@ -534,7 +793,10 @@ function extraireSceneUnreal(
         if (!f.fichier) return;
         const vers = enregistrerCopie3d(f.fichier, 'modeles');
         if (!vers) return;
+        const lointain = f.modeleLointain ? enregistrerCopie3d(f.modeleLointain, 'modeles') : undefined;
+        const portee = Math.max(5, nombreStatique(f.portee, envLocal, 200));
         const source = evaluerValeur(f.sourceInstances, envLocal);
+        const transformations: InstanceUnrealJson['transformations'] = [];
         if (Array.isArray(source)) {
           for (const item of source) {
             if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
@@ -545,16 +807,37 @@ function extraireSceneUnreal(
             const iry = typeof item.ry === 'number' ? item.ry : typeof item.rotation === 'number' ? item.rotation : 0;
             const irz = typeof item.rz === 'number' ? item.rz : 0;
             const iec = typeof item.echelle === 'number' ? item.echelle : 1;
-            formes.push({
-              genre: 'modele',
-              fichier: vers,
+            transformations.push({
               position: positionVersUnreal(ix, iy, iz),
               rotation: rotationVersUnreal(irx, iry, irz),
               echelle: { x: iec, y: iec, z: iec },
-              ...(f.sansOmbre ? { sansOmbre: true } : {}),
             });
           }
         }
+        instances.push({
+          fichier: vers,
+          portee,
+          ...(lointain ? { modeleLointain: lointain, distanceLointain: nombreStatique(f.distanceLointain, envLocal, 80) } : {}),
+          ...(f.feuillage ? { feuillage: true } : {}),
+          ...(f.sansOmbre ? { sansOmbre: true } : {}),
+          transformations,
+        });
+        return;
+      }
+      case 'morceau': {
+        if (!f.fichier) return;
+        const info = options.medias?.get(f.fichier);
+        if (!info || info.genre !== 'morceau' || info.contenu === undefined) return;
+        try {
+          const contenu = lireHscene(Uint8Array.from(Buffer.from(info.contenu, 'base64')), f.fichier);
+          for (const fh of contenu.formes) traiterFormeHscene(fh);
+        } catch {
+          // Un morceau illisible est déjà signalé par la commande.
+        }
+        return;
+      }
+      case 'zone': {
+        if (f.corps) parcourir(f.corps, envLocal);
         return;
       }
       case 'soleil': {
@@ -682,9 +965,60 @@ function extraireSceneUnreal(
 
   parcourir(scene.corps, env);
 
+  if (miseAuPointBrute) {
+    const distMetres =
+      miseAuPointBrute.distance !== undefined
+        ? miseAuPointBrute.distance
+        : miseAuPointBrute.suivi
+          ? Math.max(
+              0.1,
+              Math.hypot(
+                miseAuPointBrute.suivi[0] - cameraOeil[0],
+                miseAuPointBrute.suivi[1] - cameraOeil[1],
+                miseAuPointBrute.suivi[2] - cameraOeil[2],
+              ),
+            )
+          : 10;
+    camera.miseAuPoint = {
+      distanceCm: Math.round(distMetres * 100 * 100) / 100,
+      flou: miseAuPointBrute.flou,
+    };
+  }
+
+  let reglagesRealiste: ReglagesRealisteUnrealJson | undefined;
+  if (scene.realiste) {
+    reglagesRealiste = {
+      ...(scene.realiste.exposition !== undefined ? { exposition: scene.realiste.exposition } : {}),
+      ...(scene.realiste.halo !== undefined ? { halo: scene.realiste.halo } : {}),
+      ...(scene.realiste.sansHalo ? { sansHalo: true } : {}),
+      ...(scene.realiste.sansContact ? { sansContact: true } : {}),
+    };
+    if (scene.realiste.etalonnage) {
+      const infoLut = options.medias?.get(scene.realiste.etalonnage.fichier);
+      if (infoLut && infoLut.genre === 'etalonnage' && infoLut.contenu !== undefined) {
+        const octetsHlut = Uint8Array.from(Buffer.from(infoLut.contenu, 'base64'));
+        const pngLut = hlutVersLutPng256x16(octetsHlut);
+        const nomPng = `${nomDeLaCopie(scene.realiste.etalonnage.fichier).replace(/\.[^.]+$/, '')}.png`;
+        const cheminLut = `Medias/etalonnages/${nomPng}`;
+        ressourcesGenerees.set(cheminLut, contenuBinaire(Buffer.from(pngLut).toString('base64')));
+        reglagesRealiste.etalonnage = { image: cheminLut, force: scene.realiste.etalonnage.force };
+      }
+    }
+  }
+
+  const vent = scene.vent
+    ? {
+        rotation: rotateurDirectionVersUnreal([scene.vent.x, 0, scene.vent.z]),
+        force: scene.vent.force,
+        x: scene.vent.x,
+        z: scene.vent.z,
+      }
+    : undefined;
+
   return {
     donnees: {
-      version: 1,
+      version: 2,
+      carte,
       scene: {
         nom: scene.nom,
         titre,
@@ -693,12 +1027,19 @@ function extraireSceneUnreal(
         hauteur: Math.round(scene.hauteur),
         ...(fond ? { fond } : {}),
         realiste: Boolean(scene.realiste),
+        ...(reglagesRealiste ? { reglagesRealiste } : {}),
         lumiereIndirecte: Boolean(scene.indirecte),
+        ...(scene.indirecte?.suitLeSoleil ? { lumiereIndirecteSuitSoleil: true } : {}),
+        ...(vent ? { vent } : {}),
       },
       camera,
       materiaux: extraireMateriaux(scene.materiaux, env),
       formes,
       lumieres,
+      reflets,
+      eaux,
+      terrains,
+      instances,
       ...(ciel ? { ciel } : {}),
       ...(brouillard ? { brouillard } : {}),
     },
@@ -905,9 +1246,9 @@ Unreal Engine n'est **pas** un logiciel libre (contrairement à Godot, sous lice
 
 Unreal Engine n'est jamais imposé par Humalis : le même fichier \`${options.source}\` reste compilable vers \`--cible web\`, \`--cible godot\`, \`--cible apple\`, \`--cible android\` et \`--cible windows\`.
 
-## État de la cible (étape U1)
+## État de la cible (étapes U1 à U3)
 
-Cette étape assemble le squelette du projet Unreal Engine ${VERSION_UNREAL} et le niveau statique (primitives, modèles glTF, caméra, lumières, ciel, brouillard) avec les phrases existantes du langage. Les matériaux avancés Substrate, les séquences vidéo cinématographiques (Movie Render Queue / FFmpeg), la logique interactive C++ et l'empaquetage arrivent aux étapes suivantes (U2 à U8).
+Cette cible assemble le projet Unreal Engine ${VERSION_UNREAL} et ses niveaux statiques (primitives, modèles glTF par Interchange avec Nanite automatique, matériaux PBR complets y compris vernis/translucidité/verre, caméra et mise au point, projecteurs \`ASpotLight\` et panneaux lumineux \`ARectLight\`, ciel physique ou HDR, brouillard, rendu réaliste Lumen/exposition/halo/table de couleurs, lumière indirecte, reflets, eau, vent, terrain, décors \`.hscene\` et instances HISM). Les séquences vidéo cinématographiques (U4–U5), la logique interactive C++ (U6) et l'empaquetage (U7–U8) arrivent aux étapes suivantes.
 `;
 }
 
@@ -917,20 +1258,49 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
   if (refus.length > 0) return { fichiers: new Map(), diagnostics: refus };
 
   const scenes = scenesDuFichier(application);
-  const scene = scenes.find((s) => s.troisD)!;
+  const scenes3d = scenes.filter((s) => s.troisD);
+  const scene = scenes3d[0]!;
   const ecran = application.ecrans.find((e) => scenesDe(e.vue).includes(scene)) as Ecran;
   const nomProjet = nomProjetUnreal(options.nom);
 
-  const { donnees, copies3d, diagnostics } = extraireSceneUnreal(application, ecran, scene, options.nom);
+  const ressourcesGenerees = new Map<string, string>();
+  const copies3dGlobal: { fichier: string; vers: string }[] = [];
+  const copiesVuesGlobal = new Set<string>();
+  const diagnostics: Diagnostic[] = [];
+  const donneesScenes: DonneesSceneUnreal[] = [];
+  const nomsCartesUtilises = new Set<string>();
+
+  for (let idx = 0; idx < scenes3d.length; idx++) {
+    const sc = scenes3d[idx]!;
+    const ec = application.ecrans.find((e) => scenesDe(e.vue).includes(sc)) as Ecran;
+    let nomCarte = idx === 0 ? 'Principale' : nomProjetUnreal(sc.nom);
+    if (nomsCartesUtilises.has(nomCarte)) nomCarte = `${nomCarte}_${idx}`;
+    nomsCartesUtilises.add(nomCarte);
+    const extrait = extraireSceneUnreal(application, ec, sc, options.nom, `/Game/Cartes/${nomCarte}`, options, ressourcesGenerees);
+    donneesScenes.push(extrait.donnees);
+    diagnostics.push(...extrait.diagnostics);
+    for (const c of extrait.copies3d) {
+      if (!copiesVuesGlobal.has(c.fichier)) {
+        copiesVuesGlobal.add(c.fichier);
+        copies3dGlobal.push(c);
+      }
+    }
+  }
 
   for (const autre of scenes) {
-    if (autre === scene) continue;
+    if (autre.troisD) continue;
     diagnostics.push({
       gravite: 'avertissement',
       ligne: autre.ligne,
-      message: `la scène « ${autre.nom} » n'est pas encore traduite pour Unreal : le projet ne contient que la première scène 3d du fichier (« ${scene.nom} »).`,
+      message: `la scène « ${autre.nom} » n'est pas encore traduite pour Unreal : le projet ne contient que les scènes 3d du fichier (« ${scene.nom} »).`,
     });
   }
+
+  const donneesPrincipale = donneesScenes[0]!;
+  const donneesJson = {
+    ...donneesPrincipale,
+    scenes: donneesScenes,
+  };
 
   const chaqueImage = ecran.gestionnaires.find((g) => g.declencheur === 'image');
   if (chaqueImage) {
@@ -944,12 +1314,12 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
   const fichiers = new Map<string, string>([
     [MARQUE_UNREAL, `Ce dossier a été produit par Humalis (cible unreal) depuis « ${options.source} » : une nouvelle compilation le remplace.\n`],
     ['.gitignore', '# Fichiers générés par Unreal Engine\nBinaries/\nDerivedDataCache/\nIntermediate/\nSaved/\nRendus/\n*.VC.db\n*.sln\n'],
-    [`${nomProjet}.uproject`, fichierUproject(donnees.scene.description)],
+    [`${nomProjet}.uproject`, fichierUproject(donneesPrincipale.scene.description)],
     ['Config/DefaultEngine.ini', defaultEngineIni(scene)],
-    ['Config/DefaultGame.ini', defaultGameIni(donnees.scene.titre, donnees.scene.description)],
+    ['Config/DefaultGame.ini', defaultGameIni(donneesPrincipale.scene.titre, donneesPrincipale.scene.description)],
     ['Config/DefaultEditor.ini', defaultEditorIni()],
     ['Config/BuildConfiguration.xml', configurationConstruction16Go(2)],
-    ['Scripts/donnees_scene.json', `${JSON.stringify(donnees, null, 2)}\n`],
+    ['Scripts/donnees_scene.json', `${JSON.stringify(donneesJson, null, 2)}\n`],
     ['Scripts/construire_projet.py', SCRIPT_CONSTRUIRE_PROJET_PY],
     ['Scripts/capturer_apercu.py', SCRIPT_CAPTURER_APERCU_PY],
     ['construire.sh', scriptConstruireSh(nomProjet)],
@@ -957,8 +1327,12 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
     ['LISEZMOI.md', lisezmoi(options, nomProjet, scene)],
   ]);
 
+  for (const [chemin, contenu] of ressourcesGenerees) {
+    fichiers.set(chemin, contenu);
+  }
+
   // Recopie des modèles glTF (.glb, .gltf + dépendances) et ciels panoramiques
-  for (const { fichier, vers } of copies3d) {
+  for (const { fichier, vers } of copies3dGlobal) {
     const contenu = options.fichiers3d?.get(fichier);
     if (contenu === undefined) continue;
     fichiers.set(vers, contenuBinaire(contenu));

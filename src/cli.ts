@@ -1821,7 +1821,11 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
   if (!medias) return 1;
 
   const fichiers3d = new Map<string, string>();
-  for (const { fichier, ligne } of fichiers3dPourUnreal(application)) {
+  const aLireUnreal = fichiers3dPourUnreal(application);
+  for (const fichier of fichiers3dDesMorceaux(medias)) {
+    if (!aLireUnreal.some((f) => f.fichier === fichier)) aLireUnreal.push({ fichier, ligne: application.ecrans[0]?.ligne ?? 1 });
+  }
+  for (const { fichier, ligne } of aLireUnreal) {
     const res = resoudreFichierProjet(dirname(chemin), fichier);
     if (!res.ok) {
       const message = res.motif === 'absent' ? `le fichier « ${fichier} » est introuvable (cherché à côté de ${basename(chemin)}).` : res.erreur;
