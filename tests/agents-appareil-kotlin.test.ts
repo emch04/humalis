@@ -193,7 +193,8 @@ describe.skipIf(raison !== undefined)(`IA6 — boucle d’agent Kotlin sur la JV
       expect(etapes.filter(e => e.statut === 'refus')).toHaveLength(refus);
       if (!a.ok) expect(obtenu.journal.at(-1)?.statut).toBe('erreur');
       if (s.outilEchoue) expect(obtenu.journal[0]).toMatchObject({ statut: 'erreur', detail: s.outilEchoue });
-      if (a.arguments) expect(JSON.parse(obtenu.journal[0]!.arguments!)).toEqual(a.arguments);
+      // Les arguments attendus sont ceux du premier appel réussi (un refus peut le précéder, comme pour une balise recopiée).
+      if (a.arguments) expect(JSON.parse(obtenu.journal.find(e => e.statut === 'ok')!.arguments!)).toEqual(a.arguments);
       for (const [j, e] of etapes.entries()) {
         if (e.statut === 'refus') continue;
         expect(obtenu.entrees[j + 1]).toContain(`<DONNEE_${nonce}>`);
