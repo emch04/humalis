@@ -3841,7 +3841,7 @@ Voir l'exemple complet « La Boulangerie-Livraison » dans [exemples/optimisatio
 
 ### Calcul symbolique exact
 
-Humalis manipule des expressions mathématiques exactes (type `formule`) grâce au moteur **SymEngine 0.15.0** (licence MIT, compilé avec `boostmp` sous licence Boost 1.0, sans GMP ni FLINT ni aucune bibliothèque LGPL), exécuté en WebAssembly sur programme Node (`--cible programme`, `humalis lancer`) et en natif sur programme C (`--cible programme --natif`), avec des résultats strictement identiques sur les deux cibles. Le calcul symbolique est refusé sur les sites statiques (`--cible web --statique`), les cartes (`carte`), Godot et ROS 2.
+Humalis manipule des expressions mathématiques exactes (type `formule`) grâce au moteur **SymEngine 0.15.0** (licence MIT, compilé avec `boostmp` sous licence Boost 1.0, sans GMP ni FLINT ni aucune bibliothèque LGPL) et une couche C++ MIT d'intégration, de factorisation et de limites, avec des résultats strictement identiques sur **programme Node** (`--cible programme`, `humalis lancer`), **programme C natif** (`--cible programme --natif`), **web et bureau** (`--cible web`, `--cible linux`), **serveur** (`--cible serveur`), **Apple** (`--cible apple`), **Android** (`--cible android`) et **Windows** (`--cible windows`). Le calcul symbolique est refusé sur les sites statiques (`--cible web --statique`), les cartes (`carte`), Godot et ROS 2.
 
 | Phrase | Résultat |
 |---|---|
@@ -3849,6 +3849,7 @@ Humalis manipule des expressions mathématiques exactes (type `formule`) grâce 
 | `pi`, `constante e`, `infini` | constantes symboliques exactes |
 | `lire formule "x^3 - 3*x + 1"` | `formule` lue depuis un texte (`+`, `-`, `*`, `/`, `^`, parenthèses, `sin`, `cos`, `tan`, `atan`, `asin`, `acos`, `exp`, `ln`/`log`, `racine`/`sqrt`, `abs`, `pi`, `e`, `I`, `infini`) |
 | `en latex de f` | `texte` au format LaTeX |
+| `en fonction de x de f` (ou `en fonction de x et y de f`) | fonction numérique `(nombre…) -> nombre` utilisable dans `transformer … avec`, les graphiques et `resoudre equation differentielle` |
 | `derivee de f par rapport a x` | `formule` (dérivée première) |
 | `derivee d'ordre n de f par rapport a x` | `formule` (dérivée d'ordre entier $1 \le n \le 20$) |
 | `gradient de f par rapport a [x, y]` | `liste de formules` (dérivées partielles dans l'ordre) |
@@ -3888,7 +3889,51 @@ programme :
     afficher "aire : {aire} ; série : {dl} ; limite : {lim} ; LaTeX : {en latex de f}"
 ```
 
-Les formules littérales de `lire formule` sont validées dès la compilation ; les formules dynamiques sont bornées (longueur ≤ 4 096 caractères, profondeur ≤ 64, symboles distincts ≤ 64, exposants et taille d'arbre plafonnés) et leurs erreurs — ainsi que tout refus hors forme fermée (ex. `primitive de (exponentielle de (-puissance de x par 2))`) — sont rattrapables par `essayer … si erreur`. Voir [exemples/symbolique/derivees.humalis](../exemples/symbolique/derivees.humalis) et [exemples/symbolique/analyse.humalis](../exemples/symbolique/analyse.humalis).
+Dans une **page web ou de bureau** (`--cible web`, `--cible linux`), SymEngine WebAssembly (servi localement par le projet, jamais sur un CDN) s'exécute dans un **Web Worker** dédié afin que l'interface reste cliquable ; `en fonction de x de f` produit une fonction numérique synchrone sans `eval` ni `new Function`, directement exploitable dans `transformer … avec` et les graphiques. Sur **serveur** (`--cible serveur`), les calculs symboliques tournent dans `worker_threads` hors transaction de base de données et sous une file bornée (`HUMALIS_SYMBOLIQUE_FILS`, 2 par défaut ; `HUMALIS_SYMBOLIQUE_FILE_MAX`, 32 par défaut ; `HUMALIS_SYMBOLIQUE_DELAI_MAX`, 5 s par défaut).
+
+```humalis
+page "calculatrice" :
+    titre "Calculatrice symbolique"
+    variable saisie = "x^3 - 3*x + 1"
+    variable derivee_txt = ""
+    champ saisie avec indice "Formule en x"
+    texte "f'(x) = {derivee_txt}"
+    bouton "Dériver"
+    quand l'utilisateur clique sur "Dériver" :
+        symbole x
+        variable f = lire formule saisie
+        variable df = derivee de f par rapport a x
+        changer derivee_txt par "{df}"
+
+serveur "labo" :
+    roles chercheur
+    donnee etude :
+        formule_texte : texte
+        derivee_texte : texte
+    route "etudes" :
+        connecte peut lire etude
+        seul chercheur peut creer etude
+        seul chercheur peut faire "deriver" sur etude :
+            symbole x
+            calcul f = lire formule etude.formule_texte
+            calcul df = derivee de f par rapport a x
+            changer etude.derivee_texte par "{df}"
+```
+
+| Cible | Moteur SymEngine 0.15.0 (`boostmp`, MIT) |
+|---|---|
+| Programme Node / `humalis lancer` | WebAssembly local (`humalis-symbolique.wasm`) |
+| Programme C natif (`--cible programme --natif`) | `libsymengine.a` + enveloppe C++ `humalis-symbolique.h` |
+| Serveur (`--cible serveur`) | WebAssembly dans `worker_threads`, hors transaction, file et délai bornés |
+| Web / Bureau (`--cible web`, `--cible linux`) | WebAssembly local dans un Web Worker dédié (zéro CDN, CSP `wasm-unsafe-eval`) |
+| Apple (`--cible apple`) | `HumalisSymbolique.xcframework` (`Task.detached`) |
+| Android (`--cible android`) | NDK / JNI `libsymbolique_humalis.so` (`Dispatchers.Default`) |
+| Windows (`--cible windows`) | `humalis-symbolique.dll` par P/Invoke (`Task.Run`, zéro NuGet tiers) |
+| Site statique (`--statique`), `carte`, `godot`, `ros2` | Refusé explicitement à la compilation |
+
+**Sécurité et plafonds** : les formules littérales de `lire formule` sont validées dès la compilation ; à l'exécution, le lecteur et les opérations symboliques bornent la longueur (≤ 4 096 caractères), la profondeur d'imbrication (≤ 64), le nombre de symboles distincts (≤ 64), les ordres de dérivation (≤ 20) et de série (≤ 30), les exposants et tailles d'expansion (rejet rapide de `(x+1)^100000`, `2^(2^100)`, formule de 1 Mo, imbrication de 500 niveaux) ainsi que le temps de calcul (arrêt propre du worker). Toutes les erreurs — ainsi que tout refus hors forme fermée (ex. `primitive de (exponentielle de (-puissance de x par 2))`) — sont rattrapables par `essayer … si erreur`.
+
+Voir l'exemple complet « Étude de fonction et mécanique » dans [exemples/symbolique/](../exemples/symbolique/LISEZMOI.md) : [etude-fonction.humalis](../exemples/symbolique/etude-fonction.humalis) et [mecanique.humalis](../exemples/symbolique/mecanique.humalis), ainsi que les exemples courts [derivees.humalis](../exemples/symbolique/derivees.humalis) et [analyse.humalis](../exemples/symbolique/analyse.humalis).
 
 ### Le calcul sur la carte graphique
 

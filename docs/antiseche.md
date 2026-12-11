@@ -2572,6 +2572,46 @@ programme :
     afficher "{joindre r avec ", "} ; {joindre rc avec ", "} ; x={valeur de "x" dans sys} ; {prim} ; {aire} ; {dl} ; {lim1} ; {lim2} ; {lim3}"
 ```
 
+### Convertir en fonction numérique, web et serveur | Convert to numeric function, web and server
+
+```humalis complet
+programme :
+    symbole x
+    variable potentiel = (1 / 2) * puissance de x par 2
+    variable force = en fonction de x de (-1 * (derivee de potentiel par rapport a x))
+    variable vals = transformer [-1, 0, 1] avec force
+    afficher joindre vals avec ", "
+```
+
+```humalis complet
+page "calculatrice" :
+    titre "Calculatrice symbolique"
+    variable saisie = "x^3 - 3*x + 1"
+    variable resultat = ""
+    champ saisie avec indice "Formule en x"
+    texte resultat
+    bouton "Dériver"
+    quand l'utilisateur clique sur "Dériver" :
+        symbole x
+        variable f = lire formule saisie
+        variable df = derivee de f par rapport a x
+        changer resultat par "{df}"
+
+serveur "labo" :
+    roles chercheur
+    donnee etude :
+        formule_texte : texte
+        derivee_texte : texte
+    route "etudes" :
+        connecte peut lire etude
+        seul chercheur peut creer etude
+        seul chercheur peut faire "deriver" sur etude :
+            symbole x
+            calcul f = lire formule etude.formule_texte
+            calcul df = derivee de f par rapport a x
+            changer etude.derivee_texte par "{df}"
+```
+
 ### Formule malformée dans lire formule | Malformed expression in lire formule
 
 ```faux complet

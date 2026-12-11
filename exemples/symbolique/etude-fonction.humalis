@@ -1,0 +1,76 @@
+# Exemple Zone 7 : Étude complète d'une fonction (web, bureau, Apple, Android, Windows)
+# Calcule dérivée, dérivée seconde, factorisation, points critiques, aire exacte,
+# développement de Taylor, limites, écriture LaTeX et trace la courbe + tangente via `en fonction de`.
+
+type point_etude :
+    abscisse : texte
+    courbe : nombre
+    tangente : nombre
+
+page "etude" :
+    titre "Étude de fonction"
+    variable formule_texte = "x^3 - 3*x + 1"
+    variable derivee_txt = ""
+    variable derivee2_txt = ""
+    variable factorisee_txt = ""
+    variable critiques_txt = ""
+    variable aire_txt = ""
+    variable taylor_txt = ""
+    variable limites_txt = ""
+    variable latex_txt = ""
+    variable message_erreur = ""
+    variable points (liste de point_etude) = [point_etude avec abscisse "0" et courbe 1 et tangente 1]
+
+    champ formule_texte avec indice "Formule en x (ex. x^3 - 3*x + 1)"
+    bouton "Étudier la fonction"
+
+    si message_erreur est different de "" :
+        texte "Erreur : {message_erreur}"
+
+    texte "Dérivée : {derivee_txt}"
+    texte "Dérivée seconde : {derivee2_txt}"
+    texte "Dérivée factorisée : {factorisee_txt}"
+    texte "Points critiques : {critiques_txt}"
+    texte "Intégrale de 0 à 2 : {aire_txt}"
+    texte "Taylor en 0 (ordre 5) : {taylor_txt}"
+    texte "Limites (±infini) : {limites_txt}"
+    texte "LaTeX : {latex_txt}"
+
+    graphique en courbe points avec etiquette abscisse et description "Courbe de la fonction et tangente en x = 0." :
+        serie "f(x)" valeur courbe
+        serie "Tangente en 0" valeur tangente
+
+    quand l'utilisateur clique sur "Étudier la fonction" :
+        changer message_erreur par ""
+        essayer :
+            symbole x
+            variable f = lire formule formule_texte
+            variable df = derivee de f par rapport a x
+            variable d2f = derivee d'ordre 2 de f par rapport a x
+            variable df_fact = factoriser df
+            variable critiques = resoudre equation df est egal a 0 pour x
+            variable aire = integrale de f par rapport a x de 0 a 2
+            variable dl = serie de f par rapport a x autour de 0 a l'ordre 5
+            variable lim_plus = limite de f quand x tend vers infini
+            variable lim_moins = limite de f quand x tend vers -infini
+            variable pente0 = evaluer df avec x = 0
+            variable ordonnee0 = evaluer f avec x = 0
+            variable tangente_f = pente0 * x + ordonnee0
+
+            variable fn_courbe = en fonction de x de f
+            variable fn_tangente = en fonction de x de tangente_f
+            variable xs = [-2, -1, 0, 1, 2]
+            variable ys = transformer xs avec fn_courbe
+            variable ts = transformer xs avec fn_tangente
+
+            changer derivee_txt par "{df}"
+            changer derivee2_txt par "{d2f}"
+            changer factorisee_txt par "{df_fact}"
+            changer critiques_txt par joindre critiques avec ", "
+            changer aire_txt par "{aire}"
+            changer taylor_txt par "{dl}"
+            changer limites_txt par "{lim_moins} / {lim_plus}"
+            changer latex_txt par en latex de df
+            changer points par [point_etude avec abscisse "-2" et courbe element 1 de ys et tangente element 1 de ts, point_etude avec abscisse "-1" et courbe element 2 de ys et tangente element 2 de ts, point_etude avec abscisse "0" et courbe element 3 de ys et tangente element 3 de ts, point_etude avec abscisse "1" et courbe element 4 de ys et tangente element 4 de ts, point_etude avec abscisse "2" et courbe element 5 de ys et tangente element 5 de ts]
+        si erreur :
+            changer message_erreur par "Formule invalide ou hors périmètre."

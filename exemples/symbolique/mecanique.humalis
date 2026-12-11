@@ -1,0 +1,42 @@
+# Exemple Zone 7 + Zone 2 : Oscillateur mécanique dérivé symboliquement
+# Part de l'énergie potentielle V(x), calcule la force exacte F(x) = -dV/dx,
+# la convertit en fonction numérique (`en fonction de x de`), puis simule la
+# trajectoire par `resoudre equation differentielle` (Zone 2) sans dériver à la main.
+
+programme :
+    symbole x
+
+    # Énergie potentielle d'un oscillateur anharmonique : V(x) = (1/2) x^2 + (1/4) x^4
+    variable potentiel = (1 / 2) * puissance de x par 2 + (1 / 4) * puissance de x par 4
+    variable force_formule = -1 * (derivee de potentiel par rapport a x)
+    variable force_factorisee = factoriser force_formule
+    variable equilibres = resoudre equation force_formule est egal a 0 pour x
+    variable travail = integrale de force_formule par rapport a x de 0 a 1
+
+    afficher "V(x) = {potentiel}"
+    afficher "V_latex = {en latex de potentiel}"
+    afficher "F(x) = {force_formule}"
+    afficher "F_fact = {force_factorisee}"
+    afficher "equilibres = {joindre equilibres avec ", "}"
+    afficher "travail_0_1 = {travail}"
+
+    # Pont Zone 7 -> Zone 2 : simulation numérique directe depuis la force symbolique
+    variable fn_V = en fonction de x de potentiel
+    variable fn_F = en fonction de x de force_formule
+
+    variable x0 = 1
+    variable v0 = 0
+    variable energie_init = 0,5 * v0 * v0 + fn_V(x0)
+
+    variable trajectoire = resoudre equation differentielle (t et etat donne [element 2 de etat, fn_F(element 1 de etat)]) depuis [x0, v0] de 0 a 4 avec pas 0,2
+    variable fin = element (nombre de trajectoire) de trajectoire
+    variable x_fin = element 1 de fin.y
+    variable v_fin = element 2 de fin.y
+    variable energie_fin = 0,5 * v_fin * v_fin + fn_V(x_fin)
+    variable ecart_energie = valeur absolue de (energie_fin - energie_init)
+
+    afficher "nb_points = {nombre de trajectoire}"
+    afficher "energie_init = {energie_init}"
+    afficher "energie_fin_arr = {(arrondi de (energie_fin * 1000)) / 1000}"
+    variable conservation_ok = ecart_energie est inferieur a 0,01
+    afficher "conservation_ok = {conservation_ok}"

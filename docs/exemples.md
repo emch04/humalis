@@ -2340,9 +2340,9 @@ programme :
 
 ## Calcul symbolique exact
 
-`symbole`, `lire formule`, `derivee de`, `derivee d'ordre n`, `gradient de`, `developper`, `simplifier`, `factoriser`, `substituer … par … dans …`, `evaluer … avec …`, `valeur numerique de`, `est equivalente a`, `resoudre equation`, `resoudre equations`, `primitive de`, `integrale de`, `serie de`, `limite de` et `en latex de` exécutent le même moteur **SymEngine 0.15.0** (`boostmp`, MIT, sans LGPL) et sa couche C++ MIT en programme Node (WebAssembly) et en C natif.
+`symbole`, `lire formule`, `derivee de`, `derivee d'ordre n`, `gradient de`, `developper`, `simplifier`, `factoriser`, `substituer … par … dans …`, `evaluer … avec …`, `valeur numerique de`, `est equivalente a`, `resoudre equation`, `resoudre equations`, `primitive de`, `integrale de`, `serie de`, `limite de`, `en latex de` et `en fonction de` exécutent le même moteur **SymEngine 0.15.0** (`boostmp`, MIT, sans LGPL) et sa couche C++ MIT en programme Node/C, sur le web et le bureau (Web Worker), sur le serveur (`worker_threads`, file bornée), sur Apple (`XCFramework`), Android (NDK/JNI) et Windows (P/Invoke).
 
-Voir aussi [exemples/symbolique/derivees.humalis](../exemples/symbolique/derivees.humalis) et [exemples/symbolique/analyse.humalis](../exemples/symbolique/analyse.humalis).
+Voir l'exemple complet « Étude de fonction et mécanique » dans [exemples/symbolique/](../exemples/symbolique/LISEZMOI.md) ([etude-fonction.humalis](../exemples/symbolique/etude-fonction.humalis), [mecanique.humalis](../exemples/symbolique/mecanique.humalis)), ainsi que [derivees.humalis](../exemples/symbolique/derivees.humalis) et [analyse.humalis](../exemples/symbolique/analyse.humalis).
 
 ```humalis
 programme :

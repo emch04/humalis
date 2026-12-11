@@ -147,7 +147,7 @@ function appelerMoteurSymboliqueHumalis(requete, ligne) {
       fini = true;
       terminer();
       rejectFn(Object.assign(new Error('le calcul symbolique a dépassé le délai maximal autorisé (' + delaiSec + ' s) (ligne ' + ligne + ').'), { statut: 408 }));
-    }, delaiMs + 500);
+    }, delaiMs + 100);
 
     worker.on('message', (msg) => {
       if (fini) return;

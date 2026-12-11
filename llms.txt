@@ -2838,6 +2838,10 @@ serveur "boutique" :
 - HUM-4349 Écrire « tend vers » après la variable dans « limite de » : dans « limite de … quand x », écrivez « tend vers »
 - HUM-4350 Écrire « vers » après « tend » dans « limite de » : après « tend », écrivez « vers »
 - HUM-4351 Indiquer la cible après « tend vers » : après « tend vers », écrivez la valeur cible
+- HUM-4352 Indiquer au moins un symbole après « en fonction de » : « en fonction de » attend au moins un symbole
+- HUM-4353 Indiquer le symbole suivant après « et » dans « en fonction de » : après « et » dans « en fonction de », écrivez le symbole suivant
+- HUM-4354 Écrire « de » avant la formule dans « en fonction de » : après les symboles de « en fonction de », écrivez « de »
+- HUM-4355 Indiquer la formule après « en fonction de … de » : après « en fonction de … de », écrivez la formule
 - HUM-4303 Ne pas répéter le même symbole sur une ligne : est écrit deux fois dans la même ligne « symbole »
 - HUM-4304 Passer un texte à « lire formule » : « lire formule » attend un texte
 - HUM-4305 Corriger la syntaxe de la formule dans « lire formule » : dans « lire formule »
@@ -2853,3 +2857,4 @@ serveur "boutique" :
 - HUM-4325 Donner une liste de symboles à « resoudre equations … pour » : « resoudre equations … pour » attend une liste de symboles
 - HUM-4323 Donner un nombre entier comme ordre de série : doit être un nombre entier entre 0 et 30
 - HUM-4324 Garder l’ordre de série entre 0 et 30 : doit être un entier entre 0 et 30
+- HUM-4356 Ne pas répéter le même symbole dans « en fonction de » : apparaît deux fois dans « en fonction de »
