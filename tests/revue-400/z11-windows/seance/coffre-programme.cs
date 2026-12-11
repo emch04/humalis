@@ -37,7 +37,9 @@ internal static class Programme
     {
         Configuration.Identifiant = identifiant;
         var nom = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(cle)));
-        return Path.Combine(Memoire.Dossier, "coffre", nom + ".bin");
+        var dossier = Path.Combine(Memoire.Dossier, "coffre");
+        Directory.CreateDirectory(dossier);
+        return Path.Combine(dossier, nom + ".bin");
     }
 
     private static string? Lire(string identifiant, string cle)

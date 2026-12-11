@@ -153,10 +153,10 @@ internal static class LlamaNatifHumalis
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate void MorceauCallback(IntPtr texteUtf8, IntPtr ctx);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void humalis_llama_init(IntPtr dossierBackends);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int humalis_llama_generer(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string cheminModele,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string consigne,
@@ -168,7 +168,7 @@ internal static class LlamaNatifHumalis
         byte[] erreurBuf,
         int erreurCap);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int humalis_llama_generer_tours(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string cheminModele,
         IntPtr[] roles,
@@ -255,7 +255,7 @@ internal static class OnnxNatifHumalis
 {
     private const string DLL = "onnx_humalis";
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int humalis_onnx_executer(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string cheminModele,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string entreeUtf8,

@@ -19,12 +19,12 @@
  */
 import * as vscode from 'vscode';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { commandeCmd } from './commande-windows.js';
+import { commandeCmd, compilateurDuProjet } from './commande-windows.js';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
-export { commandeCmd, pourCmd } from './commande-windows.js';
+export { commandeCmd, compilateurDuProjet, nodeDuPath, pourCmd } from './commande-windows.js';
 
 export const TYPE_HUMALIS = 'humalis';
 /** Le type interne de l'application Apple : lldb-dap, lancé par l'extension. */
@@ -79,6 +79,11 @@ export const FICHIERS_SAUTES_SERVEUR = ['<node_internals>/**', '**/node_modules/
 export function commandeHumalis(config: ConfigurationHumalis, dossierProjet: string): [string, string[]] {
   const demandee = config.humalis;
   if (demandee) return demandee.endsWith('.js') ? ['node', [demandee]] : [demandee, []];
+  // Sous Windows, jamais par le humalis.cmd de npm (il se coupe sur un « & » du nom du dossier) : node et cli.js.
+  if (process.platform === 'win32') {
+    const direct = compilateurDuProjet(dossierProjet);
+    if (direct) return direct;
+  }
   const locale = join(dossierProjet, 'node_modules', '.bin', process.platform === 'win32' ? 'humalis.cmd' : 'humalis');
   if (existsSync(locale)) return [locale, []];
   return [process.platform === 'win32' ? 'npx.cmd' : 'npx', ['--yes', 'humalis']];
@@ -161,7 +166,8 @@ const journal = process.env.HUMALIS_JOURNAL_DEBOGAGE ? (texte: string) => consol
  * comme « a & calc » lançait une autre commande (revue).
  */
 export function lancerProcessus(commande: string, args: string[], cwd: string): ChildProcess {
-  if (process.platform !== 'win32') return spawn(commande, args, { cwd, env: process.env });
+  // Un programme (.exe, chemin complet) se lance sans interpréteur de commandes : Node met les guillemets lui-même.
+  if (process.platform !== 'win32' || (/\.exe$/i.test(commande) && isAbsolute(commande))) return spawn(commande, args, { cwd, env: process.env });
   return spawn(...commandeCmd(commande, args), { cwd, env: process.env, windowsVerbatimArguments: true });
 }
 

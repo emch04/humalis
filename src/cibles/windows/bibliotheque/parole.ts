@@ -84,7 +84,7 @@ internal static class WhisperNatifHumalis
 {
     private const string DLL = "whisper_humalis";
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int humalis_whisper_transcrire(
         [MarshalAs(UnmanagedType.LPUTF8Str)] string cheminModele,
         float[] echantillons,

@@ -113,7 +113,17 @@ describe('revue 4.0.0, Z11-1 — les DLL de Windows ne se chargent que depuis Sy
     expect(code).toContain('[ModuleInitializer]');
     expect(code).toContain('NativeLibrary.SetDllImportResolver(assembly');
     expect(code).toContain('[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]');
-    expect(code).toContain('Installer(typeof(ChargementNatifHumalis).Assembly, Environment.SystemDirectory, AppContext.BaseDirectory)');
+    expect(code).toContain('var systeme = Environment.SystemDirectory;');
+    expect(code).toContain('Installer(typeof(ChargementNatifHumalis).Assembly, systeme, AppContext.BaseDirectory);');
+    // Les autres assemblies (WPF, .NET, paquets), chargées avant ou après : un nom de System32 ne vient que de là.
+    expect(code).toContain('AppDomain.CurrentDomain.AssemblyLoad += (_, e) => ProtegerAutre(e.LoadedAssembly, systeme);');
+    expect(code).toContain('foreach (var a in AppDomain.CurrentDomain.GetAssemblies()) ProtegerAutre(a, systeme);');
+    expect(code).toContain('assembly == typeof(object).Assembly');
+    // Les dépendances des DLL natives : System32 et les dossiers natifs de .NET seulement, pas le dossier du .exe.
+    expect(code).toContain('SetDefaultDllDirectories(ChercherDansSystem32 | ChercherDansDossiersAjoutes);');
+    expect(code).toContain('!MemeDossier(dossier, AppContext.BaseDirectory)) AddDllDirectory(');
+    expect(code).toContain('private const uint ChercherDansSystem32 = 0x800;');
+    expect(code).toContain('private const uint ChercherDansDossiersAjoutes = 0x400;');
     // Introuvable à l'endroit permis : une erreur, jamais un repli sur la recherche par défaut.
     expect(code).toMatch(/if \(NativeLibrary\.TryLoad\(chemin, out var poignee\)\) return poignee;\s*throw new DllNotFoundException/);
   });
@@ -171,10 +181,30 @@ ${declaration.replace(/private static extern/, 'internal static extern').replace
     {
         // Comme sous Windows, où Brancher() l'installe avec System32 et le dossier du .exe.
         if (args.Length > 1 && args[0] == "resolveur") ChargementNatifHumalis.Installer(typeof(Programme).Assembly, args[1], AppContext.BaseDirectory);
+        // Une autre assembly (comme WPF) qui appelle une DLL de Windows : protégée par ProtegerAutre, ou pas.
+        if (args.Length > 0 && args[0].StartsWith("autre"))
+        {
+            if (args.Length > 1) ChargementNatifHumalis.ProtegerAutre(typeof(Autre).Assembly, args[1]);
+            Console.WriteLine("Autre=" + Autre.Appel());
+            return 0;
+        }
         try { Console.WriteLine("XInputGetState=" + XInputGetState(0, out _)); }
         catch (DllNotFoundException e) { Console.WriteLine("introuvable : " + e.Message.Split('\\n')[0]); }
         return 0;
     }
+}
+`;
+
+/** Une autre assembly, comme PresentationFramework : elle appelle « uxtheme.dll » sans rien savoir du résolveur. */
+const AUTRE_CS = `using System;
+using System.Runtime.InteropServices;
+
+public static class Autre
+{
+    [DllImport("uxtheme.dll", EntryPoint = "XInputGetState")]
+    private static extern uint Fonction(uint joueur, IntPtr etat);
+
+    public static uint Appel() => Fonction(0, IntPtr.Zero);
 }
 `;
 
@@ -214,8 +244,13 @@ describe.skipIf(!dotnet)('revue 4.0.0, Z11-1 — une fausse xinput1_4.dll posée
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../autre/Autre.csproj" />
+  </ItemGroup>
 </Project>
 `);
+    ecrire(join(dossier, 'autre', 'Autre.cs'), AUTRE_CS);
+    ecrire(join(dossier, 'autre', 'Autre.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings></PropertyGroup></Project>');
     ecrire(join(dossier, 'natif', 'fausse.c'), C_XINPUT(666, true));
     ecrire(join(dossier, 'natif', 'vraie.c'), C_XINPUT(1167, false));
     execFileSync('clang', ['-shared', '-fPIC', '-o', join(dossier, 'natif', 'fausse-xinput1_4.dll'), join(dossier, 'natif', 'fausse.c')]);
@@ -224,6 +259,9 @@ describe.skipIf(!dotnet)('revue 4.0.0, Z11-1 — une fausse xinput1_4.dll posée
     const r = spawnSync(dotnet!, ['publish', join(dossier, 'src', 'Essai.csproj'), '-c', 'Release', '-r', RID!, '--self-contained', 'true', '-p:PublishSingleFile=false', '-p:UseSharedCompilation=false', '-o', app, '-nologo', '-v', 'q'], { encoding: 'utf8', env: environnement() });
     if (r.status !== 0) throw new Error(`dotnet publish : ${r.stdout}${r.stderr}`);
     copyFileSync(join(dossier, 'natif', 'fausse-xinput1_4.dll'), join(app, 'xinput1_4.dll'));
+    // La même paire pour l'autre assembly, sous le nom d'une DLL que WPF appelle.
+    copyFileSync(join(dossier, 'natif', 'fausse-xinput1_4.dll'), join(app, 'uxtheme.dll'));
+    copyFileSync(join(sur, 'xinput1_4.dll'), join(sur, 'uxtheme.dll'));
     pret = true;
   }
 
@@ -251,6 +289,20 @@ describe.skipIf(!dotnet)('revue 4.0.0, Z11-1 — une fausse xinput1_4.dll posée
     preparer();
     const r = lancer('resolveur', vide);
     expect(r.sortie).toContain('introuvable : La bibliothèque « xinput1_4.dll » ne se charge que depuis');
+    expect(r.temoin).toBe(false);
+  });
+
+  it('contrôle : une autre assembly (comme WPF) charge la fausse uxtheme.dll du dossier du programme', () => {
+    preparer();
+    const r = lancer('autre-sans');
+    expect(r.sortie).toContain('Autre=666');
+    expect(r.temoin).toBe(true);
+  });
+
+  it('avec ProtegerAutre : l\'autre assembly ne charge que la DLL du dossier sûr', () => {
+    preparer();
+    const r = lancer('autre', sur);
+    expect(r.sortie).toContain('Autre=1167');
     expect(r.temoin).toBe(false);
   });
 });

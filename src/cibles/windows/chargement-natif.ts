@@ -18,7 +18,7 @@
 export const DLL_DU_SYSTEME_WINDOWS = ['user32', 'shell32', 'crypt32', 'kernel32', 'gdi32', 'webauthn', 'xinput1_4'];
 
 /** Les bibliothèques livrées à côté du .exe. */
-export const DLL_DE_L_APPLICATION_WINDOWS = ['textures_humalis', 'humalis-optim', 'humalis-ortools', 'humalis-vision', 'humalis-symbolique'];
+export const DLL_DE_L_APPLICATION_WINDOWS = ['textures_humalis', 'humalis-optim', 'humalis-ortools', 'humalis-vision', 'humalis-symbolique', 'llama_humalis', 'onnx_humalis', 'whisper_humalis'];
 
 /** L'attribut qui accompagne chaque `[DllImport]` d'une bibliothèque de Windows. */
 export const SYSTEME32 = 'DefaultDllImportSearchPaths(DllImportSearchPath.System32)';
@@ -53,19 +53,77 @@ internal static class ChargementNatifHumalis
 #pragma warning restore CA2255
     internal static void Brancher()
     {
-        if (OperatingSystem.IsWindows())
-            Installer(typeof(ChargementNatifHumalis).Assembly, Environment.SystemDirectory, AppContext.BaseDirectory);
+        if (!OperatingSystem.IsWindows()) return;
+        var systeme = Environment.SystemDirectory;
+        Installer(typeof(ChargementNatifHumalis).Assembly, systeme, AppContext.BaseDirectory);
+        // WPF, les bibliothèques de .NET et les paquets appellent aussi des DLL de Windows ; dans un .exe d'un seul
+        // fichier, leur « dossier de l'assembly » est celui du programme (une fausse uxtheme.dll posée là y était
+        // chargée par WPF : essai de la séance Windows).
+        AppDomain.CurrentDomain.AssemblyLoad += (_, e) => ProtegerAutre(e.LoadedAssembly, systeme);
+        foreach (var a in AppDomain.CurrentDomain.GetAssemblies()) ProtegerAutre(a, systeme);
+        // Les dépendances des DLL natives (d3d9.dll de WPF prenait la dwmapi.dll posée à côté du .exe : essai de la
+        // séance Windows) : Windows ne cherche plus que dans System32 et dans les dossiers natifs de .NET (là où un
+        // .exe d'un seul fichier extrait les siennes), jamais dans le dossier du programme ni le dossier courant.
+        try
+        {
+            if (AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES") is string natifs)
+                foreach (var dossier in natifs.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                    if (Directory.Exists(dossier) && !MemeDossier(dossier, AppContext.BaseDirectory)) AddDllDirectory(Path.GetFullPath(dossier));
+            SetDefaultDllDirectories(ChercherDansSystem32 | ChercherDansDossiersAjoutes);
+        }
+        catch (Exception) { }
     }
+
+    private const uint ChercherDansDossiersAjoutes = 0x400;
+    private const uint ChercherDansSystem32 = 0x800;
+
+    [DllImport("kernel32.dll", SetLastError = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool SetDefaultDllDirectories(uint drapeaux);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern IntPtr AddDllDirectory(string dossier);
+
+    private static bool MemeDossier(string a, string b) =>
+        string.Equals(Path.GetFullPath(a).TrimEnd('\\\\', '/'), Path.GetFullPath(b).TrimEnd('\\\\', '/'), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Le résolveur de l'assembly : appelé par .NET avant toute recherche, pour chaque [DllImport].</summary>
     internal static void Installer(Assembly assembly, string dossierSysteme, string dossierApplication) =>
         NativeLibrary.SetDllImportResolver(assembly, (nom, _, _) =>
         {
             var chemin = CheminSur(nom, dossierSysteme, dossierApplication);
-            if (chemin is null) return IntPtr.Zero;
+            if (chemin is null) return DuSystemeSeulement(nom, dossierSysteme);
             if (NativeLibrary.TryLoad(chemin, out var poignee)) return poignee;
             throw new DllNotFoundException($"La bibliothèque « {nom} » ne se charge que depuis {chemin} : elle y est introuvable ou illisible.");
         });
+
+    /// <summary>
+    /// Une autre assembly : un nom de DLL présent dans System32 ne se charge que de là ; tout autre nom suit la
+    /// recherche habituelle (les bibliothèques des paquets, extraites par .NET). Une assembly qui a déjà son
+    /// propre résolveur le garde. System.Private.CoreLib n'en reçoit pas (ses appels servent au résolveur lui-même).
+    /// </summary>
+    internal static void ProtegerAutre(Assembly assembly, string dossierSysteme)
+    {
+        if (assembly == typeof(ChargementNatifHumalis).Assembly || assembly == typeof(object).Assembly || assembly.IsDynamic) return;
+        try { NativeLibrary.SetDllImportResolver(assembly, (nom, _, _) => DuSystemeSeulement(nom, dossierSysteme)); }
+        catch (InvalidOperationException) { }
+        catch (ArgumentException) { }
+    }
+
+    /// <summary>La DLL de ce nom dans System32 si elle y est, sinon rien (la recherche habituelle continue).</summary>
+    internal static IntPtr DuSystemeSeulement(string nom, string dossierSysteme)
+    {
+        var chemin = CheminSysteme(nom, dossierSysteme);
+        return chemin is not null && NativeLibrary.TryLoad(chemin, out var poignee) ? poignee : IntPtr.Zero;
+    }
+
+    /// <summary>Le chemin dans System32 d'un nom sans dossier, s'il y existe.</summary>
+    internal static string? CheminSysteme(string nom, string dossierSysteme)
+    {
+        if (nom.Length == 0 || nom.IndexOfAny(new[] { '/', '\\\\', ':' }) >= 0) return null;
+        var fichier = nom.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? nom : nom + ".dll";
+        var chemin = Path.Combine(dossierSysteme, fichier);
+        return File.Exists(chemin) ? chemin : null;
+    }
 
     /// <summary>Le seul chemin permis pour une bibliothèque connue, ou rien pour une autre.</summary>
     internal static string? CheminSur(string nom, string dossierSysteme, string dossierApplication)

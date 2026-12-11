@@ -11,7 +11,10 @@
  * « %USERPROFILE% » changeait de chemin ; « C:\Sortie\ » avalait l'argument suivant).
  */
 import { describe, expect, it } from 'vitest';
-import { commandeCmd, pourCmd } from '../../editeur/vscode/src/commande-windows.js';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { commandeCmd, compilateurDuProjet, nodeDuPath, pourCmd } from '../../editeur/vscode/src/commande-windows.js';
 import { argv, parcourir, pourcentages, phase2 } from './z11-windows/cmd-simule.js';
 
 /** pourCmd avant la revue de la zone 11, recopiée telle quelle. */
@@ -103,5 +106,52 @@ describe('revue 4.0.0, Z11-3 — pourCmd : chaque dossier piégé arrive entier,
 
   it('un retour à la ligne dans un chemin est refusé', () => {
     expect(() => pourCmd('C:\\a\r\ncalc')).toThrow(/retour à la ligne/);
+  });
+});
+
+describe('revue 4.0.0, Z11-3 — sous Windows, le compilateur du projet se lance sans le humalis.cmd de npm', () => {
+  // Constaté dans la VM Windows : le .cmd écrit par npm commence par « SET dp0=%~dp0 », sans guillemets ; un dossier
+  // « a & mkdir … » y lançait mkdir, quelle que soit la façon de l'appeler. Le débogueur lance donc node et cli.js.
+  function projet(nom: string, bin: unknown) {
+    const racine = mkdtempSync(join(tmpdir(), 'z11-compilateur-'));
+    const dossier = join(racine, nom);
+    mkdirSync(join(dossier, 'node_modules', 'humalis', 'dist'), { recursive: true });
+    writeFileSync(join(dossier, 'node_modules', 'humalis', 'package.json'), JSON.stringify({ name: 'humalis', bin }));
+    writeFileSync(join(dossier, 'node_modules', 'humalis', 'dist', 'cli.js'), '');
+    const nodeDossier = join(racine, 'nodejs');
+    mkdirSync(nodeDossier);
+    writeFileSync(join(nodeDossier, 'node.exe'), '');
+    return { racine, dossier, nodeDossier };
+  }
+
+  it('rend node.exe (chemin complet) et le cli.js du paquet, même dans un dossier « a & mkdir piege »', () => {
+    const { racine, dossier, nodeDossier } = projet('a & mkdir piege', { humalis: 'dist/cli.js' });
+    try {
+      expect(compilateurDuProjet(dossier, `relatif;${nodeDossier}`)).toEqual([join(nodeDossier, 'node.exe'), [join(dossier, 'node_modules', 'humalis', 'dist', 'cli.js')]]);
+    } finally {
+      rmSync(racine, { recursive: true, force: true });
+    }
+  });
+
+  it('un bin qui sort du paquet ou un node.exe absent : rien (le débogueur garde son ancien chemin)', () => {
+    const a = projet('p', { humalis: '../../piege.js' });
+    const b = projet('q', 'dist/cli.js');
+    try {
+      expect(compilateurDuProjet(a.dossier, a.nodeDossier)).toBeNull();
+      expect(compilateurDuProjet(b.dossier, '')).toBeNull();
+    } finally {
+      rmSync(a.racine, { recursive: true, force: true });
+      rmSync(b.racine, { recursive: true, force: true });
+    }
+  });
+
+  it('node.exe ne se cherche que dans les dossiers absolus du PATH (jamais le dossier courant)', () => {
+    const { racine, nodeDossier } = projet('r', 'dist/cli.js');
+    try {
+      expect(nodeDuPath(`.;relatif;"${nodeDossier}"`)).toBe(join(nodeDossier, 'node.exe'));
+      expect(nodeDuPath('.;relatif')).toBeNull();
+    } finally {
+      rmSync(racine, { recursive: true, force: true });
+    }
   });
 });

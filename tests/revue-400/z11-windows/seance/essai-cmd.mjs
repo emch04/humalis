@@ -3,12 +3,12 @@
 // Pour chaque nom de dossier piégé, crée dans %TEMP%\z11-cmd un faux projet dont node_modules\.bin\humalis.cmd a la
 // forme de ceux de npm (cmd-shim) et appelle un faux compilateur qui écrit les arguments reçus. Lance ce .cmd comme
 // le débogueur VS Code : avec la commande d'avant la revue (shell: true, ancienne pourCmd), puis avec celle d'après
-// (commande-windows.mjs, copie de editeur/vscode/src/commande-windows.ts). Compare les arguments reçus à ceux
+// (commande-windows.mjs, copie de editeur/vscode/src/commande-windows.ts : node et cli.js, sans le .cmd de npm). Compare les arguments reçus à ceux
 // envoyés, et cherche le dossier qu'une commande injectée (« mkdir z11-piege-… ») aurait créé.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { commandeCmd } from './commande-windows.mjs';
+import { commandeCmd, compilateurDuProjet } from './commande-windows.mjs';
 
 const racine = join(process.env.TEMP ?? 'C:\\Windows\\Temp', 'z11-cmd');
 const NOMS = [
@@ -27,7 +27,12 @@ const NOMS = [
 
 const ancienPourCmd = (m) => (/^[\w\-.:\\/=@]+$/.test(m) ? m : `"${m.replace(/"/g, '""')}"`);
 const avant = (commande, args, options) => spawn([commande, ...args].map(ancienPourCmd).join(' '), [], { ...options, shell: true, windowsVerbatimArguments: true });
-const apres = (commande, args, options) => spawn(...commandeCmd(commande, args), { ...options, windowsVerbatimArguments: true });
+// Après : comme lancerProcessus et commandeHumalis de l'extension (node.exe et cli.js du projet, sans cmd.exe).
+const apres = (commande, args, options) => {
+  const direct = compilateurDuProjet(options.cwd);
+  if (direct) return spawn(direct[0], [...direct[1], ...args], options);
+  return spawn(...commandeCmd(commande, args), { ...options, windowsVerbatimArguments: true });
+};
 
 // Le .cmd de npm (cmd-shim), réduit à ce qui compte : node, le script, puis %*.
 const SHIM = '@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\nSET "_prog=node"\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\..\\humalis\\dist\\cli.js" %*\r\n';
@@ -65,6 +70,7 @@ for (const nom of NOMS) {
     mkdirSync(join(projet, 'node_modules', 'humalis', 'dist'), { recursive: true });
     writeFileSync(join(bin, 'humalis.cmd'), SHIM);
     writeFileSync(join(projet, 'node_modules', 'humalis', 'dist', 'cli.js'), CLI);
+    writeFileSync(join(projet, 'node_modules', 'humalis', 'package.json'), JSON.stringify({ name: 'humalis', bin: { humalis: 'dist/cli.js' } }));
     const sortie = join(racine, `resultat-${n}.json`);
     // Une sortie finie par « \ » : avant la revue, elle avalait l'argument suivant.
     const barre = nom === 'sortie finie par une barre';
