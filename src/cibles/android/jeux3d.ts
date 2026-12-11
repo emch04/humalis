@@ -397,6 +397,8 @@ data class Forme3dJeu(
     val vagues: Double? = null, // @eau
     /** Palier R3 : les rayons du soleil dans le brouillard (genre « brouillard »). */ // @eau
     val rayons: Boolean = false, // @eau
+    /** Zone 8 (U4) : nom de la fiche qui ancre cette forme pour une séquence. */ // @sequence
+    val ancre: String? = null, // @sequence
 )
 
 /** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
@@ -1461,6 +1463,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private val taillesTextures = HashMap<String, Long>() // @mesures
     private var texturesOctets = 0L // @mesures
     var mesurer = false // @mesures
+    var sequence: Sequence3dHumalis? = null // @sequence
     // @realiste:debut
     /** Le rendu réaliste (palier R2) : ses réglages, posés avant le premier dessin ; la chaîne, faite avec le contexte. */
     var realiste: ReglagesRealisteHumalis? = null
@@ -2777,6 +2780,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         var n = 0
         while (reste >= 1000.0 / 60.0 - 0.001 && n < 5) {
             reste -= 1000.0 / 60.0; n++; pas++
+            sequence?.avancer() // @sequence
             val v = voulu; val o = oeil
             if (v != null && o != null) oeil = DoubleArray(3) { o[it] + (v[it] - o[it]) * 0.15 }
         }
@@ -3601,10 +3605,13 @@ fun Scene3dHumalis(
     materiaux: () -> Map<String, Materiau3dJeu> = { emptyMap() },
     physique: (() -> MondePhysique3d)? = null,
     gravite: () -> Double = { 9.81 },
+    sequence: (() -> Sequence3dHumalis)? = null, // @sequence
     formes: () -> List<Forme3dJeu>,
 ) {
     val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond).also { it.idScene = id } } // @!realiste
     val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond).also { it.idScene = id; it.realiste = realiste } } // @realiste
+    val seq = remember(id) { sequence?.invoke() } // @sequence
+    moteur.sequence = seq // @sequence
     moteur.mesurer = mesurer // @mesures
     moteur.indirecte = indirecte // @indirecte
     moteur.suitSoleil = suitSoleil // @suitsoleil
@@ -3628,7 +3635,8 @@ fun Scene3dHumalis(
     LaunchedEffect(moteur) {
         while (true) {
             withFrameNanos { }
-            val liste = moteur.evaluerZones(formes())
+            val liste = moteur.evaluerZones(formes()) // @!sequence
+            val liste = seq?.appliquer(moteur.evaluerZones(formes())) ?: moteur.evaluerZones(formes()) // @sequence
             moteur.liste = monde?.lire(liste, gravite(), { nom -> modele3dDepuisAssets(nom) }, { nom -> terrain3dDepuisAssets(nom) }) ?: liste
             moteur.materiaux = materiaux()
         }

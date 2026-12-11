@@ -25,6 +25,7 @@ import { camel } from '../web/noms.js';
 import { contenuBinaire } from '../binaire.js';
 import { FORCE_CONTACT, HALO_DEFAUT, HALO_PART, RAYON_CONTACT } from '../commun/rendu-realiste.js';
 import { focaleEnChamp } from '../commun/camera-cinema.js';
+import { sequencesGd } from './sequence.js';
 import { globalesParDefaut, type GlobalesShader } from './eclairage.js';
 import { placeDuFichierJoint } from './natifs.js';
 
@@ -180,7 +181,7 @@ export interface Jeu3dGodot extends Jeu2dGodot {
   scenes: { chemin: string; texte: string }[];
   /** Les modules du moteur dont le jeu a besoin en plus (humalis_terrain.gd, humalis_chemins.gd, humalis_son3d.gd,
    *  humalis_apercu.gd pour l'aperçu des décors dans l'éditeur). */
-  modules: ('terrain' | 'chemins' | 'son3d' | 'apercu' | 'eau')[];
+  modules: ('terrain' | 'chemins' | 'son3d' | 'apercu' | 'eau' | 'sequence')[];
   /** Les fichiers écrits en plus (la table d'étalonnage préparée pour Godot). */
   fichiers: { chemin: string; contenu: string }[];
   /** Les variables globales des nuanceurs (project.godot) : leurs valeurs de départ, celles de la scène. */
@@ -266,18 +267,20 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
   readonly copiesMedias = new Map<string, string>();
   /** Les scènes des décors et des morceaux : leur chemin → leur texte. */
   readonly scenes = new Map<string, string>();
-  readonly modules = new Set<'terrain' | 'chemins' | 'son3d' | 'apercu' | 'eau'>();
+  readonly modules = new Set<'terrain' | 'chemins' | 'son3d' | 'apercu' | 'eau' | 'sequence'>();
   /** Les fichiers que le jeu écrit en plus (la table d'étalonnage préparée pour Godot) : leur chemin → leur contenu. */
   readonly fichiers = new Map<string, string>();
   /** La caméra tourne (« tourner la camera ») : elle n'est pas écrite dans principale.tscn. */
   private readonly tourne: boolean;
   private readonly souris: boolean;
+  private readonly aDesSequences: boolean;
 
   constructor(application: Application, source: string, ecran: Ecran, scene: SceneRI, private readonly medias?: Map<string, InfoMedia>) {
     super(application, source, ecran, scene);
     const texte = JSON.stringify(ecran.gestionnaires);
     this.tourne = /"operation":"tourner"/.test(texte);
     this.souris = /"operation":"souris"/.test(texte);
+    this.aDesSequences = (ecran.sequences?.length ?? 0) > 0;
   }
 
   protected override get troisD(): boolean {
@@ -334,7 +337,11 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
     }
   }
 
-  protected override actionJeu(a: Extract<Action, { type: 'son' | 'physique' }>, p: Portee, l: string[], r: string): void {
+  protected override actionJeu(a: Extract<Action, { type: 'son' | 'physique' | 'jouerSequence' }>, p: Portee, l: string[], r: string): void {
+    if (a.type === 'jouerSequence') {
+      l.push(`${r}${this.poserLigne(a)}; _jeu.jouer_sequence(${chaineGd(a.nom)})`);
+      return;
+    }
     if (a.type === 'physique') {
       if (a.operation === 'avancer') {
         l.push(`${r}_jeu.avancer_physique()`);
@@ -399,6 +406,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
   protected override descripteur(f: FormeRI, cle: string, p: Portee): string | undefined {
     const x = (v: Valeur) => this.valeur(v, p);
     const champs: string[] = [`"cle": ${cle}`, `"forme": ${chaineGd(f.genre)}`];
+    if (f.ancre !== undefined) champs.push(`"ancre": ${chaineGd(f.ancre)}`);
     const ajouter = (nom: string, v: Valeur | undefined) => {
       if (v) champs.push(`${chaineGd(nom)}: ${x(v)}`);
     };
@@ -911,7 +919,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         ].join('\n');
       }
       case 'vue': {
-        if (this.tourne) return undefined;
+        if (this.tourne || this.aDesSequences) return undefined;
         const k = this.constantes(f, ['x', 'y', 'z', 'champ', 'focale']);
         const c = f.cible?.map((v) => constante(v)) ?? [0, 0, 0];
         if (!k || c.some((v) => typeof v !== 'number')) return undefined;
@@ -1025,6 +1033,12 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       // La physique (Jolt) : sa gravité, relue à chaque pas.
       const gravite = this.scene.gravite ? this.valeur(this.scene.gravite, this.portee()) : '9.81';
       r.push(`\t_jeu.allumer_physique(func(): return ${gravite})`);
+    }
+    if (this.ecran.sequences?.length) {
+      this.modules.add('sequence');
+      const aJouer = /"type":"jouerSequence"/.test(JSON.stringify(this.ecran.gestionnaires));
+      const tableau = sequencesGd(this.ecran.sequences, (v) => this.valeur(v, this.portee()));
+      r.push(`\t_jeu.configurer_sequences(load("res://humalis_sequence.gd").new(${tableau}, ${!aJouer ? 'true' : 'false'}))`);
     }
     return r;
   }

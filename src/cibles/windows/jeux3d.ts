@@ -441,6 +441,8 @@ public sealed class Forme3dJeu
     public string ProprietaireZone { get; set; } = "__global__";
     /// <summary>L'interface par-dessus une scène (I3) : la vue de dessus (genre « dessus », son rang dans K) et sa hauteur.</summary>
     public double? HauteurVue { get; init; }
+    /// <summary>Zone 8 (U4) : nom de la fiche qui ancre cette forme pour une séquence.</summary> // @sequence
+    public string? Ancre { get; init; } // @sequence
 }
 
 /// <summary>La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.cs (Jolt) quand la page en a.</summary>
@@ -1778,6 +1780,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     public string? Indirecte { get; init; } // @indirecte
     private SondesHumalis? sondes; // @indirecte
     public bool SuitSoleil { get; init; } // @suitsoleil
+    public Sequence3dHumalis? Sequence { get; init; } // @sequence
     // @vent:debut
     /// <summary>Le vent (palier R4d, phrase 72) : direction x, z et force. Les modèles « avec feuillage » plient, leurs ombres
     /// aussi (C18), et les vagues le suivent (C16). Les nuanceurs de sommets « vent » sont tirés du HLSL de la scène ou de la
@@ -3141,6 +3144,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         while (reste >= Duree - 0.001 && n < 5)
         {
             reste -= Duree; n++; pas++;
+            Sequence?.Avancer(); // @sequence
             if (voulu is double[] v && oeil is double[] o) oeil = new[] { o[0] + (v[0] - o[0]) * 0.15, o[1] + (v[1] - o[1]) * 0.15, o[2] + (v[2] - o[2]) * 0.15 };
         }
         if (n == 5) reste = 0;
@@ -3152,7 +3156,8 @@ public sealed class Scene3dHumalis : FrameworkElement
             Preparer(l, h);
             DrainerEnvoisGpu();
             var listeBrute = Effet.SansSuivre(() => formes());
-            var liste = EvaluerZones(listeBrute);
+            var liste = EvaluerZones(listeBrute); // @!sequence
+            var liste = Sequence is not null ? Sequence.Appliquer(EvaluerZones(listeBrute)) : EvaluerZones(listeBrute); // @sequence
             dernieresFormes = liste;
             // La physique (niveau 4/5E) : seules les formes actives (globales + zones chargées) ont un corps Jolt.
             monde?.Lire(liste, gravite?.Invoke() ?? 9.81, ModeleDe, TerrainDe);

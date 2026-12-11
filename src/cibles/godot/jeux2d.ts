@@ -170,7 +170,11 @@ export class GenerateurJeu2d extends GenerateurGd {
     return chaineGd(`res://sons/${nomDeLaCopie(fichier)}`);
   }
 
-  protected override actionJeu(a: Extract<Action, { type: 'son' | 'physique' }>, p: Portee, l: string[], r: string): void {
+  protected override actionJeu(a: Extract<Action, { type: 'son' | 'physique' | 'jouerSequence' }>, p: Portee, l: string[], r: string): void {
+    if (a.type === 'jouerSequence') {
+      l.push(`${r}${this.poserLigne(a)}; _jeu.jouer_sequence(${chaineGd(a.nom)})`);
+      return;
+    }
     if (a.type === 'physique') {
       this.refuser('la physique (étape G5)');
       return;

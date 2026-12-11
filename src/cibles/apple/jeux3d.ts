@@ -415,6 +415,8 @@ struct Forme3dJeu {
     var vagues: Double? = nil // @eau
     /// Palier R3 : les rayons du soleil dans le brouillard (genre « brouillard »). // @eau
     var rayons = false // @eau
+    /// Zone 8 (U4) : nom de la fiche qui ancre cette forme, pour « deplacer »/« tourner »/« jouer animation » dans une séquence. // @sequence
+    var ancre: String? = nil // @sequence
 }
 
 /// Données de placement compactes (type valeur sur pile) d'une instance 3D.
@@ -1540,6 +1542,7 @@ final class DureesR3Humalis: @unchecked Sendable {
     /// La physique (niveau 4) : le monde de la scène, et sa gravité relue à chaque image.
     var monde: MondePhysique3d?
     var gravite: () -> Double = { 9.81 }
+    var sequence: Sequence3dHumalis? = nil // @sequence
     private var dessin: MTLRenderPipelineState?
     private var dessinPeau: MTLRenderPipelineState?
     private var dessinInstances: MTLRenderPipelineState?
@@ -2785,11 +2788,13 @@ final class DureesR3Humalis: @unchecked Sendable {
             reste -= 1000.0 / 60.0
             n += 1
             pas += 1
+            sequence?.avancer() // @sequence
             if let v = voulu, let o = oeil { oeil = o + (v - o) * 0.15 }
         }
         if n == 5 { reste = 0 }
         drainerEnvoisGpu()
-        let liste = evaluerZones(formes())
+        let liste = evaluerZones(formes()) // @!sequence
+        let liste = sequence?.appliquer(evaluerZones(formes())) ?? evaluerZones(formes()) // @sequence
         let mats = materiaux()
         var tuilesParTerrain: [Int: ([Terrain3dHumalis.Tuile], Terrain3dHumalis.Placement)] = [:]
         for (numero, f) in liste.enumerated() where f.genre == "terrain" {
@@ -4181,6 +4186,7 @@ struct Scene3dHumalis: View {
     /// La physique (niveau 4) : de quoi créer le monde de la scène, et sa gravité.
     var physique: (() -> MondePhysique3d)? = nil
     var gravite: () -> Double = { 9.81 }
+    var sequence: Sequence3dHumalis? = nil // @sequence
     let formes: () -> [Forme3dJeu]
     @State private var moteur = Moteur3dHumalis(MTLCreateSystemDefaultDevice())
 
@@ -4229,6 +4235,7 @@ struct Scene3dHumalis: View {
         m.vent = vent // @vent
         m.fond = fond
         m.gravite = gravite
+        if m.sequence == nil { m.sequence = sequence } // @sequence
         if m.monde == nil, let physique { m.monde = physique() }
         Camera3dHumalis.moteurs[ObjectIdentifier(m)] = m
     }

@@ -7,6 +7,7 @@ import { filtrerRealiste } from '../commun/rendu-realiste.js';
 import { realisteSwift } from './rendu-realiste.js';
 import { JEUX_SWIFT } from './jeux.js';
 import { JEUX3D_SWIFT } from './jeux3d.js';
+import { SEQUENCE_SWIFT } from './sequence.js';
 import { filtrerAccroche } from '../commun/lumiere-indirecte.js';
 import { MESURES_SWIFT, filtrerMesures, filtrerEffetsMesures } from '../commun/mesures-scene.js';
 import { NAVIGATION_SWIFT } from '../commun/navigation3d.js';
@@ -1761,7 +1762,9 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
     // Le vent (palier R4d) et les sources gardées des pipelines (matières fines ou vent) : filtrés en dernier.
     const avecFines3d = avecFines || emploie(/\b(vernis|velours|translucidite|refraction): /);
     const avecVent = emploie(/\bvent: SIMD3<Float>\(/);
-    fichiers.set('Humalis/Jeux3D.swift', filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_SWIFT, avecMesures), avecRealiste), 'indirecte', emploie(/\bindirecte: "/)), 'suitsoleil', emploie(/\bsuitSoleil: true/)), 'eau', emploie(/genre: "eau"|rayons: true/) || avecRefraction || emploie(/\brefraction: /)), 'rayons', emploie(/rayons: true/)), 'reflets', emploie(/lieux: true/)), 'r3mesures', avecMesures && avecR3), 'fines', avecFines3d), 'vent', avecVent), 'sources', avecFines3d || avecVent), 'cinema', emploie(/\bfocale: |\bouverture: /)));
+    const avecSequence = emploie(/\bSequence3dHumalis\b/);
+    fichiers.set('Humalis/Jeux3D.swift', filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_SWIFT, avecMesures), avecRealiste), 'indirecte', emploie(/\bindirecte: "/)), 'suitsoleil', emploie(/\bsuitSoleil: true/)), 'eau', emploie(/genre: "eau"|rayons: true/) || avecRefraction || emploie(/\brefraction: /)), 'rayons', emploie(/rayons: true/)), 'reflets', emploie(/lieux: true/)), 'r3mesures', avecMesures && avecR3), 'fines', avecFines3d), 'vent', avecVent), 'sources', avecFines3d || avecVent), 'cinema', avecSequence || emploie(/\bfocale: |\bouverture: /)), 'sequence', avecSequence));
+    if (avecSequence) fichiers.set('Humalis/Sequence3D.swift', SEQUENCE_SWIFT);
     if (avecRealiste) fichiers.set('Humalis/Realiste.swift', realisteSwift(avecMesures, emploie(/lieux: true/)));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.swift', NAVIGATION_SWIFT);

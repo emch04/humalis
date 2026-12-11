@@ -23,7 +23,9 @@ import { XML_CS } from './xml.js';
 import { JEUX_CS, cartesCs } from './jeux.js';
 import { SALONS_CS } from './salons.js';
 import { JEUX3D_CS, PAQUETS_3D_WINDOWS, dessins3dCs } from './jeux3d.js';
+import { SEQUENCE_CS } from './sequence.js';
 import { emploieCameraCinema } from '../commun/camera-cinema.js';
+import { emploieLesSequences } from '../commun/sequence-calcul.js';
 import { MESURES_CS, emploieLesMesures, filtrerMesures, filtrerEffetsMesures } from '../commun/mesures-scene.js';
 import { emploieLeRenduRealiste, filtrerRealiste } from '../commun/rendu-realiste.js';
 import { realisteCs } from './rendu-realiste.js';
@@ -791,7 +793,9 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avecKtx2 = avec3d && emploieDesTexturesKtx2(application, options.medias);
   if (avec3d) {
     // La lumière indirecte (palier R3) : seulement si une scène a « lumiere indirecte ».
-    fichiers.set('Humalis/Jeux3D.cs', filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_CS, avecMesures), avecRealiste), 'indirecte', emploieLaLumiereIndirecte(application)), 'suitsoleil', emploieLeSuiviDuSoleil(application)), 'eau', emploieLEau(application) || emploieLesRayons(application) || emploieLaRefraction(application, options.medias)), 'rayons', emploieLesRayons(application)), 'reflets', emploieLesReflets(application)), 'r3mesures', avecMesures && emploieLeR3(application)), 'fines', emploieLesMatieresFines(application, options.medias)), 'vent', emploieLeVent(application)), 'cinema', emploieCameraCinema(application)));
+    const avecSequences = emploieLesSequences(application);
+    fichiers.set('Humalis/Jeux3D.cs', filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_CS, avecMesures), avecRealiste), 'indirecte', emploieLaLumiereIndirecte(application)), 'suitsoleil', emploieLeSuiviDuSoleil(application)), 'eau', emploieLEau(application) || emploieLesRayons(application) || emploieLaRefraction(application, options.medias)), 'rayons', emploieLesRayons(application)), 'reflets', emploieLesReflets(application)), 'r3mesures', avecMesures && emploieLeR3(application)), 'fines', emploieLesMatieresFines(application, options.medias)), 'vent', emploieLeVent(application)), 'cinema', avecSequences || emploieCameraCinema(application)), 'sequence', avecSequences));
+    if (avecSequences) fichiers.set('Humalis/Sequence3D.cs', SEQUENCE_CS);
     if (avecRealiste) fichiers.set('Humalis/Realiste.cs', realisteCs(avecMesures, emploieLesReflets(application)));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.cs', NAVIGATION_CS);

@@ -404,7 +404,7 @@ export class GenerateurGd {
   }
 
   /** Un retour d'une partie (sons, vibration) ou la physique : traduits par la cible des jeux (jeux2d.ts). */
-  protected actionJeu(a: Extract<Action, { type: 'son' | 'physique' }>, _p: Portee, _l: string[], _r: string): void {
+  protected actionJeu(a: Extract<Action, { type: 'son' | 'physique' | 'jouerSequence' }>, _p: Portee, _l: string[], _r: string): void {
     this.refuser(a.type === 'son' ? '« jouer le son »' : 'la physique');
   }
 
@@ -856,6 +856,7 @@ export class GenerateurGd {
       }
       case 'son':
       case 'physique':
+      case 'jouerSequence':
         this.actionJeu(a, p, l, r);
         return;
       case 'persistance':

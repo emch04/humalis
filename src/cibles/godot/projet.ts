@@ -22,6 +22,7 @@ import { PHYSIQUE_GD } from './physique.js';
 import { TERRAIN_GD } from './terrain.js';
 import { CHEMINS_GD } from './chemins.js';
 import { SON3D_GD } from './son3d.js';
+import { SEQUENCE_GD } from './sequence.js';
 import { APERCU_GD, modelesDesMorceaux } from './decors.js';
 import { lireHscene } from '../../ri/hscene.js';
 import { genererJeu2d, type Jeu2dGodot } from './jeux2d.js';
@@ -435,6 +436,7 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   if (modules.has('son3d')) fichiers.set('humalis_son3d.gd', SON3D_GD);
   if (modules.has('apercu')) fichiers.set('humalis_apercu.gd', APERCU_GD);
   if (modules.has('eau')) fichiers.set('humalis_eau.gdshader', EAU_GDSHADER);
+  if (modules.has('sequence')) fichiers.set('humalis_sequence.gd', SEQUENCE_GD);
   for (const { chemin, contenu } of jeu.fichiers ?? []) fichiers.set(chemin, contenu);
   // Les décors et les morceaux : une scène Godot par .hscene posé.
   for (const { chemin, texte } of jeu.scenes ?? []) fichiers.set(chemin, texte);

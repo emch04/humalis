@@ -18,6 +18,7 @@ import { GENRES_3D } from '../../analyse/jeux3d.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
+import { sequencesCs } from './sequence.js';
 import { chaineCs, cleJson, commentaireCs, nomComposant, nomCs, nomMethode, nomPage } from './noms.js';
 import { OPTIONS_NON_DESSINEES, styleDesOptions } from './styles.js';
 import { ExpressionsCs, type ChampPage, type Lieu, type Portee } from './valeurs.js';
@@ -593,8 +594,16 @@ export class GenerateurBloc implements HoteActions {
       const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
       // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
       const physique = n.physique ? `, physique: () => new MondePhysiqueHumalis(), gravite: () => ${n.gravite ? this.x.enNombre(n.gravite) : '9.81'}` : '';
-      // Les réglages de la scène hors constructeur : lumière indirecte (R3), lieux de reflets (R3), vent (R4d).
-      const initialiseur = [...(n.indirecte ? [`Indirecte = ${chaineCs(nomDeLaCopieLumiere(n.id))}`] : []), ...(n.indirecte?.suitLeSoleil ? ['SuitSoleil = true'] : []), ...(n.corps.some((x) => (x as { type?: string; genre?: string }).type === 'forme' && (x as { genre?: string }).genre === 'reflets') ? ['Lieux = true'] : []), ...(n.vent ? [`Vent = new[] { ${n.vent.x}f, ${n.vent.z}f, ${n.vent.force}f }`] : [])];
+      // Les réglages de la scène hors constructeur : lumière indirecte (R3), lieux de reflets (R3), vent (R4d), séquences (Z8).
+      const initialiseur = [
+        ...(n.indirecte ? [`Indirecte = ${chaineCs(nomDeLaCopieLumiere(n.id))}`] : []),
+        ...(n.indirecte?.suitLeSoleil ? ['SuitSoleil = true'] : []),
+        ...(n.corps.some((x) => (x as { type?: string; genre?: string }).type === 'forme' && (x as { genre?: string }).genre === 'reflets') ? ['Lieux = true'] : []),
+        ...(n.vent ? [`Vent = new[] { ${n.vent.x}f, ${n.vent.z}f, ${n.vent.force}f }`] : []),
+        ...(this.ecran.sequences?.length
+          ? [`Sequence = ${sequencesCs(this.ecran.sequences, (v) => this.x.enNombre(v), (v) => this.x.expr(v), !/"type":"jouerSequence"/.test(JSON.stringify(this.ecran.gestionnaires)))}`]
+          : []),
+      ];
       return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d}${physique}${avecMesures ? ', mesurer: true' : ''}${n.realiste ? `, realiste: ${realisteCsRI(n.realiste)}` : ''})${initialiseur.length ? ` { ${initialiseur.join(', ')} }` : ''}`;
     }
     const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
@@ -691,6 +700,7 @@ export class GenerateurBloc implements HoteActions {
       // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
       ['Navigation', f.carteNavigation !== undefined ? chaineCs(f.carteNavigation) : undefined],
       ['CorpsZone', f.genre === 'zone' && f.corps ? `() => { var formesZone = new System.Collections.Generic.List<Forme3dJeu>(); ${this.formesCs(f.corps, 'formesZone').join(' ')} return formesZone; }` : undefined],
+      ['Ancre', f.ancre !== undefined ? chaineCs(f.ancre) : undefined],
     ];
     return `new Forme3dJeu { ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')} }`;
   }

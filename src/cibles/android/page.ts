@@ -16,6 +16,7 @@ import { PLACES_ECRAN, type PlaceEcran } from '../../parser/ast-jeux.js';
 import { placeBandeauMesures } from '../commun/mesures-scene.js';
 import type { Action, ArgumentsPage, Ecran, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
+import { sequencesKotlin } from './sequence.js';
 import { EcrivainKotlin } from './ecrivain.js';
 import { chaineKotlin, cleJson, nomComposant, nomKotlin } from './noms.js';
 import type { CssAndroid, StyleCompose } from './css.js';
@@ -795,6 +796,13 @@ export class GenerateurPage implements HoteActions {
         `materiaux = { mapOf(${materiaux.join(', ')}) }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique = { MondePhysiqueHumalis() }', `gravite = { ${noeud.gravite ? `nombre(${this.valeurs.x(noeud.gravite)})` : '9.81'} }`] : []),
+        ...(this.ecran.sequences?.length
+          ? [`sequence = { ${sequencesKotlin(
+              this.ecran.sequences,
+              (v) => this.valeurs.x(v),
+              !/"type":"jouerSequence"/.test(JSON.stringify(this.ecran.gestionnaires)),
+            )} }`]
+          : []),
       ];
       this.avecParDessus(e, noeud, () => e.bloc(`Scene3dHumalis(${reglages3d.join(', ')}) {`, () => {
         e.ligne('val formes = mutableListOf<Forme3dJeu>()');
@@ -972,6 +980,7 @@ export class GenerateurPage implements HoteActions {
       // Palier R3 : la force des vagues de l'eau.
       ['vagues', f.genre === 'eau' ? n(f.vagues) : undefined],
       ['rayons', f.genre === 'brouillard' && f.rayons ? 'true' : undefined],
+      ['ancre', f.ancre !== undefined ? chaineKotlin(f.ancre) : undefined],
     ];
     if (f.genre === 'zone' && f.corps) {
       const eZone = new EcrivainKotlin();

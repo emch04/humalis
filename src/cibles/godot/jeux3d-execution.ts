@@ -107,6 +107,19 @@ var _materiaux_vus := ""
 var _camera_calculee := false
 ## Les nœuds de la scène dans l'ordre du dessin (formes du jeu et formes des décors), relevés par les essais.
 var ordre_du_dessin: Array = []
+## Zone 8 (U4) : lecteur déterministe de séquence cinématographique (humalis_sequence.gd).
+var sequence = null
+
+
+func configurer_sequences(s) -> void:
+	sequence = s
+	if s != null:
+		s.attacher(racine)
+
+
+func jouer_sequence(nom: String) -> void:
+	if sequence != null:
+		sequence.jouer(nom)
 
 
 func _init(r: Node, l: float, h: float) -> void:
@@ -462,6 +475,8 @@ func _camera_3d(cam) -> Dictionary:
 ## Un pas de la scène : la caméra qui suit rejoint sa place de 15 %.
 func avancer() -> void:
 	super()
+	if sequence != null:
+		sequence.avancer()
 	var voulu = camera3d.get("voulu")
 	if voulu != null and _oeil != null:
 		_oeil = [_oeil[0] + (voulu[0] - _oeil[0]) * 0.15, _oeil[1] + (voulu[1] - _oeil[1]) * 0.15, _oeil[2] + (voulu[2] - _oeil[2]) * 0.15]
@@ -554,6 +569,8 @@ func accorder(liste: Array) -> void:
 	derniere_image = liste
 	# Les zones et les morceaux : les formes actives sont celles de la scène et des zones chargées.
 	var actives := _evaluer_zones(liste)
+	if sequence != null:
+		actives = sequence.appliquer(actives)
 	var materiaux_changes := _materiaux_ont_change()
 	# La physique : chaque forme solide retrouve son corps, ou en crée un.
 	if monde != null:
@@ -1760,6 +1777,8 @@ func _accorder_realiste(mise_au_point) -> void:
 		attributs.dof_blur_far_transition = nette * 2.0
 		attributs.dof_blur_near_transition = nette * 0.5
 		attributs.dof_blur_amount = (2.0 + 12.0 * flou) * 0.003
+	if sequence != null and sequence.exposition_courante != null and _env != null and _env.environment != null:
+		_env.environment.tonemap_exposure = float(sequence.exposition_courante)
 	if etalonnage != "" and not _etalonnage_pose and _env != null:
 		_etalonnage_pose = true
 		var table = table_etalonnage(etalonnage)

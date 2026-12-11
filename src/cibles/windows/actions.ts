@@ -511,6 +511,9 @@ export class EcrivainActions {
         e.ligne(a.operation === 'son' ? `JeuHumalis.JouerSon(${source}${volume}${depuis});` : `JeuHumalis.JouerMusique(${source}, ${a.boucle ? 'true' : 'false'}${volume});`);
         return;
       }
+      case 'jouerSequence':
+        e.ligne(`Sequence3dHumalis.Jouer(${chaineCs(a.nom)});`);
+        return;
       default:
         return this.hote.refuser(`« ${NOMS_ACTIONS[a.type] ?? a.type} »`);
     }

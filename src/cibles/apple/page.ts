@@ -16,6 +16,7 @@ import { placeBandeauMesures } from '../commun/mesures-scene.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { titreEtDescription } from '../web/titres.js';
 import { EcrivainActions, type HotePage } from './actions.js';
+import { sequencesSwift } from './sequence.js';
 import { nomIcone } from './icones.js';
 import { chaineSwift, cleJson, nomComposant, nomPage, nomSwift } from './noms.js';
 import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.js';
@@ -2038,6 +2039,19 @@ export class GenerateurPage implements HotePage {
         `materiaux: { [${materiaux.length ? materiaux.join(', ') : ':'}] }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique: { MondePhysiqueHumalis() }', `gravite: { ${noeud.gravite ? this.valeurs.nombre(noeud.gravite) : '9.81'} }`] : []),
+        ...(this.ecran.sequences?.length
+          ? [`sequence: ${sequencesSwift(
+              this.ecran.sequences,
+              (v) => this.valeurs.nombre(v),
+              (v) => this.valeurs.boiteJeu(this.valeurs.expr(v)),
+              (v) => {
+                const liste = this.valeurs.listePresente(v);
+                const b = this.valeurs.boiteJeu({ code: '$0', type: this.valeurs.elementDe(liste.type), opt: false });
+                return `${liste.code}.map { let b = ${b}; return SIMD3(b.x, b.y, b.z ?? 0) }`;
+              },
+              !/"type":"jouerSequence"/.test(JSON.stringify(this.ecran.gestionnaires)),
+            )}`]
+          : []),
       ];
       e.bloc(`Scene3dHumalis(${reglages3d.join(', ')}) {`, () => {
         e.ligne('var formes: [Forme3dJeu] = []');
@@ -2244,6 +2258,7 @@ export class GenerateurPage implements HotePage {
       ['toujours', f.genre === 'morceau' && f.toujours ? 'true' : undefined],
       // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
       ['navigation', f.carteNavigation !== undefined ? chaineSwift(this.app.ressource(f.carteNavigation)) : undefined],
+      ['ancre', f.ancre !== undefined ? chaineSwift(f.ancre) : undefined],
     ];
     if (f.genre === 'dessus') champs.push(['hauteurVue', n(f.distance)]);
     if (f.genre === 'miseAuPoint') champs.push(['flou', n(f.flou)]);
