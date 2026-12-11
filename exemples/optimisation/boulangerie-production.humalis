@@ -1,0 +1,34 @@
+# La Boulangerie-Livraison (Zone 6, § 9) — 1. Production du matin (HiGHS).
+# Lit catalogue.csv et maximise la marge sans dépasser les stocks de farine, de beurre et les minutes de four.
+# Lancer : humalis lancer exemples/optimisation/boulangerie-production.humalis (depuis le dossier exemples/optimisation)
+
+type recette :
+    nom : texte
+    farine_g : nombre
+    beurre_g : nombre
+    four_min : nombre
+    marge : nombre
+    stock_max : nombre entier
+
+programme :
+    variable catalogue (tableau de recette) = lire tableau "catalogue.csv"
+    variable stock_farine = 55000
+    variable stock_beurre = 12000
+    variable temps_four = 1800
+
+    variable plan = optimiser :
+        choisir quantite pour chaque p dans catalogue (nombre entier entre 0 et p.stock_max)
+        maximiser somme pour chaque p dans catalogue de p.marge * (quantite de p)
+        contrainte somme pour chaque p dans catalogue de p.farine_g * (quantite de p) est inferieur ou egal a stock_farine
+        contrainte somme pour chaque p dans catalogue de p.beurre_g * (quantite de p) est inferieur ou egal a stock_beurre
+        contrainte somme pour chaque p dans catalogue de p.four_min * (quantite de p) est inferieur ou egal a temps_four
+        en au plus 5 secondes
+
+    si plan.statut est egal a "optimal" :
+        afficher "Marge maximale : {plan.objectif} €"
+        variable i = 1
+        pour chaque p dans catalogue :
+            afficher "{p.nom} : {element i de plan.solution.quantite}"
+            changer i par i + 1
+    sinon :
+        afficher "Pas de plan optimal : {plan.statut}"

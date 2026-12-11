@@ -3640,7 +3640,7 @@ Voir l'[exemple d'analyse statistique](../exemples/calcul/analyse-statistique.hu
 
 ### Optimisation linéaire, combinatoire, tournées et emplois du temps
 
-Humalis résout quatre familles de problèmes d'optimisation localement, sur les cibles programme Node (`--cible programme`, `humalis lancer`) et programme C natif (`--cible programme --natif`). Le compilateur choisit automatiquement le moteur adapté : **HiGHS** (licence MIT) pour les modèles linéaires et en nombres entiers mixtes, et **Google OR-Tools** (licence Apache 2.0) pour la programmation par contraintes (CP-SAT), les tournées de véhicules et les emplois du temps.
+Humalis résout quatre familles de problèmes d'optimisation localement sur **programme Node** (`--cible programme`, `humalis lancer`), **programme C natif** (`--cible programme --natif`), **web et bureau** (`--cible web`, `--cible linux`), **serveur** (`--cible serveur`), **Apple** (`--cible apple`), **Android** (`--cible android`) et **Windows** (`--cible windows`). Le compilateur choisit automatiquement le moteur adapté : **HiGHS** (licence MIT, variante sans HiPO) pour les modèles linéaires et en nombres entiers mixtes, et **Google OR-Tools** (licence Apache 2.0) pour la programmation par contraintes (CP-SAT), les tournées de véhicules et les emplois du temps.
 
 | Phrase | Sens |
 |---|---|
@@ -3784,7 +3784,60 @@ programme :
             afficher "{aff.source} -> {aff.cible} (coût {aff.cout})"
 ```
 
-Voir les exemples [production.humalis](../exemples/optimisation/production.humalis), [tournees.humalis](../exemples/optimisation/tournees.humalis) et [atelier.humalis](../exemples/optimisation/atelier.humalis). Disponible en programme Node (`--cible programme`, `humalis lancer`) et en programme C natif (`--cible programme --natif`).
+Dans une **page web ou de bureau** (`--cible web`, `--cible linux`), HiGHS (WebAssembly servi localement, jamais sur un CDN) s'exécute dans un **Web Worker** pour que l'interface reste cliquable pendant le calcul. Les calculs OR-Tools dans une page web sont refusés par défaut (`HUM-4092`) afin d'éviter de télécharger des dizaines de mégaoctets dans le navigateur : placez-les dans une action du **serveur**, ou fournissez localement `or-tools-wasm` via la variable `HUMALIS_ORTOOLS_WASM`. Sur **serveur** (`--cible serveur`), HiGHS tourne dans `worker_threads` et OR-Tools dans un processus enfant asynchrone, hors transaction de base de données et sous une file de concurrence bornée (`HUMALIS_OPTIM_FILS`, 2 par défaut ; `HUMALIS_OPTIM_FILE_MAX`, 32 par défaut ; `HUMALIS_OPTIM_DELAI_MAX`, 30 s par défaut, 10 s sans clause `en au plus`), protégés par les droits de la route.
+
+```humalis
+page "planification" :
+    titre "Planification"
+    variable stock = 120
+    variable statut = ""
+    variable gain = 0
+    texte "{statut} — {gain} €"
+    bouton "Calculer"
+    quand l'utilisateur clique sur "Calculer" :
+        variable plan = optimiser :
+            choisir chaises (nombre entier entre 0 et 100)
+            choisir tables (nombre entier entre 0 et 100)
+            maximiser 30 * chaises + 50 * tables
+            contrainte chaises + 2 * tables est inferieur ou egal a stock
+            contrainte 2 * chaises + tables est inferieur ou egal a 100
+            en au plus 5 secondes
+        changer statut par plan.statut
+        changer gain par plan.objectif
+
+serveur "atelier" :
+    roles gerant et livreur
+    donnee tournee_jour :
+        statut : texte
+        distance_totale : nombre
+    route "tournees" :
+        connecte peut lire tournee_jour
+        seul gerant peut creer tournee_jour
+        seul gerant peut faire "calculer" sur tournee_jour :
+            calcul d = matrice [[0, 4, 8], [4, 0, 6], [8, 6, 0]]
+            calcul res = planifier tournees :
+                depot 1
+                vehicules 1
+                distances d
+                en au plus 10 secondes
+            changer tournee_jour.statut par res.statut
+            changer tournee_jour.distance_totale par res.distance_totale
+```
+
+| Cible | HiGHS 1.16.1 (MIT) | Google OR-Tools 9.15 (Apache 2.0) |
+|---|---|---|
+| Programme Node / `humalis lancer` | WebAssembly local (`worker_threads`) | Enveloppe C native (`humalis-ortools-cli`) |
+| Programme C natif (`--cible programme --natif`) | `libhighs.a` + enveloppe C `humalis-optim.h` | `libortools` + enveloppe C `humalis-ortools.h` |
+| Serveur (`--cible serveur`) | `worker_threads` + file bornée | Processus asynchrone + file bornée |
+| Web / Bureau (`--cible web`, `--cible linux`) | WebAssembly local en Web Worker | Optionnel via `HUMALIS_ORTOOLS_WASM` (sinon `HUM-4092`) |
+| Apple (`--cible apple`) | `Highs.xcframework` (`Task.detached`) | Refusé sur mobile (`HUM-4093` : calculer sur le serveur) |
+| Android (`--cible android`) | NDK / JNI (`Dispatchers.Default`) | Refusé sur mobile (`HUM-4093` : calculer sur le serveur) |
+| Windows (`--cible windows`) | `humalis-optim.dll` par P/Invoke (`Task.Run`) | `humalis-ortools.dll` par P/Invoke (`Task.Run`, sans NuGet tiers) |
+| Site statique (`--statique`), `carte`, `godot`, `ros2` | Refusé (`HUM-4091`) | Refusé (`HUM-4091`) |
+
+**Sécurité et plafonds** : avant d'appeler le solveur, Humalis borne le nombre de variables (`HUMALIS_OPTIM_MAX_VARS`, 50 000 sur serveur/web), de contraintes (`HUMALIS_OPTIM_MAX_ROWS`, 100 000), d'arrêts (`HUMALIS_OPTIM_MAX_ARRETS`, 500), de tâches (`HUMALIS_OPTIM_MAX_TACHES`, 2 000) et la taille des fichiers `.lp`/`.mps` (`HUMALIS_OPTIM_TAILLE_MAX_FICHIER`, 10 Mo, confinés dans `HUMALIS_DOSSIER_MODELES` sur serveur, sans `..` ni liens symboliques sortants).
+
+Voir l'exemple complet « La Boulangerie-Livraison » dans [exemples/optimisation/](../exemples/optimisation/LISEZMOI.md) : [boulangerie-production.humalis](../exemples/optimisation/boulangerie-production.humalis), [boulangerie-tournees.humalis](../exemples/optimisation/boulangerie-tournees.humalis), [boulangerie-atelier.humalis](../exemples/optimisation/boulangerie-atelier.humalis) et [boulangerie.humalis](../exemples/optimisation/boulangerie.humalis), ainsi que les exemples courts [production.humalis](../exemples/optimisation/production.humalis), [tournees.humalis](../exemples/optimisation/tournees.humalis) et [atelier.humalis](../exemples/optimisation/atelier.humalis).
 
 ### Calcul symbolique exact
 

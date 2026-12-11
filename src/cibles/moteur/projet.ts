@@ -71,8 +71,7 @@ import { partiesWebDe, utiliseVision, utiliseVisionDnn } from '../../ri/actions.
 import { nomsFichiersVisionWeb, visionWebJs } from '../commun/vision-js.js';
 import { modelesVisionDans } from '../../analyse/vision.js';
 import { OPTIM_WEB_JS, TRAVAILLEUR_OPTIM_WEB_JS } from '../commun/optim-web.js';
-import { licencesTiercesHighs } from '../commun/optim-natif.js';
-import { licencesTiercesOrToolsWasm } from '../commun/optim-ortools-wasm.js';
+import { licencesTiercesHighsPur as licencesTiercesHighs, licencesTiercesOrToolsWasmPur as licencesTiercesOrToolsWasm } from '../commun/optim-licences.js';
 
 export const MARQUE_MOTEUR = '.humalis-projet';
 

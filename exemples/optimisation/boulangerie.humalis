@@ -1,0 +1,65 @@
+# La Boulangerie-Livraison (Zone 6, § 9) — 4. Application complète :
+# - page web « planification » : ajuste les stocks et calcule la production en direct dans le navigateur (HiGHS en Web Worker) ;
+# - serveur « boulangerie » : calcule les tournées (OR-Tools) hors transaction et les expose aux livreurs.
+
+page "planification" :
+    titre "Boulangerie — Planification du matin"
+    variable farine = 55000
+    variable beurre = 12000
+    variable four = 1800
+    variable en_cours = faux
+    variable statut = "Prêt"
+    variable marge = 0
+    variable nb_pains = 0
+    variable nb_brioches = 0
+    variable nb_tartes = 0
+
+    texte "Stocks disponibles : {farine} g farine, {beurre} g beurre, {four} min four"
+    texte "Statut : {statut} — Marge : {marge} € ({nb_pains} pains, {nb_brioches} brioches, {nb_tartes} tartes)"
+
+    bouton "Augmenter le four (+300 min)"
+    quand l'utilisateur clique sur "Augmenter le four (+300 min)" :
+        changer four par four + 300
+
+    bouton "Calculer la production"
+    quand l'utilisateur clique sur "Calculer la production" :
+        changer en_cours par vrai
+        variable plan = optimiser :
+            choisir pains (nombre entier entre 0 et 120)
+            choisir brioches (nombre entier entre 0 et 80)
+            choisir tartes (nombre entier entre 0 et 50)
+            maximiser 3 * pains + 6 * brioches + 9 * tartes
+            contrainte 500 * pains + 350 * brioches + 250 * tartes est inferieur ou egal a farine
+            contrainte 120 * brioches + 150 * tartes est inferieur ou egal a beurre
+            contrainte 12 * pains + 18 * brioches + 25 * tartes est inferieur ou egal a four
+            en au plus 5 secondes
+        changer statut par plan.statut
+        si plan.statut est egal a "optimal" ou plan.statut est egal a "realisable" :
+            changer marge par plan.objectif
+            changer nb_pains par plan.solution.pains
+            changer nb_brioches par plan.solution.brioches
+            changer nb_tartes par plan.solution.tartes
+        changer en_cours par faux
+
+serveur "boulangerie" :
+    roles gerant et livreur
+
+    donnee tournee_jour :
+        date_jour : texte
+        statut : texte
+        distance_totale : nombre
+        resume : texte
+
+    route "tournees" :
+        connecte peut lire tournee_jour
+        seul gerant peut creer tournee_jour
+        seul gerant peut faire "calculer_tournees" sur tournee_jour :
+            calcul distances = matrice [[0, 6, 4, 8, 5, 10], [6, 0, 5, 7, 6, 9], [4, 5, 0, 6, 3, 8], [8, 7, 6, 0, 7, 6], [5, 6, 3, 7, 0, 7], [10, 9, 8, 6, 7, 0]]
+            calcul res = planifier tournees :
+                depot 1
+                vehicules 2
+                distances distances
+                en au plus 10 secondes
+            changer tournee_jour.statut par res.statut
+            changer tournee_jour.distance_totale par res.distance_totale
+            changer tournee_jour.resume par "{res.statut} ({res.distance_totale} min)"

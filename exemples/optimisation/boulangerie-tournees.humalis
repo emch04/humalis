@@ -1,0 +1,32 @@
+# La Boulangerie-Livraison (Zone 6, § 9) — 2. Tournées de livraison (OR-Tools Routing).
+# Répartit 12 clients (colis et fenêtres horaires en minutes) sur 3 camionnettes de capacités différentes.
+
+type client_livraison :
+    nom : texte
+    colis : nombre entier
+    ouverture : nombre entier
+    fermeture : nombre entier
+
+programme :
+    variable clients = [client_livraison avec nom "Café Nord" et colis 8 et ouverture 0 et fermeture 120, client_livraison avec nom "École Centre" et colis 12 et ouverture 0 et fermeture 90, client_livraison avec nom "Épicerie Gare" et colis 10 et ouverture 15 et fermeture 150, client_livraison avec nom "Hôtel Place" et colis 9 et ouverture 0 et fermeture 110, client_livraison avec nom "Cantine Est" et colis 14 et ouverture 20 et fermeture 160, client_livraison avec nom "Bistrot Port" et colis 7 et ouverture 30 et fermeture 180, client_livraison avec nom "Salon Sud" et colis 6 et ouverture 10 et fermeture 140, client_livraison avec nom "Halles Ouest" et colis 11 et ouverture 0 et fermeture 130, client_livraison avec nom "Crèche Parc" et colis 8 et ouverture 10 et fermeture 100, client_livraison avec nom "Kiosque Pont" et colis 5 et ouverture 25 et fermeture 170, client_livraison avec nom "Maison Vieux-Bourg" et colis 6 et ouverture 20 et fermeture 160, client_livraison avec nom "Auberge Colline" et colis 4 et ouverture 30 et fermeture 190]
+
+    # Matrice 13x13 (indice 1 = dépôt boulangerie, indices 2..13 = les 12 clients), en minutes de trajet.
+    variable trajets = matrice [[0, 6, 4, 8, 5, 10, 12, 9, 7, 6, 11, 8, 14], [6, 0, 5, 7, 6, 9, 13, 11, 8, 4, 10, 9, 15], [4, 5, 0, 6, 3, 8, 10, 8, 6, 5, 9, 7, 13], [8, 7, 6, 0, 7, 6, 8, 10, 11, 8, 7, 10, 12], [5, 6, 3, 7, 0, 7, 9, 6, 5, 6, 8, 5, 11], [10, 9, 8, 6, 7, 0, 5, 7, 10, 9, 4, 8, 9], [12, 13, 10, 8, 9, 5, 0, 6, 11, 12, 5, 8, 6], [9, 11, 8, 10, 6, 7, 6, 0, 7, 10, 6, 4, 7], [7, 8, 6, 11, 5, 10, 11, 7, 0, 7, 10, 5, 11], [6, 4, 5, 8, 6, 9, 12, 10, 7, 0, 10, 8, 14], [11, 10, 9, 7, 8, 4, 5, 6, 10, 10, 0, 7, 6], [8, 9, 7, 10, 5, 8, 8, 4, 5, 8, 7, 0, 8], [14, 15, 13, 12, 11, 9, 6, 7, 11, 14, 6, 8, 0]]
+    variable capacites = [40, 35, 30]
+
+    variable plan = planifier tournees :
+        depot 1
+        arrets clients
+        vehicules avec capacites capacites
+        distances trajets
+        demande colis
+        fenetres de ouverture a fermeture
+        duree de service 5
+        en au plus 10 secondes
+
+    si plan.statut est egal a "trouve" :
+        afficher "Distance totale : {plan.distance_totale} min"
+        pour chaque t dans plan.tournees :
+            afficher "Camionnette {t.vehicule} (charge {t.charge}) : {joindre t.etapes avec " -> "}"
+    sinon :
+        afficher "Aucune tournée trouvée : {plan.statut}"

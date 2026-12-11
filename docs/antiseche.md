@@ -2403,6 +2403,45 @@ programme :
     afficher "{rep.statut} : {rep.cout_total}"
 ```
 
+### Optimiser dans une page web et sur le serveur | Optimise in a web page and on the server
+
+```humalis
+page "atelier" :
+    titre "Atelier"
+    variable statut = ""
+    variable gain = 0
+    texte "{statut} : {gain} €"
+    bouton "Calculer"
+    quand l'utilisateur clique sur "Calculer" :
+        variable plan = optimiser :
+            choisir chaises (nombre entier entre 0 et 100)
+            choisir tables (nombre entier entre 0 et 100)
+            maximiser 30 * chaises + 50 * tables
+            contrainte chaises + 2 * tables est inferieur ou egal a 120
+            contrainte 2 * chaises + tables est inferieur ou egal a 100
+            en au plus 5 secondes
+        changer statut par plan.statut
+        changer gain par plan.objectif
+
+serveur "atelier" :
+    roles gerant
+    donnee planning :
+        statut : texte
+        distance_totale : nombre
+    route "plannings" :
+        connecte peut lire planning
+        seul gerant peut creer planning
+        seul gerant peut faire "calculer_tournees" sur planning :
+            calcul d = matrice [[0, 4, 8], [4, 0, 6], [8, 6, 0]]
+            calcul tour = planifier tournees :
+                depot 1
+                vehicules 1
+                distances d
+                en au plus 10 secondes
+            changer planning.statut par tour.statut
+            changer planning.distance_totale par tour.distance_totale
+```
+
 ### Contrainte non linéaire dans optimiser | Non-linear constraint in optimiser
 
 ```faux complet

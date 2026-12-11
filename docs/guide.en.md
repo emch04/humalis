@@ -3649,7 +3649,7 @@ See the [statistical analysis example](../exemples/calcul/analyse-statistique.hu
 
 ### Linear, combinatorial, routing and scheduling optimisation
 
-Humalis solves four families of optimisation problems locally on Node command-line programs (`--cible programme`, `humalis lancer`) and native C programs (`--cible programme --natif`). The compiler automatically routes each block to the right engine: **HiGHS** (MIT licence) for linear and mixed-integer models, and **Google OR-Tools** (Apache 2.0 licence) for CP-SAT constraint programming, vehicle routing and interval scheduling.
+Humalis solves four families of optimisation problems locally on **Node programs** (`--cible programme`, `humalis lancer`), **native C programs** (`--cible programme --natif`), **web and desktop** (`--cible web`, `--cible linux`), **server** (`--cible serveur`), **Apple** (`--cible apple`), **Android** (`--cible android`) and **Windows** (`--cible windows`). The compiler automatically routes each block to the right engine: **HiGHS** (MIT licence, non-HiPO variant) for linear and mixed-integer models, and **Google OR-Tools** (Apache 2.0 licence) for CP-SAT constraint programming, vehicle routing and interval scheduling.
 
 | Phrase | Meaning |
 |---|---|
@@ -3793,7 +3793,60 @@ programme :
             afficher "{aff.source} -> {aff.cible} (coût {aff.cout})"
 ```
 
-See the examples [production.humalis](../exemples/optimisation/production.humalis), [tournees.humalis](../exemples/optimisation/tournees.humalis), and [atelier.humalis](../exemples/optimisation/atelier.humalis). Available in Node command-line programs (`--cible programme`, `humalis lancer`) and native C programs (`--cible programme --natif`).
+In a **web or desktop page** (`--cible web`, `--cible linux`), HiGHS (self-hosted WebAssembly, never from a CDN) runs inside a **Web Worker** so the UI stays clickable during the solve. OR-Tools blocks in a web page are rejected by default (`HUM-4092`) so websites do not pull tens of megabytes into the browser: move them to a **server** action, or provide a self-hosted `or-tools-wasm` folder through `HUMALIS_ORTOOLS_WASM`. On the **server** (`--cible serveur`), HiGHS runs in `worker_threads` and OR-Tools in an asynchronous child process, outside database transactions and behind a bounded concurrency queue (`HUMALIS_OPTIM_FILS`, default 2; `HUMALIS_OPTIM_FILE_MAX`, default 32; `HUMALIS_OPTIM_DELAI_MAX`, default 30 s, 10 s when `en au plus` is omitted), guarded by route permissions.
+
+```humalis
+page "planification" :
+    titre "Planification"
+    variable stock = 120
+    variable statut = ""
+    variable gain = 0
+    texte "{statut} — {gain} €"
+    bouton "Calculer"
+    quand l'utilisateur clique sur "Calculer" :
+        variable plan = optimiser :
+            choisir chaises (nombre entier entre 0 et 100)
+            choisir tables (nombre entier entre 0 et 100)
+            maximiser 30 * chaises + 50 * tables
+            contrainte chaises + 2 * tables est inferieur ou egal a stock
+            contrainte 2 * chaises + tables est inferieur ou egal a 100
+            en au plus 5 secondes
+        changer statut par plan.statut
+        changer gain par plan.objectif
+
+serveur "atelier" :
+    roles gerant et livreur
+    donnee tournee_jour :
+        statut : texte
+        distance_totale : nombre
+    route "tournees" :
+        connecte peut lire tournee_jour
+        seul gerant peut creer tournee_jour
+        seul gerant peut faire "calculer" sur tournee_jour :
+            calcul d = matrice [[0, 4, 8], [4, 0, 6], [8, 6, 0]]
+            calcul res = planifier tournees :
+                depot 1
+                vehicules 1
+                distances d
+                en au plus 10 secondes
+            changer tournee_jour.statut par res.statut
+            changer tournee_jour.distance_totale par res.distance_totale
+```
+
+| Target | HiGHS 1.16.1 (MIT) | Google OR-Tools 9.15 (Apache 2.0) |
+|---|---|---|
+| Node CLI / `humalis lancer` | Self-hosted WebAssembly (`worker_threads`) | Native C wrapper (`humalis-ortools-cli`) |
+| Native C (`--cible programme --natif`) | `libhighs.a` + `humalis-optim.h` C wrapper | `libortools` + `humalis-ortools.h` C wrapper |
+| Server (`--cible serveur`) | `worker_threads` + bounded queue | Async child process + bounded queue |
+| Web / Desktop (`--cible web`, `--cible linux`) | Self-hosted WebAssembly in Web Worker | Optional via `HUMALIS_ORTOOLS_WASM` (else `HUM-4092`) |
+| Apple (`--cible apple`) | `Highs.xcframework` (`Task.detached`) | Rejected on mobile (`HUM-4093`: run on server) |
+| Android (`--cible android`) | NDK / JNI (`Dispatchers.Default`) | Rejected on mobile (`HUM-4093`: run on server) |
+| Windows (`--cible windows`) | `humalis-optim.dll` via P/Invoke (`Task.Run`) | `humalis-ortools.dll` via P/Invoke (`Task.Run`, no third-party NuGet) |
+| Static site (`--statique`), `carte`, `godot`, `ros2` | Rejected (`HUM-4091`) | Rejected (`HUM-4091`) |
+
+**Security and bounds**: before invoking any solver, Humalis enforces upper bounds on variables (`HUMALIS_OPTIM_MAX_VARS`, 50,000 on server/web), constraints (`HUMALIS_OPTIM_MAX_ROWS`, 100,000), route stops (`HUMALIS_OPTIM_MAX_ARRETS`, 500), scheduled tasks (`HUMALIS_OPTIM_MAX_TACHES`, 2,000), and `.lp`/`.mps` file size (`HUMALIS_OPTIM_TAILLE_MAX_FICHIER`, 10 MB, confined to `HUMALIS_DOSSIER_MODELES` on the server, rejecting `..` and escaping symlinks).
+
+See the complete "Bakery & Delivery" example in [exemples/optimisation/](../exemples/optimisation/LISEZMOI.md): [boulangerie-production.humalis](../exemples/optimisation/boulangerie-production.humalis), [boulangerie-tournees.humalis](../exemples/optimisation/boulangerie-tournees.humalis), [boulangerie-atelier.humalis](../exemples/optimisation/boulangerie-atelier.humalis), and [boulangerie.humalis](../exemples/optimisation/boulangerie.humalis), as well as the short examples [production.humalis](../exemples/optimisation/production.humalis), [tournees.humalis](../exemples/optimisation/tournees.humalis), and [atelier.humalis](../exemples/optimisation/atelier.humalis).
 
 ### Exact symbolic mathematics
 

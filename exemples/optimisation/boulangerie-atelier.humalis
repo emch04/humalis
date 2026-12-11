@@ -1,0 +1,29 @@
+# La Boulangerie-Livraison (Zone 6, § 9) — 3. Ordonnancement de l'atelier (OR-Tools CP-SAT).
+# Organise les fournées (pétrissage -> cuisson -> emballage), avec indisponibilité de pause, pour finir avant le départ des camionnettes.
+
+type fournee :
+    nom : texte
+    duree : nombre entier
+    poste : texte
+
+programme :
+    variable taches = [fournee avec nom "Pétrissage pains" et duree 25 et poste "petrin", fournee avec nom "Cuisson pains" et duree 35 et poste "four", fournee avec nom "Emballage pains" et duree 15 et poste "table", fournee avec nom "Pétrissage brioches" et duree 30 et poste "petrin", fournee avec nom "Cuisson brioches" et duree 25 et poste "four", fournee avec nom "Emballage brioches" et duree 15 et poste "table", fournee avec nom "Préparation tartes" et duree 20 et poste "table", fournee avec nom "Cuisson tartes" et duree 30 et poste "four"]
+
+    variable horaire = planifier emploi du temps :
+        taches taches avec duree duree et ressource poste
+        horizon 240
+        ordre "Pétrissage pains" avant "Cuisson pains"
+        ordre "Cuisson pains" avant "Emballage pains"
+        ordre "Pétrissage brioches" avant "Cuisson brioches"
+        ordre "Cuisson brioches" avant "Emballage brioches"
+        ordre "Préparation tartes" avant "Cuisson tartes"
+        indisponible "table" de 60 a 75
+        minimiser duree totale
+        en au plus 10 secondes
+
+    si horaire.statut est egal a "optimal" ou horaire.statut est egal a "realisable" :
+        afficher "Fin de production : {horaire.duree_totale} min"
+        pour chaque e dans horaire.etapes :
+            afficher "{e.nom} ({e.ressource}) : {e.debut} à {e.fin}"
+    sinon :
+        afficher "Aucun planning réalisable : {horaire.statut}"

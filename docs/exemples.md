@@ -2212,9 +2212,9 @@ programme :
 
 ## Optimisation (HiGHS et OR-Tools)
 
-`optimiser :` modélise un problème linéaire ou en nombres entiers (HiGHS, licence MIT) et bascule automatiquement sur OR-Tools CP-SAT (licence Apache 2.0) dès qu'une contrainte combinatoire (`tous differents`, `si … alors`, `au moins / au plus / exactement … parmi`) est écrite. `planifier tournees :` résout les tournées de véhicules (capacités, fenêtres horaires, durée de service), `planifier emploi du temps :` ordonnance des tâches sur ressources sans chevauchement, et `affecter … a … :` répartit des sources sur des cibles.
+`optimiser :` modélise un problème linéaire ou en nombres entiers (HiGHS, licence MIT) et bascule automatiquement sur OR-Tools CP-SAT (licence Apache 2.0) dès qu'une contrainte combinatoire (`tous differents`, `si … alors`, `au moins / au plus / exactement … parmi`) est écrite. `planifier tournees :` résout les tournées de véhicules (capacités, fenêtres horaires, durée de service), `planifier emploi du temps :` ordonnance des tâches sur ressources sans chevauchement, et `affecter … a … :` répartit des sources sur des cibles. Disponible en programme Node/C, sur le web et le bureau (HiGHS en Web Worker), sur le serveur (`worker_threads`, file bornée, droits de route), sur Apple (XCFramework), Android (NDK/JNI) et Windows (enveloppe C par P/Invoke).
 
-Voir aussi [exemples/optimisation/production.humalis](../exemples/optimisation/production.humalis), [exemples/optimisation/tournees.humalis](../exemples/optimisation/tournees.humalis) et [exemples/optimisation/atelier.humalis](../exemples/optimisation/atelier.humalis).
+Voir l'exemple complet « La Boulangerie-Livraison » dans [exemples/optimisation/](../exemples/optimisation/LISEZMOI.md) ([boulangerie-production.humalis](../exemples/optimisation/boulangerie-production.humalis), [boulangerie-tournees.humalis](../exemples/optimisation/boulangerie-tournees.humalis), [boulangerie-atelier.humalis](../exemples/optimisation/boulangerie-atelier.humalis), [boulangerie.humalis](../exemples/optimisation/boulangerie.humalis)), ainsi que [production.humalis](../exemples/optimisation/production.humalis), [tournees.humalis](../exemples/optimisation/tournees.humalis) et [atelier.humalis](../exemples/optimisation/atelier.humalis).
 
 ```humalis
 type client :

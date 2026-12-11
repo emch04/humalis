@@ -2795,6 +2795,9 @@ serveur "boutique" :
 - HUM-4088 « minimiser cout total » sans matrice « cout » : « minimiser cout total » ou « maximiser cout total » demande une matrice « cout … »
 - HUM-4089 Borne de « recoit » non numérique : la borne de « recoit » doit être un nombre
 - HUM-4090 Bornes inversées dans « recoit entre … et … » : les bornes de « recoit entre … et … » sont inversées
+- HUM-4091 Optimisation refusée sur une cible incompatible : l'optimisation mathématique n'est pas disponible sur la cible
+- HUM-4092 OR-Tools non fourni sur la cible web ou bureau : n'est pas embarquée par défaut sur la cible
+- HUM-4093 OR-Tools refusé en local sur iOS et Android : cette optimisation OR-Tools (tournées, emploi du temps ou contraintes combinatoires) n'est pas disponible en local sur la cible
 - HUM-4300 Nommer au moins une inconnue après « symbole » : « symbole » attend au moins un nom
 - HUM-4301 Donner un texte à « lire formule » : « lire formule » attend un texte contenant une expression
 - HUM-4302 Donner une formule à « en latex de » : « en latex de » attend une formule

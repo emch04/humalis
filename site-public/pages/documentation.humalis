@@ -4083,7 +4083,7 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
                 afficher "{v} ; {s} ; {med} ; cov={cov} ; r={corr} ; pente={reg.pente} ; p={test.p}"
         texte "See the statistical analysis example."
         soustitre "Linear, combinatorial, routing and scheduling optimisation"
-        texte "Humalis solves four families of optimisation problems locally on Node command-line programs (`--cible programme`, `humalis lancer`) and native C programs (`--cible programme --natif`). The compiler automatically routes each block to the right engine: {accent "HiGHS"} (MIT licence) for linear and mixed-integer models, and {accent "Google OR-Tools"} (Apache 2.0 licence) for CP-SAT constraint programming, vehicle routing and interval scheduling."
+        texte "Humalis solves four families of optimisation problems locally on {accent "Node programs"} (`--cible programme`, `humalis lancer`), {accent "native C programs"} (`--cible programme --natif`), {accent "web and desktop"} (`--cible web`, `--cible linux`), {accent "server"} (`--cible serveur`), {accent "Apple"} (`--cible apple`), {accent "Android"} (`--cible android`) and {accent "Windows"} (`--cible windows`). The compiler automatically routes each block to the right engine: {accent "HiGHS"} (MIT licence, non-HiPO variant) for linear and mixed-integer models, and {accent "Google OR-Tools"} (Apache 2.0 licence) for CP-SAT constraint programming, vehicle routing and interval scheduling."
         tableau "Phrase, Meaning" :
             colonnes "Phrase", "Meaning"
             rangee "`choisir x (nombre entre 0 et 100)`", "bounded continuous variable (`au moins`, `au plus`, or unbounded)"
@@ -4205,7 +4205,55 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
                 si rep.statut est egal a "optimal" :
                     pour chaque aff dans rep.affectations :
                         afficher "{aff.source} -> {aff.cible} (coût {aff.cout})"
-        texte "See the examples production.humalis, tournees.humalis, and atelier.humalis. Available in Node command-line programs (`--cible programme`, `humalis lancer`) and native C programs (`--cible programme --natif`)."
+        texte "In a {accent "web or desktop page"} (`--cible web`, `--cible linux`), HiGHS (self-hosted WebAssembly, never from a CDN) runs inside a {accent "Web Worker"} so the UI stays clickable during the solve. OR-Tools blocks in a web page are rejected by default (`HUM-4092`) so websites do not pull tens of megabytes into the browser: move them to a {accent "server"} action, or provide a self-hosted `or-tools-wasm` folder through `HUMALIS_ORTOOLS_WASM`. On the {accent "server"} (`--cible serveur`), HiGHS runs in `worker_threads` and OR-Tools in an asynchronous child process, outside database transactions and behind a bounded concurrency queue (`HUMALIS_OPTIM_FILS`, default 2; `HUMALIS_OPTIM_FILE_MAX`, default 32; `HUMALIS_OPTIM_DELAI_MAX`, default 30 s, 10 s when `en au plus` is omitted), guarded by route permissions."
+        code humalis :
+            page "planification" :
+                titre "Planification"
+                variable stock = 120
+                variable statut = ""
+                variable gain = 0
+                texte "{statut} — {gain} €"
+                bouton "Calculer"
+                quand l'utilisateur clique sur "Calculer" :
+                    variable plan = optimiser :
+                        choisir chaises (nombre entier entre 0 et 100)
+                        choisir tables (nombre entier entre 0 et 100)
+                        maximiser 30 * chaises + 50 * tables
+                        contrainte chaises + 2 * tables est inferieur ou egal a stock
+                        contrainte 2 * chaises + tables est inferieur ou egal a 100
+                        en au plus 5 secondes
+                    changer statut par plan.statut
+                    changer gain par plan.objectif
+
+            serveur "atelier" :
+                roles gerant et livreur
+                donnee tournee_jour :
+                    statut : texte
+                    distance_totale : nombre
+                route "tournees" :
+                    connecte peut lire tournee_jour
+                    seul gerant peut creer tournee_jour
+                    seul gerant peut faire "calculer" sur tournee_jour :
+                        calcul d = matrice [[0, 4, 8], [4, 0, 6], [8, 6, 0]]
+                        calcul res = planifier tournees :
+                            depot 1
+                            vehicules 1
+                            distances d
+                            en au plus 10 secondes
+                        changer tournee_jour.statut par res.statut
+                        changer tournee_jour.distance_totale par res.distance_totale
+        tableau "Target, HiGHS 1.16.1 (MIT), Google OR-Tools 9.15 (Apache 2.0)" :
+            colonnes "Target", "HiGHS 1.16.1 (MIT)", "Google OR-Tools 9.15 (Apache 2.0)"
+            rangee "Node CLI / `humalis lancer`", "Self-hosted WebAssembly (`worker_threads`)", "Native C wrapper (`humalis-ortools-cli`)"
+            rangee "Native C (`--cible programme --natif`)", "`libhighs.a` + `humalis-optim.h` C wrapper", "`libortools` + `humalis-ortools.h` C wrapper"
+            rangee "Server (`--cible serveur`)", "`worker_threads` + bounded queue", "Async child process + bounded queue"
+            rangee "Web / Desktop (`--cible web`, `--cible linux`)", "Self-hosted WebAssembly in Web Worker", "Optional via `HUMALIS_ORTOOLS_WASM` (else `HUM-4092`)"
+            rangee "Apple (`--cible apple`)", "`Highs.xcframework` (`Task.detached`)", "Rejected on mobile (`HUM-4093`: run on server)"
+            rangee "Android (`--cible android`)", "NDK / JNI (`Dispatchers.Default`)", "Rejected on mobile (`HUM-4093`: run on server)"
+            rangee "Windows (`--cible windows`)", "`humalis-optim.dll` via P/Invoke (`Task.Run`)", "`humalis-ortools.dll` via P/Invoke (`Task.Run`, no third-party NuGet)"
+            rangee "Static site (`--statique`), `carte`, `godot`, `ros2`", "Rejected (`HUM-4091`)", "Rejected (`HUM-4091`)"
+        texte "{accent "Security and bounds"}: before invoking any solver, Humalis enforces upper bounds on variables (`HUMALIS_OPTIM_MAX_VARS`, 50,000 on server/web), constraints (`HUMALIS_OPTIM_MAX_ROWS`, 100,000), route stops (`HUMALIS_OPTIM_MAX_ARRETS`, 500), scheduled tasks (`HUMALIS_OPTIM_MAX_TACHES`, 2,000), and `.lp`/`.mps` file size (`HUMALIS_OPTIM_TAILLE_MAX_FICHIER`, 10 MB, confined to `HUMALIS_DOSSIER_MODELES` on the server, rejecting `..` and escaping symlinks)."
+        texte "See the complete \"Bakery & Delivery\" example in exemples/optimisation/: boulangerie-production.humalis, boulangerie-tournees.humalis, boulangerie-atelier.humalis, and boulangerie.humalis, as well as the short examples production.humalis, tournees.humalis, and atelier.humalis."
         soustitre "Exact symbolic mathematics"
         texte "Humalis manipulates exact symbolic expressions (type `formule`) powered by {accent "SymEngine 0.15.0"} (MIT licence, built with header-only `boostmp` under Boost Software License 1.0, with zero GMP, FLINT or LGPL dependencies). The same C++ engine runs in WebAssembly for Node programs (`--cible programme`, `humalis lancer`) and natively for C programs (`--cible programme --natif`), yielding identical exact results on both targets. Symbolic computation is rejected on static sites (`--cible web --statique`), microcontrollers (`carte`), Godot and ROS 2."
         tableau "Phrase, Result" :
@@ -4780,7 +4828,7 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
                 afficher "{v} ; {s} ; {med} ; cov={cov} ; r={corr} ; pente={reg.pente} ; p={test.p}"
         texte "Voir l'exemple d'analyse statistique."
         soustitre "Optimisation linéaire, combinatoire, tournées et emplois du temps"
-        texte "Humalis résout quatre familles de problèmes d'optimisation localement, sur les cibles programme Node (`--cible programme`, `humalis lancer`) et programme C natif (`--cible programme --natif`). Le compilateur choisit automatiquement le moteur adapté : {accent "HiGHS"} (licence MIT) pour les modèles linéaires et en nombres entiers mixtes, et {accent "Google OR-Tools"} (licence Apache 2.0) pour la programmation par contraintes (CP-SAT), les tournées de véhicules et les emplois du temps."
+        texte "Humalis résout quatre familles de problèmes d'optimisation localement sur {accent "programme Node"} (`--cible programme`, `humalis lancer`), {accent "programme C natif"} (`--cible programme --natif`), {accent "web et bureau"} (`--cible web`, `--cible linux`), {accent "serveur"} (`--cible serveur`), {accent "Apple"} (`--cible apple`), {accent "Android"} (`--cible android`) et {accent "Windows"} (`--cible windows`). Le compilateur choisit automatiquement le moteur adapté : {accent "HiGHS"} (licence MIT, variante sans HiPO) pour les modèles linéaires et en nombres entiers mixtes, et {accent "Google OR-Tools"} (licence Apache 2.0) pour la programmation par contraintes (CP-SAT), les tournées de véhicules et les emplois du temps."
         tableau "Phrase, Sens" :
             colonnes "Phrase", "Sens"
             rangee "`choisir x (nombre entre 0 et 100)`", "décision continue bornée (`au moins`, `au plus`, ou sans borne)"
@@ -4902,7 +4950,55 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
                 si rep.statut est egal a "optimal" :
                     pour chaque aff dans rep.affectations :
                         afficher "{aff.source} -> {aff.cible} (coût {aff.cout})"
-        texte "Voir les exemples production.humalis, tournees.humalis et atelier.humalis. Disponible en programme Node (`--cible programme`, `humalis lancer`) et en programme C natif (`--cible programme --natif`)."
+        texte "Dans une {accent "page web ou de bureau"} (`--cible web`, `--cible linux`), HiGHS (WebAssembly servi localement, jamais sur un CDN) s'exécute dans un {accent "Web Worker"} pour que l'interface reste cliquable pendant le calcul. Les calculs OR-Tools dans une page web sont refusés par défaut (`HUM-4092`) afin d'éviter de télécharger des dizaines de mégaoctets dans le navigateur : placez-les dans une action du {accent "serveur"}, ou fournissez localement `or-tools-wasm` via la variable `HUMALIS_ORTOOLS_WASM`. Sur {accent "serveur"} (`--cible serveur`), HiGHS tourne dans `worker_threads` et OR-Tools dans un processus enfant asynchrone, hors transaction de base de données et sous une file de concurrence bornée (`HUMALIS_OPTIM_FILS`, 2 par défaut ; `HUMALIS_OPTIM_FILE_MAX`, 32 par défaut ; `HUMALIS_OPTIM_DELAI_MAX`, 30 s par défaut, 10 s sans clause `en au plus`), protégés par les droits de la route."
+        code humalis :
+            page "planification" :
+                titre "Planification"
+                variable stock = 120
+                variable statut = ""
+                variable gain = 0
+                texte "{statut} — {gain} €"
+                bouton "Calculer"
+                quand l'utilisateur clique sur "Calculer" :
+                    variable plan = optimiser :
+                        choisir chaises (nombre entier entre 0 et 100)
+                        choisir tables (nombre entier entre 0 et 100)
+                        maximiser 30 * chaises + 50 * tables
+                        contrainte chaises + 2 * tables est inferieur ou egal a stock
+                        contrainte 2 * chaises + tables est inferieur ou egal a 100
+                        en au plus 5 secondes
+                    changer statut par plan.statut
+                    changer gain par plan.objectif
+
+            serveur "atelier" :
+                roles gerant et livreur
+                donnee tournee_jour :
+                    statut : texte
+                    distance_totale : nombre
+                route "tournees" :
+                    connecte peut lire tournee_jour
+                    seul gerant peut creer tournee_jour
+                    seul gerant peut faire "calculer" sur tournee_jour :
+                        calcul d = matrice [[0, 4, 8], [4, 0, 6], [8, 6, 0]]
+                        calcul res = planifier tournees :
+                            depot 1
+                            vehicules 1
+                            distances d
+                            en au plus 10 secondes
+                        changer tournee_jour.statut par res.statut
+                        changer tournee_jour.distance_totale par res.distance_totale
+        tableau "Cible, HiGHS 1.16.1 (MIT), Google OR-Tools 9.15 (Apache 2.0)" :
+            colonnes "Cible", "HiGHS 1.16.1 (MIT)", "Google OR-Tools 9.15 (Apache 2.0)"
+            rangee "Programme Node / `humalis lancer`", "WebAssembly local (`worker_threads`)", "Enveloppe C native (`humalis-ortools-cli`)"
+            rangee "Programme C natif (`--cible programme --natif`)", "`libhighs.a` + enveloppe C `humalis-optim.h`", "`libortools` + enveloppe C `humalis-ortools.h`"
+            rangee "Serveur (`--cible serveur`)", "`worker_threads` + file bornée", "Processus asynchrone + file bornée"
+            rangee "Web / Bureau (`--cible web`, `--cible linux`)", "WebAssembly local en Web Worker", "Optionnel via `HUMALIS_ORTOOLS_WASM` (sinon `HUM-4092`)"
+            rangee "Apple (`--cible apple`)", "`Highs.xcframework` (`Task.detached`)", "Refusé sur mobile (`HUM-4093` : calculer sur le serveur)"
+            rangee "Android (`--cible android`)", "NDK / JNI (`Dispatchers.Default`)", "Refusé sur mobile (`HUM-4093` : calculer sur le serveur)"
+            rangee "Windows (`--cible windows`)", "`humalis-optim.dll` par P/Invoke (`Task.Run`)", "`humalis-ortools.dll` par P/Invoke (`Task.Run`, sans NuGet tiers)"
+            rangee "Site statique (`--statique`), `carte`, `godot`, `ros2`", "Refusé (`HUM-4091`)", "Refusé (`HUM-4091`)"
+        texte "{accent "Sécurité et plafonds"} : avant d'appeler le solveur, Humalis borne le nombre de variables (`HUMALIS_OPTIM_MAX_VARS`, 50 000 sur serveur/web), de contraintes (`HUMALIS_OPTIM_MAX_ROWS`, 100 000), d'arrêts (`HUMALIS_OPTIM_MAX_ARRETS`, 500), de tâches (`HUMALIS_OPTIM_MAX_TACHES`, 2 000) et la taille des fichiers `.lp`/`.mps` (`HUMALIS_OPTIM_TAILLE_MAX_FICHIER`, 10 Mo, confinés dans `HUMALIS_DOSSIER_MODELES` sur serveur, sans `..` ni liens symboliques sortants)."
+        texte "Voir l'exemple complet « La Boulangerie-Livraison » dans exemples/optimisation/ : boulangerie-production.humalis, boulangerie-tournees.humalis, boulangerie-atelier.humalis et boulangerie.humalis, ainsi que les exemples courts production.humalis, tournees.humalis et atelier.humalis."
         soustitre "Calcul symbolique exact"
         texte "Humalis manipule des expressions mathématiques exactes (type `formule`) grâce au moteur {accent "SymEngine 0.15.0"} (licence MIT, compilé avec `boostmp` sous licence Boost 1.0, sans GMP ni FLINT ni aucune bibliothèque LGPL), exécuté en WebAssembly sur programme Node (`--cible programme`, `humalis lancer`) et en natif sur programme C (`--cible programme --natif`), avec des résultats strictement identiques sur les deux cibles. Le calcul symbolique est refusé sur les sites statiques (`--cible web --statique`), les cartes (`carte`), Godot et ROS 2."
         tableau "Phrase, Résultat" :
