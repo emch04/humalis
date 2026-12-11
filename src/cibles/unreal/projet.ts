@@ -18,9 +18,17 @@ import { fichiersDuGltf } from '../../ri/modeles.js';
 import { lireHscene, type FormeHscene } from '../../ri/hscene.js';
 import { contenuBinaire } from '../binaire.js';
 import { refusAgentsAppareil } from '../commun/agents-appareil.js';
+import { focaleEnChamp } from '../commun/camera-cinema.js';
 import { refusVisionPourUnreal } from '../../analyse/vision.js';
 import { configurationConstruction16Go } from './outils.js';
 import { hlutVersLutPng256x16, hterrVersGlb } from './ressources.js';
+import {
+  extraireSequencesUnreal,
+  SCRIPT_CONSTRUIRE_SEQUENCES_PY,
+  SCRIPT_RENDRE_SEQUENCE_PY,
+  scriptFilmerPs1,
+  scriptFilmerSh,
+} from './sequences.js';
 import {
   couleurVersLineaire,
   echelleBoiteVersUnreal,
@@ -278,6 +286,7 @@ interface FormeUnrealJson {
   feuillage?: boolean;
   modeleLointain?: string;
   distanceLointain?: number;
+  ancre?: string;
 }
 
 interface LumiereUnrealJson {
@@ -364,6 +373,8 @@ interface DonneesSceneUnreal {
     rotation: RotateurUnreal;
     champ: number;
     miseAuPoint?: { distanceCm: number; flou: number };
+    focale?: number;
+    ouverture?: number;
   };
   materiaux: Record<string, MateriauUnrealJson>;
   formes: FormeUnrealJson[];
@@ -654,18 +665,24 @@ function extraireSceneUnreal(
 
     switch (f.genre) {
       case 'vue': {
-        const champ = nombreStatique(f.champ, envLocal, 60);
+        const focale = f.focale ? nombreStatique(f.focale, envLocal, 35) : undefined;
+        const ouverture = f.ouverture ? nombreStatique(f.ouverture, envLocal, 2.8) : undefined;
+        const champ = focale !== undefined ? focaleEnChamp(focale) : nombreStatique(f.champ, envLocal, 60);
         const cible = tripletStatique(f.cible, envLocal, [0, 0, 0]);
         cameraOeil = [x, y, z];
         camera = {
           position: positionVersUnreal(x, y, z),
           rotation: rotateurRegardVersUnreal([x, y, z], cible),
           champ,
+          ...(focale !== undefined ? { focale } : {}),
+          ...(ouverture !== undefined ? { ouverture } : {}),
         };
         return;
       }
       case 'poursuite': {
-        const champ = nombreStatique(f.champ, envLocal, 60);
+        const focale = f.focale ? nombreStatique(f.focale, envLocal, 35) : undefined;
+        const ouverture = f.ouverture ? nombreStatique(f.ouverture, envLocal, 2.8) : undefined;
+        const champ = focale !== undefined ? focaleEnChamp(focale) : nombreStatique(f.champ, envLocal, 60);
         // Caméra qui suit une fiche : position initiale approchée derrière la fiche (logique dynamique en U6).
         const suivi = evaluerValeur(f.suivi, envLocal);
         const dist = nombreStatique(f.distance, envLocal, 6);
@@ -678,6 +695,8 @@ function extraireSceneUnreal(
           position: positionVersUnreal(oeil[0], oeil[1], oeil[2]),
           rotation: rotateurRegardVersUnreal(oeil, [sx, sy, sz]),
           champ,
+          ...(focale !== undefined ? { focale } : {}),
+          ...(ouverture !== undefined ? { ouverture } : {}),
         };
         return;
       }
@@ -708,6 +727,7 @@ function extraireSceneUnreal(
           ...(f.materiau ? { materiau: f.materiau } : {}),
           ...(couleurHex ? { couleur: couleurVersLineaire(couleurHex) } : {}),
           ...(f.sansOmbre ? { sansOmbre: true } : {}),
+          ...(f.ancre ? { ancre: f.ancre } : {}),
         });
         return;
       }
@@ -721,6 +741,7 @@ function extraireSceneUnreal(
           ...(f.materiau ? { materiau: f.materiau } : {}),
           ...(couleurHex ? { couleur: couleurVersLineaire(couleurHex) } : {}),
           ...(f.sansOmbre ? { sansOmbre: true } : {}),
+          ...(f.ancre ? { ancre: f.ancre } : {}),
         });
         return;
       }
@@ -735,6 +756,7 @@ function extraireSceneUnreal(
           ...(f.materiau ? { materiau: f.materiau } : {}),
           ...(couleurHex ? { couleur: couleurVersLineaire(couleurHex) } : {}),
           ...(f.sansOmbre ? { sansOmbre: true } : {}),
+          ...(f.ancre ? { ancre: f.ancre } : {}),
         });
         return;
       }
@@ -786,6 +808,7 @@ function extraireSceneUnreal(
           ...(f.sansOmbre ? { sansOmbre: true } : {}),
           ...(f.feuillage ? { feuillage: true } : {}),
           ...(lointain ? { modeleLointain: lointain, distanceLointain: nombreStatique(f.distanceLointain, envLocal, 80) } : {}),
+          ...(f.ancre ? { ancre: f.ancre } : {}),
         });
         return;
       }
@@ -1062,6 +1085,9 @@ function fichierUproject(description: string): string {
       { Name: 'EditorScriptingUtilities', Enabled: true },
       { Name: 'Interchange', Enabled: true },
       { Name: 'InterchangeEditor', Enabled: true },
+      { Name: 'LevelSequenceEditor', Enabled: true },
+      { Name: 'SequencerScripting', Enabled: true },
+      { Name: 'MovieRenderPipeline', Enabled: true },
     ],
   };
   return `${JSON.stringify(contenu, null, 2)}\n`;
@@ -1349,12 +1375,28 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
     }
   }
 
-  // Recopie des images/textures locales
+  // Recopie des images/textures et pistes audio locales (musiques de séquences)
+  const mediasAudio = new Map<string, string>();
   for (const media of mediasLocaux(application)) {
-    if (media.genre !== 'image') continue;
+    if (media.genre !== 'image' && media.genre !== 'audio') continue;
     const contenu = options.medias?.get(media.chemin)?.contenu;
-    const place = copieMedias('images', nomDeLaCopie(media.chemin));
+    const sous = media.genre === 'audio' ? 'audio' : 'images';
+    const place = copieMedias(sous, nomDeLaCopie(media.chemin));
+    if (place !== undefined && media.genre === 'audio') mediasAudio.set(media.chemin, place);
     if (contenu !== undefined && place !== undefined) fichiers.set(place, contenuBinaire(contenu));
+  }
+
+  // Séquences cinématographiques ULevelSequence et Movie Render Queue (U5)
+  if (ecran.sequences && ecran.sequences.length > 0) {
+    const envPage = construireEnvironnementPage(ecran);
+    const envObj: Record<string, unknown> = Object.fromEntries(envPage);
+    const donneesSeq = extraireSequencesUnreal(ecran.sequences, envObj, donnees.camera, mediasAudio);
+    const premiere = donneesSeq.sequences[0]!;
+    fichiers.set('Scripts/donnees_sequences.json', `${JSON.stringify(donneesSeq, null, 2)}\n`);
+    fichiers.set('Scripts/construire_sequences.py', SCRIPT_CONSTRUIRE_SEQUENCES_PY);
+    fichiers.set('Scripts/rendre_sequence.py', SCRIPT_RENDRE_SEQUENCE_PY);
+    fichiers.set('filmer.sh', scriptFilmerSh(nomProjet, premiere.actif, premiere.qualite, premiere.cadence));
+    fichiers.set('filmer.ps1', scriptFilmerPs1(nomProjet, premiere.actif, premiere.qualite, premiere.cadence));
   }
 
   return { fichiers, diagnostics };

@@ -315,6 +315,8 @@ def _poser_primitive(racine_projet, actor_sub, forme, materiaux_crees, index):
     if not acteur:
         return None
     acteur.set_actor_label(f"{forme['genre'].capitalize()}_{index}")
+    if forme.get("ancre"):
+        acteur.tags.append(f"HumalisAncre:{forme['ancre']}")
     comp = acteur.static_mesh_component
     comp.set_static_mesh(mesh)
     acteur.set_actor_scale3d(_vecteur(forme["echelle"]))
@@ -547,9 +549,12 @@ def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_impor
         filmback.sensor_width = capteur_l
         filmback.sensor_height = capteur_h
         comp_cam.filmback = filmback
-        fov_v = max(5.0, min(160.0, float(cam_data.get("champ", 60.0))))
-        focale = (capteur_h * 0.5) / math.tan(math.radians(fov_v) * 0.5)
-        comp_cam.current_focal_length = focale
+        if cam_data.get("focale") is not None:
+            comp_cam.current_focal_length = float(cam_data["focale"])
+        else:
+            fov_v = max(5.0, min(160.0, float(cam_data.get("champ", 60.0))))
+            focale = (capteur_h * 0.5) / math.tan(math.radians(fov_v) * 0.5)
+            comp_cam.current_focal_length = focale
         map_data = cam_data.get("miseAuPoint")
         if map_data:
             fs = comp_cam.focus_settings
@@ -558,6 +563,8 @@ def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_impor
             comp_cam.focus_settings = fs
             flou = max(0.0, min(1.0, float(map_data.get("flou", 0.5))))
             comp_cam.current_aperture = max(1.4, min(16.0, 1.4 + (1.0 - flou) * 8.0))
+        if cam_data.get("ouverture") is not None:
+            comp_cam.current_aperture = float(cam_data["ouverture"])
         acteurs_poses += 1
 
     # Ciel HDR éventuel
@@ -942,6 +949,8 @@ def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_impor
                 )
                 if act:
                     act.set_actor_label(f"Modele_{i}_{j}")
+                    if forme.get("ancre"):
+                        act.tags = list(act.tags) + [f"HumalisAncre:{forme['ancre']}"]
                     act.static_mesh_component.set_static_mesh(mesh)
                     act.set_actor_scale3d(_vecteur(forme["echelle"]))
                     if forme.get("sansOmbre"):
@@ -960,6 +969,8 @@ def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_impor
                 )
                 if act:
                     act.set_actor_label(f"Squelette_{i}_{j}")
+                    if forme.get("ancre"):
+                        act.tags = list(act.tags) + [f"HumalisAncre:{forme['ancre']}"]
                     act.skeletal_mesh_component.set_skeletal_mesh_asset(sk)
                     act.set_actor_scale3d(_vecteur(forme["echelle"]))
                     if forme.get("sansOmbre"):
@@ -1021,6 +1032,16 @@ def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_impor
                     "modele_lointain": grp.get("modeleLointain"),
                 })
                 acteurs_poses += 1
+
+    # Si le projet contient des séquences cinématographiques (U5), assemble les ULevelSequence dans /Game/Sequences/.
+    script_seq = os.path.join(racine_projet, "Scripts", "construire_sequences.py")
+    if os.path.isfile(script_seq):
+        import sys
+        dossier_scripts = os.path.join(racine_projet, "Scripts")
+        if dossier_scripts not in sys.path:
+            sys.path.insert(0, dossier_scripts)
+        import construire_sequences
+        construire_sequences.construire_toutes_sequences(recharger_niveau=False)
 
     if not level_sub.save_current_level():
         raise RuntimeError(f"Impossible d'enregistrer le niveau {chemin_carte}")
