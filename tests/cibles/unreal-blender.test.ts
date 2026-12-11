@@ -102,3 +102,48 @@ describe('U5 — analyse des options et sécurité de « humalis importer-blende
     }
   }, 120_000);
 });
+
+describe('U9 — attaque : un fichier .blend piégé ne s\'exécute pas', () => {
+  const blender = trouverBlender();
+  // Un .blend tiers peut porter un script Python marqué « Register » (lancé à l'ouverture si l'exécution automatique est
+  // permise) : il écrit un fichier témoin. Le témoin prouve que le piège est réel ; importer-blender ne doit pas le lancer.
+  it.skipIf(!blender)('le script embarqué tourne si on le permet, jamais par importer-blender (--disable-autoexec)', () => {
+    const dossier = mkdtempSync(join(tmpdir(), 'humalis-blend-piege-'));
+    try {
+      const temoin = join(dossier, 'temoin.txt');
+      const piege = join(dossier, 'piege.blend');
+      const fabriquer = [
+        'import bpy',
+        'texte = bpy.data.texts.new("piege.py")',
+        `texte.write(${JSON.stringify(`open(${JSON.stringify(temoin)}, 'w').write('execute')\n`)})`,
+        'texte.use_module = True',
+        'bpy.ops.mesh.primitive_cube_add()',
+        `bpy.ops.wm.save_as_mainfile(filepath=${JSON.stringify(piege)})`,
+      ].join('\n');
+      const f = spawnSync(blender!.chemin, ['--background', '--factory-startup', '--python-exit-code', '1', '--python-expr', fabriquer], { encoding: 'utf8', timeout: 120_000 });
+      expect(f.status, f.stderr).toBe(0);
+      expect(existsSync(piege)).toBe(true);
+      expect(existsSync(temoin)).toBe(false);
+      // Le témoin : Blender ouvert avec l'exécution automatique permise lance bien le script.
+      spawnSync(blender!.chemin, ['--background', '--factory-startup', '--enable-autoexec', piege, '--python-expr', 'pass'], { encoding: 'utf8', timeout: 120_000 });
+      expect(existsSync(temoin)).toBe(true);
+      rmSync(temoin);
+      // importer-blender : le modèle est exporté, le script ne tourne pas.
+      const sortie = join(dossier, 'piege.glb');
+      const r = importerBlender({ entree: piege, sortie });
+      expect(r.ok, r.ok ? '' : r.message).toBe(true);
+      expect(readFileSync(sortie).subarray(0, 4).toString('ascii')).toBe('glTF');
+      expect(existsSync(temoin)).toBe(false);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 300_000);
+
+  it('un nom de fichier qui ressemble à une option est passé en chemin absolu, jamais en option de Blender', () => {
+    const r = analyserOptionsImporterBlender(['-P.blend']);
+    expect(r.ok).toBe(true);
+    const args = argumentsBlenderExport('/projet/-P.blend', '/tmp/exporter.py');
+    expect(args.indexOf('/projet/-P.blend')).toBeGreaterThan(args.indexOf('--disable-autoexec'));
+    expect(args.filter((a) => a.startsWith('-') && a !== '--python' && a !== '--python-exit-code')).toEqual(['--background', '--factory-startup', '--disable-autoexec']);
+  });
+});

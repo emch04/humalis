@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compiler } from '../../src/compilateur.js';
@@ -129,4 +129,72 @@ describe('cible Unreal (U9) : la revue d\'attaque des fichiers produits', () => 
     expect(commentaireCpp('a\nPIEGE();\r\u2028b')).toBe('a PIEGE();  b');
     expect(commentaireCpp('fin \\\\')).toBe('fin ');
   });
+});
+
+// Les fichiers piégés à côté du programme : chacun passe par la résolution confinée du projet avant d'entrer dans le
+// projet Unreal (§ 10). La commande refuse avec la ligne, et n'écrit rien.
+const CLI = new URL('../../src/cli.ts', import.meta.url).pathname;
+
+function compilerVersUnreal(fichiers: Record<string, string | Buffer>, scene: string, enTete = '') {
+  const racine = mkdtempSync(join(tmpdir(), 'humalis-unreal-attaque-fichiers-'));
+  const projet = join(racine, 'projet');
+  mkdirSync(projet);
+  writeFileSync(join(racine, 'dehors.glb'), 'secret');
+  writeFileSync(join(racine, 'Dehors.cpp'), '// secret');
+  for (const [nom, contenu] of Object.entries(fichiers)) {
+    mkdirSync(join(projet, nom, '..'), { recursive: true });
+    writeFileSync(join(projet, nom), contenu);
+  }
+  const source = `${enTete}page "p" :\n    titre "Piège"\n    scene 3d "s" de 640 par 360 avec description "d" :\n        camera a 0, 2, 8 regardant 0, 0, 0\n${scene.split('\n').map((l) => `        ${l}`).join('\n')}\n`;
+  writeFileSync(join(projet, 'piege.humalis'), source);
+  const sortie = join(racine, 'sortie');
+  const r = spawnSync('npx', ['tsx', CLI, 'compile', join(projet, 'piege.humalis'), '--cible', 'unreal', '--sortie', sortie, '--sans-importer'], { cwd: projet, encoding: 'utf8', timeout: 120_000 });
+  return { code: r.status, erreur: r.stderr, ecrit: existsSync(sortie), projet, racine };
+}
+
+/** Un glTF minimal (un triangle) dont le tampon est nommé par « uri ». */
+const gltfAvec = (uri: string) => JSON.stringify({
+  asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+  meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+  buffers: [{ uri, byteLength: 36 }], bufferViews: [{ buffer: 0, byteLength: 36 }],
+  accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] }],
+});
+
+describe('cible Unreal (U9) : la revue d\'attaque des fichiers lus', () => {
+  const refuse = (r: ReturnType<typeof compilerVersUnreal>, motif: RegExp) => {
+    expect(r.code, r.erreur).toBe(1);
+    expect(r.erreur).toMatch(/ligne \d+/);
+    expect(r.erreur).toMatch(motif);
+    expect(r.ecrit).toBe(false);
+  };
+
+  it('un modèle hors du projet, par « ../ » ou par un lien symbolique : refusé', () => {
+    refuse(compilerVersUnreal({}, 'modele "../dehors.glb" a 0, 0, 0'), /dehors\.glb/);
+    const r = (() => {
+      const racine = mkdtempSync(join(tmpdir(), 'humalis-unreal-attaque-lien-'));
+      writeFileSync(join(racine, 'secret.glb'), 'secret');
+      mkdirSync(join(racine, 'p'));
+      symlinkSync(join(racine, 'secret.glb'), join(racine, 'p', 'lien.glb'));
+      writeFileSync(join(racine, 'p', 'piege.humalis'), 'page "p" :\n    titre "Piège"\n    scene 3d "s" de 640 par 360 avec description "d" :\n        camera a 0, 2, 8 regardant 0, 0, 0\n        modele "lien.glb" a 0, 0, 0\n');
+      const sortie = join(racine, 'sortie');
+      const c = spawnSync('npx', ['tsx', CLI, 'compile', join(racine, 'p', 'piege.humalis'), '--cible', 'unreal', '--sortie', sortie, '--sans-importer'], { encoding: 'utf8', timeout: 120_000 });
+      return { code: c.status, erreur: c.stderr, ecrit: existsSync(sortie), projet: '', racine };
+    })();
+    refuse(r, /lien|hors du dossier|sort/);
+  }, 240_000);
+
+  it('un .gltf qui nomme un tampon distant ou hors du projet, un .glb tronqué : refusés', () => {
+    refuse(compilerVersUnreal({ 'm.gltf': gltfAvec('https://exemple.org/m.bin') }, 'modele "m.gltf" a 0, 0, 0'), /m\.gltf|https/);
+    refuse(compilerVersUnreal({ 'm.gltf': gltfAvec('../dehors.bin') }, 'modele "m.gltf" a 0, 0, 0'), /dehors\.bin|m\.gltf/);
+    refuse(compilerVersUnreal({ 't.glb': Buffer.from('glTF\u0002\u0000\u0000\u0000\u00ff\u00ff\u00ff\u00ff', 'latin1') }, 'modele "t.glb" a 0, 0, 0'), /t\.glb/);
+  }, 240_000);
+
+  it('une table .cube démesurée et un décor .hscene qui nomme un modèle hors du projet : refusés', () => {
+    refuse(compilerVersUnreal({ 'piege.cube': 'LUT_3D_SIZE 100000\n0 0 0\n' }, 'rendu realiste\netalonnage "piege.cube"'), /piege\.cube|2 à 65/);
+    refuse(compilerVersUnreal({ 'd.hscene': 'modele "../dehors.glb" a 0, 0, 0\n' }, 'decor "d.hscene"'), /dehors\.glb|d\.hscene/);
+  }, 240_000);
+
+  it('la porte de sortie « sur unreal » ne lit pas un fichier C++ hors du projet', () => {
+    refuse(compilerVersUnreal({ 'f.js': '' }, 'Fanion a 0, 0, 0', 'utiliser dessin 3d "Fanion" sur web "./f.js" et sur unreal "../Dehors.cpp"\n\n'), /Dehors\.cpp|hors/);
+  }, 240_000);
 });
