@@ -458,12 +458,15 @@ export function fichiersSymboliqueAndroid(paquet: string, dossier = 'app/src/mai
 
 /** `Symbolique.kt` : façade Kotlin asynchrone (`Dispatchers.Default`) au-dessus de JNI `libsymbolique_humalis.so`. */
 export const SYMBOLIQUE_KOTLIN = String.raw`// Produit par Humalis : calcul symbolique exact sur Android (SymEngine ${VERSION_SYMENGINE} boostmp, NDK/JNI, Dispatchers.Default).
+package PAQUET
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-data class FormuleHumalis(val texte: String, val estSymbole: Boolean = false) {
+data class FormuleHumalis(val texte: String, val estSymbole: Boolean = false) : EcritureHumalis {
     override fun toString(): String = texte
+    override fun enTexte(): String = texte
 }
 
 object SymboliqueHumalis {

@@ -267,6 +267,8 @@ export function fichiersOptimAndroid(paquet: string, dossier = 'app/src/main/cpp
 
 /** `Optim.kt` : façade Kotlin asynchrone (`withContext(Dispatchers.Default)`) au-dessus de JNI `liboptim_humalis.so`. */
 export const OPTIM_KOTLIN = String.raw`// Produit par Humalis : l'optimisation mathématique sur Android (HiGHS ${VERSION_HIGHS}, NDK/JNI, hors du fil principal).
+package PAQUET
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -274,10 +276,10 @@ import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.round
 
-private data class OptimVarDesc(val basse: Double, val haute: Double, val sorte: Int)
-private data class OptimContrainteDesc(val indices: IntArray, val coeffs: DoubleArray, val basse: Double, val haute: Double)
+internal data class OptimVarDesc(val basse: Double, val haute: Double, val sorte: Int)
+internal data class OptimContrainteDesc(val indices: IntArray, val coeffs: DoubleArray, val basse: Double, val haute: Double)
 
-private sealed class OptimFormeVar {
+internal sealed class OptimFormeVar {
     data class Scalaire(val col: Int, val sorte: Int) : OptimFormeVar()
     data class UnD(val cles: List<String>, val cols: IntArray, val sorte: Int) : OptimFormeVar()
     data class DeuxD(val cles1: List<String>, val cles2: List<String>, val cols: List<IntArray>, val sorte: Int) : OptimFormeVar()

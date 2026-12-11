@@ -75,7 +75,13 @@ fun texte(v: Any?): String = when (v) {
     is Number -> texteNombreJsHumalis(v.toDouble())
     is Boolean -> if (v) "vrai" else "faux"
     is List<*> -> v.joinToString(", ") { texte(it) }
+    is EcritureHumalis -> v.enTexte()
     else -> ""
+}
+
+/** Une valeur qui sait s'écrire dans un texte (une formule du calcul symbolique, par exemple). */
+interface EcritureHumalis {
+    fun enTexte(): String
 }
 
 fun vrai(v: Any?): Boolean = when (v) {
