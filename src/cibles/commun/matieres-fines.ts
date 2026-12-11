@@ -164,7 +164,9 @@ export function remplacementsFines(langue: LangueFine): RemplacementFin[] {
   const r: RemplacementFin[] = [];
   // La copie de la scène pour la réfraction : l'unité 7 (celle d'une image de pente, qui ne sert qu'aux terrains, jamais
   // transparents) sur WebGL et OpenGL ES, dont les seize unités peuvent déjà servir ; la texture 16 sur Metal, t16 sur Direct3D.
-  if (langue === 'glsl') r.push({ avant: `uniform vec4 uMatiere[${TAILLE_MATIERE}];`, apres: `uniform vec4 uMatiere[${TAILLE_MATIERE_FINE}];\nuniform sampler2D uFondRefraction;`, fois: 'un' });
+  // Sur WebGL et OpenGL ES, elle prend aussi le nom de cette image : un programme de pixels n'y déclare pas plus de seize
+  // images (MAX_TEXTURE_IMAGE_UNITS), et le plus chargé (rendu réaliste, lumière indirecte, lieux de reflets) en a déjà seize.
+  if (langue === 'glsl') r.push({ avant: `uniform vec4 uMatiere[${TAILLE_MATIERE}];`, apres: `uniform vec4 uMatiere[${TAILLE_MATIERE_FINE}];\n#define uFondRefraction uCarteRugositePente`, fois: 'un' });
   if (langue === 'hlsl') {
     r.push({ avant: `float4 uMatiere[${TAILLE_MATIERE}];`, apres: `float4 uMatiere[${TAILLE_MATIERE_FINE}];`, fois: 'un' });
     r.push({ avant: 'Texture2D uTextureLueur : register(t9);', apres: 'Texture2D uFondRefraction : register(t16);\nTexture2D uTextureLueur : register(t9);', fois: 'un' });

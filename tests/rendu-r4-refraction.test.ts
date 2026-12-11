@@ -3,6 +3,9 @@
 import { describe, it, expect } from 'vitest';
 import { nuanceurEnJs } from '../src/cibles/commun/nuanceur-js.js';
 import { ATMOSPHERE, ECLAIRAGE, GLSL_PIXELS_R1 } from '../src/cibles/commun/nuanceurs.js';
+import { GLSL_PIXELS_R1_HD } from '../src/cibles/commun/rendu-realiste.js';
+import { versIndirecte } from '../src/cibles/commun/lumiere-indirecte.js';
+import { versReflets } from '../src/cibles/commun/reflets.js';
 import { MATIERES_FINES, REFLET_FIN, REFRACTION, TAILLE_MATIERE_FINE, versFines } from '../src/cibles/commun/matieres-fines.js';
 import { MSL_MATIERE } from '../src/cibles/apple/jeux3d.js';
 import { HLSL_MATIERE } from '../src/cibles/windows/jeux3d.js';
@@ -58,4 +61,16 @@ describe('R4c — la réfraction dans la variante « fines »', () => {
       if (langue !== 'msl') expect(s).toContain(`uMatiere[${TAILLE_MATIERE_FINE}];`);
     });
   }
+});
+
+describe('R4c — WebGL et OpenGL ES : seize images au plus dans un programme', () => {
+  // Le programme le plus chargé (exemple de la Zone 8, la villa) : rendu réaliste, lumière indirecte, lieux de reflets
+  // et un verre de modèle. WebGL refuse de lier un programme de pixels qui déclare plus de seize images
+  // (MAX_TEXTURE_IMAGE_UNITS) : la copie de la scène prend le nom de l'image de pente (unité 7, terrains seulement).
+  it('la variante « fines » du programme complet déclare seize images au plus', () => {
+    const complet = versFines(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl'), 'glsl');
+    const images = complet.match(/^uniform\s+(?:highp\s+|mediump\s+|lowp\s+)?sampler\w+\s+\w+;/gm) ?? [];
+    expect(images.length).toBeLessThanOrEqual(16);
+    expect(complet).toContain('texture(uFondRefraction');
+  });
 });
