@@ -11009,9 +11009,17 @@ sh escalier-ue/jouer.sh            # runs the game (or: sh jouer.sh --hors-ecran
   and the follow camera `sans traverser les murs`.
 - **The world**: `hauteur du terrain` is read by a ray on the placed terrain; `la zone … est chargee` is always true
   (Unreal loads the whole level); `chemin de … a …` goes straight (no navigation yet, a warning says so).
+- **Animations and a changing world**: a model `avec animation "rouler"` plays its `.glb` animation (imported by
+  Interchange with its skeletal meshes), at its speed, looping or `sans boucle`; the sky (the hour turns the sun, the
+  clouds), the fog and the water follow the game when their values change.
+- **Gamepads 2 to 4** (`axe horizontal de la manette 2`, `le bouton "a" de la manette 3`): one local player per gamepad,
+  in the same view.
+- **Multiplayer rooms** (`rejoindre le salon`, `creer un salon`, `partager … avec le salon`, `envoyer evenement … au
+  salon`, `quand un evenement … arrive`, `joueurs du salon`): the same protocol as Godot and the web, to your Humalis
+  server (`--serveur https://…` at compile time). Unreal's WebSocket client sends `http://<server host>` as its origin:
+  add it to `HUMALIS_WEBSOCKET_ORIGINES` on the server.
 - **What is not translated is refused with its line**, before anything is written: tasks and channels (a game never
-  waits), dates, networking, GPU compute, multiplayer rooms (keep `--cible web`, `apple`, `android`, `windows` or `godot`
-  for a room-based game).
+  waits), dates, networking, GPU compute.
 
 **Measured differences with the Humalis engine (Jolt).** A free fall follows the same trajectory within a millimetre; a
 bounce reaches the same height within 7 cm; at rest, Chaos places a ball in contact with the ground, Jolt 2 cm lower (its

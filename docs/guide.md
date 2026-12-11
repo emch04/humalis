@@ -11072,9 +11072,17 @@ sh escalier-ue/jouer.sh            # lance le jeu (ou : sh jouer.sh --hors-ecran
   rayon depuis …`, `si caisse touche mur`, et la caméra qui suit `sans traverser les murs`.
 - **Le monde** : `hauteur du terrain` se lit par un rayon sur le terrain posé ; `la zone … est chargee` est toujours vraie
   (Unreal charge tout le niveau) ; `chemin de … a …` va tout droit (pas encore de navigation, un avertissement le dit).
+- **Les animations et le décor qui change** : un modèle `avec animation "rouler"` joue l'animation de son `.glb` (importée
+  par Interchange avec ses maillages squelettiques), à sa vitesse, en boucle ou `sans boucle` ; le ciel (l'heure tourne
+  le soleil, les nuages), le brouillard et l'eau suivent la partie quand leurs valeurs changent.
+- **Les manettes 2 à 4** (`axe horizontal de la manette 2`, `le bouton "a" de la manette 3`) : un joueur local par
+  manette, dans la même vue.
+- **Les salons du multijoueur** (`rejoindre le salon`, `creer un salon`, `partager … avec le salon`, `envoyer evenement
+  … au salon`, `quand un evenement … arrive`, `joueurs du salon`) : le même protocole que Godot et le web, vers votre
+  serveur Humalis (`--serveur https://…` à la compilation). Le client WebSocket d'Unreal envoie pour origine
+  `http://<hôte du serveur>` : ajoutez-la à `HUMALIS_WEBSOCKET_ORIGINES` sur le serveur.
 - **Ce qui n'est pas traduit est refusé avec sa ligne**, avant d'écrire quoi que ce soit : les tâches et les canaux (un
-  jeu n'attend jamais), les dates, le réseau, le calcul sur la carte graphique, le multijoueur par les salons (gardez
-  `--cible web`, `apple`, `android`, `windows` ou `godot` pour un jeu en salon).
+  jeu n'attend jamais), les dates, le réseau, le calcul sur la carte graphique.
 
 **Écarts mesurés avec le moteur Humalis (Jolt).** Une chute libre suit la même trajectoire à moins d'un millimètre ; un
 rebond monte à la même hauteur à 7 cm près ; au repos, Chaos pose une boule au contact du sol, Jolt 2 cm plus bas (sa
