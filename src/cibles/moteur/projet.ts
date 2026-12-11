@@ -68,8 +68,7 @@ import { VERSIONS_IA_APPAREIL, type TableModelesIa } from '../commun/ia-appareil
 import { TRAVAILLEUR_WHISPER_JS, paroleJs, transcritAvecWhisper, utiliseParole } from './parole.js';
 import { modeleDeTranscription } from '../commun/parole.js';
 import { partiesWebDe, utiliseVision, utiliseVisionDnn } from '../../ri/actions.js';
-import { visionWebJs } from '../commun/vision-js.js';
-import { fichiersAttendusVisionWeb } from '../commun/vision-natif.js';
+import { nomsFichiersVisionWeb, visionWebJs } from '../commun/vision-js.js';
 import { modelesVisionDans } from '../../analyse/vision.js';
 
 export const MARQUE_MOTEUR = '.humalis-projet';
@@ -428,10 +427,10 @@ document.title = ${traduit('Page introuvable')};
   const partieWebVision = partiesWebDe(application);
   if (utiliseVision(partieWebVision)) {
     const avecVisionDnn = utiliseVisionDnn(partieWebVision);
-    const attendus = fichiersAttendusVisionWeb(avecVisionDnn ? 'dnn' : 'noyau');
+    const attendus = nomsFichiersVisionWeb(avecVisionDnn ? 'dnn' : 'noyau');
     fichiers.set('src/humalis/vision.js', visionWebJs(avecVisionDnn));
     for (const [nom, contenu] of options.visionWeb ?? []) {
-      if (!(nom in attendus)) continue;
+      if (!attendus.has(nom)) continue;
       fichiers.set(`public/humalis/vision/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
     }
     if (modelesVisionDans(partieWebVision).length > 0 && !fichiers.has('public/humalis/modeles.json')) {

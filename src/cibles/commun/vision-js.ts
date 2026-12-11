@@ -4,6 +4,28 @@
  * compilé depuis la même enveloppe C (humalis-vision.cpp) que les cibles C et ROS 2.
  */
 
+/** Variante du module WebAssembly de vision : le noyau léger (sans dnn), ou le module complet (noyau + dnn). */
+export type VarianteVisionWeb = 'noyau' | 'dnn';
+
+export const NOMS_FICHIERS_VISION_WEB_NOYAU = [
+  'vision-humalis.js',
+  'vision-humalis.wasm',
+  'LICENSE',
+  'LICENCES-TIERCES.txt',
+] as const;
+
+export const NOMS_FICHIERS_VISION_WEB_DNN = [
+  'vision-humalis-dnn.js',
+  'vision-humalis-dnn.wasm',
+  'LICENSE',
+  'LICENCES-TIERCES-DNN.txt',
+] as const;
+
+/** Ensemble des noms de fichiers WebAssembly et licences attendus pour la variante choisie. */
+export function nomsFichiersVisionWeb(variante: VarianteVisionWeb = 'noyau'): ReadonlySet<string> {
+  return new Set(variante === 'dnn' ? NOMS_FICHIERS_VISION_WEB_DNN : NOMS_FICHIERS_VISION_WEB_NOYAU);
+}
+
 export const NOMS_VISION_JS = [
   'initialiserVisionHumalis',
   'visionGrisHumalis',
