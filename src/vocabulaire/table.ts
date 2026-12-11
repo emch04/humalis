@@ -848,7 +848,7 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
   },
   {
     mot: 'planifier emploi du temps',
-    variantes: ['taches', 'ressource', 'horizon', 'ordre', 'ordres', 'indisponible', 'minimiser duree totale', 'minimiser retards', 'retard'],
+    variantes: ['taches avec duree', 'ressource', 'horizon', 'ordre', 'ordres', 'indisponible', 'minimiser duree totale', 'minimiser retards', 'retard'],
     categorie: 'valeur',
     concept: 'optimisation.emploi_du_temps',
     contextes: ['tournure'],
