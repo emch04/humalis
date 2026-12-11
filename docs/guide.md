@@ -10216,6 +10216,24 @@ test "la base contourne le mur et atteint la cible" dans le monde "salle" avec b
 `humalis tester` cherche le monde et les fichiers des nœuds nommés dans le projet. Une même simulation donne le même
 journal à chaque fois : un essai qui passe passe toujours.
 
+**La simulation dans une page.** Le même monde tourne dans une page web : MuJoCo (en WebAssembly) et les programmes du
+robot (leur vrai C, compilé par Emscripten) tournent dans le navigateur, en temps réel, et le moteur 3d de Humalis
+dessine le monde. Utile pour apprendre, montrer, ou regarder un essai.
+
+```humalis
+page "atelier" :
+    titre "La base dans la salle"
+    simulation "salle" avec base_mobile et cerveau de 800 par 450
+    bouton "Recommencer"
+    quand l'utilisateur clique sur "Recommencer" :
+        recommencer la simulation "salle"
+```
+
+`humalis compile atelier.humalis --cible web` cherche le monde et les fichiers des nœuds nommés dans le projet,
+compile les programmes avec [emsdk](https://emscripten.org) (son dossier dans la variable `EMSDK`) et range MuJoCo, le
+monde et les programmes dans le site produit. La caméra suit le premier robot ; une roue se dessine en boîte. Seule la
+cible web montre une simulation pour l'instant ; les autres cibles le disent avec la ligne.
+
 ---
 
 ## 42. Les jeux dans Godot

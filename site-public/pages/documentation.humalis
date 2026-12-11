@@ -12695,6 +12695,15 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
                 verifier que le cap de "base" est inferieur a 45 degres
                 verifier que l'etat de cerveau est egal a "arrivee"
         texte "`humalis tester` looks for the world and the files of the named nodes in the project. The same simulation gives the same log every time: a test that passes always passes."
+        texte "{accent "The simulation in a page."} The same world runs in a web page: MuJoCo (in WebAssembly) and the robot's programs (their real C, compiled by Emscripten) run in the browser, in real time, and the Humalis 3D engine draws the world. Useful to learn, to show, or to watch a test."
+        code humalis :
+            page "atelier" :
+                titre "La base dans la salle"
+                simulation "salle" avec base_mobile et cerveau de 800 par 450
+                bouton "Recommencer"
+                quand l'utilisateur clique sur "Recommencer" :
+                    recommencer la simulation "salle"
+        texte "`humalis compile atelier.humalis --cible web` looks for the world and the files of the named nodes in the project, compiles the programs with emsdk (its folder in the `EMSDK` variable) and puts MuJoCo, the world and the programs in the produced site. The camera follows the first robot; a wheel is drawn as a box. Only the web target shows a simulation for now; the other targets say so, with the line."
     sinon :
         texte "Humalis écrit des nœuds ROS 2 : ce qu'un nœud reçoit, ce qu'il publie, ses services et ses paramètres, avec les unités dans les messages ; et une supervision qui a le dernier mot."
         code humalis :
@@ -12812,6 +12821,15 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
                 verifier que le cap de "base" est inferieur a 45 degres
                 verifier que l'etat de cerveau est egal a "arrivee"
         texte "`humalis tester` cherche le monde et les fichiers des nœuds nommés dans le projet. Une même simulation donne le même journal à chaque fois : un essai qui passe passe toujours."
+        texte "{accent "La simulation dans une page."} Le même monde tourne dans une page web : MuJoCo (en WebAssembly) et les programmes du robot (leur vrai C, compilé par Emscripten) tournent dans le navigateur, en temps réel, et le moteur 3d de Humalis dessine le monde. Utile pour apprendre, montrer, ou regarder un essai."
+        code humalis :
+            page "atelier" :
+                titre "La base dans la salle"
+                simulation "salle" avec base_mobile et cerveau de 800 par 450
+                bouton "Recommencer"
+                quand l'utilisateur clique sur "Recommencer" :
+                    recommencer la simulation "salle"
+        texte "`humalis compile atelier.humalis --cible web` cherche le monde et les fichiers des nœuds nommés dans le projet, compile les programmes avec emsdk (son dossier dans la variable `EMSDK`) et range MuJoCo, le monde et les programmes dans le site produit. La caméra suit le premier robot ; une roue se dessine en boîte. Seule la cible web montre une simulation pour l'instant ; les autres cibles le disent avec la ligne."
     ligne avec style "doc-suite" :
         lien "← 40. Une carte connectée" en anglais "← 40. A connected board" vers "documentation_40"
         lien "42. Les jeux dans Godot →" en anglais "42. Games in Godot →" vers "documentation_42"

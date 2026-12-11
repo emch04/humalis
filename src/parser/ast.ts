@@ -1205,6 +1205,8 @@ export interface SousPage {
 }
 
 export type Instruction =
+  | import('./ast-robots.js').SimulationPage
+  | import('./ast-robots.js').RecommencerSimulation
   | import('./salons.js').ActionSalon
   | Production
   | OptionProgramme

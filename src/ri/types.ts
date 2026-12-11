@@ -913,6 +913,8 @@ export interface GraphiqueRI {
 }
 
 export type NoeudVue =
+  /** « simulation "salle" avec base_mobile et cerveau de 800 par 450 » (Zone 5, S6). */
+  | { type: 'simulation'; id: string; monde: string; avec: string[]; largeur: number; hauteur: number; ligne: number }
   | { type: 'codeDocumentation'; langage?: string; frappe?: 'chargement' | 'defilement'; code: string; ligne: number }
   | { type: 'tableauDocumentation'; legende: Valeur; colonnes: Valeur[]; rangees: Valeur[][]; ligne: number }
   | {
@@ -1176,6 +1178,8 @@ export interface Gestionnaire {
 export type Action = ActionSeule & { ligne?: number };
 
 type ActionSeule =
+  /** « recommencer la simulation "salle" » (Zone 5, S6). */
+  | { type: 'recommencerSimulation'; monde: string }
   | { type: 'persistance'; valeur: Extract<Valeur, { type: 'generaliste' }> }
   /** Le multijoueur (salons.ts) : entrer dans un salon (creer, rejoindre), le quitter, partager une fiche, envoyer un événement. */
   | { type: 'salon'; operation: 'creer' | 'rejoindre' | 'quitter' | 'partager' | 'evenement'; salon?: string; code?: Valeur; valeur?: Valeur; evenement?: string }

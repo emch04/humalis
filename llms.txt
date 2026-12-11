@@ -55,7 +55,7 @@ Les listes ci-dessous donnent des tournures entières, tirées de la table du vo
 - Hors des guillemets, l’apostrophe est droite : `quand l'utilisateur clique sur`, jamais `l’utilisateur`.
 - Pour essayer un fichier sans créer de projet : `humalis lancer mon-fichier.humalis`.
 - Un jeu s’écrit avec `scene "nom" de 800 par 600 avec description "…" :` (2D) ou `scene 3d`, puis `a chaque image :`, où `ecart` est le temps écoulé en secondes.
-- Un programme en ligne de commande s’écrit dans un bloc `programme :` ; une carte, avec `branchements :` et `micrologiciel pour "esp32-s3" :` ; un robot, avec `noeud "nom" :` ; sa simulation, avec `robot "base" :` (pièces avec leur masse, moteurs, codeurs et capteurs reliés aux broches), `monde "salle" :` (unités exigées) et `humalis lancer base.humalis --monde salle.humalis` ; un essai en simulation, avec `test "…" dans le monde "salle" avec base_mobile :` puis `simuler pendant 10 secondes`.
+- Un programme en ligne de commande s’écrit dans un bloc `programme :` ; une carte, avec `branchements :` et `micrologiciel pour "esp32-s3" :` ; un robot, avec `noeud "nom" :` ; sa simulation, avec `robot "base" :` (pièces avec leur masse, moteurs, codeurs et capteurs reliés aux broches), `monde "salle" :` (unités exigées) et `humalis lancer base.humalis --monde salle.humalis` ; un essai en simulation, avec `test "…" dans le monde "salle" avec base_mobile :` puis `simuler pendant 10 secondes` ; le monde dans une page, avec `simulation "salle" avec base_mobile de 800 par 450` (cible web, emsdk dans `EMSDK`).
 
 ## Installer et compiler
 
@@ -2643,6 +2643,13 @@ serveur "boutique" :
 - HUM-3633 Un fichier importé avec DOCTYPE ou ENTITY : les déclarations DOCTYPE et ENTITY sont refusées
 - HUM-3634 Un modèle importé hors du dossier, ou d’un format inconnu : doit être un chemin relatif, dans le dossier du fichier
 - HUM-3635 Un lien importé qui bouge sans masse : n'a pas de masse (<inertial>
+- HUM-3636 Une simulation de page mal écrite : ; on écrit : simulation "salle"
+- HUM-3637 Une simulation dans un événement : est un élément de page : écrivez-le dans le corps de la page
+- HUM-0077 Recommencer une simulation hors d’un événement : ne s'utilise que dans un événement
+- HUM-3638 Une simulation hors de la cible web : tourne dans une page web (MuJoCo et les programmes en WebAssembly)
+- HUM-3639 Recommencer un monde qu’aucune page ne montre : aucune page ne montre ce monde
+- HUM-3640 Une simulation de page sans emsdk : donnez son dossier dans la variable EMSDK
+- HUM-3641 Un monde ou un nœud introuvable dans le projet : n'est décrit dans aucun fichier du projet
 - HUM-3200 Un agent en haut du fichier sans IA : un agent écrit en haut du fichier tourne sur l’appareil
 - HUM-3201 Un agent de l’appareil avec une IA qui n’est pas sur l’appareil : qui n’est pas déclarée sur l’appareil
 - HUM-3202 Un agent de l’appareil avec un modèle ONNX : un modèle ONNX ne sait pas rendre une décision guidée

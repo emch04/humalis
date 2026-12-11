@@ -124,3 +124,21 @@ export interface Monde {
   robots: RobotDansLeMonde[];
   ligne: number;
 }
+
+/** « simulation "salle" avec base_mobile et cerveau de 800 par 450 » : le monde joué dans la page (Zone 5, S6). */
+export interface SimulationPage {
+  type: 'SimulationPage';
+  monde: string;
+  /** Les nœuds lancés dans le monde (leurs fichiers sont cherchés dans le projet). */
+  avec: string[];
+  largeur: number;
+  hauteur: number;
+  ligne: number;
+}
+
+/** « recommencer la simulation "salle" » : le monde et ses programmes repartent du début. */
+export interface RecommencerSimulation {
+  type: 'RecommencerSimulation';
+  monde: string;
+  ligne: number;
+}

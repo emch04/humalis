@@ -2,6 +2,8 @@
  * Le projet produit par le moteur : une page HTML par adresse, écrite par le
  * compilateur, un petit script par couche, et Vite pour assembler le tout.
  */
+import { SIMULATION_JS } from '../../robotique/simulation-js.js';
+import { MONDE_JS } from '../../robotique/monde-js.js';
 import { genreAdresse } from '../commun/bibliotheques-web.js';
 import { CHEMIN_RELAIS, RELAIS_APERCU_HTML, vuesDocument } from '../commun/vue-document.js';
 import { verificationDesEntetes, type ReglageVerification } from '../commun/verification-humaine.js';
@@ -99,6 +101,8 @@ export interface OptionsMoteur {
   modelesIa?: TableModelesIa;
   /** whisper.cpp en WebAssembly (« transcrire », IA7) : les fichiers lus et vérifiés par la commande. */
   whisperWeb?: Map<string, Buffer>;
+  /** La simulation dans une page (Zone 5, S6) : les fichiers du monde et de MuJoCo, sous public/humalis/, préparés par la commande. */
+  simulations?: Map<string, Buffer | string>;
   /** OpenCV 5.1.0 en WebAssembly (vision S7) : les fichiers lus et vérifiés par la commande. */
   visionWeb?: Map<string, Buffer>;
 }
@@ -452,6 +456,13 @@ document.title = ${traduit('Page introuvable')};
   }
 
   // Les outils, écrits quand on sait ce que les pages emploient.
+  // La simulation dans une page (Zone 5, S6) : son module et le cœur du monde, avant la recherche des modules qu'ils
+  // importent (jeux3d.js) ; les fichiers du monde (MJCF, programmes en WebAssembly, MuJoCo) viennent de la commande.
+  if ([...fichiers.values()].some((c) => typeof c === 'string' && /from '\.\.\/humalis\/simulation\.js'/.test(c))) {
+    fichiers.set('src/humalis/simulation.js', SIMULATION_JS);
+    fichiers.set('src/humalis/monde.js', MONDE_JS);
+    for (const [chemin, contenu] of options.simulations ?? []) fichiers.set(`public/humalis/${chemin}`, typeof contenu === 'string' ? contenu : contenuBinaire(contenu.toString('base64')));
+  }
   const textes = [...fichiers.entries()].filter(([n]) => /\.(js|html)$/.test(n)).map(([, c]) => c);
   const usage = usageElements(textes);
   const site: string[] = [];

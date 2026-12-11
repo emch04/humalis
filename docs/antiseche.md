@@ -1956,6 +1956,15 @@ humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --voir
 humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --pendant 40 secondes --vitesse max
 ```
 
+### La simulation dans une page | The simulation in a page
+```humalis complet
+page "atelier" :
+    simulation "salle" avec base_mobile et cerveau de 800 par 450
+    bouton "Recommencer"
+    quand l'utilisateur clique sur "Recommencer" :
+        recommencer la simulation "salle"
+```
+
 ### Vérifier en simulation | Check in simulation
 ```humalis complet
 test "la base évite le mur" dans le monde "salle" avec base_mobile et cerveau :

@@ -1,0 +1,11 @@
+# L'atelier : la salle, la base et son cerveau, dans une page. MuJoCo et les deux programmes (leur vrai C, compilé en
+# WebAssembly) tournent dans le navigateur ; le moteur 3d de Humalis dessine le monde.
+#
+#   EMSDK=<dossier d'emsdk> humalis compile exemples/robotique/atelier.humalis --cible web --sortie atelier-web
+
+page "atelier" :
+    titre "La base dans la salle"
+    simulation "salle" avec base_mobile et cerveau de 800 par 450
+    bouton "Recommencer"
+    quand l'utilisateur clique sur "Recommencer" :
+        recommencer la simulation "salle"

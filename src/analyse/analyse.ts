@@ -1852,6 +1852,14 @@ class AnalysePage {
         analyserTableauMontre(this.hoteTableaux(), instruction, contexte === 'evenement');
         return;
 
+      // La simulation dans une page (Zone 5, S6) : un élément de page, et une action d'événement.
+      case 'SimulationPage':
+        if (contexte !== 'vue') this.erreur(`« simulation "${instruction.monde}" » est un élément de page : écrivez-le dans le corps de la page, pas dans un événement ni une fonction.`, instruction.ligne);
+        return;
+      case 'RecommencerSimulation':
+        if (contexte === 'vue') this.horsEvenement('recommencer la simulation', instruction.ligne);
+        return;
+
       // Les jeux (jeux.ts).
       case 'Scene':
         this.jeux.scene(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue > 0, corps: () => this.sousBloc(instruction.corps, 'vue', place) });

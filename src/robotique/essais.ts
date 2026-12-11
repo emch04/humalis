@@ -82,7 +82,7 @@ export function jugerEssai(fichier: string, test: CasTest, rapports: RapportDuMo
 }
 
 /** Les fichiers Humalis du projet (sans les essais, les paquets ni les dossiers produits). */
-function fichiersDuProjet(projet: string): string[] {
+export function fichiersDuProjet(projet: string): string[] {
   const trouves: string[] = [];
   const dossiers = [projet];
   while (dossiers.length) {
@@ -99,7 +99,7 @@ function fichiersDuProjet(projet: string): string[] {
   return trouves.sort();
 }
 
-const echapper = (texte: string) => texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const echapper = (texte: string) => texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * Joue les essais en simulation d'un projet. `compiler` : la compilation d'un fichier du projet (avec ses fichiers

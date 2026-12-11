@@ -692,6 +692,9 @@ export class EcrivainActions {
         }
         return;
       }
+      case 'recommencerSimulation':
+        // La simulation tourne seulement dans une page web : la commande la refuse avant (simulation-page.ts).
+        return;
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { assemblerMonde, construireMonde, construireProgramme, executerMonde, lireDuree, simulerLeMonde } from './robotique/lanceur.js';
 import { preparerMujoco, preparerMujocoWasm, type MujocoPret } from './robotique/mujoco.js';
+import { preparerSimulationsDeLaPage, simulationsDeLApplication, verifierSimulationPourLaCible } from './robotique/simulation-page.js';
 import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
 import { verifierOptimPourLaCible } from './cibles/optim-refus.js';
 import { preparerHighsNpm, preparerLibHighsNative, trouverLibHighsNative } from './cibles/commun/optim-natif.js';
@@ -65,7 +66,7 @@ import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
 import { validerTableModelesIa, type TableModelesIa } from './cibles/commun/ia-appareil.js';
 import { emploiDeLaParole, modeleDeTranscription, verifierParolePourCible } from './cibles/commun/parole.js';
-import { copierSourcesWhisper, lireWhisperWeb, preparerSourcesWhisper, preparerWhisperApple } from './cibles/commun/whisper-natif.js';
+import { copierSourcesWhisper, dossierCacheHumalis, lireWhisperWeb, preparerSourcesWhisper, preparerWhisperApple } from './cibles/commun/whisper-natif.js';
 import { lireVisionWeb, preparerOpenCvAndroid, preparerOpenCvApple } from './cibles/commun/vision-natif.js';
 import { modelesVisionDans } from './analyse/vision.js';
 import { utiliseVision } from './ri/actions.js';
@@ -554,7 +555,7 @@ function compile(arguments_: string[]): number | Promise<number> {
     return 1;
   }
   if (cible === 'carte') {
-    const refusOptim = verifierOptimPourLaCible(application, cible);
+    const refusOptim = [...verifierOptimPourLaCible(application, cible), ...verifierSimulationPourLaCible(application, cible)];
     if (refusOptim.length > 0) {
       afficherDiagnostics(refusOptim);
       console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
@@ -574,7 +575,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   }
 
   if (cible === 'ros2' || cible === 'godot') {
-    const refusOptim = verifierOptimPourLaCible(application, cible);
+    const refusOptim = [...verifierOptimPourLaCible(application, cible), ...verifierSimulationPourLaCible(application, cible)];
     if (refusOptim.length > 0) {
       afficherDiagnostics(refusOptim);
       console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
@@ -588,7 +589,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
 
   // Les formes d'application spéciales (widget, tuile, clavier…) : refusées là où elles ne sont pas encore écrites.
-  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible), ...verifierSalonsPourLaCible(application, cible), ...verifierTableauxPourLaCible(application, cible), ...verifierOptimPourLaCible(application, cible)];
+  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible), ...verifierSalonsPourLaCible(application, cible), ...verifierTableauxPourLaCible(application, cible), ...verifierOptimPourLaCible(application, cible), ...verifierSimulationPourLaCible(application, cible)];
   if (formes.length > 0) afficherDiagnostics(formes);
   if (formes.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
@@ -1264,7 +1265,30 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
   if (whisperWeb === null) return 1;
   const visionWeb = visionWebSiBesoin(application);
   if (visionWeb === null) return 1;
-  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(visionWeb ? { visionWeb } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
+  // La simulation dans une page (Zone 5, S6) : MuJoCo, et les programmes du monde compilés par Emscripten.
+  let simulations: Map<string, Buffer | string> | undefined;
+  if (simulationsDeLApplication(application).simulations.length > 0) {
+    const travail = mkdtempSync(join(tmpdir(), 'humalis-simulation-'));
+    try {
+      const prepare = preparerSimulationsDeLaPage(application, chemin, {
+        compiler: (f) => {
+          const r = compilerLeFichier(f, readFileSync(f, 'utf8'));
+          const erreurs = r.diagnostics.filter((d) => d.gravite === 'erreur');
+          return erreurs.length || !r.application ? erreurs.map((d) => `${basename(f)}, ligne ${d.ligne} : ${d.message}`).join('\n') : { chemin: f, application: r.application };
+        },
+        emsdk: process.env.EMSDK, cacheEmscripten: join(dossierCacheHumalis(), 'emscripten'), travail,
+        mujocoWasm: () => preparerMujocoWasm({ dire: (m) => console.error(m) }),
+      });
+      if (typeof prepare === 'string') { console.error(`Erreur : ${prepare}`); return 1; }
+      simulations = prepare;
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    } finally {
+      rmSync(travail, { recursive: true, force: true });
+    }
+  }
+  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(visionWeb ? { visionWeb } : {}), ...(simulations ? { simulations } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
   // « humalis developper » : l'aide au survol et le panneau des erreurs, dans chaque page.
   if (portDiagnostics !== undefined) {
     for (const [nom, contenu] of fichiers) {

@@ -1801,6 +1801,14 @@ page "antiseche" a l'adresse "/antiseche" :
                         humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --voir
                         humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --pendant 40 secondes --vitesse max
                 bloc avec style "aide-entree" :
+                    texte "La simulation dans une page" en anglais "The simulation in a page" avec style "aide-besoin"
+                    code humalis :
+                        page "atelier" :
+                            simulation "salle" avec base_mobile et cerveau de 800 par 450
+                            bouton "Recommencer"
+                            quand l'utilisateur clique sur "Recommencer" :
+                                recommencer la simulation "salle"
+                bloc avec style "aide-entree" :
                     texte "Vérifier en simulation" en anglais "Check in simulation" avec style "aide-besoin"
                     code humalis :
                         test "la base évite le mur" dans le monde "salle" avec base_mobile et cerveau :

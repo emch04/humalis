@@ -504,6 +504,9 @@ export class GenerateurMoteur extends GenerateurPage {
     const x = (v: Valeur) => expressionJs(v, this.contexte);
     const lit = (v: Valeur) => `String(${x(v)})`;
     switch (action.type) {
+      case 'recommencerSimulation':
+        e.ligne(`void recommencerSimulationHumalis(${chaine(action.monde)});`);
+        return true;
       case 'optimiste': {
         const n = ++this.compteurs.optimistes;
         const avant = `$avant${n}`;
@@ -1244,6 +1247,13 @@ ${this.avecPlanificateur(corps.texte())}}
         sortie.push(el('div', [['class', 'humalis-tableau-donnees']], [], [`tableauDonneesHumalis(@, () => ${expressionJs(noeud.tableau, this.contexte)}, { parPage: ${noeud.parPage}, id: ${chaine(noeud.id)}${lu} });`]));
         break;
       }
+      case 'simulation': {
+        // La simulation dans la page (Zone 5, S6) : un canvas que le moteur 3d redessine, le monde et ses programmes en
+        // WebAssembly (humalis/simulation.js).
+        const description = `Simulation du monde « ${noeud.monde} »`;
+        sortie.push(el('canvas', [['class', 'humalis-scene humalis-simulation'], ['id', noeud.id], ['role', 'img'], ['aria-label', description], ['width', String(noeud.largeur)], ['height', String(noeud.hauteur)]], [{ texte: description }], [`simulationHumalis(@, { id: ${chaine(noeud.id)}, monde: ${chaine(noeud.monde)}, largeur: ${noeud.largeur}, hauteur: ${noeud.hauteur}, description: ${chaine(description)} });`]));
+        break;
+      }
       case 'scene': {
         // Une scène : un canvas, redessiné par humalis/jeux.js (2d) ou humalis/jeux3d.js (3d, WebGL 2) ; ses boucles
         // et ses variables sont de vraies variables JavaScript.
@@ -1793,6 +1803,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(NOMS_JEUX), `${dossier}/jeux.js`) +
     ligne(prendre(NOMS_SALONS), `${dossier}/salons.js`) +
     ligne(prendre(NOMS_JEUX3D), `${dossier}/jeux3d.js`) +
+    ligne(prendre(['simulationHumalis', 'recommencerSimulationHumalis']), `${dossier}/simulation.js`) +
     ligne(prendre(NOMS_PHYSIQUE), `${dossier}/physique.js`) +
     ligne(prendre(NOMS_CHEMINS), `${dossier}/chemins.js`) +
     ligne(prendre(NOMS_MESURES_JS), `${dossier}/mesures.js`) +

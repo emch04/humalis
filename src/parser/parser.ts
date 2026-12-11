@@ -34,6 +34,7 @@ import { lirePlace } from './par-dessus.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import { estUnTest, analyserTest } from './test.js';
 import { analyserMonde, analyserRobot, estUnMonde, estUnRobot } from './robots.js';
+import { analyserInstructionSimulation } from './simulation.js';
 import type { Monde, Robot } from './ast-robots.js';
 import { normaliser } from '../lexer/motsCles.js';
 import { langueDuStyle, PLATEFORMES_DU_STYLE } from '../cibles/commun/styles-natifs.js';
@@ -2720,6 +2721,9 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   if (salon) return salon;
   const natif = analyserComposantNatif(flux);
   if (natif) return natif;
+  // La simulation dans une page (Zone 5, simulation.ts).
+  const simulation = analyserInstructionSimulation(flux);
+  if (simulation) return simulation;
   // Les jeux : « scene … : », « a chaque image : », les formes d'une scène, les sons (jeux.ts).
   const jeu = analyserInstructionJeu(flux, OUTILS);
   if (jeu) return jeu;

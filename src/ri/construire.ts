@@ -776,6 +776,11 @@ class Construction {
           break;
         }
 
+        // La simulation dans une page (Zone 5, S6).
+        case 'SimulationPage':
+          noeuds.push({ type: 'simulation', id: `simulation-${instruction.monde}`, monde: instruction.monde, avec: instruction.avec, largeur: instruction.largeur, hauteur: instruction.hauteur, ligne: instruction.ligne });
+          break;
+
         // Les jeux (jeux.ts) : la scène et ses formes.
         case 'Scene':
           noeuds.push(sceneDe(instruction, { valeur: (e) => this.valeur(e), vue: (i) => this.vue(i, gestionnaires) }));
@@ -1008,6 +1013,9 @@ class Construction {
 
     for (const instruction of instructions) {
       switch (instruction.type) {
+        case 'RecommencerSimulation':
+          actions.push({ type: 'recommencerSimulation', monde: instruction.monde });
+          break;
         case 'Supposant': {
           const variables = [...new Set(instruction.corps.map((a) => a.type === 'Affectation' ? a.nom : a.type === 'ModificationListe' ? a.liste : '').filter(Boolean))];
           actions.push({ type: 'optimiste', corps: this.actions(instruction.corps), variables });
