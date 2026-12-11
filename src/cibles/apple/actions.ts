@@ -695,6 +695,9 @@ export class EcrivainActions {
       case 'recommencerSimulation':
         // La simulation tourne seulement dans une page web : la commande la refuse avant (simulation-page.ts).
         return;
+      case 'jouerSequence':
+        e.ligne(`Sequence3dHumalis.jouer(${chaineSwift(a.nom)})`);
+        return;
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;

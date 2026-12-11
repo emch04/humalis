@@ -7,6 +7,8 @@ import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
  * des jeux ; les messages et les règles vivent ici, pour que le reste du langage n'y rencontre pas ces lignes.
  */
 import type { Evenement, Expression, Instruction, Test } from '../parser/ast.js';
+import type { JouerSequence, Sequence } from '../parser/ast-sequences.js';
+import { analyserSequencePage, verifierFinSequencesPage } from './sequences.js';
 import type { Etalonnage, FormeScene, Materiau, MesuresScene, RenduRealiste, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
 import type { Element } from '../parser/ast.js';
 import { parDessusHorsScene, placeHorsBloc, verifierBlocsParDessus, verifierVueDessus, type OutilsParDessus } from './par-dessus.js';
@@ -174,10 +176,18 @@ export class JeuxDeLaPage {
   /** La ligne de la navigation de la page (niveau 5F) : une seule par page ; le nom de sa carte (« scene-x.hnav »). */
   navigation?: number;
   carteNavigation?: string;
+  /** Zone 8 (P4 à P12) : les séquences de la page, leurs appels « jouer la sequence » et les tailles de listes littérales. */
+  private readonly sequencesPage: Sequence[] = [];
+  private readonly nomsSequences = new Map<string, number>();
+  private readonly appelsSequences: JouerSequence[] = [];
+  private readonly taillesListes = new Map<string, number>();
 
   constructor(private readonly hote: Hote, corps: Instruction[], private readonly dessins3d: ReadonlySet<string> = new Set()) {
     // Le niveau 4 : les scènes qui ont de la physique, et le pas écrit en tête de « a chaque image » (physique.ts).
     preparerPhysique(hote, corps);
+    for (const i of corps) {
+      if (i.type === 'Variable' && i.valeur.type === 'Liste') this.taillesListes.set(i.nom, i.valeur.elements.length);
+    }
     parcourir(corps, (i) => {
       if (i.type === 'Scene' && i.troisD) {
         parcourir(i.corps, (f) => {
@@ -810,6 +820,38 @@ export class JeuxDeLaPage {
       const texte = expression.parties.map((p) => (p.type === 'texte' ? p.valeur : '')).join('');
       if (!lireCouleur(texte)) this.hote.erreur(`« ${texte} » n’est pas une couleur : écrivez "#e63946" (ou "#e34"), ou un nom : bleu, rouge, vert, jaune, orange, violet, rose, gris, noir, blanc.`, expression.ligne);
     }
+  }
+
+  /** Zone 8 (P4 à P11) : un bloc « sequence "…" … : » dans la page. */
+  sequence(seq: Sequence, place: { contexte: 'vue' | 'evenement'; dansFonction: boolean; dansUneBoucle: boolean }): void {
+    const auPremierNiveau = place.contexte === 'vue' && !place.dansFonction && !place.dansUneBoucle && this.profondeur === 0;
+    this.sequencesPage.push(seq);
+    analyserSequencePage(
+      this.hote,
+      seq,
+      {
+        nombre: (e, m) => this.attendre(e, 'nombre', m),
+        point3d: (e, ex, q) => this.point3d(e, ex, q),
+        scene3d: () => [...this.scenes.values()].find((s) => s.troisD)?.noeud,
+      },
+      { auPremierNiveau, existantes: this.nomsSequences, listesVariables: this.taillesListes },
+    );
+  }
+
+  /** Zone 8 (P12) : « jouer la sequence "…" » dans un événement. */
+  jouerSequence(appel: JouerSequence, place: PlaceJeu): void {
+    if (place.contexte !== 'evenement' || place.dansFonction) {
+      this.hote.erreur(`« jouer la sequence "${appel.nom}" » ne s’utilise que dans un événement (quand …).`, appel.ligne);
+      return;
+    }
+    this.appelsSequences.push(appel);
+  }
+
+  /** Vérifications en fin de page pour les séquences (scène 3d présente, séquences appelées déclarées). */
+  finDePage(): void {
+    if (this.sequencesPage.length === 0 && this.appelsSequences.length === 0) return;
+    const scene3d = [...this.scenes.values()].find((s) => s.troisD)?.noeud;
+    verifierFinSequencesPage(this.hote, this.sequencesPage, this.appelsSequences, scene3d);
   }
 
   private attendre(expression: Expression, genre: 'texte' | 'nombre', message: string): void {

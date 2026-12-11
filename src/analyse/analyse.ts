@@ -1216,6 +1216,7 @@ class AnalysePage {
     }
     verifierDefilementsDeLaPage(this.defilements, this.signaler());
     verifierPrioritairesDeLaPage(this.prioritaires, this.signaler());
+    this.jeux.finDePage();
     this.finInteractions();
     this.portees.fermer();
     this.portees.fermer();
@@ -1903,6 +1904,12 @@ class AnalysePage {
         return;
       case 'SonJeu':
         this.jeux.son(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
+        return;
+      case 'Sequence':
+        this.jeux.sequence(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue > 0 });
+        return;
+      case 'JouerSequence':
+        this.jeux.jouerSequence(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
         return;
       case 'Materiau':
         this.jeux.materiau(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });

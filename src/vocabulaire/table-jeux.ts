@@ -742,4 +742,41 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« et ouverture 2,8 » sur une caméra 3d (de 1 à 22) : règle la profondeur de champ quand « mise au point » est présente.',
     exemple: GARAGE(`        rendu realiste\n        mise au point a 8 metres\n        camera a 12, 2,5, 16 regardant 0, 1,5, 0 avec focale 35 millimetres et ouverture 2,8\n${CUBE3D}`),
   }),
+  // ─── Zone 8 (P4 à P12) : séquences cinématographiques ───
+  mot({
+    mot: 'sequence', accentue: 'séquence', categorie: 'element', concept: 'jeuTroisD.sequence', contextes: ['miseEnPage'],
+    cibles: jeu('lecteur déterministe de séquence (humalis/sequence.js / humalis_sequence.gd)'),
+    description: '« sequence "nom" [de L par H] [a N images par seconde] [pendant D secondes] : » dans une page contenant une « scene 3d » : découpe une mise en scène en plans ordonnés (mouvements de caméra, focale, ciel, objets, fondus), jouée en aperçu temps réel ou par « jouer la sequence "nom" ».',
+    exemple: GARAGE(
+      `        camera a 0, 2, 8 regardant 0, 0, 0\n${CUBE3D}`,
+      '    sequence "presentation" de 1280 par 720 a 24 images par seconde :\n        qualite cinema\n        plan "arrivee" de 0 a 4 secondes :\n            deplacer camera de 10, 3, 12 vers 4, 2, 6 regardant 0, 0, 0 avec courbe douce\n            regler focale a 35 millimetres\n',
+    ),
+  }),
+  mot({
+    mot: 'qualite', accentue: 'qualité', categorie: 'option', concept: 'jeuTroisD.qualiteSequence', contextes: ['option'],
+    cibles: jeu('niveau de rendu d’une séquence : apercu, haute, cinema ou photo'),
+    description: 'Dans une séquence, « qualite apercu | haute | cinema | photo » choisit le niveau de rendu (par défaut : cinema).',
+    exemple: GARAGE(
+      `        camera a 0, 2, 8 regardant 0, 0, 0\n${CUBE3D}`,
+      '    sequence "presentation" :\n        qualite cinema\n        plan "un" de 0 a 2 secondes :\n            regler focale a 35 millimetres\n',
+    ),
+  }),
+  mot({
+    mot: 'courbe', categorie: 'option', concept: 'jeuTroisD.courbeSequence', contextes: ['option'],
+    cibles: jeu('interpolation cubique douce t²(3 − 2t) ou linéaire'),
+    description: 'Dans un plan de séquence, « avec courbe douce » amortit le départ et l’arrivée d’un mouvement de caméra ou d’objet (sinon « avec lineaire »).',
+    exemple: GARAGE(
+      `        camera a 0, 2, 8 regardant 0, 0, 0\n${CUBE3D}`,
+      '    sequence "presentation" :\n        plan "un" de 0 a 3 secondes :\n            deplacer camera de 0, 2, 10 vers 5, 2, 10 regardant 0, 0, 0 avec courbe douce\n',
+    ),
+  }),
+  mot({
+    mot: 'animer', categorie: 'action', concept: 'jeuTroisD.animerSequence', contextes: ['tournure'],
+    cibles: jeu('interpolation déterministe de focale, heure du ciel, exposition ou mise au point sur la durée du plan'),
+    description: 'Dans un plan de séquence, anime la focale (« animer focale de 35 vers 85 millimetres »), l’heure du ciel (« animer heure du ciel de 16,5 vers 18,5 »), l’exposition ou la distance de mise au point.',
+    exemple: GARAGE(
+      `        ciel avec heure 16,5 et nuages 0,2\n        camera a 0, 2, 8 regardant 0, 0, 0\n${CUBE3D}`,
+      '    sequence "presentation" :\n        plan "un" de 0 a 4 secondes :\n            animer heure du ciel de 16,5 vers 18,5\n',
+    ),
+  }),
 ];

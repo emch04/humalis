@@ -16,6 +16,7 @@ import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_E
 import type { Action, Gestionnaire, NoeudVue, Valeur } from './types.js';
 import { estFichierLocal, fichierDuDecor } from './medias.js';
 import { nombreEcrit } from '../analyse/rendu-realiste.js';
+import { ancreDeForme, type SequenceRI } from './sequences.js';
 
 export { ECART_IMAGE, idScene };
 
@@ -231,6 +232,8 @@ export interface FormeRI {
   rayons?: true;
   /** Palier R4 : le modèle plie au vent (phrase 72). */
   feuillage?: true;
+  /** Zone 8 (P10) : fiche d'ancrage (« voiture ») quand la page a des séquences et que la forme est placée à `fiche.x, fiche.y, fiche.z`. */
+  ancre?: string;
   ligne: number;
 }
 
@@ -510,7 +513,7 @@ function decorDe(forme: FormeScene): Partial<FormeRI> {
   return { toujours: true, fichier, fichierSource: source, nomZone: `decor:${fichier}`, ...(decale ? { decalage } : {}) };
 }
 
-export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
+export function formeDe(forme: FormeScene, t: Traduire, avecAncre = false): FormeRI {
   const v = (e: Expression | undefined) => (e ? t.valeur(e) : undefined);
   const rotation = forme.rotation
     ? ROTATIONS_EN_RADIANS.has(forme.rotation)
@@ -581,6 +584,7 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.vagues ? { vagues: t.valeur(forme.vagues) } : {}),
     ...(forme.rayons ? { rayons: true as const } : {}),
     ...(forme.feuillage ? { feuillage: true as const } : {}),
+    ...(avecAncre ? (() => { const a = ancreDeForme(forme); return a !== undefined ? { ancre: a } : {}; })() : {}),
     ...(forme.corps ? { corps: t.vue(forme.corps) } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,
@@ -659,14 +663,15 @@ export function scenesDe(vue: NoeudVue[]): SceneRI[] {
   return trouvees;
 }
 
-/** Vrai si l'écran emploie une phrase des jeux (une scène, un son, une valeur de partie). */
-export function emploieLesJeux(ecran: { vue: NoeudVue[]; gestionnaires: Gestionnaire[] }): boolean {
+/** Vrai si l'écran emploie une phrase des jeux (une scène, un son, une valeur de partie, une séquence). */
+export function emploieLesJeux(ecran: { vue: NoeudVue[]; gestionnaires: Gestionnaire[]; sequences?: SequenceRI[] }): boolean {
+  if (ecran.sequences && ecran.sequences.length > 0) return true;
   const texte = JSON.stringify([ecran.vue, ecran.gestionnaires]);
-  return /"type":"(scene|son|jeu|physique|salon)"/.test(texte) || /"declencheur":"(image|toucheScene|evenementSalon)"/.test(texte);
+  return /"type":"(scene|son|jeu|physique|salon|jouerSequence)"/.test(texte) || /"declencheur":"(image|toucheScene|evenementSalon)"/.test(texte);
 }
 
 /** Les images des scènes et les sons écrits en toutes lettres : la commande les recopie avec les autres médias. */
-export function mediasDesJeux(ecrans: { vue: NoeudVue[]; gestionnaires: Gestionnaire[] }[]): { chemin: string; genre: 'image' | 'audio'; ligne: number }[] {
+export function mediasDesJeux(ecrans: { vue: NoeudVue[]; gestionnaires: Gestionnaire[]; sequences?: SequenceRI[] }[]): { chemin: string; genre: 'image' | 'audio'; ligne: number }[] {
   const trouves: { chemin: string; genre: 'image' | 'audio'; ligne: number }[] = [];
   const voir = (x: unknown, ligne: number): void => {
     if (Array.isArray(x)) {
@@ -693,6 +698,11 @@ export function mediasDesJeux(ecrans: { vue: NoeudVue[]; gestionnaires: Gestionn
   for (const e of ecrans) {
     voir(e.vue, 0);
     for (const g of e.gestionnaires) voir(g, g.ligne);
+    for (const seq of e.sequences ?? []) {
+      if (seq.musique && estFichierLocal(seq.musique.fichier)) {
+        trouves.push({ chemin: seq.musique.fichier, genre: 'audio', ligne: seq.musique.ligne });
+      }
+    }
   }
   return trouves;
 }

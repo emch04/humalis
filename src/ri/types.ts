@@ -13,8 +13,10 @@ import type { IconeDessinee } from '../icones-svg.js';
 import type { TypeValeur } from '../analyse/types.js';
 import type { GenreBloc } from '../parser/ast.js';
 import type { ActionPhysiqueRI, ActionSonRI, FormeRI, SceneRI, ValeurJeuRI, VueDessusRI } from './jeux.js';
+import type { ActionJouerSequenceRI, SequenceRI } from './sequences.js';
 
 export type { ActionPhysiqueRI, ActionSonRI, FormeRI, SceneRI, ValeurJeuRI } from './jeux.js';
+export type { ActionJouerSequenceRI, AnimationCibleRI, CameraPlanRI, CibleRegardRI, DeplacementCibleRI, FocalePlanRI, MiseAuPointPlanRI, MusiqueSequenceRI, PlanSequenceRI, RotationCibleRI, SequenceRI } from './sequences.js';
 import type { ActionParalleleRI, ValeurGpuRI } from './gpu.js';
 export type { ActionParalleleRI, ValeurGpuRI } from './gpu.js';
 
@@ -729,6 +731,8 @@ export interface Ecran {
   sansPied?: boolean;
   /** « apercu : » : le titre, la description et l'image de partage de la page. */
   apercu?: ApercuRI;
+  /** Zone 8 (P4 à P11) : les séquences cinématographiques déclarées dans cette page. Absent sans séquence. */
+  sequences?: SequenceRI[];
   ligne: number;
 }
 
@@ -1190,6 +1194,7 @@ type ActionSeule =
   /** « jouer le son "…" », « jouer la musique "…" en boucle », « arreter la musique » (jeux.ts). */
   | ActionSonRI
   | ActionPhysiqueRI
+  | ActionJouerSequenceRI
   /** « pour chaque i de a a b sur la carte graphique : » (gpu.ts). */
   | ActionParalleleRI
   | { type: 'optimiste'; corps: Action[]; variables: string[] }

@@ -2,9 +2,11 @@ import type { Monde, Robot } from './ast-robots.js';
 import type { IconeDessinee } from '../icones-svg.js';
 import type { PartieChaine } from '../lexer/types.js';
 import type { Dessin3d, Etalonnage, FormeScene, LumiereIndirecte, Vent, Materiau, MesuresScene, RenduRealiste, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
+import type { JouerSequence, Sequence } from './ast-sequences.js';
 import type { SurCarteGraphique } from './ast-gpu.js';
 
 export type { Dessin3d, Etalonnage, FormeScene, LumiereIndirecte, Vent, Materiau, MesuresScene, RenduRealiste, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
+export type { ActionPlanSequence, CibleRegard, CourbeSequence, JouerSequence, MusiqueSequence, PlanSequence, QualiteSequence, Sequence } from './ast-sequences.js';
 export type { SurCarteGraphique } from './ast-gpu.js';
 
 export interface Programme {
@@ -1325,7 +1327,10 @@ export type Instruction =
   | RenduRealiste
   | Etalonnage
   | LumiereIndirecte
-  | Vent;
+  | Vent
+  // Zone 8 (P4 à P12) : séquences et lecture en jeu
+  | Sequence
+  | JouerSequence;
 
 /** Une unité de durée : « 300 millisecondes », « 2 secondes », « 1 minute », « 1 heure ». */
 export type UniteDuree = 'milliseconde' | 'seconde' | 'minute' | 'heure';

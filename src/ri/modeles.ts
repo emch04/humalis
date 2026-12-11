@@ -715,6 +715,33 @@ export function chargerModeles3d(
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
   };
   for (const e of [...application.ecrans, ...application.composants]) voir(e.vue, 0);
+  // Zone 8 (P10) : vérifie que chaque « jouer animation "nom" sur cible » vise une animation présente dans le .glb ancré sur cible.
+  for (const e of application.ecrans) {
+    if (!e.sequences?.length) continue;
+    const modelesParAncre = new Map<string, string[]>();
+    const collecterAncres = (x: unknown): void => {
+      if (Array.isArray(x)) { for (const el of x) collecterAncres(el); return; }
+      if (!x || typeof x !== 'object') return;
+      const o = x as Record<string, unknown>;
+      if (o.type === 'forme' && (o.genre === 'modele' || o.genre === 'vehicule') && typeof o.fichier === 'string' && typeof o.ancre === 'string') {
+        const liste = modelesParAncre.get(o.ancre) ?? [];
+        liste.push(o.fichier);
+        modelesParAncre.set(o.ancre, liste);
+      }
+      for (const val of Object.values(o)) if (val && typeof val === 'object') collecterAncres(val);
+    };
+    collecterAncres(e.vue);
+    for (const seq of e.sequences) {
+      for (const plan of seq.plans) {
+        for (const anim of plan.animations) {
+          for (const fichier of modelesParAncre.get(anim.cibleNom) ?? []) {
+            const m = modeles.get(fichier);
+            if (m) m.animations.set(anim.nom, anim.ligne);
+          }
+        }
+      }
+    }
+  }
   for (const s of supplementaires) {
     const m = enregistrer(s.fichier, s.ligne, s.instancie === true);
     for (const anim of s.animations ?? []) m.animations.set(anim, s.ligne);

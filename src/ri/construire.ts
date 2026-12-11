@@ -7,6 +7,7 @@ import { DESTINATIONS_PARTIES } from '../analyse/persistance.js';
 import { ligneLocale } from '../fichiers.js';
 import { actionsDuSalon, blocsDesSalons, salonsDeLApplication, salonsDuServeur, valeurDuSalon } from './salons.js';
 import { sceneDe, formeDe, sonDe, tournerDe, physiqueDe, valeurJeuDe, localePoint, localePointVue, localesEvenement } from './jeux.js';
+import { jouerSequenceDe, sequenceDe, type SequenceRI } from './sequences.js';
 import { MOUVEMENTS } from '../analyse/jeux.js';
 import { valeurGpuDe, paralleleDe, attacherFonctionsGpu } from './gpu.js';
 import { uniteDeMesure, mesureEcrite } from '../analyse/unites.js';
@@ -637,6 +638,7 @@ class Construction {
   /** Les états cachés des onglets et des blocs dépliables, ajoutés à l'état de l'écran. */
   private readonly caches: Etat[] = [];
   private readonly localesChargees = new Map<DeclarationVariable, string>();
+  private aDesSequences = false;
 
   private initialeLocale(instruction: DeclarationVariable): Valeur {
     const depart = this.analyse.symbolique.expressionsFormules.has(instruction.valeur)
@@ -665,7 +667,13 @@ class Construction {
     if (persistance.length) gestionnaires.push({ declencheur: 'chargement', cibles: [], actions: persistance, ligne: persistance[0]?.ligne ?? this.page.ligne });
 
     const recherchesSens: NonNullable<Ecran['recherchesSens']> = [];
+    const sequences: SequenceRI[] = [];
+    this.aDesSequences = this.page.corps.some((i) => i.type === 'Sequence');
     for (const instruction of this.page.corps) {
+      if (instruction.type === 'Sequence') {
+        sequences.push(sequenceDe(instruction, (e) => this.valeur(e)));
+        continue;
+      }
       // « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : une liste, remplie par le serveur.
       if (instruction.type === 'Variable' && instruction.calcul && instruction.valeur.type === 'PlusProches') {
         const p = instruction.valeur;
@@ -723,6 +731,7 @@ class Construction {
             },
           }
         : {}),
+      ...(sequences.length > 0 ? { sequences } : {}),
       ligne: this.page.ligne,
     };
   }
@@ -792,7 +801,7 @@ class Construction {
           // Donné aux scènes 3d de la page (sceneDe, src/ri/jeux.ts).
           break;
         case 'FormeScene':
-          noeuds.push(formeDe(instruction, { valeur: (e) => this.valeur(e), vue: (i) => this.vue(i, gestionnaires) }));
+          noeuds.push(formeDe(instruction, { valeur: (e) => this.valeur(e), vue: (i) => this.vue(i, gestionnaires) }, this.aDesSequences));
           break;
 
         case 'TableauDonnees':
@@ -1393,6 +1402,9 @@ class Construction {
           break;
         case 'SonJeu':
           actions.push(sonDe(instruction, { valeur: (e) => this.valeur(e) }));
+          break;
+        case 'JouerSequence':
+          actions.push(jouerSequenceDe(instruction));
           break;
         case 'TournerCamera':
           actions.push(tournerDe(instruction, { valeur: (e) => this.valeur(e) }));
