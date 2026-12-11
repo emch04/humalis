@@ -1761,8 +1761,12 @@ page "garage" :
   `hauteur du terrain "vallee.png" a voyageur.x, voyageur.z` (0 en dehors du terrain). L'[exemple du
   terrain](../exemples/jeux/terrain/terrain.humalis) réunit relief, pente, physique et lecture d'altitude.
 - Les lumières : `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (la direction où va la lumière),
-  `lumiere a x, y, z avec couleur … et portee 10` (8 au plus), `lumiere ambiante 0,2`. Sans lumière écrite, un
-  soleil par défaut éclaire la scène.
+  `lumiere a x, y, z avec couleur … et portee 10` (8 au plus), `lumiere ambiante 0,2`, `projecteur a x, y, z regardant
+  x2, y2, z2 avec angle 40 degres et intensite 4 et couleur "#ffe6c4" et portee 18 metres et ombres` (cône orienté :
+  `ASpotLight` dans Unreal, `SpotLight3D` dans Godot, cône PBR sur web/bureau/Apple/Android/Windows), et
+  `panneau lumineux a x, y, z de 3 par 1,5 regardant x2, y2, z2 avec intensite 3 et couleur "#ffffff" et portee 15
+  metres et ombres` (boîte à lumière rectangulaire : `ARectLight` dans Unreal, source étendue dans Godot et sur les
+  autres cibles, 8 lumières studio au plus par scène). Sans lumière écrite, un soleil par défaut éclaire la scène.
 - Les ombres du soleil : ajoutez `et ombres` (ou `et ombres sur 80 metres`, 60 mètres par défaut) sur `lumiere du
   soleil` pour projeter des ombres en 3 cascades autour de la caméra ; sans `ombres`, le soleil garde son coût
   initial. Ajoutez `sans ombre` à une forme ou un modèle (`cube a 0, 2, 0 de 1 par 1 par 1 avec couleur "#ffd23f"
@@ -9121,7 +9125,7 @@ chose de faux.
 
 | | web | web --statique | linux | apple | android | windows | godot | unreal |
 |---|---|---|---|---|---|---|---|---|
-| Pages, éléments, styles, thème | oui | oui | oui | oui | oui | oui | jeux seulement : la page de la scène, dans l'interface | scènes 3d seulement (U1 : niveau statique) |
+| Pages, éléments, styles, thème | oui | oui | oui | oui | oui | oui | jeux seulement : la page de la scène, dans l'interface | scènes 3d seulement (U1–U3 : niveaux statiques) |
 | Ton propre CSS | oui | oui | oui | en partie (règles d'une classe ; le reste est listé) ; au point près dans une page `dessinee pour`, `@media` et mode sombre compris | en partie (règles d'une classe ; le reste est listé) | en partie (règles d'une classe ; le reste est listé) | non | non |
 | Requêtes vers un serveur | oui | oui | oui | oui | oui | oui | non (les salons du multijoueur : oui) | non |
 | `memorisee` | oui | oui | oui | oui | oui | oui | oui | pas encore (U6) |
@@ -9139,7 +9143,7 @@ chose de faux.
 | Plan du site, aperçu de partage | oui | oui | non | non | non | non | non | non |
 | Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui | oui | scènes 3d seulement (`a chaque image` en U6 ; 2d refusée → Godot) |
 | Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration | oui | non | oui | oui | oui | oui | oui (vibration de la manette) | non (2d refusée → Godot) |
-| Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | oui | oui | oui (U1 : niveau statique, glTF Interchange, caméra, lumières, ciel, brouillard ; U2+ pour le reste) |
+| Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | oui | oui | oui (U1–U3 : niveaux statiques multi-scènes, glTF Interchange + Nanite auto, PBR complet, projecteur/panneau lumineux, ciel/brouillard, rendu réaliste Lumen/LUT, mise au point, lumière indirecte, reflets, eau, vent, terrain, décors `.hscene` et instances HISM) |
 | Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs) | oui | non | oui | oui | oui | oui | oui | pas encore (Chaos en U7) |
 | Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) | non | non |
 | Vision par ordinateur (OpenCV 5.1.0) | oui (WebAssembly) | non | oui (WebAssembly) | oui (framework OpenCV) | oui (SDK Android NDK) | oui (enveloppe C par P/Invoke) | non | non |
@@ -10932,12 +10936,14 @@ page "studio" :
     materiau "chrome" avec couleur "#dce2ea" et metal 1 et rugosite 0,15
     materiau "neon" avec couleur "#101010" et lueur 5 de couleur "#3cc8ff"
     titre "Mon studio"
-    scene 3d "studio" de 1280 par 720 avec description "Une scène 3D éclairée par le soleil" :
+    scene 3d "studio" de 1280 par 720 avec description "Une scène 3D éclairée en studio" :
         rendu realiste avec halo 0,4
         camera a 0, 2,5, 8 regardant 0, 1, 0 avec champ de vision 55 degres
+        mise au point a 8 metres avec flou 0,35
         ciel avec heure 17 et nuages 0,3
         lumiere du soleil venant de 0,6, -1, -0,5 avec intensite 3 et ombres sur 40 metres
-        lumiere a 2, 2,5, 1 avec couleur "#ffd2a0" et portee 10
+        projecteur a -4, 4, 3 regardant 0, 1, 0 avec angle 35 degres et intensite 4 et couleur "#ffe6c4" et portee 16 metres et ombres
+        panneau lumineux a 4, 3, 2 de 3 par 1,5 regardant 0, 1, 0 avec intensite 3 et couleur "#d8ecff" et portee 14 metres
         plan a 0, 0, 0 de 20 par 20 avec couleur "#8a8072"
         cube a -1,5, 1, 0 de 2 par 2 par 2 avec materiau "chrome" et rotation 0, 45, 0 degres
         sphere a 2, 1, -1 de rayon 1 avec materiau "neon" sans ombre
@@ -10949,9 +10955,10 @@ sh studio-ue/construire.sh --apercu
 ```
 
 - **Unreal Engine 5.9 ou plus récent.** Quand Unreal Engine est installé sur la machine, la commande lance
-  automatiquement `UnrealEditor-Cmd` sans fenêtre pour importer les modèles `.glb`/`.gltf` via Interchange et assembler
-  `/Game/Cartes/Principale.umap`. Elle le cherche dans `HUMALIS_UNREAL`, `UNREAL_ENGINE`, `UE_ROOT`, puis les
-  emplacements standard ; `--sans-importer` saute cette étape.
+  automatiquement `UnrealEditor-Cmd` sans fenêtre pour importer les modèles `.glb`/`.gltf` via Interchange (avec
+  activation automatique de **Nanite** sur les maillages statiques opaques importés) et assembler `/Game/Cartes/Principale.umap`
+  (plus une carte `/Game/Cartes/<NomScene>.umap` par scène 3D supplémentaire du fichier). Elle le cherche dans
+  `HUMALIS_UNREAL`, `UNREAL_ENGINE`, `UE_ROOT`, puis les emplacements standard ; `--sans-importer` saute cette étape.
 - **Réservée aux scènes 3D.** Un fichier sans scène est refusé (renvoyé vers `web`, `apple`, `android`, `windows` ou
   `programme`) ; une scène 2D (`scene "…"`) est refusée avec renvoi vers `--cible godot` ou `--cible web`.
 - **Conversion de repère automatique.** Les coordonnées Humalis (mètres, +Y vers le haut, main droite) sont converties
@@ -10968,8 +10975,8 @@ sh studio-ue/construire.sh --apercu
 | `<Nom>.uproject` | descripteur Unreal Engine 5.9, sans module C++, plugins `PythonScriptPlugin`, `EditorScriptingUtilities` et `Interchange` |
 | `Config/DefaultEngine.ini` | Lumen (GI et reflets), Nanite, Virtual Shadow Maps, SM6 (Metal, DirectX 12, Vulkan), carte par défaut `/Game/Cartes/Principale` |
 | `Config/BuildConfiguration.xml` | réglage recommandé pour les machines à 16 Go de mémoire unifiée |
-| `Scripts/donnees_scene.json` | données de la scène sérialisées en JSON strict, sans interpolation manuelle dans le Python |
-| `Scripts/construire_projet.py` | script Python d'éditeur qui importe les modèles glTF et assemble `/Game/Cartes/Principale.umap` |
+| `Scripts/donnees_scene.json` | données des scènes sérialisées en JSON strict, sans interpolation manuelle dans le Python |
+| `Scripts/construire_projet.py` | script Python d'éditeur qui importe les modèles glTF (Interchange + Nanite), convertit matériaux, lumières, rendu réaliste, terrains, décors et instances HISM, et assemble les cartes `.umap` |
 | `Scripts/capturer_apercu.py` | capture hors écran (`-RenderOffScreen`) de la caméra de la scène vers `Rendus/apercu.png` |
 | `construire.sh`, `construire.ps1` | assemblage en ligne de commande (et `--apercu` / `-Apercu` pour le rendu hors écran) |
 | `LISEZMOI.md` | mode d'emploi et rappel transparent de la licence Epic Games |
@@ -10980,9 +10987,14 @@ redevance au-delà d'1 M$ pour les jeux et applications interactives ; 1 850 $/p
 architecture, automobile) uniquement au-delà d'1 M$ de chiffre d'affaires annuel brut (gratuit en dessous, sans
 redevance sur les vidéos). Unreal n'est jamais imposé.
 
-**État actuel (étapes U0 et U1).** La cible produit déjà le projet Unreal Engine 5.9 complet et assemble le niveau 3D
-statique (primitives `cube`, `sphere`, `plan`, `eau`, modèles `.glb`/`.gltf` via Interchange, matériaux de base, caméra,
-soleil, lumières ponctuelles, lumière ambiante, ciel, brouillard). Ce qui n'est pas encore traduit (`a chaque image`,
-scènes supplémentaires, formes avancées) est signalé par un avertissement avec sa ligne : les matériaux Substrate
-avancés, le rendu vidéo cinématographique (Movie Render Queue / FFmpeg), la logique interactive C++, la physique Chaos
-et l'empaquetage arrivent aux étapes suivantes.
+**État actuel (étapes U0 à U3).** La cible produit déjà le projet Unreal Engine 5.9 complet et assemble les niveaux 3D
+statiques : primitives (`cube`, `sphere`, `plan`), modèles `.glb`/`.gltf` via Interchange avec Nanite automatique,
+matériaux PBR complets (albedo, métal, rugosité, relief, lueur, transparence, découpe, vernis `ClearCoat`,
+translucidité/verre), caméra et `mise au point` (`CineCameraActor`), soleil, lumières ponctuelles, lumière ambiante,
+`projecteur` (`ASpotLight`), `panneau lumineux` (`ARectLight`), ciel physique ou HDR, brouillard (y compris rayons
+volumétriques), `rendu realiste` (Lumen, ombres virtuelles, exposition, halo, occlusion, table de couleurs `.cube`
+convertie en LUT PNG 256×16), `lumiere indirecte` (et `qui suit le soleil`), `reflets` (`BoxReflectionCapture`), `eau`
+(matériau translucide avec réfraction et vagues), `vent` (`WindDirectionalSource` + `avec feuillage`), `terrain` (maillage
+`.glb` et mélange de pente 35°–45°), décors `.hscene` (`decor` / `morceau` + `repere`) et instances
+(`HierarchicalInstancedStaticMeshComponent`). Les séquences vidéo cinématographiques (U4–U5), la logique interactive C++
+(`a chaque image`, U6), la physique Chaos et l'empaquetage (U7–U8) arrivent aux étapes suivantes.

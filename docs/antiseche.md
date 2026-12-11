@@ -1752,6 +1752,23 @@ page "visite" :
         jouer la sequence "visite"
 ```
 
+### Éclairer en studio : projecteur et panneau lumineux | Studio lighting: spotlight and area panel
+```humalis complet
+page "studio" :
+    scene 3d "studio" de 960 par 540 avec description "Un cube éclairé par un projecteur et un panneau lumineux" :
+        camera a 0, 2,5, 7 regardant 0, 1, 0
+        projecteur a -3, 4, 2 regardant 0, 1, 0 avec angle 35 degres et intensite 4 et couleur "#ffe6c4" et portee 16 metres et ombres
+        panneau lumineux a 3, 3, 2 de 3 par 1,5 regardant 0, 1, 0 avec intensite 3 et couleur "#d8ecff" et portee 14 metres
+        plan a 0, 0, 0 de 16 par 16 avec couleur "#808080"
+        cube a 0, 1, 0 de 2 par 2 par 2 avec couleur "#d8d8e0"
+```
+
+### Compiler une scène 3D en projet Unreal Engine 5.9 | Compile a 3D scene into an Unreal Engine 5.9 project
+```terminal
+humalis compile studio.humalis --cible unreal --sortie studio-ue
+sh studio-ue/construire.sh --apercu
+```
+
 ### Faire du jeu un projet Godot, puis l'exporter (bureau, web, Android et l'AAB du Play Store, iOS) | Turn the game into a Godot project, then export it (desktop, web, Android and the Play Store AAB, iOS)
 ```terminal
 humalis compile jeu.humalis --cible godot --sortie jeu-godot
@@ -2046,7 +2063,7 @@ page "accueil" :
     titre "Boutique"
 ```
 
-### Produire le projet : web, apple, android, windows, linux, serveur, programme, carte, ros2 ou godot | Build the project: web, apple, android, windows, linux, serveur, programme, carte, ros2 or godot
+### Produire le projet : web, apple, android, windows, linux, serveur, programme, carte, ros2, godot ou unreal | Build the project: web, apple, android, windows, linux, serveur, programme, carte, ros2, godot or unreal
 ```terminal
 humalis compile mon-projet.humalis --cible web --sortie mon-site
 humalis compile mon-projet.humalis --cible web --statique --sortie mon-site-statique

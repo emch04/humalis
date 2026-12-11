@@ -1784,8 +1784,12 @@ page "garage" :
   `hauteur du terrain "vallee.png" a voyageur.x, voyageur.z` (returning 0 outside the terrain). The
   [terrain example](../exemples/jeux/terrain/terrain.humalis) combines slope blending, physics and height queries.
 - Lights: `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (the direction the light travels),
-  `lumiere a x, y, z avec couleur … et portee 10` (8 at most), `lumiere ambiante 0,2`. With no light written,
-  a default sun lights the scene.
+  `lumiere a x, y, z avec couleur … et portee 10` (8 at most), `lumiere ambiante 0,2`, `projecteur a x, y, z regardant
+  x2, y2, z2 avec angle 40 degres et intensite 4 et couleur "#ffe6c4" et portee 18 metres et ombres` (aimed spotlight:
+  `ASpotLight` in Unreal, `SpotLight3D` in Godot, PBR cone on web/desktop/Apple/Android/Windows), and `panneau lumineux
+  a x, y, z de 3 par 1,5 regardant x2, y2, z2 avec intensite 3 et couleur "#ffffff" et portee 15 metres et ombres`
+  (rectangular area softbox: `ARectLight` in Unreal, area light on Godot and the other targets, at most 8 studio lights
+  per scene). With no light written, a default sun lights the scene.
 - Sun shadows: add `et ombres` (or `et ombres sur 80 metres`, 60 metres by default) on `lumiere du soleil` to cast
   3-cascade shadows around the camera; without `ombres`, the sun keeps its zero-shadow cost. Add `sans ombre` to a
   shape or model (`cube a 0, 2, 0 de 1 par 1 par 1 avec couleur "#ffd23f" sans ombre`) so it neither casts nor
@@ -9096,7 +9100,7 @@ target, the compiler says so clearly instead of producing something wrong.
 
 | | web | web --statique | linux | apple | android | windows | godot | unreal |
 |---|---|---|---|---|---|---|---|---|
-| Pages, elements, styles, theme | yes | yes | yes | yes | yes | yes | games only: the scene's page, in the interface | 3D scenes only (U1: static level) |
+| Pages, elements, styles, theme | yes | yes | yes | yes | yes | yes | games only: the scene's page, in the interface | 3D scenes only (U1–U3: static levels) |
 | Your own CSS | yes | yes | yes | partly (single-class rules; the rest is listed); to the point in a `dessinee pour` page, `@media` and dark mode included | partly (single-class rules; the rest is listed) | partly (single-class rules; the rest is listed) | no | no |
 | Requests to a server | yes | yes | yes | yes | yes | yes | no (multiplayer rooms: yes) | no |
 | `memorisee` | yes | yes | yes | yes | yes | yes | yes | not yet (U6) |
@@ -9114,7 +9118,7 @@ target, the compiler says so clearly instead of producing something wrong.
 | Sitemap, share preview | yes | yes | no | no | no | no | no | no |
 | Games: scene, `a chaque image`, keys, gamepad, sounds | yes | no | yes | yes | yes | yes | yes | 3D scenes only (`a chaque image` in U6; 2D refused → Godot) |
 | Games, level 2: camera, Tiled tiles, animation, particles, `deplacer`, `rebondir`, fingers, vibration | yes | no | yes | yes | yes | yes | yes (gamepad vibration) | no (2D refused → Godot) |
-| Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | yes | yes | yes | yes (U1: static level, glTF Interchange, camera, lights, sky, fog; U2+ for the rest) |
+| Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | yes | yes | yes | yes (U1–U3: multi-scene static levels, glTF Interchange + automatic Nanite, full PBR, spotlight/area panel, sky/fog, realistic Lumen/LUT rendering, depth of field, indirect lighting, reflections, water, wind, terrain, `.hscene` sets and HISM instances) |
 | Games, level 4: physics (Jolt: mass, bounce, gravity, vehicle, character, ray, camera that does not go through walls) | yes | no | yes | yes | yes | yes | yes | not yet (Chaos in U7) |
 | Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) | no | no |
 | Computer vision (OpenCV 5.1.0) | yes (WebAssembly) | no | yes (WebAssembly) | yes (OpenCV framework) | yes (Android NDK SDK) | yes (C wrapper via P/Invoke) | no | no |
@@ -10871,12 +10875,14 @@ page "studio" :
     materiau "chrome" avec couleur "#dce2ea" et metal 1 et rugosite 0,15
     materiau "neon" avec couleur "#101010" et lueur 5 de couleur "#3cc8ff"
     titre "My studio"
-    scene 3d "studio" de 1280 par 720 avec description "A 3D scene lit by the sun" :
+    scene 3d "studio" de 1280 par 720 avec description "A 3D scene with studio lighting" :
         rendu realiste avec halo 0,4
         camera a 0, 2,5, 8 regardant 0, 1, 0 avec champ de vision 55 degres
+        mise au point a 8 metres avec flou 0,35
         ciel avec heure 17 et nuages 0,3
         lumiere du soleil venant de 0,6, -1, -0,5 avec intensite 3 et ombres sur 40 metres
-        lumiere a 2, 2,5, 1 avec couleur "#ffd2a0" et portee 10
+        projecteur a -4, 4, 3 regardant 0, 1, 0 avec angle 35 degres et intensite 4 et couleur "#ffe6c4" et portee 16 metres et ombres
+        panneau lumineux a 4, 3, 2 de 3 par 1,5 regardant 0, 1, 0 avec intensite 3 et couleur "#d8ecff" et portee 14 metres
         plan a 0, 0, 0 de 20 par 20 avec couleur "#8a8072"
         cube a -1,5, 1, 0 de 2 par 2 par 2 avec materiau "chrome" et rotation 0, 45, 0 degres
         sphere a 2, 1, -1 de rayon 1 avec materiau "neon" sans ombre
@@ -10888,8 +10894,10 @@ sh studio-ue/construire.sh --apercu
 ```
 
 - **Unreal Engine 5.9 or newer.** When Unreal Engine is installed on the machine, the command automatically runs
-  `UnrealEditor-Cmd` headless to import `.glb`/`.gltf` models via Interchange and assemble `/Game/Cartes/Principale.umap`.
-  It looks in `HUMALIS_UNREAL`, `UNREAL_ENGINE`, `UE_ROOT`, then standard locations; `--sans-importer` skips this step.
+  `UnrealEditor-Cmd` headless to import `.glb`/`.gltf` models via Interchange (with automatic **Nanite** activation on
+  imported opaque static meshes) and assemble `/Game/Cartes/Principale.umap` (plus one `/Game/Cartes/<SceneName>.umap`
+  map per additional 3D scene in the file). It looks in `HUMALIS_UNREAL`, `UNREAL_ENGINE`, `UE_ROOT`, then standard
+  locations; `--sans-importer` skips this step.
 - **3D scenes only.** A file without a scene is refused (pointing to `web`, `apple`, `android`, `windows` or
   `programme`); a 2D scene (`scene "…"`) is refused with a pointer to `--cible godot` or `--cible web`.
 - **Automatic coordinate conversion.** Humalis coordinates (metres, +Y up, right-handed) are converted exactly into
@@ -10907,7 +10915,7 @@ sh studio-ue/construire.sh --apercu
 | `Config/DefaultEngine.ini` | Lumen (GI & reflections), Nanite, Virtual Shadow Maps, SM6 (Metal, DirectX 12, Vulkan), default map `/Game/Cartes/Principale` |
 | `Config/BuildConfiguration.xml` | recommended cap for 16 GB unified-memory machines |
 | `Scripts/donnees_scene.json` | scene data serialized as strict JSON, with no manual string interpolation in Python |
-| `Scripts/construire_projet.py` | editor Python script that imports glTF models and assembles `/Game/Cartes/Principale.umap` |
+| `Scripts/construire_projet.py` | editor Python script that imports glTF models (Interchange + Nanite), builds materials, lights, realistic post-processing, terrains, `.hscene` sets and HISM instances, and saves `.umap` levels |
 | `Scripts/capturer_apercu.py` | offscreen capture (`-RenderOffScreen`) from the scene camera to `Rendus/apercu.png` |
 | `construire.sh`, `construire.ps1` | command-line assembly (and `--apercu` / `-Apercu` for offscreen capture) |
 | `LISEZMOI.md` | instructions and transparent Epic Games license summary |
@@ -10917,11 +10925,17 @@ proprietary license (`unrealengine.com/license`): free under $1M gross revenue; 
 interactive apps; $1,850/seat/year for non-game use (linear video, architecture, automotive) only when company annual
 gross revenue exceeds $1M (free below that, with no royalties on rendered videos). Unreal is never required.
 
-**Current status (steps U0 and U1).** The target already produces a complete Unreal Engine 5.9 project and assembles
-the static 3D level (`cube`, `sphere`, `plan`, `eau` primitives, `.glb`/`.gltf` models via Interchange, base materials,
-camera, sun, point lights, ambient light, sky, fog). Features not yet translated (`a chaque image`, extra scenes,
-advanced shapes) are reported as warnings with line numbers: advanced Substrate materials, cinematic video rendering
-(Movie Render Queue / FFmpeg), C++ interactive logic, Chaos physics and packaging arrive in the following steps.
+**Current status (steps U0 to U3).** The target already produces a complete Unreal Engine 5.9 project and assembles
+static 3D levels: primitives (`cube`, `sphere`, `plan`), `.glb`/`.gltf` models via Interchange with automatic Nanite,
+full PBR materials (albedo, metallic, roughness, normal, emissive, transparency, alpha clip, `ClearCoat` varnish,
+translucency/glass), camera and `mise au point` (`CineCameraActor`), sun, point lights, ambient light, `projecteur`
+(`ASpotLight`), `panneau lumineux` (`ARectLight`), physical or HDR sky, fog (including volumetric rays), `rendu realiste`
+(Lumen, Virtual Shadow Maps, exposure, bloom, ambient occlusion, `.cube` colour table converted to a 256×16 PNG LUT),
+`lumiere indirecte` (and `qui suit le soleil`), `reflets` (`BoxReflectionCapture`), `eau` (translucent water material
+with refraction and waves), `vent` (`WindDirectionalSource` + `avec feuillage`), `terrain` (`.glb` mesh and 35°–45°
+slope blend), `.hscene` sets (`decor` / `morceau` + `repere`), and instances (`HierarchicalInstancedStaticMeshComponent`).
+Cinematic video sequences (U4–U5), C++ interactive logic (`a chaque image`, U6), Chaos physics and packaging (U7–U8)
+arrive in the following steps.
 
 ---
 
