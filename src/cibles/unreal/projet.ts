@@ -1,5 +1,5 @@
 /**
- * La cible Unreal Engine 5 (Zone 8, étape U1) : un projet Unreal Engine 5.9 natif, en texte, sans C++ requis pour
+ * La cible Unreal Engine 5 (Zone 8, étapes U1 à U3) : un projet Unreal Engine 5.9 natif, en texte, sans C++ requis pour
  * la mise en scène statique (`.uproject`, `Config/*.ini` avec Lumen, Nanite et Virtual Shadow Maps, scripts Python
  * d'éditeur qui assemblent `/Game/Cartes/Principale.umap`, `construire.sh`, `construire.ps1`, `LISEZMOI.md` avec
  * la licence d'Epic Games).
@@ -254,6 +254,13 @@ interface MateriauUnrealJson {
   transparence?: number;
   decoupe?: boolean;
   texture?: string;
+  relief?: string;
+  carteRugosite?: string;
+  repetition?: number;
+  vernis?: number;
+  refraction?: number;
+  velours?: number;
+  translucidite?: number;
 }
 
 interface FormeUnrealJson {
@@ -265,16 +272,23 @@ interface FormeUnrealJson {
   couleur?: CouleurLineaire;
   sansOmbre?: boolean;
   fichier?: string;
+  feuillage?: boolean;
+  modeleLointain?: string;
+  distanceLointain?: number;
 }
 
 interface LumiereUnrealJson {
-  genre: 'soleil' | 'point' | 'ambiante';
+  genre: 'soleil' | 'point' | 'ambiante' | 'projecteur' | 'panneau';
   position?: Vecteur3;
   rotation?: RotateurUnreal;
   intensite: number;
   couleur?: CouleurLineaire;
   portee?: number;
   ombres?: boolean;
+  porteeOmbres?: number;
+  angle?: number;
+  largeur?: number;
+  hauteur?: number;
 }
 
 interface DonneesSceneUnreal {
@@ -297,7 +311,13 @@ interface DonneesSceneUnreal {
   materiaux: Record<string, MateriauUnrealJson>;
   formes: FormeUnrealJson[];
   lumieres: LumiereUnrealJson[];
-  ciel?: { heure?: number; nuages?: number; image?: string };
+  ciel?: {
+    heure?: number;
+    nuages?: number;
+    image?: string;
+    soleilRotation?: RotateurUnreal;
+    soleilIntensite?: number;
+  };
   brouillard?: { debut: number; fin: number; couleur?: CouleurLineaire; rayons?: boolean };
 }
 
@@ -343,6 +363,34 @@ function extraireMateriaux(materiaux: MateriauRI[] | undefined, env: Map<string,
     if (m.texture) {
       const copie = copieMedias('images', nomDeLaCopie(m.texture));
       if (copie) entree.texture = copie;
+    }
+    if (m.relief) {
+      const copie = copieMedias('images', nomDeLaCopie(m.relief));
+      if (copie) entree.relief = copie;
+    }
+    if (m.carteRugosite) {
+      const copie = copieMedias('images', nomDeLaCopie(m.carteRugosite));
+      if (copie) entree.carteRugosite = copie;
+    }
+    if (m.repetition) {
+      const rep = nombreStatique(m.repetition, env, 1);
+      if (rep > 0 && rep !== 1) entree.repetition = rep;
+    }
+    if (m.vernis) {
+      const v = Math.max(0, Math.min(1, nombreStatique(m.vernis, env, 0)));
+      if (v > 0) entree.vernis = v;
+    }
+    if (m.refraction) {
+      const rf = Math.max(1, Math.min(3, nombreStatique(m.refraction, env, 1)));
+      if (rf > 1) entree.refraction = rf;
+    }
+    if (m.velours) {
+      const vl = Math.max(0, Math.min(1, nombreStatique(m.velours, env, 0)));
+      if (vl > 0) entree.velours = vl;
+    }
+    if (m.translucidite) {
+      const tl = Math.max(0, Math.min(1, nombreStatique(m.translucidite, env, 0)));
+      if (tl > 0) entree.translucidite = tl;
     }
     res[m.nom] = entree;
   }
@@ -468,13 +516,17 @@ function extraireSceneUnreal(
         if (!f.fichier) return;
         const vers = enregistrerCopie3d(f.fichier, 'modeles');
         if (!vers) return;
+        const lointain = f.modeleLointain ? enregistrerCopie3d(f.modeleLointain, 'modeles') : undefined;
         formes.push({
           genre: 'modele',
           fichier: vers,
           position: positionVersUnreal(x, y, z),
           rotation: rotationVersUnreal(rot3[0], rot3[1], rot3[2]),
           echelle: { x: echelle, y: echelle, z: echelle },
+          ...(f.materiau ? { materiau: f.materiau } : {}),
           ...(f.sansOmbre ? { sansOmbre: true } : {}),
+          ...(f.feuillage ? { feuillage: true } : {}),
+          ...(lointain ? { modeleLointain: lointain, distanceLointain: nombreStatique(f.distanceLointain, envLocal, 80) } : {}),
         });
         return;
       }
@@ -513,6 +565,7 @@ function extraireSceneUnreal(
           intensite: nombreStatique(f.intensite, envLocal, 3),
           ...(couleurHex ? { couleur: couleurVersLineaire(couleurHex) } : {}),
           ombres: Boolean(f.ombres ?? true),
+          ...(f.porteeOmbres ? { porteeOmbres: Math.max(5, nombreStatique(f.porteeOmbres, envLocal, 60)) } : {}),
         });
         return;
       }
@@ -526,17 +579,61 @@ function extraireSceneUnreal(
         });
         return;
       }
+      case 'projecteur': {
+        const cible = tripletStatique(f.cible, envLocal, [x, y - 1, z]);
+        const angle = Math.max(5, Math.min(170, nombreStatique(f.angle, envLocal, 45)));
+        lumieres.push({
+          genre: 'projecteur',
+          position: positionVersUnreal(x, y, z),
+          rotation: rotateurRegardVersUnreal([x, y, z], cible),
+          angle,
+          intensite: Math.max(0, nombreStatique(f.intensite, envLocal, 10)),
+          portee: Math.max(0.1, nombreStatique(f.portee, envLocal, 15)),
+          ...(couleurHex ? { couleur: couleurVersLineaire(couleurHex) } : {}),
+          ombres: Boolean(f.ombres),
+        });
+        return;
+      }
+      case 'panneau': {
+        const cible = tripletStatique(f.cible, envLocal, [x, y - 1, z]);
+        lumieres.push({
+          genre: 'panneau',
+          position: positionVersUnreal(x, y, z),
+          rotation: rotateurRegardVersUnreal([x, y, z], cible),
+          largeur: Math.max(0.05, nombreStatique(f.largeur, envLocal, 2)),
+          hauteur: Math.max(0.05, nombreStatique(f.hauteur, envLocal, 1)),
+          intensite: Math.max(0, nombreStatique(f.intensite, envLocal, 8)),
+          portee: Math.max(0.1, nombreStatique(f.portee, envLocal, 15)),
+          ...(couleurHex ? { couleur: couleurVersLineaire(couleurHex) } : {}),
+          ombres: Boolean(f.ombres),
+        });
+        return;
+      }
       case 'ambiante': {
         lumieres.push({
           genre: 'ambiante',
           intensite: nombreStatique(f.intensite, envLocal, 0.25),
+          ...(couleurHex ? { couleur: couleurVersLineaire(couleurHex) } : {}),
         });
         return;
       }
       case 'ciel': {
         const image = f.fichier ? enregistrerCopie3d(f.fichier, 'ciels') : undefined;
+        const heure = f.heure ? nombreStatique(f.heure, envLocal, 12) : undefined;
+        let soleilRotation: RotateurUnreal | undefined;
+        let soleilIntensite: number | undefined;
+        if (heure !== undefined) {
+          const h = ((heure % 24) + 24) % 24;
+          const a = ((h - 6) / 12) * Math.PI;
+          const vx = Math.cos(a);
+          const vy = Math.sin(a);
+          const vz = -0.35;
+          soleilRotation = rotateurDirectionVersUnreal([-vx, -vy, -vz]);
+          const sh = vy / Math.hypot(vx, vy, vz);
+          soleilIntensite = 3.2 * Math.max(0, Math.min(1, (sh + 0.03) / 0.25));
+        }
         ciel = {
-          ...(f.heure ? { heure: nombreStatique(f.heure, envLocal, 12) } : {}),
+          ...(heure !== undefined ? { heure, soleilRotation, soleilIntensite } : {}),
           ...(f.nuages ? { nuages: nombreStatique(f.nuages, envLocal, 0) } : {}),
           ...(image ? { image } : {}),
         };
