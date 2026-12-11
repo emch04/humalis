@@ -1,7 +1,7 @@
 /**
  * Contrôle des cibles pour le calcul symbolique (Zone 7, étape Y6) :
  * - Pris en charge sur programme Node (`--cible programme`, `humalis lancer`), programme C natif
- *   (`--cible programme --natif`), web (`--cible web`, Web Worker WASM), bureau (`--cible desktop`),
+ *   (`--cible programme --natif`), web (`--cible web`, Web Worker WASM), bureau (`--cible linux`),
  *   serveur (`--cible serveur`, `worker_threads`), Apple (`HumalisSymbolique.xcframework`),
  *   Android (NDK/JNI) et Windows (DLL + P/Invoke).
  * - Refusé définitivement sur `statique` (`--cible web --statique`), `carte` (ESP32), `godot` et `ros2`.

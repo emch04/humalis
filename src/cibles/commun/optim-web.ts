@@ -1,5 +1,5 @@
 /**
- * Optimisation mathématique (Zone 6, étape O5) pour les cibles web (`--cible web`) et bureau (`--cible desktop`) :
+ * Optimisation mathématique (Zone 6, étape O5) pour les cibles web (`--cible web`) et bureau (`--cible linux`) :
  * - `OPTIM_WEB_JS` → `src/humalis/optim.js` : façade asynchrone (`Promise`) appelée par les pages, exécutant chaque
  *   résolution dans un Web Worker (`/humalis/optim/travailleur.js`) afin que l'interface reste toujours cliquable ;
  * - `TRAVAILLEUR_OPTIM_WEB_JS` → `public/humalis/optim/travailleur.js` : Web Worker ES module qui charge localement
