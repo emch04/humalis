@@ -87,7 +87,9 @@ function boite<T>(initiale: T) {
   };
 }
 function fichier(nom: string, type: string, octets: number[], taille = octets.length) {
-  return { name: nom, type, size: taille, slice: () => ({ arrayBuffer: async () => Uint8Array.from(octets).buffer }) };
+  // Comme un vrai File : les octets de tête (slice) et le contenu entier (arrayBuffer, gardé pour une image choisie).
+  const contenu = async () => Uint8Array.from(octets).buffer;
+  return { name: nom, type, size: taille, arrayBuffer: contenu, slice: () => ({ arrayBuffer: contenu }) };
 }
 
 beforeEachLocal();
@@ -208,6 +210,7 @@ describe('modules JavaScript produits pour le moteur', () => {
     entree.envoyer('change');
     await vi.waitFor(() => expect(valeur.v?.nom).toBe('photo.png'));
     expect(valeur.v).toMatchObject({ type: 'image', apercu: 'blob:apercu' });
+    expect([...valeur.v.octets]).toEqual([0x89, 80, 78, 71]);
     expect(cadre.children[2].children[0].textContent).toBe('photo.png');
     expect(creer).toHaveBeenCalledTimes(1);
     entree.files = [fichier('faux.png', 'image/png', [1, 2, 3])];
