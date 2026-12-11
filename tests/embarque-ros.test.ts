@@ -257,6 +257,9 @@ describe('la cible ros2', { timeout: 60_000 }, () => {
     for (const d of ['rclc', 'rclc_parameter', 'geometry_msgs', 'nav_msgs', 'sensor_msgs', 'std_srvs', 'diagnostic_msgs']) expect(f.get('package.xml')).toContain(`<depend>${d}</depend>`);
     expect(f.get('Dockerfile')).toContain('FROM ros:jazzy-ros-base');
     expect(f.get('src/programme.c')).toContain('"geometry_msgs/msg/Twist", "/cmd_vel"');
+    // Un rayon sans écho (inf ou NaN dans ROS, REP 117) arrive à 0, comme dans le monde simulé : jamais une valeur
+    // qui n'est pas un nombre.
+    expect(f.get('src/carte-ros2.c')).toContain('liste[k] = isfinite(l->ranges.data[k]) ? l->ranges.data[k] : 0;');
   });
 
   it('les nœuds d’une ESP32 passent par micro-ROS (UART0) : le projet le déclare, une broche de l’UART0 est refusée', () => {

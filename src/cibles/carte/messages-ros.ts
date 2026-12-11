@@ -87,7 +87,10 @@ function adaptateur(message: MessageRos, feuilles: FeuilleRos[]): string {
         ...(!f.fixe ? [`    ${champ}.size = n;`] : []), '  }');
       depuis.push('  {', `    HListe *liste = (HListe *)${variable}->v.o;`,
         `    size_t n = ${f.fixe ? f.liste : `${champ}.size < liste->borne ? ${champ}.size : liste->borne`};`,
-        `    for (size_t j = 0; j < n; j++) liste->elements[j] = ${lireNombre(f, `${champ}${f.fixe ? '' : '.data'}[j]`)};`,
+        // Un nombre qui n'en est pas un (inf, NaN : une mesure manquée) devient 0.
+        f.type === 'float32' || f.type === 'float64'
+          ? `    for (size_t j = 0; j < n; j++) liste->elements[j] = ${lireNombre(f, `(isfinite(${champ}${f.fixe ? '' : '.data'}[j]) ? ${champ}${f.fixe ? '' : '.data'}[j] : 0)`)};`
+          : `    for (size_t j = 0; j < n; j++) liste->elements[j] = ${lireNombre(f, `${champ}${f.fixe ? '' : '.data'}[j]`)};`,
         '    liste->nombre = n;', '  }');
     } else {
       vers.push(`  ${champ} = ${affecterNombre(f, `(*${variable})`)};`);

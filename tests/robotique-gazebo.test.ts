@@ -59,6 +59,10 @@ describe('--cible gazebo : le dossier produit', () => {
   it('le robot : un lien par roue, une charnière sur y, les capteurs, la base différentielle sur /cmd_vel avec l\'odométrie sur /odom', () => {
     const modele = enfant(lireXml(projet.fichiers.get('modeles/base/model.sdf')!, 'model.sdf'), 'model')!;
     expect(enfants(modele, 'link').map((l) => attribut(l, 'name'))).toEqual(['chassis', 'roue_gauche', 'roue_droite']);
+    // Le corps porte la masse de la roulette fixée devant : 2,01 kg, le centre de masse en avant de l'axe des roues.
+    const inertielle = enfant(enfant(modele, 'link')!, 'inertial')!;
+    expect(texte(inertielle, 'mass')).toBe('2.01');
+    expect(Number(texte(inertielle, 'pose')!.split(' ')[0])).toBeCloseTo(0.12 * 0.01 / 2.01, 9);
     expect(enfants(modele, 'joint').map((j) => [attribut(j, 'name'), attribut(j, 'type'), texte(enfant(j, 'axis'), 'xyz')])).toEqual([['roue_gauche_articulation', 'revolute', '0 1 0'], ['roue_droite_articulation', 'revolute', '0 1 0']]);
     const capteurs = enfants(enfant(modele, 'link')!, 'sensor');
     expect(capteurs.map((c) => [attribut(c, 'type'), texte(c, 'topic'), texte(c, 'update_rate')])).toEqual([['gpu_lidar', '/scan', '10'], ['imu', '/imu', '100'], ['camera', '/image', '5']]);
@@ -69,12 +73,14 @@ describe('--cible gazebo : le dossier produit', () => {
     const roues = enfant(modele, 'plugin')!;
     expect(attribut(roues, 'filename')).toBe('gz-sim-diff-drive-system');
     expect(['left_joint', 'right_joint', 'wheel_separation', 'wheel_radius', 'topic', 'odom_topic'].map((x) => texte(roues, x))).toEqual(['roue_gauche_articulation', 'roue_droite_articulation', '0.16', '0.035', '/cmd_vel', '/odom']);
+    // Des accélérations bornées (sinon le robot se cabre), la vitesse des roues à vide au plus.
+    expect(['max_linear_acceleration', 'min_linear_acceleration', 'max_angular_acceleration', 'max_linear_velocity'].map((x) => texte(roues, x))).toEqual(['1', '-1', '12.5', '1.099557429']);
   });
 
   it('l\'URDF : les mêmes pièces, les roues sur des articulations continues', () => {
     const urdf = lireXml(projet.fichiers.get('robots/base.urdf')!, 'base.urdf');
-    expect(enfants(urdf, 'link').map((l) => attribut(l, 'name'))).toEqual(['chassis', 'roue_gauche', 'roue_droite', 'roulette']);
-    expect(enfants(urdf, 'joint').map((j) => [attribut(j, 'name'), attribut(j, 'type')])).toEqual([['roue_gauche_articulation', 'continuous'], ['roue_droite_articulation', 'continuous'], ['roulette_articulation', 'fixed']]);
+    expect(enfants(urdf, 'link').map((l) => attribut(l, 'name'))).toEqual(['racine', 'chassis', 'roue_gauche', 'roue_droite', 'roulette']);
+    expect(enfants(urdf, 'joint').map((j) => [attribut(j, 'name'), attribut(j, 'type')])).toEqual([['chassis_racine', 'fixed'], ['roue_gauche_articulation', 'continuous'], ['roue_droite_articulation', 'continuous'], ['roulette_articulation', 'fixed']]);
   });
 
   it('le pont ros_gz, le lancement et compose.yaml', () => {

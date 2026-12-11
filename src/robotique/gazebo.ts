@@ -16,7 +16,7 @@
 import type { CapteurRobot, FormeMonde, Monde, PieceRobot, Robot, Vecteur3 } from '../parser/ast-robots.js';
 import type { Application } from '../ri/types.js';
 import { genererMicrologiciel } from '../cibles/carte/projet.js';
-import { basDeLaPiece, n, piecesQuiTournent, rgba } from './mjcf.js';
+import { basDeLaPiece, n, piecesQuiTournent, rgba, VITESSE_A_VIDE } from './mjcf.js';
 
 /** Un fichier Humalis compilé, avec son chemin. */
 export interface FichierGazebo {
@@ -28,6 +28,8 @@ export interface FichierGazebo {
 const OCTETS_IMAGE = 65536;
 /** Les périodes des capteurs, comme dans le monde MuJoCo : 10 balayages, 100 mesures, 5 images par seconde. */
 const FREQUENCES = { laser: 10, centrale: 100, camera: 5, articulations: 50 } as const;
+/** L'accélération d'une base différentielle (mètres par seconde au carré), en avant comme au freinage. */
+const ACCELERATION = 1;
 /** La version du système des conteneurs : ROS 2 Jazzy, Gazebo Harmonic. */
 export const IMAGE_ROS = 'ros:jazzy-ros-base';
 
@@ -68,6 +70,26 @@ function inertie(piece: PieceRobot, tourne: boolean): [number, number, number] {
   return [i, i, i];
 }
 
+/**
+ * L'inertie d'un lien fait de plusieurs pièces (le corps et les pièces fixées dessus, comme la roulette) : la masse
+ * totale, le centre de masse, et le tenseur ramené à ce centre (théorème de Steiner). MuJoCo fait cette somme seul ;
+ * sans elle, Gazebo met le centre de masse du robot à deux roues pile sur l'axe, et le robot bascule.
+ */
+export function inertieComposee(pieces: { piece: PieceRobot; place: Vecteur3 }[]): { masse: number; centre: Vecteur3; tenseur: [number, number, number, number, number, number] } {
+  const masse = pieces.reduce((t, x) => t + (x.piece.masse ?? 0), 0);
+  const centre = { x: 0, y: 0, z: 0 };
+  if (masse > 0) for (const x of pieces) { const m = x.piece.masse ?? 0; centre.x += m * x.place.x / masse; centre.y += m * x.place.y / masse; centre.z += m * x.place.z / masse; }
+  let [ixx, iyy, izz, ixy, ixz, iyz] = [0, 0, 0, 0, 0, 0];
+  for (const x of pieces) {
+    const m = x.piece.masse ?? 0;
+    const [a, b, c] = inertie(x.piece, false);
+    const d = { x: x.place.x - centre.x, y: x.place.y - centre.y, z: x.place.z - centre.z };
+    ixx += a + m * (d.y ** 2 + d.z ** 2); iyy += b + m * (d.x ** 2 + d.z ** 2); izz += c + m * (d.x ** 2 + d.y ** 2);
+    ixy -= m * d.x * d.y; ixz -= m * d.x * d.z; iyz -= m * d.y * d.z;
+  }
+  return { masse, centre, tenseur: [ixx, iyy, izz, ixy, ixz, iyz] };
+}
+
 const inertial = (piece: PieceRobot, tourne: boolean, indent: string) => {
   const [ixx, iyy, izz] = inertie(piece, tourne);
   return `${indent}<inertial><mass>${n(piece.masse ?? 0)}</mass><inertia><ixx>${n(ixx)}</ixx><iyy>${n(iyy)}</iyy><izz>${n(izz)}</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>`;
@@ -101,11 +123,15 @@ export function robotEnSdf(robot: Robot, base: BaseGazebo | undefined): string {
   const l: string[] = [
     '<?xml version="1.0"?>',
     `<!-- Produit par Humalis : le robot « ${echapper(robot.nom)} » pour Gazebo Harmonic. -->`,
-    '<sdf version="1.9">',
+    '<sdf version="1.10">',
     `  <model name="${echapper(nomSdf(robot.nom))}">`,
     `    <link name="${corps}">`,
-    inertial(premiere, false, '      '),
   ];
+  // Le corps et ses pièces fixées : un seul lien, une seule inertie.
+  const fixees = autres.filter((p) => !tournent.has(p.nom));
+  const composee = inertieComposee([{ piece: premiere, place: { x: 0, y: 0, z: 0 } }, ...fixees.map((p) => ({ piece: p, place: p.place }))]);
+  const t = composee.tenseur;
+  l.push(`      <inertial><pose>${pose(composee.centre.x, composee.centre.y, composee.centre.z)}</pose><mass>${n(composee.masse)}</mass><inertia><ixx>${n(t[0])}</ixx><iyy>${n(t[1])}</iyy><izz>${n(t[2])}</izz><ixy>${n(t[3])}</ixy><ixz>${n(t[4])}</ixz><iyz>${n(t[5])}</iyz></inertia></inertial>`);
   const forme = (piece: PieceRobot, tourne: boolean, place: Vecteur3, indent: string, frottement?: number, couleur = '0.85 0.55 0.15 1') => {
     const g = geometrie(piece, tourne);
     const p = pose(place.x, place.y, place.z, ...g.rotation);
@@ -159,6 +185,11 @@ export function robotEnSdf(robot: Robot, base: BaseGazebo | undefined): string {
       `      <odom_topic>${echapper(base.odometrie ?? `/model/${nomSdf(robot.nom)}/odometry`)}</odom_topic>`,
       `      <frame_id>odom</frame_id><child_frame_id>${echapper(`${robot.nom}/${premiere.nom}`)}</child_frame_id>`,
       '      <odom_publisher_frequency>10</odom_publisher_frequency>',
+      // Des accélérations bornées, comme un vrai moteur : sans elles, la roue prend sa vitesse d'un coup et le robot
+      // se cabre. La vitesse la plus haute : celle des roues à vide (le même moteur que dans le monde MuJoCo).
+      `      <max_linear_acceleration>${n(ACCELERATION)}</max_linear_acceleration><min_linear_acceleration>${n(-ACCELERATION)}</min_linear_acceleration>`,
+      `      <max_angular_acceleration>${n(2 * ACCELERATION / r.entraxe)}</max_angular_acceleration><min_angular_acceleration>${n(-2 * ACCELERATION / r.entraxe)}</min_angular_acceleration>`,
+      `      <max_linear_velocity>${n(VITESSE_A_VIDE * r.rayon)}</max_linear_velocity><min_linear_velocity>${n(-VITESSE_A_VIDE * r.rayon)}</min_linear_velocity>`,
       '    </plugin>',
     );
   }
@@ -232,7 +263,10 @@ export function robotEnUrdf(robot: Robot): string {
       '  </link>',
     ];
   };
-  const l = ['<?xml version="1.0"?>', `<!-- Produit par Humalis : le robot « ${echapper(robot.nom)} » en URDF. -->`, `<robot name="${echapper(nomSdf(robot.nom))}">`, ...lien(premiere, false, { x: 0, y: 0, z: 0 })];
+  // La racine, sans inertie (KDL n'en veut pas), et le corps fixé dessus.
+  const l = ['<?xml version="1.0"?>', `<!-- Produit par Humalis : le robot « ${echapper(robot.nom)} » en URDF. -->`, `<robot name="${echapper(nomSdf(robot.nom))}">`,
+    '  <link name="racine"/>', ...lien(premiere, false, { x: 0, y: 0, z: 0 }),
+    `  <joint name="${nomSdf(premiere.nom)}_racine" type="fixed"><parent link="racine"/><child link="${nomSdf(premiere.nom)}"/></joint>`];
   for (const p of autres) {
     const tourne = tournent.has(p.nom);
     l.push(...lien(p, tourne, { x: 0, y: 0, z: 0 }));
@@ -287,7 +321,7 @@ export function mondeEnSdf(monde: Monde, robots: ReadonlyMap<string, Robot>): st
   const l = [
     '<?xml version="1.0"?>',
     `<!-- Produit par Humalis : le monde « ${echapper(monde.nom)} » pour Gazebo Harmonic. -->`,
-    '<sdf version="1.9">',
+    '<sdf version="1.10">',
     `  <world name="${echapper(nomSdf(monde.nom))}">`,
     '    <physics name="1ms" type="ignored"><max_step_size>0.001</max_step_size><real_time_factor>1</real_time_factor></physics>',
     '    <gravity>0 0 -9.81</gravity>',
@@ -478,7 +512,7 @@ export function genererGazebo(monde: FichierGazebo | undefined, programmes: Fich
       '<model>',
       `  <name>${echapper(nomSdf(robot.nom))}</name>`,
       '  <version>1.0</version>',
-      '  <sdf version="1.9">model.sdf</sdf>',
+      '  <sdf version="1.10">model.sdf</sdf>',
       '  <description>Produit par Humalis.</description>',
       '</model>',
       '',

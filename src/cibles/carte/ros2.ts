@@ -226,7 +226,8 @@ static size_t hr_depuis_ros(const char *message, const void *m, double *v, doubl
     const sensor_msgs__msg__LaserScan *l = m;
     v[0] = l->angle_min; v[1] = l->angle_max; v[2] = l->angle_increment;
     size_t n = l->ranges.size < HR_LASER ? l->ranges.size : HR_LASER;
-    for (size_t k = 0; k < n; k++) liste[k] = l->ranges.data[k];
+    /* Un rayon sans écho (inf ou NaN, REP 117) : 0, une mesure manquée, comme dans le monde simulé. */
+    for (size_t k = 0; k < n; k++) liste[k] = isfinite(l->ranges.data[k]) ? l->ranges.data[k] : 0;
     return n;
   }
   return 0;
