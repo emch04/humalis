@@ -73,6 +73,12 @@ const OK_LIM = prog(
   'afficher l',
 );
 
+const OK_EN_FONC = prog(
+  'symbole x, y',
+  'variable f = en fonction de x et y de (x + 2 * y)',
+  'afficher f(3, 4)',
+);
+
 function entree(
   id: string,
   groupe: EntreeErreur['groupe'],
@@ -501,6 +507,46 @@ export const ENTREES_ERREURS_SYMBOLIQUE: readonly EntreeErreur[] = [
     OK_LIM,
     'après « tend vers », écrivez la valeur cible',
   ),
+  entree(
+    'en-fonction-sans-symbole',
+    'grammaire',
+    'Indiquer au moins un symbole après « en fonction de »',
+    '« en fonction de » transforme une formule en fonction numérique : elle attend un ou plusieurs symboles avant « de <formule> ».',
+    'Écrivez : en fonction de x de f (ou en fonction de x et y de f).',
+    prog('symbole x', 'variable g = en fonction de'),
+    OK_EN_FONC,
+    '« en fonction de » attend au moins un symbole',
+  ),
+  entree(
+    'en-fonction-apres-et',
+    'grammaire',
+    'Indiquer le symbole suivant après « et » dans « en fonction de »',
+    'Après « et », « en fonction de » attend un autre symbole avant « de <formule> ».',
+    'Écrivez : en fonction de x et y de f.',
+    prog('symbole x, y', 'variable g = en fonction de x et'),
+    OK_EN_FONC,
+    'après « et » dans « en fonction de », écrivez le symbole suivant',
+  ),
+  entree(
+    'en-fonction-sans-de',
+    'grammaire',
+    'Écrire « de » avant la formule dans « en fonction de »',
+    'La formule à transformer en fonction numérique est introduite par « de » après la liste des symboles.',
+    'Écrivez : en fonction de x de f.',
+    prog('symbole x', 'variable g = en fonction de x x'),
+    OK_EN_FONC,
+    'après les symboles de « en fonction de », écrivez « de »',
+  ),
+  entree(
+    'en-fonction-sans-formule',
+    'grammaire',
+    'Indiquer la formule après « en fonction de … de »',
+    '« en fonction de x de f » attend une formule après le second « de ».',
+    'Écrivez : en fonction de x de (x + 1).',
+    prog('symbole x', 'variable g = en fonction de x de'),
+    OK_EN_FONC,
+    'après « en fonction de … de », écrivez la formule',
+  ),
 
   // ─── Sens (src/analyse/symbolique.ts : 9 sites + src/analyse/analyse.ts : 3 sites) ───
   entree(
@@ -652,5 +698,15 @@ export const ENTREES_ERREURS_SYMBOLIQUE: readonly EntreeErreur[] = [
     prog('symbole x', "variable s = serie de (sinus de x) par rapport a x a l'ordre 50", 'afficher s'),
     OK_SERIE,
     'doit être un entier entre 0 et 30',
+  ),
+  entree(
+    'en-fonction-symbole-doublon',
+    'sens',
+    'Ne pas répéter le même symbole dans « en fonction de »',
+    'Chaque paramètre de « en fonction de x et y de f » doit être un symbole distinct.',
+    'Supprimez le symbole en double ou remplacez-le par un autre symbole.',
+    prog('symbole x', 'variable g = en fonction de x et x de (x + 1)', 'afficher g(2, 3)'),
+    OK_EN_FONC,
+    'apparaît deux fois dans « en fonction de »',
   ),
 ];

@@ -138,24 +138,20 @@ programme :
     }
   });
 
-  it('refuse le calcul symbolique sur site statique, carte, godot, ros2 et provisoirement web/serveur', () => {
+  it('refuse le calcul symbolique sur site statique, carte, godot, ros2 et l’accepte sur toutes les autres cibles', () => {
     const { application } = compiler(`
 programme :
     symbole x
     afficher x + 1
 `);
-    expect(verifierSymboliquePourLaCible(application, 'programme')).toEqual([]);
-    expect(verifierSymboliquePourLaCible(application, 'c')).toEqual([]);
+    for (const cible of ['programme', 'c', 'web', 'serveur', 'desktop', 'apple', 'android', 'windows']) {
+      expect(verifierSymboliquePourLaCible(application, cible), cible).toEqual([]);
+    }
 
     for (const cible of ['statique', 'carte', 'godot', 'ros2']) {
       const diags = verifierSymboliquePourLaCible(application, cible);
       expect(diags.length, cible).toBeGreaterThan(0);
       expect(diags[0]!.message).toContain("n'est pas disponible");
-    }
-    for (const cible of ['web', 'serveur', 'desktop', 'apple', 'android', 'windows']) {
-      const diags = verifierSymboliquePourLaCible(application, cible);
-      expect(diags.length, cible).toBeGreaterThan(0);
-      expect(diags[0]!.message).toContain('une étape suivante');
     }
   });
 });

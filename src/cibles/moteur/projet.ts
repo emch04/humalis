@@ -72,6 +72,8 @@ import { nomsFichiersVisionWeb, visionWebJs } from '../commun/vision-js.js';
 import { modelesVisionDans } from '../../analyse/vision.js';
 import { OPTIM_WEB_JS, TRAVAILLEUR_OPTIM_WEB_JS } from '../commun/optim-web.js';
 import { licencesTiercesHighsPur as licencesTiercesHighs, licencesTiercesOrToolsWasmPur as licencesTiercesOrToolsWasm } from '../commun/optim-licences.js';
+import { SYMBOLIQUE_WEB_JS, TRAVAILLEUR_SYMBOLIQUE_WEB_JS } from '../commun/symbolique-web.js';
+import { licencesTiercesSymboliquePur } from '../commun/symbolique-licences.js';
 
 export const MARQUE_MOTEUR = '.humalis-projet';
 
@@ -113,6 +115,8 @@ export interface OptionsMoteur {
   ortoolsWasm?: ReadonlyMap<string, Buffer>;
   /** Fichiers modèles .lp / .mps littéraux employés par « resoudre fichier modele "…" ». */
   fichiersModelesOptim?: ReadonlyMap<string, Buffer>;
+  /** SymEngine 0.15.0 WebAssembly (calcul symbolique Y6) : humalis-symbolique.mjs et humalis-symbolique.wasm vérifiés. */
+  symboliqueWeb?: ReadonlyMap<string, Buffer>;
 }
 
 const ecranVide = (nom: string): Ecran => ({ nom, etat: [], calculs: [], vue: [], gestionnaires: [], ligne: 0 });
@@ -488,6 +492,20 @@ document.title = ${traduit('Page introuvable')};
     ];
     if (notices.length > 0) fichiers.set('LICENCES-TIERCES.md', notices.join('\n\n'));
   }
+  // Le calcul symbolique exact (Zone 7, Y6) : SymEngine 0.15.0 (boostmp, MIT) WASM en Web Worker (local, zéro CDN).
+  const avecSymbolique = [...fichiers.values()].some((c) => typeof c === 'string' && /from '[^']*symbolique\.js'/.test(c));
+  if (avecSymbolique) {
+    fichiers.set('src/humalis/symbolique.js', SYMBOLIQUE_WEB_JS);
+    fichiers.set('public/humalis/symbolique/travailleur.js', TRAVAILLEUR_SYMBOLIQUE_WEB_JS);
+    for (const [nom, contenu] of options.symboliqueWeb ?? []) {
+      fichiers.set(`public/humalis/symbolique/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
+    }
+    const notices = [
+      ...(fichiers.has('LICENCES-TIERCES.md') ? [fichiers.get('LICENCES-TIERCES.md')!] : []),
+      licencesTiercesSymboliquePur('web'),
+    ];
+    fichiers.set('LICENCES-TIERCES.md', notices.join('\n\n'));
+  }
 
   // Les outils, écrits quand on sait ce que les pages emploient.
   // La simulation dans une page (Zone 5, S6) : son module et le cœur du monde, avant la recherche des modules qu'ils
@@ -525,7 +543,14 @@ document.title = ${traduit('Page introuvable')};
     fichiers.set('src/humalis/appareil.js', APPAREIL_JS);
     site.push("import './appareil.js';\nimport { afficherMessage } from './outils.js';\nwindow.addEventListener('humalis:message', (e) => afficherMessage(e.detail.texte, e.detail.genre));");
   }
-  fichiers.set('src/humalis/outils.js', avecDureeDesErreurs(outilsJs({ usage, langues: application.langues, ...(languesAdresse.length ? { parAdresse: true } : {}), ...(bascule ? { theme: modeTheme ?? '' } : {}) }).replace("'humalis:jeu:'", JSON.stringify(contexte.cle + ':jeu:')), application));
+  let outilsFinal = avecDureeDesErreurs(outilsJs({ usage, langues: application.langues, ...(languesAdresse.length ? { parAdresse: true } : {}), ...(bascule ? { theme: modeTheme ?? '' } : {}) }).replace("'humalis:jeu:'", JSON.stringify(contexte.cle + ':jeu:')), application);
+  if (avecSymbolique) {
+    outilsFinal = outilsFinal.replace(
+      "typeof v === 'object' ? JSON.stringify(v) : String(v)",
+      "typeof v === 'object' ? (v[Symbol.for('humalis.formule')] ? String(v) : JSON.stringify(v)) : String(v)",
+    );
+  }
+  fichiers.set('src/humalis/outils.js', outilsFinal);
   fichiers.set(
     'src/humalis/navigation.js',
     `${site.length ? "import './site.js';\n" : ''}${navigationJs(routesDeBase, { partages: application.partages.length > 0, session, langues: application.langues !== undefined, pages: pagesTable, ...besoinsNavigation, ...(languesAdresse.length ? { languesAdresse } : {}) })}`,

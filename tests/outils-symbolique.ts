@@ -101,6 +101,7 @@ export function executerCSymbolique(source: string): SortieExecution {
 
     const bin = join(dir, 'programme');
     const liens = bibliothequesC(application).map((b) => `-l${b}`);
+    const srcsMaths = [...fichiers.keys()].filter((f) => f.startsWith('maths/') && f.endsWith('.c')).sort();
     execFileSync(
       cc,
       [
@@ -111,6 +112,7 @@ export function executerCSymbolique(source: string): SortieExecution {
         `-I${dir}`,
         'programme.c',
         'humalis.c',
+        ...srcsMaths,
         envSym.objetWrapper,
         ...envSym.drapeauxLien,
         ...liens,

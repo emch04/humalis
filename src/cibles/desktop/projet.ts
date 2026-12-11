@@ -48,6 +48,8 @@ export interface OptionsDesktop {
   ortoolsWasm?: ReadonlyMap<string, Buffer>;
   /** Fichiers modèles .lp / .mps littéraux employés par « resoudre fichier modele "…" ». */
   fichiersModelesOptim?: ReadonlyMap<string, Buffer>;
+  /** SymEngine 0.15.0 WebAssembly (calcul symbolique Y6), vérifié par SHA-256. */
+  symboliqueWeb?: ReadonlyMap<string, Buffer>;
 }
 
 /**
@@ -88,7 +90,7 @@ export function genererProjetDesktop(application: Application, options: OptionsD
   // Les formes spéciales (barre du système, fichiers ouverts, démarrage, menu clic droit) : des pages de plus pour le moteur.
   const formes = formesDuBureau(application);
   const avecFormes = applicationAvecFormes(application, formes);
-  const web = genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.modules?.size ? { externes: options.modules } : {}), ...(options.mesurer ? { mesurer: true } : {}), ...(options.donneesTableaux?.size ? { donneesTableaux: options.donneesTableaux } : {}), ...(options.extensionsDuckdb?.size ? { extensionsDuckdb: options.extensionsDuckdb } : {}), ...(options.modelesIa ? { modelesIa: options.modelesIa } : {}), ...(options.whisperWeb ? { whisperWeb: options.whisperWeb } : {}), ...(options.visionWeb ? { visionWeb: options.visionWeb } : {}), ...(options.highsWeb ? { highsWeb: options.highsWeb } : {}), ...(options.ortoolsWasm ? { ortoolsWasm: options.ortoolsWasm } : {}), ...(options.fichiersModelesOptim ? { fichiersModelesOptim: options.fichiersModelesOptim } : {}), adresse: 'http://localhost' });
+  const web = genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.modules?.size ? { externes: options.modules } : {}), ...(options.mesurer ? { mesurer: true } : {}), ...(options.donneesTableaux?.size ? { donneesTableaux: options.donneesTableaux } : {}), ...(options.extensionsDuckdb?.size ? { extensionsDuckdb: options.extensionsDuckdb } : {}), ...(options.modelesIa ? { modelesIa: options.modelesIa } : {}), ...(options.whisperWeb ? { whisperWeb: options.whisperWeb } : {}), ...(options.visionWeb ? { visionWeb: options.visionWeb } : {}), ...(options.highsWeb ? { highsWeb: options.highsWeb } : {}), ...(options.ortoolsWasm ? { ortoolsWasm: options.ortoolsWasm } : {}), ...(options.fichiersModelesOptim ? { fichiersModelesOptim: options.fichiersModelesOptim } : {}), ...(options.symboliqueWeb ? { symboliqueWeb: options.symboliqueWeb } : {}), adresse: 'http://localhost' });
   const fichiers = new Map<string, string>();
   // Les pages du moteur : une page HTML par adresse, son script, ses outils. Les en-têtes de l'hébergeur
   // (public/_headers) n'ont pas de sens dans l'application : sa politique de contenu est posée par le processus principal.

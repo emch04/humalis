@@ -1083,7 +1083,7 @@ export type InstructionServeur =
    */
   | { type: 'CalculServeur'; nom: string; operation: OperationCalcul | 'premier'; donnee: string; champ?: string; filtres: FiltreServeur[]; valeur?: Expression; ligne: number }
   /** « calcul statut = "termine" si m.status est "FINISHED" sinon "en_cours" » : une valeur locale, de toute forme. */
-  | { type: 'ValeurServeur'; nom: string; valeur: Expression; ligne: number; tailleTuple?: number }
+  | { type: 'ValeurServeur'; nom: string; valeur: Expression; ligne: number; tailleTuple?: number; estSymbole?: true }
   | { type: 'ChangerChamp'; cible: string; champ: string; valeur: Expression; ligne: number }
   | { type: 'SupprimerFiche'; cible: string; ligne: number }
   | { type: 'FileAttente'; essais: number; corps: InstructionServeur[]; ligne: number }

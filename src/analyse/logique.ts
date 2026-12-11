@@ -34,6 +34,7 @@ let projet: Serveur[] = [];
 let sourcesDuProjet: Source[] = [];
 import { analyserTableauDuServeur, litUnTableauDuServeur, nomDuChampLibre, type LibreDuTableau, type OutilsTableauxServeur } from './tableaux-serveur.js';
 import { analyserOptimDuServeur, type LibreOptimServeur } from './optim-serveur.js';
+import { analyserSymboliqueDuServeur, estExpressionSymboliqueServeur, type LibreSymboliqueServeur } from './symbolique-serveur.js';
 let calculsNatifs = new Map<string, DefinitionFonction>();
 /** Les tableaux de données du serveur (tableaux-serveur.ts) : l'analyse des programmes, injectée par l'appelant. */
 let outilsTableaux: OutilsTableauxServeur | undefined;
@@ -145,6 +146,10 @@ class Traduction {
   private readonly tableaux = new Map<string, Expression>();
   /** Expressions AST des calculs locaux du bloc, pour typer les listes/matrices passées à un bloc d'optimisation. */
   private readonly expressionsLocales = new Map<string, Expression>();
+  /** Noms des variables locales connues comme étant de type `formule` (Zone 7). */
+  private readonly formulesLocales = new Set<string>();
+  /** Noms des variables locales connues comme étant de type `liste de formules` (Zone 7). */
+  private readonly listesFormulesLocales = new Set<string>();
 
   /** Transmet les diagnostics d'un sous-analyseur (tableaux ou optimisation) au serveur. */
   private reporterErreursSousAnalyse(erreurs: readonly { message: string; ligne: number }[]): void {
@@ -197,6 +202,51 @@ class Traduction {
       genre: 'optim',
       valeur: analyse.valeur,
       chaine: analyse.chaine,
+      libres: analyse.libres.map((nom) => ({ nom, valeur: this.valeur(champs.get(nom) ?? ({ type: 'Reference', nom, ligne } as Expression), portee) })),
+    };
+  }
+
+  /**
+   * Une expression de calcul symbolique sur le serveur (Zone 7, Y6) : analysée comme un petit programme
+   * afin de réutiliser 100 % des vérifications de `src/analyse/symbolique.ts` et de `src/ri/symbolique.ts`.
+   */
+  private symboliqueDeDonnees(e: Expression, portee: Portee): ValeurServeurRI {
+    const ligne = (e as { ligne?: number }).ligne ?? 0;
+    const candidats = new Set([...this.libres.keys(), ...this.locaux, ...this.parametres.keys(), ...this.sortes.keys(), ...this.formulesLocales, ...this.listesFormulesLocales]);
+    const libres: LibreSymboliqueServeur[] = [...candidats].filter((nom) => !this.tableaux.has(nom)).map((nom) => {
+      const estFormule = this.formulesLocales.has(nom);
+      const estListeFormules = this.listesFormulesLocales.has(nom);
+      const sorte = estFormule || estListeFormules ? undefined : (this.sortes.get(nom) ?? this.sorte({ type: 'Reference', nom, ligne } as Expression, portee));
+      return {
+        nom,
+        ...(sorte === 'texte' || sorte === 'nombre' || sorte === 'booleen' || sorte === 'decimal' ? { sorte } : {}),
+        ...(estFormule ? { estFormule: true } : {}),
+        ...(estListeFormules ? { estListeFormules: true } : {}),
+      };
+    });
+    const champs = new Map<string, Expression>();
+    const voir = (n: unknown): void => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) return n.forEach(voir);
+      const o = n as Record<string, unknown>;
+      const objet = o.objet as { type?: string; nom?: string } | undefined;
+      if (o.type === 'AccesChamp' && objet?.type === 'Reference' && objet.nom && portee.has(objet.nom)) {
+        champs.set(nomDuChampLibre(objet.nom, String(o.champ)), o as unknown as Expression);
+      }
+      for (const [cle, v] of Object.entries(o)) if (cle !== 'lu') voir(v);
+    };
+    voir(e);
+    for (const [nom, acces] of champs) {
+      const objet = (acces as unknown as { objet: { nom: string }; champ: string });
+      const sorte = this.sorte(acces, portee);
+      libres.push({ nom, champ: { fiche: objet.objet.nom, champ: objet.champ }, ...(sorte === 'texte' || sorte === 'nombre' || sorte === 'booleen' || sorte === 'decimal' ? { sorte } : {}) });
+    }
+    const analyse = analyserSymboliqueDuServeur(outilsTableaux!, e, libres);
+    this.reporterErreursSousAnalyse(analyse.erreurs);
+    if (analyse.erreurs.length || !analyse.valeur) return vide;
+    return {
+      genre: 'symbolique',
+      valeur: analyse.valeur,
       libres: analyse.libres.map((nom) => ({ nom, valeur: this.valeur(champs.get(nom) ?? ({ type: 'Reference', nom, ligne } as Expression), portee) })),
     };
   }
@@ -331,6 +381,8 @@ class Traduction {
     if (outilsTableaux && litUnTableauDuServeur(e, this.tableaux)) return this.tableauDeDonnees(e, portee);
     // Un bloc d'optimisation mathématique (optim-serveur.ts).
     if (outilsTableaux && e.type === 'OperationOptim') return this.optimDeDonnees(e, portee);
+    // Une expression de calcul symbolique (symbolique-serveur.ts).
+    if (outilsTableaux && estExpressionSymboliqueServeur(e, this.formulesLocales)) return this.symboliqueDeDonnees(e, portee);
     switch (e.type) {
       // « joueurs du salon » : la liste que le salon donne à chacun de ses blocs (salons.ts).
       case 'ValeurSalon':
@@ -668,6 +720,11 @@ class Traduction {
       return this.sorte(expression.gauche, portee) === 'decimal' || this.sorte(expression.droite, portee) === 'decimal' ? 'decimal' : 'nombre';
     }
     if (expression.type === 'ElementDe' && this.sorte(expression.liste, portee) === 'octets') return 'nombre';
+    if (expression.type === 'OperationSymbolique') {
+      if (expression.operation === 'enLatex') return 'texte';
+      if (expression.operation === 'evaluer' || expression.operation === 'valeurNumerique') return 'nombre';
+      return undefined;
+    }
     if (expression.type === 'OperationGeneraliste') {
       switch (expression.operation) {
         case 'lireXml': case 'creerXml': case 'premierEnfantXml': return 'elementXml';
@@ -1107,11 +1164,32 @@ class Traduction {
         }
         const tableauNomme = this.nommerTableau(i.nom, i.valeur, portee, i.ligne);
         if (tableauNomme) return tableauNomme;
+        if (i.estSymbole) {
+          this.declarerLocal(i.nom, portee, i.ligne);
+          this.formulesLocales.add(i.nom);
+          return {
+            type: 'valeurLocale',
+            nom: i.nom,
+            valeur: {
+              genre: 'symbolique',
+              valeur: { type: 'symbolique', noeud: { genre: 'symbole', nom: i.nom, ligne: i.ligne }, ligne: i.ligne },
+              libres: [],
+            },
+          };
+        }
         const valeur = this.valeur(i.valeur, portee);
         const forme = this.formeTuple(i.valeur, portee);
         const sorte = this.sorte(i.valeur, portee);
         this.declarerLocal(i.nom, portee, i.ligne);
         this.expressionsLocales.set(i.nom, i.valeur);
+        if (valeur.genre === 'symbolique' && valeur.valeur.type === 'symbolique') {
+          const g = valeur.valeur.noeud.genre;
+          if (g === 'gradient' || g === 'resoudreEquation') {
+            this.listesFormulesLocales.add(i.nom);
+          } else if (g !== 'enLatex' && g !== 'enFonction' && g !== 'evaluer' && g !== 'valeurNumerique' && g !== 'equivalente' && g !== 'resoudreEquations') {
+            this.formulesLocales.add(i.nom);
+          }
+        }
         if (sorte) this.sortes.set(i.nom, sorte);
         if (i.tailleTuple !== undefined && forme?.length !== i.tailleTuple) {
           this.erreur(`la décomposition attend un tuple : ${forme ? `le tuple a ${forme.length} éléments` : 'la taille de la valeur donnée est inconnue'}, et ${i.tailleTuple} variables sont écrites.`, i.ligne);

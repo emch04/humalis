@@ -12,19 +12,19 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { arch, cpus, homedir, platform } from 'node:os';
 import { join } from 'node:path';
-import { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE } from './symbolique-meta.js';
+import { VERSION_BOOST, VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE } from './symbolique-meta.js';
+import { licencesTiercesSymboliquePur, type CibleLicenceSymbolique } from './symbolique-licences.js';
 import { HUMALIS_SYMBOLIQUE_COUCHE_CPP } from './symbolique-couche-cpp.js';
 import { HUMALIS_SYMBOLIQUE_Y4_CPP } from './symbolique-y4-cpp.js';
 import { HUMALIS_SYMBOLIQUE_Y5_CPP } from './symbolique-y5-cpp.js';
 
-export { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE };
+export { VERSION_BOOST, VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE };
 export const ADRESSE_SYMENGINE = `https://github.com/symengine/symengine/archive/refs/tags/v${VERSION_SYMENGINE}.tar.gz`;
 export const EMPREINTE_SYMENGINE = '9f75f0367221abd88b9b60ef7b104b4aa1e34e99d3152c3df2bb2467bad2f04f';
 
-export const VERSION_BOOST = '1.87.0';
 export const ADRESSE_BOOST = `https://github.com/boostorg/boost/releases/download/boost-${VERSION_BOOST}/boost-${VERSION_BOOST}-b2-nodocs.tar.xz`;
 export const EMPREINTE_BOOST = '3abd7a51118a5dd74673b25e0a3f0a4ab1752d8d618f4b8cea84a603aeecc680';
 
@@ -302,8 +302,12 @@ export function trouverSymboliqueWasm(options?: { cache?: string }): PaquetSymbo
 }
 
 function trouverOutilEmscripten(nom: 'emcmake' | 'em++'): string {
-  if (process.env.EMSDK) {
-    const candidat = join(process.env.EMSDK, 'upstream', 'emscripten', nom);
+  const bases = [
+    process.env.EMSDK,
+    join(dossierCacheSymbolique(), '..', 'emsdk'),
+  ].filter((x): x is string => Boolean(x));
+  for (const base of bases) {
+    const candidat = join(base, 'upstream', 'emscripten', nom);
     if (existsSync(candidat)) return candidat;
   }
   return nom;
@@ -395,9 +399,11 @@ export function preparerSymboliqueWasm(options?: OptionsPreparationSymbolique): 
     '_hs_version_symengine',
     '_hs_derniere_erreur',
     '_hs_effacer_erreur',
+    '_hs_fixer_delai_ms',
     '_hs_liberer',
     '_hs_cloner',
     '_hs_liberer_texte',
+    '_hs_liste_element',
     '_hs_symbole',
     '_hs_entier_texte',
     '_hs_rationnel_texte',
@@ -415,6 +421,7 @@ export function preparerSymboliqueWasm(options?: OptionsPreparationSymbolique): 
     '_hs_en_texte',
     '_hs_en_latex',
     '_hs_est_symbole',
+    '_hs_verifier_parametres',
     '_hs_derivee',
     '_hs_developper',
     '_hs_substituer',
@@ -539,73 +546,18 @@ export function preparerEnveloppeSymEngine(options?: OptionsPreparationSymboliqu
   return { installation: inst, objetWrapper: objPath, drapeauxLien };
 }
 
+/** Lit les fichiers WebAssembly locaux (`humalis-symbolique.mjs`, `humalis-symbolique.wasm`) depuis le cache vérifié. */
+export function lireSymboliqueWasm(options?: OptionsPreparationSymbolique): Map<string, Buffer> {
+  const pkg = preparerSymboliqueWasm(options);
+  return new Map<string, Buffer>([
+    ['humalis-symbolique.mjs', readFileSync(pkg.mjs)],
+    ['humalis-symbolique.wasm', readFileSync(pkg.wasm)],
+  ]);
+}
+
 /** Notice de licences tierces pour les projets qui emploient le calcul symbolique. */
-export function licencesTiercesSymbolique(cible: 'node' | 'c'): string {
-  const mode = cible === 'c'
-    ? `bibliothèque statique native SymEngine ${VERSION_SYMENGINE} (INTEGER_CLASS=boostmp)`
-    : `module WebAssembly humalis-symbolique.wasm compilé depuis SymEngine ${VERSION_SYMENGINE} (INTEGER_CLASS=boostmp)`;
-  return `# Licences tierces (calcul symbolique)
-
-Ce projet emploie ${mode}, sans GMP, sans MPFR, sans MPC, sans FLINT ni aucune bibliothèque LGPL/GPL.
-
-## SymEngine ${VERSION_SYMENGINE} (MIT, utilitaires Trilinos/Teuchos BSD-3-Clause)
-
-https://github.com/symengine/symengine
-
-\`\`\`
-The MIT License (MIT)
-
-Copyright (c) 2013-2026 SymEngine Development Team
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-\`\`\`
-
-## Boost.Multiprecision ${VERSION_BOOST} (Boost Software License 1.0, en-têtes seuls)
-
-https://www.boost.org/LICENSE_1_0.txt
-
-\`\`\`
-Boost Software License - Version 1.0 - August 17th, 2003
-
-Permission is hereby granted, free of charge, to any person or organization
-obtaining a copy of the software and accompanying documentation covered by
-this license (the "Software") to use, reproduce, display, distribute,
-execute, and transmit the Software, and to prepare derivative works of the
-Software, and to permit third-parties to whom the Software is furnished to
-do so, all subject to the following:
-
-The copyright notices in the Software and this entire statement, including
-the above license grant, this restriction and the following disclaimer,
-must be included in all copies of the Software, in whole or in part, and
-all derivative works of the Software, unless such copies or derivative
-works are solely in the form of machine-executable object code generated by
-a source language processor.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE FOR ANY
-DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
-OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
-USE OR OTHER DEALINGS IN THE SOFTWARE.
-\`\`\`
-`;
+export function licencesTiercesSymbolique(cible: CibleLicenceSymbolique): string {
+  return licencesTiercesSymboliquePur(cible);
 }
 
 // ─── Enveloppe C mince : humalis-symbolique.h et humalis-symbolique.cpp ──
@@ -615,6 +567,16 @@ export const HUMALIS_SYMBOLIQUE_H = `/* Produit par Humalis : enveloppe C de cal
 #define HUMALIS_SYMBOLIQUE_H
 
 #include <stddef.h>
+
+#if defined(_WIN32)
+#  if defined(HUMALIS_SYMBOLIQUE_EXPORTS)
+#    define HUMALIS_SYMBOLIQUE_API __declspec(dllexport)
+#  else
+#    define HUMALIS_SYMBOLIQUE_API __declspec(dllimport)
+#  endif
+#else
+#  define HUMALIS_SYMBOLIQUE_API
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -643,78 +605,85 @@ typedef enum {
 } HSFonctionUnaire;
 
 /** Version de SymEngine liée (ex. "0.15.0"). */
-const char *hs_version_symengine(void);
+HUMALIS_SYMBOLIQUE_API const char *hs_version_symengine(void);
 
 /** Dernière erreur en français produite sur ce fil (chaîne vide si aucune). */
-const char *hs_derniere_erreur(void);
+HUMALIS_SYMBOLIQUE_API const char *hs_derniere_erreur(void);
 
 /** Efface le tampon de dernière erreur. */
-void hs_effacer_erreur(void);
+HUMALIS_SYMBOLIQUE_API void hs_effacer_erreur(void);
+
+/** Fixe le délai maximal (en millisecondes, <= 0 réinitialise à 30 000 ms) sur ce fil. */
+HUMALIS_SYMBOLIQUE_API void hs_fixer_delai_ms(int delai_ms);
 
 /** Libère une formule allouée par cette interface (sans effet si NULL). */
-void hs_liberer(HSFormule *f);
+HUMALIS_SYMBOLIQUE_API void hs_liberer(HSFormule *f);
 
 /** Clone le handle d'une formule (partage l'arbre immuable sous-jacent). */
-HSFormule *hs_cloner(const HSFormule *f);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_cloner(const HSFormule *f);
 
 /** Libère une chaîne allouée par hs_en_texte ou hs_en_latex. */
-void hs_liberer_texte(char *s);
+HUMALIS_SYMBOLIQUE_API void hs_liberer_texte(char *s);
+
+/** Lit l'élément à l'indice idx d'un tableau de pointeurs HSFormule* (P/Invoke). */
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_liste_element(HSFormule *const *liste, int idx);
 
 /* ─── Construction exacte (Y1) ─────────────────────────────────────────── */
 
-HSFormule *hs_symbole(const char *nom);
-HSFormule *hs_entier_texte(const char *chiffres);
-HSFormule *hs_rationnel_texte(const char *num, const char *den);
-HSFormule *hs_decimal_texte(const char *ecriture);
-HSFormule *hs_nombre_double(double v);
-HSFormule *hs_constante(int genre);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_symbole(const char *nom);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_entier_texte(const char *chiffres);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_rationnel_texte(const char *num, const char *den);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_decimal_texte(const char *ecriture);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_nombre_double(double v);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_constante(int genre);
 
 /* ─── Opérations algébriques et fonctions élémentaires (Y1) ────────────── */
 
-HSFormule *hs_oppose(const HSFormule *a);
-HSFormule *hs_ajouter(const HSFormule *a, const HSFormule *b);
-HSFormule *hs_soustraire(const HSFormule *a, const HSFormule *b);
-HSFormule *hs_multiplier(const HSFormule *a, const HSFormule *b);
-HSFormule *hs_diviser(const HSFormule *a, const HSFormule *b);
-HSFormule *hs_puissance(const HSFormule *base, const HSFormule *exposant);
-HSFormule *hs_fonction_unaire(int fn, const HSFormule *a);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_oppose(const HSFormule *a);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_ajouter(const HSFormule *a, const HSFormule *b);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_soustraire(const HSFormule *a, const HSFormule *b);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_multiplier(const HSFormule *a, const HSFormule *b);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_diviser(const HSFormule *a, const HSFormule *b);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_puissance(const HSFormule *base, const HSFormule *exposant);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_fonction_unaire(int fn, const HSFormule *a);
 
 /* ─── Lecture depuis un texte et formatage (Y1) ────────────────────────── */
 
-HSFormule *hs_lire_formule(const char *texte);
-char *hs_en_texte(const HSFormule *f);
-char *hs_en_latex(const HSFormule *f);
-int hs_est_symbole(const HSFormule *f);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_lire_formule(const char *texte);
+HUMALIS_SYMBOLIQUE_API char *hs_en_texte(const HSFormule *f);
+HUMALIS_SYMBOLIQUE_API char *hs_en_latex(const HSFormule *f);
+HUMALIS_SYMBOLIQUE_API int hs_est_symbole(const HSFormule *f);
+HUMALIS_SYMBOLIQUE_API int hs_verifier_parametres(const HSFormule *f, int nb, const HSFormule *const *vars);
 
 /* ─── Dérivation, développement, substitution, évaluation, équivalence (Y2) */
 
-HSFormule *hs_derivee(const HSFormule *f, const HSFormule *var, int ordre);
-HSFormule *hs_developper(const HSFormule *f);
-HSFormule *hs_substituer(const HSFormule *f, int nb, const HSFormule *const *anciens, const HSFormule *const *nouveaux);
-int hs_evaluer(const HSFormule *f, int nb, const HSFormule *const *vars, const HSFormule *const *vals, double *sortie);
-int hs_valeur_numerique(const HSFormule *f, double *sortie);
-int hs_est_equivalente(const HSFormule *a, const HSFormule *b);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_derivee(const HSFormule *f, const HSFormule *var, int ordre);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_developper(const HSFormule *f);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_substituer(const HSFormule *f, int nb, const HSFormule *const *anciens, const HSFormule *const *nouveaux);
+HUMALIS_SYMBOLIQUE_API int hs_evaluer(const HSFormule *f, int nb, const HSFormule *const *vars, const HSFormule *const *vals, double *sortie);
+HUMALIS_SYMBOLIQUE_API int hs_valeur_numerique(const HSFormule *f, double *sortie);
+HUMALIS_SYMBOLIQUE_API int hs_est_equivalente(const HSFormule *a, const HSFormule *b);
 
 /* ─── Simplification et factorisation (Y3) ─────────────────────────────── */
 
-HSFormule *hs_simplifier(const HSFormule *f);
-HSFormule *hs_factoriser(const HSFormule *f);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_simplifier(const HSFormule *f);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_factoriser(const HSFormule *f);
 
 /* ─── Résolution d'équations et de systèmes (Y4) ───────────────────────── */
 
-void hs_liberer_liste(HSFormule **liste, int nb);
-int hs_resoudre_equation(const HSFormule *gauche, const HSFormule *droite, const HSFormule *var,
+HUMALIS_SYMBOLIQUE_API void hs_liberer_liste(HSFormule **liste, int nb);
+HUMALIS_SYMBOLIQUE_API int hs_resoudre_equation(const HSFormule *gauche, const HSFormule *droite, const HSFormule *var,
                          int complexes, HSFormule ***sortie_racines, int *sortie_nb);
-int hs_resoudre_systeme(int nb_eq, const HSFormule *const *gauches, const HSFormule *const *droites,
+HUMALIS_SYMBOLIQUE_API int hs_resoudre_systeme(int nb_eq, const HSFormule *const *gauches, const HSFormule *const *droites,
                         int nb_vars, const HSFormule *const *vars,
                         HSFormule ***sortie_vals, int *sortie_statut);
 
 /* ─── Intégration, séries de Taylor et limites (Y5) ────────────────────── */
 
-HSFormule *hs_primitive(const HSFormule *f, const HSFormule *var);
-HSFormule *hs_integrale(const HSFormule *f, const HSFormule *var, const HSFormule *debut, const HSFormule *fin);
-HSFormule *hs_serie(const HSFormule *f, const HSFormule *var, const HSFormule *centre, int ordre);
-HSFormule *hs_limite(const HSFormule *f, const HSFormule *var, const HSFormule *cible, int cote);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_primitive(const HSFormule *f, const HSFormule *var);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_integrale(const HSFormule *f, const HSFormule *var, const HSFormule *debut, const HSFormule *fin);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_serie(const HSFormule *f, const HSFormule *var, const HSFormule *centre, int ordre);
+HUMALIS_SYMBOLIQUE_API HSFormule *hs_limite(const HSFormule *f, const HSFormule *var, const HSFormule *cible, int cote);
 
 #ifdef __cplusplus
 }
@@ -752,6 +721,7 @@ export const HUMALIS_SYMBOLIQUE_CPP = `/* Produit par Humalis : enveloppe C++17 
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -778,9 +748,27 @@ constexpr size_t HS_MAX_CHIFFRES_ENTIER = 300000; /* ~10^6 bits */
 
 #if defined(__EMSCRIPTEN__)
 static std::string g_derniere_erreur;
+static int g_delai_max_ms = 30000;
+static std::chrono::steady_clock::time_point g_debut_op;
+static bool g_chrono_actif = false;
 #else
 static thread_local std::string g_derniere_erreur;
+static thread_local int g_delai_max_ms = 30000;
+static thread_local std::chrono::steady_clock::time_point g_debut_op;
+static thread_local bool g_chrono_actif = false;
 #endif
+
+void hs_demarrer_chrono() {
+  g_debut_op = std::chrono::steady_clock::now();
+  g_chrono_actif = true;
+}
+
+bool hs_delai_depasse() {
+  if (!g_chrono_actif || g_delai_max_ms <= 0) return false;
+  auto ecoule = std::chrono::duration_cast<std::chrono::milliseconds>(
+    std::chrono::steady_clock::now() - g_debut_op).count();
+  return ecoule > g_delai_max_ms;
+}
 
 void fixer_erreur(const std::string &msg) {
   g_derniere_erreur = msg;
@@ -817,10 +805,94 @@ size_t compter_noeuds(const RCP<const Basic> &e, size_t limite) {
   return n;
 }
 
-bool verifier_taille_entier(const integer_class &val) {
+size_t nb_chiffres_entier(const integer_class &val) {
   std::string s = val.str();
   if (!s.empty() && s[0] == '-') s.erase(0, 1);
-  return s.size() <= HS_MAX_CHIFFRES_ENTIER;
+  return s.size();
+}
+
+bool verifier_taille_entier(const integer_class &val) {
+  return nb_chiffres_entier(val) <= HS_MAX_CHIFFRES_ENTIER;
+}
+
+bool verifier_taille_nombre(const RCP<const Basic> &e) {
+  if (is_a<Integer>(*e)) {
+    return verifier_taille_entier(down_cast<const Integer &>(*e).as_integer_class());
+  }
+  if (is_a<Rational>(*e)) {
+    const auto &rat = down_cast<const Rational &>(*e);
+    return verifier_taille_entier(get_num(rat.as_rational_class()))
+        && verifier_taille_entier(get_den(rat.as_rational_class()));
+  }
+  return true;
+}
+
+/** Bloque les explosions d'entiers et de rationnels (ex. 2^(2^100), (3/2)^100000, (2^5000)^5000). */
+bool verifier_puissance_sure(const RCP<const Basic> &base, const RCP<const Basic> &exp, std::string &raison) {
+  if (!is_a<Integer>(*exp)) return true;
+  integer_class ae = down_cast<const Integer &>(*exp).as_integer_class();
+  if (ae < 0) ae = -ae;
+  if (is_a<Integer>(*base)) {
+    integer_class ab = down_cast<const Integer &>(*base).as_integer_class();
+    if (ab < 0) ab = -ab;
+    if (ab > 1) {
+      if (ae > HS_MAX_EXPOSANT_ENTIER) {
+        raison = "l'exposant est trop grand : le resultat depasserait la taille maximale autorisee.";
+        return false;
+      }
+      long e_long = std::stol(ae.str());
+      size_t cb = nb_chiffres_entier(ab);
+      if (e_long > 0 && static_cast<double>(cb) * static_cast<double>(e_long) > static_cast<double>(HS_MAX_CHIFFRES_ENTIER)) {
+        raison = "l'entier produit depasserait la taille maximale autorisee (~10^6 bits).";
+        return false;
+      }
+    }
+  } else if (is_a<Rational>(*base)) {
+    const auto &rat = down_cast<const Rational &>(*base);
+    integer_class num = get_num(rat.as_rational_class());
+    integer_class den = get_den(rat.as_rational_class());
+    if (num < 0) num = -num;
+    if (den < 0) den = -den;
+    if (num > 1 || den > 1) {
+      if (ae > HS_MAX_EXPOSANT_ENTIER) {
+        raison = "l'exposant est trop grand : la fraction produite depasserait la taille maximale autorisee.";
+        return false;
+      }
+      long e_long = std::stol(ae.str());
+      size_t cm = std::max(nb_chiffres_entier(num), nb_chiffres_entier(den));
+      if (e_long > 0 && static_cast<double>(cm) * static_cast<double>(e_long) > static_cast<double>(HS_MAX_CHIFFRES_ENTIER)) {
+        raison = "la fraction produite depasserait la taille maximale autorisee.";
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/** Verifie avant subs(m) qu'une substitution ne cree pas un entier/rationnel astronomique. */
+bool verifier_subs_sure(const RCP<const Basic> &e, const map_basic_basic &m, std::string &raison) {
+  std::vector<RCP<const Basic>> pile = {e};
+  size_t visites = 0;
+  while (!pile.empty()) {
+    auto cur = pile.back();
+    pile.pop_back();
+    if (++visites > HS_MAX_NOEUDS) {
+      raison = "la formule depasse la taille maximale autorisee (50 000 noeuds).";
+      return false;
+    }
+    if (is_a<Pow>(*cur)) {
+      const auto &pw = down_cast<const Pow &>(*cur);
+      auto b = pw.get_base();
+      auto ex = pw.get_exp();
+      auto it_b = m.find(b);
+      if (it_b != m.end()) b = it_b->second;
+      auto it_e = m.find(ex);
+      if (it_e != m.end()) ex = it_e->second;
+      if (!verifier_puissance_sure(b, ex, raison)) return false;
+    }
+    for (const auto &a : cur->get_args()) pile.push_back(a);
+  }
+  return true;
 }
 
 /** Imprimeur texte lisible Humalis : ^ au lieu de **, e, infini, ln, abs. */
@@ -879,21 +951,30 @@ std::string imprimer_texte_humalis(const Basic &b) {
   return s;
 }
 
-/** Verifie qu'un developpement ne va pas exploser (exposant trop grand sur une somme). */
+/** Verifie qu'un developpement ne va pas exploser (exposant trop grand, produits combinatoires, profondeur, delai). */
 bool verifier_developpement_sur(const RCP<const Basic> &e, std::string &raison) {
+  if (hs_delai_depasse()) {
+    raison = "le calcul symbolique a depasse le delai maximal autorise.";
+    return false;
+  }
   if (compter_noeuds(e, HS_MAX_NOEUDS) > HS_MAX_NOEUDS) {
     raison = "la formule depasse le plafond de taille autorise (50 000 noeuds).";
     return false;
   }
-  std::vector<RCP<const Basic>> pile;
-  pile.push_back(e);
+  std::vector<std::pair<RCP<const Basic>, int>> pile;
+  pile.push_back({e, 0});
   while (!pile.empty()) {
-    auto cur = pile.back();
+    auto [cur, prof] = pile.back();
     pile.pop_back();
+    if (prof > HS_MAX_PROFONDEUR * 2) {
+      raison = "la formule est trop profondement imbriquee pour etre developpee en securite.";
+      return false;
+    }
     if (is_a<Pow>(*cur)) {
       const auto &pw = down_cast<const Pow &>(*cur);
       auto base = pw.get_base();
       auto exp = pw.get_exp();
+      if (!verifier_puissance_sure(base, exp, raison)) return false;
       if (is_a<Integer>(*exp)) {
         const auto &ie = down_cast<const Integer &>(*exp);
         integer_class abs_e = ie.as_integer_class();
@@ -906,8 +987,32 @@ bool verifier_developpement_sur(const RCP<const Basic> &e, std::string &raison) 
           }
         }
       }
+    } else if (is_a<Mul>(*cur)) {
+      double estimation = 1.0;
+      for (const auto &arg : cur->get_args()) {
+        if (is_a<Add>(*arg)) {
+          estimation *= static_cast<double>(arg->get_args().size());
+        } else if (is_a<Pow>(*arg)) {
+          const auto &pw = down_cast<const Pow &>(*arg);
+          if (is_a<Add>(*pw.get_base()) && is_a<Integer>(*pw.get_exp())) {
+            integer_class ae = down_cast<const Integer &>(*pw.get_exp()).as_integer_class();
+            if (ae < 0) ae = -ae;
+            if (ae > HS_MAX_EXPOSANT_DEVELOPPER) {
+              raison = "l'exposant est trop grand pour developper cette formule sans explosion memoire.";
+              return false;
+            }
+            long el = std::stol(ae.str());
+            size_t k = pw.get_base()->get_args().size();
+            estimation *= (k == 2) ? static_cast<double>(el + 1) : std::pow(static_cast<double>(k), static_cast<double>(std::min(el, 20L)));
+          }
+        }
+        if (estimation > static_cast<double>(HS_MAX_NOEUDS)) {
+          raison = "le produit developpe depasserait la taille maximale autorisee (50 000 termes).";
+          return false;
+        }
+      }
     }
-    for (const auto &arg : cur->get_args()) pile.push_back(arg);
+    for (const auto &arg : cur->get_args()) pile.push_back({arg, prof + 1});
   }
   return true;
 }
@@ -1274,26 +1379,17 @@ class ParseurFormule {
       auto exp = parse_unaire();
       prof_--;
       if (exp.is_null()) return {};
-      /* Garde-fou contre les entiers astronomiques comme 2^(2^100). */
-      if (is_a<Integer>(*base) && is_a<Integer>(*exp)) {
-        const auto &ib = down_cast<const Integer &>(*base);
-        const auto &ie = down_cast<const Integer &>(*exp);
-        integer_class ab = ib.as_integer_class();
-        if (ab < 0) ab = -ab;
-        integer_class ae = ie.as_integer_class();
-        if (ae < 0) ae = -ae;
-        if (ab > 1 && ae > HS_MAX_EXPOSANT_ENTIER) {
-          erreur_ = "l'exposant est trop grand : le resultat depasserait la taille maximale autorisee.";
-          return {};
-        }
+      /* Garde-fou contre les entiers et fractions astronomiques comme 2^(2^100) ou (3/2)^100000. */
+      if (!verifier_puissance_sure(base, exp, erreur_)) {
+        return {};
       }
       if (eq(*base, *zero) && is_a_Number(*exp) && down_cast<const Number &>(*exp).is_negative()) {
         erreur_ = "division par zero (puissance negative de 0) dans la formule.";
         return {};
       }
       auto r = pow(base, exp);
-      if (is_a<Integer>(*r) && !verifier_taille_entier(down_cast<const Integer &>(*r).as_integer_class())) {
-        erreur_ = "l'entier produit depasse la taille maximale autorisee.";
+      if (!verifier_taille_nombre(r)) {
+        erreur_ = "le nombre produit depasse la taille maximale autorisee.";
         return {};
       }
       return r;
@@ -1459,6 +1555,10 @@ void hs_effacer_erreur(void) {
   effacer_erreur();
 }
 
+void hs_fixer_delai_ms(int delai_ms) {
+  g_delai_max_ms = delai_ms > 0 ? delai_ms : 30000;
+}
+
 void hs_liberer(HSFormule *f) {
   delete f;
 }
@@ -1474,6 +1574,11 @@ HSFormule *hs_cloner(const HSFormule *f) {
 
 void hs_liberer_texte(char *s) {
   std::free(s);
+}
+
+HSFormule *hs_liste_element(HSFormule *const *liste, int idx) {
+  if (!liste || idx < 0) return nullptr;
+  return liste[idx];
 }
 
 HSFormule *hs_symbole(const char *nom) {
@@ -1695,25 +1800,18 @@ HSFormule *hs_puissance(const HSFormule *base, const HSFormule *exposant) {
   effacer_erreur();
   if (!base || !exposant) { fixer_erreur("formule nulle."); return nullptr; }
   try {
-    if (is_a<Integer>(*base->expr) && is_a<Integer>(*exposant->expr)) {
-      const auto &ib = down_cast<const Integer &>(*base->expr);
-      const auto &ie = down_cast<const Integer &>(*exposant->expr);
-      integer_class ab = ib.as_integer_class();
-      if (ab < 0) ab = -ab;
-      integer_class ae = ie.as_integer_class();
-      if (ae < 0) ae = -ae;
-      if (ab > 1 && ae > HS_MAX_EXPOSANT_ENTIER) {
-        fixer_erreur("l'exposant est trop grand : le resultat depasserait la taille maximale autorisee.");
-        return nullptr;
-      }
+    std::string raison;
+    if (!verifier_puissance_sure(base->expr, exposant->expr, raison)) {
+      fixer_erreur(raison);
+      return nullptr;
     }
     if (eq(*base->expr, *zero) && is_a_Number(*exposant->expr) && down_cast<const Number &>(*exposant->expr).is_negative()) {
       fixer_erreur("division par zero (puissance negative de 0) dans la formule.");
       return nullptr;
     }
     auto r = pow(base->expr, exposant->expr);
-    if (is_a<Integer>(*r) && !verifier_taille_entier(down_cast<const Integer &>(*r).as_integer_class())) {
-      fixer_erreur("l'entier produit depasse la taille maximale autorisee.");
+    if (!verifier_taille_nombre(r)) {
+      fixer_erreur("le nombre produit depasse la taille maximale autorisee.");
       return nullptr;
     }
     return envelopper(r);
@@ -1801,6 +1899,56 @@ int hs_est_symbole(const HSFormule *f) {
   return is_a<Symbol>(*f->expr) ? 1 : 0;
 }
 
+int hs_verifier_parametres(const HSFormule *f, int nb, const HSFormule *const *vars) {
+  effacer_erreur();
+  if (!f || f->expr.is_null()) {
+    fixer_erreur("formule nulle dans « en fonction de ».");
+    return 0;
+  }
+  if (nb <= 0 || !vars) {
+    fixer_erreur("« en fonction de » attend au moins un symbole parametre.");
+    return 0;
+  }
+  try {
+    std::set<std::string> autorises;
+    for (int i = 0; i < nb; i++) {
+      if (!vars[i] || !is_a<Symbol>(*vars[i]->expr)) {
+        fixer_erreur("« en fonction de » attend des symboles (declares avec « symbole x »).");
+        return 0;
+      }
+      auto nom = down_cast<const Symbol &>(*vars[i]->expr).get_name();
+      if (!autorises.insert(nom).second) {
+        fixer_erreur("le symbole « " + nom + " » apparait deux fois dans « en fonction de ».");
+        return 0;
+      }
+    }
+    auto libres = free_symbols(*f->expr);
+    std::vector<std::string> manquants;
+    for (const auto &s : libres) {
+      std::string nom = imprimer_texte_humalis(*s);
+      if (autorises.find(nom) == autorises.end()) manquants.push_back(nom);
+    }
+    if (!manquants.empty()) {
+      std::sort(manquants.begin(), manquants.end());
+      std::string liste;
+      for (size_t i = 0; i < manquants.size(); i++) {
+        if (i > 0) liste += ", ";
+        liste += "« " + manquants[i] + " »";
+      }
+      if (manquants.size() == 1) {
+        fixer_erreur("impossible de convertir en fonction numerique : le symbole " + liste + " reste libre.");
+      } else {
+        fixer_erreur("impossible de convertir en fonction numerique : les symboles " + liste + " restent libres.");
+      }
+      return 0;
+    }
+    return 1;
+  } catch (const std::exception &ex) {
+    fixer_erreur(std::string("impossible de verifier la fonction : ") + ex.what());
+    return 0;
+  }
+}
+
 HSFormule *hs_derivee(const HSFormule *f, const HSFormule *var, int ordre) {
   effacer_erreur();
   if (!f || !var) { fixer_erreur("formule ou symbole manquant pour la derivee."); return nullptr; }
@@ -1817,9 +1965,14 @@ HSFormule *hs_derivee(const HSFormule *f, const HSFormule *var, int ordre) {
     return nullptr;
   }
   try {
+    hs_demarrer_chrono();
     auto sym = rcp_static_cast<const Symbol>(var->expr);
     auto cur = f->expr;
     for (int i = 0; i < ordre; i++) {
+      if (hs_delai_depasse()) {
+        fixer_erreur("le calcul de la derivee a depasse le delai maximal autorise.");
+        return nullptr;
+      }
       cur = cur->diff(sym);
       if (compter_noeuds(cur, HS_MAX_NOEUDS) > HS_MAX_NOEUDS) {
         fixer_erreur("la derivee depasse la taille maximale autorisee (50 000 noeuds).");
@@ -1837,6 +1990,7 @@ HSFormule *hs_developper(const HSFormule *f) {
   effacer_erreur();
   if (!f) { fixer_erreur("formule nulle."); return nullptr; }
   try {
+    hs_demarrer_chrono();
     std::string raison;
     if (!verifier_developpement_sur(f->expr, raison)) {
       fixer_erreur(raison);
@@ -1875,7 +2029,16 @@ HSFormule *hs_substituer(const HSFormule *f, int nb, const HSFormule *const *anc
       m[anciens[i]->expr] = nouveaux[i]->expr;
     }
     /* SymEngine::subs applique le dictionnaire simultanement sur l'arbre. */
+    std::string raison_sub;
+    if (!verifier_subs_sure(f->expr, m, raison_sub)) {
+      fixer_erreur(raison_sub);
+      return nullptr;
+    }
     auto r = f->expr->subs(m);
+    if (!verifier_taille_nombre(r)) {
+      fixer_erreur("le nombre obtenu apres substitution depasse la taille maximale autorisee.");
+      return nullptr;
+    }
     if (compter_noeuds(r, HS_MAX_NOEUDS) > HS_MAX_NOEUDS) {
       fixer_erreur("la formule obtenue apres substitution depasse la taille maximale autorisee.");
       return nullptr;
@@ -1953,6 +2116,11 @@ int hs_evaluer(const HSFormule *f, int nb, const HSFormule *const *vars, const H
       }
       m[vars[i]->expr] = vals[i]->expr;
     }
+    std::string raison_sub;
+    if (!verifier_subs_sure(f->expr, m, raison_sub)) {
+      fixer_erreur(raison_sub);
+      return 0;
+    }
     auto remp = f->expr->subs(m);
     return evaluer_en_double(remp, sortie);
   } catch (const DivisionByZeroError &) {
@@ -1974,6 +2142,7 @@ int hs_est_equivalente(const HSFormule *a, const HSFormule *b) {
   effacer_erreur();
   if (!a || !b) { fixer_erreur("formule nulle."); return -1; }
   try {
+    hs_demarrer_chrono();
     if (eq(*a->expr, *b->expr)) return 1;
     NormaliseurExpLn norm;
     auto diff = sub(norm.appliquer(a->expr), norm.appliquer(b->expr));
@@ -2026,3 +2195,260 @@ int hs_est_equivalente(const HSFormule *a, const HSFormule *b) {
 
 } // extern "C"
 ` + HUMALIS_SYMBOLIQUE_COUCHE_CPP + HUMALIS_SYMBOLIQUE_Y4_CPP + HUMALIS_SYMBOLIQUE_Y5_CPP;
+
+// ─── Construction Apple XCFramework & Android NDK de SymEngine 0.15.0 (Y6) ─
+
+/** Cherche `HumalisSymbolique.xcframework` déjà préparé dans le cache Humalis (ou `HUMALIS_SYMENGINE_XCFRAMEWORK`). */
+export function trouverSymEngineXcframework(options?: { cache?: string }): string | undefined {
+  const candidats = [
+    ...(process.env.HUMALIS_SYMENGINE_XCFRAMEWORK ? [process.env.HUMALIS_SYMENGINE_XCFRAMEWORK] : []),
+    join(dossierCacheSymbolique(options?.cache), 'symbolique', `HumalisSymbolique-${VERSION_SYMENGINE}-v${VERSION_ENVELOPPE_SYMBOLIQUE}.xcframework`),
+  ];
+  for (const c of candidats) {
+    if (existsSync(join(c, 'Info.plist'))) return c;
+  }
+  return undefined;
+}
+
+/**
+ * Compile SymEngine 0.15.0 (`boostmp`, zéro LGPL) + notre enveloppe C++ `humalis-symbolique.cpp` en un
+ * `HumalisSymbolique.xcframework` autonome (n'exposant que l'en-tête C pur `humalis-symbolique.h` + `module.modulemap`).
+ */
+export function preparerSymEngineXcframework(
+  options?: OptionsPreparationSymbolique & { tranches?: ('iphonesimulator' | 'iphoneos' | 'macos')[] },
+): string {
+  const existant = trouverSymEngineXcframework(options);
+  if (existant) return existant;
+  if (platform() !== 'darwin') {
+    throw new Error('la construction de HumalisSymbolique.xcframework exige macOS avec Xcode.');
+  }
+  const sources = preparerSourcesSymEngine(options);
+  const boostHeaders = preparerEnTetesBoost(options);
+  const parent = join(dossierCacheSymbolique(options?.cache), 'symbolique');
+  const destination = join(parent, `HumalisSymbolique-${VERSION_SYMENGINE}-v${VERSION_ENVELOPPE_SYMBOLIQUE}.xcframework`);
+  const tranches = options?.tranches ?? ['iphonesimulator', 'macos'];
+  const dire = options?.dire ?? (() => {});
+  const jobs = String(Math.max(1, Math.min(cpus().length, 6)));
+
+  const argsXcf: string[] = ['-create-xcframework'];
+  for (const tranche of tranches) {
+    const buildDir = join(parent, `build-apple-${VERSION_SYMENGINE}-${tranche}`);
+    const installDir = join(parent, `install-apple-${VERSION_SYMENGINE}-${tranche}`);
+    const libSym = join(installDir, 'lib', 'libsymengine.a');
+    const libTeuchos = join(installDir, 'lib', 'libteuchos.a');
+    const incSym = join(installDir, 'include');
+
+    let sdkPath = '';
+    const cxxCibleFlags: string[] = [];
+    if (tranche === 'iphonesimulator') {
+      sdkPath = execFileSync('xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-path'], { encoding: 'utf8' }).trim();
+      cxxCibleFlags.push('-isysroot', sdkPath, '-target', 'arm64-apple-ios17.0-simulator');
+    } else if (tranche === 'iphoneos') {
+      sdkPath = execFileSync('xcrun', ['--sdk', 'iphoneos', '--show-sdk-path'], { encoding: 'utf8' }).trim();
+      cxxCibleFlags.push('-isysroot', sdkPath, '-target', 'arm64-apple-ios17.0');
+    } else {
+      sdkPath = execFileSync('xcrun', ['--sdk', 'macosx', '--show-sdk-path'], { encoding: 'utf8' }).trim();
+      cxxCibleFlags.push('-isysroot', sdkPath, '-target', 'arm64-apple-macos14.0');
+    }
+
+    if (!existsSync(libSym) || !existsSync(join(incSym, 'symengine', 'basic.h'))) {
+      dire(`Compilation de SymEngine ${VERSION_SYMENGINE} (boostmp) pour Apple (${tranche})…`);
+      const cmakeArgs = [
+        '-S', sources,
+        '-B', buildDir,
+        '-DCMAKE_BUILD_TYPE=Release',
+        `-DCMAKE_INSTALL_PREFIX=${installDir}`,
+        '-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH',
+        '-DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH',
+        `-DCMAKE_PREFIX_PATH=${boostHeaders}`,
+        `-DBoost_DIR=${join(boostHeaders, 'lib', 'cmake', 'Boost')}`,
+        '-DINTEGER_CLASS=boostmp',
+        '-DWITH_SYMENGINE_THREAD_SAFE=ON',
+        '-DWITH_MPFR=OFF',
+        '-DWITH_MPC=OFF',
+        '-DWITH_FLINT=OFF',
+        '-DWITH_ARB=OFF',
+        '-DWITH_LLVM=OFF',
+        '-DWITH_BFD=OFF',
+        '-DWITH_ECM=OFF',
+        '-DWITH_PRIMESIEVE=OFF',
+        '-DWITH_PTHREAD=OFF',
+        '-DWITH_OPENMP=OFF',
+        '-DBUILD_SHARED_LIBS=OFF',
+        '-DBUILD_TESTS=OFF',
+        '-DBUILD_BENCHMARKS=OFF',
+        '-DBUILD_BENCHMARKS_GOOGLE=OFF',
+        '-DWITH_SYMENGINE_TEUCHOS=ON',
+        '-DCMAKE_OSX_ARCHITECTURES=arm64',
+      ];
+      if (tranche === 'iphonesimulator') {
+        cmakeArgs.push(
+          '-DCMAKE_SYSTEM_NAME=iOS',
+          `-DCMAKE_OSX_SYSROOT=${sdkPath}`,
+          '-DCMAKE_OSX_DEPLOYMENT_TARGET=17.0',
+          '-DCMAKE_C_FLAGS=-target arm64-apple-ios17.0-simulator',
+          '-DCMAKE_CXX_FLAGS=-target arm64-apple-ios17.0-simulator',
+        );
+      } else if (tranche === 'iphoneos') {
+        cmakeArgs.push(
+          '-DCMAKE_SYSTEM_NAME=iOS',
+          `-DCMAKE_OSX_SYSROOT=${sdkPath}`,
+          '-DCMAKE_OSX_DEPLOYMENT_TARGET=17.0',
+        );
+      } else {
+        cmakeArgs.push('-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0');
+      }
+      execFileSync('cmake', cmakeArgs, { stdio: 'pipe' });
+      execFileSync('cmake', ['--build', buildDir, '--target', 'install', '-j', jobs], { stdio: 'pipe' });
+      rmSync(buildDir, { recursive: true, force: true });
+    }
+
+    // Compile notre enveloppe C++ pour cette tranche et fusionne tout en libhumalis_symbolique.a.
+    const trancheDir = join(parent, `xcf-tranche-${VERSION_SYMENGINE}-v${VERSION_ENVELOPPE_SYMBOLIQUE}-${tranche}`);
+    const headersDir = join(trancheDir, 'Headers');
+    const objWrapper = join(trancheDir, 'humalis-symbolique.o');
+    const libFusion = join(trancheDir, 'libhumalis_symbolique.a');
+    mkdirSync(headersDir, { recursive: true });
+    writeFileSync(join(headersDir, 'humalis-symbolique.h'), HUMALIS_SYMBOLIQUE_H);
+    writeFileSync(
+      join(headersDir, 'module.modulemap'),
+      `module HumalisSymbolique {\n    header "humalis-symbolique.h"\n    export *\n}\n`,
+    );
+    const cppPath = join(trancheDir, 'humalis-symbolique.cpp');
+    writeFileSync(cppPath, HUMALIS_SYMBOLIQUE_CPP);
+
+    const clangxx = existsSync('/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++')
+      ? '/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++'
+      : 'clang++';
+    execFileSync(
+      clangxx,
+      [
+        '-O2',
+        '-std=c++17',
+        ...cxxCibleFlags,
+        `-I${headersDir}`,
+        '-isystem', incSym,
+        '-isystem', boostHeaders,
+        '-c', cppPath,
+        '-o', objWrapper,
+      ],
+      { stdio: 'pipe' },
+    );
+    const libtool = existsSync('/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool')
+      ? '/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/libtool'
+      : 'libtool';
+    execFileSync(
+      libtool,
+      [
+        '-static',
+        '-o', libFusion,
+        objWrapper,
+        libSym,
+        ...(existsSync(libTeuchos) ? [libTeuchos] : []),
+      ],
+      { stdio: 'pipe' },
+    );
+    argsXcf.push('-library', libFusion, '-headers', headersDir);
+  }
+  argsXcf.push('-output', destination);
+  rmSync(destination, { recursive: true, force: true });
+  execFileSync('xcodebuild', argsXcf, { stdio: 'pipe' });
+  return destination;
+}
+
+/** Trouve le dossier Android NDK (`ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, ou `~/Library/Android/sdk/ndk/*`). */
+export function trouverNdkAndroidSymbolique(): string | undefined {
+  for (const v of [process.env.ANDROID_NDK_HOME, process.env.ANDROID_NDK_ROOT]) {
+    if (v && existsSync(join(v, 'build', 'cmake', 'android.toolchain.cmake'))) return v;
+  }
+  const sdkDirs = [
+    process.env.ANDROID_HOME,
+    process.env.ANDROID_SDK_ROOT,
+    join(homedir(), 'Library', 'Android', 'sdk'),
+    join(homedir(), 'Android', 'Sdk'),
+  ].filter((x): x is string => Boolean(x));
+  for (const sdk of sdkDirs) {
+    const ndkRoot = join(sdk, 'ndk');
+    if (!existsSync(ndkRoot)) continue;
+    try {
+      const versions = readdirSync(ndkRoot).sort().reverse();
+      for (const ver of versions) {
+        const cand = join(ndkRoot, ver);
+        if (existsSync(join(cand, 'build', 'cmake', 'android.toolchain.cmake'))) return cand;
+      }
+    } catch {}
+  }
+  return undefined;
+}
+
+/** Compile SymEngine 0.15.0 (`boostmp`, zéro LGPL) en `libsymengine.a` pour une ABI Android NDK dans le cache Humalis. */
+export function preparerSymEngineAndroidNdk(
+  abi: 'arm64-v8a' | 'x86_64' = 'arm64-v8a',
+  options?: OptionsPreparationSymbolique & { ndk?: string },
+): InstallationSymEngineNative {
+  const parent = join(dossierCacheSymbolique(options?.cache), 'symbolique');
+  const boostHeaders = preparerEnTetesBoost(options);
+  const installDir = join(parent, `android-${VERSION_SYMENGINE}`, abi);
+  const inc = join(installDir, 'include');
+  const libDir = join(installDir, 'lib');
+  const lib = join(libDir, 'libsymengine.a');
+  const teuchos = join(libDir, 'libteuchos.a');
+  if (existsSync(lib) && existsSync(join(inc, 'symengine', 'basic.h'))) {
+    return {
+      dossierInstall: installDir,
+      dossierInclude: inc,
+      dossierBoostInclude: boostHeaders,
+      dossierLib: libDir,
+      bibliotheque: lib,
+      ...(existsSync(teuchos) ? { teuchos } : {}),
+    };
+  }
+  const ndk = options?.ndk ?? trouverNdkAndroidSymbolique();
+  if (!ndk) {
+    throw new Error('Android NDK est introuvable (définissez ANDROID_NDK_HOME).');
+  }
+  const sources = preparerSourcesSymEngine(options);
+  const buildDir = join(parent, `build-android-${VERSION_SYMENGINE}-${abi}`);
+  const jobs = String(Math.max(1, Math.min(cpus().length, 6)));
+  (options?.dire ?? (() => {}))(`Compilation de SymEngine ${VERSION_SYMENGINE} (boostmp) pour Android NDK (${abi})…`);
+  execFileSync('cmake', [
+    '-S', sources,
+    '-B', buildDir,
+    `-DCMAKE_TOOLCHAIN_FILE=${join(ndk, 'build', 'cmake', 'android.toolchain.cmake')}`,
+    `-DANDROID_ABI=${abi}`,
+    '-DANDROID_PLATFORM=android-26',
+    '-DCMAKE_BUILD_TYPE=Release',
+    `-DCMAKE_INSTALL_PREFIX=${installDir}`,
+    '-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH',
+    '-DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH',
+    `-DCMAKE_PREFIX_PATH=${boostHeaders}`,
+    `-DBoost_DIR=${join(boostHeaders, 'lib', 'cmake', 'Boost')}`,
+    '-DINTEGER_CLASS=boostmp',
+    '-DWITH_SYMENGINE_THREAD_SAFE=ON',
+    '-DWITH_MPFR=OFF',
+    '-DWITH_MPC=OFF',
+    '-DWITH_FLINT=OFF',
+    '-DWITH_ARB=OFF',
+    '-DWITH_LLVM=OFF',
+    '-DWITH_BFD=OFF',
+    '-DWITH_ECM=OFF',
+    '-DWITH_PRIMESIEVE=OFF',
+    '-DWITH_PTHREAD=OFF',
+    '-DWITH_OPENMP=OFF',
+    '-DBUILD_SHARED_LIBS=OFF',
+    '-DBUILD_TESTS=OFF',
+    '-DBUILD_BENCHMARKS=OFF',
+    '-DBUILD_BENCHMARKS_GOOGLE=OFF',
+    '-DWITH_SYMENGINE_TEUCHOS=ON',
+  ], { stdio: 'pipe' });
+  execFileSync('cmake', ['--build', buildDir, '--target', 'install', '-j', jobs], { stdio: 'pipe' });
+  rmSync(buildDir, { recursive: true, force: true });
+  return {
+    dossierInstall: installDir,
+    dossierInclude: inc,
+    dossierBoostInclude: boostHeaders,
+    dossierLib: libDir,
+    bibliotheque: lib,
+    ...(existsSync(teuchos) ? { teuchos } : {}),
+  };
+}

@@ -63,6 +63,8 @@ export interface ContexteJs {
   optimAsync?: boolean;
   /** Délai par défaut (en secondes) pour l'optimisation (30 en programme, 10 sur le serveur). */
   optimDelaiDefaut?: number;
+  /** Sur le web, le bureau et le serveur : les appels symboliques passent par un Worker (Promise). */
+  symboliqueAsync?: boolean;
   /** Les variables « = rien », qui n'ont pas encore de valeur : on y lit un champ avec « ?. ». */
   facultatives?: Set<string>;
   /** Les champs nombre et les cases à cocher : leur valeur n'est pas un texte. */
@@ -343,7 +345,7 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'affecter':
       return affecterJs(valeur, (v) => expressionJs(v, contexte), { async: contexte.optimAsync, delaiDefaut: contexte.optimDelaiDefaut });
     case 'symbolique':
-      return symboliqueJs(valeur, (v) => expressionJs(v, contexte));
+      return symboliqueJs(valeur, (v) => expressionJs(v, contexte), { async: contexte.symboliqueAsync });
     case 'themeSombre':
       // Le thème affiché (humalis.js), relu à chaque dessin.
       return 'themeSombre()';

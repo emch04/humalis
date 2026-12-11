@@ -3,9 +3,12 @@ import { FICHIER_ICONE_WINDOWS } from './icone.js';
 import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
 import { VISION_CS, fichiersVisionWindows } from './vision.js';
 import { OPTIM_CS, fichiersOptimWindows } from './optim.js';
+import { SYMBOLIQUE_CS, fichiersSymboliqueWindows } from './symbolique.js';
 import { utiliseHighs, utiliseOptim, utiliseOrTools } from '../../ri/optim.js';
+import { utiliseSymbolique } from '../../ri/symbolique.js';
 import { licencesTiercesHighs } from '../commun/optim-natif.js';
 import { licencesTiercesOrTools } from '../commun/optim-ortools-natif.js';
+import { licencesTiercesSymboliquePur } from '../commun/symbolique-licences.js';
 import { PAQUET_RUNTIME_SON_WINDOWS, PAQUET_SON_WINDOWS, son3dCs } from './son3d.js';
 import { emploieLeSon3d, lisezmoiSon3d, VERSION_MINIAUDIO } from '../commun/son-natif.js';
 import { JOURNAL_CS } from '../commun/journal.js';
@@ -899,6 +902,15 @@ internal static class InitTexturesKtx2Humalis
       ...(ortools ? [licencesTiercesOrTools()] : []),
     ];
     if (notices.length > 0) fichiers.set('LICENCES-TIERCES.md', notices.join('\n\n'));
+  }
+  const avecSymboliqueWindows = utiliseSymbolique(partieClientWindows);
+  if (avecSymboliqueWindows) {
+    fichiers.set('Humalis/Symbolique.cs', SYMBOLIQUE_CS);
+    for (const [chemin, contenu] of fichiersSymboliqueWindows('natif/symbolique')) {
+      fichiers.set(chemin, contenu);
+    }
+    const existant = fichiers.get('LICENCES-TIERCES.md');
+    fichiers.set('LICENCES-TIERCES.md', existant ? `${existant}\n\n${licencesTiercesSymboliquePur('windows')}` : licencesTiercesSymboliquePur('windows'));
   }
   let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion || avecParole, donnees, avecReunion, avecKtx2, options.icone !== undefined);
   if (avecTableaux && options.donneesTableaux?.size) {

@@ -815,6 +815,15 @@ bool resoudre_equation_interne(const RCP<const Basic> &gauche, const RCP<const B
     return resoudre_equation_interne(down_cast<const Pow &>(*num).get_base(), zero, var, complexes, racines, erreur, prof + 1);
   }
 
+  if (hs_delai_depasse()) {
+    erreur = "la resolution de l'equation a depasse le delai maximal autorise.";
+    return false;
+  }
+  std::string raison_dev;
+  if (!verifier_developpement_sur(num, raison_dev)) {
+    erreur = raison_dev;
+    return false;
+  }
   auto num_dev = expand(num);
 
   /* 3. Polynome en var (y compris a coefficients symboliques ou irrationnels) */
@@ -1155,6 +1164,7 @@ int hs_resoudre_equation(const HSFormule *gauche, const HSFormule *droite, const
     return 0;
   }
   try {
+    hs_demarrer_chrono();
     auto sym = rcp_static_cast<const Symbol>(var->expr);
     std::vector<RCP<const Basic>> brutes;
     std::string err;
@@ -1223,6 +1233,7 @@ int hs_resoudre_systeme(int nb_eq, const HSFormule *const *gauches, const HSForm
     return 0;
   }
   try {
+    hs_demarrer_chrono();
     std::vector<RCP<const Basic>> vg, vd;
     vg.reserve(static_cast<size_t>(nb_eq));
     vd.reserve(static_cast<size_t>(nb_eq));

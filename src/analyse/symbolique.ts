@@ -319,6 +319,25 @@ export function analyserOperationSymbolique(hote: HoteSymbolique, expr: Operatio
       return TEXTE;
     }
 
+    case 'enFonction': {
+      const nomsVus = new Set<string>();
+      for (const v of expr.variables) {
+        verifierSymboleCible(hote, v, 'en fonction de');
+        if (v.type === 'Reference') {
+          if (nomsVus.has(v.nom)) {
+            hote.erreur(`le symbole « ${v.nom} » apparaît deux fois dans « en fonction de ».`, v.ligne);
+          }
+          nomsVus.add(v.nom);
+        }
+      }
+      verifierExpressionFormule(hote, expr.formule, 'en fonction de … de');
+      return {
+        genre: 'fonction',
+        parametres: expr.variables.map(() => NOMBRE),
+        retour: NOMBRE,
+      };
+    }
+
     case 'derivee': {
       verifierExpressionFormule(hote, expr.formule, 'derivee de');
       verifierSymboleCible(hote, expr.variable, 'par rapport a');

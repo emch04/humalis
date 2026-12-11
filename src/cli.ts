@@ -9,7 +9,16 @@ import { verifierSymboliquePourLaCible } from './cibles/symbolique-refus.js';
 import { lireHighsWeb, preparerHighsAndroidNdk, preparerHighsNpm, preparerHighsXcframework, preparerLibHighsNative, trouverHighsXcframework, trouverLibHighsNative, trouverNdkAndroid } from './cibles/commun/optim-natif.js';
 import { preparerEnveloppeOrTools } from './cibles/commun/optim-ortools-natif.js';
 import { lireOrToolsWasm } from './cibles/commun/optim-ortools-wasm.js';
-import { preparerEnveloppeSymEngine, preparerSymboliqueWasm } from './cibles/commun/symbolique-natif.js';
+import {
+  lireSymboliqueWasm,
+  preparerEnTetesBoost,
+  preparerEnveloppeSymEngine,
+  preparerSymEngineAndroidNdk,
+  preparerSymEngineXcframework,
+  preparerSymboliqueWasm,
+  trouverNdkAndroidSymbolique,
+  trouverSymEngineXcframework,
+} from './cibles/commun/symbolique-natif.js';
 import { fichiersModelesOptim, utiliseHighs, utiliseOrTools, utiliseOrToolsCpSat, utiliseOrToolsRouting } from './ri/optim.js';
 import { utiliseSymbolique } from './ri/symbolique.js';
 import { donneesDesTableaux, extensionsDuckdbWasm } from './donnees/fichiers-pages.js';
@@ -1155,7 +1164,9 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   if (visionWeb === null) return 1;
   const optimWeb = optimPourLesPages(application, chemin);
   if (optimWeb === null) return 1;
-  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(visionWeb ? { visionWeb } : {}), ...optimWeb, ...(mesurerCommande ? { mesurer: true } : {}) };
+  const symboliqueWeb = symboliquePourLesPages(application);
+  if (symboliqueWeb === null) return 1;
+  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(visionWeb ? { visionWeb } : {}), ...optimWeb, ...(symboliqueWeb ? { symboliqueWeb } : {}), ...(mesurerCommande ? { mesurer: true } : {}) };
   // Les formes spéciales : la limite du Finder.
   afficherDiagnostics(verifierFormesBureau(application));
   const fichiers = genererProjetDesktop(application, options);
@@ -1279,6 +1290,8 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
   if (visionWeb === null) return 1;
   const optimWeb = optimPourLesPages(application, chemin);
   if (optimWeb === null) return 1;
+  const symboliqueWeb = symboliquePourLesPages(application);
+  if (symboliqueWeb === null) return 1;
   // La simulation dans une page (Zone 5, S6) : MuJoCo, et les programmes du monde compilés par Emscripten.
   let simulations: Map<string, Buffer | string> | undefined;
   if (simulationsDeLApplication(application).simulations.length > 0) {
@@ -1302,7 +1315,7 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
       rmSync(travail, { recursive: true, force: true });
     }
   }
-  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(visionWeb ? { visionWeb } : {}), ...optimWeb, ...(simulations ? { simulations } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
+  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(visionWeb ? { visionWeb } : {}), ...optimWeb, ...(symboliqueWeb ? { symboliqueWeb } : {}), ...(simulations ? { simulations } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
   // « humalis developper » : l'aide au survol et le panneau des erreurs, dans chaque page.
   if (portDiagnostics !== undefined) {
     for (const [nom, contenu] of fichiers) {
@@ -1396,6 +1409,17 @@ function compileApple(application: Application, chemin: string, sortie: string, 
       return 1;
     }
   }
+  if (!controleMagasin && utiliseSymbolique(clientOptimApple)) {
+    try {
+      const xcf = trouverSymEngineXcframework() ?? preparerSymEngineXcframework({ dire: (m) => console.error(m) });
+      const destination = join(sortie, 'SymboliqueHumalis', 'HumalisSymbolique.xcframework');
+      rmSync(destination, { recursive: true, force: true });
+      cpSync(xcf, destination, { recursive: true });
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
   if (!controleMagasin && (llamaApple || onnxApple)) {
     try {
       installerBinairesIaApple(sortie, application, (m) => console.error(m));
@@ -1437,6 +1461,18 @@ function visionWebSiBesoin(application: Application): Map<string, Buffer> | unde
   if (!utiliseVision(partieWeb)) return undefined;
   try {
     return lireVisionWeb(utiliseVisionDnn(partieWeb) ? 'dnn' : 'noyau');
+  } catch (erreur) {
+    console.error(`Erreur : ${(erreur as Error).message}`);
+    return null;
+  }
+}
+
+/** SymEngine WASM local pour les pages web et bureau (Y6). */
+function symboliquePourLesPages(application: Application): Map<string, Buffer> | undefined | null {
+  const client = { ecrans: application.ecrans, composants: application.composants, fonctions: application.fonctions, partages: application.partages };
+  if (!utiliseSymbolique(client)) return undefined;
+  try {
+    return lireSymboliqueWasm({ dire: (m) => console.error(m) });
   } catch (erreur) {
     console.error(`Erreur : ${(erreur as Error).message}`);
     return null;
@@ -1850,6 +1886,23 @@ function compileAndroid(application: Application, chemin: string, sortie: string
         rmSync(destination, { recursive: true, force: true });
         cpSync(inst.dossierInstall, destination, { recursive: true });
       }
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
+  if (!controleMagasin && utiliseSymbolique(clientOptimAndroid) && trouverNdkAndroidSymbolique()) {
+    try {
+      for (const abi of ['arm64-v8a', 'x86_64'] as const) {
+        const inst = preparerSymEngineAndroidNdk(abi, { dire: (m) => console.error(m) });
+        const destination = join(sortie, 'app', 'src', 'main', 'cpp', 'symbolique', 'symengine-prebuilt', abi);
+        rmSync(destination, { recursive: true, force: true });
+        cpSync(inst.dossierInstall, destination, { recursive: true });
+      }
+      const boostSrc = preparerEnTetesBoost({ dire: (m) => console.error(m) });
+      const boostDest = join(sortie, 'app', 'src', 'main', 'cpp', 'symbolique', 'boost-headers');
+      rmSync(boostDest, { recursive: true, force: true });
+      cpSync(boostSrc, boostDest, { recursive: true });
     } catch (erreur) {
       console.error(`Erreur : ${(erreur as Error).message}`);
       return 1;
@@ -2552,6 +2605,15 @@ function compileServeur(application: Application, chemin: string, sortie: string
   if (!dossierLibre(sortie, MARQUE_SERVEUR)) return 1;
   const optimSrv = optimPourLeServeur(application.serveurs[0], chemin);
   if (optimSrv === null) return 1;
+  let symSrv: Map<string, Buffer> | undefined;
+  if (utiliseSymbolique(application.serveurs[0])) {
+    try {
+      symSrv = lireSymboliqueWasm({ dire: (m) => console.error(m) });
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
   const fichiers = genererProjetServeur(application.serveurs[0], {
     nom: application.serveurs[0].nom,
     source: basename(chemin),
@@ -2560,6 +2622,7 @@ function compileServeur(application: Application, chemin: string, sortie: string
     textesSources,
     ...(optimSrv.highsWeb ? { highsWeb: optimSrv.highsWeb } : {}),
     ...(optimSrv.fichiersModelesOptim ? { fichiersModelesOptim: optimSrv.fichiersModelesOptim } : {}),
+    ...(symSrv ? { symboliqueWeb: symSrv } : {}),
   });
   if (!joindreDonneesDuServeur(application.serveurs[0], chemin, fichiers)) return 1;
   ecrire(sortie, fichiers);

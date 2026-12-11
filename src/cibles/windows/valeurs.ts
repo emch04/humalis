@@ -1,4 +1,5 @@
 import { affecterCs, emploiDuTempsCs, fichierModeleCs, optimiserCs, tourneesCs } from './optim.js';
+import { symboliqueCs } from './symbolique.js';
 import { defautsCs } from './salons.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
@@ -421,7 +422,7 @@ export class ExpressionsCs {
       case 'affecter':
         return affecterCs(v, this.ctxOptim());
       case 'symbolique':
-        return 'null';
+        return symboliqueCs(v, (val) => this.expr(val));
       case 'themeSombre':
         return 'Apparence.Sombre';
       case 'themeAutomatique':

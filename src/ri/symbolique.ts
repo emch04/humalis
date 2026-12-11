@@ -22,6 +22,7 @@ export type NoeudSymboliqueRI =
   | { genre: 'unaire'; fonction: FonctionUnaireSymboliqueRI; valeur: Valeur; ligne: number }
   | { genre: 'lireFormule'; texte: Valeur; ligne: number }
   | { genre: 'enLatex'; formule: Valeur; ligne: number }
+  | { genre: 'enFonction'; variables: Valeur[]; formule: Valeur; ligne: number }
   | { genre: 'derivee'; formule: Valeur; variable: Valeur; ordre?: Valeur; ligne: number }
   | { genre: 'gradient'; formule: Valeur; variables: Valeur; ligne: number }
   | { genre: 'developper'; formule: Valeur; ligne: number }
@@ -138,6 +139,13 @@ export function traduireOperationSymbolique(
       return sym({ genre: 'lireFormule', texte: traduireValeur(expr.texte), ligne: expr.ligne });
     case 'enLatex':
       return sym({ genre: 'enLatex', formule: exacte(expr.formule), ligne: expr.ligne });
+    case 'enFonction':
+      return sym({
+        genre: 'enFonction',
+        variables: expr.variables.map((v) => traduireValeur(v)),
+        formule: exacte(expr.formule),
+        ligne: expr.ligne,
+      });
     case 'derivee':
       return sym({
         genre: 'derivee',

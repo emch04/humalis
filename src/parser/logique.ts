@@ -11,6 +11,7 @@ import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserO
 import { analyserEnvoiWebsocket } from './reseau.js';
 import { analyserEnvoiEvenementServeur } from './salons.js';
 import { analyserJournal, estJournal } from './journal.js';
+import { analyserInstructionSymbole } from './symbolique.js';
 import type { ActionServeur, DocumentServeur, Expression, FiltreServeur, FrequenceTache, InstructionServeur, OperationCalcul, Qui, ResumeServeur, TableServeur, TachePlanifiee, TypeChamp } from './ast.js';
 
 /** « faire "rembourser" sur commande : » (le « qui » et « peut » sont déjà lus). */
@@ -94,7 +95,7 @@ const finDeLigne = (flux: FluxTokens) => flux.actuel().type === 'FIN_LIGNE' || f
 const estNomJeton = (t: { type: string; reserve?: boolean }) => t.type === 'IDENTIFIANT' || (t.type === 'MOT_CLE' && !t.reserve);
 
 /** Les mots qui commencent une valeur des pages : jamais le nom d'une table. */
-const MOTS_DE_VALEUR = new Set(['enfants', 'octets', 'texte', 'empreinte', 'simplifie', 'premier', 'premiers', 'dernier', 'nombre', 'somme', 'moyenne', 'minimum', 'maximum', 'majuscules', 'minuscules', 'longueur', 'initiales', 'arrondi', 'remplacer', 'trier', 'grouper', 'jour', 'jours', 'heure', 'sans', 'hasard', 'fichier', 'element', 'liste', 'racine', 'reste', 'quotient', 'niveaux', 'flou', 'bords', 'taches', 'lignes', 'codes', 'pixel', 'la']);
+const MOTS_DE_VALEUR = new Set(['enfants', 'octets', 'texte', 'empreinte', 'simplifie', 'premier', 'premiers', 'dernier', 'nombre', 'somme', 'moyenne', 'minimum', 'maximum', 'majuscules', 'minuscules', 'longueur', 'initiales', 'arrondi', 'remplacer', 'trier', 'grouper', 'jour', 'jours', 'heure', 'sans', 'hasard', 'fichier', 'element', 'liste', 'racine', 'reste', 'quotient', 'niveaux', 'flou', 'bords', 'taches', 'lignes', 'codes', 'pixel', 'la', 'derivee', 'gradient', 'primitive', 'integrale', 'serie', 'limite', 'valeur', 'en', 'lire', 'developper', 'simplifier', 'factoriser', 'substituer', 'evaluer', 'resoudre', 'constante']);
 
 /**
  * « calcul … = » sur le serveur : un agrégat d'une donnée (« somme de commande.total ou statut est "payee" »),
@@ -304,6 +305,19 @@ export function analyserCorpsServeur(flux: FluxTokens, intercepter?: (flux: Flux
   const corps: InstructionServeur[] = [];
   chaqueLigne(flux, () => {
     if (intercepter?.(flux)) return;
+    const declSym = analyserInstructionSymbole(flux);
+    if (declSym) {
+      for (const nom of declSym.noms) {
+        corps.push({
+          type: 'ValeurServeur',
+          nom,
+          valeur: { type: 'OperationSymbolique', operation: 'lireFormule', texte: { type: 'Chaine', parties: [{ type: 'texte', valeur: nom }], ligne: declSym.ligne }, ligne: declSym.ligne },
+          ligne: declSym.ligne,
+          estSymbole: true,
+        });
+      }
+      return;
+    }
     if (estDecomposition(flux)) {
       for (const { nom, valeur, ligne, tailleTuple } of analyserDecomposition(flux)) {
         corps.push({ type: 'ValeurServeur', nom, valeur, ligne, tailleTuple });

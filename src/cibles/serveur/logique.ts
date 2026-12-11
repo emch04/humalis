@@ -81,10 +81,19 @@ function optimDuServeur(v: Extract<ValeurServeurRI, { genre: 'optim' }>): string
   return `(await (async () => { ${libres}const [${nomsChaine.join(', ')}] = await attendreTableauHumalis(() => { ${etapes}return [${nomsChaine.join(', ')}]; }); return ${appel}; })())`;
 }
 
+function symboliqueDuServeur(v: Extract<ValeurServeurRI, { genre: 'symbolique' }>): string {
+  const contexte = { types: new Map(), champs: new Map(), calculs: new Set<string>(), symboliqueAsync: true };
+  const libres = v.libres.map((l) => `const ${nomJs(l.nom)}: any = ${valeur(l.valeur)}; `).join('');
+  const appel = expressionJs(v.valeur, contexte);
+  if (v.libres.length === 0) return appel;
+  return `(await (async () => { ${libres}return ${appel}; })())`;
+}
+
 function valeur(v: ValeurServeurRI): string {
   switch (v.genre) {
     case 'tableau': return tableauDuServeur(v);
     case 'optim': return optimDuServeur(v);
+    case 'symbolique': return symboliqueDuServeur(v);
     case 'erreur': return `erreur.${v.champ}`;
     case 'valeur': return JSON.stringify(v.valeur);
     case 'maintenant': return 'new Date().toISOString()';
@@ -822,8 +831,21 @@ function contientOptim(liste: InstructionServeurRI[]): boolean {
   return contientOptimDans(liste);
 }
 
+/** Vrai si un nœud RI serveur exécute un calcul symbolique (qui tourne dans worker_threads et sort de la transaction). */
+function contientSymboliqueDans(noeud: unknown): boolean {
+  if (!noeud || typeof noeud !== 'object') return false;
+  if (Array.isArray(noeud)) return noeud.some(contientSymboliqueDans);
+  const obj = noeud as Record<string, unknown>;
+  if (obj.genre === 'symbolique') return true;
+  return Object.values(obj).some(contientSymboliqueDans);
+}
+
+function contientSymbolique(liste: InstructionServeurRI[]): boolean {
+  return contientSymboliqueDans(liste);
+}
+
 /**
- * Vrai si le bloc appelle une IA, un agent, la transcription ou un calcul d'optimisation (règle 6 : ces appels, qui
+ * Vrai si le bloc appelle une IA, un agent, la transcription, l'optimisation ou le calcul symbolique (règle 6 : ces appels, qui
  * peuvent durer, sortent de la transaction pour ne jamais retenir la base ni bloquer d'autres requêtes).
  */
 function contientAppelIa(liste: InstructionServeurRI[]): boolean {
@@ -831,7 +853,7 @@ function contientAppelIa(liste: InstructionServeurRI[]): boolean {
   parcourir(liste, (i) => {
     if (i.type === 'demandeIa' || i.type === 'classerIa' || i.type === 'proches' || i.type === 'demandeAgent' || i.type === 'transcription') trouve = true;
   });
-  return trouve || contientOptim(liste);
+  return trouve || contientOptim(liste) || contientSymbolique(liste);
 }
 
 /** Vrai si le bloc modifie des données ou envoie un effet de bord. */
@@ -866,7 +888,9 @@ export function codeActions(serveur: ServeurRI, route: Route, variable: string):
           ? 'la fiche a été modifiée pendant la transcription : réessayez.'
           : contientOptim(corpsAvantTx) && !corpsAvantTx.some((x) => x.type === 'demandeIa' || x.type === 'classerIa' || x.type === 'proches' || x.type === 'demandeAgent' || x.type === 'transcription')
             ? "la fiche a été modifiée pendant le calcul d'optimisation : réessayez."
-            : "la fiche a été modifiée pendant que l'IA répondait : réessayez.";
+            : contientSymbolique(corpsAvantTx) && !corpsAvantTx.some((x) => x.type === 'demandeIa' || x.type === 'classerIa' || x.type === 'proches' || x.type === 'demandeAgent' || x.type === 'transcription')
+              ? 'la fiche a été modifiée pendant le calcul symbolique : réessayez.'
+              : "la fiche a été modifiée pendant que l'IA répondait : réessayez.";
 
       const blocExecution = sortirIa
         ? `        // Le calcul long (IA, transcription, optimisation) tourne hors transaction, puis l'action verrouille la fiche, vérifie qu'elle n'a pas changé et écrit tout ou rien.

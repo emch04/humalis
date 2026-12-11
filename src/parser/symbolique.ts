@@ -44,6 +44,7 @@ export interface EquationSymbolique {
 export type OperationSymbolique =
   | { type: 'OperationSymbolique'; operation: 'lireFormule'; texte: Expression; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'enLatex'; formule: Expression; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'enFonction'; variables: Expression[]; formule: Expression; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'constanteE'; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'infini'; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'derivee'; formule: Expression; variable: Expression; ordre?: Expression; ligne: number }
@@ -164,6 +165,44 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
     }
     const formule = outils.facteurSeul(flux);
     return { type: 'OperationSymbolique', operation: 'enLatex', formule, ligne };
+  }
+
+  // « en fonction de x [et y ...] de f » (Y6).
+  if (estLeMot(token, 'en') && estLeMot(flux.regarder(1), 'fonction') && flux.liaisonA(2)?.valeur === 'de') {
+    flux.avancer(); // « en »
+    flux.avancer(); // « fonction »
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        '« en fonction de » attend au moins un symbole suivi de « de <formule> » : en fonction de x de f.',
+        ligne,
+      );
+    }
+    const variables: Expression[] = [];
+    for (;;) {
+      variables.push(outils.facteurSeul(flux));
+      if (!flux.accepter('MOT_CLE', 'et')) break;
+      if (!commenceValeurOuParenthese(flux.actuel())) {
+        throw new ErreurSyntaxique(
+          'après « et » dans « en fonction de », écrivez le symbole suivant : en fonction de x et y de f.',
+          flux.actuel().ligne,
+        );
+      }
+    }
+    if (!flux.accepterLiaison('de') && !estLeMot(flux.actuel(), 'de')) {
+      throw new ErreurSyntaxique(
+        'après les symboles de « en fonction de », écrivez « de » suivi de la formule : en fonction de x de f.',
+        flux.actuel().ligne,
+      );
+    }
+    if (estLeMot(flux.actuel(), 'de')) flux.avancer();
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        'après « en fonction de … de », écrivez la formule : en fonction de x de f.',
+        flux.actuel().ligne,
+      );
+    }
+    const formule = outils.facteurSeul(flux);
+    return { type: 'OperationSymbolique', operation: 'enFonction', variables, formule, ligne };
   }
 
   // « valeur numerique de f ».

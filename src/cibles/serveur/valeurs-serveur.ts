@@ -198,5 +198,8 @@ export const intervalleHumalis: (debut: unknown, fin: unknown) => number[] = ${i
 export const avantHumalis: (valeur: unknown, repere: unknown) => string = ${avantHumalis.toString()};
 export const elementHumalis: (position: unknown, liste: unknown) => unknown = ${elementHumalis.toString()};
 export const nombreHumalis: (operation: string, valeur: unknown, diviseur?: unknown) => number = ${nombreHumalis.toString()};
-${generalisteTs()}`;
+${generalisteTs().replace(
+    "typeof v === 'object' ? JSON.stringify(v) : String(v)",
+    "typeof v === 'object' ? (Reflect.get(v, Symbol.for('humalis.formule')) ? String(v) : JSON.stringify(v)) : String(v)",
+  )}`;
 }

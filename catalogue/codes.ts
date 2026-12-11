@@ -2274,6 +2274,10 @@ export const CODES: Record<string, string> = {
   "symbolique-limite-sans-tend": "HUM-4349",
   "symbolique-limite-sans-vers": "HUM-4350",
   "symbolique-limite-sans-cible": "HUM-4351",
+  "symbolique-en-fonction-sans-symbole": "HUM-4352",
+  "symbolique-en-fonction-apres-et": "HUM-4353",
+  "symbolique-en-fonction-sans-de": "HUM-4354",
+  "symbolique-en-fonction-sans-formule": "HUM-4355",
   "symbolique-symbole-doublon-ligne": "HUM-4303",
   "symbolique-lire-formule-attend-texte": "HUM-4304",
   "symbolique-lire-formule-syntaxe": "HUM-4305",
@@ -2289,6 +2293,7 @@ export const CODES: Record<string, string> = {
   "symbolique-resoudre-sys-attend-liste": "HUM-4325",
   "symbolique-serie-ordre-type": "HUM-4323",
   "symbolique-serie-ordre-bornes": "HUM-4324",
+  "symbolique-en-fonction-symbole-doublon": "HUM-4356",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

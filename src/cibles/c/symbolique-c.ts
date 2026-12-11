@@ -7,6 +7,7 @@ import type { Valeur } from '../../ri/types.js';
 import { chaineC } from './noms.js';
 
 export const C_SYMBOLIQUE_AIDES = `
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -289,6 +290,53 @@ static H_PEUT_SERVIR HValeur h_sym_evaluer(HValeur vf, int nb, const HValeur *ci
   return h_nombre(out);
 }
 
+static H_PEUT_SERVIR HValeur h_sym_appeler_fonction(const HValeur *captures, int nombre, const HValeur *valeurs) {
+  int ligne = (int)captures[0].v.e;
+  int nb = (int)captures[1].v.e;
+  h_ligne = ligne;
+  if (nombre != nb) {
+    h_erreur("la fonction numerique attend %d argument(s), recu %d.", nb, nombre);
+  }
+  return h_sym_evaluer(captures[2], nb, &captures[3], valeurs, ligne);
+}
+
+static H_PEUT_SERVIR HValeur h_sym_en_fonction(int nb, const HValeur *vars, HValeur vf, int ligne) {
+  h_ligne = ligne;
+  if (nb <= 0 || !vars) h_erreur("« en fonction de » attend au moins un symbole.");
+  HValeur form_v = h_sym_depuis_valeur(vf, ligne);
+  int libf = 0;
+  HSFormule *f = h_sym_emprunter(form_v, ligne, &libf);
+  const HSFormule **v_arr = (const HSFormule **)calloc((size_t)nb, sizeof(HSFormule *));
+  int *lib_v = (int *)calloc((size_t)nb, sizeof(int));
+  HValeur *captures = (HValeur *)calloc((size_t)(nb + 3), sizeof(HValeur));
+  if (!v_arr || !lib_v || !captures) {
+    free(v_arr); free(lib_v); free(captures);
+    if (libf) hs_liberer(f);
+    h_erreur("memoire insuffisante pour « en fonction de ».");
+  }
+  captures[0] = h_entier(ligne);
+  captures[1] = h_entier(nb);
+  captures[2] = form_v;
+  for (int i = 0; i < nb; i++) {
+    captures[3 + i] = h_sym_depuis_valeur(vars[i], ligne);
+    v_arr[i] = h_sym_emprunter(captures[3 + i], ligne, &lib_v[i]);
+  }
+  int ok = hs_verifier_parametres(f, nb, v_arr);
+  for (int i = 0; i < nb; i++) {
+    if (lib_v[i]) hs_liberer((HSFormule *)v_arr[i]);
+  }
+  free(v_arr); free(lib_v);
+  if (libf) hs_liberer(f);
+  if (!ok) {
+    free(captures);
+    h_ligne = ligne;
+    h_erreur("%s", hs_derniere_erreur());
+  }
+  HValeur fn = h_fonction(h_sym_appeler_fonction, "fonction symbolique", (size_t)(nb + 3), captures);
+  free(captures);
+  return fn;
+}
+
 static H_PEUT_SERVIR HValeur h_sym_valeur_numerique(HValeur vf, int ligne) {
   int lib = 0;
   HSFormule *f = h_sym_emprunter(vf, ligne, &lib);
@@ -511,6 +559,11 @@ export function symboliqueC(valeur: ValeurSymboliqueRI, x: (v: Valeur) => string
       return `h_sym_lire_formule(${x(n.texte)}, ${n.ligne})`;
     case 'enLatex':
       return `h_sym_en_latex(${x(n.formule)}, ${n.ligne})`;
+    case 'enFonction': {
+      const nb = n.variables.length;
+      const vars = nb > 0 ? `(HValeur[]){ ${n.variables.map((v) => x(v)).join(', ')} }` : 'NULL';
+      return `h_sym_en_fonction(${nb}, ${vars}, ${x(n.formule)}, ${n.ligne})`;
+    }
     case 'derivee':
       return `h_sym_derivee(${x(n.formule)}, ${x(n.variable)}, ${n.ordre ? x(n.ordre) : 'h_entier(1)'}, ${n.ligne})`;
     case 'gradient':

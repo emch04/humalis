@@ -1606,6 +1606,7 @@ HSFormule *hs_simplifier(const HSFormule *f) {
   effacer_erreur();
   if (!f) { fixer_erreur("formule nulle."); return nullptr; }
   try {
+    hs_demarrer_chrono();
     if (compter_noeuds(f->expr, HS_MAX_NOEUDS) > HS_MAX_NOEUDS) {
       fixer_erreur("la formule depasse la taille maximale autorisee (50 000 noeuds).");
       return nullptr;
@@ -1629,6 +1630,7 @@ HSFormule *hs_factoriser(const HSFormule *f) {
   effacer_erreur();
   if (!f) { fixer_erreur("formule nulle."); return nullptr; }
   try {
+    hs_demarrer_chrono();
     std::string raison;
     if (!verifier_developpement_sur(f->expr, raison)) {
       fixer_erreur(raison);

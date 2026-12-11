@@ -3,9 +3,12 @@ import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signat
 import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
 import { VISION_KOTLIN, fichiersVisionAndroid } from './vision.js';
 import { OPTIM_KOTLIN, fichiersOptimAndroid } from './optim.js';
+import { SYMBOLIQUE_KOTLIN, fichiersSymboliqueAndroid } from './symbolique.js';
 import { utiliseHighs } from '../../ri/optim.js';
+import { utiliseSymbolique } from '../../ri/symbolique.js';
 import { verifierOptimPourLaCible } from '../optim-refus.js';
 import { licencesTiercesHighs } from '../commun/optim-natif.js';
+import { licencesTiercesSymboliquePur } from '../commun/symbolique-licences.js';
 import { PERSISTANCE_KT } from './persistance.js';
 import { XML_KT } from './xml.js';
 import { TABLEAUX_KT, TABLEAUX_PAGE_KT } from './tableaux.js';
@@ -1284,6 +1287,20 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     const existant = fichiers.get('LICENCES-TIERCES.md');
     fichiers.set('LICENCES-TIERCES.md', existant ? `${existant}\n\n${licencesTiercesHighs('mobile')}` : licencesTiercesHighs('mobile'));
   }
+  const avecSymboliqueAndroid = utiliseSymbolique({
+    ecrans: application.ecrans,
+    composants: application.composants,
+    fonctions: application.fonctions,
+    partages: application.partages,
+  });
+  if (avecSymboliqueAndroid) {
+    ecrireCode('Symbolique.kt', kotlin(paquet, SYMBOLIQUE_KOTLIN));
+    for (const [chemin, contenu] of fichiersSymboliqueAndroid(paquet, 'app/src/main/cpp/symbolique')) fichiers.set(chemin, contenu);
+    const cmake = fichiers.get('app/src/main/cpp/CMakeLists.txt') ?? '# Produit par Humalis : les bibliothèques natives.\ncmake_minimum_required(VERSION 3.22.1)\nproject(natifs_humalis C CXX)\n';
+    fichiers.set('app/src/main/cpp/CMakeLists.txt', `${cmake}\nadd_subdirectory(symbolique)\n`);
+    const existant = fichiers.get('LICENCES-TIERCES.md');
+    fichiers.set('LICENCES-TIERCES.md', existant ? `${existant}\n\n${licencesTiercesSymboliquePur('mobile')}` : licencesTiercesSymboliquePur('mobile'));
+  }
   // La carte graphique : OpenGL ES 3.1, sinon le processeur (gpu.ts).
   if (/\bCarteGraphiqueHumalis\./.test(codePages)) ecrireCode('CarteGraphique.kt', kotlin(paquet, CARTE_KT));
   ecrireCode('Mouvement.kt', kotlin(paquet, MOUVEMENT_KT));
@@ -1406,7 +1423,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   fichiers.set('build.gradle.kts', CONSTRUCTION_RACINE);
   fichiers.set('gradle.properties', PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
-  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(avecVisionAndroid ? { vision: true } : {}), ...(avecOptimAndroid ? { optim: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons ? [DEPENDANCE_SALONS] : [])])] }));
+  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(avecVisionAndroid ? { vision: true } : {}), ...(avecOptimAndroid ? { optim: true } : {}), ...(avecSymboliqueAndroid ? { symbolique: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons ? [DEPENDANCE_SALONS] : [])])] }));
   fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, notifications: avecNotifications, micro: captures.son || captures.video || avecReunion, camera: captures.video || avecReunion, audio: avecReunion, ecranCapture: captures.son || captures.video || captures.recadrage, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;

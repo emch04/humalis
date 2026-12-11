@@ -35,9 +35,12 @@ import { MOTIF_SQL_DU_PACK, MOTIFS_SQL_CODE } from './pare-feu.js';
 import { codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeAvantRequetes, codeDocuments, codeGestionnairesFileAttente, codeNotificationsCreation, codeReceveurs, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS, lisDesTableaux } from './logique.js';
 import { tableauxServeurMjs, NOMS_TABLEAUX_SERVEUR, VERSION_DUCKDB_SERVEUR } from './tableaux.js';
 import { optimServeurMjs, NOMS_OPTIM_SERVEUR } from './optim.js';
+import { symboliqueServeurMjs, NOMS_SYMBOLIQUE_SERVEUR } from './symbolique.js';
 import { utiliseHighs, utiliseOptim, utiliseOrTools } from '../../ri/optim.js';
+import { utiliseSymbolique } from '../../ri/symbolique.js';
 import { licencesTiercesHighs, lireHighsWeb } from '../commun/optim-natif.js';
 import { licencesTiercesOrTools } from '../commun/optim-ortools-natif.js';
+import { licencesTiercesSymbolique, lireSymboliqueWasm } from '../commun/symbolique-natif.js';
 import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { avecFileAttente, FILE_ATTENTE_TS } from './file-attente.js';
 import { champsDuServeur, codeCompleter, codeEcritureModification, codeCreation, codePlafondsModification, noms as nomsVerifier, reglesEnvoi } from './regles.js';
@@ -90,6 +93,8 @@ export interface OptionsServeur {
   highsWeb?: ReadonlyMap<string, Buffer>;
   /** Fichiers modèles .lp / .mps littéraux employés par le serveur. */
   fichiersModelesOptim?: ReadonlyMap<string, Buffer>;
+  /** SymEngine 0.15.0 WebAssembly (calcul symbolique Y6) pour le serveur produit. */
+  symboliqueWeb?: ReadonlyMap<string, Buffer>;
 }
 
 /** Une version « 1.16.0 » (ou un chemin de paquet qui la contient) au moins égale à une autre. */
@@ -205,6 +210,7 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   const hybride = Boolean(serveur.projet) && jetonsHybridesDisponibles(options.versions);
   const avecLectureArchive = employe(serveur, i => i.type === 'archive');
   const avecOptim = utiliseOptim(serveur);
+  const avecSymbolique = utiliseSymbolique(serveur);
   if (lisDesTableaux(serveur)) {
     fichiers.set('src/humalis/tableaux.mjs', tableauxServeurMjs());
     // DuckDB, dépendance facultative : ses licences et celles de ce qu'il embarque.
@@ -233,7 +239,22 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
     ];
     if (notices.length > 0) fichiers.set('LICENCES-TIERCES.md', notices.join('\n\n'));
   }
-  fichiers.set('tsconfig.json', avecLectureArchive || serveur.calculsNatifs?.length || lisDesTableaux(serveur) || avecOptim ? TSCONFIG.replace('"strict": true,', '"strict": true,\n    "allowJs": true,') : TSCONFIG);
+  if (avecSymbolique) {
+    fichiers.set('src/humalis/symbolique.mjs', symboliqueServeurMjs());
+    let symWeb = options.symboliqueWeb;
+    if (!symWeb) {
+      try { symWeb = lireSymboliqueWasm({ horsLigne: true }); } catch {}
+    }
+    for (const [nom, contenu] of symWeb ?? []) {
+      fichiers.set(`symbolique/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
+    }
+    const notices = [
+      ...(fichiers.has('LICENCES-TIERCES.md') ? [fichiers.get('LICENCES-TIERCES.md')!] : []),
+      licencesTiercesSymbolique('serveur'),
+    ];
+    fichiers.set('LICENCES-TIERCES.md', notices.join('\n\n'));
+  }
+  fichiers.set('tsconfig.json', avecLectureArchive || serveur.calculsNatifs?.length || lisDesTableaux(serveur) || avecOptim || avecSymbolique ? TSCONFIG.replace('"strict": true,', '"strict": true,\n    "allowJs": true,') : TSCONFIG);
   fichiers.set('.gitignore', `node_modules\ndist\n.env\nsauvegardes\n${avecFichiers(serveur) ? 'donnees/fichiers\n' : ''}`);
   if (avecLectureArchive) {
     fichiers.set('src/humalis/archives-programme.mjs', IMPORTS_ARCHIVES_JS + archivesProgrammeJs(true) + '\nexport { lireArchiveHumalis, lireFichierArchiveHumalis };\n');
@@ -690,6 +711,13 @@ HUMALIS_OPTIM_DELAI_MAX=
 HUMALIS_DOSSIER_MODELES=
 `;
 
+/** Le calcul symbolique exact sur le serveur : concurrence bornée, taille de file et délai maximal. */
+const ENV_SYMBOLIQUE = `# Le calcul symbolique exact (SymEngine WASM dans worker_threads) : nombre maximal de calculs simultanés (2 par défaut), taille de file (32 par défaut) et délai maximal en secondes (5 par défaut).
+HUMALIS_SYMBOLIQUE_FILS=
+HUMALIS_SYMBOLIQUE_FILE_MAX=
+HUMALIS_SYMBOLIQUE_DELAI_MAX=
+`;
+
 /** Où ranger les fichiers des données (« fichier : fichier … ») : un dossier, ou un seau compatible S3. */
 const ENV_FICHIERS = `# Les fichiers des données (« fichier : fichier … ») : le dossier où ils sont rangés, sous un nom tiré au hasard
 # (donnees/fichiers par défaut), ou un stockage objet compatible S3 (Cloudflare R2, S3, MinIO) : s3://nom-du-seau.
@@ -723,6 +751,7 @@ function envExemple(serveur: ServeurRI, politiqueParDefaut?: PolitiqueParDefaut,
     ...(avecFichiers(serveur) ? [ENV_FICHIERS] : []),
     ...(lisDesTableaux(serveur) ? [ENV_TABLEAUX] : []),
     ...(utiliseOptim(serveur) ? [ENV_OPTIM] : []),
+    ...(utiliseSymbolique(serveur) ? [ENV_SYMBOLIQUE] : []),
     `# Le plus grand nombre de fiches qu'une lecture de liste renvoie (1000 par défaut). La suite se lit avec ?depuis=1000.\nHUMALIS_LISTE_MAX=`,
     `# Le pare-feu. « strict » (par défaut) refuse aussi un texte envoyé qui contient une balise de script, « javascript: »,\n# « \${…} », « ../../../ » ou « eval( ». « adresses » ne lit que l'adresse pour ces motifs : à choisir pour un cours\n# d'informatique, un forum technique, un support où l'on colle du code. Les injections SQL restent refusées partout.\nHUMALIS_PARE_FEU=`,
     `# Requêtes par adresse et par 15 minutes (300 par défaut), tentatives de connexion (10 par défaut). À monter si beaucoup de personnes partagent une même adresse.\nHUMALIS_LIMITE_API=\nHUMALIS_LIMITE_CONNEXION=\n# HUMALIS_BASE_CONNEXIONS=20 : taille du pool PostgreSQL, MySQL ou MariaDB.\nHUMALIS_BASE_CONNEXIONS=\n# DATABASE_URL_LECTURE= : copie en lecture ; une personne qui vient d'écrire relit la base principale.\nDATABASE_URL_LECTURE=\n`,
@@ -2380,7 +2409,7 @@ const personneDuCache = (req: unknown): string => {
 import type { Coffre } from './humalis/coffre.js';
 ${comptes ? "import { creerComptes, refuserMotDePasseFaible, sansLesRetires } from './humalis/comptes.js';\n" : ''}${avecEmails(serveur) ? `import { creerEmails, ${envoisDansRoutes ? 'enTexte, ' : ''}type Emails } from './humalis/emails.js';\n` : ''}import { compresser, jsonDUnSeulEnvoi } from './humalis/compresser.js';
 import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecFileAttente(serveur) ? "\nimport { creerFileAttenteMemoire, demarrerFileAttente, type MagasinFileAttente } from './humalis/file-attente.js';" : ''}${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecSens(serveur) ? "\nimport { creerSens, magasinSensMemoire, type MagasinSens } from './humalis/sens.js';" : ''}${avecIa(serveur) ? `\nimport { compterMemoire${avecRouteIa(serveur) ? ', creerIa' : ''}${serveur.iaServeur ? ', creerOutilsIa' : ''}, type Compter } from './humalis/ia.js';` : ''}${avecAgents(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';\nimport { creerAgents, type MagasinConversations, type TourSimule, type VerrouTours } from './humalis/agents.js';" : avecAccordsMcp(serveur) ? "\nimport type { ApprovalStore } from '@astratra/agent';" : ''}${avecMcp(serveur) ? `\nimport { ${[avecAccordsOutilsMcp(serveur) ? 'appelerOutilMcpAccorde' : '', avecMcpClient(serveur) ? 'chargerOutilsMcp' : '', avecMcpServeur(serveur) ? 'creerServeurMcp' : ''].filter(Boolean).join(', ')} } from './humalis/mcp.js';` : ''}${avecMcpServeur(serveur) ? "\nimport type { OAuthStore, RateLimitStore } from '@astratra/security';" : ''}${avecNotifications(serveur) ? `\nimport { creerNotifications${!envoisDansRoutes && !avecLogique(serveur) && serveur.routes.some((r) => r.notifications?.length) ? ', enTexte' : ''} } from './humalis/notifications.js';` : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
-${employe(serveur, i => i.type === 'archive') ? "import { lireArchiveHumalis, lireFichierArchiveHumalis } from './humalis/archives-programme.mjs';\n" : ''}${lisDesTableaux(serveur) ? `import { ${NOMS_TABLEAUX_SERVEUR.join(', ')} } from './humalis/tableaux.mjs';\n` : ''}${utiliseOptim(serveur) ? `import { ${NOMS_OPTIM_SERVEUR.join(', ')} } from './humalis/optim.mjs';\n` : ''}${avecApiExterne(serveur) ? "import { lireApiExterne, listeApiExterne, champApiExterne } from './humalis/api-externe.js';\n" : ''}${avecLogique(serveur) ? `import { ${['Refus', 'agreger', 'resumer', ...(envoisDansRoutes ? [] : ['enTexte']), 'estVide', 'contient', 'garderLimites', ...VALEURS_SERVEUR, 'noter', 'nouveauTravail', 'recommencer', 'terminer', 'transactionMemoire', ...(serveur.taches?.length ? ['lancerTaches', 'type Reclamer'] : []), 'type Transaction'].join(', ')} } from './humalis/logique.js';\n` : ''}import { creerRenouvellement, reglagesDeSession, renouvellementEnCookie, type ReglagesSession } from './humalis/sessions.js';
+${employe(serveur, i => i.type === 'archive') ? "import { lireArchiveHumalis, lireFichierArchiveHumalis } from './humalis/archives-programme.mjs';\n" : ''}${lisDesTableaux(serveur) ? `import { ${NOMS_TABLEAUX_SERVEUR.join(', ')} } from './humalis/tableaux.mjs';\n` : ''}${utiliseOptim(serveur) ? `import { ${NOMS_OPTIM_SERVEUR.join(', ')} } from './humalis/optim.mjs';\n` : ''}${utiliseSymbolique(serveur) ? `import { ${NOMS_SYMBOLIQUE_SERVEUR.join(', ')} } from './humalis/symbolique.mjs';\n` : ''}${avecApiExterne(serveur) ? "import { lireApiExterne, listeApiExterne, champApiExterne } from './humalis/api-externe.js';\n" : ''}${avecLogique(serveur) ? `import { ${['Refus', 'agreger', 'resumer', ...(envoisDansRoutes ? [] : ['enTexte']), 'estVide', 'contient', 'garderLimites', ...VALEURS_SERVEUR, 'noter', 'nouveauTravail', 'recommencer', 'terminer', 'transactionMemoire', ...(serveur.taches?.length ? ['lancerTaches', 'type Reclamer'] : []), 'type Transaction'].join(', ')} } from './humalis/logique.js';\n` : ''}import { creerRenouvellement, reglagesDeSession, renouvellementEnCookie, type ReglagesSession } from './humalis/sessions.js';
 import { ${avecNotifications(serveur) || serveur.projet ? 'creerStockageMemoire, ' : ''}${serveur.fidelite ? 'sansSeparateurs, ' : ''}type Stockage } from './humalis/stockage.js';${serveur.projet ? "\nimport { creerServices, droitDuService, idDeCle, noterRecu, RefusDuService, type Services" + (hybride ? ', magasinDeSessions, sessionsDistantes' : '') + " } from './humalis/services.js';" : ''}
 ${compteRelu(serveur) ? (serveur.routes.some((r) => estSeparee(serveur.donnees.find((d) => d.nom === r.donnee)!, r)) ? `import { dansPortee, groupeACreer, listerDans, moiDe, porteeDe, REFUS_FICHES, ${avecAgents(serveur) || avecMcpServeur(serveur) ? 'type Moi, ' : ''}type RegleAcces, type Separation } from './humalis/separation.js';\n` : avecAgents(serveur) || avecMcpServeur(serveur) ? "import type { Moi } from './humalis/separation.js';\n" : '') : ''}import { lireFiltres, ${nomsVerifier(serveur).map((n) => n + ', ').join('')}texteMalForme, verifierEnvoi } from './humalis/verifier.js';
 

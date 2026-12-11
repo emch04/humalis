@@ -47,6 +47,7 @@ import { NOMS_IA_APPAREIL } from './ia-appareil.js';
 import { NOMS_PAROLE } from './parole.js';
 import { NOMS_VISION_JS } from '../commun/vision-js.js';
 import { NOMS_OPTIM_JS } from '../commun/optim-js.js';
+import { NOMS_SYMBOLIQUE_JS } from '../commun/symbolique-js.js';
 import { NOMS_AGENTS_APPAREIL } from './agents-appareil.js';
 import type { EntreeParDessus } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
@@ -198,6 +199,7 @@ export class GenerateurMoteur extends GenerateurPage {
     this.contexte.lu = (nom) => this.lu(nom);
     this.contexte.requetes = true;
     this.contexte.optimAsync = true;
+    this.contexte.symboliqueAsync = true;
     for (const [id, variable] of this.contexte.champs) this.contexte.champs.set(id, `${variable}.v`);
     this.prefixe = parametres ? pascal(ecran.nom) : '';
   }
@@ -1818,6 +1820,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(NOMS_PAROLE), `${dossier}/parole.js`) +
     ligne(prendre([...NOMS_VISION_JS]), `${dossier}/vision.js`) +
     ligne(prendre([...NOMS_OPTIM_JS]), `${dossier}/optim.js`) +
+    ligne(prendre([...NOMS_SYMBOLIQUE_JS]), `${dossier}/symbolique.js`) +
     ligne(prendre(NOMS_AGENTS_APPAREIL), `${dossier}/agents-appareil.js`) +
     ligne(prendre(NOMS_SERVEUR), `${dossier}/serveur.js`) +
     ligne(partages.filter((n) => new RegExp(`(?<![.\\w$])${n}\\.v\\b`).test(code)), `${dossier}/partages.js`) +

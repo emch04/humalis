@@ -243,6 +243,7 @@ export function valeursQuiAttendent(action: Action): boolean {
       objet.type === 'tournees' ||
       objet.type === 'emploiDuTemps' ||
       objet.type === 'affecter' ||
+      objet.type === 'symbolique' ||
       (objet.type === 'appel' && objet.attend === true)
     ) return true;
     return Object.values(objet).some(parcourir);

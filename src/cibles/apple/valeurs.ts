@@ -1,4 +1,5 @@
 import { affecterSwift, fichierModeleSwift, optimiserSwift } from './optim.js';
+import { symboliqueSwift } from './symbolique.js';
 import { defautsSwift } from './salons.js';
 import { ELEMENT_XML } from '../../analyse/xml-archives.js';
 import { estOperationPersistance, TYPE_EMPLACEMENTS, TYPE_SUCCES } from '../../analyse/persistance.js';
@@ -584,8 +585,14 @@ export class Valeurs {
         return { code: this.leve(affecterSwift(valeur, this.ctxOptim())), type: INCONNU, opt: false };
       case 'tournees':
       case 'emploiDuTemps':
-      case 'symbolique':
         return { code: 'nil', type: INCONNU, opt: true };
+      case 'symbolique':
+        return symboliqueSwift(valeur, {
+          nombre: (v) => this.nombre(v),
+          texte: (v) => this.texte(v),
+          souple: (v) => this.vers(this.expr(v), INCONNU),
+          leve: (code) => this.leve(code),
+        });
       case 'themeSombre':
         this.portee.besoins.add('themeSombre');
         return { code: '(apparence == .dark)', type: BOOLEEN, opt: false };

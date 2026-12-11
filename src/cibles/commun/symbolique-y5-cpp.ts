@@ -1884,6 +1884,7 @@ HSFormule *hs_primitive(const HSFormule *f, const HSFormule *var) {
     return nullptr;
   }
   try {
+    hs_demarrer_chrono();
     auto sym = rcp_static_cast<const Symbol>(var->expr);
     RCP<const Basic> prim;
     if (!integrer_interne(f->expr, sym, prim, 0) || prim.is_null()) {
@@ -1923,6 +1924,7 @@ HSFormule *hs_integrale(const HSFormule *f, const HSFormule *var, const HSFormul
     return nullptr;
   }
   try {
+    hs_demarrer_chrono();
     auto sym = rcp_static_cast<const Symbol>(var->expr);
     if (has_symbol(*debut->expr, *sym) || has_symbol(*fin->expr, *sym)) {
       fixer_erreur("les bornes d'une integrale ne doivent pas dependre de la variable d'integration.");
@@ -2042,6 +2044,7 @@ HSFormule *hs_serie(const HSFormule *f, const HSFormule *var, const HSFormule *c
     return nullptr;
   }
   try {
+    hs_demarrer_chrono();
     auto sym = rcp_static_cast<const Symbol>(var->expr);
     if (has_symbol(*centre->expr, *sym) || contient_non_fini(centre->expr)) {
       fixer_erreur("le centre d'une serie de Taylor doit etre fini et independant de la variable.");
@@ -2086,6 +2089,7 @@ HSFormule *hs_limite(const HSFormule *f, const HSFormule *var, const HSFormule *
     return nullptr;
   }
   try {
+    hs_demarrer_chrono();
     auto sym = rcp_static_cast<const Symbol>(var->expr);
     if (has_symbol(*cible->expr, *sym)) {
       fixer_erreur("la cible d'une limite ne doit pas dependre de la variable.");

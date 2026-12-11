@@ -14,64 +14,101 @@ import { dirname as dossierSymHumalis, join as joindreSymHumalis } from 'node:pa
 import { homedir as accueilSymHumalis, platform as plateformeSymHumalis } from 'node:os';
 `;
 
-export function symboliqueJs(valeur: ValeurSymboliqueRI, x: (v: Valeur) => string): string {
+export const NOMS_SYMBOLIQUE_JS = [
+  'symSymboleHumalis',
+  'symConstanteHumalis',
+  'symDecimalHumalis',
+  'symDepuisValeurHumalis',
+  'symOpposeHumalis',
+  'symBinaireHumalis',
+  'symUnaireHumalis',
+  'symLireFormuleHumalis',
+  'symEnLatexHumalis',
+  'symEnFonctionHumalis',
+  'symDeriveeHumalis',
+  'symGradientHumalis',
+  'symDevelopperHumalis',
+  'symSimplifierHumalis',
+  'symFactoriserHumalis',
+  'symSubstituerHumalis',
+  'symEvaluerHumalis',
+  'symValeurNumeriqueHumalis',
+  'symEquivalenteHumalis',
+  'symResoudreEquationHumalis',
+  'symResoudreEquationsHumalis',
+  'symPrimitiveHumalis',
+  'symIntegraleHumalis',
+  'symSerieHumalis',
+  'symLimiteHumalis',
+] as const;
+
+export function symboliqueJs(
+  valeur: ValeurSymboliqueRI,
+  x: (v: Valeur) => string,
+  options?: { async?: boolean },
+): string {
   const n: NoeudSymboliqueRI = valeur.noeud;
+  const appel = (code: string) => (options?.async ? `(await ${code})` : code);
   switch (n.genre) {
     case 'symbole':
-      return `symSymboleHumalis(${chaine(n.nom)}, ${n.ligne})`;
+      return appel(`symSymboleHumalis(${chaine(n.nom)}, ${n.ligne})`);
     case 'constante':
-      return `symConstanteHumalis(${chaine(n.constante)}, ${n.ligne})`;
+      return appel(`symConstanteHumalis(${chaine(n.constante)}, ${n.ligne})`);
     case 'decimalExact':
-      return `symDecimalHumalis(${chaine(n.ecriture)}, ${n.ligne})`;
+      return appel(`symDecimalHumalis(${chaine(n.ecriture)}, ${n.ligne})`);
     case 'depuisNombre':
-      return `symDepuisValeurHumalis(${x(n.valeur)}, ${n.ligne})`;
+      return appel(`symDepuisValeurHumalis(${x(n.valeur)}, ${n.ligne})`);
     case 'oppose':
-      return `symOpposeHumalis(${x(n.valeur)}, ${n.ligne})`;
+      return appel(`symOpposeHumalis(${x(n.valeur)}, ${n.ligne})`);
     case 'binaire':
-      return `symBinaireHumalis(${chaine(n.operateur)}, ${x(n.gauche)}, ${x(n.droite)}, ${n.ligne})`;
+      return appel(`symBinaireHumalis(${chaine(n.operateur)}, ${x(n.gauche)}, ${x(n.droite)}, ${n.ligne})`);
     case 'unaire':
-      return `symUnaireHumalis(${chaine(n.fonction)}, ${x(n.valeur)}, ${n.ligne})`;
+      return appel(`symUnaireHumalis(${chaine(n.fonction)}, ${x(n.valeur)}, ${n.ligne})`);
     case 'lireFormule':
-      return `symLireFormuleHumalis(${x(n.texte)}, ${n.ligne})`;
+      return appel(`symLireFormuleHumalis(${x(n.texte)}, ${n.ligne})`);
     case 'enLatex':
-      return `symEnLatexHumalis(${x(n.formule)}, ${n.ligne})`;
+      return appel(`symEnLatexHumalis(${x(n.formule)}, ${n.ligne})`);
+    case 'enFonction': {
+      const vars = n.variables.map((v) => x(v)).join(', ');
+      return appel(`symEnFonctionHumalis([${vars}], ${x(n.formule)}, ${n.ligne})`);
+    }
     case 'derivee':
-      return `symDeriveeHumalis(${x(n.formule)}, ${x(n.variable)}, ${n.ordre ? x(n.ordre) : '1'}, ${n.ligne})`;
+      return appel(`symDeriveeHumalis(${x(n.formule)}, ${x(n.variable)}, ${n.ordre ? x(n.ordre) : '1'}, ${n.ligne})`);
     case 'gradient':
-      return `symGradientHumalis(${x(n.formule)}, ${x(n.variables)}, ${n.ligne})`;
+      return appel(`symGradientHumalis(${x(n.formule)}, ${x(n.variables)}, ${n.ligne})`);
     case 'developper':
-      return `symDevelopperHumalis(${x(n.formule)}, ${n.ligne})`;
+      return appel(`symDevelopperHumalis(${x(n.formule)}, ${n.ligne})`);
     case 'simplifier':
-      return `symSimplifierHumalis(${x(n.formule)}, ${n.ligne})`;
+      return appel(`symSimplifierHumalis(${x(n.formule)}, ${n.ligne})`);
     case 'factoriser':
-      return `symFactoriserHumalis(${x(n.formule)}, ${n.ligne})`;
+      return appel(`symFactoriserHumalis(${x(n.formule)}, ${n.ligne})`);
     case 'substituer': {
       const paires = n.paires.map((p) => `[${x(p.cible)}, ${x(p.valeur)}]`).join(', ');
-      return `symSubstituerHumalis(${x(n.formule)}, [${paires}], ${n.ligne})`;
+      return appel(`symSubstituerHumalis(${x(n.formule)}, [${paires}], ${n.ligne})`);
     }
     case 'evaluer': {
       const paires = n.paires.map((p) => `[${x(p.cible)}, ${x(p.valeur)}]`).join(', ');
-      return `symEvaluerHumalis(${x(n.formule)}, [${paires}], ${n.ligne})`;
+      return appel(`symEvaluerHumalis(${x(n.formule)}, [${paires}], ${n.ligne})`);
     }
     case 'valeurNumerique':
-      return `symValeurNumeriqueHumalis(${x(n.formule)}, ${n.ligne})`;
+      return appel(`symValeurNumeriqueHumalis(${x(n.formule)}, ${n.ligne})`);
     case 'equivalente':
-      return `symEquivalenteHumalis(${x(n.gauche)}, ${x(n.droite)}, ${n.ligne})`;
+      return appel(`symEquivalenteHumalis(${x(n.gauche)}, ${x(n.droite)}, ${n.ligne})`);
     case 'resoudreEquation':
-      return `symResoudreEquationHumalis(${x(n.gauche)}, ${x(n.droite)}, ${x(n.variable)}, ${n.complexes ? 'true' : 'false'}, ${n.ligne})`;
+      return appel(`symResoudreEquationHumalis(${x(n.gauche)}, ${x(n.droite)}, ${x(n.variable)}, ${n.complexes ? 'true' : 'false'}, ${n.ligne})`);
     case 'resoudreEquations': {
       const eqs = n.equations.map((eq) => `[${x(eq.gauche)}, ${x(eq.droite)}]`).join(', ');
-      return `symResoudreEquationsHumalis([${eqs}], ${x(n.variables)}, ${n.ligne})`;
+      return appel(`symResoudreEquationsHumalis([${eqs}], ${x(n.variables)}, ${n.ligne})`);
     }
     case 'primitive':
-      return `symPrimitiveHumalis(${x(n.formule)}, ${x(n.variable)}, ${n.ligne})`;
+      return appel(`symPrimitiveHumalis(${x(n.formule)}, ${x(n.variable)}, ${n.ligne})`);
     case 'integrale':
-      return `symIntegraleHumalis(${x(n.formule)}, ${x(n.variable)}, ${x(n.debut)}, ${x(n.fin)}, ${n.ligne})`;
+      return appel(`symIntegraleHumalis(${x(n.formule)}, ${x(n.variable)}, ${x(n.debut)}, ${x(n.fin)}, ${n.ligne})`);
     case 'serie':
-      return `symSerieHumalis(${x(n.formule)}, ${x(n.variable)}, ${n.centre ? x(n.centre) : '0'}, ${x(n.ordre)}, ${n.ligne})`;
+      return appel(`symSerieHumalis(${x(n.formule)}, ${x(n.variable)}, ${n.centre ? x(n.centre) : '0'}, ${x(n.ordre)}, ${n.ligne})`);
     case 'limite': {
       const code = n.cote === 'droite' ? 1 : n.cote === 'gauche' ? -1 : 0;
-      return `symLimiteHumalis(${x(n.formule)}, ${x(n.variable)}, ${x(n.cible)}, ${code}, ${n.ligne})`;
+      return appel(`symLimiteHumalis(${x(n.formule)}, ${x(n.variable)}, ${x(n.cible)}, ${code}, ${n.ligne})`);
     }
   }
 }
@@ -165,6 +202,37 @@ function symEnLatexHumalis(f, ligne) {
   const texte = mod.UTF8ToString(p);
   mod._hs_liberer_texte(p);
   return texte;
+}
+
+function symEnFonctionHumalis(variables, f, ligne) {
+  const mod = __symExigerMod(ligne);
+  const form = symDepuisValeurHumalis(f, ligne);
+  const vars = variables.map((v) => symDepuisValeurHumalis(v, ligne));
+  const n = vars.length;
+  const pVars = mod._malloc(Math.max(1, n) * 4);
+  try {
+    for (let i = 0; i < n; i++) {
+      mod.HEAP32[(pVars >> 2) + i] = vars[i].ptr;
+    }
+    const ok = mod._hs_verifier_parametres(form.ptr, n, pVars);
+    if (!ok) throw __symErreur(mod, ligne);
+  } finally {
+    mod._free(pVars);
+  }
+  return function(...args) {
+    if (args.length !== n) {
+      throw new Error('la fonction numérique attend ' + n + (n > 1 ? ' nombres' : ' nombre') + ' (reçu ' + args.length + ', ligne ' + ligne + ').');
+    }
+    const paires = [];
+    for (let i = 0; i < n; i++) {
+      const v = Number(args[i]);
+      if (!Number.isFinite(v)) {
+        throw new Error('un argument numérique fini est attendu pour évaluer la fonction (ligne ' + ligne + ').');
+      }
+      paires.push([vars[i], v]);
+    }
+    return symEvaluerHumalis(form, paires, ligne);
+  };
 }
 
 function symSymboleHumalis(nom, ligne) {

@@ -1,4 +1,5 @@
 import { affecterKotlin, fichierModeleKotlin, optimiserKotlin } from './optim.js';
+import { symboliqueKotlin } from './symbolique.js';
 import { defautsKotlin } from './salons.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
@@ -353,8 +354,9 @@ export class Valeurs {
         return affecterKotlin(v, this.ctxOptim());
       case 'tournees':
       case 'emploiDuTemps':
-      case 'symbolique':
         return 'null';
+      case 'symbolique':
+        return symboliqueKotlin(v, (val) => this.x(val));
       case 'themeSombre':
         return 'Apparence.sombre()';
       case 'themeAutomatique':
