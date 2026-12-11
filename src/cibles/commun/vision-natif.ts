@@ -40,12 +40,35 @@ export const EMPREINTE_OPENCV_WINDOWS_X64 = '7f3365154dcc3543eb75855e9dd1e144e94
 export const ADRESSE_OPENCV_WINDOWS_ARM64 = `https://github.com/opencv/opencv/releases/download/${VERSION_OPENCV}/opencv-${VERSION_OPENCV}-windows-arm64.exe`;
 export const EMPREINTE_OPENCV_WINDOWS_ARM64 = '171f06fbb234da354811088651bfc350b11081d581c03512aee53d6ff0935eff';
 
-/** Empreintes des fichiers WebAssembly livrés dans ressources/vision-web/ (scripts/construire-vision-web.mjs). */
-export const FICHIERS_VISION_WEB: Readonly<Record<string, string>> = {
-  'vision-humalis.js': '7d5bdbb7bc4ad7594289cee42f49e6666e8f81eb5fe3ac79770c77ea9af05d89',
-  'vision-humalis.wasm': '357f519939f1424f0f9b2bdcb121955106035ba9e7967293f7f8123a1dff346c',
+/** Variante du module WebAssembly de vision : le noyau léger (sans dnn), ou le module complet (noyau + dnn). */
+export type VarianteVisionWeb = 'noyau' | 'dnn';
+
+/** Empreintes des fichiers du noyau WebAssembly (sans dnn ni protobuf) dans ressources/vision-web/. */
+export const FICHIERS_VISION_WEB_NOYAU: Readonly<Record<string, string>> = {
+  'vision-humalis.js': '8d9301aefdcf2d710e5fe70ed4472bc1a11aaeceafd96034a36e42913d987f2c',
+  'vision-humalis.wasm': '159339982c5a6424a5ce1963e684409a26e0406693e90e4b51228c08fdcb4626',
   LICENSE: 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
+  'LICENCES-TIERCES.txt': 'f1452b2c3808d80011a22b65362ac16e6f9cf6e95c31dd0ec0aecb76a18b3c64',
 };
+
+/** Empreintes des fichiers du module WebAssembly complet (noyau + dnn + protobuf) dans ressources/vision-web/. */
+export const FICHIERS_VISION_WEB_DNN: Readonly<Record<string, string>> = {
+  'vision-humalis-dnn.js': '4182d9429bceaa6a1e166293355a57b143201efd085d95272c09272c722c0261',
+  'vision-humalis-dnn.wasm': 'b1f920b585ce2b33add2d8c92379859967031cc8b88ecd5b24f0a8f1ce87ba92',
+  LICENSE: 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
+  'LICENCES-TIERCES-DNN.txt': 'a23510d1840047c19c0cfe546647db42e663abfd0e7aadfa5c088bd92e28e751',
+};
+
+/** Empreintes de tous les fichiers WebAssembly livrés dans ressources/vision-web/ (scripts/construire-vision-web.mjs). */
+export const FICHIERS_VISION_WEB: Readonly<Record<string, string>> = {
+  ...FICHIERS_VISION_WEB_NOYAU,
+  ...FICHIERS_VISION_WEB_DNN,
+};
+
+/** Empreintes attendues pour la variante demandée (« noyau » ou « dnn »). */
+export function fichiersAttendusVisionWeb(variante: VarianteVisionWeb = 'noyau'): Readonly<Record<string, string>> {
+  return variante === 'dnn' ? FICHIERS_VISION_WEB_DNN : FICHIERS_VISION_WEB_NOYAU;
+}
 
 /** Le WebAssembly livré dans le paquet : `ressources/vision-web/` à la racine de Humalis. */
 export const dossierVisionWeb = (): string => fileURLToPath(new URL('../../../ressources/vision-web/', import.meta.url));
@@ -114,10 +137,14 @@ export function preparerOpenCvAndroid(dire: (message: string) => void = () => {}
   return sdk;
 }
 
-/** Lit et vérifie les empreintes SHA-256 des fichiers WebAssembly d'OpenCV livrés dans le paquet. */
-export function lireVisionWeb(dossier = dossierVisionWeb()): Map<string, Buffer> {
+/**
+ * Lit et vérifie les empreintes SHA-256 des fichiers WebAssembly d'OpenCV livrés dans le paquet
+ * pour la variante demandée (« noyau » sans dnn, ou « dnn » avec noyau + dnn).
+ */
+export function lireVisionWeb(variante: VarianteVisionWeb = 'noyau', dossier = dossierVisionWeb()): Map<string, Buffer> {
+  const attendus = fichiersAttendusVisionWeb(variante);
   const fichiers = new Map<string, Buffer>();
-  for (const [nom, sha] of Object.entries(FICHIERS_VISION_WEB)) {
+  for (const [nom, sha] of Object.entries(attendus)) {
     const chemin = join(dossier, nom);
     if (!existsSync(chemin)) {
       throw new Error(`« ${nom} » (OpenCV en WebAssembly) manque dans le paquet de Humalis (ressources/vision-web) : reconstruisez-le ou réinstallez Humalis.`);
@@ -330,7 +357,9 @@ export const HUMALIS_VISION_CPP = String.raw`/*
 
 #include <opencv2/core.hpp>
 #include <opencv2/calib.hpp>
+#ifndef HUMALIS_VISION_SANS_DNN
 #include <opencv2/dnn.hpp>
+#endif
 #include <opencv2/geometry.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
@@ -1314,6 +1343,7 @@ HV_API void hv_liberer_marqueurs(HumalisMarqueur *marqueurs) {
   std::free(marqueurs);
 }
 
+#ifndef HUMALIS_VISION_SANS_DNN
 /* ─── SHA-256 (FIPS 180-4) pour vérifier l'empreinte des modèles ONNX ─── */
 static std::string calculer_sha256_hex(const uint8_t *donnees, size_t taille) {
   static const uint32_t K[64] = {
@@ -1800,6 +1830,25 @@ HV_API int hv_objets_fichier(const HumalisImage *img, const char *chemin_modele,
   }
   return hv_objets(img, octets.data(), octets.size(), sha256_attendu, etiquettes_lignes, sortie, nombre, erreur, taille_erreur);
 }
+#else
+HV_API int hv_objets(const HumalisImage *, const uint8_t *, size_t,
+                     const char *, const char *,
+                     HumalisObjet **sortie, size_t *nombre, char *erreur, size_t taille_erreur) {
+  if (sortie) *sortie = nullptr;
+  if (nombre) *nombre = 0;
+  definir_erreur(erreur, taille_erreur, "la détection d'objets ONNX (module dnn) n'est pas incluse dans le noyau WebAssembly de vision");
+  return -1;
+}
+
+HV_API int hv_objets_fichier(const HumalisImage *, const char *,
+                             const char *, const char *,
+                             HumalisObjet **sortie, size_t *nombre, char *erreur, size_t taille_erreur) {
+  if (sortie) *sortie = nullptr;
+  if (nombre) *nombre = 0;
+  definir_erreur(erreur, taille_erreur, "la détection d'objets ONNX (module dnn) n'est pas incluse dans le noyau WebAssembly de vision");
+  return -1;
+}
+#endif
 
 HV_API void hv_liberer_objets(HumalisObjet *objets, size_t nombre) {
   if (!objets) return;
@@ -2210,7 +2259,22 @@ static val js_marqueurs(const val &octets) {
   return r;
 }
 
+static bool js_avec_dnn() {
+#ifdef HUMALIS_VISION_SANS_DNN
+  return false;
+#else
+  return true;
+#endif
+}
+
 static val js_objets(const val &octets, const val &modele_octets, const std::string &sha256, const std::string &etiquettes) {
+#ifdef HUMALIS_VISION_SANS_DNN
+  (void)octets;
+  (void)modele_octets;
+  (void)sha256;
+  (void)etiquettes;
+  return erreur_js("la détection d'objets ONNX (module dnn) n'est pas incluse dans le noyau WebAssembly de vision");
+#else
   char err[512] = {0};
   HumalisImage *img = decoder_ou_erreur(octets, err, sizeof(err));
   if (!img) return erreur_js(err);
@@ -2238,6 +2302,7 @@ static val js_objets(const val &octets, const val &modele_octets, const std::str
   r.set("ok", true);
   r.set("objets", liste);
   return r;
+#endif
 }
 
 static val js_mouvement(const val &octets1, const val &octets2) {
@@ -2263,6 +2328,7 @@ static val js_mouvement(const val &octets1, const val &octets2) {
 }
 
 EMSCRIPTEN_BINDINGS(vision_humalis) {
+  emscripten::function("avecDnn", &js_avec_dnn);
   emscripten::function("infos", &js_infos);
   emscripten::function("gris", &js_gris);
   emscripten::function("redimensionner", &js_redimensionner);

@@ -29,3 +29,13 @@ version 1.9.6, licence MIT, copyright The ggml authors), construit en
 WebAssembly depuis ses sources officielles : ressources/whisper-web/ contient le
 module construit et sa licence (ressources/whisper-web/LICENSE). Les projets
 produits qui transcrivent recopient ces fichiers avec cette licence.
+
+La vision par ordinateur sur le web, le bureau, le serveur et les programmes
+Node emploie OpenCV 5.1.0 (opencv/opencv, licence Apache 2.0) construit en
+WebAssembly depuis ses sources officielles dans ressources/vision-web/, en deux
+variantes : le noyau sans dnn (vision-humalis.js, vision-humalis.wasm et
+LICENCES-TIERCES.txt pour libjpeg-turbo, libpng, libwebp, zlib et SoftFloat) et
+le module complet avec dnn (vision-humalis-dnn.js, vision-humalis-dnn.wasm et
+LICENCES-TIERCES-DNN.txt ajoutant Protocol Buffers, licence BSD-3-Clause),
+accompagnés de ressources/vision-web/LICENSE. Chaque projet produit recopie
+uniquement la variante nécessaire et ses licences.

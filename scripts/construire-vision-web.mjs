@@ -1,21 +1,25 @@
 #!/usr/bin/env node
 /**
- * Reconstruit OpenCV 5.1.0 réduit (core, imgproc, objdetect, imgcodecs, calib, video, dnn) + l'enveloppe C humalis-vision en WebAssembly
- * pour le web, le bureau (Electron) et Node : les sources officielles 5.1.0 (empreinte vérifiée), le pont
- * src/cibles/commun/vision-natif.ts (HUMALIS_VISION_H / HUMALIS_VISION_CPP / VISION_HUMALIS_WEB_CPP), emsdk à la
- * version épinglée. Les fichiers obtenus sont comparés à ceux livrés dans le paquet (ressources/vision-web) et aux
- * empreintes épinglées.
+ * Reconstruit OpenCV 5.1.0 réduit + l'enveloppe C humalis-vision en deux binaires WebAssembly pour le web,
+ * le bureau (Electron), le serveur et Node :
+ *  1) noyau (`vision-humalis.js` + `vision-humalis.wasm`) : core, imgproc, objdetect, imgcodecs, calib, video
+ *     (sans dnn ni protobuf) — recopié quand le programme n'emploie pas `objets dans … avec le modele …` ;
+ *  2) complet (`vision-humalis-dnn.js` + `vision-humalis-dnn.wasm`) : noyau + dnn + protobuf — recopié seulement
+ *     quand le programme emploie `objets dans … avec le modele …`.
+ *
+ * Les fichiers obtenus (binaires et licences) sont comparés aux empreintes épinglées dans FICHIERS_VISION_WEB
+ * et vérifiés sans aucun chemin de la machine de construction.
  *
  *   EMSDK=<dossier d'emsdk> node --experimental-loader ./scripts/charger-typescript.mjs scripts/construire-vision-web.mjs
  *
  * Avec --remplacer, les fichiers obtenus remplacent ceux de ressources/vision-web (après un changement du pont ou de
- * version) ; il faut alors épingler leurs nouvelles empreintes dans FICHIERS_VISION_WEB.
+ * version) ; il faut alors épingler leurs nouvelles empreintes dans FICHIERS_VISION_WEB_NOYAU et FICHIERS_VISION_WEB_DNN.
  *
  * Il faut : emsdk (activé à la version VERSION_EMSDK), CMake, et quelques minutes.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -58,7 +62,7 @@ const makeXcode = '/Applications/Xcode.app/Contents/Developer/usr/bin/make';
 const drapeauMake = existsSync(makeXcode) ? `-DCMAKE_MAKE_PROGRAM="${makeXcode}"` : '';
 
 if (!conserver || !existsSync(join(installation, 'lib', 'libopencv_dnn.a')) || process.argv.includes('--reconfigurer')) {
-  console.log('Configuration d\'OpenCV 5.1.0 (modules réduits S7+S8) pour WebAssembly…');
+  console.log('Configuration d\'OpenCV 5.1.0 (modules noyau + dnn) pour WebAssembly…');
   em([
     `emcmake cmake -S "${sources}" -B construction`,
     drapeauMake,
@@ -98,8 +102,9 @@ writeFileSync(join(travail, 'humalis-vision.cpp'), HUMALIS_VISION_CPP);
 writeFileSync(join(travail, 'vision_humalis_web.cpp'), VISION_HUMALIS_WEB_CPP);
 
 const dossierLib = join(installation, 'lib');
-const ordreOpenCv = [
-  'libopencv_dnn.a',
+const dossierTiers = join(dossierLib, 'opencv5', '3rdparty');
+
+const ordreNoyau = [
   'libopencv_calib.a',
   'libopencv_video.a',
   'libopencv_objdetect.a',
@@ -110,56 +115,127 @@ const ordreOpenCv = [
   'libopencv_imgproc.a',
   'libopencv_core.a',
 ];
-const bibliotheques = ordreOpenCv.map((n) => join(dossierLib, n)).filter((p) => existsSync(p));
-const dossierTiers = join(dossierLib, 'opencv5', '3rdparty');
-if (existsSync(dossierTiers)) {
-  const tiers = readdirSync(dossierTiers).filter((n) => n.endsWith('.a')).sort();
-  // zlib en dernier pour résoudre les symboles de libpng et protobuf.
-  const sansZlib = tiers.filter((n) => n !== 'libzlib.a');
-  for (const n of sansZlib) bibliotheques.push(join(dossierTiers, n));
-  if (tiers.includes('libzlib.a')) bibliotheques.push(join(dossierTiers, 'libzlib.a'));
-}
+const tiersNoyau = [
+  'liblibjpeg-turbo.a',
+  'liblibpng.a',
+  'liblibwebp.a',
+  'libzlib.a',
+];
+const ordreDnn = ['libopencv_dnn.a', ...ordreNoyau];
+const tiersDnn = [
+  'liblibjpeg-turbo.a',
+  'liblibpng.a',
+  'liblibprotobuf.a',
+  'liblibwebp.a',
+  'libzlib.a',
+];
+
 for (const obligatoire of ['libopencv_core.a', 'libopencv_imgproc.a', 'libopencv_imgcodecs.a', 'libopencv_objdetect.a', 'libopencv_calib.a', 'libopencv_video.a', 'libopencv_dnn.a']) {
   if (!existsSync(join(dossierLib, obligatoire))) throw new Error(`bibliothèque attendue absente : ${obligatoire}`);
 }
+for (const tiersObligatoire of tiersDnn) {
+  if (!existsSync(join(dossierTiers, tiersObligatoire))) throw new Error(`bibliothèque tierce attendue absente : ${tiersObligatoire}`);
+}
+
+const bibliothequesNoyau = [
+  ...ordreNoyau.map((n) => join(dossierLib, n)).filter((p) => existsSync(p)),
+  ...tiersNoyau.map((n) => join(dossierTiers, n)).filter((p) => existsSync(p)),
+];
+const bibliothequesDnn = [
+  ...ordreDnn.map((n) => join(dossierLib, n)).filter((p) => existsSync(p)),
+  ...tiersDnn.map((n) => join(dossierTiers, n)).filter((p) => existsSync(p)),
+];
 
 const sortie = join(travail, 'sortie');
+rmSync(sortie, { recursive: true, force: true });
 mkdirSync(sortie, { recursive: true });
-console.log('Édition des liens du module WebAssembly…');
-em([
-  'em++ -std=c++17',
-  drapeauxCxx,
-  'humalis-vision.cpp vision_humalis_web.cpp',
-  `-I "${travail}" -I "${join(installation, 'include', 'opencv5')}"`,
-  ...bibliotheques.map((b) => `"${b}"`),
-  '-lembind -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1',
-  '-sINITIAL_MEMORY=32MB -sMAXIMUM_MEMORY=1GB -sSTACK_SIZE=2MB',
-  '-o sortie/vision-humalis.js',
-].join(' '), travail);
+
+function lierVariante(nomSortie, bibliotheques, drapeauxSupp = []) {
+  console.log(`Édition des liens de ${nomSortie}…`);
+  em([
+    'em++ -std=c++17',
+    drapeauxCxx,
+    ...drapeauxSupp,
+    'humalis-vision.cpp vision_humalis_web.cpp',
+    `-I "${travail}" -I "${join(installation, 'include', 'opencv5')}"`,
+    ...bibliotheques.map((b) => `"${b}"`),
+    '-lembind -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1',
+    '-sINITIAL_MEMORY=32MB -sMAXIMUM_MEMORY=1GB -sSTACK_SIZE=2MB',
+    `-o sortie/${nomSortie}.js`,
+  ].join(' '), travail);
+}
+
+lierVariante('vision-humalis', bibliothequesNoyau, ['-DHUMALIS_VISION_SANS_DNN']);
+lierVariante('vision-humalis-dnn', bibliothequesDnn, []);
+
+function assemblerLicencesTierces(avecDnn) {
+  const sections = [
+    ['libjpeg-turbo (JPEG)', join(sources, '3rdparty', 'libjpeg-turbo', 'LICENSE.md')],
+    ['libpng (PNG)', join(sources, '3rdparty', 'libpng', 'LICENSE')],
+    ['libwebp (WebP)', join(sources, '3rdparty', 'libwebp', 'COPYING')],
+    ['zlib', join(sources, '3rdparty', 'zlib', 'LICENSE')],
+    ['Berkeley SoftFloat', join(installation, 'share', 'licenses', 'opencv5', 'SoftFloat-COPYING.txt')],
+  ];
+  if (avecDnn) {
+    sections.push(['Protocol Buffers (protobuf, pour OpenCV DNN)', join(sources, '3rdparty', 'protobuf', 'LICENSE')]);
+  }
+  const entete = avecDnn
+    ? 'Licences tierces embarquées dans vision-humalis-dnn.wasm (OpenCV 5.1.0 WebAssembly : noyau + module dnn).\nOpenCV 5.1.0 lui-même est sous licence Apache 2.0 (voir le fichier LICENSE joint).\n'
+    : 'Licences tierces embarquées dans vision-humalis.wasm (OpenCV 5.1.0 WebAssembly : noyau sans dnn).\nOpenCV 5.1.0 lui-même est sous licence Apache 2.0 (voir le fichier LICENSE joint).\n';
+  const corps = sections.map(([titre, chemin]) => {
+    if (!existsSync(chemin)) throw new Error(`fichier de licence attendu absent : ${chemin}`);
+    const texte = readFileSync(chemin, 'utf8').replace(/\r\n/g, '\n').trim();
+    return `${'='.repeat(72)}\n${titre}\n${'='.repeat(72)}\n\n${texte}\n`;
+  });
+  return `${entete}\n${corps.join('\n')}`;
+}
 
 const obtenus = join(travail, 'obtenus');
+rmSync(obtenus, { recursive: true, force: true });
 mkdirSync(obtenus, { recursive: true });
-for (const nom of ['vision-humalis.js', 'vision-humalis.wasm']) cpSync(join(sortie, nom), join(obtenus, nom));
+const tousLesFichiers = [
+  'vision-humalis.js',
+  'vision-humalis.wasm',
+  'vision-humalis-dnn.js',
+  'vision-humalis-dnn.wasm',
+  'LICENSE',
+  'LICENCES-TIERCES.txt',
+  'LICENCES-TIERCES-DNN.txt',
+];
+for (const nom of ['vision-humalis.js', 'vision-humalis.wasm', 'vision-humalis-dnn.js', 'vision-humalis-dnn.wasm']) {
+  cpSync(join(sortie, nom), join(obtenus, nom));
+}
 cpSync(join(sources, 'LICENSE'), join(obtenus, 'LICENSE'));
+writeFileSync(join(obtenus, 'LICENCES-TIERCES.txt'), assemblerLicencesTierces(false), 'utf8');
+writeFileSync(join(obtenus, 'LICENCES-TIERCES-DNN.txt'), assemblerLicencesTierces(true), 'utf8');
+
+// Vérification : aucun chemin de l'ordinateur qui construit ne doit fuiter dans les fichiers produits.
+const motifFuite = /\/Users\/|\/Volumes\/|\/home\/(?!web_user\b)[a-z]|C:\\\\Users/;
+for (const nom of tousLesFichiers) {
+  const contenu = readFileSync(join(obtenus, nom)).toString('latin1');
+  if (motifFuite.test(contenu)) {
+    throw new Error(`un chemin de la machine reste dans « ${nom} » : construction refusée.`);
+  }
+}
 
 const livres = dossierVisionWeb();
 const sha = (chemin) => (existsSync(chemin) ? createHash('sha256').update(readFileSync(chemin)).digest('hex') : 'absent');
 console.log('\nRésultat :');
 let tousPareils = true;
-for (const nom of ['vision-humalis.js', 'vision-humalis.wasm', 'LICENSE']) {
+for (const nom of tousLesFichiers) {
   const obtenu = sha(join(obtenus, nom));
   const attendu = FICHIERS_VISION_WEB[nom];
   const livre = sha(join(livres, nom));
   if (obtenu !== attendu || obtenu !== livre) tousPareils = false;
-  console.log(`  ${nom}  ${obtenu}${obtenu === attendu && obtenu === livre ? '  (identique au fichier livré)' : `  (épinglé : ${attendu ?? 'non épinglé'} ; livré : ${livre})`}`);
+  console.log(`  ${nom.padEnd(26)}  ${obtenu}${obtenu === attendu && obtenu === livre ? '  (identique au fichier livré)' : `  (épinglé : ${attendu || 'non épinglé'} ; livré : ${livre})`}`);
 }
 if (process.argv.includes('--remplacer')) {
   mkdirSync(livres, { recursive: true });
-  for (const nom of ['vision-humalis.js', 'vision-humalis.wasm', 'LICENSE']) cpSync(join(obtenus, nom), join(livres, nom));
+  for (const nom of tousLesFichiers) cpSync(join(obtenus, nom), join(livres, nom));
   console.log('\nLes fichiers de ressources/vision-web sont remplacés.');
 }
 if (!conserver) rmSync(travail, { recursive: true, force: true });
 if (!tousPareils) {
-  console.log('\nLes empreintes diffèrent : vérifiez la version d\'emsdk, ou épinglez les nouvelles dans src/cibles/commun/vision-natif.ts (FICHIERS_VISION_WEB).');
+  console.log('\nLes empreintes diffèrent : vérifiez la version d\'emsdk, ou épinglez les nouvelles dans src/cibles/commun/vision-natif.ts (FICHIERS_VISION_WEB_NOYAU / FICHIERS_VISION_WEB_DNN).');
   process.exitCode = 1;
 }
