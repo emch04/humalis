@@ -415,6 +415,21 @@ export const ENTREES_ERREURS_VISION: EntreeErreur[] = [
     atteignable: false,
     exemple: 'la cible godot ne prend pas en charge la vision (« niveaux de gris de ») : compilez avec --cible web, --cible apple, --cible android, --cible windows, --cible programme, --cible programme --natif ou --cible ros2.',
   },
+  {
+    // Même message que « unreal-vision » (catalogue des commandes) : l'endroit de src/analyse/vision.ts qui le produit.
+    id: 'unreal-vision-refus',
+    groupe: 'sens',
+    titre: 'Vision refusée sur la cible Unreal',
+    explication: 'La cible Unreal met en scène et rend des scènes 3d ; elle ne lie pas OpenCV.',
+    correction: 'Compile la vision avec --cible web, --cible apple, --cible android, --cible windows, --cible programme, --cible programme --natif ou --cible ros2.',
+    fautif: ROS,
+    corrige: ROS,
+    motif: 'la cible unreal ne prend pas en charge la vision',
+    gravite: 'erreur',
+    sites: 1,
+    atteignable: false,
+    exemple: 'la cible unreal ne prend pas en charge la vision (« niveaux de gris de ») : compilez avec --cible web, --cible apple, --cible android, --cible windows, --cible programme, --cible programme --natif ou --cible ros2.',
+  },
   // ─── Grammaire S8 (src/parser/vision.ts : 17 sites) ───
   e(
     'vision-marqueurs-sans-image',

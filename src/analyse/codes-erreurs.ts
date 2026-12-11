@@ -2633,6 +2633,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["attend une formule (ou une expression numérique)", "HUM-4306"],
   ["il manque « ] » à la fin de la liste d’équations", "HUM-4333"],
   ["la cible unreal ne prend pas en charge la vision", "HUM-4503"],
+  ["la cible unreal ne prend pas en charge la vision", "HUM-4503"],
   ["« attendre » ne s'utilise que dans un événement", "HUM-0077"],
   ["un bloc ne peut pas être créé dans un événement", "HUM-0094"],
   ["sans « accepte », tout fichier peut être choisi", "HUM-0309"],

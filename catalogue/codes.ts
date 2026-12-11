@@ -2027,6 +2027,7 @@ export const CODES: Record<string, string> = {
   "vision-enregistrer-hors-evenement": "HUM-0077",
   "vision-refus-carte": "HUM-3832",
   "vision-refus-godot": "HUM-3833",
+  "unreal-vision-refus": "HUM-4503",
   "vision-marqueurs-sans-image": "HUM-3834",
   "vision-objets-sans-image": "HUM-3835",
   "vision-objets-sans-modele": "HUM-3836",

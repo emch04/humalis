@@ -2591,6 +2591,7 @@ serveur "boutique" :
 - HUM-0077 « enregistrer … dans » hors d’un événement : ne s'utilise que dans un événement
 - HUM-3832 Vision refusée sur une carte ESP32 : envoyez l'image au cerveau
 - HUM-3833 Vision refusée sur la cible Godot : la cible godot ne prend pas en charge la vision
+- HUM-4503 Vision refusée sur la cible Unreal : la cible unreal ne prend pas en charge la vision
 - HUM-3834 Image manquante après « marqueurs dans » : il manque l’image après « marqueurs dans »
 - HUM-3835 Image manquante après « objets dans » : il manque l’image après « objets dans »
 - HUM-3836 Clause « avec le modele » manquante dans « objets dans … » : précisez le modèle ONNX : objets dans img avec le modele
