@@ -43,6 +43,8 @@ export type OperationSymbolique =
   | { type: 'OperationSymbolique'; operation: 'derivee'; formule: Expression; variable: Expression; ordre?: Expression; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'gradient'; formule: Expression; variables: Expression; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'developper'; formule: Expression; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'simplifier'; formule: Expression; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'factoriser'; formule: Expression; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'substituer'; remplacements: PaireSymboleExpr[]; formule: Expression; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'evaluer'; formule: Expression; valeurs: PaireSymboleExpr[]; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'valeurNumerique'; formule: Expression; ligne: number };
@@ -215,6 +217,20 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
     flux.avancer();
     const formule = outils.facteurSeul(flux);
     return { type: 'OperationSymbolique', operation: 'developper', formule, ligne };
+  }
+
+  // « simplifier f » (Y3).
+  if (estLeMot(token, 'simplifier') && !estAppelColle(flux) && commenceValeurOuParenthese(flux.regarder(1))) {
+    flux.avancer();
+    const formule = outils.facteurSeul(flux);
+    return { type: 'OperationSymbolique', operation: 'simplifier', formule, ligne };
+  }
+
+  // « factoriser f » (Y3).
+  if (estLeMot(token, 'factoriser') && !estAppelColle(flux) && commenceValeurOuParenthese(flux.regarder(1))) {
+    flux.avancer();
+    const formule = outils.facteurSeul(flux);
+    return { type: 'OperationSymbolique', operation: 'factoriser', formule, ligne };
   }
 
   // « substituer x par expr [et y par expr2 ...] dans f ».

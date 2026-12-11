@@ -349,6 +349,16 @@ export function analyserOperationSymbolique(hote: HoteSymbolique, expr: Operatio
       return FORMULE;
     }
 
+    case 'simplifier': {
+      verifierExpressionFormule(hote, expr.formule, 'simplifier');
+      return FORMULE;
+    }
+
+    case 'factoriser': {
+      verifierExpressionFormule(hote, expr.formule, 'factoriser');
+      return FORMULE;
+    }
+
     case 'substituer': {
       verifierExpressionFormule(hote, expr.formule, 'substituer … dans');
       for (const p of expr.remplacements) {

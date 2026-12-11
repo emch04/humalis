@@ -41,6 +41,10 @@ export function symboliqueJs(valeur: ValeurSymboliqueRI, x: (v: Valeur) => strin
       return `symGradientHumalis(${x(n.formule)}, ${x(n.variables)}, ${n.ligne})`;
     case 'developper':
       return `symDevelopperHumalis(${x(n.formule)}, ${n.ligne})`;
+    case 'simplifier':
+      return `symSimplifierHumalis(${x(n.formule)}, ${n.ligne})`;
+    case 'factoriser':
+      return `symFactoriserHumalis(${x(n.formule)}, ${n.ligne})`;
     case 'substituer': {
       const paires = n.paires.map((p) => `[${x(p.cible)}, ${x(p.valeur)}]`).join(', ');
       return `symSubstituerHumalis(${x(n.formule)}, [${paires}], ${n.ligne})`;
@@ -247,6 +251,18 @@ function symDevelopperHumalis(f, ligne) {
   const mod = __symExigerMod(ligne);
   const a = symDepuisValeurHumalis(f, ligne);
   return __symEmballer(mod, mod._hs_developper(a.ptr), ligne);
+}
+
+function symSimplifierHumalis(f, ligne) {
+  const mod = __symExigerMod(ligne);
+  const a = symDepuisValeurHumalis(f, ligne);
+  return __symEmballer(mod, mod._hs_simplifier(a.ptr), ligne);
+}
+
+function symFactoriserHumalis(f, ligne) {
+  const mod = __symExigerMod(ligne);
+  const a = symDepuisValeurHumalis(f, ligne);
+  return __symEmballer(mod, mod._hs_factoriser(a.ptr), ligne);
 }
 
 function symSubstituerHumalis(f, paires, ligne) {

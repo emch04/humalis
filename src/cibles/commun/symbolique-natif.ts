@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { arch, cpus, homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE } from './symbolique-meta.js';
+import { HUMALIS_SYMBOLIQUE_COUCHE_CPP } from './symbolique-couche-cpp.js';
 
 export { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE };
 export const ADRESSE_SYMENGINE = `https://github.com/symengine/symengine/archive/refs/tags/v${VERSION_SYMENGINE}.tar.gz`;
@@ -418,6 +419,8 @@ export function preparerSymboliqueWasm(options?: OptionsPreparationSymbolique): 
     '_hs_evaluer',
     '_hs_valeur_numerique',
     '_hs_est_equivalente',
+    '_hs_simplifier',
+    '_hs_factoriser',
   ];
 
   dire(`Assemblage du module WebAssembly humalis-symbolique.wasm (SymEngine ${VERSION_SYMENGINE})…`);
@@ -669,6 +672,11 @@ int hs_evaluer(const HSFormule *f, int nb, const HSFormule *const *vars, const H
 int hs_valeur_numerique(const HSFormule *f, double *sortie);
 int hs_est_equivalente(const HSFormule *a, const HSFormule *b);
 
+/* ─── Simplification et factorisation (Y3) ─────────────────────────────── */
+
+HSFormule *hs_simplifier(const HSFormule *f);
+HSFormule *hs_factoriser(const HSFormule *f);
+
 #ifdef __cplusplus
 }
 #endif
@@ -706,9 +714,11 @@ export const HUMALIS_SYMBOLIQUE_CPP = `/* Produit par Humalis : enveloppe C++17 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace SymEngine;
@@ -876,6 +886,22 @@ public:
     if (eq(*b, *E) && is_a<Log>(*e)) {
       res = down_cast<const Log &>(*e).get_arg();
       return;
+    }
+    if ((eq(*e, *rational(1, 2)) || eq(*e, *rational(-1, 2))) && is_a<Integer>(*b)) {
+      integer_class n = down_cast<const Integer &>(*b).as_integer_class();
+      if (n > 1 && n <= integer_class(1000000000000LL)) {
+        long long nv = std::stoll(n.str());
+        long long k = 1;
+        long long r = nv;
+        for (long long p = 2; p * p <= r && p <= 1000000LL; p += (p == 2 ? 1 : 2)) {
+          while (r % (p * p) == 0) { r /= (p * p); k *= p; }
+        }
+        if (k > 1) {
+          RCP<const Basic> sq = (r == 1) ? RCP<const Basic>(integer(k)) : mul(integer(k), sqrt(integer(r)));
+          res = eq(*e, *rational(1, 2)) ? sq : div(one, sq);
+          return;
+        }
+      }
     }
     res = pow(b, e);
   }
@@ -1895,4 +1921,4 @@ int hs_est_equivalente(const HSFormule *a, const HSFormule *b) {
 }
 
 } // extern "C"
-`;
+` + HUMALIS_SYMBOLIQUE_COUCHE_CPP;

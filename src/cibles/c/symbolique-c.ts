@@ -216,6 +216,22 @@ static H_PEUT_SERVIR HValeur h_sym_developper(HValeur vf, int ligne) {
   return h_sym_emballer(r, ligne);
 }
 
+static H_PEUT_SERVIR HValeur h_sym_simplifier(HValeur vf, int ligne) {
+  int lib = 0;
+  HSFormule *f = h_sym_emprunter(vf, ligne, &lib);
+  HSFormule *r = hs_simplifier(f);
+  if (lib) hs_liberer(f);
+  return h_sym_emballer(r, ligne);
+}
+
+static H_PEUT_SERVIR HValeur h_sym_factoriser(HValeur vf, int ligne) {
+  int lib = 0;
+  HSFormule *f = h_sym_emprunter(vf, ligne, &lib);
+  HSFormule *r = hs_factoriser(f);
+  if (lib) hs_liberer(f);
+  return h_sym_emballer(r, ligne);
+}
+
 static H_PEUT_SERVIR HValeur h_sym_substituer(HValeur vf, int nb, const HValeur *cibles, const HValeur *valeurs, int ligne) {
   int libf = 0;
   HSFormule *f = h_sym_emprunter(vf, ligne, &libf);
@@ -344,6 +360,10 @@ export function symboliqueC(valeur: ValeurSymboliqueRI, x: (v: Valeur) => string
       return `h_sym_gradient(${x(n.formule)}, ${x(n.variables)}, ${n.ligne})`;
     case 'developper':
       return `h_sym_developper(${x(n.formule)}, ${n.ligne})`;
+    case 'simplifier':
+      return `h_sym_simplifier(${x(n.formule)}, ${n.ligne})`;
+    case 'factoriser':
+      return `h_sym_factoriser(${x(n.formule)}, ${n.ligne})`;
     case 'substituer': {
       const nb = n.paires.length;
       const cibles = nb > 0 ? `(HValeur[]){ ${n.paires.map((p) => x(p.cible)).join(', ')} }` : 'NULL';

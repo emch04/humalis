@@ -25,6 +25,8 @@ export type NoeudSymboliqueRI =
   | { genre: 'derivee'; formule: Valeur; variable: Valeur; ordre?: Valeur; ligne: number }
   | { genre: 'gradient'; formule: Valeur; variables: Valeur; ligne: number }
   | { genre: 'developper'; formule: Valeur; ligne: number }
+  | { genre: 'simplifier'; formule: Valeur; ligne: number }
+  | { genre: 'factoriser'; formule: Valeur; ligne: number }
   | { genre: 'substituer'; formule: Valeur; paires: { cible: Valeur; valeur: Valeur }[]; ligne: number }
   | { genre: 'evaluer'; formule: Valeur; paires: { cible: Valeur; valeur: Valeur }[]; ligne: number }
   | { genre: 'valeurNumerique'; formule: Valeur; ligne: number }
@@ -147,6 +149,10 @@ export function traduireOperationSymbolique(
       });
     case 'developper':
       return sym({ genre: 'developper', formule: exacte(expr.formule), ligne: expr.ligne });
+    case 'simplifier':
+      return sym({ genre: 'simplifier', formule: exacte(expr.formule), ligne: expr.ligne });
+    case 'factoriser':
+      return sym({ genre: 'factoriser', formule: exacte(expr.formule), ligne: expr.ligne });
     case 'substituer':
       return sym({
         genre: 'substituer',
