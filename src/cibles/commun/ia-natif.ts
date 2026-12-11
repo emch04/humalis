@@ -186,10 +186,50 @@ export function installerBinairesIaAndroid(sortie: string, application: Applicat
   }
 }
 
+/** Télécharge (si absent), vérifie par SHA-256 et extrait les en-têtes et binaires Windows (x64/arm64) d'ONNX Runtime 1.32.0 (MIT). */
+export function preparerOnnxWindows(dire: (message: string) => void = () => {}): string {
+  const parent = join(dossierCache(), 'onnxruntime');
+  const extrait = join(parent, `${VERSION_ONNX_RUNTIME}-windows`);
+  if (!existsSync(join(extrait, 'include', 'onnxruntime_c_api.h'))) {
+    const nupkg = join(parent, `microsoft.ml.onnxruntime.${VERSION_ONNX_RUNTIME}.nupkg`);
+    telechargerEtVerifier(ADRESSE_ONNX_APPLE, nupkg, EMPREINTE_ONNX_APPLE, `ONNX Runtime ${VERSION_ONNX_RUNTIME} (Windows x64/arm64, licence MIT)`, dire);
+    const tmp = join(parent, `${VERSION_ONNX_RUNTIME}-win-extract`);
+    rmSync(tmp, { recursive: true, force: true });
+    mkdirSync(tmp, { recursive: true });
+    execFileSync('unzip', ['-q', '-o', nupkg, 'build/native/include/*', 'runtimes/win-x64/native/*', 'runtimes/win-arm64/native/*', 'LICENSE', '-d', tmp], { stdio: 'ignore' });
+    rmSync(extrait, { recursive: true, force: true });
+    mkdirSync(extrait, { recursive: true });
+    cpSync(join(tmp, 'build', 'native', 'include'), join(extrait, 'include'), { recursive: true });
+    cpSync(join(tmp, 'runtimes', 'win-x64', 'native'), join(extrait, 'win-x64'), { recursive: true });
+    cpSync(join(tmp, 'runtimes', 'win-arm64', 'native'), join(extrait, 'win-arm64'), { recursive: true });
+    if (existsSync(join(tmp, 'LICENSE'))) cpSync(join(tmp, 'LICENSE'), join(extrait, 'LICENSE'));
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  return extrait;
+}
+
+/** Installe les binaires ONNX Runtime Windows vérifiés (x64 et arm64) dans le projet Windows déjà écrit sur disque. */
+export function installerBinairesIaWindows(sortie: string, application: Application, dire: (m: string) => void = () => {}): void {
+  if (!emploieModeleOnnx(application)) return;
+  const src = preparerOnnxWindows(dire);
+  const dest = join(sortie, 'natif', 'onnx');
+  mkdirSync(dest, { recursive: true });
+  for (const sous of ['include', 'win-x64', 'win-arm64']) {
+    if (existsSync(join(src, sous))) cpSync(join(src, sous), join(dest, sous), { recursive: true });
+  }
+  if (existsSync(join(src, 'LICENSE'))) cpSync(join(src, 'LICENSE'), join(dest, 'LICENSE'));
+}
+
 // ─── Couche C++ commune sur llama.cpp (Apple + Android) ──────────────────
 
-export const LLAMA_HUMALIS_H = `// Produit par Humalis : moteur GGUF sur llama.cpp ${VERSION_LLAMA_CPP} (licence MIT), partagé entre Apple et Android.
+export const LLAMA_HUMALIS_H = `// Produit par Humalis : moteur GGUF sur llama.cpp ${VERSION_LLAMA_CPP} (licence MIT), partagé entre Apple, Android et Windows.
 #pragma once
+
+#if defined(_WIN32) && defined(HUMALIS_LLAMA_EXPORTS)
+#define HUMALIS_LLAMA_API __declspec(dllexport)
+#else
+#define HUMALIS_LLAMA_API
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -197,15 +237,15 @@ extern "C" {
 
 typedef void (*humalis_llama_morceau_cb)(const char *texte_utf8, void *ctx);
 
-/** Initialise les moteurs ggml/llama une fois (sur Android, dossier_backends = nativeLibraryDir ; sur Apple, NULL). */
-void humalis_llama_init(const char *dossier_backends);
+/** Initialise les moteurs ggml/llama une fois (sur Android, dossier_backends = nativeLibraryDir ; sur Apple/Windows, NULL). */
+HUMALIS_LLAMA_API void humalis_llama_init(const char *dossier_backends);
 
 /**
  * Charge (ou réutilise en cache) un fichier .gguf vérifié et génère la réponse au fil de l'eau.
  * Si grammaire_gbnf est non vide, contraint la génération par grammaire GBNF (comme <donnee>).
  * Retourne 0 en cas de succès, < 0 en cas d'erreur (raison UTF-8 dans erreur_buf).
  */
-int humalis_llama_generer(
+HUMALIS_LLAMA_API int humalis_llama_generer(
     const char *chemin_modele,
     const char *consigne,
     const char *invite,
@@ -220,7 +260,7 @@ int humalis_llama_generer(
  * Comme humalis_llama_generer, pour une conversation entière (agents de l'appareil) : n messages, chacun avec son rôle
  * ("system", "user" ou "assistant"), mis en forme par le gabarit de conversation du modèle.
  */
-int humalis_llama_generer_tours(
+HUMALIS_LLAMA_API int humalis_llama_generer_tours(
     const char *chemin_modele,
     const char *const *roles,
     const char *const *contenus,
@@ -529,8 +569,14 @@ int executer_invite(const std::string &prompt, const char *grammaire_gbnf, int m
 
 // ─── Couche C ONNX Runtime CoreML pour Apple ────────────────────────────
 
-export const ONNX_HUMALIS_H = `// Produit par Humalis : moteur ONNX Runtime ${VERSION_ONNX_RUNTIME} (licence MIT, CoreML) pour Apple.
+export const ONNX_HUMALIS_H = `// Produit par Humalis : moteur ONNX Runtime ${VERSION_ONNX_RUNTIME} (licence MIT) pour Apple et Windows.
 #pragma once
+
+#if defined(_WIN32) && defined(HUMALIS_ONNX_EXPORTS)
+#define HUMALIS_ONNX_API __declspec(dllexport)
+#else
+#define HUMALIS_ONNX_API
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -538,10 +584,10 @@ extern "C" {
 
 /**
  * Exécute un modèle .onnx vérifié avec une entrée texte UTF-8 et écrit le texte de sortie dans sortie_buf.
- * Active le fournisseur CoreML sur Apple (avec repli CPU si une opération n'est pas prise en charge).
+ * Active CoreML sur Apple (repli CPU) et CPU/DirectML sur Windows.
  * Retourne 0 en cas de succès, < 0 sinon (détail dans erreur_buf).
  */
-int humalis_onnx_executer(
+HUMALIS_ONNX_API int humalis_onnx_executer(
     const char *chemin_modele,
     const char *entree_utf8,
     char *sortie_buf,
@@ -554,12 +600,17 @@ int humalis_onnx_executer(
 #endif
 `;
 
-export const ONNX_HUMALIS_C = `// Produit par Humalis : exécution ONNX Runtime ${VERSION_ONNX_RUNTIME} (licence MIT) avec fournisseur CoreML.
+export const ONNX_HUMALIS_C = `// Produit par Humalis : exécution ONNX Runtime ${VERSION_ONNX_RUNTIME} (licence MIT, CoreML Apple / Windows).
 #include "onnx_humalis.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-#if defined(__APPLE__) && defined(__has_include) && __has_include(<onnxruntime/onnxruntime_c_api.h>)
+#if defined(_WIN32)
+#include <windows.h>
+#include "onnxruntime_c_api.h"
+#define HUMALIS_ORT_DISPO 1
+#elif defined(__APPLE__) && defined(__has_include) && __has_include(<onnxruntime/onnxruntime_c_api.h>)
 #include <onnxruntime/onnxruntime_c_api.h>
 #if __has_include(<onnxruntime/coreml_provider_factory.h>)
 #include <onnxruntime/coreml_provider_factory.h>
@@ -612,7 +663,18 @@ int humalis_onnx_executer(
     if (stCoreml) api->ReleaseStatus(stCoreml);
 #endif
 
+#ifdef _WIN32
+    {
+        int n_w = MultiByteToWideChar(CP_UTF8, 0, chemin_modele ? chemin_modele : "", -1, NULL, 0);
+        wchar_t *chemin_w = (n_w > 0) ? (wchar_t *)malloc((size_t)n_w * sizeof(wchar_t)) : NULL;
+        if (!chemin_w) { ecrire_msg(erreur_buf, erreur_cap, "Chemin du modèle ONNX illisible."); goto fin; }
+        MultiByteToWideChar(CP_UTF8, 0, chemin_modele, -1, chemin_w, n_w);
+        st = api->CreateSession(env, chemin_w, opts, &session);
+        free(chemin_w);
+    }
+#else
     st = api->CreateSession(env, chemin_modele, opts, &session);
+#endif
     if (st) { ecrire_msg(erreur_buf, erreur_cap, api->GetErrorMessage(st)); api->ReleaseStatus(st); goto fin; }
     st = api->GetAllocatorWithDefaultOptions(&alloc);
     if (st) { ecrire_msg(erreur_buf, erreur_cap, api->GetErrorMessage(st)); api->ReleaseStatus(st); goto fin; }

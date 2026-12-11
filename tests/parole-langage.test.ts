@@ -279,7 +279,7 @@ describe('IA7 — Code produit par cible et refus avec la ligne', () => {
     expect(pages).toContain('lireAVoixHaute(');
   });
 
-  it('Windows lit à voix haute (Windows.Media.SpeechSynthesis) et refuse « transcrire » avec la ligne', () => {
+  it('Windows lit à voix haute (Windows.Media.SpeechSynthesis) et transcrit sur l’appareil (WAV D6, WinRT, whisper.cpp)', () => {
     const lecture = genererProjetWindows(application(LECTURE_SEULE), options);
     expect(lecture.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const cs = [...lecture.fichiers.values()].join('\n');
@@ -287,8 +287,16 @@ describe('IA7 — Code produit par cible et refus avec la ligne', () => {
     expect(cs).toContain('Parole.LireAVoixHaute(');
     expect(cs).toContain('net10.0-windows10.0.19041.0');
 
-    const dictee = genererProjetWindows(application(DICTEE), options).diagnostics.filter((d) => d.gravite === 'erreur');
-    expect(dictee.some((d) => d.ligne === 10 && d.message.includes('transcrire'))).toBe(true);
+    const dictee = genererProjetWindows(application(DICTEE), { ...options, modelesIa: MODELE, whisperWindows: true });
+    expect(dictee.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(dictee.fichiers.get('Pages/PageDictee.cs')).toContain('Parole.Transcrire(');
+    expect(dictee.fichiers.get('Humalis/Parole.cs')).toContain('humalis_whisper_transcrire');
+    expect(dictee.fichiers.get('Humalis/Parole.cs')).toContain('TelechargementBorneHumalis.Telecharger(');
+    expect(dictee.fichiers.has('natif/whisper/CMakeLists.txt')).toBe(true);
+    expect(dictee.fichiers.has('Humalis/TelechargementBorne.cs')).toBe(true);
+
+    const sansWhisper = genererProjetWindows(application(DICTEE), { ...options, modelesIa: MODELE });
+    expect(sansWhisper.diagnostics.find((d) => d.gravite === 'avertissement' && d.message.includes('ggml-base-q5_1.bin'))?.ligne).toBe(10);
   });
 
   it('Site statique et Godot refusent la parole avec la ligne et un message clair', () => {

@@ -252,14 +252,18 @@ describe('IA4 — P11 : code produit (moteur, Apple, Android) et refus (Windows,
     expect(kotlin).toContain('AccordsAgent.liste.filter { it.compte == compte }');
   });
 
-  it('refuse « parler a agent » avec la ligne et un message clair sur Windows, site statique, C et Godot', () => {
+  it('produit le C# Windows et refuse « parler a agent » avec la ligne sur site statique, C et Godot', () => {
     const { application } = compiler(SERVEUR_AGENT + '\n' + PAGE_P11);
     const app = application!;
 
-    // Windows
-    const win = genererProjetWindows(app, { nom: 'aide', source: 'aide.humalis' }).diagnostics.filter((d) => d.gravite === 'erreur');
-    expect(win.length).toBeGreaterThan(0);
-    expect(win.some((d) => d.message.includes('parler a agent') && d.ligne > 0)).toBe(true);
+    // Windows : produit Agents.cs et les cartes d'accord WPF
+    const win = genererProjetWindows(app, { nom: 'aide', source: 'aide.humalis' });
+    expect(win.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const cs = [...win.fichiers.values()].join('\n');
+    expect(cs).toContain('AgentsServeur.Parler("/api/aide"');
+    expect(cs).toContain('AccordsAgent.Installer(');
+    expect(cs).toContain('Accepter');
+    expect(cs).toContain('Refuser');
 
     // Site statique
     const stat = verifierPourLeStatique(app).filter((d) => d.gravite === 'erreur');

@@ -250,12 +250,14 @@ page "notes" :
     expect(kt).toContain('Serveur.demanderIa');
   });
 
-  it('Windows, Site statique, C, Godot et Programme CLI refusent « sur l’appareil » avec la ligne et un message clair', () => {
+  it('Windows produit IaAppareil.cs ; Site statique, C, Godot et Programme CLI refusent « sur l’appareil » avec la ligne', () => {
     const source = `ia "locale" sur l'appareil\n\n${PAGE_NOTES('locale')}`;
     const app = application(source);
 
-    const win = genererProjetWindows(app, { nom: 'notes', source: 'notes.humalis' }).diagnostics.filter((d) => d.gravite === 'erreur');
-    expect(win.some((d) => d.ligne === 1 && /sur l'appareil|appareil/i.test(d.message))).toBe(true);
+    const win = genererProjetWindows(app, { nom: 'notes', source: 'notes.humalis' });
+    expect(win.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(win.fichiers.has('Humalis/IaAppareil.cs')).toBe(true);
+    expect(win.fichiers.has('Humalis/TelechargementBorne.cs')).toBe(true);
 
     const stat = verifierPourLeStatique(app).filter((d) => d.gravite === 'erreur');
     expect(stat.some((d) => d.ligne === 1 && /sur l'appareil|appareil/i.test(d.message))).toBe(true);

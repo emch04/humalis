@@ -230,11 +230,14 @@ describe('IA6 — code produit par cible et refus avec la ligne', () => {
     expect(ia).toContain('fun ouvrirConversationAgent');
   });
 
-  it('Windows, le site statique, le C, le programme et Godot refusent l’agent avec sa ligne', () => {
+  it('Windows produit AgentsAppareil.cs ; le site statique, le C, le programme et Godot refusent l’agent avec sa ligne', () => {
     const app = application(CARNET);
+    const win = genererProjetWindows(app, { nom: 'carnet', source: 'carnet.humalis' });
+    expect(win.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(win.fichiers.has('Humalis/AgentsAppareil.cs')).toBe(true);
+    expect(win.fichiers.get('Humalis/IaAppareil.cs')).toContain('OuvrirConversationAgent');
     const surLAgent = (liste: { gravite: string; ligne?: number; message: string }[]) =>
       liste.some((d) => d.gravite === 'erreur' && d.ligne === 15 && d.message.includes('agent'));
-    expect(surLAgent(genererProjetWindows(app, { nom: 'carnet', source: 'carnet.humalis' }).diagnostics)).toBe(true);
     expect(surLAgent(verifierPourLeStatique(app))).toBe(true);
     expect(surLAgent(verifierPourC(app))).toBe(true);
     expect(surLAgent(verifierPourLeProgramme(app))).toBe(true);

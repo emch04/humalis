@@ -272,10 +272,12 @@ describe('les cibles', () => {
     expect(kotlin).toContain('Serveur.classerIa(');
   });
 
-  it('Windows et le site statique refusent les outils, avec le nom de la phrase', () => {
+  it('Windows produit les outils IA, et le site statique les refuse avec le nom de la phrase', () => {
     for (const [source, mot] of [[PAGE_P4, 'demander a ia'], [PAGE_P6, 'classer']] as const) {
       const a = application(source);
-      expect(genererProjetWindows(a, { nom: 'essai', source: 'essai.humalis' }).diagnostics.map((d) => d.message).join('\n')).toContain(mot);
+      const win = genererProjetWindows(a, { nom: 'essai', source: 'essai.humalis' });
+      expect(win.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+      expect(win.fichiers.has('Humalis/IaServeur.cs')).toBe(true);
       expect(verifierPourLeStatique(a).map((d) => d.message).join('\n')).toContain(mot);
     }
   });

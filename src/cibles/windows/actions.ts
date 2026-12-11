@@ -37,6 +37,8 @@ interface Cadre {
   minuterie?: string;
   /** Dans une boucle : « arreter » en sort. */
   boucle: boolean;
+  /** Dans un outil déplié d'un agent de l'appareil (IA6) : « rendre » rend du JSON. */
+  outil?: boolean;
 }
 
 /** Les sources (« source "boutique" ») en C# : Sources.Boutique. */
@@ -227,10 +229,15 @@ export class EcrivainActions {
         e.ligne('}');
         return;
       }
-      case 'rendre':
+      case 'rendre': {
+        if (c.outil) {
+          e.ligne(`return AgentsAppareil.Json(${this.x.expr(a.valeur)});`);
+          return;
+        }
         const entier = this.hote.retourEntier;
         e.ligne(`return ${entier ? this.x.versEntier(a.valeur, entier.ou, entier.ouRien) : this.x.lue(a.valeur)};`);
         return;
+      }
       case 'produire':
         e.ligne(`yield return ${this.x.lue(a.valeur)};`);
         return;
@@ -368,9 +375,123 @@ export class EcrivainActions {
         }
         return;
       }
-      case 'transcription':
-        this.hote.situer?.(a.ligne);
-        return this.hote.refuser('« transcrire »');
+      case 'transcription': {
+        if (!this.hote.dansUnePage) return this.hote.refuser('« transcrire » dans une fonction');
+        const lieu = this.lieu(a.variable);
+        if (!lieu) return;
+        const n = ++this.numero;
+        e.ligne(`var hTexte${n} = await Parole.Transcrire(${this.x.expr(a.audio)});`);
+        const ecrire = this.affecter(lieu, a.variable, `hTexte${n}`);
+        if (ecrire) e.ligne(`if (hTexte${n} is not null) ${ecrire}`);
+        return;
+      }
+      case 'demandeIa': {
+        if (!this.hote.dansUnePage) return this.hote.refuser('« demander a ia » dans une fonction');
+        const lieu = this.lieu(a.variable);
+        if (!lieu) return;
+        const q = a.question;
+        const avecValeurs = q.type === 'texte' && !q.versions && q.parties.some((p) => 'variable' in p);
+        const questionMorceaux = (): string => {
+          if (!avecValeurs || q.type !== 'texte') return this.x.enTexte(q);
+          const items = q.parties.map((p) => ('variable' in p
+            ? `V.FicheDe(("d", ${this.x.enTexte({ type: 'texte', parties: [p] })}))`
+            : `V.FicheDe(("t", ${chaineCs(p.texte)}))`));
+          return `new Liste { ${items.join(', ')} }`;
+        };
+        const ecrireValeur = (v: string) => this.affecter(lieu, a.variable, a.comme !== undefined ? v : `V.T(${v})`) ?? '';
+        if (a.appareil) {
+          const methode = c.essai ? 'DemanderOuEchouer' : 'Demander';
+          const commeArg = a.comme !== undefined ? chaineCs(a.comme) : 'null';
+          e.ligne(`await IaAppareil.${methode}(${chaineCs(a.ia ?? '')}, ${questionMorceaux()}, ${commeArg}, hRep => { ${ecrireValeur('hRep')} });`);
+          return;
+        }
+        if (a.comme !== undefined || a.image || avecValeurs) {
+          const n = ++this.numero;
+          if (a.image) {
+            if (c.essai) {
+              e.ligne(`var hImg${n} = IaServeur.ImageIa(${this.x.expr(a.image)});`);
+            } else {
+              e.ligne(`Fiche hImg${n};`);
+              e.ligne(`try { hImg${n} = IaServeur.ImageIa(${this.x.expr(a.image)}); }`);
+              e.ligne(`catch (ErreurHumalis hErrImg${n}) { Messages.Afficher(hErrImg${n}.Message, "erreur"); return; }`);
+            }
+          }
+          const paires = [
+            `("question", ${questionMorceaux()})`,
+            ...(a.ia !== undefined ? [`("ia", ${chaineCs(a.ia)})`] : []),
+            ...(a.comme !== undefined ? [`("comme", ${chaineCs(a.comme)})`] : []),
+            ...(a.image ? [`("image", hImg${n})`] : []),
+          ];
+          const methode = c.essai ? 'DemanderAvecOuEchouer' : 'DemanderAvec';
+          e.ligne(`await IaServeur.${methode}(V.FicheDe(${paires.join(', ')}), hRep => { ${ecrireValeur('hRep')} });`);
+          return;
+        }
+        const init = this.affecter(lieu, a.variable, '""');
+        if (init) e.ligne(init);
+        const lireActuel = lieu.signal ? `${lieu.signal}.Valeur` : lieu.lire;
+        const ajout = this.affecter(lieu, a.variable, `V.T(${lireActuel}) + hMorceau`) ?? '';
+        const methode = c.essai ? 'DemanderOuEchouer' : 'Demander';
+        const iaArg = a.ia !== undefined ? chaineCs(a.ia) : 'null';
+        e.ligne(`await IaServeur.${methode}(${this.x.enTexte(q)}, ${iaArg}, hMorceau => { ${ajout} });`);
+        return;
+      }
+      case 'classerIa': {
+        if (!this.hote.dansUnePage) return this.hote.refuser('« classer » dans une fonction');
+        const lieu = this.lieu(a.variable);
+        if (!lieu) return;
+        const ecrire = this.affecter(lieu, a.variable, 'V.T(hRep)') ?? '';
+        const methode = c.essai ? 'DemanderAvecOuEchouer' : 'DemanderAvec';
+        e.ligne(`await IaServeur.${methode}(V.FicheDe(("classer", ${this.x.enTexte(a.valeur)}), ("parmi", (double)${a.parmi})), hRep => { ${ecrire} });`);
+        return;
+      }
+      case 'parlerAgent': {
+        if (!this.hote.dansUnePage) return this.hote.refuser('« parler a agent » dans une fonction');
+        const lieu = this.lieu(a.variable);
+        if (!lieu) return;
+        const init = this.affecter(lieu, a.variable, '""');
+        if (init) e.ligne(init);
+        const ecrire = this.affecter(lieu, a.variable, 'hRep') ?? '';
+        if (a.appareil) {
+          const n = ++this.numero;
+          e.ligne(`var hOutils${n} = new Dictionary<string, OutilAgentHumalis>(StringComparer.Ordinal)`);
+          e.ligne('{');
+          e.indenter(() => {
+            for (const outil of a.outils ?? []) {
+              e.ligne(`[${chaineCs(outil.nom)}] = async argumentsOutil =>`);
+              e.ligne('{');
+              const noms: [string, Lieu][] = [];
+              e.indenter(() => {
+                for (const p of outil.parametres) {
+                  const nom = nomCs(p.nom);
+                  const lu = `argumentsOutil.GetValueOrDefault(${chaineCs(p.cle)})`;
+                  const conv = p.typeValeur.genre === 'nombre'
+                    ? `AgentsAppareil.Nombre(${lu})`
+                    : p.typeValeur.genre === 'booleen'
+                      ? `AgentsAppareil.Booleen(${lu})`
+                      : `AgentsAppareil.Texte(${lu})`;
+                  e.ligne(`object? ${nom} = ${conv};`);
+                  noms.push([p.nom, { lire: nom, locale: nom }]);
+                }
+              });
+              this.branche(e, outil.corps, { ...c, essai: true, outil: true }, noms);
+              if (!outil.rend || !outil.corps.some((x) => x.type === 'rendre')) {
+                e.indenter(() => {
+                  e.ligne('await Task.CompletedTask;');
+                  e.ligne(outil.rend ? 'return "null";' : 'return null;');
+                });
+              }
+              e.ligne('},');
+            }
+          });
+          e.ligne('};');
+          const methode = c.essai ? 'ParlerOuEchouer' : 'Parler';
+          e.ligne(`await AgentsAppareil.${methode}(${chaineCs(a.agent)}, ${this.x.enTexte(a.message)}, hOutils${n}, hRep => { ${ecrire} });`);
+          return;
+        }
+        const methode = c.essai ? 'ParlerOuEchouer' : 'Parler';
+        e.ligne(`await AgentsServeur.${methode}(${chaineCs(a.route)}, ${chaineCs(a.agent)}, ${this.x.enTexte(a.message)}, hRep => { ${ecrire} });`);
+        return;
+      }
       case 'lectureVoix':
         e.ligne(`await Parole.LireAVoixHaute(${this.x.enTexte(a.texte)});`);
         return;
@@ -721,9 +842,6 @@ const NOMS_ACTIONS: Partial<Record<Action['type'], string>> = {
   connexionApple: 'se connecter avec apple',
   invitation: 'inviter',
   changementCompte: 'changer compte',
-  demandeIa: 'demander a ia',
-  parlerAgent: 'parler a agent',
-  classerIa: 'classer',
   activationNotifications: 'activer notifications',
   prisePhoto: 'photo dans',
   localisation: 'position dans',

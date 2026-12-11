@@ -205,3 +205,167 @@ EMSCRIPTEN_BINDINGS(whisper_humalis) {
     emscripten::function("transcrire", &transcrire);
 }
 `;
+
+/** En-tête C de l'enveloppe Windows `whisper_humalis.dll` (appelée par P/Invoke depuis C#). */
+export const WHISPER_HUMALIS_WIN_H = `// Produit par Humalis : enveloppe C de whisper.cpp ${VERSION_WHISPER} (licence MIT) pour Windows (P/Invoke).
+#pragma once
+
+#if defined(_WIN32) && defined(HUMALIS_WHISPER_EXPORTS)
+#define HUMALIS_WHISPER_API __declspec(dllexport)
+#else
+#define HUMALIS_WHISPER_API
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Transcrit des échantillons audio mono 16 kHz (float32) avec un modèle ggml vérifié.
+ * Retourne 0 en cas de succès (texte UTF-8 dans sortie_buf), < 0 sinon (message dans erreur_buf).
+ */
+HUMALIS_WHISPER_API int humalis_whisper_transcrire(
+    const char *chemin_modele,
+    const float *echantillons,
+    int n_echantillons,
+    const char *langue,
+    char *sortie_buf,
+    int sortie_cap,
+    char *erreur_buf,
+    int erreur_cap);
+
+#ifdef __cplusplus
+}
+#endif
+`;
+
+/** Implémentation C++ de `whisper_humalis.dll` sur whisper.cpp v1.9.6 (MIT). */
+export const WHISPER_HUMALIS_WIN_CPP = `// Produit par Humalis : transcription locale sur Windows par whisper.cpp ${VERSION_WHISPER} (licence MIT).
+#include "whisper_humalis.h"
+#include "whisper.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <thread>
+
+namespace {
+
+std::mutex g_mutex_whisper;
+std::string g_modele_chemin;
+whisper_context *g_ctx = nullptr;
+
+void silence_whisper(enum ggml_log_level, const char *, void *) {}
+
+void ecrire(char *buf, int cap, const char *msg) {
+    if (!buf || cap <= 0) return;
+    std::snprintf(buf, static_cast<size_t>(cap), "%s", msg ? msg : "");
+}
+
+} // namespace
+
+extern "C" int humalis_whisper_transcrire(
+    const char *chemin_modele,
+    const float *echantillons,
+    int n_echantillons,
+    const char *langue,
+    char *sortie_buf,
+    int sortie_cap,
+    char *erreur_buf,
+    int erreur_cap) {
+    if (!chemin_modele || chemin_modele[0] == '\\0') {
+        ecrire(erreur_buf, erreur_cap, "Chemin du modèle de transcription manquant.");
+        return -1;
+    }
+    if (!echantillons || n_echantillons <= 0) {
+        ecrire(erreur_buf, erreur_cap, "L'enregistrement est vide : il n'y a rien à transcrire.");
+        return -2;
+    }
+    std::lock_guard<std::mutex> verrou(g_mutex_whisper);
+    whisper_log_set(silence_whisper, nullptr);
+    if (g_modele_chemin != chemin_modele || !g_ctx) {
+        if (g_ctx) { whisper_free(g_ctx); g_ctx = nullptr; }
+        g_modele_chemin.clear();
+        whisper_context_params cparams = whisper_context_default_params();
+        cparams.use_gpu = false;
+        g_ctx = whisper_init_from_file_with_params(chemin_modele, cparams);
+        if (!g_ctx) {
+            ecrire(erreur_buf, erreur_cap, "Le modèle de transcription ne peut pas être chargé.");
+            return -3;
+        }
+        g_modele_chemin = chemin_modele;
+    }
+    whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    params.print_progress = false;
+    params.print_realtime = false;
+    params.print_timestamps = false;
+    params.print_special = false;
+    params.translate = false;
+    params.no_context = true;
+    params.language = (langue && langue[0] != '\\0') ? langue : "fr";
+    int coeurs = static_cast<int>(std::thread::hardware_concurrency());
+    params.n_threads = std::max(1, std::min(8, coeurs > 1 ? coeurs - 1 : 2));
+    if (whisper_full(g_ctx, params, echantillons, n_echantillons) != 0) {
+        ecrire(erreur_buf, erreur_cap, "La transcription a échoué.");
+        return -4;
+    }
+    std::string texte;
+    const int n = whisper_full_n_segments(g_ctx);
+    for (int i = 0; i < n; ++i) {
+        const char *seg = whisper_full_get_segment_text(g_ctx, i);
+        if (seg) texte += seg;
+    }
+    ecrire(sortie_buf, sortie_cap, texte.c_str());
+    return 0;
+}
+`;
+
+/** Fichiers CMake et C++ de `whisper_humalis.dll` dans `natif/whisper/` du projet Windows. */
+export function fichiersWhisperWindows(dossier = 'natif/whisper'): Map<string, string> {
+  const cmake = `# Produit par Humalis : whisper_humalis.dll sur whisper.cpp ${VERSION_WHISPER} (licence MIT, SHA-256 ${EMPREINTE_SOURCES_WHISPER}).
+cmake_minimum_required(VERSION 3.20)
+project(whisper_humalis CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_library(whisper_humalis SHARED whisper_humalis.cpp)
+target_compile_definitions(whisper_humalis PRIVATE HUMALIS_WHISPER_EXPORTS)
+set_target_properties(whisper_humalis PROPERTIES PREFIX "")
+
+if(EXISTS "\${CMAKE_CURRENT_SOURCE_DIR}/whisper.cpp/CMakeLists.txt")
+  set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+  set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+  add_subdirectory(whisper.cpp)
+  target_include_directories(whisper_humalis PRIVATE whisper.cpp/include whisper.cpp/ggml/include)
+  target_link_libraries(whisper_humalis PRIVATE whisper)
+elseif(DEFINED ENV{HUMALIS_WHISPER_WIN})
+  target_include_directories(whisper_humalis PRIVATE "$ENV{HUMALIS_WHISPER_WIN}/include")
+  target_link_libraries(whisper_humalis PRIVATE "$ENV{HUMALIS_WHISPER_WIN}/lib/whisper.lib")
+else()
+  message(FATAL_ERROR "whisper.cpp ${VERSION_WHISPER} introuvable : compilez avec humalis compile ou définissez HUMALIS_WHISPER_WIN.")
+endif()
+`;
+  return new Map([
+    [`${dossier}/CMakeLists.txt`, cmake],
+    [`${dossier}/whisper_humalis.h`, WHISPER_HUMALIS_WIN_H],
+    [`${dossier}/whisper_humalis.cpp`, WHISPER_HUMALIS_WIN_CPP],
+  ]);
+}
+
+export function licencesTiercesWhisperWindows(): string {
+  return `## whisper.cpp (${VERSION_WHISPER})
+- Licence : MIT (https://github.com/ggml-org/whisper.cpp)
+- Empreinte SHA-256 des sources officielles : \`${EMPREINTE_SOURCES_WHISPER}\`
+- Usage : transcription vocale sur l'appareil via \`whisper_humalis.dll\` (P/Invoke).`;
+}
+
+/** Recopie les sources officielles vérifiées de whisper.cpp v1.9.6 dans `natif/whisper/whisper.cpp/` du projet Windows. */
+export function installerWhisperWindows(sortie: string, dire: (m: string) => void = () => {}): void {
+  const sources = preparerSourcesWhisper(dire);
+  copierSourcesWhisper(sources, join(sortie, 'natif', 'whisper', 'whisper.cpp'));
+}

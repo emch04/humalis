@@ -11,6 +11,7 @@ import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { executerDansChromium } from '../src/outils/tests-web.js';
 import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
@@ -28,7 +29,7 @@ const CARNET = readFileSync('exemples/zone-ia/carnet.humalis', 'utf8');
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml' };
 
 describe('l’exemple de la Zone 4 se compile pour chaque cible annoncée', () => {
-  for (const [nom, source, cibles] of [['boutique', BOUTIQUE, ['web', 'desktop', 'apple', 'android']], ['carnet', CARNET, ['web', 'desktop', 'apple', 'android']]] as const) {
+  for (const [nom, source, cibles] of [['boutique', BOUTIQUE, ['web', 'desktop', 'apple', 'android', 'windows']], ['carnet', CARNET, ['web', 'desktop', 'apple', 'android', 'windows']]] as const) {
     it(`${nom} : ${cibles.join(', ')}${nom === 'boutique' ? ' et le serveur' : ''}`, () => {
       const { application, diagnostics } = compiler(source);
       expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
@@ -38,7 +39,8 @@ describe('l’exemple de la Zone 4 se compile pour chaque cible annoncée', () =
         const produit = cible === 'web' ? { diagnostics: [], fichiers: genererProjetMoteur(app, options) }
           : cible === 'desktop' ? { diagnostics: [], fichiers: genererProjetDesktop(app, options) }
           : cible === 'apple' ? genererProjetApple(app, options)
-          : genererProjetAndroid(app, options);
+          : cible === 'android' ? genererProjetAndroid(app, options)
+          : genererProjetWindows(app, options);
         expect(produit.diagnostics.filter((d: { gravite: string }) => d.gravite === 'erreur').map((d: { message: string }) => d.message), cible).toEqual([]);
         expect(produit.fichiers.size, cible).toBeGreaterThan(0);
       }

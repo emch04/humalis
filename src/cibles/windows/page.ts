@@ -349,6 +349,19 @@ export class GenerateurBloc implements HoteActions {
     });
     for (const { g, boucles } of this.enAttente) this.enregistrer(g, boucles);
     for (const g of ecran.gestionnaires) this.enregistrer(g, []);
+    // « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : relue 300 ms après le dernier changement du texte.
+    for (const r of ecran.recherchesSens ?? []) {
+      const lieu = this.portee.variables.get(r.variable);
+      if (!lieu?.signal) continue;
+      const pause = this.nomUnique('hProchesPause');
+      const jeton = this.nomUnique('hProchesJeton');
+      const texte = this.x.enTexte(r.texte);
+      this.constructeur.push(
+        `var ${pause} = new Pause(300, async () => { var ${jeton} = Jeton(${chaineCs(r.variable)}); var hLus = await IaServeur.Proches(${chaineCs('/api/' + r.adresse)}, ${texte}, ${r.nombre}); if (EstDernier(${chaineCs(r.variable)}, ${jeton})) ${lieu.signal}.Ecrire(hLus); });`,
+        `Arreter(${pause});`,
+        `Arreter(new Effet(() => { _ = ${texte}; ${pause}.Relancer(); }));`,
+      );
+    }
     for (const champ of this.portee.champs.values()) champsEtat.push(`private readonly Signal ${champ.signal} = new(${champ.sorte === 'case' ? 'false' : champ.sorte === 'nombre' ? 'null' : '""'});`);
     this.ligne = ecran.ligne;
     const vue = this.racine ? this.styler(this.vue(ecran.vue, [], undefined), this.racine.classes, this.racine.options, 'bloc') : this.vue(ecran.vue, [], undefined);

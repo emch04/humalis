@@ -81,12 +81,12 @@ import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
 import { validerTableModelesIa, type TableModelesIa } from './cibles/commun/ia-appareil.js';
 import { emploiDeLaParole, modeleDeTranscription, verifierParolePourCible } from './cibles/commun/parole.js';
-import { copierSourcesWhisper, dossierCacheHumalis, lireWhisperWeb, preparerSourcesWhisper, preparerWhisperApple } from './cibles/commun/whisper-natif.js';
+import { copierSourcesWhisper, dossierCacheHumalis, installerWhisperWindows, lireWhisperWeb, preparerSourcesWhisper, preparerWhisperApple } from './cibles/commun/whisper-natif.js';
 import { lireVisionWeb, preparerOpenCvAndroid, preparerOpenCvApple } from './cibles/commun/vision-natif.js';
 import { modelesVisionDans } from './analyse/vision.js';
 import { partiesWebDe, utiliseVision, utiliseVisionDnn } from './ri/actions.js';
 import { transcritAvecWhisper } from './cibles/moteur/parole.js';
-import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, installerBinairesIaApple } from './cibles/commun/ia-natif.js';
+import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, installerBinairesIaApple, installerBinairesIaWindows } from './cibles/commun/ia-natif.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
 import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT, VERSION_GODOT as VERSION_GODOT_CLI } from './cibles/godot/projet.js';
@@ -1671,13 +1671,32 @@ function compileWindows(application: Application, chemin: string, sortie: string
   const basis = sourcesBasisSiBesoin(application, medias);
   const donneesTableaux = donneesDesPagesNatives(application, chemin);
   if (!donneesTableaux) return 1;
-  const { fichiers, diagnostics } = genererProjetWindows(application, { nom, source: basename(chemin), fichiersStyle, medias, natifs, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const modelesIa = lireModelesIa(application, chemin, true);
+  if (modelesIa === null) return 1;
+  const whisperWindows = emploiDeLaParole(application).transcrire !== undefined && modeleDeTranscription(modelesIa) !== undefined;
+  const { fichiers, diagnostics } = genererProjetWindows(application, { nom, source: basename(chemin), fichiersStyle, medias, natifs, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(whisperWindows ? { whisperWindows: true } : {}), ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Windows : rien n\'a été écrit.');
     return 1;
   }
   ecrire(sortie, fichiers);
+  if (emploieModeleOnnx(application)) {
+    try {
+      installerBinairesIaWindows(sortie, application, (m) => console.error(m));
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
+  if (whisperWindows) {
+    try {
+      installerWhisperWindows(sortie, (m) => console.error(m));
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return 1;
+    }
+  }
   console.error(`Projet Windows (C# et WPF) écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   const produit = fichiers.has('Natif/textures/CMakeLists.txt') ? 'le .exe et sa DLL de textures' : 'un seul fichier .exe';
   console.error(`Pour le construire : dotnet build, puis dotnet publish -c Release -r win-x64 pour ${produit} (voir LISEZMOI.md).`);

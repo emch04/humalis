@@ -131,9 +131,12 @@ describe('« demander a ia "nom" "…" dans reponse » depuis une page', () => {
     expect(kotlin).toContain('suspend fun demanderIa(question: String, ia: String? = null, recevoir: (String) -> Unit)');
   });
 
-  it('Windows et le site statique refusent la forme nommée comme la forme sans nom', () => {
+  it('Windows produit la forme nommée, et le site statique la refuse comme la forme sans nom', () => {
     const a = application(serveur(DEUX) + '\n' + page('demander a ia "rapide" "Bonjour" dans reponse'));
-    expect(genererProjetWindows(a, { nom: 'essai', source: 'essai.humalis' }).diagnostics.map((d) => d.message).join('\n')).toContain('demander a ia');
+    const win = genererProjetWindows(a, { nom: 'essai', source: 'essai.humalis' });
+    expect(win.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(win.fichiers.get('Pages/PageAide.cs')).toContain('IaServeur.Demander("Bonjour", "rapide"');
+    expect(win.fichiers.has('Humalis/IaServeur.cs')).toBe(true);
     expect(verifierPourLeStatique(a).map((d) => d.message).join('\n')).toContain('demander a ia');
   });
 });

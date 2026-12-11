@@ -68,7 +68,15 @@ import { GRAPHIQUE_CS } from './bibliotheque/graphique.js';
 import { FICHIERS_CS } from './bibliotheque/fichiers.js';
 import { ENREGISTREMENT_CS, RECADRAGE_CS } from './bibliotheque/captures.js';
 import { paroleCs } from './bibliotheque/parole.js';
-import { langueParole } from '../commun/parole.js';
+import { avertissementModeleNatif, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
+import type { TableModelesIa } from '../commun/ia-appareil.js';
+import { emploieModeleGguf, emploieModeleOnnx } from '../commun/ia-natif.js';
+import { fichiersWhisperWindows, licencesTiercesWhisperWindows } from '../commun/whisper-natif.js';
+import { IA_SERVEUR_CS } from './ia-serveur.js';
+import { agentsServeurCs } from './agents-serveur.js';
+import { NOM_TELECHARGEMENT_CS, TELECHARGEMENT_BORNE_CS } from './telechargement.js';
+import { fichiersLlamaWindows, fichiersOnnxWindows, iaAppareilCs, licencesTiercesIaWindows, utiliseIaAppareilWindows } from './ia-appareil.js';
+import { agentsAppareilCs, conversationsIaCs, utiliseAgentsAppareilWindows } from './agents-appareil.js';
 import { QR_CS } from './bibliotheque/qr.js';
 import { MEDIAS_CS } from './bibliotheque/medias.js';
 import { FORMES_CS, TOASTS_CS, ZONE_CS } from './bibliotheque/formes.js';
@@ -83,7 +91,6 @@ import { ExpressionsCs, type Lieu } from './valeurs.js';
 import { lireVueNatifCs, type VueNatifCs } from './natifs.js';
 import { langueDuStyle, stylesXamlDu } from '../commun/styles-natifs.js';
 import { PAQUETS_REUNION_WINDOWS, REUNION_CS } from './bibliotheque/reunion.js';
-import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 
 export const MARQUE_WINDOWS = '.humalis-windows';
 
@@ -113,6 +120,12 @@ export interface OptionsWindows {
   natifs?: Map<string, { nom: string; contenu: string }>;
   /** Les sources du transcodeur Basis Universal (textures .ktx2), recopiées dans Natif/textures ; lues par la commande. */
   basis?: ReadonlyMap<string, string>;
+  /** Réglages `humalis.modeles.json` des modèles IA et de transcription sur l'appareil (IA5, IA7). */
+  modelesIa?: TableModelesIa;
+  /** Autorise `http://localhost` / `127.0.0.1` pour le téléchargement local des modèles pendant les essais. */
+  serveurLocal?: boolean;
+  /** Vrai quand la commande lie whisper.cpp v1.9.6 au projet Windows pour « transcrire ». */
+  whisperWindows?: boolean;
 }
 
 const LARGEURS: Record<ThemeRI['largeur'], number> = { etroite: 576, normale: 768, large: 1152, pleine: 1600 };
@@ -140,10 +153,6 @@ function verifier(application: Application, options: OptionsWindows): { diagnost
   for (const s of application.sources) {
     if (s.passerelle) refuser(application.ecrans[0]?.ligne ?? 1, `La source « ${s.nom} » passe par la passerelle du serveur (jeton secret) : ce n'est pas encore possible sur Windows.`);
   }
-  for (const ia of application.iasAppareil ?? []) {
-    refuser(ia.ligne, `« ia "${ia.nom}" sur l'appareil » n'est pas encore disponible sur la cible Windows. Compilez pour le web, le bureau, Apple ou Android.`);
-  }
-  for (const refus of refusAgentsAppareil(application, 'sur la cible Windows')) refuser(refus.ligne, refus.message);
   for (const s of stylesConditionnels(application)) refuser(s.ligne, `${refusStyleConditionnel(s.classes, 'Windows')}.`);
   return { diagnostics: d, natifs };
 }
@@ -616,8 +625,6 @@ export function genererProjetWindows(application: Application, options: OptionsW
 
   // « sur ios » : un onglet propre à d'autres plateformes reste hors de la fenêtre Windows.
   const ongletsWindows = (application.ongletsApplication ?? []).filter((o) => !o.plateformes || o.plateformes.some((p) => p === 'windows' || p === 'application'));
-  // « les N plus proches » (IA1, P7) : comme « demander a ia », pas encore sur Windows.
-  for (const ecran of application.ecrans) for (const r of ecran.recherchesSens ?? []) diagnostics.push({ gravite: 'erreur', ligne: r.ligne, message: `« les ${r.nombre} plus proches … parmi ${r.donnee} » n’est pas encore produit pour Windows, comme « demander a ia » : compile cette page pour le web, Apple ou Android.` });
   if (application.ouverture) diagnostics.push({ gravite: 'avertissement', ligne: application.ouverture.ecran.ligne, message: '« ouverture » n’est pas encore jouée sur Windows : l’application s’ouvre directement sur sa première page.' });
   if (application.barreSurOngletsSeulement) diagnostics.push({ gravite: 'avertissement', ligne: application.ongletsApplication?.[0]?.ligne ?? 1, message: '« avec barre seulement sur les onglets » est sans effet sur Windows : les onglets y restent dans la fenêtre.' });
   if (ctx.nonDessinees.size > 0) {
@@ -728,9 +735,49 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const codePages = [...fichiers.values()].join('\n');
   const avecEnregistrement = /\bEnregistrement\.Media\(/.test(codePages);
   if (avecEnregistrement) fichiers.set('Humalis/Enregistrement.cs', ENREGISTREMENT_CS);
-  // « lire a voix haute … » (IA7, P9) : les voix de Windows, par les API de Windows (même TargetFramework).
-  const avecParole = /\bParole\.LireAVoixHaute\(/.test(codePages);
-  if (avecParole) fichiers.set('Humalis/Parole.cs', paroleCs(langueParole(application)));
+  // « lire a voix haute … » / « transcrire … » (IA7, P8 et P9) : API WinRT de Windows (même TargetFramework).
+  const emploiParole = emploiDeLaParole(application);
+  const avecParole = /\bParole\.(LireAVoixHaute|Transcrire)\(/.test(codePages);
+  const modeleWhisper = modeleDeTranscription(options.modelesIa);
+  const avecWhisper = emploiParole.transcrire !== undefined && Boolean(options.whisperWindows) && modeleWhisper !== undefined;
+  if (emploiParole.transcrire !== undefined && modeleWhisper !== undefined && !options.whisperWindows) {
+    diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Windows'));
+  }
+  if (avecParole) {
+    fichiers.set('Humalis/Parole.cs', paroleCs(application, avecWhisper ? { modele: modeleWhisper!, autoriserLocal: Boolean(options.serveurLocal) } : undefined));
+  }
+  // Zone 4 (IA serveur, agents serveur, IA appareil, agents appareil) : émis uniquement si le programme les emploie.
+  const avecIaAppareil = utiliseIaAppareilWindows(application);
+  const avecAgentsAppareil = utiliseAgentsAppareilWindows(application);
+  const avecParlerAgent = /\bAgentsServeur\.Parler(?:OuEchouer)?\(/.test(codePages);
+  const avecRepliServeur = Boolean(application.iasAppareil?.some((ia) => ia.repliServeur));
+  const avecIaServeur = /\bIaServeur\./.test(codePages) || avecRepliServeur;
+  const avecGguf = avecIaAppareil && emploieModeleGguf(application);
+  const avecOnnx = avecIaAppareil && emploieModeleOnnx(application);
+  const avecTelechargement = avecIaAppareil || avecWhisper;
+
+  if (avecIaServeur) fichiers.set('Humalis/IaServeur.cs', IA_SERVEUR_CS);
+  if (avecParlerAgent) {
+    const routesAgents = new Map<string, string>();
+    JSON.stringify([application.ecrans, application.composants], (_cle, v: unknown) => {
+      const a = v as { type?: string; route?: string; agent?: string; appareil?: boolean };
+      if (a && typeof a === 'object' && a.type === 'parlerAgent' && !a.appareil && a.route && a.agent) routesAgents.set(a.route, a.agent);
+      return v;
+    });
+    fichiers.set('Humalis/Agents.cs', agentsServeurCs([...routesAgents.entries()].map(([route, agent]) => ({ route, agent }))));
+  }
+  if (avecTelechargement) fichiers.set(NOM_TELECHARGEMENT_CS, TELECHARGEMENT_BORNE_CS);
+  if (avecIaAppareil) {
+    fichiers.set('Humalis/IaAppareil.cs', iaAppareilCs(application, options.modelesIa, Boolean(options.serveurLocal), conversationsIaCs(application)));
+    if (avecGguf) for (const [chemin, contenu] of fichiersLlamaWindows('natif/llama')) fichiers.set(chemin, contenu);
+    if (avecOnnx) for (const [chemin, contenu] of fichiersOnnxWindows('natif/onnx')) fichiers.set(chemin, contenu);
+  }
+  if (avecAgentsAppareil) {
+    fichiers.set('Humalis/AgentsAppareil.cs', agentsAppareilCs(application, application.serveurs.length > 0));
+  }
+  if (avecWhisper) {
+    for (const [chemin, contenu] of fichiersWhisperWindows('natif/whisper')) fichiers.set(chemin, contenu);
+  }
   if (/\bRecadrage\.Photo\(/.test(codePages)) fichiers.set('Humalis/Recadrage.cs', RECADRAGE_CS);
   // Les réunions et les appels : LiveKit natif (livekit_ffi.dll), la caméra par Windows.Media.Capture.
   const avecReunion = /\bReunion\.(Vue|Rejoindre|Quitter)\(/.test(codePages);
@@ -743,7 +790,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   // Les vues C# écrites à la main, recopiées telles quelles.
   for (const [nom, fichier] of options.natifs ?? []) if (natifs.has(nom)) fichiers.set(`Natif/${fichier.nom}`, fichier.contenu);
   fichiers.set('app.manifest', MANIFESTE);
-  fichiers.set('App.cs', appCs);
+  fichiers.set('App.cs', avecParlerAgent ? appCs.replace('        Routeur.Aller(Pages.Entree);', '        AccordsAgent.Installer(fenetre);\n        Routeur.Aller(Pages.Entree);') : appCs);
   fichiers.set('Pages.cs', quatreEspaces(pages.texte()));
   fichiers.set('Humalis/Couleurs.cs', quatreEspaces(couleurs));
   fichiers.set('Humalis/Styles.cs', quatreEspaces(styles));
@@ -920,6 +967,14 @@ internal static class InitTexturesKtx2Humalis
     }
     const existant = fichiers.get('LICENCES-TIERCES.md');
     fichiers.set('LICENCES-TIERCES.md', existant ? `${existant}\n\n${licencesTiercesSymboliquePur('windows')}` : licencesTiercesSymboliquePur('windows'));
+  }
+  const licencesZone4 = [
+    ...(avecGguf || avecOnnx ? [licencesTiercesIaWindows(avecGguf, avecOnnx)] : []),
+    ...(avecWhisper ? [licencesTiercesWhisperWindows()] : []),
+  ].filter(Boolean);
+  if (licencesZone4.length > 0) {
+    const existant = fichiers.get('LICENCES-TIERCES.md');
+    fichiers.set('LICENCES-TIERCES.md', existant ? `${existant}\n\n${licencesZone4.join('\n\n')}` : licencesZone4.join('\n\n'));
   }
   let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion || avecParole, donnees, avecReunion, avecKtx2, options.icone !== undefined);
   if (avecTableaux && options.donneesTableaux?.size) {

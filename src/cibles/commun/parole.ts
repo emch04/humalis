@@ -103,7 +103,7 @@ export function verifierParolePourCible(application: Application, cible: string,
  * Apple et Android lient whisper.cpp quand la commande le fournit (XCFramework, sources). Sans lui (projet produit
  * hors de la commande, contrôle du magasin), un modèle déclaré ne sert pas : la commande le dit, sans refuser.
  */
-export function avertissementModeleNatif(application: Application, table: TableModelesIa | undefined, cible: 'Apple' | 'Android'): Diagnostic[] {
+export function avertissementModeleNatif(application: Application, table: TableModelesIa | undefined, cible: 'Apple' | 'Android' | 'Windows'): Diagnostic[] {
   const { transcrire } = emploiDeLaParole(application);
   const modele = modeleDeTranscription(table);
   if (transcrire === undefined || !modele) return [];
