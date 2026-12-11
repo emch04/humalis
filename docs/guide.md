@@ -10425,7 +10425,7 @@ une manette blanche sur le fond de la scène.
 
 ## 43. La vision par ordinateur
 
-Les phrases de la vision traitent une image en niveaux de gris, la redimensionnent, la floutent, en extraient les bords, cherchent des taches de couleur, des segments de droite et des codes QR, lisent un pixel et enregistrent le résultat. Le même moteur — OpenCV 5.1.0, sous licence Apache 2.0 — tourne partout : en WebAssembly sur le web, le bureau, le serveur et les programmes Node, en C natif pour `--cible programme --natif` et `ros2`, et par les distributions officielles OpenCV sur Apple, Android et Windows.
+Les phrases de la vision traitent une image en niveaux de gris, la redimensionnent, la floutent, en extraient les bords, cherchent des taches de couleur, des segments de droite, des codes QR, des marqueurs ArUco/AprilTag et des objets par modèle ONNX, étalonnent la caméra, calculent le flux optique moyen entre deux images, lisent un pixel et enregistrent le résultat. Le même moteur — OpenCV 5.1.0, sous licence Apache 2.0 — tourne partout : en WebAssembly sur le web, le bureau, le serveur et les programmes Node, en C natif pour `--cible programme --natif` et `ros2`, et par les distributions officielles OpenCV sur Apple, Android et Windows.
 
 Les microcontrôleurs (`esp32`) et Godot refusent clairement la vision à la compilation.
 
@@ -10459,6 +10459,38 @@ programme :
 
     enregistrer contours dans "bords.png"
 ```
+
+### Marqueurs, étalonnage de caméra, objets ONNX et mouvement
+
+Pour repérer des marqueurs (ArUco 4×4, 5×5, 6×6 et AprilTag 36h11, 16h5, 25h9), étalonner la caméra à partir d'une série de vues d'un damier (le nombre de cases en largeur par hauteur, soit `(colonnes - 1) × (lignes - 1)` coins intérieurs), détecter des objets par le module DNN d'OpenCV ou mesurer le flux optique moyen entre deux images :
+
+```humalis
+programme :
+    lire les octets du fichier "damier1.png" dans d1
+    lire les octets du fichier "damier2.png" dans d2
+    variable photos = [d1, d2]
+    etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage
+    variable cam_json = en json de etalonnage
+    ecrire cam_json dans le fichier "camera.json"
+
+    lire les octets du fichier "vue1.png" dans img1
+    lire les octets du fichier "vue2.png" dans img2
+    variable tags = marqueurs dans img1
+    pour chaque m dans tags :
+        afficher "Marqueur {m.numero} au centre ({m.centre.x}, {m.centre.y})"
+        si m.position n'est pas rien :
+            afficher "Pose : ({m.position.x}, {m.position.y}, {m.position.z}) m, lacet {m.orientation.z} deg"
+
+    variable objs = objets dans img1 avec le modele "modeles/yolo.onnx"
+    pour chaque o dans objs :
+        afficher "Objet {o.etiquette} ({o.confiance}) : {o.boite.largeur}x{o.boite.hauteur}"
+
+    variable flux = mouvement entre img1 et img2
+    afficher "Flux moyen : ({flux.x}, {flux.y}) px, amplitude {flux.amplitude}"
+```
+
+- **Étalonnage** : `etalonner la camera … dans etalonnage` calcule la matrice intrinsèque (`fx`, `fy`, `cx`, `cy`, `matrice` 3×3), les 5 coefficients de `distorsion`, `largeur`, `hauteur` et l'`erreur` RMS en pixels, puis active cet étalonnage pour le calcul de pose 3D des marqueurs (`position` en mètres, `orientation` en degrés). La fiche se sauvegarde en JSON (`en json de etalonnage`) et se relit (`lire json`).
+- **Modèles ONNX** : comme pour l'IA sur l'appareil, chaque modèle `.onnx` employé par `objets dans img avec le modele "…"` doit être déclaré avec son empreinte SHA-256 (et ses `etiquettes` optionnelles ; par défaut les 80 classes COCO) dans `humalis.modeles.json`. Tout fichier absent du manifeste ou d'empreinte fausse est refusé.
 
 ### Dans une page ou sur un robot ROS 2
 
@@ -10508,6 +10540,10 @@ noeud "suiveur" :
 | `la plus grande de taches` | la tache de plus grande surface |
 | `lignes dans img` | liste de fiches `{ debut: { x, y }, fin: { x, y }, angle }` (transformée de Hough) |
 | `codes qr dans img` | liste de fiches `{ texte, centre: { x, y }, boite: { x, y, largeur, hauteur } }` |
+| `marqueurs dans img` | liste de fiches `{ numero, coins, centre, position, orientation }` (ArUco et AprilTag ; `position` en mètres et `orientation` en degrés si la caméra est étalonnée, sinon `rien`) |
+| `etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage` | fiche `{ largeur, hauteur, fx, fy, cx, cy, matrice, distorsion, erreur }` (et active l'étalonnage pour la pose 3D) |
+| `objets dans img avec le modele "modeles/yolo.onnx"` | liste de fiches `{ etiquette, confiance, boite }` (OpenCV DNN, modèle ONNX vérifié par SHA-256 via `humalis.modeles.json`) |
+| `mouvement entre img1 et img2` | fiche `{ x, y, amplitude, angle }` (flux optique moyen de Farneback, en pixels et degrés) |
 | `img.largeur`, `img.hauteur` | dimensions de l'image en pixels |
 | `pixel de img a x, y` | fiche `{ rouge, vert, bleu }` (entiers de 0 à 255) |
 | `enregistrer img dans "vue.png"` | enregistre l'image dans un chemin relatif du projet |
@@ -10517,4 +10553,4 @@ noeud "suiveur" :
 - **Dimensions bornées avant décodage** : l'en-tête de l'image est lu avant le décodage pour refuser les bombes d'image (largeur et hauteur bornées à 8 192 pixels, surface bornée à 67 108 864 pixels).
 - **Formats permis listés** : seuls PNG, JPEG (`.jpg`, `.jpeg`), WebP et BMP sont acceptés ; les formats non permis (SVG, etc.) sont refusés avant décodage et à l'enregistrement.
 - **Chemins bornés au projet** : `enregistrer img dans "…"` refuse les chemins absolus, les adresses et les remontées avec `..`.
-- **Intégrité vérifiée** : les sources OpenCV 5.1.0, le module WebAssembly et les archives officielles sont vérifiés par empreinte SHA-256 épinglée.
+- **Intégrité vérifiée** : les sources OpenCV 5.1.0, le module WebAssembly et les archives officielles sont vérifiés par empreinte SHA-256 épinglée ; chaque modèle ONNX passé à `objets dans … avec le modele "…"` est vérifié par son empreinte SHA-256 dans `humalis.modeles.json` avant chargement.

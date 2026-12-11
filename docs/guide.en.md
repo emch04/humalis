@@ -10364,7 +10364,7 @@ game keeps the neutral icon: a white gamepad on the scene's background.
 
 ## 43. Computer vision
 
-Vision phrases turn an image to greyscale, resize or blur it, detect edges, find colour blobs, line segments and QR codes, read a pixel and save the result. The same engine — OpenCV 5.1.0, Apache 2.0 licensed — runs everywhere: compiled to WebAssembly for the web, desktop, server and Node programs, native C for `--cible programme --natif` and `ros2`, and official OpenCV builds for Apple, Android and Windows.
+Vision phrases turn an image to greyscale, resize or blur it, detect edges, find colour blobs, line segments, QR codes, ArUco/AprilTag markers and objects via ONNX models, calibrate the camera, compute average optical flow between two frames, read a pixel and save the result. The same engine — OpenCV 5.1.0, Apache 2.0 licensed — runs everywhere: compiled to WebAssembly for the web, desktop, server and Node programs, native C for `--cible programme --natif` and `ros2`, and official OpenCV builds for Apple, Android and Windows.
 
 Microcontrollers (`esp32`) and Godot clearly reject vision phrases at compile time.
 
@@ -10398,6 +10398,38 @@ programme :
 
     enregistrer contours dans "bords.png"
 ```
+
+### Markers, camera calibration, ONNX objects and optical flow
+
+Detect ArUco (4×4, 5×5, 6×6) and AprilTag (36h11, 16h5, 25h9) markers, calibrate a camera from chessboard views (`columns × rows` squares, i.e. `(columns - 1) × (rows - 1)` inner corners), run ONNX object detection via OpenCV DNN, or compute average optical flow between two frames:
+
+```humalis
+programme :
+    lire les octets du fichier "damier1.png" dans d1
+    lire les octets du fichier "damier2.png" dans d2
+    variable photos = [d1, d2]
+    etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage
+    variable cam_json = en json de etalonnage
+    ecrire cam_json dans le fichier "camera.json"
+
+    lire les octets du fichier "vue1.png" dans img1
+    lire les octets du fichier "vue2.png" dans img2
+    variable tags = marqueurs dans img1
+    pour chaque m dans tags :
+        afficher "Marker {m.numero} at ({m.centre.x}, {m.centre.y})"
+        si m.position n'est pas rien :
+            afficher "Pose: ({m.position.x}, {m.position.y}, {m.position.z}) m, yaw {m.orientation.z} deg"
+
+    variable objs = objets dans img1 avec le modele "modeles/yolo.onnx"
+    pour chaque o dans objs :
+        afficher "Object {o.etiquette} ({o.confiance}): {o.boite.largeur}x{o.boite.hauteur}"
+
+    variable flux = mouvement entre img1 et img2
+    afficher "Average flow: ({flux.x}, {flux.y}) px, magnitude {flux.amplitude}"
+```
+
+- **Calibration**: `etalonner la camera … dans etalonnage` computes intrinsics (`fx`, `fy`, `cx`, `cy`, 3×3 `matrice`), 5 `distorsion` coefficients, `largeur`, `hauteur` and RMS reprojection `erreur` in pixels, and activates the calibration for 3D marker pose (`position` in metres, `orientation` in degrees). Save and reload it with `en json de` / `lire json`.
+- **ONNX models**: just like on-device AI, every `.onnx` model used with `objets dans img avec le modele "…"` must declare its SHA-256 hash (and optional `etiquettes`, defaulting to the 80 COCO labels) in `humalis.modeles.json`. Missing entries or mismatched hashes are rejected before loading.
 
 ### In a page or on a ROS 2 robot
 
@@ -10447,6 +10479,10 @@ noeud "suiveur" :
 | `la plus grande de taches` | blob with the largest area |
 | `lignes dans img` | list of `{ debut: { x, y }, fin: { x, y }, angle }` (Hough segments) |
 | `codes qr dans img` | list of `{ texte, centre: { x, y }, boite: { x, y, largeur, hauteur } }` |
+| `marqueurs dans img` | list of `{ numero, coins, centre, position, orientation }` (ArUco & AprilTag; `position` in metres and `orientation` in degrees when calibrated, otherwise `rien`) |
+| `etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage` | record `{ largeur, hauteur, fx, fy, cx, cy, matrice, distorsion, erreur }` (also activates 3D pose estimation) |
+| `objets dans img avec le modele "modeles/yolo.onnx"` | list of `{ etiquette, confiance, boite }` (OpenCV DNN, ONNX model verified by SHA-256 via `humalis.modeles.json`) |
+| `mouvement entre img1 et img2` | record `{ x, y, amplitude, angle }` (average Farneback optical flow in pixels and degrees) |
 | `img.largeur`, `img.hauteur` | image dimensions in pixels |
 | `pixel de img a x, y` | record `{ rouge, vert, bleu }` (integers 0–255) |
 | `enregistrer img dans "vue.png"` | writes the image to a project-relative path |
@@ -10456,7 +10492,7 @@ noeud "suiveur" :
 - **Dimensions bounded before decoding**: image headers are inspected before decoding to reject image bombs (width and height capped at 8,192 px, total pixels capped at 67,108,864).
 - **Allow-listed formats**: only PNG, JPEG (`.jpg`, `.jpeg`), WebP and BMP are accepted; disallowed formats (such as SVG) are rejected before decoding and when saving.
 - **Paths confined to the project**: `enregistrer img dans "…"` rejects absolute paths, URLs and `..` traversal.
-- **Pinned integrity**: OpenCV 5.1.0 sources, the bundled WebAssembly build and official archives are verified against pinned SHA-256 hashes.
+- **Pinned integrity**: OpenCV 5.1.0 sources, the bundled WebAssembly build and official archives are verified against pinned SHA-256 hashes; every ONNX model passed to `objets dans … avec le modele "…"` is verified against its SHA-256 hash in `humalis.modeles.json` before loading.
 
 ---
 

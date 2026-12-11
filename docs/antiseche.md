@@ -2360,3 +2360,21 @@ noeud "suiveur" :
             changer cmd.angulaire.z par -erreur * 1,5 radians par seconde
             publier cmd sur "/cmd_vel"
 ```
+
+### Marqueurs, étalonnage, objets ONNX et flux optique | Markers, calibration, ONNX objects and optical flow
+
+```humalis complet
+programme :
+    lire les octets du fichier "damier1.png" dans d1
+    lire les octets du fichier "damier2.png" dans d2
+    variable photos = [d1, d2]
+    etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage
+    variable cam_json = en json de etalonnage
+    ecrire cam_json dans le fichier "camera.json"
+    lire les octets du fichier "vue1.png" dans img1
+    lire les octets du fichier "vue2.png" dans img2
+    variable tags = marqueurs dans img1
+    variable objs = objets dans img1 avec le modele "modeles/yolo.onnx"
+    variable flux = mouvement entre img1 et img2
+    afficher "tags={nombre de tags} objs={nombre de objs} flux=({flux.x},{flux.y}) fx={etalonnage.fx}"
+```
