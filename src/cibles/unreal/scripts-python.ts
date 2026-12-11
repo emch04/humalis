@@ -1167,54 +1167,9 @@ import os
 import unreal
 
 CHEMIN_CARTE = "/Game/Cartes/Principale"
-_ETAT = {"ticks": 0, "fini": False, "handle": None, "capture_actor": None, "rt": None, "sortie": ""}
 
 
-def _finir(succes, message=""):
-    if _ETAT["fini"]:
-        return
-    _ETAT["fini"] = True
-    if _ETAT["handle"] is not None:
-        unreal.unregister_slate_post_tick_callback(_ETAT["handle"])
-        _ETAT["handle"] = None
-    if _ETAT["capture_actor"] is not None:
-        try:
-            actor_sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-            actor_sub.destroy_actor(_ETAT["capture_actor"])
-        except Exception:
-            pass
-    if succes:
-        unreal.log(f"Humalis : aperçu capturé dans {_ETAT['sortie']}")
-    else:
-        unreal.log_error(f"Humalis : échec de la capture hors écran : {message}")
-    unreal.SystemLibrary.quit_editor()
-
-
-def _sur_tick(_delta):
-    if _ETAT["fini"]:
-        return
-    _ETAT["ticks"] += 1
-    # Attendre quelques ticks pour laisser les shaders, textures et l'éclairage converger hors écran.
-    if _ETAT["ticks"] < 24:
-        return
-    try:
-        comp = _ETAT["capture_actor"].capture_component2d
-        comp.capture_scene()
-        options = unreal.ImageWriteOptions()
-        options.format = unreal.DesiredImageFormat.PNG
-        options.overwrite_file = True
-        options.async_ = False
-        options.compression_quality = 90
-        unreal.ImageWriteBlueprintLibrary.export_to_disk(_ETAT["rt"], _ETAT["sortie"], options)
-        if os.path.isfile(_ETAT["sortie"]) and os.path.getsize(_ETAT["sortie"]) > 0:
-            _finir(True)
-        else:
-            _finir(False, "le fichier PNG n'a pas été écrit sur le disque")
-    except Exception as exc:
-        _finir(False, str(exc))
-
-
-def _demarrer():
+def _capturer():
     racine_projet = os.path.normpath(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
     chemin_json = os.path.join(racine_projet, "Scripts", "donnees_scene.json")
     with open(chemin_json, "r", encoding="utf-8") as f:
@@ -1223,13 +1178,11 @@ def _demarrer():
     sortie = os.environ.get("HUMALIS_CAPTURE_SORTIE") or os.path.join(racine_projet, "Rendus", "apercu.png")
     sortie = os.path.abspath(sortie)
     os.makedirs(os.path.dirname(sortie), exist_ok=True)
-    _ETAT["sortie"] = sortie
 
     level_sub = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     actor_sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     if not level_sub.load_level(CHEMIN_CARTE):
-        _finir(False, f"impossible d'ouvrir {CHEMIN_CARTE}")
-        return
+        raise RuntimeError(f"impossible d'ouvrir {CHEMIN_CARTE}")
 
     largeur = max(64, min(3840, int(donnees["scene"]["largeur"])))
     hauteur = max(64, min(2160, int(donnees["scene"]["hauteur"])))
@@ -1244,26 +1197,41 @@ def _demarrer():
     monde = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     rt = unreal.RenderingLibrary.create_render_target2d(monde, largeur, hauteur, unreal.TextureRenderTargetFormat.RTF_RGBA8_SRGB)
     if not rt:
-        _finir(False, "impossible de créer TextureRenderTarget2D")
-        return
+        raise RuntimeError("impossible de créer TextureRenderTarget2D")
 
     cap = actor_sub.spawn_actor_from_class(unreal.SceneCapture2D, pos, rot)
     if not cap:
-        _finir(False, "impossible de créer SceneCapture2D")
-        return
+        raise RuntimeError("impossible de créer SceneCapture2D")
 
-    comp = cap.capture_component2d
-    comp.texture_target = rt
-    comp.fov_angle = fov_h
-    comp.capture_source = unreal.SceneCaptureSource.SCS_FINAL_TONE_CURVE_HDR
-    comp.b_capture_every_frame = True
-    comp.b_capture_on_movement = False
-    comp.b_always_persist_rendering_state = True
+    try:
+        comp = cap.capture_component2d
+        comp.texture_target = rt
+        comp.fov_angle = fov_h
+        comp.capture_source = unreal.SceneCaptureSource.SCS_FINAL_TONE_CURVE_HDR
+        comp.capture_every_frame = False
+        comp.capture_on_movement = False
+        comp.always_persist_rendering_state = True
 
-    _ETAT["capture_actor"] = cap
-    _ETAT["rt"] = rt
-    _ETAT["handle"] = unreal.register_slate_post_tick_callback(_sur_tick)
+        # Plusieurs captures successives pour amorcer l'état persistant (Lumen, exposition, textures).
+        for _ in range(4):
+            comp.capture_scene()
+
+        options = unreal.ImageWriteOptions()
+        options.format = unreal.DesiredImageFormat.PNG
+        options.overwrite_file = True
+        options.async_ = False
+        options.compression_quality = 90
+        unreal.ImageWriteBlueprintLibrary.export_to_disk(rt, sortie, options)
+
+        if not (os.path.isfile(sortie) and os.path.getsize(sortie) > 0):
+            raise RuntimeError("le fichier PNG n'a pas été écrit sur le disque")
+        unreal.log(f"Humalis : aperçu capturé dans {sortie}")
+    finally:
+        try:
+            actor_sub.destroy_actor(cap)
+        except Exception:
+            pass
 
 
-_demarrer()
+_capturer()
 `;
