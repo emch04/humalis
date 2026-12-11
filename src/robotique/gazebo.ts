@@ -17,6 +17,8 @@ import type { CapteurRobot, FormeMonde, Monde, PieceRobot, Robot, Vecteur3 } fro
 import type { Application } from '../ri/types.js';
 import { genererMicrologiciel } from '../cibles/carte/projet.js';
 import { basDeLaPiece, n, piecesQuiTournent, rgba, VITESSE_A_VIDE } from './mjcf.js';
+import { modeleSur } from './lanceur.js';
+import { dirname, resolve } from 'node:path';
 
 /** Un fichier Humalis compilé, avec son chemin. */
 export interface FichierGazebo {
@@ -48,12 +50,17 @@ export function tailleImage(largeur: number, hauteur: number): { largeur: number
 }
 
 /** La géométrie SDF d'une pièce (un cylindre de roue est couché sur l'axe y du robot). */
-function geometrie(piece: PieceRobot, tourne: boolean): { geometrie: string; rotation: [number, number, number] } {
+/** Le dossier des modèles 3d d'un modèle Gazebo (copiés dans le dossier produit), par son adresse model://. */
+const maillage = (modele: string, fichier: string) => `model://${modele}/meshes/${fichier.replace(/\\/g, '/')}`;
+/** Le modèle Gazebo qui porte les modèles 3d des formes du monde. */
+const MODELES_DU_MONDE = 'humalis_monde';
+
+function geometrie(piece: PieceRobot, tourne: boolean, modele = ''): { geometrie: string; rotation: [number, number, number] } {
   const f = piece.forme;
   if (f.genre === 'boite') return { geometrie: `<box><size>${n(f.longueur)} ${n(f.largeur)} ${n(f.hauteur)}</size></box>`, rotation: [0, 0, 0] };
   if (f.genre === 'sphere') return { geometrie: `<sphere><radius>${n(f.rayon)}</radius></sphere>`, rotation: [0, 0, 0] };
   if (f.genre === 'cylindre') return { geometrie: `<cylinder><radius>${n(f.rayon)}</radius><length>${n(f.largeur)}</length></cylinder>`, rotation: tourne ? [Math.PI / 2, 0, 0] : [0, 0, 0] };
-  return { geometrie: `<mesh><uri>${echapper(f.fichier)}</uri></mesh>`, rotation: [0, 0, 0] };
+  return { geometrie: `<mesh><uri>${echapper(maillage(modele, f.fichier))}</uri></mesh>`, rotation: [0, 0, 0] };
 }
 
 /** L'inertie d'une pièce pleine, dans le repère de son lien (un cylindre de roue tourne autour de y). */
@@ -133,7 +140,7 @@ export function robotEnSdf(robot: Robot, base: BaseGazebo | undefined): string {
   const t = composee.tenseur;
   l.push(`      <inertial><pose>${pose(composee.centre.x, composee.centre.y, composee.centre.z)}</pose><mass>${n(composee.masse)}</mass><inertia><ixx>${n(t[0])}</ixx><iyy>${n(t[1])}</iyy><izz>${n(t[2])}</izz><ixy>${n(t[3])}</ixy><ixz>${n(t[4])}</ixz><iyz>${n(t[5])}</iyz></inertia></inertial>`);
   const forme = (piece: PieceRobot, tourne: boolean, place: Vecteur3, indent: string, frottement?: number, couleur = '0.85 0.55 0.15 1') => {
-    const g = geometrie(piece, tourne);
+    const g = geometrie(piece, tourne, nomSdf(robot.nom));
     const p = pose(place.x, place.y, place.z, ...g.rotation);
     const surface = frottement !== undefined ? `<surface><friction><ode><mu>${n(frottement)}</mu><mu2>${n(frottement)}</mu2></ode></friction></surface>` : '';
     return [
@@ -297,7 +304,7 @@ function formeEnSdf(forme: FormeMonde, i: number): string {
   } else if (forme.genre === 'cube') geometrie = `<box><size>${n(forme.taille!.x)} ${n(forme.taille!.y)} ${n(forme.taille!.z)}</size></box>`;
   else if (forme.genre === 'sphere') geometrie = `<sphere><radius>${n(forme.rayon!)}</radius></sphere>`;
   else if (forme.genre === 'cylindre') geometrie = `<cylinder><radius>${n(forme.rayon!)}</radius><length>${n(forme.hauteur ?? 1)}</length></cylinder>`;
-  else geometrie = `<mesh><uri>${echapper(forme.fichier!)}</uri></mesh>`;
+  else geometrie = `<mesh><uri>${echapper(maillage(MODELES_DU_MONDE, forme.fichier!))}</uri></mesh>`;
   const masse = forme.masse;
   let inertieTexte = '';
   if (masse !== undefined) {
@@ -426,21 +433,21 @@ export function dockerfileGazebo(): string {
   ].join('\n');
 }
 
-/** compose.yaml : Gazebo et un service par fichier de nœuds, sur le réseau de la machine (DDS). */
+/**
+ * compose.yaml : Gazebo et un service par fichier de nœuds, sur le réseau privé du projet (ROS 2 s'y trouve par DDS).
+ * Aucun port n'est ouvert sur la machine, ni son réseau ni sa mémoire partagée prêtés aux conteneurs.
+ */
 export function composeYaml(nom: string, noeuds: string[]): string {
   return [
     `# Produit par Humalis : le monde dans Gazebo et les nœuds ROS 2 (docker compose up).`,
+    '# Gazebo et les nœuds se parlent sur le réseau privé du projet ; aucun port n\'est ouvert sur la machine.',
     `name: ${nomSdf(nom).toLowerCase().replace(/_/g, '-')}`,
     'services:',
     '  gazebo:',
     '    build: .',
-    '    network_mode: host',
-    '    ipc: host',
     ...noeuds.flatMap((x) => [
       `  ${nomSdf(x).toLowerCase().replace(/_/g, '-')}:`,
       `    build: noeuds/${x}`,
-      '    network_mode: host',
-      '    ipc: host',
       '    depends_on: [gazebo]',
     ]),
     '',
@@ -454,6 +461,8 @@ export interface ProjetGazebo {
   /** Ce que la commande dit en plus : un nœud de carte remplacé par la base de Gazebo. */
   notes: string[];
   noeuds: string[];
+  /** Les modèles 3d à copier dans le dossier produit : leur chemin sur cette machine, et leur place dans le dossier. */
+  copies: { source: string; cible: string }[];
 }
 
 /**
@@ -475,7 +484,7 @@ export function genererGazebo(monde: FichierGazebo | undefined, programmes: Fich
   let leMonde: Monde;
   if (monde) {
     const m = monde.application.mondes?.[0];
-    if (!m) return { fichiers, erreurs: [`${nomFichier(monde.chemin)}.humalis ne décrit aucun monde : il lui faut un bloc « monde "salle" : » (un sol, des formes, les robots posés).`], notes, noeuds: [] };
+    if (!m) return { fichiers, erreurs: [`${nomFichier(monde.chemin)}.humalis ne décrit aucun monde : il lui faut un bloc « monde "salle" : » (un sol, des formes, les robots posés).`], notes, noeuds: [], copies: [] };
     if (m.depuis) erreurs.push(`${ou(monde.chemin, m.ligne)} : le monde « ${m.nom} » vient de « ${m.depuis} » : la cible gazebo écrit les mondes décrits en Humalis ; un monde importé se joue avec « humalis lancer ».`);
     leMonde = m;
     for (const p of m.robots) if (!robots.has(p.nom)) erreurs.push(`${ou(monde.chemin, p.ligne)} : le monde « ${m.nom} » pose le robot « ${p.nom} », qui n'est décrit ni dans le fichier du monde ni dans les fichiers donnés. Robots : ${[...robots.keys()].join(', ') || 'aucun'}.`);
@@ -531,7 +540,16 @@ export function genererGazebo(monde: FichierGazebo | undefined, programmes: Fich
     for (const [chemin, contenu] of genererMicrologiciel(p.application, { nom, source: `${nom}.humalis`, simulee: false })) fichiers.set(`noeuds/${nom}/${chemin}`, contenu);
     noeuds.push(nom);
   }
-  if (erreurs.length) return { fichiers: new Map(), erreurs, notes, noeuds };
+  // Les modèles 3d : relatifs au fichier qui les nomme, sans lien qui en sorte, 64 Mo au plus ; copiés à côté du modèle.
+  const copies: ProjetGazebo['copies'] = [];
+  const copier = (fichierHumalis: string, fichier: string, modele: string, ligne: number) => {
+    const source = modeleSur(dirname(resolve(fichierHumalis)), fichier);
+    if (!source) erreurs.push(`${ou(fichierHumalis, ligne)} : le modèle « ${fichier} » est introuvable à côté de ${nomFichier(fichierHumalis)}.humalis (ou il sort de son dossier, ou il dépasse 64 Mo).`);
+    else copies.push({ source, cible: `modeles/${modele}/meshes/${fichier.replace(/\\/g, '/')}` });
+  };
+  for (const { robot, fichier } of poses) for (const p of robot.pieces) if (p.forme.genre === 'modele') copier(fichier.chemin, p.forme.fichier, nomSdf(robot.nom), p.ligne);
+  if (monde) for (const f of leMonde.formes) if (f.genre === 'modele') copier(monde.chemin, f.fichier!, MODELES_DU_MONDE, f.ligne);
+  if (erreurs.length) return { fichiers: new Map(), erreurs, notes, noeuds, copies: [] };
   const nomMonde = nomSdf(leMonde.nom);
   fichiers.set('monde.sdf', mondeEnSdf(leMonde, new Map(poses.map(({ robot }) => [robot.nom, robot]))));
   fichiers.set('pont.yaml', pontEnYaml(avecBase));
@@ -539,5 +557,5 @@ export function genererGazebo(monde: FichierGazebo | undefined, programmes: Fich
   fichiers.set('Dockerfile', dockerfileGazebo());
   fichiers.set('.dockerignore', 'noeuds\n');
   fichiers.set('compose.yaml', composeYaml(nomMonde, noeuds));
-  return { fichiers, erreurs, notes, noeuds };
+  return { fichiers, erreurs, notes, noeuds, copies };
 }

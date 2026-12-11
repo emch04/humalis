@@ -55,7 +55,7 @@ const ou = (chemin: string, ligne: number) => `${chemin.replace(/\\/g, '/').spli
 const aDesLiens = (robot: Robot) => robot.moteurs.some((m) => m.modulation || m.sens) || robot.codeurs.length > 0 || robot.capteurs.some((c) => c.genre === 'contact');
 
 /** Un modèle 3d nommé par un fichier : relatif, dans le dossier du fichier, sans lien qui en sorte, d'une taille bornée. */
-function modeleSur(dossier: string, fichier: string): string | undefined {
+export function modeleSur(dossier: string, fichier: string): string | undefined {
   const chemin = resolve(dossier, fichier);
   const rel = relative(dossier, chemin);
   if (!rel || rel.startsWith('..' + sep) || rel === '..' || isAbsolute(rel)) return undefined;
@@ -204,26 +204,32 @@ export function construireProgramme(programme: FichierCompile, dossier: string, 
     mkdirSync(dirname(destination), { recursive: true });
     writeFileSync(destination, contenu);
   }
-  // La vision d'un nœud ROS 2 (Zone 5) : l'enveloppe C++ d'OpenCV 5.1, compilée à part puis liée.
-  let vision: string[] = [];
-  if (fichiers.has('humalis-vision.cpp')) {
-    const prefixe = process.env.OPENCV_PREFIX ?? join(dossierCacheHumalis(), 'opencv', `natif-${VERSION_OPENCV}`);
-    const lib = join(prefixe, 'lib');
-    if (!existsSync(join(lib, 'libopencv_core.a')) && !existsSync(join(lib, 'libopencv_core.dylib')) && !existsSync(join(lib, 'libopencv_core.so'))) {
-      return { erreur: `${nom}.humalis emploie la vision : sur la carte simulée, elle demande OpenCV ${VERSION_OPENCV} construit pour cette machine (son dossier dans la variable OPENCV_PREFIX).` };
-    }
-    const cxx = spawnSync(process.env.CXX || 'c++', ['-O2', '-std=c++17', `-I${join(prefixe, 'include', 'opencv5')}`, `-I${join(prefixe, 'include')}`, '-c', 'humalis-vision.cpp', '-o', 'humalis-vision.o'], { cwd: dossier, encoding: 'utf8' });
-    if (cxx.error || cxx.status !== 0) return { erreur: `${cxx.stderr}\nLe compilateur C++ a refusé l'enveloppe de la vision : c'est un défaut de Humalis.` };
-    const tiers = join(lib, 'opencv5', '3rdparty');
-    const bibliothequesOpenCv = ['opencv_dnn', 'opencv_calib', 'opencv_video', 'opencv_objdetect', 'opencv_features', 'opencv_geometry', 'opencv_flann', 'opencv_imgcodecs', 'opencv_imgproc', 'opencv_core'].filter((b) => existsSync(join(lib, `lib${b}.a`)) || existsSync(join(lib, `lib${b}.dylib`)) || existsSync(join(lib, `lib${b}.so`)));
-    const tiersA = existsSync(tiers) ? readdirSync(tiers).filter((f) => f.endsWith('.a')).map((f) => join(tiers, f)) : [];
-    vision = ['humalis-vision.o', 'humalis-vision-c.c', `-L${lib}`, ...bibliothequesOpenCv.map((b) => `-l${b}`), ...tiersA, process.platform === 'darwin' ? '-lc++' : '-lstdc++', ...(process.platform === 'darwin' ? ['-framework', 'Accelerate'] : []), `-Wl,-rpath,${lib}`];
-  }
-  const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-ffp-contract=off', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), ...optionsMiseAJour(fichiers), ...vision, '-lm', ...bibliothequesDeclarees(programme.application).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
+  const vision = lierLaVision(fichiers, dossier, nom);
+  if ('erreur' in vision) return vision;
+  const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-ffp-contract=off', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), ...optionsMiseAJour(fichiers), ...vision.options, '-lm', ...bibliothequesDeclarees(programme.application).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
   if (cc.error || cc.status !== 0) {
     return { erreur: cc.error ? `Le compilateur C « ${compilateur} » est introuvable : la simulation demande un compilateur C.` : `${cc.stderr}\nLe compilateur C a refusé le code produit pour ${nom} : c'est un défaut de Humalis.` };
   }
   return { executable: join(dossier, 'micrologiciel') };
+}
+
+/**
+ * La vision d'un nœud ROS 2 sur la carte simulée (Zone 5) : l'enveloppe C++ d'OpenCV 5.1, compilée à part dans
+ * `dossier`, et les options pour la lier (OpenCV natif du cache de Humalis, ou OPENCV_PREFIX). Rien sans vision.
+ */
+export function lierLaVision(fichiers: ReadonlyMap<string, string>, dossier: string, nom: string): { options: string[] } | { erreur: string } {
+  if (!fichiers.has('humalis-vision.cpp')) return { options: [] };
+  const prefixe = process.env.OPENCV_PREFIX ?? join(dossierCacheHumalis(), 'opencv', `natif-${VERSION_OPENCV}`);
+  const lib = join(prefixe, 'lib');
+  if (!existsSync(join(lib, 'libopencv_core.a')) && !existsSync(join(lib, 'libopencv_core.dylib')) && !existsSync(join(lib, 'libopencv_core.so'))) {
+    return { erreur: `${nom}.humalis emploie la vision : sur la carte simulée, elle demande OpenCV ${VERSION_OPENCV} construit pour cette machine (son dossier dans la variable OPENCV_PREFIX).` };
+  }
+  const cxx = spawnSync(process.env.CXX || 'c++', ['-O2', '-std=c++17', `-I${join(prefixe, 'include', 'opencv5')}`, `-I${join(prefixe, 'include')}`, '-c', 'humalis-vision.cpp', '-o', 'humalis-vision.o'], { cwd: dossier, encoding: 'utf8' });
+  if (cxx.error || cxx.status !== 0) return { erreur: `${cxx.stderr}\nLe compilateur C++ a refusé l'enveloppe de la vision : c'est un défaut de Humalis.` };
+  const tiers = join(lib, 'opencv5', '3rdparty');
+  const bibliothequesOpenCv = ['opencv_dnn', 'opencv_calib', 'opencv_video', 'opencv_objdetect', 'opencv_features', 'opencv_geometry', 'opencv_flann', 'opencv_imgcodecs', 'opencv_imgproc', 'opencv_core'].filter((b) => existsSync(join(lib, `lib${b}.a`)) || existsSync(join(lib, `lib${b}.dylib`)) || existsSync(join(lib, `lib${b}.so`)));
+  const tiersA = existsSync(tiers) ? readdirSync(tiers).filter((f) => f.endsWith('.a')).map((f) => join(tiers, f)) : [];
+  return { options: ['humalis-vision.o', 'humalis-vision-c.c', `-L${lib}`, ...bibliothequesOpenCv.map((b) => `-l${b}`), ...tiersA, process.platform === 'darwin' ? '-lc++' : '-lstdc++', ...(process.platform === 'darwin' ? ['-framework', 'Accelerate'] : []), `-Wl,-rpath,${lib}`] };
 }
 
 /** Les options d'emcc pour une carte simulée dans une page : des fibres pour les tâches, ASYNCIFY pour les pas. */

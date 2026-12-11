@@ -114,10 +114,18 @@ static HValeur h_vision_boite(double x, double y, double largeur, double hauteur
   return h_fiche(4, champs);
 }
 
+/* Un nombre d'une image venue d'ailleurs (un message ROS) : un entier qui tient dans un int, sinon un refus clair (la
+   conversion d'un nombre trop grand, d'un infini ou d'un NaN en int n'est pas définie en C). */
+static int h_vision_entier_ros(HValeur v, const char *quoi) {
+  double d = h_en_double(v);
+  if (!isfinite(d) || d < -1 || d > 2147483647.0) h_erreur("vision : %s de l'image ROS hors limites.", quoi);
+  return (int)llround(d);
+}
+
 HValeur h_vision_depuis_ros(HValeur largeur, HValeur hauteur, HValeur codage, HValeur pas, HValeur donnees) {
-  int l = (int)llround(h_en_double(largeur));
-  int h = (int)llround(h_en_double(hauteur));
-  int p = (int)llround(h_en_double(pas));
+  int l = h_vision_entier_ros(largeur, "la largeur");
+  int h = h_vision_entier_ros(hauteur, "la hauteur");
+  int p = h_vision_entier_ros(pas, "le pas");
   const char *enc = (codage.genre == H_TEXTE) ? ((HTexte *)codage.v.o)->car : "rgb8";
   uint8_t *tampon = NULL;
   size_t taille = 0;

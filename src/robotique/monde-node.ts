@@ -19,6 +19,8 @@ export interface AdaptateurProgramme {
   envoyer(texte: string): void;
   pas(): Promise<{ lignes: string[]; fini: boolean; code: number }>;
   arreter?(): void;
+  /** Arrêter un programme qui ne répond plus (il ne lit plus ce qu'on lui écrit). */
+  tuer?(): void;
 }
 
 /** Un programme lancé comme processus (sa carte simulée, liée à un monde). */
@@ -60,6 +62,7 @@ export function programmeProcessus(nom: string, robots: string[], executable: st
       }
     },
     arreter: () => { if (enfant.exitCode === null) enfant.stdin.end('Q\n'); },
+    tuer: () => { if (enfant.exitCode === null) enfant.kill('SIGKILL'); },
   };
 }
 

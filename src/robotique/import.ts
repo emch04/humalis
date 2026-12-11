@@ -50,7 +50,7 @@ const nommer = (robot: string, nom: string) => `${robot}/${nom.replace(/\s+/g, '
 
 /** Un chemin de modèle sûr : relatif, sans « .. », sans adresse, OBJ ou STL. */
 function cheminDeModele(chemin: string, fichier: string, ligne: number): string {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(chemin) || chemin.startsWith('/') || chemin.startsWith('\\') || chemin.split(/[\\/]/).includes('..')) {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(chemin) || chemin.startsWith('/') || chemin.startsWith('\\') || chemin.split(/[\\/]/).includes('..') || /[\u0000-\u001f\u007f]/.test(chemin)) {
     throw new ErreurXml(`${fichier}, ligne ${ligne} : le modèle « ${chemin} » doit être un chemin relatif, dans le dossier du fichier (ni package://, ni adresse, ni chemin absolu, ni « .. »).`);
   }
   if (!/\.(obj|stl)$/i.test(chemin)) throw new ErreurXml(`${fichier}, ligne ${ligne} : le modèle « ${chemin} » n'est pas un fichier OBJ ou STL (le simulateur lit ces formats).`);

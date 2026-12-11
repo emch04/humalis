@@ -257,7 +257,7 @@ function lireDepuis(flux: FluxTokens, extensions: string[], exemple: string): st
   if (!extensions.some((e) => fichier.toLowerCase().endsWith(e))) {
     throw formatRefuse(fichier, extensions.join(', '), t.ligne);
   }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(fichier) || fichier.startsWith('/') || fichier.startsWith('\\') || /^[A-Za-z]:/.test(fichier) || fichier.split(/[\\/]/).includes('..')) {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(fichier) || fichier.startsWith('/') || fichier.startsWith('\\') || /^[A-Za-z]:/.test(fichier) || fichier.split(/[\\/]/).includes('..') || /[\u0000-\u001f\u007f]/.test(fichier)) {
     throw cheminRefuse(fichier, t.ligne);
   }
   return fichier;
@@ -309,7 +309,7 @@ function lireForme(flux: FluxTokens, exemple: string): FormePiece {
 /** Un modèle 3d de pièce ou de monde : OBJ ou STL (lus par MuJoCo), chemin relatif. */
 function verifierModele(fichier: string, ligne: number): void {
   if (!/\.(obj|stl)$/i.test(fichier)) throw formatRefuse(fichier, '.obj, .stl', ligne);
-  if (/^[a-z][a-z0-9+.-]*:/i.test(fichier) || fichier.startsWith('/') || fichier.startsWith('\\') || /^[A-Za-z]:/.test(fichier) || fichier.split(/[\\/]/).includes('..')) {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(fichier) || fichier.startsWith('/') || fichier.startsWith('\\') || /^[A-Za-z]:/.test(fichier) || fichier.split(/[\\/]/).includes('..') || /[\u0000-\u001f\u007f]/.test(fichier)) {
     throw cheminRefuse(fichier, ligne);
   }
 }

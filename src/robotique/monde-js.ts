@@ -157,9 +157,21 @@ export async function simulerMonde(o) {
 
   // Les programmes : chacun avec son état, ses broches, ses entrées pour ce pas et pour le suivant.
   const programmes = o.programmes.map((a) => ({ a, nom: a.nom, fini: false, code: 0, noeuds: [], recus: new Set(), etat: 'normal', broches: new Map(), courant: [], prochain: [], rendu: [] }));
+  // Un programme qui ne rend plus la main (une boucle sans fin dans une tâche : le temps simulé n'avance plus) est
+  // arrêté au bout de ce délai, en temps réel ; le monde continue sans lui.
+  const DELAI_PAS = o.delaiPas ?? 10000;
   const lirePas = async (p) => {
     if (p.fini) return;
-    const r = await p.a.pas();
+    let minuterie;
+    const r = await Promise.race([p.a.pas(), new Promise((ok) => { minuterie = setTimeout(() => ok(null), DELAI_PAS); })]);
+    clearTimeout(minuterie);
+    if (r === null) {
+      p.fini = true;
+      p.code = 1;
+      (p.a.tuer ?? p.a.arreter)?.call(p.a);
+      p.rendu = ['\u0000bloque'];
+      return;
+    }
     p.rendu = r.lignes;
     if (r.fini) { p.fini = true; p.code = r.code; p.rendu.push('\u0000fin'); }
   };
@@ -167,6 +179,11 @@ export async function simulerMonde(o) {
   const traiter = () => {
     for (const p of programmes) {
       for (const ligne of p.rendu) {
+        if (ligne === '\u0000bloque') {
+          journal(p.nom, 'le programme ne rend plus la main depuis ' + nombreFr(DELAI_PAS / 1000, 1) + " s (une boucle sans fin dans une tâche ?) : il est arrêté ; ses moteurs n'ont plus de commande");
+          p.broches.clear();
+          continue;
+        }
         if (ligne === '\u0000fin') {
           journal(p.nom, "le programme s'est arrêté (code " + p.code + ") ; ses moteurs n'ont plus de commande");
           p.broches.clear();

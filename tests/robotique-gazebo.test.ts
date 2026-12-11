@@ -98,11 +98,14 @@ describe('--cible gazebo : le dossier produit', () => {
     expect(lancement).toContain('for robot in ["base"]:');
     expect(projet.fichiers.get('Dockerfile')).toContain('FROM ros:jazzy-ros-base');
     expect(projet.fichiers.get('Dockerfile')).toContain('ros-jazzy-ros-gz');
+    // Le réseau privé du projet : ni port ouvert, ni réseau ni mémoire partagée de la machine.
     expect(projet.fichiers.get('compose.yaml')).toBe([
       '# Produit par Humalis : le monde dans Gazebo et les nœuds ROS 2 (docker compose up).',
-      'name: salle', 'services:', '  gazebo:', '    build: .', '    network_mode: host', '    ipc: host',
-      '  cerveau:', '    build: noeuds/cerveau', '    network_mode: host', '    ipc: host', '    depends_on: [gazebo]', '',
+      '# Gazebo et les nœuds se parlent sur le réseau privé du projet ; aucun port n\'est ouvert sur la machine.',
+      'name: salle', 'services:', '  gazebo:', '    build: .',
+      '  cerveau:', '    build: noeuds/cerveau', '    depends_on: [gazebo]', '',
     ].join('\n'));
+    expect(projet.fichiers.get('compose.yaml')).not.toMatch(/ports:|network_mode|ipc:|privileged|volumes:/);
   });
 
   it('une base commandée par un sujet, sans carte : la base différentielle suit ce sujet, sans odométrie', () => {

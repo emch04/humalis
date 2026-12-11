@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { assemblerMonde, construireMonde, construireProgramme, executerMonde, lireDuree, simulerLeMonde } from './robotique/lanceur.js';
+import { assemblerMonde, construireMonde, construireProgramme, executerMonde, lierLaVision, lireDuree, simulerLeMonde } from './robotique/lanceur.js';
 import { preparerGazebo } from './robotique/gazebo-commande.js';
 import { preparerMujoco, preparerMujocoWasm, type MujocoPret } from './robotique/mujoco.js';
 import { preparerSimulationsDeLaPage, simulationsDeLApplication, verifierSimulationPourLaCible } from './robotique/simulation-page.js';
@@ -25,7 +25,7 @@ import { estFichierLocal, lireDossiersMedias, mediasLocaux, type InfoMedia } fro
 import { dimensionsImage } from './image/entete.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { chmodSync, closeSync, cpSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { importsRelatifs, paquetsSansVersion, versionsDesModules, type ModuleLu } from './cibles/web/modules.js';
 import { genreAdresse, verifierBibliothequesWeb } from './cibles/commun/bibliotheques-web.js';
@@ -1970,6 +1970,11 @@ function compileGazebo(principal: { chemin: string; application: Application }, 
   }
   ecrire(sortie, projet.fichiers);
   if (aBlanc) return 0;
+  // Les modèles 3d (OBJ, STL), déjà vérifiés : copiés tels quels à côté de leur modèle.
+  for (const c of projet.copies) {
+    mkdirSync(dirname(join(sortie, c.cible)), { recursive: true });
+    copyFileSync(c.source, join(sortie, c.cible));
+  }
   for (const note of projet.notes) console.error(note);
   console.error(`Monde pour Gazebo Harmonic écrit dans « ${sortie} » (${projet.fichiers.size} fichiers${projet.noeuds.length ? `, nœuds : ${projet.noeuds.join(', ')}` : ''}).`);
   console.error(`Pour le lancer : cd ${sortie} && docker compose up`);
@@ -2116,7 +2121,9 @@ function lancerMicrologiciel(chemin: string, scenario: string | undefined): numb
       writeFileSync(destination, contenu);
     }
     const compilateur = process.env.CC || 'cc';
-    const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-ffp-contract=off', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), ...optionsMiseAJour(fichiers), '-lm', ...bibliothequesDeclarees(resultat.application).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
+    const vision = lierLaVision(fichiers, dossier, basename(chemin, '.humalis'));
+    if ('erreur' in vision) { console.error(vision.erreur); return 1; }
+    const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-ffp-contract=off', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), ...optionsMiseAJour(fichiers), ...vision.options, '-lm', ...bibliothequesDeclarees(resultat.application).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
     if (cc.error || cc.status !== 0) {
       console.error(cc.error ? `Le compilateur C « ${compilateur} » est introuvable : la carte simulée demande un compilateur C.` : `${cc.stderr}\nLe compilateur C a refusé le code produit : c'est un défaut de Humalis.`);
       return 1;
