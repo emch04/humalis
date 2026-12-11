@@ -563,7 +563,7 @@ func objet_touche(fiche) -> bool:
 
 # ─── Les formes ──────────────────────────────────────────────────────────
 
-const NOMS_3D := {"cube": "Cube", "sphere": "Sphere", "plan": "Plan", "modele": "Modele", "vehicule": "Vehicule", "modeles": "Modeles", "lumiere": "Lumiere", "terrain": "Terrain", "eau": "Eau", "reflets": "Reflets", "natif": "Natif"}
+const NOMS_3D := {"cube": "Cube", "sphere": "Sphere", "plan": "Plan", "modele": "Modele", "vehicule": "Vehicule", "modeles": "Modeles", "lumiere": "Lumiere", "projecteur": "Projecteur", "panneau": "Panneau", "terrain": "Terrain", "eau": "Eau", "reflets": "Reflets", "natif": "Natif"}
 const SINGULIERES := ["vue", "poursuite", "soleil", "ambiante", "ciel", "brouillard", "miseAuPoint"]
 
 ## Accorde les nœuds de la scène avec les formes que le jeu vient de dessiner.
@@ -609,7 +609,7 @@ func accorder(liste: Array) -> void:
 					brouillard = f
 			"miseAuPoint":
 				mise_au_point = f
-			"lumiere":
+			"lumiere", "projecteur", "panneau":
 				lumieres += 1
 				vues[f.cle] = true
 			"personnage", "son", "acoustique", "navigation", "zone", "fin_zone", "morceau", "dessus":
@@ -703,6 +703,17 @@ func _creer(f: Dictionary) -> Node:
 			o.omni_attenuation = 2.0
 			o.shadow_enabled = false
 			n = o
+		"projecteur":
+			var sp := SpotLight3D.new()
+			sp.spot_attenuation = 2.0
+			sp.spot_angle_attenuation = 1.0
+			n = sp
+		"panneau":
+			var pn := SpotLight3D.new()
+			pn.spot_attenuation = 2.0
+			pn.spot_angle_attenuation = 0.5
+			pn.spot_angle = 80.0
+			n = pn
 		"modeles":
 			n = Node3D.new()
 		"terrain":
@@ -750,6 +761,10 @@ func _mettre_a_jour(n: Node, f: Dictionary) -> void:
 			_instances(n, f)
 		"lumiere":
 			_lumiere(n, f)
+		"projecteur":
+			_projecteur(n, f)
+		"panneau":
+			_panneau(n, f)
 		"terrain":
 			_terrain(n, f)
 		"eau":
@@ -1202,6 +1217,29 @@ func _lumiere(n: OmniLight3D, f: Dictionary) -> void:
 	n.light_color = couleur_godot(_lineaire(f.get("couleur"), [1.0, 1.0, 1.0]))
 	n.light_energy = maxf(0.0, _nb(f.get("intensite"), 10.0)) * PAR_PI
 	n.omni_range = maxf(0.01, _nb(f.get("portee"), 10.0))
+
+func _projecteur(n: SpotLight3D, f: Dictionary) -> void:
+	var pos := [_nb(f.get("x")), _nb(f.get("y")), _nb(f.get("z"))]
+	var cible := [_nb(f.get("cx")), _nb(f.get("cy")), _nb(f.get("cz"))]
+	var a := axes_vue(pos, cible)
+	n.transform = Transform3D(Basis(Vector3(a[0][0], a[0][1], a[0][2]), Vector3(a[1][0], a[1][1], a[1][2]), Vector3(a[2][0], a[2][1], a[2][2])), Vector3(pos[0], pos[1], pos[2]))
+	n.light_color = couleur_godot(_lineaire(f.get("couleur"), [1.0, 1.0, 1.0]))
+	n.light_energy = maxf(0.0, _nb(f.get("intensite"), 10.0)) * PAR_PI
+	n.spot_range = maxf(0.01, _nb(f.get("portee"), 15.0))
+	n.spot_angle = clampf(_nb(f.get("angle"), 45.0), 5.0, 170.0) * 0.5
+	n.shadow_enabled = bool(f.get("ombres", false))
+
+func _panneau(n: SpotLight3D, f: Dictionary) -> void:
+	var pos := [_nb(f.get("x")), _nb(f.get("y")), _nb(f.get("z"))]
+	var cible := [_nb(f.get("cx")), _nb(f.get("cy")), _nb(f.get("cz"))]
+	var a := axes_vue(pos, cible)
+	n.transform = Transform3D(Basis(Vector3(a[0][0], a[0][1], a[0][2]), Vector3(a[1][0], a[1][1], a[1][2]), Vector3(a[2][0], a[2][1], a[2][2])), Vector3(pos[0], pos[1], pos[2]))
+	n.light_color = couleur_godot(_lineaire(f.get("couleur"), [1.0, 1.0, 1.0]))
+	n.light_energy = maxf(0.0, _nb(f.get("intensite"), 8.0)) * PAR_PI
+	n.spot_range = maxf(0.01, _nb(f.get("portee"), 15.0))
+	n.spot_angle = 80.0
+	n.light_size = maxf(0.05, minf(_nb(f.get("largeur"), 2.0), _nb(f.get("hauteur"), 1.0)) * 0.5)
+	n.shadow_enabled = bool(f.get("ombres", false))
 
 
 # ─── L'eau et les lieux de reflets (étape G7) ────────────────────────────

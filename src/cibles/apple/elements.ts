@@ -1763,7 +1763,10 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
     const avecFines3d = avecFines || emploie(/\b(vernis|velours|translucidite|refraction): /);
     const avecVent = emploie(/\bvent: SIMD3<Float>\(/);
     const avecSequence = emploie(/\bSequence3dHumalis\b/);
-    fichiers.set('Humalis/Jeux3D.swift', filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_SWIFT, avecMesures), avecRealiste), 'indirecte', emploie(/\bindirecte: "/)), 'suitsoleil', emploie(/\bsuitSoleil: true/)), 'eau', emploie(/genre: "eau"|rayons: true/) || avecRefraction || emploie(/\brefraction: /)), 'rayons', emploie(/rayons: true/)), 'reflets', emploie(/lieux: true/)), 'r3mesures', avecMesures && avecR3), 'fines', avecFines3d), 'vent', avecVent), 'sources', avecFines3d || avecVent), 'cinema', avecSequence || emploie(/\bfocale: |\bouverture: /)), 'sequence', avecSequence));
+    const avecStudio = emploie(/genre: "(projecteur|panneau)"/);
+    let swift3d = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_SWIFT, avecMesures), avecRealiste), 'indirecte', emploie(/\bindirecte: "/)), 'suitsoleil', emploie(/\bsuitSoleil: true/)), 'eau', emploie(/genre: "eau"|rayons: true/) || avecRefraction || emploie(/\brefraction: /)), 'rayons', emploie(/rayons: true/)), 'reflets', emploie(/lieux: true/)), 'r3mesures', avecMesures && avecR3), 'fines', avecFines3d), 'vent', avecVent), 'sources', avecFines3d || avecVent), 'cinema', avecSequence || emploie(/\bfocale: |\bouverture: /)), 'sequence', avecSequence), 'studio', avecStudio);
+    if (avecStudio) swift3d = swift3d.replaceAll('try appareil.makeLibrary(source: ', 'try bibStudioMsl(appareil, source: ');
+    fichiers.set('Humalis/Jeux3D.swift', swift3d);
     if (avecSequence) fichiers.set('Humalis/Sequence3D.swift', SEQUENCE_SWIFT);
     if (avecRealiste) fichiers.set('Humalis/Realiste.swift', realisteSwift(avecMesures, emploie(/lieux: true/)));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.

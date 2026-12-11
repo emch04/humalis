@@ -650,10 +650,10 @@ export class GenerateurBloc implements HoteActions {
       ['Modele', (f.genre === 'modele' || f.genre === 'vehicule' || f.genre === 'modeles') && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hmod`) : undefined],
       ['Animation', f.animationModele ? this.x.enTexte(f.animationModele) : undefined],
       ['Suivi', f.suivi ? this.x.expr(f.suivi) : undefined],
-      ['D', n(f.distance)], ['Champ', n(f.champ)], ['Focale', n(f.focale)], ['Ouverture', n(f.ouverture)],
+      ['D', n(f.distance)], ['Champ', f.genre === 'projecteur' ? (n(f.angle) ?? '45.0') : n(f.champ)], ['Focale', n(f.focale)], ['Ouverture', n(f.ouverture)],
       ['Cx', n(f.cible?.[0])], ['Cy', n(f.cible?.[1])], ['Cz', n(f.cible?.[2])],
       ['Dx', n(f.direction?.[0])], ['Dy', n(f.direction?.[1])], ['Dz', n(f.direction?.[2])],
-      ['I', n(f.intensite)], ['Portee', f.genre === 'lumiere' ? n(f.portee) : f.genre === 'son' ? (n(f.portee) ?? 'FormulesSonHumalis.PorteeDefaut') : undefined],
+      ['I', n(f.intensite)], ['Portee', f.genre === 'lumiere' ? n(f.portee) : (f.genre === 'projecteur' || f.genre === 'panneau') ? (n(f.portee) ?? '15.0') : f.genre === 'son' ? (n(f.portee) ?? 'FormulesSonHumalis.PorteeDefaut') : undefined],
       ['Natif', f.natif ? chaineCs(f.natif.nom) : undefined],
       ['Reglages', f.natif?.reglages.length ? `new() { ${f.natif.reglages.map((r) => `[${chaineCs(r.nom)}] = ${this.x.enNombre(r.valeur)}`).join(', ')} }` : undefined],
       // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.

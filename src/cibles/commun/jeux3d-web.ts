@@ -18,6 +18,7 @@ import { vueDessusJs } from './vue-dessus.js';
 import { filtrerMesures } from './mesures-scene.js';
 import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD, GLSL_PIXELS_R1_HD, filtrerRealiste } from './rendu-realiste.js';
 import { UNITES_SONDES, filtrerAccroche, versIndirecte } from './lumiere-indirecte.js';
+import { LUMIERES_STUDIO_MAX, remplacementsStudio } from './lumieres-studio.js';
 import { wgslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from './suit-soleil.js';
 import { versEcran } from './reflets-ecran.js';
 import { RUGOSITE_VERNIS, TAILLE_MATIERE_FINE, remplacementsFines } from './matieres-fines.js';
@@ -858,6 +859,7 @@ function peau(m, p, indicePeau, mondes) {
 
 // ─── Le rendu WebGL 2 ───
 function programme(gl, sommets, pixels) {
+  if (pixels.includes('uCouleursLumieres')) pixels = studioGlsl(pixels); // @studio
   const compiler = (genre, source) => {
     const s = gl.createShader(genre);
     gl.shaderSource(s, source);
@@ -997,6 +999,43 @@ function lierVent(gl, u, vent, temps, modele, p, place, echelle) {
   gl.uniform4f(u.uVent3, place[0], place[1], place[2], echelle);
 }
 // @vent:fin
+// @studio:debut
+const STUDIO_GLSL = ${chaine('§STUDIO_GLSL§')};
+function studioGlsl(source) {
+  if (source.includes('eclairementStudioHumalis')) return source;
+  return STUDIO_GLSL.reduce((s, [avant, apres]) => s.split(avant).join(apres), source);
+}
+function preparerLumieresStudio(studio) {
+  if (!studio.length) return null;
+  const pos = [], dir = [], col = [], axeU = [], axeV = [];
+  for (const s of studio) {
+    const px = nombre(s.x), py = nombre(s.y), pz = nombre(s.z);
+    const cx = nombre(s.cx), cy = nombre(s.cy), cz = nombre(s.cz);
+    const d = unite([cx - px, cy - py, cz - pz]);
+    const portee = Math.max(0.01, nombre(s.p, 15));
+    const estPanneau = s.g === 'panneau';
+    const intensite = Math.max(0, nombre(s.i, estPanneau ? 8 : 10));
+    const c = lineaire(s.c, [1, 1, 1]).map((v) => v * intensite);
+    pos.push(px, py, pz, portee);
+    if (estPanneau) {
+      const ref = Math.abs(d[1]) > 0.99 ? [0, 0, 1] : [0, 1, 0];
+      const u = unite(croix(ref, d));
+      const v = unite(croix(d, u));
+      dir.push(d[0], d[1], d[2], -2);
+      col.push(c[0], c[1], c[2], 0);
+      axeU.push(u[0], u[1], u[2], Math.max(0.01, nombre(s.l, 2)) * 0.5);
+      axeV.push(v[0], v[1], v[2], Math.max(0.01, nombre(s.h, 1)) * 0.5);
+    } else {
+      const demi = clamp(nombre(s.ch, 45), 5, 170) * 0.5 * Math.PI / 180;
+      dir.push(d[0], d[1], d[2], Math.cos(demi));
+      col.push(c[0], c[1], c[2], Math.cos(demi * 0.8));
+      axeU.push(0, 0, 0, 0);
+      axeV.push(0, 0, 0, 0);
+    }
+  }
+  return { n: studio.length, pos, dir, col, axeU, axeV };
+}
+// @studio:fin
 /** Les UV des programmes « matière » : les deux jeux à la suite (u, v, u2, v2) ; le second reprend le premier s'il manque. */
 function uv4De(U, U2) {
   const n = Math.floor(U.length / 2);
@@ -1825,6 +1864,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
   const brouillard = liste.find((f) => f.g === 'brouillard');
   const soleil = liste.find((f) => f.g === 'soleil');
   const lumieres = liste.filter((f) => f.g === 'lum').slice(0, ${LUMIERES_MAX});
+  const studio = liste.filter((f) => f.g === 'projecteur' || f.g === 'panneau').slice(0, ${LUMIERES_STUDIO_MAX}); // @studio
   const ambiante = liste.find((f) => f.g === 'amb');
   const eaux = liste.filter((f) => f.g === 'eau'); // @eau
 
@@ -1841,7 +1881,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
     ? Math.max(0, nombre(soleil.i, 3))
     : cielPhysique
       ? cielPhysique.forceSoleil
-      : lumieres.length
+      : lumieres.length // @!studio
+      : (lumieres.length || studio.length) // @studio
         ? 0
         : 3;
   const couleurSoleil = soleil ? lineaire(soleil.c, [1, 1, 1]) : cielPhysique ? cielPhysique.couleurSoleil : [1, 1, 1];
@@ -2178,6 +2219,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
   const horizonDefaut = pano ? pano.horizon : cielPhysique ? cielPhysique.horizon : options.ciel ? ${JSON.stringify(CIEL.bas)}.map((v) => puissanceExacteHumalis(v, 2.2)) : [0.7, 0.78, 0.85];
   const lumPosPlat = lumieres.length ? lumieres.flatMap((l) => [nombre(l.x), nombre(l.y), nombre(l.z), Math.max(0.01, nombre(l.p, 10))]) : null;
   const lumColPlat = lumieres.length ? lumieres.flatMap((l) => lineaire(l.c, [1, 1, 1]).map((v) => v * Math.max(0, nombre(l.i, 10)))) : null;
+  const studioPlat = preparerLumieresStudio(studio); // @studio
   const matricesOmbresPlat = cascades ? new Float32Array(cascades.matrices.flat()) : null;
   const soleilCielVec = cielPhysique ? cielPhysique.versSoleil : [-dirSoleil[0], -dirSoleil[1], -dirSoleil[2]];
   const nuagesVal = cielForme ? clamp(nombre(cielForme.nu, 0), 0, 1) : 0;
@@ -2207,6 +2249,18 @@ function dessiner(m, etat, options, listeBrute, toile) {
           gl.uniform4fv(u.uLumieres, lumPosPlat);
           gl.uniform3fv(u.uCouleursLumieres, lumColPlat);
         }
+        // @studio:debut
+        if (u.uNombreStudio !== undefined) {
+          gl.uniform1i(u.uNombreStudio, studioPlat ? studioPlat.n : 0);
+          if (studioPlat) {
+            gl.uniform4fv(u.uStudioPos, studioPlat.pos);
+            gl.uniform4fv(u.uStudioDir, studioPlat.dir);
+            gl.uniform4fv(u.uStudioCol, studioPlat.col);
+            gl.uniform4fv(u.uStudioU, studioPlat.axeU);
+            gl.uniform4fv(u.uStudioV, studioPlat.axeV);
+          }
+        }
+        // @studio:fin
         gl.uniform1i(u.uOmbres, 1);
         gl.uniform1i(u.uOmbresActives, cascades && principale ? 1 : 0);
         if (matricesOmbresPlat) {
@@ -3577,6 +3631,7 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_R1§'), JSON.stringify(GLSL_PIXELS_R1))
   .replaceAll(JSON.stringify('§FINES_GLSL§'), JSON.stringify(remplacementsFines('glsl').map((r) => [r.avant, r.apres])))
   .replaceAll(JSON.stringify('§VENT_GLSL§'), JSON.stringify(remplacementsVent('glsl').map((r) => [r.avant, r.apres])))
+  .replaceAll(JSON.stringify('§STUDIO_GLSL§'), JSON.stringify(remplacementsStudio('glsl').map((r) => [r.avant, r.apres])))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_DECOUPE))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_PEAU_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_PEAU_DECOUPE))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_INSTANCES_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE))
@@ -3601,13 +3656,13 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_HD, 'glsl'), 'glsl'), 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl'), 'glsl')));
 
-export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false), 'fines', false), 'vent', false), 'sources', false), 'cinema', false), 'sequence', false);
+export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false), 'fines', false), 'vent', false), 'sources', false), 'cinema', false), 'sequence', false), 'studio', false);
 /** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
-export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false, avecFines = false, avecRefraction = false, avecVent = false, avecCinema = false, avecSequence = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons || avecRefraction), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets)), 'fines', avecFines || avecRefraction), 'vent', avecVent), 'sources', avecFines || avecRefraction || avecVent), 'cinema', avecCinema), 'sequence', avecSequence);
+export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false, avecFines = false, avecRefraction = false, avecVent = false, avecCinema = false, avecSequence = false, avecStudio = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons || avecRefraction), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets)), 'fines', avecFines || avecRefraction), 'vent', avecVent), 'sources', avecFines || avecRefraction || avecVent), 'cinema', avecCinema), 'sequence', avecSequence), 'studio', avecStudio);
 
 // ─── Les formes 3d en JavaScript ───
 
-const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard', navigation: 'nav', son: 'son', acoustique: 'acoustique', miseAuPoint: 'map', eau: 'eau', reflets: 'refl' };
+const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', projecteur: 'projecteur', panneau: 'panneau', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard', navigation: 'nav', son: 'son', acoustique: 'acoustique', miseAuPoint: 'map', eau: 'eau', reflets: 'refl' };
 
 /** Une forme 3d en objet court : { g, x, y, z, … } (voir `dessiner` dans JEUX3D_JS). */
 export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): string {
@@ -3621,7 +3676,7 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['z', x(f.z)],
     ['l', x(f.largeur)],
     ['h', x(f.hauteur)],
-    ['p', f.genre === 'lumiere' ? x(f.portee) : x(f.profondeur)],
+    ['p', f.genre === 'lumiere' || f.genre === 'projecteur' || f.genre === 'panneau' ? x(f.portee) : x(f.profondeur)],
     ['e', x(f.echelle)],
     ['rx', x(f.rotation3?.[0])],
     ['ry', x(f.rotation3?.[1])],
@@ -3632,7 +3687,7 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['a', x(f.animationModele)],
     ['s', x(f.suivi)],
     ['d', x(f.distance)],
-    ['ch', x(f.champ)],
+    ['ch', f.genre === 'projecteur' ? x(f.angle) : x(f.champ)],
     ['fc', x(f.focale)],
     ['ou', x(f.ouverture)],
     ['cx', x(f.cible?.[0])],

@@ -8,6 +8,7 @@
  * par WARP, son moteur sur le processeur. Direct3D range la profondeur de 0 à 1, comme Metal.
  */
 import { RUGOSITE_VERNIS, TAILLE_MATIERE_FINE, remplacementsFines } from '../commun/matieres-fines.js';
+import { LUMIERES_STUDIO_MAX, remplacementsStudio } from '../commun/lumieres-studio.js';
 import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, MATIERE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_MATIERE, TAILLE_OMBRE, remplacerUnique, remplacerTout } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
@@ -1214,6 +1215,49 @@ public sealed record Matiere3dHumalis(float[] Valeurs, int Mode, bool DoubleFace
     private static readonly (string Avant, string Apres)[] FinesHlsl = { ${remplacementsFines('hlsl').map((r) => `(${JSON.stringify(r.avant)}, ${JSON.stringify(r.apres)})`).join(', ')} };
     public static string VersFines(string source) => FinesHlsl.Aggregate(source, (s, r) => s.Replace(r.Avant, r.Apres));
     // @fines:fin
+    // @studio:debut
+    private static readonly (string Avant, string Apres)[] StudioHlsl = { ${remplacementsStudio('hlsl').map((r) => `(${JSON.stringify(r.avant)}, ${JSON.stringify(r.apres)})`).join(', ')} };
+    public static string VersStudio(string source) => source.Contains("eclairementStudioHumalis") ? source : StudioHlsl.Aggregate(source, (s, r) => s.Replace(r.Avant, r.Apres));
+    public static float[] PreparerStudio(List<Forme3dHumalis> liste)
+    {
+        var tampon = new float[(1 + 5 * ${LUMIERES_STUDIO_MAX}) * 4];
+        var studio = liste.Where(f => f.Genre == "projecteur" || f.Genre == "panneau").Take(${LUMIERES_STUDIO_MAX}).ToList();
+        tampon[0] = studio.Count;
+        var basePos = 4;
+        var baseDir = (1 + ${LUMIERES_STUDIO_MAX}) * 4;
+        var baseCol = (1 + 2 * ${LUMIERES_STUDIO_MAX}) * 4;
+        var baseU = (1 + 3 * ${LUMIERES_STUDIO_MAX}) * 4;
+        var baseV = (1 + 4 * ${LUMIERES_STUDIO_MAX}) * 4;
+        for (var i = 0; i < studio.Count; i++)
+        {
+            var s = studio[i];
+            var d = M3.Unite(new[] { s.Cx - s.X, s.Cy - s.Y, s.Cz - s.Z });
+            var portee = (float)Math.Max(0.01, s.Portee);
+            var estPanneau = s.Genre == "panneau";
+            var intensite = (float)Math.Max(0.0, s.I ?? (estPanneau ? 8.0 : 10.0));
+            var c = M3.Lineaire(s.Couleur, new float[] { 1, 1, 1 });
+            var o = i * 4;
+            tampon[basePos + o] = (float)s.X; tampon[basePos + o + 1] = (float)s.Y; tampon[basePos + o + 2] = (float)s.Z; tampon[basePos + o + 3] = portee;
+            if (estPanneau)
+            {
+                var refVec = Math.Abs(d[1]) > 0.99 ? new[] { 0.0, 0.0, 1.0 } : new[] { 0.0, 1.0, 0.0 };
+                var u = M3.Unite(M3.Croix(refVec, d));
+                var v = M3.Unite(M3.Croix(d, u));
+                tampon[baseDir + o] = (float)d[0]; tampon[baseDir + o + 1] = (float)d[1]; tampon[baseDir + o + 2] = (float)d[2]; tampon[baseDir + o + 3] = -2f;
+                tampon[baseCol + o] = c[0] * intensite; tampon[baseCol + o + 1] = c[1] * intensite; tampon[baseCol + o + 2] = c[2] * intensite; tampon[baseCol + o + 3] = 0f;
+                tampon[baseU + o] = (float)u[0]; tampon[baseU + o + 1] = (float)u[1]; tampon[baseU + o + 2] = (float)u[2]; tampon[baseU + o + 3] = (float)(Math.Max(0.01, s.L) * 0.5);
+                tampon[baseV + o] = (float)v[0]; tampon[baseV + o + 1] = (float)v[1]; tampon[baseV + o + 2] = (float)v[2]; tampon[baseV + o + 3] = (float)(Math.Max(0.01, s.H) * 0.5);
+            }
+            else
+            {
+                var demi = Math.Clamp(s.Champ, 5.0, 170.0) * 0.5 * Math.PI / 180.0;
+                tampon[baseDir + o] = (float)d[0]; tampon[baseDir + o + 1] = (float)d[1]; tampon[baseDir + o + 2] = (float)d[2]; tampon[baseDir + o + 3] = (float)Math.Cos(demi);
+                tampon[baseCol + o] = c[0] * intensite; tampon[baseCol + o + 1] = c[1] * intensite; tampon[baseCol + o + 2] = c[2] * intensite; tampon[baseCol + o + 3] = (float)Math.Cos(demi * 0.8);
+            }
+        }
+        return tampon;
+    }
+    // @studio:fin
     private static readonly string[] Textures = { "texture", "relief", "carteRugosite", "textureLueur", "occlusion" };
     public static float[] Remplir(float rep, Dictionary<string, float[]> transformations, List<string> uv2, float[] lueur, bool aTexLueur, float forceOcclusion, int mode, float seuil, float alpha)
     {
@@ -1679,6 +1723,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     private double? derniereImageDessus;
     private ID3D11InputLayout? disposition, dispositionPeau, dispositionInstances;
     private ID3D11Buffer? cbObjet, cbLumieres, cbCiel, cbOs;
+    private ID3D11Buffer? cbStudio; // @studio
     private ID3D11SamplerState? echantillon, echantillonOmbre;
     private ID3D11RasterizerState? raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, rasterDecoupe, rasterTerrainDecoupe;
     /// <summary>L'identifiant de la scène : il retrouve les cases de ses vues de dessus (CasesVueDessusHumalis).</summary>
@@ -2051,6 +2096,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             }, codeVsInstances.Span);
             cbObjet = appareil.CreateBuffer(new BufferDescription(3 * 64, BindFlags.ConstantBuffer));
             cbLumieres = appareil.CreateBuffer(new BufferDescription((13 + 2 * ${entierCs(LUMIERES_MAX)} + 4 * ${entierCs(CASCADES_OMBRES)}) * 16, BindFlags.ConstantBuffer));
+            cbStudio = appareil.CreateBuffer(new BufferDescription((1 + 5 * ${entierCs(LUMIERES_STUDIO_MAX)}) * 16, BindFlags.ConstantBuffer)); // @studio
             cbCiel = appareil.CreateBuffer(new BufferDescription(7 * 16, BindFlags.ConstantBuffer));
             cbOs = appareil.CreateBuffer(new BufferDescription(${entierCs(OS_MAX)} * 64, BindFlags.ConstantBuffer));
             echantillon = appareil.CreateSamplerState(new SamplerDescription(Filter.Anisotropic, TextureAddressMode.Wrap, TextureAddressMode.Wrap, TextureAddressMode.Wrap, 0, 8));
@@ -3391,6 +3437,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         var brouillard = liste.FirstOrDefault(f => f.Genre == "brouillard");
         var soleil = liste.FirstOrDefault(f => f.Genre == "soleil");
         var lumieres = liste.Where(f => f.Genre == "lum").Take(${LUMIERES_MAX}).ToList();
+        var studioTampon = Matiere3dHumalis.PreparerStudio(liste); // @studio
         var ambiante = liste.FirstOrDefault(f => f.Genre == "amb");
 
         sondes?.Heure(cielForme?.Heure ?? 12, ctx!); // @indirecte
@@ -3399,7 +3446,8 @@ public sealed class Scene3dHumalis : FrameworkElement
         var pano = cielForme?.CielImage is string ciNom ? CielDe(ciNom) : null;
 
         var dir = M3.Unite(soleil is not null ? new[] { soleil.Dx, soleil.Dy, soleil.Dz } : cielPhys is not null ? cielPhys.Value.DirLumiere : new[] { 1.0, -1, -0.5 });
-        var force = (float)(soleil is not null ? Math.Max(0, soleil.I ?? 3) : cielPhys is not null ? cielPhys.Value.ForceSoleil : lumieres.Count == 0 ? 3 : 0);
+        var force = (float)(soleil is not null ? Math.Max(0, soleil.I ?? 3) : cielPhys is not null ? cielPhys.Value.ForceSoleil : lumieres.Count == 0 ? 3 : 0); // @!studio
+        var force = (float)(soleil is not null ? Math.Max(0, soleil.I ?? 3) : cielPhys is not null ? cielPhys.Value.ForceSoleil : (lumieres.Count == 0 && studioTampon[0] == 0) ? 3 : 0); // @studio
         var cs = soleil is not null ? M3.Lineaire(soleil.Couleur, new float[] { 1, 1, 1 }) : cielPhys is not null ? cielPhys.Value.CouleurSoleil : new float[] { 1, 1, 1 };
         float[] ca;
         if (ambiante is not null)
@@ -3716,6 +3764,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             c.VSSetConstantBuffer(0, cbObjet);
             c.VSSetConstantBuffer(3, cbOs);
             c.PSSetConstantBuffer(1, cbLumieres);
+            if (cbStudio is not null) { c.UpdateSubresource<float>(studioTampon, cbStudio); c.PSSetConstantBuffer(9, cbStudio); } // @studio
             c.PSSetSampler(0, echantillon);
             c.PSSetSampler(1, echantillonOmbre);
             c.PSSetShaderResource(1, (cascades is not null ? ombreSrv : ombreVideSrv)!);
@@ -4315,6 +4364,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, vsInstances, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances, disposition, dispositionPeau, dispositionInstances, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, rasterDecoupe, rasterTerrainDecoupe, vsCopie, psCopie, avecProfondeur, sansProfondeur, vsMatiere, vsMatierePeau, vsMatiereInstances, vsOmbreDecoupe, vsOmbreDecoupePeau, vsOmbreDecoupeInstances, psMatiere, psOmbreDecoupe, dispositionMatiere, dispositionMatierePeau, dispositionMatiereInstances, cbMatiere, melange, profondeurLecture, rasterSansDos, rasterSansFace, rasterSansDosDecoupe, rasterSansFaceDecoupe, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
         chaine?.Dispose(); // @realiste
         sondes?.Dispose(); // @indirecte
+        cbStudio?.Dispose(); // @studio
         foreach (var d in new IDisposable?[] { sommetsEau, indicesEau, cbEau, copieCouleurEau, copieProfondeurEau, vueCopieCouleurEau, vueCopieProfondeurEau }) d?.Dispose(); // @eau
         foreach (var n in nuanceursEau.Values) { n.Vs.Dispose(); n.Ps.Dispose(); n.Disposition.Dispose(); } // @eau
         foreach (var d in new IDisposable?[] { texRayons, profRayons, rtvRayons, srvRayons, srvProfRayons, cbRayons, additifRayons }) d?.Dispose(); // @rayons

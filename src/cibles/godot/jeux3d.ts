@@ -526,6 +526,33 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         ajouter('intensite', f.intensite);
         ajouter('portee', f.portee);
         break;
+      case 'projecteur':
+        ajouter('x', f.x);
+        ajouter('y', f.y);
+        ajouter('z', f.z);
+        ajouter('cx', f.cible?.[0]);
+        ajouter('cy', f.cible?.[1]);
+        ajouter('cz', f.cible?.[2]);
+        ajouter('angle', f.angle);
+        ajouter('couleur', f.couleur);
+        ajouter('intensite', f.intensite);
+        ajouter('portee', f.portee);
+        drapeau('ombres', f.ombres);
+        break;
+      case 'panneau':
+        ajouter('x', f.x);
+        ajouter('y', f.y);
+        ajouter('z', f.z);
+        ajouter('largeur', f.largeur);
+        ajouter('hauteur', f.hauteur);
+        ajouter('cx', f.cible?.[0]);
+        ajouter('cy', f.cible?.[1]);
+        ajouter('cz', f.cible?.[2]);
+        ajouter('couleur', f.couleur);
+        ajouter('intensite', f.intensite);
+        ajouter('portee', f.portee);
+        drapeau('ombres', f.ombres);
+        break;
       case 'ambiante':
         ajouter('couleur', f.couleur);
         ajouter('intensite', f.intensite);
@@ -918,6 +945,47 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
           ...meta('lumiere'),
         ].join('\n');
       }
+      case 'projecteur': {
+        const k = this.constantes(f, ['x', 'y', 'z', 'angle', 'couleur', 'intensite', 'portee']);
+        const c = f.cible?.map((v) => constante(v));
+        if (!k || !c || c.some((v) => typeof v !== 'number')) return undefined;
+        const pos = [nombre(k.x, 0), nombre(k.y, 0), nombre(k.z, 0)];
+        const [ax, ay, az] = axesVue(pos, c.map((v) => nombre(v, 0)));
+        const angle = Math.max(5, Math.min(170, nombre(k.angle, 45)));
+        return [
+          `[node name="Projecteur_${cle}" type="SpotLight3D" parent="Formes"]`,
+          `transform = ${transformTscn([ax!, ay!, az!, pos])}`,
+          `light_color = ${couleurTscn(couleurGodot(lineaire(k.couleur, [1, 1, 1])))}`,
+          `light_energy = ${n32(Math.max(0, nombre(k.intensite, 10)) / Math.PI)}`,
+          `spot_range = ${n32(Math.max(0.01, nombre(k.portee, 15)))}`,
+          `spot_angle = ${n32(angle * 0.5)}`,
+          'spot_attenuation = 2.0',
+          'spot_angle_attenuation = 1.0',
+          ...(f.ombres ? ['shadow_enabled = true'] : []),
+          ...meta('projecteur'),
+        ].join('\n');
+      }
+      case 'panneau': {
+        const k = this.constantes(f, ['x', 'y', 'z', 'largeur', 'hauteur', 'couleur', 'intensite', 'portee']);
+        const c = f.cible?.map((v) => constante(v));
+        if (!k || !c || c.some((v) => typeof v !== 'number')) return undefined;
+        const pos = [nombre(k.x, 0), nombre(k.y, 0), nombre(k.z, 0)];
+        const [ax, ay, az] = axesVue(pos, c.map((v) => nombre(v, 0)));
+        const tailleDouce = Math.max(0.05, Math.min(nombre(k.largeur, 2), nombre(k.hauteur, 1)) * 0.5);
+        return [
+          `[node name="Panneau_${cle}" type="SpotLight3D" parent="Formes"]`,
+          `transform = ${transformTscn([ax!, ay!, az!, pos])}`,
+          `light_color = ${couleurTscn(couleurGodot(lineaire(k.couleur, [1, 1, 1])))}`,
+          `light_energy = ${n32(Math.max(0, nombre(k.intensite, 8)) / Math.PI)}`,
+          `spot_range = ${n32(Math.max(0.01, nombre(k.portee, 15)))}`,
+          'spot_angle = 80.0',
+          'spot_attenuation = 2.0',
+          'spot_angle_attenuation = 0.5',
+          `light_size = ${n32(tailleDouce)}`,
+          ...(f.ombres ? ['shadow_enabled = true'] : []),
+          ...meta('panneau'),
+        ].join('\n');
+      }
       case 'vue': {
         if (this.tourne || this.aDesSequences) return undefined;
         const k = this.constantes(f, ['x', 'y', 'z', 'champ', 'focale']);
@@ -1008,7 +1076,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
    */
   protected override descripteurFixe(f: FormeRI, cle: string, p: Portee): string {
     // La lumière d'une lampe ou du soleil écrits dans principale.tscn : le nuanceur de l'éclairage la lit (étape G7).
-    if (f.genre === 'vue' || f.physique || f.genre === 'terrain' || f.genre === 'lumiere' || f.genre === 'soleil') return this.descripteur(f, chaineGd(cle), p)!.replace(/}$/, ', "fixe": true}');
+    if (f.genre === 'vue' || f.physique || f.genre === 'terrain' || f.genre === 'lumiere' || f.genre === 'projecteur' || f.genre === 'panneau' || f.genre === 'soleil') return this.descripteur(f, chaineGd(cle), p)!.replace(/}$/, ', "fixe": true}');
     // Une scène jointe écrite dans principale.tscn : le moteur lui donne ses réglages.
     if (f.genre === 'natif') return `{"cle": ${chaineGd(cle)}, "forme": "natif", "reglages": ${this.reglagesNatif(f, p)}, "fixe": true}`;
     return super.descripteurFixe(f, cle, p);

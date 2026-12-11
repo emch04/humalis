@@ -47,6 +47,7 @@ import { emploieLeRenduRealiste, filtrerRealiste } from '../commun/rendu-realist
 import { realisteJs } from '../commun/rendu-realiste-web.js';
 import { emploieLaRefraction, emploieLeVent, emploieLesMatieresFines } from '../commun/rendu-r4.js';
 import { emploieLaLumiereIndirecte, emploieLEau, emploieLesRayons, emploieLesReflets, emploieLeSuiviDuSoleil, emploieLeR3 } from '../commun/lumiere-indirecte.js';
+import { emploieLesLumieresStudio } from '../commun/lumieres-studio.js';
 import { SALONS_JS } from '../commun/salons-js.js';
 import { CHEMINS_JS } from '../commun/navigation3d.js';
 import { TEXTURES_WEB_JS, emploieDesTexturesKtx2 } from '../commun/textures-ktx2.js';
@@ -587,7 +588,7 @@ document.title = ${traduit('Page introuvable')};
     const piedKtx2 = avecKtx2 ? `\ndefinirChargeurKtx2(chargerTextureKtx2Web);\n` : '';
     const enteteChemins = avecChemins ? `import { chargerNavigation, retirerNavigation } from './chemins.js';\n` : '';
     const piedChemins = avecChemins ? `\ndefinirNavigation({ charger: chargerNavigation, retirer: retirerNavigation });\n` : '';
-    fichiers.set('src/humalis/jeux3d.js', enteteKtx2 + enteteChemins + jeux3dJs(avecMesures, avecRealiste, emploieLaLumiereIndirecte(application), emploieLEau(application), emploieLesRayons(application), emploieLesReflets(application), emploieLeSuiviDuSoleil(application), emploieLesMatieresFines(application, options.medias), emploieLaRefraction(application, options.medias), emploieLeVent(application), emploieCameraCinema(application), emploieLesSequences(application)) + piedKtx2 + piedChemins);
+    fichiers.set('src/humalis/jeux3d.js', enteteKtx2 + enteteChemins + jeux3dJs(avecMesures, avecRealiste, emploieLaLumiereIndirecte(application), emploieLEau(application), emploieLesRayons(application), emploieLesReflets(application), emploieLeSuiviDuSoleil(application), emploieLesMatieresFines(application, options.medias), emploieLaRefraction(application, options.medias), emploieLeVent(application), emploieCameraCinema(application), emploieLesSequences(application), emploieLesLumieresStudio(application)) + piedKtx2 + piedChemins);
     if (textes.some((c) => /from '\.\.\/humalis\/sequence\.js'|from '\.\/sequence\.js'/.test(c))) fichiers.set('src/humalis/sequence.js', SEQUENCE_JS);
     if (avecRealiste) fichiers.set('src/humalis/realiste.js', realisteJs(avecMesures, emploieLesReflets(application)));
     if (avecKtx2) {

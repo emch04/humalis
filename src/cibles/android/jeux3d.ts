@@ -11,6 +11,7 @@ import { CASES_EAU, GLSL_EAU_PIXELS, GLSL_EAU_PIXELS_HD, GLSL_EAU_SOMMETS } from
 import { GLSL_RAYONS_PIXELS, glslRayonsComposition } from '../commun/rayons.js';
 import { UNITES_LIEUX, versReflets } from '../commun/reflets.js';
 import { RUGOSITE_VERNIS, TAILLE_MATIERE_FINE, remplacementsFines } from '../commun/matieres-fines.js';
+import { LUMIERES_STUDIO_MAX, remplacementsStudio } from '../commun/lumieres-studio.js';
 import { remplacementsVent } from '../commun/vent.js';
 import { GLSL_EAU_PIXELS_HD_VENT, GLSL_EAU_PIXELS_VENT, GLSL_EAU_SOMMETS_VENT } from '../commun/eau.js';
 import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_COPIE_PIXELS, GLSL_COPIE_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_PIXELS_DECOUPE, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_DECOUPE, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE, GLSL_OMBRE_SOMMETS_PEAU, GLSL_OMBRE_SOMMETS_PEAU_DECOUPE, GLSL_PIXELS, GLSL_PIXELS_R1, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_INSTANCES_R1, GLSL_SOMMETS_PEAU, GLSL_SOMMETS_PEAU_R1, GLSL_SOMMETS_R1, LUMIERES_MAX, OS_MAX, TAILLE_MATIERE, TAILLE_OMBRE } from '../commun/nuanceurs.js';
@@ -1244,6 +1245,44 @@ private fun finesGlsl(source: String): String = FINES_GLSL.fold(source) { s, (av
 // @fines:fin
 /** Les remplacements de la variante « vent » des programmes de sommets (les mêmes que ceux vérifiés à la compilation de Humalis). */ // @vent
 private val VENT_GLSL: Array<Pair<String, String>> = arrayOf(${remplacementsVent('glsl').map((r) => `${texteKt(r.avant)} to ${texteKt(r.apres)}`).join(', ')}) // @vent
+// @studio:debut
+private val STUDIO_GLSL: Array<Pair<String, String>> = arrayOf(${remplacementsStudio('glsl').map((r) => `${texteKt(r.avant)} to ${texteKt(r.apres)}`).join(', ')})
+private fun studioGlsl(source: String): String =
+    if (source.contains("eclairementStudioHumalis")) source else STUDIO_GLSL.fold(source) { s, (avant, apres) -> s.replace(avant, apres) }
+private class LumieresStudioGl(val n: Int, val pos: FloatArray, val dir: FloatArray, val col: FloatArray, val axeU: FloatArray, val axeV: FloatArray)
+private fun preparerStudioGl(liste: List<Forme3dHumalis>): LumieresStudioGl? {
+    val studio = liste.filter { it.genre == "projecteur" || it.genre == "panneau" }.take(${LUMIERES_STUDIO_MAX})
+    if (studio.isEmpty()) return null
+    val pos = FloatArray(studio.size * 4)
+    val dir = FloatArray(studio.size * 4)
+    val col = FloatArray(studio.size * 4)
+    val axeU = FloatArray(studio.size * 4)
+    val axeV = FloatArray(studio.size * 4)
+    for ((i, s) in studio.withIndex()) {
+        val d = unite(doubleArrayOf(s.cx - s.x, s.cy - s.y, s.cz - s.z))
+        val portee = max(0.01, s.portee).toFloat()
+        val estPanneau = s.genre == "panneau"
+        val intensite = max(0.0, s.i ?: if (estPanneau) 8.0 else 10.0).toFloat()
+        val c = lineaire(s.couleur, floatArrayOf(1f, 1f, 1f))
+        val o = i * 4
+        pos[o] = s.x.toFloat(); pos[o + 1] = s.y.toFloat(); pos[o + 2] = s.z.toFloat(); pos[o + 3] = portee
+        if (estPanneau) {
+            val ref = if (abs(d[1]) > 0.99) doubleArrayOf(0.0, 0.0, 1.0) else doubleArrayOf(0.0, 1.0, 0.0)
+            val u = unite(croix(ref, d))
+            val v = unite(croix(d, u))
+            dir[o] = d[0].toFloat(); dir[o + 1] = d[1].toFloat(); dir[o + 2] = d[2].toFloat(); dir[o + 3] = -2f
+            col[o] = c[0] * intensite; col[o + 1] = c[1] * intensite; col[o + 2] = c[2] * intensite; col[o + 3] = 0f
+            axeU[o] = u[0].toFloat(); axeU[o + 1] = u[1].toFloat(); axeU[o + 2] = u[2].toFloat(); axeU[o + 3] = (max(0.01, s.l) * 0.5).toFloat()
+            axeV[o] = v[0].toFloat(); axeV[o + 1] = v[1].toFloat(); axeV[o + 2] = v[2].toFloat(); axeV[o + 3] = (max(0.01, s.h) * 0.5).toFloat()
+        } else {
+            val demi = max(5.0, min(170.0, s.champ)) * 0.5 * Math.PI / 180.0
+            dir[o] = d[0].toFloat(); dir[o + 1] = d[1].toFloat(); dir[o + 2] = d[2].toFloat(); dir[o + 3] = cos(demi).toFloat()
+            col[o] = c[0] * intensite; col[o + 1] = c[1] * intensite; col[o + 2] = c[2] * intensite; col[o + 3] = cos(demi * 0.8).toFloat()
+        }
+    }
+    return LumieresStudioGl(studio.size, pos, dir, col, axeU, axeV)
+}
+// @studio:fin
 /** Les UV des programmes « matière » : les deux jeux à la suite (u, v, u2, v2) ; le second reprend le premier s'il manque. */
 private fun uv4De(U: FloatArray, U2: FloatArray?): FloatArray {
     val n = U.size / 2
@@ -1958,6 +1997,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     }
 
     private fun programme(sommets: String, pixels: String): Int {
+        val pixelsFin = if (pixels.contains("uCouleursLumieres")) studioGlsl(pixels) else pixels // @studio
         fun etape(genre: Int, source: String): Int {
             val s = GLES30.glCreateShader(genre)
             GLES30.glShaderSource(s, source)
@@ -1969,9 +2009,11 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         }
         val p = GLES30.glCreateProgram()
         GLES30.glAttachShader(p, etape(GLES30.GL_VERTEX_SHADER, sommets))
-        GLES30.glAttachShader(p, etape(GLES30.GL_FRAGMENT_SHADER, pixels))
+        GLES30.glAttachShader(p, etape(GLES30.GL_FRAGMENT_SHADER, pixels)) // @!studio
+        GLES30.glAttachShader(p, etape(GLES30.GL_FRAGMENT_SHADER, pixelsFin)) // @studio
         GLES30.glLinkProgram(p)
-        sourcesProgrammes[p] = sommets to pixels // @sources
+        sourcesProgrammes[p] = sommets to pixels // @!studio // @sources
+        sourcesProgrammes[p] = sommets to pixelsFin // @studio // @sources
         return p
     }
     private fun lieu(prog: Int, cache: HashMap<String, Int>, nom: String) = cache.getOrPut(nom) { GLES30.glGetUniformLocation(prog, nom) }
@@ -2799,6 +2841,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         val brouillard = liste.firstOrNull { it.genre == "brouillard" }
         val soleil = liste.firstOrNull { it.genre == "soleil" }
         val lumieres = liste.filter { it.genre == "lum" }.take(${LUMIERES_MAX})
+        val studioGl = preparerStudioGl(liste) // @studio
         val ambiante = liste.firstOrNull { it.genre == "amb" }
 
         val cielPhys = cielForme?.heure?.let { etatCielPhysique(it) }
@@ -2814,7 +2857,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         val force = (when {
             soleil != null -> max(0.0, soleil.i ?: 3.0)
             cielPhys != null -> cielPhys.forceSoleil.toDouble()
-            lumieres.isEmpty() -> 3.0
+            lumieres.isEmpty() -> 3.0 // @!studio
+            lumieres.isEmpty() && studioGl == null -> 3.0 // @studio
             else -> 0.0
         }).toFloat()
         val cs = if (soleil != null) lineaire(soleil.couleur, floatArrayOf(1f, 1f, 1f)) else (cielPhys?.couleurSoleil ?: floatArrayOf(1f, 1f, 1f))
@@ -3099,6 +3143,19 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                         GLES30.glUniform4fv(lieu(prog, cache, "uLumieres"), lumieres.size, lumPos, 0)
                         GLES30.glUniform3fv(lieu(prog, cache, "uCouleursLumieres"), lumieres.size, lumCol, 0)
                     }
+                    // @studio:debut
+                    val locStudio = lieu(prog, cache, "uNombreStudio")
+                    if (locStudio >= 0) {
+                        GLES30.glUniform1i(locStudio, studioGl?.n ?: 0)
+                        if (studioGl != null) {
+                            GLES30.glUniform4fv(lieu(prog, cache, "uStudioPos"), studioGl.n, studioGl.pos, 0)
+                            GLES30.glUniform4fv(lieu(prog, cache, "uStudioDir"), studioGl.n, studioGl.dir, 0)
+                            GLES30.glUniform4fv(lieu(prog, cache, "uStudioCol"), studioGl.n, studioGl.col, 0)
+                            GLES30.glUniform4fv(lieu(prog, cache, "uStudioU"), studioGl.n, studioGl.axeU, 0)
+                            GLES30.glUniform4fv(lieu(prog, cache, "uStudioV"), studioGl.n, studioGl.axeV, 0)
+                        }
+                    }
+                    // @studio:fin
                     GLES30.glUniform1i(lieu(prog, cache, "uOmbres"), 1)
                     GLES30.glUniform1i(lieu(prog, cache, "uOmbresActives"), if (cascades != null && principale) 1 else 0)
                     if (matOmbresPlat != null && cascades != null) {

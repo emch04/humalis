@@ -11,6 +11,7 @@ import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
 import { mslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from '../commun/suit-soleil.js';
 import { versEcran } from '../commun/reflets-ecran.js';
 import { RUGOSITE_VERNIS, remplacementsFines } from '../commun/matieres-fines.js';
+import { LUMIERES_STUDIO_MAX, remplacementsStudio } from '../commun/lumieres-studio.js';
 import { CASES_EAU, mslEau, versVentEau } from '../commun/eau.js';
 import { remplacementsVent } from '../commun/vent.js';
 import { mslRayons } from '../commun/rayons.js';
@@ -915,6 +916,47 @@ private func versVentMsl(_ source: String) -> String { ventMsl.reduce(source) { 
 /// Le vent d'un dessin : ses trois float4 (direction et force ; temps, boîte et peinture ; place et échelle) et la peinture de ce qui plie.
 typealias VentDessinHumalis = (reglages: [SIMD4<Float>], plie: MTLBuffer)
 // @vent:fin
+// @studio:debut
+private let studioMsl: [(String, String)] = [${remplacementsStudio('msl').map((r) => `(${JSON.stringify(r.avant)}, ${JSON.stringify(r.apres)})`).join(', ')}]
+private func versStudioMsl(_ source: String) -> String {
+    guard !source.contains("eclairementStudioHumalis") else { return source }
+    return studioMsl.reduce(source) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+}
+private func bibStudioMsl(_ dev: MTLDevice, source: String, options: MTLCompileOptions?) throws -> MTLLibrary {
+    let s = source.contains("fragment float4 pixelsHumalis(") ? versStudioMsl(source) : source
+    return try dev.makeLibrary(source: s, options: options)
+}
+private func preparerStudioMetal(_ liste: [Forme3dHumalis]) -> [SIMD4<Float>] {
+    var tampon = [SIMD4<Float>](repeating: .zero, count: 1 + ${LUMIERES_STUDIO_MAX} * 5)
+    let studio = Array(liste.filter { $0.genre == "projecteur" || $0.genre == "panneau" }.prefix(${LUMIERES_STUDIO_MAX}))
+    tampon[0] = SIMD4<Float>(Float(studio.count), 0, 0, 0)
+    for (i, s) in studio.enumerated() {
+        let p = SIMD3<Double>(s.x, s.y, s.z)
+        let c = SIMD3<Double>(s.cx, s.cy, s.cz)
+        let d = unite(c - p)
+        let portee = Float(max(0.01, s.portee))
+        let estPanneau = s.genre == "panneau"
+        let intensite = Float(max(0.0, s.i ?? (estPanneau ? 8.0 : 10.0)))
+        let col = lineaire(s.couleur, SIMD3<Float>(1, 1, 1)) * intensite
+        let b = 1 + i * 5
+        tampon[b] = SIMD4<Float>(Float(p.x), Float(p.y), Float(p.z), portee)
+        if estPanneau {
+            let ref = abs(d.y) > 0.99 ? SIMD3<Double>(0, 0, 1) : SIMD3<Double>(0, 1, 0)
+            let u = unite(simd_cross(ref, d))
+            let v = unite(simd_cross(d, u))
+            tampon[b + 1] = SIMD4<Float>(Float(d.x), Float(d.y), Float(d.z), -2.0)
+            tampon[b + 2] = SIMD4<Float>(col.x, col.y, col.z, 0.0)
+            tampon[b + 3] = SIMD4<Float>(Float(u.x), Float(u.y), Float(u.z), Float(max(0.01, s.l) * 0.5))
+            tampon[b + 4] = SIMD4<Float>(Float(v.x), Float(v.y), Float(v.z), Float(max(0.01, s.h) * 0.5))
+        } else {
+            let demi = Float(max(5.0, min(170.0, s.champ)) * 0.5 * Double.pi / 180.0)
+            tampon[b + 1] = SIMD4<Float>(Float(d.x), Float(d.y), Float(d.z), cos(demi))
+            tampon[b + 2] = SIMD4<Float>(col.x, col.y, col.z, cos(demi * 0.8))
+        }
+    }
+    return tampon
+}
+// @studio:fin
 private let texturesMatiere = ["texture", "relief", "carteRugosite", "textureLueur", "occlusion"]
 private func remplirMatiere(rep: Float, transformations: [String: [Float]], uv2: [String], lueur: SIMD3<Float>, aTexLueur: Bool, forceOcclusion: Float, mode: Int, seuil: Float, alpha: Float) -> [SIMD4<Float>] {
     var v: [SIMD4<Float>] = []
@@ -2827,6 +2869,7 @@ final class DureesR3Humalis: @unchecked Sendable {
         let brouillard = liste.first { $0.genre == "brouillard" }
         let soleil = liste.first { $0.genre == "soleil" }
         let lumieres = Array(liste.filter { $0.genre == "lum" }.prefix(${LUMIERES_MAX}))
+        var tamponStudio = preparerStudioMetal(liste) // @studio
         let ambiante = liste.first { $0.genre == "amb" }
 
         let cielPhys = cielForme?.heure.map { etatCielPhysique($0) }
@@ -2837,7 +2880,8 @@ final class DureesR3Humalis: @unchecked Sendable {
         let pano = cielForme?.cielImage.flatMap { cielPanoramique($0) }
 
         let dir = unite(soleil.map { SIMD3($0.dx, $0.dy, $0.dz) } ?? cielPhys?.dirLumiere ?? SIMD3(1, -1, -0.5))
-        let force = Float(soleil.map { max(0, $0.i ?? 3) } ?? cielPhys.map { Double($0.forceSoleil) } ?? (lumieres.isEmpty ? 3 : 0))
+        let force = Float(soleil.map { max(0, $0.i ?? 3) } ?? cielPhys.map { Double($0.forceSoleil) } ?? (lumieres.isEmpty ? 3 : 0)) // @!studio
+        let force = Float(soleil.map { max(0, $0.i ?? 3) } ?? cielPhys.map { Double($0.forceSoleil) } ?? (lumieres.isEmpty && tamponStudio[0].x == 0 ? 3 : 0)) // @studio
         let cs = (soleil != nil ? lineaire(soleil?.couleur, SIMD3(1, 1, 1)) : (cielPhys?.couleurSoleil ?? SIMD3(1, 1, 1))) * force
         let ca: SIMD3<Float> = ambiante != nil
             ? lineaire(ambiante?.couleur, SIMD3(1, 1, 1)) * Float(max(0, min(1, ambiante?.i ?? 0.2)))
@@ -3215,6 +3259,7 @@ final class DureesR3Humalis: @unchecked Sendable {
                 l.reglagesPente = SIMD4(Float(max(0, min(1, sp.metal))), Float(max(0, min(1, sp.rugosite))), Float(max(0.0001, sp.rep)), 0)
             }
             encCourant.setFragmentBytes(&l, length: MemoryLayout<LumieresMetal>.stride, index: 0)
+            encCourant.setFragmentBytes(&tamponStudio, length: tamponStudio.count * MemoryLayout<SIMD4<Float>>.stride, index: 4) // @studio
             encCourant.setFragmentTexture(rm.tex ?? blanc, index: 0)
             encCourant.setFragmentTexture(rm.relief ?? normaleNeutre, index: 3)
             encCourant.setFragmentTexture(rm.carteRug ?? blanc, index: 4)

@@ -2204,7 +2204,7 @@ export class GenerateurPage implements HotePage {
       ['animation', f.animationModele ? this.valeurs.enTexte(f.animationModele) : undefined],
       ['suivi', f.suivi ? this.valeurs.boiteJeu(this.valeurs.expr(f.suivi)) : undefined],
       ['d', n(f.distance)],
-      ['champ', n(f.champ)],
+      ['champ', f.genre === 'projecteur' ? (n(f.angle) ?? '45.0') : n(f.champ)],
       ['focale', n(f.focale)],
       ['ouverture', n(f.ouverture)],
       ['cx', n(f.cible?.[0])],
@@ -2214,7 +2214,7 @@ export class GenerateurPage implements HotePage {
       ['dy', n(f.direction?.[1])],
       ['dz', n(f.direction?.[2])],
       ['i', n(f.intensite)],
-      ['portee', f.genre === 'lumiere' ? n(f.portee) : f.genre === 'son' ? (n(f.portee) ?? 'FormulesSonHumalis.porteeDefaut') : undefined],
+      ['portee', f.genre === 'lumiere' ? n(f.portee) : (f.genre === 'projecteur' || f.genre === 'panneau') ? (n(f.portee) ?? '15.0') : f.genre === 'son' ? (n(f.portee) ?? 'FormulesSonHumalis.porteeDefaut') : undefined],
       ['natif', f.natif ? chaineSwift(f.natif.nom) : undefined],
       ['reglages', f.natif?.reglages.length ? `[${f.natif.reglages.map((r) => `${chaineSwift(r.nom)}: ${this.valeurs.nombre(r.valeur)}`).join(', ')}]` : undefined],
       // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
