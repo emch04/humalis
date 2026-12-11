@@ -1029,16 +1029,16 @@
     },
     {
       "id": "multi_param",
-      "expr": "a*x^2 + b*x + 1",
+      "expr": "p*x^2 + b*x + 1",
       "var": "x",
-      "sympy": "a*x^2 + b*x + 1",
-      "latex": "a x^{2} + b x + 1",
-      "derivee_1": "2*a*x + b",
-      "derivee_2": "2*a",
+      "sympy": "b*x + p*x^2 + 1",
+      "latex": "b x + p x^{2} + 1",
+      "derivee_1": "b + 2*p*x",
+      "derivee_2": "2*p",
       "derivee_3": "0",
-      "developpe": "a*x^2 + b*x + 1",
+      "developpe": "b*x + p*x^2 + 1",
       "eval_point": {
-        "a": 2.0,
+        "p": 2.0,
         "b": -3.0,
         "x": 4.0
       },

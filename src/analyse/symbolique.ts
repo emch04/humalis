@@ -7,7 +7,7 @@
  */
 import type { Expression } from '../parser/ast.js';
 import type { DeclarationSymbole, OperationSymbolique } from '../parser/symbolique.js';
-import { FORMULE, TEXTE, decrireType, estConnu, type TypeValeur } from './types.js';
+import { FORMULE, NOMBRE, TEXTE, decrireType, estConnu, listeDe, type TypeValeur } from './types.js';
 
 export interface InfoSymbolique {
   /** Expressions composées (Calcul, OperationNombre, OperationGeneraliste) qui produisent une formule exacte. */
@@ -261,6 +261,40 @@ export function analyserDeclarationSymbole(hote: HoteSymbolique, instr: Declarat
   }
 }
 
+function verifierExpressionFormule(hote: HoteSymbolique, expr: Expression, quoi: string): TypeValeur {
+  const t = hote.typeDe(expr);
+  hote.info.typesNoeuds.set(expr, t);
+  if (estConnu(t) && t.genre !== 'formule' && t.genre !== 'nombre' && t.genre !== 'decimal') {
+    hote.erreur(`« ${quoi} » attend une formule (ou une expression numérique) ; ici c'est ${decrireType(t)}.`, expr.ligne);
+  }
+  return t;
+}
+
+function verifierSymboleCible(hote: HoteSymbolique, expr: Expression, quoi: string): void {
+  const t = hote.typeDe(expr);
+  hote.info.typesNoeuds.set(expr, t);
+  if (estConnu(t) && t.genre !== 'formule') {
+    hote.erreur(`« ${quoi} » attend un symbole (déclaré avec « symbole x ») ; ici c'est ${decrireType(t)}.`, expr.ligne);
+  }
+}
+
+export function analyserEquivalenceSymbolique(
+  hote: HoteSymbolique,
+  gauche: Expression,
+  typeGauche: TypeValeur,
+  droite: Expression,
+  typeDroite: TypeValeur,
+  ligne: number,
+): void {
+  hote.info.typesNoeuds.set(gauche, typeGauche);
+  hote.info.typesNoeuds.set(droite, typeDroite);
+  for (const t of [typeGauche, typeDroite]) {
+    if (estConnu(t) && t.genre !== 'formule' && t.genre !== 'nombre' && t.genre !== 'decimal') {
+      hote.erreur(`« est equivalente a » compare deux formules (ou expressions numériques) ; ici c'est ${decrireType(t)}.`, ligne);
+    }
+  }
+}
+
 export function analyserOperationSymbolique(hote: HoteSymbolique, expr: OperationSymbolique): TypeValeur {
   switch (expr.operation) {
     case 'constanteE':
@@ -281,12 +315,61 @@ export function analyserOperationSymbolique(hote: HoteSymbolique, expr: Operatio
     }
 
     case 'enLatex': {
-      const t = hote.typeDe(expr.formule);
-      hote.info.typesNoeuds.set(expr.formule, t);
-      if (estConnu(t) && t.genre !== 'formule' && t.genre !== 'nombre' && t.genre !== 'decimal') {
-        hote.erreur(`« en latex de » attend une formule (ou une expression numérique) ; ici c'est ${decrireType(t)}.`, expr.formule.ligne);
-      }
+      verifierExpressionFormule(hote, expr.formule, 'en latex de');
       return TEXTE;
+    }
+
+    case 'derivee': {
+      verifierExpressionFormule(hote, expr.formule, 'derivee de');
+      verifierSymboleCible(hote, expr.variable, 'par rapport a');
+      if (expr.ordre) {
+        const to = hote.typeDe(expr.ordre);
+        if (estConnu(to) && to.genre !== 'nombre') {
+          hote.erreur(`l’ordre dans « derivee d'ordre » doit être un nombre entier entre 1 et 20 ; ici c'est ${decrireType(to)}.`, expr.ordre.ligne);
+        } else if (expr.ordre.type === 'Nombre') {
+          if (!Number.isInteger(expr.ordre.valeur) || expr.ordre.valeur < 1 || expr.ordre.valeur > 20) {
+            hote.erreur(`l’ordre dans « derivee d'ordre » doit être un entier entre 1 et 20 (reçu ${expr.ordre.valeur}).`, expr.ordre.ligne);
+          }
+        }
+      }
+      return FORMULE;
+    }
+
+    case 'gradient': {
+      verifierExpressionFormule(hote, expr.formule, 'gradient de');
+      const tv = hote.typeDe(expr.variables);
+      if (estConnu(tv) && (tv.genre !== 'liste' || (estConnu(tv.de) && tv.de.genre !== 'formule'))) {
+        hote.erreur(`« gradient de … par rapport a » attend une liste de symboles (ex. [x, y]) ; ici c'est ${decrireType(tv)}.`, expr.variables.ligne);
+      }
+      return listeDe(FORMULE);
+    }
+
+    case 'developper': {
+      verifierExpressionFormule(hote, expr.formule, 'developper');
+      return FORMULE;
+    }
+
+    case 'substituer': {
+      verifierExpressionFormule(hote, expr.formule, 'substituer … dans');
+      for (const p of expr.remplacements) {
+        verifierSymboleCible(hote, p.cible, 'substituer');
+        verifierExpressionFormule(hote, p.valeur, 'substituer … par');
+      }
+      return FORMULE;
+    }
+
+    case 'evaluer': {
+      verifierExpressionFormule(hote, expr.formule, 'evaluer');
+      for (const p of expr.valeurs) {
+        verifierSymboleCible(hote, p.cible, 'evaluer … avec');
+        verifierExpressionFormule(hote, p.valeur, 'evaluer … =');
+      }
+      return NOMBRE;
+    }
+
+    case 'valeurNumerique': {
+      verifierExpressionFormule(hote, expr.formule, 'valeur numerique de');
+      return NOMBRE;
     }
   }
 }

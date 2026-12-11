@@ -2249,6 +2249,7 @@ export interface Condition {
 export type Operateur =
   | 'different'
   | 'egal'
+  | 'equivalente'
   | 'inferieur'
   | 'superieur'
   | 'inferieurOuEgal'

@@ -13,6 +13,30 @@ const OK_LIRE = prog(
   'afficher f',
 );
 
+const OK_DER = prog(
+  'symbole x',
+  'variable df = derivee de (puissance de x par 3) par rapport a x',
+  'afficher df',
+);
+
+const OK_GRAD = prog(
+  'symbole x, y',
+  'variable g = gradient de (x * y) par rapport a [x, y]',
+  'afficher joindre g avec ", "',
+);
+
+const OK_SUB = prog(
+  'symbole x, y',
+  'variable h = substituer x par y + 1 dans (x + 2)',
+  'afficher h',
+);
+
+const OK_EVAL = prog(
+  'symbole x',
+  'variable v = evaluer (x + 1) avec x = 2',
+  'afficher v',
+);
+
 function entree(
   id: string,
   groupe: EntreeErreur['groupe'],
@@ -40,7 +64,7 @@ function entree(
 }
 
 export const ENTREES_ERREURS_SYMBOLIQUE: readonly EntreeErreur[] = [
-  // ─── Grammaire (src/parser/symbolique.ts : 3 sites) ───
+  // ─── Grammaire (src/parser/symbolique.ts : 14 sites) ───
   entree(
     'symbole-sans-nom',
     'grammaire',
@@ -71,8 +95,118 @@ export const ENTREES_ERREURS_SYMBOLIQUE: readonly EntreeErreur[] = [
     prog('symbole x', 'variable s = en latex de x', 'afficher s'),
     '« en latex de » attend une formule',
   ),
+  entree(
+    'valeur-numerique-sans-formule',
+    'grammaire',
+    'Donner une formule à « valeur numerique de »',
+    '« valeur numerique de » convertit une formule constante (comme pi / 6) en nombre.',
+    'Écrivez la formule après « valeur numerique de ».',
+    prog('variable v = valeur numerique de'),
+    prog('variable v = valeur numerique de (pi / 6)', 'afficher v'),
+    '« valeur numerique de » attend une formule',
+  ),
+  entree(
+    'derivee-ordre-sans-nombre',
+    'grammaire',
+    'Préciser l’ordre après « derivee d’ordre »',
+    '« derivee d’ordre » attend un nombre entier (par exemple 2) avant « de f par rapport a x ».',
+    'Écrivez par exemple : derivee d\'ordre 2 de f par rapport a x.',
+    prog('symbole x', 'variable d = derivee d\'ordre'),
+    prog('symbole x', 'variable d = derivee d\'ordre 2 de (puissance de x par 3) par rapport a x', 'afficher d'),
+    '« derivee d\'ordre » attend un nombre entier',
+  ),
+  entree(
+    'derivee-ordre-sans-de',
+    'grammaire',
+    'Écrire « de » après l’ordre de la dérivée',
+    'La formule à dériver est introduite par le mot « de » juste après l’ordre.',
+    'Écrivez : derivee d\'ordre 2 de f par rapport a x.',
+    prog('symbole x', 'variable d = derivee d\'ordre 2 x par rapport a x'),
+    prog('symbole x', 'variable d = derivee d\'ordre 2 de x par rapport a x', 'afficher d'),
+    'après l’ordre de la dérivée, écrivez « de »',
+  ),
+  entree(
+    'derivee-sans-formule',
+    'grammaire',
+    'Donner une formule à « derivee de »',
+    '« derivee de » attend la formule à dériver avant « par rapport a x ».',
+    'Écrivez par exemple : derivee de f par rapport a x.',
+    prog('symbole x', 'variable d = derivee de'),
+    OK_DER,
+    '« derivee de » attend une formule',
+  ),
+  entree(
+    'gradient-sans-formule',
+    'grammaire',
+    'Donner une formule à « gradient de »',
+    '« gradient de » attend la formule à dériver avant « par rapport a [x, y] ».',
+    'Écrivez par exemple : gradient de f par rapport a [x, y].',
+    prog('symbole x, y', 'variable g = gradient de'),
+    OK_GRAD,
+    '« gradient de » attend une formule',
+  ),
+  entree(
+    'derivee-sans-par-rapport',
+    'grammaire',
+    'Préciser « par rapport a » pour dériver',
+    'Une dérivée ou un gradient indique toujours par rapport à quelle(s) inconnue(s) on dérive.',
+    'Ajoutez « par rapport a x » (ou « par rapport a [x, y] » pour un gradient).',
+    prog('symbole x', 'variable d = derivee de x'),
+    OK_DER,
+    'attend « par rapport a <symbole> »',
+  ),
+  entree(
+    'derivee-sans-a',
+    'grammaire',
+    'Écrire « a » après « par rapport »',
+    'La tournure complète s’écrit « par rapport a x » (ou « par rapport à x »).',
+    'Ajoutez « a » entre « par rapport » et le symbole.',
+    prog('symbole x', 'variable d = derivee de x par rapport x'),
+    OK_DER,
+    'après « par rapport », écrivez « a »',
+  ),
+  entree(
+    'substituer-sans-par',
+    'grammaire',
+    'Écrire « par » dans « substituer »',
+    'Chaque remplacement de « substituer » associe un symbole à sa nouvelle expression avec le mot « par ».',
+    'Écrivez : substituer x par y + 1 dans f.',
+    prog('symbole x, y', 'variable h = substituer x dans y'),
+    OK_SUB,
+    'dans « substituer », écrivez « par »',
+  ),
+  entree(
+    'substituer-sans-dans',
+    'grammaire',
+    'Écrire « dans » dans « substituer »',
+    '« substituer » précise la formule cible après le mot « dans ».',
+    'Écrivez : substituer x par y + 1 dans f.',
+    prog('symbole x, y', 'variable h = substituer x par y + 1'),
+    OK_SUB,
+    'dans « substituer », écrivez « dans »',
+  ),
+  entree(
+    'evaluer-sans-avec',
+    'grammaire',
+    'Préciser « avec » dans « evaluer »',
+    '« evaluer » calcule la valeur numérique d’une formule en donnant les valeurs de ses symboles après « avec ».',
+    'Écrivez : evaluer f avec x = 2 (ou utilisez « valeur numerique de f » si f est constante).',
+    prog('symbole x', 'variable v = evaluer x'),
+    OK_EVAL,
+    '« evaluer » attend « avec »',
+  ),
+  entree(
+    'evaluer-sans-egal',
+    'grammaire',
+    'Écrire « = » dans « evaluer … avec »',
+    'Dans « evaluer f avec x = 2 », le signe « = » associe chaque symbole à sa valeur.',
+    'Écrivez : evaluer f avec x = 2 et y = 3.',
+    prog('symbole x', 'variable v = evaluer x avec x 2'),
+    OK_EVAL,
+    'dans « evaluer … avec », écrivez « = »',
+  ),
 
-  // ─── Sens (src/analyse/symbolique.ts : 4 sites + src/analyse/analyse.ts : 3 sites) ───
+  // ─── Sens (src/analyse/symbolique.ts : 9 sites + src/analyse/analyse.ts : 3 sites) ───
   entree(
     'symbole-doublon-ligne',
     'sens',
@@ -106,12 +240,62 @@ export const ENTREES_ERREURS_SYMBOLIQUE: readonly EntreeErreur[] = [
   entree(
     'en-latex-attend-formule',
     'sens',
-    'Passer une formule à « en latex de »',
-    '« en latex de » met en forme une formule mathématique (ou un nombre), pas un texte ni un booléen.',
+    'Passer une formule à une opération symbolique',
+    'Les opérations symboliques (« en latex de », « derivee de », « developper », « substituer », « evaluer », « valeur numerique de ») attendent une formule ou un nombre, pas un texte ni un booléen.',
     'Passez une variable de type formule (ou une expression contenant un symbole).',
     prog('variable s = en latex de "bonjour"', 'afficher s'),
     prog('symbole x', 'variable s = en latex de (x + 1)', 'afficher s'),
-    '« en latex de » attend une formule',
+    'attend une formule (ou une expression numérique)',
+  ),
+  entree(
+    'cible-attend-symbole',
+    'sens',
+    'Dériver, substituer ou évaluer par rapport à un symbole',
+    'La variable après « par rapport a », « substituer » ou « evaluer … avec » doit être un symbole déclaré avec « symbole x ».',
+    'Déclarez d’abord « symbole x » et utilisez ce symbole.',
+    prog('symbole x', 'variable d = derivee de (x + 1) par rapport a "x"', 'afficher d'),
+    OK_DER,
+    'attend un symbole (déclaré avec « symbole x »)',
+  ),
+  entree(
+    'equivalente-attend-formules',
+    'sens',
+    'Comparer deux formules avec « est equivalente a »',
+    '« est equivalente a » teste l’égalité algébrique exacte de deux formules (ou expressions numériques).',
+    'Comparez deux formules ; pour des textes, utilisez « est egal a ».',
+    prog('symbole x', 'variable b = x est equivalente a "x"', 'afficher b'),
+    prog('symbole x', 'variable b = (x + 1) est equivalente a (1 + x)', 'afficher b'),
+    '« est equivalente a » compare deux formules',
+  ),
+  entree(
+    'derivee-ordre-type',
+    'sens',
+    'Donner un nombre entier comme ordre de dérivée',
+    'L’ordre de « derivee d’ordre n » doit être un nombre entier entre 1 et 20.',
+    'Remplacez l’ordre par un entier comme 2 ou 3.',
+    prog('symbole x', 'variable d = derivee d\'ordre "deux" de x par rapport a x', 'afficher d'),
+    prog('symbole x', 'variable d = derivee d\'ordre 2 de (puissance de x par 3) par rapport a x', 'afficher d'),
+    'doit être un nombre entier entre 1 et 20',
+  ),
+  entree(
+    'derivee-ordre-bornes',
+    'sens',
+    'Garder l’ordre de dérivée entre 1 et 20',
+    'L’ordre d’une dérivée est un entier au moins égal à 1 et plafonné à 20 pour éviter les explosions combinatoires.',
+    'Choisissez un entier entre 1 et 20.',
+    prog('symbole x', 'variable d = derivee d\'ordre 25 de x par rapport a x', 'afficher d'),
+    prog('symbole x', 'variable d = derivee d\'ordre 2 de (puissance de x par 3) par rapport a x', 'afficher d'),
+    'doit être un entier entre 1 et 20',
+  ),
+  entree(
+    'gradient-attend-liste',
+    'sens',
+    'Donner une liste de symboles à « gradient de … par rapport a »',
+    '« gradient de f par rapport a [x, y] » attend une liste de symboles.',
+    'Mettez les symboles entre crochets : par rapport a [x, y].',
+    prog('symbole x', 'variable g = gradient de x par rapport a x', 'afficher g'),
+    OK_GRAD,
+    '« gradient de … par rapport a » attend une liste de symboles',
   ),
   entree(
     'puissance-type-invalide',

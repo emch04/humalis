@@ -142,7 +142,11 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
         ],
       };
     case 'symbolique':
-      return valeur.noeud.genre === 'enLatex' ? { genre: 'texte' } : { genre: 'formule' };
+      if (valeur.noeud.genre === 'enLatex') return { genre: 'texte' };
+      if (valeur.noeud.genre === 'evaluer' || valeur.noeud.genre === 'valeurNumerique') return { genre: 'nombre' };
+      if (valeur.noeud.genre === 'equivalente') return { genre: 'booleen' };
+      if (valeur.noeud.genre === 'gradient') return { genre: 'liste', de: { genre: 'formule' } };
+      return { genre: 'formule' };
     case 'gpu':
       // La carte graphique (src/ri/gpu.ts) : une somme, une matrice, une liste de nombres.
       return valeur.operation === 'somme' ? { genre: 'nombre' } : valeur.operation === 'produitMatrices' ? { genre: 'liste', de: { genre: 'liste', de: { genre: 'nombre' } } } : { genre: 'liste', de: { genre: 'nombre' } };

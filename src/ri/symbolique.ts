@@ -1,7 +1,8 @@
 /**
- * Représentation intermédiaire (RI) du calcul symbolique exact (Zone 7, étape Y1) :
+ * Représentation intermédiaire (RI) du calcul symbolique exact (Zone 7, étapes Y1 et Y2) :
  * traduit les déclarations de symboles, `lire formule`, `en latex de`, les constantes
- * exactes et réalise la propagation exacte de haut en bas (ex. `(1 / 3) * x` → `x / 3`).
+ * exactes, les opérations Y2 (`derivee`, `gradient`, `developper`, `substituer`, `evaluer`,
+ * `valeur numerique`, `est equivalente a`) et la propagation exacte de haut en bas.
  */
 import type { Expression } from '../parser/ast.js';
 import type { OperationSymbolique } from '../parser/symbolique.js';
@@ -20,7 +21,14 @@ export type NoeudSymboliqueRI =
   | { genre: 'binaire'; operateur: '+' | '-' | '*' | '/' | '^'; gauche: Valeur; droite: Valeur; ligne: number }
   | { genre: 'unaire'; fonction: FonctionUnaireSymboliqueRI; valeur: Valeur; ligne: number }
   | { genre: 'lireFormule'; texte: Valeur; ligne: number }
-  | { genre: 'enLatex'; formule: Valeur; ligne: number };
+  | { genre: 'enLatex'; formule: Valeur; ligne: number }
+  | { genre: 'derivee'; formule: Valeur; variable: Valeur; ordre?: Valeur; ligne: number }
+  | { genre: 'gradient'; formule: Valeur; variables: Valeur; ligne: number }
+  | { genre: 'developper'; formule: Valeur; ligne: number }
+  | { genre: 'substituer'; formule: Valeur; paires: { cible: Valeur; valeur: Valeur }[]; ligne: number }
+  | { genre: 'evaluer'; formule: Valeur; paires: { cible: Valeur; valeur: Valeur }[]; ligne: number }
+  | { genre: 'valeurNumerique'; formule: Valeur; ligne: number }
+  | { genre: 'equivalente'; gauche: Valeur; droite: Valeur; ligne: number };
 
 export interface ValeurSymboliqueRI {
   type: 'symbolique';
@@ -55,8 +63,8 @@ export function traduireEnFormuleExacte(
     return sym({ genre: 'decimalExact', ecriture: expr.ecriture ?? String(expr.valeur), ligne: expr.ligne });
   }
   if (expr.type === 'OperationSymbolique') {
-    if (expr.operation === 'enLatex') {
-      return traduireOperationSymbolique(expr, analyse, traduireValeur);
+    if (expr.operation === 'evaluer' || expr.operation === 'valeurNumerique') {
+      return sym({ genre: 'depuisNombre', valeur: traduireOperationSymbolique(expr, analyse, traduireValeur), ligne: expr.ligne });
     }
     return traduireOperationSymbolique(expr, analyse, traduireValeur);
   }
@@ -104,7 +112,6 @@ export function traduireEnFormuleExacte(
   if (analyse.symbolique.expressionsFormules.has(expr)) {
     return traduireValeur(expr);
   }
-  // Variable ou appel de fonction inconnu/formule : si son type est inconnu, `depuisNombre` laissera passer une formule intacte à l'exécution !
   return sym({ genre: 'depuisNombre', valeur: traduireValeur(expr), ligne: expr.ligne });
 }
 
@@ -113,6 +120,7 @@ export function traduireOperationSymbolique(
   analyse: ResultatAnalyse,
   traduireValeur: (e: Expression) => Valeur,
 ): ValeurSymboliqueRI {
+  const exacte = (e: Expression) => traduireEnFormuleExacte(e, analyse, traduireValeur);
   switch (expr.operation) {
     case 'constanteE':
       return sym({ genre: 'constante', constante: 'e', ligne: expr.ligne });
@@ -121,7 +129,40 @@ export function traduireOperationSymbolique(
     case 'lireFormule':
       return sym({ genre: 'lireFormule', texte: traduireValeur(expr.texte), ligne: expr.ligne });
     case 'enLatex':
-      return sym({ genre: 'enLatex', formule: traduireEnFormuleExacte(expr.formule, analyse, traduireValeur), ligne: expr.ligne });
+      return sym({ genre: 'enLatex', formule: exacte(expr.formule), ligne: expr.ligne });
+    case 'derivee':
+      return sym({
+        genre: 'derivee',
+        formule: exacte(expr.formule),
+        variable: traduireValeur(expr.variable),
+        ...(expr.ordre ? { ordre: traduireValeur(expr.ordre) } : {}),
+        ligne: expr.ligne,
+      });
+    case 'gradient':
+      return sym({
+        genre: 'gradient',
+        formule: exacte(expr.formule),
+        variables: traduireValeur(expr.variables),
+        ligne: expr.ligne,
+      });
+    case 'developper':
+      return sym({ genre: 'developper', formule: exacte(expr.formule), ligne: expr.ligne });
+    case 'substituer':
+      return sym({
+        genre: 'substituer',
+        formule: exacte(expr.formule),
+        paires: expr.remplacements.map((p) => ({ cible: traduireValeur(p.cible), valeur: exacte(p.valeur) })),
+        ligne: expr.ligne,
+      });
+    case 'evaluer':
+      return sym({
+        genre: 'evaluer',
+        formule: exacte(expr.formule),
+        paires: expr.valeurs.map((p) => ({ cible: traduireValeur(p.cible), valeur: exacte(p.valeur) })),
+        ligne: expr.ligne,
+      });
+    case 'valeurNumerique':
+      return sym({ genre: 'valeurNumerique', formule: exacte(expr.formule), ligne: expr.ligne });
   }
 }
 

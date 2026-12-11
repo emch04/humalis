@@ -7,12 +7,21 @@
  *   - `lire formule <texte>`
  *   - `en latex de <formule>`
  *   - `constante e`, `infini` (et `pi` déjà reconnu par le parser)
+ * - Y2 :
+ *   - `derivee de f par rapport a x`
+ *   - `derivee d'ordre n de f par rapport a x`
+ *   - `gradient de f par rapport a [x, y]`
+ *   - `developper f`
+ *   - `substituer x par e1 [et y par e2 ...] dans f`
+ *   - `evaluer f avec x = v1 [et y = v2 ...]`
+ *   - `valeur numerique de f`
+ *   - `f est equivalente a g` (dans analyserApresEst de parser.ts)
  */
 import type { Expression } from './ast.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import type { FluxTokens } from './fluxTokens.js';
 import type { Token } from '../lexer/types.js';
-import { commenceUneValeur, estLeMot } from './parser.js';
+import { analyserExpression, commenceUneValeur, estLeMot } from './parser.js';
 
 export interface DeclarationSymbole {
   type: 'DeclarationSymbole';
@@ -20,11 +29,23 @@ export interface DeclarationSymbole {
   ligne: number;
 }
 
+export interface PaireSymboleExpr {
+  cible: Expression;
+  valeur: Expression;
+  ligne: number;
+}
+
 export type OperationSymbolique =
   | { type: 'OperationSymbolique'; operation: 'lireFormule'; texte: Expression; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'enLatex'; formule: Expression; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'constanteE'; ligne: number }
-  | { type: 'OperationSymbolique'; operation: 'infini'; ligne: number };
+  | { type: 'OperationSymbolique'; operation: 'infini'; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'derivee'; formule: Expression; variable: Expression; ordre?: Expression; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'gradient'; formule: Expression; variables: Expression; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'developper'; formule: Expression; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'substituer'; remplacements: PaireSymboleExpr[]; formule: Expression; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'evaluer'; formule: Expression; valeurs: PaireSymboleExpr[]; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'valeurNumerique'; formule: Expression; ligne: number };
 
 export interface OutilsSymbolique {
   facteur: (flux: FluxTokens) => Expression;
@@ -33,6 +54,30 @@ export interface OutilsSymbolique {
 
 const commenceValeurOuParenthese = (t: Token) =>
   commenceUneValeur(t) || (t.type === 'PONCTUATION' && (t.valeur === '(' || t.valeur === '-'));
+
+/** Vrai si le prochain jeton est une parenthèse séparée par au moins un espace (ex. `developper (x + 1)` vs appel `developper(x)`). */
+function estAppelColle(flux: FluxTokens): boolean {
+  const mot = flux.actuel();
+  const suite = flux.regarder(1);
+  return suite.type === 'PONCTUATION' && suite.valeur === '(' && suite.ligne === mot.ligne && suite.colonne === mot.colonne + (mot.original ?? mot.valeur).length;
+}
+
+function lireParRapportA(flux: FluxTokens, quoi: string, ligne: number): void {
+  if (!flux.accepter('MOT_CLE', 'par') || !estLeMot(flux.actuel(), 'rapport')) {
+    throw new ErreurSyntaxique(
+      `« ${quoi} » attend « par rapport a <symbole> » (par exemple : ${quoi} de f par rapport a x).`,
+      ligne,
+    );
+  }
+  flux.avancer(); // « rapport »
+  if (!flux.accepterLiaison('a') && !estLeMot(flux.actuel(), 'a')) {
+    throw new ErreurSyntaxique(
+      `après « par rapport », écrivez « a » suivi du symbole (par exemple : ${quoi} de f par rapport a x).`,
+      flux.actuel().ligne,
+    );
+  }
+  if (estLeMot(flux.actuel(), 'a')) flux.avancer();
+}
 
 /**
  * Lit une instruction « symbole x » ou « symbole x, y, t », ou retourne undefined si ce n'est pas
@@ -62,7 +107,7 @@ export function analyserInstructionSymbole(flux: FluxTokens): DeclarationSymbole
 }
 
 /**
- * Lit une expression symbolique (Y1) : « lire formule … », « en latex de … », « constante e », « infini ».
+ * Lit une expression symbolique (Y1 et Y2).
  */
 export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymbolique): Expression | undefined {
   const token = flux.actuel();
@@ -94,6 +139,138 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
     }
     const formule = outils.facteurSeul(flux);
     return { type: 'OperationSymbolique', operation: 'enLatex', formule, ligne };
+  }
+
+  // « valeur numerique de f ».
+  if (estLeMot(token, 'valeur') && estLeMot(flux.regarder(1), 'numerique') && flux.liaisonA(2)?.valeur === 'de') {
+    flux.avancer();
+    flux.avancer();
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        '« valeur numerique de » attend une formule : valeur numerique de (pi / 6).',
+        ligne,
+      );
+    }
+    const formule = outils.facteurSeul(flux);
+    return { type: 'OperationSymbolique', operation: 'valeurNumerique', formule, ligne };
+  }
+
+  // « derivee d'ordre n de f par rapport a x » ou « derivee de f par rapport a x ».
+  if (estLeMot(token, 'derivee')) {
+    const l1 = flux.liaisonA(1)?.valeur;
+    if ((l1 === "d'" || l1 === 'de') && estLeMot(flux.regarder(1), 'ordre')) {
+      flux.avancer(); // « derivee »
+      flux.avancer(); // « ordre »
+      if (!commenceValeurOuParenthese(flux.actuel())) {
+        throw new ErreurSyntaxique(
+          '« derivee d\'ordre » attend un nombre entier suivi de « de <formule> par rapport a <symbole> ».',
+          ligne,
+        );
+      }
+      const ordre = outils.facteurSeul(flux);
+      if (!flux.accepterLiaison('de') && !estLeMot(flux.actuel(), 'de')) {
+        throw new ErreurSyntaxique(
+          'après l’ordre de la dérivée, écrivez « de » suivi de la formule : derivee d\'ordre 2 de f par rapport a x.',
+          flux.actuel().ligne,
+        );
+      }
+      if (estLeMot(flux.actuel(), 'de')) flux.avancer();
+      const formule = outils.facteurSeul(flux);
+      lireParRapportA(flux, "derivee d'ordre n", ligne);
+      const variable = outils.facteurSeul(flux);
+      return { type: 'OperationSymbolique', operation: 'derivee', formule, variable, ordre, ligne };
+    }
+    if (l1 === 'de') {
+      flux.avancer(); // « derivee »
+      if (!commenceValeurOuParenthese(flux.actuel())) {
+        throw new ErreurSyntaxique(
+          '« derivee de » attend une formule : derivee de f par rapport a x.',
+          ligne,
+        );
+      }
+      const formule = outils.facteurSeul(flux);
+      lireParRapportA(flux, 'derivee', ligne);
+      const variable = outils.facteurSeul(flux);
+      return { type: 'OperationSymbolique', operation: 'derivee', formule, variable, ligne };
+    }
+  }
+
+  // « gradient de f par rapport a [x, y] ».
+  if (estLeMot(token, 'gradient') && flux.liaisonA(1)?.valeur === 'de') {
+    flux.avancer(); // « gradient »
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        '« gradient de » attend une formule : gradient de f par rapport a [x, y].',
+        ligne,
+      );
+    }
+    const formule = outils.facteurSeul(flux);
+    lireParRapportA(flux, 'gradient', ligne);
+    const variables = outils.facteurSeul(flux);
+    return { type: 'OperationSymbolique', operation: 'gradient', formule, variables, ligne };
+  }
+
+  // « developper f » ou « developper (puissance de (x + 1) par 3) ».
+  if (estLeMot(token, 'developper') && !estAppelColle(flux) && commenceValeurOuParenthese(flux.regarder(1))) {
+    flux.avancer();
+    const formule = outils.facteurSeul(flux);
+    return { type: 'OperationSymbolique', operation: 'developper', formule, ligne };
+  }
+
+  // « substituer x par expr [et y par expr2 ...] dans f ».
+  if (estLeMot(token, 'substituer') && !estAppelColle(flux) && commenceValeurOuParenthese(flux.regarder(1))) {
+    flux.avancer(); // « substituer »
+    const remplacements: PaireSymboleExpr[] = [];
+    for (;;) {
+      const lPaire = flux.actuel().ligne;
+      const cible = outils.facteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'par')) {
+        throw new ErreurSyntaxique(
+          'dans « substituer », écrivez « par » entre le symbole et sa nouvelle expression : substituer x par y + 1 dans f.',
+          flux.actuel().ligne,
+        );
+      }
+      const valeur = analyserExpression(flux);
+      remplacements.push({ cible, valeur, ligne: lPaire });
+      if (!flux.accepter('MOT_CLE', 'et')) break;
+    }
+    if (!flux.accepter('MOT_CLE', 'dans')) {
+      throw new ErreurSyntaxique(
+        'dans « substituer », écrivez « dans » suivi de la formule cible : substituer x par y + 1 dans f.',
+        flux.actuel().ligne,
+      );
+    }
+    const formule = outils.facteurSeul(flux);
+    return { type: 'OperationSymbolique', operation: 'substituer', remplacements, formule, ligne };
+  }
+
+  // « evaluer f avec x = 2 [et y = 3 ...] ».
+  if (estLeMot(token, 'evaluer') && !estAppelColle(flux) && commenceValeurOuParenthese(flux.regarder(1))) {
+    const m = flux.marque();
+    flux.avancer(); // « evaluer »
+    const formule = outils.facteurSeul(flux);
+    if (!flux.accepter('MOT_CLE', 'avec')) {
+      flux.revenir(m);
+      throw new ErreurSyntaxique(
+        '« evaluer » attend « avec » et au moins une valeur de symbole : evaluer f avec x = 2.',
+        ligne,
+      );
+    }
+    const valeurs: PaireSymboleExpr[] = [];
+    for (;;) {
+      const lPaire = flux.actuel().ligne;
+      const cible = outils.facteurSeul(flux);
+      if (!flux.accepter('PONCTUATION', '=')) {
+        throw new ErreurSyntaxique(
+          'dans « evaluer … avec », écrivez « = » entre le symbole et sa valeur : evaluer f avec x = 2.',
+          flux.actuel().ligne,
+        );
+      }
+      const valeur = analyserExpression(flux);
+      valeurs.push({ cible, valeur, ligne: lPaire });
+      if (!flux.accepter('MOT_CLE', 'et')) break;
+    }
+    return { type: 'OperationSymbolique', operation: 'evaluer', formule, valeurs, ligne };
   }
 
   // « constante e » (dans une expression ; la déclaration « constante tva = 16 » est une instruction).

@@ -156,6 +156,149 @@ static H_PEUT_SERVIR HValeur h_sym_en_latex(HValeur v, int ligne) {
   hs_liberer_texte(s);
   return t;
 }
+
+static H_PEUT_SERVIR HValeur h_sym_derivee(HValeur vf, HValeur vvar, HValeur vordre, int ligne) {
+  h_ligne = ligne;
+  int ordre = 1;
+  if (vordre.genre == H_ENTIER) {
+    if (vordre.v.e < 1 || vordre.v.e > 20) h_erreur("l'ordre d'une derivee doit etre un entier entre 1 et 20.");
+    ordre = (int)vordre.v.e;
+  } else if (vordre.genre == H_NOMBRE) {
+    double d = vordre.v.n;
+    if (!isfinite(d) || floor(d) != d || d < 1.0 || d > 20.0) h_erreur("l'ordre d'une derivee doit etre un entier entre 1 et 20.");
+    ordre = (int)d;
+  } else {
+    h_erreur("l'ordre d'une derivee doit etre un entier entre 1 et 20.");
+  }
+  int libf = 0, libv = 0;
+  HSFormule *f = h_sym_emprunter(vf, ligne, &libf);
+  HSFormule *var = h_sym_emprunter(vvar, ligne, &libv);
+  HSFormule *r = hs_derivee(f, var, ordre);
+  if (libf) hs_liberer(f);
+  if (libv) hs_liberer(var);
+  return h_sym_emballer(r, ligne);
+}
+
+static H_PEUT_SERVIR HValeur h_sym_gradient(HValeur vf, HValeur vvars, int ligne) {
+  h_ligne = ligne;
+  if (vvars.genre != H_LISTE || !vvars.v.o) h_erreur("« gradient de ... par rapport a » attend une liste de symboles.");
+  HListe *l = (HListe *)vvars.v.o;
+  int libf = 0;
+  HSFormule *f = h_sym_emprunter(vf, ligne, &libf);
+  HValeur *elems = l->nombre > 0 ? (HValeur *)calloc(l->nombre, sizeof(HValeur)) : NULL;
+  if (l->nombre > 0 && !elems) {
+    if (libf) hs_liberer(f);
+    h_erreur("memoire insuffisante pour le gradient.");
+  }
+  for (size_t i = 0; i < l->nombre; i++) {
+    int libv = 0;
+    HSFormule *var = h_sym_emprunter(l->elements[i], ligne, &libv);
+    HSFormule *d = hs_derivee(f, var, 1);
+    if (libv) hs_liberer(var);
+    if (!d) {
+      free(elems);
+      if (libf) hs_liberer(f);
+      h_erreur("%s", hs_derniere_erreur());
+    }
+    elems[i] = h_sym_emballer(d, ligne);
+  }
+  if (libf) hs_liberer(f);
+  HValeur res = h_liste(l->nombre, elems);
+  free(elems);
+  return res;
+}
+
+static H_PEUT_SERVIR HValeur h_sym_developper(HValeur vf, int ligne) {
+  int lib = 0;
+  HSFormule *f = h_sym_emprunter(vf, ligne, &lib);
+  HSFormule *r = hs_developper(f);
+  if (lib) hs_liberer(f);
+  return h_sym_emballer(r, ligne);
+}
+
+static H_PEUT_SERVIR HValeur h_sym_substituer(HValeur vf, int nb, const HValeur *cibles, const HValeur *valeurs, int ligne) {
+  int libf = 0;
+  HSFormule *f = h_sym_emprunter(vf, ligne, &libf);
+  const HSFormule **anc = nb > 0 ? (const HSFormule **)calloc((size_t)nb, sizeof(HSFormule *)) : NULL;
+  const HSFormule **nouv = nb > 0 ? (const HSFormule **)calloc((size_t)nb, sizeof(HSFormule *)) : NULL;
+  int *lib_a = nb > 0 ? (int *)calloc((size_t)nb, sizeof(int)) : NULL;
+  int *lib_n = nb > 0 ? (int *)calloc((size_t)nb, sizeof(int)) : NULL;
+  if (nb > 0 && (!anc || !nouv || !lib_a || !lib_n)) {
+    free(anc); free(nouv); free(lib_a); free(lib_n);
+    if (libf) hs_liberer(f);
+    h_erreur("memoire insuffisante pour substituer.");
+  }
+  for (int i = 0; i < nb; i++) {
+    anc[i] = h_sym_emprunter(cibles[i], ligne, &lib_a[i]);
+    nouv[i] = h_sym_emprunter(valeurs[i], ligne, &lib_n[i]);
+  }
+  HSFormule *r = hs_substituer(f, nb, anc, nouv);
+  for (int i = 0; i < nb; i++) {
+    if (lib_a[i]) hs_liberer((HSFormule *)anc[i]);
+    if (lib_n[i]) hs_liberer((HSFormule *)nouv[i]);
+  }
+  free(anc); free(nouv); free(lib_a); free(lib_n);
+  if (libf) hs_liberer(f);
+  return h_sym_emballer(r, ligne);
+}
+
+static H_PEUT_SERVIR HValeur h_sym_evaluer(HValeur vf, int nb, const HValeur *cibles, const HValeur *valeurs, int ligne) {
+  int libf = 0;
+  HSFormule *f = h_sym_emprunter(vf, ligne, &libf);
+  const HSFormule **anc = nb > 0 ? (const HSFormule **)calloc((size_t)nb, sizeof(HSFormule *)) : NULL;
+  const HSFormule **nouv = nb > 0 ? (const HSFormule **)calloc((size_t)nb, sizeof(HSFormule *)) : NULL;
+  int *lib_a = nb > 0 ? (int *)calloc((size_t)nb, sizeof(int)) : NULL;
+  int *lib_n = nb > 0 ? (int *)calloc((size_t)nb, sizeof(int)) : NULL;
+  if (nb > 0 && (!anc || !nouv || !lib_a || !lib_n)) {
+    free(anc); free(nouv); free(lib_a); free(lib_n);
+    if (libf) hs_liberer(f);
+    h_erreur("memoire insuffisante pour evaluer.");
+  }
+  for (int i = 0; i < nb; i++) {
+    anc[i] = h_sym_emprunter(cibles[i], ligne, &lib_a[i]);
+    nouv[i] = h_sym_emprunter(valeurs[i], ligne, &lib_n[i]);
+  }
+  double out = 0.0;
+  int ok = hs_evaluer(f, nb, anc, nouv, &out);
+  for (int i = 0; i < nb; i++) {
+    if (lib_a[i]) hs_liberer((HSFormule *)anc[i]);
+    if (lib_n[i]) hs_liberer((HSFormule *)nouv[i]);
+  }
+  free(anc); free(nouv); free(lib_a); free(lib_n);
+  if (libf) hs_liberer(f);
+  if (!ok) {
+    h_ligne = ligne;
+    h_erreur("%s", hs_derniere_erreur());
+  }
+  return h_nombre(out);
+}
+
+static H_PEUT_SERVIR HValeur h_sym_valeur_numerique(HValeur vf, int ligne) {
+  int lib = 0;
+  HSFormule *f = h_sym_emprunter(vf, ligne, &lib);
+  double out = 0.0;
+  int ok = hs_valeur_numerique(f, &out);
+  if (lib) hs_liberer(f);
+  if (!ok) {
+    h_ligne = ligne;
+    h_erreur("%s", hs_derniere_erreur());
+  }
+  return h_nombre(out);
+}
+
+static H_PEUT_SERVIR HValeur h_sym_equivalente(HValeur vg, HValeur vd, int ligne) {
+  int libg = 0, libd = 0;
+  HSFormule *a = h_sym_emprunter(vg, ligne, &libg);
+  HSFormule *b = h_sym_emprunter(vd, ligne, &libd);
+  int r = hs_est_equivalente(a, b);
+  if (libg) hs_liberer(a);
+  if (libd) hs_liberer(b);
+  if (r < 0) {
+    h_ligne = ligne;
+    h_erreur("%s", hs_derniere_erreur());
+  }
+  return h_booleen(r == 1);
+}
 `;
 
 const CONST_C: Record<string, string> = {
@@ -195,5 +338,27 @@ export function symboliqueC(valeur: ValeurSymboliqueRI, x: (v: Valeur) => string
       return `h_sym_lire_formule(${x(n.texte)}, ${n.ligne})`;
     case 'enLatex':
       return `h_sym_en_latex(${x(n.formule)}, ${n.ligne})`;
+    case 'derivee':
+      return `h_sym_derivee(${x(n.formule)}, ${x(n.variable)}, ${n.ordre ? x(n.ordre) : 'h_entier(1)'}, ${n.ligne})`;
+    case 'gradient':
+      return `h_sym_gradient(${x(n.formule)}, ${x(n.variables)}, ${n.ligne})`;
+    case 'developper':
+      return `h_sym_developper(${x(n.formule)}, ${n.ligne})`;
+    case 'substituer': {
+      const nb = n.paires.length;
+      const cibles = nb > 0 ? `(HValeur[]){ ${n.paires.map((p) => x(p.cible)).join(', ')} }` : 'NULL';
+      const vals = nb > 0 ? `(HValeur[]){ ${n.paires.map((p) => x(p.valeur)).join(', ')} }` : 'NULL';
+      return `h_sym_substituer(${x(n.formule)}, ${nb}, ${cibles}, ${vals}, ${n.ligne})`;
+    }
+    case 'evaluer': {
+      const nb = n.paires.length;
+      const cibles = nb > 0 ? `(HValeur[]){ ${n.paires.map((p) => x(p.cible)).join(', ')} }` : 'NULL';
+      const vals = nb > 0 ? `(HValeur[]){ ${n.paires.map((p) => x(p.valeur)).join(', ')} }` : 'NULL';
+      return `h_sym_evaluer(${x(n.formule)}, ${nb}, ${cibles}, ${vals}, ${n.ligne})`;
+    }
+    case 'valeurNumerique':
+      return `h_sym_valeur_numerique(${x(n.formule)}, ${n.ligne})`;
+    case 'equivalente':
+      return `h_sym_equivalente(${x(n.gauche)}, ${x(n.droite)}, ${n.ligne})`;
   }
 }

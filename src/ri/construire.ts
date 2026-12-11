@@ -1793,6 +1793,23 @@ class Construction {
 /** La condition d'un filtre : une comparaison, ou plusieurs reliées par « et » et « ou ». */
 function testDe(test: TestAst, analyse: ResultatAnalyse): Test {
   if (test.type === 'Combinaison') return { operateur: test.operateur, gauche: testDe(test.gauche, analyse), droite: testDe(test.droite, analyse) };
+  if (test.operateur === 'equivalente') {
+    const val = (e: Expression) => traduireValeur(e, analyse);
+    return {
+      gauche: {
+        type: 'symbolique',
+        noeud: {
+          genre: 'equivalente',
+          gauche: traduireEnFormuleExacte(test.gauche, analyse, val),
+          droite: traduireEnFormuleExacte(test.droite!, analyse, val),
+          ligne: test.ligne,
+        },
+        ligne: test.ligne,
+      },
+      operateur: 'vrai',
+      ...(test.negation ? { negation: true } : {}),
+    };
+  }
   const comparaison = analyse.comparaisonsExactes.get(test);
   return {
     gauche: comparaison

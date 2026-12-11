@@ -1,7 +1,7 @@
 import { analyserRobots } from './robots.js';
 import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux, analyserTableauMontre } from './tableaux.js';
 import { analyserOperationOptim, infoOptimVide, type HoteOptim, type InfoOptim } from './optim.js';
-import { analyserDeclarationSymbole, analyserOperationSymbolique, infoSymboliqueVide, type HoteSymbolique, type InfoSymbolique } from './symbolique.js';
+import { analyserDeclarationSymbole, analyserEquivalenceSymbolique, analyserOperationSymbolique, infoSymboliqueVide, type HoteSymbolique, type InfoSymbolique } from './symbolique.js';
 import { ELEMENT_XML, ENTREES_ARCHIVE, SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
 import { ETALONNAGE_VISION, IMAGE, analyserEnregistrerImage, analyserEtalonnerCamera, analyserOperationVision, estOperationVision } from './vision.js';
 import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, estCalculEcrit, nombreEcritEnDecimal } from './decimaux-octets.js';
@@ -3447,6 +3447,12 @@ class AnalysePage {
     const droiteEcrite = test.droite !== undefined && estCalculEcrit(test.droite);
     let gauche = gaucheEcrit ? NOMBRE : this.typeDe(test.gauche);
     let droite = test.droite ? (droiteEcrite ? NOMBRE : this.typeDe(test.droite)) : INCONNU;
+    if (test.operateur === 'equivalente' && test.droite) {
+      if (gaucheEcrit) gauche = this.typeDe(test.gauche);
+      if (droiteEcrite) droite = this.typeDe(test.droite);
+      analyserEquivalenceSymbolique(this.hoteSymbolique(), test.gauche, gauche, test.droite, droite, test.ligne);
+      return;
+    }
     if (test.droite && comparaisonsDecimales.has(test.operateur) && (gauche.genre === 'decimal' || droite.genre === 'decimal')) {
       if (gaucheEcrit) gauche = this.versLaCase(test.gauche, DECIMAL, (e) => { test.gauche = e; });
       if (droiteEcrite) droite = this.versLaCase(test.droite, DECIMAL, (e) => { test.droite = e; });

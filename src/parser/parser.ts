@@ -4668,6 +4668,9 @@ function analyserApresEst(flux: FluxTokens, gauche: Expression): Comparaison {
   } else if (['different', 'differente', 'differents', 'differentes'].some((mot) => estLeMot(flux.actuel(), mot))) {
     flux.avancer();
     operateur = 'different';
+  } else if (['equivalent', 'equivalente', 'equivalents', 'equivalentes'].some((mot) => estLeMot(flux.actuel(), mot))) {
+    flux.avancer();
+    operateur = 'equivalente';
   } else if (flux.accepter('MOT_CLE', 'egal')) {
     operateur = 'egal';
   } else if (flux.accepter('MOT_CLE', 'inferieur')) {

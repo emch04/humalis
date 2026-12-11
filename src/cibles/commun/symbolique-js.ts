@@ -35,6 +35,24 @@ export function symboliqueJs(valeur: ValeurSymboliqueRI, x: (v: Valeur) => strin
       return `symLireFormuleHumalis(${x(n.texte)}, ${n.ligne})`;
     case 'enLatex':
       return `symEnLatexHumalis(${x(n.formule)}, ${n.ligne})`;
+    case 'derivee':
+      return `symDeriveeHumalis(${x(n.formule)}, ${x(n.variable)}, ${n.ordre ? x(n.ordre) : '1'}, ${n.ligne})`;
+    case 'gradient':
+      return `symGradientHumalis(${x(n.formule)}, ${x(n.variables)}, ${n.ligne})`;
+    case 'developper':
+      return `symDevelopperHumalis(${x(n.formule)}, ${n.ligne})`;
+    case 'substituer': {
+      const paires = n.paires.map((p) => `[${x(p.cible)}, ${x(p.valeur)}]`).join(', ');
+      return `symSubstituerHumalis(${x(n.formule)}, [${paires}], ${n.ligne})`;
+    }
+    case 'evaluer': {
+      const paires = n.paires.map((p) => `[${x(p.cible)}, ${x(p.valeur)}]`).join(', ');
+      return `symEvaluerHumalis(${x(n.formule)}, [${paires}], ${n.ligne})`;
+    }
+    case 'valeurNumerique':
+      return `symValeurNumeriqueHumalis(${x(n.formule)}, ${n.ligne})`;
+    case 'equivalente':
+      return `symEquivalenteHumalis(${x(n.gauche)}, ${x(n.droite)}, ${n.ligne})`;
   }
 }
 
@@ -198,5 +216,108 @@ function symLireFormuleHumalis(texte, ligne) {
   const r = mod._hs_lire_formule(p);
   mod._free(p);
   return __symEmballer(mod, r, ligne);
+}
+
+function symDeriveeHumalis(f, variable, ordre, ligne) {
+  const mod = __symExigerMod(ligne);
+  const a = symDepuisValeurHumalis(f, ligne);
+  const v = symDepuisValeurHumalis(variable, ligne);
+  const n = Number(ordre);
+  if (!Number.isInteger(n) || n < 1 || n > 20) {
+    throw new Error('l’ordre d’une dérivée doit être un entier entre 1 et 20 (ligne ' + ligne + ').');
+  }
+  return __symEmballer(mod, mod._hs_derivee(a.ptr, v.ptr, n), ligne);
+}
+
+function symGradientHumalis(f, variables, ligne) {
+  const mod = __symExigerMod(ligne);
+  if (!Array.isArray(variables)) {
+    throw new Error('« gradient de … par rapport a » attend une liste de symboles (ligne ' + ligne + ').');
+  }
+  const a = symDepuisValeurHumalis(f, ligne);
+  const sortie = [];
+  for (let i = 0; i < variables.length; i++) {
+    const v = symDepuisValeurHumalis(variables[i], ligne);
+    sortie.push(__symEmballer(mod, mod._hs_derivee(a.ptr, v.ptr, 1), ligne));
+  }
+  return sortie;
+}
+
+function symDevelopperHumalis(f, ligne) {
+  const mod = __symExigerMod(ligne);
+  const a = symDepuisValeurHumalis(f, ligne);
+  return __symEmballer(mod, mod._hs_developper(a.ptr), ligne);
+}
+
+function symSubstituerHumalis(f, paires, ligne) {
+  const mod = __symExigerMod(ligne);
+  const a = symDepuisValeurHumalis(f, ligne);
+  const n = paires.length;
+  const pAnc = mod._malloc(Math.max(1, n) * 4);
+  const pNouv = mod._malloc(Math.max(1, n) * 4);
+  const gardes = [];
+  try {
+    for (let i = 0; i < n; i++) {
+      const anc = symDepuisValeurHumalis(paires[i][0], ligne);
+      const nouv = symDepuisValeurHumalis(paires[i][1], ligne);
+      gardes.push(anc, nouv);
+      mod.HEAP32[(pAnc >> 2) + i] = anc.ptr;
+      mod.HEAP32[(pNouv >> 2) + i] = nouv.ptr;
+    }
+    return __symEmballer(mod, mod._hs_substituer(a.ptr, n, pAnc, pNouv), ligne);
+  } finally {
+    mod._free(pAnc);
+    mod._free(pNouv);
+  }
+}
+
+function symEvaluerHumalis(f, paires, ligne) {
+  const mod = __symExigerMod(ligne);
+  const a = symDepuisValeurHumalis(f, ligne);
+  const n = paires.length;
+  const pAnc = mod._malloc(Math.max(1, n) * 4);
+  const pNouv = mod._malloc(Math.max(1, n) * 4);
+  const pOut = mod._malloc(8);
+  const gardes = [];
+  try {
+    for (let i = 0; i < n; i++) {
+      const anc = symDepuisValeurHumalis(paires[i][0], ligne);
+      const nouv = symDepuisValeurHumalis(paires[i][1], ligne);
+      gardes.push(anc, nouv);
+      mod.HEAP32[(pAnc >> 2) + i] = anc.ptr;
+      mod.HEAP32[(pNouv >> 2) + i] = nouv.ptr;
+    }
+    const ok = mod._hs_evaluer(a.ptr, n, pAnc, pNouv, pOut);
+    if (!ok) throw __symErreur(mod, ligne);
+    const val = mod.HEAPF64[pOut >> 3];
+    return Object.is(val, -0) ? 0 : val;
+  } finally {
+    mod._free(pAnc);
+    mod._free(pNouv);
+    mod._free(pOut);
+  }
+}
+
+function symValeurNumeriqueHumalis(f, ligne) {
+  const mod = __symExigerMod(ligne);
+  const a = symDepuisValeurHumalis(f, ligne);
+  const pOut = mod._malloc(8);
+  try {
+    const ok = mod._hs_valeur_numerique(a.ptr, pOut);
+    if (!ok) throw __symErreur(mod, ligne);
+    const val = mod.HEAPF64[pOut >> 3];
+    return Object.is(val, -0) ? 0 : val;
+  } finally {
+    mod._free(pOut);
+  }
+}
+
+function symEquivalenteHumalis(g, d, ligne) {
+  const mod = __symExigerMod(ligne);
+  const a = symDepuisValeurHumalis(g, ligne);
+  const b = symDepuisValeurHumalis(d, ligne);
+  const r = mod._hs_est_equivalente(a.ptr, b.ptr);
+  if (r < 0) throw __symErreur(mod, ligne);
+  return r === 1;
 }
 `;
