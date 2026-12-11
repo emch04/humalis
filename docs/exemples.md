@@ -1703,7 +1703,8 @@ monde (un sol, un mur, une caisse) ; le cerveau lit le laser et l'odométrie et 
 [atelier.humalis](../exemples/robotique/atelier.humalis) le montre dans une page (MuJoCo et les programmes en
 WebAssembly, dessinés par le moteur 3d). Le [chercheur](../exemples/robotique/chercheur.humalis) voit la caisse rouge
 par la caméra de la base et la tourne vers elle, dans le [coin rouge](../exemples/robotique/coin-rouge.humalis) ;
-`humalis compile salle.humalis --cible gazebo` écrit le même monde pour Gazebo.
+`humalis compile base-mobile.humalis cerveau.humalis --monde salle.humalis --cible gazebo` écrit le même
+monde pour Gazebo, avec le cerveau.
 
 ```humalis
 monde "salle" :

@@ -155,26 +155,28 @@ micrologiciel pour "esp32-s3" :
   });
 });
 
-describe('humalis compile … --cible gazebo : ce que la commande réunit dans le projet', () => {
-  const compilerFichier = (chemin: string): FichierGazebo | string => {
-    const r = compilerProjet(chemin, lire, lire(chemin)!);
-    return r.application ? { chemin, application: r.application } : `${chemin} a des erreurs`;
-  };
-
-  it('depuis le fichier du monde : les robots qu\'il pose, cherchés dans le projet', () => {
-    const p = preparerGazebo(exemple('salle'), compilerFichier);
+describe('humalis compile … --cible gazebo : les fichiers donnés et --monde, comme « humalis lancer »', () => {
+  it('le robot, le cerveau et le monde : le cerveau (sans carte) va dans compose.yaml, la base de la carte non', () => {
+    const p = preparerGazebo([exemple('base-mobile'), exemple('cerveau')], exemple('salle'));
     expect(typeof p).not.toBe('string');
     const projet = p as Exclude<typeof p, string>;
     expect(projet.erreurs).toEqual([]);
-    expect(projet.fichiers.has('modeles/base/model.sdf')).toBe(true);
+    expect(projet.noeuds).toEqual(['cerveau']);
+    expect(projet.fichiers.get('monde.sdf')).toContain('<world name="salle">');
     expect(projet.notes[0]).toContain('base-mobile.humalis tourne sur sa carte (esp32-s3)');
   });
 
-  it('depuis le fichier d\'un robot posé par deux mondes : ne choisit pas', () => {
-    expect(preparerGazebo(exemple('base-mobile'), compilerFichier)).toBe('plusieurs mondes du projet posent « base » (coin-rouge.humalis, salle.humalis) : compilez le fichier du monde à jouer (humalis compile coin-rouge.humalis --cible gazebo).');
+  it('sans --monde : le fichier donné qui décrit un monde en tient lieu ; sinon, le robot seul sur un sol', () => {
+    const avecMonde = preparerGazebo([exemple('salle'), exemple('base-mobile')], undefined) as Exclude<ReturnType<typeof preparerGazebo>, string>;
+    expect(avecMonde.fichiers.get('monde.sdf')).toContain('<world name="salle">');
+    const seul = preparerGazebo([exemple('base-mobile')], undefined) as Exclude<ReturnType<typeof preparerGazebo>, string>;
+    expect(seul.erreurs).toEqual([]);
+    expect(seul.fichiers.get('monde.sdf')).toContain('<world name="sol">');
+    expect(seul.fichiers.get('monde.sdf')).toContain('<box><size>10 10 0.1</size></box>');
   });
 
-  it('depuis un fichier de nœuds seul : renvoie vers --cible ros2', () => {
-    expect(preparerGazebo(exemple('cerveau'), compilerFichier)).toBe('cerveau.humalis n\'a que des nœuds : la cible gazebo part d\'un robot ou d\'un monde (« robot "base" : », « monde "salle" : ») ; un fichier de nœuds seul se compile avec --cible ros2.');
+  it('refuse deux mondes sans --monde, et des fichiers sans robot', () => {
+    expect(preparerGazebo([exemple('salle'), exemple('coin-rouge'), exemple('base-mobile')], undefined)).toBe('plusieurs fichiers donnés décrivent un monde (salle.humalis, coin-rouge.humalis) : donnez celui à jouer avec --monde.');
+    expect(preparerGazebo([exemple('cerveau')], exemple('salle'))).toBe('aucun fichier donné ne décrit de robot : la cible gazebo pose des robots (« robot "base" : ») dans un monde (--monde salle.humalis) ; un fichier de nœuds seul se compile avec --cible ros2, ou s\'ajoute au fichier de son robot (humalis compile base-mobile.humalis cerveau.humalis --monde salle.humalis --cible gazebo).');
   });
 });

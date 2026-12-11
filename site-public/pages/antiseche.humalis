@@ -1804,7 +1804,7 @@ page "antiseche" a l'adresse "/antiseche" :
                 bloc avec style "aide-entree" :
                     texte "Le monde dans Gazebo" en anglais "The world in Gazebo" avec style "aide-besoin"
                     code terminal :
-                        humalis compile salle.humalis --cible gazebo --sortie salle-gz
+                        humalis compile base-mobile.humalis cerveau.humalis --monde salle.humalis --cible gazebo --sortie salle-gz
                         cd salle-gz && docker compose up
                 bloc avec style "aide-entree" :
                     texte "La simulation dans une page" en anglais "The simulation in a page" avec style "aide-besoin"

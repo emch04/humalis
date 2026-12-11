@@ -10333,15 +10333,15 @@ web target shows a simulation for now; the other targets say so, with the line.
 the ROS ecosystem, with the real ROS 2 Jazzy nodes:
 
 ```sh
-humalis compile salle.humalis --cible gazebo --sortie salle-gz
+humalis compile base-mobile.humalis cerveau.humalis --monde salle.humalis --cible gazebo --sortie salle-gz
 cd salle-gz && docker compose up
 ```
 
 The folder holds the world in SDF (`monde.sdf`), each robot in SDF (`modeles/`) and in URDF (`robots/`), the `ros_gz`
 bridge (`pont.yaml`: the sensor and base topics), the ROS 2 launch file (`simulation.launch.py`), and a `compose.yaml`
-that starts Gazebo (without a window, sensors rendered off-screen) and one container per node file. From a world's
-file, the command looks in the project for the robots it places; from a robot's file, for the world that places it. A
-board's node (the ESP32) does not go into Gazebo: the base is played there by Gazebo's differential drive, which follows
+that starts Gazebo (without a window, sensors rendered off-screen) and one container per node file. As with `humalis
+lancer`, the given files bring the robots and the nodes, and `--monde` the world; without it, the robots are placed
+alone on a ground. A board's node (the ESP32) does not go into Gazebo: the base is played there by Gazebo's differential drive, which follows
 the commands the node received (`/cmd_vel`) and publishes its odometry in its place. The laser, the IMU, the camera
 (at the same size as in the MuJoCo world) and the joints go through the bridge; a distance sensor and an imported robot
 are played with `humalis lancer`.

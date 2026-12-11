@@ -1958,7 +1958,7 @@ humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --penda
 
 ### Le monde dans Gazebo | The world in Gazebo
 ```terminal
-humalis compile salle.humalis --cible gazebo --sortie salle-gz
+humalis compile base-mobile.humalis cerveau.humalis --monde salle.humalis --cible gazebo --sortie salle-gz
 cd salle-gz && docker compose up
 ```
 

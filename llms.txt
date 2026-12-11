@@ -2653,8 +2653,8 @@ serveur "boutique" :
 - HUM-3641 Un monde ou un nœud introuvable dans le projet : n'est décrit dans aucun fichier du projet
 - HUM-3645 Un capteur ou un robot que Gazebo ne joue pas : n'a pas d'équivalent dans Gazebo
 - HUM-3646 Des moteurs de carte qui ne font pas une base : Gazebo la remplace par une base différentielle
-- HUM-3647 Plusieurs mondes posent le robot : plusieurs mondes du projet posent
-- HUM-3648 Un fichier sans robot ni monde pour Gazebo : la cible gazebo part d
+- HUM-3647 Plusieurs mondes parmi les fichiers donnés : plusieurs fichiers donnés décrivent un monde
+- HUM-3648 Aucun robot pour Gazebo : aucun fichier donné ne décrit de robot
 - HUM-3642 Un nœud qui voit, dans une simulation de page : ne tourne pas encore dans une page
 - HUM-3200 Un agent en haut du fichier sans IA : un agent écrit en haut du fichier tourne sur l’appareil
 - HUM-3201 Un agent de l’appareil avec une IA qui n’est pas sur l’appareil : qui n’est pas déclarée sur l’appareil

@@ -137,7 +137,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible programme --wasm --sortie <dossier> [--sans-construire]
   humalis compile <fichier.humalis> --cible carte --sortie <dossier> [--simulee] [--sans-construire] [--version <numéro>]
   humalis compile <fichier.humalis> --cible ros2 --sortie <dossier> [--sans-construire]
-  humalis compile <robot ou monde.humalis> --cible gazebo --sortie <dossier>
+  humalis compile <robot.humalis> [nœuds.humalis…] [--monde <monde.humalis>] --cible gazebo --sortie <dossier>
   humalis packs [--verifier <dossier>]
   humalis editeur --stdio
 
@@ -515,7 +515,7 @@ function compile(arguments_: string[]): number | Promise<number> {
     console.error('\nLe programme a des erreurs : rien n\'a été écrit.');
     return 1;
   }
-  if (cible === 'gazebo') return compileGazebo({ chemin, application }, sortie);
+  if (cible === 'gazebo') return compileGazebo({ chemin, application }, arguments_, sortie);
 
   // « avec animation » n'existe que sur le web et Apple et Android ; « en direct » partout sauf les pages statiques : dit plutôt que perdu en silence.
   const programme = JSON.stringify(application.ecrans);
@@ -1819,7 +1819,7 @@ function compileCarte(application: Application, chemin: string, sortie: string, 
  * « humalis compile robot.humalis --cible gazebo --sortie robot-gz » : le monde et ses robots pour Gazebo Harmonic, le
  * pont ros_gz et les paquets ROS 2 des nœuds ; « cd robot-gz && docker compose up » les lance.
  */
-function compileGazebo(principal: { chemin: string; application: Application }, sortie: string): number {
+function compileGazebo(principal: { chemin: string; application: Application }, arguments_: string[], sortie: string): number {
   const compilerAutre = (fichier: string): { chemin: string; application: Application } | string => {
     const texte = lire(fichier);
     if (texte === undefined) return `${basename(fichier)} ne se lit pas.`;
@@ -1828,7 +1828,23 @@ function compileGazebo(principal: { chemin: string; application: Application }, 
     if (!r.application || erreurs.length) return `${basename(fichier)} a des erreurs :\n${erreurs.map((d) => `  ligne ${d.ligne} : ${d.message}`).join('\n')}`;
     return { chemin: fichier, application: r.application };
   };
-  const projet = preparerGazebo(principal, compilerAutre);
+  // Les autres fichiers donnés (comme « humalis lancer ») et le monde (--monde).
+  const avecValeur = new Set(['--sortie', '--cible', '--monde', '--moteur', '--version']);
+  const autres = arguments_.slice(1).filter((a, i, tous) => a.endsWith('.humalis') && !avecValeur.has(tous[i - 1] ?? (i === 0 ? arguments_[0]! : '')));
+  const lus: { chemin: string; application: Application }[] = [principal];
+  for (const f of autres) {
+    const lu = compilerAutre(f);
+    if (typeof lu === 'string') { console.error(`Erreur : ${lu}`); return 1; }
+    lus.push(lu);
+  }
+  const cheminMonde = option(arguments_, 'monde');
+  let monde: { chemin: string; application: Application } | undefined;
+  if (cheminMonde !== undefined) {
+    const lu = compilerAutre(cheminMonde);
+    if (typeof lu === 'string') { console.error(`Erreur : ${lu}`); return 1; }
+    monde = lu;
+  }
+  const projet = preparerGazebo(lus, monde);
   if (typeof projet === 'string' || projet.erreurs.length) {
     for (const e of typeof projet === 'string' ? [projet] : projet.erreurs) console.error(`Erreur : ${e}`);
     console.error('\nLe dossier pour Gazebo ne peut pas être produit : rien n\'a été écrit.');
