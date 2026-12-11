@@ -1,0 +1,54 @@
+# La Villa et le Coupé, l'exemple de la Zone 8 : une maison d'architecte et un coupé verni au soleil couchant, filmés en
+# trois plans. Les modèles viennent de Blender (fabriquer-villa.py) ; la table d'étalonnage est celle du cinéma
+# (exemples/jeux/cinema/fabriquer-soir-dore.py).
+#   humalis lancer villa.humalis                                                       l'aperçu, dans le navigateur
+#   humalis filmer villa.humalis --sequence presentation --cible unreal --sortie villa.mp4   le film, par Unreal Engine
+#   humalis filmer villa.humalis --cible unreal --qualite apercu --sortie essai.mp4          un essai rapide
+site :
+    nom "La Villa et le Coupé"
+    logo "logo.png"
+
+page "villa" :
+    variable voiture = fiche avec x 0 et y 0 et z 6 et rotation 20
+    variable parcours = [fiche avec x 5 et y 1,8 et z 10, fiche avec x 10 et y 2,6 et z 12, fiche avec x 16 et y 4 et z 16]
+    variable oliviers = [fiche avec x -9 et y 0 et z 3, fiche avec x 9 et y 0 et z -2, fiche avec x -7 et y 0 et z -8]
+
+    titre "La Villa et le Coupé"
+    texte "Une villa d'architecte et un coupé verni, filmés au soleil couchant en trois plans."
+
+    scene 3d "villa" de 1920 par 1080 avec description "Une villa d'architecte et un coupé verni au soleil couchant" :
+        rendu realiste avec halo 0,4
+        lumiere indirecte qui suit le soleil
+        etalonnage "soir-dore.cube" a 60 %
+        ciel avec heure 17,5 et nuages 0,25
+        lumiere du soleil venant de 0,7, -0,55, 0,45 avec intensite 3 et ombres sur 80 metres
+        brouillard entre 30 et 200 metres avec rayons du soleil
+        vent venant de 1, 0, 0,3 avec force 0,3
+
+        camera a 16, 3,5, 20 regardant 0, 2, 0 avec focale 35 millimetres et ouverture 4
+
+        projecteur a -2, 3,4, 2 regardant -2, 0, 2 avec angle 50 degres et intensite 6 et couleur "#ffdfae" et portee 12 metres et ombres
+        panneau lumineux a 0, 4,5, 6 de 4 par 1,2 regardant 0, 0,8, 6 avec intensite 5 et couleur "#eef6ff"
+
+        modele "villa.glb" a 0, 0, 0
+        modele "coupe.glb" a voiture.x, voiture.y, voiture.z avec rotation 0, voiture.rotation, 0 degres
+        modeles "olivier.glb" selon oliviers avec feuillage
+        eau a 7, 0,05, 2,5 de 8 par 3,4 avec couleur "#1e5f68" et vagues 0,08
+        reflets a 0, 2, 0 dans 24 par 6 par 20 metres
+
+    sequence "presentation" de 1920 par 1080 a 24 images par seconde :
+        qualite cinema
+        plan "arrivee" de 0 a 5 secondes :
+            deplacer camera de 18, 4, 22 vers 6, 2,5, 10 regardant 0, 2, 0 avec courbe douce
+            regler focale a 35 millimetres
+            animer heure du ciel de 16,5 vers 18,5
+            fondu depuis noir pendant 0,8 seconde
+        plan "voiture" de 5 a 9 secondes :
+            tourner camera autour de voiture a 11 metres et hauteur 1,8 metres de -30 a 45 degres
+            regler focale a 85 millimetres et ouverture a 2,8
+            mise au point sur voiture
+            jouer animation "phares" sur voiture a 5,5 secondes
+        plan "depart" de 9 a 12 secondes :
+            deplacer camera sur chemin parcours regardant voiture avec courbe douce
+            regler focale a 35 millimetres et ouverture a 4
+            fondu vers noir pendant 1 seconde
