@@ -1956,6 +1956,12 @@ humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --voir
 humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --pendant 40 secondes --vitesse max
 ```
 
+### Le monde dans Gazebo | The world in Gazebo
+```terminal
+humalis compile salle.humalis --cible gazebo --sortie salle-gz
+cd salle-gz && docker compose up
+```
+
 ### La simulation dans une page | The simulation in a page
 ```humalis complet
 page "atelier" :

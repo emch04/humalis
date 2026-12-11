@@ -1802,6 +1802,11 @@ page "antiseche" a l'adresse "/antiseche" :
                         humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --voir
                         humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis --pendant 40 secondes --vitesse max
                 bloc avec style "aide-entree" :
+                    texte "Le monde dans Gazebo" en anglais "The world in Gazebo" avec style "aide-besoin"
+                    code terminal :
+                        humalis compile salle.humalis --cible gazebo --sortie salle-gz
+                        cd salle-gz && docker compose up
+                bloc avec style "aide-entree" :
                     texte "La simulation dans une page" en anglais "The simulation in a page" avec style "aide-besoin"
                     code humalis :
                         page "atelier" :

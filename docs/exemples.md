@@ -1701,7 +1701,9 @@ robot pour le simulateur, à côté de ses branchements ; [salle.humalis](../exe
 monde (un sol, un mur, une caisse) ; le cerveau lit le laser et l'odométrie et va vers la cible en évitant le mur ;
 [tests/salle.test.humalis](../exemples/robotique/tests/salle.test.humalis) le vérifie en simulation, et
 [atelier.humalis](../exemples/robotique/atelier.humalis) le montre dans une page (MuJoCo et les programmes en
-WebAssembly, dessinés par le moteur 3d).
+WebAssembly, dessinés par le moteur 3d). Le [chercheur](../exemples/robotique/chercheur.humalis) voit la caisse rouge
+par la caméra de la base et la tourne vers elle, dans le [coin rouge](../exemples/robotique/coin-rouge.humalis) ;
+`humalis compile salle.humalis --cible gazebo` écrit le même monde pour Gazebo.
 
 ```humalis
 monde "salle" :
