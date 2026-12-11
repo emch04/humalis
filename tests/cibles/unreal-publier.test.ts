@@ -64,7 +64,7 @@ function fauxUnreal(fichiers: Map<string, string>, modules: string[]) {
   mkdirSync(join(ue, 'Engine/Build/BatchFiles'), { recursive: true });
   for (const m of modules) mkdirSync(join(ue, 'Engine/Binaries', m), { recursive: true });
   const releve = join(racine, 'runuat.txt');
-  writeFileSync(join(ue, 'Engine/Build/BatchFiles/RunUAT.sh'), `#!/bin/sh\nprintf '%s\\n' "$@" > "${releve}"\nfor a in "$@"; do case "$a" in -archivedirectory=*) d="\${a#-archivedirectory=}"; mkdir -p "$d/Mac/Escalier.app/Contents/MacOS" "$d/Mac/Escalier.app/Contents/UE/lib"; touch "$d/Mac/Escalier.app/Contents/UE/lib/libessai.dylib";; esac; done\n`);
+  writeFileSync(join(ue, 'Engine/Build/BatchFiles/RunUAT.sh'), `#!/bin/sh\nprintf '%s\\n' "$@" > "${releve}"\nfor a in "$@"; do case "$a" in -archivedirectory=*) d="\${a#-archivedirectory=}"; mkdir -p "$d/Escalier-Mac-Shipping.app/Contents/MacOS" "$d/Escalier-Mac-Shipping.app/Contents/UE/lib"; touch "$d/Escalier-Mac-Shipping.app/Contents/UE/lib/libessai.dylib";; esac; done\n`);
   chmodSync(join(ue, 'Engine/Build/BatchFiles/RunUAT.sh'), 0o755);
   // Un faux codesign : il relève chaque appel.
   const outils = join(racine, 'outils');
@@ -114,6 +114,17 @@ describe('cible Unreal (U8) : publier.sh et publier.ps1', () => {
     expect(jouer(['macos'], { HUMALIS_CONFIGURATION: 'Development' }).args).toContain('-clientconfig=Development');
   });
 
+  it('l\'identifiant du jeu (--identifiant, local.humalis.<nom> sans lui) va dans DefaultEngine.ini pour macOS, iOS et Android', () => {
+    const parDefaut = projet(lire('escalier/escalier.humalis'), 'escalier').fichiers.get('Config/DefaultEngine.ini')!;
+    expect(parDefaut).toContain('[/Script/MacTargetPlatform.XcodeProjectSettings]\nCodeSigningPrefix=local.humalis\nBundleIdentifier=local.humalis.escalier');
+    expect(parDefaut).toContain('[/Script/IOSRuntimeSettings.IOSRuntimeSettings]\nBundleIdentifier=local.humalis.escalier');
+    expect(parDefaut).toContain('[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]\nPackageName=local.humalis.escalier');
+    const r = compiler(lire('escalier/escalier.humalis'));
+    const choisi = genererProjetUnreal(r.application!, { nom: 'escalier', source: 'escalier.humalis', identifiant: 'org.exemple.escalier' }).fichiers.get('Config/DefaultEngine.ini')!;
+    expect(choisi).toContain('CodeSigningPrefix=org.exemple\nBundleIdentifier=org.exemple.escalier');
+    expect(choisi).toContain('PackageName=org.exemple.escalier');
+  });
+
   it('macOS signé par HUMALIS_SIGNATURE : le code imbriqué d\'abord, puis l\'application, avec le moteur durci', () => {
     const { jouer, projetDossier } = fauxUnreal(projet(lire('escalier/escalier.humalis'), 'escalier').fichiers, ['Mac']);
     const r = jouer(['macos'], { HUMALIS_SIGNATURE: 'Developer ID Application: Exemple' });
@@ -138,7 +149,6 @@ describe('cible Unreal (U8) : publier.sh et publier.ps1', () => {
     refus(['windows'], "Le jeu Windows s'empaquette sur Windows");
     if (process.platform === 'darwin') refus(['linux'], "Le jeu Linux s'empaquette sur Linux");
     refus(['macos'], 'HUMALIS_CONFIGURATION vaut Shipping, Development ou DebugGame', { HUMALIS_CONFIGURATION: 'Release' });
-    refus(['macos'], 'HUMALIS_IDENTIFIANT doit être un nom inversé', { HUMALIS_IDENTIFIANT: 'jeu;rm' });
     refus([], 'Utilisation : sh publier.sh macos | ios | android | linux | tout');
     refus(['macos'], 'Unreal Engine 5.9 introuvable', { HUMALIS_UNREAL: '/nulle/part' });
     // Avec les modules : iOS demande l'équipe (jamais écrite dans le projet), Android son SDK et son NDK.
@@ -147,14 +157,14 @@ describe('cible Unreal (U8) : publier.sh et publier.ps1', () => {
     expect(sansEquipe.code).toBe(2);
     expect(sansEquipe.erreur).toContain('HUMALIS_EQUIPE=ABCDE12345');
     expect(avec(['ios'], { HUMALIS_EQUIPE: 'abc' }).code).toBe(2);
-    const ios = avec(['ios'], { HUMALIS_EQUIPE: 'ABCDE12345', HUMALIS_IDENTIFIANT: 'org.exemple.escalier' });
+    const ios = avec(['ios'], { HUMALIS_EQUIPE: 'ABCDE12345' });
     expect(ios.code).toBe(0);
-    expect(ios.args).toEqual(expect.arrayContaining(['-platform=IOS', '-ini:Engine:[/Script/IOSRuntimeSettings.IOSRuntimeSettings]:IOSTeamID=ABCDE12345', '-ini:Engine:[/Script/IOSRuntimeSettings.IOSRuntimeSettings]:BundleIdentifier=org.exemple.escalier']));
+    expect(ios.args).toEqual(expect.arrayContaining(['-platform=IOS', '-ini:Engine:[/Script/IOSRuntimeSettings.IOSRuntimeSettings]:IOSTeamID=ABCDE12345']));
     expect(avec(['android']).erreur).toContain('ANDROID_HOME');
     expect(avec(['android'], { ANDROID_HOME: '/sdk' }).erreur).toContain('NDKROOT');
     const android = avec(['android'], { ANDROID_HOME: '/sdk', NDKROOT: '/ndk' });
     expect(android.code).toBe(0);
-    expect(android.args).toEqual(expect.arrayContaining(['-platform=Android', '-cookflavor=ASTC', '-ini:Engine:[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]:PackageName=local.humalis.escalier']));
+    expect(android.args).toEqual(expect.arrayContaining(['-platform=Android', '-cookflavor=ASTC']));
   });
 
   it('publier.ps1 : Windows, Linux par la chaîne croisée, Android ; macOS et iOS renvoyés vers un Mac', () => {

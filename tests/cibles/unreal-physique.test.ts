@@ -2,11 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { dirname } from 'node:path';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetMoteur } from '../../src/cibles/moteur/projet.js';
+import { nomProjetUnreal } from '../../src/cibles/unreal/projet.js';
 import { jouerSurLeMoteur3d } from '../aide-godot-jeux3d.js';
 import { genererProjetServeur } from '../../src/cibles/serveur/projet.js';
 import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
@@ -115,7 +116,7 @@ function construireDansUnreal(source: string, dossierSource: string, nom: string
   const sortie = join(dossier, nom);
   const c = spawnSync('npx', ['tsx', CLI, 'compile', source, '--cible', 'unreal', '--sortie', sortie, '--sans-importer', ...options], { cwd: dossierSource, encoding: 'utf8', timeout: 300_000 });
   expect(c.status, c.stderr).toBe(0);
-  const module = nom.charAt(0).toUpperCase() + nom.slice(1);
+  const module = nomProjetUnreal(source.replace(/\.humalis$/, ''));
   const uproject = join(sortie, `${module}.uproject`);
   const b = spawnSync(construire, [`${module}Editor`, 'Mac', 'Development', `-Project=${uproject}`, '-WaitMutex', '-MaxParallelActions=2'], { encoding: 'utf8', timeout: 1_800_000, maxBuffer: 256 * 1024 * 1024 });
   expect(b.status, `${b.stdout}\n${b.stderr}`.split('\n').filter((l) => /error/i.test(l)).slice(0, 20).join('\n')).toBe(0);
@@ -393,6 +394,33 @@ describe.skipIf(!avecUnreal)('cible Unreal (U6, U7) : dans Unreal Engine 5.9, ho
       serveur.kill();
     }
   }, 3_600_000);
+
+  // U8 : l'escalier empaqueté pour macOS par « sh publier.sh macos » (RunUAT BuildCookRun, Shipping), puis lancé hors de
+  // l'éditeur, dans une vraie fenêtre. HUMALIS_SIGNATURE donne le certificat qui signe l'application (jamais une
+  // signature provisoire pour une application qu'on lance) : sans lui, l'empaquetage est vérifié, pas le lancement.
+  it('U8 : l\'escalier empaqueté pour macOS (Shipping), signé, lancé hors de l\'éditeur dans une fenêtre : 300 pas, code 0', () => {
+    if (process.platform !== 'darwin') return;
+    const uproject = construireDansUnreal('escalier.humalis', join(EXEMPLES, 'escalier'), 'escalier-u8', dossier);
+    const projetDossier = dirname(uproject);
+    const p = spawnSync('sh', [join(projetDossier, 'publier.sh'), 'macos'], { encoding: 'utf8', timeout: 3_600_000, maxBuffer: 512 * 1024 * 1024, env: { ...process.env, HUMALIS_UNREAL: racineUnreal, HUMALIS_VERSION: '1.0.0' } });
+    expect(p.status, `${p.stdout}\n${p.stderr}`.split('\n').filter((l) => /error|Error|ERREUR|refus/.test(l)).slice(0, 20).join('\n')).toBe(0);
+    const application = join(projetDossier, 'Empaquetage', 'Mac', 'Escalier.app');
+    expect(existsSync(application)).toBe(true);
+    expect(spawnSync('codesign', ['--verify', '--deep', '--strict', application], { encoding: 'utf8' }).status).toBe(0);
+    if (!process.env.HUMALIS_SIGNATURE) return;
+    expect(spawnSync('codesign', ['-dv', application], { encoding: 'utf8' }).stderr).toMatch(/TeamIdentifier=(?!not set)\S+/);
+    // Lancé hors de l'éditeur, en fenêtre : il joue 300 pas (la physique, le personnage), écrit son relevé et s'arrête.
+    const executable = join(application, 'Contents', 'MacOS', readdirSync(join(application, 'Contents', 'MacOS'))[0]!);
+    expect(spawnSync('codesign', ['-dv', application], { encoding: 'utf8' }).stderr).toContain('Identifier=local.humalis.escalier');
+    const releve = join(dossier, 'escalier-u8-releve.jsonl');
+    const j = spawnSync(executable, ['-windowed', '-ResX=800', '-ResY=500', '-HumalisQuitterApres=300', `-HumalisReleve=${releve}`], { encoding: 'utf8', timeout: 600_000 });
+    expect(j.status).toBe(0);
+    const lignes = readFileSync(releve, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { pas: number; corps: CorpsReleve[] });
+    expect(lignes).toHaveLength(300);
+    const balle = lignes[299]!.corps.find((c) => c.genre === 'sphere')!;
+    expect(Math.abs(balle.x - -1.2)).toBeLessThan(0.01);
+    expect(Math.abs(balle.y - 0.4)).toBeLessThan(0.01);
+  }, 7_200_000);
 
   it('nettoyage', () => {
     if (!process.env.HUMALIS_GARDER) rmSync(dossier, { recursive: true, force: true });

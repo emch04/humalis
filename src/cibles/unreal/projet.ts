@@ -44,7 +44,7 @@ import {
 } from './repere.js';
 import { SCRIPT_CAPTURER_APERCU_PY, SCRIPT_CONSTRUIRE_PROJET_PY } from './scripts-python.js';
 import { MARQUE_UNREAL, VERSION_UNREAL } from './version.js';
-import { CARTES_A_CUIRE_INI, iconesDuSite, lisezmoiPublier, scriptPublierPs1, scriptPublierSh } from './publier.js';
+import { CARTES_A_CUIRE_INI, iconesDuSite, identifiantParDefaut, lisezmoiPublier, reglagesEmpaquetageIni, scriptPublierPs1, scriptPublierSh } from './publier.js';
 import {
   DOSSIERS_DU_JEU_INI,
   compilerModulePs1,
@@ -69,6 +69,8 @@ export interface OptionsUnreal {
   medias?: Map<string, InfoMedia>;
   /** Les modèles glTF et ciels panoramiques lus par la commande (contenu en base 64). */
   fichiers3d?: Map<string, string>;
+  /** L'identifiant du jeu (--identifiant org.exemple.jeu), local.humalis.<nom> sans lui (U8). */
+  identifiant?: string;
   /** Le logo et l'image du bloc « site » lus par la commande (base 64) : les icônes du jeu empaqueté (U8). */
   images?: Map<string, string>;
   /** Le serveur Humalis des salons du multijoueur (--serveur), http://localhost:3000 sans lui (U6). */
@@ -1115,7 +1117,7 @@ function fichierUproject(description: string, jeu?: { Modules: object[]; Plugins
   return `${JSON.stringify(contenu, null, 2)}\n`;
 }
 
-function defaultEngineIni(scene: SceneRI, jeu?: { carte: string[]; sections: string[] }): string {
+function defaultEngineIni(scene: SceneRI, jeu?: { carte: string[]; sections: string[] }, empaquetage: string[] = []): string {
   return [
     `; Produit par Humalis : réglages du moteur Unreal Engine ${VERSION_UNREAL} (Lumen, Nanite, Virtual Shadow Maps, SM6).`,
     '',
@@ -1149,6 +1151,7 @@ function defaultEngineIni(scene: SceneRI, jeu?: { carte: string[]; sections: str
     '-TargetedRHIs=SF_VULKAN_SM5',
     '+TargetedRHIs=SF_VULKAN_SM6',
     '',
+    ...empaquetage,
   ].join('\n');
 }
 
@@ -1379,7 +1382,7 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
     [MARQUE_UNREAL, `Ce dossier a été produit par Humalis (cible unreal) depuis « ${options.source} » : une nouvelle compilation le remplace.\n`],
     ['.gitignore', '# Fichiers générés par Unreal Engine\nBinaries/\nDerivedDataCache/\nIntermediate/\nSaved/\nRendus/\n*.VC.db\n*.sln\n'],
     [`${nomProjet}.uproject`, fichierUproject(donneesPrincipale.scene.description, projetJeu ? modulesEtGreffonsDuJeu(nomProjet, projetJeu.jeu) : undefined)],
-    ['Config/DefaultEngine.ini', defaultEngineIni(scene, projetJeu ? reglagesMoteurDuJeu(nomProjet) : undefined)],
+    ['Config/DefaultEngine.ini', defaultEngineIni(scene, projetJeu ? reglagesMoteurDuJeu(nomProjet) : undefined, reglagesEmpaquetageIni(options.identifiant ?? identifiantParDefaut(nomProjet)))],
     ['Config/DefaultGame.ini', defaultGameIni(donneesPrincipale.scene.titre, donneesPrincipale.scene.description, Boolean(projetJeu))],
     ['Config/DefaultEditor.ini', defaultEditorIni()],
     ['Config/BuildConfiguration.xml', configurationConstruction16Go(2)],

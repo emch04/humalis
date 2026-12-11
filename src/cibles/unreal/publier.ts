@@ -74,6 +74,28 @@ export function iconesDuSite(application: Application, images: Map<string, strin
   return { fichiers: iconesUnreal(image, fond), diagnostics: [] };
 }
 
+/** L'identifiant par défaut d'un jeu (sans --identifiant) : local.humalis.<nom>. */
+export function identifiantParDefaut(nomProjet: string): string {
+  return `local.humalis.${nomProjet.toLowerCase()}`;
+}
+
+/** Les réglages d'empaquetage de DefaultEngine.ini : l'identifiant du jeu sur macOS, iOS et Android. */
+export function reglagesEmpaquetageIni(identifiant: string): string[] {
+  const prefixe = identifiant.split('.').slice(0, -1).join('.');
+  return [
+    '[/Script/MacTargetPlatform.XcodeProjectSettings]',
+    `CodeSigningPrefix=${prefixe}`,
+    `BundleIdentifier=${identifiant}`,
+    '',
+    '[/Script/IOSRuntimeSettings.IOSRuntimeSettings]',
+    `BundleIdentifier=${identifiant}`,
+    '',
+    '[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]',
+    `PackageName=${identifiant}`,
+    '',
+  ];
+}
+
 /** Ce que l'empaquetage cuit toujours : toutes les cartes du projet (la principale et celles des autres scènes). */
 export const CARTES_A_CUIRE_INI = '+DirectoriesToAlwaysCook=(Path="/Game/Cartes")';
 
@@ -91,7 +113,6 @@ export function scriptPublierSh(nomProjet: string, avecCpp: boolean): string {
 # HUMALIS_UNREAL=/chemin        le dossier d'Unreal Engine (ou son UnrealEditor-Cmd)
 # HUMALIS_CONFIGURATION=Shipping la construction (Shipping par défaut ; Development garde les journaux et la console)
 # HUMALIS_VERSION=1.2.0          la version du jeu
-# HUMALIS_IDENTIFIANT=org.exemple.jeu   l'identifiant du jeu (iOS, Android ; par défaut local.humalis.${nomProjet.toLowerCase()})
 # Mac : HUMALIS_SIGNATURE="Developer ID Application: …" signe l'application (le code imbriqué d'abord, puis l'application,
 #   avec le moteur durci) ; avec HUMALIS_ASC_CLE=AuthKey_ABC.p8, HUMALIS_ASC_CLE_ID et HUMALIS_ASC_EMETTEUR (la clé
 #   d'App Store Connect), elle est aussi notarisée.
@@ -127,10 +148,6 @@ case "$CONFIGURATION" in
   Shipping|Development|DebugGame) ;;
   *) echo "HUMALIS_CONFIGURATION vaut Shipping, Development ou DebugGame (pas « $CONFIGURATION »)." >&2; exit 2 ;;
 esac
-IDENTIFIANT="\${HUMALIS_IDENTIFIANT:-local.humalis.${nomProjet.toLowerCase()}}"
-case "$IDENTIFIANT" in
-  *[!A-Za-z0-9._-]*|.*|*.) echo "HUMALIS_IDENTIFIANT doit être un nom inversé (lettres, chiffres, points), par exemple org.exemple.jeu." >&2; exit 2 ;;
-esac
 
 # Une plateforme se fait ici si l'hôte la permet et si Unreal a son module de plateforme installé (Epic Games
 # Launcher : Bibliothèque > Unreal Engine > Options > Plateformes cibles).
@@ -157,10 +174,15 @@ empaqueter() {
 mac() {
   [ "$HOTE" = "Darwin" ] || refuser "L'application Mac s'empaquette sur un Mac."
   module_installe Mac || refuser "Unreal Engine n'a pas le module Mac installé."
+  rm -rf "$ICI/Empaquetage/Mac/${nomProjet}.app"
   empaqueter Mac
+  # Unreal range l'application sous Empaquetage/<Projet>-Mac-<Construction>.app : elle prend une place stable.
+  produite=$(find "$ICI/Empaquetage" -maxdepth 1 -name '${nomProjet}-Mac-*.app' -type d | head -n 1)
+  [ -n "$produite" ] || produite=$(find "$ICI/Empaquetage" -maxdepth 2 -name '*.app' -type d ! -path "$ICI/Empaquetage/Mac/*" | head -n 1)
+  [ -n "$produite" ] || { echo "Unreal n'a pas produit l'application Mac : voir ses messages ci-dessus." >&2; exit 1; }
   application="$ICI/Empaquetage/Mac/${nomProjet}.app"
-  [ -d "$application" ] || application=$(find "$ICI/Empaquetage" -maxdepth 3 -name '*.app' | head -n 1)
-  [ -d "$application" ] || { echo "Unreal n'a pas produit l'application Mac : voir ses messages ci-dessus." >&2; exit 1; }
+  mkdir -p "$ICI/Empaquetage/Mac"
+  mv "$produite" "$application"
   if [ -z "\${HUMALIS_SIGNATURE:-}" ]; then
     echo "Signature ad hoc (HUMALIS_SIGNATURE manque) : un autre Mac ouvrira le jeu avec un avertissement." >&2
   else
@@ -190,7 +212,7 @@ ios() {
   case "$HUMALIS_EQUIPE" in
     *[!A-Z0-9]*) refuser "HUMALIS_EQUIPE : 10 lettres majuscules et chiffres (l'identifiant de l'équipe Apple Developer)." ;;
   esac
-  empaqueter IOS "-ini:Engine:[/Script/IOSRuntimeSettings.IOSRuntimeSettings]:IOSTeamID=$HUMALIS_EQUIPE" "-ini:Engine:[/Script/IOSRuntimeSettings.IOSRuntimeSettings]:BundleIdentifier=$IDENTIFIANT"
+  empaqueter IOS "-ini:Engine:[/Script/IOSRuntimeSettings.IOSRuntimeSettings]:IOSTeamID=$HUMALIS_EQUIPE"
   echo "iOS : $ICI/Empaquetage/IOS"
 }
 
@@ -198,7 +220,7 @@ android() {
   module_installe Android || refuser "Unreal Engine n'a pas le module Android installé (Epic Games Launcher : Options > Plateformes cibles > Android)."
   [ -n "\${ANDROID_HOME:-}" ] || refuser "L'empaquetage Android demande le SDK d'Android : ANDROID_HOME."
   [ -n "\${NDKROOT:-\${ANDROID_NDK_ROOT:-}}" ] || refuser "L'empaquetage Android demande le NDK d'Android : NDKROOT (ou ANDROID_NDK_ROOT)."
-  empaqueter Android -cookflavor=ASTC "-ini:Engine:[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]:PackageName=$IDENTIFIANT"
+  empaqueter Android -cookflavor=ASTC
   echo "Android : $ICI/Empaquetage/Android_ASTC"
 }
 
@@ -238,7 +260,8 @@ export function scriptPublierPs1(nomProjet: string, avecCpp: boolean): string {
 #   .\\publier.ps1 linux       Empaquetage\\Linux\\ (la chaîne de compilation croisée d'Epic : LINUX_MULTIARCH_ROOT)
 #   .\\publier.ps1 android     Empaquetage\\Android_ASTC\\ (le module Android d'Unreal, ANDROID_HOME et NDKROOT)
 #   .\\publier.ps1 tout        toutes celles qui se font sur cette machine
-# HUMALIS_UNREAL, HUMALIS_CONFIGURATION (Shipping par défaut), HUMALIS_VERSION, HUMALIS_IDENTIFIANT : comme publier.sh.
+# HUMALIS_UNREAL, HUMALIS_CONFIGURATION (Shipping par défaut), HUMALIS_VERSION : comme publier.sh. L'identifiant du jeu
+# se donne à la compilation (--identifiant org.exemple.jeu) : il est dans Config/DefaultEngine.ini.
 param([Parameter(Mandatory = $true)][ValidateSet('windows', 'linux', 'android', 'macos', 'ios', 'tout')][string]$Plateforme)
 $ErrorActionPreference = 'Stop'
 $Ici = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -260,8 +283,6 @@ function Trouver-Racine {
 $Racine = Trouver-Racine
 $Configuration = if ($env:HUMALIS_CONFIGURATION) { $env:HUMALIS_CONFIGURATION } else { 'Shipping' }
 if ($Configuration -notin @('Shipping', 'Development', 'DebugGame')) { Refuser "HUMALIS_CONFIGURATION vaut Shipping, Development ou DebugGame (pas « $Configuration »)." }
-$Identifiant = if ($env:HUMALIS_IDENTIFIANT) { $env:HUMALIS_IDENTIFIANT } else { 'local.humalis.${nomProjet.toLowerCase()}' }
-if ($Identifiant -notmatch '^[A-Za-z][A-Za-z0-9_-]*(\\.[A-Za-z][A-Za-z0-9_-]*)+$') { Refuser 'HUMALIS_IDENTIFIANT doit être un nom inversé, par exemple org.exemple.jeu.' }
 
 function Module-Installe([string]$Nom) {
   (Test-Path (Join-Path $Racine "Engine\\Binaries\\$Nom")) -or (Test-Path (Join-Path $Racine "Engine\\Platforms\\$Nom\\Binaries"))
@@ -291,7 +312,7 @@ function Android {
   if (-not (Module-Installe 'Android')) { Refuser "Unreal Engine n'a pas le module Android installé (Epic Games Launcher : Options > Plateformes cibles > Android)." }
   if (-not $env:ANDROID_HOME) { Refuser "L'empaquetage Android demande le SDK d'Android : ANDROID_HOME." }
   if (-not ($env:NDKROOT -or $env:ANDROID_NDK_ROOT)) { Refuser "L'empaquetage Android demande le NDK d'Android : NDKROOT (ou ANDROID_NDK_ROOT)." }
-  Empaqueter 'Android' @('-cookflavor=ASTC', "-ini:Engine:[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]:PackageName=$Identifiant")
+  Empaqueter 'Android' @('-cookflavor=ASTC')
   Write-Output "Android : $(Join-Path $Ici 'Empaquetage\\Android_ASTC')"
 }
 
@@ -323,7 +344,8 @@ font de même pour les autres plateformes, et refusent clairement celle dont Unr
 Launcher : Bibliothèque > Unreal Engine > Options > Plateformes cibles) ou que la machine ne peut pas construire.
 
 - \`HUMALIS_CONFIGURATION\` : \`Shipping\` (par défaut) ou \`Development\` (journaux et console gardés).
-- \`HUMALIS_VERSION\`, \`HUMALIS_IDENTIFIANT\` (\`org.exemple.jeu\`) : la version et l'identifiant du jeu.
+- \`HUMALIS_VERSION\` : la version du jeu ; son identifiant (\`org.exemple.jeu\`) se donne à la compilation
+  (\`--identifiant\`), dans \`Config/DefaultEngine.ini\` (macOS, iOS, Android).
 - Mac : \`HUMALIS_SIGNATURE="Developer ID Application: …"\` signe l'application ; \`HUMALIS_ASC_CLE\`, \`HUMALIS_ASC_CLE_ID\`
   et \`HUMALIS_ASC_EMETTEUR\` (la clé d'App Store Connect) la notarisent. Sans elles, la signature est ad hoc.
 - iOS : \`HUMALIS_EQUIPE\` (l'équipe Apple Developer). Android : \`ANDROID_HOME\` et \`NDKROOT\`.
