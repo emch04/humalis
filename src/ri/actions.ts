@@ -155,6 +155,37 @@ export function utiliseVision(objet: unknown): boolean {
     Object.values(noeud).some(utiliseVision);
 }
 
+/** Les opérations de vision qui demandent le module DNN (détection d'objets par modèle ONNX). */
+export function utiliseVisionDnn(objet: unknown): boolean {
+  if (!objet || typeof objet !== 'object') return false;
+  const noeud = objet as Record<string, unknown>;
+  return ((noeud.type === 'generaliste' || noeud.genre === 'generaliste' || noeud.type === 'OperationGeneraliste') && noeud.operation === 'visionObjets') ||
+    Object.values(noeud).some(utiliseVisionDnn);
+}
+
+/** Parties d'une application qui partent dans le projet web ou bureau (hors serveurs, programme CLI, carte, essais). */
+export function partiesWebDe(application: {
+  ecrans?: unknown;
+  composants?: unknown;
+  fonctions?: unknown;
+  partages?: unknown;
+  formes?: unknown;
+  disposition?: unknown;
+  ouverture?: unknown;
+  agentsAppareil?: unknown;
+}): unknown[] {
+  return [
+    application.ecrans,
+    application.composants,
+    application.fonctions,
+    application.partages,
+    application.formes,
+    application.disposition,
+    application.ouverture,
+    application.agentsAppareil,
+  ];
+}
+
 /** Les opérations qui appellent zlib ou manipulent des archives sur disque. */
 export function utiliseArchives(objet: unknown): boolean {
   if (!objet || typeof objet !== 'object') return false;

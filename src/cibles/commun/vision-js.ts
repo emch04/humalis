@@ -211,14 +211,16 @@ function _verifierCheminModeleVision(cheminBrut) {
 export const IMPORTS_VISION_NODE = `import { resolve as _resoudreCheminVision, dirname as _dossierCheminVision, sep as _sepCheminVision } from 'node:path';\n`;
 
 /** Code injecté dans programme.mjs (Node) quand le programme emploie la vision. */
-export const VISION_NODE_JS = `// ─── La vision (OpenCV 5.1.0 WebAssembly) ───────────────────────────────
+export function visionNodeJs(avecDnn = false): string {
+  const binaire = avecDnn ? 'vision-humalis-dnn' : 'vision-humalis';
+  return `// ─── La vision (OpenCV 5.1.0 WebAssembly${avecDnn ? ', noyau + dnn' : ', noyau'}) ───────────────────────────────
 ${CORPS_VISION_COMMUN}
 async function initialiserVisionHumalis() {
   if (_moduleVisionHumalis) return _moduleVisionHumalis;
   if (!_promesseVisionHumalis) {
     _promesseVisionHumalis = (async () => {
-      const urlJs = new URL('./vision/vision-humalis.js', import.meta.url);
-      const urlWasm = new URL('./vision/vision-humalis.wasm', import.meta.url);
+      const urlJs = new URL('./vision/${binaire}.js', import.meta.url);
+      const urlWasm = new URL('./vision/${binaire}.wasm', import.meta.url);
       const { default: creer } = await import(urlJs.href);
       const octetsWasm = readFileSync(urlWasm);
       _moduleVisionHumalis = await creer({ wasmBinary: octetsWasm });
@@ -266,9 +268,14 @@ function visionObjetsHumalis(img, cheminBrut) {
   return Array.from(r.objets);
 }
 `;
+}
+
+export const VISION_NODE_JS = visionNodeJs(false);
 
 /** Module TypeScript src/humalis/vision.ts pour un serveur Node produit. */
-export const VISION_SERVEUR_TS = `// Produit par Humalis : la vision (OpenCV 5.1.0 WebAssembly) sur le serveur.
+export function visionServeurTs(avecDnn = false): string {
+  const binaire = avecDnn ? 'vision-humalis-dnn' : 'vision-humalis';
+  return `// Produit par Humalis : la vision (OpenCV 5.1.0 WebAssembly${avecDnn ? ', noyau + dnn' : ', noyau'}) sur le serveur.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname as _dossierCheminVision, resolve as _resoudreCheminVision, sep as _sepCheminVision } from 'node:path';
 
@@ -333,8 +340,8 @@ export async function initialiserVisionHumalis() {
   if (_moduleVisionHumalis) return _moduleVisionHumalis;
   if (!_promesseVisionHumalis) {
     _promesseVisionHumalis = (async () => {
-      const urlJs = new URL('../../vision/vision-humalis.js', import.meta.url);
-      const urlWasm = new URL('../../vision/vision-humalis.wasm', import.meta.url);
+      const urlJs = new URL('../../vision/${binaire}.js', import.meta.url);
+      const urlWasm = new URL('../../vision/${binaire}.wasm', import.meta.url);
       const { default: creer } = await import(urlJs.href);
       const octetsWasm = readFileSync(urlWasm);
       _moduleVisionHumalis = await creer({ wasmBinary: octetsWasm });
@@ -490,9 +497,14 @@ export function visionMouvementHumalis(img1: unknown, img2: unknown) {
   return r.mouvement;
 }
 `;
+}
+
+export const VISION_SERVEUR_TS = visionServeurTs(false);
 
 /** Module ES src/humalis/vision.js pour une application web ou bureau (Electron). */
-export const VISION_WEB_JS = `// Produit par Humalis : la vision (OpenCV 5.1.0 WebAssembly) dans le navigateur et sur le bureau.
+export function visionWebJs(avecDnn = false): string {
+  const binaire = avecDnn ? 'vision-humalis-dnn' : 'vision-humalis';
+  return `// Produit par Humalis : la vision (OpenCV 5.1.0 WebAssembly${avecDnn ? ', noyau + dnn' : ', noyau'}) dans le navigateur et sur le bureau.
 ${CORPS_VISION_COMMUN}
 const _MIMES_VISION = {
   '.png': 'image/png',
@@ -565,8 +577,8 @@ export async function initialiserVisionHumalis(modeles = []) {
     if (!_promesseVisionHumalis) {
       _promesseVisionHumalis = (async () => {
         const base = (import.meta.env?.BASE_URL ?? '/').replace(/\\/?$/, '/');
-        const urlJs = base + 'humalis/vision/vision-humalis.js';
-        const urlWasm = base + 'humalis/vision/vision-humalis.wasm';
+        const urlJs = base + 'humalis/vision/${binaire}.js';
+        const urlWasm = base + 'humalis/vision/${binaire}.wasm';
         const { default: creer } = await import(/* @vite-ignore */ urlJs);
         _moduleVisionHumalis = await creer({
           locateFile: (f) => (f.endsWith('.wasm') ? urlWasm : base + 'humalis/vision/' + f),
@@ -632,3 +644,6 @@ export {
   visionMouvementHumalis,
 };
 `;
+}
+
+export const VISION_WEB_JS = visionWebJs(false);

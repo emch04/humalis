@@ -67,8 +67,9 @@ import { agentsAppareilJs, utiliseAgentsAppareil } from './agents-appareil.js';
 import { VERSIONS_IA_APPAREIL, type TableModelesIa } from '../commun/ia-appareil.js';
 import { TRAVAILLEUR_WHISPER_JS, paroleJs, transcritAvecWhisper, utiliseParole } from './parole.js';
 import { modeleDeTranscription } from '../commun/parole.js';
-import { utiliseVision } from '../../ri/actions.js';
-import { VISION_WEB_JS } from '../commun/vision-js.js';
+import { partiesWebDe, utiliseVision, utiliseVisionDnn } from '../../ri/actions.js';
+import { visionWebJs } from '../commun/vision-js.js';
+import { fichiersAttendusVisionWeb } from '../commun/vision-natif.js';
 import { modelesVisionDans } from '../../analyse/vision.js';
 
 export const MARQUE_MOTEUR = '.humalis-projet';
@@ -307,8 +308,9 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
     const cleEntree = simplifier(ecran.nom) || 'page';
     const entree = `src/routes/${cleEntree}.js`;
     const reservee = garde ? `{ reservee: { qui: ${chaine(garde.qui)}, sinon: ${chaine(chemins.get(garde.sinon) ?? `/${simplifier(garde.sinon)}`)} } }` : '{}';
-    const avecVision = utiliseVision(application);
-    const modelesVision = avecVision ? modelesVisionDans(application) : [];
+    const partieWeb = partiesWebDe(application);
+    const avecVision = utiliseVision(partieWeb);
+    const modelesVision = avecVision ? modelesVisionDans(partieWeb) : [];
     const argInitVision = modelesVision.length > 0 ? JSON.stringify(modelesVision) : '';
     const appelEnregistrer = `enregistrer(import.meta.url, [${couches.map((c, i) => `[${chaine(c.id)}, c${i}${c.parametres.length ? `, ${JSON.stringify(c.parametres)}` : ''}]`).join(', ')}], ${reservee});`;
     fichiers.set(entree, `// Produit par Humalis : la page « ${ecran.nom} » et ses couches.
@@ -422,13 +424,17 @@ document.title = ${traduit('Page introuvable')};
       for (const [nom, contenu] of options.whisperWeb ?? []) fichiers.set(`public/humalis/whisper/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
     }
   }
-  // La vision (S7, S8) : OpenCV 5.1.0 WebAssembly (construit depuis ses sources, empreintes épinglées, fourni par la commande).
-  if (utiliseVision(application)) {
-    fichiers.set('src/humalis/vision.js', VISION_WEB_JS);
+  // La vision (S7, S8) : OpenCV 5.1.0 WebAssembly (noyau ou noyau+dnn selon l'emploi de « objets dans »).
+  const partieWebVision = partiesWebDe(application);
+  if (utiliseVision(partieWebVision)) {
+    const avecVisionDnn = utiliseVisionDnn(partieWebVision);
+    const attendus = fichiersAttendusVisionWeb(avecVisionDnn ? 'dnn' : 'noyau');
+    fichiers.set('src/humalis/vision.js', visionWebJs(avecVisionDnn));
     for (const [nom, contenu] of options.visionWeb ?? []) {
+      if (!(nom in attendus)) continue;
       fichiers.set(`public/humalis/vision/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
     }
-    if (modelesVisionDans(application).length > 0 && !fichiers.has('public/humalis/modeles.json')) {
+    if (modelesVisionDans(partieWebVision).length > 0 && !fichiers.has('public/humalis/modeles.json')) {
       fichiers.set('public/humalis/modeles.json', JSON.stringify(options.modelesIa ?? {}, null, 2) + '\n');
     }
   }

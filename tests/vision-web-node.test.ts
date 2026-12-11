@@ -96,11 +96,13 @@ const SOURCE_VISION_PROGRAMME = `programme :
 `;
 
 describe('Vision S7 — WebAssembly (Node, serveur, bureau et web Chromium)', () => {
-  it('livre vision-humalis.js, vision-humalis.wasm et LICENSE avec empreintes SHA-256 épinglées', () => {
-    const fichiers = lireVisionWeb();
+  it('livre le noyau (sans dnn) et le module dnn avec empreintes SHA-256 épinglées', () => {
+    const noyau = lireVisionWeb('noyau');
+    const dnn = lireVisionWeb('dnn');
+    const tous = new Map([...noyau, ...dnn]);
     for (const nom of Object.keys(FICHIERS_VISION_WEB)) {
       expect(FICHIERS_VISION_WEB[nom]).toMatch(/^[a-f0-9]{64}$/);
-      expect(fichiers.get(nom)?.byteLength ?? 0).toBeGreaterThan(1000);
+      expect(tous.get(nom)?.byteLength ?? 0).toBeGreaterThan(1000);
     }
   });
 
@@ -583,7 +585,7 @@ window.__resultatS8 = (async () => {
     const fichiers = genererProjetMoteur(res.application!, {
       nom: 'web-vision-s8',
       source: 'web-s8.humalis',
-      visionWeb: lireVisionWeb(),
+      visionWeb: lireVisionWeb('dnn'),
       modelesIa: {
         'modeles/detecteur.onnx': { adresse: `http://127.0.0.1:${port}/modeles/detecteur.onnx`, sha256: modele.sha256, etiquettes: modele.etiquettes },
         'modeles/faux.onnx': { adresse: `http://127.0.0.1:${port}/modeles/faux.onnx`, sha256: modele.sha256, etiquettes: modele.etiquettes },

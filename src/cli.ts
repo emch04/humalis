@@ -70,7 +70,7 @@ import { emploiDeLaParole, modeleDeTranscription, verifierParolePourCible } from
 import { copierSourcesWhisper, dossierCacheHumalis, lireWhisperWeb, preparerSourcesWhisper, preparerWhisperApple } from './cibles/commun/whisper-natif.js';
 import { lireVisionWeb, preparerOpenCvAndroid, preparerOpenCvApple } from './cibles/commun/vision-natif.js';
 import { modelesVisionDans } from './analyse/vision.js';
-import { utiliseVision } from './ri/actions.js';
+import { partiesWebDe, utiliseVision, utiliseVisionDnn } from './ri/actions.js';
 import { transcritAvecWhisper } from './cibles/moteur/parole.js';
 import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, installerBinairesIaApple } from './cibles/commun/ia-natif.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
@@ -1406,11 +1406,12 @@ function whisperWebSiBesoin(application: Application, modelesIa: TableModelesIa 
   }
 }
 
-/** OpenCV 5.1.0 en WebAssembly (vision S7), livré dans le paquet et vérifié ; null s'il manque (le message est dit). */
+/** OpenCV 5.1.0 en WebAssembly (vision S7/S8), noyau seul ou noyau+dnn selon le programme ; null s'il manque. */
 function visionWebSiBesoin(application: Application): Map<string, Buffer> | undefined | null {
-  if (!utiliseVision(application)) return undefined;
+  const partieWeb = partiesWebDe(application);
+  if (!utiliseVision(partieWeb)) return undefined;
   try {
-    return lireVisionWeb();
+    return lireVisionWeb(utiliseVisionDnn(partieWeb) ? 'dnn' : 'noyau');
   } catch (erreur) {
     console.error(`Erreur : ${(erreur as Error).message}`);
     return null;

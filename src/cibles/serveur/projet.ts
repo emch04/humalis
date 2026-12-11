@@ -23,10 +23,10 @@ import { avecComptes, avecEmails, CLES_EMAILS, codeCreationComptes, codeEnvois, 
 import { codeFicheVisible, codePortee, compteRelu, conditionsDe, constantesSeparation, estSeparee, SEPARATION, testsSeparee } from './separation.js';
 import { avecIa, avecRouteIa, envIa, IA, imagesIa, outilsIaServeur, routeIa } from './ia.js';
 import { avecTranscription, demarrageTranscription, ENV_TRANSCRIPTION, outilsTranscription, TRANSCRIPTION_TS } from './transcription.js';
-import { utiliseVision } from '../../ri/actions.js';
+import { utiliseVision, utiliseVisionDnn } from '../../ri/actions.js';
 import { contenuBinaire } from '../binaire.js';
-import { NOMS_VISION_JS, VISION_SERVEUR_TS } from '../commun/vision-js.js';
-import { lireVisionWeb } from '../commun/vision-natif.js';
+import { NOMS_VISION_JS, visionServeurTs } from '../commun/vision-js.js';
+import { fichiersAttendusVisionWeb, lireVisionWeb } from '../commun/vision-natif.js';
 import { AGENTS, avecAgents, codeAgents, demarrerAgents, verifDemarrageAgents } from './agents.js';
 import { avecAccordsMcp, avecAccordsOutilsMcp, avecMcp, avecMcpClient, avecMcpServeur, codeMcp, demarrerMcp, envMcp, lisezmoiMcp, mcpTs, verifDemarrageMcp } from './mcp.js';
 import { ARRET_SENS, avecSens, codeSens, demarrerSens, donneesSens, envSens, routeProches, SENS } from './sens.js';
@@ -302,9 +302,13 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   if (avecIa(serveur)) fichiers.set('src/humalis/ia.ts', IA);
   if (avecTranscription(serveur)) fichiers.set('src/humalis/transcription.ts', TRANSCRIPTION_TS);
   if (utiliseVision(serveur)) {
-    fichiers.set('src/humalis/vision.ts', VISION_SERVEUR_TS);
-    const visionWeb = options.visionWeb ?? lireVisionWeb();
+    const avecVisionDnn = utiliseVisionDnn(serveur);
+    const variante = avecVisionDnn ? 'dnn' : 'noyau';
+    const attendus = fichiersAttendusVisionWeb(variante);
+    fichiers.set('src/humalis/vision.ts', visionServeurTs(avecVisionDnn));
+    const visionWeb = options.visionWeb ?? lireVisionWeb(variante);
     for (const [nom, contenu] of visionWeb) {
+      if (!(nom in attendus)) continue;
       fichiers.set(`vision/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
     }
   }

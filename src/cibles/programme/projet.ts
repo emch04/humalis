@@ -15,10 +15,10 @@ import { PERSISTANCE_NODE_JS } from '../commun/persistance-js.js';
 import type { Action, Application, ComposantHumalis, FonctionRI } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { refusAgentsAppareil } from '../commun/agents-appareil.js';
-import { sousActions, utiliseArchives, utiliseVision } from '../../ri/actions.js';
+import { sousActions, utiliseArchives, utiliseVision, utiliseVisionDnn } from '../../ri/actions.js';
 import { contenuBinaire } from '../binaire.js';
-import { IMPORTS_VISION_NODE, NOMS_VISION_JS, VISION_NODE_JS } from '../commun/vision-js.js';
-import { lireVisionWeb } from '../commun/vision-natif.js';
+import { IMPORTS_VISION_NODE, NOMS_VISION_JS, visionNodeJs } from '../commun/vision-js.js';
+import { fichiersAttendusVisionWeb, lireVisionWeb } from '../commun/vision-natif.js';
 import { GenerateurPage, type ContexteSite } from '../statique/page.js';
 import { LISTES_JS } from '../statique/projet.js';
 import { expressionJs, nomJs } from '../statique/valeurs.js';
@@ -426,7 +426,9 @@ function genererLeProgramme(application: Application, options: { nom: string; so
   const principal: FonctionRI = { nom: PRINCIPAL, parametres: [], retour: { genre: 'inconnu' }, corps: programme.corps, ligne: programme.ligne };
   const { declarees, lues } = lectures(programme.corps);
   const reseau = avecReseau([programme.corps, ...application.fonctions.map((f) => f.corps)]);
-  const avecVision = utiliseVision([application.programme, application.fonctions]);
+  const cibleVision = [application.programme, application.fonctions];
+  const avecVision = utiliseVision(cibleVision);
+  const avecVisionDnn = avecVision && utiliseVisionDnn(cibleVision);
   const enTete = [
     ...(avecVision ? ['  await initialiserVisionHumalis();'] : []),
     // « changer arguments par … » (les options de la ligne de commande la réduisent à ce qui reste) : une variable.
@@ -468,7 +470,7 @@ import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, m
 import { spawnSync } from 'node:child_process';
 ${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecTableaux ? IMPORTS_TABLEAUX : ''}${avecOptim ? IMPORTS_OPTIM : ''}${avecVision ? IMPORTS_VISION_NODE : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecVision ? VISION_NODE_JS : ''}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecOptim ? OPTIM_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecVision ? visionNodeJs(avecVisionDnn) : ''}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecOptim ? OPTIM_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
 // ─── Les fonctions du fichier ────────────────────────────────────────────
 
 ${fonctions}
@@ -510,8 +512,11 @@ npm install @duckdb/node-api
       : []),
   ]);
   if (avecVision) {
-    const visionWeb = options.visionWeb ?? lireVisionWeb();
+    const variante = avecVisionDnn ? 'dnn' : 'noyau';
+    const attendus = fichiersAttendusVisionWeb(variante);
+    const visionWeb = options.visionWeb ?? lireVisionWeb(variante);
     for (const [nom, contenu] of visionWeb) {
+      if (!(nom in attendus)) continue;
       sorties.set(`vision/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
     }
   }
