@@ -943,9 +943,12 @@ ${action.parametres.map((p) => `        const ${repereNom(p.nom, action.ligne)}l
           res.json(resultat);
         } catch (erreur) {
           const codeHttp = (erreur as { statut?: number })?.statut;
-          if (codeHttp === 403 || codeHttp === 503 || codeHttp === 429 || codeHttp === 400) res.status(codeHttp).json({ erreur: (erreur as Error).message });
+          // Les erreurs du calcul d'optimisation (file saturée : 503, entrée fausse : 400) gardent leur statut ;
+          // un refus de l'action (IA, transcription…) répond 400 avec son message, 409 si la fiche a changé entre-temps.
+          const refusDeLAction = erreur instanceof Refus;
+          if (codeHttp === 403 || (!refusDeLAction && (codeHttp === 503 || codeHttp === 429 || codeHttp === 400))) res.status(codeHttp).json({ erreur: (erreur as Error).message });
           // 409 : la fiche a changé pendant que l'IA ou le calcul répondait (modification concurrente) ; sinon, un refus ordinaire.
-          else if (erreur instanceof Refus) res.status(codeHttp === 409 ? 409 : 400).json({ erreur: erreur.message });
+          else if (refusDeLAction) res.status(codeHttp === 409 ? 409 : 400).json({ erreur: (erreur as Error).message });
           else next(erreur);
         }
       });
