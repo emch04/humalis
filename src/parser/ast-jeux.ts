@@ -467,6 +467,8 @@ export interface Dessin3d {
   windows?: string;
   /** « sur godot "./ocean.gd" » ou « "./ocean.tscn" » : le script ou la scène Godot joints au projet (cible godot). */
   godot?: string;
+  /** « sur unreal "./Ocean.cpp" » (P13) : la classe C++ héritant de AActor, avec son en-tête voisin (cible unreal). */
+  unreal?: string;
   /** Déclaré par « utiliser composant "Ocean" sur web "…" et sur godot "…" » : le composant posé dans une scène. */
   composant?: true;
   ligne: number;

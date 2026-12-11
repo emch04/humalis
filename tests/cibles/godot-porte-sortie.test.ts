@@ -103,7 +103,7 @@ describe('porte de sortie Godot — la phrase', () => {
       '1 : « ./ocean.cs » : sur godot, le dessin est un script GDScript (.gd) ou une scène Godot (.tscn).',
     ]);
     expect(erreursDe(PLAGE('utiliser dessin 3d "Ocean" sur godot "./a.gd" et sur godot "./b.gd"'))).toEqual(['1 : « sur godot » est donné deux fois pour « Ocean ».']);
-    expect(erreursDe(PLAGE('utiliser dessin 3d "Ocean" sur linux "./ocean.c"'))[0]).toContain('web (JavaScript), apple (Swift), android (Kotlin), windows (C#) ou godot (GDScript ou scène Godot)');
+    expect(erreursDe(PLAGE('utiliser dessin 3d "Ocean" sur linux "./ocean.c"'))[0]).toContain('web (JavaScript), apple (Swift), android (Kotlin), windows (C#), godot (GDScript ou scène Godot) ou unreal (C++)');
   });
 
   it('les vues de page écrites à la main restent ce qu’elles sont (sur apple, android, windows)', () => {

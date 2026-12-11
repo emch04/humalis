@@ -498,9 +498,9 @@ export function analyserTourner(flux: FluxTokens, outils: Outils3d): TournerCame
   return { type: 'TournerCamera', angle: sansUnite(flux, outils, DEGRES, 'tourner la camera de 15', debut.ligne), ligne: debut.ligne };
 }
 
-const LANGUES_DESSIN = { web: ['JavaScript', '.js'], apple: ['Swift', '.swift'], android: ['Kotlin', '.kt'], windows: ['C#', '.cs'], godot: ['GDScript', '.gd'] } as const;
+const LANGUES_DESSIN = { web: ['JavaScript', '.js'], apple: ['Swift', '.swift'], android: ['Kotlin', '.kt'], windows: ['C#', '.cs'], godot: ['GDScript', '.gd'], unreal: ['C++', '.cpp'] } as const;
 
-/** « utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" … » (phrase 31), « … et sur godot "./natif/ocean.gd" ». */
+/** « utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" … » (phrase 31), « … et sur godot "./natif/ocean.gd" », « … et sur unreal "./natif/Ocean.cpp" » (P13). */
 export function analyserDessin3d(flux: FluxTokens): Dessin3d {
   const debut = flux.avancer();
   flux.avancer();
@@ -519,7 +519,7 @@ export function analyserDessin3d(flux: FluxTokens): Dessin3d {
     flux.avancer();
     const jeton = flux.avancer();
     const plateforme = mot(jeton) as keyof typeof LANGUES_DESSIN;
-    if (!(plateforme in LANGUES_DESSIN)) throw new ErreurSyntaxique(`« ${jeton.original ?? jeton.valeur} » : un dessin écrit à la main se donne pour web (JavaScript), apple (Swift), android (Kotlin), windows (C#) ou godot (GDScript ou scène Godot).`, jeton.ligne);
+    if (!(plateforme in LANGUES_DESSIN)) throw new ErreurSyntaxique(`« ${jeton.original ?? jeton.valeur} » : un dessin écrit à la main se donne pour web (JavaScript), apple (Swift), android (Kotlin), windows (C#), godot (GDScript ou scène Godot) ou unreal (C++).`, jeton.ligne);
     const [langue, extension] = LANGUES_DESSIN[plateforme];
     if (dessin[plateforme] !== undefined) throw new ErreurSyntaxique(`« sur ${plateforme} » est donné deux fois pour « ${nom} ».`, jeton.ligne);
     if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(`il manque le chemin du fichier ${langue}, entre guillemets : ${exemple}`, jeton.ligne);
