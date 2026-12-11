@@ -148,6 +148,12 @@ case "$CONFIGURATION" in
   Shipping|Development|DebugGame) ;;
   *) echo "HUMALIS_CONFIGURATION vaut Shipping, Development ou DebugGame (pas « $CONFIGURATION »)." >&2; exit 2 ;;
 esac
+# La version devient un argument de RunUAT : des nombres et des points seulement (1.2.0), rien d'autre ne passe.
+case "\${HUMALIS_VERSION:-1}" in
+  *[!0-9.]* | .* | *. | *..* | *.*.*.*.*)
+    echo "HUMALIS_VERSION s'écrit avec des nombres et des points, par exemple 1.2.0 (pas « $HUMALIS_VERSION »)." >&2
+    exit 2 ;;
+esac
 
 # Une plateforme se fait ici si l'hôte la permet et si Unreal a son module de plateforme installé (Epic Games
 # Launcher : Bibliothèque > Unreal Engine > Options > Plateformes cibles).
@@ -209,6 +215,10 @@ ios() {
   [ "$HOTE" = "Darwin" ] || refuser "L'application iOS s'empaquette sur un Mac, avec Xcode."
   module_installe IOS || refuser "Unreal Engine n'a pas le module iOS installé (Epic Games Launcher : Options > Plateformes cibles > iOS)."
   [ -n "\${HUMALIS_EQUIPE:-}" ] || refuser "L'empaquetage iOS demande l'équipe Apple Developer : HUMALIS_EQUIPE=ABCDE12345 (10 lettres majuscules et chiffres)."
+  case "$HUMALIS_EQUIPE" in
+    ??????????) ;;
+    *) refuser "HUMALIS_EQUIPE : 10 lettres majuscules et chiffres (l'identifiant de l'équipe Apple Developer)." ;;
+  esac
   case "$HUMALIS_EQUIPE" in
     *[!A-Z0-9]*) refuser "HUMALIS_EQUIPE : 10 lettres majuscules et chiffres (l'identifiant de l'équipe Apple Developer)." ;;
   esac
@@ -283,6 +293,7 @@ function Trouver-Racine {
 $Racine = Trouver-Racine
 $Configuration = if ($env:HUMALIS_CONFIGURATION) { $env:HUMALIS_CONFIGURATION } else { 'Shipping' }
 if ($Configuration -notin @('Shipping', 'Development', 'DebugGame')) { Refuser "HUMALIS_CONFIGURATION vaut Shipping, Development ou DebugGame (pas « $Configuration »)." }
+if ($env:HUMALIS_VERSION -and $env:HUMALIS_VERSION -notmatch '^[0-9]+(\\.[0-9]+){0,3}$') { Refuser "HUMALIS_VERSION s'écrit avec des nombres et des points, par exemple 1.2.0 (pas « $($env:HUMALIS_VERSION) »)." }
 
 function Module-Installe([string]$Nom) {
   (Test-Path (Join-Path $Racine "Engine\\Binaries\\$Nom")) -or (Test-Path (Join-Path $Racine "Engine\\Platforms\\$Nom\\Binaries"))

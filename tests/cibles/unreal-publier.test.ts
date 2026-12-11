@@ -167,6 +167,25 @@ describe('cible Unreal (U8) : publier.sh et publier.ps1', () => {
     expect(android.args).toEqual(expect.arrayContaining(['-platform=Android', '-cookflavor=ASTC']));
   });
 
+  it('U9, attaque : une version ou une équipe piégée n\'ajoute aucun argument à RunUAT (refus avant tout lancement)', () => {
+    const fichiers = projet(lire('escalier/escalier.humalis'), 'escalier').fichiers;
+    const { jouer } = fauxUnreal(fichiers, ['Mac', 'IOS']);
+    for (const version of ['1.0 -ScriptDir=/tmp/piege', '1.0\n-ScriptDir=/tmp', '1.2.3.4.5', '1.0;id', '1.2.0]:x', '$(id)', 'v1']) {
+      const r = jouer(['macos'], { HUMALIS_VERSION: version });
+      expect(r.code, version).toBe(2);
+      expect(r.erreur).toContain('HUMALIS_VERSION');
+      expect(r.args).toEqual([]);
+    }
+    for (const equipe of ['ABCDE1234', 'ABCDE123456', 'ABCDE12345 -x']) {
+      const r = jouer(['ios'], { HUMALIS_EQUIPE: equipe });
+      expect(r.code, equipe).toBe(2);
+      expect(r.args).toEqual([]);
+    }
+    expect(jouer(['macos'], { HUMALIS_VERSION: '2.10.3' }).code).toBe(0);
+    const ps1 = fichiers.get('publier.ps1')!;
+    expect(ps1).toContain("$env:HUMALIS_VERSION -notmatch '^[0-9]+(\\.[0-9]+){0,3}$'");
+  });
+
   it('publier.ps1 : Windows, Linux par la chaîne croisée, Android ; macOS et iOS renvoyés vers un Mac', () => {
     const ps1 = projet(lire('escalier/escalier.humalis'), 'escalier').fichiers.get('publier.ps1')!;
     expect(ps1).toContain("[ValidateSet('windows', 'linux', 'android', 'macos', 'ios', 'tout')]");
