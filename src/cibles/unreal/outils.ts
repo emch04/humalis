@@ -227,14 +227,16 @@ export function cheminBuildConfiguration(plateforme: NodeJS.Platform = process.p
 
 /** Détecte Blender (optionnel : parcours Blender → glTF) sans jamais passer par un shell. */
 export function trouverBlender(env: Record<string, string | undefined> = process.env, plateforme: NodeJS.Platform = process.platform): OutilExterne | undefined {
-  const candidats = [
-    env.HUMALIS_BLENDER,
-    env.BLENDER,
-    'blender',
-    ...(plateforme === 'darwin' ? ['/Applications/Blender.app/Contents/MacOS/Blender'] : []),
-  ].filter((c): c is string => Boolean(c));
+  const explicite = env.HUMALIS_BLENDER?.trim();
+  const candidats = explicite
+    ? [explicite]
+    : [
+        env.BLENDER,
+        'blender',
+        ...(plateforme === 'darwin' ? ['/Applications/Blender.app/Contents/MacOS/Blender'] : []),
+      ].filter((c): c is string => Boolean(c));
   for (const chemin of candidats) {
-    const r = spawnSync(chemin, ['--version'], { encoding: 'utf8', timeout: 15_000 });
+    const r = spawnSync(chemin, ['--version'], { encoding: 'utf8', timeout: 15_000, env });
     const m = /^Blender\s+(\d+\.\d+(?:\.\d+)?(?:\s+LTS)?)/m.exec(r.stdout ?? '');
     if (!r.error && r.status === 0 && m) return { chemin: chemin.includes('/') || chemin.includes('\\') ? resolve(chemin) : chemin, version: m[1]! };
   }
@@ -243,9 +245,10 @@ export function trouverBlender(env: Record<string, string | undefined> = process
 
 /** Détecte FFmpeg (optionnel : encodage vidéo en aval) sans jamais passer par un shell. */
 export function trouverFfmpeg(env: Record<string, string | undefined> = process.env): OutilExterne | undefined {
-  const candidats = [env.HUMALIS_FFMPEG, env.FFMPEG, 'ffmpeg'].filter((c): c is string => Boolean(c));
+  const explicite = env.HUMALIS_FFMPEG?.trim();
+  const candidats = explicite ? [explicite] : [env.FFMPEG, 'ffmpeg'].filter((c): c is string => Boolean(c));
   for (const chemin of candidats) {
-    const r = spawnSync(chemin, ['-version'], { encoding: 'utf8', timeout: 15_000 });
+    const r = spawnSync(chemin, ['-version'], { encoding: 'utf8', timeout: 15_000, env });
     const m = /^ffmpeg version\s+([^\s]+)/m.exec(r.stdout ?? '');
     if (!r.error && r.status === 0 && m) return { chemin: chemin.includes('/') || chemin.includes('\\') ? resolve(chemin) : chemin, version: m[1]! };
   }

@@ -91,7 +91,17 @@ import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
 import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT, VERSION_GODOT as VERSION_GODOT_CLI } from './cibles/godot/projet.js';
 import { genererProjetUnreal, verifierPourUnreal, fichiers3dPourUnreal, nomProjetUnreal, MARQUE_UNREAL, VERSION_UNREAL as VERSION_UNREAL_CLI } from './cibles/unreal/projet.js';
-import { trouverUnreal } from './cibles/unreal/outils.js';
+import { trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from './cibles/unreal/outils.js';
+import {
+  analyserOptionsFilmer,
+  assemblerVideoFfmpeg,
+  estimerOctetsImages,
+  verifierBornesFilmer,
+  verifierEspaceDisque,
+} from './cibles/unreal/rendu-video.js';
+import { nomActifSequence } from './cibles/unreal/sequences.js';
+import { analyserOptionsImporterBlender, importerBlender } from './cibles/unreal/blender.js';
+import { scenesDe } from './ri/jeux.js';
 import { cheminsRes, DOSSIER_NATIF, estTexteGodot, placeDuFichierJoint, placeNatif } from './cibles/godot/natifs.js';
 import { iconeWindows } from './cibles/windows/icone.js';
 import { verifierAppareilPourLaCible } from './cibles/appareil.js';
@@ -144,6 +154,8 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible linux --sortie <dossier> [--serveur https://…] [--mesurer]
   humalis compile <jeu.humalis> --cible godot --sortie <dossier> [--serveur https://…] [--identifiant org.exemple.jeu] [--equipe ABCDE12345] [--sans-importer]
   humalis compile <scene.humalis> --cible unreal --sortie <dossier> [--sans-importer]
+  humalis filmer <scene.humalis> [--sequence <nom>] --cible unreal --sortie <film.mp4> [--format mp4|prores|images] [--qualite apercu|haute|cinema|photo] [--duree-max <secondes>] [--delai-max <secondes>]
+  humalis importer-blender <modele.blend> [--sortie <modele.glb>]
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
   humalis compile <fichier.humalis> --cible programme --natif --sortie <dossier> [--sans-construire]
@@ -198,6 +210,12 @@ compile   produit un projet complet pour la cible choisie : web (un site
           Harmonic, avec les nœuds, par docker compose), godot (un jeu en
           projet Godot 4.6) ou unreal (une scène 3d en projet Unreal Engine
           5.9).
+filmer    rend une « sequence » d'une scène 3d en vidéo cinématographique hors
+          écran par Unreal Engine 5.9 (Movie Render Queue) puis assemble en
+          .mp4 (H.264) ou .mov (ProRes) via FFmpeg (--format images pour garder
+          les PNG).
+importer-blender convertit un fichier Blender (.blend) en modèle glTF (.glb)
+          prêt pour Humalis et Unreal (--factory-startup --disable-autoexec).
 packs     compare les packs Astratra du compilateur à leur dernière version
           sur npm. Avec --verifier, dit si un projet déjà produit est en retard.
 editeur   le serveur de langage Humalis (LSP), sur l'entrée et la sortie
@@ -1894,6 +1912,210 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
   return 0;
 }
 
+/** « humalis filmer » : rend une séquence 3d hors écran avec Unreal Engine 5.9 (MRQ) puis assemble en .mp4 / .mov (FFmpeg) ou suite PNG. */
+function filmerCommande(arguments_: string[]): number {
+  const analyse = analyserOptionsFilmer(arguments_);
+  if (!analyse.ok) {
+    console.error(analyse.message);
+    return 2;
+  }
+  const opts = analyse.options;
+  const source = lire(opts.fichier);
+  if (source === undefined) return 2;
+
+  const resultat = compilerLeFichier(opts.fichier, source);
+  const { application, diagnostics } = resultat;
+  afficherDiagnostics(diagnostics);
+  if (!application || diagnostics.some((d) => d.gravite === 'erreur')) {
+    console.error('\nLe programme contient des erreurs : le rendu vidéo ne peut pas démarrer.');
+    return 1;
+  }
+
+  const refusUnreal = verifierPourUnreal(application);
+  if (refusUnreal.length > 0) {
+    afficherDiagnostics(refusUnreal);
+    console.error('\nLe programme ne peut pas être filmé avec Unreal Engine.');
+    return 1;
+  }
+
+  const ecran3d = application.ecrans.find((e) => scenesDe(e.vue).some((s) => s.troisD));
+  const sequences = ecran3d?.sequences ?? [];
+  if (sequences.length === 0) {
+    console.error('Ce fichier ne contient aucune « sequence "…" » : ajoutez un bloc sequence dans la page de la scène 3d.');
+    return 1;
+  }
+
+  const seq =
+    opts.sequence !== undefined
+      ? sequences.find((s) => s.nom === opts.sequence || nomActifSequence(s.nom) === opts.sequence)
+      : sequences.length === 1
+        ? sequences[0]
+        : undefined;
+  if (!seq) {
+    const noms = sequences.map((s) => `« ${s.nom} »`).join(', ');
+    if (opts.sequence !== undefined) {
+      console.error(`La séquence « ${opts.sequence} » est introuvable dans ${basename(opts.fichier)} (séquences disponibles : ${noms}).`);
+    } else {
+      console.error(`Ce fichier contient plusieurs séquences (${noms}) : indiquez laquelle filmer avec --sequence <nom>.`);
+    }
+    return 1;
+  }
+
+  const verifDuree = verifierBornesFilmer(seq, { dureeMax: opts.dureeMax });
+  if (!verifDuree.ok) {
+    console.error(verifDuree.message);
+    return 1;
+  }
+
+  const qualite = opts.qualite ?? seq.qualite;
+  const largeur = opts.largeur ?? Math.round(seq.largeur);
+  const hauteur = opts.hauteur ?? Math.round(seq.hauteur);
+  const cadence = Math.round(seq.cadence);
+  const nbImages = Math.max(1, Math.round(seq.duree * cadence));
+  const actif = nomActifSequence(seq.nom);
+
+  const sortieParDefaut =
+    opts.format === 'images' ? `${actif}-images` : opts.format === 'prores' ? `${actif}.mov` : `${actif}.mp4`;
+  const sortieFinale = resolve(opts.sortie ?? sortieParDefaut);
+
+  const estimation = estimerOctetsImages(largeur, hauteur, nbImages, qualite);
+  const verifDisque = verifierEspaceDisque(dirname(sortieFinale), estimation);
+  if (!verifDisque.ok) {
+    console.error(verifDisque.message);
+    return 1;
+  }
+
+  if (opts.format !== 'images' && !trouverFfmpeg()) {
+    console.error(
+      'FFmpeg est introuvable sur cette machine pour assembler la vidéo : installez FFmpeg (ou indiquez son chemin dans HUMALIS_FFMPEG), ou relancez avec --format images pour conserver la suite d\'images PNG.',
+    );
+    return 1;
+  }
+
+  const ue = trouverUnreal();
+  if (!ue.ok) {
+    console.error(ue.message);
+    return 1;
+  }
+
+  const metal = verifierMetalToolchainMac();
+  if (!metal.installe) {
+    console.error(
+      `Le rendu vidéo hors écran Unreal Engine demande le composant Xcode MetalToolchain (${metal.detail ?? 'absent'}) : lancez « xcodebuild -downloadComponent MetalToolchain ».`,
+    );
+    return 1;
+  }
+
+  const projetTemporaire = opts.projet === undefined;
+  const dossierProjet = projetTemporaire ? mkdtempSync(join(tmpdir(), 'humalis-filmer-')) : resolve(opts.projet!);
+  const dossierImages = opts.format === 'images' ? sortieFinale : join(dossierProjet, 'Rendus', actif, 'images');
+
+  try {
+    const codeCompile = compileUnreal(application, opts.fichier, dossierProjet, { sansImporter: Boolean(opts.sansImporter) });
+    if (codeCompile !== 0) return codeCompile;
+
+    mkdirSync(dossierImages, { recursive: true });
+    const nomProjet = nomProjetUnreal(basename(opts.fichier).replace(/\.humalis$/, ''));
+    const uprojectAbs = resolve(dossierProjet, `${nomProjet}.uproject`);
+    const scriptRenduAbs = resolve(dossierProjet, 'Scripts', 'rendre_sequence.py');
+
+    console.error(
+      `Rendu Movie Render Queue (${qualite}, ${largeur}×${hauteur}, ${cadence} i/s, ${nbImages} images) par Unreal Engine ${ue.version}…`,
+    );
+
+    const envRendu: NodeJS.ProcessEnv = {
+      ...process.env,
+      HUMALIS_SEQUENCE: seq.nom,
+      HUMALIS_QUALITE: qualite,
+      HUMALIS_DOSSIER_IMAGES: dossierImages,
+      HUMALIS_LARGEUR: String(largeur),
+      HUMALIS_HAUTEUR: String(hauteur),
+      HUMALIS_CADENCE: String(cadence),
+      ...(opts.echauffement !== undefined ? { HUMALIS_ECHAUFFEMENT: String(opts.echauffement) } : {}),
+    };
+
+    const rendu = spawnSync(
+      ue.editeurCmd,
+      [uprojectAbs, '-Unattended', '-NoSplash', '-RenderOffScreen', `-ExecutePythonScript=${scriptRenduAbs}`, '-stdout'],
+      {
+        encoding: 'utf8',
+        env: envRendu,
+        timeout: Math.round(opts.delaiMax * 1000),
+        maxBuffer: 64 * 1024 * 1024,
+      },
+    );
+
+    const rapportPath = join(dossierProjet, 'Saved', 'humalis-rendu.json');
+    const rapport = existsSync(rapportPath)
+      ? (JSON.parse(readFileSync(rapportPath, 'utf8')) as { succes?: boolean; erreur?: string; nb_images_ecrites?: number })
+      : undefined;
+
+    if (rendu.error || rendu.status !== 0 || !rapport?.succes || (rapport.nb_images_ecrites ?? 0) === 0) {
+      const detail = rapport?.erreur ?? `${rendu.stderr ?? ''}\n${rendu.stdout ?? ''}`.trim().split('\n').slice(-20).join('\n');
+      console.error(`Unreal Engine n'a pas pu rendre la séquence « ${seq.nom} » : ${detail || 'erreur inconnue'}.`);
+      return 1;
+    }
+
+    if (opts.format === 'images') {
+      console.error(`Suite de ${rapport.nb_images_ecrites} images PNG écrite dans « ${sortieFinale} ».`);
+      return 0;
+    }
+
+    let musique: { fichier: string; volume: number; fondu: number } | undefined;
+    if (seq.musique) {
+      const cheminAudio = join(dossierProjet, 'Medias', 'audio', seq.musique.fichier);
+      const cheminAudioBrut = resolve(dirname(opts.fichier), seq.musique.fichier);
+      const fichierAudio = existsSync(cheminAudio) ? cheminAudio : existsSync(cheminAudioBrut) ? cheminAudioBrut : undefined;
+      if (fichierAudio) {
+        musique = { fichier: fichierAudio, volume: seq.musique.volume, fondu: seq.musique.fondu };
+      }
+    }
+
+    const encodage = assemblerVideoFfmpeg({
+      dossierImages,
+      cadence,
+      format: opts.format,
+      qualite,
+      sortie: sortieFinale,
+      duree: seq.duree,
+      ...(musique ? { musique } : {}),
+    });
+    if (!encodage.ok) {
+      console.error(encodage.message);
+      return 1;
+    }
+
+    console.error(
+      `Vidéo ${opts.format === 'prores' ? 'ProRes (.mov)' : 'H.264 (.mp4)'} écrite dans « ${encodage.sortie} » (${encodage.nbImages} images, ${seq.duree} s à ${cadence} i/s).`,
+    );
+    return 0;
+  } finally {
+    if (projetTemporaire) {
+      try {
+        rmSync(dossierProjet, { recursive: true, force: true });
+      } catch {
+        // Nettoyage temporaire non bloquant.
+      }
+    }
+  }
+}
+
+/** « humalis importer-blender » : convertit un .blend en .glb prêt pour Humalis et Unreal (--disable-autoexec). */
+function importerBlenderCommande(arguments_: string[]): number {
+  const analyse = analyserOptionsImporterBlender(arguments_);
+  if (!analyse.ok) {
+    console.error(analyse.message);
+    return 2;
+  }
+  const res = importerBlender({ entree: analyse.entree, sortie: analyse.sortie });
+  if (!res.ok) {
+    console.error(res.message);
+    return 1;
+  }
+  console.error(`Modèle glTF écrit dans « ${res.sortie} » (${res.tailleOctets} octets, Blender ${res.versionBlender}).`);
+  return 0;
+}
+
 function compileAndroid(application: Application, chemin: string, sortie: string, arguments_: string[]): number {
   if (application.ecrans.length === 0) {
     console.error(`Le fichier ${basename(chemin)} ne contient aucune page : rien n'a été écrit.`);
@@ -2958,6 +3180,8 @@ function principal(tous: string[]): number | Promise<number> {
   // « humalis signer » : la signature d'un micrologiciel pour « mettre a jour depuis … signee par … ».
   if (commande === 'signer') return signer(arguments_.slice(1));
   if (commande === 'compile') return compile(arguments_.slice(1));
+  if (commande === 'filmer') return filmerCommande(arguments_.slice(1));
+  if (commande === 'importer-blender') return importerBlenderCommande(arguments_.slice(1));
   if (commande === 'verifier-magasin') return verifierMagasin(arguments_.slice(1));
   if (commande === 'packs') return packs(arguments_.slice(1));
 

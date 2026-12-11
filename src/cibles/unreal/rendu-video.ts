@@ -1,0 +1,431 @@
+/**
+ * Orchestration du rendu vidéo cinématographique Unreal Engine 5.9 (Zone 8, étape U5) :
+ * - Analyse et validation des options de `humalis filmer`,
+ * - Sécurité et bornes de ressources (§ 10 : durée max 5 min par défaut, délai max, vérification d'espace disque libre
+ *   avec marge de 20 Gio avant rendu en suite d'images, exécution sans shell),
+ * - Assemblage FFmpeg en `.mp4` (H.264) ou `.mov` (Apple ProRes 422 HQ) avec mixage audio,
+ * - Sonde `ffprobe` pour vérification automatique (résolution, cadence, nombre d'images, durée, piste audio).
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, statSync, statfsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import type { QualiteSequence } from '../../parser/ast-sequences.js';
+import { trouverFfmpeg } from './outils.js';
+import { REGLAGES_QUALITE_UNREAL } from './sequences.js';
+
+export type FormatVideo = 'mp4' | 'prores' | 'images';
+
+export const DUREE_MAX_DEFAUT_SECONDES = 300;
+export const DELAI_MAX_DEFAUT_SECONDES = 1800;
+export const MARGE_DISQUE_OCTETS = 20 * 1024 ** 3;
+
+const FORMATS_VALIDES: readonly FormatVideo[] = ['mp4', 'prores', 'images'];
+const QUALITES_VALIDES: readonly QualiteSequence[] = ['apercu', 'haute', 'cinema', 'photo'];
+
+export interface OptionsFilmer {
+  fichier: string;
+  sequence?: string;
+  cible: 'unreal';
+  sortie?: string;
+  format: FormatVideo;
+  qualite?: QualiteSequence;
+  dureeMax: number;
+  delaiMax: number;
+  projet?: string;
+  largeur?: number;
+  hauteur?: number;
+  echauffement?: number;
+  sansImporter?: boolean;
+}
+
+export type ResultatAnalyseFilmer = { ok: true; options: OptionsFilmer } | { ok: false; message: string };
+
+/** Analyse les arguments de `humalis filmer`. */
+export function analyserOptionsFilmer(args: readonly string[]): ResultatAnalyseFilmer {
+  let fichier: string | undefined;
+  let sequence: string | undefined;
+  let cible = 'unreal';
+  let sortie: string | undefined;
+  let format: FormatVideo = 'mp4';
+  let qualite: QualiteSequence | undefined;
+  let dureeMax = DUREE_MAX_DEFAUT_SECONDES;
+  let delaiMax = DELAI_MAX_DEFAUT_SECONDES;
+  let projet: string | undefined;
+  let largeur: number | undefined;
+  let hauteur: number | undefined;
+  let echauffement: number | undefined;
+  let sansImporter = false;
+
+  const lireValeur = (i: number, nom: string): string | undefined => {
+    const val = args[i + 1];
+    if (val === undefined || val.startsWith('--')) return undefined;
+    void nom;
+    return val;
+  };
+
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === '--sans-importer') {
+      sansImporter = true;
+      continue;
+    }
+    if (a.startsWith('--')) {
+      const val = lireValeur(i, a);
+      if (val === undefined) {
+        return { ok: false, message: `L'option « ${a} » de « humalis filmer » attend une valeur.` };
+      }
+      i++;
+      switch (a) {
+        case '--sequence':
+          sequence = val;
+          break;
+        case '--cible':
+          cible = val;
+          break;
+        case '--sortie':
+          sortie = val;
+          break;
+        case '--format':
+          if (!FORMATS_VALIDES.includes(val as FormatVideo)) {
+            return { ok: false, message: `Format vidéo « ${val} » inconnu : choisissez parmi mp4, prores ou images.` };
+          }
+          format = val as FormatVideo;
+          break;
+        case '--qualite':
+          if (!QUALITES_VALIDES.includes(val as QualiteSequence)) {
+            return { ok: false, message: `Qualité « ${val} » inconnue : choisissez parmi apercu, haute, cinema ou photo.` };
+          }
+          qualite = val as QualiteSequence;
+          break;
+        case '--duree-max': {
+          const n = Number(val);
+          if (!Number.isFinite(n) || n <= 0) {
+            return { ok: false, message: `« --duree-max » doit être un nombre de secondes strictement positif (reçu : ${val}).` };
+          }
+          dureeMax = n;
+          break;
+        }
+        case '--delai-max': {
+          const n = Number(val);
+          if (!Number.isFinite(n) || n <= 0) {
+            return { ok: false, message: `« --delai-max » doit être un nombre de secondes strictement positif (reçu : ${val}).` };
+          }
+          delaiMax = n;
+          break;
+        }
+        case '--projet':
+          projet = val;
+          break;
+        case '--largeur': {
+          const n = Number(val);
+          if (!Number.isInteger(n) || n < 64 || n > 7680) {
+            return { ok: false, message: `« --largeur » doit être un entier entre 64 et 7680 pixels (reçu : ${val}).` };
+          }
+          largeur = n;
+          break;
+        }
+        case '--hauteur': {
+          const n = Number(val);
+          if (!Number.isInteger(n) || n < 64 || n > 4320) {
+            return { ok: false, message: `« --hauteur » doit être un entier entre 64 et 4320 pixels (reçu : ${val}).` };
+          }
+          hauteur = n;
+          break;
+        }
+        case '--echauffement': {
+          const n = Number(val);
+          if (!Number.isInteger(n) || n < 0 || n > 240) {
+            return { ok: false, message: `« --echauffement » doit être un entier entre 0 et 240 images (reçu : ${val}).` };
+          }
+          echauffement = n;
+          break;
+        }
+        default:
+          return { ok: false, message: `Option « ${a} » inconnue pour « humalis filmer ».` };
+      }
+    } else if (!fichier) {
+      fichier = a;
+    } else {
+      return { ok: false, message: `Un seul fichier .humalis est attendu par « humalis filmer » (reçu aussi : ${a}).` };
+    }
+  }
+
+  if (!fichier) {
+    return { ok: false, message: 'Indiquez le fichier .humalis à filmer : humalis filmer fichier.humalis --sequence nom --cible unreal --sortie film.mp4.' };
+  }
+  if (cible !== 'unreal') {
+    return { ok: false, message: `« humalis filmer » prend actuellement en charge uniquement --cible unreal (reçu : --cible ${cible}).` };
+  }
+
+  return {
+    ok: true,
+    options: {
+      fichier,
+      ...(sequence !== undefined ? { sequence } : {}),
+      cible: 'unreal',
+      ...(sortie !== undefined ? { sortie } : {}),
+      format,
+      ...(qualite !== undefined ? { qualite } : {}),
+      dureeMax,
+      delaiMax,
+      ...(projet !== undefined ? { projet } : {}),
+      ...(largeur !== undefined ? { largeur } : {}),
+      ...(hauteur !== undefined ? { hauteur } : {}),
+      ...(echauffement !== undefined ? { echauffement } : {}),
+      sansImporter,
+    },
+  };
+}
+
+/** Estime de façon prudente la taille sur disque (en octets) d'une suite d'images PNG. */
+export function estimerOctetsImages(largeur: number, hauteur: number, nbImages: number, qualite: QualiteSequence): number {
+  const reglage = REGLAGES_QUALITE_UNREAL[qualite];
+  const octetsParPixel = reglage.bitsPng === 16 ? 6 : 3;
+  // Estimation prudente (PNG compressé autour de 65 % du brut pour réserver la marge de sécurité).
+  return Math.max(4096, Math.ceil(largeur * hauteur * octetsParPixel * Math.max(1, nbImages) * 0.65));
+}
+
+/** Vérifie la durée maximale autorisée avant de lancer un rendu vidéo (§ 10). */
+export function verifierBornesFilmer(
+  seq: { nom: string; duree: number; largeur: number; hauteur: number; cadence: number },
+  options: { dureeMax?: number },
+): { ok: true } | { ok: false; message: string } {
+  const max = options.dureeMax ?? DUREE_MAX_DEFAUT_SECONDES;
+  if (seq.duree > max) {
+    return {
+      ok: false,
+      message: `La séquence « ${seq.nom} » dure ${seq.duree} secondes, au-delà de la limite de sécurité de ${max} secondes : passez --duree-max ${Math.ceil(seq.duree)} pour confirmer ce rendu long.`,
+    };
+  }
+  return { ok: true };
+}
+
+function espaceLibreOctets(dossier: string): number {
+  let courant = resolve(dossier);
+  while (!existsSync(courant)) {
+    const parent = dirname(courant);
+    if (parent === courant) break;
+    courant = parent;
+  }
+  const st = statfsSync(courant);
+  return Number(st.bavail) * Number(st.bsize);
+}
+
+/** Vérifie que le disque garde au moins 20 Gio de marge libre après l'écriture estimée de la suite d'images (§ 10). */
+export function verifierEspaceDisque(
+  dossier: string,
+  octetsEstimes: number,
+  lireLibre: (d: string) => number = espaceLibreOctets,
+): { ok: true; disponibleOctets: number } | { ok: false; message: string } {
+  let disponible: number;
+  try {
+    disponible = lireLibre(dossier);
+  } catch {
+    return { ok: true, disponibleOctets: 0 };
+  }
+  if (!Number.isFinite(disponible)) return { ok: true, disponibleOctets: 0 };
+  if (disponible - octetsEstimes < MARGE_DISQUE_OCTETS) {
+    const estMio = Math.ceil(octetsEstimes / (1024 ** 2));
+    const dispGio = (disponible / (1024 ** 3)).toFixed(1);
+    const margeGio = Math.round(MARGE_DISQUE_OCTETS / (1024 ** 3));
+    return {
+      ok: false,
+      message: `Refus par sécurité : espace disque insuffisant pour rendre cette suite d'images (estimation ${estMio} Mio, disponible ${dispGio} Gio, marge minimale exigée ${margeGio} Gio). Libérez de l'espace ou réduisez la résolution.`,
+    };
+  }
+  return { ok: true, disponibleOctets: disponible };
+}
+
+export interface ParamsFfmpeg {
+  dossierImages: string;
+  cadence: number;
+  format: 'mp4' | 'prores';
+  qualite: QualiteSequence;
+  sortie: string;
+  duree: number;
+  startNumber?: number;
+  musique?: { fichier: string; volume: number; fondu: number };
+  env?: Record<string, string | undefined>;
+}
+
+/** Construit la liste d'arguments FFmpeg (sans jamais passer par un shell). */
+export function argumentsFfmpeg(params: ParamsFfmpeg): string[] {
+  const dossierAbs = resolve(params.dossierImages);
+  const sortieAbs = resolve(params.sortie);
+  const reglage = REGLAGES_QUALITE_UNREAL[params.qualite];
+  const args: string[] = ['-y', '-framerate', String(Math.round(params.cadence))];
+  if (params.startNumber !== undefined && params.startNumber > 0) {
+    args.push('-start_number', String(params.startNumber));
+  }
+  args.push('-i', join(dossierAbs, 'image_%04d.png'));
+
+  const aMusique = Boolean(params.musique?.fichier);
+  if (aMusique && params.musique) {
+    args.push('-i', resolve(params.musique.fichier));
+  }
+
+  if (params.format === 'prores') {
+    args.push('-c:v', 'prores_ks', '-profile:v', '3', '-pix_fmt', 'yuv422p10le');
+  } else {
+    args.push(
+      '-c:v', 'libx264',
+      '-profile:v', 'high',
+      '-crf', String(reglage.crf),
+      '-pix_fmt', 'yuv420p',
+      '-movflags', '+faststart',
+    );
+  }
+
+  if (aMusique && params.musique) {
+    const filtres: string[] = [];
+    const vol = Math.max(0, Math.min(2, params.musique.volume));
+    filtres.push(`volume=${vol}`);
+    const fondu = Math.max(0, Math.min(params.duree / 2, params.musique.fondu));
+    if (fondu > 0) {
+      const debutFin = Math.max(0, Number((params.duree - fondu).toFixed(3)));
+      filtres.push(`afade=t=in:st=0:d=${fondu}`);
+      filtres.push(`afade=t=out:st=${debutFin}:d=${fondu}`);
+    }
+    args.push('-af', filtres.join(','));
+    if (params.format === 'prores') {
+      args.push('-c:a', 'pcm_s16le');
+    } else {
+      args.push('-c:a', 'aac', '-b:a', '192k');
+    }
+    args.push('-shortest');
+  }
+
+  args.push(sortieAbs);
+  return args;
+}
+
+function detecterPremierNumeroImage(dossierImages: string): { compte: number; premier: number } {
+  if (!existsSync(dossierImages)) return { compte: 0, premier: 0 };
+  const numeros: number[] = [];
+  for (const f of readdirSync(dossierImages)) {
+    const m = /^image_(\d{4})\.png$/i.exec(f);
+    if (m) numeros.push(Number(m[1]));
+  }
+  if (numeros.length === 0) return { compte: 0, premier: 0 };
+  numeros.sort((a, b) => a - b);
+  return { compte: numeros.length, premier: numeros[0]! };
+}
+
+/** Assemble une suite d'images PNG (+ musique éventuelle) en `.mp4` (H.264) ou `.mov` (ProRes) via FFmpeg sans shell. */
+export function assemblerVideoFfmpeg(params: ParamsFfmpeg): { ok: true; sortie: string; nbImages: number } | { ok: false; message: string } {
+  const ffmpeg = trouverFfmpeg(params.env);
+  if (!ffmpeg) {
+    return {
+      ok: false,
+      message: 'FFmpeg est introuvable sur cette machine pour assembler la vidéo : installez FFmpeg (ou indiquez son chemin dans HUMALIS_FFMPEG), ou relancez avec --format images pour conserver la suite d\'images PNG.',
+    };
+  }
+
+  const { compte, premier } = detecterPremierNumeroImage(params.dossierImages);
+  if (compte === 0) {
+    return {
+      ok: false,
+      message: `Aucune image PNG (image_0000.png…) trouvée dans « ${params.dossierImages} » pour l'assemblage FFmpeg.`,
+    };
+  }
+
+  const sortieAbs = resolve(params.sortie);
+  mkdirSync(dirname(sortieAbs), { recursive: true });
+
+  const args = argumentsFfmpeg({ ...params, startNumber: premier });
+  const r = spawnSync(ffmpeg.chemin, args, {
+    encoding: 'utf8',
+    timeout: 600_000,
+    maxBuffer: 32 * 1024 * 1024,
+  });
+
+  if (r.error || r.status !== 0 || !existsSync(sortieAbs) || statSync(sortieAbs).size === 0) {
+    const detail = `${r.stderr ?? ''}\n${r.stdout ?? ''}`.trim().split('\n').slice(-12).join('\n');
+    return {
+      ok: false,
+      message: `FFmpeg n'a pas pu assembler la vidéo dans « ${params.sortie} » : ${detail || r.error?.message || 'erreur inconnue'}.`,
+    };
+  }
+
+  return { ok: true, sortie: sortieAbs, nbImages: compte };
+}
+
+export interface InfoVideoFfprobe {
+  largeur: number;
+  hauteur: number;
+  nbImages: number;
+  duree: number;
+  fps: number;
+  tailleOctets: number;
+  aAudio: boolean;
+  codec: string;
+}
+
+function trouverFfprobe(env: Record<string, string | undefined> = process.env): string | undefined {
+  const explicite = env.HUMALIS_FFPROBE?.trim();
+  const candidats = explicite ? [explicite] : [env.FFPROBE, 'ffprobe'].filter((c): c is string => Boolean(c));
+  for (const chemin of candidats) {
+    const r = spawnSync(chemin, ['-version'], { encoding: 'utf8', timeout: 10_000, env });
+    if (!r.error && r.status === 0) return chemin;
+  }
+  return undefined;
+}
+
+function parserFraction(texte: string | undefined): number {
+  if (!texte) return 0;
+  const parts = texte.split('/');
+  if (parts.length === 2) {
+    const num = Number(parts[0]);
+    const den = Number(parts[1]);
+    return den > 0 ? num / den : 0;
+  }
+  return Number(texte) || 0;
+}
+
+/** Sonde un fichier vidéo avec `ffprobe` (sans shell) pour vérifier résolution, cadence, nombre d'images, durée et audio. */
+export function sonderVideoFfprobe(cheminVideo: string, env: Record<string, string | undefined> = process.env): InfoVideoFfprobe | undefined {
+  const ffprobe = trouverFfprobe(env);
+  if (!ffprobe || !existsSync(cheminVideo)) return undefined;
+  const abs = resolve(cheminVideo);
+  const r = spawnSync(
+    ffprobe,
+    ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', '-count_frames', abs],
+    { encoding: 'utf8', timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
+  );
+  if (r.error || r.status !== 0 || !r.stdout) return undefined;
+  try {
+    const json = JSON.parse(r.stdout) as {
+      streams?: {
+        codec_type?: string;
+        codec_name?: string;
+        width?: number;
+        height?: number;
+        nb_read_frames?: string;
+        nb_frames?: string;
+        r_frame_rate?: string;
+        avg_frame_rate?: string;
+        duration?: string;
+      }[];
+      format?: { duration?: string; size?: string };
+    };
+    const video = json.streams?.find((s) => s.codec_type === 'video');
+    if (!video) return undefined;
+    const aAudio = Boolean(json.streams?.some((s) => s.codec_type === 'audio'));
+    const nbImages = Number(video.nb_read_frames ?? video.nb_frames ?? 0);
+    const duree = Number(json.format?.duration ?? video.duration ?? 0);
+    const fps = parserFraction(video.r_frame_rate) || parserFraction(video.avg_frame_rate);
+    const tailleOctets = Number(json.format?.size ?? statSync(abs).size);
+    return {
+      largeur: video.width ?? 0,
+      hauteur: video.height ?? 0,
+      nbImages,
+      duree,
+      fps,
+      tailleOctets,
+      aAudio,
+      codec: video.codec_name ?? '',
+    };
+  } catch {
+    return undefined;
+  }
+}
