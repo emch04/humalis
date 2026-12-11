@@ -2133,6 +2133,9 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» ou «…» demande une matrice «…».", "HUM-4088"],
   ["la borne de «…» doit être un nombre ; ici c'est un texte.", "HUM-4089"],
   ["les bornes de «…» sont inversées (0 > 0).", "HUM-4090"],
+  ["l'optimisation mathématique n'est pas disponible sur la cible «…» : compilez en cible web normale, serveur ou programme.", "HUM-4091"],
+  ["cette optimisation (tournées, emploi du temps ou contraintes combinatoires OR-Tools) n'est pas embarquée par défaut sur la cible «…» : placez ce calcul dans une action du serveur («…»), ou fournissez localement or-tools-wasm avec la variable HUMALIS_ORTOOLS_WASM.", "HUM-4092"],
+  ["cette optimisation OR-Tools (tournées, emploi du temps ou contraintes combinatoires) n'est pas disponible en local sur la cible «…» : placez ce calcul dans une action du serveur («…»).", "HUM-4093"],
   ["«…» attend au moins un nom d’inconnue : symbole x (ou symbole x, y, t).", "HUM-4300"],
   ["«…» attend un texte contenant une expression mathématique : lire formule \"…\".", "HUM-4301"],
   ["«…» attend une formule : en latex de f.", "HUM-4302"],
@@ -2159,9 +2162,6 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["l’ordre dans «…» doit être un nombre entier entre 0 et 0 ; ici c'est un texte.", "HUM-4323"],
   ["l’ordre dans «…» doit être un entier entre 0 et 0 (reçu 0).", "HUM-4324"],
   ["«…» attend une liste de symboles (ex. [x, y]) ; ici c'est une formule.", "HUM-4325"],
-  ["l'optimisation mathématique n'est pas disponible sur la cible «…» : compilez en cible web normale, serveur ou programme.", "HUM-4091"],
-  ["cette optimisation (tournées, emploi du temps ou contraintes combinatoires OR-Tools) n'est pas embarquée par défaut sur la cible «…» : placez ce calcul dans une action du serveur («…»), ou fournissez localement or-tools-wasm avec la variable HUMALIS_ORTOOLS_WASM.", "HUM-4092"],
-  ["cette optimisation OR-Tools (tournées, emploi du temps ou contraintes combinatoires) n'est pas disponible en local sur la cible «…» : placez ce calcul dans une action du serveur («…»).", "HUM-4093"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2801,10 +2801,10 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« vehicules » attend un nombre de véhicules", "HUM-4061"],
   ["après « recoit », on écrit « exactement k »", "HUM-4075"],
   ["« horizon » attend un nombre entier positif", "HUM-4082"],
+  ["n'est pas embarquée par défaut sur la cible", "HUM-4092"],
   ["« derivee d'ordre » attend un nombre entier", "HUM-4311"],
   ["après l’ordre de la dérivée, écrivez « de »", "HUM-4312"],
   ["« est equivalente a » compare deux formules", "HUM-4322"],
-  ["n'est pas embarquée par défaut sur la cible", "HUM-4092"],
   ["demande le nom de la page entre guillemets", "HUM-0195"],
   ["ne s'écrivent que dans une adresse externe", "HUM-0244"],
   ["« etiquettes » sert à une liste de nombres", "HUM-0362"],

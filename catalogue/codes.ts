@@ -2231,6 +2231,9 @@ export const CODES: Record<string, string> = {
   "optim-affecter-objectif-sans-cout": "HUM-4088",
   "optim-affecter-borne-pas-nombre": "HUM-4089",
   "optim-affecter-bornes-inversees": "HUM-4090",
+  "optim-cible-interdite": "HUM-4091",
+  "optim-web-ortools-absent": "HUM-4092",
+  "optim-mobile-ortools-refuse": "HUM-4093",
   "symbolique-symbole-sans-nom": "HUM-4300",
   "symbolique-lire-formule-sans-texte": "HUM-4301",
   "symbolique-en-latex-sans-formule": "HUM-4302",
@@ -2257,9 +2260,6 @@ export const CODES: Record<string, string> = {
   "symbolique-puissance-type-invalide": "HUM-4307",
   "symbolique-calcul-melange-type": "HUM-4308",
   "symbolique-division-par-zero": "HUM-4309",
-  "optim-cible-interdite": "HUM-4091",
-  "optim-web-ortools-absent": "HUM-4092",
-  "optim-mobile-ortools-refuse": "HUM-4093",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */
