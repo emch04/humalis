@@ -476,6 +476,18 @@ ${session ? `    private static bool suitLeCompte;
             if (ecart is not null)
                 return new DecisionAgent(GenreDecisionAgent.Refus, Outil: outil, Raison: $"arguments refusés pour l'outil « {outil} » : {ecart}.");
 
+            // Un argument qui recopie une balise de donnée (la consigne système l'annonce) n'est jamais le vrai contenu.
+            foreach (var prop in argsEl.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal))
+            {
+                if (prop.Value.ValueKind != JsonValueKind.String) continue;
+                var texte = prop.Value.GetString() ?? "";
+                if (texte.Contains("<DONNEE_", StringComparison.OrdinalIgnoreCase) || texte.Contains("</DONNEE_", StringComparison.OrdinalIgnoreCase))
+                {
+                    var cle = prop.Name.Length > 64 ? prop.Name[..64] : prop.Name;
+                    return new DecisionAgent(GenreDecisionAgent.Refus, Outil: outil, Raison: $"l'argument « {cle} » contient une balise de donnée (<DONNEE_…>) : écris le vrai contenu.");
+                }
+            }
+
             return new DecisionAgent(GenreDecisionAgent.Appel, Outil: outil, Arguments: ConvertirObjet(argsEl));
         }
     }
