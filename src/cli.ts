@@ -90,14 +90,15 @@ import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, insta
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
 import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT, VERSION_GODOT as VERSION_GODOT_CLI } from './cibles/godot/projet.js';
-import { genererProjetUnreal, verifierPourUnreal, fichiers3dPourUnreal, nomProjetUnreal, MARQUE_UNREAL, VERSION_UNREAL as VERSION_UNREAL_CLI } from './cibles/unreal/projet.js';
+import { copieDeLaMusique, genererProjetUnreal, verifierPourUnreal, fichiers3dPourUnreal, nomProjetUnreal, MARQUE_UNREAL, VERSION_UNREAL as VERSION_UNREAL_CLI } from './cibles/unreal/projet.js';
 import { trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from './cibles/unreal/outils.js';
 import {
   analyserOptionsFilmer,
   assemblerVideoFfmpeg,
   estimerOctetsImages,
   verifierBornesFilmer,
-  verifierEspaceDisque,
+  lieuxDuRenduFilmer,
+  verifierEspaceFilmer,
 } from './cibles/unreal/rendu-video.js';
 import { nomActifSequence } from './cibles/unreal/sequences.js';
 import { analyserOptionsImporterBlender, importerBlender } from './cibles/unreal/blender.js';
@@ -2036,7 +2037,13 @@ function filmerCommande(arguments_: string[]): number {
   const sortieFinale = resolve(opts.sortie ?? sortieParDefaut);
 
   const estimation = estimerOctetsImages(largeur, hauteur, nbImages, qualite);
-  const verifDisque = verifierEspaceDisque(dirname(sortieFinale), estimation);
+  if (opts.format === 'images' && existsSync(sortieFinale) && !statSync(sortieFinale).isDirectory()) {
+    console.error(`La sortie « ${sortieFinale} » existe et n'est pas un dossier : une suite d'images s'écrit dans un dossier.`);
+    return 1;
+  }
+  const verifDisque = verifierEspaceFilmer(
+    lieuxDuRenduFilmer({ format: opts.format, sortie: sortieFinale, ...(opts.projet !== undefined ? { projet: resolve(opts.projet) } : {}), dossierTemporaire: tmpdir(), octetsImages: estimation }),
+  );
   if (!verifDisque.ok) {
     console.error(verifDisque.message);
     return 1;
@@ -2120,12 +2127,14 @@ function filmerCommande(arguments_: string[]): number {
 
     let musique: { fichier: string; volume: number; fondu: number } | undefined;
     if (seq.musique) {
-      const cheminAudio = join(dossierProjet, 'Medias', 'audio', seq.musique.fichier);
-      const cheminAudioBrut = resolve(dirname(opts.fichier), seq.musique.fichier);
-      const fichierAudio = existsSync(cheminAudio) ? cheminAudio : existsSync(cheminAudioBrut) ? cheminAudioBrut : undefined;
-      if (fichierAudio) {
-        musique = { fichier: fichierAudio, volume: seq.musique.volume, fondu: seq.musique.fondu };
+      // La copie faite par la compilation (lue de façon confinée, dans le dossier du programme), jamais le chemin écrit.
+      const copie = copieDeLaMusique(seq.musique.fichier);
+      const fichierAudio = copie !== undefined ? join(dossierProjet, copie) : undefined;
+      if (fichierAudio === undefined || !existsSync(fichierAudio)) {
+        console.error(`La musique « ${seq.musique.fichier} » n'a pas été recopiée dans le projet : la vidéo n'est pas assemblée.`);
+        return 1;
       }
+      musique = { fichier: fichierAudio, volume: seq.musique.volume, fondu: seq.musique.fondu };
     }
 
     const encodage = assemblerVideoFfmpeg({

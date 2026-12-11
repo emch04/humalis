@@ -99,6 +99,11 @@ function valeurIni(texte: string): string {
 }
 
 /** Chemin confiné dans `Medias/<sous>/…` : refuse `..`, chemins absolus et dossiers cachés. */
+/** La copie, dans le projet produit, de la musique d'une séquence (`humalis filmer` la mixe depuis là, et seulement là). */
+export function copieDeLaMusique(fichier: string): string | undefined {
+  return copieMedias('audio', nomDeLaCopie(fichier));
+}
+
 function copieMedias(sousDossier: string, chemin: string): string | undefined {
   const propre = posix.normalize(chemin.replace(/\\/g, '/')).replace(/^(\.\/)+/, '');
   if (propre === '' || propre === '.' || propre === '..' || propre.startsWith('../') || posix.isAbsolute(propre)) return undefined;

@@ -13,7 +13,11 @@ import {
   sonderVideoFfprobe,
   verifierBornesFilmer,
   verifierEspaceDisque,
+  lieuxDuRenduFilmer,
+  verifierEspaceFilmer,
 } from '../../src/cibles/unreal/rendu-video.js';
+import { copieDeLaMusique, genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
+import { compiler } from '../../src/compilateur.js';
 import { trouverFfmpeg } from '../../src/cibles/unreal/outils.js';
 
 // Zone 8, étape U5 : commande `humalis filmer`, bornes de sécurité (§ 10) et assemblage FFmpeg (MP4 / ProRes / images).
@@ -85,6 +89,50 @@ describe('U5 — bornes de ressources et sécurité (§ 10)', () => {
     // Simule 100 Gio disponibles → accepté
     const ok = verifierEspaceDisque('/tmp', estimation, () => MARGE_DISQUE_OCTETS + estimation + 10 * 1024 ** 3);
     expect(ok.ok).toBe(true);
+  });
+});
+
+describe('U9 — attaque de « humalis filmer » : rien d\'écrasé, le bon disque mesuré', () => {
+  it('la sortie porte l\'extension de son format : une faute ne peut pas écraser le programme ni un autre fichier', () => {
+    const refus = (args: string[], motif: string) => {
+      const r = analyserOptionsFilmer(['villa.humalis', ...args]);
+      expect(r.ok, args.join(' ')).toBe(false);
+      if (!r.ok) expect(r.message).toContain(motif);
+    };
+    refus(['--sortie', 'villa.humalis'], '.mp4');
+    refus(['--sortie', 'notes.txt'], '.mp4');
+    refus(['--format', 'prores', '--sortie', 'film.mp4'], '.mov');
+    refus(['--format', 'images', '--sortie', 'film.mp4'], 'dossier');
+    refus(['--sortie', '-film.mp4'], 'tiret');
+    expect(analyserOptionsFilmer(['villa.humalis', '--sortie', 'Film.MP4']).ok).toBe(true);
+    expect(analyserOptionsFilmer(['villa.humalis', '--format', 'prores', '--sortie', 'film.mov']).ok).toBe(true);
+    expect(analyserOptionsFilmer(['villa.humalis', '--format', 'images', '--sortie', 'images-du-film']).ok).toBe(true);
+  });
+
+  it('l\'espace libre se mesure là où vont les images (le projet temporaire), et là où va la vidéo', () => {
+    const lieux = lieuxDuRenduFilmer({ format: 'mp4', sortie: '/Volumes/Films/villa.mp4', dossierTemporaire: '/tmp/humalis', octetsImages: 50 * 1024 ** 3 });
+    expect(lieux.map((l) => l.dossier)).toEqual(['/tmp/humalis', '/Volumes/Films']);
+    // Le disque des images est presque plein, celui de la vidéo est vide : refus, avec le dossier des images.
+    const libre = (d: string) => (d === '/tmp/humalis' ? 30 * 1024 ** 3 : 900 * 1024 ** 3);
+    const refus = verifierEspaceFilmer(lieux, libre);
+    expect(refus.ok).toBe(false);
+    if (!refus.ok) expect(refus.message).toContain('/tmp/humalis');
+    expect(verifierEspaceFilmer(lieux, () => 900 * 1024 ** 3).ok).toBe(true);
+    // Avec --projet, les images vont dans le projet ; en suite d'images, dans la sortie elle-même.
+    expect(lieuxDuRenduFilmer({ format: 'mp4', sortie: '/a/v.mp4', projet: '/p', dossierTemporaire: '/tmp', octetsImages: 1 }).map((l) => l.dossier)).toEqual(['/p', '/a']);
+    expect(lieuxDuRenduFilmer({ format: 'images', sortie: '/a/images', dossierTemporaire: '/tmp', octetsImages: 1 }).map((l) => l.dossier)).toEqual(['/a/images']);
+  });
+
+  it('la musique d\'une séquence se lit dans la copie du projet (confinée à la compilation), jamais à côté', () => {
+    const source = `page "p" :\n    titre "Avec"\n    scene 3d "s" de 320 par 180 avec description "d" :\n        camera a 0, 2, 6 regardant 0, 0, 0\n        cube a 0, 0, 0 de 1 par 1 par 1\n    sequence "intro" :\n        musique "sons/theme.wav"\n        plan "p1" de 0 a 1 secondes :\n            deplacer camera de 0, 2, 6 vers 2, 2, 6 regardant 0, 0, 0\n`;
+    const r = compiler(source);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const medias = new Map([['sons/theme.wav', { octets: 4, contenu: Buffer.from('RIFF').toString('base64'), genre: 'audio' as const }]]);
+    const { fichiers } = genererProjetUnreal(r.application!, { nom: 'avec', source: 'avec.humalis', medias });
+    expect(copieDeLaMusique('sons/theme.wav')).toBe('Medias/audio/sons/theme.wav');
+    expect(fichiers.has(copieDeLaMusique('sons/theme.wav')!)).toBe(true);
+    // Un chemin qui remonte ne sort jamais de Medias/audio (la compilation l'a de toute façon refusé, hors du projet).
+    expect(copieDeLaMusique('../dehors.wav')).toBe('Medias/audio/dehors.wav');
   });
 });
 

@@ -156,6 +156,23 @@ export function analyserOptionsFilmer(args: readonly string[]): ResultatAnalyseF
   if (cible !== 'unreal') {
     return { ok: false, message: `« humalis filmer » prend actuellement en charge uniquement --cible unreal (reçu : --cible ${cible}).` };
   }
+  // La sortie est écrasée sans question (FFmpeg -y) : elle doit porter l'extension de son format, pour qu'une faute de
+  // frappe n'écrase ni le programme ni un autre fichier, et ne jamais commencer par un tiret (une option d'un outil).
+  if (sortie !== undefined) {
+    const nom = sortie.split(/[\\/]/).pop() ?? '';
+    if (nom.startsWith('-')) {
+      return { ok: false, message: `La sortie « ${sortie} » commence par un tiret : donnez-lui un autre nom (par exemple ./film.mp4).` };
+    }
+    if (format === 'mp4' && !/\.mp4$/i.test(sortie)) {
+      return { ok: false, message: `La sortie d'une vidéo mp4 se termine par .mp4 (reçu : ${sortie}).` };
+    }
+    if (format === 'prores' && !/\.mov$/i.test(sortie)) {
+      return { ok: false, message: `La sortie d'une vidéo ProRes se termine par .mov (reçu : ${sortie}).` };
+    }
+    if (format === 'images' && /\.(mp4|mov|humalis|png)$/i.test(sortie)) {
+      return { ok: false, message: `La sortie d'une suite d'images est un dossier (reçu : ${sortie}).` };
+    }
+  }
 
   return {
     ok: true,
@@ -234,6 +251,44 @@ export function verifierEspaceDisque(
     };
   }
   return { ok: true, disponibleOctets: disponible };
+}
+
+/** Un dossier où le rendu écrit, et ce qu'il y écrit au plus (en octets). */
+export interface LieuDuRendu {
+  dossier: string;
+  octets: number;
+}
+
+/**
+ * Les dossiers dont le disque doit garder sa marge (§ 10) : celui des images (le projet temporaire, le projet donné par
+ * --projet, ou la sortie d'une suite d'images), puis celui de la vidéo, souvent sur un autre disque.
+ */
+export function lieuxDuRenduFilmer(options: {
+  format: FormatVideo;
+  sortie: string;
+  projet?: string;
+  dossierTemporaire: string;
+  octetsImages: number;
+}): LieuDuRendu[] {
+  if (options.format === 'images') return [{ dossier: options.sortie, octets: options.octetsImages }];
+  const images = options.projet ?? options.dossierTemporaire;
+  // La vidéo encodée pèse bien moins que ses images : un dixième, par prudence (ProRes est lourd).
+  return [
+    { dossier: images, octets: options.octetsImages },
+    { dossier: dirname(options.sortie), octets: Math.ceil(options.octetsImages / 10) },
+  ];
+}
+
+/** Vérifie la marge de chaque disque où le rendu écrit ; le premier refus, avec son dossier. */
+export function verifierEspaceFilmer(
+  lieux: readonly LieuDuRendu[],
+  lireLibre: (d: string) => number = espaceLibreOctets,
+): { ok: true } | { ok: false; message: string } {
+  for (const lieu of lieux) {
+    const r = verifierEspaceDisque(lieu.dossier, lieu.octets, lireLibre);
+    if (!r.ok) return { ok: false, message: `${r.message} (dossier : ${lieu.dossier})` };
+  }
+  return { ok: true };
 }
 
 export interface ParamsFfmpeg {
