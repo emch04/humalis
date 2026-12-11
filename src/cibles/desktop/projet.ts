@@ -42,6 +42,12 @@ export interface OptionsDesktop {
   whisperWeb?: Map<string, Buffer>;
   /** OpenCV 5.1.0 en WebAssembly (vision S7), lu et vérifié par la commande. */
   visionWeb?: Map<string, Buffer>;
+  /** HiGHS 1.16.0 WebAssembly (optimisation O5), vérifié par SHA-256. */
+  highsWeb?: ReadonlyMap<string, Buffer>;
+  /** or-tools-wasm 2.2.1 (option locale HUMALIS_ORTOOLS_WASM, optimisation O5). */
+  ortoolsWasm?: ReadonlyMap<string, Buffer>;
+  /** Fichiers modèles .lp / .mps littéraux employés par « resoudre fichier modele "…" ». */
+  fichiersModelesOptim?: ReadonlyMap<string, Buffer>;
 }
 
 /**
@@ -82,7 +88,7 @@ export function genererProjetDesktop(application: Application, options: OptionsD
   // Les formes spéciales (barre du système, fichiers ouverts, démarrage, menu clic droit) : des pages de plus pour le moteur.
   const formes = formesDuBureau(application);
   const avecFormes = applicationAvecFormes(application, formes);
-  const web = genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.modules?.size ? { externes: options.modules } : {}), ...(options.mesurer ? { mesurer: true } : {}), ...(options.donneesTableaux?.size ? { donneesTableaux: options.donneesTableaux } : {}), ...(options.extensionsDuckdb?.size ? { extensionsDuckdb: options.extensionsDuckdb } : {}), ...(options.modelesIa ? { modelesIa: options.modelesIa } : {}), ...(options.whisperWeb ? { whisperWeb: options.whisperWeb } : {}), ...(options.visionWeb ? { visionWeb: options.visionWeb } : {}), adresse: 'http://localhost' });
+  const web = genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.modules?.size ? { externes: options.modules } : {}), ...(options.mesurer ? { mesurer: true } : {}), ...(options.donneesTableaux?.size ? { donneesTableaux: options.donneesTableaux } : {}), ...(options.extensionsDuckdb?.size ? { extensionsDuckdb: options.extensionsDuckdb } : {}), ...(options.modelesIa ? { modelesIa: options.modelesIa } : {}), ...(options.whisperWeb ? { whisperWeb: options.whisperWeb } : {}), ...(options.visionWeb ? { visionWeb: options.visionWeb } : {}), ...(options.highsWeb ? { highsWeb: options.highsWeb } : {}), ...(options.ortoolsWasm ? { ortoolsWasm: options.ortoolsWasm } : {}), ...(options.fichiersModelesOptim ? { fichiersModelesOptim: options.fichiersModelesOptim } : {}), adresse: 'http://localhost' });
   const fichiers = new Map<string, string>();
   // Les pages du moteur : une page HTML par adresse, son script, ses outils. Les en-têtes de l'hébergeur
   // (public/_headers) n'ont pas de sens dans l'application : sa politique de contenu est posée par le processus principal.
@@ -144,8 +150,8 @@ export function genererProjetDesktop(application: Application, options: OptionsD
       slug,
       misesAJour: misesAJour !== undefined,
       ...mediasDuProgramme(application),
-      // DuckDB-WASM ne part que si les pages lisent des tableaux et que ses extensions sont là (moteur/projet.ts).
-      webAssembly: ((options.extensionsDuckdb?.size ?? 0) > 0 && web.has('src/humalis/tableaux.js')) || transcritAvecWhisper(application, options.modelesIa),
+      // DuckDB-WASM, Whisper et optimisation HiGHS/OR-Tools WASM : 'wasm-unsafe-eval' (WebAssembly).
+      webAssembly: ((options.extensionsDuckdb?.size ?? 0) > 0 && web.has('src/humalis/tableaux.js')) || transcritAvecWhisper(application, options.modelesIa) || web.has('src/humalis/optim.js'),
       captureAudio,
       captureVideo,
       ...(transcritAvecWhisper(application, options.modelesIa) ? { isolation: true } : {}),

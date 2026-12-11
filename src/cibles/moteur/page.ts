@@ -46,6 +46,7 @@ import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { NOMS_IA_APPAREIL } from './ia-appareil.js';
 import { NOMS_PAROLE } from './parole.js';
 import { NOMS_VISION_JS } from '../commun/vision-js.js';
+import { NOMS_OPTIM_JS } from '../commun/optim-js.js';
 import { NOMS_AGENTS_APPAREIL } from './agents-appareil.js';
 import type { EntreeParDessus } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
@@ -196,6 +197,7 @@ export class GenerateurMoteur extends GenerateurPage {
     super(ecran, moteur, source, parametres);
     this.contexte.lu = (nom) => this.lu(nom);
     this.contexte.requetes = true;
+    this.contexte.optimAsync = true;
     for (const [id, variable] of this.contexte.champs) this.contexte.champs.set(id, `${variable}.v`);
     this.prefixe = parametres ? pascal(ecran.nom) : '';
   }
@@ -1763,7 +1765,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 };
 
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
-export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX]);
+export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
 const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
@@ -1815,6 +1817,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(NOMS_IA_APPAREIL), `${dossier}/ia-appareil.js`) +
     ligne(prendre(NOMS_PAROLE), `${dossier}/parole.js`) +
     ligne(prendre([...NOMS_VISION_JS]), `${dossier}/vision.js`) +
+    ligne(prendre([...NOMS_OPTIM_JS]), `${dossier}/optim.js`) +
     ligne(prendre(NOMS_AGENTS_APPAREIL), `${dossier}/agents-appareil.js`) +
     ligne(prendre(NOMS_SERVEUR), `${dossier}/serveur.js`) +
     ligne(partages.filter((n) => new RegExp(`(?<![.\\w$])${n}\\.v\\b`).test(code)), `${dossier}/partages.js`) +

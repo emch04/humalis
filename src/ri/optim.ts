@@ -515,8 +515,8 @@ export function utiliseHighs(racine: unknown): boolean {
   return trouve;
 }
 
-/** Vrai si la RI emploie OR-Tools (optimiser CP-SAT, tournées, emploi du temps, ou affecter combinatoire). */
-export function utiliseOrTools(racine: unknown): boolean {
+/** Vrai si la RI emploie OR-Tools CP-SAT (optimiser combinatoire, emploi du temps, ou affecter combinatoire). */
+export function utiliseOrToolsCpSat(racine: unknown): boolean {
   let trouve = false;
   const vus = new Set<unknown>();
   const visiter = (noeud: unknown): void => {
@@ -527,7 +527,7 @@ export function utiliseOrTools(racine: unknown): boolean {
       return;
     }
     const o = noeud as Record<string, unknown>;
-    if ((o.type === 'optimiser' && o.moteur === 'cpsat') || o.type === 'tournees' || o.type === 'emploiDuTemps' || (o.type === 'affecter' && o.moteur === 'cpsat')) {
+    if ((o.type === 'optimiser' && o.moteur === 'cpsat') || o.type === 'emploiDuTemps' || (o.type === 'affecter' && o.moteur === 'cpsat')) {
       trouve = true;
       return;
     }
@@ -537,7 +537,56 @@ export function utiliseOrTools(racine: unknown): boolean {
   return trouve;
 }
 
+/** Vrai si la RI emploie OR-Tools Routing (« planifier tournees : »). */
+export function utiliseOrToolsRouting(racine: unknown): boolean {
+  let trouve = false;
+  const vus = new Set<unknown>();
+  const visiter = (noeud: unknown): void => {
+    if (trouve || !noeud || typeof noeud !== 'object' || vus.has(noeud)) return;
+    vus.add(noeud);
+    if (Array.isArray(noeud)) {
+      for (const el of noeud) visiter(el);
+      return;
+    }
+    const o = noeud as Record<string, unknown>;
+    if (o.type === 'tournees') {
+      trouve = true;
+      return;
+    }
+    for (const v of Object.values(o)) visiter(v);
+  };
+  visiter(racine);
+  return trouve;
+}
+
+/** Vrai si la RI emploie OR-Tools (optimiser CP-SAT, tournées, emploi du temps, ou affecter combinatoire). */
+export function utiliseOrTools(racine: unknown): boolean {
+  return utiliseOrToolsCpSat(racine) || utiliseOrToolsRouting(racine);
+}
+
 /** Vrai si la RI contient au moins une opération d'optimisation (HiGHS ou OR-Tools). */
 export function utiliseOptim(racine: unknown): boolean {
   return utiliseHighs(racine) || utiliseOrTools(racine);
+}
+
+/** Tous les chemins littéraux de « resoudre fichier modele "…" » employés dans la RI (dans l'ordre, uniques). */
+export function fichiersModelesOptim(racine: unknown): string[] {
+  const chemins = new Set<string>();
+  const vus = new Set<unknown>();
+  const visiter = (noeud: unknown): void => {
+    if (!noeud || typeof noeud !== 'object' || vus.has(noeud)) return;
+    vus.add(noeud);
+    if (Array.isArray(noeud)) {
+      for (const el of noeud) visiter(el);
+      return;
+    }
+    const o = noeud as Record<string, unknown>;
+    if (o.type === 'fichierModele' && typeof o.chemin === 'string' && o.chemin.length > 0) {
+      chemins.add(o.chemin);
+      return;
+    }
+    for (const v of Object.values(o)) visiter(v);
+  };
+  visiter(racine);
+  return [...chemins];
 }

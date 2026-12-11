@@ -235,7 +235,16 @@ export function valeursQuiAttendent(action: Action): boolean {
     if (!noeud || typeof noeud !== 'object' || sous.has(noeud)) return false;
     if (Array.isArray(noeud)) return noeud.some(parcourir);
     const objet = noeud as { type?: string; attend?: unknown };
-    if (objet.type === 'reception' || objet.type === 'gpu' || (objet.type === 'appel' && objet.attend === true)) return true;
+    if (
+      objet.type === 'reception' ||
+      objet.type === 'gpu' ||
+      objet.type === 'optimiser' ||
+      objet.type === 'fichierModele' ||
+      objet.type === 'tournees' ||
+      objet.type === 'emploiDuTemps' ||
+      objet.type === 'affecter' ||
+      (objet.type === 'appel' && objet.attend === true)
+    ) return true;
     return Object.values(objet).some(parcourir);
   };
   return Object.entries(action).some(([, v]) => parcourir(v));

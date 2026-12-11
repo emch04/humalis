@@ -230,9 +230,21 @@ export function preparerLibHighsNative(options?: OptionsPreparationOptim): Insta
   return installee;
 }
 
+/**
+ * Lit les fichiers WebAssembly locaux de `highs` 1.16.0 (`highs.mjs` et `highs.wasm`) depuis le cache vérifié
+ * (SHA-256 épinglé) pour les embarquer dans un site web, une application bureau ou un serveur produit.
+ */
+export function lireHighsWeb(options?: OptionsPreparationOptim): Map<string, Buffer> {
+  const pkg = preparerHighsNpm(options);
+  return new Map<string, Buffer>([
+    ['highs.mjs', readFileSync(pkg.mjs)],
+    ['highs.wasm', readFileSync(pkg.wasm)],
+  ]);
+}
+
 /** Notice de licence tierce pour les projets qui lient HiGHS (variante MIT). */
-export function licencesTiercesHighs(cible: 'node' | 'c'): string {
-  const paquet = cible === 'c'
+export function licencesTiercesHighs(cible: 'node' | 'c' | 'web' | 'serveur' | 'mobile' | 'windows'): string {
+  const paquet = cible === 'c' || cible === 'mobile' || cible === 'windows'
     ? `HiGHS ${VERSION_HIGHS} (https://github.com/ERGO-Code/HiGHS, variante MIT sans HiPO)`
     : `highs ${VERSION_HIGHS_NPM} (WebAssembly, https://www.npmjs.com/package/highs, basé sur HiGHS)`;
   return `# Licences tierces (optimisation)

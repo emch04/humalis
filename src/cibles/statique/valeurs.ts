@@ -58,6 +58,11 @@ export interface ContexteJs {
   champs: Map<string, string>;
   /** Les « calcul x = … », écrits comme des fonctions : `x()`. */
   calculs: Set<string>;
+  /** Les tableaux de données : dans le serveur produit, les fermetures sont typées any. */
+  /** Sur le web, le bureau et le serveur : les appels d'optimisation retournent une Promise. */
+  optimAsync?: boolean;
+  /** Délai par défaut (en secondes) pour l'optimisation (30 en programme, 10 sur le serveur). */
+  optimDelaiDefaut?: number;
   /** Les variables « = rien », qui n'ont pas encore de valeur : on y lit un champ avec « ?. ». */
   facultatives?: Set<string>;
   /** Les champs nombre et les cases à cocher : leur valeur n'est pas un texte. */
@@ -321,16 +326,22 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
       return tableauJs(valeur.noeud, (v) => expressionJs(v, contexte));
     case 'lectureTableau':
       return lectureTableauJs(valeur.lecture, valeur.tableau, (v) => expressionJs(v, contexte));
-    case 'optimiser':
-      return optimiserJs(valeur, (v) => expressionJs(v, contexte));
+    case 'optimiser': {
+      const avecLocales = <T,>(noms: string[], f: () => T): T => {
+        const avant = contexte.renommes;
+        contexte.renommes = new Map([...(avant ?? []), ...noms.map((n): [string, string] => [n, nomJs(n)])]);
+        try { return f(); } finally { contexte.renommes = avant; }
+      };
+      return optimiserJs(valeur, (v) => expressionJs(v, contexte), { async: contexte.optimAsync, delaiDefaut: contexte.optimDelaiDefaut, avecLocales });
+    }
     case 'fichierModele':
-      return fichierModeleJs(valeur, (v) => expressionJs(v, contexte));
+      return fichierModeleJs(valeur, (v) => expressionJs(v, contexte), { async: contexte.optimAsync, delaiDefaut: contexte.optimDelaiDefaut });
     case 'tournees':
-      return tourneesJs(valeur, (v) => expressionJs(v, contexte));
+      return tourneesJs(valeur, (v) => expressionJs(v, contexte), { async: contexte.optimAsync, delaiDefaut: contexte.optimDelaiDefaut });
     case 'emploiDuTemps':
-      return emploiDuTempsJs(valeur, (v) => expressionJs(v, contexte));
+      return emploiDuTempsJs(valeur, (v) => expressionJs(v, contexte), { async: contexte.optimAsync, delaiDefaut: contexte.optimDelaiDefaut });
     case 'affecter':
-      return affecterJs(valeur, (v) => expressionJs(v, contexte));
+      return affecterJs(valeur, (v) => expressionJs(v, contexte), { async: contexte.optimAsync, delaiDefaut: contexte.optimDelaiDefaut });
     case 'symbolique':
       return symboliqueJs(valeur, (v) => expressionJs(v, contexte));
     case 'themeSombre':

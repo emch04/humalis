@@ -6,10 +6,11 @@ import { preparerSimulationsDeLaPage, simulationsDeLApplication, verifierSimulat
 import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
 import { verifierOptimPourLaCible } from './cibles/optim-refus.js';
 import { verifierSymboliquePourLaCible } from './cibles/symbolique-refus.js';
-import { preparerHighsNpm, preparerLibHighsNative, trouverLibHighsNative } from './cibles/commun/optim-natif.js';
+import { lireHighsWeb, preparerHighsNpm, preparerLibHighsNative, trouverLibHighsNative } from './cibles/commun/optim-natif.js';
 import { preparerEnveloppeOrTools } from './cibles/commun/optim-ortools-natif.js';
+import { lireOrToolsWasm } from './cibles/commun/optim-ortools-wasm.js';
 import { preparerEnveloppeSymEngine, preparerSymboliqueWasm } from './cibles/commun/symbolique-natif.js';
-import { utiliseHighs, utiliseOrTools } from './ri/optim.js';
+import { fichiersModelesOptim, utiliseHighs, utiliseOrTools, utiliseOrToolsCpSat, utiliseOrToolsRouting } from './ri/optim.js';
 import { utiliseSymbolique } from './ri/symbolique.js';
 import { donneesDesTableaux, extensionsDuckdbWasm } from './donnees/fichiers-pages.js';
 import { contenuBinaire } from './cibles/binaire.js';
@@ -24,7 +25,7 @@ import { estFichierLocal, lireDossiersMedias, mediasLocaux, type InfoMedia } fro
 import { dimensionsImage } from './image/entete.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { closeSync, cpSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, cpSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { importsRelatifs, paquetsSansVersion, versionsDesModules, type ModuleLu } from './cibles/web/modules.js';
 import { genreAdresse, verifierBibliothequesWeb } from './cibles/commun/bibliotheques-web.js';
@@ -1152,7 +1153,9 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   if (whisperWeb === null) return 1;
   const visionWeb = visionWebSiBesoin(application);
   if (visionWeb === null) return 1;
-  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(visionWeb ? { visionWeb } : {}), ...(mesurerCommande ? { mesurer: true } : {}) };
+  const optimWeb = optimPourLesPages(application, chemin);
+  if (optimWeb === null) return 1;
+  const options = { nom, source: basename(chemin), fichiersStyle, modules, serveur, polices, images, medias, ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(visionWeb ? { visionWeb } : {}), ...optimWeb, ...(mesurerCommande ? { mesurer: true } : {}) };
   // Les formes spéciales : la limite du Finder.
   afficherDiagnostics(verifierFormesBureau(application));
   const fichiers = genererProjetDesktop(application, options);
@@ -1274,6 +1277,8 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
   if (whisperWeb === null) return 1;
   const visionWeb = visionWebSiBesoin(application);
   if (visionWeb === null) return 1;
+  const optimWeb = optimPourLesPages(application, chemin);
+  if (optimWeb === null) return 1;
   // La simulation dans une page (Zone 5, S6) : MuJoCo, et les programmes du monde compilés par Emscripten.
   let simulations: Map<string, Buffer | string> | undefined;
   if (simulationsDeLApplication(application).simulations.length > 0) {
@@ -1297,7 +1302,7 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
       rmSync(travail, { recursive: true, force: true });
     }
   }
-  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(visionWeb ? { visionWeb } : {}), ...(simulations ? { simulations } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
+  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...tableaux, ...(modelesIa ? { modelesIa } : {}), ...(whisperWeb ? { whisperWeb } : {}), ...(visionWeb ? { visionWeb } : {}), ...optimWeb, ...(simulations ? { simulations } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}), ...(reglageVerification() ? { verification: reglageVerification()! } : {}) });
   // « humalis developper » : l'aide au survol et le panneau des erreurs, dans chaque page.
   if (portDiagnostics !== undefined) {
     for (const [nom, contenu] of fichiers) {
@@ -1424,6 +1429,93 @@ function visionWebSiBesoin(application: Application): Map<string, Buffer> | unde
     console.error(`Erreur : ${(erreur as Error).message}`);
     return null;
   }
+}
+
+/** HiGHS WASM (local), or-tools-wasm (option locale HUMALIS_ORTOOLS_WASM) et fichiers .lp/.mps pour les pages. */
+function optimPourLesPages(
+  application: Application,
+  cheminFichier: string,
+): { highsWeb?: Map<string, Buffer>; ortoolsWasm?: Map<string, Buffer>; fichiersModelesOptim?: Map<string, Buffer> } | null {
+  const client = { ecrans: application.ecrans, composants: application.composants, fonctions: application.fonctions, partages: application.partages };
+  const aHighs = utiliseHighs(client);
+  const aCpSat = utiliseOrToolsCpSat(client);
+  const aRouting = utiliseOrToolsRouting(client);
+  if (!aHighs && !aCpSat && !aRouting) return {};
+  const resultat: { highsWeb?: Map<string, Buffer>; ortoolsWasm?: Map<string, Buffer>; fichiersModelesOptim?: Map<string, Buffer> } = {};
+  if (aHighs) {
+    try {
+      resultat.highsWeb = lireHighsWeb({ dire: (m) => console.error(m) });
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return null;
+    }
+  }
+  if (aCpSat || aRouting) {
+    const lu = lireOrToolsWasm(process.env.HUMALIS_ORTOOLS_WASM, { cpsat: aCpSat, routing: aRouting });
+    if (!lu.fichiers) {
+      console.error(`Erreur : ${lu.manque}. Placez ce calcul dans une action du serveur ou réglez HUMALIS_ORTOOLS_WASM.`);
+      return null;
+    }
+    resultat.ortoolsWasm = lu.fichiers;
+  }
+  const modeles = fichiersModelesOptim(client);
+  if (modeles.length > 0) {
+    const dossier = dirname(cheminFichier);
+    const map = new Map<string, Buffer>();
+    for (const rel of modeles) {
+      const complet = resolve(dossier, rel);
+      if (!existsSync(complet)) {
+        console.error(`Erreur : le fichier modèle « ${rel} » est introuvable (cherché à côté de ${basename(cheminFichier)}).`);
+        return null;
+      }
+      map.set(rel, readFileSync(complet));
+    }
+    resultat.fichiersModelesOptim = map;
+  }
+  return resultat;
+}
+
+/** HiGHS WASM, fichiers .lp/.mps et exécutable OR-Tools natif pour un serveur produit. */
+function optimPourLeServeur(
+  serveur: Application['serveurs'][number],
+  cheminFichier: string,
+): { highsWeb?: Map<string, Buffer>; fichiersModelesOptim?: Map<string, Buffer>; ortoolsCli?: string } | null {
+  const aHighs = utiliseHighs(serveur);
+  const aOrTools = utiliseOrTools(serveur);
+  if (!aHighs && !aOrTools) return {};
+  const resultat: { highsWeb?: Map<string, Buffer>; fichiersModelesOptim?: Map<string, Buffer>; ortoolsCli?: string } = {};
+  if (aHighs) {
+    try {
+      resultat.highsWeb = lireHighsWeb({ dire: (m) => console.error(m) });
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return null;
+    }
+  }
+  if (aOrTools) {
+    try {
+      const env = preparerEnveloppeOrTools({ dire: (m) => console.error(m) });
+      resultat.ortoolsCli = env.binaireCli;
+    } catch (erreur) {
+      console.error(`Erreur : ${(erreur as Error).message}`);
+      return null;
+    }
+  }
+  const modeles = fichiersModelesOptim(serveur);
+  if (modeles.length > 0) {
+    const dossier = dirname(cheminFichier);
+    const map = new Map<string, Buffer>();
+    for (const rel of modeles) {
+      const complet = resolve(dossier, rel);
+      if (!existsSync(complet)) {
+        console.error(`Erreur : le fichier modèle « ${rel} » est introuvable (cherché à côté de ${basename(cheminFichier)}).`);
+        return null;
+      }
+      map.set(rel, readFileSync(complet));
+    }
+    resultat.fichiersModelesOptim = map;
+  }
+  return resultat;
 }
 
 /** Les sources de miniaudio (niveau 5G, le son 3d), quand le programme en a ; null si elles manquent (le message est dit). */
@@ -2425,15 +2517,26 @@ function compileServeur(application: Application, chemin: string, sortie: string
     return 1;
   }
   if (!dossierLibre(sortie, MARQUE_SERVEUR)) return 1;
+  const optimSrv = optimPourLeServeur(application.serveurs[0], chemin);
+  if (optimSrv === null) return 1;
   const fichiers = genererProjetServeur(application.serveurs[0], {
     nom: application.serveurs[0].nom,
     source: basename(chemin),
     chemins: cheminsDesPages(application),
     // Les commentaires « # » au-dessus des routes, données et actions décrivent openapi.json.
     textesSources,
+    ...(optimSrv.highsWeb ? { highsWeb: optimSrv.highsWeb } : {}),
+    ...(optimSrv.fichiersModelesOptim ? { fichiersModelesOptim: optimSrv.fichiersModelesOptim } : {}),
   });
   if (!joindreDonneesDuServeur(application.serveurs[0], chemin, fichiers)) return 1;
   ecrire(sortie, fichiers);
+  if (optimSrv.ortoolsCli) {
+    const destOr = join(sortie, 'optim', 'ortools');
+    mkdirSync(destOr, { recursive: true });
+    const cibleCli = join(destOr, basename(optimSrv.ortoolsCli));
+    writeFileSync(cibleCli, readFileSync(optimSrv.ortoolsCli));
+    chmodSync(cibleCli, 0o755);
+  }
   console.error(`Serveur écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le lancer : cd ${sortie} && npm install && npm test && npm run build && npm start (voir LISEZMOI.md)`);
   return 0;

@@ -2159,9 +2159,13 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["l’ordre dans «…» doit être un nombre entier entre 0 et 0 ; ici c'est un texte.", "HUM-4323"],
   ["l’ordre dans «…» doit être un entier entre 0 et 0 (reçu 0).", "HUM-4324"],
   ["«…» attend une liste de symboles (ex. [x, y]) ; ici c'est une formule.", "HUM-4325"],
+  ["l'optimisation mathématique n'est pas disponible sur la cible «…» : compilez en cible web normale, serveur ou programme.", "HUM-4091"],
+  ["cette optimisation (tournées, emploi du temps ou contraintes combinatoires OR-Tools) n'est pas embarquée par défaut sur la cible «…» : placez ce calcul dans une action du serveur («…»), ou fournissez localement or-tools-wasm avec la variable HUMALIS_ORTOOLS_WASM.", "HUM-4092"],
+  ["cette optimisation OR-Tools (tournées, emploi du temps ou contraintes combinatoires) n'est pas disponible en local sur la cible «…» : placez ce calcul dans une action du serveur («…»).", "HUM-4093"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
+  ["cette optimisation OR-Tools (tournées, emploi du temps ou contraintes combinatoires) n'est pas disponible en local sur la cible", "HUM-4093"],
   ["« mesures de la scene » lit les mesures d’une scène de la page : écrivez-le dans la page, pas dans une fonction", "HUM-1517"],
   ["la liste ou les bornes de « pour chaque » dans « optimiser : » ne peuvent pas dépendre d’une décision", "HUM-4037"],
   ["dans « planifier emploi du temps : », on écrit « minimiser duree totale » ou « minimiser retards »", "HUM-4071"],
@@ -2279,6 +2283,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["il manque « pixels » après le rayon : flou de img de 5 pixels", "HUM-3802"],
   ["il manque l’image après « codes qr dans » : codes qr dans img", "HUM-3808"],
   ["ne peut contenir qu’une seule ligne « en au plus … secondes »", "HUM-4020"],
+  ["l'optimisation mathématique n'est pas disponible sur la cible", "HUM-4091"],
   ["n'existe pas en WebAssembly, qui n'a pas de fils d'exécution", "HUM-1016"],
   ["on retire « halo » ou « ombre de contact » du rendu réaliste", "HUM-1566"],
   ["est un élément de page : écrivez-le dans le corps de la page", "HUM-3637"],
@@ -2799,6 +2804,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« derivee d'ordre » attend un nombre entier", "HUM-4311"],
   ["après l’ordre de la dérivée, écrivez « de »", "HUM-4312"],
   ["« est equivalente a » compare deux formules", "HUM-4322"],
+  ["n'est pas embarquée par défaut sur la cible", "HUM-4092"],
   ["demande le nom de la page entre guillemets", "HUM-0195"],
   ["ne s'écrivent que dans une adresse externe", "HUM-0244"],
   ["« etiquettes » sert à une liste de nombres", "HUM-0362"],

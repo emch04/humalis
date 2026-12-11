@@ -57,11 +57,34 @@ function tableauDuServeur(v: Extract<ValeurServeurRI, { genre: 'tableau' }>): st
 }
 
 /** Vrai si le serveur lit un tableau de données : humalis/tableaux.mjs est alors écrit. */
-export const lisDesTableaux = (serveur: unknown): boolean => JSON.stringify(serveur).includes('"estTableau":');
+export const lisDesTableaux = (serveur: unknown): boolean => {
+  const s = JSON.stringify(serveur);
+  return s.includes('"estTableau":') || s.includes('"lectureTableau"');
+};
+
+/**
+ * Une opération d'optimisation sur le serveur (src/analyse/optim-serveur.ts) : évalue les valeurs libres du serveur,
+ * les éventuels tableaux nommés, puis appelle `optimiserHumalis` / `planifierTourneesHumalis` / … de `humalis/optim.mjs`
+ * (exécutés de manière asynchrone dans la file bornée de `worker_threads` / processus enfant).
+ */
+function optimDuServeur(v: Extract<ValeurServeurRI, { genre: 'optim' }>): string {
+  const contexte = { types: new Map(), champs: new Map(), calculs: new Set<string>(), optimAsync: true, optimDelaiDefaut: 10 };
+  const typerLambdas = (code: string) =>
+    code.replace(/\((\w+(?:, \w+)*)\) =>/g, (_, noms: string) => `(${noms.split(', ').map((n) => `${n}: any`).join(', ')}) =>`);
+  const libres = v.libres.map((l) => `const ${nomJs(l.nom)}: any = ${valeur(l.valeur)}; `).join('');
+  const appel = typerLambdas(expressionJs(v.valeur, contexte));
+  if (v.chaine.length === 0) {
+    return `(await (async () => { ${libres}return ${appel}; })())`;
+  }
+  const etapes = typerLambdas(v.chaine.map((e) => `const ${nomJs(e.nom)}: any = ${expressionJs(e.valeur, contexte)}; `).join(''));
+  const nomsChaine = v.chaine.map((e) => nomJs(e.nom));
+  return `(await (async () => { ${libres}const [${nomsChaine.join(', ')}] = await attendreTableauHumalis(() => { ${etapes}return [${nomsChaine.join(', ')}]; }); return ${appel}; })())`;
+}
 
 function valeur(v: ValeurServeurRI): string {
   switch (v.genre) {
     case 'tableau': return tableauDuServeur(v);
+    case 'optim': return optimDuServeur(v);
     case 'erreur': return `erreur.${v.champ}`;
     case 'valeur': return JSON.stringify(v.valeur);
     case 'maintenant': return 'new Date().toISOString()';
@@ -786,16 +809,29 @@ export function codeApresCreation(serveur: ServeurRI, route: Route, par?: string
 ${new Ecriture(serveur, groupe, false, undefined, true).lignes(route.apresCreation, '            ')}`;
 }
 
+/** Vrai si un nœud RI serveur exécute un calcul d'optimisation (qui peut durer et sort de la transaction). */
+function contientOptimDans(noeud: unknown): boolean {
+  if (!noeud || typeof noeud !== 'object') return false;
+  if (Array.isArray(noeud)) return noeud.some(contientOptimDans);
+  const obj = noeud as Record<string, unknown>;
+  if (obj.genre === 'optim') return true;
+  return Object.values(obj).some(contientOptimDans);
+}
+
+function contientOptim(liste: InstructionServeurRI[]): boolean {
+  return contientOptimDans(liste);
+}
+
 /**
- * Vrai si le bloc appelle une IA, un agent ou le service de transcription (règle 6 : ces appels, qui peuvent durer,
- * sortent de la transaction).
+ * Vrai si le bloc appelle une IA, un agent, la transcription ou un calcul d'optimisation (règle 6 : ces appels, qui
+ * peuvent durer, sortent de la transaction pour ne jamais retenir la base ni bloquer d'autres requêtes).
  */
 function contientAppelIa(liste: InstructionServeurRI[]): boolean {
   let trouve = false;
   parcourir(liste, (i) => {
     if (i.type === 'demandeIa' || i.type === 'classerIa' || i.type === 'proches' || i.type === 'demandeAgent' || i.type === 'transcription') trouve = true;
   });
-  return trouve;
+  return trouve || contientOptim(liste);
 }
 
 /** Vrai si le bloc modifie des données ou envoie un effet de bord. */
@@ -814,8 +850,8 @@ export function codeActions(serveur: ServeurRI, route: Route, variable: string):
   return (route.actions ?? [])
     .map((action) => {
       const fn = `executerAction_${variable}_${simplifier(action.nom)}`;
-      // Règle 6 (décision du responsable) : l'appel à l'IA sort de la transaction de l'action.
-      // L'IA répond d'abord (hors transaction), puis l'action revérifie la fiche et écrit tout ou rien.
+      // Règle 6 (décision du responsable) : l'appel à l'IA, la transcription ou l'optimisation sort de la transaction de l'action.
+      // Le calcul long tourne hors transaction, puis l'action revérifie la fiche et écrit tout ou rien.
       let dernierIa = -1;
       action.corps.forEach((instr, idx) => {
         if (contientAppelIa([instr])) dernierIa = idx;
@@ -825,8 +861,15 @@ export function codeActions(serveur: ServeurRI, route: Route, variable: string):
       const corpsDansTx = sortirIa ? action.corps.slice(dernierIa + 1) : action.corps;
       const ecriture = new Ecriture(serveur, groupe, true);
 
+      const raisonConflit =
+        corpsAvantTx.some((x) => x.type === 'transcription') && !corpsAvantTx.some((x) => x.type !== 'transcription' && contientAppelIa([x]))
+          ? 'la fiche a été modifiée pendant la transcription : réessayez.'
+          : contientOptim(corpsAvantTx) && !corpsAvantTx.some((x) => x.type === 'demandeIa' || x.type === 'classerIa' || x.type === 'proches' || x.type === 'demandeAgent' || x.type === 'transcription')
+            ? "la fiche a été modifiée pendant le calcul d'optimisation : réessayez."
+            : "la fiche a été modifiée pendant que l'IA répondait : réessayez.";
+
       const blocExecution = sortirIa
-        ? `        // Le service (IA, transcription) répond hors transaction, puis l'action verrouille la fiche, vérifie qu'elle n'a pas changé et écrit tout ou rien.
+        ? `        // Le calcul long (IA, transcription, optimisation) tourne hors transaction, puis l'action verrouille la fiche, vérifie qu'elle n'a pas changé et écrit tout ou rien.
         const s = stockages;
         const ${repereNom(route.donnee, action.ligne)}${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible);
         if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
@@ -837,7 +880,7 @@ ${ecriture.lignes(corpsAvantTx, '        ')}
           recommencer(travail);
           const ${nomFiche} = await s.${camel(route.donnee)}.trouver(idCible, true);
           if (!${nomFiche}${donnee.par ? ` || (portee && !dansPortee(${nomFiche}, portee))` : ''}) return null;
-          if (JSON.stringify(${nomFiche}) !== empreinteAvant) throw Object.assign(new Refus(${chaine(corpsAvantTx.some((x) => x.type === 'transcription') && !corpsAvantTx.some((x) => x.type !== 'transcription' && contientAppelIa([x])) ? 'la fiche a été modifiée pendant la transcription : réessayez.' : "la fiche a été modifiée pendant que l'IA répondait : réessayez.")}), { statut: 409 });
+          if (JSON.stringify(${nomFiche}) !== empreinteAvant) throw Object.assign(new Refus(${chaine(raisonConflit)}), { statut: 409 });
 ${ecriture.lignes(corpsDansTx, '          ')}
           return ${nomFiche};
         });`
@@ -875,9 +918,10 @@ ${action.parametres.map((p) => `        const ${repereNom(p.nom, action.ligne)}l
           }
           res.json(resultat);
         } catch (erreur) {
-          if ((erreur as { statut?: number })?.statut === 403) res.status(403).json({ erreur: (erreur as Error).message });
-          // 409 : la fiche a changé pendant que l'IA répondait (modification concurrente) ; sinon, un refus ordinaire.
-          else if (erreur instanceof Refus) res.status((erreur as { statut?: number }).statut === 409 ? 409 : 400).json({ erreur: erreur.message });
+          const codeHttp = (erreur as { statut?: number })?.statut;
+          if (codeHttp === 403 || codeHttp === 503 || codeHttp === 429 || codeHttp === 400) res.status(codeHttp).json({ erreur: (erreur as Error).message });
+          // 409 : la fiche a changé pendant que l'IA ou le calcul répondait (modification concurrente) ; sinon, un refus ordinaire.
+          else if (erreur instanceof Refus) res.status(codeHttp === 409 ? 409 : 400).json({ erreur: erreur.message });
           else next(erreur);
         }
       });

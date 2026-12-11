@@ -174,7 +174,7 @@ programme :
     expect(codeDuMessage(ext[0]!.message)).toBe('HUM-4017');
   });
 
-  it('refuse proprement sur les cibles non supportées (statique, carte, godot, web) et accepte programme et c', () => {
+  it('refuse proprement sur les cibles non supportées (statique, carte, godot, ros2) et accepte programme, c, web, desktop et serveur', () => {
     const r = compiler(`programme :
     variable p = optimiser :
         choisir x (nombre entre 0 et 10)
@@ -184,9 +184,12 @@ programme :
     expect(r.application).toBeDefined();
     expect(verifierOptimPourLaCible(r.application!, 'programme')).toEqual([]);
     expect(verifierOptimPourLaCible(r.application!, 'c')).toEqual([]);
+    expect(verifierOptimPourLaCible(r.application!, 'web')).toEqual([]);
+    expect(verifierOptimPourLaCible(r.application!, 'desktop')).toEqual([]);
+    expect(verifierOptimPourLaCible(r.application!, 'serveur')).toEqual([]);
     expect(verifierOptimPourLaCible(r.application!, 'statique')).toHaveLength(1);
     expect(verifierOptimPourLaCible(r.application!, 'carte')).toHaveLength(1);
     expect(verifierOptimPourLaCible(r.application!, 'godot')).toHaveLength(1);
-    expect(verifierOptimPourLaCible(r.application!, 'web')).toHaveLength(1);
+    expect(verifierOptimPourLaCible(r.application!, 'ros2')).toHaveLength(1);
   });
 });

@@ -3739,6 +3739,8 @@ class AnalysePage {
       case 'OperationTableau':
         return analyserOperationTableau(this.hoteTableaux(), expression);
       case 'OperationOptim':
+        if (this.fonctionOuverte) this.resultat.fonctionsQuiAttendent.add(this.fonctionOuverte.info.definition.nom);
+        if (this.contexteActuel === 'evenement') this.cadre.attente = true;
         return analyserOperationOptim(this.hoteOptim(), expression);
       case 'OperationSymbolique':
         return analyserOperationSymbolique(this.hoteSymbolique(), expression);

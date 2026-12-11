@@ -149,6 +149,7 @@ function analyserValeurServeur(flux: FluxTokens): Expression {
     flux.avancer();
     valeur = { type: 'TableLue', table: jeton.original ?? jeton.valeur, cle: analyserExpression(flux), ligne: jeton.ligne };
   } else valeur = analyserExpression(flux);
+  if (valeur.type === 'OperationOptim' && valeur.operation !== 'fichierModele') return valeur;
   if (estLeMot(flux.actuel(), 'si')) {
     flux.avancer();
     const test = analyserTestCombine(flux);

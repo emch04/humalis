@@ -38,7 +38,7 @@ function entree(
   fautif: string,
   corrige: string,
   motif: string,
-  options: { sites?: number; atteignable?: boolean } = {},
+  options: { sites?: number; atteignable?: boolean; exemple?: string } = {},
 ): EntreeErreur {
   return {
     id: 'optim-' + id,
@@ -52,6 +52,7 @@ function entree(
     gravite: 'erreur',
     sites: options.sites ?? 1,
     atteignable: options.atteignable ?? true,
+    ...(options.exemple !== undefined ? { exemple: options.exemple } : {}),
   };
 }
 
@@ -857,5 +858,46 @@ export const ENTREES_ERREURS_OPTIMISATION: readonly EntreeErreur[] = [
     prog('variable eq = ["Awa"]', 'variable cr = ["Matin", "Soir"]', 'variable r = affecter eq a cr :', '    chaque element de eq recoit entre 3 et 1', 'afficher r.statut'),
     prog('variable eq = ["Awa"]', 'variable cr = ["Matin", "Soir"]', 'variable r = affecter eq a cr :', '    chaque element de eq recoit entre 1 et 2', 'afficher r.statut'),
     'les bornes de « recoit entre … et … » sont inversées',
+  ),
+
+  // ─── Refus de cibles (src/cibles/optim-refus.ts, O5–O6) ───
+  entree(
+    'cible-interdite', 'sens', 'Optimisation refusée sur une cible incompatible',
+    'Les moteurs d’optimisation WebAssembly ou natifs ne sont pas disponibles sur un site statique (--statique), une carte ESP32, Godot ou ROS 2.',
+    'Compilez en cible web normale, serveur, programme Node/C, Apple, Android ou Windows.',
+    OK_SIMPLE,
+    OK_SIMPLE,
+    'l\'optimisation mathématique n\'est pas disponible sur la cible',
+    {
+      sites: 0,
+      atteignable: false,
+      exemple: 'l\'optimisation mathématique n\'est pas disponible sur la cible « statique » : compilez en cible web normale, serveur ou programme.',
+    },
+  ),
+  entree(
+    'web-ortools-absent', 'sens', 'OR-Tools non fourni sur la cible web ou bureau',
+    'Par défaut, un site web ou une application bureau n’embarque que HiGHS (léger) et non or-tools-wasm (~16 Mo par solveur).',
+    'Placez le calcul dans une action du serveur (« serveur "…" : »), ou fournissez localement or-tools-wasm avec HUMALIS_ORTOOLS_WASM.',
+    OK_SIMPLE,
+    OK_SIMPLE,
+    'n\'est pas embarquée par défaut sur la cible',
+    {
+      sites: 0,
+      atteignable: false,
+      exemple: 'cette optimisation (tournées, emploi du temps ou contraintes combinatoires OR-Tools) n\'est pas embarquée par défaut sur la cible « web » : placez ce calcul dans une action du serveur (« serveur "…" : »), ou fournissez localement or-tools-wasm avec la variable HUMALIS_ORTOOLS_WASM.',
+    },
+  ),
+  entree(
+    'mobile-ortools-refuse', 'sens', 'OR-Tools refusé en local sur iOS et Android',
+    'Google ne livre pas de binaire mobile officiel pour OR-Tools ; HiGHS reste disponible en local sur Apple et Android.',
+    'Placez les tournées, emplois du temps et contraintes combinatoires OR-Tools dans une action du serveur.',
+    OK_SIMPLE,
+    OK_SIMPLE,
+    'cette optimisation OR-Tools (tournées, emploi du temps ou contraintes combinatoires) n\'est pas disponible en local sur la cible',
+    {
+      sites: 0,
+      atteignable: false,
+      exemple: 'cette optimisation OR-Tools (tournées, emploi du temps ou contraintes combinatoires) n\'est pas disponible en local sur la cible « apple » : placez ce calcul dans une action du serveur (« serveur "…" : »).',
+    },
   ),
 ];

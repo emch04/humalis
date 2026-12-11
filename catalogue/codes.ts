@@ -2257,6 +2257,9 @@ export const CODES: Record<string, string> = {
   "symbolique-puissance-type-invalide": "HUM-4307",
   "symbolique-calcul-melange-type": "HUM-4308",
   "symbolique-division-par-zero": "HUM-4309",
+  "optim-cible-interdite": "HUM-4091",
+  "optim-web-ortools-absent": "HUM-4092",
+  "optim-mobile-ortools-refuse": "HUM-4093",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */
@@ -2273,4 +2276,5 @@ export const PLAGES_RESERVEES: readonly { zone: string; debut: number; fin: numb
   { zone: 'Zone 5 : robots en simulation (robot, monde, lanceur, essais, Gazebo)', debut: 3600, fin: 3699, prefixes: ['robot-', 'monde-', 'simulation-', 'gazebo-'] },
   { zone: 'Zone 5 : vision', debut: 3800, fin: 3899, prefixes: ['vision-'] },
   { zone: 'Zone 7 : calcul symbolique', debut: 4300, fin: 4399, prefixes: ['symbolique-'] },
+  { zone: 'Zone 6 : optimisation', debut: 4000, fin: 4199, prefixes: ['optim-'] },
 ];

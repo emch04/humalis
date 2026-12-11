@@ -70,6 +70,9 @@ import { modeleDeTranscription } from '../commun/parole.js';
 import { partiesWebDe, utiliseVision, utiliseVisionDnn } from '../../ri/actions.js';
 import { nomsFichiersVisionWeb, visionWebJs } from '../commun/vision-js.js';
 import { modelesVisionDans } from '../../analyse/vision.js';
+import { OPTIM_WEB_JS, TRAVAILLEUR_OPTIM_WEB_JS } from '../commun/optim-web.js';
+import { licencesTiercesHighs } from '../commun/optim-natif.js';
+import { licencesTiercesOrToolsWasm } from '../commun/optim-ortools-wasm.js';
 
 export const MARQUE_MOTEUR = '.humalis-projet';
 
@@ -105,6 +108,12 @@ export interface OptionsMoteur {
   simulations?: Map<string, Buffer | string>;
   /** OpenCV 5.1.0 en WebAssembly (vision S7) : les fichiers lus et vérifiés par la commande. */
   visionWeb?: Map<string, Buffer>;
+  /** HiGHS 1.16.0 WebAssembly (optimisation O5) : highs.mjs et highs.wasm vérifiés par SHA-256. */
+  highsWeb?: ReadonlyMap<string, Buffer>;
+  /** or-tools-wasm 2.2.1 (option locale HUMALIS_ORTOOLS_WASM, optimisation O5). */
+  ortoolsWasm?: ReadonlyMap<string, Buffer>;
+  /** Fichiers modèles .lp / .mps littéraux employés par « resoudre fichier modele "…" ». */
+  fichiersModelesOptim?: ReadonlyMap<string, Buffer>;
 }
 
 const ecranVide = (nom: string): Ecran => ({ nom, etat: [], calculs: [], vue: [], gestionnaires: [], ligne: 0 });
@@ -458,6 +467,27 @@ document.title = ${traduit('Page introuvable')};
     if (avecDuckdbWasm) for (const [nom, contenu] of options.extensionsDuckdb!) fichiers.set(`public/humalis/duckdb/${VERSION_DUCKDB_WASM}/wasm_eh/${nom}`, contenuBinaire(contenu.toString('base64')));
     // DuckDB-WASM embarqué : ses licences et celles de ce qu'il embarque (le bureau reprend ce fichier).
     if (avecDuckdbWasm) fichiers.set('LICENCES-TIERCES.md', licencesTiercesDuckdb('wasm'));
+  }
+  // L'optimisation mathématique (Zone 6, O5) : HiGHS WASM en Web Worker (local, zéro CDN) et or-tools-wasm optionnel local.
+  const avecOptim = [...fichiers.values()].some((c) => typeof c === 'string' && /from '[^']*optim\.js'/.test(c));
+  if (avecOptim) {
+    fichiers.set('src/humalis/optim.js', OPTIM_WEB_JS);
+    fichiers.set('public/humalis/optim/travailleur.js', TRAVAILLEUR_OPTIM_WEB_JS);
+    for (const [nom, contenu] of options.highsWeb ?? []) {
+      fichiers.set(`public/humalis/optim/highs/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
+    }
+    for (const [chemin, contenu] of options.ortoolsWasm ?? []) {
+      fichiers.set(`public/humalis/optim/ortools/${chemin}`, chemin.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
+    }
+    for (const [chemin, contenu] of options.fichiersModelesOptim ?? []) {
+      fichiers.set(`public/humalis/optim/modeles/${chemin.replace(/^\.\//, '')}`, contenuBinaire(contenu.toString('base64')));
+    }
+    const notices = [
+      ...(fichiers.has('LICENCES-TIERCES.md') ? [fichiers.get('LICENCES-TIERCES.md')!] : []),
+      ...(options.highsWeb?.size ? [licencesTiercesHighs('web')] : []),
+      ...(options.ortoolsWasm?.size ? [licencesTiercesOrToolsWasm()] : []),
+    ];
+    if (notices.length > 0) fichiers.set('LICENCES-TIERCES.md', notices.join('\n\n'));
   }
 
   // Les outils, écrits quand on sait ce que les pages emploient.

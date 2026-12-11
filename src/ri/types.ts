@@ -299,6 +299,8 @@ export type ValeurServeurRI =
    * (RI commune), la dernière étant rendue ; les valeurs du serveur qu'elle lit ; estTableau si elle rend un tableau.
    */
   | { genre: 'tableau'; chaine: { nom: string; valeur: Valeur }[]; libres: { nom: string; valeur: ValeurServeurRI }[]; estTableau: boolean }
+  /** Une opération d'optimisation (src/analyse/optim-serveur.ts) : valeur RI commune + valeurs libres du serveur. */
+  | { genre: 'optim'; valeur: Valeur; chaine: { nom: string; valeur: Valeur }[]; libres: { nom: string; valeur: ValeurServeurRI }[] }
   | { genre: 'erreur'; champ: 'message' | 'pile' | 'page' | 'version' | 'ligne' }
   | { genre: 'valeur'; valeur: string | number | boolean | null }
   | { genre: 'aujourdhui' }
