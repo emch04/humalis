@@ -141,6 +141,8 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
           { nom: 'affectations', type: { genre: 'liste', de: { genre: 'inconnu' } } },
         ],
       };
+    case 'symbolique':
+      return valeur.noeud.genre === 'enLatex' ? { genre: 'texte' } : { genre: 'formule' };
     case 'gpu':
       // La carte graphique (src/ri/gpu.ts) : une somme, une matrice, une liste de nombres.
       return valeur.operation === 'somme' ? { genre: 'nombre' } : valeur.operation === 'produitMatrices' ? { genre: 'liste', de: { genre: 'liste', de: { genre: 'nombre' } } } : { genre: 'liste', de: { genre: 'nombre' } };

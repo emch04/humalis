@@ -2,9 +2,12 @@ import { chaineC } from './noms.js';
 import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { lectureTableauC, tableauC } from './tableaux-c.js';
 import { C_OPTIM_COMMUN_AIDES, C_OPTIM_HIGHS_AIDES, C_OPTIM_ORTOOLS_AIDES, affecterC, emploiDuTempsC, fichierModeleC, optimiserC, tourneesC } from './optim-c.js';
+import { C_SYMBOLIQUE_AIDES, symboliqueC } from './symbolique-c.js';
 import { HUMALIS_OPTIM_C, HUMALIS_OPTIM_H, licencesTiercesHighs } from '../commun/optim-natif.js';
 import { HUMALIS_ORTOOLS_CPP, HUMALIS_ORTOOLS_H, licencesTiercesOrTools } from '../commun/optim-ortools-natif.js';
+import { HUMALIS_SYMBOLIQUE_CPP, HUMALIS_SYMBOLIQUE_H, licencesTiercesSymbolique } from '../commun/symbolique-natif.js';
 import { utiliseHighs, utiliseOrTools } from '../../ri/optim.js';
+import { utiliseSymbolique } from '../../ri/symbolique.js';
 import { C_TABLEAUX, C_TABLEAUX_H } from './execution-tableaux.js';
 import { C_VISION_C, C_VISION_H } from './execution-vision.js';
 import { HUMALIS_VISION_CPP, HUMALIS_VISION_H } from '../commun/vision-natif.js';
@@ -1140,6 +1143,10 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
         if (v.type === 'emploiDuTemps') return emploiDuTempsC(v, outilsOptim);
         if (v.type === 'affecter') return affecterC(v, outilsOptim);
         return optimiserC(v, outilsOptim);
+      }
+      case 'symbolique': {
+        if (this.wasm || carteEnCours) return this.refuser('le calcul symbolique demande un programme natif : compilez avec --cible programme --natif, sans --wasm.');
+        return symboliqueC(v, (val) => this.valeur(val, p));
       }
       default:
         return this.refuser(`${NOMS_VALEURS[v.type] ?? `« ${v.type} »`} n'existe pas encore dans la cible C (il n'a de sens que dans une page ou une application).`);
@@ -2589,7 +2596,7 @@ ${utiliseTableaux([this.application.programme, this.application.fonctions]) ? '#
   const o = utiliseOrTools(racines);
   if (!h && !o) return '';
   return C_OPTIM_COMMUN_AIDES + (h ? C_OPTIM_HIGHS_AIDES : '') + (o ? C_OPTIM_ORTOOLS_AIDES : '') + '\n';
-})()}${utiliseVision([this.application.programme, this.application.fonctions]) ? '#include "humalis-vision-c.h"\n' : ''}${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}${this.formes.formes.length ? `\n${this.codeFormes()}` : ''}
+})()}${utiliseSymbolique([this.application.programme, this.application.fonctions]) ? C_SYMBOLIQUE_AIDES + '\n' : ''}${utiliseVision([this.application.programme, this.application.fonctions]) ? '#include "humalis-vision-c.h"\n' : ''}${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}${this.formes.formes.length ? `\n${this.codeFormes()}` : ''}
 /* ─── Les déclarations ─────────────────────────────────────────────── */
 
 ${this.prototypes.join('\n')}
@@ -2782,7 +2789,12 @@ export function genererProgrammeC(application: Application, options: { nom: stri
     natifs.set('humalis-vision-c.h', C_VISION_H);
     natifs.set('humalis-vision-c.c', C_VISION_C);
   }
-  const avecCpp = avecVision || avecOrTools;
+  const avecSymbolique = utiliseSymbolique([application.programme, application.fonctions]);
+  if (avecSymbolique) {
+    natifs.set('humalis-symbolique.h', HUMALIS_SYMBOLIQUE_H);
+    natifs.set('humalis-symbolique.cpp', HUMALIS_SYMBOLIQUE_CPP);
+  }
+  const avecCpp = avecVision || avecOrTools || avecSymbolique;
   const avecNatifs = [...natifs.keys()].filter((f) => f.endsWith('.c')).map((f) => ' ' + f).join('');
   const prerequis = [...natifs.keys()].map((f) => ' ' + f).join('');
   const blocBlas = avecMatrices ? `
@@ -2838,10 +2850,12 @@ endif
   const cppObjets = (suffixe: string) => [
     ...(avecVision ? [`humalis-vision${suffixe}.o`] : []),
     ...(avecOrTools ? [`humalis-ortools${suffixe}.o`] : []),
+    ...(avecSymbolique ? [`humalis-symbolique${suffixe}.o`] : []),
   ];
   const cppEtapes = (optionsCpp: string, suffixe: string) => [
     ...(avecVision ? [`\t$(CXX) ${optionsCpp} $(VISION_CXXFLAGS) -c humalis-vision.cpp -o humalis-vision${suffixe}.o\n`] : []),
     ...(avecOrTools ? [`\t$(CXX) ${optionsCpp} $(ORTOOLS_CXXFLAGS) -c humalis-ortools.cpp -o humalis-ortools${suffixe}.o\n`] : []),
+    ...(avecSymbolique ? [`\t$(CXX) ${optionsCpp} $(SYMENGINE_CXXFLAGS) -c humalis-symbolique.cpp -o humalis-symbolique${suffixe}.o\n`] : []),
   ].join('');
   const reglesCompilation = avecCpp
     ? `programme: programme.c humalis.c humalis.h${prerequis}
@@ -2890,7 +2904,12 @@ endif` : ''}${avecOrTools ? `
 # L'optimisation combinatoire, tournées et emplois du temps : Google OR-Tools 9.15 (Apache 2.0).
 ORTOOLS_C ?= ortools
 ORTOOLS_CXXFLAGS ?= -DOR_PROTO_DLL= -I. -I$(ORTOOLS_C)/include
-LDLIBS += -L$(ORTOOLS_C)/lib -lortools -lprotobuf -labsl_log_internal_message -labsl_log_internal_check_op -labsl_raw_logging_internal -labsl_strings -labsl_time -Wl,-rpath,$(abspath $(ORTOOLS_C)/lib)` : ''}
+LDLIBS += -L$(ORTOOLS_C)/lib -lortools -lprotobuf -labsl_log_internal_message -labsl_log_internal_check_op -labsl_raw_logging_internal -labsl_strings -labsl_time -Wl,-rpath,$(abspath $(ORTOOLS_C)/lib)` : ''}${avecSymbolique ? `
+# Le calcul symbolique exact : SymEngine 0.15.0 (boostmp, MIT, sans GMP/FLINT/LGPL).
+SYMENGINE_C ?= symengine
+BOOST_INCLUDE ?= boost
+SYMENGINE_CXXFLAGS ?= -I. -isystem $(SYMENGINE_C)/include -isystem $(BOOST_INCLUDE)
+LDLIBS += $(SYMENGINE_C)/lib/libsymengine.a $(wildcard $(SYMENGINE_C)/lib/libteuchos.a)` : ''}
 WASI_SDK_PATH ?= /opt/wasi-sdk
 ${blocBlas}${blocCpp}${blocVision}
 ${reglesCompilation}
@@ -2955,6 +2974,9 @@ erreur l'arrête (le message, avec sa ligne dans \`${options.source}\`, est écr
     ...(utiliseTableaux([application.programme, application.fonctions]) ? [['LICENCES-TIERCES.md', licencesTiercesDuckdb('c')] as [string, string]] : []),
     ...(avecHighs || avecOrTools
       ? [['LICENCES-TIERCES-OPTIM.md', [avecHighs ? licencesTiercesHighs('c') : '', avecOrTools ? licencesTiercesOrTools() : ''].filter(Boolean).join('\n\n')] as [string, string]]
+      : []),
+    ...(avecSymbolique
+      ? [['LICENCES-TIERCES-SYMBOLIQUE.md', licencesTiercesSymbolique('c')] as [string, string]]
       : []),
   ]);
 }

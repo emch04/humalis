@@ -1,6 +1,7 @@
 import { ENTREES_ERREURS_XML_ARCHIVES } from './erreurs-xml-archives';
 import { ENTREES_ERREURS_TABLEAUX } from './erreurs-tableaux';
 import { ENTREES_ERREURS_OPTIMISATION } from './erreurs-optimisation';
+import { ENTREES_ERREURS_SYMBOLIQUE } from './erreurs-symbolique';
 import { ENTREES_ERREURS_PERSISTANCE } from './erreurs-persistance';
 import { ENTREES_ERREURS_SALONS } from './erreurs-salons';
 /**
@@ -6232,4 +6233,5 @@ page "entree" :
     'seuls certains rôles peuvent',
     { gravite: 'avertissement' }),
   ...ENTREES_ERREURS_OPTIMISATION,
+  ...ENTREES_ERREURS_SYMBOLIQUE,
 ];

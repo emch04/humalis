@@ -345,7 +345,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   /** « joindre l avec ", " » : les éléments, mis bout à bout (une fiche s'écrit en JSON). */
   function joindreHumalis(liste, separateur) {
     if (!Array.isArray(liste)) throw new TypeError(\`« joindre … avec » joint une liste ; \${extraitHumalis(liste)} n'en est pas une.\`);
-    return liste.map((v) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v))).join(String(separateur ?? ''));
+    return liste.map((v) => (v === null || v === undefined ? '' : typeof v === 'object' ? (typeof estFormuleHumalis === 'function' && estFormuleHumalis(v) ? String(v) : JSON.stringify(v)) : String(v))).join(String(separateur ?? ''));
   }
 
   /** « caractere 3 de t », « caracteres 2 a 5 de t » : les positions vont de 1 à la longueur du texte. */

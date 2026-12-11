@@ -11,6 +11,7 @@
  */
 import { lectureTableauJs, tableauJs } from '../commun/tableaux-js.js';
 import { affecterJs, emploiDuTempsJs, fichierModeleJs, optimiserJs, tourneesJs } from '../commun/optim-js.js';
+import { symboliqueJs } from '../commun/symbolique-js.js';
 import { estCombine, type Valeur, type Test, type TypeValeur, type Action, type FonctionRI, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
 import { valeurJeuJs, valeurJeuInitiale } from '../commun/jeux-web.js';
@@ -330,6 +331,8 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
       return emploiDuTempsJs(valeur, (v) => expressionJs(v, contexte));
     case 'affecter':
       return affecterJs(valeur, (v) => expressionJs(v, contexte));
+    case 'symbolique':
+      return symboliqueJs(valeur, (v) => expressionJs(v, contexte));
     case 'themeSombre':
       // Le thème affiché (humalis.js), relu à chaque dessin.
       return 'themeSombre()';
@@ -719,6 +722,7 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     case 'tournees':
     case 'emploiDuTemps':
     case 'affecter':
+    case 'symbolique':
       return undefined;
   }
 }

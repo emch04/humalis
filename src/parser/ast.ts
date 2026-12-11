@@ -204,7 +204,7 @@ export type TypeAnnote = (
   /** `entier` : « nombre entier » (une position, un compteur). */
   /** `bornes` : « nombre entre -90 et 90 », un contrat sur la valeur (bornes comprises). */
   /** `unite` : « (degres celsius) », « rend metres par seconde » : un nombre de cette unité (l'embarqué, niveau 2). */
-  | { genre: 'texte' | 'nombre' | 'decimal' | 'octets' | 'elementXml' | 'image' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number }; unite?: string }
+  | { genre: 'texte' | 'nombre' | 'decimal' | 'octets' | 'elementXml' | 'image' | 'formule' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number }; unite?: string }
   | { genre: 'liste' | 'ensemble'; de: TypeAnnote; ligne: number }
   | { genre: 'tuple'; elements: TypeAnnote[]; ligne: number }
   /** « suite de nombres » : des valeurs produites une à une, à la demande (« produire »). */
@@ -1215,6 +1215,7 @@ export type Instruction =
   | CodeDocumentation
   | TableauDocumentation
   | DeclarationVariable
+  | import('./symbolique.js').DeclarationSymbole
   | Affectation
   | ModificationListe
   | OperationFichier
@@ -2397,6 +2398,7 @@ export type Expression =
   | import('./optim.js').OperationOptim
   | import('./optim.js').SommeOptim
   | import('./optim.js').AccesDecisionOptim
+  | import('./symbolique.js').OperationSymbolique
   | Premier
   | Premiers
   | ElementDe

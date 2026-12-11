@@ -202,6 +202,8 @@ export class Types {
         return 'ElementXmlHumalis';
       case 'image':
         return 'ImageVisionHumalis';
+      case 'formule':
+        return 'ValeurHumalis';
       case 'liste':
         return `[${this.swiftSeul(type.de)}]`;
       case 'sorte':
@@ -568,6 +570,7 @@ export class Valeurs {
       case 'tournees':
       case 'emploiDuTemps':
       case 'affecter':
+      case 'symbolique':
         return { code: 'nil', type: INCONNU, opt: true };
       case 'themeSombre':
         this.portee.besoins.add('themeSombre');

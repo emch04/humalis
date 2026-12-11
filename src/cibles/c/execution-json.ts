@@ -832,7 +832,12 @@ static void h_apercu(HEcrit *e, HValeur v, int profondeur, bool journal) {
     case H_CANAL: h_ecrit_c(e, "{ canal }"); return;
     case H_TACHE: h_ecrit_c(e, "{ tâche }"); return;
     case H_SUITE: h_ecrit_c(e, "{ suite }"); return;
-    case H_EXTERNE: h_ecrit_c(e, "{ tableau }"); return;
+    case H_EXTERNE: {
+      HObjetExterne *ext = (HObjetExterne *)v.v.o;
+      if (ext && ext->sorte == H_EXTERNE_FORMULE && ext->en_texte) h_ecrit_texte(e, ext->en_texte(v.v.o));
+      else h_ecrit_c(e, "{ tableau }");
+      return;
+    }
     /* Une fiche à forme fixe est convertie en fiche avant d'arriver ici (programme.c). */
     case H_FORME: h_ecrit_c(e, "{}"); return;
   }

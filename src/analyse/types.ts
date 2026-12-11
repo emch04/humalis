@@ -12,6 +12,8 @@ export type TypeValeur =
   | { genre: 'octets' }
   | { genre: 'elementXml' }
   | { genre: 'image' }
+  /** « symbole x », « lire formule "x^2 + 1" » : une formule mathématique exacte (Zone 7). */
+  | { genre: 'formule' }
   /** `entier` : « nombre entier » (un nombre sans virgule, connu à la compilation ou vérifié à l'exécution). */
   | { genre: 'nombre'; entier?: true; bornes?: { min: number; max: number }; unite?: Dimension }
   | { genre: 'booleen' }
@@ -63,6 +65,7 @@ export type TypeValeur =
   | { genre: 'inconnu' };
 
 export const DECIMAL: TypeValeur = { genre: 'decimal' };
+export const FORMULE: TypeValeur = { genre: 'formule' };
 export const OCTETS: TypeValeur = { genre: 'octets' };
 export const TEXTE: TypeValeur = { genre: 'texte' };
 export const NOMBRE: TypeValeur = { genre: 'nombre' };
@@ -114,6 +117,8 @@ export function decrireType(type: TypeValeur): string {
       return 'un élément XML';
     case 'image':
       return 'une image';
+    case 'formule':
+      return 'une formule';
     case 'texte':
       return 'un texte';
     case 'nombre':
@@ -152,6 +157,7 @@ export function decrireListe(type: TypeValeur): string {
     fiche: 'fiches',
     fonction: 'fonctions',
     image: 'images',
+    formule: 'formules',
   };
   const contenu = pluriels[type.de.genre];
   return contenu ? `une liste de ${contenu}` : 'une liste';

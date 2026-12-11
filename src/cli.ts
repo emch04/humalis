@@ -4,9 +4,12 @@ import { preparerMujoco, preparerMujocoWasm, type MujocoPret } from './robotique
 import { preparerSimulationsDeLaPage, simulationsDeLApplication, verifierSimulationPourLaCible } from './robotique/simulation-page.js';
 import { verifierTableauxPourLaCible } from './cibles/tableaux-refus.js';
 import { verifierOptimPourLaCible } from './cibles/optim-refus.js';
+import { verifierSymboliquePourLaCible } from './cibles/symbolique-refus.js';
 import { preparerHighsNpm, preparerLibHighsNative, trouverLibHighsNative } from './cibles/commun/optim-natif.js';
 import { preparerEnveloppeOrTools } from './cibles/commun/optim-ortools-natif.js';
+import { preparerEnveloppeSymEngine, preparerSymboliqueWasm } from './cibles/commun/symbolique-natif.js';
 import { utiliseHighs, utiliseOrTools } from './ri/optim.js';
+import { utiliseSymbolique } from './ri/symbolique.js';
 import { donneesDesTableaux, extensionsDuckdbWasm } from './donnees/fichiers-pages.js';
 import { contenuBinaire } from './cibles/binaire.js';
 import { VERSION_DUCKDB_WASM } from './cibles/moteur/tableaux.js';
@@ -556,7 +559,7 @@ function compile(arguments_: string[]): number | Promise<number> {
     return 1;
   }
   if (cible === 'carte') {
-    const refusOptim = [...verifierOptimPourLaCible(application, cible), ...verifierSimulationPourLaCible(application, cible)];
+    const refusOptim = [...verifierOptimPourLaCible(application, cible), ...verifierSymboliquePourLaCible(application, cible), ...verifierSimulationPourLaCible(application, cible)];
     if (refusOptim.length > 0) {
       afficherDiagnostics(refusOptim);
       console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
@@ -576,7 +579,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   }
 
   if (cible === 'ros2' || cible === 'godot') {
-    const refusOptim = [...verifierOptimPourLaCible(application, cible), ...verifierSimulationPourLaCible(application, cible)];
+    const refusOptim = [...verifierOptimPourLaCible(application, cible), ...verifierSymboliquePourLaCible(application, cible), ...verifierSimulationPourLaCible(application, cible)];
     if (refusOptim.length > 0) {
       afficherDiagnostics(refusOptim);
       console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
@@ -590,7 +593,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
 
   // Les formes d'application spéciales (widget, tuile, clavier…) : refusées là où elles ne sont pas encore écrites.
-  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible), ...verifierSalonsPourLaCible(application, cible), ...verifierTableauxPourLaCible(application, cible), ...verifierOptimPourLaCible(application, cible), ...verifierSimulationPourLaCible(application, cible)];
+  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible), ...verifierSalonsPourLaCible(application, cible), ...verifierTableauxPourLaCible(application, cible), ...verifierOptimPourLaCible(application, cible), ...verifierSymboliquePourLaCible(application, cible), ...verifierSimulationPourLaCible(application, cible)];
   if (formes.length > 0) afficherDiagnostics(formes);
   if (formes.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
@@ -2074,6 +2077,13 @@ function lancerProgramme(chemin: string, args: string[]): number {
     writeFileSync(join(dossierHighs, 'highs.mjs'), readFileSync(paquet.mjs));
     writeFileSync(join(dossierHighs, 'highs.wasm'), readFileSync(paquet.wasm));
   }
+  if (utiliseSymbolique([resultat.application.programme, resultat.application.fonctions])) {
+    const paquetSym = preparerSymboliqueWasm({ dire: (m) => console.error(m) });
+    const dossierSym = join(dossier, 'symbolique');
+    mkdirSync(dossierSym, { recursive: true });
+    writeFileSync(join(dossierSym, 'humalis-symbolique.mjs'), readFileSync(paquetSym.mjs));
+    writeFileSync(join(dossierSym, 'humalis-symbolique.wasm'), readFileSync(paquetSym.wasm));
+  }
   const envLancer: NodeJS.ProcessEnv = { ...process.env };
   if (utiliseOrTools([resultat.application.programme, resultat.application.fonctions])) {
     const envOr = preparerEnveloppeOrTools({ dire: (m) => console.error(m) });
@@ -2135,6 +2145,13 @@ function compileProgramme(application: Application, chemin: string, sortie: stri
     mkdirSync(dossierHighs, { recursive: true });
     writeFileSync(join(dossierHighs, 'highs.mjs'), readFileSync(paquet.mjs));
     writeFileSync(join(dossierHighs, 'highs.wasm'), readFileSync(paquet.wasm));
+  }
+  if (!aBlanc && utiliseSymbolique([application.programme, application.fonctions])) {
+    const paquetSym = preparerSymboliqueWasm({ dire: (m) => console.error(m) });
+    const dossierSym = join(sortie, 'symbolique');
+    mkdirSync(dossierSym, { recursive: true });
+    writeFileSync(join(dossierSym, 'humalis-symbolique.mjs'), readFileSync(paquetSym.mjs));
+    writeFileSync(join(dossierSym, 'humalis-symbolique.wasm'), readFileSync(paquetSym.wasm));
   }
   if (!aBlanc && utiliseOrTools([application.programme, application.fonctions])) {
     const envOr = preparerEnveloppeOrTools({ dire: (m) => console.error(m) });
@@ -2280,6 +2297,16 @@ function compileC(application: Application, chemin: string, sortie: string, sans
       return 1;
     }
     optimC.push(envOr.objetWrapper, ...envOr.drapeauxLien);
+  }
+  if (fichiers.has('humalis-symbolique.cpp')) {
+    let envSym;
+    try {
+      envSym = preparerEnveloppeSymEngine({ dire: (m) => console.error(m) });
+    } catch (erreur) {
+      console.error(`Ce programme utilise le calcul symbolique (SymEngine) : ${erreur instanceof Error ? erreur.message : String(erreur)}`);
+      return 1;
+    }
+    optimC.push(envSym.objetWrapper, ...envSym.drapeauxLien);
   }
   // « --wasm » : clang de wasi-sdk (WASI_SDK_PATH, sinon /opt/wasi-sdk), lancé ensuite par Node (lancer.mjs).
   const wasiSdk = process.env.WASI_SDK_PATH || '/opt/wasi-sdk';

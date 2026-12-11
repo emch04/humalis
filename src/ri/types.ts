@@ -1570,7 +1570,8 @@ export type Valeur =
   | import('./optim.js').ValeurFichierModeleRI
   | import('./optim.js').ValeurTourneesRI
   | import('./optim.js').ValeurEmploiDuTempsRI
-  | import('./optim.js').ValeurAffecterRI;
+  | import('./optim.js').ValeurAffecterRI
+  | import('./symbolique.js').ValeurSymboliqueRI;
 
 /** Une condition : une comparaison, ou deux conditions reliées par « et » ou « ou ». */
 export type Test = TestSimple | TestCombine;

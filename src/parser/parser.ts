@@ -1,5 +1,6 @@
 import { analyserTableauDonnees, analyserValeurTableau, estTableauDonnees, suiteTableau, type OutilsTableau } from './tableaux.js';
 import { analyserValeurOptim } from './optim.js';
+import { analyserInstructionSymbole, analyserValeurSymbolique } from './symbolique.js';
 import { lireCalculNatif } from './calcul-natif.js';
 import { lireReferenceChampRos, recenserTypesRos, restaurerMessages } from './ros.js';
 import type { MessageRos } from './messages-ros.js';
@@ -952,6 +953,7 @@ function analyserSignature(flux: FluxTokens): { nom: string; parametres: Definit
 const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomme' | 'ensemble' | 'sorte' | 'tuple' | 'suite' | 'tableau'>> = {
   texte: 'texte', textes: 'texte', nombre: 'nombre', nombres: 'nombre', booleen: 'booleen', booleens: 'booleen',
   decimal: 'decimal', decimaux: 'decimal', octets: 'octets', image: 'image', images: 'image',
+  formule: 'formule', formules: 'formule',
   date: 'date', dates: 'date', dictionnaire: 'dictionnaire', dictionnaires: 'dictionnaire', fonction: 'fonction', fonctions: 'fonction',
 };
 
@@ -2815,6 +2817,8 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   if (flux.verifier('MOT_CLE', 'variable')) {
     return analyserVariable(flux);
   }
+  const declarationSymbole = analyserInstructionSymbole(flux);
+  if (declarationSymbole) return declarationSymbole;
 
   // « continuer vers "admin" » : là où la personne allait avant de se connecter, sinon cette page.
   if (estLeMot(flux.actuel(), 'continuer') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'vers') {
@@ -5153,6 +5157,9 @@ export function analyserFacteurSeul(flux: FluxTokens): Expression {
   // L'optimisation mathématique : « optimiser : », « resoudre fichier modele "…" » (optim.ts).
   const optim = analyserValeurOptim(flux, OUTILS_TABLEAU);
   if (optim) return optim;
+  // Le calcul symbolique exact : « lire formule "…" », « en latex de … », « constante e », « infini » (symbolique.ts).
+  const symbolique = analyserValeurSymbolique(flux, OUTILS_TABLEAU);
+  if (symbolique) return symbolique;
 
   // « champ "Confirme" » partout où une valeur est attendue : à droite d'une comparaison,
   // dans « avec telephone = champ "Téléphone" », dans un calcul.

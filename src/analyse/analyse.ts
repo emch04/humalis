@@ -1,6 +1,7 @@
 import { analyserRobots } from './robots.js';
 import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux, analyserTableauMontre } from './tableaux.js';
 import { analyserOperationOptim, infoOptimVide, type HoteOptim, type InfoOptim } from './optim.js';
+import { analyserDeclarationSymbole, analyserOperationSymbolique, infoSymboliqueVide, type HoteSymbolique, type InfoSymbolique } from './symbolique.js';
 import { ELEMENT_XML, ENTREES_ARCHIVE, SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
 import { ETALONNAGE_VISION, IMAGE, analyserEnregistrerImage, analyserEtalonnerCamera, analyserOperationVision, estOperationVision } from './vision.js';
 import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, estCalculEcrit, nombreEcritEnDecimal } from './decimaux-octets.js';
@@ -129,6 +130,7 @@ import {
   BOOLEEN,
   INCONNU,
   DECIMAL,
+  FORMULE,
   OCTETS,
   listeDe,
   decrireType,
@@ -323,6 +325,7 @@ export interface ResultatAnalyse {
   /** Les tableaux de données : le schéma de chaque valeur qui rend un tableau, et ce que lit chaque lecture (tableaux.ts). */
   tableaux: InfoTableaux;
   optim: InfoOptim;
+  symbolique: InfoSymbolique;
   champsDeTuple: Map<Extract<Expression, { type: 'ElementDe' }>, string>;
   /** « … dont … » : les champs de chaque élément, lus par leur nom dans la condition. */
   filtres: Map<Expression, string[]>;
@@ -556,6 +559,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     projections: new Set(),
     tableaux: infoTableauxVide(),
     optim: infoOptimVide(),
+    symbolique: infoSymboliqueVide(),
     champsDeTuple: new Map(),
     filtres: new Map(),
     tris: new Map(),
@@ -1503,6 +1507,11 @@ class AnalysePage {
         return;
       }
 
+      case 'DeclarationSymbole': {
+        analyserDeclarationSymbole(this.hoteSymbolique(), instruction);
+        return;
+      }
+
       case 'Variable': {
         if (instruction.options?.partagee) {
           this.erreur('une variable partagée se déclare en haut du fichier, hors des pages.', instruction.ligne);
@@ -1511,9 +1520,14 @@ class AnalysePage {
         const declare = instruction.typeAnnote ? typeDeAnnote(instruction.typeAnnote, this.resultat.typesDeclares, this.resultat.diagnostics) : undefined;
         // « calcul proches = les 5 plus proches de … parmi article » : la seule place d'une recherche par le sens dans une page.
         this.rechercheSensPermise = Boolean(instruction.calcul) && instruction.valeur.type === 'PlusProches';
-        const ecrit = this.versLaCase(instruction.valeur, declare, (e) => {
+        let ecrit = this.versLaCase(instruction.valeur, declare, (e) => {
           instruction.valeur = e;
         });
+        if (declare?.genre === 'formule' && (ecrit.genre === 'nombre' || ecrit.genre === 'decimal')) {
+          this.resultat.symbolique.typesNoeuds.set(instruction.valeur, ecrit);
+          this.resultat.symbolique.expressionsFormules.add(instruction.valeur);
+          ecrit = FORMULE;
+        }
         this.rechercheSensPermise = false;
         if (declare && !compatibles(declare, ecrit)) this.erreur(`« ${instruction.nom} » est ${decrireType(declare)} (${decrireAnnote(instruction.typeAnnote!)}) ; la valeur donnée est ${decrireType(ecrit)}.${manquesDeFiche(declare, ecrit)}`, instruction.ligne);
         // « variable produits = [] » remplie plus bas par une requête : son type est connu dès ici,
@@ -2499,6 +2513,19 @@ class AnalysePage {
       },
       colonnesTableau: (expression, type) => schemaConnu(this.resultat.tableaux, expression, type)?.colonnes,
       info: this.resultat.optim,
+    };
+  }
+
+  private hoteSymbolique(): HoteSymbolique {
+    return {
+      erreur: (message, ligne) => this.resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),
+      typeDe: (expression) => {
+        const t = this.typeDe(expression);
+        this.resultat.symbolique.typesNoeuds.set(expression, t);
+        return t;
+      },
+      declarerSymbole: (nom, ligne) => this.declarer(nom, ligne, FORMULE),
+      info: this.resultat.symbolique,
     };
   }
 
@@ -3707,6 +3734,8 @@ class AnalysePage {
         return analyserOperationTableau(this.hoteTableaux(), expression);
       case 'OperationOptim':
         return analyserOperationOptim(this.hoteOptim(), expression);
+      case 'OperationSymbolique':
+        return analyserOperationSymbolique(this.hoteSymbolique(), expression);
       case 'SommeOptim':
       case 'AccesDecisionOptim':
         return NOMBRE;
@@ -3783,8 +3812,17 @@ class AnalysePage {
       }
       // « racine de x », « reste de a par b », « quotient de a par b ».
       case 'OperationNombre': {
-        for (const valeur of [expression.valeur, ...(expression.diviseur ? [expression.diviseur] : [])]) {
-          const type = this.typeDe(valeur);
+        const typePremier = this.typeDe(expression.valeur);
+        if (expression.operation === 'racine' && typePremier.genre === 'formule') {
+          this.resultat.symbolique.typesNoeuds.set(expression.valeur, typePremier);
+          this.resultat.symbolique.expressionsFormules.add(expression);
+          return FORMULE;
+        }
+        const valeurs = [
+          [expression.valeur, typePremier] as const,
+          ...(expression.diviseur ? [[expression.diviseur, this.typeDe(expression.diviseur)] as const] : []),
+        ];
+        for (const [valeur, type] of valeurs) {
           if (estConnu(type) && type.genre !== 'nombre') this.erreur(`« ${expression.operation} de » attend un nombre ; ${decrire(valeur)} est ${decrireType(type)}.`, expression.ligne);
         }
         if (expression.diviseur?.type === 'Nombre' && expression.diviseur.valeur === 0) this.erreur(`« ${expression.operation} de … par 0 » : on ne divise pas par zéro.`, expression.ligne);
@@ -4641,10 +4679,29 @@ class AnalysePage {
       case 'enJson':
         return TEXTE;
       case 'puissance':
+        if (types[0]?.genre === 'formule' || types[1]?.genre === 'formule') {
+          for (let i = 0; i < 2; i++) {
+            const t = types[i];
+            if (t) this.resultat.symbolique.typesNoeuds.set(expression.arguments[i]!, t);
+            if (t && estConnu(t) && t.genre !== 'formule' && t.genre !== 'nombre' && t.genre !== 'decimal') {
+              this.erreur(`« puissance de » sur une formule attend une formule ou un nombre ; ici c'est ${decrireType(t)}.`, expression.ligne);
+            }
+          }
+          this.resultat.symbolique.expressionsFormules.add(expression);
+          return FORMULE;
+        }
         attendre(0, 'nombre', 'un nombre');
         attendre(1, 'nombre', 'un exposant en nombre (puissance de 2 par 10)');
         return NOMBRE;
       case 'valeurAbsolue':
+        if (types[0]?.genre === 'formule') {
+          this.resultat.symbolique.typesNoeuds.set(expression.arguments[0]!, types[0]);
+          this.resultat.symbolique.expressionsFormules.add(expression);
+          return FORMULE;
+        }
+        attendre(0, 'nombre', 'un nombre');
+        // « valeur absolue de d » : une mesure garde son unité.
+        return nombreEn(types[0] ? dimensionDe(types[0]) : undefined);
       case 'arrondiInferieur':
       case 'arrondiSuperieur':
         attendre(0, 'nombre', 'un nombre');
@@ -4652,6 +4709,11 @@ class AnalysePage {
         return nombreEn(types[0] ? dimensionDe(types[0]) : undefined);
       case 'sinus':
       case 'cosinus':
+        if (types[0]?.genre === 'formule') {
+          this.resultat.symbolique.typesNoeuds.set(expression.arguments[0]!, types[0]);
+          this.resultat.symbolique.expressionsFormules.add(expression);
+          return FORMULE;
+        }
         attendre(0, 'nombre', 'un angle en radians, en nombre');
         this.angleAttendu(mot, expression.arguments[0], types[0], expression.ligne);
         return NOMBRE;
@@ -4739,6 +4801,11 @@ class AnalysePage {
       case 'logarithme':
       case 'exponentielle':
       case 'tangente':
+        if (types[0]?.genre === 'formule') {
+          this.resultat.symbolique.typesNoeuds.set(expression.arguments[0]!, types[0]);
+          this.resultat.symbolique.expressionsFormules.add(expression);
+          return FORMULE;
+        }
         attendre(0, 'nombre', expression.operation === 'tangente' ? 'un angle en radians, en nombre' : 'un nombre');
         if (expression.operation === 'tangente') this.angleAttendu(mot, expression.arguments[0], types[0], expression.ligne);
         return NOMBRE;
@@ -5045,6 +5112,21 @@ class AnalysePage {
     }
     if (gaucheEcrit) typeGauche = this.typeDe(calcul.gauche);
     if (droiteEcrite) typeDroite = this.typeDe(calcul.droite);
+    // Propagation symbolique exacte (Zone 7) : dès qu'un opérande est une formule, tout le calcul devient une formule exacte.
+    if (typeGauche.genre === 'formule' || typeDroite.genre === 'formule') {
+      this.resultat.symbolique.typesNoeuds.set(calcul.gauche, typeGauche);
+      this.resultat.symbolique.typesNoeuds.set(calcul.droite, typeDroite);
+      for (const [membre, type] of [[calcul.gauche, typeGauche], [calcul.droite, typeDroite]] as const) {
+        if (estConnu(type) && type.genre !== 'formule' && type.genre !== 'nombre' && type.genre !== 'decimal') {
+          this.erreur(`impossible de combiner une formule et ${decrireType(type)} avec « ${calcul.operateur} » (${decrire(membre)}).`, calcul.ligne);
+        }
+      }
+      if (calcul.operateur === '/' && calcul.droite.type === 'Nombre' && calcul.droite.valeur === 0) {
+        this.erreur('division par zéro dans une formule : le dénominateur après « / » ne peut pas être 0.', calcul.ligne);
+      }
+      this.resultat.symbolique.expressionsFormules.add(calcul);
+      return FORMULE;
+    }
     // « a + b », « a - b » : deux matrices ; « 2 * a » : un nombre et une matrice.
     if ((calcul.operateur === '+' || calcul.operateur === '-') && estMatrice(typeGauche) && estMatrice(typeDroite) && (estMatriceConnue(typeGauche) || estMatriceConnue(typeDroite))) {
       this.resultat.calculsMatrices.set(calcul, { operation: calcul.operateur === '+' ? 'additionMatrices' : 'soustractionMatrices' });
@@ -5181,6 +5263,12 @@ class AnalysePage {
       if (partie.type !== 'variable') continue;
       // « {d en kilometres} », « {v en kilometres par heure} » : une mesure convertie à l'affichage.
       if (this.conversionDUnite(partie, chaine.ligne)) continue;
+      // « {constante e} », « {infini} » : constantes symboliques exactes dans un texte.
+      const brute = partie.valeur.trim();
+      if (brute === 'constante e' || (brute === 'infini' && !this.portees.chercher('infini'))) {
+        this.calculDuTexte(partie, { chemin: brute }, chaine.ligne);
+        continue;
+      }
       // « {prix en FC} » (argent) et « {n article} » (pluriel), décision L6.
       const habillage = habillageDe(partie.valeur);
       if ('erreur' in habillage) {
@@ -6359,6 +6447,8 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
       return ELEMENT_XML;
     case 'image':
       return IMAGE;
+    case 'formule':
+      return FORMULE;
     case 'dictionnaire':
       return INCONNU;
     case 'fonction':

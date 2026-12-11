@@ -105,6 +105,7 @@ typedef struct HObjetExterne {
 } HObjetExterne;
 #define H_EXTERNE_TABLEAU 1
 #define H_EXTERNE_IMAGE 2
+#define H_EXTERNE_FORMULE 3
 typedef struct { HObjet tete; HCode code; const char *nom; size_t captures; HValeur valeurs[]; } HFonction;
 
 /** Un champ d'une fiche écrite dans le programme : « fiche avec nom "Livre" et prix 12 ». */

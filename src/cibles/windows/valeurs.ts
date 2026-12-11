@@ -398,6 +398,7 @@ export class ExpressionsCs {
       case 'tournees':
       case 'emploiDuTemps':
       case 'affecter':
+      case 'symbolique':
         return 'null';
       case 'themeSombre':
         return 'Apparence.Sombre';

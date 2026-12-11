@@ -1,5 +1,6 @@
 import { ConstructeurTableaux } from './tableaux.js';
 import { traduireOperationOptim } from './optim.js';
+import { traduireEnFormuleExacte, traduireOperationSymbolique } from './symbolique.js';
 import { SIGNATURES_XML_ARCHIVES } from '../analyse/xml-archives.js';
 import { actionsPersistanceVue, localesChargeesDansVue } from './persistance.js';
 import { DESTINATIONS_PARTIES } from '../analyse/persistance.js';
@@ -638,7 +639,9 @@ class Construction {
   private readonly localesChargees = new Map<DeclarationVariable, string>();
 
   private initialeLocale(instruction: DeclarationVariable): Valeur {
-    const depart = this.valeur(instruction.valeur);
+    const depart = this.analyse.symbolique.expressionsFormules.has(instruction.valeur)
+      ? traduireEnFormuleExacte(instruction.valeur, this.analyse, (e) => this.valeur(e))
+      : this.valeur(instruction.valeur);
     const nom = this.localesChargees.get(instruction);
     return nom === undefined ? depart : { type: 'localeChargee', cache: { type: 'variable', nom }, depart };
   }
@@ -900,6 +903,18 @@ class Construction {
           });
           break;
 
+        case 'DeclarationSymbole':
+          for (const nom of instruction.noms) {
+            noeuds.push({
+              type: 'locale',
+              nom,
+              typeValeur: { genre: 'formule' },
+              valeur: { type: 'symbolique', noeud: { genre: 'symbole', nom, ligne: instruction.ligne }, ligne: instruction.ligne },
+              ligne: instruction.ligne,
+            });
+          }
+          break;
+
         case 'Variable':
           noeuds.push({
             type: 'locale',
@@ -1027,6 +1042,17 @@ class Construction {
         case 'Produire':
           actions.push({ type: 'produire', valeur: this.valeur(instruction.valeur) });
           break;
+        case 'DeclarationSymbole':
+          for (const nom of instruction.noms) {
+            actions.push({
+              type: 'locale',
+              nom,
+              typeValeur: { genre: 'formule' },
+              valeur: { type: 'symbolique', noeud: { genre: 'symbole', nom, ligne: instruction.ligne }, ligne: instruction.ligne },
+            });
+          }
+          break;
+
         case 'Variable':
           actions.push({
             type: 'locale',
@@ -1792,6 +1818,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'rien' };
     case 'OperationOptim':
       return traduireOperationOptim(expression, analyse, valeur);
+    case 'OperationSymbolique':
+      return traduireOperationSymbolique(expression, analyse, valeur);
     case 'SommeOptim':
     case 'AccesDecisionOptim':
       return { type: 'rien' };
@@ -1885,6 +1913,9 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'Champ':
       return { type: 'champ', id: analyse.champs.get(expression) ?? expression.nom };
     case 'Calcul': {
+      if (analyse.symbolique.expressionsFormules.has(expression)) {
+        return traduireEnFormuleExacte(expression, analyse, valeur);
+      }
       const decimal = analyse.calculsDecimaux.get(expression);
       if (decimal) return { type: 'generaliste', operation: decimal, arguments: [valeur(expression.gauche), valeur(expression.droite)] };
       // « a + b », « a - b », « 2 * a » sur des matrices : l'opération de matrices (le nombre vient d'abord).
@@ -2009,11 +2040,17 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'ListeRepetee':
       return { type: 'listeRepetee', nombre: valeur(expression.nombre), valeur: valeur(expression.valeur) };
     case 'OperationGeneraliste':
+      if (analyse.symbolique.expressionsFormules.has(expression)) {
+        return traduireEnFormuleExacte(expression, analyse, valeur);
+      }
       return { type: 'generaliste', operation: expression.operation, arguments: [
         ...expression.arguments.map(valeur),
         ...(SIGNATURES_XML_ARCHIVES[expression.operation] ? [{ type: 'nombre' as const, valeur: expression.ligne }] : []),
       ] };
     case 'OperationNombre':
+      if (analyse.symbolique.expressionsFormules.has(expression)) {
+        return traduireEnFormuleExacte(expression, analyse, valeur);
+      }
       return { type: 'operationNombre', operation: expression.operation, valeur: valeur(expression.valeur), ...(expression.diviseur ? { diviseur: valeur(expression.diviseur) } : {}) };
     case 'EtatUtilisateur':
       return { type: 'utilisateur', etat: expression.etat };

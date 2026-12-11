@@ -459,6 +459,62 @@ export function preparerSymboliqueWasm(options?: OptionsPreparationSymbolique): 
   return { dossier: dossierWasm, mjs: mjsPath, wasm: wasmPath, empreinteWasm };
 }
 
+export interface EnveloppeSymEngineNative {
+  installation: InstallationSymEngineNative;
+  objetWrapper: string;
+  drapeauxLien: string[];
+}
+
+/**
+ * Compile (une seule fois par version d'enveloppe et plateforme) `humalis-symbolique.cpp` en objet natif
+ * `humalis-symbolique.o` dans le cache Humalis, prêt à être lié par `cc` avec `libsymengine.a`.
+ */
+export function preparerEnveloppeSymEngine(options?: OptionsPreparationSymbolique): EnveloppeSymEngineNative {
+  const inst = trouverLibSymEngineNative(options) ?? preparerLibSymEngineNative(options);
+  const parent = join(dossierCacheSymbolique(options?.cache), 'symbolique');
+  const dossierObj = join(parent, `wrapper-${VERSION_SYMENGINE}-v${VERSION_ENVELOPPE_SYMBOLIQUE}-${platform()}-${arch()}`);
+  const hPath = join(dossierObj, 'humalis-symbolique.h');
+  const cppPath = join(dossierObj, 'humalis-symbolique.cpp');
+  const objPath = join(dossierObj, 'humalis-symbolique.o');
+  const shaPath = join(dossierObj, 'humalis-symbolique.cpp.sha256');
+  const shaSource = createHash('sha256').update(HUMALIS_SYMBOLIQUE_H + '\n' + HUMALIS_SYMBOLIQUE_CPP).digest('hex');
+
+  const dejaPret = existsSync(objPath) && existsSync(shaPath) && readFileSync(shaPath, 'utf8').trim() === shaSource;
+  if (!dejaPret) {
+    mkdirSync(dossierObj, { recursive: true });
+    writeFileSync(hPath, HUMALIS_SYMBOLIQUE_H);
+    writeFileSync(cppPath, HUMALIS_SYMBOLIQUE_CPP);
+    const cxx = process.env.CXX || 'c++';
+    try {
+      execFileSync(
+        cxx,
+        [
+          '-O2',
+          '-std=c++17',
+          `-I${dossierObj}`,
+          '-isystem', inst.dossierInclude,
+          '-isystem', inst.dossierBoostInclude,
+          '-c', cppPath,
+          '-o', objPath,
+        ],
+        { stdio: ['ignore', 'ignore', 'pipe'] },
+      );
+    } catch (err) {
+      const detail = err instanceof Error && 'stderr' in err ? String((err as { stderr?: unknown }).stderr ?? '') : String(err);
+      throw new Error(`la compilation de l'enveloppe C++ SymEngine a échoué : ${detail.slice(0, 600)}`);
+    }
+    writeFileSync(shaPath, shaSource + '\n');
+  }
+
+  const cppLib = platform() === 'darwin' ? '-lc++' : '-lstdc++';
+  const drapeauxLien = [
+    inst.bibliotheque,
+    ...(inst.teuchos ? [inst.teuchos] : []),
+    cppLib,
+  ];
+  return { installation: inst, objetWrapper: objPath, drapeauxLien };
+}
+
 /** Notice de licences tierces pour les projets qui emploient le calcul symbolique. */
 export function licencesTiercesSymbolique(cible: 'node' | 'c'): string {
   const mode = cible === 'c'

@@ -129,6 +129,8 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/analyse/tableaux.ts'), /\bhote\.erreur\(/g) +
       compter(lire('src/parser/optim.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/optim.ts'), /\bhote\.erreur\(/g) +
+      compter(lire('src/parser/symbolique.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/symbolique.ts'), /\bhote\.erreur\(/g) +
       compter(lire('src/analyse/agents-appareil.ts'), /\bhote\.erreur\(/g) +
       compter(lire('src/parser/vision.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/vision.ts'), /\berreur\(|gravite: 'erreur'/g) +
