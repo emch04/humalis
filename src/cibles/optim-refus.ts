@@ -13,7 +13,7 @@ import type { Diagnostic } from '../analyse/erreurs.js';
 import type { Application } from '../ri/types.js';
 import { ANCIENS_NOMS } from '../outils/cibles.js';
 
-const CIBLES_REFUSEES_DEFINITIVEMENT = new Set(['statique', 'carte', 'godot', 'ros2']);
+const CIBLES_REFUSEES_DEFINITIVEMENT = new Set(['statique', 'carte', 'godot', 'ros2', 'unreal']);
 const CIBLES_WEB_BUREAU = new Set(['web', 'desktop']);
 const CIBLES_MOBILE = new Set(['apple', 'android']);
 const CIBLES_TOUT_PERMIS = new Set(['programme', 'c', 'serveur', 'windows']);

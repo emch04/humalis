@@ -90,6 +90,8 @@ import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, insta
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
 import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT, VERSION_GODOT as VERSION_GODOT_CLI } from './cibles/godot/projet.js';
+import { genererProjetUnreal, verifierPourUnreal, fichiers3dPourUnreal, nomProjetUnreal, MARQUE_UNREAL, VERSION_UNREAL as VERSION_UNREAL_CLI } from './cibles/unreal/projet.js';
+import { trouverUnreal } from './cibles/unreal/outils.js';
 import { cheminsRes, DOSSIER_NATIF, estTexteGodot, placeDuFichierJoint, placeNatif } from './cibles/godot/natifs.js';
 import { iconeWindows } from './cibles/windows/icone.js';
 import { verifierAppareilPourLaCible } from './cibles/appareil.js';
@@ -141,6 +143,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible windows --sortie <dossier> [--serveur https://…] [--identifiant dev.exemple.app] [--mesurer]
   humalis compile <fichier.humalis> --cible linux --sortie <dossier> [--serveur https://…] [--mesurer]
   humalis compile <jeu.humalis> --cible godot --sortie <dossier> [--serveur https://…] [--identifiant org.exemple.jeu] [--equipe ABCDE12345] [--sans-importer]
+  humalis compile <scene.humalis> --cible unreal --sortie <dossier> [--sans-importer]
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
   humalis compile <fichier.humalis> --cible programme --natif --sortie <dossier> [--sans-construire]
@@ -192,8 +195,9 @@ compile   produit un projet complet pour la cible choisie : web (un site
           --natif, du C compilé en code machine ; avec --wasm, en
           WebAssembly), carte (le micrologiciel d'une carte ESP32), ros2
           (un paquet ROS 2), gazebo (un robot et son monde pour Gazebo
-          Harmonic, avec les nœuds, par docker compose) ou godot (un jeu en
-          projet Godot 4.6).
+          Harmonic, avec les nœuds, par docker compose), godot (un jeu en
+          projet Godot 4.6) ou unreal (une scène 3d en projet Unreal Engine
+          5.9).
 packs     compare les packs Astratra du compilateur à leur dernière version
           sur npm. Avec --verifier, dit si un projet déjà produit est en retard.
 editeur   le serveur de langage Humalis (LSP), sur l'entrée et la sortie
@@ -593,7 +597,7 @@ function compile(arguments_: string[]): number | Promise<number> {
     }
   }
 
-  if (cible === 'ros2' || cible === 'godot') {
+  if (cible === 'ros2' || cible === 'godot' || cible === 'unreal') {
     const refusOptim = [...verifierOptimPourLaCible(application, cible), ...verifierSymboliquePourLaCible(application, cible), ...verifierSimulationPourLaCible(application, cible)];
     if (refusOptim.length > 0) {
       afficherDiagnostics(refusOptim);
@@ -603,6 +607,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   }
   if (cible === 'ros2') return compileRos2(application, chemin, sortie, arguments_.includes('--sans-construire'));
   if (cible === 'godot') return compileGodot(application, chemin, sortie, option(arguments_, 'serveur'), { identifiant: option(arguments_, 'identifiant'), equipe: option(arguments_, 'equipe'), sansImporter: arguments_.includes('--sans-importer') });
+  if (cible === 'unreal') return compileUnreal(application, chemin, sortie, { sansImporter: arguments_.includes('--sans-importer') });
 
   // Les tuiles d'une carte viennent d'un fournisseur qui reçoit l'adresse IP des visiteurs : dit une fois.
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
@@ -1799,6 +1804,89 @@ function compileGodot(application: Application, chemin: string, sortie: string, 
     console.error(`Godot ${godot.version} est trop ancien pour ce projet (il faut Godot ${VERSION_GODOT_CLI} ou plus récent) : rien n'a été importé.`);
   }
   console.error(`Pour le lancer : godot --path ${sortie} ; pour l'ouvrir : Godot ${VERSION_GODOT_CLI} ou plus récent, « Importer » puis project.godot. Pour l'exporter : sh ${join(sortie, 'publier.sh')} macos | windows | linux | web | android | play | ios (voir LISEZMOI.md).`);
+  return 0;
+}
+
+/** « --cible unreal » : un projet Unreal Engine 5.9 (sans C++ en U1), réservé aux scènes 3d. */
+function compileUnreal(application: Application, chemin: string, sortie: string, reglages: { sansImporter: boolean }): number {
+  const refus = verifierPourUnreal(application);
+  if (refus.length > 0) {
+    afficherDiagnostics(refus);
+    console.error('\nLe programme ne peut pas être produit pour Unreal Engine : rien n\'a été écrit.');
+    return 1;
+  }
+  if (!dossierLibre(sortie, MARQUE_UNREAL)) return 1;
+  const nom = basename(chemin).replace(/\.humalis$/, '');
+  const medias = lireMedias(application, chemin);
+  if (!medias) return 1;
+
+  const fichiers3d = new Map<string, string>();
+  for (const { fichier, ligne } of fichiers3dPourUnreal(application)) {
+    const res = resoudreFichierProjet(dirname(chemin), fichier);
+    if (!res.ok) {
+      const message = res.motif === 'absent' ? `le fichier « ${fichier} » est introuvable (cherché à côté de ${basename(chemin)}).` : res.erreur;
+      direCommande(`Erreur, ${position(ligne)} : ${message}`, 'erreur', message, ligne);
+      return 1;
+    }
+    const octets = readFileSync(res.chemin);
+    fichiers3d.set(fichier, octets.toString('base64'));
+    if (!/\.gltf$/i.test(fichier)) continue;
+    let dependances: string[];
+    try {
+      dependances = fichiersDuGltf(fichier, octets);
+    } catch (e) {
+      const message = (e as Error).message;
+      direCommande(`Erreur, ${position(ligne)} : ${message}`, 'erreur', message, ligne);
+      return 1;
+    }
+    for (const dependance of dependances) {
+      const dep = resoudreFichierProjet(dirname(chemin), dependance);
+      if (!dep.ok) {
+        const message = dep.motif === 'absent' ? `le fichier « ${dependance} », que nomme « ${fichier} », est introuvable (cherché à côté de ${basename(chemin)}).` : dep.erreur;
+        direCommande(`Erreur, ${position(ligne)} : ${message}`, 'erreur', message, ligne);
+        return 1;
+      }
+      fichiers3d.set(dependance, readFileSync(dep.chemin).toString('base64'));
+    }
+  }
+
+  const { fichiers, diagnostics } = genererProjetUnreal(application, { nom, source: basename(chemin), medias, fichiers3d });
+  afficherDiagnostics(diagnostics);
+  if (diagnostics.some((d) => d.gravite === 'erreur')) {
+    console.error('\nLe programme ne peut pas être produit pour Unreal Engine : rien n\'a été écrit.');
+    return 1;
+  }
+  ecrire(sortie, fichiers);
+  if (aBlanc) return 0;
+
+  const nomProjet = nomProjetUnreal(nom);
+  console.error(`Projet Unreal Engine ${VERSION_UNREAL_CLI} écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
+
+  if (!reglages.sansImporter) {
+    const ue = trouverUnreal();
+    if (ue.ok) {
+      console.error(`Import et assemblage du niveau par Unreal Engine ${ue.version}…`);
+      const uprojectAbs = resolve(sortie, `${nomProjet}.uproject`);
+      const scriptAbs = resolve(sortie, 'Scripts', 'construire_projet.py');
+      const fini = spawnSync(ue.editeurCmd, [uprojectAbs, '-run=pythonscript', `-script=${scriptAbs}`, '-Unattended', '-NoSplash', '-stdout'], {
+        encoding: 'utf8',
+        timeout: 900_000,
+        maxBuffer: 64 * 1024 * 1024,
+      });
+      if (fini.error || fini.status !== 0) {
+        const detail = `${fini.stderr ?? ''}\n${fini.stdout ?? ''}`.trim().split('\n').slice(-20).join('\n');
+        console.error(`${detail}\nUnreal Engine n'a pas pu importer le projet (le projet est écrit) : ouvrez ${nomProjet}.uproject ou relancez avec --sans-importer.`);
+        return 1;
+      }
+      console.error('Niveau Unreal Engine assemblé (/Game/Cartes/Principale.umap).');
+    } else if (ue.raison === 'variable-invalide') {
+      console.error(ue.message);
+      return 1;
+    } else {
+      console.error(ue.message);
+    }
+  }
+  console.error(`Pour assembler le niveau : sh ${join(sortie, 'construire.sh')} (ou --apercu pour une capture hors écran) ; pour l'ouvrir : Unreal Engine ${VERSION_UNREAL_CLI}, ${nomProjet}.uproject (voir LISEZMOI.md).`);
   return 0;
 }
 

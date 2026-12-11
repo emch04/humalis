@@ -33,7 +33,7 @@ describe('lireLaCible : les nouveaux noms', () => {
     expect(lire('--cible', 'programme')).toEqual({ cible: 'programme' });
   });
   it('les autres cibles gardent leur nom', () => {
-    for (const nom of ['web', 'apple', 'android', 'windows', 'serveur', 'carte', 'ros2', 'godot'] as const) expect(lire('--cible', nom)).toEqual({ cible: nom });
+    for (const nom of ['web', 'apple', 'android', 'windows', 'serveur', 'carte', 'ros2', 'godot', 'unreal'] as const) expect(lire('--cible', nom)).toEqual({ cible: nom });
     expect(lire('--cible', 'carte', '--sans-construire')).toEqual({ cible: 'carte' });
     expect(lire('--cible', 'ros2', '--sans-construire')).toEqual({ cible: 'ros2' });
   });
@@ -98,7 +98,7 @@ describe('lireLaCible : les erreurs', () => {
 
 describe('les noms montrés', () => {
   it('la liste des noms : un nom par plateforme, aucun ancien nom', () => {
-    expect(NOMS_DES_CIBLES).toEqual(['web', 'apple', 'android', 'windows', 'linux', 'serveur', 'programme', 'carte', 'ros2', 'gazebo', 'godot']);
+    expect(NOMS_DES_CIBLES).toEqual(['web', 'apple', 'android', 'windows', 'linux', 'serveur', 'programme', 'carte', 'ros2', 'gazebo', 'godot', 'unreal']);
     for (const ancien of Object.keys(ANCIENS_NOMS)) expect(NOMS_DES_CIBLES).not.toContain(ancien);
   });
   it('nomMontre traduit le nom interne en nom de la commande', () => {
@@ -250,7 +250,7 @@ describe('de bout en bout : les anciens noms donnent exactement le même projet'
       for (const fichier of ['project.godot', 'principale.tscn', 'jeu.gd']) expect(existsSync(join(dossier, 'sortie', fichier)), fichier).toBe(true);
       // Une option d'une autre cible est refusée, et une cible inconnue cite godot parmi les noms.
       expect(lancer(dossier, 'compile', 'essai.humalis', '--cible', 'godot', '--statique', '--sortie', 'autre').code).toBe(2);
-      expect(lancer(dossier, 'compile', 'essai.humalis', '--cible', 'jeu', '--sortie', 'autre').texte).toContain('ros2, gazebo, godot');
+      expect(lancer(dossier, 'compile', 'essai.humalis', '--cible', 'jeu', '--sortie', 'autre').texte).toContain('ros2, gazebo, godot, unreal');
     } finally { rmSync(dossier, { recursive: true, force: true }); }
   }, 60_000);
 

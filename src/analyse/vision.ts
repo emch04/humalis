@@ -492,3 +492,14 @@ export function refusVisionPourGodot(racine: unknown): Diagnostic[] {
     message: `la cible godot ne prend pas en charge la vision (« ${vue.phrase} ») : compilez avec --cible web, --cible apple, --cible android, --cible windows, --cible programme, --cible programme --natif ou --cible ros2.`,
   }];
 }
+
+/** Diagnostic de refus pour la cible Unreal Engine 5. */
+export function refusVisionPourUnreal(racine: unknown): Diagnostic[] {
+  const vue = premiereVisionDans(racine);
+  if (!vue) return [];
+  return [{
+    gravite: 'erreur',
+    ligne: vue.ligne,
+    message: `la cible unreal ne prend pas en charge la vision (« ${vue.phrase} ») : compilez avec --cible web, --cible apple, --cible android, --cible windows, --cible programme, --cible programme --natif ou --cible ros2.`,
+  }];
+}

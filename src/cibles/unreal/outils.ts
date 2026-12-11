@@ -251,3 +251,20 @@ export function trouverFfmpeg(env: Record<string, string | undefined> = process.
   }
   return undefined;
 }
+
+/**
+ * Sur macOS avec Xcode récent, le rendu hors écran Metal d'Unreal (`-RenderOffScreen`) demande le composant
+ * Xcode « MetalToolchain » (`xcodebuild -downloadComponent MetalToolchain`). Hors macOS, renvoie toujours `true`.
+ */
+export function verifierMetalToolchainMac(plateforme: NodeJS.Platform = process.platform): { installe: boolean; detail?: string } {
+  if (plateforme !== 'darwin') return { installe: true };
+  const r = spawnSync('xcodebuild', ['-showComponent', 'MetalToolchain'], { encoding: 'utf8', timeout: 15_000 });
+  if (r.error) return { installe: false, detail: 'xcodebuild introuvable ou indisponible' };
+  const texte = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+  if (/Status:\s*installed/i.test(texte)) return { installe: true };
+  if (/Status:\s*uninstalled/i.test(texte)) {
+    return { installe: false, detail: 'composant Xcode MetalToolchain absent (xcodebuild -downloadComponent MetalToolchain)' };
+  }
+  // Ancien Xcode où Metal est intégré sans composant séparé.
+  return { installe: r.status === 0 };
+}
