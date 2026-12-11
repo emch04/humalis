@@ -7,6 +7,7 @@
 // Lancer : npm run build && HUMALIS_DUCKDB_EXTENSIONS=… NODE_PATH=… npm run essai:tableaux-pages
 //   HUMALIS_DUCKDB_EXTENSIONS : le dossier des extensions icu, parquet et json de DuckDB-WASM v1.5.4 (wasm_eh) ;
 //   sans lui, seul le site sans DuckDB est essayé. NODE_PATH : un node_modules qui contient Playwright.
+//   HUMALIS_MOTEUR_ESSAI=firefox ou webkit : dans Firefox ou WebKit au lieu de Chromium.
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -266,11 +267,15 @@ function tailles(dist) {
   return { total, lignes };
 }
 
-const { chromium } = chargerPlaywright();
+const pw = chargerPlaywright();
 mkdirSync(travail, { recursive: true });
-// Le Chromium complet de Playwright : son « headless shell » (Playwright 1.65, Chromium 159) ne fait tourner aucun
+// HUMALIS_MOTEUR_ESSAI=firefox ou webkit : les mêmes pages dans Firefox ou WebKit (les navigateurs de Playwright).
+const moteur = process.env.HUMALIS_MOTEUR_ESSAI;
+if (moteur && moteur !== 'firefox' && moteur !== 'webkit') throw new Error(`HUMALIS_MOTEUR_ESSAI=${moteur} : firefox ou webkit attendu.`);
+// Sinon le Chromium complet de Playwright : son « headless shell » (Playwright 1.65, Chromium 159) ne fait tourner aucun
 // requestAnimationFrame, même sur une page vide, et chaque clic y attend sans fin qu'un bouton soit « stable ».
-const navigateur = await chromium.launch({ channel: 'chromium' }).catch(() => chromium.launch());
+const navigateur = moteur ? await pw[moteur].launch() : await pw.chromium.launch({ channel: 'chromium' }).catch(() => pw.chromium.launch());
+console.log(`Navigateur : ${moteur ?? 'chromium'} ${navigateur.version()}`);
 try {
   // Un navigateur qui ne dessine aucune image fausserait tout l'essai : on le dit, au lieu d'accuser la page.
   const vide = await navigateur.newPage();

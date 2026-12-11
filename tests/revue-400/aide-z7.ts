@@ -189,11 +189,17 @@ export function playwright(): Playwright | undefined {
 export const SANS_NAVIGATEUR = playwright() === undefined;
 export const RAISON_SANS_NAVIGATEUR = 'Playwright est introuvable (NODE_PATH doit mener à un node_modules qui le contient) : essai de navigateur sauté.';
 
-/** Un Chromium sans fenêtre. */
+/**
+ * Un Chromium sans fenêtre ; HUMALIS_MOTEUR_ESSAI=firefox ou webkit rejoue les mêmes scénarios dans Firefox ou WebKit
+ * (les navigateurs de Playwright, sur la machine).
+ */
 export async function chromium(): Promise<any> {
   const p = playwright();
   if (!p) throw new Error(RAISON_SANS_NAVIGATEUR);
-  return p.chromium.launch();
+  const moteur = process.env.HUMALIS_MOTEUR_ESSAI;
+  const autre = moteur === 'firefox' ? p.firefox : moteur === 'webkit' ? p.webkit : undefined;
+  if (moteur && !autre) throw new Error(`HUMALIS_MOTEUR_ESSAI=${moteur} : firefox ou webkit attendu.`);
+  return (autre ?? p.chromium).launch();
 }
 
 /** Les lignes d'un programme : « > » en tête vaut quatre espaces. */

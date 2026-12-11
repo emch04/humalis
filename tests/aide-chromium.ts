@@ -4,7 +4,7 @@
  * (requestAnimationFrame ne se déclenche plus) et chaque clic attend en vain que l'élément soit stable. Un essai qui
  * choisit lui-même son canal le garde ; repli sur le shell quand il est seul installé (comme src/outils/tests-web.ts).
  */
-export type Playwright = { chromium: { launch: (o?: unknown) => Promise<any> } };
+export type Playwright = { chromium: { launch: (o?: unknown) => Promise<any> }; firefox?: { launch: (o?: unknown) => Promise<any> }; webkit?: { launch: (o?: unknown) => Promise<any> } };
 
 export function avecChromiumComplet<P extends Playwright>(module: P): P {
   const lancer = module.chromium.launch.bind(module.chromium);
