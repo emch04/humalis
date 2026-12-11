@@ -37,6 +37,7 @@ import { analyserFormeZone } from './zones.js';
 import { analyserFormeNavigation } from './navigation3d.js';
 import { analyserFormeMiseAuPoint } from './rendu-realiste.js';
 import { analyserFormeR3 } from './rendu-r3.js';
+import { analyserFormeLumiereStudio } from './lumieres-studio.js';
 import { EXEMPLES_R4 } from './rendu-r4.js';
 
 /** Ce que le parser prête à la 3D. */
@@ -151,6 +152,9 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
   // Palier R3 (phrases 68 et 69) : « reflets a … dans … », « eau a … de … ».
   const r3 = analyserFormeR3(flux, outils);
   if (r3) return r3;
+  // Zone 8 (P2 et P3) : « projecteur a … regardant … », « panneau lumineux a … de … par … regardant … ».
+  const studio = analyserFormeLumiereStudio(flux, outils);
+  if (studio) return studio;
   const token = flux.actuel();
   const zero: Expression = { type: 'Nombre', valeur: 0, ligne: token.ligne };
   const base = { type: 'FormeScene' as const, x: zero, y: zero, ligne: token.ligne };

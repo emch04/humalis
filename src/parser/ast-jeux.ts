@@ -52,7 +52,7 @@ export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 
  * physique) ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
  * `personnage` (« personnage a heros.x, heros.y, heros.z de 1,8 metres »).
  */
-export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'zone' | 'morceau' | 'navigation' | 'son' | 'acoustique' | 'repere' | 'miseAuPoint' | 'reflets' | 'eau';
+export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'projecteur' | 'panneau' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'zone' | 'morceau' | 'navigation' | 'son' | 'acoustique' | 'repere' | 'miseAuPoint' | 'reflets' | 'eau';
 
 /** Une forme d'une scène : « rectangle a x, y de 40 par 10 », « cercle a x, y de rayon 8 »… */
 export interface FormeScene {

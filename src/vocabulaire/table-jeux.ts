@@ -779,4 +779,17 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
       '    sequence "presentation" :\n        plan "un" de 0 a 4 secondes :\n            animer heure du ciel de 16,5 vers 18,5\n',
     ),
   }),
+  // ─── Les lumières de studio et d'architecture (Zone 8, P2 et P3) ───
+  mot({
+    mot: 'projecteur', categorie: 'element', concept: 'jeuTroisD.projecteur', contextes: ['tournure'],
+    cibles: jeu('cône dirigé dans les nuanceurs (SpotLight3D dans Godot, ASpotLight dans Unreal Engine 5)'),
+    description: '« projecteur a x, y, z regardant x2, y2, z2 avec angle 45 degres et intensite 8 et couleur "#fff1d6" et portee 15 metres [et ombres] » : une lumière conique dirigée (angle de 5 à 170 degrés, 45 par défaut).',
+    exemple: GARAGE(`${CUBE3D}        projecteur a 4, 3,2, 2 regardant 4, 0, 2 avec angle 45 degres et intensite 8 et couleur "#fff1d6" et portee 15 metres\n`),
+  }),
+  mot({
+    mot: 'panneau lumineux', categorie: 'element', concept: 'jeuTroisD.panneauLumineux', contextes: ['tournure'],
+    cibles: jeu('surface rectangulaire douce dans les nuanceurs (ARectLight dans Unreal Engine 5, lumière douce dans Godot)'),
+    description: '« panneau lumineux a x, y, z de L par H regardant x2, y2, z2 avec intensite 6 et couleur "#f7fbff" [et portee P metres] [et ombres] » : une surface rectangulaire lumineuse dirigée pour l’architecture et le studio.',
+    exemple: GARAGE(`${CUBE3D}        panneau lumineux a 0, 4, 2 de 4 par 1,5 regardant 0, 0,8, 0 avec intensite 6 et couleur "#f7fbff"\n`),
+  }),
 ];

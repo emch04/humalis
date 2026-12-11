@@ -2332,6 +2332,17 @@ export const CODES: Record<string, string> = {
   "sequence-animation-hors-plan": "HUM-4622",
   "sequence-inconnue": "HUM-4623",
   "sequence-jouer-hors-evenement": "HUM-4624",
+  "unreal-studio-place-manquante": "HUM-4512",
+  "unreal-studio-place-trois-nombres": "HUM-4513",
+  "unreal-studio-panneau-taille": "HUM-4514",
+  "unreal-studio-panneau-par": "HUM-4515",
+  "unreal-studio-regardant": "HUM-4516",
+  "unreal-studio-reglage-nombre": "HUM-4517",
+  "unreal-studio-reglage-unite": "HUM-4518",
+  "unreal-studio-reglage-inconnu": "HUM-4519",
+  "unreal-studio-de-trop": "HUM-4520",
+  "unreal-studio-angle-bornes": "HUM-4521",
+  "unreal-studio-meme-place": "HUM-4522",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

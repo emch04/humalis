@@ -125,6 +125,8 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/analyse/rendu-r3.ts'), /\bhote\.erreur\(/g) +
       compter(lire('src/parser/rendu-r4.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/rendu-r4.ts'), /\bhote\.(erreur|avertissement)\(/g) +
+      compter(lire('src/parser/lumieres-studio.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/lumieres-studio.ts'), /\bhote\.erreur\(/g) +
       compter(lire('src/parser/tableaux.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/tableaux.ts'), /\bhote\.erreur\(/g) +
       compter(lire('src/parser/optim.ts'), /new ErreurSyntaxique\(/g) +

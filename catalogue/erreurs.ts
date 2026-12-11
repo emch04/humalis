@@ -3,6 +3,7 @@ import { ENTREES_ERREURS_TABLEAUX } from './erreurs-tableaux';
 import { ENTREES_ERREURS_OPTIMISATION } from './erreurs-optimisation';
 import { ENTREES_ERREURS_SYMBOLIQUE } from './erreurs-symbolique';
 import { ENTREES_ERREURS_SEQUENCES } from './erreurs-sequences';
+import { ENTREES_ERREURS_UNREAL } from './erreurs-unreal';
 import { ENTREES_ERREURS_PERSISTANCE } from './erreurs-persistance';
 import { ENTREES_ERREURS_SALONS } from './erreurs-salons';
 /**
@@ -6236,4 +6237,5 @@ page "entree" :
   ...ENTREES_ERREURS_OPTIMISATION,
   ...ENTREES_ERREURS_SYMBOLIQUE,
   ...ENTREES_ERREURS_SEQUENCES,
+  ...ENTREES_ERREURS_UNREAL,
 ];

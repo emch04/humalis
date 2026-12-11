@@ -16,10 +16,11 @@ import { formeZone } from './zones.js';
 import { formeNavigation } from './navigation3d.js';
 import { formeMiseAuPoint, nombreEcrit } from './rendu-realiste.js';
 import { formeR3 } from './rendu-r3.js';
+import { formeLumiereStudio } from './lumieres-studio.js';
 import { materiauR4, terrainR4 } from './rendu-r4.js';
 
 /** Les formes qui ne vivent que dans une scène 3d. */
-export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'modeles', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard', 'terrain', 'zone', 'morceau', 'navigation', 'son', 'acoustique', 'repere', 'miseAuPoint', 'reflets', 'eau']);
+export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'modeles', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'projecteur', 'panneau', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard', 'terrain', 'zone', 'morceau', 'navigation', 'son', 'acoustique', 'repere', 'miseAuPoint', 'reflets', 'eau']);
 
 /** Les modèles acceptés : glTF 2.0, en un fichier (.glb) ou en JSON avec ses fichiers (.gltf). */
 export const EXTENSIONS_MODELES = /\.(glb|gltf)$/i;
@@ -93,6 +94,7 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
   formeSon3d(hote, forme, o);
   formeZone(hote, forme);
   formeR3(hote, forme, o);
+  formeLumiereStudio(hote, forme, o);
   terrainR4(hote, forme, o.materiaux);
   if (forme.genre === 'modele' && forme.fichier !== undefined && !EXTENSIONS_MODELES.test(forme.fichier)) {
     hote.erreur(`« ${forme.fichier} » n’est pas un modèle glTF : enregistrez-le en .glb (par exemple depuis Blender : Fichier › Exporter › glTF 2.0).`, forme.ligne);

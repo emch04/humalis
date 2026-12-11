@@ -174,6 +174,8 @@ export interface FormeRI {
   direction?: [Valeur, Valeur, Valeur];
   intensite?: Valeur;
   portee?: Valeur;
+  /** Zone 8 (P2) : angle d'ouverture d'un projecteur, en degrés (5 à 170). */
+  angle?: Valeur;
   /** Un dessin écrit à la main : son nom et ses réglages (des nombres). */
   natif?: { nom: string; reglages: { nom: string; valeur: Valeur }[] };
   /**
@@ -549,6 +551,7 @@ export function formeDe(forme: FormeScene, t: Traduire, avecAncre = false): Form
     ...(forme.direction ? { direction: forme.direction.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
     ...(forme.intensite ? { intensite: t.valeur(forme.intensite) } : {}),
     ...(forme.portee ? { portee: t.valeur(forme.portee) } : {}),
+    ...(forme.angle ? { angle: t.valeur(forme.angle) } : {}),
     ...(forme.natif ? { natif: { nom: forme.natif.nom, reglages: forme.natif.reglages.map((r) => ({ nom: r.nom, valeur: t.valeur(r.valeur) })) } } : {}),
     ...(forme.case ? { case: { numero: t.valeur(forme.case.numero), total: forme.case.total } } : {}),
     ...(ROLES_PHYSIQUES.has(forme) ? { physique: ROLES_PHYSIQUES.get(forme)!, cle: forme.ligne } : {}),
