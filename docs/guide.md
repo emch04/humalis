@@ -9126,14 +9126,14 @@ chose de faux.
 
 | | web | web --statique | linux | apple | android | windows | godot | unreal |
 |---|---|---|---|---|---|---|---|---|
-| Pages, éléments, styles, thème | oui | oui | oui | oui | oui | oui | jeux seulement : la page de la scène, dans l'interface | scènes 3d seulement (U1–U3 : niveaux statiques) |
+| Pages, éléments, styles, thème | oui | oui | oui | oui | oui | oui | jeux seulement : la page de la scène, dans l'interface | jeux et scènes 3d : la page de la scène et `par-dessus la scene` (UMG) |
 | Ton propre CSS | oui | oui | oui | en partie (règles d'une classe ; le reste est listé) ; au point près dans une page `dessinee pour`, `@media` et mode sombre compris | en partie (règles d'une classe ; le reste est listé) | en partie (règles d'une classe ; le reste est listé) | non | non |
-| Requêtes vers un serveur | oui | oui | oui | oui | oui | oui | non (les salons du multijoueur : oui) | non |
-| `memorisee` | oui | oui | oui | oui | oui | oui | oui | pas encore (U6) |
+| Requêtes vers un serveur | oui | oui | oui | oui | oui | oui | non (les salons du multijoueur : oui) | non (les salons du multijoueur : oui) |
+| `memorisee` | oui | oui | oui | oui | oui | oui | oui | oui (sauvegarde d'Unreal, `USaveGame`) |
 | `memorisee en secret` | non | non | oui | oui (Keychain) | oui (Keystore) | oui (chiffré par Windows) | non | non |
-| `essayer` | oui | non | oui | oui | oui | oui | oui | pas encore (U6) |
+| `essayer` | oui | non | oui | oui | oui | oui | oui | oui |
 | Raccourcis clavier | oui | oui | oui | oui | oui (clavier branché) | oui | non | non |
-| Vue native écrite à la main | non | non | non | oui (Swift, `sur apple`) | oui (Kotlin, `sur android`) | oui (C#, `sur windows`) | dans une scène 3d (GDScript ou scène Godot, `sur godot`) | pas encore (U7) |
+| Vue native écrite à la main | non | non | non | oui (Swift, `sur apple`) | oui (Kotlin, `sur android`) | oui (C#, `sur windows`) | dans une scène 3d (GDScript ou scène Godot, `sur godot`) | dans une scène 3d (C++, acteur `AActor`, `sur unreal`) |
 | Modules JavaScript (`utiliser module`) | oui | non | oui | non | non | non | non | non |
 | Le moteur Humalis | oui | non | oui | non | non | non | non (Godot dessine) | non (Unreal dessine : Lumen, Nanite) |
 | Graphiques, cartes, audio, vidéo, fichiers | oui | oui | oui | oui | oui | oui | non | non |
@@ -9142,10 +9142,10 @@ chose de faux.
 | Photo, scanner, Face ID, vibration, signature, hors ligne | oui (vibration : Android) | non | non | oui | oui | non | non | non |
 | `en arriere plan` | non | non | non | oui | oui | oui (tâche planifiée) | non | non |
 | Plan du site, aperçu de partage | oui | oui | non | non | non | non | non | non |
-| Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui | oui | scènes 3d seulement (`a chaque image` en U6 ; 2d refusée → Godot) |
+| Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui | oui | scènes 3d (module C++ : `a chaque image`, touches, manettes 1 à 4, sons placés, séquences ; 2d refusée → Godot) |
 | Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration | oui | non | oui | oui | oui | oui | oui (vibration de la manette) | non (2d refusée → Godot) |
-| Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | oui | oui | oui (U1–U3 : niveaux statiques multi-scènes, glTF Interchange + Nanite auto, PBR complet, projecteur/panneau lumineux, ciel/brouillard, rendu réaliste Lumen/LUT, mise au point, lumière indirecte, reflets, eau, vent, terrain, décors `.hscene` et instances HISM) |
-| Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs) | oui | non | oui | oui | oui | oui | oui | pas encore (Chaos en U7) |
+| Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | oui | oui | oui (glTF par Interchange + Nanite, PBR complet, projecteur et panneau lumineux, ciel et brouillard, rendu réaliste Lumen et LUT, mise au point, lumière indirecte, reflets, eau, vent, terrain, décors `.hscene`, animations des modèles, séquences filmées par `humalis filmer`) |
+| Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs) | oui | non | oui | oui | oui | oui | oui | oui (Chaos : corps, véhicules du greffon ChaosVehicles, personnages, rayons, caméra qui ne traverse pas les murs) |
 | Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) | non | non |
 | Vision par ordinateur (OpenCV 5.1.0) | oui (WebAssembly) | non | oui (WebAssembly) | oui (framework OpenCV) | oui (SDK Android NDK) | oui (enveloppe C par P/Invoke) | non | non |
 
@@ -11013,7 +11013,7 @@ redevance au-delà d'1 M$ pour les jeux et applications interactives ; 1 850 $/p
 architecture, automobile) uniquement au-delà d'1 M$ de chiffre d'affaires annuel brut (gratuit en dessous, sans
 redevance sur les vidéos). Unreal n'est jamais imposé.
 
-**État actuel (étapes U0 à U8).** La cible produit déjà le projet Unreal Engine 5.9 complet et assemble les niveaux 3D
+**État actuel (étapes U0 à U9, la Zone 8 est complète).** La cible produit déjà le projet Unreal Engine 5.9 complet et assemble les niveaux 3D
 statiques : primitives (`cube`, `sphere`, `plan`), modèles `.glb`/`.gltf` via Interchange avec Nanite automatique,
 matériaux PBR complets (albedo, métal, rugosité, relief, lueur, transparence, découpe, vernis `ClearCoat`,
 translucidité/verre), caméra et `mise au point` (`CineCameraActor`), soleil, lumières ponctuelles, lumière ambiante,
@@ -11025,7 +11025,8 @@ convertie en LUT PNG 256×16), `lumiere indirecte` (et `qui suit le soleil`), `r
 (`HierarchicalInstancedStaticMeshComponent`). Elle assemble aussi les séquences `ULevelSequence` (`/Game/Sequences/`) et rend les vidéos hors
 écran par Movie Render Queue + FFmpeg (`humalis filmer`, `humalis importer-blender`). Un jeu
 interactif y reçoit un module C++ (U6 et U7, ci-dessous) : logique, entrées, interface, sons, séquences, sauvegardes et
-physique Chaos. Chaque projet s'empaquette (U8) pour macOS, Windows, Linux, iOS et Android.
+physique Chaos. Chaque projet s'empaquette (U8) pour macOS, Windows, Linux, iOS et Android. La revue d'attaque (U9) et
+l'exemple de la zone, « La Villa et le Coupé », sont décrits à la fin de cette partie.
 
 ### Les jeux interactifs dans Unreal (module C++)
 
@@ -11086,7 +11087,9 @@ sh escalier-ue/jouer.sh            # lance le jeu (ou : sh jouer.sh --hors-ecran
 - **Les salons du multijoueur** (`rejoindre le salon`, `creer un salon`, `partager … avec le salon`, `envoyer evenement
   … au salon`, `quand un evenement … arrive`, `joueurs du salon`) : le même protocole que Godot et le web, vers votre
   serveur Humalis (`--serveur https://…` à la compilation). Le client WebSocket d'Unreal envoie pour origine
-  `http://<hôte du serveur>` : ajoutez-la à `HUMALIS_WEBSOCKET_ORIGINES` sur le serveur.
+  `http://<hôte du serveur>`, sans le port : la commande rappelle la valeur exacte à ajouter à
+  `HUMALIS_WEBSOCKET_ORIGINES` sur le serveur (par exemple `http://jeux.exemple.fr`), et le LISEZMOI du projet aussi.
+  La règle du serveur ne change pas : une origine qui n'y est pas est refusée.
 - **Ce qui n'est pas traduit est refusé avec sa ligne**, avant d'écrire quoi que ce soit : les tâches et les canaux (un
   jeu n'attend jamais), les dates, le réseau, le calcul sur la carte graphique.
 
@@ -11139,3 +11142,92 @@ page "plage" :
 scène et donne à chaque réglage la propriété du même nom, en majuscules de mots : `hauteur des vagues` renseigne
 `UPROPERTY() double HauteurVagues`. La phrase vaut aussi pour `utiliser dessin 3d "Fanion" … et sur unreal
 "./natif/Fanion.cpp"`.
+
+### La sécurité de la cible Unreal
+
+Un projet Unreal lit des fichiers venus d'ailleurs (modèles, décors, tables de couleurs, fichiers Blender) et lance des
+outils (Unreal, Blender, FFmpeg, RunUAT) : chaque entrée est vérifiée avant d'écrire quoi que ce soit.
+
+- **Les fichiers restent dans le projet.** Chaque `.glb`, `.gltf`, `.hscene`, `.cube`, son ou fichier C++ (`sur
+  unreal`) est lu par la résolution confinée du projet : `../`, un lien symbolique qui sort du dossier, un dossier
+  caché ou une adresse distante (`https://`, `file://`) dans un `.gltf` sont refusés avec la ligne. Un `.glb` tronqué,
+  une table `.cube` démesurée ou un décor qui nomme un modèle hors du projet le sont aussi.
+- **Aucun nom ne devient du code.** Les noms de pages, scènes, séquences, plans et les textes passent dans le Python
+  d'Unreal, les `.ini`, les scripts et le C++ comme des données échappées : un nom qui contient des guillemets, des
+  retours à la ligne ou une commande du shell reste un nom.
+- **Blender n'exécute rien.** `humalis importer-blender` lance toujours Blender avec `--background --factory-startup
+  --disable-autoexec` : un `.blend` qui embarque un script à exécution automatique est converti sans que le script
+  tourne.
+- **Le rendu vidéo est borné.** `humalis filmer` refuse une séquence de plus de 5 minutes (sauf `--duree-max`), arrête
+  Unreal au-delà de `--delai-max`, et garde 20 Gio libres sur chaque disque où il écrit (celui des images, celui de la
+  vidéo). La sortie porte l'extension de son format (`.mp4`, `.mov`, un dossier pour les images) : une faute de
+  frappe n'écrase pas un autre fichier.
+- **Le jeu résiste aux données qu'il reçoit.** Un JSON lu (une partie gardée, un message de salon relayé par le
+  serveur) est refusé au-delà de 512 niveaux imbriqués ; une liste démesurée ou la mémoire qui manque deviennent une
+  erreur Humalis, affichée avec sa ligne, et le jeu continue.
+- **L'empaquetage ne reçoit que des réglages vérifiés** : `HUMALIS_VERSION` (des nombres et des points) et
+  `HUMALIS_EQUIPE` (dix lettres et chiffres) sont contrôlés avant de lancer RunUAT ; aucun certificat, aucune équipe ni
+  aucun mot de passe n'est écrit dans le projet.
+
+### L'exemple de la zone : la Villa et le Coupé
+
+`exemples/cinema/villa/` réunit l'architecture et l'automobile : une maison d'architecte (béton, grandes baies vitrées,
+piscine, terrasse en bois, spots encastrés sous l'auvent) et un coupé à la peinture vernie, garé dans l'allée, avec ses
+animations `"phares"` et `"roues"`. Les modèles viennent de Blender, par un script reproductible
+(`blender -b --factory-startup -P fabriquer-villa.py`).
+
+```humalis
+site :
+    nom "La Villa et le Coupé"
+
+page "villa" :
+    variable voiture = fiche avec x 0 et y 0 et z 6 et rotation 20
+    variable parcours = [fiche avec x 5 et y 1,8 et z 10, fiche avec x 10 et y 2,6 et z 12, fiche avec x 16 et y 4 et z 16]
+    variable oliviers = [fiche avec x -9 et y 0 et z 3, fiche avec x 9 et y 0 et z -2, fiche avec x -7 et y 0 et z -8]
+
+    titre "La Villa et le Coupé"
+    texte "Une villa d'architecte et un coupé verni, filmés au soleil couchant en trois plans."
+
+    scene 3d "villa" de 1920 par 1080 avec description "Une villa d'architecte et un coupé verni au soleil couchant" :
+        rendu realiste avec halo 0,4
+        lumiere indirecte qui suit le soleil
+        etalonnage "soir-dore.cube" a 60 %
+        ciel avec heure 17,5 et nuages 0,25
+        lumiere du soleil venant de 0,7, -0,55, 0,45 avec intensite 3 et ombres sur 80 metres
+        brouillard entre 30 et 200 metres avec rayons du soleil
+        vent venant de 1, 0, 0,3 avec force 0,3
+        camera a 16, 3,5, 20 regardant 0, 2, 0 avec focale 35 millimetres et ouverture 4
+        projecteur a -2, 3,4, 2 regardant -2, 0, 2 avec angle 50 degres et intensite 6 et couleur "#ffdfae" et portee 12 metres et ombres
+        panneau lumineux a 0, 4,5, 6 de 4 par 1,2 regardant 0, 0,8, 6 avec intensite 5 et couleur "#eef6ff"
+        modele "villa.glb" a 0, 0, 0
+        modele "coupe.glb" a voiture.x, voiture.y, voiture.z avec rotation 0, voiture.rotation, 0 degres
+        modeles "olivier.glb" selon oliviers avec feuillage
+        eau a 7, 0,05, 2,5 de 8 par 3,4 avec couleur "#1e5f68" et vagues 0,08
+        reflets a 0, 2, 0 dans 24 par 6 par 20 metres
+
+    sequence "presentation" de 1920 par 1080 a 24 images par seconde :
+        qualite cinema
+        plan "arrivee" de 0 a 5 secondes :
+            deplacer camera de 18, 4, 22 vers 6, 2,5, 10 regardant 0, 2, 0 avec courbe douce
+            regler focale a 35 millimetres
+            animer heure du ciel de 16,5 vers 18,5
+            fondu depuis noir pendant 0,8 seconde
+        plan "voiture" de 5 a 9 secondes :
+            tourner camera autour de voiture a 11 metres et hauteur 1,8 metres de -30 a 45 degres
+            regler focale a 85 millimetres et ouverture a 2,8
+            mise au point sur voiture
+            jouer animation "phares" sur voiture a 5,5 secondes
+        plan "depart" de 9 a 12 secondes :
+            deplacer camera sur chemin parcours regardant voiture avec courbe douce
+            regler focale a 35 millimetres et ouverture a 4
+            fondu vers noir pendant 1 seconde
+```
+
+```sh
+humalis lancer villa.humalis                                    # l'aperçu, dans le navigateur
+humalis filmer villa.humalis --cible unreal --sortie villa.mp4  # le film, par Unreal Engine
+humalis filmer villa.humalis --cible unreal --qualite apercu --sortie essai.mp4
+```
+
+Le même fichier se regarde dans le navigateur (la séquence démarre à l'ouverture de la page) et donne le film par
+Unreal : les trois plans, l'heure du ciel qui descend, la mise au point sur le coupé et ses phares qui s'allument.

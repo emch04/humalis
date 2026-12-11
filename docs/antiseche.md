@@ -1811,6 +1811,18 @@ HUMALIS_EQUIPE=ABCDE12345 sh jeu-unreal/publier.sh ios
 sh jeu-unreal/publier.sh android
 ```
 
+### Jouer dans les salons depuis Unreal : l'origine à autoriser sur le serveur | Play in rooms from Unreal: the origin to allow on the server
+```terminal
+humalis compile jeu.humalis --cible unreal --sortie jeu-unreal --serveur https://jeux.exemple.fr
+HUMALIS_WEBSOCKET_ORIGINES=http://jeux.exemple.fr
+```
+
+### Filmer l'exemple de la Zone 8, la Villa et le Coupé | Film the Zone 8 example, the Villa and the Coupé
+```terminal
+humalis lancer exemples/cinema/villa/villa.humalis
+humalis filmer exemples/cinema/villa/villa.humalis --cible unreal --qualite apercu --sortie villa.mp4
+```
+
 ### Poser dans le jeu un acteur C++ écrit à la main pour Unreal | Place a hand-written C++ actor for Unreal in the game
 ```humalis racine
 utiliser composant "Ocean" sur web "./ocean.js" et sur unreal "./natif/Ocean.cpp"

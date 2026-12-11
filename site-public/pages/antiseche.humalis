@@ -1667,6 +1667,16 @@ page "antiseche" a l'adresse "/antiseche" :
                         HUMALIS_EQUIPE=ABCDE12345 sh jeu-unreal/publier.sh ios
                         sh jeu-unreal/publier.sh android
                 bloc avec style "aide-entree" :
+                    texte "Jouer dans les salons depuis Unreal : l'origine à autoriser sur le serveur" en anglais "Play in rooms from Unreal: the origin to allow on the server" avec style "aide-besoin"
+                    code terminal :
+                        humalis compile jeu.humalis --cible unreal --sortie jeu-unreal --serveur https://jeux.exemple.fr
+                        HUMALIS_WEBSOCKET_ORIGINES=http://jeux.exemple.fr
+                bloc avec style "aide-entree" :
+                    texte "Filmer l'exemple de la Zone 8, la Villa et le Coupé" en anglais "Film the Zone 8 example, the Villa and the Coupé" avec style "aide-besoin"
+                    code terminal :
+                        humalis lancer exemples/cinema/villa/villa.humalis
+                        humalis filmer exemples/cinema/villa/villa.humalis --cible unreal --qualite apercu --sortie villa.mp4
+                bloc avec style "aide-entree" :
                     texte "Poser dans le jeu un acteur C++ écrit à la main pour Unreal" en anglais "Place a hand-written C++ actor for Unreal in the game" avec style "aide-besoin"
                     code humalis :
                         utiliser composant "Ocean" sur web "./ocean.js" et sur unreal "./natif/Ocean.cpp"
