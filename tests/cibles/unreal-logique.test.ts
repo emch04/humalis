@@ -188,4 +188,57 @@ describe('cible Unreal (U6) : la logique en C++', () => {
   }, 120_000);
 });
 
+/** Le programme en C++ seul (sans comparaison avec Node), lancé dans un dossier où l'on a posé des fichiers. */
+function lancerCppSeul(source: string, nom: string, poses: Record<string, string> = {}) {
+  const r = compiler(source);
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`)).toEqual([]);
+  const dossier = mkdtempSync(join(dossierEssais, `${nom}-`));
+  try {
+    const { fichiers } = genererProgrammeCpp(r.application!, { nom, source: `${nom}.humalis` });
+    const cpp = join(dossier, 'cpp');
+    mkdirSync(cpp, { recursive: true });
+    ecrire(cpp, new Map([...fichiers].filter(([c]) => c === 'Programme.cpp' || c === 'HumalisValeur.h')), source, nom);
+    const c = compilerCpp(cpp, ['Programme.cpp'], 'programme');
+    expect(propre(c.stderr)).toBe('');
+    const ici = join(dossier, 'ici');
+    mkdirSync(ici, { recursive: true });
+    for (const [f, contenu] of Object.entries(poses)) writeFileSync(join(ici, f), contenu);
+    const fini = spawnSync(join(cpp, 'programme'), [], { cwd: ici, encoding: 'utf8', timeout: 60_000, env: { ...process.env, HUMALIS_DOSSIER: ici } });
+    return { code: fini.status, signal: fini.signal, sortie: fini.stdout, erreur: fini.stderr };
+  } finally {
+    rmSync(dossier, { recursive: true, force: true });
+  }
+}
+
+describe('cible Unreal (U9) : la logique en C++ face aux entrées piégées', () => {
+  // Une partie gardée, un message de salon relayé par le serveur ou un fichier lu peuvent venir d'ailleurs : le C++ du
+  // jeu répond par une erreur Humalis (que le jeu affiche, et qui ne l'arrête pas), jamais par un plantage.
+  it.skipIf(!avecCpp)('un JSON imbriqué à l\'excès (lu ou écrit) : refusé au-delà de 512 niveaux, comme la cible C', () => {
+    const lire = 'programme :\n    lire le fichier "profond.json" dans texte\n    variable v = lire json texte\n    afficher "lu"\n';
+    const profond = lancerCppSeul(lire, 'profond', { 'profond.json': `${'['.repeat(1_000_000)}${']'.repeat(1_000_000)}` });
+    expect(profond.signal).toBeNull();
+    expect(profond.code).toBe(1);
+    expect(profond.erreur).toContain('Erreur, ligne 3 : « lire json » : ce texte n\'est pas du JSON valide (la profondeur dépasse 512 niveaux imbriqués).');
+    const fiches = lancerCppSeul(lire, 'fiches', { 'profond.json': `${'{"a":'.repeat(600)}1${'}'.repeat(600)}` });
+    expect(fiches.code).toBe(1);
+    expect(fiches.erreur).toContain('512 niveaux');
+    const juste = lancerCppSeul(lire, 'juste', { 'profond.json': `${'['.repeat(512)}${']'.repeat(512)}` });
+    expect(juste).toMatchObject({ code: 0, sortie: 'lu\n' });
+    const ecrire = 'programme :\n    variable v = []\n    pour chaque i de 1 a 600 :\n        changer v par [v]\n    afficher en json de v\n';
+    const ecrit = lancerCppSeul(ecrire, 'ecrit');
+    expect(ecrit.code).toBe(1);
+    expect(ecrit.erreur).toContain('Erreur, ligne 5 : « en json de » : la valeur dépasse 512 niveaux imbriqués.');
+  }, 120_000);
+
+  it.skipIf(!avecCpp)('une liste démesurée : une erreur avec sa ligne, pas un arrêt brutal ; un code de sortie énorme reste défini', () => {
+    const enorme = lancerCppSeul('programme :\n    afficher "avant"\n    variable l = liste de 1000000000000000 fois 0\n    afficher nombre de l\n', 'enorme');
+    expect(enorme.signal).toBeNull();
+    expect(enorme.code).toBe(1);
+    expect(enorme.sortie).toBe('avant\n');
+    expect(enorme.erreur).toContain('Erreur, ligne 3 : la mémoire ne suffit pas');
+    // Le code de sortie suit la règle des entiers de 32 bits de JavaScript (4294967300 → 4), sans conversion indéfinie.
+    expect(lancerCppSeul('programme :\n    quitter avec le code 4294967300\n', 'code').code).toBe(4);
+  }, 120_000);
+});
+
 void existsSync;

@@ -1102,6 +1102,19 @@ public:
 		{
 			Dire(E);
 		}
+		// La mémoire qui manque (une liste démesurée) ou une autre exception du C++ : une erreur dite, le jeu continue.
+		catch (const std::bad_alloc&)
+		{
+			Dire(hm::erreur_memoire());
+		}
+		catch (const std::length_error&)
+		{
+			Dire(hm::erreur_memoire());
+		}
+		catch (const std::exception& X)
+		{
+			Dire(hm::erreur_de(X));
+		}
 		catch (const hm::Quitter& Q)
 		{
 			Arrete = true;
@@ -1730,8 +1743,10 @@ public:
 			Recus.Reset();
 			for (const FString& Texte : Lus)
 			{
+				// Un message mal formé, trop imbriqué ou trop gros (relayé par le serveur depuis un autre joueur) est ignoré.
 				try { Recevoir(hm::lire_json(hm::Valeur(VersTexte(Texte)))); }
 				catch (const hm::Erreur&) {}
+				catch (const std::exception&) {}
 			}
 			if (Fermeture) { const auto F = *Fermeture; Fermeture.reset(); Fermer(F.first, F.second); }
 		}

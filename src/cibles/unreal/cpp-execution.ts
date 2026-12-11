@@ -26,6 +26,7 @@ export const VALEUR_H = String.raw`// Produit par Humalis : les valeurs de la lo
 #pragma once
 
 #include <cstdint>
+#include <exception>
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -123,6 +124,10 @@ extern thread_local int ligne;
 extern std::string source;
 
 [[noreturn]] void erreur(const std::string& raison);
+/** La mémoire qui manque (std::bad_alloc, std::length_error) devenue une erreur Humalis, avec la ligne en cours. */
+Erreur erreur_memoire();
+/** Une autre exception du C++ devenue une erreur Humalis, avec la ligne en cours. */
+Erreur erreur_de(const std::exception& e);
 void refuser(const Valeur& message);
 [[noreturn]] void quitter(const Valeur& code);
 Valeur verifier_entier(const Valeur& v, const std::string& ou);
@@ -318,9 +323,11 @@ export const EXECUTION_CPP = String.raw`// Produit par Humalis : le moteur d'ex�
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <new>
 #include <random>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 
 extern "C" {
 double h_sinus_exact(double x);
@@ -411,13 +418,22 @@ void Fiche::retirer(const std::string& nom) {
 
 void erreur(const std::string& raison) { throw Erreur{raison, ligne}; }
 
+static const char* const MEMOIRE_INSUFFISANTE = "la mémoire ne suffit pas pour ce calcul (une liste ou un texte trop grand).";
+
+Erreur erreur_memoire() { return Erreur{MEMOIRE_INSUFFISANTE, ligne}; }
+
+Erreur erreur_de(const std::exception& e) { return Erreur{e.what(), ligne}; }
+
 void refuser(const Valeur& message) { erreur(en_texte(message)); }
 
 static double tronquer(double x) { return x >= 0.0 ? std::floor(x) : std::ceil(x); }
 
 void quitter(const Valeur& code) {
 	double c = en_double(code);
-	throw Quitter{std::isfinite(c) ? static_cast<int>(tronquer(c)) : 0};
+	if (!std::isfinite(c)) throw Quitter{0};
+	double m = std::fmod(tronquer(c), 4294967296.0);
+	if (m < 0.0) m += 4294967296.0;
+	throw Quitter{static_cast<int>(static_cast<std::int32_t>(static_cast<std::uint32_t>(m)))};
 }
 
 static std::string virgule(std::string t) {
@@ -1298,7 +1314,14 @@ Valeur liste_repetee(const Valeur& nombre, const Valeur& valeur) {
 		std::string ecrit = nombre.estNombre() ? nombre_js(nombre.nombre()) : en_texte(nombre);
 		erreur("« liste de " + ecrit + " fois … » : le nombre d'éléments est un entier, zéro ou plus.");
 	}
-	return Valeur(Liste(static_cast<size_t>(n), valeur));
+	if (n > 4294967295.0) erreur(MEMOIRE_INSUFFISANTE);
+	try {
+		return Valeur(Liste(static_cast<size_t>(n), valeur));
+	} catch (const std::bad_alloc&) {
+		erreur(MEMOIRE_INSUFFISANTE);
+	} catch (const std::length_error&) {
+		erreur(MEMOIRE_INSUFFISANTE);
+	}
 }
 
 Valeur premier(const Valeur& liste) {
@@ -1957,7 +1980,11 @@ static std::string json_texte(const std::string& t) {
 	return r + "\"";
 }
 
-std::string json(const Valeur& v, bool trier_cles) {
+/** Au plus 512 niveaux imbriqués, en lecture comme en écriture (comme la cible C) : la pile du jeu ne déborde jamais. */
+static const int JSON_PROFONDEUR = 512;
+
+static std::string json_niveau(const Valeur& v, bool trier_cles, int niveau) {
+	if ((v.estListe() || v.estFiche()) && niveau >= JSON_PROFONDEUR) erreur("« en json de » : la valeur dépasse 512 niveaux imbriqués.");
 	switch (v.genre()) {
 		case Valeur::Genre::Rien:
 		case Valeur::Genre::Fonction: return "null";
@@ -1966,19 +1993,21 @@ std::string json(const Valeur& v, bool trier_cles) {
 		case Valeur::Genre::Texte: return json_texte(v.texte());
 		case Valeur::Genre::Liste: {
 			std::vector<std::string> m;
-			for (const auto& x : v.liste()) m.push_back(json(x, trier_cles));
+			for (const auto& x : v.liste()) m.push_back(json_niveau(x, trier_cles, niveau + 1));
 			return "[" + joindre_textes(m, ",") + "]";
 		}
 		case Valeur::Genre::Fiche: {
 			std::vector<std::string> depart = cles_de(v.fiche());
 			if (trier_cles) depart = trier(depart, [](const std::string& a, const std::string& b) { return comparer_utf16(a, b); });
 			std::vector<std::string> m;
-			for (const auto& k : ordre_js(depart)) m.push_back(json_texte(k) + ":" + json(*v.fiche().trouver(k), trier_cles));
+			for (const auto& k : ordre_js(depart)) m.push_back(json_texte(k) + ":" + json_niveau(*v.fiche().trouver(k), trier_cles, niveau + 1));
 			return "{" + joindre_textes(m, ",") + "}";
 		}
 	}
 	return "null";
 }
+
+std::string json(const Valeur& v, bool trier_cles) { return json_niveau(v, trier_cles, 0); }
 
 std::string en_json(const Valeur& v) { return json(v, true); }
 
@@ -1986,6 +2015,17 @@ struct LecteurJson {
 	std::u32string t;
 	size_t i = 0;
 	std::string source_;
+	int niveau = 0;
+
+	/** Un niveau de plus (un tableau ou un objet ouvert) ; au-delà de 512, le texte est refusé. */
+	struct Niveau {
+		LecteurJson& j;
+		explicit Niveau(LecteurJson& lecteur) : j(lecteur) {
+			if (j.niveau >= JSON_PROFONDEUR) erreur("« lire json » : ce texte n'est pas du JSON valide (la profondeur dépasse 512 niveaux imbriqués).");
+			j.niveau++;
+		}
+		~Niveau() { j.niveau--; }
+	};
 
 	[[noreturn]] void refuse() {
 		if (i >= t.size()) erreur("« lire json » : ce texte n'est pas du JSON valide (fin inattendue).");
@@ -2071,6 +2111,7 @@ struct LecteurJson {
 		if (i >= t.size()) refuse();
 		char32_t c = t[i];
 		if (c == '{') {
+			Niveau n(*this);
 			i++;
 			Fiche d;
 			espaces();
@@ -2090,6 +2131,7 @@ struct LecteurJson {
 			}
 		}
 		if (c == '[') {
+			Niveau n(*this);
 			i++;
 			Liste l;
 			espaces();
@@ -2404,15 +2446,24 @@ int lancer(const std::function<void(const Valeur&)>& programme, int argc, char**
 	Liste arguments;
 	for (int i = 1; i < argc; i++) arguments.emplace_back(std::string(argv[i]));
 	int code = 0;
+	const auto dire = [&](const Erreur& e) {
+		std::cout.flush();
+		if (e.ligne > 0) std::cerr << "Erreur, ligne " << e.ligne << " : " << e.raison << '\n';
+		else std::cerr << "Erreur : " << e.raison << '\n';
+		code = 1;
+	};
 	try {
 		programme(Valeur(arguments));
 	} catch (const Quitter& q) {
 		code = q.code;
 	} catch (const Erreur& e) {
-		std::cout.flush();
-		if (e.ligne > 0) std::cerr << "Erreur, ligne " << e.ligne << " : " << e.raison << '\n';
-		else std::cerr << "Erreur : " << e.raison << '\n';
-		code = 1;
+		dire(e);
+	} catch (const std::bad_alloc&) {
+		dire(erreur_memoire());
+	} catch (const std::length_error&) {
+		dire(erreur_memoire());
+	} catch (const std::exception& x) {
+		dire(erreur_de(x));
 	}
 	std::cout.flush();
 	return code;
