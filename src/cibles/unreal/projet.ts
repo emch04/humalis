@@ -1380,7 +1380,7 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
     ['Scripts/capturer_apercu.py', SCRIPT_CAPTURER_APERCU_PY],
     ['construire.sh', scriptConstruireSh(nomProjet, Boolean(projetJeu))],
     ['construire.ps1', scriptConstruirePs1(nomProjet, Boolean(projetJeu))],
-    ['LISEZMOI.md', lisezmoi(options, nomProjet, scene) + (projetJeu ? lisezmoiDuJeu(nomProjet, projetJeu.jeu) : '')],
+    ['LISEZMOI.md', projetJeu ? lisezmoi(options, nomProjet, scene).replace("(aucun code C++ ni compilateur Xcode/Visual Studio n'est nécessaire pour ce projet de mise en scène)", '(ce projet est un jeu : son module C++ se compile avec Xcode, Visual Studio ou Clang, voir « Le jeu » plus bas)') + lisezmoiDuJeu(nomProjet, projetJeu.jeu) : lisezmoi(options, nomProjet, scene)],
   ]);
 
   for (const [chemin, contenu] of ressourcesGenerees) {

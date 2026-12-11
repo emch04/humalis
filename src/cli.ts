@@ -1892,8 +1892,23 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
   if (!reglages.sansImporter) {
     const ue = trouverUnreal();
     if (ue.ok) {
-      console.error(`Import et assemblage du niveau par Unreal Engine ${ue.version}…`);
       const uprojectAbs = resolve(sortie, `${nomProjet}.uproject`);
+      // Un jeu interactif (U6) a un module C++ : Unreal ne l'ouvre qu'une fois compilé (UnrealBuildTool, deux tâches à la
+      // fois pour une machine de 16 Go), avant les scripts d'éditeur.
+      const jeu = fichiers.has(`Source/${nomProjet}/${nomProjet}.Build.cs`);
+      if (jeu) {
+        console.error(`Compilation du module C++ du jeu par Unreal Engine ${ue.version}…`);
+        const windows = process.platform === 'win32';
+        const plateforme = windows ? 'Win64' : process.platform === 'darwin' ? 'Mac' : 'Linux';
+        const outil = windows ? join(ue.racine, 'Engine', 'Build', 'BatchFiles', 'Build.bat') : join(ue.racine, 'Engine', 'Build', 'BatchFiles', plateforme, 'Build.sh');
+        const construit = spawnSync(outil, [`${nomProjet}Editor`, plateforme, 'Development', `-Project=${uprojectAbs}`, '-WaitMutex', '-MaxParallelActions=2'], { encoding: 'utf8', timeout: 3_600_000, maxBuffer: 256 * 1024 * 1024 });
+        if (construit.error || construit.status !== 0) {
+          const detail = `${construit.stdout ?? ''}\n${construit.stderr ?? ''}`.split('\n').filter((l) => /error|erreur/i.test(l)).slice(0, 20).join('\n');
+          console.error(`${detail}\nUnreal Engine n'a pas pu compiler le module C++ du jeu (le projet est écrit) : ouvrez ${nomProjet}.uproject ou relancez avec --sans-importer.`);
+          return 1;
+        }
+      }
+      console.error(`Import et assemblage du niveau par Unreal Engine ${ue.version}…`);
       const scriptAbs = resolve(sortie, 'Scripts', 'construire_projet.py');
       const fini = spawnSync(ue.editeurCmd, [uprojectAbs, '-run=pythonscript', `-script=${scriptAbs}`, '-Unattended', '-NoSplash', '-stdout'], {
         encoding: 'utf8',
@@ -1905,6 +1920,14 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
         console.error(`${detail}\nUnreal Engine n'a pas pu importer le projet (le projet est écrit) : ouvrez ${nomProjet}.uproject ou relancez avec --sans-importer.`);
         return 1;
       }
+      if (jeu) {
+        const scriptJeu = resolve(sortie, 'Scripts', 'construire_jeu.py');
+        const importe = spawnSync(ue.editeurCmd, [uprojectAbs, '-run=pythonscript', `-script=${scriptJeu}`, '-Unattended', '-NoSplash', '-stdout'], { encoding: 'utf8', timeout: 900_000, maxBuffer: 64 * 1024 * 1024 });
+        if (importe.error || importe.status !== 0) {
+          console.error(`Unreal Engine n'a pas pu importer les modèles et les sons du jeu (le projet est écrit) : relancez sh ${join(sortie, 'construire.sh')}.`);
+          return 1;
+        }
+      }
       console.error('Niveau Unreal Engine assemblé (/Game/Cartes/Principale.umap).');
     } else if (ue.raison === 'variable-invalide') {
       console.error(ue.message);
@@ -1913,7 +1936,8 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
       console.error(ue.message);
     }
   }
-  console.error(`Pour assembler le niveau : sh ${join(sortie, 'construire.sh')} (ou --apercu pour une capture hors écran) ; pour l'ouvrir : Unreal Engine ${VERSION_UNREAL_CLI}, ${nomProjet}.uproject (voir LISEZMOI.md).`);
+  if (fichiers.has('jouer.sh')) console.error(`Pour compiler le jeu et assembler le niveau : sh ${join(sortie, 'construire.sh')} ; pour le lancer : sh ${join(sortie, 'jouer.sh')} (voir LISEZMOI.md).`);
+  else console.error(`Pour assembler le niveau : sh ${join(sortie, 'construire.sh')} (ou --apercu pour une capture hors écran) ; pour l'ouvrir : Unreal Engine ${VERSION_UNREAL_CLI}, ${nomProjet}.uproject (voir LISEZMOI.md).`);
   return 0;
 }
 

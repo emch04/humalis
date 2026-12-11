@@ -4,10 +4,10 @@
 #   humalis compile exemples/jeux/garage/garage.humalis --cible web --sortie garage
 #
 # Les modèles voiture.glb et bras.glb s'ouvrent et se modifient dans Blender ; ils sont lus à la compilation.
-# Le fanion est dessiné à la main : JavaScript (WebGL 2) pour le web, Swift (Metal) pour Apple, Kotlin (OpenGL ES) pour Android, C# (Direct3D 11) pour Windows.
+# Le fanion est dessiné à la main : JavaScript (WebGL 2) pour le web, Swift (Metal) pour Apple, Kotlin (OpenGL ES) pour Android, C# (Direct3D 11) pour Windows, C++ (un acteur) pour Unreal.
 # La physique est celle de Jolt, la même sur chaque appareil.
 
-utiliser dessin 3d "Fanion" sur web "./natif/fanion.js" et sur apple "./natif/Fanion.swift" et sur android "./natif/Fanion.kt" et sur windows "./natif/Fanion.cs"
+utiliser dessin 3d "Fanion" sur web "./natif/fanion.js" et sur apple "./natif/Fanion.swift" et sur android "./natif/Fanion.kt" et sur windows "./natif/Fanion.cs" et sur unreal "./natif/Fanion.cpp"
 
 page "garage" :
     materiau "beton" avec couleur "#9a9a96" et metal 0 et rugosite 0,9

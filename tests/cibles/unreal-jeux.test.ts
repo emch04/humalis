@@ -177,7 +177,8 @@ describe('cible Unreal (U6) : le projet d\'un jeu interactif', () => {
     const { fichiers } = projet(lire('garage/garage.humalis'), 'garage');
     expect(JSON.parse(fichiers.get('Garage.uproject')!).Plugins.map((p: { Name: string }) => p.Name)).toContain('ChaosVehiclesPlugin');
     expect(fichiers.get('Source/Garage/Garage.Build.cs')!).toContain('"ChaosVehicles"');
-    expect(fichiers.get('Source/Garage/HumalisVehicule.cpp')!).toContain('UChaosWheeledVehicleMovementComponent');
+    expect(fichiers.get('Source/Garage/HumalisVehicule.h')!).toContain('class UHumalisMouvement : public UChaosWheeledVehicleMovementComponent');
+    expect(fichiers.get('Source/Garage/HumalisVehicule.cpp')!).toContain('p.Vehicle.DisableConstraintSuspension');
     expect(fichiers.get('Source/Garage/HumalisReglages.h')!).toContain('#define HUMALIS_RAYON_ROUES 35.0');
     const jeu = JSON.parse(fichiers.get('Scripts/donnees_jeu.json')!);
     expect(jeu.modeles).toContain('Medias/modeles/voiture.glb');

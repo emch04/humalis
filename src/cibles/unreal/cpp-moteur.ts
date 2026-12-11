@@ -42,7 +42,7 @@ export function classeNative(fichier: string): string | undefined {
 // ─── Le module : règles de construction, cibles, point d'entrée ─────────────────────
 
 export function fichierBuildCs(r: ReglagesMoteurUnreal): string {
-  const dependances = ['Core', 'CoreUObject', 'Engine', 'InputCore', 'EnhancedInput', 'UMG', 'Slate', 'SlateCore', 'LevelSequence', 'MovieScene', 'PhysicsCore', 'AssetRegistry', 'AudioMixer'];
+  const dependances = ['Core', 'CoreUObject', 'Engine', 'InputCore', 'EnhancedInput', 'UMG', 'Slate', 'SlateCore', 'LevelSequence', 'MovieScene', 'PhysicsCore', 'AssetRegistry', 'AudioMixer', 'CinematicCamera'];
   if (r.vehicules) dependances.push('ChaosVehicles');
   return `// Produit par Humalis : les règles de construction du module du jeu (UnrealBuildTool).
 using UnrealBuildTool;
@@ -193,6 +193,7 @@ export const VEHICULE_H = String.raw`// Produit par Humalis : un véhicule à ro
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
 #include "ChaosVehicleWheel.h"
+#include "ChaosWheeledVehicleMovementComponent.h"
 #include "HumalisVehicule.generated.h"
 
 class UBoxComponent;
@@ -216,6 +217,18 @@ public:
 	UHumalisRoueArriere();
 };
 
+/** Le mouvement du véhicule : celui de Chaos, avec la raideur des ressorts de ce véhicule (selon sa masse). */
+UCLASS()
+class UHumalisMouvement : public UChaosWheeledVehicleMovementComponent
+{
+	GENERATED_BODY()
+public:
+	/** La raideur de chaque ressort, en N/cm (l'unité de Chaos). */
+	float Raideur = 266.5f;
+protected:
+	virtual void SetupVehicle(TUniquePtr<Chaos::FSimpleWheeledVehicle>& PVehicle) override;
+};
+
 UCLASS()
 class AHumalisVehicule : public APawn
 {
@@ -231,7 +244,7 @@ public:
 	TObjectPtr<UBoxComponent> Caisse;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Humalis")
-	TObjectPtr<UChaosWheeledVehicleMovementComponent> Mouvement;
+	TObjectPtr<UHumalisMouvement> Mouvement;
 };
 `;
 
@@ -242,7 +255,12 @@ export const VEHICULE_CPP = String.raw`// Produit par Humalis : le véhicule à 
 #include "HumalisReglages.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
 #include "Components/BoxComponent.h"
+#include "HAL/IConsoleManager.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
+
+/** La pulsation du ressort de la suspension de Jolt (1,5 Hz), et l'enfoncement au repos qu'elle donne (en cm). */
+static double HumalisPulsation() { return 2.0 * UE_DOUBLE_PI * 1.5; }
+static double HumalisCourseSuspension() { return 9.81 / (HumalisPulsation() * HumalisPulsation()) * 100.0; }
 
 static void HumalisReglerRoue(UChaosVehicleWheel* Roue, bool Avant)
 {
@@ -256,10 +274,16 @@ static void HumalisReglerRoue(UChaosVehicleWheel* Roue, bool Avant)
 	Roue->bAffectedByEngine = true;
 	Roue->MaxBrakeTorque = 1500.0f;
 	Roue->MaxHandBrakeTorque = 3000.0f;
-	Roue->SuspensionMaxRaise = 5.0f;
-	Roue->SuspensionMaxDrop = 15.0f;
+	// La suspension de Jolt : un ressort de 1,5 Hz amorti à moitié. Au repos, il s'enfonce de g / ω² = 11,04 cm : c'est
+	// sa course vers le bas (la roue au repos est alors à sa place) ; 10 cm restent pour s'enfoncer davantage.
+	Roue->SuspensionMaxRaise = 10.0f;
+	Roue->SuspensionMaxDrop = float(HumalisCourseSuspension());
+	Roue->SpringPreload = 0.0f;
 	Roue->SuspensionDampingRatio = 0.5f;
 	Roue->SweepShape = ESweepShape::Raycast;
+	// L'adhérence du pneu : celle du sol, sans le double de Chaos par défaut (le pneu de Jolt culmine à 1,2 fois le
+	// frottement du sol).
+	Roue->FrictionForceMultiplier = 1.2f;
 }
 
 UHumalisRoueAvant::UHumalisRoueAvant() { HumalisReglerRoue(this, true); }
@@ -267,14 +291,22 @@ UHumalisRoueArriere::UHumalisRoueArriere() { HumalisReglerRoue(this, false); }
 
 AHumalisVehicule::AHumalisVehicule()
 {
+	// Sans squelette, la suspension « par contrainte » de Chaos n'existe pas : celle par forces (ressort et amortisseur
+	// sur chaque roue, comme le véhicule de Jolt) la remplace.
+	if (IConsoleVariable* Suspension = IConsoleManager::Get().FindConsoleVariable(TEXT("p.Vehicle.DisableConstraintSuspension")))
+	{
+		Suspension->Set(1, ECVF_SetByCode);
+	}
 	Caisse = CreateDefaultSubobject<UBoxComponent>(TEXT("Caisse"));
 	Caisse->SetCollisionProfileName(TEXT("PhysicsActor"));
 	Caisse->SetSimulatePhysics(true);
 	Caisse->SetLinearDamping(0.05f);
 	Caisse->SetAngularDamping(0.05f);
 	RootComponent = Caisse;
-	Mouvement = CreateDefaultSubobject<UChaosWheeledVehicleMovementComponent>(TEXT("Mouvement"));
-	Mouvement->bRequiresControllerForInputs = false;
+	Mouvement = CreateDefaultSubobject<UHumalisMouvement>(TEXT("Mouvement"));
+	Mouvement->SetRequiresControllerForInputs(false);
+	// Le frein freine, et la marche arrière ne vient que d'une accélération négative (comme le moteur de Humalis).
+	Mouvement->bReverseAsBrake = false;
 	Mouvement->EngineSetup.MaxTorque = 500.0f;
 	Mouvement->EngineSetup.MaxRPM = 6000.0f;
 	Mouvement->EngineSetup.EngineIdleRPM = 1000.0f;
@@ -315,12 +347,34 @@ void AHumalisVehicule::Regler(const FVector& DemiCaisse, float Masse, int32 Roue
 		{
 			FChaosWheelSetup Roue;
 			Roue.WheelClass = i == 0 ? UHumalisRoueAvant::StaticClass() : UHumalisRoueArriere::StaticClass();
-			Roue.BoneName = NAME_None;
+			// Chaos demande un nom d'os à chaque roue ; sans squelette, il n'en lit que le nom (la place est AdditionalOffset).
+			Roue.BoneName = FName(*FString::Printf(TEXT("Roue%d"), Mouvement->WheelSetups.Num()));
 			// Le centre de la roue au repos : au ras du bas de la caisse, vers l'extérieur.
 			Roue.AdditionalOffset = FVector(X, Cote * (DemiCaisse.Y - 10.0), -DemiCaisse.Z);
 			Mouvement->WheelSetups.Add(Roue);
 		}
 	}
+	// Les composants sont déjà enregistrés (l'acteur naît avant d'être réglé) : la caisse et le véhicule sont recréés.
+	// La raideur de chaque ressort : sa part de la masse (un quart pour quatre roues), à 1,5 Hz (en N/cm, l'unité de Chaos).
+	Mouvement->Raideur = float(Masse / double(Mouvement->WheelSetups.Num()) * HumalisPulsation() * HumalisPulsation() / 100.0);
+	Caisse->RecreatePhysicsState();
+	Mouvement->RecreatePhysicsState();
+}
+
+void UHumalisMouvement::SetupVehicle(TUniquePtr<Chaos::FSimpleWheeledVehicle>& PVehicle)
+{
+	// Chaos lit la suspension sur l'objet par défaut de chaque classe de roue : la raideur de ce véhicule y est posée le
+	// temps de le construire, puis rendue.
+	TArray<TPair<UChaosVehicleWheel*, float>> Rendre;
+	for (const FChaosWheelSetup& Roue : WheelSetups)
+	{
+		if (!Roue.WheelClass) continue;
+		UChaosVehicleWheel* ParDefaut = Roue.WheelClass->GetDefaultObject<UChaosVehicleWheel>();
+		Rendre.Emplace(ParDefaut, ParDefaut->SpringRate);
+		ParDefaut->SpringRate = Raideur;
+	}
+	Super::SetupVehicle(PVehicle);
+	for (const TPair<UChaosVehicleWheel*, float>& R : Rendre) R.Key->SpringRate = R.Value;
 }
 `;
 
@@ -677,6 +731,7 @@ const JEU_CPP = String.raw`// Produit par Humalis : l'acteur du jeu (voir Humali
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/PointLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -935,7 +990,8 @@ public:
 	{
 		Monde = Jeu.GetWorld();
 		Joueur = UGameplayStatics::GetPlayerController(&Jeu, 0);
-		for (TActorIterator<ACineCameraActor> It(Monde); It; ++It) { Camera = *It; break; }
+		TActorIterator<ACineCameraActor> PremiereCamera(Monde);
+		if (PremiereCamera) Camera = *PremiereCamera;
 		if (!Camera)
 		{
 			Camera = Monde->SpawnActor<ACineCameraActor>(VersUnreal(0, 2, 8), FRotator::ZeroRotator);
@@ -945,14 +1001,13 @@ public:
 			Joueur->SetViewTarget(Camera);
 			Joueur->bShowMouseCursor = true;
 			Joueur->bEnableClickEvents = true;
-			PreparerEntrees();
 		}
 		hm::source = "jeu";
 		hm::dossier = VersTexte(FPaths::ProjectSavedDir() / TEXT("Humalis"));
 		IFileManager::Get().MakeDirectory(*VersFString(hm::dossier), true);
 		hm::afficheur = [](const std::string& Texte, bool SurErreur) {
-			if (SurErreur) UE_LOG(LogHumalis, Warning, TEXT("%s"), *VersFString(Texte));
-			else UE_LOG(LogHumalis, Display, TEXT("%s"), *VersFString(Texte));
+			if (SurErreur) { UE_LOG(LogHumalis, Warning, TEXT("%s"), *VersFString(Texte)); }
+			else { UE_LOG(LogHumalis, Display, TEXT("%s"), *VersFString(Texte)); }
 		};
 		hm::stockage = std::make_unique<FStockageUnreal>(*this);
 		FParse::Value(FCommandLine::Get(), TEXT("HumalisReleve="), CheminReleve);
@@ -1072,7 +1127,7 @@ public:
 		static TArray<TPair<FString, TArray<FKey>>> Liste;
 		if (Liste.Num() == 0)
 		{
-			auto T = [&](const TCHAR* Nom, std::initializer_list<FKey> Cles) { Liste.Add({ FString(TEXT("touche:")) + Nom, TArray<FKey>(Cles) }); };
+			auto T = [&](const TCHAR* Nom, std::initializer_list<FKey> Cles) { Liste.Emplace(FString(TEXT("touche:")) + Nom, TArray<FKey>(Cles)); };
 			T(TEXT("gauche"), { EKeys::Left }); T(TEXT("droite"), { EKeys::Right }); T(TEXT("haut"), { EKeys::Up }); T(TEXT("bas"), { EKeys::Down });
 			T(TEXT("espace"), { EKeys::SpaceBar }); T(TEXT("echap"), { EKeys::Escape }); T(TEXT("tab"), { EKeys::Tab }); T(TEXT("suppr"), { EKeys::Delete });
 			T(TEXT("retour"), { EKeys::BackSpace }); T(TEXT("debut"), { EKeys::Home }); T(TEXT("fin"), { EKeys::End });
@@ -1080,11 +1135,11 @@ public:
 			T(TEXT("controle"), { EKeys::LeftControl, EKeys::RightControl, EKeys::LeftCommand, EKeys::RightCommand });
 			T(TEXT("entree"), { EKeys::Enter }); T(TEXT("plus"), { EKeys::Add, EKeys::Equals }); T(TEXT("moins"), { EKeys::Subtract, EKeys::Hyphen });
 			const FKey Lettres[] = { EKeys::A, EKeys::B, EKeys::C, EKeys::D, EKeys::E, EKeys::F, EKeys::G, EKeys::H, EKeys::I, EKeys::J, EKeys::K, EKeys::L, EKeys::M, EKeys::N, EKeys::O, EKeys::P, EKeys::Q, EKeys::R, EKeys::S, EKeys::T, EKeys::U, EKeys::V, EKeys::W, EKeys::X, EKeys::Y, EKeys::Z };
-			for (int32 i = 0; i < 26; ++i) Liste.Add({ FString(TEXT("touche:")) + FString::Chr(TCHAR('a' + i)), { Lettres[i] } });
+			for (int32 i = 0; i < 26; ++i) Liste.Emplace(FString(TEXT("touche:")) + FString::Chr(TCHAR('a' + i)), TArray<FKey>{ Lettres[i] });
 			const FKey Chiffres[] = { EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
 			const FKey Pave[] = { EKeys::NumPadZero, EKeys::NumPadOne, EKeys::NumPadTwo, EKeys::NumPadThree, EKeys::NumPadFour, EKeys::NumPadFive, EKeys::NumPadSix, EKeys::NumPadSeven, EKeys::NumPadEight, EKeys::NumPadNine };
-			for (int32 i = 0; i < 10; ++i) Liste.Add({ FString(TEXT("touche:")) + FString::Chr(TCHAR('0' + i)), { Chiffres[i], Pave[i] } });
-			auto B = [&](const TCHAR* Nom, FKey Cle) { Liste.Add({ FString(TEXT("bouton:")) + Nom, { Cle } }); };
+			for (int32 i = 0; i < 10; ++i) Liste.Emplace(FString(TEXT("touche:")) + FString::Chr(TCHAR('0' + i)), TArray<FKey>{ Chiffres[i], Pave[i] });
+			auto B = [&](const TCHAR* Nom, FKey Cle) { Liste.Emplace(FString(TEXT("bouton:")) + Nom, TArray<FKey>{ Cle }); };
 			B(TEXT("a"), EKeys::Gamepad_FaceButton_Bottom); B(TEXT("b"), EKeys::Gamepad_FaceButton_Right); B(TEXT("x"), EKeys::Gamepad_FaceButton_Left); B(TEXT("y"), EKeys::Gamepad_FaceButton_Top);
 			B(TEXT("epaule gauche"), EKeys::Gamepad_LeftShoulder); B(TEXT("epaule droite"), EKeys::Gamepad_RightShoulder); B(TEXT("menu"), EKeys::Gamepad_Special_Right);
 			B(TEXT("haut"), EKeys::Gamepad_DPad_Up); B(TEXT("bas"), EKeys::Gamepad_DPad_Down); B(TEXT("gauche"), EKeys::Gamepad_DPad_Left); B(TEXT("droite"), EKeys::Gamepad_DPad_Right);
@@ -1135,9 +1190,17 @@ public:
 		return Entree ? Entree->GetActionValue(*Action) : FInputActionValue();
 	}
 
+	bool EntreesPretes = false;
+
 	void LireEntrees()
 	{
 		if (!Joueur) return;
+		// Enhanced Input : le contexte des touches est posé dès que le joueur a son entrée (après le début de la partie).
+		if (!EntreesPretes && Joueur->PlayerInput)
+		{
+			EntreesPretes = true;
+			PreparerEntrees();
+		}
 		const FVector2D S = Valeur(TEXT("souris")).Get<FInputActionValue::Axis2D>();
 		SourisPas = S;
 		float Mx = 0, My = 0;
@@ -1565,6 +1628,8 @@ public:
 			else if (FIntProperty* I = CastField<FIntProperty>(P)) I->SetPropertyValue(Adresse, int32(hm::nombre_ou(V, 0.0)));
 			else if (FBoolProperty* B = CastField<FBoolProperty>(P)) B->SetPropertyValue(Adresse, V.estBooleen() && V.booleen());
 			else if (FStrProperty* S = CastField<FStrProperty>(P)) S->SetPropertyValue(Adresse, VersFString(hm::en_texte(V)));
+			else continue;
+			UE_LOG(LogHumalis, Display, TEXT("Humalis : %s.%s = %s"), *A->GetClass()->GetName(), *Propriete, *VersFString(hm::en_texte(V)));
 		}
 	}
 #endif
@@ -1973,6 +2038,8 @@ public:
 		if (!Mobile) Racine->SetCollisionObjectType(ECC_WorldStatic);
 		Racine->SetPhysMaterialOverride(Matiere(F));
 		Racine->RegisterComponent();
+		// La place du corps : posée une fois la racine en place (un acteur sans racine ne garde pas sa place).
+		Acteur->SetActorTransform(FTransform(VersUnreal(Q), VersUnreal(C->Dernier[0], C->Dernier[1], C->Dernier[2])), false, nullptr, ETeleportType::TeleportPhysics);
 		if (C->Genre == TEXT("plan")) { Racine->AddLocalOffset(FVector(0, 0, -5.0)); }
 		if (Mobile)
 		{
