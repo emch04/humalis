@@ -7,7 +7,7 @@
  *   (`si … alors`, `au moins / au plus / exactement … parmi`) et cas impossible.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -23,6 +23,8 @@ import {
   trouverOrToolsNatif,
 } from '../src/cibles/commun/optim-ortools-natif.js';
 import { resoudreAvecOrtoolsPython } from './outils-optim.js';
+import { dossierCacheHumalis, VERSION_OPENCV } from '../src/cibles/commun/vision-natif.js';
+import { ATTENDUS_REFERENCE, imageReferenceTaches } from './helpers/images-reference.js';
 
 function executerSurNode(source: string): string | null {
   if (!trouverOrToolsNatif()) return null;
@@ -358,5 +360,103 @@ programme :
     const outC = executerSurC(source);
     if (outC !== null) expect(outC).toBe('impossible|vrai');
     if (ref) expect(ref.statut).toBe('impossible');
+  });
+});
+
+describe('Zone 6 + Zone 5 — Makefile C : optimisation et vision', { timeout: 60_000 }, () => {
+  const opencvNatif = join(dossierCacheHumalis(), 'opencv', `natif-${VERSION_OPENCV}`);
+  const avecOpenCvNatif =
+    existsSync(join(opencvNatif, 'lib', 'libopencv_core.a')) ||
+    existsSync(join(opencvNatif, 'lib', 'libopencv_core.dylib'));
+
+  it('produit un Makefile qui lie par $(CXX) pour OR-Tools seul et pour OR-Tools + vision', () => {
+    const seul = compiler(`programme :
+    variable plan = optimiser :
+        choisir x (nombre entier entre 1 et 3)
+        choisir y (nombre entier entre 1 et 3)
+        contrainte tous differents parmi [x, y]
+        maximiser x + 2 * y
+    afficher plan.statut
+`);
+    expect(seul.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const fichiersSeul = genererProgrammeC(seul.application!, { nom: 'seul', source: 'seul.humalis' });
+    const mkSeul = fichiersSeul.get('Makefile')!;
+    expect(mkSeul).toContain('humalis-ortools.cpp');
+    expect(mkSeul).toContain('$(CXX) -pthread -o programme');
+    expect(mkSeul).toContain('ORTOOLS_C ?=');
+    expect(mkSeul).not.toContain('OPENCV_PREFIX');
+    expect(mkSeul).not.toContain('humalis-vision.cpp');
+
+    const combine = compiler(`programme :
+    lire les octets du fichier "taches.png" dans brut
+    variable taches = taches de couleur rouge dans brut
+    variable plan = optimiser :
+        choisir x (nombre entier entre 1 et 3)
+        choisir y (nombre entier entre 1 et 3)
+        contrainte tous differents parmi [x, y]
+        maximiser x + 2 * y
+    afficher "{nombre de taches}|{plan.statut}"
+`);
+    expect(combine.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const fichiersCombine = genererProgrammeC(combine.application!, { nom: 'combine', source: 'combine.humalis' });
+    const mkCombine = fichiersCombine.get('Makefile')!;
+    expect(fichiersCombine.get('programme.c')).toContain('#include "humalis-vision-c.h"');
+    expect(fichiersCombine.get('programme.c')).toContain('#include "humalis-ortools.h"');
+    expect(mkCombine).toContain('humalis-vision.cpp');
+    expect(mkCombine).toContain('humalis-ortools.cpp');
+    expect(mkCombine).toContain('$(CXX) -pthread -o programme');
+    expect(mkCombine).toContain('OPENCV_PREFIX');
+    expect(mkCombine).toContain('ORTOOLS_C ?=');
+    expect(mkCombine).toContain('$(VISION_LDLIBS)');
+  });
+
+  it('compile via Makefile et exécute un programme C combinant optimiser (OR-Tools) et vision (OpenCV)', (ctx) => {
+    const instOr = trouverOrToolsNatif();
+    if (!avecOpenCvNatif || !instOr) {
+      const absents = [!avecOpenCvNatif ? `OpenCV ${VERSION_OPENCV}` : '', !instOr ? `OR-Tools ${VERSION_ORTOOLS}` : ''].filter(Boolean).join(' et ');
+      ctx.skip(`${absents} absent du cache Humalis`);
+      return;
+    }
+
+    const source = `programme :
+    lire les octets du fichier "taches.png" dans brut
+    variable taches = taches de couleur rouge dans brut
+    variable nb = nombre de taches
+    variable plan = optimiser :
+        choisir x (nombre entier entre 1 et 4)
+        choisir y (nombre entier entre 1 et 4)
+        contrainte tous differents parmi [x, y]
+        contrainte x + y est inferieur ou egal a nb + 4
+        maximiser 2 * x + y
+        en au plus 5 secondes
+    afficher "VISION:{nb}|OPTIM:{plan.statut}:{plan.objectif}:{plan.solution.x}:{plan.solution.y}"
+`;
+    const res = compiler(source);
+    expect(res.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const fichiers = genererProgrammeC(res.application!, { nom: 'combine', source: 'combine.humalis' });
+
+    const dir = mkdtempSync(join(tmpdir(), 'humalis-optim-vision-c-'));
+    try {
+      for (const [nom, contenu] of fichiers) {
+        const dest = join(dir, nom);
+        mkdirSync(join(dest, '..'), { recursive: true });
+        writeFileSync(dest, contenu);
+      }
+      writeFileSync(join(dir, 'taches.png'), imageReferenceTaches());
+
+      execFileSync('make', [`OPENCV_PREFIX=${opencvNatif}`, `ORTOOLS_C=${instOr.dossierInstall}`], {
+        cwd: dir,
+        stdio: 'pipe',
+      });
+      const sortie = execFileSync('./programme', [], { cwd: dir, encoding: 'utf8', timeout: 30000 }).trim();
+      const nb = ATTENDUS_REFERENCE.taches.nombreRouge;
+      // Avec nb = 2 : x + y <= 6, x != y dans [1, 4], max 2*x + y -> x = 4, y = 2, objectif = 10.
+      const xOpt = 4;
+      const yOpt = Math.min(3, nb + 4 - xOpt);
+      const objOpt = 2 * xOpt + yOpt;
+      expect(sortie).toBe(`VISION:${nb}|OPTIM:optimal:${objOpt}:${xOpt}:${yOpt}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
