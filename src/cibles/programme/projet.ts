@@ -468,6 +468,12 @@ ${nomJs(PRINCIPAL)}().then(() => {
     process.exitCode = 1;
   }
 });`;
+  const generalisteProgramme = avecSymbolique
+    ? sansRetrait(GENERALISTE_JS).replace(
+        "typeof v === 'object' ? JSON.stringify(v) : String(v)",
+        "typeof v === 'object' ? (estFormuleHumalis(v) ? String(v) : JSON.stringify(v)) : String(v)",
+      )
+    : sansRetrait(GENERALISTE_JS);
   const code = `#!/usr/bin/env node
 // Produit par Humalis depuis ${options.source} : un programme en ligne de commande.
 // Lancez-le avec : node programme.mjs (puis ses arguments). Il ne dépend que de Node.
@@ -475,7 +481,7 @@ import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, m
 import { spawnSync } from 'node:child_process';
 ${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecTableaux ? IMPORTS_TABLEAUX : ''}${avecOptim ? IMPORTS_OPTIM : ''}${avecSymbolique ? IMPORTS_SYMBOLIQUE_NODE : ''}${avecVision ? IMPORTS_VISION_NODE : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecVision ? visionNodeJs(avecVisionDnn) : ''}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecOptim ? OPTIM_NODE_JS : ''}${avecSymbolique ? SYMBOLIQUE_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
+${sansRetrait(LISTES_JS)}${generalisteProgramme}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecVision ? visionNodeJs(avecVisionDnn) : ''}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecOptim ? OPTIM_NODE_JS : ''}${avecSymbolique ? SYMBOLIQUE_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
 // ─── Les fonctions du fichier ────────────────────────────────────────────
 
 ${fonctions}

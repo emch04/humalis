@@ -7,7 +7,7 @@
 import type { NoeudSymboliqueRI, ValeurSymboliqueRI } from '../../ri/symbolique.js';
 import type { Valeur } from '../../ri/types.js';
 import { chaine } from '../web/noms.js';
-import { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE } from './symbolique-natif.js';
+import { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE } from './symbolique-meta.js';
 
 export const IMPORTS_SYMBOLIQUE_NODE = `import { fileURLToPath as cheminDeUrlSymHumalis, pathToFileURL as urlDeCheminSymHumalis } from 'node:url';
 import { dirname as dossierSymHumalis, join as joindreSymHumalis } from 'node:path';

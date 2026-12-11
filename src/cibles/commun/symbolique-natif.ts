@@ -15,17 +15,15 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { arch, cpus, homedir, platform } from 'node:os';
 import { join } from 'node:path';
+import { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE } from './symbolique-meta.js';
 
-export const VERSION_SYMENGINE = '0.15.0';
+export { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE };
 export const ADRESSE_SYMENGINE = `https://github.com/symengine/symengine/archive/refs/tags/v${VERSION_SYMENGINE}.tar.gz`;
 export const EMPREINTE_SYMENGINE = '9f75f0367221abd88b9b60ef7b104b4aa1e34e99d3152c3df2bb2467bad2f04f';
 
 export const VERSION_BOOST = '1.87.0';
 export const ADRESSE_BOOST = `https://github.com/boostorg/boost/releases/download/boost-${VERSION_BOOST}/boost-${VERSION_BOOST}-b2-nodocs.tar.xz`;
 export const EMPREINTE_BOOST = '3abd7a51118a5dd74673b25e0a3f0a4ab1752d8d618f4b8cea84a603aeecc680';
-
-/** Version interne de l'enveloppe C/WASM : incrémentée si l'ABI C ou l'implémentation C++ change. */
-export const VERSION_ENVELOPPE_SYMBOLIQUE = '1';
 
 export interface OptionsPreparationSymbolique {
   /** Dossier de cache Humalis (sinon HUMALIS_CACHE ou le dossier des caches du système). */
