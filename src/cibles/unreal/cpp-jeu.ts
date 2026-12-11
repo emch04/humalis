@@ -23,7 +23,7 @@ import { camel } from '../web/noms.js';
 import { constante } from '../godot/jeux2d.js';
 import { placeBandeauMesures } from '../commun/mesures-scene.js';
 import { CHAMPS_CORPS_NOMBRES } from '../../analyse/physique.js';
-import { GenerateurCpp, PorteeCpp, SANS_CONTRACTION, chaineCpp, nombreCpp, nomVariableCpp } from './cpp-logique.js';
+import { GenerateurCpp, PorteeCpp, SANS_CONTRACTION, chaineCpp, commentaireCpp, nombreCpp, nomVariableCpp } from './cpp-logique.js';
 import { nomActifSequence } from './sequences.js';
 
 /** Le nom d'actif Unreal d'un fichier ou d'un matériau : la règle de `_nom_actif` du script Python d'éditeur. */
@@ -670,7 +670,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
   // ─── La classe de la logique ─────────────────────────────────────────
 
   private methode(nom: string, commentaire: string, actions: Action[]): string {
-    const l = [`// ${commentaire}`, `void HumalisLogique::${nom}() {`];
+    const l = [`// ${commentaireCpp(commentaire)}`, `void HumalisLogique::${nom}() {`];
     this.actions(actions, this.portee(), l, '\t');
     l.push('}');
     return l.join('\n');
@@ -678,7 +678,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
 
   generer(): JeuCpp {
     const { scene, ecran } = this;
-    const origine = (ligne: number) => `(${this.source}, ligne ${ligneLocale(ligne)})`;
+    const origine = (ligne: number) => `(${commentaireCpp(this.source)}, ligne ${ligneLocale(ligne)})`;
     const { entrees } = this.entreesDeLInterface();
     const par = (d: Gestionnaire['declencheur']) => ecran.gestionnaires.filter((g) => g.declencheur === d);
     const images = par('image');
@@ -698,7 +698,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
     const corps: string[] = [];
     // L'état de départ, puis les variables mémorisées relues.
     {
-      const l = [`// L'état de départ de la page « ${ecran.nom} » ${origine(ecran.ligne)}.`, 'void HumalisLogique::etat_de_depart() {'];
+      const l = [`// L'état de départ de la page « ${commentaireCpp(ecran.nom)} » ${origine(ecran.ligne)}.`, 'void HumalisLogique::etat_de_depart() {'];
       const p = this.portee();
       for (const e of ecran.etat) {
         this.ligne = (e as { ligne?: number }).ligne ?? ecran.ligne;
@@ -726,7 +726,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
     }
     // Les événements.
     const evenement = (nom: string, titre: string, liste: Gestionnaire[], tantQue = false) => {
-      const l = [`// ${titre}`, `void HumalisLogique::${nom}() {`];
+      const l = [`// ${commentaireCpp(titre)}`, `void HumalisLogique::${nom}() {`];
       liste.forEach((g, i) => {
         this.ligne = g.ligne;
         const p = this.portee();
@@ -774,7 +774,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
     }
     // Les formes.
     {
-      const l = [`// La scène « ${scene.nom} » ${origine(scene.ligne)} : ses formes, dans l'ordre du dessin.`, 'hm::Liste HumalisLogique::formes() {', '\thm::Liste _dessin;'];
+      const l = [`// La scène « ${commentaireCpp(scene.nom)} » ${origine(scene.ligne)} : ses formes, dans l'ordre du dessin.`, 'hm::Liste HumalisLogique::formes() {', '\thm::Liste _dessin;'];
       this.formes(scene.corps, this.portee(), l, '\t', undefined, true);
       l.push('\treturn _dessin;', '}');
       corps.push(l.join('\n'));
@@ -788,7 +788,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
     }
     // L'interface.
     {
-      const l = [`// L'interface de la page « ${ecran.nom} » ${origine(ecran.ligne)} : la page autour de la scène, puis « par-dessus la scene ».`, 'hm::Liste HumalisLogique::interface_humalis() {', '\thm::Liste _ui;'];
+      const l = [`// L'interface de la page « ${commentaireCpp(ecran.nom)} » ${origine(ecran.ligne)} : la page autour de la scène, puis « par-dessus la scene ».`, 'hm::Liste HumalisLogique::interface_humalis() {', '\thm::Liste _ui;'];
       const p = this.portee();
       entrees.forEach((e, i) => this.elementsUi([e.noeud], e.place, p, l, '\t', `std::string("${e.place === 'page' ? 'p' : 'd'}${i}_")`));
       l.push('\treturn _ui;', '}');
@@ -802,7 +802,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
       ...ecran.calculs.map((c) => `\thm::Valeur ${nomVariableCpp(c.nom)};  // calculée après chaque événement`),
     ];
     const logiqueH = [
-      `// Produit par Humalis depuis « ${this.source} » : la logique du jeu (la page « ${ecran.nom} », la scène « ${scene.nom} »).`,
+      `// Produit par Humalis depuis « ${commentaireCpp(this.source)} » : la logique du jeu (la page « ${commentaireCpp(ecran.nom)} », la scène « ${commentaireCpp(scene.nom)} »).`,
       '// L\'état du jeu (les variables de la page), ses événements, puis à chaque image les formes de la scène et les éléments',
       '// de l\'interface, que le moteur du jeu (HumalisJeu.cpp) accorde avec des acteurs et des widgets d\'Unreal.',
       '#pragma once',
@@ -813,7 +813,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
       'public:',
       `\texplicit HumalisLogique(hm::Jeu& jeu) : jeu_(jeu), images_arretees_(${Math.max(1, images.length)}, false) {}`,
       '',
-      ...(membres.length ? [`\t// L'état de la page « ${ecran.nom} ».`, ...membres, ''] : []),
+      ...(membres.length ? [`\t// L'état de la page « ${commentaireCpp(ecran.nom)} ».`, ...membres, ''] : []),
       '\tvoid etat_de_depart();',
       '\tvoid garder();',
       '\tvoid calculer();',
@@ -841,7 +841,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
       '',
     ].join('\n');
     const logiqueCpp = [
-      `// Produit par Humalis depuis « ${this.source} » : la logique du jeu, en C++ (le moteur d'exécution : HumalisValeur.h).`,
+      `// Produit par Humalis depuis « ${commentaireCpp(this.source)} » : la logique du jeu, en C++ (le moteur d'exécution : HumalisValeur.h).`,
       SANS_CONTRACTION,
       '',
       '#include "HumalisLogique.h"',

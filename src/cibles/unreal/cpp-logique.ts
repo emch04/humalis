@@ -49,6 +49,14 @@ export function chaineCpp(texte: string): string {
   return `${r}"`;
 }
 
+/**
+ * Le texte d'un commentaire `//` : un nom écrit par l'auteur (une page, une scène, un fichier) ne doit jamais en sortir.
+ * Un retour à la ligne y commencerait du code ; un antislash en fin de ligne y avalerait la ligne suivante.
+ */
+export function commentaireCpp(texte: string): string {
+  return texte.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]/g, ' ').replace(/\\+$/, '');
+}
+
 /** Un nombre C++ de 64 bits, relu exactement (l'écriture la plus courte de JavaScript, que le C++ relit au plus proche). */
 export function nombreCpp(n: number): string {
   if (Number.isNaN(n)) return 'std::numeric_limits<double>::quiet_NaN()';
@@ -681,7 +689,7 @@ export class GenerateurCpp {
     for (const nom of this.nomsPris) p.blocs[0]!.add(nom);
     const signature = `fonction ${f.nom}${f.parametres.length ? ` avec ${f.parametres.map((q) => q.nom).join(' et ')}` : ''}`;
     const l = [
-      `// ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)})`,
+      `// ${commentaireCpp(`${signature} (${this.source}, ligne ${ligneLocale(f.ligne)})`)}`,
       `hm::Valeur ${classe}::${nomFonctionCpp(f.nom)}(${f.parametres.map((q) => `hm::Valeur ${this.parametre(q.nom)}`).join(', ')}) {`,
     ];
     const entree: string[] = [];
@@ -708,7 +716,7 @@ export class GenerateurCpp {
     const p = new PorteeCpp(false);
     p.blocs[0]!.add('v_arguments');
     p.types.set('arguments', { genre: 'liste', de: { genre: 'texte' } });
-    const l = [`// programme : (${this.source}, ligne ${ligneLocale(prog.ligne)})`, `void ${classe}::programme(hm::Valeur v_arguments) {`];
+    const l = [`// ${commentaireCpp(`programme : (${this.source}, ligne ${ligneLocale(prog.ligne)})`)}`, `void ${classe}::programme(hm::Valeur v_arguments) {`];
     this.actions(prog.corps, p, l, '\t');
     l.push('}');
     return l.join('\n');
@@ -737,7 +745,7 @@ export function genererProgrammeCpp(application: Application, options: { nom: st
   for (const f of application.fonctions) corps.push(g.fonction(f, classe));
   if (application.programme) corps.push(g.programme(classe));
   const programme = [
-    `// Produit par Humalis depuis « ${options.source} » : la logique du programme, en C++ (celle de la cible unreal).`,
+    `// Produit par Humalis depuis « ${commentaireCpp(options.source)} » : la logique du programme, en C++ (celle de la cible unreal).`,
     SANS_CONTRACTION,
     '',
     '#include "HumalisValeur.h"',
