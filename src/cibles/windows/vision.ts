@@ -22,7 +22,7 @@ project(humalis_vision CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(OpenCV ${VERSION_OPENCV} REQUIRED COMPONENTS core imgproc objdetect imgcodecs)
+find_package(OpenCV ${VERSION_OPENCV} REQUIRED COMPONENTS core imgproc objdetect imgcodecs calib video dnn)
 
 add_library(humalis-vision SHARED humalis-vision.cpp)
 target_compile_definitions(humalis-vision PRIVATE HUMALIS_VISION_EXPORTS)
@@ -47,6 +47,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 
 namespace Humalis;
 
@@ -65,10 +66,10 @@ internal static class VisionNatif
         public double CentreX;
         public double CentreY;
         public double Surface;
-        public int BoiteX;
-        public int BoiteY;
-        public int BoiteLargeur;
-        public int BoiteHauteur;
+        public double BoiteX;
+        public double BoiteY;
+        public double BoiteLargeur;
+        public double BoiteHauteur;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -87,10 +88,10 @@ internal static class VisionNatif
         public IntPtr Texte;
         public double CentreX;
         public double CentreY;
-        public int BoiteX;
-        public int BoiteY;
-        public int BoiteLargeur;
-        public int BoiteHauteur;
+        public double BoiteX;
+        public double BoiteY;
+        public double BoiteLargeur;
+        public double BoiteHauteur;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -99,6 +100,50 @@ internal static class VisionNatif
         public int Rouge;
         public int Vert;
         public int Bleu;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct HumalisMarqueur
+    {
+        public int Numero;
+        public double Coin0X, Coin1X, Coin2X, Coin3X;
+        public double Coin0Y, Coin1Y, Coin2Y, Coin3Y;
+        public double CentreX;
+        public double CentreY;
+        public int APose;
+        public double PosX, PosY, PosZ;
+        public double OrientX, OrientY, OrientZ;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct HumalisEtalonnage
+    {
+        public int Largeur;
+        public int Hauteur;
+        public double Fx, Fy, Cx, Cy;
+        public double M0, M1, M2, M3, M4, M5, M6, M7, M8;
+        public double D0, D1, D2, D3, D4;
+        public double Erreur;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct HumalisObjet
+    {
+        public IntPtr Etiquette;
+        public double Confiance;
+        public double BoiteX;
+        public double BoiteY;
+        public double BoiteLargeur;
+        public double BoiteHauteur;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct HumalisMouvement
+    {
+        public double X;
+        public double Y;
+        public double Amplitude;
+        public double Angle;
     }
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
@@ -151,6 +196,24 @@ internal static class VisionNatif
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void hv_liberer_octets(IntPtr octets);
+
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int hv_etalonner_camera(IntPtr[] images, nuint nbImages, int colonnes, int lignes, double tailleCaseM, out HumalisEtalonnage sortie, byte[] erreur, nuint tailleErreur);
+
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int hv_marqueurs(IntPtr img, out IntPtr outMarqueurs, out nuint outNb, byte[] erreur, nuint tailleErreur);
+
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void hv_liberer_marqueurs(IntPtr marqueurs);
+
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    internal static extern int hv_objets(IntPtr img, byte[] modeleOctets, nuint modeleTaille, string sha256, string? etiquettes, out IntPtr outObjets, out nuint outNb, byte[] erreur, nuint tailleErreur);
+
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void hv_liberer_objets(IntPtr objets, nuint nb);
+
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int hv_mouvement(IntPtr img1, IntPtr img2, out HumalisMouvement sortie, byte[] erreur, nuint tailleErreur);
 }
 
 public static partial class V
@@ -413,6 +476,155 @@ public static partial class V
             File.WriteAllBytes(cible, octets);
         }
         finally { VisionNatif.hv_liberer_image(img); }
+    }
+
+    public static Dictionary<string, object?> VisionEtalonner(object? source, object? colonnes, object? lignes, object? tailleCase)
+    {
+        if (source is not System.Collections.IEnumerable seq)
+            throw new InvalidOperationException("« etalonner la camera » attend une liste d'images.");
+        var ptrs = new List<IntPtr>();
+        try
+        {
+            foreach (var item in seq) ptrs.Add(DecoderVision(item));
+            if (ptrs.Count == 0) throw new InvalidOperationException("« etalonner la camera » attend au moins une image.");
+            var err = new byte[512];
+            var rc = VisionNatif.hv_etalonner_camera(ptrs.ToArray(), (nuint)ptrs.Count, Convert.ToInt32(Nombre(colonnes)), Convert.ToInt32(Nombre(lignes)), Nombre(tailleCase), out var etal, err, (nuint)err.Length);
+            if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de l'étalonnage de la caméra."));
+            return new Dictionary<string, object?>
+            {
+                ["largeur"] = (double)etal.Largeur,
+                ["hauteur"] = (double)etal.Hauteur,
+                ["fx"] = etal.Fx,
+                ["fy"] = etal.Fy,
+                ["cx"] = etal.Cx,
+                ["cy"] = etal.Cy,
+                ["matrice"] = new List<object?> { etal.M0, etal.M1, etal.M2, etal.M3, etal.M4, etal.M5, etal.M6, etal.M7, etal.M8 },
+                ["distorsion"] = new List<object?> { etal.D0, etal.D1, etal.D2, etal.D3, etal.D4 },
+                ["erreur"] = etal.Erreur,
+            };
+        }
+        finally
+        {
+            foreach (var p in ptrs) VisionNatif.hv_liberer_image(p);
+        }
+    }
+
+    public static List<object?> VisionMarqueurs(object? source)
+    {
+        var img = DecoderVision(source);
+        try
+        {
+            var err = new byte[512];
+            var rc = VisionNatif.hv_marqueurs(img, out var ptr, out var nb, err, (nuint)err.Length);
+            if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la détection de marqueurs."));
+            try
+            {
+                var liste = new List<object?>((int)nb);
+                var taille = Marshal.SizeOf<VisionNatif.HumalisMarqueur>();
+                for (var i = 0; i < (int)nb; i++)
+                {
+                    var m = Marshal.PtrToStructure<VisionNatif.HumalisMarqueur>(IntPtr.Add(ptr, i * taille));
+                    var coins = new List<object?>
+                    {
+                        new Dictionary<string, object?> { ["x"] = m.Coin0X, ["y"] = m.Coin0Y },
+                        new Dictionary<string, object?> { ["x"] = m.Coin1X, ["y"] = m.Coin1Y },
+                        new Dictionary<string, object?> { ["x"] = m.Coin2X, ["y"] = m.Coin2Y },
+                        new Dictionary<string, object?> { ["x"] = m.Coin3X, ["y"] = m.Coin3Y },
+                    };
+                    object? pos = m.APose != 0 ? new Dictionary<string, object?> { ["x"] = m.PosX, ["y"] = m.PosY, ["z"] = m.PosZ } : null;
+                    object? ori = m.APose != 0 ? new Dictionary<string, object?> { ["x"] = m.OrientX, ["y"] = m.OrientY, ["z"] = m.OrientZ } : null;
+                    liste.Add(new Dictionary<string, object?>
+                    {
+                        ["numero"] = (double)m.Numero,
+                        ["coins"] = coins,
+                        ["centre"] = new Dictionary<string, object?> { ["x"] = m.CentreX, ["y"] = m.CentreY },
+                        ["position"] = pos,
+                        ["orientation"] = ori,
+                    });
+                }
+                return liste;
+            }
+            finally { VisionNatif.hv_liberer_marqueurs(ptr); }
+        }
+        finally { VisionNatif.hv_liberer_image(img); }
+    }
+
+    public static List<object?> VisionObjets(object? source, object? modeleObj)
+    {
+        var modele = Texte(modeleObj).Trim();
+        if (string.IsNullOrEmpty(modele) || Path.IsPathRooted(modele) || modele.Contains("://") || modele.Split('/', '\\').Contains("..") || !modele.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("chemin de modèle ONNX interdit : utilisez un chemin relatif .onnx dans le projet.");
+        var racine = Path.GetFullPath(Directory.GetCurrentDirectory());
+        var manifesteChemin = Path.Combine(racine, "humalis.modeles.json");
+        if (!File.Exists(manifesteChemin))
+            throw new InvalidOperationException($"fichier « humalis.modeles.json » introuvable pour vérifier le modèle « {modele} ».");
+        using var doc = JsonDocument.Parse(File.ReadAllText(manifesteChemin));
+        if (!doc.RootElement.TryGetProperty(modele, out var entree) || !entree.TryGetProperty("sha256", out var shaProp))
+            throw new InvalidOperationException($"le modèle « {modele} » n'est pas déclaré avec son empreinte sha256 dans humalis.modeles.json.");
+        var sha = (shaProp.GetString() ?? "").Trim().ToLowerInvariant();
+        if (sha.Length != 64) throw new InvalidOperationException($"empreinte sha256 invalide pour « {modele} » dans humalis.modeles.json.");
+        string? etiq = null;
+        if (entree.TryGetProperty("etiquettes", out var etProp) && etProp.ValueKind == JsonValueKind.Array)
+        {
+            var noms = new List<string>();
+            foreach (var el in etProp.EnumerateArray()) noms.Add(el.GetString() ?? "");
+            etiq = string.Join("\n", noms);
+        }
+        var cible = Path.GetFullPath(Path.Combine(racine, modele));
+        var prefixe = racine.EndsWith(Path.DirectorySeparatorChar) ? racine : racine + Path.DirectorySeparatorChar;
+        if (!cible.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("le chemin du modèle ONNX ne peut pas sortir du projet.");
+        var modOctets = File.ReadAllBytes(cible);
+        var img = DecoderVision(source);
+        try
+        {
+            var err = new byte[512];
+            var rc = VisionNatif.hv_objets(img, modOctets, (nuint)modOctets.Length, sha, etiq, out var ptr, out var nb, err, (nuint)err.Length);
+            if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la détection d'objets ONNX."));
+            try
+            {
+                var liste = new List<object?>((int)nb);
+                var taille = Marshal.SizeOf<VisionNatif.HumalisObjet>();
+                for (var i = 0; i < (int)nb; i++)
+                {
+                    var o = Marshal.PtrToStructure<VisionNatif.HumalisObjet>(IntPtr.Add(ptr, i * taille));
+                    var et = o.Etiquette == IntPtr.Zero ? "" : (Marshal.PtrToStringUTF8(o.Etiquette) ?? "");
+                    liste.Add(new Dictionary<string, object?>
+                    {
+                        ["etiquette"] = et,
+                        ["confiance"] = o.Confiance,
+                        ["boite"] = new Dictionary<string, object?> { ["x"] = o.BoiteX, ["y"] = o.BoiteY, ["largeur"] = o.BoiteLargeur, ["hauteur"] = o.BoiteHauteur },
+                    });
+                }
+                return liste;
+            }
+            finally { VisionNatif.hv_liberer_objets(ptr, nb); }
+        }
+        finally { VisionNatif.hv_liberer_image(img); }
+    }
+
+    public static Dictionary<string, object?> VisionMouvement(object? source1, object? source2)
+    {
+        var img1 = DecoderVision(source1);
+        try
+        {
+            var img2 = DecoderVision(source2);
+            try
+            {
+                var err = new byte[512];
+                var rc = VisionNatif.hv_mouvement(img1, img2, out var mv, err, (nuint)err.Length);
+                if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec du calcul de mouvement."));
+                return new Dictionary<string, object?>
+                {
+                    ["x"] = mv.X,
+                    ["y"] = mv.Y,
+                    ["amplitude"] = mv.Amplitude,
+                    ["angle"] = mv.Angle,
+                };
+            }
+            finally { VisionNatif.hv_liberer_image(img2); }
+        }
+        finally { VisionNatif.hv_liberer_image(img1); }
     }
 
     public static object? PlusGrandeDe(object? source)

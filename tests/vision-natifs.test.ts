@@ -32,7 +32,12 @@ const SOURCE_PAGE_VISION = `page "atelier" :
         variable cible = la plus grande de taches_rouges
         variable segs = lignes dans contours
         variable qrs = codes qr dans cliche
-        changer resume par "{petite.largeur}x{petite.hauteur} p={p.rouge} t={nombre de taches_hex} s={cible.surface} l={nombre de segs} q={nombre de qrs}"
+        variable tags = marqueurs dans cliche
+        variable objs = objets dans cliche avec le modele "modeles/yolo.onnx"
+        variable flux = mouvement entre cliche et gris
+        variable photos = [cliche]
+        etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage
+        changer resume par "{petite.largeur}x{petite.hauteur} p={p.rouge} t={nombre de taches_hex} s={cible.surface} l={nombre de segs} q={nombre de qrs} m={nombre de tags} o={nombre de objs} f={flux.x} e={etalonnage.fx}"
         enregistrer contours dans "sortie/bords.png"
 `;
 
@@ -55,6 +60,10 @@ describe('Vision S7 — cibles natives (Apple, Android, Windows)', () => {
     expect(visionSwift).toContain('hv_decoder');
     expect(visionSwift).toContain('hv_taches');
     expect(visionSwift).toContain('hv_codes_qr');
+    expect(visionSwift).toContain('hv_etalonner_camera');
+    expect(visionSwift).toContain('hv_marqueurs');
+    expect(visionSwift).toContain('hv_objets');
+    expect(visionSwift).toContain('hv_mouvement');
     expect(visionSwift).toContain('func plusGrandeDeHumalis');
 
     const pkg = fichiers.get('VisionHumalis/Package.swift');
@@ -125,13 +134,17 @@ describe('Vision S7 — cibles natives (Apple, Android, Windows)', () => {
     expect(cmakeRacine).toContain('add_subdirectory(vision)');
 
     const cmakeVision = fichiers.get('app/src/main/cpp/vision/CMakeLists.txt') ?? '';
-    expect(cmakeVision).toContain(`find_package(OpenCV ${VERSION_OPENCV} REQUIRED COMPONENTS core imgproc objdetect imgcodecs)`);
+    expect(cmakeVision).toContain(`find_package(OpenCV ${VERSION_OPENCV} REQUIRED COMPONENTS core imgproc objdetect imgcodecs calib video dnn)`);
     expect(cmakeVision).toContain(EMPREINTE_OPENCV_ANDROID);
     expect(fichiers.has('app/src/main/cpp/vision/humalis-vision.h')).toBe(true);
     expect(fichiers.has('app/src/main/cpp/vision/humalis-vision.cpp')).toBe(true);
     const jni = fichiers.get('app/src/main/cpp/vision/pont_jni.cpp') ?? '';
     expect(jni).toContain('VisionHumalis_nativeTaches');
     expect(jni).toContain('VisionHumalis_nativeCodesQr');
+    expect(jni).toContain('VisionHumalis_nativeEtalonner');
+    expect(jni).toContain('VisionHumalis_nativeMarqueurs');
+    expect(jni).toContain('VisionHumalis_nativeObjets');
+    expect(jni).toContain('VisionHumalis_nativeMouvement');
 
     const gradle = fichiers.get('app/build.gradle.kts') ?? '';
     expect(gradle).toContain('externalNativeBuild');
@@ -183,7 +196,12 @@ describe('Vision S7 — cibles natives (Apple, Android, Windows)', () => {
         variable cible = la plus grande de taches_rouges
         variable segs = lignes dans contours
         variable qrs = codes qr dans cliche
-        changer resume par "{petite.largeur}x{petite.hauteur} p={p.rouge} t={nombre de taches_hex} s={cible.surface} l={nombre de segs} q={nombre de qrs}"
+        variable tags = marqueurs dans cliche
+        variable objs = objets dans cliche avec le modele "modeles/yolo.onnx"
+        variable flux = mouvement entre cliche et gris
+        variable photos = [cliche]
+        etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage
+        changer resume par "{petite.largeur}x{petite.hauteur} p={p.rouge} t={nombre de taches_hex} s={cible.surface} l={nombre de segs} q={nombre de qrs} m={nombre de tags} o={nombre de objs} f={flux.x} e={etalonnage.fx}"
         enregistrer contours dans "sortie/bords.png"
 `;
     const res = compiler(sourceWin);
@@ -198,8 +216,16 @@ describe('Vision S7 — cibles natives (Apple, Android, Windows)', () => {
     expect(visionCs).toContain('hv_decoder');
     expect(visionCs).toContain('hv_taches');
     expect(visionCs).toContain('hv_codes_qr');
+    expect(visionCs).toContain('hv_etalonner_camera');
+    expect(visionCs).toContain('hv_marqueurs');
+    expect(visionCs).toContain('hv_objets');
+    expect(visionCs).toContain('hv_mouvement');
     expect(visionCs).toContain('public static partial class V');
     expect(visionCs).toContain('VisionEnregistrer');
+    expect(visionCs).toContain('VisionEtalonner');
+    expect(visionCs).toContain('VisionMarqueurs');
+    expect(visionCs).toContain('VisionObjets');
+    expect(visionCs).toContain('VisionMouvement');
     expect(visionCs).toContain('PlusGrandeDe');
     expect(visionCs).not.toContain('OpenCvSharp');
 
@@ -209,7 +235,7 @@ describe('Vision S7 — cibles natives (Apple, Android, Windows)', () => {
     const cmakeWin = fichiers.get('natif/vision/CMakeLists.txt') ?? '';
     expect(cmakeWin).toContain('add_library(humalis-vision SHARED humalis-vision.cpp)');
     expect(cmakeWin).toContain('HUMALIS_VISION_EXPORTS');
-    expect(cmakeWin).toContain(`find_package(OpenCV ${VERSION_OPENCV} REQUIRED COMPONENTS core imgproc objdetect imgcodecs)`);
+    expect(cmakeWin).toContain(`find_package(OpenCV ${VERSION_OPENCV} REQUIRED COMPONENTS core imgproc objdetect imgcodecs calib video dnn)`);
     expect(fichiers.has('natif/vision/humalis-vision.h')).toBe(true);
     expect(fichiers.has('natif/vision/humalis-vision.cpp')).toBe(true);
 

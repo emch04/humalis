@@ -218,6 +218,116 @@ JNIEXPORT jbyteArray JNICALL ${p}_nativeEncoder(JNIEnv *env, jobject, jbyteArray
   return res;
 }
 
+JNIEXPORT jstring JNICALL ${p}_nativeEtalonner(JNIEnv *env, jobject, jobjectArray jImages, jint colonnes, jint lignes, jdouble tailleCase) {
+  if (!jImages) { lever_exception(env, "liste d'images absente"); return nullptr; }
+  jsize nb = env->GetArrayLength(jImages);
+  std::vector<HumalisImage *> imgs;
+  imgs.reserve(static_cast<size_t>(nb));
+  for (jsize i = 0; i < nb; ++i) {
+    auto arr = reinterpret_cast<jbyteArray>(env->GetObjectArrayElement(jImages, i));
+    HumalisImage *im = decoder_jni(env, arr);
+    env->DeleteLocalRef(arr);
+    if (!im) {
+      for (auto *p : imgs) hv_liberer_image(p);
+      return nullptr;
+    }
+    imgs.push_back(im);
+  }
+  HumalisEtalonnage etal;
+  char err[512] = {0};
+  int rc = hv_etalonner_camera(imgs.data(), imgs.size(), colonnes, lignes, tailleCase, &etal, err, sizeof(err));
+  for (auto *p : imgs) hv_liberer_image(p);
+  if (rc != 0) { lever_exception(env, err); return nullptr; }
+  std::ostringstream os;
+  os << "{\\"largeur\\":" << etal.largeur << ",\\"hauteur\\":" << etal.hauteur
+     << ",\\"fx\\":" << etal.fx << ",\\"fy\\":" << etal.fy << ",\\"cx\\":" << etal.cx << ",\\"cy\\":" << etal.cy
+     << ",\\"matrice\\":[";
+  for (int i = 0; i < 9; ++i) { if (i > 0) os << ","; os << etal.matrice[i]; }
+  os << "],\\"distorsion\\":[";
+  for (int i = 0; i < 5; ++i) { if (i > 0) os << ","; os << etal.distorsion[i]; }
+  os << "],\\"erreur\\":" << etal.erreur << "}";
+  return env->NewStringUTF(os.str().c_str());
+}
+
+JNIEXPORT jstring JNICALL ${p}_nativeMarqueurs(JNIEnv *env, jobject, jbyteArray octets) {
+  HumalisImage *img = decoder_jni(env, octets);
+  if (!img) return nullptr;
+  HumalisMarqueur *marqueurs = nullptr;
+  size_t n = 0;
+  char err[512] = {0};
+  int rc = hv_marqueurs(img, &marqueurs, &n, err, sizeof(err));
+  hv_liberer_image(img);
+  if (rc != 0) { lever_exception(env, err); return nullptr; }
+  std::ostringstream os;
+  os << "[";
+  for (size_t i = 0; i < n; ++i) {
+    if (i > 0) os << ",";
+    os << "{\\"numero\\":" << marqueurs[i].numero << ",\\"coins\\":[";
+    for (int k = 0; k < 4; ++k) {
+      if (k > 0) os << ",";
+      os << "{\\"x\\":" << marqueurs[i].coins_x[k] << ",\\"y\\":" << marqueurs[i].coins_y[k] << "}";
+    }
+    os << "],\\"centre\\":{\\"x\\":" << marqueurs[i].centre_x << ",\\"y\\":" << marqueurs[i].centre_y << "}";
+    if (marqueurs[i].a_pose) {
+      os << ",\\"position\\":{\\"x\\":" << marqueurs[i].pos_x << ",\\"y\\":" << marqueurs[i].pos_y << ",\\"z\\":" << marqueurs[i].pos_z << "}"
+         << ",\\"orientation\\":{\\"x\\":" << marqueurs[i].orient_x << ",\\"y\\":" << marqueurs[i].orient_y << ",\\"z\\":" << marqueurs[i].orient_z << "}";
+    } else {
+      os << ",\\"position\\":null,\\"orientation\\":null";
+    }
+    os << "}";
+  }
+  os << "]";
+  hv_liberer_marqueurs(marqueurs);
+  return env->NewStringUTF(os.str().c_str());
+}
+
+JNIEXPORT jstring JNICALL ${p}_nativeObjets(JNIEnv *env, jobject, jbyteArray octets, jbyteArray jModele, jstring jSha, jstring jEtiq) {
+  HumalisImage *img = decoder_jni(env, octets);
+  if (!img) return nullptr;
+  if (!jModele) { hv_liberer_image(img); lever_exception(env, "modèle ONNX absent"); return nullptr; }
+  jsize mn = env->GetArrayLength(jModele);
+  std::vector<uint8_t> mod(static_cast<size_t>(mn));
+  if (mn > 0) env->GetByteArrayRegion(jModele, 0, mn, reinterpret_cast<jbyte *>(mod.data()));
+  const char *sha = jSha ? env->GetStringUTFChars(jSha, nullptr) : "";
+  const char *etiq = jEtiq ? env->GetStringUTFChars(jEtiq, nullptr) : nullptr;
+  HumalisObjet *objets = nullptr;
+  size_t n = 0;
+  char err[512] = {0};
+  int rc = hv_objets(img, mod.data(), mod.size(), sha, (etiq && etiq[0]) ? etiq : nullptr, &objets, &n, err, sizeof(err));
+  if (jSha) env->ReleaseStringUTFChars(jSha, sha);
+  if (jEtiq) env->ReleaseStringUTFChars(jEtiq, etiq);
+  hv_liberer_image(img);
+  if (rc != 0) { lever_exception(env, err); return nullptr; }
+  std::ostringstream os;
+  os << "[";
+  for (size_t i = 0; i < n; ++i) {
+    if (i > 0) os << ",";
+    os << "{\\"etiquette\\":" << echapper_json(objets[i].etiquette)
+       << ",\\"confiance\\":" << objets[i].confiance
+       << ",\\"boite\\":{\\"x\\":" << objets[i].boite_x << ",\\"y\\":" << objets[i].boite_y
+       << ",\\"largeur\\":" << objets[i].boite_largeur << ",\\"hauteur\\":" << objets[i].boite_hauteur << "}}";
+  }
+  os << "]";
+  hv_liberer_objets(objets, n);
+  return env->NewStringUTF(os.str().c_str());
+}
+
+JNIEXPORT jstring JNICALL ${p}_nativeMouvement(JNIEnv *env, jobject, jbyteArray octets1, jbyteArray octets2) {
+  HumalisImage *img1 = decoder_jni(env, octets1);
+  if (!img1) return nullptr;
+  HumalisImage *img2 = decoder_jni(env, octets2);
+  if (!img2) { hv_liberer_image(img1); return nullptr; }
+  HumalisMouvement mv;
+  char err[512] = {0};
+  int rc = hv_mouvement(img1, img2, &mv, err, sizeof(err));
+  hv_liberer_image(img1);
+  hv_liberer_image(img2);
+  if (rc != 0) { lever_exception(env, err); return nullptr; }
+  std::ostringstream os;
+  os << "{\\"x\\":" << mv.x << ",\\"y\\":" << mv.y << ",\\"amplitude\\":" << mv.amplitude << ",\\"angle\\":" << mv.angle << "}";
+  return env->NewStringUTF(os.str().c_str());
+}
+
 }
 `;
 }
@@ -236,7 +346,7 @@ elseif(EXISTS "\${CMAKE_CURRENT_SOURCE_DIR}/OpenCV-android-sdk/sdk/native/jni")
   set(OpenCV_DIR "\${CMAKE_CURRENT_SOURCE_DIR}/OpenCV-android-sdk/sdk/native/jni")
 endif()
 
-find_package(OpenCV ${VERSION_OPENCV} REQUIRED COMPONENTS core imgproc objdetect imgcodecs)
+find_package(OpenCV ${VERSION_OPENCV} REQUIRED COMPONENTS core imgproc objdetect imgcodecs calib video dnn)
 
 add_library(vision_humalis SHARED
   humalis-vision.cpp
@@ -262,6 +372,7 @@ package PAQUET
 
 import android.net.Uri
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 data class ImageVisionHumalis(val octets: ByteArray, val largeur: Int = 0, val hauteur: Int = 0) {
@@ -291,6 +402,10 @@ object VisionHumalis {
     private external fun nativeCodesQr(octets: ByteArray): String
     private external fun nativePixel(octets: ByteArray, x: Int, y: Int): IntArray
     private external fun nativeEncoder(octets: ByteArray, extension: String): ByteArray
+    private external fun nativeEtalonner(images: Array<ByteArray>, colonnes: Int, lignes: Int, tailleCase: Double): String
+    private external fun nativeMarqueurs(octets: ByteArray): String
+    private external fun nativeObjets(octets: ByteArray, modele: ByteArray, sha256: String, etiquettes: String): String
+    private external fun nativeMouvement(octets1: ByteArray, octets2: ByteArray): String
 
     private fun exigerBibliotheque() {
         if (!chargee) error("la bibliothèque native vision_humalis (OpenCV ${VERSION_OPENCV}) n'est pas chargée.")
@@ -438,6 +553,99 @@ object VisionHumalis {
         cible.parentFile?.mkdirs()
         cible.writeBytes(encodes)
     }
+
+    fun etalonner(source: Any?, colonnes: Int, lignes: Int, tailleCase: Double): Map<String, Any?> {
+        exigerBibliotheque()
+        val elements = (source as? List<*>) ?: error("« etalonner la camera » attend une liste d'images.")
+        if (elements.isEmpty()) error("« etalonner la camera » attend au moins une image.")
+        val imgs = Array(elements.size) { i -> octetsDe(elements[i]) }
+        val o = JSONObject(nativeEtalonner(imgs, colonnes, lignes, tailleCase))
+        val mArr = o.getJSONArray("matrice")
+        val dArr = o.getJSONArray("distorsion")
+        return mapOf(
+            "largeur" to o.getInt("largeur"),
+            "hauteur" to o.getInt("hauteur"),
+            "fx" to o.getDouble("fx"),
+            "fy" to o.getDouble("fy"),
+            "cx" to o.getDouble("cx"),
+            "cy" to o.getDouble("cy"),
+            "matrice" to List(mArr.length()) { mArr.getDouble(it) },
+            "distorsion" to List(dArr.length()) { dArr.getDouble(it) },
+            "erreur" to o.getDouble("erreur"),
+        )
+    }
+
+    fun marqueurs(source: Any?): List<Map<String, Any?>> {
+        exigerBibliotheque()
+        val arr = JSONArray(nativeMarqueurs(octetsDe(source)))
+        return List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            val c = o.getJSONObject("centre")
+            val coinsArr = o.getJSONArray("coins")
+            val coins = List(coinsArr.length()) { k ->
+                val pt = coinsArr.getJSONObject(k)
+                mapOf("x" to pt.getDouble("x"), "y" to pt.getDouble("y"))
+            }
+            val pos = if (o.isNull("position")) null else o.getJSONObject("position").let {
+                mapOf("x" to it.getDouble("x"), "y" to it.getDouble("y"), "z" to it.getDouble("z"))
+            }
+            val ori = if (o.isNull("orientation")) null else o.getJSONObject("orientation").let {
+                mapOf("x" to it.getDouble("x"), "y" to it.getDouble("y"), "z" to it.getDouble("z"))
+            }
+            mapOf(
+                "numero" to o.getInt("numero"),
+                "coins" to coins,
+                "centre" to mapOf("x" to c.getDouble("x"), "y" to c.getDouble("y")),
+                "position" to pos,
+                "orientation" to ori,
+            )
+        }
+    }
+
+    fun objets(source: Any?, modele: String): List<Map<String, Any?>> {
+        if (modele.isEmpty() || modele.startsWith("/") || modele.startsWith("\\") || modele.contains("://") || modele.split('/', '\\').any { it == ".." } || !modele.lowercase().endsWith(".onnx")) {
+            error("chemin de modèle ONNX interdit : utilisez un chemin relatif .onnx dans le projet.")
+        }
+        exigerBibliotheque()
+        val ctx = HumalisContexte.application ?: error("contexte Android indisponible pour lire le modèle ONNX.")
+        val racine = ctx.filesDir.canonicalFile
+        val manifesteTexte = File(racine, "humalis.modeles.json").takeIf { it.exists() }?.readText()
+            ?: runCatching { ctx.assets.open("humalis.modeles.json").bufferedReader().use { it.readText() } }.getOrNull()
+            ?: error("fichier « humalis.modeles.json » introuvable pour vérifier le modèle « $modele ».")
+        val manifeste = JSONObject(manifesteTexte)
+        if (!manifeste.has(modele)) error("le modèle « $modele » n'est pas déclaré dans humalis.modeles.json.")
+        val entree = manifeste.getJSONObject(modele)
+        val sha = entree.optString("sha256", "").trim().lowercase()
+        if (sha.length != 64) error("empreinte sha256 manquante ou invalide pour « $modele » dans humalis.modeles.json.")
+        val etiq = if (entree.has("etiquettes")) {
+            val a = entree.getJSONArray("etiquettes")
+            (0 until a.length()).joinToString("\n") { a.getString(it) }
+        } else ""
+        val cible = File(racine, modele).canonicalFile
+        if (!cible.path.startsWith(racine.path + File.separator)) error("le chemin du modèle ONNX ne peut pas sortir du projet.")
+        val modOctets = if (cible.exists()) cible.readBytes() else error("modèle ONNX « $modele » introuvable dans l'application.")
+        val arr = JSONArray(nativeObjets(octetsDe(source), modOctets, sha, etiq))
+        return List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            val b = o.getJSONObject("boite")
+            mapOf(
+                "etiquette" to o.getString("etiquette"),
+                "confiance" to o.getDouble("confiance"),
+                "boite" to mapOf("x" to b.getDouble("x"), "y" to b.getDouble("y"), "largeur" to b.getDouble("largeur"), "hauteur" to b.getDouble("hauteur")),
+            )
+        }
+    }
+
+    fun mouvement(source1: Any?, source2: Any?): Map<String, Any?> {
+        exigerBibliotheque()
+        val o = JSONObject(nativeMouvement(octetsDe(source1), octetsDe(source2)))
+        return mapOf(
+            "x" to o.getDouble("x"),
+            "y" to o.getDouble("y"),
+            "amplitude" to o.getDouble("amplitude"),
+            "angle" to o.getDouble("angle"),
+        )
+    }
 }
 
 fun visionGrisHumalis(img: Any?): ImageVisionHumalis = VisionHumalis.gris(img)
@@ -453,6 +661,9 @@ fun visionPixelHumalis(img: Any?, x: Any?, y: Any?): Map<String, Any?> =
     VisionHumalis.pixel(img, nombre(x).toInt(), nombre(y).toInt())
 fun visionLargeurHumalis(img: Any?): Int = VisionHumalis.largeur(img)
 fun visionHauteurHumalis(img: Any?): Int = VisionHumalis.hauteur(img)
+fun visionMarqueursHumalis(img: Any?): List<Map<String, Any?>> = VisionHumalis.marqueurs(img)
+fun visionObjetsHumalis(img: Any?, modele: Any?): List<Map<String, Any?>> = VisionHumalis.objets(img, texte(modele))
+fun visionMouvementHumalis(img1: Any?, img2: Any?): Map<String, Any?> = VisionHumalis.mouvement(img1, img2)
 
 fun plusGrandeDeHumalis(liste: Any?): Any? {
     val elements = (liste as? List<*>) ?: error("« la plus grande de » attend une liste non vide.")

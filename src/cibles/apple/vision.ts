@@ -362,6 +362,173 @@ enum VisionHumalis {
         throw erreur("OpenCV 5.1.0 (CVisionHumalis) n'est pas lié à cette application.")
         #endif
     }
+
+    static func etalonner(_ source: Any?, colonnes: Int, lignes: Int, tailleCase: Double) throws -> ValeurHumalis {
+        #if canImport(CVisionHumalis)
+        let elements: [Any?]
+        if let v = source as? ValeurHumalis, case .liste(let l) = v { elements = l }
+        else if let l = source as? [Any?] { elements = l }
+        else { throw erreur("« etalonner la camera » attend une liste non vide d'images.") }
+        if elements.isEmpty { throw erreur("« etalonner la camera » attend au moins une image.") }
+        var imgs: [OpaquePointer?] = []
+        defer { for p in imgs { if let p { hv_liberer_image(p) } } }
+        for el in elements { imgs.append(try decoder(el)) }
+        var etal = HumalisEtalonnage()
+        var err = [CChar](repeating: 0, count: 512)
+        let rc = imgs.withUnsafeBufferPointer { buf in
+            hv_etalonner_camera(buf.baseAddress, buf.count, Int32(colonnes), Int32(lignes), tailleCase, &etal, &err, err.count)
+        }
+        if rc != 0 { throw erreur(lireErreur(err, defaut: "échec de l'étalonnage de la caméra.")) }
+        let matrice = withUnsafeBytes(of: etal.matrice) { raw in
+            raw.bindMemory(to: Double.self).map { ValeurHumalis.nombre($0) }
+        }
+        let distorsion = withUnsafeBytes(of: etal.distorsion) { raw in
+            raw.bindMemory(to: Double.self).map { ValeurHumalis.nombre($0) }
+        }
+        return .fiche([
+            "largeur": .nombre(Double(etal.largeur)),
+            "hauteur": .nombre(Double(etal.hauteur)),
+            "fx": .nombre(etal.fx),
+            "fy": .nombre(etal.fy),
+            "cx": .nombre(etal.cx),
+            "cy": .nombre(etal.cy),
+            "matrice": .liste(matrice),
+            "distorsion": .liste(distorsion),
+            "erreur": .nombre(etal.erreur),
+        ])
+        #else
+        _ = (source, colonnes, lignes, tailleCase)
+        throw erreur("OpenCV 5.1.0 (CVisionHumalis) n'est pas lié à cette application.")
+        #endif
+    }
+
+    static func marqueurs(_ source: Any?) throws -> ValeurHumalis {
+        #if canImport(CVisionHumalis)
+        let img = try decoder(source)
+        defer { hv_liberer_image(img) }
+        var err = [CChar](repeating: 0, count: 512)
+        var ptr: UnsafeMutablePointer<HumalisMarqueur>? = nil
+        var n: Int = 0
+        let rc = hv_marqueurs(img, &ptr, &n, &err, err.count)
+        if rc != 0 { throw erreur(lireErreur(err, defaut: "échec de la détection de marqueurs.")) }
+        defer { hv_liberer_marqueurs(ptr) }
+        var liste: [ValeurHumalis] = []
+        if let base = ptr {
+            for i in 0..<n {
+                let m = base[i]
+                let cx = withUnsafeBytes(of: m.coins_x) { Array($0.bindMemory(to: Double.self)) }
+                let cy = withUnsafeBytes(of: m.coins_y) { Array($0.bindMemory(to: Double.self)) }
+                let coins: [ValeurHumalis] = (0..<4).map { k in
+                    .fiche(["x": .nombre(cx[k]), "y": .nombre(cy[k])])
+                }
+                let pos: ValeurHumalis = m.a_pose != 0
+                    ? .fiche(["x": .nombre(m.pos_x), "y": .nombre(m.pos_y), "z": .nombre(m.pos_z)])
+                    : .rien
+                let ori: ValeurHumalis = m.a_pose != 0
+                    ? .fiche(["x": .nombre(m.orient_x), "y": .nombre(m.orient_y), "z": .nombre(m.orient_z)])
+                    : .rien
+                liste.append(.fiche([
+                    "numero": .nombre(Double(m.numero)),
+                    "coins": .liste(coins),
+                    "centre": .fiche(["x": .nombre(m.centre_x), "y": .nombre(m.centre_y)]),
+                    "position": pos,
+                    "orientation": ori,
+                ]))
+            }
+        }
+        return .liste(liste)
+        #else
+        _ = source
+        throw erreur("OpenCV 5.1.0 (CVisionHumalis) n'est pas lié à cette application.")
+        #endif
+    }
+
+    static func objets(_ source: Any?, modele: String) throws -> ValeurHumalis {
+        if modele.isEmpty || modele.hasPrefix("/") || modele.contains("://") || modele.split(separator: "/").contains("..") || !modele.lowercased().hasSuffix(".onnx") {
+            throw erreur("chemin de modèle ONNX interdit : utilisez un chemin relatif .onnx dans le projet.")
+        }
+        #if canImport(CVisionHumalis)
+        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            throw erreur("dossier des documents inaccessible.")
+        }
+        let manifesteUrl = FileManager.default.fileExists(atPath: docs.appendingPathComponent("humalis.modeles.json").path)
+            ? docs.appendingPathComponent("humalis.modeles.json")
+            : Bundle.main.url(forResource: "humalis.modeles", withExtension: "json")
+        guard let mUrl = manifesteUrl,
+              let mData = try? Data(contentsOf: mUrl),
+              let brut = try? JSONSerialization.jsonObject(with: mData) as? [String: Any],
+              let entree = brut[modele] as? [String: Any],
+              let sha = entree["sha256"] as? String, sha.count == 64 else {
+            throw erreur("le modèle « \(modele) » n'est pas déclaré avec son empreinte sha256 dans humalis.modeles.json.")
+        }
+        let etiquettes = (entree["etiquettes"] as? [String])?.joined(separator: "\n") ?? ""
+        let cibleDoc = docs.appendingPathComponent(modele).standardizedFileURL
+        guard cibleDoc.path.hasPrefix(docs.standardizedFileURL.path + "/") else {
+            throw erreur("le chemin du modèle ONNX ne peut pas sortir du projet.")
+        }
+        guard let modData = try? Data(contentsOf: cibleDoc) else {
+            throw erreur("modèle ONNX « \(modele) » introuvable dans les fichiers de l'application.")
+        }
+        let img = try decoder(source)
+        defer { hv_liberer_image(img) }
+        var err = [CChar](repeating: 0, count: 512)
+        var ptr: UnsafeMutablePointer<HumalisObjet>? = nil
+        var n: Int = 0
+        let rc: Int32 = modData.withUnsafeBytes { raw in
+            let base = raw.bindMemory(to: UInt8.self).baseAddress
+            return sha.withCString { cSha in
+                etiquettes.withCString { cEt in
+                    hv_objets(img, base, modData.count, cSha, etiquettes.isEmpty ? nil : cEt, &ptr, &n, &err, err.count)
+                }
+            }
+        }
+        if rc != 0 { throw erreur(lireErreur(err, defaut: "échec de la détection d'objets ONNX.")) }
+        defer { hv_liberer_objets(ptr, n) }
+        var liste: [ValeurHumalis] = []
+        if let base = ptr {
+            for i in 0..<n {
+                let o = base[i]
+                let et = o.etiquette.map { String(cString: $0) } ?? ""
+                liste.append(.fiche([
+                    "etiquette": .texte(et),
+                    "confiance": .nombre(o.confiance),
+                    "boite": .fiche([
+                        "x": .nombre(o.boite_x),
+                        "y": .nombre(o.boite_y),
+                        "largeur": .nombre(o.boite_largeur),
+                        "hauteur": .nombre(o.boite_hauteur),
+                    ]),
+                ]))
+            }
+        }
+        return .liste(liste)
+        #else
+        _ = (source, modele)
+        throw erreur("OpenCV 5.1.0 (CVisionHumalis) n'est pas lié à cette application.")
+        #endif
+    }
+
+    static func mouvement(_ source1: Any?, _ source2: Any?) throws -> ValeurHumalis {
+        #if canImport(CVisionHumalis)
+        let img1 = try decoder(source1)
+        defer { hv_liberer_image(img1) }
+        let img2 = try decoder(source2)
+        defer { hv_liberer_image(img2) }
+        var mv = HumalisMouvement(x: 0, y: 0, amplitude: 0, angle: 0)
+        var err = [CChar](repeating: 0, count: 512)
+        let rc = hv_mouvement(img1, img2, &mv, &err, err.count)
+        if rc != 0 { throw erreur(lireErreur(err, defaut: "échec du calcul de mouvement.")) }
+        return .fiche([
+            "x": .nombre(mv.x),
+            "y": .nombre(mv.y),
+            "amplitude": .nombre(mv.amplitude),
+            "angle": .nombre(mv.angle),
+        ])
+        #else
+        _ = (source1, source2)
+        throw erreur("OpenCV 5.1.0 (CVisionHumalis) n'est pas lié à cette application.")
+        #endif
+    }
 }
 
 /// « la plus grande de taches » : rend l'élément de plus grande surface (ou le plus grand nombre).

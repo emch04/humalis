@@ -357,7 +357,7 @@ export class EcrivainActions {
         return;
       case 'etalonnerCamera': {
         const appel = `V.VisionEtalonner(${this.x.expr(a.images)}, ${this.x.expr(a.colonnes)}, ${this.x.expr(a.lignes)}, ${this.x.expr(a.tailleCase)})`;
-        const lieu = this.lieu(a.variable);
+        const lieu = this.x.portee.variables.get(a.variable);
         if (lieu) {
           const ecrire = this.affecter(lieu, a.variable, appel);
           if (ecrire) e.ligne(ecrire);
