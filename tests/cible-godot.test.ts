@@ -27,6 +27,7 @@ const corpus = new URL('./cible-c/', import.meta.url).pathname;
  */
 const ECARTS: Record<string, string> = {
   'carte-graphique.humalis': 'le calcul sur la carte graphique',
+  'tri-nombres.humalis': 'les décimaux exacts',
 };
 
 /** Les exemples du dépôt qui ont un bloc « programme : » et que la cible Godot ne traduit pas encore en entier. */
@@ -48,7 +49,9 @@ function exemplesDeProgramme(): string[] {
         const source = readFileSync(p, 'utf8');
         // Ceux qui lisent un tableau de données lisent un fichier à côté d'eux, et la cible Godot ne les traduit pas encore
         // (tableaux-donnees.test.ts les essaie dans un programme).
-        if (/^programme\s*:/m.test(source) && !/^utiliser code c\s/m.test(source) && !/\blire tableau\b/.test(source)) trouves.push(p);
+        // L'optimisation et le calcul symbolique sont refusés par la cible Godot par conception (optim-refus, symbolique-refus).
+        const refusesParConception = /\b(optimiser|planifier tournees|planifier emploi du temps|affecter|resoudre fichier modele|symbole|lire formule|derivee de|primitive de|integrale de|limite de|resoudre equations?)\b/.test(source);
+        if (/^programme\s*:/m.test(source) && !/^utiliser code c\s/m.test(source) && !/\blire tableau\b/.test(source) && !refusesParConception) trouves.push(p);
       }
     }
   };
