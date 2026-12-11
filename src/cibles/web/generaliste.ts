@@ -1287,11 +1287,12 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
     return sortie.join('\\r\\n');
   }
 
-  /** Égalité par contenu : listes, listes imbriquées, dictionnaires, fiches, et dedans les décimaux exacts et les octets. */
+  /** « la plus grande de » : le plus grand nombre, ou la fiche à la plus grande surface (taches de la vision). */
   function plusGrandeDeHumalis(liste) {
     if (!Array.isArray(liste) || liste.length === 0) throw new Error('« la plus grande de » : la liste est vide.');
     let meilleure = liste[0];
-    let score = (x) => (typeof x === 'number' ? x : (x && typeof x === 'object' && typeof x.surface === 'number' ? x.surface : -Infinity));
+    // Une fonction nommée, et non une flèche : le serveur produit en TypeScript type ses paramètres.
+    function score(x) { return typeof x === 'number' ? x : (x && typeof x === 'object' && typeof x.surface === 'number' ? x.surface : -Infinity); }
     let max = score(meilleure);
     for (let i = 1; i < liste.length; i++) {
       const s = score(liste[i]);
