@@ -102,6 +102,7 @@ import {
 } from './cibles/unreal/rendu-video.js';
 import { nomActifSequence } from './cibles/unreal/sequences.js';
 import { analyserOptionsImporterBlender, importerBlender } from './cibles/unreal/blender.js';
+import { origineWebSocketUnreal } from './cibles/unreal/jeu-projet.js';
 import { scenesDe } from './ri/jeux.js';
 import { cheminsRes, DOSSIER_NATIF, estTexteGodot, placeDuFichierJoint, placeNatif } from './cibles/godot/natifs.js';
 import { iconeWindows } from './cibles/windows/icone.js';
@@ -1857,6 +1858,11 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
     console.error(`L'identifiant « ${reglages.identifiant} » doit être un nom inversé d'au moins deux parties, chacune commençant par une lettre (par exemple --identifiant org.exemple.jeu).`);
     return 2;
   }
+  // Le serveur des salons (U6) : une adresse http(s) complète, comme pour les autres cibles.
+  if (reglages.serveur !== undefined && !adresseServeurValide(reglages.serveur)) {
+    console.error(`L'adresse du serveur « ${reglages.serveur} » doit commencer par http:// ou https:// (par exemple --serveur https://mon-serveur.fr).`);
+    return 2;
+  }
   const refus = verifierPourUnreal(application);
   if (refus.length > 0) {
     afficherDiagnostics(refus);
@@ -1964,10 +1970,24 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
       console.error(ue.message);
     }
   }
+  // Les salons : la règle d'origine du serveur ne change pas ; la commande rappelle la valeur exacte à y autoriser.
+  if (fichiers.get(`Source/${nomProjet}/HumalisReglages.h`)?.includes('#define HUMALIS_SALONS 1')) {
+    console.error(`Les salons : sur le serveur Humalis, ajoutez ${origineWebSocketUnreal(reglages.serveur)} à HUMALIS_WEBSOCKET_ORIGINES (le client WebSocket d'Unreal envoie cette origine, sans le port).`);
+  }
   if (fichiers.has('jouer.sh')) console.error(`Pour compiler le jeu et assembler le niveau : sh ${join(sortie, 'construire.sh')} ; pour le lancer : sh ${join(sortie, 'jouer.sh')} (voir LISEZMOI.md).`);
   else console.error(`Pour assembler le niveau : sh ${join(sortie, 'construire.sh')} (ou --apercu pour une capture hors écran) ; pour l'ouvrir : Unreal Engine ${VERSION_UNREAL_CLI}, ${nomProjet}.uproject (voir LISEZMOI.md).`);
   console.error(`Pour l'empaqueter : sh ${join(sortie, 'publier.sh')} macos | ios | android | linux (ou .\\publier.ps1 windows sous Windows).`);
   return 0;
+}
+
+/** Une adresse de serveur http(s) complète, lisible par URL (sans espace ni hôte vide). */
+function adresseServeurValide(adresse: string): boolean {
+  if (!/^https?:\/\/[^/\s]+(\/\S*)?$/.test(adresse)) return false;
+  try {
+    return new URL(adresse).hostname !== '';
+  } catch {
+    return false;
+  }
 }
 
 /** « humalis filmer » : rend une séquence 3d hors écran avec Unreal Engine 5.9 (MRQ) puis assemble en .mp4 / .mov (FFmpeg) ou suite PNG. */

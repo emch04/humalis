@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
+import { origineWebSocketUnreal } from '../../src/cibles/unreal/jeu-projet.js';
 import { ARENE_3D } from '../aide-unreal.js';
 
 // Zone 8, étapes U6 et U7 : le module C++ d'un jeu interactif. Le projet produit (module, cibles, mode de jeu, Enhanced
@@ -300,6 +301,30 @@ describe('cible Unreal (U6) : le projet d\'un jeu interactif', () => {
     // Un jeu sans salon n'emporte pas le module WebSockets.
     expect(projet(lire('escalier/escalier.humalis'), 'escalier').fichiers.get('Source/Escalier/Escalier.Build.cs')!).not.toContain('WebSockets');
   });
+
+  it('U9 : l\'origine WebSocket à autoriser sur le serveur est rappelée (la règle du serveur ne change pas), --serveur est vérifié', () => {
+    // Le client WebSocket d'Unreal (libwebsockets) envoie « Origin: http://<hôte> », sans le port, même vers wss://.
+    expect(origineWebSocketUnreal('https://jeux.exemple.fr')).toBe('http://jeux.exemple.fr');
+    expect(origineWebSocketUnreal('http://127.0.0.1:3000/')).toBe('http://127.0.0.1');
+    expect(origineWebSocketUnreal()).toBe('http://localhost');
+    const r = compiler(ARENE_3D);
+    const lisezmoi = genererProjetUnreal(r.application!, { nom: 'arene', source: 'arene.humalis', serveur: 'https://jeux.exemple.fr:8443' }).fichiers.get('LISEZMOI.md')!;
+    expect(lisezmoi).toContain('HUMALIS_WEBSOCKET_ORIGINES=http://jeux.exemple.fr');
+    // Par la commande : une adresse mal formée est refusée avant tout ; une bonne adresse fait rappeler l'origine.
+    const dossier = mkdtempSync(join(dossierEssais, 'serveur-'));
+    writeFileSync(join(dossier, 'arene.humalis'), ARENE_3D);
+    const cli = new URL('../../src/cli.ts', import.meta.url).pathname;
+    const lancer = (serveur: string, sortie: string) => spawnSync('npx', ['tsx', cli, 'compile', join(dossier, 'arene.humalis'), '--cible', 'unreal', '--sortie', join(dossier, sortie), '--sans-importer', '--serveur', serveur], { encoding: 'utf8', timeout: 120_000 });
+    for (const [i, mauvais] of ['javascript:alert(1)', 'jeux.exemple.fr', 'http://', 'http://a b'].entries()) {
+      const m = lancer(mauvais, `mauvais-${i}`);
+      expect(m.status, mauvais).toBe(2);
+      expect(m.stderr).toContain('--serveur');
+    }
+    const bon = lancer('https://jeux.exemple.fr', 'bon');
+    expect(bon.status, bon.stderr).toBe(0);
+    expect(bon.stderr).toContain('HUMALIS_WEBSOCKET_ORIGINES');
+    expect(bon.stderr).toContain('http://jeux.exemple.fr');
+  }, 240_000);
 });
 
 describe('cible Unreal (U6) : la logique d\'un jeu, compilée et jouée sans Unreal', () => {

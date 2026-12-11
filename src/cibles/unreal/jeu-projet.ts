@@ -204,7 +204,7 @@ exec "$(dirname -- "$EDITEUR")/UnrealEditor" "$PROJET" -game
 }
 
 /** La partie du LISEZMOI propre aux jeux. */
-export function lisezmoiDuJeu(module: string, jeu: JeuCpp): string {
+export function lisezmoiDuJeu(module: string, jeu: JeuCpp, serveur?: string): string {
   return `
 ## Le jeu (module C++)
 
@@ -224,8 +224,17 @@ Les variables de la logique sont des valeurs C++ (\`hm::Valeur\`) ; on peut repr
 ${jeu.salons ? `
 **Les salons.** Le jeu joue dans les salons de votre serveur Humalis (\`humalis compile … --cible serveur\`). Le client
 WebSocket d'Unreal envoie pour origine \`http://<hôte du serveur>\` (sans le port) : ajoutez cette valeur à la variable
-\`HUMALIS_WEBSOCKET_ORIGINES\` du serveur (par exemple \`HUMALIS_WEBSOCKET_ORIGINES=http://jeux.exemple.fr\`).
+\`HUMALIS_WEBSOCKET_ORIGINES\` du serveur, ici \`HUMALIS_WEBSOCKET_ORIGINES=${origineWebSocketUnreal(serveur)}\`.
 ` : ''}`;
+}
+
+/**
+ * L'origine qu'envoie le client WebSocket d'Unreal (libwebsockets) au serveur des salons : « http://<hôte> », sans le
+ * port, même vers wss://. Le serveur ne l'accepte que si elle est dans HUMALIS_WEBSOCKET_ORIGINES : la commande et le
+ * LISEZMOI rappellent la valeur exacte à y mettre (la règle du serveur, elle, ne change pas).
+ */
+export function origineWebSocketUnreal(serveur = 'http://localhost:3000'): string {
+  return `http://${new URL(serveur).hostname}`;
 }
 
 /** Le script d'éditeur qui importe les modèles et les sons que le jeu place lui-même (lu dans Scripts/donnees_jeu.json). */
