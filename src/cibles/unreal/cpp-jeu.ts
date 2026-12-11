@@ -124,6 +124,8 @@ export interface JeuCpp {
   rayonRoues: number;
   interface: boolean;
   sequences: boolean;
+  /** Le jeu joue dans les salons du serveur Humalis (WebSocket). */
+  salons: boolean;
 }
 
 export class GenerateurJeuCpp extends GenerateurCpp {
@@ -132,6 +134,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
   private readonly sons = new Set<string>();
   private readonly natifs = new Map<string, string>();
   private vehicules = false;
+  private salons = false;
   private rayonRoues: number | undefined;
   private sequences = false;
 
@@ -275,13 +278,29 @@ export class GenerateurJeuCpp extends GenerateurCpp {
 
   protected override valeurInterface(v: Extract<Valeur, { type: 'salon' | 'champ' }>, p: PorteeCpp): string {
     if (v.type === 'champ') return `jeu_.champ(${chaineCpp(v.id)})`;
-    return this.refuser('« … du salon » (le multijoueur par les salons n\'est pas traduit pour Unreal : compilez le jeu avec --cible web, apple, android, windows ou godot)');
+    this.salons = true;
+    return { joueurs: 'jeu_.salon_joueurs()', connecte: 'hm::Valeur(jeu_.salon_connecte())', code: 'hm::Valeur(jeu_.salon_code())', evenement: 'jeu_.salon_evenement()', expediteur: 'hm::Valeur(jeu_.salon_expediteur())' }[v.operation];
   }
 
   protected override actionInterface(a: Extract<Action, { type: 'salon' | 'viderChamp' | 'remplirChamp' }>, p: PorteeCpp, l: string[], r: string): void {
     if (a.type === 'viderChamp') l.push(`${r}${this.poserLigne()} jeu_.remplir_champ(${chaineCpp(a.id)}, hm::Valeur());`);
     else if (a.type === 'remplirChamp') l.push(`${r}${this.poserLigne()} jeu_.remplir_champ(${chaineCpp(a.id)}, ${this.valeur(a.valeur, p)});`);
-    else this.refuser('le salon (le multijoueur par les salons n\'est pas traduit pour Unreal : compilez le jeu avec --cible web, apple, android, windows ou godot)');
+    else {
+      // Les salons du serveur Humalis (comme Godot et le web) : entrer attend la réponse du serveur ; un refus est une
+      // erreur qu'« essayer » rattrape.
+      this.salons = true;
+      const x = (w: Valeur) => this.valeur(w, p);
+      const nom = chaineCpp(a.salon ?? '');
+      let code: string;
+      switch (a.operation) {
+        case 'creer': code = `jeu_.salon_entrer(${nom}, "creer", hm::Valeur())`; break;
+        case 'rejoindre': code = a.code ? `jeu_.salon_entrer(${nom}, "code", ${x(a.code)})` : `jeu_.salon_entrer(${nom}, "ouvert", hm::Valeur())`; break;
+        case 'quitter': code = 'jeu_.salon_quitter()'; break;
+        case 'partager': code = `jeu_.salon_partager(${x(a.valeur!)})`; break;
+        default: code = `jeu_.salon_envoyer(${chaineCpp(a.evenement ?? '')}, ${a.valeur ? x(a.valeur) : 'hm::Valeur()'})`;
+      }
+      l.push(`${r}${this.poserLigne()} ${code};`);
+    }
   }
 
   // ─── Les formes de la scène ───────────────────────────────────────────
@@ -668,10 +687,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
     const touchers = par('toucheScene').filter((g) => g.cibles[0] === scene.id);
     for (const g of ecran.gestionnaires) {
       if (g.declencheur === 'toucheScene' && g.cibles[0] !== scene.id) this.avertir(`« quand l'utilisateur touche \"${(g.cibles[0] ?? '').replace(/^scene-/, '')}\" » vise une autre scène que « ${scene.nom} », la seule traduite pour Unreal : le projet s'ouvre sans ce bloc.`, g.ligne);
-      else if (g.declencheur === 'evenementSalon') {
-        this.ligne = g.ligne;
-        this.refuser('« quand un evenement … arrive » (le multijoueur par les salons n\'est pas traduit pour Unreal : compilez le jeu avec --cible web, apple, android, windows ou godot)');
-      } else if (!['image', 'toucheScene', 'chargement', 'clic'].includes(g.declencheur)) this.avertir('ce bloc « quand … » n\'est pas encore traduit pour Unreal (un jeu y traduit « a chaque image », les touchers, les clics et le chargement) : le projet s\'ouvre sans lui.', g.ligne);
+      else if (!['image', 'toucheScene', 'chargement', 'clic', 'evenementSalon'].includes(g.declencheur)) this.avertir('ce bloc « quand … » n\'est pas encore traduit pour Unreal (un jeu y traduit « a chaque image », les touchers, les clics et le chargement) : le projet s\'ouvre sans lui.', g.ligne);
     }
     for (const autre of this.application.ecrans) {
       if (autre === ecran) continue;
@@ -728,6 +744,21 @@ export class GenerateurJeuCpp extends GenerateurCpp {
     evenement('a_chaque_image', '« a chaque image » : 60 fois par seconde.', images, true);
     evenement('au_chargement', '« au chargement » de la page.', chargements);
     evenement('quand_touche', `« quand l'utilisateur touche "${scene.nom}" ».`, touchers);
+    {
+      const evenements = ecran.gestionnaires.filter((g) => g.declencheur === 'evenementSalon');
+      if (evenements.length) this.salons = true;
+      const l = ['// « quand un evenement … arrive » : un événement du salon, par son nom.', 'void HumalisLogique::evenement_salon(const std::string& nom) {'];
+      evenements.forEach((g) => {
+        this.ligne = g.ligne;
+        const p = this.portee();
+        l.push(`\tif (nom == ${chaineCpp(g.cibles[0] ?? '')}) {  // ${origine(g.ligne)}`);
+        p.dans(() => this.actions(g.actions, p, l, '\t\t'));
+        l.push('\t}');
+      });
+      if (!evenements.length) l.push('\t(void)nom;');
+      l.push('}');
+      corps.push(l.join('\n'));
+    }
     {
       const l = ['// « quand l\'utilisateur clique sur … » : les gestionnaires qui visent cet élément.', 'void HumalisLogique::clic(const std::string& id) {'];
       clics.forEach((g) => {
@@ -790,10 +821,12 @@ export class GenerateurJeuCpp extends GenerateurCpp {
       '\tvoid au_chargement();',
       '\tvoid quand_touche();',
       '\tvoid clic(const std::string& id);',
+      '\tvoid evenement_salon(const std::string& nom);',
       '\thm::Liste formes();',
       '\thm::Liste interface_humalis();',
       '\thm::Valeur gravite();',
       `\tstatic constexpr bool a_des_images = ${images.length > 0};`,
+      `\tstatic constexpr bool a_des_salons = ${this.salons};`,
       `\t/** Les manettes lues (1 à 4) : un joueur local par manette. */`,
       `\tstatic constexpr int manettes = ${this.manettes};`,
       `\tstatic constexpr bool a_une_interface = ${entrees.length > 0};`,
@@ -831,6 +864,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
       rayonRoues: this.rayonRoues ?? 0.35,
       interface: entrees.length > 0,
       sequences: this.sequences,
+      salons: this.salons,
     };
   }
 }

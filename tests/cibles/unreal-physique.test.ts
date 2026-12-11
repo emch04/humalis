@@ -1,11 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { dirname } from 'node:path';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetMoteur } from '../../src/cibles/moteur/projet.js';
 import { jouerSurLeMoteur3d } from '../aide-godot-jeux3d.js';
+import { genererProjetServeur } from '../../src/cibles/serveur/projet.js';
+import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
+import { ARENE_3D } from '../aide-unreal.js';
 
 // Zone 8, étapes U6 et U7, essais réels dans Unreal Engine 5.9 : un jeu de exemples/jeux/ (l'escalier) compilé en C++
 // par UnrealBuildTool, assemblé par les scripts d'éditeur, puis lancé hors écran (code 0) ; et un banc de physique —
@@ -105,10 +110,10 @@ const DUEL = `page "duel" :
 
 type CorpsReleve = { cle: string; genre: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; rotation: number; auSol: boolean };
 
-/** Produit le projet (la commande), compile son module, assemble le niveau, puis le joue hors écran `pas` pas. */
-function jouerDansUnreal(source: string, dossierSource: string, nom: string, pas: number, dossier: string) {
+/** Produit le projet (la commande), compile son module et assemble le niveau ; rend le .uproject. */
+function construireDansUnreal(source: string, dossierSource: string, nom: string, dossier: string, options: string[] = []) {
   const sortie = join(dossier, nom);
-  const c = spawnSync('npx', ['tsx', CLI, 'compile', source, '--cible', 'unreal', '--sortie', sortie, '--sans-importer'], { cwd: dossierSource, encoding: 'utf8', timeout: 300_000 });
+  const c = spawnSync('npx', ['tsx', CLI, 'compile', source, '--cible', 'unreal', '--sortie', sortie, '--sans-importer', ...options], { cwd: dossierSource, encoding: 'utf8', timeout: 300_000 });
   expect(c.status, c.stderr).toBe(0);
   const module = nom.charAt(0).toUpperCase() + nom.slice(1);
   const uproject = join(sortie, `${module}.uproject`);
@@ -118,6 +123,12 @@ function jouerDansUnreal(source: string, dossierSource: string, nom: string, pas
     const p = spawnSync(editeur, [uproject, '-run=pythonscript', `-script=${join(sortie, 'Scripts', script)}`, '-Unattended', '-NoSplash', '-stdout'], { encoding: 'utf8', timeout: 900_000, maxBuffer: 256 * 1024 * 1024 });
     expect(p.status, script).toBe(0);
   }
+  return uproject;
+}
+
+/** Produit, construit, puis joue hors écran `pas` pas (au plus vite : le pas fixe ne dépend pas de l'horloge). */
+function jouerDansUnreal(source: string, dossierSource: string, nom: string, pas: number, dossier: string) {
+  const uproject = construireDansUnreal(source, dossierSource, nom, dossier);
   const releve = join(dossier, `${nom}-releve.jsonl`);
   const j = spawnSync(editeur, [uproject, '-game', '-RenderOffScreen', '-nosound', '-unattended', '-nosplash', '-benchmark', '-fps=60', `-HumalisQuitterApres=${pas}`, `-HumalisReleve=${releve}`, '-stdout'], { encoding: 'utf8', timeout: 900_000, maxBuffer: 256 * 1024 * 1024 });
   const journal = `${j.stdout}`;
@@ -298,6 +309,89 @@ describe.skipIf(!avecUnreal)('cible Unreal (U6, U7) : dans Unreal Engine 5.9, ho
     writeFileSync(join(src, 'duel.humalis'), DUEL);
     const { journal } = jouerDansUnreal('duel.humalis', src, 'duel', 120, dossier);
     expect(journal).toContain('Humalis : 3 joueurs locaux (une manette chacun).');
+  }, 3_600_000);
+
+  it('les salons : le jeu Unreal rejoint le salon du vrai serveur Humalis, y partage sa place, dit bonjour et reçoit les signes d\'un client', async () => {
+    // Le serveur de l'arène, produit par Humalis (--cible serveur), lancé sur cette machine.
+    const r = compiler(ARENE_3D);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const dossierServeur = dossierDEssai('humalis-salons-unreal');
+    rmSync(join(dossierServeur, 'src'), { recursive: true, force: true });
+    rmSync(join(dossierServeur, 'dist'), { recursive: true, force: true });
+    for (const [chemin, contenu] of genererProjetServeur(r.application!.serveurs[0]!, { nom: 'arene', source: 'arene.humalis' })) {
+      mkdirSync(dirname(join(dossierServeur, chemin)), { recursive: true });
+      writeFileSync(join(dossierServeur, chemin), contenu);
+    }
+    installerSiBesoin(dossierServeur);
+    execFileSync('npx', ['tsc'], { cwd: dossierServeur, stdio: 'pipe' });
+    const port = 6100 + Math.floor(Math.random() * 800);
+    const serveur: ChildProcess = spawn('node', ['dist/src/demarrer.js'], { cwd: dossierServeur, env: { ...process.env, JWT_SECRET: randomBytes(32).toString('hex'), HOST: '127.0.0.1', PORT: String(port), HUMALIS_WEBSOCKET_ORIGINES: 'http://127.0.0.1' }, stdio: 'pipe' });
+    // Le client WebSocket d'Unreal (libwebsockets) envoie pour origine « http://<hôte> », sans le port : le serveur
+    // le permet par HUMALIS_WEBSOCKET_ORIGINES, comme un autre site (sa règle d'origine reste celle du serveur produit).
+    let sortieServeur = '';
+    serveur.stdout?.on('data', (m) => (sortieServeur += String(m)));
+    serveur.stderr?.on('data', (m) => (sortieServeur += String(m)));
+    try {
+      const fin = Date.now() + 120_000;
+      for (;;) {
+        try {
+          if ((await fetch(`http://127.0.0.1:${port}/sante`)).status < 500) break;
+        } catch {
+          // pas encore prêt
+        }
+        if (Date.now() > fin) throw new Error(`le serveur des salons ne démarre pas :\n${sortieServeur}`);
+        await new Promise((ok) => setTimeout(ok, 200));
+      }
+      // Le jeu, compilé avec l'adresse de ce serveur.
+      const src = join(dossier, 'src-arene');
+      mkdirSync(src, { recursive: true });
+      writeFileSync(join(src, 'arene.humalis'), ARENE_3D);
+      const uproject = construireDansUnreal('arene.humalis', src, 'arene', dossier, ['--serveur', `http://127.0.0.1:${port}`]);
+
+      // Le client Node : il entre le premier dans le salon ouvert, relève ce qu'il reçoit, fait signe trois fois dès
+      // qu'il voit le joueur d'Unreal.
+      const recus: { t: string; [cle: string]: unknown }[] = [];
+      let moi = '';
+      let signes = 0;
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/humalis/salons/arene`);
+      ws.addEventListener('open', () => ws.send(JSON.stringify({ t: 'entrer', mode: 'ouvert' })));
+      ws.addEventListener('message', (e) => {
+        const m = JSON.parse(String(e.data));
+        recus.push(m);
+        if (m.t === 'entre') moi = String(m.id ?? '');
+        if (m.t === 'ping') ws.send(JSON.stringify({ t: 'pong', h: m.h }));
+        if (m.t === 'etats' && signes === 0 && (m.j ?? []).some((j: { d?: { x?: number } }) => typeof j.d?.x === 'number')) {
+          for (let k = 1; k <= 3; k++) setTimeout(() => ws.send(JSON.stringify({ t: 'ev', n: 'signe', d: {}, s: k })), 300 * k);
+          signes = 3;
+        }
+      });
+      await new Promise((ok, ko) => { ws.addEventListener('open', ok); ws.addEventListener('error', ko); });
+
+      // Le jeu, au rythme réel (sans -benchmark) : le salon vit à l'heure de l'horloge. 900 pas, 15 secondes.
+      const journal = await new Promise<{ code: number | null; sortie: string }>((ok) => {
+        const p = spawn(editeur, [uproject, '-game', '-RenderOffScreen', '-nosound', '-unattended', '-nosplash', '-HumalisQuitterApres=900', '-stdout'], { stdio: 'pipe' });
+        let sortie = '';
+        p.stdout.on('data', (m) => (sortie += String(m)));
+        p.stderr.on('data', (m) => (sortie += String(m)));
+        const minuterie = setTimeout(() => p.kill(), 600_000);
+        p.on('exit', (code) => { clearTimeout(minuterie); ok({ code, sortie }); });
+      });
+      ws.close();
+      expect(journal.code, journal.sortie.split('\n').filter((l) => /Error|Fatal|Humalis/.test(l)).slice(0, 20).join('\n')).toBe(0);
+      expect(journal.sortie).toContain('Humalis : salon « arene » rejoint');
+      // Le bonjour d'Unreal arrive chez le client, avec son texte.
+      const bonjour = recus.find((m) => m.t === 'ev' && m.n === 'bonjour') as { d?: { texte?: string }; de?: string } | undefined;
+      expect(bonjour?.d?.texte).toBe('Unreal');
+      // Sa place partagée avance (1 m par seconde de jeu) : le client la voit croître.
+      const xs = recus.filter((m) => m.t === 'etats').flatMap((m) => ((m.j as { id: string; d?: { x?: number } }[]) ?? []).filter((j) => j.id === bonjour?.de && typeof j.d?.x === 'number').map((j) => j.d!.x!));
+      expect(xs.length).toBeGreaterThan(20);
+      for (let i = 1; i < xs.length; i++) expect(xs[i]!).toBeGreaterThanOrEqual(xs[i - 1]!);
+      expect(xs[xs.length - 1]! - xs[0]!).toBeGreaterThan(2);
+      // Les trois signes du client arrivent chez Unreal, dans l'ordre, avec leur expéditeur.
+      for (let k = 1; k <= 3; k++) expect(journal.sortie).toMatch(new RegExp(`signe ${k} de ${moi || '\\S+'}`));
+    } finally {
+      serveur.kill();
+    }
   }, 3_600_000);
 
   it('nettoyage', () => {

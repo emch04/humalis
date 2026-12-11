@@ -64,6 +64,18 @@ struct Jeu {
 	virtual Valeur lire_memoire(const std::string& cle, const Valeur& defaut) = 0;
 	virtual void garder_memoire(const std::string& cle, const Valeur& valeur) = 0;
 	virtual std::string texte_mesures() = 0;
+
+	// ─── Les salons du multijoueur (le serveur Humalis, par WebSocket) ───
+	/** Entrer dans un salon (mode « creer », « ouvert » ou « code ») : attend la réponse ; un refus lève une hm::Erreur. */
+	virtual void salon_entrer(const std::string& nom, const std::string& mode, const Valeur& code) = 0;
+	virtual void salon_quitter() = 0;
+	virtual void salon_partager(const Valeur& fiche) = 0;
+	virtual void salon_envoyer(const std::string& evenement, const Valeur& valeur) = 0;
+	virtual Valeur salon_joueurs() = 0;
+	virtual bool salon_connecte() = 0;
+	virtual std::string salon_code() = 0;
+	virtual Valeur salon_evenement() = 0;
+	virtual std::string salon_expediteur() = 0;
 };
 
 /** La boîte d'une fiche 3d : son centre, et ses demi-tailles ou son rayon (boite3d du moteur de Humalis). */

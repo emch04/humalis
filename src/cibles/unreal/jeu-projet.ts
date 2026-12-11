@@ -53,7 +53,7 @@ function copieMedias(sous: string, chemin: string): string | undefined {
 }
 
 /** Le module C++ et ce qui l'accompagne, pour la scène 3d `scene` de la page `ecran`. */
-export function genererProjetJeuUnreal(application: Application, ecran: Ecran, scene: SceneRI, module: string, source: string): ProjetJeuUnreal {
+export function genererProjetJeuUnreal(application: Application, ecran: Ecran, scene: SceneRI, module: string, source: string, serveur?: string): ProjetJeuUnreal {
   const jeu = genererLogiqueJeu(application, ecran, scene, source);
   const diagnostics: Diagnostic[] = [...jeu.diagnostics];
   const fichiers = new Map<string, string>();
@@ -85,7 +85,7 @@ export function genererProjetJeuUnreal(application: Application, ecran: Ecran, s
     natifs.push({ nom, classe: nomClasse, fichier: classe });
   }
 
-  const reglages = { module, physique: jeu.physique, vehicules: jeu.vehicules, rayonRoues: jeu.rayonRoues, natifs };
+  const reglages = { module, physique: jeu.physique, vehicules: jeu.vehicules, rayonRoues: jeu.rayonRoues, natifs, salons: jeu.salons, ...(serveur !== undefined ? { serveur } : {}) };
   fichiers.set(`Source/${module}.Target.cs`, fichierTargetCs(module, false));
   fichiers.set(`Source/${module}Editor.Target.cs`, fichierTargetCs(module, true));
   fichiers.set(`${dossier}/${module}.Build.cs`, fichierBuildCs(reglages));
@@ -217,11 +217,15 @@ modèles et les sons que le jeu place lui-même (\`Scripts/construire_jeu.py\`).
 - \`HumalisValeur.h\`, \`HumalisExecution.cpp\`, \`Maths/\` : le moteur d'exécution de la logique (les mêmes calculs, au bit
   près, que les autres cibles de Humalis).
 - \`HumalisJeu.cpp\` : l'acteur du jeu, qui accorde la scène avec Unreal : maillages, modèles importés, lumières, caméra
-  cinéma, entrées (Enhanced Input), sons${jeu.physique ? ', physique Chaos (corps, matières, rayons, caméra qui ne traverse pas les murs' + (jeu.vehicules ? ', véhicules du greffon ChaosVehiclesPlugin' : '') + ', personnages)' : ''}${jeu.interface ? ', interface (UMG)' : ''}${jeu.sequences ? ', séquences' : ''}.
+  cinéma, entrées (Enhanced Input), sons${jeu.physique ? ', physique Chaos (corps, matières, rayons, caméra qui ne traverse pas les murs' + (jeu.vehicules ? ', véhicules du greffon ChaosVehiclesPlugin' : '') + ', personnages)' : ''}${jeu.interface ? ', interface (UMG)' : ''}${jeu.sequences ? ', séquences' : ''}${jeu.salons ? ', salons du multijoueur (module WebSockets d\'Unreal, vers votre serveur Humalis : `--cible serveur` ; son adresse est `HUMALIS_SERVEUR` dans `HumalisReglages.h`, donnée par `--serveur` à la compilation)' : ''}.
 - \`HumalisSauvegarde.h\` : les parties, les succès et les variables mémorisées, dans une sauvegarde d'Unreal (USaveGame).
 
 Les variables de la logique sont des valeurs C++ (\`hm::Valeur\`) ; on peut reprendre ce code à la main.
-`;
+${jeu.salons ? `
+**Les salons.** Le jeu joue dans les salons de votre serveur Humalis (\`humalis compile … --cible serveur\`). Le client
+WebSocket d'Unreal envoie pour origine \`http://<hôte du serveur>\` (sans le port) : ajoutez cette valeur à la variable
+\`HUMALIS_WEBSOCKET_ORIGINES\` du serveur (par exemple \`HUMALIS_WEBSOCKET_ORIGINES=http://jeux.exemple.fr\`).
+` : ''}`;
 }
 
 /** Le script d'éditeur qui importe les modèles et les sons que le jeu place lui-même (lu dans Scripts/donnees_jeu.json). */

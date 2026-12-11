@@ -31,6 +31,9 @@ export interface ReglagesMoteurUnreal {
   rayonRoues: number;
   /** Les dessins écrits à la main pour Unreal (P13) : le nom du dessin et la classe C++ de son fichier. */
   natifs: { nom: string; classe: string; fichier: string }[];
+  /** Les salons du multijoueur, et l'adresse du serveur Humalis qui les sert (--serveur). */
+  salons?: boolean;
+  serveur?: string;
 }
 
 /** Le nom d'une classe C++ jointe (P13) : le nom du fichier, s'il est un identifiant sûr. */
@@ -44,6 +47,7 @@ export function classeNative(fichier: string): string | undefined {
 export function fichierBuildCs(r: ReglagesMoteurUnreal): string {
   const dependances = ['Core', 'CoreUObject', 'Engine', 'InputCore', 'EnhancedInput', 'UMG', 'Slate', 'SlateCore', 'LevelSequence', 'MovieScene', 'PhysicsCore', 'AssetRegistry', 'AudioMixer', 'CinematicCamera'];
   if (r.vehicules) dependances.push('ChaosVehicles');
+  if (r.salons) dependances.push('WebSockets');
   return `// Produit par Humalis : les règles de construction du module du jeu (UnrealBuildTool).
 using UnrealBuildTool;
 
@@ -102,6 +106,9 @@ export function fichierReglagesH(r: ReglagesMoteurUnreal): string {
     `/** Le rayon des roues des véhicules, en centimètres. */`,
     `#define HUMALIS_RAYON_ROUES ${nombreCpp(r.rayonRoues * 100)}`,
     `#define HUMALIS_NATIFS ${natifs.length > 0 ? 1 : 0}`,
+    `#define HUMALIS_SALONS ${r.salons ? 1 : 0}`,
+    `/** Le serveur Humalis des salons (--serveur à la compilation). */`,
+    `#define HUMALIS_SERVEUR ${chaineCpp(r.serveur ?? 'http://localhost:3000')}`,
     '',
     ...natifs.map((n) => `#include "Natif/${n.fichier}.h"`),
     '',
@@ -714,6 +721,16 @@ const JEU_CPP = String.raw`// Produit par Humalis : l'acteur du jeu (voir Humali
 #include "HumalisVehicule.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
 #endif
+#if HUMALIS_SALONS
+#include "Containers/BackgroundableTicker.h"
+#include "Containers/Ticker.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
+#include "IWebSocket.h"
+#include "WebSocketsModule.h"
+#include <chrono>
+#include <set>
+#endif
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Camera/CameraComponent.h"
@@ -1010,6 +1027,15 @@ public:
 			Joueur->bEnableClickEvents = true;
 		}
 		hm::source = "jeu";
+#if HUMALIS_SALONS
+		// Le serveur des salons (--serveur à la compilation) ; HUMALIS_SERVEUR le change hors d'un jeu empaqueté.
+		Serveur = UTF8_TO_TCHAR(HUMALIS_SERVEUR);
+#if !UE_BUILD_SHIPPING
+		const FString Autre = FPlatformMisc::GetEnvironmentVariable(TEXT("HUMALIS_SERVEUR"));
+		if (!Autre.IsEmpty()) Serveur = Autre;
+#endif
+		FModuleManager::LoadModuleChecked<FWebSocketsModule>(TEXT("WebSockets"));
+#endif
 		hm::dossier = VersTexte(FPaths::ProjectSavedDir() / TEXT("Humalis"));
 		IFileManager::Get().MakeDirectory(*VersFString(hm::dossier), true);
 		hm::afficheur = [](const std::string& Texte, bool SurErreur) {
@@ -1088,6 +1114,7 @@ public:
 	{
 		++Pas;
 		LireEntrees();
+		AvancerSalon();
 		if (Premier)
 		{
 			Premier = false;
@@ -1124,6 +1151,7 @@ public:
 
 	void Finir()
 	{
+		salon_quitter();
 		EcrireReleve();
 		hm::afficheur = nullptr;
 		hm::stockage.reset();
@@ -1414,6 +1442,412 @@ public:
 		Nouveau->Play();
 		UE_LOG(LogHumalis, Display, TEXT("Humalis : séquence %s jouée (%.2f s)."), *Chemin, Nouveau->GetDuration().AsSeconds());
 	}
+
+	// ─── Les salons du multijoueur : le serveur Humalis (/humalis/salons/<nom>), par WebSocket ───
+	// Règle par règle le client de Godot (humalis_salons.gd) et du moteur de Humalis : même protocole, mêmes délais de
+	// reprise, même lissage des autres joueurs (montrés 100 ms en arrière), mêmes limites (état 4 Kio, événement 16 Kio).
+#if HUMALIS_SALONS
+	struct FEchantillon { double H; hm::Valeur D; };
+	static constexpr double RETARD = 100.0;
+	static constexpr double REMONTEE = 0.5;
+	FString Serveur;
+	TSharedPtr<IWebSocket> Ws;
+	int64 NumeroWs = 0;
+	TArray<FString> Recus;
+	std::optional<std::pair<int32, FString>> Fermeture;
+	bool EntreeEnvoyee = false;
+	bool Ouvert = false;
+	hm::Valeur Demande;
+	std::optional<std::string> NomSalon;
+	hm::Valeur Jeton;
+	double Cadence = 20.0;
+	hm::Valeur Refus;
+	bool Attente = false;
+	std::optional<std::string> RaisonAttente;
+	bool SalonFini = true;
+	double Recu = 0.0;
+	double Numero = 0.0;
+	hm::Liste File;
+	hm::Valeur Partage;
+	std::string PartageTexte;
+	double DernierEnvoi = -INFINITY, ProchainEnvoi = INFINITY;
+	int Essais = 0;
+	double Relance = -1.0;
+	double Decalage = INFINITY, Affiche = -INFINITY;
+	std::map<std::string, std::vector<FEchantillon>> Tampons;
+	std::vector<std::string> OrdreInfos;
+	std::map<std::string, hm::Valeur> Infos;
+	std::string Vus;
+	hm::Valeur JoueursSalon = hm::Valeur(hm::Liste{});
+	bool Connecte = false;
+	std::string Code;
+	hm::Valeur Courant;
+	/** Les événements reçus pendant qu'un événement du jeu attend d'entrer : joués ensuite, dans l'ordre. */
+	std::vector<hm::Valeur> EvenementsEnAttente;
+
+	static double MaintenantMs()
+	{
+		return std::floor(double(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()));
+	}
+
+	static std::string Json(const hm::Valeur& V) { return hm::en_json(V); }
+	static const hm::Valeur* Champ(const hm::Valeur& M, const char* Nom) { return M.estFiche() ? M.fiche().trouver(Nom) : nullptr; }
+
+	/** Entre deux états : x, y, z au prorata du temps, rotation par le plus court chemin ; le reste, l'état d'avant. */
+	static hm::Valeur Interpoler(const std::vector<FEchantillon>& E, double T)
+	{
+		if (E.empty()) return hm::Valeur(hm::Fiche{});
+		int i = int(E.size()) - 1;
+		while (i >= 0 && E[i].H > T) --i;
+		if (i < 0) return E[0].D;
+		const FEchantillon& A = E[i];
+		if (i + 1 >= int(E.size()) || E[i + 1].H <= A.H) return A.D;
+		const FEchantillon& B = E[i + 1];
+		const double F = (T - A.H) / (B.H - A.H);
+		hm::Valeur R = A.D;
+		if (!R.estFiche()) return R;
+		hm::Fiche& Rf = R.ficheAChanger();
+		for (const char* Cle : { "x", "y", "z" })
+		{
+			const hm::Valeur* Va = Champ(A.D, Cle);
+			const hm::Valeur* Vb = Champ(B.D, Cle);
+			if (Va && Vb && Va->estNombre() && Vb->estNombre()) Rf.place(Cle) = hm::Valeur(Va->nombre() + (Vb->nombre() - Va->nombre()) * F);
+		}
+		const hm::Valeur* Ra = Champ(A.D, "rotation");
+		const hm::Valeur* Rb = Champ(B.D, "rotation");
+		if (Ra && Rb && Ra->estNombre() && Rb->estNombre())
+		{
+			const double Ecart = std::fmod(std::fmod(Rb->nombre() - Ra->nombre(), 360.0) + 540.0, 360.0) - 180.0;
+			Rf.place("rotation") = hm::Valeur(Ra->nombre() + Ecart * F);
+		}
+		return R;
+	}
+
+	FString AdresseSalon(const std::string& Nom) const
+	{
+		FString Racine = Serveur;
+		if (Racine.StartsWith(TEXT("http"))) Racine = TEXT("ws") + Racine.Mid(4);
+		Racine.RemoveFromEnd(TEXT("/"));
+		// Le nom du salon dans l'adresse : les octets UTF-8 hors des lettres, chiffres et « -_.~ » en %XX.
+		FString Code;
+		for (const unsigned char C : Nom)
+		{
+			if ((C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z') || (C >= '0' && C <= '9') || C == '-' || C == '_' || C == '.' || C == '~') Code.AppendChar(TCHAR(C));
+			else Code += FString::Printf(TEXT("%%%02X"), unsigned(C));
+		}
+		return Racine + TEXT("/humalis/salons/") + Code;
+	}
+
+	void EnvoyerTexte(const hm::Valeur& Objet)
+	{
+		if (Ws.IsValid() && Ouvert && !Jeton.estRien()) Ws->Send(VersFString(Json(Objet)));
+	}
+
+	void Remettre()
+	{
+		EntreeEnvoyee = false;
+		Jeton = hm::Valeur();
+		Code.clear();
+		Refus = hm::Valeur();
+		Recu = 0.0;
+		Numero = 0.0;
+		File.clear();
+		Partage = hm::Valeur();
+		PartageTexte.clear();
+		Essais = 0;
+		Decalage = INFINITY;
+		Affiche = -INFINITY;
+		ProchainEnvoi = INFINITY;
+		Relance = -1.0;
+		Vus.clear();
+		Tampons.clear();
+		Infos.clear();
+		OrdreInfos.clear();
+		Connecte = false;
+		JoueursSalon = hm::Valeur(hm::Liste{});
+	}
+
+	void Ouvrir(const hm::Valeur& LaDemande)
+	{
+		Demande = LaDemande;
+		EntreeEnvoyee = false;
+		Ouvert = false;
+		Recus.Reset();
+		Fermeture.reset();
+		if (Ws.IsValid()) { Ws->OnConnected().Clear(); Ws->OnMessage().Clear(); Ws->OnClosed().Clear(); Ws->OnConnectionError().Clear(); Ws->Close(); }
+		const int64 Ce = ++NumeroWs;
+		Ws = FWebSocketsModule::Get().CreateWebSocket(AdresseSalon(*NomSalon), FString());
+		Ws->OnConnected().AddLambda([this, Ce]() { if (Ce == NumeroWs) Ouvert = true; });
+		Ws->OnMessage().AddLambda([this, Ce](const FString& Texte) { if (Ce == NumeroWs) Recus.Add(Texte); });
+		Ws->OnClosed().AddLambda([this, Ce](int32 CodeFermeture, const FString& Raison, bool) { if (Ce == NumeroWs) Fermeture = std::make_pair(CodeFermeture, Raison); });
+		Ws->OnConnectionError().AddLambda([this, Ce](const FString&) { if (Ce == NumeroWs) Fermeture = std::make_pair(1006, FString()); });
+		Ws->Connect();
+	}
+
+	void Accuser(const hm::Valeur* A)
+	{
+		if (!A || !A->estNombre()) return;
+		hm::Liste Gardes;
+		for (const hm::Valeur& M : File) if (Nb(M, "s") > A->nombre()) Gardes.push_back(M);
+		File = Gardes;
+	}
+
+	void Recevoir(const hm::Valeur& M)
+	{
+		if (!M.estFiche()) return;
+		const std::string T = Tx(M, "t");
+		if (T == "entre")
+		{
+			Jeton = Champ(M, "jeton") ? *Champ(M, "jeton") : hm::Valeur();
+			Code = Champ(M, "code") ? hm::en_texte(*Champ(M, "code")) : std::string();
+			Cadence = Nb(M, "cadence", 20.0);
+			Essais = 0;
+			if (Recu == 0.0) Recu = Nb(M, "s");
+			Accuser(Champ(M, "a"));
+			for (const hm::Valeur& Ev : File) Ws->Send(VersFString(Json(Ev)));
+			Connecte = true;
+			ProchainEnvoi = MaintenantMs() + std::round(1000.0 / Cadence);
+			if (Attente) { Attente = false; RaisonAttente.reset(); }
+		}
+		else if (T == "etats")
+		{
+			const double Local = MaintenantMs();
+			const double Ecart = Local - Nb(M, "h");
+			Decalage = Ecart < Decalage ? Ecart : std::min(Ecart, Decalage + REMONTEE);
+			std::set<std::string> Presents;
+			if (const hm::Valeur* J = Champ(M, "j"); J && J->estListe())
+			{
+				for (const hm::Valeur& Un : J->liste())
+				{
+					const std::string Id = Champ(Un, "id") ? hm::en_texte(*Champ(Un, "id")) : std::string();
+					Presents.insert(Id);
+					std::vector<FEchantillon>& Tampon = Tampons[Id];
+					Tampon.push_back({ Nb(M, "h"), Champ(Un, "d") ? *Champ(Un, "d") : hm::Valeur(hm::Fiche{}) });
+					if (Tampon.size() > 64) Tampon.erase(Tampon.begin(), Tampon.begin() + (Tampon.size() - 64));
+					auto Lu_ = [&](const char* K) { return Champ(Un, K) ? *Champ(Un, K) : hm::Valeur(); };
+					if (!Infos.count(Id)) OrdreInfos.push_back(Id);
+					Infos[Id] = hm::Valeur(hm::Fiche{ { "id", Lu_("id") }, { "nom", Lu_("nom") }, { "latence", Lu_("latence") }, { "connecte", Lu_("connecte") } });
+				}
+			}
+			for (auto It = OrdreInfos.begin(); It != OrdreInfos.end();)
+			{
+				if (!Presents.count(*It)) { Infos.erase(*It); Tampons.erase(*It); It = OrdreInfos.erase(It); }
+				else ++It;
+			}
+			Accuser(Champ(M, "a"));
+		}
+		else if (T == "ev")
+		{
+			if (Nb(M, "s") <= Recu) return;
+			Recu = Nb(M, "s");
+			if (Attente) { EvenementsEnAttente.push_back(M); return; }
+			JouerEvenement(M);
+		}
+		else if (T == "ping")
+		{
+			EnvoyerTexte(hm::Valeur(hm::Fiche{ { "t", hm::Valeur("pong") }, { "h", Champ(M, "h") ? *Champ(M, "h") : hm::Valeur() } }));
+		}
+		else if (T == "refus")
+		{
+			Refus = M;
+		}
+	}
+
+	void JouerEvenement(const hm::Valeur& M)
+	{
+		const hm::Valeur Avant = Courant;
+		Courant = M;
+		const std::string Nom = Tx(M, "n");
+		Jouer([&] { Logique.evenement_salon(Nom); Logique.calculer(); Logique.garder(); });
+		Courant = Avant;
+	}
+
+	void Fermer(int32 CodeFermeture, const FString& RaisonFermeture)
+	{
+		Ws.Reset();
+		Ouvert = false;
+		Connecte = false;
+		static const int32 DEFINITIFS[] = { 1008, 1009, 4001, 4002, 4003, 4004, 4005 };
+		bool Definitif = SalonFini || !Refus.estRien() || Jeton.estRien();
+		for (const int32 D : DEFINITIFS) if (CodeFermeture == D) Definitif = true;
+		if (Definitif)
+		{
+			std::string Raison;
+			if (!Refus.estRien()) Raison = Tx(Refus, "raison");
+			else if (!Jeton.estRien()) Raison = RaisonFermeture.IsEmpty() ? std::string("le salon a fermé la connexion") : VersTexte(RaisonFermeture);
+			else Raison = "le serveur des salons ne répond pas";
+			const bool Attendait = Attente;
+			Remettre();
+			NomSalon.reset();
+			SalonFini = true;
+			if (Attendait) { Attente = false; RaisonAttente = Raison; }
+			return;
+		}
+		// Une coupure : on revient avec le jeton, 0,5 s puis 1 s, 2 s, puis toutes les 5 s (le serveur garde la place 15 s).
+		static const double RELANCES[] = { 500.0, 1000.0, 2000.0 };
+		const double Delai = Essais < 3 ? RELANCES[Essais] : 5000.0;
+		++Essais;
+		Relance = MaintenantMs() + Delai;
+	}
+
+	void EnvoyerEtat()
+	{
+		if (Partage.estRien()) return;
+		const std::string Texte = Json(Partage);
+		const double M = MaintenantMs();
+		if (Texte == PartageTexte && M - DernierEnvoi < 1000.0) return;
+		PartageTexte = Texte;
+		DernierEnvoi = M;
+		EnvoyerTexte(hm::Valeur(hm::Fiche{ { "t", hm::Valeur("etat") }, { "d", Partage } }));
+	}
+
+	/** À chaque pas : les messages reçus, l'état partagé à la cadence du salon, les autres joueurs lissés. */
+	void AvancerSalon()
+	{
+		if (!Attente && !EvenementsEnAttente.empty())
+		{
+			std::vector<hm::Valeur> Liste;
+			Liste.swap(EvenementsEnAttente);
+			for (const hm::Valeur& M : Liste) JouerEvenement(M);
+		}
+		const double M = MaintenantMs();
+		if (Relance >= 0.0 && M >= Relance && NomSalon)
+		{
+			Relance = -1.0;
+			Ouvrir(hm::Valeur(hm::Fiche{ { "reprise", hm::Valeur(hm::Fiche{ { "jeton", Jeton }, { "recu", hm::Valeur(Recu) } }) } }));
+		}
+		if (Ws.IsValid())
+		{
+			if (Ouvert && !EntreeEnvoyee)
+			{
+				EntreeEnvoyee = true;
+				hm::Valeur Entree(hm::Fiche{ { "t", hm::Valeur("entrer") } });
+				if (Demande.estFiche()) for (const auto& [K, V] : Demande.fiche().champs) Entree.ficheAChanger().place(K) = V;
+				Ws->Send(VersFString(Json(Entree)));
+			}
+			TArray<FString> Lus;
+			Lus = MoveTemp(Recus);
+			Recus.Reset();
+			for (const FString& Texte : Lus)
+			{
+				try { Recevoir(hm::lire_json(hm::Valeur(VersTexte(Texte)))); }
+				catch (const hm::Erreur&) {}
+			}
+			if (Fermeture) { const auto F = *Fermeture; Fermeture.reset(); Fermer(F.first, F.second); }
+		}
+		if (Connecte && M >= ProchainEnvoi)
+		{
+			ProchainEnvoi = M + std::round(1000.0 / Cadence);
+			EnvoyerEtat();
+		}
+		Image(M);
+	}
+
+	void Image(double M)
+	{
+		if (!std::isfinite(Decalage)) return;
+		Affiche = std::max(Affiche, M - Decalage - RETARD);
+		const double T = Affiche;
+		hm::Liste Liste;
+		for (const std::string& Id : OrdreInfos)
+		{
+			std::vector<FEchantillon>& Tampon = Tampons[Id];
+			while (Tampon.size() > 2 && Tampon[1].H <= T - 1000.0) Tampon.erase(Tampon.begin());
+			hm::Valeur J = Interpoler(Tampon, T);
+			if (!J.estFiche()) J = hm::Valeur(hm::Fiche{});
+			for (const auto& [K, V] : Infos[Id].fiche().champs) J.ficheAChanger().place(K) = V;
+			Liste.push_back(J);
+		}
+		const hm::Valeur Nouveaux(Liste);
+		const std::string Texte = Json(Nouveaux);
+		if (Texte != Vus) { Vus = Texte; JoueursSalon = Nouveaux; }
+	}
+
+	void salon_entrer(const std::string& Nom, const std::string& Mode, const hm::Valeur& CodeSalon) override
+	{
+		if (NomSalon) salon_quitter();
+		NomSalon = Nom;
+		SalonFini = false;
+		Attente = true;
+		RaisonAttente.reset();
+		hm::Valeur LaDemande(hm::Fiche{ { "mode", hm::Valeur(Mode) } });
+		if (Mode == "code") LaDemande.ficheAChanger().place("code") = hm::Valeur(hm::en_texte(CodeSalon));
+		Ouvrir(LaDemande);
+		// Entrer attend la réponse du serveur (10 s au plus) : le module WebSockets d'Unreal livre ses messages par le
+		// ticker du moteur, avancé ici le temps de l'attente.
+		const double Limite = FPlatformTime::Seconds() + 10.0;
+		while (Attente && FPlatformTime::Seconds() < Limite)
+		{
+			FTSBackgroundableTicker::GetCoreTicker().Tick(0.01f);
+			AvancerSalon();
+			if (Attente) FPlatformProcess::Sleep(0.01f);
+		}
+		if (Attente)
+		{
+			Attente = false;
+			SalonFini = true;
+			if (Ws.IsValid()) Ws->Close();
+			Ws.Reset();
+			Remettre();
+			NomSalon.reset();
+			hm::erreur("le serveur des salons ne répond pas");
+		}
+		if (RaisonAttente) { const std::string R = *RaisonAttente; RaisonAttente.reset(); hm::erreur(R); }
+		UE_LOG(LogHumalis, Display, TEXT("Humalis : salon « %s » rejoint (code %s)."), *VersFString(Nom), *VersFString(Code));
+	}
+
+	void salon_quitter() override
+	{
+		if (!NomSalon) return;
+		SalonFini = true;
+		if (Ws.IsValid() && Ouvert) Ws->Send(TEXT("{\"t\":\"quitter\"}"));
+		Remettre();
+		if (Ws.IsValid()) { Ws->OnClosed().Clear(); Ws->Close(1000); }
+		Ws.Reset();
+		NomSalon.reset();
+		Attente = false;
+	}
+
+	void DansUnSalon(const char* Phrase) const
+	{
+		if (!NomSalon) hm::erreur(std::string("« ") + Phrase + " » : rejoignez un salon d'abord.");
+	}
+
+	void salon_partager(const hm::Valeur& Fiche) override
+	{
+		DansUnSalon("partager … avec le salon");
+		if (!Fiche.estFiche()) hm::erreur("« partager … avec le salon » attend une fiche.");
+		if (Json(Fiche).size() > 4 * 1024) hm::erreur("la fiche partagée dépasse 4 Kio : partagez seulement ce que les autres doivent voir.");
+		Partage = Fiche;
+	}
+
+	void salon_envoyer(const std::string& Nom, const hm::Valeur& Valeur) override
+	{
+		DansUnSalon("envoyer evenement … au salon");
+		Numero += 1.0;
+		const hm::Valeur Ev(hm::Fiche{ { "t", hm::Valeur("ev") }, { "n", hm::Valeur(Nom) }, { "d", Valeur.estRien() ? hm::Valeur(hm::Fiche{}) : Valeur }, { "s", hm::Valeur(Numero) } });
+		if (Json(Ev).size() > 16 * 1024) { Numero -= 1.0; hm::erreur("l'événement « " + Nom + " » dépasse 16 Kio."); }
+		File.push_back(Ev);
+		if (Ws.IsValid() && Ouvert && !Jeton.estRien()) Ws->Send(VersFString(Json(Ev)));
+	}
+
+	hm::Valeur salon_joueurs() override { return JoueursSalon; }
+	bool salon_connecte() override { return Connecte; }
+	std::string salon_code() override { return Code; }
+	hm::Valeur salon_evenement() override { const hm::Valeur* D = Champ(Courant, "d"); return D ? *D : hm::Valeur(hm::Fiche{}); }
+	std::string salon_expediteur() override { const hm::Valeur* De = Champ(Courant, "de"); return De ? hm::en_texte(*De) : std::string(); }
+#else
+	void salon_entrer(const std::string&, const std::string&, const hm::Valeur&) override { hm::erreur("ce jeu n'a pas de salon"); }
+	void salon_quitter() override {}
+	void salon_partager(const hm::Valeur&) override {}
+	void salon_envoyer(const std::string&, const hm::Valeur&) override {}
+	hm::Valeur salon_joueurs() override { return hm::Valeur(hm::Liste{}); }
+	bool salon_connecte() override { return false; }
+	std::string salon_code() override { return std::string(); }
+	hm::Valeur salon_evenement() override { return hm::Valeur(hm::Fiche{}); }
+	std::string salon_expediteur() override { return std::string(); }
+	void AvancerSalon() {}
+#endif
 
 	// ─── Les champs de l'interface et la mémoire ───
 

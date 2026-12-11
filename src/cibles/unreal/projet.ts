@@ -68,6 +68,8 @@ export interface OptionsUnreal {
   medias?: Map<string, InfoMedia>;
   /** Les modèles glTF et ciels panoramiques lus par la commande (contenu en base 64). */
   fichiers3d?: Map<string, string>;
+  /** Le serveur Humalis des salons du multijoueur (--serveur), http://localhost:3000 sans lui (U6). */
+  serveur?: string;
 }
 
 /** Toutes les scènes du fichier, dans l'ordre des pages. */
@@ -1337,7 +1339,7 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
       }
     }
   }
-  const projetJeu = interactif ? genererProjetJeuUnreal(application, ecran, scene, nomProjet, options.source) : undefined;
+  const projetJeu = interactif ? genererProjetJeuUnreal(application, ecran, scene, nomProjet, options.source, options.serveur) : undefined;
   if (projetJeu) {
     diagnostics.push(...projetJeu.diagnostics);
     if (projetJeu.diagnostics.some((d) => d.gravite === 'erreur')) return { fichiers: new Map(), diagnostics };

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
+import { ARENE_3D } from '../aide-unreal.js';
 
 // Zone 8, étapes U6 et U7 : le module C++ d'un jeu interactif. Le projet produit (module, cibles, mode de jeu, Enhanced
 // Input, pas fixe, script d'import des modèles et des sons), le profil sans C++ d'une scène sans interaction, puis la
@@ -65,6 +66,15 @@ struct Factice final : hm::Jeu {
 	hm::Valeur lire_memoire(const std::string&, const hm::Valeur& d) override { return d; }
 	void garder_memoire(const std::string&, const hm::Valeur&) override {}
 	std::string texte_mesures() override { return ""; }
+	void salon_entrer(const std::string&, const std::string&, const hm::Valeur&) override {}
+	void salon_quitter() override {}
+	void salon_partager(const hm::Valeur&) override {}
+	void salon_envoyer(const std::string&, const hm::Valeur&) override {}
+	hm::Valeur salon_joueurs() override { return hm::Valeur(hm::Liste{}); }
+	bool salon_connecte() override { return false; }
+	std::string salon_code() override { return ""; }
+	hm::Valeur salon_evenement() override { return hm::Valeur(hm::Fiche{}); }
+	std::string salon_expediteur() override { return ""; }
 };
 
 int main(int argc, char** argv) {
@@ -93,6 +103,7 @@ int main(int argc, char** argv) {
 	return 0;
 }
 `;
+
 
 const objets: string[] = [];
 
@@ -265,32 +276,29 @@ describe('cible Unreal (U6) : le projet d\'un jeu interactif', () => {
     expect(fichiers.has('jouer.sh')).toBe(false);
   });
 
-  it('le multijoueur par les salons est refusé clairement, avec sa ligne et les cibles qui le font', () => {
-    const source = [
-      'serveur "arene" :',
-      '    salon "arene" jusqu\'a 4 joueurs a 20 envois par seconde',
-      '',
-      'page "arene" :',
-      '    variable moi = fiche avec x 0 et y 1 et z 0',
-      '    titre "Arène"',
-      '    scene 3d "arene" de 800 par 600 avec description "Des cubes, un par joueur" :',
-      '        pour chaque j dans joueurs du salon :',
-      '            cube a j.latence, 1, 0 de 1 par 1 par 1',
-      '        cube a moi.x, moi.y, moi.z de 1 par 1 par 1',
-      '    a chaque image :',
-      '        changer moi.x par moi.x + 1',
-      '',
-    ].join('\n');
-    const r = compiler(source);
+  it('les salons du multijoueur : le client WebSocket vers le serveur Humalis, les événements du salon, --serveur', () => {
+    const r = compiler(ARENE_3D);
     expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const { diagnostics } = genererProjetUnreal(r.application!, { nom: 'arene', source: 'arene.humalis' });
-    const refus = diagnostics.filter((d) => d.gravite === 'erreur');
-    expect(refus.length).toBeGreaterThan(0);
-    for (const d of refus) {
-      expect(d.ligne).toBeGreaterThan(0);
-      expect(d.ligne).toBe(8);
-      expect(d.message).toContain('--cible web, apple, android, windows ou godot');
-    }
+    const { fichiers, diagnostics } = genererProjetUnreal(r.application!, { nom: 'arene', source: 'arene.humalis', serveur: 'https://jeux.exemple.fr' });
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const logique = fichiers.get('Source/Arene/HumalisLogique.cpp')!;
+    expect(logique).toContain('jeu_.salon_entrer("arene", "ouvert", hm::Valeur())');
+    expect(logique).toContain('jeu_.salon_envoyer("bonjour", hm::Valeur(hm::Fiche{{"texte", hm::Valeur("Unreal")}}))');
+    expect(logique).toContain('jeu_.salon_partager(v_moi)');
+    expect(logique).toContain('hm::parcourir(jeu_.salon_joueurs())');
+    expect(logique).toContain('void HumalisLogique::evenement_salon(const std::string& nom) {');
+    expect(logique).toContain('if (nom == "signe") {');
+    expect(logique).toContain('hm::Valeur(jeu_.salon_expediteur())');
+    expect(fichiers.get('Source/Arene/HumalisLogique.h')!).toContain('static constexpr bool a_des_salons = true;');
+    const reglages = fichiers.get('Source/Arene/HumalisReglages.h')!;
+    expect(reglages).toContain('#define HUMALIS_SALONS 1');
+    expect(reglages).toContain('#define HUMALIS_SERVEUR "https://jeux.exemple.fr"');
+    expect(fichiers.get('Source/Arene/Arene.Build.cs')!).toContain('"WebSockets"');
+    const moteur = fichiers.get('Source/Arene/HumalisJeu.cpp')!;
+    expect(moteur).toContain('FWebSocketsModule::Get().CreateWebSocket(AdresseSalon(*NomSalon), FString())');
+    expect(moteur).toContain('"/humalis/salons/"');
+    // Un jeu sans salon n'emporte pas le module WebSockets.
+    expect(projet(lire('escalier/escalier.humalis'), 'escalier').fichiers.get('Source/Escalier/Escalier.Build.cs')!).not.toContain('WebSockets');
   });
 });
 
