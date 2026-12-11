@@ -2812,6 +2812,32 @@ serveur "boutique" :
 - HUM-4318 Écrire « dans » dans « substituer » : dans « substituer », écrivez « dans »
 - HUM-4319 Préciser « avec » dans « evaluer » : « evaluer » attend « avec »
 - HUM-4320 Écrire « = » dans « evaluer … avec » : dans « evaluer … avec », écrivez « = »
+- HUM-4326 Écrire « est egal a » dans une équation : écrivez « est egal a » entre les deux membres
+- HUM-4327 Donner une équation à « resoudre equation » : « resoudre equation » attend une équation
+- HUM-4328 Écrire le second membre après « est egal a » : après « est egal a », écrivez le second membre
+- HUM-4329 Préciser « pour <symbole> » dans « resoudre equation » : dans « resoudre equation », écrivez « pour »
+- HUM-4330 Indiquer le symbole inconnu après « pour » : après « pour », indiquez le symbole inconnu
+- HUM-4331 Écrire les équations du système entre crochets : « resoudre equations » attend une liste d’équations entre crochets
+- HUM-4332 Fournir au moins une équation dans « resoudre equations » : la liste d’équations de « resoudre equations » ne peut pas être vide
+- HUM-4333 Fermer la liste d’équations par « ] » : il manque « ] » à la fin de la liste d’équations
+- HUM-4334 Préciser « pour [x, y] » dans « resoudre equations » : dans « resoudre equations », écrivez « pour »
+- HUM-4335 Indiquer la liste d’inconnues après « pour » : après « pour », indiquez la liste des symboles inconnus
+- HUM-4336 Donner une formule à « primitive de » : « primitive de » attend une formule
+- HUM-4337 Donner une formule à « integrale de » : « integrale de » attend une formule
+- HUM-4338 Préciser les bornes de l’intégrale avec « de … a … » : dans « integrale de », précisez les bornes
+- HUM-4339 Écrire la borne inférieure après « de » : dans « integrale de », écrivez la borne inférieure
+- HUM-4340 Écrire « a » entre les deux bornes de l’intégrale : dans « integrale de », écrivez « a » entre les deux bornes
+- HUM-4341 Écrire la borne supérieure après « a » : dans « integrale de », écrivez la borne supérieure
+- HUM-4342 Donner une formule à « serie de » : « serie de » attend une formule
+- HUM-4343 Écrire « de » après « autour » dans « serie de » : après « autour », écrivez « de »
+- HUM-4344 Indiquer le centre après « autour de » : après « autour de », écrivez le centre
+- HUM-4345 Préciser « a l’ordre n » dans « serie de » : dans « serie de », précisez l’ordre
+- HUM-4346 Indiquer l’ordre après « a l’ordre » : après « a l'ordre », écrivez un nombre entier
+- HUM-4347 Donner une formule à « limite de » : « limite de » attend une formule
+- HUM-4348 Écrire « quand » dans « limite de » : dans « limite de », écrivez « quand <symbole> tend vers <cible> »
+- HUM-4349 Écrire « tend vers » après la variable dans « limite de » : dans « limite de … quand x », écrivez « tend vers »
+- HUM-4350 Écrire « vers » après « tend » dans « limite de » : après « tend », écrivez « vers »
+- HUM-4351 Indiquer la cible après « tend vers » : après « tend vers », écrivez la valeur cible
 - HUM-4303 Ne pas répéter le même symbole sur une ligne : est écrit deux fois dans la même ligne « symbole »
 - HUM-4304 Passer un texte à « lire formule » : « lire formule » attend un texte
 - HUM-4305 Corriger la syntaxe de la formule dans « lire formule » : dans « lire formule »
@@ -2824,3 +2850,6 @@ serveur "boutique" :
 - HUM-4307 Élever une formule à une puissance valide : « puissance de » sur une formule attend une formule ou un nombre
 - HUM-4308 Ne combiner une formule qu’avec des formules ou des nombres : impossible de combiner une formule et
 - HUM-4309 Ne pas diviser une formule par zéro : division par zéro dans une formule
+- HUM-4325 Donner une liste de symboles à « resoudre equations … pour » : « resoudre equations … pour » attend une liste de symboles
+- HUM-4323 Donner un nombre entier comme ordre de série : doit être un nombre entier entre 0 et 30
+- HUM-4324 Garder l’ordre de série entre 0 et 30 : doit être un entier entre 0 et 30

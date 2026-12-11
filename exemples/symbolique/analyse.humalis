@@ -1,0 +1,30 @@
+programme :
+    symbole x, y
+    variable p = puissance de x par 2 - 5 * x + 6
+    variable fac = factoriser p
+    variable simp = simplifier (puissance de (sinus de x) par 2 + puissance de (cosinus de x) par 2)
+
+    variable racines = resoudre equation p est egal a 0 pour x
+    variable racines_c = resoudre equation (puissance de x par 2 + 1) est egal a 0 pour x dans les complexes
+    variable sys = resoudre equations [x + y est egal a 5, 2 * x - y est egal a 1] pour [x, y]
+
+    variable f = 3 * puissance de x par 2 + cosinus de x
+    variable prim = primitive de f par rapport a x
+    variable aire = integrale de f par rapport a x de 0 a pi
+    variable dl = serie de (sinus de x) par rapport a x autour de 0 a l'ordre 5
+    variable lim1 = limite de (sinus de x / x) quand x tend vers 0
+    variable lim2 = limite de (1 / x) quand x tend vers 0 par la droite
+    variable lim3 = limite de ((2 * x + 1) / (x + 3)) quand x tend vers infini
+
+    afficher "Factorisé : {fac} ; simplifié : {simp}"
+    afficher "Racines : {joindre racines avec ", "} ; complexes : {joindre racines_c avec ", "}"
+    afficher "Système : x = {valeur de "x" dans sys}, y = {valeur de "y" dans sys}"
+    afficher "Primitive : {prim} ; intégrale : {aire}"
+    afficher "Série : {dl}"
+    afficher "Limites : {lim1} ; {lim2} ; {lim3}"
+
+    essayer :
+        variable impossible = primitive de (exponentielle de (-puissance de x par 2)) par rapport a x
+        afficher impossible
+    si erreur :
+        afficher "Refus propre : aucune primitive élémentaire pour exp(-x^2)"

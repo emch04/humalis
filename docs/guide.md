@@ -3847,16 +3847,24 @@ Humalis manipule des expressions mathématiques exactes (type `formule`) grâce 
 |---|---|
 | `symbole x` ou `symbole x, y, t` | déclare des inconnues mathématiques de type `formule` |
 | `pi`, `constante e`, `infini` | constantes symboliques exactes |
-| `lire formule "x^3 - 3*x + 1"` | `formule` lue depuis un texte (`+`, `-`, `*`, `/`, `^`, parenthèses, `sin`, `cos`, `tan`, `exp`, `ln`/`log`, `racine`/`sqrt`, `abs`, `pi`, `e`, `infini`) |
+| `lire formule "x^3 - 3*x + 1"` | `formule` lue depuis un texte (`+`, `-`, `*`, `/`, `^`, parenthèses, `sin`, `cos`, `tan`, `atan`, `asin`, `acos`, `exp`, `ln`/`log`, `racine`/`sqrt`, `abs`, `pi`, `e`, `I`, `infini`) |
 | `en latex de f` | `texte` au format LaTeX |
 | `derivee de f par rapport a x` | `formule` (dérivée première) |
 | `derivee d'ordre n de f par rapport a x` | `formule` (dérivée d'ordre entier $1 \le n \le 20$) |
 | `gradient de f par rapport a [x, y]` | `liste de formules` (dérivées partielles dans l'ordre) |
 | `developper f` | `formule` développée |
+| `simplifier f` | `formule` simplifiée (fractions rationnelles, trigonométrie, `exp`/`ln`) |
+| `factoriser f` | `formule` factorisée (facteur commun, identités remarquables, polynômes sur $\mathbb{Q}$) |
 | `substituer x par expr dans f` (ou `x par e1 et y par e2 dans f`) | `formule` après remplacement simultané |
 | `evaluer f avec x = 2` (ou `avec x = 2 et y = 3`) | `nombre` (erreur claire si des symboles restent libres) |
 | `valeur numerique de f` | `nombre` pour une formule constante (`pi / 6`, `racine de 2`…) |
 | `f est equivalente a g` (ou `n'est pas equivalente a`) | `booleen` (égalité algébrique et trigonométrique exacte) |
+| `resoudre equation g est egal a d pour x` (option `dans les complexes`) | `liste de formules` (solutions réelles exactes par défaut, chaque racine vérifiée par substitution) |
+| `resoudre equations [eq1, eq2, …] pour [x, y, …]` | `dictionnaire` des solutions exactes par symbole, ou `rien` sans solution unique |
+| `primitive de f par rapport a x` | `formule` exacte vérifiée par dérivation (refus propre si aucune forme fermée, ex. `exp(-x^2)`) |
+| `integrale de f par rapport a x de debut a fin` | `formule` exacte (refus propre si non intégrable en forme fermée ou divergente) |
+| `serie de f par rapport a x [autour de c] a l'ordre n` | `formule` (polynôme de Taylor tronqué à l'ordre $0 \le n \le 30$, autour de `0` par défaut) |
+| `limite de f quand x tend vers cible` (options `par la droite`, `par la gauche`) | `formule` (`nombre` exact, `infini`, `-infini` ; refus propre si inexistante ou oscillante) |
 
 Dès qu'une expression fait intervenir un `symbole` ou une `formule`, le compilateur propage le contexte rationnel exact : `(1 / 3) * x` reste la fraction exacte `(1/3)*x` (jamais `0,333333333333`), et `0,5 * x` devient `(1/2)*x`. Pour les calculs purement numériques sans symbole, rien ne change.
 
@@ -3867,20 +3875,20 @@ programme :
     variable df = derivee de f par rapport a x
     variable d2f = derivee d'ordre 2 de f par rapport a x
     variable p = developper (puissance de (x + 1) par 3)
-    variable h = substituer x par y + 1 dans df
-    variable v = evaluer df avec x = 2
-    variable grad = gradient de (puissance de x par 2 + x * y) par rapport a [x, y]
-    variable g = lire formule "sin(x)^2 + cos(x)^2"
-    variable eq = g est equivalente a 1
-    variable exacte = valeur numerique de (pi / 6)
+    variable q = factoriser (puissance de x par 2 - 5 * x + 6)
+    variable s = simplifier (puissance de (sinus de x) par 2 + puissance de (cosinus de x) par 2)
+    variable racines = resoudre equation (puissance de x par 2 - 5 * x + 6) est egal a 0 pour x
+    variable sys = resoudre equations [x + y est egal a 5, 2 * x - y est egal a 1] pour [x, y]
+    variable aire = integrale de (3 * puissance de x par 2 + cosinus de x) par rapport a x de 0 a pi
+    variable dl = serie de (sinus de x) par rapport a x autour de 0 a l'ordre 5
+    variable lim = limite de (sinus de x / x) quand x tend vers 0
 
-    afficher "f(x) = {f} ; LaTeX : {en latex de f}"
-    afficher "f'(x) = {df} ; f''(x) = {d2f} ; f'(2) = {v}"
-    afficher "développé : {p} ; substitué : {h}"
-    afficher "gradient : {joindre grad avec ", "} ; eq={eq} ; pi/6={exacte}"
+    afficher "f'(x) = {df} ; factorisé : {q} ; simplifié : {s}"
+    afficher "racines : {joindre racines avec ", "} ; x = {valeur de "x" dans sys}"
+    afficher "aire : {aire} ; série : {dl} ; limite : {lim} ; LaTeX : {en latex de f}"
 ```
 
-Les formules littérales de `lire formule` sont validées dès la compilation ; les formules dynamiques sont bornées (longueur ≤ 4 096 caractères, profondeur ≤ 64, symboles distincts ≤ 64, exposants et taille d'arbre plafonnés) et leurs erreurs sont rattrapables par `essayer … si erreur`. Voir [exemples/symbolique/derivees.humalis](../exemples/symbolique/derivees.humalis).
+Les formules littérales de `lire formule` sont validées dès la compilation ; les formules dynamiques sont bornées (longueur ≤ 4 096 caractères, profondeur ≤ 64, symboles distincts ≤ 64, exposants et taille d'arbre plafonnés) et leurs erreurs — ainsi que tout refus hors forme fermée (ex. `primitive de (exponentielle de (-puissance de x par 2))`) — sont rattrapables par `essayer … si erreur`. Voir [exemples/symbolique/derivees.humalis](../exemples/symbolique/derivees.humalis) et [exemples/symbolique/analyse.humalis](../exemples/symbolique/analyse.humalis).
 
 ### Le calcul sur la carte graphique
 

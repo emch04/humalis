@@ -317,4 +317,17 @@ programme :
     const errLim = compiler('programme :\n    symbole x\n    variable l = limite de x quand "x" tend vers 0\n    afficher l\n');
     expect(errLim.diagnostics.some((d) => d.gravite === 'erreur' && /attend un symbole/.test(d.message))).toBe(true);
   });
+
+  it('compile et exécute l’exemple exemples/symbolique/analyse.humalis à l’identique en Node et en C', () => {
+    const source = readFileSync(new URL('../exemples/symbolique/analyse.humalis', import.meta.url), 'utf8');
+    const { node, c } = executerNodeEtC(source);
+    expect(node.statut, node.stderr).toBe(0);
+    expect(c.statut, c.stderr).toBe(0);
+    expect(c.stdout).toBe(node.stdout);
+    expect(node.stdout).toContain('simplifié : 1');
+    expect(node.stdout).toContain('Racines : 2, 3 ; complexes : -I, I');
+    expect(node.stdout).toContain('Système : x = 2, y = 3');
+    expect(node.stdout).toContain('Limites : 1 ; infini ; 2');
+    expect(node.stdout).toContain('Refus propre');
+  });
 });

@@ -2537,7 +2537,7 @@ programme :
     afficher "{f} ; {en latex de f} ; {eq}"
 ```
 
-### Dérivées, gradient, développement, substitution et évaluation | Derivatives, gradient, expansion, substitution and evaluation
+### Dérivées, simplification, factorisation, substitution et évaluation | Derivatives, simplification, factoring, substitution and evaluation
 
 ```humalis complet
 programme :
@@ -2546,11 +2546,30 @@ programme :
     variable df = derivee de f par rapport a x
     variable d2f = derivee d'ordre 2 de f par rapport a x
     variable p = developper (puissance de (x + 1) par 3)
+    variable q = factoriser (puissance de x par 2 - 1)
+    variable s = simplifier (puissance de (sinus de x) par 2 + puissance de (cosinus de x) par 2)
     variable h = substituer x par y + 1 dans df
     variable v = evaluer df avec x = 2
     variable grad = gradient de (puissance de x par 2 + x * y) par rapport a [x, y]
     variable c = valeur numerique de (pi / 6)
-    afficher "{df} ; {d2f} ; {p} ; {h} ; {v} ; {joindre grad avec ", "} ; {c}"
+    afficher "{df} ; {d2f} ; {p} ; {q} ; {s} ; {h} ; {v} ; {joindre grad avec ", "} ; {c}"
+```
+
+### Équations, systèmes, intégrales, séries et limites | Equations, systems, integrals, series and limits
+
+```humalis complet
+programme :
+    symbole x, y
+    variable r = resoudre equation (puissance de x par 2 - 5 * x + 6) est egal a 0 pour x
+    variable rc = resoudre equation (puissance de x par 2 + 1) est egal a 0 pour x dans les complexes
+    variable sys = resoudre equations [x + y est egal a 5, 2 * x - y est egal a 1] pour [x, y]
+    variable prim = primitive de (3 * puissance de x par 2 + cosinus de x) par rapport a x
+    variable aire = integrale de (3 * puissance de x par 2 + cosinus de x) par rapport a x de 0 a pi
+    variable dl = serie de (sinus de x) par rapport a x autour de 0 a l'ordre 5
+    variable lim1 = limite de (sinus de x / x) quand x tend vers 0
+    variable lim2 = limite de (1 / x) quand x tend vers 0 par la droite
+    variable lim3 = limite de ((2 * x + 1) / (x + 3)) quand x tend vers infini
+    afficher "{joindre r avec ", "} ; {joindre rc avec ", "} ; x={valeur de "x" dans sys} ; {prim} ; {aire} ; {dl} ; {lim1} ; {lim2} ; {lim3}"
 ```
 
 ### Formule malformée dans lire formule | Malformed expression in lire formule

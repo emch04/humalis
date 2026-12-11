@@ -2340,23 +2340,23 @@ programme :
 
 ## Calcul symbolique exact
 
-`symbole`, `lire formule`, `derivee de`, `derivee d'ordre n`, `gradient de`, `developper`, `substituer … par … dans …`, `evaluer … avec …`, `valeur numerique de`, `est equivalente a` et `en latex de` exécutent le même moteur **SymEngine 0.15.0** (`boostmp`, MIT, sans LGPL) en programme Node (WebAssembly) et en C natif.
+`symbole`, `lire formule`, `derivee de`, `derivee d'ordre n`, `gradient de`, `developper`, `simplifier`, `factoriser`, `substituer … par … dans …`, `evaluer … avec …`, `valeur numerique de`, `est equivalente a`, `resoudre equation`, `resoudre equations`, `primitive de`, `integrale de`, `serie de`, `limite de` et `en latex de` exécutent le même moteur **SymEngine 0.15.0** (`boostmp`, MIT, sans LGPL) et sa couche C++ MIT en programme Node (WebAssembly) et en C natif.
 
-Voir aussi [exemples/symbolique/derivees.humalis](../exemples/symbolique/derivees.humalis).
+Voir aussi [exemples/symbolique/derivees.humalis](../exemples/symbolique/derivees.humalis) et [exemples/symbolique/analyse.humalis](../exemples/symbolique/analyse.humalis).
 
 ```humalis
 programme :
     symbole x, y
     variable f = (1 / 3) * puissance de x par 3 - 3 * x + 1
     variable df = derivee de f par rapport a x
-    variable d2f = derivee d'ordre 2 de f par rapport a x
-    variable p = developper (puissance de (x + 1) par 3)
-    variable h = substituer x par y + 1 dans df
-    variable v = evaluer df avec x = 2
-    variable grad = gradient de (puissance de x par 2 + x * y) par rapport a [x, y]
-    variable g = lire formule "sin(x)^2 + cos(x)^2"
-    variable eq = g est equivalente a 1
-    variable exacte = valeur numerique de (pi / 6)
-    afficher "{f} ; {df} ; {d2f} ; {p} ; {h} ; {v} ; {joindre grad avec ", "} ; {eq} ; {exacte} ; {en latex de f}"
+    variable q = factoriser (puissance de x par 2 - 5 * x + 6)
+    variable s = simplifier (puissance de (sinus de x) par 2 + puissance de (cosinus de x) par 2)
+    variable r = resoudre equation (puissance de x par 2 - 5 * x + 6) est egal a 0 pour x
+    variable sys = resoudre equations [x + y est egal a 5, 2 * x - y est egal a 1] pour [x, y]
+    variable prim = primitive de (3 * puissance de x par 2 + cosinus de x) par rapport a x
+    variable aire = integrale de (3 * puissance de x par 2 + cosinus de x) par rapport a x de 0 a pi
+    variable dl = serie de (sinus de x) par rapport a x autour de 0 a l'ordre 5
+    variable lim = limite de (sinus de x / x) quand x tend vers 0
+    afficher "{df} ; {q} ; {s} ; {joindre r avec ", "} ; x={valeur de "x" dans sys} ; {prim} ; {aire} ; {dl} ; {lim} ; {en latex de f}"
 ```
 
