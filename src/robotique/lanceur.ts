@@ -209,6 +209,34 @@ export function construireProgramme(programme: FichierCompile, dossier: string, 
   return { executable: join(dossier, 'micrologiciel') };
 }
 
+/** Les options d'emcc pour une carte simulée dans une page : des fibres pour les tâches, ASYNCIFY pour les pas. */
+export const OPTIONS_EMCC_CARTE = ['-O2', '-std=c11', '-ffp-contract=off', '-Wno-ignored-pragmas', '-Wno-unsequenced-volatile', '-DH_CARTE', '-DH_CARTE_SIMULEE',
+  '-sASYNCIFY', '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sENVIRONMENT=web,node', '-sALLOW_MEMORY_GROWTH=1', '-sSTACK_SIZE=2MB', '-sEXPORT_NAME=programmeHumalis'];
+
+/**
+ * Compile un programme pour la carte simulée en WebAssembly (Emscripten, le dossier d'emsdk dans `emsdk`), pour une
+ * page : rend le module produit (« nom.mjs », à côté de « nom.wasm »), ou le refus.
+ */
+export function construireProgrammeWasm(programme: FichierCompile, dossier: string, emsdk: string, cacheEmscripten: string): { module?: string; erreur?: string } {
+  const refus = verifierPourCarte(programme.application, nomDuProgramme(programme.chemin) + '.humalis');
+  if (refus.length) return { erreur: refus.map((d) => `${nomDuProgramme(programme.chemin)}.humalis, ligne ${d.ligne} : ${d.message}`).join('\n') };
+  if (!existsSync(join(emsdk, 'emsdk_env.sh'))) return { erreur: `emsdk est introuvable dans « ${emsdk} » : une simulation dans une page compile ses programmes en WebAssembly avec Emscripten. Installez emsdk et donnez son dossier dans la variable EMSDK.` };
+  mkdirSync(dossier, { recursive: true });
+  const nom = nomDuProgramme(programme.chemin);
+  const fichiers = genererMicrologiciel(programme.application, { nom, source: `${nom}.humalis`, simulee: true });
+  for (const [relatif, contenu] of fichiers) {
+    const destination = join(dossier, relatif);
+    mkdirSync(dirname(destination), { recursive: true });
+    writeFileSync(destination, contenu);
+  }
+  const sources = ['programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers)];
+  const guillemets = (t: string) => `'${t.replace(/'/g, `'\\''`)}'`;
+  const commande = `source ${guillemets(join(emsdk, 'emsdk_env.sh'))} >/dev/null 2>&1 && emcc ${[...OPTIONS_EMCC_CARTE, ...sources, '-lm', '-o', `${nom}.mjs`].map(guillemets).join(' ')}`;
+  const cc = spawnSync('bash', ['-c', commande], { cwd: dossier, encoding: 'utf8', env: { ...process.env, EM_CACHE: cacheEmscripten } });
+  if (cc.status !== 0) return { erreur: `${cc.stderr}\nEmscripten a refusé le code produit pour ${nom} : c'est un défaut de Humalis.` };
+  return { module: join(dossier, `${nom}.mjs`) };
+}
+
 /** Écrit le MJCF, copie les modèles 3d et compile le monde avec MuJoCo dans `dossier`. */
 export function construireMonde(assemble: MondeAssemble, dossier: string, mujoco: MujocoPret, options: { fenetre?: boolean; compilateur?: string } = {}): { executable?: string; modele: string; erreur?: string } {
   const compilateur = options.compilateur ?? (process.env.CC || 'cc');

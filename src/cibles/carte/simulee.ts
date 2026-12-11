@@ -37,12 +37,33 @@ export const CARTE_SIMULEE_C = String.raw`/*
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#ifdef __EMSCRIPTEN__
+/* Dans une page (Zone 5, S6) : la carte simulée compilée par Emscripten. Les tâches y sont des fibres (une seule
+ * tourne à la fois, comme les fils sous le verrou) ; le lanceur du monde donne chaque pas par une fonction
+ * JavaScript asynchrone (ASYNCIFY), sans fil ni mémoire partagée. */
+#include <emscripten.h>
+#include <emscripten/fiber.h>
+/* La fin de la carte (fin de la simulation, chien de garde, arrêt) : dite à la page, puis plus rien ne tourne
+ * (« exit » ne remonte pas d'un pas repris par ASYNCIFY). */
+EM_JS(void, hs_signaler_fin, (int code), { if (Module.programmeFini) Module.programmeFini(code); });
+/* Une attente sans fin, sans minuterie (rien ne retient la page ni Node). */
+EM_ASYNC_JS(void, hs_attendre_toujours, (void), { await new Promise(() => {}); });
+__attribute__((noreturn)) static void hs_quitter(int code) {
+  fflush(stdout);
+  hs_signaler_fin(code);
+  for (;;) hs_attendre_toujours();
+}
+#define exit(code) hs_quitter(code)
+#endif
 
 /* ─── Le temps, les fils, l'ordonnanceur ──────────────────────────────── */
 
 typedef enum { F_PRET, F_DORT, F_FILE, F_FINI } HEtatFil;
 
 typedef struct HFil {
+#ifdef __EMSCRIPTEN__
+  emscripten_fiber_t fibre;
+#endif
   pthread_t fil;
   pthread_cond_t tour;
   HEtatFil etat;
@@ -128,12 +149,23 @@ H_SANS_RETOUR void hcs_arreter(const char *raison) {
 
 int64_t hcs_maintenant(void) { return hs_maintenant; }
 
+#ifdef __EMSCRIPTEN__
+/* La fibre de l'ordonnanceur (la boucle de la simulation), et la pile qu'ASYNCIFY lui donne. */
+static emscripten_fiber_t hs_fibre_ordonnanceur;
+static char hs_pile_asyncify_ordonnanceur[256 * 1024];
+static bool hs_fibre_prete = false;
+#endif
+
 /* Le fil courant rend la main à l'ordonnanceur, puis attend son tour (sous hs_verrou). */
 static void hs_ceder(void) {
   HFil *moi = hs_moi;
   hs_courant = NULL;
+#ifdef __EMSCRIPTEN__
+  emscripten_fiber_swap(&moi->fibre, &hs_fibre_ordonnanceur);
+#else
   pthread_cond_signal(&hs_rendu);
   while (hs_courant != moi) pthread_cond_wait(&moi->tour, &hs_verrou);
+#endif
 }
 
 void hcs_dormir(int64_t us) {
@@ -224,6 +256,17 @@ void hcs_prendre(void *file, void *element) {
 
 /* ─── Les tâches ──────────────────────────────────────────────────────── */
 
+#ifdef __EMSCRIPTEN__
+/* Le début d'une fibre : le corps de la tâche, puis la main rendue pour toujours. */
+static void hs_depart_fibre(void *p) {
+  HFil *f = p;
+  f->corps(f->argument);
+  f->etat = F_FINI;
+  hs_courant = NULL;
+  emscripten_fiber_swap(&f->fibre, &hs_fibre_ordonnanceur);
+}
+#endif
+
 static void *hs_depart(void *p) {
   HFil *f = p;
   hs_moi = f;
@@ -250,6 +293,18 @@ void hcs_creer_tache(const char *nom, void (*corps)(void *), void *argument, voi
   f->argument = argument;
   f->priorite = priorite;
   f->etat = F_PRET;
+#ifdef __EMSCRIPTEN__
+  if (!hs_fibre_prete) {
+    emscripten_fiber_init_from_current_context(&hs_fibre_ordonnanceur, hs_pile_asyncify_ordonnanceur, sizeof hs_pile_asyncify_ordonnanceur);
+    hs_fibre_prete = true;
+  }
+  /* Des piles statiques : avec une pile prise sur le tas, le formatage des nombres d'Emscripten se trompe dans une
+   * fibre (« %.9g » de 0,05 donne « 0.50 »). */
+  static char hs_piles_c[HS_FILS][256 * 1024] __attribute__((aligned(16)));
+  static char hs_piles_asyncify[HS_FILS][64 * 1024] __attribute__((aligned(16)));
+  emscripten_fiber_init(&f->fibre, hs_depart_fibre, f, hs_piles_c[f->ordre], sizeof hs_piles_c[0], hs_piles_asyncify[f->ordre], sizeof hs_piles_asyncify[0]);
+  return;
+#endif
   pthread_cond_init(&f->tour, NULL);
   pthread_attr_t a;
   pthread_attr_init(&a);
@@ -1239,6 +1294,10 @@ H_SANS_RETOUR static void hs_relancer(int64_t reveil) {
   }
   setenv("HUMALIS_REPRISE", etat, 1);
   fflush(stdout);
+#ifdef __EMSCRIPTEN__
+  free(etat);
+  hcs_arreter("dans une page, la carte simulée ne se relance pas (sommeil profond, mise à jour).");
+#endif
   execv(hs_arguments[0], hs_arguments);
   hcs_arreter("la carte simulée ne peut pas se relancer.");
 }
@@ -1456,8 +1515,14 @@ void hcs_ros_arreter(void) {}
 
 static void hs_donner_la_main(HFil *f) {
   hs_courant = f;
+#ifdef __EMSCRIPTEN__
+  hs_moi = f;
+  emscripten_fiber_swap(&hs_fibre_ordonnanceur, &f->fibre);
+  hs_moi = NULL;
+#else
   pthread_cond_signal(&f->tour);
   while (hs_courant != NULL) pthread_cond_wait(&hs_rendu, &hs_verrou);
+#endif
 }
 
 static HFil *hs_choisir(void) {
@@ -1471,14 +1536,41 @@ static HFil *hs_choisir(void) {
 
 /* Liée à un monde : la fin d'un pas. La carte dit « F », puis lit les entrées du monde (posées à ce temps) jusqu'au
  * temps suivant (« T … ») ; l'entrée standard fermée termine la simulation. */
+#ifdef __EMSCRIPTEN__
+/* Le pas suivant, donné par la page : les entrées puis « T … », en un texte (libéré par la carte). */
+EM_ASYNC_JS(char *, hs_attendre_pas, (void), {
+  const texte = await Module.pasSuivant();
+  const n = lengthBytesUTF8(texte) + 1;
+  const p = _malloc(n);
+  stringToUTF8(texte, p, n);
+  return p;
+});
+#endif
+
 static void hs_lie_pas(void) {
   printf("F\n");
   fflush(stdout);
   static char *ligne = NULL;
   static size_t place = 0;
+#ifdef __EMSCRIPTEN__
+  /* Ce qui suivait « T … » dans le texte précédent est lu d'abord, comme une ligne suivante de l'entrée standard. */
+  static char *pas = NULL, *curseur = NULL;
+  if (!pas || !*curseur) { free(pas); pas = curseur = hs_attendre_pas(); }
+#endif
   for (;;) {
+#ifdef __EMSCRIPTEN__
+    if (!*curseur) { free(pas); pas = curseur = hs_attendre_pas(); }
+    char *fin = strchr(curseur, '\n');
+    size_t longueur = fin ? (size_t)(fin - curseur) : strlen(curseur);
+    if (longueur + 1 > place) { place = longueur + 1; ligne = realloc(ligne, place); }
+    memcpy(ligne, curseur, longueur);
+    ligne[longueur] = 0;
+    curseur += longueur + (fin ? 1 : 0);
+    ssize_t n = (ssize_t)longueur;
+#else
     ssize_t n = getline(&ligne, &place, stdin);
     if (n < 0) exit(0);
+#endif
     while (n > 0 && (ligne[n - 1] == '\n' || ligne[n - 1] == '\r')) ligne[--n] = 0;
     if (ligne[0] == 'T' && ligne[1] == ' ') {
       int64_t t = strtoll(ligne + 2, NULL, 10);
