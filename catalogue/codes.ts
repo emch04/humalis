@@ -933,6 +933,8 @@ export const CODES: Record<string, string> = {
   "unreal-jeu-avertissement": "HUM-4538",
   "unreal-jeu-chemin": "HUM-4539",
   "unreal-jeu-forme-imbriquee": "HUM-4540",
+  "unreal-logo-en-ligne": "HUM-4565",
+  "unreal-logo-pas-png-carre": "HUM-4566",
   "fichier-serveur-liste": "HUM-0824",
   "fichier-serveur-deux": "HUM-0825",
   "fichier-serveur-sans-accepte": "HUM-0826",

@@ -1861,6 +1861,9 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
   const nom = basename(chemin).replace(/\.humalis$/, '');
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
+  // Le logo du bloc « site » : les icônes du jeu empaqueté (U8).
+  const images = lireImagesDuSite(application, chemin);
+  if (!images) return 1;
 
   const fichiers3d = new Map<string, string>();
   const aLireUnreal = fichiers3dPourUnreal(application);
@@ -1896,7 +1899,7 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
     }
   }
 
-  const { fichiers, diagnostics } = genererProjetUnreal(application, { nom, source: basename(chemin), medias, fichiers3d, ...(reglages.serveur !== undefined ? { serveur: reglages.serveur } : {}) });
+  const { fichiers, diagnostics } = genererProjetUnreal(application, { nom, source: basename(chemin), medias, fichiers3d, ...(images.size ? { images } : {}), ...(reglages.serveur !== undefined ? { serveur: reglages.serveur } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Unreal Engine : rien n\'a été écrit.');
@@ -1957,6 +1960,7 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
   }
   if (fichiers.has('jouer.sh')) console.error(`Pour compiler le jeu et assembler le niveau : sh ${join(sortie, 'construire.sh')} ; pour le lancer : sh ${join(sortie, 'jouer.sh')} (voir LISEZMOI.md).`);
   else console.error(`Pour assembler le niveau : sh ${join(sortie, 'construire.sh')} (ou --apercu pour une capture hors écran) ; pour l'ouvrir : Unreal Engine ${VERSION_UNREAL_CLI}, ${nomProjet}.uproject (voir LISEZMOI.md).`);
+  console.error(`Pour l'empaqueter : sh ${join(sortie, 'publier.sh')} macos | ios | android | linux (ou .\\publier.ps1 windows sous Windows).`);
   return 0;
 }
 

@@ -44,6 +44,7 @@ import {
 } from './repere.js';
 import { SCRIPT_CAPTURER_APERCU_PY, SCRIPT_CONSTRUIRE_PROJET_PY } from './scripts-python.js';
 import { MARQUE_UNREAL, VERSION_UNREAL } from './version.js';
+import { CARTES_A_CUIRE_INI, iconesDuSite, lisezmoiPublier, scriptPublierPs1, scriptPublierSh } from './publier.js';
 import {
   DOSSIERS_DU_JEU_INI,
   compilerModulePs1,
@@ -68,6 +69,8 @@ export interface OptionsUnreal {
   medias?: Map<string, InfoMedia>;
   /** Les modèles glTF et ciels panoramiques lus par la commande (contenu en base 64). */
   fichiers3d?: Map<string, string>;
+  /** Le logo et l'image du bloc « site » lus par la commande (base 64) : les icônes du jeu empaqueté (U8). */
+  images?: Map<string, string>;
   /** Le serveur Humalis des salons du multijoueur (--serveur), http://localhost:3000 sans lui (U6). */
   serveur?: string;
 }
@@ -1157,7 +1160,10 @@ function defaultGameIni(titre: string, description: string, jeu = false): string
     `ProjectName=${valeurIni(titre)}`,
     `Description=${valeurIni(description)}`,
     '',
-    ...(jeu ? DOSSIERS_DU_JEU_INI : []),
+    // L'empaquetage (U8) cuit toutes les cartes du projet ; un jeu, aussi ce qu'il charge par son nom.
+    '[/Script/UnrealEd.ProjectPackagingSettings]',
+    CARTES_A_CUIRE_INI,
+    ...(jeu ? DOSSIERS_DU_JEU_INI.slice(1) : ['']),
   ].join('\n');
 }
 
@@ -1382,12 +1388,22 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
     ['Scripts/capturer_apercu.py', SCRIPT_CAPTURER_APERCU_PY],
     ['construire.sh', scriptConstruireSh(nomProjet, Boolean(projetJeu))],
     ['construire.ps1', scriptConstruirePs1(nomProjet, Boolean(projetJeu))],
-    ['LISEZMOI.md', projetJeu ? lisezmoi(options, nomProjet, scene).replace("(aucun code C++ ni compilateur Xcode/Visual Studio n'est nécessaire pour ce projet de mise en scène)", '(ce projet est un jeu : son module C++ se compile avec Xcode, Visual Studio ou Clang, voir « Le jeu » plus bas)') + lisezmoiDuJeu(nomProjet, projetJeu.jeu) : lisezmoi(options, nomProjet, scene)],
+    ['publier.sh', scriptPublierSh(nomProjet, Boolean(projetJeu))],
+    ['publier.ps1', scriptPublierPs1(nomProjet, Boolean(projetJeu))],
+    ['LISEZMOI.md', (projetJeu ? lisezmoi(options, nomProjet, scene).replace("(aucun code C++ ni compilateur Xcode/Visual Studio n'est nécessaire pour ce projet de mise en scène)", '(ce projet est un jeu : son module C++ se compile avec Xcode, Visual Studio ou Clang, voir « Le jeu » plus bas)') + lisezmoiDuJeu(nomProjet, projetJeu.jeu) : lisezmoi(options, nomProjet, scene)) + lisezmoiPublier(nomProjet)],
   ]);
 
   for (const [chemin, contenu] of ressourcesGenerees) {
     fichiers.set(chemin, contenu);
   }
+
+  // U8 : les icônes du jeu empaqueté, tirées du logo du bloc « site » (le fond de la scène pour un logo transparent).
+  const fondLineaire = donneesPrincipale.scene.fond;
+  const fondIcone: [number, number, number] = fondLineaire ? [fondLineaire.r, fondLineaire.g, fondLineaire.b].map((c) => Math.round(Math.pow(Math.max(0, Math.min(1, c)), 1 / 2.2) * 255)) as [number, number, number] : [29, 53, 87];
+  const icones = iconesDuSite(application, options.images, fondIcone);
+  diagnostics.push(...icones.diagnostics);
+  // Les catalogues d'icônes (Contents.json) sont du texte ; les images, du binaire.
+  for (const [chemin, contenu] of icones.fichiers) fichiers.set(chemin, chemin.endsWith('.json') ? Buffer.from(contenu, 'base64').toString('utf8') : contenuBinaire(contenu));
 
   if (projetJeu) {
     for (const [chemin, contenu] of projetJeu.fichiers) fichiers.set(chemin, contenu);

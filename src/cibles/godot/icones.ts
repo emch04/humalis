@@ -35,7 +35,7 @@ export function logoUtilisable(octets: Buffer): ImageRgba | undefined {
 }
 
 /** La couleur moyenne du bord du logo, s'il est opaque jusqu'au bord ; sinon undefined. */
-function couleurDuBord(image: ImageRgba): [number, number, number] | undefined {
+export function couleurDuBord(image: ImageRgba): [number, number, number] | undefined {
   const n = image.largeur;
   const somme = [0, 0, 0];
   let compte = 0;
@@ -50,14 +50,14 @@ function couleurDuBord(image: ImageRgba): [number, number, number] | undefined {
   return somme.map((s) => Math.round(s / compte)) as [number, number, number];
 }
 
-const carre = (image: ImageRgba, cote: number) => (image.largeur === cote ? image : redimensionner(image, cote, cote));
+export const carre = (image: ImageRgba, cote: number) => (image.largeur === cote ? image : redimensionner(image, cote, cote));
 
 /**
  * L'icône macOS : le logo sur un carré arrondi de la couleur du fond, aux proportions du gabarit de macOS (824 points sur
  * 1024, coins de rayon 185) ; sans elle, macOS 26 et plus pose une icône d'une autre forme sur une plaque grise. Les bords
  * sont adoucis (16 échantillons par point).
  */
-function carreArrondiMacos(logo: ImageRgba, fond: [number, number, number, number]): ImageRgba {
+export function carreArrondiMacos(logo: ImageRgba, fond: [number, number, number, number]): ImageRgba {
   const cote = 1024;
   const marge = 100;
   const taille = 824;
@@ -101,7 +101,7 @@ function icns(logo: ImageRgba): Buffer {
 }
 
 /** Un .ico : son répertoire, puis chaque taille en PNG (32 bits, 0 pour 256 dans le répertoire). */
-function ico(logo: ImageRgba): Buffer {
+export function ico(logo: ImageRgba): Buffer {
   const images = ICO.map((cote) => encoderPngRgba(carre(logo, cote)));
   const entete = Buffer.alloc(6 + 16 * images.length);
   entete.writeUInt16LE(1, 2); // type ICO
