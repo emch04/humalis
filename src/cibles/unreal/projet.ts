@@ -1260,7 +1260,9 @@ Il faut **Unreal Engine ${VERSION_UNREAL}** ou plus récent (aucun code C++ ni c
 - \`Scripts/donnees_scene.json\` : scène « ${scene.nom} » (${Math.round(scene.largeur)} × ${Math.round(scene.hauteur)}) déjà convertie dans le repère d'Unreal Engine (centimètres, Z vers le haut, main gauche).
 - \`Scripts/construire_projet.py\` : script Python d'éditeur qui importe les modèles glTF via Interchange, crée les matériaux de base et assemble \`/Game/Cartes/Principale.umap\`.
 - \`Scripts/capturer_apercu.py\` : capture hors écran (\`-RenderOffScreen\`) de la caméra de la scène vers \`Rendus/apercu.png\`.
-- \`Medias/\` : modèles \`.glb\`/\`.gltf\` et textures recopiés depuis le projet Humalis.
+- \`Scripts/construire_sequences.py\` et \`Scripts/rendre_sequence.py\` (si le fichier contient un bloc \`sequence\`) : assemblent les actifs \`ULevelSequence\` dans \`/Game/Sequences/\` et pilotent Movie Render Queue hors écran (\`apercu\`, \`haute\`, \`cinema\`, \`photo\` Path Tracer).
+- \`filmer.sh\` et \`filmer.ps1\` (si le fichier contient un bloc \`sequence\`) : rendent la séquence hors écran puis encodent en \`.mp4\` (H.264) ou \`.mov\` (ProRes) via FFmpeg (ou gardent les PNG avec \`images\`).
+- \`Medias/\` : modèles \`.glb\`/\`.gltf\`, textures et musiques recopiés depuis le projet Humalis.
 
 ## Licence d'Unreal Engine (Epic Games)
 

@@ -1769,6 +1769,14 @@ humalis compile studio.humalis --cible unreal --sortie studio-ue
 sh studio-ue/construire.sh --apercu
 ```
 
+### Rendre la séquence en vidéo cinématographique (Unreal Engine 5.9 + FFmpeg) et convertir un .blend | Render the sequence as a cinematic video (Unreal Engine 5.9 + FFmpeg) and convert a .blend
+```terminal
+humalis importer-blender villa.blend --sortie villa.glb
+humalis compile visite.humalis --cible unreal --sortie visite-ue
+humalis filmer visite.humalis --sequence visite --cible unreal --sortie visite.mp4 --qualite cinema
+humalis filmer visite.humalis --sequence visite --cible unreal --format prores --sortie visite.mov
+```
+
 ### Faire du jeu un projet Godot, puis l'exporter (bureau, web, Android et l'AAB du Play Store, iOS) | Turn the game into a Godot project, then export it (desktop, web, Android and the Play Store AAB, iOS)
 ```terminal
 humalis compile jeu.humalis --cible godot --sortie jeu-godot

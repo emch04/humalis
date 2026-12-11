@@ -10889,15 +10889,31 @@ page "studio" :
 ```
 
 ```sh
+humalis importer-blender villa.blend --sortie villa.glb
 humalis compile studio.humalis --cible unreal --sortie studio-ue
 sh studio-ue/construire.sh --apercu
+humalis filmer studio.humalis --sequence presentation --cible unreal --sortie film.mp4
+humalis filmer studio.humalis --sequence presentation --cible unreal --format prores --sortie film.mov
 ```
 
 - **Unreal Engine 5.9 or newer.** When Unreal Engine is installed on the machine, the command automatically runs
   `UnrealEditor-Cmd` headless to import `.glb`/`.gltf` models via Interchange (with automatic **Nanite** activation on
   imported opaque static meshes) and assemble `/Game/Cartes/Principale.umap` (plus one `/Game/Cartes/<SceneName>.umap`
-  map per additional 3D scene in the file). It looks in `HUMALIS_UNREAL`, `UNREAL_ENGINE`, `UE_ROOT`, then standard
+  map per additional 3D scene in the file), along with `ULevelSequence` assets in
+  `/Game/Sequences/`. It looks in `HUMALIS_UNREAL`, `UNREAL_ENGINE`, `UE_ROOT`, then standard
   locations; `--sans-importer` skips this step.
+- **Cinematic video rendering (`humalis filmer`).** Render a `sequence` offscreen through Movie Render Queue:
+  `humalis filmer file.humalis --sequence name --cible unreal --sortie film.mp4 [--format mp4|prores|images] [--qualite apercu|haute|cinema|photo]`.
+  The four quality presets configure render pass, sampling and warm-up frames: `apercu` (fast, 1×1, 16 warm-up frames),
+  `haute` (Lumen, 1×8, 32 warm-up frames), `cinema` (default: Lumen + motion blur, 2×8, 60 warm-up frames) and `photo`
+  (physical Path Tracer + denoiser, 64 samples, 32 warm-up frames). After PNG rendering, **FFmpeg** encodes `.mp4`
+  (H.264) or `.mov` (ProRes 422 HQ) with the `musique` audio track and fade; without FFmpeg, `--format images` keeps the
+  PNG sequence. Safety limits enforce a 5-minute default duration cap (`--duree-max`), an execution timeout
+  (`--delai-max`), and a 20 GiB free disk-space margin before rendering.
+- **Safe Blender export (`humalis importer-blender`).** Convert a `.blend` file to a `.glb` model ready for Humalis and
+  Unreal: `humalis importer-blender model.blend --sortie model.glb`. Blender (5.2 LTS or newer, discovered via
+  `HUMALIS_BLENDER` or `PATH`) is always invoked with `--background --factory-startup --disable-autoexec` so no embedded
+  script inside a `.blend` file can auto-run.
 - **3D scenes only.** A file without a scene is refused (pointing to `web`, `apple`, `android`, `windows` or
   `programme`); a 2D scene (`scene "…"`) is refused with a pointer to `--cible godot` or `--cible web`.
 - **Automatic coordinate conversion.** Humalis coordinates (metres, +Y up, right-handed) are converted exactly into
@@ -10911,13 +10927,16 @@ sh studio-ue/construire.sh --apercu
 
 | File | Role |
 |---|---|
-| `<Name>.uproject` | Unreal Engine 5.9 descriptor, no C++ module, `PythonScriptPlugin`, `EditorScriptingUtilities` and `Interchange` enabled |
+| `<Name>.uproject` | Unreal Engine 5.9 descriptor, no C++ module, `PythonScriptPlugin`, `EditorScriptingUtilities`, `Interchange`, `LevelSequenceEditor`, `SequencerScripting` and `MovieRenderPipeline` enabled |
 | `Config/DefaultEngine.ini` | Lumen (GI & reflections), Nanite, Virtual Shadow Maps, SM6 (Metal, DirectX 12, Vulkan), default map `/Game/Cartes/Principale` |
 | `Config/BuildConfiguration.xml` | recommended cap for 16 GB unified-memory machines |
 | `Scripts/donnees_scene.json` | scene data serialized as strict JSON, with no manual string interpolation in Python |
 | `Scripts/construire_projet.py` | editor Python script that imports glTF models (Interchange + Nanite), builds materials, lights, realistic post-processing, terrains, `.hscene` sets and HISM instances, and saves `.umap` levels |
 | `Scripts/capturer_apercu.py` | offscreen capture (`-RenderOffScreen`) from the scene camera to `Rendus/apercu.png` |
+| `Scripts/donnees_sequences.json`, `Scripts/construire_sequences.py` | `sequence` tracks (camera, focal length, aperture, focus distance, sun, exposure, objects, `.glb` animations, fades, music) assembled as `ULevelSequence` assets |
+| `Scripts/rendre_sequence.py` | offscreen Movie Render Queue driver (`apercu`, `haute`, `cinema`, `photo` Path Tracer) with warm-up frames and clean editor shutdown |
 | `construire.sh`, `construire.ps1` | command-line assembly (and `--apercu` / `-Apercu` for offscreen capture) |
+| `filmer.sh`, `filmer.ps1` | offscreen sequence rendering followed by FFmpeg encoding (`.mp4`, `.mov` ProRes or `images`) |
 | `LISEZMOI.md` | instructions and transparent Epic Games license summary |
 
 **Unreal Engine license (Epic Games).** Unlike Godot (MIT open source), Unreal Engine is distributed under Epic Games'
@@ -10925,7 +10944,7 @@ proprietary license (`unrealengine.com/license`): free under $1M gross revenue; 
 interactive apps; $1,850/seat/year for non-game use (linear video, architecture, automotive) only when company annual
 gross revenue exceeds $1M (free below that, with no royalties on rendered videos). Unreal is never required.
 
-**Current status (steps U0 to U3).** The target already produces a complete Unreal Engine 5.9 project and assembles
+**Current status (steps U0 to U5).** The target already produces a complete Unreal Engine 5.9 project and assembles
 static 3D levels: primitives (`cube`, `sphere`, `plan`), `.glb`/`.gltf` models via Interchange with automatic Nanite,
 full PBR materials (albedo, metallic, roughness, normal, emissive, transparency, alpha clip, `ClearCoat` varnish,
 translucency/glass), camera and `mise au point` (`CineCameraActor`), sun, point lights, ambient light, `projecteur`
@@ -10934,8 +10953,9 @@ translucency/glass), camera and `mise au point` (`CineCameraActor`), sun, point 
 `lumiere indirecte` (and `qui suit le soleil`), `reflets` (`BoxReflectionCapture`), `eau` (translucent water material
 with refraction and waves), `vent` (`WindDirectionalSource` + `avec feuillage`), `terrain` (`.glb` mesh and 35°–45°
 slope blend), `.hscene` sets (`decor` / `morceau` + `repere`), and instances (`HierarchicalInstancedStaticMeshComponent`).
-Cinematic video sequences (U4–U5), C++ interactive logic (`a chaque image`, U6), Chaos physics and packaging (U7–U8)
-arrive in the following steps.
+It also assembles `ULevelSequence` assets (`/Game/Sequences/`) and renders offscreen videos through Movie Render
+Queue + FFmpeg (`humalis filmer`, `humalis importer-blender`). C++ interactive logic (`a chaque image`, U6), Chaos
+physics and packaging (U7–U8) arrive in the following steps.
 
 ---
 

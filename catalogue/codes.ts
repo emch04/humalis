@@ -2343,6 +2343,21 @@ export const CODES: Record<string, string> = {
   "unreal-studio-de-trop": "HUM-4520",
   "unreal-studio-angle-bornes": "HUM-4521",
   "unreal-studio-meme-place": "HUM-4522",
+  "unreal-filmer-sans-sequence": "HUM-4550",
+  "unreal-filmer-sequence-introuvable": "HUM-4551",
+  "unreal-filmer-plusieurs-sequences": "HUM-4552",
+  "unreal-filmer-cible-invalide": "HUM-4553",
+  "unreal-filmer-format-inconnu": "HUM-4554",
+  "unreal-filmer-qualite-inconnue": "HUM-4555",
+  "unreal-filmer-duree-max": "HUM-4556",
+  "unreal-filmer-espace-disque": "HUM-4557",
+  "unreal-filmer-ffmpeg-absent": "HUM-4558",
+  "unreal-filmer-metal-toolchain": "HUM-4559",
+  "unreal-filmer-rendu-echec": "HUM-4560",
+  "unreal-filmer-ffmpeg-echec": "HUM-4561",
+  "unreal-blender-absent": "HUM-4562",
+  "unreal-blender-extension": "HUM-4563",
+  "unreal-blender-echec": "HUM-4564",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */
