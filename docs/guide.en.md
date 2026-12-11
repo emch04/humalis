@@ -10205,8 +10205,8 @@ every part gives its mass; the first part is the robot's body, which faces +x (i
 ```humalis
 robot "base" :
     chassis : boite de 30 par 14 par 8 centimetres, 2 kilogrammes
-    roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, 8, -2 centimetres
-    roue droite : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, -8, -2 centimetres
+    roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a -4, 8, -2 centimetres
+    roue droite : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a -4, -8, -2 centimetres
     roulette : sphere de 1 centimetre de rayon, 10 grammes, a 12, 0, -4,5 centimetres
     moteur gauche : fait tourner roue gauche, 0,3 newtons metres au plus, commande par moteur_gauche et sens_gauche
     moteur droit : fait tourner roue droite, 0,3 newtons metres au plus, commande par moteur_droit et sens_droit
@@ -10218,8 +10218,9 @@ robot "base" :
 
 - **Parts**: `boite de … par … par …` (box), `cylindre de … de rayon et … de large` (cylinder), `sphere de … de
   rayon`, or `modele "roue.obj"` (OBJ or STL), then the mass (`2 kilogrammes`, `60 grammes`) and the place from the
-  body's centre (`a 0, 8, -2 centimetres`). A part turned by a motor or counted by an encoder is a wheel (it turns
-  about the left-right axis); a free sphere is a caster; other parts are fixed to the body.
+  body's centre (`a -4, 8, -2 centimetres`). A part turned by a motor or counted by an encoder is a wheel (it turns
+  about the left-right axis); a free sphere is a caster; other parts are fixed to the body. Wheels slightly behind
+  the centre let the caster carry part of the weight: the robot does not rear up when its motors pull.
 - **Links to the program**: `commande par moteur_gauche et sens_gauche` names a PWM pin (the duty cycle becomes a
   torque, up to the written torque) and the direction output (high: reverse); `vers codeur_gauche` sends one pulse
   per slot to the input; `vers pare_chocs` pulls the input low on contact. The compiler checks each pin's name and

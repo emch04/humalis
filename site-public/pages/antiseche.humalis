@@ -1783,7 +1783,7 @@ page "antiseche" a l'adresse "/antiseche" :
                     code humalis :
                         robot "base" :
                             chassis : boite de 30 par 14 par 8 centimetres, 2 kilogrammes
-                            roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, 8, -2 centimetres
+                            roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a -4, 8, -2 centimetres
                             moteur gauche : fait tourner roue gauche, 0,3 newtons metres au plus, commande par moteur_gauche et sens_gauche
                             codeur gauche : sur roue gauche, 20 fentes par tour, vers codeur_gauche
                             laser : sur le chassis a 0, 0, 6 centimetres, 360 rayons, de 0,1 a 8 metres, publie sur "/scan"

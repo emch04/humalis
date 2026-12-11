@@ -12871,8 +12871,8 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
         code humalis :
             robot "base" :
                 chassis : boite de 30 par 14 par 8 centimetres, 2 kilogrammes
-                roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, 8, -2 centimetres
-                roue droite : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, -8, -2 centimetres
+                roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a -4, 8, -2 centimetres
+                roue droite : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a -4, -8, -2 centimetres
                 roulette : sphere de 1 centimetre de rayon, 10 grammes, a 12, 0, -4,5 centimetres
                 moteur gauche : fait tourner roue gauche, 0,3 newtons metres au plus, commande par moteur_gauche et sens_gauche
                 moteur droit : fait tourner roue droite, 0,3 newtons metres au plus, commande par moteur_droit et sens_droit
@@ -12881,7 +12881,7 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
                 laser : sur le chassis a 0, 0, 6 centimetres, 360 rayons, de 0,1 a 8 metres, publie sur "/scan"
                 contact : a l'avant du chassis, vers pare_chocs
         liste :
-            texte "{accent "Parts"}: `boite de … par … par …` (box), `cylindre de … de rayon et … de large` (cylinder), `sphere de … de rayon`, or `modele "roue.obj"` (OBJ or STL), then the mass (`2 kilogrammes`, `60 grammes`) and the place from the body's centre (`a 0, 8, -2 centimetres`). A part turned by a motor or counted by an encoder is a wheel (it turns about the left-right axis); a free sphere is a caster; other parts are fixed to the body."
+            texte "{accent "Parts"}: `boite de … par … par …` (box), `cylindre de … de rayon et … de large` (cylinder), `sphere de … de rayon`, or `modele "roue.obj"` (OBJ or STL), then the mass (`2 kilogrammes`, `60 grammes`) and the place from the body's centre (`a -4, 8, -2 centimetres`). A part turned by a motor or counted by an encoder is a wheel (it turns about the left-right axis); a free sphere is a caster; other parts are fixed to the body. Wheels slightly behind the centre let the caster carry part of the weight: the robot does not rear up when its motors pull."
             texte "{accent "Links to the program"}: `commande par moteur_gauche et sens_gauche` names a PWM pin (the duty cycle becomes a torque, up to the written torque) and the direction output (high: reverse); `vers codeur_gauche` sends one pulse per slot to the input; `vers pare_chocs` pulls the input low on contact. The compiler checks each pin's name and mode. A robot without a board, driven only by nodes, has a differential base: `commande par "/cmd_vel"` on the motors of its two wheels (two cylinders of the same radius, one on the left, one on the right); each command (`Twist`: `lineaire.x`, `angulaire.z`) gives each wheel's speed, which its motor follows; the last command stays."
             texte "{accent "Sensors"}: `laser` (`LaserScan`, ten scans per second; a ray without echo reads 0), `centrale inertielle` (`Imu`), `distance` (`Range`), `articulations` (`JointState`), `contact`, and `camera` (`Image`, see \"The simulated camera\" below). The message type is checked against the node that receives the topic."
             texte "{accent "The motor"} is a DC motor: the written torque is the stall torque; it drops with speed and reaches zero at the no-load speed (300 revolutions per minute)."
@@ -13016,8 +13016,8 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
         code humalis :
             robot "base" :
                 chassis : boite de 30 par 14 par 8 centimetres, 2 kilogrammes
-                roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, 8, -2 centimetres
-                roue droite : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, -8, -2 centimetres
+                roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a -4, 8, -2 centimetres
+                roue droite : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a -4, -8, -2 centimetres
                 roulette : sphere de 1 centimetre de rayon, 10 grammes, a 12, 0, -4,5 centimetres
                 moteur gauche : fait tourner roue gauche, 0,3 newtons metres au plus, commande par moteur_gauche et sens_gauche
                 moteur droit : fait tourner roue droite, 0,3 newtons metres au plus, commande par moteur_droit et sens_droit
@@ -13026,7 +13026,7 @@ page "documentation_41" dans "documentation" adresse "/documentation/robots-ros-
                 laser : sur le chassis a 0, 0, 6 centimetres, 360 rayons, de 0,1 a 8 metres, publie sur "/scan"
                 contact : a l'avant du chassis, vers pare_chocs
         liste :
-            texte "{accent "Les pièces"} : `boite de … par … par …`, `cylindre de … de rayon et … de large`, `sphere de … de rayon`, ou `modele "roue.obj"` (OBJ ou STL), puis la masse (`2 kilogrammes`, `60 grammes`) et la place par rapport au centre du corps (`a 0, 8, -2 centimetres`). Une pièce tournée par un moteur ou comptée par un codeur est une roue (elle tourne autour de l'axe gauche-droite) ; une sphère libre est une roulette ; les autres pièces sont fixées au corps."
+            texte "{accent "Les pièces"} : `boite de … par … par …`, `cylindre de … de rayon et … de large`, `sphere de … de rayon`, ou `modele "roue.obj"` (OBJ ou STL), puis la masse (`2 kilogrammes`, `60 grammes`) et la place par rapport au centre du corps (`a -4, 8, -2 centimetres`). Une pièce tournée par un moteur ou comptée par un codeur est une roue (elle tourne autour de l'axe gauche-droite) ; une sphère libre est une roulette ; les autres pièces sont fixées au corps. Des roues un peu en arrière du centre font porter une part du poids à la roulette : le robot ne se cabre pas quand ses moteurs tirent."
             texte "{accent "Les liens vers le programme"} : `commande par moteur_gauche et sens_gauche` nomme une broche en modulation (la modulation devient un couple, jusqu'au couple écrit) et la sortie du sens (haut : marche arrière) ; `vers codeur_gauche` envoie une impulsion par fente sur l'entrée ; `vers pare_chocs` met l'entrée à bas au contact. Le compilateur vérifie le nom et le mode de chaque broche. Un robot sans carte, commandé seulement par des nœuds, a une base différentielle : `commande par "/cmd_vel"` sur les moteurs de ses deux roues (deux cylindres de même rayon, l'une à gauche, l'autre à droite) ; chaque consigne (`Twist` : `lineaire.x`, `angulaire.z`) donne la vitesse de chaque roue, que son moteur suit ; la dernière consigne reste."
             texte "{accent "Les capteurs"} : `laser` (`LaserScan`, dix balayages par seconde ; un rayon sans écho vaut 0), `centrale inertielle` (`Imu`), `distance` (`Range`), `articulations` (`JointState`), `contact`, et `camera` (`Image`, voir « La caméra simulée » plus bas). Le type de message est vérifié contre le nœud qui reçoit le sujet."
             texte "{accent "Le moteur"} est un moteur à courant continu : le couple écrit est celui de l'arrêt ; il baisse avec la vitesse et s'annule à la vitesse à vide (300 tours par minute)."

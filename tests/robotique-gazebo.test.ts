@@ -67,6 +67,7 @@ describe('--cible gazebo : le dossier produit', () => {
     const capteurs = enfants(enfant(modele, 'link')!, 'sensor');
     expect(capteurs.map((c) => [attribut(c, 'type'), texte(c, 'topic'), texte(c, 'update_rate')])).toEqual([['gpu_lidar', '/scan', '10'], ['imu', '/imu', '100'], ['camera', '/image', '5']]);
     expect(capteurs.map((c) => texte(c, 'gz_frame_id'))).toEqual(['base/laser', 'base/centrale_inertielle', 'base/camera']);
+    expect(texte(enfant(enfant(capteurs[1]!, 'imu')!, 'orientation_reference_frame'), 'localization')).toBe('ENU');
     const camera = enfant(capteurs[2]!, 'camera')!;
     // 60° de champ vertical, 4 par 3 : 75,2° d'horizontal.
     expect(Number(texte(camera, 'horizontal_fov')) * 180 / Math.PI).toBeCloseTo(75.18, 1);
@@ -74,6 +75,8 @@ describe('--cible gazebo : le dossier produit', () => {
     expect(attribut(roues, 'filename')).toBe('gz-sim-diff-drive-system');
     expect(['left_joint', 'right_joint', 'wheel_separation', 'wheel_radius', 'topic', 'odom_topic'].map((x) => texte(roues, x))).toEqual(['roue_gauche_articulation', 'roue_droite_articulation', '0.16', '0.035', '/cmd_vel', '/odom']);
     // Des accélérations bornées (sinon le robot se cabre), la vitesse des roues à vide au plus.
+    // Le nom que lit Gazebo Harmonic (et non odom_publisher_frequency) : 10 Hz, comme l'odométrie du nœud remplacé.
+    expect(texte(roues, 'odom_publish_frequency')).toBe('10');
     expect(['max_linear_acceleration', 'min_linear_acceleration', 'max_angular_acceleration', 'max_linear_velocity'].map((x) => texte(roues, x))).toEqual(['1', '-1', '12.5', '1.099557429']);
   });
 

@@ -184,7 +184,8 @@ export function robotEnSdf(robot: Robot, base: BaseGazebo | undefined): string {
       `      <topic>${echapper(base.commande)}</topic>`,
       `      <odom_topic>${echapper(base.odometrie ?? `/model/${nomSdf(robot.nom)}/odometry`)}</odom_topic>`,
       `      <frame_id>odom</frame_id><child_frame_id>${echapper(`${robot.nom}/${premiere.nom}`)}</child_frame_id>`,
-      '      <odom_publisher_frequency>10</odom_publisher_frequency>',
+      // Le nom que lit Gazebo Harmonic (8.x) : odom_publish_frequency ; 10 Hz, comme l'odométrie de la base.
+      '      <odom_publish_frequency>10</odom_publish_frequency>',
       // Des accélérations bornées, comme un vrai moteur : sans elles, la roue prend sa vitesse d'un coup et le robot
       // se cabre. La vitesse la plus haute : celle des roues à vide (le même moteur que dans le monde MuJoCo).
       `      <max_linear_acceleration>${n(ACCELERATION)}</max_linear_acceleration><min_linear_acceleration>${n(-ACCELERATION)}</min_linear_acceleration>`,
@@ -224,7 +225,9 @@ function capteurSdf(robot: Robot, c: Exclude<CapteurRobot, { genre: 'contact' | 
       '        </lidar>',
       '      </sensor>'];
   }
-  if (c.genre === 'centrale') return [...entete('imu', FREQUENCES.centrale), '      </sensor>'];
+  // L'orientation par rapport au monde (est, nord, haut), comme celle de la centrale du monde MuJoCo : sans ce repère,
+  // Gazebo en donne une retournée, et le cap lu par le nœud est faux.
+  if (c.genre === 'centrale') return [...entete('imu', FREQUENCES.centrale), '        <imu><orientation_reference_frame><localization>ENU</localization></orientation_reference_frame></imu>', '      </sensor>'];
   if (c.genre === 'camera') {
     // Le champ écrit est vertical (comme dans MuJoCo) ; Gazebo demande l'horizontal. L'image tient dans le message.
     const t = tailleImage(c.largeur, c.hauteur);

@@ -260,6 +260,8 @@ describe('la cible ros2', { timeout: 60_000 }, () => {
     // Un rayon sans écho (inf ou NaN dans ROS, REP 117) arrive à 0, comme dans le monde simulé : jamais une valeur
     // qui n'est pas un nombre.
     expect(f.get('src/carte-ros2.c')).toContain('liste[k] = isfinite(l->ranges.data[k]) ? l->ranges.data[k] : 0;');
+    // Le fil de ROS rend son verrou un moment après chaque tour : les publications passent même sous un flot de messages.
+    expect(f.get('src/carte-ros2.c')).toMatch(/rclc_executor_spin_some\(&hr_executeur, RCL_MS_TO_NS\(10\)\)\);\n    pthread_mutex_unlock\(&hr_rcl\);\n[^\n]*\n[^\n]*\n    hcs_dormir\(1000\);/);
   });
 
   it('les nœuds d’une ESP32 passent par micro-ROS (UART0) : le projet le déclare, une broche de l’UART0 est refusée', () => {

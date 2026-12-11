@@ -445,6 +445,9 @@ static void *hr_executeur_fil(void *p) {
     pthread_mutex_lock(&hr_rcl);
     hr_ignorer(rclc_executor_spin_some(&hr_executeur, RCL_MS_TO_NS(10)));
     pthread_mutex_unlock(&hr_rcl);
+    /* Rendre la main : sinon ce fil reprend le verrou aussitôt, et les publications (une autre tâche) ne l'ont presque
+       jamais quand les messages reçus se suivent vite (une centrale à 100 Hz). */
+    hcs_dormir(1000);
     int64_t maintenant = hcs_maintenant();
     if (maintenant >= prochain) {
       hr_publier_etat(hc_ros_etat_numero());

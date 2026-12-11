@@ -10263,8 +10263,8 @@ gauche est +y) :
 ```humalis
 robot "base" :
     chassis : boite de 30 par 14 par 8 centimetres, 2 kilogrammes
-    roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, 8, -2 centimetres
-    roue droite : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a 0, -8, -2 centimetres
+    roue gauche : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a -4, 8, -2 centimetres
+    roue droite : cylindre de 3,5 centimetres de rayon et 2 centimetres de large, 60 grammes, a -4, -8, -2 centimetres
     roulette : sphere de 1 centimetre de rayon, 10 grammes, a 12, 0, -4,5 centimetres
     moteur gauche : fait tourner roue gauche, 0,3 newtons metres au plus, commande par moteur_gauche et sens_gauche
     moteur droit : fait tourner roue droite, 0,3 newtons metres au plus, commande par moteur_droit et sens_droit
@@ -10276,8 +10276,10 @@ robot "base" :
 
 - **Les pièces** : `boite de … par … par …`, `cylindre de … de rayon et … de large`, `sphere de … de rayon`, ou
   `modele "roue.obj"` (OBJ ou STL), puis la masse (`2 kilogrammes`, `60 grammes`) et la place par rapport au centre
-  du corps (`a 0, 8, -2 centimetres`). Une pièce tournée par un moteur ou comptée par un codeur est une roue (elle
+  du corps (`a -4, 8, -2 centimetres`). Une pièce tournée par un moteur ou comptée par un codeur est une roue (elle
   tourne autour de l'axe gauche-droite) ; une sphère libre est une roulette ; les autres pièces sont fixées au corps.
+  Des roues un peu en arrière du centre font porter une part du poids à la roulette : le robot ne se cabre pas quand
+  ses moteurs tirent.
 - **Les liens vers le programme** : `commande par moteur_gauche et sens_gauche` nomme une broche en modulation (la
   modulation devient un couple, jusqu'au couple écrit) et la sortie du sens (haut : marche arrière) ;
   `vers codeur_gauche` envoie une impulsion par fente sur l'entrée ; `vers pare_chocs` met l'entrée à bas au
