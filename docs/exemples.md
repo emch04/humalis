@@ -479,6 +479,34 @@ page "plage" :
         Ocean a 0, 0, 0 avec hauteur des vagues 0,5
 ```
 
+Et pour prévisualiser un cadrage cinématographique, `focale`, `ouverture` et un
+bloc `sequence` découpé en plans :
+
+```humalis
+page "visite" :
+    variable sujet = fiche avec x 0 et y 1 et z 0
+    titre "Visite"
+    bouton "Rejouer"
+    scene 3d "cour" de 960 par 540 avec description "Une séquence de caméra 3D" :
+        rendu realiste
+        ciel avec heure 16
+        camera a 0, 2, 12 regardant 0, 1, 0 avec focale 35 millimetres et ouverture 2,8
+        plan a 0, 0, 0 de 30 par 30 avec couleur "#d9cbb3"
+        cube a sujet.x, sujet.y, sujet.z de 2 par 2 par 2 avec couleur "#c0392b"
+    sequence "visite" de 1920 par 1080 a 24 images par seconde :
+        qualite cinema
+        plan "approche" de 0 a 4 secondes :
+            deplacer camera de 0, 2, 12 vers 4, 3, 7 regardant sujet avec courbe douce
+            animer focale de 35 vers 50 millimetres
+            fondu depuis noir pendant 0,5 seconde
+        plan "orbite" de 4 a 8 secondes :
+            tourner camera autour de sujet a 7 metres et hauteur 2,5 metres de -30 a 60 degres
+            regler focale a 85 millimetres et ouverture a 2,8
+            fondu vers noir pendant 0,5 seconde
+    quand l'utilisateur clique sur "Rejouer" :
+        jouer la sequence "visite"
+```
+
 ## Requêtes
 
 `envoyer requete vers "…"` lit des données, ou en envoie avec `avec`.

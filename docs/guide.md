@@ -1684,7 +1684,9 @@ page "garage" :
   dessine un ciel dégradé ; une couleur fait un fond uni.
 - La caméra : `camera a 0, 2, 8 regardant 0, 0, 0`, ou `camera qui suit voiture a 6 metres derriere` (derrière
   la fiche, selon son champ `rotation` en degrés, un tiers plus haut, avec un lissage) ; `avec champ de vision 60
-  degres`. Une par scène ; sans elle, `camera a 0, 2, 8 regardant 0, 0, 0`.
+  degres`, ou `avec focale 35 millimetres` (de 10 à 300 mm sur capteur plein format 36 × 24 mm, exclusive avec `champ
+  de vision`) et `ouverture 2,8` (de 1 à 22, qui règle le flou d'arrière-plan). Une par scène ; sans elle, `camera a 0,
+  2, 8 regardant 0, 0, 0`.
 - Les formes : `cube a x, y, z de 1 par 1 par 1`, `sphere a x, y, z de rayon 1`, `plan a x, y, z de 50 par 50`
   (au sol), centrées sur leur place, avec `avec couleur …` ou `avec materiau "…"`, `avec rotation 0, 90, 0
   degres` (en y, puis x, puis z) et `avec echelle 2`.
@@ -1964,6 +1966,68 @@ page "vitrine" :
         sphere a 1,5, 0,8, 1 de rayon 0,8 avec materiau "verre"
         cube a 3,5, 0,5, -1 de 1,2 par 1 par 1,2 avec materiau "fauteuil"
         modeles "sapin.glb" selon arbres avec feuillage
+```
+
+### Les jeux : séquences cinématographiques
+
+Dans une page qui contient une `scene 3d`, un ou plusieurs blocs `sequence` décrivent une mise en scène découpée en
+plans chronologiques : déplacements de caméra, changements de focale, heure du ciel, mise au point, mouvements
+d'objets et fondus au noir. Un lecteur déterministe (temps virtuel à 60 pas par seconde) rejoue la séquence en aperçu
+temps réel sur toutes les cibles (web, bureau, Apple, Android, Windows et Godot) : mêmes positions de caméra et mêmes
+focales partout.
+
+- La caméra cinéma (sur `camera` dans la scène ou dans un plan) : `avec focale 35 millimetres` (entre 10 et 300 mm,
+  convertie en angle de champ vertical exact `2 · atan(12 / f)` ; incompatible avec `champ de vision`) et `ouverture 2,8`
+  (entre 1 et 22).
+- Déclaration d'une séquence dans la page : `sequence "visite" de 1920 par 1080 a 24 images par seconde :` (taille
+  bornée à 7680 × 4320, cadence entre 1 et 120 images par seconde), suivie facultativement de `qualite apercu` /
+  `qualite film` / `qualite cinema`, de `musique "theme.wav" avec volume 0,7 et fondu de 1 seconde` et d'une suite de
+  blocs `plan "nom" de D a F secondes :`. Deux plans qui se chevauchent sont refusés à la compilation, ainsi qu'un
+  fondu plus long que le plan.
+- Dans un plan :
+  - caméra : `deplacer camera de x1, y1, z1 vers x2, y2, z2 regardant …` (un point `x, y, z` ou une fiche),
+    `deplacer camera sur chemin parcours regardant …` (liste d'au moins deux points interpolée en courbe Catmull-Rom),
+    ou `tourner camera autour de cible a R metres et hauteur H metres de A1 a A2 degres` ; courbe `avec courbe douce`
+    (par défaut) ou `avec courbe lineaire` ;
+  - optique et ambiance : `regler focale a 85 millimetres` (avec facultatif `et ouverture a 2,8`),
+    `animer focale de 35 vers 85 millimetres`, `animer heure du ciel de 16,5 vers 18,5`,
+    `animer exposition de 0,8 vers 1,4`, `mise au point sur cible` ou `animer mise au point de 4 vers 12 metres` ;
+  - objets et transitions : `deplacer cible de … vers …`, `tourner cible de … vers … degres`,
+    `jouer animation "phares" sur cible a 5,5 secondes` (vérifiée sur le `.glb` quand il est ancré sur `cible`),
+    `fondu depuis noir pendant 0,8 seconde` et `fondu vers noir pendant 1 seconde`.
+- Sans événement `jouer la sequence`, la première séquence démarre à l'ouverture de la page pour prévisualiser les
+  cadrages ; avec `jouer la sequence "visite"` dans un événement (bouton, chargement, etc.), elle se lance à la demande.
+
+```humalis
+page "visite" :
+    variable voiture = fiche avec x 0 et y 0 et z 6 et rotation 0
+    variable parcours = [fiche avec x 5 et y 2 et z 10, fiche avec x 10 et y 3 et z 12, fiche avec x 16 et y 4 et z 16]
+    titre "Visite"
+    bouton "Rejouer"
+    scene 3d "cour" de 960 par 540 avec description "Une cour et un véhicule filmés en séquence" :
+        rendu realiste
+        ciel avec heure 16
+        camera a 0, 2, 14 regardant 0, 1, 0 avec focale 35 millimetres et ouverture 2,8
+        plan a 0, 0, 0 de 40 par 40 avec couleur "#d9cbb3"
+        cube a voiture.x, voiture.y, voiture.z de 2 par 1,2 par 4 avec couleur "#c0392b"
+    sequence "visite" de 1920 par 1080 a 24 images par seconde :
+        qualite cinema
+        plan "approche" de 0 a 5 secondes :
+            deplacer camera de 0, 2, 14 vers 6, 3, 10 regardant voiture avec courbe douce
+            animer focale de 35 vers 50 millimetres
+            animer heure du ciel de 16 vers 18
+            mise au point sur voiture
+            fondu depuis noir pendant 0,5 seconde
+        plan "travelling" de 5 a 9 secondes :
+            deplacer camera sur chemin parcours regardant voiture avec courbe douce
+            deplacer voiture de 0, 0, 6 vers 4, 0, 6 avec courbe lineaire
+        plan "orbite" de 9 a 12 secondes :
+            tourner camera autour de voiture a 8 metres et hauteur 2,5 metres de -30 a 90 degres avec courbe douce
+            regler focale a 85 millimetres et ouverture a 2,8
+            tourner voiture de 0, 0, 0 vers 0, 45, 0 degres avec courbe douce
+            fondu vers noir pendant 0,5 seconde
+    quand l'utilisateur clique sur "Rejouer" :
+        jouer la sequence "visite"
 ```
 
 ### Les jeux : la physique

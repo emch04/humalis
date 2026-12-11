@@ -1591,6 +1591,30 @@ page "antiseche" a l'adresse "/antiseche" :
                                 lumiere du soleil venant de 1, -2, -1 avec intensite 3
                                 lumiere ambiante 0,25
                 bloc avec style "aide-entree" :
+                    texte "Réaliser une séquence cinématographique en 3D" en anglais "Direct a 3D cinematic sequence" avec style "aide-besoin"
+                    code humalis :
+                        page "visite" :
+                            variable sujet = fiche avec x 0 et y 1 et z 0
+                            bouton "Rejouer"
+                            scene 3d "visite" de 960 par 540 avec description "Une séquence en 3D" :
+                                rendu realiste
+                                ciel avec heure 16
+                                camera a 0, 2, 12 regardant 0, 1, 0 avec focale 35 millimetres et ouverture 2,8
+                                plan a 0, 0, 0 de 30 par 30 avec couleur "#d9cbb3"
+                                cube a sujet.x, sujet.y, sujet.z de 2 par 2 par 2 avec couleur "#c0392b"
+                            sequence "visite" de 1920 par 1080 a 24 images par seconde :
+                                qualite cinema
+                                plan "approche" de 0 a 4 secondes :
+                                    deplacer camera de 0, 2, 12 vers 4, 3, 7 regardant sujet avec courbe douce
+                                    animer focale de 35 vers 50 millimetres
+                                    fondu depuis noir pendant 0,5 seconde
+                                plan "orbite" de 4 a 8 secondes :
+                                    tourner camera autour de sujet a 7 metres et hauteur 2,5 metres de -30 a 60 degres
+                                    regler focale a 85 millimetres et ouverture a 2,8
+                                    fondu vers noir pendant 0,5 seconde
+                            quand l'utilisateur clique sur "Rejouer" :
+                                jouer la sequence "visite"
+                bloc avec style "aide-entree" :
                     texte "Faire du jeu un projet Godot, puis l'exporter (bureau, web, Android et l'AAB du Play Store, iOS)" en anglais "Turn the game into a Godot project, then export it (desktop, web, Android and the Play Store AAB, iOS)" avec style "aide-besoin"
                     code terminal :
                         humalis compile jeu.humalis --cible godot --sortie jeu-godot
