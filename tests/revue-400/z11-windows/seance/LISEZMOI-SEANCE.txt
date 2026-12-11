@@ -79,14 +79,14 @@ choisir un ; fermer cette fenetre (c'est la preuve que l'adresse est passee).
 Defaut vise : le debogueur lance humalis.cmd et npm.cmd par l'interpreteur de commandes ; le nom du
 dossier du projet y passe. VS Code n'est pas installe dans la VM : l'essai lance le meme code que
 l'extension (outils\commande-windows.mjs, recopie de commande-windows.ts) avec Node, contre un faux
-projet par nom de dossier piege (%USERPROFILE%, &, ^, !, parentheses, %VAR:~0,2%...), cree dans
+projet par nom de dossier piege (%USERPROFILE%, &, ^, !, parentheses...), cree dans
 %TEMP%\z11-cmd. Un faux humalis.cmd, de la forme de ceux de npm, ecrit les arguments recus.
 Double-cliquer 3-CMD.cmd.
 Attendu :
-  « APRES : 12 justes, 0 faux, 0 commandes injectees »
+  « APRES : 11 justes, 0 faux, 0 commandes injectees »
   « RESULTAT : APRES JUSTE PARTOUT, SANS INJECTION »
-  Pour AVANT, la simulation faite sur le Mac prevoit : FAUX pour « %USERPROFILE% », « %TEMP:~0,2% »
-  et « sortie finie par une barre » ; INJECTION(impair) pour « %Z11IMPAIR% & mkdir ... » (une variable
+  Pour AVANT, la simulation faite sur le Mac prevoit : FAUX pour « %USERPROFILE% » et « sortie finie
+  par une barre » ; INJECTION(impair) pour « %Z11IMPAIR% & mkdir ... » (une variable
   qui contient un nombre impair de guillemets, comme certains PATH). Noter si le vrai cmd.exe differe.
 
 

@@ -22,7 +22,6 @@ const NOMS = [
   '(essai) & mkdir z11-piege-parenthese',
   'Bonjour!',
   'été, hiver; printemps=ok',
-  '%TEMP:~0,2%',
   'sortie finie par une barre',
 ];
 
@@ -57,7 +56,12 @@ for (const nom of NOMS) {
     n++;
     const projet = join(racine, `${String(n).padStart(2, '0')}-${version}`, nom);
     const bin = join(projet, 'node_modules', '.bin');
-    mkdirSync(bin, { recursive: true });
+    try {
+      mkdirSync(bin, { recursive: true });
+    } catch (e) {
+      lignes.push(`${version.padEnd(5)} NOM REFUSE PAR WINDOWS  dossier « ${nom} » (${e.code})`);
+      continue;
+    }
     mkdirSync(join(projet, 'node_modules', 'humalis', 'dist'), { recursive: true });
     writeFileSync(join(bin, 'humalis.cmd'), SHIM);
     writeFileSync(join(projet, 'node_modules', 'humalis', 'dist', 'cli.js'), CLI);
