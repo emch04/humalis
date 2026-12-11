@@ -55,6 +55,8 @@ struct Jeu {
 	virtual Valeur rayon(const Valeur& fiche, const Valeur& dx, const Valeur& dy, const Valeur& dz, const Valeur& longueur) = 0;
 	/** Un vrai contact quand les deux fiches sont des corps ; sinon -1 (le moteur ne sait pas : les boîtes décident). */
 	virtual int contact(const Valeur& a, const Valeur& b) = 0;
+	/** L'altitude du terrain (le maillage importé dont le chemin commence par « prefixe ») sous x, z ; 0 hors du terrain. */
+	virtual double hauteur_terrain(const std::string& prefixe, const Valeur& x, const Valeur& z) = 0;
 
 	// ─── L'interface ───
 	virtual Valeur champ(const std::string& id) = 0;

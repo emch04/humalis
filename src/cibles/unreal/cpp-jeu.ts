@@ -17,12 +17,14 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import type { Action, Application, Ecran, Gestionnaire, NoeudVue, Option, Valeur } from '../../ri/types.js';
 import type { ActionSonRI, EntreeParDessus, FormeRI, SceneRI, ValeurJeuRI } from '../../ri/jeux.js';
 import { ligneLocale } from '../../fichiers.js';
-import { estFichierLocal } from '../../ri/medias.js';
+import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
+import { repereNonLu } from '../../ri/jeux.js';
 import { camel } from '../web/noms.js';
 import { constante } from '../godot/jeux2d.js';
 import { placeBandeauMesures } from '../commun/mesures-scene.js';
 import { CHAMPS_CORPS_NOMBRES } from '../../analyse/physique.js';
 import { GenerateurCpp, PorteeCpp, SANS_CONTRACTION, chaineCpp, nombreCpp, nomVariableCpp } from './cpp-logique.js';
+import { nomActifSequence } from './sequences.js';
 
 /** Le nom d'actif Unreal d'un fichier ou d'un matériau : la règle de `_nom_actif` du script Python d'éditeur. */
 export function nomActif(texte: string, prefixe = 'Actif'): string {
@@ -59,6 +61,12 @@ const SONS_UNREAL = /\.wav$/i;
 /** Les formes qu'une scène 3d pose dans le niveau quand elles sont écrites en toutes lettres (premier niveau). */
 const FORMES_POSABLES = new Set(['cube', 'sphere', 'plan', 'eau', 'modele', 'modeles', 'soleil', 'lumiere', 'ambiante', 'ciel', 'brouillard', 'vue']);
 
+/**
+ * Les formes que le script d'éditeur pose toujours dans le niveau (étapes U2 et U3), même quand une valeur change : le jeu
+ * ne les suit pas encore, elles gardent leur valeur de départ (un avertissement le dit).
+ */
+const FORMES_DU_NIVEAU = new Set(['ciel', 'brouillard', 'eau', 'modeles', 'projecteur', 'panneau', 'terrain', 'morceau', 'zone', 'reflets', 'miseAuPoint']);
+
 /** Les champs d'une forme qui portent une valeur (évaluée à chaque image quand elle n'est pas écrite en toutes lettres). */
 const CHAMPS_VALEURS: (keyof FormeRI)[] = ['x', 'y', 'z', 'largeur', 'hauteur', 'profondeur', 'rayon', 'couleur', 'echelle', 'intensite', 'portee', 'champ', 'focale', 'ouverture', 'heure', 'nuages', 'debut', 'fin', 'vagues', 'animationModele', 'porteeOmbres'];
 
@@ -68,8 +76,8 @@ const CHAMPS_VALEURS: (keyof FormeRI)[] = ['x', 'y', 'z', 'largeur', 'hauteur', 
  * « modeles … selon » (des instances) est toujours posé dans le niveau.
  */
 export function formeFixeUnreal(f: FormeRI): boolean {
+  if (FORMES_DU_NIVEAU.has(f.genre)) return true;
   if (!FORMES_POSABLES.has(f.genre)) return false;
-  if (f.genre === 'modeles') return true;
   if (f.physique === 'mobile' || f.natif) return false;
   for (const champ of CHAMPS_VALEURS) {
     const v = f[champ] as Valeur | undefined;
@@ -125,6 +133,20 @@ export class GenerateurJeuCpp extends GenerateurCpp {
   constructor(application: Application, source: string, private readonly ecran: Ecran, private readonly scene: SceneRI) {
     super(application, source);
     this.nomsPris = new Set([...ecran.etat.map((e) => nomVariableCpp(e.nom)), ...ecran.calculs.map((c) => nomVariableCpp(c.nom))]);
+  }
+
+  /** Le nom d'actif de chaque séquence de la page, comme extraireSequencesUnreal (sequences.ts) le donne. */
+  private actifsSequences(): Map<string, string> {
+    const r = new Map<string, string>();
+    const pris = new Set<string>();
+    for (const seq of this.ecran.sequences ?? []) {
+      let actif = nomActifSequence(seq.nom);
+      let suffixe = 2;
+      while (pris.has(actif)) actif = `${nomActifSequence(seq.nom).slice(0, 44)}_${suffixe++}`;
+      pris.add(actif);
+      if (!r.has(seq.nom)) r.set(seq.nom, actif);
+    }
+    return r;
   }
 
   private avertir(message: string, ligne = this.ligne): void {
@@ -185,10 +207,17 @@ export class GenerateurJeuCpp extends GenerateurCpp {
       }
       case 'deplacer':
       case 'rebondir': return this.refuser(`« ${v.operation} » (un jeu 2d : la cible unreal ne traduit que les scènes 3d)`);
-      case 'hauteurTerrain': return this.refuser('« hauteur du terrain »');
-      case 'zoneChargee': return this.refuser('« la zone … est chargee »');
-      case 'chemin': return this.refuser('« chemin de … a … » (la navigation)');
-      case 'repere': return this.refuser(`le repère « ${v.repere ?? ''} » (lu à la compilation dans le .hscene)`);
+      case 'hauteurTerrain': {
+        // L'altitude du maillage du terrain posé par le script d'éditeur (U3), lue par un rayon vers le bas.
+        const terrain = nomActif(nomDeLaCopie(v.fichier ?? '').replace(/\.[^.]+$/, ''), 'Modele');
+        return `hm::Valeur(jeu_.hauteur_terrain(${chaineCpp(`/Game/Modeles/${terrain}_`)}, ${x(v.gauche)}, ${x(v.droite)}))`;
+      }
+      // Unreal charge tout le niveau d'un coup : une zone est toujours chargée.
+      case 'zoneChargee': return 'hm::Valeur(true)';
+      case 'chemin':
+        this.avertir('« chemin de … a … » : le jeu Unreal n\'a pas encore de navigation ; le chemin rendu va tout droit du départ à l\'arrivée.');
+        return `hm::Valeur(hm::Liste{${x(v.gauche)}, ${x(v.droite)}})`;
+      case 'repere': return this.refuser(repereNonLu(v).message.replace(/\.$/, ''));
       default: return this.refuser(`« ${v.operation} » (une valeur de jeu)`);
     }
   }
@@ -198,7 +227,9 @@ export class GenerateurJeuCpp extends GenerateurCpp {
     const instruction = (code: string) => l.push(`${r}${this.poserLigne()} ${code};`);
     if (a.type === 'jouerSequence') {
       this.sequences = true;
-      instruction(`jeu_.jouer_sequence(${chaineCpp(a.nom)})`);
+      // L'actif ULevelSequence que construit le script d'éditeur des séquences (U5), même règle de nom.
+      const actif = this.actifsSequences().get(a.nom) ?? nomActifSequence(a.nom);
+      instruction(`jeu_.jouer_sequence(${chaineCpp(`/Game/Sequences/${actif}.${actif}`)})`);
       return;
     }
     if (a.type === 'physique') {
@@ -400,7 +431,12 @@ export class GenerateurJeuCpp extends GenerateurCpp {
       case 'brouillard':
       case 'eau':
       case 'modeles':
-        this.avertir(`« ${f.genre} » dont une valeur change pendant la partie est posé une fois dans le niveau, avec sa valeur de départ (le jeu Unreal ne le change pas encore).`, f.ligne);
+      case 'projecteur':
+      case 'panneau':
+      case 'terrain':
+      case 'morceau':
+      case 'zone':
+        this.avertir(`« ${f.genre} » dans une condition ou une répétition n'est pas encore suivi par le jeu Unreal : le projet s'ouvre sans lui (écrit au premier niveau de la scène, il est posé dans le niveau).`, f.ligne);
         return undefined;
       case 'miseAuPoint':
       case 'navigation':
@@ -425,7 +461,10 @@ export class GenerateurJeuCpp extends GenerateurCpp {
         if (premierNiveau && prefixe === undefined && formeFixeUnreal(f)) {
           // Posée dans le niveau par le script d'éditeur : le jeu ne la dessine pas, mais garde ses valeurs (son corps
           // invisible dans la physique, la caméra qu'on tourne).
-          const d = f.genre === 'modeles' ? undefined : this.descripteur(f, cle(`f${j}`), p);
+          if (FORMES_DU_NIVEAU.has(f.genre) && [...CHAMPS_VALEURS.map((c) => f[c] as Valeur | undefined), ...(f.rotation3 ?? []), ...(f.cible ?? []), ...(f.direction ?? [])].some((v) => v !== undefined && constante(v) === undefined)) {
+            this.avertir(`« ${f.genre} » dont une valeur change pendant la partie est posé une fois dans le niveau, avec sa valeur de départ (le jeu Unreal ne le change pas encore).`, f.ligne);
+          }
+          const d = FORMES_DU_NIVEAU.has(f.genre) ? undefined : this.descripteur(f, cle(`f${j}`), p);
           const fixe = d ? `${d.slice(0, -2)}, {"fixe", hm::Valeur(true)}})` : `hm::Valeur(hm::Fiche{{"cle", hm::Valeur("f${j}")}, {"forme", hm::Valeur(${chaineCpp(f.genre)})}, {"fixe", hm::Valeur(true)}})`;
           l.push(`${r}${this.poserLigne()} _dessin.push_back(${fixe});  // posée dans le niveau`);
           return;

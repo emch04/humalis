@@ -59,6 +59,7 @@ struct Factice final : hm::Jeu {
 	double vitesse_de(const hm::Valeur&) override { return 0; }
 	hm::Valeur rayon(const hm::Valeur&, const hm::Valeur&, const hm::Valeur&, const hm::Valeur&, const hm::Valeur&) override { return hm::Valeur(hm::Fiche{{"touche", hm::Valeur(false)}, {"distance", hm::Valeur(5.0)}}); }
 	int contact(const hm::Valeur&, const hm::Valeur&) override { return -1; }
+	double hauteur_terrain(const std::string&, const hm::Valeur&, const hm::Valeur&) override { return 0; }
 	hm::Valeur champ(const std::string&) override { return hm::Valeur(""); }
 	void remplir_champ(const std::string&, const hm::Valeur&) override {}
 	hm::Valeur lire_memoire(const std::string&, const hm::Valeur& d) override { return d; }

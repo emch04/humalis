@@ -11063,12 +11063,15 @@ sh escalier-ue/jouer.sh            # lance le jeu (ou : sh jouer.sh --hors-ecran
   champs, barres de progression, badges et compteurs, posés aux neuf places de l'écran.
 - **Les sons** : `jouer le son "choc.wav"`, `… depuis mur` (son 3d atténué avec la distance), la musique, les sources
   placées (`son "…" a x, y, z`), `murs qui etouffent le son` (occlusion par rayon). Unreal importe les sons en WAV.
-- **Les séquences** : `jouer la sequence "presentation"` lit l'actif `/Game/Sequences/<Nom>` (ULevelSequence).
+- **Les séquences** : `jouer la sequence "presentation"` lit l'actif `ULevelSequence` que `construire.sh` assemble
+  (`/Game/Sequences/<Nom>`) ; pendant la lecture, la séquence tient la caméra.
 - **Les parties et les succès**, et les variables mémorisées, sont gardés dans une sauvegarde d'Unreal (`USaveGame`).
 - **La physique** est celle de **Chaos** : corps rigides (masse, `rebond`, `frottement`), véhicules du greffon
   `ChaosVehiclesPlugin` (moteur, boîte automatique, suspension et freins réglés comme ceux du moteur Humalis),
   personnages (`ACharacter`), `pousser`, `appliquer une force`, `conduire`, `deplacer`, `vitesse de`, `ce que touche le
   rayon depuis …`, `si caisse touche mur`, et la caméra qui suit `sans traverser les murs`.
+- **Le monde** : `hauteur du terrain` se lit par un rayon sur le terrain posé ; `la zone … est chargee` est toujours vraie
+  (Unreal charge tout le niveau) ; `chemin de … a …` va tout droit (pas encore de navigation, un avertissement le dit).
 - **Ce qui n'est pas traduit est refusé avec sa ligne**, avant d'écrire quoi que ce soit : les tâches et les canaux (un
   jeu n'attend jamais), les dates, le réseau, le calcul sur la carte graphique, le multijoueur par les salons (gardez
   `--cible web`, `apple`, `android`, `windows` ou `godot` pour un jeu en salon).

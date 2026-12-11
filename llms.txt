@@ -1539,6 +1539,8 @@ serveur "boutique" :
 - HUM-4536 Un son qu’Unreal n’importe pas : Unreal importe les sons .wav
 - HUM-4537 Un élément de l’interface pas encore traduit dans un jeu Unreal : n'est pas encore traduit pour Unreal dans l'interface d'un jeu
 - HUM-4538 Une partie d’un jeu Unreal posée sans être suivie : n'est pas encore jouée dans Unreal
+- HUM-4539 Un chemin sans navigation dans un jeu Unreal : le chemin rendu va tout droit
+- HUM-4540 Un ciel, une eau ou un décor placé par une condition dans un jeu Unreal : n'est pas encore suivi par le jeu Unreal
 - HUM-0824 Une liste de fichiers : une liste de fichiers n’existe pas encore
 - HUM-0825 Deux champs fichier dans une donnée : a déjà un champ fichier
 - HUM-0826 Un champ fichier qui n’accepte rien de précis : ne dit pas ce qu’il accepte

@@ -11000,12 +11000,15 @@ sh escalier-ue/jouer.sh            # runs the game (or: sh jouer.sh --hors-ecran
   fields, progress bars, badges and counters, laid out at the nine screen places.
 - **Sounds**: `jouer le son "choc.wav"`, `… depuis mur` (3D sound attenuated with distance), music, placed sources
   (`son "…" a x, y, z`), `murs qui etouffent le son` (ray occlusion). Unreal imports sounds as WAV.
-- **Sequences**: `jouer la sequence "presentation"` plays the `/Game/Sequences/<Name>` asset (ULevelSequence).
+- **Sequences**: `jouer la sequence "presentation"` plays the `ULevelSequence` asset that `construire.sh` assembles
+  (`/Game/Sequences/<Name>`); while it plays, the sequence holds the camera.
 - **Saved games and achievements**, and remembered variables, are kept in an Unreal save game (`USaveGame`).
 - **Physics** is **Chaos**: rigid bodies (mass, `rebond`, `frottement`), vehicles from the `ChaosVehiclesPlugin` (engine,
   automatic gearbox, suspension and brakes tuned like the Humalis engine's), characters (`ACharacter`), `pousser`,
   `appliquer une force`, `conduire`, `deplacer`, `vitesse de`, `ce que touche le rayon depuis …`, `si caisse touche mur`,
   and the follow camera `sans traverser les murs`.
+- **The world**: `hauteur du terrain` is read by a ray on the placed terrain; `la zone … est chargee` is always true
+  (Unreal loads the whole level); `chemin de … a …` goes straight (no navigation yet, a warning says so).
 - **What is not translated is refused with its line**, before anything is written: tasks and channels (a game never
   waits), dates, networking, GPU compute, multiplayer rooms (keep `--cible web`, `apple`, `android`, `windows` or `godot`
   for a room-based game).

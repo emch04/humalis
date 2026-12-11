@@ -1025,7 +1025,12 @@ public:
 #if HUMALIS_PHYSIQUE
 		// Les formes posées dans le niveau par le script d'éditeur ne portent pas de corps : le jeu les recrée, invisibles,
 		// avec leur matière (sinon le sol aurait la matière d'Unreal, et non celle de la page).
-		for (TActorIterator<AStaticMeshActor> It(Monde); It; ++It) It->SetActorEnableCollision(false);
+		// Seules les primitives (cube, sphère, plan) sont recréées : le terrain, les modèles et les instances gardent la leur.
+		for (TActorIterator<AStaticMeshActor> It(Monde); It; ++It)
+		{
+			const UStaticMesh* M = It->GetStaticMeshComponent() ? It->GetStaticMeshComponent()->GetStaticMesh() : nullptr;
+			if (M && M->GetPathName().StartsWith(TEXT("/Engine/BasicShapes/"))) It->SetActorEnableCollision(false);
+		}
 #endif
 	}
 
@@ -1353,29 +1358,25 @@ public:
 
 	// ─── Les séquences (« jouer la sequence ») ───
 
-	void jouer_sequence(const std::string& Nom) override
+	TWeakObjectPtr<ULevelSequencePlayer> Lecteur;
+
+	/** « jouer la sequence » : l'actif ULevelSequence du projet (son chemin est calculé à la compilation). */
+	void jouer_sequence(const std::string& Actif) override
 	{
-		// L'actif de la séquence : /Game/Sequences/<Nom> (le script d'éditeur des séquences, étape U5, le crée).
-		FString Pascal;
-		bool Majuscule = true;
-		for (const TCHAR C : VersFString(Nom))
-		{
-			if (C < 128 && FChar::IsAlnum(C)) { Pascal.AppendChar(Majuscule ? FChar::ToUpper(C) : C); Majuscule = false; }
-			else Majuscule = true;
-		}
-		if (Pascal.IsEmpty()) Pascal = TEXT("SequenceHumalis");
-		if (!FChar::IsAlpha(Pascal[0])) Pascal = TEXT("Seq") + Pascal;
-		Pascal = Pascal.Left(48);
-		const FString Chemin = FString::Printf(TEXT("/Game/Sequences/%s.%s"), *Pascal, *Pascal);
+		const FString Chemin = VersFString(Actif);
 		ULevelSequence* Sequence = LoadObject<ULevelSequence>(nullptr, *Chemin);
 		if (!Sequence)
 		{
-			UE_LOG(LogHumalis, Warning, TEXT("Humalis : la séquence %s n'est pas dans le projet (construisez les séquences avec construire.sh)."), *Chemin);
+			UE_LOG(LogHumalis, Warning, TEXT("Humalis : la séquence %s n'est pas dans le projet (sh construire.sh la construit)."), *Chemin);
 			return;
 		}
+		if (Lecteur.IsValid()) Lecteur->Stop();
 		ALevelSequenceActor* Acteur = nullptr;
-		ULevelSequencePlayer* Lecteur = ULevelSequencePlayer::CreateLevelSequencePlayer(Monde, Sequence, FMovieSceneSequencePlaybackSettings(), Acteur);
-		if (Lecteur) Lecteur->Play();
+		ULevelSequencePlayer* Nouveau = ULevelSequencePlayer::CreateLevelSequencePlayer(Monde, Sequence, FMovieSceneSequencePlaybackSettings(), Acteur);
+		if (!Nouveau) return;
+		Lecteur = Nouveau;
+		Nouveau->Play();
+		UE_LOG(LogHumalis, Display, TEXT("Humalis : séquence %s jouée (%.2f s)."), *Chemin, Nouveau->GetDuration().AsSeconds());
 	}
 
 	// ─── Les champs de l'interface et la mémoire ───
@@ -1690,6 +1691,8 @@ public:
 	void SuivreLaCamera()
 	{
 		if (!Camera) return;
+		// Une séquence qui joue tient la caméra : le jeu la lui laisse jusqu'à la fin.
+		if (Lecteur.IsValid() && Lecteur->IsPlaying()) return;
 		UCineCameraComponent* C = Camera->GetCineCameraComponent();
 		const hm::Valeur& Cam = CameraVue;
 		if (Cam.estRien() || (CameraFixe && AngleCamera == 0.0)) return;
@@ -2016,6 +2019,8 @@ public:
 			return C;
 		}
 #endif
+		// Un modèle immobile posé dans le niveau garde la collision de ses maillages importés : pas de second corps.
+		if (C->Genre == TEXT("modele") && !Mobile && !Visible) return nullptr;
 		// Un corps rigide : sa forme de collision (une boîte, une sphère, une dalle de 10 cm sous un plan), sa masse, sa matière.
 		AActor* Acteur = NouvelActeur(FTransform(VersUnreal(Q), VersUnreal(C->Dernier[0], C->Dernier[1], C->Dernier[2])));
 		UPrimitiveComponent* Racine = nullptr;
@@ -2282,6 +2287,22 @@ public:
 		FCorpsHumalis* C = Trouver(Fiche);
 		const std::optional<double> F = Lancer(O, D, L, C ? C->Acteur.Get() : nullptr, false);
 		return F ? Fiche_(true, *F * L) : Fiche_(false, L);
+	}
+
+	double hauteur_terrain(const std::string& Prefixe, const hm::Valeur& X, const hm::Valeur& Z) override
+	{
+		if (!Monde) return 0.0;
+		const double Px = hm::nombre_ou(X, 0.0), Pz = hm::nombre_ou(Z, 0.0);
+		const FString Chemin = VersFString(Prefixe);
+		TArray<FHitResult> Coups;
+		FCollisionQueryParams Q(TEXT("HumalisTerrain"), true);
+		Monde->LineTraceMultiByObjectType(Coups, VersUnreal(Px, 1000.0, Pz), VersUnreal(Px, -1000.0, Pz), FCollisionObjectQueryParams(ECC_WorldStatic), Q);
+		for (const FHitResult& Coup : Coups)
+		{
+			const UStaticMeshComponent* M = Cast<UStaticMeshComponent>(Coup.GetComponent());
+			if (M && M->GetStaticMesh() && M->GetStaticMesh()->GetPathName().StartsWith(Chemin)) return Coup.ImpactPoint.Z / CM;
+		}
+		return 0.0;
 	}
 
 	/** « si caisse touche mur » : un vrai contact quand les deux fiches sont des corps (leurs formes se touchent, à 1 cm près). */

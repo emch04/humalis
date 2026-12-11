@@ -52,6 +52,23 @@ export const BANC = `page "banc" :
             pousser heros de 0, 5, 0
 `;
 
+/** Une séquence de deux plans (l'exemple de l'antisèche), jouée dès le chargement de la page. */
+const VISITE = `page "visite" :
+    titre "Visite"
+    variable sujet = fiche avec x 0 et y 1 et z 0
+    scene 3d "visite" de 960 par 540 avec description "Une séquence en 3D" :
+        camera a 0, 2, 12 regardant 0, 1, 0 avec focale 35 millimetres et ouverture 2,8
+        plan a 0, 0, 0 de 30 par 30 avec couleur "#d9cbb3"
+        cube a sujet.x, sujet.y, sujet.z de 2 par 2 par 2 avec couleur "#c0392b"
+    sequence "visite" de 1920 par 1080 a 24 images par seconde :
+        plan "approche" de 0 a 4 secondes :
+            deplacer camera de 0, 2, 12 vers 4, 3, 7 regardant sujet avec courbe douce
+        plan "orbite" de 4 a 8 secondes :
+            tourner camera autour de sujet a 7 metres et hauteur 2,5 metres de -30 a 60 degres
+    quand la page se charge :
+        jouer la sequence "visite"
+`;
+
 type CorpsReleve = { cle: string; genre: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; rotation: number; auSol: boolean };
 
 /** Produit le projet (la commande), compile son module, assemble le niveau, puis le joue hors écran `pas` pas. */
@@ -219,6 +236,15 @@ describe.skipIf(!avecUnreal)('cible Unreal (U6, U7) : dans Unreal Engine 5.9, ho
     const caisses = lignes[239]!.corps.filter((c) => c.genre === 'cube');
     expect(caisses).toHaveLength(4);
     for (const c of caisses) expect(c.y).toBeLessThan(3.6);
+  }, 3_600_000);
+
+  it('une séquence (U5) jouée en jeu : « jouer la sequence » au chargement lit le vrai actif ULevelSequence', () => {
+    const src = join(dossier, 'src-visite');
+    mkdirSync(src, { recursive: true });
+    writeFileSync(join(src, 'visite.humalis'), VISITE);
+    const { journal } = jouerDansUnreal('visite.humalis', src, 'visite', 240, dossier);
+    expect(journal).toMatch(/Humalis : séquence \/Game\/Sequences\/Visite\.Visite jouée \(8\.00 s\)/);
+    expect(journal).not.toContain('n\'est pas dans le projet');
   }, 3_600_000);
 
   it('nettoyage', () => {
