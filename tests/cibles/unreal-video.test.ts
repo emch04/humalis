@@ -1,4 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
 import {
@@ -11,6 +15,8 @@ import {
 } from '../../src/cibles/unreal/sequences.js';
 import { evaluerSequence } from '../../src/cibles/commun/sequence-calcul.js';
 import { positionDepuisUnreal } from '../../src/cibles/unreal/repere.js';
+import { trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from '../../src/cibles/unreal/outils.js';
+import { sonderVideoFfprobe } from '../../src/cibles/unreal/rendu-video.js';
 
 // Zone 8, étape U5 : génération Python de ULevelSequence depuis SequenceRI et pilotage Movie Render Queue (4 qualités).
 
@@ -218,4 +224,114 @@ describe('U5 — extraction SequenceRI vers JSON UE5 et projet Unreal complet', 
     const res = extraireSequencesUnreal([], {}, { position: { x: -800, y: 0, z: 200 }, rotation: { pitch: 0, yaw: 0, roll: 0 }, focale: 35, ouverture: 2.8 });
     expect(res.sequences).toEqual([]);
   });
+});
+
+describe('U5 — essai réel Unreal Engine 5.9 hors écran (-RenderOffScreen) et vérification ffprobe', () => {
+  const cli = new URL('../../dist/cli.js', import.meta.url).pathname;
+  const ueExplicite = process.env.HUMALIS_UNREAL ? trouverUnreal({ env: process.env }) : undefined;
+  const metalPret = ueExplicite?.ok ? verifierMetalToolchainMac().installe : false;
+  const ffmpeg = trouverFfmpeg();
+
+  const SCENE_COURTE_REELLE = `page "demo" :
+    variable sujet = fiche avec x 0 et y 1 et z 0
+    titre "Demo Video"
+    scene 3d "demo" de 320 par 180 avec description "Courte séquence réelle 2 s à 24 i/s" :
+        rendu realiste
+        ciel avec heure 16,5
+        lumiere du soleil venant de 0,6, -0,8, 0,4 avec intensite 4 et ombres sur 50 metres
+        camera a 0, 2, 10 regardant 0, 1, 0 avec focale 35 millimetres et ouverture 2,8
+        plan a 0, 0, 0 de 24 par 24 avec couleur "#b8aa96"
+        cube a sujet.x, sujet.y, sujet.z de 2 par 2 par 2 avec couleur "#c0392b"
+        sphere a -3, 1, -2 de rayon 1 avec couleur "#2e86de"
+
+    sequence "demo" de 320 par 180 a 24 images par seconde :
+        qualite apercu
+        plan "travelling" de 0 a 2 secondes :
+            deplacer camera de 0, 2, 10 vers 5, 3, 7 regardant sujet avec courbe douce
+            animer focale de 35 vers 55 millimetres
+            animer heure du ciel de 16,5 vers 18
+            deplacer sujet de 0, 1, 0 vers 2, 1, 0 avec courbe douce
+            fondu depuis noir pendant 0,25 seconde
+`;
+
+  it.skipIf(!existsSync(cli) || !ueExplicite || !ueExplicite.ok || !metalPret || !ffmpeg)(
+    'rend en vrai une séquence 2 s à 24 i/s (apercu, 320×180) par Unreal 5.9 hors écran et vérifie le .mp4 par ffprobe',
+    () => {
+      const dossier = mkdtempSync(join(tmpdir(), 'humalis-ue-video-'));
+      const fichierHumalis = join(dossier, 'demo.humalis');
+      const projetUe = join(dossier, 'demo-ue');
+      const sortieMp4 = join(dossier, 'demo.mp4');
+      writeFileSync(fichierHumalis, SCENE_COURTE_REELLE, 'utf8');
+      try {
+        const r = spawnSync(
+          process.execPath,
+          [
+            cli,
+            'filmer',
+            fichierHumalis,
+            '--sequence', 'demo',
+            '--cible', 'unreal',
+            '--qualite', 'apercu',
+            '--echauffement', '8',
+            '--projet', projetUe,
+            '--sortie', sortieMp4,
+          ],
+          {
+            encoding: 'utf8',
+            timeout: 900_000,
+            maxBuffer: 64 * 1024 * 1024,
+          },
+        );
+        expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
+
+        // Vérifie les actifs Unreal créés
+        expect(existsSync(join(projetUe, 'Content', 'Cartes', 'Principale.umap'))).toBe(true);
+        expect(existsSync(join(projetUe, 'Content', 'Sequences', 'Demo.uasset'))).toBe(true);
+
+        const rapportSeq = JSON.parse(readFileSync(join(projetUe, 'Saved', 'humalis-sequences.json'), 'utf8')) as {
+          sequences: { actif: string; nb_images: number; pistes: string[] }[];
+        };
+        expect(rapportSeq.sequences[0]!.actif).toBe('Demo');
+        expect(rapportSeq.sequences[0]!.nb_images).toBe(48);
+        expect(rapportSeq.sequences[0]!.pistes).toContain('camera_cut');
+        expect(rapportSeq.sequences[0]!.pistes).toContain('camera_transform');
+        expect(rapportSeq.sequences[0]!.pistes).toContain('camera_focale');
+        expect(rapportSeq.sequences[0]!.pistes).toContain('soleil');
+        expect(rapportSeq.sequences[0]!.pistes).toContain('objet:sujet');
+        expect(rapportSeq.sequences[0]!.pistes).toContain('fondu');
+
+        const rapportRendu = JSON.parse(readFileSync(join(projetUe, 'Saved', 'humalis-rendu.json'), 'utf8')) as {
+          succes: boolean;
+          nb_images_ecrites: number;
+          dossier_images: string;
+        };
+        expect(rapportRendu.succes).toBe(true);
+        expect(rapportRendu.nb_images_ecrites).toBe(48);
+
+        // Vérifie que les images évoluent (fondu initial vs milieu vs fin)
+        const img12 = readFileSync(join(rapportRendu.dossier_images, 'image_0012.png'));
+        const img36 = readFileSync(join(rapportRendu.dossier_images, 'image_0036.png'));
+        expect(img12.length).toBeGreaterThan(1000);
+        expect(img36.length).toBeGreaterThan(1000);
+        expect(img12.equals(img36)).toBe(false);
+
+        // Vérifie le fichier .mp4 produit
+        expect(existsSync(sortieMp4)).toBe(true);
+        expect(statSync(sortieMp4).size).toBeGreaterThan(2048);
+
+        const sonde = sonderVideoFfprobe(sortieMp4);
+        if (sonde) {
+          expect(sonde.largeur).toBe(320);
+          expect(sonde.hauteur).toBe(180);
+          expect(sonde.nbImages).toBe(48);
+          expect(sonde.duree).toBeCloseTo(2.0, 1);
+          expect(sonde.fps).toBeCloseTo(24, 1);
+          expect(sonde.tailleOctets).toBeGreaterThan(2048);
+        }
+      } finally {
+        rmSync(dossier, { recursive: true, force: true });
+      }
+    },
+    900_000,
+  );
 });

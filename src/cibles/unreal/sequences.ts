@@ -891,12 +891,23 @@ def _ecrire_rapport(succes, erreur=""):
         json.dump(donnees, f, indent=2, ensure_ascii=False)
 
 
+def _maintenir_vie_script(actif):
+    try:
+        if hasattr(unreal, "EditorPythonScripting"):
+            unreal.EditorPythonScripting.set_keep_python_script_alive(bool(actif))
+        elif hasattr(unreal, "EditorPythonScriptingLibrary"):
+            unreal.EditorPythonScriptingLibrary.set_keep_python_script_alive(bool(actif))
+    except Exception:
+        pass
+
+
 def _sur_erreur_rendu(_executor, _pipeline, is_fatal, error_msg):
     unreal.log_error(f"Humalis MRQ erreur (fatal={is_fatal}) : {error_msg}")
     if is_fatal and not _ETAT["fini"]:
         _ETAT["fini"] = True
         _ecrire_rapport(False, str(error_msg))
         _ETAT["executor"] = None
+        _maintenir_vie_script(False)
         unreal.SystemLibrary.quit_editor()
 
 
@@ -910,6 +921,7 @@ def _sur_fin_rendu(_executor, success):
     else:
         unreal.log_error("Humalis : échec du rendu Movie Render Queue.")
     _ETAT["executor"] = None
+    _maintenir_vie_script(False)
     unreal.SystemLibrary.quit_editor()
 
 
@@ -1067,6 +1079,8 @@ def _demarrer():
     if hasattr(executor, "on_executor_errored_delegate"):
         executor.on_executor_errored_delegate.add_callable_unique(_sur_erreur_rendu)
     _ETAT["executor"] = executor
+    # Indispensable sous -ExecutePythonScript : empêche EditorPythonExecuter d'envoyer QUIT_EDITOR avant la fin de MRQ.
+    _maintenir_vie_script(True)
     subsystem.render_queue_with_executor_instance(executor)
 
 
