@@ -57,6 +57,12 @@ export function symboliqueJs(valeur: ValeurSymboliqueRI, x: (v: Valeur) => strin
       return `symValeurNumeriqueHumalis(${x(n.formule)}, ${n.ligne})`;
     case 'equivalente':
       return `symEquivalenteHumalis(${x(n.gauche)}, ${x(n.droite)}, ${n.ligne})`;
+    case 'resoudreEquation':
+      return `symResoudreEquationHumalis(${x(n.gauche)}, ${x(n.droite)}, ${x(n.variable)}, ${n.complexes ? 'true' : 'false'}, ${n.ligne})`;
+    case 'resoudreEquations': {
+      const eqs = n.equations.map((eq) => `[${x(eq.gauche)}, ${x(eq.droite)}]`).join(', ');
+      return `symResoudreEquationsHumalis([${eqs}], ${x(n.variables)}, ${n.ligne})`;
+    }
   }
 }
 
@@ -335,5 +341,84 @@ function symEquivalenteHumalis(g, d, ligne) {
   const r = mod._hs_est_equivalente(a.ptr, b.ptr);
   if (r < 0) throw __symErreur(mod, ligne);
   return r === 1;
+}
+
+function symResoudreEquationHumalis(gauche, droite, variable, complexes, ligne) {
+  const mod = __symExigerMod(ligne);
+  const g = symDepuisValeurHumalis(gauche, ligne);
+  const d = symDepuisValeurHumalis(droite, ligne);
+  const v = symDepuisValeurHumalis(variable, ligne);
+  const pRacines = mod._malloc(4);
+  const pNb = mod._malloc(4);
+  try {
+    const ok = mod._hs_resoudre_equation(g.ptr, d.ptr, v.ptr, complexes ? 1 : 0, pRacines, pNb);
+    if (!ok) throw __symErreur(mod, ligne);
+    const tabPtr = mod.HEAP32[pRacines >> 2];
+    const nb = mod.HEAP32[pNb >> 2];
+    const sortie = [];
+    if (nb > 0 && tabPtr) {
+      for (let i = 0; i < nb; i++) {
+        const ptr = mod.HEAP32[(tabPtr >> 2) + i];
+        sortie.push(__symEmballer(mod, ptr, ligne));
+      }
+      mod._free(tabPtr);
+    }
+    return sortie;
+  } finally {
+    mod._free(pRacines);
+    mod._free(pNb);
+  }
+}
+
+function symResoudreEquationsHumalis(equations, variables, ligne) {
+  const mod = __symExigerMod(ligne);
+  if (!Array.isArray(variables)) {
+    throw new Error('« resoudre equations … pour » attend une liste de symboles (ligne ' + ligne + ').');
+  }
+  const nbEq = equations.length;
+  const nbVars = variables.length;
+  const pG = mod._malloc(Math.max(1, nbEq) * 4);
+  const pD = mod._malloc(Math.max(1, nbEq) * 4);
+  const pV = mod._malloc(Math.max(1, nbVars) * 4);
+  const pVals = mod._malloc(4);
+  const pStatut = mod._malloc(4);
+  const gardes = [];
+  const varsFormules = [];
+  try {
+    for (let i = 0; i < nbEq; i++) {
+      const g = symDepuisValeurHumalis(equations[i][0], ligne);
+      const d = symDepuisValeurHumalis(equations[i][1], ligne);
+      gardes.push(g, d);
+      mod.HEAP32[(pG >> 2) + i] = g.ptr;
+      mod.HEAP32[(pD >> 2) + i] = d.ptr;
+    }
+    for (let i = 0; i < nbVars; i++) {
+      const v = symDepuisValeurHumalis(variables[i], ligne);
+      gardes.push(v);
+      varsFormules.push(v);
+      mod.HEAP32[(pV >> 2) + i] = v.ptr;
+    }
+    const ok = mod._hs_resoudre_systeme(nbEq, pG, pD, nbVars, pV, pVals, pStatut);
+    if (!ok) throw __symErreur(mod, ligne);
+    const statut = mod.HEAP32[pStatut >> 2];
+    if (statut === 0) return null;
+    const tabPtr = mod.HEAP32[pVals >> 2];
+    const dico = {};
+    if (tabPtr) {
+      for (let i = 0; i < nbVars; i++) {
+        const nom = symEnTexteHumalis(varsFormules[i], ligne);
+        const ptr = mod.HEAP32[(tabPtr >> 2) + i];
+        dico[nom] = __symEmballer(mod, ptr, ligne);
+      }
+      mod._free(tabPtr);
+    }
+    return dico;
+  } finally {
+    mod._free(pG);
+    mod._free(pD);
+    mod._free(pV);
+    mod._free(pVals);
+    mod._free(pStatut);
+  }
 }
 `;

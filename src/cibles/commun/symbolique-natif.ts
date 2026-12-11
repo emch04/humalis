@@ -12,11 +12,12 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { arch, cpus, homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE } from './symbolique-meta.js';
 import { HUMALIS_SYMBOLIQUE_COUCHE_CPP } from './symbolique-couche-cpp.js';
+import { HUMALIS_SYMBOLIQUE_Y4_CPP } from './symbolique-y4-cpp.js';
 
 export { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE };
 export const ADRESSE_SYMENGINE = `https://github.com/symengine/symengine/archive/refs/tags/v${VERSION_SYMENGINE}.tar.gz`;
@@ -421,6 +422,9 @@ export function preparerSymboliqueWasm(options?: OptionsPreparationSymbolique): 
     '_hs_est_equivalente',
     '_hs_simplifier',
     '_hs_factoriser',
+    '_hs_liberer_liste',
+    '_hs_resoudre_equation',
+    '_hs_resoudre_systeme',
   ];
 
   dire(`Assemblage du module WebAssembly humalis-symbolique.wasm (SymEngine ${VERSION_SYMENGINE})…`);
@@ -483,8 +487,14 @@ export function preparerEnveloppeSymEngine(options?: OptionsPreparationSymboliqu
   const dejaPret = existsSync(objPath) && existsSync(shaPath) && readFileSync(shaPath, 'utf8').trim() === shaSource;
   if (!dejaPret) {
     mkdirSync(dossierObj, { recursive: true });
+    const suffixe = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const tmpH = join(dossierObj, `humalis-symbolique-${suffixe}.h`);
+    const tmpCpp = join(dossierObj, `humalis-symbolique-${suffixe}.cpp`);
+    const tmpObj = join(dossierObj, `humalis-symbolique-${suffixe}.o`);
+    const tmpSha = join(dossierObj, `humalis-symbolique-${suffixe}.sha256`);
+    writeFileSync(tmpH, HUMALIS_SYMBOLIQUE_H);
     writeFileSync(hPath, HUMALIS_SYMBOLIQUE_H);
-    writeFileSync(cppPath, HUMALIS_SYMBOLIQUE_CPP);
+    writeFileSync(tmpCpp, HUMALIS_SYMBOLIQUE_CPP);
     const cxx = process.env.CXX || 'c++';
     try {
       execFileSync(
@@ -495,16 +505,24 @@ export function preparerEnveloppeSymEngine(options?: OptionsPreparationSymboliqu
           `-I${dossierObj}`,
           '-isystem', inst.dossierInclude,
           '-isystem', inst.dossierBoostInclude,
-          '-c', cppPath,
-          '-o', objPath,
+          '-c', tmpCpp,
+          '-o', tmpObj,
         ],
         { stdio: ['ignore', 'ignore', 'pipe'] },
       );
+      renameSync(tmpObj, objPath);
+      writeFileSync(cppPath, HUMALIS_SYMBOLIQUE_CPP);
+      writeFileSync(tmpSha, shaSource + '\n');
+      renameSync(tmpSha, shaPath);
     } catch (err) {
+      rmSync(tmpObj, { force: true });
       const detail = err instanceof Error && 'stderr' in err ? String((err as { stderr?: unknown }).stderr ?? '') : String(err);
       throw new Error(`la compilation de l'enveloppe C++ SymEngine a échoué : ${detail.slice(0, 600)}`);
+    } finally {
+      rmSync(tmpH, { force: true });
+      rmSync(tmpCpp, { force: true });
+      rmSync(tmpSha, { force: true });
     }
-    writeFileSync(shaPath, shaSource + '\n');
   }
 
   const cppLib = platform() === 'darwin' ? '-lc++' : '-lstdc++';
@@ -677,6 +695,15 @@ int hs_est_equivalente(const HSFormule *a, const HSFormule *b);
 HSFormule *hs_simplifier(const HSFormule *f);
 HSFormule *hs_factoriser(const HSFormule *f);
 
+/* ─── Résolution d'équations et de systèmes (Y4) ───────────────────────── */
+
+void hs_liberer_liste(HSFormule **liste, int nb);
+int hs_resoudre_equation(const HSFormule *gauche, const HSFormule *droite, const HSFormule *var,
+                         int complexes, HSFormule ***sortie_racines, int *sortie_nb);
+int hs_resoudre_systeme(int nb_eq, const HSFormule *const *gauches, const HSFormule *const *droites,
+                        int nb_vars, const HSFormule *const *vars,
+                        HSFormule ***sortie_vals, int *sortie_statut);
+
 #ifdef __cplusplus
 }
 #endif
@@ -690,6 +717,7 @@ export const HUMALIS_SYMBOLIQUE_CPP = `/* Produit par Humalis : enveloppe C++17 
 #include <symengine/add.h>
 #include <symengine/basic.h>
 #include <symengine/complex.h>
+#include <symengine/complex_double.h>
 #include <symengine/constants.h>
 #include <symengine/derivative.h>
 #include <symengine/eval_double.h>
@@ -697,6 +725,7 @@ export const HUMALIS_SYMBOLIQUE_CPP = `/* Produit par Humalis : enveloppe C++17 
 #include <symengine/infinity.h>
 #include <symengine/integer.h>
 #include <symengine/mul.h>
+#include <symengine/nan.h>
 #include <symengine/pow.h>
 #include <symengine/printers.h>
 #include <symengine/printers/strprinter.h>
@@ -883,9 +912,51 @@ public:
   void bvisit(const Pow &x) {
     auto b = appliquer(x.get_base());
     auto e = appliquer(x.get_exp());
-    if (eq(*b, *E) && is_a<Log>(*e)) {
-      res = down_cast<const Log &>(*e).get_arg();
-      return;
+    if (eq(*b, *E)) {
+      if (is_a<Log>(*e)) {
+        res = down_cast<const Log &>(*e).get_arg();
+        return;
+      }
+      if (is_a<Mul>(*e)) {
+        const auto &m = down_cast<const Mul &>(*e);
+        RCP<const Basic> log_arg;
+        vec_basic autres;
+        if (!eq(*m.get_coef(), *one)) autres.push_back(m.get_coef());
+        int nb_log = 0;
+        for (const auto &kv : m.get_dict()) {
+          if (is_a<Log>(*kv.first) && eq(*kv.second, *one) && nb_log == 0) {
+            log_arg = down_cast<const Log &>(*kv.first).get_arg();
+            nb_log++;
+          } else {
+            autres.push_back(eq(*kv.second, *one) ? kv.first : pow(kv.first, kv.second));
+          }
+        }
+        if (nb_log == 1) {
+          auto expo = autres.empty() ? RCP<const Basic>(one) : mul(autres);
+          res = pow(log_arg, expo);
+          return;
+        }
+      }
+      if (is_a<Add>(*e)) {
+        bool a_log = false;
+        for (const auto &t : e->get_args()) {
+          if (is_a<Log>(*t) || is_a<Mul>(*t)) {
+            std::vector<RCP<const Basic>> p = {t};
+            while (!p.empty()) {
+              auto cur = p.back(); p.pop_back();
+              if (is_a<Log>(*cur)) { a_log = true; break; }
+              for (const auto &a : cur->get_args()) p.push_back(a);
+            }
+          }
+          if (a_log) break;
+        }
+        if (a_log) {
+          vec_basic prods;
+          for (const auto &t : e->get_args()) prods.push_back(appliquer(exp(t)));
+          res = mul(prods);
+          return;
+        }
+      }
     }
     if ((eq(*e, *rational(1, 2)) || eq(*e, *rational(-1, 2))) && is_a<Integer>(*b)) {
       integer_class n = down_cast<const Integer &>(*b).as_integer_class();
@@ -1252,6 +1323,7 @@ class ParseurFormule {
       if (nom == "pi") return pi;
       if (nom == "e") return E;
       if (nom == "infini") return Inf;
+      if (nom == "I") return I;
 
       /* Fonctions elementaires */
       auto est_fn = [&](const std::string &n) {
@@ -1921,4 +1993,4 @@ int hs_est_equivalente(const HSFormule *a, const HSFormule *b) {
 }
 
 } // extern "C"
-` + HUMALIS_SYMBOLIQUE_COUCHE_CPP;
+` + HUMALIS_SYMBOLIQUE_COUCHE_CPP + HUMALIS_SYMBOLIQUE_Y4_CPP;

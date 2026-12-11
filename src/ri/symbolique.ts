@@ -30,7 +30,9 @@ export type NoeudSymboliqueRI =
   | { genre: 'substituer'; formule: Valeur; paires: { cible: Valeur; valeur: Valeur }[]; ligne: number }
   | { genre: 'evaluer'; formule: Valeur; paires: { cible: Valeur; valeur: Valeur }[]; ligne: number }
   | { genre: 'valeurNumerique'; formule: Valeur; ligne: number }
-  | { genre: 'equivalente'; gauche: Valeur; droite: Valeur; ligne: number };
+  | { genre: 'equivalente'; gauche: Valeur; droite: Valeur; ligne: number }
+  | { genre: 'resoudreEquation'; gauche: Valeur; droite: Valeur; variable: Valeur; complexes: boolean; ligne: number }
+  | { genre: 'resoudreEquations'; equations: { gauche: Valeur; droite: Valeur }[]; variables: Valeur; ligne: number };
 
 export interface ValeurSymboliqueRI {
   type: 'symbolique';
@@ -169,6 +171,22 @@ export function traduireOperationSymbolique(
       });
     case 'valeurNumerique':
       return sym({ genre: 'valeurNumerique', formule: exacte(expr.formule), ligne: expr.ligne });
+    case 'resoudreEquation':
+      return sym({
+        genre: 'resoudreEquation',
+        gauche: exacte(expr.gauche),
+        droite: exacte(expr.droite),
+        variable: traduireValeur(expr.variable),
+        complexes: expr.complexes,
+        ligne: expr.ligne,
+      });
+    case 'resoudreEquations':
+      return sym({
+        genre: 'resoudreEquations',
+        equations: expr.equations.map((eq) => ({ gauche: exacte(eq.gauche), droite: exacte(eq.droite) })),
+        variables: traduireValeur(expr.variables),
+        ligne: expr.ligne,
+      });
   }
 }
 

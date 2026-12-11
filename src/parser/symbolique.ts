@@ -35,6 +35,12 @@ export interface PaireSymboleExpr {
   ligne: number;
 }
 
+export interface EquationSymbolique {
+  gauche: Expression;
+  droite: Expression;
+  ligne: number;
+}
+
 export type OperationSymbolique =
   | { type: 'OperationSymbolique'; operation: 'lireFormule'; texte: Expression; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'enLatex'; formule: Expression; ligne: number }
@@ -47,7 +53,9 @@ export type OperationSymbolique =
   | { type: 'OperationSymbolique'; operation: 'factoriser'; formule: Expression; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'substituer'; remplacements: PaireSymboleExpr[]; formule: Expression; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'evaluer'; formule: Expression; valeurs: PaireSymboleExpr[]; ligne: number }
-  | { type: 'OperationSymbolique'; operation: 'valeurNumerique'; formule: Expression; ligne: number };
+  | { type: 'OperationSymbolique'; operation: 'valeurNumerique'; formule: Expression; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'resoudreEquation'; gauche: Expression; droite: Expression; variable: Expression; complexes: boolean; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'resoudreEquations'; equations: EquationSymbolique[]; variables: Expression; ligne: number };
 
 export interface OutilsSymbolique {
   facteur: (flux: FluxTokens) => Expression;
@@ -62,6 +70,17 @@ function estAppelColle(flux: FluxTokens): boolean {
   const mot = flux.actuel();
   const suite = flux.regarder(1);
   return suite.type === 'PONCTUATION' && suite.valeur === '(' && suite.ligne === mot.ligne && suite.colonne === mot.colonne + (mot.original ?? mot.valeur).length;
+}
+
+function lireEstEgalA(flux: FluxTokens, quoi: string): void {
+  if (!flux.accepter('MOT_CLE', 'est') || !flux.accepter('MOT_CLE', 'egal')) {
+    throw new ErreurSyntaxique(
+      `dans « ${quoi} », écrivez « est egal a » entre les deux membres de l’équation.`,
+      flux.actuel().ligne,
+    );
+  }
+  flux.accepterLiaison('a');
+  if (estLeMot(flux.actuel(), 'a')) flux.avancer();
 }
 
 function lireParRapportA(flux: FluxTokens, quoi: string, ligne: number): void {
@@ -287,6 +306,95 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
       if (!flux.accepter('MOT_CLE', 'et')) break;
     }
     return { type: 'OperationSymbolique', operation: 'evaluer', formule, valeurs, ligne };
+  }
+
+  // « resoudre equation <gauche> est egal a <droite> pour <symbole> [dans les complexes] » (Y4).
+  // Laisse passer « resoudre equation differentielle ... » (Z2).
+  if (estLeMot(token, 'resoudre') && estLeMot(flux.regarder(1), 'equation') && !estLeMot(flux.regarder(2), 'differentielle')) {
+    flux.avancer(); // « resoudre »
+    flux.avancer(); // « equation »
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        '« resoudre equation » attend une équation : resoudre equation (puissance de x par 2 - 1) est egal a 0 pour x.',
+        ligne,
+      );
+    }
+    const gauche = analyserExpression(flux);
+    lireEstEgalA(flux, 'resoudre equation');
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        'après « est egal a », écrivez le second membre de l’équation (par exemple : est egal a 0 pour x).',
+        flux.actuel().ligne,
+      );
+    }
+    const droite = analyserExpression(flux);
+    if (!flux.accepter('MOT_CLE', 'pour')) {
+      throw new ErreurSyntaxique(
+        'dans « resoudre equation », écrivez « pour » suivi du symbole inconnu : resoudre equation f est egal a 0 pour x.',
+        flux.actuel().ligne,
+      );
+    }
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        'après « pour », indiquez le symbole inconnu (par exemple : pour x).',
+        flux.actuel().ligne,
+      );
+    }
+    const variable = outils.facteurSeul(flux);
+    let complexes = false;
+    if (flux.verifier('MOT_CLE', 'dans') && estLeMot(flux.regarder(1), 'complexes')) {
+      flux.avancer(); // « dans » (la liaison « les » est sautée par FluxTokens)
+      flux.avancer(); // « complexes »
+      complexes = true;
+    }
+    return { type: 'OperationSymbolique', operation: 'resoudreEquation', gauche, droite, variable, complexes, ligne };
+  }
+
+  // « resoudre equations [<eq1>, <eq2>, ...] pour [x, y, ...] » (Y4).
+  if (estLeMot(token, 'resoudre') && estLeMot(flux.regarder(1), 'equations')) {
+    flux.avancer(); // « resoudre »
+    flux.avancer(); // « equations »
+    if (!flux.accepter('PONCTUATION', '[')) {
+      throw new ErreurSyntaxique(
+        '« resoudre equations » attend une liste d’équations entre crochets : resoudre equations [x + y est egal a 5, x - y est egal a 1] pour [x, y].',
+        ligne,
+      );
+    }
+    const equations: EquationSymbolique[] = [];
+    if (flux.verifier('PONCTUATION', ']')) {
+      throw new ErreurSyntaxique(
+        'la liste d’équations de « resoudre equations » ne peut pas être vide.',
+        flux.actuel().ligne,
+      );
+    }
+    for (;;) {
+      const lEq = flux.actuel().ligne;
+      const gauche = analyserExpression(flux);
+      lireEstEgalA(flux, 'resoudre equations');
+      const droite = analyserExpression(flux);
+      equations.push({ gauche, droite, ligne: lEq });
+      if (!flux.accepter('PONCTUATION', ',')) break;
+    }
+    if (!flux.accepter('PONCTUATION', ']')) {
+      throw new ErreurSyntaxique(
+        'il manque « ] » à la fin de la liste d’équations de « resoudre equations ».',
+        flux.actuel().ligne,
+      );
+    }
+    if (!flux.accepter('MOT_CLE', 'pour')) {
+      throw new ErreurSyntaxique(
+        'dans « resoudre equations », écrivez « pour » suivi de la liste d’inconnues : pour [x, y].',
+        flux.actuel().ligne,
+      );
+    }
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        'après « pour », indiquez la liste des symboles inconnus (par exemple : pour [x, y]).',
+        flux.actuel().ligne,
+      );
+    }
+    const variables = outils.facteurSeul(flux);
+    return { type: 'OperationSymbolique', operation: 'resoudreEquations', equations, variables, ligne };
   }
 
   // « constante e » (dans une expression ; la déclaration « constante tva = 16 » est une instruction).

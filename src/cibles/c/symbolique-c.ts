@@ -315,6 +315,103 @@ static H_PEUT_SERVIR HValeur h_sym_equivalente(HValeur vg, HValeur vd, int ligne
   }
   return h_booleen(r == 1);
 }
+
+static H_PEUT_SERVIR HValeur h_sym_resoudre_equation(HValeur vg, HValeur vd, HValeur vvar, int complexes, int ligne) {
+  h_ligne = ligne;
+  int libg = 0, libd = 0, libv = 0;
+  HSFormule *g = h_sym_emprunter(vg, ligne, &libg);
+  HSFormule *d = h_sym_emprunter(vd, ligne, &libd);
+  HSFormule *var = h_sym_emprunter(vvar, ligne, &libv);
+  HSFormule **racines = NULL;
+  int nb = 0;
+  int ok = hs_resoudre_equation(g, d, var, complexes, &racines, &nb);
+  if (libg) hs_liberer(g);
+  if (libd) hs_liberer(d);
+  if (libv) hs_liberer(var);
+  if (!ok) {
+    h_ligne = ligne;
+    h_erreur("%s", hs_derniere_erreur());
+  }
+  if (nb <= 0 || !racines) {
+    free(racines);
+    return h_liste(0, NULL);
+  }
+  HValeur *elems = (HValeur *)calloc((size_t)nb, sizeof(HValeur));
+  if (!elems) {
+    hs_liberer_liste(racines, nb);
+    h_erreur("memoire insuffisante pour la liste des solutions.");
+  }
+  for (int i = 0; i < nb; i++) {
+    elems[i] = h_sym_emballer(racines[i], ligne);
+  }
+  free(racines);
+  HValeur res = h_liste((size_t)nb, elems);
+  free(elems);
+  return res;
+}
+
+static H_PEUT_SERVIR HValeur h_sym_resoudre_equations(int nb_eq, const HValeur *vg, const HValeur *vd, HValeur vvars, int ligne) {
+  h_ligne = ligne;
+  if (vvars.genre != H_LISTE || !vvars.v.o) h_erreur("« resoudre equations ... pour » attend une liste de symboles.");
+  HListe *lvars = (HListe *)vvars.v.o;
+  int nb_vars = (int)lvars->nombre;
+  const HSFormule **g_arr = nb_eq > 0 ? (const HSFormule **)calloc((size_t)nb_eq, sizeof(HSFormule *)) : NULL;
+  const HSFormule **d_arr = nb_eq > 0 ? (const HSFormule **)calloc((size_t)nb_eq, sizeof(HSFormule *)) : NULL;
+  int *lib_g = nb_eq > 0 ? (int *)calloc((size_t)nb_eq, sizeof(int)) : NULL;
+  int *lib_d = nb_eq > 0 ? (int *)calloc((size_t)nb_eq, sizeof(int)) : NULL;
+  const HSFormule **v_arr = nb_vars > 0 ? (const HSFormule **)calloc((size_t)nb_vars, sizeof(HSFormule *)) : NULL;
+  int *lib_v = nb_vars > 0 ? (int *)calloc((size_t)nb_vars, sizeof(int)) : NULL;
+  if ((nb_eq > 0 && (!g_arr || !d_arr || !lib_g || !lib_d)) || (nb_vars > 0 && (!v_arr || !lib_v))) {
+    free(g_arr); free(d_arr); free(lib_g); free(lib_d); free(v_arr); free(lib_v);
+    h_erreur("memoire insuffisante pour resoudre le systeme.");
+  }
+  for (int i = 0; i < nb_eq; i++) {
+    g_arr[i] = h_sym_emprunter(vg[i], ligne, &lib_g[i]);
+    d_arr[i] = h_sym_emprunter(vd[i], ligne, &lib_d[i]);
+  }
+  for (int i = 0; i < nb_vars; i++) {
+    v_arr[i] = h_sym_emprunter(lvars->elements[i], ligne, &lib_v[i]);
+  }
+  HSFormule **vals = NULL;
+  int statut = 0;
+  int ok = hs_resoudre_systeme(nb_eq, g_arr, d_arr, nb_vars, v_arr, &vals, &statut);
+  for (int i = 0; i < nb_eq; i++) {
+    if (lib_g[i]) hs_liberer((HSFormule *)g_arr[i]);
+    if (lib_d[i]) hs_liberer((HSFormule *)d_arr[i]);
+  }
+  free(g_arr); free(d_arr); free(lib_g); free(lib_d);
+  if (!ok) {
+    for (int i = 0; i < nb_vars; i++) if (lib_v[i]) hs_liberer((HSFormule *)v_arr[i]);
+    free(v_arr); free(lib_v);
+    h_ligne = ligne;
+    h_erreur("%s", hs_derniere_erreur());
+  }
+  if (statut == 0 || !vals) {
+    for (int i = 0; i < nb_vars; i++) if (lib_v[i]) hs_liberer((HSFormule *)v_arr[i]);
+    free(v_arr); free(lib_v);
+    free(vals);
+    return H_RIEN_V;
+  }
+  HValeur dico = h_dictionnaire_vide();
+  for (int i = 0; i < nb_vars; i++) {
+    char *nom = hs_en_texte(v_arr[i]);
+    if (!nom) {
+      for (int k = i; k < nb_vars; k++) hs_liberer(vals[k]);
+      free(vals);
+      for (int k = 0; k < nb_vars; k++) if (lib_v[k]) hs_liberer((HSFormule *)v_arr[k]);
+      free(v_arr); free(lib_v);
+      h_erreur("%s", hs_derniere_erreur());
+    }
+    HValeur cle = h_texte_n(nom, strlen(nom));
+    hs_liberer_texte(nom);
+    HValeur fval = h_sym_emballer(vals[i], ligne);
+    h_changer_cle(&dico, cle, fval);
+  }
+  free(vals);
+  for (int i = 0; i < nb_vars; i++) if (lib_v[i]) hs_liberer((HSFormule *)v_arr[i]);
+  free(v_arr); free(lib_v);
+  return dico;
+}
 `;
 
 const CONST_C: Record<string, string> = {
@@ -380,5 +477,13 @@ export function symboliqueC(valeur: ValeurSymboliqueRI, x: (v: Valeur) => string
       return `h_sym_valeur_numerique(${x(n.formule)}, ${n.ligne})`;
     case 'equivalente':
       return `h_sym_equivalente(${x(n.gauche)}, ${x(n.droite)}, ${n.ligne})`;
+    case 'resoudreEquation':
+      return `h_sym_resoudre_equation(${x(n.gauche)}, ${x(n.droite)}, ${x(n.variable)}, ${n.complexes ? 1 : 0}, ${n.ligne})`;
+    case 'resoudreEquations': {
+      const nb = n.equations.length;
+      const gs = nb > 0 ? `(HValeur[]){ ${n.equations.map((eq) => x(eq.gauche)).join(', ')} }` : 'NULL';
+      const ds = nb > 0 ? `(HValeur[]){ ${n.equations.map((eq) => x(eq.droite)).join(', ')} }` : 'NULL';
+      return `h_sym_resoudre_equations(${nb}, ${gs}, ${ds}, ${x(n.variables)}, ${n.ligne})`;
+    }
   }
 }

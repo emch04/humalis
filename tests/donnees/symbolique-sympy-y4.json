@@ -1,0 +1,893 @@
+{
+  "sympy_version": "1.14.0",
+  "equations": [
+    {
+      "id": "lin_entier",
+      "gauche": "2*x - 6",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "3"
+      ]
+    },
+    {
+      "id": "lin_rationnel",
+      "gauche": "3*x + 5",
+      "droite": "2*x - 7/2",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "-17/2"
+      ]
+    },
+    {
+      "id": "lin_param",
+      "gauche": "b*x + c",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "-c/b"
+      ]
+    },
+    {
+      "id": "lin_impossible",
+      "gauche": "2*x + 1",
+      "droite": "2*x + 5",
+      "variable": "x",
+      "complexes": false,
+      "solutions": []
+    },
+    {
+      "id": "lin_pi",
+      "gauche": "pi*x - 2",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "2/pi"
+      ]
+    },
+    {
+      "id": "quad_2_entieres",
+      "gauche": "x^2 - 5*x + 6",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "2",
+        "3"
+      ]
+    },
+    {
+      "id": "quad_2_rationnelles",
+      "gauche": "6*x^2 - 5*x + 1",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "1/3",
+        "1/2"
+      ]
+    },
+    {
+      "id": "quad_irrationnelles",
+      "gauche": "x^2 - 2*x - 1",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "1 - sqrt(2)",
+        "1 + sqrt(2)"
+      ]
+    },
+    {
+      "id": "quad_racine_double",
+      "gauche": "x^2 - 6*x + 9",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "3"
+      ]
+    },
+    {
+      "id": "quad_sans_sol_reel",
+      "gauche": "x^2 + 1",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": []
+    },
+    {
+      "id": "quad_complexes_i",
+      "gauche": "x^2 + 1",
+      "droite": "0",
+      "variable": "x",
+      "complexes": true,
+      "solutions": [
+        "-I",
+        "I"
+      ]
+    },
+    {
+      "id": "quad_complexes_gen",
+      "gauche": "x^2 - 2*x + 5",
+      "droite": "0",
+      "variable": "x",
+      "complexes": true,
+      "solutions": [
+        "1 - 2*I",
+        "1 + 2*I"
+      ]
+    },
+    {
+      "id": "quad_sans_sol_reel_2",
+      "gauche": "x^2 + 2*x + 5",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": []
+    },
+    {
+      "id": "quad_param",
+      "gauche": "x^2 - k",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "-sqrt(k)",
+        "sqrt(k)"
+      ]
+    },
+    {
+      "id": "quad_coeff_irrat",
+      "gauche": "sqrt(2)*x^2 - 2",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "-2^(1/4)",
+        "2^(1/4)"
+      ]
+    },
+    {
+      "id": "cub_3_entieres",
+      "gauche": "x^3 - 6*x^2 + 11*x - 6",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "id": "cub_double",
+      "gauche": "x^3 - 3*x + 2",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "-2",
+        "1"
+      ]
+    },
+    {
+      "id": "cub_triple",
+      "gauche": "(x - 2)^3",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "2"
+      ]
+    },
+    {
+      "id": "cub_1_reelle_reel",
+      "gauche": "x^3 - 1",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "1"
+      ]
+    },
+    {
+      "id": "cub_1_reelle_cplx",
+      "gauche": "x^3 - 1",
+      "droite": "0",
+      "variable": "x",
+      "complexes": true,
+      "solutions": [
+        "1",
+        "-1/2 - sqrt(3)*I/2",
+        "-1/2 + sqrt(3)*I/2"
+      ]
+    },
+    {
+      "id": "cub_neg_binome_reel",
+      "gauche": "x^3 + 8",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "-2"
+      ]
+    },
+    {
+      "id": "cub_neg_binome_cplx",
+      "gauche": "x^3 + 8",
+      "droite": "0",
+      "variable": "x",
+      "complexes": true,
+      "solutions": [
+        "-2",
+        "1 - sqrt(3)*I",
+        "1 + sqrt(3)*I"
+      ]
+    },
+    {
+      "id": "cub_irrat_binome",
+      "gauche": "x^3 - 2",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "2^(1/3)"
+      ]
+    },
+    {
+      "id": "cub_facteur_quad_irred_reel",
+      "gauche": "x^3 - x^2 + x - 1",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "1"
+      ]
+    },
+    {
+      "id": "cub_facteur_quad_irred_cplx",
+      "gauche": "x^3 - x^2 + x - 1",
+      "droite": "0",
+      "variable": "x",
+      "complexes": true,
+      "solutions": [
+        "1",
+        "-I",
+        "I"
+      ]
+    },
+    {
+      "id": "cub_cardan_reel",
+      "gauche": "x^3 + 3*x + 2",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "-(1 + sqrt(2))^(1/3) + (-1 + sqrt(2))^(1/3)"
+      ]
+    },
+    {
+      "id": "quart_bicarre_4_reels",
+      "gauche": "x^4 - 5*x^2 + 4",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "-2",
+        "-1",
+        "1",
+        "2"
+      ]
+    },
+    {
+      "id": "quart_bicarre_2_reels",
+      "gauche": "x^4 - 1",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "-1",
+        "1"
+      ]
+    },
+    {
+      "id": "quart_bicarre_cplx",
+      "gauche": "x^4 - 1",
+      "droite": "0",
+      "variable": "x",
+      "complexes": true,
+      "solutions": [
+        "-1",
+        "1",
+        "-I",
+        "I"
+      ]
+    },
+    {
+      "id": "quart_sans_reel",
+      "gauche": "x^4 + 5*x^2 + 4",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": []
+    },
+    {
+      "id": "quart_4_cplx",
+      "gauche": "x^4 + 5*x^2 + 4",
+      "droite": "0",
+      "variable": "x",
+      "complexes": true,
+      "solutions": [
+        "-2*I",
+        "-I",
+        "I",
+        "2*I"
+      ]
+    },
+    {
+      "id": "quart_sophie_germain_reel",
+      "gauche": "x^4 + 4",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": []
+    },
+    {
+      "id": "quart_sophie_germain_cplx",
+      "gauche": "x^4 + 4",
+      "droite": "0",
+      "variable": "x",
+      "complexes": true,
+      "solutions": [
+        "-1 - I",
+        "-1 + I",
+        "1 - I",
+        "1 + I"
+      ]
+    },
+    {
+      "id": "quart_x4_plus_1_cplx",
+      "gauche": "x^4 + 1",
+      "droite": "0",
+      "variable": "x",
+      "complexes": true,
+      "solutions": [
+        "sqrt(2)*(-1 - I)/2",
+        "sqrt(2)*(-1 + I)/2",
+        "sqrt(2)*(1 - I)/2",
+        "sqrt(2)*(1 + I)/2"
+      ]
+    },
+    {
+      "id": "deg5_factorisable",
+      "gauche": "x^5 - x",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "-1",
+        "0",
+        "1"
+      ]
+    },
+    {
+      "id": "deg5_binome",
+      "gauche": "x^5",
+      "droite": "32",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "2"
+      ]
+    },
+    {
+      "id": "deg6_sub_x3",
+      "gauche": "x^6 - 9*x^3 + 8",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "1",
+        "2"
+      ]
+    },
+    {
+      "id": "rat_pole_exclu",
+      "gauche": "(x^2 - 1)/(x - 1)",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "-1"
+      ]
+    },
+    {
+      "id": "rat_pole_unique_vide",
+      "gauche": "(x^2 - 4)/(x - 2)",
+      "droite": "4",
+      "variable": "x",
+      "complexes": false,
+      "solutions": []
+    },
+    {
+      "id": "rat_somme_fractions",
+      "gauche": "1/(x - 1) + 1/(x + 1)",
+      "droite": "1",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "1 - sqrt(2)",
+        "1 + sqrt(2)"
+      ]
+    },
+    {
+      "id": "rat_sans_sol",
+      "gauche": "1/x",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": []
+    },
+    {
+      "id": "rat_simple",
+      "gauche": "(2*x + 1)/(x - 3)",
+      "droite": "5",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "16/3"
+      ]
+    },
+    {
+      "id": "exp_un",
+      "gauche": "exp(x)",
+      "droite": "1",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "0"
+      ]
+    },
+    {
+      "id": "exp_affine",
+      "gauche": "exp(2*x - 1)",
+      "droite": "5",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "1/2 + ln(5)/2"
+      ]
+    },
+    {
+      "id": "exp_quad",
+      "gauche": "exp(2*x) - 3*exp(x) + 2",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "0",
+        "ln(2)"
+      ]
+    },
+    {
+      "id": "exp_neg_vide",
+      "gauche": "exp(x)",
+      "droite": "-2",
+      "variable": "x",
+      "complexes": false,
+      "solutions": []
+    },
+    {
+      "id": "ln_simple",
+      "gauche": "ln(x)",
+      "droite": "2",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "exp(2)"
+      ]
+    },
+    {
+      "id": "ln_affine",
+      "gauche": "ln(2*x - 1)",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "1"
+      ]
+    },
+    {
+      "id": "sqrt_simple",
+      "gauche": "sqrt(x + 1)",
+      "droite": "3",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "8"
+      ]
+    },
+    {
+      "id": "sqrt_neg_vide",
+      "gauche": "sqrt(x)",
+      "droite": "-2",
+      "variable": "x",
+      "complexes": false,
+      "solutions": []
+    },
+    {
+      "id": "sqrt_fausse_racine",
+      "gauche": "sqrt(x + 3)",
+      "droite": "x - 3",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "6"
+      ]
+    },
+    {
+      "id": "abs_deux",
+      "gauche": "abs(2*x - 3)",
+      "droite": "5",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "-1",
+        "4"
+      ]
+    },
+    {
+      "id": "abs_zero",
+      "gauche": "abs(x - 4)",
+      "droite": "0",
+      "variable": "x",
+      "complexes": false,
+      "solutions": [
+        "4"
+      ]
+    },
+    {
+      "id": "abs_neg_vide",
+      "gauche": "abs(x + 1)",
+      "droite": "-3",
+      "variable": "x",
+      "complexes": false,
+      "solutions": []
+    },
+    {
+      "id": "trigo_hors_bornes",
+      "gauche": "sin(x)",
+      "droite": "2",
+      "variable": "x",
+      "complexes": false,
+      "solutions": []
+    }
+  ],
+  "systemes": [
+    {
+      "id": "sys_2x2_entier",
+      "equations": [
+        {
+          "gauche": "x + y",
+          "droite": "5"
+        },
+        {
+          "gauche": "2*x - y",
+          "droite": "1"
+        }
+      ],
+      "variables": [
+        "x",
+        "y"
+      ],
+      "solution": {
+        "x": "2",
+        "y": "3"
+      }
+    },
+    {
+      "id": "sys_2x2_rationnel",
+      "equations": [
+        {
+          "gauche": "3*x + 2*y",
+          "droite": "7"
+        },
+        {
+          "gauche": "5*x - 4*y",
+          "droite": "1"
+        }
+      ],
+      "variables": [
+        "x",
+        "y"
+      ],
+      "solution": {
+        "x": "15/11",
+        "y": "16/11"
+      }
+    },
+    {
+      "id": "sys_2x2_param",
+      "equations": [
+        {
+          "gauche": "x + y",
+          "droite": "k"
+        },
+        {
+          "gauche": "x - y",
+          "droite": "b"
+        }
+      ],
+      "variables": [
+        "x",
+        "y"
+      ],
+      "solution": {
+        "x": "b/2 + k/2",
+        "y": "-b/2 + k/2"
+      }
+    },
+    {
+      "id": "sys_2x2_param_pivot",
+      "equations": [
+        {
+          "gauche": "k*x + y",
+          "droite": "1"
+        },
+        {
+          "gauche": "x - y",
+          "droite": "0"
+        }
+      ],
+      "variables": [
+        "x",
+        "y"
+      ],
+      "solution": {
+        "x": "1/(k + 1)",
+        "y": "1/(k + 1)"
+      }
+    },
+    {
+      "id": "sys_3x3_entier",
+      "equations": [
+        {
+          "gauche": "x + y + z",
+          "droite": "6"
+        },
+        {
+          "gauche": "2*x - y + z",
+          "droite": "3"
+        },
+        {
+          "gauche": "x + 2*y - z",
+          "droite": "2"
+        }
+      ],
+      "variables": [
+        "x",
+        "y",
+        "z"
+      ],
+      "solution": {
+        "x": "1",
+        "y": "2",
+        "z": "3"
+      }
+    },
+    {
+      "id": "sys_3x3_rationnel",
+      "equations": [
+        {
+          "gauche": "x + 2*y + 3*z",
+          "droite": "1"
+        },
+        {
+          "gauche": "2*x + 5*y + 2*z",
+          "droite": "4"
+        },
+        {
+          "gauche": "6*x - 3*y + z",
+          "droite": "2"
+        }
+      ],
+      "variables": [
+        "x",
+        "y",
+        "z"
+      ],
+      "solution": {
+        "x": "5/7",
+        "y": "50/77",
+        "z": "-26/77"
+      }
+    },
+    {
+      "id": "sys_3x3_param",
+      "equations": [
+        {
+          "gauche": "x + y",
+          "droite": "b"
+        },
+        {
+          "gauche": "y + z",
+          "droite": "c"
+        },
+        {
+          "gauche": "x + z",
+          "droite": "k"
+        }
+      ],
+      "variables": [
+        "x",
+        "y",
+        "z"
+      ],
+      "solution": {
+        "x": "b/2 - c/2 + k/2",
+        "y": "b/2 + c/2 - k/2",
+        "z": "-b/2 + c/2 + k/2"
+      }
+    },
+    {
+      "id": "sys_4x4",
+      "equations": [
+        {
+          "gauche": "x + y",
+          "droite": "3"
+        },
+        {
+          "gauche": "y + z",
+          "droite": "5"
+        },
+        {
+          "gauche": "z + w",
+          "droite": "7"
+        },
+        {
+          "gauche": "w - x",
+          "droite": "3"
+        }
+      ],
+      "variables": [
+        "x",
+        "y",
+        "z",
+        "w"
+      ],
+      "solution": {
+        "x": "1",
+        "y": "2",
+        "z": "3",
+        "w": "4"
+      }
+    },
+    {
+      "id": "sys_surdet_compatible",
+      "equations": [
+        {
+          "gauche": "x + y",
+          "droite": "5"
+        },
+        {
+          "gauche": "x - y",
+          "droite": "1"
+        },
+        {
+          "gauche": "2*x + y",
+          "droite": "8"
+        }
+      ],
+      "variables": [
+        "x",
+        "y"
+      ],
+      "solution": {
+        "x": "3",
+        "y": "2"
+      }
+    },
+    {
+      "id": "sys_nonlin_unique",
+      "equations": [
+        {
+          "gauche": "y",
+          "droite": "x + 1"
+        },
+        {
+          "gauche": "x^2 - 4*x + 4",
+          "droite": "0"
+        }
+      ],
+      "variables": [
+        "x",
+        "y"
+      ],
+      "solution": {
+        "x": "2",
+        "y": "3"
+      }
+    },
+    {
+      "id": "sys_incompatible",
+      "equations": [
+        {
+          "gauche": "x + y",
+          "droite": "1"
+        },
+        {
+          "gauche": "x + y",
+          "droite": "2"
+        }
+      ],
+      "variables": [
+        "x",
+        "y"
+      ],
+      "solution": null
+    },
+    {
+      "id": "sys_sous_determine",
+      "equations": [
+        {
+          "gauche": "x + y",
+          "droite": "5"
+        },
+        {
+          "gauche": "2*x + 2*y",
+          "droite": "10"
+        }
+      ],
+      "variables": [
+        "x",
+        "y"
+      ],
+      "solution": null
+    },
+    {
+      "id": "sys_surdet_incompatible",
+      "equations": [
+        {
+          "gauche": "x + y",
+          "droite": "5"
+        },
+        {
+          "gauche": "x - y",
+          "droite": "1"
+        },
+        {
+          "gauche": "x + 2*y",
+          "droite": "10"
+        }
+      ],
+      "variables": [
+        "x",
+        "y"
+      ],
+      "solution": null
+    },
+    {
+      "id": "sys_nonlin_2_sols",
+      "equations": [
+        {
+          "gauche": "x + y",
+          "droite": "5"
+        },
+        {
+          "gauche": "x*y",
+          "droite": "6"
+        }
+      ],
+      "variables": [
+        "x",
+        "y"
+      ],
+      "solution": null
+    }
+  ]
+}

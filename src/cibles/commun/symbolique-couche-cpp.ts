@@ -775,6 +775,26 @@ public:
     if (eq(*b, *E)) {
       if (eq(*e, *zero)) { res = one; return; }
       if (is_a<Log>(*e)) { res = down_cast<const Log &>(*e).get_arg(); return; }
+      if (is_a<Mul>(*e)) {
+        const auto &m = down_cast<const Mul &>(*e);
+        RCP<const Basic> log_arg;
+        vec_basic autres;
+        if (!eq(*m.get_coef(), *one)) autres.push_back(m.get_coef());
+        int nb_log = 0;
+        for (const auto &kv : m.get_dict()) {
+          if (is_a<Log>(*kv.first) && eq(*kv.second, *one) && nb_log == 0) {
+            log_arg = down_cast<const Log &>(*kv.first).get_arg();
+            nb_log++;
+          } else {
+            autres.push_back(eq(*kv.second, *one) ? kv.first : pow(kv.first, kv.second));
+          }
+        }
+        if (nb_log == 1) {
+          auto expo = autres.empty() ? RCP<const Basic>(one) : mul(autres);
+          res = pow(log_arg, expo);
+          return;
+        }
+      }
     }
     if ((eq(*e, *rational(1, 2)) || eq(*e, *rational(-1, 2))) && is_a<Integer>(*b)) {
       integer_class n = down_cast<const Integer &>(*b).as_integer_class();

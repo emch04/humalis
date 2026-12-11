@@ -7,7 +7,7 @@
  */
 import type { Expression } from '../parser/ast.js';
 import type { DeclarationSymbole, OperationSymbolique } from '../parser/symbolique.js';
-import { FORMULE, NOMBRE, TEXTE, decrireType, estConnu, listeDe, type TypeValeur } from './types.js';
+import { FORMULE, INCONNU, NOMBRE, TEXTE, decrireType, estConnu, listeDe, type TypeValeur } from './types.js';
 
 export interface InfoSymbolique {
   /** Expressions composées (Calcul, OperationNombre, OperationGeneraliste) qui produisent une formule exacte. */
@@ -37,7 +37,7 @@ const MAX_LONGUEUR = 4096;
 const MAX_PROFONDEUR = 64;
 const MAX_SYMBOLES = 64;
 const FONCTIONS_CONNUES = new Set(['sin', 'cos', 'tan', 'exp', 'ln', 'log', 'sqrt', 'racine', 'abs']);
-const CONSTANTES_CONNUES = new Set(['pi', 'e', 'infini']);
+const CONSTANTES_CONNUES = new Set(['pi', 'e', 'infini', 'I']);
 
 /**
  * Validateur syntaxique statique pur TypeScript pour « lire formule "…" » (miroir exact du parseur C++).
@@ -380,6 +380,25 @@ export function analyserOperationSymbolique(hote: HoteSymbolique, expr: Operatio
     case 'valeurNumerique': {
       verifierExpressionFormule(hote, expr.formule, 'valeur numerique de');
       return NOMBRE;
+    }
+
+    case 'resoudreEquation': {
+      verifierExpressionFormule(hote, expr.gauche, 'resoudre equation');
+      verifierExpressionFormule(hote, expr.droite, 'resoudre equation … est egal a');
+      verifierSymboleCible(hote, expr.variable, 'resoudre equation … pour');
+      return listeDe(FORMULE);
+    }
+
+    case 'resoudreEquations': {
+      for (const eq of expr.equations) {
+        verifierExpressionFormule(hote, eq.gauche, 'resoudre equations');
+        verifierExpressionFormule(hote, eq.droite, 'resoudre equations … est egal a');
+      }
+      const tv = hote.typeDe(expr.variables);
+      if (estConnu(tv) && (tv.genre !== 'liste' || (estConnu(tv.de) && tv.de.genre !== 'formule'))) {
+        hote.erreur(`« resoudre equations … pour » attend une liste de symboles (ex. [x, y]) ; ici c'est ${decrireType(tv)}.`, expr.variables.ligne);
+      }
+      return INCONNU;
     }
   }
 }
