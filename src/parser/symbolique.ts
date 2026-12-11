@@ -55,7 +55,11 @@ export type OperationSymbolique =
   | { type: 'OperationSymbolique'; operation: 'evaluer'; formule: Expression; valeurs: PaireSymboleExpr[]; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'valeurNumerique'; formule: Expression; ligne: number }
   | { type: 'OperationSymbolique'; operation: 'resoudreEquation'; gauche: Expression; droite: Expression; variable: Expression; complexes: boolean; ligne: number }
-  | { type: 'OperationSymbolique'; operation: 'resoudreEquations'; equations: EquationSymbolique[]; variables: Expression; ligne: number };
+  | { type: 'OperationSymbolique'; operation: 'resoudreEquations'; equations: EquationSymbolique[]; variables: Expression; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'primitive'; formule: Expression; variable: Expression; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'integrale'; formule: Expression; variable: Expression; debut: Expression; fin: Expression; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'serie'; formule: Expression; variable: Expression; centre?: Expression; ordre: Expression; ligne: number }
+  | { type: 'OperationSymbolique'; operation: 'limite'; formule: Expression; variable: Expression; cible: Expression; cote: 'deux' | 'droite' | 'gauche'; ligne: number };
 
 export interface OutilsSymbolique {
   facteur: (flux: FluxTokens) => Expression;
@@ -395,6 +399,159 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
     }
     const variables = outils.facteurSeul(flux);
     return { type: 'OperationSymbolique', operation: 'resoudreEquations', equations, variables, ligne };
+  }
+
+  // « primitive de f par rapport a x » (Y5).
+  if (estLeMot(token, 'primitive') && flux.liaisonA(1)?.valeur === 'de') {
+    flux.avancer(); // « primitive »
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        '« primitive de » attend une formule : primitive de f par rapport a x.',
+        ligne,
+      );
+    }
+    const formule = outils.facteurSeul(flux);
+    lireParRapportA(flux, 'primitive', ligne);
+    const variable = outils.facteurSeul(flux);
+    return { type: 'OperationSymbolique', operation: 'primitive', formule, variable, ligne };
+  }
+
+  // « integrale de f par rapport a x de debut a fin » (Y5).
+  if (estLeMot(token, 'integrale') && flux.liaisonA(1)?.valeur === 'de') {
+    flux.avancer(); // « integrale »
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        '« integrale de » attend une formule : integrale de f par rapport a x de 0 a pi.',
+        ligne,
+      );
+    }
+    const formule = outils.facteurSeul(flux);
+    lireParRapportA(flux, 'integrale', ligne);
+    const variable = outils.facteurSeul(flux);
+    if (!flux.accepterLiaison('de') && !estLeMot(flux.actuel(), 'de')) {
+      throw new ErreurSyntaxique(
+        'dans « integrale de », précisez les bornes avec « de <debut> a <fin> » : integrale de f par rapport a x de 0 a pi.',
+        flux.actuel().ligne,
+      );
+    }
+    if (estLeMot(flux.actuel(), 'de')) flux.avancer();
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        'dans « integrale de », écrivez la borne inférieure après « de » : de 0 a pi.',
+        flux.actuel().ligne,
+      );
+    }
+    const debut = outils.facteurSeul(flux);
+    if (!flux.accepterLiaison('a') && !estLeMot(flux.actuel(), 'a')) {
+      throw new ErreurSyntaxique(
+        'dans « integrale de », écrivez « a » entre les deux bornes : de 0 a pi.',
+        flux.actuel().ligne,
+      );
+    }
+    if (estLeMot(flux.actuel(), 'a')) flux.avancer();
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        'dans « integrale de », écrivez la borne supérieure après « a » : de 0 a pi.',
+        flux.actuel().ligne,
+      );
+    }
+    const fin = outils.facteurSeul(flux);
+    return { type: 'OperationSymbolique', operation: 'integrale', formule, variable, debut, fin, ligne };
+  }
+
+  // « serie de f par rapport a x [autour de centre] a l'ordre n » (Y5).
+  if (estLeMot(token, 'serie') && flux.liaisonA(1)?.valeur === 'de') {
+    flux.avancer(); // « serie »
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        '« serie de » attend une formule : serie de (sinus de x) par rapport a x autour de 0 a l\'ordre 5.',
+        ligne,
+      );
+    }
+    const formule = outils.facteurSeul(flux);
+    lireParRapportA(flux, 'serie', ligne);
+    const variable = outils.facteurSeul(flux);
+    let centre: Expression | undefined;
+    if (estLeMot(flux.actuel(), 'autour')) {
+      flux.avancer(); // « autour »
+      if (!flux.accepterLiaison('de') && !estLeMot(flux.actuel(), 'de')) {
+        throw new ErreurSyntaxique(
+          'après « autour », écrivez « de » suivi du point de développement : autour de 0.',
+          flux.actuel().ligne,
+        );
+      }
+      if (estLeMot(flux.actuel(), 'de')) flux.avancer();
+      if (!commenceValeurOuParenthese(flux.actuel())) {
+        throw new ErreurSyntaxique(
+          'après « autour de », écrivez le centre du développement : autour de 0.',
+          flux.actuel().ligne,
+        );
+      }
+      centre = outils.facteurSeul(flux);
+    }
+    if (!estLeMot(flux.actuel(), 'ordre')) {
+      throw new ErreurSyntaxique(
+        'dans « serie de », précisez l’ordre avec « a l\'ordre <n> » : serie de (sinus de x) par rapport a x autour de 0 a l\'ordre 5.',
+        flux.actuel().ligne,
+      );
+    }
+    flux.avancer(); // « ordre » (les liaisons « a » et « l' » sont sautées par FluxTokens)
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        'après « a l\'ordre », écrivez un nombre entier entre 0 et 30.',
+        flux.actuel().ligne,
+      );
+    }
+    const ordre = outils.facteurSeul(flux);
+    return { type: 'OperationSymbolique', operation: 'serie', formule, variable, ...(centre ? { centre } : {}), ordre, ligne };
+  }
+
+  // « limite de f quand x tend vers cible [par la droite | par la gauche] » (Y5).
+  if (estLeMot(token, 'limite') && flux.liaisonA(1)?.valeur === 'de') {
+    flux.avancer(); // « limite »
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        '« limite de » attend une formule : limite de (sinus de x / x) quand x tend vers 0.',
+        ligne,
+      );
+    }
+    const formule = outils.facteurSeul(flux);
+    if (!flux.accepter('MOT_CLE', 'quand') && !estLeMot(flux.actuel(), 'quand')) {
+      throw new ErreurSyntaxique(
+        'dans « limite de », écrivez « quand <symbole> tend vers <cible> » : limite de (sinus de x / x) quand x tend vers 0.',
+        flux.actuel().ligne,
+      );
+    }
+    if (estLeMot(flux.actuel(), 'quand')) flux.avancer();
+    const variable = outils.facteurSeul(flux);
+    if (!estLeMot(flux.actuel(), 'tend')) {
+      throw new ErreurSyntaxique(
+        'dans « limite de … quand x », écrivez « tend vers » suivi de la cible : quand x tend vers 0.',
+        flux.actuel().ligne,
+      );
+    }
+    flux.avancer(); // « tend »
+    if (!flux.accepter('MOT_CLE', 'vers') && !estLeMot(flux.actuel(), 'vers')) {
+      throw new ErreurSyntaxique(
+        'après « tend », écrivez « vers » suivi de la cible : quand x tend vers 0.',
+        flux.actuel().ligne,
+      );
+    }
+    if (estLeMot(flux.actuel(), 'vers')) flux.avancer();
+    if (!commenceValeurOuParenthese(flux.actuel())) {
+      throw new ErreurSyntaxique(
+        'après « tend vers », écrivez la valeur cible (par exemple 0 ou infini).',
+        flux.actuel().ligne,
+      );
+    }
+    const cible = outils.facteurSeul(flux);
+    let cote: 'deux' | 'droite' | 'gauche' = 'deux';
+    if (flux.verifier('MOT_CLE', 'par') && (estLeMot(flux.regarder(1), 'droite') || estLeMot(flux.regarder(1), 'gauche'))) {
+      flux.avancer(); // « par » (la liaison « la » est sautée par FluxTokens)
+      cote = estLeMot(flux.actuel(), 'droite') ? 'droite' : 'gauche';
+      flux.avancer(); // « droite » ou « gauche »
+    }
+    return { type: 'OperationSymbolique', operation: 'limite', formule, variable, cible, cote, ligne };
   }
 
   // « constante e » (dans une expression ; la déclaration « constante tva = 16 » est une instruction).

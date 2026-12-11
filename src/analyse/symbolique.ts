@@ -36,7 +36,7 @@ export interface HoteSymbolique {
 const MAX_LONGUEUR = 4096;
 const MAX_PROFONDEUR = 64;
 const MAX_SYMBOLES = 64;
-const FONCTIONS_CONNUES = new Set(['sin', 'cos', 'tan', 'exp', 'ln', 'log', 'sqrt', 'racine', 'abs']);
+const FONCTIONS_CONNUES = new Set(['sin', 'cos', 'tan', 'exp', 'ln', 'log', 'sqrt', 'racine', 'abs', 'atan', 'asin', 'acos']);
 const CONSTANTES_CONNUES = new Set(['pi', 'e', 'infini', 'I']);
 
 /**
@@ -399,6 +399,44 @@ export function analyserOperationSymbolique(hote: HoteSymbolique, expr: Operatio
         hote.erreur(`« resoudre equations … pour » attend une liste de symboles (ex. [x, y]) ; ici c'est ${decrireType(tv)}.`, expr.variables.ligne);
       }
       return INCONNU;
+    }
+
+    case 'primitive': {
+      verifierExpressionFormule(hote, expr.formule, 'primitive de');
+      verifierSymboleCible(hote, expr.variable, 'primitive de … par rapport a');
+      return FORMULE;
+    }
+
+    case 'integrale': {
+      verifierExpressionFormule(hote, expr.formule, 'integrale de');
+      verifierSymboleCible(hote, expr.variable, 'integrale de … par rapport a');
+      verifierExpressionFormule(hote, expr.debut, 'integrale de … de');
+      verifierExpressionFormule(hote, expr.fin, 'integrale de … a');
+      return FORMULE;
+    }
+
+    case 'serie': {
+      verifierExpressionFormule(hote, expr.formule, 'serie de');
+      verifierSymboleCible(hote, expr.variable, 'serie de … par rapport a');
+      if (expr.centre) {
+        verifierExpressionFormule(hote, expr.centre, 'serie … autour de');
+      }
+      const to = hote.typeDe(expr.ordre);
+      if (estConnu(to) && to.genre !== 'nombre') {
+        hote.erreur(`l’ordre dans « serie … a l'ordre » doit être un nombre entier entre 0 et 30 ; ici c'est ${decrireType(to)}.`, expr.ordre.ligne);
+      } else if (expr.ordre.type === 'Nombre') {
+        if (!Number.isInteger(expr.ordre.valeur) || expr.ordre.valeur < 0 || expr.ordre.valeur > 30) {
+          hote.erreur(`l’ordre dans « serie … a l'ordre » doit être un entier entre 0 et 30 (reçu ${expr.ordre.valeur}).`, expr.ordre.ligne);
+        }
+      }
+      return FORMULE;
+    }
+
+    case 'limite': {
+      verifierExpressionFormule(hote, expr.formule, 'limite de');
+      verifierSymboleCible(hote, expr.variable, 'limite … quand');
+      verifierExpressionFormule(hote, expr.cible, 'limite … tend vers');
+      return FORMULE;
     }
   }
 }

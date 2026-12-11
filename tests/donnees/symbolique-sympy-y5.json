@@ -1,0 +1,649 @@
+{
+  "sympy_version": "1.14.0",
+  "primitives": [
+    {
+      "id": "prim_const",
+      "expr": "7",
+      "sympy": "7*x"
+    },
+    {
+      "id": "prim_poly",
+      "expr": "3*x^2 - 4*x + 5",
+      "sympy": "x*(x^2 - 2*x + 5)"
+    },
+    {
+      "id": "prim_poly_dev",
+      "expr": "(x + 1)^3",
+      "sympy": "x*(x^3 + 4*x^2 + 6*x + 4)/4"
+    },
+    {
+      "id": "prim_puiss_frac",
+      "expr": "sqrt(x)",
+      "sympy": "2*x^(3/2)/3"
+    },
+    {
+      "id": "prim_puiss_neg",
+      "expr": "1/x^3",
+      "sympy": "-1/(2*x^2)"
+    },
+    {
+      "id": "prim_inv_x",
+      "expr": "1/x",
+      "sympy": "ln(x)"
+    },
+    {
+      "id": "prim_affine_puiss",
+      "expr": "(2*x + 3)^4",
+      "sympy": "x*(16*x^4 + 120*x^3 + 360*x^2 + 540*x + 405)/5"
+    },
+    {
+      "id": "prim_affine_inv",
+      "expr": "1/(3*x - 1)",
+      "sympy": "ln(3*x - 1)/3"
+    },
+    {
+      "id": "prim_exp",
+      "expr": "exp(x)",
+      "sympy": "exp(x)"
+    },
+    {
+      "id": "prim_exp_affine",
+      "expr": "exp(3*x - 2)",
+      "sympy": "exp(3*x - 2)/3"
+    },
+    {
+      "id": "prim_sin",
+      "expr": "sin(x)",
+      "sympy": "-cos(x)"
+    },
+    {
+      "id": "prim_cos_affine",
+      "expr": "cos(2*x + 1)",
+      "sympy": "sin(2*x + 1)/2"
+    },
+    {
+      "id": "prim_tan",
+      "expr": "tan(x)",
+      "sympy": "-ln(cos(x))"
+    },
+    {
+      "id": "prim_inv_cos2",
+      "expr": "1/cos(x)^2",
+      "sympy": "tan(x)"
+    },
+    {
+      "id": "prim_ln",
+      "expr": "ln(x)",
+      "sympy": "x*(ln(x) - 1)"
+    },
+    {
+      "id": "prim_atan",
+      "expr": "1/(1 + x^2)",
+      "sympy": "atan(x)"
+    },
+    {
+      "id": "prim_atan_a",
+      "expr": "1/(4 + x^2)",
+      "sympy": "atan(x/2)/2"
+    },
+    {
+      "id": "prim_asin",
+      "expr": "1/sqrt(1 - x^2)",
+      "sympy": "asin(x)"
+    },
+    {
+      "id": "prim_frac_deg2_pos",
+      "expr": "1/(x^2 - 1)",
+      "sympy": "ln(x - 1)/2 - ln(x + 1)/2"
+    },
+    {
+      "id": "prim_frac_deg2_num",
+      "expr": "(2*x + 3)/(x^2 + 1)",
+      "sympy": "ln(x^2 + 1) + 3*atan(x)"
+    },
+    {
+      "id": "prim_frac_div_eucl",
+      "expr": "(x^3 + 1)/(x + 1)",
+      "sympy": "x*(x^2/3 - x/2 + 1)"
+    },
+    {
+      "id": "prim_frac_deg3_es",
+      "expr": "1/(x^3 - x)",
+      "sympy": "-ln(x) + ln(x^2 - 1)/2"
+    },
+    {
+      "id": "prim_sub_exp_x2",
+      "expr": "2*x*exp(x^2)",
+      "sympy": "exp(x^2)"
+    },
+    {
+      "id": "prim_sub_cos_x2",
+      "expr": "x*cos(x^2)",
+      "sympy": "sin(x^2)/2"
+    },
+    {
+      "id": "prim_sub_ln_sur_x",
+      "expr": "ln(x)/x",
+      "sympy": "ln(x)^2/2"
+    },
+    {
+      "id": "prim_sub_x_sqrt",
+      "expr": "x*sqrt(x^2 + 1)",
+      "sympy": "(x^2 + 1)^(3/2)/3"
+    },
+    {
+      "id": "prim_sub_exp_denom",
+      "expr": "exp(x)/(1 + exp(x))",
+      "sympy": "ln(exp(x) + 1)"
+    },
+    {
+      "id": "prim_trigo_sin2",
+      "expr": "sin(x)^2",
+      "sympy": "x/2 - sin(2*x)/4"
+    },
+    {
+      "id": "prim_trigo_cos2",
+      "expr": "cos(x)^2",
+      "sympy": "x/2 + sin(2*x)/4"
+    },
+    {
+      "id": "prim_trigo_sin_cos",
+      "expr": "sin(2*x)*cos(x)",
+      "sympy": "-2*cos(x)^3/3"
+    },
+    {
+      "id": "prim_trigo_sin3",
+      "expr": "sin(x)^3",
+      "sympy": "(cos(2*x) - 5)*cos(x)/6"
+    },
+    {
+      "id": "prim_ipp_x_exp",
+      "expr": "x*exp(x)",
+      "sympy": "(x - 1)*exp(x)"
+    },
+    {
+      "id": "prim_ipp_x2_exp",
+      "expr": "x^2*exp(x)",
+      "sympy": "(x^2 - 2*x + 2)*exp(x)"
+    },
+    {
+      "id": "prim_ipp_x_sin",
+      "expr": "x*sin(x)",
+      "sympy": "-x*cos(x) + sin(x)"
+    },
+    {
+      "id": "prim_ipp_x_ln",
+      "expr": "x*ln(x)",
+      "sympy": "x^2*(2*ln(x) - 1)/4"
+    },
+    {
+      "id": "prim_ipp_exp_sin",
+      "expr": "exp(x)*sin(x)",
+      "sympy": "-sqrt(2)*exp(x)*cos(x + pi/4)/2"
+    },
+    {
+      "id": "prim_ipp_exp_cos",
+      "expr": "exp(2*x)*cos(3*x)",
+      "sympy": "(3*sin(3*x) + 2*cos(3*x))*exp(2*x)/13"
+    },
+    {
+      "id": "prim_ipp_ln2",
+      "expr": "ln(x)^2",
+      "sympy": "x*(ln(x)^2 - 2*ln(x) + 2)"
+    }
+  ],
+  "integrales": [
+    {
+      "id": "int_poly_0_2",
+      "expr": "3*x^2 + 2*x + 1",
+      "debut": "0",
+      "fin": "2",
+      "sympy": "14"
+    },
+    {
+      "id": "int_plan_exemple",
+      "expr": "3*x^2 + cos(x)",
+      "debut": "0",
+      "fin": "pi",
+      "sympy": "pi^3"
+    },
+    {
+      "id": "int_sin_0_pi",
+      "expr": "sin(x)",
+      "debut": "0",
+      "fin": "pi",
+      "sympy": "2"
+    },
+    {
+      "id": "int_cos_0_pi2",
+      "expr": "cos(x)",
+      "debut": "0",
+      "fin": "pi/2",
+      "sympy": "1"
+    },
+    {
+      "id": "int_exp_0_1",
+      "expr": "exp(x)",
+      "debut": "0",
+      "fin": "1",
+      "sympy": "-1 + e"
+    },
+    {
+      "id": "int_inv_x_1_e",
+      "expr": "1/x",
+      "debut": "1",
+      "fin": "e",
+      "sympy": "1"
+    },
+    {
+      "id": "int_inv_x_neg",
+      "expr": "1/x",
+      "debut": "-2",
+      "fin": "-1",
+      "sympy": "-ln(2)"
+    },
+    {
+      "id": "int_atan_0_1",
+      "expr": "1/(1 + x^2)",
+      "debut": "0",
+      "fin": "1",
+      "sympy": "pi/4"
+    },
+    {
+      "id": "int_sqrt_0_4",
+      "expr": "sqrt(x)",
+      "debut": "0",
+      "fin": "4",
+      "sympy": "16/3"
+    },
+    {
+      "id": "int_borne_sing_conv",
+      "expr": "1/sqrt(x)",
+      "debut": "0",
+      "fin": "1",
+      "sympy": "2"
+    },
+    {
+      "id": "int_sin2_0_pi",
+      "expr": "sin(x)^2",
+      "debut": "0",
+      "fin": "pi",
+      "sympy": "pi/2"
+    },
+    {
+      "id": "int_ipp_x_exp_0_1",
+      "expr": "x*exp(x)",
+      "debut": "0",
+      "fin": "1",
+      "sympy": "1"
+    },
+    {
+      "id": "int_ipp_ln_1_e",
+      "expr": "ln(x)",
+      "debut": "1",
+      "fin": "e",
+      "sympy": "1"
+    },
+    {
+      "id": "int_sub_x_exp_x2",
+      "expr": "2*x*exp(x^2)",
+      "debut": "0",
+      "fin": "1",
+      "sympy": "-1 + e"
+    },
+    {
+      "id": "int_frac_deg2",
+      "expr": "1/(x^2 + 4)",
+      "debut": "0",
+      "fin": "2",
+      "sympy": "pi/8"
+    },
+    {
+      "id": "int_bornes_egales",
+      "expr": "sin(x)^2 + x^3",
+      "debut": "2",
+      "fin": "2",
+      "sympy": "0"
+    },
+    {
+      "id": "int_bornes_inversees",
+      "expr": "x^2",
+      "debut": "3",
+      "fin": "0",
+      "sympy": "-9"
+    },
+    {
+      "id": "int_impropre_exp",
+      "expr": "exp(-x)",
+      "debut": "0",
+      "fin": "infini",
+      "sympy": "1"
+    },
+    {
+      "id": "int_impropre_x2",
+      "expr": "1/x^2",
+      "debut": "1",
+      "fin": "infini",
+      "sympy": "1"
+    },
+    {
+      "id": "int_impropre_atan",
+      "expr": "1/(1 + x^2)",
+      "debut": "0",
+      "fin": "infini",
+      "sympy": "pi/2"
+    }
+  ],
+  "series": [
+    {
+      "id": "ser_sin_0_5",
+      "expr": "sin(x)",
+      "centre": "0",
+      "ordre": 5,
+      "sympy": "x^5/120 - x^3/6 + x"
+    },
+    {
+      "id": "ser_cos_0_6",
+      "expr": "cos(x)",
+      "centre": "0",
+      "ordre": 6,
+      "sympy": "-x^6/720 + x^4/24 - x^2/2 + 1"
+    },
+    {
+      "id": "ser_exp_0_5",
+      "expr": "exp(x)",
+      "centre": "0",
+      "ordre": 5,
+      "sympy": "x^5/120 + x^4/24 + x^3/6 + x^2/2 + x + 1"
+    },
+    {
+      "id": "ser_ln_1px_0_5",
+      "expr": "ln(1 + x)",
+      "centre": "0",
+      "ordre": 5,
+      "sympy": "x*(x^4/5 - x^3/4 + x^2/3 - x/2 + 1)"
+    },
+    {
+      "id": "ser_inv_1mx_0_5",
+      "expr": "1/(1 - x)",
+      "centre": "0",
+      "ordre": 5,
+      "sympy": "x^5 + x^4 + x^3 + x^2 + x + 1"
+    },
+    {
+      "id": "ser_tan_0_5",
+      "expr": "tan(x)",
+      "centre": "0",
+      "ordre": 5,
+      "sympy": "2*x^5/15 + x^3/3 + x"
+    },
+    {
+      "id": "ser_sinx_sur_x_0_6",
+      "expr": "sin(x)/x",
+      "centre": "0",
+      "ordre": 6,
+      "sympy": "-x^6/5040 + x^4/120 - x^2/6 + 1"
+    },
+    {
+      "id": "ser_sqrt_1px_0_4",
+      "expr": "sqrt(1 + x)",
+      "centre": "0",
+      "ordre": 4,
+      "sympy": "-5*x^4/128 + x^3/16 - x^2/8 + x/2 + 1"
+    },
+    {
+      "id": "ser_exp_autour_1_4",
+      "expr": "exp(x)",
+      "centre": "1",
+      "ordre": 4,
+      "sympy": "e*(x^4 + 6*x^2 + 8*x + 9)/24"
+    },
+    {
+      "id": "ser_ln_autour_1_4",
+      "expr": "ln(x)",
+      "centre": "1",
+      "ordre": 4,
+      "sympy": "-x^4/4 + 4*x^3/3 - 3*x^2 + 4*x - 25/12"
+    },
+    {
+      "id": "ser_sin_autour_pi2_4",
+      "expr": "sin(x)",
+      "centre": "pi/2",
+      "ordre": 4,
+      "sympy": "(2*x - pi)^4/384 - (2*x - pi)^2/8 + 1"
+    },
+    {
+      "id": "ser_inv_x_autour_1_4",
+      "expr": "1/x",
+      "centre": "1",
+      "ordre": 4,
+      "sympy": "-x + (x - 1)^4 - (x - 1)^3 + (x - 1)^2 + 2"
+    },
+    {
+      "id": "ser_poly_exact",
+      "expr": "x^3 - 2*x + 1",
+      "centre": "0",
+      "ordre": 5,
+      "sympy": "x^3 - 2*x + 1"
+    },
+    {
+      "id": "ser_poly_tronque",
+      "expr": "x^4 + 2*x^2 + 1",
+      "centre": "0",
+      "ordre": 2,
+      "sympy": "2*x^2 + 1"
+    },
+    {
+      "id": "ser_ordre_0",
+      "expr": "cos(x) + 3",
+      "centre": "0",
+      "ordre": 0,
+      "sympy": "4"
+    },
+    {
+      "id": "ser_exp_mx2_0_6",
+      "expr": "exp(-x^2)",
+      "centre": "0",
+      "ordre": 6,
+      "sympy": "-x^6/6 + x^4/2 - x^2 + 1"
+    }
+  ],
+  "limites": [
+    {
+      "id": "lim_sinx_sur_x",
+      "expr": "sin(x)/x",
+      "cible": "0",
+      "cote": "deux",
+      "sympy": "1"
+    },
+    {
+      "id": "lim_1mcos_sur_x2",
+      "expr": "(1 - cos(x))/x^2",
+      "cible": "0",
+      "cote": "deux",
+      "sympy": "1/2"
+    },
+    {
+      "id": "lim_expm1_sur_x",
+      "expr": "(exp(x) - 1)/x",
+      "cible": "0",
+      "cote": "deux",
+      "sympy": "1"
+    },
+    {
+      "id": "lim_ln1px_sur_x",
+      "expr": "ln(1 + x)/x",
+      "cible": "0",
+      "cote": "deux",
+      "sympy": "1"
+    },
+    {
+      "id": "lim_tanx_mx_sur_x3",
+      "expr": "(tan(x) - x)/x^3",
+      "cible": "0",
+      "cote": "deux",
+      "sympy": "1/3"
+    },
+    {
+      "id": "lim_trou_rationnel",
+      "expr": "(x^2 - 1)/(x - 1)",
+      "cible": "1",
+      "cote": "deux",
+      "sympy": "2"
+    },
+    {
+      "id": "lim_sqrt_taux",
+      "expr": "(sqrt(1 + x) - 1)/x",
+      "cible": "0",
+      "cote": "deux",
+      "sympy": "1/2"
+    },
+    {
+      "id": "lim_1_sur_x_droite",
+      "expr": "1/x",
+      "cible": "0",
+      "cote": "droite",
+      "sympy": "infini"
+    },
+    {
+      "id": "lim_1_sur_x_gauche",
+      "expr": "1/x",
+      "cible": "0",
+      "cote": "gauche",
+      "sympy": "-infini"
+    },
+    {
+      "id": "lim_1_sur_x2",
+      "expr": "1/x^2",
+      "cible": "0",
+      "cote": "deux",
+      "sympy": "infini"
+    },
+    {
+      "id": "lim_abs_sur_x_droite",
+      "expr": "abs(x)/x",
+      "cible": "0",
+      "cote": "droite",
+      "sympy": "1"
+    },
+    {
+      "id": "lim_abs_sur_x_gauche",
+      "expr": "abs(x)/x",
+      "cible": "0",
+      "cote": "gauche",
+      "sympy": "-1"
+    },
+    {
+      "id": "lim_ln_0_droite",
+      "expr": "ln(x)",
+      "cible": "0",
+      "cote": "droite",
+      "sympy": "-infini"
+    },
+    {
+      "id": "lim_x_lnx_0_droite",
+      "expr": "x*ln(x)",
+      "cible": "0",
+      "cote": "droite",
+      "sympy": "0"
+    },
+    {
+      "id": "lim_exp_1_sur_x_droite",
+      "expr": "exp(1/x)",
+      "cible": "0",
+      "cote": "droite",
+      "sympy": "infini"
+    },
+    {
+      "id": "lim_exp_1_sur_x_gauche",
+      "expr": "exp(1/x)",
+      "cible": "0",
+      "cote": "gauche",
+      "sympy": "0"
+    },
+    {
+      "id": "lim_euler_0_droite",
+      "expr": "(1 + x)^(1/x)",
+      "cible": "0",
+      "cote": "droite",
+      "sympy": "e"
+    },
+    {
+      "id": "lim_x_sin_invx",
+      "expr": "x*sin(1/x)",
+      "cible": "0",
+      "cote": "droite",
+      "sympy": "0"
+    },
+    {
+      "id": "lim_rat_infini",
+      "expr": "(2*x + 1)/(x + 3)",
+      "cible": "infini",
+      "cote": "deux",
+      "sympy": "2"
+    },
+    {
+      "id": "lim_rat_deg_inf",
+      "expr": "(3*x^2 + 1)/(x^2 - 5*x + 2)",
+      "cible": "infini",
+      "cote": "deux",
+      "sympy": "3"
+    },
+    {
+      "id": "lim_rat_zero_inf",
+      "expr": "(x + 1)/(x^2 + 1)",
+      "cible": "infini",
+      "cote": "deux",
+      "sympy": "0"
+    },
+    {
+      "id": "lim_rat_div_inf",
+      "expr": "(x^3 + 1)/(x + 1)",
+      "cible": "infini",
+      "cote": "deux",
+      "sympy": "infini"
+    },
+    {
+      "id": "lim_rat_div_minf",
+      "expr": "(x^3 + 1)/(x^2 + 1)",
+      "cible": "-infini",
+      "cote": "deux",
+      "sympy": "-infini"
+    },
+    {
+      "id": "lim_euler_inf",
+      "expr": "(1 + 1/x)^x",
+      "cible": "infini",
+      "cote": "deux",
+      "sympy": "e"
+    },
+    {
+      "id": "lim_sqrt_diff_inf",
+      "expr": "sqrt(x^2 + x) - x",
+      "cible": "infini",
+      "cote": "deux",
+      "sympy": "1/2"
+    },
+    {
+      "id": "lim_croiss_exp_poly",
+      "expr": "x^2*exp(-x)",
+      "cible": "infini",
+      "cote": "deux",
+      "sympy": "0"
+    },
+    {
+      "id": "lim_croiss_ln_x",
+      "expr": "ln(x)/x",
+      "cible": "infini",
+      "cote": "deux",
+      "sympy": "0"
+    },
+    {
+      "id": "lim_sin_sur_x_inf",
+      "expr": "sin(x)/x",
+      "cible": "infini",
+      "cote": "deux",
+      "sympy": "0"
+    }
+  ]
+}

@@ -412,6 +412,66 @@ static H_PEUT_SERVIR HValeur h_sym_resoudre_equations(int nb_eq, const HValeur *
   free(v_arr); free(lib_v);
   return dico;
 }
+
+static H_PEUT_SERVIR HValeur h_sym_primitive(HValeur vf, HValeur vvar, int ligne) {
+  int libf = 0, libv = 0;
+  HSFormule *f = h_sym_emprunter(vf, ligne, &libf);
+  HSFormule *var = h_sym_emprunter(vvar, ligne, &libv);
+  HSFormule *r = hs_primitive(f, var);
+  if (libf) hs_liberer(f);
+  if (libv) hs_liberer(var);
+  return h_sym_emballer(r, ligne);
+}
+
+static H_PEUT_SERVIR HValeur h_sym_integrale(HValeur vf, HValeur vvar, HValeur vdeb, HValeur vfin, int ligne) {
+  int libf = 0, libv = 0, libd = 0, libfi = 0;
+  HSFormule *f = h_sym_emprunter(vf, ligne, &libf);
+  HSFormule *var = h_sym_emprunter(vvar, ligne, &libv);
+  HSFormule *deb = h_sym_emprunter(vdeb, ligne, &libd);
+  HSFormule *fin = h_sym_emprunter(vfin, ligne, &libfi);
+  HSFormule *r = hs_integrale(f, var, deb, fin);
+  if (libf) hs_liberer(f);
+  if (libv) hs_liberer(var);
+  if (libd) hs_liberer(deb);
+  if (libfi) hs_liberer(fin);
+  return h_sym_emballer(r, ligne);
+}
+
+static H_PEUT_SERVIR HValeur h_sym_serie(HValeur vf, HValeur vvar, HValeur vcentre, HValeur vordre, int ligne) {
+  h_ligne = ligne;
+  int ordre = 0;
+  if (vordre.genre == H_ENTIER) {
+    if (vordre.v.e < 0 || vordre.v.e > 30) h_erreur("l'ordre d'une serie de Taylor doit etre un entier entre 0 et 30.");
+    ordre = (int)vordre.v.e;
+  } else if (vordre.genre == H_NOMBRE) {
+    double d = vordre.v.n;
+    if (!isfinite(d) || floor(d) != d || d < 0.0 || d > 30.0) h_erreur("l'ordre d'une serie de Taylor doit etre un entier entre 0 et 30.");
+    ordre = (int)d;
+  } else {
+    h_erreur("l'ordre d'une serie de Taylor doit etre un entier entre 0 et 30.");
+  }
+  int libf = 0, libv = 0, libc = 0;
+  HSFormule *f = h_sym_emprunter(vf, ligne, &libf);
+  HSFormule *var = h_sym_emprunter(vvar, ligne, &libv);
+  HSFormule *centre = h_sym_emprunter(vcentre, ligne, &libc);
+  HSFormule *r = hs_serie(f, var, centre, ordre);
+  if (libf) hs_liberer(f);
+  if (libv) hs_liberer(var);
+  if (libc) hs_liberer(centre);
+  return h_sym_emballer(r, ligne);
+}
+
+static H_PEUT_SERVIR HValeur h_sym_limite(HValeur vf, HValeur vvar, HValeur vcible, int cote, int ligne) {
+  int libf = 0, libv = 0, libc = 0;
+  HSFormule *f = h_sym_emprunter(vf, ligne, &libf);
+  HSFormule *var = h_sym_emprunter(vvar, ligne, &libv);
+  HSFormule *cible = h_sym_emprunter(vcible, ligne, &libc);
+  HSFormule *r = hs_limite(f, var, cible, cote);
+  if (libf) hs_liberer(f);
+  if (libv) hs_liberer(var);
+  if (libc) hs_liberer(cible);
+  return h_sym_emballer(r, ligne);
+}
 `;
 
 const CONST_C: Record<string, string> = {
@@ -484,6 +544,16 @@ export function symboliqueC(valeur: ValeurSymboliqueRI, x: (v: Valeur) => string
       const gs = nb > 0 ? `(HValeur[]){ ${n.equations.map((eq) => x(eq.gauche)).join(', ')} }` : 'NULL';
       const ds = nb > 0 ? `(HValeur[]){ ${n.equations.map((eq) => x(eq.droite)).join(', ')} }` : 'NULL';
       return `h_sym_resoudre_equations(${nb}, ${gs}, ${ds}, ${x(n.variables)}, ${n.ligne})`;
+    }
+    case 'primitive':
+      return `h_sym_primitive(${x(n.formule)}, ${x(n.variable)}, ${n.ligne})`;
+    case 'integrale':
+      return `h_sym_integrale(${x(n.formule)}, ${x(n.variable)}, ${x(n.debut)}, ${x(n.fin)}, ${n.ligne})`;
+    case 'serie':
+      return `h_sym_serie(${x(n.formule)}, ${x(n.variable)}, ${n.centre ? x(n.centre) : 'h_entier(0)'}, ${x(n.ordre)}, ${n.ligne})`;
+    case 'limite': {
+      const code = n.cote === 'droite' ? 1 : n.cote === 'gauche' ? -1 : 0;
+      return `h_sym_limite(${x(n.formule)}, ${x(n.variable)}, ${x(n.cible)}, ${code}, ${n.ligne})`;
     }
   }
 }

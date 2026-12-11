@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE } from './symbolique-meta.js';
 import { HUMALIS_SYMBOLIQUE_COUCHE_CPP } from './symbolique-couche-cpp.js';
 import { HUMALIS_SYMBOLIQUE_Y4_CPP } from './symbolique-y4-cpp.js';
+import { HUMALIS_SYMBOLIQUE_Y5_CPP } from './symbolique-y5-cpp.js';
 
 export { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE };
 export const ADRESSE_SYMENGINE = `https://github.com/symengine/symengine/archive/refs/tags/v${VERSION_SYMENGINE}.tar.gz`;
@@ -425,6 +426,10 @@ export function preparerSymboliqueWasm(options?: OptionsPreparationSymbolique): 
     '_hs_liberer_liste',
     '_hs_resoudre_equation',
     '_hs_resoudre_systeme',
+    '_hs_primitive',
+    '_hs_integrale',
+    '_hs_serie',
+    '_hs_limite',
   ];
 
   dire(`Assemblage du module WebAssembly humalis-symbolique.wasm (SymEngine ${VERSION_SYMENGINE})…`);
@@ -704,6 +709,13 @@ int hs_resoudre_systeme(int nb_eq, const HSFormule *const *gauches, const HSForm
                         int nb_vars, const HSFormule *const *vars,
                         HSFormule ***sortie_vals, int *sortie_statut);
 
+/* ─── Intégration, séries de Taylor et limites (Y5) ────────────────────── */
+
+HSFormule *hs_primitive(const HSFormule *f, const HSFormule *var);
+HSFormule *hs_integrale(const HSFormule *f, const HSFormule *var, const HSFormule *debut, const HSFormule *fin);
+HSFormule *hs_serie(const HSFormule *f, const HSFormule *var, const HSFormule *centre, int ordre);
+HSFormule *hs_limite(const HSFormule *f, const HSFormule *var, const HSFormule *cible, int cote);
+
 #ifdef __cplusplus
 }
 #endif
@@ -730,6 +742,7 @@ export const HUMALIS_SYMBOLIQUE_CPP = `/* Produit par Humalis : enveloppe C++17 
 #include <symengine/printers.h>
 #include <symengine/printers/strprinter.h>
 #include <symengine/rational.h>
+#include <symengine/series.h>
 #include <symengine/simplify.h>
 #include <symengine/subs.h>
 #include <symengine/symbol.h>
@@ -1015,6 +1028,25 @@ public:
   bool a_trigo = false;
   RCP<const Basic> res;
 
+  /* Calcule exp(I * u) en distribuant sur les sommes et en evaluant les angles constants (ex. pi/4). */
+  RCP<const Basic> exp_imag(const RCP<const Basic> &u) {
+    auto ue = expand(u);
+    if (is_a<Add>(*ue)) {
+      vec_basic prods;
+      for (const auto &t : ue->get_args()) prods.push_back(exp_imag(t));
+      return mul(prods);
+    }
+    if (free_symbols(*ue).empty()) {
+      auto c = cos(ue);
+      auto s = sin(ue);
+      /* Si SymEngine connait la valeur exacte de cos(ue) et sin(ue) (ex. pi/4, pi/3, pi/2) */
+      if (!is_a<Cos>(*c) && !is_a<Sin>(*s)) {
+        return add(c, mul(I, s));
+      }
+    }
+    return exp(mul(I, ue));
+  }
+
   RCP<const Basic> appliquer(const RCP<const Basic> &x) {
     x->accept(*this);
     return res;
@@ -1023,23 +1055,20 @@ public:
   void bvisit(const Sin &x) {
     a_trigo = true;
     auto u = appliquer(x.get_arg());
-    auto iu = mul(I, u);
-    res = div(sub(exp(iu), exp(neg(iu))), mul(integer(2), I));
+    res = div(sub(exp_imag(u), exp_imag(neg(u))), mul(integer(2), I));
   }
 
   void bvisit(const Cos &x) {
     a_trigo = true;
     auto u = appliquer(x.get_arg());
-    auto iu = mul(I, u);
-    res = div(add(exp(iu), exp(neg(iu))), integer(2));
+    res = div(add(exp_imag(u), exp_imag(neg(u))), integer(2));
   }
 
   void bvisit(const Tan &x) {
     a_trigo = true;
     auto u = appliquer(x.get_arg());
-    auto iu = mul(I, u);
-    auto ep = exp(iu);
-    auto em = exp(neg(iu));
+    auto ep = exp_imag(u);
+    auto em = exp_imag(neg(u));
     res = div(sub(ep, em), mul(I, add(ep, em)));
   }
 
@@ -1327,11 +1356,11 @@ class ParseurFormule {
 
       /* Fonctions elementaires */
       auto est_fn = [&](const std::string &n) {
-        return n == "sin" || n == "cos" || n == "tan" || n == "exp" || n == "ln" || n == "log" || n == "sqrt" || n == "racine" || n == "abs";
+        return n == "sin" || n == "cos" || n == "tan" || n == "exp" || n == "ln" || n == "log" || n == "sqrt" || n == "racine" || n == "abs" || n == "atan" || n == "asin" || n == "acos";
       };
       if (courant() == '(') {
         if (!est_fn(nom)) {
-          erreur_ = "fonction inconnue « " + nom + " » dans la formule (fonctions acceptees : sin, cos, tan, exp, ln, log, racine, sqrt, abs).";
+          erreur_ = "fonction inconnue « " + nom + " » dans la formule (fonctions acceptees : sin, cos, tan, exp, ln, log, racine, sqrt, abs, atan, asin, acos).";
           return {};
         }
         pos_++; /* '(' */
@@ -1354,6 +1383,9 @@ class ParseurFormule {
         if (nom == "ln" || nom == "log") return log(arg);
         if (nom == "sqrt" || nom == "racine") return sqrt(arg);
         if (nom == "abs") return abs(arg);
+        if (nom == "atan") return atan(arg);
+        if (nom == "asin") return asin(arg);
+        if (nom == "acos") return acos(arg);
       } else if (est_fn(nom)) {
         erreur_ = "ecrivez des parentheses apres « " + nom + " » : " + nom + "(x).";
         return {};
@@ -1993,4 +2025,4 @@ int hs_est_equivalente(const HSFormule *a, const HSFormule *b) {
 }
 
 } // extern "C"
-` + HUMALIS_SYMBOLIQUE_COUCHE_CPP + HUMALIS_SYMBOLIQUE_Y4_CPP;
+` + HUMALIS_SYMBOLIQUE_COUCHE_CPP + HUMALIS_SYMBOLIQUE_Y4_CPP + HUMALIS_SYMBOLIQUE_Y5_CPP;

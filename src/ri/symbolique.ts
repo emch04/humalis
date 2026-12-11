@@ -32,7 +32,11 @@ export type NoeudSymboliqueRI =
   | { genre: 'valeurNumerique'; formule: Valeur; ligne: number }
   | { genre: 'equivalente'; gauche: Valeur; droite: Valeur; ligne: number }
   | { genre: 'resoudreEquation'; gauche: Valeur; droite: Valeur; variable: Valeur; complexes: boolean; ligne: number }
-  | { genre: 'resoudreEquations'; equations: { gauche: Valeur; droite: Valeur }[]; variables: Valeur; ligne: number };
+  | { genre: 'resoudreEquations'; equations: { gauche: Valeur; droite: Valeur }[]; variables: Valeur; ligne: number }
+  | { genre: 'primitive'; formule: Valeur; variable: Valeur; ligne: number }
+  | { genre: 'integrale'; formule: Valeur; variable: Valeur; debut: Valeur; fin: Valeur; ligne: number }
+  | { genre: 'serie'; formule: Valeur; variable: Valeur; centre?: Valeur; ordre: Valeur; ligne: number }
+  | { genre: 'limite'; formule: Valeur; variable: Valeur; cible: Valeur; cote: 'deux' | 'droite' | 'gauche'; ligne: number };
 
 export interface ValeurSymboliqueRI {
   type: 'symbolique';
@@ -185,6 +189,40 @@ export function traduireOperationSymbolique(
         genre: 'resoudreEquations',
         equations: expr.equations.map((eq) => ({ gauche: exacte(eq.gauche), droite: exacte(eq.droite) })),
         variables: traduireValeur(expr.variables),
+        ligne: expr.ligne,
+      });
+    case 'primitive':
+      return sym({
+        genre: 'primitive',
+        formule: exacte(expr.formule),
+        variable: traduireValeur(expr.variable),
+        ligne: expr.ligne,
+      });
+    case 'integrale':
+      return sym({
+        genre: 'integrale',
+        formule: exacte(expr.formule),
+        variable: traduireValeur(expr.variable),
+        debut: exacte(expr.debut),
+        fin: exacte(expr.fin),
+        ligne: expr.ligne,
+      });
+    case 'serie':
+      return sym({
+        genre: 'serie',
+        formule: exacte(expr.formule),
+        variable: traduireValeur(expr.variable),
+        ...(expr.centre ? { centre: exacte(expr.centre) } : {}),
+        ordre: traduireValeur(expr.ordre),
+        ligne: expr.ligne,
+      });
+    case 'limite':
+      return sym({
+        genre: 'limite',
+        formule: exacte(expr.formule),
+        variable: traduireValeur(expr.variable),
+        cible: exacte(expr.cible),
+        cote: expr.cote,
         ligne: expr.ligne,
       });
   }

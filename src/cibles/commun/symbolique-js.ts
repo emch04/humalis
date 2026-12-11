@@ -63,6 +63,16 @@ export function symboliqueJs(valeur: ValeurSymboliqueRI, x: (v: Valeur) => strin
       const eqs = n.equations.map((eq) => `[${x(eq.gauche)}, ${x(eq.droite)}]`).join(', ');
       return `symResoudreEquationsHumalis([${eqs}], ${x(n.variables)}, ${n.ligne})`;
     }
+    case 'primitive':
+      return `symPrimitiveHumalis(${x(n.formule)}, ${x(n.variable)}, ${n.ligne})`;
+    case 'integrale':
+      return `symIntegraleHumalis(${x(n.formule)}, ${x(n.variable)}, ${x(n.debut)}, ${x(n.fin)}, ${n.ligne})`;
+    case 'serie':
+      return `symSerieHumalis(${x(n.formule)}, ${x(n.variable)}, ${n.centre ? x(n.centre) : '0'}, ${x(n.ordre)}, ${n.ligne})`;
+    case 'limite': {
+      const code = n.cote === 'droite' ? 1 : n.cote === 'gauche' ? -1 : 0;
+      return `symLimiteHumalis(${x(n.formule)}, ${x(n.variable)}, ${x(n.cible)}, ${code}, ${n.ligne})`;
+    }
   }
 }
 
@@ -420,5 +430,41 @@ function symResoudreEquationsHumalis(equations, variables, ligne) {
     mod._free(pVals);
     mod._free(pStatut);
   }
+}
+
+function symPrimitiveHumalis(f, variable, ligne) {
+  const mod = __symExigerMod(ligne);
+  const a = symDepuisValeurHumalis(f, ligne);
+  const v = symDepuisValeurHumalis(variable, ligne);
+  return __symEmballer(mod, mod._hs_primitive(a.ptr, v.ptr), ligne);
+}
+
+function symIntegraleHumalis(f, variable, debut, fin, ligne) {
+  const mod = __symExigerMod(ligne);
+  const a = symDepuisValeurHumalis(f, ligne);
+  const v = symDepuisValeurHumalis(variable, ligne);
+  const d = symDepuisValeurHumalis(debut, ligne);
+  const fi = symDepuisValeurHumalis(fin, ligne);
+  return __symEmballer(mod, mod._hs_integrale(a.ptr, v.ptr, d.ptr, fi.ptr), ligne);
+}
+
+function symSerieHumalis(f, variable, centre, ordre, ligne) {
+  const mod = __symExigerMod(ligne);
+  const n = Number(ordre);
+  if (!Number.isInteger(n) || n < 0 || n > 30) {
+    throw new Error('l’ordre d’une série de Taylor doit être un entier entre 0 et 30 (ligne ' + ligne + ').');
+  }
+  const a = symDepuisValeurHumalis(f, ligne);
+  const v = symDepuisValeurHumalis(variable, ligne);
+  const c = symDepuisValeurHumalis(centre, ligne);
+  return __symEmballer(mod, mod._hs_serie(a.ptr, v.ptr, c.ptr, n), ligne);
+}
+
+function symLimiteHumalis(f, variable, cible, cote, ligne) {
+  const mod = __symExigerMod(ligne);
+  const a = symDepuisValeurHumalis(f, ligne);
+  const v = symDepuisValeurHumalis(variable, ligne);
+  const c = symDepuisValeurHumalis(cible, ligne);
+  return __symEmballer(mod, mod._hs_limite(a.ptr, v.ptr, c.ptr, cote), ligne);
 }
 `;
