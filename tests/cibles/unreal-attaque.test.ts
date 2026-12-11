@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compiler } from '../../src/compilateur.js';
@@ -197,4 +197,20 @@ describe('cible Unreal (U9) : la revue d\'attaque des fichiers lus', () => {
   it('la porte de sortie « sur unreal » ne lit pas un fichier C++ hors du projet', () => {
     refuse(compilerVersUnreal({ 'f.js': '' }, 'Fanion a 0, 0, 0', 'utiliser dessin 3d "Fanion" sur web "./f.js" et sur unreal "../Dehors.cpp"\n\n'), /Dehors\.cpp|hors/);
   }, 240_000);
+});
+
+// L'exemple de la zone (plan § 11) : le même fichier donne l'aperçu web et le projet Unreal, sans erreur ni
+// avertissement ; l'animation « phares » jouée par la séquence est bien dans coupe.glb.
+describe('cible Unreal (U9) : l\'exemple de la zone, la Villa et le Coupé', () => {
+  const villa = new URL('../../exemples/cinema/villa/villa.humalis', import.meta.url).pathname;
+  it('se compile pour le web et pour Unreal, sans avertissement', () => {
+    const racine = mkdtempSync(join(tmpdir(), 'humalis-villa-'));
+    for (const cible of ['web', 'unreal']) {
+      const r = spawnSync('npx', ['tsx', CLI, 'compile', villa, '--cible', cible, '--sortie', join(racine, cible), ...(cible === 'unreal' ? ['--sans-importer'] : [])], { encoding: 'utf8', timeout: 240_000 });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stderr).not.toMatch(/Avertissement|Erreur/);
+    }
+    const sequences = JSON.parse(readFileSync(join(racine, 'unreal', 'Scripts', 'donnees_sequences.json'), 'utf8'));
+    expect(JSON.stringify(sequences)).toContain('"phares"');
+  }, 600_000);
 });
