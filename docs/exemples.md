@@ -2095,7 +2095,7 @@ page "notes" :
 
 ## La parole : transcrire et lire à voix haute
 
-`transcrire note dans texte_dit` reconnaît la parole d'un son sur l'appareil (Apple : SpeechAnalyzer ; Android : la reconnaissance du système sur l'appareil ; partout, whisper.cpp avec le modèle de `humalis.modeles.json`, `"pour": "transcrire"`, obligatoire sur le web et le bureau, en relais sur Apple et Android). `lire a voix haute texte_dit` lit un texte avec les voix du système. Web, bureau, Apple et Android (la lecture aussi sur Windows).
+`transcrire note dans texte_dit` reconnaît la parole d'un son sur l'appareil (Apple : SpeechAnalyzer ; Android : la reconnaissance du système sur l'appareil ; partout, whisper.cpp avec le modèle de `humalis.modeles.json`, `"pour": "transcrire"`, obligatoire sur le web et le bureau, en relais sur Apple, Android et Windows). `lire a voix haute texte_dit` lit un texte avec les voix du système. Web, bureau, Apple, Android et Windows.
 
 ```humalis
 page "dictee" :
@@ -2133,7 +2133,7 @@ serveur "carnet" :
 
 Un agent déclaré en haut du fichier, avec une IA de l'appareil, tourne dans l'application, hors ligne. Ses outils sont
 les fonctions du programme (`peut utiliser …`), dont les paramètres typés font le schéma ; elles sont dépliées dans la
-page qui parle à l'agent. Web, bureau, Apple et Android.
+page qui parle à l'agent. Web, bureau, Apple, Android et Windows.
 
 ```humalis
 ia "locale" sur l'appareil

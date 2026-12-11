@@ -5612,8 +5612,8 @@ In a page test, `avec une ia simulee qui repond "…"` replaces every AI with th
 service and no network: `humalis tester` checks it in Chromium. Several lines give successive
 answers; the last one repeats.
 
-`demander a ia` works on the web, the desktop, Apple and Android. Windows and the static site
-do not have it yet: the compiler says so, with the line.
+`demander a ia` works on the web, the desktop, Apple, Android and Windows. The static site
+does not have it yet: the compiler says so, with the line.
 
 #### AI tools: a record, an image, classifying, searching by meaning
 
@@ -5958,7 +5958,7 @@ test "le conseiller demande l'accord" de page "aide" :
 - The page is only a screen: the server checks the session, the anti-forgery token, the rights, the
   approval (bound to the account that received it, single use, time-limited) and the budget. No
   approval is ever sent without the person's own click.
-- On the web, the desktop, iPhone, iPad, Mac and Android. Windows, the static site, C and Godot refuse
+- On the web, the desktop, iPhone, iPad, Mac, Android and Windows. The static site, C and Godot refuse
   the sentence, with its line. An unknown agent, or one no route opens, is refused at compile time.
 
 In a page test, the simulated AI also answers the agent, in Chromium and without network:
@@ -6170,7 +6170,7 @@ test "résume en local" de page "notes" :
 
 Any file whose hash does not match, whose download is cut short, that exceeds `tailleMaxMo`, or that is served over non-`https://` is **refused and deleted**. Downloads are streamed and stop as soon as they exceed `tailleMaxMo`, even if the server does not send the file size. The verified file is moved into place without making a second copy.
 - **`comme <donnee>`** works on engines that support guided generation (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via JSON schema), with strict client-side schema verification; it is refused at compile time for `.onnx` models.
-- **Targets**: web, desktop (Electron), Apple (iPhone, iPad, Mac) and Android. Windows, the static site, native C, CLI programs and Godot refuse `sur l'appareil` with its line number and a clear message.
+- **Targets**: web, desktop (Electron), Apple (iPhone, iPad, Mac), Android and Windows (llama.cpp via P/Invoke for `.gguf`, Microsoft ONNX Runtime via P/Invoke for `.onnx`, `sinon sur le serveur` fallback, or optional system model detection). The static site, native C, CLI programs and Godot refuse `sur l'appareil` with its line number and a clear message.
 
 #### Speech
 
@@ -6195,7 +6195,7 @@ page "dictee" :
   - **Apple**: iOS and macOS 26 and later, the system recognition model (SpeechAnalyzer), installed on first use; before that, the system recognition only when it works without the network. The application asks for the speech recognition permission.
   - **Android**: Android 13 and later, the system recognition **on the device**; the system installs the language model when needed.
   - **Web and desktop**: whisper.cpp (MIT licence) in WebAssembly, in a Web Worker, with a model declared in `humalis.modeles.json` (without it, compiling for the web refuses `transcrire` with the line). The browser's recognition is not used: it would send the voice to a service. The site is served isolated (`Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers, written in `public/_headers`). The WebAssembly ships with Humalis, built from the official whisper.cpp sources; the command checks its fingerprints before copying it into the project, with the whisper.cpp licence. `scripts/construire-whisper-web.mjs` (with emsdk) rebuilds it and gets the same files.
-  - On **Apple and Android**, the same model takes over when the system recognition is missing (the iPhone simulator, a device without the language model): whisper.cpp is linked through its official XCFramework on Apple and compiled from its sources by the NDK on Android, only when a model is declared.
+  - On **Apple, Android and Windows**, the same model takes over when the system recognition is missing (the iPhone simulator, a device without the language model, Windows): whisper.cpp is linked through its official XCFramework on Apple, compiled from its sources by the NDK on Android and by CMake + P/Invoke (`whisper_humalis.dll`) on Windows, only when a model is declared. On Windows, audio (`.wav`, or `.m4a`/`.mp3` transcoded via WinRT) is validated and decoded locally before invoking whisper.cpp.
 
 ```json
 {
@@ -6211,7 +6211,7 @@ page "dictee" :
   The model is downloaded on first use and its fingerprint checked; a wrong or truncated file is refused and deleted, as for on-device AI models.
 - An empty sound, a file that is not a sound, or a sound longer than **10 minutes** is refused with a clear message; the variable does not change.
 - **`lire a voix haute texte_dit`** reads the text with **the system voices** (Apple, Android, Windows, and on the web only the browser's local voices). Reading starts and the rest goes on; a new reading replaces the current one. Without a voice for the language, the person reads a clear message.
-- **Targets**: `transcrire` on the web, desktop, Apple and Android; `lire a voix haute` on Windows too. Other targets refuse these sentences with the line. The server accepts `transcrire` (below) and refuses `lire a voix haute`.
+- **Targets**: `transcrire` and `lire a voix haute` on the web, desktop, Apple, Android and Windows. Other targets refuse these sentences with the line. The server accepts `transcrire` (below) and refuses `lire a voix haute`.
 
 **Transcribing on the server.** The same sentence is written in the server, in an action, `quand … est cree :` or a task. It transcribes the file of a record: a `fichier` field that accepts sounds. The server sends it to the transcription service you choose, set in the `.env`; nothing is set by default.
 
@@ -6336,7 +6336,7 @@ test "le coach note une séance" de page "coach" :
   `qui demande "ajouter_seance" avec sport "vélo" et minutes 30` makes it request it with arguments (text, a number,
   `vrai` or `faux`, joined by `et`). The arguments go through the same schema as the model's: a missing name or a value
   of the wrong type is refused. `qui repond "…"` gives the answer.
-- **Targets**: web, desktop, Apple (iPhone, iPad, Mac) and Android. Windows, the static site, C, CLI programs and Godot
+- **Targets**: web, desktop, Apple (iPhone, iPad, Mac), Android and Windows. The static site, C, CLI programs and Godot
   refuse the agent with its line.
 
 #### A complete example: the shop and its agents
@@ -6351,8 +6351,8 @@ The repository's `exemples/zone-ia` folder brings the chapter together in two ex
 - `carnet.humalis`: an **offline** app (`ia "locale" sur l'appareil`) whose "rangeur" agent files the person's notes
   into folders using two of the program's functions, without sending anything over the network.
 
-`humalis compile exemples/zone-ia/boutique.humalis --cible serveur`, then `--cible web`, `apple` or `android`;
-the notebook compiles for the web, desktop, Apple and Android.
+`humalis compile exemples/zone-ia/boutique.humalis --cible serveur`, then `--cible web`, `apple`, `android` or `windows`;
+the notebook compiles for the web, desktop, Apple, Android and Windows.
 
 #### Taking a payment
 
@@ -9229,7 +9229,12 @@ Mac or on Linux; only running it needs Windows 10 or 11.
   "A hand-written native view".
 - `payer total pour r` opens the payment page in the browser; back in the app,
   the page reads its data again, and the paid record shows up.
-- Not on Windows yet: AI, signing in with Google or Apple, invitations,
+- AI and agents: `demander a ia` (plain, named, `comme <donnee>`, `avec l'image …`), `classer`,
+  `les N plus proches`, `parler a agent` (streaming, WPF approval cards, resume after decision,
+  pending reload), `ia … sur l'appareil` (llama.cpp `.gguf` and ONNX Runtime `.onnx` via P/Invoke,
+  bounded SHA-256 download, server fallback), on-device agents (P14), `transcrire` (local decoding
+  and whisper.cpp via P/Invoke) and `lire a voix haute`.
+- Not on Windows yet: signing in with Google or Apple, invitations,
   notifications sent by the server. Compilation stops and says which line needs them.
 
 The app-specific forms work without an MSIX package: the app registers itself with Windows

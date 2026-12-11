@@ -5609,8 +5609,8 @@ Dans un essai de page, `avec une ia simulee qui repond "…"` remplace chaque IA
 sans service ni réseau : `humalis tester` le vérifie dans Chromium. Plusieurs lignes donnent
 des réponses successives ; la dernière se répète.
 
-`demander a ia` marche sur le web, le bureau, Apple et Android. Windows et le site statique
-ne l'ont pas encore : le compilateur le dit, avec la ligne.
+`demander a ia` marche sur le web, le bureau, Apple, Android et Windows. Le site statique
+ne l'a pas encore : le compilateur le dit, avec la ligne.
 
 #### Les outils IA : une fiche, une image, classer, chercher par le sens
 
@@ -5961,7 +5961,7 @@ test "le conseiller demande l'accord" de page "aide" :
 - La page n'est qu'un écran : le serveur vérifie la session, le jeton contre les requêtes forgées,
   les droits, l'accord (lié au compte qui l'a reçu, à usage unique, borné dans le temps) et le budget.
   Aucun accord ne part sans le geste de la personne.
-- Sur le web, le bureau, l'iPhone, l'iPad, le Mac et Android. Windows, le site statique, le C et
+- Sur le web, le bureau, l'iPhone, l'iPad, le Mac, Android et Windows. Le site statique, le C et
   Godot refusent la phrase, avec sa ligne. Un agent inconnu, ou qu'aucune route n'ouvre, est refusé
   à la compilation.
 
@@ -6175,7 +6175,7 @@ test "résume en local" de page "notes" :
 
 Un fichier dont l'empreinte ne correspond pas, dont le téléchargement est coupé, qui dépasse `tailleMaxMo` ou qui vient d'une adresse non `https://` est **refusé et effacé**. Le téléchargement se fait en flux : il est coupé dès que `tailleMaxMo` est dépassé, même quand le serveur n'annonce pas la taille du fichier, et le fichier vérifié est rangé sans être copié (il ne prend jamais deux fois sa place).
 - **`comme <donnee>`** fonctionne avec les modèles qui prennent en charge la sortie guidée (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via schéma JSON), avec revérification stricte du schéma ; il est refusé à la compilation pour un modèle `.onnx`.
-- **Cibles** : web, bureau (Electron), Apple (iPhone, iPad, Mac) et Android. Windows, le site statique, le C natif, le programme en ligne de commande et Godot refusent `sur l'appareil` avec la ligne et un message clair.
+- **Cibles** : web, bureau (Electron), Apple (iPhone, iPad, Mac), Android et Windows (llama.cpp par P/Invoke pour `.gguf`, Microsoft ONNX Runtime par P/Invoke pour `.onnx`, repli `sinon sur le serveur` ou détection du modèle système Windows). Le site statique, le C natif, le programme en ligne de commande et Godot refusent `sur l'appareil` avec la ligne et un message clair.
 
 #### La parole
 
@@ -6200,7 +6200,7 @@ page "dictee" :
   - **Apple** : iOS et macOS 26 et plus, le modèle de reconnaissance du système (SpeechAnalyzer), installé au premier usage ; avant, la reconnaissance du système seulement si elle sait se passer du réseau. L'application demande l'autorisation de reconnaissance de la parole.
   - **Android** : Android 13 et plus, la reconnaissance du système **sur l'appareil** ; le modèle de la langue est installé par le système au besoin.
   - **Web et bureau** : whisper.cpp (licence MIT) en WebAssembly, dans un Web Worker, avec un modèle déclaré dans `humalis.modeles.json` (sans lui, la compilation pour le web refuse `transcrire` avec la ligne). La reconnaissance du navigateur n'est pas employée : elle enverrait la voix à un service. Le site est servi isolé (en-têtes `Cross-Origin-Opener-Policy` et `Cross-Origin-Embedder-Policy`, écrits dans `public/_headers`). Le WebAssembly est livré avec Humalis, construit depuis les sources officielles de whisper.cpp ; la commande vérifie ses empreintes avant de le recopier dans le projet, avec la licence de whisper.cpp. `scripts/construire-whisper-web.mjs` (avec emsdk) le reconstruit et retombe sur les mêmes fichiers.
-  - Sur **Apple et Android**, ce même modèle sert de relais quand la reconnaissance du système n'est pas là (le simulateur iPhone, un appareil sans le modèle de la langue) : whisper.cpp est lié par son XCFramework officiel sur Apple et compilé depuis ses sources par le NDK sur Android, seulement si un modèle est déclaré.
+  - Sur **Apple, Android et Windows**, ce même modèle sert de relais quand la reconnaissance du système n'est pas là (le simulateur iPhone, un appareil sans le modèle de la langue, Windows) : whisper.cpp est lié par son XCFramework officiel sur Apple, compilé depuis ses sources par le NDK sur Android et par CMake + P/Invoke (`whisper_humalis.dll`) sur Windows, seulement si un modèle est déclaré. Sur Windows, le son (`.wav` ou `.m4a`/`.mp3` transcodé par WinRT) est vérifié et décodé localement avant l'appel à whisper.cpp.
 
 ```json
 {
@@ -6216,7 +6216,7 @@ page "dictee" :
   Le modèle est téléchargé au premier usage, son empreinte vérifiée ; un fichier faux ou coupé est refusé et effacé, comme pour les modèles d'IA sur l'appareil.
 - Un son vide, un fichier qui n'est pas un son ou un son de plus de **10 minutes** est refusé avec un message clair ; la variable ne change pas.
 - **`lire a voix haute texte_dit`** lit le texte avec **les voix du système** (Apple, Android, Windows, et sur le web seulement les voix locales du navigateur). La lecture démarre et la suite continue ; une nouvelle lecture remplace celle en cours. Sans voix pour la langue, la personne lit un message clair.
-- **Cibles** : `transcrire` sur le web, le bureau, Apple et Android ; `lire a voix haute` aussi sur Windows. Les autres cibles refusent ces phrases avec la ligne. Le serveur accepte `transcrire` (ci-dessous) et refuse `lire a voix haute`.
+- **Cibles** : `transcrire` et `lire a voix haute` sur le web, le bureau, Apple, Android et Windows. Les autres cibles refusent ces phrases avec la ligne. Le serveur accepte `transcrire` (ci-dessous) et refuse `lire a voix haute`.
 
 **Transcrire sur le serveur.** La même phrase s'écrit dans le serveur, dans une action, `quand … est cree :` ou une tâche. Elle transcrit le fichier d'une fiche : un champ `fichier` qui accepte des sons. Le serveur l'envoie au service de transcription que vous choisissez, réglé dans le `.env` ; rien n'est réglé par défaut.
 
@@ -6343,7 +6343,7 @@ test "le coach note une séance" de page "coach" :
   `qui demande "ajouter_seance" avec sport "vélo" et minutes 30` le fait demander avec ses arguments (un texte, un
   nombre, `vrai` ou `faux`, séparés par `et`). Les arguments passent par le même schéma que ceux du modèle : un nom qui
   manque ou une valeur du mauvais type est refusé. `qui repond "…"` donne la réponse.
-- **Cibles** : web, bureau, Apple (iPhone, iPad, Mac) et Android. Windows, le site statique, le C, le programme et Godot
+- **Cibles** : web, bureau, Apple (iPhone, iPad, Mac), Android et Windows. Le site statique, le C, le programme et Godot
   refusent l'agent avec sa ligne.
 
 #### Un exemple complet : la boutique et ses agents
@@ -6358,8 +6358,8 @@ Le dossier `exemples/zone-ia` du dépôt rassemble tout ce chapitre dans deux fi
 - `carnet.humalis` : une application **hors ligne** (`ia "locale" sur l'appareil`) dont l'agent « rangeur » range les
   notes de la personne dans des dossiers avec deux fonctions du programme, sans rien envoyer sur le réseau.
 
-`humalis compile exemples/zone-ia/boutique.humalis --cible serveur` puis `--cible web`, `apple` ou `android` ;
-le carnet se compile pour le web, le bureau, Apple et Android.
+`humalis compile exemples/zone-ia/boutique.humalis --cible serveur` puis `--cible web`, `apple`, `android` ou `windows` ;
+le carnet se compile pour le web, le bureau, Apple, Android et Windows.
 
 #### Encaisser un paiement
 
@@ -9257,7 +9257,12 @@ marche aussi sur un Mac ou sous Linux ; seul le lancement demande Windows 10 ou 
   "…"`) ; voir « Une vue native écrite à la main ».
 - `payer total pour r` ouvre la page de paiement dans le navigateur ; de retour
   dans l'application, la page relit ses données, et la fiche payée apparaît.
-- Pas encore sur Windows : IA, connexion avec Google ou Apple, invitations,
+- IA et agents : `demander a ia` (simple, nommée, `comme <donnee>`, `avec l'image …`), `classer`,
+  `les N plus proches`, `parler a agent` (flux, cartes d'accord WPF, reprise après décision,
+  rechargement), `ia … sur l'appareil` (llama.cpp `.gguf` et ONNX Runtime `.onnx` par P/Invoke,
+  téléchargement borné vérifié SHA-256, repli serveur), agents de l'appareil (P14), `transcrire`
+  (décodage local et whisper.cpp par P/Invoke) et `lire a voix haute`.
+- Pas encore sur Windows : connexion avec Google ou Apple, invitations,
   notifications envoyées par le serveur. La compilation s'arrête et dit quelle ligne en a besoin.
 
 Les formes propres aux applications marchent sans paquet MSIX : l'application s'inscrit
