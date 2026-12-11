@@ -1,0 +1,2330 @@
+/**
+ * Le moteur du jeu dans Unreal Engine 5.9 (cible Unreal, étapes U6 et U7) : le module C++ d'un jeu interactif, produit
+ * seulement quand le programme est interactif (cpp-jeu.ts, `estJeuInteractif`). Une scène et sa vidéo restent sans C++.
+ *
+ * Le module contient :
+ * - `AHumalisModeDeJeu` : le mode de jeu par défaut du projet ; il pose le jeu au début de la partie, sans pion ;
+ * - `AHumalisJeu` : l'acteur qui fait tourner la logique (HumalisLogique, cpp-jeu.ts) 60 fois par seconde, au pas fixe,
+ *   avant la physique ; il accorde à chaque pas les formes de la scène avec des acteurs d'Unreal (maillages du moteur,
+ *   modèles importés par Interchange, lumières, caméra cinéma du niveau), la physique Chaos (corps rigides, matières,
+ *   véhicules du greffon ChaosVehiclesPlugin, personnages ACharacter, rayons, caméra qui ne traverse pas les murs), les
+ *   entrées (Enhanced Input : clavier, manette, souris), les sons (2d, 3d avec atténuation et murs qui étouffent), les
+ *   séquences (ULevelSequencePlayer) et l'interface (UMG) ;
+ * - `UHumalisSauvegarde` : les parties, les succès et les variables mémorisées, dans une sauvegarde d'Unreal (USaveGame).
+ *
+ * Repère : la logique parle en mètres, y vers le haut (comme le moteur de Humalis et Godot) ; le moteur convertit à la
+ * frontière, (x, y, z) ↦ (-z, x, y) × 100 cm (repere.ts, § 8.2 du plan), et les rotations par la même base.
+ *
+ * Tout texte venant du programme passe par des valeurs (hm::Valeur), jamais par du code produit : aucun nom ni texte
+ * Humalis n'est interpolé dans le C++ (seuls le nom du module, des nombres et des identifiants vérifiés le sont).
+ */
+import { COULEURS_NOMMEES } from '../../parser/styleHumalis.js';
+import { chaineCpp, nombreCpp } from './cpp-logique.js';
+
+/** Ce que le moteur d'un projet demande au générateur : son nom, et ce que le jeu emploie. */
+export interface ReglagesMoteurUnreal {
+  /** Le nom du module (celui du projet, un identifiant ASCII). */
+  module: string;
+  physique: boolean;
+  vehicules: boolean;
+  /** Le rayon des roues de Chaos, en mètres (réglé à la compilation, comme une classe de roue). */
+  rayonRoues: number;
+  /** Les dessins écrits à la main pour Unreal (P13) : le nom du dessin et la classe C++ de son fichier. */
+  natifs: { nom: string; classe: string; fichier: string }[];
+}
+
+/** Le nom d'une classe C++ jointe (P13) : le nom du fichier, s'il est un identifiant sûr. */
+export function classeNative(fichier: string): string | undefined {
+  const base = (fichier.split('/').pop() ?? fichier).replace(/\.cpp$/i, '');
+  return /^[A-Z][A-Za-z0-9]*$/.test(base) ? base : undefined;
+}
+
+// ─── Le module : règles de construction, cibles, point d'entrée ─────────────────────
+
+export function fichierBuildCs(r: ReglagesMoteurUnreal): string {
+  const dependances = ['Core', 'CoreUObject', 'Engine', 'InputCore', 'EnhancedInput', 'UMG', 'Slate', 'SlateCore', 'LevelSequence', 'MovieScene', 'PhysicsCore', 'AssetRegistry', 'AudioMixer'];
+  if (r.vehicules) dependances.push('ChaosVehicles');
+  return `// Produit par Humalis : les règles de construction du module du jeu (UnrealBuildTool).
+using UnrealBuildTool;
+
+public class ${r.module} : ModuleRules
+{
+	public ${r.module}(ReadOnlyTargetRules Target) : base(Target)
+	{
+		// La logique Humalis est du C++20 standard (HumalisValeur.h) : ses erreurs sont des exceptions, rattrapées dans le
+		// module ; ses fichiers ne passent pas par l'en-tête précompilé d'Unreal ni par les fichiers d'unité.
+		PCHUsage = PCHUsageMode.NoPCHs;
+		bUseUnity = false;
+		bEnableExceptions = true;
+		CppCompileWarningSettings.ShadowVariableWarningLevel = WarningLevel.Warning;
+		CppCompileWarningSettings.UnsafeTypeCastWarningLevel = WarningLevel.Off;
+		PublicDependencyModuleNames.AddRange(new string[] { ${dependances.map((d) => `"${d}"`).join(', ')} });
+	}
+}
+`;
+}
+
+export function fichierTargetCs(module: string, editeur: boolean): string {
+  const nom = editeur ? `${module}EditorTarget` : `${module}Target`;
+  return `// Produit par Humalis : la cible ${editeur ? 'de l\'éditeur' : 'du jeu'} (UnrealBuildTool).
+using UnrealBuildTool;
+
+public class ${nom} : TargetRules
+{
+	public ${nom}(TargetInfo Target) : base(Target)
+	{
+		Type = TargetType.${editeur ? 'Editor' : 'Game'};
+		DefaultBuildSettings = BuildSettingsVersion.Latest;
+		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
+		ExtraModuleNames.Add("${module}");
+	}
+}
+`;
+}
+
+export function fichierModuleCpp(module: string): string {
+  return `// Produit par Humalis : le module principal du jeu.
+#include "Modules/ModuleManager.h"
+
+IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, ${module}, "${module}");
+`;
+}
+
+/** Les réglages du jeu vus par le C++ : ce qu'il emploie (véhicules), le rayon des roues, les classes jointes (P13). */
+export function fichierReglagesH(r: ReglagesMoteurUnreal): string {
+  const natifs = r.natifs.filter((n) => classeNative(`${n.fichier}.cpp`) && /^[A-Z][A-Za-z0-9]*$/.test(n.classe));
+  return [
+    '// Produit par Humalis : ce que le jeu emploie, vu par le moteur du jeu (HumalisJeu.cpp).',
+    '#pragma once',
+    '',
+    `#define HUMALIS_PHYSIQUE ${r.physique ? 1 : 0}`,
+    `#define HUMALIS_VEHICULES ${r.vehicules ? 1 : 0}`,
+    `/** Le rayon des roues des véhicules, en centimètres. */`,
+    `#define HUMALIS_RAYON_ROUES ${nombreCpp(r.rayonRoues * 100)}`,
+    `#define HUMALIS_NATIFS ${natifs.length > 0 ? 1 : 0}`,
+    '',
+    ...natifs.map((n) => `#include "Natif/${n.fichier}.h"`),
+    '',
+    'class AActor;',
+    'class UWorld;',
+    '',
+    '/** Le dessin écrit à la main pour Unreal (P13) dont le nom est donné : sa classe C++, ou nullptr. */',
+    'inline UClass* HumalisClasseNative(const FString& Nom)',
+    '{',
+    ...natifs.map((n) => `\tif (Nom == TEXT(${chaineCpp(n.nom)})) return ${n.classe}::StaticClass();`),
+    '\t(void)Nom;',
+    '\treturn nullptr;',
+    '}',
+    '',
+  ].join('\n');
+}
+
+// ─── La sauvegarde ──────────────────────────────────────────────────────────────────
+
+export const SAUVEGARDE_H = String.raw`// Produit par Humalis : les parties, les succès et les variables mémorisées du jeu, dans une sauvegarde d'Unreal.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/SaveGame.h"
+#include "HumalisSauvegarde.generated.h"
+
+UCLASS()
+class UHumalisSauvegarde : public USaveGame
+{
+	GENERATED_BODY()
+
+public:
+	/** Chaque entrée : sa clé (« partie:… », « succes:… », « memoire:… ») et son texte (le même format qu'ailleurs). */
+	UPROPERTY()
+	TMap<FString, FString> Entrees;
+};
+`;
+
+export const SAUVEGARDE_CPP = String.raw`// Produit par Humalis : la sauvegarde du jeu (voir HumalisSauvegarde.h).
+#include "HumalisSauvegarde.h"
+`;
+
+// ─── Le mode de jeu ──────────────────────────────────────────────────────────────────
+
+export const MODE_DE_JEU_H = String.raw`// Produit par Humalis : le mode de jeu par défaut du projet. Il pose le jeu Humalis au début de la partie, sans pion
+// (le jeu tient lui-même la caméra et les entrées).
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "HumalisModeDeJeu.generated.h"
+
+UCLASS()
+class AHumalisModeDeJeu : public AGameModeBase
+{
+	GENERATED_BODY()
+
+public:
+	AHumalisModeDeJeu();
+	virtual void StartPlay() override;
+};
+`;
+
+export const MODE_DE_JEU_CPP = String.raw`// Produit par Humalis : le mode de jeu par défaut (voir HumalisModeDeJeu.h).
+#include "HumalisModeDeJeu.h"
+#include "HumalisJeu.h"
+#include "Engine/World.h"
+
+AHumalisModeDeJeu::AHumalisModeDeJeu()
+{
+	DefaultPawnClass = nullptr;
+}
+
+void AHumalisModeDeJeu::StartPlay()
+{
+	Super::StartPlay();
+	FActorSpawnParameters Parametres;
+	Parametres.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	GetWorld()->SpawnActor<AHumalisJeu>(AHumalisJeu::StaticClass(), FTransform::Identity, Parametres);
+}
+`;
+
+// ─── Les véhicules (U7) ──────────────────────────────────────────────────────────────
+
+export const VEHICULE_H = String.raw`// Produit par Humalis : un véhicule à roues sur Chaos (greffon ChaosVehiclesPlugin), sans squelette : la caisse est
+// une boîte simulée, ses roues des rayons de suspension placés autour d'elle.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "ChaosVehicleWheel.h"
+#include "HumalisVehicule.generated.h"
+
+class UBoxComponent;
+class UChaosWheeledVehicleMovementComponent;
+
+/** Une roue qui tourne (les premières, à l'avant) : elle braque de 30° au plus, comme dans le moteur de Humalis. */
+UCLASS()
+class UHumalisRoueAvant : public UChaosVehicleWheel
+{
+	GENERATED_BODY()
+public:
+	UHumalisRoueAvant();
+};
+
+/** Une roue qui ne tourne pas. */
+UCLASS()
+class UHumalisRoueArriere : public UChaosVehicleWheel
+{
+	GENERATED_BODY()
+public:
+	UHumalisRoueArriere();
+};
+
+UCLASS()
+class AHumalisVehicule : public APawn
+{
+	GENERATED_BODY()
+
+public:
+	AHumalisVehicule();
+
+	/** Avant d'apparaître : la caisse (en cm), la masse (kg), les roues (2 à 8), le frottement et le rebond. */
+	void Regler(const FVector& DemiCaisse, float Masse, int32 Roues, float Frottement, float Rebond);
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Humalis")
+	TObjectPtr<UBoxComponent> Caisse;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Humalis")
+	TObjectPtr<UChaosWheeledVehicleMovementComponent> Mouvement;
+};
+`;
+
+export const VEHICULE_CPP = String.raw`// Produit par Humalis : le véhicule à roues sur Chaos (voir HumalisVehicule.h). Réglé comme le véhicule de Jolt du
+// moteur de Humalis : 500 N·m de 1 000 à 6 000 tours par minute, cinq rapports et une marche arrière, un différentiel de
+// 3,42, une suspension de 1,5 Hz amortie à moitié, 1 500 N·m de frein par roue.
+#include "HumalisVehicule.h"
+#include "HumalisReglages.h"
+#include "ChaosWheeledVehicleMovementComponent.h"
+#include "Components/BoxComponent.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+
+static void HumalisReglerRoue(UChaosVehicleWheel* Roue, bool Avant)
+{
+	Roue->WheelRadius = HUMALIS_RAYON_ROUES;
+	Roue->WheelWidth = 20.0f;
+	Roue->WheelMass = 20.0f;
+	Roue->bAffectedBySteering = Avant;
+	Roue->MaxSteerAngle = Avant ? 30.0f : 0.0f;
+	Roue->bAffectedByBrake = true;
+	Roue->bAffectedByHandbrake = !Avant;
+	Roue->bAffectedByEngine = true;
+	Roue->MaxBrakeTorque = 1500.0f;
+	Roue->MaxHandBrakeTorque = 3000.0f;
+	Roue->SuspensionMaxRaise = 5.0f;
+	Roue->SuspensionMaxDrop = 15.0f;
+	Roue->SuspensionDampingRatio = 0.5f;
+	Roue->SweepShape = ESweepShape::Raycast;
+}
+
+UHumalisRoueAvant::UHumalisRoueAvant() { HumalisReglerRoue(this, true); }
+UHumalisRoueArriere::UHumalisRoueArriere() { HumalisReglerRoue(this, false); }
+
+AHumalisVehicule::AHumalisVehicule()
+{
+	Caisse = CreateDefaultSubobject<UBoxComponent>(TEXT("Caisse"));
+	Caisse->SetCollisionProfileName(TEXT("PhysicsActor"));
+	Caisse->SetSimulatePhysics(true);
+	Caisse->SetLinearDamping(0.05f);
+	Caisse->SetAngularDamping(0.05f);
+	RootComponent = Caisse;
+	Mouvement = CreateDefaultSubobject<UChaosWheeledVehicleMovementComponent>(TEXT("Mouvement"));
+	Mouvement->bRequiresControllerForInputs = false;
+	Mouvement->EngineSetup.MaxTorque = 500.0f;
+	Mouvement->EngineSetup.MaxRPM = 6000.0f;
+	Mouvement->EngineSetup.EngineIdleRPM = 1000.0f;
+	FRichCurve* Couple = Mouvement->EngineSetup.TorqueCurve.GetRichCurve();
+	Couple->Reset();
+	Couple->AddKey(0.0f, 400.0f);
+	Couple->AddKey(3960.0f, 500.0f);
+	Couple->AddKey(6000.0f, 400.0f);
+	Mouvement->TransmissionSetup.bUseAutomaticGears = true;
+	Mouvement->TransmissionSetup.bUseAutoReverse = false;
+	Mouvement->TransmissionSetup.FinalRatio = 3.42f;
+	Mouvement->TransmissionSetup.ForwardGearRatios = { 2.66f, 1.78f, 1.3f, 1.0f, 0.74f };
+	Mouvement->TransmissionSetup.ReverseGearRatios = { 2.9f };
+	Mouvement->DifferentialSetup.DifferentialType = EVehicleDifferential::AllWheelDrive;
+}
+
+void AHumalisVehicule::Regler(const FVector& DemiCaisse, float Masse, int32 Roues, float Frottement, float Rebond)
+{
+	Caisse->SetBoxExtent(DemiCaisse);
+	Caisse->SetMassOverrideInKg(NAME_None, Masse, true);
+	// Le centre de masse abaissé (80 % de la demi-hauteur de la caisse), comme le véhicule du moteur de Humalis.
+	Caisse->SetCenterOfMass(FVector(0.0, 0.0, -DemiCaisse.Z * 0.8));
+	UPhysicalMaterial* Matiere = NewObject<UPhysicalMaterial>(this);
+	Matiere->Friction = Frottement;
+	Matiere->Restitution = Rebond;
+	Caisse->SetPhysMaterialOverride(Matiere);
+	Mouvement->Mass = Masse;
+	const int32 N = FMath::Clamp(Roues, 2, 8);
+	const int32 Essieux = N / 2;
+	const double R = HUMALIS_RAYON_ROUES;
+	const double LongueurUtile = DemiCaisse.X * 2.0 - R * 2.6;
+	Mouvement->WheelSetups.Reset();
+	for (int32 i = 0; i < Essieux; ++i)
+	{
+		// L'avant du véhicule est +X : le premier essieu devant, le dernier derrière.
+		const double X = Essieux == 1 ? 0.0 : (DemiCaisse.X - R * 1.3) - (double(i) * LongueurUtile) / double(Essieux - 1);
+		for (const double Cote : { 1.0, -1.0 })
+		{
+			FChaosWheelSetup Roue;
+			Roue.WheelClass = i == 0 ? UHumalisRoueAvant::StaticClass() : UHumalisRoueArriere::StaticClass();
+			Roue.BoneName = NAME_None;
+			// Le centre de la roue au repos : au ras du bas de la caisse, vers l'extérieur.
+			Roue.AdditionalOffset = FVector(X, Cote * (DemiCaisse.Y - 10.0), -DemiCaisse.Z);
+			Mouvement->WheelSetups.Add(Roue);
+		}
+	}
+}
+`;
+
+// ─── L'interface (UMG) ──────────────────────────────────────────────────────────────
+
+export const INTERFACE_H = String.raw`// Produit par Humalis : l'interface d'un jeu (la page autour de la scène, et « par-dessus la scene »), en UMG.
+// Chaque élément est une fiche rendue par la logique à chaque pas ; l'interface garde ses widgets d'un pas à l'autre
+// (par leur clé) et ne change que ce qui a changé.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "HumalisInterface.generated.h"
+
+class UCanvasPanel;
+class UVerticalBox;
+class UWidget;
+class AHumalisJeu;
+
+/** Ce qu'un bouton dit au jeu quand on clique dessus (un objet par bouton : les clics d'UMG n'ont pas de paramètre). */
+UCLASS()
+class UHumalisClic : public UObject
+{
+	GENERATED_BODY()
+public:
+	FString Id;
+	TWeakObjectPtr<AHumalisJeu> Jeu;
+	UFUNCTION()
+	void Clique();
+};
+
+/** Ce qu'un champ dit au jeu quand son texte change. */
+UCLASS()
+class UHumalisSaisie : public UObject
+{
+	GENERATED_BODY()
+public:
+	FString Id;
+	TWeakObjectPtr<AHumalisJeu> Jeu;
+	UFUNCTION()
+	void Change(const FText& Texte);
+};
+
+/** Un élément de l'interface : sa fiche (son genre, son texte), son widget, et ce qui le relie au jeu. */
+USTRUCT()
+struct FHumalisElement
+{
+	GENERATED_BODY()
+	UPROPERTY()
+	TObjectPtr<UWidget> Widget;
+	UPROPERTY()
+	TObjectPtr<UObject> Lien;
+	FString Genre;
+	FString Place;
+	FString Texte;
+	double Valeur = -1.0;
+	double Maximum = -1.0;
+	bool Desactive = false;
+	int32 Rang = 0;
+};
+
+UCLASS()
+class UHumalisInterface : public UUserWidget
+{
+	GENERATED_BODY()
+
+public:
+	/** Construit la toile et ses neuf places (haut-gauche … bas-droite, et la page en haut à gauche). */
+	void Preparer(AHumalisJeu* LeJeu);
+	/** Un élément à ce pas (appelé dans l'ordre) ; Terminer retire ceux qui ne sont plus là. */
+	void Commencer();
+	void Element(const FString& Cle, const FString& Place, const FString& Genre, const FString& Texte, double Valeur, double Maximum, bool Desactive, const FString& Id, const FString& Indice, int32 Taille);
+	void Terminer();
+
+protected:
+	virtual TSharedRef<SWidget> RebuildWidget() override;
+
+private:
+	UPROPERTY()
+	TObjectPtr<UCanvasPanel> Toile;
+	UPROPERTY()
+	TMap<FString, TObjectPtr<UVerticalBox>> Places;
+	UPROPERTY()
+	TMap<FString, FHumalisElement> Elements;
+	TSet<FString> Vus;
+	TWeakObjectPtr<AHumalisJeu> Jeu;
+	int32 Rang = 0;
+	bool bReordonner = false;
+};
+`;
+
+export const INTERFACE_CPP = String.raw`// Produit par Humalis : l'interface d'un jeu en UMG (voir HumalisInterface.h).
+#include "HumalisInterface.h"
+#include "HumalisJeu.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/Button.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/EditableTextBox.h"
+#include "Components/ProgressBar.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Styling/CoreStyle.h"
+
+void UHumalisClic::Clique()
+{
+	if (Jeu.IsValid()) Jeu->Cliquer(Id);
+}
+
+void UHumalisSaisie::Change(const FText& Texte)
+{
+	if (Jeu.IsValid()) Jeu->ChampChange(Id, Texte.ToString());
+}
+
+TSharedRef<SWidget> UHumalisInterface::RebuildWidget()
+{
+	if (WidgetTree && !WidgetTree->RootWidget)
+	{
+		Toile = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Toile"));
+		WidgetTree->RootWidget = Toile;
+		// Les places de l'écran, dans la zone sûre : un ancrage et un alignement chacune (la page, en haut à gauche).
+		struct FPlace { const TCHAR* Nom; float X; float Y; };
+		const FPlace Liste[] = {
+			{ TEXT("page"), 0.0f, 0.0f }, { TEXT("haut-gauche"), 0.0f, 0.0f }, { TEXT("haut"), 0.5f, 0.0f }, { TEXT("haut-droite"), 1.0f, 0.0f },
+			{ TEXT("gauche"), 0.0f, 0.5f }, { TEXT("centre"), 0.5f, 0.5f }, { TEXT("droite"), 1.0f, 0.5f },
+			{ TEXT("bas-gauche"), 0.0f, 1.0f }, { TEXT("bas"), 0.5f, 1.0f }, { TEXT("bas-droite"), 1.0f, 1.0f },
+		};
+		for (const FPlace& P : Liste)
+		{
+			UVerticalBox* Boite = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+			UCanvasPanelSlot* Emplacement = Toile->AddChildToCanvas(Boite);
+			Emplacement->SetAnchors(FAnchors(P.X, P.Y));
+			Emplacement->SetAlignment(FVector2D(P.X, P.Y));
+			Emplacement->SetAutoSize(true);
+			const float Marge = 24.0f;
+			Emplacement->SetPosition(FVector2D(P.X == 0.0f ? Marge : P.X == 1.0f ? -Marge : 0.0f, P.Y == 0.0f ? Marge : P.Y == 1.0f ? -Marge : 0.0f));
+			Places.Add(P.Nom, Boite);
+		}
+	}
+	return Super::RebuildWidget();
+}
+
+void UHumalisInterface::Preparer(AHumalisJeu* LeJeu)
+{
+	Jeu = LeJeu;
+}
+
+void UHumalisInterface::Commencer()
+{
+	Vus.Reset();
+	Rang = 0;
+	bReordonner = false;
+}
+
+static FSlateFontInfo HumalisPolice(int32 Taille)
+{
+	FSlateFontInfo Police = FCoreStyle::GetDefaultFontStyle("Regular", Taille);
+	return Police;
+}
+
+void UHumalisInterface::Element(const FString& Cle, const FString& Place, const FString& Genre, const FString& Texte, double Valeur, double Maximum, bool Desactive, const FString& Id, const FString& Indice, int32 Taille)
+{
+	if (!WidgetTree || !Toile) return;
+	Vus.Add(Cle);
+	const int32 Ici = Rang++;
+	FHumalisElement* E = Elements.Find(Cle);
+	if (E && (E->Genre != Genre || E->Place != Place))
+	{
+		if (E->Widget) E->Widget->RemoveFromParent();
+		Elements.Remove(Cle);
+		E = nullptr;
+	}
+	if (!E)
+	{
+		FHumalisElement Nouveau;
+		Nouveau.Genre = Genre;
+		Nouveau.Place = Place;
+		if (Genre == TEXT("bouton"))
+		{
+			UButton* Bouton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+			UTextBlock* Libelle = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			Libelle->SetFont(HumalisPolice(Taille));
+			Bouton->AddChild(Libelle);
+			UHumalisClic* Clic = NewObject<UHumalisClic>(this);
+			Clic->Id = Id;
+			Clic->Jeu = Jeu;
+			Bouton->OnClicked.AddDynamic(Clic, &UHumalisClic::Clique);
+			Bouton->SetToolTipText(FText::FromString(Texte));
+			Nouveau.Widget = Bouton;
+			Nouveau.Lien = Clic;
+		}
+		else if (Genre == TEXT("champ"))
+		{
+			UEditableTextBox* Champ = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass());
+			Champ->SetHintText(FText::FromString(Indice.IsEmpty() ? Texte : Indice));
+			UHumalisSaisie* Saisie = NewObject<UHumalisSaisie>(this);
+			Saisie->Id = Id;
+			Saisie->Jeu = Jeu;
+			Champ->OnTextChanged.AddDynamic(Saisie, &UHumalisSaisie::Change);
+			Nouveau.Widget = Champ;
+			Nouveau.Lien = Saisie;
+		}
+		else if (Genre == TEXT("progression"))
+		{
+			UProgressBar* Barre = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+			Barre->SetToolTipText(FText::FromString(Texte));
+			Nouveau.Widget = Barre;
+		}
+		else
+		{
+			UTextBlock* Bloc = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			Bloc->SetFont(HumalisPolice(Taille));
+			Bloc->SetShadowOffset(FVector2D(1.0, 1.0));
+			Bloc->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f));
+			Nouveau.Widget = Bloc;
+		}
+		Nouveau.Texte = TEXT("\u0001");
+		Nouveau.Rang = -1;
+		E = &Elements.Add(Cle, Nouveau);
+		bReordonner = true;
+	}
+	if (E->Rang != Ici) bReordonner = true;
+	E->Rang = Ici;
+	if (E->Texte != Texte)
+	{
+		E->Texte = Texte;
+		if (UTextBlock* Bloc = Cast<UTextBlock>(E->Widget)) Bloc->SetText(FText::FromString(Texte));
+		else if (UButton* Bouton = Cast<UButton>(E->Widget))
+		{
+			if (UTextBlock* Libelle = Cast<UTextBlock>(Bouton->GetChildAt(0))) Libelle->SetText(FText::FromString(Texte));
+		}
+		else if (UProgressBar* Barre = Cast<UProgressBar>(E->Widget)) Barre->SetToolTipText(FText::FromString(Texte));
+	}
+	if (E->Valeur != Valeur || E->Maximum != Maximum)
+	{
+		E->Valeur = Valeur;
+		E->Maximum = Maximum;
+		if (UProgressBar* Barre = Cast<UProgressBar>(E->Widget)) Barre->SetPercent(Maximum > 0.0 ? float(FMath::Clamp(Valeur / Maximum, 0.0, 1.0)) : 0.0f);
+		else if (UEditableTextBox* Champ = Cast<UEditableTextBox>(E->Widget))
+		{
+			(void)Champ;
+		}
+	}
+	if (E->Desactive != Desactive)
+	{
+		E->Desactive = Desactive;
+		E->Widget->SetIsEnabled(!Desactive);
+	}
+}
+
+void UHumalisInterface::Terminer()
+{
+	TArray<FString> Partis;
+	for (const auto& Paire : Elements) if (!Vus.Contains(Paire.Key)) Partis.Add(Paire.Key);
+	for (const FString& Cle : Partis)
+	{
+		if (Elements[Cle].Widget) Elements[Cle].Widget->RemoveFromParent();
+		Elements.Remove(Cle);
+	}
+	if (!bReordonner && Partis.Num() == 0) return;
+	// L'ordre des éléments de chaque place est celui de la page : on les repose dans cet ordre.
+	TArray<FHumalisElement*> Ordre;
+	for (auto& Paire : Elements) Ordre.Add(&Paire.Value);
+	Ordre.Sort([](const FHumalisElement& A, const FHumalisElement& B) { return A.Rang < B.Rang; });
+	for (auto& Paire : Places) Paire.Value->ClearChildren();
+	for (FHumalisElement* E : Ordre)
+	{
+		TObjectPtr<UVerticalBox>* Boite = Places.Find(E->Place);
+		if (!Boite) Boite = Places.Find(TEXT("page"));
+		UVerticalBoxSlot* Emplacement = (*Boite)->AddChildToVerticalBox(E->Widget);
+		Emplacement->SetPadding(FMargin(0.0f, 4.0f));
+		const FString& P = E->Place;
+		Emplacement->SetHorizontalAlignment(P.EndsWith(TEXT("droite")) ? HAlign_Right : (P == TEXT("haut") || P == TEXT("bas") || P == TEXT("centre")) ? HAlign_Center : HAlign_Left);
+	}
+}
+`;
+
+// ─── L'acteur du jeu ─────────────────────────────────────────────────────────────────
+
+export const JEU_H = String.raw`// Produit par Humalis : l'acteur du jeu. Il fait tourner la logique Humalis (HumalisLogique) 60 fois par seconde, au
+// pas fixe et avant la physique, et accorde à chaque pas la scène, la physique, les sons et l'interface.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "HumalisJeu.generated.h"
+
+class FMoteurHumalis;
+
+UCLASS()
+class AHumalisJeu : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AHumalisJeu();
+	virtual ~AHumalisJeu() override;
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Raison) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Un bouton de l'interface (« quand l'utilisateur clique sur … »). */
+	void Cliquer(const FString& Id);
+	/** Le texte d'un champ de l'interface a changé (« champ … »). */
+	void ChampChange(const FString& Id, const FString& Texte);
+
+	/** Ce que le jeu crée et doit garder en vie (actions d'entrée, matières, sons, interface). */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UObject>> Gardes;
+
+private:
+	FMoteurHumalis* Moteur = nullptr;
+};
+`;
+
+/** La table des couleurs nommées du langage (« orange »…), pour une couleur lue pendant la partie. */
+function tableCouleursCpp(): string {
+  const paires = Object.entries(COULEURS_NOMMEES).filter(([, v]) => /^#[0-9a-f]{6}$/i.test(v)).map(([k, v]) => `{ ${chaineCpp(k)}, ${chaineCpp(v)} }`);
+  return `static const std::pair<const char*, const char*> COULEURS_NOMMEES[] = {\n\t${paires.join(',\n\t')}\n};`;
+}
+
+/** L'acteur du jeu : le pont entre la logique (hm::Jeu) et Unreal. */
+export function jeuCpp(): string {
+  return JEU_CPP.replace('/*@COULEURS@*/', tableCouleursCpp());
+}
+
+const JEU_CPP = String.raw`// Produit par Humalis : l'acteur du jeu (voir HumalisJeu.h). FMoteurHumalis est le moteur que la logique appelle
+// (hm::Jeu, HumalisJeuInterface.h) : les entrées, la scène, la physique Chaos, les sons, les séquences et l'interface.
+#include "HumalisJeu.h"
+#include "HumalisReglages.h"
+#include "HumalisLogique.h"
+#include "HumalisInterface.h"
+#include "HumalisSauvegarde.h"
+#if HUMALIS_VEHICULES
+#include "HumalisVehicule.h"
+#include "ChaosWheeledVehicleMovementComponent.h"
+#endif
+
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Camera/CameraComponent.h"
+#include "CineCameraActor.h"
+#include "CineCameraComponent.h"
+#include "Components/AudioComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/Engine.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/PointLight.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "EnhancedInputSubsystems.h"
+#include "EnhancedPlayerInput.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/WorldSettings.h"
+#include "InputAction.h"
+#include "InputCoreTypes.h"
+#include "InputMappingContext.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "LevelSequence.h"
+#include "LevelSequenceActor.h"
+#include "LevelSequencePlayer.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "HAL/FileManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
+#include "Sound/SoundWave.h"
+
+#include <array>
+#include <cmath>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+DEFINE_LOG_CATEGORY_STATIC(LogHumalis, Log, All);
+
+namespace
+{
+constexpr double PAS = 1.0 / 60.0;
+constexpr double RAD = 3.14159265358979323846 / 180.0;
+constexpr double CM = 100.0;
+
+FString VersFString(const std::string& Texte) { return FString(UTF8_TO_TCHAR(Texte.c_str())); }
+std::string VersTexte(const FString& Texte) { return std::string(TCHAR_TO_UTF8(*Texte)); }
+
+const hm::Valeur* Lu(const hm::Valeur& F, const char* Champ) { return F.estFiche() ? F.fiche().trouver(Champ) : nullptr; }
+double Nb(const hm::Valeur& F, const char* Champ, double Defaut = 0.0) { const hm::Valeur* V = Lu(F, Champ); return V ? hm::nombre_ou(*V, Defaut) : Defaut; }
+bool Oui(const hm::Valeur& F, const char* Champ) { const hm::Valeur* V = Lu(F, Champ); return V && V->estBooleen() && V->booleen(); }
+std::string Tx(const hm::Valeur& F, const char* Champ) { const hm::Valeur* V = Lu(F, Champ); return V && V->estTexte() ? V->texte() : std::string(); }
+bool A(const hm::Valeur& F, const char* Champ) { const hm::Valeur* V = Lu(F, Champ); return V && !V->estRien(); }
+
+// ─── Le repère : mètres, y vers le haut (Humalis) ↔ centimètres, z vers le haut (Unreal) ───
+
+FVector VersUnreal(double X, double Y, double Z) { return FVector(-Z * CM, X * CM, Y * CM); }
+FVector DirectionVersUnreal(double X, double Y, double Z) { return FVector(-Z, X, Y); }
+void DepuisUnreal(const FVector& P, double& X, double& Y, double& Z) { X = P.Y / CM; Y = P.Z / CM; Z = -P.X / CM; }
+
+/** Un quaternion de Humalis (x, y, z, w), main droite, y vers le haut. */
+struct FQuatH { double X = 0, Y = 0, Z = 0, W = 1; };
+
+FQuatH Multiplier(const FQuatH& A, const FQuatH& B)
+{
+	return { A.W * B.X + A.X * B.W + A.Y * B.Z - A.Z * B.Y, A.W * B.Y - A.X * B.Z + A.Y * B.W + A.Z * B.X, A.W * B.Z + A.X * B.Y - A.Y * B.X + A.Z * B.W, A.W * B.W - A.X * B.X - A.Y * B.Y - A.Z * B.Z };
+}
+
+/** Les rotations d'une forme (en degrés, autour de y, puis x, puis z), comme quaternionDe du moteur de Humalis. */
+FQuatH QuaternionDe(double Rx, double Ry, double Rz)
+{
+	auto Axe = [](double Ax, double Ay, double Az, double Deg) { const double D = Deg * RAD / 2.0; const double S = std::sin(D); return FQuatH{ Ax * S, Ay * S, Az * S, std::cos(D) }; };
+	return Multiplier(Multiplier(Axe(0, 1, 0, Ry), Axe(1, 0, 0, Rx)), Axe(0, 0, 1, Rz));
+}
+
+void Tourner(const FQuatH& Q, const double V[3], double R[3])
+{
+	const double Tx = 2.0 * (Q.Y * V[2] - Q.Z * V[1]), Ty = 2.0 * (Q.Z * V[0] - Q.X * V[2]), Tz = 2.0 * (Q.X * V[1] - Q.Y * V[0]);
+	R[0] = V[0] + Q.W * Tx + (Q.Y * Tz - Q.Z * Ty);
+	R[1] = V[1] + Q.W * Ty + (Q.Z * Tx - Q.X * Tz);
+	R[2] = V[2] + Q.W * Tz + (Q.X * Ty - Q.Y * Tx);
+}
+
+/** R_UE = P · R_H · Pᵀ : la même rotation dans le repère d'Unreal (repere.ts, matriceVersUnreal). */
+FQuat VersUnreal(const FQuatH& Q)
+{
+	const double Ex[3] = { 1, 0, 0 }, Ey[3] = { 0, 1, 0 }, Ez[3] = { 0, 0, 1 };
+	double C0[3], C1[3], C2[3];
+	Tourner(Q, Ex, C0);
+	Tourner(Q, Ey, C1);
+	Tourner(Q, Ez, C2);
+	const FVector AxeX(C2[2], -C2[0], -C2[1]);
+	const FVector AxeY(-C0[2], C0[0], C0[1]);
+	const FVector AxeZ(-C1[2], C1[0], C1[1]);
+	FQuat R(FMatrix(AxeX, AxeY, AxeZ, FVector::ZeroVector));
+	R.Normalize();
+	return R;
+}
+
+/** L'inverse : une rotation d'Unreal dans le repère de Humalis. */
+FQuatH DepuisUnreal(const FQuat& Q)
+{
+	const FVector X = Q.GetAxisX(), Y = Q.GetAxisY(), Z = Q.GetAxisZ();
+	// Les images des axes de Humalis : c0 = P⁻¹(Y_UE), c1 = P⁻¹(Z_UE), c2 = -P⁻¹(X_UE), P⁻¹(u) = (u.y, u.z, -u.x).
+	const double M[3][3] = {
+		{ Y.Y, Z.Y, -X.Y },
+		{ Y.Z, Z.Z, -X.Z },
+		{ -Y.X, -Z.X, X.X },
+	};
+	FQuatH R;
+	const double Trace = M[0][0] + M[1][1] + M[2][2];
+	if (Trace > 0.0)
+	{
+		const double S = std::sqrt(Trace + 1.0) * 2.0;
+		R.W = 0.25 * S; R.X = (M[2][1] - M[1][2]) / S; R.Y = (M[0][2] - M[2][0]) / S; R.Z = (M[1][0] - M[0][1]) / S;
+	}
+	else if (M[0][0] > M[1][1] && M[0][0] > M[2][2])
+	{
+		const double S = std::sqrt(1.0 + M[0][0] - M[1][1] - M[2][2]) * 2.0;
+		R.W = (M[2][1] - M[1][2]) / S; R.X = 0.25 * S; R.Y = (M[0][1] + M[1][0]) / S; R.Z = (M[0][2] + M[2][0]) / S;
+	}
+	else if (M[1][1] > M[2][2])
+	{
+		const double S = std::sqrt(1.0 + M[1][1] - M[0][0] - M[2][2]) * 2.0;
+		R.W = (M[0][2] - M[2][0]) / S; R.X = (M[0][1] + M[1][0]) / S; R.Y = 0.25 * S; R.Z = (M[1][2] + M[2][1]) / S;
+	}
+	else
+	{
+		const double S = std::sqrt(1.0 + M[2][2] - M[0][0] - M[1][1]) * 2.0;
+		R.W = (M[1][0] - M[0][1]) / S; R.X = (M[0][2] + M[2][0]) / S; R.Y = (M[1][2] + M[2][1]) / S; R.Z = 0.25 * S;
+	}
+	return R;
+}
+
+/** Le cap (en degrés) : l'angle de l'avant (+z) autour de y, 0 vers +z, 90 vers +x (comme le moteur de Humalis). */
+double Cap(const FQuatH& Q)
+{
+	const double Avant[3] = { 0, 0, 1 };
+	double A[3];
+	Tourner(Q, Avant, A);
+	return std::atan2(A[0], A[2]) / RAD;
+}
+
+/** Un véhicule de Chaos avance vers +X ; un véhicule de Humalis vers +z : un demi-tour autour du haut les accorde. */
+const FQuat DEMI_TOUR(FVector::UpVector, UE_PI);
+
+/*@COULEURS@*/
+
+/** "#rrggbb" (ou une couleur nommée) en couleur linéaire, comme le moteur de Humalis. */
+std::optional<FLinearColor> Couleur(const hm::Valeur& V)
+{
+	if (!V.estTexte()) return std::nullopt;
+	std::string T = V.texte();
+	for (const auto& [Nom, Hexa] : COULEURS_NOMMEES) if (T == Nom) { T = Hexa; break; }
+	if (T.size() == 4 && T[0] == '#') T = std::string("#") + T[1] + T[1] + T[2] + T[2] + T[3] + T[3];
+	if (T.size() != 7 || T[0] != '#') return std::nullopt;
+	const FColor C = FColor::FromHex(VersFString(T));
+	return FLinearColor(C);
+}
+
+/** La boîte d'une fiche 3d (son centre et ses demi-tailles, ou son rayon), comme boite3d du moteur de Humalis. */
+struct FBoiteH { bool Sphere = false; double C[3] = { 0, 0, 0 }; double D[3] = { 0, 0, 0 }; double R = 0; };
+bool BoiteDe(const hm::Valeur& F, FBoiteH& B)
+{
+	hm::Boite Lue;
+	if (!hm::boite_de(F, Lue)) return false;
+	B.Sphere = Lue.sphere;
+	for (int K = 0; K < 3; ++K) { B.C[K] = Lue.c[K]; B.D[K] = Lue.d[K]; }
+	B.R = Lue.r;
+	return true;
+}
+} // namespace
+
+// ─── Le moteur ───────────────────────────────────────────────────────────────────────
+
+/** Un corps de la physique (Chaos) et la forme de la scène qu'il porte : retrouvé par la place qu'il a écrite. */
+struct FCorpsHumalis
+{
+	FString Cle;
+	FString Signature;
+	FString Genre;
+	FString Role;
+	double Dernier[3] = { 0, 0, 0 };
+	int64 Lu = -1;
+	TWeakObjectPtr<AActor> Acteur;
+	TWeakObjectPtr<UPrimitiveComponent> Racine;
+	double YCentre = 0.0;
+	/** Un personnage : son élan gardé, et le pas voulu pour cette image (en mètres). */
+	double Vitesse[3] = { 0, 0, 0 };
+	double Voulu[3] = { 0, 0, 0 };
+	double AvantPrecedent = 1.0;
+};
+
+/** Ce que le jeu a posé pour une forme sans corps : son acteur, et la fiche qui l'a fait (pour ne changer que ce qui change). */
+struct FPoseHumalis
+{
+	TWeakObjectPtr<AActor> Acteur;
+	FString Forme;
+	FString Signature;
+	bool Vu = false;
+};
+
+/** Une source de son placée (« son "…" a x, y, z ») et ce qu'elle joue. */
+struct FSourceHumalis
+{
+	TWeakObjectPtr<UAudioComponent> Composant;
+	bool Vu = false;
+};
+
+class FMoteurHumalis final : public hm::Jeu
+{
+public:
+	explicit FMoteurHumalis(AHumalisJeu& LeJeu) : Jeu(LeJeu), Logique(*this) {}
+
+	AHumalisJeu& Jeu;
+	HumalisLogique Logique;
+	UWorld* Monde = nullptr;
+	APlayerController* Joueur = nullptr;
+	ACineCameraActor* Camera = nullptr;
+	UHumalisInterface* Interface = nullptr;
+	UHumalisSauvegarde* Sauvegarde = nullptr;
+
+	double Accumulateur = 0.0;
+	int64 Pas = 0;
+	bool Premier = true;
+	bool Arrete = false;
+	TSet<FString> ErreursDites;
+
+	// L'état de la partie : les entrées de ce pas, la caméra, les corps, les acteurs posés, les sons.
+	TMap<FString, TObjectPtr<UInputAction>> Actions;
+	UInputMappingContext* Contexte = nullptr;
+	bool Pose = false;
+	FVector2D Doigt = FVector2D::ZeroVector;
+	FVector2D SourisPas = FVector2D::ZeroVector;
+	double AngleCamera = 0.0;
+	std::optional<std::array<double, 3>> Oeil;
+	double GraviteActuelle = std::nan("");
+	TArray<TSharedPtr<FCorpsHumalis>> Corps;
+	TMap<FString, FPoseHumalis> Poses;
+	TMap<FString, FSourceHumalis> Sources;
+	TWeakObjectPtr<UAudioComponent> Musique;
+	TMap<FString, TObjectPtr<UMaterialInterface>> Materiaux;
+	TMap<FString, TArray<TObjectPtr<UStaticMesh>>> Modeles;
+	TMap<FString, TObjectPtr<USoundBase>> Sons;
+	USoundAttenuation* Attenuation = nullptr;
+	bool MursEtouffent = false;
+	std::map<std::string, hm::Valeur> ChampsSaisis;
+	/** Le relevé de chaque pas (essais) : -HumalisReleve=chemin écrit la place de chaque corps qui bouge, en JSON. */
+	FString CheminReleve;
+	TArray<FString> Releve;
+	int32 QuitterApres = -1;
+
+	// ─── Le pas ───
+
+	void Commencer()
+	{
+		Monde = Jeu.GetWorld();
+		Joueur = UGameplayStatics::GetPlayerController(&Jeu, 0);
+		for (TActorIterator<ACineCameraActor> It(Monde); It; ++It) { Camera = *It; break; }
+		if (!Camera)
+		{
+			Camera = Monde->SpawnActor<ACineCameraActor>(VersUnreal(0, 2, 8), FRotator::ZeroRotator);
+		}
+		if (Joueur)
+		{
+			Joueur->SetViewTarget(Camera);
+			Joueur->bShowMouseCursor = true;
+			Joueur->bEnableClickEvents = true;
+			PreparerEntrees();
+		}
+		hm::source = "jeu";
+		hm::dossier = VersTexte(FPaths::ProjectSavedDir() / TEXT("Humalis"));
+		IFileManager::Get().MakeDirectory(*VersFString(hm::dossier), true);
+		hm::afficheur = [](const std::string& Texte, bool SurErreur) {
+			if (SurErreur) UE_LOG(LogHumalis, Warning, TEXT("%s"), *VersFString(Texte));
+			else UE_LOG(LogHumalis, Display, TEXT("%s"), *VersFString(Texte));
+		};
+		hm::stockage = std::make_unique<FStockageUnreal>(*this);
+		FParse::Value(FCommandLine::Get(), TEXT("HumalisReleve="), CheminReleve);
+		FParse::Value(FCommandLine::Get(), TEXT("HumalisQuitterApres="), QuitterApres);
+		if (HumalisLogique::a_une_interface && Joueur)
+		{
+			Interface = CreateWidget<UHumalisInterface>(Joueur, UHumalisInterface::StaticClass());
+			if (Interface)
+			{
+				Interface->Preparer(&Jeu);
+				Interface->AddToViewport();
+				Jeu.Gardes.Add(Interface);
+			}
+		}
+#if HUMALIS_PHYSIQUE
+		// Les formes posées dans le niveau par le script d'éditeur ne portent pas de corps : le jeu les recrée, invisibles,
+		// avec leur matière (sinon le sol aurait la matière d'Unreal, et non celle de la page).
+		for (TActorIterator<AStaticMeshActor> It(Monde); It; ++It) It->SetActorEnableCollision(false);
+#endif
+	}
+
+	void Tick(double Delta)
+	{
+		if (Arrete) return;
+		Accumulateur += Delta;
+		int Faits = 0;
+		while (Accumulateur >= PAS - 1e-6 && Faits < 4)
+		{
+			Accumulateur -= PAS;
+			++Faits;
+			UnPas();
+			if (Arrete) return;
+		}
+		if (Accumulateur > PAS * 4) Accumulateur = 0.0;
+	}
+
+	void Dire(const hm::Erreur& E)
+	{
+		const FString Message = E.ligne > 0 ? FString::Printf(TEXT("Erreur, ligne %d : %s"), E.ligne, *VersFString(E.raison)) : FString::Printf(TEXT("Erreur : %s"), *VersFString(E.raison));
+		if (ErreursDites.Contains(Message)) return;
+		ErreursDites.Add(Message);
+		UE_LOG(LogHumalis, Error, TEXT("%s"), *Message);
+		if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 8.0f, FColor::Red, Message);
+	}
+
+	template <typename F>
+	void Jouer(F&& Faire)
+	{
+		try
+		{
+			Faire();
+		}
+		catch (const hm::Erreur& E)
+		{
+			Dire(E);
+		}
+		catch (const hm::Quitter& Q)
+		{
+			Arrete = true;
+			UE_LOG(LogHumalis, Display, TEXT("La partie se termine (code %d)."), Q.code);
+			FPlatformMisc::RequestExitWithStatus(false, uint8(Q.code));
+		}
+	}
+
+	void UnPas()
+	{
+		++Pas;
+		LireEntrees();
+		if (Premier)
+		{
+			Premier = false;
+			Jouer([&] { Logique.etat_de_depart(); });
+			Jouer([&] { Logique.calculer(); });
+			Jouer([&] { Logique.au_chargement(); });
+			Jouer([&] { Logique.calculer(); Logique.garder(); });
+		}
+		if (HumalisLogique::a_des_images) Jouer([&] { Logique.a_chaque_image(); Logique.calculer(); Logique.garder(); });
+		if (PoseCommence)
+		{
+			PoseCommence = false;
+			Jouer([&] { Logique.quand_touche(); Logique.calculer(); Logique.garder(); });
+		}
+		hm::Liste Formes;
+		Jouer([&] { Formes = Logique.formes(); });
+		Dessiner(Formes);
+		if (Interface)
+		{
+			hm::Liste Elements;
+			Jouer([&] { Elements = Logique.interface_humalis(); });
+			Accorder(Elements);
+		}
+		SuivreLaCamera();
+		Relever();
+		if (QuitterApres >= 0 && Pas >= QuitterApres)
+		{
+			Arrete = true;
+			EcrireReleve();
+			UE_LOG(LogHumalis, Display, TEXT("Humalis : %lld pas joués, la partie s'arrête (-HumalisQuitterApres)."), Pas);
+			FPlatformMisc::RequestExitWithStatus(false, 0);
+		}
+	}
+
+	void Finir()
+	{
+		EcrireReleve();
+		hm::afficheur = nullptr;
+		hm::stockage.reset();
+	}
+
+	// ─── Les entrées (Enhanced Input) ───
+
+	bool PoseCommence = false;
+
+	/** Les touches du clavier que le langage nomme, et celles de la manette. */
+	static const TArray<TPair<FString, TArray<FKey>>>& Touches()
+	{
+		static TArray<TPair<FString, TArray<FKey>>> Liste;
+		if (Liste.Num() == 0)
+		{
+			auto T = [&](const TCHAR* Nom, std::initializer_list<FKey> Cles) { Liste.Add({ FString(TEXT("touche:")) + Nom, TArray<FKey>(Cles) }); };
+			T(TEXT("gauche"), { EKeys::Left }); T(TEXT("droite"), { EKeys::Right }); T(TEXT("haut"), { EKeys::Up }); T(TEXT("bas"), { EKeys::Down });
+			T(TEXT("espace"), { EKeys::SpaceBar }); T(TEXT("echap"), { EKeys::Escape }); T(TEXT("tab"), { EKeys::Tab }); T(TEXT("suppr"), { EKeys::Delete });
+			T(TEXT("retour"), { EKeys::BackSpace }); T(TEXT("debut"), { EKeys::Home }); T(TEXT("fin"), { EKeys::End });
+			T(TEXT("maj"), { EKeys::LeftShift, EKeys::RightShift }); T(TEXT("alt"), { EKeys::LeftAlt, EKeys::RightAlt });
+			T(TEXT("controle"), { EKeys::LeftControl, EKeys::RightControl, EKeys::LeftCommand, EKeys::RightCommand });
+			T(TEXT("entree"), { EKeys::Enter }); T(TEXT("plus"), { EKeys::Add, EKeys::Equals }); T(TEXT("moins"), { EKeys::Subtract, EKeys::Hyphen });
+			const FKey Lettres[] = { EKeys::A, EKeys::B, EKeys::C, EKeys::D, EKeys::E, EKeys::F, EKeys::G, EKeys::H, EKeys::I, EKeys::J, EKeys::K, EKeys::L, EKeys::M, EKeys::N, EKeys::O, EKeys::P, EKeys::Q, EKeys::R, EKeys::S, EKeys::T, EKeys::U, EKeys::V, EKeys::W, EKeys::X, EKeys::Y, EKeys::Z };
+			for (int32 i = 0; i < 26; ++i) Liste.Add({ FString(TEXT("touche:")) + FString::Chr(TCHAR('a' + i)), { Lettres[i] } });
+			const FKey Chiffres[] = { EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+			const FKey Pave[] = { EKeys::NumPadZero, EKeys::NumPadOne, EKeys::NumPadTwo, EKeys::NumPadThree, EKeys::NumPadFour, EKeys::NumPadFive, EKeys::NumPadSix, EKeys::NumPadSeven, EKeys::NumPadEight, EKeys::NumPadNine };
+			for (int32 i = 0; i < 10; ++i) Liste.Add({ FString(TEXT("touche:")) + FString::Chr(TCHAR('0' + i)), { Chiffres[i], Pave[i] } });
+			auto B = [&](const TCHAR* Nom, FKey Cle) { Liste.Add({ FString(TEXT("bouton:")) + Nom, { Cle } }); };
+			B(TEXT("a"), EKeys::Gamepad_FaceButton_Bottom); B(TEXT("b"), EKeys::Gamepad_FaceButton_Right); B(TEXT("x"), EKeys::Gamepad_FaceButton_Left); B(TEXT("y"), EKeys::Gamepad_FaceButton_Top);
+			B(TEXT("epaule gauche"), EKeys::Gamepad_LeftShoulder); B(TEXT("epaule droite"), EKeys::Gamepad_RightShoulder); B(TEXT("menu"), EKeys::Gamepad_Special_Right);
+			B(TEXT("haut"), EKeys::Gamepad_DPad_Up); B(TEXT("bas"), EKeys::Gamepad_DPad_Down); B(TEXT("gauche"), EKeys::Gamepad_DPad_Left); B(TEXT("droite"), EKeys::Gamepad_DPad_Right);
+			B(TEXT("gachette gauche"), EKeys::Gamepad_LeftTrigger); B(TEXT("gachette droite"), EKeys::Gamepad_RightTrigger);
+			B(TEXT("souris"), EKeys::LeftMouseButton);
+		}
+		return Liste;
+	}
+
+	void PreparerEntrees()
+	{
+		Contexte = NewObject<UInputMappingContext>(&Jeu);
+		Jeu.Gardes.Add(Contexte);
+		for (const auto& [Nom, Cles] : Touches())
+		{
+			UInputAction* Action = NewObject<UInputAction>(&Jeu, FName(*Nom.Replace(TEXT(":"), TEXT("_")).Replace(TEXT(" "), TEXT("_"))));
+			Action->ValueType = EInputActionValueType::Boolean;
+			for (const FKey& Cle : Cles) Contexte->MapKey(Action, Cle);
+			Actions.Add(Nom, Action);
+			Jeu.Gardes.Add(Action);
+		}
+		auto Axe = [&](const TCHAR* Nom, FKey Cle) {
+			UInputAction* Action = NewObject<UInputAction>(&Jeu);
+			Action->ValueType = EInputActionValueType::Axis1D;
+			Contexte->MapKey(Action, Cle);
+			Actions.Add(Nom, Action);
+			Jeu.Gardes.Add(Action);
+		};
+		Axe(TEXT("axe:horizontal"), EKeys::Gamepad_LeftX);
+		Axe(TEXT("axe:vertical"), EKeys::Gamepad_LeftY);
+		UInputAction* Souris = NewObject<UInputAction>(&Jeu);
+		Souris->ValueType = EInputActionValueType::Axis2D;
+		Contexte->MapKey(Souris, EKeys::Mouse2D);
+		Actions.Add(TEXT("souris"), Souris);
+		Jeu.Gardes.Add(Souris);
+		if (ULocalPlayer* Local = Joueur->GetLocalPlayer())
+		{
+			if (UEnhancedInputLocalPlayerSubsystem* Sous = Local->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>()) Sous->AddMappingContext(Contexte, 0);
+		}
+		Jeu.EnableInput(Joueur);
+	}
+
+	FInputActionValue Valeur(const FString& Nom) const
+	{
+		const TObjectPtr<UInputAction>* Action = Actions.Find(Nom);
+		if (!Action || !Joueur) return FInputActionValue();
+		const UEnhancedPlayerInput* Entree = Cast<UEnhancedPlayerInput>(Joueur->PlayerInput);
+		return Entree ? Entree->GetActionValue(*Action) : FInputActionValue();
+	}
+
+	void LireEntrees()
+	{
+		if (!Joueur) return;
+		const FVector2D S = Valeur(TEXT("souris")).Get<FInputActionValue::Axis2D>();
+		SourisPas = S;
+		float Mx = 0, My = 0;
+		if (Joueur->GetMousePosition(Mx, My)) Doigt = FVector2D(Mx, My);
+		const bool Maintenant = Valeur(TEXT("bouton:souris")).Get<bool>();
+		if (Maintenant && !Pose) PoseCommence = true;
+		Pose = Maintenant;
+	}
+
+	bool touche(const std::string& Nom) override { return Valeur(FString(TEXT("touche:")) + VersFString(Nom)).Get<bool>(); }
+	bool bouton(const std::string& Nom, int Manette) override { return Manette == 1 && Valeur(FString(TEXT("bouton:")) + VersFString(Nom)).Get<bool>(); }
+	double axe(const std::string& Nom, int Manette) override
+	{
+		if (Manette != 1) return 0.0;
+		double V = Valeur(FString(TEXT("axe:")) + VersFString(Nom)).Get<FInputActionValue::Axis1D>();
+		// Le levier d'Unreal compte le haut en positif ; celui de Humalis, le bas (comme le web et Godot).
+		if (Nom == "vertical") V = -V;
+		V = std::fabs(V) < 0.15 ? 0.0 : FMath::Clamp(V, -1.0, 1.0);
+		if (V != 0.0) return V;
+		const bool Horizontal = Nom == "horizontal";
+		return (bouton(Horizontal ? "droite" : "bas", Manette) ? 1.0 : 0.0) - (bouton(Horizontal ? "gauche" : "haut", Manette) ? 1.0 : 0.0);
+	}
+	double souris(const std::string& Nom) override { return (Nom == "horizontal" ? SourisPas.X : -SourisPas.Y) * 0.2; }
+	bool scene_touchee() override { return Pose; }
+
+	/** Le rayon de l'œil vers le doigt, dans le repère de Humalis. */
+	bool RayonDuDoigt(double O[3], double D[3]) const
+	{
+		FVector Origine, Direction;
+		if (!Joueur || !Joueur->DeprojectScreenPositionToWorld(Doigt.X, Doigt.Y, Origine, Direction)) return false;
+		DepuisUnreal(Origine, O[0], O[1], O[2]);
+		double Dx, Dy, Dz;
+		DepuisUnreal(Direction * CM, Dx, Dy, Dz);
+		D[0] = Dx; D[1] = Dy; D[2] = Dz;
+		return true;
+	}
+
+	hm::Valeur point() override
+	{
+		double O[3], D[3];
+		if (!RayonDuDoigt(O, D) || std::fabs(D[1]) < 1e-9) return hm::Valeur();
+		// Là où le rayon du doigt rencontre le sol (y = 0).
+		const double T = -O[1] / D[1];
+		return hm::Valeur(hm::Fiche{ { "x", hm::Valeur(O[0] + D[0] * T) }, { "y", hm::Valeur(0.0) }, { "z", hm::Valeur(O[2] + D[2] * T) } });
+	}
+
+	hm::Valeur doigts() override { return Pose ? hm::Valeur(hm::Liste{ point() }) : hm::Valeur(hm::Liste{}); }
+
+	bool objet_touche(const hm::Valeur& Fiche) override
+	{
+		FBoiteH B;
+		double O[3], D[3];
+		if (!Pose || !BoiteDe(Fiche, B) || !RayonDuDoigt(O, D)) return false;
+		if (B.Sphere)
+		{
+			const double Oc[3] = { O[0] - B.C[0], O[1] - B.C[1], O[2] - B.C[2] };
+			const double P = Oc[0] * D[0] + Oc[1] * D[1] + Oc[2] * D[2];
+			const double Q = Oc[0] * Oc[0] + Oc[1] * Oc[1] + Oc[2] * Oc[2] - B.R * B.R;
+			return P * P - Q >= 0.0 && (-P + std::sqrt(std::max(0.0, P * P - Q))) >= 0.0;
+		}
+		double TMin = -INFINITY, TMax = INFINITY;
+		for (int K = 0; K < 3; ++K)
+		{
+			const double Bas = B.C[K] - B.D[K], Haut = B.C[K] + B.D[K];
+			if (std::fabs(D[K]) < 1e-9) { if (O[K] < Bas || O[K] > Haut) return false; continue; }
+			double T1 = (Bas - O[K]) / D[K], T2 = (Haut - O[K]) / D[K];
+			if (T1 > T2) std::swap(T1, T2);
+			TMin = std::max(TMin, T1);
+			TMax = std::min(TMax, T2);
+		}
+		return TMax >= std::max(TMin, 0.0);
+	}
+
+	hm::Valeur mesures() override
+	{
+		const double Duree = Monde ? Monde->GetDeltaSeconds() * 1000.0 : 0.0;
+		return hm::Valeur(hm::Fiche{ { "images", hm::Valeur(Duree > 0 ? 1000.0 / Duree : 0.0) }, { "duree", hm::Valeur(Duree) } });
+	}
+	std::string texte_mesures() override
+	{
+		const double Duree = Monde ? Monde->GetDeltaSeconds() * 1000.0 : 0.0;
+		return VersTexte(FString::Printf(TEXT("%.0f images/s · %.1f ms"), Duree > 0 ? 1000.0 / Duree : 0.0, Duree));
+	}
+
+	// ─── Les sons ───
+
+	USoundBase* Son(const std::string& Actif)
+	{
+		const FString Chemin = VersFString(Actif);
+		if (TObjectPtr<USoundBase>* Deja = Sons.Find(Chemin)) return *Deja;
+		USoundBase* Lu = LoadObject<USoundBase>(nullptr, *Chemin);
+		if (!Lu) UE_LOG(LogHumalis, Warning, TEXT("Humalis : le son %s n'est pas importé (lancez construire.sh)."), *Chemin);
+		Sons.Add(Chemin, Lu);
+		if (Lu) Jeu.Gardes.Add(Lu);
+		return Lu;
+	}
+
+	USoundAttenuation* LAttenuation(double Portee)
+	{
+		USoundAttenuation* A = NewObject<USoundAttenuation>(&Jeu);
+		A->Attenuation.bAttenuate = true;
+		A->Attenuation.bSpatialize = true;
+		A->Attenuation.AttenuationShape = EAttenuationShape::Sphere;
+		A->Attenuation.AttenuationShapeExtents = FVector(100.0, 0, 0);
+		A->Attenuation.FalloffDistance = float(std::max(1.0, Portee) * CM);
+		A->Attenuation.bEnableOcclusion = MursEtouffent;
+		A->Attenuation.OcclusionLowPassFilterFrequency = 1200.0f;
+		A->Attenuation.OcclusionVolumeAttenuation = 0.35f;
+		A->Attenuation.OcclusionTraceChannel = ECC_WorldStatic;
+		Jeu.Gardes.Add(A);
+		return A;
+	}
+
+	void jouer_son(const std::string& Fichier, const hm::Valeur& Volume) override
+	{
+		if (USoundBase* S = Son(Fichier)) UGameplayStatics::PlaySound2D(&Jeu, S, float(hm::nombre_ou(Volume, 1.0)));
+	}
+
+	void jouer_son_3d(const std::string& Fichier, const hm::Valeur& Volume, const hm::Valeur& Depuis) override
+	{
+		USoundBase* S = Son(Fichier);
+		if (!S) return;
+		UGameplayStatics::PlaySoundAtLocation(&Jeu, S, VersUnreal(Nb(Depuis, "x"), Nb(Depuis, "y"), Nb(Depuis, "z")), float(hm::nombre_ou(Volume, 1.0)), 1.0f, 0.0f, LAttenuation(20.0));
+	}
+
+	void jouer_musique(const std::string& Fichier, bool Boucle, const hm::Valeur& Volume) override
+	{
+		arreter_musique();
+		USoundBase* S = Son(Fichier);
+		if (!S) return;
+		if (USoundWave* Onde = Cast<USoundWave>(S)) Onde->bLooping = Boucle;
+		UAudioComponent* C = UGameplayStatics::CreateSound2D(&Jeu, S, float(hm::nombre_ou(Volume, 1.0)), 1.0f, 0.0f, nullptr, true);
+		if (C) { C->Play(); Musique = C; }
+	}
+
+	void arreter_musique() override
+	{
+		if (Musique.IsValid()) Musique->Stop();
+		Musique.Reset();
+	}
+
+	void vibrer(const hm::Valeur& Duree, int Manette) override
+	{
+		if (!Joueur || Manette != 1) return;
+		const float S = float(FMath::Clamp(hm::nombre_ou(Duree, 0.0), 0.0, 5.0));
+		Joueur->PlayDynamicForceFeedback(0.7f, S, true, true, true, true);
+	}
+
+	void tourner_camera(const hm::Valeur& Degres) override { AngleCamera += hm::nombre_ou(Degres, 0.0); }
+
+	// ─── Les séquences (« jouer la sequence ») ───
+
+	void jouer_sequence(const std::string& Nom) override
+	{
+		// L'actif de la séquence : /Game/Sequences/<Nom> (le script d'éditeur des séquences, étape U5, le crée).
+		FString Pascal;
+		bool Majuscule = true;
+		for (const TCHAR C : VersFString(Nom))
+		{
+			if (C < 128 && FChar::IsAlnum(C)) { Pascal.AppendChar(Majuscule ? FChar::ToUpper(C) : C); Majuscule = false; }
+			else Majuscule = true;
+		}
+		if (Pascal.IsEmpty()) Pascal = TEXT("SequenceHumalis");
+		if (!FChar::IsAlpha(Pascal[0])) Pascal = TEXT("Seq") + Pascal;
+		Pascal = Pascal.Left(48);
+		const FString Chemin = FString::Printf(TEXT("/Game/Sequences/%s.%s"), *Pascal, *Pascal);
+		ULevelSequence* Sequence = LoadObject<ULevelSequence>(nullptr, *Chemin);
+		if (!Sequence)
+		{
+			UE_LOG(LogHumalis, Warning, TEXT("Humalis : la séquence %s n'est pas dans le projet (construisez les séquences avec construire.sh)."), *Chemin);
+			return;
+		}
+		ALevelSequenceActor* Acteur = nullptr;
+		ULevelSequencePlayer* Lecteur = ULevelSequencePlayer::CreateLevelSequencePlayer(Monde, Sequence, FMovieSceneSequencePlaybackSettings(), Acteur);
+		if (Lecteur) Lecteur->Play();
+	}
+
+	// ─── Les champs de l'interface et la mémoire ───
+
+	hm::Valeur champ(const std::string& Id) override
+	{
+		auto It = ChampsSaisis.find(Id);
+		return It == ChampsSaisis.end() ? hm::Valeur("") : It->second;
+	}
+	void remplir_champ(const std::string& Id, const hm::Valeur& V) override { ChampsSaisis[Id] = V.estRien() ? hm::Valeur("") : V; }
+
+	/** La sauvegarde d'Unreal : une seule place (« Humalis »), relue au premier besoin. */
+	UHumalisSauvegarde& LaSauvegarde()
+	{
+		if (!Sauvegarde)
+		{
+			Sauvegarde = Cast<UHumalisSauvegarde>(UGameplayStatics::LoadGameFromSlot(TEXT("Humalis"), 0));
+			if (!Sauvegarde) Sauvegarde = Cast<UHumalisSauvegarde>(UGameplayStatics::CreateSaveGameObject(UHumalisSauvegarde::StaticClass()));
+			Jeu.Gardes.Add(Sauvegarde);
+		}
+		return *Sauvegarde;
+	}
+	bool Enregistrer() { return UGameplayStatics::SaveGameToSlot(&LaSauvegarde(), TEXT("Humalis"), 0); }
+
+	hm::Valeur lire_memoire(const std::string& Cle, const hm::Valeur& Defaut) override
+	{
+		const FString* Texte = LaSauvegarde().Entrees.Find(TEXT("memoire:") + VersFString(Cle));
+		if (!Texte) return Defaut;
+		try { return hm::lire_json(hm::Valeur(VersTexte(*Texte))); }
+		catch (const hm::Erreur&) { return Defaut; }
+	}
+	void garder_memoire(const std::string& Cle, const hm::Valeur& V) override
+	{
+		const FString Texte = VersFString(hm::en_json(V));
+		FString& Place = LaSauvegarde().Entrees.FindOrAdd(TEXT("memoire:") + VersFString(Cle));
+		if (Place == Texte) return;
+		Place = Texte;
+		Enregistrer();
+	}
+
+	/** Les parties et les succès (hm::Stockage) dans la même sauvegarde. */
+	struct FStockageUnreal final : hm::Stockage
+	{
+		explicit FStockageUnreal(FMoteurHumalis& M) : Moteur(M) {}
+		FMoteurHumalis& Moteur;
+		bool ecrire(const std::string& Cle, const std::string& Contenu) override { Moteur.LaSauvegarde().Entrees.Add(VersFString(Cle), VersFString(Contenu)); return Moteur.Enregistrer(); }
+		std::optional<std::string> lire(const std::string& Cle) override
+		{
+			const FString* T = Moteur.LaSauvegarde().Entrees.Find(VersFString(Cle));
+			if (!T) return std::nullopt;
+			return VersTexte(*T);
+		}
+		bool supprimer(const std::string& Cle) override { Moteur.LaSauvegarde().Entrees.Remove(VersFString(Cle)); return Moteur.Enregistrer(); }
+		std::vector<std::string> lister() override
+		{
+			std::vector<std::string> R;
+			for (const auto& Paire : Moteur.LaSauvegarde().Entrees) if (!Paire.Key.StartsWith(TEXT("memoire:"))) R.push_back(VersTexte(Paire.Key));
+			return R;
+		}
+	};
+
+	// ─── La scène : les formes accordées avec des acteurs ───
+
+	UMaterialInterface* Materiau(const FString& Chemin)
+	{
+		if (TObjectPtr<UMaterialInterface>* Deja = Materiaux.Find(Chemin)) return *Deja;
+		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Chemin);
+		Materiaux.Add(Chemin, M);
+		if (M) Jeu.Gardes.Add(M);
+		return M;
+	}
+
+	const TArray<TObjectPtr<UStaticMesh>>& MaillagesDe(const FString& Dossier)
+	{
+		if (const TArray<TObjectPtr<UStaticMesh>>* Deja = Modeles.Find(Dossier)) return *Deja;
+		TArray<TObjectPtr<UStaticMesh>>& Liste = Modeles.Add(Dossier);
+		IAssetRegistry& Registre = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+		TArray<FAssetData> Actifs;
+		Registre.GetAssetsByPath(FName(*Dossier), Actifs, true);
+		for (const FAssetData& Actif : Actifs)
+		{
+			if (UStaticMesh* M = Cast<UStaticMesh>(Actif.GetAsset())) { Liste.Add(M); Jeu.Gardes.Add(M); }
+		}
+		if (Liste.Num() == 0) UE_LOG(LogHumalis, Warning, TEXT("Humalis : aucun maillage dans %s (lancez construire.sh pour importer le modèle)."), *Dossier);
+		return Liste;
+	}
+
+	/** La matière d'une forme : le matériau de la page, sinon sa couleur sur le matériau de base du moteur. */
+	void Habiller(UStaticMeshComponent* C, const hm::Valeur& F)
+	{
+		const std::string Mat = Tx(F, "materiau");
+		if (!Mat.empty())
+		{
+			if (UMaterialInterface* M = Materiau(VersFString(Mat))) { C->SetMaterial(0, M); return; }
+		}
+		const hm::Valeur* Coul = Lu(F, "couleur");
+		const FLinearColor Teinte = Coul ? Couleur(*Coul).value_or(FLinearColor(0.8f, 0.8f, 0.8f)) : FLinearColor(0.8f, 0.8f, 0.8f);
+		UMaterialInstanceDynamic* D = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0));
+		if (!D)
+		{
+			UMaterialInterface* Base = Materiau(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+			if (!Base) return;
+			D = UMaterialInstanceDynamic::Create(Base, C);
+			C->SetMaterial(0, D);
+		}
+		D->SetVectorParameterValue(TEXT("Color"), Teinte);
+	}
+
+	/** Le maillage du moteur d'une forme (cube, sphère, plan), à l'échelle de sa fiche (en mètres). */
+	static UStaticMesh* MaillageMoteur(const FString& Forme)
+	{
+		const TCHAR* Chemin = Forme == TEXT("sphere") ? TEXT("/Engine/BasicShapes/Sphere.Sphere") : Forme == TEXT("plan") ? TEXT("/Engine/BasicShapes/Plane.Plane") : TEXT("/Engine/BasicShapes/Cube.Cube");
+		return LoadObject<UStaticMesh>(nullptr, Chemin);
+	}
+
+	static FVector EchelleMoteur(const FString& Forme, const hm::Valeur& F)
+	{
+		const double E = Nb(F, "echelle", 1.0);
+		if (Forme == TEXT("sphere")) { const double D = Nb(F, "rayon", 1.0) * 2.0 * E; return FVector(D, D, D); }
+		if (Forme == TEXT("plan")) return FVector(Nb(F, "profondeur", 1.0) * E, Nb(F, "largeur", 1.0) * E, 1.0);
+		return FVector(Nb(F, "profondeur", 1.0) * E, Nb(F, "largeur", 1.0) * E, Nb(F, "hauteur", 1.0) * E);
+	}
+
+	AActor* NouvelActeur(const FTransform& Place)
+	{
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AActor* A = Monde->SpawnActor<AActor>(AActor::StaticClass(), Place, P);
+		return A;
+	}
+
+	UStaticMeshComponent* AjouterMaillage(AActor* A, UStaticMesh* M, USceneComponent* Parent)
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
+		C->SetStaticMesh(M);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetMobility(EComponentMobility::Movable);
+		if (Parent) C->SetupAttachment(Parent);
+		else A->SetRootComponent(C);
+		C->RegisterComponent();
+		return C;
+	}
+
+	FTransform PlaceDe(const hm::Valeur& F) const
+	{
+		const FQuatH Q = QuaternionDe(Nb(F, "rx"), Nb(F, "ry"), Nb(F, "rz"));
+		return FTransform(VersUnreal(Q), VersUnreal(Nb(F, "x"), Nb(F, "y"), Nb(F, "z")));
+	}
+
+	/** Une forme sans corps (cube, sphère, plan, modèle, lumières, dessin écrit à la main) : posée, puis suivie. */
+	void Poser(const hm::Valeur& F)
+	{
+		const FString Cle = VersFString(Tx(F, "cle"));
+		const FString Forme = VersFString(Tx(F, "forme"));
+		// La signature : ce qui oblige à recréer l'acteur (le genre, le modèle, la classe jointe).
+		const FString Signature = Forme + TEXT("|") + VersFString(Tx(F, "modele")) + TEXT("|") + VersFString(Tx(F, "classe"));
+		FPoseHumalis* P = Poses.Find(Cle);
+		if (P && (!P->Acteur.IsValid() || P->Signature != Signature))
+		{
+			if (P->Acteur.IsValid()) P->Acteur->Destroy();
+			Poses.Remove(Cle);
+			P = nullptr;
+		}
+		if (!P)
+		{
+			FPoseHumalis Nouvelle;
+			Nouvelle.Forme = Forme;
+			Nouvelle.Signature = Signature;
+			Nouvelle.Acteur = Creer(F, Forme);
+			if (!Nouvelle.Acteur.IsValid()) return;
+			P = &Poses.Add(Cle, Nouvelle);
+		}
+		P->Vu = true;
+		Mettre(F, Forme, P->Acteur.Get());
+	}
+
+	AActor* Creer(const hm::Valeur& F, const FString& Forme)
+	{
+		const FTransform Place = PlaceDe(F);
+		if (Forme == TEXT("cube") || Forme == TEXT("sphere") || Forme == TEXT("plan"))
+		{
+			AActor* A = NouvelActeur(Place);
+			AjouterMaillage(A, MaillageMoteur(Forme), nullptr);
+			return A;
+		}
+		if (Forme == TEXT("modele"))
+		{
+			AActor* A = NouvelActeur(Place);
+			USceneComponent* Racine = NewObject<USceneComponent>(A);
+			A->SetRootComponent(Racine);
+			Racine->SetMobility(EComponentMobility::Movable);
+			Racine->RegisterComponent();
+			for (UStaticMesh* M : MaillagesDe(VersFString(Tx(F, "modele")))) AjouterMaillage(A, M, Racine);
+			return A;
+		}
+		if (Forme == TEXT("lumiere"))
+		{
+			APointLight* L = Monde->SpawnActor<APointLight>(Place.GetLocation(), FRotator::ZeroRotator);
+			if (L) L->GetLightComponent()->SetMobility(EComponentMobility::Movable);
+			return L;
+		}
+		if (Forme == TEXT("soleil"))
+		{
+			ADirectionalLight* L = Monde->SpawnActor<ADirectionalLight>(FVector(0, 0, 500), FRotator::ZeroRotator);
+			if (L) L->GetLightComponent()->SetMobility(EComponentMobility::Movable);
+			return L;
+		}
+#if HUMALIS_NATIFS
+		if (Forme == TEXT("natif"))
+		{
+			UClass* Classe = HumalisClasseNative(VersFString(Tx(F, "nom")));
+			if (!Classe) return nullptr;
+			FActorSpawnParameters Parametres;
+			Parametres.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			AActor* A = Monde->SpawnActor<AActor>(Classe, Place, Parametres);
+			if (A) ReglerNatif(A, F);
+			return A;
+		}
+#endif
+		return nullptr;
+	}
+
+#if HUMALIS_NATIFS
+	/** P13 : les réglages de la scène (« avec hauteur des vagues 0,5 ») renseignent les UPROPERTY du même nom. */
+	static FString NomDePropriete(const std::string& Reglage)
+	{
+		FString R;
+		bool Majuscule = true;
+		for (const TCHAR C : VersFString(Reglage))
+		{
+			if (!FChar::IsAlnum(C)) { Majuscule = true; continue; }
+			R.AppendChar(Majuscule ? FChar::ToUpper(C) : C);
+			Majuscule = false;
+		}
+		return R;
+	}
+
+	void ReglerNatif(AActor* A, const hm::Valeur& F)
+	{
+		const hm::Valeur* Reglages = Lu(F, "reglages");
+		if (!Reglages || !Reglages->estFiche()) return;
+		for (const auto& [Nom, V] : Reglages->fiche().champs)
+		{
+			const FString Propriete = NomDePropriete(Nom);
+			FProperty* P = A->GetClass()->FindPropertyByName(FName(*Propriete));
+			if (!P) continue;
+			void* Adresse = P->ContainerPtrToValuePtr<void>(A);
+			if (FDoubleProperty* D = CastField<FDoubleProperty>(P)) D->SetPropertyValue(Adresse, hm::nombre_ou(V, 0.0));
+			else if (FFloatProperty* Fl = CastField<FFloatProperty>(P)) Fl->SetPropertyValue(Adresse, float(hm::nombre_ou(V, 0.0)));
+			else if (FIntProperty* I = CastField<FIntProperty>(P)) I->SetPropertyValue(Adresse, int32(hm::nombre_ou(V, 0.0)));
+			else if (FBoolProperty* B = CastField<FBoolProperty>(P)) B->SetPropertyValue(Adresse, V.estBooleen() && V.booleen());
+			else if (FStrProperty* S = CastField<FStrProperty>(P)) S->SetPropertyValue(Adresse, VersFString(hm::en_texte(V)));
+		}
+	}
+#endif
+
+	void Mettre(const hm::Valeur& F, const FString& Forme, AActor* A)
+	{
+		if (Forme == TEXT("cube") || Forme == TEXT("sphere") || Forme == TEXT("plan"))
+		{
+			A->SetActorTransform(PlaceDe(F));
+			A->SetActorScale3D(EchelleMoteur(Forme, F));
+			if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(A->GetRootComponent()))
+			{
+				Habiller(C, F);
+				C->SetCastShadow(!Oui(F, "sans_ombre"));
+			}
+			return;
+		}
+		if (Forme == TEXT("modele"))
+		{
+			const double E = Nb(F, "echelle", 1.0);
+			A->SetActorTransform(PlaceDe(F));
+			A->SetActorScale3D(FVector(E, E, E));
+			return;
+		}
+		if (Forme == TEXT("lumiere"))
+		{
+			APointLight* L = Cast<APointLight>(A);
+			A->SetActorLocation(VersUnreal(Nb(F, "x"), Nb(F, "y"), Nb(F, "z")));
+			if (UPointLightComponent* C = L ? Cast<UPointLightComponent>(L->GetLightComponent()) : nullptr)
+			{
+				C->SetIntensity(float(Nb(F, "intensite", 1.0) * 5000.0));
+				C->SetAttenuationRadius(float(Nb(F, "portee", 10.0) * CM));
+				if (const hm::Valeur* V = Lu(F, "couleur")) if (auto Lin = Couleur(*V)) C->SetLightColor(*Lin);
+			}
+			return;
+		}
+		if (Forme == TEXT("soleil"))
+		{
+			const FVector Direction = DirectionVersUnreal(Nb(F, "dx", 1.0), Nb(F, "dy", -2.0), Nb(F, "dz", -1.0));
+			A->SetActorRotation(Direction.Rotation());
+			if (ADirectionalLight* L = Cast<ADirectionalLight>(A))
+			{
+				L->GetLightComponent()->SetIntensity(float(Nb(F, "intensite", 3.0) * 2.0));
+				if (const hm::Valeur* V = Lu(F, "couleur")) if (auto Lin = Couleur(*V)) L->GetLightComponent()->SetLightColor(*Lin);
+			}
+			return;
+		}
+		if (Forme == TEXT("natif")) A->SetActorLocation(VersUnreal(Nb(F, "x"), Nb(F, "y"), Nb(F, "z")));
+	}
+
+	// ─── La caméra ───
+
+	hm::Valeur CameraVue;
+	bool CameraFixe = true;
+
+	static double FocaleDeChamp(double Champ) { return 12.0 / std::tan(FMath::Clamp(Champ, 5.0, 160.0) * RAD / 2.0); }
+
+	void SuivreLaCamera()
+	{
+		if (!Camera) return;
+		UCineCameraComponent* C = Camera->GetCineCameraComponent();
+		const hm::Valeur& Cam = CameraVue;
+		if (Cam.estRien() || (CameraFixe && AngleCamera == 0.0)) return;
+		double Champ = 60.0;
+		if (A(Cam, "focale")) C->SetCurrentFocalLength(float(FMath::Clamp(Nb(Cam, "focale", 50.0), 10.0, 300.0)));
+		else
+		{
+			Champ = FMath::Clamp(Nb(Cam, "champ", 60.0), 10.0, 170.0);
+			C->SetCurrentFocalLength(float(FocaleDeChamp(Champ)));
+		}
+		if (A(Cam, "ouverture")) C->SetCurrentAperture(float(FMath::Clamp(Nb(Cam, "ouverture", 2.8), 1.0, 22.0)));
+		std::array<double, 3> OeilVu, Cible;
+		if (Tx(Cam, "forme") == "poursuite")
+		{
+			const hm::Valeur* Suivie = Lu(Cam, "suit");
+			FBoiteH B;
+			double Vise[3] = { 0, 0, 0 };
+			if (Suivie && BoiteDe(*Suivie, B)) for (int K = 0; K < 3; ++K) Vise[K] = B.C[K];
+			const double D = std::max(0.1, Nb(Cam, "distance", 6.0));
+			const double Tour = ((Suivie ? Nb(*Suivie, "rotation") : 0.0) + AngleCamera) * RAD;
+			std::array<double, 3> Voulu = { Vise[0] - std::sin(Tour) * D, Vise[1] + D / 3.0, Vise[2] - std::cos(Tour) * D };
+			const bool Murs = Oui(Cam, "sans_traverser");
+			const std::array<double, 3> Regard = { Vise[0], Vise[1] + 1.0, Vise[2] };
+			if (Murs) Voulu = SansTraverser(Regard, Voulu);
+			if (!Oeil) Oeil = Voulu;
+			else for (int K = 0; K < 3; ++K) (*Oeil)[K] += (Voulu[K] - (*Oeil)[K]) * 0.15;
+			OeilVu = Murs ? SansTraverser(Regard, *Oeil) : *Oeil;
+			Cible = { Vise[0], Vise[1], Vise[2] };
+		}
+		else
+		{
+			OeilVu = { Nb(Cam, "x"), Nb(Cam, "y", 2.0), Nb(Cam, "z", 8.0) };
+			Cible = { Nb(Cam, "cx"), Nb(Cam, "cy"), Nb(Cam, "cz") };
+			if (AngleCamera != 0.0)
+			{
+				const double V[3] = { Cible[0] - OeilVu[0], 0, Cible[2] - OeilVu[2] };
+				const double An = -AngleCamera * RAD;
+				Cible = { OeilVu[0] + V[0] * std::cos(An) - V[2] * std::sin(An), Cible[1], OeilVu[2] + V[0] * std::sin(An) + V[2] * std::cos(An) };
+			}
+		}
+		const FVector Ici = VersUnreal(OeilVu[0], OeilVu[1], OeilVu[2]);
+		const FVector Vers = VersUnreal(Cible[0], Cible[1], Cible[2]);
+		Camera->SetActorLocationAndRotation(Ici, (Vers - Ici).Rotation());
+	}
+
+	/** Le rayon le plus proche, dans le repère de Humalis : sa fraction (0 à 1), ou rien. Les murs seuls : les corps immobiles. */
+	std::optional<double> Lancer(const double O[3], const double D[3], double L, const AActor* Sauf, bool MursSeuls) const
+	{
+		if (!Monde || L <= 0.0) return std::nullopt;
+		FCollisionQueryParams Q(TEXT("HumalisRayon"), false);
+		if (Sauf) Q.AddIgnoredActor(Sauf);
+		FCollisionObjectQueryParams Objets;
+		Objets.AddObjectTypesToQuery(ECC_WorldStatic);
+		if (!MursSeuls) { Objets.AddObjectTypesToQuery(ECC_WorldDynamic); Objets.AddObjectTypesToQuery(ECC_PhysicsBody); Objets.AddObjectTypesToQuery(ECC_Pawn); Objets.AddObjectTypesToQuery(ECC_Vehicle); }
+		FHitResult Coup;
+		const FVector Debut = VersUnreal(O[0], O[1], O[2]);
+		const FVector Fin = VersUnreal(O[0] + D[0] * L, O[1] + D[1] * L, O[2] + D[2] * L);
+		if (!Monde->LineTraceSingleByObjectType(Coup, Debut, Fin, Objets, Q)) return std::nullopt;
+		return double(Coup.Time);
+	}
+
+	/** « sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui (comme le moteur de Humalis). */
+	std::array<double, 3> SansTraverser(const std::array<double, 3>& Cible, const std::array<double, 3>& OeilVoulu) const
+	{
+		auto Devant = [&](const std::array<double, 3>& De, const std::array<double, 3>& Vers) {
+			const double V[3] = { Vers[0] - De[0], Vers[1] - De[1], Vers[2] - De[2] };
+			const double L = std::hypot(V[0], V[1], V[2]);
+			if (L < 1e-3) return Vers;
+			const double D[3] = { V[0] / L, V[1] / L, V[2] / L };
+			const double O[3] = { De[0], De[1], De[2] };
+			const std::optional<double> F = Lancer(O, D, L, nullptr, true);
+			if (!F) return Vers;
+			const double Recul = std::max(0.0, *F * L - 0.25);
+			return std::array<double, 3>{ De[0] + D[0] * Recul, De[1] + D[1] * Recul, De[2] + D[2] * Recul };
+		};
+		const std::array<double, 3> Libre = Devant(Cible, OeilVoulu);
+		const double Voulu = std::hypot(OeilVoulu[0] - Cible[0], OeilVoulu[1] - Cible[1], OeilVoulu[2] - Cible[2]);
+		const double Garde = std::hypot(Libre[0] - Cible[0], Libre[1] - Cible[1], Libre[2] - Cible[2]);
+		if (Garde >= Voulu - 1e-3) return OeilVoulu;
+		return Devant(Cible, { Libre[0], Libre[1] + (Voulu - Garde) * 0.8, Libre[2] });
+	}
+
+	// ─── Le dessin d'un pas ───
+
+	void Dessiner(const hm::Liste& Formes)
+	{
+		for (auto& Paire : Poses) Paire.Value.Vu = false;
+		for (auto& Paire : Sources) Paire.Value.Vu = false;
+		hm::Liste Solides;
+		CameraVue = hm::Valeur();
+		CameraFixe = true;
+		for (const hm::Valeur& F : Formes)
+		{
+			const std::string Forme = Tx(F, "forme");
+			const bool Fixe = Oui(F, "fixe");
+			if (A(F, "ph")) { Solides.push_back(F); continue; }
+			if (Forme == "vue" || Forme == "poursuite") { CameraVue = F; CameraFixe = Fixe; continue; }
+			if (Fixe) continue;
+			if (Forme == "son") { Placer(F); continue; }
+			if (Forme == "acoustique") { MursEtouffent = Oui(F, "murs"); continue; }
+			if (Forme == "ambiante") continue;
+			Poser(F);
+		}
+		TArray<FString> Partis;
+		for (const auto& Paire : Poses) if (!Paire.Value.Vu) Partis.Add(Paire.Key);
+		for (const FString& Cle : Partis)
+		{
+			if (Poses[Cle].Acteur.IsValid()) Poses[Cle].Acteur->Destroy();
+			Poses.Remove(Cle);
+		}
+		TArray<FString> Muettes;
+		for (const auto& Paire : Sources) if (!Paire.Value.Vu) Muettes.Add(Paire.Key);
+		for (const FString& Cle : Muettes)
+		{
+			if (Sources[Cle].Composant.IsValid()) Sources[Cle].Composant->Stop();
+			Sources.Remove(Cle);
+		}
+#if HUMALIS_PHYSIQUE
+		Synchroniser(Solides);
+#endif
+	}
+
+	/** « son "…" a x, y, z » : une source qui joue en boucle à sa place (ou sur une fiche suivie), atténuée avec la distance. */
+	void Placer(const hm::Valeur& F)
+	{
+		const FString Cle = VersFString(Tx(F, "k"));
+		const hm::Valeur* Suivie = Lu(F, "suit");
+		const hm::Valeur& Ou = Suivie ? *Suivie : F;
+		const FVector Ici = VersUnreal(Nb(Ou, "x"), Nb(Ou, "y"), Nb(Ou, "z"));
+		FSourceHumalis* S = Sources.Find(Cle);
+		if (!S || !S->Composant.IsValid())
+		{
+			USoundBase* Joue = Son(Tx(F, "son"));
+			if (!Joue) return;
+			if (USoundWave* Onde = Cast<USoundWave>(Joue)) Onde->bLooping = true;
+			UAudioComponent* C = UGameplayStatics::SpawnSoundAtLocation(&Jeu, Joue, Ici, FRotator::ZeroRotator, float(Nb(F, "volume", 1.0)), 1.0f, 0.0f, LAttenuation(Nb(F, "portee", 20.0)), nullptr, false);
+			if (!C) return;
+			FSourceHumalis Nouvelle;
+			Nouvelle.Composant = C;
+			S = &Sources.Add(Cle, Nouvelle);
+		}
+		S->Vu = true;
+		S->Composant->SetWorldLocation(Ici);
+		S->Composant->SetVolumeMultiplier(float(Nb(F, "volume", 1.0)));
+	}
+
+	// ─── La physique (Chaos), comme le moteur de Humalis et la cible Godot ───
+
+	static bool MemePlace(const FCorpsHumalis& C, const hm::Valeur& F)
+	{
+		return F.estFiche() && C.Dernier[0] == Nb(F, "x") && C.Dernier[1] == Nb(F, "y") && C.Dernier[2] == Nb(F, "z");
+	}
+
+	/** Ce qui distingue deux corps d'une même ligne : changer sa taille, sa masse ou sa matière en crée un autre. */
+	static FString SignatureDe(const hm::Valeur& F)
+	{
+		FString S = VersFString(Tx(F, "forme")) + TEXT("|") + VersFString(Tx(F, "ph"));
+		for (const char* Champ : { "largeur", "hauteur", "profondeur", "rayon", "echelle", "masse", "rebond", "frottement", "roues" }) S += FString::Printf(TEXT("|%.17g"), Nb(F, Champ, -1.0));
+		S += TEXT("|") + VersFString(Tx(F, "modele"));
+		if (Tx(F, "ph") == "fixe") for (const char* Champ : { "rx", "ry", "rz" }) S += FString::Printf(TEXT("|%.17g"), Nb(F, Champ));
+		return S;
+	}
+
+	FCorpsHumalis* Trouver(const hm::Valeur& Fiche, bool PourRelire = false)
+	{
+		if (!Fiche.estFiche()) return nullptr;
+		for (const TSharedPtr<FCorpsHumalis>& C : Corps)
+		{
+			if (MemePlace(*C, Fiche) && (!PourRelire || (C->Role == TEXT("mobile") && C->Lu != Pas))) return C.Get();
+		}
+		return nullptr;
+	}
+
+	void Synchroniser(const hm::Liste& Formes)
+	{
+		TArray<TSharedPtr<FCorpsHumalis>> Libres = Corps;
+		std::vector<const hm::Valeur*> Restent;
+		for (const hm::Valeur& F : Formes)
+		{
+			const FString K = VersFString(Tx(F, "k"));
+			const FString S = SignatureDe(F);
+			int32 Trouve = INDEX_NONE;
+			for (int32 i = 0; i < Libres.Num(); ++i) if (Libres[i]->Cle == K && Libres[i]->Signature == S && MemePlace(*Libres[i], F)) { Trouve = i; break; }
+			if (Trouve != INDEX_NONE) { Accorder(*Libres[Trouve], F); Libres.RemoveAt(Trouve); }
+			else Restent.push_back(&F);
+		}
+		std::vector<const hm::Valeur*> Nouvelles;
+		for (const hm::Valeur* F : Restent)
+		{
+			const FString K = VersFString(Tx(*F, "k"));
+			const FString S = SignatureDe(*F);
+			int32 Trouve = INDEX_NONE;
+			for (int32 i = 0; i < Libres.Num(); ++i) if (Libres[i]->Cle == K && Libres[i]->Signature == S) { Trouve = i; break; }
+			if (Trouve != INDEX_NONE) { Teleporter(*Libres[Trouve], *F); Accorder(*Libres[Trouve], *F); Libres.RemoveAt(Trouve); }
+			else Nouvelles.push_back(F);
+		}
+		for (const TSharedPtr<FCorpsHumalis>& C : Libres)
+		{
+			if (C->Acteur.IsValid()) C->Acteur->Destroy();
+			Corps.Remove(C);
+		}
+		for (const hm::Valeur* F : Nouvelles)
+		{
+			TSharedPtr<FCorpsHumalis> C = CreerCorps(*F);
+			if (C) { Corps.Add(C); Accorder(*C, *F); }
+		}
+	}
+
+	/** Ce qu'une forme change sur son corps à chaque pas sans le recréer : sa matière, sa couleur, son ombre. */
+	void Accorder(FCorpsHumalis& C, const hm::Valeur& F)
+	{
+		if (!C.Acteur.IsValid() || Oui(F, "fixe")) return;
+		TArray<UStaticMeshComponent*> Maillages;
+		C.Acteur->GetComponents<UStaticMeshComponent>(Maillages);
+		if (C.Genre == TEXT("cube") || C.Genre == TEXT("sphere") || C.Genre == TEXT("plan"))
+		{
+			for (UStaticMeshComponent* M : Maillages) { Habiller(M, F); M->SetCastShadow(!Oui(F, "sans_ombre")); }
+		}
+	}
+
+	void Teleporter(FCorpsHumalis& C, const hm::Valeur& F)
+	{
+		const double Place[3] = { Nb(F, "x"), Nb(F, "y"), Nb(F, "z") };
+		if (AActor* Acteur = C.Acteur.Get())
+		{
+			if (C.Genre == TEXT("personnage"))
+			{
+				Acteur->SetActorLocation(VersUnreal(Place[0], Place[1] + C.YCentre, Place[2]), false, nullptr, ETeleportType::TeleportPhysics);
+			}
+			else
+			{
+				const FQuatH Q = C.Role == TEXT("fixe") ? QuaternionDe(Nb(F, "rx"), Nb(F, "ry"), Nb(F, "rz")) : RotationDe(C);
+				const double Decalage[3] = { 0.0, C.YCentre, 0.0 };
+				double D[3];
+				Tourner(Q, Decalage, D);
+				FQuat Rotation = VersUnreal(Q);
+				if (C.Genre == TEXT("vehicule")) Rotation = Rotation * DEMI_TOUR;
+				Acteur->SetActorLocationAndRotation(VersUnreal(Place[0] + D[0], Place[1] + D[1], Place[2] + D[2]), Rotation, false, nullptr, ETeleportType::TeleportPhysics);
+				if (C.Racine.IsValid()) C.Racine->WakeAllRigidBodies();
+			}
+		}
+		C.Dernier[0] = Place[0]; C.Dernier[1] = Place[1]; C.Dernier[2] = Place[2];
+	}
+
+	UPhysicalMaterial* Matiere(const hm::Valeur& F)
+	{
+		UPhysicalMaterial* M = NewObject<UPhysicalMaterial>(&Jeu);
+		M->Friction = float(std::max(0.0, Nb(F, "frottement", 0.5)));
+		M->StaticFriction = M->Friction;
+		M->Restitution = float(FMath::Clamp(Nb(F, "rebond", 0.0), 0.0, 1.0));
+		// Comme Jolt : le rebond le plus fort des deux corps l'emporte.
+		M->bOverrideRestitutionCombineMode = true;
+		M->RestitutionCombineMode = EFrictionCombineMode::Max;
+		Jeu.Gardes.Add(M);
+		return M;
+	}
+
+	TSharedPtr<FCorpsHumalis> CreerCorps(const hm::Valeur& F)
+	{
+		TSharedPtr<FCorpsHumalis> C = MakeShared<FCorpsHumalis>();
+		C->Cle = VersFString(Tx(F, "k"));
+		C->Signature = SignatureDe(F);
+		C->Genre = VersFString(Tx(F, "forme"));
+		C->Role = VersFString(Tx(F, "ph"));
+		C->Dernier[0] = Nb(F, "x"); C->Dernier[1] = Nb(F, "y"); C->Dernier[2] = Nb(F, "z");
+		const bool Mobile = C->Role == TEXT("mobile");
+		const bool Visible = !Oui(F, "fixe");
+		const double E = Nb(F, "echelle", 1.0);
+		const FQuatH Q = QuaternionDe(Nb(F, "rx"), Nb(F, "ry"), Nb(F, "rz"));
+		FActorSpawnParameters Parametres;
+		Parametres.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (C->Genre == TEXT("personnage"))
+		{
+			// Une capsule debout dont les pieds sont à sa place ; elle glisse le long des murs, monte les marches de 40 cm.
+			const double H = std::max(0.5, Nb(F, "hauteur", 1.8));
+			const double R = std::min(0.3, H / 4.0);
+			C->YCentre = H / 2.0;
+			ACharacter* P = Monde->SpawnActor<ACharacter>(ACharacter::StaticClass(), VersUnreal(C->Dernier[0], C->Dernier[1] + H / 2.0, C->Dernier[2]), FRotator::ZeroRotator, Parametres);
+			if (!P) return nullptr;
+			P->GetCapsuleComponent()->SetCapsuleSize(float(R * CM), float(H / 2.0 * CM));
+			UCharacterMovementComponent* M = P->GetCharacterMovement();
+			M->SetWalkableFloorAngle(50.0f);
+			M->MaxStepHeight = 40.0f;
+			M->MaxWalkSpeed = 100000.0f;
+			M->MaxAcceleration = 1e7f;
+			M->BrakingDecelerationWalking = 0.0f;
+			M->GroundFriction = 0.0f;
+			M->AirControl = 1.0f;
+			M->bRunPhysicsWithNoController = true;
+			M->SetMovementMode(MOVE_Falling);
+			C->Acteur = P;
+			C->Racine = P->GetCapsuleComponent();
+			return C;
+		}
+#if HUMALIS_VEHICULES
+		if (C->Genre == TEXT("vehicule"))
+		{
+			const double Rr = HUMALIS_RAYON_ROUES / CM;
+			const double L = std::max(0.2, Nb(F, "largeur", 2.0));
+			const double H = std::max(Rr + 0.1, Nb(F, "hauteur", 1.4));
+			const double Pr = std::max(0.4, Nb(F, "profondeur", 4.0));
+			const double Hy = (H - Rr) / 2.0;
+			C->YCentre = Rr + Hy;
+			const double Decalage[3] = { 0.0, C->YCentre, 0.0 };
+			double D[3];
+			Tourner(Q, Decalage, D);
+			const FTransform Place(VersUnreal(Q) * DEMI_TOUR, VersUnreal(C->Dernier[0] + D[0], C->Dernier[1] + D[1], C->Dernier[2] + D[2]));
+			AHumalisVehicule* V = Monde->SpawnActorDeferred<AHumalisVehicule>(AHumalisVehicule::StaticClass(), Place, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (!V) return nullptr;
+			V->Regler(FVector(Pr / 2.0 * CM, L / 2.0 * CM, Hy * CM), float(std::max(0.001, Nb(F, "masse", 1200.0))), int32(Nb(F, "roues", 4.0)), float(std::max(0.0, Nb(F, "frottement", 0.5))), float(FMath::Clamp(Nb(F, "rebond", 0.0), 0.0, 1.0)));
+			V->FinishSpawning(Place);
+			// Le modèle : posé sous la caisse (sa place d'origine est au sol), tourné pour regarder vers l'avant de Humalis.
+			if (Visible)
+			{
+				USceneComponent* Pivot = NewObject<USceneComponent>(V);
+				Pivot->SetupAttachment(V->Caisse);
+				Pivot->SetRelativeLocation(FVector(0, 0, -C->YCentre * CM));
+				Pivot->SetRelativeRotation(DEMI_TOUR.Inverse());
+				Pivot->RegisterComponent();
+				for (UStaticMesh* M : MaillagesDe(VersFString(Tx(F, "modele")))) AjouterMaillage(V, M, Pivot);
+			}
+			C->Acteur = V;
+			C->Racine = V->Caisse;
+			return C;
+		}
+#endif
+		// Un corps rigide : sa forme de collision (une boîte, une sphère, une dalle de 10 cm sous un plan), sa masse, sa matière.
+		AActor* Acteur = NouvelActeur(FTransform(VersUnreal(Q), VersUnreal(C->Dernier[0], C->Dernier[1], C->Dernier[2])));
+		UPrimitiveComponent* Racine = nullptr;
+		if (C->Genre == TEXT("sphere"))
+		{
+			USphereComponent* S = NewObject<USphereComponent>(Acteur);
+			S->SetSphereRadius(float(std::max(0.005, Nb(F, "rayon", 1.0) * E) * CM));
+			Racine = S;
+		}
+		else
+		{
+			UBoxComponent* B = NewObject<UBoxComponent>(Acteur);
+			if (C->Genre == TEXT("plan")) B->SetBoxExtent(FVector(std::max(0.005, Nb(F, "profondeur", 1.0) * E / 2.0) * CM, std::max(0.005, Nb(F, "largeur", 1.0) * E / 2.0) * CM, 5.0));
+			else B->SetBoxExtent(FVector(std::max(0.005, Nb(F, "profondeur", 1.0) * E / 2.0) * CM, std::max(0.005, Nb(F, "largeur", 1.0) * E / 2.0) * CM, std::max(0.005, Nb(F, "hauteur", 1.0) * E / 2.0) * CM));
+			Racine = B;
+		}
+		Acteur->SetRootComponent(Racine);
+		Racine->SetMobility(EComponentMobility::Movable);
+		Racine->SetCollisionProfileName(Mobile ? TEXT("PhysicsActor") : TEXT("BlockAll"));
+		if (!Mobile) Racine->SetCollisionObjectType(ECC_WorldStatic);
+		Racine->SetPhysMaterialOverride(Matiere(F));
+		Racine->RegisterComponent();
+		if (C->Genre == TEXT("plan")) { Racine->AddLocalOffset(FVector(0, 0, -5.0)); }
+		if (Mobile)
+		{
+			Racine->SetSimulatePhysics(true);
+			Racine->SetMassOverrideInKg(NAME_None, float(std::max(0.001, Nb(F, "masse", 1.0))), true);
+			Racine->SetLinearDamping(0.05f);
+			Racine->SetAngularDamping(0.05f);
+			Racine->SetEnableGravity(true);
+		}
+		if (Visible)
+		{
+			if (C->Genre == TEXT("modele"))
+			{
+				for (UStaticMesh* M : MaillagesDe(VersFString(Tx(F, "modele")))) AjouterMaillage(Acteur, M, Racine)->SetRelativeScale3D(FVector(E, E, E));
+			}
+			else
+			{
+				UStaticMeshComponent* M = AjouterMaillage(Acteur, MaillageMoteur(C->Genre), Racine);
+				M->SetWorldScale3D(EchelleMoteur(C->Genre, F));
+				if (C->Genre == TEXT("plan")) M->SetRelativeLocation(FVector(0, 0, 5.0));
+			}
+		}
+		C->Acteur = Acteur;
+		C->Racine = Racine;
+		return C;
+	}
+
+	FQuatH RotationDe(const FCorpsHumalis& C) const
+	{
+		if (C.Genre == TEXT("personnage") || !C.Acteur.IsValid()) return FQuatH{};
+		FQuat Q = C.Acteur->GetActorQuat();
+		if (C.Genre == TEXT("vehicule")) Q = Q * DEMI_TOUR.Inverse();
+		return DepuisUnreal(Q);
+	}
+
+	/** L'état d'un corps dans le repère de Humalis : sa place d'origine, sa vitesse, son cap, au sol ou non. */
+	struct FEtat { double X = 0, Y = 0, Z = 0, Vx = 0, Vy = 0, Vz = 0, Rotation = 0; bool AuSol = false; FQuatH Q; };
+
+	FEtat Lire(const FCorpsHumalis& C) const
+	{
+		FEtat E;
+		AActor* Acteur = C.Acteur.Get();
+		if (!Acteur) return E;
+		E.Q = RotationDe(C);
+		const double Decalage[3] = { 0.0, C.YCentre, 0.0 };
+		double D[3] = { 0, 0, 0 };
+		if (C.Genre == TEXT("personnage")) D[1] = C.YCentre;
+		else Tourner(E.Q, Decalage, D);
+		double X, Y, Z;
+		DepuisUnreal(Acteur->GetActorLocation(), X, Y, Z);
+		E.X = X - D[0]; E.Y = Y - D[1]; E.Z = Z - D[2];
+		FVector V = FVector::ZeroVector;
+		if (const ACharacter* P = Cast<ACharacter>(Acteur))
+		{
+			V = P->GetCharacterMovement()->Velocity;
+			E.AuSol = P->GetCharacterMovement()->IsMovingOnGround();
+		}
+		else if (C.Racine.IsValid()) V = C.Racine->GetPhysicsLinearVelocity();
+#if HUMALIS_VEHICULES
+		if (const AHumalisVehicule* Ve = Cast<AHumalisVehicule>(Acteur))
+		{
+			for (int32 i = 0; i < Ve->Mouvement->GetNumWheels(); ++i) if (Ve->Mouvement->GetWheelState(i).bIsValid && Ve->Mouvement->GetWheelState(i).bInContact) E.AuSol = true;
+		}
+#endif
+		DepuisUnreal(V, E.Vx, E.Vy, E.Vz);
+		E.Rotation = Cap(E.Q);
+		return E;
+	}
+
+	hm::Valeur relire(const hm::Valeur& Fiche, const std::vector<std::string>& Champs) override
+	{
+		FCorpsHumalis* C = Trouver(Fiche, true);
+		if (!C) return Fiche;
+		const FEtat E = Lire(*C);
+		C->Dernier[0] = E.X; C->Dernier[1] = E.Y; C->Dernier[2] = E.Z;
+		C->Lu = Pas;
+		hm::Valeur R = Fiche;
+		hm::Fiche& Champs_ = R.ficheAChanger();
+		for (const std::string& K : Champs)
+		{
+			if (K == "x") Champs_.place(K) = hm::Valeur(E.X);
+			else if (K == "y") Champs_.place(K) = hm::Valeur(E.Y);
+			else if (K == "z") Champs_.place(K) = hm::Valeur(E.Z);
+			else if (K == "vitesseX") Champs_.place(K) = hm::Valeur(E.Vx);
+			else if (K == "vitesseY") Champs_.place(K) = hm::Valeur(E.Vy);
+			else if (K == "vitesseZ") Champs_.place(K) = hm::Valeur(E.Vz);
+			else if (K == "rotation") Champs_.place(K) = hm::Valeur(E.Rotation);
+			else if (K == "auSol") Champs_.place(K) = hm::Valeur(E.AuSol);
+		}
+		return R;
+	}
+
+	hm::Valeur relire_liste(const hm::Valeur& Liste, const std::vector<std::string>& Champs) override
+	{
+		if (!Liste.estListe()) return Liste;
+		hm::Liste R;
+		for (const hm::Valeur& F : Liste.liste()) R.push_back(relire(F, Champs));
+		return hm::Valeur(R);
+	}
+
+	/** Le pas de la physique, en tête de « a chaque image » : la gravité de la scène, puis les personnages. */
+	void avancer_physique() override
+	{
+		double G = 9.81;
+		Jouer([&] { G = hm::nombre_ou(Logique.gravite(), 9.81); });
+		if (G != GraviteActuelle && Monde && Monde->GetWorldSettings())
+		{
+			GraviteActuelle = G;
+			AWorldSettings* Reglages = Monde->GetWorldSettings();
+			Reglages->bGlobalGravitySet = true;
+			Reglages->GlobalGravityZ = float(-G * CM);
+			Reglages->bWorldGravitySet = true;
+			Reglages->WorldGravityZ = float(-G * CM);
+		}
+		for (const TSharedPtr<FCorpsHumalis>& C : Corps)
+		{
+			if (C->Genre == TEXT("personnage")) AvancerPersonnage(*C, G);
+#if HUMALIS_VEHICULES
+			else if (C->Genre == TEXT("vehicule"))
+			{
+				// La commande ne sert qu'un pas : elle revient à zéro, jusqu'au prochain « conduire ».
+				if (AHumalisVehicule* V = Cast<AHumalisVehicule>(C->Acteur.Get()))
+				{
+					V->Mouvement->SetThrottleInput(0.0f);
+					V->Mouvement->SetSteeringInput(0.0f);
+					V->Mouvement->SetBrakeInput(0.0f);
+				}
+			}
+#endif
+		}
+	}
+
+	void AvancerPersonnage(FCorpsHumalis& C, double G)
+	{
+		ACharacter* P = Cast<ACharacter>(C.Acteur.Get());
+		if (!P) return;
+		UCharacterMovementComponent* M = P->GetCharacterMovement();
+		(void)G;
+		// L'élan gardé, freiné au sol ; la pesanteur, en l'air, est celle d'Unreal (la gravité de la scène).
+		if (M->IsMovingOnGround()) { C.Vitesse[0] *= 0.8; C.Vitesse[2] *= 0.8; }
+		FVector V = DirectionVersUnreal(C.Vitesse[0] + C.Voulu[0] / PAS, 0.0, C.Vitesse[2] + C.Voulu[2] / PAS) * CM;
+		V.Z = M->Velocity.Z;
+		M->Velocity = V;
+		C.Voulu[0] = C.Voulu[1] = C.Voulu[2] = 0.0;
+	}
+
+	void pousser(const hm::Valeur& Fiche, const hm::Valeur& X, const hm::Valeur& Y, const hm::Valeur& Z) override
+	{
+		FCorpsHumalis* C = Trouver(Fiche);
+		if (!C || C->Role != TEXT("mobile")) return;
+		const double V[3] = { hm::nombre_ou(X, 0.0), hm::nombre_ou(Y, 0.0), hm::nombre_ou(Z, 0.0) };
+		if (C->Genre == TEXT("personnage"))
+		{
+			C->Vitesse[0] += V[0]; C->Vitesse[2] += V[2];
+			if (ACharacter* P = Cast<ACharacter>(C->Acteur.Get()))
+			{
+				UCharacterMovementComponent* M = P->GetCharacterMovement();
+				M->Velocity.Z += V[1] * CM;
+				if (V[1] > 0.0) M->SetMovementMode(MOVE_Falling);
+			}
+			return;
+		}
+		if (C->Racine.IsValid())
+		{
+			C->Racine->SetPhysicsLinearVelocity(DirectionVersUnreal(V[0], V[1], V[2]) * CM, true);
+			C->Racine->WakeAllRigidBodies();
+		}
+	}
+
+	void appliquer_force(const hm::Valeur& Fiche, const hm::Valeur& X, const hm::Valeur& Y, const hm::Valeur& Z) override
+	{
+		FCorpsHumalis* C = Trouver(Fiche);
+		if (!C || C->Role != TEXT("mobile")) return;
+		const double F[3] = { hm::nombre_ou(X, 0.0), hm::nombre_ou(Y, 0.0), hm::nombre_ou(Z, 0.0) };
+		if (C->Genre == TEXT("personnage"))
+		{
+			// Un personnage pèse 70 kg.
+			C->Vitesse[0] += (F[0] / 70.0) * PAS; C->Vitesse[2] += (F[2] / 70.0) * PAS;
+			if (ACharacter* P = Cast<ACharacter>(C->Acteur.Get())) P->GetCharacterMovement()->Velocity.Z += (F[1] / 70.0) * PAS * CM;
+			return;
+		}
+		// En newtons : Unreal compte les forces en kg·cm/s².
+		if (C->Racine.IsValid()) C->Racine->AddForce(DirectionVersUnreal(F[0], F[1], F[2]) * CM, NAME_None, false);
+	}
+
+	void conduire(const hm::Valeur& Fiche, const hm::Valeur& Acceleration, const hm::Valeur& Direction, const hm::Valeur& Frein) override
+	{
+#if HUMALIS_VEHICULES
+		FCorpsHumalis* C = Trouver(Fiche);
+		if (!C || C->Genre != TEXT("vehicule")) return;
+		AHumalisVehicule* V = Cast<AHumalisVehicule>(C->Acteur.Get());
+		if (!V) return;
+		double Avant = FMath::Clamp(hm::nombre_ou(Acceleration, 0.0), -1.0, 1.0);
+		const double Droite = FMath::Clamp(hm::nombre_ou(Direction, 0.0), -1.0, 1.0);
+		double Freinage = std::max(0.0, FMath::Clamp(hm::nombre_ou(Frein, 0.0), -1.0, 1.0));
+		// Changer de sens : d'abord s'arrêter (comme le moteur de Humalis).
+		if (C->AvantPrecedent * Avant < 0.0)
+		{
+			const double Va = V->Mouvement->GetForwardSpeed() / CM;
+			if ((Avant > 0.0 && Va < -0.1) || (Avant < 0.0 && Va > 0.1)) { Avant = 0.0; Freinage = 1.0; }
+			else C->AvantPrecedent = Avant;
+		}
+		if (Avant < 0.0 && V->Mouvement->GetTargetGear() >= 0) V->Mouvement->SetTargetGear(-1, true);
+		else if (Avant > 0.0 && V->Mouvement->GetTargetGear() < 0) V->Mouvement->SetTargetGear(1, true);
+		V->Mouvement->SetThrottleInput(float(std::fabs(Avant)));
+		V->Mouvement->SetSteeringInput(float(Droite));
+		V->Mouvement->SetBrakeInput(float(Freinage));
+		if (Avant != 0.0 || Droite != 0.0 || Freinage != 0.0) V->Caisse->WakeAllRigidBodies();
+#else
+		(void)Fiche; (void)Acceleration; (void)Direction; (void)Frein;
+#endif
+	}
+
+	void deplacer_personnage(const hm::Valeur& Fiche, const hm::Valeur& X, const hm::Valeur& Y, const hm::Valeur& Z) override
+	{
+		FCorpsHumalis* C = Trouver(Fiche);
+		if (!C || C->Genre != TEXT("personnage")) return;
+		C->Voulu[0] += hm::nombre_ou(X, 0.0); C->Voulu[1] += hm::nombre_ou(Y, 0.0); C->Voulu[2] += hm::nombre_ou(Z, 0.0);
+	}
+
+	double vitesse_de(const hm::Valeur& Fiche) override
+	{
+		FCorpsHumalis* C = Trouver(Fiche);
+		if (!C) return 0.0;
+		const FEtat E = Lire(*C);
+		return std::hypot(E.Vx, E.Vy, E.Vz);
+	}
+
+	hm::Valeur rayon(const hm::Valeur& Fiche, const hm::Valeur& Dx, const hm::Valeur& Dy, const hm::Valeur& Dz, const hm::Valeur& Longueur) override
+	{
+		const double O[3] = { Nb(Fiche, "x"), Nb(Fiche, "y"), Nb(Fiche, "z") };
+		const double L = std::max(0.0, hm::nombre_ou(Longueur, 0.0));
+		double N = std::hypot(hm::nombre_ou(Dx, 0.0), hm::nombre_ou(Dy, 0.0), hm::nombre_ou(Dz, 0.0));
+		if (N == 0.0) N = 1.0;
+		const double D[3] = { hm::nombre_ou(Dx, 0.0) / N, hm::nombre_ou(Dy, 0.0) / N, hm::nombre_ou(Dz, 0.0) / N };
+		auto Fiche_ = [&](bool Touche, double Distance) {
+			return hm::Valeur(hm::Fiche{ { "touche", hm::Valeur(Touche) }, { "distance", hm::Valeur(Distance) }, { "x", hm::Valeur(O[0] + D[0] * Distance) }, { "y", hm::Valeur(O[1] + D[1] * Distance) }, { "z", hm::Valeur(O[2] + D[2] * Distance) } });
+		};
+		if (L == 0.0) return Fiche_(false, L);
+		FCorpsHumalis* C = Trouver(Fiche);
+		const std::optional<double> F = Lancer(O, D, L, C ? C->Acteur.Get() : nullptr, false);
+		return F ? Fiche_(true, *F * L) : Fiche_(false, L);
+	}
+
+	/** « si caisse touche mur » : un vrai contact quand les deux fiches sont des corps (leurs formes se touchent, à 1 cm près). */
+	int contact(const hm::Valeur& Fa, const hm::Valeur& Fb) override
+	{
+		FCorpsHumalis* Ca = Trouver(Fa);
+		FCorpsHumalis* Cb = Trouver(Fb);
+		if (!Ca || !Cb) return -1;
+		if (!Ca->Racine.IsValid() || !Cb->Racine.IsValid()) return 0;
+		TArray<FOverlapResult> Chevauchements;
+		FCollisionShape Forme = Ca->Racine->GetCollisionShape(1.0f);
+		const FCollisionQueryParams Q(TEXT("HumalisContact"), false, Ca->Acteur.Get());
+		Monde->OverlapMultiByObjectType(Chevauchements, Ca->Racine->GetComponentLocation(), Ca->Racine->GetComponentQuat(), FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), Forme, Q);
+		for (const FOverlapResult& R : Chevauchements) if (R.GetActor() == Cb->Acteur.Get()) return 1;
+		return 0;
+	}
+
+	// ─── L'interface ───
+
+	void Accorder(const hm::Liste& Elements)
+	{
+		Interface->Commencer();
+		for (const hm::Valeur& E : Elements)
+		{
+			const std::string Genre = Tx(E, "genre");
+			const hm::Valeur* Texte = Lu(E, "texte");
+			const FString T = Texte ? VersFString(hm::texte_calcul(*Texte)) : FString();
+			const hm::Valeur* Options = Lu(E, "options");
+			const std::string Taille = Options ? Tx(*Options, "taille") : std::string();
+			int32 Points = int32(Nb(E, "taille_defaut", 16.0));
+			if (Taille == "grande") Points = Points * 3 / 2;
+			else if (Taille == "petite") Points = Points * 3 / 4;
+			Interface->Element(VersFString(Tx(E, "cle")), VersFString(Tx(E, "place")), VersFString(Genre), T, Nb(E, "valeur", -1.0), Nb(E, "maximum", -1.0), Oui(E, "desactive"), VersFString(Tx(E, "id")), VersFString(Tx(E, "indice")), Points);
+		}
+		Interface->Terminer();
+	}
+
+	// ─── Le relevé des essais ───
+
+	void Relever()
+	{
+		if (CheminReleve.IsEmpty()) return;
+		FString Ligne = FString::Printf(TEXT("{\"pas\":%lld,\"corps\":["), Pas);
+		bool PremierCorps = true;
+		for (const TSharedPtr<FCorpsHumalis>& C : Corps)
+		{
+			if (C->Role != TEXT("mobile")) continue;
+			const FEtat E = Lire(*C);
+			Ligne += FString::Printf(TEXT("%s{\"cle\":\"%s\",\"genre\":\"%s\",\"x\":%.17g,\"y\":%.17g,\"z\":%.17g,\"vx\":%.17g,\"vy\":%.17g,\"vz\":%.17g,\"rotation\":%.17g,\"auSol\":%s}"), PremierCorps ? TEXT("") : TEXT(","), *C->Cle.ReplaceCharWithEscapedChar(), *C->Genre, E.X, E.Y, E.Z, E.Vx, E.Vy, E.Vz, E.Rotation, E.AuSol ? TEXT("true") : TEXT("false"));
+			PremierCorps = false;
+		}
+		Ligne += TEXT("]}");
+		Releve.Add(Ligne);
+	}
+
+	void EcrireReleve()
+	{
+		if (CheminReleve.IsEmpty() || Releve.Num() == 0) return;
+		FFileHelper::SaveStringArrayToFile(Releve, *CheminReleve);
+		Releve.Reset();
+	}
+};
+
+// ─── L'acteur ────────────────────────────────────────────────────────────────────────
+
+AHumalisJeu::AHumalisJeu()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	// La logique joue avant la physique : ce qu'elle demande (pousser, conduire) est pris par le pas de Chaos qui suit.
+	PrimaryActorTick.TickGroup = TG_PrePhysics;
+}
+
+AHumalisJeu::~AHumalisJeu()
+{
+	delete Moteur;
+}
+
+void AHumalisJeu::BeginPlay()
+{
+	Super::BeginPlay();
+	Moteur = new FMoteurHumalis(*this);
+	Moteur->Commencer();
+}
+
+void AHumalisJeu::EndPlay(const EEndPlayReason::Type Raison)
+{
+	if (Moteur)
+	{
+		Moteur->Finir();
+		delete Moteur;
+		Moteur = nullptr;
+	}
+	Super::EndPlay(Raison);
+}
+
+void AHumalisJeu::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (Moteur) Moteur->Tick(DeltaSeconds);
+}
+
+void AHumalisJeu::Cliquer(const FString& Id)
+{
+	if (!Moteur) return;
+	const std::string Nom = VersTexte(Id);
+	Moteur->Jouer([&] { Moteur->Logique.clic(Nom); Moteur->Logique.calculer(); Moteur->Logique.garder(); });
+}
+
+void AHumalisJeu::ChampChange(const FString& Id, const FString& Texte)
+{
+	if (Moteur) Moteur->ChampsSaisis[VersTexte(Id)] = hm::Valeur(VersTexte(Texte));
+}
+`;

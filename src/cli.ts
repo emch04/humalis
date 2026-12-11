@@ -869,7 +869,7 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
   // Les dessins 3d écrits à la main : le fichier de chaque plateforme, lu ici pour toutes les cibles.
   for (const d of application.dessins3d ?? []) {
     d.contenus = {};
-    for (const plateforme of ['web', 'apple', 'android', 'windows', 'godot'] as const) {
+    for (const plateforme of ['web', 'apple', 'android', 'windows', 'godot', 'unreal'] as const) {
       const fichier = d[plateforme];
       if (fichier === undefined) continue;
       const res = resoudreFichierProjet(ici, fichier);
@@ -881,6 +881,11 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
         return undefined;
       }
       d.contenus[plateforme] = readFileSync(res.chemin, 'utf8');
+      // P13 : la classe C++ pour Unreal a son en-tête voisin (Ocean.cpp, Ocean.h), confiné de même dans le projet.
+      if (plateforme === 'unreal') {
+        const entete = resoudreFichierProjet(ici, fichier.replace(/\.cpp$/i, '.h'));
+        if (entete.ok) d.contenus.unrealEntete = readFileSync(entete.chemin, 'utf8');
+      }
     }
   }
   for (const media of mediasLocaux(application)) {

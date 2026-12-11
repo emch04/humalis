@@ -44,6 +44,18 @@ import {
 } from './repere.js';
 import { SCRIPT_CAPTURER_APERCU_PY, SCRIPT_CONSTRUIRE_PROJET_PY } from './scripts-python.js';
 import { MARQUE_UNREAL, VERSION_UNREAL } from './version.js';
+import {
+  DOSSIERS_DU_JEU_INI,
+  compilerModulePs1,
+  compilerModuleSh,
+  estJeuInteractif,
+  formeFixeUnreal,
+  genererProjetJeuUnreal,
+  lisezmoiDuJeu,
+  modulesEtGreffonsDuJeu,
+  reglagesMoteurDuJeu,
+  scriptJouerSh,
+} from './jeu-projet.js';
 
 export { MARQUE_UNREAL, VERSION_UNREAL };
 
@@ -477,6 +489,7 @@ function extraireSceneUnreal(
   carte: string,
   options: OptionsUnreal,
   ressourcesGenerees: Map<string, string>,
+  jeuInteractif = false,
 ): { donnees: DonneesSceneUnreal; copies3d: { fichier: string; vers: string }[]; diagnostics: Diagnostic[] } {
   const env = construireEnvironnementPage(ecran);
   const diagnostics: Diagnostic[] = [];
@@ -969,6 +982,9 @@ function extraireSceneUnreal(
 
   const parcourir = (noeuds: NoeudVue[], envLocal: Map<string, ValeurStatique>): void => {
     for (const n of noeuds) {
+      // Un jeu (U6) : le niveau ne reçoit que ce qui est écrit en toutes lettres au premier niveau de la scène (et la caméra
+      // de départ) ; le reste est placé par le module C++ du jeu, à chaque image.
+      if (jeuInteractif && (n.type !== 'forme' || !(formeFixeUnreal(n as FormeRI) || ['vue', 'poursuite'].includes((n as FormeRI).genre)))) continue;
       if (n.type === 'forme') {
         traiterForme(n as FormeRI, envLocal);
       } else if (n.type === 'repetition') {
@@ -1073,14 +1089,15 @@ function extraireSceneUnreal(
 
 // ─── Fichiers de configuration, scripts et documentation ─────────────────
 
-function fichierUproject(description: string): string {
+function fichierUproject(description: string, jeu?: { Modules: object[]; Plugins: { Name: string; Enabled: boolean }[] }): string {
   const contenu = {
     FileVersion: 3,
     EngineAssociation: VERSION_UNREAL,
     Category: '',
     Description: description,
-    Modules: [],
+    Modules: jeu?.Modules ?? [],
     Plugins: [
+      ...(jeu?.Plugins ?? []),
       { Name: 'PythonScriptPlugin', Enabled: true },
       { Name: 'EditorScriptingUtilities', Enabled: true },
       { Name: 'Interchange', Enabled: true },
@@ -1093,7 +1110,7 @@ function fichierUproject(description: string): string {
   return `${JSON.stringify(contenu, null, 2)}\n`;
 }
 
-function defaultEngineIni(scene: SceneRI): string {
+function defaultEngineIni(scene: SceneRI, jeu?: { carte: string[]; sections: string[] }): string {
   return [
     `; Produit par Humalis : réglages du moteur Unreal Engine ${VERSION_UNREAL} (Lumen, Nanite, Virtual Shadow Maps, SM6).`,
     '',
@@ -1101,7 +1118,9 @@ function defaultEngineIni(scene: SceneRI): string {
     'GameDefaultMap=/Game/Cartes/Principale.Principale',
     'EditorStartupMap=/Game/Cartes/Principale.Principale',
     'ServerDefaultMap=/Game/Cartes/Principale.Principale',
+    ...(jeu?.carte ?? []),
     '',
+    ...(jeu?.sections ?? []),
     '[/Script/Engine.RendererSettings]',
     'r.AllowStaticLighting=False',
     'r.DynamicGlobalIlluminationMethod=1',
@@ -1128,7 +1147,7 @@ function defaultEngineIni(scene: SceneRI): string {
   ].join('\n');
 }
 
-function defaultGameIni(titre: string, description: string): string {
+function defaultGameIni(titre: string, description: string, jeu = false): string {
   return [
     '; Produit par Humalis : identité du projet Unreal Engine.',
     '',
@@ -1136,6 +1155,7 @@ function defaultGameIni(titre: string, description: string): string {
     `ProjectName=${valeurIni(titre)}`,
     `Description=${valeurIni(description)}`,
     '',
+    ...(jeu ? DOSSIERS_DU_JEU_INI : []),
   ].join('\n');
 }
 
@@ -1149,7 +1169,7 @@ function defaultEditorIni(): string {
   ].join('\n');
 }
 
-function scriptConstruireSh(nomProjet: string): string {
+function scriptConstruireSh(nomProjet: string, jeu = false): string {
   return `#!/bin/sh
 # Produit par Humalis (cible unreal) : assemble le niveau /Game/Cartes/Principale dans Unreal Engine ${VERSION_UNREAL}.
 # Option --apercu : rend ensuite une image hors écran dans Rendus/apercu.png (sans fenêtre).
@@ -1193,15 +1213,15 @@ EDITEUR=$(trouver_editeur) || {
   exit 1
 }
 
-"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_projet.py" -Unattended -NoSplash
-
+${jeu ? compilerModuleSh(nomProjet) : ''}"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_projet.py" -Unattended -NoSplash
+${jeu ? '"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_jeu.py" -Unattended -NoSplash\n' : ''}
 if [ "\${1:-}" = "--apercu" ]; then
   "$EDITEUR" "$PROJET" -Unattended -NoSplash -RenderOffScreen -ExecutePythonScript="$ICI/Scripts/capturer_apercu.py"
 fi
 `;
 }
 
-function scriptConstruirePs1(nomProjet: string): string {
+function scriptConstruirePs1(nomProjet: string, jeu = false): string {
   return `# Produit par Humalis (cible unreal) : assemble le niveau /Game/Cartes/Principale dans Unreal Engine ${VERSION_UNREAL}.
 # Option -Apercu : rend ensuite une image hors écran dans Rendus\\apercu.png (sans fenêtre).
 param(
@@ -1225,10 +1245,10 @@ function Trouver-Editeur {
 }
 
 $Editeur = Trouver-Editeur
-$Script = Join-Path $Ici 'Scripts\\construire_projet.py'
+${jeu ? compilerModulePs1(nomProjet) : ''}$Script = Join-Path $Ici 'Scripts\\construire_projet.py'
 & $Editeur $Projet '-run=pythonscript' "-script=$Script" '-Unattended' '-NoSplash'
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
+${jeu ? "$ScriptJeu = Join-Path $Ici 'Scripts\\\\construire_jeu.py'\n& $Editeur $Projet '-run=pythonscript' \"-script=$ScriptJeu\" '-Unattended' '-NoSplash'\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n" : ''}
 if ($Apercu) {
   $ScriptCapture = Join-Path $Ici 'Scripts\\capturer_apercu.py'
   & $Editeur $Projet '-Unattended' '-NoSplash' '-RenderOffScreen' "-ExecutePythonScript=$ScriptCapture"
@@ -1297,6 +1317,9 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
   const diagnostics: Diagnostic[] = [];
   const donneesScenes: DonneesSceneUnreal[] = [];
   const nomsCartesUtilises = new Set<string>();
+  // U6 : un programme interactif (a chaque image, événements, physique, interface) reçoit un module C++ ; une scène et sa
+  // vidéo restent sans C++ (§ 8.1 du plan). Le jeu joue la scène principale : seule sa carte est filtrée.
+  const interactif = estJeuInteractif(application, ecran, scene);
 
   for (let idx = 0; idx < scenes3d.length; idx++) {
     const sc = scenes3d[idx]!;
@@ -1304,7 +1327,7 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
     let nomCarte = idx === 0 ? 'Principale' : nomProjetUnreal(sc.nom);
     if (nomsCartesUtilises.has(nomCarte)) nomCarte = `${nomCarte}_${idx}`;
     nomsCartesUtilises.add(nomCarte);
-    const extrait = extraireSceneUnreal(application, ec, sc, options.nom, `/Game/Cartes/${nomCarte}`, options, ressourcesGenerees);
+    const extrait = extraireSceneUnreal(application, ec, sc, options.nom, `/Game/Cartes/${nomCarte}`, options, ressourcesGenerees, idx === 0 && interactif);
     donneesScenes.push(extrait.donnees);
     diagnostics.push(...extrait.diagnostics);
     for (const c of extrait.copies3d) {
@@ -1313,6 +1336,11 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
         copies3dGlobal.push(c);
       }
     }
+  }
+  const projetJeu = interactif ? genererProjetJeuUnreal(application, ecran, scene, nomProjet, options.source) : undefined;
+  if (projetJeu) {
+    diagnostics.push(...projetJeu.diagnostics);
+    if (projetJeu.diagnostics.some((d) => d.gravite === 'erreur')) return { fichiers: new Map(), diagnostics };
   }
 
   for (const autre of scenes) {
@@ -1330,7 +1358,7 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
     scenes: donneesScenes,
   };
 
-  const chaqueImage = ecran.gestionnaires.find((g) => g.declencheur === 'image');
+  const chaqueImage = projetJeu ? undefined : ecran.gestionnaires.find((g) => g.declencheur === 'image');
   if (chaqueImage) {
     diagnostics.push({
       gravite: 'avertissement',
@@ -1342,21 +1370,39 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
   const fichiers = new Map<string, string>([
     [MARQUE_UNREAL, `Ce dossier a été produit par Humalis (cible unreal) depuis « ${options.source} » : une nouvelle compilation le remplace.\n`],
     ['.gitignore', '# Fichiers générés par Unreal Engine\nBinaries/\nDerivedDataCache/\nIntermediate/\nSaved/\nRendus/\n*.VC.db\n*.sln\n'],
-    [`${nomProjet}.uproject`, fichierUproject(donneesPrincipale.scene.description)],
-    ['Config/DefaultEngine.ini', defaultEngineIni(scene)],
-    ['Config/DefaultGame.ini', defaultGameIni(donneesPrincipale.scene.titre, donneesPrincipale.scene.description)],
+    [`${nomProjet}.uproject`, fichierUproject(donneesPrincipale.scene.description, projetJeu ? modulesEtGreffonsDuJeu(nomProjet, projetJeu.jeu) : undefined)],
+    ['Config/DefaultEngine.ini', defaultEngineIni(scene, projetJeu ? reglagesMoteurDuJeu(nomProjet) : undefined)],
+    ['Config/DefaultGame.ini', defaultGameIni(donneesPrincipale.scene.titre, donneesPrincipale.scene.description, Boolean(projetJeu))],
     ['Config/DefaultEditor.ini', defaultEditorIni()],
     ['Config/BuildConfiguration.xml', configurationConstruction16Go(2)],
     ['Scripts/donnees_scene.json', `${JSON.stringify(donneesJson, null, 2)}\n`],
     ['Scripts/construire_projet.py', SCRIPT_CONSTRUIRE_PROJET_PY],
     ['Scripts/capturer_apercu.py', SCRIPT_CAPTURER_APERCU_PY],
-    ['construire.sh', scriptConstruireSh(nomProjet)],
-    ['construire.ps1', scriptConstruirePs1(nomProjet)],
-    ['LISEZMOI.md', lisezmoi(options, nomProjet, scene)],
+    ['construire.sh', scriptConstruireSh(nomProjet, Boolean(projetJeu))],
+    ['construire.ps1', scriptConstruirePs1(nomProjet, Boolean(projetJeu))],
+    ['LISEZMOI.md', lisezmoi(options, nomProjet, scene) + (projetJeu ? lisezmoiDuJeu(nomProjet, projetJeu.jeu) : '')],
   ]);
 
   for (const [chemin, contenu] of ressourcesGenerees) {
     fichiers.set(chemin, contenu);
+  }
+
+  if (projetJeu) {
+    for (const [chemin, contenu] of projetJeu.fichiers) fichiers.set(chemin, contenu);
+    fichiers.set('jouer.sh', scriptJouerSh(nomProjet));
+    // Les modèles et les sons que le jeu place lui-même : recopiés sous Medias/, importés par Scripts/construire_jeu.py.
+    for (const modele of projetJeu.jeu.modeles) {
+      const place = copieMedias('modeles', modele);
+      if (place !== undefined && !copiesVuesGlobal.has(modele)) {
+        copiesVuesGlobal.add(modele);
+        copies3dGlobal.push({ fichier: modele, vers: place });
+      }
+    }
+    for (const son of projetJeu.jeu.sons) {
+      const contenu = options.medias?.get(son)?.contenu;
+      const place = copieMedias('sons', son);
+      if (contenu !== undefined && place !== undefined) fichiers.set(place, contenuBinaire(contenu));
+    }
   }
 
   // Recopie des modèles glTF (.glb, .gltf + dépendances) et ciels panoramiques
