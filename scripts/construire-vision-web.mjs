@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Reconstruit OpenCV 5.1.0 réduit (core, imgproc, objdetect, imgcodecs) + l'enveloppe C humalis-vision en WebAssembly
+ * Reconstruit OpenCV 5.1.0 réduit (core, imgproc, objdetect, imgcodecs, calib, video, dnn) + l'enveloppe C humalis-vision en WebAssembly
  * pour le web, le bureau (Electron) et Node : les sources officielles 5.1.0 (empreinte vérifiée), le pont
  * src/cibles/commun/vision-natif.ts (HUMALIS_VISION_H / HUMALIS_VISION_CPP / VISION_HUMALIS_WEB_CPP), emsdk à la
  * version épinglée. Les fichiers obtenus sont comparés à ceux livrés dans le paquet (ressources/vision-web) et aux
@@ -54,35 +54,41 @@ const prefixes = [[sources, 'opencv'], [travail, 'construction'], [emsdk, 'emsdk
 const drapeauxC = ['-O3 -fwasm-exceptions', ...prefixes].join(' ');
 const drapeauxCxx = ['-O3 -fwasm-exceptions', ...prefixes].join(' ');
 
-if (!conserver || !existsSync(join(installation, 'lib', 'libopencv_core.a')) || process.argv.includes('--reconfigurer')) {
-  console.log('Configuration d\'OpenCV 5.1.0 (modules réduits) pour WebAssembly…');
+const makeXcode = '/Applications/Xcode.app/Contents/Developer/usr/bin/make';
+const drapeauMake = existsSync(makeXcode) ? `-DCMAKE_MAKE_PROGRAM="${makeXcode}"` : '';
+
+if (!conserver || !existsSync(join(installation, 'lib', 'libopencv_dnn.a')) || process.argv.includes('--reconfigurer')) {
+  console.log('Configuration d\'OpenCV 5.1.0 (modules réduits S7+S8) pour WebAssembly…');
   em([
     `emcmake cmake -S "${sources}" -B construction`,
+    drapeauMake,
     `-DCMAKE_BUILD_TYPE=Release`,
     `-DCMAKE_INSTALL_PREFIX="${installation}"`,
     `-DBUILD_SHARED_LIBS=OFF`,
-    `-DBUILD_LIST=core,imgproc,objdetect,imgcodecs`,
+    `-DBUILD_LIST=core,imgproc,objdetect,imgcodecs,calib,video,dnn`,
     `-DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_APPS=OFF`,
     `-DBUILD_opencv_apps=OFF -DBUILD_JAVA=OFF -DBUILD_opencv_python2=OFF -DBUILD_opencv_python3=OFF -DBUILD_opencv_js=OFF`,
     `-DCPU_BASELINE="" -DCPU_DISPATCH="" -DCV_ENABLE_INTRINSICS=OFF`,
     `-DWITH_PTHREADS_PF=OFF -DWITH_OPENCL=OFF -DWITH_IPP=OFF -DWITH_ITT=OFF -DWITH_EIGEN=OFF -DWITH_LAPACK=OFF`,
     `-DWITH_TIFF=OFF -DWITH_OPENEXR=OFF -DWITH_OPENJPEG=OFF -DWITH_JASPER=OFF -DWITH_AVIF=OFF`,
     `-DWITH_IMGCODEC_HDR=OFF -DWITH_IMGCODEC_SUNRASTER=OFF -DWITH_IMGCODEC_PXM=OFF -DWITH_IMGCODEC_PFM=OFF`,
-    `-DWITH_FLATBUFFERS=OFF -DWITH_PROTOBUF=OFF -DWITH_VTK=OFF -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF`,
+    `-DWITH_FLATBUFFERS=OFF -DWITH_PROTOBUF=ON -DBUILD_PROTOBUF=ON -DUPDATE_PROTO_FILES=OFF`,
+    `-DWITH_ONNXRUNTIME=OFF -DWITH_KLEIDICV=OFF -DOPENCV_ALLOW_DOWNLOADS=OFF`,
+    `-DWITH_VTK=OFF -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF`,
     `-DWITH_1394=OFF -DWITH_V4L=OFF -DWITH_ADE=OFF -DWITH_TBB=OFF -DWITH_OPENMP=OFF`,
     `-DWITH_QUIRC=ON`,
     `-DBUILD_ZLIB=ON -DBUILD_PNG=ON -DBUILD_JPEG=ON -DBUILD_WEBP=ON`,
     `-DWITH_PNG=ON -DWITH_JPEG=ON -DWITH_WEBP=ON`,
     `-DCMAKE_C_FLAGS="${drapeauxC}"`,
     `-DCMAKE_CXX_FLAGS="${drapeauxCxx}"`,
-  ].join(' '), travail);
+  ].filter(Boolean).join(' '), travail);
 
   // Aucun chemin de la machine ni horodatage dans cv::getBuildInformation() : le .wasm est reproductible partout.
   const versionInc = join(travail, 'construction', 'modules', 'core', 'version_string.inc');
   if (existsSync(versionInc)) writeFileSync(versionInc, '"OpenCV 5.1.0 (Humalis WebAssembly)\\n"');
 
   console.log('Compilation et installation d\'OpenCV 5.1.0 WebAssembly…');
-  const jobs = Math.max(1, Math.min(8, cpus().length - 1));
+  const jobs = Math.max(1, Math.min(6, cpus().length - 1));
   em(`cmake --build construction -j ${jobs}`, travail);
   em(`cmake --install construction`, travail);
 }
@@ -93,6 +99,9 @@ writeFileSync(join(travail, 'vision_humalis_web.cpp'), VISION_HUMALIS_WEB_CPP);
 
 const dossierLib = join(installation, 'lib');
 const ordreOpenCv = [
+  'libopencv_dnn.a',
+  'libopencv_calib.a',
+  'libopencv_video.a',
   'libopencv_objdetect.a',
   'libopencv_features.a',
   'libopencv_geometry.a',
@@ -105,12 +114,12 @@ const bibliotheques = ordreOpenCv.map((n) => join(dossierLib, n)).filter((p) => 
 const dossierTiers = join(dossierLib, 'opencv5', '3rdparty');
 if (existsSync(dossierTiers)) {
   const tiers = readdirSync(dossierTiers).filter((n) => n.endsWith('.a')).sort();
-  // zlib en dernier pour résoudre les symboles de libpng.
+  // zlib en dernier pour résoudre les symboles de libpng et protobuf.
   const sansZlib = tiers.filter((n) => n !== 'libzlib.a');
   for (const n of sansZlib) bibliotheques.push(join(dossierTiers, n));
   if (tiers.includes('libzlib.a')) bibliotheques.push(join(dossierTiers, 'libzlib.a'));
 }
-for (const obligatoire of ['libopencv_core.a', 'libopencv_imgproc.a', 'libopencv_imgcodecs.a', 'libopencv_objdetect.a']) {
+for (const obligatoire of ['libopencv_core.a', 'libopencv_imgproc.a', 'libopencv_imgcodecs.a', 'libopencv_objdetect.a', 'libopencv_calib.a', 'libopencv_video.a', 'libopencv_dnn.a']) {
   if (!existsSync(join(dossierLib, obligatoire))) throw new Error(`bibliothèque attendue absente : ${obligatoire}`);
 }
 

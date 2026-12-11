@@ -67,6 +67,7 @@ import { TRAVAILLEUR_WHISPER_JS, paroleJs, transcritAvecWhisper, utiliseParole }
 import { modeleDeTranscription } from '../commun/parole.js';
 import { utiliseVision } from '../../ri/actions.js';
 import { VISION_WEB_JS } from '../commun/vision-js.js';
+import { modelesVisionDans } from '../../analyse/vision.js';
 
 export const MARQUE_MOTEUR = '.humalis-projet';
 
@@ -303,12 +304,14 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
     const entree = `src/routes/${cleEntree}.js`;
     const reservee = garde ? `{ reservee: { qui: ${chaine(garde.qui)}, sinon: ${chaine(chemins.get(garde.sinon) ?? `/${simplifier(garde.sinon)}`)} } }` : '{}';
     const avecVision = utiliseVision(application);
+    const modelesVision = avecVision ? modelesVisionDans(application) : [];
+    const argInitVision = modelesVision.length > 0 ? JSON.stringify(modelesVision) : '';
     const appelEnregistrer = `enregistrer(import.meta.url, [${couches.map((c, i) => `[${chaine(c.id)}, c${i}${c.parametres.length ? `, ${JSON.stringify(c.parametres)}` : ''}]`).join(', ')}], ${reservee});`;
     fichiers.set(entree, `// Produit par Humalis : la page « ${ecran.nom} » et ses couches.
 import { enregistrer } from '../humalis/navigation.js';
 ${avecVision ? "import { initialiserVisionHumalis } from '../humalis/vision.js';\n" : ''}${couches.map((c, i) => `import c${i} from '../couches/${c.fichier.split('/').pop()}';`).join('\n')}
 
-${avecVision ? `initialiserVisionHumalis().then(() => { ${appelEnregistrer} });` : appelEnregistrer}
+${avecVision ? `initialiserVisionHumalis(${argInitVision}).then(() => { ${appelEnregistrer} });` : appelEnregistrer}
 `);
     const html = pageHtml(apercu.titre, apercu.description, feuilles, `/${entree}`, contenu ?? '', { mode: modeTheme, bascule, site: avecEntete, langue, cache: garde !== undefined, donnees: donneesDeLaRoute(pages, options.donnees) }, apercu.balises);
     const fichierHtml = ecran.nom === 'introuvable' ? '404.html' : htmlDe(chemin);
@@ -415,11 +418,14 @@ document.title = ${traduit('Page introuvable')};
       for (const [nom, contenu] of options.whisperWeb ?? []) fichiers.set(`public/humalis/whisper/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
     }
   }
-  // La vision (S7) : OpenCV 5.1.0 WebAssembly (construit depuis ses sources, empreintes épinglées, fourni par la commande).
+  // La vision (S7, S8) : OpenCV 5.1.0 WebAssembly (construit depuis ses sources, empreintes épinglées, fourni par la commande).
   if (utiliseVision(application)) {
     fichiers.set('src/humalis/vision.js', VISION_WEB_JS);
     for (const [nom, contenu] of options.visionWeb ?? []) {
       fichiers.set(`public/humalis/vision/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
+    }
+    if (modelesVisionDans(application).length > 0 && !fichiers.has('public/humalis/modeles.json')) {
+      fichiers.set('public/humalis/modeles.json', JSON.stringify(options.modelesIa ?? {}, null, 2) + '\n');
     }
   }
   // Une page réservée demande la session, même si elle ne la lit pas elle-même.

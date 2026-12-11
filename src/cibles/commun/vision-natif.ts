@@ -42,8 +42,8 @@ export const EMPREINTE_OPENCV_WINDOWS_ARM64 = '171f06fbb234da354811088651bfc350b
 
 /** Empreintes des fichiers WebAssembly livrés dans ressources/vision-web/ (scripts/construire-vision-web.mjs). */
 export const FICHIERS_VISION_WEB: Readonly<Record<string, string>> = {
-  'vision-humalis.js': '3b7276103a8791edf3a60ee1f308629f36ea301623552b0801375b30a6dcaac0',
-  'vision-humalis.wasm': '7bc283e92aabd3f2aa10f191b200e72d1288e5adcb26e09e02a4f5ac1869355d',
+  'vision-humalis.js': '7d5bdbb7bc4ad7594289cee42f49e6666e8f81eb5fe3ac79770c77ea9af05d89',
+  'vision-humalis.wasm': '357f519939f1424f0f9b2bdcb121955106035ba9e7967293f7f8123a1dff346c',
   LICENSE: 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
 };
 

@@ -16,7 +16,7 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 import { sousActions, utiliseArchives, utiliseVision } from '../../ri/actions.js';
 import { contenuBinaire } from '../binaire.js';
-import { IMPORTS_VISION_NODE, VISION_NODE_JS } from '../commun/vision-js.js';
+import { IMPORTS_VISION_NODE, NOMS_VISION_JS, VISION_NODE_JS } from '../commun/vision-js.js';
 import { lireVisionWeb } from '../commun/vision-natif.js';
 import { GenerateurPage, type ContexteSite } from '../statique/page.js';
 import { LISTES_JS } from '../statique/projet.js';
@@ -521,7 +521,7 @@ export function genererCalculsServeur(fonctions: FonctionRI[], options: { nom: s
   const corps = fonctions.map((f) => generateur.fonctionGlobale(f)).join('\n');
   const avecVision = utiliseVision(fonctions);
   return `// Produit par Humalis depuis ${options.source} : les calculs du serveur.
-${avecVision ? "import { visionGrisHumalis, visionRedimensionnerHumalis, visionFlouHumalis, visionBordsHumalis, visionTachesHumalis, visionLignesHumalis, visionCodesQrHumalis, visionPixelHumalis, visionLargeurHumalis, visionHauteurHumalis, visionEnregistrerHumalis } from './vision.js';\n" : ''}${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
+${avecVision ? `import { ${NOMS_VISION_JS.filter((n) => n !== 'initialiserVisionHumalis').join(', ')} } from './vision.js';\n` : ''}${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
 ${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(corps) ? CARTE_JS : ''}
 ${corps}
 export { ${fonctions.map((f) => nomJs(f.nom)).join(', ')} };

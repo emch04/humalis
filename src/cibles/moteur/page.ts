@@ -716,6 +716,18 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'lectureVoix':
         e.ligne(`await lireAVoixHaute(${lit(action.texte)});`);
         return true;
+      case 'etalonnerCamera': {
+        const appel = `visionEtalonnerHumalis(${x(action.images)}, ${x(action.colonnes)}, ${x(action.lignes)}, ${x(action.tailleCase)})`;
+        const estEtat = this.ecran.etat.some((v) => v.nom === action.variable) || this.site.partages.some((p) => p.nom === action.variable);
+        if (estEtat || locales.has(action.variable)) {
+          e.ligne(`${this.lu(action.variable)} = ${appel};`);
+        } else {
+          this.hors().add(action.variable);
+          locales.add(action.variable);
+          e.ligne(`let ${nomJs(action.variable)} = ${appel};`);
+        }
+        return true;
+      }
       case 'parlerAgent':
         if (action.appareil) {
           this.parlerAgentAppareil(e, action, locales, modif);

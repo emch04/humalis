@@ -17,6 +17,10 @@ export const NOMS_VISION_JS = [
   'visionLargeurHumalis',
   'visionHauteurHumalis',
   'visionEnregistrerHumalis',
+  'visionEtalonnerHumalis',
+  'visionMarqueursHumalis',
+  'visionObjetsHumalis',
+  'visionMouvementHumalis',
 ] as const;
 
 const CORPS_VISION_COMMUN = `const _EXTENSIONS_VISION_PERMISES = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp']);
@@ -152,6 +156,56 @@ function visionHauteurHumalis(img) {
   _verifierResultatVision(r, 'hauteur');
   return r.hauteur;
 }
+
+function visionEtalonnerHumalis(images, colonnes, lignes, tailleCaseM) {
+  if (!Array.isArray(images) || images.length === 0) {
+    throw new Error("« etalonner la camera » attend une liste non vide d'images.");
+  }
+  const liste = images.map((im) => _octetsImageHumalis(im));
+  const r = _exigerModuleVisionHumalis().etalonner(liste, Math.trunc(Number(colonnes)), Math.trunc(Number(lignes)), Number(tailleCaseM));
+  _verifierResultatVision(r, 'etalonner la camera');
+  const e = r.etalonnage;
+  return {
+    largeur: e.largeur,
+    hauteur: e.hauteur,
+    fx: e.fx,
+    fy: e.fy,
+    cx: e.cx,
+    cy: e.cy,
+    matrice: Array.from(e.matrice),
+    distorsion: Array.from(e.distorsion),
+    erreur: e.erreur,
+  };
+}
+
+function visionMarqueursHumalis(img) {
+  const r = _exigerModuleVisionHumalis().marqueurs(_octetsImageHumalis(img));
+  _verifierResultatVision(r, 'marqueurs');
+  return Array.from(r.marqueurs, (m) => ({
+    numero: m.numero,
+    coins: Array.from(m.coins),
+    centre: m.centre,
+    position: m.position ?? null,
+    orientation: m.orientation ?? null,
+  }));
+}
+
+function visionMouvementHumalis(img1, img2) {
+  const r = _exigerModuleVisionHumalis().mouvement(_octetsImageHumalis(img1), _octetsImageHumalis(img2));
+  _verifierResultatVision(r, 'mouvement');
+  return r.mouvement;
+}
+
+function _verifierCheminModeleVision(cheminBrut) {
+  const chemin = String(cheminBrut ?? '').trim();
+  if (!chemin || chemin.includes('\\0') || chemin.startsWith('/') || chemin.startsWith('\\\\') || /^[A-Za-z]:/.test(chemin) || chemin.includes('://') || chemin.split(/[\\\\/]/).includes('..')) {
+    throw new Error("chemin de modèle ONNX interdit : utilisez un chemin relatif dans le projet (par exemple « modeles/yolo.onnx »).");
+  }
+  if (!chemin.toLowerCase().endsWith('.onnx')) {
+    throw new Error("le modèle de détection d'objets doit être un fichier .onnx.");
+  }
+  return chemin;
+}
 `;
 
 export const IMPORTS_VISION_NODE = `import { resolve as _resoudreCheminVision, dirname as _dossierCheminVision, sep as _sepCheminVision } from 'node:path';\n`;
@@ -188,11 +242,34 @@ function visionEnregistrerHumalis(img, cheminBrut) {
   if (dossier && dossier !== racine) mkdirSync(dossier, { recursive: true });
   writeFileSync(cible, octets);
 }
+
+function visionObjetsHumalis(img, cheminBrut) {
+  const chemin = _verifierCheminModeleVision(cheminBrut);
+  const racine = _resoudreCheminVision(process.cwd());
+  const manifesteChemin = _resoudreCheminVision(racine, 'humalis.modeles.json');
+  if (!existsSync(manifesteChemin)) {
+    throw new Error(\`fichier « humalis.modeles.json » introuvable pour vérifier l'empreinte SHA-256 du modèle « \${chemin} ».\`);
+  }
+  const manifeste = JSON.parse(readFileSync(manifesteChemin, 'utf8'));
+  const entree = manifeste && typeof manifeste === 'object' ? manifeste[chemin] : null;
+  if (!entree || typeof entree.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(entree.sha256.trim())) {
+    throw new Error(\`le modèle « \${chemin} » n'est pas déclaré avec son empreinte sha256 dans humalis.modeles.json.\`);
+  }
+  const cible = _resoudreCheminVision(racine, chemin);
+  if (cible === racine || !cible.startsWith(racine + _sepCheminVision)) {
+    throw new Error("le chemin du modèle ONNX ne peut pas sortir du projet.");
+  }
+  const modeleOctets = new Uint8Array(readFileSync(cible));
+  const etiquettes = Array.isArray(entree.etiquettes) ? entree.etiquettes.map(String).join('\\n') : '';
+  const r = _exigerModuleVisionHumalis().objets(_octetsImageHumalis(img), modeleOctets, entree.sha256.trim().toLowerCase(), etiquettes);
+  _verifierResultatVision(r, 'objets');
+  return Array.from(r.objets);
+}
 `;
 
 /** Module TypeScript src/humalis/vision.ts pour un serveur Node produit. */
 export const VISION_SERVEUR_TS = `// Produit par Humalis : la vision (OpenCV 5.1.0 WebAssembly) sur le serveur.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname as _dossierCheminVision, resolve as _resoudreCheminVision, sep as _sepCheminVision } from 'node:path';
 
 const _EXTENSIONS_VISION_PERMISES = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp']);
@@ -346,6 +423,72 @@ export async function visionEnregistrerHumalis(img: unknown, cheminBrut: unknown
   if (dossier && dossier !== racine) mkdirSync(dossier, { recursive: true });
   writeFileSync(cible, octets);
 }
+
+export function visionEtalonnerHumalis(images: unknown, colonnes: number, lignes: number, tailleCaseM: number) {
+  if (!Array.isArray(images) || images.length === 0) {
+    throw new Error("« etalonner la camera » attend une liste non vide d'images.");
+  }
+  const liste = images.map((im) => _octetsImageHumalis(im));
+  const r = _exigerModuleVisionHumalis().etalonner(liste, Math.trunc(Number(colonnes)), Math.trunc(Number(lignes)), Number(tailleCaseM));
+  _verifierResultatVision(r, 'etalonner la camera');
+  const e = r.etalonnage;
+  return {
+    largeur: e.largeur,
+    hauteur: e.hauteur,
+    fx: e.fx,
+    fy: e.fy,
+    cx: e.cx,
+    cy: e.cy,
+    matrice: Array.from(e.matrice),
+    distorsion: Array.from(e.distorsion),
+    erreur: e.erreur,
+  };
+}
+
+export function visionMarqueursHumalis(img: unknown) {
+  const r = _exigerModuleVisionHumalis().marqueurs(_octetsImageHumalis(img));
+  _verifierResultatVision(r, 'marqueurs');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return Array.from(r.marqueurs, (m: any) => ({
+    numero: m.numero,
+    coins: Array.from(m.coins),
+    centre: m.centre,
+    position: m.position ?? null,
+    orientation: m.orientation ?? null,
+  }));
+}
+
+export function visionObjetsHumalis(img: unknown, cheminBrut: unknown) {
+  const chemin = String(cheminBrut ?? '').trim();
+  if (!chemin || chemin.includes('\\0') || chemin.startsWith('/') || chemin.startsWith('\\\\') || /^[A-Za-z]:/.test(chemin) || chemin.includes('://') || chemin.split(/[\\\\/]/).includes('..') || !chemin.toLowerCase().endsWith('.onnx')) {
+    throw new Error("chemin de modèle ONNX interdit : utilisez un chemin relatif .onnx dans le projet.");
+  }
+  const racine = _resoudreCheminVision(process.cwd());
+  const manifesteChemin = _resoudreCheminVision(racine, 'humalis.modeles.json');
+  if (!existsSync(manifesteChemin)) {
+    throw new Error(\`fichier « humalis.modeles.json » introuvable pour vérifier l'empreinte SHA-256 du modèle « \${chemin} ».\`);
+  }
+  const manifeste = JSON.parse(readFileSync(manifesteChemin, 'utf8')) as Record<string, { sha256?: string; etiquettes?: string[] }>;
+  const entree = manifeste?.[chemin];
+  if (!entree || typeof entree.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(entree.sha256.trim())) {
+    throw new Error(\`le modèle « \${chemin} » n'est pas déclaré avec son empreinte sha256 dans humalis.modeles.json.\`);
+  }
+  const cible = _resoudreCheminVision(racine, chemin);
+  if (cible === racine || !cible.startsWith(racine + _sepCheminVision)) {
+    throw new Error("le chemin du modèle ONNX ne peut pas sortir du projet.");
+  }
+  const modeleOctets = new Uint8Array(readFileSync(cible));
+  const etiquettes = Array.isArray(entree.etiquettes) ? entree.etiquettes.map(String).join('\\n') : '';
+  const r = _exigerModuleVisionHumalis().objets(_octetsImageHumalis(img), modeleOctets, entree.sha256.trim().toLowerCase(), etiquettes);
+  _verifierResultatVision(r, 'objets');
+  return Array.from(r.objets);
+}
+
+export function visionMouvementHumalis(img1: unknown, img2: unknown) {
+  const r = _exigerModuleVisionHumalis().mouvement(_octetsImageHumalis(img1), _octetsImageHumalis(img2));
+  _verifierResultatVision(r, 'mouvement');
+  return r.mouvement;
+}
 `;
 
 /** Module ES src/humalis/vision.js pour une application web ou bureau (Electron). */
@@ -359,21 +502,98 @@ const _MIMES_VISION = {
   '.bmp': 'image/bmp',
 };
 
-export async function initialiserVisionHumalis() {
-  if (_moduleVisionHumalis) return _moduleVisionHumalis;
-  if (!_promesseVisionHumalis) {
-    _promesseVisionHumalis = (async () => {
-      const base = (import.meta.env?.BASE_URL ?? '/').replace(/\\/?$/, '/');
-      const urlJs = base + 'humalis/vision/vision-humalis.js';
-      const urlWasm = base + 'humalis/vision/vision-humalis.wasm';
-      const { default: creer } = await import(/* @vite-ignore */ urlJs);
-      _moduleVisionHumalis = await creer({
-        locateFile: (f) => (f.endsWith('.wasm') ? urlWasm : base + 'humalis/vision/' + f),
-      });
-      return _moduleVisionHumalis;
-    })();
+const _modelesVisionWeb = new Map();
+let _manifesteModelesVision = null;
+
+function _estUrlModeleVisionSure(adresse) {
+  let u;
+  try { u = new URL(adresse, typeof location !== 'undefined' ? location.href : undefined); } catch { return false; }
+  if (u.username || u.password) return false;
+  if (u.protocol === 'https:') return true;
+  if (u.protocol === 'http:') {
+    const h = typeof location !== 'undefined' ? location.hostname : '';
+    const pageLocale = h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
+    const cibleLocale = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
+    return pageLocale && cibleLocale;
   }
-  return _promesseVisionHumalis;
+  return false;
+}
+
+async function _lireManifesteVisionWeb() {
+  if (_manifesteModelesVision !== null) return _manifesteModelesVision;
+  const base = (import.meta.env?.BASE_URL ?? '/').replace(/\\/?$/, '/');
+  try {
+    const r = await fetch(base + 'humalis/modeles.json');
+    if (r.ok) _manifesteModelesVision = await r.json();
+    else _manifesteModelesVision = {};
+  } catch {
+    _manifesteModelesVision = {};
+  }
+  return _manifesteModelesVision;
+}
+
+export async function chargerModeleVisionHumalis(cheminBrut) {
+  const chemin = _verifierCheminModeleVision(cheminBrut);
+  const manifeste = await _lireManifesteVisionWeb();
+  const entree = manifeste && typeof manifeste === 'object' ? manifeste[chemin] : null;
+  if (!entree || typeof entree.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(entree.sha256.trim())) {
+    const err = \`le modèle « \${chemin} » n'est pas déclaré avec son empreinte sha256 dans humalis.modeles.json.\`;
+    _modelesVisionWeb.set(chemin, { erreur: err });
+    return;
+  }
+  const sha = entree.sha256.trim().toLowerCase();
+  const adresse = typeof entree.adresse === 'string' ? entree.adresse.trim() : '';
+  if (!adresse || !_estUrlModeleVisionSure(adresse)) {
+    _modelesVisionWeb.set(chemin, { erreur: \`l'adresse du modèle « \${chemin} » doit utiliser https://.\` });
+    return;
+  }
+  const tailleMax = (Number.isFinite(entree.tailleMaxMo) && entree.tailleMaxMo > 0 ? entree.tailleMaxMo : 512) * 1024 * 1024;
+  try {
+    const rep = await fetch(adresse);
+    if (!rep.ok) throw new Error(\`échec du téléchargement du modèle « \${chemin} » (statut \${rep.status}).\`);
+    const buf = new Uint8Array(await rep.arrayBuffer());
+    if (buf.byteLength > tailleMax) throw new Error(\`le modèle « \${chemin} » dépasse la taille maximale autorisée.\`);
+    const etiquettes = Array.isArray(entree.etiquettes) ? entree.etiquettes.map(String).join('\\n') : '';
+    _modelesVisionWeb.set(chemin, { octets: buf, sha256: sha, etiquettes });
+  } catch (e) {
+    _modelesVisionWeb.set(chemin, { erreur: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+export async function initialiserVisionHumalis(modeles = []) {
+  if (!_moduleVisionHumalis) {
+    if (!_promesseVisionHumalis) {
+      _promesseVisionHumalis = (async () => {
+        const base = (import.meta.env?.BASE_URL ?? '/').replace(/\\/?$/, '/');
+        const urlJs = base + 'humalis/vision/vision-humalis.js';
+        const urlWasm = base + 'humalis/vision/vision-humalis.wasm';
+        const { default: creer } = await import(/* @vite-ignore */ urlJs);
+        _moduleVisionHumalis = await creer({
+          locateFile: (f) => (f.endsWith('.wasm') ? urlWasm : base + 'humalis/vision/' + f),
+        });
+        return _moduleVisionHumalis;
+      })();
+    }
+    await _promesseVisionHumalis;
+  }
+  if (Array.isArray(modeles)) {
+    for (const m of modeles) {
+      if (!_modelesVisionWeb.has(m)) await chargerModeleVisionHumalis(m);
+    }
+  }
+  return _moduleVisionHumalis;
+}
+
+export function visionObjetsHumalis(img, cheminBrut) {
+  const chemin = _verifierCheminModeleVision(cheminBrut);
+  const entree = _modelesVisionWeb.get(chemin);
+  if (!entree) {
+    throw new Error(\`le modèle ONNX « \${chemin} » n'est pas chargé (vérifiez humalis.modeles.json).\`);
+  }
+  if (entree.erreur) throw new Error(entree.erreur);
+  const r = _exigerModuleVisionHumalis().objets(_octetsImageHumalis(img), entree.octets, entree.sha256, entree.etiquettes || '');
+  _verifierResultatVision(r, 'objets');
+  return Array.from(r.objets);
 }
 
 export function visionEnregistrerHumalis(img, cheminBrut) {
@@ -407,5 +627,8 @@ export {
   visionPixelHumalis,
   visionLargeurHumalis,
   visionHauteurHumalis,
+  visionEtalonnerHumalis,
+  visionMarqueursHumalis,
+  visionMouvementHumalis,
 };
 `;

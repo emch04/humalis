@@ -450,13 +450,19 @@ export function modelesVisionDans(racine: unknown): string[] {
       return;
     }
     const o = x as Record<string, unknown>;
-    if ((o.type === 'generaliste' || o.genre === 'generaliste') && o.operation === 'visionObjets' && Array.isArray(o.arguments)) {
+    if ((o.type === 'generaliste' || o.genre === 'generaliste' || o.type === 'OperationGeneraliste') && o.operation === 'visionObjets' && Array.isArray(o.arguments)) {
       const arg = o.arguments[1] as Record<string, unknown> | undefined;
-      if (arg && (arg.type === 'texte' || arg.genre === 'valeur') && typeof arg.valeur === 'string' && arg.valeur.trim()) {
+      if (arg && typeof arg.valeur === 'string' && arg.valeur.trim()) {
         modeles.add(arg.valeur.trim());
-      } else if (arg && arg.genre === 'texte' && Array.isArray(arg.parties) && arg.parties.every((p: Record<string, unknown>) => 'texte' in p)) {
-        const s = (arg.parties as { texte: string }[]).map((p) => p.texte).join('').trim();
-        if (s) modeles.add(s);
+      } else if (arg && Array.isArray(arg.parties)) {
+        const parties = arg.parties as Record<string, unknown>[];
+        if (parties.every((p) => typeof p.texte === 'string')) {
+          const s = parties.map((p) => p.texte as string).join('').trim();
+          if (s) modeles.add(s);
+        } else if (parties.every((p) => p.type === 'texte' && typeof p.valeur === 'string')) {
+          const s = parties.map((p) => p.valeur as string).join('').trim();
+          if (s) modeles.add(s);
+        }
       }
     }
     for (const v of Object.values(o)) parcourir(v);
