@@ -125,7 +125,10 @@ function exemplesDeProgramme(): string[] {
         const source = readFileSync(p, 'utf8');
         // Les exemples propres à la cible C ont leur essai dans portes-natives-c.test.ts ; ceux qui lisent un tableau de
         // données attendent la cible C des tableaux (tableaux-donnees.test.ts les essaie dans un programme).
-        if (/^programme\s*:/m.test(source) && !/^utiliser code c\s/m.test(source) && !/\blire tableau\b/.test(source)) trouves.push(p);
+        // Ceux qui optimisent ou calculent en formules demandent les bibliothèques natives (HiGHS, OR-Tools, SymEngine) :
+        // leurs essais les lient (optim-*.test.ts, symbolique-*.test.ts).
+        const natives = /\b(optimiser|planifier tournees|planifier emploi du temps|affecter|resoudre fichier modele|symbole|lire formule|derivee de|primitive de|integrale de|limite de|resoudre equations?)\b/.test(source);
+        if (/^programme\s*:/m.test(source) && !/^utiliser code c\s/m.test(source) && !/\blire tableau\b/.test(source) && !natives) trouves.push(p);
       }
     }
   };

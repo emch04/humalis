@@ -1888,6 +1888,8 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
                 l.push(`${r}double *${valeursLues}; int64_t ${nombreLu};`);
                 l.push(`${r}h_changer(${case_}, h_vue_n(${this.lire(lien)}, &${valeursLues}, &${nombreLu})); h_vider(cadre);`);
                 l.push(`${r}const double *const ${valeurs} = ${valeursLues}; const int64_t ${nombre} = ${nombreLu};`);
+                // Une boucle qui lit la liste autrement (un bloc « optimiser », par exemple) peut ne pas s'en servir.
+                l.push(`${r}(void)${valeurs}; (void)${nombre};`);
                 p.vues.set(lien.c, { valeurs, nombre });
                 vuesIci.push({ c: lien.c, case_ });
                 this.alloueFonction = true;

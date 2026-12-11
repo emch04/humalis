@@ -3743,6 +3743,15 @@ class AnalysePage {
         if (this.contexteActuel === 'evenement') this.cadre.attente = true;
         return analyserOperationOptim(this.hoteOptim(), expression);
       case 'OperationSymbolique':
+        // « infini » n'est la constante symbolique que si le programme n'a pas de variable de ce nom : un programme
+        // écrit avant le calcul symbolique (« variable infini = 1 / zero ») garde le sens de sa variable.
+        if (expression.operation === 'infini' && this.portees.chercher('infini')) {
+          const reference = expression as unknown as { type: string; nom: string; ligne: number; operation?: string };
+          reference.type = 'Reference';
+          reference.nom = 'infini';
+          delete reference.operation;
+          return this.typeDe(expression);
+        }
         return analyserOperationSymbolique(this.hoteSymbolique(), expression);
       case 'SommeOptim':
       case 'AccesDecisionOptim':
