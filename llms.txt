@@ -2712,7 +2712,7 @@ serveur "boutique" :
 - HUM-4017 Mauvaise extension dans « resoudre fichier modele » : « resoudre fichier modele » n’accepte que les fichiers .lp ou .mps
 - HUM-4018 Bloc « optimiser : » sans « choisir » : un bloc « optimiser : » doit déclarer au moins une décision
 - HUM-4019 Deux objectifs dans « optimiser : » : ne peut contenir qu’un seul « maximiser » ou « minimiser »
-- HUM-4020 Deux délais dans « optimiser : » : ne peut contenir qu’une seule ligne « en au plus … secondes »
+- HUM-4020 Deux délais dans un bloc d’optimisation : ne peut contenir qu’une seule ligne « en au plus … secondes »
 - HUM-4021 Décision déclarée deux fois : est déjà déclarée dans ce bloc « optimiser : »
 - HUM-4022 Bornes non numériques dans « choisir » : les bornes de la décision «
 - HUM-4023 Bornes d’unités différentes dans « choisir » : n'ont pas la même unité
@@ -2731,3 +2731,61 @@ serveur "boutique" :
 - HUM-4036 Opération non linéaire sur une décision : cette opération ne peut pas s’appliquer à une décision
 - HUM-4037 Boucle de contraintes dépendant d’une décision : la liste ou les bornes de « pour chaque » dans « optimiser : » ne peuvent pas dépendre d’une décision
 - HUM-4038 Contrainte avec comparaison stricte : pas une comparaison stricte
+- HUM-4039 « tous differents pour chaque » sans « a » dans l’intervalle : on écrit : tous differents pour chaque i de 1 a n
+- HUM-4040 « tous differents » sans « pour chaque » ni « parmi » : après « tous differents », on écrit
+- HUM-4041 Contrainte « si … » sans « alors » : dans une contrainte logique, on écrit « alors »
+- HUM-4042 « au moins / au plus / exactement » sans « parmi » : on écrit « parmi […] » après le nombre
+- HUM-4043 Comparaison inconnue dans une condition logique : dans une condition de « optimiser : », on compare avec
+- HUM-4044 Décision non booléenne utilisée seule comme condition logique : n’est pas un booléen : écrivez une comparaison
+- HUM-4045 Expression arithmétique de décision utilisée comme condition : une condition logique attend une décision booléenne ou une comparaison
+- HUM-4046 Valeur non booléenne dans une condition logique : une condition logique de « optimiser : » attend vrai/faux
+- HUM-4047 Bornes de « tous differents pour chaque » dépendant d’une décision : la liste ou les bornes de « tous differents pour chaque » ne peuvent pas dépendre d’une décision
+- HUM-4048 Seuil de « … parmi » dépendant d’une décision : le nombre dans « au moins / au plus / exactement … parmi » ne peut pas dépendre d’une décision
+- HUM-4049 Seuil non numérique dans « … parmi » : le seuil de « au moins / au plus / exactement … parmi » doit être un nombre entier
+- HUM-4050 Décision continue dans un problème combinatoire (CP-SAT) : exigent des décisions entières ou booléennes
+- HUM-4051 Décision entière non bornée dans un problème combinatoire (CP-SAT) : doit indiquer une borne basse et une borne haute
+- HUM-4052 « vehicules avec » sans « capacites » : après « vehicules avec », on écrit « capacites [20, 35] »
+- HUM-4052 « vehicules N avec » sans « capacite » : après « vehicules N avec », on écrit « capacite 25 »
+- HUM-4053 « fenetres de … » sans « a » : on écrit : fenetres de ouverture a fermeture
+- HUM-4054 « cout fixe » sans « par vehicule » : on écrit : cout fixe 50 par vehicule
+- HUM-4055 Ligne inconnue dans « planifier tournees : » : dans « planifier tournees : », on écrit
+- HUM-4056 Champ inconnu sur les fiches dans un bloc d’optimisation : n’existe pas sur ces fiches
+- HUM-4057 Champ non numérique dans « demande » ou « fenetres » : doit être un nombre ; ici c'est
+- HUM-4058 Matrice de distances ou de durées invalide : attend une matrice de nombres
+- HUM-4059 Bloc « planifier tournees : » sans « distances » : doit indiquer la matrice des trajets avec « distances … »
+- HUM-4060 Bloc « planifier tournees : » sans « vehicules » : doit indiquer les véhicules avec
+- HUM-4061 Nombre de véhicules non numérique : « vehicules » attend un nombre de véhicules
+- HUM-4062 Nombre de véhicules inférieur à 1 : le nombre de véhicules dans « planifier tournees : » doit être au moins 1
+- HUM-4063 Capacité de véhicule non numérique : « avec capacite » attend un nombre
+- HUM-4064 Capacités hétérogènes qui ne sont pas une liste : « vehicules avec capacites » attend une liste de nombres
+- HUM-4065 Indice de dépôt non numérique : « depot » attend un indice entier à partir de 1
+- HUM-4066 Indice de dépôt inférieur à 1 : l’indice de « depot » commence à 1
+- HUM-4067 « demande » ou « fenetres » sans « arrets » : nécessitent une liste d’arrêts déclarée avec « arrets … »
+- HUM-4063 « duree de service » non numérique : « duree de service » attend un nombre
+- HUM-4063 « cout fixe … par vehicule » non numérique : « cout fixe … par vehicule » attend un nombre
+- HUM-4052 « taches » sans « avec duree » : après « taches <liste> », on écrit « avec duree <champ>
+- HUM-4068 Option inconnue dans « taches … avec … » : dans « taches … avec … », on attend
+- HUM-4069 « ordre » sans « avant » : on écrit : ordre "A" avant "B"
+- HUM-4070 « indisponible » sans « de … a … » : on écrit : indisponible "poste" de 60 a 90
+- HUM-4071 « minimiser » inconnu dans « planifier emploi du temps : » : dans « planifier emploi du temps : », on écrit « minimiser duree totale » ou « minimiser retards »
+- HUM-4072 Ligne inconnue dans « planifier emploi du temps : » : dans « planifier emploi du temps : », on écrit
+- HUM-4073 Condition sans « sur » dans « affecter … a … : » : dans une condition de « affecter … a … : », on écrit
+- HUM-4074 « chaque element de … » sans « recoit » : on écrit : chaque element de <liste> recoit exactement 1
+- HUM-4075 Borne invalide après « recoit » : après « recoit », on écrit « exactement k »
+- HUM-4076 « interdit » ou « oblige » sans « sur » : on écrit : interdit "Awa" sur "Soir"
+- HUM-4071 Objectif invalide dans « affecter … a … : » : dans « affecter … a … : », on écrit « minimiser cout total »
+- HUM-4077 Contrainte non reconnue dans « affecter … a … : » : dans « affecter … a … : », une « contrainte » s’écrit
+- HUM-4072 Ligne inconnue dans « affecter … a … : » : dans « affecter … a … : », on écrit
+- HUM-4078 Deux objectifs dans « planifier emploi du temps : » : un bloc « planifier emploi du temps : » ne peut contenir qu’un seul « minimiser »
+- HUM-4079 Bloc « planifier emploi du temps : » sans « taches » : doit indiquer les tâches avec « taches … avec duree … »
+- HUM-4080 Ligne « taches » sans champ de durée : doit préciser le champ de durée
+- HUM-4081 Bloc « planifier emploi du temps : » sans « horizon » : doit indiquer son horizon avec « horizon <duree> »
+- HUM-4082 « horizon » non numérique : « horizon » attend un nombre entier positif
+- HUM-4083 « horizon » négatif ou nul : l’horizon de « planifier emploi du temps : » doit être strictement supérieur à 0
+- HUM-4084 « ordres » qui n’est pas une liste : « ordres » attend une liste de paires
+- HUM-4085 Cycle de précédences dans « planifier emploi du temps : » : cycle de précédences détecté dans « planifier emploi du temps : »
+- HUM-4086 Borne non numérique dans « indisponible … de … a … » : de « indisponible … de … a … » doit être un nombre
+- HUM-4087 Plage d’indisponibilité inversée : plage d’indisponibilité inversée
+- HUM-4088 « minimiser cout total » sans matrice « cout » : « minimiser cout total » ou « maximiser cout total » demande une matrice « cout … »
+- HUM-4089 Borne de « recoit » non numérique : la borne de « recoit » doit être un nombre
+- HUM-4090 Bornes inversées dans « recoit entre … et … » : les bornes de « recoit entre … et … » sont inversées

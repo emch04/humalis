@@ -1,0 +1,27 @@
+# Exemple O3 (Zone 6) : tournées de véhicules avec capacités et fenêtres horaires (OR-Tools Routing).
+# Compilez en Node (--cible programme) ou en C natif (--cible programme --natif).
+
+type client :
+    nom : texte
+    colis : nombre entier
+    ouverture : nombre entier
+    fermeture : nombre entier
+
+programme :
+    variable clients = [client avec nom "Boulangerie" et colis 12 et ouverture 0 et fermeture 120, client avec nom "Épicerie" et colis 8 et ouverture 60 et fermeture 240, client avec nom "Cantine" et colis 15 et ouverture 30 et fermeture 180]
+    variable trajets = matrice [[0, 5, 8, 6], [5, 0, 4, 7], [8, 4, 0, 3], [6, 7, 3, 0]]
+    variable plan = planifier tournees :
+        depot 1
+        arrets clients
+        vehicules 2 avec capacite 25
+        distances trajets
+        demande colis
+        fenetres de ouverture a fermeture
+        duree de service 10
+        en au plus 10 secondes
+    si plan.statut est egal a "trouve" :
+        afficher "Distance totale : {plan.distance_totale}"
+        pour chaque t dans plan.tournees :
+            afficher "Véhicule {t.vehicule} : {joindre t.etapes avec " -> "} (charge {t.charge})"
+    sinon :
+        afficher "Pas de tournée trouvée : {plan.statut}"

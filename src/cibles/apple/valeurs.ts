@@ -566,6 +566,8 @@ export class Valeurs {
       case 'optimiser':
       case 'fichierModele':
       case 'tournees':
+      case 'emploiDuTemps':
+      case 'affecter':
         return { code: 'nil', type: INCONNU, opt: true };
       case 'themeSombre':
         this.portee.besoins.add('themeSombre');

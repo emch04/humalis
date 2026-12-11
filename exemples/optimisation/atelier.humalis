@@ -1,0 +1,24 @@
+# Exemple O4 (Zone 6) : ordonnancement d'atelier avec OR-Tools CP-SAT.
+# Compilez en Node (--cible programme) ou en C natif (--cible programme --natif).
+
+type operation :
+    nom : texte
+    duree : nombre entier
+    poste : texte
+
+programme :
+    variable ops = [operation avec nom "Découpe" et duree 30 et poste "scie", operation avec nom "Perçage" et duree 20 et poste "perceuse", operation avec nom "Assemblage" et duree 45 et poste "etabli", operation avec nom "Vernis" et duree 25 et poste "etabli"]
+    variable horaire = planifier emploi du temps :
+        taches ops avec duree duree et ressource poste
+        horizon 240
+        ordre "Découpe" avant "Assemblage"
+        ordre "Perçage" avant "Assemblage"
+        ordre "Assemblage" avant "Vernis"
+        minimiser duree totale
+        en au plus 10 secondes
+    si horaire.statut est egal a "optimal" ou horaire.statut est egal a "realisable" :
+        afficher "Durée totale : {horaire.duree_totale} min"
+        pour chaque e dans horaire.etapes :
+            afficher "{e.nom} ({e.ressource}) : {e.debut} à {e.fin}"
+    sinon :
+        afficher "Aucun emploi du temps trouvé : {horaire.statut}"

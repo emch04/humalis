@@ -331,6 +331,8 @@ export class Valeurs {
       case 'optimiser':
       case 'fichierModele':
       case 'tournees':
+      case 'emploiDuTemps':
+      case 'affecter':
         return 'null';
       case 'themeSombre':
         return 'Apparence.sombre()';

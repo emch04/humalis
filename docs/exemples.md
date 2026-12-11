@@ -2207,13 +2207,24 @@ programme :
     afficher "x={joindre sol avec ", "} ; chol={element 1, 1 de chol} ; pente={reg.pente} ; p={test.p}"
 ```
 
-## Optimisation linéaire et en nombres entiers
+## Optimisation (HiGHS et OR-Tools)
 
-`optimiser :` modélise un problème linéaire ou en nombres entiers (HiGHS, licence MIT) avec des décisions scalaires, sur liste/tableau ou à deux entrées (`matrice`), un objectif `maximiser` / `minimiser` facultatif, des contraintes linéaires et un délai borné (`en au plus … secondes`). `resoudre fichier modele` lit directement un modèle `.lp` ou `.mps` relatif au projet.
+`optimiser :` modélise un problème linéaire ou en nombres entiers (HiGHS, licence MIT) et bascule automatiquement sur OR-Tools CP-SAT (licence Apache 2.0) dès qu'une contrainte combinatoire (`tous differents`, `si … alors`, `au moins / au plus / exactement … parmi`) est écrite. `planifier tournees :` résout les tournées de véhicules (capacités, fenêtres horaires, durée de service), `planifier emploi du temps :` ordonnance des tâches sur ressources sans chevauchement, et `affecter … a … :` répartit des sources sur des cibles.
 
-Voir aussi [exemples/optimisation/production.humalis](../exemples/optimisation/production.humalis).
+Voir aussi [exemples/optimisation/production.humalis](../exemples/optimisation/production.humalis), [exemples/optimisation/tournees.humalis](../exemples/optimisation/tournees.humalis) et [exemples/optimisation/atelier.humalis](../exemples/optimisation/atelier.humalis).
 
 ```humalis
+type client :
+    nom : texte
+    colis : nombre entier
+    ouverture : nombre entier
+    fermeture : nombre entier
+
+type operation :
+    nom : texte
+    duree : nombre entier
+    poste : texte
+
 programme :
     variable plan = optimiser :
         choisir chaises (nombre entier entre 0 et 100)
@@ -2222,8 +2233,42 @@ programme :
         contrainte chaises + 2 * tables est inferieur ou egal a 120
         contrainte 2 * chaises + tables est inferieur ou egal a 100
         en au plus 5 secondes
+    variable logique = optimiser :
+        choisir alice (booleen)
+        choisir bruno (booleen)
+        choisir claire (booleen)
+        contrainte au moins 2 parmi [alice, bruno, claire]
+        contrainte si alice alors non bruno
+        en au plus 5 secondes
+    variable clients = [client avec nom "Boulangerie" et colis 12 et ouverture 0 et fermeture 120, client avec nom "Épicerie" et colis 8 et ouverture 60 et fermeture 240]
+    variable trajets = matrice [[0, 5, 8], [5, 0, 4], [8, 4, 0]]
+    variable tour = planifier tournees :
+        depot 1
+        arrets clients
+        vehicules 2 avec capacite 25
+        distances trajets
+        demande colis
+        fenetres de ouverture a fermeture
+        duree de service 10
+        en au plus 5 secondes
+    variable ops = [operation avec nom "Découpe" et duree 30 et poste "scie", operation avec nom "Assemblage" et duree 45 et poste "etabli"]
+    variable edt = planifier emploi du temps :
+        taches ops avec duree duree et ressource poste
+        horizon 120
+        ordre "Découpe" avant "Assemblage"
+        minimiser duree totale
+        en au plus 5 secondes
+    variable equipe = ["Awa", "Léo"]
+    variable creneaux = ["Matin", "Soir"]
+    variable couts = matrice [[2, 5], [4, 1]]
+    variable aff = affecter equipe a creneaux :
+        cout couts
+        chaque element de equipe recoit exactement 1
+        chaque element de creneaux recoit exactement 1
+        minimiser cout total
+        en au plus 5 secondes
     variable fichier = resoudre fichier modele "modeles/production.mps" en au plus 10 secondes
-    afficher "{plan.statut} : {plan.objectif} ({plan.solution.chaises}, {plan.solution.tables}) ; {fichier.statut}"
+    afficher "{plan.statut} ; {logique.statut} ; {tour.statut} ; {edt.statut} ; {aff.statut} ; {fichier.statut}"
 ```
 
 ## La vision par ordinateur

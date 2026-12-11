@@ -3647,9 +3647,9 @@ programme :
 
 See the [statistical analysis example](../exemples/calcul/analyse-statistique.humalis).
 
-### Linear and integer optimisation
+### Linear, combinatorial, routing and scheduling optimisation
 
-An `optimiser :` block finds optimal decisions under linear constraints (solved locally by HiGHS, MIT licence, in a dedicated worker thread in Node or linked natively in C).
+Humalis solves four families of optimisation problems locally on Node command-line programs (`--cible programme`, `humalis lancer`) and native C programs (`--cible programme --natif`). The compiler automatically routes each block to the right engine: **HiGHS** (MIT licence) for linear and mixed-integer models, and **Google OR-Tools** (Apache 2.0 licence) for CP-SAT constraint programming, vehicle routing and interval scheduling.
 
 | Phrase | Meaning |
 |---|---|
@@ -3660,10 +3660,13 @@ An `optimiser :` block finds optimal decisions under linear constraints (solved 
 | `choisir flux pour chaque e dans origines et chaque m dans destinations (…)` | two-dimensional decision (`flux de e, m`, returned as a `matrice`) |
 | `maximiser <expr>` / `minimiser <expr>` | linear objective (optional: without it, searches for any feasible solution) |
 | `contrainte <expr> est inferieur ou egal a <expr>` | linear constraint (`est superieur ou egal a`, `est egal a`, repeatable with `pour chaque`) |
+| `contrainte tous differents pour chaque t dans liste : …` | all-different constraint (or `tous differents parmi [x, y, z]`) — routes to OR-Tools CP-SAT |
+| `contrainte si <cond> alors <cond>` | logical implication (`et`, `ou`, `non`, comparisons) — routes to OR-Tools CP-SAT |
+| `contrainte au moins k parmi […]` | cardinality (`au plus k parmi […]`, `exactement k parmi […]`) — routes to OR-Tools CP-SAT |
 | `en au plus 5 secondes` | time limit in seconds (30 seconds by default) |
 | `resoudre fichier modele "modele.mps"` | solves a project-relative `.lp` or `.mps` file (optional `en au plus … secondes`) |
 
-The compiler checks linearity and unit homogeneity before invoking the solver and returns a record `{ statut, objectif, ecart, duree, solution }`. `statut` is `"optimal"`, `"realisable"`, `"impossible"`, `"non borne"`, or `"temps depasse"`; `objectif` is `rien` when there is no solution or no objective.
+The compiler checks linearity, unit homogeneity and bounded integer domains (in combinatorial mode) before invoking the solver and returns a record `{ statut, objectif, ecart, duree, solution }`. `statut` is `"optimal"`, `"realisable"`, `"impossible"`, `"non borne"`, or `"temps depasse"`; `objectif` is `rien` when there is no solution or no objective.
 
 ```humalis
 programme :
@@ -3706,7 +3709,91 @@ Pain;4;1;60
 Brioche;9;2;40
 ```
 
-See the [optimisation example](../exemples/optimisation/production.humalis). Available in Node command-line programs (`--cible programme`, `humalis lancer`) and native C programs (`--cible programme --natif`).
+Whenever `tous differents`, `si … alors`, or `au moins / au plus / exactement … parmi` is used (or for a pure bounded-integer feasibility problem with no objective), `optimiser :` automatically routes to OR-Tools CP-SAT:
+
+```humalis
+programme :
+    variable lignes = [1, 2, 3, 4]
+    variable plan = optimiser :
+        choisir col pour chaque i dans lignes (nombre entier entre 1 et 4)
+        contrainte tous differents pour chaque i dans lignes : col de i
+        contrainte tous differents pour chaque i dans lignes : (col de i) + i
+        contrainte tous differents pour chaque i dans lignes : (col de i) - i
+        en au plus 5 secondes
+    afficher "{plan.statut} : {plan.solution.col}"
+```
+
+For **vehicle routing** (depot, homogeneous or heterogeneous capacities, time windows, service duration, separate duration matrix, `sans retour au depot`, `cout fixe … par vehicule`), `planifier tournees :` invokes OR-Tools Routing and returns `{ statut, distance_totale, duree, tournees }`:
+
+```humalis
+type client :
+    nom : texte
+    colis : nombre entier
+    ouverture : nombre entier
+    fermeture : nombre entier
+
+programme :
+    variable clients = [client avec nom "Boulangerie" et colis 12 et ouverture 0 et fermeture 120, client avec nom "Épicerie" et colis 8 et ouverture 60 et fermeture 240, client avec nom "Cantine" et colis 15 et ouverture 30 et fermeture 180]
+    variable trajets = matrice [[0, 5, 8, 6], [5, 0, 4, 7], [8, 4, 0, 3], [6, 7, 3, 0]]
+    variable plan = planifier tournees :
+        depot 1
+        arrets clients
+        vehicules 2 avec capacite 25
+        distances trajets
+        demande colis
+        fenetres de ouverture a fermeture
+        duree de service 10
+        en au plus 10 secondes
+    si plan.statut est egal a "trouve" :
+        afficher "Distance totale : {plan.distance_totale}"
+        pour chaque t dans plan.tournees :
+            afficher "Véhicule {t.vehicule} : {joindre t.etapes avec " -> "} (charge {t.charge})"
+```
+
+For **job-shop and timetable scheduling** (non-overlapping intervals per resource, `ordre … avant …` / `ordres` precedences, `indisponible … de … a …` blackouts, `minimiser duree totale` or `minimiser retards`), `planifier emploi du temps :` uses OR-Tools CP-SAT and rejects precedence cycles at compile time:
+
+```humalis
+type operation :
+    nom : texte
+    duree : nombre entier
+    poste : texte
+
+programme :
+    variable ops = [operation avec nom "Découpe" et duree 30 et poste "scie", operation avec nom "Perçage" et duree 20 et poste "perceuse", operation avec nom "Assemblage" et duree 45 et poste "etabli", operation avec nom "Vernis" et duree 25 et poste "etabli"]
+    variable horaire = planifier emploi du temps :
+        taches ops avec duree duree et ressource poste
+        horizon 240
+        ordre "Découpe" avant "Assemblage"
+        ordre "Perçage" avant "Assemblage"
+        ordre "Assemblage" avant "Vernis"
+        minimiser duree totale
+        en au plus 10 secondes
+    si horaire.statut est egal a "optimal" ou horaire.statut est egal a "realisable" :
+        afficher "Durée totale : {horaire.duree_totale} min"
+        pour chaque e dans horaire.etapes :
+            afficher "{e.nom} ({e.ressource}) : {e.debut} à {e.fin}"
+```
+
+For **assignments** (`affecter <sources> a <cibles> :`), purely linear models (`cout`, `chaque element de … recoit …`, `interdit`, `oblige`, `minimiser cout total`) are solved with HiGHS; adding logical rules (`contrainte si … alors …`, `contrainte au plus … parmi […]`) automatically switches to OR-Tools CP-SAT:
+
+```humalis
+programme :
+    variable equipe = ["Awa", "Léo", "Mina"]
+    variable creneaux = ["Matin", "Midi", "Soir"]
+    variable couts = matrice [[2, 5, 8], [4, 2, 6], [7, 4, 1]]
+    variable rep = affecter equipe a creneaux :
+        cout couts
+        chaque element de equipe recoit exactement 1
+        chaque element de creneaux recoit exactement 1
+        interdit "Awa" sur "Soir"
+        minimiser cout total
+        en au plus 5 secondes
+    si rep.statut est egal a "optimal" :
+        pour chaque aff dans rep.affectations :
+            afficher "{aff.source} -> {aff.cible} (coût {aff.cout})"
+```
+
+See the examples [production.humalis](../exemples/optimisation/production.humalis), [tournees.humalis](../exemples/optimisation/tournees.humalis), and [atelier.humalis](../exemples/optimisation/atelier.humalis). Available in Node command-line programs (`--cible programme`, `humalis lancer`) and native C programs (`--cible programme --natif`).
 
 ### Computing on the graphics card
 

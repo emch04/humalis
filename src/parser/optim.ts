@@ -141,7 +141,60 @@ export interface BlocTournees {
   ligne: number;
 }
 
-export type OperationOptim = BlocOptimiser | ResoudreFichierModele | BlocTournees;
+export interface BlocEmploiDuTemps {
+  type: 'OperationOptim';
+  operation: 'emploiDuTemps';
+  taches?: Expression;
+  champDuree?: { nom: string; ligne: number };
+  champRessource?: { nom: string; ligne: number };
+  champDebutTot?: { nom: string; ligne: number };
+  champFinTard?: { nom: string; ligne: number };
+  horizon?: Expression;
+  ordres: { avant: Expression; apres: Expression; ligne: number }[];
+  ordresListes: Expression[];
+  indispos: { ressource: Expression; debut: Expression; fin: Expression; ligne: number }[];
+  objectif?: 'duree' | 'retards';
+  objectifEnDouble?: number;
+  delai?: Expression;
+  delaiEnDouble?: number;
+  ligne: number;
+}
+
+export type ConditionAffecter =
+  | { genre: 'ou'; gauche: ConditionAffecter; droite: ConditionAffecter; ligne: number }
+  | { genre: 'et'; gauche: ConditionAffecter; droite: ConditionAffecter; ligne: number }
+  | { genre: 'non'; valeur: ConditionAffecter; ligne: number }
+  | { genre: 'paire'; source: Expression; cible: Expression; ligne: number };
+
+export type ContrainteLogiqueAffecter =
+  | { genre: 'implication'; condition: ConditionAffecter; consequence: ConditionAffecter; ligne: number }
+  | { genre: 'cardinalite'; mode: 'auMoins' | 'auPlus' | 'exactement'; seuil: Expression; elements: ConditionAffecter[]; ligne: number };
+
+export interface RegleCardAffecter {
+  liste: Expression;
+  mode: 'entre' | 'exactement' | 'auPlus' | 'auMoins';
+  min?: Expression;
+  max?: Expression;
+  ligne: number;
+}
+
+export interface BlocAffecter {
+  type: 'OperationOptim';
+  operation: 'affecter';
+  sources: Expression;
+  cibles: Expression;
+  cout?: Expression;
+  regles: RegleCardAffecter[];
+  interdits: { source: Expression; cible: Expression; ligne: number }[];
+  obliges: { source: Expression; cible: Expression; ligne: number }[];
+  contraintesLogiques: ContrainteLogiqueAffecter[];
+  objectif?: 'minimiser' | 'maximiser';
+  delai?: Expression;
+  delaiEnDouble?: number;
+  ligne: number;
+}
+
+export type OperationOptim = BlocOptimiser | ResoudreFichierModele | BlocTournees | BlocEmploiDuTemps | BlocAffecter;
 
 export interface OutilsOptim {
   facteur: (flux: FluxTokens) => Expression;
@@ -194,6 +247,43 @@ export function analyserValeurOptim(flux: FluxTokens, outils: OutilsOptim): Expr
     flux.avancer();
     flux.avancer();
     return lireBlocTournees(flux, ligne);
+  }
+
+  // « planifier emploi du temps : » puis un bloc indenté (« du » est une liaison).
+  if (
+    estLeMot(token, 'planifier')
+    && mot(flux, 'emploi', 1)
+    && mot(flux, 'temps', 2)
+    && flux.regarder(3).type === 'PONCTUATION' && flux.regarder(3).valeur === ':'
+    && finDeLigneApres(flux, 4)
+  ) {
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    return lireBlocEmploiDuTemps(flux, ligne, outils);
+  }
+
+  // « affecter <sources> a <cibles> : » puis un bloc indenté (« a » est une liaison).
+  if (estLeMot(token, 'affecter')) {
+    const m = flux.marque();
+    flux.avancer();
+    if (commenceValeurOuParenthese(flux.actuel())) {
+      const sources = lireListeChoisir(flux, outils);
+      const aLiaison = flux.liaisonAvant()?.valeur === 'a';
+      const aMot = estLeMot(flux.actuel(), 'a');
+      if (aLiaison || aMot) {
+        if (aMot) flux.avancer();
+        if (commenceValeurOuParenthese(flux.actuel())) {
+          const cibles = lireListeChoisir(flux, outils);
+          if (flux.verifier('PONCTUATION', ':') && finDeLigneApres(flux, 1)) {
+            flux.avancer();
+            return lireBlocAffecter(flux, ligne, sources, cibles, outils);
+          }
+        }
+      }
+    }
+    flux.revenir(m);
   }
 
   // « resoudre fichier modele "modeles/production.mps" [en au plus 30 secondes] ».
@@ -966,6 +1056,331 @@ function lireBlocTournees(flux: FluxTokens, ligne: number): BlocTournees {
     ...(dureeService ? { dureeService } : {}),
     sansRetourAuDepot,
     ...(coutFixeVehicule ? { coutFixeVehicule } : {}),
+    ...(delai ? { delai } : {}),
+    ...(delaiEnDouble !== undefined ? { delaiEnDouble } : {}),
+    ligne,
+  };
+}
+
+function lireBlocEmploiDuTemps(flux: FluxTokens, ligne: number, outils: OutilsOptim): BlocEmploiDuTemps {
+  let taches: Expression | undefined;
+  let champDuree: { nom: string; ligne: number } | undefined;
+  let champRessource: { nom: string; ligne: number } | undefined;
+  let champDebutTot: { nom: string; ligne: number } | undefined;
+  let champFinTard: { nom: string; ligne: number } | undefined;
+  let horizon: Expression | undefined;
+  const ordres: { avant: Expression; apres: Expression; ligne: number }[] = [];
+  const ordresListes: Expression[] = [];
+  const indispos: { ressource: Expression; debut: Expression; fin: Expression; ligne: number }[] = [];
+  let objectif: 'duree' | 'retards' | undefined;
+  let objectifEnDouble: number | undefined;
+  let delai: Expression | undefined;
+  let delaiEnDouble: number | undefined;
+
+  chaqueLigne(flux, () => {
+    const t = flux.actuel();
+    if (estLeMot(t, 'taches') || estLeMot(t, 'tache')) {
+      flux.avancer();
+      taches = lireListeChoisir(flux, outils);
+      if (!estLeMot(flux.actuel(), 'avec')) {
+        throw new ErreurSyntaxique('après « taches <liste> », on écrit « avec duree <champ> et ressource <champ> ».', flux.actuel().ligne);
+      }
+      flux.avancer();
+      for (;;) {
+        const u = flux.actuel();
+        if (estLeMot(u, 'duree')) {
+          flux.avancer();
+          const ch = flux.attendreNom('le nom du champ de durée sur les tâches (avec duree duree)');
+          champDuree = { nom: ch.nom, ligne: ch.ligne };
+        } else if (estLeMot(u, 'ressource')) {
+          flux.avancer();
+          const ch = flux.attendreNom('le nom du champ de ressource sur les tâches (et ressource poste)');
+          champRessource = { nom: ch.nom, ligne: ch.ligne };
+        } else if (estLeMot(u, 'debut') && mot(flux, 'plus', 1) && mot(flux, 'tot', 2)) {
+          flux.avancer(); flux.avancer(); flux.avancer();
+          const ch = flux.attendreNom('le nom du champ de début au plus tôt');
+          champDebutTot = { nom: ch.nom, ligne: ch.ligne };
+        } else if (estLeMot(u, 'fin') && mot(flux, 'plus', 1) && mot(flux, 'tard', 2)) {
+          flux.avancer(); flux.avancer(); flux.avancer();
+          const ch = flux.attendreNom('le nom du champ de fin au plus tard');
+          champFinTard = { nom: ch.nom, ligne: ch.ligne };
+        } else {
+          throw new ErreurSyntaxique('dans « taches … avec … », on attend « duree <champ> », « ressource <champ> », « debut au plus tot <champ> » ou « fin au plus tard <champ> ».', u.ligne);
+        }
+        if (estLeMot(flux.actuel(), 'et')) {
+          flux.avancer();
+          continue;
+        }
+        break;
+      }
+      return;
+    }
+    if (estLeMot(t, 'horizon')) {
+      flux.avancer();
+      horizon = analyserExpression(flux);
+      return;
+    }
+    if (estLeMot(t, 'ordre')) {
+      flux.avancer();
+      const lu = outils.facteurSeul(flux);
+      if (lu.type === 'TexteAvant') {
+        ordres.push({ avant: lu.valeur, apres: lu.repere, ligne: t.ligne });
+        return;
+      }
+      if (!estLeMot(flux.actuel(), 'avant')) {
+        throw new ErreurSyntaxique('on écrit : ordre "A" avant "B"', flux.actuel().ligne);
+      }
+      flux.avancer();
+      const apres = analyserExpression(flux);
+      ordres.push({ avant: lu, apres, ligne: t.ligne });
+      return;
+    }
+    if (estLeMot(t, 'ordres')) {
+      flux.avancer();
+      ordresListes.push(analyserExpression(flux));
+      return;
+    }
+    if (estLeMot(t, 'indisponible')) {
+      flux.avancer();
+      const ressource = outils.facteurSeul(flux);
+      if (flux.liaisonAvant()?.valeur !== 'de' && !estLeMot(flux.actuel(), 'de')) {
+        throw new ErreurSyntaxique('on écrit : indisponible "poste" de 60 a 90', t.ligne);
+      }
+      if (estLeMot(flux.actuel(), 'de')) flux.avancer();
+      const debut = outils.facteurSeul(flux);
+      if (flux.liaisonAvant()?.valeur !== 'a' && !estLeMot(flux.actuel(), 'a')) {
+        throw new ErreurSyntaxique('on écrit : indisponible "poste" de 60 a 90', t.ligne);
+      }
+      if (estLeMot(flux.actuel(), 'a')) flux.avancer();
+      const fin = analyserExpression(flux);
+      indispos.push({ ressource, debut, fin, ligne: t.ligne });
+      return;
+    }
+    if (estLeMot(t, 'minimiser')) {
+      flux.avancer();
+      let lu: 'duree' | 'retards';
+      if (estLeMot(flux.actuel(), 'duree') && (mot(flux, 'totale', 1) || mot(flux, 'total', 1))) {
+        flux.avancer(); flux.avancer();
+        lu = 'duree';
+      } else if (estLeMot(flux.actuel(), 'retards') || estLeMot(flux.actuel(), 'retard')) {
+        flux.avancer();
+        lu = 'retards';
+      } else {
+        throw new ErreurSyntaxique('dans « planifier emploi du temps : », on écrit « minimiser duree totale » ou « minimiser retards ».', flux.actuel().ligne);
+      }
+      if (objectif) objectifEnDouble = t.ligne;
+      else objectif = lu;
+      return;
+    }
+    if (estLeMot(t, 'en') && mot(flux, 'plus', 1)) {
+      const lu = lireDelai(flux);
+      if (delai) delaiEnDouble = t.ligne;
+      else delai = lu;
+      return;
+    }
+    throw new ErreurSyntaxique(
+      'dans « planifier emploi du temps : », on écrit « taches … avec … », « horizon … », « ordre … avant … », « ordres … », « indisponible … de … a … », « minimiser duree totale / retards » ou « en au plus … secondes ».',
+      t.ligne,
+    );
+  });
+
+  return {
+    type: 'OperationOptim',
+    operation: 'emploiDuTemps',
+    ...(taches ? { taches } : {}),
+    ...(champDuree ? { champDuree } : {}),
+    ...(champRessource ? { champRessource } : {}),
+    ...(champDebutTot ? { champDebutTot } : {}),
+    ...(champFinTard ? { champFinTard } : {}),
+    ...(horizon ? { horizon } : {}),
+    ordres,
+    ordresListes,
+    indispos,
+    ...(objectif ? { objectif } : {}),
+    ...(objectifEnDouble !== undefined ? { objectifEnDouble } : {}),
+    ...(delai ? { delai } : {}),
+    ...(delaiEnDouble !== undefined ? { delaiEnDouble } : {}),
+    ligne,
+  };
+}
+
+function lireConditionAffecterOu(flux: FluxTokens, outils: OutilsOptim): ConditionAffecter {
+  let g = lireConditionAffecterEt(flux, outils);
+  while (estLeMot(flux.actuel(), 'ou')) {
+    const l = flux.avancer().ligne;
+    const d = lireConditionAffecterEt(flux, outils);
+    g = { genre: 'ou', gauche: g, droite: d, ligne: l };
+  }
+  return g;
+}
+
+function lireConditionAffecterEt(flux: FluxTokens, outils: OutilsOptim): ConditionAffecter {
+  let g = lireConditionAffecterAtome(flux, outils);
+  while (estLeMot(flux.actuel(), 'et')) {
+    const l = flux.avancer().ligne;
+    const d = lireConditionAffecterAtome(flux, outils);
+    g = { genre: 'et', gauche: g, droite: d, ligne: l };
+  }
+  return g;
+}
+
+function lireConditionAffecterAtome(flux: FluxTokens, outils: OutilsOptim): ConditionAffecter {
+  const t = flux.actuel();
+  if (estLeMot(t, 'non')) {
+    flux.avancer();
+    return { genre: 'non', valeur: lireConditionAffecterAtome(flux, outils), ligne: t.ligne };
+  }
+  if (flux.accepter('PONCTUATION', '(')) {
+    const dedans = lireConditionAffecterOu(flux, outils);
+    flux.attendre('PONCTUATION', ')', '« ) » à la fin de la condition');
+    return dedans;
+  }
+  const source = outils.facteur(flux);
+  if (!estLeMot(flux.actuel(), 'sur')) {
+    throw new ErreurSyntaxique('dans une condition de « affecter … a … : », on écrit « <source> sur <cible> » (par exemple : "Awa" sur "Matin").', flux.actuel().ligne);
+  }
+  flux.avancer();
+  const cible = outils.facteur(flux);
+  return { genre: 'paire', source, cible, ligne: t.ligne };
+}
+
+function lireBlocAffecter(
+  flux: FluxTokens,
+  ligne: number,
+  sources: Expression,
+  cibles: Expression,
+  outils: OutilsOptim,
+): BlocAffecter {
+  let cout: Expression | undefined;
+  const regles: RegleCardAffecter[] = [];
+  const interdits: { source: Expression; cible: Expression; ligne: number }[] = [];
+  const obliges: { source: Expression; cible: Expression; ligne: number }[] = [];
+  const contraintesLogiques: ContrainteLogiqueAffecter[] = [];
+  let objectif: 'minimiser' | 'maximiser' | undefined;
+  let delai: Expression | undefined;
+  let delaiEnDouble: number | undefined;
+
+  chaqueLigne(flux, () => {
+    const t = flux.actuel();
+    if (estLeMot(t, 'cout') || estLeMot(t, 'couts')) {
+      flux.avancer();
+      cout = analyserExpression(flux);
+      return;
+    }
+    if (estLeMot(t, 'chaque') && (mot(flux, 'element', 1) || mot(flux, 'elements', 1))) {
+      flux.avancer();
+      flux.avancer();
+      const liste = lireListeChoisir(flux, outils);
+      if (!estLeMot(flux.actuel(), 'recoit')) {
+        throw new ErreurSyntaxique('on écrit : chaque element de <liste> recoit exactement 1 (ou entre a et b, au plus k, au moins k)', flux.actuel().ligne);
+      }
+      flux.avancer();
+      if (estLeMot(flux.actuel(), 'exactement')) {
+        flux.avancer();
+        const k = analyserExpression(flux);
+        regles.push({ liste, mode: 'exactement', min: k, max: k, ligne: t.ligne });
+      } else if (estLeMot(flux.actuel(), 'entre')) {
+        flux.avancer();
+        const mn = analyserExpression(flux);
+        flux.attendre('MOT_CLE', 'et', '« et » entre les deux bornes de « recoit entre … et … »');
+        const mx = analyserExpression(flux);
+        regles.push({ liste, mode: 'entre', min: mn, max: mx, ligne: t.ligne });
+      } else if (estLeMot(flux.actuel(), 'moins')) {
+        flux.avancer();
+        const mn = analyserExpression(flux);
+        regles.push({ liste, mode: 'auMoins', min: mn, ligne: t.ligne });
+      } else if (estLeMot(flux.actuel(), 'plus')) {
+        flux.avancer();
+        const mx = analyserExpression(flux);
+        regles.push({ liste, mode: 'auPlus', max: mx, ligne: t.ligne });
+      } else {
+        throw new ErreurSyntaxique('après « recoit », on écrit « exactement k », « entre a et b », « au moins k » ou « au plus k ».', flux.actuel().ligne);
+      }
+      return;
+    }
+    if (estLeMot(t, 'interdit') || estLeMot(t, 'oblige')) {
+      const estInterdit = estLeMot(t, 'interdit');
+      flux.avancer();
+      const source = analyserExpression(flux);
+      if (!estLeMot(flux.actuel(), 'sur')) {
+        throw new ErreurSyntaxique(`on écrit : ${estInterdit ? 'interdit' : 'oblige'} "Awa" sur "Soir"`, flux.actuel().ligne);
+      }
+      flux.avancer();
+      const cible = analyserExpression(flux);
+      if (estInterdit) interdits.push({ source, cible, ligne: t.ligne });
+      else obliges.push({ source, cible, ligne: t.ligne });
+      return;
+    }
+    if (estLeMot(t, 'minimiser') || estLeMot(t, 'maximiser')) {
+      const sens = estLeMot(t, 'minimiser') ? 'minimiser' : 'maximiser';
+      flux.avancer();
+      if (!estLeMot(flux.actuel(), 'cout') || !mot(flux, 'total', 1)) {
+        throw new ErreurSyntaxique('dans « affecter … a … : », on écrit « minimiser cout total » ou « maximiser cout total ».', flux.actuel().ligne);
+      }
+      flux.avancer();
+      flux.avancer();
+      objectif = sens;
+      return;
+    }
+    if (estLeMot(t, 'contrainte')) {
+      flux.avancer();
+      const u = flux.actuel();
+      if (estLeMot(u, 'si')) {
+        flux.avancer();
+        const condition = lireConditionAffecterOu(flux, outils);
+        if (!estLeMot(flux.actuel(), 'alors')) {
+          throw new ErreurSyntaxique('dans une contrainte logique, on écrit « alors » après la condition : contrainte si <condition> alors <condition>', flux.actuel().ligne);
+        }
+        flux.avancer();
+        const consequence = lireConditionAffecterOu(flux, outils);
+        contraintesLogiques.push({ genre: 'implication', condition, consequence, ligne: t.ligne });
+        return;
+      }
+      if (estLeMot(u, 'exactement') || (flux.liaisonAvant()?.valeur === 'au' && (estLeMot(u, 'moins') || estLeMot(u, 'plus')))) {
+        const tok = flux.avancer();
+        const mode: 'auMoins' | 'auPlus' | 'exactement' = estLeMot(tok, 'exactement') ? 'exactement' : estLeMot(tok, 'moins') ? 'auMoins' : 'auPlus';
+        const seuil = analyserExpression(flux);
+        if (!estLeMot(flux.actuel(), 'parmi')) {
+          throw new ErreurSyntaxique('on écrit « parmi […] » après le nombre : contrainte au moins 2 parmi [a, b, c]', flux.actuel().ligne);
+        }
+        flux.avancer();
+        flux.attendre('PONCTUATION', '[', 'une liste entre crochets après « parmi »');
+        const elements: ConditionAffecter[] = [];
+        if (!flux.verifier('PONCTUATION', ']')) {
+          for (;;) {
+            elements.push(lireConditionAffecterOu(flux, outils));
+            if (!flux.accepter('PONCTUATION', ',')) break;
+          }
+        }
+        flux.attendre('PONCTUATION', ']', '« ] » à la fin de la liste après « parmi »');
+        contraintesLogiques.push({ genre: 'cardinalite', mode, seuil, elements, ligne: t.ligne });
+        return;
+      }
+      throw new ErreurSyntaxique('dans « affecter … a … : », une « contrainte » s’écrit « contrainte si … alors … » ou « contrainte au moins / au plus / exactement … parmi […] ».', u.ligne);
+    }
+    if (estLeMot(t, 'en') && mot(flux, 'plus', 1)) {
+      const lu = lireDelai(flux);
+      if (delai) delaiEnDouble = t.ligne;
+      else delai = lu;
+      return;
+    }
+    throw new ErreurSyntaxique(
+      'dans « affecter … a … : », on écrit « cout … », « chaque element de … recoit … », « interdit … sur … », « oblige … sur … », « contrainte si … alors … », « minimiser cout total » ou « en au plus … secondes ».',
+      t.ligne,
+    );
+  });
+
+  return {
+    type: 'OperationOptim',
+    operation: 'affecter',
+    sources,
+    cibles,
+    ...(cout ? { cout } : {}),
+    regles,
+    interdits,
+    obliges,
+    contraintesLogiques,
+    ...(objectif ? { objectif } : {}),
     ...(delai ? { delai } : {}),
     ...(delaiEnDouble !== undefined ? { delaiEnDouble } : {}),
     ligne,

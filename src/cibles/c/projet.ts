@@ -1,7 +1,7 @@
 import { chaineC } from './noms.js';
 import { licencesTiercesDuckdb } from '../commun/licences-duckdb.js';
 import { lectureTableauC, tableauC } from './tableaux-c.js';
-import { C_OPTIM_COMMUN_AIDES, C_OPTIM_HIGHS_AIDES, C_OPTIM_ORTOOLS_AIDES, fichierModeleC, optimiserC, tourneesC } from './optim-c.js';
+import { C_OPTIM_COMMUN_AIDES, C_OPTIM_HIGHS_AIDES, C_OPTIM_ORTOOLS_AIDES, affecterC, emploiDuTempsC, fichierModeleC, optimiserC, tourneesC } from './optim-c.js';
 import { HUMALIS_OPTIM_C, HUMALIS_OPTIM_H, licencesTiercesHighs } from '../commun/optim-natif.js';
 import { HUMALIS_ORTOOLS_CPP, HUMALIS_ORTOOLS_H, licencesTiercesOrTools } from '../commun/optim-ortools-natif.js';
 import { utiliseHighs, utiliseOrTools } from '../../ri/optim.js';
@@ -1111,19 +1111,21 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       // L'optimisation mathématique : HiGHS (MIT) et OR-Tools (Apache 2.0) (optim-c.ts).
       case 'optimiser':
       case 'fichierModele':
-      case 'tournees': {
+      case 'tournees':
+      case 'emploiDuTemps':
+      case 'affecter': {
         if (this.wasm || carteEnCours) return this.refuser('l’optimisation demande un programme natif : compilez avec --cible programme --natif, sans --wasm.');
         this.alloue = true;
         if (v.type === 'fichierModele') return fichierModeleC(v, x);
         if (v.type === 'tournees') return tourneesC(v, x);
         let porteeCourante = p;
-        return optimiserC(v, {
-          x: (val) => this.valeur(val, porteeCourante),
-          statique: (d) => this.statiques.push(d),
+        const outilsOptim = {
+          x: (val: Valeur) => this.valeur(val, porteeCourante),
+          statique: (d: string) => this.statiques.push(d),
           numero: () => ++this.compteur,
           capturesDisponibles: () => [...new Set(p.niveaux.flatMap((m) => [...m.keys()]))],
-          exprCapture: (nom) => this.valeur({ type: 'variable', nom }, p),
-          avecPortee: (noms, fn) => {
+          exprCapture: (nom: string) => this.valeur({ type: 'variable', nom }, p),
+          avecPortee: <T>(noms: Map<string, string>, fn: () => T) => {
             const sauve = porteeCourante;
             const temp = new Portee(new Set(this.nomsFonctions.values()));
             for (const [nom, c] of noms) temp.lier(nom, { c, genre: 'recu' });
@@ -1134,7 +1136,10 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
               porteeCourante = sauve;
             }
           },
-        });
+        };
+        if (v.type === 'emploiDuTemps') return emploiDuTempsC(v, outilsOptim);
+        if (v.type === 'affecter') return affecterC(v, outilsOptim);
+        return optimiserC(v, outilsOptim);
       }
       default:
         return this.refuser(`${NOMS_VALEURS[v.type] ?? `« ${v.type} »`} n'existe pas encore dans la cible C (il n'a de sens que dans une page ou une application).`);

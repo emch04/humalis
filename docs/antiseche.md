@@ -2323,6 +2323,80 @@ programme :
     afficher "{resultat.statut} : {resultat.objectif}"
 ```
 
+### Contraintes combinatoires (CP-SAT) | Combinatorial constraints (CP-SAT)
+
+```humalis
+programme :
+    variable plan = optimiser :
+        choisir alice (booleen)
+        choisir bruno (booleen)
+        choisir claire (booleen)
+        contrainte au moins 2 parmi [alice, bruno, claire]
+        contrainte si alice alors non bruno
+        en au plus 5 secondes
+    afficher plan.statut
+```
+
+### Planifier des tournées de véhicules | Plan vehicle routes
+
+```humalis
+type client :
+    nom : texte
+    colis : nombre entier
+    ouverture : nombre entier
+    fermeture : nombre entier
+
+programme :
+    variable clients = [client avec nom "Boulangerie" et colis 12 et ouverture 0 et fermeture 120, client avec nom "Épicerie" et colis 8 et ouverture 60 et fermeture 240]
+    variable trajets = matrice [[0, 5, 8], [5, 0, 4], [8, 4, 0]]
+    variable plan = planifier tournees :
+        depot 1
+        arrets clients
+        vehicules 2 avec capacite 25
+        distances trajets
+        demande colis
+        fenetres de ouverture a fermeture
+        duree de service 10
+        en au plus 5 secondes
+    afficher "{plan.statut} : {plan.distance_totale}"
+```
+
+### Planifier un emploi du temps | Schedule tasks on resources
+
+```humalis
+type operation :
+    nom : texte
+    duree : nombre entier
+    poste : texte
+
+programme :
+    variable ops = [operation avec nom "Découpe" et duree 30 et poste "scie", operation avec nom "Assemblage" et duree 45 et poste "etabli"]
+    variable horaire = planifier emploi du temps :
+        taches ops avec duree duree et ressource poste
+        horizon 120
+        ordre "Découpe" avant "Assemblage"
+        minimiser duree totale
+        en au plus 5 secondes
+    afficher "{horaire.statut} : {horaire.duree_totale}"
+```
+
+### Affecter des ressources à des créneaux | Assign resources to slots
+
+```humalis
+programme :
+    variable equipe = ["Awa", "Léo", "Mina"]
+    variable creneaux = ["Matin", "Midi", "Soir"]
+    variable couts = matrice [[2, 5, 8], [4, 2, 6], [7, 4, 1]]
+    variable rep = affecter equipe a creneaux :
+        cout couts
+        chaque element de equipe recoit exactement 1
+        chaque element de creneaux recoit exactement 1
+        interdit "Awa" sur "Soir"
+        minimiser cout total
+        en au plus 5 secondes
+    afficher "{rep.statut} : {rep.cout_total}"
+```
+
 ### Contrainte non linéaire dans optimiser | Non-linear constraint in optimiser
 
 ```faux complet
@@ -2332,6 +2406,23 @@ programme :
         choisir y (nombre entre 0 et 10)
         contrainte x * y est inferieur ou egal a 20
     afficher plan.statut
+```
+
+### Cycle de précédences dans un emploi du temps | Precedence cycle in a schedule
+
+```faux complet
+type operation :
+    nom : texte
+    duree : nombre entier
+
+programme :
+    variable ops = [operation avec nom "A" et duree 10, operation avec nom "B" et duree 20]
+    variable horaire = planifier emploi du temps :
+        taches ops avec duree duree
+        horizon 60
+        ordre "A" avant "B"
+        ordre "B" avant "A"
+    afficher horaire.statut
 ```
 
 ## La vision par ordinateur | Computer vision | vision

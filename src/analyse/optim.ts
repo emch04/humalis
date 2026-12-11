@@ -7,7 +7,7 @@
  * - calcule le type de la fiche résultat ({ statut, objectif, ecart, duree, solution }).
  */
 import type { Expression } from '../parser/ast.js';
-import type { BlocOptimiser, BlocTournees, ConditionOptim, ContrainteOptim, DecisionOptim, OperationOptim } from '../parser/optim.js';
+import type { BlocAffecter, BlocEmploiDuTemps, BlocOptimiser, BlocTournees, ConditionAffecter, ConditionOptim, ContrainteOptim, DecisionOptim, OperationOptim } from '../parser/optim.js';
 import type { ColonneTableau } from './tableaux.js';
 import { BOOLEEN, INCONNU, NOMBRE, TEXTE, decrireType, listeDe, type TypeValeur } from './types.js';
 import {
@@ -33,14 +33,19 @@ export interface InfoBlocOptim {
   decisions: Map<string, InfoDecisionOptim>;
 }
 
+export interface InfoBlocAffecter {
+  moteur: MoteurOptim;
+}
+
 export interface InfoOptim {
   blocs: Map<BlocOptimiser, InfoBlocOptim>;
+  affectations: Map<BlocAffecter, InfoBlocAffecter>;
   fichiers: Map<OperationOptim, string>;
   collectionsTableaux: Map<Expression, ColonneTableau[]>;
 }
 
 export function infoOptimVide(): InfoOptim {
-  return { blocs: new Map(), fichiers: new Map(), collectionsTableaux: new Map() };
+  return { blocs: new Map(), affectations: new Map(), fichiers: new Map(), collectionsTableaux: new Map() };
 }
 
 export interface HoteOptim {
@@ -171,6 +176,12 @@ export function analyserOperationOptim(hote: HoteOptim, expr: OperationOptim): T
   if (expr.operation === 'tournees') {
     return analyserBlocTournees(hote, expr);
   }
+  if (expr.operation === 'emploiDuTemps') {
+    return analyserBlocEmploiDuTemps(hote, expr);
+  }
+  if (expr.operation === 'affecter') {
+    return analyserBlocAffecter(hote, expr);
+  }
   return analyserBlocOptimiser(hote, expr);
 }
 
@@ -297,6 +308,265 @@ function analyserBlocTournees(hote: HoteOptim, bloc: BlocTournees): TypeValeur {
       hote.erreur(`« cout fixe … par vehicule » attend un nombre ; ici c'est ${decrireType(tf)}.`, bloc.coutFixeVehicule.ligne);
     }
   }
+
+  return resultat;
+}
+
+function chaineConstante(expr: Expression): string | undefined {
+  if (expr.type === 'Chaine' && expr.parties.every((p) => p.type === 'texte')) {
+    return expr.parties.map((p) => (p.type === 'texte' ? p.valeur : '')).join('');
+  }
+  return undefined;
+}
+
+function detecterCyclePrecedences(aretes: { avant: string; apres: string; ligne: number }[]): { cycle: string[]; ligne: number } | undefined {
+  const adj = new Map<string, { vers: string; ligne: number }[]>();
+  for (const a of aretes) {
+    if (a.avant === a.apres) return { cycle: [a.avant, a.apres], ligne: a.ligne };
+    const liste = adj.get(a.avant) ?? [];
+    liste.push({ vers: a.apres, ligne: a.ligne });
+    adj.set(a.avant, liste);
+  }
+  const etat = new Map<string, 0 | 1 | 2>();
+  const chemin: string[] = [];
+  const dfs = (u: string): { cycle: string[]; ligne: number } | undefined => {
+    etat.set(u, 1);
+    chemin.push(u);
+    for (const { vers, ligne } of adj.get(u) ?? []) {
+      const st = etat.get(vers) ?? 0;
+      if (st === 1) {
+        const idx = chemin.indexOf(vers);
+        return { cycle: [...chemin.slice(idx), vers], ligne };
+      }
+      if (st === 0) {
+        const trouve = dfs(vers);
+        if (trouve) return trouve;
+      }
+    }
+    chemin.pop();
+    etat.set(u, 2);
+    return undefined;
+  };
+  for (const noeud of adj.keys()) {
+    if ((etat.get(noeud) ?? 0) === 0) {
+      const trouve = dfs(noeud);
+      if (trouve) return trouve;
+    }
+  }
+  return undefined;
+}
+
+function analyserBlocEmploiDuTemps(hote: HoteOptim, bloc: BlocEmploiDuTemps): TypeValeur {
+  const resultat: TypeValeur = {
+    genre: 'fiche',
+    champs: [
+      { nom: 'statut', type: TEXTE },
+      { nom: 'duree_totale', type: { genre: 'nombre', entier: true } },
+      { nom: 'duree', type: NOMBRE },
+      {
+        nom: 'etapes',
+        type: listeDe({
+          genre: 'fiche',
+          champs: [
+            { nom: 'nom', type: TEXTE },
+            { nom: 'ressource', type: TEXTE },
+            { nom: 'debut', type: { genre: 'nombre', entier: true } },
+            { nom: 'fin', type: { genre: 'nombre', entier: true } },
+          ],
+        }),
+      },
+    ],
+  };
+
+  if (bloc.objectifEnDouble !== undefined) {
+    hote.erreur('un bloc « planifier emploi du temps : » ne peut contenir qu’un seul « minimiser ».', bloc.objectifEnDouble);
+  }
+  if (bloc.delaiEnDouble !== undefined) {
+    hote.erreur('un bloc « planifier emploi du temps : » ne peut contenir qu’une seule ligne « en au plus … secondes ».', bloc.delaiEnDouble);
+  }
+  if (bloc.delai) verifierDelai(hote, bloc.delai);
+
+  let typeTache: TypeValeur = INCONNU;
+  if (!bloc.taches) {
+    hote.erreur('un bloc « planifier emploi du temps : » doit indiquer les tâches avec « taches … avec duree … ».', bloc.ligne);
+  } else {
+    typeTache = verifierCollection(hote, bloc.taches, '« taches »');
+  }
+  if (bloc.taches && !bloc.champDuree) {
+    hote.erreur('la ligne « taches … avec … » doit préciser le champ de durée (« avec duree <champ> »).', bloc.taches.ligne);
+  }
+  if (bloc.champDuree) verifierChampNumeriqueFiche(hote, typeTache, bloc.champDuree, '« taches … avec duree »');
+  if (bloc.champRessource && typeTache.genre === 'fiche') {
+    if (!typeTache.champs.some((c) => c.nom === bloc.champRessource!.nom)) {
+      hote.erreur(`le champ « ${bloc.champRessource.nom} » indiqué dans « et ressource » n’existe pas sur ces fiches.`, bloc.champRessource.ligne);
+    }
+  }
+  if (bloc.champDebutTot) verifierChampNumeriqueFiche(hote, typeTache, bloc.champDebutTot, '« debut au plus tot »');
+  if (bloc.champFinTard) verifierChampNumeriqueFiche(hote, typeTache, bloc.champFinTard, '« fin au plus tard »');
+
+  if (!bloc.horizon) {
+    hote.erreur('un bloc « planifier emploi du temps : » doit indiquer son horizon avec « horizon <duree> ».', bloc.ligne);
+  } else {
+    const th = hote.typeDe(bloc.horizon);
+    if (th.genre !== 'inconnu' && th.genre !== 'nombre') {
+      hote.erreur(`« horizon » attend un nombre entier positif ; ici c'est ${decrireType(th)}.`, bloc.horizon.ligne);
+    }
+    const ch = constanteNumerique(bloc.horizon);
+    if (ch !== undefined && ch <= 0) {
+      hote.erreur('l’horizon de « planifier emploi du temps : » doit être strictement supérieur à 0.', bloc.horizon.ligne);
+    }
+  }
+
+  const aretesStatiques: { avant: string; apres: string; ligne: number }[] = [];
+  for (const o of bloc.ordres) {
+    hote.typeDe(o.avant);
+    hote.typeDe(o.apres);
+    const av = chaineConstante(o.avant);
+    const ap = chaineConstante(o.apres);
+    if (av !== undefined && ap !== undefined) {
+      aretesStatiques.push({ avant: av, apres: ap, ligne: o.ligne });
+    }
+  }
+  for (const ol of bloc.ordresListes) {
+    const tl = hote.typeDe(ol);
+    if (tl.genre !== 'inconnu' && tl.genre !== 'liste') {
+      hote.erreur(`« ordres » attend une liste de paires [avant, apres] ; ici c'est ${decrireType(tl)}.`, ol.ligne);
+    }
+    if (ol.type === 'Liste') {
+      for (const el of ol.elements) {
+        if (el.type === 'Liste' && el.elements.length === 2) {
+          const av = chaineConstante(el.elements[0]!);
+          const ap = chaineConstante(el.elements[1]!);
+          if (av !== undefined && ap !== undefined) {
+            aretesStatiques.push({ avant: av, apres: ap, ligne: el.ligne });
+          }
+        }
+      }
+    }
+  }
+
+  const cycle = detecterCyclePrecedences(aretesStatiques);
+  if (cycle) {
+    hote.erreur(
+      `cycle de précédences détecté dans « planifier emploi du temps : » (${cycle.cycle.map((s) => `« ${s} »`).join(' → ')}).`,
+      cycle.ligne,
+    );
+  }
+
+  for (const ind of bloc.indispos) {
+    hote.typeDe(ind.ressource);
+    const td = hote.typeDe(ind.debut);
+    const tf = hote.typeDe(ind.fin);
+    if (td.genre !== 'inconnu' && td.genre !== 'nombre') {
+      hote.erreur(`le début de « indisponible … de … a … » doit être un nombre ; ici c'est ${decrireType(td)}.`, ind.debut.ligne);
+    }
+    if (tf.genre !== 'inconnu' && tf.genre !== 'nombre') {
+      hote.erreur(`la fin de « indisponible … de … a … » doit être un nombre ; ici c'est ${decrireType(tf)}.`, ind.fin.ligne);
+    }
+    const cd = constanteNumerique(ind.debut);
+    const cf = constanteNumerique(ind.fin);
+    if (cd !== undefined && cf !== undefined && cd > cf) {
+      hote.erreur(`plage d’indisponibilité inversée (${cd} > ${cf}) dans « planifier emploi du temps : ».`, ind.ligne);
+    }
+  }
+
+  return resultat;
+}
+
+function analyserBlocAffecter(hote: HoteOptim, bloc: BlocAffecter): TypeValeur {
+  const typeSource = verifierCollection(hote, bloc.sources, '« affecter <sources> »');
+  const typeCible = verifierCollection(hote, bloc.cibles, '« affecter … a <cibles> »');
+
+  const resultat: TypeValeur = {
+    genre: 'fiche',
+    champs: [
+      { nom: 'statut', type: TEXTE },
+      { nom: 'cout_total', type: NOMBRE },
+      { nom: 'objectif', type: NOMBRE },
+      { nom: 'duree', type: NOMBRE },
+      {
+        nom: 'affectations',
+        type: listeDe({
+          genre: 'fiche',
+          champs: [
+            { nom: 'source', type: typeSource },
+            { nom: 'cible', type: typeCible },
+            { nom: 'cout', type: NOMBRE },
+          ],
+        }),
+      },
+    ],
+  };
+
+  if (bloc.delaiEnDouble !== undefined) {
+    hote.erreur('un bloc « affecter … a … : » ne peut contenir qu’une seule ligne « en au plus … secondes ».', bloc.delaiEnDouble);
+  }
+  if (bloc.delai) verifierDelai(hote, bloc.delai);
+
+  if (bloc.cout) {
+    verifierMatriceNombres(hote, bloc.cout, '« cout »');
+  } else if (bloc.objectif) {
+    hote.erreur('« minimiser cout total » ou « maximiser cout total » demande une matrice « cout … ».', bloc.ligne);
+  }
+
+  for (const r of bloc.regles) {
+    verifierCollection(hote, r.liste, '« chaque element de … recoit »');
+    if (r.min) {
+      const t = hote.typeDe(r.min);
+      if (t.genre !== 'inconnu' && t.genre !== 'nombre') {
+        hote.erreur(`la borne de « recoit » doit être un nombre ; ici c'est ${decrireType(t)}.`, r.min.ligne);
+      }
+    }
+    if (r.max && r.max !== r.min) {
+      const t = hote.typeDe(r.max);
+      if (t.genre !== 'inconnu' && t.genre !== 'nombre') {
+        hote.erreur(`la borne de « recoit » doit être un nombre ; ici c'est ${decrireType(t)}.`, r.max.ligne);
+      }
+    }
+    if (r.min && r.max) {
+      const cMin = constanteNumerique(r.min);
+      const cMax = constanteNumerique(r.max);
+      if (cMin !== undefined && cMax !== undefined && cMin > cMax) {
+        hote.erreur(`les bornes de « recoit entre … et … » sont inversées (${cMin} > ${cMax}).`, r.ligne);
+      }
+    }
+  }
+
+  for (const p of [...bloc.interdits, ...bloc.obliges]) {
+    hote.typeDe(p.source);
+    hote.typeDe(p.cible);
+  }
+
+  const analyserCondAff = (cond: ConditionAffecter): void => {
+    if (cond.genre === 'ou' || cond.genre === 'et') {
+      analyserCondAff(cond.gauche);
+      analyserCondAff(cond.droite);
+      return;
+    }
+    if (cond.genre === 'non') {
+      analyserCondAff(cond.valeur);
+      return;
+    }
+    hote.typeDe(cond.source);
+    hote.typeDe(cond.cible);
+  };
+
+  for (const cl of bloc.contraintesLogiques) {
+    if (cl.genre === 'implication') {
+      analyserCondAff(cl.condition);
+      analyserCondAff(cl.consequence);
+    } else {
+      const ts = hote.typeDe(cl.seuil);
+      if (ts.genre !== 'inconnu' && ts.genre !== 'nombre') {
+        hote.erreur(`le seuil de « au moins / au plus / exactement … parmi » doit être un nombre entier ; ici c'est ${decrireType(ts)}.`, cl.seuil.ligne);
+      }
+      for (const el of cl.elements) analyserCondAff(el);
+    }
+  }
+
+  // Routage automatique : HiGHS si seules bornes + coût linéaire, CP-SAT s'il y a des contraintes logiques.
+  const moteur: MoteurOptim = bloc.contraintesLogiques.length > 0 ? 'cpsat' : 'highs';
+  hote.info.affectations.set(bloc, { moteur });
 
   return resultat;
 }

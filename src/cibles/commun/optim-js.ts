@@ -3,7 +3,7 @@
  * - génère le code JavaScript d'un bloc `optimiser :` et de `resoudre fichier modele "…"` ;
  * - exécute HiGHS (`highs` 1.16.0 WebAssembly, MIT) dans un `worker_threads` avec `Atomics.wait` et garde-fou de délai.
  */
-import type { ConditionOptimRI, ContrainteOptimRI, ExprLineaireRI, ValeurFichierModeleRI, ValeurOptimRI, ValeurTourneesRI } from '../../ri/optim.js';
+import type { ConditionAffecterRI, ConditionOptimRI, ContrainteOptimRI, ExprLineaireRI, ValeurAffecterRI, ValeurEmploiDuTempsRI, ValeurFichierModeleRI, ValeurOptimRI, ValeurTourneesRI } from '../../ri/optim.js';
 import type { Valeur } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
 import { nomJs } from '../statique/valeurs.js';
@@ -228,6 +228,47 @@ export function tourneesJs(valeur: ValeurTourneesRI, x: (v: Valeur) => string): 
   const coutFixeCode = valeur.coutFixeVehicule ? `Number(${x(valeur.coutFixeVehicule)})` : '0';
   const delaiCode = valeur.delai ? `Number(${x(valeur.delai)})` : '30';
   return `planifierTourneesHumalis({ depot: ${depotCode}, arrets: ${arretsCode}, nbVehicules: ${nbVehCode}, capaciteUniforme: ${capUniCode}, capacitesListe: ${capsListeCode}, distances: ${distCode}, durees: ${durCode}, champDemande: ${demCode}, champFenetreDebut: ${fenDebCode}, champFenetreFin: ${fenFinCode}, dureeService: ${serviceCode}, sansRetour: ${valeur.sansRetourAuDepot}, coutFixe: ${coutFixeCode}, delai: ${delaiCode}, ligne: ${valeur.ligne} })`;
+}
+
+/** Traduit `planifier emploi du temps :` en appel JS synchrone. */
+export function emploiDuTempsJs(valeur: ValeurEmploiDuTempsRI, x: (v: Valeur) => string): string {
+  const tachesCode = x(valeur.taches);
+  const chDur = chaine(camel(valeur.champDuree));
+  const chRes = valeur.champRessource ? chaine(camel(valeur.champRessource)) : 'null';
+  const chDeb = valeur.champDebutTot ? chaine(camel(valeur.champDebutTot)) : 'null';
+  const chFin = valeur.champFinTard ? chaine(camel(valeur.champFinTard)) : 'null';
+  const hor = `Number(${x(valeur.horizon)})`;
+  const ordres = `[${valeur.ordres.map((o) => `[${x(o.avant)}, ${x(o.apres)}]`).join(', ')}]`;
+  const ordresListes = `[${valeur.ordresListes.map((ol) => x(ol)).join(', ')}]`;
+  const indispos = `[${valeur.indispos.map((i) => `{ ressource: ${x(i.ressource)}, debut: Number(${x(i.debut)}), fin: Number(${x(i.fin)}) }`).join(', ')}]`;
+  const delaiCode = valeur.delai ? `Number(${x(valeur.delai)})` : '30';
+  return `planifierEmploiDuTempsHumalis({ taches: ${tachesCode}, champDuree: ${chDur}, champRessource: ${chRes}, champDebutTot: ${chDeb}, champFinTard: ${chFin}, horizon: ${hor}, ordres: ${ordres}, ordresListes: ${ordresListes}, indispos: ${indispos}, objectif: ${chaine(valeur.objectif)}, delai: ${delaiCode}, ligne: ${valeur.ligne} })`;
+}
+
+function condAffecterJs(cond: ConditionAffecterRI, x: (v: Valeur) => string): string {
+  if (cond.genre === 'ou' || cond.genre === 'et') {
+    return `{ genre: ${chaine(cond.genre)}, elements: [${condAffecterJs(cond.gauche, x)}, ${condAffecterJs(cond.droite, x)}] }`;
+  }
+  if (cond.genre === 'non') {
+    return `{ genre: 'non', valeur: ${condAffecterJs(cond.valeur, x)} }`;
+  }
+  return `{ genre: 'paire', source: ${x(cond.source)}, cible: ${x(cond.cible)} }`;
+}
+
+/** Traduit `affecter … a … :` en appel JS synchrone. */
+export function affecterJs(valeur: ValeurAffecterRI, x: (v: Valeur) => string): string {
+  const coutCode = valeur.cout ? x(valeur.cout) : 'null';
+  const reglesCode = `[${valeur.regles.map((r) => `{ liste: ${x(r.liste)}, cote: ${chaine(r.cote)}, min: ${r.min ? `Number(${x(r.min)})` : 'null'}, max: ${r.max ? `Number(${x(r.max)})` : 'null'}, ligne: ${r.ligne} }`).join(', ')}]`;
+  const interditsCode = `[${valeur.interdits.map((p) => `[${x(p.source)}, ${x(p.cible)}]`).join(', ')}]`;
+  const obligesCode = `[${valeur.obliges.map((p) => `[${x(p.source)}, ${x(p.cible)}]`).join(', ')}]`;
+  const logiquesCode = `[${valeur.contraintesLogiques.map((cl) =>
+    cl.genre === 'implication'
+      ? `{ genre: 'implication', condition: ${condAffecterJs(cl.condition, x)}, consequence: ${condAffecterJs(cl.consequence, x)} }`
+      : `{ genre: 'cardinalite', mode: ${chaine(cl.mode)}, seuil: Number(${x(cl.seuil)}), elements: [${cl.elements.map((e) => condAffecterJs(e, x)).join(', ')}] }`,
+  ).join(', ')}]`;
+  const objCode = valeur.objectif ? chaine(valeur.objectif) : 'null';
+  const delaiCode = valeur.delai ? `Number(${x(valeur.delai)})` : '30';
+  return `affecterHumalis({ moteur: ${chaine(valeur.moteur)}, sources: ${x(valeur.sources)}, cibles: ${x(valeur.cibles)}, cout: ${coutCode}, regles: ${reglesCode}, interdits: ${interditsCode}, obliges: ${obligesCode}, logiques: ${logiquesCode}, objectif: ${objCode}, delai: ${delaiCode}, ligne: ${valeur.ligne} })`;
 }
 
 /**
@@ -962,6 +1003,318 @@ function planifierTourneesHumalis(spec) {
     distanceTotale: rep.distance_totale ?? 0,
     duree: rep.duree ?? 0,
     tournees,
+  };
+}
+
+function planifierEmploiDuTempsHumalis(spec) {
+  const delai = spec.delai;
+  if (!Number.isFinite(delai) || delai <= 0) {
+    throw new Error('le délai de « en au plus … secondes » doit être strictement supérieur à 0 (ligne ' + spec.ligne + ').');
+  }
+  const taches = spec.taches;
+  if (!Array.isArray(taches)) throw new Error('« taches » attend une liste (ligne ' + spec.ligne + ').');
+  const horizon = Math.round(spec.horizon);
+  if (!Number.isFinite(horizon) || horizon <= 0) {
+    throw new Error('l’horizon de « planifier emploi du temps : » doit être strictement positif (ligne ' + spec.ligne + ').');
+  }
+  const n = taches.length;
+  const noms = new Array(n);
+  const nomsIndex = new Map();
+  const durees = new Array(n);
+  const resMap = new Map();
+  const resNoms = new Array(n);
+  const ressources = new Array(n);
+  const debutMin = spec.champDebutTot ? new Array(n) : null;
+  const finMax = spec.champFinTard ? new Array(n) : null;
+
+  for (let i = 0; i < n; i++) {
+    const t = taches[i];
+    const nom = (t && typeof t === 'object' && typeof t.nom === 'string' && t.nom.length > 0) ? t.nom : ('Tâche ' + (i + 1));
+    noms[i] = nom;
+    if (!nomsIndex.has(nom)) nomsIndex.set(nom, i);
+    const d = Math.round(Number(t?.[spec.champDuree]));
+    if (!Number.isFinite(d) || d < 0) throw new Error('durée invalide pour la tâche « ' + nom + ' » (ligne ' + spec.ligne + ').');
+    durees[i] = d;
+    if (spec.champRessource) {
+      const rNom = String(t?.[spec.champRessource] ?? '');
+      resNoms[i] = rNom;
+      if (rNom.length > 0) {
+        if (!resMap.has(rNom)) resMap.set(rNom, resMap.size);
+        ressources[i] = resMap.get(rNom);
+      } else {
+        ressources[i] = -1;
+      }
+    } else {
+      resNoms[i] = '';
+      ressources[i] = -1;
+    }
+    if (debutMin) {
+      const dm = Math.round(Number(t?.[spec.champDebutTot] ?? 0));
+      if (!Number.isFinite(dm)) throw new Error('début au plus tôt invalide pour « ' + nom + ' » (ligne ' + spec.ligne + ').');
+      debutMin[i] = dm;
+    }
+    if (finMax) {
+      const fm = Math.round(Number(t?.[spec.champFinTard] ?? horizon));
+      if (!Number.isFinite(fm)) throw new Error('fin au plus tard invalide pour « ' + nom + ' » (ligne ' + spec.ligne + ').');
+      finMax[i] = fm;
+    }
+  }
+
+  const trouverTache = (ref) => {
+    if (typeof ref === 'string' && nomsIndex.has(ref)) return nomsIndex.get(ref);
+    if (typeof ref === 'number' && Number.isInteger(ref) && ref >= 1 && ref <= n) return ref - 1;
+    for (let i = 0; i < n; i++) if (egauxHumalis(taches[i], ref)) return i;
+    throw new Error('tâche inconnue « ' + String(ref) + ' » dans « ordre … avant … » (ligne ' + spec.ligne + ').');
+  };
+
+  const ordres = [];
+  for (const [av, ap] of spec.ordres) {
+    ordres.push({ avant: trouverTache(av), apres: trouverTache(ap) });
+  }
+  for (const liste of spec.ordresListes) {
+    if (!Array.isArray(liste)) throw new Error('« ordres » attend une liste de paires (ligne ' + spec.ligne + ').');
+    for (const paire of liste) {
+      if (Array.isArray(paire) && paire.length === 2) {
+        ordres.push({ avant: trouverTache(paire[0]), apres: trouverTache(paire[1]) });
+      } else if (paire && typeof paire === 'object' && 'avant' in paire && 'apres' in paire) {
+        ordres.push({ avant: trouverTache(paire.avant), apres: trouverTache(paire.apres) });
+      } else {
+        throw new Error('chaque élément de « ordres » doit être une paire [avant, apres] (ligne ' + spec.ligne + ').');
+      }
+    }
+  }
+
+  // Vérification de cycle à l'exécution (si ordres dynamiques).
+  {
+    const adj = Array.from({ length: n }, () => []);
+    for (const o of ordres) adj[o.avant].push(o.apres);
+    const etat = new Int8Array(n);
+    const dfs = (u) => {
+      etat[u] = 1;
+      for (const v of adj[u]) {
+        if (etat[v] === 1) throw new Error('cycle de précédences détecté dans « planifier emploi du temps : » (ligne ' + spec.ligne + ').');
+        if (etat[v] === 0) dfs(v);
+      }
+      etat[u] = 2;
+    };
+    for (let i = 0; i < n; i++) if (etat[i] === 0) dfs(i);
+  }
+
+  const indispos = [];
+  for (const ind of spec.indispos) {
+    const rNom = String(ind.ressource ?? '');
+    if (!resMap.has(rNom)) continue;
+    const deb = Math.round(ind.debut);
+    const fin = Math.round(ind.fin);
+    if (!Number.isFinite(deb) || !Number.isFinite(fin) || deb > fin) {
+      throw new Error('plage d’indisponibilité invalide pour « ' + rNom + ' » (ligne ' + spec.ligne + ').');
+    }
+    indispos.push({ ressource: resMap.get(rNom), debut: deb, fin });
+  }
+
+  const req = {
+    genre: 'edt',
+    nbTaches: n,
+    horizon,
+    nbRessources: resMap.size,
+    durees,
+    ressources,
+    ordres,
+    indispos,
+    objectif: spec.objectif,
+    delai,
+    deterministe: true,
+  };
+  if (debutMin) req.debutMin = debutMin;
+  if (finMax) req.finMax = finMax;
+
+  const rep = appelerOrToolsHumalis(req, delai);
+  const etapes = [];
+  if (rep.debuts && rep.fins) {
+    for (let i = 0; i < n; i++) {
+      etapes.push({ nom: noms[i], ressource: resNoms[i], debut: rep.debuts[i], fin: rep.fins[i], _i: i });
+    }
+    etapes.sort((a, b) => a.debut - b.debut || a.fin - b.fin || a._i - b._i);
+    for (const e of etapes) delete e._i;
+  }
+  return {
+    statut: rep.statut,
+    dureeTotale: rep.duree_totale ?? 0,
+    duree: rep.duree ?? 0,
+    etapes,
+  };
+}
+
+function affecterHumalis(spec) {
+  const delai = spec.delai;
+  if (!Number.isFinite(delai) || delai <= 0) {
+    throw new Error('le délai de « en au plus … secondes » doit être strictement supérieur à 0 (ligne ' + spec.ligne + ').');
+  }
+  const sources = spec.sources;
+  const cibles = spec.cibles;
+  if (!Array.isArray(sources) || !Array.isArray(cibles)) {
+    throw new Error('« affecter … a … : » attend deux listes (ligne ' + spec.ligne + ').');
+  }
+  const ns = sources.length;
+  const nc = cibles.length;
+  const nVars = ns * nc;
+
+  const couts = new Array(nVars).fill(0);
+  if (spec.cout !== null) {
+    if (!Array.isArray(spec.cout) || spec.cout.length !== ns) {
+      throw new Error('la matrice « cout » doit avoir ' + ns + ' lignes et ' + nc + ' colonnes (ligne ' + spec.ligne + ').');
+    }
+    for (let i = 0; i < ns; i++) {
+      if (!Array.isArray(spec.cout[i]) || spec.cout[i].length !== nc) {
+        throw new Error('la matrice « cout » doit avoir ' + ns + ' lignes et ' + nc + ' colonnes (ligne ' + spec.ligne + ').');
+      }
+      for (let j = 0; j < nc; j++) {
+        const v = Number(spec.cout[i][j]);
+        if (!Number.isFinite(v)) throw new Error('coût invalide dans la matrice « cout » (ligne ' + spec.ligne + ').');
+        couts[i * nc + j] = v;
+      }
+    }
+  }
+
+  const trouverElem = (liste, val, quoi, ligne) => {
+    const direct = liste.indexOf(val);
+    if (direct >= 0) return direct;
+    for (let i = 0; i < liste.length; i++) if (egauxHumalis(liste[i], val)) return i;
+    throw new Error('élément « ' + String(val) + ' » introuvable dans ' + quoi + ' (ligne ' + ligne + ').');
+  };
+
+  const lb = new Array(nVars).fill(0);
+  const ub = new Array(nVars).fill(1);
+  let impossibleDirect = false;
+
+  for (const [s, c] of spec.interdits) {
+    const i = trouverElem(sources, s, 'la liste des sources', spec.ligne);
+    const j = trouverElem(cibles, c, 'la liste des cibles', spec.ligne);
+    ub[i * nc + j] = 0;
+  }
+  for (const [s, c] of spec.obliges) {
+    const i = trouverElem(sources, s, 'la liste des sources', spec.ligne);
+    const j = trouverElem(cibles, c, 'la liste des cibles', spec.ligne);
+    lb[i * nc + j] = 1;
+    if (lb[i * nc + j] > ub[i * nc + j]) impossibleDirect = true;
+  }
+  if (impossibleDirect) {
+    return { statut: 'impossible', coutTotal: null, objectif: null, duree: 0, affectations: [] };
+  }
+
+  const contraintesLin = [];
+  for (const r of spec.regles) {
+    let estSources;
+    if (r.cote === 'sources') estSources = true;
+    else if (r.cote === 'cibles') estSources = false;
+    else if (r.liste === sources) estSources = true;
+    else if (r.liste === cibles) estSources = false;
+    else if (egauxHumalis(r.liste, sources)) estSources = true;
+    else if (egauxHumalis(r.liste, cibles)) estSources = false;
+    else throw new Error('la liste de « chaque element de … recoit » doit être l’une des deux listes de « affecter … a … : » (ligne ' + r.ligne + ').');
+
+    const rMin = r.min === null ? null : Math.round(r.min);
+    const rMax = r.max === null ? null : Math.round(r.max);
+    if (estSources) {
+      for (let i = 0; i < ns; i++) {
+        const indices = [];
+        for (let j = 0; j < nc; j++) indices.push(i * nc + j);
+        contraintesLin.push({ indices, basse: rMin, haute: rMax });
+      }
+    } else {
+      for (let j = 0; j < nc; j++) {
+        const indices = [];
+        for (let i = 0; i < ns; i++) indices.push(i * nc + j);
+        contraintesLin.push({ indices, basse: rMin, haute: rMax });
+      }
+    }
+  }
+
+  let rep;
+  if (spec.moteur === 'cpsat') {
+    const traduireCond = (cond) => {
+      if (cond.genre === 'ou' || cond.genre === 'et') {
+        return { genre: cond.genre, elements: cond.elements.map(traduireCond) };
+      }
+      if (cond.genre === 'non') {
+        return { genre: 'non', valeur: traduireCond(cond.valeur) };
+      }
+      const i = trouverElem(sources, cond.source, 'la liste des sources', spec.ligne);
+      const j = trouverElem(cibles, cond.cible, 'la liste des cibles', spec.ligne);
+      return { genre: 'varBool', var: i * nc + j };
+    };
+    const contraintesCp = contraintesLin.map((c) => ({
+      genre: 'lineaire',
+      indices: c.indices,
+      coeffs: c.indices.map(() => 1),
+      basse: c.basse,
+      haute: c.haute,
+    }));
+    for (const cl of spec.logiques) {
+      if (cl.genre === 'implication') {
+        contraintesCp.push({ genre: 'implication', condition: traduireCond(cl.condition), consequence: traduireCond(cl.consequence) });
+      } else {
+        const k = Math.round(cl.seuil);
+        const elems = cl.elements.map(traduireCond);
+        contraintesCp.push({
+          genre: 'cardinalite',
+          elements: elems,
+          basse: cl.mode === 'auPlus' ? 0 : k,
+          haute: cl.mode === 'auMoins' ? elems.length : k,
+        });
+      }
+    }
+    let objCp = null;
+    if (spec.objectif) {
+      const ech = echelleEntiereHumalis(couts);
+      const indices = [];
+      const coeffs = [];
+      for (let idx = 0; idx < nVars; idx++) {
+        if (couts[idx] !== 0) { indices.push(idx); coeffs.push(Math.round(couts[idx] * ech)); }
+      }
+      objCp = { sens: spec.objectif, indices, coeffs, constante: 0, echelle: ech };
+    }
+    rep = appelerOrToolsHumalis({
+      genre: 'cpsat',
+      variables: lb.map((b, idx) => ({ basse: b, haute: ub[idx], booleen: false })),
+      contraintes: contraintesCp,
+      objectif: objCp,
+      delai,
+      deterministe: true,
+    }, delai);
+  } else {
+    const sens = spec.objectif ?? 'aucun';
+    rep = appelerHighsHumalis({
+      genre: 'modele',
+      sens,
+      constante: 0,
+      variables: lb.map((b, idx) => ({ basse: b, haute: ub[idx], cout: couts[idx], type: 'booleen' })),
+      contraintes: contraintesLin.map((c) => ({ indices: c.indices, valeurs: c.indices.map(() => 1), basse: c.basse, haute: c.haute })),
+      delai,
+      deterministe: true,
+    }, delai);
+  }
+
+  const affectations = [];
+  let sommeCout = 0;
+  if (rep.valeurs) {
+    for (let i = 0; i < ns; i++) {
+      for (let j = 0; j < nc; j++) {
+        if (rep.valeurs[i * nc + j] >= 0.5) {
+          const c = couts[i * nc + j];
+          sommeCout += c;
+          affectations.push({ source: sources[i], cible: cibles[j], cout: c });
+        }
+      }
+    }
+  }
+  const coutTotal = rep.valeurs ? (Object.is(sommeCout, -0) ? 0 : sommeCout) : null;
+  return {
+    statut: rep.statut,
+    coutTotal,
+    objectif: coutTotal,
+    duree: rep.duree ?? 0,
+    affectations,
   };
 }
 `;

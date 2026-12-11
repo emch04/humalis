@@ -7,7 +7,7 @@
  * évaluent les coefficients et constantes de manière identique et exacte.
  */
 import type { Expression } from '../parser/ast.js';
-import type { BlocOptimiser, BlocTournees, ConditionOptim, ContrainteOptim, OperationOptim, OperateurConditionOptim } from '../parser/optim.js';
+import type { BlocAffecter, BlocEmploiDuTemps, BlocOptimiser, BlocTournees, ConditionAffecter, ConditionOptim, ContrainteOptim, OperationOptim, OperateurConditionOptim } from '../parser/optim.js';
 import type { ResultatAnalyse } from '../analyse/analyse.js';
 import type { MoteurOptim } from '../analyse/optim.js';
 import type { Valeur } from './types.js';
@@ -116,6 +116,47 @@ export interface ValeurTourneesRI {
   ligne: number;
 }
 
+export interface ValeurEmploiDuTempsRI {
+  type: 'emploiDuTemps';
+  taches: Valeur;
+  champDuree: string;
+  champRessource?: string;
+  champDebutTot?: string;
+  champFinTard?: string;
+  horizon: Valeur;
+  ordres: { avant: Valeur; apres: Valeur; ligne: number }[];
+  ordresListes: Valeur[];
+  indispos: { ressource: Valeur; debut: Valeur; fin: Valeur; ligne: number }[];
+  objectif: 'aucun' | 'duree' | 'retards';
+  delai?: Valeur;
+  ligne: number;
+}
+
+export type ConditionAffecterRI =
+  | { genre: 'ou'; gauche: ConditionAffecterRI; droite: ConditionAffecterRI; ligne: number }
+  | { genre: 'et'; gauche: ConditionAffecterRI; droite: ConditionAffecterRI; ligne: number }
+  | { genre: 'non'; valeur: ConditionAffecterRI; ligne: number }
+  | { genre: 'paire'; source: Valeur; cible: Valeur; ligne: number };
+
+export type ContrainteLogiqueAffecterRI =
+  | { genre: 'implication'; condition: ConditionAffecterRI; consequence: ConditionAffecterRI; ligne: number }
+  | { genre: 'cardinalite'; mode: 'auMoins' | 'auPlus' | 'exactement'; seuil: Valeur; elements: ConditionAffecterRI[]; ligne: number };
+
+export interface ValeurAffecterRI {
+  type: 'affecter';
+  moteur: MoteurOptim;
+  sources: Valeur;
+  cibles: Valeur;
+  cout?: Valeur;
+  regles: { liste: Valeur; cote: 'sources' | 'cibles' | 'auto'; mode: 'entre' | 'exactement' | 'auPlus' | 'auMoins'; min?: Valeur; max?: Valeur; ligne: number }[];
+  interdits: { source: Valeur; cible: Valeur; ligne: number }[];
+  obliges: { source: Valeur; cible: Valeur; ligne: number }[];
+  contraintesLogiques: ContrainteLogiqueAffecterRI[];
+  objectif?: 'minimiser' | 'maximiser';
+  delai?: Valeur;
+  ligne: number;
+}
+
 function contientDecisionAst(expr: Expression, decisions: ReadonlySet<string>, masque: ReadonlySet<string>): boolean {
   switch (expr.type) {
     case 'Reference':
@@ -138,7 +179,7 @@ export function traduireOperationOptim(
   expression: OperationOptim,
   analyse: ResultatAnalyse,
   traduireValeur: (e: Expression) => Valeur,
-): ValeurOptimRI | ValeurFichierModeleRI | ValeurTourneesRI {
+): ValeurOptimRI | ValeurFichierModeleRI | ValeurTourneesRI | ValeurEmploiDuTempsRI | ValeurAffecterRI {
   if (expression.operation === 'fichierModele') {
     const chemin = analyse.optim.fichiers.get(expression) ?? '';
     return {
@@ -151,7 +192,85 @@ export function traduireOperationOptim(
   if (expression.operation === 'tournees') {
     return traduireBlocTournees(expression, analyse, traduireValeur);
   }
+  if (expression.operation === 'emploiDuTemps') {
+    return traduireBlocEmploiDuTemps(expression, analyse, traduireValeur);
+  }
+  if (expression.operation === 'affecter') {
+    return traduireBlocAffecter(expression, analyse, traduireValeur);
+  }
   return traduireBlocOptimiser(expression, analyse, traduireValeur);
+}
+
+function traduireBlocEmploiDuTemps(
+  bloc: BlocEmploiDuTemps,
+  analyse: ResultatAnalyse,
+  traduireValeur: (e: Expression) => Valeur,
+): ValeurEmploiDuTempsRI {
+  return {
+    type: 'emploiDuTemps',
+    taches: bloc.taches ? traduireCollection(bloc.taches, analyse, traduireValeur) : { type: 'liste', elements: [] },
+    champDuree: bloc.champDuree?.nom ?? 'duree',
+    ...(bloc.champRessource ? { champRessource: bloc.champRessource.nom } : {}),
+    ...(bloc.champDebutTot ? { champDebutTot: bloc.champDebutTot.nom } : {}),
+    ...(bloc.champFinTard ? { champFinTard: bloc.champFinTard.nom } : {}),
+    horizon: bloc.horizon ? traduireValeur(bloc.horizon) : { type: 'nombre', valeur: 0 },
+    ordres: bloc.ordres.map((o) => ({ avant: traduireValeur(o.avant), apres: traduireValeur(o.apres), ligne: o.ligne })),
+    ordresListes: bloc.ordresListes.map((ol) => traduireValeur(ol)),
+    indispos: bloc.indispos.map((i) => ({ ressource: traduireValeur(i.ressource), debut: traduireValeur(i.debut), fin: traduireValeur(i.fin), ligne: i.ligne })),
+    objectif: bloc.objectif ?? 'aucun',
+    ...(bloc.delai ? { delai: traduireValeur(bloc.delai) } : {}),
+    ligne: bloc.ligne,
+  };
+}
+
+function traduireCondAffecter(cond: ConditionAffecter, traduireValeur: (e: Expression) => Valeur): ConditionAffecterRI {
+  if (cond.genre === 'ou' || cond.genre === 'et') {
+    return { genre: cond.genre, gauche: traduireCondAffecter(cond.gauche, traduireValeur), droite: traduireCondAffecter(cond.droite, traduireValeur), ligne: cond.ligne };
+  }
+  if (cond.genre === 'non') {
+    return { genre: 'non', valeur: traduireCondAffecter(cond.valeur, traduireValeur), ligne: cond.ligne };
+  }
+  return { genre: 'paire', source: traduireValeur(cond.source), cible: traduireValeur(cond.cible), ligne: cond.ligne };
+}
+
+function traduireBlocAffecter(
+  bloc: BlocAffecter,
+  analyse: ResultatAnalyse,
+  traduireValeur: (e: Expression) => Valeur,
+): ValeurAffecterRI {
+  const moteur: MoteurOptim = analyse.optim.affectations.get(bloc)?.moteur ?? (bloc.contraintesLogiques.length > 0 ? 'cpsat' : 'highs');
+  return {
+    type: 'affecter',
+    moteur,
+    sources: traduireCollection(bloc.sources, analyse, traduireValeur),
+    cibles: traduireCollection(bloc.cibles, analyse, traduireValeur),
+    ...(bloc.cout ? { cout: traduireValeur(bloc.cout) } : {}),
+    regles: bloc.regles.map((r) => {
+      let cote: 'sources' | 'cibles' | 'auto' = 'auto';
+      if (r.liste.type === 'Reference') {
+        if (bloc.sources.type === 'Reference' && r.liste.nom === bloc.sources.nom) cote = 'sources';
+        else if (bloc.cibles.type === 'Reference' && r.liste.nom === bloc.cibles.nom) cote = 'cibles';
+      }
+      return {
+        liste: traduireCollection(r.liste, analyse, traduireValeur),
+        cote,
+        mode: r.mode,
+        ...(r.min ? { min: traduireValeur(r.min) } : {}),
+        ...(r.max ? { max: traduireValeur(r.max) } : {}),
+        ligne: r.ligne,
+      };
+    }),
+    interdits: bloc.interdits.map((p) => ({ source: traduireValeur(p.source), cible: traduireValeur(p.cible), ligne: p.ligne })),
+    obliges: bloc.obliges.map((p) => ({ source: traduireValeur(p.source), cible: traduireValeur(p.cible), ligne: p.ligne })),
+    contraintesLogiques: bloc.contraintesLogiques.map((cl) =>
+      cl.genre === 'implication'
+        ? { genre: 'implication' as const, condition: traduireCondAffecter(cl.condition, traduireValeur), consequence: traduireCondAffecter(cl.consequence, traduireValeur), ligne: cl.ligne }
+        : { genre: 'cardinalite' as const, mode: cl.mode, seuil: traduireValeur(cl.seuil), elements: cl.elements.map((e) => traduireCondAffecter(e, traduireValeur)), ligne: cl.ligne },
+    ),
+    ...(bloc.objectif ? { objectif: bloc.objectif } : {}),
+    ...(bloc.delai ? { delai: traduireValeur(bloc.delai) } : {}),
+    ligne: bloc.ligne,
+  };
 }
 
 function traduireBlocTournees(

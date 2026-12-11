@@ -120,6 +120,27 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
           { nom: 'tournees', type: { genre: 'liste', de: { genre: 'inconnu' } } },
         ],
       };
+    case 'emploiDuTemps':
+      return {
+        genre: 'fiche',
+        champs: [
+          { nom: 'statut', type: { genre: 'texte' } },
+          { nom: 'duree_totale', type: { genre: 'nombre', entier: true } },
+          { nom: 'duree', type: { genre: 'nombre' } },
+          { nom: 'etapes', type: { genre: 'liste', de: { genre: 'inconnu' } } },
+        ],
+      };
+    case 'affecter':
+      return {
+        genre: 'fiche',
+        champs: [
+          { nom: 'statut', type: { genre: 'texte' } },
+          { nom: 'cout_total', type: { genre: 'nombre' } },
+          { nom: 'objectif', type: { genre: 'nombre' } },
+          { nom: 'duree', type: { genre: 'nombre' } },
+          { nom: 'affectations', type: { genre: 'liste', de: { genre: 'inconnu' } } },
+        ],
+      };
     case 'gpu':
       // La carte graphique (src/ri/gpu.ts) : une somme, une matrice, une liste de nombres.
       return valeur.operation === 'somme' ? { genre: 'nombre' } : valeur.operation === 'produitMatrices' ? { genre: 'liste', de: { genre: 'liste', de: { genre: 'nombre' } } } : { genre: 'liste', de: { genre: 'nombre' } };

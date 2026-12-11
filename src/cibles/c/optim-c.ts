@@ -2,7 +2,7 @@
  * Optimisation mathématique (Zone 6, étape O1) pour la cible C natif (--cible programme --natif) :
  * génère le code C11 appelant notre enveloppe mince `humalis-optim.h` (liée à `libhighs.a`, HiGHS 1.16.1 MIT).
  */
-import type { ConditionOptimRI, ContrainteOptimRI, ExprLineaireRI, ValeurFichierModeleRI, ValeurOptimRI, ValeurTourneesRI } from '../../ri/optim.js';
+import type { ConditionAffecterRI, ConditionOptimRI, ContrainteOptimRI, ExprLineaireRI, ValeurAffecterRI, ValeurEmploiDuTempsRI, ValeurFichierModeleRI, ValeurOptimRI, ValeurTourneesRI } from '../../ri/optim.js';
 import type { Valeur } from '../../ri/types.js';
 import { camel } from '../web/noms.js';
 import { chaineC } from './noms.js';
@@ -485,6 +485,257 @@ static H_PEUT_SERVIR HValeur h_optim_tournees(
     { "tournees", l_tournees },
   });
 }
+
+typedef struct {
+  int idx;
+  int64_t debut;
+  int64_t fin;
+} HOptimEtapeTri;
+
+static int ho_cmp_etapes_c(const void *a, const void *b) {
+  const HOptimEtapeTri *x = (const HOptimEtapeTri *)a;
+  const HOptimEtapeTri *y = (const HOptimEtapeTri *)b;
+  if (x->debut != y->debut) return x->debut < y->debut ? -1 : 1;
+  if (x->fin != y->fin) return x->fin < y->fin ? -1 : 1;
+  return x->idx - y->idx;
+}
+
+static H_PEUT_SERVIR int ho_trouver_tache_c(const HListe *taches, const HValeur *noms, HValeur ref, int ligne) {
+  h_ligne = ligne;
+  int n = (int)taches->nombre;
+  if (ref.genre == H_TEXTE) {
+    for (int i = 0; i < n; i++) if (h_egal(noms[i], ref)) return i;
+  } else if (ref.genre == H_ENTIER || ref.genre == H_NOMBRE) {
+    int k = (int)llround(h_en_double(ref));
+    if (k >= 1 && k <= n) return k - 1;
+  }
+  for (int i = 0; i < n; i++) if (h_egal(taches->elements[i], ref)) return i;
+  h_erreur("tache inconnue dans « ordre ... avant ... ».");
+  return 0;
+}
+
+static H_PEUT_SERVIR int ho_edt_dfs_cycle(int u, int n, int nb_ordres, const int *av, const int *ap, signed char *etat) {
+  etat[u] = 1;
+  for (int k = 0; k < nb_ordres; k++) {
+    if (av[k] != u) continue;
+    int v = ap[k];
+    if (etat[v] == 1) return 1;
+    if (etat[v] == 0 && ho_edt_dfs_cycle(v, n, nb_ordres, av, ap, etat)) return 1;
+  }
+  etat[u] = 2;
+  return 0;
+}
+
+static H_PEUT_SERVIR HValeur h_optim_edt(
+  HValeur taches_v,
+  const char *champ_duree,
+  const char *champ_ressource,
+  const char *champ_debut_tot,
+  const char *champ_fin_tard,
+  double horizon_d,
+  int nb_ordres_dir,
+  const HValeur *ordres_av_v,
+  const HValeur *ordres_ap_v,
+  int nb_ordres_listes,
+  const HValeur *ordres_listes_v,
+  int nb_indispos_in,
+  const HValeur *ind_res_v,
+  const double *ind_deb_d,
+  const double *ind_fin_d,
+  HOEdtObjectif objectif,
+  double delai,
+  int ligne
+) {
+  h_ligne = ligne;
+  if (isnan(delai) || isinf(delai) || delai <= 0.0) {
+    h_erreur("le delai de « en au plus ... secondes » doit etre strictement superieur a 0.");
+  }
+  const HListe *tl = ho_exiger_liste(taches_v, "taches", ligne);
+  int64_t horizon = (int64_t)llround(horizon_d);
+  if (horizon <= 0) h_erreur("l'horizon de « planifier emploi du temps : » doit etre strictement positif.");
+  int n = (int)tl->nombre;
+
+  HValeur *noms = n > 0 ? (HValeur *)calloc((size_t)n, sizeof(HValeur)) : NULL;
+  HValeur *res_noms = n > 0 ? (HValeur *)calloc((size_t)n, sizeof(HValeur)) : NULL;
+  HValeur *res_uniques = n > 0 ? (HValeur *)calloc((size_t)n, sizeof(HValeur)) : NULL;
+  int nb_res = 0;
+  int64_t *durees = n > 0 ? (int64_t *)calloc((size_t)n, sizeof(int64_t)) : NULL;
+  int *ressources = n > 0 ? (int *)calloc((size_t)n, sizeof(int)) : NULL;
+  int64_t *dmin = (n > 0 && champ_debut_tot) ? (int64_t *)calloc((size_t)n, sizeof(int64_t)) : NULL;
+  int64_t *fmax = (n > 0 && champ_fin_tard) ? (int64_t *)calloc((size_t)n, sizeof(int64_t)) : NULL;
+
+  for (int i = 0; i < n; i++) {
+    HValeur t = tl->elements[i];
+    HValeur nm = (t.genre == H_DICO) ? h_champ_facultatif(t, "nom") : H_RIEN_V;
+    if (nm.genre == H_TEXTE && ((const HTexte *)nm.v.o)->octets > 0) {
+      noms[i] = nm;
+    } else {
+      char buf[48];
+      snprintf(buf, sizeof(buf), "T\\xc3\\xa2" "che %d", i + 1);
+      noms[i] = h_texte_n(buf, strlen(buf));
+    }
+    double dv = h_en_double(h_champ_facultatif(t, champ_duree));
+    if (isnan(dv) || isinf(dv) || dv < 0.0) h_erreur("duree invalide dans « planifier emploi du temps : ».");
+    durees[i] = (int64_t)llround(dv);
+
+    ressources[i] = -1;
+    res_noms[i] = h_texte("");
+    if (champ_ressource) {
+      HValeur rv = h_champ_facultatif(t, champ_ressource);
+      if (rv.genre != H_RIEN) {
+        HValeur rt = h_en_texte(rv);
+        if (rt.genre == H_TEXTE && ((const HTexte *)rt.v.o)->octets > 0) {
+          res_noms[i] = rt;
+          int trouve = -1;
+          for (int k = 0; k < nb_res; k++) {
+            if (h_egal(res_uniques[k], rt)) { trouve = k; break; }
+          }
+          if (trouve < 0) { trouve = nb_res; res_uniques[nb_res++] = rt; }
+          ressources[i] = trouve;
+        }
+      }
+    }
+    if (dmin) {
+      HValeur v = h_champ_facultatif(t, champ_debut_tot);
+      dmin[i] = v.genre == H_RIEN ? 0 : (int64_t)llround(h_en_double(v));
+    }
+    if (fmax) {
+      HValeur v = h_champ_facultatif(t, champ_fin_tard);
+      fmax[i] = v.genre == H_RIEN ? horizon : (int64_t)llround(h_en_double(v));
+    }
+  }
+
+  int cap_ord = nb_ordres_dir + 16;
+  int nb_ord = 0;
+  int *ord_av = (int *)malloc((size_t)cap_ord * sizeof(int));
+  int *ord_ap = (int *)malloc((size_t)cap_ord * sizeof(int));
+  for (int i = 0; i < nb_ordres_dir; i++) {
+    ord_av[nb_ord] = ho_trouver_tache_c(tl, noms, ordres_av_v[i], ligne);
+    ord_ap[nb_ord] = ho_trouver_tache_c(tl, noms, ordres_ap_v[i], ligne);
+    nb_ord++;
+  }
+  for (int i = 0; i < nb_ordres_listes; i++) {
+    const HListe *ol = ho_exiger_liste(ordres_listes_v[i], "ordres", ligne);
+    for (size_t j = 0; j < ol->nombre; j++) {
+      HValeur paire = ol->elements[j];
+      HValeur va = H_RIEN_V, vb = H_RIEN_V;
+      if (paire.genre == H_LISTE && ((const HListe *)paire.v.o)->nombre == 2) {
+        va = ((const HListe *)paire.v.o)->elements[0];
+        vb = ((const HListe *)paire.v.o)->elements[1];
+      } else if (paire.genre == H_DICO) {
+        va = h_champ_facultatif(paire, "avant");
+        vb = h_champ_facultatif(paire, "apres");
+      } else {
+        h_erreur("chaque element de « ordres » doit etre une paire [avant, apres].");
+      }
+      if (nb_ord >= cap_ord) {
+        cap_ord *= 2;
+        ord_av = (int *)realloc(ord_av, (size_t)cap_ord * sizeof(int));
+        ord_ap = (int *)realloc(ord_ap, (size_t)cap_ord * sizeof(int));
+      }
+      ord_av[nb_ord] = ho_trouver_tache_c(tl, noms, va, ligne);
+      ord_ap[nb_ord] = ho_trouver_tache_c(tl, noms, vb, ligne);
+      nb_ord++;
+    }
+  }
+
+  if (n > 0 && nb_ord > 0) {
+    signed char *etat = (signed char *)calloc((size_t)n, 1);
+    int cyc = 0;
+    for (int i = 0; i < n && !cyc; i++) {
+      if (etat[i] == 0 && ho_edt_dfs_cycle(i, n, nb_ord, ord_av, ord_ap, etat)) cyc = 1;
+    }
+    free(etat);
+    if (cyc) {
+      free(noms); free(res_noms); free(res_uniques); free(durees); free(ressources);
+      free(dmin); free(fmax); free(ord_av); free(ord_ap);
+      h_erreur("cycle de precedences detecte dans « planifier emploi du temps : ».");
+    }
+  }
+
+  int *ind_res = nb_indispos_in > 0 ? (int *)malloc((size_t)nb_indispos_in * sizeof(int)) : NULL;
+  int64_t *ind_deb = nb_indispos_in > 0 ? (int64_t *)malloc((size_t)nb_indispos_in * sizeof(int64_t)) : NULL;
+  int64_t *ind_fin = nb_indispos_in > 0 ? (int64_t *)malloc((size_t)nb_indispos_in * sizeof(int64_t)) : NULL;
+  int nb_ind = 0;
+  for (int i = 0; i < nb_indispos_in; i++) {
+    HValeur rt = h_en_texte(ind_res_v[i]);
+    int rid = -1;
+    for (int k = 0; k < nb_res; k++) { if (h_egal(res_uniques[k], rt)) { rid = k; break; } }
+    if (rid < 0) continue;
+    int64_t d0 = (int64_t)llround(ind_deb_d[i]);
+    int64_t d1 = (int64_t)llround(ind_fin_d[i]);
+    if (d0 > d1) h_erreur("plage d'indisponibilite inversee.");
+    ind_res[nb_ind] = rid;
+    ind_deb[nb_ind] = d0;
+    ind_fin[nb_ind] = d1;
+    nb_ind++;
+  }
+
+  HOEdtSpec spec;
+  memset(&spec, 0, sizeof(spec));
+  spec.nb_taches = n;
+  spec.horizon = horizon;
+  spec.durees = durees;
+  spec.ressources = ressources;
+  spec.nb_ressources = nb_res;
+  spec.debut_min = dmin;
+  spec.fin_max = fmax;
+  spec.nb_ordres = nb_ord;
+  spec.ordre_avant = ord_av;
+  spec.ordre_apres = ord_ap;
+  spec.nb_indispos = nb_ind;
+  spec.indispo_ressource = ind_res;
+  spec.indispo_debut = ind_deb;
+  spec.indispo_fin = ind_fin;
+  spec.objectif = objectif;
+  spec.delai_secondes = delai;
+  spec.deterministe = 1;
+
+  HOEdtResultat res = ho_edt_resoudre(&spec);
+  free(res_uniques); free(durees); free(ressources); free(dmin); free(fmax);
+  free(ord_av); free(ord_ap); free(ind_res); free(ind_deb); free(ind_fin);
+
+  if (res.statut == HO_OR_ERREUR) {
+    char err[512];
+    snprintf(err, sizeof(err), "%s", res.erreur);
+    ho_edt_liberer(&res);
+    free(noms); free(res_noms);
+    h_erreur("%s", err);
+  }
+
+  HValeur l_etapes = h_liste(0, NULL);
+  if (res.a_solution && n > 0 && res.debuts && res.fins) {
+    HOptimEtapeTri *tri = (HOptimEtapeTri *)malloc((size_t)n * sizeof(HOptimEtapeTri));
+    for (int i = 0; i < n; i++) { tri[i].idx = i; tri[i].debut = res.debuts[i]; tri[i].fin = res.fins[i]; }
+    qsort(tri, (size_t)n, sizeof(HOptimEtapeTri), ho_cmp_etapes_c);
+    HValeur *arr = (HValeur *)malloc((size_t)n * sizeof(HValeur));
+    for (int k = 0; k < n; k++) {
+      int i = tri[k].idx;
+      arr[k] = h_fiche(4, (HChamp[]){
+        { "nom", noms[i] },
+        { "ressource", res_noms[i] },
+        { "debut", h_entier(tri[k].debut) },
+        { "fin", h_entier(tri[k].fin) },
+      });
+    }
+    l_etapes = h_liste((size_t)n, arr);
+    free(arr);
+    free(tri);
+  }
+  free(noms); free(res_noms);
+
+  const char *lib = ho_or_libelle_statut(res.statut);
+  int64_t dtot = res.duree_totale;
+  double dur = res.duree;
+  ho_edt_liberer(&res);
+
+  return h_fiche(4, (HChamp[]){
+    { "statut", h_texte(lib) },
+    { "dureeTotale", h_entier(dtot) },
+    { "duree", h_nombre(dur) },
+    { "etapes", l_etapes },
+  });
+}
 `;
 
 /** Rétrocompatibilité interne : toutes les aides HiGHS. */
@@ -562,6 +813,265 @@ export function tourneesC(valeur: ValeurTourneesRI, x: (v: Valeur) => string): s
   const coutFixe = valeur.coutFixeVehicule ? `h_en_double(${x(valeur.coutFixeVehicule)})` : '0.0';
   const delai = valeur.delai ? `h_en_double(${x(valeur.delai)})` : '30.0';
   return `h_optim_tournees(${depot}, ${arrets}, ${aNbVeh}, ${nbVeh}, ${aCapUni}, ${capUni}, ${capsListe}, ${dist}, ${dur}, ${dem}, ${fdeb}, ${ffin}, ${service}, ${sansRetour}, ${coutFixe}, ${delai}, ${valeur.ligne})`;
+}
+
+/** Traduit `planifier emploi du temps :` en une fonction C statique `h_edt_<n>(...)` + son appel. */
+export function emploiDuTempsC(valeur: ValeurEmploiDuTempsRI, outils: OutilsOptimC): string {
+  const id = outils.numero();
+  const fnNom = `h_edt_${id}`;
+  const disponibles = new Set(outils.capturesDisponibles());
+  const libres = new Set<string>();
+  collecterVariablesLibres(valeur, new Set(), libres);
+  const captures = [...libres].filter((nom) => disponibles.has(nom));
+
+  const portee = new Map<string, string>();
+  captures.forEach((nom, i) => portee.set(nom, `__cap_${i}`));
+  const xv = (v: Valeur) => outils.avecPortee(portee, () => outils.x(v));
+
+  const lignes: string[] = [];
+  const params = captures.length ? captures.map((_, i) => `HValeur __cap_${i}`).join(', ') : 'void';
+  lignes.push(`static HValeur ${fnNom}(${params}) {`);
+  lignes.push(`  h_ligne = ${valeur.ligne};`);
+
+  const nOrd = valeur.ordres.length;
+  if (nOrd > 0) {
+    lignes.push(`  HValeur __o_av[${nOrd}] = { ${valeur.ordres.map((o) => xv(o.avant)).join(', ')} };`);
+    lignes.push(`  HValeur __o_ap[${nOrd}] = { ${valeur.ordres.map((o) => xv(o.apres)).join(', ')} };`);
+  }
+  const nOl = valeur.ordresListes.length;
+  if (nOl > 0) {
+    lignes.push(`  HValeur __ol[${nOl}] = { ${valeur.ordresListes.map((ol) => xv(ol)).join(', ')} };`);
+  }
+  const nInd = valeur.indispos.length;
+  if (nInd > 0) {
+    lignes.push(`  HValeur __i_res[${nInd}] = { ${valeur.indispos.map((i) => xv(i.ressource)).join(', ')} };`);
+    lignes.push(`  double __i_deb[${nInd}] = { ${valeur.indispos.map((i) => `h_en_double(${xv(i.debut)})`).join(', ')} };`);
+    lignes.push(`  double __i_fin[${nInd}] = { ${valeur.indispos.map((i) => `h_en_double(${xv(i.fin)})`).join(', ')} };`);
+  }
+  const objC = valeur.objectif === 'retards' ? 'HO_EDT_MIN_RETARDS' : valeur.objectif === 'duree' ? 'HO_EDT_MIN_DUREE_TOTALE' : 'HO_EDT_AUCUN';
+  const delai = valeur.delai ? `h_en_double(${xv(valeur.delai)})` : '30.0';
+  lignes.push(`  return h_optim_edt(${xv(valeur.taches)}, ${chaineC(camel(valeur.champDuree))}, ${valeur.champRessource ? chaineC(camel(valeur.champRessource)) : 'NULL'}, ${valeur.champDebutTot ? chaineC(camel(valeur.champDebutTot)) : 'NULL'}, ${valeur.champFinTard ? chaineC(camel(valeur.champFinTard)) : 'NULL'}, h_en_double(${xv(valeur.horizon)}), ${nOrd}, ${nOrd > 0 ? '__o_av' : 'NULL'}, ${nOrd > 0 ? '__o_ap' : 'NULL'}, ${nOl}, ${nOl > 0 ? '__ol' : 'NULL'}, ${nInd}, ${nInd > 0 ? '__i_res' : 'NULL'}, ${nInd > 0 ? '__i_deb' : 'NULL'}, ${nInd > 0 ? '__i_fin' : 'NULL'}, ${objC}, ${delai}, ${valeur.ligne});`);
+  lignes.push(`}`);
+
+  outils.statique(lignes.join('\n'));
+  const argsAppel = captures.map((nom) => outils.exprCapture(nom)).join(', ');
+  return `${fnNom}(${argsAppel})`;
+}
+
+/** Traduit `affecter … a … :` en une fonction C statique `h_aff_<n>(...)` (HiGHS ou OR-Tools CP-SAT) + son appel. */
+export function affecterC(valeur: ValeurAffecterRI, outils: OutilsOptimC): string {
+  const id = outils.numero();
+  const fnNom = `h_aff_${id}`;
+  const disponibles = new Set(outils.capturesDisponibles());
+  const libres = new Set<string>();
+  collecterVariablesLibres(valeur, new Set(), libres);
+  const captures = [...libres].filter((nom) => disponibles.has(nom));
+
+  const portee = new Map<string, string>();
+  captures.forEach((nom, i) => portee.set(nom, `__cap_${i}`));
+  const xv = (v: Valeur) => outils.avecPortee(portee, () => outils.x(v));
+
+  let seq = 0;
+  const tmp = (p: string) => `__af_${p}_${++seq}`;
+  const estCp = valeur.moteur === 'cpsat';
+
+  const lignes: string[] = [];
+  const params = captures.length ? captures.map((_, i) => `HValeur __cap_${i}`).join(', ') : 'void';
+  lignes.push(`static HValeur ${fnNom}(${params}) {`);
+  lignes.push(`  h_ligne = ${valeur.ligne};`);
+  lignes.push(`  double __delai = ${valeur.delai ? `h_en_double(${xv(valeur.delai)})` : '30.0'};`);
+  lignes.push(`  if (isnan(__delai) || isinf(__delai) || __delai <= 0.0) h_erreur("le delai de « en au plus ... secondes » doit etre strictement superieur a 0.");`);
+  lignes.push(`  HValeur __vs = ${xv(valeur.sources)}; HValeur __vc = ${xv(valeur.cibles)};`);
+  lignes.push(`  const HListe *__ls = ho_exiger_liste(__vs, "affecter", ${valeur.ligne});`);
+  lignes.push(`  const HListe *__lc = ho_exiger_liste(__vc, "affecter", ${valeur.ligne});`);
+  lignes.push(`  int __ns = (int)__ls->nombre; int __nc = (int)__lc->nombre; int __nv = __ns * __nc;`);
+  lignes.push(`  double *__couts = __nv > 0 ? (double *)calloc((size_t)__nv, sizeof(double)) : NULL;`);
+  if (valeur.cout) {
+    lignes.push(`  { const HListe *__mc = ho_exiger_liste(${xv(valeur.cout)}, "cout", ${valeur.ligne});`);
+    lignes.push(`    if ((int)__mc->nombre != __ns) { free(__couts); h_erreur("la matrice « cout » n'a pas le bon nombre de lignes."); }`);
+    lignes.push(`    for (int __i = 0; __i < __ns; __i++) {`);
+    lignes.push(`      const HListe *__row = ho_exiger_liste(__mc->elements[__i], "cout", ${valeur.ligne});`);
+    lignes.push(`      if ((int)__row->nombre != __nc) { free(__couts); h_erreur("la matrice « cout » n'a pas le bon nombre de colonnes."); }`);
+    lignes.push(`      for (int __j = 0; __j < __nc; __j++) __couts[__i * __nc + __j] = h_en_double(__row->elements[__j]);`);
+    lignes.push(`    } }`);
+  }
+  lignes.push(`  int *__lb = __nv > 0 ? (int *)calloc((size_t)__nv, sizeof(int)) : NULL;`);
+  lignes.push(`  int *__ub = __nv > 0 ? (int *)malloc((size_t)__nv * sizeof(int)) : NULL;`);
+  lignes.push(`  for (int __k = 0; __k < __nv; __k++) __ub[__k] = 1;`);
+  lignes.push(`  int __imp = 0;`);
+
+  for (const p of valeur.interdits) {
+    const iV = tmp('is');
+    const jV = tmp('jc');
+    lignes.push(`  { int ${iV} = ho_indice_liste(__ls, ${xv(p.source)}, NULL, -1, "affecter", ${p.ligne});`);
+    lignes.push(`    int ${jV} = ho_indice_liste(__lc, ${xv(p.cible)}, NULL, -1, "affecter", ${p.ligne});`);
+    lignes.push(`    __ub[${iV} * __nc + ${jV}] = 0; }`);
+  }
+  for (const p of valeur.obliges) {
+    const iV = tmp('os');
+    const jV = tmp('oc');
+    lignes.push(`  { int ${iV} = ho_indice_liste(__ls, ${xv(p.source)}, NULL, -1, "affecter", ${p.ligne});`);
+    lignes.push(`    int ${jV} = ho_indice_liste(__lc, ${xv(p.cible)}, NULL, -1, "affecter", ${p.ligne});`);
+    lignes.push(`    __lb[${iV} * __nc + ${jV}] = 1; if (__lb[${iV} * __nc + ${jV}] > __ub[${iV} * __nc + ${jV}]) __imp = 1; }`);
+  }
+  lignes.push(`  if (__imp) { free(__couts); free(__lb); free(__ub); return h_fiche(5, (HChamp[]){ { "statut", h_texte("impossible") }, { "coutTotal", H_RIEN_V }, { "objectif", H_RIEN_V }, { "duree", h_nombre(0.0) }, { "affectations", h_liste(0, NULL) } }); }`);
+
+  if (!estCp) {
+    // Voie HiGHS
+    lignes.push(`  HOModele *__m = ho_creer();`);
+    lignes.push(`  if (!__m) { free(__couts); free(__lb); free(__ub); h_erreur("impossible d'initialiser HiGHS."); }`);
+    const sensC = valeur.objectif === 'maximiser' ? 'HO_SENS_MAXIMISER' : valeur.objectif === 'minimiser' ? 'HO_SENS_MINIMISER' : 'HO_SENS_AUCUN';
+    lignes.push(`  ho_objectif(__m, ${sensC}, 0.0);`);
+    lignes.push(`  for (int __k = 0; __k < __nv; __k++) ho_ajouter_variable(__m, (double)__lb[__k], (double)__ub[__k], __couts[__k], HO_VAR_BOOLEENNE);`);
+    lignes.push(`  free(__lb); free(__ub);`);
+
+    for (const r of valeur.regles) {
+      const rMin = r.min ? `h_en_double(${xv(r.min)})` : '-INFINITY';
+      const rMax = r.max ? `h_en_double(${xv(r.max)})` : 'INFINITY';
+      const estSrcExpr = r.cote === 'sources' ? '1' : r.cote === 'cibles' ? '0' : `((${xv(r.liste)}).v.o == __vs.v.o || h_egal(${xv(r.liste)}, __vs))`;
+      lignes.push(`  { double __rmin = ${rMin}; double __rmax = ${rMax}; int __es = ${estSrcExpr};`);
+      lignes.push(`    if (__es) {`);
+      lignes.push(`      int *__idx = __nc > 0 ? (int *)malloc((size_t)__nc * sizeof(int)) : NULL;`);
+      lignes.push(`      double *__val = __nc > 0 ? (double *)malloc((size_t)__nc * sizeof(double)) : NULL;`);
+      lignes.push(`      for (int __j = 0; __j < __nc; __j++) __val[__j] = 1.0;`);
+      lignes.push(`      for (int __i = 0; __i < __ns; __i++) { for (int __j = 0; __j < __nc; __j++) __idx[__j] = __i * __nc + __j; ho_ajouter_contrainte(__m, __nc, __idx, __val, __rmin, __rmax); }`);
+      lignes.push(`      free(__idx); free(__val);`);
+      lignes.push(`    } else {`);
+      lignes.push(`      int *__idx = __ns > 0 ? (int *)malloc((size_t)__ns * sizeof(int)) : NULL;`);
+      lignes.push(`      double *__val = __ns > 0 ? (double *)malloc((size_t)__ns * sizeof(double)) : NULL;`);
+      lignes.push(`      for (int __i = 0; __i < __ns; __i++) __val[__i] = 1.0;`);
+      lignes.push(`      for (int __j = 0; __j < __nc; __j++) { for (int __i = 0; __i < __ns; __i++) __idx[__i] = __i * __nc + __j; ho_ajouter_contrainte(__m, __ns, __idx, __val, __rmin, __rmax); }`);
+      lignes.push(`      free(__idx); free(__val);`);
+      lignes.push(`    } }`);
+    }
+
+    lignes.push(`  HOResultat __res = ho_resoudre(__m, __delai, 1);`);
+    lignes.push(`  ho_detruire(__m);`);
+    lignes.push(`  if (__res.statut == HO_STATUT_ERREUR) { char __err[512]; snprintf(__err, sizeof(__err), "%s", __res.erreur); ho_liberer_resultat(&__res); free(__couts); h_erreur("%s", __err); }`);
+    lignes.push(`  HValeur __l_aff = h_liste(0, NULL); double __somme = 0.0;`);
+    lignes.push(`  if (__res.a_solution && __res.valeurs && __nv > 0) {`);
+    lignes.push(`    HValeur *__arr = (HValeur *)malloc((size_t)__nv * sizeof(HValeur)); size_t __na = 0;`);
+    lignes.push(`    for (int __i = 0; __i < __ns; __i++) for (int __j = 0; __j < __nc; __j++) {`);
+    lignes.push(`      if (__res.valeurs[__i * __nc + __j] >= 0.5) {`);
+    lignes.push(`        double __c = __couts[__i * __nc + __j]; __somme += __c;`);
+    lignes.push(`        __arr[__na++] = h_fiche(3, (HChamp[]){ { "source", __ls->elements[__i] }, { "cible", __lc->elements[__j] }, { "cout", h_nombre(__c) } });`);
+    lignes.push(`      }`);
+    lignes.push(`    }`);
+    lignes.push(`    __l_aff = h_liste(__na, __arr); free(__arr);`);
+    lignes.push(`  }`);
+    lignes.push(`  free(__couts);`);
+    lignes.push(`  const char *__lib = ho_libelle_statut(__res.statut);`);
+    lignes.push(`  HValeur __ct = __res.a_solution ? h_nombre(__somme == 0.0 ? 0.0 : __somme) : H_RIEN_V;`);
+    lignes.push(`  double __dur = __res.duree;`);
+    lignes.push(`  ho_liberer_resultat(&__res);`);
+    lignes.push(`  return h_fiche(5, (HChamp[]){ { "statut", h_texte(__lib) }, { "coutTotal", __ct }, { "objectif", __ct }, { "duree", h_nombre(__dur) }, { "affectations", __l_aff } });`);
+  } else {
+    // Voie OR-Tools CP-SAT
+    lignes.push(`  HOCpSat *__m = ho_cpsat_creer();`);
+    lignes.push(`  if (!__m) { free(__couts); free(__lb); free(__ub); h_erreur("impossible d'initialiser OR-Tools CP-SAT."); }`);
+    lignes.push(`  for (int __k = 0; __k < __nv; __k++) ho_cpsat_ajouter_var(__m, (int64_t)__lb[__k], (int64_t)__ub[__k], 0);`);
+    lignes.push(`  free(__lb); free(__ub);`);
+
+    for (const r of valeur.regles) {
+      const rMin = r.min ? `(int64_t)llround(h_en_double(${xv(r.min)}))` : 'INT64_MIN';
+      const rMax = r.max ? `(int64_t)llround(h_en_double(${xv(r.max)}))` : 'INT64_MAX';
+      const estSrcExpr = r.cote === 'sources' ? '1' : r.cote === 'cibles' ? '0' : `((${xv(r.liste)}).v.o == __vs.v.o || h_egal(${xv(r.liste)}, __vs))`;
+      lignes.push(`  { int64_t __rmin = ${rMin}; int64_t __rmax = ${rMax}; int __es = ${estSrcExpr};`);
+      lignes.push(`    if (__es) {`);
+      lignes.push(`      int *__idx = __nc > 0 ? (int *)malloc((size_t)__nc * sizeof(int)) : NULL;`);
+      lignes.push(`      int64_t *__val = __nc > 0 ? (int64_t *)malloc((size_t)__nc * sizeof(int64_t)) : NULL;`);
+      lignes.push(`      for (int __j = 0; __j < __nc; __j++) __val[__j] = 1;`);
+      lignes.push(`      for (int __i = 0; __i < __ns; __i++) { for (int __j = 0; __j < __nc; __j++) __idx[__j] = __i * __nc + __j; ho_cpsat_ajouter_lineaire(__m, __nc, __idx, __val, __rmin, __rmax); }`);
+      lignes.push(`      free(__idx); free(__val);`);
+      lignes.push(`    } else {`);
+      lignes.push(`      int *__idx = __ns > 0 ? (int *)malloc((size_t)__ns * sizeof(int)) : NULL;`);
+      lignes.push(`      int64_t *__val = __ns > 0 ? (int64_t *)malloc((size_t)__ns * sizeof(int64_t)) : NULL;`);
+      lignes.push(`      for (int __i = 0; __i < __ns; __i++) __val[__i] = 1;`);
+      lignes.push(`      for (int __j = 0; __j < __nc; __j++) { for (int __i = 0; __i < __ns; __i++) __idx[__i] = __i * __nc + __j; ho_cpsat_ajouter_lineaire(__m, __ns, __idx, __val, __rmin, __rmax); }`);
+      lignes.push(`      free(__idx); free(__val);`);
+      lignes.push(`    } }`);
+    }
+
+    const emettreCondAff = (cond: ConditionAffecterRI): string => {
+      const lv = tmp('lit');
+      if (cond.genre === 'non') {
+        const s = emettreCondAff(cond.valeur);
+        lignes.push(`  int ${lv} = ho_cpsat_lit_non(__m, ${s});`);
+        return lv;
+      }
+      if (cond.genre === 'et' || cond.genre === 'ou') {
+        const g = emettreCondAff(cond.gauche);
+        const d = emettreCondAff(cond.droite);
+        lignes.push(`  int ${lv} = ho_cpsat_lit_${cond.genre}(__m, 2, (int[]){ ${g}, ${d} });`);
+        return lv;
+      }
+      const iv = tmp('si');
+      const jv = tmp('cj');
+      lignes.push(`  int ${iv} = ho_indice_liste(__ls, ${xv(cond.source)}, NULL, -1, "affecter", ${cond.ligne});`);
+      lignes.push(`  int ${jv} = ho_indice_liste(__lc, ${xv(cond.cible)}, NULL, -1, "affecter", ${cond.ligne});`);
+      lignes.push(`  int ${lv} = ho_cpsat_lit_var_bool(__m, ${iv} * __nc + ${jv});`);
+      return lv;
+    };
+
+    for (const cl of valeur.contraintesLogiques) {
+      if (cl.genre === 'implication') {
+        lignes.push(`  {`);
+        const l1 = emettreCondAff(cl.condition);
+        const l2 = emettreCondAff(cl.consequence);
+        lignes.push(`    ho_cpsat_ajouter_implication(__m, ${l1}, ${l2});`);
+        lignes.push(`  }`);
+      } else {
+        const n = cl.elements.length;
+        const kv = tmp('ck');
+        const av = tmp('ca');
+        lignes.push(`  { int64_t ${kv} = (int64_t)llround(h_en_double(${xv(cl.seuil)}));`);
+        const lits = cl.elements.map(emettreCondAff);
+        const lb = cl.mode === 'auPlus' ? '0' : kv;
+        const ub = cl.mode === 'auMoins' ? String(n) : kv;
+        if (n > 0) {
+          lignes.push(`    int ${av}[${n}] = { ${lits.join(', ')} };`);
+          lignes.push(`    ho_cpsat_ajouter_cardinalite(__m, ${n}, ${av}, ${lb}, ${ub});`);
+        } else {
+          lignes.push(`    ho_cpsat_ajouter_cardinalite(__m, 0, NULL, ${lb}, ${ub});`);
+        }
+        lignes.push(`  }`);
+      }
+    }
+
+    if (valeur.objectif) {
+      const sensC = valeur.objectif === 'maximiser' ? '-1' : '1';
+      lignes.push(`  if (__nv > 0) { double __ech = ho_echelle_entiere(__couts, __nv, 0.0);`);
+      lignes.push(`    int *__idx = (int *)malloc((size_t)__nv * sizeof(int)); int64_t *__ci = (int64_t *)malloc((size_t)__nv * sizeof(int64_t));`);
+      lignes.push(`    for (int __k = 0; __k < __nv; __k++) { __idx[__k] = __k; __ci[__k] = (int64_t)llround(__couts[__k] * __ech); }`);
+      lignes.push(`    ho_cpsat_objectif(__m, ${sensC}, __nv, __idx, __ci, 0, __ech); free(__idx); free(__ci); }`);
+    }
+
+    lignes.push(`  HOCpResultat __res = ho_cpsat_resoudre(__m, __delai, 1);`);
+    lignes.push(`  ho_cpsat_detruire(__m);`);
+    lignes.push(`  if (__res.statut == HO_OR_ERREUR) { char __err[512]; snprintf(__err, sizeof(__err), "%s", __res.erreur); ho_cpsat_liberer_resultat(&__res); free(__couts); h_erreur("%s", __err); }`);
+    lignes.push(`  HValeur __l_aff = h_liste(0, NULL); double __somme = 0.0;`);
+    lignes.push(`  if (__res.a_solution && __res.valeurs && __nv > 0) {`);
+    lignes.push(`    HValeur *__arr = (HValeur *)malloc((size_t)__nv * sizeof(HValeur)); size_t __na = 0;`);
+    lignes.push(`    for (int __i = 0; __i < __ns; __i++) for (int __j = 0; __j < __nc; __j++) {`);
+    lignes.push(`      if (__res.valeurs[__i * __nc + __j] != 0) {`);
+    lignes.push(`        double __c = __couts[__i * __nc + __j]; __somme += __c;`);
+    lignes.push(`        __arr[__na++] = h_fiche(3, (HChamp[]){ { "source", __ls->elements[__i] }, { "cible", __lc->elements[__j] }, { "cout", h_nombre(__c) } });`);
+    lignes.push(`      }`);
+    lignes.push(`    }`);
+    lignes.push(`    __l_aff = h_liste(__na, __arr); free(__arr);`);
+    lignes.push(`  }`);
+    lignes.push(`  free(__couts);`);
+    lignes.push(`  const char *__lib = ho_or_libelle_statut(__res.statut);`);
+    lignes.push(`  HValeur __ct = __res.a_solution ? h_nombre(__somme == 0.0 ? 0.0 : __somme) : H_RIEN_V;`);
+    lignes.push(`  double __dur = __res.duree;`);
+    lignes.push(`  ho_cpsat_liberer_resultat(&__res);`);
+    lignes.push(`  return h_fiche(5, (HChamp[]){ { "statut", h_texte(__lib) }, { "coutTotal", __ct }, { "objectif", __ct }, { "duree", h_nombre(__dur) }, { "affectations", __l_aff } });`);
+  }
+
+  lignes.push(`}`);
+  outils.statique(lignes.join('\n'));
+  const argsAppel = captures.map((nom) => outils.exprCapture(nom)).join(', ');
+  return `${fnNom}(${argsAppel})`;
 }
 
 /** Traduit un bloc `optimiser :` en une fonction C statique `h_optim_<n>(...)` + son appel. */

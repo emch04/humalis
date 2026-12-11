@@ -396,6 +396,8 @@ export class ExpressionsCs {
       case 'optimiser':
       case 'fichierModele':
       case 'tournees':
+      case 'emploiDuTemps':
+      case 'affecter':
         return 'null';
       case 'themeSombre':
         return 'Apparence.Sombre';
