@@ -1033,16 +1033,6 @@ def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_impor
                 })
                 acteurs_poses += 1
 
-    # Si le projet contient des séquences cinématographiques (U5), assemble les ULevelSequence dans /Game/Sequences/.
-    script_seq = os.path.join(racine_projet, "Scripts", "construire_sequences.py")
-    if os.path.isfile(script_seq):
-        import sys
-        dossier_scripts = os.path.join(racine_projet, "Scripts")
-        if dossier_scripts not in sys.path:
-            sys.path.insert(0, dossier_scripts)
-        import construire_sequences
-        construire_sequences.construire_toutes_sequences(recharger_niveau=False)
-
     if not level_sub.save_current_level():
         raise RuntimeError(f"Impossible d'enregistrer le niveau {chemin_carte}")
 
@@ -1160,6 +1150,17 @@ def _construire():
 
     if len(liste_scenes) > 1 and unreal.EditorAssetLibrary.does_asset_exist(CHEMIN_CARTE):
         level_sub.load_level(CHEMIN_CARTE)
+    # Si le projet contient des séquences cinématographiques (U5), assemble les ULevelSequence dans /Game/Sequences/,
+    # une seule fois, sur la carte principale (rechargée ci-dessus quand il y a plusieurs scènes).
+    script_seq = os.path.join(racine_projet, "Scripts", "construire_sequences.py")
+    if os.path.isfile(script_seq):
+        import sys
+        dossier_scripts = os.path.join(racine_projet, "Scripts")
+        if dossier_scripts not in sys.path:
+            sys.path.insert(0, dossier_scripts)
+        import construire_sequences
+        construire_sequences.construire_toutes_sequences(recharger_niveau=False)
+
     unreal.EditorAssetLibrary.save_directory("/Game", only_if_is_dirty=False, recursive=True)
 
     rapport = {

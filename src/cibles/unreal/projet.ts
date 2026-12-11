@@ -1392,7 +1392,7 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
   if (ecran.sequences && ecran.sequences.length > 0) {
     const envPage = construireEnvironnementPage(ecran);
     const envObj: Record<string, unknown> = Object.fromEntries(envPage);
-    const donneesSeq = extraireSequencesUnreal(ecran.sequences, envObj, donnees.camera, mediasAudio);
+    const donneesSeq = extraireSequencesUnreal(ecran.sequences, envObj, donneesPrincipale.camera, mediasAudio);
     const premiere = donneesSeq.sequences[0]!;
     fichiers.set('Scripts/donnees_sequences.json', `${JSON.stringify(donneesSeq, null, 2)}\n`);
     fichiers.set('Scripts/construire_sequences.py', SCRIPT_CONSTRUIRE_SEQUENCES_PY);
