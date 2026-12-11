@@ -725,10 +725,16 @@ const JEU_CPP = String.raw`// Produit par Humalis : l'acteur du jeu (voir Humali
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Engine/SkeletalMesh.h"
+#include "Animation/AnimSequence.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
@@ -1494,6 +1500,176 @@ public:
 		return Liste;
 	}
 
+	/** Les maillages squelettiques et les animations d'un modèle importé (Interchange les range dans son dossier). */
+	struct FAnimesHumalis { TArray<TObjectPtr<USkeletalMesh>> Squelettes; TArray<TObjectPtr<UAnimSequence>> Animations; };
+	TMap<FString, FAnimesHumalis> Animes;
+
+	const FAnimesHumalis& AnimesDe(const FString& Dossier)
+	{
+		if (const FAnimesHumalis* Deja = Animes.Find(Dossier)) return *Deja;
+		FAnimesHumalis& A = Animes.Add(Dossier);
+		IAssetRegistry& Registre = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+		TArray<FAssetData> Actifs;
+		Registre.GetAssetsByPath(FName(*Dossier), Actifs, true);
+		for (const FAssetData& Actif : Actifs)
+		{
+			const FTopLevelAssetPath Classe = Actif.AssetClassPath;
+			if (Classe == USkeletalMesh::StaticClass()->GetClassPathName()) { if (USkeletalMesh* M = Cast<USkeletalMesh>(Actif.GetAsset())) { A.Squelettes.Add(M); Jeu.Gardes.Add(M); } }
+			else if (Classe == UAnimSequence::StaticClass()->GetClassPathName()) { if (UAnimSequence* S = Cast<UAnimSequence>(Actif.GetAsset())) { A.Animations.Add(S); Jeu.Gardes.Add(S); } }
+		}
+		return A;
+	}
+
+	/** Tout le modèle : ses maillages fixes, et ses maillages squelettiques (qui jouent son animation). */
+	void AjouterModele(AActor* A, const FString& Dossier, USceneComponent* Parent, double Echelle)
+	{
+		for (UStaticMesh* M : MaillagesDe(Dossier)) AjouterMaillage(A, M, Parent)->SetRelativeScale3D(FVector(Echelle));
+		for (USkeletalMesh* M : AnimesDe(Dossier).Squelettes)
+		{
+			USkeletalMeshComponent* C = NewObject<USkeletalMeshComponent>(A);
+			C->SetSkeletalMesh(M);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetupAttachment(Parent);
+			C->SetRelativeScale3D(FVector(Echelle));
+			C->RegisterComponent();
+		}
+	}
+
+	/** L'animation que demande la fiche (« avec animation "rouler" »), sa vitesse, en boucle ou une fois. */
+	TSet<FString> AnimationsDites;
+	void Animer(AActor* A, const hm::Valeur& F)
+	{
+		if (!A) return;
+		TArray<USkeletalMeshComponent*> Peaux;
+		A->GetComponents<USkeletalMeshComponent>(Peaux);
+		if (Peaux.Num() == 0) return;
+		const FString Voulue = VersFString(Tx(F, "animation"));
+		const FString Dossier = VersFString(Tx(F, "modele"));
+		const float Vitesse = float(Nb(F, "vitesse_animation", 1.0));
+		const bool Boucle = !Oui(F, "sans_boucle");
+		for (USkeletalMeshComponent* Peau : Peaux)
+		{
+			if (Voulue.IsEmpty()) { if (Peau->IsPlaying()) Peau->Stop(); continue; }
+			const FName Marque(*(TEXT("HumalisAnimation:") + Voulue));
+			if (Peau->ComponentHasTag(Marque)) { Peau->SetPlayRate(Vitesse); continue; }
+			// L'animation du même squelette : celle dont le nom contient le nom demandé, sinon la seule (Interchange nomme
+			// « <modèle>_Anim » l'unique animation d'un .glb).
+			TArray<UAnimSequence*> DuSquelette;
+			for (UAnimSequence* S : AnimesDe(Dossier).Animations) if (Peau->GetSkeletalMeshAsset() && S->GetSkeleton() == Peau->GetSkeletalMeshAsset()->GetSkeleton()) DuSquelette.Add(S);
+			UAnimSequence* Choisie = nullptr;
+			for (UAnimSequence* S : DuSquelette) if (S->GetName().Contains(Voulue, ESearchCase::IgnoreCase)) { Choisie = S; break; }
+			if (!Choisie && DuSquelette.Num() == 1) Choisie = DuSquelette[0];
+			if (!Choisie)
+			{
+				const FString Message = FString::Printf(TEXT("Humalis : le modèle %s n'a pas d'animation « %s »."), *Dossier, *Voulue);
+				if (!AnimationsDites.Contains(Message)) { AnimationsDites.Add(Message); UE_LOG(LogHumalis, Warning, TEXT("%s"), *Message); }
+				continue;
+			}
+			Peau->ComponentTags.RemoveAll([](const FName& T) { return T.ToString().StartsWith(TEXT("HumalisAnimation:")); });
+			Peau->ComponentTags.Add(Marque);
+			Peau->PlayAnimation(Choisie, Boucle);
+			Peau->SetPlayRate(Vitesse);
+			UE_LOG(LogHumalis, Display, TEXT("Humalis : animation %s jouée sur %s."), *Choisie->GetName(), *Peau->GetSkeletalMeshAsset()->GetName());
+		}
+	}
+
+	// ─── Le ciel, le brouillard et l'eau du niveau, quand une valeur change ───
+
+	TMap<FString, FString> NiveauVu;
+	TMap<FString, TWeakObjectPtr<AActor>> Eaux;
+
+	/** Le script d'éditeur a posé la forme avec sa valeur de départ : le jeu ne la touche que lorsqu'elle change. */
+	void Niveau(const hm::Valeur& F, const FString& Forme, bool Fixe)
+	{
+		const FString Cle = VersFString(Tx(F, "cle"));
+		const FString Texte = VersFString(hm::en_json(F));
+		if (FString* Avant = NiveauVu.Find(Cle))
+		{
+			if (*Avant == Texte) return;
+			*Avant = Texte;
+		}
+		else
+		{
+			NiveauVu.Add(Cle, Texte);
+			if (Forme == TEXT("eau")) Eaux.Add(Cle, EauDuNiveau(F));
+			if (Fixe) return;
+		}
+		if (Forme == TEXT("ciel")) Ciel(F);
+		else if (Forme == TEXT("brouillard")) Brouillard(F);
+		else if (Forme == TEXT("eau")) Eau(Cle, F);
+		if (!NiveauSuivi.Contains(Cle)) { NiveauSuivi.Add(Cle); UE_LOG(LogHumalis, Display, TEXT("Humalis : « %s » suit la partie (%s)."), *Forme, *Texte); }
+	}
+	TSet<FString> NiveauSuivi;
+
+	/** Le soleil à l'heure dite, comme le script d'éditeur (U2) : il se lève à 6 h à l'est, se couche à 18 h. */
+	void Ciel(const hm::Valeur& F)
+	{
+		if (A(F, "heure"))
+		{
+			const double H = std::fmod(std::fmod(Nb(F, "heure", 12.0), 24.0) + 24.0, 24.0);
+			const double An = ((H - 6.0) / 12.0) * UE_DOUBLE_PI;
+			const double Vx = std::cos(An), Vy = std::sin(An), Vz = -0.35;
+			const double Hauteur = Vy / std::hypot(Vx, Vy, Vz);
+			const double Intensite = 3.2 * FMath::Clamp((Hauteur + 0.03) / 0.25, 0.0, 1.0);
+			TActorIterator<ADirectionalLight> Soleil(Monde);
+			if (Soleil)
+			{
+				Soleil->SetActorRotation(DirectionVersUnreal(-Vx, -Vy, -Vz).Rotation());
+				Soleil->GetLightComponent()->SetIntensity(float(std::max(0.1, Intensite * 3.0)));
+			}
+		}
+		if (A(F, "nuages"))
+		{
+			const bool Visibles = Nb(F, "nuages", 0.0) > 0.0;
+			TActorIterator<AVolumetricCloud> Nuages(Monde);
+			if (Nuages) Nuages->SetActorHiddenInGame(!Visibles);
+			else if (Visibles) Monde->SpawnActor<AVolumetricCloud>(FVector::ZeroVector, FRotator::ZeroRotator);
+		}
+	}
+
+	/** Le brouillard du niveau (U3) : son début, sa densité (qui fait la fin), sa couleur. */
+	void Brouillard(const hm::Valeur& F)
+	{
+		TActorIterator<AExponentialHeightFog> Lui(Monde);
+		AExponentialHeightFog* Brume = Lui ? *Lui : Monde->SpawnActor<AExponentialHeightFog>(FVector::ZeroVector, FRotator::ZeroRotator);
+		if (!Brume) return;
+		UExponentialHeightFogComponent* C = Brume->GetComponent();
+		const double Debut = Nb(F, "debut", 20.0);
+		const double Fin = std::max(Debut + 1.0, Nb(F, "fin", 150.0));
+		C->SetStartDistance(float(Debut * CM));
+		C->SetFogDensity(float(FMath::Clamp(4.0 / std::max(10.0, Fin - Debut), 0.002, 0.25)));
+		if (const hm::Valeur* V = Lu(F, "couleur")) if (auto Lin = Couleur(*V)) C->SetFogInscatteringColor(*Lin);
+		C->SetVolumetricFog(Oui(F, "rayons"));
+	}
+
+	/** L'eau posée par le script d'éditeur : le plan du moteur à sa place de départ. */
+	AActor* EauDuNiveau(const hm::Valeur& F)
+	{
+		const FVector Ici = VersUnreal(Nb(F, "x"), Nb(F, "y"), Nb(F, "z"));
+		for (TActorIterator<AStaticMeshActor> It(Monde); It; ++It)
+		{
+			const UStaticMesh* M = It->GetStaticMeshComponent() ? It->GetStaticMeshComponent()->GetStaticMesh() : nullptr;
+			if (M && M->GetPathName().StartsWith(TEXT("/Engine/BasicShapes/Plane")) && FVector::Dist(It->GetActorLocation(), Ici) < 1.0) return *It;
+		}
+		return nullptr;
+	}
+
+	void Eau(const FString& Cle, const hm::Valeur& F)
+	{
+		TWeakObjectPtr<AActor>& Plan = Eaux.FindOrAdd(Cle);
+		if (!Plan.IsValid())
+		{
+			// Une eau que le niveau n'a pas : un plan à sa couleur (le matériau d'eau animé est celui du script d'éditeur).
+			AActor* Nouveau = NouvelActeur(PlaceDe(F));
+			AjouterMaillage(Nouveau, MaillageMoteur(TEXT("plan")), nullptr);
+			if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(Nouveau->GetRootComponent())) Habiller(C, F);
+			Plan = Nouveau;
+		}
+		const double E = Nb(F, "echelle", 1.0);
+		Plan->SetActorTransform(PlaceDe(F));
+		Plan->SetActorScale3D(FVector(Nb(F, "profondeur", 10.0) * E, Nb(F, "largeur", 10.0) * E, 1.0));
+	}
+
 	/** La matière d'une forme : le matériau de la page, sinon sa couleur sur le matériau de base du moteur. */
 	void Habiller(UStaticMeshComponent* C, const hm::Valeur& F)
 	{
@@ -1599,7 +1775,7 @@ public:
 			A->SetRootComponent(Racine);
 			Racine->SetMobility(EComponentMobility::Movable);
 			Racine->RegisterComponent();
-			for (UStaticMesh* M : MaillagesDe(VersFString(Tx(F, "modele")))) AjouterMaillage(A, M, Racine);
+			AjouterModele(A, VersFString(Tx(F, "modele")), Racine, 1.0);
 			return A;
 		}
 		if (Forme == TEXT("lumiere"))
@@ -1683,6 +1859,7 @@ public:
 			const double E = Nb(F, "echelle", 1.0);
 			A->SetActorTransform(PlaceDe(F));
 			A->SetActorScale3D(FVector(E, E, E));
+			Animer(A, F);
 			return;
 		}
 		if (Forme == TEXT("lumiere"))
@@ -1820,6 +1997,7 @@ public:
 			const bool Fixe = Oui(F, "fixe");
 			if (A(F, "ph")) { Solides.push_back(F); continue; }
 			if (Forme == "vue" || Forme == "poursuite") { CameraVue = F; CameraFixe = Fixe; continue; }
+			if (Forme == "ciel" || Forme == "brouillard" || Forme == "eau") { Niveau(F, VersFString(Forme), Fixe); continue; }
 			if (Fixe) continue;
 			if (Forme == "son") { Placer(F); continue; }
 			if (Forme == "acoustique") { MursEtouffent = Oui(F, "murs"); continue; }
@@ -1935,6 +2113,7 @@ public:
 	void Accorder(FCorpsHumalis& C, const hm::Valeur& F)
 	{
 		if (!C.Acteur.IsValid() || Oui(F, "fixe")) return;
+		if (C.Genre == TEXT("modele") || C.Genre == TEXT("vehicule")) Animer(C.Acteur.Get(), F);
 		TArray<UStaticMeshComponent*> Maillages;
 		C.Acteur->GetComponents<UStaticMeshComponent>(Maillages);
 		if (C.Genre == TEXT("cube") || C.Genre == TEXT("sphere") || C.Genre == TEXT("plan"))
@@ -2042,7 +2221,7 @@ public:
 				Pivot->SetRelativeLocation(FVector(0, 0, -C->YCentre * CM));
 				Pivot->SetRelativeRotation(DEMI_TOUR.Inverse());
 				Pivot->RegisterComponent();
-				for (UStaticMesh* M : MaillagesDe(VersFString(Tx(F, "modele")))) AjouterMaillage(V, M, Pivot);
+				AjouterModele(V, VersFString(Tx(F, "modele")), Pivot, 1.0);
 			}
 			C->Acteur = V;
 			C->Racine = V->Caisse;
@@ -2088,7 +2267,7 @@ public:
 		{
 			if (C->Genre == TEXT("modele"))
 			{
-				for (UStaticMesh* M : MaillagesDe(VersFString(Tx(F, "modele")))) AjouterMaillage(Acteur, M, Racine)->SetRelativeScale3D(FVector(E, E, E));
+				AjouterModele(Acteur, VersFString(Tx(F, "modele")), Racine, E);
 			}
 			else
 			{

@@ -65,6 +65,9 @@ const FORMES_POSABLES = new Set(['cube', 'sphere', 'plan', 'eau', 'modele', 'mod
  * Les formes que le script d'éditeur pose toujours dans le niveau (étapes U2 et U3), même quand une valeur change : le jeu
  * ne les suit pas encore, elles gardent leur valeur de départ (un avertissement le dit).
  */
+/** Parmi elles, celles que le jeu suit quand une valeur change : il met à jour les acteurs que le script a posés. */
+const FORMES_SUIVIES = new Set(['ciel', 'brouillard', 'eau']);
+
 const FORMES_DU_NIVEAU = new Set(['ciel', 'brouillard', 'eau', 'modeles', 'projecteur', 'panneau', 'terrain', 'morceau', 'zone', 'reflets', 'miseAuPoint']);
 
 /** Les champs d'une forme qui portent une valeur (évaluée à chaque image quand elle n'est pas écrite en toutes lettres). */
@@ -79,6 +82,8 @@ export function formeFixeUnreal(f: FormeRI): boolean {
   if (FORMES_DU_NIVEAU.has(f.genre)) return true;
   if (!FORMES_POSABLES.has(f.genre)) return false;
   if (f.physique === 'mobile' || f.natif) return false;
+  // Un modèle animé est placé par le jeu, qui joue son animation.
+  if (f.animationModele || f.melangeAnimation) return false;
   for (const champ of CHAMPS_VALEURS) {
     const v = f[champ] as Valeur | undefined;
     if (v !== undefined && constante(v) === undefined) return false;
@@ -377,7 +382,12 @@ export class GenerateurJeuCpp extends GenerateurCpp {
             else this.rayonRoues = r;
           } else this.avertir('le rayon des roues d\'un véhicule s\'écrit en toutes lettres pour Unreal (les roues de Chaos sont réglées à la compilation) : 0,35 m est pris.', f.ligne);
         }
-        if (f.animationModele || f.melangeAnimation) this.avertir('l\'animation d\'un modèle placé par le jeu n\'est pas encore jouée dans Unreal (U6) : le modèle est montré au repos.', f.ligne);
+        // L'animation du .glb (importée par Interchange avec ses maillages squelettiques) : son nom, sa vitesse, une fois.
+        ajouter('animation', f.animationModele);
+        ajouter('vitesse_animation', f.vitesseAnimation);
+        drapeau('sans_boucle', f.sansBoucle);
+        if (f.melangeAnimation) this.avertir('le mélange de deux animations n\'est pas encore traduit pour Unreal (comme pour Godot) : le modèle joue la première.', f.ligne);
+        if (f.melangeAnimation && !f.animationModele) ajouter('animation', f.melangeAnimation.premiere);
         break;
       case 'soleil':
         ajouter('dx', f.direction?.[0]);
@@ -434,8 +444,23 @@ export class GenerateurJeuCpp extends GenerateurCpp {
         break;
       }
       case 'ciel':
+        // Le ciel du niveau (U2) : l'heure tourne le soleil, les nuages se montrent ou non.
+        ajouter('heure', f.heure);
+        ajouter('nuages', f.nuages);
+        break;
       case 'brouillard':
+        ajouter('debut', f.debut);
+        ajouter('fin', f.fin);
+        ajouter('couleur', f.couleur);
+        drapeau('rayons', f.rayons);
+        break;
       case 'eau':
+        place();
+        ajouter('largeur', f.largeur);
+        ajouter('profondeur', f.profondeur ?? f.hauteur);
+        ajouter('couleur', f.couleur);
+        ajouter('vagues', f.vagues);
+        break;
       case 'modeles':
       case 'projecteur':
       case 'panneau':
@@ -467,10 +492,10 @@ export class GenerateurJeuCpp extends GenerateurCpp {
         if (premierNiveau && prefixe === undefined && formeFixeUnreal(f)) {
           // Posée dans le niveau par le script d'éditeur : le jeu ne la dessine pas, mais garde ses valeurs (son corps
           // invisible dans la physique, la caméra qu'on tourne).
-          if (FORMES_DU_NIVEAU.has(f.genre) && [...CHAMPS_VALEURS.map((c) => f[c] as Valeur | undefined), ...(f.rotation3 ?? []), ...(f.cible ?? []), ...(f.direction ?? [])].some((v) => v !== undefined && constante(v) === undefined)) {
+          if (FORMES_DU_NIVEAU.has(f.genre) && !FORMES_SUIVIES.has(f.genre) && [...CHAMPS_VALEURS.map((c) => f[c] as Valeur | undefined), ...(f.rotation3 ?? []), ...(f.cible ?? []), ...(f.direction ?? [])].some((v) => v !== undefined && constante(v) === undefined)) {
             this.avertir(`« ${f.genre} » dont une valeur change pendant la partie est posé une fois dans le niveau, avec sa valeur de départ (le jeu Unreal ne le change pas encore).`, f.ligne);
           }
-          const d = FORMES_DU_NIVEAU.has(f.genre) ? undefined : this.descripteur(f, cle(`f${j}`), p);
+          const d = FORMES_DU_NIVEAU.has(f.genre) && !FORMES_SUIVIES.has(f.genre) ? undefined : this.descripteur(f, cle(`f${j}`), p);
           const fixe = d ? `${d.slice(0, -2)}, {"fixe", hm::Valeur(true)}})` : `hm::Valeur(hm::Fiche{{"cle", hm::Valeur("f${j}")}, {"forme", hm::Valeur(${chaineCpp(f.genre)})}, {"fixe", hm::Valeur(true)}})`;
           l.push(`${r}${this.poserLigne()} _dessin.push_back(${fixe});  // posée dans le niveau`);
           return;

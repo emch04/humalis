@@ -219,6 +219,44 @@ describe('cible Unreal (U6) : le projet d\'un jeu interactif', () => {
     expect(projet(lire('garage/garage.humalis'), 'garage').fichiers.get('Source/Garage/HumalisLogique.h')!).toContain('static constexpr int manettes = 1;');
   });
 
+  it('les animations des modèles placés par le jeu, le ciel, le brouillard et l\'eau qui changent pendant la partie', () => {
+    const source = [
+      'page "soir" :',
+      '    variable heure = 16',
+      '    variable fin_brume = 150',
+      '    variable niveau_eau = 0,2',
+      '    variable voiture = fiche avec x 0 et y 0 et z 0',
+      '    titre "Le soir tombe"',
+      '    scene 3d "soir" de 800 par 500 avec description "Le soleil se couche sur un lac, une voiture roule" :',
+      '        camera a 0, 4, 12 regardant 0, 0, 0',
+      '        ciel avec heure heure et nuages 0,3',
+      '        brouillard entre 20 et fin_brume metres avec couleur "#c9d9e8"',
+      '        eau a 0, niveau_eau, -10 de 20 par 10 avec couleur "#2f6f73"',
+      '        modele "voiture.glb" a voiture.x, voiture.y, voiture.z avec animation "rouler"',
+      '        modele "voiture.glb" a 4, 0, 0',
+      '    a chaque image :',
+      '        changer heure par heure + ecart',
+      '        changer fin_brume par fin_brume - ecart',
+      '        changer niveau_eau par niveau_eau + ecart / 100',
+      '',
+    ].join('\n');
+    const { fichiers, diagnostics } = projet(source, 'soir');
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(diagnostics.map((d) => d.message).filter((m) => /posé une fois|animation|pas encore suivi/.test(m))).toEqual([]);
+    const logique = fichiers.get('Source/Soir/HumalisLogique.cpp')!;
+    // Le ciel, le brouillard et l'eau sont posés par le script d'éditeur, et suivis par le jeu (« fixe » : posés dans le niveau).
+    expect(logique).toMatch(/\{"forme", hm::Valeur\("ciel"\)\}, \{"heure", v_heure\}, \{"nuages", hm::Valeur\(0\.3\)\}, \{"fixe", hm::Valeur\(true\)\}/);
+    expect(logique).toMatch(/\{"forme", hm::Valeur\("brouillard"\)\}, \{"debut", hm::Valeur\(20\.0\)\}, \{"fin", v_fin_brume\}/);
+    expect(logique).toMatch(/\{"forme", hm::Valeur\("eau"\)\}[^\n]*\{"y", v_niveau_eau\}/);
+    // Le modèle animé est placé par le jeu, avec son animation ; l'autre, immobile et sans animation, reste dans le niveau.
+    expect(logique).toMatch(/\{"forme", hm::Valeur\("modele"\)\}, \{"modele", hm::Valeur\("\/Game\/Modeles\/voiture"\)\}[^\n]*\{"animation", hm::Valeur\("rouler"\)\}/);
+    const donnees = JSON.parse(fichiers.get('Scripts/donnees_scene.json')!);
+    expect(donnees.formes.filter((f: { genre: string }) => f.genre === 'modele')).toHaveLength(1);
+    const moteur = fichiers.get('Source/Soir/HumalisJeu.cpp')!;
+    expect(moteur).toContain('Peau->PlayAnimation(Choisie, Boucle)');
+    expect(moteur).toContain('C->SetFogDensity(');
+  });
+
   it('une scène sans interaction reste sans C++ (profil « mise en scène et vidéo »)', () => {
     const { fichiers } = projet(lire('vitrine/vitrine.humalis'), 'vitrine');
     expect([...fichiers.keys()].some((k) => k.startsWith('Source/'))).toBe(false);

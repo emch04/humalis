@@ -69,6 +69,40 @@ const VISITE = `page "visite" :
         jouer la sequence "visite"
 `;
 
+/** Le soir qui tombe : l'heure du ciel avance, le brouillard s'épaissit, l'eau monte, la voiture fait tourner ses roues. */
+const SOIR = `page "soir" :
+    variable heure = 16
+    variable fin_brume = 150
+    variable niveau_eau = 0,2
+    titre "Le soir tombe"
+    scene 3d "soir" de 800 par 500 avec description "Le soleil se couche sur un lac, une voiture fait tourner ses roues" :
+        camera a 0, 4, 12 regardant 0, 0, 0
+        ciel avec heure heure et nuages 0,3
+        brouillard entre 20 et fin_brume metres avec couleur "#c9d9e8"
+        eau a 0, niveau_eau, -10 de 20 par 10 avec couleur "#2f6f73"
+        modele "voiture.glb" a 0, 0, 0 avec animation "rouler"
+    a chaque image :
+        changer heure par heure + ecart
+        changer fin_brume par fin_brume - ecart
+        changer niveau_eau par niveau_eau + ecart / 100
+`;
+
+/** Le duel : trois manettes lues, donc trois joueurs locaux. */
+const DUEL = `page "duel" :
+    variable gauche = fiche avec x -2 et y 0,5 et z 0
+    variable droite = fiche avec x 2 et y 0,5 et z 0
+    titre "Duel"
+    scene 3d "duel" de 800 par 500 avec description "Deux cubes, un par manette" :
+        camera a 0, 3, 10 regardant 0, 0, 0
+        cube a gauche.x, gauche.y, gauche.z de 1 par 1 par 1
+        cube a droite.x, droite.y, droite.z de 1 par 1 par 1
+    a chaque image :
+        changer gauche.x par gauche.x + axe horizontal de la manette * ecart
+        changer droite.x par droite.x + axe horizontal de la manette 2 * ecart
+        si le bouton "a" de la manette 3 est enfonce :
+            faire vibrer la manette 3 pendant 0,2 seconde
+`;
+
 type CorpsReleve = { cle: string; genre: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; rotation: number; auSol: boolean };
 
 /** Produit le projet (la commande), compile son module, assemble le niveau, puis le joue hors écran `pas` pas. */
@@ -245,6 +279,25 @@ describe.skipIf(!avecUnreal)('cible Unreal (U6, U7) : dans Unreal Engine 5.9, ho
     const { journal } = jouerDansUnreal('visite.humalis', src, 'visite', 240, dossier);
     expect(journal).toMatch(/Humalis : séquence \/Game\/Sequences\/Visite\.Visite jouée \(8\.00 s\)/);
     expect(journal).not.toContain('n\'est pas dans le projet');
+  }, 3_600_000);
+
+  it('le soir qui tombe : l\'animation du modèle placé par le jeu, le ciel, le brouillard et l\'eau suivent la partie', () => {
+    const src = join(dossier, 'src-soir');
+    mkdirSync(src, { recursive: true });
+    writeFileSync(join(src, 'soir.humalis'), SOIR);
+    copyFileSync(join(EXEMPLES, 'garage/voiture.glb'), join(src, 'voiture.glb'));
+    const { journal } = jouerDansUnreal('soir.humalis', src, 'soir', 180, dossier);
+    expect(journal).toMatch(/Humalis : animation voiture_Anim jouée sur roue_\d/);
+    for (const forme of ['ciel', 'brouillard', 'eau']) expect(journal).toContain(`Humalis : « ${forme} » suit la partie`);
+    expect(journal).not.toContain('n\'a pas d\'animation');
+  }, 3_600_000);
+
+  it('le duel : trois manettes, trois joueurs locaux Enhanced Input dans une seule vue', () => {
+    const src = join(dossier, 'src-duel');
+    mkdirSync(src, { recursive: true });
+    writeFileSync(join(src, 'duel.humalis'), DUEL);
+    const { journal } = jouerDansUnreal('duel.humalis', src, 'duel', 120, dossier);
+    expect(journal).toContain('Humalis : 3 joueurs locaux (une manette chacun).');
   }, 3_600_000);
 
   it('nettoyage', () => {
