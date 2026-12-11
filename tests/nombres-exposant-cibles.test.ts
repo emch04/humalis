@@ -152,4 +152,36 @@ fun main() {
     expect(valeurs).toContain('double n when double.IsFinite(n) => TexteNombreJs(n),');
     expect(valeurs).toContain('+ "e" + (exp >= 0 ? "+" : "-") +');
   });
+
+  // Finitions du 11 déc. : le C# produit exécuté pour de vrai par .NET 10 (avant : vérifié sur son code seulement), sous la
+  // culture française d'un Windows réglé en français et sous la culture invariante : le texte ne dépend jamais de la
+  // langue du système (virgule décimale, signe moins).
+  const DOTNET = process.env.HUMALIS_DOTNET ?? 'dotnet';
+  const dotnet = spawnSync(DOTNET, ['--list-sdks'], { encoding: 'utf8' }).stdout?.split('\n').some((l) => /^10\./.test(l)) ?? false;
+  it.skipIf(!dotnet)('Windows : TexteNombreJs exécuté par .NET 10, en culture française et invariante', () => {
+    const projet = genererProjetWindows(application(), { nom: 'Exposants', source: 'nombres.humalis' });
+    const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'humalis-exposants-cs-'));
+    try {
+      writeFileSync(join(dossier, 'Essai.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><Nullable>enable</Nullable><InvariantGlobalization>false</InvariantGlobalization></PropertyGroup></Project>');
+      writeFileSync(join(dossier, 'Valeurs.cs'), fichier(projet.fichiers, 'Valeurs.cs'));
+      writeFileSync(join(dossier, 'Fonctions.cs'), fichier(projet.fichiers, 'Fonctions.cs'));
+      writeFileSync(join(dossier, 'Langues.cs'), 'namespace Humalis;\npublic static class Langues { public static System.Globalization.CultureInfo Culture => V.Fr; public static string Actuelle => "fr"; }\n');
+      const valeurs = CAS.map(([n]) => (Number.isNaN(n) ? 'double.NaN' : n === Infinity ? 'double.PositiveInfinity' : n === -Infinity ? 'double.NegativeInfinity' : Object.is(n, -0) ? '-0.0' : `BitConverter.Int64BitsToDouble(${new DataView(Float64Array.of(n).buffer).getBigInt64(0, true)}L)`));
+      writeFileSync(join(dossier, 'Program.cs'), `using System;
+using System.Globalization;
+using Humalis;
+double[] valeurs = { ${valeurs.join(', ')} };
+foreach (var culture in new[] { "fr-FR", "" }) {
+    CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = new CultureInfo(culture);
+    foreach (var v in valeurs) Console.WriteLine(V.T(v));
+}
+`);
+      const execution = spawnSync(DOTNET, ['run', '-v', 'q'], { cwd: dossier, encoding: 'utf8', timeout: 180_000, env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' } });
+      expect(execution.status, execution.stdout + execution.stderr).toBe(0);
+      const attendu = CAS.map(([, t]) => t);
+      expect(execution.stdout.trimEnd().split('\n')).toEqual([...attendu, ...attendu]);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 200_000);
 });
