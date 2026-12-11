@@ -3786,6 +3786,49 @@ programme :
 
 Voir les exemples [production.humalis](../exemples/optimisation/production.humalis), [tournees.humalis](../exemples/optimisation/tournees.humalis) et [atelier.humalis](../exemples/optimisation/atelier.humalis). Disponible en programme Node (`--cible programme`, `humalis lancer`) et en programme C natif (`--cible programme --natif`).
 
+### Calcul symbolique exact
+
+Humalis manipule des expressions mathématiques exactes (type `formule`) grâce au moteur **SymEngine 0.15.0** (licence MIT, compilé avec `boostmp` sous licence Boost 1.0, sans GMP ni FLINT ni aucune bibliothèque LGPL), exécuté en WebAssembly sur programme Node (`--cible programme`, `humalis lancer`) et en natif sur programme C (`--cible programme --natif`), avec des résultats strictement identiques sur les deux cibles. Le calcul symbolique est refusé sur les sites statiques (`--cible web --statique`), les cartes (`carte`), Godot et ROS 2.
+
+| Phrase | Résultat |
+|---|---|
+| `symbole x` ou `symbole x, y, t` | déclare des inconnues mathématiques de type `formule` |
+| `pi`, `constante e`, `infini` | constantes symboliques exactes |
+| `lire formule "x^3 - 3*x + 1"` | `formule` lue depuis un texte (`+`, `-`, `*`, `/`, `^`, parenthèses, `sin`, `cos`, `tan`, `exp`, `ln`/`log`, `racine`/`sqrt`, `abs`, `pi`, `e`, `infini`) |
+| `en latex de f` | `texte` au format LaTeX |
+| `derivee de f par rapport a x` | `formule` (dérivée première) |
+| `derivee d'ordre n de f par rapport a x` | `formule` (dérivée d'ordre entier $1 \le n \le 20$) |
+| `gradient de f par rapport a [x, y]` | `liste de formules` (dérivées partielles dans l'ordre) |
+| `developper f` | `formule` développée |
+| `substituer x par expr dans f` (ou `x par e1 et y par e2 dans f`) | `formule` après remplacement simultané |
+| `evaluer f avec x = 2` (ou `avec x = 2 et y = 3`) | `nombre` (erreur claire si des symboles restent libres) |
+| `valeur numerique de f` | `nombre` pour une formule constante (`pi / 6`, `racine de 2`…) |
+| `f est equivalente a g` (ou `n'est pas equivalente a`) | `booleen` (égalité algébrique et trigonométrique exacte) |
+
+Dès qu'une expression fait intervenir un `symbole` ou une `formule`, le compilateur propage le contexte rationnel exact : `(1 / 3) * x` reste la fraction exacte `(1/3)*x` (jamais `0,333333333333`), et `0,5 * x` devient `(1/2)*x`. Pour les calculs purement numériques sans symbole, rien ne change.
+
+```humalis
+programme :
+    symbole x, y
+    variable f = (1 / 3) * puissance de x par 3 - 3 * x + 1
+    variable df = derivee de f par rapport a x
+    variable d2f = derivee d'ordre 2 de f par rapport a x
+    variable p = developper (puissance de (x + 1) par 3)
+    variable h = substituer x par y + 1 dans df
+    variable v = evaluer df avec x = 2
+    variable grad = gradient de (puissance de x par 2 + x * y) par rapport a [x, y]
+    variable g = lire formule "sin(x)^2 + cos(x)^2"
+    variable eq = g est equivalente a 1
+    variable exacte = valeur numerique de (pi / 6)
+
+    afficher "f(x) = {f} ; LaTeX : {en latex de f}"
+    afficher "f'(x) = {df} ; f''(x) = {d2f} ; f'(2) = {v}"
+    afficher "développé : {p} ; substitué : {h}"
+    afficher "gradient : {joindre grad avec ", "} ; eq={eq} ; pi/6={exacte}"
+```
+
+Les formules littérales de `lire formule` sont validées dès la compilation ; les formules dynamiques sont bornées (longueur ≤ 4 096 caractères, profondeur ≤ 64, symboles distincts ≤ 64, exposants et taille d'arbre plafonnés) et leurs erreurs sont rattrapables par `essayer … si erreur`. Voir [exemples/symbolique/derivees.humalis](../exemples/symbolique/derivees.humalis).
+
 ### Le calcul sur la carte graphique
 
 La carte graphique fait des milliers de calculs en même temps. `sur la carte graphique`

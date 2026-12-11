@@ -32,6 +32,7 @@ page "antiseche" a l'adresse "/antiseche" :
             lien "Déboguer" en anglais "Debugging" vers "#deboguer"
             lien "Optimisation" sans traduction vers "#optimisation"
             lien "La vision par ordinateur" en anglais "Computer vision" vers "#vision"
+            lien "Calcul symbolique" en anglais "Symbolic maths" vers "#symbolique"
         bloc avec ancre "ecrire" et style "aide-section" :
             soustitre "Écrire" en anglais "Writing"
             bloc avec style "aide-entrees" :
@@ -2284,3 +2285,36 @@ page "antiseche" a l'adresse "/antiseche" :
                             variable objs = objets dans img1 avec le modele "modeles/yolo.onnx"
                             variable flux = mouvement entre img1 et img2
                             afficher "tags={nombre de tags} objs={nombre de objs} flux=({flux.x},{flux.y}) fx={etalonnage.fx}"
+        bloc avec ancre "symbolique" et style "aide-section" :
+            soustitre "Calcul symbolique" en anglais "Symbolic maths"
+            bloc avec style "aide-entrees" :
+                bloc avec style "aide-entree" :
+                    texte "Symboles, formules exactes et export LaTeX" en anglais "Symbols, exact formulas and LaTeX export" avec style "aide-besoin"
+                    code humalis :
+                        programme :
+                            symbole x, y
+                            variable f = (1 / 3) * puissance de x par 3 - 3 * x + 1
+                            variable g = lire formule "sin(x)^2 + cos(x)^2"
+                            variable eq = g est equivalente a 1
+                            afficher "{f} ; {en latex de f} ; {eq}"
+                bloc avec style "aide-entree" :
+                    texte "Dérivées, gradient, développement, substitution et évaluation" en anglais "Derivatives, gradient, expansion, substitution and evaluation" avec style "aide-besoin"
+                    code humalis :
+                        programme :
+                            symbole x, y
+                            variable f = puissance de x par 3 - 3 * x + 1
+                            variable df = derivee de f par rapport a x
+                            variable d2f = derivee d'ordre 2 de f par rapport a x
+                            variable p = developper (puissance de (x + 1) par 3)
+                            variable h = substituer x par y + 1 dans df
+                            variable v = evaluer df avec x = 2
+                            variable grad = gradient de (puissance de x par 2 + x * y) par rapport a [x, y]
+                            variable c = valeur numerique de (pi / 6)
+                            afficher "{df} ; {d2f} ; {p} ; {h} ; {v} ; {joindre grad avec ", "} ; {c}"
+                bloc avec style "aide-entree" :
+                    texte "Formule malformée dans lire formule" en anglais "Malformed expression in lire formule" avec style "aide-besoin"
+                    texte "À éviter" en anglais "Avoid" avec style "aide-eviter"
+                    code humalis :
+                        programme :
+                            variable f = lire formule "x^2 + (3*x"
+                            afficher f

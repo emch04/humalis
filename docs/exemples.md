@@ -2326,3 +2326,26 @@ programme :
     variable flux = mouvement entre img1 et img2
     afficher "tags={nombre de tags} objs={nombre de objs} flux=({flux.x},{flux.y}) fx={etalonnage.fx}"
 ```
+
+## Calcul symbolique exact
+
+`symbole`, `lire formule`, `derivee de`, `derivee d'ordre n`, `gradient de`, `developper`, `substituer … par … dans …`, `evaluer … avec …`, `valeur numerique de`, `est equivalente a` et `en latex de` exécutent le même moteur **SymEngine 0.15.0** (`boostmp`, MIT, sans LGPL) en programme Node (WebAssembly) et en C natif.
+
+Voir aussi [exemples/symbolique/derivees.humalis](../exemples/symbolique/derivees.humalis).
+
+```humalis
+programme :
+    symbole x, y
+    variable f = (1 / 3) * puissance de x par 3 - 3 * x + 1
+    variable df = derivee de f par rapport a x
+    variable d2f = derivee d'ordre 2 de f par rapport a x
+    variable p = developper (puissance de (x + 1) par 3)
+    variable h = substituer x par y + 1 dans df
+    variable v = evaluer df avec x = 2
+    variable grad = gradient de (puissance de x par 2 + x * y) par rapport a [x, y]
+    variable g = lire formule "sin(x)^2 + cos(x)^2"
+    variable eq = g est equivalente a 1
+    variable exacte = valeur numerique de (pi / 6)
+    afficher "{f} ; {df} ; {d2f} ; {p} ; {h} ; {v} ; {joindre grad avec ", "} ; {eq} ; {exacte} ; {en latex de f}"
+```
+

@@ -2790,3 +2790,29 @@ serveur "boutique" :
 - HUM-4088 « minimiser cout total » sans matrice « cout » : « minimiser cout total » ou « maximiser cout total » demande une matrice « cout … »
 - HUM-4089 Borne de « recoit » non numérique : la borne de « recoit » doit être un nombre
 - HUM-4090 Bornes inversées dans « recoit entre … et … » : les bornes de « recoit entre … et … » sont inversées
+- HUM-4300 Nommer au moins une inconnue après « symbole » : « symbole » attend au moins un nom
+- HUM-4301 Donner un texte à « lire formule » : « lire formule » attend un texte contenant une expression
+- HUM-4302 Donner une formule à « en latex de » : « en latex de » attend une formule
+- HUM-4310 Donner une formule à « valeur numerique de » : « valeur numerique de » attend une formule
+- HUM-4311 Préciser l’ordre après « derivee d’ordre » : « derivee d'ordre » attend un nombre entier
+- HUM-4312 Écrire « de » après l’ordre de la dérivée : après l’ordre de la dérivée, écrivez « de »
+- HUM-4313 Donner une formule à « derivee de » : « derivee de » attend une formule
+- HUM-4314 Donner une formule à « gradient de » : « gradient de » attend une formule
+- HUM-4315 Préciser « par rapport a » pour dériver : attend « par rapport a <symbole> »
+- HUM-4316 Écrire « a » après « par rapport » : après « par rapport », écrivez « a »
+- HUM-4317 Écrire « par » dans « substituer » : dans « substituer », écrivez « par »
+- HUM-4318 Écrire « dans » dans « substituer » : dans « substituer », écrivez « dans »
+- HUM-4319 Préciser « avec » dans « evaluer » : « evaluer » attend « avec »
+- HUM-4320 Écrire « = » dans « evaluer … avec » : dans « evaluer … avec », écrivez « = »
+- HUM-4303 Ne pas répéter le même symbole sur une ligne : est écrit deux fois dans la même ligne « symbole »
+- HUM-4304 Passer un texte à « lire formule » : « lire formule » attend un texte
+- HUM-4305 Corriger la syntaxe de la formule dans « lire formule » : dans « lire formule »
+- HUM-4306 Passer une formule à une opération symbolique : attend une formule (ou une expression numérique)
+- HUM-4321 Dériver, substituer ou évaluer par rapport à un symbole : attend un symbole (déclaré avec « symbole x »)
+- HUM-4322 Comparer deux formules avec « est equivalente a » : « est equivalente a » compare deux formules
+- HUM-4323 Donner un nombre entier comme ordre de dérivée : doit être un nombre entier entre 1 et 20
+- HUM-4324 Garder l’ordre de dérivée entre 1 et 20 : doit être un entier entre 1 et 20
+- HUM-4325 Donner une liste de symboles à « gradient de … par rapport a » : « gradient de … par rapport a » attend une liste de symboles
+- HUM-4307 Élever une formule à une puissance valide : « puissance de » sur une formule attend une formule ou un nombre
+- HUM-4308 Ne combiner une formule qu’avec des formules ou des nombres : impossible de combiner une formule et
+- HUM-4309 Ne pas diviser une formule par zéro : division par zéro dans une formule

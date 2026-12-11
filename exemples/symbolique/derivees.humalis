@@ -1,0 +1,22 @@
+# Calcul symbolique exact : symboles, propagation rationnelle, dérivées, gradient,
+# développement, substitution, évaluation numérique, équivalence et export LaTeX.
+
+programme :
+    symbole x, y
+    variable f = (1 / 3) * puissance de x par 3 - 3 * x + 1
+    variable df = derivee de f par rapport a x
+    variable d2f = derivee d'ordre 2 de f par rapport a x
+
+    variable p = developper (puissance de (x + 1) par 3)
+    variable h = substituer x par y + 1 dans df
+    variable v = evaluer df avec x = 2
+    variable grad = gradient de (puissance de x par 2 + x * y) par rapport a [x, y]
+    variable g = lire formule "sin(x)^2 + cos(x)^2"
+    variable eq = g est equivalente a 1
+    variable exacte = valeur numerique de (pi / 6)
+
+    afficher "f(x) = {f} ; LaTeX : {en latex de f}"
+    afficher "f'(x) = {df} ; f''(x) = {d2f} ; f'(2) = {v}"
+    afficher "développé : {p} ; substitué : {h}"
+    afficher "gradient : {joindre grad avec ", "}"
+    afficher "sin^2 + cos^2 == 1 : {eq} ; pi/6 ≈ {exacte}"

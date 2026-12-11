@@ -324,4 +324,17 @@ programme :
       'bad_var=oui',
     ]);
   });
+
+  it('compile et exécute exemples/symbolique/derivees.humalis à l’identique en Node et en C', () => {
+    const source = readFileSync(
+      new URL('../exemples/symbolique/derivees.humalis', import.meta.url),
+      'utf8',
+    );
+    const { node, c } = executerNodeEtC(source);
+    expect(node.statut, node.stderr).toBe(0);
+    expect(c.statut, c.stderr).toBe(0);
+    expect(c.stdout).toBe(node.stdout);
+    expect(node.stdout).toContain('sin^2 + cos^2 == 1 : vrai');
+    expect(node.stdout).toContain('gradient : 2*x + y, x');
+  });
 });

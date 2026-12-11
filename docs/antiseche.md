@@ -2478,3 +2478,41 @@ programme :
     variable flux = mouvement entre img1 et img2
     afficher "tags={nombre de tags} objs={nombre de objs} flux=({flux.x},{flux.y}) fx={etalonnage.fx}"
 ```
+
+## Calcul symbolique | Symbolic maths | symbolique
+
+### Symboles, formules exactes et export LaTeX | Symbols, exact formulas and LaTeX export
+
+```humalis complet
+programme :
+    symbole x, y
+    variable f = (1 / 3) * puissance de x par 3 - 3 * x + 1
+    variable g = lire formule "sin(x)^2 + cos(x)^2"
+    variable eq = g est equivalente a 1
+    afficher "{f} ; {en latex de f} ; {eq}"
+```
+
+### Dérivées, gradient, développement, substitution et évaluation | Derivatives, gradient, expansion, substitution and evaluation
+
+```humalis complet
+programme :
+    symbole x, y
+    variable f = puissance de x par 3 - 3 * x + 1
+    variable df = derivee de f par rapport a x
+    variable d2f = derivee d'ordre 2 de f par rapport a x
+    variable p = developper (puissance de (x + 1) par 3)
+    variable h = substituer x par y + 1 dans df
+    variable v = evaluer df avec x = 2
+    variable grad = gradient de (puissance de x par 2 + x * y) par rapport a [x, y]
+    variable c = valeur numerique de (pi / 6)
+    afficher "{df} ; {d2f} ; {p} ; {h} ; {v} ; {joindre grad avec ", "} ; {c}"
+```
+
+### Formule malformée dans lire formule | Malformed expression in lire formule
+
+```faux complet
+programme :
+    variable f = lire formule "x^2 + (3*x"
+    afficher f
+```
+
