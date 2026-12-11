@@ -3683,7 +3683,7 @@ programme :
         afficher "Pas de solution optimale : {plan.statut}"
 ```
 
-Decisions can also index directly over a data table or two lists, and units of measurement (`kilogrammes`, `grammes`, `heures`…) propagate automatically to `plan.objectif` and `plan.solution`:
+You can make decisions for items in a data table or for pairs of items from two lists, as in a transport problem. Units of measurement (`kilogrammes`, `grammes`, `heures`…) carry over automatically to `plan.objectif` and `plan.solution`.
 
 ```humalis
 type produit :
@@ -3797,7 +3797,7 @@ See the examples [production.humalis](../exemples/optimisation/production.humali
 
 ### Exact symbolic mathematics
 
-Humalis manipulates exact symbolic expressions (type `formule`) powered by **SymEngine 0.15.0** (MIT licence, built with header-only `boostmp` under Boost Software License 1.0, with zero GMP, FLINT or LGPL dependencies). The same C++ engine runs in WebAssembly for Node programs (`--cible programme`, `humalis lancer`) and natively for C programs (`--cible programme --natif`), yielding identical exact results on both targets. Symbolic computation is rejected on static sites (`--cible web --statique`), microcontrollers (`carte`), Godot and ROS 2.
+Humalis uses **SymEngine 0.15.0** to work with exact mathematical expressions of type `formule`. The engine is MIT-licensed and built with `boostmp` under the Boost Software License 1.0, without GMP, FLINT or any LGPL library. It runs in WebAssembly for Node programs (`--cible programme`, `humalis lancer`) and natively for C programs (`--cible programme --natif`), with identical results on both targets. Static sites (`--cible web --statique`), microcontrollers (`carte`), Godot and ROS 2 reject symbolic computation.
 
 | Phrase | Result |
 |---|---|
@@ -3814,7 +3814,7 @@ Humalis manipulates exact symbolic expressions (type `formule`) powered by **Sym
 | `valeur numerique de f` | `nombre` for a constant formula (`pi / 6`, `racine de 2`…) |
 | `f est equivalente a g` (or `n'est pas equivalente a`) | `booleen` (exact algebraic and trigonometric equivalence) |
 
-Whenever an expression contains a `symbole` or a `formule`, the compiler propagates exact rational arithmetic top-down: `(1 / 3) * x` stays the exact fraction `(1/3)*x` (never `0.333333333333`), and `0,5 * x` becomes `(1/2)*x`. Purely numerical expressions remain unchanged.
+When an expression contains a `symbole` or a `formule`, the compiler uses exact fractions throughout the expression. The coefficient in `(1 / 3) * x` keeps its exact value as `(1/3)*x` and avoids rounding to `0,333333333333`. Likewise, `0,5 * x` becomes `(1/2)*x`. Expressions that contain only numbers are evaluated as usual.
 
 ```humalis
 programme :
@@ -5685,10 +5685,10 @@ model.
 it directly: the server stores an unforgeable pending approval (random ID, 15-minute lifetime,
 single-use, bound to the exact account and action) and streams it. Nothing runs until the person (or
 required role for `avec accord de gerant`) approves via `POST /api/<route>/accords/:id` or
-`POST /auth/agents/accords/:id` (`{ decision: "approuver" }` or `"refuser"`). The approval grants no right: the
-action runs on behalf of the person the agent was working for, with their rights and separation, never with those of
-the manager or admin who approves; if their account was deleted or removed in the meantime, nothing is done. A person
-(or a scheduled agent) has at most 50 pending approvals: beyond that, the agent is refused until they are decided.
+`POST /auth/agents/accords/:id` (`{ decision: "approuver" }` or `"refuser"`). Approval lets the action run on
+behalf of the requester, within that account's existing permissions and data boundaries. If the account is
+deleted or removed before approval, the action is skipped. Each person or scheduled agent can have up to 50
+pending requests. At that limit, further requests are refused until a pending request is resolved.
 
 **Delegation and scheduled agents.** `peut confier a agent "comptable"` delegates work to another
 agent, which keeps its own tools and the same caller's rights (delegation cycles are rejected at
@@ -5714,11 +5714,11 @@ HUMALIS_IA_RAPIDE_PRIX_SORTIE=1.5
 `se souvient des conversations` persists bounded per-account history in the server database (memory,
 SQLite or PostgreSQL). `POST /api/aide` streams `{ t }`, `{ etape }`, `{ accord }` and `{ fin }`;
 `GET /api/aide/conversations` and `GET /api/aide/conversations/:id` return the account's step
-journal (or all journals for admins). Only the conversation's own account continues it: an admin reads it but cannot
-write to it, otherwise the agent would act with the admin's rights on messages written by someone else. A conversation answers one turn at a time: a message sent (or
-an approval given) while the agent is still writing waits for that turn to end, even when the app runs
-as several instances (the turn is held in Redis when `HUMALIS_CACHE_ADRESSE` is set, otherwise in
-PostgreSQL).
+journal (or all journals for admins). Only the account that owns a conversation can continue it. Admin access to
+other accounts' conversations is read-only, which prevents the agent from acting with admin permissions on
+someone else's messages. A conversation handles one turn at a time. New messages and approvals wait for the
+current turn to finish, even across app instances. Turn state is stored in Redis if `HUMALIS_CACHE_ADRESSE`
+is set and in PostgreSQL otherwise.
 
 In tests, `avec une ia simulee qui demande "rembourser" sur la commande 3` exercises tools, rights
 and approvals without an AI service.
@@ -5933,7 +5933,8 @@ refused at the MCP endpoint, except those in `HUMALIS_MCP_ORIGINES`.
 waits in the same approval queue as the server's agents. The person approves it in the app
 (`POST /auth/agents/accords/:id`), with their session; an outside agent token has no access there.
 With `avec accord de gerant`, a manager approves it, and the action runs on behalf of the person who
-asked, with their own rights; an account deleted or removed in the meantime no longer gets anything done.
+asked, with that person's permissions. If the requester's account is deleted or removed before approval,
+the action is skipped.
 
 #### On-device models
 
@@ -5993,7 +5994,7 @@ test "résume en local" de page "notes" :
 }
 ```
 
-Any file whose hash does not match, whose download is cut short, that exceeds `tailleMaxMo`, or that is served over non-`https://` is **refused and deleted**. The download is streamed: it stops as soon as `tailleMaxMo` is exceeded, even when the server does not announce the file size, and the verified file is stored without being copied (it never takes twice its space).
+Any file whose hash does not match, whose download is cut short, that exceeds `tailleMaxMo`, or that is served over non-`https://` is **refused and deleted**. Downloads are streamed and stop as soon as they exceed `tailleMaxMo`, even if the server does not send the file size. The verified file is moved into place without making a second copy.
 - **`comme <donnee>`** works on engines that support guided generation (Apple Foundation Models via `DynamicGenerationSchema`, Chrome Prompt API via `responseConstraint`, llama.cpp / wllama via JSON schema), with strict client-side schema verification; it is refused at compile time for `.onnx` models.
 - **Targets**: web, desktop (Electron), Apple (iPhone, iPad, Mac) and Android. Windows, the static site, native C, CLI programs and Godot refuse `sur l'appareil` with its line number and a clear message.
 
@@ -6072,7 +6073,7 @@ page "accueil" :
 
 - `HUMALIS_TRANSCRIPTION_ADRESSE`: the full address of the service, in the `/v1/audio/transcriptions` format (OpenAI compatible). whisper.cpp (MIT licence) serves it on your machine: `whisper-server -m ggml-base-q5_1.bin --inference-path /v1/audio/transcriptions` (WAV, MP3 and FLAC; with `--convert` and ffmpeg, the other formats). `HUMALIS_TRANSCRIPTION_MODELE` and `HUMALIS_TRANSCRIPTION_CLE` are optional; the key only goes over `https://`, except to this machine.
 - Without an address, the server says so at startup and refuses every transcription with a clear message. A badly written address stops it from starting.
-- The sound is checked before it leaves: an empty sound, a file that is not a sound (recognised by its first bytes), more than 25 MB, a WAV longer than 10 minutes or a WAV whose header is incomplete or contradicts itself is refused. A refusal from the service or an outage cancels the action: nothing changes.
+- Audio is checked before it is sent. The server rejects empty audio, non-audio files (identified by their first bytes), files over 25 MB, WAV files longer than 10 minutes, and WAV files with incomplete or inconsistent headers. If the transcription service refuses the file or is unavailable, the action is cancelled and no changes are saved.
 - The call to the service happens outside the transaction, as for the AI: the action then checks that the record has not changed, and writes all or nothing. The language sent is the application's.
 
 #### On-device agents
@@ -6153,8 +6154,8 @@ test "le coach note une séance" de page "coach" :
     `peut demander a ia` right: without a session or that right, the server refuses and the person reads why;
   - the message, the history and **the tool results are then sent to the server, framed as data**, never as
     instructions; the decision coming back is checked again on the device, like a local model's;
-  - the person reads once that the device AI is unavailable, that the agent thinks with the server and that its tools
-    stay on the device;
+  - the app shows a one-time notice explaining that the device AI is unavailable, that the agent uses the server
+    for reasoning and that its tools stay on the device;
   - an on-device agent never has a server agent's rights: no server reads, actions or MCP tools, even in fallback.
 - In a page test, `avec une ia simulee qui demande "seances_de_la_semaine"` makes it request the tool, and
   `qui demande "ajouter_seance" avec sport "vélo" et minutes 30` makes it request it with arguments (text, a number,
@@ -6165,15 +6166,15 @@ test "le coach note une séance" de page "coach" :
 
 #### A complete example: the shop and its agents
 
-The repository's `exemples/zone-ia` folder gathers this whole chapter in two files:
+The repository's `exemples/zone-ia` folder brings the chapter together in two examples.
 
 - `boutique.humalis`: a server with an **adviser** (`agent "conseiller" avec ia "rapide"`) that reads the catalogue
-  and the person's orders and refunds, only for a manager and after their approval; a **watcher** that sums up the
-  orders still open every morning and sends it to the admins (`tous les jours a 7 h :`); an `agent externe` route
-  that offers the catalogue and the refund (with approval) to an MCP client connected through OAuth; the
-  "catalogue", "aide" and "connexion" pages, and their tests with the simulated AI;
+  and the user's orders. It can issue refunds only for a manager and with that manager's approval. A **watcher**
+  summarises open orders every morning and sends the summary to admins (`tous les jours a 7 h :`). An
+  `agent externe` route lets an MCP client connected through OAuth read the catalogue and request refunds that
+  require approval. The example includes the "catalogue", "aide" and "connexion" pages and tests with simulated AI.
 - `carnet.humalis`: an **offline** app (`ia "locale" sur l'appareil`) whose "rangeur" agent files the person's notes
-  into folders with two of the program's functions, without sending anything over the network.
+  into folders using two of the program's functions, without sending anything over the network.
 
 `humalis compile exemples/zone-ia/boutique.humalis --cible serveur`, then `--cible web`, `apple` or `android`;
 the notebook compiles for the web, desktop, Apple and Android.
@@ -10274,9 +10275,10 @@ press). The log keeps the simulated board's format:
 [15200 ms] cerveau : état : arrivee
 ```
 
-**The simulated camera.** A robot's `camera` sees the world: every 200 ms, the world renders its image (one MuJoCo
-ray per pixel, the colour of the shape hit, lit by the sun, the sky behind) and publishes it on its topic, an `Image`
-message in `rgb8`. A node reads it like a real camera's, with the same vision phrases:
+**The simulated camera.** Every 200 ms, the world renders a frame from the robot's `camera`. MuJoCo casts one ray
+per pixel and uses the sunlit colour of the shape it hits, or the sky if it hits nothing. The world publishes the
+frame on the camera's topic as an `Image` message in `rgb8`. A node can process it with the same vision phrases
+it uses for a real camera.
 
 ```humalis
 noeud "chercheur" :
@@ -10292,9 +10294,10 @@ noeud "chercheur" :
     publier consigne sur "/cmd_vel" toutes les 100 millisecondes
 ```
 
-An image fits in 65,536 bytes (the bound of the `Image` message): a finer camera is rendered smaller, with the same
-proportions, and the log says so once (`640 par 480` becomes `170 par 128`). The camera is rendered in the world started
-by `humalis lancer` and in tests; not yet with `--voir`, nor in a page.
+The `Image` message can hold up to 65,536 bytes. The simulator scales higher-resolution images down to fit, keeps
+their proportions and logs the change once (`640 par 480` becomes `170 par 128`). Camera rendering currently
+works in tests and in worlds launched by `humalis lancer` without `--voir`. Support for `--voir` and web pages is
+pending.
 
 **Checking in a test.** A test in a `*.test.humalis` file runs a simulation without a window, in virtual time, then
 reads the pose of a robot or of a moving shape, its speed, its heading, a node's state and the contacts:
@@ -10328,7 +10331,7 @@ page "atelier" :
 `humalis compile atelier.humalis --cible web` looks for the world and the files of the named nodes in the project,
 compiles the programs with [emsdk](https://emscripten.org) (its folder in the `EMSDK` variable) and puts MuJoCo, the
 world and the programs in the produced site. The camera follows the first robot; a wheel is drawn as a box. Only the
-web target shows a simulation for now; the other targets say so, with the line.
+web target shows a simulation for now. Other targets report the limitation with a line number.
 
 **In Gazebo.** The same world and its robots are written for [Gazebo](https://gazebosim.org) Harmonic, the simulator of
 the ROS ecosystem, with the real ROS 2 Jazzy nodes:
@@ -10560,7 +10563,7 @@ Microcontrollers (`esp32`) and Godot clearly reject vision phrases at compile ti
 
 ### Processing an image in a program
 
-An image comes from file bytes (`lire les octets du fichier "…"`), a camera photo (`photo dans …`), a chosen image file (`fichier "…" dans … accepte images`), or a ROS 2 `Image` message.
+An image can come from the bytes of a file (`lire les octets du fichier "…"`), a photo taken from a page (`photo dans …`), an image file selected by the user (`fichier "…" dans … accepte images`), or an `Image` message received by a ROS 2 node.
 
 ```humalis
 programme :
@@ -10576,15 +10579,15 @@ programme :
     variable precises = taches de couleur "#d03030" a 20 pres dans img
     si rouges n'est pas vide :
         variable cible = la plus grande de rouges
-        afficher "Blob: centre ({cible.centre.x}, {cible.centre.y}), area {cible.surface}"
+        afficher "Tache : centre ({cible.centre.x}, {cible.centre.y}), surface {cible.surface}"
 
     variable segs = lignes dans contours
     pour chaque s dans segs :
-        afficher "Line ({s.debut.x}, {s.debut.y}) -> ({s.fin.x}, {s.fin.y}), angle {s.angle}"
+        afficher "Ligne ({s.debut.x}, {s.debut.y}) -> ({s.fin.x}, {s.fin.y}), angle {s.angle}"
 
     variable qrs = codes qr dans img
     pour chaque q dans qrs :
-        afficher "QR: {q.texte}"
+        afficher "QR : {q.texte}"
 
     enregistrer contours dans "bords.png"
 ```
@@ -10606,19 +10609,19 @@ programme :
     lire les octets du fichier "vue2.png" dans img2
     variable tags = marqueurs dans img1
     pour chaque m dans tags :
-        afficher "Marker {m.numero} at ({m.centre.x}, {m.centre.y})"
+        afficher "Marqueur {m.numero} au centre ({m.centre.x}, {m.centre.y})"
         si m.position n'est pas rien :
-            afficher "Pose: ({m.position.x}, {m.position.y}, {m.position.z}) m, yaw {m.orientation.z} deg"
+            afficher "Pose : ({m.position.x}, {m.position.y}, {m.position.z}) m, lacet {m.orientation.z} deg"
 
     variable objs = objets dans img1 avec le modele "modeles/yolo.onnx"
     pour chaque o dans objs :
-        afficher "Object {o.etiquette} ({o.confiance}): {o.boite.largeur}x{o.boite.hauteur}"
+        afficher "Objet {o.etiquette} ({o.confiance}) : {o.boite.largeur}x{o.boite.hauteur}"
 
     variable flux = mouvement entre img1 et img2
-    afficher "Average flow: ({flux.x}, {flux.y}) px, magnitude {flux.amplitude}"
+    afficher "Flux moyen : ({flux.x}, {flux.y}) px, amplitude {flux.amplitude}"
 ```
 
-- **Calibration**: `etalonner la camera … dans etalonnage` computes intrinsics (`fx`, `fy`, `cx`, `cy`, 3×3 `matrice`), 5 `distorsion` coefficients, `largeur`, `hauteur` and RMS reprojection `erreur` in pixels, and activates the calibration for 3D marker pose (`position` in metres, `orientation` in degrees). Save and reload it with `en json de` / `lire json`.
+- **Calibration** computes the camera intrinsics (`fx`, `fy`, `cx`, `cy` and the 3×3 `matrice`), five `distorsion` coefficients, the image dimensions (`largeur`, `hauteur`) and the RMS error `erreur` in pixels. The command `etalonner la camera … dans etalonnage` also applies that calibration to 3D marker pose estimation (`position` in metres and `orientation` in degrees). Use `en json de etalonnage` to save the record as JSON and `lire json` to read it back.
 - **ONNX models**: just like on-device AI, every `.onnx` model used with `objets dans img avec le modele "…"` must declare its SHA-256 hash (and optional `etiquettes`, defaulting to the 80 COCO labels) in `humalis.modeles.json`. Missing entries or mismatched hashes are rejected before loading.
 
 ### In a page or on a ROS 2 robot
@@ -10627,7 +10630,7 @@ In a web, desktop, Apple or Android page, the same phrases directly process a ph
 
 ```humalis
 page "inspection" :
-    titre "Visual inspection"
+    titre "Inspection visuelle"
     variable cliche = rien
     variable resume = ""
     texte resume
@@ -10637,7 +10640,7 @@ page "inspection" :
         variable gris = niveaux de gris de cliche
         variable taches = taches de couleur rouge dans cliche
         variable qrs = codes qr dans cliche
-        changer resume par "{gris.largeur}x{gris.hauteur}: {nombre de taches} blobs, {nombre de qrs} QR codes"
+        changer resume par "{gris.largeur}x{gris.hauteur} : {nombre de taches} taches, {nombre de qrs} codes QR"
         enregistrer gris dans "apercu.png"
 ```
 
