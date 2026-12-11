@@ -12,6 +12,7 @@ import { compiler } from '../../src/compilateur.js';
 import { genererProjetMoteur } from '../../src/cibles/moteur/projet.js';
 import { genererProjetStatique } from '../../src/cibles/statique/projet.js';
 import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
+import { avecChromiumComplet, type Playwright } from '../aide-chromium.js';
 
 export type Fichiers = Map<string, string | Uint8Array>;
 
@@ -170,28 +171,6 @@ export async function siteAttaquant(contexte: any, origine: string, pages: Recor
     return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: pages[chemin] ?? '<!doctype html><title>attaquant</title><p>attaquant</p>' });
   });
   return recues;
-}
-
-type Playwright = { chromium: { launch: (o?: unknown) => Promise<any> } };
-
-/**
- * « chromium.launch » lance le Chromium complet sans fenêtre (channel « chromium »), pas l'ancien headless shell que
- * Playwright prend par défaut : sur un Mac dont la session est verrouillée, ce dernier ne produit plus d'images
- * (requestAnimationFrame ne se déclenche plus) et chaque clic attend en vain que l'élément soit stable. Un essai qui
- * choisit lui-même son canal le garde ; repli sur le shell quand il est seul installé (comme src/outils/tests-web.ts).
- */
-function avecChromiumComplet(module: Playwright): Playwright {
-  const lancer = module.chromium.launch.bind(module.chromium);
-  const chromium = new Proxy(module.chromium, {
-    get: (cible, nom) => {
-      if (nom === 'launch') {
-        return (options?: { channel?: string }) => (options?.channel !== undefined ? lancer(options) : lancer({ ...options, channel: 'chromium' }).catch(() => lancer(options)));
-      }
-      const valeur = Reflect.get(cible, nom, cible);
-      return typeof valeur === 'function' ? valeur.bind(cible) : valeur;
-    },
-  });
-  return new Proxy(module, { get: (cible, nom) => (nom === 'chromium' ? chromium : Reflect.get(cible, nom, cible)) });
 }
 
 let playwrightTrouve: Playwright | null | undefined;

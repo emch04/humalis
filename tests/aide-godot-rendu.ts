@@ -15,12 +15,16 @@ import { createRequire } from 'node:module';
 import { existsSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { avecChromiumComplet } from './aide-chromium.js';
 
-/** Playwright, cherché dans HUMALIS_PLAYWRIGHT (le dossier du module), puis NODE_PATH ; undefined s'il manque. */
+/**
+ * Playwright, cherché dans HUMALIS_PLAYWRIGHT (le dossier du module), puis NODE_PATH ; undefined s'il manque.
+ * Sans canal choisi, « launch » prend le Chromium complet sans fenêtre (voir aide-chromium.ts).
+ */
 export function playwright(): { chromium: { launch(o: unknown): Promise<any> } } | undefined {
   const dossiers = [process.env.HUMALIS_PLAYWRIGHT, ...(process.env.NODE_PATH ?? '').split(':').filter(Boolean).map((d) => join(d, 'playwright'))].filter((d): d is string => Boolean(d));
   for (const d of dossiers) {
-    if (existsSync(join(d, 'package.json'))) return createRequire(join(d, 'x.js'))(d);
+    if (existsSync(join(d, 'package.json'))) return avecChromiumComplet(createRequire(join(d, 'x.js'))(d));
   }
   return undefined;
 }
