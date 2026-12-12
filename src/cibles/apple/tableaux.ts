@@ -1037,7 +1037,9 @@ func caseCsvHumalis(_ x: ValeurHumalis) -> String {
     case .booleen(let b): return b ? "true" : "false"
     default:
         let brut = x.enTexte
-        let texte = brut.first.map { "=+-@\t\r".contains($0) } == true ? "'" + brut : brut
+        let premier = brut.unicodeScalars.first
+        let formule = premier.map { $0 == "=" || $0 == "+" || $0 == "-" || $0 == "@" || $0 == "\t" || $0 == "\r" } == true
+        let texte = formule && brut.range(of: "^[+-]?[0-9\\s().,-]+$", options: .regularExpression) == nil ? "'" + brut : brut
         if texte.unicodeScalars.contains(where: { $0 == ";" || $0 == "\"" || $0 == "\r" || $0 == "\n" }) {
             return "\"" + texte.replacingOccurrences(of: "\"", with: "\"\"") + "\""
         }

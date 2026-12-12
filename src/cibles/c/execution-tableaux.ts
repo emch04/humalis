@@ -1295,6 +1295,23 @@ static HValeur ht_en_texte(HObjet *o) {
   return texte;
 }
 
+/* Vrai si « s » n'est qu'un nombre ou un numéro de téléphone (comme texteCsv du web, avec la virgule en plus). */
+static int ht_est_nombre_ou_tel(const char *s) {
+  const unsigned char *p = (const unsigned char *)s;
+  if (*p == '+' || *p == '-') {
+    if (*p == '-' && p[1] == '\0') return 1;
+    p++;
+  }
+  if (*p == '\0') return 0;
+  for (; *p; p++) {
+    unsigned char c = *p;
+    if ((c >= '0' && c <= '9') || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f' ||
+        c == '(' || c == ')' || c == '.' || c == ',' || c == '-') continue;
+    return 0;
+  }
+  return 1;
+}
+
 /* Une case d'un CSV écrit : « ; » entre les cases, virgule décimale, guillemets si besoin. */
 static void ht_case_csv(HtTexte *e, HValeur v) {
   if (v.genre == H_RIEN) return;
@@ -1308,7 +1325,7 @@ static void ht_case_csv(HtTexte *e, HValeur v) {
     return;
   }
   const char *s = ht_car(v);
-  int formule = (s[0] == '=' || s[0] == '+' || s[0] == '-' || s[0] == '@' || s[0] == '\t' || s[0] == '\r');
+  int formule = (s[0] == '=' || s[0] == '+' || s[0] == '-' || s[0] == '@' || s[0] == '\t' || s[0] == '\r') && !ht_est_nombre_ou_tel(s);
   if (!strpbrk(s, ";\"\r\n")) {
     if (formule) ht_ajouter_c(e, "'");
     ht_ajouter_c(e, s);

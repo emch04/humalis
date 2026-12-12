@@ -8,9 +8,11 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { compilerProjet } from '../../src/fichiers.js';
+import { compiler } from '../../src/compilateur.js';
 import { genererProgramme } from '../../src/cibles/programme/projet.js';
 import { genererProgrammeC } from '../../src/cibles/c/projet.js';
 import { genererProjetApple } from '../../src/cibles/apple/projet.js';
+import { TABLEAUX_SWIFT } from '../../src/cibles/apple/tableaux.js';
 import { genererProjetAndroid } from '../../src/cibles/android/projet.js';
 import { tableauxJs } from '../../src/cibles/moteur/tableaux.js';
 import { donneesDesTableaux } from '../../src/donnees/fichiers-pages.js';
@@ -180,6 +182,116 @@ programme :
       expect(sortieC).toBe(sortieRef);
     });
   }, 60_000);
+
+  it('Suite Constat 3 : téléphones et nombres textuels inchangés, formules et scalaires Swift protégés (Node repli, DuckDB, C, Swift)', () => {
+    dansDossierTemporaire((dossier) => {
+      const source = `type entree :
+    nom : texte
+    prix : nombre
+
+programme :
+    variable t (tableau de entree) = lire tableau "entree.json"
+    ecrire t dans le fichier "sortie.csv"
+`;
+      const lignesEntree = [
+        // Inchangés : téléphones, nombres en texte, tiret seul, vrais nombres
+        { nom: '+33 6 12 34 56 78', prix: -5 },
+        { nom: '+33 (0)6-12-34', prix: -5.2 },
+        { nom: '-5', prix: 0 },
+        { nom: '-5,2', prix: 12 },
+        { nom: '-', prix: -0.25 },
+        // Protégés : formules et débuts composés (tab, CR, CRLF, accent combinant, + puis saut de ligne + formule)
+        { nom: '=1+1', prix: 1 },
+        { nom: '@SUM(A1)', prix: 2 },
+        { nom: '+1+1', prix: 3 },
+        { nom: '-A1', prix: 4 },
+        { nom: "+CMD|' /C calc'!A0", prix: 5 },
+        { nom: '-2+3', prix: 6 },
+        { nom: '\t=1+1', prix: 7 },
+        { nom: '\r=1+1', prix: 8 },
+        { nom: '\r\n=1+1', prix: 9 },
+        { nom: '=\u03011+1', prix: 10 },
+        { nom: '+336\n=1+1', prix: 11 },
+      ];
+      const principal = join(dossier, 'essai.humalis');
+      writeFileSync(principal, source);
+      writeFileSync(join(dossier, 'entree.json'), JSON.stringify(lignesEntree));
+      const r = compilerProjet(principal, (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), source, {
+        lireMorceau: (c) => (existsSync(c) ? { octets: new Uint8Array(readFileSync(c)), complet: true } : undefined),
+      });
+      expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+      writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'essai', source: 'essai.humalis' }).get('programme.mjs')!);
+
+      const attendu = [
+        'nom;prix',
+        '+33 6 12 34 56 78;-5',
+        '+33 (0)6-12-34;-5,2',
+        '-5;0',
+        '-5,2;12',
+        '-;-0,25',
+        "'=1+1;1",
+        "'@SUM(A1);2",
+        "'+1+1;3",
+        "'-A1;4",
+        "'+CMD|' /C calc'!A0;5",
+        "'-2+3;6",
+        "'\t=1+1;7",
+        '"\'\r=1+1";8',
+        '"\'\r\n=1+1";9',
+        "'=\u03011+1;10",
+        '"\'+336\n=1+1";11',
+        '',
+      ].join('\n');
+
+      // 1. Node repli et Node DuckDB
+      let sortieRef = '';
+      for (const envExtra of [{ HUMALIS_DONNEES: 'repli' }, { HUMALIS_DONNEES: '' }]) {
+        const lance = spawnSync(process.execPath, ['programme.mjs'], {
+          cwd: dossier,
+          encoding: 'utf8',
+          env: { ...process.env, ...envExtra },
+        });
+        expect(lance.status, lance.stderr).toBe(0);
+        const sortie = readFileSync(join(dossier, 'sortie.csv'), 'utf8');
+        expect(sortie).toBe(attendu);
+        if (!sortieRef) sortieRef = sortie;
+      }
+
+      // 2. Programme natif C (DUCKDB_C)
+      const duckdbC = process.env.HUMALIS_DUCKDB_C;
+      expect(Boolean(duckdbC && existsSync(duckdbC))).toBe(true);
+      const dossierC = join(dossier, 'c');
+      mkdirSync(dossierC, { recursive: true });
+      for (const [nom, contenu] of genererProgrammeC(r.application!, { nom: 'essai', source: 'essai.humalis' })) writeFileSync(join(dossierC, nom), contenu);
+      const m = spawnSync('make', [`DUCKDB_C=${duckdbC}`, `CC=${process.env.CC || 'cc'}`], { cwd: dossierC, encoding: 'utf8' });
+      expect(m.status, m.stderr).toBe(0);
+      const execC = spawnSync(join(dossierC, 'programme'), [], { cwd: dossier, encoding: 'utf8' });
+      expect(execC.status, execC.stderr).toBe(0);
+      expect(readFileSync(join(dossier, 'sortie.csv'), 'utf8')).toBe(sortieRef);
+
+      // 3. Moteur Swift (Apple)
+      expect(spawnSync('swiftc', ['--version'], { encoding: 'utf8' }).status).toBe(0);
+      const dossierSwift = join(dossier, 'swift');
+      mkdirSync(dossierSwift, { recursive: true });
+      const projetApple = genererProjetApple(compiler('page "accueil" :\n    titre "A"\n').application!, { nom: 'Essai', source: 'e.humalis' }).fichiers;
+      for (const [chemin, contenu] of projetApple) if (/\/Humalis\/(Valeurs|Formats)\.swift$/.test(chemin)) writeFileSync(join(dossierSwift, chemin.split('/').pop()!), contenu);
+      writeFileSync(join(dossierSwift, 'Tableaux.swift'), TABLEAUX_SWIFT);
+      writeFileSync(join(dossierSwift, 'main.swift'), `import Foundation
+let d = DonneesTableauHumalis(
+    plan: ["op": "lire", "colonnes": [["nom", "texte"], ["prix", "nombre"]], "format": "json"],
+    valeurs: [.texte("entree.json")]
+)
+try d.ecrire("sortie-swift.csv")
+`);
+      const compilSwift = spawnSync('swiftc', ['-swift-version', '6', '-O', 'Valeurs.swift', 'Formats.swift', 'Tableaux.swift', 'main.swift', '-o', 'essai-swift'], { cwd: dossierSwift, encoding: 'utf8', timeout: 600_000 });
+      expect(compilSwift.stderr).toBe('');
+      expect(compilSwift.status).toBe(0);
+      const execSwift = spawnSync(join(dossierSwift, 'essai-swift'), [], { cwd: dossier, encoding: 'utf8', timeout: 60_000 });
+      expect(execSwift.stderr).toBe('');
+      expect(execSwift.status).toBe(0);
+      expect(readFileSync(join(dossier, 'sortie-swift.csv'), 'utf8')).toBe(sortieRef);
+    });
+  }, 600_000);
 
   it('Constat 4 : le fichier nommé et lui seul, adresses http/s3, accès fichiers en requete sql, lecture partielle web et repli mobile', async () => {
     // 1. « requete sql : » refuse read_csv, read_parquet, glob, WITH ... COPY/DELETE, et scan par chaîne.
