@@ -32,6 +32,8 @@ int main(int argc, char **argv) {
   jobject rappel = reinterpret_cast<jobject>(0x1);
   jstring consigne = faux_jni_chaine("Tu es bref.");
   jstring oui = faux_jni_chaine("root ::= \\"oui\\"");
+  /* Une réponse longue et déterministe : la grammaire n'autorise la fin qu'après 2 000 caractères. */
+  jstring longue = faux_jni_chaine("root ::= \\"ab\\"{1000}");
   jstring rendu = nullptr;
   if (mode == "sain") {
     rendu = jni_generer(env, nullptr, chemin, consigne, faux_jni_chaine("Réponds oui."), oui, 8, rappel);
@@ -43,6 +45,15 @@ int main(int argc, char **argv) {
     rendu = jni_generer(env, nullptr, chemin, consigne, faux_jni_chaine(std::string("Répète : \\xf0\\x9f\\x98\\x80 a\\0b", 19)), oui, 8, rappel);
   } else if (mode == "tours") {
     rendu = jni_generer_tours(env, nullptr, chemin, objets({"system", "user"}), objets({"Tu es bref.", "Réponds oui \\xf0\\x9f\\x98\\x80."}), oui, 8, rappel);
+  } else if (mode == "rappel-leve") {
+    /* Le rappel Kotlin lève au premier morceau ; sans cela, la réponse fait 64 jetons. */
+    faux_jni_lever_au_rappel = 0;
+    rendu = jni_generer(env, nullptr, chemin, consigne, faux_jni_chaine("Écris ab."), longue, 64, rappel);
+  } else if (mode == "rappel-leve-tours") {
+    faux_jni_lever_au_rappel = 0;
+    rendu = jni_generer_tours(env, nullptr, chemin, objets({"user"}), objets({"Écris ab."}), longue, 64, rappel);
+  } else if (mode == "rappel-sain") {
+    rendu = jni_generer(env, nullptr, chemin, consigne, faux_jni_chaine("Écris ab."), longue, 64, rappel);
   } else if (mode == "absent") {
     rendu = jni_generer(env, nullptr, faux_jni_chaine("/nexiste/pas.gguf"), consigne, faux_jni_chaine("Bonjour"), oui, 8, rappel);
   } else {
@@ -132,5 +143,28 @@ describe('pont JNI de llama : les textes passent en UTF-16, jamais en Modified U
     const absent = appeler('absent');
     expect(absent.champs['fautes JNI']).toBe('0');
     expect(absent.champs.rendu).toBe('Impossible de charger le modèle GGUF sur cet appareil.');
+  }, 300_000);
+});
+
+describe('pont JNI de llama : un rappel Kotlin qui lève arrête la génération', () => {
+  for (const mode of ['rappel-leve', 'rappel-leve-tours']) {
+    it(`${mode === 'rappel-leve' ? 'generer' : 'genererTours'} : plus aucun appel JNI ensuite, génération arrêtée, l’exception remonte à Kotlin`, () => {
+      const r = appeler(mode);
+      expect(faute(r), r.erreurs).toBe('');
+      expect(r.champs['fautes JNI'], r.erreurs.split('\n').filter((l) => l.startsWith('FAUTE')).slice(0, 3).join('\n')).toBe('0');
+      expect(r.champs.morceaux).toBe('1');
+      expect(Number(r.champs.tirages)).toBeLessThanOrEqual(3);
+      expect(r.champs.exception).toBe('1');
+      expect(r.champs.rendu).toBe('(nul)');
+    }, 300_000);
+  }
+
+  it('témoin : un rappel qui ne lève pas reçoit toute la réponse', () => {
+    const r = appeler('rappel-sain');
+    expect(faute(r), r.erreurs).toBe('');
+    expect(r.champs['fautes JNI']).toBe('0');
+    expect(r.champs.tirages).toBe('64');
+    expect(Number(r.champs.morceaux)).toBeGreaterThan(10);
+    expect(r.champs.exception).toBe('0');
   }, 300_000);
 });

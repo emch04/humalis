@@ -909,6 +909,12 @@ struct ContexteCallbackJni {
     jmethodID methode;
 };
 
+/**
+ * Lancée quand le rappel Kotlin a levé : le cœur la rattrape (aucune exception ne sort de son interface C), libère ce
+ * qu'il tient et rend un refus. La génération s'arrête donc au morceau qui a levé, sans autre appel JNI.
+ */
+struct ArretRappelJni {};
+
 static void relayer_morceau_jni(const char *texte_utf8, void *ctx) {
     if (!texte_utf8 || !ctx) return;
     auto *c = static_cast<ContexteCallbackJni *>(ctx);
@@ -917,6 +923,8 @@ static void relayer_morceau_jni(const char *texte_utf8, void *ctx) {
         c->env->CallVoidMethod(c->callback, c->methode, js);
         c->env->DeleteLocalRef(js);
     }
+    // Une exception Java en attente (levée par surMorceau, ou mémoire manquante) : plus aucun appel JNI permis.
+    if (c->env->ExceptionCheck()) throw ArretRappelJni{};
 }
 
 static void jni_init(JNIEnv *env, jclass, jstring jDossier) {
@@ -957,7 +965,8 @@ static jstring jni_generer(
         erreur,
         static_cast<int>(sizeof(erreur)));
 
-    if (rc == 0) return nullptr;
+    // L'exception du rappel remonte telle quelle à Kotlin : rien d'autre n'est appelé tant qu'elle est en attente.
+    if (rc == 0 || env->ExceptionCheck()) return nullptr;
     return humalis_chaine_java(env, erreur[0] ? erreur : "Erreur lors de l'exécution du modèle GGUF.");
 }
 
@@ -1011,7 +1020,8 @@ static jstring jni_generer_tours(
         erreur,
         static_cast<int>(sizeof(erreur)));
 
-    if (rc == 0) return nullptr;
+    // L'exception du rappel remonte telle quelle à Kotlin : rien d'autre n'est appelé tant qu'elle est en attente.
+    if (rc == 0 || env->ExceptionCheck()) return nullptr;
     return humalis_chaine_java(env, erreur[0] ? erreur : "Erreur lors de l'exécution du modèle GGUF.");
 }
 
