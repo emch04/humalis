@@ -34,7 +34,7 @@ describe('Android : optimisation et calcul symbolique dans le paquet de l’appl
     const optim = fichier(f, 'Optim.kt');
     expect(optim).toMatch(/^\/\/ Produit par Humalis[^\n]*\npackage local\.humalis\.essai\n/);
     expect(optim).not.toMatch(/private (data |sealed )?class Optim/);
-    expect(optim).toContain('internal data class OptimVarDesc');
+    expect(optim).toContain('internal class VariableOptim(');
   });
 
   it('Symbolique.kt est dans le paquet, et une formule s’écrit dans un texte', () => {

@@ -414,7 +414,6 @@ object VisionHumalis {
     private fun octetsDe(source: Any?): ByteArray = when (source) {
         is ImageVisionHumalis -> source.octets
         is ByteArray -> source
-        is OctetsHumalis -> source.donnees
         is Map<*, *> -> {
             val brut = source["octets"]
             if (brut is ByteArray) brut
@@ -424,7 +423,7 @@ object VisionHumalis {
                     val f = File(uriStr)
                     if (f.exists()) f.readBytes()
                     else {
-                        val ctx = HumalisContexte.application ?: error("contexte Android indisponible pour lire l'image.")
+                        val ctx = Appli.contexte
                         ctx.contentResolver.openInputStream(Uri.parse(uriStr))?.use { it.readBytes() }
                             ?: error("impossible de lire l'image sélectionnée.")
                     }
@@ -544,7 +543,7 @@ object VisionHumalis {
         val (relatif, ext) = verifierChemin(chemin)
         exigerBibliotheque()
         val encodes = nativeEncoder(octetsDe(source), ext)
-        val ctx = HumalisContexte.application ?: error("contexte Android indisponible pour enregistrer l'image.")
+        val ctx = Appli.contexte
         val racine = ctx.filesDir.canonicalFile
         val cible = File(racine, relatif).canonicalFile
         if (!cible.path.startsWith(racine.path + File.separator)) {
@@ -607,7 +606,7 @@ object VisionHumalis {
             error("chemin de modèle ONNX interdit : utilisez un chemin relatif .onnx dans le projet.")
         }
         exigerBibliotheque()
-        val ctx = HumalisContexte.application ?: error("contexte Android indisponible pour lire le modèle ONNX.")
+        val ctx = Appli.contexte
         val racine = ctx.filesDir.canonicalFile
         val manifesteTexte = File(racine, "humalis.modeles.json").takeIf { it.exists() }?.readText()
             ?: runCatching { ctx.assets.open("humalis.modeles.json").bufferedReader().use { it.readText() } }.getOrNull()

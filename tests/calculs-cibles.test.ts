@@ -10,7 +10,7 @@ import { compiler } from '../src/compilateur.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { verifierOptimPourLaCible } from '../src/cibles/optim-refus.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
-import { compilerApple, demandeOrTools, executerApple, executerReference, executerWindows, manqueApple, manqueWindows, type Cas } from './aide-calculs-cibles.js';
+import { compilerAndroid, compilerApple, demandeOrTools, executerAndroid, executerApple, executerReference, executerWindows, manqueAndroid, manqueApple, manqueWindows, type Cas } from './aide-calculs-cibles.js';
 
 const exemple = (chemin: string): Cas => ({ nom: chemin, source: readFileSync(new URL(`../exemples/${chemin}.humalis`, import.meta.url), 'utf8') });
 
@@ -344,6 +344,7 @@ const attendu = (cas: Cas): string => {
 describe.each([
   { cible: 'Windows', manque: manqueWindows, executer: executerWindows, cas: TOUS },
   { cible: 'iPhone', manque: manqueApple, executer: executerApple, cas: TOUS.filter((c) => !demandeOrTools(c)) },
+  { cible: 'Android', manque: manqueAndroid, executer: executerAndroid, cas: TOUS.filter((c) => !demandeOrTools(c)) },
 ])('Calculs d’une application $cible : la même réponse que la cible de référence', ({ cible, manque, executer, cas }) => {
   const raison = manque();
   if (raison) console.warn(`Essais des calculs (${cible}) sautés : ${raison}.`);
@@ -523,4 +524,5 @@ describe('La vision dans une page : le code produit se compile, boucles et champ
         changer dit par "{flux.x} {flux.amplitude}"
 `;
   it.skipIf(manqueApple() !== null)('iPhone : l’application entière', () => expect(compilerApple(PAGE)).toEqual([]), 300_000);
+  it.skipIf(manqueAndroid() !== null)('Android : les évènements et la bibliothèque', () => expect(compilerAndroid(PAGE)).toEqual([]), 300_000);
 });

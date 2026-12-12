@@ -11,7 +11,7 @@
 import type { ContrainteOptimRI, ExprLineaireRI, ValeurAffecterRI, ValeurFichierModeleRI, ValeurOptimRI } from '../../ri/optim.js';
 import type { Valeur } from '../../ri/types.js';
 import { EMPREINTE_HIGHS, HUMALIS_OPTIM_C, HUMALIS_OPTIM_H, VERSION_HIGHS } from '../commun/optim-natif.js';
-import { chaineKotlin, nomKotlin } from './noms.js';
+import { chaineKotlin, cleJson, nomKotlin } from './noms.js';
 
 const prefixeJni = (paquet: string): string => paquet.replaceAll('_', '_1').replaceAll('.', '_');
 
@@ -291,22 +291,72 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.floor
-import kotlin.math.round
 
-internal data class OptimVarDesc(val basse: Double, val haute: Double, val sorte: Int)
-internal data class OptimContrainteDesc(val indices: IntArray, val coeffs: DoubleArray, val basse: Double, val haute: Double)
-
-internal sealed class OptimFormeVar {
-    data class Scalaire(val col: Int, val sorte: Int) : OptimFormeVar()
-    data class UnD(val cles: List<String>, val cols: IntArray, val sorte: Int) : OptimFormeVar()
-    data class DeuxD(val cles1: List<String>, val cles2: List<String>, val cols: List<IntArray>, val sorte: Int) : OptimFormeVar()
+/** Une variable du modèle ; une borne absente est nulle. Sorte : 0 nombre, 1 entier, 2 booléen. */
+internal class VariableOptim(var basse: Double?, var haute: Double?, val sorte: Int, var cout: Double = 0.0)
+internal class ContrainteOptim(val indices: IntArray, val coeffs: DoubleArray, val basse: Double?, val haute: Double?)
+internal class ModeleOptim(val sens: String) {
+    var constante = 0.0
+    val variables = ArrayList<VariableOptim>()
+    val contraintes = ArrayList<ContrainteOptim>()
+}
+internal class ReponseOptim(val statut: String, val objectif: Double?, val ecart: Double, val duree: Double, val valeurs: DoubleArray?, val noms: List<String>) {
+    fun enFiche(solution: Map<String, Any?>): Map<String, Any?> =
+        mapOf("statut" to statut, "objectif" to objectif, "ecart" to ecart, "duree" to duree, "solution" to solution)
 }
 
-class OptimContexteHumalis(sensTexte: String, private val ligne: Int) {
-    companion object {
-        private const val MAX_VARS = 50_000
-        private const val MAX_ROWS = 100_000
+/** Les contrôles et les conversions communs à toutes les opérations d'optimisation, les mêmes que sur le web. */
+internal object OutilsOptim {
+    const val MAX_VARS = 50_000
+    const val MAX_ROWS = 100_000
+    private const val DELAI_MAX = 60.0
 
+    fun refus(message: String, ligne: Int) = IllegalStateException("$message (ligne $ligne).")
+
+    fun delai(d: Double, ligne: Int): Double {
+        if (!d.isFinite() || d <= 0.0) throw refus("le délai de « en au plus … secondes » doit être strictement supérieur à 0", ligne)
+        return minOf(d, DELAI_MAX)
+    }
+
+    fun liste(v: Any?): List<Any?>? = when (v) {
+        is List<*> -> v
+        is Array<*> -> v.toList()
+        else -> null
+    }
+
+    /** L'entier le plus proche, une moitié vers le haut : le même arrondi que sur le web. */
+    fun arrondir(v: Double): Double {
+        val bas = floor(v)
+        return if (v - bas >= 0.5) bas + 1.0 else bas
+    }
+
+    fun sansZeroNegatif(v: Double): Double = if (v == 0.0) 0.0 else v
+
+    fun ecrire(v: Double): String = if (floor(v) == v && kotlin.math.abs(v) < 1e15) v.toLong().toString() else v.toString()
+
+    fun egaux(a: Any?, b: Any?): Boolean = when {
+        a === b -> true
+        a == null || b == null -> false
+        a is Number && b is Number -> a.toDouble() == b.toDouble()
+        a is List<*> && b is List<*> -> a.size == b.size && a.indices.all { egaux(a[it], b[it]) }
+        a is Map<*, *> && b is Map<*, *> -> a.size == b.size && a.all { (cle, v) -> b.containsKey(cle) && egaux(v, b[cle]) }
+        else -> a == b
+    }
+
+    fun rang(liste: List<Any?>, valeur: Any?): Int = liste.indexOfFirst { egaux(it, valeur) }
+
+    fun libelle(v: Any?): String = when (v) {
+        null -> "rien"
+        is String -> v
+        is Number -> ecrire(v.toDouble())
+        is Map<*, *> -> v["nom"] as? String ?: "fiche"
+        else -> v.toString()
+    }
+}
+
+class OptimContexteHumalis(sens: String, private val ligne: Int) {
+    companion object {
+        /** Le nombre d'une valeur ; ce qui n'en est pas un n'est jamais lu comme 0. */
         fun enNombre(v: Any?): Double = when (v) {
             is Number -> v.toDouble()
             is Boolean -> if (v) 1.0 else 0.0
@@ -314,187 +364,95 @@ class OptimContexteHumalis(sensTexte: String, private val ligne: Int) {
             else -> Double.NaN
         }
 
-        fun enListe(v: Any?): List<Any?> = when (v) {
-            is List<*> -> v
-            is Array<*> -> v.toList()
-            else -> emptyList()
-        }
+        /** La liste d'une boucle ; ce qui n'est pas une liste est refusé, jamais lu comme une liste vide. */
+        fun enListe(v: Any?): List<Any?> = OutilsOptim.liste(v) ?: throw IllegalStateException("l'optimisation attend une liste.")
+    }
 
-        fun cleDe(item: Any?, rang: Int): String {
-            if (item is String) return item
-            if (item is Number) {
-                val d = item.toDouble()
-                return if (floor(d) == d) d.toLong().toString() else d.toString()
+    private class Decision(val champ: String, val sorte: Int, val liste1: List<Any?>?, val liste2: List<Any?>?, val debut: Int)
+
+    private val decisions = LinkedHashMap<String, Decision>()
+    internal val modele = ModeleOptim(sens)
+
+    private fun verifierPlafond(enPlus: Long, l: Int) {
+        if (modele.variables.size + enPlus > OutilsOptim.MAX_VARS) throw OutilsOptim.refus("le modèle dépasse le plafond de ${'$'}{OutilsOptim.MAX_VARS} variables autorisé", l)
+    }
+
+    /** « choisir … » : une variable, une par élément d'une liste, ou une par paire d'éléments de deux listes. */
+    fun declarer(nom: String, champ: String, sorte: String, arite: Int, liste1: Any?, liste2: Any?, borneMin: ((Any?, Any?) -> Double)?, borneMax: ((Any?, Any?) -> Double)?, l: Int) {
+        val code = when (sorte) { "booleen" -> 2; "entier" -> 1; else -> 0 }
+        val l1 = if (arite >= 1) OutilsOptim.liste(liste1) else null
+        val l2 = if (arite == 2) OutilsOptim.liste(liste2) else null
+        if ((arite >= 1 && l1 == null) || (arite == 2 && l2 == null)) {
+            throw OutilsOptim.refus("« choisir $nom » attend ${'$'}{if (arite == 1) "une liste" else "deux listes"}", l)
+        }
+        verifierPlafond((l1?.size ?: 1).toLong() * (l2?.size ?: 1), l)
+        decisions[nom] = Decision(champ, code, l1, l2, modele.variables.size)
+        for (a in l1 ?: listOf(null)) for (b in l2 ?: listOf(null)) {
+            val bas = if (code == 2) 0.0 else borneMin?.invoke(a, b)
+            val haut = if (code == 2) 1.0 else borneMax?.invoke(a, b)
+            if ((bas != null && !bas.isFinite()) || (haut != null && !haut.isFinite())) throw OutilsOptim.refus("borne invalide pour la décision « $nom »", l)
+            if (bas != null && haut != null && bas > haut) {
+                throw OutilsOptim.refus("les bornes de la décision « $nom » sont inversées (${'$'}{OutilsOptim.ecrire(bas)} > ${'$'}{OutilsOptim.ecrire(haut)})", l)
             }
-            if (item is Map<*, *>) {
-                for (cle in listOf("nom", "id", "libelle", "titre", "code")) {
-                    val champ = item[cle]
-                    if (champ is String) return champ
-                }
-            }
-            return (rang + 1).toString()
+            modele.variables.add(VariableOptim(bas, haut, code))
         }
     }
 
-    internal val sens: Int = when (sensTexte) {
-        "maximiser" -> -1
-        "minimiser" -> 1
-        else -> 0
-    }
-    internal val variables = mutableListOf<OptimVarDesc>()
-    internal val couts = mutableListOf<Double>()
-    internal var constanteObj = 0.0
-    internal val contraintes = mutableListOf<OptimContrainteDesc>()
-    internal val formes = mutableListOf<Pair<String, OptimFormeVar>>()
-    private val parNom = HashMap<String, Int>()
-    private val indexCle1 = HashMap<String, Map<String, Int>>()
-    private val indexCle2 = HashMap<String, Map<String, Int>>()
-
-    private fun ajouterColonne(basse: Double, haute: Double, sorte: Int): Int {
-        if (variables.size >= MAX_VARS) {
-            throw IllegalStateException("le modèle dépasse le plafond autorisé de $MAX_VARS variables (ligne $ligne).")
-        }
-        if (basse.isNaN() || haute.isNaN() || basse > haute) {
-            throw IllegalStateException("bornes de variable invalides dans « optimiser : » (ligne $ligne).")
-        }
-        val col = variables.size
-        variables.add(OptimVarDesc(basse, haute, sorte))
-        couts.add(0.0)
-        return col
+    private fun indice(liste: List<Any?>, valeur: Any?, boucle: Pair<List<Any?>, Int>?, nom: String, l: Int): Int {
+        // Le rang d'une boucle ne vaut que pour la liste qu'elle parcourt, jamais pour une autre.
+        if (boucle != null && boucle.first === liste) return boucle.second
+        val rang = OutilsOptim.rang(liste, valeur)
+        return if (rang >= 0) rang else throw OutilsOptim.refus("élément introuvable dans l'index de la décision « $nom »", l)
     }
 
-    fun declarer(
-        nom: String,
-        sorte: String,
-        liste1: Any? = null,
-        liste2: Any? = null,
-        borneMin: ((Any?, Any?) -> Double)? = null,
-        borneMax: ((Any?, Any?) -> Double)? = null
-    ) {
-        val codeSorte = when (sorte) {
-            "booleen" -> 2
-            "entier" -> 1
-            else -> 0
-        }
-        val defBasse = if (codeSorte == 2) 0.0 else Double.NEGATIVE_INFINITY
-        val defHaute = if (codeSorte == 2) 1.0 else Double.POSITIVE_INFINITY
-
-        if (liste1 == null) {
-            val lb = borneMin?.invoke(null, null) ?: defBasse
-            val ub = borneMax?.invoke(null, null) ?: defHaute
-            val col = ajouterColonne(lb, ub, codeSorte)
-            parNom[nom] = formes.size
-            formes.add(nom to OptimFormeVar.Scalaire(col, codeSorte))
-            return
-        }
-
-        val l1 = enListe(liste1)
-        if (liste2 == null) {
-            val cles = ArrayList<String>(l1.size)
-            val cols = IntArray(l1.size)
-            val map1 = HashMap<String, Int>(l1.size)
-            for (i in l1.indices) {
-                val item = l1[i]
-                val cle = cleDe(item, i)
-                val lb = borneMin?.invoke(item, null) ?: defBasse
-                val ub = borneMax?.invoke(item, null) ?: defHaute
-                cles.add(cle)
-                cols[i] = ajouterColonne(lb, ub, codeSorte)
-                map1[cle] = i
-            }
-            parNom[nom] = formes.size
-            formes.add(nom to OptimFormeVar.UnD(cles, cols, codeSorte))
-            indexCle1[nom] = map1
-            return
-        }
-
-        val l2 = enListe(liste2)
-        val cles1 = ArrayList<String>(l1.size)
-        val cles2 = ArrayList<String>(l2.size)
-        val map1 = HashMap<String, Int>(l1.size)
-        val map2 = HashMap<String, Int>(l2.size)
-        for (i in l1.indices) {
-            val c1 = cleDe(l1[i], i)
-            cles1.add(c1)
-            map1[c1] = i
-        }
-        for (j in l2.indices) {
-            val c2 = cleDe(l2[j], j)
-            cles2.add(c2)
-            map2[c2] = j
-        }
-        val cols = ArrayList<IntArray>(l1.size)
-        for (i in l1.indices) {
-            val row = IntArray(l2.size)
-            for (j in l2.indices) {
-                val lb = borneMin?.invoke(l1[i], l2[j]) ?: defBasse
-                val ub = borneMax?.invoke(l1[i], l2[j]) ?: defHaute
-                row[j] = ajouterColonne(lb, ub, codeSorte)
-            }
-            cols.add(row)
-        }
-        parNom[nom] = formes.size
-        formes.add(nom to OptimFormeVar.DeuxD(cles1, cles2, cols, codeSorte))
-        indexCle1[nom] = map1
-        indexCle2[nom] = map2
-    }
-
-    private fun resoudreIndice(nom: String, valeur: Any?, rang: Int?, map: Map<String, Int>?, taille: Int, l: Int): Int {
-        if (rang != null && rang in 0 until taille) return rang
-        if (map != null && valeur != null) {
-            val idx = map[cleDe(valeur, 0)]
-            if (idx != null) return idx
-        }
-        val n = enNombre(valeur)
-        if (n.isFinite()) {
-            val idx = n.toInt() - 1
-            if (idx in 0 until taille) return idx
-        }
-        throw IllegalStateException("indice inconnu pour la décision « $nom » dans « optimiser : » (ligne $l).")
-    }
-
-    fun colonne(nom: String, idx1: Any? = null, rang1: Int? = null, idx2: Any? = null, rang2: Int? = null, l: Int): Int {
-        val pos = parNom[nom] ?: throw IllegalStateException("décision inconnue « $nom » dans « optimiser : » (ligne $l).")
-        return when (val f = formes[pos].second) {
-            is OptimFormeVar.Scalaire -> f.col
-            is OptimFormeVar.UnD -> f.cols[resoudreIndice(nom, idx1, rang1, indexCle1[nom], f.cols.size, l)]
-            is OptimFormeVar.DeuxD -> {
-                val i = resoudreIndice(nom, idx1, rang1, indexCle1[nom], f.cols.size, l)
-                val j = resoudreIndice(nom, idx2, rang2, indexCle2[nom], f.cols[i].size, l)
-                f.cols[i][j]
-            }
-        }
-    }
-
-    fun terme(termes: MutableMap<Int, Double>, nom: String, coeff: Double, idx1: Any? = null, rang1: Int? = null, idx2: Any? = null, rang2: Int? = null, l: Int) {
-        if (!coeff.isFinite()) throw IllegalStateException("coefficient invalide dans « optimiser : » (ligne $l).")
+    fun terme(termes: MutableMap<Int, Double>, nom: String, coeff: Double, idx1: Any?, rang1: Pair<List<Any?>, Int>?, idx2: Any?, rang2: Pair<List<Any?>, Int>?, l: Int) {
         if (coeff == 0.0) return
-        val col = colonne(nom, idx1, rang1, idx2, rang2, l)
+        if (!coeff.isFinite()) throw OutilsOptim.refus("coefficient invalide dans « optimiser : »", l)
+        val d = decisions[nom] ?: throw OutilsOptim.refus("décision inconnue « $nom »", l)
+        var col = d.debut
+        if (d.liste1 != null) {
+            val i = indice(d.liste1, idx1, rang1, nom, l)
+            col += if (d.liste2 == null) i else i * d.liste2.size + indice(d.liste2, idx2, rang2, nom, l)
+        }
         termes[col] = (termes[col] ?: 0.0) + coeff
     }
 
     fun definirObjectif(termes: Map<Int, Double>, constante: Double) {
-        if (!constante.isFinite()) throw IllegalStateException("constante d'objectif invalide dans « optimiser : » (ligne $ligne).")
-        constanteObj = constante
-        for ((col, coef) in termes) couts[col] += coef
+        if (!constante.isFinite()) throw OutilsOptim.refus("constante d'objectif invalide dans « optimiser : »", ligne)
+        modele.constante = constante
+        for ((col, coeff) in termes) modele.variables[col].cout = coeff
     }
 
     fun ajouterContrainte(termes: Map<Int, Double>, operateur: String, rhs: Double, l: Int) {
-        if (contraintes.size >= MAX_ROWS) {
-            throw IllegalStateException("le modèle dépasse le plafond autorisé de $MAX_ROWS contraintes (ligne $l).")
-        }
-        if (!rhs.isFinite()) throw IllegalStateException("borne de contrainte invalide dans « optimiser : » (ligne $l).")
-        val lb = if (operateur == ">=" || operateur == "=") rhs else Double.NEGATIVE_INFINITY
-        val ub = if (operateur == "<=" || operateur == "=") rhs else Double.POSITIVE_INFINITY
-        val entries = termes.entries.filter { it.value != 0.0 }.sortedBy { it.key }
-        contraintes.add(OptimContrainteDesc(
-            indices = IntArray(entries.size) { entries[it].key },
-            coeffs = DoubleArray(entries.size) { entries[it].value },
-            basse = lb,
-            haute = ub
+        if (modele.contraintes.size >= OutilsOptim.MAX_ROWS) throw OutilsOptim.refus("le modèle dépasse le plafond de ${'$'}{OutilsOptim.MAX_ROWS} contraintes autorisé", l)
+        if (!rhs.isFinite()) throw OutilsOptim.refus("constante invalide dans une contrainte", l)
+        val tries = termes.entries.filter { it.value != 0.0 }.sortedBy { it.key }
+        modele.contraintes.add(ContrainteOptim(
+            IntArray(tries.size) { tries[it].key }, DoubleArray(tries.size) { tries[it].value },
+            if (operateur == "<=") null else rhs, if (operateur == ">=") null else rhs
         ))
     }
+
+    /** Une valeur, une liste ou une liste de listes par décision, dans l'ordre des listes du programme. */
+    internal fun solution(valeurs: DoubleArray?): Map<String, Any?> {
+        val sol = LinkedHashMap<String, Any?>()
+        for ((nom, d) in decisions) {
+            val lire = { k: Int -> valeurs!![d.debut + k].let { if (d.sorte == 2) it >= 0.5 else it } }
+            val valeur: Any? = when {
+                valeurs == null -> if (d.liste1 == null) null else emptyList<Any?>()
+                d.liste1 == null -> lire(0)
+                d.liste2 == null -> d.liste1.indices.map(lire)
+                else -> d.liste1.indices.map { i -> d.liste2.indices.map { j -> lire(i * d.liste2.size + j) } }
+            }
+            sol[d.champ] = valeur
+            sol[nom] = valeur
+        }
+        return sol
+    }
 }
+
+/** Une règle « chaque element de … recoit … » de « affecter … a … : ». */
+class RegleAffecter(val liste: Any?, val cote: String, val min: Double?, val max: Double?, val ligne: Int)
 
 object OptimHumalis {
     private const val TAILLE_MAX_FICHIER: Long = 10L * 1024L * 1024L
@@ -520,225 +478,129 @@ object OptimHumalis {
     ): String
     private external fun nativeResoudreFichierModele(chemin: String, delai: Double, tailleMax: Long): String
 
-    private fun normaliserValeur(v: Double, sorte: Int): Any = when (sorte) {
-        2 -> v >= 0.5
-        1 -> round(v)
-        else -> if (v == 0.0) 0.0 else v
-    }
-
-    private fun executerModele(ctx: OptimContexteHumalis, delai: Double): Map<String, Any?> {
-        val n = ctx.variables.size
-        val basses = DoubleArray(n) { ctx.variables[it].basse }
-        val hautes = DoubleArray(n) { ctx.variables[it].haute }
-        val couts = DoubleArray(n) { ctx.couts[it] }
-        val sortes = IntArray(n) { ctx.variables[it].sorte }
-
-        val m = ctx.contraintes.size
-        val offsets = IntArray(m + 1)
-        var totalTermes = 0
-        for (r in 0 until m) {
-            offsets[r] = totalTermes
-            totalTermes += ctx.contraintes[r].indices.size
-        }
-        offsets[m] = totalTermes
-        val indices = IntArray(totalTermes)
-        val coeffs = DoubleArray(totalTermes)
-        val cb = DoubleArray(m)
-        val ch = DoubleArray(m)
-        var pos = 0
-        for (r in 0 until m) {
-            val c = ctx.contraintes[r]
-            cb[r] = c.basse
-            ch[r] = c.haute
-            for (k in c.indices.indices) {
-                indices[pos] = c.indices[k]
-                coeffs[pos] = c.coeffs[k]
-                pos++
-            }
-        }
-
-        val brut = nativeResoudre(ctx.sens, ctx.constanteObj, basses, hautes, couts, sortes, offsets, indices, coeffs, cb, ch, delai)
+    /** La réponse du pont natif. « sortes » : celles des variables ; absentes pour un fichier modèle, qui a des noms. */
+    private fun lire(brut: String, aObjectif: Boolean, sortes: IntArray?): ReponseOptim {
         val obj = JSONObject(brut)
-        if (obj.has("erreur")) {
-            throw IllegalStateException(obj.optString("erreur", "échec de l'optimisation HiGHS."))
+        if (obj.has("erreur")) throw IllegalStateException(obj.optString("erreur", "échec de l'optimisation HiGHS."))
+        val valeurs = if (obj.isNull("valeurs")) null else obj.getJSONArray("valeurs").let { v ->
+            DoubleArray(v.length()) { i -> OutilsOptim.sansZeroNegatif(v.getDouble(i).let { if (sortes != null && sortes[i] != 0) OutilsOptim.arrondir(it) else it }) }
         }
-        val statut = obj.getString("statut")
-        val objectif: Double? = if (obj.isNull("objectif")) null else obj.getDouble("objectif")
-        val ecart = obj.optDouble("ecart", 0.0)
-        val duree = obj.optDouble("duree", 0.0)
-        val valsJson: JSONArray? = if (obj.isNull("valeurs")) null else obj.optJSONArray("valeurs")
-        val solution: Map<String, Any?>? = if (valsJson == null) null else {
-            val sol = LinkedHashMap<String, Any?>()
-            for ((nom, forme) in ctx.formes) {
-                when (forme) {
-                    is OptimFormeVar.Scalaire -> sol[nom] = normaliserValeur(valsJson.getDouble(forme.col), forme.sorte)
-                    is OptimFormeVar.UnD -> {
-                        val d1 = LinkedHashMap<String, Any?>()
-                        for (k in forme.cles.indices) d1[forme.cles[k]] = normaliserValeur(valsJson.getDouble(forme.cols[k]), forme.sorte)
-                        sol[nom] = d1
-                    }
-                    is OptimFormeVar.DeuxD -> {
-                        val d1 = LinkedHashMap<String, Any?>()
-                        for (i in forme.cles1.indices) {
-                            val d2 = LinkedHashMap<String, Any?>()
-                            for (j in forme.cles2.indices) d2[forme.cles2[j]] = normaliserValeur(valsJson.getDouble(forme.cols[i][j]), forme.sorte)
-                            d1[forme.cles1[i]] = d2
-                        }
-                        sol[nom] = d1
-                    }
-                }
-            }
-            sol
+        val noms = if (sortes != null || valeurs == null) emptyList() else (if (obj.isNull("noms")) JSONArray() else obj.getJSONArray("noms")).let { n ->
+            valeurs.indices.map { i -> n.optString(i, "").ifEmpty { "x${'$'}{i + 1}" } }
         }
-        return mapOf(
-            "statut" to statut,
-            "objectif" to objectif,
-            "ecart" to ecart,
-            "duree" to duree,
-            "solution" to solution
+        return ReponseOptim(
+            obj.getString("statut"),
+            if (!aObjectif || obj.isNull("objectif")) null else OutilsOptim.sansZeroNegatif(obj.getDouble("objectif")),
+            obj.optDouble("ecart", 0.0), obj.optDouble("duree", 0.0), valeurs, noms
         )
     }
 
-    suspend fun optimiser(
-        sens: String,
-        delai: Double? = null,
-        ligne: Int,
-        construire: (OptimContexteHumalis) -> Unit
-    ): Map<String, Any?> {
+    private suspend fun executer(m: ModeleOptim, delai: Double): ReponseOptim = withContext(Dispatchers.Default) {
+        val (v, c) = m.variables to m.contraintes
+        val sortes = IntArray(v.size) { v[it].sorte }
+        val offsets = IntArray(c.size + 1)
+        for (r in c.indices) offsets[r + 1] = offsets[r] + c[r].indices.size
+        val indices = IntArray(offsets[c.size])
+        val coeffs = DoubleArray(offsets[c.size])
+        for (r in c.indices) {
+            c[r].indices.copyInto(indices, offsets[r])
+            c[r].coeffs.copyInto(coeffs, offsets[r])
+        }
+        val sens = when (m.sens) { "maximiser" -> -1; "minimiser" -> 1; else -> 0 }
+        lire(nativeResoudre(
+            sens, m.constante,
+            DoubleArray(v.size) { v[it].basse ?: Double.NEGATIVE_INFINITY }, DoubleArray(v.size) { v[it].haute ?: Double.POSITIVE_INFINITY },
+            DoubleArray(v.size) { v[it].cout }, sortes, offsets, indices, coeffs,
+            DoubleArray(c.size) { c[it].basse ?: Double.NEGATIVE_INFINITY }, DoubleArray(c.size) { c[it].haute ?: Double.POSITIVE_INFINITY }, delai
+        ), m.sens != "aucun", sortes)
+    }
+
+    suspend fun optimiser(sens: String, delai: Double, ligne: Int, construire: (OptimContexteHumalis) -> Unit): Map<String, Any?> {
+        val d = OutilsOptim.delai(delai, ligne)
         val ctx = OptimContexteHumalis(sens, ligne)
         construire(ctx)
-        val d = delai ?: 30.0
-        if (!d.isFinite() || d <= 0.0) {
-            throw IllegalStateException("le délai d'optimisation doit être un nombre strictement positif (ligne $ligne).")
-        }
-        val delaiBorne = minOf(d, 60.0)
-        return withContext(Dispatchers.Default) {
-            executerModele(ctx, delaiBorne)
-        }
+        val rep = executer(ctx.modele, d)
+        return rep.enFiche(ctx.solution(rep.valeurs))
     }
 
-    private fun validerCheminModele(chemin: String, ligne: Int): String {
-        if (chemin.isEmpty() || chemin.contains('\u0000')) {
-            throw IllegalStateException("chemin de fichier modèle invalide (ligne $ligne).")
+    suspend fun resoudreFichierModele(chemin: String, delai: Double, ligne: Int): Map<String, Any?> {
+        val d = OutilsOptim.delai(delai, ligne)
+        if (chemin.isEmpty() || chemin.contains('\u0000') || chemin.contains(':') || chemin[0] == '/' || chemin[0] == '\\' || ".." in chemin.split('/', '\\')) {
+            throw OutilsOptim.refus("« resoudre fichier modele » n'accepte qu'un chemin relatif au projet sans « .. »", ligne)
         }
-        if (chemin.startsWith("/") || chemin.startsWith("\\") || chemin.contains("://")) {
-            throw IllegalStateException("« resoudre fichier modele » n'accepte qu'un chemin relatif au projet (ligne $ligne).")
+        if (!chemin.endsWith(".lp", ignoreCase = true) && !chemin.endsWith(".mps", ignoreCase = true)) {
+            throw OutilsOptim.refus("« resoudre fichier modele » n'accepte que les fichiers .lp ou .mps", ligne)
         }
-        val segments = chemin.split('/', '\\')
-        if (segments.contains("..")) {
-            throw IllegalStateException("« resoudre fichier modele » interdit de remonter hors du projet avec « .. » (ligne $ligne).")
-        }
-        val min = chemin.lowercase()
-        if (!min.endsWith(".lp") && !min.endsWith(".mps")) {
-            throw IllegalStateException("« resoudre fichier modele » n'accepte que les fichiers .lp ou .mps (ligne $ligne).")
-        }
-        return chemin
-    }
-
-    suspend fun resoudreFichierModele(chemin: String, delai: Double? = null, ligne: Int): Map<String, Any?> {
-        val propre = validerCheminModele(chemin, ligne)
-        val d = minOf(maxOf(delai ?: 30.0, 0.001), 60.0)
-        return withContext(Dispatchers.Default) {
-            val brut = nativeResoudreFichierModele(propre, d, TAILLE_MAX_FICHIER)
-            val obj = JSONObject(brut)
-            if (obj.has("erreur")) {
-                throw IllegalStateException(obj.optString("erreur", "échec de la lecture du fichier modèle HiGHS."))
-            }
-            val valsJson = if (obj.isNull("valeurs")) null else obj.optJSONArray("valeurs")
-            val nomsJson = if (obj.isNull("noms")) null else obj.optJSONArray("noms")
-            val vars: Map<String, Double>? = if (valsJson == null) null else {
-                val map = LinkedHashMap<String, Double>()
-                for (i in 0 until valsJson.length()) {
-                    val nom = if (nomsJson != null && i < nomsJson.length()) nomsJson.getString(i) else "x$i"
-                    val v = valsJson.getDouble(i)
-                    map[nom] = if (v == 0.0) 0.0 else v
-                }
-                map
-            }
-            mapOf(
-                "statut" to obj.getString("statut"),
-                "objectif" to (if (obj.isNull("objectif")) null else obj.getDouble("objectif")),
-                "ecart" to obj.optDouble("ecart", 0.0),
-                "duree" to obj.optDouble("duree", 0.0),
-                "variables" to vars
-            )
-        }
+        val rep = withContext(Dispatchers.Default) { lire(nativeResoudreFichierModele(chemin, d, TAILLE_MAX_FICHIER), true, null) }
+        return rep.enFiche(rep.noms.withIndex().associate { (i, nom) -> nom to rep.valeurs!![i] })
     }
 
     suspend fun affecter(
-        sources: Any?,
-        cibles: Any?,
-        couts: Any?,
-        capacites: Any? = null,
-        besoins: Any? = null,
-        maximiser: Boolean = false,
-        delai: Double? = null,
-        ligne: Int
+        sources: Any?, cibles: Any?, cout: Any?, avecCout: Boolean, regles: List<RegleAffecter>,
+        interdits: List<Pair<Any?, Any?>>, obliges: List<Pair<Any?, Any?>>, objectif: String?, delai: Double, ligne: Int
     ): Map<String, Any?> {
-        val srcs = OptimContexteHumalis.enListe(sources)
-        val cibs = OptimContexteHumalis.enListe(cibles)
-        val mat = OptimContexteHumalis.enListe(couts).map { r -> OptimContexteHumalis.enListe(r).map { OptimContexteHumalis.enNombre(it) } }
-        val caps = if (capacites == null) emptyList() else OptimContexteHumalis.enListe(capacites).map { OptimContexteHumalis.enNombre(it) }
-        val bes = if (besoins == null) emptyList() else OptimContexteHumalis.enListe(besoins).map { OptimContexteHumalis.enNombre(it) }
+        val d = OutilsOptim.delai(delai, ligne)
+        val srcs = OutilsOptim.liste(sources)
+        val cibs = OutilsOptim.liste(cibles)
+        if (srcs == null || cibs == null) throw OutilsOptim.refus("« affecter … a … : » attend deux listes", ligne)
+        val ns = srcs.size
+        val nc = cibs.size
+        if (ns.toLong() * nc > OutilsOptim.MAX_VARS) throw OutilsOptim.refus("l'affectation dépasse le plafond de ${'$'}{OutilsOptim.MAX_VARS} variables autorisé", ligne)
 
-        if (srcs.isEmpty() || cibs.isEmpty()) {
-            return mapOf(
-                "statut" to "impossible",
-                "cout_total" to null,
-                "coutTotal" to null,
-                "objectif" to null,
-                "duree" to 0.0,
-                "affectations" to emptyList<Any>()
-            )
-        }
-        val ctx = OptimContexteHumalis(if (maximiser) "maximiser" else "minimiser", ligne)
-        ctx.declarer("x", "booleen", srcs, cibs)
-        val obj = HashMap<Int, Double>()
-        for (i in srcs.indices) {
-            for (j in cibs.indices) {
-                val c = if (i < mat.size && j < mat[i].size) mat[i][j] else 0.0
-                ctx.terme(obj, "x", c, rang1 = i, rang2 = j, l = ligne)
+        val couts = DoubleArray(ns * nc)
+        if (avecCout) {
+            val lignes = OutilsOptim.liste(cout)?.map { OutilsOptim.liste(it) }
+            if (lignes == null || lignes.size != ns || lignes.any { it == null || it.size != nc }) {
+                throw OutilsOptim.refus("la matrice « cout » doit avoir $ns lignes et $nc colonnes", ligne)
+            }
+            for (i in 0 until ns) for (j in 0 until nc) {
+                val v = OptimContexteHumalis.enNombre(lignes[i]!![j])
+                if (!v.isFinite()) throw OutilsOptim.refus("coût invalide dans la matrice « cout »", ligne)
+                couts[i * nc + j] = v
             }
         }
-        ctx.definirObjectif(obj, 0.0)
-        for (i in srcs.indices) {
-            val lTerms = HashMap<Int, Double>()
-            for (j in cibs.indices) ctx.terme(lTerms, "x", 1.0, rang1 = i, rang2 = j, l = ligne)
-            val cap = if (i < caps.size && caps[i].isFinite()) caps[i] else 1.0
-            ctx.ajouterContrainte(lTerms, "<=", cap, ligne)
+        fun position(paire: Pair<Any?, Any?>): Int {
+            val i = OutilsOptim.rang(srcs, paire.first)
+            val j = OutilsOptim.rang(cibs, paire.second)
+            if (i < 0) throw OutilsOptim.refus("élément « ${'$'}{OutilsOptim.libelle(paire.first)} » introuvable dans la liste des sources", ligne)
+            if (j < 0) throw OutilsOptim.refus("élément « ${'$'}{OutilsOptim.libelle(paire.second)} » introuvable dans la liste des cibles", ligne)
+            return i * nc + j
         }
-        for (j in cibs.indices) {
-            val cTerms = HashMap<Int, Double>()
-            for (i in srcs.indices) ctx.terme(cTerms, "x", 1.0, rang1 = i, rang2 = j, l = ligne)
-            val b = if (j < bes.size && bes[j].isFinite()) bes[j] else 1.0
-            ctx.ajouterContrainte(cTerms, "=", b, ligne)
-        }
-        val d = minOf(maxOf(delai ?: 30.0, 0.001), 60.0)
-        val res = withContext(Dispatchers.Default) { executerModele(ctx, d) }
-        val affectations = mutableListOf<Map<String, Any?>>()
-        val sol = res["solution"] as? Map<*, *>
-        val xMap = sol?.get("x") as? Map<*, *>
-        if (xMap != null) {
-            for (i in srcs.indices) {
-                val c1 = OptimContexteHumalis.cleDe(srcs[i], i)
-                val row = xMap[c1] as? Map<*, *> ?: continue
-                for (j in cibs.indices) {
-                    val c2 = OptimContexteHumalis.cleDe(cibs[j], j)
-                    if (row[c2] == true) {
-                        val c = if (i < mat.size && j < mat[i].size) mat[i][j] else 0.0
-                        affectations.add(mapOf("source" to c1, "cible" to c2, "cout" to c))
-                    }
-                }
+        fun resultat(statut: String, total: Double?, duree: Double, affectations: List<Any?>): Map<String, Any?> =
+            mapOf("statut" to statut, "coutTotal" to total, "cout_total" to total, "objectif" to total, "duree" to duree, "affectations" to affectations)
+
+        // Bornées à 0 ou 1 une par une : une paire interdite reste à 0, une paire obligée à 1.
+        val modele = ModeleOptim(objectif ?: "aucun")
+        for (c in couts) modele.variables.add(VariableOptim(0.0, 1.0, 2, c))
+        for (p in interdits) modele.variables[position(p)].haute = 0.0
+        for (p in obliges) modele.variables[position(p)].basse = 1.0
+        if (modele.variables.any { it.basse!! > it.haute!! }) return resultat("impossible", null, 0.0, emptyList())
+
+        for (regle in regles) {
+            val parSource = when {
+                regle.cote == "sources" -> true
+                regle.cote == "cibles" -> false
+                OutilsOptim.egaux(regle.liste, sources) -> true
+                OutilsOptim.egaux(regle.liste, cibles) -> false
+                else -> throw OutilsOptim.refus("la liste de « chaque element de … recoit » doit être l'une des deux listes de « affecter … a … : »", regle.ligne)
+            }
+            for (v in listOf(regle.min, regle.max)) if (v != null && !v.isFinite()) throw OutilsOptim.refus("nombre invalide dans « chaque element de … recoit »", regle.ligne)
+            for (a in 0 until (if (parSource) ns else nc)) {
+                if (modele.contraintes.size >= OutilsOptim.MAX_ROWS) throw OutilsOptim.refus("l'affectation dépasse le plafond de ${'$'}{OutilsOptim.MAX_ROWS} contraintes autorisé", regle.ligne)
+                val indices = if (parSource) IntArray(nc) { a * nc + it } else IntArray(ns) { it * nc + a }
+                modele.contraintes.add(ContrainteOptim(indices, DoubleArray(indices.size) { 1.0 }, regle.min?.let(OutilsOptim::arrondir), regle.max?.let(OutilsOptim::arrondir)))
             }
         }
-        return mapOf(
-            "statut" to res["statut"],
-            "cout_total" to res["objectif"],
-            "coutTotal" to res["objectif"],
-            "objectif" to res["objectif"],
-            "duree" to res["duree"],
-            "affectations" to affectations
-        )
+
+        val rep = executer(modele, d)
+        val valeurs = rep.valeurs ?: return resultat(rep.statut, null, rep.duree, emptyList())
+        val affectations = ArrayList<Any?>()
+        var somme = 0.0
+        for (i in 0 until ns) for (j in 0 until nc) if (valeurs[i * nc + j] >= 0.5) {
+            somme += couts[i * nc + j]
+            affectations.add(mapOf("source" to srcs[i], "cible" to cibs[j], "cout" to couts[i * nc + j]))
+        }
+        return resultat(rep.statut, OutilsOptim.sansZeroNegatif(somme), rep.duree, affectations)
     }
 }
 `;
@@ -796,7 +658,7 @@ function exprLinKotlin(
         const iVar = tmpKt('i');
         const listeCode = ctx.x(expr.liste);
         const sousRangs = new Map(rangs);
-        sousRangs.set(expr.variable, iVar);
+        sousRangs.set(expr.variable, `(${lVar} to ${iVar})`);
         const corps = ctx.avecLocales([{ nom: expr.variable, code: vKt }], () =>
           exprLinKotlin(expr.corps, echelle, termesVar, constVar, sousRangs, ctx),
         );
@@ -824,7 +686,7 @@ function contrainteKotlin(c: ContrainteOptimRI, rangs: ReadonlyMap<string, strin
       const iVar = tmpKt('ci');
       const listeCode = ctx.x(c.liste);
       const sousRangs = new Map(rangs);
-      sousRangs.set(c.variable, iVar);
+      sousRangs.set(c.variable, `(${lVar} to ${iVar})`);
       const corps = ctx.avecLocales([{ nom: c.variable, code: vKt }], () =>
         c.corps.map((s) => contrainteKotlin(s, sousRangs, ctx)).join('\n'),
       );
@@ -851,6 +713,9 @@ function contrainteKotlin(c: ContrainteOptimRI, rangs: ReadonlyMap<string, strin
   return `run { val ${tVar} = HashMap<Int, Double>(); var ${kVar} = 0.0; ${g}; ${d}; _ctx.ajouterContrainte(${tVar}, ${chaineKotlin(c.operateur)}, -${kVar}, ${c.ligne}) }`;
 }
 
+/** Un nombre, ou `null` quand l'option n'est pas écrite. */
+const nombreKotlin = (v: Valeur | undefined, ctx: ContexteGenOptimKotlin, defaut = 'null') => (v ? `OptimContexteHumalis.enNombre(${ctx.x(v)})` : defaut);
+
 export function optimiserKotlin(v: ValeurOptimRI, ctx: ContexteGenOptimKotlin): string {
   const lignes: string[] = [];
   for (const d of v.decisions) {
@@ -859,9 +724,8 @@ export function optimiserKotlin(v: ValeurOptimRI, ctx: ContexteGenOptimKotlin): 
     const locales: { nom: string; code: string }[] = [];
     if (d.index1) locales.push({ nom: d.index1.variable, code: '_i1' });
     if (d.index2) locales.push({ nom: d.index2.variable, code: '_i2' });
-    const minFn = d.min ? `{ _i1, _i2 -> OptimContexteHumalis.enNombre(${ctx.avecLocales(locales, () => ctx.x(d.min!))}) }` : 'null';
-    const maxFn = d.max ? `{ _i1, _i2 -> OptimContexteHumalis.enNombre(${ctx.avecLocales(locales, () => ctx.x(d.max!))}) }` : 'null';
-    lignes.push(`_ctx.declarer(${chaineKotlin(d.nom)}, ${chaineKotlin(d.sorte)}, ${l1}, ${l2}, ${minFn}, ${maxFn})`);
+    const borne = (b: Valeur | undefined) => (b ? `{ _i1, _i2 -> ${ctx.avecLocales(locales, () => nombreKotlin(b, ctx))} }` : 'null');
+    lignes.push(`_ctx.declarer(${chaineKotlin(d.nom)}, ${chaineKotlin(cleJson(d.nom))}, ${chaineKotlin(d.sorte)}, ${d.index2 ? 2 : d.index1 ? 1 : 0}, ${l1}, ${l2}, ${borne(d.min)}, ${borne(d.max)}, ${d.ligne})`);
   }
   if (v.objectif) {
     const tVar = tmpKt('ot');
@@ -872,18 +736,26 @@ export function optimiserKotlin(v: ValeurOptimRI, ctx: ContexteGenOptimKotlin): 
   for (const c of v.contraintes) {
     lignes.push(contrainteKotlin(c, new Map(), ctx));
   }
-  const sens = v.objectif ? v.objectif.sens : 'aucun';
-  const delai = v.delai ? `OptimContexteHumalis.enNombre(${ctx.x(v.delai)})` : 'null';
-  return `OptimHumalis.optimiser(${chaineKotlin(sens)}, ${delai}, ${v.ligne}) { _ctx -> ${lignes.join('; ')} }`;
+  return `OptimHumalis.optimiser(${chaineKotlin(v.objectif ? v.objectif.sens : 'aucun')}, ${nombreKotlin(v.delai, ctx, '30.0')}, ${v.ligne}) { _ctx -> ${lignes.join('; ')} }`;
 }
 
 export function fichierModeleKotlin(v: ValeurFichierModeleRI, ctx: ContexteGenOptimKotlin): string {
-  const delai = v.delai ? `OptimContexteHumalis.enNombre(${ctx.x(v.delai)})` : 'null';
-  return `OptimHumalis.resoudreFichierModele(${chaineKotlin(v.chemin)}, ${delai}, ${v.ligne})`;
+  return `OptimHumalis.resoudreFichierModele(${chaineKotlin(v.chemin)}, ${nombreKotlin(v.delai, ctx, '30.0')}, ${v.ligne})`;
 }
 
 export function affecterKotlin(v: ValeurAffecterRI, ctx: ContexteGenOptimKotlin): string {
-  const cout = v.cout ? ctx.x(v.cout) : 'null';
-  const delai = v.delai ? `OptimContexteHumalis.enNombre(${ctx.x(v.delai)})` : 'null';
-  return `OptimHumalis.affecter(${ctx.x(v.sources)}, ${ctx.x(v.cibles)}, ${cout}, null, null, ${v.objectif === 'maximiser' ? 'true' : 'false'}, ${delai}, ${v.ligne})`;
+  const paires = (ps: { source: Valeur; cible: Valeur }[]) => `listOf<Pair<Any?, Any?>>(${ps.map((p) => `(${ctx.x(p.source)} to ${ctx.x(p.cible)})`).join(', ')})`;
+  const regles = v.regles.map((r) => `RegleAffecter(${ctx.x(r.liste)}, ${chaineKotlin(r.cote)}, ${nombreKotlin(r.min, ctx)}, ${nombreKotlin(r.max, ctx)}, ${r.ligne})`);
+  return `OptimHumalis.affecter(${[
+    `sources = ${ctx.x(v.sources)}`,
+    `cibles = ${ctx.x(v.cibles)}`,
+    `cout = ${v.cout ? ctx.x(v.cout) : 'null'}`,
+    `avecCout = ${v.cout ? 'true' : 'false'}`,
+    `regles = listOf<RegleAffecter>(${regles.join(', ')})`,
+    `interdits = ${paires(v.interdits)}`,
+    `obliges = ${paires(v.obliges)}`,
+    `objectif = ${v.objectif ? chaineKotlin(v.objectif) : 'null'}`,
+    `delai = ${nombreKotlin(v.delai, ctx, '30.0')}`,
+    `ligne = ${v.ligne}`,
+  ].join(', ')})`;
 }
