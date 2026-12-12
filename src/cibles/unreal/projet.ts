@@ -78,6 +78,21 @@ export interface OptionsUnreal {
   serveur?: string;
 }
 
+/**
+ * Ce qu'une scène peut poser à la compilation : Unreal reçoit chaque élément en toutes lettres (un acteur par forme, une
+ * ligne par instance), et des boucles « pour chaque » imbriquées multiplient leurs listes. Un terrain, converti en modèle,
+ * compte pour 2 000.
+ */
+export const ELEMENTS_MAX_SCENE_UNREAL = 500_000;
+const POIDS_TERRAIN_UNREAL = 2_000;
+
+/** La scène dépasse ELEMENTS_MAX_SCENE_UNREAL : le parcours s'arrête là. */
+class SceneDemesuree extends Error {
+  constructor(readonly ligne: number) {
+    super('scène démesurée');
+  }
+}
+
 /** Toutes les scènes du fichier, dans l'ordre des pages. */
 function scenesDuFichier(application: Application): SceneRI[] {
   return application.ecrans.flatMap((ecran) => scenesDe(ecran.vue));
@@ -578,6 +593,14 @@ function extraireSceneUnreal(
   let brouillard: DonneesSceneUnreal['brouillard'];
   const genresAvertis = new Set<string>();
 
+  // Le compte de ce que la scène pose, tenu pendant le parcours : il s'arrête avant que la mémoire ne manque.
+  let poses = 0;
+  let ligneCourante = scene.ligne;
+  const compter = (combien = 1): void => {
+    poses += combien;
+    if (poses > ELEMENTS_MAX_SCENE_UNREAL) throw new SceneDemesuree(ligneCourante);
+  };
+
   const ajouterTerrain = (
     fichier: string,
     ox: number,
@@ -592,6 +615,7 @@ function extraireSceneUnreal(
   ): void => {
     const info = options.medias?.get(fichier);
     if (!info || info.genre !== 'terrain' || info.contenu === undefined) return;
+    compter(POIDS_TERRAIN_UNREAL);
     const octetsHterr = Uint8Array.from(Buffer.from(info.contenu, 'base64'));
     const glb = hterrVersGlb(octetsHterr, { ox, oy, oz, largeur, profondeur, hauteur });
     const nomGlb = `${nomDeLaCopie(fichier).replace(/\.[^.]+$/, '')}_${terrains.length}.glb`;
@@ -610,6 +634,7 @@ function extraireSceneUnreal(
   };
 
   const traiterFormeHscene = (fh: FormeHscene): void => {
+    compter(1 + (fh.g === 'mods' ? fh.src?.length ?? 0 : 0));
     const x = fh.x ?? 0;
     const y = fh.y ?? 0;
     const z = fh.z ?? 0;
@@ -709,6 +734,8 @@ function extraireSceneUnreal(
   };
 
   const traiterForme = (f: FormeRI, envLocal: Map<string, ValeurStatique>): void => {
+    if (typeof f.ligne === 'number') ligneCourante = f.ligne;
+    compter();
     const x = nombreStatique(f.x, envLocal, 0);
     const y = nombreStatique(f.y, envLocal, 0);
     const z = nombreStatique(f.z, envLocal, 0);
@@ -874,6 +901,7 @@ function extraireSceneUnreal(
         const source = evaluerValeur(f.sourceInstances, envLocal);
         const transformations: InstanceUnrealJson['transformations'] = [];
         if (Array.isArray(source)) {
+          compter(source.length);
           for (const item of source) {
             if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
             const ix = typeof item.x === 'number' ? item.x : 0;
@@ -1030,7 +1058,9 @@ function extraireSceneUnreal(
       } else if (n.type === 'repetition') {
         const liste = evaluerValeur(n.liste, envLocal);
         if (Array.isArray(liste)) {
+          if (typeof n.ligne === 'number') ligneCourante = n.ligne;
           for (const el of liste) {
+            compter();
             const copie = new Map(envLocal);
             copie.set(n.variable, el);
             parcourir(n.corps, copie);
@@ -1042,7 +1072,17 @@ function extraireSceneUnreal(
     }
   };
 
-  parcourir(scene.corps, env);
+  try {
+    parcourir(scene.corps, env);
+  } catch (e) {
+    if (!(e instanceof SceneDemesuree)) throw e;
+    const milliers = new Intl.NumberFormat('fr-FR').format(ELEMENTS_MAX_SCENE_UNREAL);
+    diagnostics.push({
+      gravite: 'erreur',
+      ligne: e.ligne,
+      message: `la scène « ${scene.nom} » pose plus de ${milliers} éléments (formes, instances de modèles, tours de boucle ; un terrain compte pour ${POIDS_TERRAIN_UNREAL}) : Unreal reçoit chacun en toutes lettres. Raccourcissez les listes des boucles « pour chaque », ou partagez la scène en plusieurs fichiers.`,
+    });
+  }
 
   if (miseAuPointBrute) {
     const distMetres =
@@ -1399,6 +1439,7 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
       }
     }
   }
+  if (diagnostics.some((d) => d.gravite === 'erreur')) return { fichiers: new Map(), diagnostics };
   const projetJeu = interactif ? genererProjetJeuUnreal(application, ecran, scene, nomProjet, options.source, options.serveur) : undefined;
   if (projetJeu) {
     diagnostics.push(...projetJeu.diagnostics);

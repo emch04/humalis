@@ -138,3 +138,44 @@ describe.skipIf(process.platform === 'win32')('un dossier de sortie reçu avec l
     expect(readdirSync(join(d, 'contenu'))).toEqual([]);
   });
 });
+
+describe('une scène démesurée : la compilation refuse avec une ligne, sans épuiser la mémoire', () => {
+  /** Des boucles « pour chaque » imbriquées sur une liste écrite : cote ** niveaux cubes. */
+  function boucles(cote: number, niveaux: number, corps = 'cube a v0, 0, 0 de 1 par 1 par 1'): string {
+    let source = `page "p" :\n    variable l = [${Array.from({ length: cote }, (_, i) => i).join(', ')}]\n    titre "${nom}"\n    scene 3d "${nom}" de 640 par 360 avec description "${nom}" :\n        camera a 0, 2, 8 regardant 0, 0, 0\n`;
+    let retrait = '        ';
+    for (let i = 0; i < niveaux; i++) {
+      source += `${retrait}pour chaque v${i} dans l :\n`;
+      retrait += '    ';
+    }
+    return `${source}${retrait}${corps}\n`;
+  }
+  // La mémoire de l'essai est bornée : sans la limite, la commande s'arrête sur « heap out of memory » (code 134).
+  const env = { ...process.env, NODE_OPTIONS: '--max-old-space-size=1024' };
+
+  it('cinq boucles imbriquées de 60 éléments (632 octets, 777 millions de cubes) : une erreur avec sa ligne, rien d\'écrit', () => {
+    const d = dossier();
+    writeFileSync(join(d, 'p.humalis'), boucles(60, 5));
+    const r = humalis(['compile', 'p.humalis', '--cible', 'unreal', '--sans-importer', '--sortie', 'sortie'], { cwd: d, env });
+    expect(r.status, r.stderr.slice(0, 600)).toBe(1);
+    expect(r.stderr).toMatch(/ligne \d+ : la scène « scène \[1\] été » pose plus de 500[\s  ]000 éléments/);
+    expect(existsSync(join(d, 'sortie'))).toBe(false);
+  });
+
+  it('des boucles dont le corps est une condition s\'arrêtent aussi', () => {
+    const d = dossier();
+    writeFileSync(join(d, 'p.humalis'), boucles(60, 5, 'si v0 est plus grand que 100 :\n' + ' '.repeat(32) + 'cube a v0, 0, 0 de 1 par 1 par 1'));
+    const r = humalis(['compile', 'p.humalis', '--cible', 'unreal', '--sans-importer', '--sortie', 'sortie'], { cwd: d, env });
+    expect(r.status, r.stderr.slice(0, 600)).toBe(1);
+    expect(r.stderr).toMatch(/pose plus de 500[\s  ]000 éléments/);
+  });
+
+  it('usage normal : un grand décor de 90 000 cubes (deux boucles de 300) se compile, pour Unreal comme pour le web', () => {
+    const d = dossier();
+    writeFileSync(join(d, `${nom}.humalis`), boucles(300, 2));
+    const r = humalis(['compile', `${nom}.humalis`, '--cible', 'unreal', '--sans-importer', '--sortie', nom], { cwd: d, env });
+    expect(r.status, r.stderr.slice(0, 600)).toBe(0);
+    const donnees = JSON.parse(readFileSync(join(d, nom, 'Scripts', 'donnees_scene.json'), 'utf8')) as { formes: unknown[] };
+    expect(donnees.formes).toHaveLength(90_000);
+  });
+});
