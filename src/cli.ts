@@ -1910,7 +1910,7 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
   // Unreal est lancé sur ce dossier : son chemin ne doit rien porter que le moteur lirait de travers.
   const malLu = reglages.sansImporter ? undefined : cheminMalLuParUnreal(sortie);
   if (malLu !== undefined) {
-    console.error(`Le dossier « ${resolve(sortie)} » porte ${malLu} dans son chemin : Unreal Engine y lirait un autre script que celui du projet. Rien n'a été écrit : choisissez un autre dossier, ou compilez avec --sans-importer.`);
+    console.error(`Le dossier « ${resolve(sortie)} » porte ${malLu} dans son chemin : Unreal Engine le lirait de travers (un autre script que celui du projet, ou pas de projet du tout). Rien n'a été écrit : choisissez un autre dossier, ou compilez avec --sans-importer.`);
     return 1;
   }
   const refus = verifierPourUnreal(application);
@@ -2157,7 +2157,7 @@ function filmerCommande(arguments_: string[]): number {
   const projetTemporaire = opts.projet === undefined;
   const malLu = cheminMalLuParUnreal(opts.projet ?? tmpdir());
   if (malLu !== undefined) {
-    console.error(`Le dossier « ${resolve(opts.projet ?? tmpdir())} » porte ${malLu} dans son chemin : Unreal Engine y lirait un autre script que celui du projet. Choisissez un autre dossier avec --projet.`);
+    console.error(`Le dossier « ${resolve(opts.projet ?? tmpdir())} » porte ${malLu} dans son chemin : Unreal Engine le lirait de travers (un autre script que celui du projet, ou pas de projet du tout). Choisissez un autre dossier avec --projet.`);
     return 1;
   }
   const dossierProjet = projetTemporaire ? mkdtempSync(join(tmpdir(), 'humalis-filmer-')) : resolve(opts.projet!);

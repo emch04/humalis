@@ -447,10 +447,10 @@ describe.skipIf(process.platform === 'win32')('un dossier dont le chemin porte �
   }
 
   it('la règle : « .py » où qu\'il soit dans le chemin, ou un guillemet ; pas les accents, les espaces, les crochets, « py » sans point', () => {
-    for (const refuse of ['/projets/demo.py films/sortie', '/projets/outils.python/sortie', '/projets/Mon.PY/sortie', '/projets/a" -run=x/sortie']) {
+    for (const refuse of ['/projets/demo.py films/sortie', '/projets/outils.python/sortie', '/projets/Mon.PY/sortie', '/projets/a" -run=x/sortie', '/projets/v=2 final/sortie']) {
       expect(cheminMalLuParUnreal(refuse), refuse).toBeDefined();
     }
-    for (const accepte of [`/projets/${nom}/sortie`, '/projets/python/sortie', '/projets/copy/jeu.final', '/projets/l\'été (2)/sortie', '/projets/50% [brouillon] {x}/sortie']) {
+    for (const accepte of [`/projets/${nom}/sortie`, '/projets/python/sortie', '/projets/copy/jeu.final', '/projets/l\'été (2)/sortie', '/projets/50% [brouillon] {x}/sortie', '/projets/v=2/sortie', '/projets/mes films/v=2/sortie']) {
       expect(cheminMalLuParUnreal(accepte), accepte).toBeUndefined();
     }
   });
@@ -465,6 +465,13 @@ describe.skipIf(process.platform === 'win32')('un dossier dont le chemin porte �
     const compile = humalis(['compile', 'film.humalis', '--cible', 'unreal', '--sortie', 'sortie'], { cwd: ici, env });
     expect(compile.status, compile.stderr).toBe(1);
     expect(compile.stderr).toMatch(/demo\.py films.*« \.py »/);
+    // « v=2 final » : dans le vrai moteur, l'import échoue (Unreal ne retrouve plus le projet) ; refusé avec un message clair.
+    mkdirSync(join(d, 'v=2 final'));
+    writeFileSync(join(d, 'v=2 final', 'film.humalis'), SCENE);
+    const egal = humalis(['compile', 'film.humalis', '--cible', 'unreal', '--sortie', 'sortie'], { cwd: join(d, 'v=2 final'), env });
+    expect(egal.status, egal.stderr).toBe(1);
+    expect(egal.stderr).toMatch(/« = » suivi d'une espace/);
+    expect(existsSync(join(d, 'v=2 final', 'sortie'))).toBe(false);
     expect(existsSync(join(ici, 'sortie'))).toBe(false);
     const filmer = humalis(['filmer', 'film.humalis', '--projet', 'projet', '--sortie', 'film.mp4'], { cwd: ici, env });
     expect(filmer.status, filmer.stderr).toBe(1);
@@ -493,7 +500,7 @@ describe.skipIf(process.platform === 'win32')('un dossier dont le chemin porte �
     const d = dossier();
     const faux = fauxUnrealTemoin(d);
     const fichiers = projetProduit(SCENE);
-    for (const [lieu, attendu] of [['demo.py films', 2], ['a" b', 2], [nom, 0]] as const) {
+    for (const [lieu, attendu] of [['demo.py films', 2], ['a" b', 2], ['v=2 final', 2], ['v=2', 0], [nom, 0]] as const) {
       const projet = join(d, lieu);
       mkdirSync(join(projet, 'Scripts'), { recursive: true });
       for (const script of ['construire.sh', 'filmer.sh']) writeFileSync(join(projet, script), fichiers.get(script)!);
@@ -508,6 +515,6 @@ describe.skipIf(process.platform === 'win32')('un dossier dont le chemin porte �
         expect(faux.lancements().length - avant).toBe(0);
       }
     }
-    for (const script of ['construire.ps1', 'filmer.ps1']) expect(fichiers.get(script)).toContain("if ($Ici -match '\\.py') { throw");
+    for (const script of ['construire.ps1', 'filmer.ps1']) expect(fichiers.get(script)).toContain("if ($Ici -match '\\.py|=.* ') { throw");
   });
 });

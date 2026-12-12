@@ -248,21 +248,24 @@ export const OPTIONS_UNREAL_FERMEES_PS1 = OPTIONS_UNREAL_FERMEES.map((option) =>
 /**
  * Unreal relit sa ligne de commande d'un seul tenant, et son greffon Python coupe le chemin d'un script au premier « .py » :
  * de « …/demo.py films/Scripts/construire_projet.py », il lance le fichier « …/demo.py ». Un guillemet y ouvre une chaîne.
- * Rend ce qui, dans le chemin du dossier d'un projet, ferait lancer autre chose que le script produit ; rien sinon.
+ * Rend ce qui, dans le chemin du dossier d'un projet, ferait lancer autre chose que le script produit, ou perdre le
+ * projet ; rien sinon.
  */
 export function cheminMalLuParUnreal(dossierProjet: string): string | undefined {
   const chemin = resolve(dossierProjet);
   if (chemin.includes('"')) return 'un guillemet';
   if (/\.py/i.test(chemin)) return '« .py »';
+  // « v=2 final » : Unreal met ses guillemets après le « = », et ne retrouve plus le projet (l'import échoue).
+  if (/=.* /.test(chemin)) return 'un « = » suivi d\'une espace';
   return undefined;
 }
 
 /** La même garde, dans les scripts joints au projet : il a pu être déplacé depuis sa compilation. */
-export const GARDE_CHEMIN_UNREAL_SH = `case "$ICI" in *.[pP][yY]*|*\\"*)
-  echo "Le dossier de ce projet porte « .py » ou un guillemet dans son chemin : Unreal Engine y lirait un autre script que celui du projet. Déplacez le projet dans un autre dossier." >&2
+export const GARDE_CHEMIN_UNREAL_SH = `case "$ICI" in *.[pP][yY]*|*\\"*|*=*" "*)
+  echo "Le dossier de ce projet porte « .py », un guillemet, ou un « = » suivi d'une espace dans son chemin : Unreal Engine le lirait de travers. Déplacez le projet dans un autre dossier." >&2
   exit 2 ;;
 esac`;
-export const GARDE_CHEMIN_UNREAL_PS1 = `if ($Ici -match '\\.py') { throw 'Le dossier de ce projet porte « .py » dans son chemin : Unreal Engine y lirait un autre script que celui du projet. Déplacez le projet dans un autre dossier.' }`;
+export const GARDE_CHEMIN_UNREAL_PS1 = `if ($Ici -match '\\.py|=.* ') { throw 'Le dossier de ce projet porte « .py », ou un « = » suivi d''une espace, dans son chemin : Unreal Engine le lirait de travers. Déplacez le projet dans un autre dossier.' }`;
 
 /**
  * Le chemin absolu d'un outil : un nom seul se cherche dans les dossiers absolus du PATH (jamais dans le dossier courant, où
