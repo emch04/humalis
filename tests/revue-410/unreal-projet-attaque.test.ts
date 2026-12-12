@@ -8,6 +8,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
 import { cheminMalLuParUnreal, trouverBlender, trouverFfmpeg } from '../../src/cibles/unreal/outils.js';
+import { COPIES_DES_MOTEURS } from '../../src/outils/ecriture.js';
 
 // Revue 4.1.0, recherche d'attaques sur la cible Unreal (projet, rendu, vidéo, import Blender). Chaque essai joue la vraie
 // commande (dist/cli.js) : « npm run build » d'abord.
@@ -122,6 +123,52 @@ describe.skipIf(process.platform === 'win32')('un dossier de sortie reçu avec l
     expect(r.status, r.stderr).toBe(1);
     expect(r.stderr).toMatch(/Rendus.*lien symbolique/);
     expect(existsSync(join(p.projet, 'film.mp4'))).toBe(false);
+  });
+
+  it('les moteurs copiés à côté du projet (HiGHS, DLL, OR-Tools…) ne passent pas non plus par un lien, dans aucune cible', () => {
+    const p = projetRecu();
+    writeFileSync(join(p.projet, 'calcul.humalis'), `programme :
+    variable plan = optimiser :
+        choisir x (nombre entier entre 0 et 9)
+        maximiser x
+        en au plus 5 secondes
+    afficher "{plan.objectif}"
+`);
+    const compiler = (sortie: string) => humalis(['compile', 'calcul.humalis', '--cible', 'programme', '--sortie', sortie], { cwd: p.projet });
+    const marque = compiler('neuf');
+    expect(marque.status, marque.stderr).toBe(0);
+    expect(existsSync(join(p.projet, 'neuf', 'highs', 'highs.mjs'))).toBe(true);
+    // Le dossier du moteur est un lien, puis un fichier du moteur en est un : le fichier visé ne change pas.
+    rmSync(join(p.projet, 'neuf', 'highs'), { recursive: true });
+    symlinkSync(join(p.victime, 'dossier'), join(p.projet, 'neuf', 'highs'));
+    const dossierLie = compiler('neuf');
+    expect(readdirSync(join(p.victime, 'dossier'))).toEqual(['garde.txt']);
+    expect(dossierLie.status, dossierLie.stderr).toBe(1);
+    expect(dossierLie.stderr).toMatch(/highs.*lien symbolique/);
+    rmSync(join(p.projet, 'neuf', 'highs'));
+    mkdirSync(join(p.projet, 'neuf', 'highs'));
+    symlinkSync(join(p.victime, 'profil.txt'), join(p.projet, 'neuf', 'highs', 'highs.mjs'));
+    const fichierLie = compiler('neuf');
+    expect(readFileSync(join(p.victime, 'profil.txt'), 'utf8')).toBe('à moi');
+    expect(fichierLie.status, fichierLie.stderr).toBe(1);
+    // Usage normal : recompiler dans le même dossier.
+    rmSync(join(p.projet, 'neuf', 'highs'), { recursive: true });
+    expect(compiler('neuf').status).toBe(0);
+    expect(compiler('neuf').status).toBe(0);
+  }, 60_000);
+
+  it('chaque copie de moteur écrite par la commande est dans la liste vérifiée', () => {
+    const racine = join(import.meta.dirname, '../..');
+    const sources = ['src/cli.ts', 'src/cibles/commun/ia-natif.ts', 'src/cibles/commun/whisper-natif.ts', 'src/cibles/windows/dll-pretes.ts'].map((f) => readFileSync(join(racine, f), 'utf8')).join('\n');
+    // Ce que la commande ne fait que lire ou nommer dans un message. Tout autre chemin du dossier de sortie est une copie.
+    const lusSeulement = new Set(['LISEZMOI.md', 'app/src/main/cpp/llama/CMakeLists.txt', 'construire.sh', 'entree', 'index.html', 'jouer.sh', 'lancer.mjs', 'micrologiciel', 'node_modules', 'package.json', 'programme.mjs', 'publier.sh', 'src/pages']);
+    const copies = new Set<string>();
+    for (const m of sources.matchAll(/join\(sortie, ((?:'[^']+'(?:, )?)+)(?:, abi)?\)/g)) {
+      const chemin = [...m[1]!.matchAll(/'([^']+)'/g)].map((c) => c[1]).join('/');
+      if (!lusSeulement.has(chemin)) copies.add(chemin);
+    }
+    expect(copies.size).toBeGreaterThanOrEqual(15);
+    expect([...copies].filter((c) => !COPIES_DES_MOTEURS.includes(c))).toEqual([]);
   });
 
   it('usage normal : un dossier de sortie qui est lui-même un lien, un dossier repris, un lien que Humalis n\'écrit pas', () => {

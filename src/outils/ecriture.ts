@@ -54,6 +54,44 @@ export function refuserLesLiens(sortie: string, relatifs: Iterable<string>, avec
   }
 }
 
+/**
+ * Les moteurs que la commande copie à côté des fichiers produits, toutes cibles confondues : ils s'écrivent sans passer par
+ * la liste des fichiers produits, et leur ancienne copie est d'abord effacée. Un dossier nouveau s'ajoute ici (un essai le
+ * vérifie).
+ */
+export const COPIES_DES_MOTEURS: readonly string[] = [
+  'highs',
+  'symbolique',
+  'ortools',
+  'optim/ortools',
+  'natif/dll',
+  'natif/onnx',
+  'natif/whisper/whisper.cpp',
+  'LlamaHumalis/llama.xcframework',
+  'OnnxHumalis/onnxruntime.xcframework',
+  'OptimHumalis/Highs.xcframework',
+  'SymboliqueHumalis/HumalisSymbolique.xcframework',
+  'WhisperHumalis/whisper.xcframework',
+  'app/src/main/jniLibs/arm64-v8a',
+  'app/src/main/cpp/llama_include',
+  'app/src/main/cpp/llama/llama_include',
+  'app/src/main/cpp/optim/highs-prebuilt',
+  'app/src/main/cpp/symbolique/boost-headers',
+  'app/src/main/cpp/symbolique/symengine-prebuilt',
+  'app/src/main/cpp/vision/OpenCV-android-sdk',
+  'app/src/main/cpp/whisper/whisper.cpp',
+];
+
+/** Avant d'écrire : ni le dossier d'un moteur copié, ni ce qu'il contient directement, n'est un lien symbolique. */
+export function refuserLesLiensDesMoteurs(sortie: string): void {
+  refuserLesLiens(sortie, COPIES_DES_MOTEURS, false);
+  for (const copie of COPIES_DES_MOTEURS) {
+    const dossier = join(sortie, copie);
+    if (!lstatSync(dossier, { throwIfNoEntry: false })?.isDirectory()) continue;
+    refuserLesLiens(sortie, readdirSync(dossier).map((element) => `${copie}/${element}`), false);
+  }
+}
+
 export function retirerAnciensProduits(sortie: string, fichiers: Map<string, string>): void {
   const liste = join(sortie, LISTE_PRODUITS);
   let anciens: unknown = [];

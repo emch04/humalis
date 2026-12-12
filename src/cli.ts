@@ -125,7 +125,7 @@ import { formaterSource } from './outils/formatage.js';
 import { developper, trouverPrincipal } from './outils/developpement.js';
 import { lancer, listerFichiers } from './machine/lancer.js';
 import { extraitDeCode } from './outils/extrait.js';
-import { ecrireSiChange, refuserLesLiens, RefusDEcrire, retirerAnciensProduits } from './outils/ecriture.js';
+import { ecrireSiChange, refuserLesLiens, refuserLesLiensDesMoteurs, RefusDEcrire, retirerAnciensProduits } from './outils/ecriture.js';
 import { testerProjet } from './outils/tests.js';
 import { CIBLES_MAGASIN, pointsMagasin, type CompilationMagasin } from './outils/magasins.js';
 import { reponseSimple } from './outils/version.js';
@@ -769,6 +769,7 @@ function ecrire(sortie: string, produits: Map<string, string>): void {
   };
   // Un dossier repris, ou reçu déjà rempli avec un projet : rien ne s'écrit au travers d'un lien symbolique qu'il contient.
   refuserLesLiens(sortie, fichiers.keys());
+  refuserLesLiensDesMoteurs(sortie);
   const avant = dependances();
   for (const [relatif, contenu] of fichiers) ecrireSiChange(join(sortie, relatif), contenu);
   retirerAnciensProduits(sortie, fichiers);
@@ -2524,6 +2525,7 @@ function compileGazebo(principal: { chemin: string; application: Application }, 
   ecrire(sortie, projet.fichiers);
   if (aBlanc) return 0;
   // Les modèles 3d (OBJ, STL), déjà vérifiés : copiés tels quels à côté de leur modèle.
+  refuserLesLiens(sortie, projet.copies.map((c) => c.cible), false);
   for (const c of projet.copies) {
     mkdirSync(dirname(join(sortie, c.cible)), { recursive: true });
     copyFileSync(c.source, join(sortie, c.cible));
