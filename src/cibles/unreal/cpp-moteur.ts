@@ -1528,6 +1528,13 @@ public:
 	struct FEchantillon { double H; hm::Valeur D; };
 	static constexpr double RETARD = 100.0;
 	static constexpr double REMONTEE = 0.5;
+	static constexpr double ENTIER_SUR_MAX = 9007199254740991.0;
+	static constexpr int PROFONDEUR_MAX = 6;
+	static constexpr int32 JOUEURS_MAX = 256;
+	static constexpr size_t FILE_MAX = 256;
+	static constexpr double SAUT_HORLOGE_MAX = 60000.0;
+	static constexpr int32 TRAMES_RECUES_MAX = 1024;
+	static constexpr int32 TAILLE_TRAME_MAX = 256 * 1024;
 	FString Serveur;
 	TSharedPtr<IWebSocket> Ws;
 	int64 NumeroWs = 0;
@@ -1583,6 +1590,31 @@ public:
 
 	static std::string Json(const hm::Valeur& V) { return hm::en_json(V); }
 	static const hm::Valeur* Champ(const hm::Valeur& M, const char* Nom) { return M.estFiche() ? M.fiche().trouver(Nom) : nullptr; }
+	static bool EstNombreFini(const hm::Valeur* V) { return V && V->estNombre() && std::isfinite(V->nombre()); }
+	static bool EstHorodatage(const hm::Valeur* V) { return EstNombreFini(V) && V->nombre() >= 0.0 && V->nombre() <= ENTIER_SUR_MAX; }
+	static bool EstNumero(const hm::Valeur* V, double Minimum = 0.0)
+	{
+		if (!EstNombreFini(V)) return false;
+		const double N = V->nombre();
+		return N >= Minimum && N <= ENTIER_SUR_MAX && std::floor(N) == N;
+	}
+	static bool EstValeurSaine(const hm::Valeur& V, int Profondeur = 0)
+	{
+		if (Profondeur > PROFONDEUR_MAX) return false;
+		if (V.estRien() || V.estBooleen() || V.estTexte()) return true;
+		if (V.estNombre()) return std::isfinite(V.nombre());
+		if (V.estListe())
+		{
+			for (const hm::Valeur& E : V.liste()) if (!EstValeurSaine(E, Profondeur + 1)) return false;
+			return true;
+		}
+		if (V.estFiche())
+		{
+			for (const auto& [K, Val] : V.fiche().champs) { (void)K; if (!EstValeurSaine(Val, Profondeur + 1)) return false; }
+			return true;
+		}
+		return false;
+	}
 
 	/** Entre deux états : x, y, z au prorata du temps, rotation par le plus court chemin ; le reste, l'état d'avant. */
 	static hm::Valeur Interpoler(const std::vector<FEchantillon>& E, double T)
@@ -1592,24 +1624,37 @@ public:
 		while (i >= 0 && E[i].H > T) --i;
 		if (i < 0) return E[0].D;
 		const FEchantillon& A = E[i];
+		if (!A.D.estFiche()) return hm::Valeur(hm::Fiche{});
 		if (i + 1 >= int(E.size()) || E[i + 1].H <= A.H) return A.D;
 		const FEchantillon& B = E[i + 1];
-		const double F = (T - A.H) / (B.H - A.H);
+		if (!B.D.estFiche()) return A.D;
+		const double Denom = B.H - A.H;
+		if (!std::isfinite(Denom) || Denom <= 0.0) return A.D;
+		const double F = FMath::Clamp((T - A.H) / Denom, 0.0, 1.0);
 		hm::Valeur R = A.D;
-		if (!R.estFiche()) return R;
 		hm::Fiche& Rf = R.ficheAChanger();
 		for (const char* Cle : { "x", "y", "z" })
 		{
 			const hm::Valeur* Va = Champ(A.D, Cle);
 			const hm::Valeur* Vb = Champ(B.D, Cle);
-			if (Va && Vb && Va->estNombre() && Vb->estNombre()) Rf.place(Cle) = hm::Valeur(Va->nombre() + (Vb->nombre() - Va->nombre()) * F);
+			if (EstNombreFini(Va) && EstNombreFini(Vb))
+			{
+				const double Fa = Va->nombre(), Fb = Vb->nombre();
+				const double Diff = Fb - Fa;
+				const double Melange = std::isfinite(Diff) ? (Fa + Diff * F) : (Fa * (1.0 - F) + Fb * F);
+				Rf.place(Cle) = hm::Valeur(std::isfinite(Melange) ? Melange : Fa);
+			}
 		}
 		const hm::Valeur* Ra = Champ(A.D, "rotation");
 		const hm::Valeur* Rb = Champ(B.D, "rotation");
-		if (Ra && Rb && Ra->estNombre() && Rb->estNombre())
+		if (EstNombreFini(Ra) && EstNombreFini(Rb))
 		{
-			const double Ecart = std::fmod(std::fmod(Rb->nombre() - Ra->nombre(), 360.0) + 540.0, 360.0) - 180.0;
-			Rf.place("rotation") = hm::Valeur(Ra->nombre() + Ecart * F);
+			const double Fra = Ra->nombre(), Frb = Rb->nombre();
+			const double DiffR = Frb - Fra;
+			const double Brut = std::isfinite(DiffR) ? DiffR : (std::fmod(Frb, 360.0) - std::fmod(Fra, 360.0));
+			const double Ecart = std::fmod(std::fmod(Brut, 360.0) + 540.0, 360.0) - 180.0;
+			const double Rot = Fra + Ecart * F;
+			Rf.place("rotation") = hm::Valeur(std::isfinite(Rot) ? Rot : (std::fmod(Fra, 360.0) + Ecart * F));
 		}
 		return R;
 	}
@@ -1679,6 +1724,7 @@ public:
 		Ws->OnMessage().AddLambda([this, Ce, Vie](const FString& Texte) {
 			auto V = Vie.lock();
 			if (!V || !*V || Ce != NumeroWs) return;
+			if (Texte.Len() > TAILLE_TRAME_MAX || Recus.Num() >= TRAMES_RECUES_MAX) return;
 			Recus.Add(Texte);
 		});
 		Ws->OnClosed().AddLambda([this, Ce, Vie](int32 CodeFermeture, const FString& Raison, bool) {
@@ -1696,48 +1742,83 @@ public:
 
 	void Accuser(const hm::Valeur* A)
 	{
-		if (!A || !A->estNombre()) return;
+		if (!EstNumero(A, 0.0)) return;
+		const double Seuil = A->nombre();
 		hm::Liste Gardes;
-		for (const hm::Valeur& M : File) if (Nb(M, "s") > A->nombre()) Gardes.push_back(M);
+		for (const hm::Valeur& M : File) if (Nb(M, "s") > Seuil) Gardes.push_back(M);
 		File = Gardes;
 	}
 
 	void Recevoir(const hm::Valeur& M)
 	{
 		if (!M.estFiche()) return;
-		const std::string T = Tx(M, "t");
+		const hm::Valeur* TVal = Champ(M, "t");
+		if (!TVal || !TVal->estTexte()) return;
+		const std::string& T = TVal->texte();
 		if (T == "entre")
 		{
-			Jeton = Champ(M, "jeton") ? *Champ(M, "jeton") : hm::Valeur();
-			Code = Champ(M, "code") ? hm::en_texte(*Champ(M, "code")) : std::string();
-			Cadence = Nb(M, "cadence", 20.0);
+			const hm::Valeur* JVal = Champ(M, "jeton");
+			if (!JVal || !JVal->estTexte() || JVal->texte().empty() || JVal->texte().size() >= 2048) return;
+			Jeton = *JVal;
+			const hm::Valeur* CVal = Champ(M, "code");
+			Code = (CVal && CVal->estTexte() && CVal->texte().size() <= 64) ? CVal->texte() : std::string();
+			const hm::Valeur* CadVal = Champ(M, "cadence");
+			Cadence = (EstNombreFini(CadVal) && CadVal->nombre() > 0.0) ? FMath::Clamp(CadVal->nombre(), 1.0, 120.0) : 20.0;
 			Essais = 0;
-			if (Recu == 0.0) Recu = Nb(M, "s");
+			if (Recu == 0.0)
+			{
+				const hm::Valeur* S0 = Champ(M, "s");
+				Recu = EstNumero(S0, 0.0) ? S0->nombre() : 0.0;
+			}
 			Accuser(Champ(M, "a"));
-			for (const hm::Valeur& Ev : File) Ws->Send(VersFString(Json(Ev)));
+			if (Ws.IsValid() && Ouvert) for (const hm::Valeur& Ev : File) Ws->Send(VersFString(Json(Ev)));
 			Connecte = true;
 			ProchainEnvoi = MaintenantMs() + std::round(1000.0 / Cadence);
 			if (Attente) { Attente = false; RaisonAttente.reset(); }
 		}
 		else if (T == "etats")
 		{
+			const hm::Valeur* HVal = Champ(M, "h");
+			const hm::Valeur* J = Champ(M, "j");
+			if (!Connecte || !EstHorodatage(HVal) || !J || !J->estListe()) return;
+			const double H = HVal->nombre();
 			const double Local = MaintenantMs();
-			const double Ecart = Local - Nb(M, "h");
-			Decalage = Ecart < Decalage ? Ecart : std::min(Ecart, Decalage + REMONTEE);
-			std::set<std::string> Presents;
-			if (const hm::Valeur* J = Champ(M, "j"); J && J->estListe())
+			const double Ecart = Local - H;
+			if (!std::isfinite(Decalage) || std::fabs(Ecart - Decalage) > SAUT_HORLOGE_MAX)
 			{
-				for (const hm::Valeur& Un : J->liste())
-				{
-					const std::string Id = Champ(Un, "id") ? hm::en_texte(*Champ(Un, "id")) : std::string();
-					Presents.insert(Id);
-					std::vector<FEchantillon>& Tampon = Tampons[Id];
-					Tampon.push_back({ Nb(M, "h"), Champ(Un, "d") ? *Champ(Un, "d") : hm::Valeur(hm::Fiche{}) });
-					if (Tampon.size() > 64) Tampon.erase(Tampon.begin(), Tampon.begin() + (Tampon.size() - 64));
-					auto Lu_ = [&](const char* K) { return Champ(Un, K) ? *Champ(Un, K) : hm::Valeur(); };
-					if (!Infos.count(Id)) OrdreInfos.push_back(Id);
-					Infos[Id] = hm::Valeur(hm::Fiche{ { "id", Lu_("id") }, { "nom", Lu_("nom") }, { "latence", Lu_("latence") }, { "connecte", Lu_("connecte") } });
-				}
+				Decalage = Ecart;
+				Affiche = Local - Decalage - RETARD;
+			}
+			else
+			{
+				Decalage = Ecart < Decalage ? Ecart : std::min(Ecart, Decalage + REMONTEE);
+			}
+			std::set<std::string> Presents;
+			const size_t LimiteJ = std::min<size_t>(J->liste().size(), size_t(JOUEURS_MAX));
+			for (size_t Idx = 0; Idx < LimiteJ; ++Idx)
+			{
+				const hm::Valeur& Un = J->liste()[Idx];
+				if (!Un.estFiche()) continue;
+				const hm::Valeur* IdVal = Champ(Un, "id");
+				if (!IdVal || !IdVal->estTexte() || IdVal->texte().empty() || IdVal->texte().size() > 128) continue;
+				const std::string& Id = IdVal->texte();
+				const hm::Valeur* DVal = Champ(Un, "d");
+				const hm::Valeur D = DVal ? *DVal : hm::Valeur(hm::Fiche{});
+				if (!D.estFiche() || !EstValeurSaine(D)) continue;
+				Presents.insert(Id);
+				std::vector<FEchantillon>& Tampon = Tampons[Id];
+				Tampon.push_back({ H, D });
+				if (Tampon.size() > 64) Tampon.erase(Tampon.begin(), Tampon.begin() + (Tampon.size() - 64));
+				if (!Infos.count(Id)) OrdreInfos.push_back(Id);
+				const hm::Valeur* NomVal = Champ(Un, "nom");
+				const hm::Valeur* LatVal = Champ(Un, "latence");
+				const hm::Valeur* ConnVal = Champ(Un, "connecte");
+				Infos[Id] = hm::Valeur(hm::Fiche{
+					{ "id", *IdVal },
+					{ "nom", (NomVal && NomVal->estTexte()) ? hm::Valeur(NomVal->texte().substr(0, 80)) : hm::Valeur("") },
+					{ "latence", EstNombreFini(LatVal) ? hm::Valeur(std::max(0.0, std::round(LatVal->nombre()))) : hm::Valeur(0.0) },
+					{ "connecte", (ConnVal && ConnVal->estBooleen()) ? *ConnVal : hm::Valeur(true) },
+				});
 			}
 			for (auto It = OrdreInfos.begin(); It != OrdreInfos.end();)
 			{
@@ -1748,22 +1829,38 @@ public:
 		}
 		else if (T == "ev")
 		{
-			if (Nb(M, "s") <= Recu) return;
-			Recu = Nb(M, "s");
+			const hm::Valeur* SVal = Champ(M, "s");
+			const hm::Valeur* NVal = Champ(M, "n");
+			if (!Connecte || !EstNumero(SVal, 1.0) || !NVal || !NVal->estTexte() || NVal->texte().empty() || NVal->texte().size() > 128) return;
+			const hm::Valeur* DVal = Champ(M, "d");
+			const hm::Valeur D = (!DVal || DVal->estRien()) ? hm::Valeur(hm::Fiche{}) : *DVal;
+			if (!D.estFiche() || !EstValeurSaine(D)) return;
+			const double Sev = SVal->nombre();
+			if (Sev <= Recu) return;
+			Recu = Sev;
+			const hm::Valeur* DeVal = Champ(M, "de");
+			const std::string De = (DeVal && DeVal->estTexte() && DeVal->texte().size() <= 128) ? DeVal->texte() : std::string();
+			const hm::Valeur EvNorm(hm::Fiche{ { "n", *NVal }, { "d", D }, { "de", hm::Valeur(De) } });
 			if (Attente || DansSalonEntrer)
 			{
-				if (EvenementsEnAttente.size() < 256) EvenementsEnAttente.push_back(M);
+				if (EvenementsEnAttente.size() < 256) EvenementsEnAttente.push_back(EvNorm);
 				return;
 			}
-			JouerEvenement(M);
+			JouerEvenement(EvNorm);
 		}
 		else if (T == "ping")
 		{
-			EnvoyerTexte(hm::Valeur(hm::Fiche{ { "t", hm::Valeur("pong") }, { "h", Champ(M, "h") ? *Champ(M, "h") : hm::Valeur() } }));
+			const hm::Valeur* HVal = Champ(M, "h");
+			if (Connecte && EstHorodatage(HVal))
+			{
+				EnvoyerTexte(hm::Valeur(hm::Fiche{ { "t", hm::Valeur("pong") }, { "h", hm::Valeur(HVal->nombre()) } }));
+			}
 		}
 		else if (T == "refus")
 		{
-			Refus = M;
+			const hm::Valeur* RVal = Champ(M, "raison");
+			const std::string R = (RVal && RVal->estTexte()) ? RVal->texte().substr(0, 512) : std::string();
+			Refus = hm::Valeur(hm::Fiche{ { "raison", hm::Valeur(R) } });
 		}
 	}
 
@@ -1966,6 +2063,7 @@ public:
 		Numero += 1.0;
 		const hm::Valeur Ev(hm::Fiche{ { "t", hm::Valeur("ev") }, { "n", hm::Valeur(Nom) }, { "d", Valeur.estRien() ? hm::Valeur(hm::Fiche{}) : Valeur }, { "s", hm::Valeur(Numero) } });
 		if (Json(Ev).size() > 16 * 1024) { Numero -= 1.0; hm::erreur("l'événement « " + Nom + " » dépasse 16 Kio."); }
+		if (File.size() >= FILE_MAX) File.erase(File.begin());
 		File.push_back(Ev);
 		if (Ws.IsValid() && Ouvert && !Jeton.estRien()) Ws->Send(VersFString(Json(Ev)));
 	}

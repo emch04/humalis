@@ -96,7 +96,7 @@ inline bool boite_de(const Valeur& f, Boite& b) {
 	auto lu = [&](const char* nom, double defaut) { const Valeur* v = f.fiche().trouver(nom); return v ? nombre_ou(*v, defaut) : defaut; };
 	b.c[0] = lu("x", 0); b.c[1] = lu("y", 0); b.c[2] = lu("z", 0);
 	const Valeur* r = f.fiche().trouver("rayon");
-	if (r && r->estNombre()) { b.sphere = true; b.r = r->nombre(); return true; }
+	if (r && r->estNombre() && std::isfinite(r->nombre())) { b.sphere = true; b.r = r->nombre(); return true; }
 	b.d[0] = lu("largeur", 0) / 2.0; b.d[1] = lu("hauteur", 0) / 2.0; b.d[2] = lu("profondeur", 0) / 2.0;
 	return true;
 }
