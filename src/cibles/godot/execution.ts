@@ -56,7 +56,7 @@ static func quitter(code) -> void:
 	if e:
 		return
 	var c := en_double(code)
-	code_quitter = int(_tronquer(c)) if is_finite(c) else 0
+	code_quitter = int(clampf(_tronquer(c), -2147483648.0, 2147483647.0)) if is_finite(c) else 0
 	quitte = true
 	e = true
 
@@ -188,7 +188,20 @@ static func lire_decimal(t: String) -> float:
 		if c == ".":
 			dans_la_partie_entiere = false
 		elif c == "e" or c == "E":
-			exposant = t.substr(i + 1).to_int()
+			var pos_e := i + 1
+			var exp_neg := false
+			if pos_e < t.length() and (t[pos_e] == "+" or t[pos_e] == "-"):
+				exp_neg = t[pos_e] == "-"
+				pos_e += 1
+			var acc_exp := 0
+			while pos_e < t.length():
+				var dc := t.unicode_at(pos_e) - 48
+				if dc < 0 or dc > 9:
+					break
+				if acc_exp < 100000000:
+					acc_exp = acc_exp * 10 + dc
+				pos_e += 1
+			exposant = -acc_exp if exp_neg else acc_exp
 			break
 		else:
 			chiffres += c
@@ -624,7 +637,9 @@ static func divise(a, b) -> float:
 
 # ─── Les comparaisons ─────────────────────────────────────────────────────
 
-static func egal(a, b) -> bool:
+static func egal(a, b, profondeur := 0) -> bool:
+	if profondeur > PROFONDEUR_JSON_MAX:
+		return false
 	if est_nombre(a) and est_nombre(b):
 		return float(a) == float(b)
 	var t := typeof(a)
@@ -639,14 +654,14 @@ static func egal(a, b) -> bool:
 			if a.size() != b.size():
 				return false
 			for i in a.size():
-				if not egal(a[i], b[i]):
+				if not egal(a[i], b[i], profondeur + 1):
 					return false
 			return true
 		TYPE_DICTIONARY:
 			if a.size() != b.size():
 				return false
 			for k in a:
-				if not b.has(k) or not egal(a[k], b[k]):
+				if not b.has(k) or not egal(a[k], b[k], profondeur + 1):
 					return false
 			return true
 	return a == b
@@ -1183,6 +1198,9 @@ static func liste_repetee(nombre, valeur):
 	if not (is_finite(n) and n == _tronquer(n) and n >= 0.0):
 		var ecrit := nombre_js(float(nombre)) if est_nombre(nombre) else en_texte(nombre)
 		erreur("« liste de %s fois … » : le nombre d'éléments est un entier, zéro ou plus." % ecrit)
+		return null
+	if n > 16777216.0:
+		erreur("« liste de %s fois … » : cette liste dépasse la limite de 16 777 216 éléments." % nombre_js(n))
 		return null
 	var l := []
 	for i in int(n):
@@ -1908,32 +1926,45 @@ static func afficher(v, sur_erreur := false) -> void:
 
 # ─── Le JSON ───────────────────────────────────────────────────────────────
 
+const PROFONDEUR_JSON_MAX := 256
+
 static func _json_texte(t: String) -> String:
-	var r := "\""
+	var morceaux := PackedStringArray(["\""])
+	var debut := 0
 	for i in t.length():
 		var c := t.unicode_at(i)
+		var echappe := ""
 		if c == 34:
-			r += "\\\""
+			echappe = "\\\""
 		elif c == 92:
-			r += "\\\\"
+			echappe = "\\\\"
 		elif c == 10:
-			r += "\\n"
+			echappe = "\\n"
 		elif c == 13:
-			r += "\\r"
+			echappe = "\\r"
 		elif c == 9:
-			r += "\\t"
+			echappe = "\\t"
 		elif c == 8:
-			r += "\\b"
+			echappe = "\\b"
 		elif c == 12:
-			r += "\\f"
+			echappe = "\\f"
 		elif c < 0x20:
-			r += "\\u%04x" % c
-		else:
-			r += t[i]
-	return r + "\""
+			echappe = "\\u%04x" % c
+		if echappe != "":
+			if i > debut:
+				morceaux.append(t.substr(debut, i - debut))
+			morceaux.append(echappe)
+			debut = i + 1
+	if t.length() > debut:
+		morceaux.append(t.substr(debut, t.length() - debut))
+	morceaux.append("\"")
+	return "".join(morceaux)
 
 ## JSON.stringify ; « trier » range les clés (l'ordre de « en json de »).
-static func json(v, trier: bool) -> String:
+static func json(v, trier: bool, profondeur := 0) -> String:
+	if profondeur > PROFONDEUR_JSON_MAX:
+		erreur("« en json » : valeur cyclique ou trop imbriquée (au plus %d niveaux)." % PROFONDEUR_JSON_MAX)
+		return "null"
 	match typeof(v):
 		TYPE_NIL, TYPE_CALLABLE:
 			return "null"
@@ -1946,7 +1977,9 @@ static func json(v, trier: bool) -> String:
 		TYPE_ARRAY:
 			var morceaux := PackedStringArray()
 			for x in v:
-				morceaux.append(json(x, trier))
+				morceaux.append(json(x, trier, profondeur + 1))
+				if e:
+					return "null"
 			return "[" + ",".join(morceaux) + "]"
 		TYPE_DICTIONARY:
 			var depart: Array = v.keys()
@@ -1954,7 +1987,9 @@ static func json(v, trier: bool) -> String:
 				depart = _trier(depart, func(a, b): return _comparer_utf16(a, b))
 			var morceaux := PackedStringArray()
 			for k in _ordre_js(depart):
-				morceaux.append(_json_texte(k) + ":" + json(v[k], trier))
+				morceaux.append(_json_texte(str(k)) + ":" + json(v[k], trier, profondeur + 1))
+				if e:
+					return "null"
 			return "{" + ",".join(morceaux) + "}"
 	return "null"
 
@@ -1979,26 +2014,32 @@ static func _json_espaces() -> void:
 
 static func _json_chaine():
 	_j_i += 1
-	var r := ""
+	var morceaux := PackedStringArray()
+	var debut_morceau := _j_i
 	while _j_i < _j_texte.length():
-		var c := _j_texte[_j_i]
-		if c == "\"":
+		var code_c := _j_texte.unicode_at(_j_i)
+		if code_c == 0x22:
+			if _j_i > debut_morceau:
+				morceaux.append(_j_texte.substr(debut_morceau, _j_i - debut_morceau))
 			_j_i += 1
-			return r
-		if _j_texte.unicode_at(_j_i) < 0x20:
+			return "".join(morceaux)
+		if code_c < 0x20:
 			_json_refuse()
 			return null
-		if c == "\\":
+		if code_c == 0x5c:
+			if _j_i > debut_morceau:
+				morceaux.append(_j_texte.substr(debut_morceau, _j_i - debut_morceau))
 			_j_i += 1
 			if _j_i >= _j_texte.length():
 				break
 			var s := _j_texte[_j_i]
 			var simples := {"\"": "\"", "\\": "\\", "/": "/", "b": String.chr(8), "f": String.chr(12), "n": "\n", "r": "\r", "t": "\t"}
 			if simples.has(s):
-				r += simples[s]
+				morceaux.append(simples[s])
 				_j_i += 1
+				debut_morceau = _j_i
 				continue
-			if s == "u" and _j_i + 4 < _j_texte.length() + 0 and _j_texte.substr(_j_i + 1, 4).is_valid_hex_number():
+			if s == "u" and _j_i + 4 < _j_texte.length() and _j_texte.substr(_j_i + 1, 4).is_valid_hex_number():
 				var code := _j_texte.substr(_j_i + 1, 4).hex_to_int()
 				_j_i += 5
 				if code >= 0xD800 and code <= 0xDBFF and _j_texte.substr(_j_i, 2) == "\\u" and _j_texte.substr(_j_i + 2, 4).is_valid_hex_number():
@@ -2006,16 +2047,19 @@ static func _json_chaine():
 					if bas >= 0xDC00 and bas <= 0xDFFF:
 						code = 0x10000 + ((code - 0xD800) << 10) + (bas - 0xDC00)
 						_j_i += 6
-				r += String.chr(code)
+				morceaux.append(String.chr(code))
+				debut_morceau = _j_i
 				continue
 			_json_refuse()
 			return null
-		r += c
 		_j_i += 1
 	_json_refuse()
 	return null
 
 static func _json_valeur(profondeur: int):
+	if profondeur > PROFONDEUR_JSON_MAX:
+		erreur("« lire json » : ce JSON est trop imbriqué (au plus %d niveaux)." % PROFONDEUR_JSON_MAX)
+		return null
 	_json_espaces()
 	if _j_i >= _j_texte.length():
 		_json_refuse()
@@ -2749,6 +2793,9 @@ static func identite(taille):
 		return null
 	if n != _tronquer(n) or n < 1.0:
 		erreur("« identite de » : la taille est un nombre entier, au moins 1 ; %s n'en est pas un." % nombre_js(n))
+		return null
+	if n > 4096.0:
+		erreur("« identite de » : une matrice identité mesure au plus 4 096 × 4 096 (%s demandé)." % nombre_js(n))
 		return null
 	var r := PackedFloat64Array()
 	r.resize(int(n) * int(n))
