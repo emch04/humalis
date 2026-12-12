@@ -418,7 +418,7 @@ final class IaAppareil: @unchecked Sendable {
         let local = autoriserLocal
         return try await TelechargementBorneHumalis.unParCle("ia:\\(shaAttendu).\\(ext)") {
             let fm = FileManager.default
-            let partUrl = dossier.appendingPathComponent("\\(shaAttendu).\\(ext).\\(UUID().uuidString).part")
+            let partUrl = dossier.appendingPathComponent("\\(shaAttendu).\\(ext).part")
             if fm.fileExists(atPath: finalUrl.path) {
                 let taille = (try? fm.attributesOfItem(atPath: finalUrl.path)[.size] as? Int64) ?? Int64.max
                 if taille <= reglage.tailleMaxOctets, let actuel = try? self.sha256Fichier(finalUrl), actuel == shaAttendu {

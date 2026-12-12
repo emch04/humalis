@@ -22,6 +22,8 @@ enum RefusTelechargementHumalis: Error, Sendable, Equatable {
     case reseau
 }
 
+/// Un seul téléchargement à la fois par fichier : qui le demande pendant ce temps attend le même résultat. Le fichier partiel
+/// peut donc garder un nom fixe : une application fermée en route n'en laisse qu'un, repris à la fois suivante.
 private actor FileTelechargementHumalis {
     static let commun = FileTelechargementHumalis()
     private var enCours: [String: Task<URL, Error>] = [:]
@@ -63,10 +65,9 @@ final class TelechargementBorneHumalis: NSObject, URLSessionDataDelegate, @unche
         guard tailleMax > 0 else { throw RefusTelechargementHumalis.tropGrand }
         guard estSure(url) else { throw RefusTelechargementHumalis.redirection }
         let fm = FileManager.default
-        let temporaire = destination.deletingLastPathComponent().appendingPathComponent(".\\(destination.lastPathComponent).\\(UUID().uuidString)")
-        try? fm.removeItem(at: temporaire)
-        guard fm.createFile(atPath: temporaire.path, contents: nil) else { throw RefusTelechargementHumalis.reseau }
-        let fichier = try FileHandle(forWritingTo: temporaire)
+        try? fm.removeItem(at: destination)
+        guard fm.createFile(atPath: destination.path, contents: nil) else { throw RefusTelechargementHumalis.reseau }
+        let fichier = try FileHandle(forWritingTo: destination)
         let travail = TelechargementBorneHumalis(fichier: fichier, tailleMax: tailleMax, estSure: estSure)
         // Une seule file pour le délégué : les morceaux arrivent l'un après l'autre.
         let file = OperationQueue()
@@ -74,17 +75,13 @@ final class TelechargementBorneHumalis: NSObject, URLSessionDataDelegate, @unche
         let session = URLSession(configuration: .ephemeral, delegate: travail, delegateQueue: file)
         defer { session.finishTasksAndInvalidate() }
         do {
-            let resultat = try await withCheckedThrowingContinuation { (suite: CheckedContinuation<(empreinte: String, octets: Int64), Error>) in
+            return try await withCheckedThrowingContinuation { (suite: CheckedContinuation<(empreinte: String, octets: Int64), Error>) in
                 file.addOperation {
                     travail.suite = suite
                     session.dataTask(with: url).resume()
                 }
             }
-            try? fm.removeItem(at: destination)
-            try fm.moveItem(at: temporaire, to: destination)
-            return resultat
         } catch {
-            try? fm.removeItem(at: temporaire)
             try? fm.removeItem(at: destination)
             throw error
         }

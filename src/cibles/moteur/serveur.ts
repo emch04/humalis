@@ -772,6 +772,7 @@ export const reseauLocal = {
 /** « parler a agent » (IA4, P11) : flux SSE de l'agent, continuité de conversation et demandes d'accord. */
 const AGENTS_SESSION = String.raw`
 const AGENT_REPONSE_MAX = 250_000;
+const AGENT_FLUX_MAX = 8_388_608;
 const conversationsAgent = new Map();
 // La variable de chaque agent (« dans reponse ») : la conclusion après un accord y arrive aussi.
 const rappelsAgent = new Map();
@@ -823,7 +824,7 @@ function refusAgent(statut, corps) {
 // l'identifiant de la conversation. Rend une erreur à dire, ou null quand le flux est allé jusqu'à sa fin.
 async function lireFluxAgent(reponse, route, agent, surTexte, surDecision, epoque = epoqueAgents) {
   const cle = route + '|' + agent;
-  let texte = '', reste = '', recuFin = false;
+  let texte = '', reste = '', recuFin = false, octetsLus = 0;
   const decodeur = new TextDecoder();
   const lecteur = reponse.body.getReader();
   const traiterBloc = (bloc) => {
@@ -860,6 +861,9 @@ async function lireFluxAgent(reponse, route, agent, surTexte, surDecision, epoqu
     try { lu = await lecteur.read(); } catch { return epoque !== epoqueAgents ? ARRET_AGENT : "La connexion avec l'agent a été interrompue."; }
     if (epoque !== epoqueAgents) { void lecteur.cancel().catch(() => {}); return ARRET_AGENT; }
     const { value, done } = lu;
+    // Un flux sans fin, ou une ligne qui ne finit pas : la lecture s'arrête avant de remplir la mémoire.
+    octetsLus += value?.length ?? 0;
+    if (octetsLus > AGENT_FLUX_MAX) { void lecteur.cancel().catch(() => {}); return "La réponse de l'agent était trop longue : elle a été coupée."; }
     if (value) reste += decodeur.decode(value, { stream: !done });
     else if (done) reste += decodeur.decode();
     const blocs = reste.split(/\r?\n\r?\n/);
@@ -873,8 +877,20 @@ async function lireFluxAgent(reponse, route, agent, surTexte, surDecision, epoqu
     if (done) return recuFin ? null : "La réponse de l'agent a été interrompue avant la fin.";
   }
 }
+// Un texte de la carte d'accord : sans saut de ligne, sans caractère de contrôle, invisible ou qui inverse le sens d'écriture
+// (un montant ou un nom maquillé). Les deux jointures d'Unicode restent entre deux signes qui s'en servent (émoji, persan).
+const CACHES_ACCORD = /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb\u{e0000}-\u{e007f}]/u;
+function texteAccord(valeur) {
+  const signes = [...String(valeur ?? '')];
+  const porteur = (s) => s !== undefined && s.codePointAt(0) > 0x7f && !CACHES_ACCORD.test(s) && !/\s/u.test(s);
+  return signes.map((s, i) => {
+    if (/[\t\n\r\u2028\u2029]/u.test(s)) return ' ';
+    if ((s === '\u200c' || s === '\u200d') && porteur(signes[i - 1]) && porteur(signes[i + 1])) return s;
+    return CACHES_ACCORD.test(s) ? '' : s;
+  }).join('').trim();
+}
 function afficherAccordAgent(route, accord) {
-  if (typeof document === 'undefined' || !accord || typeof accord.id !== 'string' || !accord.id || accordsMontres.has(accord.id)) return;
+  if (typeof document === 'undefined' || !accord || typeof accord.id !== 'string' || !accord.id || /^\.\.?$/.test(accord.id) || accordsMontres.has(accord.id)) return;
   accordsMontres.add(accord.id);
   let zone = document.querySelector('.humalis-accords-agent');
   if (!zone) {
@@ -890,21 +906,21 @@ function afficherAccordAgent(route, accord) {
   carte.setAttribute('aria-modal', 'false');
   const titre = document.createElement('p');
   titre.className = 'humalis-accord-titre';
-  const nomAgent = typeof accord.agent === 'string' && accord.agent ? accord.agent : 'agent';
-  titre.textContent = 'Accord demandé par l’agent « ' + nomAgent + ' »' + (accord.roleRequis ? ' (rôle ' + accord.roleRequis + ')' : '');
+  const nomAgent = (typeof accord.agent === 'string' && texteAccord(accord.agent)) || 'agent';
+  titre.textContent = 'Accord demandé par l’agent « ' + nomAgent + ' »' + (accord.roleRequis ? ' (rôle ' + texteAccord(accord.roleRequis) + ')' : '');
   const detail = document.createElement('p');
   detail.className = 'humalis-accord-detail';
-  const action = typeof accord.action === 'string' ? accord.action : 'action';
-  const donnee = typeof accord.donnee === 'string' ? accord.donnee : '';
+  const action = (typeof accord.action === 'string' && texteAccord(accord.action)) || 'action';
+  const donnee = typeof accord.donnee === 'string' ? texteAccord(accord.donnee) : '';
   // La fiche visée : son champ lisible, lu par le serveur avec les droits de la personne ; l'identifiant s'il n'y en a pas.
-  const fiche = typeof accord.libelle === 'string' && accord.libelle ? ' « ' + accord.libelle + ' »'
-    : accord.cible !== undefined && accord.cible !== null && String(accord.cible) !== '' ? ' (' + String(accord.cible) + ')' : '';
+  const fiche = typeof accord.libelle === 'string' && accord.libelle ? ' « ' + texteAccord(accord.libelle) + ' »'
+    : accord.cible !== undefined && accord.cible !== null && String(accord.cible) !== '' ? ' (' + texteAccord(accord.cible) + ')' : '';
   detail.textContent = 'Action « ' + action + ' »' + (donnee ? ' sur ' + donnee : '') + fiche;
   carte.append(titre, detail);
   if (accord.parametres && typeof accord.parametres === 'object' && Object.keys(accord.parametres).length > 0) {
     const params = document.createElement('p');
     params.className = 'humalis-accord-parametres';
-    params.textContent = Object.entries(accord.parametres).map(([k, v]) => k + ' : ' + (typeof v === 'string' ? v : JSON.stringify(v))).join(', ');
+    params.textContent = Object.entries(accord.parametres).map(([k, v]) => texteAccord(k) + ' : ' + texteAccord(typeof v === 'string' ? v : JSON.stringify(v))).join(', ');
     carte.append(params);
   }
   const boutons = document.createElement('div');

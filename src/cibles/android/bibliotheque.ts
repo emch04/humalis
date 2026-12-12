@@ -2003,6 +2003,35 @@ object Serveur {
         return lire(adresse + "/proches", filtres = listOf("texte" to cherche, "nombre" to nombre.toString())) ?: emptyList<Any?>()
     }
 
+    /**
+     * Les lignes d'un flux d'événements, sans jamais garder plus que ce plafond en mémoire : « readLine » attendrait la fin
+     * d'une ligne qui ne finit pas. Au-delà, la lecture s'arrête et tropLong le dit.
+     */
+    private class LignesBornees(entree: java.io.InputStream, private var reste: Int = 8_388_608) : java.io.Closeable {
+        private val flux = java.io.BufferedInputStream(entree, 8192)
+        var tropLong = false
+            private set
+
+        fun suivante(): String? {
+            val ligne = java.io.ByteArrayOutputStream()
+            while (true) {
+                val octet = flux.read()
+                if (octet < 0) return if (ligne.size() == 0) null else ligne.toString("UTF-8")
+                if (--reste < 0) {
+                    tropLong = true
+                    return null
+                }
+                if (octet == 10) return ligne.toString("UTF-8").removeSuffix("\r")
+                ligne.write(octet)
+            }
+        }
+
+        override fun close() = flux.close()
+    }
+
+    /** Un identifiant dans un nom de fichier : des lettres, des chiffres, « - » et « _ », jamais un autre dossier. */
+    fun nomDeFichier(id: String): String = id.take(80).map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '_' }.joinToString("")
+
     private fun lireTexteBorne(flux: java.io.InputStream?, maxOctets: Int = 1_048_576): String {
         if (flux == null) return ""
         return flux.use { entree ->
@@ -2038,24 +2067,18 @@ object Serveur {
                 val texteRecu = lireTexteBorne(connexion.errorStream)
                 return refus(Reponse(code, texteRecu, emptyList()), null)
             }
-            connexion.inputStream.bufferedReader(Charsets.UTF_8).use { lecteur ->
-                var lignes = 0
-                var octets = 0
-                var ligne = lecteur.readLine()
+            LignesBornees(connexion.inputStream).use { lecteur ->
+                var ligne = lecteur.suivante()
                 while (ligne != null) {
-                    lignes += 1
-                    octets += ligne.length
-                    if (lignes > 100_000 || octets > 8_388_608) {
-                        return ErreurHumalis("La réponse de l'agent était trop longue : elle a été coupée.")
-                    }
                     if (ligne.startsWith("data: ")) {
                         val lue = lireJson(ligne.substring(6))
                         val raison = texte(champ(lue, "erreur"))
                         if (raison.isNotEmpty()) return ErreurHumalis(raison)
                         message(lue)
                     }
-                    ligne = lecteur.readLine()
+                    ligne = lecteur.suivante()
                 }
+                if (lecteur.tropLong) return ErreurHumalis("La réponse était trop longue : elle a été coupée.")
             }
             return null
         } catch (e: IOException) {
@@ -2076,14 +2099,16 @@ object Serveur {
         val fichier = withContext(Dispatchers.IO) {
             try {
                 val connexion = URL(url).openConnection() as HttpURLConnection
+                // La session ne part jamais vers une autre adresse.
+                connexion.instanceFollowRedirects = false
                 entetes.forEach { (nom, valeur) -> connexion.setRequestProperty(nom, valeur) }
                 val code = connexion.responseCode
                 if (code !in 200..299) {
-                    val corps = connexion.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                    val corps = lireTexteBorne(connexion.errorStream)
                     connexion.disconnect()
                     throw refus(Reponse(code, corps, emptyList()), null)
                 }
-                val sortie = java.io.File(java.io.File(Appli.contexte.cacheDir, "humalis").apply { mkdirs() }, "bon-#{id}.pdf")
+                val sortie = java.io.File(java.io.File(Appli.contexte.cacheDir, "humalis").apply { mkdirs() }, "bon-#{nomDeFichier(id)}.pdf")
                 connexion.inputStream.use { entree -> sortie.outputStream().use { entree.copyTo(it) } }
                 connexion.disconnect()
                 sortie
@@ -2686,17 +2711,9 @@ export const AGENTS_SERVEUR_KT = String.raw`
                 if (code in 200..299) {
                     if ((connexion.contentType ?: "").contains("text/event-stream")) {
                         var erreurFlux: String? = null
-                        val lecteur = connexion.inputStream.bufferedReader(Charsets.UTF_8)
-                        var lignes = 0
-                        var octets = 0
-                        var ligne = lecteur.readLine()
+                        val lecteur = LignesBornees(connexion.inputStream)
+                        var ligne = lecteur.suivante()
                         while (ligne != null && erreurFlux == null && !lecture.interrompu && !lecture.tropLong) {
-                            lignes += 1
-                            octets += ligne.length
-                            if (lignes > 100_000 || octets > 8_388_608) {
-                                erreurFlux = "La réponse de l'agent était trop longue : elle a été coupée."
-                                break
-                            }
                             if (ligne.startsWith("data: ")) {
                                 val lue = try { lireJson(ligne.substring(6)) } catch (_: Throwable) { null }
                                 val raison = texte(champ(lue, "erreur"))
@@ -2704,8 +2721,9 @@ export const AGENTS_SERVEUR_KT = String.raw`
                                     erreurFlux = "La réponse de l'agent était trop longue : elle a été coupée."
                                 }
                             }
-                            if (erreurFlux == null && !lecture.interrompu && !lecture.tropLong) ligne = lecteur.readLine()
+                            if (erreurFlux == null && !lecture.interrompu && !lecture.tropLong) ligne = lecteur.suivante()
                         }
+                        if (lecteur.tropLong) erreurFlux = "La réponse de l'agent était trop longue : elle a été coupée."
                         lecteur.close()
                         // Déconnexion pendant la suite : la décision est faite, rien d'autre n'est écrit ni dit.
                         if (lecture.interrompu) return@withContext code to null
@@ -2862,7 +2880,7 @@ object AccordsAgent {
 
     private fun estIgnorableOuControle(v: Int): Boolean =
         v < 0x20 || v in 0x7F..0x9F || v == 0x00AD || v == 0x034F || v == 0x061C || v == 0x180E
-            || v in 0x200B..0x200F || v in 0x202A..0x202E || v in 0x2060..0x206F
+            || v == 0x115F || v == 0x1160 || v == 0x3164 || v == 0xFFA0 || v in 0x200B..0x200F || v in 0x202A..0x202E || v in 0x2060..0x206F
             || v == 0xFEFF || v in 0xFFF9..0xFFFB || v in 0xE0000..0xE007F
 
     private fun estPorteurJoint(v: Int): Boolean =

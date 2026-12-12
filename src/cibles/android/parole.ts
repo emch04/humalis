@@ -466,7 +466,8 @@ object ModeleTranscriptionHumalis {
                 if (final.length() <= TAILLE_MAX && empreinte(final) == shaAttendu) return final
                 final.delete()
             }
-            val partiel = File.createTempFile(shaAttendu, ".part", dossier)
+            // Sous le verrou, un nom fixe suffit : une application fermée en route ne laisse qu'un partiel, écrasé la fois suivante.
+            val partiel = File(dossier, "#{shaAttendu}.bin.part")
             var url = urlInitiale
             var connexion: java.net.HttpURLConnection? = null
             try {

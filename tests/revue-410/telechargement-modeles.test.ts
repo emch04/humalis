@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -166,12 +166,6 @@ do {
     out["shaTraversee"] = "ok"
 } catch { out["shaTraversee"] = "refuse" }
 
-// Nettoyer d'éventuels modèles d'un essai précédent avant les mesures de concurrence
-if let dir = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false).appendingPathComponent("HumalisModeles") {
-    try? FileManager.default.removeItem(at: dir.appendingPathComponent("${SHA_GROS}.bin"))
-    try? FileManager.default.removeItem(at: dir.appendingPathComponent("${SHA_GROS}.gguf"))
-}
-
 // 3. Concurrence sur le gros modèle sain (12 Mo, 4 tâches en parallèle)
 var cheminsBin: [String] = []
 let resConc = await withTaskGroup(of: String?.self) { groupe in
@@ -236,8 +230,11 @@ print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .
       ], { encoding: 'utf8' });
       expect(comp.status, comp.stderr).toBe(0);
 
+      // Une application fermée pendant un téléchargement a laissé ses partiels : ils sont repris, jamais ajoutés.
+      mkdirSync(appSupport, { recursive: true });
+      for (const reste of [`${SHA_GROS}.bin.part`, `${SHA_GROS}.gguf.part`]) writeFileSync(join(appSupport, reste), 'coupé en route');
       demandesGros = 0;
-      const exec = await lancerProcessus(join(dossier, 'essai'), [], { env: { ...process.env, HOME: home }, timeoutMs: 10_000 });
+      const exec = await lancerProcessus(join(dossier, 'essai'), [], { env: { ...process.env, HOME: home, CFFIXED_USER_HOME: home }, timeoutMs: 20_000 });
       expect(exec.timeout, exec.stderr).toBe(false);
       expect(exec.status, exec.stderr).toBe(0);
       const res = JSON.parse(exec.stdout) as Record<string, unknown>;
@@ -248,6 +245,8 @@ print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .
       expect(existsSync(join(home, 'Library', 'Application Support', 'piege.bin'))).toBe(false);
       expect(res.concurrenceOk).toBe(4);
       expect(res.iaConcurrenceOk).toBe(4);
+      // Rien n'est rangé dans le vrai dossier de la personne, et aucun partiel ne reste.
+      expect(readdirSync(appSupport).sort()).toEqual([`${SHA_GROS}.bin`, `${SHA_GROS}.gguf`]);
       const cheminBin = String(res.cheminBin ?? '');
       const cheminGguf = String(res.cheminGguf ?? '');
       try {
@@ -295,7 +294,8 @@ print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .
 
     const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'humalis-revue-dl-kt-'));
     const filesDir = join(dossier, 'files');
-    mkdirSync(filesDir, { recursive: true });
+    mkdirSync(join(filesDir, 'humalis_modeles'), { recursive: true });
+    writeFileSync(join(filesDir, 'humalis_modeles', `${SHA_GROS}.bin.part`), 'coupé en route');
     try {
       const outils = OUTILS_JVM as Exclude<typeof OUTILS_JVM, { raison: string }>;
       writeFileSync(join(dossier, 'Essai.kt'), `package local.humalis.parole
@@ -340,6 +340,7 @@ fun main() {
       expect(res.localInterdit).toBe('refuse');
       expect(res.concurrenceOk).toBe(4);
       expect(readFileSync(join(filesDir, 'humalis_modeles', `${SHA_GROS}.bin`)).equals(GROS_MODELE)).toBe(true);
+      expect(readdirSync(join(filesDir, 'humalis_modeles'))).toEqual([`${SHA_GROS}.bin`]);
       expect(demandesGros).toBeLessThanOrEqual(1);
     } finally {
       rmSync(dossier, { recursive: true, force: true });

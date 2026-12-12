@@ -467,16 +467,69 @@ struct SourceHumalis: Sendable {
     var delai: Double = 10_000
 }
 
-private final class SansRedirectionHumalis: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+/**
+ * Une redirection n'est suivie que pour une lecture, vers https, et sans jamais porter un secret (jeton, session, en-tête
+ * d'une source) à un autre hôte : un envoi redirigé, ou un « http: », est refusé.
+ */
+private final class RedirectionsSuresHumalis: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private static let anodins: Set<String> = ["accept", "accept-language", "accept-encoding", "content-type", "user-agent"]
+
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-        completionHandler(nil)
+        guard let depart = task.originalRequest, (depart.httpMethod ?? "GET") == "GET", let de = depart.url, let vers = request.url,
+              let hote = vers.host?.lowercased(), vers.user == nil, vers.password == nil else { return completionHandler(nil) }
+        let memeHote = hote == de.host?.lowercased()
+        let memeOrigine = memeHote && vers.scheme == de.scheme && vers.port == de.port
+        let https = vers.scheme?.lowercased() == "https"
+        let secret = (depart.allHTTPHeaderFields ?? [:]).keys.contains { !Self.anodins.contains($0.lowercased()) }
+        completionHandler(memeOrigine || (https && (memeHote || !secret)) ? request : nil)
     }
+}
+
+/**
+ * Les lignes d'un flux d'événements, sans jamais garder plus que ce plafond en mémoire : « lines » attendrait la fin d'une
+ * ligne qui ne finit pas. La lecture des octets se fait hors du fil de l'écran : seule chaque ligne y revient.
+ */
+struct LignesBorneesHumalis: AsyncSequence, Sendable {
+    typealias Element = String
+    let flux: URLSession.AsyncBytes
+    let tropLong: String
+    var octetsMax = 8_388_608
+
+    struct AsyncIterator: AsyncIteratorProtocol {
+        var octets: URLSession.AsyncBytes.AsyncIterator
+        let tropLong: String
+        var reste: Int
+
+        mutating func next() async throws -> String? {
+            var ligne = Data()
+            while let octet = try await octets.next() {
+                reste -= 1
+                if reste < 0 { throw ErreurHumalis.refus(tropLong) }
+                if octet != 10 { ligne.append(octet); continue }
+                if ligne.last == 13 { ligne.removeLast() }
+                if !ligne.isEmpty { return String(decoding: ligne, as: UTF8.self) }
+            }
+            return ligne.isEmpty ? nil : String(decoding: ligne, as: UTF8.self)
+        }
+    }
+
+    func makeAsyncIterator() -> AsyncIterator { AsyncIterator(octets: flux.makeAsyncIterator(), tropLong: tropLong, reste: octetsMax) }
+}
+
+/** Le début d'une réponse (un message d'erreur) : le reste n'est pas gardé. */
+func debutDuFluxHumalis(_ flux: URLSession.AsyncBytes, octetsMax: Int = 1_048_576) async throws -> Data {
+    var corps = Data()
+    for try await octet in flux {
+        corps.append(octet)
+        if corps.count >= octetsMax { break }
+    }
+    return corps
 }
 
 @MainActor final class Serveur {
     static let commun = Serveur()
 
-    private static let redirection = SansRedirectionHumalis()
+    private static let redirections = RedirectionsSuresHumalis()
     private let session: URLSession = {
         let reglages = URLSessionConfiguration.default
         reglages.httpCookieStorage = nil
@@ -484,9 +537,10 @@ private final class SansRedirectionHumalis: NSObject, URLSessionTaskDelegate, @u
         // Pas de cache caché : après un envoi, une lecture doit voir la nouvelle réponse.
         reglages.urlCache = nil
         reglages.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: reglages, delegate: redirection, delegateQueue: nil)
+        return URLSession(configuration: reglages, delegate: redirections, delegateQueue: nil)
     }()
-    var sessionSansRedirection: URLSession { session }
+    /** La session réseau de l'application, que la connexion emploie aussi : les mêmes redirections refusées. */
+    var sessionReseau: URLSession { session }
 
     /**
      * L'adresse du serveur : celle de la compilation. HUMALIS_SERVEUR la remplace seulement dans une construction de
@@ -769,16 +823,14 @@ private final class SansRedirectionHumalis: NSObject, URLSessionTaskDelegate, @u
         }
         guard let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
         guard (200..<300).contains(http.statusCode) else {
-            var corps = Data()
-            for try await octet in flux { corps.append(octet) }
-            throw refus(corps, code: http.statusCode, source: nil)
+            throw refus(try await debutDuFluxHumalis(flux), code: http.statusCode, source: nil)
         }
         do {
-            for try await ligne in flux.lines where ligne.hasPrefix("data: ") {
-                guard let donnees = String(ligne.dropFirst(6)).data(using: .utf8), let lue = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { continue }
+            for try await ligne in LignesBorneesHumalis(flux: flux, tropLong: "La réponse était trop longue : elle a été coupée.") where ligne.hasPrefix("data: ") {
+                guard let lue = try? JSONDecoder().decode(ValeurHumalis.self, from: Data(ligne.dropFirst(6).utf8)) else { continue }
                 let erreur = lue["erreur"].enTexte
                 if !erreur.isEmpty { throw ErreurHumalis.refus(erreur) }
-                await message(lue)
+                message(lue)
             }
         } catch let erreur as ErreurHumalis {
             throw erreur
@@ -847,11 +899,16 @@ private final class SansRedirectionHumalis: NSObject, URLSessionTaskDelegate, @u
     }
 
     /** « telecharger bon de … » : le PDF arrive avec la session, puis se montre. */
+    /** Un identifiant dans un nom de fichier : des lettres, des chiffres, « - » et « _ », jamais un autre dossier. */
+    static func nomDeFichier(_ id: String) -> String {
+        String(id.prefix(80).map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" ? $0 : "_" })
+    }
+
     func telechargerBonOuEchouer(_ adresse: String, id: String) async throws {
         let r = try requete(adresse + "/" + id + "/bon", methode: "GET", id: nil, envoi: nil, source: nil, filtres: [])
         let (donnees, reponse) = try await envoyerRequete(r, source: nil)
         guard (200..<300).contains(reponse.statusCode) else { throw refus(donnees, code: reponse.statusCode, source: nil) }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("bon-\(id).pdf")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("bon-\(Serveur.nomDeFichier(id)).pdf")
         do { try donnees.write(to: url) } catch { throw ErreurHumalis.refus("Le fichier n'a pas pu être écrit.") }
         partagerFichier(url)
     }
@@ -1097,7 +1154,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     private func relire() async {
         defer { reponseRecue = true }
-        guard let r = requete("/auth/me", methode: "GET"), let (donnees, reponse) = try? await Serveur.commun.sessionSansRedirection.data(for: r), let http = reponse as? HTTPURLResponse else {
+        guard let r = requete("/auth/me", methode: "GET"), let (donnees, reponse) = try? await Serveur.commun.sessionReseau.data(for: r), let http = reponse as? HTTPURLResponse else {
             personne = nil
             return
         }
@@ -1121,7 +1178,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         let tache = Task<Bool, Never> { [self] in
             defer { renouvellement = nil }
             guard let jeton = jetonRenouvellement, let r = requete("/auth/refresh", methode: "POST", corps: ["refreshToken": jeton]) else { return false }
-            guard let (donnees, reponse) = try? await Serveur.commun.sessionSansRedirection.data(for: r), let http = reponse as? HTTPURLResponse else { return false }
+            guard let (donnees, reponse) = try? await Serveur.commun.sessionReseau.data(for: r), let http = reponse as? HTTPURLResponse else { return false }
             guard (200..<300).contains(http.statusCode) else {
                 // Une coupure ou une limite ne ferme pas la session ; un refus, si.
                 if [400, 401, 403].contains(http.statusCode) {
@@ -1153,7 +1210,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     }
 
     private func envoyer(_ chemin: String, _ corps: [String: String]) async throws -> (Data, HTTPURLResponse) {
-        guard let r = requete(chemin, methode: "POST", corps: corps), let (donnees, reponse) = try? await Serveur.commun.sessionSansRedirection.data(for: r), let http = reponse as? HTTPURLResponse else {
+        guard let r = requete(chemin, methode: "POST", corps: corps), let (donnees, reponse) = try? await Serveur.commun.sessionReseau.data(for: r), let http = reponse as? HTTPURLResponse else {
             throw ErreurHumalis.refus(pasDeReponse)
         }
         return (donnees, http)
@@ -1190,13 +1247,13 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     func ouvrirAvecJeton(_ chemin: String, jeton: String, nonce: String, fournisseur: String) async throws {
         guard var demande = requete(chemin, methode: "POST", corps: ["idToken": jeton, "nonce": nonce]) else { throw ErreurHumalis.refus(pasDeReponse) }
         // Un visiteur : le serveur demande le jeton CSRF qu'il pose à la première lecture.
-        if let amorce = requete(chemin, methode: "GET"), let (_, lue) = try? await Serveur.commun.sessionSansRedirection.data(for: amorce), let cookies = (lue as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"), let debut = cookies.range(of: "astratra_csrf=") {
+        if let amorce = requete(chemin, methode: "GET"), let (_, lue) = try? await Serveur.commun.sessionReseau.data(for: amorce), let cookies = (lue as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"), let debut = cookies.range(of: "astratra_csrf=") {
             let valeur = String(cookies[debut.upperBound...].prefix { $0 != ";" && $0 != "," })
             demande.httpShouldHandleCookies = false
             demande.setValue("astratra_csrf=\(valeur)", forHTTPHeaderField: "Cookie")
             demande.setValue(valeur, forHTTPHeaderField: "x-csrf-token")
         }
-        guard let (donnees, reponse) = try? await Serveur.commun.sessionSansRedirection.data(for: demande), let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
+        guard let (donnees, reponse) = try? await Serveur.commun.sessionReseau.data(for: demande), let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
         if http.statusCode == 429 { throw ErreurHumalis.refus("Trop de tentatives de connexion. Réessayez dans quelques minutes.") }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
         guard (200..<300).contains(http.statusCode) else {
@@ -1655,12 +1712,7 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
         }
         guard let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
         guard (200..<300).contains(http.statusCode) else {
-            var corps = Data()
-            for try await octet in flux {
-                corps.append(octet)
-                if corps.count >= 1_048_576 { break }
-            }
-            throw refus(corps, code: http.statusCode, source: nil)
+            throw refus(try await debutDuFluxHumalis(flux), code: http.statusCode, source: nil)
         }
         recevoir("")
         do {
@@ -1682,19 +1734,11 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
         let cle = "\(route)|\(agent)|\(compte)"
         var texte = ""
         var recuFin = false
-        var lignes = 0
-        var octetsFlux = 0
         let limite = 250_000
-        let lignesMax = 100_000
-        let octetsMax = 8_388_608
+        // Compter tout le texte à chaque morceau coûterait de plus en plus cher.
+        var longueur = 0
         do {
-            for try await ligne in flux.lines {
-                lignes += 1
-                octetsFlux += ligne.utf8.count
-                if lignes > lignesMax || octetsFlux > octetsMax {
-                    throw ErreurHumalis.refus("La réponse de l'agent était trop longue : elle a été coupée.")
-                }
-                guard ligne.hasPrefix("data: ") else { continue }
+            for try await ligne in LignesBorneesHumalis(flux: flux, tropLong: "La réponse de l'agent était trop longue : elle a été coupée.") where ligne.hasPrefix("data: ") {
                 // Un flux d'un compte qui n'est plus connecté s'arrête : ni texte, ni conversation, ni demande d'accord.
                 if (Session.commun.compteGarde ?? "") != compte { throw CancellationError() }
                 let brut = String(ligne.dropFirst(6))
@@ -1710,12 +1754,13 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
                 }
                 let morceau = lue["t"].enTexte
                 if !morceau.isEmpty {
-                    if texte.count + morceau.count > limite {
-                        texte += String(morceau.prefix(max(0, limite - texte.count)))
+                    if longueur + morceau.count > limite {
+                        texte += String(morceau.prefix(max(0, limite - longueur)))
                         recevoir?(texte)
                         throw ErreurHumalis.refus("La réponse de l'agent était trop longue : elle a été coupée.")
                     }
                     texte += morceau
+                    longueur += morceau.count
                     recevoir?(texte)
                 }
                 if case .fiche(let fin) = lue["fin"] {
@@ -1778,19 +1823,11 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
                     return (http.statusCode, raisonDe(error))
                 }
             }
-            var lus = 0
-            for try await _ in flux {
-                lus += 1
-                if lus >= 65_536 { break }
-            }
+            _ = try await debutDuFluxHumalis(flux, octetsMax: 65_536)
             surDecision()
             return (http.statusCode, nil)
         }
-        var donnees = Data()
-        for try await octet in flux {
-            donnees.append(octet)
-            if donnees.count >= 1_048_576 { break }
-        }
+        let donnees = try await debutDuFluxHumalis(flux)
         let msg = (try? JSONDecoder().decode(ValeurHumalis.self, from: donnees))?["erreur"].enTexte
         let repli: String
         switch http.statusCode {
@@ -1853,7 +1890,7 @@ struct AccordAgentHumalis: Identifiable, Sendable {
         let scalaires = Array(texte.unicodeScalars)
         func estIgnorableOuControle(_ v: UInt32) -> Bool {
             v < 0x20 || (v >= 0x7F && v <= 0x9F) || v == 0x00AD || v == 0x034F || v == 0x061C || v == 0x180E
-                || (v >= 0x200B && v <= 0x200F) || (v >= 0x202A && v <= 0x202E) || (v >= 0x2060 && v <= 0x206F)
+                || v == 0x115F || v == 0x1160 || v == 0x3164 || v == 0xFFA0 || (v >= 0x200B && v <= 0x200F) || (v >= 0x202A && v <= 0x202E) || (v >= 0x2060 && v <= 0x206F)
                 || v == 0xFEFF || (v >= 0xFFF9 && v <= 0xFFFB) || (v >= 0xE0000 && v <= 0xE007F)
         }
         func estPorteurJoint(_ u: UnicodeScalar) -> Bool {
@@ -1881,8 +1918,13 @@ struct AccordAgentHumalis: Identifiable, Sendable {
 
     private static func texteParametre(_ v: ValeurHumalis?) -> String {
         guard let v else { return "" }
-        if case .fiche = v, let d = try? JSONEncoder().encode(v), let t = String(data: d, encoding: .utf8) { return sain(t) }
-        return sain(v.enTexte)
+        switch v {
+        case .fiche, .liste:
+            let encodeur = JSONEncoder()
+            encodeur.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            return sain((try? encodeur.encode(v)).map { String(decoding: $0, as: UTF8.self) } ?? "")
+        default: return sain(v.enTexte)
+        }
     }
 
     /** Une demande d'accord lue dans le flux ou dans la liste du serveur. */

@@ -326,7 +326,7 @@ enum ModeleTranscriptionHumalis {
         let final = dossier.appendingPathComponent("\\(shaAttendu).bin")
         return try await TelechargementBorneHumalis.unParCle("parole:\\(shaAttendu)") {
             let fm = FileManager.default
-            let partiel = dossier.appendingPathComponent("\\(shaAttendu).bin.\\(UUID().uuidString).part")
+            let partiel = dossier.appendingPathComponent("\\(shaAttendu).bin.part")
             // Un fichier déjà rangé est revérifié : altéré, il est effacé et téléchargé de nouveau.
             if fm.fileExists(atPath: final.path) {
                 if taille(final) <= tailleMax, (try? empreinte(final)) == shaAttendu { return final }

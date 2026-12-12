@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetAndroid } from '../../src/cibles/android/projet.js';
 import { genererProjetApple } from '../../src/cibles/apple/projet.js';
+import { genererProjetMoteur } from '../../src/cibles/moteur/projet.js';
+import { genererProjetWindows } from '../../src/cibles/windows/projet.js';
+import { pourLaCible } from '../../src/ri/plateforme.js';
 import { outilsJvm } from '../aide-kotlin-jvm.js';
 
 /**
@@ -60,6 +63,8 @@ const PIEGES_JSON = JSON.stringify({
     parametres: {
       note: 'A\u200BB\u200CC\u200DD\u{E0041}E\r\nFaux',
       details: { montant: 450, urgent: true },
+      lot: ['vélo\u202E', { prix: 7 }],
+      vide: 'a\u3164\uFFA0\u115Fb',
     },
   },
   sain: {
@@ -176,12 +181,16 @@ fun main() {
 `;
 
 function verifierSortie(obtenu: { piege: Record<string, string>; sain: Record<string, string> }) {
-  const interdits = /[\u0000-\u001F\u007F-\u009F\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]|\uDB40[\uDC00-\uDC7F]/;
+  const interdits = /[\u0000-\u001F\u007F-\u009F\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u115F\u1160\u3164\uFFA0]|\uDB40[\uDC00-\uDC7F]/;
   for (const [champ, valeur] of Object.entries(obtenu.piege)) {
     expect(valeur, `champ piégé « ${champ} »`).not.toMatch(interdits);
   }
   expect(obtenu.piege.parametres).toContain('450');
   expect(obtenu.piege.parametres).toContain('ABCDE');
+  // Une fiche ou une liste montre ce qu'elle contient, partout de la même façon : rien ne se cache derrière un vide.
+  expect(obtenu.piege.parametres).toContain('details : {"montant":450,"urgent":true}');
+  expect(obtenu.piege.parametres).toContain('lot : ["vélo",{"prix":7}]');
+  expect(obtenu.piege.parametres).toContain('vide : ab');
   // Usage normal : accents, espaces, crochets, guillemets, joint emoji U+200D et antijoint persan U+200C gardés intacts.
   expect(obtenu.sain.libelle).toBe('Vélo électrique [édition été] — 👩‍🚀 — می‌خواهم — « Élodie »');
   expect(obtenu.sain.roleRequis).toBe('gérant');
@@ -242,6 +251,54 @@ describe('Revue 4.1.0 — carte d’accord : caractères bidi, invisibles et con
         '-cp', ['essai.jar', ...outils.dependances].join(delimiter), 'local.humalis.boutique.EssaiKt',
       ], { cwd: dossier, encoding: 'utf8', timeout: 30_000 });
       expect(exec.status, exec.stderr).toBe(0);
+      verifierSortie(JSON.parse(exec.stdout));
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  it('Web et bureau (la fonction produite, exécutée) : les mêmes textes', () => {
+    const r = compiler(PROGRAMME);
+    const fichiers = genererProjetMoteur(r.application!, { nom: 'boutique', source: 'boutique.humalis' });
+    const module = [...fichiers.values()].find((t) => typeof t === 'string' && t.includes('function texteAccord(')) as string;
+    const code = module.slice(module.indexOf('const CACHES_ACCORD'), module.indexOf('function afficherAccordAgent('));
+    const texteAccord = new Function(`${code}; return texteAccord;`)() as (v: unknown) => string;
+    // La carte n'emploie aucun champ sans passer par cette fonction.
+    const carte = module.slice(module.indexOf('function afficherAccordAgent('), module.indexOf("boutons.className = 'humalis-accord-boutons'"));
+    for (const champ of ['agent', 'roleRequis', 'action', 'donnee', 'libelle', 'cible']) expect(carte, champ).toContain(`texteAccord(accord.${champ})`);
+    const carteDe = (a: Record<string, unknown>) => Object.fromEntries(Object.entries(a).filter(([c]) => c !== 'id').map(([c, v]) =>
+      [c, c === 'parametres' ? Object.entries(v as object).map(([n, x]) => `${texteAccord(n)} : ${texteAccord(typeof x === 'string' ? x : JSON.stringify(x))}`).join(', ') : texteAccord(v)]));
+    const cas = JSON.parse(PIEGES_JSON) as { piege: Record<string, unknown>; sain: Record<string, unknown> };
+    verifierSortie({ piege: carteDe(cas.piege), sain: carteDe(cas.sain) });
+  });
+
+  it.skipIf(!process.env.HUMALIS_DOTNET)('Windows (Agents.cs compilé) : les mêmes textes', () => {
+    const r = compiler(PROGRAMME);
+    const { fichiers } = genererProjetWindows(pourLaCible(r.application!, 'windows'), { nom: 'boutique', source: 'boutique.humalis' });
+    const agents = fichiers.get('Humalis/Agents.cs') as string;
+    // La lecture d'une demande, telle que produite : le reste du fichier parle au serveur et à la fenêtre.
+    const lecture = agents.slice(agents.indexOf('    private static bool EstCache('), agents.indexOf('    public static void Ajouter('));
+    const fiche = agents.slice(agents.indexOf('public sealed class AccordAgentHumalis'), agents.indexOf('public static class AccordsAgent'));
+    const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'humalis-revue-carte-cs-'));
+    try {
+      writeFileSync(join(dossier, 'Essai.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup></Project>');
+      writeFileSync(join(dossier, 'Valeurs.cs'), fichiers.get('Humalis/Valeurs.cs') as string);
+      writeFileSync(join(dossier, 'Langues.cs'), 'namespace Humalis;\npublic static class Langues { public static System.Globalization.CultureInfo Culture => V.Fr; public static string Actuelle => "fr"; }\n');
+      writeFileSync(join(dossier, 'Accords.cs'), `using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Text;\nnamespace Humalis;\n${fiche}\npublic static class AccordsAgent\n{\n    public static readonly List<AccordAgentHumalis> Liste = new();\n${lecture}}\n`);
+      writeFileSync(join(dossier, 'pieges.json'), PIEGES_JSON);
+      writeFileSync(join(dossier, 'Program.cs'), `using Humalis;
+var cas = V.LireJson(System.IO.File.ReadAllText(args[0]));
+var sortie = new Fiche();
+foreach (var nom in new[] { "piege", "sain" })
+{
+    var a = AccordsAgent.Lire(V.Champ(cas, nom), "/api/aide", "conseiller", "u1")!;
+    sortie[nom] = V.FicheDe(("agent", a.Agent), ("action", a.Action), ("donnee", a.Donnee), ("cible", a.Cible), ("libelle", a.Libelle), ("parametres", a.Parametres), ("roleRequis", a.RoleRequis ?? ""));
+}
+System.Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+System.Console.Write(V.EcrireJson(sortie));
+`);
+      const exec = spawnSync(process.env.HUMALIS_DOTNET!, ['run', '-v', 'q', '--', 'pieges.json'], { cwd: dossier, encoding: 'utf8', timeout: 170_000, env: { ...process.env, DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' } });
+      expect(exec.status, exec.stdout + exec.stderr).toBe(0);
       verifierSortie(JSON.parse(exec.stdout));
     } finally {
       rmSync(dossier, { recursive: true, force: true });

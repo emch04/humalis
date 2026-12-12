@@ -310,7 +310,9 @@ ${application.serveurs.length > 0 ? `    init {
                     't' -> sb.append('\\t')
                     'u' -> {
                         if (i + 4 > n) return null
-                        val h = texte.substring(i, i + 4).toIntOrNull(16) ?: return null
+                        val chiffres = texte.substring(i, i + 4)
+                        if (!chiffres.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+                        val h = chiffres.toInt(16)
                         sb.append(h.toChar())
                         i += 4
                     }

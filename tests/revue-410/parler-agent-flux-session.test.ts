@@ -97,6 +97,7 @@ describe('Revue 4.1.0 — Constat 2 : parler a agent (flux SSE sans fin, redirec
   let basePrincipal = '';
   let basePiege = '';
   let cheminsRecus: string[] = [];
+  let octetsSansFin = 0;
   let piegeTouches: { url: string; auth?: string; csrf?: string; cookie?: string }[] = [];
 
   beforeAll(async () => {
@@ -143,6 +144,34 @@ describe('Revue 4.1.0 — Constat 2 : parler a agent (flux SSE sans fin, redirec
           }
         };
         envoyer();
+        return;
+      }
+      if (req.method === 'POST' && url === '/api/aide/flux-ligne-infinie') {
+        // Une seule ligne, qui ne finit jamais : lire « par lignes » attendrait sa fin en gardant tout.
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write('data: {"t":"');
+        const bloc = 'a'.repeat(65_536);
+        const envoyer = () => {
+          while (!res.writableEnded && !res.destroyed) {
+            octetsSansFin += bloc.length;
+            if (!res.write(bloc)) { res.once('drain', envoyer); return; }
+          }
+        };
+        envoyer();
+        return;
+      }
+      if (req.method === 'POST' && url === '/api/aide/flux-long-sain') {
+        // 240 000 caractères permis, quatre par morceau : 120 000 lignes avec les lignes vides.
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write('data: {"t":"été "}\n\n'.repeat(60_000));
+        res.end(`data: ${JSON.stringify({ fin: { conversation: 'conv-2' } })}\n\n`);
+        return;
+      }
+      if (url.startsWith('/exterieur/')) {
+        if (url.startsWith('/exterieur/ici')) { res.writeHead(302, { location: '/exterieur/arrive' }); res.end(); return; }
+        if (url.startsWith('/exterieur/ailleurs')) { res.writeHead(302, { location: `${basePiege}/vol-source` }); res.end(); return; }
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end('{"nom":"arrivé"}');
         return;
       }
       if (req.method === 'POST' && url === '/api/aide/redirige') {
@@ -228,6 +257,16 @@ if CommandLine.arguments.contains("--flux-infini-ping") {
     exit(0)
 }
 
+for route in ["flux-ligne-infinie", "flux-long-sain"] where CommandLine.arguments.contains("--" + route) {
+    var dit = ""
+    do { try await Serveur.commun.parlerAgentOuEchouer("/api/aide/" + route, agent: "conseiller", message: "bonjour") { dit = $0 }; print("OK \\(dit.count)") } catch { print("REFUS \\(error) \\(dit.count)") }
+    exit(0)
+}
+// Une source extérieure : sa redirection vers le même hôte est suivie, jamais celle vers un autre hôte en « http: ».
+let exterieure = SourceHumalis(nom: "exterieure", adresse: "${basePrincipal}/exterieur")
+out["sourceIci"] = await Serveur.commun.lire("/ici", comme: ValeurHumalis.self, source: exterieure)?["nom"].enTexte ?? "rien"
+out["sourceAilleurs"] = await Serveur.commun.lire("/ailleurs", comme: ValeurHumalis.self, source: exterieure)?["nom"].enTexte ?? "rien"
+
 // 1. AgentsAppareil.observerLeCompte : démarre déconnecté, se connecte, parle, puis se déconnecte.
 await AgentsAppareil.commun.parler("rangeur", message: "note secrète", outils: [:]) { _ in }
 await Session.commun.ouvrirSession(.fiche(["data": .fiche(["token": .texte("tok-u1"), "refreshToken": .texte("ref-u1")])]))
@@ -286,6 +325,8 @@ print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .
       expect(res.redirige).not.toBe('ok');
       expect(cheminsRecus.some((c) => c.includes('/admin/piege'))).toBe(false);
       expect(piegeTouches).toEqual([]);
+      expect(res.sourceIci).toBe('arrivé');
+      expect(res.sourceAilleurs).toBe('rien');
       expect(res.sain).toBe('Réponse légitime [éàü].');
 
       const execT = await lancerProcessus(join(dossier, 'essai'), [dossierAgents, '--flux-infini-t'], { timeoutMs: 5000 });
@@ -295,6 +336,17 @@ print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .
       const execPing = await lancerProcessus(join(dossier, 'essai'), [dossierAgents, '--flux-infini-ping'], { timeoutMs: 15_000 });
       expect(execPing.timeout, 'flux SSE sans champ t ne s’arrête pas').toBe(false);
       expect(execPing.status, execPing.stderr).toBe(0);
+
+      octetsSansFin = 0;
+      const execLigne = await lancerProcessus(join(dossier, 'essai'), [dossierAgents, '--flux-ligne-infinie'], { timeoutMs: 30_000 });
+      expect(execLigne.timeout, 'une ligne sans fin ne s’arrête pas').toBe(false);
+      expect(execLigne.stdout).toMatch(/trop longue/);
+      // Huit Mio gardés au plus, et ce que le réseau avait déjà en route.
+      expect(octetsSansFin).toBeLessThan(40 * 1024 * 1024);
+
+      const execLong = await lancerProcessus(join(dossier, 'essai'), [dossierAgents, '--flux-long-sain'], { timeoutMs: 30_000 });
+      expect(execLong.timeout, 'une longue réponse permise n’arrive pas au bout').toBe(false);
+      expect(execLong.stdout.trim()).toBe('OK 240000');
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
@@ -400,6 +452,11 @@ fun main(args: Array<String>) = runBlocking {
         print("FIN")
         return@runBlocking
     }
+    for (route in listOf("flux-ligne-infinie", "flux-long-sain")) if ("--" + route in args) {
+        var dit = ""
+        try { Serveur.parlerAgentOuEchouer("/api/aide/" + route, "conseiller", "bonjour") { dit = it }; print("OK " + dit.length) } catch (e: Throwable) { print("REFUS " + e.javaClass.simpleName + " " + e.message) }
+        return@runBlocking
+    }
     val out = LinkedHashMap<String, Any?>()
     // 1. AgentsAppareil : connexion, message mémorisé, déconnexion -> fichiers effacés immédiatement
     Session.ouvrir(mapOf("token" to "tok-u1", "refreshToken" to "ref-u1"))
@@ -468,6 +525,17 @@ fun main(args: Array<String>) = runBlocking {
       ], { cwd: dossier, timeoutMs: 5000 });
       expect(execPing.timeout, 'flux SSE sans champ t ne s’arrête pas').toBe(false);
       expect(execPing.status, execPing.stderr).toBe(0);
+
+      octetsSansFin = 0;
+      const execLigne = await lancerProcessus(outils.java, ['-cp', ['essai.jar', ...outils.dependances].join(delimiter), 'local.humalis.boutique.EssaiKt', '--flux-ligne-infinie'], { cwd: dossier, timeoutMs: 30_000 });
+      expect(execLigne.timeout, 'une ligne sans fin ne s’arrête pas').toBe(false);
+      expect(execLigne.stdout).toMatch(/trop longue/);
+      // Huit Mio gardés au plus, et ce que le réseau avait déjà en route.
+      expect(octetsSansFin).toBeLessThan(40 * 1024 * 1024);
+
+      const execLong = await lancerProcessus(outils.java, ['-cp', ['essai.jar', ...outils.dependances].join(delimiter), 'local.humalis.boutique.EssaiKt', '--flux-long-sain'], { cwd: dossier, timeoutMs: 30_000 });
+      expect(execLong.timeout, 'une longue réponse permise n’arrive pas au bout').toBe(false);
+      expect(execLong.stdout.trim()).toBe('OK 240000');
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }

@@ -96,6 +96,28 @@ public static class AccordsAgent
         cts.Dispose();
     }
 
+    private static bool EstCache(int v) =>
+        v < 0x20 || v is (>= 0x7F and <= 0x9F) or 0x00AD or 0x034F or 0x061C or 0x115F or 0x1160 or 0x180E or 0x3164 or 0xFEFF or 0xFFA0
+            or (>= 0x200B and <= 0x200F) or (>= 0x202A and <= 0x202E) or (>= 0x2060 and <= 0x206F) or (>= 0xFFF9 and <= 0xFFFB) or (>= 0xE0000 and <= 0xE007F);
+
+    /// <summary>
+    /// Un texte de la carte d'accord : sans saut de ligne, sans caractère de contrôle, invisible ou qui inverse le sens
+    /// d'écriture (un montant ou un nom maquillé). Les deux jointures d'Unicode restent entre deux signes qui s'en servent.
+    /// </summary>
+    private static string Sain(string texte)
+    {
+        var signes = texte.EnumerateRunes().ToArray();
+        bool Porteur(int i) => i >= 0 && i < signes.Length && signes[i].Value > 0x7F && !EstCache(signes[i].Value) && !Rune.IsWhiteSpace(signes[i]);
+        var sortie = new StringBuilder(texte.Length);
+        for (var i = 0; i < signes.Length; i++)
+        {
+            var v = signes[i].Value;
+            if (v is 0x09 or 0x0A or 0x0D or 0x2028 or 0x2029) sortie.Append(' ');
+            else if (!EstCache(v) || (v is 0x200C or 0x200D && Porteur(i - 1) && Porteur(i + 1))) sortie.Append(signes[i].ToString());
+        }
+        return sortie.ToString().Trim();
+    }
+
     /// <summary>Une demande d'accord lue dans le flux ou dans la liste du serveur.</summary>
     public static AccordAgentHumalis? Lire(object? valeur, string route, string agent, string compte)
     {
@@ -105,19 +127,19 @@ public static class AccordsAgent
         var parametres = "";
         if (V.Champ(champs, "parametres") is Fiche p && p.Count > 0)
         {
-            parametres = string.Join(", ", p.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k => $"{k} : {V.T(p[k])}"));
+            parametres = string.Join(", ", p.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k => $"{Sain(k)} : {Sain(p[k] is Fiche or Humalis.Liste ? V.EcrireJson(p[k]) : V.T(p[k]))}"));
         }
-        var role = V.T(V.Champ(champs, "roleRequis"));
-        var nom = V.T(V.Champ(champs, "agent"));
+        var role = Sain(V.T(V.Champ(champs, "roleRequis")));
+        var nom = Sain(V.T(V.Champ(champs, "agent")));
         return new AccordAgentHumalis(
             id,
             compte,
             route,
-            nom.Length > 0 ? nom : agent,
-            V.T(V.Champ(champs, "action")) is { Length: > 0 } act ? act : "action",
-            V.T(V.Champ(champs, "donnee")),
-            V.T(V.Champ(champs, "cible")),
-            V.T(V.Champ(champs, "libelle")),
+            nom.Length > 0 ? nom : Sain(agent),
+            Sain(V.T(V.Champ(champs, "action"))) is { Length: > 0 } act ? act : "action",
+            Sain(V.T(V.Champ(champs, "donnee"))),
+            Sain(V.T(V.Champ(champs, "cible"))),
+            Sain(V.T(V.Champ(champs, "libelle"))),
             parametres,
             role.Length > 0 ? role : null
         );
@@ -520,6 +542,8 @@ public static class AgentsServeur
     /// </summary>
     public static async Task<(int statut, string? erreur)> TrancherAccord(AccordAgentHumalis accord, string decision, Action surDecision)
     {
+        // « .. » ne s'échappe pas : l'adresse remonterait à une autre route.
+        if (accord.Id.Length == 0 || accord.Id is "." or ".." || accord.Id.IndexOfAny(new[] { '/', (char)92 }) >= 0) return (400, "Impossible d'enregistrer votre décision.");
         var echappe = Uri.EscapeDataString(accord.Id);
         var chemin = $"{accord.Route.TrimEnd('/')}/accords/{echappe}";
         var envoi = V.FicheDe(("decision", decision));
