@@ -52,6 +52,7 @@ public static class Serveur
         var chemin = adresse.StartsWith('/') ? adresse : "/" + adresse;
         if (id is not null)
         {
+            if (id.Contains('\0') || id is "." or "..") throw new ErreurHumalis("Identifiant invalide.");
             var propre = Uri.EscapeDataString(id);
             chemin = chemin.Contains(":id") ? chemin.Replace(":id", propre) : chemin + "/" + propre;
         }
@@ -125,21 +126,37 @@ public static class Serveur
                 using var requete = await Preparer();
                 var delai = source?.Delai is { } ms ? TimeSpan.FromMilliseconds(ms) : TimeSpan.FromSeconds(30);
                 using var annulation = new System.Threading.CancellationTokenSource(delai);
-                var reponse = await http.SendAsync(requete, annulation.Token);
+                var reponse = await http.SendAsync(requete, HttpCompletionOption.ResponseHeadersRead, annulation.Token);
                 // Seules les lectures sont rejouées : un envoi rejoué pourrait commander deux fois.
                 if (requete.Method == HttpMethod.Get && essais < (source?.Essais ?? 0) && (int)reponse.StatusCode is 429 or 502 or 503 or 504)
                 {
+                    reponse.Dispose();
                     await Task.Delay(essais == 0 ? 500 : 1500);
                     essais++;
                     continue;
                 }
                 if (reponse.StatusCode == HttpStatusCode.Unauthorized && avecSession && await Session.Renouveler())
                 {
+                    reponse.Dispose();
                     using var deuxieme = await Preparer();
-                    reponse = await http.SendAsync(deuxieme);
+                    reponse = await http.SendAsync(deuxieme, HttpCompletionOption.ResponseHeadersRead, annulation.Token);
                 }
                 RetenirCsrf(reponse);
-                return (reponse, await reponse.Content.ReadAsStringAsync());
+                const int MaxReponseOctets = 32 * 1024 * 1024;
+                if (reponse.Content.Headers.ContentLength is long cl && cl > MaxReponseOctets)
+                    throw new ErreurHumalis("La réponse du serveur est trop volumineuse.");
+                using var flux = await reponse.Content.ReadAsStreamAsync(annulation.Token);
+                using var mem = new System.IO.MemoryStream();
+                var tampon = new byte[64 * 1024];
+                while (true)
+                {
+                    int n = await flux.ReadAsync(tampon, annulation.Token);
+                    if (n == 0) break;
+                    if (mem.Length + n > MaxReponseOctets)
+                        throw new ErreurHumalis("La réponse du serveur est trop volumineuse.");
+                    mem.Write(tampon, 0, n);
+                }
+                return (reponse, Encoding.UTF8.GetString(mem.ToArray()));
             }
             catch (ErreurHumalis) { throw; }
             catch (Exception)
@@ -263,7 +280,7 @@ public static class Serveur
         var reponse = await Appel(adresse, "POST", V.FicheDe(("retour", "/")), id);
         var url = V.T(V.Champ(reponse, "url"));
         // Seulement une page de paiement en https (ou un serveur de cette machine pendant le développement).
-        if (!url.StartsWith("https://", StringComparison.Ordinal) && !url.StartsWith("http://localhost", StringComparison.Ordinal) && !url.StartsWith("http://127.0.0.1", StringComparison.Ordinal))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.Host is "localhost" or "127.0.0.1")))
             throw new ErreurHumalis("Le paiement n'a pas pu s'ouvrir.");
         paiementOuvert = true;
         await UI.OuvrirExterne(url);

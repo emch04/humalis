@@ -382,7 +382,13 @@ public static class Recadrage
             Messages.Afficher("La variable ne contient pas une image à recadrer.", "erreur");
             return Task.FromResult<Fiche?>(null);
         }
-        var image = Lire(chemin);
+        BitmapSource? image = null;
+        try
+        {
+            V.VerifierCheminFichierLocal(chemin, maxOctets: 128L * 1024 * 1024);
+            image = Lire(chemin);
+        }
+        catch (Exception) { image = null; }
         if (image is null)
         {
             Messages.Afficher("L'image ne peut pas être ouverte.", "erreur");

@@ -126,7 +126,11 @@ public static class Fichiers
     {
         if (V.Champ(fichier, "chemin") is not string chemin) throw new ErreurHumalis("Choisissez d'abord un fichier.");
         byte[] octets;
-        try { octets = await File.ReadAllBytesAsync(chemin); }
+        try
+        {
+            V.VerifierCheminFichierLocal(chemin, maxOctets: 256L * 1024 * 1024);
+            octets = await File.ReadAllBytesAsync(chemin);
+        }
         catch (Exception) { throw new ErreurHumalis("Le fichier n'a pas pu être lu."); }
         etat?.Changer("chargement");
         suivi?.Ecrire(0d);

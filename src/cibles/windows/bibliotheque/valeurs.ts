@@ -1841,6 +1841,62 @@ ${DECIMAUX_OCTETS_CS}
         foreach (var f in lignes) sb.AppendLine(string.Join(";", colonnes.Select(c => Cellule(f.GetValueOrDefault(c)))));
         return sb.ToString();
     }
+
+    /// <summary>Vérifie qu'un chemin de fichier local ou reçu (fiche, URI file://) n'est ni UNC, ni périphérique Windows, ni flux NTFS, ni lien symbolique.</summary>
+    public static string VerifierCheminFichierLocal(string chemin, bool autoriserAbsolu = true, long? maxOctets = null)
+    {
+        if (string.IsNullOrEmpty(chemin) || chemin.Contains('\0'))
+            throw new InvalidOperationException("chemin de fichier vide ou caractère nul interdit.");
+        if (chemin.StartsWith("\\\\", StringComparison.Ordinal) || chemin.StartsWith("//", StringComparison.Ordinal))
+            throw new InvalidOperationException("chemin UNC ou réseau interdit.");
+        if (chemin.Contains("://", StringComparison.Ordinal))
+            throw new InvalidOperationException("adresse URL interdite pour un fichier local.");
+
+        bool estAbsoluUnix = chemin[0] == '/';
+        bool estAbsoluWindows = chemin.Length >= 3 && char.IsAsciiLetter(chemin[0]) && chemin[1] == ':' && chemin[2] is '\\' or '/';
+        if (!autoriserAbsolu && (estAbsoluUnix || estAbsoluWindows || Path.IsPathRooted(chemin) || chemin[0] is '/' or '\\'))
+            throw new InvalidOperationException("chemin absolu interdit.");
+
+        var segs = chemin.Split(new[] { '/', '\\' });
+        for (int i = 0; i < segs.Length; i++)
+        {
+            var seg = segs[i];
+            if (i == 0 && ((estAbsoluUnix && seg.Length == 0) || (estAbsoluWindows && seg.Length == 2 && seg[1] == ':'))) continue;
+            if (seg.Contains(':'))
+                throw new InvalidOperationException("flux NTFS ou deux-points interdit dans le chemin.");
+            if (seg == "..")
+                throw new InvalidOperationException("segment « .. » interdit dans le chemin.");
+            if (seg.Length > 0 && seg != "." && (seg[^1] == ' ' || seg[^1] == '.'))
+                throw new InvalidOperationException("segment de chemin terminé par un espace ou un point interdit.");
+            var baseNom = seg.TrimEnd(' ', '.');
+            var point = baseNom.IndexOf('.');
+            var radical = (point >= 0 ? baseNom[..point] : baseNom).ToUpperInvariant();
+            if (radical is "CON" or "PRN" or "AUX" or "NUL" or "CLOCK$"
+                || (radical.Length == 4 && (radical.StartsWith("COM", StringComparison.Ordinal) || radical.StartsWith("LPT", StringComparison.Ordinal)) && char.IsAsciiDigit(radical[3]) && radical[3] != '0'))
+                throw new InvalidOperationException($"nom de périphérique Windows « {seg} » interdit.");
+        }
+
+        bool relatif = !estAbsoluUnix && !estAbsoluWindows && !Path.IsPathRooted(chemin);
+        if (relatif)
+        {
+            var courant = Path.GetFullPath(Directory.GetCurrentDirectory());
+            foreach (var seg in segs)
+            {
+                if (string.IsNullOrEmpty(seg) || seg == ".") continue;
+                courant = Path.Combine(courant, seg);
+                if ((File.Exists(courant) || Directory.Exists(courant)) && (File.GetAttributes(courant) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("lien symbolique ou jonction interdite.");
+            }
+        }
+        else if (File.Exists(chemin) && (File.GetAttributes(chemin) & FileAttributes.ReparsePoint) != 0)
+        {
+            throw new InvalidOperationException("lien symbolique interdit.");
+        }
+
+        if (maxOctets is long max && File.Exists(chemin) && new FileInfo(chemin).Length > max)
+            throw new InvalidOperationException("fichier trop volumineux.");
+        return chemin;
+    }
 ` + ALGEBRE_CS + STATISTIQUES_CS + FOURIER_CS + EDO_CS + `
 }
 ` + MATHS_EXACTES_CS;

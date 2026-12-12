@@ -650,18 +650,28 @@ public static class UI
             var chemin = source();
             try
             {
-                var distante = chemin.StartsWith("https://") || chemin.StartsWith("http://");
-                var locale = chemin.StartsWith("file:");
+                var distante = chemin.StartsWith("https://", StringComparison.Ordinal) || chemin.StartsWith("http://", StringComparison.Ordinal);
+                var locale = chemin.StartsWith("file:", StringComparison.Ordinal);
                 var uri = distante || locale ? new Uri(chemin) : new Uri("pack://application:,,,/Ressources/" + chemin.TrimStart('.', '/').Replace('\\', '/'));
+                if (locale && uri.IsUnc) throw new InvalidOperationException("chemin UNC interdit.");
                 if (chemin.Length == 0) image.Source = null;
                 else if (chemin.Split('?')[0].EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
                 {
                     // Un SVG : WPF ne le lit pas, la bibliothèque en fait un dessin vectoriel.
                     if (distante) _ = ChargerSvg(image, uri);
-                    else if (locale) { using var flux = System.IO.File.OpenRead(uri.LocalPath); image.Source = Svg.Lire(flux); }
+                    else if (locale)
+                    {
+                        V.VerifierCheminFichierLocal(uri.LocalPath, maxOctets: 32L * 1024 * 1024);
+                        using var flux = System.IO.File.OpenRead(uri.LocalPath);
+                        image.Source = Svg.Lire(flux);
+                    }
                     else image.Source = System.Windows.Application.GetResourceStream(uri) is { } ressource ? Svg.Lire(ressource.Stream) : null;
                 }
-                else image.Source = new BitmapImage(uri);
+                else
+                {
+                    if (locale) V.VerifierCheminFichierLocal(uri.LocalPath, maxOctets: 128L * 1024 * 1024);
+                    image.Source = new BitmapImage(uri);
+                }
             }
             catch (Exception) { image.Source = null; }
         });
@@ -674,9 +684,20 @@ public static class UI
     {
         try
         {
-            using var flux = await telechargeur.GetStreamAsync(uri);
+            const int MaxSvgOctets = 16 * 1024 * 1024;
+            using var reponse = await telechargeur.GetAsync(uri, System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
+            reponse.EnsureSuccessStatusCode();
+            if (reponse.Content.Headers.ContentLength is long cl && cl > MaxSvgOctets) return;
+            using var flux = await reponse.Content.ReadAsStreamAsync();
             var copie = new System.IO.MemoryStream();
-            await flux.CopyToAsync(copie);
+            var tampon = new byte[64 * 1024];
+            while (true)
+            {
+                int n = await flux.ReadAsync(tampon, 0, tampon.Length);
+                if (n == 0) break;
+                if (copie.Length + n > MaxSvgOctets) return;
+                copie.Write(tampon, 0, n);
+            }
             copie.Position = 0;
             image.Source = Svg.Lire(copie);
         }

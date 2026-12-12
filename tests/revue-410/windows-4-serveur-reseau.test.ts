@@ -1,0 +1,295 @@
+/**
+ * Revue 4.1.0 — Cible Windows, Constat 4 (Attaquant 4 : serveur / utilisateur hostile) :
+ * - `Serveur.cs` (`PayerOuEchouer`, `Adresse`, `Lancer`) :
+ *   `http://localhost.evil.com` accepté par `StartsWith("http://localhost")`,
+ *   traversée `id = ".."` non échappée par `Uri.EscapeDataString`, réponse HTTP non plafonnée ;
+ * - `Salons.cs` (`Adresse`, `Lire`) :
+ *   traversée `salon = ".."` dans l'URL WebSocket, réception de trames WebSocket sans plafond mémoire ;
+ * - `Valeurs.cs` (`V.VerifierCheminFichierLocal`) + appelants WPF (`Fichiers.cs`, `Captures.cs`, `Medias.cs`, `Interface.cs`) :
+ *   rejet UNC (`\\serveur\partage`, `file://serveur/...`), périphériques Windows, flux NTFS, points finaux, symlinks.
+ */
+import { createHash } from 'node:crypto';
+import { execFile, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
+import { afterAll, describe, expect, it } from 'vitest';
+import { compiler } from '../../src/compilateur.js';
+import { genererProjetWindows } from '../../src/cibles/windows/projet.js';
+import { RECADRAGE_CS } from '../../src/cibles/windows/bibliotheque/captures.js';
+import { FICHIERS_CS } from '../../src/cibles/windows/bibliotheque/fichiers.js';
+import { INTERFACE_CS } from '../../src/cibles/windows/bibliotheque/interface.js';
+import { MEDIAS_CS } from '../../src/cibles/windows/bibliotheque/medias.js';
+import { SERVEUR_CS } from '../../src/cibles/windows/bibliotheque/serveur.js';
+import { SALONS_CS } from '../../src/cibles/windows/salons.js';
+import { pourLaCible } from '../../src/ri/plateforme.js';
+
+const DOTNET = process.env.HUMALIS_DOTNET ?? 'dotnet';
+const DOTNET_PRET = (spawnSync(DOTNET, ['--list-sdks'], { encoding: 'utf8' }).stdout ?? '').split('\n').some((l) => /^10\./.test(l));
+
+const racine = mkdtempSync(join(tmpdir(), 'humalis-r410-srv-'));
+afterAll(() => rmSync(racine, { recursive: true, force: true }));
+
+function compilerProjetCSharp(dossier: string, sources: Record<string, string>): void {
+  mkdirSync(dossier, { recursive: true });
+  for (const [nom, texte] of Object.entries(sources)) {
+    mkdirSync(dirname(join(dossier, nom)), { recursive: true });
+    writeFileSync(join(dossier, nom), texte);
+  }
+  writeFileSync(
+    join(dossier, 'Essai.csproj'),
+    `<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+  <ItemGroup>${Object.keys(sources).map((s) => `<Compile Include="${s}" />`).join('')}</ItemGroup>
+</Project>`,
+  );
+  const build = spawnSync(DOTNET, ['build', '--nologo', '-v:q'], {
+    cwd: dossier,
+    encoding: 'utf8',
+    timeout: 180_000,
+    env: { ...process.env, DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' },
+  });
+  if (build.status !== 0) throw new Error(`dotnet build a échoué :\n${build.stdout}\n${build.stderr}`);
+}
+
+/** Construit une trame WebSocket texte (FIN=1, opcode=1, serveur sans masque). */
+function trameWsTexte(texte: string): Buffer {
+  const payload = Buffer.from(texte, 'utf8');
+  if (payload.length < 126) {
+    return Buffer.concat([Buffer.from([0x81, payload.length]), payload]);
+  }
+  if (payload.length < 65536) {
+    const hdr = Buffer.alloc(4);
+    hdr[0] = 0x81;
+    hdr[1] = 126;
+    hdr.writeUInt16BE(payload.length, 2);
+    return Buffer.concat([hdr, payload]);
+  }
+  const hdr = Buffer.alloc(10);
+  hdr[0] = 0x81;
+  hdr[1] = 127;
+  hdr.writeBigUInt64BE(BigInt(payload.length), 2);
+  return Buffer.concat([hdr, payload]);
+}
+
+describe.skipIf(!DOTNET_PRET)('Revue 4.1.0 — Windows Constat 4 : serveur, salons WebSocket et fichiers reçus', () => {
+  it('Serveur.cs et Salons.cs bloquent localhost.evil.com, traversée .. et messages WebSocket hors limite', async () => {
+    const appDir = join(racine, 'net-app');
+    const appelsHttp: string[] = [];
+    const cheminsWs: string[] = [];
+
+    const httpSrv: Server = createServer((req, res) => {
+      appelsHttp.push(req.url ?? '');
+      if (req.url === '/payer/1') {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ url: 'http://localhost.evil.com/piege' }));
+        return;
+      }
+      if (req.url === '/payer/sain') {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ url: 'https://paiement.exemple.fr/ok' }));
+        return;
+      }
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ ok: true }));
+    });
+    httpSrv.on('upgrade', (req, socket) => {
+      socket.on('error', () => {});
+      cheminsWs.push(req.url ?? '');
+      const key = req.headers['sec-websocket-key'];
+      if (typeof key !== 'string') { socket.destroy(); return; }
+      const accept = createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+      socket.write(
+        'HTTP/1.1 101 Switching Protocols\r\n'
+        + 'Upgrade: websocket\r\n'
+        + 'Connection: Upgrade\r\n'
+        + `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
+      );
+      socket.write(trameWsTexte(JSON.stringify({ t: 'entre', code: 'SAL1', cadence: 50, s: 0 })));
+      if ((req.url ?? '').includes('bombe')) {
+        // Message WebSocket de 5 Mio (> plafond 4 Mio)
+        const payload = JSON.stringify({ t: 'ev', s: 1, n: 'trop_grand', d: { txt: 'A'.repeat(5 * 1024 * 1024) } });
+        setTimeout(() => { if (!socket.destroyed) socket.write(trameWsTexte(payload)); }, 30);
+      } else {
+        const payload = JSON.stringify({ t: 'ev', s: 1, n: 'salut', d: { msg: 'ok' } });
+        setTimeout(() => { if (!socket.destroyed) socket.write(trameWsTexte(payload)); }, 30);
+      }
+    });
+    await new Promise<void>((ok) => httpSrv.listen(0, '127.0.0.1', ok));
+    const port = (httpSrv.address() as AddressInfo).port;
+
+    try {
+      const projet = genererProjetWindows(
+        pourLaCible(compiler('programme :\n    afficher "ok"\n').application!, 'windows'),
+        { nom: 'essai', source: 'essai.humalis' },
+      ).fichiers;
+
+      const stubsCs = `using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+namespace Humalis;
+
+public static class Configuration
+{
+    public const string Serveur = "http://127.0.0.1:${port}";
+    public const string AdresseDuSite = "";
+    public const string Nom = "Essai";
+    public const string Identifiant = "essai";
+}
+public static class Langues { public static System.Globalization.CultureInfo Culture => V.Fr; public static string Actuelle => "fr"; }
+public static class Messages { public static string Dernier = ""; public static void Afficher(string m, string g) { Dernier = g + ":" + m; } }
+public static class UI
+{
+    public static string? DerniereUrlOuverte;
+    public static Task OuvrirExterne(string url) { DerniereUrlOuverte = url; return Task.CompletedTask; }
+}
+public static class Coffre
+{
+    public static string? Lire(string cle) => null;
+    public static void Ecrire(string cle, string valeur) {}
+    public static void Effacer(string cle) {}
+}
+public static class Limites { public static string? Faute(string a, string v, string? i, Fiche f) => null; }
+public sealed class EtatRequete { public void Changer(string s, string? m = null) {} }
+public sealed class Signal
+{
+    public object? Valeur;
+    public Signal(object? v = null) { Valeur = v; }
+    public object? Lire() => Valeur;
+    public void Ecrire(object? v) => Valeur = v;
+}
+`;
+
+      const programCs = `using System;
+using System.Threading.Tasks;
+using Humalis;
+
+static async Task<string> Tester(Func<Task<string>> f)
+{
+    try { return "OK:" + await f(); }
+    catch (Exception e) { return "REFUS:" + e.Message.Replace("\\n", " "); }
+}
+
+UI.DerniereUrlOuverte = null;
+Console.WriteLine("payer_evil=" + await Tester(async () => { await Serveur.PayerOuEchouer("/payer", "1"); return UI.DerniereUrlOuverte ?? ""; }));
+UI.DerniereUrlOuverte = null;
+Console.WriteLine("payer_sain=" + await Tester(async () => { await Serveur.PayerOuEchouer("/payer", "sain"); return UI.DerniereUrlOuverte ?? ""; }));
+Console.WriteLine("id_parent=" + await Tester(async () => { await Serveur.Appel("/items", "GET", null, ".."); return "PASSE"; }));
+Console.WriteLine("salon_parent=" + await Tester(async () => { await SalonHumalis.Rejoindre(".."); return "PASSE"; }));
+
+// Test réception message WebSocket de 5 Mio -> doit être rejeté sans déclencher Ecouter
+var recusBombe = 0;
+try {
+    using (SalonHumalis.Ecouter(_ => recusBombe++))
+    {
+        await SalonHumalis.Rejoindre("bombe");
+        await Task.Delay(350);
+    }
+} catch {} finally { SalonHumalis.Quitter(); }
+Console.WriteLine("ws_bombe=" + recusBombe);
+
+// Test message WebSocket sain
+var recusSain = 0;
+try {
+    using (SalonHumalis.Ecouter(_ => recusSain++))
+    {
+        await SalonHumalis.Rejoindre("sain");
+        await Task.Delay(250);
+    }
+} catch {} finally { SalonHumalis.Quitter(); }
+Console.WriteLine("ws_sain=" + recusSain);
+`;
+
+      compilerProjetCSharp(appDir, {
+        'Valeurs.cs': projet.get('Humalis/Valeurs.cs') as string,
+        'Stubs.cs': stubsCs,
+        'Serveur.cs': SERVEUR_CS,
+        'Salons.cs': SALONS_CS,
+        'Program.cs': programCs,
+      });
+
+      const dll = join(appDir, 'bin', 'Debug', 'net10.0', 'Essai.dll');
+      const envDirect = { ...process.env, DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1', NO_PROXY: '127.0.0.1,localhost' };
+      delete envDirect.HTTP_PROXY;
+      delete envDirect.HTTPS_PROXY;
+      delete envDirect.http_proxy;
+      delete envDirect.https_proxy;
+      const r = await promisify(execFile)(DOTNET, [dll], {
+        cwd: appDir,
+        encoding: 'utf8',
+        timeout: 60_000,
+        env: envDirect,
+      });
+      const res = Object.fromEntries(
+        r.stdout.trim().split('\n').map((l) => {
+          const i = l.indexOf('=');
+          return [l.slice(0, i), l.slice(i + 1)];
+        }),
+      );
+
+      expect(res.payer_evil).toMatch(/^REFUS:/);
+      expect(res.payer_sain).toBe('OK:https://paiement.exemple.fr/ok');
+      expect(res.id_parent).toMatch(/^REFUS:/);
+      expect(appelsHttp).not.toContain('/items/..');
+      expect(res.salon_parent).toMatch(/^REFUS:/);
+      expect(cheminsWs).not.toContain('/humalis/salons/..');
+      expect(res.ws_bombe).toBe('0');
+      expect(res.ws_sain).toBe('1');
+    } finally {
+      httpSrv.close();
+    }
+  }, 180_000);
+
+  it('Les bibliothèques WPF vérifient chemins locaux, file:// UNC et flux SVG plafonnés via V.VerifierCheminFichierLocal (exécuté en C#)', () => {
+    expect(FICHIERS_CS).toContain('V.VerifierCheminFichierLocal');
+    expect(RECADRAGE_CS).toContain('V.VerifierCheminFichierLocal');
+    expect(MEDIAS_CS).toContain('V.VerifierCheminFichierLocal');
+    expect(INTERFACE_CS).toContain('V.VerifierCheminFichierLocal');
+    expect(INTERFACE_CS).toContain('16 * 1024 * 1024');
+
+    const appDir = join(racine, 'valeurs-chemin');
+    const projet = genererProjetWindows(
+      pourLaCible(compiler('programme :\n    afficher "ok"\n').application!, 'windows'),
+      { nom: 'essai', source: 'essai.humalis' },
+    ).fichiers;
+
+    const programCs = `using System;
+using Humalis;
+
+static string Tester(Func<string> f)
+{
+    try { return "OK:" + f(); }
+    catch (Exception e) { return "REFUS:" + e.GetType().Name + ":" + e.Message; }
+}
+
+Console.WriteLine("unc=" + Tester(() => V.VerifierCheminFichierLocal("\\\\\\\\serveur\\\\partage\\\\a.png")));
+Console.WriteLine("con=" + Tester(() => V.VerifierCheminFichierLocal("CON.png")));
+Console.WriteLine("ads=" + Tester(() => V.VerifierCheminFichierLocal("a.png:flux")));
+Console.WriteLine("point=" + Tester(() => V.VerifierCheminFichierLocal("sous/photo.png.")));
+Console.WriteLine("sain=" + Tester(() => V.VerifierCheminFichierLocal("photo [2026] été.png", autoriserAbsolu: false)));
+`;
+    compilerProjetCSharp(appDir, {
+      'Valeurs.cs': projet.get('Humalis/Valeurs.cs') as string,
+      'Langues.cs': 'namespace Humalis;\npublic static class Langues { public static System.Globalization.CultureInfo Culture => V.Fr; public static string Actuelle => "fr"; }\n',
+      'Program.cs': programCs,
+    });
+    const dll = join(appDir, 'bin', 'Debug', 'net10.0', 'Essai.dll');
+    const r = spawnSync(DOTNET, [dll], {
+      cwd: appDir,
+      encoding: 'utf8',
+      timeout: 60_000,
+      env: { ...process.env, DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' },
+    });
+    if (r.status !== 0) throw new Error(r.stdout + r.stderr);
+    const res = Object.fromEntries(r.stdout.trim().split('\n').map((l) => { const i = l.indexOf('='); return [l.slice(0, i), l.slice(i + 1)]; }));
+    expect(res.unc).toMatch(/^REFUS:InvalidOperationException:/);
+    expect(res.con).toMatch(/^REFUS:InvalidOperationException:/);
+    expect(res.ads).toMatch(/^REFUS:InvalidOperationException:/);
+    expect(res.point).toMatch(/^REFUS:InvalidOperationException:/);
+    expect(res.sain).toBe('OK:photo [2026] été.png');
+  }, 180_000);
+});

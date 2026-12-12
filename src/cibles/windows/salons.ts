@@ -110,6 +110,8 @@ public static class SalonHumalis
 
     private static Uri Adresse(string salon)
     {
+        if (string.IsNullOrEmpty(salon) || salon.Contains('\0') || salon is "." or "..")
+            throw new ErreurHumalis("Nom de salon invalide.");
         var b = Serveur.Base;
         if (b.StartsWith("https://")) b = "wss://" + b[8..];
         else if (b.StartsWith("http://")) b = "ws://" + b[7..];
@@ -166,17 +168,26 @@ public static class SalonHumalis
         {
             await s.ConnectAsync(Adresse(nom!), CancellationToken.None);
             await s.SendAsync(Encoding.UTF8.GetBytes(entree), WebSocketMessageType.Text, true, CancellationToken.None);
+            const int MaxMessageOctets = 4 * 1024 * 1024;
             var tampon = new byte[64 * 1024];
             while (s.State == WebSocketState.Open)
             {
                 using var message = new System.IO.MemoryStream();
                 WebSocketReceiveResult r;
+                var depasse = false;
                 do
                 {
                     r = await s.ReceiveAsync(tampon, CancellationToken.None);
                     if (r.MessageType == WebSocketMessageType.Close) break;
+                    if (message.Length + r.Count > MaxMessageOctets)
+                    {
+                        depasse = true;
+                        try { s.Abort(); } catch (Exception) { }
+                        break;
+                    }
                     message.Write(tampon, 0, r.Count);
                 } while (!r.EndOfMessage);
+                if (depasse) break;
                 if (r.MessageType == WebSocketMessageType.Close)
                 {
                     code = (int?)r.CloseStatus ?? 1005;
