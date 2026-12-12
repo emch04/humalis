@@ -1007,7 +1007,7 @@ fun cheminTableauHumalis(v: Any?): Any? = when (v) {
             }
             copie.absolutePath
         } catch (e: java.io.IOException) {
-            v
+            throw IllegalArgumentException("le fichier « ${'$'}v » n'est pas dans l'application.")
         }
     }
     is Map<*, *> -> (v["chemin"] as? String) ?: throw RienAMontrerHumalis()

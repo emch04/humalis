@@ -1091,7 +1091,7 @@ func cheminTableauHumalis(_ v: ValeurHumalis) throws -> ValeurHumalis {
         let permis = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-".unicodeScalars)
         let nom = String(String.UnicodeScalarView(propre.unicodeScalars.map { permis.contains($0) ? $0 : "_" }))
         if let url = Bundle.main.url(forResource: nom, withExtension: nil) { return .texte(url.path) }
-        return v
+        throw NSError(domain: "Humalis", code: 1, userInfo: [NSLocalizedDescriptionKey: "le fichier « \\(chemin) » n'est pas dans l'application."])
     case .fiche:
         if case .texte(let adresse) = v["url"], let url = URL(string: adresse), url.isFileURL { return .texte(url.path) }
         throw RienAMontrerHumalis()

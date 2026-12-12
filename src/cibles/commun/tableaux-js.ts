@@ -756,6 +756,12 @@ function lignesTableauHumalis(t) {
   return lignesRepliHumalis(t);
 }
 
+function verifierCheminSourceHumalis(source, ligne) {
+  if (typeof source !== 'string') return;
+  if (/[*?[]/.test(source)) throw new Error('le chemin « ' + source + ' » ne peut pas contenir de motif « * », « ? » ou « [ » (ligne ' + ligne + ').');
+  if (/^[a-z][a-z0-9+.-]+:/i.test(source)) throw new Error('« ' + source + ' » est une adresse : un tableau se lit dans un fichier (ligne ' + ligne + ').');
+}
+
 function lignesRepliHumalis(t) {
   const deja = lignesRepliTableauxHumalis.get(t);
   if (deja) return deja;
@@ -766,6 +772,7 @@ function lignesRepliHumalis(t) {
   switch (d.op) {
     case 'lire': {
       const source = v[0];
+      verifierCheminSourceHumalis(source, d.ligne);
       const chemin = nomDeSourceHumalis(source);
       const format = d.format ?? formatDuCheminHumalis(chemin);
       if (format === 'parquet') throw new Error('lire un fichier Parquet demande DuckDB (ligne ' + d.ligne + ').' + CONSEIL_DUCKDB_HUMALIS);
@@ -1072,6 +1079,7 @@ function echellesHumalis(lecture, chemin, colonnes, virguleDecimale) {
 
 /** La lecture d'un fichier en SQL : les colonnes voulues, renommées et typées, et leur ordre dans le fichier (__rang). */
 function lectureSqlHumalis(d, source) {
+  verifierCheminSourceHumalis(source, d.ligne);
   const chemin = nomDeSourceHumalis(source);
   const format = d.format ?? formatDuCheminHumalis(chemin);
   if (!existeSourceHumalis(source)) throw new Error('le fichier « ' + chemin + ' » n’existe pas (ligne ' + d.ligne + ').');
@@ -1106,10 +1114,8 @@ function lectureSqlHumalis(d, source) {
     if (absente) throw new Error('le fichier « ' + chemin + ' » n’a pas de colonne « ' + (absente[3] ?? absente[0]) + ' » (ligne ' + d.ligne + '). Colonnes du fichier : ' + [...presentes].join(', ') + '.');
     // Une colonne décimale garde le DECIMAL du fichier (ses décimales) ; les autres prennent le type de leur colonne.
     for (const c of d.colonnes) choix.push((c[1] === 'decimal' ? nomSqlHumalis(c[3] ?? c[0]) : 'CAST(' + nomSqlHumalis(c[3] ?? c[0]) + ' AS ' + TYPES_SQL_HUMALIS[c[1]] + ')') + ' AS ' + nomSqlHumalis(c[0]));
-    // Un seul fichier : son numéro de ligne, lu en parallèle (WITH ORDINALITY lirait d'un seul fil). Avec « * »,
-    // chaque fichier recommence à zéro : l'ordre de lecture.
-    if (!/[*?[]/.test(nomDuckdb)) return 'SELECT ' + choix.join(', ') + ', file_row_number + 1 AS __rang FROM read_parquet(?{0}, file_row_number=true)';
-    lecture = 'read_parquet(?{0})';
+    // Un seul fichier : son numéro de ligne, lu en parallèle.
+    return 'SELECT ' + choix.join(', ') + ', file_row_number + 1 AS __rang FROM read_parquet(?{0}, file_row_number=true)';
   } else throw new Error('« ' + chemin + ' » : un tableau se lit dans un fichier .csv, .tsv, .json, .jsonl ou .parquet (ligne ' + d.ligne + ').');
   return 'SELECT ' + choix.join(', ') + ', ordinality AS __rang FROM ' + lecture + ' WITH ORDINALITY';
 }
@@ -1299,7 +1305,16 @@ try {
   connexion = await instance.connect();
   // Les macros de Humalis (la division exacte des décimaux…), puis les réglages verrouillés.
   for (const macro of ${JSON.stringify(MACROS_SQL)}) await connexion.run(macro);
-  for (const reglage of ["SET autoinstall_known_extensions = false", "SET autoload_known_extensions = false", "SET lock_configuration = true"]) await connexion.run(reglage);
+  for (const reglage of [
+    "SET autoinstall_known_extensions = false",
+    "SET autoload_known_extensions = false",
+    "SET allow_unsigned_extensions = false",
+    "SET allow_community_extensions = false",
+    "SET allow_persistent_secrets = false",
+    "SET disabled_filesystems = 'HTTPFileSystem,S3FileSystem,HuggingFaceFileSystem'",
+    "SET memory_limit = '512MB'",
+    "SET lock_configuration = true",
+  ]) await connexion.run(reglage);
 } catch (erreur) {
   probleme = String(erreur?.message ?? erreur);
 }

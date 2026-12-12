@@ -140,7 +140,15 @@ function texteDeSourceHumalis(source) {
 
 /** Un fichier choisi existe ; un fichier du site, s'il a répondu. */
 const existeSourceHumalis = (source) => estFichierChoisiHumalis(source) || contenuDeSourceHumalis(source).existe;
-const premiereLigneHumalis = (source) => texteDeSourceHumalis(source).replace(/^﻿/, '').split(/\r?\n/, 1)[0] ?? '';
+const premiereLigneHumalis = (source) => {
+  if (estFichierChoisiHumalis(source)) {
+    const brut = source.brut ?? source;
+    if (typeof brut.slice === 'function') {
+      return attenduHumalis('p' + cleDeSourceHumalis(source), () => brut.slice(0, 65536).text()).replace(/^﻿/, '').split(/\r?\n/, 1)[0] ?? '';
+    }
+  }
+  return texteDeSourceHumalis(source).replace(/^﻿/, '').split(/\r?\n/, 1)[0] ?? '';
+};
 
 /** Une page n'écrit pas de fichier sur le disque. */
 function ecrireTableauHumalis() {

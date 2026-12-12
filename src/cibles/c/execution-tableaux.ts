@@ -60,6 +60,7 @@ export const C_TABLEAUX = String.raw`/*
  */
 #include "humalis-tableaux.h"
 #include "duckdb.h"
+#include <ctype.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -232,6 +233,11 @@ static void ht_ouvrir(void) {
   if (duckdb_create_config(&reglages) == DuckDBError) h_erreur("DuckDB n’a pas pu démarrer.");
   duckdb_set_config(reglages, "autoinstall_known_extensions", "false");
   duckdb_set_config(reglages, "autoload_known_extensions", "false");
+  duckdb_set_config(reglages, "allow_unsigned_extensions", "false");
+  duckdb_set_config(reglages, "allow_community_extensions", "false");
+  duckdb_set_config(reglages, "allow_persistent_secrets", "false");
+  duckdb_set_config(reglages, "disabled_filesystems", "HTTPFileSystem,S3FileSystem,HuggingFaceFileSystem");
+  duckdb_set_config(reglages, "memory_limit", "512MB");
   char *probleme = NULL;
   if (duckdb_open_ext(NULL, &ht_base, reglages, &probleme) == DuckDBError) {
     duckdb_destroy_config(&reglages);
@@ -685,6 +691,12 @@ static bool ht_est(const HColT *col, const char *type) { return strcmp(col->type
 
 /* La lecture d'un fichier en SQL : les colonnes voulues, renommées et typées, et leur ordre dans le fichier (__rang). */
 static void ht_lecture_sql(HtTexte *sql, const HNoeudT *n, const char *chemin) {
+  if (strpbrk(chemin, "*?[")) h_erreur("le chemin « %s » ne peut pas contenir de motif « * », « ? » ou « [ » (ligne %d).", chemin, n->ligne);
+  if (isalpha((unsigned char)chemin[0]) && isalpha((unsigned char)chemin[1])) {
+    const char *p = chemin + 2;
+    while (*p && (isalnum((unsigned char)*p) || *p == '+' || *p == '.' || *p == '-')) p++;
+    if (*p == ':') h_erreur("« %s » est une adresse : un tableau se lit dans un fichier (ligne %d).", chemin, n->ligne);
+  }
   const char *format = ht_format(n, chemin);
   FILE *existe = fopen(chemin, "rb");
   if (!existe) h_erreur("le fichier « %s » n’existe pas (ligne %d).", chemin, n->ligne);
@@ -778,9 +790,7 @@ static void ht_lecture_sql(HtTexte *sql, const HNoeudT *n, const char *chemin) {
       ht_ajouter_c(sql, " AS ");
       ht_nom_sql(sql, col->nom);
     }
-    /* Un seul fichier : son numéro de ligne, lu en parallèle. Avec « * », l'ordre de lecture. */
-    if (!strpbrk(chemin, "*?[")) { ht_ajouter_c(sql, ", file_row_number + 1 AS __rang FROM read_parquet(?{0}, file_row_number=true)"); return; }
-    ht_ajouter_c(sql, ", ordinality AS __rang FROM read_parquet(?{0}) WITH ORDINALITY");
+    ht_ajouter_c(sql, ", file_row_number + 1 AS __rang FROM read_parquet(?{0}, file_row_number=true)");
     return;
   }
   size_t l = strlen(chemin);

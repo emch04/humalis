@@ -321,25 +321,38 @@ function lireSql(sql: string, ligneSql: number, ligne: number): Expression {
   const parametres: Expression[] = [];
   let guillemet: string | undefined;
   let lisible = '';
+  let sansCommentaires = '';
   for (let i = 0; i < sql.length; i++) {
     const c = sql[i]!;
     if (guillemet) {
       sortie += c;
       lisible += ' ';
+      sansCommentaires += c;
       if (c === guillemet) {
-        if (sql[i + 1] === guillemet) { sortie += sql[++i]; continue; }
+        if (sql[i + 1] === guillemet) { const d = sql[++i]!; sortie += d; sansCommentaires += d; continue; }
         guillemet = undefined;
       } else if (c === '{' && guillemet === "'") {
         throw new ErreurSyntaxique('une valeur « {…} » entre apostrophes serait collée dans le texte SQL : écrivez-la hors des apostrophes, ville = {ville} (elle devient un paramètre).', ligneSql + sql.slice(0, i).split('\n').length - 1);
       }
       continue;
     }
-    if (c === "'" || c === '"') { guillemet = c; sortie += c; lisible += ' '; continue; }
+    if (c === "'" || c === '"') { guillemet = c; sortie += c; lisible += ' '; sansCommentaires += c; continue; }
     if (c === '-' && sql[i + 1] === '-') {
       const fin = sql.indexOf('\n', i);
       const reste = fin < 0 ? sql.length : fin;
       sortie += sql.slice(i, reste);
       lisible += ' '.repeat(reste - i);
+      sansCommentaires += ' ';
+      i = reste - 1;
+      continue;
+    }
+    if (c === '/' && sql[i + 1] === '*') {
+      const fin = sql.indexOf('*/', i + 2);
+      if (fin < 0) throw new ErreurSyntaxique('un commentaire /* … */ de la requête SQL n’est pas fermé.', ligne);
+      const reste = fin + 2;
+      sortie += sql.slice(i, reste);
+      lisible += ' '.repeat(reste - i);
+      sansCommentaires += ' ';
       i = reste - 1;
       continue;
     }
@@ -351,18 +364,34 @@ function lireSql(sql: string, ligneSql: number, ligne: number): Expression {
       const marque = `?{${parametres.length - 1}}`;
       sortie += marque;
       lisible += ' '.repeat(marque.length);
+      sansCommentaires += marque;
       i = fin;
       continue;
     }
     sortie += c;
     lisible += c;
+    sansCommentaires += c;
   }
-  // Une seule requête, de lecture : ni INSTALL, ni ATTACH, ni SET, ni COPY, ni deux requêtes.
+  // Une seule requête, de lecture : ni INSTALL, ni ATTACH, ni SET, ni COPY, ni deux requêtes, ni lecture directe de fichier.
   const texte = lisible.trim().replace(/;\s*$/, '');
   if (texte.includes(';')) throw new ErreurSyntaxique('une « requete sql » contient une seule requête : retirez le « ; » du milieu.', ligne);
   const premier = /^\s*\(?\s*([A-Za-z]+)/.exec(texte)?.[1]?.toUpperCase();
   if (premier !== 'SELECT' && premier !== 'WITH' && premier !== 'FROM') {
     throw new ErreurSyntaxique(`une « requete sql » lit des données : elle commence par SELECT, WITH ou FROM${premier ? ` (et non ${premier})` : ''}.`, ligne);
+  }
+  const motInterdit = /\b(ATTACH|DETACH|INSTALL|LOAD|PRAGMA|COPY|EXPORT|IMPORT|CREATE|DROP|ALTER|INSERT|UPDATE|DELETE|TRUNCATE|MERGE|REPLACE|CALL|SET|USE|VACUUM|CHECKPOINT)\b/i.exec(texte);
+  if (motInterdit) {
+    throw new ErreurSyntaxique(`une « requete sql » lit des données : « ${motInterdit[1]!.toUpperCase()} » n’est pas autorisé ici.`, ligne);
+  }
+  const fonctionFichier = /\b(read_csv|read_csv_auto|read_parquet|read_json|read_json_auto|read_json_objects|read_ndjson|read_ndjson_auto|read_ndjson_objects|read_text|read_blob|glob|parquet_scan|parquet_metadata|parquet_schema|parquet_kv_metadata|parquet_file_metadata|sqlite_scan|sqlite_attach|postgres_scan|postgres_query|mysql_scan|mysql_query|duckdb_secrets|duckdb_extensions|duckdb_settings|iceberg_scan|delta_scan|copy_to|write_parquet)\s*\(/i.exec(texte);
+  if (fonctionFichier) {
+    throw new ErreurSyntaxique(`une « requete sql » lit les tableaux du programme, pas un fichier directement (${fonctionFichier[1]}).`, ligne);
+  }
+  const reScan = /\b(FROM|JOIN)\s+'[^']*'/gi;
+  for (let m; (m = reScan.exec(sansCommentaires)); ) {
+    const avant = sansCommentaires.slice(0, m.index);
+    if (m[1]!.toUpperCase() === 'FROM' && /(?:TRIM|SUBSTRING|OVERLAY|EXTRACT)\s*\([^()]*$/i.test(avant)) continue;
+    throw new ErreurSyntaxique('une « requete sql » lit les tableaux du programme, pas un fichier directement (« lire tableau » d’abord).', ligne);
   }
   // Les mots du SQL (hors chaînes et commentaires) : l'analyse y reconnaît les tableaux du programme.
   const noms = [...new Set(texte.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [])];

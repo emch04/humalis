@@ -10,6 +10,9 @@ import { tmpdir } from 'node:os';
 import { compilerProjet } from '../../src/fichiers.js';
 import { genererProgramme } from '../../src/cibles/programme/projet.js';
 import { genererProgrammeC } from '../../src/cibles/c/projet.js';
+import { genererProjetApple } from '../../src/cibles/apple/projet.js';
+import { genererProjetAndroid } from '../../src/cibles/android/projet.js';
+import { tableauxJs } from '../../src/cibles/moteur/tableaux.js';
 import { donneesDesTableaux } from '../../src/donnees/fichiers-pages.js';
 import { schemaParquet } from '../../src/donnees/schema.js';
 
@@ -175,6 +178,93 @@ programme :
       expect(execC.status, execC.stderr).toBe(0);
       const sortieC = readFileSync(join(dossier, 'sortie.csv'), 'utf8');
       expect(sortieC).toBe(sortieRef);
+    });
+  }, 60_000);
+
+  it('Constat 4 : blocage des motifs *, adresses http/s3, accès fichiers en requete sql, lecture partielle web et repli mobile', async () => {
+    // 1. « requete sql : » refuse read_csv, read_parquet, glob, WITH ... COPY/DELETE, et scan par chaîne.
+    dansDossierTemporaire((dossier) => {
+      const principal = join(dossier, 'essai.humalis');
+      writeFileSync(join(dossier, 'ventes.csv'), 'nom;prix\na;1\n');
+      for (const sqlInterdit of [
+        'SELECT nom, 1.0 AS prix FROM read_csv(\'/etc/passwd\')',
+        'FROM read_parquet(\'https://127.0.0.1:9999/evil.parquet\')',
+        'SELECT file AS nom, 1.0 AS prix FROM glob(\'*.csv\')',
+        'SELECT * FROM \'ventes.csv\'',
+        'WITH x AS (SELECT * FROM ventes) COPY x TO \'/tmp/fuite.csv\'',
+      ]) {
+        const src = `type vente :\n    nom : texte\n    prix : nombre\n\nprogramme :\n    variable ventes (tableau de vente) = lire tableau "ventes.csv"\n    variable r (tableau de vente) = requete sql :\n        ${sqlInterdit}\n    afficher nombre de r\n`;
+        const r = compilerProjet(principal, (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), src, {
+          lireMorceau: (c) => (existsSync(c) ? { octets: new Uint8Array(readFileSync(c)), complet: true } : undefined),
+        });
+        expect(r.diagnostics.some((d) => d.gravite === 'erreur'), `SQL accepté à tort : ${sqlInterdit}`).toBe(true);
+      }
+
+      // Cas sain voisin : SELECT avec EXTRACT(... FROM ...) / TRIM(... FROM ...) reste accepté.
+      const srcSain = `type vente :\n    nom : texte\n    prix : nombre\n\nprogramme :\n    variable ventes (tableau de vente) = lire tableau "ventes.csv"\n    variable r (tableau de vente) = requete sql :\n        SELECT TRIM(' ' FROM nom) AS nom, EXTRACT(YEAR FROM DATE '2026-01-01') + prix AS prix FROM ventes\n    afficher nombre de r\n`;
+      const rSain = compilerProjet(principal, (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), srcSain, {
+        lireMorceau: (c) => (existsSync(c) ? { octets: new Uint8Array(readFileSync(c)), complet: true } : undefined),
+      });
+      expect(rSain.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    });
+
+    // 2. Exécution Node (repli + DuckDB) et C : un fichier nommé littéralement « *.csv » ou une adresse https:// ne doit pas être ouvert.
+    dansDossierTemporaire((dossier) => {
+      writeFileSync(join(dossier, '*.csv'), 'nom;prix\nglob;1\n');
+      writeFileSync(join(dossier, 'secret.csv'), 'nom;prix\nautre;2\n');
+      for (const piege of ['*.csv', 'https://127.0.0.1:9999/a.csv']) {
+        const source = `type vente :\n    nom : texte\n    prix : nombre\n\nprogramme :\n    variable c = ${JSON.stringify(piege)}\n    variable t (tableau de vente) = lire tableau c\n    afficher nombre de t\n`;
+        const principal = join(dossier, 'glob.humalis');
+        writeFileSync(principal, source);
+        const r = compilerProjet(principal, (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), source);
+        expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+        writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'glob', source: 'glob.humalis' }).get('programme.mjs')!);
+
+        for (const envExtra of [{ HUMALIS_DONNEES: 'repli' }, { HUMALIS_DONNEES: '' }]) {
+          const lance = spawnSync(process.execPath, ['programme.mjs'], {
+            cwd: dossier,
+            encoding: 'utf8',
+            env: { ...process.env, ...envExtra },
+          });
+          expect(lance.status).not.toBe(0);
+          expect(lance.stderr).toMatch(/motif|adresse/i);
+        }
+      }
+
+      const duckdbC = process.env.HUMALIS_DUCKDB_C;
+      expect(Boolean(duckdbC && existsSync(duckdbC))).toBe(true);
+      const sourceGlob = `type vente :\n    nom : texte\n    prix : nombre\n\nprogramme :\n    variable c = "*.csv"\n    variable t (tableau de vente) = lire tableau c\n    afficher nombre de t\n`;
+      writeFileSync(join(dossier, 'glob.humalis'), sourceGlob);
+      const rGlob = compilerProjet(join(dossier, 'glob.humalis'), (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), sourceGlob);
+      const dossierC = join(dossier, 'c');
+      mkdirSync(dossierC, { recursive: true });
+      for (const [nom, contenu] of genererProgrammeC(rGlob.application!, { nom: 'glob', source: 'glob.humalis' })) writeFileSync(join(dossierC, nom), contenu);
+      const m = spawnSync('make', [`DUCKDB_C=${duckdbC}`, `CC=${process.env.CC || 'cc'}`], { cwd: dossierC, encoding: 'utf8' });
+      expect(m.status, m.stderr).toBe(0);
+      const execC = spawnSync(join(dossierC, 'programme'), [], { cwd: dossier, encoding: 'utf8' });
+      expect(execC.status).not.toBe(0);
+      expect(execC.stderr).toMatch(/motif|adresse/i);
+    });
+
+    // 3. Page web : premiereLigneHumalis ne lit que les premiers 64 Kio d'un fichier choisi via slice().
+    const debutScript = tableauxJs({ duckdb: false });
+    expect(debutScript).toContain('brut.slice(0, 65536).text()');
+
+    // 4. Apple et Android : cheminTableauHumalis ne renvoie jamais un chemin arbitraire brut s'il est absent du paquet.
+    dansDossierTemporaire((dossier) => {
+      const source = `type vente :\n    nom : texte\n\npage "accueil" :\n    calcul t (tableau de vente) = lire tableau "absent.csv"\n    tableau t par 10\n`;
+      const principal = join(dossier, 'app.humalis');
+      writeFileSync(principal, source);
+      const r = compilerProjet(principal, (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), source);
+      expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+      const { fichiers: apple } = genererProjetApple(r.application!, { nom: 'essai', source: 'app.humalis' });
+      const swift = [...apple.entries()].find(([k]) => k.endsWith('/TableauxPages.swift'))?.[1] ?? '';
+      expect(swift).toContain('func cheminTableauHumalis');
+      expect(swift).toContain('throw NSError(domain: "Humalis"');
+      const { fichiers: android } = genererProjetAndroid(r.application!, { nom: 'essai', source: 'app.humalis' });
+      const kotlin = [...android.entries()].find(([k]) => k.endsWith('/TableauxPages.kt'))?.[1] ?? '';
+      expect(kotlin).toContain('fun cheminTableauHumalis');
+      expect(kotlin).toContain('throw IllegalArgumentException');
     });
   }, 60_000);
 });
