@@ -1174,7 +1174,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   // La parole (IA7, P8 et P9) : la reconnaissance et les voix du système, sur l'appareil.
   // whisper.cpp (sources recopiées par la commande, compilées par le NDK) : seulement si la page transcrit avec un modèle.
   const modeleParole = emploiDeLaParole(application).transcrire !== undefined ? modeleDeTranscription(options.modelesIa) : undefined;
-  const whisperAndroid = modeleParole && options.whisperAndroid ? { modele: modeleParole } : undefined;
+  const whisperAndroid = modeleParole && options.whisperAndroid ? { modele: modeleParole, autoriserLocal: /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)([:/]|$)/i.test(modeleParole.reglage.adresse) } : undefined;
   if (utiliseParoleAndroid(application)) ecrireCode('Parole.kt', kotlin(paquet, paroleKotlin(application, whisperAndroid)));
   if (!whisperAndroid) diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Android'));
   ecrireCode('Systeme.kt', kotlin(paquet, SYSTEME_KT));

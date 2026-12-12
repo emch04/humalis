@@ -22,9 +22,22 @@ enum RefusTelechargementHumalis: Error, Sendable, Equatable {
     case reseau
 }
 
+private actor FileTelechargementHumalis {
+    static let commun = FileTelechargementHumalis()
+    private var enCours: [String: Task<URL, Error>] = [:]
+
+    func executer(_ cle: String, travail: @escaping @Sendable () async throws -> URL) async throws -> URL {
+        if let t = enCours[cle] { return try await t.value }
+        let t = Task { try await travail() }
+        enCours[cle] = t
+        defer { enCours.removeValue(forKey: cle) }
+        return try await t.value
+    }
+}
+
 /// Télécharge en flux vers un fichier : chaque morceau est écrit et haché à son arrivée ; au-delà de la taille maximale
 /// (annoncée ou reçue), le transfert est coupé et le fichier effacé. Une redirection vers une adresse qui n'est pas sûre
-/// est refusée. Rend l'empreinte SHA-256 (en hexadécimal) et le nombre d'octets reçus.
+/// ou une chaîne trop longue (> 5 redirections) est refusée. Rend l'empreinte SHA-256 (en hexadécimal) et le nombre d'octets reçus.
 final class TelechargementBorneHumalis: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let tailleMax: Int64
     private let estSure: @Sendable (URL) -> Bool
@@ -32,6 +45,7 @@ final class TelechargementBorneHumalis: NSObject, URLSessionDataDelegate, @unche
     private var hachage = SHA256()
     private var recus: Int64 = 0
     private var attendus: Int64 = -1
+    private var redirections = 0
     private var refus: RefusTelechargementHumalis?
     private var suite: CheckedContinuation<(empreinte: String, octets: Int64), Error>?
 
@@ -41,11 +55,18 @@ final class TelechargementBorneHumalis: NSObject, URLSessionDataDelegate, @unche
         self.estSure = estSure
     }
 
+    static func unParCle(_ cle: String, travail: @escaping @Sendable () async throws -> URL) async throws -> URL {
+        try await FileTelechargementHumalis.commun.executer(cle, travail: travail)
+    }
+
     static func telecharger(_ url: URL, vers destination: URL, tailleMax: Int64, estSure: @escaping @Sendable (URL) -> Bool) async throws -> (empreinte: String, octets: Int64) {
+        guard tailleMax > 0 else { throw RefusTelechargementHumalis.tropGrand }
+        guard estSure(url) else { throw RefusTelechargementHumalis.redirection }
         let fm = FileManager.default
-        try? fm.removeItem(at: destination)
-        guard fm.createFile(atPath: destination.path, contents: nil) else { throw RefusTelechargementHumalis.reseau }
-        let fichier = try FileHandle(forWritingTo: destination)
+        let temporaire = destination.deletingLastPathComponent().appendingPathComponent(".\\(destination.lastPathComponent).\\(UUID().uuidString)")
+        try? fm.removeItem(at: temporaire)
+        guard fm.createFile(atPath: temporaire.path, contents: nil) else { throw RefusTelechargementHumalis.reseau }
+        let fichier = try FileHandle(forWritingTo: temporaire)
         let travail = TelechargementBorneHumalis(fichier: fichier, tailleMax: tailleMax, estSure: estSure)
         // Une seule file pour le délégué : les morceaux arrivent l'un après l'autre.
         let file = OperationQueue()
@@ -53,13 +74,17 @@ final class TelechargementBorneHumalis: NSObject, URLSessionDataDelegate, @unche
         let session = URLSession(configuration: .ephemeral, delegate: travail, delegateQueue: file)
         defer { session.finishTasksAndInvalidate() }
         do {
-            return try await withCheckedThrowingContinuation { (suite: CheckedContinuation<(empreinte: String, octets: Int64), Error>) in
+            let resultat = try await withCheckedThrowingContinuation { (suite: CheckedContinuation<(empreinte: String, octets: Int64), Error>) in
                 file.addOperation {
                     travail.suite = suite
                     session.dataTask(with: url).resume()
                 }
             }
+            try? fm.removeItem(at: destination)
+            try fm.moveItem(at: temporaire, to: destination)
+            return resultat
         } catch {
+            try? fm.removeItem(at: temporaire)
             try? fm.removeItem(at: destination)
             throw error
         }
@@ -83,7 +108,13 @@ final class TelechargementBorneHumalis: NSObject, URLSessionDataDelegate, @unche
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-        if let url = request.url, estSure(url) { completionHandler(request) } else { completionHandler(nil) }
+        if let url = request.url, estSure(url), redirections < 5 {
+            redirections += 1
+            completionHandler(request)
+        } else {
+            refus = .redirection
+            completionHandler(nil)
+        }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

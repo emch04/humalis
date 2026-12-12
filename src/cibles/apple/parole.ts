@@ -276,10 +276,16 @@ enum ModeleTranscriptionHumalis {
     static let tailleMax: Int64 = ${tailleMax}
     static let autoriserLocal = ${w.autoriserLocal ? 'true' : 'false'}
 
+    static func estSha256Valide(_ valeur: String) -> Bool {
+        let propre = valeur.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard propre.count == 64 else { return false }
+        return propre.unicodeScalars.allSatisfy { ($0.value >= 48 && $0.value <= 57) || ($0.value >= 97 && $0.value <= 102) }
+    }
+
     static func estUrlSure(_ url: URL) -> Bool {
         guard url.user == nil, url.password == nil else { return false }
         let schema = (url.scheme ?? "").lowercased()
-        if schema == "https" { return url.host != nil }
+        if schema == "https" { return url.host?.isEmpty == false }
         if autoriserLocal, schema == "http", let hote = url.host?.lowercased() {
             return hote == "localhost" || hote == "127.0.0.1" || hote == "::1"
         }
@@ -299,45 +305,56 @@ enum ModeleTranscriptionHumalis {
     }
 
     static func cheminVerifie() async throws -> URL {
-        let fm = FileManager.default
-        var dossier = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("HumalisModeles", isDirectory: true)
-        try fm.createDirectory(at: dossier, withIntermediateDirectories: true)
-        var valeurs = URLResourceValues()
-        valeurs.isExcludedFromBackup = true
-        try? dossier.setResourceValues(valeurs)
-        let final = dossier.appendingPathComponent("\\(sha256).bin")
-        let partiel = dossier.appendingPathComponent("\\(sha256).bin.part")
-        // Un fichier déjà rangé est revérifié : altéré, il est effacé et téléchargé de nouveau.
-        if fm.fileExists(atPath: final.path) {
-            if taille(final) <= tailleMax, (try? empreinte(final)) == sha256 { return final }
-            try? fm.removeItem(at: final)
+        let shaAttendu = sha256.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard estSha256Valide(shaAttendu) else {
+            throw ErreurParoleHumalis(message: "Le modèle « \\(chemin) » n'a pas d'empreinte SHA-256 valide dans humalis.modeles.json.")
+        }
+        guard tailleMax > 0 else {
+            throw ErreurParoleHumalis(message: "Le modèle de transcription dépasse la taille maximale autorisée.")
         }
         guard let url = URL(string: adresse), estUrlSure(url) else {
             throw ErreurParoleHumalis(message: "L'adresse du modèle « \\(chemin) » doit utiliser https://.")
         }
-        do {
-            // En flux, borné : chaque morceau est haché et écrit à son arrivée, coupé au-delà de la taille maximale.
-            let recu: (empreinte: String, octets: Int64)
+        let fm = FileManager.default
+        var dossierMutable = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("HumalisModeles", isDirectory: true)
+        try fm.createDirectory(at: dossierMutable, withIntermediateDirectories: true)
+        var valeurs = URLResourceValues()
+        valeurs.isExcludedFromBackup = true
+        try? dossierMutable.setResourceValues(valeurs)
+        let dossier = dossierMutable
+        let final = dossier.appendingPathComponent("\\(shaAttendu).bin")
+        return try await TelechargementBorneHumalis.unParCle("parole:\\(shaAttendu)") {
+            let fm = FileManager.default
+            let partiel = dossier.appendingPathComponent("\\(shaAttendu).bin.\\(UUID().uuidString).part")
+            // Un fichier déjà rangé est revérifié : altéré, il est effacé et téléchargé de nouveau.
+            if fm.fileExists(atPath: final.path) {
+                if taille(final) <= tailleMax, (try? empreinte(final)) == shaAttendu { return final }
+                try? fm.removeItem(at: final)
+            }
             do {
-                recu = try await TelechargementBorneHumalis.telecharger(url, vers: partiel, tailleMax: tailleMax, estSure: { ModeleTranscriptionHumalis.estUrlSure($0) })
-            } catch let refus as RefusTelechargementHumalis {
-                switch refus {
-                case .tropGrand: throw ErreurParoleHumalis(message: "Le modèle de transcription dépasse la taille maximale autorisée.")
-                case .interrompu: throw ErreurParoleHumalis(message: "Le téléchargement du modèle de transcription a été interrompu.")
-                default: throw ErreurParoleHumalis(message: "Le téléchargement du modèle de transcription a échoué.")
+                // En flux, borné : chaque morceau est haché et écrit à son arrivée, coupé au-delà de la taille maximale.
+                let recu: (empreinte: String, octets: Int64)
+                do {
+                    recu = try await TelechargementBorneHumalis.telecharger(url, vers: partiel, tailleMax: tailleMax, estSure: { ModeleTranscriptionHumalis.estUrlSure($0) })
+                } catch let refus as RefusTelechargementHumalis {
+                    switch refus {
+                    case .tropGrand: throw ErreurParoleHumalis(message: "Le modèle de transcription dépasse la taille maximale autorisée.")
+                    case .interrompu: throw ErreurParoleHumalis(message: "Le téléchargement du modèle de transcription a été interrompu.")
+                    default: throw ErreurParoleHumalis(message: "Le téléchargement du modèle de transcription a échoué.")
+                    }
                 }
+                guard recu.empreinte == shaAttendu else {
+                    throw ErreurParoleHumalis(message: "L'empreinte SHA-256 du modèle « \\(chemin) » ne correspond pas : fichier refusé et effacé.")
+                }
+                try? fm.removeItem(at: final)
+                try fm.moveItem(at: partiel, to: final)
+                return final
+            } catch {
+                try? fm.removeItem(at: partiel)
+                try? fm.removeItem(at: final)
+                throw error
             }
-            guard recu.empreinte == sha256 else {
-                throw ErreurParoleHumalis(message: "L'empreinte SHA-256 du modèle « \\(chemin) » ne correspond pas : fichier refusé et effacé.")
-            }
-            try? fm.removeItem(at: final)
-            try fm.moveItem(at: partiel, to: final)
-            return final
-        } catch {
-            try? fm.removeItem(at: partiel)
-            try? fm.removeItem(at: final)
-            throw error
         }
     }
 }

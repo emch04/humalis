@@ -409,46 +409,50 @@ final class IaAppareil: @unchecked Sendable {
         guard let url = URL(string: reglage.adresse), Self.estUrlSure(url, autoriserLocal: autoriserLocal) else {
             throw ErreurHumalis.refus("L'adresse du modèle « \\(reglage.chemin) » doit utiliser https://.")
         }
+        guard reglage.tailleMaxOctets > 0 else {
+            throw ErreurHumalis.refus("Le modèle dépasse la taille maximale autorisée.")
+        }
         let ext = reglage.chemin.lowercased().hasSuffix(".onnx") ? "onnx" : "gguf"
         let dossier = try dossierModeles()
         let finalUrl = dossier.appendingPathComponent("\\(shaAttendu).\\(ext)")
-        let partUrl = dossier.appendingPathComponent("\\(shaAttendu).\\(ext).part")
-        let fm = FileManager.default
-
-        if fm.fileExists(atPath: finalUrl.path) {
-            let taille = (try? fm.attributesOfItem(atPath: finalUrl.path)[.size] as? Int64) ?? Int64.max
-            if taille <= reglage.tailleMaxOctets, let actuel = try? sha256Fichier(finalUrl), actuel == shaAttendu {
-                return finalUrl
-            }
-            try? fm.removeItem(at: finalUrl)
-        }
-
-        try? fm.removeItem(at: partUrl)
-        do {
-            // En flux, borné : chaque morceau est haché et écrit à son arrivée, coupé au-delà de la taille maximale.
-            let recu: (empreinte: String, octets: Int64)
-            do {
-                let local = autoriserLocal
-                recu = try await TelechargementBorneHumalis.telecharger(url, vers: partUrl, tailleMax: reglage.tailleMaxOctets, estSure: { IaAppareil.estUrlSure($0, autoriserLocal: local) })
-            } catch let refus as RefusTelechargementHumalis {
-                switch refus {
-                case .tropGrand: throw ErreurHumalis.refus("Le modèle dépasse la taille maximale autorisée.")
-                case .interrompu: throw ErreurHumalis.refus("Téléchargement du modèle interrompu avant la fin.")
-                case .redirection: throw ErreurHumalis.refus("Redirection refusée : le modèle doit rester en https://.")
-                case .statut(let code): throw ErreurHumalis.refus("Le téléchargement du modèle a échoué (statut \\(code)).")
-                case .reseau: throw ErreurHumalis.refus("Le téléchargement du modèle a échoué.")
+        let local = autoriserLocal
+        return try await TelechargementBorneHumalis.unParCle("ia:\\(shaAttendu).\\(ext)") {
+            let fm = FileManager.default
+            let partUrl = dossier.appendingPathComponent("\\(shaAttendu).\\(ext).\\(UUID().uuidString).part")
+            if fm.fileExists(atPath: finalUrl.path) {
+                let taille = (try? fm.attributesOfItem(atPath: finalUrl.path)[.size] as? Int64) ?? Int64.max
+                if taille <= reglage.tailleMaxOctets, let actuel = try? self.sha256Fichier(finalUrl), actuel == shaAttendu {
+                    return finalUrl
                 }
+                try? fm.removeItem(at: finalUrl)
             }
-            guard recu.empreinte == shaAttendu else {
-                throw ErreurHumalis.refus("L'empreinte SHA-256 du modèle « \\(reglage.chemin) » ne correspond pas : fichier refusé et effacé.")
-            }
-            try? fm.removeItem(at: finalUrl)
-            try fm.moveItem(at: partUrl, to: finalUrl)
-            return finalUrl
-        } catch {
+
             try? fm.removeItem(at: partUrl)
-            try? fm.removeItem(at: finalUrl)
-            throw error
+            do {
+                // En flux, borné : chaque morceau est haché et écrit à son arrivée, coupé au-delà de la taille maximale.
+                let recu: (empreinte: String, octets: Int64)
+                do {
+                    recu = try await TelechargementBorneHumalis.telecharger(url, vers: partUrl, tailleMax: reglage.tailleMaxOctets, estSure: { IaAppareil.estUrlSure($0, autoriserLocal: local) })
+                } catch let refus as RefusTelechargementHumalis {
+                    switch refus {
+                    case .tropGrand: throw ErreurHumalis.refus("Le modèle dépasse la taille maximale autorisée.")
+                    case .interrompu: throw ErreurHumalis.refus("Téléchargement du modèle interrompu avant la fin.")
+                    case .redirection: throw ErreurHumalis.refus("Redirection refusée : le modèle doit rester en https://.")
+                    case .statut(let code): throw ErreurHumalis.refus("Le téléchargement du modèle a échoué (statut \\(code)).")
+                    case .reseau: throw ErreurHumalis.refus("Le téléchargement du modèle a échoué.")
+                    }
+                }
+                guard recu.empreinte == shaAttendu else {
+                    throw ErreurHumalis.refus("L'empreinte SHA-256 du modèle « \\(reglage.chemin) » ne correspond pas : fichier refusé et effacé.")
+                }
+                try? fm.removeItem(at: finalUrl)
+                try fm.moveItem(at: partUrl, to: finalUrl)
+                return finalUrl
+            } catch {
+                try? fm.removeItem(at: partUrl)
+                try? fm.removeItem(at: finalUrl)
+                throw error
+            }
         }
     }
 

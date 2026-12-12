@@ -25,6 +25,7 @@ const k = chaineKotlin;
 /** whisper.cpp sur Android : le modèle déclaré (ses sources sont compilées par le NDK dans le projet). */
 export interface WhisperAndroid {
   modele: { chemin: string; reglage: ReglageModeleIa };
+  autoriserLocal?: boolean;
 }
 
 export function paroleKotlin(application: Application, whisper?: WhisperAndroid): string {
@@ -392,12 +393,21 @@ object ModeleTranscriptionHumalis {
     private const val ADRESSE = ${k(adresseServeur(r.adresse))}
     private const val SHA256 = ${k(r.sha256)}
     private const val TAILLE_MAX = ${(r.tailleMaxMo ?? TAILLE_MAX_MO_DEFAUT) * 1024 * 1024}L
+    private const val AUTORISER_LOCAL = ${w.autoriserLocal ? 'true' : 'false'}
+    private val verrou = java.util.concurrent.locks.ReentrantLock()
+
+    private fun estSha256Valide(valeur: String): Boolean {
+        val propre = valeur.trim().lowercase()
+        return propre.length == 64 && propre.all { it in '0'..'9' || it in 'a'..'f' }
+    }
 
     private fun estSure(url: java.net.URL): Boolean {
-        if (url.userInfo != null) return false
+        if (!url.userInfo.isNullOrEmpty()) return false
+        val hote = url.host?.lowercase() ?: return false
+        if (hote.isBlank()) return false
         if (url.protocol == "https") return true
-        // Un essai sur l'ordinateur : l'émulateur l'appelle 10.0.2.2.
-        return url.protocol == "http" && url.host in setOf("10.0.2.2", "localhost", "127.0.0.1")
+        // Un essai sur l'ordinateur : l'émulateur l'appelle 10.0.2.2 (seulement si autorisé).
+        return AUTORISER_LOCAL && url.protocol == "http" && hote in setOf("10.0.2.2", "localhost", "127.0.0.1", "::1")
     }
 
     private fun empreinte(fichier: File): String {
@@ -414,60 +424,81 @@ object ModeleTranscriptionHumalis {
     }
 
     fun cheminVerifie(): File {
-        val dossier = File(Appli.contexte.filesDir, "humalis_modeles").apply { mkdirs() }
-        val final = File(dossier, "#{SHA256}.bin")
-        val partiel = File(dossier, "#{SHA256}.bin.part")
-        // Un fichier déjà rangé est revérifié : altéré, il est effacé et téléchargé de nouveau.
-        if (final.exists()) {
-            if (final.length() <= TAILLE_MAX && empreinte(final) == SHA256) return final
-            final.delete()
+        val shaAttendu = SHA256.trim().lowercase()
+        if (!estSha256Valide(shaAttendu)) {
+            throw ErreurParoleHumalis("Le modèle « #{CHEMIN} » n'a pas d'empreinte SHA-256 valide dans humalis.modeles.json.")
         }
-        var url = java.net.URL(ADRESSE)
-        if (!estSure(url)) throw ErreurParoleHumalis("L'adresse du modèle « #{CHEMIN} » doit utiliser https://.")
+        if (TAILLE_MAX <= 0L) {
+            throw ErreurParoleHumalis("Le modèle de transcription dépasse la taille maximale autorisée.")
+        }
+        val urlInitiale = try { java.net.URL(ADRESSE) } catch (_: Exception) { throw ErreurParoleHumalis("L'adresse du modèle « #{CHEMIN} » doit utiliser https://.") }
+        if (!estSure(urlInitiale)) throw ErreurParoleHumalis("L'adresse du modèle « #{CHEMIN} » doit utiliser https://.")
+        verrou.lock()
         try {
-            var connexion: java.net.HttpURLConnection
-            var sauts = 0
-            while (true) {
-                connexion = url.openConnection() as java.net.HttpURLConnection
-                connexion.instanceFollowRedirects = false
-                connexion.connectTimeout = 15_000
-                connexion.readTimeout = 60_000
-                val statut = connexion.responseCode
-                if (statut in 300..399) {
-                    val suivante = connexion.getHeaderField("Location")?.let { java.net.URL(url, it) }
-                    connexion.disconnect()
-                    if (suivante == null || !estSure(suivante) || ++sauts > 5) throw ErreurParoleHumalis("Redirection refusée : le modèle doit rester en https://.")
-                    url = suivante
-                    continue
-                }
-                if (statut !in 200..299) throw ErreurParoleHumalis("Le téléchargement du modèle de transcription a échoué (statut #{statut}).")
-                break
+            val dossier = File(Appli.contexte.filesDir, "humalis_modeles").apply { mkdirs() }
+            val final = File(dossier, "#{shaAttendu}.bin")
+            // Un fichier déjà rangé est revérifié : altéré, il est effacé et téléchargé de nouveau.
+            if (final.exists()) {
+                if (final.length() <= TAILLE_MAX && empreinte(final) == shaAttendu) return final
+                final.delete()
             }
-            val attendu = connexion.contentLengthLong
-            if (attendu > TAILLE_MAX) throw ErreurParoleHumalis("Le modèle de transcription dépasse la taille maximale autorisée.")
-            var lus = 0L
-            connexion.inputStream.use { entree ->
-                partiel.outputStream().use { sortie ->
-                    val tampon = ByteArray(1 shl 16)
-                    while (true) {
-                        val n = entree.read(tampon)
-                        if (n < 0) break
-                        lus += n
-                        if (lus > TAILLE_MAX) throw ErreurParoleHumalis("Le modèle de transcription dépasse la taille maximale autorisée.")
-                        sortie.write(tampon, 0, n)
+            val partiel = File.createTempFile(shaAttendu, ".part", dossier)
+            var url = urlInitiale
+            var connexion: java.net.HttpURLConnection? = null
+            try {
+                var sauts = 0
+                while (true) {
+                    val c = url.openConnection() as java.net.HttpURLConnection
+                    connexion = c
+                    c.instanceFollowRedirects = false
+                    c.connectTimeout = 15_000
+                    c.readTimeout = 60_000
+                    val statut = c.responseCode
+                    if (statut in 300..399) {
+                        val suivant = c.getHeaderField("Location")
+                        c.disconnect()
+                        val suivante = suivant?.let { java.net.URL(url, it) }
+                        if (suivante == null || !estSure(suivante) || ++sauts > 5) throw ErreurParoleHumalis("Redirection refusée : le modèle doit rester en https://.")
+                        url = suivante
+                        continue
+                    }
+                    if (statut !in 200..299) throw ErreurParoleHumalis("Le téléchargement du modèle de transcription a échoué (statut #{statut}).")
+                    break
+                }
+                val c = connexion ?: throw ErreurParoleHumalis("Le téléchargement du modèle de transcription a échoué.")
+                val attendu = c.contentLengthLong
+                if (attendu > TAILLE_MAX) throw ErreurParoleHumalis("Le modèle de transcription dépasse la taille maximale autorisée.")
+                val hachage = java.security.MessageDigest.getInstance("SHA-256")
+                var lus = 0L
+                c.inputStream.use { entree ->
+                    partiel.outputStream().use { sortie ->
+                        val tampon = ByteArray(1 shl 16)
+                        while (true) {
+                            val n = entree.read(tampon)
+                            if (n < 0) break
+                            lus += n
+                            if (lus > TAILLE_MAX) throw ErreurParoleHumalis("Le modèle de transcription dépasse la taille maximale autorisée.")
+                            hachage.update(tampon, 0, n)
+                            sortie.write(tampon, 0, n)
+                        }
                     }
                 }
+                if (attendu > 0 && lus != attendu) throw ErreurParoleHumalis("Le téléchargement du modèle de transcription a été interrompu.")
+                val calcule = hachage.digest().joinToString("") { "%02x".format(it) }
+                if (calcule != shaAttendu) throw ErreurParoleHumalis("L'empreinte SHA-256 du modèle « #{CHEMIN} » ne correspond pas : fichier refusé et effacé.")
+                if (final.exists()) final.delete()
+                if (!partiel.renameTo(final)) throw ErreurParoleHumalis("Le modèle de transcription ne peut pas être rangé sur l'appareil.")
+                return final
+            } catch (e: Exception) {
+                partiel.delete()
+                final.delete()
+                if (e is ErreurParoleHumalis) throw e
+                throw ErreurParoleHumalis("Le téléchargement du modèle de transcription a échoué.")
+            } finally {
+                connexion?.disconnect()
             }
-            connexion.disconnect()
-            if (attendu > 0 && lus != attendu) throw ErreurParoleHumalis("Le téléchargement du modèle de transcription a été interrompu.")
-            if (empreinte(partiel) != SHA256) throw ErreurParoleHumalis("L'empreinte SHA-256 du modèle « #{CHEMIN} » ne correspond pas : fichier refusé et effacé.")
-            if (!partiel.renameTo(final)) throw ErreurParoleHumalis("Le modèle de transcription ne peut pas être rangé sur l'appareil.")
-            return final
-        } catch (e: Exception) {
-            partiel.delete()
-            final.delete()
-            if (e is ErreurParoleHumalis) throw e
-            throw ErreurParoleHumalis("Le téléchargement du modèle de transcription a échoué.")
+        } finally {
+            verrou.unlock()
         }
     }
 }
