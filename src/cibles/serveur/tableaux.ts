@@ -48,7 +48,7 @@ const existeSourceHumalis = (source) => {
   const chemin = cheminSurHumalis(source);
   return existsSync(chemin) && statSync(chemin).isFile();
 };
-const cheminPourDuckdbHumalis = (source) => cheminSurHumalis(source);
+const cheminPourDuckdbHumalis = (source) => cheminExactHumalis(cheminSurHumalis(source));
 
 /** La première ligne d'un fichier (sans le lire en entier). */
 function premiereLigneHumalis(source) {

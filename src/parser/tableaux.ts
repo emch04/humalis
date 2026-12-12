@@ -311,6 +311,29 @@ function lireFenetre(flux: FluxTokens, outils: OutilsTableau): Expression | unde
   return { type: 'OperationTableau', operation: 'fenetre', source, noms: [sorte], ...(cles ? { cles } : {}), ...(lignes ? { autre: lignes } : {}), ...(decroissant ? { decroissant: true as const } : {}), ligne };
 }
 
+/** Les fonctions de DuckDB qui lisent un fichier, exécutent une autre requête ou montrent les réglages du moteur. */
+const FONCTIONS_HORS_TABLEAUX = /"?\b(read_\w+|parquet_\w+|glob|sniff_csv|query|query_table|json_execute_serialized_sql|seq_scan|arrow_scan\w*|duckdb_\w+|pragma_\w+|which_secret|(?:sqlite|postgres|mysql|iceberg|delta)_\w+)"?\s*\(/i;
+/** Un fichier nommé à la place d'un tableau : FROM 'ventes.csv', JOIN "dossier/ventes.parquet", FROM ventes, 'autre.csv'. */
+const FICHIER_COMME_TABLEAU = /\b(?:FROM|JOIN)\s+(?:[\w".]+(?:\s+(?:AS\s+)?\w+)?\s*,\s*)*(?:'|"[^"]*[./\\:*][^"]*")/gi;
+
+/**
+ * Une « requete sql » lit les tableaux du programme : un fichier passe par « lire tableau », qui contrôle son chemin et ses
+ * colonnes. C'est un garde-fou pour qui écrit la requête (une valeur « {…} » est toujours un paramètre, jamais du SQL) ;
+ * COPY, INSERT ou DELETE échouent d'eux-mêmes : la requête est mise entre parenthèses, où DuckDB n'accepte qu'une lecture.
+ */
+function refuserLectureDeFichier(sql: string, ligne: number): void {
+  const sansTextes = sql.replace(/'(?:[^']|'')*'/g, "''");
+  let trouve: string | undefined = FONCTIONS_HORS_TABLEAUX.exec(sansTextes)?.[1];
+  FICHIER_COMME_TABLEAU.lastIndex = 0;
+  for (let m; !trouve && (m = FICHIER_COMME_TABLEAU.exec(sansTextes)); ) {
+    const avant = sansTextes.slice(0, m.index);
+    // « nom IS DISTINCT FROM 'x' », « TRIM(' ' FROM nom) », « EXTRACT(year FROM '2026-01-01') » : FROM n'y désigne pas un tableau.
+    if (/\bIS\s+(?:NOT\s+)?DISTINCT\s*$/i.test(avant) || /\b(?:TRIM|SUBSTRING|OVERLAY|EXTRACT)\s*\([^()]*$/i.test(avant)) continue;
+    trouve = 'FROM un fichier';
+  }
+  if (trouve) throw new ErreurSyntaxique(`une « requete sql » lit les tableaux du programme, pas un fichier ni le moteur (${trouve}) : lisez d’abord le fichier avec « lire tableau ».`, ligne);
+}
+
 /**
  * Le SQL d'une « requete sql : » : une seule requête de lecture (SELECT, WITH ou FROM). Chaque « {valeur} » hors des
  * apostrophes devient un paramètre lié ?{n} ; entre apostrophes, il est refusé (il serait collé dans le texte).
@@ -379,20 +402,7 @@ function lireSql(sql: string, ligneSql: number, ligne: number): Expression {
   if (premier !== 'SELECT' && premier !== 'WITH' && premier !== 'FROM') {
     throw new ErreurSyntaxique(`une « requete sql » lit des données : elle commence par SELECT, WITH ou FROM${premier ? ` (et non ${premier})` : ''}.`, ligne);
   }
-  const motInterdit = /\b(ATTACH|DETACH|INSTALL|LOAD|PRAGMA|COPY|EXPORT|IMPORT|CREATE|DROP|ALTER|INSERT|UPDATE|DELETE|TRUNCATE|MERGE|REPLACE|CALL|SET|USE|VACUUM|CHECKPOINT)\b/i.exec(texte);
-  if (motInterdit) {
-    throw new ErreurSyntaxique(`une « requete sql » lit des données : « ${motInterdit[1]!.toUpperCase()} » n’est pas autorisé ici.`, ligne);
-  }
-  const fonctionFichier = /\b(read_csv|read_csv_auto|read_parquet|read_json|read_json_auto|read_json_objects|read_ndjson|read_ndjson_auto|read_ndjson_objects|read_text|read_blob|glob|parquet_scan|parquet_metadata|parquet_schema|parquet_kv_metadata|parquet_file_metadata|sqlite_scan|sqlite_attach|postgres_scan|postgres_query|mysql_scan|mysql_query|duckdb_secrets|duckdb_extensions|duckdb_settings|iceberg_scan|delta_scan|copy_to|write_parquet)\s*\(/i.exec(texte);
-  if (fonctionFichier) {
-    throw new ErreurSyntaxique(`une « requete sql » lit les tableaux du programme, pas un fichier directement (${fonctionFichier[1]}).`, ligne);
-  }
-  const reScan = /\b(FROM|JOIN)\s+'[^']*'/gi;
-  for (let m; (m = reScan.exec(sansCommentaires)); ) {
-    const avant = sansCommentaires.slice(0, m.index);
-    if (m[1]!.toUpperCase() === 'FROM' && /(?:TRIM|SUBSTRING|OVERLAY|EXTRACT)\s*\([^()]*$/i.test(avant)) continue;
-    throw new ErreurSyntaxique('une « requete sql » lit les tableaux du programme, pas un fichier directement (« lire tableau » d’abord).', ligne);
-  }
+  refuserLectureDeFichier(sansCommentaires, ligne);
   // Les mots du SQL (hors chaînes et commentaires) : l'analyse y reconnaît les tableaux du programme.
   const noms = [...new Set(texte.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [])];
   return { type: 'OperationTableau', operation: 'sql', source: { type: 'Chaine', parties: [{ type: 'texte', valeur: sortie.trim().replace(/;\s*$/, '') }], ligne }, parametres, noms, ligne };

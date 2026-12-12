@@ -60,7 +60,6 @@ export const C_TABLEAUX = String.raw`/*
  */
 #include "humalis-tableaux.h"
 #include "duckdb.h"
-#include <ctype.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -237,7 +236,6 @@ static void ht_ouvrir(void) {
   duckdb_set_config(reglages, "allow_community_extensions", "false");
   duckdb_set_config(reglages, "allow_persistent_secrets", "false");
   duckdb_set_config(reglages, "disabled_filesystems", "HTTPFileSystem,S3FileSystem,HuggingFaceFileSystem");
-  duckdb_set_config(reglages, "memory_limit", "512MB");
   char *probleme = NULL;
   if (duckdb_open_ext(NULL, &ht_base, reglages, &probleme) == DuckDBError) {
     duckdb_destroy_config(&reglages);
@@ -689,13 +687,26 @@ static void ht_case_decimale(HtTexte *sql, const char *brut, const char *nom, co
 
 static bool ht_est(const HColT *col, const char *type) { return strcmp(col->type, type) == 0; }
 
+/* Le nom exact d'un fichier pour DuckDB : « ventes [2026].csv » n'est pas un motif (il lirait « ventes 2.csv »). */
+static HValeur ht_chemin_exact(HValeur v) {
+  const char *chemin = h_chemin(v);
+  if (!strpbrk(chemin, "*?[")) return v;
+  HtTexte exact = { 0 };
+  for (const char *p = chemin; *p; p++) {
+    if (*p == '*' || *p == '?' || *p == '[') { ht_ajouter_c(&exact, "["); ht_ajouter(&exact, p, 1); ht_ajouter_c(&exact, "]"); }
+    else ht_ajouter(&exact, p, 1);
+  }
+  HValeur r = h_texte_n(exact.c, strlen(exact.c));
+  free(exact.c);
+  return r;
+}
+
 /* La lecture d'un fichier en SQL : les colonnes voulues, renommées et typées, et leur ordre dans le fichier (__rang). */
 static void ht_lecture_sql(HtTexte *sql, const HNoeudT *n, const char *chemin) {
-  if (strpbrk(chemin, "*?[")) h_erreur("le chemin « %s » ne peut pas contenir de motif « * », « ? » ou « [ » (ligne %d).", chemin, n->ligne);
-  if (isalpha((unsigned char)chemin[0]) && isalpha((unsigned char)chemin[1])) {
-    const char *p = chemin + 2;
-    while (*p && (isalnum((unsigned char)*p) || *p == '+' || *p == '.' || *p == '-')) p++;
-    if (*p == ':') h_erreur("« %s » est une adresse : un tableau se lit dans un fichier (ligne %d).", chemin, n->ligne);
+  /* Une adresse n'est pas un fichier : DuckDB ne doit jamais la recevoir. */
+  const char *apres = strstr(chemin, "://");
+  if (apres && apres > chemin + 1 && strspn(chemin, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-") == (size_t)(apres - chemin)) {
+    h_erreur("« %s » est une adresse : un tableau se lit dans un fichier (ligne %d).", chemin, n->ligne);
   }
   const char *format = ht_format(n, chemin);
   FILE *existe = fopen(chemin, "rb");
@@ -884,7 +895,7 @@ static const char *ht_nommer(HtRequete *q, HTab *t) {
     ht_lecture_sql(&lecture, n, h_chemin(t->val[0]));
     ht_remplacer(&sql, lecture.c, decalage, e0, e1, 0, NULL);
     free(lecture.c);
-    ht_parametre(q, t->val[0]);
+    ht_parametre(q, ht_chemin_exact(t->val[0]));
   } else if (strcmp(n->op, "liste") == 0) {
     HValeur liste = t->val[0];
     if (liste.genre != H_LISTE) h_erreur("« en tableau de » attend une liste de fiches (ligne %d).", n->ligne);

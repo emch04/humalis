@@ -121,6 +121,23 @@ describe('Revue 4.1.0 — Robotique, ROS 2 et Gazebo : attaques', () => {
     const sdfInf = `<sdf><world name="w"><model name="m"><link name="l"><inertial><mass>1e308</mass></inertial><collision><geometry><sphere><radius>Infinity</radius></sphere></geometry></collision></link></model></world></sdf>`;
     expect(() => importerSdf(sdfInf, 'piege.sdf')).toThrow(/nombre|positif|borne/i);
 
+    // Une seule faute à la fois : chaque contrôle agit seul.
+    const urdf = (masse: string, inertie: string, forme: string, limite = '') => `<robot name="r"><link name="base"><inertial><mass value="${masse}"/><inertia ixx="0.1" iyy="0.1" izz="0.1" ixy="${inertie}" ixz="0" iyz="0"/></inertial><collision><geometry>${forme}</geometry></collision></link>${limite ? `<link name="bras"><inertial><mass value="1"/></inertial></link><joint name="j" type="prismatic"><parent link="base"/><child link="bras"/><axis xyz="0 0 1"/>${limite}</joint>` : ''}</robot>`;
+    const boite = '<box size="0.3 0.2 0.1"/>';
+    expect(() => importerUrdf(urdf('2', '0', boite, '<limit lower="-1" upper="1"/>'), 'sain.urdf', 'r')).not.toThrow();
+    for (const [masse, inertie, forme, limite] of [
+      ['Infinity', '0', boite], ['-1', '0', boite], ['1e308', '0', boite], ['2', 'NaN', boite], ['2', '1e308', boite],
+      ['2', '0', '<cylinder radius="-1" length="1"/>'], ['2', '0', '<cylinder radius="1" length="1e308"/>'], ['2', '0', '<sphere radius="Infinity"/>'], ['2', '0', '<sphere radius="0"/>'],
+      ['2', '0', '<box size="1 -1 1"/>'], ['2', '0', boite, '<limit lower="NaN" upper="1"/>'], ['2', '0', boite, '<limit lower="0" upper="Infinity"/>'],
+    ] as const) expect(() => importerUrdf(urdf(masse, inertie, forme, limite), 'piege.urdf', 'r'), `${masse} ${inertie} ${forme} ${limite}`).toThrow(/piege\.urdf, ligne \d+/);
+    // « ±1e16 », l'usage pour « sans limite », ne borne rien ; une borne d'un seul côté reste.
+    const bornes = (limite: string) => JSON.stringify(importerUrdf(urdf('2', '0', boite, limite), 'r.urdf', 'r'));
+    expect(bornes('<limit lower="-1e+16" upper="1e+16"/>')).not.toContain('"borne"');
+    expect(bornes('<limit lower="-1" upper="1e+16"/>')).toContain('"borne":[-1,1000000]');
+    const mjcf = (attributs: string) => `<mujoco><worldbody><body name="b" pos="0 0 0"><inertial pos="0 0 0" mass="1"/><joint type="slide" ${attributs}/><geom type="box" size="1 1 1"/></body></worldbody></mujoco>`;
+    expect(() => importerMjcfRobot(mjcf('stiffness="5e6" range="-1e7 1e7" damping="0.1"'), 'sain.xml', 'r')).not.toThrow();
+    for (const faute of ['stiffness="NaN"', 'range="-1 Infinity"', 'damping="1e308"', 'axis=""', 'pos="0 0 x"']) expect(() => importerMjcfRobot(mjcf(faute), 'piege.xml', 'r'), faute).toThrow(/piege\.xml, ligne \d+/);
+
     // Cas sain voisin : URDF et MJCF valides restent acceptés.
     const urdfSain = `<robot name="r"><link name="base"><inertial><mass value="2"/><inertia ixx="0.1" iyy="0.1" izz="0.1" ixy="0" ixz="0" iyz="0"/></inertial><collision><geometry><box size="0.3 0.2 0.1"/></geometry></collision></link></robot>`;
     expect(importerUrdf(urdfSain, 'sain.urdf', 'r').racine.nom).toBe('r/base');

@@ -351,7 +351,7 @@ function compilerLeFichier(chemin: string, source: string, ecrireVerrou = false)
         if (!Number.isFinite(taille) || taille <= 0) return undefined;
         const cible = resolve(autre);
         const rel = relative(dossierProjet, cible);
-        if (rel === '' || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel) || lstatSync(cible).isSymbolicLink() || !statSync(cible).isFile()) return undefined;
+        if (rel === '' || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel) || !statSync(cible).isFile()) return undefined;
         if (racineReelleProjet) {
           const relReel = relative(racineReelleProjet, realpathSync(cible));
           if (!relReel || relReel === '..' || relReel.startsWith('..' + sep) || isAbsolute(relReel)) return undefined;

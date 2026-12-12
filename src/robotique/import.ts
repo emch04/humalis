@@ -77,9 +77,22 @@ const nombreBorne = (texte: string | undefined, fichier: string, ligne: number, 
   return v;
 };
 
+/** Une borne d'articulation : « lower="-1e16" upper="1e16" » (l'usage pour « sans limite ») ne borne rien. */
+const bornesArticulation = (limite: ElementXml, fichier: string): [number, number] | undefined => {
+  const lire = (cle: 'lower' | 'upper', quoi: string): number => {
+    const texte = limite.attributs[cle];
+    const v = Number(texte ?? 0);
+    if (texte !== undefined && (!texte.trim() || !Number.isFinite(v))) throw new ErreurXml(`${fichier}, ligne ${limite.ligne} : ${quoi} est un nombre fini (« ${texte} »).`);
+    return Math.max(-1e6, Math.min(1e6, v));
+  };
+  const [bas, haut] = [lire('lower', 'la borne basse (lower)'), lire('upper', 'la borne haute (upper)')];
+  return bas === -1e6 && haut === 1e6 ? undefined : [bas, haut];
+};
+
 const suiteNombres = (texte: string, fichier: string, ligne: number, quoi: string): string => {
   const parts = texte.trim().split(/\s+/);
-  if (!texte.trim() || parts.some((p) => !Number.isFinite(Number(p)) || Math.abs(Number(p)) > 1e6)) {
+  // 1e10 est la plus grande valeur que MuJoCo accepte (mjMAXVAL) : une raideur ou une course s'écrit parfois au-delà de 1e6.
+  if (!texte.trim() || parts.some((p) => !Number.isFinite(Number(p)) || Math.abs(Number(p)) > 1e10)) {
     throw new ErreurXml(`${fichier}, ligne ${ligne} : ${quoi} contient des nombres non finis ou hors bornes (« ${texte} »).`);
   }
   return parts.map((p) => n(Number(p))).join(' ');
@@ -148,7 +161,7 @@ export function importerUrdf(source: string, fichier: string, robot: string): Im
       if (genre === 'revolute' || genre === 'continuous' || genre === 'prismatic') {
         const axe = nombres(enfant(joint, 'axis')?.attributs.xyz, 3, fichier, joint.ligne, 'l\'axe', [1, 0, 0]) as [number, number, number];
         const limite = enfant(joint, 'limit');
-        const borne = genre !== 'continuous' && limite ? [nombreBorne(limite.attributs.lower, fichier, limite.ligne, 'la borne basse (lower)', 0), nombreBorne(limite.attributs.upper, fichier, limite.ligne, 'la borne haute (upper)', 0)] as [number, number] : undefined;
+        const borne = genre !== 'continuous' && limite ? bornesArticulation(limite, fichier) : undefined;
         const dyn = enfant(joint, 'dynamics');
         const amortissement = nombreBorne(dyn?.attributs.damping, fichier, dyn?.ligne ?? joint.ligne, 'l\'amortissement', 0);
         c.articulation = { nom: nommer(robot, joint.attributs.name ?? nomLien), genre: genre === 'prismatic' ? 'slide' : 'hinge', axe, ...(borne && borne[1] > borne[0] ? { borne } : {}), ...(amortissement > 0 ? { amortissement } : {}) };

@@ -3,7 +3,7 @@
  * (« lire tableau "ventes.csv" », recopiés sous public/humalis/donnees/), et les extensions de DuckDB-WASM (icu,
  * parquet, json), que le site héberge lui-même quand on les lui fournit (HUMALIS_DUCKDB_EXTENSIONS).
  */
-import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { EXTENSIONS_DUCKDB_WASM, VERSION_DUCKDB_WASM } from '../cibles/moteur/tableaux.js';
 
@@ -48,7 +48,7 @@ export function donneesDesTableaux(racine: unknown, dossier: string): { fichiers
       continue;
     }
     const complet = resolve(dossier, propre);
-    if (!existsSync(complet) || lstatSync(complet).isSymbolicLink() || !statSync(complet).isFile()) {
+    if (!existsSync(complet) || !statSync(complet).isFile()) {
       erreurs.push({ ligne, message: `le fichier « ${chemin} » n'est pas à côté du fichier Humalis : le site ne pourrait pas le lire.` });
       continue;
     }
@@ -56,7 +56,7 @@ export function donneesDesTableaux(racine: unknown, dossier: string): { fichiers
       let relReel = '';
       try { relReel = relative(racineReelle, realpathSync(complet)); } catch { relReel = '..'; }
       if (!relReel || relReel === '..' || relReel.startsWith('..' + sep) || isAbsolute(relReel)) {
-        erreurs.push({ ligne, message: `« ${chemin} » : lien symbolique hors du dossier du projet.` });
+        erreurs.push({ ligne, message: `« ${chemin} » mène, par un lien symbolique, hors du dossier du projet : il n'est pas recopié.` });
         continue;
       }
     }

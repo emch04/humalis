@@ -1597,6 +1597,8 @@ export const CODES: Record<string, string> = {
   "tableau-sql-accolade": "HUM-1777",
   "tableau-sql-une-requete": "HUM-1778",
   "tableau-sql-lecture": "HUM-1779",
+  "tableau-sql-commentaire": "HUM-3503",
+  "tableau-sql-fichier": "HUM-3504",
   "tableau-sql-valeur": "HUM-1780",
   "tableau-sql-type": "HUM-1781",
   "tableau-page-par": "HUM-1789",

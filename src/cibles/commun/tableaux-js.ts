@@ -768,11 +768,12 @@ function lignesTableauHumalis(t) {
   return lignesRepliHumalis(t);
 }
 
+/** Une adresse n'est pas un fichier : DuckDB ne doit jamais la recevoir. */
 function verifierCheminSourceHumalis(source, ligne) {
-  if (typeof source !== 'string') return;
-  if (/[*?[]/.test(source)) throw new Error('le chemin « ' + source + ' » ne peut pas contenir de motif « * », « ? » ou « [ » (ligne ' + ligne + ').');
-  if (/^[a-z][a-z0-9+.-]+:/i.test(source)) throw new Error('« ' + source + ' » est une adresse : un tableau se lit dans un fichier (ligne ' + ligne + ').');
+  if (typeof source === 'string' && /^[a-z][a-z0-9+.-]+:\/\//i.test(source)) throw new Error('« ' + source + ' » est une adresse : un tableau se lit dans un fichier (ligne ' + ligne + ').');
 }
+/** Le nom exact d'un fichier pour DuckDB : « ventes [2026].csv » n'est pas un motif (il lirait « ventes 2.csv »). */
+const cheminExactHumalis = (chemin) => chemin.replace(/[*?[]/g, '[$&]');
 
 function lignesRepliHumalis(t) {
   const deja = lignesRepliTableauxHumalis.get(t);
@@ -1266,7 +1267,7 @@ export const TABLEAUX_NODE_JS = String.raw`
 const CONSEIL_DUCKDB_HUMALIS = ' Installez-le à côté du programme : npm install @duckdb/node-api';
 const texteDeSourceHumalis = (source) => readFileSync(String(source), 'utf8');
 const existeSourceHumalis = (source) => existsSync(String(source));
-const cheminPourDuckdbHumalis = (source) => String(source);
+const cheminPourDuckdbHumalis = (source) => cheminExactHumalis(String(source));
 
 /** La première ligne d'un fichier (sans le lire en entier). */
 function premiereLigneHumalis(source) {
@@ -1327,7 +1328,6 @@ try {
     "SET allow_community_extensions = false",
     "SET allow_persistent_secrets = false",
     "SET disabled_filesystems = 'HTTPFileSystem,S3FileSystem,HuggingFaceFileSystem'",
-    "SET memory_limit = '512MB'",
     "SET lock_configuration = true",
   ]) await connexion.run(reglage);
 } catch (erreur) {

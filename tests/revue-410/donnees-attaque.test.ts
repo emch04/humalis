@@ -181,7 +181,7 @@ programme :
     });
   }, 60_000);
 
-  it('Constat 4 : blocage des motifs *, adresses http/s3, accès fichiers en requete sql, lecture partielle web et repli mobile', async () => {
+  it('Constat 4 : le fichier nommé et lui seul, adresses http/s3, accès fichiers en requete sql, lecture partielle web et repli mobile', async () => {
     // 1. « requete sql : » refuse read_csv, read_parquet, glob, WITH ... COPY/DELETE, et scan par chaîne.
     dansDossierTemporaire((dossier) => {
       const principal = join(dossier, 'essai.humalis');
@@ -191,7 +191,13 @@ programme :
         'FROM read_parquet(\'https://127.0.0.1:9999/evil.parquet\')',
         'SELECT file AS nom, 1.0 AS prix FROM glob(\'*.csv\')',
         'SELECT * FROM \'ventes.csv\'',
-        'WITH x AS (SELECT * FROM ventes) COPY x TO \'/tmp/fuite.csv\'',
+        'SELECT * FROM "read_csv"(\'ventes.csv\')',
+        'SELECT * FROM "dossier/ventes.csv"',
+        'SELECT * FROM ventes, \'ventes.csv\'',
+        'SELECT * FROM ventes JOIN \'ventes.csv\' USING (nom)',
+        'SELECT * FROM query(\'SELECT 1\')',
+        'SELECT * FROM (FROM /* caché */ \'ventes.csv\')',
+        'SELECT name AS nom, 1.0 AS prix FROM duckdb_settings()',
       ]) {
         const src = `type vente :\n    nom : texte\n    prix : nombre\n\nprogramme :\n    variable ventes (tableau de vente) = lire tableau "ventes.csv"\n    variable r (tableau de vente) = requete sql :\n        ${sqlInterdit}\n    afficher nombre de r\n`;
         const r = compilerProjet(principal, (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), src, {
@@ -208,42 +214,66 @@ programme :
       expect(rSain.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     });
 
-    // 2. Exécution Node (repli + DuckDB) et C : un fichier nommé littéralement « *.csv » ou une adresse https:// ne doit pas être ouvert.
+    // 2. Exécution Node (repli, DuckDB) et C : le fichier nommé, lui seul, est lu (« ventes [2026].csv » lisait « ventes 2.csv »,
+    // « *.csv » tout le dossier) ; une adresse n'est jamais ouverte.
     dansDossierTemporaire((dossier) => {
-      writeFileSync(join(dossier, '*.csv'), 'nom;prix\nglob;1\n');
-      writeFileSync(join(dossier, 'secret.csv'), 'nom;prix\nautre;2\n');
-      for (const piege of ['*.csv', 'https://127.0.0.1:9999/a.csv']) {
-        const source = `type vente :\n    nom : texte\n    prix : nombre\n\nprogramme :\n    variable c = ${JSON.stringify(piege)}\n    variable t (tableau de vente) = lire tableau c\n    afficher nombre de t\n`;
+      const duckdbC = process.env.HUMALIS_DUCKDB_C;
+      expect(Boolean(duckdbC && existsSync(duckdbC))).toBe(true);
+      const noms = ['*.csv', 'ventes [2026].csv', 'prix ?.csv', 'été « 1 ».csv'];
+      noms.forEach((nom, i) => writeFileSync(join(dossier, nom), `nom;prix\n${['etoile', 'crochets', 'question', 'accents'][i]};1\n`));
+      writeFileSync(join(dossier, 'ventes 2.csv'), 'nom;prix\nautre;2\n');
+      writeFileSync(join(dossier, 'prix 9.csv'), 'nom;prix\nautre;2\n');
+      const jouer = (chemin: string) => {
+        const source = `type vente :\n    nom : texte\n    prix : nombre\n\nprogramme :\n    variable c = ${JSON.stringify(chemin)}\n    variable t (tableau de vente) = lire tableau c\n    pour chaque v dans t :\n        afficher v.nom\n`;
         const principal = join(dossier, 'glob.humalis');
         writeFileSync(principal, source);
         const r = compilerProjet(principal, (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), source);
         expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
         writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'glob', source: 'glob.humalis' }).get('programme.mjs')!);
-
-        for (const envExtra of [{ HUMALIS_DONNEES: 'repli' }, { HUMALIS_DONNEES: '' }]) {
-          const lance = spawnSync(process.execPath, ['programme.mjs'], {
-            cwd: dossier,
-            encoding: 'utf8',
-            env: { ...process.env, ...envExtra },
-          });
-          expect(lance.status).not.toBe(0);
-          expect(lance.stderr).toMatch(/motif|adresse/i);
-        }
+        const dossierC = mkdtempSync(join(dossier, 'c-'));
+        for (const [nom, contenu] of genererProgrammeC(r.application!, { nom: 'glob', source: 'glob.humalis' })) writeFileSync(join(dossierC, nom), contenu);
+        const m = spawnSync('make', [`DUCKDB_C=${duckdbC}`, `CC=${process.env.CC || 'cc'}`], { cwd: dossierC, encoding: 'utf8' });
+        expect(m.status, m.stderr).toBe(0);
+        return [
+          ...['repli', ''].map((HUMALIS_DONNEES) => spawnSync(process.execPath, ['programme.mjs'], { cwd: dossier, encoding: 'utf8', env: { ...process.env, HUMALIS_DONNEES } })),
+          spawnSync(join(dossierC, 'programme'), [], { cwd: dossier, encoding: 'utf8' }),
+        ];
+      };
+      noms.forEach((nom, i) => {
+        for (const r of jouer(nom)) expect(r.stdout.trim(), `${nom} ${r.stderr}`).toBe(['etoile', 'crochets', 'question', 'accents'][i]);
+      });
+      for (const r of jouer('https://127.0.0.1:9999/a.csv')) {
+        expect(r.status).not.toBe(0);
+        expect(r.stderr).toMatch(/est une adresse/);
       }
+    });
 
-      const duckdbC = process.env.HUMALIS_DUCKDB_C;
-      expect(Boolean(duckdbC && existsSync(duckdbC))).toBe(true);
-      const sourceGlob = `type vente :\n    nom : texte\n    prix : nombre\n\nprogramme :\n    variable c = "*.csv"\n    variable t (tableau de vente) = lire tableau c\n    afficher nombre de t\n`;
-      writeFileSync(join(dossier, 'glob.humalis'), sourceGlob);
-      const rGlob = compilerProjet(join(dossier, 'glob.humalis'), (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), sourceGlob);
-      const dossierC = join(dossier, 'c');
-      mkdirSync(dossierC, { recursive: true });
-      for (const [nom, contenu] of genererProgrammeC(rGlob.application!, { nom: 'glob', source: 'glob.humalis' })) writeFileSync(join(dossierC, nom), contenu);
-      const m = spawnSync('make', [`DUCKDB_C=${duckdbC}`, `CC=${process.env.CC || 'cc'}`], { cwd: dossierC, encoding: 'utf8' });
-      expect(m.status, m.stderr).toBe(0);
-      const execC = spawnSync(join(dossierC, 'programme'), [], { cwd: dossier, encoding: 'utf8' });
-      expect(execC.status).not.toBe(0);
-      expect(execC.stderr).toMatch(/motif|adresse/i);
+    // 2 bis. Une requête qui écrirait échoue dans DuckDB, sans rien écrire ; le SQL ordinaire passe (replace, une colonne « load »…).
+    dansDossierTemporaire((dossier) => {
+      writeFileSync(join(dossier, 'ventes.csv'), 'nom;prix;load\nParis;10;3\nLyon;20;4\n');
+      const jouer = (sql: string) => {
+        const source = `type vente :\n    nom : texte\n    prix : nombre\n    load : nombre\n\ntype rendu :\n    nom : texte\n    prix : nombre\n\nprogramme :\n    variable ventes (tableau de vente) = lire tableau "ventes.csv"\n    variable r (tableau de rendu) = requete sql :\n        ${sql}\n    pour chaque v dans r :\n        afficher "{v.nom} {v.prix}"\n`;
+        const principal = join(dossier, 'sql.humalis');
+        writeFileSync(principal, source);
+        const r = compilerProjet(principal, (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), source, { lireMorceau: (c) => (existsSync(c) ? { octets: new Uint8Array(readFileSync(c)), complet: true } : undefined) });
+        expect(r.diagnostics.filter((d) => d.gravite === 'erreur'), sql).toEqual([]);
+        writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'sql', source: 'sql.humalis' }).get('programme.mjs')!);
+        return spawnSync(process.execPath, ['programme.mjs'], { cwd: dossier, encoding: 'utf8', env: { ...process.env, HUMALIS_DONNEES: '' } });
+      };
+      for (const sql of ["WITH x AS (SELECT * FROM ventes) COPY x TO 'fuite.csv'", 'WITH x AS (SELECT 1) DELETE FROM ventes', "WITH x AS (SELECT 1) INSERT INTO ventes VALUES ('a', 1, 1)"]) expect(jouer(sql).status, sql).not.toBe(0);
+      expect(existsSync(join(dossier, 'fuite.csv'))).toBe(false);
+      for (const [sql, attendu] of [
+        ["SELECT replace(nom, 'Paris', 'Lille') AS nom, prix FROM ventes ORDER BY prix LIMIT 1", 'Lille 10'],
+        ['SELECT nom, load AS prix FROM ventes ORDER BY load DESC LIMIT 1', 'Lyon 4'],
+        ["SELECT nom, prix FROM ventes WHERE nom IS DISTINCT FROM 'Paris'", 'Lyon 20'],
+        ["SELECT nom, prix FROM ventes WHERE nom IS NOT DISTINCT FROM 'Paris'", 'Paris 10'],
+        ['SELECT * EXCLUDE (load) REPLACE (prix * 2 AS prix) FROM ventes ORDER BY prix LIMIT 1', 'Paris 20'],
+        ["SELECT nom, prix FROM ventes WHERE nom IN ('COPY', 'SET x', 'read_csv(1)', 'Lyon') -- FROM 'x.csv'", 'Lyon 20'],
+        ["SELECT TRIM('P' FROM nom) AS nom, prix /* FROM 'x.csv' */ FROM ventes ORDER BY prix LIMIT 1", 'aris 10'],
+      ] as const) {
+        const r = jouer(sql);
+        expect(r.stdout.trim(), `${sql} ${r.stderr}`).toBe(attendu);
+      }
     });
 
     // 3. Page web : premiereLigneHumalis ne lit que les premiers 64 Kio d'un fichier choisi via slice().
