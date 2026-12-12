@@ -24,7 +24,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { cpus, platform } from 'node:os';
+import { cpus, homedir, platform } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -410,6 +410,10 @@ function construireVision(arch) {
     const fiche = join(m, 'modules', 'core', 'version_string.inc');
     if (!existsSync(fiche)) throw new Error(`fiche de construction d'OpenCV introuvable : ${fiche}`);
     writeFileSync(fiche, '"OpenCV 5.1.0 (Humalis, Windows)\\n"');
+    // Et les dossiers de construction, où OpenCV chercherait ses fichiers de données : il n'en a pas dans une application.
+    const dossiers = join(m, 'opencv_data_config.hpp');
+    if (!existsSync(dossiers)) throw new Error(`dossiers de données d'OpenCV introuvables : ${dossiers}`);
+    writeFileSync(dossiers, '#define OPENCV_INSTALL_PREFIX ""\n#define OPENCV_DATA_INSTALL_PATH ""\n#define OPENCV_BUILD_DIR ""\n#define OPENCV_DATA_BUILD_DIR_SEARCH_PATHS ""\n#define OPENCV_INSTALL_DATA_DIR_RELATIVE ""\n');
   }
   execFileSync('cmake', ['--build', m, '-j', emplois], { stdio: 'inherit' });
   execFileSync('cmake', ['--install', m], { stdio: 'inherit' });
@@ -526,7 +530,7 @@ const CONSTRUIRE = { onnx: construireOnnx, ortools: construireOrTools, optim: co
 // ─── Contrôles ───────────────────────────────────────────────────────────
 
 /** Ce qu'un Windows 10 ou 11 neuf contient toujours. Le redistribuable Visual C++ n'en fait pas partie. */
-const DE_WINDOWS = /^(kernel32|advapi32|user32|gdi32|shell32|ole32|oleaut32|ws2_32|bcrypt|dbghelp|setupapi|dxgi|ntdll|shlwapi|crypt32|psapi|version|api-ms-win-[a-z0-9-]+)\.dll$/i;
+const DE_WINDOWS = /^(kernel32|advapi32|user32|gdi32|shell32|ole32|oleaut32|ws2_32|bcrypt|dbghelp|setupapi|dxgi|imagehlp|ntdll|shlwapi|crypt32|psapi|version|api-ms-win-[a-z0-9-]+)\.dll$/i;
 
 function controler(dll, arch) {
   const pe = lirePe(readFileSync(dll));
@@ -535,7 +539,7 @@ function controler(dll, arch) {
   const etrangeres = pe.importations.filter((i) => !DE_WINDOWS.test(i));
   if (etrangeres.length > 0) defauts.push(`dépend de ${etrangeres.join(', ')}, absente d'un Windows neuf`);
   const octets = readFileSync(dll).toString('latin1');
-  for (const chemin of new Set([travail, dossierCacheHumalis(), resolve(ICI, '..')].flatMap((d) => [d, existsSync(d) ? realpathSync.native(d) : d]))) {
+  for (const chemin of new Set([travail, dossierCacheHumalis(), resolve(ICI, '..'), homedir()].flatMap((d) => [d, existsSync(d) ? realpathSync.native(d) : d]))) {
     if (octets.includes(chemin)) defauts.push('contient un chemin de la machine de construction');
   }
   const appelees = fonctionsAppelees(nomAppele(dll));
