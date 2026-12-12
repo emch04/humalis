@@ -1408,9 +1408,20 @@ class JParser {
     p++;
     return out;
   }
+ private:
+  int profondeur = 0;
+
  public:
   explicit JParser(const std::string &src) : s(src) {}
   JVal parse() {
+    // Chaque tableau ou objet appelle parse() : la profondeur est bornée avant que la pile ne déborde.
+    struct Niveau {
+      int &n;
+      explicit Niveau(int &m) : n(m) {
+        if (++n > 256) throw std::runtime_error("JSON trop profond (plus de 256 niveaux).");
+      }
+      ~Niveau() { --n; }
+    } niveau(profondeur);
     ws();
     if (p >= s.size()) throw std::runtime_error("JSON vide");
     char c = s[p];

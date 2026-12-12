@@ -163,3 +163,23 @@ describe.skipIf(INJOUABLE)('OR-Tools natif : données incohérentes de la passer
     expect(JSON.parse(r.sortie).statut).toBe('optimal');
   });
 });
+
+describe('OR-Tools natif : profondeur du JSON de la passerelle', () => {
+  const brut = (texte: string) => {
+    const r = spawnSync(cli, [], { input: texte, encoding: 'utf8', timeout: 60_000 });
+    return { code: r.status, sortie: r.stdout ?? '', erreurs: r.stderr ?? '' };
+  };
+  it('cent mille crochets ouverts sont refusés sans faire déborder la pile', () => {
+    for (const ouvrant of ['[', '{"a":']) {
+      const r = brut(ouvrant.repeat(100_000));
+      expect(r.erreurs.slice(0, 300)).not.toMatch(/AddressSanitizer|runtime error/);
+      expect(r.code).toBe(0);
+      expect(r.sortie).toContain('JSON trop profond');
+    }
+  });
+  it('une requête ordinaire, imbriquée sur quelques niveaux, reste lue', () => {
+    const r = requete(implicationFausse('<=', 20));
+    sansFaute(r);
+    expect(r.sortie).not.toContain('JSON trop profond');
+  });
+});
