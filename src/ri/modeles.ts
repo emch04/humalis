@@ -172,6 +172,9 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
       return Uint8Array.from(Buffer.from(uri.slice(virgule + 1), 'base64'));
     }
     const chemin = cheminDeRessource(dossier, uri, fichier, true);
+    if (!/\.bin$/i.test(chemin)) {
+      throw new Error(`le tampon « ${chemin} » de « ${fichier} » doit être un fichier binaire .bin.`);
+    }
     const lu = lire(chemin);
     if (!lu) throw new Error(`le fichier « ${chemin} » de « ${fichier} » est introuvable.`);
     return lu;
@@ -187,13 +190,21 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
 export function fichiersDuGltf(fichier: string, octets: Uint8Array): string[] {
   const { json, dossier } = decouper(fichier, octets, () => new Uint8Array(0));
   const trouves: string[] = [];
-  for (const liste of [json.buffers, json.images]) {
-    for (const element of (Array.isArray(liste) ? liste : []) as Json[]) {
-      const uri = element?.uri;
-      if (typeof uri !== 'string' || uri.startsWith('data:')) continue;
-      const chemin = cheminDeRessource(dossier, uri, fichier, true);
-      if (!trouves.includes(chemin)) trouves.push(chemin);
+  for (const element of (Array.isArray(json.buffers) ? json.buffers : []) as Json[]) {
+    const uri = element?.uri;
+    if (typeof uri !== 'string' || uri.startsWith('data:')) continue;
+    const chemin = cheminDeRessource(dossier, uri, fichier, true);
+    if (!/\.bin$/i.test(chemin)) throw new Error(`le tampon « ${chemin} » de « ${fichier} » doit être un fichier binaire .bin.`);
+    if (!trouves.includes(chemin)) trouves.push(chemin);
+  }
+  for (const element of (Array.isArray(json.images) ? json.images : []) as Json[]) {
+    const uri = element?.uri;
+    if (typeof uri !== 'string' || uri.startsWith('data:')) continue;
+    const chemin = cheminDeRessource(dossier, uri, fichier, true);
+    if (!/\.(png|jpe?g|webp|ktx2)$/i.test(chemin)) {
+      throw new Error(`l'image « ${chemin} » de « ${fichier} » n'est pas une image PNG, JPEG, WebP ou KTX2.`);
     }
+    if (!trouves.includes(chemin)) trouves.push(chemin);
   }
   return trouves;
 }
@@ -361,6 +372,9 @@ function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uin
         morceau = Uint8Array.from(Buffer.from(uri.slice(virgule + 1), 'base64'));
       } else {
         const chemin = cheminDeRessource(dossier, uri, fichier, true);
+        if (!/\.(png|jpe?g|webp|ktx2)$/i.test(chemin)) {
+          throw new Error(`l'image « ${chemin} » de « ${fichier} » n'est pas une image PNG, JPEG, WebP ou KTX2.`);
+        }
         const lu = lire(chemin);
         if (!lu) throw new Error(`l'image « ${chemin} » de « ${fichier} » est introuvable.`);
         morceau = lu;

@@ -251,9 +251,10 @@ static func _lineaire(c, defaut: Vector3) -> Vector3:
 	return Vector3(pow(float((n >> 16) & 255) / 255.0, 2.2), pow(float((n >> 8) & 255) / 255.0, 2.2), pow(float(n & 255) / 255.0, 2.2))
 
 static func _image(chemin) -> Texture2D:
-	if typeof(chemin) != TYPE_STRING or chemin == "" or not ResourceLoader.exists(chemin):
+	if typeof(chemin) != TYPE_STRING or chemin == "" or not (String(chemin).get_extension().to_lower() in ["png", "jpg", "jpeg", "webp", "ktx2"]) or not ResourceLoader.exists(chemin):
 		return null
-	return load(chemin)
+	var charge = load(chemin)
+	return charge if charge is Texture2D else null
 
 static func _nb(v, defaut: float) -> float:
 	if (typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT) and is_finite(float(v)):

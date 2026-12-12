@@ -192,8 +192,9 @@ func _son(chemin: String, boucle: bool):
 	if _flux.has(cle):
 		return _flux[cle]
 	var s = null
-	if ResourceLoader.exists(chemin):
-		s = load(chemin)
+	if (chemin.get_extension().to_lower() in ["wav", "mp3", "ogg", "flac", "opus", "m4a", "aac"]) and ResourceLoader.exists(chemin):
+		var charge = load(chemin)
+		s = charge if charge is AudioStream else null
 		if boucle and s != null:
 			s = s.duplicate()
 			if s is AudioStreamWAV:

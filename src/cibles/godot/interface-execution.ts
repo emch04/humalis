@@ -270,7 +270,8 @@ func _mettre_a_jour(n: Control, d: Dictionary, place: String) -> void:
 			var chemin: String = d.get("image", "")
 			if t.get_meta("chemin", "") != chemin:
 				t.set_meta("chemin", chemin)
-				t.texture = load(chemin) if ResourceLoader.exists(chemin) else null
+				var charge = load(chemin) if (chemin.get_extension().to_lower() in ["png", "jpg", "jpeg", "webp", "gif", "svg", "bmp", "ico", "avif", "ktx2"]) and ResourceLoader.exists(chemin) else null
+				t.texture = charge if charge is Texture2D else null
 			t.custom_minimum_size = Vector2(float(d.get("largeur", 64.0)), float(d.get("hauteur", 64.0)))
 		_:
 			var l := n as Label

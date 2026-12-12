@@ -1018,8 +1018,9 @@ func _scene_modele(chemin: String):
 	if _scenes_modeles.has(chemin):
 		return _scenes_modeles[chemin]
 	var s = null
-	if ResourceLoader.exists(chemin):
-		s = load(chemin)
+	if (chemin.get_extension().to_lower() in ["glb", "gltf"]) and ResourceLoader.exists(chemin):
+		var charge = load(chemin)
+		s = charge if charge is PackedScene else null
 	else:
 		_dire_une_fois("le modèle « %s » est introuvable (ouvrez le projet une fois dans l'éditeur de Godot, ou lancez godot --headless --import, pour l'importer)." % chemin.trim_prefix("res://"))
 	_scenes_modeles[chemin] = s
@@ -1751,9 +1752,10 @@ func _accorder_environnement(ambiante, ciel, brouillard) -> void:
 		env.tonemap_white = 100.0
 	env.fog_enabled = false
 	# Le fond.
-	if panorama != "" and ResourceLoader.exists(panorama):
+	if panorama != "" and (panorama.get_extension().to_lower() in ["hdr", "png", "jpg", "jpeg"]) and ResourceLoader.exists(panorama):
 		var m := PanoramaSkyMaterial.new()
-		m.panorama = load(panorama)
+		var tex = load(panorama)
+		m.panorama = tex if tex is Texture2D else null
 		_sky(env, m)
 	elif physique != null:
 		if _ciel_physique_matiere == null:

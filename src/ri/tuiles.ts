@@ -9,7 +9,7 @@
  * format compressé) sont dites à la compilation, à la ligne qui nomme la carte.
  */
 import { posix } from 'node:path';
-import { cheminDeRessource } from './chemins-ressources.js';
+import { cheminDeRessource, estExtensionImageMedia } from './chemins-ressources.js';
 import type { Application } from './types.js';
 
 /** Une couche de tuiles : ses numéros (0 pour une case vide), ligne après ligne, séparés par des virgules. */
@@ -156,9 +156,13 @@ export function lireCarteTuiles(fichier: string, lire: (chemin: string) => strin
     }
     const nomJeu = typeof jeu.name === 'string' && jeu.name.trim() !== '' ? jeu.name : String(premier);
     if (typeof jeu.image !== 'string') throw new Error(`le jeu de tuiles « ${nomJeu} » de « ${fichier} » est une collection d'images : Humalis lit les jeux faits d'une seule image découpée en cases.`);
+    const imageJeu = cheminDeRessource(ici, jeu.image, fichier);
+    if (!estExtensionImageMedia(imageJeu)) {
+      throw new Error(`l'image « ${jeu.image} » du jeu de tuiles « ${nomJeu} » de « ${fichier} » n'est pas une image (PNG, JPEG, WebP…).`);
+    }
     jeux.push({
       premier,
-      image: cheminDeRessource(ici, jeu.image, fichier),
+      image: imageJeu,
       colonnes: Math.max(1, Number(jeu.columns) || 1),
       nombre: Number(jeu.tilecount) || 0,
       largeurTuile: Number(jeu.tilewidth) || largeurTuile,

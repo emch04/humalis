@@ -62,6 +62,7 @@ import { genererProjetMoteur, verifierPourLeMoteur, MARQUE_MOTEUR } from './cibl
 import { lecturesPermises, lireLesDonnees, type ReglageLecture } from './cibles/moteur/lecture-construction.js';
 import { genererProjetStatique, verifierPourLeStatique, MARQUE_STATIQUE } from './cibles/statique/projet.js';
 import { chargerCartesTuiles } from './ri/tuiles.js';
+import { EXTENSION_RESSOURCE_ACTIVE, signatureImage } from './ri/chemins-ressources.js';
 import { chargerModeles3d, fichiersDuGltf } from './ri/modeles.js';
 import { emploieLaPhysique, sourcesDeJoltTexte } from './cibles/commun/physique-natif.js';
 import { emploieLeSon3d, sourcesDeMiniaudio } from './cibles/commun/son-natif.js';
@@ -891,6 +892,11 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     }
   }
   for (const media of mediasLocaux(application)) {
+    if (EXTENSION_RESSOURCE_ACTIVE.test(media.chemin)) {
+      const message = `« ${media.chemin} » est une ressource ou un script de moteur, pas un média : seuls des fichiers d'image, de son ou de vidéo sont acceptés ici.`;
+      direCommande(`Erreur, ${position(media.ligne)} : ${message}`, 'erreur', message, media.ligne);
+      return undefined;
+    }
     const res = resoudreFichierProjet(ici, media.chemin);
     if (!res.ok) {
       const quoi = media.genre === 'audio' ? 'le son' : media.genre === 'video' ? 'la vidéo' : "l'image";
@@ -1818,7 +1824,13 @@ function compileGodot(application: Application, chemin: string, sortie: string, 
         direCommande(`Erreur, ${position(ligne)} : ${message}`, 'erreur', message, ligne);
         return 1;
       }
-      fichiers3d.set(dependance, readFileSync(dep.chemin).toString('base64'));
+      const octetsDep = readFileSync(dep.chemin);
+      if (!/\.bin$/i.test(dependance) && !signatureImage(octetsDep)) {
+        const message = `l'image « ${dependance} », que nomme « ${fichier} », n'est pas une image PNG, JPEG, WebP ou KTX2 valide.`;
+        direCommande(`Erreur, ${position(ligne)} : ${message}`, 'erreur', message, ligne);
+        return 1;
+      }
+      fichiers3d.set(dependance, octetsDep.toString('base64'));
     }
   }
   const { fichiers, diagnostics } = genererProjetGodot(application, { nom, source: basename(chemin), medias, fichiers3d, ...(fichiersNatifs.size ? { fichiersNatifs } : {}), ...(images.size ? { images } : {}), ...(serveur !== undefined ? { serveur } : {}), ...(reglages.identifiant ? { identifiant: reglages.identifiant } : {}), ...(reglages.equipe ? { equipe: reglages.equipe } : {}) });
@@ -1907,7 +1919,13 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
         direCommande(`Erreur, ${position(ligne)} : ${message}`, 'erreur', message, ligne);
         return 1;
       }
-      fichiers3d.set(dependance, readFileSync(dep.chemin).toString('base64'));
+      const octetsDep = readFileSync(dep.chemin);
+      if (!/\.bin$/i.test(dependance) && !signatureImage(octetsDep)) {
+        const message = `l'image « ${dependance} », que nomme « ${fichier} », n'est pas une image PNG, JPEG, WebP ou KTX2 valide.`;
+        direCommande(`Erreur, ${position(ligne)} : ${message}`, 'erreur', message, ligne);
+        return 1;
+      }
+      fichiers3d.set(dependance, octetsDep.toString('base64'));
     }
   }
 

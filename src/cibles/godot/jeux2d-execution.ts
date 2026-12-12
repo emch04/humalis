@@ -584,11 +584,15 @@ static func _volume(v) -> float:
 static func _decibels(v) -> float:
 	return maxf(linear_to_db(_volume(v)), -80.0)
 
+const EXTENSIONS_IMAGES_SURES := ["png", "jpg", "jpeg", "webp", "gif", "svg", "bmp", "ico", "avif", "ktx2", "hdr"]
+const EXTENSIONS_SONS_SURS := ["wav", "mp3", "ogg", "flac", "opus", "m4a", "aac"]
+
 func _flux(chemin: String):
-	if not ResourceLoader.exists(chemin):
+	if not (chemin.get_extension().to_lower() in EXTENSIONS_SONS_SURS) or not ResourceLoader.exists(chemin):
 		_dire_une_fois("le son « %s » est introuvable (ouvrez le projet une fois dans l'éditeur de Godot, ou lancez godot --headless --import, pour l'importer)." % chemin.trim_prefix("res://"))
 		return null
-	return load(chemin)
+	var charge = load(chemin)
+	return charge if charge is AudioStream else null
 
 ## « jouer le son "rebond.wav" avec volume 0,6 » : plusieurs fois à la fois s'il le faut.
 func jouer_son(chemin: String, volume = null) -> void:
@@ -683,8 +687,10 @@ func _texture(chemin: String):
 	if _textures.has(chemin):
 		return _textures[chemin]
 	var t = null
-	if ResourceLoader.exists(chemin):
-		t = load(chemin)
+	if (chemin.get_extension().to_lower() in EXTENSIONS_IMAGES_SURES) and ResourceLoader.exists(chemin):
+		var charge = load(chemin)
+		if charge is Texture2D:
+			t = charge
 	else:
 		_dire_une_fois("l'image « %s » est introuvable (ouvrez le projet une fois dans l'éditeur de Godot, ou lancez godot --headless --import, pour l'importer)." % chemin.trim_prefix("res://"))
 	_textures[chemin] = t

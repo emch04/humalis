@@ -40,3 +40,13 @@ export function signatureImage(octets: Uint8Array): 'image/png' | 'image/jpeg' |
   if (commence([0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/ktx2';
   return undefined;
 }
+
+/** Extensions de scripts, scènes, ressources ou fichiers d'importation capables de faire exécuter du code par un moteur. */
+export const EXTENSION_RESSOURCE_ACTIVE = /\.(gd|tscn|scn|tres|res|import|uid|gdextension|gdshader|gdshaderinc|cfg|cs|dll|so|dylib)$/i;
+
+/** Vrai si le chemin porte une extension d'image acceptée comme média de jeu ou de carte. */
+export const estExtensionImageMedia = (chemin: string): boolean => /\.(png|jpe?g|webp|gif|svg|bmp|ico|avif|ktx2)$/i.test(chemin);
+
+/** Vrai si le chemin porte une extension sonore acceptée comme média de jeu. */
+export const estExtensionAudioMedia = (chemin: string): boolean => /\.(wav|mp3|ogg|flac|opus|m4a|aac)$/i.test(chemin);
+

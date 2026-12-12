@@ -14,6 +14,7 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import type { Application, Ecran } from '../../ri/types.js';
 import { scenesDe, type SceneRI } from '../../ri/jeux.js';
 import { mediasLocaux, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
+import { EXTENSION_RESSOURCE_ACTIVE, estExtensionAudioMedia, estExtensionImageMedia } from '../../ri/chemins-ressources.js';
 import { contenuBinaire } from '../binaire.js';
 import { EXECUTION_GD } from './execution.js';
 import { JEUX2D_GD } from './jeux2d-execution.js';
@@ -462,6 +463,10 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   // Les modèles et les ciels, tels qu'ils sont écrits : Godot les importe à la première ouverture.
   const placements: Record<string, unknown> = {};
   for (const { fichier, vers } of jeu.copies ?? []) {
+    if (EXTENSION_RESSOURCE_ACTIVE.test(fichier) || !/\.(glb|gltf|hdr|png|jpe?g)$/i.test(fichier)) {
+      diagnostics.push({ gravite: 'erreur', ligne: scene.ligne, message: `le fichier 3D « ${fichier} » n'est ni un modèle glTF (.glb, .gltf) ni une image de ciel (.hdr, .png, .jpg).` });
+      continue;
+    }
     const contenu = options.fichiers3d?.get(fichier);
     if (contenu === undefined) continue;
     fichiers.set(vers, contenuBinaire(contenu));
@@ -481,6 +486,10 @@ export function genererProjetGodot(application: Application, options: OptionsGod
     // Un .gltf : ses tampons et ses images, à la même place relative (la commande les a lus et vérifiés).
     if (/\.gltf$/i.test(fichier)) {
       for (const dependance of dependancesGltf(fichier, contenu)) {
+        if (EXTENSION_RESSOURCE_ACTIVE.test(dependance) || !/\.(bin|png|jpe?g|webp|ktx2)$/i.test(dependance)) {
+          diagnostics.push({ gravite: 'erreur', ligne: scene.ligne, message: `le fichier « ${dependance} » nommé par « ${fichier} » n'est ni un tampon .bin ni une image supportée.` });
+          continue;
+        }
         const lu = options.fichiers3d?.get(dependance);
         const place = copieGltf(dependance);
         if (lu !== undefined && place !== undefined) fichiers.set(place, contenuBinaire(lu));
@@ -490,6 +499,12 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   if (Object.keys(placements).length) fichiers.set('modeles/placements.json', `${JSON.stringify(placements, null, 1)}\n`);
   for (const media of mediasLocaux(application)) {
     if (media.genre !== 'image' && media.genre !== 'audio') continue;
+    const valide = media.genre === 'image' ? estExtensionImageMedia(media.chemin) : estExtensionAudioMedia(media.chemin);
+    if (EXTENSION_RESSOURCE_ACTIVE.test(media.chemin) || !valide) {
+      const attendu = media.genre === 'image' ? 'une image (PNG, JPEG, WebP, SVG…)' : 'un son (WAV, MP3, Ogg…)';
+      diagnostics.push({ gravite: 'erreur', ligne: media.ligne || scene.ligne, message: `« ${media.chemin} » n'est pas ${attendu} : une ressource ou un script Godot ne peut être joint qu'avec « sur godot "…" ».` });
+      continue;
+    }
     const dossier = media.genre === 'image' ? 'images' : 'sons';
     const contenu = options.medias?.get(media.chemin)?.contenu;
     if (contenu !== undefined) fichiers.set(`${dossier}/${nomDeLaCopie(media.chemin)}`, contenuBinaire(contenu));
