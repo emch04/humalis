@@ -1841,62 +1841,105 @@ ${DECIMAUX_OCTETS_CS}
         foreach (var f in lignes) sb.AppendLine(string.Join(";", colonnes.Select(c => Cellule(f.GetValueOrDefault(c)))));
         return sb.ToString();
     }
+` + ALGEBRE_CS + STATISTIQUES_CS + FOURIER_CS + EDO_CS + String.raw`
+}
 
-    /// <summary>Vérifie qu'un chemin de fichier local ou reçu (fiche, URI file://) n'est ni UNC, ni périphérique Windows, ni flux NTFS, ni lien symbolique.</summary>
-    public static string VerifierCheminFichierLocal(string chemin, bool autoriserAbsolu = true, long? maxOctets = null)
+/// <summary>
+/// Les chemins de fichiers que le programme ouvre, avant toute ouverture et tout appel à une bibliothèque C. Une seule règle
+/// pour les tableaux, l'optimisation, la vision, les images, les sons et les envois.
+/// </summary>
+public static class Chemins
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> choisis = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Un fichier que la personne a choisi (ou que l'application vient de créer) : il s'ouvre où qu'il soit, sur un partage réseau aussi.</summary>
+    public static void Retenir(string chemin) => choisis[Path.GetFullPath(chemin)] = 0;
+
+    private static bool EstChoisi(string chemin)
     {
-        if (string.IsNullOrEmpty(chemin) || chemin.Contains('\0'))
-            throw new InvalidOperationException("chemin de fichier vide ou caractère nul interdit.");
-        if (chemin.StartsWith("\\\\", StringComparison.Ordinal) || chemin.StartsWith("//", StringComparison.Ordinal))
-            throw new InvalidOperationException("chemin UNC ou réseau interdit.");
-        if (chemin.Contains("://", StringComparison.Ordinal))
-            throw new InvalidOperationException("adresse URL interdite pour un fichier local.");
+        try { return Path.IsPathFullyQualified(chemin) && choisis.ContainsKey(Path.GetFullPath(chemin)); }
+        catch (Exception) { return false; }
+    }
 
-        bool estAbsoluUnix = chemin[0] == '/';
-        bool estAbsoluWindows = chemin.Length >= 3 && char.IsAsciiLetter(chemin[0]) && chemin[1] == ':' && chemin[2] is '\\' or '/';
-        if (!autoriserAbsolu && (estAbsoluUnix || estAbsoluWindows || Path.IsPathRooted(chemin) || chemin[0] is '/' or '\\'))
-            throw new InvalidOperationException("chemin absolu interdit.");
+    private static bool EstAbsolu(string chemin) =>
+        chemin[0] is '/' or '\\' || Path.IsPathRooted(chemin) || (chemin.Length >= 2 && char.IsAsciiLetter(chemin[0]) && chemin[1] == ':');
 
-        var segs = chemin.Split(new[] { '/', '\\' });
-        for (int i = 0; i < segs.Length; i++)
+    /// <summary>« CON », « nul.txt », « COM1 » : sous Windows, un appareil et non un fichier, dans n'importe quel dossier.</summary>
+    private static bool EstUnAppareil(string segment)
+    {
+        var point = segment.IndexOf('.');
+        var nom = (point >= 0 ? segment[..point] : segment).TrimEnd(' ').ToUpperInvariant();
+        return nom is "CON" or "PRN" or "AUX" or "NUL" or "CLOCK$" or "CONIN$" or "CONOUT$"
+            || (nom.Length == 4 && (nom.StartsWith("COM", StringComparison.Ordinal) || nom.StartsWith("LPT", StringComparison.Ordinal)) && nom[3] is (>= '1' and <= '9') or '\u00B9' or '\u00B2' or '\u00B3');
+    }
+
+    /// <summary>Refuse un chemin réseau, une adresse, un appareil, un flux NTFS (« a.txt:b »), « .. » et un nom que Windows raccourcirait.</summary>
+    private static void Verifier(string chemin)
+    {
+        if (string.IsNullOrEmpty(chemin)) throw new InvalidOperationException("le chemin du fichier est vide.");
+        if (chemin.Contains('\0')) throw new InvalidOperationException("le chemin du fichier contient un caractère nul : il est refusé.");
+        // Ouvrir « \\serveur\x » envoie l'identifiant Windows de la personne à ce serveur.
+        if (chemin.Length >= 2 && chemin[0] is '/' or '\\' && chemin[1] is '/' or '\\') throw new InvalidOperationException($"« {chemin} » : un chemin réseau est refusé, sauf pour un fichier choisi par la personne.");
+        if (chemin.Contains("://", StringComparison.Ordinal)) throw new InvalidOperationException($"« {chemin} » est une adresse, pas un fichier : elle est refusée.");
+        var debut = chemin.Length >= 3 && char.IsAsciiLetter(chemin[0]) && chemin[1] == ':' && chemin[2] is '/' or '\\' ? 2 : 0;
+        foreach (var segment in chemin[debut..].Split('/', '\\'))
         {
-            var seg = segs[i];
-            if (i == 0 && ((estAbsoluUnix && seg.Length == 0) || (estAbsoluWindows && seg.Length == 2 && seg[1] == ':'))) continue;
-            if (seg.Contains(':'))
-                throw new InvalidOperationException("flux NTFS ou deux-points interdit dans le chemin.");
-            if (seg == "..")
-                throw new InvalidOperationException("segment « .. » interdit dans le chemin.");
-            if (seg.Length > 0 && seg != "." && (seg[^1] == ' ' || seg[^1] == '.'))
-                throw new InvalidOperationException("segment de chemin terminé par un espace ou un point interdit.");
-            var baseNom = seg.TrimEnd(' ', '.');
-            var point = baseNom.IndexOf('.');
-            var radical = (point >= 0 ? baseNom[..point] : baseNom).ToUpperInvariant();
-            if (radical is "CON" or "PRN" or "AUX" or "NUL" or "CLOCK$"
-                || (radical.Length == 4 && (radical.StartsWith("COM", StringComparison.Ordinal) || radical.StartsWith("LPT", StringComparison.Ordinal)) && char.IsAsciiDigit(radical[3]) && radical[3] != '0'))
-                throw new InvalidOperationException($"nom de périphérique Windows « {seg} » interdit.");
+            if (segment.Length == 0 || segment == ".") continue;
+            if (segment == "..") throw new InvalidOperationException($"« {chemin} » : un chemin avec « .. » est refusé, il sortirait du projet.");
+            if (segment.Contains(':')) throw new InvalidOperationException($"« {chemin} » : un nom de fichier avec « : » est refusé (un flux caché de Windows).");
+            if (segment[^1] is ' ' or '.') throw new InvalidOperationException($"« {chemin} » : un nom terminé par un point ou une espace est refusé, Windows ouvrirait un autre fichier.");
+            if (EstUnAppareil(segment)) throw new InvalidOperationException($"« {segment} » est un nom de périphérique de Windows, pas un fichier : il est refusé.");
         }
+    }
 
-        bool relatif = !estAbsoluUnix && !estAbsoluWindows && !Path.IsPathRooted(chemin);
-        if (relatif)
+    /// <summary>
+    /// Le vrai chemin, liens symboliques et jonctions suivis. Un fichier que OneDrive garde en ligne n'est pas un lien, même si
+    /// Windows le marque d'un point d'analyse : LinkTarget ne répond que pour les vrais liens.
+    /// </summary>
+    private static string Reel(string complet)
+    {
+        var racine = Path.GetPathRoot(complet) ?? "";
+        var courant = racine;
+        foreach (var segment in complet[racine.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
         {
-            var courant = Path.GetFullPath(Directory.GetCurrentDirectory());
-            foreach (var seg in segs)
-            {
-                if (string.IsNullOrEmpty(seg) || seg == ".") continue;
-                courant = Path.Combine(courant, seg);
-                if ((File.Exists(courant) || Directory.Exists(courant)) && (File.GetAttributes(courant) & FileAttributes.ReparsePoint) != 0)
-                    throw new InvalidOperationException("lien symbolique ou jonction interdite.");
-            }
+            courant = Path.Combine(courant, segment);
+            FileSystemInfo info = Directory.Exists(courant) ? new DirectoryInfo(courant) : new FileInfo(courant);
+            if (info.LinkTarget is null) continue;
+            var cible = info.ResolveLinkTarget(returnFinalTarget: true)?.FullName;
+            // La cible peut elle-même passer par un lien (macOS : /var) : on la suit aussi.
+            if (cible is not null) courant = cible == courant ? cible : Reel(cible);
         }
-        else if (File.Exists(chemin) && (File.GetAttributes(chemin) & FileAttributes.ReparsePoint) != 0)
-        {
-            throw new InvalidOperationException("lien symbolique interdit.");
-        }
+        return courant;
+    }
 
-        if (maxOctets is long max && File.Exists(chemin) && new FileInfo(chemin).Length > max)
-            throw new InvalidOperationException("fichier trop volumineux.");
+    /// <summary>Un fichier du projet : un chemin relatif, qui n'en sort pas. Un lien qui reste dans le projet est suivi.</summary>
+    public static string DuProjet(string chemin)
+    {
+        Verifier(chemin);
+        if (EstAbsolu(chemin)) throw new InvalidOperationException($"« {chemin} » : indiquez un chemin relatif, dans le projet.");
+        var racine = Reel(Path.GetFullPath(Directory.GetCurrentDirectory()));
+        string reel;
+        try { reel = Reel(Path.GetFullPath(Path.Combine(racine, chemin))); }
+        catch (IOException) { throw new InvalidOperationException($"« {chemin} » : ce lien ne mène à aucun fichier."); }
+        if (!reel.StartsWith(racine.EndsWith(Path.DirectorySeparatorChar) ? racine : racine + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"« {chemin} » est un lien qui sort du projet : il est refusé.");
         return chemin;
     }
-` + ALGEBRE_CS + STATISTIQUES_CS + FOURIER_CS + EDO_CS + `
+
+    /// <summary>Le fichier d'une fiche (« photo.chemin ») ou d'une adresse file: : choisi par la personne, un fichier de cette machine, ou du projet.</summary>
+    public static string DUneFiche(string chemin)
+    {
+        if (!string.IsNullOrEmpty(chemin) && EstChoisi(chemin)) return chemin;
+        Verifier(chemin);
+        return EstAbsolu(chemin) ? chemin : DuProjet(chemin);
+    }
+
+    /// <summary>Le fichier d'une adresse « file: », vérifié ; rien si elle est refusée.</summary>
+    public static Uri? DUneAdresse(string adresse)
+    {
+        if (!Uri.TryCreate(adresse, UriKind.Absolute, out var uri) || !uri.IsFile) return null;
+        try { DUneFiche(uri.LocalPath); return uri; }
+        catch (Exception) { return null; }
+    }
 }
 ` + MATHS_EXACTES_CS;

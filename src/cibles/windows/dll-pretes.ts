@@ -15,7 +15,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { dossierCacheHumalis } from '../commun/whisper-natif.js';
 import { EMPREINTES_DLL_WINDOWS, REVISION_DLL_WINDOWS } from './dll-pretes-empreintes.js';
@@ -211,9 +211,8 @@ export function preparerDllWindows(moteurs: readonly MoteurWindows[], options: O
 
 /** Copie les DLL préparées dans le projet produit, et retire celles que le programme n'emploie plus. */
 export function installerDllWindows(sortie: string, { dll, licences }: DllPreparees): void {
-  const natif = join(sortie, 'natif');
-  const racine = join(natif, 'dll');
-  exigerSansLienSymbolique(natif);
+  const racine = join(sortie, 'natif', 'dll');
+  exigerSansLienSymbolique(dirname(racine));
   exigerSansLienSymbolique(racine);
 
   const verifieesDll = dll.map((d) => {

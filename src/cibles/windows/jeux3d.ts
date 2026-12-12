@@ -2202,18 +2202,18 @@ public sealed class Scene3dHumalis : FrameworkElement
     private ID3D11ShaderResourceView? ChargerKtx2(byte[] b)
     {
         if (!EstKtx2(b)) return null;
-        const long MaxOctetsTexture = 128L * 1024 * 1024;
+        // Une texture de 8192 × 8192 (256 Mio) passe, avec ses niveaux ; 16384 est la limite de Direct3D 11.
+        const long MaxOctetsTexture = 512L * 1024 * 1024;
         var vkFormat = BitConverter.ToUInt32(b, 12);
         var lu = BitConverter.ToUInt32(b, 20);
         var hu = BitConverter.ToUInt32(b, 24);
         if (lu == 0 || hu == 0 || lu > 16384 || hu > 16384) return null;
         int l = (int)lu, h = (int)hu;
         long attenduRgba = (long)l * h * 4L;
-        if (attenduRgba > MaxOctetsTexture) return null;
         var supercomp = BitConverter.ToUInt32(b, 44);
         var nivOff64 = BitConverter.ToUInt64(b, 80);
         var nivLen64 = BitConverter.ToUInt64(b, 88);
-        if ((vkFormat == 37 || vkFormat == 43) && nivOff64 <= (ulong)b.Length && nivLen64 <= (ulong)b.Length - nivOff64 && nivLen64 <= (ulong)MaxOctetsTexture)
+        if ((vkFormat == 37 || vkFormat == 43) && attenduRgba <= MaxOctetsTexture && nivOff64 <= (ulong)b.Length && nivLen64 <= (ulong)b.Length - nivOff64 && nivLen64 <= (ulong)MaxOctetsTexture)
         {
             int nivOff = (int)nivOff64, nivLen = (int)nivLen64;
             byte[] rgba;
@@ -2227,8 +2227,9 @@ public sealed class Scene3dHumalis : FrameworkElement
                 {
                     int n = zlib.Read(tampon, 0, tampon.Length);
                     if (n == 0) break;
-                    if (sortie.Length + n > attenduRgba) return null;
-                    sortie.Write(tampon, 0, n);
+                    sortie.Write(tampon, 0, (int)Math.Min(n, attenduRgba - sortie.Length));
+                    // Le premier niveau suffit : le reste (d'autres faces, une bombe de décompression) n'est pas déplié.
+                    if (sortie.Length == attenduRgba) break;
                 }
                 rgba = sortie.ToArray();
             }
@@ -2237,8 +2238,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 rgba = new byte[nivLen];
                 Array.Copy(b, nivOff, rgba, 0, nivLen);
             }
-            if (rgba.Length == attenduRgba) return Texture(rgba, l, h, Format.R8G8B8A8_UNorm, l * 4, genererMips: true);
-            if (rgba.Length > attenduRgba) return null;
+            if (rgba.Length >= attenduRgba) return Texture(rgba, l, h, Format.R8G8B8A8_UNorm, l * 4, genererMips: true);
         }
         if (TranscodeurKtx2Humalis.Transcoder is { } trans)
         {

@@ -43,6 +43,7 @@ public static class Fichiers
     {
         var info = new FileInfo(chemin);
         var mime = MimeDe(chemin);
+        Chemins.Retenir(info.FullName);
         var fiche = V.FicheDe(("nom", info.Name), ("taille", (double)info.Length), ("type", mime.Split('/')[0]), ("mime", mime), ("chemin", info.FullName));
         if (apercu && mime.StartsWith("image/")) fiche["apercu"] = new Uri(info.FullName).AbsoluteUri;
         return fiche;
@@ -128,8 +129,7 @@ public static class Fichiers
         byte[] octets;
         try
         {
-            V.VerifierCheminFichierLocal(chemin, maxOctets: 256L * 1024 * 1024);
-            octets = await File.ReadAllBytesAsync(chemin);
+            octets = await File.ReadAllBytesAsync(Chemins.DUneFiche(chemin));
         }
         catch (Exception) { throw new ErreurHumalis("Le fichier n'a pas pu être lu."); }
         etat?.Changer("chargement");

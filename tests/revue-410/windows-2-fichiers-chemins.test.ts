@@ -2,14 +2,14 @@
  * Revue 4.1.0 — Cible Windows, Constat 2 (Attaquant 2 : chemins et tailles de fichiers) :
  * - `Tableaux.cs` (`TableauHumalis.LireCsv`, `LireJson`, `Ecrire`, `TableauxPage.Chemin`) :
  *   chemins UNC (`\\serveur\partage`), noms de périphérique Windows (`CON`, `NUL`, `COM1`),
- *   flux NTFS (`:flux`), points/espaces finaux, liens symboliques hors projet, taille démesurée ;
+ *   flux NTFS (`:flux`), points/espaces finaux, liens symboliques hors projet ;
  * - `Optim.cs` (`OptimHighsHumalis.ResoudreFichierModeleAsync`) :
  *   noms de périphérique Windows, points/espaces finaux, lien symbolique sortant du projet avant appel HiGHS ;
  * - `Vision.cs` (`V.VisionEnregistrer`, `V.VisionObjets`, `V.VisionLargeur`) :
  *   périphériques Windows, flux NTFS, points/espaces finaux, lien symbolique sur modèle ONNX, fichier image/modèle géant.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -64,7 +64,7 @@ function executerBinaire(dossier: string, cwd: string, args: string[] = []): str
 }
 
 describe.skipIf(!DOTNET_PRET || !HIGHS)('Revue 4.1.0 — Windows Constat 2 : chemins et tailles de fichiers en C#', () => {
-  it('Tableaux.cs refuse UNC, périphériques Windows, flux NTFS, points finaux, symlinks sortants et gros fichiers, mais accepte « ventes [2026] été.csv »', () => {
+  it('Tableaux.cs refuse UNC, périphériques Windows, flux NTFS, points finaux, et liens sortants, mais accepte « ventes [2026] été.csv », un lien qui reste dans le projet et un fichier choisi', () => {
     const appDir = join(racine, 'tab-app');
     const travail = join(racine, 'tab-travail');
     const dehors = join(racine, 'tab-dehors');
@@ -73,9 +73,13 @@ describe.skipIf(!DOTNET_PRET || !HIGHS)('Revue 4.1.0 — Windows Constat 2 : che
 
     writeFileSync(join(dehors, 'secret.csv'), 'nom;prix\nsecret;99\n');
     symlinkSync(join(dehors, 'secret.csv'), join(travail, 'lien.csv'));
-    writeFileSync(join(travail, 'geant.csv'), '');
-    truncateSync(join(travail, 'geant.csv'), 260 * 1024 * 1024);
     writeFileSync(join(travail, 'ventes [2026] été.csv'), 'nom;prix\nstylo;1,5\n');
+    // Des liens qui restent dans le projet (un fichier, un dossier), et un dossier qui en sort.
+    mkdirSync(join(travail, 'données'));
+    writeFileSync(join(travail, 'données', 'mai.csv'), 'nom;prix\ngomme;2\n');
+    symlinkSync(join(travail, 'ventes [2026] été.csv'), join(travail, 'dernier.csv'));
+    symlinkSync('données', join(travail, 'courant'));
+    symlinkSync(dehors, join(travail, 'sortie'));
     writeFileSync(join(dehors, 'choisi [été].csv'), 'nom;prix\ncahier;3,2\n');
 
     const projet = genererProjetWindows(
@@ -108,7 +112,25 @@ var cas = new (string Nom, Func<string> Run)[]
     ("lire_flux", () => Tester(() => Lire("a.csv:flux").EnListe())),
     ("lire_point_fin", () => Tester(() => Lire("sous/a.csv.").EnListe())),
     ("lire_symlink_sortant", () => Tester(() => Lire("lien.csv").EnListe())),
-    ("lire_geant", () => Tester(() => Lire("geant.csv").EnListe())),
+    ("lire_dossier_sortant", () => Tester(() => Lire("sortie/secret.csv").EnListe())),
+    ("ecrire_dossier_sortant", () => Tester(() => Lire("ventes [2026] été.csv").Ecrire("sortie/pwn.csv"))),
+    ("lire_unc_en_barres", () => Tester(() => Lire("//serveur/partage/a.csv").EnListe())),
+    ("lire_com_exposant", () => Tester(() => Lire("COM¹.csv").EnListe())),
+    ("sain_lien_interne", () => Lire("dernier.csv").Nombre() == 1 ? "OK" : "KO"),
+    ("sain_dossier_lie", () => Lire("courant/mai.csv").Nombre() == 1 ? "OK" : "KO"),
+    ("sain_noms_proches", () =>
+    {
+        foreach (var nom in new[] { "CONtrat.csv", "com10.csv", "nul part.csv", ".caché.csv", "a..b.csv" }) { File.WriteAllText(nom, "nom;prix\\nx;1\\n"); if (Lire(nom).Nombre() != 1) return "KO " + nom; }
+        return "OK";
+    }),
+    // Un chemin réseau choisi dans la fenêtre « Ouvrir » passe la règle (le partage n'existe pas ici : seul le refus compte).
+    ("sain_unc_choisi", () =>
+    {
+        const string partage = "//serveur/partage/ventes.csv";
+        try { Chemins.DUneFiche(partage); return "KO avant"; } catch (InvalidOperationException) { }
+        Chemins.Retenir(partage);
+        try { return Chemins.DUneFiche(partage) == partage ? "OK" : "KO"; } catch (Exception e) { return "KO " + e.Message; }
+    }),
     ("lire_parent_relatif", () => Tester(() => Lire("../tab-dehors/secret.csv").EnListe())),
     ("ecrire_unc", () => Tester(() => Lire("ventes [2026] été.csv").Ecrire("\\\\\\\\serveur\\\\partage\\\\x.csv"))),
     ("ecrire_con", () => Tester(() => Lire("ventes [2026] été.csv").Ecrire("CON.csv"))),
@@ -144,18 +166,27 @@ foreach (var c in cas) Console.WriteLine(c.Nom + "=" + c.Run());
       return [l.slice(0, idx), l.slice(idx + 1)];
     }));
 
-    expect(res.lire_unc).toMatch(/^REFUS:(?:ErreurHumalis|InvalidOperationException):.*(?:UNC|interdit)/i);
-    expect(res.lire_dev_con).toMatch(/^REFUS:(?:ErreurHumalis|InvalidOperationException):.*(?:périphérique|interdit)/i);
-    expect(res.lire_flux).toMatch(/^REFUS:(?:ErreurHumalis|InvalidOperationException):.*(?:flux|deux-points|interdit)/i);
-    expect(res.lire_point_fin).toMatch(/^REFUS:(?:ErreurHumalis|InvalidOperationException):.*(?:point|espace|interdit)/i);
-    expect(res.lire_symlink_sortant).toMatch(/^REFUS:(?:ErreurHumalis|InvalidOperationException):.*(?:lien|sortir|interdit)/i);
-    expect(res.lire_geant).toMatch(/^REFUS:(?:ErreurHumalis|InvalidOperationException):.*(?:volumineux|taille|interdit)/i);
-    expect(res.lire_parent_relatif).toMatch(/^REFUS:(?:ErreurHumalis|InvalidOperationException):.*(?:sortir|interdit|\.\.)/i);
-    expect(res.ecrire_unc).toMatch(/^REFUS:(?:ErreurHumalis|InvalidOperationException):.*(?:UNC|interdit)/i);
-    expect(res.ecrire_con).toMatch(/^REFUS:(?:ErreurHumalis|InvalidOperationException):.*(?:périphérique|interdit)/i);
-    expect(res.ecrire_flux).toMatch(/^REFUS:(?:ErreurHumalis|InvalidOperationException):.*(?:flux|deux-points|interdit)/i);
-    expect(res.ecrire_symlink).toMatch(/^REFUS:(?:ErreurHumalis|InvalidOperationException):.*(?:lien|sortir|interdit)/i);
-    expect(res.ecrire_parent).toMatch(/^REFUS:(?:ErreurHumalis|InvalidOperationException):.*(?:sortir|interdit|\.\.)/i);
+    expect(res.lire_unc).toMatch(/^REFUS:.*réseau/);
+    expect(res.lire_dev_con).toMatch(/^REFUS:.*périphérique/);
+    expect(res.lire_flux).toMatch(/^REFUS:.*flux caché/);
+    expect(res.lire_point_fin).toMatch(/^REFUS:.*terminé par un point/);
+    expect(res.lire_symlink_sortant).toMatch(/^REFUS:.*sort du projet/);
+    expect(res.lire_dossier_sortant).toMatch(/^REFUS:.*sort du projet/);
+    expect(res.ecrire_dossier_sortant).toMatch(/^REFUS:.*sort du projet/);
+    expect(existsSync(join(dehors, 'pwn.csv'))).toBe(false);
+    expect(readFileSync(join(dehors, 'secret.csv'), 'utf8')).toContain('99');
+    expect(res.lire_unc_en_barres).toMatch(/^REFUS:.*réseau/);
+    expect(res.lire_com_exposant).toMatch(/^REFUS:.*périphérique/);
+    expect(res.sain_lien_interne).toBe('OK');
+    expect(res.sain_dossier_lie).toBe('OK');
+    expect(res.sain_noms_proches).toBe('OK');
+    expect(res.sain_unc_choisi).toBe('OK');
+    expect(res.lire_parent_relatif).toMatch(/^REFUS:.*« \.\. »/);
+    expect(res.ecrire_unc).toMatch(/^REFUS:.*réseau/);
+    expect(res.ecrire_con).toMatch(/^REFUS:.*périphérique/);
+    expect(res.ecrire_flux).toMatch(/^REFUS:.*flux caché/);
+    expect(res.ecrire_symlink).toMatch(/^REFUS:.*sort du projet/);
+    expect(res.ecrire_parent).toMatch(/^REFUS:.*« \.\. »/);
     expect(res.sain_relatif).toBe('OK');
     expect(res.sain_fiche_absolue).toBe('OK');
   }, 180_000);
@@ -231,10 +262,10 @@ foreach (var c in new[] { "CON.lp", "modele.lp.", "//serveur/x.lp", "evasion.lp"
       return [l.slice(0, idx), l.slice(idx + 1)];
     }));
 
-    expect(res['CON.lp']).toMatch(/^REFUS:.*périphérique|relatif|interdit/i);
-    expect(res['modele.lp.']).toMatch(/^REFUS:.*point|espace|interdit/i);
+    expect(res['CON.lp']).toMatch(/^REFUS:.*périphérique/);
+    expect(res['modele.lp.']).toMatch(/^REFUS:.*terminé par un point/);
     expect(res['//serveur/x.lp']).toMatch(/^REFUS:/);
-    expect(res['evasion.lp']).toMatch(/^REFUS:.*lien|sortir|interdit/i);
+    expect(res['evasion.lp']).toMatch(/^REFUS:.*sort du projet/);
     expect(res['modele [2026] été.lp']).toBe('OK:optimal:7');
   }, 180_000);
 
@@ -248,7 +279,7 @@ foreach (var c in new[] { "CON.lp", "modele.lp.", "//serveur/x.lp", "evasion.lp"
     writeFileSync(join(dehors, 'secret.onnx'), 'ONNX_FAUX');
     symlinkSync(join(dehors, 'secret.onnx'), join(travail, 'evasion.onnx'));
     writeFileSync(join(travail, 'geante.png'), '');
-    truncateSync(join(travail, 'geante.png'), 140 * 1024 * 1024);
+    truncateSync(join(travail, 'geante.png'), 600 * 1024 * 1024);
     writeFileSync(join(travail, 'humalis.modeles.json'), JSON.stringify({
       'CON.onnx': { sha256: 'a'.repeat(64) },
       'evasion.onnx': { sha256: 'a'.repeat(64) },
@@ -297,15 +328,15 @@ Console.WriteLine("extraire_unc=" + Tester(() => V.VisionLargeur(new Fiche { ["c
       return [l.slice(0, idx), l.slice(idx + 1)];
     }));
 
-    expect(res.enreg_con).toMatch(/^REFUS:InvalidOperationException:/);
+    expect(res.enreg_con).toMatch(/^REFUS:InvalidOperationException:.*périphérique/);
     expect(res.enreg_flux).toMatch(/^REFUS:InvalidOperationException:/);
     expect(res.enreg_point).toMatch(/^REFUS:InvalidOperationException:/);
     expect(res.enreg_espace).toMatch(/^REFUS:InvalidOperationException:/);
     expect(res.objets_con).toMatch(/^REFUS:InvalidOperationException:/);
-    expect(res.objets_symlink).toMatch(/^REFUS:InvalidOperationException:/);
+    expect(res.objets_symlink).toMatch(/^REFUS:InvalidOperationException:.*sort du projet/);
     expect(res.objets_flux).toMatch(/^REFUS:InvalidOperationException:/);
     expect(res.objets_point).toMatch(/^REFUS:InvalidOperationException:/);
-    expect(res.extraire_geant).toMatch(/^REFUS:InvalidOperationException:/);
-    expect(res.extraire_unc).toMatch(/^REFUS:InvalidOperationException:/);
+    expect(res.extraire_geant).toMatch(/^REFUS:InvalidOperationException:.*taille maximale/);
+    expect(res.extraire_unc).toMatch(/^REFUS:InvalidOperationException:.*réseau/);
   }, 180_000);
 });

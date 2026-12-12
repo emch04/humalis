@@ -28,17 +28,13 @@ public static class Medias
     /// <summary>L'adresse que le lecteur de Windows peut lire : une adresse web, ou le fichier du projet écrit sur le disque.</summary>
     public static Uri? Adresse(string chemin)
     {
-        if (string.IsNullOrEmpty(chemin) || chemin.Contains('\0')) return null;
+        if (string.IsNullOrEmpty(chemin)) return null;
         if (chemin.StartsWith("https://", StringComparison.Ordinal) || chemin.StartsWith("http://", StringComparison.Ordinal))
             return Uri.TryCreate(chemin, UriKind.Absolute, out var web) ? web : null;
-        if (chemin.StartsWith("file:", StringComparison.Ordinal))
-        {
-            if (!Uri.TryCreate(chemin, UriKind.Absolute, out var local) || local.IsUnc) return null;
-            V.VerifierCheminFichierLocal(local.LocalPath);
-            return local;
-        }
-        V.VerifierCheminFichierLocal(chemin, autoriserAbsolu: false);
+        if (chemin.StartsWith("file:", StringComparison.Ordinal)) return Chemins.DUneAdresse(chemin);
         var nom = chemin.TrimStart('.', '/').Replace('\\', '/');
+        // Aucune ressource ne porte ces caractères : ils donneraient au fichier temporaire un autre disque ou un flux caché.
+        if (nom.Contains(':') || nom.Contains('\0')) return null;
         var dossier = Path.Combine(Path.GetTempPath(), "humalis-" + Configuration.Identifiant);
         var fichier = Path.Combine(dossier, nom.Replace('/', '_'));
         if (!File.Exists(fichier))

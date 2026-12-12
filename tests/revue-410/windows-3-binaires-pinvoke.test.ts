@@ -389,7 +389,8 @@ Console.WriteLine("ktx2_valide=" + Appel(() => lk.Charger(bValide) is { } r ? "O
     expect(res.hlum_overflow).toBe('NULL');
     expect(res.hlum_valide).toBe('OK');
     expect(res.ktx2_tronque64).toBe('NULL');
-    expect(res.ktx2_bombe).toBe('NULL');
+    // Seuls les 16 octets de la texture annoncée (2 × 2) sont dépliés, jamais les 20 Mo.
+    expect(res.ktx2_bombe).toBe('CHARGEE:16');
     expect(res.ktx2_valide).toBe('OK:16');
   }, 180_000);
 });

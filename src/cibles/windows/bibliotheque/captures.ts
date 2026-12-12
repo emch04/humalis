@@ -385,8 +385,7 @@ public static class Recadrage
         BitmapSource? image = null;
         try
         {
-            V.VerifierCheminFichierLocal(chemin, maxOctets: 128L * 1024 * 1024);
-            image = Lire(chemin);
+            image = Lire(Chemins.DUneFiche(chemin));
         }
         catch (Exception) { image = null; }
         if (image is null)

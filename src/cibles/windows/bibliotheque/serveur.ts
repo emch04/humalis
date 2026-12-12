@@ -23,6 +23,9 @@ public static class Serveur
 
     private static readonly HttpClient http = new(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
 
+    /// <summary>La plus grande réponse gardée en mémoire : 128 Mio.</summary>
+    private const long ReponseMaximale = 128L * 1024 * 1024;
+
     /// <summary>
     /// L'adresse du serveur : celle de la compilation. HUMALIS_SERVEUR la remplace seulement dans une construction de
     /// mise au point (Debug) : une application publiée n'envoie jamais ses jetons à une autre adresse.
@@ -139,24 +142,14 @@ public static class Serveur
                 {
                     reponse.Dispose();
                     using var deuxieme = await Preparer();
+                    annulation.CancelAfter(delai);
                     reponse = await http.SendAsync(deuxieme, HttpCompletionOption.ResponseHeadersRead, annulation.Token);
                 }
                 RetenirCsrf(reponse);
-                const int MaxReponseOctets = 32 * 1024 * 1024;
-                if (reponse.Content.Headers.ContentLength is long cl && cl > MaxReponseOctets)
-                    throw new ErreurHumalis("La réponse du serveur est trop volumineuse.");
-                using var flux = await reponse.Content.ReadAsStreamAsync(annulation.Token);
-                using var mem = new System.IO.MemoryStream();
-                var tampon = new byte[64 * 1024];
-                while (true)
-                {
-                    int n = await flux.ReadAsync(tampon, annulation.Token);
-                    if (n == 0) break;
-                    if (mem.Length + n > MaxReponseOctets)
-                        throw new ErreurHumalis("La réponse du serveur est trop volumineuse.");
-                    mem.Write(tampon, 0, n);
-                }
-                return (reponse, Encoding.UTF8.GetString(mem.ToArray()));
+                // Le texte se lit comme avant (jeu de caractères annoncé, marque d'ordre), mais jamais plus que ce plafond en mémoire.
+                try { await reponse.Content.LoadIntoBufferAsync(ReponseMaximale, annulation.Token); }
+                catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded) { throw new ErreurHumalis("La réponse du serveur est trop volumineuse."); }
+                return (reponse, await reponse.Content.ReadAsStringAsync(annulation.Token));
             }
             catch (ErreurHumalis) { throw; }
             catch (Exception)

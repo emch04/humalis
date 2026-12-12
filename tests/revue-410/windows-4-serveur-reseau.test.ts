@@ -5,7 +5,7 @@
  *   traversée `id = ".."` non échappée par `Uri.EscapeDataString`, réponse HTTP non plafonnée ;
  * - `Salons.cs` (`Adresse`, `Lire`) :
  *   traversée `salon = ".."` dans l'URL WebSocket, réception de trames WebSocket sans plafond mémoire ;
- * - `Valeurs.cs` (`V.VerifierCheminFichierLocal`) + appelants WPF (`Fichiers.cs`, `Captures.cs`, `Medias.cs`, `Interface.cs`) :
+ * - `Valeurs.cs` (`Chemins`) + appelants WPF (`Fichiers.cs`, `Captures.cs`, `Medias.cs`, `Interface.cs`) :
  *   rejet UNC (`\\serveur\partage`, `file://serveur/...`), périphériques Windows, flux NTFS, points finaux, symlinks.
  */
 import { createHash } from 'node:crypto';
@@ -93,6 +93,33 @@ describe.skipIf(!DOTNET_PRET)('Revue 4.1.0 — Windows Constat 4 : serveur, salo
         res.end(JSON.stringify({ url: 'https://paiement.exemple.fr/ok' }));
         return;
       }
+      if (req.url === '/latin') {
+        res.setHeader('Content-Type', 'application/json; charset=iso-8859-1');
+        res.end(Buffer.from('{"nom":"été"}', 'latin1'));
+        return;
+      }
+      if (req.url === '/marque') {
+        res.setHeader('Content-Type', 'application/json');
+        res.end('\ufeff{"nom":"été"}');
+        return;
+      }
+      if (req.url === '/bombe' || req.url === '/bombe-annoncee') {
+        // 160 Mio, sans taille annoncée ou avec : au-delà du plafond de 128 Mio.
+        const bloc = Buffer.alloc(8 * 1024 * 1024, 'a');
+        res.setHeader('Content-Type', 'application/json');
+        if (req.url === '/bombe-annoncee') res.setHeader('Content-Length', String(20 * bloc.length));
+        res.on('error', () => {});
+        let reste = 20;
+        const suite = () => { while (reste-- > 0) if (!res.write(bloc)) { res.once('drain', suite); return; } res.end(); };
+        suite();
+        return;
+      }
+      if (req.url === '/grande') {
+        // 40 Mio : une longue liste avec des images reste permise.
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ nom: 'a'.repeat(40 * 1024 * 1024) }));
+        return;
+      }
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ ok: true }));
     });
@@ -178,6 +205,11 @@ UI.DerniereUrlOuverte = null;
 Console.WriteLine("payer_evil=" + await Tester(async () => { await Serveur.PayerOuEchouer("/payer", "1"); return UI.DerniereUrlOuverte ?? ""; }));
 UI.DerniereUrlOuverte = null;
 Console.WriteLine("payer_sain=" + await Tester(async () => { await Serveur.PayerOuEchouer("/payer", "sain"); return UI.DerniereUrlOuverte ?? ""; }));
+foreach (var adresse in new[] { "latin", "marque" })
+    Console.WriteLine(adresse + "=" + await Tester(async () => V.T(V.Champ(await Serveur.Appel("/" + adresse, "GET"), "nom"))));
+Console.WriteLine("grande=" + await Tester(async () => V.T(V.Champ(await Serveur.Appel("/grande", "GET"), "nom")).Length.ToString()));
+foreach (var adresse in new[] { "bombe", "bombe-annoncee" })
+    Console.WriteLine(adresse + "=" + await Tester(async () => { await Serveur.Appel("/" + adresse, "GET"); return "PASSE"; }));
 Console.WriteLine("id_parent=" + await Tester(async () => { await Serveur.Appel("/items", "GET", null, ".."); return "PASSE"; }));
 Console.WriteLine("salon_parent=" + await Tester(async () => { await SalonHumalis.Rejoindre(".."); return "PASSE"; }));
 
@@ -233,6 +265,11 @@ Console.WriteLine("ws_sain=" + recusSain);
 
       expect(res.payer_evil).toMatch(/^REFUS:/);
       expect(res.payer_sain).toBe('OK:https://paiement.exemple.fr/ok');
+      expect(res.latin).toBe('OK:été');
+      expect(res.marque).toBe('OK:été');
+      expect(res.grande).toBe(`OK:${40 * 1024 * 1024}`);
+      expect(res.bombe).toBe('REFUS:La réponse du serveur est trop volumineuse.');
+      expect(res['bombe-annoncee']).toBe('REFUS:La réponse du serveur est trop volumineuse.');
       expect(res.id_parent).toMatch(/^REFUS:/);
       expect(appelsHttp).not.toContain('/items/..');
       expect(res.salon_parent).toMatch(/^REFUS:/);
@@ -244,13 +281,7 @@ Console.WriteLine("ws_sain=" + recusSain);
     }
   }, 180_000);
 
-  it('Les bibliothèques WPF vérifient chemins locaux, file:// UNC et flux SVG plafonnés via V.VerifierCheminFichierLocal (exécuté en C#)', () => {
-    expect(FICHIERS_CS).toContain('V.VerifierCheminFichierLocal');
-    expect(RECADRAGE_CS).toContain('V.VerifierCheminFichierLocal');
-    expect(MEDIAS_CS).toContain('V.VerifierCheminFichierLocal');
-    expect(INTERFACE_CS).toContain('V.VerifierCheminFichierLocal');
-    expect(INTERFACE_CS).toContain('16 * 1024 * 1024');
-
+  it('Chemins : les refus, une adresse file:, et ce que la personne a choisi (exécuté en C#)', () => {
     const appDir = join(racine, 'valeurs-chemin');
     const projet = genererProjetWindows(
       pourLaCible(compiler('programme :\n    afficher "ok"\n').application!, 'windows'),
@@ -258,6 +289,7 @@ Console.WriteLine("ws_sain=" + recusSain);
     ).fichiers;
 
     const programCs = `using System;
+using System.IO;
 using Humalis;
 
 static string Tester(Func<string> f)
@@ -266,30 +298,45 @@ static string Tester(Func<string> f)
     catch (Exception e) { return "REFUS:" + e.GetType().Name + ":" + e.Message; }
 }
 
-Console.WriteLine("unc=" + Tester(() => V.VerifierCheminFichierLocal("\\\\\\\\serveur\\\\partage\\\\a.png")));
-Console.WriteLine("con=" + Tester(() => V.VerifierCheminFichierLocal("CON.png")));
-Console.WriteLine("ads=" + Tester(() => V.VerifierCheminFichierLocal("a.png:flux")));
-Console.WriteLine("point=" + Tester(() => V.VerifierCheminFichierLocal("sous/photo.png.")));
-Console.WriteLine("sain=" + Tester(() => V.VerifierCheminFichierLocal("photo [2026] été.png", autoriserAbsolu: false)));
+File.WriteAllText("photo [2026] été.png", "x");
+var absolu = Path.GetFullPath("photo [2026] été.png");
+Console.WriteLine("unc=" + Tester(() => Chemins.DUneFiche("\\\\\\\\serveur\\\\partage\\\\a.png")));
+Console.WriteLine("con=" + Tester(() => Chemins.DUneFiche("CON.png")));
+Console.WriteLine("ads=" + Tester(() => Chemins.DUneFiche("a.png:flux")));
+Console.WriteLine("point=" + Tester(() => Chemins.DUneFiche("sous/photo.png.")));
+Console.WriteLine("absolu_du_projet=" + Tester(() => Chemins.DuProjet(absolu)));
+Console.WriteLine("sain=" + Tester(() => Chemins.DUneFiche("photo [2026] été.png")));
+Console.WriteLine("sain_absolu=" + Tester(() => Chemins.DUneFiche(absolu) == absolu ? "oui" : "non"));
+Console.WriteLine("adresse_unc=" + (Chemins.DUneAdresse("file://serveur/partage/a.png") is null));
+Console.WriteLine("adresse_web=" + (Chemins.DUneAdresse("https://exemple.fr/a.png") is null));
+Console.WriteLine("adresse_saine=" + (Chemins.DUneAdresse(new Uri(absolu).AbsoluteUri)?.LocalPath == absolu));
 `;
     compilerProjetCSharp(appDir, {
       'Valeurs.cs': projet.get('Humalis/Valeurs.cs') as string,
       'Langues.cs': 'namespace Humalis;\npublic static class Langues { public static System.Globalization.CultureInfo Culture => V.Fr; public static string Actuelle => "fr"; }\n',
       'Program.cs': programCs,
     });
-    const dll = join(appDir, 'bin', 'Debug', 'net10.0', 'Essai.dll');
-    const r = spawnSync(DOTNET, [dll], {
-      cwd: appDir,
-      encoding: 'utf8',
-      timeout: 60_000,
-      env: { ...process.env, DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' },
+    const r = spawnSync(DOTNET, [join(appDir, 'bin', 'Debug', 'net10.0', 'Essai.dll')], {
+      cwd: appDir, encoding: 'utf8', timeout: 60_000, env: { ...process.env, DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' },
     });
     if (r.status !== 0) throw new Error(r.stdout + r.stderr);
-    const res = Object.fromEntries(r.stdout.trim().split('\n').map((l) => { const i = l.indexOf('='); return [l.slice(0, i), l.slice(i + 1)]; }));
-    expect(res.unc).toMatch(/^REFUS:InvalidOperationException:/);
-    expect(res.con).toMatch(/^REFUS:InvalidOperationException:/);
-    expect(res.ads).toMatch(/^REFUS:InvalidOperationException:/);
-    expect(res.point).toMatch(/^REFUS:InvalidOperationException:/);
+    const res = Object.fromEntries(r.stdout.trim().split('\n').map((l) => { const k = l.indexOf('='); return [l.slice(0, k), l.slice(k + 1)]; }));
+    expect(res.unc).toMatch(/^REFUS:InvalidOperationException:.*réseau/);
+    expect(res.con).toMatch(/^REFUS:InvalidOperationException:.*périphérique/);
+    expect(res.ads).toMatch(/^REFUS:InvalidOperationException:.*flux caché/);
+    expect(res.point).toMatch(/^REFUS:InvalidOperationException:.*terminé par un point/);
+    expect(res.absolu_du_projet).toMatch(/^REFUS:InvalidOperationException:.*chemin relatif/);
     expect(res.sain).toBe('OK:photo [2026] été.png');
+    expect(res.sain_absolu).toBe('OK:oui');
+    expect([res.adresse_unc, res.adresse_web, res.adresse_saine]).toEqual(['True', 'True', 'True']);
   }, 180_000);
+
+  it('les fichiers ouverts par WPF (envoi, recadrage, son, image) passent par cette règle ; un fichier choisi est retenu', () => {
+    // WPF ne s'exécute que sous Windows : ici on lit le code ; l'exécution est jouée dans la machine Windows (voir les notes).
+    expect(FICHIERS_CS).toContain('File.ReadAllBytesAsync(Chemins.DUneFiche(chemin))');
+    expect(FICHIERS_CS).toContain('Chemins.Retenir(info.FullName);');
+    expect(RECADRAGE_CS).toContain('Lire(Chemins.DUneFiche(chemin))');
+    expect(MEDIAS_CS).toContain('return Chemins.DUneAdresse(chemin);');
+    expect(INTERFACE_CS).toContain('if (locale) Chemins.DUneFiche(uri.LocalPath);');
+  });
 });

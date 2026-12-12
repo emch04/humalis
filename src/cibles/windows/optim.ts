@@ -353,7 +353,8 @@ public sealed class OptimContexteHumalis
     {
         double d = Math.Truncate(EnNombre(debVal));
         double f = Math.Truncate(EnNombre(finVal));
-        if (double.IsNaN(d) || double.IsNaN(f)) return (1, 0);
+        // Comme la référence : aucun tour quand une borne n'est pas un nombre, ou quand la fin précède le début.
+        if (double.IsNaN(d) || double.IsNaN(f) || d > f) return (1, 0);
         if (!double.IsFinite(d) || !double.IsFinite(f) || d < -10_000_000.0 || f > 10_000_000.0)
             throw OutilsOptim.Refus("les bornes de boucle dans « optimiser : » doivent être finies et raisonnables", l);
         return ((int)d, (int)f);
@@ -660,46 +661,13 @@ public static class OptimHumalis
         return EnFiche(rep, solution);
     }
 
-    private static bool EstNomPeripheriqueWindows(string segment)
-    {
-        var sansEspace = segment.TrimEnd(' ', '.');
-        var point = sansEspace.IndexOf('.');
-        var baseNom = (point >= 0 ? sansEspace[..point] : sansEspace).ToUpperInvariant();
-        return baseNom is "CON" or "PRN" or "AUX" or "NUL" or "CLOCK$"
-            || (baseNom.Length == 4 && (baseNom.StartsWith("COM", StringComparison.Ordinal) || baseNom.StartsWith("LPT", StringComparison.Ordinal)) && char.IsAsciiDigit(baseNom[3]) && baseNom[3] != '0');
-    }
-
     private static void VerifierCheminModele(string chemin, int ligne)
     {
-        if (string.IsNullOrEmpty(chemin) || chemin.Contains('\0') || chemin.Contains(':') || chemin[0] is '/' or '\\')
-            throw OutilsOptim.Refus("« resoudre fichier modele » n'accepte qu'un chemin relatif au projet sans « .. »", ligne);
-        if (chemin.Contains("://", StringComparison.Ordinal))
-            throw OutilsOptim.Refus("« resoudre fichier modele » n'accepte pas d'adresse URL", ligne);
-        foreach (var seg in chemin.Split('/', '\\'))
-        {
-            if (seg == "..")
-                throw OutilsOptim.Refus("« resoudre fichier modele » n'accepte qu'un chemin relatif au projet sans « .. »", ligne);
-            if (seg.Length > 0 && seg != "." && (seg[^1] == ' ' || seg[^1] == '.'))
-                throw OutilsOptim.Refus("« resoudre fichier modele » refuse un segment terminé par un espace ou un point", ligne);
-            if (EstNomPeripheriqueWindows(seg))
-                throw OutilsOptim.Refus($"« resoudre fichier modele » refuse le nom de périphérique Windows « {seg} »", ligne);
-        }
+        try { Chemins.DuProjet(chemin); }
+        catch (InvalidOperationException e) { throw OutilsOptim.Refus($"« resoudre fichier modele » : {e.Message.TrimEnd('.')}", ligne); }
         if (!chemin.EndsWith(".lp", StringComparison.OrdinalIgnoreCase) && !chemin.EndsWith(".mps", StringComparison.OrdinalIgnoreCase))
             throw OutilsOptim.Refus("« resoudre fichier modele » n'accepte que les fichiers .lp ou .mps", ligne);
-        var racine = Path.GetFullPath(Directory.GetCurrentDirectory());
-        var cible = Path.GetFullPath(Path.Combine(racine, chemin));
-        var prefixe = racine.EndsWith(Path.DirectorySeparatorChar) ? racine : racine + Path.DirectorySeparatorChar;
-        if (!cible.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase))
-            throw OutilsOptim.Refus("« resoudre fichier modele » ne peut pas sortir du projet", ligne);
-        var courant = racine;
-        foreach (var seg in chemin.Split('/', '\\'))
-        {
-            if (string.IsNullOrEmpty(seg) || seg == ".") continue;
-            courant = Path.Combine(courant, seg);
-            if ((File.Exists(courant) || Directory.Exists(courant)) && (File.GetAttributes(courant) & FileAttributes.ReparsePoint) != 0)
-                throw OutilsOptim.Refus("« resoudre fichier modele » refuse les liens symboliques", ligne);
-        }
-        if (File.Exists(cible) && (ulong)new FileInfo(cible).Length > TailleMaxFichier)
+        if (File.Exists(chemin) && (ulong)new FileInfo(chemin).Length > TailleMaxFichier)
             throw OutilsOptim.Refus($"« resoudre fichier modele » : fichier trop volumineux (> {TailleMaxFichier / (1024 * 1024)} Mo)", ligne);
     }
 
