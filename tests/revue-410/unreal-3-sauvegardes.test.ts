@@ -126,7 +126,7 @@ int main() {
 	Sav->Entrees.Add(Cle("partie", "ancienne"), Signer("{\"nom\":\"ancienne\",\"date\":\"2026\",\"version\":1,\"etat\":{\"niveau\":7,\"nom\":\"scène [1] été\"}}"));
 	// 4. Succès avec champ injecté supplémentaire ("pirate":"oui").
 	Sav->Entrees.Add(Cle("succes", "s1"), Signer("{\"nom\":\"s1\",\"titre\":\"OK\",\"description\":\"D\",\"pirate\":\"oui\"}"));
-	// 5. > 512 parties (560) pour éprouver le plafond FICHIERS_PARTIES_MAX.
+	// 5. Plus de 512 parties : toutes se retrouvent, aucune n'est cachée sans le dire (comme sur le web).
 	for (int i = 0; i < 560; ++i) {
 		const std::string Nom = "p_" + std::to_string(i);
 		Sav->Entrees.Add(Cle("partie", Nom), Signer("{\"nom\":\"" + Nom + "\",\"date\":\"2026\",\"version\":1,\"etat\":{\"niveau\":1,\"nom\":\"ok\"}}"));
@@ -204,7 +204,7 @@ int main() {
     expect(r.stdout).not.toContain('LISTE_INVALIDE_ACCEPTE');
     expect(r.stdout).toContain('ANCIENNE=7|scène [1] été');
     expect(r.stdout).not.toContain('pirate');
-    expect(r.stdout).toContain('COUNT=512');
+    expect(r.stdout).toContain('COUNT=564');
     expect(r.stdout).toContain('FLOTTANT_REFUSE=1');
     expect(r.stdout).toContain('HORS_BORNES_REFUSE=1');
     expect(r.stdout).toContain('GROS_REFUSE=1');

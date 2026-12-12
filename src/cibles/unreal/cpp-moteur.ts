@@ -1613,6 +1613,14 @@ public:
 
 	static std::string Json(const hm::Valeur& V) { return hm::en_json(V); }
 	static const hm::Valeur* Champ(const hm::Valeur& M, const char* Nom) { return M.estFiche() ? M.fiche().trouver(Nom) : nullptr; }
+	/** Un texte reçu, borné sans couper un caractère : la coupe recule jusqu'au début du dernier caractère entier. */
+	static std::string Borner(const std::string& S, size_t Octets)
+	{
+		if (S.size() <= Octets) return S;
+		size_t N = Octets;
+		while (N > 0 && (static_cast<unsigned char>(S[N]) & 0xC0) == 0x80) --N;
+		return S.substr(0, N);
+	}
 	static bool EstNombreFini(const hm::Valeur* V) { return V && V->estNombre() && std::isfinite(V->nombre()); }
 	static bool EstHorodatage(const hm::Valeur* V) { return EstNombreFini(V) && V->nombre() >= 0.0 && V->nombre() <= ENTIER_SUR_MAX; }
 	static bool EstNumero(const hm::Valeur* V, double Minimum = 0.0)
@@ -1868,7 +1876,7 @@ public:
 				const hm::Valeur* ConnVal = Champ(Un, "connecte");
 				Infos[Id] = hm::Valeur(hm::Fiche{
 					{ "id", *IdVal },
-					{ "nom", (NomVal && NomVal->estTexte()) ? hm::Valeur(NomVal->texte().substr(0, 80)) : hm::Valeur("") },
+					{ "nom", (NomVal && NomVal->estTexte()) ? hm::Valeur(Borner(NomVal->texte(), 80)) : hm::Valeur("") },
 					{ "latence", EstNombreFini(LatVal) ? hm::Valeur(std::max(0.0, std::round(LatVal->nombre()))) : hm::Valeur(0.0) },
 					{ "connecte", (ConnVal && ConnVal->estBooleen()) ? *ConnVal : hm::Valeur(true) },
 				});
@@ -1912,7 +1920,7 @@ public:
 		else if (T == "refus")
 		{
 			const hm::Valeur* RVal = Champ(M, "raison");
-			const std::string R = (RVal && RVal->estTexte()) ? RVal->texte().substr(0, 512) : std::string();
+			const std::string R = (RVal && RVal->estTexte()) ? Borner(RVal->texte(), 512) : std::string();
 			Refus = hm::Valeur(hm::Fiche{ { "raison", hm::Valeur(R) } });
 		}
 	}

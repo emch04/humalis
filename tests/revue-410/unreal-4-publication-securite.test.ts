@@ -81,11 +81,19 @@ describe('revue 4.1.0 — Unreal, constat 4 : traces noter en Shipping, identifi
         'https://admin:motdepasse@jeux.exemple.fr',
         'https://jeux.exemple.fr/?jeton=secret',
         'https://jeux.exemple.fr/#fragment',
+        'https:jeux.exemple.fr',
+        ' https://jeux.exemple.fr',
+        'https://jeux.exemple.fr ',
+        'https://jeux.\nexemple.fr',
+        'https://jeux.exemple.fr/a\tb',
+        'https://jeux.exemple.fr/"x',
+        'ftp://jeux.exemple.fr',
+        'https://',
       ]) {
         const sortie = join(dossier, 'sortie');
         const ex = spawnSync(
           process.execPath,
-          ['dist/cli.js', 'compile', source, '--cible', 'unreal', '--a-blanc', '--serveur', mauvais, '--sortie', sortie],
+          ['dist/cli.js', 'compile', source, '--cible', 'unreal', '--sans-importer', '--serveur', mauvais, '--sortie', sortie],
           { encoding: 'utf8', cwd: join(import.meta.dirname, '../..') },
         );
         expect(ex.status, `${mauvais} -> stdout:${ex.stdout} stderr:${ex.stderr}`).toBe(2);
@@ -95,7 +103,7 @@ describe('revue 4.1.0 — Unreal, constat 4 : traces noter en Shipping, identifi
       const sortieOk = join(dossier, 'sortie_ok');
       const ok = spawnSync(
         process.execPath,
-        ['dist/cli.js', 'compile', source, '--cible', 'unreal', '--a-blanc', '--serveur', 'https://jeux.exemple.fr:8443/scène', '--sortie', sortieOk],
+        ['dist/cli.js', 'compile', source, '--cible', 'unreal', '--sans-importer', '--serveur', 'https://jeux.exemple.fr:8443/scène', '--sortie', sortieOk],
         { encoding: 'utf8', cwd: join(import.meta.dirname, '../..') },
       );
       expect(ok.status, ok.stderr).toBe(0);

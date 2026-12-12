@@ -224,6 +224,7 @@ int main() {
       'page "scène [1] été" :',
       '    variable moi = fiche avec x 0 et rotation 0',
       '    variable vu = faux',
+      '    variable long_vu = faux',
       '    bouton "Saluer"',
       '    scene 3d "sc" de 800 par 500 avec description "Terrain nominal" :',
       '        plan a 0, 0, 0 de 20 par 20',
@@ -237,6 +238,9 @@ int main() {
       '            si p.id est "h1" et vu est faux :',
       '                changer vu par vrai',
       '                afficher "OK|{p.nom}|{p.x}|{p.rotation}"',
+      '            si p.id est "h2" et long_vu est faux :',
+      '                changer long_vu par vrai',
+      '                afficher "LONG|{p.nom}|"',
       '    quand un evenement "salut" arrive :',
       '        afficher "MSG|{expediteur}|{evenement.texte}"',
     ].join('\n');
@@ -265,7 +269,7 @@ int main() {
 	const auto M0 = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 	S->MessageEvt.Broadcast(FString::Printf("{\"t\":\"etats\",\"h\":%lld,\"j\":[{\"id\":\"h1\",\"nom\":\"Hélène [1] été\",\"latence\":15,\"connecte\":true,\"d\":{\"x\":10,\"y\":0,\"z\":0,\"rotation\":350}}]}", (long long)(M0 - 300)));
 	Jeu->Tick(1.0f / 60.0f);
-	S->MessageEvt.Broadcast(FString::Printf("{\"t\":\"etats\",\"h\":%lld,\"j\":[{\"id\":\"h1\",\"nom\":\"Hélène [1] été\",\"latence\":15,\"connecte\":true,\"d\":{\"x\":20,\"y\":0,\"z\":0,\"rotation\":10}}]}", (long long)(M0 - 50)));
+	S->MessageEvt.Broadcast(FString::Printf("{\"t\":\"etats\",\"h\":%lld,\"j\":[{\"id\":\"h1\",\"nom\":\"Hélène [1] été\",\"latence\":15,\"connecte\":true,\"d\":{\"x\":20,\"y\":0,\"z\":0,\"rotation\":10}},{\"id\":\"h2\",\"nom\":\"a%s\",\"d\":{\"x\":1}}]}", (long long)(M0 - 50), std::string("éééééééééééééééééééééééééééééééééééééééééééééééééé").c_str()));
 	Jeu->Tick(1.0f / 60.0f);
 	S->MessageEvt.Broadcast("{\"t\":\"ev\",\"s\":1,\"n\":\"salut\",\"d\":{\"texte\":\"bonjour [été]\"},\"de\":\"Hélène [1] été\"}");
 	Jeu->Tick(1.0f / 60.0f);
@@ -282,6 +286,8 @@ int main() {
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain('OK|Hélène [1] été|');
     expect(r.stdout).toContain('MSG|Hélène [1] été|bonjour [été]');
+    // Un nom trop long (101 octets) est borné à 80 octets sans couper un « é » en deux.
+    expect(r.stdout).toContain(`LONG|a${'é'.repeat(39)}|`);
     expect(r.stdout).toContain('URL=wss://jeux.exemple.fr/humalis/salons/arene');
   }, 120_000);
 });

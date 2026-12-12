@@ -2028,6 +2028,8 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
 
 /** Une adresse de serveur http(s) complète, sans identifiants, requête ni fragment. */
 function adresseServeurValide(adresse: string): boolean {
+  // L'adresse est gardée telle quelle dans le jeu : URL seule accepterait « https:jeux.fr », des espaces ou un retour à la ligne.
+  if (!/^https?:\/\/[^/\s]+(\/\S*)?$/.test(adresse) || /[\x00-\x1f\x7f\\"]/.test(adresse)) return false;
   let u: URL;
   try {
     u = new URL(adresse);

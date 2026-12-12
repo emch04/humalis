@@ -2413,7 +2413,6 @@ static std::map<std::string, Valeur> titres_succes;
 
 static constexpr size_t TAILLE_PARTIE_MAX = 4 * 1024 * 1024;
 static constexpr size_t TAILLE_SUCCES_MAX = 64 * 1024;
-static constexpr size_t FICHIERS_PARTIES_MAX = 512;
 static constexpr int PROFONDEUR_PARTIE_MAX = 64;
 
 static std::string cle_partie(const std::string& genre, const Valeur& nom) { return genre + "-" + empreinte(nom) + ".json"; }
@@ -2541,10 +2540,8 @@ void supprimer_partie(const Valeur& nom) {
 
 static Liste enumerer_parties(const std::string& genre) {
 	Liste fiches;
-	size_t vus = 0;
 	for (const auto& cle : le_stockage().lister()) {
 		if (cle.rfind(genre + "-", 0) == 0 && finit_par_texte(cle, ".json")) {
-			if (++vus > FICHIERS_PARTIES_MAX) break;
 			if (auto f = lire_fichier_partie(cle, false)) fiches.push_back(*f);
 		}
 	}
