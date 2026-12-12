@@ -181,6 +181,19 @@ export function nomActifSequence(nom: string): string {
   return base.slice(0, 48);
 }
 
+/** Le choix dans la commande et la création des actifs suivent le même ordre. */
+export function actifsSequences(sequences: readonly { nom: string }[]): string[] {
+  const pris = new Set<string>();
+  return sequences.map(({ nom }) => {
+    const base = nomActifSequence(nom);
+    let actif = base;
+    let suffixe = 2;
+    while (pris.has(actif)) actif = `${base.slice(0, 44)}_${suffixe++}`;
+    pris.add(actif);
+    return actif;
+  });
+}
+
 /** Déplie continûment un angle en degrés par rapport à la valeur précédente pour éviter tout saut de ±360°. */
 export function deplierAngle(precedent: number, courant: number): number {
   let d = courant - precedent;
@@ -239,7 +252,7 @@ export function extraireSequencesUnreal(
   cameraInitiale: CameraInitialeUnreal,
   mediasAudio: ReadonlyMap<string, string> = new Map(),
 ): DonneesSequencesUnreal {
-  const nomsPris = new Set<string>();
+  const actifs = actifsSequences(sequences);
   const resultats: SequenceUnrealJson[] = [];
 
   const focaleDefaut =
@@ -249,13 +262,7 @@ export function extraireSequencesUnreal(
       : 35);
 
   for (const seq of sequences) {
-    let actif = nomActifSequence(seq.nom);
-    let suffixe = 2;
-    while (nomsPris.has(actif)) {
-      actif = `${nomActifSequence(seq.nom).slice(0, 44)}_${suffixe++}`;
-    }
-    nomsPris.add(actif);
-
+    const actif = actifs[resultats.length]!;
     const cadence = Math.max(12, Math.min(120, Math.round(seq.cadence)));
     const nbImages = Math.max(1, Math.round(seq.duree * cadence));
 
@@ -568,7 +575,11 @@ def _trouver_anim_sequence(nom_anim):
 
 
 def _importer_audio(racine_projet, chemin_relatif):
-    chemin_disque = os.path.normpath(os.path.join(racine_projet, chemin_relatif))
+    racine = os.path.realpath(racine_projet)
+    medias = os.path.join(racine, "Medias", "audio")
+    chemin_disque = os.path.realpath(os.path.join(racine, chemin_relatif))
+    if os.path.commonpath([medias, chemin_disque]) != medias:
+        raise ValueError("Piste audio hors du dossier Medias/audio.")
     if not os.path.isfile(chemin_disque) or not chemin_disque.lower().endswith(".wav"):
         return None
     sous_nom = re.sub(r"[^A-Za-z0-9_]+", "_", os.path.splitext(os.path.basename(chemin_relatif))[0]).strip("_") or "Musique"
@@ -859,7 +870,7 @@ if __name__ == "__main__":
 
 export const SCRIPT_RENDRE_SEQUENCE_PY = `# -*- coding: utf-8 -*-
 """Produit par Humalis (cible unreal, U5) : rend une ULevelSequence hors écran par Movie Render Queue."""
-import glob
+import re
 import json
 import os
 import sys
@@ -880,11 +891,19 @@ def _ecrire_rapport(succes, erreur=""):
     dossier_saved = os.path.join(_ETAT["racine"], "Saved")
     os.makedirs(dossier_saved, exist_ok=True)
     dossier_images = _ETAT["rapport"].get("dossier_images", "")
-    images = sorted(glob.glob(os.path.join(dossier_images, "*.png"))) if dossier_images else []
+    images = []
+    if dossier_images and os.path.isdir(dossier_images):
+        with os.scandir(dossier_images) as entrees:
+            images = sorted((e.name for e in entrees if e.is_file(follow_symlinks=False)
+                             and re.fullmatch(r"image_[0-9]{4,}[.]png", e.name)), key=lambda n: int(n[6:-4]))
+    if succes and (not images or len(images) != _ETAT["rapport"].get("nb_images_attendues")
+                   or any(n != f"image_{i:04d}.png" for i, n in enumerate(images))):
+        succes = False
+        erreur = "Suite PNG incomplète."
     donnees = dict(_ETAT["rapport"])
     donnees["succes"] = bool(succes)
     donnees["nb_images_ecrites"] = len(images)
-    donnees["images"] = [os.path.basename(p) for p in images]
+    donnees["images"] = images
     if erreur:
         donnees["erreur"] = str(erreur)
     with open(os.path.join(dossier_saved, "humalis-rendu.json"), "w", encoding="utf-8") as f:
@@ -931,9 +950,10 @@ def _trouver_sequence(donnees, nom_demande):
         return None
     if not nom_demande:
         return sequences[0]
-    for s in sequences:
-        if s["nom"] == nom_demande or s["actif"] == nom_demande:
-            return s
+    for champ in ("nom", "actif"):
+        for s in sequences:
+            if s[champ] == nom_demande:
+                return s
     return None
 
 
@@ -964,7 +984,7 @@ def _demarrer():
     with open(chemin_json, "r", encoding="utf-8") as f:
         donnees = json.load(f)
 
-    nom_demande = os.environ.get("HUMALIS_SEQUENCE", "").strip()
+    nom_demande = os.environ.get("HUMALIS_SEQUENCE", "")
     spec = _trouver_sequence(donnees, nom_demande)
     if spec is None:
         _ecrire_rapport(False, f"séquence introuvable : {nom_demande}")
@@ -984,7 +1004,13 @@ def _demarrer():
     nb_images = max(1, int(spec["nbImages"]))
     echauffement = int(os.environ.get("HUMALIS_ECHAUFFEMENT") or reglages["echauffement"])
 
-    dossier_images = os.environ.get("HUMALIS_DOSSIER_IMAGES", "").strip()
+    if not (1 <= largeur <= 7680 and 1 <= hauteur <= 4320 and 12 <= cadence <= 120
+            and 0 <= echauffement <= 240 and 1 <= nb_images <= 1000000):
+        _ecrire_rapport(False, "Dimensions, cadence, échauffement ou nombre d’images hors limites.")
+        unreal.SystemLibrary.quit_editor()
+        return
+
+    dossier_images = os.environ.get("HUMALIS_DOSSIER_IMAGES", "")
     if not dossier_images:
         dossier_images = os.path.join(racine, "Rendus", spec["actif"], "images")
     dossier_images = os.path.abspath(dossier_images)
@@ -1036,7 +1062,7 @@ def _demarrer():
     out.output_resolution = unreal.IntPoint(largeur, hauteur)
     out.use_custom_frame_rate = True
     out.output_frame_rate = unreal.FrameRate(cadence, 1)
-    out.override_existing_output = True
+    out.override_existing_output = False
     out.zero_pad_frame_numbers = 4
     out.auto_version = False
     out.flush_disk_writes_per_shot = True
@@ -1107,7 +1133,7 @@ SORTIE="\${4:-}"
 
 trouver_editeur() {
   if [ -n "\${HUMALIS_UNREAL:-}" ]; then
-    if [ -x "$HUMALIS_UNREAL" ]; then
+    if [ -f "$HUMALIS_UNREAL" ] && [ -x "$HUMALIS_UNREAL" ]; then
       printf '%s\\n' "$HUMALIS_UNREAL"
       return 0
     fi
@@ -1140,8 +1166,11 @@ EDITEUR=$(trouver_editeur) || {
   exit 1
 }
 
-DOSSIER_IMAGES="$ICI/Rendus/$SEQ/images"
-mkdir -p "$DOSSIER_IMAGES"
+case "$FORMAT" in mp4|prores|images) ;; *) echo "Format inconnu." >&2; exit 2 ;; esac
+case "$SEQ" in ""|.|..|*/*|*\\\\*) echo "Nom de séquence invalide." >&2; exit 2 ;; esac
+case "$SORTIE" in ""|/*) ;; *) SORTIE="$PWD/$SORTIE" ;; esac
+mkdir -p "$ICI/Rendus"
+DOSSIER_IMAGES=$(mktemp -d "$ICI/Rendus/images-XXXXXXXX")
 
 HUMALIS_SEQUENCE="$SEQ" HUMALIS_QUALITE="$QUALITE" HUMALIS_DOSSIER_IMAGES="$DOSSIER_IMAGES" \\
   "$EDITEUR" "$PROJET" -Unattended -NoSplash -RenderOffScreen -ExecutePythonScript="$ICI/Scripts/rendre_sequence.py"
@@ -1159,13 +1188,13 @@ fi
 
 if [ "$FORMAT" = "prores" ]; then
   FICHIER_SORTIE="\${SORTIE:-$ICI/Rendus/$SEQ.mov}"
-  "$FFMPEG_BIN" -y -framerate "${cadenceDefaut}" -i "$DOSSIER_IMAGES/image_%04d.png" \\
+  "$FFMPEG_BIN" -nostdin -n -xerror -protocol_whitelist file -f image2 -c:v png -framerate "${cadenceDefaut}" -i "$DOSSIER_IMAGES/image_%04d.png" \\
     -c:v prores_ks -profile:v 3 -pix_fmt yuv422p10le "$FICHIER_SORTIE"
 else
   FICHIER_SORTIE="\${SORTIE:-$ICI/Rendus/$SEQ.mp4}"
   CRF=16
   if [ "$QUALITE" = "apercu" ]; then CRF=22; elif [ "$QUALITE" = "haute" ]; then CRF=18; fi
-  "$FFMPEG_BIN" -y -framerate "${cadenceDefaut}" -i "$DOSSIER_IMAGES/image_%04d.png" \\
+  "$FFMPEG_BIN" -nostdin -n -xerror -protocol_whitelist file -f image2 -c:v png -framerate "${cadenceDefaut}" -i "$DOSSIER_IMAGES/image_%04d.png" \\
     -c:v libx264 -profile:v high -crf "$CRF" -pix_fmt yuv420p -movflags +faststart "$FICHIER_SORTIE"
 fi
 echo "Vidéo écrite dans : $FICHIER_SORTIE"
@@ -1199,9 +1228,12 @@ function Trouver-Editeur {
   throw 'Unreal Engine ${VERSION_UNREAL} introuvable. Indiquez le chemin dans HUMALIS_UNREAL.'
 }
 
+if ($Format -notin 'mp4','prores','images') { throw 'Format inconnu.' }
+if (!$Sequence -or $Sequence -in '.','..' -or $Sequence.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0) { throw 'Nom de séquence invalide.' }
+if ($Sortie) { $Sortie = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Sortie) }
 $Editeur = Trouver-Editeur
-$DossierImages = Join-Path $Ici "Rendus\\$Sequence\\images"
-New-Item -ItemType Directory -Force -Path $DossierImages | Out-Null
+$DossierImages = Join-Path $Ici ('Rendus\\images-' + [guid]::NewGuid().ToString('N'))
+[IO.Directory]::CreateDirectory($DossierImages) | Out-Null
 
 $env:HUMALIS_SEQUENCE = $Sequence
 $env:HUMALIS_QUALITE = $Qualite
@@ -1223,11 +1255,11 @@ if (-not (Get-Command $Ffmpeg -ErrorAction SilentlyContinue)) {
 $Entree = Join-Path $DossierImages 'image_%04d.png'
 if ($Format -eq 'prores') {
   $Destination = if ($Sortie) { $Sortie } else { Join-Path $Ici "Rendus\\$Sequence.mov" }
-  & $Ffmpeg '-y' '-framerate' '${cadenceDefaut}' '-i' $Entree '-c:v' 'prores_ks' '-profile:v' '3' '-pix_fmt' 'yuv422p10le' $Destination
+  & $Ffmpeg '-nostdin' '-n' '-xerror' '-protocol_whitelist' 'file' '-f' 'image2' '-c:v' 'png' '-framerate' '${cadenceDefaut}' '-i' $Entree '-c:v' 'prores_ks' '-profile:v' '3' '-pix_fmt' 'yuv422p10le' $Destination
 } else {
   $Destination = if ($Sortie) { $Sortie } else { Join-Path $Ici "Rendus\\$Sequence.mp4" }
   $Crf = if ($Qualite -eq 'apercu') { '22' } elseif ($Qualite -eq 'haute') { '18' } else { '16' }
-  & $Ffmpeg '-y' '-framerate' '${cadenceDefaut}' '-i' $Entree '-c:v' 'libx264' '-profile:v' 'high' '-crf' $Crf '-pix_fmt' 'yuv420p' '-movflags' '+faststart' $Destination
+  & $Ffmpeg '-nostdin' '-n' '-xerror' '-protocol_whitelist' 'file' '-f' 'image2' '-c:v' 'png' '-framerate' '${cadenceDefaut}' '-i' $Entree '-c:v' 'libx264' '-profile:v' 'high' '-crf' $Crf '-pix_fmt' 'yuv420p' '-movflags' '+faststart' $Destination
 }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "Vidéo écrite dans : $Destination"

@@ -99,11 +99,13 @@ import {
   analyserOptionsFilmer,
   assemblerVideoFfmpeg,
   estimerOctetsImages,
+  premiereImageComplete,
   verifierBornesFilmer,
   lieuxDuRenduFilmer,
   verifierEspaceFilmer,
 } from './cibles/unreal/rendu-video.js';
-import { nomActifSequence } from './cibles/unreal/sequences.js';
+import { actifsSequences } from './cibles/unreal/sequences.js';
+import { livrerGroupe, sortieOccupee } from './cibles/unreal/sorties.js';
 import { analyserOptionsImporterBlender, importerBlender } from './cibles/unreal/blender.js';
 import { origineWebSocketUnreal } from './cibles/unreal/jeu-projet.js';
 import { scenesDe } from './ri/jeux.js';
@@ -1931,7 +1933,7 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
     }
     const octets = readFileSync(res.chemin);
     fichiers3d.set(fichier, octets.toString('base64'));
-    if (!/\.gltf$/i.test(fichier)) continue;
+    if (!/\.(glb|gltf)$/i.test(fichier)) continue;
     let dependances: string[];
     try {
       dependances = fichiersDuGltf(fichier, octets);
@@ -2074,9 +2076,10 @@ function filmerCommande(arguments_: string[]): number {
     return 1;
   }
 
+  const actifs = actifsSequences(sequences);
   const seq =
     opts.sequence !== undefined
-      ? sequences.find((s) => s.nom === opts.sequence || nomActifSequence(s.nom) === opts.sequence)
+      ? sequences.find((s) => s.nom === opts.sequence) ?? sequences[actifs.indexOf(opts.sequence)]
       : sequences.length === 1
         ? sequences[0]
         : undefined;
@@ -2090,27 +2093,30 @@ function filmerCommande(arguments_: string[]): number {
     return 1;
   }
 
-  const verifDuree = verifierBornesFilmer(seq, { dureeMax: opts.dureeMax });
+  const largeur = opts.largeur ?? seq.largeur;
+  const hauteur = opts.hauteur ?? seq.hauteur;
+  const verifDuree = verifierBornesFilmer({ ...seq, largeur, hauteur }, { dureeMax: opts.dureeMax });
   if (!verifDuree.ok) {
     console.error(verifDuree.message);
     return 1;
   }
 
   const qualite = opts.qualite ?? seq.qualite;
-  const largeur = opts.largeur ?? Math.round(seq.largeur);
-  const hauteur = opts.hauteur ?? Math.round(seq.hauteur);
   const cadence = Math.round(seq.cadence);
   const nbImages = Math.max(1, Math.round(seq.duree * cadence));
-  const actif = nomActifSequence(seq.nom);
+  const actif = actifs[sequences.indexOf(seq)]!;
 
   const sortieParDefaut =
     opts.format === 'images' ? `${actif}-images` : opts.format === 'prores' ? `${actif}.mov` : `${actif}.mp4`;
   const sortieFinale = resolve(opts.sortie ?? sortieParDefaut);
 
   const estimation = estimerOctetsImages(largeur, hauteur, nbImages, qualite);
-  if (opts.format === 'images' && existsSync(sortieFinale) && !statSync(sortieFinale).isDirectory()) {
-    console.error(`La sortie « ${sortieFinale} » existe et n'est pas un dossier : une suite d'images s'écrit dans un dossier.`);
-    return 1;
+  if (sortieOccupee(sortieFinale)) {
+    if (opts.format !== 'images' || !lstatSync(sortieFinale).isDirectory() ||
+        readdirSync(sortieFinale).some(n => /^image_[0-9]+[.]png$/i.test(n))) {
+      console.error(`La sortie « ${sortieFinale} » existe déjà ou contient des images du rendu. Choisissez une autre sortie.`);
+      return 1;
+    }
   }
   const verifDisque = verifierEspaceFilmer(
     lieuxDuRenduFilmer({ format: opts.format, sortie: sortieFinale, ...(opts.projet !== undefined ? { projet: resolve(opts.projet) } : {}), dossierTemporaire: tmpdir(), octetsImages: estimation }),
@@ -2143,13 +2149,16 @@ function filmerCommande(arguments_: string[]): number {
 
   const projetTemporaire = opts.projet === undefined;
   const dossierProjet = projetTemporaire ? mkdtempSync(join(tmpdir(), 'humalis-filmer-')) : resolve(opts.projet!);
-  const dossierImages = opts.format === 'images' ? sortieFinale : join(dossierProjet, 'Rendus', actif, 'images');
+  let dossierImages: string | undefined;
+  let conserverImages = false;
 
   try {
     const codeCompile = compileUnreal(application, opts.fichier, dossierProjet, { sansImporter: Boolean(opts.sansImporter) });
     if (codeCompile !== 0) return codeCompile;
 
-    mkdirSync(dossierImages, { recursive: true });
+    const parentImages = opts.format === 'images' ? sortieFinale : join(dossierProjet, 'Rendus', actif);
+    mkdirSync(parentImages, { recursive: true });
+    dossierImages = mkdtempSync(join(parentImages, 'images-'));
     const nomProjet = nomProjetUnreal(basename(opts.fichier).replace(/\.humalis$/, ''));
     const uprojectAbs = resolve(dossierProjet, `${nomProjet}.uproject`);
     const scriptRenduAbs = resolve(dossierProjet, 'Scripts', 'rendre_sequence.py');
@@ -2161,12 +2170,12 @@ function filmerCommande(arguments_: string[]): number {
     const envRendu: NodeJS.ProcessEnv = {
       ...process.env,
       HUMALIS_SEQUENCE: seq.nom,
+      HUMALIS_ECHAUFFEMENT: opts.echauffement?.toString() ?? '',
       HUMALIS_QUALITE: qualite,
       HUMALIS_DOSSIER_IMAGES: dossierImages,
       HUMALIS_LARGEUR: String(largeur),
       HUMALIS_HAUTEUR: String(hauteur),
       HUMALIS_CADENCE: String(cadence),
-      ...(opts.echauffement !== undefined ? { HUMALIS_ECHAUFFEMENT: String(opts.echauffement) } : {}),
     };
 
     const rendu = spawnSync(
@@ -2182,20 +2191,30 @@ function filmerCommande(arguments_: string[]): number {
 
     const rapportPath = join(dossierProjet, 'Saved', 'humalis-rendu.json');
     const rapport = existsSync(rapportPath)
-      ? (JSON.parse(readFileSync(rapportPath, 'utf8')) as { succes?: boolean; erreur?: string; nb_images_ecrites?: number })
+      ? JSON.parse(readFileSync(rapportPath, 'utf8')) as {
+          succes?: boolean; erreur?: string; nb_images_ecrites?: number; sequence?: string; actif?: string;
+          largeur?: number; hauteur?: number; cadence?: number; dossier_images?: string;
+        }
       : undefined;
 
-    if (rendu.error || rendu.status !== 0 || !rapport?.succes || (rapport.nb_images_ecrites ?? 0) === 0) {
+    if (rendu.error || rendu.status !== 0 || rapport?.succes !== true ||
+        rapport.sequence !== seq.nom || rapport.actif !== actif || rapport.cadence !== cadence ||
+        rapport.largeur !== largeur || rapport.hauteur !== hauteur || rapport.nb_images_ecrites !== nbImages ||
+        rapport.dossier_images !== dossierImages || premiereImageComplete(dossierImages, nbImages) !== 0) {
       const detail = rapport?.erreur ?? `${rendu.stderr ?? ''}\n${rendu.stdout ?? ''}`.trim().split('\n').slice(-20).join('\n');
       console.error(`Unreal Engine n'a pas pu rendre la séquence « ${seq.nom} » : ${detail || 'erreur inconnue'}.`);
       return 1;
     }
 
     if (opts.format === 'images') {
+      const noms = Array.from({ length: nbImages }, (_, i) => `image_${String(i).padStart(4, '0')}.png`);
+      livrerGroupe(dossierImages, sortieFinale, noms);
+      if (!projetTemporaire) writeFileSync(rapportPath, JSON.stringify({ ...rapport, dossier_images: sortieFinale }, null, 2));
       console.error(`Suite de ${rapport.nb_images_ecrites} images PNG écrite dans « ${sortieFinale} ».`);
       return 0;
     }
 
+    conserverImages = !projetTemporaire;
     let musique: { fichier: string; volume: number; fondu: number } | undefined;
     if (seq.musique) {
       // La copie faite par la compilation (lue de façon confinée, dans le dossier du programme), jamais le chemin écrit.
@@ -2226,7 +2245,13 @@ function filmerCommande(arguments_: string[]): number {
       `Vidéo ${opts.format === 'prores' ? 'ProRes (.mov)' : 'H.264 (.mp4)'} écrite dans « ${encodage.sortie} » (${encodage.nbImages} images, ${seq.duree} s à ${cadence} i/s).`,
     );
     return 0;
+  } catch (e) {
+    console.error(`Le rendu vidéo a échoué : ${(e as Error).message}`);
+    return 1;
   } finally {
+    if (dossierImages && !conserverImages && (opts.format === 'images' || !projetTemporaire)) {
+      rmSync(dossierImages, { recursive: true, force: true });
+    }
     if (projetTemporaire) {
       try {
         rmSync(dossierProjet, { recursive: true, force: true });

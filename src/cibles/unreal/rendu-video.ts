@@ -7,10 +7,11 @@
  * - Sonde `ffprobe` pour vérification automatique (résolution, cadence, nombre d'images, durée, piste audio).
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, statSync, statfsSync } from 'node:fs';
+import { existsSync, readdirSync, statSync, statfsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { QualiteSequence } from '../../parser/ast-sequences.js';
-import { trouverFfmpeg } from './outils.js';
+import { avecDossierExport, livrerFichier, sortieOccupee } from './sorties.js';
+import { cheminOutil, trouverFfmpeg } from './outils.js';
 import { REGLAGES_QUALITE_UNREAL } from './sequences.js';
 
 export type FormatVideo = 'mp4' | 'prores' | 'images';
@@ -107,8 +108,8 @@ export function analyserOptionsFilmer(args: readonly string[]): ResultatAnalyseF
         }
         case '--delai-max': {
           const n = Number(val);
-          if (!Number.isFinite(n) || n <= 0) {
-            return { ok: false, message: `« --delai-max » doit être un nombre de secondes strictement positif (reçu : ${val}).` };
+          if (!Number.isSafeInteger(Math.round(n * 1000)) || Math.round(n * 1000) < 1) {
+            return { ok: false, message: `« --delai-max » doit représenter au moins une milliseconde et tenir dans un nombre entier sûr de millisecondes (reçu : ${val}).` };
           }
           delaiMax = n;
           break;
@@ -156,7 +157,7 @@ export function analyserOptionsFilmer(args: readonly string[]): ResultatAnalyseF
   if (cible !== 'unreal') {
     return { ok: false, message: `« humalis filmer » prend actuellement en charge uniquement --cible unreal (reçu : --cible ${cible}).` };
   }
-  // La sortie est écrasée sans question (FFmpeg -y) : elle doit porter l'extension de son format, pour qu'une faute de
+  // La sortie doit porter l'extension de son format, pour qu'une faute de
   // frappe n'écrase ni le programme ni un autre fichier, et ne jamais commencer par un tiret (une option d'un outil).
   if (sortie !== undefined) {
     const nom = sortie.split(/[\\/]/).pop() ?? '';
@@ -197,9 +198,9 @@ export function analyserOptionsFilmer(args: readonly string[]): ResultatAnalyseF
 /** Estime de façon prudente la taille sur disque (en octets) d'une suite d'images PNG. */
 export function estimerOctetsImages(largeur: number, hauteur: number, nbImages: number, qualite: QualiteSequence): number {
   const reglage = REGLAGES_QUALITE_UNREAL[qualite];
-  const octetsParPixel = reglage.bitsPng === 16 ? 6 : 3;
-  // Estimation prudente (PNG compressé autour de 65 % du brut pour réserver la marge de sécurité).
-  return Math.max(4096, Math.ceil(largeur * hauteur * octetsParPixel * Math.max(1, nbImages) * 0.65));
+  // RGBA, filtre par ligne et marge pour les blocs PNG, sans présumer du taux de compression.
+  const octetsParPixel = reglage.bitsPng === 16 ? 8 : 4;
+  return (Math.ceil((largeur * octetsParPixel + 1) * hauteur * 1.01) + 4096) * nbImages;
 }
 
 /** Vérifie la durée maximale autorisée avant de lancer un rendu vidéo (§ 10). */
@@ -208,6 +209,13 @@ export function verifierBornesFilmer(
   options: { dureeMax?: number },
 ): { ok: true } | { ok: false; message: string } {
   const max = options.dureeMax ?? DUREE_MAX_DEFAUT_SECONDES;
+  if (!Number.isFinite(max) || max <= 0 || !Number.isFinite(seq.duree) || seq.duree <= 0 ||
+      !Number.isInteger(seq.largeur) || seq.largeur < 1 || seq.largeur > 7680 ||
+      !Number.isInteger(seq.hauteur) || seq.hauteur < 1 || seq.hauteur > 4320 ||
+      !Number.isInteger(seq.cadence) || seq.cadence < 12 || seq.cadence > 120 ||
+      !Number.isSafeInteger(Math.round(seq.duree * seq.cadence))) {
+    return { ok: false, message: `Durée, dimensions ou cadence invalides pour la séquence « ${seq.nom} ».` };
+  }
   if (seq.duree > max) {
     return {
       ok: false,
@@ -217,14 +225,18 @@ export function verifierBornesFilmer(
   return { ok: true };
 }
 
-function espaceLibreOctets(dossier: string): number {
+function dossierExistant(dossier: string): string {
   let courant = resolve(dossier);
   while (!existsSync(courant)) {
     const parent = dirname(courant);
     if (parent === courant) break;
     courant = parent;
   }
-  const st = statfsSync(courant);
+  return courant;
+}
+
+function espaceLibreOctets(dossier: string): number {
+  const st = statfsSync(dossierExistant(dossier));
   return Number(st.bavail) * Number(st.bsize);
 }
 
@@ -238,9 +250,11 @@ export function verifierEspaceDisque(
   try {
     disponible = lireLibre(dossier);
   } catch {
-    return { ok: true, disponibleOctets: 0 };
+    return { ok: false, message: "Impossible de mesurer l’espace disque disponible." };
   }
-  if (!Number.isFinite(disponible)) return { ok: true, disponibleOctets: 0 };
+  if (!Number.isSafeInteger(disponible) || !Number.isSafeInteger(octetsEstimes) || octetsEstimes < 0) {
+    return { ok: false, message: "Mesure ou estimation de l’espace disque invalide." };
+  }
   if (disponible - octetsEstimes < MARGE_DISQUE_OCTETS) {
     const estMio = Math.ceil(octetsEstimes / (1024 ** 2));
     const dispGio = (disponible / (1024 ** 3)).toFixed(1);
@@ -272,10 +286,11 @@ export function lieuxDuRenduFilmer(options: {
 }): LieuDuRendu[] {
   if (options.format === 'images') return [{ dossier: options.sortie, octets: options.octetsImages }];
   const images = options.projet ?? options.dossierTemporaire;
-  // La vidéo encodée pèse bien moins que ses images : un dixième, par prudence (ProRes est lourd).
+  // Prévoir davantage pour le ProRes 422 HQ, qui compresse moins que le H.264.
+  const proportion = options.format === 'prores' ? 0.25 : 0.1;
   return [
     { dossier: images, octets: options.octetsImages },
-    { dossier: dirname(options.sortie), octets: Math.ceil(options.octetsImages / 10) },
+    { dossier: dirname(options.sortie), octets: Math.ceil(options.octetsImages * proportion) },
   ];
 }
 
@@ -283,9 +298,20 @@ export function lieuxDuRenduFilmer(options: {
 export function verifierEspaceFilmer(
   lieux: readonly LieuDuRendu[],
   lireLibre: (d: string) => number = espaceLibreOctets,
+  identifierVolume: (d: string) => number | string = dossier => statSync(dossierExistant(dossier)).dev,
 ): { ok: true } | { ok: false; message: string } {
+  const budget = new Map<number | string, number>();
   for (const lieu of lieux) {
-    const r = verifierEspaceDisque(lieu.dossier, lieu.octets, lireLibre);
+    let volume: number | string;
+    try {
+      volume = identifierVolume(lieu.dossier);
+    } catch {
+      return { ok: false, message: `Impossible d’identifier le disque de « ${lieu.dossier} ».` };
+    }
+    if (!Number.isSafeInteger(lieu.octets) || lieu.octets < 0) return { ok: false, message: 'Estimation de taille invalide.' };
+    const total = (budget.get(volume) ?? 0) + lieu.octets;
+    budget.set(volume, total);
+    const r = verifierEspaceDisque(lieu.dossier, total, lireLibre);
     if (!r.ok) return { ok: false, message: `${r.message} (dossier : ${lieu.dossier})` };
   }
   return { ok: true };
@@ -308,15 +334,19 @@ export function argumentsFfmpeg(params: ParamsFfmpeg): string[] {
   const dossierAbs = resolve(params.dossierImages);
   const sortieAbs = resolve(params.sortie);
   const reglage = REGLAGES_QUALITE_UNREAL[params.qualite];
-  const args: string[] = ['-y', '-framerate', String(Math.round(params.cadence))];
+  const args: string[] = ['-nostdin', '-n', '-xerror', '-protocol_whitelist', 'file', '-f', 'image2',
+    '-c:v', 'png', '-framerate', String(Math.round(params.cadence))];
   if (params.startNumber !== undefined && params.startNumber > 0) {
     args.push('-start_number', String(params.startNumber));
   }
-  args.push('-i', join(dossierAbs, 'image_%04d.png'));
+  args.push('-i', join(dossierAbs.replace(/%/g, '%%'), 'image_%04d.png'));
 
   const aMusique = Boolean(params.musique?.fichier);
   if (aMusique && params.musique) {
-    args.push('-i', resolve(params.musique.fichier));
+    const fichier = resolve(params.musique.fichier);
+    const format = /\.m4a$/i.test(fichier) ? 'mov' : /\.mp3$/i.test(fichier) ? 'mp3' : 'wav';
+    args.push('-protocol_whitelist', 'file', '-f', format, '-i', fichier);
+    args.push('-map', '0:v:0', '-map', '1:a:0');
   }
 
   if (params.format === 'prores') {
@@ -341,6 +371,8 @@ export function argumentsFfmpeg(params: ParamsFfmpeg): string[] {
       filtres.push(`afade=t=in:st=0:d=${fondu}`);
       filtres.push(`afade=t=out:st=${debutFin}:d=${fondu}`);
     }
+    // Compléter par du silence pour que -shortest s'arrête sur la dernière image.
+    filtres.push('apad');
     args.push('-af', filtres.join(','));
     if (params.format === 'prores') {
       args.push('-c:a', 'pcm_s16le');
@@ -354,16 +386,19 @@ export function argumentsFfmpeg(params: ParamsFfmpeg): string[] {
   return args;
 }
 
-function detecterPremierNumeroImage(dossierImages: string): { compte: number; premier: number } {
-  if (!existsSync(dossierImages)) return { compte: 0, premier: 0 };
-  const numeros: number[] = [];
-  for (const f of readdirSync(dossierImages)) {
-    const m = /^image_(\d{4})\.png$/i.exec(f);
-    if (m) numeros.push(Number(m[1]));
+/** Le remplissage à quatre chiffres est une largeur minimale. */
+export function premiereImageComplete(dossier: string, attendu: number): number | undefined {
+  if (!existsSync(dossier)) return undefined;
+  const noms = new Set(readdirSync(dossier, { withFileTypes: true })
+    .filter(f => f.isFile() && /^image_\d{4,}\.png$/.test(f.name)).map(f => f.name));
+  if (!noms.size || noms.size !== attendu) return undefined;
+  let premier = Infinity;
+  for (const nom of noms) premier = Math.min(premier, Number(nom.slice(6, -4)));
+  if (!Number.isSafeInteger(premier + attendu)) return undefined;
+  for (let i = 0; i < attendu; i++) {
+    if (!noms.has(`image_${String(premier + i).padStart(4, '0')}.png`)) return undefined;
   }
-  if (numeros.length === 0) return { compte: 0, premier: 0 };
-  numeros.sort((a, b) => a - b);
-  return { compte: numeros.length, premier: numeros[0]! };
+  return premier;
 }
 
 /** Assemble une suite d'images PNG (+ musique éventuelle) en `.mp4` (H.264) ou `.mov` (ProRes) via FFmpeg sans shell. */
@@ -376,33 +411,30 @@ export function assemblerVideoFfmpeg(params: ParamsFfmpeg): { ok: true; sortie: 
     };
   }
 
-  const { compte, premier } = detecterPremierNumeroImage(params.dossierImages);
-  if (compte === 0) {
-    return {
-      ok: false,
-      message: `Aucune image PNG (image_0000.png…) trouvée dans « ${params.dossierImages} » pour l'assemblage FFmpeg.`,
-    };
-  }
-
   const sortieAbs = resolve(params.sortie);
-  mkdirSync(dirname(sortieAbs), { recursive: true });
-
-  const args = argumentsFfmpeg({ ...params, startNumber: premier });
-  const r = spawnSync(ffmpeg.chemin, args, {
-    encoding: 'utf8',
-    timeout: 600_000,
-    maxBuffer: 32 * 1024 * 1024,
-  });
-
-  if (r.error || r.status !== 0 || !existsSync(sortieAbs) || statSync(sortieAbs).size === 0) {
-    const detail = `${r.stderr ?? ''}\n${r.stdout ?? ''}`.trim().split('\n').slice(-12).join('\n');
-    return {
-      ok: false,
-      message: `FFmpeg n'a pas pu assembler la vidéo dans « ${params.sortie} » : ${detail || r.error?.message || 'erreur inconnue'}.`,
-    };
+  const compte = Math.max(1, Math.round(params.duree * params.cadence));
+  try {
+    const premier = premiereImageComplete(params.dossierImages, compte);
+    if (premier === undefined) {
+      return { ok: false, message: `Suite PNG absente ou incomplète dans « ${params.dossierImages} » (${compte} images consécutives attendues).` };
+    }
+    if (sortieOccupee(sortieAbs)) return { ok: false, message: `La sortie « ${params.sortie} » existe déjà.` };
+    return avecDossierExport(sortieAbs, (dossier) => {
+      const sortie = join(dossier, params.format === 'prores' ? 'film.mov' : 'film.mp4');
+      const args = argumentsFfmpeg({ ...params, sortie, startNumber: premier });
+      const r = spawnSync(ffmpeg.chemin, args, {
+        encoding: 'utf8', env: params.env, timeout: 600_000, maxBuffer: 32 * 1024 * 1024,
+      });
+      if (r.error || r.status !== 0 || !existsSync(sortie) || statSync(sortie).size === 0) {
+        const detail = `${r.stderr ?? ''}\n${r.stdout ?? ''}`.trim().split('\n').slice(-12).join('\n');
+        return { ok: false, message: `FFmpeg n'a pas pu assembler la vidéo dans « ${params.sortie} » : ${detail || r.error?.message || 'erreur inconnue'}.` };
+      }
+      livrerFichier(sortie, sortieAbs);
+      return { ok: true, sortie: sortieAbs, nbImages: compte };
+    });
+  } catch {
+    return { ok: false, message: `Impossible de lire les images ou de créer « ${params.sortie} » sans écraser un fichier existant.` };
   }
-
-  return { ok: true, sortie: sortieAbs, nbImages: compte };
 }
 
 export interface InfoVideoFfprobe {
@@ -419,7 +451,9 @@ export interface InfoVideoFfprobe {
 function trouverFfprobe(env: Record<string, string | undefined> = process.env): string | undefined {
   const explicite = env.HUMALIS_FFPROBE?.trim();
   const candidats = explicite ? [explicite] : [env.FFPROBE, 'ffprobe'].filter((c): c is string => Boolean(c));
-  for (const chemin of candidats) {
+  for (const candidat of candidats) {
+    const chemin = cheminOutil(candidat, env);
+    if (!chemin) continue;
     const r = spawnSync(chemin, ['-version'], { encoding: 'utf8', timeout: 10_000, env });
     if (!r.error && r.status === 0) return chemin;
   }
@@ -444,8 +478,8 @@ export function sonderVideoFfprobe(cheminVideo: string, env: Record<string, stri
   const abs = resolve(cheminVideo);
   const r = spawnSync(
     ffprobe,
-    ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', '-count_frames', abs],
-    { encoding: 'utf8', timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
+    ['-v', 'error', '-protocol_whitelist', 'file', '-f', 'mov', '-print_format', 'json', '-show_format', '-show_streams', '-count_frames', abs],
+    { encoding: 'utf8', env, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
   );
   if (r.error || r.status !== 0 || !r.stdout) return undefined;
   try {

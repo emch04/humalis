@@ -8,8 +8,9 @@
  * - Aucun chemin utilisateur n'est interpolé dans le script Python d'export (tout passe par variables d'environnement).
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { fichiersDuGltf } from '../../ri/modeles.js';
+import { avecDossierExport, livrerGroupe, sortieOccupee } from './sorties.js';
 import { basename, dirname, join, resolve } from 'node:path';
 import { trouverBlender } from './outils.js';
 
@@ -103,6 +104,41 @@ export type ResultatImporterBlender =
   | { ok: true; sortie: string; versionBlender: string; tailleOctets: number }
   | { ok: false; message: string };
 
+/** Vérifie le conteneur sans charger le maillage binaire en mémoire. */
+export function verifierExportBlender(fichier: string): string[] {
+  const stat = lstatSync(fichier);
+  if (!stat.isFile() || stat.size < 12) throw new Error('Export glTF incomplet.');
+  if (/\.gltf$/i.test(fichier)) {
+    const voisins = fichiersDuGltf(basename(fichier), readFileSync(fichier));
+    // L’export séparé de Blender écrit les tampons et textures à côté du modèle.
+    for (const nom of voisins) {
+      if (nom !== basename(nom) || !lstatSync(join(dirname(fichier), nom)).isFile()) {
+        throw new Error('Un fichier associé au modèle est absent ou hors du dossier d’export.');
+      }
+    }
+    return voisins;
+  }
+  const fd = openSync(fichier, 'r');
+  try {
+    const entete = Buffer.alloc(20);
+    if (readSync(fd, entete, 0, 20, 0) !== 20 || entete.readUInt32LE(0) !== 0x46546c67 ||
+        entete.readUInt32LE(4) !== 2 || entete.readUInt32LE(8) !== stat.size ||
+        entete.readUInt32LE(16) !== 0x4e4f534a) throw new Error('Export GLB 2.0 invalide ou incomplet.');
+    const tailleJson = entete.readUInt32LE(12);
+    if (!tailleJson || tailleJson % 4 || tailleJson > stat.size - 20) throw new Error('Bloc JSON du GLB tronqué.');
+    const position = 20 + tailleJson;
+    if (position !== stat.size) {
+      if (readSync(fd, entete, 0, 8, position) !== 8 || entete.readUInt32LE(4) !== 0x004e4942 ||
+          entete.readUInt32LE(0) !== stat.size - position - 8 || stat.size % 4) {
+        throw new Error('Bloc binaire du GLB incomplet.');
+      }
+    }
+    return [];
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** Convertit un fichier `.blend` en `.glb` / `.gltf` via Blender (5.2 LTS / 5.3+) si installé, sinon refus clair. */
 export function importerBlender(options: OptionsExecutionBlender): ResultatImporterBlender {
   const entreeAbs = resolve(options.entree);
@@ -118,6 +154,9 @@ export function importerBlender(options: OptionsExecutionBlender): ResultatImpor
     return { ok: false, message: `Le fichier Blender « ${options.entree} » est introuvable.` };
   }
 
+  if (sortieOccupee(sortieAbs)) {
+    return { ok: false, message: `La sortie « ${options.sortie} » existe déjà. Choisissez un autre nom.` };
+  }
   const blender = trouverBlender(options.env, options.plateforme);
   if (!blender) {
     return {
@@ -126,45 +165,38 @@ export function importerBlender(options: OptionsExecutionBlender): ResultatImpor
     };
   }
 
-  mkdirSync(dirname(sortieAbs), { recursive: true });
-  const dossierTmp = mkdtempSync(join(tmpdir(), 'humalis-blender-'));
-  const scriptPy = join(dossierTmp, 'exporter_glb.py');
   try {
-    writeFileSync(scriptPy, SCRIPT_EXPORTER_BLENDER_PY, 'utf8');
-    const formatGltf = /\.gltf$/i.test(sortieAbs) ? 'GLTF_SEPARATE' : 'GLB';
-    const args = argumentsBlenderExport(entreeAbs, scriptPy);
-    const r = spawnSync(blender.chemin, args, {
-      encoding: 'utf8',
-      timeout: 300_000,
-      maxBuffer: 32 * 1024 * 1024,
-      env: {
-        ...(options.env ?? process.env),
-        HUMALIS_BLENDER_SORTIE: sortieAbs,
-        HUMALIS_BLENDER_FORMAT: formatGltf,
-      },
-    });
+    return avecDossierExport(sortieAbs, (dossier) => {
+      const scriptPy = join(dossier, 'exporter_glb.py');
+      const produit = join(dossier, basename(sortieAbs));
+      writeFileSync(scriptPy, SCRIPT_EXPORTER_BLENDER_PY, 'utf8');
+      const formatGltf = /\.gltf$/i.test(sortieAbs) ? 'GLTF_SEPARATE' : 'GLB';
+      const args = argumentsBlenderExport(entreeAbs, scriptPy);
+      const r = spawnSync(blender.chemin, args, {
+        encoding: 'utf8',
+        timeout: 300_000,
+        maxBuffer: 32 * 1024 * 1024,
+        env: {
+          ...(options.env ?? process.env),
+          HUMALIS_BLENDER_SORTIE: produit,
+          HUMALIS_BLENDER_FORMAT: formatGltf,
+        },
+      });
 
-    if (r.error || r.status !== 0 || !existsSync(sortieAbs)) {
-      const detail = `${r.stderr ?? ''}\n${r.stdout ?? ''}`.trim().split('\n').slice(-12).join('\n');
-      return {
-        ok: false,
-        message: `Blender n'a pas pu exporter « ${basename(entreeAbs)} » vers « ${options.sortie} » : ${detail || r.error?.message || 'erreur inconnue'}.`,
-      };
-    }
-
-    const tailleOctets = statSync(sortieAbs).size;
-    if (tailleOctets < 12) {
-      return { ok: false, message: `Le fichier glTF produit « ${options.sortie} » est vide ou incomplet.` };
-    }
-    if (formatGltf === 'GLB') {
-      const entete = readFileSync(sortieAbs).subarray(0, 4).toString('ascii');
-      if (entete !== 'glTF') {
-        return { ok: false, message: `Le fichier produit « ${options.sortie} » n'est pas un fichier glTF binaire (.glb) valide.` };
+      if (r.error || r.status !== 0 || !existsSync(produit)) {
+        const detail = `${r.stderr ?? ''}\n${r.stdout ?? ''}`.trim().split('\n').slice(-12).join('\n');
+        return {
+          ok: false,
+          message: `Blender n'a pas pu exporter « ${basename(entreeAbs)} » vers « ${options.sortie} » : ${detail || r.error?.message || 'erreur inconnue'}.`,
+        };
       }
-    }
 
-    return { ok: true, sortie: sortieAbs, versionBlender: blender.version, tailleOctets };
-  } finally {
-    rmSync(dossierTmp, { recursive: true, force: true });
+      const voisins = verifierExportBlender(produit);
+      const tailleOctets = statSync(produit).size;
+      livrerGroupe(dossier, dirname(sortieAbs), [...voisins, basename(sortieAbs)]);
+      return { ok: true, sortie: sortieAbs, versionBlender: blender.version, tailleOctets };
+    });
+  } catch (e) {
+    return { ok: false, message: `Impossible d’exporter « ${options.sortie} » : ${(e as Error).message}` };
   }
 }

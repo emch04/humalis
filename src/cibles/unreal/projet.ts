@@ -14,6 +14,7 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import type { Application, Ecran, NoeudVue, Valeur } from '../../ri/types.js';
 import { scenesDe, type FormeRI, type MateriauRI, type SceneRI } from '../../ri/jeux.js';
 import { mediasLocaux, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
+import { estExtensionAudioMedia, estExtensionImageMedia } from '../../ri/chemins-ressources.js';
 import { fichiersDuGltf } from '../../ri/modeles.js';
 import { lireHscene, type FormeHscene } from '../../ri/hscene.js';
 import { contenuBinaire } from '../binaire.js';
@@ -160,6 +161,33 @@ export function verifierPourUnreal(application: Application): Diagnostic[] {
         message: `la cible unreal ne prend en charge que les scènes 3d (« scene 3d "…" »), pas la scène 2d « ${premiere.nom} » : compilez avec --cible godot ou --cible web.`,
       },
     ];
+  }
+
+  // Toutes les séquences de la page sont échantillonnées et sérialisées ensemble, y compris
+  // lors d'une simple compilation. Compter aussi les pistes d'objets parcourues à chaque image.
+  const page = application.ecrans.find(e => scenesDe(e.vue).some(s => s.troisD));
+  let travail = 0;
+  for (const seq of page?.sequences ?? []) {
+    const objets = new Set<string>();
+    for (const plan of seq.plans) {
+      for (const mouvement of [...plan.deplacements, ...plan.rotations]) objets.add(mouvement.cibleNom);
+    }
+    const images = Math.max(1, Math.round(seq.duree * seq.cadence));
+    travail += (images + 1) * (1 + objets.size);
+    if (!Number.isFinite(seq.duree) || seq.duree <= 0 || !Number.isInteger(seq.cadence) ||
+        seq.cadence < 12 || seq.cadence > 120 || !Number.isInteger(seq.largeur) || seq.largeur < 1 ||
+        seq.largeur > 7680 || !Number.isInteger(seq.hauteur) || seq.hauteur < 1 || seq.hauteur > 4320) {
+      refusSpeciaux.push({ gravite: 'erreur', ligne: seq.ligne, message: `la durée, la cadence ou les dimensions de « ${seq.nom} » sont invalides pour Unreal.` });
+    } else if (travail > 1_000_000) {
+      refusSpeciaux.push({ gravite: 'erreur', ligne: seq.ligne, message: `les séquences dépassent ensemble un million d’échantillons (un par image et par objet animé, plus la scène). Séparez le film en plusieurs fichiers.` });
+      break;
+    }
+  }
+  for (const media of mediasLocaux(application)) {
+    if ((media.genre === 'image' && !estExtensionImageMedia(media.chemin)) ||
+        (media.genre === 'audio' && !estExtensionAudioMedia(media.chemin))) {
+      refusSpeciaux.push({ gravite: 'erreur', ligne: media.ligne, message: `le format de « ${media.chemin} » ne convient pas à ce média Unreal.` });
+    }
   }
 
   return refusSpeciaux;
@@ -1110,7 +1138,7 @@ function fichierUproject(description: string, jeu?: { Modules: object[]; Plugins
     Modules: jeu?.Modules ?? [],
     Plugins: [
       ...(jeu?.Plugins ?? []),
-      { Name: 'PythonScriptPlugin', Enabled: true },
+      { Name: 'PythonScriptPlugin', Enabled: true, TargetAllowList: ['Editor'] },
       { Name: 'EditorScriptingUtilities', Enabled: true },
       { Name: 'Interchange', Enabled: true },
       { Name: 'InterchangeEditor', Enabled: true },
@@ -1125,6 +1153,13 @@ function fichierUproject(description: string, jeu?: { Modules: object[]; Plugins
 function defaultEngineIni(scene: SceneRI, jeu?: { carte: string[]; sections: string[] }, empaquetage: string[] = []): string {
   return [
     `; Produit par Humalis : réglages du moteur Unreal Engine ${VERSION_UNREAL} (Lumen, Nanite, Virtual Shadow Maps, SM6).`,
+    '',
+    '[/Script/PythonScriptPlugin.PythonScriptPluginSettings]',
+    'bRemoteExecution=False',
+    'bDeveloperMode=False',
+    'bIsolateInterpreterEnvironment=True',
+    'bRunPipInstallOnStartup=False',
+    'bOfflineOnly=True',
     '',
     '[/Script/EngineSettings.GameMapsSettings]',
     'GameDefaultMap=/Game/Cartes/Principale.Principale',
@@ -1196,7 +1231,7 @@ PROJET="$ICI/${nomProjet}.uproject"
 
 trouver_editeur() {
   if [ -n "\${HUMALIS_UNREAL:-}" ]; then
-    if [ -x "$HUMALIS_UNREAL" ]; then
+    if [ -f "$HUMALIS_UNREAL" ] && [ -x "$HUMALIS_UNREAL" ]; then
       printf '%s\n' "$HUMALIS_UNREAL"
       return 0
     fi
@@ -1452,18 +1487,23 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
 
   // Recopie des modèles glTF (.glb, .gltf + dépendances) et ciels panoramiques
   for (const { fichier, vers } of copies3dGlobal) {
+    const ciel = vers.startsWith('Medias/ciels/');
+    if (!(ciel ? /[.](hdr|png|jpe?g)$/i : /[.](glb|gltf)$/i).test(fichier)) {
+      diagnostics.push({ gravite: 'erreur', ligne: scene.ligne, message: `format de ressource 3D invalide pour « ${fichier} ».` });
+      continue;
+    }
     const contenu = options.fichiers3d?.get(fichier);
     if (contenu === undefined) continue;
     fichiers.set(vers, contenuBinaire(contenu));
-    if (/\.gltf$/i.test(fichier)) {
+    if (!ciel) {
       try {
-        for (const dep of fichiersDuGltf(fichier, Uint8Array.from(Buffer.from(contenu, 'base64')))) {
+        for (const dep of fichiersDuGltf(fichier, Buffer.from(contenu, 'base64'))) {
           const lu = options.fichiers3d?.get(dep);
           const place = copieMedias('modeles', dep);
           if (lu !== undefined && place !== undefined) fichiers.set(place, contenuBinaire(lu));
         }
-      } catch {
-        // Un .gltf mal formé sera signalé par Unreal ou par la commande.
+      } catch (e) {
+        diagnostics.push({ gravite: 'erreur', ligne: scene.ligne, message: (e as Error).message });
       }
     }
   }

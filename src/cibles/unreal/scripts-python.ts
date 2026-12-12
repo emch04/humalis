@@ -37,8 +37,18 @@ def _couleur(c):
     return unreal.LinearColor(float(c["r"]), float(c["g"]), float(c["b"]), float(c.get("a", 1.0)))
 
 
+def _chemin_media(racine_projet, relatif, extensions):
+    racine = os.path.realpath(racine_projet)
+    medias = os.path.join(racine, "Medias")
+    chemin = os.path.realpath(os.path.join(racine, relatif))
+    if os.path.commonpath([medias, chemin]) != medias or not chemin.lower().endswith(extensions):
+        raise ValueError(f"Média hors du dossier Medias ou de format inattendu : {relatif}")
+    return chemin
+
+
 def _importer_texture(racine_projet, chemin_relatif, dest="/Game/Textures", est_normale=False, srgb=True):
-    chemin_disque = os.path.normpath(os.path.join(racine_projet, chemin_relatif))
+    chemin_disque = _chemin_media(racine_projet, chemin_relatif, (
+        ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp", ".ico", ".avif", ".ktx2", ".hdr"))
     if not os.path.isfile(chemin_disque):
         return None
     sous_nom = _nom_actif(os.path.splitext(os.path.basename(chemin_relatif))[0], "Tex")
@@ -280,7 +290,7 @@ def _importer_gltf_humalis(taches):
 
 
 def _importer_modele(racine_projet, chemin_relatif):
-    chemin_disque = os.path.normpath(os.path.join(racine_projet, chemin_relatif))
+    chemin_disque = _chemin_media(racine_projet, chemin_relatif, (".glb", ".gltf"))
     if not os.path.isfile(chemin_disque):
         unreal.log_warning(f"Humalis : modèle introuvable sur le disque : {chemin_relatif}")
         return {"static": [], "skeletal": [], "nanite_actifs": 0}

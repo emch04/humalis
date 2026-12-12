@@ -8,9 +8,9 @@
  * la construction ou le rendu hors écran, et sont toujours appelés sans shell (`spawnSync` avec tableau d'arguments).
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
 import { VERSION_UNREAL, VERSION_UNREAL_MAJEURE, VERSION_UNREAL_MINEURE } from './version.js';
 
 export interface InstallationUnreal {
@@ -125,6 +125,7 @@ function verifierCandidat(
   existe: (chemin: string) => boolean,
   lire: (chemin: string) => string | undefined,
 ): ResultatUnreal | undefined {
+  if (!isAbsolute(candidat)) return undefined;
   const { dossier, editeurCmd, runUat } = sousDossierBinaires(plateforme);
   const racine = normaliserRacine(candidat, plateforme);
   const binaire = join(racine, 'Engine', 'Binaries', dossier, editeurCmd);
@@ -225,6 +226,25 @@ export function cheminBuildConfiguration(plateforme: NodeJS.Platform = process.p
   return join(dossierPersonnel, '.config', 'Unreal Engine', 'UnrealBuildTool', 'BuildConfiguration.xml');
 }
 
+/** Résout une seule fois les outils du PATH, sans recherche implicite dans le répertoire courant. */
+export function cheminOutil(candidat: string, env: Record<string, string | undefined>): string | undefined {
+  if (isAbsolute(candidat)) return candidat;
+  if (/[\\/]/.test(candidat)) return undefined;
+  const nom = process.platform === 'win32' && !/\.exe$/i.test(candidat) ? candidat + '.exe' : candidat;
+  const courant = realpathSync(process.cwd());
+  for (const dossier of (env.PATH ?? env.Path ?? '').split(delimiter)) {
+    if (!isAbsolute(dossier)) continue;
+    try {
+      const chemin = join(dossier, nom);
+      accessSync(chemin, constants.X_OK);
+      if (realpathSync(dossier) !== courant && statSync(chemin).isFile()) return chemin;
+    } catch {
+      // Entrée absente ou inaccessible du PATH.
+    }
+  }
+  return undefined;
+}
+
 /** Détecte Blender (optionnel : parcours Blender → glTF) sans jamais passer par un shell. */
 export function trouverBlender(env: Record<string, string | undefined> = process.env, plateforme: NodeJS.Platform = process.platform): OutilExterne | undefined {
   const explicite = env.HUMALIS_BLENDER?.trim();
@@ -235,10 +255,12 @@ export function trouverBlender(env: Record<string, string | undefined> = process
         'blender',
         ...(plateforme === 'darwin' ? ['/Applications/Blender.app/Contents/MacOS/Blender'] : []),
       ].filter((c): c is string => Boolean(c));
-  for (const chemin of candidats) {
+  for (const candidat of candidats) {
+    const chemin = cheminOutil(candidat, env);
+    if (!chemin) continue;
     const r = spawnSync(chemin, ['--version'], { encoding: 'utf8', timeout: 15_000, env });
     const m = /^Blender\s+(\d+\.\d+(?:\.\d+)?(?:\s+LTS)?)/m.exec(r.stdout ?? '');
-    if (!r.error && r.status === 0 && m) return { chemin: chemin.includes('/') || chemin.includes('\\') ? resolve(chemin) : chemin, version: m[1]! };
+    if (!r.error && r.status === 0 && m) return { chemin, version: m[1]! };
   }
   return undefined;
 }
@@ -247,10 +269,12 @@ export function trouverBlender(env: Record<string, string | undefined> = process
 export function trouverFfmpeg(env: Record<string, string | undefined> = process.env): OutilExterne | undefined {
   const explicite = env.HUMALIS_FFMPEG?.trim();
   const candidats = explicite ? [explicite] : [env.FFMPEG, 'ffmpeg'].filter((c): c is string => Boolean(c));
-  for (const chemin of candidats) {
+  for (const candidat of candidats) {
+    const chemin = cheminOutil(candidat, env);
+    if (!chemin) continue;
     const r = spawnSync(chemin, ['-version'], { encoding: 'utf8', timeout: 15_000, env });
     const m = /^ffmpeg version\s+([^\s]+)/m.exec(r.stdout ?? '');
-    if (!r.error && r.status === 0 && m) return { chemin: chemin.includes('/') || chemin.includes('\\') ? resolve(chemin) : chemin, version: m[1]! };
+    if (!r.error && r.status === 0 && m) return { chemin, version: m[1]! };
   }
   return undefined;
 }
@@ -261,7 +285,7 @@ export function trouverFfmpeg(env: Record<string, string | undefined> = process.
  */
 export function verifierMetalToolchainMac(plateforme: NodeJS.Platform = process.platform): { installe: boolean; detail?: string } {
   if (plateforme !== 'darwin') return { installe: true };
-  const r = spawnSync('xcodebuild', ['-showComponent', 'MetalToolchain'], { encoding: 'utf8', timeout: 15_000 });
+  const r = spawnSync('/usr/bin/xcodebuild', ['-showComponent', 'MetalToolchain'], { encoding: 'utf8', timeout: 15_000 });
   if (r.error) return { installe: false, detail: 'xcodebuild introuvable ou indisponible' };
   const texte = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
   if (/Status:\s*installed/i.test(texte)) return { installe: true };
