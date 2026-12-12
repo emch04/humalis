@@ -17,6 +17,7 @@ import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import type { Application } from '../../ri/types.js';
 import { copierFramework, frameworkAbime } from './copie-frameworks.js';
+import { REFUS_REPONSE_ONNX_LONGUE, REFUS_REPONSE_ONNX_NULLE } from './ia-appareil.js';
 import { TEXTE_JNI_CPP } from './jni-texte.js';
 
 /** llama.cpp b10400 (licence MIT) : dernière version officielle incluant la tranche simulateur iOS dans son XCFramework. */
@@ -887,12 +888,18 @@ int humalis_onnx_executer(
 
         size_t len = 0;
         st = api->GetStringTensorElementLength(sortie, 0, &len);
-        if (!st && sortie_buf && sortie_cap > 0) {
-            size_t a_lire = len < (size_t)(sortie_cap - 1) ? len : (size_t)(sortie_cap - 1);
-            st = api->GetStringTensorElement(sortie, a_lire, 0, sortie_buf);
+        if (!st && sortie_buf && sortie_cap > 0 && len > (size_t)(sortie_cap - 1)) {
+            ecrire_msg(erreur_buf, erreur_cap, "${REFUS_REPONSE_ONNX_LONGUE}");
+        } else if (!st && sortie_buf && sortie_cap > 0) {
+            st = api->GetStringTensorElement(sortie, len, 0, sortie_buf);
             if (!st) {
-                sortie_buf[a_lire] = '\\0';
-                code = 0;
+                sortie_buf[len] = '\\0';
+                if (memchr(sortie_buf, 0, len)) {
+                    sortie_buf[0] = '\\0';
+                    ecrire_msg(erreur_buf, erreur_cap, "${REFUS_REPONSE_ONNX_NULLE}");
+                } else {
+                    code = 0;
+                }
             } else {
                 ecrire_msg(erreur_buf, erreur_cap, api->GetErrorMessage(st));
                 api->ReleaseStatus(st);

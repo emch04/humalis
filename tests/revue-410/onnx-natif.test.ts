@@ -8,7 +8,10 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, symlink
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ONNX_HUMALIS_C, ONNX_HUMALIS_H } from '../../src/cibles/commun/ia-natif.js';
-import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, lancer } from './aide-moteurs.js';
+import { REFUS_REPONSE_ONNX_LONGUE, REFUS_REPONSE_ONNX_NULLE } from '../../src/cibles/commun/ia-appareil.js';
+import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, injouable, lancer } from './aide-moteurs.js';
+
+const INJOUABLE = injouable();
 
 const DONNEES = new URL('../donnees/onnx/', import.meta.url).pathname;
 
@@ -59,7 +62,7 @@ int main(int argc, char **argv) {
     char *s = malloc((size_t)cap), e[1024] = "";
     s[0] = 0;
     int rc = humalis_onnx_executer(g_modele, texte, s, cap, e, sizeof e);
-    printf("rc=%d\\noctets=%zu\\nvalide=%d\\nerreur=%s\\ntexte=%.80s\\n", rc, strlen(s), valide(s), e, s);
+    printf("rc=%d\\noctets=%zu\\nvalide=%d\\nerreur=%s\\ntexte=%s\\n", rc, strlen(s), valide(s), e, s);
   } else if (strcmp(mode, "simultane") == 0) {
     pthread_t t[8];
     long total = 0;
@@ -134,6 +137,7 @@ function appeler(args: string[], env: NodeJS.ProcessEnv = {}, delaiMs = 120_000)
 }
 
 beforeAll(() => {
+  if (INJOUABLE) return;
   const paquet = exiger(join(cacheMoteurs(), 'onnxruntime', 'microsoft.ml.onnxruntime.1.32.0.nupkg'));
   dossier = dossierRevue('onnx');
   const x = join(dossier, 'x');
@@ -164,7 +168,7 @@ beforeAll(() => {
   );
 }, 300_000);
 
-describe('ONNX Runtime : rien ne quitte l’appareil', () => {
+describe.skipIf(INJOUABLE)('ONNX Runtime : rien ne quitte l’appareil', () => {
   it('une exécution ne construit aucune requête vers le collecteur de télémétrie de Microsoft', () => {
     const r = appeler(['un', texteVersTexte, 'Bonjour'], { ATTENTE: '20' });
     expect(faute(r), r.erreurs.slice(-2000)).toBe('');
@@ -174,31 +178,37 @@ describe('ONNX Runtime : rien ne quitte l’appareil', () => {
   }, 120_000);
 });
 
-describe('ONNX Runtime : l’enveloppe C reste dans ses tampons (vérifié sain)', () => {
-  it('une sortie plus longue que le tampon est refusée par le moteur, sans écrire au-delà', () => {
+describe.skipIf(INJOUABLE)('ONNX Runtime : l’enveloppe C reste dans ses tampons (vérifié sain)', () => {
+  it('une réponse de 64 Kio ou plus est refusée entière, avec un message clair, sans écrire au-delà', () => {
     for (const [texte, cap] of [['long:70000', '65536'], ['long:100', '50'], ['long:7', '7']] as const) {
       const r = appeler(['un', texteVersTexte, texte, cap]);
       expect(faute(r), r.erreurs.slice(-2000)).toBe('');
       expect(r.champs.rc, `${texte} dans ${cap}`).toBe('-3');
-      expect(r.champs.erreur).toBe('buffer size is too small for string element');
+      expect(r.champs.erreur).toBe(REFUS_REPONSE_ONNX_LONGUE);
+      expect(r.champs.texte ?? '').toBe('');
     }
+    const limite = appeler(['un', texteVersTexte, 'long:65535', '65536']);
+    expect(limite.champs.rc, 'la plus longue réponse permise').toBe('0');
+    expect(limite.champs.texte?.length).toBe(65_535);
+    expect(appeler(['un', texteVersTexte, 'long:65536', '65536']).champs.rc).toBe('-3');
     const juste = appeler(['un', texteVersTexte, 'long:7', '8']);
     expect(juste.champs.rc).toBe('0');
     expect(juste.champs.texte).toBe('AAAAAAA');
   }, 120_000);
 
-  it('une sortie sans élément est refusée ; un octet nul ou invalide en sortie coupe le texte sans lecture hors du tampon', () => {
+  it('une sortie sans élément est refusée ; une réponse qui contient un octet nul est refusée entière, jamais coupée', () => {
     const vide = appeler(['un', join(dossier, 'vide.onnx'), 'x']);
     expect(faute(vide), vide.erreurs.slice(-2000)).toBe('');
     expect(vide.champs.rc).toBe('-3');
     expect(vide.champs.erreur).toBe("Le modèle ONNX n'a pas renvoyé de texte.");
     const octets = appeler(['un', join(dossier, 'octets.onnx'), 'x']);
     expect(faute(octets), octets.erreurs.slice(-2000)).toBe('');
-    expect(octets.champs.rc).toBe('0');
-    expect(octets.champs.texte).toBe('avant');
+    expect(octets.champs.rc).toBe('-3');
+    expect(octets.champs.texte ?? '').toBe('');
+    expect(octets.champs.erreur).toBe(REFUS_REPONSE_ONNX_NULLE);
   }, 120_000);
 
-  it('un texte d’entrée qui contient un octet nul s’arrête à cet octet (interface C)', () => {
+  it('un texte d’entrée s’arrête à son octet nul dans l’interface C : d’où le refus avant l’appel (octet-nul.test.ts)', () => {
     const r = appeler(['un', texteVersTexte, 'nul']);
     expect(faute(r), r.erreurs.slice(-2000)).toBe('');
     expect(r.champs.texte).toBe('BONJOUR');

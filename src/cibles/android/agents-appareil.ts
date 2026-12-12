@@ -483,6 +483,7 @@ class ConversationMlKitAgent(private val systeme: String, historique: List<Messa
 class ConversationLlamaAgent(private val chemin: String, systeme: String, historique: List<MessageAgent>, private val grammaire: String) : ConversationAgentHumalis {
     private val messages = (listOf(MessageAgent("system", systeme)) + historique).toMutableList()
     override suspend fun tour(entree: String, surBrut: (String) -> Unit): String {
+        refuserTexteNul(messages.map { it.contenu } + entree)
         messages.add(MessageAgent("user", entree))
         val principal = android.os.Handler(android.os.Looper.getMainLooper())
         val brut = withContext(Dispatchers.IO) {

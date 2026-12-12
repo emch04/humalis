@@ -9,7 +9,7 @@
  */
 import type { Application } from '../../ri/types.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
-import { grammairesGbnfDe, TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
+import { grammairesGbnfDe, OCTETS_REPONSE_ONNX, REFUS_REPONSE_ONNX_LONGUE, REFUS_REPONSE_ONNX_NULLE, REFUS_TEXTE_NUL, TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
 import {
   cmakeLlamaAndroid,
   emploieIaSysteme,
@@ -127,6 +127,7 @@ class MoteurLlamaAndroidHumalis : MoteurIaAppareilHumalis {
         grammaireGbnf: String?,
         recevoir: (Any?) -> Unit,
     ) {
+        refuserTexteNul(listOf(consigne ?: "", invite))
         val estGuide = schemaJson != null && grammaireGbnf != null
         val principal = android.os.Handler(android.os.Looper.getMainLooper())
         val sortie = withContext(Dispatchers.IO) {
@@ -172,6 +173,15 @@ class MoteurLlamaAndroidHumalis : MoteurIaAppareilHumalis {
 
   const blocOnnx = avecOnnx
     ? `
+/**
+ * ONNX Runtime pour Android envoie de la télémétrie à Microsoft dès que son environnement est créé. L'IA sur l'appareil n'envoie
+ * rien : elle est coupée avant (ORT_DISABLE_TELEMETRY est lu à la création, et setTelemetry seul arrive trop tard).
+ */
+private val environnementOnnx: OrtEnvironment by lazy {
+    android.system.Os.setenv("ORT_DISABLE_TELEMETRY", "1", true)
+    OrtEnvironment.getEnvironment().also { it.setTelemetry(false) }
+}
+
 /** Moteur ONNX natif sur Microsoft ONNX Runtime Android ${VERSION_ONNX_RUNTIME} (licence MIT). */
 class MoteurOnnxAndroidHumalis : MoteurIaAppareilHumalis {
     private companion object {
@@ -188,8 +198,9 @@ class MoteurOnnxAndroidHumalis : MoteurIaAppareilHumalis {
     ) {
         // Un modèle .onnx reçoit le texte tel quel (ni balises de donnée ni consigne : elles changeraient ce qu'il classe).
         val complet = invite
+        refuserTexteNul(listOf(complet))
         val sortie = withContext(Dispatchers.IO) {
-            val env = OrtEnvironment.getEnvironment()
+            val env = environnementOnnx
             env.createSession(fichier.absolutePath).use { session ->
                 val nomEntree = session.inputNames.firstOrNull()
                     ?: throw ErreurHumalis("Modèle ONNX sans entrée reconnue.")
@@ -215,7 +226,9 @@ class MoteurOnnxAndroidHumalis : MoteurIaAppareilHumalis {
                 }
             }
         }
-        withContext(Dispatchers.Main) { recevoir(sortie.take(200_000)) }
+        if (sortie.toByteArray(Charsets.UTF_8).size > ${OCTETS_REPONSE_ONNX}) throw ErreurHumalis(${chaineKotlin(REFUS_REPONSE_ONNX_LONGUE)})
+        if (sortie.indexOf('\\u0000') >= 0) throw ErreurHumalis(${chaineKotlin(REFUS_REPONSE_ONNX_NULLE)})
+        withContext(Dispatchers.Main) { recevoir(sortie) }
     }
 }
 `
@@ -292,6 +305,11 @@ data class ReglageModeleIa(
 )
 
 /** Pont vers un moteur natif lié (llama.cpp JNI pour .gguf, ONNX Runtime Android pour .onnx). */
+/** Les moteurs sont en C : un texte s'y arrête au premier caractère nul. Il est refusé avant, jamais coupé en silence. */
+internal fun refuserTexteNul(textes: List<String>) {
+    if (textes.any { it.indexOf('\\u0000') >= 0 }) throw ErreurHumalis(${chaineKotlin(REFUS_TEXTE_NUL)})
+}
+
 interface MoteurIaAppareilHumalis {
     suspend fun executer(fichier: File, invite: String, consigne: String?, schemaJson: String?, grammaireGbnf: String?, recevoir: (Any?) -> Unit)
 }

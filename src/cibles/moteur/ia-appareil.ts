@@ -8,7 +8,7 @@
  */
 import type { Application } from '../../ri/types.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
-import { TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
+import { OCTETS_REPONSE_ONNX, REFUS_REPONSE_ONNX_LONGUE, REFUS_REPONSE_ONNX_NULLE, REFUS_TEXTE_NUL, TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
 import { conversationsIaJs } from './agents-appareil.js';
 
 export const NOMS_IA_APPAREIL = ['demanderIaAppareil'];
@@ -555,7 +555,20 @@ async function executerSysteme(invite, consigne, schema, surTexte) {
 }
 
 const cacheWllama = new Map();
+/** Les moteurs sont en C : un texte s'y arrête au premier caractère nul. Il est refusé avant, jamais coupé en silence. */
+function refuserTexteNul(...textes) {
+  if (textes.some((t) => String(t ?? '').includes('\\0'))) throw new Error(${JSON.stringify(REFUS_TEXTE_NUL)});
+}
+
+/** Une réponse d'un modèle .onnx est rendue entière ou refusée, jamais coupée. */
+function reponseOnnx(texte) {
+  if (new TextEncoder().encode(texte).length > ${OCTETS_REPONSE_ONNX}) throw new Error(${JSON.stringify(REFUS_REPONSE_ONNX_LONGUE)});
+  if (texte.includes('\\0')) throw new Error(${JSON.stringify(REFUS_REPONSE_ONNX_NULLE)});
+  return texte;
+}
+
 async function executerGguf(chemin, invite, consigne, schema, nomSchema, surTexte) {
+  refuserTexteNul(consigne, invite);
   const reglage = await lireReglageModele(chemin);
   if (typeof globalThis.__humalisMoteurGguf === 'function') {
     const octets = await telechargerModeleVerifie(reglage);
@@ -619,10 +632,11 @@ function messageOnnxEntrees(noms) {
 }
 
 ` : ''}async function executerOnnx(chemin, invite, surTexte) {
+  refuserTexteNul(invite);
   const reglage = await lireReglageModele(chemin);
   const octets = await telechargerModeleVerifie(reglage);
   if (typeof globalThis.__humalisMoteurOnnx === 'function') {
-    await globalThis.__humalisMoteurOnnx({ chemin, octets, invite, surTexte });
+    await globalThis.__humalisMoteurOnnx({ chemin, octets, invite, surTexte: (t) => surTexte(reponseOnnx(String(t ?? ''))) });
     return;
   }
 ${avecOnnx ? `  const ort = await import('onnxruntime-web');
@@ -645,7 +659,7 @@ ${avecOnnx ? `  const ort = await import('onnxruntime-web');
     const sorties = await session.run({ [entreeNom]: tenseur });
     const premiere = sorties[session.outputNames?.[0]] ?? Object.values(sorties)[0];
     const texte = Array.isArray(premiere?.data) || ArrayBuffer.isView(premiere?.data) ? String(premiere.data[0] ?? '') : String(premiere ?? '');
-    surTexte(texte.slice(0, CARACTERES_MAX));
+    surTexte(reponseOnnx(texte));
   } finally {
     if (typeof session.release === 'function') await session.release();
   }` : `  throw new Error("Aucun modèle ONNX n'est déclaré dans ce programme.");`}

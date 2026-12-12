@@ -12,7 +12,7 @@
  */
 import type { Application } from '../../ri/types.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
-import { grammairesGbnfDe, TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
+import { grammairesGbnfDe, REFUS_TEXTE_NUL, TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
 import {
   ADRESSE_LLAMA_APPLE,
   ADRESSE_ONNX_APPLE,
@@ -193,6 +193,7 @@ final class MoteurLlamaAppleHumalis: MoteurIaAppareilHumalis, @unchecked Sendabl
         grammaire: String,
         surFlux: (@Sendable (String) -> Void)?
     ) throws -> String {
+        try refuserTexteNul([consigne, invite])
         humalis_llama_init(nil)
         let collecteur = CollecteurMorceauxLlama(maxCaracteres: 200_000, surFlux: surFlux)
         let pointeur = Unmanaged.passRetained(collecteur).toOpaque()
@@ -265,6 +266,7 @@ final class MoteurLlamaAppleHumalis: MoteurIaAppareilHumalis, @unchecked Sendabl
 /// Moteur ONNX natif sur Microsoft ONNX Runtime ${VERSION_ONNX_RUNTIME} (XCFramework CoreML, licence MIT).
 final class MoteurOnnxAppleHumalis: MoteurIaAppareilHumalis, @unchecked Sendable {
     private static func executerSynchrone(chemin: String, entree: String) throws -> String {
+        try refuserTexteNul([entree])
         var sortieBuf = [CChar](repeating: 0, count: 65_536)
         var erreurBuf = [CChar](repeating: 0, count: 1024)
         let rc: Int32 = sortieBuf.withUnsafeMutableBufferPointer { outPtr in
@@ -329,6 +331,11 @@ struct ReglageModeleIa: Sendable {
 }
 
 /// Pont vers un moteur natif lié (llama.cpp XCFramework pour .gguf, ONNX Runtime CoreML pour .onnx).
+/// Les moteurs sont en C : un texte s'y arrête au premier caractère nul. Il est refusé avant, jamais coupé en silence.
+func refuserTexteNul(_ textes: [String]) throws {
+    if textes.contains(where: { $0.utf8.contains(0) }) { throw ErreurHumalis.refus(${JSON.stringify(REFUS_TEXTE_NUL)}) }
+}
+
 protocol MoteurIaAppareilHumalis: Sendable {
     func executer(fichier: URL, invite: String, consigne: String?, schemaJson: String?, grammaireGbnf: String?, recevoir: @escaping @MainActor (ValeurHumalis) -> Void) async throws
 }

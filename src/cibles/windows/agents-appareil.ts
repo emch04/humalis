@@ -643,6 +643,7 @@ export function conversationsIaCs(application: Application): string {
 
         public async Task<string> Tour(string entree, Action<string> surBrut)
         {
+            TexteNulHumalis.Refuser([.. messages.Select(m => m.Contenu), entree]);
             messages.Add(new MessageAgent("user", entree));
             var snapshot = messages.ToList();
             var brut = await Task.Run(() =>

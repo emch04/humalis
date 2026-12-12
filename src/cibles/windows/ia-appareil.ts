@@ -13,7 +13,7 @@
  */
 import type { Application } from '../../ri/types.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
-import { grammairesGbnfDe, TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
+import { grammairesGbnfDe, REFUS_TEXTE_NUL, TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
 import {
   EMPREINTE_ONNX_APPLE,
   emploieModeleGguf,
@@ -195,6 +195,7 @@ public sealed class MoteurLlamaWindowsHumalis : IMoteurIaAppareilHumalis
 {
     public async Task Executer(string cheminFichier, string invite, string? consigne, string? nomSchema, string? grammaireGbnf, Action<object?> recevoir)
     {
+        TexteNulHumalis.Refuser(consigne ?? "", invite);
         var estGuide = nomSchema is not null && grammaireGbnf is not null;
         var sortie = await Task.Run(() =>
         {
@@ -272,6 +273,7 @@ public sealed class MoteurOnnxWindowsHumalis : IMoteurIaAppareilHumalis
     {
         // Un modèle .onnx reçoit le texte tel quel (ni balises de donnée ni consigne : elles changeraient ce qu'il classe).
         var entree = invite;
+        TexteNulHumalis.Refuser(entree);
         var sortie = await Task.Run(() =>
         {
             var sortieBuf = new byte[65_536];
@@ -319,6 +321,15 @@ namespace Humalis;
 public sealed record DefinitionIaAppareil(string Nom, string Moteur, string? Modele, bool RepliServeur);
 
 public sealed record ReglageModeleIa(string Chemin, string Adresse, string Sha256, long TailleMaxOctets);
+
+/// <summary>Les moteurs sont en C : un texte s'y arrête au premier caractère nul. Il est refusé avant, jamais coupé en silence.</summary>
+internal static class TexteNulHumalis
+{
+    internal static void Refuser(params string[] textes)
+    {
+        if (textes.Any(t => t.Contains('\\0'))) throw new ErreurHumalis(${JSON.stringify(REFUS_TEXTE_NUL)});
+    }
+}
 
 /// <summary>Pont vers un moteur natif (llama.cpp pour .gguf, ONNX Runtime pour .onnx, Phi Silica pour le système).</summary>
 public interface IMoteurIaAppareilHumalis

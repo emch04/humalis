@@ -33,6 +33,13 @@ export const VERSIONS_IA_APPAREIL = {
   onnxRuntimeAndroid: '1.32.0',
 } as const;
 
+/** Un texte C s'arrête au premier caractère nul : le modèle jugerait un début de texte, sans que personne le sache. */
+export const REFUS_TEXTE_NUL = "Le texte contient un caractère nul (U+0000) : le modèle n'en lirait que le début. Retirez ce caractère avant de le donner au modèle.";
+/** Une réponse d'un modèle .onnx est rendue entière ou refusée, jamais coupée. */
+export const OCTETS_REPONSE_ONNX = 65_535;
+export const REFUS_REPONSE_ONNX_LONGUE = 'La réponse du modèle ONNX fait 64 Kio ou plus : elle est refusée entière, jamais coupée.';
+export const REFUS_REPONSE_ONNX_NULLE = 'La réponse du modèle ONNX contient un caractère nul (U+0000) : elle est refusée entière, jamais coupée.';
+
 const MOTIF_SHA256 = /^[0-9a-f]{64}$/i;
 
 export function estSha256Valide(valeur: unknown): valeur is string {

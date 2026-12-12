@@ -366,6 +366,7 @@ async function ouvrirGgufAgent(chemin, { systeme, historique, schema, nomAgent }
   const messages = [{ role: 'system', content: systeme }, ...historique.map((m) => ({ role: m.role, content: m.contenu }))];
   return {
     async tour(entree, surBrut) {
+      refuserTexteNul(...messages.map((m) => m.content), entree);
       messages.push({ role: 'user', content: entree });
       const flux = await moteur.createChatCompletion({
         messages,

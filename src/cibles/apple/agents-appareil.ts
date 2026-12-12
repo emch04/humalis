@@ -560,6 +560,7 @@ ${(application.agentsAppareil ?? []).map(schemaDynamiqueSwift).join('\n')}
         return collecteur.texte
     }
     func tour(_ entree: String, surBrut: @escaping @MainActor (String) -> Void) async throws -> String {
+        try refuserTexteNul(messages.map(\\.contenu) + [entree])
         messages.append(MessageAgent(role: "user", contenu: entree))
         let roles = messages.map(\\.role)
         let contenus = messages.map(\\.contenu)
