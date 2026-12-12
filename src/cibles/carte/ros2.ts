@@ -937,6 +937,8 @@ export function nomPaquetRos(titre: string, interfaces: string[] = []): string {
 
 /** Les fichiers du paquet ROS 2 (colcon), autour du programme produit. */
 export function fichiersPaquetRos(nom: string, source: string, interfaces: string[] = [], externes: string[] = [], sourcesMaths: readonly string[] = [], avecVision = false): [string, string][] {
+  const sourceLigne = source.replace(/[\r\n]+/g, ' ');
+  const sourceXml = sourceLigne.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const dependances = [...new Set(['rcl', 'rclc', 'rclc_parameter', 'rosidl_runtime_c', 'geometry_msgs', 'nav_msgs', 'sensor_msgs', 'std_srvs', 'diagnostic_msgs', ...interfaces, ...externes])];
   const packageXml = [
     '<?xml version="1.0"?>',
@@ -944,7 +946,7 @@ export function fichiersPaquetRos(nom: string, source: string, interfaces: strin
     '<package format="3">',
     `  <name>${nom}</name>`,
     '  <version>1.0.0</version>',
-    `  <description>Produit par Humalis depuis ${source} : nœuds ROS 2 en C (rclc).</description>`,
+    `  <description>Produit par Humalis depuis ${sourceXml} : nœuds ROS 2 en C (rclc).</description>`,
     '  <maintainer email="robot@exemple.invalid">à préciser</maintainer>',
     '  <license>à préciser</license>',
     '  <buildtool_depend>ament_cmake</buildtool_depend>',
@@ -957,7 +959,7 @@ export function fichiersPaquetRos(nom: string, source: string, interfaces: strin
   ].join('\n');
   const sourcesVision = avecVision ? ' src/humalis-vision.cpp src/humalis-vision-c.c' : '';
   const cmake = [
-    `# Produit par Humalis depuis ${source} : le paquet ROS 2 (colcon build).`,
+    `# Produit par Humalis depuis ${sourceLigne} : le paquet ROS 2 (colcon build).`,
     'cmake_minimum_required(VERSION 3.8)',
     `project(${nom} ${avecVision ? 'C CXX' : 'C'})`,
     'set(CMAKE_C_STANDARD 11)',
@@ -998,7 +1000,7 @@ export function fichiersPaquetRos(nom: string, source: string, interfaces: strin
     '',
   ] : [];
   const dockerfile = [
-    `# Produit par Humalis depuis ${source} : le paquet construit et lancé dans ROS 2 Jazzy.`,
+    `# Produit par Humalis depuis ${sourceLigne} : le paquet construit et lancé dans ROS 2 Jazzy.`,
     '#   docker build -t ' + nom + ' .',
     '#   docker run --rm -it --network host ' + nom,
     ...etapeOpenCv,

@@ -365,6 +365,12 @@ export function mondeEnSdf(monde: Monde, robots: ReadonlyMap<string, Robot>): st
 /** Une ligne du pont ros_gz. */
 interface Pont { sujet: string; ros: string; gz: string; sens: 'GZ_TO_ROS' | 'ROS_TO_GZ'; gzSujet?: string }
 
+const yamlTexte = (texte: string): string => (/[\x00-\x1f"\\]/.test(texte) ? JSON.stringify(texte) : `"${texte}"`);
+const nomDossierNoeud = (nom: string): string => {
+  const propre = nom.replace(/[^A-Za-z0-9_-]/g, '_');
+  return propre && propre !== '.' && propre !== '..' ? propre : 'noeud';
+};
+
 /** Le pont ros_gz : l'horloge, les capteurs de chaque robot, les consignes et l'odométrie de chaque base. */
 export function pontEnYaml(robots: { robot: Robot; base?: BaseGazebo }[]): string {
   const ponts: Pont[] = [{ sujet: '/clock', ros: 'rosgraph_msgs/msg/Clock', gz: 'gz.msgs.Clock', sens: 'GZ_TO_ROS', gzSujet: '/clock' }];
@@ -383,10 +389,10 @@ export function pontEnYaml(robots: { robot: Robot; base?: BaseGazebo }[]): strin
   }
   return ['# Produit par Humalis : le pont ros_gz entre Gazebo et ROS 2 (un sujet par ligne).',
     ...ponts.flatMap((p) => [
-      `- ros_topic_name: "${p.sujet}"`,
-      `  gz_topic_name: "${p.gzSujet ?? p.sujet}"`,
-      `  ros_type_name: "${p.ros}"`,
-      `  gz_type_name: "${p.gz}"`,
+      `- ros_topic_name: ${yamlTexte(p.sujet)}`,
+      `  gz_topic_name: ${yamlTexte(p.gzSujet ?? p.sujet)}`,
+      `  ros_type_name: ${yamlTexte(p.ros)}`,
+      `  gz_type_name: ${yamlTexte(p.gz)}`,
       `  direction: ${p.sens}`,
     ]), ''].join('\n');
 }
@@ -438,16 +444,17 @@ export function dockerfileGazebo(): string {
  * Aucun port n'est ouvert sur la machine, ni son réseau ni sa mémoire partagée prêtés aux conteneurs.
  */
 export function composeYaml(nom: string, noeuds: string[]): string {
+  const service = (x: string) => nomSdf(x).toLowerCase().replace(/_/g, '-').replace(/^-+|-+$/g, '') || 'noeud';
   return [
     `# Produit par Humalis : le monde dans Gazebo et les nœuds ROS 2 (docker compose up).`,
     '# Gazebo et les nœuds se parlent sur le réseau privé du projet ; aucun port n\'est ouvert sur la machine.',
-    `name: ${nomSdf(nom).toLowerCase().replace(/_/g, '-')}`,
+    `name: ${service(nom)}`,
     'services:',
     '  gazebo:',
     '    build: .',
     ...noeuds.flatMap((x) => [
-      `  ${nomSdf(x).toLowerCase().replace(/_/g, '-')}:`,
-      `    build: noeuds/${x}`,
+      `  ${service(x)}:`,
+      `    build: noeuds/${nomDossierNoeud(x)}`,
       '    depends_on: [gazebo]',
     ]),
     '',
@@ -533,10 +540,14 @@ export function genererGazebo(monde: FichierGazebo | undefined, programmes: Fich
   }
   // Les nœuds : les fichiers de nœuds sans carte vont dans Gazebo (leur paquet ROS 2) ; ceux d'une carte n'y vont pas.
   const noeuds: string[] = [];
+  const prisNoeuds = new Set<string>();
   for (const p of programmes) {
     const micro = p.application.micrologiciel;
     if (!micro?.ros || micro.carte !== 'ros2') continue;
-    const nom = nomFichier(p.chemin);
+    const base = nomDossierNoeud(nomFichier(p.chemin));
+    let nom = base;
+    for (let k = 2; prisNoeuds.has(nom); k++) nom = `${base}_${k}`;
+    prisNoeuds.add(nom);
     for (const [chemin, contenu] of genererMicrologiciel(p.application, { nom, source: `${nom}.humalis`, simulee: false })) fichiers.set(`noeuds/${nom}/${chemin}`, contenu);
     noeuds.push(nom);
   }
