@@ -272,3 +272,43 @@ describe.skipIf(!blender)('importer-blender : un fichier Blender reçu ne fait p
     expect(trois.status, trois.stderr).toBe(0);
   }, 300_000);
 });
+
+describe.skipIf(!blender)('importer-blender vers un .gltf : une texture nommée par le fichier Blender ne remplace pas un fichier déjà là', () => {
+  /** Le fichier Blender reçu : sa matière lit « logo.png », rangé à côté de lui. */
+  function recu() {
+    const d = dossier();
+    mkdirSync(join(d, 'pack'));
+    mkdirSync(join(d, 'mon projet'));
+    writeFileSync(join(d, 'pack', 'logo.png'), png(2, 2, [10, 200, 10]));
+    fabriquerBlend(join(d, 'pack', 'modele.blend'), join(d, 'pack', 'logo.png'), '//logo.png');
+    return d;
+  }
+
+  it('« logo.png » existe à côté de la sortie : il reste intact, l\'export est refusé et rien n\'est écrit', () => {
+    const d = recu();
+    const monLogo = png(8, 8, [10, 10, 200]);
+    writeFileSync(join(d, 'mon projet', 'logo.png'), monLogo);
+    const r = humalis(['importer-blender', join('pack', 'modele.blend'), '--sortie', join('mon projet', 'modele.gltf')], { cwd: d });
+    expect(readFileSync(join(d, 'mon projet', 'logo.png')).equals(monLogo)).toBe(true);
+    expect(r.status, r.stderr).toBe(1);
+    expect(r.stderr).toMatch(/« logo\.png ».*existe déjà/);
+    expect(readdirSync(join(d, 'mon projet'))).toEqual(['logo.png']);
+  }, 240_000);
+
+  it('usage normal : un dossier neuf, un second export au même endroit, un export à côté de la texture d\'origine', () => {
+    const d = recu();
+    const sortie = join(nom, 'modele.gltf');
+    const un = humalis(['importer-blender', join('pack', 'modele.blend'), '--sortie', sortie], { cwd: d });
+    expect(un.status, un.stderr).toBe(0);
+    expect(readdirSync(join(d, nom)).sort()).toEqual(['logo.png', 'modele.bin', 'modele.gltf']);
+    // Le second export remplace les fichiers du premier : l'ancien .gltf les nomme.
+    writeFileSync(join(d, nom, 'logo.png'), png(2, 2, [1, 2, 3]));
+    const deux = humalis(['importer-blender', join('pack', 'modele.blend'), '--sortie', sortie], { cwd: d });
+    expect(deux.status, deux.stderr).toBe(0);
+    expect(readFileSync(join(d, nom, 'logo.png')).equals(readFileSync(join(d, 'pack', 'logo.png')))).toBe(true);
+    // Exporter à côté du fichier Blender : la texture d'origine est déjà là, identique.
+    const trois = humalis(['importer-blender', join('pack', 'modele.blend'), '--sortie', join('pack', 'modele.gltf')], { cwd: d });
+    expect(trois.status, trois.stderr).toBe(0);
+    expect(readdirSync(join(d, 'pack')).sort()).toEqual(['logo.png', 'modele.bin', 'modele.blend', 'modele.gltf']);
+  }, 300_000);
+});

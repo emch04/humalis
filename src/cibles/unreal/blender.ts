@@ -185,6 +185,33 @@ function fichiersHorsDuDossier(rapport: string): string[] {
   }
 }
 
+/**
+ * Les voisins d'un `.gltf` (tampon, textures) portent des noms pris dans le fichier Blender. Un fichier déjà là, à côté de
+ * la sortie, n'est remplacé que s'il vient d'un export précédent (l'ancien `.gltf` le nomme) ; un fichier identique reste.
+ * Rend les voisins à livrer, ou lève une erreur qui nomme le fichier à ne pas écraser.
+ */
+function voisinsALivrer(dossier: string, sortieAbs: string, voisins: readonly string[]): string[] {
+  let anciens: string[] = [];
+  try {
+    if (/\.gltf$/i.test(sortieAbs)) anciens = fichiersDuGltf(basename(sortieAbs), readFileSync(sortieAbs));
+  } catch {
+    // Pas d'export précédent lisible à cet endroit : aucun voisin ne lui appartient.
+  }
+  const aLivrer: string[] = [];
+  for (const nom of voisins) {
+    const cible = join(dirname(sortieAbs), nom);
+    const etat = lstatSync(cible, { throwIfNoEntry: false });
+    if (etat === undefined || anciens.includes(nom)) {
+      aLivrer.push(nom);
+    } else if (etat.isFile() && readFileSync(cible).equals(readFileSync(join(dossier, nom)))) {
+      // Le même fichier (une texture rangée à côté du modèle) : il reste en place.
+    } else {
+      throw new Error(`« ${nom} », que nomme le fichier Blender, existe déjà à côté de la sortie et ne vient pas d’un export précédent : il n’est pas remplacé. Déplacez-le, ou exportez dans un dossier à part.`);
+    }
+  }
+  return aLivrer;
+}
+
 /** Convertit un fichier `.blend` en `.glb` / `.gltf` via Blender (5.2 LTS / 5.3+) si installé, sinon refus clair. */
 export function importerBlender(options: OptionsExecutionBlender): ResultatImporterBlender {
   const entreeAbs = resolve(options.entree);
@@ -247,7 +274,7 @@ export function importerBlender(options: OptionsExecutionBlender): ResultatImpor
         };
       }
 
-      const voisins = verifierExportBlender(produit);
+      const voisins = voisinsALivrer(dossier, sortieAbs, verifierExportBlender(produit));
       const tailleOctets = statSync(produit).size;
       livrerGroupe(dossier, dirname(sortieAbs), [...voisins, basename(sortieAbs)], true);
       return { ok: true, sortie: sortieAbs, versionBlender: blender.version, tailleOctets };
