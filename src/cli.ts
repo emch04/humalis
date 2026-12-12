@@ -94,7 +94,7 @@ import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js
 import { installerDllWindows, preparerDllWindows, provenanceDllWindows, type DllPreparees } from './cibles/windows/dll-pretes.js';
 import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT, VERSION_GODOT as VERSION_GODOT_CLI } from './cibles/godot/projet.js';
 import { copieDeLaMusique, genererProjetUnreal, verifierPourUnreal, fichiers3dPourUnreal, nomProjetUnreal, MARQUE_UNREAL, VERSION_UNREAL as VERSION_UNREAL_CLI } from './cibles/unreal/projet.js';
-import { trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from './cibles/unreal/outils.js';
+import { OPTION_UNREAL_SANS_BUS, trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from './cibles/unreal/outils.js';
 import {
   analyserOptionsFilmer,
   assemblerVideoFfmpeg,
@@ -1994,7 +1994,7 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
       }
       console.error(`Import et assemblage du niveau par Unreal Engine ${ue.version}…`);
       const scriptAbs = resolve(sortie, 'Scripts', 'construire_projet.py');
-      const fini = spawnSync(ue.editeurCmd, [uprojectAbs, '-run=pythonscript', `-script=${scriptAbs}`, '-Unattended', '-NoSplash', '-stdout'], {
+      const fini = spawnSync(ue.editeurCmd, [uprojectAbs, '-run=pythonscript', `-script=${scriptAbs}`, '-Unattended', '-NoSplash', OPTION_UNREAL_SANS_BUS, '-stdout'], {
         encoding: 'utf8',
         timeout: 900_000,
         maxBuffer: 64 * 1024 * 1024,
@@ -2006,7 +2006,7 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
       }
       if (jeu) {
         const scriptJeu = resolve(sortie, 'Scripts', 'construire_jeu.py');
-        const importe = spawnSync(ue.editeurCmd, [uprojectAbs, '-run=pythonscript', `-script=${scriptJeu}`, '-Unattended', '-NoSplash', '-stdout'], { encoding: 'utf8', timeout: 900_000, maxBuffer: 64 * 1024 * 1024 });
+        const importe = spawnSync(ue.editeurCmd, [uprojectAbs, '-run=pythonscript', `-script=${scriptJeu}`, '-Unattended', '-NoSplash', OPTION_UNREAL_SANS_BUS, '-stdout'], { encoding: 'utf8', timeout: 900_000, maxBuffer: 64 * 1024 * 1024 });
         if (importe.error || importe.status !== 0) {
           console.error(`Unreal Engine n'a pas pu importer les modèles et les sons du jeu (le projet est écrit) : relancez sh ${join(sortie, 'construire.sh')}.`);
           return 1;
@@ -2183,7 +2183,7 @@ function filmerCommande(arguments_: string[]): number {
 
     const rendu = spawnSync(
       ue.editeurCmd,
-      [uprojectAbs, '-Unattended', '-NoSplash', '-RenderOffScreen', `-ExecutePythonScript=${scriptRenduAbs}`, '-stdout'],
+      [uprojectAbs, '-Unattended', '-NoSplash', OPTION_UNREAL_SANS_BUS, '-RenderOffScreen', `-ExecutePythonScript=${scriptRenduAbs}`, '-stdout'],
       {
         encoding: 'utf8',
         env: envRendu,

@@ -228,6 +228,13 @@ export function cheminBuildConfiguration(plateforme: NodeJS.Platform = process.p
 }
 
 /**
+ * L'éditeur d'Unreal ouvre de lui-même un « bus de messages » sur le réseau local (UDP, groupe 230.0.0.1:6666) : toute
+ * machine du réseau qui connaît le nom de la session peut y envoyer une commande de console, donc du Python. Un rendu dure
+ * des minutes ou des heures : Humalis lance toujours Unreal sans ce bus, dont une scène et sa vidéo n'ont pas l'usage.
+ */
+export const OPTION_UNREAL_SANS_BUS = '-UDPMESSAGING_TRANSPORT_ENABLE=0';
+
+/**
  * Le chemin absolu d'un outil : un nom seul se cherche dans les dossiers absolus du PATH (jamais dans le dossier courant, où
  * un projet reçu pourrait poser son propre « ffmpeg ») ; un chemin écrit exprès (HUMALIS_FFMPEG=outils/ffmpeg) est pris tel quel.
  */

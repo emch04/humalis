@@ -21,7 +21,7 @@ import { contenuBinaire } from '../binaire.js';
 import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 import { focaleEnChamp } from '../commun/camera-cinema.js';
 import { refusVisionPourUnreal } from '../../analyse/vision.js';
-import { configurationConstruction16Go } from './outils.js';
+import { configurationConstruction16Go, OPTION_UNREAL_SANS_BUS } from './outils.js';
 import { hlutVersLutPng256x16, hterrVersGlb } from './ressources.js';
 import {
   extraireSequencesUnreal,
@@ -1201,6 +1201,11 @@ function defaultEngineIni(scene: SceneRI, jeu?: { carte: string[]; sections: str
     'bRunPipInstallOnStartup=False',
     'bOfflineOnly=True',
     '',
+    // Le bus de messages de l'éditeur (UDP, réseau local) accepte des commandes de console : fermé pour ce projet.
+    '[/Script/UdpMessaging.UdpMessagingSettings]',
+    'EnableTransport=False',
+    'EnableTunnel=False',
+    '',
     '[/Script/EngineSettings.GameMapsSettings]',
     'GameDefaultMap=/Game/Cartes/Principale.Principale',
     'EditorStartupMap=/Game/Cartes/Principale.Principale',
@@ -1304,10 +1309,10 @@ EDITEUR=$(trouver_editeur) || {
   exit 1
 }
 
-${jeu ? compilerModuleSh(nomProjet) : ''}"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_projet.py" -Unattended -NoSplash
-${jeu ? '"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_jeu.py" -Unattended -NoSplash\n' : ''}
+${jeu ? compilerModuleSh(nomProjet) : ''}"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_projet.py" -Unattended -NoSplash ${OPTION_UNREAL_SANS_BUS}
+${jeu ? `"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_jeu.py" -Unattended -NoSplash ${OPTION_UNREAL_SANS_BUS}\n` : ''}
 if [ "\${1:-}" = "--apercu" ]; then
-  "$EDITEUR" "$PROJET" -Unattended -NoSplash -RenderOffScreen -ExecutePythonScript="$ICI/Scripts/capturer_apercu.py"
+  "$EDITEUR" "$PROJET" -Unattended -NoSplash ${OPTION_UNREAL_SANS_BUS} -RenderOffScreen -ExecutePythonScript="$ICI/Scripts/capturer_apercu.py"
 fi
 `;
 }
@@ -1337,12 +1342,12 @@ function Trouver-Editeur {
 
 $Editeur = Trouver-Editeur
 ${jeu ? compilerModulePs1(nomProjet) : ''}$Script = Join-Path $Ici 'Scripts\\construire_projet.py'
-& $Editeur $Projet '-run=pythonscript' "-script=$Script" '-Unattended' '-NoSplash'
+& $Editeur $Projet '-run=pythonscript' "-script=$Script" '-Unattended' '-NoSplash' '${OPTION_UNREAL_SANS_BUS}'
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-${jeu ? "$ScriptJeu = Join-Path $Ici 'Scripts\\\\construire_jeu.py'\n& $Editeur $Projet '-run=pythonscript' \"-script=$ScriptJeu\" '-Unattended' '-NoSplash'\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n" : ''}
+${jeu ? "$ScriptJeu = Join-Path $Ici 'Scripts\\\\construire_jeu.py'\n& $Editeur $Projet '-run=pythonscript' \"-script=$ScriptJeu\" '-Unattended' '-NoSplash' '" + OPTION_UNREAL_SANS_BUS + "'\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n" : ''}
 if ($Apercu) {
   $ScriptCapture = Join-Path $Ici 'Scripts\\capturer_apercu.py'
-  & $Editeur $Projet '-Unattended' '-NoSplash' '-RenderOffScreen' "-ExecutePythonScript=$ScriptCapture"
+  & $Editeur $Projet '-Unattended' '-NoSplash' '${OPTION_UNREAL_SANS_BUS}' '-RenderOffScreen' "-ExecutePythonScript=$ScriptCapture"
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 `;

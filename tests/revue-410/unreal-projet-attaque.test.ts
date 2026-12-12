@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
+import { compiler } from '../../src/compilateur.js';
+import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
 import { trouverBlender, trouverFfmpeg } from '../../src/cibles/unreal/outils.js';
 
 // Revue 4.1.0, recherche d'attaques sur la cible Unreal (projet, rendu, vidéo, import Blender). Chaque essai joue la vraie
@@ -311,4 +313,50 @@ describe.skipIf(!blender)('importer-blender vers un .gltf : une texture nommée 
     expect(trois.status, trois.stderr).toBe(0);
     expect(readdirSync(join(d, 'pack')).sort()).toEqual(['logo.png', 'modele.bin', 'modele.blend', 'modele.gltf']);
   }, 300_000);
+});
+
+// ─── Ce que l'éditeur d'Unreal ouvre sur le réseau ───
+
+const SCENE_JEU = `page "p" :
+    variable heros = fiche avec x 0 et y 0 et z -2 et au_sol faux
+    titre "${nom}"
+    scene 3d "${nom}" de 800 par 500 avec description "${nom}" :
+        camera qui suit heros a 6 metres derriere
+        plan a 0, 0, 0 de 30 par 30 avec couleur "#8d8a84"
+        personnage a heros.x, heros.y, heros.z de 1,8 metres
+    sequence "${nom}" de 320 par 180 :
+        plan "${nom}" de 0 a 1 secondes :
+            deplacer camera de 0, 2, 6 vers 2, 2, 6 regardant 0, 0, 0
+    a chaque image :
+        si la touche "espace" est enfoncee :
+            afficher "x"
+`;
+
+function projetProduit(source: string): Map<string, string> {
+  const r = compiler(source);
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+  return genererProjetUnreal(r.application!, { nom, source: `${nom}.humalis` }).fichiers;
+}
+
+describe('le bus de messages de l\'éditeur (UDP, réseau local) reste fermé', () => {
+  it('le projet produit le ferme dans ses réglages, pour une scène comme pour un jeu', () => {
+    for (const source of [SCENE, SCENE_JEU]) {
+      const ini = projetProduit(source).get('Config/DefaultEngine.ini')!;
+      const section = ini.split(/\n(?=\[)/).find((bloc) => bloc.startsWith('[/Script/UdpMessaging.UdpMessagingSettings]'));
+      expect(section, ini.slice(0, 400)).toBeDefined();
+      expect(section!.split('\n').slice(1).filter(Boolean)).toEqual(['EnableTransport=False', 'EnableTunnel=False']);
+    }
+  });
+
+  it('chaque lancement d\'Unreal écrit dans les scripts du projet porte l\'option qui le ferme', () => {
+    const fichiers = projetProduit(SCENE_JEU);
+    for (const script of ['construire.sh', 'construire.ps1', 'filmer.sh', 'filmer.ps1']) {
+      const lancements = fichiers.get(script)!.split('\n').filter((ligne) => /-Unattended/.test(ligne));
+      expect(lancements.length, script).toBeGreaterThan(0);
+      for (const ligne of lancements) expect(ligne, script).toMatch(/(^|[\s'"])-UDPMESSAGING_TRANSPORT_ENABLE=0($|[\s'"])/);
+      expect(fichiers.get(script)).not.toContain('OPTION_UNREAL');
+      if (script.endsWith('.sh')) expect(spawnSync('sh', ['-n'], { input: fichiers.get(script)! }).status).toBe(0);
+    }
+    expect(fichiers.get('construire.sh')!.split('\n').filter((ligne) => /-Unattended/.test(ligne))).toHaveLength(3);
+  });
 });
