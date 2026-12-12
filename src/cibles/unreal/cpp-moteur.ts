@@ -2260,10 +2260,16 @@ public:
 		}
 		catch (const hm::Erreur&) { return Defaut; }
 	}
+	std::set<std::string> MemoiresTropGrandes;
 	void garder_memoire(const std::string& Cle, const hm::Valeur& V) override
 	{
 		const std::string S = hm::en_json(V);
-		if (S.size() > TAILLE_MEMOIRE_MAX) return;
+		if (S.size() > TAILLE_MEMOIRE_MAX)
+		{
+			// Gardée à chaque calcul : dit une seule fois par variable, comme dans un jeu Godot.
+			if (MemoiresTropGrandes.insert(Cle).second) UE_LOG(LogHumalis, Warning, TEXT("Humalis : la variable mémorisée « %s » dépasse 4 Mio : ses derniers changements ne sont pas gardés (une grande partie se range avec « sauvegarder … dans la partie … »)."), *VersFString(Cle));
+			return;
+		}
 		const FString Texte = VersFString(S);
 		FString& Place = LaSauvegarde().Entrees.FindOrAdd(TEXT("memoire:") + VersFString(Cle));
 		if (Place == Texte) return;

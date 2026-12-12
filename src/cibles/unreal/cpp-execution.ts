@@ -2259,13 +2259,15 @@ Valeur lire_json(const Valeur& texte) {
 
 // ─── Les fichiers ──────────────────────────────────────────────────────────
 
-static void refuser_octet_nul(const std::string& t, const char* quoi) {
-	if (t.find('\0') != std::string::npos) erreur(std::string(quoi) + " contient un octet nul interdit.");
+/** Le système lit un texte C : un caractère nul le couperait, et désignerait autre chose. */
+static void refuser_caractere_nul(const std::string& t, const char* quoi, const char* suite) {
+	const size_t n = t.find('\0');
+	if (n != std::string::npos) erreur(std::string(quoi) + " « " + t.substr(0, n) + "… » contient un caractère nul (U+0000) : il est refusé, il désignerait " + suite + ".");
 }
 
 static std::string chemin_de(const Valeur& chemin) {
 	std::string c = en_texte(chemin);
-	refuser_octet_nul(c, "le chemin de fichier");
+	refuser_caractere_nul(c, "le chemin", "un autre fichier");
 	if (!c.empty() && c[0] == '/') return c;
 	return dossier.empty() ? c : dossier + "/" + c;
 }
@@ -2340,7 +2342,7 @@ void creer_dossier(const Valeur& chemin) {
 
 Valeur environnement(const Valeur& nom) {
 	std::string t = en_texte(nom);
-	refuser_octet_nul(t, "le nom de variable d'environnement");
+	refuser_caractere_nul(t, "le nom", "une autre variable d'environnement");
 	const char* v = std::getenv(t.c_str());
 	return v ? Valeur(std::string(v)) : Valeur();
 }

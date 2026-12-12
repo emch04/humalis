@@ -71,6 +71,46 @@ int main() {
     expect(r.stdout).toContain('PROFIL=77|scène [1] été|5');
   }, 120_000);
 
+  it('une variable mémorisée de plus de 4 Mio : le dernier état gardé reste, et le jeu le dit une seule fois', () => {
+    const code = [
+      'page "scène" :',
+      '    variable journal = "petit" avec memorisee',
+      '    scene 3d "sc" de 800 par 500 avec description "Mémoire" :',
+      '        plan a 0, 0, 0 de 10 par 10',
+      '    bouton "Grossir"',
+      '    quand l\'utilisateur clique sur "Grossir" :',
+      '        repeter 23 fois :',
+      '            changer journal par "{journal}{journal}"',
+    ].join('\n');
+    const pilote = String.raw`
+#include "HumalisJeu.h"
+#include "HumalisSauvegarde.h"
+#include <iostream>
+
+int main() {
+	UHumalisSauvegarde* Sav = NewObject<UHumalisSauvegarde>();
+	HumalisFaux::EmplacementSauvegarde = Sav;
+	AHumalisJeu* Jeu = new AHumalisJeu();
+	Jeu->Monde = &HumalisFaux::MondeDefaut;
+	Jeu->BeginPlay();
+	Jeu->Tick(1.0f / 60.0f);
+	Jeu->Cliquer("bouton_grossir");
+	for (int i = 0; i < 3; ++i) Jeu->Tick(1.0f / 60.0f);
+	const FString* Garde = Sav->Entrees.Find("memoire:scène:journal");
+	std::cout << "GARDE=" << (Garde ? std::string(**Garde) : std::string("aucune")).substr(0, 40) << "\n";
+	for (const auto& L : HumalisFaux::Journaux) std::cout << L << "\n";
+	Jeu->EndPlay(EEndPlayReason::Quit);
+	delete Jeu;
+	return 0;
+}
+`;
+    const r = compilerEtJouerMoteurUnreal(code, pilote, { nom: 'sav_trop_grande' });
+    expect(r.signal, r.stderr).toBeNull();
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('GARDE="petit"');
+    expect(r.stdout.match(/dépasse 4 Mio/g) ?? []).toHaveLength(1);
+  }, 120_000);
+
   it('rejette dans charger la partie les champs de mauvais type, les nombres non entiers/hors bornes et limite taille/profondeur/nombre/succès', () => {
     const code = [
       'page "sauvegardes" :',

@@ -100,7 +100,7 @@ describe('revue 4.1.0 — Unreal, constat 6 : sûreté mémoire C++ sous ASan/UB
         lire le fichier "{recu.nom}.txt" dans secret
         afficher "NUL_FICHIER_ACCEPTE:{secret}"
     si erreur :
-        afficher "NUL_FICHIER_REFUSE"
+        afficher "NUL_FICHIER_REFUSE:{raison}"
     essayer :
         si le fichier "{recu.nom}.txt" existe :
             afficher "NUL_EXISTE_ACCEPTE"
@@ -115,6 +115,8 @@ describe('revue 4.1.0 — Unreal, constat 6 : sûreté mémoire C++ sous ASan/UB
       expect(r.signal, r.stderr).toBeNull();
       expect(r.code, r.stderr).toBe(0);
       expect(r.stdout).toContain('NUL_FICHIER_REFUSE');
+      // La même phrase que les autres cibles.
+      expect(r.stdout).toContain('le chemin « secret.env… » contient un caractère nul (U+0000) : il est refusé, il désignerait un autre fichier.');
       expect(r.stdout).not.toContain('CLE_SECRETE');
       expect(r.stdout).toContain('NUL_EXISTE_REFUSE');
       expect(r.stdout).toContain('SAIN=contenu été [1]');
@@ -208,7 +210,7 @@ int main() {
 	return 0;
 }
 `;
-    const r = compilerEtJouerMoteurUnreal(code, pilote, { nom: 'ubsan_ok', fichiers3d: new Map([['voiture.glb', '']]) });
+    const r = compilerEtJouerMoteurUnreal(code, pilote, { nom: 'ubsan_ok', fichiers3d: new Map([['voiture.glb', Buffer.from('{"asset":{"version":"2.0"}}').toString('base64')]]) });
     expect(r.signal, r.stderr).toBeNull();
     expect(r.code, r.stderr).toBe(0);
     expect(r.stderr).not.toMatch(/UndefinedBehaviorSanitizer|runtime error/i);
