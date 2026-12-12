@@ -2208,9 +2208,9 @@ static func _apercu(v, profondeur: int) -> String:
 			return "function"
 	return "{}"
 
-## « noter a et b » : la sortie d'erreur, avec le lieu ; rien quand NODE_ENV vaut production.
+## « noter a et b » : la sortie d'erreur, avec le lieu ; rien en version publiée ni quand NODE_ENV vaut production.
 static func noter(lieu: String, libelles: Array, valeurs: Array, titres: Array) -> void:
-	if e or OS.get_environment("NODE_ENV") == "production":
+	if e or not OS.is_debug_build() or OS.get_environment("NODE_ENV") == "production":
 		return
 	var r := ("[" + lieu + "] ") if lieu != "" else ""
 	var morceaux := PackedStringArray()
