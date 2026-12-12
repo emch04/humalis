@@ -1,7 +1,8 @@
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
-import { VISION_KOTLIN, fichiersVisionAndroid } from './vision.js';
+import { modelesVisionDeclares } from '../commun/modeles-vision.js';
+import { fichiersVisionAndroid, visionKotlin } from './vision.js';
 import { OPTIM_KOTLIN, fichiersOptimAndroid } from './optim.js';
 import { SYMBOLIQUE_KOTLIN, fichiersSymboliqueAndroid } from './symbolique.js';
 import { utiliseHighs } from '../../ri/optim.js';
@@ -60,7 +61,7 @@ import { DEPOT_JITPACK, REUNION_KT, VERSION_LIVEKIT_ANDROID } from './reunion.js
 import { langueDuStyle } from '../commun/styles-natifs.js';
 import { CARTES_KT, GRAPHIQUES_KT, LECTEURS_KT, MENUS_KT, MOUVEMENT_KT, NATIFS_KT, QR_KT, VUE_WEB_KT } from './medias.js';
 import { besoinsCaptures, capturesKotlin, dependancesCaptures } from './captures.js';
-import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, SCANNER_KT, SYSTEME_KT } from './appareil.js';
+import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, LECTURES_KT, SCANNER_KT, SYSTEME_KT } from './appareil.js';
 import { CssAndroid, type Portee as PorteeCss } from './css.js';
 import { FORMATS_KT } from './formats.js';
 import { DEPENDANCE_SALONS, SALONS_KT } from './salons.js';
@@ -119,6 +120,8 @@ export interface OptionsAndroid {
   miniaudio?: ReadonlyMap<string, string>;
   /** Réglages des modèles IA sur l'appareil (humalis.modeles.json). */
   modelesIa?: TableModelesIa;
+  /** Les modèles ONNX de « objets dans … », vérifiés, par leur nom dans l'application (voir commun/modeles-vision.ts). */
+  modelesVision?: ReadonlyMap<string, Buffer>;
   /** Vrai si la commande recopie les sources de whisper.cpp dans app/src/main/cpp/whisper/whisper.cpp (IA7). */
   whisperAndroid?: boolean;
   /** Vrai si la commande recopie le SDK Android officiel OpenCV 5.1.0 dans app/src/main/cpp/vision/OpenCV-android-sdk (S7). */
@@ -429,6 +432,8 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       e.ligne('super.onCreate(savedInstanceState)');
       e.ligne('Appli.contexte = applicationContext');
       e.ligne('Activite.courante = this');
+      // La mémoire des agents de l'appareil suit le compte dès le lancement.
+      if (application.serveurs.length > 0 && utiliseAgentsAppareilAndroid(application)) e.ligne('AgentsAppareil.demarrer()');
       e.ligne('enableEdgeToEdge()');
       if (application.liensProfonds) e.ligne('lireLien(intent)');
       e.ligne('setContent { ApplicationHumalis() }');
@@ -1178,6 +1183,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   if (utiliseParoleAndroid(application)) ecrireCode('Parole.kt', kotlin(paquet, paroleKotlin(application, whisperAndroid)));
   if (!whisperAndroid) diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Android'));
   ecrireCode('Systeme.kt', kotlin(paquet, SYSTEME_KT));
+  ecrireCode('Lectures.kt', kotlin(paquet, LECTURES_KT));
   ecrireCode('Fichiers.kt', kotlin(paquet, FICHIERS_KT));
   const besoins = {
     photo: /\bprendrePhoto\(/.test(codePages),
@@ -1208,7 +1214,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   const avecCaptures = captures.son || captures.video || captures.scan || captures.recadrage;
   if (avecCaptures) ecrireCode('Captures.kt', kotlin(paquet, capturesKotlin(captures)));
   // La réécoute avant validation emploie les lecteurs de l'application.
-  if (captures.son || captures.video) medias.lecteurs = true;
+  // Captures.kt contient toujours l'écran du micro, qui fait réécouter le son : recadrer ou scanner demande aussi Lecteurs.kt.
+  if (avecCaptures) medias.lecteurs = true;
   if (medias.qr) ecrireCode('Qr.kt', kotlin(paquet, QR_KT));
   if (medias.lecteurs) ecrireCode('Lecteurs.kt', kotlin(paquet, LECTEURS_KT));
   if (medias.cartes) ecrireCode('Cartes.kt', kotlin(paquet, CARTES_KT));
@@ -1300,7 +1307,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   }
   const avecVisionAndroid = utiliseVision(application);
   if (avecVisionAndroid) {
-    ecrireCode('Vision.kt', kotlin(paquet, VISION_KOTLIN));
+    ecrireCode('Vision.kt', kotlin(paquet, visionKotlin(modelesVisionDeclares(application, options.modelesIa))));
+    for (const [fichier, contenu] of options.modelesVision ?? []) fichiers.set(`app/src/main/assets/${fichier}`, contenuBinaire(contenu.toString('base64')));
     for (const [chemin, contenu] of fichiersVisionAndroid(paquet, 'app/src/main/cpp/vision')) fichiers.set(chemin, contenu);
     const cmake = fichiers.get('app/src/main/cpp/CMakeLists.txt') ?? '# Produit par Humalis : les bibliothèques natives.\ncmake_minimum_required(VERSION 3.22.1)\nproject(natifs_humalis C CXX)\n';
     fichiers.set('app/src/main/cpp/CMakeLists.txt', `${cmake}\nadd_subdirectory(vision)\n`);

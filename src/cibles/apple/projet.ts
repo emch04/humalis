@@ -2,7 +2,8 @@ import { NOM_TELECHARGEMENT_SWIFT, TELECHARGEMENT_BORNE_SWIFT } from './telechar
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { emploieLaRefraction, emploieLesMatieresFines } from '../commun/rendu-r4.js';
 import { utiliseFourier, utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
-import { PAQUET_VISION_APPLE, VISION_SWIFT, paquetVisionApple } from './vision.js';
+import { modelesVisionDeclares } from '../commun/modeles-vision.js';
+import { PAQUET_VISION_APPLE, paquetVisionApple, visionSwift } from './vision.js';
 import { OPTIM_SWIFT, PAQUET_OPTIM_APPLE, paquetOptimApple } from './optim.js';
 import { PAQUET_SYMBOLIQUE_APPLE, SYMBOLIQUE_SWIFT, paquetSymboliqueApple } from './symbolique.js';
 import { utiliseHighs } from '../../ri/optim.js';
@@ -117,6 +118,8 @@ export interface OptionsApple {
   cadres?: boolean;
   /** Réglages des modèles IA sur l'appareil (humalis.modeles.json). */
   modelesIa?: TableModelesIa;
+  /** Les modèles ONNX de « objets dans … », vérifiés, par leur nom dans l'application (voir commun/modeles-vision.ts). */
+  modelesVision?: ReadonlyMap<string, Buffer>;
   /** Vrai si le XCFramework llama.cpp b10400 est copié localement dans LlamaHumalis/llama.xcframework par la CLI. */
   llamaApple?: boolean;
   /** Vrai si le XCFramework de whisper.cpp est recopié dans WhisperHumalis/whisper.xcframework par la commande (IA7). */
@@ -1435,7 +1438,8 @@ export function genererProjetApple(application: Application, options: OptionsApp
   else diagnostics.push(...avertissementModeleNatif(application, options.modelesIa, 'Apple'));
   const avecVisionApple = utiliseVision(application);
   if (avecVisionApple) {
-    ecrire('Humalis/Vision.swift', VISION_SWIFT);
+    ecrire('Humalis/Vision.swift', visionSwift(modelesVisionDeclares(application, options.modelesIa)));
+    for (const [fichier, contenu] of options.modelesVision ?? []) ecrire(`Ressources/${fichier}`, contenuBinaire(contenu.toString('base64')));
     for (const [chemin, contenu] of paquetVisionApple(options.visionApple !== false)) fichiers.set(chemin, contenu);
   }
   const avecOptimApple = utiliseHighs({
@@ -1467,7 +1471,14 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (avecIaAppareil) {
     ecrire('Humalis/IaAppareil.swift', iaAppareilSwift(application, options.modelesIa, localIa) + conversationsIaSwift(application));
     // Les agents de l'appareil (IA6, P14) : la boucle portée en Swift.
-    if (utiliseAgentsAppareilApple(application)) ecrire('Humalis/AgentsAppareil.swift', agentsAppareilSwift(application, reseau || application.sources.length > 0));
+    if (utiliseAgentsAppareilApple(application)) {
+      const avecCompte = reseau || application.sources.length > 0;
+      ecrire('Humalis/AgentsAppareil.swift', agentsAppareilSwift(application, avecCompte));
+      // La mémoire des agents de l'appareil suit le compte dès le lancement.
+      const cheminApp = `${dossier}/${nom}App.swift`;
+      const codeApp = fichiers.get(cheminApp);
+      if (avecCompte && typeof codeApp === 'string') fichiers.set(cheminApp, codeApp.replace('        .modifier(QuestionHumalis())', '        .task { AgentsAppareil.commun.suivreLeCompte() }\n        .modifier(QuestionHumalis())'));
+    }
     if (avecGgufApple) {
       for (const [chemin, contenu] of paquetLlamaApple(Boolean(options.llamaApple))) fichiers.set(chemin, contenu);
     }

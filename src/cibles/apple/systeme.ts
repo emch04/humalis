@@ -624,7 +624,7 @@ func debutDuFluxHumalis(_ flux: URLSession.AsyncBytes, octetsMax: Int = 1_048_57
         func pause() async { try? await Task.sleep(for: .milliseconds(tentative == 0 ? 500 : 1500)) }
         while true {
             do {
-                let (donnees, reponse) = try await session.data(for: requete)
+                let (donnees, reponse) = try await ReponseBorneeHumalis.lire(requete, session)
                 guard let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
                 if tentative < essais && [429, 502, 503, 504].contains(http.statusCode) {
                     await pause()
@@ -767,7 +767,7 @@ func debutDuFluxHumalis(_ flux: URLSession.AsyncBytes, octetsMax: Int = 1_048_57
         if let jeton = Session.commun.jeton {
             r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
         } else if r.httpMethod != "GET" {
-            if jetonCsrf == nil, let url = URL(string: Serveur.base + "/auth/me"), let (_, reponse) = try? await session.data(from: url), let http = reponse as? HTTPURLResponse { retenirCsrf(http) }
+            if jetonCsrf == nil, let url = URL(string: Serveur.base + "/auth/me"), let (_, reponse) = try? await ReponseBorneeHumalis.lire(URLRequest(url: url), session, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse { retenirCsrf(http) }
             if let jetonCsrf {
                 r.setValue("astratra_csrf=\(jetonCsrf)", forHTTPHeaderField: "Cookie")
                 r.setValue(jetonCsrf, forHTTPHeaderField: "x-csrf-token")
@@ -1154,7 +1154,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     private func relire() async {
         defer { reponseRecue = true }
-        guard let r = requete("/auth/me", methode: "GET"), let (donnees, reponse) = try? await Serveur.commun.sessionReseau.data(for: r), let http = reponse as? HTTPURLResponse else {
+        guard let r = requete("/auth/me", methode: "GET"), let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else {
             personne = nil
             return
         }
@@ -1178,7 +1178,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         let tache = Task<Bool, Never> { [self] in
             defer { renouvellement = nil }
             guard let jeton = jetonRenouvellement, let r = requete("/auth/refresh", methode: "POST", corps: ["refreshToken": jeton]) else { return false }
-            guard let (donnees, reponse) = try? await Serveur.commun.sessionReseau.data(for: r), let http = reponse as? HTTPURLResponse else { return false }
+            guard let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else { return false }
             guard (200..<300).contains(http.statusCode) else {
                 // Une coupure ou une limite ne ferme pas la session ; un refus, si.
                 if [400, 401, 403].contains(http.statusCode) {
@@ -1210,7 +1210,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     }
 
     private func envoyer(_ chemin: String, _ corps: [String: String]) async throws -> (Data, HTTPURLResponse) {
-        guard let r = requete(chemin, methode: "POST", corps: corps), let (donnees, reponse) = try? await Serveur.commun.sessionReseau.data(for: r), let http = reponse as? HTTPURLResponse else {
+        guard let r = requete(chemin, methode: "POST", corps: corps), let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else {
             throw ErreurHumalis.refus(pasDeReponse)
         }
         return (donnees, http)
@@ -1247,13 +1247,13 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     func ouvrirAvecJeton(_ chemin: String, jeton: String, nonce: String, fournisseur: String) async throws {
         guard var demande = requete(chemin, methode: "POST", corps: ["idToken": jeton, "nonce": nonce]) else { throw ErreurHumalis.refus(pasDeReponse) }
         // Un visiteur : le serveur demande le jeton CSRF qu'il pose à la première lecture.
-        if let amorce = requete(chemin, methode: "GET"), let (_, lue) = try? await Serveur.commun.sessionReseau.data(for: amorce), let cookies = (lue as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"), let debut = cookies.range(of: "astratra_csrf=") {
+        if let amorce = requete(chemin, methode: "GET"), let (_, lue) = try? await ReponseBorneeHumalis.lire(amorce, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let cookies = (lue as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"), let debut = cookies.range(of: "astratra_csrf=") {
             let valeur = String(cookies[debut.upperBound...].prefix { $0 != ";" && $0 != "," })
             demande.httpShouldHandleCookies = false
             demande.setValue("astratra_csrf=\(valeur)", forHTTPHeaderField: "Cookie")
             demande.setValue(valeur, forHTTPHeaderField: "x-csrf-token")
         }
-        guard let (donnees, reponse) = try? await Serveur.commun.sessionReseau.data(for: demande), let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
+        guard let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(demande, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
         if http.statusCode == 429 { throw ErreurHumalis.refus("Trop de tentatives de connexion. Réessayez dans quelques minutes.") }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
         guard (200..<300).contains(http.statusCode) else {
@@ -1570,7 +1570,7 @@ import SwiftUI
         var corps = URLComponents()
         corps.queryItems = [URLQueryItem(name: "client_id", value: identifiant), URLQueryItem(name: "code", value: code), URLQueryItem(name: "code_verifier", value: verificateur), URLQueryItem(name: "grant_type", value: "authorization_code"), URLQueryItem(name: "redirect_uri", value: retour)]
         demande.httpBody = corps.percentEncodedQuery?.data(using: .utf8)
-        guard let (donnees, _) = try? await URLSession.shared.data(for: demande), let lu = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees), !lu["id_token"].enTexte.isEmpty else { throw ErreurHumalis.refus("Google n'a pas confirmé votre compte.") }
+        guard let (donnees, _) = try? await ReponseBorneeHumalis.lire(demande, octetsMax: 8_388_608), let lu = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees), !lu["id_token"].enTexte.isEmpty else { throw ErreurHumalis.refus("Google n'a pas confirmé votre compte.") }
         return lu["id_token"].enTexte
     }
 }
@@ -1635,7 +1635,7 @@ extension Session {
 
     /** « se connecter avec google » : la page de Google, puis la session d'un compte déjà connu du serveur. */
     func seConnecterAvecGoogle() async throws {
-        guard let url = URL(string: Serveur.base + "/auth/google"), let (donnees, _) = try? await URLSession.shared.data(from: url), let lu = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { throw ErreurHumalis.refus(pasDeReponse) }
+        guard let url = URL(string: Serveur.base + "/auth/google"), let (donnees, _) = try? await ReponseBorneeHumalis.lire(URLRequest(url: url), octetsMax: 8_388_608), let lu = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { throw ErreurHumalis.refus(pasDeReponse) }
         let identifiant = lu["clientIdApple"].enTexte
         if identifiant.isEmpty { throw ErreurHumalis.refus("La connexion avec Google n'est pas encore réglée pour l'application.") }
         let nonce = UUID().uuidString
@@ -1843,8 +1843,8 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
     /** Les demandes d'accord encore en attente que ce compte peut trancher (GET /api/<route>/accords?pour=moi). */
     func accordsEnAttente(_ route: String) async -> [ValeurHumalis] {
         guard let demande = try? requete("\(route)/accords", methode: "GET", id: nil, envoi: nil, source: nil, filtres: [("pour", "moi")]) else { return [] }
-        guard var (donnees, reponse) = try? await session.data(for: await identifiee(demande)) else { return [] }
-        if (reponse as? HTTPURLResponse)?.statusCode == 401, await Session.commun.renouveler(), let encore = try? await session.data(for: await identifiee(demande)) {
+        guard var (donnees, reponse) = try? await ReponseBorneeHumalis.lire(await identifiee(demande), session, octetsMax: 8_388_608) else { return [] }
+        if (reponse as? HTTPURLResponse)?.statusCode == 401, await Session.commun.renouveler(), let encore = try? await ReponseBorneeHumalis.lire(await identifiee(demande), session, octetsMax: 8_388_608) {
             (donnees, reponse) = encore
         }
         guard (reponse as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) == true,
@@ -1916,6 +1916,7 @@ struct AccordAgentHumalis: Identifiable, Sendable {
         return out.trimmingCharacters(in: .whitespaces)
     }
 
+    private static func sansGuillemets(_ t: String) -> String { sain(t).replacingOccurrences(of: "«", with: "‹").replacingOccurrences(of: "»", with: "›") }
     private static func texteParametre(_ v: ValeurHumalis?) -> String {
         guard let v else { return "" }
         switch v {
@@ -1924,7 +1925,7 @@ struct AccordAgentHumalis: Identifiable, Sendable {
             encodeur.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             return sain((try? encodeur.encode(v)).map { String(decoding: $0, as: UTF8.self) } ?? "")
         // Un texte s'écrit entre guillemets ; ceux qu'il contient deviennent ‹ › : il ne peut pas les refermer.
-        case .texte(let t): return "« " + sain(t).replacingOccurrences(of: "«", with: "‹").replacingOccurrences(of: "»", with: "›") + " »"
+        case .texte(let t): return "« " + sansGuillemets(t) + " »"
         default: return sain(v.enTexte)
         }
     }
@@ -1936,7 +1937,7 @@ struct AccordAgentHumalis: Identifiable, Sendable {
         var params = ""
         if case .fiche(let p) = champs["parametres"], !p.isEmpty {
             // Un argument par ligne : une valeur n'en imite pas un de plus par une virgule (un saut de ligne y devient une espace).
-            params = p.keys.sorted().map { "\(sain($0)) : \(texteParametre(p[$0]))" }.joined(separator: "\n")
+            params = p.keys.sorted().map { "\(sansGuillemets($0)) : \(texteParametre(p[$0]))" }.joined(separator: "\n")
         }
         let role = sain(champs["roleRequis"]?.enTexte ?? "")
         let nom = sain(champs["agent"]?.enTexte ?? "")

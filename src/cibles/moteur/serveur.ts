@@ -894,8 +894,8 @@ function texteAccord(valeur) {
  * Une valeur ne peut imiter un argument de plus ni par une virgule, ni par un saut de ligne, ni en refermant ses guillemets.
  */
 function lignesParametresAccord(parametres) {
-  return Object.entries(parametres).map(([k, v]) => texteAccord(k) + ' : '
-    + (typeof v === 'string' ? '« ' + texteAccord(v).replace(/«/g, '‹').replace(/»/g, '›') + ' »' : texteAccord(JSON.stringify(v))));
+  const sansGuillemets = (t) => texteAccord(t).replace(/«/g, '‹').replace(/»/g, '›');
+  return Object.entries(parametres).map(([k, v]) => sansGuillemets(k) + ' : ' + (typeof v === 'string' ? '« ' + sansGuillemets(v) + ' »' : texteAccord(JSON.stringify(v))));
 }
 function afficherAccordAgent(route, accord) {
   if (typeof document === 'undefined' || !accord || typeof accord.id !== 'string' || !accord.id || /^\.\.?$/.test(accord.id) || accordsMontres.has(accord.id)) return;

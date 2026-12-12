@@ -26,6 +26,7 @@ describe.skipIf(!DOTNET_PRET)('Revue 4.1.0 — Windows, agents de l’appareil :
   let dll = '';
   let serveur: Server;
   let attendu: string[] = [];
+  let enPanne = false;
 
   beforeAll(async () => {
     serveur = createServer((req, res) => {
@@ -34,6 +35,7 @@ describe.skipIf(!DOTNET_PRET)('Revue 4.1.0 — Windows, agents de l’appareil :
         const jeton = (req.headers.authorization ?? '').replace(/^Bearer /, '');
         res.setHeader('content-type', 'application/json');
         if (req.url === '/auth/me') {
+          if (enPanne) { res.writeHead(503); res.end('<html>maintenance</html>'); return; }
           const comptes: Record<string, string> = { 'jeton-a': 'compte-a', 'jeton-b': 'compte-b' };
           if (comptes[jeton]) { res.end(JSON.stringify({ data: { id: comptes[jeton], email: `${comptes[jeton]}@essai.test`, role: 'user' } })); return; }
           res.writeHead(401);
@@ -163,7 +165,7 @@ public static class Programme
     {
         var lancement = args[0];
         // La personne s'était connectée avant ce lancement : son jeton est dans le coffre.
-        if (lancement == "a_parle") Coffre.Ecrire("humalis.jeton", "jeton-a");
+        if (lancement == "a_parle") { Coffre.Ecrire("humalis.jeton", "jeton-a"); Coffre.Ecrire("humalis.renouvellement", "suite-a"); }
         ${lancement}
         if (lancement == "decisions")
         {
@@ -236,6 +238,16 @@ public static class Programme
     expect(retour).toMatchObject({ compte: 'compte-a', historique: '2', fichiers: '2', journal_de_a: 'True' });
     const sortie = await lancer('a_se_deconnecte');
     expect(sortie).toMatchObject({ compte: 'compte-a', apres: 'personne', fichiers: '0', journal_de_a: 'False' });
+  }, 120_000);
+
+  it('garde la mémoire quand le serveur est en panne (503) : personne ne s’est déconnecté', async () => {
+    vider();
+    expect(await lancer('a_parle')).toMatchObject({ compte: 'compte-a', fichiers: '2' });
+    enPanne = true;
+    try {
+      expect(await lancer('a_revient')).toMatchObject({ compte: 'compte-a', historique: '2', fichiers: '2', journal_de_a: 'True' });
+    } finally { enPanne = false; }
+    expect(await lancer('a_revient')).toMatchObject({ compte: 'compte-a', historique: '4' });
   }, 120_000);
 
   it('oublie la mémoire et le journal quand un autre compte arrive sur le même PC', async () => {

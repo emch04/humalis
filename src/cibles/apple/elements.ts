@@ -712,7 +712,7 @@ struct ImageHumalis: View {
                     demande.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
                     demande.setValue("1", forHTTPHeaderField: "x-humalis-mobile")
                 }
-                lues = try? await URLSession.shared.data(for: demande).0
+                lues = try? await ReponseBorneeHumalis.lire(demande).0
             }
             if let lues, let image = ImageSysteme(data: lues) { chargee = image } else { echec = true }
         }

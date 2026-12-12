@@ -141,19 +141,33 @@ ${reglages}
         dossier().listFiles()?.filter { it.name.endsWith(".json") }?.forEach { it.delete() }
     }
 
-    private var dernierCompte: String? = null
-${application.serveurs.length > 0 ? `    init {
-        Session.quandSessionFermee.add {
-            oublier()
-            dernierCompte = null
-        }
+    /**
+     * La mémoire et le journal appartiennent au compte qui les a écrits : dès qu'un autre compte est là, ou plus personne,
+     * ils sont oubliés. L'empreinte de ce compte est gardée à côté d'eux : l'application relancée s'en souvient, même si
+     * aucun agent n'a parlé depuis.
+     */
+    private fun suivreLeCompte(compte: String?) {
+        try {
+            val marque = File(dossier(), "compte")
+            val garde = if (marque.isFile && marque.length() <= 256) marque.readText().trim() else ""
+            val actuel = if (compte.isNullOrEmpty()) "" else MessageDigest.getInstance("SHA-256").digest(("humalis-agents\\u0000" + compte).toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+            if (garde == actuel) return
+            if (garde.isNotEmpty()) oublier()
+            if (actuel.isNotEmpty()) marque.writeText(actuel) else marque.delete()
+        } catch (_: java.io.IOException) {}
     }
-` : ''}    private fun suivreLeCompte(compte: String) {
-        val avant = dernierCompte
-        if (avant != null && avant != compte) oublier()
-        dernierCompte = compte
-    }
+${application.serveurs.length > 0 ? `
+    private var suivi = false
 
+    /** Au lancement de l'application (MainActivity), et avant chaque échange : la session est suivie dès maintenant. */
+    fun demarrer() {
+        if (!suivi) {
+            suivi = true
+            Session.quandSessionFermee.add { suivreLeCompte(null) }
+        }
+        suivreLeCompte(Session.compteGarde)
+    }
+` : ''}
     private fun fichierMemoire(agent: String, compte: String): File {
         val octets = MessageDigest.getInstance("SHA-256").digest((agent + "\\u0000" + compte).toByteArray(Charsets.UTF_8))
         val cle = octets.joinToString("") { "%02x".format(it) }.take(24)
@@ -439,7 +453,8 @@ ${application.serveurs.length > 0 ? `    init {
 
     /** Ce que veut dire une décision brute (même règle qu'en JavaScript). */
     fun decisionDe(brut: String, def: ReglageAgentAppareil): DecisionAgent {
-        var propre = brut.trim()
+        // Les blancs que retire « trim » en JavaScript, la marque d'ordre des octets comprise.
+        var propre = brut.trim { it.isWhitespace() || it == '\\uFEFF' }
         bloc.find(propre)?.let { propre = it.groupValues[1].trim() }
         // Un texte qui n'est pas une décision est une réponse, jamais un appel.
         if (!propre.startsWith("{")) return DecisionAgent.Reponse(brut)
@@ -550,7 +565,7 @@ ${application.serveurs.length > 0 ? `    init {
         val texte = message.trim()
         if (texte.isEmpty()) throw ErreurHumalis("Écrivez un message à l'agent.")
         val compte = ${application.serveurs.length > 0 ? 'Session.compteGarde ?: "appareil"' : '"appareil"'}
-        suivreLeCompte(compte)
+        ${application.serveurs.length > 0 ? 'demarrer()' : 'suivreLeCompte(null)'}
         val r = try {
             executerBoucle(nom, texte, MoteurIaAgent(def.ia), outils, recevoir, compte)
         } catch (e: kotlinx.coroutines.CancellationException) {

@@ -105,8 +105,6 @@ const ECARTS_SWIFT: Record<string, string> = {
 };
 const ECARTS_KOTLIN: Record<string, string> = {
   [NOMBRE_DEMESURE]: ARRET,
-  // Une marque d'ordre des octets en tête : la décision s'affiche telle quelle, au lieu de sa réponse.
-  '\uFEFF{"reponse":"marque"}': 'reponse:\uFEFF{"reponse":"marque"} (JavaScript : reponse:marque)',
 };
 
 describe('Revue 4.1.0 — agents de l’appareil : la décision lue en Swift et en Kotlin comme en JavaScript', () => {

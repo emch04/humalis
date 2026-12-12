@@ -236,6 +236,58 @@ suspend fun scannerCode(): String? {
 }
 `;
 
+/**
+ * `Lectures.kt` : ce que l'application accepte de lire. Le fichier qu'une fiche désigne par son champ « chemin » (une seule
+ * règle pour l'envoyer, le joindre à une question, le transcrire, le recadrer, en lire le tableau), et la taille d'une réponse.
+ */
+export const LECTURES_KT = String.raw`// Produit par Humalis : quels fichiers une fiche peut rouvrir, et combien d'octets une réponse peut donner.
+package PAQUET
+
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Une photo prise, un fichier choisi ou reçu, un son enregistré : l'application en garde une copie dans son cache, et la
+ * fiche porte le chemin de cette copie. Une fiche venue d'ailleurs (du serveur, d'un autre compte) peut porter n'importe
+ * quel chemin : elle ne fait ouvrir ni la base de l'application, ni ses réglages, ni un autre fichier de l'appareil.
+ */
+object FichiersGardes {
+    private val dossiers = listOf("humalis", "humalis-recus", "humalis-donnees")
+    private val retenus = ConcurrentHashMap.newKeySet<String>()
+
+    /** Pour une vue Kotlin écrite à la main : ce fichier, rangé ailleurs, peut lui aussi être rouvert par sa fiche. */
+    fun retenir(fichier: File) { retenus.add(fichier.canonicalPath) }
+
+    /** Le fichier, liens suivis ; rien s'il n'existe pas ou si l'application ne l'a pas gardé. */
+    fun ouvrir(chemin: String): File? = try {
+        val fichier = File(chemin.removePrefix("file://")).canonicalFile
+        val cache = Appli.contexte.cacheDir.canonicalFile
+        val garde = fichier.path in retenus || dossiers.any { fichier.path.startsWith(File(cache, it).path + File.separator) }
+        if (garde && fichier.isFile) fichier else null
+    } catch (e: IOException) {
+        null
+    }
+}
+
+/**
+ * Tout ce qu'un flux donne, jamais plus que ce plafond (64 Mio) : un corps sans fin arrêterait l'application faute de
+ * mémoire. Au-delà, la lecture échoue comme une coupure.
+ */
+fun octetsBornes(flux: InputStream, octetsMax: Int = 67_108_864): ByteArray {
+    val sortie = ByteArrayOutputStream()
+    val tampon = ByteArray(64 * 1024)
+    while (true) {
+        val lus = flux.read(tampon)
+        if (lus < 0) return sortie.toByteArray()
+        if (sortie.size() + lus > octetsMax) throw IOException("La réponse est trop longue.")
+        sortie.write(tampon, 0, lus)
+    }
+}
+`;
+
 export const FICHIERS_KT = String.raw`// Produit par Humalis : choisir un fichier, l'envoyer avec sa progression, télécharger un bon ou un CSV.
 package PAQUET
 

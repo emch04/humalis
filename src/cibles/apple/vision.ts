@@ -4,6 +4,8 @@
  * compilée dans le paquet Swift local `VisionHumalis`, liée au framework officiel OpenCV 5.1.0.
  */
 import { EMPREINTE_OPENCV_APPLE, HUMALIS_VISION_CPP, HUMALIS_VISION_H, VERSION_OPENCV } from '../commun/vision-natif.js';
+import type { ModelesVision } from '../commun/modeles-vision.js';
+import { chaineSwift } from './noms.js';
 import { VERSION_IOS, VERSION_MACOS } from './xcode.js';
 
 /** Le dossier du paquet Swift local, à côté des sources de l'application. */
@@ -47,6 +49,9 @@ let package = Package(
     [`${PAQUET_VISION_APPLE}/Sources/CVisionHumalis/humalis-vision.cpp`, HUMALIS_VISION_CPP],
   ]);
 }
+
+/** `Vision.swift` avec les modèles du programme : leur empreinte et leurs étiquettes sont dans le code signé. */
+export const visionSwift = (modeles: ModelesVision): string => VISION_SWIFT.replace('etiquettes: [String])] = [:]', () => `etiquettes: [String])] = ${modeles.size === 0 ? '[:]' : `[${[...modeles].map(([chemin, m]) => `${chaineSwift(chemin)}: (${chaineSwift(m.sha256)}, [${m.etiquettes.map(chaineSwift).join(', ')}])`).join(', ')}]`}`);
 
 /** `Humalis/Vision.swift` : façade Swift sûre au-dessus de `CVisionHumalis` (OpenCV 5.1.0). */
 export const VISION_SWIFT = String.raw`// Produit par Humalis : la vision par ordinateur (OpenCV ${VERSION_OPENCV}, enveloppe C humalis-vision).
@@ -443,31 +448,32 @@ enum VisionHumalis {
         #endif
     }
 
+    /// Les modèles du programme, déclarés dans humalis.modeles.json à la compilation.
+    private static let modeles: [String: (sha256: String, etiquettes: [String])] = [:]
+
+    /// Le modèle que l'application emporte ; sinon, celui qu'elle a rangé dans ses documents. Son empreinte est vérifiée ensuite.
+    private static func contenuDuModele(_ modele: String, _ sha: String) throws -> Data? {
+        if let url = Bundle.main.url(forResource: "vision-\(sha)", withExtension: "onnx") { return try? Data(contentsOf: url, options: .mappedIfSafe) }
+        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.resolvingSymlinksInPath() else { return nil }
+        let cible = docs.appendingPathComponent(modele).resolvingSymlinksInPath()
+        guard cible.path.hasPrefix(docs.path + "/") else { throw erreur("le chemin du modèle ONNX ne peut pas sortir du projet.") }
+        guard let taille = try? cible.resourceValues(forKeys: [.fileSizeKey]).fileSize, taille <= 268_435_456 else { return nil }
+        return try? Data(contentsOf: cible)
+    }
+
     static func objets(_ source: Any?, modele: String) throws -> ValeurHumalis {
         if modele.isEmpty || modele.hasPrefix("/") || modele.contains("://") || modele.split(separator: "/").contains("..") || !modele.lowercased().hasSuffix(".onnx") {
             throw erreur("chemin de modèle ONNX interdit : utilisez un chemin relatif .onnx dans le projet.")
         }
         #if canImport(CVisionHumalis)
-        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
-            throw erreur("dossier des documents inaccessible.")
-        }
-        let manifesteUrl = FileManager.default.fileExists(atPath: docs.appendingPathComponent("humalis.modeles.json").path)
-            ? docs.appendingPathComponent("humalis.modeles.json")
-            : Bundle.main.url(forResource: "humalis.modeles", withExtension: "json")
-        guard let mUrl = manifesteUrl,
-              let mData = try? Data(contentsOf: mUrl),
-              let brut = try? JSONSerialization.jsonObject(with: mData) as? [String: Any],
-              let entree = brut[modele] as? [String: Any],
-              let sha = entree["sha256"] as? String, sha.count == 64 else {
+        // L'empreinte et les étiquettes viennent de la compilation, jamais d'un fichier posé à côté du modèle.
+        guard let regle = modeles[modele] else {
             throw erreur("le modèle « \(modele) » n'est pas déclaré avec son empreinte sha256 dans humalis.modeles.json.")
         }
-        let etiquettes = (entree["etiquettes"] as? [String])?.joined(separator: "\n") ?? ""
-        let cibleDoc = docs.appendingPathComponent(modele).standardizedFileURL
-        guard cibleDoc.path.hasPrefix(docs.standardizedFileURL.path + "/") else {
-            throw erreur("le chemin du modèle ONNX ne peut pas sortir du projet.")
-        }
-        guard let modData = try? Data(contentsOf: cibleDoc) else {
-            throw erreur("modèle ONNX « \(modele) » introuvable dans les fichiers de l'application.")
+        let sha = regle.sha256
+        let etiquettes = regle.etiquettes.joined(separator: "\n")
+        guard let modData = try contenuDuModele(modele, sha) else {
+            throw erreur("modèle ONNX « \(modele) » introuvable dans l'application.")
         }
         let img = try decoder(source)
         defer { hv_liberer_image(img) }

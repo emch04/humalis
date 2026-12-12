@@ -213,11 +213,12 @@ suspend fun recadrerPhoto(valeur: Any?): Map<String, Any?>? {
         Messages.afficher("La variable ne contient pas une image à recadrer.", "erreur")
         return null
     }
-    if (!File(chemin).exists()) {
+    val fichier = FichiersGardes.ouvrir(chemin)
+    if (fichier == null) {
         Messages.afficher("L'image ne peut pas être ouverte.", "erreur")
         return null
     }
-    return ouvrirCapture(Intent(Appli.contexte, EcranCaptureHumalis::class.java).putExtra("genre", "recadrage").putExtra("chemin", chemin).putExtra("mime", mime).putExtra("nom", texte(champ(valeur, "nom"))))
+    return ouvrirCapture(Intent(Appli.contexte, EcranCaptureHumalis::class.java).putExtra("genre", "recadrage").putExtra("chemin", fichier.path).putExtra("mime", mime).putExtra("nom", texte(champ(valeur, "nom"))))
 }
 
 /** L'écran qui enregistre ou recadre ; il rend le chemin du fichier. */

@@ -10837,7 +10837,7 @@ programme :
 ```
 
 - **Calibration** computes the camera intrinsics (`fx`, `fy`, `cx`, `cy` and the 3×3 `matrice`), five `distorsion` coefficients, the image dimensions (`largeur`, `hauteur`) and the RMS error `erreur` in pixels. The command `etalonner la camera … dans etalonnage` also applies that calibration to 3D marker pose estimation (`position` in metres and `orientation` in degrees). Use `en json de etalonnage` to save the record as JSON and `lire json` to read it back.
-- **ONNX models**: just like on-device AI, every `.onnx` model used with `objets dans img avec le modele "…"` must declare its SHA-256 hash (and optional `etiquettes`, defaulting to the 80 COCO labels) in `humalis.modeles.json`. Missing entries or mismatched hashes are rejected before loading.
+- **ONNX models**: just like on-device AI, every `.onnx` model used with `objets dans img avec le modele "…"` must declare its SHA-256 hash (and optional `etiquettes`, defaulting to the 80 COCO labels) in `humalis.modeles.json`. Missing entries or mismatched hashes are rejected before loading. In an iPhone, Android or Windows app, the model is fetched at compile time (next to the program, or from its address; 256 MB at most), verified, then shipped inside the app: it works offline.
 
 ### In a page or on a ROS 2 robot
 

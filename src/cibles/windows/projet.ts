@@ -1,7 +1,8 @@
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { FICHIER_ICONE_WINDOWS } from './icone.js';
 import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
-import { VISION_CS, fichiersVisionWindows } from './vision.js';
+import { modelesVisionDeclares } from '../commun/modeles-vision.js';
+import { fichiersVisionWindows, visionCs } from './vision.js';
 import { OPTIM_CS, fichiersOptimWindows } from './optim.js';
 import { SYMBOLIQUE_CS, fichiersSymboliqueWindows } from './symbolique.js';
 import { utiliseHighs, utiliseOptim, utiliseOrTools } from '../../ri/optim.js';
@@ -126,6 +127,8 @@ export interface OptionsWindows {
   basis?: ReadonlyMap<string, string>;
   /** Réglages `humalis.modeles.json` des modèles IA et de transcription sur l'appareil (IA5, IA7). */
   modelesIa?: TableModelesIa;
+  /** Les modèles ONNX de « objets dans … », vérifiés, par leur nom dans l'application (voir commun/modeles-vision.ts). */
+  modelesVision?: ReadonlyMap<string, Buffer>;
   /** Autorise `http://localhost` / `127.0.0.1` pour le téléchargement local des modèles pendant les essais. */
   serveurLocal?: boolean;
   /** Vrai quand la commande lie whisper.cpp v1.9.6 au projet Windows pour « transcrire ». */
@@ -756,6 +759,7 @@ public static class Programme
         Configuration.AdresseDuSite = ${chaineCs((application.site?.adresse ?? '').replace(/\/+$/, ''))};
         Configuration.Identifiant = ${chaineCs(identifiant)};
         Configuration.ModeDepart = ${chaineCs(application.theme?.mode ?? 'automatique')};
+        Chemins.Registre = System.IO.Path.Combine(Memoire.Dossier, "fichiers-choisis");
         Configuration.LargeurContenu = ${application.theme ? LARGEURS[application.theme.largeur] : 960};
 ${application.theme?.page ? `        Configuration.FondPage = (${chaineCs(application.theme.page.clair)}, ${chaineCs(application.theme.page.sombre)});\n` : ''}${application.theme?.encre ? `        Configuration.EncrePage = (${chaineCs(application.theme.encre.clair)}, ${chaineCs(application.theme.encre.sombre)});\n` : ''}
 ${formes.actives ? `        // Les formes de l'application : un seul lancement à la fois, inscrit dans Windows.
@@ -999,7 +1003,8 @@ internal static class InitTexturesKtx2Humalis
   }
   const avecVisionWindows = utiliseVision(application);
   if (avecVisionWindows) {
-    fichiers.set('Humalis/Vision.cs', VISION_CS);
+    fichiers.set('Humalis/Vision.cs', visionCs(modelesVisionDeclares(application, options.modelesIa)));
+    for (const [fichier, contenu] of options.modelesVision ?? []) fichiers.set(`Modeles/${fichier}`, contenuBinaire(contenu.toString('base64')));
     for (const [chemin, contenu] of fichiersVisionWindows('natif/vision')) fichiers.set(chemin, contenu);
   }
   const partieClientWindows = {
@@ -1058,6 +1063,13 @@ internal static class InitTexturesKtx2Humalis
     projetCs = projetCs.replace('</Project>', `  <!-- Les fichiers que lisent les tableaux des pages : à côté de l'application, hors du fichier unique publié. -->
   <ItemGroup>
     <None Include="Donnees\\**\\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>`);
+  }
+  if (options.modelesVision?.size) {
+    projetCs = projetCs.replace('</Project>', `  <!-- Les modèles de la vision, dans le programme lui-même. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Modeles\\*.onnx" LogicalName="humalis.%(Filename)" />
   </ItemGroup>
 </Project>`);
   }

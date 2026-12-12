@@ -117,6 +117,20 @@ describe('Revue 4.1.0 — Constat 2 : parler a agent (flux SSE sans fin, redirec
     serveurPrincipal = createServer((req, res) => {
       const url = req.url ?? '';
       cheminsRecus.push(`${req.method} ${url}`);
+      if (url.includes('corps-infini') || url.endsWith('/accords?pour=moi') || (url === '/auth/me' && req.headers.authorization === 'Bearer tok-infini')) {
+        // Un corps qui ne finit jamais : lu « d'un coup », il serait gardé jusqu'à l'arrêt de l'application.
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.write('["');
+        const bloc = 'a'.repeat(262_144);
+        const envoyer = () => {
+          while (!res.writableEnded && !res.destroyed) {
+            octetsSansFin += bloc.length;
+            if (!res.write(bloc)) { res.once('drain', envoyer); return; }
+          }
+        };
+        envoyer();
+        return;
+      }
       if (url === '/auth/me') {
         res.writeHead(200, { 'content-type': 'application/json' });
         if (req.headers.authorization === 'Bearer tok-u1') {
@@ -199,6 +213,32 @@ describe('Revue 4.1.0 — Constat 2 : parler a agent (flux SSE sans fin, redirec
     await new Promise<void>((ok) => serveurPiege.close(() => ok()));
   });
 
+  /** La mémoire d'un agent d'un lancement à l'autre, puis des réponses sans fin : la même règle en Swift et en Kotlin. */
+  async function memoireEtCorps(lancer: (args: string[], env: Record<string, string>, timeoutMs: number) => Promise<{ status: number | null; stdout: string; stderr: string; timeout?: boolean }>, memoire: string, coffre: string) {
+    const jouer = async (mode: string, timeoutMs = 20_000) => {
+      const e = await lancer([mode], { HUMALIS_ESSAI_COFFRE: coffre }, timeoutMs);
+      expect(e.timeout, `${mode} ne finit pas`).toBe(false);
+      expect(e.status, mode + e.stderr).toBe(0);
+      return e.stdout.trim();
+    };
+    const repartir = () => { rmSync(coffre, { force: true }); rmSync(memoire, { recursive: true, force: true }); mkdirSync(memoire, { recursive: true }); };
+    // Relancée, l'application garde la mémoire de la même personne…
+    repartir();
+    expect(await jouer('--parle')).toBe('OK 1');
+    expect(await jouer('--relance-garde')).toBe('OK 1');
+    // … et l'oublie à la déconnexion, même si aucun agent n'a parlé depuis ce lancement.
+    expect(await jouer('--relance-sort')).toBe('OK 0');
+    // La session a disparu pendant que l'application était fermée : rien ne reste pour la personne suivante.
+    repartir();
+    expect(await jouer('--parle')).toBe('OK 1');
+    expect(await jouer('--relance-expiree')).toBe('OK 0');
+    // Une réponse sans fin ne remplit pas la mémoire : ni une lecture, ni les accords en attente, ni la session.
+    repartir();
+    octetsSansFin = 0;
+    expect(JSON.parse(await jouer('--corps-infini', 60_000))).toEqual({ lecture: 'rien', accords: 0, session: 'personne' });
+    expect(octetsSansFin).toBeLessThan(160 * 1024 * 1024);
+  }
+
   it.skipIf(!swiftDisponible())('Apple : coupe le flux sans fin, refuse redirection/traversée accord.id, et oublie après déconnexion', async () => {
     const r = compiler(PROGRAMME_SERVEUR);
     expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
@@ -209,20 +249,26 @@ describe('Revue 4.1.0 — Constat 2 : parler a agent (flux SSE sans fin, redirec
     expect(rH.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const { fichiers: fH } = genererProjetApple(rH.application!, { nom: 'boutique', source: 'boutique.humalis', serveur: basePrincipal });
     const agentsAppareilSwift = [...fH.entries()].find(([k]) => k.endsWith('/AgentsAppareil.swift'))![1] as string;
+    const lancementSwift = /\.task \{ (AgentsAppareil\.commun\.\w+\(\)) \}/.exec([...fH.entries()].find(([k]) => k.endsWith('App.swift'))![1] as string)?.[1] ?? '';
 
     const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'humalis-revue-flux-swift-'));
     const dossierAgents = join(dossier, 'stockage-agents');
     mkdirSync(dossierAgents, { recursive: true });
+    const dossierMemoire = join(dossier, 'stockage-memoire');
+    mkdirSync(dossierMemoire, { recursive: true });
     try {
       const sources = ['Valeurs.swift', 'Formats.swift', 'Couleurs.swift', 'Configuration.swift', 'Messages.swift', 'Minuteries.swift', 'Systeme.swift', 'Limites.swift', 'Serveur.swift', 'Agents.swift'];
       for (const nom of sources) writeFileSync(join(dossier, nom), lire(nom));
       writeFileSync(join(dossier, 'AgentsAppareil.swift'), agentsAppareilSwift);
       writeFileSync(join(dossier, 'Stubs.swift'), `import SwiftUI
+/// Le Keychain, gardé d'un lancement à l'autre : un fichier ici.
 @MainActor enum Coffre {
-    private static var mem: [String: Data] = [:]
+    private static let chemin = ProcessInfo.processInfo.environment["HUMALIS_ESSAI_COFFRE"].map { URL(fileURLWithPath: $0) }
+    private static var mem: [String: Data] = chemin.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([String: Data].self, from: $0) } ?? [:]
+    private static func garder() { if let chemin { try? JSONEncoder().encode(mem).write(to: chemin) } }
     static func lire(_ cle: String) -> Data? { mem[cle] }
-    static func ecrire(_ cle: String, _ donnees: Data) { mem[cle] = donnees }
-    static func effacer(_ cle: String) { mem.removeValue(forKey: cle) }
+    static func ecrire(_ cle: String, _ donnees: Data) { mem[cle] = donnees; garder() }
+    static func effacer(_ cle: String) { mem.removeValue(forKey: cle); garder() }
 }
 extension SwiftUI.View { func identifiantHumalis(_ v: String) -> some SwiftUI.View { self } }
 func couleurHumalis(_ clair: UInt32, _ sombre: UInt32) -> SwiftUI.Color { .blue }
@@ -246,6 +292,30 @@ let dossierAgents = URL(fileURLWithPath: CommandLine.arguments[1])
 AgentsAppareil.commun.dossierEssai = dossierAgents
 var out: [String: Any] = [:]
 
+func fichiersAgents() -> Int { ((try? FileManager.default.contentsOfDirectory(atPath: dossierAgents.path)) ?? []).filter { $0.hasSuffix(".json") }.count }
+if CommandLine.arguments.contains("--parle") {
+    await Session.commun.ouvrirSession(.fiche(["data": .fiche(["token": .texte("tok-u1"), "refreshToken": .texte("ref-u1")])]))
+    await AgentsAppareil.commun.parler("rangeur", message: "secret de u1", outils: [:]) { _ in }
+    print("OK \\(fichiersAgents())")
+    exit(0)
+}
+for mode in ["--relance-garde", "--relance-sort", "--relance-expiree"] where CommandLine.arguments.contains(mode) {
+    // Ce que l'application fait à son lancement, tel que produit.
+    if mode == "--relance-expiree" { for cle in ["humalis.jeton", "humalis.renouvellement", "humalis.compte"] { Coffre.effacer(cle) } }
+    ${lancementSwift}
+    if mode == "--relance-sort" { await Session.commun.seDeconnecter() }
+    try? await Task.sleep(for: .milliseconds(150))
+    print("OK \\(fichiersAgents())")
+    exit(0)
+}
+if CommandLine.arguments.contains("--corps-infini") {
+    out["lecture"] = await Serveur.commun.lire("/corps-infini", comme: ValeurHumalis.self) == nil ? "rien" : "lu"
+    out["accords"] = await Serveur.commun.accordsEnAttente("/api/aide").count
+    await Session.commun.ouvrirSession(.fiche(["data": .fiche(["token": .texte("tok-infini"), "refreshToken": .texte("ref")])]))
+    out["session"] = Session.commun.connecte ? "connecte" : "personne"
+    print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .utf8)!)
+    exit(0)
+}
 if CommandLine.arguments.contains("--flux-infini-t") {
     _ = try? await Serveur.commun.parlerAgentOuEchouer("/api/aide/flux-infini-t", agent: "conseiller", message: "bonjour") { _ in }
     print("FIN")
@@ -347,10 +417,12 @@ print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .
       const execLong = await lancerProcessus(join(dossier, 'essai'), [dossierAgents, '--flux-long-sain'], { timeoutMs: 30_000 });
       expect(execLong.timeout, 'une longue réponse permise n’arrive pas au bout').toBe(false);
       expect(execLong.stdout.trim()).toBe('OK 240000');
+
+      await memoireEtCorps((args, env, timeoutMs) => lancerProcessus(join(dossier, 'essai'), [dossierMemoire, ...args], { env: { ...process.env, ...env }, timeoutMs }), dossierMemoire, join(dossier, 'coffre'));
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
-  }, 120_000);
+  }, 180_000);
 
   it.skipIf(raisonJvm !== undefined)(`Android (JVM${raisonJvm ? ' — sauté : ' + raisonJvm : ''}) : coupe le flux sans fin, refuse redirection, et oublie après déconnexion`, async () => {
     const r = compiler(PROGRAMME_SERVEUR);
@@ -362,13 +434,13 @@ print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .
     expect(rH.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const { fichiers: fH } = genererProjetAndroid(rH.application!, { nom: 'boutique', source: 'boutique.humalis', serveur: basePrincipal });
     const agentsAppareilKt = [...fH.entries()].find(([k]) => k.endsWith('/AgentsAppareil.kt'))![1] as string;
+    const lancementKotlin = /^\s*(AgentsAppareil\.\w+\(\))$/m.exec([...fH.entries()].find(([k]) => k.endsWith('/MainActivity.kt'))![1] as string)?.[1] ?? '';
 
     const agentsSansUi = lire('Agents.kt')
       .replace(/^import androidx\.compose\.(?!runtime\.mutableStateListOf).*$/gm, '')
       .replace(/\n@Composable[\s\S]*$/, '\n');
     const serveurKt = lire('Serveur.kt')
       .replace(/^import androidx\.compose\..*$/gm, '')
-      .replace('val uri = android.net.Uri.parse', 'val uri = android.net.Uri().parse')
       .replace('android.util.Base64.encodeToString(octets, android.util.Base64.NO_WRAP)', 'java.util.Base64.getEncoder().encodeToString(octets)');
 
     const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'humalis-revue-flux-kt-'));
@@ -398,6 +470,8 @@ operator fun <T> State<T>.setValue(thisRef: Any?, prop: kotlin.reflect.KProperty
       writeFileSync(join(dossier, 'Agents.kt'), agentsSansUi);
       writeFileSync(join(dossier, 'Serveur.kt'), serveurKt.replace(/^package .+$/m, (m) => m + '\nimport androidx.compose.runtime.getValue\nimport androidx.compose.runtime.setValue\nimport androidx.compose.runtime.mutableStateOf'));
       writeFileSync(join(dossier, 'AgentsAppareil.kt'), agentsAppareilKt);
+      const lectures = [...fichiers.entries()].find(([k]) => k.endsWith('/Lectures.kt'))?.[1] as string | undefined;
+      if (lectures) writeFileSync(join(dossier, 'Lectures.kt'), lectures);
       writeFileSync(join(dossier, 'Essai.kt'), `package local.humalis.boutique
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -422,11 +496,14 @@ class Prefs(private val map: MutableMap<String, String>) {
         fun apply() {}
     }
 }
+/** Le coffre de l'appareil, gardé d'un lancement à l'autre : un fichier ici. */
 object Coffre {
-    private val map = HashMap<String, String>()
-    fun lire(nom: String): String? = map[nom]
-    fun ecrire(nom: String, valeur: String) { map[nom] = valeur }
-    fun effacer(nom: String) { map.remove(nom) }
+    private val fichier = System.getenv("HUMALIS_ESSAI_COFFRE")?.let { File(it) }
+    private val map = java.util.Properties().apply { if (fichier?.exists() == true) fichier.inputStream().use { load(it) } }
+    private fun garder() { fichier?.outputStream()?.use { map.store(it, null) } }
+    fun lire(nom: String): String? = map.getProperty(nom)
+    fun ecrire(nom: String, valeur: String) { map.setProperty(nom, valeur); garder() }
+    fun effacer(nom: String) { map.remove(nom); garder() }
 }
 object Configuration { const val SERVEUR = ${JSON.stringify(basePrincipal)} }
 object Messages { fun afficher(t: String, g: String) {} }
@@ -441,7 +518,30 @@ object IaAppareil {
         }
 }
 
+fun fichiersAgents() = File(Appli.contexte.filesDir, "humalis_agents").listFiles()?.count { it.name.endsWith(".json") } ?: 0
+
 fun main(args: Array<String>) = runBlocking {
+    if ("--parle" in args) {
+        Session.ouvrir(mapOf("token" to "tok-u1", "refreshToken" to "ref-u1"))
+        AgentsAppareil.parler("rangeur", "secret de u1", emptyMap()) {}
+        print("OK " + fichiersAgents())
+        return@runBlocking
+    }
+    for (mode in listOf("--relance-garde", "--relance-sort", "--relance-expiree")) if (mode in args) {
+        if (mode == "--relance-expiree") for (cle in listOf("humalis.jeton", "humalis.renouvellement", "humalis.compte")) Coffre.effacer(cle)
+        // Ce que l'application fait à son lancement, tel que produit.
+        ${lancementKotlin}
+        if (mode == "--relance-sort") Session.seDeconnecter()
+        print("OK " + fichiersAgents())
+        return@runBlocking
+    }
+    if ("--corps-infini" in args) {
+        val lecture = try { if (Serveur.lire("/corps-infini") == null) "rien" else "lu" } catch (e: OutOfMemoryError) { "MEMOIRE" }
+        val accords = try { (Session.brut("/api/aide/accords?pour=moi", "GET")?.second as? List<*>)?.size ?: 0 } catch (e: OutOfMemoryError) { -1 }
+        val session = try { Session.ouvrir(mapOf("token" to "tok-infini", "refreshToken" to "ref")); if (Session.personne != null) "connecte" else "personne" } catch (e: OutOfMemoryError) { "MEMOIRE" }
+        print(AgentsAppareil.json(mapOf("lecture" to lecture, "accords" to accords, "session" to session)))
+        return@runBlocking
+    }
     if ("--flux-infini-t" in args) {
         try { Serveur.parlerAgentOuEchouer("/api/aide/flux-infini-t", "conseiller", "bonjour") {} } catch (_: Exception) {}
         print("FIN")
@@ -494,7 +594,7 @@ fun main(args: Array<String>) = runBlocking {
 `);
       const comp = spawnSync(outils.commande, [
         ...outils.options, '-cp', outils.dependances.join(delimiter), '-d', 'essai.jar',
-        'StubsOs.kt', 'StubsNet.kt', 'StubsCompose.kt', 'Valeurs.kt', 'Formats.kt', 'Agents.kt', 'Serveur.kt', 'AgentsAppareil.kt', 'Essai.kt',
+        'StubsOs.kt', 'StubsNet.kt', 'StubsCompose.kt', 'Valeurs.kt', 'Formats.kt', 'Agents.kt', 'Serveur.kt', 'AgentsAppareil.kt', ...(lectures ? ['Lectures.kt'] : []), 'Essai.kt',
       ], { cwd: dossier, encoding: 'utf8', timeout: 180_000 });
       expect(comp.status, comp.stderr).toBe(0);
 
@@ -536,8 +636,10 @@ fun main(args: Array<String>) = runBlocking {
       const execLong = await lancerProcessus(outils.java, ['-cp', ['essai.jar', ...outils.dependances].join(delimiter), 'local.humalis.boutique.EssaiKt', '--flux-long-sain'], { cwd: dossier, timeoutMs: 30_000 });
       expect(execLong.timeout, 'une longue réponse permise n’arrive pas au bout').toBe(false);
       expect(execLong.stdout.trim()).toBe('OK 240000');
+
+      await memoireEtCorps((args, env, timeoutMs) => lancerProcessus(outils.java, ['-Xmx256m', '-cp', ['essai.jar', ...outils.dependances].join(delimiter), 'local.humalis.boutique.EssaiKt', ...args], { cwd: dossier, env: { ...process.env, ...env }, timeoutMs }), join(dossierFichiers, 'humalis_agents'), join(dossier, 'coffre'));
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
-  }, 180_000);
+  }, 240_000);
 });

@@ -160,32 +160,31 @@ enum DecisionAgent {
     }
 
 ${session ? `    private var suitLeCompte = false
-    private var dernierCompte: String? = nil
-    private func suivreLeCompte() {
-        let actuel = Session.commun.compteGarde
-        if let prec = dernierCompte, actuel != prec {
-            oublier()
-            dernierCompte = actuel
-        } else if actuel != nil {
-            dernierCompte = actuel
-        }
+    /// La mémoire et le journal appartiennent au compte qui les a écrits : dès qu'un autre compte est là, ou plus personne,
+    /// ils sont oubliés. L'empreinte de ce compte est gardée à côté d'eux : l'application relancée s'en souvient, même si
+    /// aucun agent n'a parlé depuis. Appelé au lancement de l'application, et avant chaque échange.
+    func suivreLeCompte() {
+        verifierLeProprietaire()
         guard !suitLeCompte else { return }
         suitLeCompte = true
-        observerLeCompte(actuel)
+        observerLeCompte()
     }
     /// Déconnexion ou autre compte : la mémoire et le journal des agents s'en vont.
-    private func observerLeCompte(_ avant: String?) {
-        if let prec = avant ?? dernierCompte, Session.commun.compteGarde != prec {
-            oublier()
-            dernierCompte = nil
-        }
-        let compte = withObservationTracking({ Session.commun.compteGarde }, onChange: {
+    private func observerLeCompte() {
+        withObservationTracking({ _ = Session.commun.compteGarde }, onChange: {
             Task { @MainActor in
-                let actuel = AgentsAppareil.commun.dernierCompte
-                AgentsAppareil.commun.observerLeCompte(actuel)
+                AgentsAppareil.commun.verifierLeProprietaire()
+                AgentsAppareil.commun.observerLeCompte()
             }
         })
-        if let compte { dernierCompte = compte }
+    }
+    private func verifierLeProprietaire() {
+        guard let marque = fichier("compte") else { return }
+        let garde = (try? String(contentsOf: marque, encoding: .utf8)) ?? ""
+        let actuel = Session.commun.compteGarde.map { SHA256.hash(data: Data("humalis-agents\\u{0}\\($0)".utf8)).map { String(format: "%02x", $0) }.joined() } ?? ""
+        if garde == actuel { return }
+        if !garde.isEmpty { oublier() }
+        if actuel.isEmpty { try? FileManager.default.removeItem(at: marque) } else { try? actuel.write(to: marque, atomically: true, encoding: .utf8) }
     }
     private var compteActuel: String { Session.commun.compteGarde ?? "appareil" }
 ` : `    private func suivreLeCompte() {}

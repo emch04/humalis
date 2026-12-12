@@ -217,7 +217,7 @@ public sealed class TableauHumalis
             case "lire":
             {
                 if (Entree(0) is not string chemin) throw Erreur($"« lire tableau » attend le chemin du fichier (ligne {Ligne}).");
-                var cible = Chemins.DUneFiche(chemin);
+                var cible = Chemins.DeCetteMachine(chemin);
                 var format = PlanTableau.A(Plan, "format") ? PlanTableau.Texte(Plan, "format") : FichiersTableau.FormatDuChemin(cible);
                 if (format == "parquet") throw Erreur($"lire un fichier Parquet demande DuckDB (ligne {Ligne}).");
                 if (!File.Exists(cible)) throw Erreur($"le fichier « {chemin} » n’existe pas (ligne {Ligne}).");
@@ -633,7 +633,7 @@ public sealed class TableauHumalis
     /// <summary>« ecrire t dans le fichier "x.csv" » : CSV (« ; » et virgule décimale), JSON (une ligne par objet), JSON par lignes.</summary>
     public void Ecrire(string chemin)
     {
-        var cible = Chemins.DUneFiche(chemin);
+        var cible = Chemins.DeCetteMachine(chemin);
         var bas = cible.ToLowerInvariant();
         var format = bas.EndsWith(".parquet") ? "parquet" : bas.EndsWith(".jsonl") || bas.EndsWith(".ndjson") ? "jsonl" : bas.EndsWith(".json") ? "json"
             : bas.EndsWith(".csv") || bas.EndsWith(".txt") ? "csv" : throw Erreur($"« ecrire … dans le fichier » : un tableau s’écrit dans un fichier .csv, .json, .jsonl ou .parquet (« {chemin} »).");

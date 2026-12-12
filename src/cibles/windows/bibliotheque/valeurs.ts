@@ -1872,12 +1872,59 @@ public static class Chemins
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> choisis = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Où l'application note les fichiers choisis, d'un lancement à l'autre : une fiche gardée sur l'appareil rouvre encore
+    /// son fichier demain. Seule l'empreinte du chemin y est écrite. Rien (les essais) : la mémoire seulement.
+    /// </summary>
+    public static string? Registre { get; set; }
+    private const int RegistreMax = 4000;
+    private static HashSet<string>? anciens;
+    private static readonly object verrou = new();
+
+    private static string Empreinte(string complet) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(complet.ToUpperInvariant())));
+
+    /// <summary>Les empreintes notées aux lancements d'avant ; un registre démesuré ou illisible ne compte pas.</summary>
+    private static HashSet<string> Anciens()
+    {
+        if (anciens is not null) return anciens;
+        anciens = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            if (Registre is { } registre && File.Exists(registre) && new FileInfo(registre).Length <= RegistreMax * 80L)
+                foreach (var ligne in File.ReadAllLines(registre)) if (ligne.Length == 64) anciens.Add(ligne);
+        }
+        catch (Exception) { }
+        return anciens;
+    }
+
     /// <summary>Un fichier que la personne a choisi (ou que l'application vient de créer) : il s'ouvre où qu'il soit, sur un partage réseau aussi.</summary>
-    public static void Retenir(string chemin) => choisis[Path.GetFullPath(chemin)] = 0;
+    public static void Retenir(string chemin)
+    {
+        var complet = Path.GetFullPath(chemin);
+        if (!choisis.TryAdd(complet, 0) || Registre is not { } registre) return;
+        lock (verrou)
+        {
+            if (!Anciens().Add(Empreinte(complet))) return;
+            try
+            {
+                var lignes = File.Exists(registre) && new FileInfo(registre).Length <= RegistreMax * 80L ? File.ReadAllLines(registre).Where(l => l.Length == 64).ToList() : new List<string>();
+                lignes.Add(Empreinte(complet));
+                File.WriteAllLines(registre, lignes.Skip(Math.Max(0, lignes.Count - RegistreMax)));
+            }
+            catch (Exception) { }
+        }
+    }
 
     private static bool EstChoisi(string chemin)
     {
-        try { return Path.IsPathFullyQualified(chemin) && choisis.ContainsKey(Path.GetFullPath(chemin)); }
+        try
+        {
+            if (!Path.IsPathFullyQualified(chemin)) return false;
+            var complet = Path.GetFullPath(chemin);
+            if (choisis.ContainsKey(complet)) return true;
+            lock (verrou) return Anciens().Contains(Empreinte(complet));
+        }
         catch (Exception) { return false; }
     }
 
@@ -1946,8 +1993,20 @@ public static class Chemins
         return chemin;
     }
 
-    /// <summary>Le fichier d'une fiche (« photo.chemin ») ou d'une adresse file: : choisi par la personne, un fichier de cette machine, ou du projet.</summary>
+    /// <summary>
+    /// Le fichier d'une fiche (« photo.chemin ») : choisi par la personne, créé par l'application, ou du projet. Une fiche venue
+    /// du serveur peut porter n'importe quel chemin : elle ne fait ni envoyer, ni lire un autre fichier de cette machine.
+    /// </summary>
     public static string DUneFiche(string chemin)
+    {
+        if (!string.IsNullOrEmpty(chemin) && EstChoisi(chemin)) return chemin;
+        Verifier(chemin);
+        if (EstAbsolu(chemin)) throw new InvalidOperationException($"« {chemin} » : ce fichier n'a pas été choisi dans l'application.");
+        return DuProjet(chemin);
+    }
+
+    /// <summary>Un chemin écrit dans le programme, ou une image affichée sans quitter cette machine : choisi, de cette machine, ou du projet.</summary>
+    public static string DeCetteMachine(string chemin)
     {
         if (!string.IsNullOrEmpty(chemin) && EstChoisi(chemin)) return chemin;
         Verifier(chemin);
@@ -1958,7 +2017,7 @@ public static class Chemins
     public static Uri? DUneAdresse(string adresse)
     {
         if (!Uri.TryCreate(adresse, UriKind.Absolute, out var uri) || !uri.IsFile) return null;
-        try { DUneFiche(uri.LocalPath); return uri; }
+        try { DeCetteMachine(uri.LocalPath); return uri; }
         catch (Exception) { return null; }
     }
 }

@@ -132,7 +132,9 @@ export class EcrivainActions {
   private parlerAgentAppareil(e: Ecrivain, a: Extract<Action, { type: 'parlerAgent' }>, c: Cadre, reponse: string): void {
     e.ligne(`${reponse} = ""`);
     e.bloc('do {', () => {
-      e.bloc('let outilsAgent: [String: OutilAgentHumalis] = [', () => {
+      // Un agent sans outil : Swift n'écrit pas un dictionnaire vide « [] ».
+      if (!a.outils?.length) e.ligne('let outilsAgent: [String: OutilAgentHumalis] = [:]');
+      else e.bloc('let outilsAgent: [String: OutilAgentHumalis] = [', () => {
         for (const outil of a.outils ?? []) {
           e.bloc(`${chaineSwift(outil.nom)}: { argumentsOutil in`, () => {
             const avant = new Map(this.v.portee.variables);

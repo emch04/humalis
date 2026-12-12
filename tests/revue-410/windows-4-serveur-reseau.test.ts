@@ -10,7 +10,7 @@
  */
 import { createHash } from 'node:crypto';
 import { execFile, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -306,7 +306,19 @@ Console.WriteLine("ads=" + Tester(() => Chemins.DUneFiche("a.png:flux")));
 Console.WriteLine("point=" + Tester(() => Chemins.DUneFiche("sous/photo.png.")));
 Console.WriteLine("absolu_du_projet=" + Tester(() => Chemins.DuProjet(absolu)));
 Console.WriteLine("sain=" + Tester(() => Chemins.DUneFiche("photo [2026] été.png")));
+// Un fichier de cette machine : seulement s'il a été choisi dans l'application, à ce lancement ou à un lancement d'avant.
+Chemins.Registre = Path.GetFullPath("fichiers-choisis");
+Console.WriteLine("absolu_jamais_choisi=" + Tester(() => Chemins.DUneFiche(absolu)));
+Console.WriteLine("absolu_du_programme=" + Tester(() => Chemins.DeCetteMachine(absolu) == absolu ? "oui" : "non"));
+var demain = Path.GetFullPath("choisi hier [été].png");
+Console.WriteLine("choisi_avant=" + Tester(() => Chemins.DUneFiche(demain) == demain ? "oui" : "non"));
+Chemins.Retenir(absolu);
+Chemins.Retenir(absolu);
 Console.WriteLine("sain_absolu=" + Tester(() => Chemins.DUneFiche(absolu) == absolu ? "oui" : "non"));
+var lignes = File.ReadAllLines("fichiers-choisis");
+Console.WriteLine("registre=" + lignes.Length + "|" + string.Join("", lignes).Contains("photo", StringComparison.OrdinalIgnoreCase));
+for (var i = 0; i < 4100; i++) Chemins.Retenir(Path.GetFullPath("f" + i));
+Console.WriteLine("registre_borne=" + File.ReadAllLines("fichiers-choisis").Length);
 Console.WriteLine("adresse_unc=" + (Chemins.DUneAdresse("file://serveur/partage/a.png") is null));
 Console.WriteLine("adresse_web=" + (Chemins.DUneAdresse("https://exemple.fr/a.png") is null));
 Console.WriteLine("adresse_saine=" + (Chemins.DUneAdresse(new Uri(absolu).AbsoluteUri)?.LocalPath == absolu));
@@ -316,6 +328,8 @@ Console.WriteLine("adresse_saine=" + (Chemins.DUneAdresse(new Uri(absolu).Absolu
       'Langues.cs': 'namespace Humalis;\npublic static class Langues { public static System.Globalization.CultureInfo Culture => V.Fr; public static string Actuelle => "fr"; }\n',
       'Program.cs': programCs,
     });
+    // Le lancement d'avant : la personne y avait choisi un fichier (l'empreinte de son chemin, en majuscules).
+    writeFileSync(join(appDir, 'fichiers-choisis'), createHash('sha256').update(join(realpathSync(appDir), 'choisi hier [été].png').toUpperCase()).digest('hex').toUpperCase() + '\n');
     const r = spawnSync(DOTNET, [join(appDir, 'bin', 'Debug', 'net10.0', 'Essai.dll')], {
       cwd: appDir, encoding: 'utf8', timeout: 60_000, env: { ...process.env, DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' },
     });
@@ -327,7 +341,12 @@ Console.WriteLine("adresse_saine=" + (Chemins.DUneAdresse(new Uri(absolu).Absolu
     expect(res.point).toMatch(/^REFUS:InvalidOperationException:.*terminé par un point/);
     expect(res.absolu_du_projet).toMatch(/^REFUS:InvalidOperationException:.*chemin relatif/);
     expect(res.sain).toBe('OK:photo [2026] été.png');
+    expect(res.absolu_jamais_choisi).toMatch(/^REFUS:InvalidOperationException:.*pas été choisi dans l'application/);
+    expect(res.absolu_du_programme).toBe('OK:oui');
+    expect(res.choisi_avant).toBe('OK:oui');
     expect(res.sain_absolu).toBe('OK:oui');
+    expect(res.registre).toBe('2|False');
+    expect(res.registre_borne).toBe('4000');
     expect([res.adresse_unc, res.adresse_web, res.adresse_saine]).toEqual(['True', 'True', 'True']);
   }, 180_000);
 
@@ -337,6 +356,6 @@ Console.WriteLine("adresse_saine=" + (Chemins.DUneAdresse(new Uri(absolu).Absolu
     expect(FICHIERS_CS).toContain('Chemins.Retenir(info.FullName);');
     expect(RECADRAGE_CS).toContain('Lire(Chemins.DUneFiche(chemin))');
     expect(MEDIAS_CS).toContain('return Chemins.DUneAdresse(chemin);');
-    expect(INTERFACE_CS).toContain('if (locale) Chemins.DUneFiche(uri.LocalPath);');
+    expect(INTERFACE_CS).toContain('if (locale) Chemins.DeCetteMachine(uri.LocalPath);');
   });
 });

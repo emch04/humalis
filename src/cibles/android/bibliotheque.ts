@@ -1509,11 +1509,11 @@ private suspend fun chargerImage(source: String): Bitmap? = withContext(Dispatch
                 val connexion = URL(source).openConnection() as HttpURLConnection
                 connexion.connectTimeout = 10000
                 connexion.readTimeout = 15000
-                connexion.inputStream.use { it.readBytes() }
+                connexion.inputStream.use { octetsBornes(it) }
             }
             // Une photo prise ou un fichier choisi, gardé par l'application.
-            source.startsWith("file://") -> java.io.File(source.removePrefix("file://")).readBytes()
-            source.startsWith("content://") -> Appli.contexte.contentResolver.openInputStream(Uri.parse(source))!!.use { it.readBytes() }
+            source.startsWith("file://") -> java.io.File(source.removePrefix("file://")).inputStream().use { octetsBornes(it) }
+            source.startsWith("content://") -> Appli.contexte.contentResolver.openInputStream(Uri.parse(source))!!.use { octetsBornes(it) }
             // Une image écrite en texte : la signature, ou une image envoyée par le serveur.
             source.startsWith("data:") -> android.util.Base64.decode(source.substringAfter(","), android.util.Base64.DEFAULT)
             else -> Appli.contexte.assets.open(source).use { it.readBytes() }
@@ -1771,7 +1771,7 @@ object Serveur {
             }
             val code = connexion.responseCode
             val flux = if (code >= 400) connexion.errorStream else connexion.inputStream
-            val texte = flux?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            val texte = flux?.use { String(octetsBornes(it), Charsets.UTF_8) } ?: ""
             Reponse(code, texte, connexion.headerFields["Set-Cookie"] ?: emptyList())
         } finally {
             connexion.disconnect()
@@ -1840,13 +1840,13 @@ object Serveur {
     suspend fun televerserOuEchouer(fichier: Any?, adresse: String, source: SourceHumalis? = null, corpsBrut: Boolean = false, champ: String = "fichier", progression: ((Double) -> Unit)? = null): Any? {
         val chemin = texte(champ(fichier, "chemin"))
         if (chemin.isEmpty()) throw ErreurHumalis("Choisissez d'abord un fichier.")
-        val contenu = java.io.File(chemin)
-        if (!contenu.exists()) throw ErreurHumalis("Le fichier n'a pas pu être lu.")
-        val mime = texte(champ(fichier, "mime")).ifEmpty { "application/octet-stream" }
+        // Un fichier choisi ou gardé par l'application, jamais celui qu'une fiche venue d'ailleurs désignerait.
+        val contenu = FichiersGardes.ouvrir(chemin) ?: throw ErreurHumalis("Le fichier n'a pas pu être lu.")
+        val mime = enTeteSur(texte(champ(fichier, "mime"))).ifEmpty { "application/octet-stream" }
         val url = adresseComplete(adresse, null, source, emptyList())
         val entetes = entetesDe(url, "POST", source)
         val limite = "humalis-" + java.util.UUID.randomUUID()
-        val debut = ("--#{limite}\r\nContent-Disposition: form-data; name=\"#{champ}\"; filename=\"" + texte(champ(fichier, "nom")) + "\"\r\nContent-Type: #{mime}\r\n\r\n").toByteArray()
+        val debut = ("--#{limite}\r\nContent-Disposition: form-data; name=\"#{champ}\"; filename=\"" + enTeteSur(texte(champ(fichier, "nom"))) + "\"\r\nContent-Type: #{mime}\r\n\r\n").toByteArray()
         val fin = "\r\n--#{limite}--\r\n".toByteArray()
         progression?.invoke(0.0)
         val r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, progression) }
@@ -1854,6 +1854,9 @@ object Serveur {
         progression?.invoke(100.0)
         return suivre(lireJson(r.corps), source?.enveloppe)
     }
+
+    /** Un nom de fichier dans un en-tête de formulaire : ses guillemets et ses fins de ligne n'y ajoutent rien (la règle du web). */
+    private fun enTeteSur(t: String) = t.replace("\r", "%0D").replace("\n", "%0A").replace("\"", "%22")
 
     /** L'envoi lui-même, hors du fil de l'écran ; la progression est donnée à l'écran au fil de l'envoi. */
     private fun envoyerOctets(url: String, entetes: Map<String, String>, contenu: java.io.File, mime: String, corpsBrut: Boolean, limite: String, debut: ByteArray, fin: ByteArray, progression: ((Double) -> Unit)?): Reponse {
@@ -1887,7 +1890,7 @@ object Serveur {
             sortie.close()
             val code = connexion.responseCode
             val flux = if (code >= 400) connexion.errorStream else connexion.inputStream
-            val texteRecu = flux?.bufferedReader()?.readText() ?: ""
+            val texteRecu = flux?.use { String(octetsBornes(it, 8_388_608), Charsets.UTF_8) } ?: ""
             connexion.disconnect()
             return Reponse(code, texteRecu, emptyList())
         } catch (e: IOException) {
@@ -1953,8 +1956,9 @@ object Serveur {
     suspend fun classerIaOuEchouer(texteAClasser: String, parmi: Int, recevoir: (Any?) -> Unit) = demanderIaAvecOuEchouer(fiche("classer" to texteAClasser, "parmi" to parmi), recevoir)
 
     /**
-     * Une image jointe (« avec l'image photo ») : une photo prise ou un fichier choisi, ou une adresse data: ; 5 Mo au
-     * plus, JPEG, PNG, WebP ou GIF. Le serveur revérifie ses octets.
+     * Une image jointe (« avec l'image photo ») : une photo prise ou un fichier choisi, son aperçu, ou une adresse data: ;
+     * 5 Mo au plus, JPEG, PNG, WebP ou GIF. Le serveur revérifie ses octets. Elle part au serveur : le fichier d'une fiche
+     * venue d'ailleurs, ou une adresse « content:// » d'une autre application, ne s'ouvre pas.
      */
     fun imageIa(valeur: Any?): Map<String, Any?> {
         val types = listOf("image/jpeg", "image/png", "image/webp", "image/gif")
@@ -1967,31 +1971,12 @@ object Serveur {
             return fiche("type" to type, "donnees" to donnees)
         }
         if (valeur == null) throw ErreurHumalis("Aucune image à joindre.")
-        val cheminLu = texte(champ(valeur, "chemin"))
-        val type: String
-        val octets: ByteArray
-        if (cheminLu.isNotEmpty()) {
-            // Une photo prise ou un fichier choisi : le fichier gardé par l'application.
-            val f = java.io.File(cheminLu)
-            if (!f.exists()) throw ErreurHumalis("Aucune image à joindre.")
-            if (f.length() > 5L * 1024 * 1024) throw ErreurHumalis("L'image dépasse 5 Mo.")
-            type = texte(champ(valeur, "mime"))
-            octets = f.readBytes()
-        } else {
-            val uri = android.net.Uri.parse((champ(valeur, "uri") ?: valeur).toString())
-            type = Appli.contexte.contentResolver.getType(uri) ?: texte(champ(valeur, "mime"))
-            octets = Appli.contexte.contentResolver.openInputStream(uri)?.use { flux ->
-                val tampon = java.io.ByteArrayOutputStream()
-                val morceau = ByteArray(65536)
-                while (true) {
-                    val n = flux.read(morceau)
-                    if (n < 0) break
-                    tampon.write(morceau, 0, n)
-                    if (tampon.size() > 5 * 1024 * 1024) throw ErreurHumalis("L'image dépasse 5 Mo.")
-                }
-                tampon.toByteArray()
-            } ?: throw ErreurHumalis("Aucune image à joindre.")
+        val fichier = FichiersGardes.ouvrir(texteLu ?: texte(champ(valeur, "chemin"))) ?: throw ErreurHumalis("Aucune image à joindre.")
+        if (fichier.length() > 5L * 1024 * 1024) throw ErreurHumalis("L'image dépasse 5 Mo.")
+        val type = texte(champ(valeur, "mime")).ifEmpty {
+            when (fichier.extension.lowercase()) { "png" -> "image/png"; "webp" -> "image/webp"; "gif" -> "image/gif"; "jpg", "jpeg" -> "image/jpeg"; else -> "" }
         }
+        val octets = fichier.readBytes()
         if (type !in types) throw ErreurHumalis("L'image doit être une image JPEG, PNG, WebP ou GIF.")
         return fiche("type" to type, "donnees" to android.util.Base64.encodeToString(octets, android.util.Base64.NO_WRAP))
     }
@@ -2300,7 +2285,7 @@ object Session {
             }
             val code = connexion.responseCode
             val flux = if (code >= 400) connexion.errorStream else connexion.inputStream
-            val texte = flux?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            val texte = flux?.use { String(octetsBornes(it, 8_388_608), Charsets.UTF_8) } ?: ""
             connexion.disconnect()
             code to lireJson(texte)
         } catch (e: IOException) {
@@ -2911,16 +2896,17 @@ object AccordsAgent {
     fun accord(champs: Map<*, *>, route: String, agent: String, compte: String): AccordAgentHumalis? {
         val id = texte(champs["id"])
         if (id.isEmpty()) return null
+        fun sansGuillemets(t: String) = sain(t).replace('«', '‹').replace('»', '›')
         val paramsMap = champs["parametres"] as? Map<*, *>
         // Un argument par ligne, et un texte entre guillemets (ceux qu'il contient deviennent ‹ ›) : une valeur n'imite un
         // argument de plus ni par une virgule, ni par un saut de ligne (il y devient une espace), ni en refermant ses guillemets.
         val paramsTexte = paramsMap?.entries?.sortedBy { it.key.toString() }?.joinToString("\n") { (k, v) ->
             val valTexte = when (v) {
                 is Map<*, *>, is List<*> -> sain(versJson(v))
-                is String -> "« " + sain(v).replace('«', '‹').replace('»', '›') + " »"
+                is String -> "« " + sansGuillemets(v) + " »"
                 else -> sain(texte(v))
             }
-            sain(k.toString()) + " : " + valTexte
+            sansGuillemets(k.toString()) + " : " + valTexte
         } ?: ""
         return AccordAgentHumalis(
             id = id,

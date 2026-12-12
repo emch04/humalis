@@ -10900,7 +10900,7 @@ programme :
 ```
 
 - **Étalonnage** : `etalonner la camera … dans etalonnage` calcule la matrice intrinsèque (`fx`, `fy`, `cx`, `cy`, `matrice` 3×3), les 5 coefficients de `distorsion`, `largeur`, `hauteur` et l'`erreur` RMS en pixels, puis active cet étalonnage pour le calcul de pose 3D des marqueurs (`position` en mètres, `orientation` en degrés). La fiche se sauvegarde en JSON (`en json de etalonnage`) et se relit (`lire json`).
-- **Modèles ONNX** : comme pour l'IA sur l'appareil, chaque modèle `.onnx` employé par `objets dans img avec le modele "…"` doit être déclaré avec son empreinte SHA-256 (et ses `etiquettes` optionnelles ; par défaut les 80 classes COCO) dans `humalis.modeles.json`. Tout fichier absent du manifeste ou d'empreinte fausse est refusé.
+- **Modèles ONNX** : comme pour l'IA sur l'appareil, chaque modèle `.onnx` employé par `objets dans img avec le modele "…"` doit être déclaré avec son empreinte SHA-256 (et ses `etiquettes` optionnelles ; par défaut les 80 classes COCO) dans `humalis.modeles.json`. Tout fichier absent du manifeste ou d'empreinte fausse est refusé. Dans une application iPhone, Android ou Windows, le modèle est pris à la compilation (à côté du programme, ou à son adresse ; 256 Mo au plus), vérifié, puis emporté dans l'application : il marche sans connexion.
 
 ### Dans une page ou sur un robot ROS 2
 

@@ -135,8 +135,10 @@ public static class Programme
         Console.WriteLine("son_flux=" + await Son("cache:flux.wav"));
         Console.WriteLine("son_parent=" + await Son("../secret.wav"));
         Console.WriteLine("son_lien=" + await Son("evasion.wav"));
-        Console.WriteLine("wav_reseau=" + Wav(reseau + "a.wav"));
-        Console.WriteLine("wav_lien=" + Wav("evasion.wav"));
+        // Un fichier de cette machine que personne n'a choisi dans l'application : il ne part ni au serveur, ni au moteur.
+        Console.WriteLine("image_absolue_texte=" + Image(Path.Combine(ailleurs, "choisi.png")));
+        Console.WriteLine("image_absolue_fiche=" + Image(V.FicheDe(("chemin", Path.Combine(ailleurs, "choisi.png")), ("mime", "image/png"))));
+        Console.WriteLine("son_absolu=" + await Son(Path.Combine(ailleurs, "choisi.wav")));
 
         // L'usage normal.
         Console.WriteLine("image_projet=" + Image("photo [2026] été.png"));
@@ -170,14 +172,14 @@ public static class Programme
     if (process.env.HUMALIS_ESSAI_VOIR) console.log(res);
 
     const aucune = 'REFUS:Aucune image à joindre.|legere';
-    for (const cas of ['image_reseau_texte', 'image_reseau_fiche', 'image_appareil', 'image_flux', 'image_parent', 'image_lien', 'image_detour_non_choisie']) {
+    for (const cas of ['image_reseau_texte', 'image_reseau_fiche', 'image_appareil', 'image_flux', 'image_parent', 'image_lien', 'image_detour_non_choisie', 'image_absolue_texte', 'image_absolue_fiche']) {
       expect(res[cas], cas).toBe(aucune);
     }
     // Trop grosse : dit sans la lire.
     expect(res.image_grosse).toBe("REFUS:L'image dépasse 5 Mo.|legere");
 
     const pasUnSon = "REFUS:Ce fichier n'est pas un son : il ne peut pas être transcrit.";
-    for (const cas of ['son_reseau', 'son_appareil', 'son_flux', 'son_parent', 'son_lien', 'son_detour_non_choisi', 'wav_reseau', 'wav_lien']) {
+    for (const cas of ['son_reseau', 'son_appareil', 'son_flux', 'son_parent', 'son_lien', 'son_detour_non_choisi', 'son_absolu']) {
       expect(res[cas], cas).toBe(pasUnSon);
     }
 

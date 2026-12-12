@@ -118,6 +118,9 @@ public static class AccordsAgent
         return sortie.ToString().Trim();
     }
 
+    /// <summary>Un texte ou un nom d'argument : il ne peut ni refermer les guillemets de la carte, ni en ouvrir.</summary>
+    private static string SansGuillemets(string texte) => Sain(texte).Replace('«', '‹').Replace('»', '›');
+
     /// <summary>
     /// Un argument de la carte : un par ligne, et un texte entre guillemets (ceux qu'il contient deviennent ‹ ›). Une valeur
     /// n'imite un argument de plus ni par une virgule, ni par un saut de ligne, ni en refermant ses guillemets.
@@ -125,7 +128,7 @@ public static class AccordsAgent
     private static string TexteParametre(object? valeur) => valeur switch
     {
         Fiche or Humalis.Liste => Sain(V.EcrireJson(valeur)),
-        string texte => "« " + Sain(texte).Replace('«', '‹').Replace('»', '›') + " »",
+        string texte => "« " + SansGuillemets(texte) + " »",
         _ => Sain(V.T(valeur)),
     };
 
@@ -138,7 +141,7 @@ public static class AccordsAgent
         var parametres = "";
         if (V.Champ(champs, "parametres") is Fiche p && p.Count > 0)
         {
-            parametres = string.Join("\\n", p.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k => $"{Sain(k)} : {TexteParametre(p[k])}"));
+            parametres = string.Join("\\n", p.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k => $"{SansGuillemets(k)} : {TexteParametre(p[k])}"));
         }
         var role = Sain(V.T(V.Champ(champs, "roleRequis")));
         var nom = Sain(V.T(V.Champ(champs, "agent")));

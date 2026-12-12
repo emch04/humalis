@@ -137,8 +137,8 @@ object TranscriptionHumalis {
         val chemin = champ(valeur, "chemin") as? String ?: throw pasUnSon
         val mime = texte(champ(valeur, "mime"))
         if (!mime.startsWith("audio/") && !mime.startsWith("video/")) throw pasUnSon
-        val fichier = File(chemin)
-        if (!fichier.exists() || fichier.length() == 0L) throw vide
+        val fichier = FichiersGardes.ouvrir(chemin) ?: throw pasUnSon
+        if (fichier.length() == 0L) throw vide
         val pcm = withContext(Dispatchers.IO) { pcm16k(fichier) }
         var enInstallation = false
         if (Build.VERSION.SDK_INT < 33) Log.i("Humalis", "transcrire : la reconnaissance sur l'appareil à partir d'un son demande Android 13")

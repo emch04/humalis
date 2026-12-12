@@ -259,7 +259,6 @@ public static class Parole
     /// </summary>
     public static float[] DecoderWav16k(string chemin)
     {
-        chemin = CheminSur(chemin);
         if (!File.Exists(chemin)) throw new ErreurHumalis(${cs(MESSAGES_PAROLE.pasUnSon)});
         var info = new FileInfo(chemin);
         if (info.Length == 0) throw new ErreurHumalis(${cs(MESSAGES_PAROLE.vide)});

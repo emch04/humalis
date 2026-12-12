@@ -447,7 +447,7 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
         if url.isFileURL { jouer(try? AVAudioPlayer(contentsOf: url)); return }
         if let donnees = telecharges[url] { jouer(try? AVAudioPlayer(data: donnees)); return }
         Task { @MainActor in
-            guard let (donnees, _) = try? await URLSession.shared.data(from: url) else { return }
+            guard let (donnees, _) = try? await ReponseBorneeHumalis.lire(URLRequest(url: url)) else { return }
             telecharges[url] = donnees
             jouer(try? AVAudioPlayer(data: donnees))
         }
@@ -461,7 +461,7 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
             adresseMusique = url.absoluteString
             if musique == nil, !url.isFileURL {
                 Task { @MainActor in
-                    guard let (donnees, _) = try? await URLSession.shared.data(from: url) else { return }
+                    guard let (donnees, _) = try? await ReponseBorneeHumalis.lire(URLRequest(url: url)) else { return }
                     telecharges[url] = donnees
                     adresseMusique = nil
                     jouerMusique(source, boucle: boucle, volume: volume)

@@ -86,6 +86,7 @@ import { copierFramework } from './cibles/commun/copie-frameworks.js';
 import { copierSourcesWhisper, dossierCacheHumalis, installerWhisperWindows, lireWhisperWeb, preparerSourcesWhisper, preparerWhisperApple } from './cibles/commun/whisper-natif.js';
 import { lireVisionWeb, preparerOpenCvAndroid, preparerOpenCvApple } from './cibles/commun/vision-natif.js';
 import { modelesVisionDans } from './analyse/vision.js';
+import { preparerModelesVision } from './cibles/commun/modeles-vision.js';
 import { partiesWebDe, utiliseVision, utiliseVisionDnn } from './ri/actions.js';
 import { transcritAvecWhisper } from './cibles/moteur/parole.js';
 import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, installerBinairesIaApple, installerBinairesIaWindows } from './cibles/commun/ia-natif.js';
@@ -1269,6 +1270,17 @@ function lireModelesIa(application: Application, chemin: string, autoriserLocal 
   return table;
 }
 
+/** Les modèles ONNX de la vision, à emporter dans une application native ; null si l'un d'eux manque (le message est dit). */
+function modelesVisionSiBesoin(application: Application, chemin: string, modelesIa: TableModelesIa | undefined): Map<string, Buffer> | null {
+  if (controleMagasin || aBlanc) return new Map();
+  try {
+    return preparerModelesVision(application, modelesIa, { dossier: dirname(chemin), dire: (m) => console.error(m) });
+  } catch (erreur) {
+    console.error(`Erreur : ${(erreur as Error).message}`);
+    return null;
+  }
+}
+
 /** « "moteur" » dans le humalis.projet.json à côté du fichier. */
 function moteurDuProjet(chemin: string): string | undefined {
   try {
@@ -1418,7 +1430,9 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   const onnxApple = !controleMagasin && emploieModeleOnnx(application);
   // « transcrire » avec un modèle déclaré : le XCFramework officiel de whisper.cpp, vérifié puis recopié (IA7).
   const whisperApple = !controleMagasin && emploiDeLaParole(application).transcrire !== undefined && modeleDeTranscription(modelesIa) !== undefined;
-  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(llamaApple ? { llamaApple: true } : {}), ...(onnxApple ? { onnxApple: true } : {}), ...(whisperApple ? { whisperApple: true } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const modelesVision = modelesVisionSiBesoin(application, chemin, modelesIa);
+  if (modelesVision === null) return 1;
+  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(modelesVision.size ? { modelesVision } : {}), ...(llamaApple ? { llamaApple: true } : {}), ...(onnxApple ? { onnxApple: true } : {}), ...(whisperApple ? { whisperApple: true } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Apple : rien n\'a été écrit.');
@@ -1700,7 +1714,9 @@ function compileWindows(application: Application, chemin: string, sortie: string
   const modelesIa = lireModelesIa(application, chemin, true);
   if (modelesIa === null) return 1;
   const whisperWindows = emploiDeLaParole(application).transcrire !== undefined && modeleDeTranscription(modelesIa) !== undefined;
-  const { fichiers, diagnostics, moteurs } = genererProjetWindows(application, { nom, source: basename(chemin), ...(dllALaMain ? { dllALaMain } : {}), fichiersStyle, medias, natifs, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(whisperWindows ? { whisperWindows: true } : {}), ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const modelesVision = modelesVisionSiBesoin(application, chemin, modelesIa);
+  if (modelesVision === null) return 1;
+  const { fichiers, diagnostics, moteurs } = genererProjetWindows(application, { nom, source: basename(chemin), ...(dllALaMain ? { dllALaMain } : {}), fichiersStyle, medias, natifs, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(modelesVision.size ? { modelesVision } : {}), ...(whisperWindows ? { whisperWindows: true } : {}), ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Windows : rien n\'a été écrit.');
@@ -2362,7 +2378,9 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   if (modelesIa === null) return 1;
   // « transcrire » avec un modèle déclaré : les sources de whisper.cpp, vérifiées puis recopiées (IA7).
   const whisperAndroid = !controleMagasin && emploiDeLaParole(application).transcrire !== undefined && modeleDeTranscription(modelesIa) !== undefined;
-  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(whisperAndroid ? { whisperAndroid: true } : {}), ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const modelesVision = modelesVisionSiBesoin(application, chemin, modelesIa);
+  if (modelesVision === null) return 1;
+  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(modelesVision.size ? { modelesVision } : {}), ...(whisperAndroid ? { whisperAndroid: true } : {}), ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Android : rien n\'a été écrit.');

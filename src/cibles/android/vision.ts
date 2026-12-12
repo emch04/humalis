@@ -4,6 +4,8 @@
  * officiel OpenCV 5.1.0 (`OpenCV-android-sdk/sdk/native/jni`).
  */
 import { EMPREINTE_OPENCV_ANDROID, HUMALIS_VISION_CPP, HUMALIS_VISION_H, VERSION_OPENCV } from '../commun/vision-natif.js';
+import type { ModelesVision } from '../commun/modeles-vision.js';
+import { chaineKotlin } from './noms.js';
 
 /** Convertit un nom de paquet Java/Kotlin (« com.exemple.app ») en préfixe JNI (« com_exemple_app »). */
 const prefixeJni = (paquet: string): string => paquet.replaceAll('_', '_1').replaceAll('.', '_');
@@ -366,6 +368,9 @@ export function fichiersVisionAndroid(paquet: string, dossier = 'app/src/main/cp
   ]);
 }
 
+/** `Vision.kt` avec les modèles du programme : leur empreinte et leurs étiquettes sont dans le code signé. */
+export const visionKotlin = (modeles: ModelesVision): string => VISION_KOTLIN.replace('ModeleVision> = emptyMap()', () => `ModeleVision> = ${modeles.size === 0 ? 'emptyMap()' : `mapOf(${[...modeles].map(([chemin, m]) => `${chaineKotlin(chemin)} to ModeleVision(${chaineKotlin(m.sha256)}, listOf(${m.etiquettes.map(chaineKotlin).join(', ')}))`).join(', ')})`}`);
+
 /** `Vision.kt` : façade Kotlin autour de `libvision_humalis.so` (OpenCV 5.1.0 NDK). */
 export const VISION_KOTLIN = String.raw`// Produit par Humalis : la vision par ordinateur (OpenCV ${VERSION_OPENCV}, pont JNI humalis-vision).
 package PAQUET
@@ -414,6 +419,10 @@ object VisionHumalis {
     /** Le fichier d'une image tient en quelques dizaines de Mo : au-delà, il n'est pas lu. */
     private const val TAILLE_MAX_IMAGE = 64L * 1024 * 1024
     private const val TAILLE_MAX_MODELE = 256L * 1024 * 1024
+
+    private class ModeleVision(val sha256: String, val etiquettes: List<String>)
+    /** Les modèles du programme, déclarés dans humalis.modeles.json à la compilation. */
+    private val modeles: Map<String, ModeleVision> = emptyMap()
 
     /** Une adresse de contenu, lue sans jamais garder plus que le plafond. */
     private fun lireBorne(flux: java.io.InputStream): ByteArray {
@@ -634,23 +643,18 @@ object VisionHumalis {
         exigerBibliotheque()
         val ctx = Appli.contexte
         val racine = ctx.filesDir.canonicalFile
-        val manifesteTexte = File(racine, "humalis.modeles.json").takeIf { it.exists() }?.readText()
-            ?: runCatching { ctx.assets.open("humalis.modeles.json").bufferedReader().use { it.readText() } }.getOrNull()
-            ?: error("fichier « humalis.modeles.json » introuvable pour vérifier le modèle « $modele ».")
-        val manifeste = JSONObject(manifesteTexte)
-        if (!manifeste.has(modele)) error("le modèle « $modele » n'est pas déclaré dans humalis.modeles.json.")
-        val entree = manifeste.getJSONObject(modele)
-        val sha = entree.optString("sha256", "").trim().lowercase()
-        if (sha.length != 64) error("empreinte sha256 manquante ou invalide pour « $modele » dans humalis.modeles.json.")
-        val etiq = if (entree.has("etiquettes")) {
-            val a = entree.getJSONArray("etiquettes")
-            (0 until a.length()).joinToString("\n") { a.getString(it) }
-        } else ""
-        val cible = File(racine, modele).canonicalFile
-        if (!cible.path.startsWith(racine.path + File.separator)) error("le chemin du modèle ONNX ne peut pas sortir du projet.")
-        if (!cible.isFile) error("modèle ONNX « $modele » introuvable dans l'application.")
-        if (cible.length() > TAILLE_MAX_MODELE) error("le modèle ONNX « $modele » dépasse la taille maximale autorisée.")
-        val modOctets = cible.readBytes()
+        // L'empreinte et les étiquettes viennent de la compilation, jamais d'un fichier posé à côté du modèle.
+        val regle = modeles[modele] ?: error("le modèle « $modele » n'est pas déclaré avec son empreinte sha256 dans humalis.modeles.json.")
+        val sha = regle.sha256
+        val etiq = regle.etiquettes.joinToString("\n")
+        // Le modèle que l'application emporte ; sinon, celui qu'elle a rangé chez elle. Son empreinte est vérifiée ensuite.
+        val modOctets = try { ctx.assets.open("vision-$sha.onnx").use { it.readBytes() } } catch (_: java.io.IOException) {
+            val cible = File(racine, modele).canonicalFile
+            if (!cible.path.startsWith(racine.path + File.separator)) error("le chemin du modèle ONNX ne peut pas sortir du projet.")
+            if (!cible.isFile) error("modèle ONNX « $modele » introuvable dans l'application.")
+            if (cible.length() > TAILLE_MAX_MODELE) error("le modèle ONNX « $modele » dépasse la taille maximale autorisée.")
+            cible.readBytes()
+        }
         val arr = JSONArray(nativeObjets(octetsDe(source), modOctets, sha, etiq))
         return List(arr.length()) { i ->
             val o = arr.getJSONObject(i)

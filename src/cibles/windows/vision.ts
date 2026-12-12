@@ -10,6 +10,8 @@ import {
   HUMALIS_VISION_H,
   VERSION_OPENCV,
 } from '../commun/vision-natif.js';
+import type { ModelesVision } from '../commun/modeles-vision.js';
+import { chaineCs } from './noms.js';
 
 /** CMakeLists.txt pour construire `humalis-vision.dll` (MSVC / Clang-CL) contre OpenCV 5.1.0 officiel. */
 const CMAKE_VISION_WINDOWS = `# Produit par Humalis : enveloppe C humalis-vision.dll autour d'OpenCV ${VERSION_OPENCV} (appelée par P/Invoke depuis C#).
@@ -39,6 +41,9 @@ export function fichiersVisionWindows(dossier = 'natif/vision'): Map<string, str
     [`${dossier}/humalis-vision.cpp`, HUMALIS_VISION_CPP],
   ]);
 }
+
+/** `Vision.cs` avec les modèles du programme : leur empreinte et leurs étiquettes sont dans le code. */
+export const visionCs = (modeles: ModelesVision): string => VISION_CS.replace('new(StringComparer.Ordinal) { };', () => `new(StringComparer.Ordinal) { ${[...modeles].map(([chemin, m]) => `[${chaineCs(chemin)}] = (${chaineCs(m.sha256)}, new string[] { ${m.etiquettes.map(chaineCs).join(', ')} })`).join(', ')} };`);
 
 /** `Humalis/Vision.cs` : P/Invoke C# vers `humalis-vision.dll` + méthodes `V.Vision*` et `V.PlusGrandeDe`. */
 export const VISION_CS = String.raw`// Produit par Humalis : la vision (S7) sur Windows par P/Invoke vers humalis-vision.dll (OpenCV ${VERSION_OPENCV}).
@@ -572,38 +577,37 @@ public static partial class V
         finally { VisionNatif.hv_liberer_image(img); }
     }
 
+    /// <summary>Les modèles du programme, déclarés dans humalis.modeles.json à la compilation.</summary>
+    private static readonly Dictionary<string, (string Sha256, string[] Etiquettes)> ModelesVision = new(StringComparer.Ordinal) { };
+
+    /// <summary>Le modèle que l'application emporte ; sinon, celui du projet. Son empreinte est vérifiée ensuite.</summary>
+    private static byte[] ContenuDuModeleVision(string modele, string sha)
+    {
+        using var emporte = typeof(V).Assembly.GetManifestResourceStream("humalis.vision-" + sha);
+        if (emporte is not null)
+        {
+            var octets = new byte[emporte.Length];
+            emporte.ReadExactly(octets);
+            return octets;
+        }
+        var info = new FileInfo(Path.GetFullPath(modele));
+        if (!info.Exists) throw new InvalidOperationException($"le modèle « {modele} » est introuvable.");
+        if (info.Length > TailleMaxModeleVision) throw new InvalidOperationException("le modèle ONNX dépasse la taille maximale autorisée.");
+        return File.ReadAllBytes(info.FullName);
+    }
+
     public static Liste VisionObjets(object? source, object? modeleObj)
     {
         var modele = Brut(modeleObj).Trim();
         Chemins.DuProjet(modele);
         if (!modele.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("chemin de modèle ONNX interdit : utilisez un chemin relatif .onnx dans le projet.");
-        var racine = Path.GetFullPath(Directory.GetCurrentDirectory());
-        var manifesteChemin = Path.Combine(racine, "humalis.modeles.json");
-        if (!File.Exists(manifesteChemin))
-            throw new InvalidOperationException($"fichier « humalis.modeles.json » introuvable pour vérifier le modèle « {modele} ».");
-        Chemins.DuProjet("humalis.modeles.json");
-        using var doc = JsonDocument.Parse(File.ReadAllText(manifesteChemin));
-        if (!doc.RootElement.TryGetProperty(modele, out var entree) || !entree.TryGetProperty("sha256", out var shaProp))
+        // L'empreinte et les étiquettes viennent de la compilation, jamais d'un fichier posé à côté du modèle.
+        if (!ModelesVision.TryGetValue(modele, out var regle))
             throw new InvalidOperationException($"le modèle « {modele} » n'est pas déclaré avec son empreinte sha256 dans humalis.modeles.json.");
-        var sha = (shaProp.GetString() ?? "").Trim().ToLowerInvariant();
-        if (sha.Length != 64) throw new InvalidOperationException($"empreinte sha256 invalide pour « {modele} » dans humalis.modeles.json.");
-        string? etiq = null;
-        if (entree.TryGetProperty("etiquettes", out var etProp) && etProp.ValueKind == JsonValueKind.Array)
-        {
-            var noms = new List<string>();
-            foreach (var el in etProp.EnumerateArray()) noms.Add(el.GetString() ?? "");
-            etiq = string.Join("\n", noms);
-        }
-        var cible = Path.GetFullPath(Path.Combine(racine, modele));
-        var prefixe = racine.EndsWith(Path.DirectorySeparatorChar) ? racine : racine + Path.DirectorySeparatorChar;
-        if (!cible.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("le chemin du modèle ONNX ne peut pas sortir du projet.");
-        var infoMod = new FileInfo(cible);
-        if (!infoMod.Exists) throw new InvalidOperationException($"le modèle « {modele} » est introuvable.");
-        if (infoMod.Length > TailleMaxModeleVision)
-            throw new InvalidOperationException("le modèle ONNX dépasse la taille maximale autorisée.");
-        var modOctets = File.ReadAllBytes(cible);
+        var sha = regle.Sha256;
+        var etiq = regle.Etiquettes.Length > 0 ? string.Join("\n", regle.Etiquettes) : null;
+        var modOctets = ContenuDuModeleVision(modele, sha);
         var img = DecoderVision(source);
         try
         {

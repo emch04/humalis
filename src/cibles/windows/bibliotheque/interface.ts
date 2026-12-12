@@ -653,7 +653,7 @@ public static class UI
                 var distante = chemin.StartsWith("https://", StringComparison.Ordinal) || chemin.StartsWith("http://", StringComparison.Ordinal);
                 var locale = chemin.StartsWith("file:", StringComparison.Ordinal);
                 var uri = distante || locale ? new Uri(chemin) : new Uri("pack://application:,,,/Ressources/" + chemin.TrimStart('.', '/').Replace('\\', '/'));
-                if (locale) Chemins.DUneFiche(uri.LocalPath);
+                if (locale) Chemins.DeCetteMachine(uri.LocalPath);
                 if (chemin.Length == 0) image.Source = null;
                 else if (chemin.Split('?')[0].EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
                 {

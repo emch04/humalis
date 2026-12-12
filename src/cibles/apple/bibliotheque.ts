@@ -1372,7 +1372,58 @@ export function variantesQuiLevent(source: string): string {
   return `\n// ─── Les mêmes outils, qui lèvent l'erreur au lieu d'arrêter l'application (« essayer », « throws ») ───\n\n${variantes.join('\n\n')}\n`;
 }
 
-export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + MATHS_EXACTES_SWIFT + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT);
+const REPONSE_BORNEE_SWIFT = String.raw`
+/**
+ * Une réponse du réseau lue d'un coup, jamais plus grosse que ce plafond : « data(for:) » garderait en entier un corps sans
+ * fin, jusqu'à l'arrêt de l'application. Au-delà, la lecture s'arrête et lève « dataLengthExceedsMaximum ».
+ */
+final class ReponseBorneeHumalis: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let octetsMax: Int
+    private let verrou = NSLock()
+    private var donnees = Data()
+    private var tropLong = false
+    private var suite: CheckedContinuation<(Data, URLResponse), any Error>?
+    private var tache: URLSessionDataTask?
+
+    private init(_ octetsMax: Int) { self.octetsMax = octetsMax }
+
+    static func lire(_ requete: URLRequest, _ session: URLSession = .shared, octetsMax: Int = 67_108_864) async throws -> (Data, URLResponse) {
+        let lecture = ReponseBorneeHumalis(octetsMax)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { suite in
+                let tache = session.dataTask(with: requete)
+                tache.delegate = lecture
+                lecture.verrou.withLock { lecture.suite = suite; lecture.tache = tache }
+                tache.resume()
+                if Task.isCancelled { tache.cancel() }
+            }
+        } onCancel: {
+            lecture.verrou.withLock { lecture.tache }?.cancel()
+        }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive recues: Data) {
+        let trop = verrou.withLock {
+            if donnees.count + recues.count > octetsMax { tropLong = true; donnees = Data() } else if !tropLong { donnees.append(recues) }
+            return tropLong
+        }
+        if trop { dataTask.cancel() }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError erreur: (any Error)?) {
+        let (suite, donnees, trop) = verrou.withLock { () -> (CheckedContinuation<(Data, URLResponse), any Error>?, Data, Bool) in
+            defer { self.suite = nil; tache = nil }
+            return (self.suite, self.donnees, tropLong)
+        }
+        if trop { suite?.resume(throwing: URLError(.dataLengthExceedsMaximum)) }
+        else if let erreur { suite?.resume(throwing: erreur) }
+        else if let reponse = task.response { suite?.resume(returning: (donnees, reponse)) }
+        else { suite?.resume(throwing: URLError(.badServerResponse)) }
+    }
+}
+`;
+
+export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + MATHS_EXACTES_SWIFT + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + STATISTIQUES_SWIFT + EDO_SWIFT) + REPONSE_BORNEE_SWIFT;
 
 export const FORMATS_SWIFT = String.raw`// Produit par Humalis : les nombres, les dates et les montants, comme sur les autres cibles.
 import Foundation

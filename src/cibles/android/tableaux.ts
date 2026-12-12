@@ -1010,7 +1010,10 @@ fun cheminTableauHumalis(v: Any?): Any? = when (v) {
             throw IllegalArgumentException("le fichier « ${'$'}v » n'est pas dans l'application.")
         }
     }
-    is Map<*, *> -> (v["chemin"] as? String) ?: throw RienAMontrerHumalis()
+    is Map<*, *> -> {
+        val chemin = (v["chemin"] as? String) ?: throw RienAMontrerHumalis()
+        FichiersGardes.ouvrir(chemin)?.path ?: throw IllegalArgumentException("ce fichier n'est pas gardé par l'application.")
+    }
     else -> v
 }
 

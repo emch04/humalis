@@ -577,7 +577,7 @@ object JeuHumalis {
         images[source] = null
         thread {
             val octets = try {
-                if (estAdresse(source)) URL(source).openStream().use { it.readBytes() } else Appli.contexte.assets.open(source).use { it.readBytes() }
+                if (estAdresse(source)) URL(source).openStream().use { octetsBornes(it) } else Appli.contexte.assets.open(source).use { it.readBytes() }
             } catch (e: Exception) { null }
             images[source] = octets?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
             redessiner()

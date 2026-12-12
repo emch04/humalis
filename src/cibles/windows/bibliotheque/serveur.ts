@@ -313,7 +313,7 @@ public static class Session
     private static readonly Signal recue = new(false);
     private static Task? demande;
     private static Task<bool>? renouvellement;
-    private static readonly HttpClient http = new(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
+    private static readonly HttpClient http = new(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 8_388_608 };
 
     public static string? Jeton => Coffre.Lire(CleJeton);
 
@@ -387,6 +387,12 @@ public static class Session
             }
             // Le renouvellement n'a pas pu se faire sans être refusé : une coupure.
             if (reponse.StatusCode == HttpStatusCode.Unauthorized && Coffre.Lire(CleRenouvellement) is not null)
+            {
+                personne.Ecrire(PersonneConnue());
+                return;
+            }
+            // Un serveur en panne ou débordé ne dit pas qui est là : comme une coupure, on reste le compte qu'on était.
+            if ((int)reponse.StatusCode is 429 or >= 500)
             {
                 personne.Ecrire(PersonneConnue());
                 return;
