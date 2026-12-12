@@ -225,7 +225,7 @@ describe('cible Unreal (U6) : le projet d\'un jeu interactif', () => {
     expect(logique).toContain('jeu_.bouton("a", 3)');
     expect(logique).toContain('jeu_.vibrer(hm::Valeur(0.2), 3)');
     const moteur = fichiers.get('Source/Duel/HumalisJeu.cpp')!;
-    expect(moteur).toContain('UGameplayStatics::CreatePlayer(&Jeu, i, true)');
+    expect(moteur).toContain('UGameplayStatics::CreatePlayer(ActeurJeu, i, true)');
     expect(moteur).toContain('SetForceDisableSplitscreen(true)');
     // Un jeu qui ne lit que la première manette n'a qu'un joueur.
     expect(projet(lire('garage/garage.humalis'), 'garage').fichiers.get('Source/Garage/HumalisLogique.h')!).toContain('static constexpr int manettes = 1;');
