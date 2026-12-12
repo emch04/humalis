@@ -190,13 +190,33 @@ public static class IaServeur
     /// Une image jointe (« avec l'image photo ») : fichier choisi, adresse data:;base64, ou chemin local ;
     /// 5 Mo au plus, JPEG, PNG, WebP ou GIF. Le serveur revérifie ses octets.
     /// </summary>
+    private const long TailleMaxImage = 5 * 1024 * 1024;
+
+    /// <summary>
+    /// Les octets d'une image désignée par un chemin, par la règle commune des chemins : un fichier choisi par la personne
+    /// s'ouvre où qu'il soit ; un chemin venu d'ailleurs (une fiche du serveur, un texte) ne mène ni à un partage réseau, ni à
+    /// un périphérique, ni hors du projet. Trop grosse, elle est refusée sans être lue.
+    /// </summary>
+    private static byte[]? OctetsDuFichier(string chemin)
+    {
+        try
+        {
+            var sur = Chemins.DUneFiche(chemin);
+            if (!File.Exists(sur)) return null;
+            if (new FileInfo(sur).Length > TailleMaxImage) throw new ErreurHumalis("L'image dépasse 5 Mo.");
+            return File.ReadAllBytes(sur);
+        }
+        catch (ErreurHumalis) { throw; }
+        catch (Exception) { return null; }
+    }
+
     public static Fiche ImageIa(object? valeur)
     {
         byte[]? octets = null;
         var type = "";
-        if (valeur is Fiche fiche && V.Champ(fiche, "chemin") is string chemin && File.Exists(chemin))
+        if (valeur is Fiche fiche && V.Champ(fiche, "chemin") is string chemin)
         {
-            try { octets = File.ReadAllBytes(chemin); } catch (Exception) { octets = null; }
+            octets = OctetsDuFichier(chemin);
             type = V.T(V.Champ(fiche, "mime"));
         }
         else if (V.T(valeur) is { Length: > 0 } texte)
@@ -214,16 +234,16 @@ public static class IaServeur
                     }
                 }
             }
-            else if (File.Exists(texte))
+            else if (OctetsDuFichier(texte) is { } lus)
             {
-                try { octets = File.ReadAllBytes(texte); } catch (Exception) { octets = null; }
+                octets = lus;
                 var ext = Path.GetExtension(texte).ToLowerInvariant();
                 type = ext switch { ".png" => "image/png", ".webp" => "image/webp", ".gif" => "image/gif", ".jpg" or ".jpeg" => "image/jpeg", _ => "" };
             }
         }
         if (octets is null || octets.Length == 0) throw new ErreurHumalis("Aucune image à joindre.");
         if (!TypesImage.Contains(type)) throw new ErreurHumalis("L'image doit être une image JPEG, PNG, WebP ou GIF.");
-        if (octets.Length > 5 * 1024 * 1024) throw new ErreurHumalis("L'image dépasse 5 Mo.");
+        if (octets.Length > TailleMaxImage) throw new ErreurHumalis("L'image dépasse 5 Mo.");
         return V.FicheDe(("type", type), ("donnees", Convert.ToBase64String(octets)));
     }
 

@@ -253,6 +253,7 @@ public static class Parole
     /// </summary>
     public static float[] DecoderWav16k(string chemin)
     {
+        chemin = CheminSur(chemin);
         if (!File.Exists(chemin)) throw new ErreurHumalis(${cs(MESSAGES_PAROLE.pasUnSon)});
         var info = new FileInfo(chemin);
         if (info.Length == 0) throw new ErreurHumalis(${cs(MESSAGES_PAROLE.vide)});
@@ -368,6 +369,16 @@ public static class Parole
         return sortie;
     }
 
+    /// <summary>
+    /// Le chemin d'un son, par la règle commune des chemins : un fichier choisi ou enregistré par la personne s'ouvre où qu'il
+    /// soit ; un chemin venu d'ailleurs ne mène ni à un partage réseau, ni à un périphérique, ni hors du projet.
+    /// </summary>
+    private static string CheminSur(string chemin)
+    {
+        try { return Chemins.DUneFiche(chemin); }
+        catch (Exception) { throw new ErreurHumalis(${cs(MESSAGES_PAROLE.pasUnSon)}); }
+    }
+
     private static async Task<float[]> ChargerEchantillons16k(string chemin)
     {
         if (chemin.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
@@ -410,8 +421,10 @@ public static class Parole
     {
         try
         {
-            if (fichier is not Fiche f || V.Champ(f, "chemin") is not string chemin || !File.Exists(chemin))
+            if (fichier is not Fiche f || V.Champ(f, "chemin") is not string recu)
                 throw new ErreurHumalis(${cs(MESSAGES_PAROLE.pasUnSon)});
+            var chemin = CheminSur(recu);
+            if (!File.Exists(chemin)) throw new ErreurHumalis(${cs(MESSAGES_PAROLE.pasUnSon)});
             var mime = V.T(V.Champ(f, "mime"));
             if (mime.Length > 0 && !mime.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) && !mime.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
                 throw new ErreurHumalis(${cs(MESSAGES_PAROLE.pasUnSon)});
