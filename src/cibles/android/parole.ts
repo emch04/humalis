@@ -12,6 +12,7 @@ import { DUREE_MAX_SECONDES, MESSAGES_PAROLE, TAUX_PAROLE, emploiDeLaParole, lan
 import { TAILLE_MAX_MO_DEFAUT, type ReglageModeleIa } from '../commun/ia-appareil.js';
 import { adresseServeur } from './projet.js';
 import { VERSION_WHISPER } from '../commun/whisper-natif.js';
+import { TEXTE_JNI_CPP } from '../commun/jni-texte.js';
 import { chaineKotlin } from './noms.js';
 
 export const utiliseParoleAndroid = (application: Application): boolean => {
@@ -495,24 +496,22 @@ export const WHISPER_HUMALIS_JNI_CPP = String.raw`// Produit par Humalis : whisp
 
 #include "whisper.h"
 
+${TEXTE_JNI_CPP}
 // whisper.cpp et ggml écrivent leur journal : rien dans le journal de l'application.
 static void silence(enum ggml_log_level, const char *, void *) {}
 
 static jstring transcrire(JNIEnv * env, jclass, jstring chemin, jfloatArray audio, jstring langue, jint fils) {
     whisper_log_set(silence, nullptr);
-    const char * cheminC = env->GetStringUTFChars(chemin, nullptr);
+    const HumalisTexteJava cheminC = humalis_texte_java(env, chemin);
     whisper_context_params reglages = whisper_context_default_params();
     reglages.use_gpu = false;
-    whisper_context * contexte = whisper_init_from_file_with_params(cheminC, reglages);
-    env->ReleaseStringUTFChars(chemin, cheminC);
+    whisper_context * contexte = whisper_init_from_file_with_params(cheminC.texte.c_str(), reglages);
     if (contexte == nullptr) return nullptr;
 
     const jsize n = env->GetArrayLength(audio);
     std::vector<float> echantillons(static_cast<size_t>(n));
     env->GetFloatArrayRegion(audio, 0, n, echantillons.data());
-    const char * langueC = env->GetStringUTFChars(langue, nullptr);
-    std::string nomLangue(langueC);
-    env->ReleaseStringUTFChars(langue, langueC);
+    const std::string nomLangue = humalis_texte_java(env, langue).texte;
 
     whisper_full_params parametres = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     parametres.print_realtime = false;
@@ -530,7 +529,8 @@ static jstring transcrire(JNIEnv * env, jclass, jstring chemin, jfloatArray audi
         for (int i = 0; i < segments; ++i) texte += whisper_full_get_segment_text(contexte, i);
     }
     whisper_free(contexte);
-    return reussi ? env->NewStringUTF(texte.c_str()) : nullptr;
+    // Le texte de whisper.cpp est fait d'octets de jetons : passé en UTF-16, jamais par NewStringUTF (voir jni-texte.ts).
+    return reussi ? humalis_chaine_java(env, texte.c_str()) : nullptr;
 }
 
 JNIEXPORT jint JNI_OnLoad(JavaVM * vm, void *) {

@@ -106,3 +106,11 @@ export function modele(relatif: string): string {
   if (!dossier) throw new Error(`HUMALIS_MODELES n'est pas réglé : il faut le dossier des modèles (${relatif})`);
   return exiger(join(dossier, relatif));
 }
+
+/** Le JDK (pour jni.h seulement) : JAVA_HOME, sinon celui que désigne macOS ; absent : l'essai échoue avec la raison. */
+export function jdk(): string {
+  if (process.env.JAVA_HOME) return process.env.JAVA_HOME;
+  const r = spawnSync('/usr/libexec/java_home', [], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error('aucun JDK trouvé (JAVA_HOME ou /usr/libexec/java_home) : il faut jni.h');
+  return r.stdout.trim();
+}

@@ -16,6 +16,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import type { Application } from '../../ri/types.js';
+import { TEXTE_JNI_CPP } from './jni-texte.js';
 
 /** llama.cpp b10400 (licence MIT) : dernière version officielle incluant la tranche simulateur iOS dans son XCFramework. */
 export const VERSION_LLAMA_CPP = 'b10400';
@@ -901,6 +902,7 @@ export const LLAMA_HUMALIS_JNI_CPP = `// Produit par Humalis : pont JNI vers lla
 #include <string>
 #include <vector>
 
+${TEXTE_JNI_CPP}
 struct ContexteCallbackJni {
     JNIEnv *env;
     jobject callback;
@@ -910,7 +912,7 @@ struct ContexteCallbackJni {
 static void relayer_morceau_jni(const char *texte_utf8, void *ctx) {
     if (!texte_utf8 || !ctx) return;
     auto *c = static_cast<ContexteCallbackJni *>(ctx);
-    jstring js = c->env->NewStringUTF(texte_utf8);
+    jstring js = humalis_chaine_java(c->env, texte_utf8);
     if (js) {
         c->env->CallVoidMethod(c->callback, c->methode, js);
         c->env->DeleteLocalRef(js);
@@ -918,9 +920,8 @@ static void relayer_morceau_jni(const char *texte_utf8, void *ctx) {
 }
 
 static void jni_init(JNIEnv *env, jclass, jstring jDossier) {
-    const char *dossier = jDossier ? env->GetStringUTFChars(jDossier, nullptr) : nullptr;
-    humalis_llama_init(dossier);
-    if (dossier) env->ReleaseStringUTFChars(jDossier, dossier);
+    const HumalisTexteJava dossier = humalis_texte_java(env, jDossier);
+    humalis_llama_init(dossier.c());
 }
 
 static jstring jni_generer(
@@ -932,10 +933,10 @@ static jstring jni_generer(
     jstring jGrammaire,
     jint maxTokens,
     jobject callback) {
-    const char *chemin = jChemin ? env->GetStringUTFChars(jChemin, nullptr) : nullptr;
-    const char *consigne = jConsigne ? env->GetStringUTFChars(jConsigne, nullptr) : nullptr;
-    const char *invite = jInvite ? env->GetStringUTFChars(jInvite, nullptr) : nullptr;
-    const char *grammaire = jGrammaire ? env->GetStringUTFChars(jGrammaire, nullptr) : nullptr;
+    const HumalisTexteJava chemin = humalis_texte_java(env, jChemin);
+    const HumalisTexteJava consigne = humalis_texte_java(env, jConsigne);
+    const HumalisTexteJava invite = humalis_texte_java(env, jInvite);
+    const HumalisTexteJava grammaire = humalis_texte_java(env, jGrammaire);
 
     ContexteCallbackJni cbCtx{env, callback, nullptr};
     if (callback) {
@@ -946,23 +947,18 @@ static jstring jni_generer(
 
     char erreur[512] = {0};
     int rc = humalis_llama_generer(
-        chemin,
-        consigne,
-        invite,
-        grammaire,
+        chemin.c(),
+        consigne.c(),
+        invite.c(),
+        grammaire.c(),
         static_cast<int>(maxTokens),
         cbCtx.methode ? relayer_morceau_jni : nullptr,
         &cbCtx,
         erreur,
         static_cast<int>(sizeof(erreur)));
 
-    if (chemin) env->ReleaseStringUTFChars(jChemin, chemin);
-    if (consigne) env->ReleaseStringUTFChars(jConsigne, consigne);
-    if (invite) env->ReleaseStringUTFChars(jInvite, invite);
-    if (grammaire) env->ReleaseStringUTFChars(jGrammaire, grammaire);
-
     if (rc == 0) return nullptr;
-    return env->NewStringUTF(erreur[0] ? erreur : "Erreur lors de l'exécution du modèle GGUF.");
+    return humalis_chaine_java(env, erreur[0] ? erreur : "Erreur lors de l'exécution du modèle GGUF.");
 }
 
 /** Une conversation entière (agents de l'appareil) : rôles et contenus, mis en forme par le gabarit du modèle. */
@@ -976,19 +972,24 @@ static jstring jni_generer_tours(
     jint maxTokens,
     jobject callback) {
     const jsize n = (jRoles && jContenus) ? env->GetArrayLength(jRoles) : 0;
-    if (n <= 0 || n != env->GetArrayLength(jContenus)) return env->NewStringUTF("Conversation vide ou mal formée.");
-    const char *chemin = jChemin ? env->GetStringUTFChars(jChemin, nullptr) : nullptr;
-    const char *grammaire = jGrammaire ? env->GetStringUTFChars(jGrammaire, nullptr) : nullptr;
-    std::vector<jstring> chaines;
+    if (n <= 0 || n != env->GetArrayLength(jContenus)) return humalis_chaine_java(env, "Conversation vide ou mal formée.");
+    const HumalisTexteJava chemin = humalis_texte_java(env, jChemin);
+    const HumalisTexteJava grammaire = humalis_texte_java(env, jGrammaire);
+    // Chaque texte est copié en UTF-8, puis sa référence locale rendue tout de suite.
+    std::vector<HumalisTexteJava> textes;
+    textes.reserve(static_cast<size_t>(2 * n));
+    for (jsize i = 0; i < n; ++i) {
+        for (jobjectArray tableau : {jRoles, jContenus}) {
+            auto chaine = static_cast<jstring>(env->GetObjectArrayElement(tableau, i));
+            textes.push_back(humalis_texte_java(env, chaine));
+            if (chaine) env->DeleteLocalRef(chaine);
+        }
+    }
     std::vector<const char *> roles;
     std::vector<const char *> contenus;
     for (jsize i = 0; i < n; ++i) {
-        auto r = static_cast<jstring>(env->GetObjectArrayElement(jRoles, i));
-        auto c = static_cast<jstring>(env->GetObjectArrayElement(jContenus, i));
-        chaines.push_back(r);
-        chaines.push_back(c);
-        roles.push_back(r ? env->GetStringUTFChars(r, nullptr) : nullptr);
-        contenus.push_back(c ? env->GetStringUTFChars(c, nullptr) : nullptr);
+        roles.push_back(textes[static_cast<size_t>(2 * i)].c());
+        contenus.push_back(textes[static_cast<size_t>(2 * i + 1)].c());
     }
 
     ContexteCallbackJni cbCtx{env, callback, nullptr};
@@ -999,29 +1000,19 @@ static jstring jni_generer_tours(
     }
     char erreur[512] = {0};
     int rc = humalis_llama_generer_tours(
-        chemin,
+        chemin.c(),
         roles.data(),
         contenus.data(),
         static_cast<int>(n),
-        grammaire,
+        grammaire.c(),
         static_cast<int>(maxTokens),
         cbCtx.methode ? relayer_morceau_jni : nullptr,
         &cbCtx,
         erreur,
         static_cast<int>(sizeof(erreur)));
 
-    for (jsize i = 0; i < n; ++i) {
-        jstring r = chaines[static_cast<size_t>(2 * i)];
-        jstring c = chaines[static_cast<size_t>(2 * i + 1)];
-        if (r && roles[static_cast<size_t>(i)]) env->ReleaseStringUTFChars(r, roles[static_cast<size_t>(i)]);
-        if (c && contenus[static_cast<size_t>(i)]) env->ReleaseStringUTFChars(c, contenus[static_cast<size_t>(i)]);
-        if (r) env->DeleteLocalRef(r);
-        if (c) env->DeleteLocalRef(c);
-    }
-    if (chemin) env->ReleaseStringUTFChars(jChemin, chemin);
-    if (grammaire) env->ReleaseStringUTFChars(jGrammaire, grammaire);
     if (rc == 0) return nullptr;
-    return env->NewStringUTF(erreur[0] ? erreur : "Erreur lors de l'exécution du modèle GGUF.");
+    return humalis_chaine_java(env, erreur[0] ? erreur : "Erreur lors de l'exécution du modèle GGUF.");
 }
 
 static const JNINativeMethod METHODES[] = {

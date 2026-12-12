@@ -3,21 +3,13 @@
  * faux JNIEnv borné, compilé avec humalis-optim.c et le HiGHS du cache sous AddressSanitizer et
  * UndefinedBehaviorSanitizer : tableaux de longueurs incohérentes, décalages de contraintes hors des termes.
  */
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fichiersOptimAndroid } from '../../src/cibles/android/optim.js';
-import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, lancer } from './aide-moteurs.js';
+import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, jdk, lancer } from './aide-moteurs.js';
 
 const ICI = new URL('.', import.meta.url).pathname;
-/** Le JDK (pour jni.h seulement) : JAVA_HOME, sinon celui que désigne macOS. */
-function jdk(): string {
-  if (process.env.JAVA_HOME) return process.env.JAVA_HOME;
-  const r = spawnSync('/usr/libexec/java_home', [], { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error('aucun JDK trouvé (JAVA_HOME ou /usr/libexec/java_home) : il faut jni.h');
-  return r.stdout.trim();
-}
 const JDK = jdk();
 
 const BANC = `#include "faux-jni.h"
@@ -41,7 +33,7 @@ int main(int argc, char **argv) {
   JNIEnv *env = faux_jni_env();
   jstring r = Java_org_essai_OptimHumalis_nativeResoudre(env, nullptr, -1, 0.0, D(dbl(basses)), D(dbl(hautes)), D(dbl(couts)),
     J(ent(sortes)), J(ent(offsets)), J(ent(indices)), D(dbl(coeffs)), D(dbl(cb)), D(dbl(ch)), 5.0);
-  std::printf("rendu=%s\\n", r ? reinterpret_cast<std::string *>(r)->c_str() : "(nul, exception en attente)");
+  std::printf("rendu=%s\\n", r ? faux_jni_texte(r).c_str() : "(nul, exception en attente)");
   std::printf("fautes JNI=%d\\n", faux_jni_appels_fautifs);
   return 0;
 }
