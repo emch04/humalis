@@ -66,6 +66,15 @@ export function presetsExport(options: OptionsExport): string {
   // Les fichiers que le jeu lit lui-même (FileAccess) et que Godot n'exporte pas seuls : terrains, cartes navigables,
   // placements des textures des modèles.
   const inclus = '*.hterr, *.hnav, modeles/placements.json';
+  const exclus = [
+    'exports/*', 'android/*', 'publier.sh', 'publier.ps1', 'LISEZMOI.md',
+    '*.humalis', 'override.cfg', '.env', '.env.*', '*.env',
+    '*.pem', '*.key', '*.p8', '*.p12', '*.pfx', '*.keystore', '*.jks', '*.mobileprovision',
+    'package.json', 'package-lock.json', 'tsconfig.json', 'firebase*.json',
+    'google-services.json', 'GoogleService-Info.plist',
+    '*?ecret*.json', '*?ecrets.*', '?ecrets/*', '*credential*', '*service-account*',
+    '*token*.json', '*jeton*.json', '*cle*.json', '*key*.json', '*auth*.json', '*config*.json',
+  ].join(', ');
   const icones = options.icones;
   // Android : les mêmes réglages pour l'APK et pour l'AAB du Play Store.
   const android = (gradle: boolean) => [
@@ -158,7 +167,7 @@ export function presetsExport(options: OptionsExport): string {
       'custom_features=""',
       'export_filter="all_resources"',
       `include_filter=${chaine(inclus)}`,
-      'exclude_filter="exports/*, android/*, publier.sh, publier.ps1, LISEZMOI.md"',
+      `exclude_filter=${chaine(exclus)}`,
       `export_path=${chaine(p.fichier(fichier))}`,
       '',
       `[preset.${i}.options]`,

@@ -105,7 +105,7 @@ describe('cible Godot (G9) — les préréglages d’exportation et publier.sh',
     // Aucune clé dans le projet : la signature vient de l'environnement, pour l'APK comme pour l'AAB.
     for (const preset of ['Android', 'Play Store']) for (const k of ['keystore/release', 'keystore/release_user', 'keystore/release_password']) expect(presets.get(preset)!.options.get(k)).toBe('""');
     // Le modèle de construction Android (android/build) n'est ni exporté ni suivi par Git.
-    expect(fichiers.get('export_presets.cfg')).toContain('exclude_filter="exports/*, android/*, publier.sh, publier.ps1, LISEZMOI.md"');
+    expect(fichiers.get('export_presets.cfg')).toContain('exclude_filter="exports/*, android/*, publier.sh, publier.ps1, LISEZMOI.md, ');
     expect(fichiers.get('.gitignore')).toContain('android/');
     // Godot 4.6 pose lui-même l'icône et les informations du .exe (sans rcedit).
     expect(presets.get('Windows')!.options.get('application/modify_resources')).toBe('true');

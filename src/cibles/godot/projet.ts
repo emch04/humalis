@@ -466,7 +466,7 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   if (icone.icones) for (const [chemin, contenu] of icone.icones.fichiers) fichiers.set(chemin, contenuBinaire(contenu));
   else fichiers.set('icon.svg', iconeDuJeu(scene));
   fichiers.set('publier.ps1', scriptPublierGodotWindows(options.nom));
-  fichiers.set('.gitignore', '# Le cache de Godot, recréé à chaque ouverture, les jeux exportés, et le modèle de construction Android\n# (installé par « sh publier.sh play »).\n.godot/\nexports/\nandroid/\n');
+  fichiers.set('.gitignore', '# Le cache de Godot, recréé à chaque ouverture, les jeux exportés, le modèle de construction Android\n# (installé par « sh publier.sh play »), et les clés ou variables locales.\n.godot/\nexports/\nandroid/\noverride.cfg\n.env\n.env.*\n*.env\n*.pem\n*.key\n*.p8\n*.p12\n*.pfx\n*.keystore\n*.jks\n');
   fichiers.set('LISEZMOI.md', lisezmoi(options, scene, jeu, Boolean(icone.icones)));
   const diagnostics = [...jeu.diagnostics, ...icone.diagnostics];
   const adresseSalons = options.serveur ?? SERVEUR_PAR_DEFAUT;
