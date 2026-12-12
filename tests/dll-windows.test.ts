@@ -326,6 +326,16 @@ describe.skipIf(!dotnetDisponible)('DLL Windows toutes prêtes : dotnet publish'
 
 /** La DLL d'aiguillage et le lecteur de DLL du script de construction, quand le compilateur croisé est là. */
 describe('DLL Windows toutes prêtes : les contrôles de la construction', () => {
+  it('refuse une DLL qui dépend de Visual C++ ou qui emploie le réseau, même chargé plus tard par son nom', async () => {
+    const { defautsImportations } = await import(new URL('../scripts/dll-windows/lire-pe.mjs', import.meta.url).href) as { defautsImportations: (i: string[], b: Buffer) => string[] };
+    const rien = Buffer.from('calcul');
+    expect(defautsImportations(['KERNEL32.dll', 'api-ms-win-crt-heap-l1-1-0.dll', 'imagehlp.dll'], rien)).toEqual([]);
+    expect(defautsImportations(['MSVCP140.dll'], rien).join()).toMatch(/dépend de MSVCP140\.dll, absente d'un Windows neuf/);
+    expect(defautsImportations(['WS2_32.dll'], rien).join()).toMatch(/emploie le réseau \(ws2_32\)/);
+    expect(defautsImportations([], Buffer.from('WinHttp.dll')).join()).toMatch(/emploie le réseau \(winhttp\)/);
+    expect(defautsImportations([], Buffer.from('wininet.dll', 'utf16le')).join()).toMatch(/emploie le réseau \(wininet\)/);
+  });
+
   it('lire-pe refuse ce qui n’est pas une DLL Windows', async () => {
     const { lirePe } = await import(new URL('../scripts/dll-windows/lire-pe.mjs', import.meta.url).href) as { lirePe: (b: Buffer) => unknown };
     expect(() => lirePe(Buffer.alloc(200))).toThrow(/DLL Windows/);

@@ -35,7 +35,7 @@ import { preparerSourcesHighs } from '../src/cibles/commun/optim-natif.ts';
 import { preparerEnTetesBoost, preparerSourcesSymEngine } from '../src/cibles/commun/symbolique-natif.ts';
 import { VERSION_LLAMA_CPP, VERSION_ONNX_RUNTIME } from '../src/cibles/commun/ia-natif.ts';
 import { assurerBasis, dossierCacheBasis } from '../src/cibles/commun/textures-natif.ts';
-import { lirePe } from './dll-windows/lire-pe.mjs';
+import { defautsImportations, lirePe } from './dll-windows/lire-pe.mjs';
 import { ENVELOPPES, empreinteDesSources } from './dll-windows/sources.mjs';
 
 const ICI = dirname(fileURLToPath(import.meta.url));
@@ -530,15 +530,11 @@ const CONSTRUIRE = { onnx: construireOnnx, ortools: construireOrTools, optim: co
 
 // ─── Contrôles ───────────────────────────────────────────────────────────
 
-/** Ce qu'un Windows 10 ou 11 neuf contient toujours. Le redistribuable Visual C++ n'en fait pas partie. */
-const DE_WINDOWS = /^(kernel32|advapi32|user32|gdi32|shell32|ole32|oleaut32|ws2_32|bcrypt|dbghelp|setupapi|dxgi|imagehlp|ntdll|shlwapi|crypt32|psapi|version|api-ms-win-[a-z0-9-]+)\.dll$/i;
-
 function controler(dll, arch) {
   const pe = lirePe(readFileSync(dll));
   const defauts = [];
   if (pe.architecture !== arch) defauts.push(`architecture ${pe.architecture} au lieu de ${arch}`);
-  const etrangeres = pe.importations.filter((i) => !DE_WINDOWS.test(i));
-  if (etrangeres.length > 0) defauts.push(`dépend de ${etrangeres.join(', ')}, absente d'un Windows neuf`);
+  defauts.push(...defautsImportations(pe.importations, readFileSync(dll)));
   const octets = readFileSync(dll).toString('latin1');
   for (const chemin of new Set([travail, dossierCacheHumalis(), resolve(ICI, '..'), homedir()].flatMap((d) => [d, existsSync(d) ? realpathSync.native(d) : d]))) {
     if (octets.includes(chemin)) defauts.push('contient un chemin de la machine de construction');

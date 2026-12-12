@@ -36,3 +36,20 @@ export function lirePe(d) {
   }
   return { architecture: machine === 0x8664 ? 'x64' : machine === 0xaa64 ? 'arm64' : `inconnue (0x${machine.toString(16)})`, importations, exportations };
 }
+
+/** Ce qu'un Windows 10 ou 11 neuf contient toujours. Le redistribuable Visual C++ n'en fait pas partie. */
+const DE_WINDOWS = /^(kernel32|advapi32|user32|gdi32|shell32|ole32|oleaut32|bcrypt|dbghelp|setupapi|dxgi|imagehlp|ntdll|shlwapi|crypt32|psapi|version|api-ms-win-[a-z0-9-]+)\.dll$/i;
+/** Les bibliothèques réseau de Windows : nos moteurs travaillent sur l'appareil, aucun n'a de raison d'en employer une. */
+const RESEAU = ['winhttp', 'wininet', 'ws2_32', 'wsock32', 'mswsock', 'dnsapi', 'urlmon', 'webio'];
+
+/** Les défauts des dépendances d'une DLL : absentes d'un Windows neuf, ou réseau (importé, ou nommé pour être chargé plus tard). */
+export function defautsImportations(importations, octets) {
+  const reseau = (i) => RESEAU.includes(i.toLowerCase().replace(/\.dll$/, ''));
+  const defauts = [];
+  const etrangeres = importations.filter((i) => !DE_WINDOWS.test(i) && !reseau(i));
+  if (etrangeres.length > 0) defauts.push(`dépend de ${etrangeres.join(', ')}, absente d'un Windows neuf`);
+  const brut = octets.toString('latin1').toLowerCase();
+  const nommees = RESEAU.filter((r) => importations.some((i) => reseau(i) && i.toLowerCase().startsWith(r)) || brut.includes(`${r}.dll`) || brut.includes([...`${r}.dll`].join('\0')));
+  if (nommees.length > 0) defauts.push(`emploie le réseau (${nommees.join(', ')}), alors qu'elle travaille sur l'appareil`);
+  return defauts;
+}
