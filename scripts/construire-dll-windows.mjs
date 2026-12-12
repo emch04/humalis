@@ -15,6 +15,7 @@
  *   --epingler         écrit la table des empreintes (src/cibles/windows/dll-pretes-empreintes.ts) ; seul, sans rien
  *                      reconstruire si la sortie est complète
  *   --revision <nom>   la révision des DLL, dans leur adresse (celle de la table par défaut)
+ *   --emplois <n>      nombre de compilations en même temps (huit au plus par défaut)
  *   --garder           reprend une construction commencée au lieu de repartir de zéro
  *
  * Il faut : CMake 3.28 ou plus, tar, curl et (pour ONNX Runtime) Python 3. Le compilateur, Ninja et les sources sont
@@ -108,6 +109,7 @@ const drapeau = (nom) => {
 const architectureDemandee = option('architecture');
 const travail = resolve(option('travail') ?? join(dossierCacheHumalis(), 'dll-windows-construction'));
 const sortie = resolve(option('sortie') ?? join(travail, 'sortie'));
+const emploisDemandes = option('emplois');
 const garder = drapeau('garder');
 const epingler = drapeau('epingler');
 const TABLE = join(ICI, '..', 'src', 'cibles', 'windows', 'dll-pretes-empreintes.ts');
@@ -202,7 +204,7 @@ set(CMAKE_SHARED_LINKER_FLAGS_INIT "-static")
   return fichier;
 }
 
-const emplois = String(Math.max(1, Math.min(8, cpus().length - 2)));
+const emplois = String(Math.max(1, Number(emploisDemandes) || Math.min(8, cpus().length - 2)));
 
 function cmake(sources, construction, arch, reglages, { cibles = [], drapeaux = [], drapeauxCxx = [], installer = false } = {}) {
   if (!garder) rmSync(construction, { recursive: true, force: true });
@@ -402,19 +404,18 @@ function construireVision(arch) {
       'OPENCV_ALLOW_DOWNLOADS', 'WITH_VTK', 'WITH_FFMPEG', 'WITH_GSTREAMER', 'WITH_MSMF', 'WITH_DSHOW', 'WITH_WIN32UI', 'WITH_1394', 'WITH_ADE', 'WITH_TBB', 'WITH_OPENMP',
       'WITH_OBSENSOR', 'OPENCV_GENERATE_PKGCONFIG'].map((o) => `-D${o}=OFF`),
     ...['WITH_PROTOBUF', 'BUILD_PROTOBUF', 'WITH_QUIRC', 'BUILD_ZLIB', 'BUILD_PNG', 'BUILD_JPEG', 'BUILD_WEBP', 'WITH_PNG', 'WITH_JPEG', 'WITH_WEBP'].map((o) => `-D${o}=ON`)];
-  // La première configuration écrit la fiche de construction (date, chemins) : elle est remplacée avant de compiler.
+  // Chaque configuration récrit la fiche de construction (date, chemins) : elle est remplacée avant de compiler, même
+  // quand on reprend une construction commencée (--garder).
   if (!garder) rmSync(c, { recursive: true, force: true });
   mkdirSync(m, { recursive: true });
-  if (!existsSync(join(m, 'build.ninja'))) {
-    execFileSync('cmake', ['-S', sources, '-B', m, '-G', 'Ninja', `-DCMAKE_MAKE_PROGRAM=${outils.ninja}`, `-DCMAKE_TOOLCHAIN_FILE=${chaineCmake(arch)}`, '-DCMAKE_BUILD_TYPE=Release', ...reglages], { stdio: 'inherit' });
-    const fiche = join(m, 'modules', 'core', 'version_string.inc');
-    if (!existsSync(fiche)) throw new Error(`fiche de construction d'OpenCV introuvable : ${fiche}`);
-    writeFileSync(fiche, '"OpenCV 5.1.0 (Humalis, Windows)\\n"');
-    // Et les dossiers de construction, où OpenCV chercherait ses fichiers de données : il n'en a pas dans une application.
-    const dossiers = join(m, 'opencv_data_config.hpp');
-    if (!existsSync(dossiers)) throw new Error(`dossiers de données d'OpenCV introuvables : ${dossiers}`);
-    writeFileSync(dossiers, '#define OPENCV_INSTALL_PREFIX ""\n#define OPENCV_DATA_INSTALL_PATH ""\n#define OPENCV_BUILD_DIR ""\n#define OPENCV_DATA_BUILD_DIR_SEARCH_PATHS ""\n#define OPENCV_INSTALL_DATA_DIR_RELATIVE ""\n');
-  }
+  execFileSync('cmake', ['-S', sources, '-B', m, '-G', 'Ninja', `-DCMAKE_MAKE_PROGRAM=${outils.ninja}`, `-DCMAKE_TOOLCHAIN_FILE=${chaineCmake(arch)}`, '-DCMAKE_BUILD_TYPE=Release', ...reglages], { stdio: 'inherit' });
+  const fiche = join(m, 'modules', 'core', 'version_string.inc');
+  if (!existsSync(fiche)) throw new Error(`fiche de construction d'OpenCV introuvable : ${fiche}`);
+  writeFileSync(fiche, '"OpenCV 5.1.0 (Humalis, Windows)\\n"');
+  // Et les dossiers de construction, où OpenCV chercherait ses fichiers de données : il n'en a pas dans une application.
+  const dossiers = join(m, 'opencv_data_config.hpp');
+  if (!existsSync(dossiers)) throw new Error(`dossiers de données d'OpenCV introuvables : ${dossiers}`);
+  writeFileSync(dossiers, '#define OPENCV_INSTALL_PREFIX ""\n#define OPENCV_DATA_INSTALL_PATH ""\n#define OPENCV_BUILD_DIR ""\n#define OPENCV_DATA_BUILD_DIR_SEARCH_PATHS ""\n#define OPENCV_INSTALL_DATA_DIR_RELATIVE ""\n');
   execFileSync('cmake', ['--build', m, '-j', emplois], { stdio: 'inherit' });
   execFileSync('cmake', ['--install', m], { stdio: 'inherit' });
   const e = join(c, 'enveloppe');
