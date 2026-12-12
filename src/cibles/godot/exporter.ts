@@ -12,6 +12,7 @@
  * coroutines) : le jeu se sert chez n'importe quel hébergeur, sans les en-têtes d'isolement que demandent les fils.
  */
 import { identifiantDe } from '../android/projet.js';
+import { chaineGd } from './gdscript.js';
 import type { IconesGodot } from './icones.js';
 
 export interface OptionsExport {
@@ -49,7 +50,7 @@ export function nomDeFichierExporte(nom: string): string {
 
 /** Une chaîne entre guillemets, comme Godot l'écrit dans ses fichiers de réglages. */
 function chaine(texte: string): string {
-  return '"' + texte.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  return chaineGd(texte);
 }
 
 /** L'identifiant Apple : lettres, chiffres, tirets et points (le tiret bas d'un identifiant Android devient un tiret). */

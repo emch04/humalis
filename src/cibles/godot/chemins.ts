@@ -13,6 +13,7 @@
  * carte. La carte de Humalis est déjà faite à la compilation, la même pour toutes les cibles.
  */
 import { lireHnav, type CarteNav } from '../../ri/navigation/hnav.js';
+import { chaineGd } from './gdscript.js';
 import { nombreTscn } from './jeux2d.js';
 
 export const CHEMINS_GD = String.raw`## Produit par Humalis : les chemins des scènes 3d, sur les cartes navigables (.hnav) construites à la compilation.
@@ -712,7 +713,7 @@ export function navigationTscn(octets: Uint8Array, nom: string): { ressource: st
     '[node name="CarteNavigable" type="NavigationRegion3D" parent="."]',
     'transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)',
     'navigation_mesh = SubResource("NavigationMesh_scene")',
-    `metadata/humalis_carte = "res://navigation/${nom}"`,
+    `metadata/humalis_carte = ${chaineGd(`res://navigation/${nom}`)}`,
   ].join('\n');
   return { ressource, noeud };
 }

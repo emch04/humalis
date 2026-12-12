@@ -14,7 +14,7 @@ import type { Action, Application, Ecran, Gestionnaire, NoeudVue, Option, TypeVa
 import type { ActionSonRI, EntreeParDessus, FormeRI, SceneRI, ValeurJeuRI } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import { ligneLocale } from '../../fichiers.js';
-import { GenerateurGd, Portee, chaineGd, nombreGd, nomGd } from './gdscript.js';
+import { GenerateurGd, Portee, chaineGd, commentaireGd, nombreGd, nomGd } from './gdscript.js';
 import { placeBandeauMesures } from '../commun/mesures-scene.js';
 
 /** Ce que la compilation d'un jeu 2D rend au projet. */
@@ -231,7 +231,7 @@ export class GenerateurJeu2d extends GenerateurGd {
   }
 
   protected origine(ligne: number): string {
-    return `(${this.source}, ligne ${ligneLocale(ligne)})`;
+    return `(${commentaireGd(this.source)}, ligne ${ligneLocale(ligne)})`;
   }
 
   // ─── Les formes de la scène ───────────────────────────────────────────
@@ -466,7 +466,7 @@ export class GenerateurJeu2d extends GenerateurGd {
   private dessiner(): string {
     const p = this.portee();
     const l = [
-      `## La scène « ${this.scene.nom} » ${this.origine(this.scene.ligne)} : ses formes, dans l'ordre du dessin.`,
+      `## La scène « ${commentaireGd(this.scene.nom)} » ${this.origine(this.scene.ligne)} : ses formes, dans l'ordre du dessin.`,
       'func _formes() -> Array:',
       '\tvar _dessin := []',
     ];
@@ -623,7 +623,7 @@ export class GenerateurJeu2d extends GenerateurGd {
   private interfaceGd(entrees: EntreeInterface[], diagnostics: Diagnostic[]): string {
     const p = this.portee();
     const l = [
-      `## L'interface de la page « ${this.ecran.nom} » ${this.origine(this.ecran.ligne)} : la page autour de la scène, puis « par-dessus la scene ».`,
+      `## L'interface de la page « ${commentaireGd(this.ecran.nom)} » ${this.origine(this.ecran.ligne)} : la page autour de la scène, puis « par-dessus la scene ».`,
       'func _interface() -> Array:',
       '\tvar _ui_l := []',
     ];
@@ -707,7 +707,7 @@ export class GenerateurJeu2d extends GenerateurGd {
       this.ligne = g.ligne;
       this.attentesPermises = attentes;
       try {
-        const code = this.fonctionDActions([`## ${titreG} ${this.origine(g.ligne)}`], nom, g.actions);
+        const code = this.fonctionDActions([`## ${commentaireGd(titreG)} ${this.origine(g.ligne)}`], nom, g.actions);
         if (/\bawait\b/.test(code)) {
           this.coroutines.add(nom);
           fonctionsGestionnaires.push(code.replace(`func ${nom}() -> void:`, `func ${nom}():`).replace(/^## (.*)$/m, '## $1 : il attend, il part donc en tâche'));
@@ -744,7 +744,7 @@ export class GenerateurJeu2d extends GenerateurGd {
     const ajouter = (...m: string[]) => morceaux.push(...m);
     ajouter(
       `extends ${this.troisD ? 'Node3D' : 'Node2D'}`,
-      `## Produit par Humalis depuis « ${this.source} » : le script racine de la scène « ${scene.nom} ».`,
+      `## Produit par Humalis depuis « ${commentaireGd(this.source)} » : le script racine de la scène « ${commentaireGd(scene.nom)} ».`,
       '## Il garde l\'état du jeu (les variables de la page), joue « a chaque image » 60 fois par seconde dans',
       '## _physics_process, puis redessine la scène : le nœud Formes est accordé avec les formes qu\'elle dessine.',
       '',
@@ -756,7 +756,7 @@ export class GenerateurJeu2d extends GenerateurGd {
       '',
     );
     if (ecran.etat.length || ecran.calculs.length) {
-      ajouter(`# ─── L'état de la page « ${ecran.nom} » ───`);
+      ajouter(`# ─── L'état de la page « ${commentaireGd(ecran.nom)} » ───`);
       for (const e of ecran.etat) ajouter(`var ${nomGd(e.nom)}${e.memorisee ? '  ## mémorisée : gardée d\'une partie à l\'autre' : ''}`);
       for (const c of ecran.calculs) ajouter(`var ${nomGd(c.nom)}  ## calculée à chaque changement`);
       ajouter('');
@@ -916,7 +916,7 @@ export class GenerateurJeu2d extends GenerateurGd {
     for (const e of ecran.etat) {
       depart.push({ type: 'affectation', nom: e.nom, valeur: e.initiale, ligne: e.ligne } as Action);
     }
-    morceaux.push(this.fonctionDActions([`## L'état de départ de la page « ${ecran.nom} » ${this.origine(ecran.ligne)}.`], '_etat_de_depart', depart));
+    morceaux.push(this.fonctionDActions([`## L'état de départ de la page « ${commentaireGd(ecran.nom)} » ${this.origine(ecran.ligne)}.`], '_etat_de_depart', depart));
     if (memorisees.length) {
       const l = morceaux.pop()!.split('\n');
       if (l[l.length - 1] === '\tpass') l.pop();

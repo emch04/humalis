@@ -14,6 +14,7 @@
  */
 import type { ContenuHscene, FormeHscene } from '../../ri/hscene.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
+import { chaineGd } from './gdscript.js';
 import { nombreTscn } from './jeux2d.js';
 
 /** Un nombre de 64 bits dans un texte .tscn : son écriture courte quand Godot la relit exactement, sinon ses bits. */
@@ -33,7 +34,7 @@ export function nombreExact(n: number): string {
 export function valeurTscn(v: unknown): string {
   if (typeof v === 'number') return nombreExact(v);
   if (typeof v === 'boolean') return v ? 'true' : 'false';
-  if (typeof v === 'string') return '"' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"';
+  if (typeof v === 'string') return chaineGd(v);
   if (Array.isArray(v)) return `[${v.map(valeurTscn).join(', ')}]`;
   if (v && typeof v === 'object') return `{\n${Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => `${valeurTscn(k)}: ${valeurTscn(x)}`).join(',\n')}\n}`;
   return 'null';
@@ -181,7 +182,7 @@ export function texteSceneDuMorceau(conteneur: string, contenu: ContenuHscene, o
     if (!id) {
       id = `${externes.length + 1}_${genre === 'Script' ? 'script' : genre === 'Shader' ? 'nuanceur' : 'modele'}`;
       idsModeles.set(chemin, id);
-      externes.push(`[ext_resource type="${genre}" path="${chemin}" id="${id}"]`);
+      externes.push(`[ext_resource type=${valeurTscn(genre)} path=${valeurTscn(chemin)} id=${valeurTscn(id)}]`);
     }
     return id;
   };
@@ -195,7 +196,7 @@ export function texteSceneDuMorceau(conteneur: string, contenu: ContenuHscene, o
     return id;
   };
   const matieres = new Map<string, string>();
-  const nomRacine = (nomDeLaCopie(conteneur).split('/').pop() ?? 'Decor').replace(/\.hscene$/i, '').replace(/[.:@/"%\s]+/g, '_');
+  const nomRacine = (nomDeLaCopie(conteneur).split('/').pop() ?? 'Decor').replace(/\.hscene$/i, '').replace(/[.:@/"%[\]\\\x00-\x1f\x7f\u0085\u2028\u2029\s]+/g, '_') || 'Decor';
   contenu.formes.forEach((f, rang) => {
     if (f.g === 'natif') {
       outils.avertir(`le dessin écrit à la main « ${f.n ?? ''} » du morceau « ${conteneur} » n’a pas encore de version pour Godot (la phrase « sur godot "…" » est à valider) : le décor s’ouvre sans lui.`);

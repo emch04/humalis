@@ -39,6 +39,7 @@ import { BROUILLARD_GDSHADER, CIEL_GDSHADER, EAU_GDSHADER, ECLAIRAGE_GDSHADER, E
 /** Le fichier qui dit qu'un dossier a été produit par Humalis pour Godot (une nouvelle compilation peut l'écraser). */
 export const MARQUE_GODOT = '.humalis-godot';
 
+import { chaineGd, commentaireGd } from './gdscript.js';
 import { VERSION_GODOT } from './version.js';
 import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 import { refusVisionPourGodot } from '../../analyse/vision.js';
@@ -132,15 +133,15 @@ function iconesDuJeu(application: Application, options: OptionsGodot, scene: Sce
   return { icones: iconesDuLogo(image, rvb), diagnostics: [] };
 }
 
-/** Le nom d'un nœud Godot : sans les caractères qu'il refuse (. : @ / " %), avec une majuscule. */
+/** Le nom d'un nœud Godot : sans les caractères qu'il refuse (. : @ / " % [ ] \ et contrôles), avec une majuscule. */
 function nomDeNoeud(nom: string): string {
-  const propre = nom.replace(/[.:@/"%\s]+/g, ' ').trim().replace(/ (\p{L})/gu, (_, l: string) => l.toUpperCase()).replace(/ /g, '');
+  const propre = nom.replace(/[.:@/"%[\]\\\x00-\x1f\x7f\u0085\u2028\u2029\s]+/g, ' ').trim().replace(/ (\p{L})/gu, (_, l: string) => l.toUpperCase()).replace(/ /g, '');
   return propre === '' ? 'Scene' : propre[0]!.toUpperCase() + propre.slice(1);
 }
 
 /** Une chaîne entre guillemets, comme Godot l'écrit dans ses fichiers de texte. */
 function chaineGodot(texte: string): string {
-  return '"' + texte.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"';
+  return chaineGd(texte);
 }
 
 /** Un nombre de couleur comme Godot l'écrit (six chiffres significatifs au plus). */
@@ -169,7 +170,7 @@ function texteSimple(scene: SceneRI): string {
 
 function projetGodot(application: Application, options: OptionsGodot, scene: SceneRI, titre?: string, globales?: GlobalesShader, icone = 'res://icon.svg'): string {
   const lignes = [
-    `; Produit par Humalis depuis « ${options.source} » : un projet Godot ${VERSION_GODOT} (voir LISEZMOI.md).`,
+    `; Produit par Humalis depuis « ${commentaireGd(options.source)} » : un projet Godot ${VERSION_GODOT} (voir LISEZMOI.md).`,
     '; Ce fichier se règle aussi dans l\'éditeur de Godot (Projet > Paramètres du projet).',
     '',
     'config_version=5',
@@ -180,7 +181,7 @@ function projetGodot(application: Application, options: OptionsGodot, scene: Sce
     `config/description=${chaineGodot(texteSimple(scene))}`,
     'run/main_scene="res://principale.tscn"',
     '; L\'icône du jeu (application Mac, Android, iOS, page web) : à remplacer par la vôtre, en gardant ce nom.',
-    `config/icon="${icone}"`,
+    `config/icon=${chaineGodot(icone)}`,
     `config/features=PackedStringArray("${VERSION_GODOT}", "Forward Plus")`,
     '',
     '[display]',

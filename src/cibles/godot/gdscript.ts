@@ -49,7 +49,7 @@ export function nomGd(nom: string): string {
   return RESERVES_GD.has(r) ? `${r}_` : r;
 }
 
-/** Une chaîne GDScript entre guillemets. */
+/** Une chaîne GDScript ou de fichier de réglages Godot entre guillemets, sur une seule ligne. */
 export function chaineGd(texte: string): string {
   let r = '"';
   for (const c of texte) {
@@ -59,10 +59,16 @@ export function chaineGd(texte: string): string {
     else if (c === '\n') r += '\\n';
     else if (c === '\t') r += '\\t';
     else if (c === '\r') r += '\\r';
-    else if (code < 0x20 || code === 0x7f) r += `\\u${code.toString(16).padStart(4, '0')}`;
-    else r += c;
+    else if (code < 0x20 || code === 0x7f || code === 0x85 || code === 0x2028 || code === 0x2029) {
+      r += `\\u${code.toString(16).padStart(4, '0')}`;
+    } else r += c;
   }
   return `${r}"`;
+}
+
+/** Un texte inséré dans un commentaire d'une ligne (`#`, `##` ou `;`) : sans saut de ligne ni caractère de contrôle. */
+export function commentaireGd(texte: string): string {
+  return texte.replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]+/g, ' ');
 }
 
 /**
@@ -901,16 +907,18 @@ export class GenerateurGd {
       return gd;
     });
     const l: string[] = [];
-    const signature = `fonction ${f.nom}${f.parametres.length ? ` avec ${f.parametres.map((q) => q.nom).join(' et ')}` : ''}`;
+    const signature = commentaireGd(`fonction ${f.nom}${f.parametres.length ? ` avec ${f.parametres.map((q) => q.nom).join(' et ')}` : ''}`);
+    const sourcePropre = commentaireGd(this.source);
+    const nomPropre = commentaireGd(f.nom);
     const gd = this.fonctions.get(f.nom)!;
     if (f.suite) {
       // La méthode rend la suite ; sa coroutine (qui produit les valeurs) ne part qu'à la première demande.
-      l.push(`## ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) : rend une suite, produite par _suite_${gd}`);
+      l.push(`## ${signature} (${sourcePropre}, ligne ${ligneLocale(f.ligne)}) : rend une suite, produite par _suite_${gd}`);
       l.push(`func ${gd}(${params.join(', ')}):`, '\tif H.e: return null', `\treturn H.suite_creer(Callable(self, ${chaineGd(`_suite_${gd}`)}), [${params.join(', ')}])`, '', '');
-      l.push(`## la suite « ${f.nom} » : chaque « produire » donne une valeur à la boucle qui la parcourt`);
+      l.push(`## la suite « ${nomPropre} » : chaque « produire » donne une valeur à la boucle qui la parcourt`);
       l.push(`func _suite_${gd}(${params.join(', ')}):`);
     } else {
-      l.push(`## ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)})`);
+      l.push(`## ${signature} (${sourcePropre}, ligne ${ligneLocale(f.ligne)})`);
       l.push(`func ${gd}(${params.join(', ')}):`);
     }
     l.push('\tif H.e: return null');
@@ -939,7 +947,7 @@ export class GenerateurGd {
     const p = new Portee('', this.fonctions);
     p.blocs[0]!.add('arguments');
     p.types.set('arguments', { genre: 'liste', de: { genre: 'texte' } });
-    const l = [`## programme : (${this.source}, ligne ${ligneLocale(prog.ligne)})`, 'func programme_humalis(arguments):'];
+    const l = [`## programme : (${commentaireGd(this.source)}, ligne ${ligneLocale(prog.ligne)})`, 'func programme_humalis(arguments):'];
     this.actions(prog.corps, p, l, '\t', 'retour', true);
     return l.join('\n');
   }
@@ -948,7 +956,7 @@ export class GenerateurGd {
   generer(): string {
     const morceaux = [
       'extends RefCounted',
-      `## Produit par Humalis depuis « ${this.source} » : la logique du programme, en GDScript.`,
+      `## Produit par Humalis depuis « ${commentaireGd(this.source)} » : la logique du programme, en GDScript.`,
       '',
       'const H = preload("res://humalis.gd")',
       '',
@@ -976,7 +984,7 @@ export function genererProgrammeGodot(application: Application, options: { nom: 
   const programme = g.generer();
   const fichiers = new Map<string, string>([
     ['project.godot', [
-      `; Produit par Humalis depuis « ${options.source} » : un programme lancé par Godot ${VERSION_GODOT}, sans fenêtre.`,
+      `; Produit par Humalis depuis « ${commentaireGd(options.source)} » : un programme lancé par Godot ${VERSION_GODOT}, sans fenêtre.`,
       '',
       'config_version=5',
       '',

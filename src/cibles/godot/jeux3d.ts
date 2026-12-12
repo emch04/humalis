@@ -1048,7 +1048,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
         const k = this.constantes(f, ['x', 'y', 'z']);
         if (!k || (f.natif?.reglages ?? []).some((r) => constante(r.valeur) === undefined)) return undefined;
         const id = `3_natif_${nom}`;
-        this.externes.set(id, `[ext_resource type="PackedScene" path="res://${placeDuFichierJoint(dessin.godot)}" id="${id}"]`);
+        this.externes.set(id, `[ext_resource type="PackedScene" path=${valeurTscn(`res://${placeDuFichierJoint(dessin.godot)}`)} id=${valeurTscn(id)}]`);
         return [
           `[node name="${nom}_${cle}" parent="Formes" instance=ExtResource("${id}")]`,
           `transform = ${transformTscn([[1, 0, 0], [0, 1, 0], [0, 0, 1], [nombre(k.x, 0), nombre(k.y, 0), nombre(k.z, 0)]])}`,
