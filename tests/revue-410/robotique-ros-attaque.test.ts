@@ -7,9 +7,11 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { compilerProjet } from '../../src/fichiers.js';
 import { compiler } from '../../src/compilateur.js';
 import { genererMicrologiciel, verifierPourCarte } from '../../src/cibles/carte/projet.js';
+import { construireProgrammeWasm } from '../../src/robotique/lanceur.js';
 import { avecReperes, appliquerLignesHumalis } from '../../src/cibles/lignes-humalis.js';
 import { composeYaml, genererGazebo, pontEnYaml } from '../../src/robotique/gazebo.js';
 import { importerMjcfMonde, importerMjcfRobot, importerSdf, importerUrdf } from '../../src/robotique/import.js';
@@ -23,6 +25,15 @@ function dansDossierTemporaire(fn: (racine: string) => void): void {
   const racine = mkdtempSync(join(tmpdir(), 'humalis-revue-robot-'));
   try {
     fn(racine);
+  } finally {
+    rmSync(racine, { recursive: true, force: true });
+  }
+}
+
+async function dansDossierTemporaireAsync(fn: (racine: string) => Promise<void>): Promise<void> {
+  const racine = mkdtempSync(join(tmpdir(), 'humalis-revue-robot-'));
+  try {
+    await fn(racine);
   } finally {
     rmSync(racine, { recursive: true, force: true });
   }
@@ -473,4 +484,48 @@ int main(void) {
     expect(MONDE_JS).toContain('Number.isFinite(u)');
     expect(MONDE_SIMULE_C).toContain('!isfinite(u)');
   }, 60_000);
+
+  it('Constat 9 : la mémoire WebAssembly d’un programme simulé est bornée (-sMAXIMUM_MEMORY=256MB)', async () => {
+    const emsdk = process.env.EMSDK;
+    expect(Boolean(emsdk && existsSync(join(emsdk, 'emsdk_env.sh')))).toBe(true);
+    await dansDossierTemporaireAsync(async (dossier) => {
+      const source = `noeud "borne" :\n    variable ordre (Twist)\n    publier ordre sur "/cmd_vel" toutes les 50 millisecondes\n`;
+      const chemin = join(dossier, 'borne.humalis');
+      writeFileSync(chemin, source);
+      const r = compiler(source);
+      expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+      const cacheEm = join(tmpdir(), 'humalis-revue-em-cache');
+      mkdirSync(cacheEm, { recursive: true });
+      const fait = construireProgrammeWasm({ chemin, application: r.application! }, join(dossier, 'wasm'), emsdk!, cacheEm);
+      expect(fait.erreur).toBeUndefined();
+      expect(fait.module).toBeDefined();
+      const { default: fabrique } = await import(pathToFileURL(fait.module!).href);
+      const m = await fabrique({ locateFile: (f: string) => join(dossier, 'wasm', f), noInitialRun: true });
+      expect(m).toBeDefined();
+      // Lire la section mémoire (id 5) du binaire .wasm : flags=1 (maximum présent) et max <= 2048 pages (128 Mio).
+      const wasm = readFileSync(join(dossier, 'wasm', 'borne.wasm'));
+      let pos = 8;
+      let maxPages: number | undefined;
+      while (pos < wasm.length) {
+        const id = wasm[pos++]!;
+        let len = 0, shift = 0;
+        for (;;) { const b = wasm[pos++]!; len |= (b & 0x7f) << shift; if (!(b & 0x80)) break; shift += 7; }
+        const fin = pos + len;
+        if (id === 5) {
+          pos++; // count
+          const flags = wasm[pos++]!;
+          while (wasm[pos++]! & 0x80) {} // initial
+          if (flags & 1) {
+            let max = 0, s = 0;
+            for (;;) { const b = wasm[pos++]!; max |= (b & 0x7f) << s; if (!(b & 0x80)) break; s += 7; }
+            maxPages = max;
+          }
+          break;
+        }
+        pos = fin;
+      }
+      expect(maxPages, 'la mémoire WASM doit avoir un maximum explicite <= 4096 pages (256 Mio)').toBeDefined();
+      expect(maxPages!).toBeLessThanOrEqual(4096);
+    });
+  }, 120_000);
 });

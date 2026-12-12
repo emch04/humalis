@@ -234,7 +234,7 @@ export function lierLaVision(fichiers: ReadonlyMap<string, string>, dossier: str
 
 /** Les options d'emcc pour une carte simulée dans une page : des fibres pour les tâches, ASYNCIFY pour les pas. */
 export const OPTIONS_EMCC_CARTE = ['-O2', '-std=c11', '-ffp-contract=off', '-Wno-ignored-pragmas', '-Wno-unsequenced-volatile', '-DH_CARTE', '-DH_CARTE_SIMULEE',
-  '-sASYNCIFY', '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sENVIRONMENT=web,node', '-sALLOW_MEMORY_GROWTH=1', '-sSTACK_SIZE=2MB', '-sEXPORT_NAME=programmeHumalis'];
+  '-sASYNCIFY', '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sENVIRONMENT=web,node', '-sALLOW_MEMORY_GROWTH=1', '-sINITIAL_MEMORY=64MB', '-sMAXIMUM_MEMORY=256MB', '-sSTACK_SIZE=2MB', '-sEXPORT_NAME=programmeHumalis'];
 
 /**
  * Compile un programme pour la carte simulée en WebAssembly (Emscripten, le dossier d'emsdk dans `emsdk`), pour une
