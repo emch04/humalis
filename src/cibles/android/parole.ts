@@ -106,7 +106,7 @@ object LecteurVoixHumalis {
         tts.voice = voix
         val resultat = tts.speak(propre, TextToSpeech.QUEUE_FLUSH, null, "humalis-" + System.nanoTime())
         if (resultat != TextToSpeech.SUCCESS) return Messages.afficher(${k(MESSAGES_PAROLE.lectureEchec)}, "erreur")
-        Log.i("Humalis", "lire a voix haute (#{voix.name}) : #{propre}")
+        Log.i("Humalis", "lire a voix haute (#{voix.name})")
     }
 }
 
@@ -362,7 +362,7 @@ object TranscriptionHumalis {
 
 /** « transcrire note dans texte_dit » : le texte reconnu, ou rien (la personne lit pourquoi). */
 suspend fun transcrireAudio(valeur: Any?): String? = try {
-    TranscriptionHumalis.transcrire(valeur).also { Log.i("Humalis", "transcrire : #{it}") }
+    TranscriptionHumalis.transcrire(valeur)
 } catch (e: ErreurParoleHumalis) {
     Messages.afficher(e.message ?: ${k(MESSAGES_PAROLE.echec)}, "erreur")
     null

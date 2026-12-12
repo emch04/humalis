@@ -138,6 +138,7 @@ private func aUnMicro() -> Bool {
         didSet { tourner() }
     }
 
+    private static let fileSession = DispatchQueue(label: "humalis.capture.session")
     private let sortie = AVCaptureMovieFileOutput()
     private var entreeVideo: AVCaptureDeviceInput?
     private var boussole: AVCaptureDevice.RotationCoordinator?
@@ -180,9 +181,10 @@ private func aUnMicro() -> Bool {
             .sink { [weak self] _ in self?.tourner() }
             .store(in: &abonnements)
         #endif
+        if fini { return }
         if video {
             await preparerCamera()
-        } else {
+        } else if !fini {
             etape = .pret
         }
     }
@@ -228,16 +230,21 @@ private func aUnMicro() -> Bool {
             erreur = "La caméra n'a pas pu être ouverte."
             return
         }
+        guard !fini else { return }
         await bougerSession(demarrer: true)
+        if fini {
+            await bougerSession(demarrer: false)
+            return
+        }
         tourner()
         etape = .pret
     }
 
-    /** Démarrer ou arrêter une session bloque : jamais sur le fil de l'écran. */
+    /** Démarrer ou arrêter une session bloque : jamais sur le fil de l'écran, et toujours dans l'ordre d'appel. */
     private func bougerSession(demarrer: Bool) async {
         let colis = Transport(valeur: session)
         await withCheckedContinuation { (suite: CheckedContinuation<Void, Never>) in
-            DispatchQueue.global(qos: .userInitiated).async {
+            Self.fileSession.async {
                 if demarrer { colis.valeur.startRunning() } else { colis.valeur.stopRunning() }
                 suite.resume()
             }
@@ -589,6 +596,7 @@ private struct EcranEnregistrement: View {
         .frame(minWidth: 520, minHeight: enregistreur.video ? 460 : 300)
         #endif
         .task { await enregistreur.preparer() }
+        .onDisappear { _ = enregistreur.conclure(garder: false) }
     }
 }
 

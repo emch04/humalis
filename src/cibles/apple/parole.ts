@@ -75,7 +75,7 @@ enum ParoleHumalis {
         if synthetiseur.isSpeaking { synthetiseur.stopSpeaking(at: .immediate) }
         let phrase = AVSpeechUtterance(string: propre)
         phrase.voice = voix
-        NSLog("%@", "[humalis] lire a voix haute (\\(voix.language), \\(voix.name)) : \\(propre)")
+        NSLog("%@", "[humalis] lire a voix haute (\\(voix.language), \\(voix.name))")
         synthetiseur.speak(phrase)
     }
 }
@@ -221,9 +221,7 @@ enum TranscriptionHumalis {
 /// « transcrire note dans texte_dit » : le texte reconnu, ou rien (la personne lit pourquoi).
 @MainActor func transcrireAudio(_ fichier: FichierChoisi?) async -> String? {
     do {
-        let texte = try await TranscriptionHumalis.transcrire(fichier)
-        NSLog("%@", "[humalis] transcrire : \\(texte)")
-        return texte
+        return try await TranscriptionHumalis.transcrire(fichier)
     } catch let erreur as ErreurParoleHumalis {
         Messages.commun.afficher(erreur.message, .erreur)
     } catch {

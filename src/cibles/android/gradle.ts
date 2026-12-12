@@ -295,6 +295,8 @@ export const SAUVEGARDE = `<?xml version="1.0" encoding="utf-8"?>
 <!-- Produit par Humalis. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="humalis.coffre.xml" />
+    <exclude domain="file" path="humalis_agents" />
+    <exclude domain="file" path="humalis_modeles" />
 </full-backup-content>
 `;
 
@@ -304,9 +306,13 @@ export const EXTRACTION_DONNEES = `<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="humalis.coffre.xml" />
+        <exclude domain="file" path="humalis_agents" />
+        <exclude domain="file" path="humalis_modeles" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="humalis.coffre.xml" />
+        <exclude domain="file" path="humalis_agents" />
+        <exclude domain="file" path="humalis_modeles" />
     </device-transfer>
 </data-extraction-rules>
 `;
