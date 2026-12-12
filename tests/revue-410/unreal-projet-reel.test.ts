@@ -75,3 +75,32 @@ describe.skipIf(!pret)('avec le vrai Unreal Engine : ce que l\'éditeur ouvre su
     expect([...ecoutes].filter((prise) => !/^(127\.0\.0\.1|\[::1\]|localhost):/.test(prise))).toEqual([]);
   }, 1_500_000);
 });
+
+describe.skipIf(!pret)('avec le vrai Unreal Engine : un dossier dont le chemin porte « .py »', () => {
+  const humalis = (args: string[], cwd: string) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8', timeout: 1_200_000, maxBuffer: 64 * 1024 * 1024 });
+
+  it('« demo.py films » à côté d\'un fichier « demo.py » : Unreal ne lance jamais ce fichier', () => {
+    const d = dossier();
+    const temoin = join(d, 'temoin.txt');
+    // Le fichier que le greffon Python d'Unreal lançait, en coupant le chemin du script au premier « .py ».
+    writeFileSync(join(d, 'demo.py'), `open(${JSON.stringify(temoin)}, "w").write("lancé par Unreal")\n`);
+    mkdirSync(join(d, 'demo.py films'));
+    writeFileSync(join(d, 'demo.py films', 'film.humalis'), scene('film'));
+    const r = humalis(['compile', 'film.humalis', '--cible', 'unreal', '--sortie', 'sortie'], join(d, 'demo.py films'));
+    expect(existsSync(temoin)).toBe(false);
+    expect(r.status, r.stderr.slice(-1500)).toBe(1);
+    expect(r.stderr).toMatch(/« \.py »/);
+    expect(existsSync(join(d, 'demo.py films', 'sortie'))).toBe(false);
+  }, 1_500_000);
+
+  it('usage normal : dans « scène [1] été », le niveau est bien assemblé par le script du projet', () => {
+    const d = dossier();
+    const ici = join(d, 'scène [1] été');
+    mkdirSync(ici);
+    writeFileSync(join(ici, 'film.humalis'), scene('scène [1] été'));
+    const r = humalis(['compile', 'film.humalis', '--cible', 'unreal', '--sortie', 'sortie'], ici);
+    expect(r.status, r.stderr.slice(-1500)).toBe(0);
+    expect(existsSync(join(ici, 'sortie', 'Content', 'Cartes', 'Principale.umap'))).toBe(true);
+    expect(existsSync(join(ici, 'sortie', 'Saved', 'humalis-import.json'))).toBe(true);
+  }, 1_500_000);
+});

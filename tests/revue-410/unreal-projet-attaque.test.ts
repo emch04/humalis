@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
-import { trouverBlender, trouverFfmpeg } from '../../src/cibles/unreal/outils.js';
+import { cheminMalLuParUnreal, trouverBlender, trouverFfmpeg } from '../../src/cibles/unreal/outils.js';
 
 // Revue 4.1.0, recherche d'attaques sur la cible Unreal (projet, rendu, vidéo, import Blender). Chaque essai joue la vraie
 // commande (dist/cli.js) : « npm run build » d'abord.
@@ -358,5 +358,83 @@ describe('le bus de messages de l\'éditeur (UDP, réseau local) reste fermé', 
       if (script.endsWith('.sh')) expect(spawnSync('sh', ['-n'], { input: fichiers.get(script)! }).status).toBe(0);
     }
     expect(fichiers.get('construire.sh')!.split('\n').filter((ligne) => /-Unattended/.test(ligne))).toHaveLength(3);
+  });
+});
+
+// ─── Un chemin de projet qu'Unreal lirait de travers ───
+
+describe.skipIf(process.platform === 'win32')('un dossier dont le chemin porte « .py » ou un guillemet : Unreal n\'y est jamais lancé', () => {
+  /** Un faux Unreal qui note chaque lancement (un témoin par appel) et réussit. */
+  function fauxUnrealTemoin(d: string): { racine: string; lancements: () => string[] } {
+    const racine = fauxUnreal(d);
+    const journal = join(d, 'lancements.txt');
+    const plateforme = process.platform === 'darwin' ? 'Mac' : 'Linux';
+    writeFileSync(join(racine, 'Engine', 'Binaries', plateforme, 'UnrealEditor-Cmd'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${journal}"\n`, { mode: 0o755 });
+    return { racine, lancements: () => (existsSync(journal) ? readFileSync(journal, 'utf8').split('\n').filter(Boolean) : []) };
+  }
+
+  it('la règle : « .py » où qu\'il soit dans le chemin, ou un guillemet ; pas les accents, les espaces, les crochets, « py » sans point', () => {
+    for (const refuse of ['/projets/demo.py films/sortie', '/projets/outils.python/sortie', '/projets/Mon.PY/sortie', '/projets/a" -run=x/sortie']) {
+      expect(cheminMalLuParUnreal(refuse), refuse).toBeDefined();
+    }
+    for (const accepte of [`/projets/${nom}/sortie`, '/projets/python/sortie', '/projets/copy/jeu.final', '/projets/l\'été (2)/sortie', '/projets/50% [brouillon] {x}/sortie']) {
+      expect(cheminMalLuParUnreal(accepte), accepte).toBeUndefined();
+    }
+  });
+
+  it('humalis compile et filmer refusent avant d\'écrire ; --sans-importer écrit sans lancer Unreal', () => {
+    const d = dossier();
+    const ici = join(d, 'demo.py films');
+    mkdirSync(ici);
+    writeFileSync(join(ici, 'film.humalis'), SCENE);
+    const faux = fauxUnrealTemoin(d);
+    const env = { ...process.env, HUMALIS_UNREAL: faux.racine };
+    const compile = humalis(['compile', 'film.humalis', '--cible', 'unreal', '--sortie', 'sortie'], { cwd: ici, env });
+    expect(compile.status, compile.stderr).toBe(1);
+    expect(compile.stderr).toMatch(/demo\.py films.*« \.py »/);
+    expect(existsSync(join(ici, 'sortie'))).toBe(false);
+    const filmer = humalis(['filmer', 'film.humalis', '--projet', 'projet', '--sortie', 'film.mp4'], { cwd: ici, env });
+    expect(filmer.status, filmer.stderr).toBe(1);
+    expect(filmer.stderr).toMatch(/« \.py »/);
+    expect(existsSync(join(ici, 'projet'))).toBe(false);
+    expect(faux.lancements()).toEqual([]);
+    // Sans Unreal, le projet s'écrit : ses scripts refuseront là, et marcheront une fois le dossier déplacé.
+    const sans = humalis(['compile', 'film.humalis', '--cible', 'unreal', '--sortie', 'sortie', '--sans-importer'], { cwd: ici, env });
+    expect(sans.status, sans.stderr).toBe(0);
+    expect(faux.lancements()).toEqual([]);
+  });
+
+  it('usage normal : « scène [1] été » se compile et Unreal y est lancé sur le script du projet', () => {
+    const d = dossier();
+    const ici = join(d, nom);
+    mkdirSync(ici);
+    writeFileSync(join(ici, 'film.humalis'), SCENE);
+    const faux = fauxUnrealTemoin(d);
+    const r = humalis(['compile', 'film.humalis', '--cible', 'unreal', '--sortie', 'sortie'], { cwd: ici, env: { ...process.env, HUMALIS_UNREAL: faux.racine } });
+    expect(r.status, r.stderr).toBe(0);
+    expect(faux.lancements()).toHaveLength(1);
+    expect(faux.lancements()[0]).toContain(`-script=${join(ici, 'sortie', 'Scripts', 'construire_projet.py')}`);
+  });
+
+  it('les scripts joints au projet refusent de même dans un dossier déplacé, et tournent ailleurs', () => {
+    const d = dossier();
+    const faux = fauxUnrealTemoin(d);
+    const fichiers = projetProduit(SCENE);
+    for (const [lieu, attendu] of [['demo.py films', 2], ['a" b', 2], [nom, 0]] as const) {
+      const projet = join(d, lieu);
+      mkdirSync(join(projet, 'Scripts'), { recursive: true });
+      for (const script of ['construire.sh', 'filmer.sh']) writeFileSync(join(projet, script), fichiers.get(script)!);
+      const avant = faux.lancements().length;
+      const r = spawnSync('sh', [join(projet, 'construire.sh')], { encoding: 'utf8', env: { ...process.env, HUMALIS_UNREAL: faux.racine } });
+      expect(r.status, `${lieu} : ${r.stderr}`).toBe(attendu);
+      expect(faux.lancements().length - avant, lieu).toBe(attendu === 0 ? 1 : 0);
+      if (attendu !== 0) {
+        expect(r.stderr).toContain('Déplacez le projet');
+        const f = spawnSync('sh', [join(projet, 'filmer.sh')], { encoding: 'utf8', env: { ...process.env, HUMALIS_UNREAL: faux.racine } });
+        expect(f.status, f.stderr).toBe(2);
+        expect(faux.lancements().length - avant).toBe(0);
+      }
+    }
+    for (const script of ['construire.ps1', 'filmer.ps1']) expect(fichiers.get(script)).toContain("if ($Ici -match '\\.py') { throw");
   });
 });

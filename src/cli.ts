@@ -94,7 +94,7 @@ import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js
 import { installerDllWindows, preparerDllWindows, provenanceDllWindows, type DllPreparees } from './cibles/windows/dll-pretes.js';
 import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT, VERSION_GODOT as VERSION_GODOT_CLI } from './cibles/godot/projet.js';
 import { copieDeLaMusique, genererProjetUnreal, verifierPourUnreal, fichiers3dPourUnreal, nomProjetUnreal, MARQUE_UNREAL, VERSION_UNREAL as VERSION_UNREAL_CLI } from './cibles/unreal/projet.js';
-import { OPTION_UNREAL_SANS_BUS, trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from './cibles/unreal/outils.js';
+import { cheminMalLuParUnreal, OPTION_UNREAL_SANS_BUS, trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from './cibles/unreal/outils.js';
 import {
   analyserOptionsFilmer,
   assemblerVideoFfmpeg,
@@ -1907,6 +1907,12 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
     console.error(`L'adresse du serveur « ${reglages.serveur} » doit être une adresse http:// ou https:// valide, sans identifiants ni paramètres (par exemple --serveur https://mon-serveur.fr).`);
     return 2;
   }
+  // Unreal est lancé sur ce dossier : son chemin ne doit rien porter que le moteur lirait de travers.
+  const malLu = reglages.sansImporter ? undefined : cheminMalLuParUnreal(sortie);
+  if (malLu !== undefined) {
+    console.error(`Le dossier « ${resolve(sortie)} » porte ${malLu} dans son chemin : Unreal Engine y lirait un autre script que celui du projet. Rien n'a été écrit : choisissez un autre dossier, ou compilez avec --sans-importer.`);
+    return 1;
+  }
   const refus = verifierPourUnreal(application);
   if (refus.length > 0) {
     afficherDiagnostics(refus);
@@ -2149,6 +2155,11 @@ function filmerCommande(arguments_: string[]): number {
   }
 
   const projetTemporaire = opts.projet === undefined;
+  const malLu = cheminMalLuParUnreal(opts.projet ?? tmpdir());
+  if (malLu !== undefined) {
+    console.error(`Le dossier « ${resolve(opts.projet ?? tmpdir())} » porte ${malLu} dans son chemin : Unreal Engine y lirait un autre script que celui du projet. Choisissez un autre dossier avec --projet.`);
+    return 1;
+  }
   const dossierProjet = projetTemporaire ? mkdtempSync(join(tmpdir(), 'humalis-filmer-')) : resolve(opts.projet!);
   let dossierImages: string | undefined;
   let conserverImages = false;

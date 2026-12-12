@@ -25,7 +25,7 @@ import {
   type RotateurUnreal,
   type Vecteur3,
 } from './repere.js';
-import { OPTION_UNREAL_SANS_BUS } from './outils.js';
+import { GARDE_CHEMIN_UNREAL_PS1, GARDE_CHEMIN_UNREAL_SH, OPTION_UNREAL_SANS_BUS } from './outils.js';
 import { VERSION_UNREAL } from './version.js';
 
 /** Paramètres Movie Render Queue et encodage associés à chacune des 4 qualités du langage. */
@@ -1127,6 +1127,7 @@ set -eu
 
 ICI=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJET="$ICI/${nomProjet}.uproject"
+${GARDE_CHEMIN_UNREAL_SH}
 SEQ="\${1:-${seqSure}}"
 QUALITE="\${2:-${qualiteDefaut}}"
 FORMAT="\${3:-mp4}"
@@ -1230,6 +1231,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Projet = Join-Path $Ici '${nomProjet}.uproject'
+${GARDE_CHEMIN_UNREAL_PS1}
 
 function Trouver-Editeur {
   if ($env:HUMALIS_UNREAL) {

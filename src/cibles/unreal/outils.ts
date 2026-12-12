@@ -235,6 +235,25 @@ export function cheminBuildConfiguration(plateforme: NodeJS.Platform = process.p
 export const OPTION_UNREAL_SANS_BUS = '-UDPMESSAGING_TRANSPORT_ENABLE=0';
 
 /**
+ * Unreal relit sa ligne de commande d'un seul tenant, et son greffon Python coupe le chemin d'un script au premier « .py » :
+ * de « …/demo.py films/Scripts/construire_projet.py », il lance le fichier « …/demo.py ». Un guillemet y ouvre une chaîne.
+ * Rend ce qui, dans le chemin du dossier d'un projet, ferait lancer autre chose que le script produit ; rien sinon.
+ */
+export function cheminMalLuParUnreal(dossierProjet: string): string | undefined {
+  const chemin = resolve(dossierProjet);
+  if (chemin.includes('"')) return 'un guillemet';
+  if (/\.py/i.test(chemin)) return '« .py »';
+  return undefined;
+}
+
+/** La même garde, dans les scripts joints au projet : il a pu être déplacé depuis sa compilation. */
+export const GARDE_CHEMIN_UNREAL_SH = `case "$ICI" in *.[pP][yY]*|*\\"*)
+  echo "Le dossier de ce projet porte « .py » ou un guillemet dans son chemin : Unreal Engine y lirait un autre script que celui du projet. Déplacez le projet dans un autre dossier." >&2
+  exit 2 ;;
+esac`;
+export const GARDE_CHEMIN_UNREAL_PS1 = `if ($Ici -match '\\.py') { throw 'Le dossier de ce projet porte « .py » dans son chemin : Unreal Engine y lirait un autre script que celui du projet. Déplacez le projet dans un autre dossier.' }`;
+
+/**
  * Le chemin absolu d'un outil : un nom seul se cherche dans les dossiers absolus du PATH (jamais dans le dossier courant, où
  * un projet reçu pourrait poser son propre « ffmpeg ») ; un chemin écrit exprès (HUMALIS_FFMPEG=outils/ffmpeg) est pris tel quel.
  */

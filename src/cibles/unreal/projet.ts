@@ -21,7 +21,7 @@ import { contenuBinaire } from '../binaire.js';
 import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 import { focaleEnChamp } from '../commun/camera-cinema.js';
 import { refusVisionPourUnreal } from '../../analyse/vision.js';
-import { configurationConstruction16Go, OPTION_UNREAL_SANS_BUS } from './outils.js';
+import { configurationConstruction16Go, GARDE_CHEMIN_UNREAL_PS1, GARDE_CHEMIN_UNREAL_SH, OPTION_UNREAL_SANS_BUS } from './outils.js';
 import { hlutVersLutPng256x16, hterrVersGlb } from './ressources.js';
 import {
   extraireSequencesUnreal,
@@ -1273,6 +1273,7 @@ set -eu
 
 ICI=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJET="$ICI/${nomProjet}.uproject"
+${GARDE_CHEMIN_UNREAL_SH}
 
 trouver_editeur() {
   if [ -n "\${HUMALIS_UNREAL:-}" ]; then
@@ -1326,6 +1327,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $Ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Projet = Join-Path $Ici '${nomProjet}.uproject'
+${GARDE_CHEMIN_UNREAL_PS1}
 
 function Trouver-Editeur {
   if ($env:HUMALIS_UNREAL) {
