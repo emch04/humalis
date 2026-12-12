@@ -119,3 +119,37 @@ describe('OR-Tools natif : entiers démesurés', () => {
     expect(rep.duree_totale).toBe(7);
   });
 });
+
+describe('OR-Tools natif : données incohérentes de la passerelle', () => {
+  it('une matrice de distances plus courte que nbNoeuds² est refusée sans lecture hors du tableau', () => {
+    const r = requete({ genre: 'tournees', nbNoeuds: 2000, depot: 0, nbVehicules: 1, distances: [0], delai: 2 });
+    sansFaute(r);
+    expect(JSON.parse(r.sortie).erreur).toMatch(/taille annoncee/);
+  });
+
+  it('des capacités moins nombreuses que les véhicules sont refusées', () => {
+    const r = requete({ genre: 'tournees', nbNoeuds: 2, depot: 0, nbVehicules: 50, distances: [0, 1, 1, 0], demandes: [0, 1], capacites: [5], delai: 2 });
+    sansFaute(r);
+    expect(JSON.parse(r.sortie).erreur).toMatch(/taille annoncee/);
+  });
+
+  it('des durées moins nombreuses que nbTaches sont refusées', () => {
+    const r = requete({ genre: 'edt', nbTaches: 10000, horizon: 100, nbRessources: 1, durees: [1], ressources: [0], ordres: [], indispos: [], delai: 2 });
+    sansFaute(r);
+    expect(JSON.parse(r.sortie).erreur).toMatch(/nbTaches/);
+  });
+
+  it('un nombre de ressources démesuré est refusé vite, sans allouer une liste par ressource', () => {
+    const debut = Date.now();
+    const r = requete({ genre: 'edt', nbTaches: 1, horizon: 100, nbRessources: 500_000_000, durees: [1], ressources: [0], ordres: [], indispos: [], delai: 2 });
+    sansFaute(r);
+    expect(JSON.parse(r.sortie).erreur).toMatch(/ressources/);
+    expect(Date.now() - debut).toBeLessThan(3000);
+  });
+
+  it('une ressource qui ne sert qu’à une indisponibilité reste acceptée', () => {
+    const r = requete({ genre: 'edt', nbTaches: 1, horizon: 100, nbRessources: 2, durees: [3], ressources: [0], ordres: [], indispos: [{ ressource: 1, debut: 0, fin: 5 }], delai: 2 });
+    sansFaute(r);
+    expect(JSON.parse(r.sortie).statut).toBe('optimal');
+  });
+});

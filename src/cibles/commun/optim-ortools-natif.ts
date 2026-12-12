@@ -1145,6 +1145,12 @@ HOEdtResultat ho_edt_resoudre(const HOEdtSpec *spec) {
     copier_erreur(res.erreur, "le nombre de taches depasse le plafond autorise.");
     return res;
   }
+  /* Une ressource sert au moins à une tâche ou à une indisponibilité : au-delà, la liste par ressource serait démesurée. */
+  if (spec->nb_ressources > spec->nb_taches + std::max(0, spec->nb_indispos)) {
+    res.statut = HO_OR_ERREUR;
+    copier_erreur(res.erreur, "le nombre de ressources depasse le nombre de taches et d'indisponibilites.");
+    return res;
+  }
   if (hors_plage(spec->horizon) || tableau_hors_plage(spec->durees, spec->nb_taches) ||
       tableau_hors_plage(spec->debut_min, spec->nb_taches) || tableau_hors_plage(spec->fin_max, spec->nb_taches) ||
       (spec->nb_indispos > 0 && (tableau_hors_plage(spec->indispo_debut, spec->nb_indispos) || tableau_hors_plage(spec->indispo_fin, spec->nb_indispos)))) {
@@ -1664,6 +1670,19 @@ void executer_tournees(const JVal &req, std::ostream &out) {
     spec.fenetre_fin = ffin.data();
   }
 
+  {
+    /* Les tableaux doivent avoir exactement la taille annoncée : l'enveloppe les lit sans connaître leur longueur. */
+    const int64_t nn = req.at("nbNoeuds").as_i64();
+    const int64_t nv = req.at("nbVehicules").as_i64();
+    const bool coherent = nn > 0 && nn <= 2000 && nv > 0 && (int64_t)distances.size() == nn * nn &&
+      (!spec.durees || (int64_t)durees.size() == nn * nn) &&
+      (!spec.demandes || ((int64_t)demandes.size() == nn && (int64_t)capacites.size() == nv)) &&
+      (!spec.a_fenetres || ((int64_t)fdeb.size() == nn && (int64_t)ffin.size() == nn));
+    if (!coherent) {
+      out << "{\\"erreur\\":\\"tournees : la matrice ou une liste n'a pas la taille annoncee.\\"}\\n";
+      return;
+    }
+  }
   HOTourneesResultat res = ho_tournees_resoudre(&spec);
   if (res.statut == HO_OR_ERREUR) {
     out << "{\\"erreur\\":" << json_str(res.erreur) << "}\\n";
@@ -1741,6 +1760,16 @@ void executer_edt(const JVal &req, std::ostream &out) {
   spec.indispo_debut = ind_deb.data();
   spec.indispo_fin = ind_fin.data();
 
+  {
+    /* Les tableaux par tâche doivent avoir exactement nbTaches éléments : l'enveloppe les lit sans connaître leur longueur. */
+    const int64_t nt = req.at("nbTaches").as_i64();
+    const bool coherent = nt >= 0 && nt <= 10000 && (int64_t)durees.size() == nt && (int64_t)ressources.size() == nt &&
+      (!spec.debut_min || (int64_t)debut_min.size() == nt) && (!spec.fin_max || (int64_t)fin_max.size() == nt);
+    if (!coherent) {
+      out << "{\\"erreur\\":\\"emploi du temps : une liste par tache n'a pas nbTaches elements.\\"}\\n";
+      return;
+    }
+  }
   HOEdtResultat res = ho_edt_resoudre(&spec);
   if (res.statut == HO_OR_ERREUR) {
     out << "{\\"erreur\\":" << json_str(res.erreur) << "}\\n";
