@@ -1591,6 +1591,8 @@ ${DECIMAUX_OCTETS_CS}
 
     public static string Nombre(object? v)
     {
+        // Pas de nombre (l'objectif d'un modèle impossible) : rien, comme sur les autres cibles, jamais « 0 ».
+        if (v is null) return "";
         // Un nombre entier (long) : chaque chiffre exact, même au-delà de 2⁵³ (9 007 199 254 740 993).
         if (v is long l) return l.ToString("#,##0", Langues.Culture);
         var d = N(v);
