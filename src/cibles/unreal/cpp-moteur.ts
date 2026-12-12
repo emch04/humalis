@@ -149,6 +149,7 @@ public:
 
 export const SAUVEGARDE_CPP = String.raw`// Produit par Humalis : la sauvegarde du jeu (voir HumalisSauvegarde.h).
 #include "HumalisSauvegarde.h"
+#include <memory>
 `;
 
 // ─── Le mode de jeu ──────────────────────────────────────────────────────────────────
@@ -185,9 +186,12 @@ AHumalisModeDeJeu::AHumalisModeDeJeu()
 void AHumalisModeDeJeu::StartPlay()
 {
 	Super::StartPlay();
-	FActorSpawnParameters Parametres;
-	Parametres.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	GetWorld()->SpawnActor<AHumalisJeu>(AHumalisJeu::StaticClass(), FTransform::Identity, Parametres);
+	if (UWorld* Monde = GetWorld())
+	{
+		FActorSpawnParameters Parametres;
+		Parametres.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Monde->SpawnActor<AHumalisJeu>(AHumalisJeu::StaticClass(), FTransform::Identity, Parametres);
+	}
 }
 `;
 
@@ -564,6 +568,7 @@ void UHumalisInterface::Element(const FString& Cle, const FString& Place, const 
 		{
 			UButton* Bouton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
 			UTextBlock* Libelle = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			if (!Bouton || !Libelle) return;
 			Libelle->SetFont(HumalisPolice(Taille));
 			Bouton->AddChild(Libelle);
 			UHumalisClic* Clic = NewObject<UHumalisClic>(this);
@@ -577,6 +582,7 @@ void UHumalisInterface::Element(const FString& Cle, const FString& Place, const 
 		else if (Genre == TEXT("champ"))
 		{
 			UEditableTextBox* Champ = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass());
+			if (!Champ) return;
 			Champ->SetHintText(FText::FromString(Indice.IsEmpty() ? Texte : Indice));
 			UHumalisSaisie* Saisie = NewObject<UHumalisSaisie>(this);
 			Saisie->Id = Id;
@@ -588,12 +594,14 @@ void UHumalisInterface::Element(const FString& Cle, const FString& Place, const 
 		else if (Genre == TEXT("progression"))
 		{
 			UProgressBar* Barre = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+			if (!Barre) return;
 			Barre->SetToolTipText(FText::FromString(Texte));
 			Nouveau.Widget = Barre;
 		}
 		else
 		{
 			UTextBlock* Bloc = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			if (!Bloc) return;
 			Bloc->SetFont(HumalisPolice(Taille));
 			Bloc->SetShadowOffset(FVector2D(1.0, 1.0));
 			Bloc->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f));
@@ -647,12 +655,15 @@ void UHumalisInterface::Terminer()
 	TArray<FHumalisElement*> Ordre;
 	for (auto& Paire : Elements) Ordre.Add(&Paire.Value);
 	Ordre.Sort([](const FHumalisElement& A, const FHumalisElement& B) { return A.Rang < B.Rang; });
-	for (auto& Paire : Places) Paire.Value->ClearChildren();
+	for (auto& Paire : Places) if (Paire.Value) Paire.Value->ClearChildren();
 	for (FHumalisElement* E : Ordre)
 	{
+		if (!E || !E->Widget) continue;
 		TObjectPtr<UVerticalBox>* Boite = Places.Find(E->Place);
 		if (!Boite) Boite = Places.Find(TEXT("page"));
+		if (!Boite || !*Boite) continue;
 		UVerticalBoxSlot* Emplacement = (*Boite)->AddChildToVerticalBox(E->Widget);
+		if (!Emplacement) continue;
 		Emplacement->SetPadding(FMargin(0.0f, 4.0f));
 		const FString& P = E->Place;
 		Emplacement->SetHorizontalAlignment(P.EndsWith(TEXT("droite")) ? HAlign_Right : (P == TEXT("haut") || P == TEXT("bas") || P == TEXT("centre")) ? HAlign_Center : HAlign_Left);
@@ -668,6 +679,7 @@ export const JEU_H = String.raw`// Produit par Humalis : l'acteur du jeu. Il fai
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include <memory>
 #include "HumalisJeu.generated.h"
 
 class FMoteurHumalis;
@@ -695,7 +707,7 @@ public:
 	TArray<TObjectPtr<UObject>> Gardes;
 
 private:
-	FMoteurHumalis* Moteur = nullptr;
+	std::shared_ptr<FMoteurHumalis> Moteur;
 };
 `;
 
@@ -717,6 +729,7 @@ const JEU_CPP = String.raw`// Produit par Humalis : l'acteur du jeu (voir Humali
 #include "HumalisLogique.h"
 #include "HumalisInterface.h"
 #include "HumalisSauvegarde.h"
+#include <memory>
 #if HUMALIS_VEHICULES
 #include "HumalisVehicule.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
@@ -968,15 +981,20 @@ struct FSourceHumalis
 class FMoteurHumalis final : public hm::Jeu
 {
 public:
-	explicit FMoteurHumalis(AHumalisJeu& LeJeu) : Jeu(LeJeu), Logique(*this) {}
+	explicit FMoteurHumalis(AHumalisJeu& LeJeu) : Jeu(&LeJeu), Logique(*this) {}
+	~FMoteurHumalis() override { Finir(); }
 
-	AHumalisJeu& Jeu;
+	struct FFinPartie {};
+
+	TWeakObjectPtr<AHumalisJeu> Jeu;
 	HumalisLogique Logique;
 	UWorld* Monde = nullptr;
-	APlayerController* Joueur = nullptr;
-	ACineCameraActor* Camera = nullptr;
-	UHumalisInterface* Interface = nullptr;
+	TWeakObjectPtr<APlayerController> Joueur;
+	TWeakObjectPtr<ACineCameraActor> Camera;
+	TWeakObjectPtr<UHumalisInterface> Interface;
 	UHumalisSauvegarde* Sauvegarde = nullptr;
+	std::shared_ptr<bool> Vivant = std::make_shared<bool>(true);
+	bool Fini = false;
 
 	double Accumulateur = 0.0;
 	int64 Pas = 0;
@@ -1012,19 +1030,24 @@ public:
 
 	void Commencer()
 	{
-		Monde = Jeu.GetWorld();
-		Joueur = UGameplayStatics::GetPlayerController(&Jeu, 0);
-		TActorIterator<ACineCameraActor> PremiereCamera(Monde);
-		if (PremiereCamera) Camera = *PremiereCamera;
-		if (!Camera)
+		AHumalisJeu* ActeurJeu = Jeu.Get();
+		if (!ActeurJeu) return;
+		Monde = ActeurJeu->GetWorld();
+		Joueur = UGameplayStatics::GetPlayerController(ActeurJeu, 0);
+		if (Monde)
 		{
-			Camera = Monde->SpawnActor<ACineCameraActor>(VersUnreal(0, 2, 8), FRotator::ZeroRotator);
+			TActorIterator<ACineCameraActor> PremiereCamera(Monde);
+			if (PremiereCamera) Camera = *PremiereCamera;
+			if (!Camera.IsValid())
+			{
+				Camera = Monde->SpawnActor<ACineCameraActor>(VersUnreal(0, 2, 8), FRotator::ZeroRotator);
+			}
 		}
-		if (Joueur)
+		if (APlayerController* J = Joueur.Get())
 		{
-			Joueur->SetViewTarget(Camera);
-			Joueur->bShowMouseCursor = true;
-			Joueur->bEnableClickEvents = true;
+			if (Camera.IsValid()) J->SetViewTarget(Camera.Get());
+			J->bShowMouseCursor = true;
+			J->bEnableClickEvents = true;
 		}
 		hm::source = "jeu";
 #if HUMALIS_SALONS
@@ -1045,21 +1068,22 @@ public:
 		hm::stockage = std::make_unique<FStockageUnreal>(*this);
 		FParse::Value(FCommandLine::Get(), TEXT("HumalisReleve="), CheminReleve);
 		FParse::Value(FCommandLine::Get(), TEXT("HumalisQuitterApres="), QuitterApres);
-		if (HumalisLogique::a_une_interface && Joueur)
+		if (HumalisLogique::a_une_interface && Joueur.IsValid())
 		{
-			Interface = CreateWidget<UHumalisInterface>(Joueur, UHumalisInterface::StaticClass());
-			if (Interface)
+			UHumalisInterface* Creee = CreateWidget<UHumalisInterface>(Joueur.Get(), UHumalisInterface::StaticClass());
+			if (Creee)
 			{
-				Interface->Preparer(&Jeu);
-				Interface->AddToViewport();
-				Jeu.Gardes.Add(Interface);
+				Interface = Creee;
+				Creee->Preparer(ActeurJeu);
+				Creee->AddToViewport();
+				ActeurJeu->Gardes.Add(Creee);
 			}
 		}
 #if HUMALIS_PHYSIQUE
 		// Les formes posées dans le niveau par le script d'éditeur ne portent pas de corps : le jeu les recrée, invisibles,
 		// avec leur matière (sinon le sol aurait la matière d'Unreal, et non celle de la page).
 		// Seules les primitives (cube, sphère, plan) sont recréées : le terrain, les modèles et les instances gardent la leur.
-		for (TActorIterator<AStaticMeshActor> It(Monde); It; ++It)
+		if (Monde) for (TActorIterator<AStaticMeshActor> It(Monde); It; ++It)
 		{
 			const UStaticMesh* M = It->GetStaticMeshComponent() ? It->GetStaticMeshComponent()->GetStaticMesh() : nullptr;
 			if (M && M->GetPathName().StartsWith(TEXT("/Engine/BasicShapes/"))) It->SetActorEnableCollision(false);
@@ -1069,7 +1093,8 @@ public:
 
 	void Tick(double Delta)
 	{
-		if (Arrete) return;
+		if (Arrete || Fini) return;
+		std::shared_ptr<bool> Vie = Vivant;
 		Accumulateur += Delta;
 		int Faits = 0;
 		while (Accumulateur >= PAS - 1e-6 && Faits < 4)
@@ -1077,7 +1102,7 @@ public:
 			Accumulateur -= PAS;
 			++Faits;
 			UnPas();
-			if (Arrete) return;
+			if (!*Vie || Arrete || Fini) return;
 		}
 		if (Accumulateur > PAS * 4) Accumulateur = 0.0;
 	}
@@ -1094,9 +1119,14 @@ public:
 	template <typename F>
 	void Jouer(F&& Faire)
 	{
+		if (Fini) return;
 		try
 		{
 			Faire();
+		}
+		catch (const FFinPartie&)
+		{
+			return;
 		}
 		catch (const hm::Erreur& E)
 		{
@@ -1125,30 +1155,43 @@ public:
 
 	void UnPas()
 	{
+		std::shared_ptr<bool> Vie = Vivant;
 		++Pas;
 		LireEntrees();
 		AvancerSalon();
+		if (!*Vie || Fini || Arrete) return;
 		if (Premier)
 		{
 			Premier = false;
 			Jouer([&] { Logique.etat_de_depart(); });
+			if (!*Vie || Fini || Arrete) return;
 			Jouer([&] { Logique.calculer(); });
+			if (!*Vie || Fini || Arrete) return;
 			Jouer([&] { Logique.au_chargement(); });
+			if (!*Vie || Fini || Arrete) return;
 			Jouer([&] { Logique.calculer(); Logique.garder(); });
+			if (!*Vie || Fini || Arrete) return;
 		}
-		if (HumalisLogique::a_des_images) Jouer([&] { Logique.a_chaque_image(); Logique.calculer(); Logique.garder(); });
+		if (HumalisLogique::a_des_images)
+		{
+			Jouer([&] { Logique.a_chaque_image(); Logique.calculer(); Logique.garder(); });
+			if (!*Vie || Fini || Arrete) return;
+		}
 		if (PoseCommence)
 		{
 			PoseCommence = false;
 			Jouer([&] { Logique.quand_touche(); Logique.calculer(); Logique.garder(); });
+			if (!*Vie || Fini || Arrete) return;
 		}
 		hm::Liste Formes;
 		Jouer([&] { Formes = Logique.formes(); });
+		if (!*Vie || Fini || Arrete) return;
 		Dessiner(Formes);
-		if (Interface)
+		if (Interface.IsValid())
 		{
 			hm::Liste Elements;
 			Jouer([&] { Elements = Logique.interface_humalis(); });
+			if (!*Vie || Fini || Arrete) return;
 			Accorder(Elements);
 		}
 		SuivreLaCamera();
@@ -1164,10 +1207,16 @@ public:
 
 	void Finir()
 	{
+		if (Fini) return;
+		Fini = true;
+		Arrete = true;
+		*Vivant = false;
 		salon_quitter();
 		EcrireReleve();
 		hm::afficheur = nullptr;
 		hm::stockage.reset();
+		Monde = nullptr;
+		Jeu.Reset();
 	}
 
 	// ─── Les entrées (Enhanced Input) ───
@@ -1204,46 +1253,52 @@ public:
 
 	void PreparerEntrees()
 	{
-		Contexte = NewObject<UInputMappingContext>(&Jeu);
-		Jeu.Gardes.Add(Contexte);
+		AHumalisJeu* ActeurJeu = Jeu.Get();
+		if (!ActeurJeu) return;
+		Contexte = NewObject<UInputMappingContext>(ActeurJeu);
+		ActeurJeu->Gardes.Add(Contexte);
 		for (const auto& [Nom, Cles] : Touches())
 		{
-			UInputAction* Action = NewObject<UInputAction>(&Jeu, FName(*Nom.Replace(TEXT(":"), TEXT("_")).Replace(TEXT(" "), TEXT("_"))));
+			UInputAction* Action = NewObject<UInputAction>(ActeurJeu, FName(*Nom.Replace(TEXT(":"), TEXT("_")).Replace(TEXT(" "), TEXT("_"))));
 			Action->ValueType = EInputActionValueType::Boolean;
 			for (const FKey& Cle : Cles) Contexte->MapKey(Action, Cle);
 			Actions.Add(Nom, Action);
-			Jeu.Gardes.Add(Action);
+			ActeurJeu->Gardes.Add(Action);
 		}
 		auto Axe = [&](const TCHAR* Nom, FKey Cle) {
-			UInputAction* Action = NewObject<UInputAction>(&Jeu);
+			UInputAction* Action = NewObject<UInputAction>(ActeurJeu);
 			Action->ValueType = EInputActionValueType::Axis1D;
 			Contexte->MapKey(Action, Cle);
 			Actions.Add(Nom, Action);
-			Jeu.Gardes.Add(Action);
+			ActeurJeu->Gardes.Add(Action);
 		};
 		Axe(TEXT("axe:horizontal"), EKeys::Gamepad_LeftX);
 		Axe(TEXT("axe:vertical"), EKeys::Gamepad_LeftY);
-		UInputAction* Souris = NewObject<UInputAction>(&Jeu);
+		UInputAction* Souris = NewObject<UInputAction>(ActeurJeu);
 		Souris->ValueType = EInputActionValueType::Axis2D;
 		Contexte->MapKey(Souris, EKeys::Mouse2D);
 		Actions.Add(TEXT("souris"), Souris);
-		Jeu.Gardes.Add(Souris);
-		if (ULocalPlayer* Local = Joueur->GetLocalPlayer())
+		ActeurJeu->Gardes.Add(Souris);
+		if (APlayerController* J = Joueur.Get())
 		{
-			if (UEnhancedInputLocalPlayerSubsystem* Sous = Local->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>()) Sous->AddMappingContext(Contexte, 0);
+			if (ULocalPlayer* Local = J->GetLocalPlayer())
+			{
+				if (UEnhancedInputLocalPlayerSubsystem* Sous = Local->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>()) Sous->AddMappingContext(Contexte, 0);
+			}
+			ActeurJeu->EnableInput(J);
+			Joueurs.Reset();
+			Joueurs.Add(J);
 		}
-		Jeu.EnableInput(Joueur);
-		Joueurs.Reset();
-		Joueurs.Add(Joueur);
+		else Joueurs.Reset();
 		// Les manettes 2 à 4 : un joueur local chacune (Unreal donne la manette N au joueur N), sans écran partagé — la
 		// scène reste une seule vue. Chacun reçoit le même contexte d'Enhanced Input.
 		if (HumalisLogique::manettes > 1)
 		{
-			if (UGameViewportClient* Vue = Monde->GetGameViewport()) Vue->SetForceDisableSplitscreen(true);
+			if (Monde) if (UGameViewportClient* Vue = Monde->GetGameViewport()) Vue->SetForceDisableSplitscreen(true);
 			for (int32 i = 1; i < HumalisLogique::manettes; ++i)
 			{
-				APlayerController* Autre = UGameplayStatics::GetPlayerController(&Jeu, i);
-				if (!Autre) Autre = UGameplayStatics::CreatePlayer(&Jeu, i, true);
+				APlayerController* Autre = UGameplayStatics::GetPlayerController(ActeurJeu, i);
+				if (!Autre) Autre = UGameplayStatics::CreatePlayer(ActeurJeu, i, true);
 				if (!Autre) { UE_LOG(LogHumalis, Warning, TEXT("Humalis : le joueur de la manette %d n'a pas pu être créé."), i + 1); continue; }
 				if (ULocalPlayer* Local = Autre->GetLocalPlayer())
 				{
@@ -1266,7 +1321,7 @@ public:
 	FInputActionValue Valeur(const FString& Nom, int Manette = 1) const
 	{
 		const TObjectPtr<UInputAction>* Action = Actions.Find(Nom);
-		const APlayerController* Lui = Manette == 1 ? Joueur : JoueurDe(Manette);
+		const APlayerController* Lui = Manette == 1 ? Joueur.Get() : JoueurDe(Manette);
 		if (!Action || !Lui) return FInputActionValue();
 		const UEnhancedPlayerInput* Entree = Cast<UEnhancedPlayerInput>(Lui->PlayerInput);
 		return Entree ? Entree->GetActionValue(*Action) : FInputActionValue();
@@ -1276,9 +1331,10 @@ public:
 
 	void LireEntrees()
 	{
-		if (!Joueur) return;
+		APlayerController* J = Joueur.Get();
+		if (!J) return;
 		// Enhanced Input : le contexte des touches est posé dès que le joueur a son entrée (après le début de la partie).
-		if (!EntreesPretes && Joueur->PlayerInput)
+		if (!EntreesPretes && J->PlayerInput)
 		{
 			EntreesPretes = true;
 			PreparerEntrees();
@@ -1286,7 +1342,7 @@ public:
 		const FVector2D S = Valeur(TEXT("souris")).Get<FInputActionValue::Axis2D>();
 		SourisPas = S;
 		float Mx = 0, My = 0;
-		if (Joueur->GetMousePosition(Mx, My)) Doigt = FVector2D(Mx, My);
+		if (J->GetMousePosition(Mx, My)) Doigt = FVector2D(Mx, My);
 		const bool Maintenant = Valeur(TEXT("bouton:souris")).Get<bool>();
 		if (Maintenant && !Pose) PoseCommence = true;
 		Pose = Maintenant;
@@ -1311,7 +1367,8 @@ public:
 	bool RayonDuDoigt(double O[3], double D[3]) const
 	{
 		FVector Origine, Direction;
-		if (!Joueur || !Joueur->DeprojectScreenPositionToWorld(Doigt.X, Doigt.Y, Origine, Direction)) return false;
+		const APlayerController* J = Joueur.Get();
+		if (!J || !J->DeprojectScreenPositionToWorld(Doigt.X, Doigt.Y, Origine, Direction)) return false;
 		DepuisUnreal(Origine, O[0], O[1], O[2]);
 		double Dx, Dy, Dz;
 		DepuisUnreal(Direction * CM, Dx, Dy, Dz);
@@ -1375,13 +1432,15 @@ public:
 		USoundBase* Lu = LoadObject<USoundBase>(nullptr, *Chemin);
 		if (!Lu) UE_LOG(LogHumalis, Warning, TEXT("Humalis : le son %s n'est pas importé (lancez construire.sh)."), *Chemin);
 		Sons.Add(Chemin, Lu);
-		if (Lu) Jeu.Gardes.Add(Lu);
+		if (Lu) if (AHumalisJeu* J = Jeu.Get()) J->Gardes.Add(Lu);
 		return Lu;
 	}
 
 	USoundAttenuation* LAttenuation(double Portee)
 	{
-		USoundAttenuation* A = NewObject<USoundAttenuation>(&Jeu);
+		AHumalisJeu* J = Jeu.Get();
+		if (!J) return nullptr;
+		USoundAttenuation* A = NewObject<USoundAttenuation>(J);
 		A->Attenuation.bAttenuate = true;
 		A->Attenuation.bSpatialize = true;
 		A->Attenuation.AttenuationShape = EAttenuationShape::Sphere;
@@ -1391,29 +1450,35 @@ public:
 		A->Attenuation.OcclusionLowPassFilterFrequency = 1200.0f;
 		A->Attenuation.OcclusionVolumeAttenuation = 0.35f;
 		A->Attenuation.OcclusionTraceChannel = ECC_WorldStatic;
-		Jeu.Gardes.Add(A);
+		J->Gardes.Add(A);
 		return A;
 	}
 
 	void jouer_son(const std::string& Fichier, const hm::Valeur& Volume) override
 	{
-		if (USoundBase* S = Son(Fichier)) UGameplayStatics::PlaySound2D(&Jeu, S, float(hm::nombre_ou(Volume, 1.0)));
+		AHumalisJeu* J = Jeu.Get();
+		if (!J) return;
+		if (USoundBase* S = Son(Fichier)) UGameplayStatics::PlaySound2D(J, S, float(hm::nombre_ou(Volume, 1.0)));
 	}
 
 	void jouer_son_3d(const std::string& Fichier, const hm::Valeur& Volume, const hm::Valeur& Depuis) override
 	{
+		AHumalisJeu* J = Jeu.Get();
+		if (!J) return;
 		USoundBase* S = Son(Fichier);
 		if (!S) return;
-		UGameplayStatics::PlaySoundAtLocation(&Jeu, S, VersUnreal(Nb(Depuis, "x"), Nb(Depuis, "y"), Nb(Depuis, "z")), float(hm::nombre_ou(Volume, 1.0)), 1.0f, 0.0f, LAttenuation(20.0));
+		UGameplayStatics::PlaySoundAtLocation(J, S, VersUnreal(Nb(Depuis, "x"), Nb(Depuis, "y"), Nb(Depuis, "z")), float(hm::nombre_ou(Volume, 1.0)), 1.0f, 0.0f, LAttenuation(20.0));
 	}
 
 	void jouer_musique(const std::string& Fichier, bool Boucle, const hm::Valeur& Volume) override
 	{
 		arreter_musique();
+		AHumalisJeu* J = Jeu.Get();
+		if (!J) return;
 		USoundBase* S = Son(Fichier);
 		if (!S) return;
 		if (USoundWave* Onde = Cast<USoundWave>(S)) Onde->bLooping = Boucle;
-		UAudioComponent* C = UGameplayStatics::CreateSound2D(&Jeu, S, float(hm::nombre_ou(Volume, 1.0)), 1.0f, 0.0f, nullptr, true);
+		UAudioComponent* C = UGameplayStatics::CreateSound2D(J, S, float(hm::nombre_ou(Volume, 1.0)), 1.0f, 0.0f, nullptr, true);
 		if (C) { C->Play(); Musique = C; }
 	}
 
@@ -1425,7 +1490,7 @@ public:
 
 	void vibrer(const hm::Valeur& Duree, int Manette) override
 	{
-		APlayerController* Lui = Manette == 1 ? Joueur : JoueurDe(Manette);
+		APlayerController* Lui = Manette == 1 ? Joueur.Get() : JoueurDe(Manette);
 		if (!Lui) return;
 		const float S = float(FMath::Clamp(hm::nombre_ou(Duree, 0.0), 0.0, 5.0));
 		Lui->PlayDynamicForceFeedback(0.7f, S, true, true, true, true);
@@ -1497,6 +1562,19 @@ public:
 	hm::Valeur Courant;
 	/** Les événements reçus pendant qu'un événement du jeu attend d'entrer : joués ensuite, dans l'ordre. */
 	std::vector<hm::Valeur> EvenementsEnAttente;
+	bool DansSalonEntrer = false;
+
+	void DetacherSocket()
+	{
+		++NumeroWs;
+		if (Ws.IsValid())
+		{
+			Ws->OnConnected().Clear();
+			Ws->OnMessage().Clear();
+			Ws->OnClosed().Clear();
+			Ws->OnConnectionError().Clear();
+		}
+	}
 
 	static double MaintenantMs()
 	{
@@ -1587,13 +1665,32 @@ public:
 		Ouvert = false;
 		Recus.Reset();
 		Fermeture.reset();
-		if (Ws.IsValid()) { Ws->OnConnected().Clear(); Ws->OnMessage().Clear(); Ws->OnClosed().Clear(); Ws->OnConnectionError().Clear(); Ws->Close(); }
+		DetacherSocket();
+		if (Ws.IsValid()) Ws->Close();
 		const int64 Ce = ++NumeroWs;
 		Ws = FWebSocketsModule::Get().CreateWebSocket(AdresseSalon(*NomSalon), FString());
-		Ws->OnConnected().AddLambda([this, Ce]() { if (Ce == NumeroWs) Ouvert = true; });
-		Ws->OnMessage().AddLambda([this, Ce](const FString& Texte) { if (Ce == NumeroWs) Recus.Add(Texte); });
-		Ws->OnClosed().AddLambda([this, Ce](int32 CodeFermeture, const FString& Raison, bool) { if (Ce == NumeroWs) Fermeture = std::make_pair(CodeFermeture, Raison); });
-		Ws->OnConnectionError().AddLambda([this, Ce](const FString&) { if (Ce == NumeroWs) Fermeture = std::make_pair(1006, FString()); });
+		if (!Ws.IsValid()) { Fermeture = std::make_pair(1006, FString()); return; }
+		const std::weak_ptr<bool> Vie(Vivant);
+		Ws->OnConnected().AddLambda([this, Ce, Vie]() {
+			auto V = Vie.lock();
+			if (!V || !*V || Ce != NumeroWs) return;
+			Ouvert = true;
+		});
+		Ws->OnMessage().AddLambda([this, Ce, Vie](const FString& Texte) {
+			auto V = Vie.lock();
+			if (!V || !*V || Ce != NumeroWs) return;
+			Recus.Add(Texte);
+		});
+		Ws->OnClosed().AddLambda([this, Ce, Vie](int32 CodeFermeture, const FString& Raison, bool) {
+			auto V = Vie.lock();
+			if (!V || !*V || Ce != NumeroWs) return;
+			Fermeture = std::make_pair(CodeFermeture, Raison);
+		});
+		Ws->OnConnectionError().AddLambda([this, Ce, Vie](const FString&) {
+			auto V = Vie.lock();
+			if (!V || !*V || Ce != NumeroWs) return;
+			Fermeture = std::make_pair(1006, FString());
+		});
 		Ws->Connect();
 	}
 
@@ -1653,7 +1750,11 @@ public:
 		{
 			if (Nb(M, "s") <= Recu) return;
 			Recu = Nb(M, "s");
-			if (Attente) { EvenementsEnAttente.push_back(M); return; }
+			if (Attente || DansSalonEntrer)
+			{
+				if (EvenementsEnAttente.size() < 256) EvenementsEnAttente.push_back(M);
+				return;
+			}
 			JouerEvenement(M);
 		}
 		else if (T == "ping")
@@ -1677,6 +1778,7 @@ public:
 
 	void Fermer(int32 CodeFermeture, const FString& RaisonFermeture)
 	{
+		DetacherSocket();
 		Ws.Reset();
 		Ouvert = false;
 		Connecte = false;
@@ -1717,11 +1819,17 @@ public:
 	/** À chaque pas : les messages reçus, l'état partagé à la cadence du salon, les autres joueurs lissés. */
 	void AvancerSalon()
 	{
-		if (!Attente && !EvenementsEnAttente.empty())
+		const std::shared_ptr<bool> Vie = Vivant;
+		if (!Attente && !DansSalonEntrer && !EvenementsEnAttente.empty())
 		{
 			std::vector<hm::Valeur> Liste;
 			Liste.swap(EvenementsEnAttente);
-			for (const hm::Valeur& M : Liste) JouerEvenement(M);
+			for (const hm::Valeur& M : Liste)
+			{
+				JouerEvenement(M);
+				if (!*Vie || Fini || Arrete || !NomSalon) break;
+			}
+			if (!*Vie || Fini || Arrete) return;
 		}
 		const double M = MaintenantMs();
 		if (Relance >= 0.0 && M >= Relance && NomSalon)
@@ -1737,18 +1845,23 @@ public:
 				hm::Valeur Entree(hm::Fiche{ { "t", hm::Valeur("entrer") } });
 				if (Demande.estFiche()) for (const auto& [K, V] : Demande.fiche().champs) Entree.ficheAChanger().place(K) = V;
 				Ws->Send(VersFString(Json(Entree)));
+				if (!*Vie || Fini || Arrete) return;
 			}
 			TArray<FString> Lus;
 			Lus = MoveTemp(Recus);
 			Recus.Reset();
+			const int64 AvantWs = NumeroWs;
+			const bool AvantSalon = NomSalon.has_value();
 			for (const FString& Texte : Lus)
 			{
 				// Un message mal formé, trop imbriqué ou trop gros (relayé par le serveur depuis un autre joueur) est ignoré.
 				try { Recevoir(hm::lire_json(hm::Valeur(VersTexte(Texte)))); }
 				catch (const hm::Erreur&) {}
 				catch (const std::exception&) {}
+				if (!*Vie || Fini || Arrete || NumeroWs != AvantWs || NomSalon.has_value() != AvantSalon) return;
 			}
 			if (Fermeture) { const auto F = *Fermeture; Fermeture.reset(); Fermer(F.first, F.second); }
+			if (!*Vie || Fini || Arrete) return;
 		}
 		if (Connecte && M >= ProchainEnvoi)
 		{
@@ -1780,27 +1893,35 @@ public:
 
 	void salon_entrer(const std::string& Nom, const std::string& Mode, const hm::Valeur& CodeSalon) override
 	{
+		const std::shared_ptr<bool> Vie = Vivant;
 		if (NomSalon) salon_quitter();
+		if (!*Vie || Fini) return;
 		NomSalon = Nom;
 		SalonFini = false;
 		Attente = true;
 		RaisonAttente.reset();
 		hm::Valeur LaDemande(hm::Fiche{ { "mode", hm::Valeur(Mode) } });
 		if (Mode == "code") LaDemande.ficheAChanger().place("code") = hm::Valeur(hm::en_texte(CodeSalon));
+		DansSalonEntrer = true;
 		Ouvrir(LaDemande);
 		// Entrer attend la réponse du serveur (10 s au plus) : le module WebSockets d'Unreal livre ses messages par le
 		// ticker du moteur, avancé ici le temps de l'attente.
 		const double Limite = FPlatformTime::Seconds() + 10.0;
-		while (Attente && FPlatformTime::Seconds() < Limite)
+		while (*Vie && !Fini && Attente && FPlatformTime::Seconds() < Limite)
 		{
 			FTSBackgroundableTicker::GetCoreTicker().Tick(0.01f);
+			if (!*Vie || Fini) throw FFinPartie{};
 			AvancerSalon();
+			if (!*Vie || Fini) throw FFinPartie{};
 			if (Attente) FPlatformProcess::Sleep(0.01f);
 		}
+		if (!*Vie || Fini) throw FFinPartie{};
+		DansSalonEntrer = false;
 		if (Attente)
 		{
 			Attente = false;
 			SalonFini = true;
+			DetacherSocket();
 			if (Ws.IsValid()) Ws->Close();
 			Ws.Reset();
 			Remettre();
@@ -1816,11 +1937,14 @@ public:
 		if (!NomSalon) return;
 		SalonFini = true;
 		if (Ws.IsValid() && Ouvert) Ws->Send(TEXT("{\"t\":\"quitter\"}"));
-		Remettre();
-		if (Ws.IsValid()) { Ws->OnClosed().Clear(); Ws->Close(1000); }
+		DetacherSocket();
+		if (Ws.IsValid()) Ws->Close(1000);
 		Ws.Reset();
+		Remettre();
+		EvenementsEnAttente.clear();
 		NomSalon.reset();
 		Attente = false;
+		DansSalonEntrer = false;
 	}
 
 	void DansUnSalon(const char* Phrase) const
@@ -1880,7 +2004,7 @@ public:
 		{
 			Sauvegarde = Cast<UHumalisSauvegarde>(UGameplayStatics::LoadGameFromSlot(TEXT("Humalis"), 0));
 			if (!Sauvegarde) Sauvegarde = Cast<UHumalisSauvegarde>(UGameplayStatics::CreateSaveGameObject(UHumalisSauvegarde::StaticClass()));
-			Jeu.Gardes.Add(Sauvegarde);
+			if (Sauvegarde) if (AHumalisJeu* J = Jeu.Get()) J->Gardes.Add(Sauvegarde);
 		}
 		return *Sauvegarde;
 	}
@@ -1930,7 +2054,7 @@ public:
 		if (TObjectPtr<UMaterialInterface>* Deja = Materiaux.Find(Chemin)) return *Deja;
 		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Chemin);
 		Materiaux.Add(Chemin, M);
-		if (M) Jeu.Gardes.Add(M);
+		if (M) if (AHumalisJeu* J = Jeu.Get()) J->Gardes.Add(M);
 		return M;
 	}
 
@@ -1941,9 +2065,10 @@ public:
 		IAssetRegistry& Registre = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 		TArray<FAssetData> Actifs;
 		Registre.GetAssetsByPath(FName(*Dossier), Actifs, true);
+		AHumalisJeu* J = Jeu.Get();
 		for (const FAssetData& Actif : Actifs)
 		{
-			if (UStaticMesh* M = Cast<UStaticMesh>(Actif.GetAsset())) { Liste.Add(M); Jeu.Gardes.Add(M); }
+			if (UStaticMesh* M = Cast<UStaticMesh>(Actif.GetAsset())) { Liste.Add(M); if (J) J->Gardes.Add(M); }
 		}
 		if (Liste.Num() == 0) UE_LOG(LogHumalis, Warning, TEXT("Humalis : aucun maillage dans %s (lancez construire.sh pour importer le modèle)."), *Dossier);
 		return Liste;
@@ -1960,11 +2085,12 @@ public:
 		IAssetRegistry& Registre = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 		TArray<FAssetData> Actifs;
 		Registre.GetAssetsByPath(FName(*Dossier), Actifs, true);
+		AHumalisJeu* J = Jeu.Get();
 		for (const FAssetData& Actif : Actifs)
 		{
 			const FTopLevelAssetPath Classe = Actif.AssetClassPath;
-			if (Classe == USkeletalMesh::StaticClass()->GetClassPathName()) { if (USkeletalMesh* M = Cast<USkeletalMesh>(Actif.GetAsset())) { A.Squelettes.Add(M); Jeu.Gardes.Add(M); } }
-			else if (Classe == UAnimSequence::StaticClass()->GetClassPathName()) { if (UAnimSequence* S = Cast<UAnimSequence>(Actif.GetAsset())) { A.Animations.Add(S); Jeu.Gardes.Add(S); } }
+			if (Classe == USkeletalMesh::StaticClass()->GetClassPathName()) { if (USkeletalMesh* M = Cast<USkeletalMesh>(Actif.GetAsset())) { A.Squelettes.Add(M); if (J) J->Gardes.Add(M); } }
+			else if (Classe == UAnimSequence::StaticClass()->GetClassPathName()) { if (UAnimSequence* S = Cast<UAnimSequence>(Actif.GetAsset())) { A.Animations.Add(S); if (J) J->Gardes.Add(S); } }
 		}
 		return A;
 	}
@@ -1972,7 +2098,7 @@ public:
 	/** Tout le modèle : ses maillages fixes, et ses maillages squelettiques (qui jouent son animation). */
 	void AjouterModele(AActor* A, const FString& Dossier, USceneComponent* Parent, double Echelle)
 	{
-		for (UStaticMesh* M : MaillagesDe(Dossier)) AjouterMaillage(A, M, Parent)->SetRelativeScale3D(FVector(Echelle));
+		for (UStaticMesh* M : MaillagesDe(Dossier)) if (UStaticMeshComponent* C = AjouterMaillage(A, M, Parent)) C->SetRelativeScale3D(FVector(Echelle));
 		for (USkeletalMesh* M : AnimesDe(Dossier).Squelettes)
 		{
 			USkeletalMeshComponent* C = NewObject<USkeletalMeshComponent>(A);
@@ -2053,6 +2179,7 @@ public:
 	/** Le soleil à l'heure dite, comme le script d'éditeur (U2) : il se lève à 6 h à l'est, se couche à 18 h. */
 	void Ciel(const hm::Valeur& F)
 	{
+		if (!Monde) return;
 		if (A(F, "heure"))
 		{
 			const double H = std::fmod(std::fmod(Nb(F, "heure", 12.0), 24.0) + 24.0, 24.0);
@@ -2061,7 +2188,7 @@ public:
 			const double Hauteur = Vy / std::hypot(Vx, Vy, Vz);
 			const double Intensite = 3.2 * FMath::Clamp((Hauteur + 0.03) / 0.25, 0.0, 1.0);
 			TActorIterator<ADirectionalLight> Soleil(Monde);
-			if (Soleil)
+			if (Soleil && Soleil->GetLightComponent())
 			{
 				Soleil->SetActorRotation(DirectionVersUnreal(-Vx, -Vy, -Vz).Rotation());
 				Soleil->GetLightComponent()->SetIntensity(float(std::max(0.1, Intensite * 3.0)));
@@ -2079,10 +2206,12 @@ public:
 	/** Le brouillard du niveau (U3) : son début, sa densité (qui fait la fin), sa couleur. */
 	void Brouillard(const hm::Valeur& F)
 	{
+		if (!Monde) return;
 		TActorIterator<AExponentialHeightFog> Lui(Monde);
 		AExponentialHeightFog* Brume = Lui ? *Lui : Monde->SpawnActor<AExponentialHeightFog>(FVector::ZeroVector, FRotator::ZeroRotator);
 		if (!Brume) return;
 		UExponentialHeightFogComponent* C = Brume->GetComponent();
+		if (!C) return;
 		const double Debut = Nb(F, "debut", 20.0);
 		const double Fin = std::max(Debut + 1.0, Nb(F, "fin", 150.0));
 		C->SetStartDistance(float(Debut * CM));
@@ -2110,6 +2239,7 @@ public:
 		{
 			// Une eau que le niveau n'a pas : un plan à sa couleur (le matériau d'eau animé est celui du script d'éditeur).
 			AActor* Nouveau = NouvelActeur(PlaceDe(F));
+			if (!Nouveau) return;
 			AjouterMaillage(Nouveau, MaillageMoteur(TEXT("plan")), nullptr);
 			if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(Nouveau->GetRootComponent())) Habiller(C, F);
 			Plan = Nouveau;
@@ -2157,6 +2287,7 @@ public:
 
 	AActor* NouvelActeur(const FTransform& Place)
 	{
+		if (!Monde) return nullptr;
 		FActorSpawnParameters P;
 		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		AActor* A = Monde->SpawnActor<AActor>(AActor::StaticClass(), Place, P);
@@ -2165,6 +2296,7 @@ public:
 
 	UStaticMeshComponent* AjouterMaillage(AActor* A, UStaticMesh* M, USceneComponent* Parent)
 	{
+		if (!A) return nullptr;
 		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
 		C->SetStaticMesh(M);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -2210,16 +2342,19 @@ public:
 
 	AActor* Creer(const hm::Valeur& F, const FString& Forme)
 	{
+		if (!Monde) return nullptr;
 		const FTransform Place = PlaceDe(F);
 		if (Forme == TEXT("cube") || Forme == TEXT("sphere") || Forme == TEXT("plan"))
 		{
 			AActor* A = NouvelActeur(Place);
+			if (!A) return nullptr;
 			AjouterMaillage(A, MaillageMoteur(Forme), nullptr);
 			return A;
 		}
 		if (Forme == TEXT("modele"))
 		{
 			AActor* A = NouvelActeur(Place);
+			if (!A) return nullptr;
 			USceneComponent* Racine = NewObject<USceneComponent>(A);
 			A->SetRootComponent(Racine);
 			Racine->SetMobility(EComponentMobility::Movable);
@@ -2230,13 +2365,13 @@ public:
 		if (Forme == TEXT("lumiere"))
 		{
 			APointLight* L = Monde->SpawnActor<APointLight>(Place.GetLocation(), FRotator::ZeroRotator);
-			if (L) L->GetLightComponent()->SetMobility(EComponentMobility::Movable);
+			if (L && L->GetLightComponent()) L->GetLightComponent()->SetMobility(EComponentMobility::Movable);
 			return L;
 		}
 		if (Forme == TEXT("soleil"))
 		{
 			ADirectionalLight* L = Monde->SpawnActor<ADirectionalLight>(FVector(0, 0, 500), FRotator::ZeroRotator);
-			if (L) L->GetLightComponent()->SetMobility(EComponentMobility::Movable);
+			if (L && L->GetLightComponent()) L->GetLightComponent()->SetMobility(EComponentMobility::Movable);
 			return L;
 		}
 #if HUMALIS_NATIFS
@@ -2329,8 +2464,11 @@ public:
 			A->SetActorRotation(Direction.Rotation());
 			if (ADirectionalLight* L = Cast<ADirectionalLight>(A))
 			{
-				L->GetLightComponent()->SetIntensity(float(Nb(F, "intensite", 3.0) * 2.0));
-				if (const hm::Valeur* V = Lu(F, "couleur")) if (auto Lin = Couleur(*V)) L->GetLightComponent()->SetLightColor(*Lin);
+				if (ULightComponent* C = L->GetLightComponent())
+				{
+					C->SetIntensity(float(Nb(F, "intensite", 3.0) * 2.0));
+					if (const hm::Valeur* V = Lu(F, "couleur")) if (auto Lin = Couleur(*V)) C->SetLightColor(*Lin);
+				}
 			}
 			return;
 		}
@@ -2346,10 +2484,12 @@ public:
 
 	void SuivreLaCamera()
 	{
-		if (!Camera) return;
+		ACineCameraActor* CamActeur = Camera.Get();
+		if (!CamActeur) return;
 		// Une séquence qui joue tient la caméra : le jeu la lui laisse jusqu'à la fin.
 		if (Lecteur.IsValid() && Lecteur->IsPlaying()) return;
-		UCineCameraComponent* C = Camera->GetCineCameraComponent();
+		UCineCameraComponent* C = CamActeur->GetCineCameraComponent();
+		if (!C) return;
 		const hm::Valeur& Cam = CameraVue;
 		if (Cam.estRien() || (CameraFixe && AngleCamera == 0.0)) return;
 		double Champ = 60.0;
@@ -2391,7 +2531,7 @@ public:
 		}
 		const FVector Ici = VersUnreal(OeilVu[0], OeilVu[1], OeilVu[2]);
 		const FVector Vers = VersUnreal(Cible[0], Cible[1], Cible[2]);
-		Camera->SetActorLocationAndRotation(Ici, (Vers - Ici).Rotation());
+		CamActeur->SetActorLocationAndRotation(Ici, (Vers - Ici).Rotation());
 	}
 
 	/** Le rayon le plus proche, dans le repère de Humalis : sa fraction (0 à 1), ou rien. Les murs seuls : les corps immobiles. */
@@ -2483,9 +2623,10 @@ public:
 		if (!S || !S->Composant.IsValid())
 		{
 			USoundBase* Joue = Son(Tx(F, "son"));
-			if (!Joue) return;
+			AHumalisJeu* J = Jeu.Get();
+			if (!Joue || !J) return;
 			if (USoundWave* Onde = Cast<USoundWave>(Joue)) Onde->bLooping = true;
-			UAudioComponent* C = UGameplayStatics::SpawnSoundAtLocation(&Jeu, Joue, Ici, FRotator::ZeroRotator, float(Nb(F, "volume", 1.0)), 1.0f, 0.0f, LAttenuation(Nb(F, "portee", 20.0)), nullptr, false);
+			UAudioComponent* C = UGameplayStatics::SpawnSoundAtLocation(J, Joue, Ici, FRotator::ZeroRotator, float(Nb(F, "volume", 1.0)), 1.0f, 0.0f, LAttenuation(Nb(F, "portee", 20.0)), nullptr, false);
 			if (!C) return;
 			FSourceHumalis Nouvelle;
 			Nouvelle.Composant = C;
@@ -2597,19 +2738,22 @@ public:
 
 	UPhysicalMaterial* Matiere(const hm::Valeur& F)
 	{
-		UPhysicalMaterial* M = NewObject<UPhysicalMaterial>(&Jeu);
+		AHumalisJeu* J = Jeu.Get();
+		if (!J) return nullptr;
+		UPhysicalMaterial* M = NewObject<UPhysicalMaterial>(J);
 		M->Friction = float(std::max(0.0, Nb(F, "frottement", 0.5)));
 		M->StaticFriction = M->Friction;
 		M->Restitution = float(FMath::Clamp(Nb(F, "rebond", 0.0), 0.0, 1.0));
 		// Comme Jolt : le rebond le plus fort des deux corps l'emporte.
 		M->bOverrideRestitutionCombineMode = true;
 		M->RestitutionCombineMode = EFrictionCombineMode::Max;
-		Jeu.Gardes.Add(M);
+		J->Gardes.Add(M);
 		return M;
 	}
 
 	TSharedPtr<FCorpsHumalis> CreerCorps(const hm::Valeur& F)
 	{
+		if (!Monde) return nullptr;
 		TSharedPtr<FCorpsHumalis> C = MakeShared<FCorpsHumalis>();
 		C->Cle = VersFString(Tx(F, "k"));
 		C->Signature = SignatureDe(F);
@@ -2629,7 +2773,7 @@ public:
 			const double R = std::min(0.3, H / 4.0);
 			C->YCentre = H / 2.0;
 			ACharacter* P = Monde->SpawnActor<ACharacter>(ACharacter::StaticClass(), VersUnreal(C->Dernier[0], C->Dernier[1] + H / 2.0, C->Dernier[2]), FRotator::ZeroRotator, Parametres);
-			if (!P) return nullptr;
+			if (!P || !P->GetCapsuleComponent() || !P->GetCharacterMovement()) return nullptr;
 			P->GetCapsuleComponent()->SetCapsuleSize(float(R * CM), float(H / 2.0 * CM));
 			UCharacterMovementComponent* M = P->GetCharacterMovement();
 			M->SetWalkableFloorAngle(50.0f);
@@ -2681,6 +2825,7 @@ public:
 		if (C->Genre == TEXT("modele") && !Mobile && !Visible) return nullptr;
 		// Un corps rigide : sa forme de collision (une boîte, une sphère, une dalle de 10 cm sous un plan), sa masse, sa matière.
 		AActor* Acteur = NouvelActeur(FTransform(VersUnreal(Q), VersUnreal(C->Dernier[0], C->Dernier[1], C->Dernier[2])));
+		if (!Acteur) return nullptr;
 		UPrimitiveComponent* Racine = nullptr;
 		if (C->Genre == TEXT("sphere"))
 		{
@@ -2720,9 +2865,11 @@ public:
 			}
 			else
 			{
-				UStaticMeshComponent* M = AjouterMaillage(Acteur, MaillageMoteur(C->Genre), Racine);
-				M->SetWorldScale3D(EchelleMoteur(C->Genre, F));
-				if (C->Genre == TEXT("plan")) M->SetRelativeLocation(FVector(0, 0, 5.0));
+				if (UStaticMeshComponent* M = AjouterMaillage(Acteur, MaillageMoteur(C->Genre), Racine))
+				{
+					M->SetWorldScale3D(EchelleMoteur(C->Genre, F));
+					if (C->Genre == TEXT("plan")) M->SetRelativeLocation(FVector(0, 0, 5.0));
+				}
 			}
 		}
 		C->Acteur = Acteur;
@@ -2859,9 +3006,11 @@ public:
 			C->Vitesse[0] += V[0]; C->Vitesse[2] += V[2];
 			if (ACharacter* P = Cast<ACharacter>(C->Acteur.Get()))
 			{
-				UCharacterMovementComponent* M = P->GetCharacterMovement();
-				M->Velocity.Z += V[1] * CM;
-				if (V[1] > 0.0) M->SetMovementMode(MOVE_Falling);
+				if (UCharacterMovementComponent* M = P->GetCharacterMovement())
+				{
+					M->Velocity.Z += V[1] * CM;
+					if (V[1] > 0.0) M->SetMovementMode(MOVE_Falling);
+				}
 			}
 			return;
 		}
@@ -2881,7 +3030,7 @@ public:
 		{
 			// Un personnage pèse 70 kg.
 			C->Vitesse[0] += (F[0] / 70.0) * PAS; C->Vitesse[2] += (F[2] / 70.0) * PAS;
-			if (ACharacter* P = Cast<ACharacter>(C->Acteur.Get())) P->GetCharacterMovement()->Velocity.Z += (F[1] / 70.0) * PAS * CM;
+			if (ACharacter* P = Cast<ACharacter>(C->Acteur.Get())) if (UCharacterMovementComponent* M = P->GetCharacterMovement()) M->Velocity.Z += (F[1] / 70.0) * PAS * CM;
 			return;
 		}
 		// En newtons : Unreal compte les forces en kg·cm/s².
@@ -2969,7 +3118,7 @@ public:
 		FCorpsHumalis* Ca = Trouver(Fa);
 		FCorpsHumalis* Cb = Trouver(Fb);
 		if (!Ca || !Cb) return -1;
-		if (!Ca->Racine.IsValid() || !Cb->Racine.IsValid()) return 0;
+		if (!Monde || !Ca->Racine.IsValid() || !Cb->Racine.IsValid()) return 0;
 		TArray<FOverlapResult> Chevauchements;
 		FCollisionShape Forme = Ca->Racine->GetCollisionShape(1.0f);
 		const FCollisionQueryParams Q(TEXT("HumalisContact"), false, Ca->Acteur.Get());
@@ -2982,7 +3131,9 @@ public:
 
 	void Accorder(const hm::Liste& Elements)
 	{
-		Interface->Commencer();
+		UHumalisInterface* Ui = Interface.Get();
+		if (!Ui) return;
+		Ui->Commencer();
 		for (const hm::Valeur& E : Elements)
 		{
 			const std::string Genre = Tx(E, "genre");
@@ -2993,9 +3144,9 @@ public:
 			int32 Points = int32(Nb(E, "taille_defaut", 16.0));
 			if (Taille == "grande") Points = Points * 3 / 2;
 			else if (Taille == "petite") Points = Points * 3 / 4;
-			Interface->Element(VersFString(Tx(E, "cle")), VersFString(Tx(E, "place")), VersFString(Genre), T, Nb(E, "valeur", -1.0), Nb(E, "maximum", -1.0), Oui(E, "desactive"), VersFString(Tx(E, "id")), VersFString(Tx(E, "indice")), Points);
+			Ui->Element(VersFString(Tx(E, "cle")), VersFString(Tx(E, "place")), VersFString(Genre), T, Nb(E, "valeur", -1.0), Nb(E, "maximum", -1.0), Oui(E, "desactive"), VersFString(Tx(E, "id")), VersFString(Tx(E, "indice")), Points);
 		}
-		Interface->Terminer();
+		Ui->Terminer();
 	}
 
 	// ─── Le relevé des essais ───
@@ -3035,23 +3186,26 @@ AHumalisJeu::AHumalisJeu()
 
 AHumalisJeu::~AHumalisJeu()
 {
-	delete Moteur;
+	if (auto M = Moteur)
+	{
+		Moteur.reset();
+		M->Finir();
+	}
 }
 
 void AHumalisJeu::BeginPlay()
 {
 	Super::BeginPlay();
-	Moteur = new FMoteurHumalis(*this);
+	Moteur = std::make_shared<FMoteurHumalis>(*this);
 	Moteur->Commencer();
 }
 
 void AHumalisJeu::EndPlay(const EEndPlayReason::Type Raison)
 {
-	if (Moteur)
+	if (auto M = Moteur)
 	{
-		Moteur->Finir();
-		delete Moteur;
-		Moteur = nullptr;
+		Moteur.reset();
+		M->Finir();
 	}
 	Super::EndPlay(Raison);
 }
@@ -3059,18 +3213,20 @@ void AHumalisJeu::EndPlay(const EEndPlayReason::Type Raison)
 void AHumalisJeu::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (Moteur) Moteur->Tick(DeltaSeconds);
+	if (auto M = Moteur) M->Tick(DeltaSeconds);
 }
 
 void AHumalisJeu::Cliquer(const FString& Id)
 {
-	if (!Moteur) return;
-	const std::string Nom = VersTexte(Id);
-	Moteur->Jouer([&] { Moteur->Logique.clic(Nom); Moteur->Logique.calculer(); Moteur->Logique.garder(); });
+	if (auto M = Moteur)
+	{
+		const std::string Nom = VersTexte(Id);
+		M->Jouer([&] { M->Logique.clic(Nom); M->Logique.calculer(); M->Logique.garder(); });
+	}
 }
 
 void AHumalisJeu::ChampChange(const FString& Id, const FString& Texte)
 {
-	if (Moteur) Moteur->ChampsSaisis[VersTexte(Id)] = hm::Valeur(VersTexte(Texte));
+	if (auto M = Moteur) M->ChampsSaisis[VersTexte(Id)] = hm::Valeur(VersTexte(Texte));
 }
 `;
