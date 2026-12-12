@@ -566,7 +566,7 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
         const salon = salons.get(salonId);
         if (!salon) return;
         for (const j of salon.joueurs.values()) {
-          if (j.distant) continue;
+          if (j.distant || j.enEntree) continue;
           relayer({
             t: 'rejoint',
             salonId: salon.id,
@@ -581,17 +581,19 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
       if (m.t === 'rejoint' && estFiche(m.j) && typeof m.nom === 'string') {
         const r = parNom.get(m.nom);
         if (!r) return;
+        if (!salons.has(salonId) && salons.size >= salonsMax) return;
         const salon = salons.get(salonId) ?? ouvrir(r, Boolean(m.prive), salonId, typeof m.code === 'string' ? m.code : undefined);
         const jd = m.j;
         if (typeof jd.id !== 'string') return;
         const existant = salon.joueurs.get(jd.id);
         if (existant && !existant.distant) return;
+        if (!existant && salon.joueurs.size >= salon.regles.max) return;
         salon.joueurs.set(jd.id, {
           id: jd.id,
           numero: typeof jd.numero === 'number' ? jd.numero : 1,
           nom: typeof jd.nom === 'string' ? jd.nom : 'Joueur',
           compte: typeof jd.compte === 'string' ? jd.compte : null,
-          etat: estFiche(jd.etat) ? jd.etat : {},
+          etat: estFiche(jd.etat) && valeurSaine(jd.etat) ? (nettoyerValeur(jd.etat, true) as Record<string, unknown>) : {},
           latence: typeof jd.latence === 'number' ? jd.latence : 0,
           recu: 0,
           depuis: salon.s,
@@ -606,7 +608,7 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
       if (m.t === 'etat' && typeof m.jId === 'string') {
         const j = salon.joueurs.get(m.jId);
         if (!j || !j.distant) return;
-        if (estFiche(m.etat)) j.etat = m.etat;
+        if (estFiche(m.etat) && valeurSaine(m.etat)) j.etat = nettoyerValeur(m.etat, true) as Record<string, unknown>;
         if (typeof m.nom === 'string') j.nom = m.nom;
         if (typeof m.latence === 'number') j.latence = m.latence;
         salon.change = true;
@@ -631,150 +633,10 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
       const r = parNom.get(nom);
       if (!r) {
         connexion.fermer(1008, 'salon inconnu');
-        if (relais) {
-    relais.abonner((brut) => {
-      let m: Record<string, unknown>;
-      try { m = JSON.parse(brut) as Record<string, unknown>; } catch { return; }
-      if (!m || m.ex === exemplaire || typeof m.salonId !== 'string') return;
-      const salonId = m.salonId;
-      if (m.t === 'demandeSync') {
-        const salon = salons.get(salonId);
-        if (!salon) return;
-        for (const j of salon.joueurs.values()) {
-          if (j.distant) continue;
-          relayer({
-            t: 'rejoint',
-            salonId: salon.id,
-            nom: salon.regles.nom,
-            prive: salon.prive,
-            code: salon.code,
-            j: { id: j.id, numero: j.numero, nom: j.nom, compte: j.compte, etat: j.etat, latence: j.latence, connecte: j.connexion !== undefined },
-          });
-        }
-        return;
-      }
-      if (m.t === 'rejoint' && estFiche(m.j) && typeof m.nom === 'string') {
-        const r = parNom.get(m.nom);
-        if (!r) return;
-        const salon = salons.get(salonId) ?? ouvrir(r, Boolean(m.prive), salonId, typeof m.code === 'string' ? m.code : undefined);
-        const jd = m.j;
-        if (typeof jd.id !== 'string') return;
-        const existant = salon.joueurs.get(jd.id);
-        if (existant && !existant.distant) return;
-        salon.joueurs.set(jd.id, {
-          id: jd.id,
-          numero: typeof jd.numero === 'number' ? jd.numero : 1,
-          nom: typeof jd.nom === 'string' ? jd.nom : 'Joueur',
-          compte: typeof jd.compte === 'string' ? jd.compte : null,
-          etat: estFiche(jd.etat) ? jd.etat : {},
-          latence: typeof jd.latence === 'number' ? jd.latence : 0,
-          recu: 0,
-          depuis: salon.s,
-          distant: true,
-          connecteDistant: jd.connecte !== false,
-        });
-        salon.change = true;
-        return;
-      }
-      const salon = salons.get(salonId);
-      if (!salon) return;
-      if (m.t === 'etat' && typeof m.jId === 'string') {
-        const j = salon.joueurs.get(m.jId);
-        if (!j || !j.distant) return;
-        if (estFiche(m.etat)) j.etat = m.etat;
-        if (typeof m.nom === 'string') j.nom = m.nom;
-        if (typeof m.latence === 'number') j.latence = m.latence;
-        salon.change = true;
-      } else if (m.t === 'ev' && typeof m.n === 'string' && typeof m.de === 'string') {
-        diffuser(salon, m.n, m.d, m.de, typeof m.sauf === 'string' ? m.sauf : undefined, true);
-      } else if (m.t === 'deco' && typeof m.jId === 'string') {
-        const j = salon.joueurs.get(m.jId);
-        if (j && j.distant) { j.connecteDistant = false; salon.change = true; }
-      } else if (m.t === 'quitte' && typeof m.jId === 'string') {
-        const j = salon.joueurs.get(m.jId);
-        if (j && j.distant) {
-          salon.joueurs.delete(j.id);
-          salon.change = true;
-          if (salon.joueurs.size === 0) fermerSalon(salon);
-        }
-      }
-    });
-  }
-
-  return { message: () => undefined, fin: () => undefined };
+        return { message: () => undefined, fin: () => undefined };
       }
       const session = new Session(r, connexion, compte);
-      if (relais) {
-    relais.abonner((brut) => {
-      let m: Record<string, unknown>;
-      try { m = JSON.parse(brut) as Record<string, unknown>; } catch { return; }
-      if (!m || m.ex === exemplaire || typeof m.salonId !== 'string') return;
-      const salonId = m.salonId;
-      if (m.t === 'demandeSync') {
-        const salon = salons.get(salonId);
-        if (!salon) return;
-        for (const j of salon.joueurs.values()) {
-          if (j.distant) continue;
-          relayer({
-            t: 'rejoint',
-            salonId: salon.id,
-            nom: salon.regles.nom,
-            prive: salon.prive,
-            code: salon.code,
-            j: { id: j.id, numero: j.numero, nom: j.nom, compte: j.compte, etat: j.etat, latence: j.latence, connecte: j.connexion !== undefined },
-          });
-        }
-        return;
-      }
-      if (m.t === 'rejoint' && estFiche(m.j) && typeof m.nom === 'string') {
-        const r = parNom.get(m.nom);
-        if (!r) return;
-        const salon = salons.get(salonId) ?? ouvrir(r, Boolean(m.prive), salonId, typeof m.code === 'string' ? m.code : undefined);
-        const jd = m.j;
-        if (typeof jd.id !== 'string') return;
-        const existant = salon.joueurs.get(jd.id);
-        if (existant && !existant.distant) return;
-        salon.joueurs.set(jd.id, {
-          id: jd.id,
-          numero: typeof jd.numero === 'number' ? jd.numero : 1,
-          nom: typeof jd.nom === 'string' ? jd.nom : 'Joueur',
-          compte: typeof jd.compte === 'string' ? jd.compte : null,
-          etat: estFiche(jd.etat) ? jd.etat : {},
-          latence: typeof jd.latence === 'number' ? jd.latence : 0,
-          recu: 0,
-          depuis: salon.s,
-          distant: true,
-          connecteDistant: jd.connecte !== false,
-        });
-        salon.change = true;
-        return;
-      }
-      const salon = salons.get(salonId);
-      if (!salon) return;
-      if (m.t === 'etat' && typeof m.jId === 'string') {
-        const j = salon.joueurs.get(m.jId);
-        if (!j || !j.distant) return;
-        if (estFiche(m.etat)) j.etat = m.etat;
-        if (typeof m.nom === 'string') j.nom = m.nom;
-        if (typeof m.latence === 'number') j.latence = m.latence;
-        salon.change = true;
-      } else if (m.t === 'ev' && typeof m.n === 'string' && typeof m.de === 'string') {
-        diffuser(salon, m.n, m.d, m.de, typeof m.sauf === 'string' ? m.sauf : undefined, true);
-      } else if (m.t === 'deco' && typeof m.jId === 'string') {
-        const j = salon.joueurs.get(m.jId);
-        if (j && j.distant) { j.connecteDistant = false; salon.change = true; }
-      } else if (m.t === 'quitte' && typeof m.jId === 'string') {
-        const j = salon.joueurs.get(m.jId);
-        if (j && j.distant) {
-          salon.joueurs.delete(j.id);
-          salon.change = true;
-          if (salon.joueurs.size === 0) fermerSalon(salon);
-        }
-      }
-    });
-  }
-
-  return { message: (texte) => session.message(texte), fin: () => session.fin() };
+      return { message: (texte) => session.message(texte), fin: () => session.fin() };
     },
     nombreDeSalons: () => salons.size,
     fermer() {
