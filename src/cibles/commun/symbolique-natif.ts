@@ -827,44 +827,72 @@ bool verifier_taille_nombre(const RCP<const Basic> &e) {
   return true;
 }
 
-/** Bloque les explosions d'entiers et de rationnels (ex. 2^(2^100), (3/2)^100000, (2^5000)^5000). */
-bool verifier_puissance_sure(const RCP<const Basic> &base, const RCP<const Basic> &exp, std::string &raison) {
-  if (!is_a<Integer>(*exp)) return true;
-  integer_class ae = down_cast<const Integer &>(*exp).as_integer_class();
-  if (ae < 0) ae = -ae;
+/**
+ * Nombre de chiffres du plus long nombre que SymEngine eleverait effectivement a une puissance numerique de base :
+ * la base elle-meme si c'est un entier ou une fraction, sinon les facteurs numeriques d'un produit (SymEngine
+ * distribue (2*x)^n en 2^n*x^n) et la base numerique d'une puissance (sqrt(2)^n devient 2^(n/2)). 0, 1 et -1 ne
+ * grossissent pas. Une somme reste non developpee : elle ne compte pas (hs_developper a ses propres bornes).
+ */
+size_t chiffres_base_puissance(const RCP<const Basic> &base, int prof = 0) {
+  if (prof > HS_MAX_PROFONDEUR * 2) return 1;
   if (is_a<Integer>(*base)) {
-    integer_class ab = down_cast<const Integer &>(*base).as_integer_class();
-    if (ab < 0) ab = -ab;
-    if (ab > 1) {
-      if (ae > HS_MAX_EXPOSANT_ENTIER) {
-        raison = "l'exposant est trop grand : le resultat depasserait la taille maximale autorisee.";
-        return false;
-      }
-      long e_long = std::stol(ae.str());
-      size_t cb = nb_chiffres_entier(ab);
-      if (e_long > 0 && static_cast<double>(cb) * static_cast<double>(e_long) > static_cast<double>(HS_MAX_CHIFFRES_ENTIER)) {
-        raison = "l'entier produit depasserait la taille maximale autorisee (~10^6 bits).";
-        return false;
-      }
-    }
-  } else if (is_a<Rational>(*base)) {
+    integer_class v = down_cast<const Integer &>(*base).as_integer_class();
+    if (v < 0) v = -v;
+    return v > 1 ? nb_chiffres_entier(v) : 0;
+  }
+  if (is_a<Rational>(*base)) {
     const auto &rat = down_cast<const Rational &>(*base);
     integer_class num = get_num(rat.as_rational_class());
     integer_class den = get_den(rat.as_rational_class());
     if (num < 0) num = -num;
     if (den < 0) den = -den;
-    if (num > 1 || den > 1) {
-      if (ae > HS_MAX_EXPOSANT_ENTIER) {
-        raison = "l'exposant est trop grand : la fraction produite depasserait la taille maximale autorisee.";
-        return false;
-      }
-      long e_long = std::stol(ae.str());
-      size_t cm = std::max(nb_chiffres_entier(num), nb_chiffres_entier(den));
-      if (e_long > 0 && static_cast<double>(cm) * static_cast<double>(e_long) > static_cast<double>(HS_MAX_CHIFFRES_ENTIER)) {
-        raison = "la fraction produite depasserait la taille maximale autorisee.";
-        return false;
-      }
-    }
+    if (num <= 1 && den <= 1) return 0;
+    return std::max(nb_chiffres_entier(num), nb_chiffres_entier(den));
+  }
+  if (is_a<Pow>(*base)) {
+    return chiffres_base_puissance(down_cast<const Pow &>(*base).get_base(), prof + 1);
+  }
+  if (is_a<Mul>(*base)) {
+    size_t m = 0;
+    for (const auto &a : base->get_args()) m = std::max(m, chiffres_base_puissance(a, prof + 1));
+    return m;
+  }
+  return 0;
+}
+
+/**
+ * Bloque les explosions d'entiers et de rationnels (ex. 2^(2^100), (3/2)^100000, (2^5000)^5000), y compris quand
+ * l'exposant est une fraction (2^(20000001/2) calcule 2^10000000) ou quand la base cache un nombre
+ * (sqrt(2)^(10^7), (2*x)^(10^7)).
+ */
+bool verifier_puissance_sure(const RCP<const Basic> &base, const RCP<const Basic> &exp, std::string &raison) {
+  integer_class ae;
+  if (is_a<Integer>(*exp)) {
+    ae = down_cast<const Integer &>(*exp).as_integer_class();
+    if (ae < 0) ae = -ae;
+  } else if (is_a<Rational>(*exp)) {
+    const auto &rat = down_cast<const Rational &>(*exp);
+    integer_class num = get_num(rat.as_rational_class());
+    integer_class den = get_den(rat.as_rational_class());
+    if (num < 0) num = -num;
+    if (den < 0) den = -den;
+    ae = num / den + 1; /* partie entiere de l'exposant, arrondie au-dessus */
+  } else {
+    return true;
+  }
+  size_t cb = chiffres_base_puissance(base);
+  if (cb == 0) return true;
+  const bool fraction = is_a<Rational>(*base);
+  if (ae > HS_MAX_EXPOSANT_ENTIER) {
+    raison = fraction ? "l'exposant est trop grand : la fraction produite depasserait la taille maximale autorisee."
+                      : "l'exposant est trop grand : le resultat depasserait la taille maximale autorisee.";
+    return false;
+  }
+  long e_long = std::stol(ae.str());
+  if (e_long > 0 && static_cast<double>(cb) * static_cast<double>(e_long) > static_cast<double>(HS_MAX_CHIFFRES_ENTIER)) {
+    raison = fraction ? "la fraction produite depasserait la taille maximale autorisee."
+                      : "l'entier produit depasserait la taille maximale autorisee (~10^6 bits).";
+    return false;
   }
   return true;
 }

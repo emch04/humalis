@@ -5,7 +5,7 @@ export const VERSION_SYMENGINE = '0.15.0';
 export const VERSION_BOOST = '1.87.0';
 
 /** Version interne de l'enveloppe C/WASM : incrémentée si l'ABI C ou l'implémentation C++ change. */
-export const VERSION_ENVELOPPE_SYMBOLIQUE = '5';
+export const VERSION_ENVELOPPE_SYMBOLIQUE = '6';
 
 /** Le moteur ne distingue pas toujours une fonction non prise en charge d'une valeur complexe. */
 export const ERREUR_EVALUATION_BRUTE = "impossible d'evaluer numeriquement la formule : Not Implemented";
