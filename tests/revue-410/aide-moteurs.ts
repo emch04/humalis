@@ -42,13 +42,13 @@ export function ecrire(chemin: string, contenu: string | Buffer): void {
  * Compile et lie un banc (sources C ou C++ déjà écrites) sous les sanitiseurs. Le binaire est gardé sous l'empreinte
  * de ses sources et de ses drapeaux. Rend son chemin ; lève l'erreur de compilation sinon.
  */
-export function construireBanc(dossier: string, nom: string, sources: string[], drapeaux: string[], liens: string[], cxx = false): string {
-  const h = createHash('sha256').update(drapeaux.join(' ')).update(liens.join(' ')).update(String(cxx));
+export function construireBanc(dossier: string, nom: string, sources: string[], drapeaux: string[], liens: string[], cxx = false, sanitiseurs = true): string {
+  const h = createHash('sha256').update(drapeaux.join(' ')).update(liens.join(' ')).update(String(cxx)).update(String(sanitiseurs));
   for (const s of sources) h.update(readFileSync(s));
   const sortie = join(dossier, `${nom}-${h.digest('hex').slice(0, 16)}`);
   if (existsSync(sortie)) return sortie;
   const compilateur = cxx ? '/usr/bin/clang++' : '/usr/bin/clang';
-  const r = spawnSync(compilateur, [...SANITISEURS, ...drapeaux, ...sources, ...liens, '-o', sortie], { encoding: 'utf8' });
+  const r = spawnSync(compilateur, [...(sanitiseurs ? SANITISEURS : []), ...drapeaux, ...sources, ...liens, '-o', sortie], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`compilation du banc ${nom} impossible :\n${r.stdout}${r.stderr}`);
   return sortie;
 }

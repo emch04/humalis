@@ -728,6 +728,7 @@ export const HUMALIS_SYMBOLIQUE_CPP = `/* Produit par Humalis : enveloppe C++17 
 #include <cstring>
 #include <map>
 #include <set>
+#include <unordered_map>
 #include <sstream>
 #include <string>
 #include <tuple>
@@ -739,6 +740,12 @@ namespace {
 
 constexpr size_t HS_MAX_LONGUEUR = 4096;
 constexpr int HS_MAX_PROFONDEUR = 64;
+/*
+ * Profondeur maximale d'un arbre rendu a l'appelant. SymEngine imprime, derive et substitue par recursion : un arbre
+ * plus profond (construit par l'API, par des substitutions repetees qui doublent la profondeur) deborderait la pile
+ * d'un fil secondaire (512 Ko sous iOS). « lire formule » est deja borne a 64 niveaux d'imbrication.
+ */
+constexpr size_t HS_MAX_PROFONDEUR_ARBRE = 512;
 constexpr size_t HS_MAX_SYMBOLES = 64;
 constexpr size_t HS_MAX_NOEUDS = 50000;
 constexpr int HS_MAX_ORDRE_DERIVEE = 20;
@@ -1562,8 +1569,53 @@ struct HSFormule {
   RCP<const Basic> expr;
 };
 
+/**
+ * Vrai si l'arbre ne depasse pas limite niveaux ; sans recursion, une seule fois par sous-arbre egal. Les noeuds sont
+ * tenus par des RCP : get_args() d'un produit fabrique des puissances temporaires, qu'un pointeur nu laisserait liberer.
+ */
+static bool profondeur_raisonnable(const RCP<const Basic> &e, size_t limite) {
+  std::unordered_map<RCP<const Basic>, size_t, RCPBasicHash, RCPBasicKeyEq> prof;
+  std::vector<std::pair<RCP<const Basic>, bool>> pile;
+  pile.emplace_back(e, false);
+  while (!pile.empty()) {
+    const RCP<const Basic> n = pile.back().first;
+    if (prof.count(n)) {
+      pile.pop_back();
+      continue;
+    }
+    const vec_basic args = n->get_args();
+    if (!pile.back().second) {
+      pile.back().second = true;
+      for (const auto &a : args) {
+        if (!prof.count(a)) pile.emplace_back(a, false);
+      }
+      continue;
+    }
+    size_t m = 0;
+    for (const auto &a : args) {
+      auto it = prof.find(a);
+      if (it != prof.end()) m = std::max(m, it->second);
+    }
+    if (m + 1 > limite) return false;
+    prof[n] = m + 1;
+    pile.pop_back();
+  }
+  return true;
+}
+
 static HSFormule *envelopper(const RCP<const Basic> &e) {
   if (e.is_null()) return nullptr;
+  bool raisonnable = false;
+  try {
+    raisonnable = profondeur_raisonnable(e, HS_MAX_PROFONDEUR_ARBRE);
+  } catch (...) {
+    fixer_erreur("memoire insuffisante.");
+    return nullptr;
+  }
+  if (!raisonnable) {
+    fixer_erreur("la formule est trop profondement imbriquee (maximum 512 niveaux).");
+    return nullptr;
+  }
   auto *f = new (std::nothrow) HSFormule{e};
   if (!f) fixer_erreur("memoire insuffisante.");
   return f;

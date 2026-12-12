@@ -126,3 +126,89 @@ describe('SymEngine natif : puissances qui contournaient la garde', () => {
     });
   }
 });
+
+const BANC_PROFOND = `#include "humalis-symbolique.h"
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+/* Comme une application : une formule construite par boucle (sin(f), ou substitution de x par f), puis imprimée et
+   dérivée, sur un fil secondaire à la pile de 512 Ko (celle d'un fil secondaire sous iOS). */
+static int n_tours;
+static const char *mode;
+static void *travail(void *arg) {
+  (void)arg;
+  hs_fixer_delai_ms(5000);
+  HSFormule *x = hs_symbole("x");
+  HSFormule *f = hs_fonction_unaire(1, x);
+  for (int i = 0; i < n_tours && f; i++) {
+    HSFormule *g;
+    if (!strcmp(mode, "substituer")) {
+      const HSFormule *anciens[1] = { x };
+      const HSFormule *nouveaux[1] = { f };
+      g = hs_substituer(f, 1, anciens, nouveaux);
+    } else {
+      g = hs_fonction_unaire(1, f);
+    }
+    hs_liberer(f);
+    f = g;
+  }
+  if (!f) { printf("refus: %s\\n", hs_derniere_erreur()); hs_liberer(x); return NULL; }
+  char *t = hs_en_texte(f);
+  HSFormule *d = hs_derivee(f, x, 1);
+  printf("ok: texte %zu, derivee %s\\n", t ? strlen(t) : (size_t)0, d ? "oui" : hs_derniere_erreur());
+  hs_liberer_texte(t);
+  hs_liberer(d);
+  hs_liberer(f);
+  hs_liberer(x);
+  return NULL;
+}
+int main(int argc, char **argv) {
+  n_tours = atoi(argv[1]);
+  mode = argv[2];
+  pthread_attr_t a;
+  pthread_attr_init(&a);
+  pthread_attr_setstacksize(&a, 512 * 1024);
+  pthread_t t;
+  if (pthread_create(&t, &a, travail, NULL) != 0) return 3;
+  pthread_join(t, NULL);
+  return 0;
+}
+`;
+
+describe('SymEngine natif : profondeur des formules construites par l’API', () => {
+  let bancProfond = '';
+  beforeAll(() => {
+    const racine = join(cacheMoteurs(), 'symbolique');
+    const inst = join(racine, 'install-0.15.0-darwin-arm64');
+    ecrire(join(dossier, 'profond.c'), BANC_PROFOND);
+    // Construction de production (-O2, sans sanitiseur) : c'est la pile réelle d'un fil secondaire qui compte ici.
+    bancProfond = construireBanc(
+      dossier,
+      'banc-profond',
+      [join(dossier, 'humalis-symbolique.cpp'), join(dossier, 'profond.c')],
+      ['-O2', '-I', dossier, '-isystem', join(inst, 'include'), '-isystem', join(racine, 'boost-headers-1.87.0'), '-x', 'c++', '-std=c++17'],
+      ['-x', 'none', join(inst, 'lib', 'libsymengine.a'), join(inst, 'lib', 'libteuchos.a')],
+      true,
+      false,
+    );
+  }, 600_000);
+
+  for (const [tours, mode] of [
+    [20000, 'sin'],
+    [12, 'substituer'],
+  ] as const) {
+    it(`${tours} tours de « ${mode} » sont refusés proprement, sans déborder la pile d'un fil de 512 Ko`, () => {
+      const r = lancer(bancProfond, [String(tours), mode], { delaiMs: 60_000 });
+      expect(r.signal, r.erreurs.slice(0, 400)).toBeNull();
+      expect(r.code).toBe(0);
+      expect(r.sortie).toMatch(/^refus: la formule est trop profondement imbriquee/);
+    });
+  }
+
+  it('une formule de 400 niveaux reste imprimée et dérivée sur ce fil', () => {
+    const r = lancer(bancProfond, ['400', 'sin'], { delaiMs: 60_000 });
+    expect(r.signal, r.erreurs.slice(0, 400)).toBeNull();
+    expect(r.sortie).toMatch(/^ok: texte \d+, derivee/);
+  });
+});
