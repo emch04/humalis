@@ -282,13 +282,22 @@ static func test_student(u, v):
 	for val in ys:
 		var d: float = val - my
 		ssb += d * d
-	var df: float = float(na + nb - 2)
-	var s2: float = (ssa + ssb) / df
+	# Une liste constante a une variance nulle, même si sa moyenne s'arrondit (0,1 + 0,1 + 0,1 divisé par 3).
+	if xs.count(xs[0]) == na:
+		ssa = 0.0
+	if ys.count(ys[0]) == nb:
+		ssb = 0.0
+	# Test de Welch : chaque liste garde sa propre variance ; degrés de liberté de Welch-Satterthwaite.
+	var da := float(na - 1)
+	var db := float(nb - 1)
+	var va: float = ssa / da / float(na)
+	var vb: float = ssb / db / float(nb)
+	var s2: float = va + vb
 	if s2 == 0.0:
 		erreur("« test de student de … et … » : les deux listes sont constantes (variance nulle).")
 		return null
-	var se: float = sqrt(s2 * (1.0 / float(na) + 1.0 / float(nb)))
-	var t_val: float = (mx - my) / se
+	var df: float = 1.0 / ((va / s2) * (va / s2) / da + (vb / s2) * (vb / s2) / db)
+	var t_val: float = (mx - my) / sqrt(s2)
 	var x: float = df / (df + t_val * t_val)
 	var p_val: float = _betainc_stat(df / 2.0, 0.5, x)
 	if p_val > 1.0:

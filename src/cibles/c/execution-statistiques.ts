@@ -223,13 +223,22 @@ HValeur h_test_student(HValeur u, HValeur v) {
   double ssa = 0.0, ssb = 0.0;
   for (size_t i = 0; i < na; i++) { double d = xs[i] - mx; ssa += d * d; }
   for (size_t i = 0; i < nb; i++) { double d = ys[i] - my; ssb += d * d; }
-  double df = (double)(na + nb - 2);
-  double s2 = (ssa + ssb) / df;
+  /* Une liste constante a une variance nulle, même si sa moyenne s'arrondit (0,1 + 0,1 + 0,1 divisé par 3). */
+  bool constante = true;
+  for (size_t i = 1; i < na; i++) if (xs[i] != xs[0]) constante = false;
+  if (constante) ssa = 0.0;
+  constante = true;
+  for (size_t i = 1; i < nb; i++) if (ys[i] != ys[0]) constante = false;
+  if (constante) ssb = 0.0;
+  /* Test de Welch : chaque liste garde sa propre variance ; degrés de liberté de Welch-Satterthwaite. */
+  double da = (double)(na - 1), db = (double)(nb - 1);
+  double va = ssa / da / (double)na, vb = ssb / db / (double)nb;
+  double s2 = va + vb;
   if (s2 == 0.0) {
     h_erreur("« test de student de … et … » : les deux listes sont constantes (variance nulle).");
   }
-  double se = sqrt(s2 * (1.0 / (double)na + 1.0 / (double)nb));
-  double t = (mx - my) / se;
+  double df = 1.0 / ((va / s2) * (va / s2) / da + (vb / s2) * (vb / s2) / db);
+  double t = (mx - my) / sqrt(s2);
   double x = df / (df + t * t);
   double p = h_betainc_stat(df / 2.0, 0.5, x);
   if (p > 1.0) p = 1.0;

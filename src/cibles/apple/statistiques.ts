@@ -157,13 +157,17 @@ func testStudentHumalis(_ xs: [Double], _ ys: [Double]) -> (p: Double, t: Double
     guard xs.count >= 2 && ys.count >= 2 else { fatalError("« test de student de … et … » se calcule sur deux listes d'au moins deux nombres ; ici \(xs.count) et \(ys.count).") }
     let mx = xs.reduce(0, +) / Double(xs.count)
     let my = ys.reduce(0, +) / Double(ys.count)
-    let ssa = xs.reduce(0) { $0 + ($1 - mx) * ($1 - mx) }
-    let ssb = ys.reduce(0) { $0 + ($1 - my) * ($1 - my) }
-    let df = Double(xs.count + ys.count - 2)
-    let s2 = (ssa + ssb) / df
+    // Une liste constante a une variance nulle, même si sa moyenne s'arrondit (0,1 + 0,1 + 0,1 divisé par 3).
+    let ssa = xs.allSatisfy({ $0 == xs[0] }) ? 0.0 : xs.reduce(0) { $0 + ($1 - mx) * ($1 - mx) }
+    let ssb = ys.allSatisfy({ $0 == ys[0] }) ? 0.0 : ys.reduce(0) { $0 + ($1 - my) * ($1 - my) }
+    // Test de Welch : chaque liste garde sa propre variance ; degrés de liberté de Welch-Satterthwaite.
+    let da = Double(xs.count - 1), db = Double(ys.count - 1)
+    let va = ssa / da / Double(xs.count), vb = ssb / db / Double(ys.count)
+    let s2 = va + vb
     guard s2 != 0 else { fatalError("« test de student de … et … » : les deux listes sont constantes (variance nulle).") }
-    let se = (s2 * (1.0 / Double(xs.count) + 1.0 / Double(ys.count))).squareRoot()
-    let t = (mx - my) / se
+    let ra = va / s2, rb = vb / s2
+    let df = 1.0 / (ra * ra / da + rb * rb / db)
+    let t = (mx - my) / s2.squareRoot()
     let x = df / (df + t * t)
     var p = betaIncStatHumalis(df / 2.0, 0.5, x)
     if p > 1 { p = 1 }

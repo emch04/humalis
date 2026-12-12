@@ -201,13 +201,20 @@ fun testStudentHumalis(u: Any?, v: Any?): Map<String, Any?> {
     var ssa = 0.0; var ssb = 0.0
     for (x in xs) { val d = x - mx; ssa += d * d }
     for (y in ys) { val d = y - my; ssb += d * d }
-    val df = (xs.size + ys.size - 2).toDouble()
-    val s2 = (ssa + ssb) / df
+    // Une liste constante a une variance nulle, même si sa moyenne s'arrondit (0,1 + 0,1 + 0,1 divisé par 3).
+    if (xs.all { it == xs[0] }) ssa = 0.0
+    if (ys.all { it == ys[0] }) ssb = 0.0
+    // Test de Welch : chaque liste garde sa propre variance ; degrés de liberté de Welch-Satterthwaite.
+    val da = (xs.size - 1).toDouble()
+    val db = (ys.size - 1).toDouble()
+    val va = ssa / da / xs.size
+    val vb = ssb / db / ys.size
+    val s2 = va + vb
     if (s2 == 0.0) {
         throw IllegalArgumentException("« test de student de … et … » : les deux listes sont constantes (variance nulle).")
     }
-    val se = Math.sqrt(s2 * (1.0 / xs.size + 1.0 / ys.size))
-    val t = (mx - my) / se
+    val df = 1.0 / ((va / s2) * (va / s2) / da + (vb / s2) * (vb / s2) / db)
+    val t = (mx - my) / Math.sqrt(s2)
     val x = df / (df + t * t)
     var p = betaIncStatHumalis(df / 2.0, 0.5, x)
     if (p > 1.0) p = 1.0

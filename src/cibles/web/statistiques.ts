@@ -6,7 +6,7 @@
  * - covariance de … et … (échantillon, diviseur n - 1)
  * - correlation de … et … (Pearson)
  * - regression lineaire de … et … ({ ordonnee, pente, r2 })
- * - test de student de … et … ({ p, t }, bilatéral à variances égales)
+ * - test de student de … et … ({ p, t }, test de Welch : bilatéral, variances séparées)
  *
  * Compatible TypeScript strict via generalisteTs() : 2 espaces d'indentation,
  * aucune arrow function non typée, aucune variable initialisée à [] puis auto-assignée.
@@ -244,13 +244,22 @@ export const STATISTIQUES_JS = String.raw`
     let ssb = 0;
     for (let i = 0; i < xs.length; i++) { const d = xs[i] - mx; ssa += d * d; }
     for (let i = 0; i < ys.length; i++) { const d = ys[i] - my; ssb += d * d; }
-    const df = xs.length + ys.length - 2;
-    const s2 = (ssa + ssb) / df;
+    // Une liste constante a une variance nulle, même si sa moyenne s'arrondit (0,1 + 0,1 + 0,1 divisé par 3).
+    let constante = true;
+    for (let i = 1; i < xs.length; i++) if (xs[i] !== xs[0]) constante = false;
+    if (constante) ssa = 0;
+    constante = true;
+    for (let i = 1; i < ys.length; i++) if (ys[i] !== ys[0]) constante = false;
+    if (constante) ssb = 0;
+    // Test de Welch : chaque liste garde sa propre variance ; degrés de liberté de Welch-Satterthwaite.
+    const va = ssa / (xs.length - 1) / xs.length;
+    const vb = ssb / (ys.length - 1) / ys.length;
+    const s2 = va + vb;
     if (s2 === 0) {
       throw new RangeError('« test de student de … et … » : les deux listes sont constantes (variance nulle).');
     }
-    const se = Math.sqrt(s2 * (1 / xs.length + 1 / ys.length));
-    const t = (mx - my) / se;
+    const df = 1 / ((va / s2) * (va / s2) / (xs.length - 1) + (vb / s2) * (vb / s2) / (ys.length - 1));
+    const t = (mx - my) / Math.sqrt(s2);
     const x = df / (df + t * t);
     let p = betaIncStatHumalis(df / 2, 0.5, x);
     if (p > 1) p = 1;

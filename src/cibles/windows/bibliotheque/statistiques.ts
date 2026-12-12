@@ -184,14 +184,17 @@ export const STATISTIQUES_CS = String.raw`
         if (xs.Count < 2 || ys.Count < 2)
             throw new ArgumentException($"« test de student de … et … » se calcule sur deux listes d'au moins deux nombres ; ici {xs.Count} et {ys.Count}.");
         double mx = xs.Average(), my = ys.Average();
-        var ssa = xs.Sum(x => (x - mx) * (x - mx));
-        var ssb = ys.Sum(y => (y - my) * (y - my));
-        var df = (double)(xs.Count + ys.Count - 2);
-        var s2 = (ssa + ssb) / df;
+        // Une liste constante a une variance nulle, même si sa moyenne s'arrondit (0,1 + 0,1 + 0,1 divisé par 3).
+        var ssa = xs.All(v => v == xs[0]) ? 0.0 : xs.Sum(v => (v - mx) * (v - mx));
+        var ssb = ys.All(v => v == ys[0]) ? 0.0 : ys.Sum(v => (v - my) * (v - my));
+        // Test de Welch : chaque liste garde sa propre variance ; degrés de liberté de Welch-Satterthwaite.
+        double da = xs.Count - 1, db = ys.Count - 1;
+        double va = ssa / da / xs.Count, vb = ssb / db / ys.Count;
+        var s2 = va + vb;
         if (s2 == 0.0)
             throw new ArgumentException("« test de student de … et … » : les deux listes sont constantes (variance nulle).");
-        var se = Math.Sqrt(s2 * (1.0 / xs.Count + 1.0 / ys.Count));
-        var t = (mx - my) / se;
+        var df = 1.0 / ((va / s2) * (va / s2) / da + (vb / s2) * (vb / s2) / db);
+        var t = (mx - my) / Math.Sqrt(s2);
         var x = df / (df + t * t);
         var p = BetaIncStat(df / 2.0, 0.5, x);
         if (p > 1.0) p = 1.0;
