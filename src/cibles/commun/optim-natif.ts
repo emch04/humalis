@@ -649,7 +649,12 @@ static void ho_configurer_options(void *highs, double delai_secondes, int determ
   }
 }
 
-static HOResultat ho_extraire_resultat(void *highs, int a_objectif, const HOVarType *types, int lire_noms, int est_mip) {
+/*
+ * taille_nom : taille du tampon des noms quand lire_noms != 0. Highs_getColName copie le nom par strcpy, sans borne,
+ * et les lecteurs .lp/.mps de HiGHS acceptent des noms de toute longueur : un nom ne peut pas dépasser le fichier lu,
+ * donc l'appelant donne le plafond de taille du fichier plus un.
+ */
+static HOResultat ho_extraire_resultat(void *highs, int a_objectif, const HOVarType *types, int lire_noms, int est_mip, size_t taille_nom) {
   HOResultat res;
   memset(&res, 0, sizeof(res));
   HighsInt ms = Highs_getModelStatus(highs);
@@ -735,9 +740,10 @@ static HOResultat ho_extraire_resultat(void *highs, int a_objectif, const HOVarT
       res.valeurs[i] = ho_norm_zero(v);
     }
     if (lire_noms) {
-      res.noms = (char **)calloc((size_t)n, sizeof(char *));
+      if (taille_nom < 512) taille_nom = 512;
+      char *buf = (char *)malloc(taille_nom);
+      res.noms = buf ? (char **)calloc((size_t)n, sizeof(char *)) : NULL;
       if (res.noms) {
-        char buf[512];
         for (int i = 0; i < n; i++) {
           buf[0] = '\\0';
           if (Highs_getColName(highs, (HighsInt)i, buf) != kHighsStatusError && buf[0] != '\\0') {
@@ -753,6 +759,7 @@ static HOResultat ho_extraire_resultat(void *highs, int a_objectif, const HOVarT
           }
         }
       }
+      free(buf);
     }
   }
   return res;
@@ -778,7 +785,7 @@ HOResultat ho_resoudre(HOModele *m, double delai_secondes, int deterministe) {
     ho_copier_erreur(res.erreur, "erreur lors de la resolution par HiGHS.");
     return res;
   }
-  return ho_extraire_resultat(m->highs, m->sens != HO_SENS_AUCUN, m->types, 0, m->a_entier);
+  return ho_extraire_resultat(m->highs, m->sens != HO_SENS_AUCUN, m->types, 0, m->a_entier, 0);
 }
 
 static int ho_chemin_sain(const char *chemin, char erreur[512]) {
@@ -921,7 +928,8 @@ HOResultat ho_resoudre_fichier_modele(const char *chemin, double delai_secondes,
     ho_copier_erreur(res.erreur, "erreur lors de la resolution du fichier modele par HiGHS.");
     return res;
   }
-  res = ho_extraire_resultat(highs, 1, NULL, 1, 1);
+  if (limite > (size_t)-2) limite = (size_t)-2;
+  res = ho_extraire_resultat(highs, 1, NULL, 1, 1, limite + 1);
   Highs_destroy(highs);
   return res;
 }
