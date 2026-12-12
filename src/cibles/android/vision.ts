@@ -411,6 +411,36 @@ object VisionHumalis {
         if (!chargee) error("la bibliothèque native vision_humalis (OpenCV ${VERSION_OPENCV}) n'est pas chargée.")
     }
 
+    /** Le fichier d'une image tient en quelques dizaines de Mo : au-delà, il n'est pas lu. */
+    private const val TAILLE_MAX_IMAGE = 64L * 1024 * 1024
+    private const val TAILLE_MAX_MODELE = 256L * 1024 * 1024
+
+    /** Une adresse de contenu, lue sans jamais garder plus que le plafond. */
+    private fun lireBorne(flux: java.io.InputStream): ByteArray {
+        val sortie = java.io.ByteArrayOutputStream()
+        val tampon = ByteArray(65536)
+        while (true) {
+            val n = flux.read(tampon)
+            if (n < 0) break
+            if (sortie.size() + n > TAILLE_MAX_IMAGE) error("l'image dépasse la taille maximale autorisée.")
+            sortie.write(tampon, 0, n)
+        }
+        return sortie.toByteArray()
+    }
+
+    /**
+     * Le fichier d'une fiche : une copie que l'application garde chez elle (une photo prise, un fichier choisi ou reçu, une
+     * image enregistrée). Une fiche venue d'ailleurs ne fait lire ni un autre fichier de l'appareil, ni un fichier sans fin.
+     */
+    private fun fichierDeLApplication(chemin: String): File {
+        val ctx = Appli.contexte
+        val fichier = File(chemin).canonicalFile
+        val chezElle = listOf(ctx.cacheDir, ctx.filesDir).any { fichier.path.startsWith(it.canonicalPath + File.separator) }
+        if (!chezElle || !fichier.isFile) error("ce fichier n'est pas une image gardée par l'application.")
+        if (fichier.length() > TAILLE_MAX_IMAGE) error("l'image dépasse la taille maximale autorisée.")
+        return fichier
+    }
+
     private fun octetsDe(source: Any?): ByteArray = when (source) {
         is ImageVisionHumalis -> source.octets
         is ByteArray -> source
@@ -419,15 +449,11 @@ object VisionHumalis {
             if (brut is ByteArray) brut
             else {
                 val uriStr = source["uri"]?.toString() ?: source["chemin"]?.toString()
-                if (uriStr != null) {
-                    val f = File(uriStr)
-                    if (f.exists()) f.readBytes()
-                    else {
-                        val ctx = Appli.contexte
-                        ctx.contentResolver.openInputStream(Uri.parse(uriStr))?.use { it.readBytes() }
-                            ?: error("impossible de lire l'image sélectionnée.")
-                    }
-                } else error("la fiche fournie ne contient pas d'image.")
+                if (uriStr == null) error("la fiche fournie ne contient pas d'image.")
+                else if (uriStr.startsWith("content://")) {
+                    Appli.contexte.contentResolver.openInputStream(Uri.parse(uriStr))?.use { lireBorne(it) }
+                        ?: error("impossible de lire l'image sélectionnée.")
+                } else fichierDeLApplication(uriStr.removePrefix("file://")).readBytes()
             }
         }
         else -> error("la valeur fournie n'est pas une image (octets PNG, JPEG, WebP ou BMP attendus).")
@@ -622,7 +648,9 @@ object VisionHumalis {
         } else ""
         val cible = File(racine, modele).canonicalFile
         if (!cible.path.startsWith(racine.path + File.separator)) error("le chemin du modèle ONNX ne peut pas sortir du projet.")
-        val modOctets = if (cible.exists()) cible.readBytes() else error("modèle ONNX « $modele » introuvable dans l'application.")
+        if (!cible.isFile) error("modèle ONNX « $modele » introuvable dans l'application.")
+        if (cible.length() > TAILLE_MAX_MODELE) error("le modèle ONNX « $modele » dépasse la taille maximale autorisée.")
+        val modOctets = cible.readBytes()
         val arr = JSONArray(nativeObjets(octetsDe(source), modOctets, sha, etiq))
         return List(arr.length()) { i ->
             val o = arr.getJSONObject(i)
