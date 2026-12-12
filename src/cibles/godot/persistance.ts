@@ -11,12 +11,18 @@ export const PERSISTANCE_GD = String.raw`
 ## Le dossier des parties : user://sauvegardes pour un jeu (celui que Godot donne au projet), à côté d'un programme.
 static var _dossier_parties := "user://sauvegardes"
 static var _titres_succes := {}
+const TAILLE_PARTIE_MAX := 4 * 1024 * 1024
+const TAILLE_SUCCES_MAX := 64 * 1024
+const FICHIERS_PARTIES_MAX := 512
+const PROFONDEUR_PARTIE_MAX := 64
 
 static func _cle_partie(genre: String, nom) -> String:
 	return genre + "-" + empreinte(nom) + ".json"
 
 ## Une valeur qu'une partie peut garder : nombres finis, textes, booléens, listes et fiches de ces valeurs.
-static func _fiche_partie(v) -> bool:
+static func _fiche_partie(v, profondeur := 0) -> bool:
+	if profondeur > PROFONDEUR_PARTIE_MAX:
+		return false
 	match typeof(v):
 		TYPE_STRING, TYPE_BOOL:
 			return true
@@ -24,19 +30,71 @@ static func _fiche_partie(v) -> bool:
 			return is_finite(float(v))
 		TYPE_ARRAY:
 			for x in v:
-				if not _fiche_partie(x):
+				if not _fiche_partie(x, profondeur + 1):
 					return false
 			return true
 		TYPE_DICTIONARY:
 			for k in v:
-				if not _fiche_partie(v[k]):
+				if typeof(k) != TYPE_STRING or not _fiche_partie(v[k], profondeur + 1):
 					return false
 			return true
+	return false
+
+static func verifier_modele_partie(v, modele, profondeur := 0) -> bool:
+	if modele == null:
+		return true
+	if profondeur > PROFONDEUR_PARTIE_MAX or typeof(modele) != TYPE_DICTIONARY:
+		return false
+	var g: String = modele.get("g", "")
+	match g:
+		"nombre":
+			if not est_nombre(v) or not is_finite(float(v)):
+				return false
+			var x := float(v)
+			if modele.get("e", false) and x != _tronquer(x):
+				return false
+			if modele.has("min") and x < float(modele["min"]):
+				return false
+			if modele.has("max") and x > float(modele["max"]):
+				return false
+			return true
+		"texte":
+			return typeof(v) == TYPE_STRING
+		"booleen":
+			return typeof(v) == TYPE_BOOL
+		"liste":
+			if typeof(v) != TYPE_ARRAY:
+				return false
+			var sous = modele.get("de", null)
+			if sous != null:
+				for el in (v as Array):
+					if not verifier_modele_partie(el, sous, profondeur + 1):
+						return false
+			return true
+		"fiche":
+			if typeof(v) != TYPE_DICTIONARY:
+				return false
+			var champs_modele: Dictionary = modele.get("c", {})
+			var d: Dictionary = v
+			for k in champs_modele:
+				if not d.has(k) or not verifier_modele_partie(d[k], champs_modele[k], profondeur + 1):
+					return false
+			return true
+	return true
+
+static func valider_partie_chargee(v, modele) -> bool:
+	if verifier_modele_partie(v, modele, 0):
+		return true
+	erreur("La partie est illisible.")
 	return false
 
 static func _ecrire_partie(cle: String, valeur) -> void:
 	var texte := json(valeur, false)
 	var contenu := empreinte(texte) + "\n" + texte
+	var plafond := TAILLE_PARTIE_MAX if cle.begins_with("partie-") else TAILLE_SUCCES_MAX
+	if contenu.to_utf8_buffer().size() > plafond:
+		erreur("La partie dépasse la taille maximale autorisée.")
+		return
 	if DirAccess.make_dir_recursive_absolute(_dossier_parties) != OK:
 		erreur("Impossible d’écrire dans le stockage local.")
 		return
@@ -57,7 +115,14 @@ static func _lire_fichier_partie(cle: String, obligatoire: bool) -> Variant:
 	var chemin := _dossier_parties + "/" + cle
 	var present := FileAccess.file_exists(chemin)
 	if present:
-		var source := FileAccess.get_file_as_string(chemin)
+		var partie := cle.begins_with("partie-")
+		var plafond := TAILLE_PARTIE_MAX if partie else TAILLE_SUCCES_MAX
+		var f := FileAccess.open(chemin, FileAccess.READ)
+		var source := ""
+		if f != null:
+			if f.get_length() <= plafond:
+				source = f.get_as_text()
+			f.close()
 		if source.length() > 65 and source[64] == "\n":
 			var texte := source.substr(65)
 			if empreinte(texte) == source.substr(0, 64):
@@ -67,14 +132,13 @@ static func _lire_fichier_partie(cle: String, obligatoire: bool) -> Variant:
 				_restaurer_contexte(avant)
 				if lisible and typeof(lu) == TYPE_DICTIONARY and typeof(lu.get("nom")) == TYPE_STRING:
 					var fiche: Dictionary = lu
-					var partie := cle.begins_with("partie-")
 					if cle == _cle_partie("partie" if partie else "succes", fiche["nom"]):
 						if partie:
 							var version = fiche.get("version")
 							if typeof(fiche.get("date")) == TYPE_STRING and est_nombre(version) and float(version) == _tronquer(float(version)) and float(version) > 0.0 and absf(float(version)) <= 9007199254740991.0 and typeof(fiche.get("etat")) == TYPE_DICTIONARY and _fiche_partie(fiche["etat"]):
 								return fiche
-						elif typeof(fiche.get("titre")) == TYPE_STRING and typeof(fiche.get("description")) == TYPE_STRING:
-							return fiche
+						elif typeof(fiche.get("titre")) == TYPE_STRING and typeof(fiche.get("description")) == TYPE_STRING and (fiche["nom"] as String).length() <= 1024 and (fiche["titre"] as String).length() <= 4096 and (fiche["description"] as String).length() <= 16384:
+							return {"nom": fiche["nom"], "titre": fiche["titre"], "description": fiche["description"]}
 	if obligatoire:
 		erreur("La partie est illisible." if present else "La partie est absente.")
 	return null
@@ -123,8 +187,12 @@ static func _enumerer_parties(genre: String) -> Array:
 	var rep := DirAccess.open(_dossier_parties)
 	if rep == null:
 		return fiches
+	var vus := 0
 	for cle in rep.get_files():
 		if cle.begins_with(genre + "-") and cle.ends_with(".json"):
+			vus += 1
+			if vus > FICHIERS_PARTIES_MAX:
+				break
 			var fiche = _lire_fichier_partie(cle, false)
 			if fiche != null:
 				fiches.append(fiche)

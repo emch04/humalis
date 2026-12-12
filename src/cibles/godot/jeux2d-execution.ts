@@ -642,24 +642,178 @@ func arreter_musique() -> void:
 # ─── Les variables mémorisées ────────────────────────────────────────────
 
 const MEMOIRE := "user://memoire.cfg"
+const TAILLE_MEMOIRE_MAX := 256 * 1024
+const PROFONDEUR_MEMOIRE_MAX := 16
+
+## Refuse tout appel de constructeur VariantParser (Object(...), Resource(...), Callable(...)) hors chaîne entre guillemets.
+static func _contient_constructeur_cfg(texte: String) -> bool:
+	var dans_chaine := false
+	var echappe := false
+	var mot := ""
+	var i := 0
+	var n := texte.length()
+	while i < n:
+		var c := texte[i]
+		if dans_chaine:
+			if echappe:
+				echappe = false
+			elif c == "\\":
+				echappe = true
+			elif c == "\"":
+				dans_chaine = false
+			i += 1
+			continue
+		if c == "\"":
+			dans_chaine = true
+			mot = ""
+			i += 1
+			continue
+		if c == ";":
+			while i < n and texte[i] != "\n":
+				i += 1
+			mot = ""
+			continue
+		var code := c.unicode_at(0)
+		if (code >= 65 and code <= 90) or (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or c == "_":
+			mot += c
+		else:
+			if c == "(" and mot != "":
+				return true
+			mot = ""
+		i += 1
+	return false
+
+static func _charger_cfg_memoire() -> ConfigFile:
+	if not FileAccess.file_exists(MEMOIRE):
+		return null
+	var f := FileAccess.open(MEMOIRE, FileAccess.READ)
+	if f == null:
+		return null
+	if f.get_length() > TAILLE_MEMOIRE_MAX:
+		f.close()
+		return null
+	var texte := f.get_as_text()
+	f.close()
+	if _contient_constructeur_cfg(texte):
+		return null
+	var cfg := ConfigFile.new()
+	if cfg.parse(texte) != OK:
+		return null
+	return cfg
+
+static func _valeur_json_saine(v, profondeur: int) -> Dictionary:
+	if profondeur > PROFONDEUR_MEMOIRE_MAX:
+		return {"ok": false}
+	match typeof(v):
+		TYPE_INT, TYPE_FLOAT:
+			var x := float(v)
+			return {"ok": true, "v": x} if is_finite(x) else {"ok": false}
+		TYPE_STRING:
+			return {"ok": true, "v": v} if (v as String).length() <= 65536 else {"ok": false}
+		TYPE_BOOL:
+			return {"ok": true, "v": v}
+		TYPE_ARRAY:
+			var arr: Array = v
+			if arr.size() > 4096:
+				return {"ok": false}
+			var res := []
+			for el in arr:
+				var r := _valeur_json_saine(el, profondeur + 1)
+				if not r.get("ok", false):
+					return {"ok": false}
+				res.append(r["v"])
+			return {"ok": true, "v": res}
+		TYPE_DICTIONARY:
+			var d: Dictionary = v
+			if d.size() > 1024:
+				return {"ok": false}
+			var res := {}
+			for k in d:
+				if typeof(k) != TYPE_STRING or (k as String).length() > 1024:
+					return {"ok": false}
+				var r := _valeur_json_saine(d[k], profondeur + 1)
+				if not r.get("ok", false):
+					return {"ok": false}
+				res[k] = r["v"]
+			return {"ok": true, "v": res}
+	return {"ok": false}
+
+static func _normaliser_memoire(valeur, modele, profondeur := 0) -> Dictionary:
+	if profondeur > PROFONDEUR_MEMOIRE_MAX:
+		return {"ok": false}
+	match typeof(modele):
+		TYPE_INT, TYPE_FLOAT:
+			if (typeof(valeur) == TYPE_INT or typeof(valeur) == TYPE_FLOAT) and is_finite(float(valeur)):
+				return {"ok": true, "v": float(valeur)}
+			return {"ok": false}
+		TYPE_STRING:
+			if typeof(valeur) == TYPE_STRING and (valeur as String).length() <= 65536:
+				return {"ok": true, "v": valeur}
+			return {"ok": false}
+		TYPE_BOOL:
+			return {"ok": true, "v": valeur} if typeof(valeur) == TYPE_BOOL else {"ok": false}
+		TYPE_ARRAY:
+			if typeof(valeur) != TYPE_ARRAY or (valeur as Array).size() > 4096:
+				return {"ok": false}
+			var mod_arr: Array = modele
+			var res := []
+			for el in (valeur as Array):
+				var r := _normaliser_memoire(el, mod_arr[0], profondeur + 1) if mod_arr.size() > 0 else _valeur_json_saine(el, profondeur + 1)
+				if not r.get("ok", false):
+					return {"ok": false}
+				res.append(r["v"])
+			return {"ok": true, "v": res}
+		TYPE_DICTIONARY:
+			if typeof(valeur) != TYPE_DICTIONARY or (valeur as Dictionary).size() > 1024:
+				return {"ok": false}
+			var mod_d: Dictionary = modele
+			var val_d: Dictionary = valeur
+			var res := {}
+			for k in mod_d:
+				if not val_d.has(k):
+					return {"ok": false}
+				var r := _normaliser_memoire(val_d[k], mod_d[k], profondeur + 1)
+				if not r.get("ok", false):
+					return {"ok": false}
+				res[k] = r["v"]
+			for k in val_d:
+				if typeof(k) != TYPE_STRING or (k as String).length() > 1024:
+					return {"ok": false}
+				if not res.has(k):
+					var r := _valeur_json_saine(val_d[k], profondeur + 1)
+					if not r.get("ok", false):
+						return {"ok": false}
+					res[k] = r["v"]
+			return {"ok": true, "v": res}
+		TYPE_NIL:
+			if valeur == null:
+				return {"ok": true, "v": null}
+			return _valeur_json_saine(valeur, profondeur + 1)
+	return {"ok": false}
 
 ## « variable meilleur = 0 avec memorisee » : la valeur gardée à la dernière partie, sinon celle de départ.
 func lire_memoire(cle: String, actuelle):
-	var cfg := ConfigFile.new()
-	var valeur = actuelle
-	if cfg.load(MEMOIRE) == OK:
-		valeur = cfg.get_value("memoire", cle, actuelle)
+	var valeur = H.copie(actuelle)
+	var cfg := _charger_cfg_memoire()
+	if cfg != null and cfg.has_section_key("memoire", cle):
+		var norm := _normaliser_memoire(cfg.get_value("memoire", cle), actuelle, 0)
+		if norm.get("ok", false):
+			valeur = norm["v"]
 	_memoire[cle] = H.copie(valeur)
-	return valeur
+	return H.copie(valeur)
 
 ## Gardée dès qu'elle change.
 func garder_memoire(cle: String, valeur) -> void:
 	if _memoire.has(cle) and H.egal(_memoire[cle], valeur):
 		return
 	_memoire[cle] = H.copie(valeur)
-	var cfg := ConfigFile.new()
-	cfg.load(MEMOIRE)
-	cfg.set_value("memoire", cle, valeur)
+	var cfg := _charger_cfg_memoire()
+	if cfg == null:
+		cfg = ConfigFile.new()
+		for k in _memoire:
+			cfg.set_value("memoire", k, _memoire[k])
+	else:
+		cfg.set_value("memoire", cle, valeur)
 	cfg.save(MEMOIRE)
 
 

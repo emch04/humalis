@@ -66,6 +66,37 @@ export function chaineGd(texte: string): string {
   return `${r}"`;
 }
 
+/** Le descripteur GDScript du schéma d'une variable fiche pour valider `charger la partie … dans etat`, ou undefined. */
+function schemaTypePartie(type: TypeValeur | undefined, profondeur = 0): string | undefined {
+  if (!type || profondeur > 16) return undefined;
+  switch (type.genre) {
+    case 'nombre': {
+      const p = ['"g": "nombre"'];
+      if (type.entier) p.push('"e": true');
+      if (type.bornes) p.push(`"min": ${nombreGd(type.bornes.min)}`, `"max": ${nombreGd(type.bornes.max)}`);
+      return `{${p.join(', ')}}`;
+    }
+    case 'texte':
+      return '{"g": "texte"}';
+    case 'booleen':
+      return '{"g": "booleen"}';
+    case 'liste': {
+      const sous = schemaTypePartie(type.de, profondeur + 1);
+      return sous ? `{"g": "liste", "de": ${sous}}` : '{"g": "liste"}';
+    }
+    case 'fiche': {
+      if (type.recursif || type.formes || type.role) return undefined;
+      const champs: string[] = [];
+      for (const ch of type.champs) {
+        const sc = schemaTypePartie(ch.type, profondeur + 1);
+        if (sc) champs.push(`${chaineGd(camel(ch.nom))}: ${sc}`);
+      }
+      return `{"g": "fiche", "c": {${champs.join(', ')}}}`;
+    }
+    default:
+      return undefined;
+  }
+}
 /** Un texte inséré dans un commentaire d'une ligne (`#`, `##` ou `;`) : sans saut de ligne ni caractère de contrôle. */
 export function commentaireGd(texte: string): string {
   return texte.replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]+/g, ' ');
@@ -625,16 +656,18 @@ export class GenerateurGd {
           return;
         }
         const c = p.nom(a.nom);
+        const estLirePartie = a.valeur.type === 'generaliste' && a.valeur.operation === 'lirePartie';
         if (a.position) instruction(`H.changer_element(${c}, ${x(a.position)}, ${x(a.valeur)})`);
         else if (a.cle && a.retraitCle) instruction(`H.retirer_cle(${c}, ${x(a.cle)})`);
         else if (a.cle) instruction(`H.changer_cle(${c}, ${x(a.cle)}, ${x(a.valeur)})`);
         else if (a.champs?.length) instruction(`H.changer_champ(${c}, [${a.champs.map((ch) => chaineGd(camel(ch))).join(', ')}], ${x(a.valeur)})`);
-        else if (this.essais > 0 && this.peutEchouer(a)) {
-          // Dans un « essayer » : une erreur en calculant la valeur laisse la variable intacte (« charger la partie »).
+        else if (estLirePartie || (this.essais > 0 && this.peutEchouer(a))) {
+          // Une erreur en calculant ou en vérifiant la valeur laisse la variable intacte (« charger la partie »).
           p.facultatives.delete(a.nom);
           const t = p.temporaire('valeur');
           instruction(`var ${t} = ${this.stocker(a.valeur, p)}`);
-          l.push(`${r}if not H.e: ${c} = ${t}`);
+          const schema = estLirePartie ? schemaTypePartie(p.types.get(a.nom)) : undefined;
+          l.push(`${r}if not H.e${schema ? ` and H.valider_partie_chargee(${t}, ${schema})` : ''}: ${c} = ${t}`);
         } else {
           p.facultatives.delete(a.nom);
           instruction(`${c} = ${this.stocker(a.valeur, p)}`);
