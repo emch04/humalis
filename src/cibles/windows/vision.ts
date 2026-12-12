@@ -230,6 +230,60 @@ public static partial class V
         return string.IsNullOrEmpty(texte) ? defaut : texte;
     }
 
+    private const long TailleMaxImageVision = 128L * 1024 * 1024;
+    private const long TailleMaxModeleVision = 512L * 1024 * 1024;
+
+    private static bool EstNomPeripheriqueWindowsVision(string segment)
+    {
+        var sansEspace = segment.TrimEnd(' ', '.');
+        var point = sansEspace.IndexOf('.');
+        var baseNom = (point >= 0 ? sansEspace[..point] : sansEspace).ToUpperInvariant();
+        return baseNom is "CON" or "PRN" or "AUX" or "NUL" or "CLOCK$"
+            || (baseNom.Length == 4 && (baseNom.StartsWith("COM", StringComparison.Ordinal) || baseNom.StartsWith("LPT", StringComparison.Ordinal)) && char.IsAsciiDigit(baseNom[3]) && baseNom[3] != '0');
+    }
+
+    private static void VerifierCheminVision(string chemin, bool relatifStrict)
+    {
+        if (string.IsNullOrEmpty(chemin)) throw new InvalidOperationException("le chemin de vision est vide.");
+        if (chemin.Contains('\0')) throw new InvalidOperationException("le chemin de vision contient un caractère interdit.");
+        if (chemin.StartsWith("\\\\", StringComparison.Ordinal) || chemin.StartsWith("//", StringComparison.Ordinal))
+            throw new InvalidOperationException("chemin UNC ou réseau interdit.");
+        if (chemin.Contains("://", StringComparison.Ordinal))
+            throw new InvalidOperationException("adresse URL interdite pour un fichier.");
+        bool estAbsoluUnix = chemin[0] == '/';
+        bool estAbsoluWindows = chemin.Length >= 3 && char.IsAsciiLetter(chemin[0]) && chemin[1] == ':' && chemin[2] is '\\' or '/';
+        if (relatifStrict && (estAbsoluUnix || estAbsoluWindows || Path.IsPathRooted(chemin) || chemin[0] is '/' or '\\'))
+            throw new InvalidOperationException("chemin absolu interdit : utilisez un chemin relatif dans le projet.");
+        var segs = chemin.Split(new[] { '/', '\\' });
+        for (int i = 0; i < segs.Length; i++)
+        {
+            var seg = segs[i];
+            if (i == 0 && ((estAbsoluUnix && seg.Length == 0) || (estAbsoluWindows && seg.Length == 2 && seg[1] == ':'))) continue;
+            if (seg.Contains(':')) throw new InvalidOperationException("flux NTFS ou deux-points interdit dans le chemin.");
+            if (seg == "..") throw new InvalidOperationException("le chemin ne peut pas sortir du projet avec « .. ».");
+            if (seg.Length > 0 && seg != "." && (seg[^1] == ' ' || seg[^1] == '.'))
+                throw new InvalidOperationException("segment de chemin terminé par un espace ou un point interdit.");
+            if (EstNomPeripheriqueWindowsVision(seg))
+                throw new InvalidOperationException($"nom de périphérique Windows « {seg} » interdit.");
+        }
+        if (relatifStrict)
+        {
+            var racine = Path.GetFullPath(Directory.GetCurrentDirectory());
+            var cible = Path.GetFullPath(Path.Combine(racine, chemin));
+            var prefixe = racine.EndsWith(Path.DirectorySeparatorChar) ? racine : racine + Path.DirectorySeparatorChar;
+            if (!cible.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("le chemin ne peut pas sortir du projet.");
+            var courant = racine;
+            foreach (var seg in segs)
+            {
+                if (string.IsNullOrEmpty(seg) || seg == ".") continue;
+                courant = Path.Combine(courant, seg);
+                if ((File.Exists(courant) || Directory.Exists(courant)) && (File.GetAttributes(courant) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("le chemin traverse un lien symbolique ou une jonction interdite.");
+            }
+        }
+    }
+
     private static byte[] ExtraireOctetsVision(object? source)
     {
         if (source is ImageVisionHumalis img) return img.Octets;
@@ -237,19 +291,26 @@ public static partial class V
         if (source is IDictionary<string, object?> dict)
         {
             if (dict.TryGetValue("octets", out var o) && o is byte[] bo) return bo;
-            if (dict.TryGetValue("chemin", out var c) && c is string chemin && File.Exists(chemin)) return File.ReadAllBytes(chemin);
+            if (dict.TryGetValue("chemin", out var c) && c is string chemin)
+            {
+                VerifierCheminVision(chemin, relatifStrict: false);
+                bool relatif = !chemin.StartsWith('/') && !(chemin.Length >= 3 && char.IsAsciiLetter(chemin[0]) && chemin[1] == ':');
+                if (relatif) VerifierCheminVision(chemin, relatifStrict: true);
+                if (!File.Exists(chemin)) throw new InvalidOperationException("le fichier image est introuvable.");
+                if ((File.GetAttributes(chemin) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("le chemin image pointe sur un lien symbolique interdit.");
+                var info = new FileInfo(chemin);
+                if (info.Length > TailleMaxImageVision)
+                    throw new InvalidOperationException("le fichier image dépasse la taille maximale autorisée.");
+                return File.ReadAllBytes(chemin);
+            }
         }
         throw new InvalidOperationException("la valeur fournie n'est pas une image (octets PNG, JPEG, WebP ou BMP attendus).");
     }
 
     private static (string chemin, string ext) VerifierCheminImageVision(string chemin)
     {
-        if (string.IsNullOrEmpty(chemin)) throw new InvalidOperationException("le chemin d'enregistrement d'image est vide.");
-        if (chemin.Contains('\0')) throw new InvalidOperationException("le chemin d'image contient un caractère interdit.");
-        if (Path.IsPathRooted(chemin) || chemin.StartsWith("/") || chemin.StartsWith("\\") || chemin.Contains("://"))
-            throw new InvalidOperationException("chemin d'image absolu ou adresse interdits : utilisez un chemin relatif dans le projet.");
-        foreach (var seg in chemin.Split('/', '\\'))
-            if (seg == "..") throw new InvalidOperationException("le chemin d'image ne peut pas sortir du projet avec « .. ».");
+        VerifierCheminVision(chemin, relatifStrict: true);
         var ext = Path.GetExtension(chemin).ToLowerInvariant();
         if (string.IsNullOrEmpty(ext)) throw new InvalidOperationException("extension d'image manquante : utilisez .png, .jpg, .jpeg, .webp ou .bmp.");
         if (!ExtensionsVisionPermises.Contains(ext))
@@ -552,12 +613,15 @@ public static partial class V
     public static Liste VisionObjets(object? source, object? modeleObj)
     {
         var modele = Brut(modeleObj).Trim();
-        if (string.IsNullOrEmpty(modele) || Path.IsPathRooted(modele) || modele.Contains("://") || modele.Split('/', '\\').Contains("..") || !modele.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase))
+        VerifierCheminVision(modele, relatifStrict: true);
+        if (!modele.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("chemin de modèle ONNX interdit : utilisez un chemin relatif .onnx dans le projet.");
         var racine = Path.GetFullPath(Directory.GetCurrentDirectory());
         var manifesteChemin = Path.Combine(racine, "humalis.modeles.json");
         if (!File.Exists(manifesteChemin))
             throw new InvalidOperationException($"fichier « humalis.modeles.json » introuvable pour vérifier le modèle « {modele} ».");
+        if ((File.GetAttributes(manifesteChemin) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidOperationException("le fichier « humalis.modeles.json » ne peut pas être un lien symbolique.");
         using var doc = JsonDocument.Parse(File.ReadAllText(manifesteChemin));
         if (!doc.RootElement.TryGetProperty(modele, out var entree) || !entree.TryGetProperty("sha256", out var shaProp))
             throw new InvalidOperationException($"le modèle « {modele} » n'est pas déclaré avec son empreinte sha256 dans humalis.modeles.json.");
@@ -574,6 +638,10 @@ public static partial class V
         var prefixe = racine.EndsWith(Path.DirectorySeparatorChar) ? racine : racine + Path.DirectorySeparatorChar;
         if (!cible.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("le chemin du modèle ONNX ne peut pas sortir du projet.");
+        var infoMod = new FileInfo(cible);
+        if (!infoMod.Exists) throw new InvalidOperationException($"le modèle « {modele} » est introuvable.");
+        if (infoMod.Length > TailleMaxModeleVision)
+            throw new InvalidOperationException("le modèle ONNX dépasse la taille maximale autorisée.");
         var modOctets = File.ReadAllBytes(cible);
         var img = DecoderVision(source);
         try

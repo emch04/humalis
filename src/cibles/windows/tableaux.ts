@@ -217,10 +217,11 @@ public sealed class TableauHumalis
             case "lire":
             {
                 if (Entree(0) is not string chemin) throw Erreur($"« lire tableau » attend le chemin du fichier (ligne {Ligne}).");
-                var format = PlanTableau.A(Plan, "format") ? PlanTableau.Texte(Plan, "format") : FichiersTableau.FormatDuChemin(chemin);
+                var cible = FichiersTableau.VerifierCheminLecture(chemin);
+                var format = PlanTableau.A(Plan, "format") ? PlanTableau.Texte(Plan, "format") : FichiersTableau.FormatDuChemin(cible);
                 if (format == "parquet") throw Erreur($"lire un fichier Parquet demande DuckDB (ligne {Ligne}).");
-                if (!File.Exists(chemin)) throw Erreur($"le fichier « {chemin} » n’existe pas (ligne {Ligne}).");
-                return format == "json" ? LireJson(chemin) : LireCsv(chemin);
+                if (!File.Exists(cible)) throw Erreur($"le fichier « {chemin} » n’existe pas (ligne {Ligne}).");
+                return format == "json" ? LireJson(cible) : LireCsv(cible);
             }
             case "liste":
             {
@@ -294,6 +295,7 @@ public sealed class TableauHumalis
 
     private List<Dictionary<string, object?>> LireCsv(string chemin)
     {
+        FichiersTableau.VerifierTailleFichier(chemin);
         var texte = File.ReadAllText(chemin, new UTF8Encoding(false));
         var premiere = texte.StartsWith('﻿') ? texte[1..] : texte;
         var fin = premiere.IndexOfAny(new[] { '\n', '\r' });
@@ -328,6 +330,7 @@ public sealed class TableauHumalis
 
     private List<Dictionary<string, object?>> LireJson(string chemin)
     {
+        FichiersTableau.VerifierTailleFichier(chemin);
         var texte = File.ReadAllText(chemin, new UTF8Encoding(false));
         if (texte.StartsWith('﻿')) texte = texte[1..];
         var bas = chemin.ToLowerInvariant();
@@ -632,7 +635,8 @@ public sealed class TableauHumalis
     /// <summary>« ecrire t dans le fichier "x.csv" » : CSV (« ; » et virgule décimale), JSON (une ligne par objet), JSON par lignes.</summary>
     public void Ecrire(string chemin)
     {
-        var bas = chemin.ToLowerInvariant();
+        var cible = FichiersTableau.VerifierCheminRelatif(chemin);
+        var bas = cible.ToLowerInvariant();
         var format = bas.EndsWith(".parquet") ? "parquet" : bas.EndsWith(".jsonl") || bas.EndsWith(".ndjson") ? "jsonl" : bas.EndsWith(".json") ? "json"
             : bas.EndsWith(".csv") || bas.EndsWith(".txt") ? "csv" : throw Erreur($"« ecrire … dans le fichier » : un tableau s’écrit dans un fichier .csv, .json, .jsonl ou .parquet (« {chemin} »).");
         if (format == "parquet") throw Erreur("« ecrire … dans le fichier » : écrire un fichier Parquet demande DuckDB.");
@@ -654,7 +658,7 @@ public sealed class TableauHumalis
             }
             if (format == "json") texte.Append(toutes.Count == 0 ? "[]\n" : "\n]\n");
         }
-        try { File.WriteAllText(chemin, texte.ToString(), new UTF8Encoding(false)); }
+        try { File.WriteAllText(cible, texte.ToString(), new UTF8Encoding(false)); }
         catch (Exception) { throw Erreur($"« ecrire … dans le fichier » : impossible d'écrire « {chemin} »."); }
     }
 }
@@ -943,6 +947,88 @@ public static class CalculsTableau
 
 public static class FichiersTableau
 {
+    public const long TailleMaxFichier = 256L * 1024 * 1024;
+
+    private static bool EstNomPeripheriqueWindows(string segment)
+    {
+        var sansEspace = segment.TrimEnd(' ', '.');
+        var point = sansEspace.IndexOf('.');
+        var baseNom = (point >= 0 ? sansEspace[..point] : sansEspace).ToUpperInvariant();
+        return baseNom is "CON" or "PRN" or "AUX" or "NUL" or "CLOCK$"
+            || (baseNom.Length == 4 && (baseNom.StartsWith("COM", StringComparison.Ordinal) || baseNom.StartsWith("LPT", StringComparison.Ordinal)) && char.IsAsciiDigit(baseNom[3]) && baseNom[3] != '0');
+    }
+
+    private static void VerifierSegments(string chemin, bool relatifStrict)
+    {
+        if (string.IsNullOrEmpty(chemin)) throw new InvalidOperationException("chemin de fichier vide interdit.");
+        if (chemin.Contains('\0')) throw new InvalidOperationException("caractère nul interdit dans le chemin.");
+        if (chemin.StartsWith("\\\\", StringComparison.Ordinal) || chemin.StartsWith("//", StringComparison.Ordinal))
+            throw new InvalidOperationException("chemin UNC ou réseau interdit.");
+        if (chemin.Contains("://", StringComparison.Ordinal))
+            throw new InvalidOperationException("adresse URL interdite pour un fichier.");
+
+        bool estAbsoluUnix = chemin[0] == '/';
+        bool estAbsoluWindows = chemin.Length >= 3 && char.IsAsciiLetter(chemin[0]) && chemin[1] == ':' && chemin[2] is '\\' or '/';
+        if (relatifStrict && (estAbsoluUnix || estAbsoluWindows || Path.IsPathRooted(chemin) || chemin[0] is '/' or '\\'))
+            throw new InvalidOperationException("chemin absolu interdit : indiquez un chemin relatif dans le projet.");
+
+        var segs = chemin.Split(new[] { '/', '\\' });
+        for (int i = 0; i < segs.Length; i++)
+        {
+            var seg = segs[i];
+            if (i == 0 && ((estAbsoluUnix && seg.Length == 0) || (estAbsoluWindows && seg.Length == 2 && seg[1] == ':'))) continue;
+            if (seg.Contains(':'))
+                throw new InvalidOperationException("flux NTFS ou deux-points interdit dans le chemin.");
+            if (seg == "..")
+                throw new InvalidOperationException("le chemin ne peut pas sortir du projet avec « .. ».");
+            if (seg.Length > 0 && seg != "." && (seg[^1] == ' ' || seg[^1] == '.'))
+                throw new InvalidOperationException("segment de chemin terminé par un espace ou un point interdit.");
+            if (EstNomPeripheriqueWindows(seg))
+                throw new InvalidOperationException($"nom de périphérique Windows « {seg} » interdit.");
+        }
+    }
+
+    private static void VerifierSansLienRelatif(string cheminRelatif)
+    {
+        var racine = Path.GetFullPath(Directory.GetCurrentDirectory());
+        var cible = Path.GetFullPath(Path.Combine(racine, cheminRelatif));
+        var prefixe = racine.EndsWith(Path.DirectorySeparatorChar) ? racine : racine + Path.DirectorySeparatorChar;
+        if (!string.Equals(cible, racine, StringComparison.OrdinalIgnoreCase) && !cible.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("le chemin ne peut pas sortir du projet.");
+        var courant = racine;
+        foreach (var seg in cheminRelatif.Split(new[] { '/', '\\' }))
+        {
+            if (string.IsNullOrEmpty(seg) || seg == ".") continue;
+            courant = Path.Combine(courant, seg);
+            if ((File.Exists(courant) || Directory.Exists(courant)) && (File.GetAttributes(courant) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidOperationException("le chemin traverse un lien symbolique ou une jonction interdite.");
+        }
+    }
+
+    public static string VerifierCheminRelatif(string chemin)
+    {
+        VerifierSegments(chemin, relatifStrict: true);
+        VerifierSansLienRelatif(chemin);
+        return chemin;
+    }
+
+    public static string VerifierCheminLecture(string chemin)
+    {
+        VerifierSegments(chemin, relatifStrict: false);
+        bool relatif = !chemin.StartsWith('/') && !(chemin.Length >= 3 && char.IsAsciiLetter(chemin[0]) && chemin[1] == ':');
+        if (relatif) VerifierSansLienRelatif(chemin);
+        else if (File.Exists(chemin) && (File.GetAttributes(chemin) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidOperationException("le chemin pointe sur un lien symbolique interdit.");
+        return chemin;
+    }
+
+    public static void VerifierTailleFichier(string chemin)
+    {
+        var info = new FileInfo(chemin);
+        if (info.Length > TailleMaxFichier)
+            throw new InvalidOperationException($"le fichier est trop volumineux ({info.Length / (1024 * 1024)} Mo > {TailleMaxFichier / (1024 * 1024)} Mo).");
+    }
+
     public static string FormatDuChemin(string chemin)
     {
         var bas = chemin.ToLowerInvariant();
@@ -1156,11 +1242,13 @@ public static class TableauxPage
             case null:
                 throw new RienAMontrerHumalis();
             case string chemin:
+                FichiersTableau.VerifierCheminRelatif(chemin);
                 var nom = new string((chemin.StartsWith("./") ? chemin[2..] : chemin).Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' ? c : '_').ToArray());
                 var copie = Path.Combine(AppContext.BaseDirectory, "Donnees", nom);
                 return File.Exists(copie) ? copie : chemin;
             default:
-                return V.Champ(v, "chemin") as string ?? throw new RienAMontrerHumalis();
+                var ficheChemin = V.Champ(v, "chemin") as string ?? throw new RienAMontrerHumalis();
+                return FichiersTableau.VerifierCheminLecture(ficheChemin);
         }
     }
 
