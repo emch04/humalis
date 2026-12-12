@@ -8,11 +8,14 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { HUMALIS_ORTOOLS_CLI_CPP, HUMALIS_ORTOOLS_CPP, HUMALIS_ORTOOLS_H } from '../../src/cibles/commun/optim-ortools-natif.js';
-import { cacheMoteurs, dossierRevue, ecrire, exiger } from './aide-moteurs.js';
+import { cacheMoteurs, dossierRevue, ecrire, exiger, injouable } from './aide-moteurs.js';
+
+const INJOUABLE = injouable();
 
 let cli = '';
 
 beforeAll(() => {
+  if (INJOUABLE) return;
   const racine = exiger(join(cacheMoteurs(), 'ortools', 'or-tools_arm64_macOS-26.2_cpp_v9.15.6755'));
   const dossier = dossierRevue('optim-ortools');
   ecrire(join(dossier, 'humalis-ortools.h'), HUMALIS_ORTOOLS_H);
@@ -58,7 +61,7 @@ function implicationFausse(op: string, rhs: number) {
   };
 }
 
-describe('OR-Tools natif : entiers démesurés', () => {
+describe.skipIf(INJOUABLE)('OR-Tools natif : entiers démesurés', () => {
   // Pour x dans [0, 10] : condition toujours vraie → impossible ; jamais vraie ou parfois vraie → réalisable.
   const cas: [string, number, boolean][] = [
     ['<=', 1e300, true],
@@ -127,7 +130,7 @@ describe('OR-Tools natif : entiers démesurés', () => {
   });
 });
 
-describe('OR-Tools natif : données incohérentes de la passerelle', () => {
+describe.skipIf(INJOUABLE)('OR-Tools natif : données incohérentes de la passerelle', () => {
   it('une matrice de distances plus courte que nbNoeuds² est refusée sans lecture hors du tableau', () => {
     const r = requete({ genre: 'tournees', nbNoeuds: 2000, depot: 0, nbVehicules: 1, distances: [0], delai: 2 });
     sansFaute(r);

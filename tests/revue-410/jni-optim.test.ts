@@ -7,7 +7,9 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fichiersOptimAndroid } from '../../src/cibles/android/optim.js';
-import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, jdk, lancer } from './aide-moteurs.js';
+import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, jdk, lancer, injouable } from './aide-moteurs.js';
+
+const INJOUABLE = injouable();
 
 const ICI = new URL('.', import.meta.url).pathname;
 const JDK = jdk();
@@ -42,6 +44,7 @@ int main(int argc, char **argv) {
 let banc = '';
 
 beforeAll(() => {
+  if (INJOUABLE) return;
   const highs = exiger(join(cacheMoteurs(), 'highs', 'install-1.16.1-darwin-arm64'));
   exiger(join(JDK, 'include', 'jni.h'));
   const dossier = dossierRevue('jni-optim');
@@ -61,7 +64,7 @@ beforeAll(() => {
   );
 }, 300_000);
 
-describe('pont JNI de l’optimisation : tableaux incohérents', () => {
+describe.skipIf(INJOUABLE)('pont JNI de l’optimisation : tableaux incohérents', () => {
   it('un modèle sain est résolu (témoin)', () => {
     const r = lancer(banc, ['sain']);
     expect(faute(r), r.erreurs).toBe('');

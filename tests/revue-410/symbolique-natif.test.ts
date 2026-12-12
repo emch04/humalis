@@ -9,7 +9,9 @@
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { HUMALIS_SYMBOLIQUE_CPP, HUMALIS_SYMBOLIQUE_H, preparerLibSymEngineNative } from '../../src/cibles/commun/symbolique-natif.js';
-import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, lancer } from './aide-moteurs.js';
+import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, lancer, injouable } from './aide-moteurs.js';
+
+const INJOUABLE = injouable();
 
 const BANC = `#include "humalis-symbolique.h"
 #include <stdio.h>
@@ -57,6 +59,7 @@ let dossier = '';
 let numero = 0;
 
 beforeAll(() => {
+  if (INJOUABLE) return;
   // SymEngine avec nos gardes : construit une fois dans le cache (quelques minutes), puis repris.
   const { dossierInstall: inst } = preparerLibSymEngineNative({ cache: cacheMoteurs() });
   const boost = exiger(join(cacheMoteurs(), 'symbolique', 'boost-headers-1.87.0'));
@@ -118,7 +121,7 @@ const VOIES: readonly (readonly [string, string, string?])[] = [
   ['(10^9999+7)^(1/3)', 'texte'], ['(10^9999+7)^(1/7)', 'texte'], ['2^(1/10^7)', 'texte'], [X3, 'texte'], [`(${X3})^20`, 'texte'],
   [`x*${X3}`, 'texte'], [`(x+${X3})*y`, 'texte'], [X3.split('*').slice(0, 17).join('*'), 'texte'], [`sqrt(${X3})`, 'texte'], [`1/(${X3})+1/(${X3}+1)`, 'texte'],
 ];
-describe('SymEngine natif : aucune voie ne forme un nombre démesuré', () => {
+describe.skipIf(INJOUABLE)('SymEngine natif : aucune voie ne forme un nombre démesuré', () => {
   it.each(VOIES.map(([texte, op, arg]) => [texte.length > 60 ? `${texte.slice(0, 57)}…` : texte, `${op}${arg ? ` ${arg}` : ''}`, texte, op, arg] as const))('« %s » (%s) répond vite', (_titre, _action, texte, op, arg) => {
     const r = formule(texte, op, arg);
     sansFaute(r);
@@ -136,7 +139,7 @@ describe('SymEngine natif : aucune voie ne forme un nombre démesuré', () => {
   }, 60_000);
 });
 
-describe('SymEngine natif : puissances qui contournaient la garde', () => {
+describe.skipIf(INJOUABLE)('SymEngine natif : puissances qui contournaient la garde', () => {
   for (const [texte, op, arg] of [
     ['2^(20000001/2)', 'texte'],
     ['sqrt(2)^(10^7)', 'texte'],
@@ -220,7 +223,7 @@ int main(int argc, char **argv) {
 }
 `;
 
-describe('SymEngine natif : profondeur des formules construites par l’API', () => {
+describe.skipIf(INJOUABLE)('SymEngine natif : profondeur des formules construites par l’API', () => {
   let bancProfond = '';
   beforeAll(() => {
     const racine = join(cacheMoteurs(), 'symbolique');

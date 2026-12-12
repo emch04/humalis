@@ -9,7 +9,9 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { LLAMA_HUMALIS_H, LLAMA_HUMALIS_JNI_CPP, VERSION_LLAMA_CPP } from '../../src/cibles/commun/ia-natif.js';
 import { coeurSurProcesseur, INTERPOSITIONS_LLAMA } from './aide-llama.js';
-import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, frameworkMac, jdk, lancer, modele } from './aide-moteurs.js';
+import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, frameworkMac, jdk, lancer, modele, injouable } from './aide-moteurs.js';
+
+const INJOUABLE = injouable(true);
 
 const ICI = new URL('.', import.meta.url).pathname;
 
@@ -86,6 +88,7 @@ function appeler(mode: string) {
 }
 
 beforeAll(() => {
+  if (INJOUABLE) return;
   qwen = modele('qwen2.5-0.5b-instruct-gguf/qwen2.5-0.5b-instruct-q4_k_m.gguf');
   const JDK = jdk();
   exiger(join(JDK, 'include', 'jni.h'));
@@ -108,7 +111,7 @@ beforeAll(() => {
   );
 }, 600_000);
 
-describe('pont JNI de llama : les textes passent en UTF-16, jamais en Modified UTF-8', () => {
+describe.skipIf(INJOUABLE)('pont JNI de llama : les textes passent en UTF-16, jamais en Modified UTF-8', () => {
   it('une réponse coupée au milieu d’un caractère arrive à Kotlin avec U+FFFD, sans faute CheckJNI', () => {
     const r = appeler('coupe');
     expect(faute(r), r.erreurs).toBe('');
@@ -146,7 +149,7 @@ describe('pont JNI de llama : les textes passent en UTF-16, jamais en Modified U
   }, 300_000);
 });
 
-describe('pont JNI de llama : un rappel Kotlin qui lève arrête la génération', () => {
+describe.skipIf(INJOUABLE)('pont JNI de llama : un rappel Kotlin qui lève arrête la génération', () => {
   for (const mode of ['rappel-leve', 'rappel-leve-tours']) {
     it(`${mode === 'rappel-leve' ? 'generer' : 'genererTours'} : plus aucun appel JNI ensuite, génération arrêtée, l’exception remonte à Kotlin`, () => {
       const r = appeler(mode);

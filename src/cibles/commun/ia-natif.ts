@@ -16,6 +16,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import type { Application } from '../../ri/types.js';
+import { copierFramework, frameworkAbime } from './copie-frameworks.js';
 import { TEXTE_JNI_CPP } from './jni-texte.js';
 
 /** llama.cpp b10400 (licence MIT) : dernière version officielle incluant la tranche simulateur iOS dans son XCFramework. */
@@ -88,15 +89,15 @@ function telechargerEtVerifier(adresse: string, destination: string, shaAttendu:
 export function preparerLlamaApple(dire: (message: string) => void = () => {}): string {
   const parent = join(dossierCache(), 'llama');
   const extrait = join(parent, VERSION_LLAMA_CPP, 'llama.xcframework');
-  if (!existsSync(join(extrait, 'Info.plist'))) {
+  if (!existsSync(join(extrait, 'Info.plist')) || frameworkAbime(extrait)) {
     const archive = join(parent, `llama-${VERSION_LLAMA_CPP}-xcframework.zip`);
     telechargerEtVerifier(ADRESSE_LLAMA_APPLE, archive, EMPREINTE_LLAMA_APPLE, `llama.cpp ${VERSION_LLAMA_CPP} (XCFramework Apple, licence MIT)`, dire);
     const cible = join(parent, VERSION_LLAMA_CPP);
     mkdirSync(cible, { recursive: true });
     execFileSync('unzip', ['-q', '-o', archive, '-d', cible], { stdio: 'ignore' });
     const source = join(cible, 'build-apple', 'llama.xcframework');
-    if (existsSync(source) && !existsSync(extrait)) {
-      cpSync(source, extrait, { recursive: true });
+    if (existsSync(source)) {
+      copierFramework(source, extrait);
       rmSync(join(cible, 'build-apple'), { recursive: true, force: true });
     }
   }
@@ -156,14 +157,12 @@ export function installerBinairesIaApple(sortie: string, application: Applicatio
   if (emploieModeleGguf(application)) {
     const src = preparerLlamaApple(dire);
     const dest = join(sortie, 'LlamaHumalis', 'llama.xcframework');
-    rmSync(dest, { recursive: true, force: true });
-    cpSync(src, dest, { recursive: true });
+    copierFramework(src, dest);
   }
   if (emploieModeleOnnx(application)) {
     const src = preparerOnnxApple(dire);
     const dest = join(sortie, 'OnnxHumalis', 'onnxruntime.xcframework');
-    rmSync(dest, { recursive: true, force: true });
-    cpSync(src, dest, { recursive: true });
+    copierFramework(src, dest);
   }
 }
 

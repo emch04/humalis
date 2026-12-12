@@ -3,7 +3,9 @@
  * l'application, avec clang, AddressSanitizer et UndefinedBehaviorSanitizer, contre les moteurs du cache de Humalis
  * (HUMALIS_CACHE), puis les appeler par un petit banc comme le fait l'application.
  *
- * Aucun saut silencieux : si clang ou un moteur manque, l'essai échoue avec la raison.
+ * Ces essais se jouent sur un Mac ; ceux de llama.cpp et de whisper.cpp demandent aussi de vrais modèles
+ * (HUMALIS_MODELES). Sans cela, ils sont comptés « sautés » et la raison est écrite. Sur un Mac prêt, rien n'est sauté en
+ * silence : un moteur absent du cache fait échouer l'essai avec la raison.
  */
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -12,6 +14,13 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 export const SANITISEURS = ['-fsanitize=address,undefined', '-fno-sanitize-recover=undefined', '-fno-omit-frame-pointer', '-g'];
+
+/** Vrai quand la machine ne peut pas jouer ces essais ; la raison est écrite une fois par fichier. */
+export function injouable(avecModeles = false): boolean {
+  const raison = process.platform !== 'darwin' ? 'ces essais se jouent sur un Mac' : avecModeles && !process.env.HUMALIS_MODELES ? "HUMALIS_MODELES n'est pas réglé (le dossier des modèles)" : '';
+  if (raison) console.warn(`Essais des moteurs sautés : ${raison}.`);
+  return raison !== '';
+}
 
 /** Le cache des moteurs, comme pour un vrai projet produit. */
 export function cacheMoteurs(): string {

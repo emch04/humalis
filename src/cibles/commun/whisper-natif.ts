@@ -17,6 +17,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { copierFramework, frameworkAbime } from './copie-frameworks.js';
 
 /** La version de whisper.cpp (sources) et la publication dont vient le XCFramework (le commit juste avant v1.9.6). */
 export const VERSION_WHISPER = '1.9.6';
@@ -76,14 +77,14 @@ function telechargerEtVerifier(adresse: string, destination: string, shaAttendu:
 export function preparerWhisperApple(dire: (message: string) => void = () => {}): string {
   const parent = join(dossierCacheHumalis(), 'whisper');
   const extrait = join(parent, PUBLICATION_WHISPER_APPLE, 'whisper.xcframework');
-  if (!existsSync(join(extrait, 'Info.plist'))) {
+  if (!existsSync(join(extrait, 'Info.plist')) || frameworkAbime(extrait)) {
     const archive = join(parent, `whisper-${PUBLICATION_WHISPER_APPLE}-xcframework.zip`);
     telechargerEtVerifier(ADRESSE_WHISPER_APPLE, archive, EMPREINTE_WHISPER_APPLE, `whisper.cpp ${PUBLICATION_WHISPER_APPLE} (XCFramework Apple, licence MIT)`, dire);
     const cible = join(parent, PUBLICATION_WHISPER_APPLE);
     rmSync(cible, { recursive: true, force: true });
     mkdirSync(cible, { recursive: true });
     execFileSync('unzip', ['-q', '-o', archive, '-d', cible], { stdio: 'ignore' });
-    cpSync(join(cible, 'build-apple', 'whisper.xcframework'), extrait, { recursive: true });
+    copierFramework(join(cible, 'build-apple', 'whisper.xcframework'), extrait);
     rmSync(join(cible, 'build-apple'), { recursive: true, force: true });
   }
   return extrait;

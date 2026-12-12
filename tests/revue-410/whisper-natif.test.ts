@@ -11,7 +11,9 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fichiersWhisperAndroid } from '../../src/cibles/android/parole.js';
 import { PUBLICATION_WHISPER_APPLE, VERSION_WHISPER, WHISPER_HUMALIS_WIN_CPP, WHISPER_HUMALIS_WIN_H } from '../../src/cibles/commun/whisper-natif.js';
-import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, frameworkMac, jdk, lancer, modele } from './aide-moteurs.js';
+import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, frameworkMac, jdk, lancer, modele, injouable } from './aide-moteurs.js';
+
+const INJOUABLE = injouable(true);
 
 const ICI = new URL('.', import.meta.url).pathname;
 
@@ -134,6 +136,7 @@ function appeler(args: string[], delaiMs = 300_000, env: NodeJS.ProcessEnv = {})
 }
 
 beforeAll(() => {
+  if (INJOUABLE) return;
   base = modele('whisper-cpp/ggml-base-q5_1.bin');
   jfk = exiger(join(cacheMoteurs(), 'whisper', `sources-${VERSION_WHISPER}`, `whisper.cpp-${VERSION_WHISPER}`, 'samples', 'jfk.wav'));
   const JDK = jdk();
@@ -169,7 +172,7 @@ beforeAll(() => {
   );
 }, 600_000);
 
-describe('pont JNI de whisper : la transcription passe en UTF-16', () => {
+describe.skipIf(INJOUABLE)('pont JNI de whisper : la transcription passe en UTF-16', () => {
   it('jfk.wav transcrit en français arrive à Kotlin avec ses accents, sans faute JNI', () => {
     const r = appeler(['jni', base, jfk, 'wav', 'fr']);
     expect(faute(r), r.erreurs).toBe('');
@@ -189,7 +192,7 @@ const TAS_A_ZERO = { ASAN_OPTIONS: 'detect_leaks=0:abort_on_error=0:halt_on_erro
 
 const ABIMES = [['tronqué à 48 octets (std::out_of_range dans whisper_full)', () => abime]] as const;
 
-describe('whisper : une exception du moteur ne traverse jamais l’interface C', () => {
+describe.skipIf(INJOUABLE)('whisper : une exception du moteur ne traverse jamais l’interface C', () => {
   it.each(ABIMES)('enveloppe commune (DLL Windows) : un modèle %s est refusé, puis le bon modèle transcrit', (_nom, quel) => {
     const r = appeler(['abime-puis-sain', base, jfk, 'wav', quel()], 300_000, TAS_A_ZERO);
     expect(r.signal, /libc\+\+abi: [^\n]*/.exec(r.erreurs)?.[0] ?? r.erreurs.slice(-300)).toBeNull();
@@ -214,7 +217,7 @@ describe('whisper : une exception du moteur ne traverse jamais l’interface C',
   }, 400_000);
 });
 
-describe('whisper, enveloppe commune : un tampon de sortie trop petit ne coupe jamais un caractère', () => {
+describe.skipIf(INJOUABLE)('whisper, enveloppe commune : un tampon de sortie trop petit ne coupe jamais un caractère', () => {
   // « Et donc mes meilleurs américains » : le « é » occupe les octets 26 et 27 du texte.
   it.each([
     [27, 25, ' Et donc mes meilleurs am'],

@@ -6,7 +6,9 @@
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { HUMALIS_OPTIM_C, HUMALIS_OPTIM_H } from '../../src/cibles/commun/optim-natif.js';
-import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, lancer } from './aide-moteurs.js';
+import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, lancer, injouable } from './aide-moteurs.js';
+
+const INJOUABLE = injouable();
 
 const BANC = `#include "humalis-optim.h"
 #include <stdio.h>
@@ -30,6 +32,7 @@ function modeleLp(nom: string): string {
 }
 
 beforeAll(() => {
+  if (INJOUABLE) return;
   const highs = exiger(join(cacheMoteurs(), 'highs', 'install-1.16.1-darwin-arm64'));
   dossier = dossierRevue('optim-highs');
   ecrire(join(dossier, 'humalis-optim.h'), HUMALIS_OPTIM_H);
@@ -44,7 +47,7 @@ beforeAll(() => {
   );
 }, 120_000);
 
-describe('HiGHS natif : noms de variables lus dans un fichier modèle', () => {
+describe.skipIf(INJOUABLE)('HiGHS natif : noms de variables lus dans un fichier modèle', () => {
   it('un nom de 2000 caractères dans un .lp est rendu entier, sans écrire hors du tampon', () => {
     const nom = 'x' + 'a'.repeat(1999);
     ecrire(join(dossier, 'long.lp'), modeleLp(nom));
