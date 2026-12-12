@@ -226,19 +226,22 @@ function donneesSwift(types: Types): string {
         e.ligne('init(from decoder: Decoder) throws { self.init() }');
         return;
       }
-      e.bloc('init(from decoder: Decoder) throws {', () => {
-        e.ligne(`let boite = try decoder.container(keyedBy: CodingKeys.self)`);
+      // Les noms du constructeur : un champ du programme peut s'appeler pareil (« boite », d'un code QR).
+      const libre = (nom: string) => (s.champs.some((c) => c.swift === nom) ? `${nom}Humalis` : nom);
+      const [boite, lu, ecrit] = [libre('boite'), libre('decoder'), libre('encoder')];
+      e.bloc(`init(from ${lu}: Decoder) throws {`, () => {
+        e.ligne(`let ${boite} = try ${lu}.container(keyedBy: CodingKeys.self)`);
         e.ligne('self.init()');
         for (const c of s.champs) {
-          e.ligne(c.cle === 'id' && c.type.genre === 'texte' ? `${c.swift} = boite.lireIdentifiant(.${c.swift})` : `${c.swift} = boite.lire(.${c.swift}, ${c.swift})`);
+          e.ligne(c.cle === 'id' && c.type.genre === 'texte' ? `${c.swift} = ${boite}.lireIdentifiant(.${c.swift})` : `${c.swift} = ${boite}.lire(.${c.swift}, ${c.swift})`);
         }
       });
       // Une fiche pas encore enregistrée n'a pas d'identifiant : le JSON ne dit rien plutôt qu'un identifiant vide.
       if (s.identifiee) {
         e.ligne();
-        e.bloc('func encode(to encoder: Encoder) throws {', () => {
-          e.ligne('var boite = encoder.container(keyedBy: CodingKeys.self)');
-          for (const c of s.champs) e.ligne(c.cle === 'id' ? `if !${c.swift}.isEmpty { try boite.encode(${c.swift}, forKey: .${c.swift}) }` : `try boite.encode${c.opt ? 'IfPresent' : ''}(${c.swift}, forKey: .${c.swift})`);
+        e.bloc(`func encode(to ${ecrit}: Encoder) throws {`, () => {
+          e.ligne(`var ${boite} = ${ecrit}.container(keyedBy: CodingKeys.self)`);
+          for (const c of s.champs) e.ligne(c.cle === 'id' ? `if !${c.swift}.isEmpty { try ${boite}.encode(${c.swift}, forKey: .${c.swift}) }` : `try ${boite}.encode${c.opt ? 'IfPresent' : ''}(${c.swift}, forKey: .${c.swift})`);
         });
       }
     });

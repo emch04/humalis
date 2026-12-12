@@ -38,7 +38,8 @@ export type TypeValeur =
    */
   | {
       genre: 'fiche';
-      champs: { nom: string; type: TypeValeur; date?: true }[];
+      /** `rien` : le champ peut manquer (« plan.objectif » d'un modèle impossible), donc se comparer à « rien ». */
+      champs: { nom: string; type: TypeValeur; date?: true; rien?: true }[];
       fichier?: string;
       modele?: string;
       recursif?: true;

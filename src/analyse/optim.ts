@@ -481,8 +481,8 @@ function analyserBlocAffecter(hote: HoteOptim, bloc: BlocAffecter): TypeValeur {
     genre: 'fiche',
     champs: [
       { nom: 'statut', type: TEXTE },
-      { nom: 'cout_total', type: NOMBRE },
-      { nom: 'objectif', type: NOMBRE },
+      { nom: 'cout_total', type: NOMBRE, rien: true },
+      { nom: 'objectif', type: NOMBRE, rien: true },
       { nom: 'duree', type: NOMBRE },
       {
         nom: 'affectations',
@@ -576,7 +576,7 @@ function analyserFichierModele(hote: HoteOptim, expr: Extract<OperationOptim, { 
     genre: 'fiche',
     champs: [
       { nom: 'statut', type: TEXTE },
-      { nom: 'objectif', type: NOMBRE },
+      { nom: 'objectif', type: NOMBRE, rien: true },
       { nom: 'ecart', type: NOMBRE },
       { nom: 'duree', type: NOMBRE },
       { nom: 'solution', type: INCONNU },
@@ -1006,7 +1006,8 @@ function analyserBlocOptimiser(hote: HoteOptim, bloc: BlocOptimiser): TypeValeur
           ...(infoD?.unite ? { unite: infoD.unite } : {}),
         };
     const type: TypeValeur = d.index2 ? listeDe(listeDe(base)) : d.index1 ? listeDe(base) : base;
-    return { nom: d.nom, type };
+    // Sans solution, une décision seule n'a pas de valeur ; une décision indexée rend une liste vide.
+    return { nom: d.nom, type, ...(d.index1 ? {} : { rien: true as const }) };
   });
 
   const typeObjectif: TypeValeur = bloc.objectif
@@ -1017,7 +1018,7 @@ function analyserBlocOptimiser(hote: HoteOptim, bloc: BlocOptimiser): TypeValeur
     genre: 'fiche',
     champs: [
       { nom: 'statut', type: TEXTE },
-      { nom: 'objectif', type: typeObjectif },
+      { nom: 'objectif', type: typeObjectif, ...(bloc.objectif ? { rien: true as const } : {}) },
       { nom: 'ecart', type: NOMBRE },
       { nom: 'duree', type: NOMBRE },
       { nom: 'solution', type: { genre: 'fiche', champs: champsSolution } },

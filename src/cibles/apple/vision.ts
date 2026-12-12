@@ -74,7 +74,7 @@ private let extensionsVisionPermises: Set<String> = [".png", ".jpg", ".jpeg", ".
 
 enum VisionHumalis {
     private static func erreur(_ message: String) -> ErreurHumalis {
-        ErreurHumalis(message)
+        ErreurHumalis.refus(message)
     }
 
     private static func extraireOctets(_ source: Any?) throws -> Data {
@@ -536,8 +536,8 @@ func plusGrandeDeHumalis(_ source: Any?) throws -> ValeurHumalis {
     let elements: [ValeurHumalis]
     if let v = source as? ValeurHumalis, case .liste(let l) = v { elements = l }
     else if let l = source as? [ValeurHumalis] { elements = l }
-    else { throw ErreurHumalis("« la plus grande de » attend une liste non vide.") }
-    guard let premier = elements.first else { throw ErreurHumalis("« la plus grande de » : la liste est vide.") }
+    else { throw ErreurHumalis.refus("« la plus grande de » attend une liste non vide.") }
+    guard let premier = elements.first else { throw ErreurHumalis.refus("« la plus grande de » : la liste est vide.") }
     func score(_ v: ValeurHumalis) -> Double {
         if case .fiche(let f) = v, case .nombre(let s) = f["surface"] { return s }
         if case .nombre(let n) = v { return n }

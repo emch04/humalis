@@ -107,8 +107,8 @@ export const MARQUEUR_VISION: TypeValeur = {
     { nom: 'numero', type: NOMBRE_ENTIER },
     { nom: 'coins', type: listeDe(POINT_VISION) },
     { nom: 'centre', type: POINT_VISION },
-    { nom: 'position', type: VECTEUR3_VISION },
-    { nom: 'orientation', type: VECTEUR3_VISION },
+    { nom: 'position', type: VECTEUR3_VISION, rien: true },
+    { nom: 'orientation', type: VECTEUR3_VISION, rien: true },
   ],
 };
 

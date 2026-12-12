@@ -63,6 +63,10 @@ function partieClient(application: Application): unknown {
     fonctions: application.fonctions,
     partages: application.partages,
     programme: application.programme,
+    // Un widget, un partage ou un agent tournent aussi sur l'appareil.
+    formes: application.formes,
+    agentsAppareil: application.agentsAppareil,
+    sources: application.sources,
   };
 }
 

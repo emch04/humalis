@@ -12,6 +12,7 @@ import { estOperationPersistance, TYPE_EMPLACEMENTS, TYPE_SUCCES } from '../../a
 import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import { typeTuple } from '../../analyse/types.js';
 import { TYPE_FICHIER_DU_SERVEUR } from '../../analyse/fichiers.js';
+import { CODE_QR_VISION, LIGNE_VISION, MARQUEUR_VISION, MOUVEMENT_VISION, OBJET_VISION, PIXEL_VISION, TACHE_VISION } from '../../analyse/vision.js';
 import type { Application, PartieVariable, PartiesTexte, Test, TypeChamp, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
 import type { NoeudTableau } from '../../ri/tableaux.js';
@@ -118,7 +119,7 @@ export class Types {
     // Un type générique à plusieurs formes : une structure par choix de ses sortes (« resultat de nombres », « resultat de textes »).
     const sortes = type.arguments?.length ? `<${type.arguments.map((a) => this.signature(a)).join(',')}>` : '';
     if (type.modele !== undefined && (type.recursif || type.formes !== undefined || this.seContient(type))) return `m:${type.modele}${sortes}`;
-    return JSON.stringify(type.champs.map((c) => [c.nom, this.signature(c.type)]).sort());
+    return JSON.stringify(type.champs.map((c) => [c.nom, this.signature(c.type) + (c.rien ? '?' : '')]).sort());
   }
 
   /** Vrai si l'un des champs renvoie au type lui-même. */
@@ -158,14 +159,14 @@ export class Types {
     let fiche = this.fiches.get(cle);
     // Le renvoi à soi-même vu avant le type complet : la structure est réservée, ses champs viennent avec le type complet.
     if (fiche && fiche.champs.length === 0 && !type.recursif && type.champs.length > 0) {
-      fiche.champs = type.champs.map((c) => ({ nom: c.nom, swift: nomSwift(c.nom), cle: cleJson(c.nom), type: c.type, opt: false }));
+      fiche.champs = type.champs.map((c) => ({ nom: c.nom, swift: nomSwift(c.nom), cle: cleJson(c.nom), type: c.type, opt: c.rien === true }));
       fiche.commentaire = `Une fiche : ${type.champs.map((c) => c.nom).join(', ')}.`;
       for (const c of fiche.champs) this.enregistrerSousFiches(c.type);
     }
     if (!fiche) {
       fiche = {
         nom: `Fiche${this.fiches.size + 1}`,
-        champs: type.champs.map((c) => ({ nom: c.nom, swift: nomSwift(c.nom), cle: cleJson(c.nom), type: c.type, opt: false })),
+        champs: type.champs.map((c) => ({ nom: c.nom, swift: nomSwift(c.nom), cle: cleJson(c.nom), type: c.type, opt: c.rien === true })),
         commentaire: `Une fiche : ${type.champs.map((c) => c.nom).join(', ') || 'sans champ'}.`,
       };
       if (this.identifiees.has(cle) && !fiche.champs.some((c) => c.cle === 'id')) {
@@ -696,23 +697,23 @@ export class Valeurs {
       case 'visionBords':
         return { code: this.leve(`VisionHumalis.bords(${this.expr(a[0]).code})`), type: { genre: 'image' }, opt: false };
       case 'visionTaches':
-        return { code: this.leve(`VisionHumalis.taches(${this.expr(a[0]).code}, couleur: ${this.texte(a[1])}, tolerance: ${a[2] ? this.nombre(a[2]) : '-1'})`), type: INCONNU, opt: false };
+        return this.lue(this.leve(`VisionHumalis.taches(${this.expr(a[0]).code}, couleur: ${this.texte(a[1])}, tolerance: ${a[2] ? this.nombre(a[2]) : '-1'})`), { genre: 'liste', de: TACHE_VISION });
       case 'visionLignes':
-        return { code: this.leve(`VisionHumalis.lignes(${this.expr(a[0]).code})`), type: INCONNU, opt: false };
+        return this.lue(this.leve(`VisionHumalis.lignes(${this.expr(a[0]).code})`), { genre: 'liste', de: LIGNE_VISION });
       case 'visionCodesQr':
-        return { code: this.leve(`VisionHumalis.codesQr(${this.expr(a[0]).code})`), type: INCONNU, opt: false };
+        return this.lue(this.leve(`VisionHumalis.codesQr(${this.expr(a[0]).code})`), { genre: 'liste', de: CODE_QR_VISION });
       case 'visionPixel':
-        return { code: this.leve(`VisionHumalis.pixel(${this.expr(a[0]).code}, x: Int(${this.nombre(a[1])}), y: Int(${this.nombre(a[2])}))`), type: INCONNU, opt: false };
+        return this.lue(this.leve(`VisionHumalis.pixel(${this.expr(a[0]).code}, x: Int(${this.nombre(a[1])}), y: Int(${this.nombre(a[2])}))`), PIXEL_VISION);
       case 'visionLargeur':
         return { code: this.leve(`VisionHumalis.largeur(${this.expr(a[0]).code})`), type: { genre: 'nombre', entier: true }, opt: false };
       case 'visionHauteur':
         return { code: this.leve(`VisionHumalis.hauteur(${this.expr(a[0]).code})`), type: { genre: 'nombre', entier: true }, opt: false };
       case 'visionMarqueurs':
-        return { code: this.leve(`VisionHumalis.marqueurs(${this.expr(a[0]).code})`), type: INCONNU, opt: false };
+        return this.lue(this.leve(`VisionHumalis.marqueurs(${this.expr(a[0]).code})`), { genre: 'liste', de: MARQUEUR_VISION });
       case 'visionObjets':
-        return { code: this.leve(`VisionHumalis.objets(${this.expr(a[0]).code}, modele: ${this.texte(a[1])})`), type: INCONNU, opt: false };
+        return this.lue(this.leve(`VisionHumalis.objets(${this.expr(a[0]).code}, modele: ${this.texte(a[1])})`), { genre: 'liste', de: OBJET_VISION });
       case 'visionMouvement':
-        return { code: this.leve(`VisionHumalis.mouvement(${this.expr(a[0]).code}, ${this.expr(a[1]).code})`), type: INCONNU, opt: false };
+        return this.lue(this.leve(`VisionHumalis.mouvement(${this.expr(a[0]).code}, ${this.expr(a[1]).code})`), MOUVEMENT_VISION);
       case 'plusGrandeDe':
         return { code: this.leve(`plusGrandeDeHumalis(${this.expr(a[0]).code})`), type: INCONNU, opt: false };
       case 'decouper':
@@ -909,7 +910,7 @@ export class Valeurs {
         const nomP = this.types.swift(point);
         const raide = a[5]?.type === 'booleen' && a[5].valeur ? 'true' : 'false';
         const args = `${fermeture}, ${this.vers(this.listePresente(a[1]!), nombres)}, ${this.nombre(a[2]!)}, ${this.nombre(a[3]!)}, ${this.nombre(a[4]!)}, ${raide}`;
-        return { code: `${this.outil('resoudreEdoHumalis', args)}.map({ ${nomP}(t: $0.t, y: $0.y) })`, type: { genre: 'liste', de: point }, opt: false };
+        return { code: `${this.outil('resoudreEdoHumalis', args)}.map({ ${nomP}(${nomSwift('t')}: $0.t, ${nomSwift('y')}: $0.y) })`, type: { genre: 'liste', de: point }, opt: false };
       }
       case 'inverse': {
         const e = this.expr(a[0]);
@@ -1098,6 +1099,11 @@ export class Valeurs {
     } finally {
       this.peutLever = avant;
     }
+  }
+
+  /** Une réponse de moteur dont les champs sont connus : lue avec son type, pour qu'une boucle en voie les champs. */
+  private lue(code: string, type: TypeValeur): Expr {
+    return { code: this.vers({ code, type: INCONNU, opt: false }, type), type, opt: false };
   }
 
   /** Un appel qui peut lever une erreur : « try » là où elle est rattrapée ou transmise, « try! » ailleurs. */
