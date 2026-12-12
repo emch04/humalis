@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
@@ -59,12 +59,16 @@ it('refuse une suite discontinue sans annoncer un film complet', () => {
   expect(existsSync(p.sortie)).toBe(false);
 });
 
-it('ne remplace pas un film existant et ne laisse aucun fichier de travail', () => {
+it('un film existant est remplacé d’un coup par le nouveau, et reste intact si l’encodage échoue', () => {
   const p = film();
   writeFileSync(p.sortie, 'montage précédent');
-  const r = assemblerVideoFfmpeg(p);
-  expect([r.ok, readdirSync(p.dossierImages).length]).toEqual([false, 25]);
+  const fichier = join(p.dossierImages, nom + '.wav');
+  writeFileSync(fichier, 'enregistrement incomplet');
+  expect(assemblerVideoFfmpeg({ ...p, musique: { fichier, volume: 1, fondu: 0 } }).ok).toBe(false);
   expect(readFileSync(p.sortie, 'utf8')).toBe('montage précédent');
+  expect(assemblerVideoFfmpeg(p)).toMatchObject({ ok: true, nbImages: 24 });
+  expect(sonderVideoFfprobe(p.sortie)?.nbImages).toBe(24);
+  expect(readdirSync(p.dossierImages).filter((f) => !/^image_/.test(f)).sort()).toEqual([nom + '.mp4', nom + '.wav'].sort());
 });
 
 it('nettoie un encodage interrompu par une erreur de format', () => {
@@ -97,15 +101,16 @@ it('additionne les besoins sur le même volume, sans réserver les octets', () =
   expect(verifierEspaceFilmer(lieux.slice(0, 1)).ok).toBe(true);
 });
 
-it('ne valide pas une mesure de disque inconnue', () => {
-  for (const lire of [() => NaN, () => { throw new Error('mesure indisponible'); }]) {
-    expect(verifierEspaceDisque(nom, 4096, lire).ok).toBe(false);
-  }
+it('un disque qui ne dit pas sa place ne bloque pas le rendu ; une estimation impossible, si', () => {
+  for (const lire of [() => NaN, () => -1, () => { throw new Error('mesure indisponible'); }, () => 2 ** 63]) expect(verifierEspaceDisque(nom, 4096, lire).ok).toBe(true);
+  expect(verifierEspaceDisque(nom, 4096, () => MARGE_DISQUE_OCTETS).ok).toBe(false);
   expect(verifierEspaceDisque(nom, NaN, () => 100 * 1024 ** 3).ok).toBe(false);
 });
 
 it('réserve au moins le volume des pixels sans compter sur la compression', () => {
   expect(estimerOctetsImages(3840, 2160, 14400, 'haute')).toBeGreaterThanOrEqual(3840 * 2160 * 14400 * 3);
+  // Sans exiger le double de ce que pèsent les images : 5 minutes en 4K et 16 bits demandent moins de 400 Go.
+  expect(estimerOctetsImages(3840, 2160, 7200, 'cinema')).toBeLessThan(400e9);
 });
 
 const grande = { nom, duree: 600, largeur: 7680, hauteur: 4320, cadence: 120 };
@@ -167,20 +172,81 @@ it('compile une séquence de 14 400 images avec le nom complet et sans moteur', 
   expect(seq.camera.clesTransform).toHaveLength(14401);
 });
 
-it.each([['filmer', '.humalis', '.mp4'], ['importer-blender', '.blend', '.glb'], ['importer-blender', '.blend', '.gltf']])('%s préserve une sortie existante (%s vers %s)', (commande, source, extension) => {
+/** Un faux Unreal Engine : il écrit les images et le rapport demandés, ou échoue (FAUX_ECHEC). */
+function fauxUnreal(d: string): string {
+  const racine = join(d, 'UE_5.9');
+  const plateforme = process.platform === 'darwin' ? 'Mac' : 'Linux';
+  const bin = join(racine, 'Engine', 'Binaries', plateforme, process.platform === 'darwin' ? 'UnrealEditor-Cmd' : 'UnrealEditor');
+  mkdirSync(join(bin, '..'), { recursive: true });
+  mkdirSync(join(racine, 'Engine', 'Build', 'BatchFiles'), { recursive: true });
+  writeFileSync(join(racine, 'Engine', 'Build', 'Build.version'), JSON.stringify({ MajorVersion: 5, MinorVersion: 9, PatchVersion: 0 }));
+  writeFileSync(join(racine, 'Engine', 'Build', 'BatchFiles', 'RunUAT.sh'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(bin, `#!/bin/sh
+d="$HUMALIS_DOSSIER_IMAGES"; projet=$(dirname "$1")
+[ -z "\${FAUX_ECHEC:-}" ] || exit 1
+"${trouverFfmpeg()!.chemin}" -v error -f lavfi -i "color=c=\${COULEUR:-red}:duration=1:size=320x180:rate=24" -start_number 0 "$d/image_%04d.png" || exit 1
+mkdir -p "$projet/Saved"
+printf '{"succes":true,"sequence":"%s","actif":"Scene1Ete","cadence":24,"largeur":320,"hauteur":180,"nb_images_ecrites":24,"dossier_images":"%s"}' "$HUMALIS_SEQUENCE" "$d" > "$projet/Saved/humalis-rendu.json"
+`, { mode: 0o755 });
+  return racine;
+}
+const couleurDuFilm = (fichier: string): number[] =>
+  [...spawnSync(trouverFfmpeg()!.chemin, ['-v', 'error', '-i', fichier, '-frames:v', '1', '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']).stdout].map((x) => Math.round(x / 255));
+
+it.skipIf(process.platform === 'win32')('filmer, du programme au film : le second rendu remplace le premier, un échec le laisse, une seule prise est gardée', () => {
   const d = dossier();
-  const entree = join(d, nom + source);
-  const sortie = join(d, nom + extension);
+  const entree = join(d, nom + '.humalis');
+  const sortie = join(d, 'film.mp4');
+  const projetGarde = join(d, 'projet');
   writeFileSync(entree, scene());
-  writeFileSync(sortie, 'conserver');
-  const r = spawnSync(process.execPath, [cli, commande, entree, '--sortie', sortie], {
-    encoding: 'utf8',
-    env: { ...process.env, HUMALIS_BLENDER: join(d, 'absent'), HUMALIS_FFMPEG: join(d, 'absent'), HUMALIS_UNREAL: join(d, 'absent') },
-  });
-  expect(r.status).toBe(1);
-  expect(r.stderr).toMatch(/existe déjà/);
-  expect(readFileSync(sortie, 'utf8')).toBe('conserver');
-}, 30000);
+  const env = { ...process.env, HUMALIS_UNREAL: fauxUnreal(d) };
+  const filmer = (plus: Record<string, string>) => spawnSync(process.execPath, [cli, 'filmer', entree, '--sortie', sortie, '--projet', projetGarde, '--sans-importer'], { encoding: 'utf8', env: { ...env, ...plus } });
+  const un = filmer({ COULEUR: 'red' });
+  expect(un.status, un.stderr).toBe(0);
+  expect(couleurDuFilm(sortie)).toEqual([1, 0, 0]);
+  const echec = filmer({ FAUX_ECHEC: '1' });
+  expect(echec.status).toBe(1);
+  expect(couleurDuFilm(sortie)).toEqual([1, 0, 0]);
+  const deux = filmer({ COULEUR: 'blue' });
+  expect(deux.status, deux.stderr).toBe(0);
+  expect(couleurDuFilm(sortie)).toEqual([0, 0, 1]);
+  expect(readdirSync(join(projetGarde, 'Rendus', 'Scene1Ete'))).toEqual(['images']);
+  expect(readdirSync(join(projetGarde, 'Rendus', 'Scene1Ete', 'images'))).toHaveLength(24);
+  // Une suite d'images : les mêmes noms sont repris, et le reste d'un rendu plus long est signalé.
+  const suite = join(d, 'suite');
+  mkdirSync(suite);
+  writeFileSync(join(suite, 'image_0024.png'), 'ancienne');
+  writeFileSync(join(suite, 'note.txt'), 'à garder');
+  const images = spawnSync(process.execPath, [cli, 'filmer', entree, '--format', 'images', '--sortie', suite, '--sans-importer'], { encoding: 'utf8', env });
+  expect(images.status, images.stderr).toBe(0);
+  expect(images.stderr).toContain("1 image d'un rendu plus long reste");
+  expect(readdirSync(suite)).toHaveLength(26);
+  // Un dossier à la place du film : refus avant tout rendu.
+  const dans = spawnSync(process.execPath, [cli, 'filmer', entree, '--sortie', join(d, 'dossier.mp4')], { encoding: 'utf8', env: (mkdirSync(join(d, 'dossier.mp4')), env) });
+  expect([dans.status, dans.stderr.includes('est un dossier')]).toEqual([1, true]);
+}, 120_000);
+
+it.skipIf(process.platform === 'win32').each([['filmer.sh', 'sh'], ['filmer.ps1', process.env.HUMALIS_PWSH ?? '']])('%s : deux films de suite, une seule prise gardée, aucun fichier de travail', (script, interprete) => {
+  if (!interprete) return;
+  const d = dossier();
+  const projetDossier = join(d, 'projet');
+  for (const [chemin, contenu] of projet()) {
+    mkdirSync(join(projetDossier, chemin, '..'), { recursive: true });
+    writeFileSync(join(projetDossier, chemin), contenu);
+  }
+  const racine = fauxUnreal(d);
+  const editeur = join(racine, 'Engine', 'Binaries', process.platform === 'darwin' ? 'Mac' : 'Linux', process.platform === 'darwin' ? 'UnrealEditor-Cmd' : 'UnrealEditor');
+  const jouer = (plus: Record<string, string>) => spawnSync(interprete, script.endsWith('.ps1') ? ['-NoProfile', '-File', join(projetDossier, script)] : [join(projetDossier, script)], { encoding: 'utf8', cwd: d, env: { ...process.env, HUMALIS_UNREAL: editeur, ...plus } });
+  for (const [couleur, rvb] of [['red', [1, 0, 0]], ['blue', [0, 0, 1]]] as const) {
+    const r = jouer({ COULEUR: couleur });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    const films = readdirSync(join(projetDossier, 'Rendus')).filter((f) => f.endsWith('.mp4'));
+    expect(films).toHaveLength(1);
+    expect(couleurDuFilm(join(projetDossier, 'Rendus', films[0]!))).toEqual(rvb);
+  }
+  expect(readdirSync(join(projetDossier, 'Rendus')).sort()).toEqual(['Scene1Ete', 'Scene1Ete.mp4']);
+  expect(readdirSync(join(projetDossier, 'Rendus', 'Scene1Ete', 'images'))).toHaveLength(24);
+}, 120_000);
 
 it('conserve le chemin absolu de FFmpeg vérifié', () => {
   const outil = trouverFfmpeg({ PATH: process.env.PATH });
@@ -354,31 +420,14 @@ it('réserve Python à l’éditeur et écrit les préférences dans la configur
   expect(section).toContain('bIsolateInterpreterEnvironment=True');
 });
 
-it('accepte les dimensions d’un grand projet pour un dossier d’images neuf et protège une première prise', () => {
-  const d = dossier();
-  const fichier = join(d, nom + '.humalis');
-  const sortie = join(d, nom);
-  mkdirSync(sortie);
-  writeFileSync(fichier, scene(600));
-  const lancer = () => spawnSync(process.execPath, [cli, 'filmer', fichier, '--format', 'images', '--sortie', sortie, '--duree-max', '600'], {
-    env: { ...process.env, HUMALIS_UNREAL: join(d, 'moteur-absent') }, encoding: 'utf8',
-  });
-  const libre = lancer();
-  expect(libre.status).toBe(1);
-  expect(libre.stderr).toMatch(/HUMALIS_UNREAL|espace disque/);
-  writeFileSync(join(sortie, 'image_0000.png'), 'conserver');
-  const occupe = lancer();
-  expect(occupe.status).toBe(1);
-  expect(occupe.stderr).toMatch(/existe déjà/);
-  expect(readFileSync(join(sortie, 'image_0000.png'), 'utf8')).toBe('conserver');
-}, 30000);
-
 it('accepte les chemins explicites des outils comportant accents, espaces et crochets', async () => {
   const { cheminOutil, trouverUnreal } = await import('../../src/cibles/unreal/outils.js');
   const d = dossier();
   const chemin = join(d, nom, 'ffmpeg');
   expect(cheminOutil(chemin, {})).toBe(chemin);
-  expect(cheminOutil('./ffmpeg', {})).toBeUndefined();
+  // Un nom seul ne se cherche jamais dans le dossier courant ; un chemin relatif écrit exprès, si.
+  expect(cheminOutil('outil-absent', { PATH: `.${delimiter}relatif` })).toBeUndefined();
+  expect(cheminOutil('./ffmpeg', {})).toBe(resolve('ffmpeg'));
   const racine = join(d, nom);
   const ue = trouverUnreal({ env: { HUMALIS_UNREAL: racine }, plateforme: 'darwin',
     existe: c => c === join(racine, 'Engine', 'Binaries', 'Mac', 'UnrealEditor-Cmd'),

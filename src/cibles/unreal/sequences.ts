@@ -1175,6 +1175,17 @@ DOSSIER_IMAGES=$(mktemp -d "$ICI/Rendus/images-XXXXXXXX")
 HUMALIS_SEQUENCE="$SEQ" HUMALIS_QUALITE="$QUALITE" HUMALIS_DOSSIER_IMAGES="$DOSSIER_IMAGES" \\
   "$EDITEUR" "$PROJET" -Unattended -NoSplash -RenderOffScreen -ExecutePythonScript="$ICI/Scripts/rendre_sequence.py"
 
+if [ ! -f "$DOSSIER_IMAGES/image_0000.png" ]; then
+  rmdir "$DOSSIER_IMAGES" 2>/dev/null || true
+  echo "Unreal n'a écrit aucune image : voyez Saved/humalis-rendu.json." >&2
+  exit 1
+fi
+# Une seule prise gardée par séquence : celle-ci remplace la précédente.
+mkdir -p "$ICI/Rendus/$SEQ"
+rm -rf "$ICI/Rendus/$SEQ/images"
+mv "$DOSSIER_IMAGES" "$ICI/Rendus/$SEQ/images"
+DOSSIER_IMAGES="$ICI/Rendus/$SEQ/images"
+
 if [ "$FORMAT" = "images" ]; then
   echo "Suite d'images PNG écrite dans : $DOSSIER_IMAGES"
   exit 0
@@ -1188,15 +1199,19 @@ fi
 
 if [ "$FORMAT" = "prores" ]; then
   FICHIER_SORTIE="\${SORTIE:-$ICI/Rendus/$SEQ.mov}"
+  ENCODAGE="$FICHIER_SORTIE.encodage-$$.mov"
   "$FFMPEG_BIN" -nostdin -n -xerror -protocol_whitelist file -f image2 -c:v png -framerate "${cadenceDefaut}" -i "$DOSSIER_IMAGES/image_%04d.png" \\
-    -c:v prores_ks -profile:v 3 -pix_fmt yuv422p10le "$FICHIER_SORTIE"
+    -c:v prores_ks -profile:v 3 -pix_fmt yuv422p10le "$ENCODAGE" || { rm -f "$ENCODAGE"; exit 1; }
 else
   FICHIER_SORTIE="\${SORTIE:-$ICI/Rendus/$SEQ.mp4}"
+  ENCODAGE="$FICHIER_SORTIE.encodage-$$.mp4"
   CRF=16
   if [ "$QUALITE" = "apercu" ]; then CRF=22; elif [ "$QUALITE" = "haute" ]; then CRF=18; fi
   "$FFMPEG_BIN" -nostdin -n -xerror -protocol_whitelist file -f image2 -c:v png -framerate "${cadenceDefaut}" -i "$DOSSIER_IMAGES/image_%04d.png" \\
-    -c:v libx264 -profile:v high -crf "$CRF" -pix_fmt yuv420p -movflags +faststart "$FICHIER_SORTIE"
+    -c:v libx264 -profile:v high -crf "$CRF" -pix_fmt yuv420p -movflags +faststart "$ENCODAGE" || { rm -f "$ENCODAGE"; exit 1; }
 fi
+# L'ancien film cède la place d'un coup, seulement quand le nouveau est fini.
+mv -f "$ENCODAGE" "$FICHIER_SORTIE"
 echo "Vidéo écrite dans : $FICHIER_SORTIE"
 `;
 }
@@ -1217,14 +1232,14 @@ $Projet = Join-Path $Ici '${nomProjet}.uproject'
 
 function Trouver-Editeur {
   if ($env:HUMALIS_UNREAL) {
-    if (Test-Path $env:HUMALIS_UNREAL -PathType Leaf) { return $env:HUMALIS_UNREAL }
+    if (Test-Path -LiteralPath $env:HUMALIS_UNREAL -PathType Leaf) { return $env:HUMALIS_UNREAL }
     $cand = Join-Path $env:HUMALIS_UNREAL 'Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe'
-    if (Test-Path $cand -PathType Leaf) { return $cand }
+    if (Test-Path -LiteralPath $cand -PathType Leaf) { return $cand }
   }
   $cmd = Get-Command 'UnrealEditor-Cmd.exe' -ErrorAction SilentlyContinue
   if ($cmd) { return $cmd.Source }
   $std = Join-Path $env:ProgramFiles 'Epic Games\\UE_${VERSION_UNREAL}\\Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe'
-  if (Test-Path $std -PathType Leaf) { return $std }
+  if (Test-Path -LiteralPath $std -PathType Leaf) { return $std }
   throw 'Unreal Engine ${VERSION_UNREAL} introuvable. Indiquez le chemin dans HUMALIS_UNREAL.'
 }
 
@@ -1242,6 +1257,17 @@ $ScriptRendu = Join-Path $Ici 'Scripts\\rendre_sequence.py'
 & $Editeur $Projet '-Unattended' '-NoSplash' '-RenderOffScreen' "-ExecutePythonScript=$ScriptRendu"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+if (-not (Test-Path -LiteralPath (Join-Path $DossierImages 'image_0000.png'))) {
+  Remove-Item -LiteralPath $DossierImages -ErrorAction SilentlyContinue
+  throw "Unreal n'a écrit aucune image : voyez Saved\\humalis-rendu.json."
+}
+# Une seule prise gardée par séquence : celle-ci remplace la précédente.
+$Prise = Join-Path $Ici "Rendus\\$Sequence\\images"
+if (Test-Path -LiteralPath $Prise) { Remove-Item -LiteralPath $Prise -Recurse -Force }
+[IO.Directory]::CreateDirectory((Split-Path $Prise)) | Out-Null
+[IO.Directory]::Move($DossierImages, $Prise)
+$DossierImages = $Prise
+
 if ($Format -eq 'images') {
   Write-Host "Suite d'images PNG écrite dans : $DossierImages"
   exit 0
@@ -1255,13 +1281,17 @@ if (-not (Get-Command $Ffmpeg -ErrorAction SilentlyContinue)) {
 $Entree = Join-Path $DossierImages 'image_%04d.png'
 if ($Format -eq 'prores') {
   $Destination = if ($Sortie) { $Sortie } else { Join-Path $Ici "Rendus\\$Sequence.mov" }
-  & $Ffmpeg '-nostdin' '-n' '-xerror' '-protocol_whitelist' 'file' '-f' 'image2' '-c:v' 'png' '-framerate' '${cadenceDefaut}' '-i' $Entree '-c:v' 'prores_ks' '-profile:v' '3' '-pix_fmt' 'yuv422p10le' $Destination
+  $Encodage = "$Destination.encodage-$PID.mov"
+  & $Ffmpeg '-nostdin' '-n' '-xerror' '-protocol_whitelist' 'file' '-f' 'image2' '-c:v' 'png' '-framerate' '${cadenceDefaut}' '-i' $Entree '-c:v' 'prores_ks' '-profile:v' '3' '-pix_fmt' 'yuv422p10le' $Encodage
 } else {
   $Destination = if ($Sortie) { $Sortie } else { Join-Path $Ici "Rendus\\$Sequence.mp4" }
+  $Encodage = "$Destination.encodage-$PID.mp4"
   $Crf = if ($Qualite -eq 'apercu') { '22' } elseif ($Qualite -eq 'haute') { '18' } else { '16' }
-  & $Ffmpeg '-nostdin' '-n' '-xerror' '-protocol_whitelist' 'file' '-f' 'image2' '-c:v' 'png' '-framerate' '${cadenceDefaut}' '-i' $Entree '-c:v' 'libx264' '-profile:v' 'high' '-crf' $Crf '-pix_fmt' 'yuv420p' '-movflags' '+faststart' $Destination
+  & $Ffmpeg '-nostdin' '-n' '-xerror' '-protocol_whitelist' 'file' '-f' 'image2' '-c:v' 'png' '-framerate' '${cadenceDefaut}' '-i' $Entree '-c:v' 'libx264' '-profile:v' 'high' '-crf' $Crf '-pix_fmt' 'yuv420p' '-movflags' '+faststart' $Encodage
 }
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($LASTEXITCODE -ne 0) { $code = $LASTEXITCODE; Remove-Item -LiteralPath $Encodage -ErrorAction SilentlyContinue; exit $code }
+# L'ancien film cède la place d'un coup, seulement quand le nouveau est fini.
+Move-Item -LiteralPath $Encodage -Destination $Destination -Force
 Write-Host "Vidéo écrite dans : $Destination"
 `;
 }

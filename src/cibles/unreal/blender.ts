@@ -10,7 +10,7 @@
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { fichiersDuGltf } from '../../ri/modeles.js';
-import { avecDossierExport, livrerGroupe, sortieOccupee } from './sorties.js';
+import { avecDossierExport, livrerGroupe } from './sorties.js';
 import { basename, dirname, join, resolve } from 'node:path';
 import { trouverBlender } from './outils.js';
 
@@ -154,8 +154,8 @@ export function importerBlender(options: OptionsExecutionBlender): ResultatImpor
     return { ok: false, message: `Le fichier Blender « ${options.entree} » est introuvable.` };
   }
 
-  if (sortieOccupee(sortieAbs)) {
-    return { ok: false, message: `La sortie « ${options.sortie} » existe déjà. Choisissez un autre nom.` };
+  if (existsSync(sortieAbs) && !statSync(sortieAbs).isFile()) {
+    return { ok: false, message: `La sortie « ${options.sortie} » n'est pas un fichier.` };
   }
   const blender = trouverBlender(options.env, options.plateforme);
   if (!blender) {
@@ -193,7 +193,7 @@ export function importerBlender(options: OptionsExecutionBlender): ResultatImpor
 
       const voisins = verifierExportBlender(produit);
       const tailleOctets = statSync(produit).size;
-      livrerGroupe(dossier, dirname(sortieAbs), [...voisins, basename(sortieAbs)]);
+      livrerGroupe(dossier, dirname(sortieAbs), [...voisins, basename(sortieAbs)], true);
       return { ok: true, sortie: sortieAbs, versionBlender: blender.version, tailleOctets };
     });
   } catch (e) {

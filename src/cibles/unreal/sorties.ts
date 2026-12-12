@@ -1,5 +1,5 @@
 /** Écriture des exports vidéo et Blender. On travaille sur le volume de destination. */
-import { constants, copyFileSync, linkSync, lstatSync, mkdirSync, mkdtempSync, rmSync, unlinkSync } from 'node:fs';
+import { constants, copyFileSync, linkSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 export function sortieOccupee(chemin: string): boolean {
@@ -17,9 +17,17 @@ export function avecDossierExport<T>(sortie: string, produire: (dossier: string)
   }
 }
 
-/** Le dernier geste crée le nom sans remplacer un fichier apparu pendant la conversion. */
-export function livrerFichier(source: string, destination: string): void {
+/**
+ * Le dernier geste donne son nom au fichier fini. Avec « remplacer », l'ancien fichier cède la place d'un coup : il reste
+ * intact si la conversion échoue. Sans lui, un fichier déjà là, même apparu pendant la conversion, n'est jamais remplacé.
+ */
+export function livrerFichier(source: string, destination: string, remplacer = false): void {
   if (!lstatSync(source).isFile()) throw new Error('Un fichier ordinaire est attendu pour cet export.');
+  if (remplacer) {
+    if (lstatSync(destination, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`« ${destination} » est un dossier.`);
+    renameSync(source, destination);
+    return;
+  }
   try {
     linkSync(source, destination);
   } catch (e) {
@@ -30,7 +38,11 @@ export function livrerFichier(source: string, destination: string): void {
 }
 
 /** Un modèle et ses voisins ou une suite PNG. Ne retire en cas d'échec que les copies encore identiques. */
-export function livrerGroupe(dossier: string, destination: string, noms: readonly string[]): void {
+export function livrerGroupe(dossier: string, destination: string, noms: readonly string[], remplacer = false): void {
+  if (remplacer) {
+    for (const nom of noms) livrerFichier(join(dossier, nom), join(destination, nom), true);
+    return;
+  }
   for (const nom of noms) {
     if (sortieOccupee(join(destination, nom))) throw new Error(`Le fichier « ${nom} » existe déjà.`);
   }

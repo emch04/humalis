@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync, statfsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { QualiteSequence } from '../../parser/ast-sequences.js';
-import { avecDossierExport, livrerFichier, sortieOccupee } from './sorties.js';
+import { avecDossierExport, livrerFichier } from './sorties.js';
 import { cheminOutil, trouverFfmpeg } from './outils.js';
 import { REGLAGES_QUALITE_UNREAL } from './sequences.js';
 
@@ -198,8 +198,9 @@ export function analyserOptionsFilmer(args: readonly string[]): ResultatAnalyseF
 /** Estime de façon prudente la taille sur disque (en octets) d'une suite d'images PNG. */
 export function estimerOctetsImages(largeur: number, hauteur: number, nbImages: number, qualite: QualiteSequence): number {
   const reglage = REGLAGES_QUALITE_UNREAL[qualite];
-  // RGBA, filtre par ligne et marge pour les blocs PNG, sans présumer du taux de compression.
-  const octetsParPixel = reglage.bitsPng === 16 ? 8 : 4;
+  // Les trois couleurs sans compter sur la compression (l'opacité, toujours pleine, ne pèse rien), le filtre de chaque ligne
+  // et une marge pour les blocs PNG.
+  const octetsParPixel = reglage.bitsPng === 16 ? 6 : 3;
   return (Math.ceil((largeur * octetsParPixel + 1) * hauteur * 1.01) + 4096) * nbImages;
 }
 
@@ -250,11 +251,11 @@ export function verifierEspaceDisque(
   try {
     disponible = lireLibre(dossier);
   } catch {
-    return { ok: false, message: "Impossible de mesurer l’espace disque disponible." };
+    disponible = NaN;
   }
-  if (!Number.isSafeInteger(disponible) || !Number.isSafeInteger(octetsEstimes) || octetsEstimes < 0) {
-    return { ok: false, message: "Mesure ou estimation de l’espace disque invalide." };
-  }
+  if (!Number.isSafeInteger(octetsEstimes) || octetsEstimes < 0) return { ok: false, message: "L'estimation de la taille du rendu est invalide." };
+  // Un disque réseau ou en ligne ne donne pas toujours sa place, ou en annonce une démesurée : le rendu n'est pas bloqué pour cela.
+  if (!Number.isFinite(disponible) || disponible < 0) return { ok: true, disponibleOctets: 0 };
   if (disponible - octetsEstimes < MARGE_DISQUE_OCTETS) {
     const estMio = Math.ceil(octetsEstimes / (1024 ** 2));
     const dispGio = (disponible / (1024 ** 3)).toFixed(1);
@@ -306,7 +307,7 @@ export function verifierEspaceFilmer(
     try {
       volume = identifierVolume(lieu.dossier);
     } catch {
-      return { ok: false, message: `Impossible d’identifier le disque de « ${lieu.dossier} ».` };
+      volume = lieu.dossier;
     }
     if (!Number.isSafeInteger(lieu.octets) || lieu.octets < 0) return { ok: false, message: 'Estimation de taille invalide.' };
     const total = (budget.get(volume) ?? 0) + lieu.octets;
@@ -371,15 +372,14 @@ export function argumentsFfmpeg(params: ParamsFfmpeg): string[] {
       filtres.push(`afade=t=in:st=0:d=${fondu}`);
       filtres.push(`afade=t=out:st=${debutFin}:d=${fondu}`);
     }
-    // Compléter par du silence pour que -shortest s'arrête sur la dernière image.
-    filtres.push('apad');
+    // Le son est complété par du silence, puis coupé à la durée exacte des images : « -shortest » seul laissait dépasser le son.
+    filtres.push('apad', `atrim=end=${Math.max(1, Math.round(params.duree * params.cadence)) / Math.round(params.cadence)}`);
     args.push('-af', filtres.join(','));
     if (params.format === 'prores') {
       args.push('-c:a', 'pcm_s16le');
     } else {
       args.push('-c:a', 'aac', '-b:a', '192k');
     }
-    args.push('-shortest');
   }
 
   args.push(sortieAbs);
@@ -418,7 +418,7 @@ export function assemblerVideoFfmpeg(params: ParamsFfmpeg): { ok: true; sortie: 
     if (premier === undefined) {
       return { ok: false, message: `Suite PNG absente ou incomplète dans « ${params.dossierImages} » (${compte} images consécutives attendues).` };
     }
-    if (sortieOccupee(sortieAbs)) return { ok: false, message: `La sortie « ${params.sortie} » existe déjà.` };
+    if (existsSync(sortieAbs) && !statSync(sortieAbs).isFile()) return { ok: false, message: `La sortie « ${params.sortie} » n'est pas un fichier.` };
     return avecDossierExport(sortieAbs, (dossier) => {
       const sortie = join(dossier, params.format === 'prores' ? 'film.mov' : 'film.mp4');
       const args = argumentsFfmpeg({ ...params, sortie, startNumber: premier });
@@ -429,11 +429,11 @@ export function assemblerVideoFfmpeg(params: ParamsFfmpeg): { ok: true; sortie: 
         const detail = `${r.stderr ?? ''}\n${r.stdout ?? ''}`.trim().split('\n').slice(-12).join('\n');
         return { ok: false, message: `FFmpeg n'a pas pu assembler la vidéo dans « ${params.sortie} » : ${detail || r.error?.message || 'erreur inconnue'}.` };
       }
-      livrerFichier(sortie, sortieAbs);
+      livrerFichier(sortie, sortieAbs, true);
       return { ok: true, sortie: sortieAbs, nbImages: compte };
     });
   } catch {
-    return { ok: false, message: `Impossible de lire les images ou de créer « ${params.sortie} » sans écraser un fichier existant.` };
+    return { ok: false, message: `Impossible de lire les images ou d'écrire « ${params.sortie} ».` };
   }
 }
 

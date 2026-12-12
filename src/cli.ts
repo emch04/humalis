@@ -105,7 +105,7 @@ import {
   verifierEspaceFilmer,
 } from './cibles/unreal/rendu-video.js';
 import { actifsSequences } from './cibles/unreal/sequences.js';
-import { livrerGroupe, sortieOccupee } from './cibles/unreal/sorties.js';
+import { livrerGroupe } from './cibles/unreal/sorties.js';
 import { analyserOptionsImporterBlender, importerBlender } from './cibles/unreal/blender.js';
 import { origineWebSocketUnreal } from './cibles/unreal/jeu-projet.js';
 import { scenesDe } from './ri/jeux.js';
@@ -2111,12 +2111,11 @@ function filmerCommande(arguments_: string[]): number {
   const sortieFinale = resolve(opts.sortie ?? sortieParDefaut);
 
   const estimation = estimerOctetsImages(largeur, hauteur, nbImages, qualite);
-  if (sortieOccupee(sortieFinale)) {
-    if (opts.format !== 'images' || !lstatSync(sortieFinale).isDirectory() ||
-        readdirSync(sortieFinale).some(n => /^image_[0-9]+[.]png$/i.test(n))) {
-      console.error(`La sortie « ${sortieFinale} » existe déjà ou contient des images du rendu. Choisissez une autre sortie.`);
-      return 1;
-    }
+  if (existsSync(sortieFinale) && statSync(sortieFinale).isDirectory() !== (opts.format === 'images')) {
+    console.error(opts.format === 'images'
+      ? `La sortie « ${sortieFinale} » existe et n'est pas un dossier : une suite d'images s'écrit dans un dossier.`
+      : `La sortie « ${sortieFinale} » est un dossier : une vidéo s'écrit dans un fichier.`);
+    return 1;
   }
   const verifDisque = verifierEspaceFilmer(
     lieuxDuRenduFilmer({ format: opts.format, sortie: sortieFinale, ...(opts.projet !== undefined ? { projet: resolve(opts.projet) } : {}), dossierTemporaire: tmpdir(), octetsImages: estimation }),
@@ -2208,13 +2207,23 @@ function filmerCommande(arguments_: string[]): number {
 
     if (opts.format === 'images') {
       const noms = Array.from({ length: nbImages }, (_, i) => `image_${String(i).padStart(4, '0')}.png`);
-      livrerGroupe(dossierImages, sortieFinale, noms);
+      livrerGroupe(dossierImages, sortieFinale, noms, true);
+      const restes = readdirSync(sortieFinale).filter((n) => /^image_\d{4,}\.png$/.test(n)).length - nbImages;
+      if (restes > 0) console.error(`Avertissement : ${restes} image${restes > 1 ? 's' : ''} d'un rendu plus long reste${restes > 1 ? 'nt' : ''} dans « ${sortieFinale} ».`);
       if (!projetTemporaire) writeFileSync(rapportPath, JSON.stringify({ ...rapport, dossier_images: sortieFinale }, null, 2));
       console.error(`Suite de ${rapport.nb_images_ecrites} images PNG écrite dans « ${sortieFinale} ».`);
       return 0;
     }
 
-    conserverImages = !projetTemporaire;
+    if (!projetTemporaire) {
+      // Un projet gardé ne garde qu'une prise par séquence : des milliers d'images s'accumuleraient à chaque rendu.
+      const prise = join(dossierImages, '..', 'images');
+      rmSync(prise, { recursive: true, force: true });
+      renameSync(dossierImages, prise);
+      dossierImages = prise;
+      writeFileSync(rapportPath, JSON.stringify({ ...rapport, dossier_images: prise }, null, 2));
+      conserverImages = true;
+    }
     let musique: { fichier: string; volume: number; fondu: number } | undefined;
     if (seq.musique) {
       // La copie faite par la compilation (lue de façon confinée, dans le dossier du programme), jamais le chemin écrit.

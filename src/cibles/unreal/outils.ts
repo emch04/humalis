@@ -8,9 +8,9 @@
  * la construction ou le rendu hors écran, et sont toujours appelés sans shell (`spawnSync` avec tableau d'arguments).
  */
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { VERSION_UNREAL, VERSION_UNREAL_MAJEURE, VERSION_UNREAL_MINEURE } from './version.js';
 
 export interface InstallationUnreal {
@@ -125,7 +125,8 @@ function verifierCandidat(
   existe: (chemin: string) => boolean,
   lire: (chemin: string) => string | undefined,
 ): ResultatUnreal | undefined {
-  if (!isAbsolute(candidat)) return undefined;
+  // Un chemin relatif écrit exprès (HUMALIS_UNREAL=../UE_5.9) part du dossier courant.
+  if (!isAbsolute(candidat) && !/^[A-Za-z]:[\\/]/.test(candidat)) candidat = resolve(candidat);
   const { dossier, editeurCmd, runUat } = sousDossierBinaires(plateforme);
   const racine = normaliserRacine(candidat, plateforme);
   const binaire = join(racine, 'Engine', 'Binaries', dossier, editeurCmd);
@@ -226,18 +227,20 @@ export function cheminBuildConfiguration(plateforme: NodeJS.Platform = process.p
   return join(dossierPersonnel, '.config', 'Unreal Engine', 'UnrealBuildTool', 'BuildConfiguration.xml');
 }
 
-/** Résout une seule fois les outils du PATH, sans recherche implicite dans le répertoire courant. */
+/**
+ * Le chemin absolu d'un outil : un nom seul se cherche dans les dossiers absolus du PATH (jamais dans le dossier courant, où
+ * un projet reçu pourrait poser son propre « ffmpeg ») ; un chemin écrit exprès (HUMALIS_FFMPEG=outils/ffmpeg) est pris tel quel.
+ */
 export function cheminOutil(candidat: string, env: Record<string, string | undefined>): string | undefined {
   if (isAbsolute(candidat)) return candidat;
-  if (/[\\/]/.test(candidat)) return undefined;
+  if (/[\\/]/.test(candidat)) return resolve(candidat);
   const nom = process.platform === 'win32' && !/\.exe$/i.test(candidat) ? candidat + '.exe' : candidat;
-  const courant = realpathSync(process.cwd());
   for (const dossier of (env.PATH ?? env.Path ?? '').split(delimiter)) {
     if (!isAbsolute(dossier)) continue;
     try {
       const chemin = join(dossier, nom);
       accessSync(chemin, constants.X_OK);
-      if (realpathSync(dossier) !== courant && statSync(chemin).isFile()) return chemin;
+      if (statSync(chemin).isFile()) return chemin;
     } catch {
       // Entrée absente ou inaccessible du PATH.
     }

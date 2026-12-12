@@ -1284,14 +1284,14 @@ $Projet = Join-Path $Ici '${nomProjet}.uproject'
 
 function Trouver-Editeur {
   if ($env:HUMALIS_UNREAL) {
-    if (Test-Path $env:HUMALIS_UNREAL -PathType Leaf) { return $env:HUMALIS_UNREAL }
+    if (Test-Path -LiteralPath $env:HUMALIS_UNREAL -PathType Leaf) { return $env:HUMALIS_UNREAL }
     $cand = Join-Path $env:HUMALIS_UNREAL 'Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe'
-    if (Test-Path $cand -PathType Leaf) { return $cand }
+    if (Test-Path -LiteralPath $cand -PathType Leaf) { return $cand }
   }
   $cmd = Get-Command 'UnrealEditor-Cmd.exe' -ErrorAction SilentlyContinue
   if ($cmd) { return $cmd.Source }
   $std = Join-Path $env:ProgramFiles 'Epic Games\\UE_${VERSION_UNREAL}\\Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe'
-  if (Test-Path $std -PathType Leaf) { return $std }
+  if (Test-Path -LiteralPath $std -PathType Leaf) { return $std }
   throw 'Unreal Engine ${VERSION_UNREAL} introuvable. Indiquez le chemin dans HUMALIS_UNREAL.'
 }
 
