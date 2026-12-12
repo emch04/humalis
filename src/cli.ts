@@ -1762,10 +1762,23 @@ function lireVoisinsGodot(application: Application, chemin: string): Map<string,
   return voisins;
 }
 
+function adresseServeurGodotValide(serveur: string): boolean {
+  if (/[\s"'<>\\\x00-\x1f\x7f]/.test(serveur)) return false;
+  let u: URL;
+  try {
+    u = new URL(serveur);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+  if (!u.hostname || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '') return false;
+  return true;
+}
+
 /** « --cible godot » : un projet Godot 4.6 (project.godot, principale.tscn, jeu.gd), réservé aux jeux. */
 function compileGodot(application: Application, chemin: string, sortie: string, serveur: string | undefined, reglages: { identifiant?: string; equipe?: string; sansImporter: boolean }): number {
-  if (serveur !== undefined && !/^https?:\/\/[^/\s]+/.test(serveur)) {
-    console.error(`L'adresse du serveur « ${serveur} » doit commencer par http:// ou https:// (par exemple --serveur https://jeu.exemple.org).`);
+  if (serveur !== undefined && !adresseServeurGodotValide(serveur)) {
+    console.error(`L'adresse du serveur « ${serveur} » doit être une adresse http:// ou https:// valide, sans identifiants ni paramètres (par exemple --serveur https://jeu.exemple.org).`);
     return 2;
   }
   if (reglages.identifiant !== undefined && !/^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)+$/.test(reglages.identifiant)) {

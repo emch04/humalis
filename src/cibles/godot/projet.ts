@@ -398,6 +398,17 @@ export function dependancesGltf(fichier: string, base64: string): string[] {
   }
 }
 
+function estServeurClairDistant(adresse: string): boolean {
+  try {
+    const u = new URL(adresse);
+    if (u.protocol !== 'http:') return false;
+    const h = u.hostname.toLowerCase();
+    return h !== 'localhost' && h !== '127.0.0.1' && h !== '[::1]' && h !== '::1';
+  } catch {
+    return /^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i.test(adresse);
+  }
+}
+
 /** Le projet Godot complet : ses fichiers (chemin → contenu) et ce que la compilation doit dire. */
 export function genererProjetGodot(application: Application, options: OptionsGodot): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   const refus = verifierPourGodot(application);
@@ -458,6 +469,14 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   fichiers.set('.gitignore', '# Le cache de Godot, recréé à chaque ouverture, les jeux exportés, et le modèle de construction Android\n# (installé par « sh publier.sh play »).\n.godot/\nexports/\nandroid/\n');
   fichiers.set('LISEZMOI.md', lisezmoi(options, scene, jeu, Boolean(icone.icones)));
   const diagnostics = [...jeu.diagnostics, ...icone.diagnostics];
+  const adresseSalons = options.serveur ?? SERVEUR_PAR_DEFAUT;
+  if (jeu.salons && estServeurClairDistant(adresseSalons)) {
+    diagnostics.push({
+      gravite: 'avertissement',
+      ligne: scene.ligne,
+      message: `la connexion au serveur « ${adresseSalons} » n'est pas chiffrée (http:// / ws://) : utilisez https:// pour publier le jeu.`,
+    });
+  }
   for (const autre of scenes.slice(1)) {
     if (!diagnostics.some((d) => d.ligne === autre.ligne && d.message.includes(autre.nom))) diagnostics.push({ gravite: 'avertissement', ligne: autre.ligne, message: `la scène « ${autre.nom} » n'est pas encore traduite pour Godot : le projet ne contient que la première scène du fichier (« ${scene.nom} »).` });
   }

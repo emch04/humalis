@@ -67,6 +67,7 @@ var _tampons := {}
 var _infos := {}
 var _vus := ""
 var _courant = null
+var _averti_clair := false
 
 
 func _init(r: Node) -> void:
@@ -163,8 +164,33 @@ static func interpoler(echantillons: Array, t: float) -> Dictionary:
 	return r
 
 
+static func _est_clair_distant(url: String) -> bool:
+	var bas := url.to_lower()
+	var reste := ""
+	if bas.begins_with("http://"):
+		reste = bas.substr(7)
+	elif bas.begins_with("ws://"):
+		reste = bas.substr(5)
+	else:
+		return false
+	var barre := reste.find("/")
+	var autorite := reste.substr(0, barre) if barre >= 0 else reste
+	var hote := autorite
+	if autorite.begins_with("["):
+		var fin := autorite.find("]")
+		hote = autorite.substr(0, fin + 1) if fin >= 0 else autorite
+	else:
+		var deux_points := autorite.find(":")
+		if deux_points >= 0:
+			hote = autorite.substr(0, deux_points)
+	return hote != "localhost" and hote != "127.0.0.1" and hote != "[::1]"
+
+
 func _adresse(nom_salon: String) -> String:
 	var racine_ws := serveur
+	if not _averti_clair and _est_clair_distant(racine_ws):
+		_averti_clair = true
+		push_warning("Connexion WebSocket non chiffrée vers « " + serveur + " » : utilisez https:// (wss://) pour un jeu publié.")
 	if racine_ws.begins_with("http"):
 		racine_ws = "ws" + racine_ws.substr(4)
 	return racine_ws.trim_suffix("/") + "/humalis/salons/" + nom_salon.uri_encode()

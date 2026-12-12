@@ -232,6 +232,9 @@ fi
 
 genre="--export-release"
 [ -n "\${HUMALIS_DEBOGAGE:-}" ] && genre="--export-debug"
+if [ "$genre" = "--export-release" ] && [ -f humalis_salons.gd ] && grep -Eq '^const SERVEUR := "http://' humalis_salons.gd; then
+  echo "Attention : humalis_salons.gd utilise une adresse non chiffrée (http:// / ws://) ; recompilez avec --serveur https://… avant de publier." >&2
+fi
 
 # Les fichiers du jeu (images, sons, modèles) sont importés une fois avant d'exporter.
 importer() {
@@ -354,6 +357,9 @@ function Ecrire([string]$chemin, [string]$texte) {
 }
 
 $genre = if ($env:HUMALIS_DEBOGAGE) { '--export-debug' } else { '--export-release' }
+if ($genre -eq '--export-release' -and (Test-Path 'humalis_salons.gd') -and (Select-String -Quiet -Path 'humalis_salons.gd' -Pattern '^const SERVEUR := "http://')) {
+  Write-Warning "humalis_salons.gd utilise une adresse non chiffrée (http:// / ws://) ; recompilez avec --serveur https://… avant de publier."
+}
 $presets = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'export_presets.cfg'))
 
 function Exporter([string]$preset, [string]$sortie, [string]$g = $genre) {
