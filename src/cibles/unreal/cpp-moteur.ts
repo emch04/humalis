@@ -2108,16 +2108,102 @@ public:
 	}
 	bool Enregistrer() { return UGameplayStatics::SaveGameToSlot(&LaSauvegarde(), TEXT("Humalis"), 0); }
 
+	static constexpr int PROFONDEUR_MEMOIRE_MAX = 64;
+	static constexpr size_t TAILLE_MEMOIRE_MAX = 4 * 1024 * 1024;
+
+	static std::optional<hm::Valeur> ValeurJsonSaine(const hm::Valeur& V, int Profondeur = 0)
+	{
+		if (Profondeur > PROFONDEUR_MEMOIRE_MAX) return std::nullopt;
+		if (V.estRien() || V.estBooleen() || V.estTexte()) return V;
+		if (V.estNombre()) return std::isfinite(V.nombre()) ? std::optional<hm::Valeur>(V) : std::nullopt;
+		if (V.estListe())
+		{
+			hm::Liste R;
+			R.reserve(V.liste().size());
+			for (const hm::Valeur& E : V.liste())
+			{
+				auto S = ValeurJsonSaine(E, Profondeur + 1);
+				if (!S) return std::nullopt;
+				R.push_back(*S);
+			}
+			return hm::Valeur(std::move(R));
+		}
+		if (V.estFiche())
+		{
+			hm::Fiche F;
+			for (const auto& [K, Val] : V.fiche().champs)
+			{
+				auto S = ValeurJsonSaine(Val, Profondeur + 1);
+				if (!S) return std::nullopt;
+				F.place(K) = *S;
+			}
+			return hm::Valeur(std::move(F));
+		}
+		return std::nullopt;
+	}
+
+	static std::optional<hm::Valeur> NormaliserMemoire(const hm::Valeur& V, const hm::Valeur& Modele, int Profondeur = 0)
+	{
+		if (Profondeur > PROFONDEUR_MEMOIRE_MAX) return std::nullopt;
+		if (Modele.estNombre()) return (V.estNombre() && std::isfinite(V.nombre())) ? std::optional<hm::Valeur>(V) : std::nullopt;
+		if (Modele.estTexte()) return V.estTexte() ? std::optional<hm::Valeur>(V) : std::nullopt;
+		if (Modele.estBooleen()) return V.estBooleen() ? std::optional<hm::Valeur>(V) : std::nullopt;
+		if (Modele.estListe())
+		{
+			if (!V.estListe()) return std::nullopt;
+			hm::Liste R;
+			R.reserve(V.liste().size());
+			const hm::Valeur* ModeleEl = Modele.liste().empty() ? nullptr : &Modele.liste()[0];
+			for (const hm::Valeur& El : V.liste())
+			{
+				auto N = ModeleEl ? NormaliserMemoire(El, *ModeleEl, Profondeur + 1) : ValeurJsonSaine(El, Profondeur + 1);
+				if (!N) return std::nullopt;
+				R.push_back(*N);
+			}
+			return hm::Valeur(std::move(R));
+		}
+		if (Modele.estFiche())
+		{
+			if (!V.estFiche()) return std::nullopt;
+			hm::Fiche Res;
+			for (const auto& [K, Def] : Modele.fiche().champs)
+			{
+				const hm::Valeur* Val = V.fiche().trouver(K);
+				if (!Val) { Res.place(K) = Def; continue; }
+				auto N = NormaliserMemoire(*Val, Def, Profondeur + 1);
+				if (!N) return std::nullopt;
+				Res.place(K) = *N;
+			}
+			for (const auto& [K, Val] : V.fiche().champs)
+			{
+				if (Res.trouver(K)) continue;
+				auto S = ValeurJsonSaine(Val, Profondeur + 1);
+				if (!S) return std::nullopt;
+				Res.place(K) = *S;
+			}
+			return hm::Valeur(std::move(Res));
+		}
+		if (Modele.estRien()) return V.estRien() ? std::optional<hm::Valeur>(V) : ValeurJsonSaine(V, Profondeur + 1);
+		return std::nullopt;
+	}
+
 	hm::Valeur lire_memoire(const std::string& Cle, const hm::Valeur& Defaut) override
 	{
 		const FString* Texte = LaSauvegarde().Entrees.Find(TEXT("memoire:") + VersFString(Cle));
-		if (!Texte) return Defaut;
-		try { return hm::lire_json(hm::Valeur(VersTexte(*Texte))); }
+		if (!Texte || Texte->Len() > int32(TAILLE_MEMOIRE_MAX)) return Defaut;
+		try
+		{
+			const hm::Valeur Lu = hm::lire_json(hm::Valeur(VersTexte(*Texte)));
+			const std::optional<hm::Valeur> Norm = NormaliserMemoire(Lu, Defaut, 0);
+			return Norm ? *Norm : Defaut;
+		}
 		catch (const hm::Erreur&) { return Defaut; }
 	}
 	void garder_memoire(const std::string& Cle, const hm::Valeur& V) override
 	{
-		const FString Texte = VersFString(hm::en_json(V));
+		const std::string S = hm::en_json(V);
+		if (S.size() > TAILLE_MEMOIRE_MAX) return;
+		const FString Texte = VersFString(S);
 		FString& Place = LaSauvegarde().Entrees.FindOrAdd(TEXT("memoire:") + VersFString(Cle));
 		if (Place == Texte) return;
 		Place = Texte;
@@ -2129,11 +2215,16 @@ public:
 	{
 		explicit FStockageUnreal(FMoteurHumalis& M) : Moteur(M) {}
 		FMoteurHumalis& Moteur;
-		bool ecrire(const std::string& Cle, const std::string& Contenu) override { Moteur.LaSauvegarde().Entrees.Add(VersFString(Cle), VersFString(Contenu)); return Moteur.Enregistrer(); }
+		bool ecrire(const std::string& Cle, const std::string& Contenu) override
+		{
+			if (Contenu.size() > TAILLE_MEMOIRE_MAX) return false;
+			Moteur.LaSauvegarde().Entrees.Add(VersFString(Cle), VersFString(Contenu));
+			return Moteur.Enregistrer();
+		}
 		std::optional<std::string> lire(const std::string& Cle) override
 		{
 			const FString* T = Moteur.LaSauvegarde().Entrees.Find(VersFString(Cle));
-			if (!T) return std::nullopt;
+			if (!T || T->Len() > int32(TAILLE_MEMOIRE_MAX)) return std::nullopt;
 			return VersTexte(*T);
 		}
 		bool supprimer(const std::string& Cle) override { Moteur.LaSauvegarde().Entrees.Remove(VersFString(Cle)); return Moteur.Enregistrer(); }

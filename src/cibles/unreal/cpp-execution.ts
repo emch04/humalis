@@ -286,6 +286,8 @@ std::unique_ptr<Stockage> stockage_fichiers(const std::string& dossier);
 extern std::unique_ptr<Stockage> stockage;
 std::string maintenant();
 void enregistrer_partie(const Valeur& etat, const Valeur& nom, const Valeur& version);
+bool verifier_modele_partie(const Valeur& v, const Valeur& modele, int profondeur = 0);
+bool valider_partie_chargee(const Valeur& v, const Valeur& modele);
 Valeur lire_partie(const Valeur& nom);
 Valeur version_partie(const Valeur& nom);
 bool partie_existe(const Valeur& nom);
@@ -2342,41 +2344,97 @@ std::string maintenant() {
 
 static std::map<std::string, Valeur> titres_succes;
 
+static constexpr size_t TAILLE_PARTIE_MAX = 4 * 1024 * 1024;
+static constexpr size_t TAILLE_SUCCES_MAX = 64 * 1024;
+static constexpr size_t FICHIERS_PARTIES_MAX = 512;
+static constexpr int PROFONDEUR_PARTIE_MAX = 64;
+
 static std::string cle_partie(const std::string& genre, const Valeur& nom) { return genre + "-" + empreinte(nom) + ".json"; }
 
-static bool fiche_partie(const Valeur& v) {
+static bool fiche_partie(const Valeur& v, int profondeur = 0) {
+	if (profondeur > PROFONDEUR_PARTIE_MAX) return false;
 	switch (v.genre()) {
 		case Valeur::Genre::Texte:
 		case Valeur::Genre::Booleen: return true;
 		case Valeur::Genre::Nombre: return std::isfinite(v.nombre());
 		case Valeur::Genre::Liste:
-			for (const auto& x : v.liste()) if (!fiche_partie(x)) return false;
+			for (const auto& x : v.liste()) if (!fiche_partie(x, profondeur + 1)) return false;
 			return true;
 		case Valeur::Genre::Fiche:
-			for (const auto& c : v.fiche().champs) if (!fiche_partie(c.second)) return false;
+			for (const auto& c : v.fiche().champs) if (!fiche_partie(c.second, profondeur + 1)) return false;
 			return true;
 		default: return false;
 	}
 }
 
+bool verifier_modele_partie(const Valeur& v, const Valeur& modele, int profondeur) {
+	if (modele.estRien()) return true;
+	if (profondeur > PROFONDEUR_PARTIE_MAX || !modele.estFiche()) return false;
+	const Valeur* gv = modele.fiche().trouver("g");
+	const std::string g = gv && gv->estTexte() ? gv->texte() : std::string();
+	if (g == "nombre") {
+		if (!v.estNombre() || !std::isfinite(v.nombre())) return false;
+		const double x = v.nombre();
+		const Valeur* e = modele.fiche().trouver("e");
+		if (e && e->estBooleen() && e->booleen() && x != tronquer(x)) return false;
+		const Valeur* mn = modele.fiche().trouver("min");
+		if (mn && mn->estNombre() && x < mn->nombre()) return false;
+		const Valeur* mx = modele.fiche().trouver("max");
+		if (mx && mx->estNombre() && x > mx->nombre()) return false;
+		return true;
+	}
+	if (g == "texte") return v.estTexte();
+	if (g == "booleen") return v.estBooleen();
+	if (g == "liste") {
+		if (!v.estListe()) return false;
+		if (const Valeur* sous = modele.fiche().trouver("de")) {
+			for (const auto& el : v.liste()) if (!verifier_modele_partie(el, *sous, profondeur + 1)) return false;
+		}
+		return true;
+	}
+	if (g == "fiche") {
+		if (!v.estFiche()) return false;
+		if (const Valeur* cm = modele.fiche().trouver("c"); cm && cm->estFiche()) {
+			for (const auto& [k, sub] : cm->fiche().champs) {
+				// Un champ absent vient d'un ancien format : le jeu le complète d'après « version de la partie … ».
+				if (const Valeur* dv = v.fiche().trouver(k)) {
+					if (!verifier_modele_partie(*dv, sub, profondeur + 1)) return false;
+				}
+			}
+		}
+		return true;
+	}
+	return true;
+}
+
+bool valider_partie_chargee(const Valeur& v, const Valeur& modele) {
+	if (verifier_modele_partie(v, modele, 0)) return true;
+	erreur("La partie est illisible.");
+}
+
 static void ecrire_partie(const std::string& cle, const Valeur& valeur) {
 	std::string texte = json(valeur, false);
-	if (!le_stockage().ecrire(cle, empreinte(Valeur(texte)) + "\n" + texte)) erreur("Impossible d’écrire dans le stockage local.");
+	std::string contenu = empreinte(Valeur(texte)) + "\n" + texte;
+	size_t plafond = (cle.rfind("partie-", 0) == 0) ? TAILLE_PARTIE_MAX : TAILLE_SUCCES_MAX;
+	if (contenu.size() > plafond) erreur("La partie dépasse la taille maximale autorisée.");
+	if (!le_stockage().ecrire(cle, contenu)) erreur("Impossible d’écrire dans le stockage local.");
 }
 
 static std::optional<Valeur> lire_fichier_partie(const std::string& cle, bool obligatoire) {
 	std::optional<std::string> lu = le_stockage().lire(cle);
 	if (lu) {
 		const std::string& s = *lu;
-		if (s.size() > 65 && s[64] == '\n') {
+		bool partie = cle.rfind("partie-", 0) == 0;
+		size_t plafond = partie ? TAILLE_PARTIE_MAX : TAILLE_SUCCES_MAX;
+		if (s.size() <= plafond && s.size() > 65 && s[64] == '\n') {
 			std::string texte = s.substr(65);
 			if (empreinte(Valeur(texte)) == s.substr(0, 64)) {
 				std::optional<Valeur> v;
 				try { v = lire_json(Valeur(texte)); } catch (const Erreur&) {}
 				if (v && v->estFiche() && v->fiche().trouver("nom") && v->fiche().trouver("nom")->estTexte()) {
 					const Fiche& f = v->fiche();
-					bool partie = cle.rfind("partie-", 0) == 0;
-					if (cle == cle_partie(partie ? "partie" : "succes", *f.trouver("nom"))) {
+					const Valeur* nom_s = f.trouver("nom");
+					if (cle == cle_partie(partie ? "partie" : "succes", *nom_s)) {
 						if (partie) {
 							const Valeur* version = f.trouver("version");
 							const Valeur* date = f.trouver("date");
@@ -2385,7 +2443,10 @@ static std::optional<Valeur> lire_fichier_partie(const std::string& cle, bool ob
 						} else {
 							const Valeur* titre = f.trouver("titre");
 							const Valeur* description = f.trouver("description");
-							if (titre && titre->estTexte() && description && description->estTexte()) return v;
+							if (titre && titre->estTexte() && description && description->estTexte()
+								&& nom_s->texte().size() <= 1024 && titre->texte().size() <= 4096 && description->texte().size() <= 16384) {
+								return Valeur(Fiche{{"nom", *nom_s}, {"titre", *titre}, {"description", *description}});
+							}
 						}
 					}
 				}
@@ -2413,8 +2474,10 @@ void supprimer_partie(const Valeur& nom) {
 
 static Liste enumerer_parties(const std::string& genre) {
 	Liste fiches;
+	size_t vus = 0;
 	for (const auto& cle : le_stockage().lister()) {
 		if (cle.rfind(genre + "-", 0) == 0 && finit_par_texte(cle, ".json")) {
+			if (++vus > FICHIERS_PARTIES_MAX) break;
 			if (auto f = lire_fichier_partie(cle, false)) fiches.push_back(*f);
 		}
 	}

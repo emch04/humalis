@@ -67,6 +67,39 @@ export function nombreCpp(n: number): string {
   return n < 0 ? `(${c})` : c;
 }
 
+function schemaTypePartieCpp(type: TypeValeur | undefined, profondeur = 0): string | undefined {
+  if (!type || profondeur > 16) return undefined;
+  switch (type.genre) {
+    case 'nombre': {
+      const p = ['{"g", hm::Valeur("nombre")}'];
+      if (type.entier) p.push('{"e", hm::Valeur(true)}');
+      if (type.bornes) p.push(`{"min", hm::Valeur(${nombreCpp(type.bornes.min)})}`, `{"max", hm::Valeur(${nombreCpp(type.bornes.max)})}`);
+      return `hm::Valeur(hm::Fiche{${p.join(', ')}})`;
+    }
+    case 'texte':
+      return 'hm::Valeur(hm::Fiche{{"g", hm::Valeur("texte")}})';
+    case 'booleen':
+      return 'hm::Valeur(hm::Fiche{{"g", hm::Valeur("booleen")}})';
+    case 'liste': {
+      const sous = schemaTypePartieCpp(type.de, profondeur + 1);
+      return sous
+        ? `hm::Valeur(hm::Fiche{{"g", hm::Valeur("liste")}, {"de", ${sous}}})`
+        : 'hm::Valeur(hm::Fiche{{"g", hm::Valeur("liste")}})';
+    }
+    case 'fiche': {
+      if (type.recursif || type.formes || type.role) return undefined;
+      const champs: string[] = [];
+      for (const ch of type.champs) {
+        const sc = schemaTypePartieCpp(ch.type, profondeur + 1);
+        if (sc) champs.push(`{${chaineCpp(camel(ch.nom))}, ${sc}}`);
+      }
+      return `hm::Valeur(hm::Fiche{{"g", hm::Valeur("fiche")}, {"c", hm::Valeur(hm::Fiche{${champs.join(', ')}})}})`;
+    }
+    default:
+      return undefined;
+  }
+}
+
 /** Les noms d'une fonction en cours : les variables déclarées par bloc, leur type, les renommées, les compteurs. */
 export class PorteeCpp {
   blocs: Set<string>[] = [new Set()];
@@ -484,11 +517,23 @@ export class GenerateurCpp {
           return;
         }
         const c = p.nom(a.nom);
+        const estLirePartie = a.valeur.type === 'generaliste' && a.valeur.operation === 'lirePartie';
         if (a.position) instruction(`hm::changer_element(${c}, ${x(a.position)}, ${x(a.valeur)})`);
         else if (a.cle && a.retraitCle) instruction(`hm::retirer_cle(${c}, ${x(a.cle)})`);
         else if (a.cle) instruction(`hm::changer_cle(${c}, ${x(a.cle)}, ${x(a.valeur)})`);
         else if (a.champs?.length) instruction(`hm::changer_champ(${c}, {${a.champs.map((ch) => chaineCpp(camel(ch))).join(', ')}}, ${x(a.valeur)})`);
-        else {
+        else if (estLirePartie) {
+          p.facultatives.delete(a.nom);
+          const schema = schemaTypePartieCpp(p.types.get(a.nom));
+          if (schema) {
+            const t = p.temporaire('partie');
+            instruction(`hm::Valeur ${t} = ${x(a.valeur)}`);
+            l.push(`${r}hm::valider_partie_chargee(${t}, ${schema});`);
+            l.push(`${r}${c} = ${t};`);
+          } else {
+            instruction(`${c} = ${x(a.valeur)}`);
+          }
+        } else {
           p.facultatives.delete(a.nom);
           instruction(`${c} = ${x(a.valeur)}`);
         }
