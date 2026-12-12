@@ -21,6 +21,7 @@ import { licencesTiercesSymboliquePur, type CibleLicenceSymbolique } from './sym
 import { HUMALIS_SYMBOLIQUE_COUCHE_CPP } from './symbolique-couche-cpp.js';
 import { HUMALIS_SYMBOLIQUE_Y4_CPP } from './symbolique-y4-cpp.js';
 import { HUMALIS_SYMBOLIQUE_Y5_CPP } from './symbolique-y5-cpp.js';
+import { TRANCHES_APPLE, contientTranches, type TrancheApple } from './xcframework-apple.js';
 
 export { VERSION_BOOST, VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE };
 export const ADRESSE_SYMENGINE = `https://github.com/symengine/symengine/archive/refs/tags/v${VERSION_SYMENGINE}.tar.gz`;
@@ -2323,15 +2324,11 @@ int hs_est_equivalente(const HSFormule *a, const HSFormule *b) {
 // ─── Construction Apple XCFramework & Android NDK de SymEngine 0.15.0 (Y6) ─
 
 /** Cherche `HumalisSymbolique.xcframework` déjà préparé dans le cache Humalis (ou `HUMALIS_SYMENGINE_XCFRAMEWORK`). */
-export function trouverSymEngineXcframework(options?: { cache?: string }): string | undefined {
-  const candidats = [
-    ...(process.env.HUMALIS_SYMENGINE_XCFRAMEWORK ? [process.env.HUMALIS_SYMENGINE_XCFRAMEWORK] : []),
-    join(dossierCacheSymbolique(options?.cache), 'symbolique', `HumalisSymbolique-${VERSION_SYMENGINE}-v${VERSION_ENVELOPPE_SYMBOLIQUE}.xcframework`),
-  ];
-  for (const c of candidats) {
-    if (existsSync(join(c, 'Info.plist'))) return c;
-  }
-  return undefined;
+export function trouverSymEngineXcframework(options?: { cache?: string; tranches?: readonly TrancheApple[] | undefined }): string | undefined {
+  const choisi = process.env.HUMALIS_SYMENGINE_XCFRAMEWORK;
+  if (choisi && existsSync(join(choisi, 'Info.plist'))) return choisi;
+  const garde = join(dossierCacheSymbolique(options?.cache), 'symbolique', `HumalisSymbolique-${VERSION_SYMENGINE}-v${VERSION_ENVELOPPE_SYMBOLIQUE}.xcframework`);
+  return contientTranches(garde, options?.tranches) ? garde : undefined;
 }
 
 /**
@@ -2339,7 +2336,7 @@ export function trouverSymEngineXcframework(options?: { cache?: string }): strin
  * `HumalisSymbolique.xcframework` autonome (n'exposant que l'en-tête C pur `humalis-symbolique.h` + `module.modulemap`).
  */
 export function preparerSymEngineXcframework(
-  options?: OptionsPreparationSymbolique & { tranches?: ('iphonesimulator' | 'iphoneos' | 'macos')[] },
+  options?: OptionsPreparationSymbolique & { tranches?: readonly TrancheApple[] },
 ): string {
   const existant = trouverSymEngineXcframework(options);
   if (existant) return existant;
@@ -2350,7 +2347,7 @@ export function preparerSymEngineXcframework(
   const boostHeaders = preparerEnTetesBoost(options);
   const parent = join(dossierCacheSymbolique(options?.cache), 'symbolique');
   const destination = join(parent, `HumalisSymbolique-${VERSION_SYMENGINE}-v${VERSION_ENVELOPPE_SYMBOLIQUE}.xcframework`);
-  const tranches = options?.tranches ?? ['iphonesimulator', 'macos'];
+  const tranches = options?.tranches ?? TRANCHES_APPLE;
   const dire = options?.dire ?? (() => {});
   const jobs = String(Math.max(1, Math.min(cpus().length, 6)));
 

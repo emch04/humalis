@@ -3,7 +3,7 @@
  * enveloppe C (`humalis-vision.h` / `humalis-vision.cpp`, identique aux cibles C, ROS 2 et Web)
  * compilée dans le paquet Swift local `VisionHumalis`, liée au framework officiel OpenCV 5.1.0.
  */
-import { EMPREINTE_OPENCV_APPLE, HUMALIS_VISION_CPP, HUMALIS_VISION_H, VERSION_OPENCV } from '../commun/vision-natif.js';
+import { EMPREINTE_SOURCES_OPENCV, HUMALIS_VISION_CPP, HUMALIS_VISION_H, VERSION_OPENCV } from '../commun/vision-natif.js';
 import type { ModelesVision } from '../commun/modeles-vision.js';
 import { chaineSwift } from './noms.js';
 import { VERSION_IOS, VERSION_MACOS } from './xcode.js';
@@ -14,12 +14,12 @@ export const PAQUET_VISION_APPLE = 'VisionHumalis';
 /** Les fichiers du paquet Swift local `VisionHumalis` autour d'OpenCV 5.1.0 (`opencv2.xcframework`). */
 export function paquetVisionApple(avecFramework = true): Map<string, string> {
   const packageSwift = `// swift-tools-version:5.9
-// Produit par Humalis : OpenCV ${VERSION_OPENCV} (framework officiel, licence Apache 2.0, SHA-256 ${EMPREINTE_OPENCV_APPLE}).
+// Produit par Humalis : OpenCV ${VERSION_OPENCV} (construit depuis ses sources, licence Apache 2.0, SHA-256 ${EMPREINTE_SOURCES_OPENCV}).
 import PackageDescription
 
 let package = Package(
     name: "${PAQUET_VISION_APPLE}",
-    platforms: [.iOS(.v${VERSION_IOS}), .macOS(.v${VERSION_MACOS})],
+    platforms: [.iOS("${VERSION_IOS}"), .macOS("${VERSION_MACOS}")],
     products: [.library(name: "${PAQUET_VISION_APPLE}", targets: ["CVisionHumalis"])],
     targets: [${avecFramework ? `
         .binaryTarget(name: "opencv2", path: "opencv2.xcframework"),` : ''}

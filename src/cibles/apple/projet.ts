@@ -124,7 +124,7 @@ export interface OptionsApple {
   llamaApple?: boolean;
   /** Vrai si le XCFramework de whisper.cpp est recopié dans WhisperHumalis/whisper.xcframework par la commande (IA7). */
   whisperApple?: boolean;
-  /** Vrai si le framework officiel OpenCV 5.1.0 est recopié dans VisionHumalis/opencv2.xcframework par la commande (S7). */
+  /** Vrai si OpenCV 5.1.0 est recopié dans VisionHumalis/opencv2.xcframework par la commande (S7). */
   visionApple?: boolean;
   /** Vrai si le XCFramework ONNX Runtime 1.32.0 est copié localement dans OnnxHumalis/onnxruntime.xcframework par la CLI. */
   onnxApple?: boolean;
@@ -1676,6 +1676,8 @@ import TexturesHumalis
       }
     }
   }
+  // OpenCV, HiGHS et SymEngine sont construits pour les puces Apple seulement.
+  const pucesAppleSeulement = avecVisionApple || avecOptimApple || avecSymboliqueApple;
   fichiers.set(
     `${nom}.xcodeproj/project.pbxproj`,
     projetXcode({
@@ -1695,6 +1697,7 @@ import TexturesHumalis
       jeuxExclus,
       ...(formes?.droitsSimulateur ? { droitsSimulateur: true } : {}),
       ...(avecMatrices ? { avecMatrices: true } : {}),
+      ...(pucesAppleSeulement ? { pucesAppleSeulement: true } : {}),
     }),
   );
   fichiers.set(`${nom}.xcodeproj/xcshareddata/xcschemes/${nom}.xcscheme`, schemaXcode(nom, options.essaisUi !== undefined));
@@ -1709,7 +1712,7 @@ import TexturesHumalis
   fichiers.set('publier/envoyer.plist', reglagesExport('app-store-connect', options.equipe, 'upload'));
   fichiers.set('publier/mac.plist', reglagesExport('developer-id', options.equipe));
   fichiers.set(MARQUE_APPLE, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
-  fichiers.set('LISEZMOI.md', lisezmoi(nom, options) + (formes ? lisezmoiFormes(nom, application, formes) : '') + lisezmoiDonneesComptes(application, identifiantApp, options.equipe, domaineCles) + (avecSon3d ? lisezmoiSon3d('ses sources sont téléchargées une fois à la compilation, vérifiées par leur empreinte SHA-256 et compilées dans le paquet local `SonHumalis`, avec leur licence.') : ''));
+  fichiers.set('LISEZMOI.md', lisezmoi(nom, options) + (pucesAppleSeulement ? `\n## Sur Mac\n\nLa vision, l'optimisation et le calcul symbolique de cette application demandent un Mac à puce Apple (M1 ou plus récent).\n` : '') + (formes ? lisezmoiFormes(nom, application, formes) : '') + lisezmoiDonneesComptes(application, identifiantApp, options.equipe, domaineCles) + (avecSon3d ? lisezmoiSon3d('ses sources sont téléchargées une fois à la compilation, vérifiées par leur empreinte SHA-256 et compilées dans le paquet local `SonHumalis`, avec leur licence.') : ''));
   return { fichiers, diagnostics };
 }
 

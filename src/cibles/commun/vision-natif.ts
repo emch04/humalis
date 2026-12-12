@@ -4,7 +4,7 @@
  *   (modules core, imgproc, objdetect, imgcodecs) ;
  * - web, bureau et serveur Node : WebAssembly construit depuis les mêmes sources et la même enveloppe C++ par
  *   `scripts/construire-vision-web.mjs` (emsdk épinglé), livré dans `ressources/vision-web/` ;
- * - Apple : `opencv2.xcframework` officiel 5.1.0 (`opencv-5.1.0-ios-framework.zip`), empreinte SHA-256 épinglée ;
+ * - Apple : `opencv2.xcframework` (iPhone, simulateur, Mac), construit sur le Mac du développeur depuis les mêmes sources ;
  * - Android : SDK Android officiel 5.1.0 (`opencv-5.1.0-android-sdk.zip`), empreinte SHA-256 épinglée ;
  * - Windows : la même enveloppe C compilée en DLL (`humalis-vision.dll`) et appelée par P/Invoke depuis C#.
  *
@@ -13,10 +13,12 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpus, platform } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dossierCacheHumalis, VERSION_EMSDK } from './whisper-natif.js';
+import { TRANCHES_APPLE, cmakePourTranche, contientTranches } from './xcframework-apple.js';
 
 export { dossierCacheHumalis, VERSION_EMSDK };
 
@@ -25,10 +27,6 @@ export const VERSION_OPENCV = '5.1.0';
 /** Sources officielles OpenCV 5.1.0 (tag GitHub opencv/opencv 5.1.0, 6 nov. 2026). */
 export const ADRESSE_SOURCES_OPENCV = `https://github.com/opencv/opencv/archive/refs/tags/${VERSION_OPENCV}.tar.gz`;
 export const EMPREINTE_SOURCES_OPENCV = '638c1dae7e37e45afea21aa217dc667ad7cf57acc66cdf652c074f1e0e5ad6d2';
-
-/** Framework iOS officiel OpenCV 5.1.0 (opencv2.framework / xcframework). */
-export const ADRESSE_OPENCV_APPLE = `https://github.com/opencv/opencv/releases/download/${VERSION_OPENCV}/opencv-${VERSION_OPENCV}-ios-framework.zip`;
-export const EMPREINTE_OPENCV_APPLE = '6fe1e1deda814e9f7eb6ca3e1b22289037c88738bdc81daf6f705813e8ae7e1c';
 
 /** SDK Android officiel OpenCV 5.1.0. */
 export const ADRESSE_OPENCV_ANDROID = `https://github.com/opencv/opencv/releases/download/${VERSION_OPENCV}/opencv-${VERSION_OPENCV}-android-sdk.zip`;
@@ -106,20 +104,77 @@ export function preparerSourcesOpenCv(dire: (message: string) => void = () => {}
   return dossier;
 }
 
-/** Télécharge (si absent), vérifie et extrait le framework Apple officiel d'OpenCV 5.1.0. */
+const OPTIONS_OPENCV_ETEINTES = ['BUILD_SHARED_LIBS', 'BUILD_TESTS', 'BUILD_PERF_TESTS', 'BUILD_EXAMPLES', 'BUILD_APPS', 'BUILD_opencv_apps', 'BUILD_JAVA', 'BUILD_opencv_python2', 'BUILD_opencv_python3',
+  'BUILD_opencv_js', 'BUILD_OBJC', 'WITH_OPENCL', 'WITH_IPP', 'WITH_ITT', 'WITH_EIGEN', 'WITH_LAPACK', 'WITH_TIFF', 'WITH_OPENEXR', 'WITH_OPENJPEG', 'WITH_JASPER', 'WITH_AVIF', 'WITH_IMGCODEC_HDR',
+  'WITH_IMGCODEC_SUNRASTER', 'WITH_IMGCODEC_PXM', 'WITH_IMGCODEC_PFM', 'WITH_FLATBUFFERS', 'UPDATE_PROTO_FILES', 'WITH_ONNXRUNTIME', 'WITH_KLEIDICV', 'OPENCV_ALLOW_DOWNLOADS', 'WITH_VTK', 'WITH_FFMPEG',
+  'WITH_GSTREAMER', 'WITH_AVFOUNDATION', 'WITH_1394', 'WITH_ADE', 'WITH_TBB', 'WITH_OPENMP', 'WITH_OBSENSOR', 'OPENCV_GENERATE_PKGCONFIG'];
+const OPTIONS_OPENCV_ALLUMEES = ['WITH_PROTOBUF', 'BUILD_PROTOBUF', 'WITH_QUIRC', 'BUILD_ZLIB', 'BUILD_PNG', 'BUILD_JPEG', 'BUILD_WEBP', 'WITH_PNG', 'WITH_JPEG', 'WITH_WEBP'];
+
+/**
+ * OpenCV 5.1.0 pour Apple : `opencv2.xcframework` (iPhone et iPad, simulateur, Mac), construit une fois depuis les sources
+ * vérifiées et gardé dans le cache. L'archive officielle d'OpenCV n'a ni le simulateur des Mac à puce Apple, ni le Mac, et Xcode
+ * ne l'accepte pas comme bibliothèque d'un paquet.
+ */
 export function preparerOpenCvApple(dire: (message: string) => void = () => {}): string {
   const parent = join(dossierCacheHumalis(), 'opencv');
-  const cible = join(parent, `apple-${VERSION_OPENCV}`);
-  const xc = join(cible, 'opencv2.xcframework');
-  const fw = join(cible, 'opencv2.framework');
-  if (!existsSync(xc) && !existsSync(fw)) {
-    const archive = join(parent, `opencv-${VERSION_OPENCV}-ios-framework.zip`);
-    telechargerEtVerifier(ADRESSE_OPENCV_APPLE, archive, EMPREINTE_OPENCV_APPLE, `OpenCV ${VERSION_OPENCV} (framework Apple, licence Apache 2.0)`, dire);
-    rmSync(cible, { recursive: true, force: true });
-    mkdirSync(cible, { recursive: true });
-    execFileSync('unzip', ['-q', '-o', archive, '-d', cible], { stdio: 'ignore' });
+  const destination = join(parent, `apple-xcframework-${VERSION_OPENCV}`, 'opencv2.xcframework');
+  if (contientTranches(destination)) return destination;
+  if (platform() !== 'darwin') throw new Error('la vision sur iPhone, iPad et Mac demande de compiler sur un Mac avec Xcode.');
+  try {
+    execFileSync('cmake', ['--version'], { stdio: 'ignore' });
+  } catch {
+    throw new Error("la vision sur iPhone, iPad et Mac demande CMake pour construire OpenCV, une seule fois : installez-le (cmake.org, ou « brew install cmake »), puis recompilez.");
   }
-  return existsSync(xc) ? xc : fw;
+  const sources = preparerSourcesOpenCv(dire);
+  const jobs = String(Math.max(1, Math.min(cpus().length, 6)));
+  const args = ['-create-xcframework'];
+  for (const tranche of TRANCHES_APPLE) {
+    const construction = join(parent, `build-apple-${VERSION_OPENCV}-${tranche}`);
+    const installe = join(parent, `install-apple-${VERSION_OPENCV}-${tranche}`);
+    const bibliotheque = join(installe, 'libopencv2.a');
+    if (!existsSync(bibliotheque)) {
+      dire(`Construction d'OpenCV ${VERSION_OPENCV} pour ${{ iphoneos: 'iPhone et iPad', iphonesimulator: 'le simulateur', macos: 'le Mac' }[tranche]}, une seule fois (quelques minutes)…`);
+      rmSync(installe, { recursive: true, force: true });
+      const lancer = (programme: string, arguments_: string[]) => {
+        try {
+          execFileSync(programme, arguments_, { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 });
+        } catch (e) {
+          const { stdout, stderr } = e as { stdout?: Buffer; stderr?: Buffer };
+          const fautes = `${stdout ?? ''}\n${stderr ?? ''}`.split('\n').filter((l) => /error|erreur/i.test(l)).slice(0, 5).join('\n');
+          throw new Error(`OpenCV ${VERSION_OPENCV} n'a pas pu être construit pour Apple (${tranche}).\n${fautes}`);
+        }
+      };
+      lancer('cmake', ['-S', sources, '-B', construction, '-DCMAKE_BUILD_TYPE=Release', `-DCMAKE_INSTALL_PREFIX=${installe}`, '-DBUILD_LIST=core,imgproc,objdetect,imgcodecs,calib,video,dnn',
+        ...cmakePourTranche(tranche), ...OPTIONS_OPENCV_ETEINTES.map((o) => `-D${o}=OFF`), ...OPTIONS_OPENCV_ALLUMEES.map((o) => `-D${o}=ON`)]);
+      // Ni la date, ni les dossiers de cette machine dans l'application.
+      const fiche = join(construction, 'modules', 'core', 'version_string.inc');
+      if (existsSync(fiche)) writeFileSync(fiche, `"OpenCV ${VERSION_OPENCV} (Humalis, Apple)\\n"`);
+      const dossiers = join(construction, 'opencv_data_config.hpp');
+      if (existsSync(dossiers)) writeFileSync(dossiers, ['INSTALL_PREFIX', 'DATA_INSTALL_PATH', 'BUILD_DIR', 'DATA_BUILD_DIR_SEARCH_PATHS', 'INSTALL_DATA_DIR_RELATIVE'].map((n) => `#define OPENCV_${n} ""\n`).join(''));
+      lancer('cmake', ['--build', construction, '-j', jobs]);
+      lancer('cmake', ['--install', construction]);
+      const statiques = (readdirSync(installe, { recursive: true }) as string[]).filter((f) => f.endsWith('.a')).map((f) => join(installe, f));
+      lancer('xcrun', ['libtool', '-static', '-no_warning_for_no_symbols', '-o', `${bibliotheque}.part`, ...statiques]);
+      renameSync(`${bibliotheque}.part`, bibliotheque);
+      rmSync(construction, { recursive: true, force: true });
+    }
+    const enTetes = existsSync(join(installe, 'include', 'opencv5')) ? join(installe, 'include', 'opencv5') : join(installe, 'include');
+    args.push('-library', bibliotheque, '-headers', enTetes);
+  }
+  rmSync(destination, { recursive: true, force: true });
+  mkdirSync(join(destination, '..'), { recursive: true });
+  execFileSync('xcodebuild', [...args, '-output', destination], { stdio: 'pipe' });
+  return destination;
+}
+
+/** Les licences d'OpenCV et des composants qu'il embarque pour Apple, en un texte à joindre au projet. */
+export function licencesOpenCvApple(): string {
+  const parent = join(dossierCacheHumalis(), 'opencv');
+  const embarquees = join(parent, `install-apple-${VERSION_OPENCV}-macos`, 'share', 'licenses', 'opencv5');
+  const sources = join(parent, `sources-${VERSION_OPENCV}`, `opencv-${VERSION_OPENCV}`);
+  const fichiers: [string, string][] = [['OpenCV (Apache 2.0)', join(sources, 'LICENSE')], ['libwebp', join(sources, '3rdparty', 'libwebp', 'COPYING')],
+    ...(existsSync(embarquees) ? readdirSync(embarquees).sort().map((f): [string, string] => [f, join(embarquees, f)]) : [])];
+  return fichiers.filter(([, f]) => existsSync(f)).map(([nom, f]) => `${'='.repeat(72)}\n${nom}\n${'='.repeat(72)}\n\n${readFileSync(f, 'utf8').trim()}\n`).join('\n');
 }
 
 /** Télécharge (si absent), vérifie et extrait le SDK Android officiel d'OpenCV 5.1.0. */

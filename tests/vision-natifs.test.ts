@@ -12,7 +12,8 @@ import { compiler } from '../src/compilateur.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
-import { EMPREINTE_OPENCV_ANDROID, EMPREINTE_OPENCV_APPLE, VERSION_OPENCV, dossierCacheHumalis } from '../src/cibles/commun/vision-natif.js';
+import { EMPREINTE_OPENCV_ANDROID, EMPREINTE_SOURCES_OPENCV, VERSION_OPENCV, dossierCacheHumalis } from '../src/cibles/commun/vision-natif.js';
+import { contientTranches } from '../src/cibles/commun/xcframework-apple.js';
 
 const SOURCE_PAGE_VISION = `page "atelier" :
     titre "Vision S7"
@@ -44,7 +45,7 @@ const SOURCE_PAGE_VISION = `page "atelier" :
 const SWIFTC = '/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc';
 const CLANGXX = '/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++';
 const IPHONEOS_SDK = '/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk';
-const OPENCV_APPLE_DIR = join(dossierCacheHumalis(), 'opencv', `apple-${VERSION_OPENCV}`);
+const OPENCV_APPLE = join(dossierCacheHumalis(), 'opencv', `apple-xcframework-${VERSION_OPENCV}`, 'opencv2.xcframework');
 
 describe('Vision S7 — cibles natives (Apple, Android, Windows)', () => {
   it('produit le projet Apple avec Humalis/Vision.swift et le paquet VisionHumalis (OpenCV 5.1.0)', () => {
@@ -69,7 +70,9 @@ describe('Vision S7 — cibles natives (Apple, Android, Windows)', () => {
     const pkg = fichiers.get('VisionHumalis/Package.swift');
     expect(pkg).toBeDefined();
     expect(pkg).toContain(VERSION_OPENCV);
-    expect(pkg).toContain(EMPREINTE_OPENCV_APPLE);
+    expect(pkg).toContain(EMPREINTE_SOURCES_OPENCV);
+    // « .iOS(.v17.0) » ne se lit pas : Xcode refusait le paquet, donc toute application qui emploie la vision.
+    expect(pkg).toMatch(/platforms: \[\.iOS\("\d+\.\d+"\), \.macOS\("\d+\.\d+"\)\]/);
     expect(pkg).toContain('CVisionHumalis');
     expect(fichiers.has('VisionHumalis/Sources/CVisionHumalis/include/humalis-vision.h')).toBe(true);
     expect(fichiers.has('VisionHumalis/Sources/CVisionHumalis/humalis-vision.cpp')).toBe(true);
@@ -96,26 +99,37 @@ describe('Vision S7 — cibles natives (Apple, Android, Windows)', () => {
       }
     }
 
-    // Compile réellement humalis-vision.cpp contre le vrai opencv2.framework iOS 5.1.0 s'il est présent.
-    if (existsSync(CLANGXX) && existsSync(IPHONEOS_SDK) && existsSync(join(OPENCV_APPLE_DIR, 'opencv2.framework'))) {
-      const dir = mkdtempSync(join(tmpdir(), 'humalis-vision-ios-cpp-'));
+    // Le vrai paquet Swift, lu par Swift lui-même (un manifeste faux arrête Xcode avant la première ligne).
+    if (existsSync(SWIFTC)) {
+      const dir = mkdtempSync(join(tmpdir(), 'humalis-vision-paquet-'));
       try {
-        writeFileSync(join(dir, 'humalis-vision.h'), fichiers.get('VisionHumalis/Sources/CVisionHumalis/include/humalis-vision.h')!, 'utf8');
-        writeFileSync(join(dir, 'humalis-vision.cpp'), fichiers.get('VisionHumalis/Sources/CVisionHumalis/humalis-vision.cpp')!, 'utf8');
-        const comp = spawnSync(CLANGXX, [
-          '-std=c++17', '-target', 'arm64-apple-ios17.0',
-          '-isysroot', IPHONEOS_SDK,
-          `-F${OPENCV_APPLE_DIR}`,
-          `-I${dir}`,
-          '-c', join(dir, 'humalis-vision.cpp'),
-          '-o', join(dir, 'humalis-vision.o'),
-        ], { encoding: 'utf8' });
-        if (comp.status !== 0) throw new Error(`compilation iOS contre opencv2.framework 5.1.0 échouée :\n${comp.stderr}`);
+        writeFileSync(join(dir, 'Package.swift'), pkg!);
+        const lu = spawnSync('swift', ['package', '--package-path', dir, 'dump-package'], { encoding: 'utf8', timeout: 120_000 });
+        expect(lu.status, lu.stderr).toBe(0);
+        expect(JSON.parse(lu.stdout).name).toBe('VisionHumalis');
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
     }
-  }, 60_000);
+
+    // Compile et lie humalis-vision.cpp contre le vrai opencv2.xcframework, pour un iPhone, s'il est déjà construit.
+    if (existsSync(CLANGXX) && existsSync(IPHONEOS_SDK) && contientTranches(OPENCV_APPLE)) {
+      const dir = mkdtempSync(join(tmpdir(), 'humalis-vision-ios-cpp-'));
+      try {
+        writeFileSync(join(dir, 'humalis-vision.h'), fichiers.get('VisionHumalis/Sources/CVisionHumalis/include/humalis-vision.h')!, 'utf8');
+        writeFileSync(join(dir, 'humalis-vision.cpp'), fichiers.get('VisionHumalis/Sources/CVisionHumalis/humalis-vision.cpp')!, 'utf8');
+        const tranche = join(OPENCV_APPLE, 'ios-arm64');
+        const cadres = [...pkg!.matchAll(/linkedFramework\("(\w+)"\)/g)].flatMap((m) => ['-framework', m[1]!]);
+        const comp = spawnSync(CLANGXX, [
+          '-std=c++17', '-target', 'arm64-apple-ios17.0', '-isysroot', IPHONEOS_SDK, `-I${join(tranche, 'Headers')}`, `-I${dir}`,
+          '-dynamiclib', join(dir, 'humalis-vision.cpp'), join(tranche, 'libopencv2.a'), ...cadres, '-o', join(dir, 'libhumalis-vision.dylib'),
+        ], { encoding: 'utf8' });
+        if (comp.status !== 0) throw new Error(`compilation pour iPhone contre OpenCV 5.1.0 échouée :\n${comp.stderr}`);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  }, 240_000);
 
   it('produit le projet Android avec Vision.kt, pont JNI C++ et CMakeLists OpenCV 5.1.0', () => {
     const res = compiler(SOURCE_PAGE_VISION);

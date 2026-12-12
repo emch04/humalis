@@ -15,6 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { arch, cpus, homedir, platform } from 'node:os';
 import { join } from 'node:path';
+import { TRANCHES_APPLE, contientTranches, type TrancheApple } from './xcframework-apple.js';
 
 export const VERSION_HIGHS = '1.16.1';
 export const ADRESSE_HIGHS = `https://github.com/ERGO-Code/HiGHS/archive/refs/tags/v${VERSION_HIGHS}.tar.gz`;
@@ -980,23 +981,19 @@ void ho_res_detruire(HOResultat *res) {
 // ─── Construction Apple XCFramework & Android NDK de HiGHS 1.16.1 (O6) ──
 
 /** Cherche `Highs.xcframework` déjà préparé dans le cache Humalis (ou `HUMALIS_HIGHS_XCFRAMEWORK`). */
-export function trouverHighsXcframework(options?: { cache?: string }): string | undefined {
-  const candidats = [
-    ...(process.env.HUMALIS_HIGHS_XCFRAMEWORK ? [process.env.HUMALIS_HIGHS_XCFRAMEWORK] : []),
-    join(dossierCacheOptim(options?.cache), 'highs', `Highs-${VERSION_HIGHS}.xcframework`),
-  ];
-  for (const c of candidats) {
-    if (existsSync(join(c, 'Info.plist'))) return c;
-  }
-  return undefined;
+export function trouverHighsXcframework(options?: { cache?: string; tranches?: readonly TrancheApple[] | undefined }): string | undefined {
+  const choisi = process.env.HUMALIS_HIGHS_XCFRAMEWORK;
+  if (choisi && existsSync(join(choisi, 'Info.plist'))) return choisi;
+  const garde = join(dossierCacheOptim(options?.cache), 'highs', `Highs-${VERSION_HIGHS}.xcframework`);
+  return contientTranches(garde, options?.tranches) ? garde : undefined;
 }
 
 /**
- * Compile HiGHS 1.16.1 (variante MIT, sans HiPO) en `Highs.xcframework` pour Apple (iOS Simulateur, macOS,
- * et iOS appareil si demandé) dans le cache Humalis.
+ * Compile HiGHS 1.16.1 (variante MIT, sans HiPO) en `Highs.xcframework` pour Apple (iPhone et iPad,
+ * simulateur, Mac) dans le cache Humalis.
  */
 export function preparerHighsXcframework(
-  options?: OptionsPreparationOptim & { tranches?: ('iphonesimulator' | 'iphoneos' | 'macos')[] },
+  options?: OptionsPreparationOptim & { tranches?: readonly TrancheApple[] },
 ): string {
   const existant = trouverHighsXcframework(options);
   if (existant) return existant;
@@ -1006,7 +1003,7 @@ export function preparerHighsXcframework(
   const sources = preparerSourcesHighs(options);
   const parent = join(dossierCacheOptim(options?.cache), 'highs');
   const destination = join(parent, `Highs-${VERSION_HIGHS}.xcframework`);
-  const tranches = options?.tranches ?? ['iphonesimulator', 'macos'];
+  const tranches = options?.tranches ?? TRANCHES_APPLE;
   const dire = options?.dire ?? (() => {});
   const jobs = String(Math.max(1, Math.min(cpus().length, 6)));
 

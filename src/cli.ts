@@ -84,7 +84,7 @@ import { validerTableModelesIa, type TableModelesIa } from './cibles/commun/ia-a
 import { emploiDeLaParole, modeleDeTranscription, verifierParolePourCible } from './cibles/commun/parole.js';
 import { copierFramework } from './cibles/commun/copie-frameworks.js';
 import { copierSourcesWhisper, dossierCacheHumalis, installerWhisperWindows, lireWhisperWeb, preparerSourcesWhisper, preparerWhisperApple } from './cibles/commun/whisper-natif.js';
-import { lireVisionWeb, preparerOpenCvAndroid, preparerOpenCvApple } from './cibles/commun/vision-natif.js';
+import { lireVisionWeb, licencesOpenCvApple, preparerOpenCvAndroid, preparerOpenCvApple } from './cibles/commun/vision-natif.js';
 import { modelesVisionDans } from './analyse/vision.js';
 import { preparerModelesVision } from './cibles/commun/modeles-vision.js';
 import { partiesWebDe, utiliseVision, utiliseVisionDnn } from './ri/actions.js';
@@ -1455,6 +1455,7 @@ function compileApple(application: Application, chemin: string, sortie: string, 
       const nomCadre = basename(framework);
       const destination = join(sortie, 'VisionHumalis', nomCadre);
       copierFramework(framework, destination);
+      writeFileSync(join(sortie, 'VisionHumalis', 'LICENCES-TIERCES.txt'), licencesOpenCvApple());
     } catch (erreur) {
       console.error(`Erreur : ${(erreur as Error).message}`);
       return 1;

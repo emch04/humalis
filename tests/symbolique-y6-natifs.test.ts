@@ -119,7 +119,9 @@ describe('Zone 7 — Y6 : cibles natives (Apple, Android, Windows)', () => {
 
     // Compilation complète du projet Xcode avec le vrai HumalisSymbolique.xcframework sur iOS Simulator.
     if (existsSync(XCODEBUILD) && process.platform === 'darwin') {
-      const xcf = preparerSymEngineXcframework({ horsLigne: true, tranches: ['iphonesimulator', 'macos'] });
+      const xcf = preparerSymEngineXcframework({ horsLigne: true });
+      // Un vrai iPhone aussi : sans lui, l'application ne se construit que pour le simulateur.
+      expect(existsSync(join(xcf, 'ios-arm64'))).toBe(true);
       expect(existsSync(join(xcf, 'Info.plist'))).toBe(true);
 
       const dir = mkdtempSync(join(tmpdir(), 'humalis-sym-apple-xcode-'));

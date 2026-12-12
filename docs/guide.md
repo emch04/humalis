@@ -10904,7 +10904,8 @@ programme :
 
 ### Dans une page ou sur un robot ROS 2
 
-Dans une page web, bureau, Apple ou Android, les mêmes phrases analysent directement une photo prise par l'appareil ou un fichier image choisi :
+Dans une page web, bureau, Apple ou Android, les mêmes phrases analysent directement une photo prise par l'appareil ou un fichier image choisi.
+Pour iPhone, iPad et Mac, Humalis construit OpenCV une seule fois sur votre Mac (avec Xcode et CMake, une dizaine de minutes) ; l'application demande alors un Mac à puce Apple.
 
 ```humalis
 page "inspection" :

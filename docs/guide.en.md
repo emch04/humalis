@@ -10841,7 +10841,8 @@ programme :
 
 ### In a page or on a ROS 2 robot
 
-In a web, desktop, Apple or Android page, the same phrases directly process a photo taken with the device or a chosen image file:
+In a web, desktop, Apple or Android page, the same phrases directly process a photo taken with the device or a chosen image file.
+For iPhone, iPad and Mac, Humalis builds OpenCV once on your Mac (with Xcode and CMake, about ten minutes); the app then requires a Mac with Apple silicon.
 
 ```humalis
 page "inspection" :

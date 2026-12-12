@@ -48,6 +48,8 @@ export interface OptionsXcode {
   droitsSimulateur?: boolean;
   /** Vrai si le programme utilise des matrices ou le produit scalaire (active ACCELERATE_NEW_LAPACK). */
   avecMatrices?: boolean;
+  /** Vrai si une bibliothèque C++ du programme (OpenCV, HiGHS, SymEngine) n'est construite que pour les puces Apple. */
+  pucesAppleSeulement?: boolean;
 }
 
 /**
@@ -158,8 +160,9 @@ function reglagesCible(o: OptionsXcode, debug: boolean): string[] {
   ].sort();
 }
 
-function reglagesProjet(debug: boolean): string[] {
+function reglagesProjet(debug: boolean, pucesAppleSeulement = false): string[] {
   return [
+    ...(pucesAppleSeulement ? ['"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;', '"EXCLUDED_ARCHS[sdk=macosx*]" = x86_64;'] : []),
     'ALWAYS_SEARCH_USER_PATHS = NO;',
     'CLANG_ENABLE_MODULES = YES;',
     'CLANG_ENABLE_OBJC_ARC = YES;',
@@ -493,8 +496,8 @@ function projetDeBase(o: OptionsXcode, produit: string): string {
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-${config(ID.debugProjet, 'Debug', reglagesProjet(true))}
-${config(ID.releaseProjet, 'Release', reglagesProjet(false))}
+${config(ID.debugProjet, 'Debug', reglagesProjet(true, o.pucesAppleSeulement))}
+${config(ID.releaseProjet, 'Release', reglagesProjet(false, o.pucesAppleSeulement))}
 ${config(ID.debugCible, 'Debug', reglagesCible(o, true))}
 ${config(ID.releaseCible, 'Release', reglagesCible(o, false))}
 /* End XCBuildConfiguration section */

@@ -111,6 +111,9 @@ serveur "carnet" :
     const app = application(avecAgent(['agent "coach" avec ia "locale" :', '    consignes "Tu discutes."']).replace('fonction seances_de_la_semaine rend liste de seance :\n    rendre seances\n', ''));
     expect(app.agentsAppareil![0]!.outils).toEqual([]);
     expect((app.agentsAppareil![0]!.decision as { anyOf: unknown[] }).anyOf).toHaveLength(1);
+    // Swift n'accepte pas « [] » pour un dictionnaire vide : l'application ne se construisait pas.
+    const page = [...genererProjetApple(app, { nom: 'Sport', source: 'sport.humalis' }).fichiers.values()].find((c) => typeof c === 'string' && c.includes('outilsAgent: [String')) as string;
+    expect(page).toContain('let outilsAgent: [String: OutilAgentHumalis] = [:]');
   });
 
   it('refuse chaque écriture fautive avec la ligne exacte et les codes HUM-3200+', () => {
