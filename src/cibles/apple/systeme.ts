@@ -1808,21 +1808,32 @@ struct AccordAgentHumalis: Identifiable, Sendable {
     /** La variable de chaque agent (« dans reponse ») : la conclusion après un accord y arrive aussi. */
     @ObservationIgnored var rappels: [String: @MainActor (String) -> Void] = [:]
 
-    /** Retire les caractères de contrôle, invisibles et d'inversion de sens d'écriture des textes montrés sur la carte. */
+    /** Retire les caractères de contrôle, invisibles et d'inversion de sens d'écriture (garde ZWJ/ZWNJ entre glyphes qui s'en servent). */
     private static func sain(_ texte: String) -> String {
+        let scalaires = Array(texte.unicodeScalars)
+        func estIgnorableOuControle(_ v: UInt32) -> Bool {
+            v < 0x20 || (v >= 0x7F && v <= 0x9F) || v == 0x00AD || v == 0x034F || v == 0x061C || v == 0x180E
+                || (v >= 0x200B && v <= 0x200F) || (v >= 0x202A && v <= 0x202E) || (v >= 0x2060 && v <= 0x206F)
+                || v == 0xFEFF || (v >= 0xFFF9 && v <= 0xFFFB) || (v >= 0xE0000 && v <= 0xE007F)
+        }
+        func estPorteurJoint(_ u: UnicodeScalar) -> Bool {
+            let v = u.value
+            return v > 0x7F && !estIgnorableOuControle(v) && !u.properties.isWhitespace
+        }
         var out = ""
-        out.unicodeScalars.reserveCapacity(texte.unicodeScalars.count)
-        for u in texte.unicodeScalars {
+        out.unicodeScalars.reserveCapacity(scalaires.count)
+        for (i, u) in scalaires.enumerated() {
             let v = u.value
             if v == 0x09 || v == 0x0A || v == 0x0D || v == 0x2028 || v == 0x2029 {
                 out.append(" ")
                 continue
             }
-            if v < 0x20 || (v >= 0x7F && v <= 0x9F) || v == 0x00AD || v == 0x034F || v == 0x061C || v == 0x180E
-                || (v >= 0x200B && v <= 0x200F) || (v >= 0x202A && v <= 0x202E) || (v >= 0x2060 && v <= 0x206F)
-                || v == 0xFEFF || (v >= 0xFFF9 && v <= 0xFFFB) || (v >= 0xE0000 && v <= 0xE007F) {
+            if (v == 0x200C || v == 0x200D), i > 0, i + 1 < scalaires.count,
+               estPorteurJoint(scalaires[i - 1]), estPorteurJoint(scalaires[i + 1]) {
+                out.unicodeScalars.append(u)
                 continue
             }
+            if estIgnorableOuControle(v) { continue }
             out.unicodeScalars.append(u)
         }
         return out.trimmingCharacters(in: .whitespaces)

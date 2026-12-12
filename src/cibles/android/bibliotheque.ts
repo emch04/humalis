@@ -2802,22 +2802,30 @@ object AccordsAgent {
     /** La variable de chaque agent (« dans reponse ») : la conclusion après un accord y arrive aussi. */
     val rappels = java.util.concurrent.ConcurrentHashMap<String, (String) -> Unit>()
 
-    /** Retire les caractères de contrôle, invisibles et d'inversion de sens d'écriture des textes montrés sur la carte. */
+    private fun estIgnorableOuControle(v: Int): Boolean =
+        v < 0x20 || v in 0x7F..0x9F || v == 0x00AD || v == 0x034F || v == 0x061C || v == 0x180E
+            || v in 0x200B..0x200F || v in 0x202A..0x202E || v in 0x2060..0x206F
+            || v == 0xFEFF || v in 0xFFF9..0xFFFB || v in 0xE0000..0xE007F
+
+    private fun estPorteurJoint(v: Int): Boolean =
+        v > 0x7F && !estIgnorableOuControle(v) && !Character.isWhitespace(v)
+
+    /** Retire les caractères de contrôle, invisibles et d'inversion de sens d'écriture (garde ZWJ/ZWNJ entre glyphes qui s'en servent). */
     private fun sain(texte: String): String {
+        val points = texte.codePoints().toArray()
         val out = StringBuilder(texte.length)
-        var i = 0
-        while (i < texte.length) {
-            val v = texte.codePointAt(i)
-            i += Character.charCount(v)
+        for (i in points.indices) {
+            val v = points[i]
             if (v == 0x09 || v == 0x0A || v == 0x0D || v == 0x2028 || v == 0x2029) {
                 out.append(' ')
                 continue
             }
-            if (v < 0x20 || v in 0x7F..0x9F || v == 0x00AD || v == 0x034F || v == 0x061C || v == 0x180E
-                || v in 0x200B..0x200F || v in 0x202A..0x202E || v in 0x2060..0x206F
-                || v == 0xFEFF || v in 0xFFF9..0xFFFB || v in 0xE0000..0xE007F) {
+            if ((v == 0x200C || v == 0x200D) && i > 0 && i + 1 < points.size
+                && estPorteurJoint(points[i - 1]) && estPorteurJoint(points[i + 1])) {
+                out.appendCodePoint(v)
                 continue
             }
+            if (estIgnorableOuControle(v)) continue
             out.appendCodePoint(v)
         }
         return out.toString().trim()

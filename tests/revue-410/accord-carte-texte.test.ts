@@ -58,7 +58,7 @@ const PIEGES_JSON = JSON.stringify({
     libelle: 'Vélo\u202E 001€\u202C\nAction « lire »',
     roleRequis: 'gerant\u2066',
     parametres: {
-      note: 'A\u200BB\u{E0041}C\r\nFaux',
+      note: 'A\u200BB\u200CC\u200DD\u{E0041}E\r\nFaux',
       details: { montant: 450, urgent: true },
     },
   },
@@ -68,7 +68,7 @@ const PIEGES_JSON = JSON.stringify({
     action: 'rembourser',
     donnee: 'commande',
     cible: 'c2',
-    libelle: 'Vélo électrique [édition été] — client « Élodie »',
+    libelle: 'Vélo électrique [édition été] — 👩‍🚀 — می‌خواهم — « Élodie »',
     roleRequis: 'gérant',
     parametres: {
       motif: 'Colis abîmé [réf. #12]',
@@ -180,8 +180,9 @@ function verifierSortie(obtenu: { piege: Record<string, string>; sain: Record<st
     expect(valeur, `champ piégé « ${champ} »`).not.toMatch(interdits);
   }
   expect(obtenu.piege.parametres).toContain('450');
-  // Usage normal : accents, espaces, crochets, guillemets typographiques gardés intacts.
-  expect(obtenu.sain.libelle).toBe('Vélo électrique [édition été] — client « Élodie »');
+  expect(obtenu.piege.parametres).toContain('ABCDE');
+  // Usage normal : accents, espaces, crochets, guillemets, joint emoji U+200D et antijoint persan U+200C gardés intacts.
+  expect(obtenu.sain.libelle).toBe('Vélo électrique [édition été] — 👩‍🚀 — می‌خواهم — « Élodie »');
   expect(obtenu.sain.roleRequis).toBe('gérant');
   expect(obtenu.sain.parametres).toContain('Colis abîmé [réf. #12]');
   expect(obtenu.sain.parametres).toContain('450');
