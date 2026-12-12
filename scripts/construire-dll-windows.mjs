@@ -24,7 +24,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, platform } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -134,11 +134,16 @@ function telecharger(adresse, empreinte, nom = adresse.split('/').pop()) {
   if (existsSync(fichier) && sha256(readFileSync(fichier)) === empreinte) return fichier;
   mkdirSync(dossier, { recursive: true });
   dire(`Téléchargement de ${adresse}…`);
-  execFileSync('curl', ['-sSfL', '-o', fichier, adresse], { stdio: 'inherit' });
-  const recue = sha256(readFileSync(fichier));
-  if (recue !== empreinte) {
-    rmSync(fichier, { force: true });
-    throw new Error(`${adresse} n'a pas l'empreinte SHA-256 attendue (attendue ${empreinte}, reçue ${recue}) : le fichier a été écarté.`);
+  const temporaire = `${fichier}.${process.pid}.part`;
+  try {
+    execFileSync('curl', ['-sSfL', '--proto', '=https', '--proto-redir', '=https', '-o', temporaire, adresse], { stdio: 'inherit' });
+    const recue = sha256(readFileSync(temporaire));
+    if (recue !== empreinte) {
+      throw new Error(`${adresse} n'a pas l'empreinte SHA-256 attendue (attendue ${empreinte}, reçue ${recue}) : le fichier a été écarté.`);
+    }
+    renameSync(temporaire, fichier);
+  } finally {
+    rmSync(temporaire, { force: true });
   }
   return fichier;
 }

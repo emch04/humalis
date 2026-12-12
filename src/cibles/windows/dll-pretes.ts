@@ -14,7 +14,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { dossierCacheHumalis } from '../commun/whisper-natif.js';
@@ -64,8 +64,26 @@ export function provenanceDllWindows(reglage: string | undefined = process.env.H
   const voulu = reglage?.trim();
   if (!voulu) return { genre: 'adresse', adresse: ADRESSE_DLL_WINDOWS };
   if (voulu === 'a-la-main') return { genre: 'a-la-main' };
-  if (/^https:\/\/[^/\s]+/.test(voulu) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(voulu)) return { genre: 'adresse', adresse: voulu.replace(/\/+$/, '') };
-  if (/^[a-z][a-z0-9+.-]+:\/\//i.test(voulu)) throw new Error(`HUMALIS_DLL_WINDOWS : l'adresse « ${voulu} » doit commencer par https:// (http:// seulement vers cette machine).`);
+  if (/[\u0000-\u001f\u007f]/.test(voulu)) {
+    throw new Error(`HUMALIS_DLL_WINDOWS : valeur invalide contenant des caractères de contrôle.`);
+  }
+  if (/^[a-z][a-z0-9+.-]+:\/\//i.test(voulu)) {
+    if (/\s/.test(voulu)) {
+      throw new Error(`HUMALIS_DLL_WINDOWS : l'adresse « ${voulu} » ne doit pas contenir d'espaces.`);
+    }
+    let url: URL;
+    try { url = new URL(voulu); } catch {
+      throw new Error(`HUMALIS_DLL_WINDOWS : l'adresse « ${voulu} » est invalide.`);
+    }
+    const estLocal = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && estLocal)) {
+      throw new Error(`HUMALIS_DLL_WINDOWS : l'adresse « ${voulu} » doit commencer par https:// (http:// seulement vers cette machine).`);
+    }
+    if (!url.hostname || url.username || url.password) {
+      throw new Error(`HUMALIS_DLL_WINDOWS : l'adresse « ${voulu} » ne doit pas contenir d'identifiants.`);
+    }
+    return { genre: 'adresse', adresse: voulu.replace(/\/+$/, '') };
+  }
   if (!existsSync(voulu) || !statSync(voulu).isDirectory()) {
     throw new Error(`HUMALIS_DLL_WINDOWS : « ${voulu} » n'est ni une adresse https, ni un dossier qui existe, ni « a-la-main ».`);
   }
@@ -92,14 +110,32 @@ export interface DllPreparee {
   architecture: ArchitectureWindows;
   nom: string;
   chemin: string;
+  taille: number;
+  sha256: string;
 }
 export interface DllPreparees {
   dll: DllPreparee[];
-  licences: { moteur: MoteurWindows; chemin: string }[];
+  licences: { moteur: MoteurWindows; chemin: string; taille: number; sha256: string }[];
 }
 
 const sha256 = (donnees: Buffer): string => createHash('sha256').update(donnees).digest('hex');
 const NOMS: Record<ArchitectureWindows, string> = { x64: 'Windows x64', arm64: 'Windows ARM64' };
+
+function exigerSansLienSymbolique(chemin: string): void {
+  try {
+    if (lstatSync(chemin).isSymbolicLink()) {
+      throw new Error(`« ${chemin} » est un lien symbolique : refus d'y installer les DLL.`);
+    }
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') throw e;
+  }
+}
+
+function verifierNomFichierSimple(nom: string, libelle: string): void {
+  if (!nom || nom.includes('/') || nom.includes('\\') || nom.includes('..') || nom.includes('\0')) {
+    throw new Error(`${libelle} : nom de fichier invalide « ${nom} ».`);
+  }
+}
 
 /**
  * Télécharge (si absentes du cache) et vérifie les DLL des moteurs demandés, pour les deux architectures. Rien n'est
@@ -113,6 +149,7 @@ export function preparerDllWindows(moteurs: readonly MoteurWindows[], options: O
 
   /** Un fichier vérifié dans le cache ; « deballer » rend son contenu à partir de ce qui a été téléchargé. */
   const obtenir = (destination: string, attendue: string, fichier: string, shaRecu: string, tailleRecue: number, libelle: string, deballer: (recu: Buffer) => Buffer): string => {
+    verifierNomFichierSimple(fichier, libelle);
     if (existsSync(destination)) {
       if (sha256(readFileSync(destination)) === attendue) return destination;
       rmSync(destination, { force: true });
@@ -131,7 +168,7 @@ export function preparerDllWindows(moteurs: readonly MoteurWindows[], options: O
         options.dire?.(`Téléchargement de ${libelle} (${(tailleRecue / 1e6).toFixed(1).replace('.', ',')} Mo), une seule fois…`);
         const protocoles = provenance.adresse.startsWith('https:') ? '=https' : '=http,https';
         try {
-          execFileSync('curl', ['-sSfL', '--proto', protocoles, '--proto-redir', protocoles, '--connect-timeout', '30', '--max-filesize', String(tailleRecue), '-o', temporaire, `${provenance.adresse}/${fichier}`], { stdio: ['ignore', 'ignore', 'pipe'] });
+          execFileSync('curl', ['-sSfL', '--proto', protocoles, '--proto-redir', '=https', '--connect-timeout', '30', '--max-filesize', String(tailleRecue), '-o', temporaire, `${provenance.adresse}/${fichier}`], { stdio: ['ignore', 'ignore', 'pipe'] });
         } catch {
           throw new Error(`${libelle} n'a pas pu être téléchargée depuis ${provenance.adresse}/${fichier} : vérifiez la connexion, puis recompilez. Vous pouvez aussi donner un dossier ou une autre adresse dans HUMALIS_DLL_WINDOWS, ou « a-la-main » pour construire les DLL vous-même.`);
         }
@@ -158,27 +195,60 @@ export function preparerDllWindows(moteurs: readonly MoteurWindows[], options: O
         if (!e) throw new Error(`${nom} (${NOMS[architecture]}) n'a pas d'empreinte connue dans cette version de Humalis.`);
         const chemin = obtenir(join(racine, `win-${architecture}`, nom), e.sha256, e.fichier, e.sha256Compresse, e.tailleCompressee, `${nom} (${NOMS[architecture]})`,
           (recu) => gunzipSync(recu, { maxOutputLength: e.taille }));
-        preparees.dll.push({ moteur, architecture, nom, chemin });
+        preparees.dll.push({ moteur, architecture, nom, chemin, taille: e.taille, sha256: e.sha256 });
       }
     }
     const l = m.licences;
-    preparees.licences.push({ moteur, chemin: obtenir(join(racine, 'licences', `${moteur}.txt`), l.sha256, l.fichier, l.sha256, l.taille, `La notice de licences « ${l.fichier} »`, (recu) => recu) });
+    preparees.licences.push({
+      moteur,
+      chemin: obtenir(join(racine, 'licences', `${moteur}.txt`), l.sha256, l.fichier, l.sha256, l.taille, `La notice de licences « ${l.fichier} »`, (recu) => recu),
+      taille: l.taille,
+      sha256: l.sha256,
+    });
   }
   return preparees;
 }
 
 /** Copie les DLL préparées dans le projet produit, et retire celles que le programme n'emploie plus. */
 export function installerDllWindows(sortie: string, { dll, licences }: DllPreparees): void {
-  const racine = join(sortie, 'natif', 'dll');
+  const natif = join(sortie, 'natif');
+  const racine = join(natif, 'dll');
+  exigerSansLienSymbolique(natif);
+  exigerSansLienSymbolique(racine);
+
+  const verifieesDll = dll.map((d) => {
+    exigerSansLienSymbolique(d.chemin);
+    const contenu = readFileSync(d.chemin);
+    if (contenu.length !== d.taille || sha256(contenu) !== d.sha256) {
+      throw new Error(`${d.nom} (${NOMS[d.architecture]}) n'a plus l'empreinte SHA-256 attendue dans le cache : il a été remplacé ou abîmé.`);
+    }
+    return { ...d, contenu };
+  });
+  const verifieesLicences = licences.map((l) => {
+    exigerSansLienSymbolique(l.chemin);
+    const contenu = readFileSync(l.chemin);
+    if (contenu.length !== l.taille || sha256(contenu) !== l.sha256) {
+      throw new Error(`La notice de licences « ${l.moteur}.txt » n'a plus l'empreinte SHA-256 attendue dans le cache : elle a été remplacée ou abîmée.`);
+    }
+    return { ...l, contenu };
+  });
+
   rmSync(racine, { recursive: true, force: true });
-  for (const d of dll) {
+  for (const d of verifieesDll) {
     const dossier = join(racine, `win-${d.architecture}`);
     mkdirSync(dossier, { recursive: true });
-    copyFileSync(d.chemin, join(dossier, d.nom));
+    exigerSansLienSymbolique(dossier);
+    const cible = join(dossier, d.nom);
+    exigerSansLienSymbolique(cible);
+    writeFileSync(cible, d.contenu);
   }
-  for (const l of licences) {
-    mkdirSync(join(racine, 'licences'), { recursive: true });
-    copyFileSync(l.chemin, join(racine, 'licences', `${l.moteur}.txt`));
+  for (const l of verifieesLicences) {
+    const dossier = join(racine, 'licences');
+    mkdirSync(dossier, { recursive: true });
+    exigerSansLienSymbolique(dossier);
+    const cible = join(dossier, `${l.moteur}.txt`);
+    exigerSansLienSymbolique(cible);
+    writeFileSync(cible, l.contenu);
   }
 }
 
